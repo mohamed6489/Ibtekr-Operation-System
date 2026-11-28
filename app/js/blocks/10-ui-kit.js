@@ -76,7 +76,7 @@
     briefcase: 'M4.25 7h15.5A2.25 2.25 0 0122 9.25v9.5A2.25 2.25 0 0119.75 21H4.25A2.25 2.25 0 012 18.75v-9.5A2.25 2.25 0 014.25 7zM8 7V4a1.5 1.5 0 011.5-1.5h5A1.5 1.5 0 0116 4v3M2 13h20',
     clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', wallet: 'M3 7h16a2 2 0 012 2v10H5a2 2 0 01-2-2zM3 7l12-3v3M16 14h.01', gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6.5 8.5 4.5 8l-1 3 2 1v2l-2 1 1 3 2-.5 1.5 1.5-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z',
     // comments 15 Nov (decisions 72 and 73): «كبّر» / «صغّر» of the assistants' chat, and the developer's mark
-    expand: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7', shrink: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7', code: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
+    expand: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7', shrink: 'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7', code: 'M16 18l6-6-6-6M8 6l-6 6 6 6', cap: 'M22 9 12 4 2 9l10 5 10-5ZM6 11.2V16c0 1.4 2.7 3 6 3s6-1.6 6-3v-4.8M22 9v5', /* «المعلم الذكي» (2026-11-28-teacher.md decision 1) */
   };
   function Icon(name, cls) {
     const s = document.createElementNS(NS, 'svg');

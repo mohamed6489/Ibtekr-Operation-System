@@ -32,6 +32,7 @@
     .replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/[؟?!.,،:;()«»"]/g, ' ').replace(/\s+/g, ' ').trim();
   const pad = (t) => ' ' + t + ' ';
 
+  const ACC_ONLY = (v) => v.direction === 'approve' || v.direction === 'settle'; // a maker's account popup, not a move
   const BASE_KINDS = ['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'];
   const GOALS = ['منتج جديد', 'مجموعة جديدة', 'وعي بخدمة', 'عرض / خصم'];
   const PRIORITIES = [['normal', 'عادي'], ['high', 'عالي'], ['urgent', 'عاجل'], ['low', 'منخفض']];
@@ -95,14 +96,20 @@
       open: (v) => ({ trash: v.product }) },
     // part 2 (26 Nov — «وبعدها الباقي»): a maker's money, one product's edit
     makerMove: { title: 'حركة على حساب مبتكر', popup: '«سحب / إيداع» للمبتكر في الحسابات', btn: 'افتح «سحب / إيداع»', icon: 'wallet', steps: [
-      { key: 'direction', label: 'الحركة', q: 'سحب ولا إيداع؟', kind: 'choice', options: () => [['withdraw', 'سحب', 'عربون أو مواصلات — بيتخصم من صافيه'], ['deposit', 'إيداع', 'تصحيح رصيد — بيتضاف على صافيه']] },
-      { key: 'vendor', label: 'المبتكر', q: 'أنهي مبتكر؟', kind: 'maker' },
+      // Safwat 28 Nov («في الحركة علي حساب مبتكر تضيف موافقة علي طلب سحب و تقفيل حساب بحيث المستخدم يقدر ياخد منهم اي اجراء محتاجوا»):
+      // the approval of his pending Dokan request and the closing of his account are picked here too — each by its own right (L.accMay)
+      { key: 'direction', label: 'الحركة', q: 'عايز تعمل إيه على حساب المبتكر؟', kind: 'choice', options: (v, L) => [
+        ['withdraw', 'سحب', 'عربون أو مواصلات — بيتخصم من صافيه'], ['deposit', 'إيداع', 'تصحيح رصيد — بيتضاف على صافيه'],
+        ['approve', 'موافقة على طلب سحب', 'طلبه المستني على Dokan — تراجعه وتوافق أو ترفض'], ['settle', 'تقفيل حساب', 'تراجع حسابه وتعمل طلب سحب بالمبلغ']]
+        .filter(([k]) => !L || !L.accMay || L.accMay(k)) },
+      { key: 'vendor', label: 'المبتكر', q: 'أنهي مبتكر؟', kind: 'maker', pending: (v) => v.direction === 'approve' },
       { key: 'type', label: 'النوع', q: 'نوع السحب؟', kind: 'choice', options: () => MAKER_TYPES.map((k) => [k, k]), when: (v) => v.direction === 'withdraw' },
       { key: 'otherName', label: 'اسم النوع', q: 'اكتب النوع؟', kind: 'text', max: 80, when: (v) => v.direction === 'withdraw' && v.type === 'أخرى' },
       { key: 'title', label: 'عنوان المعاملة', q: 'عنوان المعاملة؟', kind: 'text', max: 80, hint: 'مثلًا: فرق سعر مقاس مخصص', when: (v) => v.direction === 'deposit' },
-      { key: 'amount', label: 'المبلغ', q: 'المبلغ كام؟', kind: 'number', unit: 'ج.م' },
-      { key: 'note', label: 'ملاحظة', q: 'ملاحظة؟', kind: 'text', optional: true, max: 200, hint: 'مثلًا: عربون أوردر 180656' }],
-      open: (v) => ({ form: 'vendor_move', values: { direction: v.direction, vendor: v.vendor, type: v.direction === 'withdraw' ? v.type : '',
+      { key: 'amount', label: 'المبلغ', q: 'المبلغ كام؟', kind: 'number', unit: 'ج.م', when: (v) => !ACC_ONLY(v) },
+      { key: 'note', label: 'ملاحظة', q: 'ملاحظة؟', kind: 'text', optional: true, max: 200, hint: 'مثلًا: عربون أوردر 180656', when: (v) => !ACC_ONLY(v) }],
+      // the approval / the closing = the makers' accounts' own popup («تقرير مختصر» with the request's box · «تقفيل حساب») over the chat
+      open: (v) => (ACC_ONLY(v) ? { form: 'vendor_settle', values: { vendor: v.vendor, mode: v.direction } } : { form: 'vendor_move', values: { direction: v.direction, vendor: v.vendor, type: v.direction === 'withdraw' ? v.type : '',
         otherName: (v.direction === 'deposit' ? v.title : v.otherName) || '', amount: v.amount, note: v.note || '' } }) },
     productEdit: { title: 'تعديل منتج', popup: 'بوب أب المنتج', btn: 'افتحه', icon: 'sliders', steps: [
       { key: 'product', label: 'المنتج', q: 'أنهي منتج؟ اكتب اسمه أو الـ SKU', kind: 'product', resets: ['what'] }, // another product: its edits asked again
@@ -171,9 +178,24 @@
     return { id: 'makerEdit', pre: { want } };
   }
 
+  // Safwat 28 Nov («المحاسب الذكي لما اسئلو تقفيل حساب مبتكر يعمل زي بقيت التاسكات احدد المبتكر و يفتحلو بوب اب تقفيل حساب … و لو مقدم طلب
+  // سحب يوريني و اقدر افتحوا واوفق عليه»): «قفّل حساب ‹مبتكر›» / «حاسب المبتكر» = the closing, «وافق على طلب سحب ‹مبتكر›» = the approval —
+  // the maker's account flow on that choice (picked only when it is one of the member's options) and the name said picked when it is one
+  const SETTLE = /\s(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|حاسبلي|تسويه|سوي|settle)\s/; const APPROVE = /\s(وافق|اوافق|موافقه|وافقلي|approve)\s/;
+  const ACC_W = /\s(ل|لل|ال)?(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|حاسبلي|تسويه|سوي|settle|وافق|اوافق|موافقه|وافقلي|approve|حساب|حسابه|طلب|سحب|السحب|مبتكر|المبتكر|maker|vendor|withdraw|withdrawal|account)\s/;
+  function makerAccount(raw, t, p) {
+    const ap = APPROVE.test(p) && /\s(ال)?سحب\s/.test(p); const st = !ap && SETTLE.test(p) && (/\s(ال)?حساب(ه)?\s/.test(p) || words(t).some((w) => N.maker.test(pad(w)) || N.maker.test(pad(w.replace(/^لل?/, '')))));
+    if (!ap && !st) return null; if (['order', 'expense', 'post', 'product'].some((k) => N[k].test(p)) || /(^|\s)\d/.test(t)) return null;
+    if (/\s(ال)?(شهر|اسبوع|سنه|يوم|نهارده|خزنه|بنك|month|week|year|day)\s/.test(p)) return null; // a period's or the company's account, not a maker's
+    const q = rest(t, (w) => ACC_W.test(pad(w))); if (q.length > 4) return null; const name = asSaid(raw, t, q).slice(0, 80);
+    const want = { direction: ap ? 'approve' : 'settle' }; if (name) want.vendor = name;
+    return { id: 'makerMove', pre: { want } };
+  }
+
   function detect(text, ctx) {
     const c = ctx || {}; const raw = String(text == null ? '' : text).trim(); const t = norm(raw); if (!t) return null;
     const p = pad(t); if (words(t).length > 14) return null;
+    const ma = makerAccount(raw, t, p); if (ma) return ma; // «قفّل حساب المبتكر» / «وافق على طلب سحب»: his account, not a move
     const mm = makerMoney(raw, t, p); if (mm) return mm; // before the reads: «تصحيح رصيد المبتكر» is an edit, not his balance asked
     const me = makerEdit(raw, t, p); if (me) return me; // before the reads too: «عدّل الحساب البنكي للمبتكر» is his bank, not an account read
     if (READ.test(p)) return null;
@@ -269,12 +291,16 @@
     // a choice said in the ask that hangs on an earlier answer («غيّر سعر المنتج …» → «السعر» once that product has a price to change):
     // picked by itself when its step comes and it is one of the options; else the step asks as usual
     // a maker said («عدّل تليفون Art Craft»): picked once the makers are there, when one name is it (else the step asks)
+    // what was said, picked when its step comes — a choice («السعر», decision 7's «تقفيل حساب») or a maker named («عدّل تليفون Art Craft»):
+    // a choice before the maker and a choice after it are both picked in the same draw
+    const pickSaid = () => { const said = s && s.kind === 'choice' && st.want ? st.want[s.key] : undefined;
+      if (said != null) { delete st.want[s.key]; if ((s.options(st.values, L) || []).some((x) => String(x[0]) === String(said))) { answer(st, s.key, said); s = current(st); } } };
+    pickSaid();
     const named = s && s.kind === 'maker' && st.want ? st.want[s.key] : undefined;
     if (named != null) { const names = (L.makers ? L.makers() : []) || [];
       if (names.length) { delete st.want[s.key]; const n0 = norm(named); const near = names.filter((n) => norm(n).includes(n0)); const hit = names.find((n) => norm(n) === n0) || (near.length === 1 ? near[0] : null);
         if (hit) { answer(st, s.key, hit); s = current(st); } } }
-    const said = s && s.kind === 'choice' && st.want ? st.want[s.key] : undefined;
-    if (said != null) { delete st.want[s.key]; if ((s.options(st.values, L) || []).some((x) => String(x[0]) === String(said))) { answer(st, s.key, said); s = current(st); } }
+    pickSaid();
     const line = (x) => h('div', { class: 'sc-done', 'data-cf-done': x.key }, U.Icon('check', 'sm'), h('span', null, (x.label || x.q) + ': '), h('b', null, shown(st, x, L)),
       st.phase === 'opened' ? null : h('button', { type: 'button', class: 'sc-edit', 'data-cf-back': x.key, 'aria-label': 'غيّر ' + x.q, onClick: () => { back(st, x.key); redraw(); } }, 'غيّر'));
     // every answered step above the question — the ones said in the ask too, even when their turn is later («سجل عربون»: «النوع: عربون»
@@ -299,8 +325,11 @@
       return h('div', null, Q, h('div', { class: 'sc-opts' }, list.map(([v, l, hint]) => h('button', { type: 'button', class: 'sc-opt', 'data-cf-opt': String(v), onClick: () => { answer(st, s.key, v); redraw(); } }, h('b', null, l), hint ? h('small', null, hint) : null))), note, skipBtn);
     }
     if (s.kind === 'maker') {
-      const names = (L.makers ? L.makers() : []) || []; st.loading = !names.length;
-      return h('div', null, Q, h('div', { class: 'sc-maker' }, U.Select({ id: 'cf-maker', label: '', placeholder: names.length ? 'اختار المبتكر — اكتب أول حروف اسمه' : 'بنحمّل المبتكرين…', value: '',
+      // the approval of a request: only the makers with one pending (L.pendingMakers — null while the accounts load)
+      const pend = s.pending && s.pending(st.values); const pl = pend && L.pendingMakers ? L.pendingMakers() : null;
+      const names = (pend ? pl : L.makers ? L.makers() : []) || []; st.loading = pend ? pl === null : !names.length;
+      if (pend && pl && !pl.length) return h('div', null, Q, U.InlineNote({ kind: 'info', children: 'مفيش مبتكر عنده طلب سحب مستني دلوقتي.' }));
+      return h('div', null, Q, h('div', { class: 'sc-maker' }, U.Select({ id: 'cf-maker', label: '', placeholder: names.length ? (pend ? 'اختار المبتكر — اللي عندهم طلب سحب مستني' : 'اختار المبتكر — اكتب أول حروف اسمه') : 'بنحمّل المبتكرين…', value: '',
         options: names.map((n) => ({ value: n, label: n })), onChange: (v) => { if (v) { answer(st, s.key, v); redraw(); } } })), err);
     }
     if (s.kind === 'product') return productAsk(st, s, L, redraw, h, U, Q, err);

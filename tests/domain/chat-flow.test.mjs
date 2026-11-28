@@ -145,3 +145,18 @@ test('a maker\'s data: the parts the member may, the maker said picked once the 
   F.answer(s, 'vendor', 'Art Craft'); F.answer(s, 'what', 'contact');
   assert.deepEqual(F.openSpec(s), { form: 'vendor_edit', values: { vendor: 'Art Craft', what: 'contact' } });
 });
+
+// decision 7 (Safwat 28 Nov): closing a maker's account and approving his request start the maker's account flow on that choice
+test('detect: «قفّل حساب ‹مبتكر›» / «حاسب المبتكر» = the closing, «وافق على طلب سحب» = the approval — not a period\'s account', () => {
+  assert.deepEqual(d('تقفيل حساب مبتكر'), { id: 'makerMove', pre: { want: { direction: 'settle' } } });
+  assert.deepEqual(d('قفل حساب Art Craft'), { id: 'makerMove', pre: { want: { direction: 'settle', vendor: 'Art Craft' } } });
+  assert.deepEqual(d('وافق على طلب سحب Art Craft'), { id: 'makerMove', pre: { want: { direction: 'approve', vendor: 'Art Craft' } } });
+  assert.deepEqual(d('موافقة على طلب السحب'), { id: 'makerMove', pre: { want: { direction: 'approve' } } });
+  assert.equal(d('عايز اقفل حساب الشهر'), null); assert.equal(d('رصيد المبتكر كام'), null);
+  assert.deepEqual(d('عربون للمبتكر'), { id: 'makerMove', pre: { direction: 'withdraw', type: 'عربون' } }); // the moves as before
+  const st = F.create('makerMove', {}); const opts = (L) => F.FLOWS.makerMove.steps[0].options(st.values, L).map((x) => x[0]);
+  assert.deepEqual(opts({}), ['withdraw', 'deposit', 'approve', 'settle']);
+  assert.deepEqual(opts({ accMay: (k) => k === 'approve' || k === 'settle' }), ['approve', 'settle']); // each by its own right
+  F.answer(st, 'direction', 'settle'); F.answer(st, 'vendor', 'Art Craft');
+  assert.equal(F.current(st), null); assert.deepEqual(F.openSpec(st), { form: 'vendor_settle', values: { vendor: 'Art Craft', mode: 'settle' } });
+});

@@ -1189,6 +1189,12 @@
       case 'vendor_edit': { const part = String(v.what || ''); if (part === 'bank' ? !vstore.canBank() : !(VD.EDIT_GROUPS[part] && vstore.canEdit())) no();
         const mk = v.vendor ? vstore.findByName(String(v.vendor).trim()) : null; if (!mk) throw new Error('مش لاقي المبتكر ده');
         openVendor(mk.id, { inPlace: true, edit: part }); return 'form vendor_edit'; }
+      // agent-chat-flows decision 7 (2026-11-25-agent-chat-flows.md — Safwat 28 Nov: «في الحركة علي حساب مبتكر تضيف موافقة علي
+      // طلب سحب و تقفيل حساب»): the makers' accounts' own popup over the chat — «تقرير مختصر» with his pending request's box («موافقة» /
+      // «رفض الطلب») or «تقفيل حساب»; every button in it is the member's, under the accounts' approval right
+      case 'vendor_settle': { const A = window.IBAccounts; if (!admin() && !(A && A.can && A.can().approve)) no();
+        refreshSeed(); const mk = v.vendor ? vstore.findByName(String(v.vendor).trim()) : null; if (!mk) throw new Error('مش لاقي المبتكر ده');
+        openAccountBrief(mk.name, v.mode === 'settle' ? { settle: true } : { approve: true }); return 'form vendor_settle'; }
       case 'member_add': if (!admin()) no(); hrApi().addMember(Object.fromEntries(['name', 'title', 'email', 'phone', 'hire'].filter((k) => v[k] != null && String(v[k]).trim()).map((k) => [k, String(v[k]).trim().slice(0, 200)]))); return 'form member_add';
       case 'customer_add': { const a = P().cs && P().cs.api; if (!a || !a.addCustomer || !a.addCustomer(v)) no(); return 'form customer_add'; }
       case 'ticket_new': { if (!tCanManage()) no(); const pre = {}; for (const k of ['title', 'description', 'reason']) if (v[k]) pre[k] = String(v[k]).slice(0, 1000); if (['customer', 'vendor', 'internal'].includes(v.type)) pre.type = v.type;
@@ -2373,7 +2379,8 @@
     const K = window.IBKit; const fmt = (n) => D.formatMoney(n); const settle = !!(opts && opts.settle); let m = null;
     // the request's box: '' = what Dokan has now · 'ask' = «وافق دلوقتي؟» · busy = a call is running · res = the last call's answer
     // the owner 18 Nov: 'reject' = «رفض طلب السحب» with its reason (note) — opened from ⋮ with opts.reject
-    const flow = { step: opts && opts.reject ? 'reject' : '', busy: '', made: null, res: null, note: '', amt: '', amtNum: 0 };
+    // agent-chat-flows decision 7: opts.approve (from the chat's «موافقة على طلب سحب») opens straight on «توافق عليه دلوقتي؟» — drawn only for a pending request and the right
+    const flow = { step: opts && opts.reject ? 'reject' : opts && opts.approve ? 'ask' : '', busy: '', made: null, res: null, note: '', amt: '', amtNum: 0 };
     const title = (settle ? 'تقفيل حساب — ' : 'تقرير مختصر — ') + name;
     const setOf = (wid) => (AC() && AC().settlements ? AC().settlements().find((x) => x.withdrawId === wid) : null);
     const openMoves = () => store.vendorMoves.filter((x) => x.vendor === name && x.settledBy == null).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : (x.id || 0) - (y.id || 0)));

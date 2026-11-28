@@ -1,0 +1,48 @@
+import { test, expect } from '@playwright/test';
+import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+
+// «المعلم الذكي» (docs/superpowers/plans/2026-11-28-teacher.md): every tour walks from the dashboard to its last screen on the admin's
+// system — each step's thing is on the screen and pressing it brings the next (the test presses what the member would). Mock only.
+const ADMIN = 'admin.dev@ibtekr.local';
+test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
+async function signIn(page) {
+  await page.goto('/'); await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click(); await expect(page.locator('#root')).toBeVisible();
+}
+async function walk(page, id) {
+  await page.evaluate(() => { location.hash = 'dashboard'; }); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await page.evaluate(() => { document.querySelectorAll('.scrim').forEach((s) => s.remove()); });
+  const ok = await page.evaluate((x) => window.IBTour.start(x), id); if (!ok) return 'no tour';
+  for (let k = 0; k < 14; k += 1) {
+    let st = null;
+    for (let t = 0; t < 40; t += 1) { st = await page.evaluate(() => window.IBTour._test.now()); if (st && (st.found || st.done)) break; await page.waitForTimeout(150); }
+    if (!st) return 'stopped';
+    if (st.done) { await page.evaluate(() => window.IBTour.stop()); return 'ok'; } // the last step was the member's own press («حذف» with «تراجع»)
+    if (!st.found) return 'step ' + (st.i + 1) + ' of ' + st.n + ': nothing on the screen';
+    if (st.end) { await page.evaluate(() => window.IBTour.stop()); return 'ok'; }
+    await page.evaluate(() => { const el = window.IBTour._test.el(); el.scrollIntoView({ block: 'center' }); el.click(); });
+    await page.waitForTimeout(450);
+  }
+  await page.evaluate(() => window.IBTour.stop()); return 'too many steps';
+}
+
+test('every tour reaches its last screen, step by step, on the admin\'s system', async ({ page }) => {
+  test.setTimeout(240000);
+  // the things a tour walks through: a pending withdrawal, an expense, a campaign, a piece in the hub
+  const V1 = 'a0000000-0000-4000-8000-000000000001'; const L1 = 'b7000000-0000-4000-8000-000000000001';
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const mock = await installSupabaseMock(page, { tickets: [{ id: 1, type: 'internal', title: 'طلب', description: '', priority: 'normal', assignee_role: 'مدير النظام', status: 'open' }],
+    dokanBalances: [{ vendor_id: V1, woo_vendor_id: 2376, balance: 2500, earning: 9000, sales: 11000, orders: 12, synced_at: '2026-10-27T10:00:00Z' }],
+    dokanWithdrawals: [{ id: 501, woo_vendor_id: 2376, vendor_id: V1, amount: 1200, charge: 0, receivable: 1200, status: 'pending', method: 'bank', requested_at: '2026-10-25 12:00:00', synced_at: '2026-10-27T10:00:00Z' }],
+    invLots: [{ id: L1, reason: 'متاح للبيع', status: 'متاح', sku: 'IBT-AR-0999', name: 'سلة كروشيه', vendor_id: V1, loc: 'A', cost: 260, mode: 'أمانة' }],
+    invMoves: [{ lot_id: L1, type: 'in', qty: 3, label: 'دخول — للبيع', reason: 'متاح للبيع' }],
+    mktCampaigns: [{ id: 'c0000000-0000-4000-8000-000000000001', name: 'كولكشن الشتا', goal: 'منتج جديد', step: 2, state: { w: { idea: 'كولكشن الشتا' } } }] });
+  mock.acc.acc_expenses.push({ id: 90, on_date: day, direction: 'withdraw', category: 'المصروفات', beneficiary: 'إيجار', beneficiary_other: true, amount: 900, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: day + 'T08:00:00Z', voided_at: null });
+  await signIn(page);
+  const ids = await page.evaluate(() => window.IBTourSteps.ids());
+  const res = {};
+  for (const id of ids) res[id] = await walk(page, id);
+  const bad = Object.entries(res).filter(([, v]) => v !== 'ok');
+  expect(bad, JSON.stringify(res, null, 1)).toEqual([]);
+  expect(mock.unhandled).toEqual([]);
+});

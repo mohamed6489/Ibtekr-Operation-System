@@ -1789,7 +1789,10 @@
     const x = AG.sw[a]; if (!x) return; delete AG.sw[a]; const key = keyOf(a);
     if ((x.kind === 'wiz' || x.kind === 'flow') && !fresh) { // the steps go on; the message is not lost — back in the box to send when they are done
       AG.draft[a] = x.q; AG.files[a] = x.files; R(); K.toast('رسالتك رجعت في الخانة — ابعتها لما نخلّص', 'info');
-      requestAnimationFrame(() => { const el = document.getElementById('mk-ask'); if (el) { el.focus(); quietSel(el, el.value.length); } }); return;
+      // the box takes the focus back only while it is free: a field the member moved to before this frame (the step card's search box —
+      // CI 1604 on 28 Nov: the name typed there went into the chat box and «دوّر» searched nothing) keeps it, and its caret
+      requestAnimationFrame(() => { const el = document.getElementById('mk-ask'); const now = document.activeElement;
+        if (el && (!now || now === document.body || !now.isConnected)) { el.focus(); quietSel(el, el.value.length); } }); return;
     }
     if (x.kind === 'reply' && !fresh && runHere(a)) { AG.queue[a] = (AG.queue[a] || []).concat([qItem(x.q, x.files)]); R(); return; }
     if (x.kind === 'reply') agStop(a, false); else if (x.kind === 'flow') delete AG.flow[key]; else agWizCancel(key);

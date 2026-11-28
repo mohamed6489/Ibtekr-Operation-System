@@ -29,6 +29,11 @@
   const noteOf = (a) => { const m = /^note:(\d+)$/.exec(String(a.entityId || '')); return m ? Number(m[1]) : null; };
   // «آخر التريندات» (0175 — the trends from free sources): the alert is a batch of new trends (entity_id «tr:<batch>»)
   const trendOf = (a) => { const m = /^tr:([0-9a-f-]{36})$/i.exec(String(a.entityId || '')); return m ? m[1] : null; };
+  // a team request (entity «tickets/TKT-0120») or an HR request / overtime the alert names by its row (entity_id «req:91» / «reqot:7»)
+  const pad4 = (n) => String(n).padStart(4, '0');
+  const reqOf = (a) => { const t = /^tickets\/(TKT-\d+)$/.exec(String(a.entity || '')); const e = String(a.entityId || '');
+    const r = /^req:(\d+)$/.exec(e); const o = /^reqot:(\d+)$/.exec(e);
+    return t ? { code: t[1] } : r ? { hr: 'HR-' + pad4(r[1]) } : o ? { ot: 'OT-' + pad4(o[1]) } : null; };
   const TR_SRC = { youtube: 'يوتيوب', google: 'بحث جوجل', instagram: 'إنستجرام', tiktok: 'تيك توك', facebook: 'فيسبوك', web: 'موقع' };
   const n0 = (v) => Math.round(Number(v) || 0).toLocaleString('en-US');
   const trendList = (items, err) => (err ? [h('p', { class: 'ap-note' }, err)] : !items.length ? [h('p', { class: 'ap-note' }, 'التريندات دي مابقتش موجودة.')]
@@ -89,6 +94,66 @@
         sec('المنتجات (' + o.subs.length + ')', lines),
         [U().Button({ label: 'كل تفاصيل الأوردر', icon: 'external', attrs: { 'data-ap-full': '' }, onClick: () => { if (O.peek) O.peek(o.id); } }),
           U().Button({ label: 'افتح في صفحة الأوردرات', attrs: { 'data-ap-act': 'orders-page' }, onClick: () => push('page', pageView('orders', 'صفحة الأوردرات هتتفتح مفلترة على IB-' + o.id + '.')) })]];
+    };
+
+    // ---- a request (Safwat 28 Nov — «اي طلب يحصل علي السيستم بناء علي الادوار يجي في التنبيهات و يبقا فيه موافقة او رفض» · «بدل افتح طلبات
+    // الفريق تبقا افتح تفاصيل الطلب و لو كان مشكلة اقدر اغير حالتو و لو طلب في موافقة او رفض يطلعولي بحيث المستخدم يقدر ياخد اكشن علي حالة
+    // الطلبات ايناكان نوعها»; 2026-11-28-hr-requests.md decision 3): an HR request / an overtime answered by whoever decides it (the HR page's
+    // own «موافقة» / «رفض» — the server checks), a team request's status set as the requests page sets it; its drawer over the page by a click
+    const RS = () => window.IBReqState;
+    const HRP = () => { const P = window.IBPages && window.IBPages.all ? window.IBPages.all() : {}; return P.hr && P.hr.api; };
+    const reqNow = (ref) => { const R = RS(); const f = R ? R.find(ref) : { t: null, rq: null, ot: null, code: ref.code || null };
+      const st = R ? (f.rq ? R.ofRow('hr', f.rq) : f.ot ? R.ofRow('ot', f.ot) : null) : null; return Object.assign(f, { st }); };
+    // «موافقة» / «رفض» for the one who decides: the HR page's own buttons (its popups ask the minutes / the reason over this one)
+    const decideBtns = (f) => {
+      const P = HRP(); if (!P || !f.st || !RS().canDecide(f.st)) return [];
+      if (f.st.kind === 'ot') return [U().Button({ type: 'primary', icon: 'check', label: f.ot.kind === 'rest_day' ? 'وافق على يوم الراحة' : 'وافق على الوقت الإضافي', attrs: { 'data-ap-approve': '' }, onClick: () => P.otAdd(f.ot) }),
+        U().Button({ label: 'رفض', attrs: { 'data-ap-reject': '' }, onClick: () => P.otReject(f.ot) })];
+      return [U().Button({ type: 'primary', icon: 'check', label: 'موافقة', attrs: { 'data-ap-approve': '' }, onClick: () => P.decide(f.rq, 'موافق') }),
+        U().Button({ label: 'رفض', attrs: { 'data-ap-reject': '' }, onClick: () => P.rejectReq(f.rq) })];
+    };
+    const whenOf = (iso) => (iso ? new Date(iso).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' }) : ''); // the system's digits
+    const lab = (list, v) => ((list || []).find((y) => y[0] === v) || [null, v])[1];
+    // one line on the alert's first screen: what it is and where it stands
+    const reqLine = (f) => {
+      const TK = window.IbtekrTickets; const t = f.t; const stc = f.st ? chip(f.st.label, { open: 'warn', yes: 'ok', no: 'err', off: '' }[f.st.key])
+        : t && TK ? chip(lab(TK.STATUSES, t.status), t.status === 'resolved' || t.status === 'closed' ? 'ok' : t.status === 'open' ? 'warn' : '') : null;
+      const what = f.rq ? f.rq.type + (HRP() && HRP().reqPeriod ? ' — ' + HRP().reqPeriod(f.rq) : '') : f.ot ? (f.ot.kind === 'rest_day' ? 'شغل يوم راحة' : 'وقت إضافي') + ' — ' + (f.ot.date || '') : t ? t.title : '';
+      return what || stc ? h('div', { class: 'ap-req', 'data-ap-req': f.st ? f.st.key : t ? t.status : '' }, stc, h('span', null, what)) : null;
+    };
+    const requestView = (ref) => () => {
+      const f = reqNow(ref); const TA = window.IBTickets; const TK = window.IbtekrTickets; const KK = window.IBKit; const P = HRP(); const t = f.t;
+      if (!t && !f.rq && !f.ot) return [back(), U().InlineNote({ kind: 'info', children: 'الطلب ده مش ظاهر عندك دلوقتي (اتقفل أو مش من صلاحياتك).' }), null];
+      const body = []; const acts = decideBtns(f);
+      const stNow = f.st ? [f.st.label, { open: 'warn', yes: 'ok', no: 'err', off: '' }[f.st.key]] : [lab(TK && TK.STATUSES, t.status), t.status === 'resolved' || t.status === 'closed' ? 'ok' : t.status === 'open' ? 'warn' : ''];
+      body.push(h('div', { class: 'ap-ohead', 'data-ap-request': f.code || (f.rq && f.rq.id) || (f.ot && f.ot.id) },
+        h('div', { class: 'ap-ot' }, h('b', null, f.code ? h('bdi', { dir: 'ltr' }, f.code) : null, f.code ? ' — ' : '', t ? t.title : f.rq ? f.rq.type : 'طلب وقت إضافي'),
+          h('span', null, [f.rq ? 'طلب موارد بشرية' : f.ot ? 'وقت إضافي' : lab(TK && TK.TYPES, t.type), t && t.createdBy && t.createdBy.name ? 'من ' + t.createdBy.name : '', whenOf(t ? t.createdAt : f.rq ? f.rq.atIso : '')].filter(Boolean).join(' · '))),
+        h('div', { class: 'ap-pills' }, chip(stNow[0], stNow[1]), t && t.priority && TK ? chip(lab(TK.PRIORITIES, t.priority), t.priority === 'urgent' || t.priority === 'high' ? 'err' : '') : null)));
+      const facts = [];
+      if (f.rq) facts.push(['النوع', f.rq.type], ['الفترة', P && P.reqPeriod ? P.reqPeriod(f.rq) : '—'], f.rq.amount != null ? ['المبلغ', n0(f.rq.amount) + ' ج.م'] : null, f.rq.note ? ['ملاحظة', f.rq.note] : null, f.rq.reason ? ['السبب', f.rq.reason] : null, f.rq.by ? ['بواسطة', f.rq.by] : null);
+      if (f.ot) facts.push(['النوع', f.ot.kind === 'rest_day' ? 'شغل يوم راحة/عطلة — اليوم بيومين' : 'وقت إضافي'], ['اليوم', f.ot.date || '—'], f.ot.kind === 'rest_day' ? null : ['المدة', KK && KK.hrs ? KK.hrs(f.ot.minutes) : f.ot.minutes + ' دقيقة'], f.ot.note ? ['اشتغل على إيه', f.ot.note] : null);
+      if (t) facts.push(['المسؤول', (t.assigneeMemberName ? t.assigneeMemberName + ' · ' : '') + (t.assigneeRole || '—')], t.orderId ? ['الأوردر', 'IB-' + t.orderId] : null, t.vendor ? ['المبتكر', t.vendor] : null, t.customer ? ['العميل', t.customer] : null);
+      body.push(sec('تفاصيل الطلب', kv(facts.filter(Boolean)), t && t.description && !f.rq && !f.ot ? h('p', { class: 'ap-p' }, t.description) : null));
+      if (f.st && f.st.key === 'open' && !acts.length) body.push(h('p', { class: 'ap-note' }, f.st.kind === 'ot' && f.ot.kind === 'rest_day' ? 'مستني موافقة الأدمن — يوم الراحة/العطلة موافقته للأدمن بس.' : 'مستني قرار المدير المباشر.'));
+      if (f.st && f.st.key === 'open' && f.rq && P && P.cancelReq && KK && f.rq.member === KK.ME) acts.push(U().Button({ label: 'إلغاء الطلب', attrs: { 'data-ap-cancel': '' }, onClick: () => P.cancelReq(f.rq) }));
+      // a team request (a problem): its status as the requests page sets it — the working states for whoever works it, «تم الحل» with its
+      // outcome, «مغلق» for its opener and the admin; a closed one is reopened from its drawer (the reason asked there)
+      if (!f.st && t && TA && TK && TA.canWork && TA.canWork(t) && t.status !== 'closed') {
+        const closer = TA.canClose && TA.canClose(t); const done = t.status === 'resolved';
+        const opts = TK.STATUSES.filter(([k]) => k === t.status || (k === 'closed' ? closer : k === 'resolved' ? true : !done));
+        const run = (p, ok) => Promise.resolve(p).then((r) => { if (r && r.ok === false) toast(r.message || 'ماتسجّلش — جرّب تاني', 'error'); else toast(ok, 'success'); return r; });
+        const sel = h('select', { class: 'ap-sel', id: 'ap-tk-st', 'aria-label': 'حالة الطلب' }, opts.map(([k, l]) => h('option', { value: k, selected: k === t.status ? true : null }, l)));
+        sel.addEventListener('change', () => { const v = sel.value; sel.value = t.status; if (v === t.status) return;
+          if (v === 'resolved') { KK.form({ title: 'تم حل الطلب ' + t.id + '؟', values: { outcome: '', note: '' }, fields: (g, e, set) => [KK.field.select('outcome', 'نتيجة الحل', TK.OUTCOMES, g, e, set, { required: true }), KK.field.area('note', 'ملاحظة الإغلاق', g, e, set)],
+            validate: (g) => KK.req(g, ['outcome'], { outcome: 'اختار نتيجة الحل' }), submitLabel: 'تأكيد الحل', submit: (g) => run(TA.resolve(t.id, { outcome: g.outcome, note: g.note || '' }), 'الطلب اتحوّل لـ «تم الحل».') }); return; }
+          if (v === 'closed') { KK.confirm({ title: 'إغلاق نهائي', text: 'هيتقفل الطلب ' + t.id + ' نهائيًا. تقدر تعيد فتحه بعدين بسبب لو المشكلة رجعت.', okType: 'danger', okLabel: 'إغلاق نهائي', onOk: () => run(TA.close(t.id), 'الطلب اتقفل.') }); return; }
+          run(TA.setStatus(t.id, v), 'حالة الطلب اتغيّرت.'); });
+        body.push(sec('حالة الطلب', h('label', { class: 'ap-f', for: 'ap-tk-st' }, h('span', null, 'الحالة'), h('div', null, sel))));
+      }
+      const here = window.IbtekrApp && (window.IbtekrApp.openTicketHere || window.IbtekrApp.openTicket);
+      if (f.code && here) acts.push(U().Button({ label: 'افتح الطلب كامل', icon: 'external', attrs: { 'data-ap-full': '' }, onClick: () => { m.close(); here(f.code); } }));
+      return [back(), ...body, acts];
     };
 
     // ---- a conversation: the last messages, a reply (the assistant's draft in it) sent through customer service's own send
@@ -165,6 +230,10 @@
       } else if (nt != null) {
         const ag = /^ai-([a-z0-9_]+)$/.exec(String(a.entity || '')); const agent = ag ? ag[1] : 'manager';
         acts.push(U().Button({ type: 'primary', icon: 'sparkle', label: 'كمّل مع المساعد', attrs: { 'data-ap-act': 'chat' }, onClick: () => push('chat', chatView(nt, agent)) }));
+      } else if (reqOf(a)) { // a request: where it stands, «موافقة» / «رفض» right here for whoever decides it, and «افتح تفاصيل الطلب» (decision 3)
+        const rf = reqOf(a); const f = reqNow(rf); const line = reqLine(f); if (line) body.push(line);
+        const dec = decideBtns(f); acts.push(...dec);
+        acts.push(U().Button({ type: dec.length ? 'default' : 'primary', label: 'افتح تفاصيل الطلب', attrs: { 'data-ap-act': 'request' }, onClick: () => push('request', requestView(rf)) }));
       } else if (a.entity && /^[a-z][a-z0-9/_-]{1,60}$/i.test(a.entity)) {
         acts.push(U().Button({ type: 'primary', label: 'افتح ' + ((x.labelOf && x.labelOf(a.entity)) || 'الصفحة'), attrs: { 'data-ap-act': 'page' }, onClick: () => push('page', pageView(a.entity)) }));
       }
@@ -179,6 +248,18 @@
     m = U().Modal({ title: 'التنبيه', body: [], footer: [] });
     m.el.classList.add('ap-modal'); m.el.setAttribute('data-alert-popup', String(a.id || a.vendorId || ''));
     draw();
+    // a request answered (here, in its drawer or by someone else): its state follows while the popup is open — not while another popup
+    // (the reason, the minutes) is over it, and never on a view with something typed in it
+    if (reqOf(a)) {
+      let wait = 0; let tries = 0;
+      const live = () => { if (!m.el.isConnected) { ['ib:hr', 'ib:tickets'].forEach((ev) => document.removeEventListener(ev, live)); return; }
+        const top = stack.length ? stack[stack.length - 1].name : 'main'; if (top !== 'main' && top !== 'request') return;
+        // the HR page's own popup (the reason, the minutes) is still over this one: once it closes (its answer lands while it is open)
+        const scrims = [...document.querySelectorAll('.scrim')]; const over = scrims.length && !scrims[scrims.length - 1].contains(m.el);
+        if (over) { if (!wait && tries < 40) { tries += 1; wait = setTimeout(() => { wait = 0; live(); }, 300); } return; }
+        tries = 0; draw(); };
+      ['ib:hr', 'ib:tickets'].forEach((ev) => document.addEventListener(ev, live));
+    }
     return m;
   }
   window.IBAlertPopup = { open };

@@ -468,11 +468,14 @@ test('ask popups B — «عايز أضيف حاجة»: the popup, «رقم ما�
   expect(asks().length).toBe(0);
 });
 
-// «إزاي…» (2026-11-28-faults-howto.md, phase B — Safwat 28 Nov): a «how do I» in any assistant = the ready answer — numbered steps with the
-// system's screens (a click opens one big) — before the steps and the popups; a «how» it doesn't name = the guides as chips
-test('«إزاي…» — «إزاي أضيف مبتكر» = the steps with their screens, not the add-maker steps; «إزاي أستخدم السيستم» = the guides to pick', async ({ page }) => {
+// «كيف / اشرحلي…» (2026-11-28-faults-howto.md, phase B — Safwat 28 Nov): a «how do I» in any assistant = the ready answer — numbered steps
+// with the system's screens (a click opens one big) — before the steps and the popups; a «how» it doesn't name = the guides as chips.
+// «إزاي» itself goes to «المعلم الذكي» (2026-11-28-teacher.md decision 2 — «لو حد سال ازاي لاي مساعد تاني يوديه للمعلم الذكي»)
+test('«إزاي أضيف مبتكر» = «روح للمعلم الذكي», not the add-maker steps; «كيف أضيف مبتكر» = the steps with their screens; «اشرحلي…» = the guides to pick', async ({ page }) => {
   await openAi(page, 'المحاسب');
   await send(page, 'إزاي أضيف مبتكر');
+  await expect(lastAns(page).locator('[data-mk-handoff="teacher"]')).toBeVisible(); await expect(pg(page).locator('[data-cf]')).toHaveCount(0);
+  await send(page, 'كيف أضيف مبتكر');
   const card = lastAns(page).locator('[data-howto="add.maker"]');
   await expect(card).toBeVisible(); await expect(card.locator('[data-ht-step]')).toHaveCount(3);
   await expect(card.locator('[data-ht-step="1"]')).toContainText('إضافة مبتكر');
@@ -480,7 +483,7 @@ test('«إزاي…» — «إزاي أضيف مبتكر» = the steps with thei
   await expect(pg(page).locator('[data-cf]')).toHaveCount(0); // not the add-maker steps
   await card.locator('[data-ht-step="2"] .ht-shot').click(); await expect(page.locator('[data-ht-big]')).toBeVisible();
   await page.keyboard.press('Escape');
-  await send(page, 'إزاي أستخدم السيستم');
+  await send(page, 'اشرحلي أستخدم السيستم');
   const menu = lastAns(page).locator('[data-howto-menu]'); await expect(menu).toBeVisible();
   await menu.locator('[data-ht-pick="settle.maker"]').click();
   await expect(pg(page).locator('.mk-msg.user').last()).toContainText('إزاي أحاسب مبتكر');

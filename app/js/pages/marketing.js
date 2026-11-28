@@ -2146,12 +2146,12 @@
     const what = scopeWhat(x) || 'الطلب ده';
     const text = ai ? 'ده مش اختصاصي — «' + what + '» شغل ' + AGENTS[ai].name + '. ' + (human ? 'أحوّلك له يكمّل معاك على طول، ولا أفتح طلب لفريق «' + team + '»؟' : 'دوس تحت وهو يكمّل معاك على طول.')
       : 'ده مش اختصاصي، و«' + what + '» مش من صلاحياتك — ده شغل فريق «' + team + '». تحب أفتحلهم طلب؟';
-    await agLocalTurn(a, q, text, { scope: { agent: ai, team: human ? team : '', what, q: String(q || '').trim().slice(0, 1000), typed: x.pick ? !!x.said : true, run: x.pick ? { pick: x.pick } : x.flow ? { flow: { id: x.flow.id, pre: x.flow.pre || {} } } : null } });
+    await agLocalTurn(a, q, text, { scope: { agent: ai, team: human ? team : '', what, from: AGENTS[a].name, q: String(q || '').trim().slice(0, 1000), typed: x.pick ? !!x.said : true, run: x.pick ? { pick: x.pick } : x.flow ? { flow: { id: x.flow.id, pre: x.flow.pre || {} } } : null } });
     return true;
   }
   // its card: «روح لـ‹المساعد›» and «افتح طلب لفريق ‹…›» — the team's own «طلب جديد» over the chat, its team and the request filled
   function scopeCard(a, x) {
-    const from = AGENTS[a].name;
+    const from = x.from || AGENTS[a].name;
     return h('div', { class: 'mk-msg-req mk-handoff mk-scope', 'data-mk-scope': x.agent || 'team' },
       x.agent ? Button({ size: 'sm', type: 'primary', icon: 'send', label: 'روح ' + AGENTS[x.agent].to, attrs: { 'data-mk-scope-go': x.agent },
         onClick: () => { if (!askAgent(x.agent, x.q, { from, known: true, run: x.run })) K.toast('المساعد ده مش متاح لدورك', 'error'); } }) : null,
@@ -2160,7 +2160,9 @@
   function scopeTicket(x) {
     const App = window.IbtekrApp; if (!App || !App.newTicket || !canAsk()) { K.toast('مش قادر أفتح الطلب دلوقتي', 'error'); return; }
     const said = x.typed ? String(x.q || '').replace(/\s+/g, ' ').trim() : ''; const title = (said || x.what).slice(0, 80);
-    try { App.newTicket({ type: 'internal', title, description: said.length > 80 ? said : '', assigneeRole: x.team }); } catch (e) { K.toast(e && e.message ? e.message : 'مش قادر أفتح الطلب دلوقتي', 'error'); }
+    // «الوصف» is required in it: the request as said (or its name) and where it came from — the member edits it before «إنشاء الطلب»
+    const description = [said || 'المطلوب: ' + x.what, x.from ? 'اتبعت من شات «' + x.from + '».' : ''].filter(Boolean).join('\n');
+    try { App.newTicket({ type: 'internal', title, description, assigneeRole: x.team }); } catch (e) { K.toast(e && e.message ? e.message : 'مش قادر أفتح الطلب دلوقتي', 'error'); }
   }
   function rqaLink(a, x, tid) {
     const RQ = window.IBRequestAsk; if (!RQ) return null;

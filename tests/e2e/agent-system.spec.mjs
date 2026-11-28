@@ -235,6 +235,21 @@ test('chat-flows phase 4 — «امسح منتج»: a new message mid-steps asks
   expect(mock.products.find((x) => x.id === 9001).status).not.toBe('trash');
 });
 
+test('chat-flows — «كمّل اللي كنا فيه» gives the chat box its focus back only while the focus is free: a field the member moved to before that frame keeps it and what is typed in it (CI 1604, 28 Nov)', async ({ page }) => {
+  await openAi(page, 'التشغيل');
+  await send(page, 'امسح منتج');
+  const card = pg(page).locator('[data-cf="trash"]'); await expect(card).toBeVisible();
+  await send(page, 'إيه الأخبار؟'); await expect(pg(page).locator('[data-mk-switch="flow"]')).toBeVisible();
+  // the frame after «كمّل» comes late (a busy machine): the member is in the card's search box before it
+  await page.evaluate(() => { window.__raf = window.requestAnimationFrame; window.__late = []; window.requestAnimationFrame = (fn) => { window.__late.push(fn); return 0; }; });
+  await pg(page).locator('[data-mk-sw-keep]').click(); await expect(pg(page).locator('#mk-ask')).toHaveValue('إيه الأخبار؟');
+  await card.locator('[data-cf-in]').focus();
+  await page.evaluate(() => { window.requestAnimationFrame = window.__raf; window.__late.splice(0).forEach((fn) => fn(performance.now())); });
+  await expect(card.locator('[data-cf-in]')).toBeFocused();
+  await page.keyboard.type('Cushion');
+  await expect(card.locator('[data-cf-in]')).toHaveValue('Cushion'); await expect(pg(page).locator('#mk-ask')).toHaveValue('إيه الأخبار؟');
+});
+
 test('chat-flows phase 4 — by the member\'s rights: ops asks for an expense (no accounts.add) and is told so; a request is its steps by type', async ({ page }) => {
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');
   await send(page, 'ضيف مصروف');

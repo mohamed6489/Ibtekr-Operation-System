@@ -45,7 +45,7 @@ test('decision 44: «طلب وقت إضافي» from the account menu opens the 
   expect(mock.hr.overtime.filter((o) => o.member_id === OPS_ID).length).toBe(1);
 });
 
-test('decision 45: «ملفي»\'s header button is a menu — «+ وقت إضافي» opens the overtime request, «فتح طلب» the new request on «طلبات الفريق»; the sidebar says «طلبات الفريق»', async ({ page }) => {
+test('decision 45: «ملفي»\'s header button is a menu — «+ وقت إضافي» opens the overtime request, «فتح طلب» the new request over «ملفي»; the sidebar says «طلبات الفريق»', async ({ page }) => {
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
   mock = await installSupabaseMock(page, {});
   await page.goto('/');
@@ -62,6 +62,6 @@ test('decision 45: «ملفي»\'s header button is a menu — «+ وقت إضا
   await m.getByRole('button', { name: 'إلغاء' }).click(); await expect(m).toBeHidden();
   await menuBtn.click(); await page.getByRole('menuitem', { name: 'فتح طلب' }).click();
   await expect(page.locator('.modal[role=dialog]', { hasText: 'طلب جديد' }).last()).toBeVisible();
-  await expect(page.locator('#tickets h1')).toHaveText('طلبات الفريق');
-  await expect(page.getByRole('button', { name: 'فتح طلب' })).toBeVisible();
+  // Safwat 28 Nov («المفروض يفضل في نفس الصفحة»): «طلب جديد» opens over «ملفي» — the page stays
+  await expect(page.locator('#pg-profile')).toBeVisible(); await expect(page).toHaveURL(/#profile/);
 });

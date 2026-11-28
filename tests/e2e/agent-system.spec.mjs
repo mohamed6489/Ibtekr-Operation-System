@@ -288,6 +288,9 @@ test('chat-flows phase 4 — by the member\'s rights: ops asks for an expense (n
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');
   await send(page, 'ضيف مصروف');
   await expect(lastAns(page)).toContainText('«مصروف جديد» مش من صلاحياتك'); await expect(pg(page).locator('[data-cf]')).toHaveCount(0);
+  // not his to do, nor the operations' work (2026-11-28-agent-specialties.md): its team's request only — no assistant to go to
+  await expect(lastAns(page).locator('[data-mk-scope="team"] [data-mk-scope-team]')).toHaveText('افتح طلب لفريق الحسابات');
+  await expect(lastAns(page).locator('[data-mk-scope-go]')).toHaveCount(0);
   await send(page, 'افتح طلب');
   const card = pg(page).locator('[data-cf="request"]'); await expect(card).toBeVisible();
   await card.locator('[data-cf-opt="customer"]').click(); await expect(card).toContainText('رقم الأوردر؟');
@@ -493,6 +496,10 @@ test('ask popups B — «عايز أضيف حاجة»: the popup, «رقم ما�
   const card = pg(page).locator('[data-cf="makerMove"]'); await expect(card).toBeVisible(); await expect(card).toContainText('عايز تعمل إيه على حساب المبتكر؟');
   // no steps for this one yet: its page behind the link popup — the chat stays
   await send(page, 'امسح قسم'); await pg(page).getByRole('button', { name: 'ألغي ونبتدي في الجديد' }).click(); // the steps still open ask first (decision 1)
+  // a category is the operations' work, not the accountant's (2026-11-28-agent-specialties.md): «روح للتشغيل الذكي» — he takes the pick
+  await expect(lastAns(page)).toContainText('ده مش اختصاصي — «حذف قسم» شغل التشغيل الذكي');
+  await lastAns(page).locator('[data-mk-scope="stock"] [data-mk-scope-go]').click();
+  await expect(pg(page).locator('[data-mk-greet="stock"]')).toContainText('أنا عرفت طلبك من «المحاسب الذكي»');
   // the kind and the element both said: no popup between — the answer for that pick straight away
   await expect(lastAns(page)).toContainText('تاب «الأقسام» في المنتجات'); await expect(lastAns(page).locator('[data-mk-rqa-ask]')).toHaveCount(0);
   const at = await page.evaluate(() => location.hash);
@@ -522,4 +529,55 @@ test('«إزاي أضيف مبتكر» = «روح للمعلم الذكي», not
   await expect(pg(page).locator('.mk-msg.user').last()).toContainText('إزاي أحاسب مبتكر');
   await expect(lastAns(page).locator('[data-howto="settle.maker"] [data-ht-step]')).toHaveCount(4);
   expect(asks().length).toBe(0); // no model
+});
+
+// the specialties (2026-11-28-agent-specialties.md — Safwat 28 Nov: «لو طلبت تصميم من المبرمج … يقولي ده مش اختصصي ويسالني افتح تيكت
+// للديزاينر البشري او روح للديزانر الذكي … و الديزاينر يقولي "انا عرفت طلبك" … و يبتدي يديني الاختيارت علي حيسب الطلب»): another
+// assistant's work is a card — «افتح طلب لفريق …» (the team's own «طلب جديد» over the chat, filled) and «روح لـ…» (its chat greets
+// «أنا عرفت طلبك» and starts the same steps at once, no model)
+test('specialties — «اعمل بوست» asked of the developer: «ده مش اختصاصي»; the team\'s «طلب جديد» filled, or «روح للديزاينر الذكي» = «أنا عرفت طلبك» and the post steps', async ({ page }) => {
+  await openAi(page, 'المبرمج');
+  await send(page, 'اعمل بوست');
+  const card = lastAns(page).locator('[data-mk-scope="designer"]'); await expect(card).toBeVisible();
+  await expect(lastAns(page)).toContainText('ده مش اختصاصي — «بوست جديد» شغل الديزاينر الذكي');
+  await expect(lastAns(page).locator('[data-mk-src]')).toHaveText('المبرمج الذكي');
+  await expect(pg(page).locator('[data-cf]')).toHaveCount(0); expect(asks().length).toBe(0); // not run here, and no model
+  // the human team: «طلب جديد» of «طلبات الفريق» over the chat, the designer's team and the request in it
+  await expect(card.locator('[data-mk-scope-team]')).toHaveText('افتح طلب لفريق ديزاينر'); await card.locator('[data-mk-scope-team]').click();
+  const tk = page.locator('.modal', { hasText: 'طلب جديد' }); await expect(tk).toBeVisible();
+  await expect(tk.locator('#t-role')).toContainText('ديزاينر'); await expect(tk.locator('#t-title')).toHaveValue('اعمل بوست');
+  await expect(pg(page)).toBeVisible(); await page.keyboard.press('Escape'); await expect(tk).toHaveCount(0);
+  expect(mock.tickets.length).toBe(1); // only its own «ابعت» writes
+  // the AI one: its chat, «أنا عرفت طلبك», the member's line, then the post's steps at once
+  await expect(card.locator('[data-mk-scope-go]')).toHaveText('روح للديزاينر الذكي'); await card.locator('[data-mk-scope-go]').click();
+  await expect(pg(page).getByRole('tab', { name: /الديزاينر/, selected: true })).toBeVisible();
+  await expect(pg(page).locator('[data-mk-greet="designer"]')).toHaveText(/^أهلا يا \S+، أنا عرفت طلبك من «المبرمج الذكي» — يلا نبدأ على طول\.$/);
+  await expect(pg(page).locator('.mk-msg.user').last()).toHaveText('اعمل بوست');
+  await expect(pg(page).locator('[data-cf="post"]')).toBeVisible(); await expect(lastAns(page)).toContainText('هسألك كام سؤال');
+  await expect(lastAns(page).locator('[data-mk-src]')).toHaveText('الديزاينر الذكي'); expect(asks().length).toBe(0);
+  // its own work stays here: «اعمل بوست» to the designer is his steps, no card
+  await pg(page).locator('[data-cf="post"] [data-cf-cancel]').click();
+  await send(page, 'اعمل بوست'); await expect(pg(page).locator('[data-cf="post"]')).toBeVisible(); await expect(pg(page).locator('[data-mk-scope]')).toHaveCount(0);
+});
+
+test('specialties — a pick from «إجراءات ذكية» goes the same way: «إضافة مصروف» from the designer = «روح للمحاسب الذكي» and its steps; the menu\'s five are the assistant\'s own work', async ({ page }) => {
+  await openAi(page, 'الديزاينر');
+  const btn = pg(page).locator('[data-smart-btn="designer"]'); const menu = page.locator('[data-smart-menu="designer"]');
+  await btn.click(); await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-smart-item]')).toHaveText(['إضافة تصميم', 'تعديل تصميم', 'طلبات الفريق الجديدة']);
+  await menu.locator('[data-smart-add]').click();
+  const pop = page.locator('.modal[data-smart]'); await expect(pop).toBeVisible();
+  await pop.locator('[data-smart-kind="request"]').click(); await pop.locator('[data-rqq-opt="verb:add"]').click();
+  await pop.locator('[data-rqq-opt="element:money"]').click(); await pop.locator('[data-rqq-opt="sub:expense"]').click(); await pop.locator('[data-smart-go]').click();
+  await expect(pop).toHaveCount(0);
+  await expect(pg(page).locator('.mk-msg.user').last()).toContainText('طلب: إضافة رقم مالي — مصروف');
+  await expect(lastAns(page)).toContainText('ده مش اختصاصي — «إضافة مصروف» شغل المحاسب الذكي'); await expect(pg(page).locator('[data-cf]')).toHaveCount(0);
+  await lastAns(page).locator('[data-mk-scope="accountant"] [data-mk-scope-go]').click();
+  await expect(pg(page).locator('[data-mk-greet="accountant"]')).toContainText('أنا عرفت طلبك من «الديزاينر الذكي»');
+  await expect(pg(page).locator('.mk-msg.user').last()).toContainText('طلب: إضافة رقم مالي — مصروف'); // the pick itself, not its words guessed again
+  await expect(pg(page).locator('[data-cf="expense"]')).toBeVisible(); expect(asks().length).toBe(0);
+  // it counts with the one whose work it is: the accountant's five keep it first
+  await pg(page).locator('[data-cf="expense"] [data-cf-cancel]').click();
+  const kept = mock.prefs.find((r) => r.key === 'ai.smart'); expect(Object.keys((kept && kept.data.accountant) || {})).toContain('rq:add.money.expense');
+  expect(Object.keys((kept && kept.data.designer) || {})).not.toContain('rq:add.money.expense');
 });

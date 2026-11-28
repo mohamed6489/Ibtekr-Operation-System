@@ -733,3 +733,14 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 .mk-tile.pf-yt .mk-tile-ph { background:linear-gradient(160deg,#3a1d1d,#7a2a2a);color:#fff }
 .mk-tile.pf-gg .mk-tile-ph { background:linear-gradient(160deg,#e6eefc,#c8d8f6) }
 @media (max-width:640px) { .mk-trc-grid { grid-template-columns:repeat(2,1fr);gap:6px } }
+/* the assistants' queue (Safwat 28 Nov — docs/superpowers/plans/2026-11-28-agents-queue.md): who uses the assistant now, beside ⚙️, and
+   the question that waits its turn */
+:is(#pg-marketing,#pg-ai) .mk-agent-users { display:inline-flex;align-items:center;gap:4px }
+:is(#pg-marketing,#pg-ai) .mk-users-menu { min-width:250px;padding:8px }
+:is(#pg-marketing,#pg-ai) .mk-users-h { color:var(--color-text-secondary);padding:2px 6px 8px;font-weight:600 }
+:is(#pg-marketing,#pg-ai) .mk-users-row { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px;border-radius:8px }
+:is(#pg-marketing,#pg-ai) .mk-users-row b { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+:is(#pg-marketing,#pg-ai) .mk-users-row[data-mk-user="me"] { background:var(--color-brand-subtle-bg) }
+:is(#pg-marketing,#pg-ai) .mk-users-row .avatar { width:26px;height:26px;font-size:12px }
+:is(#pg-marketing,#pg-ai) .mk-users-note { margin:6px 6px 0 }
+:is(#pg-marketing,#pg-ai) .mk-wait p { color:var(--color-text-primary) }

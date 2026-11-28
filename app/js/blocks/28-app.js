@@ -3603,7 +3603,11 @@
         errs = hrValidate(); if (Object.keys(errs).length) { errs._form = 'راجع الحقول المعلّمة بالأحمر'; draw(); return; }
         sending = true; draw(); const r = await hrSubmit().catch(() => ({ ok: false, message: 'مافيش اتصال — جرّب تاني' })); sending = false;
         if (!r || !r.ok) { errs = r && r.field && ['from', 'to', 'amount'].includes(r.field) ? { [r.field]: r.message } : {}; errs._form = (r && r.message) || 'تعذّر إنشاء الطلب'; draw(); return; }
-        modal.close(); notify('success', 'اتقدم الطلب ' + r.id + (r.ticket ? ' — وصل لمديرك في ' + r.ticket : '') + '.'); if (r.ticket && tstore.get(r.ticket)) openTicket(r.ticket); return;
+        // Safwat 28 Nov («لما ضفت طلب اجازة من البرفايل نقلني لصفحة طلبات الفريق المفروض يفضل في نفس الصفحة و يزود الطلب في القايمة»):
+        // filed from another page (ملفي › طلباتي …) = the member stays there, the list takes the request (its drawer only on the requests page)
+        modal.close(); notify('success', 'اتقدم الطلب ' + r.id + (r.ticket ? ' — وصل لمديرك في ' + r.ticket : '') + '.'); if (TA() && TA().load) TA().load({ quiet: true });
+        if (state.page === 'profile') { location.hash = 'profile-requests-mine'; return; } // «ملفي › طلباتي» on the requests I opened
+        if (state.page === 'tickets' && r.ticket && tstore.get(r.ticket)) openTicket(r.ticket); return;
       }
       errs = TK.validateTicket(f); if (Object.keys(errs).length) { errs._form = 'راجع الحقول المعلّمة بالأحمر'; draw(); return; }
       const c0 = f.type === 'customer' ? orderCtx(String(f.orderId).trim()) : null; if (c0 && !f.customer) f.customer = c0.customer;
@@ -3611,7 +3615,7 @@
       const r = await TA().create(f).catch(() => offline); sending = false;
       if (!r.ok) { errs = r.field && ['title', 'orderId', 'vendor', 'reason', 'followUp', 'description', 'priority', 'assigneeRole', 'assigneeMember', 'members'].includes(r.field) ? { [r.field]: r.message } : {}; errs._form = r.message || 'تعذّر إنشاء الطلب'; draw(); return; }
       const toWho = f.assigneeMember ? ((TA().membersOf(f.assigneeRole).find((x) => x.uid === f.assigneeMember) || {}).name || 'الموظف') : 'دور «' + f.assigneeRole + '»';
-      modal.close(); state.tf = Object.assign({}, state.tf, { status: ['open_any'] }); state.tpage = 1; notify('success', 'اتعمل الطلب ' + r.id + ' ووصل لـ ' + toWho + '.'); openTicket(r.id);
+      modal.close(); state.tf = Object.assign({}, state.tf, { status: ['open_any'] }); state.tpage = 1; notify('success', 'اتعمل الطلب ' + r.id + ' ووصل لـ ' + toWho + '.'); openTicket(r.id); // its drawer over the page the member is on
     }
     modal = U.Modal({ title: 'طلب جديد', body: [], footer: [] }); draw();
     const first = modal.el.querySelector('#t-title') || modal.el.querySelector('#t-type'); if (first) first.focus();
@@ -5097,7 +5101,7 @@
   window.IBOrdersHidden = () => state.page !== 'orders';
   // phase 8: «تذاكر الفريق» from the other pages — a new ticket with its context, the open tickets of an order (the search), one ticket
   const ticketsFor = (q) => { state.tfilter.q = String(q || ''); state.tf = Object.assign({}, state.tf, { status: ['open_any'] }); state.tpage = 1; state.tsub = 'log'; if (state.page !== 'tickets') go('tickets'); else renderTickets(); };
-  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => { showTickets(); openNewTicket(pre); }, ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
+  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
   boot(); // synchronous: the orders block (next script) mounts into #orders, which boot() creates
   // Session gate: #root stays hidden until the Supabase session is known. In order: a recovery link confirmed by supabase-js → reset form;
   // no session → login («الجلسة خلصت» again right after an idle sign-out reloaded the page: ib.loginView); idle ≥ AUTH.idleMinutes since ib.lastAct (any earlier page load) → sign out, «الجلسة خلصت»;

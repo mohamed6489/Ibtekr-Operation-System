@@ -89,6 +89,40 @@ test('what the system does not take waits for the member: a button per linked co
   await expect.poll(() => mock.activity.filter((a) => a.action === 'mkt.agent.share').map((a) => a.new_value)).toEqual(['stock · openai · orders, vendors']);
 });
 
+// Safwat 28 Nov (docs/superpowers/plans/2026-11-28-agents-queue.md): «لو في اكتر من ٢ مستخدمين بيطلبوا حاجات في نفس الوقت خليه يقولو للمستخدم
+// اللي طلب في الاخر ان مشغول بيعمل حاجة للمستخدم الاول هيخلصها و يبتدي في حاجته … و خليه يبين جنب الاعدادات عدد المستخدمين الان و مين هما».
+// The mocked Supabase has no socket: the other member's line is handed to IBPresence the way the channel would.
+const OPS_UID = '00000000-0000-4000-8000-000000000002';
+test('the assistants\' queue: who uses the assistant now beside ⚙️; a question to it while another member\'s waits says whose and its place, asks nothing, and goes once that one is done; «إيقاف» takes it out of the line', async ({ page }) => {
+  mock.mkt.agentAnswer = () => ({ text: 'التأخير سببه مبتكر واحد.' });
+  await openAi(page, 'التشغيل');
+  const users = pg(page).locator('[data-mk-users]'); await expect(users).toHaveAttribute('data-mk-users', '1'); // the member alone
+  const peer = (phase) => page.evaluate(([u, ph]) => window.IBPresence._test.peers(ph ? [{ uid: u, ai: 'stock', busy: 'stock', phase: ph, since: new Date(Date.now() - 60000).toISOString() }] : []), [OPS_UID, phase]);
+  await peer('run');
+  await expect(users).toHaveAttribute('data-mk-users', '2'); await users.click();
+  const menu = pg(page).locator('.mk-users-menu'); await expect(menu).toContainText('بيستخدموا التشغيل الذكي دلوقتي — 2');
+  await expect(menu.locator('.mk-users-row')).toHaveCount(2); await expect(menu.locator('.mk-users-row').nth(0)).toContainText('أنت');
+  await expect(menu.locator('.mk-users-row').nth(1)).toContainText('سارة أحمد'); await expect(menu.locator('.mk-users-row').nth(1)).toContainText('بيرد عليه دلوقتي');
+  await page.keyboard.press('Escape');
+  // my question waits behind hers — nothing is asked
+  await send(page, 'حلل ليه الأوردرات بتتأخر'); await pg(page).locator('[data-mk-consent] [data-mk-brain="claude"]').click();
+  const wait = pg(page).locator('[data-mk-wait]'); await expect(wait).toHaveText('مشغول مع سارة أحمد — هخلّص طلبه وأبدأ في طلبك (أنت رقم 1 في الطابور).');
+  await expect.poll(() => page.evaluate(() => window.IBPresence.mine())).toMatchObject({ busy: 'stock', phase: 'wait' });
+  await page.waitForTimeout(500); expect(asks().length).toBe(0);
+  // hers is done: mine goes by itself, and my line is free after it
+  await peer(null);
+  await expect(lastAns(page)).toContainText('التأخير سببه مبتكر واحد.'); expect(asks().length).toBe(1); await expect(wait).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.IBPresence.mine().busy)).toBe(null);
+  // «إيقاف» while in the line: out of it, nothing asked, the question back in the box
+  await peer('run');
+  await send(page, 'ليه المبتكر ده بيتأخر'); await pg(page).locator('[data-mk-consent] [data-mk-brain="claude"]').click();
+  await expect(wait).toBeVisible();
+  await pg(page).locator('[data-mk-stop]').click();
+  await expect(wait).toHaveCount(0); await expect(pg(page).locator('#mk-ask')).toHaveValue('ليه المبتكر ده بيتأخر');
+  await expect.poll(() => page.evaluate(() => window.IBPresence.mine().busy)).toBe(null);
+  await peer(null); await page.waitForTimeout(500); expect(asks().length).toBe(1);
+});
+
 test('the general manager: where every assistant stands, from the system; no company linked → the chat says so and calls nothing', async ({ page }) => {
   mock.mkt.aiAgents.unshift({ id: 'manager', name: 'المدير العام', icon: 'sliders', perm: 'tickets.view', sees: ['orders', 'tickets'], role: 'مدير النظام', builtin: true, about: '', intro: '', instructions: '', suggestions: [], sort: 5, archived_at: null });
   delete mock.st.vault.anthropic; delete mock.st.vault.openai;

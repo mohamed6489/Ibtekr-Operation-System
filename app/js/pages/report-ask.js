@@ -78,7 +78,7 @@
         x.rows.forEach((row, i) => { const k = JSON.stringify(row); if (seen.has(k)) return; seen.add(k); r.rows.push(row); if (r.dates) r.dates.push((x.dates && x.dates[i]) || ''); });
       }
       if (r) { r.title = titles.join(' + '); if (!r.dates) delete r.dates; if (!r.sum) delete r.sum; }
-      return { label: partLabel(p), items: arr(p.items), r };
+      return { label: partLabel(p), key: String(p.element || '') + '.' + String(p.type || ''), items: arr(p.items), r };
     });
   }
   // ---- the report popup's filter (Safwat 28 Nov — «يبقا فيها فللتر يسهل استخدام المستخدم للتقرير و … اختيار الفترة»), pure
@@ -178,6 +178,14 @@
     const cell = (c) => (typeof c === 'number' && k && k.n0 ? k.n0(c) : String(c));
     const kept = () => { const x = cur(); return x && x.r ? keep(x.r, view()) : []; };
     const picked = (v) => Object.keys(v.picks).filter((c) => arr(v.picks[c]).length);
+    // Safwat 28 Nov («حط في البوباب بتاع التقرير التحكم في الاعمدة عشان المستخدم يقدر يرتب و يظهر و يخفي الاعمدة اللي تعجبوا»): the
+    // system's own «أعمدة الجدول» (IBKit.customizeColumns — drag by the grip, a switch for each; the first column stays) per report kind
+    // (element › type) in the member's user_prefs «table.cols»; the table draws with it, and «مشاركة / تحميل» takes the same columns
+    const colKey = (x) => 'rq:' + (x.key || x.label.split(' › ').slice(0, 2).join(' › '));
+    const colName = (x) => 'تقرير ' + x.label.split(' › ').slice(0, 2).join(' › ');
+    const shownCols = (r) => { const t = box.querySelector('[data-rq-tbl]'); const ths = t ? [...t.querySelectorAll(':scope > thead > tr > th')] : [];
+      const cols = ths.filter((th) => !th.hidden).map((th) => Number(th.getAttribute('data-col'))).filter((n) => Number.isInteger(n) && n >= 0 && n < r.headers.length);
+      return cols.length ? cols : r.headers.map((c, i) => i); };
     // the period: the system's picker on its trigger; «أقصى فترة» = every day
     const periodBtn = (x) => {
       const v = view(); const dated = !!(x && x.r && x.r.dates);
@@ -198,7 +206,9 @@
         periodBtn(x),
         h('label', { class: 'rq-search' }, Icon('search', 'sm'), h('input', { class: 'input', type: 'search', placeholder: 'ابحث في التقرير', 'aria-label': 'ابحث في التقرير', 'data-rq-q': '', value: v.q,
           onInput: (e) => { v.q = e.target.value; const pos = e.target.selectionStart; draw(); const nx = box.querySelector('[data-rq-q]'); if (nx) { nx.focus(); try { nx.setSelectionRange(pos, pos); } catch (er) { /* search inputs */ } } } })),
-        cols.length ? Button({ size: 'sm', icon: 'sliders', type: v.open || n ? 'primary' : 'default', label: 'فلتر' + (n ? ' (' + n + ')' : ''), attrs: { 'data-rq-filter': '', 'aria-expanded': String(v.open) }, onClick: () => { v.open = !v.open; draw(); } }) : null,
+        cols.length ? Button({ size: 'sm', icon: 'filter', type: v.open || n ? 'primary' : 'default', label: 'فلتر' + (n ? ' (' + n + ')' : ''), attrs: { 'data-rq-filter': '', 'aria-expanded': String(v.open) }, onClick: () => { v.open = !v.open; draw(); } }) : null,
+        idx.length && r.headers.length > 1 && k && k.customizeColumns ? Button({ size: 'sm', icon: 'sliders', label: 'الأعمدة', attrs: { 'data-rq-cols': '', title: 'رتّب الأعمدة وأظهر أو اخفي اللي عايزه' },
+          onClick: () => k.customizeColumns(colKey(x), colName(x), box.querySelector('[data-rq-tbl]'), () => draw()) }) : null,
         n || v.q || v.range ? Button({ size: 'sm', type: 'text', label: 'مسح الفلاتر', attrs: { 'data-rq-clear': '' }, onClick: () => { v.q = ''; v.picks = {}; v.range = null; v.label = 'كل الفترات'; allPeriod(B); draw(); } }) : null) : null;
       const sums = r ? totals(r, idx) : [];
       box.replaceChildren(...[
@@ -207,19 +217,20 @@
         h('p', { class: 't-small help rq-line', 'data-rq-line': '' }, x ? x.label + (x.items.length ? ' — ' + x.items.join('، ') : '') + (r ? ' · ' + idx.length + (idx.length === r.rows.length ? '' : ' من ' + r.rows.length) + (r.rows.length === 1 ? ' صف' : ' صفوف') : '') : ''),
         tools, r ? filterBox(x) : null,
         r && r.rows.length && idx.length ? h('div', { class: 'scroll-x rq-tbl-wrap' }, h('table', { class: 'tbl-v2 ag-det-tbl', 'data-rq-tbl': '' },
-          h('thead', null, h('tr', null, r.headers.map((c) => h('th', null, c)))),
+          h('thead', null, h('tr', null, r.headers.map((c, col) => h('th', { 'data-col': String(col) }, c)))),
           h('tbody', null, idx.map((i) => h('tr', null, r.rows[i].map((c) => h('td', null, cell(c)))))),
           sums.length ? h('tfoot', null, h('tr', { class: 'total', 'data-rq-total': '' }, r.headers.map((c, col) => { const t = sums.find((z) => z[0] === col); return h('td', null, t ? cell(t[1]) : col === 0 ? 'إجمالي النتايج' : ''); }))) : null))
           : r && r.rows.length ? h('p', { class: 't-small help', 'data-rq-empty': '' }, 'مفيش صفوف بالفلتر ده — غيّر الفترة أو الفلتر أو امسحهم.')
             : h('p', { class: 't-small help', 'data-rq-empty': '' }, 'مفيش صفوف تقدر تشوفها هنا دلوقتي — ممكن الصفحة لسه بتتحمّل أو مش من صلاحياتك.')].filter(Boolean));
+      const tbl = box.querySelector('[data-rq-tbl]'); if (tbl && x && k && k.applyColumnPrefs) k.applyColumnPrefs(colKey(x), tbl); // the member's columns
       if (m) m.setFooter(...foot());
     };
     // «مشاركة / تحميل»: the rows the period and the filter kept, and what they are
     const share = () => {
-      const x = cur(); if (!x || !x.r || !w.IBShare) return; const v = view(); const idx = kept(); const sums = totals(x.r, idx);
+      const x = cur(); if (!x || !x.r || !w.IBShare) return; const v = view(); const idx = kept(); const sums = totals(x.r, idx); const cs = shownCols(x.r);
       const sub = [x.label, x.r.dates ? 'الفترة: ' + v.label : '', picked(v).length || v.q ? 'بفلتر' : ''].filter(Boolean).join(' · ');
-      w.IBShare.open({ title: 'تقرير', sub, name: 'تقرير — ' + x.label.split(' › ')[0], headers: x.r.headers, rows: idx.map((i) => x.r.rows[i]),
-        total: sums.length ? x.r.headers.map((c, col) => { const t = sums.find((z) => z[0] === col); return t ? t[1] : col === 0 ? 'إجمالي النتايج' : ''; }) : undefined });
+      w.IBShare.open({ title: 'تقرير', sub, name: 'تقرير — ' + x.label.split(' › ')[0], headers: cs.map((c) => x.r.headers[c]), rows: idx.map((i) => cs.map((c) => x.r.rows[i][c])),
+        total: sums.length ? cs.map((col) => { const t = sums.find((z) => z[0] === col); return t ? t[1] : col === 0 ? 'إجمالي النتايج' : ''; }) : undefined });
     };
     const foot = () => { const x = cur(); return [Button({ label: 'اقفل', onClick: () => m.close() })]
       .concat(x && x.r && kept().length && w.IBShare ? [Button({ type: 'primary', icon: 'share', label: 'مشاركة / تحميل', attrs: { 'data-rq-share': '' }, onClick: share })] : []); };

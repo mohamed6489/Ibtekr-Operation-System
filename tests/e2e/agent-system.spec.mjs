@@ -448,6 +448,39 @@ test('ask popups A — «عايز تقرير بالأوردرات المتأخر
 
 // the ask popups, phase B (Safwat 28 Nov): «عايز أضيف حاجة» = «املا البيانات دي من اللينك ده»; the popup picks the kind and the element;
 // a pick with steps runs them in the chat, a pick without = its page behind a link popup
+// Safwat 28 Nov («حط في البوباب بتاع التقرير التحكم في الاعمدة عشان المستخدم يقدر يرتب و يظهر و يخفي الاعمدة اللي تعجبوا»): «الأعمدة» in
+// the report popup = the system's own «أعمدة الجدول» — a switch hides a column, the grip moves one (the first stays); it is the member's
+// (user_prefs «table.cols», per report kind) and «مشاركة / تحميل» takes the same columns in the same order
+test('the report popup\'s «الأعمدة»: hide one and move one, kept for the member; «رجوع للافتراضي»; the shared file has the same columns', async ({ page }) => {
+  await openAi(page, 'التشغيل');
+  const spec = { parts: [{ element: 'orders', type: 'delay', states: ['late', 'risk'], items: [] }] };
+  const open = async () => { await page.evaluate((s) => window.IBReportAsk.result(s), spec); const rep = page.locator('[data-rq-report]'); await expect(rep).toBeVisible(); return rep; };
+  let rep = await open();
+  const heads = async () => (await rep.locator('[data-rq-tbl] thead th:not([hidden])').allTextContents()).map((x) => x.trim());
+  const before = await heads(); expect(before).toContain('المحافظة'); expect(before[before.length - 1]).toBe('الإجمالي');
+  await rep.locator('[data-rq-cols]').click();
+  const form = page.locator('.modal', { hasText: 'أعمدة الجدول — تقرير الأوردرات الرئيسية › حالة التأخير' }); await expect(form).toBeVisible();
+  await expect(form.locator('[data-col-item]').first()).toContainText('ثابت'); // the first column stays
+  await form.locator('[data-col-item="المحافظة"] [role="switch"]').click(); await expect(form.locator('[data-col-item="المحافظة"] [role="switch"]')).toHaveAttribute('aria-checked', 'false');
+  await form.locator('[data-col-item="الإجمالي"] [data-grip]').focus(); await page.keyboard.press('ArrowUp'); // «الإجمالي» before «العربون»
+  await form.getByRole('button', { name: 'حفظ' }).click(); await expect(form).toHaveCount(0);
+  const after = await heads(); expect(after).not.toContain('المحافظة');
+  expect(after.indexOf('الإجمالي')).toBe(after.indexOf('العربون') - 1);
+  await expect(rep.locator('[data-rq-tbl] tbody tr').first().locator('td:not([hidden])')).toHaveCount(after.length); // the rows follow their heads
+  // «مشاركة / تحميل»: the same columns, in the same order (the totals too)
+  await page.evaluate(() => { window.__rqShare = null; window.IBShare.open = (x) => { window.__rqShare = x; }; });
+  await rep.locator('[data-rq-share]').click();
+  const shared = await page.evaluate(() => window.__rqShare);
+  expect(shared.headers).toEqual(after); expect(shared.rows[0].length).toBe(after.length); if (shared.total) expect(shared.total.length).toBe(after.length);
+  // the member's own: the popup again (and his user_prefs) has it
+  await rep.getByRole('button', { name: 'اقفل' }).click(); rep = await open();
+  expect(await heads()).toEqual(after);
+  await expect.poll(() => page.evaluate(() => { const v = window.IBPrefs && window.IBPrefs.get('table.cols'); return !!(v && v['rq:orders.delay']); })).toBe(true);
+  // «رجوع للافتراضي»
+  await rep.locator('[data-rq-cols]').click(); await page.locator('.modal [data-col-reset]').click();
+  await expect.poll(heads).toEqual(before);
+});
+
 test('ask popups B — «عايز أضيف حاجة»: the popup, «رقم مالي» › «حركة على حساب مبتكر» = the maker-money steps; «امسح قسم» (both said, no popup) = the categories page by a link', async ({ page }) => {
   await openAi(page, 'المحاسب');
   await send(page, 'عايز أضيف حاجة');

@@ -3147,11 +3147,14 @@
   ];
   const tkKpiPicked = () => { const p = window.IBPrefs && window.IBPrefs.get(TK_KPI_PREF); const l = Array.isArray(p) ? p.filter((x) => TK_KPI.some((k) => k.id === x)) : []; return l.length ? l.slice(0, TK_KPI_MAX) : TK_KPI_DEF.slice(); };
   const tkPeriod = () => { const rr = state.rrange; return tstore.all().filter((t) => { const d = cairoDayOf(t.createdAt); return d >= rr.from && d <= rr.to; }); };
+  // 2026-11-28-hr-requests.md decision 2 (Safwat 28 Nov — «في حالة طلبات الاجازة او السلفة او الراحة بتبقا الحالات مفتوح و مرفوض و مقبول»):
+  // a team request that carries an HR request / an overtime shows that request's state (IBReqState), any other its own
+  const tkSt = (t) => (window.IBReqState ? window.IBReqState.el(t) : U.TicketStatus(t.status));
   const tkRepOf = (per) => R.ticketsReport(per.map((t) => ({ id: t.id, title: t.title, type: typeLabel(t.type), priority: TK.label(TK.PRIORITIES, t.priority), status: t.status, role: t.assigneeRole })));
   function tkKpiCtx(rep, per) {
     const all = tstore.all();
     const tHead = ['الطلب', 'العنوان', 'النوع', 'الأولوية', 'الحالة', 'المسؤول'];
-    const tRow = (t) => [num(t.id), t.title, typeLabel(t.type), U.PriorityTag(t.priority), U.TicketStatus(t.status), tkWho(t)];
+    const tRow = (t) => [num(t.id), t.title, typeLabel(t.type), U.PriorityTag(t.priority), tkSt(t), tkWho(t)];
     return { rr: state.rrange, all, per, rep, sm: TK.summary(all, TODAY), d: TK.summaryDetails(all, TODAY), tHead, tRow };
   }
   // the card picker (the v2's KpiPickerModal): up to 8, each choice beside its value now; saved per member
@@ -3318,6 +3321,12 @@
   // the page follows the adapter: a load / a write / a live ping redraws it (and the open drawer)
   let drawerRedraw = null;
   document.addEventListener('ib:tickets', () => { if (state.page === 'tickets') { if (!tnote && tshown && document.querySelector('#tickets [data-page-note]')) tnote = tshown; renderTickets(); } if (drawerRedraw) drawerRedraw(); document.dispatchEvent(new CustomEvent('ib:notify')); }); // decision 9: the bell recounts
+  // 2026-11-28-hr-requests.md decision 2: an HR request decided (or the HR rows landing) changes its team request's state — the list and the
+  // open drawer follow, only when a request's state moved (the HR check runs every minute)
+  let rqSig = '';
+  document.addEventListener('ib:hr', () => { const d = window.IBHR && window.IBHR.data; if (!d) return;
+    const sig = (d.requests || []).filter((r) => r.ticket).map((r) => r.ticket + ':' + r.status).concat((d.overtime || []).filter((o) => o.ticket).map((o) => o.ticket + ':' + o.status)).join('|');
+    if (sig === rqSig) return; rqSig = sig; if (state.page === 'tickets') renderTickets(); if (drawerRedraw) drawerRedraw(); });
 
   // ----- attachments (decision 2): a picker that uploads into the member's folder and keeps the files for the ticket / reply -----
   const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,application/pdf';
@@ -3362,7 +3371,7 @@
   function ticketDetails(k) {
     const all = tstore.all(); const sum = TK.summary(all, TODAY); const d = TK.summaryDetails(all, TODAY); const oT = (l) => (i) => openTicket(l[i].id);
     const tHead = ['الطلب', 'العنوان', 'النوع', 'الأولوية', 'الحالة', 'المسؤول', 'المتابعة'];
-    const tRow = (t) => [num(t.id), t.title, typeLabel(t.type), U.PriorityTag(t.priority), U.TicketStatus(t.status), tkWho(t), t.followUp ? num(D.formatDateNumeric(t.followUp)) : '—'];
+    const tRow = (t) => [num(t.id), t.title, typeLabel(t.type), U.PriorityTag(t.priority), tkSt(t), tkWho(t), t.followUp ? num(D.formatDateNumeric(t.followUp)) : '—'];
     if (k === 'open') return { title: 'الطلبات المفتوحة — ' + d.open.length, sub: 'مفتوح + جاري العمل + بانتظار الرد · اضغط على أي طلب تفتحه', summary: TK.TYPES.map(([v, l]) => ({ label: l, value: String(d.open.filter((t) => t.type === v).length) })), headers: tHead, rows: d.open.map(tRow), onRow: oT(d.open) };
     if (k === 'overdue') return { title: 'طلبات متأخرة عن موعد المتابعة — ' + d.overdue.length, sub: 'عدّت تاريخ المتابعة ولسه مفتوحة', summary: [{ label: 'متأخرة', value: String(d.overdue.length) }, { label: 'من المفتوحة', value: String(d.open.length) }], empty: 'مفيش طلبات عدّت موعد المتابعة.', headers: tHead, rows: d.overdue.map(tRow), onRow: oT(d.overdue) };
     if (k === 'reopened') return { title: 'طلبات اتفتحت تاني الأسبوع ده — ' + d.reopened.length, sub: 'مشكلة رجعت بعد الإغلاق — راجع السبب', summary: [{ label: 'اتفتحت تاني', value: String(d.reopened.length) }, { label: 'اتقفلت بالحل (الكل)', value: String(d.resolved.length) }], empty: 'مفيش طلبات اتفتحت تاني الأسبوع ده.', headers: tHead.concat(['مرات الفتح']), rows: d.reopened.map((t) => tRow(t).concat([String(t.reopenCount)])), onRow: oT(d.reopened) };
@@ -3437,11 +3446,11 @@
       { id: 'close', label: 'إغلاق نهائي', icon: 'check', run: (ids, done) => TBK.confirm({ title: 'إغلاق ' + ids.length + ' طلب نهائيًا؟', text: 'تقدر تعيد فتح أي واحد بعدين لو المشكلة رجعت.', okLabel: 'اقفلهم', onOk: () => bulkTry(ids, (id) => TA().close(id), 'اتقفل', done) }) }] : [] });
     const headers = [TB.head(), 'الرقم', 'العنوان', 'النوع', 'العميل / المبتكر', 'الأوردر', 'الأولوية', 'الحالة', 'المسؤول', 'آخر تحديث'];
     const who = (t) => t.type === 'vendor' ? (t.vendor || '—') : t.type === 'customer' ? (t.customer || (orderCtx(t.orderId) || {}).customer || '—') : '—';
-    const rowEl = (t) => { const tr = h('tr', { 'data-id': t.id, tabindex: '0', role: 'button', 'aria-label': 'فتح الطلب ' + t.id }, [TB.box(t.id, t.id), num(t.id), t.title, typeLabel(t.type), who(t), t.orderId ? num(t.orderId) : '—', U.PriorityTag(t.priority), U.TicketStatus(t.status), tkWho(t), num(fmtTime(t.lastUpdate))].map((c, i) => h('td', { class: i === 2 ? 'ttl' : '' }, c)));
+    const rowEl = (t) => { const tr = h('tr', { 'data-id': t.id, tabindex: '0', role: 'button', 'aria-label': 'فتح الطلب ' + t.id }, [TB.box(t.id, t.id), num(t.id), t.title, typeLabel(t.type), who(t), t.orderId ? num(t.orderId) : '—', U.PriorityTag(t.priority), tkSt(t), tkWho(t), num(fmtTime(t.lastUpdate))].map((c, i) => h('td', { class: i === 2 ? 'ttl' : '' }, c)));
       tr.addEventListener('click', (e) => { if (e.target.closest('input,label,.sel-col')) return; openTicket(t.id); }); tr.addEventListener('keydown', (e) => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTicket(t.id); } }); return tr; };
     const table = h('div', { class: 'scroll-x' }, h('table', { class: 'tickets-table' }, h('thead', null, h('tr', null, headers.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, slice.map(rowEl))));
     const cards = h('div', { class: 'kv-list' }, slice.map((t) => { const c = h('div', { class: 'card list-card', tabindex: '0', role: 'button', 'aria-label': 'فتح الطلب ' + t.id, 'data-id': t.id }, h('div', { class: 't-label title' }, t.title),
-      [['الرقم', num(t.id)], ['النوع', typeLabel(t.type)], ['العميل / المبتكر', who(t)], ['الأولوية', U.PriorityTag(t.priority)], ['الحالة', U.TicketStatus(t.status)], ['المسؤول', tkWho(t)], ['آخر تحديث', num(fmtTime(t.lastUpdate))]].map(([k, v]) => h('div', { class: 'kv' }, h('span', { class: 't-small' }, k), h('span', { class: 't-body' }, v))));
+      [['الرقم', num(t.id)], ['النوع', typeLabel(t.type)], ['العميل / المبتكر', who(t)], ['الأولوية', U.PriorityTag(t.priority)], ['الحالة', tkSt(t)], ['المسؤول', tkWho(t)], ['آخر تحديث', num(fmtTime(t.lastUpdate))]].map(([k, v]) => h('div', { class: 'kv' }, h('span', { class: 't-small' }, k), h('span', { class: 't-body' }, v))));
       c.addEventListener('click', () => openTicket(t.id)); c.addEventListener('keydown', (e) => { if (e.key === 'Enter') openTicket(t.id); }); return c; }));
     const pager = h('div', { class: 'pager' }, h('div', { class: 'pages' }, Button({ type: 'text', size: 'sm', label: 'السابق', disabled: state.tpage <= 1, onClick: () => { state.tpage--; renderTickets(); } }),
       Array.from({ length: pages }, (_, i) => Button({ type: i + 1 === state.tpage ? 'primary' : 'text', size: 'sm', label: String(i + 1), attrs: { 'aria-current': i + 1 === state.tpage ? 'page' : false }, onClick: () => { state.tpage = i + 1; renderTickets(); } })),
@@ -3691,7 +3700,40 @@
     // one dropdown on the status — the working states for whoever works it, «تم الحل» with its outcome, and «مغلق» / back to «مفتوح»
     // (reopening) for the opener and the admin only; what a member may not pick is not in the list
     const TS_ORDER = ['open', 'in_progress', 'waiting', 'resolved', 'closed'];
+    // phase 13 decision 25 (0069): an overtime's approval / rejection — the card in the drawer and the status menu (decision 2 below) share them
+    const otDecide = (o, dec, minutes, reason) => act(() => window.IBHR.overtimeDecide(o.id, dec, minutes, reason).then((r) => { if (r && r.ok && TA() && TA().load) return Promise.resolve(TA().load()).then(() => r); return r; }), dec === 'add' ? 'اتضاف الوقت الإضافي واتقفل الطلب' : 'اترفض الوقت الإضافي واتقفل الطلب');
+    function otApprove(o) {
+      const KK = window.IBKit; const OO = window.IbtekrOps;
+      if (o.kind === 'rest_day') return KK.confirm({ title: 'موافقة على يوم الراحة/العطلة', text: 'اليوم هيتحسب بيومين في المرتب.', okLabel: 'وافق', onOk: () => otDecide(o, 'add') });
+      KK.form({ title: 'موافقة على الوقت الإضافي', values: { min: String(o.minutes) }, fields: (f, e, set) => [KK.field.text('min', 'الدقايق اللي هتتحسب (لحد ' + o.minutes + ')', f, e, set, { required: true })],
+        validate: (f) => { const n = Number(OO.toLatin ? OO.toLatin(f.min) : f.min); return n > 0 && n <= o.minutes && Number.isInteger(n) ? {} : { min: 'رقم من 1 لحد ' + o.minutes }; },
+        submitLabel: 'وافق', submit: (f) => otDecide(o, 'add', Number(OO.toLatin ? OO.toLatin(f.min) : f.min)) });
+    }
+    function otRejectAsk(o) { const KK = window.IBKit; KK.form({ title: 'رفض الوقت الإضافي', values: {}, fields: (f, e, set) => [KK.field.area('reason', 'السبب', f, e, set, { required: true })], validate: (f) => KK.req(f, ['reason']), submitLabel: 'ارفض', submit: (f) => otDecide(o, 'reject', null, f.reason.trim()) }); }
+    // 2026-11-28-hr-requests.md decision 2 (Safwat 28 Nov — «في حالة طلبات الاجازة او السلفة او الراحة بتبقا الحالات مفتوح و مرفوض و مقبول»):
+    // a team request that carries an HR request (leave / advance / rest / special) or an overtime reads that request — «مفتوح» until it is
+    // decided, then «مقبول» / «مرفوض» — and whoever decides it answers from the same menu: «مقبول» = the HR page's approval, «مرفوض» its
+    // rejection with the reason (the server checks who decides; a decided request is read only)
+    const RQ_DOT = { open: 'open', yes: 'resolved', no: 'rejected', off: 'closed' };
+    function reqStatusMenu(t, hs) {
+      const HRP = window.IBPages.all().hr && window.IBPages.all().hr.api;
+      const chipEl = h('span', { class: 'tstatus ts-' + hs.cls, 'data-tk-status': hs.key, 'data-req-state': hs.key }, hs.label);
+      if (!HRP || !window.IBReqState.canDecide(hs)) return chipEl;
+      const reload = (p) => Promise.resolve(p).then(() => { if (TA() && TA().load) return TA().load(); }).then(() => { if (drawerRedraw) drawerRedraw(); });
+      const opts = [{ k: 'open', cur: true }, { k: 'yes', hint: hs.kind === 'ot' ? 'يتضاف للكشف' : 'موافقة', run: () => (hs.kind === 'ot' ? otApprove(hs.row) : reload(HRP.decide(hs.row, 'موافق'))) },
+        { k: 'no', hint: 'بسبب', run: () => (hs.kind === 'ot' ? otRejectAsk(hs.row) : HRP.rejectReq(hs.row)) }];
+      const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
+      const trig = h('button', { type: 'button', class: 'tk-st-btn tstatus ts-' + hs.cls, 'data-tk-status': hs.key, 'data-req-state': hs.key, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'الحالة: ' + hs.label + ' — غيّرها' },
+        h('span', null, hs.label), Icon('chevD', 'sm'));
+      const pop = U.popover(wrap, trig, (close) => h('div', { class: 'menu tk-st-menu', role: 'menu', 'data-popover-root': '' },
+        h('div', { class: 'tk-st-h t-small' }, 'غيّر حالة الطلب'),
+        opts.map((o) => h('button', { type: 'button', class: 'opt tk-st-opt' + (o.cur ? ' is-cur' : '') + (o.k === 'no' ? ' danger' : ''), role: 'menuitem', 'data-tk-st': o.k, disabled: o.cur ? true : null, 'aria-current': o.cur ? 'true' : null,
+          onClick: () => { close(); if (o.run) o.run(); } },
+          h('i', { class: 'tk-st-dot ts-' + RQ_DOT[o.k], 'aria-hidden': 'true' }), h('span', { class: 'tk-st-l' }, window.IBReqState.LABEL[o.k]), o.hint ? h('span', { class: 'tk-st-hint' }, o.hint) : null, o.cur ? Icon('check', 'sm') : null))));
+      trig.addEventListener('click', pop.toggle); wrap.append(trig); return wrap;
+    }
     function statusMenu(t) {
+      const hs = window.IBReqState && window.IBReqState.of(t); if (hs) return reqStatusMenu(t, hs);
       const canWork = tCanWork(t), canClose = tCanClose(t); const done = t.status === 'resolved' || t.status === 'closed';
       const opts = TS_ORDER.map((s2) => {
         if (s2 === t.status) return { s: s2, cur: true };
@@ -3763,32 +3805,29 @@
       const HRa = window.IBHR; const KK = window.IBKit; const OO = window.IbtekrOps; const otReq = HRa && HRa.data && (HRa.data.overtime || []).find((o) => o.ticket === t.id);
       if (otReq) {
         const mine = otReq.member === KK.ME; const waiting = otReq.status === 'مستني';
-        const decideOt = (dec, minutes, reason) => act(() => HRa.overtimeDecide(otReq.id, dec, minutes, reason).then((r) => { if (r && r.ok && TA() && TA().load) return Promise.resolve(TA().load()).then(() => r); return r; }), dec === 'add' ? 'اتضاف الوقت الإضافي واتقفل الطلب' : 'اترفض الوقت الإضافي واتقفل الطلب');
-        const okBtn = Button({ type: 'primary', size: 'sm', label: otReq.kind === 'rest_day' ? 'وافق على يوم الراحة' : 'وافق على الوقت الإضافي', attrs: { 'data-ot-approve': '' }, onClick: () => {
-          if (otReq.kind === 'rest_day') return KK.confirm({ title: 'موافقة على يوم الراحة/العطلة', text: 'اليوم هيتحسب بيومين في المرتب.', okLabel: 'وافق', onOk: () => decideOt('add') });
-          KK.form({ title: 'موافقة على الوقت الإضافي', values: { min: String(otReq.minutes) }, fields: (f, e, set) => [KK.field.text('min', 'الدقايق اللي هتتحسب (لحد ' + otReq.minutes + ')', f, e, set, { required: true })],
-            validate: (f) => { const n = Number(OO.toLatin ? OO.toLatin(f.min) : f.min); return n > 0 && n <= otReq.minutes && Number.isInteger(n) ? {} : { min: 'رقم من 1 لحد ' + otReq.minutes }; },
-            submitLabel: 'وافق', submit: (f) => decideOt('add', Number(OO.toLatin ? OO.toLatin(f.min) : f.min)) }); } });
-        const noBtn = Button({ size: 'sm', label: 'ارفض', attrs: { 'data-ot-reject': '' }, onClick: () => KK.form({ title: 'رفض الوقت الإضافي', values: {}, fields: (f, e, set) => [KK.field.area('reason', 'السبب', f, e, set, { required: true })], validate: (f) => KK.req(f, ['reason']), submitLabel: 'ارفض', submit: (f) => decideOt('reject', null, f.reason.trim()) }) });
-        otCard = h('div', { class: 'ctx-card tk-ot', 'data-ot-request': '' }, h('div', { class: 'head' }, h('span', { class: 't-label' }, otReq.kind === 'rest_day' ? 'طلب يوم راحة/عطلة اشتغله — اليوم بيومين' : 'طلب وقت إضافي — ' + KK.hrs(otReq.minutes)), KK.Tag(waiting ? 'orange' : otReq.status === 'اتضاف' ? 'success' : 'error', otReq.status)),
+        const RSo = window.IBReqState; const otDec = RSo ? RSo.canDecide(RSo.ofRow('ot', otReq)) : waiting && !mine && HRa.decidesOt(otReq); // decision 2: only whoever decides it
+        const okBtn = Button({ type: 'primary', size: 'sm', label: otReq.kind === 'rest_day' ? 'وافق على يوم الراحة' : 'وافق على الوقت الإضافي', attrs: { 'data-ot-approve': '' }, onClick: () => otApprove(otReq) });
+        const noBtn = Button({ size: 'sm', label: 'ارفض', attrs: { 'data-ot-reject': '' }, onClick: () => otRejectAsk(otReq) });
+        otCard = h('div', { class: 'ctx-card tk-ot', 'data-ot-request': '' }, h('div', { class: 'head' }, h('span', { class: 't-label' }, otReq.kind === 'rest_day' ? 'طلب يوم راحة/عطلة اشتغله — اليوم بيومين' : 'طلب وقت إضافي — ' + KK.hrs(otReq.minutes)), KK.Tag(waiting ? 'orange' : otReq.status === 'اتضاف' ? 'success' : 'error', RSo ? RSo.ofRow('ot', otReq).label : otReq.status)),
           h('div', { class: 'facts t-small' }, h('span', null, KK.dshort(otReq.date) + (otReq.start ? ' · ' + otReq.start + '–' + otReq.end : '') + (otReq.note ? ' · ' + otReq.note : ''))),
           // decision 32 (0070): a rest day / holiday worked waits for an admin, an ordinary overtime for the direct manager
-          waiting && !mine && HRa.decidesOt(otReq) ? h('div', { class: 'links' }, okBtn, noBtn) : waiting ? h('p', { class: 't-small help', style: 'margin:0' }, otReq.kind === 'rest_day' ? 'مستني موافقة الأدمن — يوم الراحة/العطلة موافقته للأدمن بس.' : mine ? 'مستني موافقة مديرك المباشر.' : 'مستني موافقة المدير المباشر.') : null);
+          otDec ? h('div', { class: 'links' }, okBtn, noBtn) : waiting ? h('p', { class: 't-small help', style: 'margin:0' }, otReq.kind === 'rest_day' ? 'مستني موافقة الأدمن — يوم الراحة/العطلة موافقته للأدمن بس.' : mine ? 'مستني موافقة مديرك المباشر.' : 'مستني موافقة المدير المباشر.') : null);
       }
       // phase 13 decision 33 (0071): an HR request's ticket — the request itself (its type, dates, amount, note) is read under the HR rules
       // (IBHR.data.requests: RLS hr_can_see; the ticket carries the family only) and decided here by whoever may (the server checks)
       const rqReq = HRa && HRa.data && (HRa.data.requests || []).find((r) => r.ticket === t.id); let rqCard = null;
       if (rqReq) {
         const HRP = window.IBPages.all().hr.api; const mineRq = rqReq.member === KK.ME; const pendingRq = HRP.isPending(rqReq);
+        const RSr = window.IBReqState; const rqDec = RSr ? RSr.canDecide(RSr.ofRow('hr', rqReq)) : pendingRq && !mineRq; // decision 2: only whoever decides it
         const reload = (p) => Promise.resolve(p).then(() => { if (TA() && TA().load) return TA().load(); }).then(() => draw());
-        rqCard = h('div', { class: 'ctx-card tk-ot', 'data-hr-request': '' }, h('div', { class: 'head' }, h('span', { class: 't-label' }, rqReq.type + ' — ' + rqReq.id), KK.Tag(pendingRq ? 'orange' : rqReq.status === 'موافق' ? 'success' : rqReq.status === 'اتلغى' ? 'neutral' : 'error', rqReq.status)),
+        rqCard = h('div', { class: 'ctx-card tk-ot', 'data-hr-request': '' }, h('div', { class: 'head' }, h('span', { class: 't-label' }, rqReq.type + ' — ' + rqReq.id), KK.Tag(pendingRq ? 'orange' : rqReq.status === 'موافق' ? 'success' : rqReq.status === 'اتلغى' ? 'neutral' : 'error', RSr ? RSr.ofRow('hr', rqReq).label : rqReq.status)),
           h('div', { class: 'facts t-small' }, h('span', null, HRP.reqPeriod(rqReq) + (rqReq.type === 'سُلفة' && rqReq.amount != null && rqReq.months > 1 ? ' · على ' + rqReq.months + ' شهور' : '') + (rqReq.note ? ' · ' + rqReq.note : ''))),
           h('div', { class: 'links' },
-            pendingRq && !mineRq ? Button({ type: 'primary', size: 'sm', label: 'موافقة', attrs: { 'data-rq-approve': '' }, onClick: () => reload(HRP.decide(rqReq, 'موافق')) }) : null,
-            pendingRq && !mineRq ? Button({ size: 'sm', label: 'رفض', attrs: { 'data-rq-reject': '' }, onClick: () => HRP.rejectReq(rqReq) }) : null,
+            rqDec ? Button({ type: 'primary', size: 'sm', label: 'موافقة', attrs: { 'data-rq-approve': '' }, onClick: () => reload(HRP.decide(rqReq, 'موافق')) }) : null,
+            rqDec ? Button({ size: 'sm', label: 'رفض', attrs: { 'data-rq-reject': '' }, onClick: () => HRP.rejectReq(rqReq) }) : null,
             pendingRq && mineRq ? Button({ size: 'sm', label: 'إلغاء الطلب', attrs: { 'data-rq-cancel': '' }, onClick: () => HRP.cancelReq(rqReq) }) : null,
             Button({ type: 'text', size: 'sm', label: 'التفاصيل', onClick: () => HRP.reqDetails(rqReq) })),
-          pendingRq && mineRq ? h('p', { class: 't-small help', style: 'margin:0' }, 'مستني قرار مديرك المباشر.') : null);
+          pendingRq && mineRq ? h('p', { class: 't-small help', style: 'margin:0' }, 'مستني قرار مديرك المباشر.') : pendingRq && !rqDec ? h('p', { class: 't-small help', style: 'margin:0' }, 'مستني قرار المدير المباشر.') : null);
       }
       let reply = null;
       if (!closed && tCanManage()) {
@@ -5101,7 +5140,7 @@
   window.IBOrdersHidden = () => state.page !== 'orders';
   // phase 8: «تذاكر الفريق» from the other pages — a new ticket with its context, the open tickets of an order (the search), one ticket
   const ticketsFor = (q) => { state.tfilter.q = String(q || ''); state.tf = Object.assign({}, state.tf, { status: ['open_any'] }); state.tpage = 1; state.tsub = 'log'; if (state.page !== 'tickets') go('tickets'); else renderTickets(); };
-  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
+  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, openTicketHere: (id) => openTicket(id) /* its drawer over the page the member is on (2026-11-28-hr-requests.md decision 3) */, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
   boot(); // synchronous: the orders block (next script) mounts into #orders, which boot() creates
   // Session gate: #root stays hidden until the Supabase session is known. In order: a recovery link confirmed by supabase-js → reset form;
   // no session → login («الجلسة خلصت» again right after an idle sign-out reloaded the page: ib.loginView); idle ≥ AUTH.idleMinutes since ib.lastAct (any earlier page load) → sign out, «الجلسة خلصت»;

@@ -546,6 +546,7 @@ test('specialties — «اعمل بوست» asked of the developer: «ده مش 
   await expect(card.locator('[data-mk-scope-team]')).toHaveText('افتح طلب لفريق ديزاينر'); await card.locator('[data-mk-scope-team]').click();
   const tk = page.locator('.modal', { hasText: 'طلب جديد' }); await expect(tk).toBeVisible();
   await expect(tk.locator('#t-role')).toContainText('ديزاينر'); await expect(tk.locator('#t-title')).toHaveValue('اعمل بوست');
+  await expect(tk.locator('#t-desc')).toHaveValue('اعمل بوست\nاتبعت من شات «المبرمج الذكي».'); // «الوصف» is required there: filled too
   await expect(pg(page)).toBeVisible(); await page.keyboard.press('Escape'); await expect(tk).toHaveCount(0);
   expect(mock.tickets.length).toBe(1); // only its own «ابعت» writes
   // the AI one: its chat, «أنا عرفت طلبك», the member's line, then the post's steps at once

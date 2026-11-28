@@ -320,7 +320,7 @@
     const who = (t) => (t.assigneeMemberName ? t.assigneeRole + ' — ' + t.assigneeMemberName : t.assigneeRole || '—');
     const by = (t) => (t.createdBy && t.createdBy.name) || '—';
     const go = (t) => { location.hash = 'tickets/' + t.id; };
-    const cells = (t) => [K.Num(t.id), t.title, typeOf(t), U.TicketStatus ? U.TicketStatus(t.status) : (REQ_ST[t.status] || t.status)].concat(tab === 'mine' ? [who(t)] : tab === 'all' ? [by(t), who(t)] : [by(t)], [K.Num(String(t.lastUpdate || t.createdAt || '').slice(0, 10))]);
+    const cells = (t) => [K.Num(t.id), t.title, typeOf(t), window.IBReqState ? window.IBReqState.el(t) /* an HR request: «مفتوح / مقبول / مرفوض» (2026-11-28-hr-requests.md decision 2) */ : U.TicketStatus ? U.TicketStatus(t.status) : (REQ_ST[t.status] || t.status)].concat(tab === 'mine' ? [who(t)] : tab === 'all' ? [by(t), who(t)] : [by(t)], [K.Num(String(t.lastUpdate || t.createdAt || '').slice(0, 10))]);
     const heads = ['الرقم', 'العنوان', 'النوع', 'الحالة'].concat(tab === 'mine' ? ['المسؤول'] : tab === 'all' ? ['فتحها', 'المسؤول'] : ['فتحها'], ['آخر تحديث']);
     const row = (t) => { const tr = h('tr', { 'data-my-req': t.id, tabindex: '0', role: 'button', 'aria-label': 'افتح الطلب ' + t.id }, cells(t).map((c) => h('td', null, c)));
       tr.addEventListener('click', () => go(t)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(t); } }); return tr; };

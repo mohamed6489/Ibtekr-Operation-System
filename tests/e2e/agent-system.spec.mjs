@@ -265,6 +265,34 @@ test('chat-flows phase 4 part 2 — «سجل عربون»: the maker, the amount
   expect(mock.acc.acc_vendor_moves.length).toBe(0); // only the popup's «حفظ» writes
 });
 
+// decision 7 (Safwat 28 Nov — «في الحركة علي حساب مبتكر تضيف موافقة علي طلب سحب و تقفيل حساب»): a maker's account in the chat — the four
+// choices; «تقفيل حساب» = the maker, then the makers' accounts' own «تقفيل حساب» popup over the chat; «موافقة على طلب سحب» lists the makers
+// with a pending request only, then the brief with the request's box («وافق دلوقتي») — nothing is written from the chat
+test('decision 7 — «قفّل حساب Art Craft» / «موافقة على طلب سحب»: the maker\'s account popup over the chat, the approval only for a pending request', async ({ page }) => {
+  const V1 = 'a0000000-0000-4000-8000-000000000001';
+  mock.acc.dokan_balances.push({ vendor_id: V1, woo_vendor_id: 2376, balance: 2500, earning: 9000, sales: 11000, orders: 12, synced_at: new Date().toISOString() });
+  mock.acc.dokan_withdrawals.push({ id: 501, woo_vendor_id: 2376, vendor_id: V1, amount: 1200, charge: 0, receivable: 1200, status: 'pending', method: 'bank', requested_at: '2026-10-25 12:00:00', synced_at: new Date().toISOString() });
+  await openAi(page, 'المحاسب');
+  await send(page, 'قفل حساب Art Craft');
+  let card = pg(page).locator('[data-cf="makerMove"]').last(); await expect(card).toBeVisible(); expect(asks().length).toBe(0);
+  await expect(card.locator('[data-cf-done="direction"]')).toContainText('تقفيل حساب'); await expect(card.locator('[data-cf-done="vendor"]')).toContainText('Art Craft'); // said
+  await card.locator('[data-cf-open="makerMove"]').click();
+  let m = page.locator('.modal.vb-modal'); await expect(m).toBeVisible(); await expect(m).toContainText('تقفيل حساب — Art Craft');
+  await expect(pg(page)).toBeVisible(); // the chat stays behind it
+  await m.getByRole('button', { name: 'إغلاق' }).first().click(); await expect(m).toHaveCount(0);
+  await send(page, 'سحب للمبتكر');
+  card = pg(page).locator('[data-cf="makerMove"]').last(); await expect(card).toBeVisible();
+  await card.locator('[data-cf-back="direction"]').click(); // «غيّر»: the four choices
+  for (const k of ['withdraw', 'deposit', 'approve', 'settle']) await expect(card.locator('[data-cf-opt="' + k + '"]')).toBeVisible();
+  await card.locator('[data-cf-opt="approve"]').click();
+  await card.locator('#cf-maker').click(); await expect(page.getByRole('option', { name: 'Antikiano', exact: true })).toHaveCount(0); // no pending request
+  await page.getByRole('option', { name: 'Art Craft', exact: true }).click();
+  await card.locator('[data-cf-open="makerMove"]').click();
+  m = page.locator('.modal.vb-modal'); await expect(m).toContainText('تقرير مختصر — Art Craft');
+  await expect(m).toContainText('طلب السحب #501 بمبلغ 1,200.00 ج.م على Dokan — توافق عليه دلوقتي؟'); await expect(m.locator('[data-vb-approve]')).toBeVisible(); // straight on the approval
+  expect([mock.approvals.length, mock.withdrawCreates.length, mock.rejects.length]).toEqual([0, 0, 0]); // only its buttons write
+});
+
 test('chat-flows phase 4 part 2 — «غير سعر منتج Cushion»: the product found by itself, «السعر» picked as said, then the products page\'s price popup; «عدّل منتج» offers what its product allows', async ({ page }) => {
   await openAi(page, 'التشغيل');
   await send(page, 'غير سعر منتج Cushion');
@@ -380,7 +408,7 @@ test('ask popups B — «عايز أضيف حاجة»: the popup, «رقم ما�
   await pop.locator('[data-rqq-go]').click(); await expect(pop).toContainText('اختار العنصر');
   await pop.locator('[data-rqq-opt="element:money"]').click(); await pop.locator('[data-rqq-opt="sub:makerMove"]').click(); await pop.locator('[data-rqq-go]').click();
   await expect(pg(page).locator('.mk-msg.user').last()).toContainText('طلب: إضافة رقم مالي — حركة على حساب مبتكر');
-  const card = pg(page).locator('[data-cf="makerMove"]'); await expect(card).toBeVisible(); await expect(card).toContainText('سحب ولا إيداع؟');
+  const card = pg(page).locator('[data-cf="makerMove"]'); await expect(card).toBeVisible(); await expect(card).toContainText('عايز تعمل إيه على حساب المبتكر؟');
   // no steps for this one yet: its page behind the link popup — the chat stays
   await send(page, 'امسح قسم'); await pg(page).getByRole('button', { name: 'ألغي ونبتدي في الجديد' }).click(); // the steps still open ask first (decision 1)
   // the kind and the element both said: no popup between — the answer for that pick straight away

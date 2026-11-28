@@ -98,3 +98,24 @@ test('decision 66: «طلب فترة راحة» from «طلب جديد» (the da
   await expect.poll(() => mock.hr.requests.find((r) => r.id === req.id).status).toBe('اتلغى');
   await expect.poll(() => mock.tickets.find((t) => t.id === req.ticket_id).status).toBe('closed');
 });
+
+// Safwat 28 Nov («لما ضفت طلب اجازة من البرفايل نقلني لصفحة طلبات الفريق المفروض يفضل في نفس الصفحة و يزود الطلب في القايمة»): «فتح طلب»
+// in «ملفي › طلباتي» opens «طلب جديد» over the profile; once filed the member is still there and the request is in the list
+test('a leave filed from «ملفي › طلباتي» keeps the member in «ملفي», the request added to the list', async ({ page }) => {
+  pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
+  mock = await installSupabaseMock(page, {});
+  await signIn(page, OPS);
+  await page.evaluate(() => { location.hash = 'profile'; });
+  await page.locator('#pg-profile #tab-requests').click();
+  await page.locator('#pg-profile').getByRole('button', { name: 'فتح طلب' }).first().click();
+  const f = modal(page, 'طلب جديد'); await expect(f).toBeVisible();
+  await expect(page.locator('#pg-profile')).toBeVisible(); // opened over the profile
+  await f.locator('#t-type').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'طلب إجازة' }).first().click();
+  await f.locator('#t-lkind').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'إجازة عارضة' }).first().click();
+  await setDates(f, nextSunday(), ['#t-from', '#t-to']);
+  await f.locator('[data-req-submit]').click();
+  await expect(f).toHaveCount(0);
+  await expect.poll(() => (mock.hr.requests.find((r) => r.member_id === OPS_ID && r.type === 'إجازة عارضة') || {}).ticket_id).toBeTruthy();
+  await expect(page).toHaveURL(/#profile/); await expect(page.locator('#pg-profile')).toBeVisible(); await expect(page.locator('#tickets')).toBeHidden();
+  await expect(page.locator('#pg-profile')).toContainText('طلب إجازة — سارة أحمد');
+});

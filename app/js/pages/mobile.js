@@ -256,7 +256,10 @@
     var list = r.querySelectorAll(ORDERS_POPS); for (var i = 0; i < list.length; i++) if (shown(list[i])) out.push(list[i]); return out; }
   function openPopups() {
     var out = kitPopups().concat(ordersPopups()); var phone = window.innerWidth <= 767; var i;
-    var list = document.querySelectorAll('.scrim' + (phone ? ',.ai-panel,.cs-inbox.show-chat .cs-chat' : '')); // on a phone the assistant is a page of its own (css §32); on a tablet it is the desktop's box and the page stays free
+    // on a phone the assistant is a page of its own (css §32), and so are a conversation (§17) and the customer's file opened over it
+    // (§42 — not inside the conversation, so it is a page in its own right: a finger scrolls it); on a tablet the assistant is the
+    // desktop's box and the file a side sheet beside the chat, and the page stays free
+    var list = document.querySelectorAll('.scrim' + (phone ? ',.ai-panel,.cs-inbox.show-chat .cs-chat,.cs-inbox[data-sheet="open"]>.cs-panel' : ''));
     for (i = 0; i < list.length; i++) if (shown(list[i])) out.push(list[i]);
     return out;
   }

@@ -128,8 +128,9 @@
       FILL('أكّد — لو ليه سجلات مش هيتمسح، اوقفه من «الإعدادات › الفريق» بدل كده.')] },
     'add.order': { steps: [NAV('cs', 'خدمة العملاء'), TAB('الرسايل'),
       S('افتح محادثة العميل من القايمة.', () => one('main .cs-list .cv'), { any: 'main .cs-list .cv', skip: () => !!btn('إنشاء أوردر')() || !!one('main .cs-inbox.show-chat') || !!one('main [data-panel-toggle][aria-pressed="false"]') }),
-      S('ملف العميل مقفول — اضغط «إظهار ملف العميل» فوق المحادثة.', () => one('main [data-panel-toggle][aria-pressed="false"]'), { skip: () => !one('main [data-panel-toggle][aria-pressed="false"]') }),
-      S('اضغط «إنشاء أوردر» في ملف العميل جنب المحادثة.', btn('إنشاء أوردر'), { lost: 'ملف العميل (وفيه «إنشاء أوردر») بيظهر على الشاشة العريضة بس — افتح المحادثة من الكمبيوتر.' }),
+      // the file: closed by default on a phone or a tablet (a sheet over the chat — 2026-11-29-cs-panel-sheet.md), or hidden by the member on a desktop
+      S('افتح ملف العميل — اضغط «إظهار ملف العميل» فوق المحادثة.', () => one('main [data-panel-toggle][aria-pressed="false"]'), { skip: () => !one('main [data-panel-toggle][aria-pressed="false"]'), hint: 'على الموبايل والتابلت بيفتح فوق المحادثة، و«إغلاق» فوقه بيقفله.' }),
+      S('اضغط «إنشاء أوردر» في «إجراءات سريعة» في ملف العميل.', btn('إنشاء أوردر')),
       FILL('اختار المنتجات والكميات وبيانات الشحن، واضغط «اعمل الأوردر» — بيتعمل على الموقع مستني الدفع.')] },
     'edit.order': { steps: ordEdit.concat([FILL('«تعديل الأوردر» اتفتح — بيانات الأوردر والأوردرات الفرعية؛ عدّل واضغط «حفظ التعديلات».', () => one('#cdlg') || top())]) },
     'delete.order': { steps: [NAV('orders', 'الأوردرات'), ordMenu, ordItem(/^\s*مسح\s*$/, 'اختار «مسح».'), FILL('اكتب السبب وأكّد — الأوردر بيتلغي الأول ويروح مهملات الموقع.', () => one('#cdlg') || top())] },

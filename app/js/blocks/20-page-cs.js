@@ -308,7 +308,7 @@
         st.fChannel ? h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'القناة: ' + PL[st.fChannel][0], IconButton({ icon: 'close', label: 'مسح فلتر القناة', onClick: () => { st.fChannel = ''; R(); } })), Button({ type: 'text', size: 'sm', label: 'مسح الكل', onClick: () => { st.fChannel = ''; R(); } })) : null),
       ptabs, disconnected ? h('div', { class: 'cs-disc t-small' }, Icon('alert', 'sm'), 'واتساب 1 مش مربوط — الرسايل الجديدة مش بتوصل', Button({ type: 'text', size: 'sm', label: 'القنوات', onClick: () => { st.tab = 'channels'; R(); } })) : null, lst);
   }
-  function Bubble(m) {
+  function Bubble(m, live) {
     if (m.t === 'day') return h('div', { class: 'day' }, h('span', null, m.text));
     if (m.t === 'event') return h('div', { class: 'evt' }, U.TimelineEvent({ text: m.text, time: m.time }));
     const side = m.t === 'in' ? 'in' : 'out'; const kind = m.t;
@@ -320,7 +320,7 @@
       : m.mediaId ? Button({ size: 'sm', icon: 'attach', label: 'تحميل المرفق', attrs: { class: 'btn sm bub-file', 'data-media-in': m.id }, onClick: async () => { const r = await A().inboundMediaUrl(m.id); if (r.ok) openUrl(r.url); else K.toast(r.reason === 'not_linked' ? 'واتساب 1 مش مربوط — مش هنقدر نجيب المرفق' : 'مقدرناش نجيب المرفق من Meta', 'error'); } })
       : m.attachments && m.attachments.length ? h('div', { class: 'bub-atts' }, m.attachments.map((a, i) => (a.url ? h('a', { class: 'bub-file', href: a.url, target: '_blank', rel: 'noopener' }, Icon('attach', 'sm'), (a.type === 'image' ? 'صورة' : a.type === 'video' ? 'فيديو' : a.type === 'audio' ? 'صوت' : 'مرفق') + (m.attachments.length > 1 ? ' ' + (i + 1) : '')) : null))) : null;
     const hideText = !!(m.media && /^📎/.test(m.text || ''));
-    const dl = m.delivery === 'read' ? ['✓✓ اتقرت', 'ok'] : m.delivery === 'delivered' ? ['✓✓ اتسلمت', ''] : m.delivery === 'sent' ? ['✓ اتبعتت', ''] : m.delivery === 'queued' ? ['في الطابور — هتتبعت لما القناة تتربط', ''] : m.delivery === 'failed' ? ['فشل الإرسال', 'err'] : null;
+    const dl = m.delivery === 'read' ? ['✓✓ اتقرت', 'ok'] : m.delivery === 'delivered' ? ['✓✓ اتسلمت', ''] : m.delivery === 'sent' ? ['✓ اتبعتت', ''] : m.delivery === 'queued' ? [live ? 'بيتبعت…' : 'في الطابور — هتتبعت لما القناة تتربط', ''] : m.delivery === 'failed' ? ['فشل الإرسال', 'err'] : null;
     return h('div', { class: 'brow ' + side }, h('div', { class: 'bub b-' + kind },
       m.t === 'note' ? h('div', { class: 'bh t-small' }, 'ملاحظة داخلية · مش بتوصل للعميل') : m.t === 'auto' ? h('div', { class: 'bh t-small' }, Icon('bot', 'sm'), 'رد آلي' + (m.tpl ? ' · قالب «' + m.tpl + '»' : '')) : null,
       att, hideText ? null : body, h('div', { class: 'meta t-small' }, m.author ? h('span', null, m.author) : null, h('span', null, m.time), dl ? h('span', { class: dl[1] }, dl[0]) : null)));
@@ -352,7 +352,7 @@
     const vLate = c.seg === 'vendors' && who && who.late ? who.subs.filter((s) => s[2] === 'Late').map((s) => s[0]).join('، ') : '';
     const bar = vLate ? h('div', { class: 'cs-bar err', role: 'status' }, Icon('alert', 'sm'), 'أوردر فرعي متأخر: ' + vLate)
       : lvl !== 'none' ? h('div', { class: 'cs-bar ' + (lvl === 'late' ? 'err' : 'warn'), role: 'status' }, Icon('clock', 'sm'), 'مستنية ردنا من ' + c.waiting + ' دقيقة — الهدف أول رد خلال ' + CS.SLA.late + ' دقيقة') : null;
-    const log = h('div', { class: 'cs-msgs', role: 'log', 'aria-live': 'polite', 'aria-label': 'المحادثة', tabindex: '0' }, msgsOf(c).map((m) => Bubble(m)));
+    const log = h('div', { class: 'cs-msgs', role: 'log', 'aria-live': 'polite', 'aria-label': 'المحادثة', tabindex: '0' }, msgsOf(c).map((m) => Bubble(m, connected(c))));
     setTimeout(() => { log.scrollTop = log.scrollHeight; });
     return h('section', { class: 'cs-chat', 'aria-label': 'المحادثة مع ' + whoName(c) }, h('div', { class: 'back-m' }, Button({ type: 'text', size: 'sm', icon: 'chevR', label: 'رجوع للقائمة', onClick: () => { st.mobileChat = false; R(); } })), head, PostCard(c), bar, log, Composer(c));
   }
@@ -428,15 +428,24 @@
     if (!list.length) { K.toast('مفيش ردود سريعة — ضيفها من «الرد الآلي › الردود السريعة»'); return; }
     const m = U.Modal({ title: 'ردود سريعة', body: [h('div', { class: 'pick-list', 'data-quick-pick': '' }, list.map((x) => h('button', { type: 'button', class: 'pick-row cs-slash-it', onClick: () => { m.close(); st.draft = fillFor(c, x.text); R(); focusComposer(); } }, h('b', null, x.key), h('span', { class: 'grow t-small' }, x.label))))], footer: [Button({ label: 'إلغاء', onClick: () => m.close() })] });
   }
-  async function send(c, text) {
-    text = String(text || '').trim(); if (!text) { focusComposer(); return; }
-    if (st.mode === 'note') { const r = await A().note(c.id, text); if (!done(r)) return; const men = text.match(/@\S+/g); if (men) K.toast('الملاحظة اتحفظت — الإشعارات للمنشن مع ربط القنوات'); }
-    else {
-      if (!connected(c)) { K.toast('القناة مش متصلة — الرسالة مش هتوصل. سيبها ملاحظة داخلية أو استنى ربط القناة.', 'error'); return; }
-      const r = await A().send(c.id, text); if (!done(r)) return;
-      const next = CS.nextStatus(c.status, 'out'); if (next !== c.status) await A().setStatus(c.id, next);
-    }
-    st.draft = ''; R(); focusComposer();
+  // owner 29 Nov («ارسال الرسايل من السيستم للعميل بطئ جدا و … لما ادوس enter او ارسال الرسالة اللي مكتوبة تتبعت و تتمسح من box الكتابة»
+  // — docs/superpowers/plans/2026-11-29-cs-send.md decision 1): the box empties the moment the member sends, not after Meta answers (1–4 s
+  // live); one conversation's sends go out one after the other in the order typed (sendQ), and a failed one puts its text back while
+  // the box is still empty
+  const sendQ = {};
+  function send(c, text) {
+    text = String(text || '').trim(); if (!text) { focusComposer(); return Promise.resolve(); }
+    const note = st.mode === 'note';
+    if (!note && !connected(c)) { K.toast('القناة مش متصلة — الرسالة مش هتوصل. سيبها ملاحظة داخلية أو استنى ربط القناة.', 'error'); return Promise.resolve(); }
+    st.draft = ''; const box = document.getElementById('cs-ta'); if (box) { box.value = ''; box.style.height = ''; } focusComposer();
+    const back = () => { if (!st.draft) { st.draft = text; R(); focusComposer(); } };
+    const run = async () => {
+      if (note) { const r = await A().note(c.id, text); if (!done(r)) { back(); return; } if (text.match(/@\S+/g)) K.toast('الملاحظة اتحفظت — الإشعارات للمنشن مع ربط القنوات'); return; }
+      const r = await A().send(c.id, text); if (!done(r)) { back(); return; }
+      const cur = S.convs.find((x) => x.id === c.id) || c; const next = CS.nextStatus(cur.status, 'out'); if (next !== cur.status) await A().setStatus(c.id, next);
+    };
+    sendQ[c.id] = (sendQ[c.id] || Promise.resolve()).then(run, run);
+    return sendQ[c.id];
   }
   // «إنهاء المحادثة» (owner 1 Nov): نتيجة المحادثة (إجباري) + حالة العميل + تقييم العميل (اختياري) + ملاحظة — كتابة واحدة عبر IBCS.close
   const OUTCOMES = ['أوردر يدوي', 'استفسار فقط', 'تم حل المشكلة', 'تم تسليم الأوردر بنجاح', 'تم التبديل', 'تم الإرجاع'];

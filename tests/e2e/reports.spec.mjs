@@ -106,7 +106,7 @@ test('«تقارير المبتكرين» on real data: orders and delays from o
   await expect(kpi(page, 'إجمالي مستحقات المبتكرين — الآن')).toBeVisible();
   const table = R(page).locator('table.vendors-table');
   // the meeting of 23 Nov [#32]: the columns; «الرصيد الحالي» left
-  await expect(table.locator('thead th')).toHaveText(['المبتكر', 'عدد الأوردرات', 'مكتمل', 'ملغي', 'متأخر', 'غير متأخر', 'قيمة المكتمل', 'قيمة الملغي', 'حصة إبتكر', 'العرابين', 'المواصلات']);
+  await expect(table.locator('thead th')).toHaveText(['المبتكر', 'حالة المتابعة', 'عدد الأوردرات', 'مكتمل', 'ملغي', 'متأخر', 'غير متأخر', 'قيمة المكتمل', 'قيمة الملغي', 'حصة إبتكر', 'العرابين', 'المواصلات']); // 0178: «حالة المتابعة» after the maker
   const art = table.locator('tbody tr', { hasText: 'Art Craft' });
   await expect(art).toContainText('350.70'); // 1,002 × 35% in «مكتمل» in the range
   await expect(R(page).locator('#rpanel .source')).toContainText('«معلّق» مش محسوب في التأخير');
@@ -130,7 +130,7 @@ test('each tab by its page\'s permission: no «الحسابات» without accoun
   await expect(R(page).locator('[data-rp-csv]')).toHaveCount(0);
   await expect(R(page).locator('[data-actions]')).toHaveCount(0);
   await tab(page, 'vendors').click();
-  await expect(R(page).locator('table.vendors-table thead th')).toHaveText(['المبتكر', 'عدد الأوردرات', 'مكتمل', 'ملغي', 'متأخر', 'غير متأخر']); // the meeting of 23 Nov [#32]: no money without accounts.view
+  await expect(R(page).locator('table.vendors-table thead th')).toHaveText(['المبتكر', 'حالة المتابعة', 'عدد الأوردرات', 'مكتمل', 'ملغي', 'متأخر', 'غير متأخر']); // the meeting of 23 Nov [#32]: no money without accounts.view
   await expect(kpi(page, 'متوسط عمولة إبتكر')).toHaveCount(0);
   await expect(kpi(page, 'عرابين مدفوعة للمبتكرين')).toHaveCount(0);
   await expect(R(page).locator('#rpanel')).not.toContainText('2,500');

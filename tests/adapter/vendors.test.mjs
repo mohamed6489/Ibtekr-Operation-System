@@ -94,11 +94,11 @@ test('load names every column (no *, no commission_pct), reads the rates and the
   assert.match(selectOf(calls, 'vendors')[0], /\bcontract\b.*\bopening_balance\b/);
   assert.match(selectOf(calls, 'vendors')[0], /\bcategory, main_categories, alt_phone\b/); // 0080
   assert.deepEqual(opsOf(calls, 'vendors').filter((c) => c.op === 'range'), [{ op: 'range', args: [0, 999] }]);
-  assert.deepEqual(plain(S.get(V1)), { id: V1, storeError: null, archivedAt: null, siteRemovedAt: null, name: 'Art Craft', legalName: null, categories: [], category: 'فنون ولوحات', aliases: ['ArtCraft', 'آرت كرافت'], status: 'active', phone: '01000000003', altPhone: null, email: null, address: null, instagram: null, storeUrl: null,
+  assert.deepEqual(plain(S.get(V1)), { id: V1, storeError: null, archivedAt: null, label: null, labelNote: null, labelAt: null, labelBy: null, siteRemovedAt: null, name: 'Art Craft', legalName: null, categories: [], category: 'فنون ولوحات', aliases: ['ArtCraft', 'آرت كرافت'], status: 'active', phone: '01000000003', altPhone: null, email: null, address: null, instagram: null, storeUrl: null,
     contactName: null, addressParts: EMPTY_PARTS, social: EMPTY_SOCIAL, logoUrl: null, photoPath: null, bannerUrl: null, wooPaymentMethods: [], wooSyncedAt: null, pushPending: [], categoryRates: [], rateFlat: null, // phase 3.3: no synced data on this row
     rate: 35, rateSince: '2026-03-01', rateHistory: [{ rate: 35, flat: null, since: '2026-03-01', by: 'صفوت كمال', type: 'fixed' }], ratesVisible: true, commissionType: 'fixed', leadDays: 7, depositPolicy: null, notes: 'الشحن على المبتكر', logoLetter: 'A', joinedAt: '2026-03-01', joinedSite: '2026-03-01',
     contract: null, bank: null, login: null, openingBalance: 0, wooVendorId: 2376, shopUrl: 'https://ibtekr.club/store/art-craft/', createdAt: T0, lastUpdate: T0, brands: [B1_SHAPE, B4_SHAPE], brandsEver: [] });
-  assert.match(selectOf(calls, 'vendors')[0], /\bcontact_name, address_parts, social, logo_url, banner_url, woo_payment_methods, push_pending, woo_synced_at, photo_path, store_error, archived_at$/); // 0014: by name, never woo_snapshot; 0075 photo_path
+  assert.match(selectOf(calls, 'vendors')[0], /\bcontact_name, address_parts, social, logo_url, banner_url, woo_payment_methods, push_pending, woo_synced_at, photo_path, store_error, archived_at, label, label_note, label_at, label_by$/); // 0014: by name, never woo_snapshot; 0075 photo_path; 0178 the follow-up label
   assert.doesNotMatch(selectOf(calls, 'vendors')[0], /woo_snapshot/);
   assert.equal(selectOf(calls, 'vendor_rates')[0], 'id, vendor_id, rate, flat, since, set_by, created_at, commission_type');
   assert.equal(selectOf(calls, 'vendor_category_rates')[0], 'id, vendor_id, woo_category_id, rate, flat, since, set_by, created_at');
@@ -1273,3 +1273,57 @@ test('loadMakersLog with a period: the rows of those Cairo days from the server 
   assert.deepEqual(plain(ops().slice(1)), [['gte', 'at', 'G:2026-11-01'], ['lte', 'at', 'L:2026-11-10'], ['limit', 1000]]);
 });
 
+
+test('0178 «حالة المتابعة»: the list from vendor_labels with its makers counted; setLabel / addLabel / renameLabel / deleteLabel through their RPCs; the refusals mapped; before 0178 no labels and the old columns', async () => {
+  const LABELS = [{ id: 'late', name: 'عنده تأخير', sort: 1 }, { id: 'deposit', name: 'عربون', sort: 2 }];
+  const vs = VENDORS.map((v) => (v.id === V1 ? { ...v, label: 'deposit', label_note: 'عربون 500', label_at: T0, label_by: 'u9' } : { ...v, label: null, label_note: null, label_at: null, label_by: null }));
+  const rpc = { 'rpc:vendor_label_set': (a) => ok({ label: a.p_label, note: a.p_note }), 'rpc:vendor_label_add': (a) => ok({ id: 'l_0123456789', name: a.p_name }),
+    'rpc:vendor_label_rename': (a) => ok({ id: a.p_id, name: a.p_name }), 'rpc:vendor_label_delete': () => ok({ id: 'deposit', makers: 1 }) };
+  const { V, S, calls, events } = load({ responses: { ...seed(), vendors: ok(vs), vendor_labels: ok(LABELS), ...rpc } });
+  await V.load();
+  assert.deepEqual(plain(S.labels()), [{ id: 'late', name: 'عنده تأخير', sort: 1, count: 0 }, { id: 'deposit', name: 'عربون', sort: 2, count: 1 }]);
+  assert.equal(S.labelName('deposit'), 'عربون'); assert.equal(S.get(V1).label, 'deposit'); assert.equal(S.get(V1).labelNote, 'عربون 500');
+  assert.equal(S.labelsReady(), true); assert.equal(S.canLabel(), true); assert.equal(S.canAddLabel(), true); assert.equal(S.canManageLabels(), true);
+  // set: the key and the cleaned note to the RPC; the row follows; ib:vendors { label }
+  const r = await S.setLabel(V2, 'late', '  اتأخر   أسبوع ');
+  assert.deepEqual(plain(r), { ok: true, label: 'late', note: 'اتأخر أسبوع' });
+  assert.deepEqual(rpcCalls(calls, 'vendor_label_set').at(-1), { p_vendor: V2, p_label: 'late', p_note: 'اتأخر أسبوع' });
+  assert.equal(S.get(V2).label, 'late'); assert.equal(S.get(V2).labelNote, 'اتأخر أسبوع'); assert.ok(events.some((e) => e.detail && e.detail.label === true && e.detail.id === V2));
+  // none: the note goes too
+  assert.deepEqual(plain(await S.setLabel(V2, null, 'تتشال')), { ok: true, label: null, note: null });
+  assert.deepEqual(rpcCalls(calls, 'vendor_label_set').at(-1), { p_vendor: V2, p_label: null, p_note: null });
+  // local refusals before any request: an unknown key, a long note, a note with < >
+  const n0 = rpcCalls(calls, 'vendor_label_set').length;
+  assert.equal((await S.setLabel(V2, 'nope', '')).reason, 'bad_label');
+  assert.equal((await S.setLabel(V2, 'late', 'x'.repeat(301))).reason, 'bad_note');
+  assert.equal((await S.setLabel(V2, 'late', 'a <b>')).reason, 'bad_note');
+  assert.equal(rpcCalls(calls, 'vendor_label_set').length, n0);
+  // add: a taken name (any case) refused here; a new one through the RPC, last in the list
+  assert.equal((await S.addLabel('عربون')).reason, 'label_exists'); assert.equal((await S.addLabel('x')).reason, 'bad_name');
+  const a = await S.addLabel('  مستني   صور ');
+  assert.deepEqual(plain(a), { ok: true, label: { id: 'l_0123456789', name: 'مستني صور' } });
+  assert.deepEqual(rpcCalls(calls, 'vendor_label_add'), [{ p_name: 'مستني صور' }]);
+  assert.equal(S.labels().at(-1).id, 'l_0123456789');
+  // rename / delete (the admin): the delete clears its makers here too and says how many
+  assert.deepEqual(plain(await S.renameLabel('late', 'متأخر')), { ok: true, label: { id: 'late', name: 'متأخر' } });
+  assert.equal((await S.renameLabel('late', 'عربون')).reason, 'label_exists');
+  assert.deepEqual(plain(await S.deleteLabel('deposit')), { ok: true, makers: 1 });
+  assert.equal(S.get(V1).label, null); assert.equal(S.get(V1).labelNote, null); assert.equal(S.labelName('deposit'), null);
+  // the server's refusals → the messages
+  const deny = load({ responses: { ...seed(), vendors: ok(vs), vendor_labels: ok(LABELS), 'rpc:vendor_label_set': () => ({ data: null, error: { code: '42501', message: 'archived' } }),
+    'rpc:vendor_label_add': () => ({ data: null, error: { code: '23505', message: 'label exists' } }) } });
+  await deny.V.load();
+  const ar = await deny.S.setLabel(V1, 'late', ''); assert.equal(ar.reason, 'archived'); assert.match(ar.message, /متأرشف/);
+  assert.equal((await deny.S.addLabel('حالة جديدة')).reason, 'label_exists');
+  // a member without vendors.edit: nothing to set; ops (P) sets, never adds
+  const cs = load({ admin: false, perms: { 'vendors.view': 'P', 'vendors.edit': 'N' }, responses: { ...seed(), vendors: ok(vs), vendor_labels: ok(LABELS) } }); await cs.V.load();
+  assert.equal(cs.S.canLabel(), false); assert.equal((await cs.S.setLabel(V1, 'late', '')).reason, 'forbidden');
+  const ops = load({ admin: false, responses: { ...seed(), vendors: ok(vs), vendor_labels: ok(LABELS) } }); await ops.V.load();
+  assert.equal(ops.S.canLabel(), true); assert.equal(ops.S.canAddLabel(), false); assert.equal(ops.S.canManageLabels(), false);
+  // before 0178: the label columns answer 42703 → the list again without them, no labels, nothing broken
+  const old = load({ responses: { ...seed(), vendors: (q) => (q.some((x) => x.op === 'select' && /label/.test(x.args[0])) ? { data: null, error: { code: '42703', message: 'column vendors.label does not exist' } } : ok(VENDORS)),
+    vendor_labels: { data: null, error: { code: '42P01', message: 'relation does not exist' } } } });
+  await old.V.load();
+  assert.equal(old.V.state(), 'ready'); assert.equal(old.S.labelsReady(), false); assert.deepEqual(plain(old.S.labels()), []); assert.equal(old.S.get(V1).label, null);
+  assert.doesNotMatch(selectOf(old.calls, 'vendors').at(-1), /label/);
+});

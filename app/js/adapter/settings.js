@@ -829,7 +829,9 @@
   // requests' kinds are the catalogue's own types (Safwat 29 Nov — REQ_KINDS)
   function notifLists() {
     const sl = (k) => quiet(() => statusList(k)) || [];
-    return { order: sl('order'), confirm: sl('confirm'), sub: sl('sub') };
+    // 0178: the makers' follow-up labels as [key, name] (the catalogue's «حالة المتابعة» — its states follow the list)
+    const VS = window.IBVendors && window.IBVendors.store; const ml = quiet(() => (VS && VS.labels ? VS.labels().map((l) => [l.id, l.name]) : [])) || [];
+    return { order: sl('order'), confirm: sl('confirm'), sub: sl('sub'), makerLabel: ml };
   }
   window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
     save, setRolePerms, createRole, updateRole, deleteRole, setMemberRole, setMemberRoles, setMemberPerms, setMemberStatus, sessions, revokeSession, deviceOf,

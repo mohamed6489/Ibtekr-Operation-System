@@ -151,7 +151,7 @@
   const EV = [
     [/^order\.(status|confirm)$/, 'site', 'حالة أوردر اتغيّرت'], [/^order\.(patch|address)$/, 'site', 'أوردر اتعدّل'], [/^order\.import$/, 'site', 'أوردرات قديمة اتسحبت'],
     [/^order\.line_/, 'site', 'منتج في أوردر اتعدّل على الموقع'], [/^order\.delete$/, 'site', 'أوردر اتمسح'], [/^order\.rating$/, 'site', 'عميل اتقيّم'],
-    [/^suborder\./, 'site', 'أوردر فرعي اتحدّث'], [/^vendor\.sync/, 'site', 'مبتكر اتحدّث من Dokan'], [/^vendor\./, 'site', 'بيانات مبتكر اتعدّلت'],
+    [/^suborder\./, 'site', 'أوردر فرعي اتحدّث'], [/^vendor\.sync/, 'site', 'مبتكر اتحدّث من Dokan'], [/^vendor\.label/, 'core', 'حالة متابعة مبتكر اتغيّرت'], [/^vendor\./, 'site', 'بيانات مبتكر اتعدّلت'], // 0178: a label never reaches the site
     [/^product\.ai\.image/, 'image', 'صورة منتج اتولّدت'], [/^product\.ai/, 'text', 'محتوى منتج اتكتب بالـ AI'], [/^product\./, 'site', 'منتج اتحدّث على الموقع'],
     [/^accounts\.withdraw/, 'site', 'طلب سحب على Dokan'], [/bosta/, 'ship', 'حركة على بوسطة'],
     [/^mkt\.campaign\.image|^mkt\.ai\.image|^mkt\.agent\.image/, 'image', 'صورة كامبين اتولّدت'], [/^mkt\.video/, 'video', 'فيديو كامبين بيتعمل'],

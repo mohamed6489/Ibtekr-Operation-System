@@ -132,6 +132,12 @@
     return { title: 'وقت إضافي مستني موافقة', headers: ['الموظف', 'اليوم', 'المدة (دقيقة)', 'الحالة'], dates: L.map((o) => day(o.date)),
       rows: L.map((o) => [(s.memberName && s.memberName(o.member)) || o.member || '', fmt(o.date), n0(o.minutes), OT_NAME[o.status] || o.status || '']) }; };
 
+  // 0178 (Safwat 29 Nov — docs/superpowers/plans/2026-11-29-maker-labels.md): «المبتكرين › حالة المتابعة» — the makers on a label now
+  // («any» = on any label), the newest first; never the note (a free text — it may hold a phone, and a report is shared)
+  const makerLabels = (s, st) => { const L = arr(s.makers).filter((m) => m && m.label && (st === 'any' || m.label === st)).sort((a, b) => (String(a.at) < String(b.at) ? 1 : -1));
+    const nm = st === 'any' ? 'أي حالة متابعة' : (s.labelName && s.labelName(st)) || (L[0] && L[0].labelName) || st;
+    return { title: 'المبتكرين على حالة المتابعة «' + nm + '»', headers: ['المبتكر', 'حالة المتابعة', 'من يوم'], dates: L.map((m) => day(m.at)), rows: L.map((m) => [m.name || '', m.labelName || '—', fmt(m.at)]) }; };
+
   /** element.type.state (or element.type.* for the lists the statuses come from) → the rows behind it on the member's pages. */
   const READERS = {
     'orders.delay.late': (s) => ordersFull(s, openOrders(s).filter((o) => o.delivery === 'late'), 'الأوردرات المتأخرة'),
@@ -143,6 +149,7 @@
     'makers.making.late': (s) => linesFull(s, 'late', 'المبتكرين المتأخرين — منتجاتهم المتأخرة'),
     'makers.making.risk': (s) => linesFull(s, 'risk', 'المبتكرين القابلين للتأخير — منتجاتهم'),
     'makers.accounts.withdraw_wait': withdrawFull,
+    'makers.label.*': makerLabels, // 0178
     'products.returns.wait': returnsFull,
     'tickets.type.late': (s) => ticketsFull(s, arr(s.tickets).filter((t) => tkLate(s, t)), 'طلبات متأخرة (عدّى ميعاد متابعتها أو حالتها ماتغيّرتش يومين)'),
     'messages.customers.waiting': viaMetric('cs_waiting'),

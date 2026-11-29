@@ -82,7 +82,9 @@
   }
   function el(c) {
     const { h } = U();
-    return h('span', { class: 'ntf-cust', 'data-ntf-cust': '' }, (c.lines || []).map((L) => lineEl(L, c)));
+    // 0178 (Safwat 29 Nov): a maker's card shows his follow-up label now (IBVendors, never the alert's meta) and its note
+    const lab = c.label && c.label.name ? h('span', { class: 'ntf-line ntf-mlabel', 'data-ntf-mlabel': '' }, h('span', { class: 'tg mlabel sm' }, c.label.name), c.label.note ? h('small', { class: 'mlabel-note' }, c.label.note) : null) : null;
+    return h('span', { class: 'ntf-cust', 'data-ntf-cust': '' }, (c.lines || []).map((L) => lineEl(L, c)), lab);
   }
   // the rule's card on a sample alert of its element (an order's facts for an order rule), for its form in the settings
   function preview(rule, stateLabel) {

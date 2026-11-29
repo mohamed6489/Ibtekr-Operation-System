@@ -149,30 +149,47 @@ test('Safwat 28 Nov — «+ تنبيه» outlined under the filled «+ قسم ف
 
 // Safwat 29 Nov — his drawing: «طلبات الفريق»'s «نوع التنبيه» is the request's kind («كل الطلبات» first), each with «طلبات جديدة» /
 // «طلبات متأخرة»; no separate «نوع الطلب» field; «أعضاء الفريق» as he drew it — saved as element › kind › state
-test('Safwat 29 Nov — «طلبات الفريق» by kind in the alert form: «كل الطلبات» + the seven kinds + «تحديث»; «أعضاء الفريق» حالة / تحديث', async ({ page }) => {
+test('Safwat 29 Nov — his second drawing in the alert form: «طلبات الفريق» = «النوع» + «تحديث»; «أعضاء الفريق» = حالة / تحديث (the attendance)', async ({ page }) => {
   await signIn(page, 'settings-notifications');
   await page.locator('[data-nr-tree] [data-nr-add]').first().click();
   const form = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
   await form.locator('#nr-el').click(); await page.getByRole('option', { name: 'طلبات الفريق', exact: true }).click();
   await form.locator('#nr-type').click();
-  await expect(page.getByRole('option')).toHaveText(['كل الطلبات', 'مشكلة عميل', 'مشكلة مبتكر', 'طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب وقت إضافي', 'طلب خاص', 'تحديث']);
+  await expect(page.getByRole('option')).toHaveText(['النوع', 'تحديث']);
+  await page.getByRole('option', { name: 'النوع' }).click();
+  await form.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب خاص', 'طلب وقت إضافي']);
   await page.getByRole('option', { name: 'طلب إجازة' }).click();
-  await form.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['طلبات جديدة', 'طلبات متأخرة']);
-  await page.getByRole('option', { name: 'طلبات جديدة' }).click();
-  await expect(form.locator('#nr-sub')).toHaveCount(0); // the kind is the type — no «نوع الطلب» pick
+  await expect(form.locator('#nr-sub')).toHaveCount(0); // the kind is the state — no «نوع الطلب» pick
   await form.locator('#nr-name').fill('طلبات إجازة جديدة');
   await form.locator('[data-nr-roles] [role=checkbox]', { hasText: 'حسابات' }).click();
+  // the alert's own icon (0179 — «أيقونة التنبيه نفسه»): picked in «قالب الرسالة», on the card's preview; no stray «null» under it
+  await form.locator('[data-nr-icon-pick="ticket"]').click();
+  await expect(form.locator('[data-nr-icon-pick="ticket"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(form.locator('[data-nr-prev-icon="ticket"]')).toBeVisible();
+  await expect(form.locator('[data-nr-form]')).not.toContainText('null');
   await form.locator('[data-nr-save]').click();
   await expect(form).toHaveCount(0);
   const saved = mock.notif.rules.find((r) => r.name === 'طلبات إجازة جديدة');
-  expect([saved.element, saved.type, saved.state, saved.sub || null]).toEqual(['tickets', 'leave', 'new', null]);
-  // «أعضاء الفريق» as he drew it
+  expect([saved.element, saved.type, saved.state, saved.sub || null, saved.icon]).toEqual(['tickets', 'kind', 'leave', null, 'ticket']);
+  // «تحديث» as he drew it
+  await page.locator('[data-nr-tree] [data-nr-add]').first().click();
+  const f3 = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
+  await f3.locator('#nr-el').click(); await page.getByRole('option', { name: 'طلبات الفريق', exact: true }).click();
+  await f3.locator('#nr-type').click(); await page.getByRole('option', { name: 'تحديث' }).click();
+  await f3.locator('#nr-state').click();
+  await expect(page.getByRole('option')).toHaveText(['موافقة', 'تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل', 'طلبات متأخرة', 'طلبات جديدة', 'رفض']);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await expect(f3).toHaveCount(0);
+  // «أعضاء الفريق»
   await page.locator('[data-nr-tree] [data-nr-add]').first().click();
   const f2 = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
   await f2.locator('#nr-el').click(); await page.getByRole('option', { name: 'أعضاء الفريق' }).click();
   await f2.locator('#nr-type').click(); await expect(page.getByRole('option')).toHaveText(['حالة', 'تحديث']); await page.getByRole('option', { name: 'حالة' }).click();
   await f2.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']);
+  await page.getByRole('option', { name: 'التقييم الشهري' }).click();
+  await f2.locator('#nr-type').click(); await page.getByRole('option', { name: 'تحديث' }).click();
+  await f2.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف']);
 });
+
 
 test('an alert switched off and deleted from the settings; a sub-section renamed', async ({ page }) => {
   await signIn(page, 'settings-notifications');
@@ -526,6 +543,20 @@ test('decision 20 — a maker\'s photo in the system is his mark in the bell', a
   await page.locator('.notif-btn').click();
   const item = page.locator('.menu.notif .ntf-item').first();
   await expect(item.locator('.av.img img')).toHaveAttribute('src', /vendor-photos/);
+});
+
+// 0179 (Safwat 29 Nov — «اقدر اغير الايقونة» → «أيقونة التنبيه نفسه»): the icon the admin picked for the rule is its alerts' mark in the bell,
+// over who it is about
+test('0179 — the alert\'s own icon picked in its form is its mark in the bell', async ({ page }) => {
+  const v = mock.vendors.find((x) => x.name === 'Art Craft');
+  mock.notif.rules.find((r) => r.id === 'r1').icon = 'truck';
+  mock.alerts = [{ id: 702, at: iso(5), kind: 'rule:makers.making', title: 'أوردر فرعي متأخر', body: 'x', role_id: null, user_id: ADMIN_ID, entity: 'makers', entity_id: 'mk:late:q', read_at: null, rule_id: 'r1', section_id: S1, hide_at: null,
+    meta: { lv: 'critical', g: 'vendor', gid: v.id, gname: 'Art Craft', n: 1, pcs: 1, st: 'late', sk: 'late', nums: ['9102'], v: { n: 'Art Craft', s: 'متأخر' } } }];
+  mock.alertReads = [];
+  await signIn(page, 'dashboard');
+  await page.locator('.notif-btn').click();
+  const item = page.locator('.menu.notif .ntf-item').first();
+  await expect(item.locator('.av.critical svg')).toHaveCount(1); await expect(item.locator('.av.letter, .av.img')).toHaveCount(0);
 });
 
 // the trends from free sources (0175 — Safwat 28 Nov: «في الجرس تنبيهات الترندات بتيجي في المساعدين»): «آخر التريندات» opens its batch in

@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday, hrAt } from './hr-mock.mjs';
 
-// Safwat 29 Nov — his drawing («بص اعضاء الفريق و طلبات الفريق دي التقسيمة بتاعتهم الصح عشان تستخدمهم في التنبيهات و الاجراءات
-// الذكية»; docs/superpowers/plans/2026-11-29-team-alerts.md): «أعضاء الفريق» (حالة · تحديث) and «طلبات الفريق» (كل الطلبات · each kind
-// of request · تحديث) are the same in «الإجراءات الذكية» as in the alerts, and every state is a report with its rows — a request's kind
-// by the HR request behind it. Mock only; the dates follow today.
+// Safwat 29 Nov — his drawings (the first in docs/superpowers/plans/2026-11-29-team-alerts.md, the second — «ف اعضاء الفريق هنشيل
+// الطلبات و نحطها ف مكانها الصح اللي هو نوع الطلب ف طلبات الفريق» — in 2026-11-29-alerts-reports.md decision 1): «أعضاء الفريق»
+// (حالة · تحديث = the attendance) and «طلبات الفريق» (النوع · تحديث) are the same in «الإجراءات الذكية» as in the alerts, and every
+// state is a report with its rows — a request's kind by the HR request behind it. Mock only; the dates follow today.
 const ADMIN = 'admin.dev@ibtekr.local';
 const OPS_ID = '00000000-0000-4000-8000-000000000002'; const ACC_ID = '00000000-0000-4000-8000-000000000004';
 const T = hrToday();
@@ -40,23 +40,32 @@ test('«إجراءات ذكية» › تقرير: «أعضاء الفريق» ح
   await pop.locator('#rq-st-0').click();
   await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']);
   await page.keyboard.press('Escape');
+  await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'تحديث' }).click();
+  await pop.locator('#rq-st-0').click(); await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف']);
+  await page.keyboard.press('Escape');
   await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'طلبات الفريق' }).click();
   await pop.locator('#rq-ty-0').click();
-  await expect(opts(page)).toHaveText(['كل الطلبات', 'مشكلة عميل', 'مشكلة مبتكر', 'طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب وقت إضافي', 'طلب خاص', 'تحديث']);
-  await page.getByRole('option', { name: 'تحديث' }).click();
+  await expect(opts(page)).toHaveText(['النوع', 'تحديث']); await page.getByRole('option', { name: 'النوع' }).click();
   await pop.locator('#rq-st-0').click();
-  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل']);
+  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب خاص', 'طلب وقت إضافي']);
+  await page.keyboard.press('Escape');
+  await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'تحديث' }).click();
+  await pop.locator('#rq-st-0').click();
+  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['موافقة', 'تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل', 'طلبات متأخرة', 'طلبات جديدة', 'رفض']);
 });
 
 test('a kind\'s report lists its own requests (the leave by the HR request behind it); the attendance log; «في انتظار الرد»', async ({ page }) => {
   await signIn(page);
   const open = async (part) => { await page.evaluate((p) => window.IBReportAsk.result({ parts: [Object.assign({ items: [] }, p)] }), part); const rep = page.locator('[data-rq-report]'); await expect(rep).toBeVisible(); return rep; };
-  let rep = await open({ element: 'tickets', type: 'leave', states: ['new'] });
+  let rep = await open({ element: 'tickets', type: 'kind', states: ['leave'] });
   await expect(rep.locator('[data-rq-tbl] tbody tr')).toHaveCount(1); await expect(rep.locator('[data-rq-tbl] tbody tr').first()).toContainText('TKT-0041');
   await expect(rep.locator('[data-rq-tbl] tbody tr').first()).toContainText('طلب إجازة');
   await page.keyboard.press('Escape'); await expect(rep).toHaveCount(0);
-  rep = await open({ element: 'tickets', type: 'customer', states: ['new'] }); await expect(rep.locator('[data-rq-empty]')).toBeVisible();
-  await expect(rep.locator('[data-rq-tbl] tbody tr')).toHaveCount(0); // the customer's problem is «في انتظار الرد», not new
+  // a past chat's link on the first drawing's ids opens on the second (IBNotifCatalog.moved)
+  rep = await open({ element: 'tickets', type: 'leave', states: ['new'] }); await expect(rep.locator('[data-rq-tbl] tbody tr')).toHaveCount(1);
+  await page.keyboard.press('Escape'); await expect(rep).toHaveCount(0);
+  rep = await open({ element: 'tickets', type: 'update', states: ['new'] });
+  await expect(rep.locator('[data-rq-tbl] tbody tr')).toHaveCount(1); // the customer's problem is «في انتظار الرد», not new
   await page.keyboard.press('Escape'); await expect(rep).toHaveCount(0);
   rep = await open({ element: 'tickets', type: 'update', states: ['waiting'] });
   await expect(rep.locator('[data-rq-tbl] tbody tr')).toHaveCount(1); await expect(rep.locator('[data-rq-tbl]')).toContainText('مشكلة عميل');

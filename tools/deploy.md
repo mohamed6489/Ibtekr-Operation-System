@@ -2676,3 +2676,16 @@ update public.vendor_logins set locked_until = null, fails = 0 where username = 
    - **«وضع التطبيق»:** وهو Development الرسايل بتوصل من حسابات ليها دور على التطبيق بس — App Roles › Roles › Instagram Testers، والحساب يقبل الدعوة من إنستجرام (الإعدادات › التطبيقات والمواقع › دعوات المختبرين). للعملاء كلهم: App Review لـ `instagram_manage_messages` ثم Live.
    - بعد كل خطوة «افحص تاني». ابعت رسالة إنستجرام تجربة من حساب Tester وشوفها بتوصل «العملاء › إنستجرام».
 4. **اتأكد:** `select object, count(*) from cs_channel_events where received_at > now() - interval '1 day' group by 1` فيه `instagram` بعد رسالة التجربة.
+
+#### 2.7.155 التنبيهات على رسمة صفوت التانية، أيقونة التنبيه، وكل أنواع البيانات في التقارير بالفترة (`docs/superpowers/plans/2026-11-29-alerts-reports.md` — `0179`)
+1. **طبّق `0179_alerts_drawing_icon.sql`:**
+   - `notif_rule_moved` + `notif_rules_move()` بينقلوا التنبيهات المحفوظة على الأسامي الجديدة («طلبات الفريق» › «النوع» / «تحديث»، و«أعضاء الفريق › تحديث» = الحضور والانصراف بس) — والتنبيهات اللي في الجرس بتاخد نوعها الجديد الأول فبتفضل ظاهرة؛
+   - عمود `notif_rules.icon` و`notif_rule_save` بيحفظه.
+2. **انشر `notify`:** `tickets.kind` (طلب جديد من كل نوع) و`tickets.update` (… «موافقة» / «رفض» من `hr_requests` / `hr_overtime`)، و`team.update` الحضور والانصراف بس.
+3. **الواجهة بتنزل مع `main`:**
+   - «أيقونة التنبيه» في «قالب الرسالة» (من غير «null» تحته)؛
+   - كل أنواع البيانات في «تفاصيل التقرير» (والقراية اللي محتاجة السيرفر بصلاحيات العضو)، و«الفترة» فيه؛
+   - «الإجراءات الذكية» على الأسامي الجديدة (والمحفوظ قبل كده بيتنقل لوحده).
+4. **اتأكد:**
+   - `select element, type, state, count(*) from notif_rules where element in ('tickets', 'team') group by 1, 2, 3` — مفيش `tickets.type` ولا `team.update.req_%`؛
+   - `select public.notif_rules_move()` = `0`.

@@ -34,6 +34,12 @@
     return m;
   }
 
+  // the icons an alert can take as its own (0179): the kit's, a word each for the screen reader
+  const RULE_ICONS = [['bell', 'جرس'], ['alert', 'تحذير'], ['clock', 'ساعة'], ['calendar', 'تقويم'], ['package', 'أوردر'], ['box', 'صندوق'], ['truck', 'شحن'],
+    ['stock', 'مخزن'], ['tag', 'منتج'], ['users', 'فريق'], ['briefcase', 'شغل'], ['wallet', 'فلوس'], ['chart', 'أرقام'], ['ticket', 'طلب'], ['msg', 'رسالة'],
+    ['headset', 'خدمة العملاء'], ['mail', 'إيميل'], ['whatsapp', 'واتساب'], ['megaphone', 'إعلان'], ['star', 'تقييم'], ['sparkle', 'ذكاء اصطناعي'], ['zap', 'سريع'],
+    ['checkCircle', 'تمام'], ['gear', 'إعدادات']];
+
   // ---------- the alert's form (Safwat's drawing «إضافة تنبيه»)
   // the assistants' alerts live in the assistants' main section only (Safwat 25 Nov — «كل تنبيهات المساعدين بتيجي جوه المساعدين بس»):
   // there the element is «الذكاء الاصطناعي» and nothing else; anywhere else every element but it (a rule saved before keeps its own)
@@ -48,7 +54,7 @@
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
   function ruleForm(sub, rule, redraw, o) {
     const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
-    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
     if (pre && elementsFor(sub).some((x) => x.value === pre.element) && c.typeOf(pre.element, pre.type) && c.stateOf(pre.element, pre.type, pre.state, L)) {
       Object.assign(f, { element: pre.element, type: pre.type, state: pre.state }); const s0 = c.stateOf(f.element, f.type, f.state, L);
       f.name = String(pre.name || '').trim().slice(0, 80) || (s0 ? s0.label : ''); f.param = s0 && s0.param ? s0.param.def : null;
@@ -122,6 +128,12 @@
           h('div', { class: 'nr-checks', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
           h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.')),
         sec(['msg', 'قالب الرسالة', 'اختياري'],
+          // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
+          // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons
+          h('div', { class: 'nr-icons', 'data-nr-icons': f.icon || '' }, h('span', { class: 't-label' }, 'أيقونة التنبيه'),
+            h('div', { class: 'nr-icon-pick', role: 'radiogroup', 'aria-label': 'أيقونة التنبيه' },
+              h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt auto' + (!f.icon ? ' on' : ''), 'aria-checked': String(!f.icon), 'data-nr-icon-pick': '', title: 'تلقائي — صاحب التنبيه أو أيقونة العنصر', onClick: () => { f.icon = null; draw(); } }, 'تلقائي'),
+              RULE_ICONS.map(([k, l]) => h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt' + (f.icon === k ? ' on' : ''), 'aria-checked': String(f.icon === k), 'aria-label': l, title: l, 'data-nr-icon-pick': k, onClick: () => { f.icon = k; draw(); } }, U().Icon(k, 'sm'))))),
           // the template is the alert's card in the bell (Safwat 25 Nov — «خليه قوالب التنبيهات ذكية بنفس الشكل اللي ظاهر عشان المستخدم لو
           // عايز يعدل يقدر يعدل» · «قوالب الرسايل كلها تشتغل بنفس الطريقة»): a line per line, « · » between the parts, the card shown under
           // it as it is typed (a sample alert of this element)
@@ -130,7 +142,8 @@
           window.IBNtfCard && f.element ? window.IBNtfCard.preview(f, curState() ? curState().label : '') : null,
           !(f.template || '').trim() && f.element ? h('button', { type: 'button', class: 'btn sm', 'data-nr-tpl-default': '', onClick: () => { f.template = c.templateOf(f); draw(); } }, 'حط القالب الأساسي') : null,
           h('div', { class: 'nr-vars t-small', 'data-nr-vars': '' }, 'متغيرات: ', c.varsOf(f).map((x) => h('code', null, '{' + x + '}')))),
-        err ? h('p', { class: 'ferr t-small', role: 'alert' }, err) : null);
+        // no error = nothing (replaceChildren writes a null as the word «null» — Safwat 29 Nov, under the template)
+        ...(err ? [h('p', { class: 'ferr t-small', role: 'alert' }, err)] : []));
     };
     draw();
     const m = U().Modal({ title: rule ? 'تعديل التنبيه' : 'إضافة تنبيه — ' + sub.name, body: [body], footer: [U().Button({ label: 'إلغاء', onClick: () => m.close() }), U().Button({ type: 'primary', label: 'حفظ', attrs: { 'data-nr-save': '' }, onClick: async () => {
@@ -262,5 +275,5 @@
       { th: false })];
   }
   const ready = () => !!(ST() && ST().notifTreeNow && ST().notifTreeNow());
-  window.IBNotifSettings = { render, ready, ruleForm, ruleDel, ruleToggle, locate, elementsFor, pathText, isAgentsMain };
+  window.IBNotifSettings = { RULE_ICONS, render, ready, ruleForm, ruleDel, ruleToggle, locate, elementsFor, pathText, isAgentsMain };
 })();

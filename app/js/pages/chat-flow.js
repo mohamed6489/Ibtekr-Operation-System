@@ -210,6 +210,26 @@
   const quickAll = (L) => (L && L.quick ? L.quick() : null);
   const quickOpts = (L) => { const all = quickAll(L); return all ? all.filter((x) => x.canEdit).map((x) => [String(x.id), x.name, (x.active === false ? 'موقوف · ' : '') + (x.who || '')]) : null; };
   const quickOf = (L, id) => (quickAll(L) || []).find((x) => String(x.id) === String(id)) || null;
+  // phase 3 (2026-11-29-settings-chat.md decisions 13–17): «إعداد» — the rest of the settings. L.settings → [{ id, name, adds, dels,
+  // fields: [{ k, label, kind, cur, opts }] }] (block 17's SETF — null while it loads), L.settingItems(what), L.dataGroups(what),
+  // L.settingCheck(sec, key, value). A field's pick is «kind|key» so the next steps know its kind from the values alone.
+  const setAll = (L) => (L && L.settings ? L.settings() : null);
+  const secOf = (L, id) => (setAll(L) || []).find((x) => x.id === id) || null;
+  const SET_HINT = { item: 'تختار واحد', group: 'تختار البيانات', act: 'تأكيد', page: 'لينك الصفحة', popup: 'بوب أبه', multi: 'أكتر من اختيار في البوب أب' };
+  const setSecs = (mode, L) => { const all = setAll(L); if (!all) return null; const of = (x) => (mode === 'add' ? x.adds : mode === 'delete' ? x.dels : x.fields);
+    return all.filter((x) => of(x).length).map((x) => [x.id, x.name, mode === 'edit' ? of(x).length + ' إعداد' : of(x).map((y) => y[1]).join(' · ')]); };
+  const fKind = (v) => String((v && v.field) || '').split('|')[0];
+  const fKey = (v) => { const f = String((v && v.field) || ''); return f.includes('|') ? f.slice(f.indexOf('|') + 1) : f; };
+  const setFields = (v, L) => { if (!setAll(L)) return null; const x = secOf(L, v.sec); return x ? x.fields.map((f) => [f.kind + '|' + f.k, f.label, f.cur ? 'دلوقتي: ' + f.cur : SET_HINT[f.kind] || '']) : []; };
+  const fieldIn = (v, L) => { const x = secOf(L, v.sec); return x ? x.fields.find((f) => f.k === fKey(v)) || null : null; };
+  const setValues = (v, L) => { if (!setAll(L)) return null; const f = fieldIn(v, L); return f && f.opts ? f.opts.map(([x, l]) => [String(x), l, l === f.cur || (f.kind === 'switch' && (x === 'on') === (f.cur === 'شغّال')) ? 'دلوقتي' : '']) : []; };
+  const SET_ITEM = { '@schedule': 'schedule', '@holidayConfirm': 'holidayConfirm', '@deposit': 'deposit', '@doc': 'doc', '@unlock': 'unlock' };
+  const setItems = (v, L) => (L.settingItems ? L.settingItems(SET_ITEM[fKey(v)] || '') : []);
+  const setGroups = (v, L) => (L.dataGroups ? L.dataGroups(fKey(v).replace(/^@/, '')) : []);
+  const setWhat = (mode, v, L) => { if (!setAll(L)) return null; const x = secOf(L, v.sec); return x ? (mode === 'add' ? x.adds : x.dels).map(([a, l]) => [a, l, '']) : []; };
+  const SET_ADD_POP = { holiday: '«إضافة عطلة»', leaveType: '«نوع إجازة»', schedule: '«وقت عمل مخصص»', deposit: '«قاعدة عربون جديدة»', doc: '«رفع ورقة رسمية»' };
+  const SET_EDIT_POP = (v) => ({ text: 'بوب أب الإعداد', num: 'بوب أب الإعداد', choice: 'بوب أب الإعداد', switch: 'بوب أب الإعداد', multi: 'بوب أب الإعداد', color: 'بوب أب الإعداد',
+    popup: 'بوب أبه', item: 'بوب أبه', group: 'بوب أب «البيانات»', act: 'تأكيده', page: 'لينك صفحته' })[fKind(v)] || 'بوب أب الإعداد';
 
   // each step: key · label (its answered line) · q (the question) · kind: choice | text | number | maker | product · optional · when(values) · the values' checks
   const FLOWS = {
@@ -403,6 +423,27 @@
       { key: 'item', label: 'الإجراء', q: 'أنهي إجراء عايز تمسحه؟', kind: 'choice', long: 10, fuzzy: true, wait: 'بنحمّل الإجراءات السريعة…', ph: 'اختار الإجراء', options: (v, L) => quickOpts(L),
         empty: 'مفيش إجراءات سريعة تقدر تمسحها.' }],
       open: (v) => ({ quick: { act: 'del', id: v.item } }) },
+    // «إعداد» (phase 3, decisions 13–15): the rest of the settings — its section, then the setting, its value, its popup
+    settingAdd: { title: 'إضافة في الإعدادات', popup: 'بوب أب الإضافة', btn: 'افتحه', icon: 'plus', popupOf: (v) => SET_ADD_POP[v.what], steps: [
+      { key: 'sec', label: 'القسم', q: 'تضيف في أنهي قسم؟', kind: 'choice', wait: 'بنحمّل الإعدادات…', options: (v, L) => setSecs('add', L), resets: ['what', 'name'] },
+      { key: 'what', label: 'الإضافة', q: 'عايز تضيف إيه؟', kind: 'choice', auto: true, options: (v, L) => setWhat('add', v, L), resets: ['name'] },
+      { key: 'name', label: 'الاسم', q: 'الاسم؟', kind: 'text', optional: true, max: 60, hint: 'تقدر تكتبه في البوب أب كمان', when: (v) => ['holiday', 'leaveType', 'deposit', 'doc'].includes(v.what) }],
+      open: (v) => ({ settings: { kind: 'setting', act: 'add', sec: v.sec, what: v.what, name: v.name || '' } }) },
+    setting: { title: 'تعديل إعداد', popup: 'بوب أب الإعداد', btn: 'افتحه', icon: 'sliders', popupOf: SET_EDIT_POP, steps: [
+      { key: 'sec', label: 'القسم', q: 'الإعداد في أنهي قسم؟', kind: 'choice', wait: 'بنحمّل الإعدادات…', options: (v, L) => setSecs('edit', L), resets: ['field', 'item', 'group', 'value', 'text'] },
+      { key: 'field', label: 'الإعداد', q: 'أنهي إعداد؟', kind: 'choice', long: 8, fuzzy: true, ph: 'اختار — اكتب أول حروف اسمه', options: (v, L) => setFields(v, L), resets: ['item', 'group', 'value', 'text'] },
+      { key: 'item', label: 'العنصر', q: 'أنهي واحد؟', kind: 'choice', long: 10, fuzzy: true, wait: 'بنحمّل…', ph: 'اختار — اكتب أول حروف اسمه', when: (v) => fKind(v) === 'item', options: (v, L) => setItems(v, L), empty: 'مفيش حاجة هنا تتعدّل.' },
+      { key: 'group', label: 'البيانات', q: 'أنهي بيانات؟', kind: 'choice', long: 10, fuzzy: true, when: (v) => fKind(v) === 'group', options: (v, L) => setGroups(v, L), empty: 'مفيش بيانات جاهزة.' },
+      { key: 'value', label: 'القيمة الجديدة', q: 'القيمة الجديدة؟', kind: 'choice', long: 10, fuzzy: true, when: (v) => fKind(v) === 'choice' || fKind(v) === 'switch', options: (v, L) => setValues(v, L) },
+      { key: 'text', label: 'القيمة الجديدة', q: 'القيمة الجديدة؟', kind: 'text', optional: true, max: 200, hint: 'تقدر تكتبها في البوب أب كمان', when: (v) => ['text', 'num', 'color'].includes(fKind(v)),
+        check: (x, L, v) => (L.settingCheck && v ? L.settingCheck(v.sec, fKey(v), x) : '') }],
+      open: (v) => ({ settings: { kind: 'setting', act: 'edit', sec: v.sec, field: v.field, item: v.item || '', group: v.group || '', value: v.value != null && v.value !== '' ? v.value : v.text || '' } }) },
+    settingDelete: { title: 'حذف من الإعدادات', popup: 'تأكيد الحذف', btn: 'افتح التأكيد', icon: 'trash', popupOf: (v) => (v.what === 'wipe' ? '«امسح كل حاجة» بتاع منطقة الخطر' : 'تأكيد الحذف'), steps: [
+      { key: 'sec', label: 'القسم', q: 'تمسح من أنهي قسم؟', kind: 'choice', wait: 'بنحمّل الإعدادات…', options: (v, L) => setSecs('delete', L), resets: ['what', 'item'] },
+      { key: 'what', label: 'الحذف', q: 'عايز تمسح إيه؟', kind: 'choice', auto: true, options: (v, L) => setWhat('delete', v, L), resets: ['item'] },
+      { key: 'item', label: 'العنصر', q: 'أنهي واحد؟', kind: 'choice', long: 10, fuzzy: true, wait: 'بنحمّل…', ph: 'اختار — اكتب أول حروف اسمه', when: (v) => !!v.what && v.what !== 'wipe',
+        options: (v, L) => (L.settingItems ? L.settingItems(v.what) : []), empty: 'مفيش حاجة تتمسح.' }],
+      open: (v) => ({ settings: { kind: 'setting', act: 'del', sec: v.sec, what: v.what, item: v.item || '' } }) },
   };
 
   // ---- the ask: an add / edit / delete of one of the flows, with what it already carries. An ask that says more than the steps
@@ -643,6 +684,99 @@
     return null;
   }
 
+  // ---- phase 3 asked in words (decision 17): a setting by its name with its value after it («خلي يوم الصرف 25», «بداية الأسبوع الأحد»,
+  // «شغّل السحب التلقائي»); an item of a settings list («ضيف عطلة …», «امسح قاعدة العربون …», «ارفع السجل التجاري»); the data («صدّر
+  // الأوردرات», «امسح كل البيانات»). A read («يوم الصرف كام؟») is the engine's; another element's noun is its own flow; a name with no
+  // verb is not an ask («اسم الشركة» in a sentence).
+  const SET_SAID = [
+    ['hr', 'num|payDay', /يوم (ال)?(صرف|قبض)|(ميعاد|معاد) (صرف )?(ال)?(مرتبات|مرتب)/], ['general', 'choice|week', /(بدايه|اول يوم في|اول يوم) (ال)?اسبوع/],
+    ['general', 'choice|clock', /(تنسيق|نظام|فورمات|شكل) (ال)?(وقت|ساعه)|(^|\s)(12|24) ساعه/], ['general', 'choice|dateFmt', /(تنسيق|فورمات|شكل) (ال)?تاريخ/],
+    ['general', 'text|company', /(^|\s)اسم (ال)?شركه/], ['general', 'text|legal', /(ال)?اسم (ال)?قانوني/], ['general', 'text|email', /(ايميل|بريد) (ال)?(تواصل|شركه)/],
+    ['general', 'text|phone', /(تليفون|هاتف|موبايل) (ال)?شركه/], ['general', 'text|crNo', /رقم (ال)?سجل (ال)?تجاري/], ['general', 'text|taxNo', /رقم (ال)?بطاقه (ال)?ضريبيه/],
+    ['general', 'text|vatNo', /(رقم )?(تسجيل )?(ال)?قيمه (ال)?مضافه/], ['general', 'text|site', /(ال)?موقع (ال)?(الكتروني|الإلكتروني)( لل?شركه)?/],
+    ['brand', 'choice|font.head', /خط (ال)?عناوين/], ['brand', 'choice|font.body', /خط (ال)?(كلام|سيستم|نص|نصوص)|(ال)?خط (ال)?اساسي/],
+    ['brand', 'act|@reset', /(رجع|ارجع) (ال)?(الوان|ألوان|هويه)( و ?(ال)?خطوط)? (لل)?(اصلي|اصل)/], ['brand', 'page|@favicon', /(ايقونه|ايكون) (ال)?متصفح|favicon/],
+    ['brand', 'page|@loader', /شاشه (ال)?تحميل|preloader/], ['brand', 'page|@logo', /(^|\s)(ال)?لوجو(\s|$)/],
+    ['hr', 'multi|workDays', /ايام (ال)?(شغل|عمل|دوام)/], ['hr', 'choice|workTo', /(نهايه|اخر) (ال)?(دوام|شغل)/],
+    ['hr', 'choice|workFrom', /(ساعات|مواعيد|معاد|ميعاد) (ال)?(شغل|عمل|دوام)( (ال)?رسمي(ه)?)?|(بدايه|اول) (ال)?دوام/],
+    ['hr', 'switch|countOT', /(احتساب|حساب) (ال)?(اوفر ?تايم|وقت (ال)?اضافي)/], ['hr', 'choice|confirmBy', /(بيؤكد|يؤكد|بياكد|ياكد|تاكيد) (ال)?(اوفر ?تايم|وقت (ال)?اضافي)/],
+    ['hr', 'switch|presence', /تاكيد (ال)?تواجد/], ['hr', 'switch|autoMissing', /(ال)?انصراف (ال)?ناقص/], ['hr', 'choice|leaveYearEnd', /رصيد (ال)?اجازات/],
+    ['hr', 'choice|dayDivisor', /سعر (ال)?يوم/], ['hr', 'page|@evalRules', /قواعد (ال)?(تقييم|بونص)/],
+    ['makers', 'choice|delay.lead', /مده (ال)?تصنيع/], ['makers', 'choice|delay.start', /نقطه (ال)?بدايه/], ['makers', 'multi|delay.stop', /(بتوقف|يوقف|توقف|وقف) (ال)?عداد/],
+    ['makers', 'popup|@fake', /(ال)?خصم (ال)?وهمي/], ['makers', 'choice|rate', /(نسبه|عموله) (ابتكر|العموله) (ال)?افتراضي(ه)?|(ال)?(نسبه|عموله) (ال)?افتراضي(ه)?/],
+    ['inventory', 'switch|firstWarehouse', /(ال)?سحب (ال)?(تلقائي|اوتوماتيك|اوتوماتيكي)/], ['inventory', 'choice|returnDefault', /(ال)?مرتجع (ال)?سليم/],
+    ['inventory', 'num|returnWait', /(ال)?مرتجع (ال)?مستني/], ['inventory', 'num|consolidationAlert', /تاخير (ال)?تجميع/], ['inventory', 'num|photoMax', /قطع(ه)? (ال)?تصوير/],
+    ['payments', 'multi|days', /(ايام|دوريه|معاد|ميعاد) (ال)?تحويل/], ['payments', 'choice|min', /(ال)?حد (ال)?ادني (لل)?تحويل/],
+    ['payments', 'text|prefix', /بادئه (ال)?فاتوره/], ['payments', 'choice|invLang', /لغه (ال)?فاتوره/], ['payments', 'text|footer', /ملاحظه (اسفل|تحت) (ال)?كشف/],
+    ['payments', 'act|@preview', /معاينه (ال)?كشف/],
+    ['security', 'switch|force2fa', /(ال)?تحقق بخطوتين|2fa|two ?factor/], ['security', 'choice|lockAttempts', /(قفل|اقفل) (ال)?دخول بعد|عدد (ال)?محاولات/],
+    ['security', 'choice|lockMinutes', /مده (ال)?قفل/], ['security', 'switch|idle', /انتهاء (ال)?جلسه/], ['security', 'choice|pwMin', /(ال)?حد (ال)?ادني (ل)?كلمه (ال)?سر|طول (ال)?باسورد/],
+    ['security', 'act|@signOut', /خروج من (كل )?(ال)?اجهزه/], ['security', 'item|@unlock', /فك (ال)?قفل/],
+    ['activity', 'switch|permAlert', /تنبيه (عند )?تغيير (ال)?(صلاحيات|ادوار)/], ['activity', 'switch|sensitiveViews', /تسجيل (عمليات )?(ال)?عرض/]];
+  const SET_ON = /\s(شغل|شغلي|فعل|فعلي|فعله|تفعيل|افتح|enable|on)\s/; const SET_OFF = /\s(اقفل|قفل|اقفلي|اقفله|وقف|اوقف|وقفه|ايقاف|عطل|الغي|disable|off)\s/;
+  const SET_VERB = /\s(خلي|خليه|خليها|خلى|غير|غيرلي|عدل|عدللي|تعديل|تغيير|حدث|تحديث|شغل|شغلي|فعل|فعلي|فعله|تفعيل|اقفل|قفل|اقفلي|اقفله|وقف|اوقف|وقفه|عطل|الغي|رجع|ارجع|افتح|اعرض|فك|edit|change|set|update|enable|disable)\s/;
+  const SET_ITEMS = [['hr', 'holiday', /(^|\s)(ال)?(عطله|عطلات|اجازه رسميه|اجازات رسميه)(\s|$)/], ['hr', 'leaveType', /(نوع|انواع) (ال)?اجاز(ه|ات)/],
+    ['hr', 'schedule', /وقت (ال)?(عمل|شغل|دوام) (ال)?مخصص|(مواعيد|ساعات) (ال)?(عمل|شغل|دوام) (ال)?(مخصوص(ه)?|مخصص(ه)?)/],
+    ['makers', 'deposit', /(قاعده|قواعد) (ال)?عربون/], ['docs', 'doc', /(ورقه|اوراق) (ال)?رسمي(ه)?/]];
+  // a paper uploaded by its type («ارفع السجل التجاري») — the paper's type in its popup (block 17's DOC_TYPES)
+  const DOC_KINDS = [['السجل التجاري', /(ال)?سجل (ال)?تجاري/], ['البطاقة الضريبية', /(ال)?بطاقه (ال)?ضريبيه/], ['شهادة القيمة المضافة', /شهاده (ال)?قيمه (ال)?مضافه/],
+    ['عقد التأسيس', /عقد (ال)?تاسيس/], ['عقد إيجار', /عقد (ال)?ايجار/], ['رخصة', /(^|\s)(ال)?رخصه(\s|$)/], ['توكيل', /(^|\s)(ال)?توكيل(\s|$)/]];
+  const DOC_UP = /\s(ارفع|ارفعلي|رفع|upload)\s/;
+  const SET_KNOWN = /^(ل|لل|ال)?(خلي|خليه|خليها|خلى|يبقي|يبقى|تبقي|تبقى|يكون|تكون|الي|الى|لحد|يوم|كل|الاعدادات|اعدادات|اعداد|الاعداد|ايام|دقيقه|دقايق|دقائق|ساعه|ساعات|محاوله|محاولات|جنيه|افتراضي|افتراضيه|رسمي|رسميه)$/;
+  // a name said after «لـ»: «للأوردرات» = «الأوردرات» (a single «ل» may be the name's own letter)
+  const unLL = (x) => String(x || '').replace(/^لل(?=\S{2})/, 'ال').replace(/^ل(?=[^ا\s]\S{2})/, '');
+  // the data sheets said by their usual name = their id (block 28's IBData groups); anything else is matched by its letters at its step
+  const DATA_SAID = [['vendorMoves', /حركات (ال)?مبتكر/], ['accountMoves', /حركات (ال)?(حساب|حسابات)/], ['vendorSecure', /(بيانات )?(ال)?مبتكرين (ال)?حساسه|(ال)?بنك (ال)?مبتكر/],
+    ['orderEdit', /تاكيد (ال)?اوردرات|عربون (ال)?اوردرات/], ['subEdit', /منتجات (ال)?اوردرات|(ال)?اوردرات (ال)?فرعيه|سطور (ال)?اوردرات/],
+    ['orders', /(^|\s)(ال)?(اوردر|اوردرات|order|orders)(\s|$)/], ['vendors', /(^|\s)(ال)?(مبتكر|مبتكرين|makers|vendors)(\s|$)/], ['expenses', /(^|\s)(ال)?(مصروف|مصروفات|مصاريف|حسابات)(\s|$)/],
+    ['customers', /(^|\s)(ال)?(عميل|عملاء)(\s|$)/], ['tickets', /(^|\s)(ال)?طلبات(\s|$)/], ['team', /(^|\s)(ال)?(فريق|موظفين)(\s|$)/], ['holidays', /(^|\s)(ال)?(عطله|عطلات)(\s|$)/],
+    ['lists', /(^|\s)(ال)?(اسباب|شركات (ال)?شحن)(\s|$)/], ['stock', /(^|\s)(ال)?(مخزن|مخزون)(\s|$)/], ['products', /(^|\s)(ال)?(منتج|منتجات|products)(\s|$)/], ['attendance', /(ال)?(حضور|انصراف)/]];
+  const SET_DATA = /^(صدر|صدرلي|تصدير|اكسبورت|export|استورد|استوردلي|استيراد|امبورت|import|قالب|قوالب|اكسل|excel|شيت|نسخه|كامله|احتياطيه|backup|بيانات|داتا|ملف|data)$/;
+  function settingAsk(raw, t, p) {
+    if (READ.test(p) && !/(^|\s)اعرض (ال)?(معاينه|كشف)/.test(t)) return null;
+    if (['order', 'expense', 'request', 'post', 'product', 'maker'].some((k) => N[k].test(p)) && !/(صدر|تصدير|استورد|استيراد|export|import|قالب)/.test(t)) return null;
+    const add = S_ADD.test(p) || DOC_UP.test(p); const edit = S_EDIT.test(p); const del = S_DEL.test(p);
+    // the data (decision 15)
+    if (/(امسح|احذف|مسح|حذف|صفر|صفري) (كل )?(ال)?(بيانات|داتا|data)( (ال)?سيستم)?|صفر (ال)?سيستم/.test(t)) return { id: 'settingDelete', pre: { sec: 'data', what: 'wipe' } };
+    const dx = /(^|\s)(صدر|صدرلي|تصدير|اكسبورت|export)(\s|$)/.test(t) ? '@export' : /(^|\s)(استورد|استوردلي|استيراد|امبورت|import)(\s|$)/.test(t) ? '@import'
+      : /(قالب|قوالب) (ال)?(اكسل|excel|شيت|استيراد|بيانات)/.test(t) ? '@template' : /(ال)?نسخه (ال)?(كامله|احتياطيه)|(^|\s)backup(\s|$)/.test(t) ? '@full' : '';
+    if (dx) {
+      const left = words(t).filter((w) => !FILL.includes(w) && !isVerb(w) && !SET_DATA.test(w.replace(/^(ال|لل|ل)(?=\S{2})/, '')));
+      if (left.length > 4) return null; const said = unLL(asSaid(raw, t, left)).slice(0, 60);
+      const want = { field: (dx === '@full' ? 'act|' : 'group|') + dx }; const gid = (DATA_SAID.find(([, re]) => re.test(norm(said))) || [])[0];
+      if (said && dx !== '@full') want.group = gid || said;
+      return { id: 'setting', pre: { sec: 'data', want } };
+    }
+    // a paper uploaded by its type
+    const dk = DOC_UP.test(p) ? DOC_KINDS.find(([, re]) => re.test(t)) : null;
+    if (dk) return { id: 'settingAdd', pre: { sec: 'docs', what: 'doc', name: dk[0] } };
+    // an item of a list (decision 15)
+    const it = SET_ITEMS.find(([, , re]) => re.test(t)); const conf = /\s(اكد|اكدها|اكدلي|تاكيد|confirm)\s/.test(p);
+    if (it && (add || edit || del || conf)) {
+      const [sec, what, re] = it; const m0 = re.exec(t); const after = t.slice(m0.index + m0[0].length).trim();
+      const left = words(after).filter((w) => !FILL.includes(w) && !isVerb(w) && !SET_KNOWN.test(w)); if (left.length > 5) return null;
+      const said = unLL(asSaid(raw, t, left)).slice(0, 60);
+      if (del && what !== 'leaveType') return { id: 'settingDelete', pre: { sec, what, want: said ? { item: said } : {} } };
+      if (add && !edit && !del) return { id: 'settingAdd', pre: { sec, what, name: what === 'schedule' ? '' : said } };
+      const fk = { holiday: 'item|@holidayConfirm', schedule: 'item|@schedule', deposit: 'item|@deposit', doc: 'item|@doc' }[what]; if (!fk) return null;
+      const want = { field: fk }; if (said) want.item = said; return { id: 'setting', pre: { sec, want } };
+    }
+    // a setting by its name — with a verb («خلي» / «غيّر» / «شغّل» / «اقفل» …) or the value after «لـ»
+    const hit = SET_SAID.find(([, , re]) => re.test(t)); if (!hit) return null;
+    const [sec, fk, re] = hit; const kind = fk.split('|')[0]; const m0 = re.exec(t);
+    const after = t.slice(m0.index + m0[0].length).trim().replace(/^(ل|لـ|الي|الى|to|=|يبقي|يبقى|تبقي|تبقى|يكون|تكون)\s+/, '');
+    const short = words(t).length <= 6;
+    if (!SET_VERB.test(p) && !/\s(ل|لـ|الي|الى)\s/.test(p) && !(short && (after || kind === 'act' || kind === 'page'))) return null;
+    const want = { field: fk };
+    if (kind === 'switch') { const on = SET_ON.test(p); const off = SET_OFF.test(p); if (on !== off) want.value = on ? 'on' : 'off'; }
+    else if (fk === 'choice|clock') { const n = /(^|\s)(12|24)(\s|$)/.exec(t); if (n) want.value = n[2]; }
+    else if (kind === 'num') { const n = /(\d+)/.exec(after); if (n) want.text = n[1]; }
+    else if (kind === 'choice') { const n = /(^|\s)(\d+)(\s|$)/.exec(after); const left = words(after).filter((w) => !FILL.includes(w) && !SET_KNOWN.test(w)); const said = n ? n[2] : asSaid(raw, t, left).slice(0, 60); if (said) want.value = said; }
+    else if (kind === 'text' || kind === 'color') { const left = words(after).filter((w) => !FILL.includes(w)); if (left.length > 8) return null; const said = asSaid(raw, t, left).replace(/^(لل|ل)(?=\S{2})/, '').slice(0, 120); if (said) want.text = said; }
+    else if (kind === 'item') { const left = words(after).filter((w) => !FILL.includes(w) && !SET_KNOWN.test(w) && !/^(عن|على|علي)$/.test(w)); const said = asSaid(raw, t, left).slice(0, 60); if (said) want.item = said; }
+    return { id: 'setting', pre: { sec, want } };
+  }
+
   function detect(text, ctx) {
     const c = ctx || {}; const raw = String(text == null ? '' : text).trim(); const t = norm(raw); if (!t) return null;
     const p = pad(t); if (words(t).length > 14) return null;
@@ -650,6 +784,7 @@
     // and an order's («حالة الأوردر» with no number) and an expense's («نوع مصروف»)
     const la = listAsk(raw, t, p); if (la) return la;
     const qa = quickAsk(raw, t, p); if (qa) return qa;
+    const s3 = settingAsk(raw, t, p); if (s3) return s3; // phase 3 (decision 17): the rest of the settings — before a maker's money («قاعدة العربون», «السحب التلقائي»)
     const ma = makerAccount(raw, t, p); if (ma) return ma; // «قفّل حساب المبتكر» / «وافق على طلب سحب»: his account, not a move
     const mm = makerMoney(raw, t, p); if (mm) return mm; // before the reads: «تصحيح رصيد المبتكر» is an edit, not his balance asked
     const me = makerEdit(raw, t, p); if (me) return me; // before the reads too: «عدّل الحساب البنكي للمبتكر» is his bank, not an account read
@@ -862,5 +997,5 @@
       U.Button({ size: 'sm', type: opened ? 'default' : 'primary', icon: 'external', label: opened ? 'افتحه تاني' : def.btn, attrs: { 'data-cf-open': st.id }, onClick: press }));
   }
 
-  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, LIST_GROUPS, LIST_ADDS, LIST_DELS, norm, detect, create, current, answer, skip, back, shown, openSpec, card });
+  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, LIST_GROUPS, LIST_ADDS, LIST_DELS, SET_SAID: SET_SAID.map(([a, b]) => [a, b]), norm, detect, create, current, answer, skip, back, shown, openSpec, card });
 });

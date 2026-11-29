@@ -403,10 +403,12 @@
       ro ? note('الإعدادات دي للأدمن بس — بتظهرلك قراية.') : null)];
   }
   const invValid = () => !st.inv || INV_DAYS.every(([k]) => invDay(st.inv[k]) != null);
-  async function persistInventory() {
-    const I = window.IBInventory; if (!I || !st.inv || !isAdminMe()) return;
-    const d = st.inv; const r = await I.saveSettings({ firstWarehouse: !!d.firstWarehouse, consolidationAlert: invDay(d.consolidationAlert), photoMax: invDay(d.photoMax), returnWait: invDay(d.returnWait), returnDefault: d.returnDefault });
-    if (!r.ok) fail(r, 'حفظ إعدادات المخزن'); else st.inv = I.settings();
+  // d0: the developer's chat's own draft (2026-11-29-settings-chat.md decision 18) — its result back to its popup; the page's own = st.inv
+  async function persistInventory(d0) {
+    const I = window.IBInventory; const d = d0 || st.inv; if (!I || !d || !isAdminMe()) return { ok: false, reason: 'forbidden' };
+    const r = await I.saveSettings({ firstWarehouse: !!d.firstWarehouse, consolidationAlert: invDay(d.consolidationAlert), photoMax: invDay(d.photoMax), returnWait: invDay(d.returnWait), returnDefault: d.returnDefault });
+    if (!d0) { if (!r.ok) fail(r, 'حفظ إعدادات المخزن'); else st.inv = I.settings(); } else if (r.ok && !(st.dirty && st.sec === 'inventory')) st.inv = null;
+    return r;
   }
   // ---------- the HR rebuild (the owner 12 Nov — «اعدادات الموارد البشرية تتنقل للاعدادات العامة … ابسط … المهم بس»): «الموارد البشرية» ----------
   // the day (shown), the missing end, the overtime (counted, «لسه شغال؟», who confirms), the pay day and the bonus bar, the leave types and
@@ -423,17 +425,21 @@
   const evalDraft = (v) => { const ER = window.IBEvalRules; const cur = v && typeof v === 'object' ? v : {}; const base = ER.rulesOf(cur, null); const roles = {};
     Object.keys(cur.roles || {}).forEach((id) => { if (ER.itemsOk(cur.roles[id])) roles[id] = JSON.parse(JSON.stringify(cur.roles[id])); });
     return { items: base.items, roles, point: base.point, actions: base.actions }; };
-  async function persistHr() {
-    const HR = window.IBHR; if (!HR || !st.hr || !isAdminMe()) return;
-    const d = st.hr; const patch = {}; HR_KEYS.forEach((k) => { patch[k] = d[k]; }); patch.payDay = hrDay(d.payDay); patch.bonusMin = Number(d.bonusMin) || 3; patch.presenceEvery = Number(d.presenceEvery) || 120;
+  async function persistHr(d0) { // d0: the chat's own draft (decision 18) — its result back to its popup; the page's own = st.hr
+    const HR = window.IBHR; const d = d0 || st.hr; if (!HR || !d || !isAdminMe()) return { ok: false, reason: 'forbidden' };
+    const patch = {}; HR_KEYS.forEach((k) => { patch[k] = d[k]; }); patch.payDay = hrDay(d.payDay); patch.bonusMin = Number(d.bonusMin) || 3; patch.presenceEvery = Number(d.presenceEvery) || 120;
     if (d.evalRules) patch.evalRules = { items: d.evalRules.items.map((i) => Object.assign({}, i, { name: String(i.name).trim(), weight: Number(i.weight) })), roles: Object.fromEntries(Object.entries(d.evalRules.roles || {}).map(([k, l]) => [k, l.map((i) => Object.assign({}, i, { name: String(i.name).trim(), weight: Number(i.weight) }))])),
       point: Number(d.evalRules.point), actions: d.evalRules.actions.map((a) => ({ min: Number(a.min), kinds: a.kinds.slice() })) };
     patch.dayDivisor = Number(d.dayDivisor) || 24; patch.workDays = (d.workDays || []).map(Number).sort(); patch.schedules = { role: Object.assign({}, (d.schedules || {}).role), member: Object.assign({}, (d.schedules || {}).member) };
-    const r = await HR.saveSettings(patch); if (!r.ok) fail(r, 'حفظ إعدادات الموارد البشرية'); else st.hr = null;
+    const r = await HR.saveSettings(patch);
+    if (!d0) { if (!r.ok) fail(r, 'حفظ إعدادات الموارد البشرية'); else st.hr = null; } else if (r.ok && !(st.dirty && st.sec === 'hr')) st.hr = null;
+    return r;
   }
+  // the HR settings as a draft: the page's st.hr, or the chat's one setting (2026-11-29-settings-chat.md decision 18)
+  function hrDraftOf() { const HR = window.IBHR; const v = HR.settings(); const d = {}; HR_KEYS.forEach((k) => { d[k] = v[k]; }); d.workDays = HR.workDays(); d.evalRules = window.IBEvalRules ? evalDraft(v.evalRules) : null; d.schedules = { role: Object.assign({}, (v.schedules || {}).role), member: Object.assign({}, (v.schedules || {}).member) }; return d; }
   function hrSec() {
     const HR = window.IBHR; if (!HR) return [U.InlineNote({ kind: 'warning', children: 'إعدادات الموارد البشرية مش متاحة دلوقتي — جرّب تحدّث الصفحة.' })];
-    if (!st.hr) { const v = HR.settings(); st.hr = {}; HR_KEYS.forEach((k) => { st.hr[k] = v[k]; }); st.hr.workDays = HR.workDays(); st.hr.evalRules = window.IBEvalRules ? evalDraft(v.evalRules) : null; st.hr.schedules = { role: Object.assign({}, (v.schedules || {}).role), member: Object.assign({}, (v.schedules || {}).member) }; }
+    if (!st.hr) st.hr = hrDraftOf();
     const d = st.hr; const D = HR.data; const ro = !isAdminMe(); const done = (r, ok) => { if (r && r.ok) K.toast(ok, 'success'); else fail(r); R(); };
     const sw = (k, label, help) => K.Switch({ id: 'hs-' + k, label, help, checked: !!d[k], disabled: ro, onChange: (v) => { d[k] = v; R(); } });
     const holidays = D.holidays || []; const types = D.leaveTypes || [];
@@ -520,7 +526,8 @@
       U.Select({ id: 'hs-div', label: 'سعر اليوم = المرتب ÷', disabled: ro, options: Array.from({ length: 12 }, (_, i) => 20 + i).map((x) => ({ value: String(x), label: x + ' يوم' })), value: String(div), onChange: (v) => { d.dayDivisor = Number(v); R(); }, help: 'سعر الساعة = سعر اليوم ÷ ساعات يوم الموظف — يوم الإجازة من غير أجر وسعر يوم الراحة (×2) والرصيد في ديسمبر بيتحسبوا بيه' })], null, { th: false }),
       K.Section('أوقات عمل مخصصة', [custom, note('الموظف اللي له وقت مخصص بياخده، وإلا وقت دوره الأساسي، وإلا ساعات العمل الرسمية.')], ro ? null : [Button({ size: 'sm', label: '+ وقت عمل مخصص', attrs: { 'data-hs-sched-add': '' }, onClick: () => hrSchedule(d) })], { th: false })];
   }
-  function hrSchedule(d, kind0, key0) {
+  // `after`: the developer's chat (decision 18) saves its own draft at once — the page's = its draft until «حفظ»
+  function hrSchedule(d, kind0, key0, after) {
     const HR = window.IBHR; const sc = d.schedules; const roles = hrRoles(); const people = (HR.everyone ? HR.everyone() : HR.team()).filter((m) => m && m.uid && m.status !== 'inactive');
     const cur = kind0 ? sc[kind0][key0] || {} : {};
     K.form({ title: kind0 ? 'تعديل وقت العمل' : 'وقت عمل مخصص', values: { kind: kind0 || 'role', role: kind0 === 'role' ? key0 : (roles[0] || {}).id || '', member: kind0 === 'member' ? key0 : '', from: cur.from || d.workFrom || '09:00', to: cur.to || d.workTo || '17:00', days: cleanDays(cur.days) },
@@ -535,14 +542,14 @@
             onClick: () => set('days', f.days.includes(n) ? f.days.filter((x) => x !== n) : f.days.concat([n]), true) }, l))),
           h('div', { class: 'help' }, f.days.length ? 'بيشتغل: ' + daysLabel(f.days) + ' — والباقي راحة (الشغل فيه باليوم بيومين)' : 'من غير اختيار = أيام الشغل الرسمية'))].filter(Boolean),
       validate: (f) => { const e = {}; const key = f.kind === 'role' ? f.role : f.member; if (!key) e.who = f.kind === 'role' ? 'اختار الدور' : 'اختار الموظف'; if (hrSpan(f.from, f.to) == null) e.to = 'الوقت لازم يكون من ساعة لـ 16 ساعة'; return e; },
-      submitLabel: kind0 ? 'تم' : 'إضافة', submit: (f) => { const key = f.kind === 'role' ? f.role : f.member; const days = cleanDays(f.days).sort((a, b) => a - b); sc[f.kind][key] = Object.assign({ from: f.from, to: f.to }, days.length ? { days } : {}); st.dirty = true; R(); } });
+      submitLabel: kind0 ? 'تم' : 'إضافة', submit: (f) => { const key = f.kind === 'role' ? f.role : f.member; const days = cleanDays(f.days).sort((a, b) => a - b); sc[f.kind][key] = Object.assign({ from: f.from, to: f.to }, days.length ? { days } : {}); if (after) after(); else { st.dirty = true; R(); } } });
   }
-  function hrHoliday(done) {
-    K.form({ title: 'إضافة عطلة', values: { days: '1', kind: 'هجري' }, fields: (f, e, set) => [K.field.text('name', 'اسم العطلة', f, e, set, { required: true }), K.two(K.field.date('date', 'أول يوم', f, e, set, { required: true }), K.field.select('days', 'عدد الأيام', ['1', '2', '3', '4', '5'], f, e, set)), K.field.select('kind', 'النوع', ['هجري', 'ميلادي · سنوي', 'استثنائية'], f, e, set)],
+  function hrHoliday(done, pre) { // pre: what the chat was told (decision 18)
+    K.form({ title: 'إضافة عطلة', values: Object.assign({ days: '1', kind: 'هجري' }, pre && pre.name ? { name: pre.name } : {}), fields: (f, e, set) => [K.field.text('name', 'اسم العطلة', f, e, set, { required: true }), K.two(K.field.date('date', 'أول يوم', f, e, set, { required: true }), K.field.select('days', 'عدد الأيام', ['1', '2', '3', '4', '5'], f, e, set)), K.field.select('kind', 'النوع', ['هجري', 'ميلادي · سنوي', 'استثنائية'], f, e, set)],
       validate: (f) => K.req(f, ['name', 'date']), submitLabel: 'إضافة', submit: (f, md) => { window.IBHR.holidayAdd({ name: f.name, date: f.date, days: Number(f.days), kind: f.kind, status: f.kind === 'هجري' ? 'متوقع' : 'مؤكد' }).then((r) => { if (r.ok) md.close(); done(r, 'اتضافت العطلة'); }); return false; } });
   }
-  function hrLeaveType(done) {
-    K.form({ title: 'نوع إجازة', values: { paid: 'نعم', approval: 'المدير المباشر', deducts: 'no' }, fields: (f, e, set) => [K.two(K.field.text('name', 'الاسم', f, e, set, { required: true }), K.field.text('days', 'الرصيد السنوي', f, e, set, { required: true, placeholder: 'مثلاً: 3 أيام' })),
+  function hrLeaveType(done, pre) {
+    K.form({ title: 'نوع إجازة', values: Object.assign({ paid: 'نعم', approval: 'المدير المباشر', deducts: 'no' }, pre && pre.name ? { name: pre.name } : {}), fields: (f, e, set) => [K.two(K.field.text('name', 'الاسم', f, e, set, { required: true }), K.field.text('days', 'الرصيد السنوي', f, e, set, { required: true, placeholder: 'مثلاً: 3 أيام' })),
       K.Radios({ label: 'بأجر؟', value: f.paid, onChange: (v) => set('paid', v, true), options: [{ value: 'نعم', label: 'نعم' }, { value: 'لا', label: 'لا (اليوم ÷ 24 من المرتب)' }] }), K.Radios({ label: 'بتخصم من رصيد الإجازات السنوي؟', value: f.deducts, onChange: (v) => set('deducts', v, true), options: [{ value: 'yes', label: 'أيوه' }, { value: 'no', label: 'لأ' }] }),
       K.field.select('approval', 'الموافقة', ['المدير المباشر', 'الأدمن'], f, e, set)],
       validate: (f) => K.req(f, ['name', 'days']), submitLabel: 'إضافة', submit: (f, md) => { window.IBHR.leaveTypeAdd({ name: f.name, days: f.days, paid: f.paid, approval: f.approval, deducts: f.deducts === 'yes' }).then((r) => { if (r.ok) md.close(); done(r, 'اتضاف نوع الإجازة'); }); return false; } });
@@ -768,7 +775,7 @@
     const search = h('input', { type: 'search', class: 'input', id: 'clr-q', placeholder: 'دوّر على لون — مثلًا: خطأ، خلفية، chart', 'aria-label': 'بحث في الألوان', value: st.clrq || '' });
     search.addEventListener('input', () => { st.clrq = search.value; R(); setTimeout(() => { const s = document.getElementById('clr-q'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 0); });
     const groups = BRAND_ROWS.map(([t, sub, rows]) => [t, sub, rows.map((r) => r[0]).filter((k) => !q || (t + TOK[k].label + TOK[k].use + k).includes(q))]).filter(([, , ks]) => ks.length);
-    return [K.Section('معاينة', [preview, h('div', { class: 'cc-list' }, cRows)], anyChanged ? Button({ size: 'sm', label: 'رجّع كله للأصلي', attrs: { 'data-brand-reset': '' }, onClick: () => K.confirm({ title: 'ترجّع الألوان والخطوط للأصلي؟', text: 'هترجع ألوان إبتكر وخط Cairo زي ما كانوا' + (nEdit ? ' (' + nEdit + ' لون متعدّل)' : '') + '.', okLabel: 'رجّع', onOk: () => { brand.colors = {}; brand.fonts = Object.assign({}, FONT_DEF); applyBrand(); saveBrand(); LOGV('settings.brand.reset', ''); K.toast('رجعت للأصلي', 'success'); R(); } }) }) : null, { sub: Object.keys(TOK).length + ' لون في ' + BRAND_ROWS.length + ' مجموعات · أي تعديل بيبان في السيستم كله على طول (والأوردرات كمان) ومتسجل في سجل النشاط' }),
+    return [K.Section('معاينة', [preview, h('div', { class: 'cc-list' }, cRows)], anyChanged ? Button({ size: 'sm', label: 'رجّع كله للأصلي', attrs: { 'data-brand-reset': '' }, onClick: () => brandResetAsk() }) : null, { sub: Object.keys(TOK).length + ' لون في ' + BRAND_ROWS.length + ' مجموعات · أي تعديل بيبان في السيستم كله على طول (والأوردرات كمان) ومتسجل في سجل النشاط' }),
       K.Section('اللوجو', h('div', { class: 'logo-slots' }, LOGO_SLOTS.map(logoSlot)), null, { sub: 'صورة SVG أو PNG بخلفية شفافة · لحد 1MB · بتتغير في السيستم كله على طول', cols: false }),
       ...(typeof loaderSecs === 'function' ? loaderSecs() : []),
       h('div', { class: 'toolbar' }, h('label', { class: 'search search-field' }, Icon('search', 'sm'), search), h('span', { class: 't-small help', 'data-clr-count': '' }, nEdit ? nEdit + ' لون متعدّل' : 'كل الألوان أصلية')),
@@ -777,6 +784,9 @@
         ownFontsBox(),
         h('div', { class: 'type-pv', 'data-type-pv': '' }, [['t-h3', 'عنوان صفحة · 24'], ['t-h4', 'عنوان كارت · 20'], ['t-h5', 'عنوان قسم · 16'], ['', 'كلام عادي · 14 — بيت لكل مبتكر 0123456789'], ['t-small', 'ملاحظة · 12']].map(([cls, s]) => h('div', { class: 'tp-row' }, h('span', { class: cls || 'tp-body' }, s))))], null, { sub: FONTS.length + ' خط من Google Fonts — كلها بتدعم العربي · أو ارفع خط من عندك' })];
   }
+  // «رجّع كله للأصلي» — the page's button and the developer's chat (decision 18)
+  function brandResetAsk() { const nEdit = Object.keys(brand.colors).length;
+    K.confirm({ title: 'ترجّع الألوان والخطوط للأصلي؟', text: 'هترجع ألوان إبتكر وخط Cairo زي ما كانوا' + (nEdit ? ' (' + nEdit + ' لون متعدّل)' : '') + '.', okLabel: 'رجّع', onOk: () => { brand.colors = {}; brand.fonts = Object.assign({}, FONT_DEF); applyBrand(); saveBrand(); LOGV('settings.brand.reset', ''); K.toast('رجعت للأصلي', 'success'); R(); } }); }
   // ش34: the brand's own fonts — «ارفع خط» (WOFF2 / WOFF / TTF / OTF, لحد 2MB) and the uploaded ones with «مسح»
   function ownFontsBox() {
     const S0 = window.IBSettings; if (!S0 || !S0.uploadFont) return null;
@@ -1065,9 +1075,10 @@
   const depRules = (m) => { if (!Array.isArray(m.depositRules)) m.depositRules = /بدون/.test(String(m.deposit || '')) ? [] : [{ name: 'الأوردرات الكبيرة', over: 3000, pct: 50 }]; return m.depositRules; };
   const depositFor = (rules, total) => (rules || []).filter((r) => Number(total) > Number(r.over)).sort((a, b) => b.over - a.over)[0] || null;
   window.IBDepositRule = (total) => depositFor(depRules(C.makers), total);
-  function depositSec(m) {
-    const L = depRules(m);
-    const edit = (i) => { const cur = i == null ? { name: '', over: '', pct: '' } : L[i];
+  // a deposit rule's popups — the page's, and the developer's chat's (2026-11-29-settings-chat.md decision 18): `after(msg)` saves its
+  // own way (the page: its log, which saves the row «makers» in a moment); `pre` = what the chat was told
+  function depEdit(m, i, after, pre) {
+    const L = depRules(m); const done = after || depAfter; const cur = i == null ? Object.assign({ name: '', over: '', pct: '' }, pre && pre.name ? { name: pre.name } : {}) : L[i];
       K.form({ title: i == null ? 'قاعدة عربون جديدة' : 'تعديل «' + cur.name + '»', values: { name: cur.name, over: String(cur.over), pct: String(cur.pct) },
         fields: (f, e, set) => [K.field.text('name', 'الاسم', f, e, set, { required: true, placeholder: 'مثلًا: الأوردرات الكبيرة' }),
           K.two(K.field.text('over', 'لو الأوردر فوق (ج.م)', f, e, set, { required: true, inputmode: 'numeric', placeholder: '3000' }), K.field.text('pct', 'النسبة %', f, e, set, { required: true, inputmode: 'numeric', placeholder: '50' }))],
@@ -1075,8 +1086,13 @@
           if (!n) er.name = 'اكتب اسم القاعدة'; else if (n.length > 40 || /[<>]/.test(n)) er.name = 'الاسم لحد 40 حرف من غير < >'; else if (L.some((r, j) => j !== i && r.name.trim() === n)) er.name = 'فيه قاعدة بنفس الاسم';
           if (String(f.over).trim() === '' || !Number.isFinite(over) || over < 0) er.over = 'اكتب مبلغ (0 أو أكتر)'; else if (L.some((r, j) => j !== i && Number(r.over) === over)) er.over = 'فيه قاعدة بنفس المبلغ';
           if (!Number.isInteger(pct) || pct < 1 || pct > 100) er.pct = 'النسبة من 1 لـ 100'; return er; },
-        submitLabel: i == null ? 'ضيف القاعدة' : 'احفظ', submit: (f) => { const r = { name: String(f.name).trim(), over: Math.round(Number(f.over)), pct: Number(f.pct) }; if (i == null) L.push(r); else L[i] = r; L.sort((a, b) => a.over - b.over); LOGV('settings.change', 'سياسة العربون = ' + L.length + ' قاعدة'); K.toast('اتحفظت القاعدة', 'success'); R(); } }); };
-    const del = (i) => K.confirm({ title: 'تمسح «' + L[i].name + '»؟', text: 'الأوردرات اللي فوق المبلغ ده هتمشي على القاعدة اللي قبلها (أو من غير عربون).', okLabel: 'امسح', okType: 'danger', onOk: () => { L.splice(i, 1); LOGV('settings.change', 'سياسة العربون = ' + L.length + ' قاعدة'); R(); } });
+        submitLabel: i == null ? 'ضيف القاعدة' : 'احفظ', submit: (f) => { const r = { name: String(f.name).trim(), over: Math.round(Number(f.over)), pct: Number(f.pct) }; if (i == null) L.push(r); else L[i] = r; L.sort((a, b) => a.over - b.over); done('اتحفظت القاعدة'); } });
+  }
+  function depDel(m, i, after) { const L = depRules(m); const done = after || depAfter;
+    K.confirm({ title: 'تمسح «' + L[i].name + '»؟', text: 'الأوردرات اللي فوق المبلغ ده هتمشي على القاعدة اللي قبلها (أو من غير عربون).', okLabel: 'امسح', okType: 'danger', onOk: () => { L.splice(i, 1); done(''); } }); }
+  const depAfter = (msg) => { LOGV('settings.change', 'سياسة العربون = ' + depRules(C.makers).length + ' قاعدة'); if (msg) K.toast(msg, 'success'); R(); };
+  function depositSec(m) {
+    const L = depRules(m); const edit = (i) => depEdit(m, i); const del = (i) => depDel(m, i);
     return K.Section('سياسة العربون', L.length ? U.Table({ cls: 'mini-table', headers: ['الاسم', 'لو الأوردر فوق', 'النسبة', ''], rows: L.map((r, i) => [h('b', { 'data-dep-rule': r.name }, r.name), K.money ? K.money(r.over) : r.over.toLocaleString('en-US') + ' ج.م', r.pct + '%', K.RowMenu([{ label: 'تعديل', icon: 'sliders', run: () => edit(i) }, { label: 'حذف', icon: 'trash', danger: true, run: () => del(i) }])]) })
       : K.Empty('مفيش قواعد عربون', 'من غير قاعدة مفيش عربون على أي أوردر'),
       [Button({ type: 'text', size: 'sm', icon: 'plus', label: 'إضافة قاعدة', attrs: { 'data-dep-add': '' }, onClick: () => edit(null) })],
@@ -1985,7 +2001,7 @@
 
   // ---------- the sections' rows ----------
   const PAYLOADS = { general: () => Object.assign({}, C.general), notifications: notifPayload, makers: () => Object.assign({}, C.makers), payments: () => ({ payout: C.payout }), activity: () => Object.assign({}, C.actSet),
-    security: () => Object.assign({}, C.security), data: () => ({ backup: C.backup }), brand: () => { const b0 = SETT().section('brand') || {}; return { colors: brand.colors, fonts: brand.fonts, logos: b0.logos || {}, loader: b0.loader || null, favicon: b0.favicon || null }; }, ai: () => (S.aiRules ? JSON.parse(JSON.stringify(S.aiRules)) : null) };
+    security: () => Object.assign({}, C.security), data: () => ({ backup: C.backup }), brand: () => { const b0 = SETT().section('brand') || {}; return { colors: brand.colors, fonts: brand.fonts, logos: b0.logos || {}, loader: b0.loader || null, favicon: b0.favicon || null, menu: b0.menu || null }; } /* the side menu stays (2026-11-29-settings-chat.md decision 18) */, ai: () => (S.aiRules ? JSON.parse(JSON.stringify(S.aiRules)) : null) };
   async function persist(sec) {
     const row = ROW_OF[sec]; const build = PAYLOADS[sec]; if (!row || !build || !SETT() || !isAdminMe()) return;
     const payload = build(); if (!payload) return;
@@ -2443,6 +2459,253 @@
     return 'ماقدرتش أفتحه';
   }
 
+  // ---------- phase 3 (2026-11-29-settings-chat.md decisions 13–18): the rest of the settings from the developer's chat ----------
+  // SETF: each setting the chat edits — its section, its key, its name as on the page (`label`; `name` = a longer one for the chat's
+  // list), its kind, its choices from the page's own sources, how it reads now (`get`) and how its popup saves it (`save`, the section's
+  // own way: one key into the saved row, IBHR / IBInventory's settings, the brand's row). Kinds: text · num · choice · switch · multi
+  // (chips) · color · popup (the page's own popup) · item (one of a list, then its popup) · group (a data sheet, then its dialog) · act
+  // (the page's own confirmation) · page (a link to its page). The popup is the member's — its «احفظ» writes, never the chat; a section
+  // with unsaved changes on the page is not written over.
+  const SEC3 = ['general', 'brand', 'hr', 'makers', 'inventory', 'payments', 'activity', 'security', 'docs', 'data'];
+  const secName = (id) => (SECTIONS.find((q) => q[0] === id) || [, id])[1];
+  const sv = (arr) => arr.map((x) => [String(x), String(x)]);
+  const svDays = (arr) => arr.map((x) => [String(x), x + ' يوم']);
+  const secDirty = (sec) => (st.dirty && st.sec === sec) || st.pending.has(sec) || (sec === 'general' && !!st.draft);
+  const rowNow = (sec) => (SETT() && SETT().section ? SETT().section(ROW_OF[sec]) : null) || {};
+  // one key merged into the saved row — the page's other keys as saved — and the page's copy follows
+  const rowSet = (sec, k, v, obj) => SETT().save(ROW_OF[sec], { [k]: v }).then((r) => { if (r.ok && obj) obj[k] = v; return r; });
+  const payoutSet = (k, v) => { const p0 = Object.assign({}, rowNow('payments').payout || C.payout, { [k]: v }); return SETT().save('payments', { payout: p0 }).then((r) => { if (r.ok) C.payout[k] = v; return r; }); };
+  const delayNow = () => { const XO = window.IbtekrOps; return XO && XO.delayRules ? XO.delayRules(C.makers.delay) : Object.assign({ start: 'confirm', orderRisk: 2, subRisk: 2, lead: 7, stop: [] }, C.makers.delay || {}); };
+  const delaySet = (k, v) => { const D = Object.assign({}, delayNow(), { [k]: v }); return SETT().save('makers', { delay: D }).then((r) => { if (r.ok) C.makers.delay = D; return r; }); };
+  const hrSet = (k, v) => { const d = hrDraftOf(); d[k] = v; return persistHr(d); };
+  let invRead = false; // the inventory's row read from the server once (its defaults are never saved over the real ones)
+  const invReady = () => { const I = window.IBInventory; if (!I) return false; if (!invRead) { invRead = 'asking'; Promise.resolve(I.loadSettings()).then(() => { invRead = true; listsLanded(); }, () => { invRead = false; }); } return invRead === true; };
+  const invSet = (k, v) => { const I = window.IBInventory; if (!invReady()) return Promise.resolve({ ok: false, message: 'إعدادات المخزن لسه بتتحمّل — جرّب تاني' }); return persistInventory(Object.assign({}, I.settings(), { [k]: v })); };
+  const brandSave = () => (SETT() ? SETT().save('brand', { colors: brand.colors, fonts: brand.fonts }) : Promise.resolve({ ok: false, reason: 'network' }));
+  const plain = (max, req) => (v) => { const t = String(v == null ? '' : v).trim(); if (req && !t) return 'الخانة دي مطلوبة'; if (/[<>]/.test(t)) return 'من غير < >'; return t.length > max ? 'لحد ' + max + ' حرف' : ''; };
+  const hexOf = (v) => { const t = String(v || '').trim(); return t && t[0] !== '#' ? '#' + t : t; };
+  function SETF() {
+    const g = C.general; const m = C.makers; const a = C.actSet; const s = C.security;
+    const HR = window.IBHR; const hs = HR ? HR.settings() : {}; const I = window.IBInventory; const iv = I ? I.settings() : {};
+    const S0 = SETT(); const bases = (S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.order) || [];
+    const F = (sec, k, label, kind, o) => Object.assign({ sec, k, label, kind }, o || {});
+    const txt = (sec, obj, k, label, max, o) => F(sec, k, label, 'text', Object.assign({ get: () => obj[k] || '', check: plain(max, o && o.req), save: (v) => rowSet(sec, k, String(v).trim(), obj) }, o));
+    const ch = (sec, obj, k, label, opts, o) => F(sec, k, label, 'choice', Object.assign({ opts, get: () => String(obj[k] == null ? '' : obj[k]), save: (v) => rowSet(sec, k, v, obj) }, o));
+    const sw = (sec, obj, k, label, def) => F(sec, k, label, 'switch', { get: () => (def ? obj[k] !== false : !!obj[k]), save: (v) => rowSet(sec, k, !!v, obj) });
+    const pch = (k, label, opts) => F('payments', k, label, 'choice', { opts: sv(opts), get: () => String(C.payout[k] == null ? '' : C.payout[k]), save: (v) => payoutSet(k, v) });
+    const psw = (k, label, def) => F('payments', k, label, 'switch', { get: () => (def ? C.payout[k] !== false : !!C.payout[k]), save: (v) => payoutSet(k, !!v) });
+    const ptx = (k, label, max, req) => F('payments', k, label, 'text', { get: () => (C.payout[k] === '—' ? '' : C.payout[k] || ''), check: plain(max, req), save: (v) => payoutSet(k, String(v).trim()) });
+    const hsw = (k, label) => F('hr', k, label, 'switch', { get: () => !!hs[k], save: (v) => hrSet(k, !!v) });
+    const people = ((window.IBDirectory && window.IBDirectory.members && window.IBDirectory.members()) || []).filter((x) => x && x.uid && (!x.status || x.status === 'active'));
+    const hours = HALF_HOURS.map((x) => [x, K.t12(x)]);
+    return [
+      // عام — the row «general»
+      txt('general', g, 'company', 'اسم الشركة', 80, { req: true }), txt('general', g, 'legal', 'الاسم القانوني', 120), txt('general', g, 'email', 'إيميل التواصل', 120, { req: true }),
+      txt('general', g, 'site', 'الموقع الإلكتروني', 200), txt('general', g, 'address', 'العنوان', 200), txt('general', g, 'phone', 'هاتف الشركة', 30),
+      txt('general', g, 'crNo', 'رقم السجل التجاري', 40), txt('general', g, 'crOffice', 'مكتب السجل التجاري', 80), txt('general', g, 'taxNo', 'رقم البطاقة الضريبية', 40),
+      txt('general', g, 'taxOffice', 'مأمورية الضرائب', 80), txt('general', g, 'vatNo', 'رقم تسجيل القيمة المضافة', 40), txt('general', g, 'etaCode', 'كود الفاتورة الإلكترونية (ETA)', 40),
+      ch('general', g, 'clock', 'تنسيق الوقت', [['12', 'نظام 12 ساعة — 9:00 م'], ['24', 'نظام 24 ساعة — 21:00']], { get: () => String(g.clock || '12') }),
+      ch('general', g, 'dateFmt', 'تنسيق التاريخ في الجداول', [['dmy', 'يوم/شهر/سنة — 20/10/2026'], ['ymd', 'سنة-شهر-يوم — 2026-10-20']], { get: () => String(g.dateFmt || 'dmy') }),
+      ch('general', g, 'week', 'بداية الأسبوع', sv(['السبت', 'الأحد', 'الاتنين'])),
+      sw('general', g, 'thumbs', 'إظهار صور المنتجات في الأوردرات'), sw('general', g, 'rememberFilters', 'تذكّر آخر فلاتر لكل صفحة'), sw('general', g, 'hidePhones', 'إخفاء أرقام هواتف العملاء في القوائم'),
+      // الهوية البصرية — the row «brand» (saved at once on the page too)
+      F('brand', 'font.body', 'خط الكلام', 'choice', { opts: () => fontOptions(), long: true, get: () => brand.fonts.body, save: (v) => { brand.fonts.body = v; applyBrand(); saveBrand(); return brandSave(); } }),
+      F('brand', 'font.head', 'خط العناوين', 'choice', { opts: () => fontOptions(), long: true, get: () => brand.fonts.head, save: (v) => { brand.fonts.head = v; applyBrand(); saveBrand(); return brandSave(); } }),
+      ...Object.keys(TOK).map((k) => F('brand', 'color:' + k, TOK[k].label, 'color', { name: 'لون «' + TOK[k].label + '»', get: () => eff(k), check: (v) => (hexOk(hexOf(v)) ? '' : 'اكتب كود زي #005642'),
+        save: (v) => { const was = brand.colors[k]; if (!setColor(k, hexOf(v))) return Promise.resolve({ ok: false, message: 'اكتب كود زي #005642' }); return brandSave().then((r) => { if (!r.ok) { if (was) brand.colors[k] = was; else delete brand.colors[k]; applyBrand(); saveBrand(); } return r; }); } })),
+      F('brand', '@reset', 'رجّع الألوان والخطوط للأصلي', 'act'), F('brand', '@logo', 'اللوجو', 'page'), F('brand', '@loader', 'شاشة التحميل (Preloader)', 'page'),
+      F('brand', '@favicon', 'أيقونة المتصفح (Favicon)', 'page'), F('brand', '@fontUp', 'رفع خط من عندك', 'page'),
+      // الموارد البشرية — IBHR's row «hr» (the page's draft st.hr until «حفظ»); a role's manager is saved at once there too
+      ...hrRoles().map((r) => F('hr', 'rm:' + r.id, 'مدير دور «' + r.name + '»', 'choice', { long: true, opts: () => [['', '— مفيش مدير —']].concat(people.map((x) => [x.uid, x.name])),
+        get: () => r.manager_id || '', save: (v) => (HR && HR.roleManagerSet ? HR.roleManagerSet(r.id, v || null) : Promise.resolve({ ok: false })) })),
+      F('hr', 'workDays', 'أيام الشغل', 'multi', { opts: WEEK.map(([n, l]) => [String(n), l]), min: 1, get: () => (HR ? HR.workDays() : []).map(String), save: (v) => hrSet('workDays', v.map(Number)) }),
+      F('hr', 'workFrom', 'ساعات العمل الرسمية — من', 'choice', { opts: hours, long: true, get: () => hs.workFrom || '09:00', check: (v) => (hrSpan(v, hs.workTo || '17:00') == null ? 'الوقت لازم يكون من ساعة لـ 16 ساعة' : ''), save: (v) => hrSet('workFrom', v) }),
+      F('hr', 'workTo', 'لحد', 'choice', { name: 'ساعات العمل الرسمية — لحد', opts: hours, long: true, get: () => hs.workTo || '17:00', check: (v) => (hrSpan(hs.workFrom || '09:00', v) == null ? 'الوقت لازم يكون من ساعة لـ 16 ساعة' : ''), save: (v) => hrSet('workTo', v) }),
+      F('hr', 'dayDivisor', 'سعر اليوم = المرتب ÷', 'choice', { opts: svDays(Array.from({ length: 12 }, (_, i) => 20 + i)), get: () => String(Number(hs.dayDivisor) || 24), save: (v) => hrSet('dayDivisor', Number(v)) }),
+      hsw('autoMissing', 'انصراف ناقص تلقائي'), hsw('countOT', 'احتساب الأوفر تايم'), hsw('presence', 'تأكيد التواجد في الأوفر تايم'),
+      F('hr', 'presenceEvery', 'كل قد إيه', 'choice', { name: 'تأكيد التواجد — كل قد إيه', opts: [60, 120, 180, 240].map((x) => [String(x), x === 60 ? 'كل ساعة' : x === 120 ? 'كل ساعتين' : 'كل ' + x / 60 + ' ساعات']), get: () => String(hs.presenceEvery || 120), save: (v) => hrSet('presenceEvery', Number(v)) }),
+      F('hr', 'confirmBy', 'مين بيأكد الأوفر تايم', 'choice', { opts: [['المدير المباشر', 'المدير المباشر ← الأدمن بعد 24 ساعة'], ['الأدمن', 'الأدمن على طول']], get: () => hs.confirmBy || 'المدير المباشر', save: (v) => hrSet('confirmBy', v) }),
+      F('hr', 'payDay', 'يوم الصرف', 'num', { get: () => String(hs.payDay == null ? '' : hs.payDay), check: (v) => (hrDay(v) == null ? 'يوم الصرف لازم يكون رقم من 1 لـ 31' : ''), save: (v) => hrSet('payDay', hrDay(v)) }),
+      F('hr', 'leaveYearEnd', 'رصيد الإجازات الباقي آخر السنة', 'choice', { opts: [['pay', 'يتصرف مع مرتب ديسمبر'], ['carry', 'يترحّل للسنة الجديدة']], get: () => hs.leaveYearEnd || 'pay', save: (v) => hrSet('leaveYearEnd', v) }),
+      F('hr', '@schedule', 'وقت عمل مخصص', 'item'), F('hr', '@holidayConfirm', 'تأكيد عطلة متوقعة', 'item'), F('hr', '@evalRules', 'قواعد التقييم والبونص', 'page'),
+      // إعدادات المبتكرين — the row «makers» (the page saves each change in a moment)
+      F('makers', 'delay.start', 'نقطة بداية حساب الأيام', 'choice', { opts: Object.entries(START_LABELS), get: () => delayNow().start, save: (v) => delaySet('start', v) }),
+      F('makers', 'delay.lead', 'مدة التصنيع الافتراضية', 'choice', { opts: svDays([3, 5, 7, 10, 12, 14, 15, 20, 25, 30]), get: () => String(delayNow().lead), save: (v) => delaySet('lead', Number(v)) }),
+      F('makers', 'delay.orderRisk', '«قابل للتأخير» قبل نهاية أطول مدة تصنيع بـ', 'choice', { name: 'الأوردر الرئيسي: «قابل للتأخير» قبل نهاية أطول مدة تصنيع بـ', opts: svDays([0, 1, 2, 3, 4, 5, 6, 7]), get: () => String(delayNow().orderRisk), save: (v) => delaySet('orderRisk', Number(v)) }),
+      F('makers', 'delay.subRisk', '«قابل للتأخير» قبل نهاية مدة التصنيع بـ', 'choice', { name: 'الأوردر الفرعي: «قابل للتأخير» قبل نهاية مدة التصنيع بـ', opts: svDays([0, 1, 2, 3, 4, 5, 6, 7]), get: () => String(delayNow().subRisk), save: (v) => delaySet('subRisk', Number(v)) }),
+      F('makers', 'delay.stop', 'الحالات اللي بتوقف العدّاد', 'multi', { name: 'الحالات اللي بتوقف عدّاد التأخير', opts: bases.map((b) => [b, LB0('order', b)]), get: () => delayNow().stop.slice(), save: (v) => delaySet('stop', v) }),
+      sw('makers', m, 'autoLate', 'اقتراح إيقاف تلقائي عند تكرار التأخير'), sw('makers', m, 'autoNoReply', 'اقتراح إيقاف عند عدم الرد'), sw('makers', m, 'autoContract', 'إيقاف تلقائي عند انتهاء العقد'),
+      sw('makers', m, 'reactivate', 'إعادة التنشيط تتطلب موافقة أدمن'),
+      ch('makers', m, 'openEffect', 'أثر الإيقاف على الأوردرات المفتوحة', sv(['تستمر حتى الإغلاق + تنبيه لخدمة العملاء', 'تتحوّل لمبتكر تاني'])),
+      ch('makers', m, 'siteEffect', 'أثر الإيقاف على الموقع', sv(['إخفاء منتجاته + منع أوردرات جديدة', 'منع أوردرات جديدة فقط', 'لا شيء (داخلي)'])),
+      ch('makers', m, 'rate', 'نسبة عمولة إبتكر الافتراضية', sv(['30%', '35%', '40%', '45%', '50%'])), ch('makers', m, 'newStatus', 'حالة المبتكر الجديد', sv(['نشط فورًا', 'نشط بعد رفع العقد', 'معلّق للمراجعة'])),
+      ch('makers', m, 'contractLen', 'مدة العقد الافتراضية', sv(['6 شهور', '12 شهر', '24 شهر'])), ch('makers', m, 'contractAlert', 'تنبيه قبل انتهاء العقد', sv(['قبل 15 يوم', 'قبل 30 يوم', 'قبل 60 يوم'])),
+      F('makers', 'category', 'فئة المبتكر الافتراضية', 'choice', { opts: () => sv(['— بدون'].concat(mainCatNames().length ? mainCatNames() : C.otherLists.categories)), long: true, get: () => String(m.category || ''), save: (v) => rowSet('makers', 'category', v, m) }),
+      F('makers', '@fake', 'الخصم الوهمي الافتراضي', 'popup'), F('makers', '@deposit', 'قاعدة عربون', 'item'),
+      sw('makers', m, 'forceChange', 'يغيّر الباسورد أول ما يدخل', true), sw('makers', m, 'bankRequired', 'الحساب البنكي إجباري عند الإضافة', true),
+      // المخزن — IBInventory's row «inventory» (the page's draft st.inv until «حفظ»)
+      F('inventory', 'firstWarehouse', 'السحب التلقائي', 'switch', { get: () => !!iv.firstWarehouse, save: (v) => invSet('firstWarehouse', !!v) }),
+      ...INV_DAYS.map(([k, label]) => F('inventory', k, label, 'num', { get: () => String(iv[k] == null ? '' : iv[k]), check: (v) => (invDay(v) == null ? 'رقم صحيح من 1 لـ 90' : ''), save: (v) => invSet(k, invDay(v)) })),
+      F('inventory', 'returnDefault', 'المرتجع السليم بعد الفحص (الافتراضي)', 'choice', { opts: ((I && I.RETURN_DEFAULTS) || []).map((v) => [v, retLabel(v)]), get: () => iv.returnDefault, save: (v) => invSet('returnDefault', v) }),
+      // الحسابات والدفع — the row «payments» { payout }
+      pch('after', 'يُحوَّل بعد حالة', ['مكتمل + 7 أيام (فترة الاسترجاع)', 'مكتمل']), pch('min', 'الحد الأدنى للتحويل', ['250 ج.م', '500 ج.م', '1,000 ج.م']),
+      F('payments', 'days', 'دورية التحويل — أيام في الشهر', 'multi', { opts: PAY_DAYS.map((d) => [String(d), String(d)]), min: 1, get: () => (Array.isArray(C.payout.days) && C.payout.days.length ? C.payout.days : [1, 16]).map(String), save: (v) => payoutSet('days', v.map(Number).sort((x, y) => x - y)) }),
+      pch('notify', 'إشعار المبتكر بالتحويل', ['واتساب + كشف حساب PDF', 'إيميل']), pch('method', 'طريقة التحويل الافتراضية', ['تحويل بنكي (InstaPay)', 'تحويل من الحساب البنكي', 'فودافون كاش']),
+      pch('approval', 'الموافقة مطلوبة من', ['حسابات فقط', 'حسابات + أدمن (توقيعان)', 'أدمن فقط']),
+      psw('deductDeposit', 'خصم العربون تلقائيًا من المستحقات'), psw('deductTransport', 'خصم المواصلات تلقائيًا من المستحقات', true), psw('holdLate', 'إيقاف التحويل لو عليه أوردرات متأخرة'),
+      pch('invLang', 'لغة الفاتورة', ['عربي + إنجليزي', 'عربي', 'إنجليزي']), ptx('tax', 'الرقم الضريبي', 30), ptx('prefix', 'بادئة رقم الفاتورة', 20, true),
+      pch('commission', 'تضمين العمولة لكل أوردر', ['نعم', 'لا']), pch('orders', 'تضمين تفاصيل الأوردرات', ['نعم — جدول الأوردرات المكتملة', 'لا']), pch('moves', 'تضمين العرابين والمواصلات', ['نعم', 'لا']),
+      pch('brandBlock', 'اللوجو وبيانات الشركة', ['نعم', 'لا']), pch('images', 'إظهار صور المنتجات', ['نعم', 'لا']), pch('sales', 'إظهار سعر البيع', ['نعم', 'لا']),
+      ptx('footer', 'ملاحظة أسفل الكشف', 160), F('payments', '@preview', 'معاينة كشف الحساب', 'act'),
+      // سجل النشاط — the row «activity»
+      sw('activity', a, 'sensitiveViews', 'تسجيل عمليات العرض للبيانات الحساسة', true), sw('activity', a, 'permAlert', 'تنبيه عند تغيير صلاحيات أو أدوار', true),
+      // الأمان — the row «security»
+      sw('security', s, 'force2fa', 'إلزام التحقق بخطوتين لكل الأعضاء'), sw('security', s, 'idle', 'انتهاء الجلسة بعد عدم النشاط', true),
+      ch('security', s, 'pwMin', 'الحد الأدنى لكلمة السر', sv(['8 أحرف + رقم', '8 أحرف + رقم + رمز'])),
+      ch('security', s, 'idleDesktop', 'انتهاء الجلسة (ديسكتوب)', sv(['4 ساعات', '8 ساعات (تحذير قبلها بدقيقة)', '12 ساعة'])), ch('security', s, 'idleMobile', 'انتهاء الجلسة (موبايل)', sv(['1 يوم', '7 أيام', '30 يوم'])),
+      ch('security', s, 'lockAttempts', 'قفل الدخول بعد', sv(['3', '5', '7', '10'])), ch('security', s, 'lockMinutes', 'مدة القفل (دقايق)', sv(['5', '15', '30', '60', '1440'])),
+      F('security', '@unlock', 'فك القفل عن عضو', 'item'), F('security', '@signOut', 'خروج من كل الأجهزة الأخرى', 'act'), F('security', '@sessions', 'الجلسات النشطة', 'page'),
+      // الأوراق الرسمية · البيانات
+      F('docs', '@doc', 'ورقة رسمية', 'item', { name: 'بيانات ورقة رسمية' }),
+      F('data', '@export', 'تصدير', 'group'), F('data', '@import', 'استيراد', 'group'), F('data', '@template', 'قالب Excel', 'group'), F('data', '@full', 'النسخة الكاملة', 'act')];
+  }
+  // what the chat adds and deletes in a section (decision 15)
+  const ADD3 = { hr: [['holiday', 'عطلة'], ['leaveType', 'نوع إجازة'], ['schedule', 'وقت عمل مخصص']], makers: [['deposit', 'قاعدة عربون']], docs: [['doc', 'ورقة رسمية']] };
+  const DEL3 = { hr: [['holiday', 'عطلة'], ['schedule', 'وقت عمل مخصص']], makers: [['deposit', 'قاعدة عربون']], docs: [['doc', 'ورقة رسمية']], data: [['wipe', 'امسح كل حاجة']] };
+  const VALUE_KINDS = ['text', 'num', 'choice', 'switch', 'multi', 'color'];
+  const optsOf = (F) => (typeof F.opts === 'function' ? F.opts() : F.opts) || [];
+  function shownOf(F, v) {
+    if (F.kind === 'switch') return v ? 'شغّال' : 'مقفول';
+    if (F.kind === 'choice') { const o = optsOf(F).find((x) => String(x[0]) === String(v)); return o ? o[1] : v ? String(v) : '—'; }
+    if (F.kind === 'multi') { const L = optsOf(F); const on = (v || []).map(String); return on.length ? L.filter((x) => on.includes(String(x[0]))).map((x) => x[1]).join(' · ') : '—'; }
+    return v === '' || v == null ? '—' : String(v);
+  }
+  const fieldOf = (sec, k) => SETF().find((x) => x.sec === sec && x.k === k) || null;
+  function chatSettings() {
+    if (!isAdminMe()) return []; if (!setReady()) return null; if (!hydrated) hydrateAll(); invReady();
+    const all = SETF();
+    return SEC3.map((id) => ({ id, name: secName(id), adds: ADD3[id] || [], dels: DEL3[id] || [],
+      fields: all.filter((x) => x.sec === id).map((F) => ({ k: F.k, label: F.name || F.label, kind: F.kind, cur: VALUE_KINDS.includes(F.kind) ? shownOf(F, F.get()) : '',
+        opts: F.kind === 'choice' ? optsOf(F) : F.kind === 'switch' ? [['on', 'تشغيل'], ['off', 'إيقاف']] : null })) }));
+  }
+  // a said value's check in the chat — the popup's own
+  function settingCheck(sec, k, v) { const F = fieldOf(sec, k); if (!F || !F.check) return ''; return F.check(v) || ''; }
+  // the items of a list in a section: null while it loads (the step says «بنحمّل…» and is drawn again on «ib:settings-lists»)
+  let docsAsked = false;
+  function chatSettingItems(what) {
+    if (!isAdminMe()) return [];
+    const HR = window.IBHR; const hols = HR && HR.data && HR.data.holidays ? HR.data.holidays : [];
+    if (what === 'holiday' || what === 'holidayConfirm') return hols.filter((x) => what === 'holiday' || x.status !== 'مؤكد').map((x) => [String(x.dbId), x.name, K.dlabel(x.date) + (x.status === 'مؤكد' ? '' : ' · متوقعة')]);
+    if (what === 'schedule') { if (!HR) return []; const sc = hrDraftOf().schedules; const people = (HR.everyone ? HR.everyone() : HR.team()) || [];
+      const nameOf = (uid) => (people.find((x) => x.uid === uid) || {}).name || 'عضو';
+      return Object.keys(sc.role).map((k) => ['role:' + k, 'دور ' + hrRoleName(k), daysLabel(sc.role[k].days) + ' · ' + K.t12(sc.role[k].from) + ' – ' + K.t12(sc.role[k].to)])
+        .concat(Object.keys(sc.member).map((k) => ['member:' + k, nameOf(k), daysLabel(sc.member[k].days) + ' · ' + K.t12(sc.member[k].from) + ' – ' + K.t12(sc.member[k].to)])); }
+    if (what === 'deposit') return depRules(C.makers).map((r, i) => [String(i), r.name, 'فوق ' + Number(r.over).toLocaleString('en-US') + ' ج.م · ' + r.pct + '%']);
+    if (what === 'doc') { if (!docsAsked) { docsAsked = true; Promise.resolve(loadDocs()).then(listsLanded, listsLanded); return null; } return C.docs.map((x) => [String(x.id), x.name, x.type + (x.expires ? ' · ' + docState(x)[1] : '')]); }
+    if (what === 'unlock') { if (!st.locks) { if (!st.locksLoading) Promise.resolve(loadLocks()).then(listsLanded, listsLanded); return null; } return st.locks.map((x) => [String(x.member), x.name, '']); }
+    return [];
+  }
+  // the data sheets a dialog takes (export: all; import / template: the ones that write)
+  function chatDataGroups(what) { if (!isAdminMe() || !DG()) return []; const L = what === 'export' ? DG().groups() : impGroups(); return L.map((g) => [g.id, g.label, '']); }
+  // one setting's popup: its box filled with what the chat was told, «دلوقتي: …», and «احفظ» (the section's own save)
+  function fieldPopup(F, said) {
+    const cur = F.get(); const dirty = secDirty(F.sec);
+    const start = said != null && said !== '' ? (F.kind === 'switch' ? said === 'on' : F.kind === 'multi' ? [].concat(said).map(String) : String(said)) : cur;
+    const opts = optsOf(F); const id = 'sv-' + F.sec;
+    const control = (f, e, set) => {
+      if (F.kind === 'switch') return K.Switch({ id, label: F.label, checked: !!f.sv, onChange: (v) => set('sv', !!v, true) });
+      if (F.kind === 'choice') return U.Select({ id, label: F.label, options: opts.map(([v, l]) => ({ value: String(v), label: l })), value: String(f.sv), error: e.sv, onChange: (v) => set('sv', v, true) });
+      if (F.kind === 'multi') return h('div', { class: 'field', 'data-set-multi': '' }, h('span', { class: 'flabel', id: id + '-l' }, F.label),
+        h('div', { class: 'chips', role: 'group', 'aria-labelledby': id + '-l' }, opts.map(([v, l]) => { const on = f.sv.includes(String(v));
+          return h('button', { type: 'button', class: 'chip', role: 'checkbox', 'aria-checked': String(on), 'data-set-chip': String(v), onClick: () => set('sv', on ? f.sv.filter((x) => x !== String(v)) : f.sv.concat([String(v)]), true) }, l); })),
+        e.sv ? h('div', { class: 'err-msg', role: 'alert' }, e.sv) : null);
+      if (F.kind === 'color') { const pick = h('input', { type: 'color', class: 'clr-pick', value: hexOk(hexOf(f.sv)) ? hexOf(f.sv) : cur, 'aria-label': F.label + ' — اختار اللون', onInput: (ev) => set('sv', ev.target.value, true) });
+        return h('div', { class: 'acts-inline start' }, h('label', { class: 'clr-sw', style: 'background:' + (hexOk(hexOf(f.sv)) ? hexOf(f.sv) : cur) }, pick), K.field.text('sv', 'كود اللون', f, e, set, { dir: 'ltr', maxlength: 7 })); }
+      return K.field.text('sv', F.label, f, e, set, Object.assign({ required: true }, F.kind === 'num' ? { inputmode: 'numeric' } : {}));
+    };
+    K.form({ title: F.name || F.label, values: { sv: start },
+      fields: (f, e, set) => [h('p', { class: 't-small help', 'data-set-now': '', style: 'margin:0' }, 'دلوقتي: ' + shownOf(F, cur)),
+        dirty ? U.InlineNote({ kind: 'warning', children: 'فيه تغييرات مش محفوظة في «' + secName(F.sec) + '» في صفحة الإعدادات — احفظها أو تجاهلها من هناك الأول.' }) : null, control(f, e, set)].filter(Boolean),
+      validate: (f) => { if (F.kind === 'multi' && f.sv.length < (F.min || 0)) return { sv: 'اختار واحد على الأقل' }; const er = F.check ? F.check(f.sv) : ''; return er ? { sv: er } : {}; },
+      submitLabel: 'احفظ', submit: (f, md) => {
+        if (secDirty(F.sec)) { K.toast('فيه تغييرات مش محفوظة في «' + secName(F.sec) + '» — احفظها أو تجاهلها من صفحة الإعدادات الأول', 'error'); return false; }
+        const v = F.kind === 'num' ? String(f.sv).trim() : f.sv;
+        Promise.resolve(F.save(v)).then((r) => { if (!r || !r.ok) { K.toast((r && r.message) || 'تعذّر الحفظ — جرّب تاني', 'error'); return; }
+          md.close(); K.logEvent('settings.change', secName(F.sec) + ' · ' + (F.name || F.label)); K.toast('اتحفظ «' + (F.name || F.label) + '»', 'success'); listsLanded();
+          if (window.IBPages.current === 'settings') R(); });
+        return false; } });
+    return '';
+  }
+  // a link to the page for what lives there (decision 16): what the chat's popup says and where its button goes
+  const PAGE3 = { '@logo': ['brand', 'اللوجو بيترفع من «الهوية البصرية» — صورة من جهازك'], '@loader': ['brand', 'شاشة التحميل في «الهوية البصرية»: دودة اللوجو أو صورة من عندك'],
+    '@favicon': ['brand', 'أيقونة المتصفح بتترفع من «الهوية البصرية»'], '@fontUp': ['brand', 'الخط بيترفع من «الهوية البصرية › الخطوط» — ملف من جهازك'],
+    '@evalRules': ['hr', 'قواعد التقييم والبونص في «الموارد البشرية» — البنود وأوزانها لكل دور، وبتتحفظ بـ «حفظ» الصفحة'], '@sessions': ['security', 'الجلسات النشطة واحدة واحدة في «الأمان»'] };
+  function openSection(sec, sub) { if (!SECTIONS.some((q) => q[0] === sec)) return; st.sec = sec; st.integ = null; if (sec === 'data' && sub) st.dtab = sub;
+    if (window.IBPages.current === 'settings') { try { history.replaceState(null, '', '#settings-' + sec); } catch (e) { /* */ } R(); window.scrollTo(0, 0); } else location.hash = '#settings-' + sec; }
+  function wipeOpen() { const m = U.Modal({ title: 'امسح كل حاجة', body: [U.InlineNote({ kind: 'error', children: 'دي «منطقة الخطر»: بيانات السيستم كلها بتتمسح ومابترجعش — بنفس خطوات الصفحة (الجملة وبعدها الأقسام).' }), wipeAllCard()] }); m.el.setAttribute('data-wipe-modal', ''); return ''; }
+  // the chat's last step (decision 14): the setting's popup, the page's own popup or confirmation, or { page } for a link (marketing.js)
+  function settingAct(x) {
+    if (!isAdminMe()) return 'الإعدادات للأدمن بس';
+    const sec = x.sec; if (!SEC3.includes(sec)) return 'القسم ده مش موجود';
+    const kf = String(x.field || ''); const k = kf.includes('|') ? kf.slice(kf.indexOf('|') + 1) : kf; const HR = window.IBHR; const redraw = () => { listsLanded(); if (window.IBPages.current === 'settings') R(); };
+    if (x.act === 'add') {
+      if (x.what === 'holiday') { if (!HR) return 'الموارد البشرية مش جاهزة'; hrHoliday((r, ok) => { if (r && r.ok) K.toast(ok, 'success'); else fail(r); redraw(); }, { name: x.name }); return ''; }
+      if (x.what === 'leaveType') { if (!HR) return 'الموارد البشرية مش جاهزة'; hrLeaveType((r, ok) => { if (r && r.ok) K.toast(ok, 'success'); else fail(r); redraw(); }, { name: x.name }); return ''; }
+      if (x.what === 'schedule') { if (!HR) return 'الموارد البشرية مش جاهزة'; if (secDirty('hr')) return 'فيه تغييرات مش محفوظة في «الموارد البشرية» — احفظها أو تجاهلها الأول';
+        const d = hrDraftOf(); hrSchedule(d, null, null, () => persistHr(d).then((r) => { if (r.ok) K.toast('اتحفظ وقت العمل المخصص', 'success'); else fail(r, 'الحفظ'); redraw(); })); return ''; }
+      if (x.what === 'deposit') return depOpen(null, { name: x.name });
+      if (x.what === 'doc') { editDoc(null, { name: x.name, type: x.type || x.name }); return ''; }
+      return 'ماقدرتش أفتحه';
+    }
+    if (x.act === 'del') {
+      if (x.what === 'wipe') return wipeOpen();
+      if (x.what === 'holiday') { const it = ((HR && HR.data && HR.data.holidays) || []).find((y) => String(y.dbId) === String(x.item)); if (!it) return 'العطلة دي مش موجودة — يمكن اتمسحت';
+        K.confirm({ title: 'حذف العطلة', text: 'هتتشال «' + it.name + '» من التقويم وحساب الإجازات.', okType: 'danger', okLabel: 'حذف', onOk: () => HR.holidayDelete(it.dbId).then((r) => { if (r && r.ok) K.toast('اتحذفت العطلة', 'success'); else fail(r); redraw(); }) }); return ''; }
+      if (x.what === 'schedule') { if (secDirty('hr')) return 'فيه تغييرات مش محفوظة في «الموارد البشرية» — احفظها أو تجاهلها الأول';
+        const d = hrDraftOf(); const [kind, key] = String(x.item).split(':'); if (!d.schedules[kind] || !d.schedules[kind][key]) return 'وقت العمل ده مش موجود — يمكن اتمسح';
+        const it = (chatSettingItems('schedule') || []).find((y) => y[0] === x.item);
+        K.confirm({ title: 'تمسح وقت العمل المخصص لـ «' + (it ? it[1] : key) + '»؟', text: 'هيرجع على وقت دوره الأساسي، وإلا ساعات العمل الرسمية.', okType: 'danger', okLabel: 'امسح',
+          onOk: () => { delete d.schedules[kind][key]; persistHr(d).then((r) => { if (r.ok) K.toast('اتمسح وقت العمل المخصص', 'success'); else fail(r, 'الحفظ'); redraw(); }); } }); return ''; }
+      if (x.what === 'deposit') { const i = Number(x.item); if (!depRules(C.makers)[i]) return 'القاعدة دي مش موجودة — يمكن اتمسحت'; return depOpen(i, null, true); }
+      if (x.what === 'doc') { const it = C.docs.find((y) => String(y.id) === String(x.item)); if (!it) return 'الورقة دي مش موجودة — يمكن اتمسحت';
+        K.confirm({ title: 'تحذف «' + it.name + '»؟', text: 'الملف هيتمسح من الخزنة.', okType: 'danger', okLabel: 'حذف', onOk: async () => { const r = await SETT().removeDoc(it.id); if (!r.ok) return fail(r, 'الحذف'); K.toast('اتحذفت', 'success'); loadDocs(); redraw(); } }); return ''; }
+      return 'ماقدرتش أفتحه';
+    }
+    // an edit
+    const F = fieldOf(sec, k); if (!F) return 'الإعداد ده مش موجود';
+    if (VALUE_KINDS.includes(F.kind)) return fieldPopup(F, x.value);
+    if (F.kind === 'page') { const p = PAGE3[k] || [sec, '']; return { page: { title: F.name || F.label, text: p[1] + ' — الشات هنا بيفضل زي ما هو وترجعله من «الذكاء الاصطناعي».', sec: p[0], label: 'روح للصفحة' } }; }
+    if (k === '@reset') { brandResetAsk(); return ''; }
+    if (k === '@fake') { const FK = window.IBFakeDiscount; const PD0 = window.IbtekrProducts; if (!FK || !PD0 || !PD0.fakeRule) return 'الخصم الوهمي مش جاهز — جرّب تاني';
+      FK.editor({ title: 'الخصم الوهمي الافتراضي', rule: PD0.fakeRule(C.makers.fake), onSave: (r) => { const S1 = SETT(); const run = S1.saveFake ? S1.saveFake(r) : S1.save('makers', { fake: r });
+        Promise.resolve(run).then((res) => { if (res && res.ok === false) return fail(res, 'الحفظ'); C.makers.fake = r; K.toast(r ? 'اتحفظت الشرايح' : 'رجع للطريقة القديمة', 'success'); redraw(); }); } }); return ''; }
+    if (k === '@preview') { stmtPreview(C.payout); return ''; }
+    if (k === '@signOut') { K.confirm({ title: 'خروج من كل الأجهزة الأخرى؟', text: 'الجلسة دي هتفضل شغالة.', okLabel: 'خروج', onOk: async () => { const A = window.IBAuth; if (A && A.signOutOthers) await A.signOutOthers(); K.toast('اتعمل خروج من الأجهزة التانية'); st.sessions = null; redraw(); } }); return ''; }
+    if (k === '@full') { fullExportRun(); return ''; }
+    if (k === '@export' || k === '@import' || k === '@template') { const gr = DG() && x.group ? DG().group(x.group) : null; if (!gr) return 'البيانات دي مش موجودة';
+      if (k === '@export') exportDialog(gr); else if (k === '@import') importWizard(gr, 'mixed'); else templateDialog(gr, 'mixed'); return ''; }
+    if (k === '@schedule') { if (secDirty('hr')) return 'فيه تغييرات مش محفوظة في «الموارد البشرية» — احفظها أو تجاهلها الأول';
+      const d = hrDraftOf(); const [kind, key] = String(x.item || '').split(':'); if (!d.schedules[kind] || !d.schedules[kind][key]) return 'وقت العمل ده مش موجود — يمكن اتمسح';
+      hrSchedule(d, kind, key, () => persistHr(d).then((r) => { if (r.ok) K.toast('اتحفظ وقت العمل', 'success'); else fail(r, 'الحفظ'); redraw(); })); return ''; }
+    if (k === '@holidayConfirm') { const it = ((HR && HR.data && HR.data.holidays) || []).find((y) => String(y.dbId) === String(x.item)); if (!it) return 'العطلة دي مش موجودة';
+      if (it.status === 'مؤكد') return 'العطلة دي متأكدة أصلًا';
+      K.confirm({ title: 'تأكّد «' + it.name + '»؟', text: 'هتتحسب عطلة رسمية يوم ' + K.dlabel(it.date) + '.', okLabel: 'أكّدها', onOk: () => HR.holidayConfirm(it.dbId).then((r) => { if (r && r.ok) K.toast('اتأكدت العطلة', 'success'); else fail(r); redraw(); }) }); return ''; }
+    if (k === '@deposit') { const i = Number(x.item); if (!depRules(C.makers)[i]) return 'القاعدة دي مش موجودة — يمكن اتمسحت'; return depOpen(i); }
+    if (k === '@doc') { const it = C.docs.find((y) => String(y.id) === String(x.item)); if (!it) return 'الورقة دي مش موجودة — يمكن اتمسحت'; editDoc(it); return ''; }
+    if (k === '@unlock') { const it = (st.locks || []).find((y) => String(y.member) === String(x.item)); if (!it) return 'العضو ده مش مقفول دلوقتي';
+      K.confirm({ title: 'تفك القفل عن «' + it.name + '»؟', text: 'هيقدر يجرّب الدخول تاني على طول.', okLabel: 'فك القفل', onOk: async () => { const r = await SETT().loginUnlock(it.member); K.toast(r.ok ? 'اتفك القفل عن ' + it.name : r.message || 'تعذّر فك القفل', r.ok ? 'success' : 'error'); st.locks = null; loadLocks(); redraw(); } }); return ''; }
+    return 'ماقدرتش أفتحه';
+  }
+  // a deposit rule from the chat: the page's popups, saved at once into the row «makers» (the page saves it in a moment by its log)
+  function depOpen(i, pre, del) {
+    if (secDirty('makers')) return 'فيه تغييرات مش محفوظة في «إعدادات المبتكرين» — احفظها أو تجاهلها الأول';
+    const before = JSON.parse(JSON.stringify(depRules(C.makers)));
+    const after = (msg) => SETT().save('makers', { depositRules: depRules(C.makers).slice() }).then((r) => { if (!r.ok) { C.makers.depositRules = before; fail(r, 'الحفظ'); } else { K.logEvent('settings.change', 'سياسة العربون = ' + depRules(C.makers).length + ' قاعدة'); K.toast(msg || 'اتحفظ', 'success'); }
+      listsLanded(); if (window.IBPages.current === 'settings') R(); });
+    if (del) depDel(C.makers, i, () => after('اتمسحت القاعدة')); else depEdit(C.makers, i, after, pre);
+    return '';
+  }
+
   // ---------- the activity log (decision 18) ----------
   const ACT_PAGES = [['', 'الصفحة: الكل'], ['auth', 'الدخول'], ['dashboard', 'لوحة التحكم'], ['order', 'الأوردرات'], ['vendor', 'المبتكرين'], ['accounts', 'الحسابات'], ['product', 'المنتجات'], ['cs', 'خدمة العملاء'], ['inventory', 'المخزون'], ['ticket', 'طلبات الفريق'], ['hr', 'الموارد البشرية'], ['mkt', 'التسويق'], ['settings', 'الإعدادات'], ['profile', 'ملفي']];
   const AF = () => (st.act = st.act || { actor: '', prefix: '', from: '', to: '', page: 0, rows: null, more: false, loading: false, key: '' });
@@ -2505,10 +2768,10 @@
 
   // ---------- the company papers (decision 20) ----------
   async function loadDocs() { if (!isAdminMe()) return; const r = await SETT().docs(); if (!r.ok) return; C.docs.splice(0, C.docs.length, ...r.docs.map((d) => ({ id: d.id, name: d.name, type: d.type, no: d.docNo, issued: d.issued || '', expires: d.expires || '', file: d.path.split('/').pop(), size: d.size ? Math.max(1, Math.round(d.size / 1024)) + 'KB' : '—', notes: d.notes, at: String(d.createdAt).slice(0, 10), path: d.path, mime: d.mime }))); if (window.IBPages.current === 'settings') R(); }
-  function editDoc(x) {
+  function editDoc(x, pre) { // pre: what the developer's chat was told (2026-11-29-settings-chat.md decision 18)
     const isNew = !x; let file = null;
     K.form({ title: isNew ? 'رفع ورقة رسمية' : 'تعديل «' + x.name + '»', submitLabel: isNew ? 'احفظ الورقة' : 'احفظ',
-      values: x ? { name: x.name, type: x.type, no: x.no || '', issued: x.issued || '', expires: x.expires || '', notes: x.notes || '', file: x.file } : { name: '', type: 'السجل التجاري', no: '', issued: '', expires: '', notes: '', file: '' },
+      values: x ? { name: x.name, type: x.type, no: x.no || '', issued: x.issued || '', expires: x.expires || '', notes: x.notes || '', file: x.file } : Object.assign({ name: '', type: 'السجل التجاري', no: '', issued: '', expires: '', notes: '', file: '' }, pre && pre.name ? { name: pre.name } : {}, pre && DOC_TYPES.includes(pre.type) ? { type: pre.type } : {}),
       fields: (f, e, set) => [isNew ? (() => { const inp = h('input', { type: 'file', class: 'sr-file', id: 'doc-up', accept: 'application/pdf,image/png,image/jpeg,image/webp', onChange: () => { const fl = inp.files[0]; if (!fl) return; file = fl; if (!f.name) set('name', fl.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ')); set('file', fl.name, true); } });
           return h('div', null, h('label', { class: 'drop' + (e.file ? ' err' : ''), for: 'doc-up', tabindex: '0', role: 'button', 'data-doc-drop': '', onKeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inp.click(); } } }, Icon('upload'), h('b', null, f.file || 'ارفع الملف'), h('small', null, 'PDF أو صورة · لحد 20MB'), inp), e.file ? h('div', { class: 'err-msg', role: 'alert' }, e.file) : null); })() : h('div', { class: 'file-row', 'data-doc-file': '' }, Icon('file', 'sm'), h('b', { dir: 'auto' }, x.file), h('small', { class: 'help' }, x.size)),
         K.field.text('name', 'اسم الملف', f, e, set, { required: true, help: 'الاسم اللي هتدوّر بيه بعدين — مثلًا «السجل التجاري 2027»' }),
@@ -3002,6 +3265,8 @@
     // the developer's chat (docs/superpowers/plans/2026-11-29-settings-chat.md decision 5): the lists it asks from and the popups it opens
     chatReady, chatIntegrations, chatRoles, chatMembers, integrationAct, roleAdd, roleOpen, roleDeleteOpen, memberAct, openWoo,
     // phase 2 (decisions 8–11): the lists, the AI
-    chatLists, chatListItems, chatListBases, listAct, chatAgents, chatKb, chatProviders, chatRouting, chatTemplates, aiAct, aiPage } });
+    chatLists, chatListItems, chatListBases, listAct, chatAgents, chatKb, chatProviders, chatRouting, chatTemplates, aiAct, aiPage,
+    // phase 3 (decisions 13–18): the rest of the settings — their fields, the lists in them, the data sheets, the popups
+    chatSettings, chatSettingItems, chatDataGroups, settingCheck, settingAct, openSection } });
 })();
 

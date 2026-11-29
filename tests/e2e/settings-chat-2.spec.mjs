@@ -100,10 +100,12 @@ test('a quick action: the admin\'s «امسح الإجراء السريع …» 
 test('a quick action of a member\'s own, from his assistant: the page said, the name, «أنا بس» by itself — then «إجراء سريع جديد» filled', async ({ page }) => {
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');
   await send(page, 'ضيف إجراء سريع للأوردرات');
-  // the developer's work: offered to him, or — not one of his assistants — done here
-  const go = lastAns(page).locator('[data-mk-scope-go]');
+  // the developer's work: offered to him, or — not one of his assistants — done here. The answer is drawn first: one or the other
+  // (asked before it is there, neither shows — the slower CI runner answered after the count)
+  const go = lastAns(page).locator('[data-mk-scope-go]'); const card = pg(page).locator('[data-cf="quickAdd"]');
+  await expect(go.or(card).first()).toBeVisible();
   if (await go.count()) await go.click();
-  const card = pg(page).locator('[data-cf="quickAdd"]'); await expect(card.locator('[data-cf-done="page"]')).toContainText('الأوردرات');
+  await expect(card.locator('[data-cf-done="page"]')).toContainText('الأوردرات');
   await card.locator('[data-cf-in]').fill('أوردراتي المتأخرة'); await card.locator('[data-cf-next]').click();
   await expect(card.locator('[data-cf-done="scope"]')).toContainText('أنا بس'); await card.locator('[data-cf-open="quickAdd"]').click();
   const pop = page.locator('.modal', { hasText: 'إجراء سريع جديد' }); await expect(pop).toBeVisible();

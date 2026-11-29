@@ -29,7 +29,9 @@
     // the settings (2026-11-29-settings-chat.md): the developer's work — the admin's settings, step by step in the chat
     ['integration', 'ربط منصة'], ['role', 'دور وصلاحيات'], ['alert', 'تنبيه'],
     // phase 2: «القوائم والحالات», the AI's settings, the quick actions
-    ['list', 'قايمة وحالة'], ['ai', 'إعدادات الذكاء الاصطناعي'], ['quick', 'إجراء سريع']];
+    ['list', 'قايمة وحالة'], ['ai', 'إعدادات الذكاء الاصطناعي'], ['quick', 'إجراء سريع'],
+    // phase 3: the rest of the settings in one element — its section the first step
+    ['setting', 'إعداد']];
   // «رقم مالي» to add: which of the accounts' moves (his answer — the accounts' own popups)
   const MONEY = [['expense', 'مصروف', 'سحب أو إيداع على حسابات الشركة'], ['makerMove', 'حركة على حساب مبتكر', 'عربون / مواصلات / تصحيح رصيد']];
   // «طلب موارد بشرية» to add: which request (the HR page's own popups — to the member's manager)
@@ -92,6 +94,9 @@
       case 'add.quick': return { flow: 'quickAdd' };
       case 'edit.quick': return { flow: 'quick' };
       case 'delete.quick': return { flow: 'quickDelete' };
+      case 'add.setting': return { flow: 'settingAdd' };
+      case 'edit.setting': return { flow: 'setting' };
+      case 'delete.setting': return { flow: 'settingDelete' };
       default: return null;
     }
   }
@@ -102,6 +107,8 @@
 
   const VERB_RE = [['add', /\s(ضيف|ضيفلي|اضيف|اضف|اضافه|سجل|اسجل|add)\s/], ['edit', /\s(عدل|اعدل|عدللي|تعديل|غير|اغير|edit|change)\s/], ['delete', /\s(امسح|مسح|احذف|حذف|اشيل|شيل|delete|remove)\s/]];
   const EL_RE = [['quick', /اجراء(ات)? (ال)?سريع|quick action/], // phase 2 first: «حالات الأوردر» is a list, «قاعدة للمساعد» the AI's
+    // phase 3: a setting by its name, an item of a settings list, the data — before the AI's «قاعدة» («قاعدة العربون»)
+    ['setting', /(قاعده|قواعد) (ال)?عربون|(^|\s)(ال)?(عطله|عطلات)(\s|$)|يوم (ال)?صرف|بدايه (ال)?اسبوع|(تنسيق|نظام) (ال)?(وقت|تاريخ)|(ال)?سحب (ال)?تلقائي|(ال)?تحقق بخطوتين|قفل (ال)?دخول|(ورقه|اوراق) (ال)?رسمي|اسم (ال)?شركه|(ال)?هويه (ال)?بصريه|(^|\s)(ال)?لوجو(\s|$)|خط (ال)?(كلام|عناوين)|(ساعات|ايام) (ال)?(عمل|شغل)|وقت (ال)?عمل (ال)?مخصص|نوع (ال)?اجاز|(ال)?خصم (ال)?وهمي|مده (ال)?تصنيع|(ال)?مرتجع (ال)?سليم|ايام (ال)?تحويل|(^|\s)(تصدير|استيراد|صدر|استورد)(\s|$)|نسخه (ال)?(كامله|احتياطيه)|(امسح|صفر) (كل )?(ال)?(بيانات|داتا)/],
     ['list', /قايمه|قائمه|قوايم|قوائم|(سبب|اسباب) (ال)?(الغاء|مسح|مرتجع|ارتجاع|ايقاف|دخول|شيل|مشكله)|شرك(ه|ات) (ال)?شحن|خام(ه|ات)|ستايل|تاجز|اولوي|(نوع|انواع) (ال)?مصروف|منيو|حالات|حال(ه|ات) جديد|حال(ه|ات) (ال)?(تاكيد|مبتكر|قطعه|عميل|محادثه|طلب|بوست)/],
     ['ai', /مساعد|قاعده|قواعد|سكيل|مزود|مصدر (ال)?ذكاء|مصادر (ال)?ذكاء|موديل|(قالب|قوالب) (ال)?تعليمات|agent|skill|provider/],
     ['sub', /اوردر(ات)? فرعي|فرعيه/], ['order', /اوردر|order/], ['product', /منتج|product/], ['brand', /براند|brand/], ['maker', /مبتكر|maker|vendor/], ['money', /مصروف|فلوس|رقم مالي|حركه ماليه|money/],
@@ -136,8 +143,8 @@
   // the sub-kinds small cards with a line each, and the pick said in one line before «ابدأ»
   const VERB_IC = { add: 'plus', edit: 'edit', delete: 'trash' };
   const EL_IC = { product: 'box', category: 'tag', brand: 'star', lot: 'stock', maker: 'users', order: 'package', sub: 'truck', customer: 'headset', money: 'wallet', member: 'briefcase', hr: 'calendar', design: 'image',
-    integration: 'link', role: 'lock', alert: 'bell', list: 'sheet', ai: 'sparkle', quick: 'zap' };
-  const EL_ORDER = ['product', 'category', 'brand', 'lot', 'maker', 'order', 'sub', 'customer', 'money', 'member', 'hr', 'design', 'integration', 'role', 'alert', 'list', 'ai', 'quick'];
+    integration: 'link', role: 'lock', alert: 'bell', list: 'sheet', ai: 'sparkle', quick: 'zap', setting: 'sliders' };
+  const EL_ORDER = ['product', 'category', 'brand', 'lot', 'maker', 'order', 'sub', 'customer', 'money', 'member', 'hr', 'design', 'integration', 'role', 'alert', 'list', 'ai', 'quick', 'setting'];
   const SUB_IC = { expense: 'wallet', makerMove: 'users', leave: 'calendar', advance: 'wallet', remote: 'home' };
   const shownEls = () => EL_ORDER.map((id) => ELEMENTS.find((e) => e[0] === id)).filter(Boolean).concat(ELEMENTS.filter((e) => !EL_ORDER.includes(e[0])));
   function fields(f, redraw, o) {

@@ -86,6 +86,11 @@
   const QUICK = S('اضغط «إجراءات سريعة» فوق.', () => one('[data-quick]'), { prefer: 'below' });
   const QMANAGE = [QUICK, S('اختار «إدارة الإجراءات السريعة».', item('إدارة الإجراءات السريعة')),
     S('اضغط «⋮» على الإجراء.', () => one('[data-qa-more]'), { any: '[data-qa-more]', lost: 'مفيش إجراءات سريعة تقدر تعدّلها لسه — ضيف واحد الأول.' })];
+  // phase 3 (2026-11-29-settings-chat.md decision 19): «إعداد» — the HR holidays, the inventory's settings, a deposit rule, the danger zone
+  const HRSET = SET('hr', 'الشركة والفريق', 'الموارد البشرية'); const INVSET = SET('inventory', 'التشغيل', 'المخزن'); const MKSET = SET('makers', 'التشغيل', 'إعدادات المبتكرين');
+  const DEP_MENU = '[data-dep-rule]';
+  const depRow = S('اضغط «⋮» على القاعدة اللي عايز تمسحها.', () => { const b = one(DEP_MENU); const tr = b && b.closest('tr'); return tr ? tr.querySelector('button[aria-label^="إجراءات"]') : null; },
+    { any: 'tr button[aria-label^="إجراءات"]', lost: 'مفيش قواعد عربون — ضيف واحدة بـ «إضافة قاعدة».' });
   const rolePick = (text, notAdmin) => S(text, () => { const L = all('[data-role-chip]'); return (notAdmin ? L[1] : L[0]) || null; }, { any: '[data-role-chip], [data-role-level]', hint: notAdmin ? 'أي دور غير «الإدارة»' : 'أي دور' });
   const roleSet = S('اضغط «إعدادات الدور».', () => one('[data-role-levels] button', 'إعدادات الدور'));
 
@@ -186,6 +191,11 @@
     'add.quick': { steps: [QUICK, S('اختار «+ ضيف الصفحة دي».', item('ضيف الصفحة دي')), FILL('سمّيه واختار مين يشوفه واضغط «ضيف».')] },
     'edit.quick': { steps: QMANAGE.concat([S('اختار «تعديل».', item('تعديل')), FILL('عدّل الاسم أو اللينك أو الظهور واضغط «احفظ».')]) },
     'delete.quick': { steps: QMANAGE.concat([S('اختار «امسح».', item('امسح')), FILL('أكّد — الإجراء بيتشال من القايمة والصفحة نفسها مش هتتأثر.')]) },
+    'add.setting': { steps: HRSET.concat([S('اضغط «+ عطلة» — أو «+ نوع إجازة» / «+ وقت عمل مخصص».', () => one('[data-hs-holiday]'), { any: '[data-hs-holiday], [data-hs-leave], [data-hs-sched-add]' }),
+      FILL('اكتب الاسم والتاريخ واضغط «إضافة» — وقواعد العربون من «إعدادات المبتكرين» والأوراق من «الأوراق الرسمية» بنفس الطريقة.')]) },
+    'edit.setting': { steps: INVSET.concat([S('غيّر الإعداد اللي عايزه — مثلًا مفتاح «السحب التلقائي».', () => one('[data-inv-settings] [role="switch"]'), { any: '[data-inv-settings] [role="switch"], [data-inv-settings] input' }),
+      FILL('اضغط «حفظ» فوق — والأقسام التانية بنفس الطريقة: تغيّر وتحفظ.', () => one('[data-set-save]'))]) },
+    'delete.setting': { steps: MKSET.concat([depRow, S('اختار «حذف».', item('حذف')), FILL('أكّد — الأوردرات اللي فوق المبلغ ده هتمشي على القاعدة اللي قبلها، و«امسح كل حاجة» من «البيانات › منطقة الخطر».')]) },
     // the three the teacher adds (Safwat 28 Nov — the guides «go live», with the withdrawal request's approval and refusal and a report)
     'approve.withdraw': { title: 'إزاي أوافق على طلب سحب', steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), rowMenu('اضغط «⋮» على المبتكر اللي عنده طلب سحب.', pendingReq),
       S('اختار «طلب السحب».', item('طلب السحب (')), S('راجع وبعدين اضغط «موافقة على طلب السحب».', () => one('[data-vb-ask]')), FILL('اختار الحساب اللي اتحوّل منه وأكّد — بيتكتب على Dokan.')] },

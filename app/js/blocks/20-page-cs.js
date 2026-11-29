@@ -132,7 +132,7 @@
     const q = st.q.trim().toLowerCase();
     if (q) list = list.filter((c) => (whoName(c) + ' ' + (c.who && c.seg !== 'vendors' && C(c.who) ? C(c.who).phone + ' ' + C(c.who).orderList.map((o) => o[0]).join(' ') : '') + ' ' + c.msgs.map((m) => m.text).join(' ')).toLowerCase().includes(q));
     if (st.sort === 'oldest') list = list.slice().sort((a, b) => (b.status === 'مستنية ردنا' || b.status === 'جديدة' ? b.waiting : -1) - (a.status === 'مستنية ردنا' || a.status === 'جديدة' ? a.waiting : -1));
-    if (st.sort === 'newest') list = list.slice().sort((a, b) => (b.updatedAt > a.updatedAt ? 1 : -1));
+    if (st.sort === 'newest') list = list.slice().sort((a, b) => ((b.lastAt || b.updatedAt) > (a.lastAt || a.updatedAt) ? 1 : -1)); // a comments thread: its last comment's own time (29 Nov)
     if (st.sort === 'priority') list = list.slice().sort((a, b) => score(b) - score(a));
     return list;
   }
@@ -146,13 +146,14 @@
     const pop = U.popover(wrap, btn, (close) => U.DropdownMenu({ options: opts.map(([v, l, content]) => ({ value: v, label: l, content })), value, onSelect: (v) => { close(); onPick(v); } }));
     btn.addEventListener('click', pop.toggle); wrap.append(btn); return wrap;
   }
-  function ConvItem(c) {
+  function ConvItem(c, bulk) {
     const sel = c.id === st.sel[st.seg]; const lvl = CS.slaLevel(c.status, c.waiting);
     const last = [...c.msgs].reverse().find((m) => m.t !== 'event' && m.t !== 'day');
     const preview = last ? last.text : '';
     const stTag = statusOf(c);
     const tag = c.tag ? K.Tag(c.tag[1], c.tag[0]) : lvl === 'late' ? K.Tag('error', 'متأخرة عن الرد') : K.Tag(STATUS_TONE[c.status], LBC('conv', c.status));
-    return h('div', { role: 'option', tabindex: '0', 'aria-selected': String(sel), class: 'cv' + (sel ? ' sel' : '') + (c.unread ? ' unread' : ''), 'data-id': c.id, onClick: () => select(c.id), onKeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); select(c.id); } } },
+    return h('div', { role: 'option', tabindex: '0', 'aria-selected': String(sel), class: 'cv' + (sel ? ' sel' : '') + (c.unread ? ' unread' : '') + (bulk ? ' has-bulk' : ''), 'data-id': c.id, onClick: () => select(c.id), onKeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); select(c.id); } } },
+      bulk ? bulk.box(c.id, whoName(c)) : null,
       U.Avatar(whoName(c)),
       h('span', { class: 'cv-b' },
         h('span', { class: 'cv-r1' }, h('b', { class: 'nm' }, whoName(c)), h('span', { class: 't-small tm' }, c.time)),
@@ -284,18 +285,23 @@
     });
     btn.addEventListener('click', pop.toggle); wrap.append(btn); return wrap;
   }
+  // 29 Nov (Safwat — «الرقم اللي ظاهر علي التعليقات في التابات يبقي التعليقات اللي متردش عليها»; docs/superpowers/plans/2026-11-29-cs-comments.md
+  // decision 3): on the comments the tabs count the threads waiting for our reply («جديدة» / «مستنية ردنا» — a reply from the system
+  // or written on Facebook itself answers one)
+  const waitingC = (c) => c.status === 'جديدة' || c.status === 'مستنية ردنا';
   function ListCol() {
-    const segCount = (s) => S.convs.filter((c) => c.seg === s && c.status !== 'اتحلت').length;
+    const segCount = (s) => S.convs.filter((c) => c.seg === s && (s === 'comments' ? waitingC(c) : c.status !== 'اتحلت')).length;
     const segsEl = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'نوع المحادثات' }, [['customers', 'العملاء'], ['vendors', 'المبتكرين'], ['comments', 'التعليقات']].map(([id, l]) =>
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.seg === id), class: 'seg-b', onClick: () => { st.seg = id; st.plat = 'all'; st.fPost = ''; st.draft = ''; st.mode = 'reply'; R(); } }, l, h('span', { class: 'cnt' }, String(segCount(id))))));
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.seg === id), class: 'seg-b', onClick: () => { st.seg = id; st.plat = 'all'; st.fPost = ''; st.draft = ''; st.mode = 'reply'; R(); } }, l, h('span', { class: 'cnt', 'data-seg-count': id, title: id === 'comments' ? 'تعليقات مستنية ردنا' : null }, String(segCount(id))))));
     const plats = st.seg === 'customers' ? [['all', 'الكل'], ['whatsapp', 'واتساب'], ['messenger', 'ماسنجر'], ['instagram', 'إنستجرام'], ['tiktok', 'تيك توك']] : st.seg === 'comments' ? [['all', 'الكل'], ['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['tiktok', 'تيك توك']] : null;
-    const counts = CS.unreadBy(S.convs.map((c) => ({ seg: c.seg, platform: c.platform, unread: c.unread || (c.status === 'جديدة' || c.status === 'مستنية ردنا' ? 1 : 0) })), st.seg);
+    const counts = CS.unreadBy(S.convs.map((c) => ({ seg: c.seg, platform: c.platform, unread: c.seg === 'comments' ? (waitingC(c) ? 1 : 0) : c.unread || (waitingC(c) ? 1 : 0) })), st.seg);
     const disc = (p) => { const key = p === 'whatsapp' ? 'wa1' : p === 'facebook' ? 'messenger' : p; const ch = S.channels[key]; return !!ch && ch.status !== 'connected'; };
     const ptabs = plats ? h('div', { class: 'ptabs', role: 'tablist', 'aria-label': 'المنصة' }, plats.map(([id, l], i) => h('button', { type: 'button', role: 'tab', class: 'ptab', 'aria-selected': String(st.plat === id), title: 'Alt+' + (i + 1), onClick: () => { st.plat = id; R(); } }, id !== 'all' ? Icon(PL[id][1], 'sm') : null, l, h('span', { class: 'cnt' }, String(counts[id] || 0)), id !== 'all' && disc(id) ? h('i', { class: 'dot-err', 'aria-label': 'المنصة مش مربوطة' }) : null))) : null;
     const q = h('input', { type: 'search', value: st.q, placeholder: st.seg === 'vendors' ? 'ابحث باسم المبتكر أو رقم الأوردر الفرعي' : st.seg === 'comments' ? 'ابحث في التعليقات أو باسم الحساب' : 'ابحث بالاسم أو الرقم أو رقم الأوردر', 'aria-label': 'بحث في المحادثات' });
     q.addEventListener('input', () => { st.q = q.value; const l = document.querySelector('.cs-items'); if (l) l.replaceChildren(...items()); });
     const filt = K.RowMenu([{ label: 'القناة: الكل', run: () => { st.fChannel = ''; R(); } }, { label: 'القناة: واتساب 1', run: () => { st.fChannel = 'whatsapp'; R(); } }, { label: 'القناة: ماسنجر', run: () => { st.fChannel = 'messenger'; R(); } }, { label: 'القناة: إنستجرام', run: () => { st.fChannel = 'instagram'; R(); } }, { label: 'القناة: تيك توك', run: () => { st.fChannel = 'tiktok'; R(); } }], 'فلاتر المحادثات');
-    const items = () => { const l = filtered(); return l.length ? l.map(ConvItem) : [K.Empty(st.view === 'mine' ? 'مفيش محادثات مستنية رد 🎉' : 'مفيش محادثات هنا', st.view === 'mine' ? 'كل محادثاتك اتردّ عليها. جرّب «غير معيّنة» أو «كل المحادثات» لو عايز تساعد زمايلك.' : S.convs.length ? 'غيّر العرض أو المنصة أو البحث.' : 'القنوات لسه ما اتربطتش — ابدأ محادثة من «رسالة جديدة».')]; };
+    const bulk = st.seg === 'comments' ? commentsBulk() : null;
+    const items = () => { const l = filtered(); return l.length ? l.map((c) => ConvItem(c, bulk)) : [K.Empty(st.view === 'mine' ? 'مفيش محادثات مستنية رد 🎉' : 'مفيش محادثات هنا', st.view === 'mine' ? 'كل محادثاتك اتردّ عليها. جرّب «غير معيّنة» أو «كل المحادثات» لو عايز تساعد زمايلك.' : S.convs.length ? 'غيّر العرض أو المنصة أو البحث.' : 'القنوات لسه ما اتربطتش — ابدأ محادثة من «رسالة جديدة».')]; };
     const lst = h('div', { class: 'cs-items', role: 'listbox', 'aria-label': 'المحادثات' }, items());
     lst.addEventListener('keydown', (e) => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); const b = [...lst.querySelectorAll('.cv')]; const i = b.indexOf(document.activeElement); const n = b[e.key === 'ArrowDown' ? Math.min(b.length - 1, i + 1) : Math.max(0, i - 1)]; if (n) n.focus(); });
     const wa1 = S.channels.wa1; const disconnected = !!wa1 && wa1.status !== 'connected' && st.seg === 'customers' && (st.plat === 'all' || st.plat === 'whatsapp');
@@ -303,10 +309,62 @@
       h('div', { class: 'cs-lh' }, segsEl, h('div', { class: 'row-f' }, h('label', { class: 'search grow' }, Icon('search', 'sm'), q), filt),
         h('div', { class: 'row-f' }, viewMenu(() => lst.replaceChildren(...items())), pickMenu('الترتيب', SORTS, st.sort, (v) => { st.sort = v; R(); }, 'sort')),
         st.seg === 'comments' ? PostMenu() : null,
+        bulk ? h('div', { class: 'row-f cs-bulk-h', 'data-cs-bulk': '' }, bulk.head(), h('span', { class: 't-small' }, 'تحديد الكل')) : null,
         st.view !== 'all-open' && st.view !== 'all' ? h('div', { class: 'chips' }, h('span', { class: 'chip', 'data-view-chip': st.view }, (VIEWS.find((x) => x[0] === st.view) || ['', st.view])[1], IconButton({ icon: 'close', label: 'مسح', onClick: () => { st.view = 'all-open'; R(); } }))) : null,
         st.fAgent ? h('div', { class: 'chips' }, h('span', { class: 'chip', 'data-agent-chip': '' }, 'المسؤول: ' + st.fAgent, IconButton({ icon: 'close', label: 'مسح فلتر المسؤول', onClick: () => { st.fAgent = ''; R(); } }))) : null,
         st.fChannel ? h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'القناة: ' + PL[st.fChannel][0], IconButton({ icon: 'close', label: 'مسح فلتر القناة', onClick: () => { st.fChannel = ''; R(); } })), Button({ type: 'text', size: 'sm', label: 'مسح الكل', onClick: () => { st.fChannel = ''; R(); } })) : null),
-      ptabs, disconnected ? h('div', { class: 'cs-disc t-small' }, Icon('alert', 'sm'), 'واتساب 1 مش مربوط — الرسايل الجديدة مش بتوصل', Button({ type: 'text', size: 'sm', label: 'القنوات', onClick: () => { st.tab = 'channels'; R(); } })) : null, lst);
+      ptabs, disconnected ? h('div', { class: 'cs-disc t-small' }, Icon('alert', 'sm'), 'واتساب 1 مش مربوط — الرسايل الجديدة مش بتوصل', Button({ type: 'text', size: 'sm', label: 'القنوات', onClick: () => { st.tab = 'channels'; R(); } })) : null, bulk ? bulk.bar() : null, lst);
+  }
+  // 29 Nov (Safwat — «عايز اعمل ال bulk للكومنتات لو حبيت ابعت رد جماعي او امسح مجموعة كومنتات» → «من الفيسبوك والسيستم»; decision 4):
+  // a ✓ on every comment and «تحديد الكل» (the kit's Bulk), the bar: «رد جماعي» (cs.reply F) · «مسح» (cs.manage F)
+  function commentsBulk() {
+    const reply = can().reply; const manage = can().manage || can().admin;
+    if (!reply && !manage) return null;
+    return K.Bulk({ key: 'cs-comments', ids: filtered().map((c) => c.id), noun: 'تعليق', render: R, actions: [
+      reply ? { id: 'reply', label: 'رد جماعي', icon: 'send', run: (sel, clear) => bulkReply(sel, clear) } : null,
+      manage ? { id: 'delete', label: 'مسح', icon: 'trash', danger: true, run: (sel, clear) => bulkDelete(sel, clear) } : null] });
+  }
+  const pickedConvs = (ids) => ids.map((id) => S.convs.find((c) => c.id === id)).filter((c) => c && c.seg === 'comments');
+  // the bulk reply: one text to every comment picked — a public reply under each, or a private one (a DM) — in the background like
+  // the composer (decision 2 of the send: no loading in sight; the reply shows in each thread at once), one after the other; a toast at the end
+  function bulkReply(ids, clear) {
+    const list = pickedConvs(ids); if (!list.length) return;
+    K.form({ title: 'رد جماعي على ' + list.length + ' تعليق', values: { how: 'public', text: '' }, submitLabel: 'ابعت للكل',
+      fields: (f, e, set) => [
+        K.Radios({ label: 'نوع الرد', options: [{ value: 'public', label: 'رد عام تحت كل تعليق' }, { value: 'private', label: 'رد خاص (رسالة على الخاص)', hint: 'Meta بتسمح برد خاص واحد على كل تعليق' }], value: f.how, onChange: (v) => set('how', v, true) }),
+        K.field.area('text', 'الرد', f, e, set, { required: true, rows: 4, placeholder: f.how === 'private' ? 'اكتب الرسالة اللي هتوصل لكل معلّق على الخاص…' : 'رد عام — من غير بيانات شخصية' }),
+        U.InlineNote({ children: 'نفس الرد هيتبعت لـ ' + list.length + ' تعليق، واحد ورا التاني.' })],
+      validate: (f) => { const t = String(f.text || '').trim(); return !t ? { text: 'اكتب الرد' } : t.length > 4000 ? { text: 'الرد أطول من 4000 حرف' } : {}; },
+      submit: (f) => { clear(); sendBulk(list, String(f.text).trim(), f.how === 'private' ? 'private' : 'public'); } });
+  }
+  function sendBulk(list, text, how) {
+    const live = list.filter((c) => connected(c)); const off = list.length - live.length;
+    quietly(async () => {
+      let ok = 0; let bad = 0;
+      if (how === 'private') { for (const c of live) { const r = await A().commentPrivate(c.id, text); if (r && r.ok) ok += 1; else bad += 1; } }
+      else await Promise.all(live.map((c) => A().send(c.id, text, { queue: 'bulk-comments' }).then(async (r) => {
+        if (!r || !r.ok) { bad += 1; return; }
+        ok += 1; const cur = S.convs.find((x) => x.id === c.id) || c; const next = CS.nextStatus(cur.status, 'out'); if (next !== cur.status) await A().setStatus(c.id, next);
+      })));
+      R();
+      const miss = bad + off;
+      K.toast(miss ? 'اتبعت الرد على ' + ok + ' تعليق، و' + miss + ' مااتبعتوش' : 'اتبعت الرد على ' + ok + ' تعليق', miss ? 'error' : 'success');
+    }).catch(() => {});
+  }
+  // the bulk delete: on Facebook / Instagram and in the system (his answer), with our replies under them — no way back, so it asks
+  function bulkDelete(ids, clear) {
+    const list = pickedConvs(ids); if (!list.length) return;
+    const n = list.reduce((sum, c) => sum + c.msgs.filter((m) => m.t === 'in').length, 0);
+    K.confirm({ title: 'تمسح ' + list.length + ' تعليق؟', text: 'التعليقات دي (' + n + ' تعليق من العملاء) هتتمسح من على فيسبوك وإنستجرام نهائي ومن السيستم، ومعاها ردودنا عليها. مالهاش رجوع.', okLabel: 'امسح', okType: 'danger',
+      onOk: () => {
+        clear(); if (list.some((c) => c.id === st.sel.comments)) st.sel.comments = null;
+        quietly(async () => {
+          const r = await A().commentsDelete(list.map((c) => c.id)); R();
+          if (!r || !r.ok) { done(r); return; }
+          const f = (r.failed || []).length;
+          K.toast(f ? 'اتمسح ' + r.deleted + ' تعليق، و' + f + ' Meta رفضت مسحهم' : 'اتمسح ' + r.deleted + ' تعليق', f ? 'error' : 'success');
+        }).catch(() => {});
+      } });
   }
   function Bubble(m, live) {
     if (m.t === 'day') return h('div', { class: 'day' }, h('span', null, m.text));

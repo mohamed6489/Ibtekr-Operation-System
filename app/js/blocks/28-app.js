@@ -525,7 +525,10 @@
     const res = h('div', { id: 'gq-res', class: 'menu gq-res', 'aria-label': 'نتايج البحث', hidden: true }); // role=listbox only while open (a hidden listbox would still match the dropdown locators)
     const norm = (x) => String(x || '').toLowerCase().replace(/[\s\-+]/g, '').replace(/^ib-?/, '');
     const hit = (needle, ...fields) => fields.some((f) => norm(f).includes(needle));
-    const closeRes = () => { res.hidden = true; res.removeAttribute('role'); q.setAttribute('aria-expanded', 'false'); };
+    // 2026-11-29-search-enter.md: the results' pending repaint (150 ms after a keystroke) is cleared whenever they close — Enter /
+    // Escape / a pick never let it open them again over the page
+    let tmr = null;
+    const closeRes = () => { clearTimeout(tmr); res.hidden = true; res.removeAttribute('role'); q.setAttribute('aria-expanded', 'false'); };
     const toOrders = () => { closeRes(); if (state.page !== 'orders') go('orders'); if (window.OrdersApp) window.OrdersApp.setQuery(q.value); };
     const search = (raw) => {
       const n = norm(raw); if (n.length < 2) return [];
@@ -545,14 +548,13 @@
         : [h('div', { class: 'gq-empty t-small' }, 'مفيش نتايج لـ «' + q.value.trim() + '» — جرّب رقم أوردر أو اسم أو رقم تليفون')]));
       res.hidden = false; res.setAttribute('role', 'listbox'); q.setAttribute('aria-expanded', 'true'); };
     const mark = (i) => { items.forEach((x, j) => x.el && x.el.setAttribute('aria-selected', String(j === i))); act = i; if (items[i] && items[i].el) items[i].el.scrollIntoView({ block: 'nearest' }); };
-    let tmr = null;
     q.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(paint, 150); if (state.page === 'orders' && window.OrdersApp) window.OrdersApp.setQuery(q.value); });
     q.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); mark(Math.min(items.length - 1, act + 1)); }
       else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); mark(Math.max(0, act - 1)); }
       else if (e.key === 'Enter') { e.preventDefault(); if (act > -1 && items[act]) items[act].run(); else toOrders(); }
       else if (e.key === 'Escape') closeRes(); });
-    q.addEventListener('blur', () => setTimeout(closeRes, 150));
+    q.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== q) closeRes(); }, 150)); // back in the box by then = it stays
     q.addEventListener('focus', () => { if (q.value.trim()) paint(); });
     return h('header', { class: 'topbar' },
       h('div', { class: 'gq-wrap' }, h('label', { class: 'search' }, Icon('search', 'sm'), q), res),

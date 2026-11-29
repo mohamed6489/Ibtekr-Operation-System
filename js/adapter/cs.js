@@ -251,26 +251,46 @@
     return v;
   }
   // a note («note»), an event («event») or an outgoing message («out» — queued; the channel sends it from 6.2) on a conversation
-  async function addMessage(convId, kind, text, meta) {
-    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
-    if (!['out', 'note', 'event'].includes(kind)) return { ok: false, reason: 'invalid' };
-    const t = String(text == null ? '' : text).trim(); if (!t || t.length > 4000) return { ok: false, reason: 'invalid' };
+  // tmp: the reply's local row (send) — the server's row takes its place, and a refused row takes it away
+  const drop = (convId, tmp) => { if (!tmp) return; const v = conv(convId); const i = v ? v.msgs.indexOf(tmp) : -1; if (i >= 0) { v.msgs.splice(i, 1); emit({ conv: convId }); } };
+  async function addMessage(convId, kind, text, meta, tmp) {
+    const cl = c(); if (!cl) { drop(convId, tmp); return { ok: false, reason: 'network' }; }
+    if (!['out', 'note', 'event'].includes(kind)) { drop(convId, tmp); return { ok: false, reason: 'invalid' }; }
+    const t = String(text == null ? '' : text).trim(); if (!t || t.length > 4000) { drop(convId, tmp); return { ok: false, reason: 'invalid' }; }
     try {
       const { data: rows, error } = await cl.from('cs_messages').insert({ conversation_id: convId, kind, text: t, meta: meta && typeof meta === 'object' ? meta : {} }).select(MSG_COLS);
-      if (error) return fail(error);
+      if (error) { drop(convId, tmp); return fail(error); }
       const m = toMessage((rows || [])[0] || {}); const v = conv(convId);
-      if (v) { v.msgs.push(m); v.updatedAt = m.at; v.time = timeLabel(ms(m.at)); if (kind === 'out') { v.lastOut = ms(m.at); v.waiting = 0; } }
+      if (v) {
+        const i = tmp ? v.msgs.indexOf(tmp) : -1;
+        if (i >= 0) v.msgs[i] = m; else if (!v.msgs.some((x) => x.id === m.id)) v.msgs.push(m);
+        v.updatedAt = m.at; v.time = timeLabel(ms(m.at)); if (kind === 'out') { v.lastOut = ms(m.at); v.waiting = 0; }
+      }
       if (kind !== 'event') log(kind === 'out' ? 'cs.send' : 'cs.note', (v ? v.seg + ' · ' + v.platform : '') + (meta && meta.tpl ? ' · ' + meta.tpl : ''), 'cs_conversation', convId);
       emit({ conv: convId }); return { ok: true, msg: m };
-    } catch (e) { return { ok: false, reason: 'network' }; }
+    } catch (e) { drop(convId, tmp); return { ok: false, reason: 'network' }; }
   }
-  // an outgoing message: the queued row, then — on a connected Meta channel (6.2) — cs-channel sends it and the row's delivery follows
-  async function send(convId, text, opts) {
-    const r = await addMessage(convId, 'out', text, opts && opts.tpl ? { tpl: opts.tpl } : {});
-    if (!r.ok) return r;
-    const v = conv(convId);
-    if (!v || !metaChannel(v) || !metaConnected(v)) return r;
-    return deliverMeta(r.msg, 'send');
+  // an outgoing message: the queued row, then — on a connected Meta channel (6.2) — cs-channel sends it and the row's delivery follows.
+  // The owner 29 Nov («مجرد ما ادوس ارسال او enter الرسالة تظهر في الشات و التحميل يبقي في الخلفية مشفهوش» —
+  // docs/superpowers/plans/2026-11-29-cs-send.md decision 2): the reply shows in the chat the moment it is sent — a local row until the
+  // server's takes its place — and one conversation's replies go out one after the other, in the order sent (sendQ)
+  const sendQ = {}; let tmpSeq = 0;
+  function send(convId, text, opts) {
+    const t = String(text == null ? '' : text).trim(); const v0 = conv(convId); const at = Date.now();
+    const tmp = v0 && t && t.length <= 4000 ? { id: 'tmp-' + (tmpSeq += 1), convId, t: 'out', text: t, time: clock(at), at: new Date(at).toISOString(), author: nameOf(myUid()), delivery: 'queued', tpl: (opts && opts.tpl) || null, media: null, mediaId: null, attachments: [], pending: true } : null;
+    if (tmp) { v0.msgs.push(tmp); emit({ conv: convId }); }
+    const go = async () => {
+      try {
+        const r = await addMessage(convId, 'out', t, opts && opts.tpl ? { tpl: opts.tpl } : {}, tmp);
+        if (!r.ok) return r;
+        const v = conv(convId);
+        if (!v || !metaChannel(v) || !metaConnected(v)) return r;
+        return await deliverMeta(r.msg, 'send');
+      } catch (e) { drop(convId, tmp); return { ok: false, reason: 'network' }; }
+    };
+    const p = (sendQ[convId] || Promise.resolve()).then(go, go);
+    sendQ[convId] = p;
+    return p;
   }
   const note = (convId, text) => addMessage(convId, 'note', text);
   const event = (convId, text) => addMessage(convId, 'event', text);
@@ -532,7 +552,7 @@
     const r = await invoke({ action, message_id: m.id }, fnOf(cv && cv.channel));
     const v = cv; const row = v && v.msgs.find((x) => x.id === m.id);
     if (r.ok) { if (row) row.delivery = 'sent'; emit({ conv: m.convId }); return { ok: true, msg: row || m, delivery: 'sent' }; }
-    if (row && (r.delivery === 'failed' || r.reason === 'refused')) row.delivery = 'failed';
+    if (row) row.delivery = 'failed'; // refused, or never reached the channel: the chat says it did not go (decision 2 — no label while it goes)
     emit({ conv: m.convId });
     return { ok: false, reason: r.reason === 'refused' || r.reason === 'not_linked' || r.reason === 'not_configured' ? 'invalid' : r.reason, code: r.code, message: refusalText(r), msg: row || m };
   }

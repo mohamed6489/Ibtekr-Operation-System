@@ -92,9 +92,11 @@ test('cs.view = N reads nothing; a failing rpc → error; the agents are the act
 
 test('withDays puts a day row before each new day; timeLabel: today a clock, yesterday «أمس», else the date', () => {
   const { S } = load();
-  const rows = S.withDays([{ at: new Date(NOW - 2 * DAY).toISOString(), t: 'in' }, { at: new Date(NOW - 2 * DAY + 60000).toISOString(), t: 'out' }, { at: new Date(NOW).toISOString(), t: 'in' }], NOW);
+  // the local noon of NOW's day, not NOW: in the last minute before midnight «2 days ago + 1 minute» fell on the next day (an extra day row)
+  const T = new Date(NOW).setHours(12, 0, 0, 0);
+  const rows = S.withDays([{ at: new Date(T - 2 * DAY).toISOString(), t: 'in' }, { at: new Date(T - 2 * DAY + 60000).toISOString(), t: 'out' }, { at: new Date(T).toISOString(), t: 'in' }], T);
   eq(rows.map((r) => r.t), ['day', 'in', 'out', 'day', 'in']); assert.equal(rows[3].text, 'اليوم');
-  assert.equal(S.timeLabel(NOW - DAY, NOW), 'أمس'); assert.match(S.timeLabel(NOW - 40 * DAY, NOW), /^\d{1,2} [^\d ]+$/);
+  assert.equal(S.timeLabel(T - DAY, T), 'أمس'); assert.match(S.timeLabel(T - 40 * DAY, T), /^\d{1,2} [^\d ]+$/);
 });
 
 test('send / note / event insert a message of that kind (out: no delivery of our own — the server queues it); the log carries no text', async () => {
@@ -302,7 +304,10 @@ test('6.2 — send on a connected Meta channel: the queued row then cs-channel s
   assert.equal(cs.ok, true); assert.match(cs.url, /^https:\/\/www\.facebook\.com\//); eq(calls.at(-1), { action: 'connect_start', channel: 'instagram' });
   const st = await S.channelStatus();
   eq([st.linked, st.configured, st.verifyConfigured, st.page.name], [true, true, false, 'Ibtekr Club']);
-  assert.equal(S.data.channels.messenger.last, 'آخر رسالة: ' + S.clock(NOW - 60e3)); // the seeded instant itself, not a fresh Date.now() (a minute boundary between the two failed CI once)
+  // the seeded instant itself, not a fresh Date.now() (a minute boundary between the two failed CI once); in the first minute after
+  // midnight that instant is yesterday's — «أمس», as the adapter says it (CI 1625 / 1626 ran this at 00:00:20 on 29 Nov)
+  const lastAt = NOW - 60e3; const dayOf = (t) => new Date(t).toDateString();
+  assert.equal(S.data.channels.messenger.last, 'آخر رسالة: ' + (dayOf(lastAt) === dayOf(Date.now()) ? S.clock(lastAt) : 'أمس'));
   assert.ok(!JSON.stringify(logs).includes('في الطريق'), 'no text in the log');
   const member = load({ admin: false, responses: { 'fn:cs-channel': () => ({ data: { result: 'ok', url: 'https://www.facebook.com/x' }, error: null }) } });
   await member.S.load();

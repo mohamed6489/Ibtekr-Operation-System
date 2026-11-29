@@ -36,7 +36,11 @@ test('every tour reaches its last screen, step by step, on the admin\'s system',
     dokanWithdrawals: [{ id: 501, woo_vendor_id: 2376, vendor_id: V1, amount: 1200, charge: 0, receivable: 1200, status: 'pending', method: 'bank', requested_at: '2026-10-25 12:00:00', synced_at: '2026-10-27T10:00:00Z' }],
     invLots: [{ id: L1, reason: 'متاح للبيع', status: 'متاح', sku: 'IBT-AR-0999', name: 'سلة كروشيه', vendor_id: V1, loc: 'A', cost: 260, mode: 'أمانة' }],
     invMoves: [{ lot_id: L1, type: 'in', qty: 3, label: 'دخول — للبيع', reason: 'متاح للبيع' }],
-    mktCampaigns: [{ id: 'c0000000-0000-4000-8000-000000000001', name: 'كولكشن الشتا', goal: 'منتج جديد', step: 2, state: { w: { idea: 'كولكشن الشتا' } } }] });
+    mktCampaigns: [{ id: 'c0000000-0000-4000-8000-000000000001', name: 'كولكشن الشتا', goal: 'منتج جديد', step: 2, state: { w: { idea: 'كولكشن الشتا' } } }],
+    // the settings' tours (2026-11-29-settings-chat.md): a linked platform (to pause / unlink) and the alerts' tree with a rule
+    vault: { resend: JSON.stringify({ key: 're_test_key_123456', from: 'alerts@example.test' }) },
+    notifTree: { sections: [{ id: 'e0000000-0000-4000-8000-000000000001', parent_id: null, name: 'الأوردرات', sort: 0 }, { id: 'e0000000-0000-4000-8000-000000000002', parent_id: 'e0000000-0000-4000-8000-000000000001', name: 'متأخرة', sort: 0 }],
+      rules: [{ id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', name: 'أوردرات متأخرة', element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], mode: 'single', conds: [] }] } });
   mock.acc.acc_expenses.push({ id: 90, on_date: day, direction: 'withdraw', category: 'المصروفات', beneficiary: 'إيجار', beneficiary_other: true, amount: 900, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: day + 'T08:00:00Z', voided_at: null });
   await signIn(page);
   const ids = await page.evaluate(() => window.IBTourSteps.ids());

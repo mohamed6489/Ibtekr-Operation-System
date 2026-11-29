@@ -39,3 +39,10 @@ test('every screen a guide names is in app/img/howto (a WebP, not empty) and eve
     }
   }
 });
+
+test('the settings\' guides (2026-11-29-settings-chat.md): a platform\'s link, a role, an alert', () => {
+  const cases = { 'إزاي أربط منصة': 'add.integration', 'ازاي اربط يوتيوب بالسيستم': 'add.integration', 'إزاي أفصل منصة': 'delete.integration', 'ازاي اعدل ربط منصة': 'edit.integration',
+    'إزاي أوقف منصة مؤقتا': 'edit.integration', 'إزاي أضيف دور مخصص': 'add.role', 'ازاي اعدل صلاحيات دور': 'edit.role', 'إزاي أحذف دور': 'delete.role',
+    'إزاي أضيف تنبيه': 'add.alert', 'ازاي اعدل تنبيه': 'edit.alert', 'إزاي أمسح تنبيه': 'delete.alert', 'إزاي أضيف موظف': 'add.member' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(HT.detect(q), id, q);
+});

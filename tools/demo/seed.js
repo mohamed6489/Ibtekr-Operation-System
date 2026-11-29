@@ -141,7 +141,19 @@ export function demoSeed() {
       { kind: 'budget_up', campaign_id: CA, campaign_name: 'Macrame — Retargeting', title: 'زوّد «Macrame — Retargeting» 20%', sub: 'العائد الحقيقي 5.00× · 5 أوردر مؤكد في ووكومرس', pct: 20, data: { daily_budget: 300 } }],
   };
 
-  return { invLots, invMoves, tickets, ticketEvents, ...hr, ...dokan, ...mkt };
+  // ---------------- the settings (2026-11-29-settings-chat.md): one platform linked (a made-up key — its tail only shows), so the cards
+  // have «غيّر المفتاح» / «إيقاف مؤقت» / «فصل»; and the alerts' tree as the live system has it (0157), a rule under each sub-section
+  const vault = { resend: JSON.stringify({ key: 're_demo_0000000000000000', from: 'alerts@example.test' }) };
+  const SEC = (n) => 'e0000000-0000-4000-8000-' + String(n).padStart(12, '0');
+  const rule = (n, section, name, element, type, state, roles, o) => ({ id: SEC(100 + n), section_id: SEC(section), name, element, type, state, at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles, channels: ['bell'], active: true, sort: n, mode: 'single', conds: [], level: null, ...o });
+  const notifTree = {
+    sections: [{ id: SEC(1), parent_id: null, name: 'الأوردرات', sort: 0 }, { id: SEC(2), parent_id: SEC(1), name: 'متأخرة', sort: 0 }, { id: SEC(3), parent_id: SEC(1), name: 'مستنية تأكيد', sort: 1 },
+      { id: SEC(4), parent_id: null, name: 'المبتكرين', sort: 1 }, { id: SEC(5), parent_id: SEC(4), name: 'تأخير المبتكرين', sort: 0 }],
+    rules: [rule(1, 2, 'أوردرات متأخرة', 'orders', 'delay', 'late', ['admin', 'cs']), rule(2, 5, 'مبتكرين متأخرين', 'makers', 'making', 'late', ['admin', 'vendors_followup']),
+      rule(3, 2, 'أوردرات قابلة للتأخير', 'orders', 'delay', 'risk', ['admin'], { active: false })],
+  };
+
+  return { invLots, invMoves, tickets, ticketEvents, ...hr, ...dokan, ...mkt, vault, notifTree };
 }
 
 /** After the stand-in is installed: every product of its mirror gets a picture on its made-up site (https, so every page that shows

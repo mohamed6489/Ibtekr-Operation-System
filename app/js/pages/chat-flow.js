@@ -57,6 +57,85 @@
   const MAKER_PARTS = [['identity', 'بيانات الهوية', 'الاسم والفئات والأسامي التانية والحالة'], ['contact', 'بيانات الاتصال', 'التليفون والإيميل والعنوان والسوشيال'],
     ['terms', 'الاتفاق التجاري', 'مدة التصنيع والعربون والعمولة'], ['bank', 'الحساب البنكي', 'بيانات التحويل — بتتبعت لمتجره على الموقع']];
 
+  // ---- the settings (docs/superpowers/plans/2026-11-29-settings-chat.md — Safwat 28 Nov: «اقوله تعديل ربط المنصات يبتدي يديني الاختيارات
+  // عشان ناخد خطوات سوا او قولتله اضافة دور مخصص او تعديل صلاحيات»): the developer's work, the admin's. The lists come from the settings
+  // page (L.integrations / L.roles / L.members / L.alertTree … — null while they load), the last step opens its own popup over the chat.
+  const INTEG_TABS = [['site', 'الموقع والبيانات', 'الموقع وبوسطة ويوتيوب والإيميل وغيرهم'], ['social', 'التواصل والرسايل', 'ماسنجر وإنستجرام وواتساب'], ['ads', 'الإعلانات', 'ميتا وجوجل وتيك توك'],
+    ['ai', 'الذكاء الاصطناعي و API', 'Claude وChatGPT وGemini وMagnific وغيرهم']];
+  // a platform said → its card and its tab (the server's cards: supabase/functions/_shared/settings-link.js CARDS — a test compares them);
+  // the ad accounts before the pages (an «إعلانات ميتا» is not the Facebook page)
+  const PLATFORMS = [['metaads', 'ads', /(اعلانات|ادز|ads) ?(ميتا|فيسبوك|meta|facebook)|(ميتا|meta|فيسبوك|facebook) ?(ادز|ads|اعلانات)/], ['googleads', 'ads', /(اعلانات|ادز|ads) ?(جوجل|google)|(جوجل|google) ?(ادز|ads|اعلانات)/],
+    ['tiktokads', 'ads', /(اعلانات|ادز|ads) ?(تيك ?توك|tiktok)|(تيك ?توك|tiktok) ?(ادز|ads|اعلانات)/],
+    ['wa', 'social', /واتساب|واتس اب|whatsapp/], ['instagram', 'social', /انستجرام|انستا|instagram/], ['messenger', 'social', /ماسنجر|messenger|فيسبوك|facebook|ميتا|(^|\s)meta(\s|$)/],
+    ['woo', 'site', /ووكومرس|ووكوميرس|woocommerce|(^|\s)woo(\s|$)/], ['bosta', 'site', /بوسطه|bosta/], ['airtable', 'site', /airtable|اير ?تيبل/], ['sheets', 'site', /جوجل شيت|google sheet|(^|\s)sheets(\s|$)|شيتس/],
+    ['paymob', 'site', /باي ?موب|paymob/], ['n8n', 'site', /(^|\s)n8n(\s|$)/], ['resend', 'site', /resend|ريسند|ري سيند/], ['youtube', 'site', /يوتيوب|youtube/], ['serpapi', 'site', /serp ?api|سيرب/],
+    ['github', 'site', /github|جيت ?هب/], ['shopify', 'site', /شوبيفاي|shopify/],
+    ['claude', 'ai', /كلود|claude|anthropic|انثروبيك/], ['openai', 'ai', /openai|اوبن ?اي ?اي|شات ?جي ?بي ?تي|chatgpt|(^|\s)gpt(\s|$)/], ['gemini', 'ai', /جيميني|جيمناي|جيمني|gemini/],
+    ['elevenlabs', 'ai', /eleven ?labs|اليفن ?لابز/], ['higgsfield', 'ai', /higgsfield|هيجز ?فيلد/], ['magnific', 'ai', /magnific|ماجنيفيك|ماجنفيك|ماجنيفك/], ['figma', 'ai', /figma|فيجما/]];
+  const integAll = (L) => (L && L.integrations ? L.integrations() : null);
+  // an action shown in a mode: «ربط» the add ones, «فصل» the delete ones, «تعديل» everything but a delete
+  const modeOk = (mode, a) => (mode === 'add' ? a.mode === 'add' : mode === 'delete' ? a.mode === 'delete' : a.mode !== 'delete');
+  const integOf = (L, id) => { const all = integAll(L); return all ? all.find((p) => p.id === id) || null : null; };
+  const canNew = (mode, tab) => mode !== 'delete' && (tab === 'site' || tab === 'ai'); // «ربط منصة تانية» / «أداة أو سيرفر MCP»
+  function integTabs(mode, L) {
+    const all = integAll(L); if (!all) return INTEG_TABS.slice();
+    return INTEG_TABS.filter(([id]) => canNew(mode, id) || all.some((p) => p.kind === id && p.acts.some((a) => modeOk(mode, a))))
+      .map(([id, label]) => [id, label, all.filter((p) => p.kind === id && p.status === 'متصل').length + ' متصلة من ' + all.filter((p) => p.kind === id).length]);
+  }
+  function integPlatforms(mode, v, L) {
+    const all = integAll(L); if (!all) return null;
+    const out = all.filter((p) => p.kind === v.tab && p.acts.some((a) => modeOk(mode, a))).map((p) => [p.id, p.name, p.status + (p.last ? ' · ' + p.last : '')]);
+    if (canNew(mode, v.tab)) out.push(['new', v.tab === 'ai' ? '+ أداة أو سيرفر MCP' : '+ منصة تانية', 'مش في القايمة — بمفتاح أو لينك']);
+    return out;
+  }
+  const integActs = (mode, v, L) => { const p = integOf(L, v.platform); if (!integAll(L)) return null; return p ? p.acts.filter((a) => modeOk(mode, a)).map((a) => [a.id, a.label, a.hint]) : []; };
+  // what each action opens — said at the end of the steps
+  const INTEG_POP = { key: 'بوب أب الربط بتاعها', test: 'تأكيد «اختبار الاتصال»', pause: 'بوب أب «إيقاف مؤقت»', resume: 'تأكيد «كمّل»', unlink: 'تأكيد الفصل', oauth: 'بوب أب الربط', ads: 'بيانات حساب الإعلانات',
+    bridge: 'ربط حساب الموقع', bridgeOff: 'تأكيد إلغاء ربط حساب الموقع', woo: 'لينك صفحة ربط الموقع', new: '«ربط منصة تانية»' };
+  function integFlow(mode) {
+    return { title: mode === 'add' ? 'ربط منصة' : mode === 'delete' ? 'فصل منصة' : 'تعديل ربط منصة', popup: 'بوب أب الربط في الإعدادات', btn: 'افتحه', icon: 'link',
+      popupOf: (v) => INTEG_POP[v.platform === 'new' ? 'new' : v.act] || 'بوب أب الربط في الإعدادات',
+      steps: [
+        { key: 'tab', label: 'نوع الربط', q: 'الربط ده من أنهي نوع؟', kind: 'choice', options: (v, L) => integTabs(mode, L), resets: ['platform', 'act'] },
+        { key: 'platform', label: 'المنصة', q: mode === 'add' ? 'عايز تربط أنهي منصة؟' : mode === 'delete' ? 'عايز تفصل أنهي منصة؟' : 'أنهي منصة؟', kind: 'choice', wait: 'بنقرا حالة الربط من الإعدادات…',
+          options: (v, L) => integPlatforms(mode, v, L), empty: mode === 'delete' ? 'مفيش منصة مربوطة في النوع ده.' : 'مفيش منصات في النوع ده.', resets: ['act'] },
+        { key: 'act', label: 'المطلوب', q: 'عايز تعمل إيه؟', kind: 'choice', auto: true, when: (v) => v.platform !== 'new', options: (v, L) => integActs(mode, v, L) }],
+      open: (v) => ({ settings: { kind: 'integration', id: v.platform, act: v.platform === 'new' ? 'new' : v.act, tab: v.tab } }) };
+  }
+  // the roles and the members: the settings page's own (L.roles → [{ name, admin, members, levels }], L.members → [{ code, name, role, level, extra, status, self, admin }])
+  const roleAll = (L) => (L && L.roles ? L.roles() : null);
+  const roleOf = (L, name) => { const all = roleAll(L); return all ? all.find((r) => r.name === name) || null : null; };
+  const roleOpts = (L, o) => { const all = roleAll(L); if (!all) return null; const x = o || {};
+    return all.filter((r) => !(x.noAdmin && r.admin) && r.name !== x.not).map((r) => [r.name, r.name, r.admin ? 'كل الصلاحيات' : (r.members || 0) + ' عضو']); };
+  const LEVELS = [['manager', 'المدير', 'مدير'], ['employee', 'الموظف', 'موظف'], ['viewer', 'المشاهد', 'مشاهد']];
+  const levelName = (id) => (LEVELS.find(([x]) => x === id) || LEVELS[1])[2];
+  function roleWhat(v, L) {
+    const r = roleOf(L, v.role); if (!roleAll(L)) return null;
+    return [['info', 'البيانات', 'الاسم والوصف'], r && r.admin ? null : ['perms', 'الصلاحيات', 'مسموح · عرض بس · غير مسموح — لكل مستوى'], ['alerts', 'التنبيهات', 'يستلم · يشوف بس · لا']].filter(Boolean);
+  }
+  const levelOpts = (v, L) => { const r = roleOf(L, v.role); return LEVELS.map(([id, label]) => [id, 'صلاحيات ' + label, r && r.levels ? (r.levels[id] || 0) + ' عضو' : '']); };
+  const memberAll = (L) => (L && L.members ? L.members() : null);
+  const memberOf = (L, code) => { const all = memberAll(L); return all ? all.find((m) => m.code === code) || null : null; };
+  const memberOpts = (L) => { const all = memberAll(L); return all ? all.map((m) => [m.code, m.name, m.role + (m.status === 'suspended' ? ' · موقوف' : '')]) : null; };
+  function memberWhat(v, L) {
+    const m = memberOf(L, v.member); if (!memberAll(L)) return null; if (!m) return [];
+    const off = m.status === 'suspended';
+    return [['role', 'الدور الأساسي', 'دلوقتي: ' + m.role], m.admin ? null : ['extra', 'الأدوار الإضافية', m.extra ? m.extra + ' دور إضافي' : 'مالوش أدوار إضافية'], m.admin ? null : ['level', 'المستوى', 'دلوقتي: ' + levelName(m.level)],
+      ['perms', 'صلاحيات مخصصة', 'تجاوز لصلاحية بعينها للعضو ده بس'], ['alerts', 'تنبيهات مخصصة', 'يستلم أو مايستلمش تنبيه بعينه'], ['chans', 'قنوات خدمة العملاء', 'القنوات اللي بيرد منها'],
+      m.self ? null : [off ? 'activate' : 'suspend', off ? 'إعادة تفعيل' : 'إيقاف العضو', off ? 'يرجع يدخل بدوره وصلاحياته' : 'الدخول بيتقفل فورًا — بياناته وسجله بيفضلوا'],
+      m.self ? null : ['delete', 'حذف العضو نهائي', 'لعضو ماعملش أي حاجة في السيستم بس']].filter(Boolean);
+  }
+  const ACCESS_POP = { info: '«إعدادات الدور» على «البيانات»', perms: '«إعدادات الدور» على «الصلاحيات»', alerts: '«إعدادات الدور» على «التنبيهات»' };
+  const MEMBER_POP = { role: 'تأكيد الدور الجديد', level: 'تأكيد المستوى الجديد', extra: '«الأدوار الإضافية»', perms: '«صلاحيات مخصصة»', alerts: '«تنبيهات مخصصة»', chans: '«قنوات خدمة العملاء»',
+    suspend: '«إيقاف عضو» بالسبب', activate: 'تأكيد إعادة التفعيل', delete: 'تأكيد «حذف العضو نهائي»' };
+  // the alerts: the tree «الإعدادات › التنبيهات» (L.alertTree → { mains: [{ id, name, subs: [{ id, name, rules }] }] }) and its catalogue
+  const alertTree = (L) => (L && L.alertTree ? L.alertTree() : null);
+  const alertMains = (L) => { const t = alertTree(L); return t ? t.mains.map((m) => [String(m.id), m.name, m.subs.length + ' قسم فرعي']) : null; };
+  const alertSubs = (v, L) => { const t = alertTree(L); if (!t) return null; const m = t.mains.find((x) => String(x.id) === String(v.main)); return m ? m.subs.map((s) => [String(s.id), s.name, s.rules.length + ' تنبيه']) : []; };
+  const alertRules = (L) => { const t = alertTree(L); if (!t) return null;
+    return t.mains.flatMap((m) => m.subs.flatMap((s) => s.rules.map((r) => [String(r.id), r.name, m.name + ' › ' + s.name + (r.active === false ? ' · متوقف' : '')]))); };
+  const ruleOf = (L, id) => { const t = alertTree(L); if (!t) return null; for (const m of t.mains) for (const s of m.subs) { const r = s.rules.find((x) => String(x.id) === String(id)); if (r) return r; } return null; };
+
   // each step: key · label (its answered line) · q (the question) · kind: choice | text | number | maker | product · optional · when(values) · the values' checks
   const FLOWS = {
     expense: { title: 'مصروف جديد', popup: '«سحب / إيداع» بتاع الحسابات', btn: 'افتح «سحب / إيداع»', icon: 'wallet', steps: [
@@ -120,6 +199,56 @@
       { key: 'vendor', label: 'المبتكر', q: 'أنهي مبتكر؟', kind: 'maker' },
       { key: 'what', label: 'الجزء', q: 'عايز تعدّل إيه؟', kind: 'choice', options: (v, L) => MAKER_PARTS.filter(([k]) => !L.makerMay || L.makerMay(k)) }],
       open: (v) => ({ form: 'vendor_edit', values: { vendor: v.vendor, what: v.what } }) },
+    // the settings (2026-11-29-settings-chat.md, phase 1): a platform's link, a role and its permissions, a member's access, an alert
+    integrationAdd: integFlow('add'), integration: integFlow('edit'), integrationOff: integFlow('delete'),
+    roleAdd: { title: 'دور جديد', popup: '«دور مخصص» في الإعدادات', btn: 'افتح «دور مخصص»', icon: 'lock', steps: [
+      { key: 'name', label: 'الاسم', q: 'اسم الدور الجديد؟', kind: 'text', max: 40, hint: 'مثلًا: المخزن',
+        check: (x, L) => { const all = roleAll(L); return all && all.some((r) => norm(r.name) === norm(x)) ? 'فيه دور بالاسم ده — اختار اسم تاني' : ''; } },
+      { key: 'base', label: 'يبدأ من', q: 'يبدأ بصلاحيات وتنبيهات أنهي دور؟', kind: 'choice', wait: 'بنحمّل الأدوار…', options: (v, L) => roleOpts(L, { noAdmin: true }),
+        note: 'بينسخ صلاحياته وتنبيهاته — وبعد ما الدور يتعمل بفتحلك صلاحياته تعدّلها.' },
+      { key: 'desc', label: 'الوصف', q: 'وصف قصير للدور؟', kind: 'text', optional: true, max: 120, hint: 'مثلًا: استلام القطع وتجميع الأوردرات' }],
+      open: (v) => ({ settings: { kind: 'roleAdd', name: v.name, base: v.base, desc: v.desc || '' } }) },
+    access: { title: 'تعديل دور أو صلاحيات', popup: 'بوب أب الإعدادات', btn: 'افتحه', icon: 'lock',
+      popupOf: (v) => (v.of === 'role' ? ACCESS_POP[v.what] : MEMBER_POP[v.what]) || 'بوب أب الإعدادات', steps: [
+        { key: 'of', label: 'التعديل على', q: 'عايز تعدّل دور ولا عضو؟', kind: 'choice', resets: ['what', 'level', 'newRole', 'newLevel'],
+          options: () => [['role', 'دور', 'بياناته وصلاحيات مستوياته وتنبيهاته'], ['member', 'عضو', 'دوره ومستواه وصلاحياته وحالته']] },
+        { key: 'role', label: 'الدور', q: 'أنهي دور؟', kind: 'choice', fuzzy: true, wait: 'بنحمّل الأدوار…', when: (v) => v.of === 'role', options: (v, L) => roleOpts(L), resets: ['what', 'level'] },
+        { key: 'member', label: 'العضو', q: 'أنهي عضو؟', kind: 'select', fuzzy: true, wait: 'بنحمّل الأعضاء…', ph: 'اختار العضو — اكتب أول حروف اسمه', when: (v) => v.of === 'member', options: (v, L) => memberOpts(L),
+          resets: ['what', 'newRole', 'newLevel'] },
+        { key: 'what', label: 'المطلوب', q: 'عايز تعدّل إيه؟', kind: 'choice', options: (v, L) => (v.of === 'role' ? roleWhat(v, L) : memberWhat(v, L)), resets: ['level', 'newRole', 'newLevel'] },
+        { key: 'level', label: 'المستوى', q: 'صلاحيات أنهي مستوى في الدور ده؟', kind: 'choice', when: (v) => v.of === 'role' && v.what === 'perms', options: (v, L) => levelOpts(v, L),
+          note: 'كل دور ليه تلات مستويات — والدور الإضافي للعضو بيتحسب بصلاحيات «الموظف».' },
+        { key: 'newRole', label: 'الدور الجديد', q: 'الدور الجديد؟', kind: 'choice', when: (v) => v.of === 'member' && v.what === 'role', fuzzy: true,
+          options: (v, L) => { const m = memberOf(L, v.member); return roleOpts(L, { not: m ? m.role : '' }); } },
+        { key: 'newLevel', label: 'المستوى الجديد', q: 'المستوى الجديد؟', kind: 'choice', when: (v) => v.of === 'member' && v.what === 'level',
+          options: (v, L) => { const m = memberOf(L, v.member); return LEVELS.filter(([id]) => !m || id !== (m.level || 'employee')).map(([id, , short]) => [id, short, '']); } }],
+      open: (v) => (v.of === 'role' ? { settings: { kind: 'role', role: v.role, tab: v.what, level: v.level || '' } }
+        : { settings: { kind: 'member', member: v.member, act: v.what, role: v.newRole || '', level: v.newLevel || '' } }) },
+    roleDelete: { title: 'حذف دور', popup: '«حذف دور» بتأكيده', btn: 'افتح «حذف دور»', icon: 'trash', steps: [
+      { key: 'role', label: 'الدور', q: 'أنهي دور عايز تحذفه؟', kind: 'choice', fuzzy: true, wait: 'بنحمّل الأدوار…', options: (v, L) => roleOpts(L, { noAdmin: true }),
+        note: 'الحذف نهائي — البوب أب هيسألك أعضاءه يروحوا لأنهي دور، ومحتاج «فاهم إن حذف الدور نهائي».' }],
+      open: (v) => ({ settings: { kind: 'roleDelete', role: v.role } }) },
+    alertAdd: { title: 'تنبيه جديد', popup: '«إضافة تنبيه» في الإعدادات', btn: 'افتح «إضافة تنبيه»', icon: 'bell', steps: [
+      { key: 'main', label: 'القسم', q: 'التنبيه في أنهي قسم رئيسي؟', kind: 'choice', fuzzy: true, wait: 'بنحمّل أقسام التنبيهات…', options: (v, L) => alertMains(L), resets: ['sub', 'element', 'type', 'state'],
+        empty: 'مفيش أقسام تنبيهات لسه — اعمل قسم من «الإعدادات › التنبيهات» الأول.',
+        note: 'نفس تقسيمة الجرس — كل قسم رئيسي مجموعة، وأقسامه الفرعية فلاترها.' },
+      { key: 'sub', label: 'القسم الفرعي', q: 'وأنهي قسم فرعي؟', kind: 'choice', options: (v, L) => alertSubs(v, L), resets: ['element', 'type', 'state'],
+        empty: 'القسم ده مالوش أقسام فرعية — ضيف واحد من «الإعدادات › التنبيهات» الأول.' },
+      { key: 'element', label: 'العنصر', q: 'التنبيه على إيه؟', kind: 'choice', options: (v, L) => (L.alertEls ? L.alertEls(v.sub) : []), resets: ['type', 'state'] },
+      { key: 'type', label: 'نوع التنبيه', q: 'نوع التنبيه؟', kind: 'choice', options: (v, L) => (L.alertTypes ? L.alertTypes(v.element) : []), resets: ['state'] },
+      { key: 'state', label: 'الوضع', q: 'إمتى يتبعت؟', kind: 'choice', options: (v, L) => (L.alertStates ? L.alertStates(v.element, v.type) : []) },
+      { key: 'name', label: 'الاسم', q: 'اسم التنبيه؟', kind: 'text', optional: true, max: 80, hint: 'فاضي = اسم الوضع' }],
+      open: (v) => ({ settings: { kind: 'alertAdd', sub: v.sub, pre: { name: v.name || '', element: v.element, type: v.type, state: v.state } } }) },
+    alertEdit: { title: 'تعديل تنبيه', popup: 'بوب أب التنبيه', btn: 'افتحه', icon: 'bell', popupOf: (v) => (v.what === 'toggle' ? 'تأكيد الإيقاف / التشغيل' : '«تعديل التنبيه»'), steps: [
+      { key: 'rule', label: 'التنبيه', q: 'أنهي تنبيه؟', kind: 'select', fuzzy: true, wait: 'بنحمّل التنبيهات…', ph: 'اختار التنبيه — اكتب أول حروف اسمه', options: (v, L) => alertRules(L), resets: ['what'],
+        empty: 'مفيش تنبيهات لسه — اعمل واحد بـ «ضيف تنبيه».' },
+      { key: 'what', label: 'المطلوب', q: 'عايز تعدّل إيه؟', kind: 'choice', options: (v, L) => { const r = ruleOf(L, v.rule); const off = !!r && r.active === false;
+        return [['edit', 'التفاصيل', 'العنصر والوقت والظهور والمستلم والقالب'], ['toggle', off ? 'تشغيل التنبيه' : 'إيقاف التنبيه', off ? 'يرجع يظهر في الجرس' : 'مايظهرش في الجرس لحد ما تشغّله تاني']]; } }],
+      open: (v) => ({ settings: { kind: 'alert', rule: v.rule, act: v.what } }) },
+    alertDelete: { title: 'حذف تنبيه', popup: 'تأكيد حذف التنبيه', btn: 'افتح التأكيد', icon: 'trash', steps: [
+      { key: 'rule', label: 'التنبيه', q: 'أنهي تنبيه عايز تحذفه؟', kind: 'select', fuzzy: true, wait: 'بنحمّل التنبيهات…', ph: 'اختار التنبيه — اكتب أول حروف اسمه', options: (v, L) => alertRules(L),
+        empty: 'مفيش تنبيهات لسه.' }],
+      open: (v) => ({ settings: { kind: 'alertDelete', rule: v.rule } }) },
   };
 
   // ---- the ask: an add / edit / delete of one of the flows, with what it already carries. An ask that says more than the steps
@@ -192,6 +321,68 @@
     return { id: 'makerMove', pre: { want } };
   }
 
+  // ---- the settings asked in words (2026-11-29-settings-chat.md): a platform's link, a role or a member's access, an alert — what was
+  // said (the platform, the action, a role's or a member's name, an alert's) is picked when its step comes; more words than the steps know
+  // = the assistant reads it whole
+  const S_ADD = /\s(ضيف|ضيفلي|اضف|اضيف|اضافه|اعمل|اعملي|اعمللي|انشئ|جديد|جديده|add|create|new)\s/;
+  const S_EDIT = /\s(عدل|اعدل|عدللي|تعدل|تعديل|غير|اغير|غيرلي|تغيير|حدث|احدث|تحديث|edit|change|update|modify)\s/;
+  const S_DEL = /\s(امسح|امسحلي|مسح|احذف|احذفلي|حذف|شيل|delete|remove)\s/;
+  const S_CONN = /\s(اربط|اربطلي|اربطه|وصل|connect|link)\s/;
+  const S_OFF = /\s(افصل|افصله|افصلي|فصل|unlink|disconnect)\s|الغي (ال)?ربط|الغاء (ال)?ربط/;
+  const S_PAUSE = /\s(وقف|اوقف|وقفه|ايقاف|pause)\s/; const S_RESUME = /\s(كمل|شغل|رجع|resume)\s/; const S_TEST = /\s(اختبر|اختبار|جرب|test)\s/;
+  const S_KEY = /\s(ال)?(مفتاح|مفاتيح|key|token|توكن)\s/;
+  const INTEG_W = /\s(ال)?(ربط|منصه|منصات|مفتاح|مفاتيح|api|توكن|token|integration|integrations)\s/;
+  const INTEG_STRONG = /\s(ال)?(منصه|منصات|مفتاح|مفاتيح|api|توكن|token|integration|integrations)\s/;
+  const ROLE_W = /\s(ال)?(دور|ادوار|صلاحيه|صلاحيات|صلاحياته|role|roles|permission|permissions)\s/; const PERM_W = /\s(ال)?(صلاحيه|صلاحيات|صلاحياته|permission|permissions)\s/;
+  const LEVEL_W = /\s(ال)?(مستوي|مستواه|level)\s/; const ALERT_W = /\s(ال)?(تنبيه|تنبيهات|اشعار|اشعارات|alert|alerts|notification|notifications)\s/;
+  const MEMBER_W = /\s(ال)?(عضو|اعضاء|موظف|member)\s/;
+  const SET_W = /^(ل|لل|ال)?(ربط|منصه|منصات|مفتاح|مفاتيح|api|توكن|token|دور|ادوار|صلاحيه|صلاحيات|صلاحياته|مستوي|مستواه|تنبيه|تنبيهات|اشعار|اشعارات|عضو|موظف|مخصص|مخصوص|مؤقت|مؤقتا|نهائي|خالص|تاني|اربط|اربطلي|اربطه|وصل|افصل|افصله|فصل|الغي|الغاء|وقف|اوقف|ايقاف|كمل|شغل|رجع|اختبر|اختبار|جرب|اتصال|الاتصال|اسمه|اسمها|باسم|اعدل|تعدل|اغير|احدث|انشئ|role|alert|member|level|key|connect|link|unlink|disconnect|pause|resume|test)$/;
+  const known = (w) => SET_W.test(w) || isVerb(w);
+  // a name said, among the system's: the same name, else the one name that holds it (a word or the whole)
+  function nameIn(said, names) {
+    const list = (names || []).map(String).filter(Boolean); const n0 = norm(said).replace(/^(لل|ل)(?=\S{3})/, ''); if (!n0 || !list.length) return '';
+    const bare = (x) => norm(x).replace(/^ال/, ''); const exact = list.find((x) => norm(x) === n0 || bare(x) === n0.replace(/^ال/, '')); if (exact) return exact;
+    const near = list.filter((x) => n0.length >= 3 && (norm(x).includes(n0) || bare(x).includes(n0.replace(/^ال/, '')))); return near.length === 1 ? near[0] : '';
+  }
+  function settingsAsk(raw, t, p, c) {
+    if (['order', 'expense', 'request', 'post', 'product', 'maker'].some((k) => N[k].test(p))) return null; // another element's ask
+    const add = S_ADD.test(p); const edit = S_EDIT.test(p); const del = S_DEL.test(p);
+    const plat = PLATFORMS.find(([, , re]) => re.test(t)) || null;
+    if ((plat || INTEG_W.test(p)) && !ROLE_W.test(p) && !ALERT_W.test(p)) {
+      const strong = INTEG_STRONG.test(p) || /ربط (ال)?منص/.test(t); if (!plat && !strong) return null; // «ربط» alone is not a platform's
+      const off = S_OFF.test(p); const act = off ? 'unlink' : S_RESUME.test(p) && plat ? 'resume' : S_PAUSE.test(p) ? 'pause' : S_TEST.test(p) ? 'test' : S_KEY.test(p) && (edit || add) ? 'key' : '';
+      const conn = S_CONN.test(p);
+      if (!off && !act && !conn && !((add || edit || del) && (strong || INTEG_W.test(p)))) return null; // a platform named in passing («بيك أب بوسطة»)
+      if (rest(t, (w) => known(w) || (!!plat && plat[2].test(w))).length > 2) return null;
+      const id = off || (del && !act) ? 'integrationOff' : act ? 'integration' : conn || (add && !edit) ? 'integrationAdd' : 'integration';
+      const want = {}; if (plat) { want.tab = plat[1]; want.platform = plat[0]; } if (act && act !== 'unlink') want.act = act;
+      return { id, pre: { want } };
+    }
+    if (ALERT_W.test(p)) {
+      if (MEMBER_W.test(p) || ROLE_W.test(p)) return null; // a member's own alerts / a role's: from their popups
+      const said = asSaid(raw, t, rest(t, known)); if (words(norm(said)).length > 5) return null;
+      if (del) return { id: 'alertDelete', pre: said ? { want: { rule: said } } : {} };
+      const tog = S_PAUSE.test(p) || S_RESUME.test(p);
+      if (edit || tog) { const want = {}; if (said) want.rule = said; if (tog) want.what = 'toggle'; return { id: 'alertEdit', pre: { want } }; }
+      if (add) return { id: 'alertAdd', pre: said ? { name: said.replace(/^لل(?=\S{2})/, 'ال').replace(/^ل(?=[^ا]\S{2})/, '').slice(0, 80) } : {} }; // «للأوردرات …» = «الأوردرات …»
+      return null;
+    }
+    if (ROLE_W.test(p) || LEVEL_W.test(p)) {
+      const left = rest(t, known); const said = asSaid(raw, t, left); if (left.length > 4) return null;
+      // a name said: a role's, else a member's (a word of it — «أحمد»), and a second role named for the member («لمشاهد»)
+      const roleHit = nameIn(said, c.roles); const memHit = roleHit ? '' : nameIn(said, c.members) || left.map((w) => nameIn(w, c.members)).find(Boolean) || '';
+      const toRole = memHit ? left.map((w) => nameIn(w, c.roles)).find(Boolean) || '' : '';
+      if (add && !edit && !del && ROLE_W.test(p) && !PERM_W.test(p) && !memHit) return { id: 'roleAdd', pre: said && !roleHit && left.length <= 3 ? { name: said.slice(0, 40) } : {} };
+      if (del && !memHit && !MEMBER_W.test(p)) return { id: 'roleDelete', pre: { want: roleHit ? { role: roleHit } : said ? { role: said } : {} } };
+      if (!edit && !PERM_W.test(p)) return null;
+      const want = {};
+      if (memHit || MEMBER_W.test(p)) { want.of = 'member'; if (memHit) want.member = memHit; const what = LEVEL_W.test(p) ? 'level' : PERM_W.test(p) ? 'perms' : /\s(ال)?(دور|role)\s/.test(p) ? 'role' : ''; if (what) want.what = what; if (what === 'role' && toRole) want.newRole = toRole; }
+      else if (roleHit || said || /\s(ال)?(دور|ادوار|role|roles)\s/.test(p)) { want.of = 'role'; if (roleHit || said) want.role = roleHit || said; if (PERM_W.test(p)) want.what = 'perms'; }
+      return { id: 'access', pre: { want } };
+    }
+    return null;
+  }
+
   function detect(text, ctx) {
     const c = ctx || {}; const raw = String(text == null ? '' : text).trim(); const t = norm(raw); if (!t) return null;
     const p = pad(t); if (words(t).length > 14) return null;
@@ -199,6 +390,7 @@
     const mm = makerMoney(raw, t, p); if (mm) return mm; // before the reads: «تصحيح رصيد المبتكر» is an edit, not his balance asked
     const me = makerEdit(raw, t, p); if (me) return me; // before the reads too: «عدّل الحساب البنكي للمبتكر» is his bank, not an account read
     if (READ.test(p)) return null;
+    const se = settingsAsk(raw, t, p, c); if (se) return se; // the settings (2026-11-29-settings-chat.md): the developer's work
     const add = ADD.test(p); const edit = EDIT.test(p); const del = DEL.test(p); const num = /(^|\s)\d[\d,]*(\.\d+)?(\s|$)/.test(t);
     // a team request — not «طلب سحب» (a maker's withdrawal) nor a request read
     if (N.request.test(p) && add && !/\sسحب\s/.test(p)) {
@@ -257,7 +449,8 @@
     return live(st).find((s) => st.values[s.key] == null && !st.skipped[s.key]) || null;
   }
   const digitsOf = (x) => String(x == null ? '' : x).replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/[^\d]/g, '');
-  function answer(st, key, value) {
+  // `L` (the page's lists) lets a word be checked against the system before the popup (a role's name taken — 2026-11-29-settings-chat.md)
+  function answer(st, key, value, L) {
     const s = FLOWS[st.id].steps.find((x) => x.key === key); if (!s) return 'invalid';
     if (s.kind === 'number') { const n = Number(String(value == null ? '' : value).replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/[,٬\s]/g, ''));
       if (!Number.isFinite(n) || n <= 0) return 'اكتب رقم أكبر من صفر'; if (n > 10000000) return 'الرقم كبير أوي'; st.values[key] = String(Math.round(n * 100) / 100); }
@@ -265,9 +458,12 @@
       if (s.digits) { x = digitsOf(x); if (!x || x.length < 2 || x.length > 12) return 'اكتب الرقم (أرقام بس)'; }
       if (s.phone) { x = x.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/[\s-]/g, ''); if (!/^\+?\d{8,15}$/.test(x)) return 'الرقم مش مظبوط'; }
       if (s.email) { x = x.toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) return 'الإيميل مش مظبوط'; }
-      if (!x) return 'اكتب حاجة'; st.values[key] = x.slice(0, s.max || 200); }
-    else if (s.kind === 'choice') { if (value == null || value === '') return 'اختار'; st.values[key] = String(value); }
+      if (!x) return 'اكتب حاجة'; x = x.slice(0, s.max || 200);
+      if (s.check && L) { const e = s.check(x, L); if (e) return e; }
+      st.values[key] = x; }
+    else if (s.kind === 'choice' || s.kind === 'select') { if (value == null || value === '') return 'اختار'; st.values[key] = String(value); }
     else st.values[key] = value; // maker (a name) · product ({ id, name, sku, … })
+    if (st.autoK) delete st.autoK[key]; // picked by the member now (the one-option step picks itself again below)
     delete st.skipped[key]; st.err = ''; st.draft = '';
     for (const k of s.resets || []) { delete st.values[k]; delete st.skipped[k]; } // the steps that hang on this answer are asked again
     // a step that no longer applies after this answer drops its value («غيّر» the type of a request)
@@ -278,7 +474,7 @@
   function back(st, key) { delete st.values[key]; delete st.skipped[key]; st.err = ''; st.draft = ''; st.phase = 'ask'; st.done = false; }
   function shown(st, s, lists) {
     const v = st.values[s.key]; if (v == null) return 'تخطّيت';
-    if (s.kind === 'choice') { const o = (s.options(st.values, lists || {}) || []).find((x) => String(x[0]) === String(v)); return o ? o[1] : String(v); }
+    if (s.kind === 'choice' || s.kind === 'select') { const o = (s.options(st.values, lists || {}) || []).find((x) => String(x[0]) === String(v)); return o ? o[1] : String(v); }
     if (s.kind === 'product') return (v.name || '') + (v.sku ? ' · ' + v.sku : '');
     return String(v) + (s.unit ? ' ' + s.unit : '');
   }
@@ -293,16 +489,34 @@
     // a maker said («عدّل تليفون Art Craft»): picked once the makers are there, when one name is it (else the step asks)
     // what was said, picked when its step comes — a choice («السعر», decision 7's «تقفيل حساب») or a maker named («عدّل تليفون Art Craft»):
     // a choice before the maker and a choice after it are both picked in the same draw
-    const pickSaid = () => { const said = s && s.kind === 'choice' && st.want ? st.want[s.key] : undefined;
-      if (said != null) { delete st.want[s.key]; if ((s.options(st.values, L) || []).some((x) => String(x[0]) === String(said))) { answer(st, s.key, said); s = current(st); } } };
-    pickSaid();
-    const named = s && s.kind === 'maker' && st.want ? st.want[s.key] : undefined;
-    if (named != null) { const names = (L.makers ? L.makers() : []) || [];
-      if (names.length) { delete st.want[s.key]; const n0 = norm(named); const near = names.filter((n) => norm(n).includes(n0)); const hit = names.find((n) => norm(n) === n0) || (near.length === 1 ? near[0] : null);
-        if (hit) { answer(st, s.key, hit); s = current(st); } } }
-    pickSaid();
+    // a list still loading (null — the settings' platforms, roles, alerts) keeps what was said for when it lands; a name said for a choice of
+    // the system's (`fuzzy` — a role, a member, an alert: «عدّل صلاحيات دور العمليات») is the same label, else the one label that holds it
+    const fuzzyHit = (list, said) => { const n0 = norm(said).replace(/^ال/, ''); if (!n0) return null; const lab = (x) => norm(x[1]).replace(/^ال/, '');
+      const exact = list.find((x) => lab(x) === n0); if (exact) return exact;
+      const near = list.filter((x) => n0.length >= 2 && (lab(x).includes(n0) || n0.includes(lab(x)))); return near.length === 1 ? near[0] : null; };
+    const pickSaid = () => {
+      if (!s || (s.kind !== 'choice' && s.kind !== 'select') || !st.want || st.want[s.key] == null) return false;
+      const list = s.options(st.values, L); if (list === null) return false;
+      const said = st.want[s.key]; delete st.want[s.key];
+      const hit = (list || []).find((x) => String(x[0]) === String(said)) || (s.fuzzy ? fuzzyHit(list || [], said) : null);
+      if (!hit) return false; answer(st, s.key, hit[0], L); s = current(st); return true;
+    };
+    const pickMaker = () => {
+      const named = s && s.kind === 'maker' && st.want ? st.want[s.key] : undefined; if (named == null) return false;
+      const names = (L.makers ? L.makers() : []) || []; if (!names.length) return false;
+      delete st.want[s.key]; const n0 = norm(named); const near = names.filter((n) => norm(n).includes(n0)); const hit = names.find((n) => norm(n) === n0) || (near.length === 1 ? near[0] : null);
+      if (!hit) return false; answer(st, s.key, hit); s = current(st); return true;
+    };
+    // a step with one option only (`auto` — the one action a platform has in «فصل»): picked by itself, its line with no «غيّر» (the step
+    // above it is the one to change)
+    const pickOne = () => {
+      if (!s || !s.auto || (s.kind !== 'choice' && s.kind !== 'select') || (st.want && st.want[s.key] != null)) return false;
+      const list = s.options(st.values, L); if (!list || list.length !== 1) return false;
+      answer(st, s.key, list[0][0], L); (st.autoK = st.autoK || {})[s.key] = true; s = current(st); return true;
+    };
+    for (let i = 0; i < 12 && (pickSaid() || pickMaker() || pickOne()); i += 1) { /* what was said, one step after the other */ }
     const line = (x) => h('div', { class: 'sc-done', 'data-cf-done': x.key }, U.Icon('check', 'sm'), h('span', null, (x.label || x.q) + ': '), h('b', null, shown(st, x, L)),
-      st.phase === 'opened' ? null : h('button', { type: 'button', class: 'sc-edit', 'data-cf-back': x.key, 'aria-label': 'غيّر ' + x.q, onClick: () => { back(st, x.key); redraw(); } }, 'غيّر'));
+      st.phase === 'opened' || (st.autoK && st.autoK[x.key]) ? null : h('button', { type: 'button', class: 'sc-edit', 'data-cf-back': x.key, 'aria-label': 'غيّر ' + x.q, onClick: () => { back(st, x.key); redraw(); } }, 'غيّر'));
     // every answered step above the question — the ones said in the ask too, even when their turn is later («سجل عربون»: «النوع: عربون»
     // shows while the maker is asked)
     for (const x of live(st)) { if (x === s) continue; if (st.values[x.key] != null || st.skipped[x.key]) out.push(line(x)); }
@@ -315,14 +529,22 @@
   // which would take it from the chat's own box while the member types there
   const focusSoon = (id) => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.focus(); }); };
   const focusOnce = (st, key, id) => { if (st.fk === key) return; st.fk = key; focusSoon(id); };
+  const worm = () => (root.IBLoader && root.IBLoader.mark ? root.IBLoader.mark(16) : null); // the system's loading look (the logo's worm)
   function ask(st, s, L, redraw, h, U) {
     const Q = h('p', { class: 'sc-q' }, s.q);
     const note = s.note ? h('small', { class: 'help', 'data-cf-note': '' }, s.note) : null;
     const err = st.err ? U.InlineNote({ kind: 'error', children: st.err }) : null;
     const skipBtn = s.optional ? U.Button({ size: 'sm', label: 'تخطّي', attrs: { 'data-cf-skip': s.key }, onClick: () => { skip(st, s.key); redraw(); } }) : null;
-    if (s.kind === 'choice') {
-      const list = s.options(st.values, L) || [];
-      return h('div', null, Q, h('div', { class: 'sc-opts' }, list.map(([v, l, hint]) => h('button', { type: 'button', class: 'sc-opt', 'data-cf-opt': String(v), onClick: () => { answer(st, s.key, v); redraw(); } }, h('b', null, l), hint ? h('small', null, hint) : null))), note, skipBtn);
+    if (s.kind === 'choice' || s.kind === 'select') {
+      const list = s.options(st.values, L);
+      // a list the page still reads (the settings' platforms, roles, alerts): said so, and the card is drawn again when it lands
+      if (list === null) { st.loading = true; return h('div', null, Q, h('p', { class: 'help cf-wait', 'data-cf-loading': '' }, worm(), h('span', null, s.wait || 'بنحمّل…'))); }
+      if (!list.length) return h('div', null, Q, U.InlineNote({ kind: 'info', children: s.empty || 'مفيش اختيارات هنا دلوقتي.' }), skipBtn);
+      const pick = (v) => { const e = answer(st, s.key, v, L); if (e) st.err = e; redraw(); };
+      // a long list of the system's (the members, the alerts): one dropdown with its search
+      if (s.kind === 'select') return h('div', null, Q, h('div', { class: 'sc-maker', 'data-cf-pick': s.key }, U.Select({ id: 'cf-pick', label: '', placeholder: s.ph || 'اختار — اكتب أول حروف الاسم', value: '',
+        options: list.map(([v, l, hint]) => ({ value: String(v), label: hint ? l + ' — ' + hint : l })), onChange: (v) => { if (v) pick(v); } })), note, err, skipBtn);
+      return h('div', null, Q, h('div', { class: 'sc-opts' }, list.map(([v, l, hint]) => h('button', { type: 'button', class: 'sc-opt', 'data-cf-opt': String(v), onClick: () => pick(v) }, h('b', null, l), hint ? h('small', null, hint) : null))), note, err, skipBtn);
     }
     if (s.kind === 'maker') {
       // the approval of a request: only the makers with one pending (L.pendingMakers — null while the accounts load)
@@ -334,7 +556,7 @@
     }
     if (s.kind === 'product') return productAsk(st, s, L, redraw, h, U, Q, err);
     // a word or a number: a box and «التالي» (Enter too); the box is not redrawn while typed in
-    const id = 'cf-in'; const go = () => { const e = answer(st, s.key, st.draft); if (e) { st.err = e; st.fk = ''; } redraw(); }; // a refused one: the box again
+    const id = 'cf-in'; const go = () => { const e = answer(st, s.key, st.draft, L); if (e) { st.err = e; st.fk = ''; } redraw(); }; // a refused one: the box again
     const inp = h('input', { id, class: 'input cf-in', type: 'text', inputmode: s.kind === 'number' || s.digits || s.phone ? 'decimal' : undefined, dir: s.email || s.phone ? 'ltr' : undefined,
       placeholder: s.hint || (s.kind === 'number' ? 'مثلًا 1500' : ''), value: st.draft || '', 'aria-label': s.q, 'data-cf-in': s.key,
       onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); } } });
@@ -349,7 +571,6 @@
     const inp = h('input', { id: 'cf-in', class: 'input cf-in', type: 'text', placeholder: 'اسم المنتج أو الـ SKU', value: st.draft || q, 'aria-label': s.q, 'data-cf-in': s.key,
       onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); search(); } } });
     focusOnce(st, s.key, 'cf-in');
-    const worm = () => (root.IBLoader && root.IBLoader.mark ? root.IBLoader.mark(16) : null); // the system's loading look (the logo's worm)
     const res = !q ? null : found === null ? h('p', { class: 'help cf-wait', 'data-cf-loading': '' }, worm(), h('span', null, 'بنحمّل المنتجات — النتيجة هتظهر هنا لوحدها أول ما تخلص.'))
       : !found.length ? h('p', { class: 'help', 'data-cf-none': '' }, 'مالقيتش منتج بالاسم ده — جرّب جزء من الاسم أو الـ SKU.')
         : h('div', { class: 'sc-opts' }, found.slice(0, 8).map((p) => h('button', { type: 'button', class: 'sc-opt', 'data-cf-product': String(p.id), onClick: () => { answer(st, s.key, Object.assign({}, p, { sku: p.sku || '' })); redraw(); } }, h('b', null, p.name), p.sku ? h('small', { dir: 'ltr' }, p.sku) : null)));
@@ -358,12 +579,13 @@
   // every step answered: the popup, opened by the member's press — its own button is the confirmation
   function end(st, def, o, redraw, h, U) {
     const opened = st.phase === 'opened';
+    const popup = (def.popupOf ? def.popupOf(st.values) : '') || def.popup; // what this pick opens (the settings: each action its own popup)
     const press = () => { const spec = openSpec(st); if (!spec) return; const e = o.open ? o.open(spec) : 'invalid'; if (e) { st.err = e; redraw(); return; } st.phase = 'opened'; st.err = ''; redraw(); };
     return h('div', { class: 'cf-end' },
-      h('p', { class: 'help' }, opened ? 'فتحتلك ' + def.popup + ' — كمّل منه ودوس زرار الحفظ فيه.' : 'تمام كده. هفتحلك ' + def.popup + ' متملّي باللي قلته — مفيش حاجة بتتسجّل لحد ما تدوس الزرار فيه.'),
+      h('p', { class: 'help' }, opened ? 'فتحتلك ' + popup + ' — كمّل منه ودوس الزرار فيه.' : 'تمام كده. هفتحلك ' + popup + ' متملّي باللي قلته — مفيش حاجة بتتسجّل لحد ما تدوس الزرار فيه.'),
       st.err ? U.InlineNote({ kind: 'error', children: st.err }) : null,
       U.Button({ size: 'sm', type: opened ? 'default' : 'primary', icon: 'external', label: opened ? 'افتحه تاني' : def.btn, attrs: { 'data-cf-open': st.id }, onClick: press }));
   }
 
-  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, norm, detect, create, current, answer, skip, back, shown, openSpec, card });
+  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, norm, detect, create, current, answer, skip, back, shown, openSpec, card });
 });

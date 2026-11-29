@@ -1,7 +1,8 @@
 /* «املا البيانات دي من اللينك ده» — an add / edit / delete asked of any assistant without saying what (Safwat 28 Nov;
    docs/superpowers/plans/2026-11-28-ask-popups.md, phase B). Not a block. The popup picks the kind of request (إضافة · تعديل · حذف) and
    the element (منتج · مبتكر · رقم مالي · قسم · موظف · أوردر رئيسي · أوردر فرعي · تصميم · عميل · طلب موارد بشرية · قطعة في المخزن ·
-   براند — «إجراءات ذكية», 2026-11-28-smart-actions.md: «ونضيف كل العناصر»); the host then runs what that pick is in the system: the
+   براند — «إجراءات ذكية», 2026-11-28-smart-actions.md: «ونضيف كل العناصر» · ربط منصة · دور وصلاحيات · تنبيه — the settings,
+   2026-11-29-settings-chat.md); the host then runs what that pick is in the system: the
    chat's steps (IBChatFlow) and the system's own popup filled at their end, the system's popup itself, or — where the system has no
    steps for it yet — its page behind a link popup. Nothing is written from here.
      IBRequestAsk.detect(text)      → an add / edit / delete asked without the element a flow knows
@@ -24,7 +25,9 @@
 
   const VERBS = [['add', 'إضافة'], ['edit', 'تعديل'], ['delete', 'حذف']];
   const ELEMENTS = [['product', 'منتج'], ['maker', 'مبتكر'], ['money', 'رقم مالي'], ['category', 'قسم'], ['member', 'موظف'], ['order', 'أوردر رئيسي'], ['sub', 'أوردر فرعي'], ['design', 'تصميم'],
-    ['customer', 'عميل'], ['hr', 'طلب موارد بشرية'], ['lot', 'قطعة في المخزن'], ['brand', 'براند']];
+    ['customer', 'عميل'], ['hr', 'طلب موارد بشرية'], ['lot', 'قطعة في المخزن'], ['brand', 'براند'],
+    // the settings (2026-11-29-settings-chat.md): the developer's work — the admin's settings, step by step in the chat
+    ['integration', 'ربط منصة'], ['role', 'دور وصلاحيات'], ['alert', 'تنبيه']];
   // «رقم مالي» to add: which of the accounts' moves (his answer — the accounts' own popups)
   const MONEY = [['expense', 'مصروف', 'سحب أو إيداع على حسابات الشركة'], ['makerMove', 'حركة على حساب مبتكر', 'عربون / مواصلات / تصحيح رصيد']];
   // «طلب موارد بشرية» to add: which request (the HR page's own popups — to the member's manager)
@@ -68,6 +71,16 @@
       case 'add.brand': return page('makers', 'المبتكرين', 'البراند بيتضاف من ملف المبتكر: اضغط على المبتكر › قسم «البراندات» › «إضافة براند».');
       case 'edit.brand': return page('makers', 'المبتكرين', 'من ملف المبتكر › «البراندات» › «⋮» على البراند: «تعديل» (الاسم والكود) أو «تغيير صورة البراند» أو «نقل لمبتكر تاني».');
       case 'delete.brand': return page('makers', 'المبتكرين', 'البراند مابيتمسحش (ملكيته بتتحسب في الحسابات) — لو مابقاش بتاع المبتكر انقله لمبتكر تاني من «⋮» › «نقل لمبتكر تاني».');
+      // the settings (2026-11-29-settings-chat.md): each one its steps in the chat, the settings page's own popup at their end
+      case 'add.integration': return { flow: 'integrationAdd' };
+      case 'edit.integration': return { flow: 'integration' };
+      case 'delete.integration': return { flow: 'integrationOff' };
+      case 'add.role': return { flow: 'roleAdd' };
+      case 'edit.role': return { flow: 'access' };
+      case 'delete.role': return { flow: 'roleDelete' };
+      case 'add.alert': return { flow: 'alertAdd' };
+      case 'edit.alert': return { flow: 'alertEdit' };
+      case 'delete.alert': return { flow: 'alertDelete' };
       default: return null;
     }
   }
@@ -78,6 +91,8 @@
 
   const VERB_RE = [['add', /\s(ضيف|ضيفلي|اضيف|اضف|اضافه|سجل|اسجل|add)\s/], ['edit', /\s(عدل|اعدل|عدللي|تعديل|غير|اغير|edit|change)\s/], ['delete', /\s(امسح|مسح|احذف|حذف|اشيل|شيل|delete|remove)\s/]];
   const EL_RE = [['sub', /اوردر(ات)? فرعي|فرعيه/], ['order', /اوردر|order/], ['product', /منتج|product/], ['brand', /براند|brand/], ['maker', /مبتكر|maker|vendor/], ['money', /مصروف|فلوس|رقم مالي|حركه ماليه|money/],
+    // the settings before «قسم» / «موظف» (an alert's «قسم», a member's «صلاحيات»)
+    ['alert', /تنبيه|تنبيهات|اشعار|alert|notification/], ['role', /(^|\s)(ال)?(دور|ادوار)(\s|$)|صلاحي|role|permission/], ['integration', /ربط|منصه|منصات|مفتاح (ال)?api|integration/],
     ['category', /قسم|اقسام|category/], ['member', /موظف|عضو|member|employee/], ['design', /تصميم|بوست|كامبين|design|post|campaign/], ['customer', /عميل|عملاء|customer/],
     ['hr', /اجاز|سلف|شغل عن بعد|leave|advance/], ['lot', /قطعه|مخزن|inventory/]];
   const READ = /\s(اعرف|اشوف|شوف|اعرض|وريني|كام|كم|ايه|مين|فين|ليه|تقرير|تقارير)\s/;
@@ -106,8 +121,9 @@
   // control, the elements icon tiles in a fixed order (the products' side, the makers and the orders, the money, the team, the design),
   // the sub-kinds small cards with a line each, and the pick said in one line before «ابدأ»
   const VERB_IC = { add: 'plus', edit: 'edit', delete: 'trash' };
-  const EL_IC = { product: 'box', category: 'tag', brand: 'star', lot: 'stock', maker: 'users', order: 'package', sub: 'truck', customer: 'headset', money: 'wallet', member: 'briefcase', hr: 'calendar', design: 'image' };
-  const EL_ORDER = ['product', 'category', 'brand', 'lot', 'maker', 'order', 'sub', 'customer', 'money', 'member', 'hr', 'design'];
+  const EL_IC = { product: 'box', category: 'tag', brand: 'star', lot: 'stock', maker: 'users', order: 'package', sub: 'truck', customer: 'headset', money: 'wallet', member: 'briefcase', hr: 'calendar', design: 'image',
+    integration: 'link', role: 'lock', alert: 'bell' };
+  const EL_ORDER = ['product', 'category', 'brand', 'lot', 'maker', 'order', 'sub', 'customer', 'money', 'member', 'hr', 'design', 'integration', 'role', 'alert'];
   const SUB_IC = { expense: 'wallet', makerMove: 'users', leave: 'calendar', advance: 'wallet', remote: 'home' };
   const shownEls = () => EL_ORDER.map((id) => ELEMENTS.find((e) => e[0] === id)).filter(Boolean).concat(ELEMENTS.filter((e) => !EL_ORDER.includes(e[0])));
   function fields(f, redraw, o) {

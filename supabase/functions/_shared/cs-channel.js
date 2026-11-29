@@ -118,15 +118,24 @@ export function parseWebhook(body) {
 // to Graph, and no delivery). The function reads the latest posts' comments itself (cron every minute) and feeds them through the
 // webhook's own path (the same events, the same dedupe on the comment id). A comment whose author Graph hides (a person with no
 // role on the app, before App Review) opens its own conversation as «زائر فيسبوك / إنستجرام»; its replies join it.
-export const PULL_WINDOW_MS = 2 * 60 * 60 * 1000; // the comments of the last two hours (older ones are not pulled into the inbox)
+// The comments of the last 30 days (Safwat 29 Nov — «التعليقات تبقي synced دايما يبقي ظاهرلي اخر 30 يوم و التعليق اللي يعدي عليه 30
+// يوم يتشال من السيستم و من ال database و يفضل في الصفحة علي الفيس»; docs/superpowers/plans/2026-11-29-cs-comments.md): the pull reads
+// that far back, and 0176 cs_comments_expire deletes what passes it (Facebook / Instagram never touched) — the same window both ways,
+// so nothing comes back once gone.
+export const KEEP_DAYS = 30;
+export const PULL_WINDOW_MS = KEEP_DAYS * 24 * 60 * 60 * 1000;
 export const VISITOR = { facebook: 'زائر فيسبوك', instagram: 'زائر إنستجرام' };
-export function pulledComments(feedJson, mediaJson, pageId, sinceMs) {
+// caps: how many posts / comments a post / replies a comment one answer gives (the minute's pull: the latest ten posts; the deep sync
+// every 15 minutes: every post of the window and every post the inbox knows)
+export const PULL_CAPS = { posts: 25, comments: 100, replies: 50 };
+export const DEEP_CAPS = { posts: 400, comments: 400, replies: 100 };
+export function pulledComments(feedJson, mediaJson, pageId, sinceMs, caps = PULL_CAPS) {
   const out = [];
   const keep = (ev) => { if (ev.commentId && ev.at != null && ev.at >= sinceMs) out.push(ev); };
-  (isObj(feedJson) && Array.isArray(feedJson.data) ? feedJson.data : []).slice(0, 25).forEach((p) => {
+  (isObj(feedJson) && Array.isArray(feedJson.data) ? feedJson.data : []).slice(0, caps.posts).forEach((p) => {
     if (!isObj(p)) return; const postId = idOf(p.id); if (!postId) return;
     const list = isObj(p.comments) && Array.isArray(p.comments.data) ? p.comments.data : [];
-    list.slice(0, 100).forEach((c) => {
+    list.slice(0, caps.comments).forEach((c) => {
       if (!isObj(c)) return; const from = isObj(c.from) ? c.from : {}; const fromId = idOf(from.id);
       // a top-level comment's parent is the post (as in the feed webhook); a reply's is its comment
       const parentId = isObj(c.parent) && idOf(c.parent.id) ? idOf(c.parent.id) : postId;
@@ -134,7 +143,7 @@ export function pulledComments(feedJson, mediaJson, pageId, sinceMs) {
         text: messageText(c.message, []), at: when(c.created_time), removed: false, edited: false, pulled: true });
     });
   });
-  (isObj(mediaJson) && Array.isArray(mediaJson.data) ? mediaJson.data : []).slice(0, 25).forEach((m) => {
+  (isObj(mediaJson) && Array.isArray(mediaJson.data) ? mediaJson.data : []).slice(0, caps.posts).forEach((m) => {
     if (!isObj(m)) return; const postId = idOf(m.id); if (!postId) return;
     const one = (c, parentId) => {
       if (!isObj(c)) return; const from = isObj(c.from) ? c.from : {}; const fromId = idOf(from.id);
@@ -142,13 +151,52 @@ export function pulledComments(feedJson, mediaJson, pageId, sinceMs) {
       keep({ type: 'comment', platform: 'instagram', pageId, commentId: idOf(c.id), postId, parentId, fromId, fromName: user ? '@' + user : (fromId ? null : VISITOR.instagram),
         text: messageText(c.text, []), at: when(c.timestamp), removed: false, edited: false, pulled: true });
     };
-    (isObj(m.comments) && Array.isArray(m.comments.data) ? m.comments.data : []).slice(0, 100).forEach((c) => {
+    (isObj(m.comments) && Array.isArray(m.comments.data) ? m.comments.data : []).slice(0, caps.comments).forEach((c) => {
       one(c, null);
-      if (isObj(c) && isObj(c.replies) && Array.isArray(c.replies.data)) c.replies.data.slice(0, 50).forEach((r) => one(r, idOf(c.id)));
+      if (isObj(c) && isObj(c.replies) && Array.isArray(c.replies.data)) c.replies.data.slice(0, caps.replies).forEach((r) => one(r, idOf(c.id)));
     });
   });
-  return out.sort((a, b) => a.at - b.at); // oldest first: a reply lands after its comment
+  // oldest first (a reply lands after its comment); a comment seen twice (the minute's read and the deep one) once
+  const seen = new Set();
+  return out.sort((a, b) => a.at - b.at).filter((e) => (seen.has(e.commentId) ? false : (seen.add(e.commentId), true)));
 }
+// the next page of a Graph answer: Meta's own «next» link carries the token in its query — it is dropped, the path kept on our version
+// (the token goes in the header as for every call); anything but graph.facebook.com over https is no next page
+export function nextPageUrl(json) {
+  const next = isObj(json) && isObj(json.paging) && typeof json.paging.next === 'string' ? json.paging.next : null;
+  if (!next) return null;
+  let u; try { u = new URL(next); } catch { return null; }
+  if (u.protocol !== 'https:' || u.hostname !== 'graph.facebook.com') return null;
+  u.searchParams.delete('access_token');
+  const path = u.pathname.replace(/^\/v\d+\.\d+\//, '/');
+  if (!/^\/[0-9_]{1,80}\/(feed|media|comments)$/.test(path)) return null; // «/<post or page id>/<an edge the pulls page>» only
+  return GRAPH + path + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '');
+}
+// a post of the deep read whose first page of comments was full and still inside the window: the cursor of its next page
+export function moreCommentsOf(post, sinceMs, perPage) {
+  const c = isObj(post) && isObj(post.comments) ? post.comments : null;
+  const list = c && Array.isArray(c.data) ? c.data : [];
+  if (list.length < perPage) return null;
+  const oldest = list.reduce((m, x) => { const t = isObj(x) ? when(x.created_time ?? x.timestamp) : null; return t != null && (m == null || t < m) ? t : m; }, null);
+  if (oldest == null || oldest < sinceMs) return null;
+  const after = isObj(c.paging) && isObj(c.paging.cursors) && typeof c.paging.cursors.after === 'string' && /^[A-Za-z0-9_=-]{1,400}$/.test(c.paging.cursors.after) ? c.paging.cursors.after : null;
+  return after;
+}
+// the comments a member's «مسح» deletes on Facebook / Instagram (Safwat 29 Nov — «من الفيسبوك والسيستم»): the customer's comments
+// of the thread first, then the page's own replies in it (a private reply is a DM, never a comment — left out)
+export const COMMENT_ID_RE = /^[0-9_]{1,80}$/;
+export function deleteTargetsOf(rows) {
+  const theirs = []; const ours = [];
+  (Array.isArray(rows) ? rows : []).forEach((m) => {
+    if (!isObj(m) || typeof m.external_id !== 'string' || !COMMENT_ID_RE.test(m.external_id)) return;
+    const meta = isObj(m.meta) ? m.meta : {};
+    if (m.kind === 'in') theirs.push(m.external_id);
+    else if ((m.kind === 'out' || m.kind === 'auto') && meta.private !== true) ours.push(m.external_id);
+  });
+  return { theirs: [...new Set(theirs)], ours: [...new Set(ours)] };
+}
+// a Graph answer that says the comment is not there any more (already deleted by its writer, or with the comment it replied to)
+export const goneCode = (code, status) => status === 404 || code === 'graph_100:33';
 
 // the posts (decision 19): what a comments conversation shows of the post it is on — the caption's start, the link, the picture,
 // the kind and the date; https links only. With `withComments`, only the posts that carry comments in this answer.
@@ -254,6 +302,9 @@ export function graphErrorCode(json) {
   return ('graph_' + code + sub).slice(0, 40);
 }
 
+// the fields of a comment the pulls read
+const FB_COMMENT = 'id,created_time,from,message,parent{id}';
+const IG_COMMENT = 'id,timestamp,from,username,text';
 // the addresses the function calls (page token passed as a header, never in the url)
 export const graphPath = {
   tokenExchange: (appId, redirectUri, code) => GRAPH + '/oauth/access_token?' + new URLSearchParams({ client_id: appId, redirect_uri: redirectUri, code }).toString() + '&client_secret=',
@@ -271,6 +322,14 @@ export const graphPath = {
   // the pull (decision 18): the latest 10 posts / media with their recent comments (replies included)
   feedPull: (pageId) => GRAPH + '/' + pageId + '/feed?fields=id,message,permalink_url,full_picture,status_type,created_time,comments.filter(stream).order(reverse_chronological).limit(50){id,created_time,from,message,parent{id}}&limit=10',
   mediaPull: (igId) => GRAPH + '/' + igId + '/media?fields=id,caption,permalink,media_type,media_url,thumbnail_url,timestamp,comments.limit(50){id,timestamp,from,username,text,replies.limit(25){id,timestamp,from,username,text}}&limit=10',
+  // the deep sync (29 Nov, every 15 minutes): the page's posts of the window, the Instagram media, the posts the inbox knows by id
+  // (25 a call — one id Graph cannot read fails the call, then each is read alone), and a full post's next comments by its cursor
+  feedDeep: (pageId, sinceSec) => GRAPH + '/' + pageId + '/feed?fields=id,message,permalink_url,full_picture,status_type,created_time,comments.filter(stream).order(reverse_chronological).limit(100){' + FB_COMMENT + '}&limit=25&since=' + Math.max(0, Math.floor(sinceSec)),
+  mediaDeep: (igId) => GRAPH + '/' + igId + '/media?fields=id,caption,permalink,media_type,media_url,thumbnail_url,timestamp,comments.limit(50){' + IG_COMMENT + ',replies.limit(25){' + IG_COMMENT + '}}&limit=25',
+  byIds: (ids, platform) => GRAPH + '/?ids=' + ids.join(',') + '&fields=' + (platform === 'instagram' ? 'comments.limit(50){' + IG_COMMENT + ',replies.limit(25){' + IG_COMMENT + '}}' : 'comments.filter(stream).order(reverse_chronological).limit(100){' + FB_COMMENT + '}'),
+  oneById: (id, platform) => GRAPH + '/' + id + '?fields=' + (platform === 'instagram' ? 'comments.limit(50){' + IG_COMMENT + ',replies.limit(25){' + IG_COMMENT + '}}' : 'comments.filter(stream).order(reverse_chronological).limit(100){' + FB_COMMENT + '}'),
+  postComments: (postId, after) => GRAPH + '/' + postId + '/comments?filter=stream&order=reverse_chronological&limit=100&fields=' + FB_COMMENT + '&after=' + encodeURIComponent(after),
+  commentDelete: (commentId) => GRAPH + '/' + commentId,
   // the WhatsApp probe (owner, 4 Nov — «the page's WhatsApp, can we show it?»): the number linked to the page and a
   // conversations list on the whatsapp platform; read-only, the answer is reduced to booleans / counts / codes
   waNumberProbe: (pageId) => GRAPH + '/' + pageId + '?fields=whatsapp_number',

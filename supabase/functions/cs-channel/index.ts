@@ -27,6 +27,9 @@
 //                      incoming comment → delivery sent + Meta's id; a refusal → delivery failed + meta.error (a code) and 502.
 //     comment_private  (cs.reply) { message_id } → the queued message as a private reply to the last incoming comment (opens a DM).
 //     comment_hide     (cs.reply) { conversation_id } → the last incoming comment hidden + an `event` message.
+//     comments_delete  (cs.manage F, 29 Nov) { conversation_ids ≤ 25 } → each thread's comments deleted on Facebook / Instagram, then
+//                      off the inbox (0176 cs_comments_drop) → { deleted, comments, failed }.
+//     comments_pull    (the admin by hand; the cron every minute with X-Sync-Secret) → the last 30 days of comments (29 Nov).
 // Secrets: META_APP_ID, META_APP_SECRET, META_VERIFY_TOKEN (Supabase secrets — the owner sets them); META_LOGIN_CONFIG_ID (the
 // Facebook Login for Business configuration of a Business app — the dialog then takes config_id instead of the scopes) and
 // META_REDIRECT_URI optional.
@@ -35,7 +38,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import {
   DEFAULT_NAME, SUBSCRIBED_FIELDS, authUrl, businessIdsOf, subscribedFieldsOf, mergePages, permissionsOf, tokenlessCount, commentThreadId, graphErrorCode, graphPath, hideBody, pagesOf, parseWebhook, privateReplyBody, profileHandle, profileName, publicPages,
-  sendBody, statusAfterIn, tokenScopesOf, commentsProbeOf, waProbeOf, pulledComments, PULL_WINDOW_MS, postsOf, postOf, attachmentBody, attachmentKind } from '../_shared/cs-channel.js';
+  sendBody, statusAfterIn, tokenScopesOf, commentsProbeOf, waProbeOf, pulledComments, PULL_WINDOW_MS, DEEP_CAPS, postsOf, postOf, attachmentBody, attachmentKind,
+  nextPageUrl, moreCommentsOf, deleteTargetsOf, goneCode, COMMENT_ID_RE } from '../_shared/cs-channel.js';
 import { inboundSafe } from '../_shared/cs-auto-run.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -48,7 +52,7 @@ export type Deps = {
   fetch?: typeof fetch;
 };
 
-const ACTIONS = ['status', 'connect_start', 'connect_callback', 'connect_pick', 'disconnect', 'send', 'comment_private', 'comment_hide', 'comments_pull'];
+const ACTIONS = ['status', 'connect_start', 'connect_callback', 'connect_pick', 'disconnect', 'send', 'comment_private', 'comment_hide', 'comments_pull', 'comments_delete'];
 const REDIRECT_DEFAULT = 'https://operation-system.ibtekr.club/meta-callback.html';
 const STATE_MINUTES = 10;
 const GRAPH_MS = 15_000;
@@ -119,7 +123,8 @@ const pageOf = async (deps: Deps): Promise<Page | null> => { const s = await sec
 
 // ---------------------------------------------------------------- auth of a member
 
-type Who = { uid: string; admin: boolean; view: boolean; viewAll: boolean; reply: boolean };
+// manage (cs.manage F, or the admin) is read only by the action that needs it — the comments' delete (29 Nov)
+type Who = { uid: string; admin: boolean; view: boolean; viewAll: boolean; reply: boolean; manage: () => Promise<boolean> };
 async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!jwt || !deps.userDb || !deps.userId) return null;
@@ -130,7 +135,8 @@ async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   const uid = await deps.userId(jwt);
   if (!uid) return null;
   const view = admin ? 'F' : await perm('cs.view');
-  return { uid, admin, view: view !== 'N', viewAll: view === 'F', reply: admin || (await perm('cs.reply')) === 'F' };
+  let manage: Promise<boolean> | null = null;
+  return { uid, admin, view: view !== 'N', viewAll: view === 'F', reply: admin || (await perm('cs.reply')) === 'F', manage: () => (manage ??= admin ? Promise.resolve(true) : perm('cs.manage').then((v) => v === 'F')) };
 }
 // 0034 cs_conv_visible, repeated here on the service client: cs.view F sees every conversation, P the ones assigned to them
 const canSee = (who: Who, conv: Json) => who.viewAll || (who.view && conv.assignee === who.uid);
@@ -229,12 +235,23 @@ async function ensurePost(deps: Deps, page: Page, postId: string, platform: stri
 async function onComment(deps: Deps, page: Page | null, ev: Json, s: Summary) {
   const platform = ev.platform === 'instagram' ? 'instagram' : 'facebook'; const channel = platform === 'instagram' ? 'instagram' : 'messenger';
   const ours = !!ev.fromId && !!page && (ev.fromId === page.id || (page.ig && ev.fromId === page.ig.id));
-  if (ev.removed) { bump(s, 'ignored:removed'); return; }
+  // 29 Nov (Safwat — «synced دايما»): a comment deleted on Facebook leaves the inbox too — its row, the replies under it, and a
+  // thread left with no comment of its customer (0176 cs_comments_drop)
+  if (ev.removed) { const n = await dropComments(deps, [ev.commentId]); bump(s, n ? 'removed' : 'ignored:removed'); return; }
   if (ours) { // the page's own reply: an echo on the thread of the parent comment
     const { data: parent } = ev.parentId ? await deps.db.from('cs_messages').select('conversation_id').eq('external_id', ev.parentId).maybeSingle() : { data: null };
     if (!isObj(parent) || !parent.conversation_id) { bump(s, 'ignored:page_comment'); return; }
-    const put = await putMessage(deps, { conversation_id: parent.conversation_id, kind: 'out', text: ev.text, author: null, external_id: ev.commentId, delivery: 'sent', meta: { echo: true, comment_id: ev.commentId, post_id: ev.postId, parent_id: ev.parentId }, created_at: isoOf(ev.at, deps) });
-    bump(s, put ? 'echoes' : 'ignored'); return;
+    const convId = String(parent.conversation_id);
+    // our own reply whose comment came back before the Graph answer was written: the member's row with that text and no id yet takes it
+    const { data: mine } = await deps.db.from('cs_messages').select('id').eq('conversation_id', convId).eq('kind', 'out').eq('text', ev.text).is('external_id', null).not('author', 'is', null).limit(1);
+    const own = Array.isArray(mine) && isObj(mine[0]) ? mine[0] : null;
+    if (own) { const { error } = await deps.db.from('cs_messages').update({ external_id: ev.commentId, delivery: 'sent' }).eq('id', own.id); if (error && error.code !== '23505') throw new Error('cs_messages: ' + error.code); bump(s, 'ignored'); return; }
+    const put = await putMessage(deps, { conversation_id: convId, kind: 'out', text: ev.text, author: null, external_id: ev.commentId, delivery: 'sent', meta: { echo: true, comment_id: ev.commentId, post_id: ev.postId, parent_id: ev.parentId }, created_at: isoOf(ev.at, deps) });
+    if (!put) { bump(s, 'ignored'); return; }
+    // 29 Nov: a reply written on Facebook / Instagram itself answers the thread as ours does (the tabs count the unanswered ones)
+    const { data: cv } = await deps.db.from('cs_conversations').select('id, status').eq('id', convId).maybeSingle();
+    if (isObj(cv) && cv.status !== 'مستنية العميل' && cv.status !== 'اتحلت') await setStatus(deps, convId, 'مستنية العميل');
+    bump(s, 'echoes'); return;
   }
   if (ev.edited) {
     const { error } = await deps.db.from('cs_messages').update({ text: ev.text || '[تعليق]' }).eq('external_id', ev.commentId).eq('kind', 'in');
@@ -287,29 +304,135 @@ async function webhook(req: Request, deps: Deps): Promise<Response> {
 }
 
 // ---------------------------------------------------------------- the comments pull (decision 18: cron every minute, X-Sync-Secret)
+// 29 Nov (Safwat — «التعليقات تبقي synced دايما يبقي ظاهرلي اخر 30 يوم»; docs/superpowers/plans/2026-11-29-cs-comments.md):
+//   * the window is 30 days (KEEP_DAYS) — the same 0176 cs_comments_expire deletes past, so a comment gone never comes back;
+//   * every minute the latest ten posts / media (as before); every 15 minutes (and the minute after while a backfill has more) a deep
+//     read too: the page's posts of the window, its Instagram media of the window, and every post the inbox already has a thread on
+//     (an ad's post comes in by its webhook) — a full post's next comments by its cursor;
+//   * at most RUN_CAP new comments are written a run (oldest first), the rest the next minute;
+//   * a reply written on Facebook / Instagram itself lands as our reply (onComment above).
+const SYNC_KEY = 'cs_comments_sync';
+const SYNC_EVERY_MS = 15 * 60_000;
+const RUN_CAP = 200;      // new comments written a run
+const KNOWN_CHUNK = 150;  // comment ids a «already in the inbox?» read
+const BY_IDS = 25;        // posts a read by id
+const KNOWN_POSTS = 200;  // the inbox's posts a deep read (the latest threads first)
+const DEEP_PAGES = 4;     // pages of the feed / the media
+const MORE_PAGES = 3;     // more pages of a full post's comments
+type Reader = (url: string) => Promise<Json | null>;
 
+async function syncStateOf(deps: Deps): Promise<Json | null> {
+  const { data } = await deps.db.from('sync_state').select('value').eq('key', SYNC_KEY).maybeSingle();
+  return isObj(data) && isObj(data.value) ? data.value : null;
+}
+// the posts of a paged answer while they are inside the window (the feed asks Graph for the window itself; the media are cut here)
+async function windowPages(read: Reader, first: string, sinceMs: number, timeOf: (x: Json) => unknown): Promise<Json[]> {
+  const out: Json[] = []; let url: string | null = first;
+  for (let i = 0; url && i < DEEP_PAGES; i++) {
+    const j = await read(url); if (!j) break;
+    const list = (Array.isArray(j.data) ? j.data : []).filter(isObj);
+    const inside = list.filter((x: Json) => { const t = Date.parse(String(timeOf(x) ?? '')); return !Number.isFinite(t) || t >= sinceMs; });
+    out.push(...inside);
+    if (inside.length < list.length) break; // the window's start reached
+    url = nextPageUrl(j);
+  }
+  return out;
+}
+// the posts the inbox has a thread on (a comments conversation's external_id is «<post>:<commenter>»), the latest threads first
+async function knownPosts(deps: Deps, sinceIso: string): Promise<{ facebook: string[]; instagram: string[] }> {
+  const { data } = await deps.db.from('cs_conversations').select('external_id, platform, updated_at').eq('seg', 'comments').gte('updated_at', sinceIso).order('updated_at', { ascending: false }).limit(2000);
+  const fb = new Set<string>(); const ig = new Set<string>();
+  for (const r of (Array.isArray(data) ? data : []) as Json[]) {
+    if (fb.size + ig.size >= KNOWN_POSTS) break;
+    const id = String(r.external_id ?? '').split(':')[0];
+    if (COMMENT_ID_RE.test(id)) (r.platform === 'instagram' ? ig : fb).add(id);
+  }
+  return { facebook: [...fb], instagram: [...ig] };
+}
+// posts' comments by id, BY_IDS a call; one id Graph cannot read (a post deleted since) fails the whole call — then each alone, quietly
+async function byIds(quiet: Reader, ids: string[], platform: string, s: Summary): Promise<Json[]> {
+  const out: Json[] = [];
+  for (let i = 0; i < ids.length; i += BY_IDS) {
+    const chunk = ids.slice(i, i + BY_IDS);
+    const j = await quiet(graphPath.byIds(chunk, platform));
+    if (j) { chunk.forEach((id) => { if (isObj(j[id])) out.push({ ...j[id], id }); }); continue; }
+    for (const id of chunk) { const one = await quiet(graphPath.oneById(id, platform)); if (one) out.push({ ...one, id }); else bump(s, 'unreadable'); }
+  }
+  return out;
+}
+async function deepRead(page: Page, sinceMs: number, read: Reader, quiet: Reader, known: { facebook: string[]; instagram: string[] }, s: Summary) {
+  const fbPosts = await windowPages(read, graphPath.feedDeep(page.id, sinceMs / 1000), sinceMs, (p) => p.created_time);
+  const igMedia = page.ig ? await windowPages(read, graphPath.mediaDeep(page.ig.id), sinceMs, (m) => m.timestamp) : [];
+  const covered = new Set([...fbPosts, ...igMedia].map((p) => String(p.id)));
+  const fbKnown = await byIds(quiet, known.facebook.filter((id) => !covered.has(id)), 'facebook', s);
+  const igKnown = page.ig ? await byIds(quiet, known.instagram.filter((id) => !covered.has(id)), 'instagram', s) : [];
+  // a Facebook post whose first hundred comments are all inside the window: its next pages by the cursor
+  for (const p of [...fbPosts, ...fbKnown]) {
+    let after = moreCommentsOf(p, sinceMs, 100);
+    for (let i = 0; after && i < MORE_PAGES; i++) {
+      const j = await read(graphPath.postComments(String(p.id), after)); if (!j) break;
+      p.comments.data.push(...(Array.isArray(j.data) ? j.data : []));
+      after = moreCommentsOf({ comments: j }, sinceMs, 100);
+    }
+  }
+  return {
+    events: pulledComments({ data: [...fbPosts, ...fbKnown] }, { data: [...igMedia, ...igKnown] }, page.id, sinceMs, DEEP_CAPS),
+    posts: postsOf({ data: fbPosts }, { data: igMedia }),
+  };
+}
+async function knownIds(deps: Deps, ids: string[]): Promise<Set<string>> {
+  const known = new Set<string>(); const list = [...new Set(ids)];
+  for (let i = 0; i < list.length; i += KNOWN_CHUNK) {
+    const { data } = await deps.db.from('cs_messages').select('external_id').in('external_id', list.slice(i, i + KNOWN_CHUNK));
+    (Array.isArray(data) ? data : []).forEach((r: Json) => known.add(String(r.external_id)));
+  }
+  return known;
+}
 async function commentsPull(deps: Deps): Promise<Response> {
   const page = await pageOf(deps);
   if (!page) return json(200, { result: 'skipped', reason: 'not_linked' });
   const s: Summary = {}; let error: string | null = null;
-  const read = async (url: string) => { try { return await graph(deps, 'GET', url, { token: page.token }); } catch (e) { error = (e instanceof GraphError ? e.code : 'error'); bump(s, 'errors'); return null; } };
+  const nowMs = Date.parse(deps.now()); const sinceMs = nowMs - PULL_WINDOW_MS;
+  const read: Reader = async (url) => { try { return await graph(deps, 'GET', url, { token: page.token }); } catch (e) { error = (e instanceof GraphError ? e.code : 'error'); bump(s, 'errors'); return null; } };
+  const quiet: Reader = async (url) => { try { return await graph(deps, 'GET', url, { token: page.token }); } catch { return null; } };
   const feed = await read(graphPath.feedPull(page.id));
   const media = page.ig ? await read(graphPath.mediaPull(page.ig.id)) : null;
-  const events = pulledComments(feed, media, page.id, Date.parse(deps.now()) - PULL_WINDOW_MS);
-  // the posts that carry comments (decision 19): their caption / link / picture kept fresh for the comments conversations
-  const posts = postsOf(feed, media);
-  if (posts.length) { const { error: pe } = await deps.db.from('cs_posts').upsert(posts.map((p) => ({ ...p, seen_at: deps.now() })), { onConflict: 'id' }); if (pe) console.error('cs_posts: ' + (pe.code ?? 'upsert') + ' ' + String(pe.message ?? '').replace(/"[^"]*"/g, '"…"').slice(0, 160)); } // the value never in the log
-  // the ones already in the inbox (pulled before, or delivered by a webhook) are skipped before any write
-  const ids = events.map((e) => e.commentId);
-  const known = new Set<string>();
-  if (ids.length) { const { data } = await deps.db.from('cs_messages').select('external_id').in('external_id', ids); (Array.isArray(data) ? data : []).forEach((r: Json) => known.add(String(r.external_id))); }
-  for (const ev of events) {
-    if (known.has(ev.commentId)) continue;
+  let events = pulledComments(feed, media, page.id, sinceMs);
+  let posts = postsOf(feed, media);
+  const state = await syncStateOf(deps); const last = Date.parse(String(state?.at ?? ''));
+  const deep = !state || state.more === true || !Number.isFinite(last) || nowMs - last >= SYNC_EVERY_MS;
+  if (deep) {
+    const d = await deepRead(page, sinceMs, read, quiet, await knownPosts(deps, new Date(sinceMs).toISOString()), s);
+    const seen = new Set<string>();
+    events = [...events, ...d.events].sort((a, b) => a.at - b.at).filter((e) => (seen.has(e.commentId) ? false : (seen.add(e.commentId), true)));
+    posts = posts.concat(d.posts);
+  }
+  // the posts the window's comments are on (decision 19): their caption / link / picture kept fresh for the comments conversations
+  const onPost = new Set(events.map((e) => String(e.postId)));
+  const rows = [...new Map(posts.filter((p) => onPost.has(String(p.id))).map((p) => [p.id, p])).values()];
+  if (rows.length) { const { error: pe } = await deps.db.from('cs_posts').upsert(rows.map((p) => ({ ...p, seen_at: deps.now() })), { onConflict: 'id' }); if (pe) console.error('cs_posts: ' + (pe.code ?? 'upsert') + ' ' + String(pe.message ?? '').replace(/"[^"]*"/g, '"…"').slice(0, 160)); } // the value never in the log
+  // the ones already in the inbox (pulled before, or delivered by a webhook) are skipped before any write; the rest oldest first, RUN_CAP a run
+  const known = await knownIds(deps, events.map((e) => e.commentId));
+  const fresh = events.filter((e) => !known.has(e.commentId));
+  const todo = fresh.slice(0, RUN_CAP);
+  for (const ev of todo) {
     try { await onComment(deps, page, ev, s); } catch (e) { bump(s, 'errors'); error = String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200); }
   }
+  const more = fresh.length - todo.length;
+  if (more > 0) s.more = more;
+  if (deep) await deps.db.from('sync_state').upsert({ key: SYNC_KEY, value: { at: deps.now(), more: more > 0 }, updated_at: deps.now() }, { onConflict: 'key' });
   // a row only when something came in or failed (not one a minute for nothing)
-  if (Object.keys(s).length) await logEvent(deps, { object: 'pull', entry_id: page.id, status: error ? 'error' : Object.keys(s).some((k) => !k.startsWith('ignored') && k !== 'duplicates' && k !== 'errors') ? 'ok' : 'ignored', error, summary: { ...s, seen: events.length } });
-  return json(200, { result: 'ok', seen: events.length, summary: s });
+  const counted = Object.keys(s).filter((k) => k !== 'more' && k !== 'unreadable'); // a post deleted since alone writes no row every 15 minutes
+  if (counted.length) await logEvent(deps, { object: 'pull', entry_id: page.id, status: error ? 'error' : counted.some((k) => !k.startsWith('ignored') && k !== 'duplicates' && k !== 'errors' && k !== 'unreadable') ? 'ok' : 'ignored', error, summary: { ...s, seen: events.length, deep } });
+  return json(200, { result: 'ok', seen: events.length, deep, summary: s });
+}
+// comments gone from Facebook / Instagram leave the inbox (0176): their rows, the replies under them, a thread left without its customer
+async function dropComments(deps: Deps, ids: string[]): Promise<number> {
+  const list = [...new Set(ids.filter((x) => typeof x === 'string' && COMMENT_ID_RE.test(x)))];
+  if (!list.length) return 0;
+  const { data, error } = await deps.db.rpc('cs_comments_drop', { p_ids: list });
+  if (error) throw new Error('cs_comments_drop: ' + (error.code ?? 'rpc'));
+  return isObj(data) ? (Number(data.messages) || 0) : 0;
 }
 async function syncAllowed(deps: Deps, secret: string) {
   const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret });
@@ -527,6 +650,40 @@ async function commentHide(deps: Deps, who: Who, args: Json) {
   await logActivity(deps, who, 'cs.channel.hide', id, v.platform);
   return json(200, { result: 'ok', hidden: commentId });
 }
+// 29 Nov (Safwat — «امسح مجموعة كومنتات» → «من الفيسبوك والسيستم»): the members' bulk delete. cs.manage F (or the admin), on the
+// comments conversations they see, DELETE_MAX a call: each thread's comments are deleted on Facebook / Instagram (the customer's first,
+// then the page's own replies in it — a private reply is a DM, left alone; one Meta says is gone already counts as deleted), then
+// 0176 cs_comments_drop takes what went off the inbox — a thread whose customer comments all went goes whole. A thread with a comment
+// Meta refused stays with it (failed, its code). Nothing in the log but counts.
+const DELETE_MAX = 25;
+async function commentsDelete(deps: Deps, who: Who, args: Json) {
+  if (!(await who.manage())) return json(401, { error: 'unauthorized' });
+  const ids = Array.isArray(args.conversation_ids) ? [...new Set((args.conversation_ids as unknown[]).filter((x): x is string => typeof x === 'string' && UUID.test(x)))] : [];
+  if (!ids.length || ids.length > DELETE_MAX) return json(400, { error: 'bad_request', field: 'conversation_ids' });
+  const page = await pageOf(deps); if (!page) return json(503, { error: 'not_linked' });
+  const { data: found } = await deps.db.from('cs_conversations').select('id, seg, platform, channel, assignee').in('id', ids);
+  const convs = (Array.isArray(found) ? found : []).filter((v: Json) => isObj(v) && v.seg === 'comments' && canSee(who, v));
+  const failed: Json[] = ids.filter((id) => !convs.some((v: Json) => v.id === id)).map((id) => ({ id, error: 'not_found' }));
+  const { data: msgs } = convs.length ? await deps.db.from('cs_messages').select('id, conversation_id, kind, external_id, meta').in('conversation_id', convs.map((v: Json) => v.id)) : { data: [] };
+  const gone: string[] = []; const done: string[] = [];
+  for (const v of convs) {
+    const t = deleteTargetsOf((Array.isArray(msgs) ? msgs : []).filter((m: Json) => m.conversation_id === v.id));
+    let refused: string | null = null;
+    for (const id of [...t.theirs, ...t.ours]) {
+      try { await graph(deps, 'DELETE', graphPath.commentDelete(id), { token: page.token }); gone.push(id); }
+      catch (e) {
+        if (!(e instanceof GraphError)) throw e;
+        if (goneCode(e.code, e.status)) gone.push(id);
+        else if (t.theirs.includes(id)) refused ??= e.code; // the page's own reply that would not go stays on the post, the thread still goes
+      }
+    }
+    if (refused) failed.push({ id: v.id, error: refused }); else done.push(String(v.id));
+  }
+  if (gone.length) await dropComments(deps, gone);
+  await logActivity(deps, who, 'cs.comment.delete', 'comments', done.length + ' · ' + gone.length);
+  const status = done.length || !failed.length ? 200 : 502;
+  return json(status, { result: failed.length ? (done.length ? 'partial' : 'failed') : 'ok', deleted: done, comments: gone.length, failed });
+}
 
 // ---------------------------------------------------------------- entry
 
@@ -563,6 +720,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'send') return await deliver(deps, who, args, 'send');
     if (action === 'comment_private') return await deliver(deps, who, args, 'private');
     if (action === 'comments_pull') return who.admin ? await commentsPull(deps) : json(401, { error: 'unauthorized' }); // the admin, by hand
+    if (action === 'comments_delete') return await commentsDelete(deps, who, args);
     return await commentHide(deps, who, args);
   } catch (e) {
     console.error('cs-channel ' + action + ': ' + String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200));

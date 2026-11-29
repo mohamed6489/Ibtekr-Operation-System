@@ -9,7 +9,7 @@
 //                channels [platforms of their conversations], notes [{ author, time, text }], ratings [{ chat, at, by, sat, manners, note }] }
 //   convs      { id, seg, platform, channel, who (customer / maker uuid), handle, status, assigneeUid, assignee (a name or «غير معيّنة»),
 //                outcome, tags, lastIn (ms), lastOut (ms), waiting (minutes since waiting_since), unread, snoozedUntil, closedAt,
-//                createdAt, updatedAt, time (a clock / day label), msgs [{ id, t: kind, text, time, at, author (a name), delivery, tpl }],
+//                createdAt, updatedAt, lastAt (a comments thread: its last comment's own time — 29 Nov), time (a clock / day label), msgs [{ id, t: kind, text, time, at, author (a name), delivery, tpl }],
 //                postId + post { id, platform, caption, permalink, thumb, kind, postedAt } on a comments conversation (decision 19) }
 //   segments   { id, name, minTotal, minOrders, moods, last, lastFrom, lastTo, ranges, includeUnrated, add, remove }  (the rules' shape)
 //   campaigns  { id, name, segId, seg (the segment's name), channel, from (the channel's name), body, imagePath, discountCode,
@@ -123,13 +123,24 @@
     const want = [...new Set(ids.filter(Boolean))]; if (!want.length) return;
     try { (await inChunks('cs_posts', POST_COLS, 'id', want, g)).forEach((r) => posts.set(r.id, toPost(r))); } catch (e) { if (e && e.message === 'stale') throw e; /* no card: the conversation still shows */ }
   }
+  // 29 Nov (Safwat — the comments of the last 30 days): a comments thread's times are its comments' own (Meta's) — a comment the deep
+  // read brings in days after it was written is not «now»: the last comment / reply → the list's time and lastAt (the «newest» sort),
+  // the customer's first comment after our last reply that went → how long it waits
+  function commentTimes(msgs, status, N) {
+    const list = msgs || []; let last = null; let lastOut = -1;
+    list.forEach((m, i) => { if (m.kind !== 'in' && m.kind !== 'out' && m.kind !== 'auto') return; const t = ms(m.created_at); if (t != null && (last == null || t > last)) last = t; if (m.kind !== 'in' && m.delivery !== 'failed') lastOut = i; });
+    const first = list.find((m, i) => i > lastOut && m.kind === 'in'); const since = first ? ms(first.created_at) : null;
+    return { last, waiting: status !== 'اتحلت' && since != null ? Math.max(0, Math.floor((N - since) / 60000)) : 0 };
+  }
   function toConv(r, msgs, now) {
-    const N = now == null ? Date.now() : now; const ws = ms(r.waiting_since); const last = ms(r.updated_at) || ms(r.created_at); const postId = postIdOf(r);
+    const N = now == null ? Date.now() : now; const ws = ms(r.waiting_since); const postId = postIdOf(r);
+    const ct = r.seg === 'comments' ? commentTimes(msgs, r.status, N) : null;
+    const last = (ct && ct.last) || ms(r.updated_at) || ms(r.created_at);
     return { id: r.id, seg: r.seg, platform: r.platform, channel: r.channel, who: r.seg === 'vendors' ? r.vendor_id : r.customer_id, handle: r.handle || null, externalId: r.external_id || null, postId, post: postId ? posts.get(postId) || null : null,
       status: r.status, assigneeUid: r.assignee || null, assignee: r.assignee ? nameOf(r.assignee) : UNASSIGNED, outcome: r.outcome || null, tags: Array.isArray(r.tags) ? r.tags.slice() : [],
-      lastIn: ms(r.last_in_at), lastOut: ms(r.last_out_at), waiting: ws == null || r.status === 'اتحلت' ? 0 : Math.max(0, Math.floor((N - ws) / 60000)), unread: num(r.unread),
+      lastIn: ms(r.last_in_at), lastOut: ms(r.last_out_at), waiting: ct ? ct.waiting : ws == null || r.status === 'اتحلت' ? 0 : Math.max(0, Math.floor((N - ws) / 60000)), unread: num(r.unread),
       snoozedUntil: r.snoozed_until || null, closedAt: r.closed_at || null, closedBy: r.closed_by || null, createdAt: r.created_at || '', updatedAt: r.updated_at || r.created_at || '',
-      time: timeLabel(last, N), msgs: (msgs || []).map(toMessage) };
+      lastAt: ct && ct.last ? new Date(ct.last).toISOString() : r.updated_at || r.created_at || '', time: timeLabel(last, N), msgs: (msgs || []).map(toMessage) };
   }
   const toSegment = (r) => ({ id: r.id, name: r.name || '', minTotal: r.min_total == null ? '' : Number(r.min_total), minOrders: r.min_orders == null ? '' : Number(r.min_orders), moods: Array.isArray(r.moods) ? r.moods.slice() : [],
     last: r.last_kind || '', lastFrom: r.last_from || '', lastTo: r.last_to || '', ranges: r.ranges && typeof r.ranges === 'object' ? r.ranges : {}, includeUnrated: !!r.include_unrated,
@@ -264,7 +275,7 @@
       if (v) {
         const i = tmp ? v.msgs.indexOf(tmp) : -1;
         if (i >= 0) v.msgs[i] = m; else if (!v.msgs.some((x) => x.id === m.id)) v.msgs.push(m);
-        v.updatedAt = m.at; v.time = timeLabel(ms(m.at)); if (kind === 'out') { v.lastOut = ms(m.at); v.waiting = 0; }
+        v.updatedAt = m.at; v.time = timeLabel(ms(m.at)); if (kind !== 'note') v.lastAt = m.at; if (kind === 'out') { v.lastOut = ms(m.at); v.waiting = 0; }
       }
       if (kind !== 'event') log(kind === 'out' ? 'cs.send' : 'cs.note', (v ? v.seg + ' · ' + v.platform : '') + (meta && meta.tpl ? ' · ' + meta.tpl : ''), 'cs_conversation', convId);
       emit({ conv: convId }); return { ok: true, msg: m };
@@ -288,8 +299,10 @@
         return await deliverMeta(r.msg, 'send');
       } catch (e) { drop(convId, tmp); return { ok: false, reason: 'network' }; }
     };
-    const p = (sendQ[convId] || Promise.resolve()).then(go, go);
-    sendQ[convId] = p;
+    // one line per conversation; a bulk reply (29 Nov) shares one line (opts.queue) so its replies leave one after the other
+    const key = opts && typeof opts.queue === 'string' && opts.queue ? 'q:' + opts.queue : convId;
+    const p = (sendQ[key] || Promise.resolve()).then(go, go);
+    sendQ[key] = p;
     return p;
   }
   const note = (convId, text) => addMessage(convId, 'note', text);
@@ -749,6 +762,28 @@
     if (!r.ok) return r;
     return deliverMeta(r.msg, 'comment_private');
   }
+  // 29 Nov (Safwat — «امسح مجموعة كومنتات» → «من الفيسبوك والسيستم»): the selected comments threads leave the list at once, then
+  // cs-channel comments_delete deletes their comments on Facebook / Instagram and off the inbox (25 a call); a reload after brings back
+  // any Meta refused. cs.manage F.
+  async function commentsDelete(ids) {
+    if (!can().manage && !can().admin) return { ok: false, reason: 'forbidden' };
+    const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter((id) => { const v = conv(id); return v && v.seg === 'comments'; });
+    if (!list.length) return { ok: false, reason: 'invalid' };
+    const gone = new Set(list); data.convs = data.convs.filter((v) => !gone.has(v.id)); emit({ comments: true });
+    const out = { ok: true, deleted: 0, comments: 0, failed: [] };
+    for (let i = 0; i < list.length; i += 25) {
+      const part = list.slice(i, i + 25);
+      const r = await invoke({ action: 'comments_delete', conversation_ids: part });
+      const b = r.body && typeof r.body === 'object' ? r.body : {};
+      if (Array.isArray(b.deleted)) out.deleted += b.deleted.length;
+      out.comments += Number(b.comments) || 0;
+      if (Array.isArray(b.failed)) b.failed.forEach((f) => out.failed.push({ id: String(f.id || ''), error: String(f.error || '') }));
+      else if (!r.ok) part.forEach((id) => out.failed.push({ id, error: r.reason || 'network' }));
+    }
+    log('cs.comment.delete', out.deleted + ' · ' + out.comments, 'cs_conversation', 'comments');
+    if (out.failed.length) { await load(); out.ok = out.deleted > 0; out.reason = out.deleted ? null : 'invalid'; out.message = out.deleted ? null : 'Meta رفضت المسح — جرّب تاني بعد شوية'; }
+    return out;
+  }
   async function commentHide(convId) {
     const v = conv(convId); if (!v || v.seg !== 'comments') return { ok: false, reason: 'invalid' };
     const r = await invoke({ action: 'comment_hide', conversation_id: convId });
@@ -1003,6 +1038,6 @@
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,
-    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, commentPrivate, commentHide, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
+    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
     toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
 })();

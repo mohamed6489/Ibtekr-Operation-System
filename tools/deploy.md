@@ -2631,3 +2631,12 @@ update public.vendor_logins set locked_until = null, fails = 0 where username = 
 #### 2.7.150 «طلبات الفريق» بنوع الطلب وكل أوضاع الفريق في «الإجراءات الذكية» (`docs/superpowers/plans/2026-11-29-team-alerts.md` — مفيش migration)
 1. **انشر `notify`** (الكتالوج `_shared/notif-catalog.js` جواها — كل نوع طلب بيقرا طلباته بـ `reqKinds`). الواجهة بتنزل مع `main`.
 2. **اتأكد:** التنبيهين الشغّالين «طلبات جديدة» / «طلبات حالتها ماتغيّرتش» (`tickets` › `type`) شغّالين زي ما هما = «كل الطلبات»؛ وتنبيه جديد على «طلب إجازة › طلبات جديدة» من «الإعدادات › التنبيهات» بيطلع لطلب إجازة بس.
+
+#### 2.7.151 تعليقات «خدمة العملاء»: آخر 30 يوم والعدّاد والتحديد الجماعي (`docs/superpowers/plans/2026-11-29-cs-comments.md` — `0176`)
+1. **طبّق `0176_cs_comments_30d.sql`** الأول (`cs_comments_drop` / `cs_comments_expire` لـ `service_role` بس، الـ cron «cs-comments-expire» كل 15 دقيقة، وخط «cs-inbox» على المسح).
+2. **انشر `cs-channel`** (`_shared/cs-channel.js` جواها): السحب 30 يوم + القراية الكاملة كل 15 دقيقة، و`comments_delete`، والمسح من فيسبوك، ورد الصفحة من فيسبوك بيقفل الانتظار. الواجهة بتنزل مع `main`.
+3. **اتأكد:**
+   - أول تشغيلة للـ cron بتسحب تعليقات الـ 30 يوم على دفعات (200 في الدقيقة)، `cs_channel_events` `object = 'pull'` فيه `deep: true`.
+   - `select public.cs_comments_expire()` بيرجّع أعداد.
+   - تاب «التعليقات» رقمه = المستني ردنا بس.
+   - «مسح» على تعليق تجربة بيشيله من على البوست ومن السيستم.

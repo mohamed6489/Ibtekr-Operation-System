@@ -157,3 +157,8 @@
 .dr-boxes .ord,.dr-boxes .cv{border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm,6px)}
 .dr-boxes .empty{padding:16px 8px}
 @media (max-width:599px){.dr-boxes{padding:12px 12px 20px;gap:12px}.dr-boxes .kvg.six{grid-template-columns:repeat(2,minmax(0,1fr))}.dr-boxes .row.cols2{grid-template-columns:1fr}.dr-boxes .row.cols2>div+div{border-inline-start:0;padding-inline-start:0;border-top:1px solid var(--color-border-subtle);padding-top:12px}}
+/* 29 Nov (Safwat — the comments' bulk, docs/superpowers/plans/2026-11-29-cs-comments.md decision 4): a ✓ on every comment, «تحديد الكل»
+   over the list, the kit's bar («رد جماعي» · «مسح») right above it */
+.cs-list .cv.has-bulk>.cb{flex:none;align-self:center;margin:0}
+.cs-list .cs-bulk-h{gap:8px}
+.cs-list>.bulk-bar{margin:0;border-radius:0;border-inline:0}

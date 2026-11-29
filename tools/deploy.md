@@ -2644,5 +2644,6 @@ update public.vendor_logins set locked_until = null, fails = 0 where username = 
 
 #### 2.7.152 السحب يستنى دقيقتين (`0177` — متابعة 2.7.151)
 أول قراية كاملة خدت 41 ثانية، والمهمة المجدولة كانت بتستنى الرد 30 ثانية بس (`0040`). الدالة كمّلت شغلها، بس كل قراية بطيئة بتتسجّل نداء فاشل في `net._http_response`، وفحص «المبرمج الذكي» اليومي بيطلّع إنذار من 5 في اليوم.
-1. **طبّق `0177_cs_comments_pull_timeout.sql`:** نفس مهمة «cs-comments-pull» بتستنى لحد 120 ثانية، وده جوه حد الـ Edge Function نفسها. مفيش دالة اتغيّرت.
-2. **اتأكد:** `select command from cron.job where jobname = 'cs-comments-pull'` فيه `timeout_milliseconds := 120000`، وبعد القراية الكاملة الجاية مفيش `error_msg` في `net._http_response`.
+1. **طبّق `0177_cs_comments_pull_timeout.sql`:** نفس مهمة «cs-comments-pull» بتستنى لحد 120 ثانية، وده جوه حد الـ Edge Function نفسها.
+2. **انشر `cs-channel`:** التعليق أو الرد اللي القراية الكاملة بتجيبه متأخر مابيغيّرش حالة المحادثة لورا (`newerOf`). تعليق قديم تحت رد أحدث مننا بيسيبها «مستنية العميل»، ورد قديم للصفحة تحت تعليق أحدث بيسيبها «مستنية ردنا».
+3. **اتأكد:** `select command from cron.job where jobname = 'cs-comments-pull'` فيه `timeout_milliseconds := 120000`، وبعد القراية الكاملة الجاية مفيش `error_msg` في `net._http_response`. القراية الكاملة التانية على الحي خدت 26 ثانية.

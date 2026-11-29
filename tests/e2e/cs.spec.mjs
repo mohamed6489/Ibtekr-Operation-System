@@ -360,6 +360,35 @@ test('6.2 — several pages on the account: the callback page lists them and the
   expect(mock.metaCalls.map((c) => c.action).filter((a) => a !== 'status')).toEqual(['connect_start', 'connect_callback', 'connect_pick']);
 });
 
+// Safwat 29 Nov («ارسال الرسايل من السيستم للعميل بطئ جدا و … لما ادوس enter او ارسال الرسالة اللي مكتوبة تتبعت و تتمسح من box الكتابة» —
+// docs/superpowers/plans/2026-11-29-cs-send.md decision 1): the box empties the moment the member sends, while Meta still answers;
+// a second Enter on the empty box sends nothing; two sends go out in the order typed; a refused one comes back to the box
+test('the composer: Enter sends and empties the box at once while Meta still answers; sends go out in order; a refused one comes back', async ({ page }) => {
+  Object.assign(mock.meta, { linked: true, page: { id: '111', name: 'Ibtekr Club', ig: { id: '777', username: 'ibtekr.club' } } });
+  for (const id of ['messenger', 'instagram']) Object.assign(mock.cs.channels.find((c) => c.id === id), { status: 'connected', since: new Date().toISOString() });
+  let release; const gate = new Promise((r) => { release = r; }); // Meta answers slowly: each send waits for the test
+  await page.route('**/functions/v1/cs-channel', async (route) => { const b = route.request().postDataJSON() || {}; if (b.action === 'send') await gate; return route.fallback(); });
+  await signIn(page, ADMIN, '#cs-inbox');
+  const P = pg(page);
+  await P.locator('.cs-list .cv').nth(1).click();
+  await expect(P.locator('.cs-ch .sub-t')).toContainText('ماسنجر');
+  const box = P.locator('#cs-ta');
+  await box.fill('أول رسالة'); await box.press('Enter');
+  await expect(box).toHaveValue(''); // before Meta answered
+  await expect(P.locator('.cs-msgs .bub.b-out').last()).toContainText('أول رسالة');
+  await expect(P.locator('.cs-msgs .bub.b-out').last()).toContainText('بيتبعت…');
+  await box.fill('تاني رسالة'); await box.press('Enter');
+  await expect(box).toHaveValue('');
+  await box.press('Enter'); // the empty box: nothing goes
+  release();
+  await expect(P.locator('.cs-msgs .bub.b-out').last()).toContainText('تاني رسالة');
+  await expect(P.locator('.cs-msgs .bub.b-out').last()).toContainText('✓ اتبعتت');
+  expect(mock.cs.messages.filter((m) => m.kind === 'out' && /رسالة$/.test(m.text)).map((m) => [m.text, m.delivery])).toEqual([['أول رسالة', 'sent'], ['تاني رسالة', 'sent']]);
+  await box.fill('ارفض الرسالة دي'); await box.press('Enter');
+  await expect(page.locator('.toast.show')).toContainText('Meta رفضتها');
+  await expect(box).toHaveValue('ارفض الرسالة دي'); // back in the empty box, to send again
+});
+
 test('decision 26: WhatsApp 1 on Meta — «ربط» opens wa-connect.html, Meta\'s SDK (faked) gives a code and the session info, the number is linked and the history asked for; a reply on wa1 goes through cs-whatsapp', async ({ page }) => {
   await signIn(page, ADMIN, '#cs-channels');
   const P = pg(page);

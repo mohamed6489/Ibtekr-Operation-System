@@ -10,8 +10,11 @@
            lateVendors: [{ vendor, count }], tickets: [{ id, title, priority, status, followUp, assigneeRole, assigneeMemberName }],
            returns: [{ name, vendor, sub, sku, at, status }], convs: [{ seg, status, handle, platform, waiting, assignee }],
            withdrawals: [{ id, vendorId, amount, status, at }], vendorName(id), expenses: [{ category, subName, subEnds, voided }],
-           hrRequests: [{ member, type, from, to, status }], overtime: [{ member, date, minutes, status }], memberName(code),
-           priorityName(code), today (YYYY-MM-DD) }
+           hrRequests: [{ member, type, from, to, status, ticket }], overtime: [{ member, kind, date, start, end, minutes, status, ticket }], memberName(code),
+           priorityName(code), today (YYYY-MM-DD),
+           — the team's states in a report (Safwat 29 Nov): attendance (IBHR.data.attendance), hrToday ({ code: today's state }), staff
+             ([{ code, uid, name, role, admin }] — IBHR.team()), evals, leaveTypes, startOf(uid) / endOf(uid) (HH:MM), nowMin, nowMs,
+             reqKind(ticket) (the catalog's reqKindOf on what is behind it), ticketEvents(ticket) }
      IBAgentDetails.open(key, label)    → the popup (browser only) */
 (function (root, factory) {
   const api = factory(root);
@@ -81,8 +84,20 @@
     const V = w.IBVendors && w.IBVendors.store; s.vendorName = (id) => { const v = V && V.get ? V.get(id) : null; return v ? v.name : ''; };
     try { const P = w.IBProducts; if (P && P.list && (!P.state || P.state() === 'ready')) s.products = P.list().map((p) => ({ name: p.nameEn || p.nameAr || p.sku || '', sku: p.sku || '', cats: Array.isArray(p.cats) ? p.cats : [],
       stock: p.manageStock ? Number(p.stock) || 0 : null, out: p.stockStatus === 'outofstock' || (p.manageStock && (Number(p.stock) || 0) <= 0), vendorId: p.vendorId })); } catch (e) { /* the products are not loaded */ }
-    const H = w.IBHR; if (H && H.data) { s.hrRequests = H.data.requests || []; s.overtime = H.data.overtime || []; }
+    const H = w.IBHR; if (H && H.data) { s.hrRequests = H.data.requests || []; s.overtime = H.data.overtime || [];
+      // the team's states (Safwat 29 Nov — his drawing of «أعضاء الفريق» / «طلبات الفريق»): the attendance days, today's state per member, the
+      // staff, the evaluations and the leave types — the HR page's own rows under the member's rights
+      s.attendance = H.data.attendance || []; s.hrToday = H.data.today || {}; s.evals = H.data.evals || {}; s.leaveTypes = (H.data.leaveTypes || []).map((x) => x.name);
+      try { s.staff = (H.team ? H.team() : []).map((m) => ({ code: m.id, uid: m.uid, name: m.name, role: m.role || '', admin: m.roleId === 'admin' })); } catch (e) { s.staff = []; }
+      s.startOf = (uid) => { try { return H.scheduleOf ? H.scheduleOf(uid).from : ''; } catch (e) { return ''; } };
+      s.endOf = (uid) => { try { return H.scheduleOf ? H.scheduleOf(uid).to : ''; } catch (e) { return ''; } };
+      try { if (H.nowMin) s.nowMin = H.nowMin(); } catch (e) { /* no clock */ } }
+    s.nowMs = Date.now();
     s.memberName = (code) => { const m = H && H.everyone ? H.everyone().find((x) => x.id === code) : null; return m ? m.name : ''; };
+    // a team request's kind (the catalog's reqKindOf): the HR request or the overtime whose ticket it is, else its title
+    const behind = new Map(); (s.hrRequests || []).forEach((r) => { if (r && r.ticket) behind.set(r.ticket, { type: r.type }); }); (s.overtime || []).forEach((o) => { if (o && o.ticket) behind.set(o.ticket, { ot: true }); });
+    const NC = w.IBNotifCatalog; s.reqKind = (t) => (NC && NC.reqKindOf ? NC.reqKindOf(t.type, behind.get(t.id) || null, s.leaveTypes || [], t.title) : 'special');
+    s.ticketEvents = (t) => { try { return w.IBTickets && w.IBTickets.events ? w.IBTickets.events(t.id) : []; } catch (e) { return []; } };
     s.priorityName = (k) => { const P = w.IbtekrTickets && w.IbtekrTickets.PRIORITIES; const p = P && P.find((x) => x[0] === k); return p ? p[1] : k || ''; };
     return s;
   }

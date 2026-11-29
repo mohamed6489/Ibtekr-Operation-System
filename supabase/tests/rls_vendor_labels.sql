@@ -1,6 +1,7 @@
 -- Tests for 0178_vendor_labels (Safwat 29 Nov — «حالة المتابعة» on a maker, a label only: docs/superpowers/plans/2026-11-29-maker-labels.md).
 -- Depends on 0001_identity … 0178. One transaction, rolled back; NOTICE 'rls_vendor_labels: ok' only if every case passed.
 -- * vendor_labels: the seven seeded; members read them (vendors.view ≠ N), never write them; the label columns on vendors read-only
+-- * a member's own vendor.label… activity row is refused (log_activity or a direct insert); vendor.update still goes in
 -- * vendor_label_set: vendors.edit ≠ N (ops P sets one; cs N refused); an unknown label / a long note 22023; none clears the note;
 --   vendors.status and push_pending untouched; one activity row with the key only (never the note); an archived maker 42501
 -- * vendor_label_add: the admin or vendors.edit = F (ops P refused); a taken name in any case 23505; a bad name 22023
@@ -80,6 +81,12 @@ begin
   exception when insufficient_privilege then null; end;
   begin perform public.vendor_label_delete('late'); raise exception 'case ops deletes a label failed';
   exception when insufficient_privilege then null; end;
+  -- the engine trusts the vendor.label rows: a member's own (log_activity / a direct insert) is refused — the functions write them
+  begin perform public.log_activity('vendor.label', 'vendor', d::text, null, to_jsonb('deposit'::text)); raise exception 'case a spoofed vendor.label row by log_activity failed';
+  exception when insufficient_privilege then null; end;
+  begin insert into public.activity_log (action, entity, entity_id, new_value) values ('vendor.label.add', 'vendor_label', 'x', '"x"'::jsonb); raise exception 'case a spoofed vendor.label.add row failed';
+  exception when insufficient_privilege then null; end;
+  perform public.log_activity('vendor.update', 'vendor', d::text, null, to_jsonb('phone'::text)); -- the other vendor.* rows still go in
   -- none: the label and its note go
   perform public.vendor_label_set(d, null, 'ملحوظة تتشال');
   select label, label_note, label_at into v from public.vendors where id = d;

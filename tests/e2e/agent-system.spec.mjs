@@ -193,8 +193,10 @@ test('«إجراءات ذكية»: the assistant\'s five, an item runs in the ch
   await btn.click(); await menu.locator('[data-smart-add]').click(); await expect(pop).toBeVisible();
   await pop.locator('[data-smart-kind="report"]').click(); await expect(pop.locator('[data-rq-part]')).toHaveCount(1);
   await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'طلبات الفريق' }).click();
-  await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'كل الطلبات' }).click(); // Safwat 29 Nov: «كل الطلبات» then the kinds
+  await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'تحديث' }).click(); // Safwat 29 Nov (his second drawing): «النوع» / «تحديث»
   await pop.locator('#rq-st-0').click(); await page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt="late"]').click(); await page.locator('[data-mp-menu="rq-st-0"] [data-mp-done]').click();
+  // decision 5: «الفترة» in the popup — the report opens on it
+  await expect(pop.locator('[data-rq-ask-period]')).toContainText('كل الفترات');
   await pop.locator('[data-smart-go]').click(); await expect(pop).toHaveCount(0);
   await expect(rep).toBeVisible(); await expect(rep.locator('[data-rq-tbl] tbody tr')).toHaveCount(1); await expect(rep.locator('[data-rq-tbl]')).toContainText('عاجل');
   await page.keyboard.press('Escape'); await expect(rep).toHaveCount(0);
@@ -207,7 +209,7 @@ test('«إجراءات ذكية»: the assistant\'s five, an item runs in the ch
   await btn.click();
   await expect(menu.locator('[data-smart-item]')).toHaveText(['طلبات الفريق المتأخرة', 'تعديل أوردر رئيسي', 'أوردرات متأخرة', 'إضافة منتج', 'إضافة مبتكر']);
   await page.keyboard.press('Escape');
-  const kept = mock.prefs.find((r) => r.key === 'ai.smart'); expect(Object.keys(kept.data.stock)).toEqual(expect.arrayContaining(['rq:edit.order', 'rp:orders.delay.late', 'rp:tickets.type.late']));
+  const kept = mock.prefs.find((r) => r.key === 'ai.smart'); expect(Object.keys(kept.data.stock)).toEqual(expect.arrayContaining(['rq:edit.order', 'rp:orders.delay.late', 'rp:tickets.update.late']));
   // another assistant has its own five
   await pg(page).getByRole('tab', { name: /المحاسب/ }).click(); await pg(page).locator('[data-smart-btn="accountant"]').click();
   await expect(page.locator('[data-smart-menu="accountant"] [data-smart-item]')).toHaveText(['إضافة مصروف', 'إضافة حركة على حساب مبتكر', 'طلبات سحب مستنية', 'اشتراكات قرب ميعادها', 'تعديل رقم مالي']);

@@ -27,18 +27,27 @@ test('the catalogue: every element has types and states; a state\'s kind; a `dyn
   assert.equal(C.elementOfKind('hr.overtime'), 'team'); assert.equal(C.elementOfKind('marketing'), 'ai'); assert.equal(C.elementOfKind('xyz'), null);
 });
 
-// Safwat 29 Nov — his drawing («بص اعضاء الفريق و طلبات الفريق دي التقسيمة بتاعتهم الصح عشان تستخدمهم في التنبيهات و الاجراءات الذكية»)
-test('«أعضاء الفريق» and «طلبات الفريق» are the two elements he drew: «طلبات الفريق»\'s type is the request\'s kind, «كل الطلبات» first', () => {
+// Safwat 29 Nov — his second drawing («ف اعضاء الفريق هنشيل الطلبات و نحطها ف مكانها الصح اللي هو نوع الطلب ف طلبات الفريق»;
+// docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1)
+test('«أعضاء الفريق» = the attendance; «طلبات الفريق» = «النوع» (a new request of each kind) and «تحديث» — his second drawing', () => {
   const lb = (e) => J(C.el(e).types.map((t) => [t.label, t.states.map((x) => x.label)]));
-  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']],
-    ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف', 'طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب خاص', 'طلب وقت إضافي']]]);
-  const req = ['طلبات جديدة', 'طلبات متأخرة'];
-  assert.deepEqual(lb('tickets'), [['كل الطلبات', req], ['مشكلة عميل', req], ['مشكلة مبتكر', req], ['طلب إجازة', req], ['طلب سلفة', req], ['طلب فترة راحة', req], ['طلب وقت إضافي', req], ['طلب خاص', req],
-    ['تحديث', ['تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل']]]);
-  assert.equal(C.el('tickets').types[0].id, 'type'); // the seeded rules («طلبات جديدة» / «طلبات حالتها ماتغيّرتش» — 0157) keep reading every kind
-  assert.ok(!C.el('tickets').types.some((t) => t.dyn)); // no separate «نوع الطلب» pick any more
-  assert.equal(C.kindOf({ element: 'tickets', type: 'leave', state: 'new' }), 'event'); assert.equal(C.kindOf({ element: 'tickets', type: 'leave', state: 'late' }), 'state');
-  assert.equal(C.ruleError({ name: 'إجازات جديدة', element: 'tickets', type: 'leave', state: 'new', at: '09:00', repeat: '24h', show: 'until_read', hours: 2, roles: ['admin'], channels: ['bell'] }, {}), null);
+  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']], ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف']]]);
+  assert.deepEqual(lb('tickets'), [['النوع', ['طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب خاص', 'طلب وقت إضافي']],
+    ['تحديث', ['موافقة', 'تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل', 'طلبات متأخرة', 'طلبات جديدة', 'رفض']]]);
+  assert.deepEqual(J(C.el('tickets').types.find((t) => t.id === 'kind').states.map((s) => s.id)), J(C.KIND_STATES));
+  assert.ok(!C.el('tickets').types.some((t) => t.dyn));
+  assert.equal(C.kindOf({ element: 'tickets', type: 'kind', state: 'leave' }), 'event'); assert.equal(C.kindOf({ element: 'tickets', type: 'update', state: 'late' }), 'state');
+  assert.equal(C.kindOf({ element: 'tickets', type: 'update', state: 'approve' }), 'event');
+  assert.equal(C.ruleError({ name: 'إجازات جديدة', element: 'tickets', type: 'kind', state: 'leave', at: '09:00', repeat: '24h', show: 'until_read', hours: 2, roles: ['admin'], channels: ['bell'] }, {}), null);
+  assert.equal(C.ruleError({ name: 'قديم', element: 'team', type: 'update', state: 'req_leave', at: '09:00', repeat: '24h', show: 'until_read', hours: 2, roles: ['admin'], channels: ['bell'] }, {}), 'اختار الوضع');
+});
+test('moved: the first drawing\'s ids on the second (the saved smart actions; 0179 moves the saved rules the same way)', () => {
+  assert.deepEqual(J(C.moved('tickets', 'type', 'late')), ['tickets', 'update', 'late']); assert.deepEqual(J(C.moved('tickets', 'type', 'new')), ['tickets', 'update', 'new']);
+  assert.deepEqual(J(C.moved('tickets', 'leave', 'new')), ['tickets', 'kind', 'leave']); assert.deepEqual(J(C.moved('tickets', 'ot', 'late')), ['tickets', 'update', 'late']);
+  assert.deepEqual(J(C.moved('tickets', 'customer', 'new')), ['tickets', 'update', 'new']); assert.deepEqual(J(C.moved('team', 'update', 'req_advance')), ['tickets', 'kind', 'advance']);
+  assert.deepEqual(J(C.moved('team', 'update', 'clock_in')), ['team', 'update', 'clock_in']); assert.deepEqual(J(C.moved('orders', 'delay', 'late')), ['orders', 'delay', 'late']);
+  // every moved id is in the catalogue
+  for (const [e, t, s] of [C.moved('tickets', 'type', 'new'), C.moved('tickets', 'rest', 'new'), C.moved('team', 'update', 'req_special')]) assert.ok(C.stateOf(e, t, s, {}), e + '.' + t + '.' + s);
 });
 test('a team request\'s kind: a problem by its type; an internal one by the HR request / overtime behind it, else its title, else «طلب خاص»', () => {
   assert.equal(C.reqKindOf('customer'), 'customer'); assert.equal(C.reqKindOf('vendor', { type: 'سُلفة' }), 'vendor');
@@ -49,7 +58,7 @@ test('a team request\'s kind: a problem by its type; an internal one by the HR r
   assert.equal(C.reqKindOf('internal', null, [], 'طلب إجازة — سارة · 29/11'), 'leave'); assert.equal(C.reqKindOf('internal', null, [], 'طلب فترة راحة — منى · 29/11'), 'rest');
   assert.equal(C.reqKindOf('internal', null, [], 'وقت إضافي — كريم · 28/11'), 'ot'); assert.equal(C.reqKindOf('internal', null, [], 'يوم راحة/عطلة — كريم · 28/11'), 'ot');
   assert.equal(C.reqKindOf('internal', null, [], 'محتاج لابتوب جديد'), 'special'); assert.equal(C.reqKindOf('internal'), 'special');
-  assert.deepEqual(J(C.REQ_KINDS.map((k) => k[0])), C.el('tickets').types.slice(1, -1).map((t) => t.id)); // a kind = a type
+  assert.deepEqual(J(C.KIND_STATES), C.REQ_KINDS.map((k) => k[0]).filter((k) => k !== 'customer' && k !== 'vendor').sort((a, b) => C.KIND_STATES.indexOf(a) - C.KIND_STATES.indexOf(b))); // «النوع» = the internal kinds
 });
 test('ruleError: the form\'s checks in Arabic (the server checks the shape again)', () => {
   const ok = { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: ['cs'], channels: ['bell'], template: '' };
@@ -97,7 +106,7 @@ test('writePlan: the rule\'s roles who see the page whole; a partial page only f
   assert.deepEqual(J(ev.inserts.map((r) => r.user_id)), ['a'], 'an event is written once per member');
   const fixed = E.writePlan({ rule: { ...rule, show: 'fixed', hours: 12, roles: ['admin'] }, ents: [{ id: 'o:1' }], existing: [], members, roles, now: '2026-11-24T08:00:00Z' });
   assert.equal(fixed.inserts[0].hide_at, '2026-11-24T20:00:00.000Z');
-  const only = E.writePlan({ rule: { ...rule, element: 'tickets', type: 'type', state: 'new', roles: ['cs', 'admin'] }, ents: [{ id: 't:1', users: ['z'], only: true }], existing: [], members, roles, now: '2026-11-24T08:00:00Z' });
+  const only = E.writePlan({ rule: { ...rule, element: 'tickets', type: 'update', state: 'new', roles: ['cs', 'admin'] }, ents: [{ id: 't:1', users: ['z'], only: true }], existing: [], members, roles, now: '2026-11-24T08:00:00Z' });
   assert.deepEqual(J(only.inserts.map((r) => r.user_id)), ['a'], '`only`: the named members and the admin');
   const ai = E.writePlan({ rule: { ...rule, element: 'ai', type: 'any', state: 'notes', roles: ['cs', 'ops', 'admin'] }, ents: [{ id: 'note:1', users: ['o'] }], existing: [], members, roles, now: '2026-11-24T08:00:00Z' });
   assert.deepEqual(J(ai.inserts.map((r) => r.user_id).sort()), ['a', 'o'], 'an element with no page: its users and the admin only');

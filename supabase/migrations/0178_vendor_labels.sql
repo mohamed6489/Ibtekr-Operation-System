@@ -9,7 +9,8 @@
 --     logs vendor.label with the label's key only (never the note) — the alerts' engine reads it (notify «makers.label»);
 --   * vendor_label_add(name) — the admin or vendors.edit = F (Safwat: «اللي معاه تعديل المبتكرين»); vendor_label_rename /
 --     vendor_label_delete — the admin (the settings page); a delete takes the label off its makers first and says how many;
---   * vendor_labels joins the «vendors» live group (0104).
+--   * vendor_labels joins the «vendors» live group (0104);
+--   * a member's own activity row named vendor.label… is refused (the engine trusts those rows — the functions write them).
 -- Every DELETE / UPDATE has its WHERE (0137). Re-runnable.
 
 create table if not exists public.vendor_labels (
@@ -150,6 +151,15 @@ begin
 end $$;
 revoke execute on function public.vendor_label_delete(text) from public, anon;
 grant execute on function public.vendor_label_delete(text) to authenticated, service_role;
+
+-- the alerts' engine («makers.label») reads the vendor.label rows: only the four functions above write them (security definer — the
+-- owner's insert is not under RLS); a member's own row (log_activity is security invoker) is refused, as 0014 did for vendor.sync —
+-- so nobody can raise a «حالة المتابعة» alert for a label he never set (security review of this PR)
+alter policy activity_log_insert on public.activity_log
+  with check (exists (select 1 from public.profiles p
+                      where p.id = (select auth.uid()) and p.status = 'active')
+              and action not like 'vendor.sync%'
+              and action not like 'vendor.label%');
 
 -- the live line (0104): the labels change with the makers' group
 do $$

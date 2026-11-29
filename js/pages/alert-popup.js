@@ -53,6 +53,12 @@
     const pageView = (hash, what) => () => [back(), h('div', { class: 'ap-go', 'data-ap-page': hash }, h('b', null, (x.labelOf && x.labelOf(hash)) || 'الصفحة'), h('span', null, what || 'هتتفتح الصفحة على الحاجة دي.'),
       h('span', { class: 'ap-note' }, 'الضغطة دي بس هي اللي بتقفل البوب أب وتفتح الصفحة.'),
       h('div', null, U().Button({ type: 'primary', label: 'روح للصفحة', attrs: { 'data-ap-goto': '' }, onClick: () => { m.close(); if (x.go) x.go(hash); } }))), null];
+    // 2026-11-29-requests-alerts.md decision 4 (Safwat — «لما ادوس روح للاوردر يعملي فلتر برقم الاوردر بس — لما ادوس افتح في صفحة الاوردارات -
+    // يوديني علي صفحة الاودرارت و متلفترة بالاوردر ده اكني عامل عليه سيرش»): the orders page on this order alone, its number in the search
+    const ordersPageBtn = (id) => U().Button({ label: 'افتح في صفحة الأوردرات', attrs: { 'data-ap-act': 'orders-page' }, onClick: () => { m.close(); if (x.go) x.go('orders/' + id); } });
+    // decision 3 (Safwat — «ف التنبيهات اي طلب سحب او فريق او اي طلب او اوردر يكون فيه زر تفاصيل الطلب يفتحلي بوب اب التفاصيل و اقدر اخد اكشن منه»):
+    // a withdrawal request's alert (wd: / wdw: on a maker) opens the request's own popup (the makers' accounts' «تقرير مختصر» on its box)
+    const wdOf = (al) => { const w = /^wdw?:(\d+)$/.exec(String(al.entityId || '')); const v = al.meta && al.meta.g === 'vendor' && al.meta.gid ? String(al.meta.gid) : null; return w && v ? { id: w[1], vendor: v } : null; };
 
     // ---- an order: its facts, editable (the order page's own writes — a status that asks for a reason / a rating asks it the same way)
     const orderView = (id) => () => {
@@ -93,7 +99,7 @@
         h('div', { class: 'ap-two' }, cust, ord),
         sec('المنتجات (' + o.subs.length + ')', lines),
         [U().Button({ label: 'كل تفاصيل الأوردر', icon: 'external', attrs: { 'data-ap-full': '' }, onClick: () => { if (O.peek) O.peek(o.id); } }),
-          U().Button({ label: 'افتح في صفحة الأوردرات', attrs: { 'data-ap-act': 'orders-page' }, onClick: () => push('page', pageView('orders', 'صفحة الأوردرات هتتفتح مفلترة على IB-' + o.id + '.')) })]];
+          ordersPageBtn(o.id)]];
     };
 
     // ---- a request (Safwat 28 Nov — «اي طلب يحصل علي السيستم بناء علي الادوار يجي في التنبيهات و يبقا فيه موافقة او رفض» · «بدل افتح طلبات
@@ -214,7 +220,7 @@
         acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة / تحميل', attrs: { 'data-ap-act': 'share' }, onClick: () => window.IBAlertReport.share(a) }));
       } else if (oid) {
         acts.push(U().Button({ type: 'primary', label: 'تفاصيل الأوردر', attrs: { 'data-ap-act': 'order' }, onClick: () => push('order', orderView(oid)) }));
-        acts.push(U().Button({ label: 'افتح في صفحة الأوردرات', attrs: { 'data-ap-act': 'orders-page' }, onClick: () => push('page', pageView('orders', 'صفحة الأوردرات هتتفتح مفلترة على IB-' + oid + '.')) }));
+        acts.push(ordersPageBtn(oid));
       } else if (cv) {
         const ms = msgsEl(cv); if (ms) body.push(ms);
         if (window.IBCS && window.IBCS.can && window.IBCS.can().reply) acts.push(U().Button({ type: 'primary', icon: 'send', label: 'رد على العميل', attrs: { 'data-ap-act': 'reply' }, onClick: () => push('reply', replyView(cv)) }));
@@ -234,6 +240,10 @@
         const rf = reqOf(a); const f = reqNow(rf); const line = reqLine(f); if (line) body.push(line);
         const dec = decideBtns(f); acts.push(...dec);
         acts.push(U().Button({ type: dec.length ? 'default' : 'primary', label: 'افتح تفاصيل الطلب', attrs: { 'data-ap-act': 'request' }, onClick: () => push('request', requestView(rf)) }));
+      } else if (wdOf(a) && x.openWithdrawal) { // decision 3: the withdrawal request's popup with «موافقة» / «رفض» for whoever approves
+        const w = wdOf(a);
+        acts.push(U().Button({ type: 'primary', label: 'تفاصيل الطلب', attrs: { 'data-ap-act': 'withdraw' }, onClick: () => x.openWithdrawal(w.vendor, w.id) }));
+        if (a.entity && /^[a-z][a-z0-9/_-]{1,60}$/i.test(a.entity)) acts.push(U().Button({ label: 'افتح ' + ((x.labelOf && x.labelOf(a.entity)) || 'الصفحة'), attrs: { 'data-ap-act': 'page' }, onClick: () => push('page', pageView(a.entity)) }));
       } else if (a.entity && /^[a-z][a-z0-9/_-]{1,60}$/i.test(a.entity)) {
         acts.push(U().Button({ type: 'primary', label: 'افتح ' + ((x.labelOf && x.labelOf(a.entity)) || 'الصفحة'), attrs: { 'data-ap-act': 'page' }, onClick: () => push('page', pageView(a.entity)) }));
       }

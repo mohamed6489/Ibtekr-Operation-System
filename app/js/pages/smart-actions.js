@@ -83,7 +83,11 @@
     'makers.making.late': 'مبتكرين متأخرين', 'makers.making.risk': 'مبتكرين قابلين للتأخير', 'makers.accounts.withdraw_wait': 'طلبات سحب مستنية',
     'products.returns.wait': 'مرتجعات مستنية الفحص', 'products.stock.out': 'منتجات نفدت', 'products.stock.left1': 'منتجات باقي منها 1', 'products.stock.left3': 'منتجات باقي منها 3 أو أقل',
     'tickets.type.new': 'طلبات الفريق الجديدة', 'tickets.type.late': 'طلبات الفريق المتأخرة', 'messages.customers.waiting': 'رسايل عملاء مستنية رد', 'messages.customers.late': 'رسايل عملاء متأخرة',
-    'accounts.subs.due': 'اشتراكات قرب ميعادها', 'team.update.req_leave': 'طلبات إجازة مستنية', 'team.update.req_advance': 'طلبات سلفة مستنية', 'team.update.req_rest': 'طلبات راحة مستنية', 'team.update.req_ot': 'وقت إضافي مستني' };
+    'accounts.subs.due': 'اشتراكات قرب ميعادها', 'team.update.req_leave': 'طلبات إجازة مستنية', 'team.update.req_advance': 'طلبات سلفة مستنية', 'team.update.req_rest': 'طلبات راحة مستنية', 'team.update.req_ot': 'وقت إضافي مستني',
+    // the team's states (Safwat 29 Nov — his drawing of «أعضاء الفريق» / «طلبات الفريق»)
+    'team.update.req_special': 'طلبات خاصة مستنية', 'team.status.eval_due': 'لسه ماتقيّموش الشهر ده', 'team.status.no_in': 'ماسجّلوش حضور النهارده', 'team.status.ot_start': 'الوقت الإضافي',
+    'team.status.no_out': 'ماسجّلوش انصراف', 'team.update.clock_in': 'سجل الحضور', 'team.update.clock_out': 'سجل الانصراف', 'tickets.update.edit': 'طلبات اتعدّلت',
+    'tickets.update.in_progress': 'طلبات جاري العمل عليها', 'tickets.update.waiting': 'طلبات في انتظار الرد', 'tickets.update.resolved': 'طلبات اتحلت' };
   const lists = () => { const S = w.IBSettings; try { return S && S.notifLists ? S.notifLists() : {}; } catch (e) { return {}; } };
   function partName(p) {
     const one = p.states.length === 1 ? REPORT_NAMES[p.element + '.' + p.type + '.' + p.states[0]] : '';
@@ -91,6 +95,8 @@
     const st = (s) => { const x = c && c.stateOf ? c.stateOf(p.element, p.type, s, L) : null; return (x && x.label) || s; };
     let name = one;
     if (!name && p.element === 'orders' && (p.type === 'confirm' || p.type === 'status')) name = 'أوردرات ' + p.states.map(st).join(' / ');
+    // a kind of the team's requests: «طلب إجازة — طلبات جديدة» (the type is the kind — Safwat 29 Nov)
+    if (!name && p.element === 'tickets' && p.type !== 'update') { const t = c && c.typeOf ? c.typeOf(p.element, p.type) : null; if (t) name = t.label + ' — ' + p.states.map(st).join('، '); }
     if (!name) { const e = c && c.el ? c.el(p.element) : null; name = ((e && e.label) || p.element) + ' — ' + p.states.map(st).join('، '); }
     return p.items.length ? name + ' — ' + p.items.slice(0, 2).join('، ') + (p.items.length > 2 ? '…' : '') : name;
   }

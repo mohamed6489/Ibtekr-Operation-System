@@ -54,6 +54,8 @@
       s.tickets = arr(src.tickets).filter((t) => has.has(String(t.assigneeMemberName || '')) || has.has(String((t.createdBy && t.createdBy.name) || '')));
       s.hrRequests = arr(src.hrRequests).filter((r) => has.has(nm(r.member)));
       s.overtime = arr(src.overtime).filter((o) => has.has(nm(o.member)));
+      s.attendance = arr(src.attendance).filter((a) => has.has(nm(a.member))); // the team's states (Safwat 29 Nov)
+      s.staff = arr(src.staff).filter((m) => has.has(String(m.name || '')));
     } else if (kind === 'cats') {
       s.products = arr(src.products).filter((p) => arr(p.cats).some((c) => pick.some((x) => c === x || c.indexOf(x + ' › ') === 0)));
     } else if (kind === 'kinds') {

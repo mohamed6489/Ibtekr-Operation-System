@@ -87,3 +87,12 @@ test('the developer\'s five (2026-11-29-settings-chat.md): the settings — and 
   assert.deepEqual(S.fromFlow('access'), { kind: 'request', verb: 'edit', element: 'role', sub: '' });
   assert.deepEqual(S.fromFlow('alertAdd'), { kind: 'request', verb: 'add', element: 'alert', sub: '' });
 });
+
+// Safwat 29 Nov — his drawing: a kind of the team's requests is its own report, named by its kind
+test('a team request kind\'s report is named by the kind; the team\'s states by name', () => {
+  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'leave', states: ['new'] }] }), 'طلب إجازة — طلبات جديدة');
+  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'customer', states: ['new', 'late'] }] }), 'مشكلة عميل — طلبات متأخرة، طلبات جديدة'); // the states in their kept order (canon sorts them)
+  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'type', states: ['new'] }] }), 'طلبات الفريق الجديدة'); // «كل الطلبات» as before
+  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'team', type: 'status', states: ['no_in'] }] }), 'ماسجّلوش حضور النهارده');
+  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'update', states: ['resolved'] }] }), 'طلبات اتحلت');
+});

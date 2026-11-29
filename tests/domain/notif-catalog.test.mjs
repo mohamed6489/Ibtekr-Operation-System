@@ -22,6 +22,30 @@ test('the catalogue: every element has types and states; a state\'s kind; a `dyn
   assert.equal(C.elementOfKind('hr.overtime'), 'team'); assert.equal(C.elementOfKind('marketing'), 'ai'); assert.equal(C.elementOfKind('xyz'), null);
 });
 
+// Safwat 29 Nov — his drawing («بص اعضاء الفريق و طلبات الفريق دي التقسيمة بتاعتهم الصح عشان تستخدمهم في التنبيهات و الاجراءات الذكية»)
+test('«أعضاء الفريق» and «طلبات الفريق» are the two elements he drew: «طلبات الفريق»\'s type is the request\'s kind, «كل الطلبات» first', () => {
+  const lb = (e) => J(C.el(e).types.map((t) => [t.label, t.states.map((x) => x.label)]));
+  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']],
+    ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف', 'طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب خاص', 'طلب وقت إضافي']]]);
+  const req = ['طلبات جديدة', 'طلبات متأخرة'];
+  assert.deepEqual(lb('tickets'), [['كل الطلبات', req], ['مشكلة عميل', req], ['مشكلة مبتكر', req], ['طلب إجازة', req], ['طلب سلفة', req], ['طلب فترة راحة', req], ['طلب وقت إضافي', req], ['طلب خاص', req],
+    ['تحديث', ['تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل']]]);
+  assert.equal(C.el('tickets').types[0].id, 'type'); // the seeded rules («طلبات جديدة» / «طلبات حالتها ماتغيّرتش» — 0157) keep reading every kind
+  assert.ok(!C.el('tickets').types.some((t) => t.dyn)); // no separate «نوع الطلب» pick any more
+  assert.equal(C.kindOf({ element: 'tickets', type: 'leave', state: 'new' }), 'event'); assert.equal(C.kindOf({ element: 'tickets', type: 'leave', state: 'late' }), 'state');
+  assert.equal(C.ruleError({ name: 'إجازات جديدة', element: 'tickets', type: 'leave', state: 'new', at: '09:00', repeat: '24h', show: 'until_read', hours: 2, roles: ['admin'], channels: ['bell'] }, {}), null);
+});
+test('a team request\'s kind: a problem by its type; an internal one by the HR request / overtime behind it, else its title, else «طلب خاص»', () => {
+  assert.equal(C.reqKindOf('customer'), 'customer'); assert.equal(C.reqKindOf('vendor', { type: 'سُلفة' }), 'vendor');
+  assert.equal(C.reqKindOf('internal', { type: 'إجازة اعتيادية' }), 'leave'); assert.equal(C.reqKindOf('internal', { type: 'مرضي' }, ['مرضي']), 'leave');
+  assert.equal(C.reqKindOf('internal', { type: 'سُلفة' }), 'advance'); assert.equal(C.reqKindOf('internal', { type: 'فترة راحة' }), 'rest');
+  assert.equal(C.reqKindOf('internal', { ot: true }), 'ot'); assert.equal(C.reqKindOf('internal', { type: 'شغل عن بُعد' }), 'special');
+  // the HR request not read (a member who sees the ticket only): the server's title — hr_req_family / 0069
+  assert.equal(C.reqKindOf('internal', null, [], 'طلب إجازة — سارة · 29/11'), 'leave'); assert.equal(C.reqKindOf('internal', null, [], 'طلب فترة راحة — منى · 29/11'), 'rest');
+  assert.equal(C.reqKindOf('internal', null, [], 'وقت إضافي — كريم · 28/11'), 'ot'); assert.equal(C.reqKindOf('internal', null, [], 'يوم راحة/عطلة — كريم · 28/11'), 'ot');
+  assert.equal(C.reqKindOf('internal', null, [], 'محتاج لابتوب جديد'), 'special'); assert.equal(C.reqKindOf('internal'), 'special');
+  assert.deepEqual(J(C.REQ_KINDS.map((k) => k[0])), C.el('tickets').types.slice(1, -1).map((t) => t.id)); // a kind = a type
+});
 test('ruleError: the form\'s checks in Arabic (the server checks the shape again)', () => {
   const ok = { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: ['cs'], channels: ['bell'], template: '' };
   assert.equal(C.ruleError(ok), null);

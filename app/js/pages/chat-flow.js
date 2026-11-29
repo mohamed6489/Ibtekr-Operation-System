@@ -136,6 +136,81 @@
     return t.mains.flatMap((m) => m.subs.flatMap((s) => s.rules.map((r) => [String(r.id), r.name, m.name + ' › ' + s.name + (r.active === false ? ' · متوقف' : '')]))); };
   const ruleOf = (L, id) => { const t = alertTree(L); if (!t) return null; for (const m of t.mains) for (const s of m.subs) { const r = s.rules.find((x) => String(x.id) === String(id)); if (r) return r; } return null; };
 
+  // ---- phase 2 (2026-11-29-settings-chat.md decisions 8–10): «القوائم والحالات», «الذكاء الاصطناعي», «الإجراءات السريعة»
+  // the groups and their lists = the settings page's GROUPS_L (block 17 — a test compares them): a list said → its group
+  const LIST_GROUPS = [['orders', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping']], ['makers', ['maker', 'stop', 'categories']], ['products', ['styles', 'materials']],
+    ['inventory', ['lot', 'lotReason', 'retCond', 'invRemove']], ['cs', ['mood', 'conv', 'csTags']], ['tickets', ['ticket', 'ticketType', 'priorities', 'tkCustomer', 'tkVendor', 'tkOutcome']],
+    ['accounts', ['expenses']], ['marketing', ['post']], ['system', ['menu']]];
+  const groupOfList = (id) => (LIST_GROUPS.find(([, ls]) => ls.includes(id)) || [''])[0];
+  // the lists as the settings page reads them (L.lists → [{ id, name, lists: [{ id, label, count, add, del, fixed }] }], L.listItems(id) →
+  // [{ v, label, hint, acts }] — null while they load)
+  const listAll = (L) => (L && L.lists ? L.lists() : null);
+  const listOk = (mode, x) => (mode === 'add' ? x.add : mode === 'delete' ? x.del : true);
+  const listGroups = (mode, L) => { const all = listAll(L); if (!all) return null; return all.filter((g) => g.lists.some((x) => listOk(mode, x))).map((g) => [g.id, g.name, g.lists.filter((x) => listOk(mode, x)).length + ' قايمة']); };
+  function listLists(mode, v, L) {
+    const all = listAll(L); if (!all) return null; const g = all.find((x) => x.id === v.group); if (!g) return [];
+    const out = g.lists.filter((x) => listOk(mode, x)).map((x) => [x.id, x.label, x.count == null ? '' : x.count + ' عنصر' + (x.fixed ? ' · ثابتة' : '')]);
+    if (mode === 'edit') out.push(['__group', 'اسم القسم «' + g.name + '» نفسه', 'الاسم اللي بيظهر في «القوائم والحالات»']);
+    return out;
+  }
+  const listItems = (L, id) => (L && L.listItems ? L.listItems(id) : null);
+  const itemOf = (L, id, v) => { const all = listItems(L, id); return all ? all.find((x) => String(x.v) === String(v)) || null : null; };
+  const LIST_ACT = { rename: ['تغيير الاسم', 'الاسم اللي بيظهر في الصفحات'], revert: ['رجّع الاسم الأصلي', 'يرجع يظهر اسمه الأصلي'], slug: ['المقابل على الموقع', 'حالة WooCommerce اللي بتتبعت'],
+    label: ['الاسم في القائمة', 'الاسم اللي بيظهر في القائمة الجانبية'], icon: ['الأيقونة', 'أيقونتها في القائمة'], hide: ['إخفاء من القائمة', 'الصفحة ولينكها وصلاحياتها بيفضلوا'],
+    show: ['إظهار في القائمة', 'ترجع تظهر في القائمة'], reset: ['رجّعها زي الأصل', 'الاسم والأيقونة والظهور'] };
+  const LIST_POP = { rename: '«تغيير الاسم»', revert: 'تأكيد «رجّع الاسم الأصلي»', slug: '«المقابل على الموقع»', label: '«الاسم في القائمة»', icon: '«الأيقونة»', hide: 'تأكيد الإخفاء',
+    show: 'تأكيد الإظهار', reset: 'تأكيد «رجّعها زي الأصل»' };
+  function listPicks(mode, v, L) {
+    if (v.list === '__group') return []; const all = listItems(L, v.list); if (!all) return null;
+    return all.filter((x) => (mode === 'delete' ? x.acts.includes('del') : x.acts.some((a) => a !== 'del'))).map((x) => [String(x.v), x.label, x.hint || '']);
+  }
+  const listWhat = (v, L) => { if (!listItems(L, v.list)) return null; const it = itemOf(L, v.list, v.item); return it ? it.acts.filter((a) => LIST_ACT[a]).map((a) => [a, LIST_ACT[a][0], LIST_ACT[a][1]]) : []; };
+  // a name the list has already (its label, or a part of «عربي · English»)
+  const listHas = (L, id, x) => { const all = listItems(L, id); const n0 = norm(x); return !!all && all.some((y) => norm(y.v) === n0 || String(y.label).split(' · ').some((part) => norm(part) === n0)); };
+  // the AI (L.agents → [{ id, name, builtin, archived }], L.kb(kind) → [{ v, label, hint }], L.providers → { auto, kinds }, L.routing → { mode, cmds },
+  // L.templates(T) → [{ id, name }], L.keeps(agent) → [[hours, label, hint]]) — null while they load
+  const AI_WHAT = {
+    add: [['agent', 'مساعد جديد', 'اسمه وصلاحيته والبيانات اللي بيقراها'], ['rule', 'قاعدة', 'حاجة المساعد لازم يلتزم بيها في كل رد'], ['skill', 'سكيل', 'طريقة شغل يستعملها لما تنفع'],
+      ['autoRule', 'قاعدة بتشتغل لوحدها', 'رقم من السيستم قصاد حد — والمساعد ينبّهك'], ['source', 'مصدر لمساعد', 'موقع بيعتمد عليه في تخصصه'], ['template', 'قالب تعليمات', 'للصور أو الفيديو أو المحتوى']],
+    edit: [['provider', 'مصدر الذكاء', 'الشركة لكل نوع محتوى أو أداة'], ['routing', 'توزيع الموديلات', 'تلقائي حسب الطلب أو موديل واحد'], ['agent', 'مساعد', 'بياناته ومدة تخزين محادثاته ومخه ومصادره'],
+      ['rule', 'قاعدة', 'العنوان والتفاصيل والمساعدين'], ['skill', 'سكيل', 'العنوان والتفاصيل والمساعدين'], ['template', 'قالب تعليمات', 'من صفحة التعليمات']],
+    delete: [['agent', 'أرشفة مساعد', 'المساعد المضاف بس — شاتاته بتفضل'], ['rule', 'قاعدة', ''], ['skill', 'سكيل', ''], ['template', 'قالب تعليمات', 'من صفحة التعليمات']] };
+  const AI_ADD_POP = { agent: '«مساعد جديد»', rule: '«قاعدة جديدة»', skill: '«سكيل جديد»', autoRule: '«قاعدة جديدة» للمساعد', source: '«مصدر جديد» للمساعد', template: 'لينك صفحة التعليمات' };
+  const agentAll = (L) => (L && L.agents ? L.agents() : null);
+  const agentOf = (L, id) => (agentAll(L) || []).find((a) => a.id === id) || null;
+  const agentOpts = (L, o) => { const all = agentAll(L); if (!all) return null; const x = o || {};
+    return [].concat(x.all ? [['all', 'كل المساعدين', 'من غير اختيار مساعد']] : [], all.filter((a) => (x.archived || !a.archived) && (!x.custom || !a.builtin))
+      .map((a) => [a.id, a.name, a.archived ? 'مؤرشف' : a.builtin ? 'من السيستم' : 'مساعد مضاف'])); };
+  const kbKind = (v) => (v.what === 'skill' ? 'skills' : 'rules');
+  const kbItems = (v, L) => { const all = L && L.kb ? L.kb(kbKind(v)) : null; return all ? all.map((x) => [String(x.v), x.label, x.hint || '']) : null; };
+  const TPL_KINDS = [['img', 'الصور', 'تعليمات توليد الصور'], ['vid', 'الفيديو', 'تعليمات المشاهد'], ['txt', 'المحتوى', 'تعليمات الكتابة']];
+  const tplItems = (v, L) => (L && L.templates ? L.templates(v.tkind).map((x) => [String(x.id), x.name, '']) : []);
+  const provAll = (L) => (L && L.providers ? L.providers() : null);
+  const provKind = (v, L) => { const P = provAll(L); return P ? P.kinds.find((x) => x.k === v.section) || null : null; };
+  const coName = (k, id) => ((k.companies.find((c) => c.id === id) || {}).name || id);
+  const provKinds = (L) => { const P = provAll(L); return P ? P.kinds.map((k) => [k.k, k.label, 'دلوقتي: ' + coName(k, k.cur)]) : null; };
+  const provTools = (v, L) => { if (!provAll(L)) return null; const k = provKind(v, L); if (!k) return [];
+    return [['__all', 'النوع كله', 'دلوقتي: ' + coName(k, k.cur)]].concat(k.tools.map(([t, tl, cur]) => [t, tl, cur ? 'دلوقتي: ' + coName(k, cur) : 'زي النوع كله'])); };
+  const provCompanies = (v, L) => { if (!provAll(L)) return null; const k = provKind(v, L); if (!k) return [];
+    const tool = v.tool && v.tool !== '__all' ? (k.tools.find(([t]) => t === v.tool) || [])[2] || '' : k.cur;
+    const out = k.companies.filter((c) => c.live).map((c) => [c.id, c.name, c.id === tool ? 'دلوقتي' : '']);
+    return v.tool && v.tool !== '__all' ? [['__inherit', 'زي النوع كله', 'الأداة تمشي على اختيار النوع']].concat(out) : out; };
+  // the model: asked only while the automatic choice is off (an empty list = the step goes by itself — skipEmpty)
+  const provModels = (v, L) => { const P = provAll(L); if (!P) return null; const k = provKind(v, L); return P.auto || !k ? [] : k.models(v.company).map(([m, n]) => [m, n, '']); };
+  const routeAll = (L) => (L && L.routing ? L.routing() : null);
+  const routeWhat = (L) => { const r = routeAll(L); if (!r) return null; const on = r.mode === 'auto';
+    return [['mode', on ? 'قفل الاختيار التلقائي' : 'تشغيل الاختيار التلقائي', on ? 'دلوقتي: تلقائي حسب الطلب' : 'دلوقتي: الشركة والموديل اللي اخترتهم لكل نوع'], on ? ['tier', 'مستوى أمر بعينه', 'ضعيف · متوسط · قوي'] : null].filter(Boolean); };
+  const routeCmds = (L) => { const r = routeAll(L); return r ? r.cmds.map((c) => [c.key, c.label, '']) : null; };
+  const routeTiers = (v, L) => { const r = routeAll(L); if (!r) return null; const c = r.cmds.find((x) => x.key === v.cmd); return c ? c.levels.filter(([t]) => t !== c.cur).map(([t, l]) => [t, l, '']) : []; };
+  const AGENT_PARTS = (a) => [['info', 'البيانات', 'الاسم والأيقونة والتعليمات' + (a && a.builtin ? '' : ' والصلاحية والبيانات اللي بيقراها')], ['keep', 'مدة تخزين المحادثات', 'من 24 ساعة لحد 3 شهور'],
+    ['brain', 'المخ الخارجي', 'أنهي شركة وموديل — من صفحته'], ['sources', 'المصادر', 'المواقع اللي بيعتمد عليها — من صفحته'], a && a.archived ? ['restore', 'رجّعه', 'يرجع يظهر في «الذكاء الاصطناعي»'] : null].filter(Boolean);
+  const AI_EDIT_POP = (v) => (v.what === 'provider' || v.what === 'routing' ? 'تأكيد التغيير' : v.what === 'rule' || v.what === 'skill' ? '«تعديل» القاعدة' : v.what === 'template' ? 'لينك صفحة التعليمات'
+    : { info: '«تعديل» المساعد', keep: 'تأكيد المدة', brain: 'لينك صفحة المساعد', sources: 'لينك صفحة المساعد', restore: 'تأكيد «رجّعه»' }[v.part] || 'بوب أب الإعدادات');
+  // the quick actions (L.quick → [{ id, name, link, scope, roleId, active, canEdit, who }] — null while they load, L.quickScopes, L.pages)
+  const quickAll = (L) => (L && L.quick ? L.quick() : null);
+  const quickOpts = (L) => { const all = quickAll(L); return all ? all.filter((x) => x.canEdit).map((x) => [String(x.id), x.name, (x.active === false ? 'موقوف · ' : '') + (x.who || '')]) : null; };
+  const quickOf = (L, id) => (quickAll(L) || []).find((x) => String(x.id) === String(id)) || null;
+
   // each step: key · label (its answered line) · q (the question) · kind: choice | text | number | maker | product · optional · when(values) · the values' checks
   const FLOWS = {
     expense: { title: 'مصروف جديد', popup: '«سحب / إيداع» بتاع الحسابات', btn: 'افتح «سحب / إيداع»', icon: 'wallet', steps: [
@@ -249,6 +324,85 @@
       { key: 'rule', label: 'التنبيه', q: 'أنهي تنبيه عايز تحذفه؟', kind: 'select', fuzzy: true, wait: 'بنحمّل التنبيهات…', ph: 'اختار التنبيه — اكتب أول حروف اسمه', options: (v, L) => alertRules(L),
         empty: 'مفيش تنبيهات لسه.' }],
       open: (v) => ({ settings: { kind: 'alertDelete', rule: v.rule } }) },
+    // phase 2: «القوائم والحالات» (decision 8)
+    listAdd: { title: 'إضافة لقايمة', popup: 'بوب أب «+ إضافة» بتاع القايمة', btn: 'افتحه', icon: 'plus', steps: [
+      { key: 'group', label: 'القسم', q: 'القايمة في أنهي قسم؟', kind: 'choice', wait: 'بنحمّل القوايم…', options: (v, L) => listGroups('add', L), resets: ['list', 'base'] },
+      { key: 'list', label: 'القايمة', q: 'أنهي قايمة؟', kind: 'choice', auto: true, fuzzy: true, options: (v, L) => listLists('add', v, L), resets: ['base'] },
+      { key: 'name', label: 'الاسم', q: 'اسم الجديد؟', kind: 'text', max: 60, hint: 'بالعربي أو بالإنجليزي — البوب أب فيه الاتنين لو القايمة باللغتين',
+        check: (x, L, v) => (v && v.list && listHas(L, v.list, x) ? 'موجود في القايمة — اختار اسم تاني' : '') },
+      { key: 'base', label: 'بتتحسب زي', q: 'الحالة الجديدة بتتحسب زي أنهي حالة أساسية؟', kind: 'choice', when: (v) => v.list === 'order', options: (v, L) => (L.listBases ? L.listBases('order').map(([x, l]) => [x, l, '']) : []),
+        note: 'في الحسابات والتقارير والتأخير والرد الآلي — والمقابل على الموقع بتكتبه في البوب أب لو عايزه.' }],
+      open: (v) => ({ settings: { kind: 'list', list: v.list, act: 'add', name: v.name, base: v.base || '' } }) },
+    list: { title: 'تعديل قايمة', popup: 'بوب أب القايمة', btn: 'افتحه', icon: 'sliders', popupOf: (v) => (v.list === '__group' ? '«تغيير اسم» القسم' : LIST_POP[v.what]) || 'بوب أب القايمة', steps: [
+      { key: 'group', label: 'القسم', q: 'القايمة في أنهي قسم؟', kind: 'choice', wait: 'بنحمّل القوايم…', options: (v, L) => listGroups('edit', L), resets: ['list', 'item', 'what', 'name'] },
+      { key: 'list', label: 'القايمة', q: 'أنهي قايمة؟', kind: 'choice', fuzzy: true, options: (v, L) => listLists('edit', v, L), resets: ['item', 'what', 'name'] },
+      { key: 'item', label: 'العنصر', q: 'أنهي واحد؟', kind: 'choice', long: 12, fuzzy: true, wait: 'بنحمّل القايمة…', ph: 'اختار — اكتب أول حروف اسمه', when: (v) => !!v.list && v.list !== '__group',
+        options: (v, L) => listPicks('edit', v, L), resets: ['what', 'name'], empty: 'مفيش حاجة في القايمة دي تتعدّل.' },
+      { key: 'what', label: 'المطلوب', q: 'عايز تعمل إيه؟', kind: 'choice', auto: true, when: (v) => !!v.list && v.list !== '__group', options: (v, L) => listWhat(v, L), resets: ['name'] },
+      { key: 'name', label: 'الاسم الجديد', q: 'الاسم الجديد؟', kind: 'text', optional: true, max: 40, hint: 'تقدر تكتبه في البوب أب كمان', when: (v) => v.list === '__group' || v.what === 'rename' || v.what === 'label' }],
+      open: (v) => ({ settings: v.list === '__group' ? { kind: 'list', list: '__group', item: v.group, act: 'rename', name: v.name || '' } : { kind: 'list', list: v.list, item: v.item, act: v.what, name: v.name || '' } }) },
+    listDelete: { title: 'حذف من قايمة', popup: 'تأكيد الحذف بتاع القايمة', btn: 'افتح التأكيد', icon: 'trash', steps: [
+      { key: 'group', label: 'القسم', q: 'القايمة في أنهي قسم؟', kind: 'choice', wait: 'بنحمّل القوايم…', options: (v, L) => listGroups('delete', L), resets: ['list', 'item'] },
+      { key: 'list', label: 'القايمة', q: 'أنهي قايمة؟', kind: 'choice', auto: true, fuzzy: true, options: (v, L) => listLists('delete', v, L), resets: ['item'] },
+      { key: 'item', label: 'العنصر', q: 'أنهي واحد عايز تحذفه؟', kind: 'choice', long: 12, fuzzy: true, wait: 'بنحمّل القايمة…', ph: 'اختار — اكتب أول حروف اسمه', options: (v, L) => listPicks('delete', v, L),
+        empty: 'مفيش حاجة في القايمة دي تتمسح — «أخرى» والحالات والأنواع الأساسية ثابتين.' }],
+      open: (v) => ({ settings: { kind: 'list', list: v.list, item: v.item, act: 'del' } }) },
+    // «الذكاء الاصطناعي» (decision 9)
+    aiAdd: { title: 'إضافة في الذكاء الاصطناعي', popup: 'بوب أب الإضافة', btn: 'افتحه', icon: 'sparkle', popupOf: (v) => AI_ADD_POP[v.what], steps: [
+      { key: 'what', label: 'الإضافة', q: 'عايز تضيف إيه؟', kind: 'choice', options: () => AI_WHAT.add, resets: ['agent', 'tkind', 'name', 'title'] },
+      { key: 'agent', label: 'المساعد', q: 'لأنهي مساعد؟', kind: 'choice', long: 10, fuzzy: true, wait: 'بنحمّل المساعدين…', when: (v) => ['rule', 'skill', 'autoRule', 'source'].includes(v.what),
+        options: (v, L) => agentOpts(L, { all: v.what === 'rule' || v.what === 'skill' }) },
+      { key: 'tkind', label: 'نوع القالب', q: 'قالب تعليمات لأنهي نوع؟', kind: 'choice', when: (v) => v.what === 'template', options: () => TPL_KINDS },
+      { key: 'name', label: 'الاسم', q: 'اسم المساعد الجديد؟', kind: 'text', max: 40, hint: 'مثلًا: مساعد المنتجات', when: (v) => v.what === 'agent',
+        check: (x, L) => { const all = agentAll(L); return all && all.some((a) => norm(a.name) === norm(x)) ? 'فيه مساعد بالاسم ده — اختار اسم تاني' : ''; } },
+      { key: 'title', label: 'العنوان', q: 'عنوانها في سطر؟', kind: 'text', max: 80, hint: 'مثلًا: ألوان البراند في كل تصميم', when: (v) => v.what === 'rule' || v.what === 'skill' }],
+      open: (v) => ({ settings: { kind: 'ai', act: 'add', what: v.what, agent: v.agent || '', tkind: v.tkind || '', name: v.name || '', title: v.title || '' } }) },
+    ai: { title: 'تعديل في الذكاء الاصطناعي', popup: 'بوب أب الإعدادات', btn: 'افتحه', icon: 'sparkle', popupOf: AI_EDIT_POP, steps: [
+      { key: 'what', label: 'التعديل', q: 'عايز تعدّل إيه؟', kind: 'choice', options: () => AI_WHAT.edit, resets: ['section', 'tool', 'company', 'model', 'route', 'cmd', 'tier', 'agent', 'part', 'keep', 'item', 'tkind', 'tpl'] },
+      { key: 'section', label: 'النوع', q: 'مصدر الذكاء لأنهي نوع محتوى؟', kind: 'choice', wait: 'بنقرا مصادر الذكاء المربوطة…', when: (v) => v.what === 'provider', options: (v, L) => provKinds(L), resets: ['tool', 'company', 'model'] },
+      { key: 'tool', label: 'الأداة', q: 'للنوع كله ولا لأداة بعينها؟', kind: 'choice', auto: true, when: (v) => v.what === 'provider' && !!v.section, options: (v, L) => provTools(v, L), resets: ['company', 'model'] },
+      { key: 'company', label: 'الشركة', q: 'أنهي شركة؟', kind: 'choice', fuzzy: true, when: (v) => v.what === 'provider' && !!v.tool, options: (v, L) => provCompanies(v, L), resets: ['model'],
+        empty: 'مفيش شركة مربوطة للنوع ده — اربطها من «الربط بالمنصات» الأول.', note: 'المربوطة والشغّالة بس.' },
+      { key: 'model', label: 'الموديل', q: 'أنهي موديل؟', kind: 'choice', skipEmpty: true, when: (v) => v.what === 'provider' && !!v.company && v.company !== '__inherit', options: (v, L) => provModels(v, L),
+        note: 'الاختيار التلقائي مقفول — كل نوع بيشتغل على الموديل اللي تختاره.' },
+      { key: 'route', label: 'المطلوب', q: 'عايز تعمل إيه في التوزيع؟', kind: 'choice', when: (v) => v.what === 'routing', options: (v, L) => routeWhat(L), resets: ['cmd', 'tier'] },
+      { key: 'cmd', label: 'الأمر', q: 'أنهي أمر؟', kind: 'select', ph: 'اختار الأمر', when: (v) => v.what === 'routing' && v.route === 'tier', options: (v, L) => routeCmds(L), resets: ['tier'] },
+      { key: 'tier', label: 'المستوى', q: 'المستوى الجديد؟', kind: 'choice', when: (v) => v.what === 'routing' && v.route === 'tier' && !!v.cmd, options: (v, L) => routeTiers(v, L) },
+      { key: 'agent', label: 'المساعد', q: 'أنهي مساعد؟', kind: 'choice', long: 10, fuzzy: true, wait: 'بنحمّل المساعدين…', when: (v) => v.what === 'agent', options: (v, L) => agentOpts(L, { archived: true }), resets: ['part', 'keep'] },
+      { key: 'part', label: 'الجزء', q: 'عايز تعدّل إيه فيه؟', kind: 'choice', when: (v) => v.what === 'agent' && !!v.agent, options: (v, L) => AGENT_PARTS(agentOf(L, v.agent)), resets: ['keep'] },
+      { key: 'keep', label: 'المدة', q: 'محادثاته تفضل قد إيه؟', kind: 'choice', when: (v) => v.what === 'agent' && v.part === 'keep', options: (v, L) => (L.keeps ? L.keeps(v.agent) : []) },
+      { key: 'item', label: 'العنصر', q: 'أنهي واحدة؟', kind: 'choice', long: 10, fuzzy: true, wait: 'بنحمّل القواعد والسكيلز…', ph: 'اختار — اكتب أول حروف العنوان', when: (v) => v.what === 'rule' || v.what === 'skill',
+        options: (v, L) => kbItems(v, L), empty: 'مفيش لسه — ضيف واحدة بـ «ضيف قاعدة».' },
+      { key: 'tkind', label: 'النوع', q: 'قالب لأنهي نوع؟', kind: 'choice', when: (v) => v.what === 'template', options: () => TPL_KINDS, resets: ['tpl'] },
+      { key: 'tpl', label: 'القالب', q: 'أنهي قالب؟', kind: 'choice', fuzzy: true, when: (v) => v.what === 'template' && !!v.tkind, options: (v, L) => tplItems(v, L), empty: 'مفيش قوالب للنوع ده — ضيف واحد بـ «ضيف قالب تعليمات».' }],
+      open: (v) => ({ settings: Object.assign({ kind: 'ai', act: 'edit' }, v) }) },
+    aiDelete: { title: 'حذف من الذكاء الاصطناعي', popup: 'تأكيد الحذف', btn: 'افتح التأكيد', icon: 'trash', popupOf: (v) => (v.what === 'agent' ? 'تأكيد الأرشفة' : v.what === 'template' ? 'لينك صفحة التعليمات' : 'تأكيد الحذف'), steps: [
+      { key: 'what', label: 'الحذف', q: 'عايز تمسح إيه؟', kind: 'choice', options: () => AI_WHAT.delete, resets: ['agent', 'item', 'tkind', 'tpl'] },
+      { key: 'agent', label: 'المساعد', q: 'أنهي مساعد تأرشفه؟', kind: 'choice', fuzzy: true, wait: 'بنحمّل المساعدين…', when: (v) => v.what === 'agent', options: (v, L) => agentOpts(L, { custom: true }),
+        empty: 'مفيش مساعدين مضافين — مساعدين السيستم مابيتأرشفوش.' },
+      { key: 'item', label: 'العنصر', q: 'أنهي واحدة؟', kind: 'choice', long: 10, fuzzy: true, wait: 'بنحمّل القواعد والسكيلز…', ph: 'اختار — اكتب أول حروف العنوان', when: (v) => v.what === 'rule' || v.what === 'skill',
+        options: (v, L) => kbItems(v, L), empty: 'مفيش حاجة تتمسح.' },
+      { key: 'tkind', label: 'النوع', q: 'قالب لأنهي نوع؟', kind: 'choice', when: (v) => v.what === 'template', options: () => TPL_KINDS, resets: ['tpl'] },
+      { key: 'tpl', label: 'القالب', q: 'أنهي قالب؟', kind: 'choice', fuzzy: true, when: (v) => v.what === 'template' && !!v.tkind, options: (v, L) => tplItems(v, L), empty: 'مفيش قوالب للنوع ده.' }],
+      open: (v) => ({ settings: Object.assign({ kind: 'ai', act: 'delete' }, v) }) },
+    // «الإجراءات السريعة» (decision 10) — every member's own, by IBQuick's rules
+    quickAdd: { title: 'إجراء سريع جديد', popup: '«إجراء سريع جديد»', btn: 'افتحه', icon: 'zap', steps: [
+      { key: 'page', label: 'الصفحة', q: 'الإجراء يفتح أنهي صفحة؟', kind: 'choice', long: 10, fuzzy: true, ph: 'اختار الصفحة', options: (v, L) => (L.pages ? L.pages() : []),
+        note: 'الفلاتر والتقارير بتتظبط في اللينك جوه البوب أب — أو من «+ ضيف الصفحة دي» وانت واقف على الصفحة.' },
+      { key: 'name', label: 'الاسم', q: 'اسم الإجراء؟', kind: 'text', max: 60, hint: 'مثلًا: أوردرات مكتملة النهارده',
+        check: (x, L) => { const all = quickAll(L); return all && all.some((q) => norm(q.name) === norm(x)) ? 'فيه إجراء بالاسم ده — اختار اسم تاني' : ''; } },
+      { key: 'scope', label: 'الظهور', q: 'مين يشوفه؟', kind: 'choice', auto: true, options: (v, L) => (L.quickScopes ? L.quickScopes() : [['me', 'أنا بس', '']]) }],
+      open: (v) => ({ quick: { act: 'add', page: v.page, name: v.name, scope: v.scope } }) },
+    quick: { title: 'تعديل إجراء سريع', popup: 'بوب أب الإجراء', btn: 'افتحه', icon: 'zap', popupOf: (v) => (v.what === 'toggle' ? 'تأكيد الإيقاف / التفعيل' : '«تعديل» الإجراء'), steps: [
+      { key: 'item', label: 'الإجراء', q: 'أنهي إجراء؟', kind: 'choice', long: 10, fuzzy: true, wait: 'بنحمّل الإجراءات السريعة…', ph: 'اختار الإجراء', options: (v, L) => quickOpts(L), resets: ['what'],
+        empty: 'مفيش إجراءات سريعة تقدر تعدّلها.' },
+      { key: 'what', label: 'المطلوب', q: 'عايز تعدّل إيه؟', kind: 'choice', when: (v) => !!v.item, options: (v, L) => { const x = quickOf(L, v.item); const off = !!x && x.active === false;
+        return [['edit', 'التفاصيل', 'الاسم واللينك والظهور'], ['toggle', off ? 'تفعيل' : 'إيقاف', off ? 'يرجع يظهر في القايمة' : 'يختفي من القايمة من غير ما يتمسح']]; } }],
+      open: (v) => ({ quick: { act: v.what, id: v.item } }) },
+    quickDelete: { title: 'حذف إجراء سريع', popup: 'تأكيد «تمسح؟»', btn: 'افتح التأكيد', icon: 'trash', steps: [
+      { key: 'item', label: 'الإجراء', q: 'أنهي إجراء عايز تمسحه؟', kind: 'choice', long: 10, fuzzy: true, wait: 'بنحمّل الإجراءات السريعة…', ph: 'اختار الإجراء', options: (v, L) => quickOpts(L),
+        empty: 'مفيش إجراءات سريعة تقدر تمسحها.' }],
+      open: (v) => ({ quick: { act: 'del', id: v.item } }) },
   };
 
   // ---- the ask: an add / edit / delete of one of the flows, with what it already carries. An ask that says more than the steps
@@ -346,6 +500,7 @@
   }
   function settingsAsk(raw, t, p, c) {
     if (['order', 'expense', 'request', 'post', 'product', 'maker'].some((k) => N[k].test(p))) return null; // another element's ask
+    if (!ALERT_W.test(p)) { const ai = aiAsk(raw, t, p); if (ai) return ai; } // the AI's parts (phase 2) — before a platform's («مزود الصور جيميني»)
     const add = S_ADD.test(p); const edit = S_EDIT.test(p); const del = S_DEL.test(p);
     const plat = PLATFORMS.find(([, , re]) => re.test(t)) || null;
     if ((plat || INTEG_W.test(p)) && !ROLE_W.test(p) && !ALERT_W.test(p)) {
@@ -383,9 +538,118 @@
     return null;
   }
 
+  // ---- phase 2 asked in words (decisions 8–10): a list by its name («أسباب الإلغاء», «حالات الأوردر», «شركات الشحن», «الخامات» …) with
+  // the item or the new name after it; the AI's parts (an assistant, a rule / a skill, the providers, the routing, a template, the keeping
+  // of the chats); a quick action. More words than the steps know = the assistant reads it whole.
+  const LIST_SAID = [['tkCustomer', /(سبب|اسباب) (ال)?مشكل(ه)? (ال)?عميل/], ['tkVendor', /(سبب|اسباب) (ال)?مشكل(ه)? (ال)?مبتكر/], ['tkOutcome', /(نتيجه|نتايج|نتائج) (ال)?(اقفال|قفل)/],
+    ['order', /حال(ه|ات) (ال)?(اوردر|اوردرات|order|orders)(\s|$)/], ['confirm', /حال(ه|ات) (ال)?تاكيد/], ['sub', /حال(ه|ات) (ال)?منتج(ات)?(\s|$)/],
+    ['cancel', /(سبب|اسباب) (ال)?(الغاء|مسح)/], ['returns', /(سبب|اسباب) (ال)?(مرتجع|ارتجاع|استرجاع)/], ['shipping', /شرك(ه|ات) (ال)?شحن/],
+    ['maker', /حال(ه|ات) (ال)?مبتكر(ين)?(\s|$)/], ['stop', /(سبب|اسباب) (ال)?(ايقاف|وقف)/], ['categories', /فئ(ه|ات) (ال)?مبتكر(ين)?/],
+    ['styles', /(^|\s)(ال)?(ستايل|ستايلات|style|styles)(\s|$)/], ['materials', /(^|\s)(ال)?(خامه|خامات|material|materials)(\s|$)/],
+    ['lot', /حال(ه|ات) (ال)?قطع(ه)?(\s|$)/], ['lotReason', /(سبب|اسباب) (ال)?دخول/], ['retCond', /(نتيجه|نتايج|نتائج) (ال)?فحص/], ['invRemove', /(سبب|اسباب) (ال)?شيل/],
+    ['mood', /حال(ه|ات) (ال)?(عميل|عملاء)(\s|$)/], ['conv', /حال(ه|ات) (ال)?محادث(ه|ات)/], ['csTags', /(^|\s)(ال)?تاج(ز|ات)?(\s|$)/],
+    ['ticket', /حال(ه|ات) (ال)?طلب(ات)?(\s|$)/], ['ticketType', /(نوع|انواع) (ال)?طلب(ات)?(\s|$)/], ['priorities', /(^|\s)(ال)?اولوي(ه|ات)(\s|$)/],
+    ['expenses', /(نوع|انواع) (ال)?مصروف(ات)?/], ['post', /حال(ه|ات) (ال)?بوست(ات)?/], ['menu', /(القايمه|القائمه|قايمه|قائمه) (ال)?جانبيه|(^|\s)(ال)?(منيو|menu)(\s|$)/]];
+  const L_VERB = /\s(اخفي|اخفيها|اخفيه|خبي|اخفاء|اظهر|اظهرها|ظهر|اظهار|رجع|رجعها|رجعه|ايقون(ه|ة)|icon|hide|show)\s/;
+  const L_W = /^(ل|لل|ال)?(قايمه|قائمه|قوايم|قوائم|حاله|حالات|سبب|اسباب|جديد|جديده|اسم|اسمها|اسمه|اسمهم|بتاع|بتاعه|بتاعت|عنصر|نوع|انواع|بند|كمان|الاصلي|اصلي|مكانها|ايقونه|ايقونتها|ايقونته|اخفي|اخفيها|اخفيه|خبي|اظهر|اظهرها|ظهر|رجع|رجعها|رجعه|عملاء|lists?|list)$/;
+  const lKnown = (w) => L_W.test(w) || isVerb(w) || S_ADD.test(pad(w)) || S_EDIT.test(pad(w)) || S_DEL.test(pad(w));
+  const unL = (x) => String(x || '').replace(/^لل(?=\S{2})/, 'ال'); // «للعملاء» = «العملاء» (a single «ل» may be the name's own letter: «لينين»)
+  // the lists that take «+ إضافة» / a removal = block 17's LIST_ADD / LIST_DEL (a test compares them): «ضيف» on any other list is not this
+  const LIST_ADDS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses'];
+  const LIST_DELS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
+  function listAsk(raw, t, p) {
+    if (/(تريند|اعلان|منافس)/.test(t)) return null; // the trends' and the ads' tags: the AI's own settings, not a list
+    const hit = LIST_SAID.find(([, re]) => re.test(t)) || null;
+    const generic = !hit && (/\s(ال)?(قايمه|قائمه|قوايم|قوائم)\s/.test(p) || /\s(ال)?(حاله|حالات)\s/.test(p) && /\s(اسم|اسمها|اسمه)\s/.test(p)) && !/\s(ال)?(اجراء|اجراءات)\s/.test(p);
+    if (!hit && !generic) return null;
+    const menu = !!hit && hit[0] === 'menu'; // «شيل ‹صفحة› من القائمة الجانبية» = hide it (a page never leaves the system from here)
+    const add = S_ADD.test(p); const del = S_DEL.test(p) && !L_VERB.test(p) && !menu; const hide = /\s(اخفي|اخفيها|اخفيه|خبي|اخفاء|hide)\s/.test(p) || (menu && S_DEL.test(p)); const show = /\s(اظهر|اظهرها|ظهر|اظهار|show)\s/.test(p);
+    const back = /\s(رجع|رجعها|رجعه)\s/.test(p) && /(الاصلي|اصلي|زي الاصل)/.test(t); const icon = /ايقون/.test(t) || /\sicon\s/.test(p);
+    const edit = S_EDIT.test(p) || /\s(اسم|اسمها|اسمه)\s/.test(p) && !add || hide || show || back || icon;
+    if (!add && !edit && !del) return null;
+    if (READ.test(p) && !add && !del && !S_EDIT.test(p)) return null; // «اعرض حالات الأوردر»: a read
+    if (/(^|\s)#?\d{3,}(\s|$)/.test(t)) return null; // an order's number: the order's own flow («غيّر حالة الأوردر 1234»)
+    const id = hit ? hit[0] : ''; const t2 = hit ? t.replace(hit[1], ' ').replace(/\s+/g, ' ').trim() : t;
+    // one thing's own value, not the list's: «غيّر حالة الأوردر لمكتمل» (an order's), «غيّر أولوية الطلب», «ضيف تاج للعميل», «ضيف خامة للمنتج» —
+    // a list's edit says its name («اسم»), the list itself (a plural, «القايمة») or the side menu's acts
+    if (id !== 'menu' && /\s(ل|لل)(منتج|عميل|اوردر|طلب|مبتكر)\s/.test(p)) return null;
+    const plural = /\s(ال)?(حالات|اسباب|شركات|خامات|ستايلات|تاجز|تاجات|اولويات|انواع|فئات|نتايج|نتائج|قايمه|قائمه|قوايم|قوائم)\s/.test(p);
+    if (edit && !add && !del && id !== 'menu' && !/\s(اسم|اسمها|اسمه)\s/.test(p) && !back && !plural) return null;
+    const tw = words(t2); const cut = tw.findIndex((w) => w === 'الي' || w === 'الى' || w === 'ل' || w === 'لـ' || w === 'to');
+    let item = rest(cut > 0 ? tw.slice(0, cut).join(' ') : t2, lKnown); let to = cut > 0 ? rest(tw.slice(cut + 1).join(' '), lKnown) : []; // «غيّر اسم حالة مكتمل لـ اتسلم»
+    if (back && !item.length && to.length) { item = to; to = []; } // «رجّع الاسم الأصلي لحالة العميل متضايق»: the item, no new name
+    if (item.length > 5 || to.length > 4) return null;
+    if (id && ((add && !edit && !LIST_ADDS.includes(id)) || (del && !add && !edit && !LIST_DELS.includes(id)))) return null; // «ضيف حالة عميل»: a fixed list
+    const said = unL(asSaid(raw, t, item)).slice(0, 60); const newName = unL(asSaid(raw, t, to)).slice(0, 40);
+    const want = {}; if (id) { want.group = groupOfList(id); want.list = id; }
+    if (del && !add && !edit) { if (said) want.item = said; return { id: 'listDelete', pre: { want } }; }
+    if (add && !edit && !del) return { id: 'listAdd', pre: Object.assign({ want }, said ? { name: said } : {}) };
+    if (!id && generic && !edit) return null;
+    if (said) want.item = said; if (!id && /\s(اسم|اسمها|اسمه)\s/.test(p)) want.what = 'rename';
+    if (id === 'menu') want.what = hide ? 'hide' : show ? 'show' : icon ? 'icon' : back ? 'reset' : 'label';
+    else if (back) want.what = 'revert'; else if (/\s(اسم|اسمها|اسمه)\s/.test(p) || newName) want.what = 'rename';
+    return { id: 'list', pre: Object.assign({ want }, newName ? { name: newName } : {}) };
+  }
+  const AI_AGENT = /\s(ل|لل|ال)?(مساعد|مساعدين|agent|assistant)\s/; const AI_KB = /\s(ال)?(قاعده|قواعد|سكيل|سكيلز|skill|skills)\s/; const AI_SKILL = /\s(ال)?(سكيل|سكيلز|skill|skills)\s/;
+  const AI_PROV = /\s(ال)?(مزود|مزودين|provider|providers)\s|مصدر (ال)?ذكاء|مصادر (ال)?ذكاء/; const AI_ROUTE = /توزيع (ال)?موديلات|اختيار (ال)?موديل|(ال)?موديل واحد|routing/;
+  const AI_TPL = /(قالب|قوالب) (ال)?تعليمات|تعليمات (ال)?(صور|فيديو|محتوي)/; const AI_KEEP = /تخزين (ال)?(محادثات|شات|شاتات)|مده (ال)?تخزين/;
+  const AI_SRC = /\s(ال)?(مصدر|مصادر)\s/; const AI_BRAIN = /(ال)?مخ (ال)?خارجي/; const AI_AUTO = /بتشتغل لوحد|لوحدها/;
+  const AI_SECT = [['image', /\s(ل|لل|ال)?(صور|صوره|image|images)\s/], ['video', /\s(ل|لل|ال)?(فيديو|فيديوهات|video)\s/], ['voice', /\s(ل|لل|ال)?(صوت|فويس|voice)\s/], ['text', /\s(ل|لل|ال)?(نصوص|نص|كتابه|محتوي|text)\s/]];
+  const AI_CO = [['claude', /كلود|claude|انثروبيك|anthropic/], ['openai', /openai|اوبن ?اي|شات ?جي ?بي ?تي|chatgpt|(^|\s)gpt/], ['gemini', /جيميني|جيمناي|جيمني|gemini/], ['magnific', /magnific|ماجنيفيك|ماجنفيك/],
+    ['elevenlabs', /eleven ?labs|اليفن ?لابز/], ['higgsfield', /higgsfield|هيجز ?فيلد/], ['veo', /(^|\s)veo(\s|$)|جوجل فيو/]];
+  const KEEP_SAID = [['24', /(^|\s)(24 ساعه|يوم واحد|يوم)(\s|$)/], ['48', /(^|\s)(48 ساعه|يومين)(\s|$)/], ['72', /(^|\s)(72 ساعه|3 ايام|تلات ايام)(\s|$)/], ['168', /اسبوع/], ['2160', /(3|تلات|تلت) شهور/], ['720', /(^|\s)شهر(\s|$)/]];
+  const AI_W = /^(ل|لل|ال)?(مساعد|مساعدين|المساعد|قاعده|قواعد|سكيل|سكيلز|مزود|مزودين|مصدر|مصادر|ذكاء|الذكاء|توزيع|موديل|موديلات|اختيار|تلقائي|تلقائيا|واحد|قالب|قوالب|تعليمات|صور|فيديو|محتوي|نصوص|صوت|فويس|مخ|خارجي|تخزين|محادثات|شات|مده|بتشتغل|لوحدها|لوحده|ارشف|ارشفه|رجع|رجعه|خلي|خليه|خليها|شغل|اقفل|قفل|جديد|جديده|اسمه|اسمها|بتاع|agent|assistant|skill|skills|provider|routing)$/;
+  const aiKnown = (w) => AI_W.test(w) || isVerb(w) || S_ADD.test(pad(w)) || S_EDIT.test(pad(w)) || S_DEL.test(pad(w)) || AI_CO.some(([, re]) => re.test(w)) || KEEP_SAID.some(([, re]) => re.test(w)) || /^\d+$/.test(w);
+  function aiAsk(raw, t, p) {
+    const add = S_ADD.test(p); const edit = S_EDIT.test(p); const sw = edit || /\s(شغل|اقفل|قفل|خلي|خليه|خليها)\s/.test(p); const arch = /\s(ارشف|ارشفه|ارشيف|archive)\s/.test(p); const del = S_DEL.test(p) || arch;
+    const restore = /\s(رجع|رجعه)\s/.test(p) && AI_AGENT.test(p) && !add;
+    const named = /\s(اسمه|اسمها|باسم)\s(.+)$/.exec(p); // «… اسمه مساعد المنتجات»: the name as written, its own words too
+    const said = () => (named ? asSaid(raw, t, words(named[2])) : unL(asSaid(raw, t, rest(t, aiKnown)))).slice(0, 60);
+    const sect = (AI_SECT.find(([, re]) => re.test(p)) || [])[0]; const co = (AI_CO.find(([, re]) => re.test(t)) || [])[0];
+    if (AI_PROV.test(p)) { if (!sw && !add) return null; const want = {}; if (sect) want.section = sect; if (co) want.company = co; return { id: 'ai', pre: { what: 'provider', want } }; }
+    if (AI_ROUTE.test(t)) { if (!sw && !add) return null; return { id: 'ai', pre: { what: 'routing', want: { route: 'mode' } } }; }
+    if (AI_TPL.test(t)) { const tk = sect === 'image' ? 'img' : sect === 'video' ? 'vid' : sect === 'text' ? 'txt' : ''; const want = tk ? { tkind: tk } : {};
+      if (del) return { id: 'aiDelete', pre: { what: 'template', want } }; if (add && !edit) return { id: 'aiAdd', pre: { what: 'template', want } }; if (edit) return { id: 'ai', pre: { what: 'template', want } }; return null; }
+    if (AI_KEEP.test(t) || AI_BRAIN.test(t)) { if (!sw && !add) return null; const want = { part: AI_KEEP.test(t) ? 'keep' : 'brain' }; const n = said(); if (n) want.agent = n;
+      const k = (KEEP_SAID.find(([, re]) => re.test(t)) || [])[0]; if (k && want.part === 'keep') want.keep = k; return { id: 'ai', pre: { what: 'agent', want } }; }
+    if (AI_KB.test(p)) {
+      const what = AI_SKILL.test(p) ? 'skill' : 'rule'; const n = said(); if (words(norm(n)).length > 5) return null;
+      if (AI_AUTO.test(t) && add) return { id: 'aiAdd', pre: { what: 'autoRule', want: n ? { agent: n } : {} } };
+      if (del) return { id: 'aiDelete', pre: { what, want: n ? { item: n } : {} } };
+      if (add && !edit) return { id: 'aiAdd', pre: { what, want: n ? { agent: n } : {} } };
+      if (edit) return { id: 'ai', pre: { what, want: n ? { item: n } : {} } };
+      return null;
+    }
+    if (AI_SRC.test(p) && AI_AGENT.test(p) && add) { const n = said(); return { id: 'aiAdd', pre: { what: 'source', want: n ? { agent: n } : {} } }; }
+    if (AI_AGENT.test(p)) {
+      const n = said(); if (words(norm(n)).length > 4) return null;
+      if (restore) return { id: 'ai', pre: { what: 'agent', want: Object.assign({ part: 'restore' }, n ? { agent: n } : {}) } };
+      if (del) return { id: 'aiDelete', pre: { what: 'agent', want: n ? { agent: n } : {} } };
+      if (add && !edit) return { id: 'aiAdd', pre: Object.assign({ what: 'agent' }, n ? { name: n } : {}) };
+      if (edit) return { id: 'ai', pre: { what: 'agent', want: n ? { agent: n } : {} } };
+    }
+    return null;
+  }
+  const QUICK_W = /(ال)?اجراء(ات)? (ال)?سريع(ه)?|quick ?actions?/;
+  const Q_W = /^(ل|لل|ال)?(اجراء|اجراءات|سريع|سريعه|جديد|جديده|اسمه|اسمها|بتاع|يفتح|صفحه|الصفحه|quick|action|actions)$/;
+  function quickAsk(raw, t, p) {
+    if (!QUICK_W.test(t)) return null;
+    const add = S_ADD.test(p); const edit = S_EDIT.test(p); const del = S_DEL.test(p); const tog = S_PAUSE.test(p) || S_RESUME.test(p) || /\s(فعل|فعله|تفعيل)\s/.test(p);
+    const left = rest(t.replace(QUICK_W, ' ').replace(/\s+/g, ' ').trim(), (w) => Q_W.test(w) || isVerb(w) || S_PAUSE.test(pad(w)) || S_RESUME.test(pad(w)) || /^(فعل|فعله|تفعيل)$/.test(w));
+    if (left.length > 5) return null; const said = unL(asSaid(raw, t, left)).slice(0, 60);
+    if (del) return { id: 'quickDelete', pre: said ? { want: { item: said } } : {} };
+    if (edit || tog) { const want = {}; if (said) want.item = said; if (tog) want.what = 'toggle'; return { id: 'quick', pre: { want } }; }
+    if (add) return { id: 'quickAdd', pre: said ? { want: { page: said } } : {} };
+    return null;
+  }
+
   function detect(text, ctx) {
     const c = ctx || {}; const raw = String(text == null ? '' : text).trim(); const t = norm(raw); if (!t) return null;
     const p = pad(t); if (words(t).length > 14) return null;
+    // phase 2 (2026-11-29-settings-chat.md): a list by its name, a quick action — before a maker's («حالات المبتكر», «فئات المبتكرين»)
+    // and an order's («حالة الأوردر» with no number) and an expense's («نوع مصروف»)
+    const la = listAsk(raw, t, p); if (la) return la;
+    const qa = quickAsk(raw, t, p); if (qa) return qa;
     const ma = makerAccount(raw, t, p); if (ma) return ma; // «قفّل حساب المبتكر» / «وافق على طلب سحب»: his account, not a move
     const mm = makerMoney(raw, t, p); if (mm) return mm; // before the reads: «تصحيح رصيد المبتكر» is an edit, not his balance asked
     const me = makerEdit(raw, t, p); if (me) return me; // before the reads too: «عدّل الحساب البنكي للمبتكر» is his bank, not an account read
@@ -439,9 +703,12 @@
   // ---- the state and its steps
   function create(id, pre) {
     const def = FLOWS[id]; if (!def) return null;
-    const v = {}; const p = pre || {};
-    for (const s of def.steps) if (p[s.key] != null && p[s.key] !== '' && s.kind !== 'product' && s.kind !== 'maker') v[s.key] = p[s.key];
-    return { id, values: v, skipped: {}, q: p.q || '', draft: '', err: '', phase: 'ask', done: false, loading: false, want: Object.assign({}, p.want || {}) };
+    const v = {}; const p = pre || {}; const w = Object.assign({}, p.want || {});
+    // a value said for a step that an earlier one resets (a list's new name — its list, item and act are picked first) waits in `want`
+    // for its step, else that earlier pick would drop it
+    const reset = new Set(def.steps.flatMap((s) => s.resets || []));
+    for (const s of def.steps) if (p[s.key] != null && p[s.key] !== '' && s.kind !== 'product' && s.kind !== 'maker') { if (reset.has(s.key)) w[s.key] = p[s.key]; else v[s.key] = p[s.key]; }
+    return { id, values: v, skipped: {}, q: p.q || '', draft: '', err: '', phase: 'ask', done: false, loading: false, want: w };
   }
   const live = (st) => FLOWS[st.id].steps.filter((s) => !s.when || s.when(st.values));
   function current(st) {
@@ -459,7 +726,7 @@
       if (s.phone) { x = x.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/[\s-]/g, ''); if (!/^\+?\d{8,15}$/.test(x)) return 'الرقم مش مظبوط'; }
       if (s.email) { x = x.toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) return 'الإيميل مش مظبوط'; }
       if (!x) return 'اكتب حاجة'; x = x.slice(0, s.max || 200);
-      if (s.check && L) { const e = s.check(x, L); if (e) return e; }
+      if (s.check && L) { const e = s.check(x, L, st.values); if (e) return e; }
       st.values[key] = x; }
     else if (s.kind === 'choice' || s.kind === 'select') { if (value == null || value === '') return 'اختار'; st.values[key] = String(value); }
     else st.values[key] = value; // maker (a name) · product ({ id, name, sku, … })
@@ -495,7 +762,9 @@
       const exact = list.find((x) => lab(x) === n0); if (exact) return exact;
       const near = list.filter((x) => n0.length >= 2 && (lab(x).includes(n0) || n0.includes(lab(x)))); return near.length === 1 ? near[0] : null; };
     const pickSaid = () => {
-      if (!s || (s.kind !== 'choice' && s.kind !== 'select') || !st.want || st.want[s.key] == null) return false;
+      if (!s || !st.want || st.want[s.key] == null) return false;
+      if (s.kind === 'text') { const said = st.want[s.key]; delete st.want[s.key]; const e = answer(st, s.key, said, L); if (e) { st.err = e; st.draft = String(said); return false; } s = current(st); return true; }
+      if (s.kind !== 'choice' && s.kind !== 'select') return false;
       const list = s.options(st.values, L); if (list === null) return false;
       const said = st.want[s.key]; delete st.want[s.key];
       const hit = (list || []).find((x) => String(x[0]) === String(said)) || (s.fuzzy ? fuzzyHit(list || [], said) : null);
@@ -514,12 +783,18 @@
       const list = s.options(st.values, L); if (!list || list.length !== 1) return false;
       answer(st, s.key, list[0][0], L); (st.autoK = st.autoK || {})[s.key] = true; s = current(st); return true;
     };
-    for (let i = 0; i < 12 && (pickSaid() || pickMaker() || pickOne()); i += 1) { /* what was said, one step after the other */ }
+    // a step with nothing to ask (`skipEmpty` — the model while the automatic choice is on): it goes by itself, with no line
+    const pickNone = () => {
+      if (!s || !s.skipEmpty || (s.kind !== 'choice' && s.kind !== 'select')) return false;
+      const list = s.options(st.values, L); if (!list || list.length) return false;
+      st.skipped[s.key] = true; (st.autoK = st.autoK || {})[s.key] = true; s = current(st); return true;
+    };
+    for (let i = 0; i < 12 && (pickSaid() || pickMaker() || pickOne() || pickNone()); i += 1) { /* what was said, one step after the other */ }
     const line = (x) => h('div', { class: 'sc-done', 'data-cf-done': x.key }, U.Icon('check', 'sm'), h('span', null, (x.label || x.q) + ': '), h('b', null, shown(st, x, L)),
       st.phase === 'opened' || (st.autoK && st.autoK[x.key]) ? null : h('button', { type: 'button', class: 'sc-edit', 'data-cf-back': x.key, 'aria-label': 'غيّر ' + x.q, onClick: () => { back(st, x.key); redraw(); } }, 'غيّر'));
     // every answered step above the question — the ones said in the ask too, even when their turn is later («سجل عربون»: «النوع: عربون»
     // shows while the maker is asked)
-    for (const x of live(st)) { if (x === s) continue; if (st.values[x.key] != null || st.skipped[x.key]) out.push(line(x)); }
+    for (const x of live(st)) { if (x === s) continue; if (st.values[x.key] == null && st.skipped[x.key] && st.autoK && st.autoK[x.key]) continue; if (st.values[x.key] != null || st.skipped[x.key]) out.push(line(x)); }
     if (s) out.push(ask(st, s, L, redraw, h, U));
     else out.push(end(st, def, opt, redraw, h, U));
     const cancel = opt.cancel && st.phase !== 'opened' ? h('button', { type: 'button', class: 'sc-edit sc-cancel', 'data-cf-cancel': '', onClick: () => opt.cancel() }, 'إلغاء') : null;
@@ -542,7 +817,7 @@
       if (!list.length) return h('div', null, Q, U.InlineNote({ kind: 'info', children: s.empty || 'مفيش اختيارات هنا دلوقتي.' }), skipBtn);
       const pick = (v) => { const e = answer(st, s.key, v, L); if (e) st.err = e; redraw(); };
       // a long list of the system's (the members, the alerts): one dropdown with its search
-      if (s.kind === 'select') return h('div', null, Q, h('div', { class: 'sc-maker', 'data-cf-pick': s.key }, U.Select({ id: 'cf-pick', label: '', placeholder: s.ph || 'اختار — اكتب أول حروف الاسم', value: '',
+      if (s.kind === 'select' || (s.long && list.length > s.long)) return h('div', null, Q, h('div', { class: 'sc-maker', 'data-cf-pick': s.key }, U.Select({ id: 'cf-pick', label: '', placeholder: s.ph || 'اختار — اكتب أول حروف الاسم', value: '',
         options: list.map(([v, l, hint]) => ({ value: String(v), label: hint ? l + ' — ' + hint : l })), onChange: (v) => { if (v) pick(v); } })), note, err, skipBtn);
       return h('div', null, Q, h('div', { class: 'sc-opts' }, list.map(([v, l, hint]) => h('button', { type: 'button', class: 'sc-opt', 'data-cf-opt': String(v), onClick: () => pick(v) }, h('b', null, l), hint ? h('small', null, hint) : null))), note, err, skipBtn);
     }
@@ -587,5 +862,5 @@
       U.Button({ size: 'sm', type: opened ? 'default' : 'primary', icon: 'external', label: opened ? 'افتحه تاني' : def.btn, attrs: { 'data-cf-open': st.id }, onClick: press }));
   }
 
-  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, norm, detect, create, current, answer, skip, back, shown, openSpec, card });
+  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, LIST_GROUPS, LIST_ADDS, LIST_DELS, norm, detect, create, current, answer, skip, back, shown, openSpec, card });
 });

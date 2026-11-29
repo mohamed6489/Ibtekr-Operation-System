@@ -1181,6 +1181,21 @@
     document.addEventListener('ib:quick', () => { if (trig.getAttribute('aria-expanded') === 'true') { pop.close(); pop.open(); } });
     wrap.append(trig); return wrap;
   }
+  // a row's «تفعيل / إيقاف» and «امسح» — its ⋮ menu and the developer's chat (2026-11-29-settings-chat.md decision 11): the stop and the
+  // start by a confirmation from the chat (the menu changes it at once, as before), the removal by its «تمسح؟» — '' when opened
+  function act(x, what, done, ask) {
+    const S = S0(); if (!S || !x || !x.canEdit) return 'الإجراء ده مش من اللي تقدر تعدّله';
+    const after = () => refresh().then(() => { if (done) done(); });
+    if (what === 'toggle') {
+      const go = () => S.quickSave(Object.assign({}, x, { active: x.active === false })).then((r) => { if (!r.ok) K.toast(r.message || 'تعذّر الحفظ', 'error'); else { if (ask) K.toast(x.active === false ? 'اتفعّل «' + x.name + '»' : 'اتوقف «' + x.name + '»', 'success'); after(); } });
+      if (!ask) { go(); return ''; }
+      K.confirm({ title: (x.active === false ? 'تفعّل «' : 'توقف «') + x.name + '»؟', text: x.active === false ? 'هيرجع يظهر في قايمة «إجراءات سريعة».' : 'مش هيظهر في قايمة «إجراءات سريعة» لحد ما تفعّله تاني — مش هيتمسح.', okLabel: x.active === false ? 'فعّل' : 'وقّف', onOk: go });
+      return '';
+    }
+    if (what === 'del') { K.confirm({ title: 'تمسح «' + x.name + '»؟', text: 'هيتشال من قايمة «إجراءات سريعة» — الصفحة نفسها مش هتتأثر.', okLabel: 'امسح', okType: 'danger', onOk: () => { S.quickDelete(x.id).then((r) => { if (!r.ok) K.toast(r.message || 'تعذّر المسح', 'error'); else after(); }); } }); return ''; }
+    if (what === 'edit') { edit(x, done); return ''; }
+    return 'ماقدرتش أفتحه';
+  }
   // «الإعدادات › الإجراءات السريعة»
   function rowMenu(x, R) {
     const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
@@ -1188,9 +1203,7 @@
     const opts = [{ value: 'run', label: 'جرّب' }].concat(x.canEdit ? [{ value: 'edit', label: 'تعديل' }, { value: 'toggle', label: x.active === false ? 'تفعيل' : 'إيقاف' }, { value: 'del', label: 'امسح', danger: true }] : []);
     const pop = U.popover(wrap, trig, (close) => U.DropdownMenu({ role: 'menu', end: true, options: opts, onSelect: (v) => { close();
       if (v === 'run') run(x.link);
-      if (v === 'edit') edit(x, R);
-      if (v === 'toggle') S0().quickSave(Object.assign({}, x, { active: x.active === false })).then((r) => { if (!r.ok) K.toast(r.message || 'تعذّر الحفظ', 'error'); else refresh().then(R); });
-      if (v === 'del') K.confirm({ title: 'تمسح «' + x.name + '»؟', text: 'هيتشال من قايمة «إجراءات سريعة» — الصفحة نفسها مش هتتأثر.', okLabel: 'امسح', okType: 'danger', onOk: () => { S0().quickDelete(x.id).then((r) => { if (!r.ok) K.toast(r.message || 'تعذّر المسح', 'error'); else refresh().then(R); }); } });
+      if (v === 'edit' || v === 'toggle' || v === 'del') act(x, v, R);
     } }));
     trig.addEventListener('click', pop.toggle); wrap.append(trig); return wrap;
   }
@@ -1220,6 +1233,6 @@
   }
   // orders filters live inside the orders shadow app
   handle('orders', () => (window.OrdersApp && window.OrdersApp.getFilters ? window.OrdersApp.getFilters() : {}), (q) => { if (window.OrdersApp && window.OrdersApp.setFilters) window.OrdersApp.setFilters(q); });
-  window.IBQuick = { Menu, manage, manageModal, handle, run, edit, list, refresh, currentLink, SCOPE_LABEL };
+  window.IBQuick = { Menu, manage, manageModal, handle, run, edit, act, list, refresh, loaded: () => loadedOnce, currentLink, scopesFor, SCOPE_LABEL };
 })();
 

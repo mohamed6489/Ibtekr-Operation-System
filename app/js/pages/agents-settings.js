@@ -6,6 +6,8 @@
      IBAgentsSet.sourcesCard(agent, { redraw })            its sources: the sites it leans on — add · edit · delete · back to the shipped
      IBAgentsSet.rulesCard(agent, { redraw })              the rules that run by themselves: a number of the system against a limit → a note
      IBAgentsSet.sourcesOf(aiRow, id) / brainOf(aiRow, id) what the row «ai» holds (the shipped sources until the admin changes them)
+     IBAgentsSet.keepAsk(agent, hours, redraw) · ruleOpen(agent, redraw) · sourceOpen(agent, redraw)   the developer's chat
+       (2026-11-29-settings-chat.md decision 9): the same saves and popups as the cards — '' when opened, else the reason
    Kept in the row «ai» under `agents: { <id>: { brain: { provider, model }, sources: [{ name, url, note }], rules: [{ id, metric, op, value, kind, on }] } }` — the admin's row;
    the media buyer also `adsAlways: true` (buyer-brain decision 3 — its ads' numbers go to its outside AI without asking; the server reads it).
    A source is a reference: the system's own engine does not read a site; an outside brain the member agrees to searches these first. */
@@ -141,21 +143,29 @@
   function keepCard(agent, o) {
     const S0 = SET(); if (!S0 || !S0.section) return null;
     const ai = S0.section('ai') || {}; const admin = !!(S0.can && S0.can().admin); const cur = keepOf(ai, agent.id);
-    const label = (k) => { const x = KEEP.find((y) => y[0] === k); return x ? tx(x[1], x[2]) : String(k); };
     const sel = U.Select({ id: 'ag-keep-' + agent.id, label: tx('مدة تخزين المحادثات', 'Keep the chats for'), value: String(cur), disabled: !admin, search: false,
       options: KEEP.map((x) => ({ value: String(x[0]), label: tx(x[1], x[2]) + (x[0] === KEEP_DEF ? tx(' (الافتراضي)', ' (default)') : '') })),
-      onChange: (v) => { const k = Number(v); saveAgent(agent.id, { keep: k === KEEP_DEF ? null : k }, 'keep=' + k, o.redraw, tx('اتحفظ — الشات بيتمسح بعد ', 'Saved — a chat goes after ') + label(k)); } });
+      onChange: (v) => keepSet(agent, Number(v), o.redraw) });
     return K.Section(tx('مدة تخزين المحادثات', 'Keeping the chats'), [h('div', { class: 'ag-keep', 'data-ag-keep': String(cur), 'data-set-instant': '' }, h('span', { class: 'set-ic' }, Icon('clock')),
       h('div', { class: 'ag-brain-f' }, sel), h('p', { class: 't-small sub ag-brain-n' }, tx('الشات اللي آخر رسالة فيه عدّى عليها المدة دي بيتمسح لوحده — السيرفر بيشيّك كل ساعة.', 'A chat whose last message is older than this is deleted by itself — the server checks every hour.')))],
       null, { sub: tx('بعدها الشات ورسايله بيتمسحوا من عند الكل', 'After it the chat and its messages are deleted for everyone'), th: false, cols: false });
   }
 
-  // ---- the sources of one assistant
-  function sourcesCard(agent, o) {
-    const S0 = SET(); if (!S0 || !S0.section) return null;
-    const ai = S0.section('ai') || {}; const admin = !!(S0.can && S0.can().admin); const list = sourcesOf(ai, agent.id); const own = Array.isArray(rowOf(ai, agent.id).sources);
-    const save = (L, what, said) => saveAgent(agent.id, { sources: L }, what, o.redraw, said);
-    const form = (it) => K.form({ title: it ? tx('تعديل المصدر', 'Edit the source') : tx('مصدر جديد', 'New source'), submitLabel: it ? tx('احفظ', 'Save') : tx('ضيف', 'Add'),
+  const keepLabel = (k) => { const x = KEEP.find((y) => y[0] === k); return x ? tx(x[1], x[2]) : String(k); };
+  function keepSet(agent, k, redraw) { return saveAgent(agent.id, { keep: k === KEEP_DEF ? null : k }, 'keep=' + k, redraw, tx('اتحفظ — الشات بيتمسح بعد ', 'Saved — a chat goes after ') + keepLabel(k)); }
+  /** From the developer's chat: the new keeping by a confirmation (its row has a list on the page, no popup). */
+  function keepAsk(agent, k, redraw) {
+    if (!KEEP.some((x) => x[0] === k)) return tx('المدة دي مش متاحة', 'That length is not offered');
+    K.confirm({ title: tx('مدة تخزين محادثات «', 'Keep the chats of “') + agent.name + tx('»', '”'), text: keepLabel(keepOf((SET().section('ai') || {}), agent.id)) + ' ← ' + keepLabel(k) + tx(' — الشات اللي آخر رسالة فيه أقدم من كده بيتمسح لوحده.', ' — a chat whose last message is older goes by itself.'),
+      okLabel: tx('احفظ', 'Save'), onOk: () => keepSet(agent, k, redraw) });
+    return '';
+  }
+
+  // ---- the sources of one assistant (the popup on its own: the developer's chat opens it for a new one)
+  function sourceForm(agent, it, redraw) {
+    const S0 = SET(); const ai = S0.section('ai') || {}; const list = sourcesOf(ai, agent.id); const at = it ? list.findIndex((x) => x.url === it.url && x.name === it.name) : -1;
+    const save = (L, what, said) => saveAgent(agent.id, { sources: L }, what, redraw, said);
+    return K.form({ title: it ? tx('تعديل المصدر', 'Edit the source') : tx('مصدر جديد', 'New source'), submitLabel: it ? tx('احفظ', 'Save') : tx('ضيف', 'Add'),
       values: { name: it ? it.name : '', url: it ? it.url : 'https://', note: it ? it.note : '' },
       fields: (f, e, set) => [K.field.text('name', tx('اسم المصدر', 'Source name'), f, e, set, { required: true, placeholder: tx('مثلًا: Meta Business Help Center', 'e.g. Meta Business Help Center') }),
         K.field.text('url', tx('اللينك', 'Link'), f, e, set, { required: true, help: tx('لازم يبدأ بـ https://', 'Must start with https://') }),
@@ -163,7 +173,14 @@
       validate: (f) => { const n = (f.name || '').trim(); if (!n) return { name: tx('اكتب اسم المصدر', 'Enter the source’s name') }; if (n.length > 60) return { name: tx('لحد 60 حرف', 'Up to 60 characters') };
         if (!cleanSource({ name: n, url: f.url, note: '' })) return { url: tx('لينك https صحيح', 'A valid https link') }; if (/[<>]/.test(f.note || '')) return { note: tx('من غير < أو >', 'Without < or >') };
         if (!it && list.length >= MAX) return { name: tx('لحد 20 مصدر للمساعد', 'Up to 20 sources an assistant') }; return {}; },
-      submit: async (f, md) => { const v = cleanSource(f); const L = list.slice(); if (it) L[list.indexOf(it)] = v; else L.push(v); if (await save(L, 'sources=' + L.length, it ? tx('اتحفظ المصدر', 'Source saved') : tx('اتضاف المصدر', 'Source added'))) md.close(); } });
+      submit: async (f, md) => { const v = cleanSource(f); const L = list.slice(); if (it && at >= 0) L[at] = v; else L.push(v); if (await save(L, 'sources=' + L.length, it ? tx('اتحفظ المصدر', 'Source saved') : tx('اتضاف المصدر', 'Source added'))) md.close(); } });
+  }
+  function sourceOpen(agent, redraw) { if (!SET() || !SET().section) return tx('مش متاح دلوقتي', 'Not available now'); sourceForm(agent, null, redraw); return ''; }
+  function sourcesCard(agent, o) {
+    const S0 = SET(); if (!S0 || !S0.section) return null;
+    const ai = S0.section('ai') || {}; const admin = !!(S0.can && S0.can().admin); const list = sourcesOf(ai, agent.id); const own = Array.isArray(rowOf(ai, agent.id).sources);
+    const save = (L, what, said) => saveAgent(agent.id, { sources: L }, what, o.redraw, said);
+    const form = (it) => sourceForm(agent, it, o.redraw);
     const items = list.map((it) => h('li', { class: 'ag-src', 'data-ag-src': it.url },
       h('span', { class: 'ag-src-ic' }, Icon('link', 'sm')),
       h('div', { class: 'ag-src-t' }, h('b', null, h('bdi', null, it.name)), it.note ? h('small', null, it.note) : null,
@@ -179,6 +196,15 @@
     return card;
   }
 
+  const RULEACT = {};
+  /** From the developer's chat: the assistant's «قاعدة جديدة» — its rules read first when they are not. */
+  function ruleOpen(agent, redraw) {
+    const S0 = SET(); if (!S0 || !S0.agentRules || !(S0.can && S0.can().admin)) return tx('القواعد للأدمن بس', 'The rules are the admin’s');
+    const go = () => { rulesCard(agent, { redraw }); const A = RULEACT[agent.id]; return A ? A.add() : tx('القواعد مش متاحة دلوقتي — جرّب تاني', 'The rules are not available now — try again'); };
+    if (RS.data && !RS.stale) return go();
+    S0.agentRules().then((r) => { if (r && r.ok && r.data && r.data.agents) { RS.data = r.data; RS.stale = false; RS.off = false; const e = go(); if (e) K.toast(e, 'error'); } else K.toast(tx('القواعد مش متاحة دلوقتي — جرّب تاني', 'The rules are not available now — try again'), 'error'); });
+    return '';
+  }
   // ---- the rules that run by themselves (the owner 22 Nov — «السيستم لوحدوا يقدر يبعت تنبيهات … بناء علي القواعد … اللي مكاتبها لكل
   // مساعد»): a number the system counts from its own data against a limit; while it holds, the assistant's note sits in the bell
   // under «المساعدين». A rule never executes anything. The numbers and the metrics come from the server (notify `rules`).
@@ -205,6 +231,8 @@
           if (!it && list.length >= 12) return { metric: tx('لحد 12 قاعدة للمساعد', 'Up to 12 rules an assistant') }; return {}; },
         submit: async (f, md) => { const v = { id: it ? it.id : 'r' + Date.now().toString(36), metric: f.metric, op: f.op === 'lte' ? 'lte' : 'gte', value: Number(String(f.value).trim()), kind: KD[f.kind] ? f.kind : 'alert', on: it ? it.on : true };
           const L = plain(list); if (it) L[list.indexOf(it)] = v; else L.push(v); if (await save(L, 'rules=' + L.length, it ? tx('اتحفظت القاعدة', 'Rule saved') : tx('اتضافت القاعدة', 'Rule added'))) md.close(); } }); };
+    // the developer's chat (2026-11-29-settings-chat.md decision 9): «قاعدة جديدة» for this assistant (ruleOpen below)
+    RULEACT[agent.id] = { add: () => (!st.metrics.length ? tx('مفيش أرقام للمساعد ده يراقبها لسه', 'No numbers for this assistant to watch yet') : list.length >= 12 ? tx('لحد 12 قاعدة للمساعد', 'Up to 12 rules an assistant') : (form(null), '')) };
     const toggle = (it) => { const L = plain(list); L[list.indexOf(it)].on = !it.on; return save(L, 'rule ' + (it.on ? 'off' : 'on'), it.on ? tx('القاعدة اتوقفت', 'The rule is off') : tx('القاعدة اشتغلت', 'The rule is on')); };
     const state = (r) => (!r.on ? K.Tag('neutral', tx('موقوفة', 'Off')) : r.now === null ? K.Tag('neutral', tx('لسه ماتقراش', 'Not read yet')) : r.firing ? K.Tag(KD[r.kind][1], tx('متحققة — في الجرس', 'Holds — in the bell')) : K.Tag('success', tx('تمام', 'Fine')));
     const items = list.map((r) => h('li', { class: 'ag-rule' + (r.on ? '' : ' off'), 'data-ag-rule': r.id, 'data-firing': r.firing ? 'yes' : 'no', 'data-on': String(!!r.on) },
@@ -224,5 +252,5 @@
     return card;
   }
 
-  window.IBAgentsSet = { tabs, brainCard, keepCard, keepOf, KEEP, rulesCard, sourcesCard, sourcesOf, brainOf, shipped };
+  window.IBAgentsSet = { tabs, brainCard, keepCard, keepOf, KEEP, rulesCard, sourcesCard, sourcesOf, brainOf, shipped, keepAsk, ruleOpen, sourceOpen };
 })();

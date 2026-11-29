@@ -73,6 +73,19 @@
   const INTEG = SET('integrations', 'الربط والأدوات', 'الربط بالمنصات'); const TEAM = SET('team', 'الشركة والفريق', 'الفريق والصلاحيات').concat([TAB('الأدوار والصلاحيات')]);
   const NOTIF = SET('notifications', 'التشغيل', 'التنبيهات');
   const NR_MENU = '[data-nr-rule] button[aria-label="إجراءات"]';
+  // phase 2 (2026-11-29-settings-chat.md): «القوائم والحالات», «تعليمات الذكاء الاصطناعي», the quick actions
+  const LISTS = SET('lists', 'التشغيل', 'القوائم والحالات'); const AISET = SET('ai', 'الربط والأدوات', 'تعليمات الذكاء الاصطناعي');
+  const LIST_MENU = '[data-lists] button[aria-label="إجراءات"]';
+  const LIST_ADD = '[data-reason-add], [data-status-add], [data-material-add], [data-expense-add], [data-maker-cat-add], [data-style-add]';
+  const listPick = S('اختار القايمة من الجنب.', () => one('[data-list-tab]'), { any: '[data-list-tab]', hint: 'أي قايمة', prefer: 'side-l' });
+  // a removal: a list whose items go (the reasons) shown first — the order statuses' base ones stay
+  const listPickDel = S('اختار القايمة من الجنب — اللي فوقها «قايمة بتتعدّل».', () => one('[data-list-tab="cancel"]') || one('[data-list-tab]'), { any: '[data-list-tab]', hint: 'قايمة بتتعدّل', prefer: 'side-l' });
+  // an assistant to archive: an added one (they come after the system's in the labels)
+  const agentAdded = () => { const L = all('[data-ag-tab]').filter((el) => !el.classList.contains('off')); return L.length ? L[L.length - 1] : null; };
+  const listRow = S('اضغط «⋮» على العنصر.', () => one(LIST_MENU), { any: LIST_MENU, lost: 'القايمة دي مفيهاش حاجة تتعدّل — اختار قايمة تانية من الجنب.' });
+  const QUICK = S('اضغط «إجراءات سريعة» فوق.', () => one('[data-quick]'), { prefer: 'below' });
+  const QMANAGE = [QUICK, S('اختار «إدارة الإجراءات السريعة».', item('إدارة الإجراءات السريعة')),
+    S('اضغط «⋮» على الإجراء.', () => one('[data-qa-more]'), { any: '[data-qa-more]', lost: 'مفيش إجراءات سريعة تقدر تعدّلها لسه — ضيف واحد الأول.' })];
   const rolePick = (text, notAdmin) => S(text, () => { const L = all('[data-role-chip]'); return (notAdmin ? L[1] : L[0]) || null; }, { any: '[data-role-chip], [data-role-level]', hint: notAdmin ? 'أي دور غير «الإدارة»' : 'أي دور' });
   const roleSet = S('اضغط «إعدادات الدور».', () => one('[data-role-levels] button', 'إعدادات الدور'));
 
@@ -160,6 +173,19 @@
     'edit.alert': { steps: NOTIF.concat([S('اضغط «⋮» على التنبيه اللي عايز تعدّله.', () => one(NR_MENU), { any: NR_MENU }), S('اختار «تعديل».', item('تعديل')),
       FILL('عدّل واضغط «حفظ» — والمفتاح جنب التنبيه بيوقفه أو يشغّله.')]) },
     'delete.alert': { steps: NOTIF.concat([S('اضغط «⋮» على التنبيه.', () => one(NR_MENU), { any: NR_MENU }), S('اختار «حذف».', item('حذف')), FILL('أكّد الحذف — التنبيه بيتمسح وتنبيهاته بتختفي من الجرس.')]) },
+    'add.list': { steps: LISTS.concat([S('اختار القايمة من الجنب — اللي فوقها «قايمة بتتعدّل».', () => one('[data-list-tab]'), { any: '[data-list-tab]', hint: 'أي قايمة', prefer: 'side-l' }),
+      S('اضغط «+ إضافة».', () => one(LIST_ADD), { any: LIST_ADD, lost: 'القايمة دي ثابتة — بيتغيّر اسمها بس. اختار قايمة فوقها «قايمة بتتعدّل».' }), FILL('اكتب الاسم واضغط «إضافة».')]) },
+    'edit.list': { steps: LISTS.concat([listPick, listRow, S('اختار «تغيير الاسم» (أو «تعديل»).', () => one(MENU, 'تغيير الاسم') || one(MENU, 'تعديل')),
+      FILL('اكتب الاسم الجديد واضغط «حفظ» — والترتيب بالسحب من الست نقط.')]) },
+    'delete.list': { steps: LISTS.concat([listPickDel, listRow, S('اختار «حذف».', item('حذف'), { lost: 'العنصر ده ثابت — مابيتمسحش. اختار عنصر تاني.' }), FILL('أكّد الحذف — اللي اتسجل بيه قبل كده بيفضل.')]) },
+    'add.ai': { steps: [NAV('ai', 'الذكاء الاصطناعي'), S('اضغط «مساعد جديد».', () => one('[data-ai-add]'), { prefer: 'below' }),
+      FILL('اكتب الاسم واختار الصلاحية اللي بتفتحه والبيانات اللي بيقراها واضغط «ضيف المساعد» — والقواعد والسكيلز من «الإعدادات › تعليمات الذكاء الاصطناعي › المساعدين».')] },
+    'edit.ai': { steps: AISET.concat([TAB('مصادر الذكاء'), FILL('اختار الشركة لكل نوع محتوى أو لكل أداة — بيتحفظ على طول، والمربوط بس بيظهر.', () => one('.prov-grid') || top())]) },
+    'delete.ai': { steps: AISET.concat([TAB('المساعدين'), S('اختار المساعد المضاف من الليبلز.', agentAdded, { any: '[data-ag-tab]', hint: 'مساعد مضاف' }),
+      S('اضغط «أرشف».', btn('أرشف'), { lost: 'مساعدين السيستم مابيتأرشفوش — اختار مساعد مضاف.' }), FILL('أكّد الأرشفة — شاتاته بتفضل، و«رجّعه» من نفس المكان.')]) },
+    'add.quick': { steps: [QUICK, S('اختار «+ ضيف الصفحة دي».', item('ضيف الصفحة دي')), FILL('سمّيه واختار مين يشوفه واضغط «ضيف».')] },
+    'edit.quick': { steps: QMANAGE.concat([S('اختار «تعديل».', item('تعديل')), FILL('عدّل الاسم أو اللينك أو الظهور واضغط «احفظ».')]) },
+    'delete.quick': { steps: QMANAGE.concat([S('اختار «امسح».', item('امسح')), FILL('أكّد — الإجراء بيتشال من القايمة والصفحة نفسها مش هتتأثر.')]) },
     // the three the teacher adds (Safwat 28 Nov — the guides «go live», with the withdrawal request's approval and refusal and a report)
     'approve.withdraw': { title: 'إزاي أوافق على طلب سحب', steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), rowMenu('اضغط «⋮» على المبتكر اللي عنده طلب سحب.', pendingReq),
       S('اختار «طلب السحب».', item('طلب السحب (')), S('راجع وبعدين اضغط «موافقة على طلب السحب».', () => one('[data-vb-ask]')), FILL('اختار الحساب اللي اتحوّل منه وأكّد — بيتكتب على Dokan.')] },

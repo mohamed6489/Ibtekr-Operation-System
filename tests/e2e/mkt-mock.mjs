@@ -130,7 +130,7 @@ export function mktState(opts = {}) {
     // 0120: the assistants' registry (the eight built-ins unless opts.mktAiAgents) and their one list of rules and skills;
     // noRegistry = 0120 not applied yet (the RPCs are not there — the page falls back to the three of marketing)
     ready: (opts.mktReady || []).map((x, i) => ({ id: 'rd' + (i + 1), role: null, sort: i, ...x })), nready: 0,
-    aiAgents: (opts.mktAiAgents || AI_BUILTINS).map((x, i) => ({ about: '', intro: '', instructions: '', suggestions: [], role: null, sees: [], builtin: false, sort: (i + 1) * 10, archived_at: null, ...x })),
+    aiAgents: (opts.mktAiAgents || AI_BUILTINS.concat(opts.mktAiAgentsMore || [])).map((x, i) => ({ about: '', intro: '', instructions: '', suggestions: [], role: null, sees: [], builtin: false, sort: (i + 1) * 10, archived_at: null, ...x })),
     aiKb: (opts.mktAiKb || []).map((x, i) => ({ id: i + 1, text: '', agents: [], ...x })), aiKbDefaults: (opts.mktAiKbDefaults || []).map((x) => ({ text: '', agents: [], ...x })), noRegistry: !!opts.mktNoRegistry, nagent: 0,
     // 0124: the assistants' notes (opts.agentNotes — { agent, kind, title, body?, link? }); noNotes = 0124 not applied yet
     agentNotes: (opts.agentNotes || []).map((x, i) => ({ id: i + 1, body: '', link: null, ref: null, created_at: now, ...x })), agentNoteReads: [], noNotes: !!opts.noAgentNotes, rulesOn: !!opts.agentRules, agentReads: !!opts.agentReads, // agentReads = an assistant's outside answer reads its own data kinds (asked about first) // agentRules = the assistants' own rules run (rules-mock.mjs)

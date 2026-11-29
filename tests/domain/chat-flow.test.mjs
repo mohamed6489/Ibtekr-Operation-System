@@ -271,3 +271,143 @@ test('an alert: its section, sub-section, element › type › state, the name (
   // no sections yet (a project before 0157 / an empty tree): the step says so — not «بنحمّل…»
   assert.deepEqual(opts(F.create('alertAdd', {}), lists({ alertTree: () => ({ mains: [] }) })), []);
 });
+
+// ---- phase 2 (2026-11-29-settings-chat.md decisions 8–10): «القوائم والحالات», «الذكاء الاصطناعي», «الإجراءات السريعة»
+const LISTS2 = [{ id: 'orders', name: 'الأوردرات', lists: [{ id: 'order', label: 'حالات الأوردر', count: 9, add: true, del: true, fixed: false }, { id: 'cancel', label: 'أسباب الإلغاء والمسح', count: 3, add: true, del: true, fixed: false },
+  { id: 'shipping', label: 'شركات الشحن', count: 2, add: true, del: true, fixed: false }] },
+  { id: 'cs', name: 'خدمة العملاء', lists: [{ id: 'mood', label: 'حالة العميل', count: 3, add: false, del: false, fixed: true }] },
+  { id: 'system', name: 'شكل السيستم', lists: [{ id: 'menu', label: 'القائمة الجانبية', count: 2, add: false, del: false, fixed: false }] }];
+const ITEMS2 = { order: [{ v: 'مكتمل', label: 'مكتمل', hint: 'أساسية', acts: ['rename'] }, { v: 'متابعة', label: 'متابعة', hint: 'زي «معلّق»', acts: ['rename', 'slug', 'del'] }],
+  cancel: [{ v: 'العميل لغى', label: 'العميل لغى', hint: '', acts: ['rename', 'del'] }, { v: 'أخرى', label: 'أخرى', hint: 'ثابت — بيفتح خانة نص', acts: [] }],
+  shipping: [{ v: 'بوسطة', label: 'بوسطة', hint: '', acts: ['rename', 'del'] }, { v: 'أرامكس', label: 'أرامكس', hint: '', acts: ['rename', 'del'] }],
+  mood: [{ v: 'مبسوط', label: 'مبسوط', hint: '', acts: ['rename'] }, { v: 'متضايق', label: 'زعلان', hint: 'الأصلي: متضايق', acts: ['rename', 'revert'] }],
+  menu: [{ v: 'orders', label: 'الأوردرات', hint: '', acts: ['label', 'icon', 'hide'] }, { v: 'inventory', label: 'المخزون', hint: 'مخفية', acts: ['label', 'icon', 'show', 'reset'] }] };
+const AGENTS2 = [{ id: 'manager', name: 'المدير العام', builtin: true, archived: false }, { id: 'buyer', name: 'الميديا باير', builtin: true, archived: false },
+  { id: 'a9', name: 'مساعد المنتجات', builtin: false, archived: false }, { id: 'a8', name: 'مساعد قديم', builtin: false, archived: true }];
+const PROV2 = (auto) => ({ auto, kinds: [{ k: 'image', label: 'الصور', cur: 'magnific', tools: [['studio', 'استوديو المنتجات', ''], ['campaign', 'كامبينات التسويق', 'gemini']],
+  companies: [{ id: 'magnific', name: 'Magnific (كريدت)', live: true }, { id: 'openai', name: 'OpenAI gpt-image', live: false }, { id: 'gemini', name: 'Gemini Nano Banana', live: true }],
+  models: (p) => (p === 'gemini' ? [['gemini-3-pro-image', 'Gemini 3 Pro Image'], ['gemini-2.5-flash-image', 'Gemini 2.5 Flash Image']] : [['seedream-5-pro', 'Seedream 5 Pro']]) },
+  { k: 'voice', label: 'الصوت', cur: 'magnific', tools: [], companies: [{ id: 'magnific', name: 'Magnific', live: true }, { id: 'elevenlabs', name: 'ElevenLabs', live: false }], models: () => [['bridge', 'ElevenLabs']] }] });
+const lists2 = (o) => Object.assign({ lists: () => LISTS2, listItems: (id) => ITEMS2[id] || [], listBases: () => [['قيد الانتظار', 'قيد الانتظار'], ['معلّق', 'معلّق']],
+  agents: () => AGENTS2, kb: (kind) => (kind === 'rules' ? [{ v: 'k1', label: 'ألوان البراند', hint: 'البراند · كل المساعدين' }] : [{ v: 'k2', label: 'كتابة الكابشن', hint: 'الكتابة · الميديا باير' }]),
+  providers: () => PROV2(true), routing: () => ({ mode: 'auto', cmds: [{ key: 'assistant', label: 'المدير', cur: 'size', levels: [['size', 'حسب حجم الرسالة'], ['heavy', 'قوي']] }] }),
+  templates: () => [{ id: 'post', name: 'البوست' }], keeps: () => [['24', '24 ساعة', ''], ['168', 'أسبوع', '']],
+  quick: () => [{ id: 'q1', name: 'أوردرات النهارده', link: '#orders', scope: 'me', active: true, canEdit: true, who: 'أنا بس' }, { id: 'q2', name: 'للكل', link: '#orders', scope: 'all', active: false, canEdit: false, who: 'كل الفريق' }],
+  quickScopes: () => [['me', 'أنا بس', '']], pages: () => [['orders', 'الأوردرات', ''], ['vendors', 'المبتكرين', '']] }, o || {});
+
+test('detect (phase 2): a list by its name, the item or the new name after it; not a fixed list\'s add, not an order\'s number, not a read', () => {
+  assert.deepEqual(d('ضيف سبب إلغاء العميل مش بيرد'), { id: 'listAdd', pre: { want: { group: 'orders', list: 'cancel' }, name: 'العميل مش بيرد' } });
+  assert.deepEqual(d('ضيف حالة أوردر جديدة'), { id: 'listAdd', pre: { want: { group: 'orders', list: 'order' } } });
+  assert.deepEqual(d('ضيف خامة لينين'), { id: 'listAdd', pre: { want: { group: 'products', list: 'materials' }, name: 'لينين' } }); // the name's own «ل» stays
+  assert.deepEqual(d('ضيف تاج VIP للعملاء'), { id: 'listAdd', pre: { want: { group: 'cs', list: 'csTags' }, name: 'VIP' } });
+  assert.deepEqual(d('غير اسم حالة الاوردر مكتمل لـ اتسلم'), { id: 'list', pre: { want: { group: 'orders', list: 'order', item: 'مكتمل', what: 'rename' }, name: 'اتسلم' } });
+  assert.deepEqual(d('غيّر اسم حالة مكتمل'), { id: 'list', pre: { want: { item: 'مكتمل', what: 'rename' } } }); // no list said: the groups, the item kept
+  assert.deepEqual(d('امسح شركة الشحن أرامكس'), { id: 'listDelete', pre: { want: { group: 'orders', list: 'shipping', item: 'أرامكس' } } });
+  assert.deepEqual(d('اخفي المخزن من القائمة الجانبية'), { id: 'list', pre: { want: { group: 'system', list: 'menu', item: 'المخزن', what: 'hide' } } });
+  assert.deepEqual(d('غير ايقونة التقارير في المنيو'), { id: 'list', pre: { want: { group: 'system', list: 'menu', item: 'التقارير', what: 'icon' } } });
+  assert.deepEqual(d('غير اسم حالات المبتكر'), { id: 'list', pre: { want: { group: 'makers', list: 'maker', what: 'rename' } } }); // not a maker's edit
+  assert.deepEqual(d('ضيف نوع مصروف جديد'), { id: 'listAdd', pre: { want: { group: 'accounts', list: 'expenses' } } }); // not an expense
+  assert.equal(d('ضيف حالة عميل'), null); // a fixed list: renamed only
+  assert.deepEqual(d('غير حالة الاوردر 1234 لمكتمل'), { id: 'order', pre: { order: '1234' } }); // an order's number: the order's flow
+  assert.equal(d('اعرض حالات الاوردر'), null);
+  assert.equal(d('ضيف تاج للتريندات'), null); // the trends' tags: the AI's own settings
+  // one thing's own value is not the list's: an order's status, a request's priority, a customer's tag, a product's material
+  assert.deepEqual(d('غير حالة الاوردر لمكتمل'), { id: 'order', pre: {} });
+  assert.equal(d('غيّر أولوية الطلب لعاجل'), null); assert.equal(d('ضيف تاج للعميل'), null); assert.equal(d('ضيف خامة للمنتج'), null);
+  assert.deepEqual(d('عدّل أسباب الإلغاء'), { id: 'list', pre: { want: { group: 'orders', list: 'cancel' } } }); // the list itself (a plural)
+  assert.deepEqual(d('رجع الاسم الاصلي لحالة العميل متضايق'), { id: 'list', pre: { want: { group: 'cs', list: 'mood', item: 'متضايق', what: 'revert' } } });
+});
+
+test('detect (phase 2): the AI\'s parts and the quick actions', () => {
+  assert.deepEqual(d('ضيف مساعد جديد اسمه مساعد المنتجات'), { id: 'aiAdd', pre: { what: 'agent', name: 'مساعد المنتجات' } });
+  assert.deepEqual(d('ضيف قاعدة للميديا باير'), { id: 'aiAdd', pre: { what: 'rule', want: { agent: 'الميديا باير' } } });
+  assert.deepEqual(d('ضيف سكيل للديزاينر'), { id: 'aiAdd', pre: { what: 'skill', want: { agent: 'الديزاينر' } } });
+  assert.deepEqual(d('امسح قاعدة ألوان البراند'), { id: 'aiDelete', pre: { what: 'rule', want: { item: 'ألوان البراند' } } });
+  assert.deepEqual(d('غير مزود الصور لجيميني'), { id: 'ai', pre: { what: 'provider', want: { section: 'image', company: 'gemini' } } }); // not Gemini's link
+  assert.deepEqual(d('شغل اختيار الموديل تلقائي'), { id: 'ai', pre: { what: 'routing', want: { route: 'mode' } } });
+  assert.deepEqual(d('ضيف قالب تعليمات للصور'), { id: 'aiAdd', pre: { what: 'template', want: { tkind: 'img' } } });
+  assert.deepEqual(d('غير مدة تخزين محادثات المدير لاسبوع'), { id: 'ai', pre: { what: 'agent', want: { part: 'keep', agent: 'المدير', keep: '168' } } });
+  assert.deepEqual(d('أرشف المساعد مساعد المنتجات'), { id: 'aiDelete', pre: { what: 'agent', want: { agent: 'المنتجات' } } });
+  assert.deepEqual(d('ضيف قاعدة بتشتغل لوحدها للمحاسب'), { id: 'aiAdd', pre: { what: 'autoRule', want: { agent: 'المحاسب' } } });
+  assert.deepEqual(d('ضيف إجراء سريع للأوردرات'), { id: 'quickAdd', pre: { want: { page: 'الأوردرات' } } });
+  assert.deepEqual(d('وقف الإجراء السريع أوردرات النهارده'), { id: 'quick', pre: { want: { item: 'أوردرات النهارده', what: 'toggle' } } });
+  assert.deepEqual(d('امسح الإجراء السريع'), { id: 'quickDelete', pre: {} });
+  assert.deepEqual(d('ضيف قاعدة تنبيه'), { id: 'alertAdd', pre: { name: 'قاعدة' } }); // an alert's, as in phase 1
+  assert.deepEqual(d('اربط جيميني'), { id: 'integrationAdd', pre: { want: { tab: 'ai', platform: 'gemini' } } }); // a link, not a provider
+  assert.deepEqual(d('خلي مدة تخزين محادثات المدير اسبوع'), { id: 'ai', pre: { what: 'agent', want: { part: 'keep', agent: 'المدير', keep: '168' } } });
+  assert.equal(d('خلي المساعد يرد بسرعة'), null); // «خلّي» switches a provider or the routing — not an assistant's own words
+  assert.deepEqual(d('شيل المخزون من القائمة الجانبية'), { id: 'list', pre: { want: { group: 'system', list: 'menu', item: 'المخزون', what: 'hide' } } }); // hidden, not gone
+});
+
+test('the lists\' groups and what they take are the settings page\'s (block 17 GROUPS_L / LIST_ADD / LIST_DEL)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../../app/js/blocks/17-page-settings.js', import.meta.url), 'utf8');
+  const groups = /const GROUPS_L = (\[[\s\S]*?\]\]\]);/.exec(src); assert.ok(groups, 'GROUPS_L in block 17');
+  const parsed = Function('return ' + groups[1])().map((g) => [g[0], g[3]]); assert.deepEqual(F.LIST_GROUPS, parsed);
+  const arr = (name) => Function('return ' + new RegExp('const ' + name + ' = (\\[[^\\]]*\\]);').exec(src)[1])();
+  assert.deepEqual(F.LIST_ADDS, arr('LIST_ADD')); assert.deepEqual(F.LIST_DELS, arr('LIST_DEL'));
+});
+
+test('a list: its group, the lists that take the act, the item and what it can do; a name the list has is refused; the popup per act', () => {
+  const L = lists2();
+  const add = F.create('listAdd', {}); assert.deepEqual(opts(add, L).map(([k]) => k), ['orders']); // the groups with a list that takes «+ إضافة»
+  F.answer(add, 'group', 'orders'); assert.deepEqual(opts(add, L).map(([k]) => k), ['order', 'cancel', 'shipping']);
+  F.answer(add, 'list', 'shipping'); assert.equal(F.answer(add, 'name', 'أرامكس', L), 'موجود في القايمة — اختار اسم تاني');
+  assert.equal(F.answer(add, 'name', 'جي اند تي', L), ''); assert.equal(F.current(add), null); // «بتتحسب زي» is the order statuses' only
+  assert.deepEqual(F.openSpec(add), { settings: { kind: 'list', list: 'shipping', act: 'add', name: 'جي اند تي', base: '' } });
+  const st = F.create('listAdd', {}); F.answer(st, 'group', 'orders'); F.answer(st, 'list', 'order'); F.answer(st, 'name', 'متابعة تانية', L);
+  assert.deepEqual(opts(st, L).map(([k]) => k), ['قيد الانتظار', 'معلّق']); F.answer(st, 'base', 'معلّق');
+  assert.deepEqual(F.openSpec(st), { settings: { kind: 'list', list: 'order', act: 'add', name: 'متابعة تانية', base: 'معلّق' } });
+  // an edit: every group (a fixed list renamed), «اسم القسم نفسه», the item's own acts
+  const ed = F.create('list', {}); assert.deepEqual(opts(ed, L).map(([k]) => k), ['orders', 'cs', 'system']); F.answer(ed, 'group', 'cs');
+  assert.deepEqual(opts(ed, L).map(([k]) => k), ['mood', '__group']); F.answer(ed, 'list', 'mood'); F.answer(ed, 'item', 'متضايق');
+  assert.deepEqual(opts(ed, L).map(([k]) => k), ['rename', 'revert']); F.answer(ed, 'what', 'revert'); assert.equal(F.current(ed), null); // no new name for a revert
+  assert.deepEqual(F.openSpec(ed), { settings: { kind: 'list', list: 'mood', item: 'متضايق', act: 'revert', name: '' } }); assert.equal(F.FLOWS.list.popupOf(ed.values), 'تأكيد «رجّع الاسم الأصلي»');
+  const gr = F.create('list', {}); F.answer(gr, 'group', 'orders'); F.answer(gr, 'list', '__group'); assert.equal(F.current(gr).key, 'name'); F.skip(gr, 'name');
+  assert.deepEqual(F.openSpec(gr), { settings: { kind: 'list', list: '__group', item: 'orders', act: 'rename', name: '' } });
+  const mn = F.create('list', {}); F.answer(mn, 'group', 'system'); F.answer(mn, 'list', 'menu'); F.answer(mn, 'item', 'inventory');
+  assert.deepEqual(opts(mn, L).map(([k]) => k), ['label', 'icon', 'show', 'reset']); F.answer(mn, 'what', 'show');
+  assert.deepEqual(F.openSpec(mn), { settings: { kind: 'list', list: 'menu', item: 'inventory', act: 'show', name: '' } });
+  // a delete: the lists with a removal, the items that go (not «أخرى»)
+  const dl = F.create('listDelete', {}); F.answer(dl, 'group', 'orders'); F.answer(dl, 'list', 'cancel'); assert.deepEqual(opts(dl, L).map(([k]) => k), ['العميل لغى']);
+  F.answer(dl, 'item', 'العميل لغى'); assert.deepEqual(F.openSpec(dl), { settings: { kind: 'list', list: 'cancel', item: 'العميل لغى', act: 'del' } });
+  // still loading: null (the step says «بنحمّل…»)
+  assert.equal(opts(F.create('listAdd', {}), lists2({ lists: () => null })), null);
+});
+
+test('the AI: an addition by its kind (an assistant\'s name checked), a provider by its kind › tool › linked company (the model only by hand), the routing, an assistant\'s parts', () => {
+  const L = lists2();
+  const ag = F.create('aiAdd', {}); F.answer(ag, 'what', 'agent'); assert.equal(F.answer(ag, 'name', 'مساعد المنتجات', L), 'فيه مساعد بالاسم ده — اختار اسم تاني');
+  F.answer(ag, 'name', 'مساعد الصور', L); assert.deepEqual(F.openSpec(ag), { settings: { kind: 'ai', act: 'add', what: 'agent', agent: '', tkind: '', name: 'مساعد الصور', title: '' } });
+  const rl = F.create('aiAdd', {}); F.answer(rl, 'what', 'rule'); assert.deepEqual(opts(rl, L).map(([k]) => k), ['all', 'manager', 'buyer', 'a9']); // «كل المساعدين» + the live ones
+  F.answer(rl, 'agent', 'buyer'); F.answer(rl, 'title', 'الحد اليومي'); assert.equal(F.FLOWS.aiAdd.popupOf(rl.values), '«قاعدة جديدة»');
+  // a provider (the automatic choice on): the kinds, «النوع كله» or a tool, the linked companies only; no model asked
+  const pv = F.create('ai', {}); F.answer(pv, 'what', 'provider'); assert.deepEqual(opts(pv, L).map(([k]) => k), ['image', 'voice']); F.answer(pv, 'section', 'image');
+  assert.deepEqual(opts(pv, L).map(([k]) => k), ['__all', 'studio', 'campaign']); F.answer(pv, 'tool', 'campaign');
+  assert.deepEqual(opts(pv, L).map(([k, , n]) => k + ':' + n), ['__inherit:الأداة تمشي على اختيار النوع', 'magnific:', 'gemini:دلوقتي']); // OpenAI not linked
+  F.answer(pv, 'company', 'magnific'); const card = F.FLOWS.ai.steps.find((s) => s.key === 'model'); assert.deepEqual(card.options(pv.values, L), []);
+  // by hand: the company's models
+  const L2 = lists2({ providers: () => PROV2(false) }); const ph = F.create('ai', {}); F.answer(ph, 'what', 'provider'); F.answer(ph, 'section', 'image'); F.answer(ph, 'tool', '__all'); F.answer(ph, 'company', 'gemini');
+  assert.deepEqual(opts(ph, L2).map(([k]) => k), ['gemini-3-pro-image', 'gemini-2.5-flash-image']); F.answer(ph, 'model', 'gemini-3-pro-image');
+  assert.equal(F.openSpec(ph).settings.model, 'gemini-3-pro-image');
+  // the routing: the switch and a command's level (not its level now)
+  const rt = F.create('ai', {}); F.answer(rt, 'what', 'routing'); assert.deepEqual(opts(rt, L).map(([k]) => k), ['mode', 'tier']); F.answer(rt, 'route', 'tier');
+  assert.equal(F.current(rt).kind, 'select'); F.answer(rt, 'cmd', 'assistant'); assert.deepEqual(opts(rt, L).map(([k]) => k), ['heavy']);
+  // an assistant: its parts (an archived one «رجّعه»), the keeping by the lengths it is not now
+  const ae = F.create('ai', {}); F.answer(ae, 'what', 'agent'); assert.deepEqual(opts(ae, L).map(([k]) => k), ['manager', 'buyer', 'a9', 'a8']); F.answer(ae, 'agent', 'a8');
+  assert.ok(opts(ae, L).some(([k]) => k === 'restore')); F.answer(ae, 'agent', 'a9'); assert.ok(!opts(ae, L).some(([k]) => k === 'restore'));
+  F.answer(ae, 'part', 'keep'); assert.deepEqual(opts(ae, L).map(([k]) => k), ['24', '168']); F.answer(ae, 'keep', '168'); assert.equal(F.FLOWS.ai.popupOf(ae.values), 'تأكيد المدة');
+  // the delete: the added assistants only
+  const ad = F.create('aiDelete', {}); F.answer(ad, 'what', 'agent'); assert.deepEqual(opts(ad, L).map(([k]) => k), ['a9']);
+});
+
+test('a quick action: the page, its name checked, the visibility the member has; the ones the member can edit, their stop / start; the delete', () => {
+  const L = lists2();
+  const qa = F.create('quickAdd', {}); assert.deepEqual(opts(qa, L).map(([k]) => k), ['orders', 'vendors']); F.answer(qa, 'page', 'orders');
+  assert.equal(F.answer(qa, 'name', 'أوردرات النهارده', L), 'فيه إجراء بالاسم ده — اختار اسم تاني'); F.answer(qa, 'name', 'المكتملة', L);
+  assert.equal(F.current(qa).key, 'scope'); F.answer(qa, 'scope', 'me'); assert.deepEqual(F.openSpec(qa), { quick: { act: 'add', page: 'orders', name: 'المكتملة', scope: 'me' } });
+  const ed = F.create('quick', {}); assert.deepEqual(opts(ed, L).map(([k]) => k), ['q1']); // not the team's one the member cannot edit
+  F.answer(ed, 'item', 'q1'); assert.deepEqual(opts(ed, L).map(([k, l]) => k + ':' + l), ['edit:التفاصيل', 'toggle:إيقاف']); F.answer(ed, 'what', 'toggle');
+  assert.deepEqual(F.openSpec(ed), { quick: { act: 'toggle', id: 'q1' } }); assert.equal(F.FLOWS.quick.popupOf(ed.values), 'تأكيد الإيقاف / التفعيل');
+  const dl = F.create('quickDelete', {}); F.answer(dl, 'item', 'q1'); assert.deepEqual(F.openSpec(dl), { quick: { act: 'del', id: 'q1' } });
+});

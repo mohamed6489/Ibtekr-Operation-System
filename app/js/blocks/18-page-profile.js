@@ -319,11 +319,18 @@
     const typeOf = (t) => (TK ? TK.label(TK.TYPES, t.type) : t.type);
     const who = (t) => (t.assigneeMemberName ? t.assigneeRole + ' — ' + t.assigneeMemberName : t.assigneeRole || '—');
     const by = (t) => (t.createdBy && t.createdBy.name) || '—';
-    const go = (t) => { location.hash = 'tickets/' + t.id; };
-    const cells = (t) => [K.Num(t.id), t.title, typeOf(t), window.IBReqState ? window.IBReqState.el(t) /* an HR request: «مفتوح / مقبول / مرفوض» (2026-11-28-hr-requests.md decision 2) */ : U.TicketStatus ? U.TicketStatus(t.status) : (REQ_ST[t.status] || t.status)].concat(tab === 'mine' ? [who(t)] : tab === 'all' ? [by(t), who(t)] : [by(t)], [K.Num(String(t.lastUpdate || t.createdAt || '').slice(0, 10))]);
-    const heads = ['الرقم', 'العنوان', 'النوع', 'الحالة'].concat(tab === 'mine' ? ['المسؤول'] : tab === 'all' ? ['فتحها', 'المسؤول'] : ['فتحها'], ['آخر تحديث']);
-    const row = (t) => { const tr = h('tr', { 'data-my-req': t.id, tabindex: '0', role: 'button', 'aria-label': 'افتح الطلب ' + t.id }, cells(t).map((c) => h('td', null, c)));
-      tr.addEventListener('click', () => go(t)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(t); } }); return tr; };
+    // 2026-11-29-requests-alerts.md decision 2 (Safwat — «اقدر اغير حالة الطلب من برة في دروب داون — و التيكت كله اقدر ادوسي ف اي حتة افتحه — و
+    // اضافة ال 3 نقط علي الشمال و يبقي فيها الاجراءات»): the request opens over «ملفي» (its drawer), the status is its own menu in the row and
+    // «⋮» at the row's end has its actions — the team requests' own (IbtekrApp.ticketRow)
+    const APP = window.IbtekrApp;
+    const go = (t) => { if (APP && APP.openTicketHere) APP.openTicketHere(t.id); else location.hash = 'tickets/' + t.id; };
+    const keep = (el) => h('span', { class: 'tk-row-ctl', onClick: (e) => e.stopPropagation(), onKeydown: (e) => e.stopPropagation() }, el);
+    const tools = (t) => (APP && APP.ticketRow ? APP.ticketRow(t, rerender) : null);
+    const stCell = (t, T) => (T ? keep(T.status) : window.IBReqState ? window.IBReqState.el(t) /* an HR request: «مفتوح / مقبول / مرفوض» (2026-11-28-hr-requests.md decision 2) */ : U.TicketStatus ? U.TicketStatus(t.status) : (REQ_ST[t.status] || t.status));
+    const cells = (t, T) => [K.Num(t.id), t.title, typeOf(t), stCell(t, T)].concat(tab === 'mine' ? [who(t)] : tab === 'all' ? [by(t), who(t)] : [by(t)], [K.Num(String(t.lastUpdate || t.createdAt || '').slice(0, 10))], T ? [keep(T.more)] : []);
+    const heads = ['الرقم', 'العنوان', 'النوع', 'الحالة'].concat(tab === 'mine' ? ['المسؤول'] : tab === 'all' ? ['فتحها', 'المسؤول'] : ['فتحها'], ['آخر تحديث'], APP && APP.ticketRow ? [''] : []);
+    const row = (t) => { const T = tools(t); const cs = cells(t, T); const tr = h('tr', { 'data-my-req': t.id, tabindex: '0', role: 'button', 'aria-label': 'افتح الطلب ' + t.id }, cs.map((c, i) => h('td', { class: T && i === cs.length - 1 ? 'act-col' : null }, c)));
+      tr.addEventListener('click', (e) => { if (e.target.closest('.tk-row-ctl')) return; go(t); }); tr.addEventListener('keydown', (e) => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(t); } }); return tr; };
     const fresh = window.IbtekrApp && window.IbtekrApp.newTicket && self ? Button({ type: 'brand', size: 'sm', icon: 'plus', label: 'فتح طلب', onClick: () => window.IbtekrApp.newTicket() }) : null;
     const mineName = self ? 'طلباتي' : 'طلباته'; const forName = self ? 'مطلوبة مني' : 'مطلوبة منه';
     const title = tab === 'mine' ? mineName : tab === 'all' ? 'كل الطلبات' : forName;
@@ -334,7 +341,7 @@
         : K.Empty('مفيش طلبات مفتوحة', 'مفيش طلبات على ' + (self ? 'دورك أو عليك' : 'دوره أو عليه') + ' مستنية دلوقتي.');
     return [K.MainTabs({ items: [{ id: 'forme', label: forName, count: forMe.filter(isOpen).length }, { id: 'mine', label: mineName, count: opened.filter(isOpen).length }, { id: 'all', label: 'الكل', count: both.length }], active: tab, onChange: (id) => { st.reqTab = id; rerender(); }, label: 'الطلبات' }),
       K.TableSection({ title, sub, actions: fresh,
-        body: !ready ? K.Empty('بنجيب الطلبات…', 'لحظة.') : list.length ? h('div', { class: 'scroll-x' }, h('table', null, h('thead', null, h('tr', null, heads.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, list.map(row)))) : empty })];
+        body: !ready ? K.Empty('بنجيب الطلبات…', 'لحظة.') : list.length ? h('div', { class: 'scroll-x' }, h('table', null, h('thead', null, h('tr', null, heads.map((x, i) => h('th', { scope: 'col', class: APP && APP.ticketRow && i === heads.length - 1 ? 'act-col' : null, 'aria-label': x ? null : 'إجراءات' }, x)))), h('tbody', null, list.map(row)))) : empty })];
   }
   document.addEventListener('ib:tickets', () => { if (window.IBPages.current === 'profile' && st.tab === 'requests' && !typing()) rerender(); });
 
@@ -400,7 +407,8 @@
   }
   // ---------- what waits for me (decision 33: the requests are decided in their team tickets; «طلباتي» tab removed) ----------
   // what waits for me: the pending requests and overtime of others that RLS shows me (my team; the server decides who may decide)
-  function needFromMe() { const D = HD(); const isP = HR().isPending; return D.requests.filter((r) => r.member !== K.ME && isP(r)).map((r) => ({ kind: 'req', r })).concat(D.overtime.filter((o) => o.member !== K.ME && o.status === 'مستني' && (!IH() || IH().decidesOt(o))).map((o) => ({ kind: 'ot', o }))); }
+  // the admin decides his own too (Safwat 29 Nov — «اقدر اقبل طلب لنفسي»; 2026-11-29-requests-alerts.md decision 1): his own waiting ones are his to answer
+  function needFromMe() { const D = HD(); const isP = HR().isPending; const adm = !!(IH() && IH().can && IH().can().admin); return D.requests.filter((r) => (r.member !== K.ME || adm) && isP(r)).map((r) => ({ kind: 'req', r })).concat(D.overtime.filter((o) => (o.member !== K.ME || adm) && o.status === 'مستني' && (!IH() || IH().decidesOt(o))).map((o) => ({ kind: 'ot', o }))); }
   // ---------- أدائي (the HR rebuild, 0083 — decision 2): the quarter picked, month by month out of 5 — the attendance automatic, the
   // performance and the communication from the manager, the month = the three's average, the quarter = its rated months'; the bonus of a
   // month whole when it reaches the setting's bar (the money for sensitive.salaries / my own)

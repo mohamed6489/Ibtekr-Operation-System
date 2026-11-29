@@ -411,3 +411,87 @@ test('a quick action: the page, its name checked, the visibility the member has;
   assert.deepEqual(F.openSpec(ed), { quick: { act: 'toggle', id: 'q1' } }); assert.equal(F.FLOWS.quick.popupOf(ed.values), 'تأكيد الإيقاف / التفعيل');
   const dl = F.create('quickDelete', {}); F.answer(dl, 'item', 'q1'); assert.deepEqual(F.openSpec(dl), { quick: { act: 'del', id: 'q1' } });
 });
+
+// ---- phase 3 (2026-11-29-settings-chat.md decisions 13–19): «إعداد» — the rest of the settings
+const SET3 = [
+  { id: 'general', name: 'عام', adds: [], dels: [], fields: [{ k: 'week', label: 'بداية الأسبوع', kind: 'choice', cur: 'السبت', opts: [['السبت', 'السبت'], ['الأحد', 'الأحد'], ['الاتنين', 'الاتنين']] },
+    { k: 'company', label: 'اسم الشركة', kind: 'text', cur: 'إبتكر', opts: null }] },
+  { id: 'hr', name: 'الموارد البشرية', adds: [['holiday', 'عطلة'], ['leaveType', 'نوع إجازة'], ['schedule', 'وقت عمل مخصص']], dels: [['holiday', 'عطلة'], ['schedule', 'وقت عمل مخصص']],
+    fields: [{ k: 'payDay', label: 'يوم الصرف', kind: 'num', cur: '28', opts: null }, { k: 'workDays', label: 'أيام الشغل', kind: 'multi', cur: 'السبت · الأحد', opts: null },
+      { k: '@schedule', label: 'وقت عمل مخصص', kind: 'item', cur: '', opts: null }, { k: '@evalRules', label: 'قواعد التقييم والبونص', kind: 'page', cur: '', opts: null }] },
+  { id: 'inventory', name: 'المخزن', adds: [], dels: [], fields: [{ k: 'firstWarehouse', label: 'السحب التلقائي', kind: 'switch', cur: 'مقفول', opts: [['on', 'تشغيل'], ['off', 'إيقاف']] }] },
+  { id: 'data', name: 'البيانات', adds: [], dels: [['wipe', 'امسح كل حاجة']], fields: [{ k: '@export', label: 'تصدير', kind: 'group', cur: '', opts: null }, { k: '@full', label: 'النسخة الكاملة', kind: 'act', cur: '', opts: null }] }];
+const set3 = (o) => Object.assign({ settings: () => SET3, settingItems: (what) => (what === 'holiday' ? [['h1', 'شم النسيم', '13 أبريل']] : what === 'schedule' ? [['role:r1', 'دور العمليات', '']] : []),
+  dataGroups: () => [['orders', 'الأوردرات والأوردرات الفرعية', ''], ['orderEdit', 'الأوردرات — التأكيد والعربون والتعليق', '']],
+  settingCheck: (sec, k, v) => (k === 'payDay' && !(Number(v) >= 1 && Number(v) <= 31) ? 'يوم الصرف لازم يكون رقم من 1 لـ 31' : '') }, o || {});
+const d3 = (t) => F.detect(t, { kinds: KINDS });
+// the said values wait in `want` for their step (the card picks them when it draws — the e2e drives that); here each step is answered
+const run3 = (det, L) => { const st = F.create(det.id, det.pre); const w = Object.assign({}, st.want); st.want = {};
+  for (let s = F.current(st); s && w[s.key] != null; s = F.current(st)) { const v = w[s.key]; delete w[s.key]; const list = s.options ? s.options(st.values, L) : null;
+    const hit = list ? list.find((x) => String(x[0]) === String(v)) || list.find((x) => String(x[1]).includes(String(v))) : null;
+    const e = F.answer(st, s.key, hit ? hit[0] : v, L); if (e) { st.err = e; break; } }
+  return st; };
+
+test('detect (phase 3): a setting by its name and its value, an item of a settings list, the data — and not another element\'s, a read or a name in a sentence', () => {
+  assert.deepEqual(d3('خلي يوم الصرف 25'), { id: 'setting', pre: { sec: 'hr', want: { field: 'num|payDay', text: '25' } } });
+  assert.deepEqual(d3('بداية الأسبوع الأحد'), { id: 'setting', pre: { sec: 'general', want: { field: 'choice|week', value: 'الأحد' } } });
+  assert.deepEqual(d3('خلي الوقت 24 ساعة'), { id: 'setting', pre: { sec: 'general', want: { field: 'choice|clock', value: '24' } } });
+  assert.deepEqual(d3('شغل السحب التلقائي'), { id: 'setting', pre: { sec: 'inventory', want: { field: 'switch|firstWarehouse', value: 'on' } } });
+  assert.deepEqual(d3('اقفل الدخول بعد 5 محاولات'), { id: 'setting', pre: { sec: 'security', want: { field: 'choice|lockAttempts', value: '5' } } });
+  assert.deepEqual(d3('غير اسم الشركة لـ إبتكر كلوب'), { id: 'setting', pre: { sec: 'general', want: { field: 'text|company', text: 'إبتكر كلوب' } } });
+  assert.deepEqual(d3('غير مدة التصنيع الافتراضية ل 10'), { id: 'setting', pre: { sec: 'makers', want: { field: 'choice|delay.lead', value: '10' } } });
+  assert.deepEqual(d3('غير اللوجو'), { id: 'setting', pre: { sec: 'brand', want: { field: 'page|@logo' } } });
+  assert.deepEqual(d3('ضيف عطلة شم النسيم'), { id: 'settingAdd', pre: { sec: 'hr', what: 'holiday', name: 'شم النسيم' } });
+  assert.deepEqual(d3('امسح عطلة شم النسيم'), { id: 'settingDelete', pre: { sec: 'hr', what: 'holiday', want: { item: 'شم النسيم' } } });
+  assert.deepEqual(d3('ضيف قاعدة عربون للأوردرات الكبيرة'), { id: 'settingAdd', pre: { sec: 'makers', what: 'deposit', name: 'الأوردرات الكبيرة' } }); // not a maker's «عربون»
+  assert.deepEqual(d3('ارفع السجل التجاري'), { id: 'settingAdd', pre: { sec: 'docs', what: 'doc', name: 'السجل التجاري' } });
+  assert.deepEqual(d3('صدر الأوردرات'), { id: 'setting', pre: { sec: 'data', want: { field: 'group|@export', group: 'orders' } } });
+  assert.deepEqual(d3('امسح كل البيانات'), { id: 'settingDelete', pre: { sec: 'data', what: 'wipe' } });
+  assert.deepEqual(d3('فك القفل عن أحمد'), { id: 'setting', pre: { sec: 'security', want: { field: 'item|@unlock', item: 'أحمد' } } });
+  // not this: a read, a name in a sentence, another element's, the earlier phases' own
+  assert.equal(d3('يوم الصرف كام'), null); assert.equal(d3('اسم الشركة'), null); assert.equal(d3('ابعت للعميل اسم الشركة'), null);
+  assert.equal(d3('غير حالة الاوردر لمكتمل').id, 'order'); assert.equal(d3('ضيف سبب الغاء').id, 'listAdd'); assert.equal(d3('امسح تنبيه الأوردرات المتأخرة').id, 'alertDelete');
+  assert.equal(d3('ضيف قاعدة للميديا باير').id, 'aiAdd');
+});
+
+test('a setting: its section, the setting (its value now as the hint, «kind|key»), its value by its kind — checked as the popup checks it; an item, a data sheet; the popup per kind', () => {
+  const L = set3();
+  const st = run3(d3('خلي يوم الصرف 25'), L); assert.equal(st.values.sec, 'hr'); assert.equal(st.values.field, 'num|payDay'); assert.equal(st.values.text, '25'); assert.equal(F.current(st, L), null);
+  assert.deepEqual(F.openSpec(st), { settings: { kind: 'setting', act: 'edit', sec: 'hr', field: 'num|payDay', item: '', group: '', value: '25' } });
+  assert.equal(F.FLOWS.setting.popupOf(st.values), 'بوب أب الإعداد');
+  const bad = run3({ id: 'setting', pre: { sec: 'hr', want: { field: 'num|payDay', text: '40' } } }, L); assert.equal(bad.err, 'يوم الصرف لازم يكون رقم من 1 لـ 31'); // the popup's own check
+  const fs = F.FLOWS.setting.steps.find((s) => s.key === 'field').options({ sec: 'hr' }, L); assert.deepEqual(fs[0], ['num|payDay', 'يوم الصرف', 'دلوقتي: 28']);
+  assert.deepEqual(fs.find((x) => x[0] === 'page|@evalRules'), ['page|@evalRules', 'قواعد التقييم والبونص', 'لينك الصفحة']);
+  const wk = run3(d3('بداية الأسبوع الأحد'), L); assert.equal(wk.values.value, 'الأحد');
+  const vs = F.FLOWS.setting.steps.find((s) => s.key === 'value').options(wk.values, L); assert.deepEqual(vs.find((x) => x[0] === 'السبت'), ['السبت', 'السبت', 'دلوقتي']);
+  const sw = run3(d3('شغل السحب التلقائي'), L); assert.equal(sw.values.value, 'on'); assert.equal(F.current(sw, L), null);
+  const it = run3({ id: 'setting', pre: { sec: 'hr', want: { field: 'item|@schedule' } } }, L); assert.equal(F.current(it, L).key, 'item');
+  const ex = run3(d3('صدر الأوردرات'), L); assert.equal(ex.values.group, 'orders'); assert.equal(F.FLOWS.setting.popupOf(ex.values), 'بوب أب «البيانات»');
+  const pg = run3(d3('غير اللوجو'), L); assert.equal(F.current(pg, L), null); assert.equal(F.FLOWS.setting.popupOf(pg.values), 'لينك صفحته');
+  // a section with nothing to add is not offered for an add; the delete's «امسح كل حاجة» has no item
+  assert.deepEqual(F.FLOWS.settingAdd.steps[0].options({}, L).map((x) => x[0]), ['hr']);
+  const wipe = run3(d3('امسح كل البيانات'), L); assert.equal(F.current(wipe, L), null); assert.equal(F.FLOWS.settingDelete.popupOf(wipe.values), '«امسح كل حاجة» بتاع منطقة الخطر');
+  const hol = run3(d3('امسح عطلة شم النسيم'), L); assert.equal(hol.values.item, 'h1');
+  assert.equal(F.FLOWS.settingAdd.popupOf({ what: 'holiday' }), '«إضافة عطلة»');
+  assert.equal(F.FLOWS.setting.steps[0].options({}, set3({ settings: () => null })), null); // still loading: «بنحمّل الإعدادات…»
+});
+
+test('the settings the words name are block 17\'s SETF fields — and every SETF label and choice is its page\'s', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../../app/js/blocks/17-page-settings.js', import.meta.url), 'utf8');
+  const a = src.indexOf('  function SETF() {'); const b = src.indexOf('  // what the chat adds and deletes in a section'); assert.ok(a > 0 && b > a, 'SETF is in block 17');
+  const setf = src.slice(a, b); const page = src.slice(0, src.indexOf('// ---------- phase 3 (2026-11-29-settings-chat.md')) + src.slice(b);
+  // the words' targets (F.SET_SAID): each a SETF key of its section (the '@' ones by name in SETF)
+  const invDays = src.slice(src.indexOf('const INV_DAYS = '), src.indexOf('const INV_DAYS = ') + 400);
+  for (const [sec, fk] of F.SET_SAID) { const k = fk.slice(fk.indexOf('|') + 1);
+    assert.ok(setf.includes("'" + k + "'") || (sec === 'inventory' && invDays.includes("['" + k + "'")), sec + '.' + k); }
+  // the labels of the plain kinds are written on their page; a choice's list = the page's (pick / U.Select) where the page has one
+  const labels = [...setf.matchAll(/(?:txt|ch|sw)\('(\w+)', \w, '([\w.]+)', '([^']+)'|(?:pch|psw|ptx|hsw)\('(\w+)', '([^']+)'/g)].map((m) => m[3] || m[5]);
+  assert.ok(labels.length > 40, 'the plain fields: ' + labels.length);
+  for (const l of labels) assert.ok(page.includes("'" + l + "'"), 'on its page: ' + l);
+  const picks = new Map([...page.matchAll(/pick\(\w+, '(\w+)', '[\w-]+', '([^']+)', (\[[^\]]+\])/g)].map((m) => [m[1] + '|' + m[2], m[3]]));
+  for (const m of setf.matchAll(/(?:ch\('\w+', \w, '(\w+)', '([^']+)', sv\((\[[^\]]+\])\))|(?:pch\('(\w+)', '([^']+)', (\[[^\]]+\]))/g)) {
+    const key = (m[1] || m[4]) + '|' + (m[2] || m[5]); const list = m[3] || m[6]; if (!picks.has(key)) continue;
+    assert.equal(list, picks.get(key), 'the choices of ' + key);
+  }
+});

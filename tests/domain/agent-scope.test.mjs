@@ -98,3 +98,10 @@ test('phase 2 (2026-11-29-settings-chat.md decisions 7–10): the lists, the AI\
   for (const id of ['listAdd', 'list', 'listDelete', 'aiAdd', 'ai', 'aiDelete', 'quickAdd', 'quick', 'quickDelete']) assert.deepEqual(S.ownersOf(S.ofFlow(id)), ['dev'], id);
   assert.equal(S.mine('cs', S.ofFlow(CF.detect('ضيف سبب إلغاء').id)), false);
 });
+
+test('phase 3 (2026-11-29-settings-chat.md decision 13): «إعداد» is the developer\'s work; its human team is the admin\'s', () => {
+  for (const v of ['add', 'edit', 'delete']) { assert.deepEqual(S.ownersOf(rq(v, 'setting')), ['dev'], v); assert.equal(S.mine('accountant', rq(v, 'setting')), false); assert.equal(S.teamFor(rq(v, 'setting')), 'admin'); }
+  for (const id of ['settingAdd', 'setting', 'settingDelete']) assert.deepEqual(S.ownersOf(S.ofFlow(id)), ['dev'], id);
+  assert.equal(S.mine('hr', S.ofFlow(CF.detect('خلي يوم الصرف 25').id)), false); // the HR assistant offers it to the developer
+  assert.equal(S.mine('dev', S.ofFlow(CF.detect('ضيف عطلة شم النسيم').id)), true);
+});

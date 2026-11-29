@@ -53,3 +53,9 @@ test('phase 2 guides (2026-11-29-settings-chat.md): a list, the AI\'s settings, 
     'ازاي اضيف اجراء سريع': 'add.quick', 'ازاي اوقف اجراء سريع': 'edit.quick', 'إزاي أمسح إجراء سريع': 'delete.quick' };
   for (const [q, id] of Object.entries(cases)) assert.equal(HT.detect(q), id, q);
 });
+
+test('phase 3 guides (2026-11-29-settings-chat.md decision 19): «إعداد» — a holiday, a pay day, a deposit rule; «نوع إجازة» is a setting, a leave stays the HR request\'s', () => {
+  const cases = { 'إزاي أضيف عطلة': 'add.setting', 'ازاي اغير يوم الصرف': 'edit.setting', 'إزاي أمسح قاعدة العربون': 'delete.setting', 'ازاي اضيف نوع اجازة': 'add.setting',
+    'إزاي أشغّل السحب التلقائي': 'edit.setting', 'ازاي اطلب اجازة': 'add.hr', 'ازاي اضيف قاعدة للمساعد': 'add.ai' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(HT.detect(q), id, q);
+});

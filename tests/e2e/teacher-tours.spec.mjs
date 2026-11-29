@@ -10,6 +10,8 @@ async function signIn(page) {
   await page.getByRole('button', { name: 'دخول', exact: true }).click(); await expect(page.locator('#root')).toBeVisible();
 }
 async function walk(page, id) {
+  // a settings tour that ended on «حفظ» leaves its change unsaved — dropped first, as the member would («تجاهل التغييرات»)
+  await page.evaluate(() => { const d = document.querySelector('[data-set-discard]'); if (d) d.click(); });
   await page.evaluate(() => { location.hash = 'dashboard'; }); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await page.evaluate(() => { document.querySelectorAll('.scrim').forEach((s) => s.remove()); });
   const ok = await page.evaluate((x) => window.IBTour.start(x), id); if (!ok) return 'no tour';

@@ -261,5 +261,19 @@ export const RECIPES = {
   'delete.quick': [
     { act: async (pg) => { await quickBtn(pg).click(); await pg.waitForTimeout(400); await item(pg, 'إدارة الإجراءات السريعة').click(); await pg.waitForTimeout(1600); await vis(pg.locator('[data-qa-more]')).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'امسح') },
   ],
+  // phase 3 (2026-11-29-settings-chat.md decision 19): «إعداد» — the rest of the settings
+  'add.setting': [
+    { nav: 'الإعدادات', act: (pg) => setGroup(pg, 'الشركة والفريق'), hl: (pg) => setCard(pg, 'hr') },
+    { act: (pg) => openSet(pg, 'الشركة والفريق', 'hr'), hl: (pg) => vis(pg.locator('[data-hs-holiday]')) },
+  ],
+  'edit.setting': [
+    { nav: 'الإعدادات', act: (pg) => setGroup(pg, 'التشغيل'), hl: (pg) => setCard(pg, 'inventory') },
+    { act: (pg) => openSet(pg, 'التشغيل', 'inventory'), hl: (pg) => vis(pg.locator('#inv-auto')) },
+    { hl: (pg) => vis(pg.locator('[data-set-save]')) },
+  ],
+  'delete.setting': [
+    { nav: 'الإعدادات', act: async (pg) => { await openSet(pg, 'التشغيل', 'makers'); await vis(pg.locator('tr', { has: pg.locator('[data-dep-rule]') }).locator('button[aria-label^="إجراءات"]')).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'حذف') },
+    { act: async (pg) => { await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await vis(pg.locator('[data-set-back]')).click(); await pg.waitForTimeout(600); await openSet(pg, 'الأمان والبيانات', 'data'); await vis(pg.locator('[data-dtab="danger"]')).click(); await pg.waitForTimeout(700); }, hl: (pg) => vis(pg.locator('[data-wipe-all-card]')) },
+  ],
 };
 export const NAV = nav; export const TAB = tab;

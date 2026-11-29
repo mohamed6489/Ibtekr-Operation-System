@@ -78,3 +78,13 @@ test('phase 2 (2026-11-29-settings-chat.md): «قايمة وحالة» · «إع
   assert.deepEqual(RQ.preOf('عدل الاجراء السريع'), { verb: 'edit', element: 'quick' });
   assert.deepEqual(RQ.preOf('عدل الاوردر'), { verb: 'edit', element: 'order' }); // an order stays one
 });
+
+test('phase 3 (2026-11-29-settings-chat.md decision 13): «إعداد» — the rest of the settings, its section the first step', () => {
+  const r = (verb, element) => RQ.route({ verb, element });
+  assert.deepEqual(r('add', 'setting'), { flow: 'settingAdd' }); assert.deepEqual(r('edit', 'setting'), { flow: 'setting' }); assert.deepEqual(r('delete', 'setting'), { flow: 'settingDelete' });
+  assert.equal(RQ.label({ verb: 'edit', element: 'setting' }), 'تعديل إعداد');
+  assert.deepEqual(RQ.preOf('ضيف قاعدة عربون'), { verb: 'add', element: 'setting' }); // a deposit rule, not the AI's «قاعدة»
+  assert.deepEqual(RQ.preOf('امسح عطلة'), { verb: 'delete', element: 'setting' });
+  assert.deepEqual(RQ.preOf('غير يوم الصرف'), { verb: 'edit', element: 'setting' });
+  assert.deepEqual(RQ.preOf('امسح قاعدة للمساعد'), { verb: 'delete', element: 'ai' }); // the AI's stays its own
+});

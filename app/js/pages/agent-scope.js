@@ -37,11 +37,13 @@
     integration: ['dev'], role: ['dev'], alert: ['dev'],
     // phase 2: the lists of «القوائم والحالات», the AI's settings, the quick actions
     list: ['dev'], ai: ['dev'], quick: ['dev'],
+    // phase 3: the rest of the settings («إعداد» — the company, the brand, HR, the makers, the stock, the payments, the security, the data, the papers)
+    setting: ['dev'],
     // hr (a leave · an advance · a day off-site): the member's own request — anyone files it, from any assistant
   });
   // the human team «افتح طلب لفريق …» goes to when it is not the owner's own: the settings are the admin's (the developers' team has no
   // right on them) — the role id (0128), its name read today
-  const HUMAN_TEAM = Object.freeze({ integration: 'admin', role: 'admin', alert: 'admin', list: 'admin', ai: 'admin', quick: 'admin' });
+  const HUMAN_TEAM = Object.freeze({ integration: 'admin', role: 'admin', alert: 'admin', list: 'admin', ai: 'admin', quick: 'admin', setting: 'admin' });
   // the built-in assistants with a work of their own
   const GATED = Object.freeze(['stock', 'cs', 'makers', 'accountant', 'hr', 'designer', 'dev', 'buyer', 'content']);
   const TEAM_OF = Object.freeze({ stock: 'ops', cs: 'cs', makers: 'vendors_followup', accountant: 'accounts', hr: 'hr', designer: 'designer', buyer: 'media_buyer', dev: 'developer', content: 'content' });

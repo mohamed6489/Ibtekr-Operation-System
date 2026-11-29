@@ -37,7 +37,7 @@
 // codes, 503 not_configured / not_linked. Nothing here logs a token, a message's text or a phone.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import {
-  DEFAULT_NAME, SUBSCRIBED_FIELDS, authUrl, businessIdsOf, subscribedFieldsOf, mergePages, permissionsOf, tokenlessCount, commentThreadId, graphErrorCode, graphPath, hideBody, pagesOf, parseWebhook, privateReplyBody, profileHandle, profileName, publicPages,
+  DEFAULT_NAME, SUBSCRIBED_FIELDS, authUrl, businessIdsOf, subscribedFieldsOf, mergePages, permissionsOf, tokenlessCount, commentThreadId, graphErrorCode, graphPath, hideBody, igProbeOf, pagesOf, parseWebhook, privateReplyBody, profileHandle, profileName, publicPages,
   sendBody, statusAfterIn, tokenScopesOf, commentsProbeOf, waProbeOf, pulledComments, PULL_WINDOW_MS, DEEP_CAPS, postsOf, postOf, attachmentBody, attachmentKind,
   nextPageUrl, moreCommentsOf, deleteTargetsOf, goneCode, COMMENT_ID_RE } from '../_shared/cs-channel.js';
 import { inboundSafe } from '../_shared/cs-auto-run.ts';
@@ -489,7 +489,19 @@ async function status(deps: Deps, who: Who) {
       const waReduced = waProbeOf(waNum.ok, waConv.ok);
       const wa = { ...waReduced, number_error: waNum.err ?? null, conversations_error: waConv.err ?? null };
       out.whatsapp_probe = wa;
-      await logEvent(deps, { object: 'probe', entry_id: page.id, status: 'ok', summary: { facebook: fb, instagram: ig, whatsapp: wa, fields: fields ?? null, scopes: scopes ? scopes.granted : null, token_valid: scopes ? scopes.valid : null } });
+      // the Instagram DMs (29 Nov — «الرسائل لا تعمل علي انستجرام», docs/superpowers/plans/2026-11-29-cs-phase-2.md decision 6), read-only:
+      // the app's webhook subscription for the «instagram» object (the app token), the page's Instagram conversations (the page token),
+      // and the last Instagram delivery we got — nothing is written to the Meta app from here
+      let igDm: Json | null = null;
+      if (page.ig) {
+        let subs: unknown = null; let subsErr: string | null = null; let conv: unknown = null; let convErr: string | null = null;
+        if (app) { try { subs = await graph(deps, 'GET', graphPath.appSubscriptions(app.id), { token: app.id + '|' + app.secret }); } catch (e) { subsErr = e instanceof GraphError ? e.code : 'error'; } } else subsErr = 'not_configured';
+        try { conv = await graph(deps, 'GET', graphPath.igConvProbe(page.id), { token: page.token }); } catch (e) { convErr = e instanceof GraphError ? e.code : 'error'; }
+        const { data: lastIg } = await deps.db.from('cs_channel_events').select('received_at').eq('object', 'instagram').order('received_at', { ascending: false }).limit(1);
+        igDm = igProbeOf(subs, subsErr, conv, convErr, Array.isArray(lastIg) && lastIg[0] ? lastIg[0].received_at : null, webhookUrl(deps.env));
+        out.ig_probe = igDm;
+      }
+      await logEvent(deps, { object: 'probe', entry_id: page.id, status: 'ok', summary: { facebook: fb, instagram: ig, whatsapp: wa, ig_dm: igDm, fields: fields ?? null, scopes: scopes ? scopes.granted : null, token_valid: scopes ? scopes.valid : null } });
     }
   }
   return json(200, out);

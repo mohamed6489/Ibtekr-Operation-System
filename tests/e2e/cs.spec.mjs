@@ -391,6 +391,24 @@ test('decision 26: WhatsApp 1 on Meta — «ربط» opens wa-connect.html, Meta
   expect(mock.waCloud.calls).toContain('send');
 });
 
+// Safwat 29 Nov («فين واتساب 1 ده» — docs/superpowers/plans/2026-11-29-wa1-card.md decision 1): the «WhatsApp Business» card in
+// «الإعدادات › الربط بالمنصات» reads WhatsApp 1 from cs-whatsapp's status (Meta's Cloud API), not from the page's channels or the QR bridge
+test('the WhatsApp 1 card in the settings: its state and number from cs-whatsapp — not linked = «غير متصل» + «ربط»; linked = «متصل» with the number', async ({ page }) => {
+  await signIn(page, ADMIN, '#cs-channels');
+  await page.evaluate(() => { location.hash = 'settings-integrations'; });
+  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل التواصل' }).click();
+  const card = page.locator('#pg-settings [data-integ="wa"]');
+  await expect(card).toContainText('غير متصل');
+  await expect(card).toContainText('دوس «ربط» واختار رقم الـ WhatsApp Business بتاعك');
+  await expect(card.locator('[data-integ-connect="wa"]')).toBeVisible();
+  mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 10 40353675', calls: [] };
+  await page.locator('#pg-settings [data-integ-refresh]').click();
+  await expect(card).toContainText('واتساب 1 متصل · +20 10 40353675');
+  await expect(card).not.toContainText('غير متصل');
+  await expect(card.locator('[data-integ-connect="wa"]')).toHaveCount(0);
+  expect(mock.waCloud.calls).toContain('status');
+});
+
 test('decision 26 (App Review): the admin links the test number by hand on wa-connect.html — WABA id, phone number id and a token from API Setup; the token field is cleared', async ({ page }) => {
   await signIn(page, ADMIN, '#cs-channels');
   await page.route('https://connect.facebook.net/**', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.FB = { init: function () {}, login: function () {} }; setTimeout(function () { window.fbAsyncInit && window.fbAsyncInit(); }, 0);' }));

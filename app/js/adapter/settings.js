@@ -278,13 +278,14 @@
   async function unlink(name) { if (!can().admin) return no('forbidden'); const r = await invoke('settings-admin', { action: 'secret_unlink', name: clean(name, 48) }); if (!r.ok) return r; return { ok: true }; }
   // the other links the page shows beside the keys: each source asked on its own; a failure = «ماردش», never an error of the page
   async function connections() {
-    const out = { settings: null, cs: null, wa: null, ads: null, magnific: null, notify: null };
+    const out = { settings: null, cs: null, wa: null, waCloud: null, ads: null, magnific: null, notify: null };
     const ask = async (key, fn) => { try { const r = await fn(); out[key] = r && r.ok === false ? { down: true, reason: r.reason } : r; } catch (e) { out[key] = { down: true }; } };
     const CS = window.IBCS, M = window.IBMarketing, I = window.IBImages;
     await Promise.all([
       ask('settings', () => links()),
       CS && CS.channelStatus ? ask('cs', () => CS.channelStatus()) : Promise.resolve(),
       CS && CS.waStatus ? ask('wa', () => CS.waStatus()) : Promise.resolve(),
+      CS && CS.waCloudStatus ? ask('waCloud', () => CS.waCloudStatus()) : Promise.resolve(), // WhatsApp 1 on Meta's Cloud API (cs-whatsapp status: linked + the number)
       M && M.adsStatus ? ask('ads', () => M.adsStatus()) : Promise.resolve(),
       I && I.bridgeStatus ? ask('magnific', () => I.bridgeStatus()) : Promise.resolve(),
       ask('notify', () => notifyStatus()),

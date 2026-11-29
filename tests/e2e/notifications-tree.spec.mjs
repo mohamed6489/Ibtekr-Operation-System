@@ -147,6 +147,33 @@ test('Safwat 28 Nov — «+ تنبيه» outlined under the filled «+ قسم ف
   await expect(form.locator('#nr-param')).toHaveValue('80');
 });
 
+// Safwat 29 Nov — his drawing: «طلبات الفريق»'s «نوع التنبيه» is the request's kind («كل الطلبات» first), each with «طلبات جديدة» /
+// «طلبات متأخرة»; no separate «نوع الطلب» field; «أعضاء الفريق» as he drew it — saved as element › kind › state
+test('Safwat 29 Nov — «طلبات الفريق» by kind in the alert form: «كل الطلبات» + the seven kinds + «تحديث»; «أعضاء الفريق» حالة / تحديث', async ({ page }) => {
+  await signIn(page, 'settings-notifications');
+  await page.locator('[data-nr-tree] [data-nr-add]').first().click();
+  const form = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
+  await form.locator('#nr-el').click(); await page.getByRole('option', { name: 'طلبات الفريق', exact: true }).click();
+  await form.locator('#nr-type').click();
+  await expect(page.getByRole('option')).toHaveText(['كل الطلبات', 'مشكلة عميل', 'مشكلة مبتكر', 'طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب وقت إضافي', 'طلب خاص', 'تحديث']);
+  await page.getByRole('option', { name: 'طلب إجازة' }).click();
+  await form.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['طلبات جديدة', 'طلبات متأخرة']);
+  await page.getByRole('option', { name: 'طلبات جديدة' }).click();
+  await expect(form.locator('#nr-sub')).toHaveCount(0); // the kind is the type — no «نوع الطلب» pick
+  await form.locator('#nr-name').fill('طلبات إجازة جديدة');
+  await form.locator('[data-nr-roles] [role=checkbox]', { hasText: 'حسابات' }).click();
+  await form.locator('[data-nr-save]').click();
+  await expect(form).toHaveCount(0);
+  const saved = mock.notif.rules.find((r) => r.name === 'طلبات إجازة جديدة');
+  expect([saved.element, saved.type, saved.state, saved.sub || null]).toEqual(['tickets', 'leave', 'new', null]);
+  // «أعضاء الفريق» as he drew it
+  await page.locator('[data-nr-tree] [data-nr-add]').first().click();
+  const f2 = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
+  await f2.locator('#nr-el').click(); await page.getByRole('option', { name: 'أعضاء الفريق' }).click();
+  await f2.locator('#nr-type').click(); await expect(page.getByRole('option')).toHaveText(['حالة', 'تحديث']); await page.getByRole('option', { name: 'حالة' }).click();
+  await f2.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']);
+});
+
 test('an alert switched off and deleted from the settings; a sub-section renamed', async ({ page }) => {
   await signIn(page, 'settings-notifications');
   await page.locator('[data-nr-tab]').nth(1).click(); // r2 is under the second main section's tab

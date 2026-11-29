@@ -131,6 +131,23 @@ Deno.test('rules: an inactive rule hides its rows; a deleted rule\'s rows leave 
   const txt = JSON.stringify(s.db.rows('alerts')); assert(!txt.includes('0100000000') && !txt.includes('@x.test'));
 });
 
+// Safwat 29 Nov — his drawing: «طلبات الفريق»'s type is the request's kind — a problem by its type; an internal one by the HR request /
+// overtime behind it (its ticket_id), else its title; «كل الطلبات» (`type`) reads them all, as the seeded rules did
+Deno.test('rules: each kind of the team\'s requests reads its own — a leave, an advance by the HR request behind it, an overtime, a customer\'s problem, «طلب خاص»; «كل الطلبات» all', async () => {
+  const at = '2026-11-08T07:30:00.000Z'; const tk = (id: number, type: string, title: string) => ({ id, type, title, description: 'x', priority: 'normal', assignee_role: 'خدمة العملاء', status: 'open', created_by_name: 'أدمن', created_by_role: 'admin', created_at: at, last_update: at });
+  const kinds = ['type', 'customer', 'leave', 'advance', 'ot', 'special', 'vendor'];
+  const s = withRules(kinds.map((k) => rule('r-' + k, { name: 'طلبات', element: 'tickets', type: k, state: 'new', at: '00:00', show: 'until_read', hours: 6, roles: ['admin'], last_run: '2026-11-08T07:00:00.000Z' })),
+    (seed) => {
+      seed.tickets = [tk(5, 'customer', 'شكوى تأخير'), tk(6, 'internal', 'طلب إجازة — علي · 08/11'), tk(7, 'internal', 'طلب موارد بشرية — علي · 08/11'), tk(8, 'internal', 'وقت إضافي — علي · 08/11'), tk(9, 'internal', 'محتاج لابتوب')];
+      seed.hr_requests = [{ id: 21, member_id: OPS, type: 'إجازة اعتيادية', from_day: '2026-11-12', to_day: '2026-11-13', status: 'جديد', ticket_id: 6 }, { id: 22, member_id: OPS, type: 'سُلفة', from_day: '2026-11-08', to_day: '2026-11-08', status: 'جديد', ticket_id: 7 }];
+      seed.hr_overtime = [{ id: 31, member_id: OPS, day: '2026-11-07', minutes: 90, kind: 'hours', status: 'مستني', ticket_id: 8, created_at: at }]; seed.hr_leave_types = [{ name: 'إجازة اعتيادية' }];
+    });
+  await cron(s.deps);
+  const got = (k: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-' + k).map((a: any) => a.entity_id).sort();
+  assertEquals(got('type'), ['t:5', 't:6', 't:7', 't:8', 't:9']); // «كل الطلبات»
+  assertEquals([got('customer'), got('leave'), got('advance'), got('ot'), got('special'), got('vendor')], [['t:5'], ['t:6'], ['t:7'], ['t:8'], ['t:9'], []]);
+});
+
 Deno.test('rules (security review): a member with the element\'s page partly (hr.view P) gets the team alerts that name him only; the admin all; payroll needs the salaries', async () => {
   const s = withRules([rule('r-out', { name: 'لم يسجل انصراف', element: 'team', type: 'status', state: 'no_out', roles: ['admin', 'ops'] }),
     rule('r-pay', { name: 'المرتبات', element: 'accounts', type: 'payroll', state: 'due', show: 'fixed', hours: 48, roles: ['admin', 'accounts'], param: 30 })],

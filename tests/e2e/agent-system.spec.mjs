@@ -193,7 +193,7 @@ test('«إجراءات ذكية»: the assistant\'s five, an item runs in the ch
   await btn.click(); await menu.locator('[data-smart-add]').click(); await expect(pop).toBeVisible();
   await pop.locator('[data-smart-kind="report"]').click(); await expect(pop.locator('[data-rq-part]')).toHaveCount(1);
   await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'طلبات الفريق' }).click();
-  await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'نوع الطلب' }).click();
+  await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'كل الطلبات' }).click(); // Safwat 29 Nov: «كل الطلبات» then the kinds
   await pop.locator('#rq-st-0').click(); await page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt="late"]').click(); await page.locator('[data-mp-menu="rq-st-0"] [data-mp-done]').click();
   await pop.locator('[data-smart-go]').click(); await expect(pop).toHaveCount(0);
   await expect(rep).toBeVisible(); await expect(rep.locator('[data-rq-tbl] tbody tr')).toHaveCount(1); await expect(rep.locator('[data-rq-tbl]')).toContainText('عاجل');

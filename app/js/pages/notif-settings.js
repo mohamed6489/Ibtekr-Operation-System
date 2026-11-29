@@ -80,7 +80,7 @@
       return h('div', { class: 'nr-sec' }, h('div', { class: 'nr-sec-h' }, h('span', { class: 'nr-step' }, String(step)), icon ? U().Icon(icon, 'sm') : null, h('b', null, title), note ? h('span', { class: 'nr-sec-note' }, note) : null), ...kids); };
     const LV_TEXT = { critical: 'أول حاجة في الجرس', important: 'بعد الحرج', normal: 'بعد المهم', info: 'آخر حاجة — بيختفي بعد يوم بالكتير' };
     const draw = () => {
-      const st = curState(); const t = c.typeOf(f.element, f.type); step = 0;
+      const st = curState(); step = 0;
       const many = f.conds.length > 0;
       body.replaceChildren(
         sec(['bell', 'تفاصيل التنبيه', 'إيه اللي يتابعه'],
@@ -90,7 +90,6 @@
             U().Select({ id: 'nr-type', label: 'نوع التنبيه', required: true, disabled: !f.element, value: f.type || null, options: types().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.type = v; f.state = ''; f.sub = null; f.param = null; draw(); } }),
             U().Select({ id: 'nr-state', label: 'الوضع', required: true, disabled: !f.type, value: f.state || null, options: states().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.state = v; const s2 = c.stateOf(f.element, f.type, v, L); f.param = s2 && s2.param ? s2.param.def : null;
               reShow(); draw(); } }))),
-          t && t.dyn === 'ticket' ? U().Select({ id: 'nr-sub', label: 'نوع الطلب', value: f.sub || '', options: [{ value: '', label: 'كل الأنواع' }].concat((L.ticket || []).map((x) => ({ value: x, label: (window.IbtekrTickets && window.IbtekrTickets.label ? window.IbtekrTickets.label(x) : x) }))), onChange: (v) => { f.sub = v || null; } }) : null,
           st && st.param ? U().TextInput({ id: 'nr-param', label: st.param.label, inputmode: 'numeric', dir: 'ltr', value: f.param == null ? String(st.param.def) : String(f.param), onInput: (v) => { f.param = v === '' ? null : Number(String(v).replace(/[^\d.]/g, '')); } }) : null,
           f.conds.map(condRow),
           h('div', { class: 'nr-cond-add' }, U().Button({ size: 'sm', icon: 'plus', label: 'عنصر تاني', disabled: !st || f.conds.length >= (c.CONDS_MAX || 5), attrs: { 'data-nr-cond-add': '' }, onClick: () => { f.conds.push({ element: '', type: '', state: '', sub: null, param: null }); draw(); } }),

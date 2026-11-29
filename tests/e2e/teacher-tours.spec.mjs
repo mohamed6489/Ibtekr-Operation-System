@@ -39,6 +39,9 @@ test('every tour reaches its last screen, step by step, on the admin\'s system',
     mktCampaigns: [{ id: 'c0000000-0000-4000-8000-000000000001', name: 'كولكشن الشتا', goal: 'منتج جديد', step: 2, state: { w: { idea: 'كولكشن الشتا' } } }],
     // the settings' tours (2026-11-29-settings-chat.md): a linked platform (to pause / unlink) and the alerts' tree with a rule
     vault: { resend: JSON.stringify({ key: 're_test_key_123456', from: 'alerts@example.test' }) },
+    // phase 2: a quick action (to edit / delete) and an assistant the admin added (to archive)
+    quickActions: [{ id: '9a000000-0000-4000-8000-000000000001', name: 'أوردرات مستنية تأكيد', link: '#orders', icon: 'link', scope: 'all', role_id: null, owner: null, active: true, sort: 1 }],
+    mktAiAgentsMore: [{ id: 'c_0000000001', name: 'مساعد المنتجات', icon: 'package', perm: 'products.view', sees: ['products'], role: null, builtin: false }],
     notifTree: { sections: [{ id: 'e0000000-0000-4000-8000-000000000001', parent_id: null, name: 'الأوردرات', sort: 0 }, { id: 'e0000000-0000-4000-8000-000000000002', parent_id: 'e0000000-0000-4000-8000-000000000001', name: 'متأخرة', sort: 0 }],
       rules: [{ id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', name: 'أوردرات متأخرة', element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], mode: 'single', conds: [] }] } });
   mock.acc.acc_expenses.push({ id: 90, on_date: day, direction: 'withdraw', category: 'المصروفات', beneficiary: 'إيجار', beneficiary_other: true, amount: 900, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: day + 'T08:00:00Z', voided_at: null });

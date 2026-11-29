@@ -153,7 +153,14 @@ export function demoSeed() {
       rule(3, 2, 'أوردرات قابلة للتأخير', 'orders', 'delay', 'risk', ['admin'], { active: false })],
   };
 
-  return { invLots, invMoves, tickets, ticketEvents, ...hr, ...dokan, ...mkt, vault, notifTree };
+  // phase 2 (2026-11-29-settings-chat.md): two quick actions for the team, an assistant the admin added (its «أرشف»), a rule and a skill
+  const quickActions = [{ id: '9a000000-0000-4000-8000-000000000001', name: 'أوردرات مستنية تأكيد', link: '#orders', icon: 'link', scope: 'all', role_id: null, owner: null, active: true, sort: 1 },
+    { id: '9a000000-0000-4000-8000-000000000002', name: 'المبتكرين المتأخرين', link: '#vendors', icon: 'link', scope: 'all', role_id: null, owner: null, active: true, sort: 2 }];
+  const mktAiAgentsMore = [{ id: 'c_0000000001', name: 'مساعد المنتجات', icon: 'package', perm: 'products.view', sees: ['products'], role: null, builtin: false, about: 'بيرد على أسئلة المنتجات والأقسام' }];
+  const mktAiKb = [{ kind: 'rules', section: 'البراند', title: 'ألوان البراند في كل تصميم', text: 'الأخضر الغامق والبيج — من غير ألوان فاقعة.', agents: ['designer'] },
+    { kind: 'skills', section: 'الكتابة', title: 'كتابة الكابشن', text: 'أول سطر سؤال أو رقم، وبعده الفايدة في سطرين.', agents: [] }];
+
+  return { invLots, invMoves, tickets, ticketEvents, ...hr, ...dokan, ...mkt, vault, notifTree, quickActions, mktAiAgentsMore, mktAiKb };
 }
 
 /** After the stand-in is installed: every product of its mirror gets a picture on its made-up site (https, so every page that shows

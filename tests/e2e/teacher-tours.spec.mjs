@@ -12,8 +12,14 @@ async function signIn(page) {
 async function walk(page, id) {
   // a settings tour that ended on «حفظ» leaves its change unsaved — dropped first, as the member would («تجاهل التغييرات»)
   await page.evaluate(() => { const d = document.querySelector('[data-set-discard]'); if (d) d.click(); });
-  await page.evaluate(() => { location.hash = 'dashboard'; }); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  // (a URL already on #dashboard while another page shows — a replaceState — gets its hashchange by hand)
+  await page.evaluate(() => { if (location.hash === '#dashboard') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = 'dashboard'; });
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await page.evaluate(() => { document.querySelectorAll('.scrim').forEach((s) => s.remove()); });
+  // the next tour starts once the dashboard is the page (CI 29 Nov — «step 2 of 6: nothing on the screen»): started while the last
+  // tour's page (a settings sub-page) was still showing, its «افتح …» step passed by itself and the next one rang that page's thing,
+  // which the dashboard then took away
+  await page.waitForFunction(() => window.IBPages && window.IBPages.current === 'dashboard', null, { timeout: 5000 });
   const ok = await page.evaluate((x) => window.IBTour.start(x), id); if (!ok) return 'no tour';
   for (let k = 0; k < 14; k += 1) {
     let st = null;

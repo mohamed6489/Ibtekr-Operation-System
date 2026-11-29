@@ -577,3 +577,26 @@ Deno.test('«آخر التريندات» (0175): the designer\'s and the media b
   await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
   assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-tr-d').length, 1, 'the same batch is told once');
 });
+
+Deno.test('0178 «حالة المتابعة» (Safwat 29 Nov): a label put on a maker since the last run → the maker\'s card «بواسطة ‹العضو›»; «any» takes every label, a key its own; a cleared label and an older one are no alert; the note never in the alert', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z';
+  const s = withRules([
+    rule('r-any', { name: 'حالة متابعة', element: 'makers', type: 'label', state: 'any', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'], last_run: LAST }),
+    rule('r-dep', { name: 'عربون على مبتكر', element: 'makers', type: 'label', state: 'deposit', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'], last_run: LAST })],
+  (seed) => {
+    const V = seed.vendors[0].id;
+    seed.vendor_labels = [{ id: 'deposit', name: 'عربون', sort: 2 }, { id: 'late', name: 'عنده تأخير', sort: 1 }];
+    seed.activity_log = [{ id: 11, at: '2026-11-08T07:50:00Z', actor: OPS, action: 'vendor.label', entity: 'vendor', entity_id: V, new_value: 'deposit' },
+      { id: 12, at: '2026-11-08T07:52:00Z', actor: OPS, action: 'vendor.label', entity: 'vendor', entity_id: V, new_value: '' }, // cleared: no alert
+      { id: 13, at: '2026-11-08T07:00:00Z', actor: OPS, action: 'vendor.label', entity: 'vendor', entity_id: V, new_value: 'late' }]; // before the last run
+  });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const A = s.db.rows('alerts');
+  const any = A.filter((a: any) => a.rule_id === 'r-any'); const dep = A.filter((a: any) => a.rule_id === 'r-dep');
+  assertEquals([any.length, dep.length], [1, 1], 'one label since the last run, for both rules');
+  assertEquals(any.map((a: any) => a.entity_id), ['vlabel:11']);
+  const { v: _v, ...m } = any[0].meta;
+  assertEquals([m.g, m.gid, m.gname, m.sm], ['vendor', s.db.rows('vendors')[0].id, 'آرت كرافت', 'بواسطة ' + s.db.rows('profiles').find((p: any) => p.id === OPS).name]);
+  assert(String(any[0].body).includes('عربون'), any[0].body);
+  for (const a of A) assertFalse(/01[0125]\d{8}/.test(JSON.stringify(a)), 'no phone in an alert');
+});

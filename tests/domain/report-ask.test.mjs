@@ -47,6 +47,8 @@ test('rowsOf: several elements; the products by their categories (a sub-category
 test('narrow: an element with no list keeps the sources as they are', () => {
   assert.equal(RA.narrow(SRC, 'messages', ['x']), SRC);
   assert.deepEqual(RA.narrow(SRC, 'accounts', ['المرتبات']).expenses, []);
+  // 0178: the picked makers keep their follow-up labels only
+  assert.deepEqual(RA.narrow(Object.assign({}, SRC, { makers: [{ name: 'Glody', label: 'late' }, { name: 'Art Craft', label: 'deposit' }] }), 'makers', ['Glody']).makers.map((m) => m.name), ['Glody']);
 });
 
 // the report popup (2026-11-28-smart-actions.md — Safwat 28 Nov: «يبقا فيها فللتر … و اختيار الفترة»): the period on each row's day, a search in

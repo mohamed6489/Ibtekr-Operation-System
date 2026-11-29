@@ -174,6 +174,11 @@ export function demoAfter(mock) {
     mock.brands.push({ id, name: 'Craft Home', code: 'C', aliases: [], store_vendor_id: null, origin_vendor_id: V(1), created_by: 'صفوت كمال', created_at: at, updated_at: at });
     (mock.brandOwners || []).push({ id: 99, brand_id: id, vendor_id: V(1), since: iso(40).slice(0, 10), return_on: null, reason: null, set_by: 'صفوت كمال', created_at: at });
   }
+  // 0178: a follow-up label on two makers, so «حالة المتابعة» (the drawer, the record's column and its filter, the reports' card) has something to show
+  (mock.vendors || []).forEach((v) => {
+    if (v.id === V(2) && !v.label) Object.assign(v, { label: 'deposit', label_note: 'عربون 500 ج.م لأوردر 181668', label_at: iso(1), label_by: M(5) });
+    if (v.id === V(3) && !v.label) Object.assign(v, { label: 'late', label_note: null, label_at: iso(3), label_by: M(5) });
+  });
   // two expenses written by hand (not the platforms' daily spend), so «سجل المصروفات التفصيلي» has a row to edit or delete — the «إزاي…» guides show it
   if (mock.acc && !mock.acc.acc_expenses.some((e) => e.demo)) {
     const exp = (id, d, category, who, amount) => ({ id, demo: true, on_date: cairoDay(d), direction: 'withdraw', category, beneficiary: who, beneficiary_other: true, amount, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: M(1), created_at: iso(d), voided_at: null });

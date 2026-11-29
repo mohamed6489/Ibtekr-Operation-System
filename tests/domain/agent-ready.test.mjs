@@ -54,6 +54,16 @@ test('only a state with a list can be a report; an event cannot', () => {
   // every reader names an element and a type of the catalog (a key that drifts from the catalog is caught here)
   for (const k of Object.keys(R._test.READERS)) { const [e, t, s] = k.split('.'); assert.ok(C.typeOf(e, t), k); if (s !== '*') assert.ok(C.stateOf(e, t, s, {}), k); }
 });
+test('0178 «المبتكرين › حالة المتابعة»: the makers on a label now, «any» = every label — the newest first, each row its day, no note', () => {
+  const s = Object.assign({}, src, { makers: [{ name: 'Art Craft', label: 'deposit', labelName: 'عربون', at: '2026-11-20T10:00:00Z' }, { name: 'Glody', label: 'late', labelName: 'عنده تأخير', at: '2026-11-24T10:00:00Z' },
+    { name: 'Bian eg', label: null, labelName: '', at: '' }], labelName: (k) => ({ deposit: 'عربون', late: 'عنده تأخير', price: 'تغيير سعر' })[k] || '' });
+  const one = R.rowsOfPart(P('makers', 'label', 'deposit'), s);
+  assert.deepEqual(one.rows, [['Art Craft', 'عربون', one.rows[0][2]]]); assert.deepEqual(one.headers, ['المبتكر', 'حالة المتابعة', 'من يوم']); assert.match(one.title, /«عربون»/);
+  const any = R.rowsOfPart(P('makers', 'label', 'any'), s);
+  assert.deepEqual(ids(any), ['Glody', 'Art Craft']); assert.deepEqual(any.dates, ['2026-11-24', '2026-11-20']);
+  const none = R.rowsOfPart(P('makers', 'label', 'price'), s); assert.deepEqual(none.rows, []); assert.match(none.title, /«تغيير سعر»/); // a label nobody is on: its name, no rows
+  assert.equal(R.reportable('makers', 'label', 'any'), true); assert.equal(R.reportable('makers', 'label', 'l_0123456789'), true); // a label the team added
+});
 test('a ready request carries its name and its elements by the catalog\'s names', () => {
   const pre = R.requestPre({ name: 'متابعة أوردر متأخر', parts: [P('orders', 'delay', 'late'), P('messages', 'customers', 'waiting')] }, {});
   assert.equal(pre.title, 'متابعة أوردر متأخر');

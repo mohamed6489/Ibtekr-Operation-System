@@ -52,7 +52,7 @@ test('find: an alert names the request by its team request, its HR row or its ov
   const d = RS.find({ code: 'TKT-0200' }); assert.equal(d.rq, null); assert.equal(d.ot, null); assert.equal(d.t.id, 'TKT-0200');
 });
 
-test('canDecide: the server\'s rule — the direct manager, hr.approve F or the admin, never his own; a rest day the admin\'s; never a decided one', () => {
+test('canDecide: the server\'s rule — the direct manager, hr.approve F or the admin, never his own (the admin his own too); a rest day the admin\'s; never a decided one', () => {
   globalThis.__can = {};
   assert.equal(RS.canDecide(RS.of({ id: 'TKT-0120' })), true, 'M02 manages M05');
   assert.equal(RS.canDecide(RS.of({ id: 'TKT-0126' })), false, 'M07 is not his — another manager decides');
@@ -65,5 +65,9 @@ test('canDecide: the server\'s rule — the direct manager, hr.approve F or the 
   assert.equal(RS.canDecide(RS.of({ id: 'TKT-0125' })), false, 'still not his own');
   globalThis.__can = { admin: true };
   assert.equal(RS.canDecide(RS.of({ id: 'TKT-0126' })), true);
+  // 2026-11-29-requests-alerts.md decision 1 (Safwat — «الادرة هيا الادمن - و اقدر اقبل طلب لنفسي»): the admin answers his own (the server's
+  // hr_can_decide lets him); still never a decided one
+  assert.equal(RS.canDecide(RS.of({ id: 'TKT-0125' })), true, 'the admin\'s own request');
+  assert.equal(RS.canDecide(RS.of({ id: 'TKT-0122' })), false, 'decided');
   assert.equal(RS.canDecide(null), false);
 });

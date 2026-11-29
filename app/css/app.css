@@ -2882,3 +2882,11 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .mlabel-note b{color:#7a5612}
 .ntf-line.ntf-mlabel{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ntf-line.ntf-mlabel small{color:var(--color-text-secondary)}
+/* 2026-11-29-requests-alerts.md decision 5 (Safwat 29 Nov — «الدروب داونز ال space اللي جمب السهم مش نفس ال space الناحية التانية ظبط البادينج في
+   الدروب داون في كل حتة»): the chevron draws in the middle half of its box (a quarter of air each side), so the arrow's side pulls in by that
+   air — the space by the arrow = the space by the words; the native selects get the same arrow drawn on the same padding */
+.select:has(> .ic:first-child){padding-inline-end:8px}
+select.ap-sel,select.input{-webkit-appearance:none;appearance:none;padding-inline:12px 32px;background-repeat:no-repeat;background-size:16px 16px;background-position:left 8px center;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23005642' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+html[dir=ltr] select.ap-sel,html[dir=ltr] select.input{padding-inline:12px 32px;background-position:right 8px center}
+select.ap-sel{min-height:32px}

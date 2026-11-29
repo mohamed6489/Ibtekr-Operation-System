@@ -9,7 +9,8 @@
        «state» = the alert's state as a chip in its tone (late red · about to be yellow · confirmed green — the word on it); «nums» =
        a maker's sub-order numbers, each opening its order's details with a copy mark beside it, and «نسخ الكل» (Safwat 25 Nov — the maker's card; 28 Nov)
      IBNtfCard.preview(rule, stateLabel) → the rule's card on a sample alert of its element, for its form (the settings) — every
-       template works the same way (Safwat 25 Nov — «قوالب الرسايل كلها تشتغل بنفس الطريقة») */
+       template works the same way (Safwat 25 Nov — «قوالب الرسايل كلها تشتغل بنفس الطريقة»); its mark = the rule's own icon when the
+       admin picked one (0179) */
 (function () {
   'use strict';
   const U = () => window.IBUI; const K = () => window.IBKit; const C = () => window.IBNotifCatalog || {};
@@ -91,8 +92,12 @@
     const Cat = C(); const { h } = U(); if (!Cat.cardLines) return null;
     const order = Cat.isOrderRule(rule); const maker = !!(Cat.isMakerRule && Cat.isMakerRule(rule)); const phone = order || maker ? '01012345678' : '';
     const c = { lines: Cat.cardLines(Cat.templateOf(rule), Cat.sampleVars(rule, stateLabel)), phone, dial: !!phone, wa: phone ? 'https://wa.me/201012345678' : null, dl: 'late' };
+    // the alert's own icon (0179 — Safwat 29 Nov «أيقونة التنبيه نفسه») in its level's colour, else who it is about (the customer's / the maker's letter)
+    const lv = Cat.levelOfAll ? Cat.levelOfAll(rule) : Cat.levelOf ? Cat.levelOf(rule) : 'important';
+    const mark = rule && rule.icon ? h('span', { class: 'av ' + lv, 'aria-hidden': 'true', 'data-nr-prev-icon': rule.icon }, U().Icon(rule.icon, 'sm'))
+      : h('span', { class: 'av letter ' + (maker ? 'vendor' : 'customer'), 'aria-hidden': 'true' }, order ? 'م' : maker ? 'A' : '؟');
     return h('div', { class: 'nr-card-prev', 'data-nr-card-prev': '' }, h('span', { class: 't-small sub' }, 'شكله في الجرس (تنبيه مثال):'),
-      h('div', { class: 'ntf-item cust prev' }, h('span', { class: 'av letter ' + (maker ? 'vendor' : 'customer'), 'aria-hidden': 'true' }, order ? 'م' : maker ? 'A' : '؟'),
+      h('div', { class: 'ntf-item cust prev' }, mark,
         h('span', { class: 'txt' }, h('b', null, h('span', { class: 'tt' }, String((rule && rule.name) || 'اسم التنبيه') + (maker ? '' : ' — IB-1001'))), el(c))));
   }
   window.IBNtfCard = { el, preview };

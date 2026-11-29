@@ -80,3 +80,10 @@ test('fromFlow: a chat flow said in words is that request; the team request is n
   assert.equal(S.fromFlow('request'), null); assert.equal(S.fromFlow('nope'), null);
   for (const id of ['expense', 'makerMove', 'post', 'maker', 'makerEdit', 'productEdit', 'trash', 'order']) { const it = S.fromFlow(id); assert.equal(RQ.route(it).flow, id, id); }
 });
+
+test('the developer\'s five (2026-11-29-settings-chat.md): the settings — and the team\'s new requests', () => {
+  assert.deepEqual(S.DEFAULTS.dev.map(S.labelOf), ['تعديل ربط منصة', 'إضافة دور وصلاحيات', 'تعديل دور وصلاحيات', 'إضافة تنبيه', 'طلبات الفريق الجديدة']);
+  assert.deepEqual(S.fromFlow('integrationOff'), { kind: 'request', verb: 'delete', element: 'integration', sub: '' });
+  assert.deepEqual(S.fromFlow('access'), { kind: 'request', verb: 'edit', element: 'role', sub: '' });
+  assert.deepEqual(S.fromFlow('alertAdd'), { kind: 'request', verb: 'add', element: 'alert', sub: '' });
+});

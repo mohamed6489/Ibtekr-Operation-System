@@ -76,3 +76,17 @@ test('the chat flows and the popups the engine fills are their requests', () => 
   assert.equal(S.mine('designer', S.ofFlow(CF.detect('ضيف مصروف').id)), false);
   assert.equal(S.mine('accountant', S.ofFlow(CF.detect('ضيف مصروف').id)), true);
 });
+
+test('the settings are the developer\'s work (2026-11-29-settings-chat.md) — a platform\'s link, a role, an alert; their human team is the admin\'s', () => {
+  for (const e of ['integration', 'role', 'alert']) for (const v of ['add', 'edit', 'delete']) {
+    assert.deepEqual(S.ownersOf(rq(v, e)), ['dev'], v + '.' + e);
+    assert.equal(S.mine('dev', rq(v, e)), true); assert.equal(S.mine('accountant', rq(v, e)), false); assert.equal(S.mine('manager', rq(v, e)), true);
+    assert.equal(S.teamFor(rq(v, e)), 'admin'); // the settings are the admin's — not the developers' team
+  }
+  assert.equal(S.teamFor(rq('add', 'design')), ''); // the rest: the owner's own team
+  assert.equal(S.teamFor({ kind: 'report', parts: [] }), '');
+  // the chat's steps for them are his too
+  for (const id of ['integrationAdd', 'integration', 'integrationOff', 'roleAdd', 'access', 'roleDelete', 'alertAdd', 'alertEdit', 'alertDelete']) assert.deepEqual(S.ownersOf(S.ofFlow(id)), ['dev'], id);
+  assert.equal(S.mine('accountant', S.ofFlow(CF.detect('ضيف تنبيه').id)), false);
+  assert.equal(S.mine('dev', S.ofFlow(CF.detect('اربط يوتيوب').id)), true);
+});

@@ -1928,7 +1928,7 @@
     // an add / edit / delete the system knows, said without what its popup needs, is that popup's questions in the chat (IBChatFlow)
     // the ask popups (2026-11-28-ask-popups.md, phase A — Safwat 28 Nov): a report asked = «املا التفاصيل من اللينك ده» and its popup
     if (!res && window.IBReportAsk && window.IBReportAsk.detect(q)) { await agLocalTurn(a, q, 'املا التفاصيل من اللينك ده — اختار العنصر ونوع البيانات والوضع، وأنا أجهّزلك التقرير.', { rep: { ask: window.IBReportAsk.preOf(q) } }); return true; }
-    if (!res && window.IBChatFlow) { const fl = window.IBChatFlow.detect(q, { kinds: flowLists().kinds }); if (fl) { if (await scopeGate(a, q, { flow: fl })) return true;
+    if (!res && window.IBChatFlow) { const fl = window.IBChatFlow.detect(q, flowCtx()); if (fl) { if (await scopeGate(a, q, { flow: fl })) return true;
       if (flowMay(fl.id) && window.IBSmartActions) smartRecord(a, window.IBSmartActions.fromFlow(fl.id)); await agFlowStart(a, q, fl); return true; } }
     const facts = !res && window.IBAgentBrain ? await agFactsNow() : null;
     if (facts) { let when = ''; try { when = new Intl.DateTimeFormat(en ? 'en-GB' : 'ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }).format(new Date(facts.at)); } catch (e) { when = ''; }
@@ -1961,8 +1961,17 @@
     if (id === 'makerMove') return ['add', 'approve', 'settle'].some(accMay) && !singleOn(); // a maker's account: «سحب / إيداع», the approval of his request, its closing
     if (id === 'productEdit') return permOf('products.edit') === 'F';
     if (id === 'makerEdit') return !singleOn() && (makerMay('contact') || makerMay('bank')); // a maker's file «تعديل» (decision 5)
+    if (SETTINGS_FLOWS.includes(id)) return meAdmin(); // the settings (2026-11-29-settings-chat.md): the admin's, as the page
     return false;
   }
+  // the settings' steps (2026-11-29-settings-chat.md — the developer's work): the settings page's own lists and popups (its api)
+  const SETTINGS_FLOWS = ['integrationAdd', 'integration', 'integrationOff', 'roleAdd', 'access', 'roleDelete', 'alertAdd', 'alertEdit', 'alertDelete'];
+  const setPage = () => { const P = window.IBPages && window.IBPages.all ? window.IBPages.all().settings : null; return (P && P.api) || null; };
+  // the alerts' tree read for the chat — once in 10 seconds at most while it is not there; a read that came back with none (a project
+  // before 0157) = no sections (the step says so) rather than «بنحمّل…» for ever
+  let treeAt = 0; let treeRead = false;
+  const alertTreeLoad = () => { if (Date.now() - treeAt < 10000) return; treeAt = Date.now(); const S = window.IBSettings; if (S && S.notifTree) S.notifTree().then(() => { treeRead = true; flowSoon(); }).catch(() => { treeRead = true; flowSoon(); }); };
+  const settingsWarm = (id) => { if (!SETTINGS_FLOWS.includes(id) || !meAdmin()) return; const SP = setPage(); if (SP && SP.chatReady) SP.chatReady().then(() => flowSoon()).catch(() => {}); if (/^alert/.test(id)) alertTreeLoad(); };
   // one product's edit = its row menu's rights: the price, the status and the brand by products.edit, another maker's store by products.bulk
   // a maker's part = his file's «تعديل» rights: the bank by sensitive.vendor_bank F, the other parts by vendors.edit (not N)
   const makerMay = (w) => { const VS = window.IBVendors && window.IBVendors.store; return w === 'bank' ? (VS && VS.canBank ? VS.canBank() : permOf('sensitive.vendor_bank') === 'F') : (VS && VS.canEdit ? VS.canEdit() : permOf('vendors.edit') !== 'N'); };
@@ -1980,6 +1989,14 @@
     return { kinds: (D && D.CATEGORIES ? D.CATEGORIES : []).map((k) => [k, lab('expense', k)]), goals: W.GOALS,
       priorities: T && T.PRIORITIES ? T.PRIORITIES.slice().sort((x, y) => ['normal', 'high', 'urgent', 'low'].indexOf(x[0]) - ['normal', 'high', 'urgent', 'low'].indexOf(y[0])) : null,
       statuses: F ? F.ORDER_ST.map((x) => [x, lab('order', x)]) : null, may: reqMay, productMay, makerMay, accMay, pendingMakers,
+      // the settings (2026-11-29-settings-chat.md): the page's own lists — null while they load (the step says so and is drawn again)
+      integrations: () => { const SP = setPage(); return SP && SP.chatIntegrations ? SP.chatIntegrations() : []; },
+      roles: () => { const SP = setPage(); return SP && SP.chatRoles ? SP.chatRoles() : []; },
+      members: () => { const SP = setPage(); return SP && SP.chatMembers ? SP.chatMembers() : []; },
+      alertTree: () => { const S0 = window.IBSettings; if (!S0 || !S0.notifTreeNow) return { mains: [] }; const t = S0.notifTreeNow(); if (t) return t; if (treeRead) return { mains: [] }; alertTreeLoad(); return null; },
+      alertEls: (sub) => { const NS = window.IBNotifSettings; const loc = NS && NS.locate ? NS.locate(sub) : null; return loc && loc.sub && NS.elementsFor ? NS.elementsFor(loc.sub).map((x) => [x.value, x.label, '']) : []; },
+      alertTypes: (el) => { const C = window.IBNotifCatalog; const e = C && C.el ? C.el(el) : null; return e ? e.types.map((t) => [t.id, t.label, '']) : []; },
+      alertStates: (el, type) => { const C = window.IBNotifCatalog; const S0 = window.IBSettings; return C && C.statesOf && el && type ? C.statesOf(el, type, S0 && S0.notifLists ? S0.notifLists() : {}).map((x) => [x.id, x.label, '']) : []; },
       makers: () => { const Vs = window.IBVendors; if (Vs && Vs.state && Vs.state() === 'idle') Vs.load(); return Vs && Vs.store && Vs.store.all ? Vs.store.all().map((v) => v.name).sort((x, y) => x.localeCompare(y, 'ar')) : []; },
       products: (q) => { const PR = window.IBProducts; if (!PR || !PR.list) return []; if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; }
         const N = window.IBChatFlow.norm; const n = N(q); const sk = String(q).trim().toLowerCase(); // a record: its English name and its Arabic one (the mirror's two languages)
@@ -1987,9 +2004,42 @@
         return PR.list().filter((p) => N(p.nameEn).includes(n) || N(p.nameAr).includes(n) || (sk && String(p.sku || '').toLowerCase().includes(sk))).slice(0, 8)
           .map((p) => ({ id: p.id, name: p.nameEn || p.nameAr || p.sku, sku: p.sku || '', type: p.type || '', live: p.wooStatus === 'publish', priced: p.type !== 'Variable' && !!p.sale && p.vendorId != null })); } };
   }
+  // what the words are read against: the expense kinds, and for the admin the roles' and the members' names (a role or a member said —
+  // «عدّل صلاحيات دور العمليات», «غيّر دور أحمد» — 2026-11-29-settings-chat.md)
+  function flowCtx() {
+    const L = flowLists(); if (!meAdmin()) return { kinds: L.kinds };
+    const rl = L.roles() || []; const ml = L.members() || [];
+    return { kinds: L.kinds, roles: rl.map((r) => r.name), members: ml.map((m) => m.name) };
+  }
+  // the settings (2026-11-29-settings-chat.md decision 3): the settings page's own popup over the chat — its button is the confirmation,
+  // the dangerous ones their confirmation; nothing is written from here
+  function settingsOpen(x) {
+    if (!meAdmin()) return 'الإعدادات للأدمن بس';
+    const SP = setPage(); const NS = window.IBNotifSettings; const off = 'صفحة الإعدادات مش جاهزة — جرّب تاني';
+    const redraw = () => { if (window.IBPages && window.IBPages.current === 'settings') window.IBPages.render('settings'); };
+    if (x.kind === 'integration') {
+      if (!SP || !SP.integrationAct) return off; const r = SP.integrationAct(x.id, x.act, { tab: x.tab });
+      if (r !== 'page') return r;
+      pagePopup({ title: 'ربط الموقع (WooCommerce)', text: 'الموقع ليه صفحته جوه «الإعدادات › الربط بالمنصات»: المفاتيح بتتجرب الأول وبتتحفظ بعد التأكيد — الشات هنا بيفضل زي ما هو وترجعله من «الذكاء الاصطناعي».', label: 'افتح صفحة ربط الموقع', go: () => SP.openWoo() });
+      return '';
+    }
+    if (x.kind === 'roleAdd') return SP && SP.roleAdd ? SP.roleAdd({ name: x.name, base: x.base, desc: x.desc }) : off;
+    if (x.kind === 'role') return SP && SP.roleOpen ? SP.roleOpen(x.role, { tab: x.tab, level: x.level }) : off;
+    if (x.kind === 'roleDelete') return SP && SP.roleDeleteOpen ? SP.roleDeleteOpen(x.role) : off;
+    if (x.kind === 'member') return SP && SP.memberAct ? SP.memberAct(x.member, x.act, { role: x.role, level: x.level }) : off;
+    if (!NS || !NS.locate) return off;
+    if (x.kind === 'alertAdd') { const loc = NS.locate(x.sub); if (!loc || !loc.sub || loc.rule) return 'القسم الفرعي ده مش موجود — يمكن اتمسح'; NS.ruleForm(loc.sub, null, redraw, { pre: x.pre }); return ''; }
+    if (x.kind === 'alert' || x.kind === 'alertDelete') {
+      const loc = NS.locate(x.rule); if (!loc || !loc.rule) return 'التنبيه ده مش موجود — يمكن اتمسح';
+      if (x.kind === 'alertDelete') NS.ruleDel(loc.rule, redraw); else if (x.act === 'toggle') NS.ruleToggle(loc.rule, redraw); else NS.ruleForm(loc.sub, loc.rule, redraw);
+      return '';
+    }
+    return 'ماقدرتش أفتحه';
+  }
   // the popup at the end: the system's own (open_form — block 28, the same rights), the designer's «كامبين جديدة», the products' «مسح»
   function flowOpen(spec) {
     try {
+      if (spec.settings) return settingsOpen(spec.settings);
       if (spec.form) { if (!window.IBAiAction) return 'مش قادر أفتحه دلوقتي'; window.IBAiAction('open_form', { form: spec.form, values: spec.values || {} }); return ''; }
       if (spec.draft) { if (!can().create) return 'الكامبين دي مش متاحة ليك'; draftPopup(spec.draft); return ''; }
       if (spec.trash) { const P = window.IBPages && window.IBPages.all ? window.IBPages.all().products : null; const PR = window.IBProducts;
@@ -2013,6 +2063,7 @@
     AG.flow[keyOf(a)] = F.create(fl.id, fl.pre); R();
     // a list its steps search (the products) starts loading now, while the member types — not on the first «دوّر»
     const PR = window.IBProducts; if (def.steps.some((s) => s.kind === 'product') && PR && PR.ensure) PR.ensure();
+    settingsWarm(fl.id); // the settings' lists too (the platforms' state, the roles, the alerts' tree)
   }
   // a step waiting on a list (the products searched, the makers — IBChatFlow's state.loading) is drawn again when that list lands: the
   // matches show without a second press (CI 26 Nov — the first search said «loading» and waited on the member); the box being typed in
@@ -2029,12 +2080,14 @@
   // the header assistant's cards (block 28 decision 6) wait on the same lists — told when one lands, whatever the page
   const hostLanders = new Set();
   const flowLater = (A) => { if (!A || !A.state || A.state() !== 'ready') return; clearTimeout(flowT); flowT = setTimeout(() => { flowLanded(); hostLanders.forEach((fn) => { try { fn(); } catch (e) { /* its own redraw */ } }); }, 0); };
+  // the settings' lists have no adapter state (2026-11-29-settings-chat.md): told by their own events
+  const flowSoon = () => { clearTimeout(flowT); flowT = setTimeout(() => { flowLanded(); hostLanders.forEach((fn) => { try { fn(); } catch (e) { /* its own redraw */ } }); }, 0); };
   // agent-chat-flows phase 4 part 2b (Safwat 28 Nov — «كمل الباقي»): the assistant in the header walks the same steps — this page's
   // detection with the member's rights, its lists and its opener (the system's own popups over the page the member is on)
   window.IBChatFlowHost = {
-    detect: (t) => { const F = window.IBChatFlow; if (!F) return null; const fl = F.detect(t, { kinds: flowLists().kinds }); if (!fl) return null; const def = F.FLOWS[fl.id];
+    detect: (t) => { const F = window.IBChatFlow; if (!F) return null; const fl = F.detect(t, flowCtx()); if (!fl) return null; const def = F.FLOWS[fl.id];
       return { id: fl.id, pre: fl.pre, may: flowMay(fl.id), title: def.title, popup: def.popup }; },
-    start: (fl) => { const F = window.IBChatFlow; const PR = window.IBProducts; if (F.FLOWS[fl.id].steps.some((x) => x.kind === 'product') && PR && PR.ensure) PR.ensure(); return F.create(fl.id, fl.pre); },
+    start: (fl) => { const F = window.IBChatFlow; const PR = window.IBProducts; if (F.FLOWS[fl.id].steps.some((x) => x.kind === 'product') && PR && PR.ensure) PR.ensure(); settingsWarm(fl.id); return F.create(fl.id, fl.pre); },
     card: (st, o) => window.IBChatFlow.card(st, { redraw: o.redraw, lists: flowLists(), open: flowOpen, cancel: o.cancel }),
     onLand: (fn) => { hostLanders.add(fn); return () => hostLanders.delete(fn); },
     // the ask popups, phase B: the header's assistant runs a request pick the same way (the flow's state comes back for its card)
@@ -2043,6 +2096,7 @@
   document.addEventListener('ib:products', () => flowLater(window.IBProducts));
   document.addEventListener('ib:vendors', () => flowLater(window.IBVendors));
   document.addEventListener('ib:accounts', () => flowLater(window.IBAccounts)); // the makers with a pending request (the approval's list)
+  ['ib:settings-links', 'ib:settings', 'ib:directory', 'ib:notify'].forEach((ev) => document.addEventListener(ev, flowSoon)); // the settings' lists
   // the system's own answer: kept in the member's chat by the server (made on the first message), with what hangs under it this visit
   async function agLocalTurn(a, q, text, x) {
     if (isTeacher(a)) { // decision 1: the teacher's turns stay on this visit
@@ -2122,6 +2176,8 @@
   // he may not do goes to its team only; what he may do whose assistant he cannot open is done here as before.
   const scopeMine = (a, it) => !it || it.kind !== 'request' || !window.IBAgentScope || window.IBAgentScope.mine(a, it);
   // the team of an assistant: its own (the registry — the team's name today), else its role's current name (0128 ids)
+  // a role's name today (0128 — the admin's is «الإدارة» unless renamed)
+  const roleNameNow = (id) => { const T = window.IBTickets; const n = id && T && T.rolesOf ? (T.rolesOf(id) || [])[0] : ''; return n || (id === 'admin' && window.IbtekrTickets ? window.IbtekrTickets.ADMIN_ROLE || '' : ''); };
   function teamOf(agent) {
     const r = agReg(agent); if (r && r.role) return r.role;
     const S = window.IBAgentScope; const T = window.IBTickets; const id = S && S.TEAM_OF ? S.TEAM_OF[agent] : '';
@@ -2141,7 +2197,8 @@
     const reach = ((MK() && MK().agentsNow && MK().agentsNow()) || []).filter((r) => r && !r.archived).map((r) => r.id);
     const ai = may ? S.pick(owners, reach) : '';
     if (may && !ai) return false; // its assistant is not his to open: done here, by his own rights
-    const team = teamOf(ai || owners[0]); const human = !!team && canAsk() && !!(window.IbtekrApp && window.IbtekrApp.newTicket);
+    const tid = S.teamFor ? S.teamFor(item) : ''; // the settings: the admin's team (2026-11-29-settings-chat.md), not the developers'
+    const team = (tid ? roleNameNow(tid) : '') || teamOf(ai || owners[0]); const human = !!team && canAsk() && !!(window.IbtekrApp && window.IbtekrApp.newTicket);
     if (!ai && !human) return false; // not his to do, and no team to ask: the old answer («مش من صلاحياتك»)
     const what = scopeWhat(x) || 'الطلب ده';
     const text = ai ? 'ده مش اختصاصي — «' + what + '» شغل ' + AGENTS[ai].name + '. ' + (human ? 'أحوّلك له يكمّل معاك على طول، ولا أفتح طلب لفريق «' + team + '»؟' : 'دوس تحت وهو يكمّل معاك على طول.')

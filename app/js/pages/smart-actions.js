@@ -36,7 +36,8 @@
     accountant: [rq('add', 'money', 'expense'), rq('add', 'money', 'makerMove'), rp('makers', 'accounts', 'withdraw_wait'), rp('accounts', 'subs', 'due'), rq('edit', 'money')],
     hr: [rq('add', 'member'), rp('team', 'update', 'req_leave'), rp('team', 'update', 'req_advance'), rp('team', 'update', 'req_ot'), rq('edit', 'member')],
     designer: [rq('add', 'design'), rq('edit', 'design'), rp('tickets', 'type', 'new')],
-    dev: [rp('tickets', 'type', 'new'), rp('tickets', 'type', 'late')],
+    // the settings (2026-11-29-settings-chat.md): the developer's work, the admin's — the team's requests after them
+    dev: [rq('edit', 'integration'), rq('add', 'role'), rq('edit', 'role'), rq('add', 'alert'), rp('tickets', 'type', 'new')],
     buyer: [rq('add', 'design'), rq('edit', 'design')],
     content: [rq('add', 'design'), rq('add', 'product'), rq('edit', 'product')],
   };
@@ -46,7 +47,10 @@
   const defaultsOf = (agent, sees) => (DEFAULTS[agent] || arr(sees).map((k) => BY_SEES[k]).filter(Boolean)).slice(0, 5);
   // a chat flow said in words is that request («ضيف مصروف» = إضافة مصروف)
   const FLOW_ITEM = { expense: rq('add', 'money', 'expense'), makerMove: rq('add', 'money', 'makerMove'), post: rq('add', 'design'), maker: rq('add', 'maker'),
-    makerEdit: rq('edit', 'maker'), productEdit: rq('edit', 'product'), trash: rq('delete', 'product'), order: rq('edit', 'order') };
+    makerEdit: rq('edit', 'maker'), productEdit: rq('edit', 'product'), trash: rq('delete', 'product'), order: rq('edit', 'order'),
+    // the settings (2026-11-29-settings-chat.md)
+    integrationAdd: rq('add', 'integration'), integration: rq('edit', 'integration'), integrationOff: rq('delete', 'integration'),
+    roleAdd: rq('add', 'role'), access: rq('edit', 'role'), roleDelete: rq('delete', 'role'), alertAdd: rq('add', 'alert'), alertEdit: rq('edit', 'alert'), alertDelete: rq('delete', 'alert') };
   const fromFlow = (id) => FLOW_ITEM[id] || null;
 
   /** The item as it is kept: known fields only, the states and the items sorted (one report = one key). */

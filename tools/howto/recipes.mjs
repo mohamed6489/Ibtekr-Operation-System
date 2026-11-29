@@ -19,6 +19,12 @@ const myReq = (pg) => vis(pg.locator('table tbody tr').filter({ hasText: 'TKT-' 
 // the hub's place / status / «شيل من المخزن» are on a line of an open count: «جرد جديد» (the whole hub) opens it, ⋮ on its first line
 const countLine = async (pg) => { await btn(pg, 'جرد جديد').click(); await pg.waitForTimeout(500); await vis(modal(pg).getByRole('button', { name: 'ابدأ الجرد' })).click(); await pg.waitForTimeout(1800);
   await vis(pg.locator('.scrim .modal button[aria-label^="إجراءات "]')).click(); await pg.waitForTimeout(400); };
+// the settings' page (2026-11-29-settings-chat.md): its cards in group tabs, each section a page behind «تفاصيل»
+const setCard = (pg, sec) => vis(pg.locator('[data-set-edit="' + sec + '"]'));
+const setGroup = async (pg, group) => { await vis(pg.locator('[data-set-jump-to="' + group + '"]')).click(); await pg.waitForTimeout(500); };
+const openSet = async (pg, group, sec) => { await setGroup(pg, group); await setCard(pg, sec).click(); await pg.waitForTimeout(1400); };
+const openRoles = async (pg) => { await openSet(pg, 'الشركة والفريق', 'team'); await tabEl(pg, 'الأدوار والصلاحيات').click(); await pg.waitForTimeout(800); };
+const alertMenu = (pg) => vis(pg.locator('[data-nr-rule] button[aria-label="إجراءات"]'));
 export const RECIPES = {
   'add.product': [
     { nav: 'المنتجات', hl: (pg) => btn(pg, 'دفعة منتجات جديدة') },
@@ -171,6 +177,45 @@ export const RECIPES = {
     { nav: 'المبتكرين', tab: 'حسابات المبتكرين', hl: (pg) => rowMenu(pg, 1) },
     { act: (pg) => rowMenu(pg, 1).click(), hl: (pg) => item(pg, 'تسوية دلوقتي') },
     { act: (pg) => item(pg, 'تسوية دلوقتي').click(), clip: modal },
+  ],
+  // the settings (2026-11-29-settings-chat.md): the page opens on its cards — a group's tab, then the section's «تفاصيل»
+  'add.integration': [
+    { nav: 'الإعدادات', act: (pg) => setGroup(pg, 'الربط والأدوات'), hl: (pg) => setCard(pg, 'integrations') },
+    { act: (pg) => openSet(pg, 'الربط والأدوات', 'integrations'), hl: (pg) => vis(pg.locator('[data-integ-connect]')) },
+    { act: (pg) => vis(pg.locator('[data-integ-connect]')).click(), clip: modal },
+  ],
+  'edit.integration': [
+    { nav: 'الإعدادات', act: (pg) => openSet(pg, 'الربط والأدوات', 'integrations'), hl: (pg) => vis(pg.locator('[data-integ]').filter({ has: pg.locator('[data-integ-pause]') })) },
+    { hl: (pg) => vis(pg.locator('[data-integ-pause]')) },
+  ],
+  'delete.integration': [
+    { nav: 'الإعدادات', act: (pg) => openSet(pg, 'الربط والأدوات', 'integrations'), hl: (pg) => vis(pg.locator('[data-integ-unlink]')) },
+    { act: (pg) => vis(pg.locator('[data-integ-unlink]')).click(), clip: modal },
+  ],
+  'add.role': [
+    { nav: 'الإعدادات', act: openRoles, hl: (pg) => btn(pg, 'دور مخصص') },
+    { act: (pg) => btn(pg, 'دور مخصص').click(), clip: modal },
+  ],
+  'edit.role': [
+    { nav: 'الإعدادات', act: openRoles, hl: (pg) => vis(pg.locator('[data-role-levels]')) },
+    { hl: (pg) => vis(pg.locator('[data-role-levels]').getByRole('button', { name: 'إعدادات الدور' })) },
+    { act: async (pg) => { await tabEl(pg, 'الأعضاء').click(); await pg.waitForTimeout(700); await rowMenu(pg, 0).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'صلاحيات مخصصة') },
+  ],
+  'delete.role': [
+    { nav: 'الإعدادات', act: openRoles, hl: (pg) => vis(pg.locator('[data-role-levels]').getByRole('button', { name: 'إعدادات الدور' })) },
+    { act: (pg) => vis(pg.locator('[data-role-levels]').getByRole('button', { name: 'إعدادات الدور' })).click(), clip: modal, hl: (pg) => vis(modal(pg).getByRole('button', { name: 'حذف الدور' })) },
+  ],
+  'add.alert': [
+    { nav: 'الإعدادات', act: (pg) => setGroup(pg, 'التشغيل'), hl: (pg) => setCard(pg, 'notifications') },
+    { act: (pg) => openSet(pg, 'التشغيل', 'notifications'), hl: (pg) => vis(pg.locator('[data-nr-add]')) },
+    { act: (pg) => vis(pg.locator('[data-nr-add]')).click(), clip: modal },
+  ],
+  'edit.alert': [
+    { nav: 'الإعدادات', act: (pg) => openSet(pg, 'التشغيل', 'notifications'), hl: alertMenu },
+    { act: (pg) => alertMenu(pg).click(), hl: (pg) => item(pg, 'تعديل') },
+  ],
+  'delete.alert': [
+    { nav: 'الإعدادات', act: async (pg) => { await openSet(pg, 'التشغيل', 'notifications'); await alertMenu(pg).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'حذف') },
   ],
 };
 export const NAV = nav; export const TAB = tab;

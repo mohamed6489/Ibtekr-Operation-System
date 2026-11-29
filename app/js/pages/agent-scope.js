@@ -12,7 +12,8 @@
      IBAgentScope.ofFlow(id) / ofForm(name)   → the request a chat flow (IBSmartActions.fromFlow) / an open_form popup is
      IBAgentScope.mine(agent, item)           → pure: is it this assistant's work? (true when it is not gated)
      IBAgentScope.pick(owners, avail)         → pure: the first owner the member can open
-     IBAgentScope.TEAM_OF                     → each assistant's team (its role id — 0128) */
+     IBAgentScope.TEAM_OF                     → each assistant's team (its role id — 0128)
+     IBAgentScope.teamFor(item)               → pure: the human team (a role id) when it is not the owner's — the settings: the admin */
 (function (root, factory) {
   const api = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -31,8 +32,14 @@
     money: ['accountant'], 'money.makerMove': ['accountant', 'makers'],
     member: ['hr'],
     design: ['designer', 'buyer', 'content'],
+    // the settings (2026-11-29-settings-chat.md — Safwat 28 Nov: «"التنبيهات" … وده يكون من اختصاص المبرمج الذكي» · «المبرمج يعدل في
+    // الاعدادات»): a platform's link, a role and its permissions, an alert
+    integration: ['dev'], role: ['dev'], alert: ['dev'],
     // hr (a leave · an advance · a day off-site): the member's own request — anyone files it, from any assistant
   });
+  // the human team «افتح طلب لفريق …» goes to when it is not the owner's own: the settings are the admin's (the developers' team has no
+  // right on them) — the role id (0128), its name read today
+  const HUMAN_TEAM = Object.freeze({ integration: 'admin', role: 'admin', alert: 'admin' });
   // the built-in assistants with a work of their own
   const GATED = Object.freeze(['stock', 'cs', 'makers', 'accountant', 'hr', 'designer', 'dev', 'buyer', 'content']);
   const TEAM_OF = Object.freeze({ stock: 'ops', cs: 'cs', makers: 'vendors_followup', accountant: 'accounts', hr: 'hr', designer: 'designer', buyer: 'media_buyer', dev: 'developer', content: 'content' });
@@ -52,5 +59,7 @@
   const mine = (agent, item) => { if (!GATED.includes(str(agent))) return true; const o = ownersOf(item); return !o.length || o.includes(str(agent)); };
   /** The owner to send to: the first of them the member can open (`avail` = the ids of his assistants). */
   const pick = (owners, avail) => { const set = new Set((avail || []).map(str)); return (owners || []).find((a) => set.has(a)) || ''; };
-  return Object.freeze({ OWNERS, GATED, TEAM_OF, FORM_ITEM, ofFlow, ofForm, ownersOf, mine, pick });
+  /** The human team's role id for the item when it is not its owner's team (the settings → the admin), else ''. */
+  const teamFor = (item) => (item && typeof item === 'object' && (!item.kind || item.kind === 'request') ? HUMAN_TEAM[str(item.element)] || '' : '');
+  return Object.freeze({ OWNERS, GATED, TEAM_OF, HUMAN_TEAM, FORM_ITEM, ofFlow, ofForm, ownersOf, mine, pick, teamFor });
 });

@@ -63,6 +63,19 @@
     S('اختار «طلباتي».', item('طلباتي'), { skip: () => page() === 'profile' }),
     S('اضغط على الطلب.', () => all(REQ).find((el) => /TKT-/.test(el.textContent || '')) || null, { any: REQ })];
 
+  // the settings (2026-11-29-settings-chat.md): its page — back to its cards when another section is open, the group's tab, the
+  // section's «تفاصيل» (each step skipped once its screen is there)
+  const setOpen = (sec) => page() === 'settings' && !!one('[data-set-wrap="' + sec + '"]');
+  const SET = (sec, group, label) => [NAV('settings', 'الإعدادات'),
+    S('ارجع لصفحة الإعدادات.', () => one('[data-set-back]'), { skip: () => setOpen(sec) || (page() === 'settings' && !!one('[data-set-jump]')), prefer: 'below' }),
+    S('افتح تاب «' + group + '».', () => one('[data-set-jump-to="' + group + '"]'), { skip: () => setOpen(sec) || !!one('[data-set-edit="' + sec + '"]'), prefer: 'below' }),
+    S('اضغط «تفاصيل» على «' + label + '».', () => one('[data-set-edit="' + sec + '"]'), { skip: () => setOpen(sec) })];
+  const INTEG = SET('integrations', 'الربط والأدوات', 'الربط بالمنصات'); const TEAM = SET('team', 'الشركة والفريق', 'الفريق والصلاحيات').concat([TAB('الأدوار والصلاحيات')]);
+  const NOTIF = SET('notifications', 'التشغيل', 'التنبيهات');
+  const NR_MENU = '[data-nr-rule] button[aria-label="إجراءات"]';
+  const rolePick = (text, notAdmin) => S(text, () => { const L = all('[data-role-chip]'); return (notAdmin ? L[1] : L[0]) || null; }, { any: '[data-role-chip], [data-role-level]', hint: notAdmin ? 'أي دور غير «الإدارة»' : 'أي دور' });
+  const roleSet = S('اضغط «إعدادات الدور».', () => one('[data-role-levels] button', 'إعدادات الدور'));
+
   const TOURS = {
     'add.product': { done: 'كده خلصت — المنتجات بتترفع على الموقع مسودة لحد ما تنشرها.', steps: [NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
       FILL('اختار حالة البيانات اللي معاك (شيت جاهز · داتا على الواتساب · صور وعايز شيت) ونوع المنتجات، واضغط «ابدأ» — وبعدها كمّل الخطوات لحد «ارفع على الموقع».')] },
@@ -131,6 +144,22 @@
     'settle.maker': { steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), rowMenu('اضغط «⋮» على المبتكر.', (row) => !pendingReq(row)),
       S('اختار «تسوية دلوقتي (تقفيل الحساب)».', item('تسوية دلوقتي'), { lost: 'مش ظاهرة؟ المبتكر اللي عنده طلب سحب مستني الموافقة مالوش «تسوية» — وافق على طلبه أو ارفضه الأول، ولازم يبقى ليه متجر على الموقع.' }),
       FILL('راجع التقرير واضغط «اعمل طلب سحب على Dokan» بالمبلغ.')] },
+    // the settings (2026-11-29-settings-chat.md): a platform's link, a role and its permissions, an alert — the admin's
+    'add.integration': { steps: INTEG.concat([S('اختار نوع الربط من التابات اللي فوق الكروت.', () => one('[data-itabs] [role="tab"]'), { any: '[data-itabs] [role="tab"]', skip: () => !!one('[data-integ-connect]'), hint: 'أي نوع' }),
+      S('اضغط «ربط» على كارت المنصة.', () => one('[data-integ-connect]'), { any: '[data-integ-connect]' }), FILL('حط المفتاح واضغط «حفظ واختبار» — بيتحفظ في الخزنة ومابيظهرش تاني.')]) },
+    'edit.integration': { steps: INTEG.concat([S('اضغط «إيقاف مؤقت» أو «غيّر المفتاح» على كارت المنصة المربوطة.', () => one('[data-integ-pause]') || one('[data-integ-connect]'), { any: '[data-integ-pause], [data-integ-connect], [data-integ-test], [data-integ-resume]',
+      lost: 'مفيش منصة مربوطة في التاب ده — جرّب تاب تاني من فوق.' }), FILL('عدّل واحفظ — و«كمّل» على الكارت بيرجّع المنصة الموقوفة.')]) },
+    'delete.integration': { steps: INTEG.concat([S('اضغط «فصل» (أو «إلغاء الربط») على كارت المنصة المربوطة.', () => one('[data-integ-unlink]'), { any: '[data-integ-unlink]', lost: 'مفيش منصة مربوطة في التاب ده — جرّب تاب تاني من فوق.' }),
+      FILL('أكّد الفصل — المفتاح بيتمسح من الخزنة لحد ما تربطه تاني.')]) },
+    'add.role': { steps: TEAM.concat([S('اضغط «+ دور مخصص».', btn('دور مخصص')), FILL('اكتب الاسم واختار الدور اللي يبدأ بصلاحياته واضغط «إنشاء الدور».')]) },
+    'edit.role': { steps: TEAM.concat([rolePick('اضغط على الدور اللي عايز تعدّله — وتحته اختار المستوى (مدير · موظف · مشاهد).'), roleSet,
+      FILL('عدّل الاسم أو الصلاحيات أو التنبيهات من التابات واضغط «حفظ» — والمصفوفة اللي تحت بتتعدّل على طول كمان.')]) },
+    'delete.role': { steps: TEAM.concat([rolePick('اضغط على الدور اللي عايز تحذفه.', true), roleSet, S('اضغط «حذف الدور».', () => inTop('button', 'حذف الدور'), { lost: '«الإدارة» مالهاش «حذف الدور» — اختار دور تاني.' }),
+      FILL('اختار أعضاءه يروحوا لأنهي دور، وعلّم «فاهم إن حذف الدور نهائي» واضغط «حذف نهائي».')]) },
+    'add.alert': { steps: NOTIF.concat([S('اضغط «+ تنبيه» جنب القسم الفرعي.', () => one('[data-nr-add]'), { any: '[data-nr-add]' }), FILL('اختار العنصر ونوع التنبيه والوضع والوقت والمستلم واضغط «حفظ».')]) },
+    'edit.alert': { steps: NOTIF.concat([S('اضغط «⋮» على التنبيه اللي عايز تعدّله.', () => one(NR_MENU), { any: NR_MENU }), S('اختار «تعديل».', item('تعديل')),
+      FILL('عدّل واضغط «حفظ» — والمفتاح جنب التنبيه بيوقفه أو يشغّله.')]) },
+    'delete.alert': { steps: NOTIF.concat([S('اضغط «⋮» على التنبيه.', () => one(NR_MENU), { any: NR_MENU }), S('اختار «حذف».', item('حذف')), FILL('أكّد الحذف — التنبيه بيتمسح وتنبيهاته بتختفي من الجرس.')]) },
     // the three the teacher adds (Safwat 28 Nov — the guides «go live», with the withdrawal request's approval and refusal and a report)
     'approve.withdraw': { title: 'إزاي أوافق على طلب سحب', steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), rowMenu('اضغط «⋮» على المبتكر اللي عنده طلب سحب.', pendingReq),
       S('اختار «طلب السحب».', item('طلب السحب (')), S('راجع وبعدين اضغط «موافقة على طلب السحب».', () => one('[data-vb-ask]')), FILL('اختار الحساب اللي اتحوّل منه وأكّد — بيتكتب على Dokan.')] },

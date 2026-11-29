@@ -115,7 +115,14 @@
   // ======================= inbox =======================
   // قنوات كل عضو بتتحدد من الإعدادات (المرحلة 10) — لحد ساعتها كل عضو عنده cs.view بيشوف كل القنوات
   const myChan = () => true;
+  // 2026-11-29-cs-phase-2.md decision 2 (Safwat — «ما دام انا مش رابط حاجة زي التيكتوك متظهرش في ال tabs»): a platform's tab shows when
+  // its channel is linked, or when it already has conversations in this list (nothing gets hidden) — TikTok with neither is not a tab
+  const PLATS = { customers: [['all', 'الكل'], ['whatsapp', 'واتساب'], ['messenger', 'ماسنجر'], ['instagram', 'إنستجرام'], ['tiktok', 'تيك توك']], comments: [['all', 'الكل'], ['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['tiktok', 'تيك توك']] };
+  const platChan = (p) => (p === 'whatsapp' ? 'wa1' : p === 'facebook' ? 'messenger' : p);
+  const platLinked = (p) => { const ch = S.channels[platChan(p)]; return !!ch && ch.status === 'connected'; };
+  function platTabs(seg) { const all = PLATS[seg]; return all ? all.filter(([id]) => id === 'all' || platLinked(id) || S.convs.some((c) => c.seg === seg && c.platform === id)) : null; }
   function filtered() {
+    if (st.plat !== 'all') { const pl = platTabs(st.seg); if (!pl || !pl.some(([id]) => id === st.plat)) st.plat = 'all'; } // its tab went (decision 2)
     let list = S.convs.filter((c) => c.seg === st.seg && myChan(c) && (!st.fAgent || c.assignee === st.fAgent));
     if (st.plat !== 'all') list = list.filter((c) => c.platform === st.plat);
     const v = st.view;
@@ -126,8 +133,7 @@
     else if (v === 'snoozed') list = list.filter((c) => c.status === 'مؤجلة');
     else if (v === 'upset') list = list.filter((c) => c.sentiment === 'neg' || (c.who && c.seg === 'customers' && moodOf(C(c.who)) === 'متضايق'));
     else if (v === 'resolved') list = list.filter((c) => c.status === 'اتحلت');
-    if (st.fChannel) list = list.filter((c) => c.platform === st.fChannel);
-    if (st.fTags.length) list = list.filter((c) => st.fTags.includes(statusOf(c)));
+    if (st.fTags.length && st.seg !== 'comments') list = list.filter((c) => st.fTags.includes(statusOf(c))); // a comment has no status (decision 3)
     if (st.seg === 'comments' && st.fPost) list = list.filter((c) => c.postId === st.fPost); // قرار 20: فلتر البوست
     const q = st.q.trim().toLowerCase();
     if (q) list = list.filter((c) => (whoName(c) + ' ' + (c.who && c.seg !== 'vendors' && C(c.who) ? C(c.who).phone + ' ' + C(c.who).orderList.map((o) => o[0]).join(' ') : '') + ' ' + c.msgs.map((m) => m.text).join(' ')).toLowerCase().includes(q));
@@ -142,7 +148,7 @@
   function pickMenu(label, opts, value, onPick, cls, show) {
     const wrap = h('div', { class: 'pop-anchor ' + (cls || ''), 'data-popover-root': '' });
     const cur = opts.find((o) => o[0] === value);
-    const btn = h('button', { type: 'button', class: 'select sm', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': label }, Icon('chevD', 'sm'), h('span', { class: 'val' }, show ? show(cur) : (cls === 'view' ? 'العرض: ' : '') + (cur ? cur[1] : label)));
+    const btn = h('button', { type: 'button', class: 'select sm', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': label }, Icon('chevD', 'sm'), h('span', { class: 'val' }, cls === 'sort' ? Icon('sliders', 'sm') : null, show ? show(cur) : (cls === 'view' ? 'العرض: ' : '') + (cur ? cur[1] : label)));
     const pop = U.popover(wrap, btn, (close) => U.DropdownMenu({ options: opts.map(([v, l, content]) => ({ value: v, label: l, content })), value, onSelect: (v) => { close(); onPick(v); } }));
     btn.addEventListener('click', pop.toggle); wrap.append(btn); return wrap;
   }
@@ -150,7 +156,8 @@
     const sel = c.id === st.sel[st.seg]; const lvl = CS.slaLevel(c.status, c.waiting);
     const last = [...c.msgs].reverse().find((m) => m.t !== 'event' && m.t !== 'day');
     const preview = last ? last.text : '';
-    const stTag = statusOf(c);
+    const noSt = c.seg === 'comments'; // decision 3 (Safwat — «شيل ال dropdown بتاع الحالة خالص من التعليقات»): a comment shows its thread's own state
+    const stTag = noSt ? '' : statusOf(c);
     const tag = c.tag ? K.Tag(c.tag[1], c.tag[0]) : lvl === 'late' ? K.Tag('error', 'متأخرة عن الرد') : K.Tag(STATUS_TONE[c.status], LBC('conv', c.status));
     return h('div', { role: 'option', tabindex: '0', 'aria-selected': String(sel), class: 'cv' + (sel ? ' sel' : '') + (c.unread ? ' unread' : '') + (bulk ? ' has-bulk' : ''), 'data-id': c.id, onClick: () => select(c.id), onKeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); select(c.id); } } },
       bulk ? bulk.box(c.id, whoName(c)) : null,
@@ -159,7 +166,7 @@
         h('span', { class: 'cv-r1' }, h('b', { class: 'nm' }, whoName(c)), h('span', { class: 't-small tm' }, c.time)),
         c.seg === 'comments' && c.post ? h('span', { class: 'cv-post t-small', 'data-post-line': '' }, 'على: ' + postLabel(c.post, 40)) : null,
         h('span', { class: 'cv-r2' }, PlatIcon(c.platform), h('span', { class: 'pv' }, preview), c.unread ? h('span', { class: 'badge', 'aria-label': c.unread + ' غير مقروءة' }, String(c.unread)) : null),
-        h('span', { class: 'cv-r3' }, statusPick(c, stTag), stTag ? null : tag, h('span', { class: 't-small' }, c.assignee))));
+        h('span', { class: 'cv-r3' }, noSt ? null : statusPick(c, stTag), stTag ? null : tag, h('span', { class: 't-small' }, c.assignee))));
   }
   // قرار 19 (6.2، 4 نوفمبر — «محتاج أعرف البوست اللي بيعلقوا عليه»): البوست اللي عليه التعليق — سطر في القايمة وكارت فوق الشات
   // (الصورة الصغيرة + أول الكابشن + التاريخ + «افتح البوست ↗»)؛ البيانات من cs_posts عبر IBCS (c.post)
@@ -234,12 +241,12 @@
   }
   // «العرض» (owner 1 Nov): اختيار أكتر من تاج + حالة المحادثة (مفتوحة / تم الحل) — القايمة مش بتقفل مع كل اختيار
   const STATES = [['open', 'مفتوحة'], ['done', 'تم الحل']];
-  const viewLabel = () => { const sl = st.fState.length === 1 ? STATES.find((x) => x[0] === st.fState[0])[1] : 'كل المحادثات'; const tg = st.fTags.length ? ' · ' + st.fTags[0] + (st.fTags.length > 1 ? ' +' + (st.fTags.length - 1) : '') : ''; return 'العرض: ' + sl + tg; };
+  const viewLabel = () => { const sl = st.fState.length === 1 ? STATES.find((x) => x[0] === st.fState[0])[1] : 'كل المحادثات'; const tg = st.fTags.length && st.seg !== 'comments' ? ' · ' + st.fTags[0] + (st.fTags.length > 1 ? ' +' + (st.fTags.length - 1) : '') : ''; return 'العرض: ' + sl + tg; };
   function viewMenu(refresh) {
     const wrap = h('div', { class: 'pop-anchor view', 'data-popover-root': '' });
-    const val = h('span', { class: 'val' }, viewLabel());
-    const btn = h('button', { type: 'button', class: 'select sm', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': 'العرض' }, Icon('chevD', 'sm'), val);
-    const upd = () => { val.textContent = viewLabel(); refresh(); };
+    const txt = h('span', { class: 'val-t' }, viewLabel()); const val = h('span', { class: 'val' }, Icon('filter', 'sm'), txt); // decision 5: an icon before the value
+    const btn = h('button', { type: 'button', class: 'select sm', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': 'العرض', 'data-cs-view': '' }, Icon('chevD', 'sm'), val);
+    const upd = () => { txt.textContent = viewLabel(); refresh(); };
     const opt = (on, content, label, toggle, attrs) => { const b = h('button', Object.assign({ type: 'button', class: 'opt multi', role: 'option', 'aria-selected': String(on), 'aria-label': label }, attrs || {}), h('span', { class: 'mchk', 'aria-hidden': 'true' }, on ? Icon('check', 'sm') : null), content);
       b.addEventListener('click', (e) => { e.stopPropagation(); toggle(); const now = b.getAttribute('aria-selected') !== 'true'; b.setAttribute('aria-selected', String(now)); b.querySelector('.mchk').replaceChildren(...(now ? [Icon('check', 'sm')] : [])); upd(); }); return b; };
     const pop = U.popover(wrap, btn, (close) => {
@@ -248,8 +255,8 @@
       const m = h('div', { class: 'menu view-menu', role: 'listbox', 'aria-multiselectable': 'true', 'aria-label': 'العرض', 'data-popover-root': '' },
         h('div', { class: 'opt-group t-small', role: 'presentation' }, 'حالة المحادثة'),
         STATES.map(([k, l]) => opt(st.fState.includes(k), l, l, sg(k), { 'data-view-state': k })),
-        h('div', { class: 'opt-group t-small', role: 'presentation' }, 'التاجز'),
-        STATUS_TAGS.map(([t, tone]) => opt(st.fTags.includes(t), K.Tag(tone, t), t, tg(t), { 'data-view-tag': t })),
+        st.seg === 'comments' ? null : h('div', { class: 'opt-group t-small', role: 'presentation' }, 'التاجز'), // decision 3: no statuses on the comments
+        st.seg === 'comments' ? null : STATUS_TAGS.map(([t, tone]) => opt(st.fTags.includes(t), K.Tag(tone, t), t, tg(t), { 'data-view-tag': t })),
         h('div', { class: 'view-foot' }, Button({ size: 'sm', type: 'text', label: 'مسح', attrs: { 'data-view-clear': '' }, onClick: () => { st.fTags.length = 0; st.fState.splice(0, st.fState.length, 'open'); close(); R(); } }), Button({ size: 'sm', type: 'primary', label: 'تم', onClick: () => close() })));
       return m; });
     btn.addEventListener('click', pop.toggle); wrap.append(btn); return wrap;
@@ -272,7 +279,7 @@
     const cur = list.find((x) => x.id === st.fPost);
     const name = (x) => (x.post ? postLabel(x.post, 34) : (x.platform === 'instagram' ? 'بوست إنستجرام' : 'بوست فيسبوك'));
     const wrap = h('div', { class: 'pop-anchor post-f', 'data-popover-root': '' });
-    const btn = h('button', { type: 'button', class: 'select sm', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': 'فلتر البوست', 'data-post-filter': '' }, Icon('chevD', 'sm'), h('span', { class: 'val' }, cur ? 'البوست: ' + name(cur) : 'كل البوستات (' + list.length + ')'));
+    const btn = h('button', { type: 'button', class: 'select sm', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': 'فلتر البوست', 'data-post-filter': '' }, Icon('chevD', 'sm'), h('span', { class: 'val' }, Icon('image', 'sm'), cur ? 'البوست: ' + name(cur) : 'كل البوستات (' + list.length + ')'));
     const pop = U.popover(wrap, btn, (close) => {
       const pick = (v) => { close(); st.fPost = v; R(); };
       const menu = h('div', { class: 'menu post-menu', role: 'listbox', 'data-popover-root': '' },
@@ -293,26 +300,29 @@
     const segCount = (s) => S.convs.filter((c) => c.seg === s && (s === 'comments' ? waitingC(c) : c.status !== 'اتحلت')).length;
     const segsEl = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'نوع المحادثات' }, [['customers', 'العملاء'], ['vendors', 'المبتكرين'], ['comments', 'التعليقات']].map(([id, l]) =>
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.seg === id), class: 'seg-b', onClick: () => { st.seg = id; st.plat = 'all'; st.fPost = ''; st.draft = ''; st.mode = 'reply'; R(); } }, l, h('span', { class: 'cnt', 'data-seg-count': id, title: id === 'comments' ? 'تعليقات مستنية ردنا' : null }, String(segCount(id))))));
-    const plats = st.seg === 'customers' ? [['all', 'الكل'], ['whatsapp', 'واتساب'], ['messenger', 'ماسنجر'], ['instagram', 'إنستجرام'], ['tiktok', 'تيك توك']] : st.seg === 'comments' ? [['all', 'الكل'], ['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['tiktok', 'تيك توك']] : null;
+    const plats = platTabs(st.seg); // decision 2: the linked platforms and the ones with conversations here
     const counts = CS.unreadBy(S.convs.map((c) => ({ seg: c.seg, platform: c.platform, unread: c.seg === 'comments' ? (waitingC(c) ? 1 : 0) : c.unread || (waitingC(c) ? 1 : 0) })), st.seg);
-    const disc = (p) => { const key = p === 'whatsapp' ? 'wa1' : p === 'facebook' ? 'messenger' : p; const ch = S.channels[key]; return !!ch && ch.status !== 'connected'; };
+    const disc = (p) => { const ch = S.channels[platChan(p)]; return !!ch && ch.status !== 'connected'; };
     const ptabs = plats ? h('div', { class: 'ptabs', role: 'tablist', 'aria-label': 'المنصة' }, plats.map(([id, l], i) => h('button', { type: 'button', role: 'tab', class: 'ptab', 'aria-selected': String(st.plat === id), title: 'Alt+' + (i + 1), onClick: () => { st.plat = id; R(); } }, id !== 'all' ? Icon(PL[id][1], 'sm') : null, l, h('span', { class: 'cnt' }, String(counts[id] || 0)), id !== 'all' && disc(id) ? h('i', { class: 'dot-err', 'aria-label': 'المنصة مش مربوطة' }) : null))) : null;
-    const q = h('input', { type: 'search', value: st.q, placeholder: st.seg === 'vendors' ? 'ابحث باسم المبتكر أو رقم الأوردر الفرعي' : st.seg === 'comments' ? 'ابحث في التعليقات أو باسم الحساب' : 'ابحث بالاسم أو الرقم أو رقم الأوردر', 'aria-label': 'بحث في المحادثات' });
-    q.addEventListener('input', () => { st.q = q.value; const l = document.querySelector('.cs-items'); if (l) l.replaceChildren(...items()); });
-    const filt = K.RowMenu([{ label: 'القناة: الكل', run: () => { st.fChannel = ''; R(); } }, { label: 'القناة: واتساب 1', run: () => { st.fChannel = 'whatsapp'; R(); } }, { label: 'القناة: ماسنجر', run: () => { st.fChannel = 'messenger'; R(); } }, { label: 'القناة: إنستجرام', run: () => { st.fChannel = 'instagram'; R(); } }, { label: 'القناة: تيك توك', run: () => { st.fChannel = 'tiktok'; R(); } }], 'فلاتر المحادثات');
+    // decision 5 (Safwat — «عدل شكل البحث ده خليه بشكل احترافي و منظم»): one search box (the icon, the words, «مسح» while there are any),
+    // «العرض» and «الترتيب» side by side under it, the post on the comments; the «⋮» of the channels went — the platform tabs are that filter
+    const q = h('input', { type: 'search', value: st.q, placeholder: st.seg === 'vendors' ? 'ابحث باسم المبتكر أو رقم الأوردر' : st.seg === 'comments' ? 'ابحث في التعليقات أو اسم الحساب' : 'ابحث بالاسم أو الرقم أو رقم الأوردر', 'aria-label': 'بحث في المحادثات', 'data-cs-q': '' });
+    const qClear = IconButton({ icon: 'close', label: 'مسح البحث', attrs: { 'data-cs-q-clear': '' }, onClick: (e) => { if (e) e.preventDefault(); st.q = ''; q.value = ''; qClear.hidden = true; const l = document.querySelector('.cs-items'); if (l) l.replaceChildren(...items()); q.focus(); } });
+    qClear.hidden = !st.q;
+    q.addEventListener('input', () => { st.q = q.value; qClear.hidden = !q.value; const l = document.querySelector('.cs-items'); if (l) l.replaceChildren(...items()); });
     const bulk = st.seg === 'comments' ? commentsBulk() : null;
     const items = () => { const l = filtered(); return l.length ? l.map((c) => ConvItem(c, bulk)) : [K.Empty(st.view === 'mine' ? 'مفيش محادثات مستنية رد 🎉' : 'مفيش محادثات هنا', st.view === 'mine' ? 'كل محادثاتك اتردّ عليها. جرّب «غير معيّنة» أو «كل المحادثات» لو عايز تساعد زمايلك.' : S.convs.length ? 'غيّر العرض أو المنصة أو البحث.' : 'القنوات لسه ما اتربطتش — ابدأ محادثة من «رسالة جديدة».')]; };
     const lst = h('div', { class: 'cs-items', role: 'listbox', 'aria-label': 'المحادثات' }, items());
     lst.addEventListener('keydown', (e) => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); const b = [...lst.querySelectorAll('.cv')]; const i = b.indexOf(document.activeElement); const n = b[e.key === 'ArrowDown' ? Math.min(b.length - 1, i + 1) : Math.max(0, i - 1)]; if (n) n.focus(); });
     const wa1 = S.channels.wa1; const disconnected = !!wa1 && wa1.status !== 'connected' && st.seg === 'customers' && (st.plat === 'all' || st.plat === 'whatsapp');
     return h('aside', { class: 'cs-list', 'aria-label': 'قائمة المحادثات' },
-      h('div', { class: 'cs-lh' }, segsEl, h('div', { class: 'row-f' }, h('label', { class: 'search grow' }, Icon('search', 'sm'), q), filt),
-        h('div', { class: 'row-f' }, viewMenu(() => lst.replaceChildren(...items())), pickMenu('الترتيب', SORTS, st.sort, (v) => { st.sort = v; R(); }, 'sort')),
-        st.seg === 'comments' ? PostMenu() : null,
+      h('div', { class: 'cs-lh' }, segsEl,
+        h('div', { class: 'cs-find', 'data-cs-find': '' }, h('label', { class: 'search cs-search' }, Icon('search', 'sm'), q, qClear),
+          h('div', { class: 'cs-filt' }, viewMenu(() => lst.replaceChildren(...items())), pickMenu('الترتيب', SORTS, st.sort, (v) => { st.sort = v; R(); }, 'sort')),
+          st.seg === 'comments' ? PostMenu() : null),
         bulk ? h('div', { class: 'row-f cs-bulk-h', 'data-cs-bulk': '' }, bulk.head(), h('span', { class: 't-small' }, 'تحديد الكل')) : null,
         st.view !== 'all-open' && st.view !== 'all' ? h('div', { class: 'chips' }, h('span', { class: 'chip', 'data-view-chip': st.view }, (VIEWS.find((x) => x[0] === st.view) || ['', st.view])[1], IconButton({ icon: 'close', label: 'مسح', onClick: () => { st.view = 'all-open'; R(); } }))) : null,
-        st.fAgent ? h('div', { class: 'chips' }, h('span', { class: 'chip', 'data-agent-chip': '' }, 'المسؤول: ' + st.fAgent, IconButton({ icon: 'close', label: 'مسح فلتر المسؤول', onClick: () => { st.fAgent = ''; R(); } }))) : null,
-        st.fChannel ? h('div', { class: 'chips' }, h('span', { class: 'chip' }, 'القناة: ' + PL[st.fChannel][0], IconButton({ icon: 'close', label: 'مسح فلتر القناة', onClick: () => { st.fChannel = ''; R(); } })), Button({ type: 'text', size: 'sm', label: 'مسح الكل', onClick: () => { st.fChannel = ''; R(); } })) : null),
+        st.fAgent ? h('div', { class: 'chips' }, h('span', { class: 'chip', 'data-agent-chip': '' }, 'المسؤول: ' + st.fAgent, IconButton({ icon: 'close', label: 'مسح فلتر المسؤول', onClick: () => { st.fAgent = ''; R(); } }))) : null),
       ptabs, disconnected ? h('div', { class: 'cs-disc t-small' }, Icon('alert', 'sm'), 'واتساب 1 مش مربوط — الرسايل الجديدة مش بتوصل', Button({ type: 'text', size: 'sm', label: 'القنوات', onClick: () => { st.tab = 'channels'; R(); } })) : null, bulk ? bulk.bar() : null, lst);
   }
   // 29 Nov (Safwat — «عايز اعمل ال bulk للكومنتات لو حبيت ابعت رد جماعي او امسح مجموعة كومنتات» → «من الفيسبوك والسيستم»; decision 4):
@@ -366,6 +376,33 @@
         }).catch(() => {});
       } });
   }
+  // 2026-11-29-cs-phase-2.md decision 1 (Safwat — «عايز الصورة تظهر مش لينك و اقدر افتحها و اقفلها جوة السيستم» → «من ميتا مباشرة»):
+  // a Messenger / Instagram picture shows in the bubble from Meta's own link — nothing is kept here; a press opens it big over the page
+  // (‹ › between a message's pictures); a link Meta has let die shows «الصورة مابقتش متاحة»
+  const isPic = (a) => !!(a && a.url && (a.type === 'image' || a.type === 'sticker'));
+  const picGone = (big) => h('div', { class: 'bub-gone' + (big ? ' big' : ''), role: 'img', 'aria-label': 'الصورة مابقتش متاحة', 'data-pic-gone': '' }, Icon('image', 'sm'), h('span', null, 'الصورة مابقتش متاحة'));
+  function picThumb(list, i) {
+    const b = h('button', { type: 'button', class: 'bub-pic', 'aria-label': 'افتح الصورة' + (list.length > 1 ? ' ' + (i + 1) + ' من ' + list.length : ''), 'data-pic': String(i) });
+    const img = h('img', { src: list[i].url, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' });
+    img.addEventListener('error', () => { if (b.isConnected) b.replaceWith(picGone()); }, { once: true });
+    // a picture that loads under a chat read to its end keeps the end in sight
+    img.addEventListener('load', () => { const log = b.closest('.cs-msgs'); if (log && log.scrollHeight - log.scrollTop - log.clientHeight < b.offsetHeight + 120) log.scrollTop = log.scrollHeight; }, { once: true });
+    b.append(img); b.addEventListener('click', () => picViewer(list, i)); return b;
+  }
+  function picViewer(list, start) {
+    let i = start;
+    const img = h('img', { class: 'pv-img', alt: 'صورة من المحادثة', referrerpolicy: 'no-referrer' }); const gone = picGone(true); gone.hidden = true;
+    const count = h('span', { class: 't-small pv-n', 'data-pv-count': '' });
+    const prev = IconButton({ icon: 'chevR', label: 'الصورة اللي قبلها', attrs: { 'data-pv-prev': '' }, onClick: () => { if (i > 0) { i -= 1; show(); } } });
+    const next = IconButton({ icon: 'chevL', label: 'الصورة اللي بعدها', attrs: { 'data-pv-next': '' }, onClick: () => { if (i < list.length - 1) { i += 1; show(); } } });
+    function show() { gone.hidden = true; img.hidden = false; img.src = list[i].url; count.textContent = list.length > 1 ? (i + 1) + ' من ' + list.length : ''; prev.disabled = i === 0; next.disabled = i === list.length - 1; }
+    img.addEventListener('error', () => { img.hidden = true; gone.hidden = false; });
+    const key = (e) => { if (list.length < 2) return; if (e.key === 'ArrowLeft') { e.preventDefault(); next.click(); } else if (e.key === 'ArrowRight') { e.preventDefault(); prev.click(); } };
+    document.addEventListener('keydown', key);
+    const m = U.Modal({ title: 'صورة من المحادثة', body: [h('div', { class: 'pv', 'data-pic-viewer': '' }, list.length > 1 ? prev : null, h('div', { class: 'pv-stage' }, img, gone), list.length > 1 ? next : null), count],
+      footer: [Button({ label: 'قفل', attrs: { 'data-pv-close': '' }, onClick: () => m.close() })], onClose: () => document.removeEventListener('keydown', key) });
+    m.el.classList.add('pv-modal'); show();
+  }
   function Bubble(m, live) {
     if (m.t === 'day') return h('div', { class: 'day' }, h('span', null, m.text));
     if (m.t === 'event') return h('div', { class: 'evt' }, U.TimelineEvent({ text: m.text, time: m.time }));
@@ -376,8 +413,11 @@
     const att = m.media ? (/^image\//.test(m.media.type) ? (() => { const img = h('img', { class: 'bub-img', alt: m.media.name || 'صورة', loading: 'lazy', 'data-media': m.media.path }); A().mediaUrl(m.media.path).then((u) => { if (u) img.src = u; }); img.addEventListener('click', async () => openUrl(await A().mediaUrl(m.media.path))); return img; })()
         : Button({ size: 'sm', icon: 'attach', label: m.media.name || 'ملف', attrs: { class: 'btn sm bub-file', 'data-media': m.media.path }, onClick: async () => openUrl(await A().mediaUrl(m.media.path)) }))
       : m.mediaId ? Button({ size: 'sm', icon: 'attach', label: 'تحميل المرفق', attrs: { class: 'btn sm bub-file', 'data-media-in': m.id }, onClick: async () => { const r = await A().inboundMediaUrl(m.id); if (r.ok) openUrl(r.url); else K.toast(r.reason === 'not_linked' ? 'واتساب 1 مش مربوط — مش هنقدر نجيب المرفق' : 'مقدرناش نجيب المرفق من Meta', 'error'); } })
-      : m.attachments && m.attachments.length ? h('div', { class: 'bub-atts' }, m.attachments.map((a, i) => (a.url ? h('a', { class: 'bub-file', href: a.url, target: '_blank', rel: 'noopener' }, Icon('attach', 'sm'), (a.type === 'image' ? 'صورة' : a.type === 'video' ? 'فيديو' : a.type === 'audio' ? 'صوت' : 'مرفق') + (m.attachments.length > 1 ? ' ' + (i + 1) : '')) : null))) : null;
-    const hideText = !!(m.media && /^📎/.test(m.text || ''));
+      : m.attachments && m.attachments.length ? (() => { const pics = m.attachments.filter(isPic); const rest = m.attachments.filter((a) => a.url && !isPic(a));
+        return h('div', { class: 'bub-atts' + (pics.length ? ' has-pics' : '') }, pics.length ? h('div', { class: 'bub-pics n' + Math.min(pics.length, 3), 'data-bub-pics': String(pics.length) }, pics.map((a, i) => picThumb(pics, i))) : null,
+          rest.map((a, i) => h('a', { class: 'bub-file', href: a.url, target: '_blank', rel: 'noopener' }, Icon('attach', 'sm'), (a.type === 'video' ? 'فيديو' : a.type === 'audio' ? 'صوت' : 'مرفق') + (rest.length > 1 ? ' ' + (i + 1) : '')))); })() : null;
+    // the «[صورة]» the server keeps for a message of attachments only stays out when every attachment shows (decision 1)
+    const hideText = !!(m.media && /^📎/.test(m.text || '')) || (m.attachments && m.attachments.length && m.attachments.some(isPic) && m.attachments.every((a) => a.url) && /^(\s*\[[^\]\n]{1,30}\]\s*)+$/.test(m.text || ''));
     const dl = m.delivery === 'read' ? ['✓✓ اتقرت', 'ok'] : m.delivery === 'delivered' ? ['✓✓ اتسلمت', ''] : m.delivery === 'sent' ? ['✓ اتبعتت', ''] : m.delivery === 'queued' ? (live ? null : ['في الطابور — هتتبعت لما القناة تتربط', '']) : m.delivery === 'failed' ? ['فشل الإرسال', 'err'] : null;
     return h('div', { class: 'brow ' + side }, h('div', { class: 'bub b-' + kind },
       m.t === 'note' ? h('div', { class: 'bh t-small' }, 'ملاحظة داخلية · مش بتوصل للعميل') : m.t === 'auto' ? h('div', { class: 'bh t-small' }, Icon('bot', 'sm'), 'رد آلي' + (m.tpl ? ' · قالب «' + m.tpl + '»' : '')) : null,
@@ -405,7 +445,7 @@
       { label: 'نسخ رابط المحادثة', icon: 'link', run: () => copy(location.href.split('#')[0] + '#cs-inbox', 'رابط المحادثة') },
       cu ? { label: cu.blocked ? 'فك حظر الرقم' : 'حظر الرقم', danger: !cu.blocked, run: () => block(c) } : null], 'المزيد');
     const who = c.seg === 'vendors' ? V(c.who) : cu;
-    const head = h('div', { class: 'cs-ch' }, U.Avatar(whoName(c)), h('div', { class: 'who' }, h('b', null, whoName(c)), h('div', { class: 't-small sub' }, PlatIcon(c.platform), h('span', { class: 'sub-t' }, c.seg === 'comments' ? PL[c.platform][0] + ' · تعليق' : chanLabel(c).split(' · ')[0] + ' · ' + (who ? (who.phone || who.ig || '—') : '—')), h('span', { class: 'sub-st', 'data-head-status': '' }, statusPick(c, statusOf(c))))),
+    const head = h('div', { class: 'cs-ch' }, U.Avatar(whoName(c)), h('div', { class: 'who' }, h('b', null, whoName(c)), h('div', { class: 't-small sub' }, PlatIcon(c.platform), h('span', { class: 'sub-t' }, c.seg === 'comments' ? PL[c.platform][0] + ' · تعليق' : chanLabel(c).split(' · ')[0] + ' · ' + (who ? (who.phone || who.ig || '—') : '—')), c.seg === 'comments' ? null : h('span', { class: 'sub-st', 'data-head-status': '' }, statusPick(c, statusOf(c))))), // decision 3
       h('div', { class: 'acts' }, asg, c.status !== 'اتحلت' ? Button({ type: 'primary', size: 'sm', label: 'إنهاء المحادثة', disabled: !reply, attrs: { 'data-close-chat': '' }, onClick: () => closeChat(c) }) : Button({ size: 'sm', label: 'إعادة فتح', disabled: !reply, onClick: () => A().setStatus(c.id, 'مستنية ردنا').then((r) => { if (done(r, 'اتفتحت تاني')) R(); }) }), commentActs(c, reply), more, IconButton({ icon: 'panel', label: st.panel === false ? 'إظهار ملف العميل' : 'إخفاء ملف العميل', attrs: { 'data-panel-toggle': '', 'aria-pressed': String(st.panel !== false), title: st.panel === false ? 'إظهار ملف العميل' : 'إخفاء ملف العميل' }, onClick: () => { st.panel = st.panel === false; R(); } })));
     const vLate = c.seg === 'vendors' && who && who.late ? who.subs.filter((s) => s[2] === 'Late').map((s) => s[0]).join('، ') : '';
     const bar = vLate ? h('div', { class: 'cs-bar err', role: 'status' }, Icon('alert', 'sm'), 'أوردر فرعي متأخر: ' + vLate)
@@ -602,6 +642,9 @@
   }
   // ---- side panel ----
   function sec(title, action, ...body) { return h('div', { class: 'pn-s' }, h('div', { class: 'pn-h' }, h('h3', { class: 't-h5' }, title), action || null), ...body); }
+  // 2026-11-29-cs-phase-2.md decision 4 (Safwat — «عدلي ال side bar ده خليه اخضر و ui بشكل احترافي و مميز»): the panel beside the chat — a
+  // green head (who, tags, rating) and a card per section with its icon (the full profile keeps sec)
+  function psec(icon, title, action, ...body) { return h('section', { class: 'pn-s pn-card', 'data-pn-card': title }, h('div', { class: 'pn-h' }, h('h3', { class: 't-h5' }, Icon(icon, 'sm'), h('span', null, title)), action || null), ...body); }
   const link = (label, run) => Button({ type: 'text', size: 'sm', label, onClick: run });
   function OrderRow(o) { return h('div', { class: 'ord' }, h('div', { class: 'r' }, link(o[0], () => openOrder(o[0])), K.Tag(o[1] === 'Completed' ? 'success' : o[1] === 'Cancelled' ? 'neutral' : 'brand', o[1] === 'Completed' ? 'مكتمل' : o[1] === 'Cancelled' ? 'ملغي' : 'قيد التنفيذ')), h('div', { class: 'r t-small' }, h('span', null, o[2]), o[3] ? U.DelayBadge(o[3] === 'AtRisk' ? 'risk' : o[3] === 'Late' ? 'late' : 'ok') : null)); }
   function openOrder(id) { const OA = window.OrdersApp; if (OA && OA.get && OA.get(id)) OA.details(id); else { location.hash = 'orders'; K.toast('الأوردر ' + id + ' بيتفتح من صفحة الأوردرات'); } }
@@ -649,32 +692,32 @@
   function TicketsSec(list, more) {
     const T = TKA(); if (!T || !T.can().view) return null;
     const app = APP(); const LBL = { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' };
-    return sec('الطلبات', more, list.length ? list.slice(0, 5).map((t) => h('div', { class: 'ord' }, h('div', { class: 'r' }, link(t.id, () => app && app.openTicket && app.openTicket(t.id)), K.Tag(t.status === 'resolved' || t.status === 'closed' ? 'success' : 'brand', LBL[t.status] || t.status)), h('div', { class: 't-small' }, t.title + ' · ' + t.assigneeRole)))
+    return psec('ticket', 'الطلبات', more, list.length ? list.slice(0, 5).map((t) => h('div', { class: 'ord' }, h('div', { class: 'r' }, link(t.id, () => app && app.openTicket && app.openTicket(t.id)), K.Tag(t.status === 'resolved' || t.status === 'closed' ? 'success' : 'brand', LBL[t.status] || t.status)), h('div', { class: 't-small' }, t.title + ' · ' + t.assigneeRole)))
       : h('div', { class: 't-small' }, 'مفيش طلبات.'));
   }
   const ticketsOf = (cu, c) => { const T = TKA(); if (!T) return []; const seen = new Set(); return T.forCustomer(cu ? cu.id : null, true).concat(c ? T.forConversation(c.id, true) : []).filter((t) => (seen.has(t.id) ? false : seen.add(t.id))).sort((a, b) => (a.lastUpdate < b.lastUpdate ? 1 : -1)); };
   function CustomerPanel(cu, c) {
     const r = ratingOf(cu); const stg = stageOf(cu);
     return h('aside', { class: 'cs-panel', 'aria-label': 'ملف العميل' },
-      h('div', { class: 'pn-s' }, h('div', { class: 'pn-who' }, U.Avatar(cu.name), h('div', null, h('b', null, cu.name), h('div', { class: 't-small' }, 'عميل من ' + sinceLabel(cu.since) + ' · ' + cityOf(cu)))),
+      h('div', { class: 'pn-s pn-hero', 'data-pn-hero': '' }, h('div', { class: 'pn-who' }, U.Avatar(cu.name), h('div', null, h('b', null, cu.name), h('div', { class: 't-small' }, 'عميل من ' + sinceLabel(cu.since) + ' · ' + cityOf(cu)))),
         h('div', { class: 'tags' }, moodPick(cu), cu.blocked ? K.Tag('error', 'محظور') : null, cu.tags.filter((t) => t !== stg).map((t) => K.Tag(statusTone(t) || tagTone(t), t)), can().reply ? link('+ تاج', () => addTag(cu)) : null),
-        h('div', { class: 'row-f' }, h('span', { class: 't-small' }, 'التقييم'), r ? Stars(r.stars) : h('span', null, '—'), h('span', { class: 't-small' }, r ? r.value + (r.manual ? ' · معدّل يدوي' : ' · محسوب') : 'مفيش أوردرات'), h('span', { class: 'grow' }), can().reply ? link('تعديل', () => editRating(cu)) : null, link('الملف الكامل', () => profile(cu)))),
-      sec('بيانات التواصل', can().manage ? link('تعديل', () => editContact(cu)) : null, [cu.phone ? U.InfoRow({ label: 'واتساب', value: cu.phone, copy: can().phone, onCopy: (v) => copy(v, 'الرقم') }) : null, cu.ig ? U.InfoRow({ label: 'إنستجرام', value: cu.ig, copy: true, onCopy: (v) => copy(v, 'الحساب') }) : null, cu.address ? U.InfoRow({ label: 'العنوان', value: cu.address }) : null]),
-      sec('أرقام الشراء', null, h('div', { class: 'kvg' }, [['الأوردرات', cu.orders], ['إجمالي الشراء', K.n0(cu.total) + ' ج.م'], ['متوسط الأوردر', cu.orders ? K.n0(cu.total / cu.orders) + ' ج.م' : '—'], ['آخر أوردر', cu.lastOrderDays != null ? 'من ' + cu.lastOrderDays + ' يوم' : '—'], ['رفض استلام', cu.refused], ['مرتجع', cu.returned]].map(([k, v]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(v))))))),
-      sec('الأوردرات', cu.orderList.length ? link('عرض الكل (' + cu.orders + ')', () => profile(cu, 'orders')) : null, cu.orderList.length ? cu.orderList.map(OrderRow) : h('div', { class: 't-small' }, can().orders ? 'لسه مفيش أوردرات' : 'الأوردرات محتاجة صلاحية عرضها')),
-      sec('إجراءات سريعة', null, h('div', { class: 'qa' }, Button({ size: 'sm', label: 'إرسال رابط التتبع', disabled: !cu.orderList.length, onClick: () => { st.draft = fillFor(c, 'تابعي شحنتك من هنا: {رابط_التتبع}'); st.mode = 'reply'; R(); focusComposer(); } }), Button({ size: 'sm', label: 'إرسال لينك دفع', attrs: { 'data-pay-link': '' }, onClick: () => payLinkPopup(cu, c) }), Button({ size: 'sm', label: 'إنشاء أوردر', attrs: { 'data-new-order': '' }, onClick: () => createOrderPopup(cu, c) }), Button({ size: 'sm', label: 'تعديل أوردر', disabled: !cu.orderList.length, attrs: { 'data-edit-order': '', title: cu.orderList.length ? '' : 'مفيش أوردرات للعميل ده' }, onClick: () => editCustOrder(cu, c) }), Button({ size: 'sm', label: 'تحويل لطلب', onClick: () => ticketFrom(c, cu) }))),
+        h('div', { class: 'row-f pn-rate' }, h('span', { class: 't-small' }, 'التقييم'), r ? Stars(r.stars) : h('span', null, '—'), h('span', { class: 't-small' }, r ? r.value + (r.manual ? ' · معدّل يدوي' : ' · محسوب') : 'مفيش أوردرات'), h('span', { class: 'grow' }), can().reply ? link('تعديل', () => editRating(cu)) : null, link('الملف الكامل', () => profile(cu)))),
+      psec('msg', 'بيانات التواصل', can().manage ? link('تعديل', () => editContact(cu)) : null, [cu.phone ? U.InfoRow({ label: 'واتساب', value: cu.phone, copy: can().phone, onCopy: (v) => copy(v, 'الرقم') }) : null, cu.ig ? U.InfoRow({ label: 'إنستجرام', value: cu.ig, copy: true, onCopy: (v) => copy(v, 'الحساب') }) : null, cu.address ? U.InfoRow({ label: 'العنوان', value: cu.address }) : null]),
+      psec('chart', 'أرقام الشراء', null, h('div', { class: 'kvg' }, [['الأوردرات', cu.orders], ['إجمالي الشراء', K.n0(cu.total) + ' ج.م'], ['متوسط الأوردر', cu.orders ? K.n0(cu.total / cu.orders) + ' ج.م' : '—'], ['آخر أوردر', cu.lastOrderDays != null ? 'من ' + cu.lastOrderDays + ' يوم' : '—'], ['رفض استلام', cu.refused], ['مرتجع', cu.returned]].map(([k, v]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(v))))))),
+      psec('package', 'الأوردرات', cu.orderList.length ? link('عرض الكل (' + cu.orders + ')', () => profile(cu, 'orders')) : null, cu.orderList.length ? cu.orderList.map(OrderRow) : h('div', { class: 't-small' }, can().orders ? 'لسه مفيش أوردرات' : 'الأوردرات محتاجة صلاحية عرضها')),
+      psec('zap', 'إجراءات سريعة', null, h('div', { class: 'qa' }, Button({ size: 'sm', label: 'إرسال رابط التتبع', disabled: !cu.orderList.length, onClick: () => { st.draft = fillFor(c, 'تابعي شحنتك من هنا: {رابط_التتبع}'); st.mode = 'reply'; R(); focusComposer(); } }), Button({ size: 'sm', label: 'إرسال لينك دفع', attrs: { 'data-pay-link': '' }, onClick: () => payLinkPopup(cu, c) }), Button({ size: 'sm', label: 'إنشاء أوردر', attrs: { 'data-new-order': '' }, onClick: () => createOrderPopup(cu, c) }), Button({ size: 'sm', label: 'تعديل أوردر', disabled: !cu.orderList.length, attrs: { 'data-edit-order': '', title: cu.orderList.length ? '' : 'مفيش أوردرات للعميل ده' }, onClick: () => editCustOrder(cu, c) }), Button({ size: 'sm', label: 'تحويل لطلب', onClick: () => ticketFrom(c, cu) }))),
       TicketsSec(ticketsOf(cu, c), TKA() && TKA().can().manage ? link('+ طلب', () => ticketFrom(c, cu)) : null),
-      cu.source ? sec('جه منين', null, h('div', { class: 'r t-small' }, Icon('megaphone', 'sm'), cu.source)) : null);
+      cu.source ? psec('megaphone', 'جه منين', null, h('div', { class: 'r t-small' }, cu.source)) : null);
   }
   function VendorPanel(v, c) {
-    if (!v) return h('aside', { class: 'cs-panel' }, sec('المبتكر', null, h('div', { class: 't-small' }, 'المبتكر مش موجود في السجل.')));
+    if (!v) return h('aside', { class: 'cs-panel' }, psec('users', 'المبتكر', null, h('div', { class: 't-small' }, 'المبتكر مش موجود في السجل.')));
     return h('aside', { class: 'cs-panel', 'aria-label': 'ملف المبتكر' },
-      h('div', { class: 'pn-s' }, h('div', { class: 'pn-who' }, U.Avatar(v.name), h('div', null, h('b', null, v.name), h('div', { class: 't-small' }, v.craft))), h('div', { class: 'tags' }, U.VendorStatus(v.status || 'active'), v.late ? K.Tag('error', v.late + ' متأخر') : null)),
-      sec('التواصل', link('صفحة المبتكر', () => { location.hash = 'vendors'; }), [v.phone ? U.InfoRow({ label: 'واتساب 2', value: v.phone, copy: true, onCopy: (x) => copy(x, 'الرقم') }) : null, U.InfoRow({ label: 'المسؤول عندهم', value: v.contact })]),
-      sec('أرقام المبتكر', null, h('div', { class: 'kvg' }, [['فرعي مفتوح', v.open], ['متأخر', v.late], ['مدة التصنيع', v.avg]].map(([k, x]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(x))))))),
-      sec('الأوردرات الفرعية المفتوحة', v.open ? link('عرض الكل (' + v.open + ')', () => { location.hash = 'orders'; }) : null, v.subs.length ? v.subs.map((s) => h('div', { class: 'ord' }, h('div', { class: 'r' }, link(s[0], () => openOrder(s[3])), U.DelayBadge(s[2] === 'AtRisk' ? 'risk' : s[2] === 'Late' ? 'late' : 'ok')), h('div', { class: 't-small' }, s[1]))) : h('div', { class: 't-small' }, 'مفيش أوردرات فرعية مفتوحة')),
+      h('div', { class: 'pn-s pn-hero', 'data-pn-hero': '' }, h('div', { class: 'pn-who' }, U.Avatar(v.name), h('div', null, h('b', null, v.name), h('div', { class: 't-small' }, v.craft))), h('div', { class: 'tags' }, U.VendorStatus(v.status || 'active'), v.late ? K.Tag('error', v.late + ' متأخر') : null)),
+      psec('msg', 'التواصل', link('صفحة المبتكر', () => { location.hash = 'vendors'; }), [v.phone ? U.InfoRow({ label: 'واتساب 2', value: v.phone, copy: true, onCopy: (x) => copy(x, 'الرقم') }) : null, U.InfoRow({ label: 'المسؤول عندهم', value: v.contact })]),
+      psec('chart', 'أرقام المبتكر', null, h('div', { class: 'kvg' }, [['فرعي مفتوح', v.open], ['متأخر', v.late], ['مدة التصنيع', v.avg]].map(([k, x]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(x))))))),
+      psec('package', 'الأوردرات الفرعية المفتوحة', v.open ? link('عرض الكل (' + v.open + ')', () => { location.hash = 'orders'; }) : null, v.subs.length ? v.subs.map((s) => h('div', { class: 'ord' }, h('div', { class: 'r' }, link(s[0], () => openOrder(s[3])), U.DelayBadge(s[2] === 'AtRisk' ? 'risk' : s[2] === 'Late' ? 'late' : 'ok')), h('div', { class: 't-small' }, s[1]))) : h('div', { class: 't-small' }, 'مفيش أوردرات فرعية مفتوحة')),
       TicketsSec(TKA() ? TKA().forVendor(v.id) : [], TKA() && TKA().can().manage ? link('+ طلب', () => ticketFrom(c, null)) : null),
-      sec('إجراءات سريعة', null, h('div', { class: 'qa' }, Button({ size: 'sm', label: 'تذكير بميعاد التسليم', onClick: () => pickTemplate(c) }), Button({ size: 'sm', label: 'تعديل ميعاد التسليم', onClick: () => K.form({ title: 'تعديل ميعاد التسليم', values: { d: today() }, fields: (f, e, set) => [K.field.date('d', 'ميعاد التسليم الجديد', f, e, set, { required: true })], submitLabel: 'حفظ', submit: async (f) => { const r = await A().event(c.id, 'ميعاد تسليم ' + (v.subs[0] ? v.subs[0][0] : '') + ' اتغير لـ ' + K.dlabel(f.d) + ' — ' + meName()); if (done(r)) R(); } }) }), Button({ size: 'sm', label: 'تحويل لطلب', onClick: () => ticketFrom(c, null) }))));
+      psec('zap', 'إجراءات سريعة', null, h('div', { class: 'qa' }, Button({ size: 'sm', label: 'تذكير بميعاد التسليم', onClick: () => pickTemplate(c) }), Button({ size: 'sm', label: 'تعديل ميعاد التسليم', onClick: () => K.form({ title: 'تعديل ميعاد التسليم', values: { d: today() }, fields: (f, e, set) => [K.field.date('d', 'ميعاد التسليم الجديد', f, e, set, { required: true })], submitLabel: 'حفظ', submit: async (f) => { const r = await A().event(c.id, 'ميعاد تسليم ' + (v.subs[0] ? v.subs[0][0] : '') + ' اتغير لـ ' + K.dlabel(f.d) + ' — ' + meName()); if (done(r)) R(); } }) }), Button({ size: 'sm', label: 'تحويل لطلب', onClick: () => ticketFrom(c, null) }))));
   }
   // تعديل أوردر من الشات (owner 1 Nov): لو أكتر من أوردر بيختار الأول؛ بيفتح نفس شاشة تعديل صفحة الأوردرات
   function editCustOrder(cu, c) {
@@ -693,7 +736,7 @@
   function Inbox() {
     const c = conv() || filtered()[0]; if (c && !conv()) st.sel[st.seg] = c.id;
     const open = st.panel !== false;
-    const panel = !c ? null : c.seg === 'vendors' ? VendorPanel(V(c.who), c) : c.who && C(c.who) ? CustomerPanel(C(c.who), c) : h('aside', { class: 'cs-panel' }, sec('الحساب', null, h('div', { class: 't-small' }, (c.handle || '—') + ' — مش مربوط بعميل'), can().reply ? Button({ size: 'sm', label: 'ربط بعميل موجود', attrs: { 'data-link-customer': '' }, onClick: () => linkPopup(c) }) : null));
+    const panel = !c ? null : c.seg === 'vendors' ? VendorPanel(V(c.who), c) : c.who && C(c.who) ? CustomerPanel(C(c.who), c) : h('aside', { class: 'cs-panel' }, h('div', { class: 'pn-s pn-hero', 'data-pn-hero': '' }, h('div', { class: 'pn-who' }, U.Avatar(c.handle || '؟'), h('div', null, h('b', null, c.handle || '—'), h('div', { class: 't-small' }, (c.seg === 'comments' ? 'كاتب تعليق' : 'حساب') + ' · مش مربوط بعميل')))), psec('users', 'الحساب', null, h('div', { class: 't-small' }, 'اربطه بعميل عندنا عشان تشوف أوردراته وأرقامه هنا.'), can().reply ? Button({ size: 'sm', label: 'ربط بعميل موجود', attrs: { 'data-link-customer': '' }, onClick: () => linkPopup(c) }) : null));
     return h('div', { class: 'cs-inbox' + (st.mobileChat ? ' show-chat' : '') + (open ? '' : ' no-panel'), 'data-panel': open ? 'open' : 'closed' }, ListCol(), ChatCol(c), open ? panel : null);
   }
 
@@ -1263,6 +1306,17 @@
       : K.confirm({ title: 'فصل ' + c.name + '؟', text: 'بيفصل ماسنجر وإنستجرام مع بعض (نفس الصفحة): الرسايل الجديدة مش هتوصل الصندوق لحد ما تربط تاني. المحادثات القديمة بتفضل.', okLabel: 'فصل', okType: 'danger', onOk: async () => { const r = await A().disconnect(); if (done(r, 'اتفصلت')) { st.meta = null; R(); } } });
     const setupRows = !admin || !meta ? null : [['تطبيق Meta على السيرفر', meta.configured ? 'الأسرار موجودة ✓' : 'META_APP_ID / META_APP_SECRET ناقصين ✗'], ['Verify token للـ webhook', meta.verifyConfigured ? 'موجود ✓' : 'META_VERIFY_TOKEN ناقص ✗'],
       ['Login configuration (Facebook Login for Business)', meta.loginConfig ? 'META_LOGIN_CONFIG_ID موجود ✓' : 'مش محطوط — الربط بالصلاحيات مباشرة'], ['Callback URL (Webhooks في التطبيق)', meta.webhookUrl || '—'], ['Valid OAuth Redirect URI', meta.redirect || '—'], ['الصفحة المربوطة', page ? page.name + (page.ig && page.ig.username ? ' · @' + page.ig.username : '') : '—'], ['اشتراك الصفحة في الـ webhooks', !page ? '—' : meta.subscribedFields ? meta.subscribedFields.join(', ') + (meta.resubscribed ? ' (اتجدد دلوقتي)' : '') : 'مقدرناش نقراه من Meta'], ['صلاحيات ناقصة على الربط', !page ? '—' : meta.missingPermissions ? (meta.missingPermissions.length ? meta.missingPermissions.join(', ') + ' ✗ — اربط تاني وعلّم عليها' : 'مفيش ✓') : 'مقدرناش نقراها من Meta']];
+    // 2026-11-29-cs-phase-2.md decision 6 (Safwat — «الرسائل لا تعمل علي انستجرام»): the Instagram DMs check for the admin — a line per
+    // cause with ✓ / ✗ and its exact step; read-only (nothing is changed on the Meta app from here)
+    const igp = admin && meta && meta.igProbe ? meta.igProbe : null;
+    const igRows = !igp ? null : (() => { const a = igp.app || {}; const cv = igp.conversations || {};
+      return [
+        ['اشتراك التطبيق في رسايل إنستجرام', a.error ? 'مقدرناش نقرا اشتراكات التطبيق من Meta (' + a.error + ')' : a.subscribed && a.messages ? 'مشترك في «messages» ✓' : (a.subscribed ? '✗ مشترك في «Instagram» من غير «messages»' : '✗ مش مشترك') + ' — في لوحة تطبيق Meta: Webhooks › اختار «Instagram» › «Subscribe to this object» بنفس الـ Callback URL والـ Verify token بتوع الصفحة › فعّل «messages»', a.error ? 'info' : a.subscribed && a.messages ? 'ok' : 'bad'],
+        a.subscribed && a.callback_ok === false ? ['Callback URL بتاع إنستجرام', '✗ مختلف عن بتاعنا — في Webhooks › Instagram حط: ' + (meta.webhookUrl || '—'), 'bad'] : null,
+        ['قراية رسايل إنستجرام من الصفحة', cv.ok ? 'شغّالة ✓' : '✗ Meta رفضت (' + (cv.error || '—') + ') — من تطبيق إنستجرام على الموبايل: الإعدادات › الرسايل والردود على الستوري › التحكم في الرسايل › الأدوات المتصلة › فعّل «السماح بالوصول للرسايل»', cv.ok ? 'ok' : 'bad'],
+        ['آخر رسالة إنستجرام وصلت', igp.last_at ? A().timeLabel(Date.parse(igp.last_at)) + ' ✓' : '✗ ماوصلش ولا رسالة من إنستجرام في آخر 30 يوم', igp.last_at ? 'ok' : 'bad'],
+        ['وضع التطبيق', 'وهو في وضع التطوير (Development) الرسايل بتوصل من حسابات ليها دور على التطبيق بس (Instagram Testers). للعملاء كلهم: App Review لصلاحية instagram_manage_messages وبعدها «Live».', 'info'],
+      ].filter(Boolean); })();
     const hist = wa && wa.history; const histText = !hist ? '—' : hist.error ? (hist.error === 'wa_2593109' ? 'الموبايل رفض مشاركة المحادثات القديمة ✗' : 'Meta رفضت (' + hist.error + ')') : hist.done ? 'اتسحبت كلها ✓' : hist.progress != null ? 'بتتسحب… ' + hist.progress + '%' : hist.requestedAt ? 'اتطلبت — مستنيين Meta' : '—';
     const waRows = !admin || !wa ? null : [['ربط واتساب على السيرفر', wa.configured && wa.configId ? 'META_WA_CONFIG_ID موجود ✓' : 'META_WA_CONFIG_ID ناقص ✗'], ['Callback URL (WhatsApp ← Configuration)', wa.webhookUrl || '—'], ['الرقم المربوط', wa.number ? (wa.number.display || '—') + (wa.number.name ? ' · ' + wa.number.name : '') : '—'], ['شغال على تطبيق WhatsApp Business', !wa.number ? '—' : wa.number.bizApp === true ? 'أيوه ✓ (الموبايل والسيستم مع بعض)' : wa.number.bizApp === false ? 'لأ ✗' : 'مقدرناش نقراه من Meta'], ['المحادثات القديمة (آخر 6 شهور)', histText]];
     return [U.InlineNote({ kind: anyMeta ? 'success' : undefined, children: anyMeta ? 'ماسنجر' + (ch.instagram && ch.instagram.status === 'connected' ? ' وإنستجرام' : '') + ' متصل' + (page ? ' بصفحة «' + page.name + '»' : '') + ' — الرسايل والتعليقات بتوصل الصندوق والردود بتتبعت من هنا. التطبيق في وضع التطوير: رسايل أعضاء التطبيق (Testers) بس لحد التحويل للحي. واتساب 1 (العملاء) بيتربط رسمي من Meta برقم الواتساب بيزنس، وواتساب 2 (المبتكرين) لسه soon.'
@@ -1279,6 +1333,8 @@
       admin ? K.Section('مفاتيح الإرسال (الأدمن)', [['campaigns', 'إرسال الحملات', 'الحملات المجدولة بتتبعت فعلًا (واتساب 1 بقالب Meta معتمد عبر cs-whatsapp، وأرقام الـ QR عبر الجسر). متوقف = الجدولة بتقول «قريبًا» ومفيش رسالة بتخرج.'], ['wa', 'ربط واتساب بالـ QR (واتساب 2)', 'زرار «ربط» لرقم المبتكرين بالـ QR من الجسر على الـ VPS — محتاج الجسر شغال (tools/deploy.md §2.7.17).']].map(([key, t, d]) => h('div', { class: 'set-row' }, h('div', null, h('b', null, t), h('div', { class: 't-small help' }, d)),
         Button({ size: 'sm', type: live()[key] ? 'default' : 'primary', label: live()[key] ? 'متوقف' : 'شغّل', attrs: { 'data-live-switch': key, 'aria-pressed': String(!!live()[key]) }, onClick: () => K.confirm({ title: (live()[key] ? 'إيقاف' : 'تشغيل') + ' «' + t + '»؟', text: live()[key] ? 'مفيش رسالة جديدة هتخرج لحد ما تشغّله تاني.' : (key === 'campaigns' ? 'الحملات اللي جه ميعادها هتبدأ تتبعت في الدقيقة الجاية — كل رسالة قالب على واتساب 1 ليها تكلفة عند Meta.' : 'زرار الربط هيظهر للأدمن في كارت واتساب 2.'), okLabel: live()[key] ? 'إيقاف' : 'تشغيل', okType: live()[key] ? 'danger' : undefined, onOk: async () => { const r = await A().setLive({ [key]: !live()[key] }); if (done(r, live()[key] ? 'اتشغّل' : 'اتوقف')) R(); } }) }))), null, { sub: 'الافتراضي متوقف — القرار لصاحب المشروع (قرار 24 في خطة المرحلة 6)' }) : null,
       waRows ? K.Section('واتساب 1 على Meta (الأدمن)', h('div', { 'data-wa-setup': '' }, waRows.map(([t, d]) => h('div', { class: 'set-row' }, h('div', null, h('b', null, t), h('div', { class: 't-small help', dir: /^(http|META|—|\+)/.test(d) ? 'ltr' : 'rtl' }, d))))), wa && wa.linked ? [Button({ size: 'sm', label: 'اطلب المحادثات القديمة تاني', attrs: { 'data-wa-sync': 'history' }, onClick: () => A().waSync('history').then((r) => { if (done(r, 'اتطلب — Meta بتبعتها مرة واحدة بس في خلال 24 ساعة من الربط')) { st.wa = null; R(); } }) })] : null, { sub: 'الخطوات بالتفصيل في tools/deploy.md §2.7.18 — نفس تطبيق Meta، ومنتج WhatsApp عليه' }) : null,
+      igRows ? K.Section('رسايل إنستجرام (الأدمن)', h('div', { 'data-ig-probe': '' }, igRows.map(([t, d, k]) => h('div', { class: 'set-row', 'data-ig-row': k }, h('div', null, h('b', null, t), h('div', { class: 't-small help ig-' + k }, d))))),
+        [Button({ size: 'sm', label: 'افحص تاني', attrs: { 'data-ig-recheck': '' }, onClick: () => { st.meta = null; R(); } })], { sub: 'فحص قراية بس — مفيش أي تعديل على تطبيق Meta من هنا. الخطوات بالتفصيل في tools/deploy.md §2.7.154' }) : null,
       setupRows ? K.Section('إعداد تطبيق Meta (الأدمن)', h('div', { 'data-meta-setup': '' }, setupRows.map(([t, d]) => h('div', { class: 'set-row' }, h('div', null, h('b', null, t), h('div', { class: 't-small help', dir: /^(http|META|—)/.test(d) ? 'ltr' : 'rtl' }, d))))), null, { sub: 'الخطوات بالتفصيل في tools/deploy.md §2.7.16 — التطبيق في وضع التطوير لحد التحويل للموقع الحي' }) : null,
       K.Section('توزيع المحادثات ومواعيد الرد', S.routing.map(([t, d]) => h('div', { class: 'set-row' }, h('div', null, h('b', null, t), h('div', { class: 't-small help' }, d)))), admin ? [Button({ size: 'sm', label: 'تعديل', attrs: { 'data-cs-settings': '' }, onClick: () => K.form({ title: 'إعدادات خدمة العملاء', values: { routing: s.routing, slaWarn: String(s.slaWarn), slaLate: String(s.slaLate), hours: s.hours, autoCloseDays: String(s.autoCloseDays) },
         fields: (f, e, set) => [K.Radios({ label: 'توزيع المحادثات الجديدة', options: [{ value: 'auto', label: 'تلقائي بالدور (أقل شغل من المتاحين)' }, { value: 'manual', label: 'يدوي' }], value: f.routing, onChange: (v) => set('routing', v, true) }), K.two(K.field.text('slaWarn', 'تحذير أول رد بعد (دقيقة)', f, e, set, { inputmode: 'numeric', required: true }), K.field.text('slaLate', 'متأخر بعد (دقيقة)', f, e, set, { inputmode: 'numeric', required: true })), K.field.text('hours', 'مواعيد العمل', f, e, set), K.field.text('autoCloseDays', 'قفل «مستنية العميل» بعد (يوم)', f, e, set, { inputmode: 'numeric', required: true })],
@@ -1572,7 +1628,7 @@
   document.addEventListener('keydown', (e) => {
     if (window.IBPages.current !== 'cs' || st.tab !== 'inbox' || document.querySelector('.scrim')) return;
     const typing = /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || '');
-    if (e.altKey && /^[1-5]$/.test(e.key) && st.seg !== 'vendors') { const p = (st.seg === 'customers' ? ['all', 'whatsapp', 'messenger', 'instagram', 'tiktok'] : ['all', 'facebook', 'instagram', 'tiktok'])[Number(e.key) - 1]; if (p) { e.preventDefault(); st.plat = p; R(); } return; }
+    if (e.altKey && /^[1-5]$/.test(e.key) && st.seg !== 'vendors') { const pt = (platTabs(st.seg) || [])[Number(e.key) - 1]; if (pt) { e.preventDefault(); st.plat = pt[0]; R(); } return; } // the tabs on the screen (decision 2)
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'j' || e.key === 'k') { const l = filtered(); const i = l.findIndex((c) => c.id === st.sel[st.seg]); const n = l[e.key === 'j' ? Math.min(l.length - 1, i + 1) : Math.max(0, i - 1)]; if (n) { e.preventDefault(); select(n.id); } }
   });

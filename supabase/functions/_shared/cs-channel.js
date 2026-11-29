@@ -334,6 +334,10 @@ export const graphPath = {
   // conversations list on the whatsapp platform; read-only, the answer is reduced to booleans / counts / codes
   waNumberProbe: (pageId) => GRAPH + '/' + pageId + '?fields=whatsapp_number',
   waConvProbe: (pageId) => GRAPH + '/' + pageId + '/conversations?platform=whatsapp&fields=id,updated_time&limit=5',
+  // the Instagram DMs probe (29 Nov — «الرسائل لا تعمل علي انستجرام», 2026-11-29-cs-phase-2.md decision 6), read-only: the app's own
+  // webhook subscriptions (the app token) and the page's Instagram conversations (the page token)
+  appSubscriptions: (appId) => GRAPH + '/' + appId + '/subscriptions',
+  igConvProbe: (pageId) => GRAPH + '/' + pageId + '/conversations?platform=instagram&fields=id,updated_time&limit=1',
   // the one call with a token in the url: debug_token takes the token it inspects as input_token (sent to Meta only, never logged)
   debugToken: (inputToken) => GRAPH + '/debug_token?' + new URLSearchParams({ input_token: inputToken }).toString(),
   // one post / media by id (decision 19: a webhook comment on a post the pull has not seen)
@@ -342,6 +346,21 @@ export const graphPath = {
   commentReply: (commentId, platform) => GRAPH + '/' + commentId + (platform === 'instagram' ? '/replies' : '/comments'),
   commentHide: (commentId) => GRAPH + '/' + commentId,
 };
+// the Instagram DMs probe reduced (decision 6): whether the app is subscribed to the «instagram» object with «messages» and to our
+// callback (a yes / no — never the address), whether the page reads its Instagram conversations (a count or Graph's code), and when
+// the last Instagram delivery came (cs_channel_events keeps 30 days)
+const urlKey = (u) => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+export function igProbeOf(subsJson, subsErr, convJson, convErr, lastAt, ourUrl) {
+  const list = isObj(subsJson) && Array.isArray(subsJson.data) ? subsJson.data : [];
+  const ig = list.find((x) => isObj(x) && x.object === 'instagram') || null;
+  const fields = ig && Array.isArray(ig.fields) ? ig.fields.map((f) => str(isObj(f) ? f.name : f, 60)).filter(Boolean).slice(0, 20) : [];
+  const cb = ig && typeof ig.callback_url === 'string' ? ig.callback_url : null;
+  return {
+    app: subsErr ? { error: String(subsErr).slice(0, 40) } : { subscribed: !!ig && ig.active !== false, messages: fields.includes('messages'), fields, callback_ok: cb && ourUrl ? urlKey(cb) === urlKey(ourUrl) : null },
+    conversations: convErr ? { error: String(convErr).slice(0, 40) } : { ok: true, count: isObj(convJson) && Array.isArray(convJson.data) ? convJson.data.length : 0 },
+    last_at: typeof lastAt === 'string' && lastAt ? lastAt : null,
+  };
+}
 // the WhatsApp probe reduced: never the number itself, only whether the page has one and how many conversations answer
 export function waProbeOf(numberJson, convJson) {
   const linked = typeof numberJson?.whatsapp_number === 'string' && numberJson.whatsapp_number.trim() !== '';

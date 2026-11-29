@@ -543,6 +543,25 @@ Deno.test('29 Nov — a reply written on Facebook itself answers the thread («�
   assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'out').map((m: any) => [m.external_id, m.author, m.delivery]), [['500_2', null, 'sent'], ['500_3', U.reply, 'sent']]);
 });
 
+Deno.test('29 Nov — a comment or a reply the deep read brings late never moves its thread backwards: an old comment under our newer reply stays «مستنية العميل», an old page reply under a newer comment stays «مستنية ردنا»', async () => {
+  const { deps, db } = setup({ vault: linked(), routes: { 'GET 111_500': { body: { id: '111_500', message: 'ترابيزة', created_time: '2026-10-24T10:00:00+0000' } } } });
+  const c = (id: string, parent: string, from: string, t: number, message = 'كلام') => feedChange({ item: 'comment', verb: 'add', comment_id: id, post_id: '111_500', parent_id: parent, from: from === '111' ? { id: '111', name: 'Ibtekr Club' } : { id: from, name: 'Noha H' }, message, created_time: t });
+  await deliver(deps, c('500_1', '111_500', '42', 1762000005));
+  await deliver(deps, c('500_2', '500_1', '111', 1762000050));
+  assertEquals(db.rows('cs_conversations')[0].status, 'مستنية العميل');
+  // an older comment of hers, brought late: kept, the thread still answered
+  await deliver(deps, c('500_0', '111_500', '42', 1762000001, 'سؤال قديم'));
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'in').map((m: any) => m.external_id).sort(), ['500_0', '500_1']);
+  assertEquals(db.rows('cs_conversations')[0].status, 'مستنية العميل', 'an old comment under our newer reply');
+  // a newer comment: waiting for us
+  await deliver(deps, c('500_3', '111_500', '42', 1762000100, 'طيب والتوصيل؟'));
+  assertEquals(db.rows('cs_conversations')[0].status, 'مستنية ردنا');
+  // an older reply of the page, brought late: kept, the thread still waiting for us
+  await deliver(deps, c('500_9', '500_1', '111', 1762000070, 'رد قديم'));
+  assert(db.rows('cs_messages').some((m: any) => m.external_id === '500_9' && m.kind === 'out'));
+  assertEquals(db.rows('cs_conversations')[0].status, 'مستنية ردنا', 'an old reply under a newer comment');
+});
+
 Deno.test('29 Nov — a comment deleted on Facebook leaves the inbox (0176 cs_comments_drop with its id); one we never had = ignored:removed', async () => {
   const { deps, db, drops } = setup({ vault: linked(), dropAnswer: (ids) => (ids.includes('500_1') ? 2 : 0) });
   await deliver(deps, feedChange({ item: 'comment', verb: 'remove', comment_id: '500_1', post_id: '111_500', parent_id: '111_500', from: { id: '42', name: 'Noha H' }, created_time: 1762000005 }));

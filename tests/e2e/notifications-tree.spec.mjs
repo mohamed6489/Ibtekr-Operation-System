@@ -218,6 +218,8 @@ test('the bell\'s redesign: a maker\'s card — logo, phone, states, numbers to 
     { id: 606, at: iso(40), kind: 'rule:makers.making', title: 'أوردر مؤكد جديد للمبتكر — IB-180656', body: 'x', role_id: null, user_id: ADMIN_ID, entity: 'orders/180656', entity_id: 'mk:confirmed:1', read_at: null, rule_id: 'r1', section_id: S1, hide_at: null,
       meta: { lv: 'info', g: 'vendor', gid: ART, gname: 'Art Craft', n: 1, pcs: 2, sk: 'confirmed', nums: ['180656'], v: { n: 'Art Craft', s: 'أوردر مؤكد' } } }];
   mock.alertReads = [];
+  // 0178 (Safwat 29 Nov): his follow-up label now — read from IBVendors when the bell draws, never from the alert
+  Object.assign(mock.vendors.find((x) => x.id === ART), { label: 'deposit', label_note: 'عربون 500 ج.م' });
   await signIn(page, 'dashboard');
   await page.locator('.notif-btn').click();
   const bell = page.locator('.menu.notif');
@@ -233,6 +235,7 @@ test('the bell\'s redesign: a maker\'s card — logo, phone, states, numbers to 
   await expect(card.locator('[data-ntf-subs]')).toHaveText('3 أوردر فرعي'); await expect(card.locator('[data-ntf-chip]')).toContainText(['7 قطع']);
   await expect(card.locator('[data-ntf-phone]')).toHaveText('01000000003'); await expect(card.locator('[data-ntf-wa]')).toHaveAttribute('href', 'https://wa.me/201000000003');
   await expect(card.locator('[data-ntf-num]')).toHaveText(['#9101', '#9102', '#9201']);
+  await expect(card.locator('[data-ntf-mlabel] .mlabel')).toHaveText('عربون'); await expect(card.locator('[data-ntf-mlabel]')).toContainText('عربون 500 ج.م'); // 0178
   await expect(card.locator('[data-ntf-num="9201"]')).toHaveClass(/risk/);
   await card.locator('[data-ntf-num-copy="9102"]').click(); // its copy mark copies it — the card stays (Safwat 28 Nov)
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('9102');
@@ -242,6 +245,7 @@ test('the bell\'s redesign: a maker\'s card — logo, phone, states, numbers to 
   // the confirmed order: the same card — his name, phone and number — its state green
   const conf = items.filter({ has: page.locator('[data-ntf-state="ok"]') });
   await expect(conf.locator('[data-ntf-state]')).toHaveText('أوردر مؤكد'); await expect(conf.locator('[data-ntf-num]')).toHaveText(['#180656']); await expect(conf.locator('[data-ntf-phone]')).toHaveText('01000000003');
+  await expect(conf.locator('[data-ntf-mlabel] .mlabel')).toHaveText('عربون'); // the same maker: the same label on each of his cards
   for (const a of mock.alerts) expect(JSON.stringify(a.meta || {})).not.toContain('01000000003'); // the phone is never in the alert
   // bell-redesign decision 20 (Safwat 28 Nov): a number not on the orders page says so; one that is opens its order over the page
   await card.locator('[data-ntf-num-open="9101"]').click(); await expect(page.getByRole('status').filter({ hasText: 'مش ظاهر في صفحة الأوردرات' })).toHaveCount(1);

@@ -525,6 +525,19 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         return { id: 'vact:' + st + ':' + l.id, name: word, ref: String(l.entity_id ?? ''), state: word, line: word + ' · ' + nameOf(w, l.actor), entity: st === 'move' ? 'products' : 'makers',
           ...(vn ? { group: { g: 'vendor', id: String(l.entity_id), name: vn } as Group, sm: 'بواسطة ' + nameOf(w, l.actor) } : {}) } as Ent; });
     }
+    // 0178 (Safwat 29 Nov — docs/superpowers/plans/2026-11-29-maker-labels.md): a follow-up label put on a maker — «any» or the rule's
+    // own key; the maker's card with «بواسطة ‹العضو›». vendor_label_set logs the key only, so the note (it may hold a phone) never reaches
+    // alerts.meta; a label cleared (an empty key) is no alert
+    case 'makers.label': {
+      const L = (await logSince(db, ['vendor.label'], since)).filter((l) => { const k = textOf(l.new_value); return !!k && k !== '""' && (st === 'any' || k === st); });
+      if (!L.length) return [];
+      const names = new Map(rows(await db.from('vendor_labels').select('id, name').limit(200)).map((x) => [String(x.id), String(x.name)]));
+      const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
+      return L.map((l) => {
+        const vid = String(l.entity_id ?? ''); const vn = vs.get(vid) ?? 'مبتكر'; const word = names.get(textOf(l.new_value)) ?? 'حالة متابعة'; const by = nameOf(w, l.actor);
+        return { id: 'vlabel:' + l.id, name: vn, ref: vid, state: word, line: vn + ' · ' + word + ' · بواسطة ' + by, entity: 'makers', group: { g: 'vendor', id: vid, name: vn } as Group, sm: 'بواسطة ' + by } as Ent;
+      });
+    }
     // ---- the bell's redesign decision 5 — the shipping, the stock and the links
     case 'orders.shipping': {
       const r = await orders(db, w, ctx);

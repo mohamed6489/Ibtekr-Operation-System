@@ -6,7 +6,8 @@
    · kind 'event' = what happened since the engine's last run (a new order, a deposit, a request decided …) — one alert per event;
    · kind 'due'   = a date coming (the payroll two days before its day, a subscription, the evaluation) — one alert per period;
    · `dyn` = the states are the system's own list at run time: 'order' (orders' statuses), 'confirm' (the confirmation's), 'sub'
-     (the product lines') — `states` then holds the fallback names.
+     (the product lines'), 'makerLabel' (the makers' follow-up labels — [key, name] pairs, 0178) — `states` then holds the fallback
+     names; `any` = a first state that takes every one of them (its id «any»).
    · «طلبات الفريق» (Safwat 29 Nov — his drawing): the type is the request's kind (REQ_KINDS, «كل الطلبات» first), each with «طلبات
      جديدة» / «طلبات متأخرة»; a request's kind = reqKindOf, the same on the page (IBAgentReady) and in the engine (notify/rules.ts).
    · `perm` = what a recipient needs to see it (a role chosen in the rule gets it only for its members who have it). */
@@ -98,7 +99,10 @@
       { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('confirmed', 'أوردرات مؤكدة جديدة', { kind: 'event' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
       { id: 'accounts', label: 'حسابات المبتكر', kind: 'event', states: [S('withdraw', 'طلب سحب', { level: 'important' }), S('settle', 'تقفيل الحسابات'),
         S('withdraw_wait', 'طلب سحب مستني', { kind: 'state', param: { key: 'days', label: 'بقاله أكتر من كام يوم', def: 2 } })] },
-      { id: 'update', label: 'تحديث', kind: 'event', states: [S('add', 'إضافة مبتكر'), S('delete', 'حذف مبتكر'), S('edit', 'تعديل بيانات'), S('brand', 'إضافة براند'), S('move', 'نقل منتجات'), S('status', 'حالة المبتكر')] }] },
+      { id: 'update', label: 'تحديث', kind: 'event', states: [S('add', 'إضافة مبتكر'), S('delete', 'حذف مبتكر'), S('edit', 'تعديل بيانات'), S('brand', 'إضافة براند'), S('move', 'نقل منتجات'), S('status', 'حالة المبتكر')] },
+      // Safwat 29 Nov (0178 — docs/superpowers/plans/2026-11-29-maker-labels.md): a follow-up label put on a maker — any, or one of the list
+      { id: 'label', label: 'حالة المتابعة', dyn: 'makerLabel', kind: 'event', any: 'أي حالة متابعة', states: [S('any', 'أي حالة متابعة'), S('late', 'عنده تأخير'), S('deposit', 'عربون'),
+        S('lost', 'منتج مفقود'), S('exchange', 'استبدال'), S('waybill', 'إصدار بوليصة'), S('new_products', 'منتجات جديدة'), S('price', 'تغيير سعر')] }] },
     // the bell's redesign decision 5: the stock's own alerts and the admin's links
     { id: 'inventory', label: 'المخزن', perm: 'inventory.view', types: [
       { id: 'consolidation', label: 'التجميع', kind: 'state', states: [S('late', 'تجميع أوردر عدّى مدته', { level: 'critical', param: { key: 'days', label: 'بعد كام يوم', def: 5 } })] },
@@ -132,11 +136,13 @@
   const LIVE_CHANNELS = ['bell', 'email', 'whatsapp']; // Safwat 24 Nov: e-mail and WhatsApp each behind its switch (settings «notif».channels)
   const el = (id) => ELEMENTS.find((e) => e.id === id) || null;
   const typeOf = (eid, tid) => { const e = el(eid); return e ? e.types.find((t) => t.id === tid) || null : null; };
-  // the states of a type: the system's list for a `dyn` one (lists = { order, confirm, sub } — arrays of names)
+  // the states of a type: the system's list for a `dyn` one (lists = { order, confirm, sub } — arrays of names; makerLabel — [key, name]
+  // pairs), after the type's «any» state when it has one
   function statesOf(eid, tid, lists) {
     const t = typeOf(eid, tid); if (!t) return [];
     const dyn = t.dyn && lists && Array.isArray(lists[t.dyn]) && lists[t.dyn].length ? lists[t.dyn] : null;
-    if (dyn) return dyn.map((n) => S(String(n), String(n), { kind: t.kind || 'state' }));
+    const k = { kind: t.kind || 'state' };
+    if (dyn) return (t.any ? [S('any', t.any, k)] : []).concat(dyn.map((n) => (Array.isArray(n) ? S(String(n[0]), String(n[1] == null ? n[0] : n[1]), k) : S(String(n), String(n), k))));
     return t.states.map((s) => Object.assign({ kind: t.kind || 'state' }, s));
   }
   const stateOf = (eid, tid, sid, lists) => statesOf(eid, tid, lists).find((s) => s.id === sid) || null;

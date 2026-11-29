@@ -111,10 +111,10 @@ test('the vendors page lists the sync\'s makers with the team columns and no see
   await openVendors(page);
   await expect(row(page, V1)).toContainText('Art Craft');
   await expect(row(page, V2)).toContainText('Antikiano');
-  await expect(row(page, V1).locator('td').nth(6)).toHaveText('35%'); // the rate effective today (sensitive.commission = F)
-  await expect(row(page, V2).locator('td').nth(6)).toHaveText('45%'); // raised in October
-  await expect(row(page, V1).locator('td').nth(7)).toHaveText('2'); // open orders
-  await expect(row(page, V1).locator('td').nth(11)).toHaveText('—'); // طلبات مفتوحة (the meeting of 23 Nov [#24]: «العربون» / «المواصلات» left this table)
+  await expect(row(page, V1).locator('td').nth(7)).toHaveText('35%'); // the rate effective today (sensitive.commission = F)
+  await expect(row(page, V2).locator('td').nth(7)).toHaveText('45%'); // raised in October
+  await expect(row(page, V1).locator('td').nth(8)).toHaveText('2'); // open orders
+  await expect(row(page, V1).locator('td').nth(12)).toHaveText('—'); // طلبات مفتوحة (the meeting of 23 Nov [#24]: «العربون» / «المواصلات» left this table)
   await expect(page.locator('#vendors thead')).not.toContainText('العربون'); await expect(row(page, V1).locator('[data-contract]')).toHaveText('مش مرفوع'); await expect(row(page, V2).locator('[data-contract]')).toHaveAttribute('data-contract', /^(uploaded|expiring|expired)$/); // [#23]: Antikiano holds the stored contract, Art Craft none
   await expect(page.locator('#vendors thead')).toContainText('مستحقاته (من تاريخ الانضمام)');
   await expect(page.locator('#vendors')).not.toContainText('Medo .crafts'); // the prototype's seed is gone
@@ -122,7 +122,7 @@ test('the vendors page lists the sync\'s makers with the team columns and no see
   await expect(page.locator('#vendors')).not.toContainText('Bian eg'); // inactive: not in the default list
   await statusFilter(page, 'الكل');
   await expect(rows(page)).toHaveCount(3);
-  await expect(row(page, V3).locator('td').nth(6)).toHaveText('—'); // no rate yet
+  await expect(row(page, V3).locator('td').nth(7)).toHaveText('—'); // no rate yet
   expect(mock.requests.filter((r) => r === 'GET /rest/v1/vendors').length).toBeGreaterThanOrEqual(1);
   expect(mock.requests).toContain('GET /rest/v1/vendor_rates');
   expect(mock.requests).toContain('GET /rest/v1/vendor_bank');
@@ -237,7 +237,7 @@ test('ops (vendors.edit = P) changes a phone: written, logged with the vendor as
   await page.keyboard.press('Escape');
   await expect(info(section(page, 'الاتفاق التجاري'), page, 'نسبة إبتكر')).toHaveText('—');
   await expect(drawer(page).locator('.drawer-h')).toContainText('نسبة إبتكر —');
-  await expect(row(page, V1).locator('td').nth(6)).toHaveText('—');
+  await expect(row(page, V1).locator('td').nth(7)).toHaveText('—');
 });
 
 test('the admin toggles the status and sets the rate (no date — decision 12: from today; a second change the same day replaces it); the history shows both rates', async ({ page }) => {
@@ -466,7 +466,7 @@ test('the shares (decision 4): a completed order counts in «حقه من الم�
   await expect(byStatus.locator('tbody tr').nth(1).locator('td').nth(3)).toHaveText('651.30'); // قيد التنفيذ
   await expect(section(page, 'الحركات المالية')).toContainText('بتتسجل من مرحلة الحسابات');
   await expect(info(section(page, 'ملخص حسابه معانا'), page, 'مستحقاته (من تاريخ الانضمام)')).toContainText('651.30 (له)');
-  await expect(row(page, V1).locator('td').nth(9)).toHaveText('651.30');
+  await expect(row(page, V1).locator('td').nth(10)).toHaveText('651.30');
   // Antikiano: 2539 − (1015.60 + 10) on the completed order; the on-hold order is open (its line has no rate: 45% since October)
   await drawer(page).getByRole('button', { name: 'إغلاق' }).first().click();
   await openDrawer(page, V2);
@@ -497,7 +497,7 @@ test('a rename reloads the orders (their makers carry vendors.name) and the draw
   await expect(drawer(page).locator('.drawer-h h2')).toHaveText('Art Craft Studio');
   await tab(page, 'الأوردرات').click();
   await expect(kindTile(page, 'all').locator('.t-h3')).toHaveText('2');
-  await expect(row(page, V1).locator('td').nth(7)).toHaveText('2');
+  await expect(row(page, V1).locator('td').nth(8)).toHaveText('2');
 });
 
 test('a maker name and a note with html render as text in the list, the search and the drawer', async ({ page }) => {
@@ -672,7 +672,7 @@ test('5.5 / the owner 12 Nov: «فلتر» next to the sort in the card header h
   await expect(page.locator('#vendors [data-fm-btn="vendors"] .val')).toHaveText('فلتر (1)');
   const menu = page.locator('[data-fm-menu="vendors"]');
   await page.locator('#vendors [data-fm-btn="vendors"]').click();
-  await expect(menu.locator('[data-fm-tab]')).toHaveCount(9); // the meeting of 23 Nov [#1]: the table's columns (phase 3 [#23, #26]: «الأقسام» and «حالة العقد» too)
+  await expect(menu.locator('[data-fm-tab]')).toHaveCount(10); // the meeting of 23 Nov [#1]: the table's columns (phase 3 [#23, #26]: «الأقسام» and «حالة العقد» too; 0178: «حالة المتابعة»)
   await menu.locator('[data-fm-tab="status"]').click();
   await expect(menu.locator('[data-fm="status:active"]')).toHaveAttribute('aria-checked', 'true'); // «نشط» — picked by openVendors
   await menu.locator('[data-fm="status:inactive"]').click();

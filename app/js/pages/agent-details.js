@@ -82,6 +82,9 @@
     s.convs = w.IBCS && w.IBCS.data && Array.isArray(w.IBCS.data.convs) ? w.IBCS.data.convs : [];
     const A = w.IBAccounts; if (A && A.withdrawals) { s.withdrawals = A.withdrawals(); s.expenses = A.rows ? A.rows('expenses').map((e) => ({ category: e.category, subName: e.subName, subEnds: e.subEnds, voided: !!e.voided })) : []; }
     const V = w.IBVendors && w.IBVendors.store; s.vendorName = (id) => { const v = V && V.get ? V.get(id) : null; return v ? v.name : ''; };
+    // 0178: the makers' follow-up labels now (IBVendors — what the member may see), for «المبتكرين › حالة المتابعة»; no note
+    try { if (V && V.all) { s.makers = V.all().map((v) => ({ name: v.name, label: v.label || null, labelName: v.label && V.labelName ? V.labelName(v.label) || '' : '', at: v.labelAt || '' }));
+      s.labelName = (k) => (V.labelName ? V.labelName(k) || '' : ''); } } catch (e) { /* the makers are not loaded */ }
     try { const P = w.IBProducts; if (P && P.list && (!P.state || P.state() === 'ready')) s.products = P.list().map((p) => ({ name: p.nameEn || p.nameAr || p.sku || '', sku: p.sku || '', cats: Array.isArray(p.cats) ? p.cats : [],
       stock: p.manageStock ? Number(p.stock) || 0 : null, out: p.stockStatus === 'outofstock' || (p.manageStock && (Number(p.stock) || 0) <= 0), vendorId: p.vendorId })); } catch (e) { /* the products are not loaded */ }
     const H = w.IBHR; if (H && H.data) { s.hrRequests = H.data.requests || []; s.overtime = H.data.overtime || [];

@@ -162,3 +162,61 @@
 .cs-list .cv.has-bulk>.cb{flex:none;align-self:center;margin:0}
 .cs-list .cs-bulk-h{gap:8px}
 .cs-list>.bulk-bar{margin:0;border-radius:0;border-inline:0}
+/* 29 Nov — «خدمة العملاء» phase 2 (docs/superpowers/plans/2026-11-29-cs-phase-2.md) */
+/* decision 1: a customer's pictures in the bubble (Meta's own link) and the viewer over the page */
+.bub-atts.has-pics{display:flex;flex-direction:column;gap:6px}
+.bub-pics{display:grid;gap:4px;grid-template-columns:repeat(2,minmax(0,1fr));width:260px;max-width:100%}
+.bub-pics.n1{grid-template-columns:1fr;width:240px}
+.bub-pics.n1 .bub-pic{min-height:120px}
+.bub-pic{display:block;padding:0;margin:0;border:0;border-radius:var(--radius-sm);overflow:hidden;background:var(--color-bg-tint);cursor:zoom-in;aspect-ratio:1/1}
+.bub-pics.n1 .bub-pic{aspect-ratio:auto}
+.bub-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.bub-pics.n1 .bub-pic img{height:auto;max-height:300px;object-fit:contain}
+.bub-pic:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
+.bub-gone{display:flex;align-items:center;justify-content:center;gap:6px;min-height:72px;padding:12px;border-radius:var(--radius-sm);border:1px dashed var(--color-border-default);background:var(--color-bg-container);color:var(--color-text-secondary);font-size:12px;text-align:center}
+.bub-gone.big{min-height:220px;font-size:14px}
+.pv-modal{width:min(880px,calc(100vw - 32px))}
+.pv{display:flex;align-items:center;gap:8px}
+.pv-stage{flex:1;min-width:0;display:grid;place-items:center;min-height:240px;background:var(--color-bg-container);border-radius:var(--radius-md);padding:8px}
+.pv-img{display:block;max-width:100%;max-height:min(70vh,640px);object-fit:contain;border-radius:var(--radius-sm)}
+.pv-n{display:block;text-align:center;margin-top:8px;color:var(--color-text-secondary)}
+/* decision 4: the panel beside the chat — a green head, a card per section */
+.cs-inbox>.cs-panel{background:var(--color-bg-container);display:flex;flex-direction:column;gap:12px;padding-bottom:16px}
+.cs-panel .pn-hero{background:var(--color-brand-default);color:var(--color-text-on-brand);border-bottom:0;padding:16px;gap:12px}
+.cs-panel .pn-hero .pn-who b{font-size:16px;color:var(--color-text-on-brand)}
+.cs-panel .pn-hero .pn-who .t-small,.cs-panel .pn-hero .pn-rate>.t-small{color:var(--color-text-on-brand);opacity:.8}
+.cs-panel .pn-hero .avatar{width:44px;height:44px;font-size:18px;background:var(--color-text-on-brand);color:var(--color-brand-default);box-shadow:0 0 0 2px var(--color-text-gold)}
+.cs-panel .pn-hero .tags .tg,.cs-panel .pn-hero .st-btn .tg{background:rgba(255,247,239,.14);border-color:rgba(255,247,239,.35);color:var(--color-text-on-brand)}
+.cs-panel .pn-hero .st-btn{color:var(--color-text-on-brand)}
+.cs-panel .pn-hero .btn-text{color:var(--color-text-gold);height:28px;padding:0 10px;border:1px solid rgba(230,186,101,.55);border-radius:999px}
+.cs-panel .pn-hero .btn-text:hover{background:rgba(255,247,239,.12);color:var(--color-text-on-brand)}
+.cs-panel .pn-hero .pn-rate{padding-top:10px;border-top:1px solid rgba(255,247,239,.2);gap:8px}
+.cs-panel .pn-hero .stars i{color:rgba(255,247,239,.35)}.cs-panel .pn-hero .stars i.on{color:var(--color-text-gold)}
+.cs-panel .pn-card{margin:0 12px;padding:12px 14px;gap:10px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-bottom:1px solid var(--color-border-subtle);border-radius:var(--radius-md);box-shadow:var(--shadow-card)}
+.cs-panel .pn-card .pn-h h3{display:inline-flex;align-items:center;gap:6px;color:var(--color-brand-default);font-size:14px}
+.cs-panel .pn-card .pn-h h3 .ic{width:16px;height:16px;color:var(--color-text-gold)}
+.cs-panel .pn-card .pn-h .btn-text{height:26px;padding:0 10px;border-radius:999px;background:var(--color-brand-subtle-bg);font-size:12px}
+.cs-panel .pn-card .pn-h .btn-text:hover{background:var(--color-brand-default);color:var(--color-text-on-brand)}
+.cs-panel .pn-card .kvc{background:var(--color-bg-layout);border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm);padding:8px 10px}
+.cs-panel .pn-card .kvc b{color:var(--color-brand-default);font-size:16px}
+.cs-panel .pn-card .ord{background:var(--color-bg-layout);border-color:var(--color-border-subtle)}
+.cs-panel .pn-card .qa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cs-panel .pn-card .qa .btn{width:100%;min-width:0;height:34px;white-space:normal;line-height:1.2;border-color:var(--color-brand-default);color:var(--color-brand-default);background:transparent}
+.cs-panel .pn-card .qa .btn:hover:not(:disabled){background:var(--color-brand-default);color:var(--color-text-on-brand)}
+.cs-panel .pn-card .qa .btn:disabled{border-color:var(--color-border-subtle);color:var(--color-text-disabled)}
+/* decision 5: one search box (icon · words · «مسح») and «العرض» / «الترتيب» side by side under it, the post on the comments */
+.cs-lh .cs-find{display:flex;flex-direction:column;gap:8px}
+.cs-lh .cs-search{display:flex;align-items:center;gap:8px;height:40px;padding:0 6px 0 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.cs-lh .cs-search:focus-within{border-color:var(--color-brand-default);box-shadow:0 0 0 3px var(--color-brand-subtle-bg)}
+.cs-lh .cs-search>.ic{color:var(--color-brand-default);flex:none}
+.cs-lh .cs-search input{flex:1;min-width:0;font-size:14px}
+.cs-lh .cs-search input::-webkit-search-cancel-button{display:none}
+.cs-lh .cs-search .icon-btn{width:28px;height:28px;flex:none}
+.cs-lh .cs-filt{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px}
+.cs-lh .cs-filt .pop-anchor.view,.cs-lh .cs-filt .pop-anchor.sort{width:auto;min-width:0}
+.cs-lh .cs-find .select{height:36px;border-radius:10px;border-color:var(--color-border-subtle);background:var(--color-bg-base);font-size:13px}
+.cs-lh .cs-find .select .val>.ic{color:var(--color-brand-default)}
+.cs-lh .cs-find .pop-anchor.post-f .select{width:100%}
+/* decision 6: the Instagram DMs check — a line per cause */
+[data-ig-probe] .ig-ok{color:var(--color-success-text)}
+[data-ig-probe] .ig-bad{color:var(--color-error-text)}

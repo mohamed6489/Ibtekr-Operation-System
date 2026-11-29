@@ -6,7 +6,9 @@
    · kind 'event' = what happened since the engine's last run (a new order, a deposit, a request decided …) — one alert per event;
    · kind 'due'   = a date coming (the payroll two days before its day, a subscription, the evaluation) — one alert per period;
    · `dyn` = the states are the system's own list at run time: 'order' (orders' statuses), 'confirm' (the confirmation's), 'sub'
-     (the product lines'), 'ticket' (the team requests' types) — `states` then holds the fallback names.
+     (the product lines') — `states` then holds the fallback names.
+   · «طلبات الفريق» (Safwat 29 Nov — his drawing): the type is the request's kind (REQ_KINDS, «كل الطلبات» first), each with «طلبات
+     جديدة» / «طلبات متأخرة»; a request's kind = reqKindOf, the same on the page (IBAgentReady) and in the engine (notify/rules.ts).
    · `perm` = what a recipient needs to see it (a role chosen in the rule gets it only for its members who have it). */
 (function (root) {
   'use strict';
@@ -14,6 +16,23 @@
   // the built-in assistants that write to their team (ai_agents — 0120 / 0128); the three marketing ones keep their own types
   const AGENTS = [['manager', 'المدير العام'], ['stock', 'التشغيل الذكي'], ['cs', 'خدمة العملاء الذكية'], ['makers', 'خدمة المبتكرين الذكية'], ['accountant', 'المحاسب الذكي'],
     ['hr', 'الموارد البشرية الذكية'], ['content', 'المحتوى الذكي']];
+  // the team requests' kinds as «طلب جديد» names them (block 28 REQ_TYPES) and the overtime's request — each a type of «طلبات الفريق»
+  const REQ_KINDS = [['customer', 'مشكلة عميل'], ['vendor', 'مشكلة مبتكر'], ['leave', 'طلب إجازة'], ['advance', 'طلب سلفة'], ['rest', 'طلب فترة راحة'], ['ot', 'طلب وقت إضافي'], ['special', 'طلب خاص']];
+  const REQ_STATES = () => [S('new', 'طلبات جديدة', { kind: 'event', level: 'important' }), S('late', 'طلبات متأخرة', { kind: 'state', level: 'critical' })];
+  /** A team request's kind: a customer's / a maker's problem by its type; an internal one by what is behind it — the overtime («ot»)
+      or the HR request's type (a leave type or «إجازة …» · «سُلفة» · «فترة راحة» · any other = «special»); when that request is not
+      read (a member who sees the ticket only), the title the server gave it (hr_req_family — «طلب إجازة — …»; 0069 «وقت إضافي — …»);
+      else «special». hr = { type, ot } of the HR request / overtime whose ticket it is. */
+  function reqKindOf(type, hr, leaveTypes, title) {
+    if (type === 'customer' || type === 'vendor') return type;
+    const x = hr || {}; if (x.ot) return 'ot';
+    const t = String(x.type == null ? '' : x.type).trim();
+    if (!t) { const head = String(title == null ? '' : title).split(' — ')[0].trim();
+      return /^طلب إجازة/.test(head) ? 'leave' : /^طلب سُ?لفة/.test(head) ? 'advance' : /^طلب فترة راحة/.test(head) ? 'rest' : /^(وقت إضافي|يوم راحة)/.test(head) ? 'ot' : 'special'; }
+    if ((Array.isArray(leaveTypes) && leaveTypes.includes(t)) || /^إجازة/.test(t)) return 'leave';
+    if (t === 'سُلفة' || t === 'سلفة') return 'advance';
+    return t === 'فترة راحة' ? 'rest' : 'special';
+  }
   const ELEMENTS = [
     // the meeting's text: «تقرير المهام هتبقي التقارير اليومية» — one summary a day of what is open for the recipient's role
     { id: 'daily', label: 'التقارير اليومية', perm: null, types: [
@@ -52,8 +71,10 @@
       { id: 'real', label: 'الحساب الفعلي', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب'), S('negative', 'حساب بالسالب', { kind: 'state', level: 'critical' })] },
       // the meeting's text: «الحركة المالية ملخص الاجراءات» — the day's deposits and withdrawals in one line
       { id: 'summary', label: 'الحركة المالية', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info' })] }] },
+    // Safwat 29 Nov (his drawing): «كل الطلبات» (the id `type` the seeded rules read), then each kind, then «تحديث»
     { id: 'tickets', label: 'طلبات الفريق', perm: 'tickets.view', types: [
-      { id: 'type', label: 'نوع الطلب', dyn: 'ticket', states: [S('new', 'طلبات جديدة', { kind: 'event', level: 'important' }), S('late', 'طلبات متأخرة', { kind: 'state', level: 'critical' })] },
+      { id: 'type', label: 'كل الطلبات', states: REQ_STATES() },
+      ...REQ_KINDS.map(([id, label]) => ({ id, label, states: REQ_STATES() })),
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('edit', 'تعديل طلب'), S('in_progress', 'جاري العمل'), S('waiting', 'في انتظار الرد'), S('resolved', 'تم الحل')] }] },
     { id: 'messages', label: 'الرسايل', perm: 'cs.view', types: [
       { id: 'customers', label: 'رسايل العملاء', states: [S('new', 'رسايل جديدة', { kind: 'event', level: 'important' }), S('waiting', 'في انتظار الرد', { kind: 'state' }), S('late', 'رسايل متأخرة', { kind: 'state', level: 'critical' })] },
@@ -111,15 +132,14 @@
   const LIVE_CHANNELS = ['bell', 'email', 'whatsapp']; // Safwat 24 Nov: e-mail and WhatsApp each behind its switch (settings «notif».channels)
   const el = (id) => ELEMENTS.find((e) => e.id === id) || null;
   const typeOf = (eid, tid) => { const e = el(eid); return e ? e.types.find((t) => t.id === tid) || null : null; };
-  // the states of a type: the system's list for a `dyn` one (lists = { order, confirm, sub, ticket } — arrays of names)
+  // the states of a type: the system's list for a `dyn` one (lists = { order, confirm, sub } — arrays of names)
   function statesOf(eid, tid, lists) {
     const t = typeOf(eid, tid); if (!t) return [];
     const dyn = t.dyn && lists && Array.isArray(lists[t.dyn]) && lists[t.dyn].length ? lists[t.dyn] : null;
-    if (dyn && t.dyn !== 'ticket') return dyn.map((n) => S(String(n), String(n), { kind: t.kind || 'state' }));
+    if (dyn) return dyn.map((n) => S(String(n), String(n), { kind: t.kind || 'state' }));
     return t.states.map((s) => Object.assign({ kind: t.kind || 'state' }, s));
   }
   const stateOf = (eid, tid, sid, lists) => statesOf(eid, tid, lists).find((s) => s.id === sid) || null;
-  // a `dyn: 'ticket'` type carries the request's type as a sub-pick (all types when empty)
   const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
   // what is wrong with a rule (an Arabic line) or null — the same on the page and the server (notif_rule_save checks the shape again)
   function ruleError(r, lists) {
@@ -312,7 +332,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, reqKindOf, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

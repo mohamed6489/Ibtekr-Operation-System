@@ -150,6 +150,24 @@ const textOf = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? 
 
 // ---------------------------------------------------------------- the entities of a rule
 
+// the team requests' kinds (Safwat 29 Nov): an internal request's kind is what is behind it — an HR request (its type) or an overtime,
+// each linking its ticket (hr_requests / hr_overtime.ticket_id — 0071 / 0069); a ticket's own type for a problem. Ids and types only.
+const SUB_KIND: Record<string, string> = { customer: 'customer', vendor: 'vendor', internal: 'special' };
+export async function reqKinds(db: Db, list: Json[]): Promise<Map<string, string>> {
+  const ids = list.filter((t) => t.type !== 'customer' && t.type !== 'vendor').map((t) => t.id);
+  const behind = new Map<string, Json>(); let leave: string[] = [];
+  if (ids.length) {
+    const [rq, ot, lt] = await Promise.all([
+      db.from('hr_requests').select('ticket_id, type').in('ticket_id', ids).limit(1000),
+      db.from('hr_overtime').select('ticket_id').in('ticket_id', ids).limit(1000),
+      db.from('hr_leave_types').select('name').limit(100),
+    ]);
+    rows(rq).forEach((r) => behind.set(String(r.ticket_id), { type: r.type }));
+    rows(ot).forEach((o) => behind.set(String(o.ticket_id), { ot: true }));
+    leave = rows(lt).map((x) => String(x.name));
+  }
+  return new Map(list.map((t) => [String(t.id), String(CAT.reqKindOf(String(t.type ?? ''), behind.get(String(t.id)) ?? null, leave, t.title))]));
+}
 export async function entities(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Promise<Ent[]> {
   const key = [rule.element, rule.type, rule.state, rule.sub ?? '', rule.param ?? '', CAT.kindOf(rule) === 'state' ? '' : since].join('|');
   const hit = w.cache.get(key); if (hit) return hit;
@@ -354,15 +372,18 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const sum = (d: string) => all.filter((x) => x.direction === d).reduce((s, x) => s + Number(x.amount || 0), 0);
       return [{ id: 'accsum:' + today, name: 'الحركة المالية', ref: today, state: 'ملخص اليوم', line: 'إيداعات ' + money(sum('deposit')) + ' · سحوبات ' + money(sum('withdraw')) + ' · ' + all.length + ' حركة', entity: 'accounts' }];
     }
-    // ---- the team's requests
-    case 'tickets.type': {
-      const pick = (t: Json) => !rule.sub || String(t.type) === String(rule.sub);
+    // ---- the team's requests (Safwat 29 Nov — his drawing): «كل الطلبات» (`type`) or one kind of request (customer · vendor · leave ·
+    // advance · rest · ot · special) — the request's kind is the catalogue's reqKindOf (reqKinds, above `entities`)
+    case 'tickets.type': case 'tickets.customer': case 'tickets.vendor': case 'tickets.leave': case 'tickets.advance': case 'tickets.rest': case 'tickets.ot': case 'tickets.special': {
+      // a rule saved while the kind was a sub-pick (`sub` = the ticket's type) keeps reading its own kind
+      const want = ty !== 'type' ? ty : rule.sub ? (SUB_KIND[String(rule.sub)] ?? String(rule.sub)) : null;
       const users = (t: Json) => [...new Set(teamMembers(w, t.assignee_role).concat(t.assignee_member ? [String(t.assignee_member)] : [], t.created_by ? [String(t.created_by)] : []))];
-      if (st === 'new') return rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, created_at').gte('created_at', since).limit(300)).filter(pick)
+      const ofKind = async (list: Json[]) => { if (!want) return list; const k = await reqKinds(db, list); return list.filter((t) => k.get(String(t.id)) === want); };
+      if (st === 'new') return (await ofKind(rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, created_at').gte('created_at', since).limit(300))))
         .map((t) => ({ id: 't:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: 'TKT-' + String(t.id).padStart(4, '0'), state: 'طلب جديد', line: 'طلب جديد لـ ' + String(t.assignee_role) + ': ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/TKT-' + String(t.id).padStart(4, '0'), users: users(t), only: true }));
       const stale = new Date(ctx.nowMs - 48 * 3600_000).toISOString();
-      return rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, status, follow_up, last_update').in('status', ['open', 'in_progress', 'waiting']).limit(LIMIT)).filter(pick)
-        .filter((t) => (typeof t.follow_up === 'string' && t.follow_up.slice(0, 10) < today) || (t.last_update && String(t.last_update) < stale))
+      return (await ofKind(rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, status, follow_up, last_update').in('status', ['open', 'in_progress', 'waiting']).limit(LIMIT))
+        .filter((t) => (typeof t.follow_up === 'string' && t.follow_up.slice(0, 10) < today) || (t.last_update && String(t.last_update) < stale))))
         .map((t) => ({ id: 'tl:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: 'TKT-' + String(t.id).padStart(4, '0'), state: 'حالته ماتغيّرتش', line: 'طلب حالته ماتغيّرتش: ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/TKT-' + String(t.id).padStart(4, '0'), users: users(t), only: true }));
     }
     case 'tickets.update': {

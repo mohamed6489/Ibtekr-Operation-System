@@ -411,6 +411,35 @@ Deno.test('status (the admin, a linked page): the page\'s subscribed fields from
   assertEquals([member.body.subscribed_fields, member.body.missing_permissions], [undefined, undefined], 'a member sees the channels only');
 });
 
+Deno.test('status (the admin) — the Instagram DMs probe (29 Nov, decision 6): the app\'s «instagram» subscription, the page\'s Instagram conversations, the last delivery; read-only and no address in the answer or the log', async () => {
+  const OURS = ENV.SUPABASE_URL + '/functions/v1/cs-channel';
+  const routes: Record<string, Route> = {
+    'GET 111/subscribed_apps': { body: { data: [{ id: '1234567890', subscribed_fields: ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'message_echoes', 'feed'] }] } },
+    'GET debug_token': { body: { data: { is_valid: true, scopes: ['instagram_manage_messages', 'pages_messaging'] } } },
+    'GET 1234567890/subscriptions': { body: { data: [{ object: 'page', callback_url: 'https://elsewhere.example/hook', active: true, fields: [{ name: 'messages', version: 'v21.0' }] },
+      { object: 'instagram', callback_url: OURS + '/', active: true, fields: [{ name: 'comments', version: 'v21.0' }] }] } },
+    'GET 111/conversations': (c) => (c.query.platform === 'instagram' ? { status: 400, body: { error: { code: 10, message: 'messaging off' } } } : { body: { data: [] } }),
+  };
+  const seed = { cs_channel_events: [{ id: 1, received_at: '2026-11-20T10:00:00Z', object: 'instagram', entry_id: '777', status: 'ok', error: null, summary: {} }, { id: 2, received_at: '2026-11-22T10:00:00Z', object: 'page', entry_id: '111', status: 'ok', error: null, summary: {} }] };
+  const { deps, graph, db } = setup({ vault: linked(), routes, seed });
+  const s = await call(deps, { action: 'status' }, 'jwt-admin');
+  // subscribed to «instagram» but without «messages» (the DMs never come), our callback; the page's conversations refused (code 10)
+  assertEquals(s.body.ig_probe, { app: { subscribed: true, messages: false, fields: ['comments'], callback_ok: true }, conversations: { error: 'graph_10' }, last_at: '2026-11-20T10:00:00Z' });
+  const sub = graph.calls.find((c) => c.path === '1234567890/subscriptions')!;
+  assertEquals(sub.auth, 'Bearer 1234567890|' + META_ENV.META_APP_SECRET, 'the app token, in the header');
+  assertEquals(graph.calls.find((c) => c.path === '111/conversations' && c.query.platform === 'instagram')!.auth, 'Bearer ' + PAGE.token);
+  assertEquals(graph.calls.filter((c) => c.method !== 'GET').length, 0, 'read-only');
+  const ev = db.rows('cs_channel_events').at(-1);
+  assertEquals([ev.object, ev.summary.ig_dm.app.messages, ev.summary.ig_dm.conversations.error], ['probe', false, 'graph_10']);
+  assert(!JSON.stringify(ev).includes('elsewhere.example') && !JSON.stringify(s.body).includes('elsewhere.example'), 'no address');
+  // nothing subscribed for «instagram», the conversations read, no delivery yet
+  const none = setup({ vault: linked(), routes: { ...routes, 'GET 1234567890/subscriptions': { body: { data: [] } }, 'GET 111/conversations': { body: { data: [{ id: 't1' }] } } } });
+  const s2 = await call(none.deps, { action: 'status' }, 'jwt-admin');
+  assertEquals(s2.body.ig_probe, { app: { subscribed: false, messages: false, fields: [], callback_ok: null }, conversations: { ok: true, count: 1 }, last_at: null });
+  // a member sees no probe
+  assertEquals((await call(deps, { action: 'status' }, 'jwt-reply')).body.ig_probe, undefined);
+});
+
 Deno.test('an Instagram DM with a long mid (≈ 200 characters) lands; a message without a usable id is counted as ignored:bad_id', async () => {
   const LONG = 'aWdfZAG1faXRlbToxOklHTWVzc2FnZAUlEOjE3ODQx' + 'A'.repeat(160);
   const ig = setup({ vault: linked(), routes: { 'GET 55': { body: { name: 'Noha', username: 'noha_h' } } } });

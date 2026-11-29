@@ -187,3 +187,22 @@ test('graphPath (29 Nov): the deep feed asks for the window, the posts by id, a 
   assert.equal(new URL(graphPath.postComments('111_1', 'QV/FIU=')).searchParams.get('after'), 'QV/FIU=');
   assert.equal(graphPath.commentDelete('9_1'), GRAPH + '/9_1');
 });
+
+// 29 Nov — the Instagram DMs probe (docs/superpowers/plans/2026-11-29-cs-phase-2.md decision 6): read-only addresses, a reduced answer
+import { igProbeOf, graphPath as GP } from '../../supabase/functions/_shared/cs-channel.js';
+test('igProbeOf: the app\'s «instagram» subscription (with «messages», to our callback — a yes / no, never the address), the conversations\' count or code, the last delivery', () => {
+  const ours = 'https://proj.supabase.co/functions/v1/cs-channel';
+  const subs = { data: [{ object: 'page', callback_url: 'https://elsewhere.example/hook', active: true, fields: [{ name: 'messages' }] },
+    { object: 'instagram', callback_url: ours + '/', active: true, fields: [{ name: 'messages', version: 'v21.0' }, { name: 'comments' }] }] };
+  assert.deepEqual(igProbeOf(subs, null, { data: [{ id: 't1' }] }, null, '2026-11-20T10:00:00Z', ours.toUpperCase()),
+    { app: { subscribed: true, messages: true, fields: ['messages', 'comments'], callback_ok: true }, conversations: { ok: true, count: 1 }, last_at: '2026-11-20T10:00:00Z' });
+  // the page object's «messages» is not Instagram's; another callback; an inactive one
+  assert.deepEqual(igProbeOf({ data: [subs.data[0]] }, null, null, 'graph_10', null, ours).app, { subscribed: false, messages: false, fields: [], callback_ok: null });
+  assert.equal(igProbeOf({ data: [{ ...subs.data[1], callback_url: 'https://other.example/x' }] }, null, null, null, null, ours).app.callback_ok, false);
+  assert.equal(igProbeOf({ data: [{ ...subs.data[1], active: false }] }, null, null, null, null, ours).app.subscribed, false);
+  assert.deepEqual(igProbeOf(null, 'not_configured', null, 'graph_10', '', ours), { app: { error: 'not_configured' }, conversations: { error: 'graph_10' }, last_at: null });
+  assert.ok(!JSON.stringify(igProbeOf(subs, null, null, null, null, ours)).includes('elsewhere'), 'no address in the answer');
+  // the addresses: the app's subscriptions, the page's Instagram conversations (one, the ids and dates only)
+  assert.equal(GP.appSubscriptions('123'), GRAPH + '/123/subscriptions');
+  assert.equal(GP.igConvProbe('111'), GRAPH + '/111/conversations?platform=instagram&fields=id,updated_time&limit=1');
+});

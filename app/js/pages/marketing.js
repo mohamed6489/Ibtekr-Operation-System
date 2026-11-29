@@ -1967,7 +1967,8 @@
   }
   // the settings' steps (2026-11-29-settings-chat.md — the developer's work): the settings page's own lists and popups (its api)
   const SETTINGS_FLOWS = ['integrationAdd', 'integration', 'integrationOff', 'roleAdd', 'access', 'roleDelete', 'alertAdd', 'alertEdit', 'alertDelete',
-    'listAdd', 'list', 'listDelete', 'aiAdd', 'ai', 'aiDelete']; // phase 2 (decisions 8 and 9)
+    'listAdd', 'list', 'listDelete', 'aiAdd', 'ai', 'aiDelete', // phase 2 (decisions 8 and 9)
+    'settingAdd', 'setting', 'settingDelete']; // phase 3 (decisions 13–15): «إعداد» — the rest of the settings
   const QUICK_FLOWS = ['quickAdd', 'quick', 'quickDelete']; // phase 2 (decision 10)
   const setPage = () => { const P = window.IBPages && window.IBPages.all ? window.IBPages.all().settings : null; return (P && P.api) || null; };
   // the alerts' tree read for the chat — once in 10 seconds at most while it is not there; a read that came back with none (a project
@@ -2009,6 +2010,11 @@
       providers: () => { const SP = setPage(); return SP && SP.chatProviders ? SP.chatProviders() : null; },
       routing: () => { const SP = setPage(); return SP && SP.chatRouting ? SP.chatRouting() : null; },
       templates: (T) => { const SP = setPage(); return SP && SP.chatTemplates ? SP.chatTemplates(T) : []; },
+      // phase 3 (decisions 13–15): the rest of the settings — their fields, the lists in them, the data sheets, a said value's check
+      settings: () => { const SP = setPage(); return SP && SP.chatSettings ? SP.chatSettings() : []; },
+      settingItems: (what) => { const SP = setPage(); return SP && SP.chatSettingItems ? SP.chatSettingItems(what) : []; },
+      dataGroups: (what) => { const SP = setPage(); return SP && SP.chatDataGroups ? SP.chatDataGroups(what) : []; },
+      settingCheck: (sec, k, v) => { const SP = setPage(); return SP && SP.settingCheck ? SP.settingCheck(sec, k, v) : ''; },
       keeps: (agent) => { const AS = window.IBAgentsSet; const S0 = window.IBSettings; if (!AS || !AS.KEEP) return [];
         const cur = AS.keepOf ? AS.keepOf((S0 && S0.section ? S0.section('ai') : null) || {}, agent) : 48; return AS.KEEP.filter((x) => x[0] !== cur).map((x) => [String(x[0]), x[1], x[0] === 48 ? 'الافتراضي' : '']); },
       quick: () => { const Q = window.IBQuick; if (!Q) return []; if (Q.loaded && !Q.loaded()) { Q.refresh().then(() => flowSoon()); return null; }
@@ -2050,6 +2056,10 @@
     // phase 2 (decisions 8 and 9): a list's own popup, the AI's
     if (x.kind === 'list') return SP && SP.listAct ? SP.listAct(x.list, x.act, x.item, { name: x.name, base: x.base }) : off;
     if (x.kind === 'ai') return SP && SP.aiAct ? aiOpen(x, SP) : off;
+    // phase 3 (decisions 14–16): a setting's popup, the page's own popup or confirmation, or a link to its page (pressed by the member)
+    if (x.kind === 'setting') { if (!SP || !SP.settingAct) return off; const r = SP.settingAct(x);
+      if (r && typeof r === 'object' && r.page) { pagePopup({ title: r.page.title, text: r.page.text, label: r.page.label || 'روح للصفحة', go: () => SP.openSection(r.page.sec) }); return ''; }
+      return typeof r === 'string' ? r : ''; }
     if (!NS || !NS.locate) return off;
     if (x.kind === 'alertAdd') { const loc = NS.locate(x.sub); if (!loc || !loc.sub || loc.rule) return 'القسم الفرعي ده مش موجود — يمكن اتمسح'; NS.ruleForm(loc.sub, null, redraw, { pre: x.pre }); return ''; }
     if (x.kind === 'alert' || x.kind === 'alertDelete') {

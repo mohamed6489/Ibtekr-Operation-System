@@ -46,3 +46,10 @@ test('the settings\' guides (2026-11-29-settings-chat.md): a platform\'s link, a
     'إزاي أضيف تنبيه': 'add.alert', 'ازاي اعدل تنبيه': 'edit.alert', 'إزاي أمسح تنبيه': 'delete.alert', 'إزاي أضيف موظف': 'add.member' };
   for (const [q, id] of Object.entries(cases)) assert.equal(HT.detect(q), id, q);
 });
+
+test('phase 2 guides (2026-11-29-settings-chat.md): a list, the AI\'s settings, a quick action — a list before an order («حالة جديدة»)', () => {
+  const cases = { 'إزاي أضيف حالة جديدة للأوردرات': 'add.list', 'ازاي اضيف سبب الغاء': 'add.list', 'ازاي اخفي صفحة من المنيو': 'edit.list', 'إزاي أمسح شركة شحن': 'delete.list',
+    'إزاي أعدّل حالة أوردر': 'edit.order', 'ازاي اغير مزود الصور': 'edit.ai', 'إزاي أضيف مساعد': 'add.ai', 'إزاي أرشف مساعد': 'delete.ai',
+    'ازاي اضيف اجراء سريع': 'add.quick', 'ازاي اوقف اجراء سريع': 'edit.quick', 'إزاي أمسح إجراء سريع': 'delete.quick' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(HT.detect(q), id, q);
+});

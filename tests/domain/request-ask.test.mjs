@@ -66,3 +66,15 @@ test('the settings (2026-11-29-settings-chat.md): «ربط منصة» · «دو�
   assert.deepEqual(RQ.preOf('عدّل صلاحيات عضو'), { verb: 'edit', element: 'role' }); // a member's access is the settings', not his data
   assert.deepEqual(RQ.preOf('ضيف موظف'), { verb: 'add', element: 'member' }); // a member himself stays the HR's
 });
+
+test('phase 2 (2026-11-29-settings-chat.md): «قايمة وحالة» · «إعدادات الذكاء الاصطناعي» · «إجراء سريع» — each its steps in the chat', () => {
+  const r = (verb, element) => RQ.route({ verb, element });
+  assert.deepEqual(r('add', 'list'), { flow: 'listAdd' }); assert.deepEqual(r('edit', 'list'), { flow: 'list' }); assert.deepEqual(r('delete', 'list'), { flow: 'listDelete' });
+  assert.deepEqual(r('add', 'ai'), { flow: 'aiAdd' }); assert.deepEqual(r('edit', 'ai'), { flow: 'ai' }); assert.deepEqual(r('delete', 'ai'), { flow: 'aiDelete' });
+  assert.deepEqual(r('add', 'quick'), { flow: 'quickAdd' }); assert.deepEqual(r('edit', 'quick'), { flow: 'quick' }); assert.deepEqual(r('delete', 'quick'), { flow: 'quickDelete' });
+  assert.equal(RQ.label({ verb: 'add', element: 'quick' }), 'إضافة إجراء سريع');
+  assert.deepEqual(RQ.preOf('ضيف حالات الأوردر'), { verb: 'add', element: 'list' }); // a list, not an order
+  assert.deepEqual(RQ.preOf('امسح قاعدة للمساعد'), { verb: 'delete', element: 'ai' });
+  assert.deepEqual(RQ.preOf('عدل الاجراء السريع'), { verb: 'edit', element: 'quick' });
+  assert.deepEqual(RQ.preOf('عدل الاوردر'), { verb: 'edit', element: 'order' }); // an order stays one
+});

@@ -50,7 +50,10 @@
     makerEdit: rq('edit', 'maker'), productEdit: rq('edit', 'product'), trash: rq('delete', 'product'), order: rq('edit', 'order'),
     // the settings (2026-11-29-settings-chat.md)
     integrationAdd: rq('add', 'integration'), integration: rq('edit', 'integration'), integrationOff: rq('delete', 'integration'),
-    roleAdd: rq('add', 'role'), access: rq('edit', 'role'), roleDelete: rq('delete', 'role'), alertAdd: rq('add', 'alert'), alertEdit: rq('edit', 'alert'), alertDelete: rq('delete', 'alert') };
+    roleAdd: rq('add', 'role'), access: rq('edit', 'role'), roleDelete: rq('delete', 'role'), alertAdd: rq('add', 'alert'), alertEdit: rq('edit', 'alert'), alertDelete: rq('delete', 'alert'),
+    // phase 2: «القوائم والحالات», «الذكاء الاصطناعي», «الإجراءات السريعة»
+    listAdd: rq('add', 'list'), list: rq('edit', 'list'), listDelete: rq('delete', 'list'), aiAdd: rq('add', 'ai'), ai: rq('edit', 'ai'), aiDelete: rq('delete', 'ai'),
+    quickAdd: rq('add', 'quick'), quick: rq('edit', 'quick'), quickDelete: rq('delete', 'quick') };
   const fromFlow = (id) => FLOW_ITEM[id] || null;
 
   /** The item as it is kept: known fields only, the states and the items sorted (one report = one key). */

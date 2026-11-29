@@ -25,6 +25,12 @@ const setGroup = async (pg, group) => { await vis(pg.locator('[data-set-jump-to=
 const openSet = async (pg, group, sec) => { await setGroup(pg, group); await setCard(pg, sec).click(); await pg.waitForTimeout(1400); };
 const openRoles = async (pg) => { await openSet(pg, 'الشركة والفريق', 'team'); await tabEl(pg, 'الأدوار والصلاحيات').click(); await pg.waitForTimeout(800); };
 const alertMenu = (pg) => vis(pg.locator('[data-nr-rule] button[aria-label="إجراءات"]'));
+// phase 2: a list of «القوائم والحالات» by its side tab, a row's ⋮ there; «تعليمات الذكاء الاصطناعي» on a tab; the header's «إجراءات سريعة»
+const listTab = async (pg, id) => { await vis(pg.locator('[data-list-tab="' + id + '"]')).click(); await pg.waitForTimeout(700); };
+const listMenu = (pg) => vis(pg.locator('[data-lists] button[aria-label="إجراءات"]'));
+const aiTab = async (pg, name) => { await tabEl(pg, name).click(); await pg.waitForTimeout(1200); };
+const openAiTab = async (pg, name) => { await openSet(pg, 'الربط والأدوات', 'ai'); await aiTab(pg, name); };
+const quickBtn = (pg) => vis(pg.locator('[data-quick]'));
 export const RECIPES = {
   'add.product': [
     { nav: 'المنتجات', hl: (pg) => btn(pg, 'دفعة منتجات جديدة') },
@@ -216,6 +222,44 @@ export const RECIPES = {
   ],
   'delete.alert': [
     { nav: 'الإعدادات', act: async (pg) => { await openSet(pg, 'التشغيل', 'notifications'); await alertMenu(pg).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'حذف') },
+  ],
+  // phase 2 (2026-11-29-settings-chat.md): «القوائم والحالات», «تعليمات الذكاء الاصطناعي», the quick actions
+  'add.list': [
+    { nav: 'الإعدادات', act: (pg) => setGroup(pg, 'التشغيل'), hl: (pg) => setCard(pg, 'lists') },
+    { act: async (pg) => { await openSet(pg, 'التشغيل', 'lists'); await listTab(pg, 'cancel'); }, hl: (pg) => vis(pg.locator('[data-list-tab="cancel"]')) },
+    { act: (pg) => vis(pg.locator('[data-reason-add="cancel"]')).click(), clip: modal },
+  ],
+  'edit.list': [
+    { nav: 'الإعدادات', act: async (pg) => { await openSet(pg, 'التشغيل', 'lists'); await listTab(pg, 'mood'); }, hl: (pg) => vis(pg.locator('[data-list-tab="mood"]')) },
+    { act: async (pg) => { await listMenu(pg).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'تغيير الاسم') },
+    { act: async (pg) => { await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await listTab(pg, 'menu'); }, hl: (pg) => vis(pg.locator('[data-menu-list]')) },
+  ],
+  'delete.list': [
+    { nav: 'الإعدادات', act: async (pg) => { await openSet(pg, 'التشغيل', 'lists'); await listTab(pg, 'shipping'); await listMenu(pg).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'حذف') },
+  ],
+  'add.ai': [
+    { nav: 'الذكاء الاصطناعي', hl: (pg) => vis(pg.locator('[data-ai-add]')) },
+    { nav: 'الإعدادات', act: (pg) => openAiTab(pg, 'المساعدين'), hl: (pg) => vis(pg.locator('[data-kb-add="rules"]')) },
+    { act: (pg) => aiTab(pg, 'الصور'), hl: (pg) => vis(pg.locator('[data-ai-addsec]')) },
+  ],
+  'edit.ai': [
+    { nav: 'الإعدادات', act: (pg) => openAiTab(pg, 'مصادر الذكاء'), hl: (pg) => vis(pg.locator('.prov-grid')), w: 1000, h: 520 },
+    { act: (pg) => aiTab(pg, 'المساعدين'), hl: (pg) => vis(pg.locator('[data-ag-edit]')) },
+  ],
+  'delete.ai': [
+    { nav: 'الإعدادات', act: async (pg) => { await openAiTab(pg, 'المساعدين'); await vis(pg.locator('[data-ag-tab="c_0000000001"]')).click(); await pg.waitForTimeout(900); }, hl: (pg) => btn(pg, 'أرشف') },
+    { hl: (pg) => vis(pg.locator('[data-kb="skills"] button[aria-label^="إجراءات"]')) },
+  ],
+  'add.quick': [
+    { nav: 'الأوردرات', act: async (pg) => { await quickBtn(pg).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'ضيف الصفحة دي') },
+    { act: async (pg) => { await item(pg, 'ضيف الصفحة دي').click(); await pg.waitForTimeout(600); }, clip: modal },
+  ],
+  'edit.quick': [
+    { act: async (pg) => { await quickBtn(pg).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'إدارة الإجراءات السريعة') },
+    { act: async (pg) => { await item(pg, 'إدارة الإجراءات السريعة').click(); await pg.waitForTimeout(1600); await vis(pg.locator('[data-qa-more]')).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'تعديل') },
+  ],
+  'delete.quick': [
+    { act: async (pg) => { await quickBtn(pg).click(); await pg.waitForTimeout(400); await item(pg, 'إدارة الإجراءات السريعة').click(); await pg.waitForTimeout(1600); await vis(pg.locator('[data-qa-more]')).click(); await pg.waitForTimeout(400); }, hl: (pg) => item(pg, 'امسح') },
   ],
 };
 export const NAV = nav; export const TAB = tab;

@@ -158,7 +158,7 @@
         fact('الطلبات بتروح لـ', x.role || 'مدير النظام'), fact('النوع', x.archived ? K.Tag('neutral', 'مؤرشف') : K.Tag('success', x.builtin ? 'من السيستم' : 'مساعد جديد')))),
       x.about ? h('p', { class: 't-small sub ag-about-t' }, x.about) : null],
       [AIP ? Button({ size: 'sm', icon: 'edit', label: 'تعديل', attrs: { 'data-ag-edit': x.id }, onClick: () => AIP.agentForm(x) }) : null,
-        !x.builtin && !x.archived ? Button({ size: 'sm', type: 'text', icon: 'trash', label: 'أرشف', onClick: () => K.confirm({ title: 'تأرشف «' + x.name + '»؟', text: 'هيختفي من «الذكاء الاصطناعي» عند الكل وشاتاته بتفضل.', okType: 'danger', okLabel: 'أرشف', onOk: async () => { const r = await M.agentArchive(x.id, true); K.toast(r.ok ? 'اتأرشف' : r.message, r.ok ? 'success' : 'error'); R(); } }) }) : null,
+        !x.builtin && !x.archived ? Button({ size: 'sm', type: 'text', icon: 'trash', label: 'أرشف', onClick: () => agentArchiveAsk(x) }) : null,
         x.archived ? Button({ size: 'sm', icon: 'undo', label: 'رجّعه', onClick: async () => { const r = await M.agentArchive(x.id, false); K.toast(r.ok ? 'رجع' : r.message, r.ok ? 'success' : 'error'); R(); } }) : null].filter(Boolean),
       { th: false, cols: false, sub: 'بيقرا بصلاحيات اللي بيكلّمه، وبيرد من السيستم الأول — ومابينفّذش حاجة لوحده' });
     const out = [strip, about, AS ? AS.brainCard(x, { live: (p) => provLive('text', p), read: !!LINKS.at, redraw: R }) : null, AS && AS.keepCard ? AS.keepCard(x, { redraw: R }) : null, AS && AS.rulesCard ? AS.rulesCard(x, { redraw: R }) : null, kbAllSec('rules', kbl, live), kbAllSec('skills', kbl, live), AS ? AS.sourcesCard(x, { redraw: R }) : null];
@@ -166,6 +166,9 @@
     if (x.id === 'buyer') out.push(compsSec(), adTagsSec()); // ش44: the competitors and the ad tags
     return out.filter(Boolean);
   }
+  const agentArchiveAsk = (x) => K.confirm({ title: 'تأرشف «' + x.name + '»؟', text: 'هيختفي من «الذكاء الاصطناعي» عند الكل وشاتاته بتفضل.', okType: 'danger', okLabel: 'أرشف',
+    onOk: async () => { const r = await MKA().agentArchive(x.id, true); K.toast(r.ok ? 'اتأرشف' : r.message, r.ok ? 'success' : 'error'); R(); listsLanded(); } });
+  const KBACT = {}; // the rules' and the skills' popups, registered when kbAllSec is drawn (the developer's chat — decision 9)
   // one kind's whole list, grouped by section in order; an item = { section, title, text, agents: [] (= all) }
   function kbAllSec(kind, all, live) {
     const M = MKA(); const [title, one, help] = KB_WORD[kind];
@@ -180,8 +183,9 @@
       fields: (f, e, set) => [h('p', { class: 't-small' }, 'اللي السيستم كاتبه هيرجع بنصه الأصلي — واللي اتمسح منه هيرجع.'), h('label', { class: 'chk-row' }, h('input', { type: 'checkbox', 'data-kb-drop': '', checked: f.drop, onChange: (ev) => set('drop', ev.target.checked) }), ' امسح اللي ضفته أنا كمان')],
       submit: async (f, md) => { md.close(); await reset(null, !!f.drop); } });
     const sections = []; mine.forEach((x) => { if (!sections.includes(x.section)) sections.push(x.section); });
-    const itemForm = (it, sec) => {
-      const cur = it || { section: sec || '', title: '', text: '', agents: st.kbAgent !== 'all' ? [st.kbAgent] : [] };
+    // pre: the developer's chat (2026-11-29-settings-chat.md decision 9) — the title and the assistants it was told, the popup's «ضيف» is the member's
+    const itemForm = (it, sec, pre) => {
+      const p0 = pre || {}; const cur = it || { section: sec || p0.section || '', title: p0.title || '', text: '', agents: Array.isArray(p0.agents) ? p0.agents.slice() : st.kbAgent !== 'all' ? [st.kbAgent] : [] };
       K.form({ title: it ? 'تعديل ' + one : one + ' جديدة', wide: true, submitLabel: it ? 'احفظ' : 'ضيف',
         values: { section: cur.section, title: cur.title, text: cur.text, agents: cur.agents.slice() },
         fields: (f, e, set) => [K.field.text('section', 'القسم', f, e, set, { required: true, placeholder: sections.length ? 'مثلًا: ' + sections.slice(0, 3).join('، ') : (kind === 'rules' ? 'مثلًا: البراند، الممنوعات، الكلام' : 'مثلًا: الريلز، التحليل') }),
@@ -204,6 +208,10 @@
           const L = mine.slice(); if (it) L[L.indexOf(it)] = v; else { const last = L.map((x) => x.section).lastIndexOf(v.section); if (last >= 0) L.splice(last + 1, 0, v); else L.push(v); }
           if (await save(L, it ? 'اتحفظت' : 'اتضافت')) md.close(); } });
     };
+    const kbOf = (id) => mine.find((x) => String(x.id) === String(id));
+    KBACT[kind] = { items: () => mine.map((x) => ({ v: String(x.id), label: x.title, hint: x.section + ' · ' + (x.agents.length ? x.agents.map(nameOf).join(' · ') : 'كل المساعدين') })),
+      add: (pre) => (itemForm(null, null, pre), ''), edit: (id) => (kbOf(id) ? (itemForm(kbOf(id)), '') : (one === 'قاعدة' ? 'القاعدة دي مش موجودة' : 'السكيل ده مش موجود') + ' — يمكن اتمسح'),
+      del: (id) => { const it = kbOf(id); if (!it) return 'مش موجود — يمكن اتمسح'; K.confirm({ title: 'تمسح «' + it.title + '»؟', okType: 'danger', okLabel: 'امسح', onOk: () => save(mine.filter((x) => x !== it), 'اتمسحت') }); return ''; } };
     const cards = sections.map((sec) => { const items = mine.filter((x) => x.section === sec && shows(x)); if (!items.length && st.kbAgent !== 'all') return null;
       return h('div', { class: 'kb-group', 'data-kb-group': kind + ':' + sec },
         h('div', { class: 'kb-group-h' }, h('b', null, sec), h('span', { class: 'cnt' }, K.Num(items.length)),
@@ -1266,11 +1274,11 @@
   // ستايل» and «تغيير الاسم» write on the site (woo-sync style_create / style_update through IBStudio.styleSave); no delete here
   function stylesSec() {
     const S1 = window.IBStudio; const admin = isAdminMe();
-    if (S1 && S1.loadStyles && !stylesAsked) { stylesAsked = true; S1.loadStyles(true).then(() => R()); }
+    if (S1 && S1.loadStyles && !stylesAsked) { stylesAsked = true; S1.loadStyles(true).then(() => { stylesRead = true; R(); listsLanded(); }, () => { stylesRead = true; listsLanded(); }); }
     const list = S1 && S1.siteStyles ? S1.siteStyles() : [];
     const why = (r) => (r.reason === 'push_disabled' || r.result === 'skipped' ? 'الكتابة على الموقع متقفلة' : r.reason === 'forbidden' ? 'الصلاحية دي مش عندك' : r.reason === 'missing' ? 'الستايل ده مش موجود على الموقع' : r.reason === 'conflict' && r.error === 'no_attribute' ? 'الموقع مالوش خاصية Style' : 'في مشكلة في الاتصال — جرّب تاني');
     const bad = (v, need) => (!String(v || '').trim() ? (need ? 'اكتب الاسم' : null) : /[<>%"\\]/.test(v) ? 'من غير رموز' : String(v).trim().length < 2 ? 'حرفين على الأقل' : String(v).trim().length > 40 ? 'لحد 40 حرف' : null);
-    const form = (x) => K.form({ title: x ? 'تغيير اسم «' + (x.ar || x.en) + '»' : 'ستايل جديد على الموقع', values: { en: x ? x.en : '', ar: x ? x.ar : '' },
+    const form = (x, pre) => K.form({ title: x ? 'تغيير اسم «' + (x.ar || x.en) + '»' : 'ستايل جديد على الموقع', values: { en: preLang(pre && pre.name).en || (x ? x.en : ''), ar: preLang(pre && pre.name).ar || (x ? x.ar : '') },
       note: U.InlineNote({ children: x ? 'الاسم بيتغيّر على الموقع نفسه — والمنتجات اللي عليها الستايل بتفضل عليه.' : 'بيتعمل على الموقع بالإنجليزي، والعربي ترجمته — ويظهر في قايمة الستايل في الاستوديو على طول.' }),
       fields: (f, e, set) => [K.field.text('en', 'الاسم بالإنجليزي', f, e, set, { required: true, maxlength: 40 }), K.field.text('ar', 'الاسم بالعربي', f, e, set, { required: true, maxlength: 40 })],
       validate: (f) => { const e = {}; const a = bad(f.en, true); if (a) e.en = a; const b = bad(f.ar, true); if (b) e.ar = b; else if (!/[\u0600-\u06FF]/.test(f.ar)) e.ar = 'اكتبه بالعربي'; return e; },
@@ -1282,13 +1290,16 @@
         if (!r.ok) return K.toast(r.reason === 'conflict' && r.error === 'exists' ? 'فيه ستايل بالاسم ده على الموقع' : (x ? 'الاسم ماتغيّرش — ' : 'الستايل ماتعملش — ') + why(r), 'error');
         LOGV('settings.lists.style', (x ? 'rename #' : 'add #') + r.id);
         K.toast(r.ar === 'failed' ? 'اتحفظ الإنجليزي على الموقع — والعربي ماتحفظش، جرّب تاني' : x ? 'اتغيّر الاسم على الموقع' : 'اتعمل الستايل على الموقع', r.ar === 'failed' ? 'warning' : 'success'); R(); } });
+    const styleOf = (v) => list.find((x) => x.en === v);
+    LACT.styles = { ready: () => stylesRead, items: () => list.map((x) => ({ v: x.en, label: (x.ar || x.en) + (x.ar ? ' · ' + x.en : ''), hint: K.n0(x.count || 0) + ' منتج', acts: x.id ? ['rename'] : [] })),
+      add: (x) => form(null, x), rename: (v, x) => (styleOf(v) && styleOf(v).id ? form(styleOf(v), x) && '' : 'الستايل ده مش موجود على الموقع') };
     const rows = list.map((x) => [h('span', { 'data-style-en': x.en, dir: 'ltr' }, x.en), h('span', { 'data-style-ar': x.en }, x.ar || '—'), K.Num(x.count || 0),
       admin && x.id ? K.RowMenu([{ label: 'تغيير الاسم', icon: 'edit', run: () => form(x) }], 'إجراءات ' + x.en) : null].filter((c) => c !== null));
     return K.Section('ستايلات المنتجات', list.length ? U.Table({ headers: ['بالإنجليزي', 'بالعربي', 'المنتجات'].concat(admin ? [''] : []), rows }) : K.Empty(stylesAsked ? 'مفيش ستايلات على الموقع' : 'بنجيب الستايلات من الموقع…', 'الستايلات هي خاصية «Style» على منتجات الموقع.'),
       admin ? [Button({ label: '+ إضافة ستايل', attrs: { 'data-style-add': '' }, onClick: () => form(null) })] : null,
       { th: false, sub: 'خاصية Style على الموقع — هي اللي بتظهر في الاستوديو، مرتّبة بعدد المنتجات · الستايل اللي يتضاف أو يتمسح من الموقع بيتحدّث هنا لوحده' });
   }
-  let stylesAsked = false;
+  let stylesAsked = false; let stylesRead = false;
   function lists() {
     const L = C.otherLists; const tabs = [{ id: 'order', label: 'حالات الأوردر' }, { id: 'confirm', label: 'حالات التأكيد' }, { id: 'sub', label: 'حالات المنتج' }, { id: 'cancel', label: 'أسباب الإلغاء والمسح' }, { id: 'returns', label: 'أسباب المرتجع' }, { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'categories', label: 'فئات المبتكرين' }, { id: 'stop', label: 'أسباب إيقاف المبتكر' }];
     const out = [K.SubTabs({ items: tabs, active: st.list, onChange: (id) => { st.list = id; R(); }, label: 'القوائم' })];
@@ -2297,6 +2308,141 @@
   }
   function openWoo() { st.integ = 'woo'; st.sec = 'integrations'; if (window.IBPages.current === 'settings') { R(); window.scrollTo(0, 0); } else location.hash = '#settings-integrations'; }
 
+  // ---------- phase 2 (2026-11-29-settings-chat.md decisions 8–11): the lists, the AI and the quick actions from the developer's chat ----------
+  // Each list's section registers its own popups in LACT when it is drawn — the page, or the chat drawing that one section off the page
+  // (a detached element of now); the chat reads its items (null while they load: its step says «بنحمّل…» and is drawn again on
+  // «ib:settings-lists»), then opens the one popup — its button is the member's. Nothing here writes.
+  const LACT = {};
+  function listsLanded() { try { document.dispatchEvent(new Event('ib:settings-lists')); } catch (e) { /* old browser */ } }
+  // a name told in the chat: the popup's English or Arabic box, by its letters
+  const preLang = (name) => { const t = String(name || '').trim(); return !t ? {} : /[؀-ۿ]/.test(t) ? { ar: t } : { en: t }; };
+  // «رجّع الاسم الأصلي» from the chat: its confirmation (the row's menu does it at once)
+  const revertAsk = (shown, orig, run) => K.confirm({ title: 'ترجّع «' + shown + '» لاسمه الأصلي؟', text: 'هيرجع يظهر «' + orig + '» في الصفحات والفلاتر.', okLabel: 'رجّع الاسم', onOk: run });
+  // what each list takes: «+ إضافة» (add), a removal (del) — the fixed ones are renamed only, the side menu has its own acts
+  const LIST_ADD = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses'];
+  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
+  const setReady = () => { const S0 = SETT(); if (S0 && S0.data && S0.data.loaded) return true; if (S0 && S0.ensure) S0.ensure().then(listsLanded, listsLanded); return false; };
+  function chatLists() {
+    if (!isAdminMe()) return []; if (!setReady()) return null;
+    return GROUPS_L.map((g) => ({ id: g[0], name: gName(g), lists: g[3].map((id) => ({ id, label: (LIST_TABS.find((t) => t.id === id) || {}).label || id, count: listCount(id),
+      add: LIST_ADD.includes(id), del: LIST_DEL.includes(id), fixed: !FREE_L.includes(id) })) }));
+  }
+  const itemsAt = {}; // a list's items a moment ago — one draw of the chat asks the same list several times
+  function chatListItems(id) {
+    if (!isAdminMe()) return []; if (!setReady()) return null;
+    if (id === 'categories') { const V = window.IBVendors; if (V && V.state && V.state() !== 'ready') { if (V.state() === 'idle' && V.load) V.load(); return null; } }
+    const memo = itemsAt[id]; if (memo && Date.now() - memo.at < 800) return memo.items;
+    listSec(id); const A = LACT[id]; if (!A) return []; if (A.ready && !A.ready()) return null;
+    const items = A.items(); itemsAt[id] = { at: Date.now(), items }; return items;
+  }
+  function chatListBases(id) { listSec(id); const A = LACT[id]; return A && A.bases ? A.bases() : []; }
+  function listAct(id, act, v, x) {
+    if (!isAdminMe()) return 'الإعدادات للأدمن بس';
+    if (id === '__group') { const g = GROUPS_L.find((y) => y[0] === v); if (!g) return 'القسم ده مش موجود'; renameGroup(g, x && x.name); return ''; }
+    delete itemsAt[id]; listSec(id); const A = LACT[id]; if (!A || typeof A[act] !== 'function') return 'ماقدرتش أفتحه';
+    if (A.ready && !A.ready()) return 'القايمة لسه بتتحمّل — جرّب تاني';
+    if (act !== 'add' && !A.items().some((y) => String(y.v) === String(v) && y.acts.includes(act))) return 'العنصر ده اتغيّر — جرّب تاني';
+    const r = act === 'add' ? A.add(x || {}) : A[act](v, x || {}); return typeof r === 'string' ? r : '';
+  }
+  // the AI: the assistants and their rules and skills (IBMarketing — read once, null until then), the providers (once the links are
+  // read), the routing (the row «ai»), the instructions' templates (the page's draft — a link to their page, which saves by «احفظ»)
+  let agLoading = false;
+  function agentsNow() {
+    const M = MKA(); if (!M || !M.agentsNow) return []; const reg = M.agentsNow(); const kbl = M.kbListNow ? M.kbListNow() : [];
+    if (reg && kbl) return reg;
+    if (!agLoading) { agLoading = true; const done = () => { agLoading = false; listsLanded(); }; Promise.all([M.agents(true), M.kbList ? M.kbList(true) : null]).then(done, done); }
+    return null;
+  }
+  function chatAgents() { if (!isAdminMe()) return []; const reg = agentsNow(); return reg ? reg.map((x) => ({ id: x.id, name: x.name, builtin: !!x.builtin, archived: !!x.archived })) : null; }
+  function chatKb(kind) {
+    if (!isAdminMe() || !KB_WORD[kind]) return []; const reg = agentsNow(); if (!reg) return null;
+    const M = MKA(); kbAllSec(kind, (M.kbListNow && M.kbListNow()) || [], reg.filter((x) => !x.archived)); return KBACT[kind] ? KBACT[kind].items() : [];
+  }
+  function chatProviders() {
+    if (!isAdminMe()) return null; if (!LINKS.at) { if (Date.now() - chatLinksAt > 10000) { chatLinksAt = Date.now(); loadLinks(); } return null; }
+    const AIR = window.IBAIRouting; const ai = SETT().section('ai') || {}; const P = ai.providers && typeof ai.providers === 'object' ? ai.providers : {};
+    return { auto: !AIR || AIR.routingOf(ai).mode === 'auto', kinds: Object.keys(PROV).map((k) => { const d = PROV[k]; const cur = P[k] && typeof P[k] === 'object' ? P[k] : {};
+      return { k, label: d.label, cur: d.options.some(([v]) => v === cur.default) ? cur.default : d.options[0][0], tools: d.tools.map(([t, tl]) => [t, tl, (cur.tools || {})[t] || '']),
+        companies: d.options.map(([v, l]) => ({ id: v, name: l, live: provLive(k, v) })),
+        models: (pv) => (AIR && AIR.CATALOG[k] && AIR.CATALOG[k][pv] ? AIR.CATALOG[k][pv].models.map((m) => [m, AIR.nameOf(m)]) : []) }; }) };
+  }
+  function providerAct(k, tool, v, model) {
+    const d = PROV[k]; if (!d) return 'النوع ده مش موجود'; const tl = tool ? d.tools.find(([t]) => t === tool) : null; if (tool && !tl) return 'الأداة دي مش موجودة';
+    const opt = v ? d.options.find(([x]) => x === v) : null; if (v && !opt) return 'الشركة دي مش متاحة للنوع ده'; if (v && !provLive(k, v)) return 'الشركة دي مش مربوطة — اربطها من «الربط بالمنصات» الأول';
+    if (!v && !tool) return 'اختار الشركة';
+    const AIR = window.IBAIRouting; const S0 = SETT(); const ai = S0.section('ai') || {}; const auto = !AIR || AIR.routingOf(ai).mode === 'auto';
+    const where = d.label + (tl ? ' › ' + tl[1] : ''); const back = 'هيرجع زي اختيار القسم كله.';
+    if (!auto) {
+      if (v && !(AIR.CATALOG[k] && AIR.CATALOG[k][v] && AIR.CATALOG[k][v].models.includes(model))) return 'اختار الموديل';
+      K.confirm({ title: 'مصدر ذكاء «' + where + '»', text: v ? opt[1] + ' — ' + AIR.nameOf(model) + ' — من أول طلب جاي.' : back, okLabel: 'احفظ', onOk: () => AIR.saveField(S0, ai, k, tool || null, v ? { provider: v, model } : null, R) });
+      return '';
+    }
+    K.confirm({ title: 'مصدر ذكاء «' + where + '»', text: v ? opt[1] + ' — السيستم بيختار الموديل المناسب لكل طلب، من أول طلب جاي.' : back, okLabel: 'احفظ',
+      onOk: async () => { const P = ai.providers && typeof ai.providers === 'object' ? JSON.parse(JSON.stringify(ai.providers)) : {}; const cur = P[k] = P[k] && typeof P[k] === 'object' ? P[k] : {};
+        if (tool) { cur.tools = cur.tools && typeof cur.tools === 'object' ? cur.tools : {}; if (v) cur.tools[tool] = v; else delete cur.tools[tool]; } else cur.default = v;
+        const r = await S0.save('ai', { providers: P }); if (!r.ok) return fail(r, 'حفظ مصادر الذكاء');
+        LOGV('settings.ai.providers', Object.keys(P).map((x) => x + '=' + (P[x].default || 'default')).join(' · ')); K.toast('اتحفظ مصدر الذكاء', 'success'); R(); } });
+    return '';
+  }
+  function chatRouting() {
+    const AIR = window.IBAIRouting; if (!AIR || !AIR.KEYS || !isAdminMe()) return null; const ai = SETT().section('ai') || {}; const r = AIR.routingOf(ai);
+    return { mode: r.mode, cmds: AIR.KEYS.map((key) => { const c = AIR.COMMANDS[key]; const own = r.tiers[key]; const sized = AIR.SIZED.includes(key);
+      const levels = AIR.TIERS.filter((t) => !c.min || AIR.TIERS.indexOf(t) >= AIR.TIERS.indexOf(c.min)).map((t) => [t, AIR.TIER[t].label]);
+      return { key, label: c.label, cur: sized && !own ? 'size' : AIR.tierFor(key, own), levels: sized ? [['size', 'حسب حجم الرسالة']].concat(levels) : levels }; }) };
+  }
+  function routingAct(act, key, tier) {
+    const AIR = window.IBAIRouting; if (!AIR || !AIR.saveRouting) return 'مش متاح دلوقتي'; const S0 = SETT(); const r = AIR.routingOf(S0.section('ai') || {});
+    if (act === 'mode') { const on = r.mode !== 'auto';
+      K.confirm({ title: on ? 'تشغّل الاختيار التلقائي للموديل؟' : 'تقفل الاختيار التلقائي للموديل؟', text: on ? 'السيستم هيختار الموديل المناسب لكل أمر — إنت بتختار الشركة بس لكل نوع.' : 'كل نوع هيشتغل على الشركة والموديل اللي تختارهم في «مصادر الذكاء».',
+        okLabel: on ? 'شغّله' : 'اقفله', onOk: () => AIR.saveRouting(S0, { mode: on ? 'auto' : 'single', tiers: r.tiers }, on ? 'auto' : 'by hand', R) });
+      return ''; }
+    if (act !== 'tier') return 'ماقدرتش أفتحه';
+    const c = AIR.COMMANDS[key]; if (!c) return 'الأمر ده مش موجود'; if (r.mode !== 'auto') return 'الاختيار التلقائي مقفول — شغّله الأول';
+    const sized = AIR.SIZED.includes(key); const own = r.tiers[key]; const cur = sized && !own ? 'size' : AIR.tierFor(key, own); if (tier === cur) return 'ده مستواه دلوقتي';
+    const lab = (t) => (t === 'size' ? 'حسب حجم الرسالة' : AIR.TIER[t] ? AIR.TIER[t].label : t); if (tier !== 'size' && !AIR.TIER[tier]) return 'المستوى ده مش موجود';
+    K.confirm({ title: 'مستوى «' + c.label + '»', text: lab(cur) + ' ← ' + lab(tier) + ' — من أول أمر جاي.', okLabel: 'احفظ',
+      onOk: () => { const tiers = Object.assign({}, r.tiers); if (tier === 'size' || (!sized && tier === c.tier)) delete tiers[key]; else tiers[key] = tier; AIR.saveRouting(S0, { mode: r.mode, tiers }, key + '=' + tier, R); } });
+    return '';
+  }
+  const TPL_TABS = { img: 'الصور', vid: 'الفيديو', txt: 'المحتوى' };
+  function chatTemplates(T) { if (!isAdminMe() || !TPL_TABS[T]) return []; const A = S.aiRules = S.aiRules || AI_DEF(); A.sections = A.sections || AI_SECTIONS_DEF(); return (A.sections[T] || []).map((x) => ({ id: x.id, name: x.name })); }
+  // «الإعدادات › الذكاء الاصطناعي» on a tab (an assistant's, a template's) by the member's press in the chat's link popup — and «تعليمات جديدة» there
+  function aiPage(tab, sub, add) {
+    if (!isAdminMe()) return 'الإعدادات للأدمن بس'; st.sec = 'ai'; st.aiTab = tab || 'prov';
+    if (sub && tab === 'agents') st.agTab = sub; else if (sub && TPL_TABS[tab]) { st.aiSub = st.aiSub || {}; st.aiSub[tab] = sub; }
+    if (window.IBPages.current === 'settings') { R(); window.scrollTo(0, 0); } else location.hash = '#settings-ai';
+    if (add && TPL_TABS[tab]) setTimeout(() => { const A = S.aiRules = S.aiRules || AI_DEF(); A.sections = A.sections || AI_SECTIONS_DEF(); addAiSection(A, tab); }, 120);
+    return '';
+  }
+  // the one popup an AI ask opens: the assistant's own popups (the AI page's «مساعد جديد» / «تعديل», kept on the page it is on), the
+  // agents tab's confirmations, its cards' popups (IBAgentsSet), the rules' and skills' (KBACT), the providers' and the routing's
+  function aiAct(x) {
+    if (!isAdminMe()) return 'الإعدادات للأدمن بس';
+    const M = MKA(); const AIP = window.IBPages.all().ai && window.IBPages.all().ai.api; const AS = window.IBAgentsSet;
+    const reg = M && M.agentsNow ? M.agentsNow() : null; const a = x.agent ? (reg || []).find((y) => y.id === x.agent) || null : null;
+    const redraw = () => { if (window.IBPages.current === 'settings') R(); listsLanded(); };
+    const noAgent = 'المساعد ده مش موجود — يمكن اتأرشف'; const noAI = 'صفحة «الذكاء الاصطناعي» مش جاهزة — جرّب تاني';
+    if (x.kind === 'agentAdd') { if (!AIP || !AIP.agentForm) return noAI; AIP.agentForm(null, { pre: { name: x.name || '' }, stay: true }); return ''; }
+    if (x.kind === 'provider') return providerAct(x.section, x.tool || '', x.company || '', x.model || '');
+    if (x.kind === 'routing') return routingAct(x.act, x.cmd, x.tier);
+    if (x.kind === 'kbAdd' || x.kind === 'kbEdit' || x.kind === 'kbDel') {
+      if (chatKb(x.kb) === null || !KBACT[x.kb]) return 'القواعد لسه بتتحمّل — جرّب تاني';
+      if (x.kind === 'kbAdd') return KBACT[x.kb].add({ title: x.title || '', agents: x.agent && x.agent !== 'all' ? [x.agent] : [] });
+      return x.kind === 'kbEdit' ? KBACT[x.kb].edit(x.item) : KBACT[x.kb].del(x.item);
+    }
+    if (!a) return noAgent;
+    if (x.kind === 'agentEdit') { if (!AIP || !AIP.agentForm) return noAI; AIP.agentForm(a, { stay: true }); return ''; }
+    if (x.kind === 'agentArchive') { if (a.builtin) return 'مساعد السيستم مابيتأرشفش'; if (a.archived) return 'المساعد ده متأرشف أصلًا'; agentArchiveAsk(a); return ''; }
+    if (x.kind === 'agentRestore') { if (!a.archived) return 'المساعد ده شغّال أصلًا';
+      K.confirm({ title: 'ترجّع «' + a.name + '»؟', text: 'هيرجع يظهر في «الذكاء الاصطناعي» للي معاهم صلاحيته، بشاتاته.', okLabel: 'رجّعه', onOk: async () => { const r = await M.agentArchive(a.id, false); K.toast(r.ok ? 'رجع' : r.message, r.ok ? 'success' : 'error'); redraw(); } });
+      return ''; }
+    if (!AS) return 'إعدادات المساعدين مش جاهزة — جرّب تاني';
+    if (x.kind === 'keep') return AS.keepAsk(a, Number(x.keep), redraw);
+    if (x.kind === 'autoRule') return AS.ruleOpen(a, redraw);
+    if (x.kind === 'source') return AS.sourceOpen(a, redraw);
+    return 'ماقدرتش أفتحه';
+  }
+
   // ---------- the activity log (decision 18) ----------
   const ACT_PAGES = [['', 'الصفحة: الكل'], ['auth', 'الدخول'], ['dashboard', 'لوحة التحكم'], ['order', 'الأوردرات'], ['vendor', 'المبتكرين'], ['accounts', 'الحسابات'], ['product', 'المنتجات'], ['cs', 'خدمة العملاء'], ['inventory', 'المخزون'], ['ticket', 'طلبات الفريق'], ['hr', 'الموارد البشرية'], ['mkt', 'التسويق'], ['settings', 'الإعدادات'], ['profile', 'ملفي']];
   const AF = () => (st.act = st.act || { actor: '', prefix: '', from: '', to: '', page: 0, rows: null, more: false, loading: false, key: '' });
@@ -2502,20 +2648,25 @@
     const S0 = SETT(); const L = S0 && S0.lists ? S0.lists() : { cancel: [], returns: [] }; const items = L[k] || []; const def = SAVED_LISTS[k];
     const fixed = (x) => def.other && x === 'أخرى'; const editable = () => items.filter((y) => !fixed(y));
     const saveWith = async (next) => { const r = await S0.saveLists({ [k]: next }); if (!r.ok) return fail(r, 'حفظ القايمة'); LOGV('settings.lists.save', k + ' = ' + next.length); K.toast('اتحفظت القايمة', 'success'); R(); };
-    const nameField = (title, v, label) => K.form({ title, values: { v: v || '' }, fields: (f, e, set) => [K.field.text('v', label, f, e, set, { required: true, maxlength: 60 })],
+    // pre: the name the developer's chat was told (2026-11-29-settings-chat.md decision 11) — the popup opens with it, its button is the member's
+    const nameField = (title, v, label, pre) => K.form({ title, values: { v: pre != null && pre !== '' ? pre : v || '' }, fields: (f, e, set) => [K.field.text('v', label, f, e, set, { required: true, maxlength: 60 })],
       validate: (f) => { const e = K.req(f, ['v']); const t = String(f.v || '').trim(); if (!e.v && t !== v && items.includes(t)) e.v = 'موجودة في القايمة'; return e; }, submitLabel: v ? 'حفظ' : 'إضافة',
       submit: (f) => { const t = f.v.trim(); const next = editable(); if (v) next[next.indexOf(v)] = t; else next.push(t); saveWith(next); } });
+    const delAsk = (x) => { if (editable().length < 2) return K.toast('لازم يفضل ' + def.one + ' واحد على الأقل', 'error'); K.confirm({ title: 'حذف «' + x + '»', text: 'مش هيظهر في البوب أبات الجديدة؛ اللي اتسجل بيه قبل كده بيفضل زي ما هو.', okType: 'danger', okLabel: 'حذف', onOk: () => saveWith(editable().filter((y) => y !== x)) }); };
+    const addTitle = def.one === 'شركة' ? 'شركة شحن جديدة' : 'سبب جديد';
+    LACT[k] = { items: () => items.map((x) => ({ v: x, label: x, hint: fixed(x) ? 'ثابت — بيفتح خانة نص' : '', acts: fixed(x) ? [] : ['rename', 'del'] })),
+      add: (x) => nameField(addTitle, '', def.one, x && x.name), rename: (v, x) => nameField('تعديل ' + def.one, v, def.one, x && x.name), del: (v) => delAsk(v) };
     // phase 13 decision 55 (owner 11 Nov — «خلي ترتيب الأعمدة زي ما قلتلك»): the order by dragging the six-dot grip like «تخصيص اللوحة»
     const admin = isAdminMe();
     const rows = items.map((x) => [h('span', { class: 'reason-cell' }, admin ? (!fixed(x) ? K.Grip(x) : h('span', { class: 'dc-grip-sp', 'aria-hidden': 'true' })) : null, h('span', { 'data-reason': x }, x)), fixed(x) ? K.Tag('neutral', 'ثابت — بيفتح خانة نص') : admin ? K.RowMenu([
       { label: 'تعديل', icon: 'sliders', run: () => nameField('تعديل ' + def.one, x, def.one) },
-      { label: 'حذف', icon: 'close', danger: true, run: () => { if (editable().length < 2) return K.toast('لازم يفضل ' + def.one + ' واحد على الأقل', 'error'); K.confirm({ title: 'حذف «' + x + '»', text: 'مش هيظهر في البوب أبات الجديدة؛ اللي اتسجل بيه قبل كده بيفضل زي ما هو.', okType: 'danger', okLabel: 'حذف', onOk: () => saveWith(editable().filter((y) => y !== x)) }); } }]) : null]);
+      { label: 'حذف', icon: 'close', danger: true, run: () => delAsk(x) }]) : null]);
     const table = U.Table({ headers: [def.one === 'شركة' ? 'الشركة' : 'السبب', ''], rows });
     if (admin) {
       table.querySelectorAll('[data-reason]').forEach((el) => { const tr = el.closest('tr'); if (!tr) return; tr.setAttribute('data-reason-row', el.getAttribute('data-reason')); if (fixed(el.getAttribute('data-reason'))) tr.dataset.fixed = '1'; });
       K.sortableRows(table, 'data-reason-row', (ids) => { const next = ids.filter((y) => !fixed(y)); if (next.join('\n') !== editable().join('\n')) saveWith(next); });
     }
-    return K.Section(def.title, table, admin ? [Button({ label: '+ إضافة', attrs: { 'data-reason-add': k }, onClick: () => nameField(def.one === 'شركة' ? 'شركة شحن جديدة' : 'سبب جديد', '', def.one) })] : null, { th: false, sub: def.sub });
+    return K.Section(def.title, table, admin ? [Button({ label: '+ إضافة', attrs: { 'data-reason-add': k }, onClick: () => nameField(addTitle, '', def.one) })] : null, { th: false, sub: def.sub });
   }
   // a status table: the value in the system, the name the pages show, and ⋮ «تغيير الاسم» / «رجّع الاسم الأصلي» (decision 4) — and
   // owner batch 2 decision 22 (0095): every list adds, deletes (an added one nothing uses) and reorders by the grip. An order status
@@ -2524,7 +2675,7 @@
   const STATUS_LISTS = { order: ['حالات الأوردر', 'الحالة المضافة بتتحسب زي الحالة الأساسية اللي اخترتها (الحسابات والتقارير والتأخير والرد الآلي) — والأساسية مابتتمسحش، بيتغيّر اسمها والمقابل على الموقع بس. اسحب من الست نقط عشان ترتّب.'], confirm: ['حالات التأكيد', 'الأساسية بيتغيّر اسمها بس — والمضافة بتتمسح لو مافيش أوردر عليها. اسحب من الست نقط عشان ترتّب.'], sub: ['حالات المنتج', '«مؤكد» بتتحط تلقائي لما الأوردر الرئيسي يتأكد · «جاهز للشحن …» بتطلب بوليصة · «مرتجع …» بيفتح بوب أب بسبب · «ملغي» بتتحط تلقائي لما الأوردر الرئيسي يتلغي أو أوردر المبتكر الفرعي يبقى «ملغي» على الموقع — الأساسية بيتغيّر اسمها بس، والمضافة بتتمسح لو مافيش منتج عليها. اسحب من الست نقط عشان ترتّب.'] };
   const LB0 = (k, v) => { const S0 = SETT(); return S0 && S0.statusLabel ? S0.statusLabel(k, v) : v; };
   let statusRows = null; let statusAsked = false; // status_map as the settings page read it (orderStatuses)
-  const askStatuses = () => { const S0 = SETT(); if (statusAsked || !S0 || !S0.orderStatuses) return; statusAsked = true; S0.orderStatuses().then((r) => { if (r && r.ok) { statusRows = r.rows; R(); } else statusAsked = false; }, () => { statusAsked = false; }); };
+  const askStatuses = () => { const S0 = SETT(); if (statusAsked || !S0 || !S0.orderStatuses) return; statusAsked = true; S0.orderStatuses().then((r) => { if (r && r.ok) { statusRows = r.rows; R(); listsLanded(); } else statusAsked = false; }, () => { statusAsked = false; }); };
   const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
   // what the loaded orders use (the orders page's last 12 months): an added confirmation / product status in use is not deleted
   const usedStatus = (kind, v) => { const O = window.IBOrders && window.IBOrders.data ? window.IBOrders.data() : null; const L = (O && O.orders) || []; return kind === 'confirm' ? L.some((o) => o.cf === v) : L.some((o) => (o.subs || []).some((x) => x.ss === v)); };
@@ -2546,11 +2697,17 @@
       const slugForm = (r) => K.form({ title: 'المقابل على الموقع لـ «' + r.name + '»', values: { slug: r.slug || '' }, note: U.InlineNote({ children: r.base ? 'فاضي = بتتبعت للموقع بمقابل «' + r.base + '». لو كتبت حالة جديدة لازم تكون موجودة على WooCommerce.' : 'الحالة دي أساسية — تغيير مقابلها بيغيّر اللي بيتبعت للموقع وبيتقري منه. لازم الحالة تكون موجودة على WooCommerce.' }),
         fields: (f, e, set) => [K.field.text('slug', 'حالة WooCommerce (slug)', f, e, set, { placeholder: 'follow-up', maxlength: 40 })],
         validate: (f) => { const e = {}; const v = clean(f.slug).toLowerCase(); if (!v && !r.base) e.slug = 'الحالة الأساسية لازم ليها مقابل'; else if (v && !SLUG_RE.test(v)) e.slug = 'حروف إنجليزي صغيرة وأرقام و - بس'; return e; }, submitLabel: 'حفظ', submit: async (f) => done(await S0.orderStatusSlug(r.name, clean(f.slug).toLowerCase()), 'حفظ المقابل') });
-      const addForm = () => K.form({ title: 'حالة أوردر جديدة', values: { name: '', base: '', slug: '' }, note: U.InlineNote({ children: 'الحالة الجديدة بتتحسب زي الحالة الأساسية اللي تختارها — في الحسابات والتقارير والتأخير والرد الآلي. المقابل على الموقع اختياري: فاضي = مقابل الحالة الأساسية.' }),
+      const addForm = (pre) => K.form({ title: 'حالة أوردر جديدة', values: { name: (pre && pre.name) || '', base: pre && BASES.includes(pre.base) ? pre.base : '', slug: '' }, note: U.InlineNote({ children: 'الحالة الجديدة بتتحسب زي الحالة الأساسية اللي تختارها — في الحسابات والتقارير والتأخير والرد الآلي. المقابل على الموقع اختياري: فاضي = مقابل الحالة الأساسية.' }),
         fields: (f, e, set) => [K.field.text('name', 'اسم الحالة', f, e, set, { required: true, maxlength: 30 }), K.field.select('base', 'بتتحسب زي', [{ value: '', label: '— اختار —' }].concat(BASES.map((b) => ({ value: b, label: LB0('order', b) }))), f, e, set), K.field.text('slug', 'المقابل على WooCommerce (اختياري)', f, e, set, { placeholder: 'follow-up', maxlength: 40 })],
         validate: (f) => { const e = {}; const t = clean(f.name); const er = nameErr(t, rows0.map((x) => x.name)); if (er) e.name = er; if (!f.base) e.base = 'اختار الحالة الأساسية'; const sl = clean(f.slug).toLowerCase(); if (sl && !SLUG_RE.test(sl)) e.slug = 'حروف إنجليزي صغيرة وأرقام و - بس'; return e; },
         submitLabel: 'إضافة', submit: async (f) => done(await S0.orderStatusAdd({ name: clean(f.name), base: f.base, slug: clean(f.slug).toLowerCase() }), 'إضافة الحالة') });
       const del = (r) => K.confirm({ title: 'حذف «' + (cur[r.name] || r.name) + '»', text: 'هتختفي من القوايم. لو فيه أوردر عليها مش هتتمسح — غيّر حالة الأوردرات الأول.', okType: 'danger', okLabel: 'حذف', onOk: async () => done(await S0.orderStatusDelete(r.name), 'الحذف') });
+      // the developer's chat (2026-11-29-settings-chat.md decision 11): the same popups — the statuses as read (statusRows), else «بنحمّل…»
+      const rowOf = (v) => rows0.find((x) => x.name === v);
+      LACT.order = { ready: () => !!statusRows, bases: () => BASES.map((b) => [b, LB0('order', b)]),
+        items: () => rows0.map((r) => ({ v: r.name, label: cur[r.name] || r.name, hint: r.base ? 'زي «' + LB0('order', r.base) + '»' : 'أساسية', acts: ['rename', cur[r.name] ? 'revert' : null, statusRows ? 'slug' : null, r.base && statusRows ? 'del' : null].filter(Boolean) })),
+        add: (x) => (statusRows ? addForm(x || {}) && '' : 'الحالات لسه بتتحمّل — جرّب تاني'), rename: (v, x) => rename(v, (x && x.name) || cur[v] || v),
+        revert: (v) => revertAsk(cur[v] || v, v, () => saveLabel(v, '')), slug: (v) => (rowOf(v) ? slugForm(rowOf(v)) && '' : 'الحالة دي مش موجودة'), del: (v) => (rowOf(v) && rowOf(v).base ? del(rowOf(v)) && '' : 'الحالة الأساسية مابتتمسحش') };
       const rows = rows0.map((r) => [h('span', { class: 'reason-cell' }, grip(r.name), h('span', { 'data-status': r.name }, r.name)), h('b', { 'data-status-label': r.name }, cur[r.name] || r.name), r.base ? K.Tag('gold', 'زي «' + LB0('order', r.base) + '»') : K.Tag('neutral', 'أساسية'), h('code', { dir: 'ltr', 'data-status-slug': r.name }, slugOf(r) || '—'), admin ? K.RowMenu(labelItems(r.name).concat([
         statusRows ? { label: 'تغيير المقابل على الموقع', icon: 'link', run: () => slugForm(r) } : null,
         r.base && statusRows ? { label: 'حذف', icon: 'close', danger: true, run: () => del(r) } : null]).filter(Boolean)) : null].filter((c) => c !== null));
@@ -2565,11 +2722,15 @@
     const allAdded = () => ({ confirm: (AD.confirm || []).slice(), sub: (AD.sub || []).slice() });
     const allOrder = () => (S0 && S0.statusList ? { confirm: S0.statusList('confirm'), sub: S0.statusList('sub') } : {});
     const saveWith = async (patch, what) => { const r = await S0.saveLists(patch); if (!r.ok) return fail(r, 'الحفظ'); LOGV('settings.lists.status', kind + ' · ' + what); K.toast('اتحفظ', 'success'); R(); document.dispatchEvent(new Event('ib:settings')); };
-    const addForm = () => K.form({ title: kind === 'confirm' ? 'حالة تأكيد جديدة' : 'حالة منتج جديدة', values: { v: '' }, fields: (f, e, set) => [K.field.text('v', 'اسم الحالة', f, e, set, { required: true, maxlength: 30 })],
+    const addForm = (pre) => K.form({ title: kind === 'confirm' ? 'حالة تأكيد جديدة' : 'حالة منتج جديدة', values: { v: (pre && pre.name) || '' }, fields: (f, e, set) => [K.field.text('v', 'اسم الحالة', f, e, set, { required: true, maxlength: 30 })],
       validate: (f) => { const e = {}; const er = nameErr(clean(f.v), values); if (er) e.v = er; return e; }, submitLabel: 'إضافة',
       submit: (f) => { const a = allAdded(); a[kind] = added.concat([clean(f.v)]); const o = allOrder(); o[kind] = values.concat([clean(f.v)]); return saveWith({ statusAdded: a, statusOrder: o }, 'add'); } });
     const del = (v) => { if (usedStatus(kind, v)) return K.toast('«' + (cur[v] || v) + '» عليها ' + (kind === 'confirm' ? 'أوردرات' : 'منتجات') + ' — غيّرها الأول', 'error');
       K.confirm({ title: 'حذف «' + (cur[v] || v) + '»', text: 'هتختفي من القوايم.', okType: 'danger', okLabel: 'حذف', onOk: () => { const a = allAdded(); a[kind] = added.filter((x) => x !== v); const o = allOrder(); o[kind] = values.filter((x) => x !== v); const lb = JSON.parse(JSON.stringify(labels)); if (lb[kind]) delete lb[kind][v]; return saveWith({ statusAdded: a, statusOrder: o, labels: lb }, 'delete'); } }); };
+    LACT[kind] = { items: () => values.map((v) => { const own = added.includes(v); const used = own && usedStatus(kind, v);
+      return { v, label: cur[v] || v, hint: own ? (used ? 'مضافة — عليها ' + (kind === 'confirm' ? 'أوردرات' : 'منتجات') : 'مضافة') : 'أساسية', acts: ['rename', cur[v] ? 'revert' : null, own && !used ? 'del' : null].filter(Boolean) }; }),
+      add: (x) => (added.length >= max ? 'وصلت لـ ' + max + ' حالة مضافة' : addForm(x) && ''), rename: (v, x) => rename(v, (x && x.name) || cur[v] || v),
+      revert: (v) => revertAsk(cur[v] || v, v, () => saveLabel(v, '')), del: (v) => (added.includes(v) ? del(v) && '' : 'الحالة الأساسية مابتتمسحش') };
     const rows = values.map((v) => { const own = added.includes(v); return [h('span', { class: 'reason-cell' }, grip(v), h('span', { 'data-status': v }, v)), h('b', { 'data-status-label': v }, cur[v] || v), own ? K.Tag('gold', 'مضافة') : K.Tag('neutral', 'أساسية'), admin ? K.RowMenu(labelItems(v).concat([own ? { label: 'حذف', icon: 'close', danger: true, run: () => del(v) } : null]).filter(Boolean)) : null].filter((c) => c !== null); });
     const headers = ['الحالة في السيستم', 'الاسم اللي بيظهر', ''].concat(admin ? [''] : []);
     const table = U.Table({ headers, rows });
@@ -2586,15 +2747,18 @@
     const saveWith = async (patch, what) => { const r = await S0.saveLists(patch); if (!r.ok) return fail(r, 'الحفظ'); LOGV('settings.lists.expense', what); K.toast('اتحفظ', 'success'); R(); document.dispatchEvent(new Event('ib:settings')); };
     const withLabel = (v, shown) => { const next = JSON.parse(JSON.stringify(labels)); next.expense = Object.assign({}, next.expense); if (shown && shown !== v) next.expense[v] = shown; else delete next.expense[v]; return next; };
     const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
-    const rename = (v, shown) => K.form({ title: 'تغيير اسم «' + shown + '»', values: { v: shown }, note: base.includes(v) ? U.InlineNote({ children: 'الاسم اللي بيظهر في الصفحات بس — النوع جوه السيستم والتقارير زي ما هو.' }) : null,
+    const rename = (v, shown, pre) => K.form({ title: 'تغيير اسم «' + shown + '»', values: { v: pre || shown }, note: base.includes(v) ? U.InlineNote({ children: 'الاسم اللي بيظهر في الصفحات بس — النوع جوه السيستم والتقارير زي ما هو.' }) : null,
       fields: (f, e, set) => [K.field.text('v', 'الاسم اللي بيظهر', f, e, set, { required: true, maxlength: 40 })],
       validate: (f) => { const e = K.req(f, ['v']); if (!e.v && /[<>]/.test(f.v)) e.v = 'من غير < أو >'; return e; }, submitLabel: 'حفظ', submit: (f) => saveWith({ labels: withLabel(v, clean(f.v)) }, 'label') });
-    const addKind = () => K.form({ title: 'نوع مصروف جديد', values: { v: '' }, note: U.InlineNote({ children: 'النوع الجديد بيتسجل زي «المصروفات»: التفاصيل إجبارية.' }),
+    const addKind = (pre) => K.form({ title: 'نوع مصروف جديد', values: { v: (pre && pre.name) || '' }, note: U.InlineNote({ children: 'النوع الجديد بيتسجل زي «المصروفات»: التفاصيل إجبارية.' }),
       fields: (f, e, set) => [K.field.text('v', 'اسم النوع', f, e, set, { required: true, maxlength: kmax })],
       validate: (f) => { const e = K.req(f, ['v']); const t = clean(f.v); if (!e.v) { if (t.length < 2) e.v = 'حرفين على الأقل'; else if (/[<>]/.test(t)) e.v = 'من غير < أو >'; else if (base.includes(t) || added.includes(t)) e.v = 'النوع ده موجود'; } return e; },
       submitLabel: 'إضافة', submit: (f) => saveWith({ expenseKinds: added.concat([clean(f.v)]) }, 'add = ' + (added.length + 1)) });
     const removeKind = (v) => K.confirm({ title: 'حذف «' + (cur[v] || v) + '»', text: 'مش هيظهر في بوب أب «إضافة مصروف»؛ المصروفات اللي اتسجلت بيه بتفضل باسمها وبتتحسب في الإجماليات.', okType: 'danger', okLabel: 'حذف',
       onOk: () => saveWith({ expenseKinds: added.filter((x) => x !== v), labels: withLabel(v, '') }, 'remove = ' + (added.length - 1)) });
+    LACT.expenses = { items: () => base.map((v) => [v, false]).concat(added.map((v) => [v, true])).map(([v, own]) => ({ v, label: cur[v] || v, hint: own ? 'مضاف' : 'أساسي', acts: ['rename', cur[v] ? 'revert' : null, own ? 'del' : null].filter(Boolean) })),
+      add: (x) => (added.length >= max ? 'وصلت لـ ' + max + ' نوع مضاف' : addKind(x) && ''), rename: (v, x) => rename(v, cur[v] || v, x && x.name),
+      revert: (v) => revertAsk(cur[v] || v, v, () => saveWith({ labels: withLabel(v, '') }, 'label')), del: (v) => (added.includes(v) ? removeKind(v) && '' : 'النوع الأساسي مابيتمسحش') };
     const row = (v, own) => [h('span', { 'data-expense-kind': v }, v), h('b', { 'data-expense-label': v }, cur[v] || v), own ? K.Tag('gold', 'مضاف') : K.Tag('neutral', 'أساسي'), admin ? K.RowMenu([
       { label: 'تغيير الاسم', icon: 'sliders', run: () => rename(v, cur[v] || v) },
       cur[v] ? { label: 'رجّع الاسم الأصلي', icon: 'refresh', run: () => saveWith({ labels: withLabel(v, '') }, 'label') } : null,
@@ -2628,10 +2792,13 @@
     const values = (S0 && S0.STATUS_KINDS && S0.STATUS_KINDS[kind]) || []; const base = (v) => (DEF_SHOWN[kind] || {})[v] || v;
     const saveLabel = async (v, shown) => { const next = JSON.parse(JSON.stringify(labels)); next[kind] = Object.assign({}, next[kind]); if (shown && shown !== base(v)) next[kind][v] = shown; else delete next[kind][v];
       const r = await S0.saveLists({ labels: next }); if (!r.ok) return fail(r, 'حفظ الاسم'); LOGV('settings.lists.label', kind); K.toast('اتحفظ الاسم', 'success'); R(); document.dispatchEvent(new Event('ib:settings')); };
+    const renameForm = (v, shown, pre) => K.form({ title: 'تغيير اسم «' + shown + '»', values: { v: pre || shown }, note: U.InlineNote({ children: 'الاسم اللي بيظهر في الصفحات والفلاتر بس — القيمة نفسها جوه السيستم والتقارير زي ما هي.' }),
+      fields: (f, e, set) => [K.field.text('v', 'الاسم اللي بيظهر', f, e, set, { required: true, maxlength: 40 })], validate: (f) => { const e = K.req(f, ['v']); if (!e.v && /[<>]/.test(f.v)) e.v = 'من غير < أو >'; return e; },
+      submitLabel: 'حفظ', submit: (f) => saveLabel(v, String(f.v).replace(/\s+/g, ' ').trim()) });
+    LACT[kind] = { items: () => values.map((v) => ({ v, label: cur[v] || base(v), hint: cur[v] ? 'الأصلي: ' + base(v) : '', acts: ['rename', cur[v] ? 'revert' : null].filter(Boolean) })),
+      rename: (v, x) => renameForm(v, cur[v] || base(v), x && x.name), revert: (v) => revertAsk(cur[v] || base(v), base(v), () => saveLabel(v, '')) };
     const rows = values.map((v) => { const shown = cur[v] || base(v); return [h('span', { 'data-fixed-value': kind + ':' + v }, base(v)), h('b', { 'data-fixed-label': kind + ':' + v }, shown), admin ? K.RowMenu([
-      { label: 'تغيير الاسم', icon: 'sliders', run: () => K.form({ title: 'تغيير اسم «' + shown + '»', values: { v: shown }, note: U.InlineNote({ children: 'الاسم اللي بيظهر في الصفحات والفلاتر بس — القيمة نفسها جوه السيستم والتقارير زي ما هي.' }),
-        fields: (f, e, set) => [K.field.text('v', 'الاسم اللي بيظهر', f, e, set, { required: true, maxlength: 40 })], validate: (f) => { const e = K.req(f, ['v']); if (!e.v && /[<>]/.test(f.v)) e.v = 'من غير < أو >'; return e; },
-        submitLabel: 'حفظ', submit: (f) => saveLabel(v, String(f.v).replace(/\s+/g, ' ').trim()) }) },
+      { label: 'تغيير الاسم', icon: 'sliders', run: () => renameForm(v, shown) },
       cur[v] ? { label: 'رجّع الاسم الأصلي', icon: 'refresh', run: () => saveLabel(v, '') } : null].filter(Boolean)) : null].filter((c) => c !== null); });
     const [title, sub] = FIXED_LISTS[kind];
     return K.Section(title, U.Table({ headers: ['القيمة جوه السيستم', 'الاسم اللي بيظهر'].concat(admin ? [''] : []), rows }), null, { th: false, sub });
@@ -2642,13 +2809,17 @@
     const saved = S0 && S0.materials ? S0.materials() : null; const items = (saved || (FL && (FL.BASE_MATERIALS || FL.MATERIALS)) || []).map((x) => [x[0], x[1]]);
     const put = async (next, msg) => { const r = await S0.saveLists({ materials: next }); if (!r.ok) return fail(r, 'حفظ الخامات'); LOGV('settings.lists.save', 'materials = ' + next.length); K.toast(msg || 'اتحفظت الخامات', 'success'); R(); document.dispatchEvent(new Event('ib:settings')); };
     const bad = /[<>"'&]/;
-    const form = (x) => K.form({ title: x ? 'تعديل «' + x[1] + '»' : 'خامة جديدة', values: { en: x ? x[0] : '', ar: x ? x[1] : '' },
+    const form = (x, pre) => { const p0 = preLang(pre && pre.name); return K.form({ title: x ? 'تعديل «' + x[1] + '»' : 'خامة جديدة', values: { en: p0.en || (x ? x[0] : ''), ar: p0.ar || (x ? x[1] : '') },
       fields: (f, e, set) => [K.field.text('en', 'بالإنجليزي (على الموقع)', f, e, set, { required: true, maxlength: 40 }), K.field.text('ar', 'بالعربي', f, e, set, { required: true, maxlength: 40 })],
       validate: (f) => { const e = K.req(f, ['en', 'ar']); if (!e.en && bad.test(f.en)) e.en = 'من غير رموز < > " & \''; if (!e.ar && bad.test(f.ar)) e.ar = 'من غير رموز < > " & \'';
         if (!e.en && items.some((y) => y[0].toLowerCase() === String(f.en).trim().toLowerCase() && (!x || y[0] !== x[0]))) e.en = 'موجودة'; return e; },
-      submitLabel: x ? 'حفظ' : 'إضافة', submit: (f) => { const v = [String(f.en).trim(), String(f.ar).trim()]; const next = items.slice(); if (x) next[next.findIndex((y) => y[0] === x[0])] = v; else next.push(v); put(next); } });
+      submitLabel: x ? 'حفظ' : 'إضافة', submit: (f) => { const v = [String(f.en).trim(), String(f.ar).trim()]; const next = items.slice(); if (x) next[next.findIndex((y) => y[0] === x[0])] = v; else next.push(v); put(next); } }); };
+    const delAsk = (x) => { if (items.length < 2) return K.toast('لازم تفضل خامة واحدة على الأقل', 'error'); K.confirm({ title: 'حذف «' + x[1] + '»', text: 'مش هتظهر في الاستوديو تاني؛ المنتجات اللي عليها بتفضل زي ما هي.', okType: 'danger', okLabel: 'حذف', onOk: () => put(items.filter((y) => y[0] !== x[0]), 'اتشالت الخامة') }); };
+    const itemOf = (v) => items.find((y) => y[0] === v);
+    LACT.materials = { items: () => items.map((x) => ({ v: x[0], label: x[1] + ' · ' + x[0], hint: '', acts: ['rename'].concat(items.length > 1 ? ['del'] : []) })),
+      add: (x) => form(null, x), rename: (v, x) => (itemOf(v) ? form(itemOf(v), x) && '' : 'الخامة دي مش موجودة'), del: (v) => (itemOf(v) ? delAsk(itemOf(v)) && '' : 'الخامة دي مش موجودة') };
     const rows = items.map((x) => [h('span', { 'data-material': x[0] }, x[0]), x[1], admin ? K.RowMenu([{ label: 'تعديل', icon: 'sliders', run: () => form(x) },
-      { label: 'حذف', icon: 'close', danger: true, run: () => { if (items.length < 2) return K.toast('لازم تفضل خامة واحدة على الأقل', 'error'); K.confirm({ title: 'حذف «' + x[1] + '»', text: 'مش هتظهر في الاستوديو تاني؛ المنتجات اللي عليها بتفضل زي ما هي.', okType: 'danger', okLabel: 'حذف', onOk: () => put(items.filter((y) => y[0] !== x[0]), 'اتشالت الخامة') }); } }]) : null].filter((c) => c !== null));
+      { label: 'حذف', icon: 'close', danger: true, run: () => delAsk(x) }]) : null].filter((c) => c !== null));
     return K.Section('الخامات', U.Table({ headers: ['بالإنجليزي', 'بالعربي'].concat(admin ? [''] : []), rows }), admin ? [Button({ label: '+ إضافة', attrs: { 'data-material-add': '' }, onClick: () => form(null) })] : null,
       { th: false, sub: 'خامات المنتجات في الاستوديو (دروب داون «الخامة» باللغتين)' });
   }
@@ -2657,10 +2828,14 @@
     const base = { urgent: 'عاجل', high: 'عالي', normal: 'عادي', low: 'منخفض' }; const codes = (S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.priority) || Object.keys(base);
     const saveLabel = async (v, shown) => { const next = JSON.parse(JSON.stringify(labels)); next.priority = Object.assign({}, next.priority); if (shown && shown !== base[v]) next.priority[v] = shown; else delete next.priority[v];
       const r = await S0.saveLists({ labels: next }); if (!r.ok) return fail(r, 'حفظ الاسم'); LOGV('settings.lists.label', 'priority'); K.toast('اتحفظ الاسم', 'success'); R(); document.dispatchEvent(new Event('ib:settings')); };
-    const rows = codes.map((v) => { const shown = cur[v] || base[v] || v; return [h('span', { 'data-priority': v }, base[v] || v), h('b', { 'data-priority-label': v }, shown), admin ? K.RowMenu([
-      { label: 'تغيير الاسم', icon: 'sliders', run: () => K.form({ title: 'تغيير اسم «' + shown + '»', values: { v: shown }, note: U.InlineNote({ children: 'الاسم اللي بيظهر في الطلبات والفلاتر والتقارير بس — المستوى نفسه وترتيبه زي ما هو.' }),
-        fields: (f, e, set) => [K.field.text('v', 'الاسم اللي بيظهر', f, e, set, { required: true, maxlength: 40 })], validate: (f) => { const e = K.req(f, ['v']); if (!e.v && /[<>]/.test(f.v)) e.v = 'من غير < أو >'; return e; },
-        submitLabel: 'حفظ', submit: (f) => saveLabel(v, String(f.v).replace(/\s+/g, ' ').trim()) }) },
+    const renameForm = (v, shown, pre) => K.form({ title: 'تغيير اسم «' + shown + '»', values: { v: pre || shown }, note: U.InlineNote({ children: 'الاسم اللي بيظهر في الطلبات والفلاتر والتقارير بس — المستوى نفسه وترتيبه زي ما هو.' }),
+      fields: (f, e, set) => [K.field.text('v', 'الاسم اللي بيظهر', f, e, set, { required: true, maxlength: 40 })], validate: (f) => { const e = K.req(f, ['v']); if (!e.v && /[<>]/.test(f.v)) e.v = 'من غير < أو >'; return e; },
+      submitLabel: 'حفظ', submit: (f) => saveLabel(v, String(f.v).replace(/\s+/g, ' ').trim()) });
+    const shownOf = (v) => cur[v] || base[v] || v;
+    LACT.priorities = { items: () => codes.map((v) => ({ v, label: shownOf(v), hint: cur[v] ? 'الأصلي: ' + (base[v] || v) : '', acts: ['rename', cur[v] ? 'revert' : null].filter(Boolean) })),
+      rename: (v, x) => renameForm(v, shownOf(v), x && x.name), revert: (v) => revertAsk(shownOf(v), base[v] || v, () => saveLabel(v, '')) };
+    const rows = codes.map((v) => { const shown = shownOf(v); return [h('span', { 'data-priority': v }, base[v] || v), h('b', { 'data-priority-label': v }, shown), admin ? K.RowMenu([
+      { label: 'تغيير الاسم', icon: 'sliders', run: () => renameForm(v, shown) },
       cur[v] ? { label: 'رجّع الاسم الأصلي', icon: 'refresh', run: () => saveLabel(v, '') } : null].filter(Boolean)) : null].filter((c) => c !== null); });
     return K.Section('الأولويات', U.Table({ headers: ['المستوى', 'الاسم اللي بيظهر'].concat(admin ? [''] : []), rows }), null, { th: false, sub: 'بالترتيب من الأعلى — العاجل ليه كارت ومؤشرات في «طلبات الفريق»' });
   }
@@ -2681,6 +2856,21 @@
       S0.MENU_ICONS.map((ic) => h('button', { type: 'button', class: 'mn-ico' + (ic === x.icon ? ' on' : ''), role: 'option', 'aria-selected': String(ic === x.icon), 'aria-label': ic, title: ic, 'data-menu-icon': ic,
         onClick: () => { m.close(); if (ic !== x.icon) change(x.page, { icon: ic }, x.base.label + ' · أيقونة', 'اتغيّرت الأيقونة'); } }, Icon(ic)))),
       x.icon !== x.base.icon ? h('div', { class: 'acts-inline start' }, Button({ type: 'text', size: 'sm', label: 'رجّع أيقونتها الأصلية', attrs: { 'data-menu-icon-reset': '' }, onClick: () => { m.close(); change(x.page, { icon: x.base.icon }, x.base.label + ' · أيقونة', 'رجعت الأيقونة الأصلية'); } })) : null] }); };
+    // the developer's chat (2026-11-29-settings-chat.md decision 8): the name in a small popup, the hiding / showing and «رجّعها زي الأصل»
+    // by a confirmation, the icon by its own popup — each saved as the row saves it (change → IBSettings.saveMenu)
+    const labelForm = (x, pre) => K.form({ title: 'اسم «' + x.base.label + '» في القائمة', values: { v: pre || x.label }, note: U.InlineNote({ children: 'بيتغيّر في القائمة الجانبية عند الكل — الصفحة ولينكها وصلاحياتها زي ما هي.' }),
+      fields: (f, e, set) => [K.field.text('v', 'الاسم في القائمة', f, e, set, { required: true, maxlength: S0.MENU_LABEL_MAX || 30 })],
+      validate: (f) => { const e = K.req(f, ['v']); if (!e.v && String(f.v).trim().length < 2) e.v = 'حرفين على الأقل'; return e; },
+      submitLabel: 'حفظ', submit: (f) => { const v = String(f.v).trim(); if (v !== x.label) change(x.page, { label: v }, x.base.label + ' · اسم', 'اتغيّر الاسم'); } });
+    const visAsk = (x, show) => K.confirm({ title: show ? 'ترجّع «' + x.label + '» في القائمة؟' : 'تخفي «' + x.label + '» من القائمة؟', text: show ? 'هترجع تظهر في القائمة الجانبية عند الكل.' : 'هتختفي من القائمة الجانبية عند الكل — الصفحة ولينكها وصلاحياتها زي ما هي.',
+      okLabel: show ? 'رجّعها' : 'اخفيها', onOk: () => change(x.page, { hidden: !show }, x.base.label + (show ? ' · ظاهرة' : ' · مخفية'), show ? 'رجعت في القائمة' : 'اتخفت من القائمة') });
+    const resetAsk = (x) => K.confirm({ title: 'ترجّع «' + x.label + '» زي الأصل؟', text: 'الاسم «' + x.base.label + '» والأيقونة الأصلية، وترجع تظهر في القائمة.', okLabel: 'رجّع',
+      onOk: () => change(x.page, { label: x.base.label, icon: x.base.icon, hidden: false }, x.base.label + ' · الأصلي', 'رجعت زي الأصل') });
+    const pageOf = (v) => items.find((x) => x.page === v); const gone = 'الصفحة دي مش في القائمة';
+    LACT.menu = { items: () => items.map((x) => { const locked = (S0.MENU_LOCKED || []).includes(x.page); const edited = x.label !== x.base.label || x.icon !== x.base.icon || x.hidden;
+      return { v: x.page, label: x.label, hint: x.hidden ? 'مخفية' : x.label !== x.base.label ? 'الأصلي: ' + x.base.label : '', acts: ['label', 'icon', locked ? null : x.hidden ? 'show' : 'hide', edited ? 'reset' : null].filter(Boolean) }; }),
+      label: (v, x) => (pageOf(v) ? labelForm(pageOf(v), x && x.name) && '' : gone), icon: (v) => (pageOf(v) ? pickIcon(pageOf(v)) && '' : gone),
+      hide: (v) => (pageOf(v) ? visAsk(pageOf(v), false) && '' : gone), show: (v) => (pageOf(v) ? visAsk(pageOf(v), true) && '' : gone), reset: (v) => (pageOf(v) ? resetAsk(pageOf(v)) && '' : gone) };
     const row = (x) => {
       const locked = (S0.MENU_LOCKED || []).includes(x.page);
       const name = h('input', { class: 'input', type: 'text', id: 'mn-l-' + x.page, maxlength: String(S0.MENU_LABEL_MAX || 30), value: x.label, placeholder: x.base.label, 'aria-label': 'اسم «' + x.base.label + '» في القائمة', disabled: !admin, 'data-menu-label': x.page,
@@ -2711,7 +2901,7 @@
     const why = (r) => (r.reason === 'push_disabled' || r.result === 'skipped' ? 'الكتابة على الموقع متقفلة' : r.reason === 'forbidden' ? 'الصلاحية دي مش عندك' : r.reason === 'missing' ? 'القسم ده مش موجود على الموقع' : 'في مشكلة في الاتصال — جرّب تاني');
     const done = async (msg) => { K.toast(msg, 'success'); try { if (V && V.load) await V.load(); } catch (e) { /* the list refreshes with the next load */ } R(); };
     const nameErr = (v, need) => (!String(v || '').trim() ? (need ? 'اكتب الاسم' : null) : /[<>%]/.test(v) ? 'من غير < > %' : String(v).trim().length > 80 ? 'لحد 80 حرف' : null);
-    const form = (c) => K.form({ title: c ? 'تغيير اسم «' + c.name + '»' : 'فئة جديدة (قسم رئيسي على الموقع)', values: { en: c ? c.name : '', ar: '' },
+    const form = (c, pre) => K.form({ title: c ? 'تغيير اسم «' + c.name + '»' : 'فئة جديدة (قسم رئيسي على الموقع)', values: { en: preLang(pre && pre.name).en || (c ? c.name : ''), ar: preLang(pre && pre.name).ar || '' },
       note: U.InlineNote({ children: c ? 'الاسم بيتغيّر على الموقع نفسه (القسم وترجمته العربي لو مربوطة) — والمبتكرين اللي مختارينها بيفضلوا عليها.' : 'بيتعمل قسم رئيسي على الموقع بترجمته العربي، ويظهر في «الفئة الأساسية» للمبتكرين وفي «المنتجات › الأقسام».' }),
       fields: (f, e, set) => [K.field.text('en', 'الاسم بالإنجليزي (على الموقع)', f, e, set, { required: true, maxlength: 80 }), K.field.text('ar', c ? 'الاسم بالعربي (سيبه فاضي لو مش هيتغيّر)' : 'الاسم بالعربي', f, e, set, { maxlength: 80 })],
       validate: (f) => { const e = {}; const a = nameErr(f.en, true); if (a) e.en = a; const b = nameErr(f.ar, false); if (b) e.ar = b; if (!e.en && !c && list.some((x) => x.name.trim().toLowerCase() === String(f.en).trim().toLowerCase())) e.en = 'الفئة دي موجودة'; return e; },
@@ -2725,68 +2915,70 @@
         if (r.ok) { LOGV('settings.lists.category', 'delete #' + c.id); return done('اتحذفت الفئة من الموقع'); }
         if (r.reason === 'conflict') { const k = r.count != null ? K.n0(r.count) + ' ' : ''; return K.toast('ماتحذفتش — ' + (r.error === 'has_children' ? 'تحتها ' + k + 'قسم فرعي' : r.error === 'has_makers' ? 'فئة أساسية لـ ' + k + 'مبتكر — شيلها من بياناتهم الأول' : 'فيها ' + k + 'منتج على الموقع — انقلهم الأول'), 'error'); }
         K.toast('ماتحذفتش — ' + why(r), 'error'); } });
+    const catOf = (v) => list.find((c) => String(c.id) === String(v));
+    LACT.categories = { ready: () => !!list.length, items: () => list.map((c) => ({ v: String(c.id), label: c.name, hint: K.n0(count(c.id)) + ' مبتكر', acts: ['rename', 'del'] })),
+      add: (x) => form(null, x), rename: (v, x) => (catOf(v) ? form(catOf(v), x) && '' : 'الفئة دي مش موجودة'), del: (v) => (catOf(v) ? remove(catOf(v)) && '' : 'الفئة دي مش موجودة') };
     const rows = list.map((c) => [h('span', { 'data-maker-cat': String(c.id) }, c.name), K.Num(count(c.id)), admin ? K.RowMenu([{ label: 'تغيير الاسم', icon: 'sliders', run: () => form(c) }, { label: 'حذف', icon: 'close', danger: true, run: () => remove(c) }]) : null].filter((x) => x !== null));
     return K.Section('فئات المبتكرين', list.length ? U.Table({ headers: ['الفئة (قسم رئيسي على الموقع)', 'المبتكرين'].concat(admin ? [''] : []), rows }) : K.Empty('أقسام الموقع لسه ماتزامنتش', 'الأقسام بتيجي مع مزامنة المنتجات.'),
       admin ? [Button({ label: '+ إضافة فئة', attrs: { 'data-maker-cat-add': '' }, onClick: () => form(null) })] : null,
       { th: false, sub: 'أقسام الموقع الرئيسية — «الفئة الأساسية» في ملف المبتكر، وبتتعدّل كمان من «المنتجات › الأقسام»' });
   }
-  function lists() {
-    const L = C.otherLists;
-    // settings-lists-2 (Safwat 28 Nov — «كل حالات او قوائم السيستم يكون ليها مكان في الاعدادات … اعيد تصميم الواجهة بشكل احترافي و منظم يسهل
-    // علي المستخدم التفرقة بين الاقسام و يكون ترتيبهم منطقي و في امكانية لتعديل اسم القسم الرئيسي»; decisions 1–3): every list of the
-    // system, grouped by the department it belongs to, in the side menu's order; each group with its icon and its name the admin renames
-    // (lists.groups — the pencil beside it); each list says whether it is fixed (renamed only) or free (added and deleted)
-    const tabs = [{ id: 'order', label: 'حالات الأوردر' }, { id: 'confirm', label: 'حالات التأكيد' }, { id: 'sub', label: 'حالات المنتج' }, { id: 'cancel', label: 'أسباب الإلغاء والمسح' }, { id: 'returns', label: 'أسباب المرتجع' }, { id: 'shipping', label: 'شركات الشحن' },
+  const FREE_L = ['cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses', 'order', 'confirm', 'sub', 'menu'];
+  function listCount(id) { const S0 = SETT(); const LL = (S0 && S0.lists ? S0.lists() : {}) || {}; const L = C.otherLists; try {
+    if (id === 'order') { askStatuses(); return statusRows ? statusRows.length : null; }
+    if (id === 'confirm' || id === 'sub') return S0 && S0.statusList ? S0.statusList(id).length : null;
+    if (SAVED_LISTS[id]) return Array.isArray(LL[id]) ? LL[id].length : (L[id] || []).length;
+    if (FIXED_LISTS[id]) return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS[id]) || []).length;
+    if (id === 'materials') { const m = S0 && S0.materials ? S0.materials() : null; return (m || (window.IbtekrFlow && window.IbtekrFlow.MATERIALS) || []).length; }
+    if (id === 'expenses') return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.expense) || []).length + (LL.expenseKinds || []).length;
+    if (id === 'priorities') return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.priority) || ['urgent', 'high', 'normal', 'low']).length;
+    if (id === 'categories') return mainCatNames().length;
+    if (id === 'styles') return window.IBStudio && window.IBStudio.siteStyles ? (window.IBStudio.siteStyles().length || null) : null;
+    if (id === 'menu') return window.IBNav ? window.IBNav.base().length : null;
+  } catch (e) { /* not loaded yet */ } return null; }
+  // one list's section (its table and its popups — LACT below) by its id
+  const listSec = (id) => (STATUS_LISTS[id] ? statusSec(id) : SAVED_LISTS[id] ? reasonsSec(id) : FIXED_LISTS[id] ? labelSec(id) : id === 'materials' ? materialsSec() : id === 'expenses' ? expensesSec()
+    : id === 'priorities' ? prioritySec() : id === 'categories' ? makerCatsSec() : id === 'styles' ? stylesSec() : id === 'menu' ? menuSec() : null);
+  // the lists of «القوائم والحالات» by department (settings-lists-2 decisions 1–3) — read by the lists page and by the developer's chat
+  // (2026-11-29-settings-chat.md decision 8: its steps are the same groups and lists, a test compares them)
+  const LIST_TABS = [{ id: 'order', label: 'حالات الأوردر' }, { id: 'confirm', label: 'حالات التأكيد' }, { id: 'sub', label: 'حالات المنتج' }, { id: 'cancel', label: 'أسباب الإلغاء والمسح' }, { id: 'returns', label: 'أسباب المرتجع' }, { id: 'shipping', label: 'شركات الشحن' },
       { id: 'maker', label: 'حالات المبتكر' }, { id: 'stop', label: 'أسباب إيقاف المبتكر' }, { id: 'categories', label: 'فئات المبتكرين' },
       { id: 'styles', label: 'ستايلات المنتجات' }, { id: 'materials', label: 'الخامات' },
       { id: 'lot', label: 'حالات القطعة' }, { id: 'lotReason', label: 'أسباب دخول المخزن' }, { id: 'retCond', label: 'نتيجة فحص المرتجع' }, { id: 'invRemove', label: 'أسباب «شيل من المخزن»' },
       { id: 'mood', label: 'حالة العميل' }, { id: 'conv', label: 'حالات المحادثة' }, { id: 'csTags', label: 'تاجز العملاء' },
       { id: 'ticket', label: 'حالات الطلب' }, { id: 'ticketType', label: 'أنواع الطلب' }, { id: 'priorities', label: 'الأولويات' }, { id: 'tkCustomer', label: 'أسباب مشكلة العميل' }, { id: 'tkVendor', label: 'أسباب مشكلة المبتكر' }, { id: 'tkOutcome', label: 'نتيجة إقفال الطلب' },
       { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'post', label: 'حالات البوست' }, { id: 'menu', label: 'القائمة الجانبية' }];
-    const cur = tabs.some((t) => t.id === st.list) ? st.list : 'order';
-    const S0 = SETT(); const LL = (S0 && S0.lists ? S0.lists() : {}) || {};
-    const FREE = ['cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses', 'order', 'confirm', 'sub', 'menu'];
-    const countOf = (id) => { try {
-      if (id === 'order') { askStatuses(); return statusRows ? statusRows.length : null; }
-      if (id === 'confirm' || id === 'sub') return S0 && S0.statusList ? S0.statusList(id).length : null;
-      if (SAVED_LISTS[id]) return Array.isArray(LL[id]) ? LL[id].length : (L[id] || []).length;
-      if (FIXED_LISTS[id]) return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS[id]) || []).length;
-      if (id === 'materials') { const m = S0 && S0.materials ? S0.materials() : null; return (m || (window.IbtekrFlow && window.IbtekrFlow.MATERIALS) || []).length; }
-      if (id === 'expenses') return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.expense) || []).length + (LL.expenseKinds || []).length;
-      if (id === 'priorities') return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.priority) || ['urgent', 'high', 'normal', 'low']).length;
-      if (id === 'categories') return mainCatNames().length;
-      if (id === 'styles') return window.IBStudio && window.IBStudio.siteStyles ? (window.IBStudio.siteStyles().length || null) : null;
-      if (id === 'menu') return window.IBNav ? window.IBNav.base().length : null;
-    } catch (e) { /* not loaded yet */ } return null; };
-    const GROUPS_L = [['orders', 'الأوردرات', 'box', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping']], ['makers', 'المبتكرين', 'users', ['maker', 'stop', 'categories']],
+  const GROUPS_L = [['orders', 'الأوردرات', 'box', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping']], ['makers', 'المبتكرين', 'users', ['maker', 'stop', 'categories']],
       ['products', 'المنتجات', 'package', ['styles', 'materials']], ['inventory', 'المخزن', 'tag', ['lot', 'lotReason', 'retCond', 'invRemove']],
       ['cs', 'خدمة العملاء', 'headset', ['mood', 'conv', 'csTags']], ['tickets', 'طلبات الفريق', 'ticket', ['ticket', 'ticketType', 'priorities', 'tkCustomer', 'tkVendor', 'tkOutcome']],
       ['accounts', 'الحسابات', 'wallet', ['expenses']], ['marketing', 'التسويق', 'megaphone', ['post']], ['system', 'شكل السيستم', 'gear', ['menu']]];
-    const gName = (g) => (S0 && S0.groupName ? S0.groupName(g[0], g[1]) : g[1]);
-    const admin = isAdminMe();
-    const renameGroup = (g) => K.form({ title: 'تغيير اسم «' + gName(g) + '»', values: { v: gName(g) }, note: U.InlineNote({ children: 'اسم المجموعة هنا في «القوائم والحالات» بس — القوايم اللي جواها زي ما هي.' }),
+  const gName = (g) => { const S0 = SETT(); return S0 && S0.groupName ? S0.groupName(g[0], g[1]) : g[1]; };
+  const renameGroup = (g, pre) => { const S0 = SETT(); const LL = (S0 && S0.lists ? S0.lists() : {}) || {};
+    return K.form({ title: 'تغيير اسم «' + gName(g) + '»', values: { v: pre || gName(g) }, note: U.InlineNote({ children: 'اسم المجموعة هنا في «القوائم والحالات» بس — القوايم اللي جواها زي ما هي.' }),
       fields: (f, e, set) => [K.field.text('v', 'اسم المجموعة', f, e, set, { required: true, maxlength: 30 })], validate: (f) => { const e = K.req(f, ['v']); const t = String(f.v || '').trim(); if (!e.v && (t.length < 2 || /[<>]/.test(t))) e.v = 'من 2 لـ 30 حرف ومن غير < >'; return e; },
       submitLabel: 'حفظ', submit: async (f) => { const t = String(f.v).replace(/\s+/g, ' ').trim(); const next = Object.assign({}, LL.groups || {}); if (t === g[1]) delete next[g[0]]; else next[g[0]] = t;
-        const r = await S0.saveLists({ groups: next }); if (!r.ok) return fail(r, 'حفظ الاسم'); LOGV('settings.lists.group', g[0]); K.toast('اتغيّر اسم المجموعة', 'success'); R(); } });
+        const r = await S0.saveLists({ groups: next }); if (!r.ok) return fail(r, 'حفظ الاسم'); LOGV('settings.lists.group', g[0]); K.toast('اتغيّر اسم المجموعة', 'success'); R(); listsLanded(); } }); };
+  function lists() {
+    const L = C.otherLists;
+    // settings-lists-2 (Safwat 28 Nov — «كل حالات او قوائم السيستم يكون ليها مكان في الاعدادات … اعيد تصميم الواجهة بشكل احترافي و منظم يسهل
+    // علي المستخدم التفرقة بين الاقسام و يكون ترتيبهم منطقي و في امكانية لتعديل اسم القسم الرئيسي»; decisions 1–3): every list of the
+    // system, grouped by the department it belongs to, in the side menu's order; each group with its icon and its name the admin renames
+    // (lists.groups — the pencil beside it); each list says whether it is fixed (renamed only) or free (added and deleted)
+    const tabs = LIST_TABS;
+    const cur = tabs.some((t) => t.id === st.list) ? st.list : 'order';
+    const S0 = SETT(); const LL = (S0 && S0.lists ? S0.lists() : {}) || {};
+    const admin = isAdminMe();
     const label = (id) => (tabs.find((t) => t.id === id) || {}).label;
     const groupOf = (id) => GROUPS_L.find((g) => g[3].includes(id)) || GROUPS_L[0];
     const nav = h('nav', { class: 'lst-nav', role: 'tablist', 'aria-label': 'القوائم', 'data-lists-nav': '' }, GROUPS_L.map((g) => h('div', { class: 'lst-grp', 'data-list-group': g[0] },
       h('div', { class: 'lst-gt' }, h('span', { class: 'lst-gi' }, Icon(g[2], 'sm')), h('span', { class: 'lst-gn', 'data-list-group-name': g[0] }, gName(g)),
         admin ? h('button', { type: 'button', class: 'lst-gr', 'aria-label': 'غيّر اسم «' + gName(g) + '»', title: 'غيّر الاسم', 'data-list-group-rename': g[0], onClick: () => renameGroup(g) }, Icon('edit', 'sm')) : null),
-      g[3].map((id) => { const n = countOf(id); return h('button', { type: 'button', role: 'tab', class: 'lst-item' + (id === cur ? ' on' : ''), 'aria-selected': String(id === cur), 'data-list-tab': id, onClick: () => { st.list = id; R(); } },
+      g[3].map((id) => { const n = listCount(id); return h('button', { type: 'button', role: 'tab', class: 'lst-item' + (id === cur ? ' on' : ''), 'aria-selected': String(id === cur), 'data-list-tab': id, onClick: () => { st.list = id; R(); } },
         h('span', { class: 'lst-l' }, label(id)), n == null ? null : h('span', { class: 'lst-n' }, U.num(String(n)))); }))));
-    const out = [];
-    if (STATUS_LISTS[cur]) out.push(statusSec(cur));
-    else if (SAVED_LISTS[cur]) out.push(reasonsSec(cur));
-    else if (FIXED_LISTS[cur]) out.push(labelSec(cur));
-    else if (cur === 'materials') out.push(materialsSec());
-    else if (cur === 'expenses') out.push(expensesSec());
-    else if (cur === 'priorities') out.push(prioritySec());
-    else if (cur === 'categories') out.push(makerCatsSec());
-    else if (cur === 'styles') out.push(stylesSec());
-    else if (cur === 'menu') out.push(menuSec());
+    const out = []; const sec0 = listSec(cur);
+    if (sec0) out.push(sec0);
     else { const titles = Object.fromEntries(tabs.map((t) => [t.id, t.label])); const items = L[cur] || []; out.push(K.Section(titles[cur], U.Table({ headers: ['الاسم'], rows: items.map((x) => [x]) }), null, { th: false })); }
-    const gp = groupOf(cur); const free = FREE.includes(cur);
+    const gp = groupOf(cur); const free = FREE_L.includes(cur);
     const crumb = h('div', { class: 'lst-crumb', 'data-list-crumb': cur }, h('span', { class: 'lst-gi' }, Icon(gp[2], 'sm')), h('span', null, gName(gp)), h('span', { class: 'lst-sep', 'aria-hidden': 'true' }, '›'), h('b', null, label(cur)),
       h('span', { class: 'lst-kind ' + (free ? 'free' : 'fixed'), 'data-list-kind': free ? 'free' : 'fixed' }, free ? 'قايمة بتتعدّل — إضافة وتعديل وحذف' : 'قايمة ثابتة — بيتغيّر الاسم اللي بيظهر بس'));
     // the open list in view inside the side menu (it scrolls on its own — the departments are long)
@@ -2808,6 +3000,8 @@
 
   window.IBPages.register('settings', { title: 'الإعدادات', adminOnly: true, hash: (hs) => { const m = /^settings(?:-([a-z]+))?$/.exec(hs); if (!m) return false; const target = m[1] && SECTIONS.some((s) => s[0] === m[1]) ? m[1] : 'home'; if (st.dirty && target !== st.sec) { setTimeout(() => leave(() => { st.sec = target; st.integ = null; try { history.replaceState(null, '', target === 'home' ? '#settings' : '#settings-' + target); } catch (e) { /* */ } R(); window.scrollTo(0, 0); }), 0); return true; } st.sec = target; return true; }, defaultHash: () => (st.sec === 'home' ? 'settings' : 'settings-' + st.sec), view, canLeave: (go) => leave(go), api: { aiRules: () => (S.aiRules = S.aiRules || AI_DEF()), reload: () => { hydrated = false; if (SETT()) SETT().load().then(() => { hydrateAll(); R(); }); }, hydrate: hydrateAll, exportData: (id, o) => exportDialog(DG().group(id), o), importData: (id, mode, o) => { const g = DG().group(id); importWizard(g, mode || modesOf(g)[0], o); }, templates: (id, mode, o) => { const g = DG().group(id); templateDialog(g, mode || modesOf(g)[0], o); }, setIntegration, memberChans: (id) => { const m = K.store.members.find((x) => x.id === id); if (m) memberChans(m); }, openSocial: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'social'; R(); window.scrollTo(0, 0); }, openIntegrations: (tab) => { st.integ = null; st.itab = tab || 'site'; if (window.IBPages.current === 'settings' && st.sec === 'integrations') R(); else location.hash = '#settings-integrations'; }, openAgents: (a) => { st.aiTab = 'agents'; st.kbAgent = a || 'all'; if (window.IBPages.current === 'settings' && st.sec === 'ai') R(); else location.hash = '#settings-ai'; }, openWa: () => { st.sec = 'integrations'; st.integ = 'wa'; R(); window.scrollTo(0, 0); }, addWa: () => { st.sec = 'integrations'; st.integ = 'wa'; R(); waEdit(); }, makerRules: () => C.makerRules, integrations: () => C.integrations, activityLog: () => C.activity, backup: () => C.backup, perms: () => C.perms, roles: () => liveNames(), roleIndex, rolePopup: (r, o) => rolePopup(r, roleIndex(r), o), lists: listsMap, addListValue, removeListValue,
     // the developer's chat (docs/superpowers/plans/2026-11-29-settings-chat.md decision 5): the lists it asks from and the popups it opens
-    chatReady, chatIntegrations, chatRoles, chatMembers, integrationAct, roleAdd, roleOpen, roleDeleteOpen, memberAct, openWoo } });
+    chatReady, chatIntegrations, chatRoles, chatMembers, integrationAct, roleAdd, roleOpen, roleDeleteOpen, memberAct, openWoo,
+    // phase 2 (decisions 8–11): the lists, the AI
+    chatLists, chatListItems, chatListBases, listAct, chatAgents, chatKb, chatProviders, chatRouting, chatTemplates, aiAct, aiPage } });
 })();
 

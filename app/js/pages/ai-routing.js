@@ -325,5 +325,6 @@
     return [card, admin ? spendSec(redraw) : null].filter(Boolean);
   }
 
-  window.IBAIRouting = { LIST_DATE, TIERS, TIER, PROVIDERS, MODEL, SIZED, COMMANDS, WORK, routingOf, routeOf, tierFor, sizes, modelsOf, oneModel, companyOf, sections, CATALOG, pickOf, autoSwitch, modelField, brainField, nameOf };
+  // saveRouting / saveField / KEYS: the developer's chat writes through the card's own saves (2026-11-29-settings-chat.md decision 11)
+  window.IBAIRouting = { LIST_DATE, TIERS, TIER, PROVIDERS, MODEL, SIZED, COMMANDS, KEYS, WORK, routingOf, routeOf, tierFor, sizes, modelsOf, oneModel, companyOf, sections, CATALOG, pickOf, autoSwitch, saveRouting, saveField, modelField, brainField, nameOf };
 })();

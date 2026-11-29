@@ -90,3 +90,11 @@ test('the settings are the developer\'s work (2026-11-29-settings-chat.md) — a
   assert.equal(S.mine('accountant', S.ofFlow(CF.detect('ضيف تنبيه').id)), false);
   assert.equal(S.mine('dev', S.ofFlow(CF.detect('اربط يوتيوب').id)), true);
 });
+
+test('phase 2 (2026-11-29-settings-chat.md decisions 7–10): the lists, the AI\'s settings and the quick actions are the developer\'s work; their human team is the admin\'s', () => {
+  for (const e of ['list', 'ai', 'quick']) for (const v of ['add', 'edit', 'delete']) {
+    assert.deepEqual(S.ownersOf(rq(v, e)), ['dev'], v + '.' + e); assert.equal(S.mine('accountant', rq(v, e)), false); assert.equal(S.teamFor(rq(v, e)), 'admin');
+  }
+  for (const id of ['listAdd', 'list', 'listDelete', 'aiAdd', 'ai', 'aiDelete', 'quickAdd', 'quick', 'quickDelete']) assert.deepEqual(S.ownersOf(S.ofFlow(id)), ['dev'], id);
+  assert.equal(S.mine('cs', S.ofFlow(CF.detect('ضيف سبب إلغاء').id)), false);
+});

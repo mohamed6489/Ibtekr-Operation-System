@@ -128,6 +128,33 @@ test('setStatus / assign / tags / snooze update the row (.select); an unknown st
   eq(await deny.S.assign(K1, ME), { ok: false, reason: 'forbidden' });
 });
 
+test('29 Nov — a comments thread\'s times are its comments\': the last → time / lastAt, the first unanswered → waiting; answered → 0, a failed reply still waits; no comment at hand → the server\'s waiting_since; a patched row keeps them', async () => {
+  const { S } = load();
+  const K3 = 'd0000000-0000-4000-8000-000000000003';
+  // pulled a minute ago (waiting_since / updated_at = the pull), the comment itself three days old
+  const row = { ...CONVS[0], id: K3, seg: 'comments', platform: 'facebook', channel: 'messenger', customer_id: null, handle: 'Noha', external_id: '111_p1:42', status: 'جديدة', assignee: null, waiting_since: iso(60000), updated_at: iso(60000), created_at: iso(60000) };
+  const cin = { id: 'c1', conversation_id: K3, kind: 'in', text: 'بكام؟', author: null, delivery: null, meta: { comment_id: '1_10' }, created_at: iso(3 * DAY) };
+  const v = S.toConv(row, [cin], NOW);
+  assert.equal(v.waiting, 3 * 1440); assert.equal(v.lastAt, iso(3 * DAY));
+  const sent = { id: 'c2', conversation_id: K3, kind: 'out', text: 'أهلا', author: ME, delivery: 'sent', meta: {}, created_at: iso(2 * DAY) };
+  const answered = S.toConv({ ...row, status: 'مستنية العميل', waiting_since: null }, [cin, sent], NOW);
+  assert.equal(answered.waiting, 0); assert.equal(answered.lastAt, iso(2 * DAY));
+  assert.equal(S.toConv(row, [cin, { ...sent, delivery: 'failed' }], NOW).waiting, 3 * 1440, 'a reply Meta refused never answered');
+  // no comment of the customer at hand (its messages not loaded): the server's waiting_since, the row's time — as before
+  const bare = S.toConv(row, [], NOW);
+  assert.equal(bare.waiting, 1); assert.equal(bare.lastAt, iso(60000));
+  // the page's messages (toMessage: t / at) count the same — patchConv hands them over
+  eq(S.toConv(row, [], NOW, [cin].map(S.toMessage)).waiting, 3 * 1440);
+  // a customers conversation: waiting_since, whatever its messages say
+  assert.equal(S.toConv(CONVS[0], MSGS.filter((m) => m.conversation_id === K1), NOW).waiting, 18);
+  // a patched comments row (setStatus): the times stay its comments'
+  const L = load({ responses: { cs_conversations: (q) => { const u = q.find((c) => c.op === 'update'); return u ? ok([{ ...row, ...u.args[0], updated_at: new Date().toISOString() }]) : ok([row]); }, cs_messages: ok([cin]) } });
+  await L.S.load();
+  assert.equal(L.S.conv(K3).waiting, 3 * 1440);
+  const r = await L.S.setStatus(K3, 'مستنية ردنا');
+  assert.equal(r.ok, true); assert.equal(L.S.conv(K3).waiting, 3 * 1440); assert.equal(L.S.conv(K3).lastAt, iso(3 * DAY)); assert.equal(L.S.conv(K3).msgs.length, 1);
+});
+
 test('close: the outcome on the conversation, the mood on the customer, the team rating in cs_team_ratings, then one event; the rating averages locally', async () => {
   const { S, stub, logs } = load({ responses: {
     cs_conversations: (q) => { const u = q.find((c) => c.op === 'update'); return u ? ok([{ ...CONVS[0], ...u.args[0], closed_at: new Date().toISOString() }]) : ok(CONVS); },

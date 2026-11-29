@@ -125,16 +125,20 @@
   }
   // 29 Nov (Safwat — the comments of the last 30 days): a comments thread's times are its comments' own (Meta's) — a comment the deep
   // read brings in days after it was written is not «now»: the last comment / reply → the list's time and lastAt (the «newest» sort),
-  // the customer's first comment after our last reply that went → how long it waits
-  function commentTimes(msgs, status, N) {
-    const list = msgs || []; let last = null; let lastOut = -1;
-    list.forEach((m, i) => { if (m.kind !== 'in' && m.kind !== 'out' && m.kind !== 'auto') return; const t = ms(m.created_at); if (t != null && (last == null || t > last)) last = t; if (m.kind !== 'in' && m.delivery !== 'failed') lastOut = i; });
-    const first = list.find((m, i) => i > lastOut && m.kind === 'in'); const since = first ? ms(first.created_at) : null;
+  // the customer's first comment after our last reply that went → how long it waits. A thread with no comment of its customer among
+  // the messages at hand (a row read alone — patchConv — or its messages not loaded) waits from the server's waiting_since, as before.
+  // The messages are the table's rows or the page's (toMessage: t / at)
+  function commentTimes(msgs, status, N, ws) {
+    const list = msgs || []; let last = null; let lastOut = -1; let hasIn = false;
+    const kindOf = (m) => m.kind || m.t; const atOf = (m) => ms(m.created_at || m.at);
+    list.forEach((m, i) => { const k = kindOf(m); if (k !== 'in' && k !== 'out' && k !== 'auto') return; if (k === 'in') hasIn = true; const t = atOf(m); if (t != null && (last == null || t > last)) last = t; if (k !== 'in' && m.delivery !== 'failed') lastOut = i; });
+    const first = list.find((m, i) => i > lastOut && kindOf(m) === 'in'); const since = first ? atOf(first) : hasIn ? null : ws;
     return { last, waiting: status !== 'اتحلت' && since != null ? Math.max(0, Math.floor((N - since) / 60000)) : 0 };
   }
-  function toConv(r, msgs, now) {
+  // shown: the page's messages of the thread when the row comes alone (patchConv) — its times stay its comments'
+  function toConv(r, msgs, now, shown) {
     const N = now == null ? Date.now() : now; const ws = ms(r.waiting_since); const postId = postIdOf(r);
-    const ct = r.seg === 'comments' ? commentTimes(msgs, r.status, N) : null;
+    const ct = r.seg === 'comments' ? commentTimes(msgs && msgs.length ? msgs : shown || [], r.status, N, ws) : null;
     const last = (ct && ct.last) || ms(r.updated_at) || ms(r.created_at);
     return { id: r.id, seg: r.seg, platform: r.platform, channel: r.channel, who: r.seg === 'vendors' ? r.vendor_id : r.customer_id, handle: r.handle || null, externalId: r.external_id || null, postId, post: postId ? posts.get(postId) || null : null,
       status: r.status, assigneeUid: r.assignee || null, assignee: r.assignee ? nameOf(r.assignee) : UNASSIGNED, outcome: r.outcome || null, tags: Array.isArray(r.tags) ? r.tags.slice() : [],
@@ -313,7 +317,7 @@
       const { data: rows, error } = await cl.from('cs_conversations').update(patch).eq('id', convId).select(CONV_COLS);
       if (error) return fail(error);
       if (!rows || !rows.length) return { ok: false, reason: 'forbidden' };
-      const old = conv(convId); const v = toConv(rows[0], [], Date.now()); v.msgs = old ? old.msgs : []; // the loaded messages stay
+      const old = conv(convId); const v = toConv(rows[0], [], Date.now(), old ? old.msgs : null); v.msgs = old ? old.msgs : []; // the loaded messages stay
       const i = data.convs.findIndex((x) => x.id === convId); if (i >= 0) data.convs[i] = v; else data.convs.unshift(v);
       if (action) log(action, detail, 'cs_conversation', convId);
       emit({ conv: convId }); return { ok: true, conv: v };

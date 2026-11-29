@@ -1962,16 +1962,19 @@
     if (id === 'productEdit') return permOf('products.edit') === 'F';
     if (id === 'makerEdit') return !singleOn() && (makerMay('contact') || makerMay('bank')); // a maker's file «تعديل» (decision 5)
     if (SETTINGS_FLOWS.includes(id)) return meAdmin(); // the settings (2026-11-29-settings-chat.md): the admin's, as the page
+    if (QUICK_FLOWS.includes(id)) return !!window.IBQuick; // a quick action: every member's own (IBQuick's rules — decision 10)
     return false;
   }
   // the settings' steps (2026-11-29-settings-chat.md — the developer's work): the settings page's own lists and popups (its api)
-  const SETTINGS_FLOWS = ['integrationAdd', 'integration', 'integrationOff', 'roleAdd', 'access', 'roleDelete', 'alertAdd', 'alertEdit', 'alertDelete'];
+  const SETTINGS_FLOWS = ['integrationAdd', 'integration', 'integrationOff', 'roleAdd', 'access', 'roleDelete', 'alertAdd', 'alertEdit', 'alertDelete',
+    'listAdd', 'list', 'listDelete', 'aiAdd', 'ai', 'aiDelete']; // phase 2 (decisions 8 and 9)
+  const QUICK_FLOWS = ['quickAdd', 'quick', 'quickDelete']; // phase 2 (decision 10)
   const setPage = () => { const P = window.IBPages && window.IBPages.all ? window.IBPages.all().settings : null; return (P && P.api) || null; };
   // the alerts' tree read for the chat — once in 10 seconds at most while it is not there; a read that came back with none (a project
   // before 0157) = no sections (the step says so) rather than «بنحمّل…» for ever
   let treeAt = 0; let treeRead = false;
   const alertTreeLoad = () => { if (Date.now() - treeAt < 10000) return; treeAt = Date.now(); const S = window.IBSettings; if (S && S.notifTree) S.notifTree().then(() => { treeRead = true; flowSoon(); }).catch(() => { treeRead = true; flowSoon(); }); };
-  const settingsWarm = (id) => { if (!SETTINGS_FLOWS.includes(id) || !meAdmin()) return; const SP = setPage(); if (SP && SP.chatReady) SP.chatReady().then(() => flowSoon()).catch(() => {}); if (/^alert/.test(id)) alertTreeLoad(); };
+  const settingsWarm = (id) => { if (QUICK_FLOWS.includes(id) && window.IBQuick) { window.IBQuick.refresh().then(() => flowSoon()); return; } if (!SETTINGS_FLOWS.includes(id) || !meAdmin()) return; const SP = setPage(); if (SP && SP.chatReady) SP.chatReady().then(() => flowSoon()).catch(() => {}); if (/^alert/.test(id)) alertTreeLoad(); };
   // one product's edit = its row menu's rights: the price, the status and the brand by products.edit, another maker's store by products.bulk
   // a maker's part = his file's «تعديل» rights: the bank by sensitive.vendor_bank F, the other parts by vendors.edit (not N)
   const makerMay = (w) => { const VS = window.IBVendors && window.IBVendors.store; return w === 'bank' ? (VS && VS.canBank ? VS.canBank() : permOf('sensitive.vendor_bank') === 'F') : (VS && VS.canEdit ? VS.canEdit() : permOf('vendors.edit') !== 'N'); };
@@ -1997,6 +2000,23 @@
       alertEls: (sub) => { const NS = window.IBNotifSettings; const loc = NS && NS.locate ? NS.locate(sub) : null; return loc && loc.sub && NS.elementsFor ? NS.elementsFor(loc.sub).map((x) => [x.value, x.label, '']) : []; },
       alertTypes: (el) => { const C = window.IBNotifCatalog; const e = C && C.el ? C.el(el) : null; return e ? e.types.map((t) => [t.id, t.label, '']) : []; },
       alertStates: (el, type) => { const C = window.IBNotifCatalog; const S0 = window.IBSettings; return C && C.statesOf && el && type ? C.statesOf(el, type, S0 && S0.notifLists ? S0.notifLists() : {}).map((x) => [x.id, x.label, '']) : []; },
+      // phase 2 (decisions 8–10): the settings page's own lists — «القوائم والحالات», the AI, the quick actions (null while they load)
+      lists: () => { const SP = setPage(); return SP && SP.chatLists ? SP.chatLists() : []; },
+      listItems: (id) => { const SP = setPage(); return SP && SP.chatListItems ? SP.chatListItems(id) : []; },
+      listBases: (id) => { const SP = setPage(); return SP && SP.chatListBases ? SP.chatListBases(id) : []; },
+      agents: () => { const SP = setPage(); return SP && SP.chatAgents ? SP.chatAgents() : []; },
+      kb: (kind) => { const SP = setPage(); return SP && SP.chatKb ? SP.chatKb(kind) : []; },
+      providers: () => { const SP = setPage(); return SP && SP.chatProviders ? SP.chatProviders() : null; },
+      routing: () => { const SP = setPage(); return SP && SP.chatRouting ? SP.chatRouting() : null; },
+      templates: (T) => { const SP = setPage(); return SP && SP.chatTemplates ? SP.chatTemplates(T) : []; },
+      keeps: (agent) => { const AS = window.IBAgentsSet; const S0 = window.IBSettings; if (!AS || !AS.KEEP) return [];
+        const cur = AS.keepOf ? AS.keepOf((S0 && S0.section ? S0.section('ai') : null) || {}, agent) : 48; return AS.KEEP.filter((x) => x[0] !== cur).map((x) => [String(x[0]), x[1], x[0] === 48 ? 'الافتراضي' : '']); },
+      quick: () => { const Q = window.IBQuick; if (!Q) return []; if (Q.loaded && !Q.loaded()) { Q.refresh().then(() => flowSoon()); return null; }
+        return Q.list().map((x) => ({ id: x.id, name: x.name, link: x.link, scope: x.scope, active: x.active, canEdit: !!x.canEdit, who: x.scope === 'role' ? 'دور معيّن' : (Q.SCOPE_LABEL || {})[x.scope] || '' })); },
+      quickScopes: () => { const Q = window.IBQuick; if (!Q || !Q.scopesFor) return [['me', 'أنا بس', '']]; const HINT = { all: 'كل الفريق يشوفه في «إجراءات سريعة»', role: 'أعضاء دور تختاره في البوب أب', me: 'انت بس' };
+        return Q.scopesFor().map((x) => [x, Q.SCOPE_LABEL[x], HINT[x] || '']); },
+      pages: () => { const NV = window.IBNav; const P = window.IBPages && window.IBPages.all ? window.IBPages.all() : {};
+        return NV && NV.items ? NV.items().filter((x) => !x.hidden && !(P[x.page] && P[x.page].adminOnly && !meAdmin())).map((x) => [x.page, x.label, '']) : []; },
       makers: () => { const Vs = window.IBVendors; if (Vs && Vs.state && Vs.state() === 'idle') Vs.load(); return Vs && Vs.store && Vs.store.all ? Vs.store.all().map((v) => v.name).sort((x, y) => x.localeCompare(y, 'ar')) : []; },
       products: (q) => { const PR = window.IBProducts; if (!PR || !PR.list) return []; if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; }
         const N = window.IBChatFlow.norm; const n = N(q); const sk = String(q).trim().toLowerCase(); // a record: its English name and its Arabic one (the mirror's two languages)
@@ -2027,6 +2047,9 @@
     if (x.kind === 'role') return SP && SP.roleOpen ? SP.roleOpen(x.role, { tab: x.tab, level: x.level }) : off;
     if (x.kind === 'roleDelete') return SP && SP.roleDeleteOpen ? SP.roleDeleteOpen(x.role) : off;
     if (x.kind === 'member') return SP && SP.memberAct ? SP.memberAct(x.member, x.act, { role: x.role, level: x.level }) : off;
+    // phase 2 (decisions 8 and 9): a list's own popup, the AI's
+    if (x.kind === 'list') return SP && SP.listAct ? SP.listAct(x.list, x.act, x.item, { name: x.name, base: x.base }) : off;
+    if (x.kind === 'ai') return SP && SP.aiAct ? aiOpen(x, SP) : off;
     if (!NS || !NS.locate) return off;
     if (x.kind === 'alertAdd') { const loc = NS.locate(x.sub); if (!loc || !loc.sub || loc.rule) return 'القسم الفرعي ده مش موجود — يمكن اتمسح'; NS.ruleForm(loc.sub, null, redraw, { pre: x.pre }); return ''; }
     if (x.kind === 'alert' || x.kind === 'alertDelete') {
@@ -2036,10 +2059,50 @@
     }
     return 'ماقدرتش أفتحه';
   }
+  // the AI's settings (decision 9): its popup or its confirmation over the chat; the instructions' templates and an assistant's outside brain
+  // and sources are their page's (it saves by its own «احفظ») — a popup with its link, pressed by the member
+  function aiOpen(x, SP) {
+    const kb = x.what === 'skill' ? 'skills' : 'rules'; const TPL = { img: 'الصور', vid: 'الفيديو', txt: 'المحتوى' };
+    const tplPage = (add) => { pagePopup({ title: 'قوالب تعليمات «' + (TPL[x.tkind] || '') + '»', text: 'قوالب التعليمات بتتكتب في صفحتها في «الإعدادات › تعليمات الذكاء الاصطناعي» وبتتحفظ بزرار «احفظ التعليمات» هناك' + (add ? ' — هفتحلك «تعليمات جديدة» أول ما توصل.' : ' — والتعديل والمسح من القالب نفسه.') + ' الشات هنا بيفضل زي ما هو وترجعله من «الذكاء الاصطناعي».',
+      label: 'افتح صفحة التعليمات', go: () => SP.aiPage(x.tkind, add ? '' : x.tpl, add) }); return ''; };
+    const agPage = (what) => { pagePopup({ title: what + ' — من صفحة المساعد', text: what + ' بيتعدّل من تاب المساعد في «الإعدادات › تعليمات الذكاء الاصطناعي › المساعدين» — كل تغيير بيتحفظ على طول. الشات هنا بيفضل زي ما هو.',
+      label: 'افتح صفحة المساعد', go: () => SP.aiPage('agents', x.agent) }); return ''; };
+    if (x.act === 'add') {
+      if (x.what === 'agent') return SP.aiAct({ kind: 'agentAdd', name: x.name });
+      if (x.what === 'rule' || x.what === 'skill') return SP.aiAct({ kind: 'kbAdd', kb, agent: x.agent, title: x.title });
+      if (x.what === 'autoRule') return SP.aiAct({ kind: 'autoRule', agent: x.agent });
+      if (x.what === 'source') return SP.aiAct({ kind: 'source', agent: x.agent });
+      if (x.what === 'template') return tplPage(true);
+    }
+    if (x.act === 'edit') {
+      if (x.what === 'provider') return SP.aiAct({ kind: 'provider', section: x.section, tool: x.tool === '__all' ? '' : x.tool, company: x.company === '__inherit' ? '' : x.company, model: x.model || '' });
+      if (x.what === 'routing') return SP.aiAct({ kind: 'routing', act: x.route, cmd: x.cmd, tier: x.tier });
+      if (x.what === 'rule' || x.what === 'skill') return SP.aiAct({ kind: 'kbEdit', kb, item: x.item });
+      if (x.what === 'template') return tplPage(false);
+      if (x.what === 'agent') { if (x.part === 'brain') return agPage('المخ الخارجي'); if (x.part === 'sources') return agPage('المصادر');
+        return SP.aiAct({ kind: { info: 'agentEdit', keep: 'keep', restore: 'agentRestore' }[x.part] || 'agentEdit', agent: x.agent, keep: x.keep }); }
+    }
+    if (x.act === 'delete') {
+      if (x.what === 'agent') return SP.aiAct({ kind: 'agentArchive', agent: x.agent });
+      if (x.what === 'rule' || x.what === 'skill') return SP.aiAct({ kind: 'kbDel', kb, item: x.item });
+      if (x.what === 'template') return tplPage(false);
+    }
+    return 'ماقدرتش أفتحه';
+  }
+  // a quick action (decision 10): «إجراء سريع جديد» filled (its link the page picked — its filters there), the row's «تعديل», its stop /
+  // start confirmation, its «تمسح؟» — IBQuick's own, by its rules (canEdit)
+  function quickOpen(q) {
+    const Q = window.IBQuick; if (!Q || !Q.edit) return 'الإجراءات السريعة مش جاهزة — جرّب تاني';
+    if (q.act === 'add') { const NV = window.IBNav; if (NV && NV.items && !NV.items().some((x) => x.page === q.page)) return 'الصفحة دي مش موجودة';
+      const scopes = Q.scopesFor ? Q.scopesFor() : ['me']; Q.edit({ name: q.name, link: '#' + q.page }, () => flowSoon(), scopes.includes(q.scope) ? q.scope : scopes[scopes.length - 1]); return ''; }
+    const x = Q.list().find((y) => String(y.id) === String(q.id)); if (!x) return 'الإجراء ده مش موجود — يمكن اتمسح';
+    return Q.act ? Q.act(x, q.act === 'toggle' ? 'toggle' : q.act === 'del' ? 'del' : 'edit', () => flowSoon(), true) : 'ماقدرتش أفتحه';
+  }
   // the popup at the end: the system's own (open_form — block 28, the same rights), the designer's «كامبين جديدة», the products' «مسح»
   function flowOpen(spec) {
     try {
       if (spec.settings) return settingsOpen(spec.settings);
+      if (spec.quick) return quickOpen(spec.quick);
       if (spec.form) { if (!window.IBAiAction) return 'مش قادر أفتحه دلوقتي'; window.IBAiAction('open_form', { form: spec.form, values: spec.values || {} }); return ''; }
       if (spec.draft) { if (!can().create) return 'الكامبين دي مش متاحة ليك'; draftPopup(spec.draft); return ''; }
       if (spec.trash) { const P = window.IBPages && window.IBPages.all ? window.IBPages.all().products : null; const PR = window.IBProducts;
@@ -2096,7 +2159,7 @@
   document.addEventListener('ib:products', () => flowLater(window.IBProducts));
   document.addEventListener('ib:vendors', () => flowLater(window.IBVendors));
   document.addEventListener('ib:accounts', () => flowLater(window.IBAccounts)); // the makers with a pending request (the approval's list)
-  ['ib:settings-links', 'ib:settings', 'ib:directory', 'ib:notify'].forEach((ev) => document.addEventListener(ev, flowSoon)); // the settings' lists
+  ['ib:settings-links', 'ib:settings', 'ib:directory', 'ib:notify', 'ib:settings-lists', 'ib:quick'].forEach((ev) => document.addEventListener(ev, flowSoon)); // the settings' lists
   // the system's own answer: kept in the member's chat by the server (made on the first message), with what hangs under it this visit
   async function agLocalTurn(a, q, text, x) {
     if (isTeacher(a)) { // decision 1: the teacher's turns stay on this visit
@@ -3034,13 +3097,15 @@
   const singleSell = () => !!(window.IBSettings && window.IBSettings.single && window.IBSettings.single());
   const aiList = () => { const L = (MK() && MK().agentsNow && MK().agentsNow()) || null; const L2 = L ? L.filter((x) => !x.archived && !(x.id === 'makers' && singleSell())) : null; return L2 && !L2.some((x) => x.id === TEACHER) ? L2.concat([TEACHER_ROW]) : L2; }; // decision 1: the teacher
   let aiAsked = false;
-  function agentForm(x) {
-    const MKa = MK(); const P = MKa.AGENT_PERMS || []; const S2 = MKa.AGENT_SEES || []; const T = TKD(); const roles = (T && T.ROLES) || [];
+  // o (the developer's chat — 2026-11-29-settings-chat.md decision 11): { pre: { name } } a new one's name told in the chat, { stay } the
+  // page the member is on stays — a new assistant made from the chat does not move it to its tab
+  function agentForm(x, o) {
+    const opt = o || {}; const MKa = MK(); const P = MKa.AGENT_PERMS || []; const S2 = MKa.AGENT_SEES || []; const T = TKD(); const roles = (T && T.ROLES) || [];
     const ICONS = ['sparkle', 'bot', 'chart', 'image', 'code', 'tag', 'stock', 'truck', 'headset', 'msg', 'users', 'wallet', 'briefcase', 'package', 'box', 'megaphone', 'ticket', 'calendar', 'mail', 'star', 'zap', 'sliders', 'file', 'sheet'];
     const builtin = !!(x && x.builtin);
     K.form({ title: x ? 'تعديل «' + x.name + '»' : 'مساعد جديد', wide: true, submitLabel: x ? 'احفظ' : 'ضيف المساعد',
       note: builtin ? 'مساعد السيستم: الصفحة اللي بتفتحه والبيانات اللي بيقراها ثابتين — الاسم والأيقونة والدور والكلام بيتغيّروا.' : 'المساعد بيقرا البيانات اللي تختارها بصلاحيات اللي بيكلّمه، ومابينفّذش حاجة — الشغل الحقيقي «تقديم طلب» للدور.',
-      values: { name: x ? x.name : '', icon: x ? x.icon : 'sparkle', perm: x ? x.perm : 'orders.view', sees: x ? x.sees.slice() : [], role: x && x.role ? x.role : '', about: x ? x.about : '', instructions: x ? x.instructions : '' },
+      values: { name: x ? x.name : (opt.pre && opt.pre.name) || '', icon: x ? x.icon : 'sparkle', perm: x ? x.perm : 'orders.view', sees: x ? x.sees.slice() : [], role: x && x.role ? x.role : '', about: x ? x.about : '', instructions: x ? x.instructions : '' },
       fields: (f, e, set) => [K.two(K.field.text('name', 'الاسم', f, e, set, { required: true, placeholder: 'مثلًا: مساعد المنتجات' }), K.field.select('icon', 'الأيقونة', ICONS.map((v) => ({ value: v, label: v })), f, e, set)),
         builtin ? null : K.field.select('perm', 'بيظهر للي معاه «عرض»', P.map(([v, l]) => ({ value: v, label: l })), f, e, set),
         builtin ? null : U.FieldShell({ id: 'ag-sees', label: 'البيانات اللي بيقراها (آخر 30 يوم، بصلاحيات اللي بيكلّمه)' }, h('div', { class: 'chips', 'data-ag-sees': '' }, S2.map(([v, l]) => h('button', { type: 'button', class: 'chip' + (f.sees.includes(v) ? ' on' : ''), 'aria-pressed': String(f.sees.includes(v)), 'data-ag-see': v,
@@ -3053,7 +3118,7 @@
         const body = { name: f.name, icon: f.icon, role: f.role, about: f.about, instructions: f.instructions };
         if (x) body.id = x.id; if (!builtin) { body.perm = f.perm; body.sees = f.sees; }
         const r = await MKa.agentSave(body); if (!r.ok) { K.toast(r.message, 'error'); return; }
-        md.close(); K.toast(x ? 'اتحفظ' : 'اتضاف «' + String(f.name).trim() + '»', 'success'); if (!x && r.id) goAi(r.id); else R(); } });
+        md.close(); K.toast(x ? 'اتحفظ' : 'اتضاف «' + String(f.name).trim() + '»', 'success'); if (!x && r.id && !opt.stay) goAi(r.id); else if (window.IBPages.current === 'ai' || !opt.stay) R(); } });
   }
   function agentArchiveAsk(x) {
     K.confirm({ title: 'تأرشف «' + x.name + '»؟', text: 'هيختفي من «الذكاء الاصطناعي» عند الكل، وشاتاته بتفضل محفوظة — وتقدر ترجّعه من الإعدادات.', okType: 'danger', okLabel: 'أرشف',

@@ -320,7 +320,7 @@
       : m.mediaId ? Button({ size: 'sm', icon: 'attach', label: 'تحميل المرفق', attrs: { class: 'btn sm bub-file', 'data-media-in': m.id }, onClick: async () => { const r = await A().inboundMediaUrl(m.id); if (r.ok) openUrl(r.url); else K.toast(r.reason === 'not_linked' ? 'واتساب 1 مش مربوط — مش هنقدر نجيب المرفق' : 'مقدرناش نجيب المرفق من Meta', 'error'); } })
       : m.attachments && m.attachments.length ? h('div', { class: 'bub-atts' }, m.attachments.map((a, i) => (a.url ? h('a', { class: 'bub-file', href: a.url, target: '_blank', rel: 'noopener' }, Icon('attach', 'sm'), (a.type === 'image' ? 'صورة' : a.type === 'video' ? 'فيديو' : a.type === 'audio' ? 'صوت' : 'مرفق') + (m.attachments.length > 1 ? ' ' + (i + 1) : '')) : null))) : null;
     const hideText = !!(m.media && /^📎/.test(m.text || ''));
-    const dl = m.delivery === 'read' ? ['✓✓ اتقرت', 'ok'] : m.delivery === 'delivered' ? ['✓✓ اتسلمت', ''] : m.delivery === 'sent' ? ['✓ اتبعتت', ''] : m.delivery === 'queued' ? [live ? 'بيتبعت…' : 'في الطابور — هتتبعت لما القناة تتربط', ''] : m.delivery === 'failed' ? ['فشل الإرسال', 'err'] : null;
+    const dl = m.delivery === 'read' ? ['✓✓ اتقرت', 'ok'] : m.delivery === 'delivered' ? ['✓✓ اتسلمت', ''] : m.delivery === 'sent' ? ['✓ اتبعتت', ''] : m.delivery === 'queued' ? (live ? null : ['في الطابور — هتتبعت لما القناة تتربط', '']) : m.delivery === 'failed' ? ['فشل الإرسال', 'err'] : null;
     return h('div', { class: 'brow ' + side }, h('div', { class: 'bub b-' + kind },
       m.t === 'note' ? h('div', { class: 'bh t-small' }, 'ملاحظة داخلية · مش بتوصل للعميل') : m.t === 'auto' ? h('div', { class: 'bh t-small' }, Icon('bot', 'sm'), 'رد آلي' + (m.tpl ? ' · قالب «' + m.tpl + '»' : '')) : null,
       att, hideText ? null : body, h('div', { class: 'meta t-small' }, m.author ? h('span', null, m.author) : null, h('span', null, m.time), dl ? h('span', { class: dl[1] }, dl[0]) : null)));
@@ -429,23 +429,21 @@
     const m = U.Modal({ title: 'ردود سريعة', body: [h('div', { class: 'pick-list', 'data-quick-pick': '' }, list.map((x) => h('button', { type: 'button', class: 'pick-row cs-slash-it', onClick: () => { m.close(); st.draft = fillFor(c, x.text); R(); focusComposer(); } }, h('b', null, x.key), h('span', { class: 'grow t-small' }, x.label))))], footer: [Button({ label: 'إلغاء', onClick: () => m.close() })] });
   }
   // owner 29 Nov («ارسال الرسايل من السيستم للعميل بطئ جدا و … لما ادوس enter او ارسال الرسالة اللي مكتوبة تتبعت و تتمسح من box الكتابة»
-  // — docs/superpowers/plans/2026-11-29-cs-send.md decision 1): the box empties the moment the member sends, not after Meta answers (1–4 s
-  // live); one conversation's sends go out one after the other in the order typed (sendQ), and a failed one puts its text back while
-  // the box is still empty
-  const sendQ = {};
+  // then «مش عايز يظهرلي اي loading … الرسالة تظهر في الشات و التحميل يبقي في الخلفية مشفهوش» — docs/superpowers/plans/2026-11-29-cs-send.md
+  // decisions 1 and 2): the box empties and the reply shows in the chat the moment the member sends (IBCS.send's local row, in order);
+  // its round trips raise no «بنحفظ…» pill (IBBusy.hush); a failed one puts its text back while the box is still empty
+  const quietly = (fn) => { const p = Promise.resolve().then(fn); const B = window.IBBusy; return B && typeof B.hush === 'function' ? B.hush(p) : p; };
   function send(c, text) {
     text = String(text || '').trim(); if (!text) { focusComposer(); return Promise.resolve(); }
     const note = st.mode === 'note';
     if (!note && !connected(c)) { K.toast('القناة مش متصلة — الرسالة مش هتوصل. سيبها ملاحظة داخلية أو استنى ربط القناة.', 'error'); return Promise.resolve(); }
     st.draft = ''; const box = document.getElementById('cs-ta'); if (box) { box.value = ''; box.style.height = ''; } focusComposer();
     const back = () => { if (!st.draft) { st.draft = text; R(); focusComposer(); } };
-    const run = async () => {
+    return quietly(async () => {
       if (note) { const r = await A().note(c.id, text); if (!done(r)) { back(); return; } if (text.match(/@\S+/g)) K.toast('الملاحظة اتحفظت — الإشعارات للمنشن مع ربط القنوات'); return; }
       const r = await A().send(c.id, text); if (!done(r)) { back(); return; }
       const cur = S.convs.find((x) => x.id === c.id) || c; const next = CS.nextStatus(cur.status, 'out'); if (next !== cur.status) await A().setStatus(c.id, next);
-    };
-    sendQ[c.id] = (sendQ[c.id] || Promise.resolve()).then(run, run);
-    return sendQ[c.id];
+    }).catch(() => back());
   }
   // «إنهاء المحادثة» (owner 1 Nov): نتيجة المحادثة (إجباري) + حالة العميل + تقييم العميل (اختياري) + ملاحظة — كتابة واحدة عبر IBCS.close
   const OUTCOMES = ['أوردر يدوي', 'استفسار فقط', 'تم حل المشكلة', 'تم تسليم الأوردر بنجاح', 'تم التبديل', 'تم الإرجاع'];

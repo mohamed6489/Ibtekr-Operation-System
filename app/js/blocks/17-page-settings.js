@@ -1674,11 +1674,12 @@
   function customRole() { const NR = window.IbtekrNotifRoles; K.form({ title: 'دور مخصص', values: { base: liveNames().includes('مشاهد') ? 'مشاهد' : liveNames()[1] }, fields: (f, e, set) => [K.field.text('name', 'اسم الدور', f, e, set, { required: true }), K.field.text('desc', 'الوصف', f, e, set, { help: 'بيظهر عند الدعوة' }), K.field.select('base', 'ابدأ من صلاحيات وتنبيهات', liveNames().slice(1), f, e, set, { help: 'بينسخ صلاحيات الدور وتنبيهاته — تقدر تعدّلهم بعدين من الدور نفسه' })], validate: (f) => { const e = K.req(f, ['name']); if (allNames().includes(String(f.name).trim())) e.name = 'الاسم ده موجود'; return e; }, submitLabel: 'إنشاء الدور', submit: (f) => { const bi = allNames().indexOf(f.base); C.custom = (C.custom || []).concat(f.name.trim()); const ni = allNames().length - 1; C.perms.forEach(([, rows]) => rows.forEach((r) => { r[1] = r[1].padEnd(ni, 'N').slice(0, ni) + (r[1][bi] || 'N'); })); if (NR) Object.assign(K.store.alertRoles, NR.matrixCopyCol(K.store.alertRoles, bi, ni)); C.roleInfo = Object.assign(C.roleInfo || {}, { [f.name.trim()]: (f.desc || '').trim() }); LOGV('settings.role.create', f.name); K.toast('اتعمل دور ' + f.name, 'success'); R(); document.dispatchEvent(new Event('ib:notify')); } }); }
   // owner 22 Oct: click a role → one popup with its data, permissions, alerts and permanent delete
   const PLV = [{ value: 'F', label: 'مسموح' }, { value: 'P', label: 'عرض بس' }, { value: 'N', label: 'غير مسموح' }];
-  function rolePopup(name, ci) {
+  // `o.tab` (the developer's chat — 2026-11-29-settings-chat.md): the tab it opens on; the permissions are the level the matrix shows (st.plevel)
+  function rolePopup(name, ci, o) {
     const NR = window.IbtekrNotifRoles; const isAdmin = ci === 0; const custom = ci >= ROLES.length; const at = (K.store.roleDigestAt = K.store.roleDigestAt || {});
     const members = () => S.members.filter((m) => m.role === name);
-    const pk = (g, n) => g + '›' + n;
-    const v0 = { tab: 'info', name, desc: roleDesc(name), digest: K.store.roleDigests[name] !== false, at: at[name] || O.NOTIF_DEFAULT_AT, p: {}, a: {} };
+    const pk = (g, n) => g + '›' + n; const tab0 = o && ['info', 'perms', 'alerts'].includes(o.tab) && !(isAdmin && o.tab === 'perms') ? o.tab : 'info';
+    const v0 = { tab: tab0, name, desc: roleDesc(name), digest: K.store.roleDigests[name] !== false, at: at[name] || O.NOTIF_DEFAULT_AT, p: {}, a: {} };
     C.perms.forEach(([g, rows]) => rows.forEach(([n, v]) => { v0.p[pk(g, n)] = isAdmin ? 'F' : (v[ci] || 'N'); }));
     if (NR) NR.SOURCES.forEach((src) => { v0.a[src.key] = ((K.store.alertRoles[src.key] || NR.DEFAULTS[src.key])[ci]) || 'N'; });
     // draft perms in the matrix shape so the alert gate follows unsaved permission edits
@@ -1687,7 +1688,9 @@
     const info = (f, e, set) => [K.field.text('name', 'اسم الدور', f, e, set, { required: true, disabled: isAdmin, help: !isAdmin ? 'بيتغيّر عند كل الأعضاء اللي عندهم الدور، وطلباته ومساعده بيمشوا معاه' : 'اسم «الإدارة» ثابت — تقدر تغيّر الوصف' }), // 0128 decision 9: every team renamed but the admin one
       K.field.area('desc', 'الوصف', f, e, set, { help: 'بيظهر جنب الدور في الدعوة واختيار الدور' }),
       h('div', { class: 'field' }, h('span', { class: 'flabel' }, 'الأعضاء على الدور ده (' + members().length + ')'), members().length ? h('div', { class: 'rp-members' }, members().map((m) => h('span', { class: 'mlink' }, U.Avatar(m.name), h('span', null, h('b', null, m.name), h('small', { class: 't-small help' }, m.status === 'invited' ? 'دعوة معلّقة' : m.status === 'suspended' ? 'موقوف' : 'نشط'))))) : h('div', { class: 't-small help' }, 'مفيش أعضاء على الدور ده لسه'))];
+    const lvNow = (PLEVELS.find(([lv]) => lv === st.plevel) || PLEVELS[1])[1]; // the level this matrix is (decision 2 of the owner's batch 2)
     const perms = (f, e, set) => [isAdmin ? U.InlineNote({ children: 'الأدمن عنده كل الصلاحيات ومينفعش تتقفل — عشان محدش يقفل السيستم على نفسه.' }) : note('«عرض بس» = يشوف من غير تعديل. الصلاحيات الحساسة عليها علامة ⚠ وتغييرها بيطلب تأكيد ويتسجل في سجل النشاط.'),
+      isAdmin ? null : h('p', { class: 't-small help', 'data-rp-level': st.plevel }, h('b', null, lvNow), ' — المستوى ده في الدور ده بس (المستويات التانية من «الإعدادات › الفريق › الأدوار والصلاحيات»).'),
       h('div', { class: 'rp-list' }, C.perms.map(([g, rows]) => h('div', { class: 'rp-group' }, h('b', { class: 't-label' }, g), rows.map(([n, , sens]) => h('div', { class: 'ma-row' + (sens ? ' sens' : '') }, h('span', null, sens ? Icon('alert', 'sm') : null, n), U.Select({ id: 'rp-p-' + g.replace(/\s/g, '') + '-' + n.replace(/\s/g, ''), label: '', disabled: isAdmin, options: PLV, value: f.p[pk(g, n)], onChange: (v) => { f.p[pk(g, n)] = v; set('tab', 'perms', true); } }))))))];
     const alerts = (f, e, set) => { if (!NR) return []; const dp = draftPerms(f); const groups = [...new Set(NR.SOURCES.map((x) => x.section))]; const rec = NR.SOURCES.filter((x) => NR.canSee(dp, x, ci) && f.a[x.key] === 'R').length;
       return [note('«يستلم» = في الجرس ويتحسب في الرقم ويوصله على القنوات · «يشوف بس» = باهت «للعلم» · «لا» = مايظهرش. التنبيه اللي بياناته مقفولة في الصلاحيات بيبان «مالوش صلاحية».'),
@@ -1911,11 +1914,14 @@
         U.Select({ id: 'cp-' + key.replace('.', '-'), label: '', options: [{ value: 'role', label: 'حسب الدور' }].concat(PLV), value: f[key], onChange: (v) => set(key, v, true) }))))))],
       submitLabel: 'حفظ', submit: async (f, md) => { const o = {}; Object.keys(f).forEach((k) => { if (f[k] && f[k] !== 'role') o[k] = f[k]; }); const r = await SETT().setMemberPerms(uidOf(m), o); if (!r.ok) return fail(r, 'حفظ الصلاحيات'); m.customPerms = o; m.override = Object.keys(o).length || null; md.close(); K.toast('اتحفظت صلاحيات ' + m.name, 'success'); R(); } });
   }
-  function customRole() {
-    K.form({ title: 'دور مخصص', values: { name: '', desc: '', base: liveNames().includes('مشاهد') ? 'مشاهد' : liveNames()[1] },
+  // `pre` (the developer's chat — 2026-11-29-settings-chat.md): the name, the base and the words filled; `then(name)` once it is made
+  function customRole(pre) {
+    const p0 = pre || {}; const bases = liveNames().filter((r) => r !== 'أدمن' && roleIdOf(r) !== 'admin'); const base0 = p0.base && bases.includes(p0.base) ? p0.base : liveNames().includes('مشاهد') ? 'مشاهد' : liveNames()[1];
+    K.form({ title: 'دور مخصص', values: { name: String(p0.name || '').slice(0, 40), desc: String(p0.desc || '').slice(0, 120), base: base0 },
       fields: (f, e, set) => [K.field.text('name', 'اسم الدور', f, e, set, { required: true }), K.field.text('desc', 'الوصف', f, e, set, { help: 'بيظهر عند الدعوة واختيار الدور' }), K.field.select('base', 'ابدأ من صلاحيات', liveNames().filter((r) => r !== 'أدمن'), f, e, set, { required: true, help: 'نسخة من صلاحيات الدور ده وتنبيهاته — تعدّلها بعدين' })],
       validate: (f) => { const e = K.req(f, ['name', 'base']); if (allNames().includes(String(f.name || '').trim())) e.name = 'الاسم ده موجود'; return e; }, submitLabel: 'إنشاء الدور',
-      submit: async (f, md) => { const r = await SETT().createRole({ name: f.name, desc: f.desc, base: roleIdOf(f.base) || 'viewer' }); if (!r.ok) return fail(r, 'إنشاء الدور'); md.close(); hydrateRoles(); K.logEvent('settings.role.create', f.name); K.toast('اتعمل دور «' + f.name.trim() + '»', 'success'); R(); } });
+      submit: async (f, md) => { const r = await SETT().createRole({ name: f.name, desc: f.desc, base: roleIdOf(f.base) || 'viewer' }); if (!r.ok) return fail(r, 'إنشاء الدور'); md.close(); hydrateRoles(); K.logEvent('settings.role.create', f.name); K.toast('اتعمل دور «' + f.name.trim() + '»', 'success'); R();
+        if (typeof p0.then === 'function') p0.then(f.name.trim()); } });
   }
   function deleteRole(name, ci, parent) {
     const id = roleIdAt(ci); const mem = S.members.filter((m) => m.role === name); const others = liveNames().filter((r) => r !== name && r !== 'أدمن');
@@ -2079,11 +2085,16 @@
     if (!list.some((x) => x.id === 'easyorders') && !storeReady('easyorders')) list.push({ soon: true, id: 'easyorders', kind: 'site', conn: 'API', name: 'EasyOrders', short: 'EasyOrders', letter: 'E', status: 'قريبًا', desc: 'متجر EasyOrders — الأوردرات والمنتجات', last: 'الربط والمزامنة مع EasyOrders بيتجهّزوا — هيتفتحوا أول ما يخلصوا', dir: '', secret: null, used: false, link: null });
     C.integrations.splice(0, C.integrations.length, ...list);
   }
+  // the read in flight is shared (the chat's steps wait on it — 2026-11-29-settings-chat.md), and «ib:settings-links» says it landed
+  let linksP = null;
   async function loadLinks(force) {
-    if (!SETT() || !isAdminMe() || loadingLinks) return; if (!force && LINKS.at && Date.now() - LINKS.at < 60000) return;
+    if (!SETT() || !isAdminMe()) return; if (loadingLinks) return linksP; if (!force && LINKS.at && Date.now() - LINKS.at < 60000) return;
     loadingLinks = true;
-    try { const c = await SETT().connections(); const s = c.settings && !c.settings.down && c.settings.ok ? c.settings : null; LINKS = { links: s ? s.links : LINKS.links, cards: s ? s.cards : LINKS.cards, conns: c, at: Date.now() }; buildIntegrations(); } catch (e) { /* the cards keep their last state */ }
-    loadingLinks = false; if (window.IBPages.current === 'settings') R();
+    linksP = (async () => {
+      try { const c = await SETT().connections(); const s = c.settings && !c.settings.down && c.settings.ok ? c.settings : null; LINKS = { links: s ? s.links : LINKS.links, cards: s ? s.cards : LINKS.cards, conns: c, at: Date.now() }; buildIntegrations(); } catch (e) { /* the cards keep their last state */ }
+      loadingLinks = false; if (window.IBPages.current === 'settings') R(); document.dispatchEvent(new Event('ib:settings-links'));
+    })();
+    return linksP;
   }
   function integrations() {
     if (!LINKS.at) loadLinks();
@@ -2177,6 +2188,114 @@
       K.Section('خريطة الحالات', U.Table({ headers: ['حالة WooCommerce', 'حالة السيستم', 'الاتجاه'], rows: C.orderStatuses.map((s) => [h('code', { dir: 'ltr' }, s[2]), K.Tag(s[1], s[0]), '⇄']) }), null, { sub: 'الخريطة ثابتة في السيستم (status_map) — عرض بس' })];
   }
   function setIntegration() { loadLinks(true); }
+
+  // ---------- the settings from the developer's chat (docs/superpowers/plans/2026-11-29-settings-chat.md decision 5) ----------
+  // the same buttons the cards have (actions above), each with the mode it is: «ربط» add · «تعديل» edit · «فصل» delete; nothing here is
+  // written — each act opens the popup its button opens (a confirmation where the page asks none: «كمّل», «اختبار», a member's role)
+  function chatActs(p) {
+    const out = []; const add = (id, label, hint, mode) => out.push({ id, label, hint, mode });
+    if (p.soon) return out;
+    const on = p.status !== 'غير متصل'; const ready = !!(p.link && p.link.ready);
+    if (p.id === 'woo') { add('woo', ready ? 'الإعدادات والمفاتيح' : 'ربط الموقع', 'صفحة ربط الموقع جوه الإعدادات — المفاتيح بتتجرب الأول', ready ? 'edit' : 'add');
+      if (ready) add('unlink', 'فصل الموقع', 'المفاتيح بتتمسح والمزامنة بتقف', 'delete'); }
+    else if (p.id === 'messenger' || p.id === 'instagram' || p.id === 'wa') { const linked = p.status === 'متصل' || !!p.paused;
+      if (linked) add('unlink', 'إلغاء الربط', p.id === 'wa' ? 'الرسايل الجديدة مش هتوصل السيستم — الموبايل بيفضل شغّال' : 'ماسنجر وإنستجرام مع بعض (نفس الصفحة)', 'delete');
+      else add('oauth', 'ربط', p.id === 'wa' ? 'من صفحة ربط واتساب (Meta)' : 'من صفحة فيسبوك — بتختار الصفحة وتوافق', 'add'); }
+    else if (p.kind === 'social') return out; // TikTok: no messages API
+    else if (p.kind === 'ads') { add('ads', on ? 'عدّل البيانات' : 'ربط', 'بيانات حساب الإعلانات — نفس بوب أب «التسويق»', on ? 'edit' : 'add');
+      if (on) add('unlink', 'إلغاء الربط', 'الأرقام اللي اتقرت بتفضل', 'delete'); }
+    else if (p.secret) { add('key', p.status === 'متصل' ? 'غيّر المفتاح' : 'ربط', 'المفتاح بيتحفظ في الخزنة ومابيظهرش تاني', ready ? 'edit' : 'add');
+      if (ready) { add('test', 'اختبار الاتصال', 'بيكلّم ' + p.name + ' بالمفتاح المحفوظ', 'edit'); add('unlink', 'فصل', 'المفتاح بيتمسح من الخزنة', 'delete'); } }
+    if (p.id === 'magnific' && p.bridge && p.bridge.configured) { if (p.bridge.linked) add('bridgeOff', 'إلغاء ربط حساب الموقع', 'الرفع بيرجع للطابور', 'delete'); else add('bridge', 'اربط حساب الموقع (الجسر)', 'من صفحة Magnific', 'add'); }
+    const pk = pauseKeyOf(p);
+    if (pk && p.paused) add('resume', 'كمّل', 'موقوف لحد ' + untilLabel(p.paused), 'edit');
+    else if (pk && on) add('pause', 'إيقاف مؤقت', 'ساعة · يوم · أسبوع · لحد تاريخ', 'edit');
+    return out;
+  }
+  let chatLinksAt = 0; // a read the chat asked for — once in 10 seconds at most while it fails
+  function chatIntegrations() {
+    if (!isAdminMe()) return [];
+    if (!LINKS.at) { if (Date.now() - chatLinksAt > 10000) { chatLinksAt = Date.now(); loadLinks(); } return null; }
+    return C.integrations.filter((p) => !p.soon).map((p) => ({ id: p.id, name: p.name, kind: p.kind || 'site', status: p.status, last: p.last || '', acts: chatActs(p) })).filter((p) => p.acts.length);
+  }
+  function integrationAct(id, act, o) {
+    const opt = o || {}; if (!isAdminMe()) return 'الإعدادات للأدمن بس';
+    if (act === 'new') { addIntegration(opt.tab === 'ai' ? 'ai' : 'site'); return ''; }
+    const p = C.integrations.find((x) => x.id === id); if (!p) return 'المنصة دي مش ظاهرة عندي دلوقتي — جرّب تاني';
+    if (!chatActs(p).some((a) => a.id === act)) return 'الفعل ده مش متاح للمنصة دي دلوقتي — حالتها اتغيّرت';
+    const pk = pauseKeyOf(p); const done = () => loadLinks(true);
+    if (act === 'key') { connect(p); return ''; }
+    if (act === 'test') { K.confirm({ title: 'اختبار اتصال ' + p.name, text: 'السيستم هيكلّم ' + p.name + ' بالمفتاح المحفوظ ويقولك النتيجة — مفيش حاجة بتتغيّر.', okLabel: 'اختبر الاتصال', onOk: () => testLink(p) }); return ''; }
+    if (act === 'unlink') { if (p.id === 'messenger' || p.id === 'instagram' || p.id === 'wa') unlinkMeta(p); else if (p.kind === 'ads') { if (!adsUI()) return 'بوب أب حسابات الإعلانات مش جاهز — جرّب تاني'; adsUI().unlink(adsKeyOf(p), done); } else disconnect(p); return ''; }
+    if (act === 'ads') { if (!adsUI()) return 'بوب أب حسابات الإعلانات مش جاهز — جرّب تاني'; adsUI().popup(adsKeyOf(p), done); return ''; }
+    if (act === 'oauth') { const wa = p.id === 'wa';
+      K.confirm({ title: 'ربط ' + p.name, text: wa ? 'هتروح لصفحة ربط واتساب (Meta) تسجّل الدخول وتختار الرقم، وبعدها بترجع لـ «الإعدادات › الربط بالمنصات».' : 'هتروح لصفحة فيسبوك تختار الصفحة وتوافق على الصلاحيات، وبعدها بترجع لـ «الإعدادات › الربط بالمنصات».',
+        okLabel: 'ابدأ الربط', onOk: () => (wa ? location.assign('wa-connect.html') : linkMeta(p)) }); return ''; }
+    if (act === 'bridge') { K.confirm({ title: 'ربط حساب Magnific', text: 'هتروح لصفحة Magnific تسجّل الدخول بحساب الموقع وتوافق، وبعدها بترجع للسيستم.', okLabel: 'ابدأ الربط', onOk: linkBridge }); return ''; }
+    if (act === 'bridgeOff') { unlinkBridge(); return ''; }
+    if (act === 'pause' && pk) { pauseForm(p, pk); return ''; }
+    if (act === 'resume' && pk) { K.confirm({ title: 'تكمّل ' + p.name + '؟', text: 'هيرجع يشتغل على طول — المزامنة والإرسال بيرجعوا زي ما كانوا.', okLabel: 'كمّل', onOk: () => setPause(pk, null, p.name) }); return ''; }
+    if (act === 'woo') return 'page'; // its page inside the settings — the chat shows the link (openWoo)
+    return 'ماقدرتش أفتحه';
+  }
+  // the roles and the members as the chat lists them (the settings page's own — hydrateRoles / IBDirectory)
+  function chatRoles() {
+    if (!isAdminMe()) return []; if (!hydrated) { const S0 = SETT(); if (S0 && S0.data.loaded) hydrateAll(); else { if (S0) S0.ensure().then(() => { hydrateAll(); document.dispatchEvent(new Event('ib:settings-links')); }); return null; } }
+    return live().map(([r, ci]) => ({ name: r, admin: ci === 0, members: S.members.filter((m) => m.role === r).length,
+      levels: Object.fromEntries(PLEVELS.map(([lv]) => [lv, S.members.filter((m) => m.role === r && memberLevel(m) === lv).length])) }));
+  }
+  function chatMembers() {
+    if (!isAdminMe()) return []; const me = (window.IBDirectory && window.IBDirectory.me ? window.IBDirectory.me() : null) || {};
+    return S.members.filter((m) => m.id !== 'M01' && m.uid && m.status !== 'invited').map((m) => ({ code: m.id, name: m.name, role: m.role, level: memberLevel(m),
+      extra: Array.isArray(m.extraRoles) ? m.extraRoles.length : 0, status: m.status, self: m.uid === me.id, admin: roleIdOf(m.role) === 'admin' }));
+  }
+  function roleAdd(pre) {
+    if (!isAdminMe()) return 'الإعدادات للأدمن بس';
+    // «بوب أب الدور ثم مصفوفة صلاحياته»: once made, its popup on «الصلاحيات» (the employee level — a new role starts there)
+    customRole(Object.assign({}, pre || {}, { then: (nm) => setTimeout(() => { if (allNames().includes(nm)) { setPLevel('employee'); rolePopup(nm, roleIndex(nm), { tab: 'perms' }); } }, 0) }));
+    return '';
+  }
+  function roleOpen(name, o) {
+    if (!isAdminMe()) return 'الإعدادات للأدمن بس'; if (!liveNames().includes(name)) return 'الدور ده مش موجود — يمكن اتغيّر اسمه';
+    const x = o || {}; if (x.level && roleIdOf(name) !== 'admin') setPLevel(x.level);
+    rolePopup(name, roleIndex(name), { tab: x.tab || 'info' }); return '';
+  }
+  function roleDeleteOpen(name) {
+    if (!isAdminMe()) return 'الإعدادات للأدمن بس'; if (!liveNames().includes(name) || roleIdOf(name) === 'admin') return 'الدور ده مايتحذفش';
+    deleteRole(name, roleIndex(name)); return '';
+  }
+  function memberAct(code, act, x) {
+    if (!isAdminMe()) return 'الإعدادات للأدمن بس';
+    const m = S.members.find((y) => y.id === code); if (!m || !uidOf(m)) return 'العضو ده مش ظاهر عندي دلوقتي'; if (m.id === 'M01') return 'المالك مايتعدّلش من هنا';
+    const ex = x || {}; const me = (window.IBDirectory && window.IBDirectory.me ? window.IBDirectory.me() : null) || {};
+    if (act === 'role') { const to = String(ex.role || ''); const id = roleIdOf(to); if (!id || isRemoved(to)) return 'الدور ده مش موجود'; if (to === m.role) return 'ده دوره دلوقتي';
+      K.confirm({ title: 'تغيير دور ' + m.name, text: m.role + ' ← ' + to + ' — صلاحياته بتبقى صلاحيات «' + to + '» بمستواه، والصلاحيات المخصصة ليه بتفضل زي ما هي.', okLabel: 'غيّر الدور',
+        onOk: async () => { const r = await SETT().setMemberRole(uidOf(m), id); if (!r.ok) { fail(r, 'تغيير الدور'); return; } const old = m.role; m.role = to;
+          if (Array.isArray(m.extraRoles)) { m.extraRoles = m.extraRoles.filter((y) => y !== id); m.extraRoleNames = (m.extraRoleNames || []).filter((y) => y !== to); }
+          K.logEvent('settings.member.role', m.name + ': ' + old + ' ← ' + to); K.toast('دور ' + m.name + ' بقى ' + to, 'success'); if (window.IBPages.current === 'settings') R(); } });
+      return ''; }
+    if (act === 'level') { const lv = String(ex.level || ''); if (!PLEVELS.some(([l]) => l === lv)) return 'المستوى ده مش موجود'; if (roleIdOf(m.role) === 'admin') return 'الأدمن مالوش مستويات';
+      K.confirm({ title: 'مستوى ' + m.name, text: levelName(memberLevel(m)) + ' ← ' + levelName(lv) + ' — بياخد صلاحيات «' + levelName(lv) + '» في دوره «' + m.role + '».', okLabel: 'غيّر المستوى',
+        onOk: async () => { const old = memberLevel(m); const r = await SETT().setMemberLevel(uidOf(m), lv); if (!r.ok) { fail(r, 'تغيير المستوى'); return; } m.level = lv;
+          K.toast('مستوى ' + m.name + ': ' + levelName(old) + ' ← ' + levelName(lv), 'success'); if (window.IBPages.current === 'settings') R(); } });
+      return ''; }
+    if (act === 'extra') { editExtraRoles(m); return ''; }
+    if (act === 'perms') { customPerms(m); return ''; }
+    if (act === 'alerts') { memberAlerts(m); return ''; }
+    if (act === 'chans') { memberChans(m); return ''; }
+    if (m.uid === me.id && (act === 'suspend' || act === 'activate' || act === 'delete')) return 'مينفعش على نفسك';
+    if (act === 'suspend') { if (m.status === 'suspended') return 'العضو ده موقوف أصلًا'; suspend(m); return ''; }
+    if (act === 'activate') { if (m.status !== 'suspended') return 'العضو ده شغّال أصلًا';
+      K.confirm({ title: 'إعادة تفعيل ' + m.name + '؟', text: 'هيقدر يدخل السيستم تاني بدوره وصلاحياته.', okLabel: 'فعّل', onOk: () => suspend(m) }); return ''; }
+    if (act === 'delete') { deleteMember(m); return ''; }
+    return 'ماقدرتش أفتحه';
+  }
+  // everything the chat lists, read once (the settings, the roles, the links) — the steps say «بنحمّل…» until then
+  async function chatReady() {
+    const S0 = SETT(); if (!S0 || !isAdminMe()) return { ok: false };
+    await S0.ensure(); if (!hydrated) hydrateAll(); await loadLinks(); return { ok: true };
+  }
+  function openWoo() { st.integ = 'woo'; st.sec = 'integrations'; if (window.IBPages.current === 'settings') { R(); window.scrollTo(0, 0); } else location.hash = '#settings-integrations'; }
 
   // ---------- the activity log (decision 18) ----------
   const ACT_PAGES = [['', 'الصفحة: الكل'], ['auth', 'الدخول'], ['dashboard', 'لوحة التحكم'], ['order', 'الأوردرات'], ['vendor', 'المبتكرين'], ['accounts', 'الحسابات'], ['product', 'المنتجات'], ['cs', 'خدمة العملاء'], ['inventory', 'المخزون'], ['ticket', 'طلبات الفريق'], ['hr', 'الموارد البشرية'], ['mkt', 'التسويق'], ['settings', 'الإعدادات'], ['profile', 'ملفي']];
@@ -2687,6 +2806,8 @@
   function hydrateMakerRules() { const V = window.IBVendors; const all = V && V.store && V.store.all ? V.store.all() : []; const risk = Number(C.makers.risk) || 9, late = Number(C.makers.late) || 11; C.makerRules.splice(0, C.makerRules.length, ...all.filter((v) => v.status !== 'inactive').map((v) => [v.name, (v.leadDays || 7) + ' يوم', 'يوم ' + risk, 'يوم ' + late, v.leadDays && v.leadDays !== 7 ? 'مدخل يدويًا' : 'الافتراضي', '—'])); }
   function makers() { return makersV6(); } // owner batch 2 decision 17: no per-maker rules — a maker's making days live in his file
 
-  window.IBPages.register('settings', { title: 'الإعدادات', adminOnly: true, hash: (hs) => { const m = /^settings(?:-([a-z]+))?$/.exec(hs); if (!m) return false; const target = m[1] && SECTIONS.some((s) => s[0] === m[1]) ? m[1] : 'home'; if (st.dirty && target !== st.sec) { setTimeout(() => leave(() => { st.sec = target; st.integ = null; try { history.replaceState(null, '', target === 'home' ? '#settings' : '#settings-' + target); } catch (e) { /* */ } R(); window.scrollTo(0, 0); }), 0); return true; } st.sec = target; return true; }, defaultHash: () => (st.sec === 'home' ? 'settings' : 'settings-' + st.sec), view, canLeave: (go) => leave(go), api: { aiRules: () => (S.aiRules = S.aiRules || AI_DEF()), reload: () => { hydrated = false; if (SETT()) SETT().load().then(() => { hydrateAll(); R(); }); }, hydrate: hydrateAll, exportData: (id, o) => exportDialog(DG().group(id), o), importData: (id, mode, o) => { const g = DG().group(id); importWizard(g, mode || modesOf(g)[0], o); }, templates: (id, mode, o) => { const g = DG().group(id); templateDialog(g, mode || modesOf(g)[0], o); }, setIntegration, memberChans: (id) => { const m = K.store.members.find((x) => x.id === id); if (m) memberChans(m); }, openSocial: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'social'; R(); window.scrollTo(0, 0); }, openIntegrations: (tab) => { st.integ = null; st.itab = tab || 'site'; if (window.IBPages.current === 'settings' && st.sec === 'integrations') R(); else location.hash = '#settings-integrations'; }, openAgents: (a) => { st.aiTab = 'agents'; st.kbAgent = a || 'all'; if (window.IBPages.current === 'settings' && st.sec === 'ai') R(); else location.hash = '#settings-ai'; }, openWa: () => { st.sec = 'integrations'; st.integ = 'wa'; R(); window.scrollTo(0, 0); }, addWa: () => { st.sec = 'integrations'; st.integ = 'wa'; R(); waEdit(); }, makerRules: () => C.makerRules, integrations: () => C.integrations, activityLog: () => C.activity, backup: () => C.backup, perms: () => C.perms, roles: () => liveNames(), roleIndex, rolePopup: (r) => rolePopup(r, roleIndex(r)), lists: listsMap, addListValue, removeListValue } });
+  window.IBPages.register('settings', { title: 'الإعدادات', adminOnly: true, hash: (hs) => { const m = /^settings(?:-([a-z]+))?$/.exec(hs); if (!m) return false; const target = m[1] && SECTIONS.some((s) => s[0] === m[1]) ? m[1] : 'home'; if (st.dirty && target !== st.sec) { setTimeout(() => leave(() => { st.sec = target; st.integ = null; try { history.replaceState(null, '', target === 'home' ? '#settings' : '#settings-' + target); } catch (e) { /* */ } R(); window.scrollTo(0, 0); }), 0); return true; } st.sec = target; return true; }, defaultHash: () => (st.sec === 'home' ? 'settings' : 'settings-' + st.sec), view, canLeave: (go) => leave(go), api: { aiRules: () => (S.aiRules = S.aiRules || AI_DEF()), reload: () => { hydrated = false; if (SETT()) SETT().load().then(() => { hydrateAll(); R(); }); }, hydrate: hydrateAll, exportData: (id, o) => exportDialog(DG().group(id), o), importData: (id, mode, o) => { const g = DG().group(id); importWizard(g, mode || modesOf(g)[0], o); }, templates: (id, mode, o) => { const g = DG().group(id); templateDialog(g, mode || modesOf(g)[0], o); }, setIntegration, memberChans: (id) => { const m = K.store.members.find((x) => x.id === id); if (m) memberChans(m); }, openSocial: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'social'; R(); window.scrollTo(0, 0); }, openIntegrations: (tab) => { st.integ = null; st.itab = tab || 'site'; if (window.IBPages.current === 'settings' && st.sec === 'integrations') R(); else location.hash = '#settings-integrations'; }, openAgents: (a) => { st.aiTab = 'agents'; st.kbAgent = a || 'all'; if (window.IBPages.current === 'settings' && st.sec === 'ai') R(); else location.hash = '#settings-ai'; }, openWa: () => { st.sec = 'integrations'; st.integ = 'wa'; R(); window.scrollTo(0, 0); }, addWa: () => { st.sec = 'integrations'; st.integ = 'wa'; R(); waEdit(); }, makerRules: () => C.makerRules, integrations: () => C.integrations, activityLog: () => C.activity, backup: () => C.backup, perms: () => C.perms, roles: () => liveNames(), roleIndex, rolePopup: (r, o) => rolePopup(r, roleIndex(r), o), lists: listsMap, addListValue, removeListValue,
+    // the developer's chat (docs/superpowers/plans/2026-11-29-settings-chat.md decision 5): the lists it asks from and the popups it opens
+    chatReady, chatIntegrations, chatRoles, chatMembers, integrationAct, roleAdd, roleOpen, roleDeleteOpen, memberAct, openWoo } });
 })();
 

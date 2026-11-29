@@ -44,14 +44,21 @@
     const c = C(); const agents = isAgentsMain(mainOfSub(sub));
     return c.ELEMENTS.filter((e) => (agents ? e.id === 'ai' : e.id !== 'ai') || (keep && e.id === keep)).map((e) => ({ value: e.id, label: e.label }));
   }
-  function ruleForm(sub, rule, redraw) {
-    const c = C(); const L = lists();
+  // `o.pre` (the developer's chat — docs/superpowers/plans/2026-11-29-settings-chat.md): a new rule with its element › type › state and its
+  // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
+  function ruleForm(sub, rule, redraw, o) {
+    const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
     const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    if (pre && elementsFor(sub).some((x) => x.value === pre.element) && c.typeOf(pre.element, pre.type) && c.stateOf(pre.element, pre.type, pre.state, L)) {
+      Object.assign(f, { element: pre.element, type: pre.type, state: pre.state }); const s0 = c.stateOf(f.element, f.type, f.state, L);
+      f.name = String(pre.name || '').trim().slice(0, 80) || (s0 ? s0.label : ''); f.param = s0 && s0.param ? s0.param.def : null;
+    }
     if (!Array.isArray(f.conds)) f.conds = [];
     // a new rule takes its level's «تفاصيل الظهور» (the bell's redesign decision 1) — with all its elements (decision 8: the highest)
     // the level: the admin's pick (`f.level` — Safwat 24 Nov «المستخدم يقدر يختار»), else the state's own (with all its elements: the highest)
     const levelNow = () => (c.levelOfAll ? c.levelOfAll(f) : c.levelOf(f));
     const reShow = () => { if (!rule && c.showOf) Object.assign(f, c.showOf(levelNow(), c.kindOf(f))); };
+    if (pre && f.state) reShow();
     // an extra element (Safwat 24 Nov — «إمكانية لإضافة أكتر من عنصر في التنبيه الواحد»): the same three lists, × takes it off
     const condRow = (x, i) => {
       const ts = (c.el(x.element) || { types: [] }).types; const ss = x.element && x.type ? c.statesOf(x.element, x.type, L) : []; const s2 = c.stateOf(x.element, x.type, x.state, L); const n = i + 2;
@@ -165,7 +172,22 @@
         roleChips(r, redraw)),
       h('div', { class: 'nr-rule-side' }, K().Switch({ id: 'nr-on-' + r.id, label: r.active === false ? 'متوقف' : 'شغّال', checked: r.active !== false, onChange: async (v) => { const x = await ST().notifRuleSave(Object.assign({}, r, { active: v })); say(x); redraw(); } })),
       K().RowMenu([{ label: 'تعديل', icon: 'edit', run: () => ruleForm(sub, r, redraw) },
-        { label: 'حذف', icon: 'trash', danger: true, run: () => K().confirm({ title: 'حذف التنبيه', text: '«' + r.name + '» هيتمسح وتنبيهاته هتختفي من الجرس.', okLabel: 'احذف', okType: 'danger', onOk: async () => { say(await ST().notifRuleDelete(r.id), 'اتمسح'); redraw(); } }) }]));
+        { label: 'حذف', icon: 'trash', danger: true, run: () => ruleDel(r, redraw) }]));
+  }
+  // the alert's delete and its on / off asked first — the row's menu and the developer's chat open the same confirmation
+  function ruleDel(r, redraw) {
+    return K().confirm({ title: 'حذف التنبيه', text: '«' + r.name + '» هيتمسح وتنبيهاته هتختفي من الجرس.', okLabel: 'احذف', okType: 'danger', onOk: async () => { say(await ST().notifRuleDelete(r.id), 'اتمسح'); redraw(); } });
+  }
+  function ruleToggle(r, redraw) {
+    const off = r.active === false;
+    return K().confirm({ title: off ? 'تشغيل التنبيه' : 'إيقاف التنبيه', text: off ? '«' + r.name + '» هيرجع يظهر في الجرس لأدواره زي ما كان.' : '«' + r.name + '» مش هيظهر في الجرس لحد ما تشغّله تاني — إعداداته بتفضل زي ما هي.',
+      okLabel: off ? 'شغّل' : 'وقّف', okType: off ? 'primary' : 'danger', onOk: async () => { say(await ST().notifRuleSave(Object.assign({}, r, { active: off })), off ? 'اتشغّل' : 'اتوقف'); redraw(); } });
+  }
+  /** The rule / the sub-section with this id in the tree read last — { main, sub, rule } (null when not there). */
+  function locate(id) {
+    const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; if (!t) return null;
+    for (const m of t.mains) for (const x of m.subs) { if (String(x.id) === String(id)) return { main: m, sub: x, rule: null }; const r = x.rules.find((y) => String(y.id) === String(id)); if (r) return { main: m, sub: x, rule: r }; }
+    return null;
   }
   const move = async (list, i, d, redraw) => { const ids = list.map((x) => x.id); const j = i + d; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; say(await ST().notifSectionOrder(ids)); redraw(); };
   function subBox(main, sub, i, redraw) {
@@ -241,5 +263,5 @@
       { th: false })];
   }
   const ready = () => !!(ST() && ST().notifTreeNow && ST().notifTreeNow());
-  window.IBNotifSettings = { render, ready, ruleForm, pathText, isAgentsMain };
+  window.IBNotifSettings = { render, ready, ruleForm, ruleDel, ruleToggle, locate, elementsFor, pathText, isAgentsMain };
 })();

@@ -160,3 +160,114 @@ test('detect: «قفّل حساب ‹مبتكر›» / «حاسب المبتكر
   F.answer(st, 'direction', 'settle'); F.answer(st, 'vendor', 'Art Craft');
   assert.equal(F.current(st), null); assert.deepEqual(F.openSpec(st), { form: 'vendor_settle', values: { vendor: 'Art Craft', mode: 'settle' } });
 });
+
+// the settings from the developer's chat (docs/superpowers/plans/2026-11-29-settings-chat.md — Safwat 28 Nov: «اقوله تعديل ربط المنصات
+// يبتدي يديني الاختيارات عشان ناخد خطوات سوا او قولتله اضافة دور مخصص او تعديل صلاحيات»): a platform's link, a role or a member's
+// access, an alert — what was said picked when its step comes, the settings page's own popup at the end
+const SCTX = { kinds: KINDS, roles: ['الإدارة', 'العمليات والشحن', 'خدمة العملاء', 'الحسابات', 'مشاهد', 'ديزاينر'], members: ['أحمد علي', 'سارة محمود', 'منى حسن'] };
+const sd = (t) => F.detect(t, SCTX);
+test('detect: the settings — a platform\'s link, a role, a member\'s access, an alert; what was said is kept for its step', () => {
+  assert.deepEqual(sd('عايز أعدّل ربط المنصات'), { id: 'integration', pre: { want: {} } });
+  assert.deepEqual(sd('اربط يوتيوب'), { id: 'integrationAdd', pre: { want: { tab: 'site', platform: 'youtube' } } });
+  assert.deepEqual(sd('افصل يوتيوب'), { id: 'integrationOff', pre: { want: { tab: 'site', platform: 'youtube' } } });
+  assert.deepEqual(sd('غيّر مفتاح كلود'), { id: 'integration', pre: { want: { tab: 'ai', platform: 'claude', act: 'key' } } });
+  assert.deepEqual(sd('وقّف واتساب مؤقتًا'), { id: 'integration', pre: { want: { tab: 'social', platform: 'wa', act: 'pause' } } });
+  assert.deepEqual(sd('اختبر الاتصال بكلود'), { id: 'integration', pre: { want: { tab: 'ai', platform: 'claude', act: 'test' } } });
+  assert.deepEqual(sd('اربط اعلانات ميتا'), { id: 'integrationAdd', pre: { want: { tab: 'ads', platform: 'metaads' } } }); // the ad account, not the page
+  assert.deepEqual(sd('ربط منصة جديدة'), { id: 'integrationAdd', pre: { want: {} } });
+  assert.deepEqual(sd('ضيف دور مخصص'), { id: 'roleAdd', pre: {} });
+  assert.deepEqual(sd('اعمل دور جديد اسمه المخزن'), { id: 'roleAdd', pre: { name: 'المخزن' } });
+  assert.deepEqual(sd('عدّل صلاحيات دور العمليات'), { id: 'access', pre: { want: { of: 'role', role: 'العمليات والشحن', what: 'perms' } } });
+  assert.deepEqual(sd('غيّر دور أحمد لمشاهد'), { id: 'access', pre: { want: { of: 'member', member: 'أحمد علي', what: 'role', newRole: 'مشاهد' } } });
+  assert.deepEqual(sd('عدّل صلاحيات أحمد'), { id: 'access', pre: { want: { of: 'member', member: 'أحمد علي', what: 'perms' } } });
+  assert.deepEqual(sd('غيّر مستوى سارة'), { id: 'access', pre: { want: { of: 'member', member: 'سارة محمود', what: 'level' } } });
+  assert.deepEqual(sd('امسح دور ديزاينر'), { id: 'roleDelete', pre: { want: { role: 'ديزاينر' } } });
+  assert.deepEqual(sd('عدّل الصلاحيات'), { id: 'access', pre: { want: {} } });
+  assert.deepEqual(sd('ضيف تنبيه'), { id: 'alertAdd', pre: {} });
+  assert.deepEqual(sd('اعمل تنبيه للأوردرات المتأخرة'), { id: 'alertAdd', pre: { name: 'الأوردرات المتأخرة' } });
+  assert.deepEqual(sd('وقّف تنبيه المرتجعات'), { id: 'alertEdit', pre: { want: { rule: 'المرتجعات', what: 'toggle' } } });
+  assert.deepEqual(sd('امسح تنبيه الاشتراكات'), { id: 'alertDelete', pre: { want: { rule: 'الاشتراكات' } } });
+  // a platform named in passing, a read, a member's own data (the HR's), another element's ask: not the settings
+  for (const t of ['ابعت لبوسطة', 'اعمل بيك أب بوسطة', 'ربط بعميل موجود', 'التنبيهات فين', 'كام دور عندنا', 'ضيف موظف', 'عدّل بيانات موظف', 'اعمل طلب سحب', 'امسح الأوردر'])
+    assert.equal(sd(t) && /^(integration|role|access|alert)/.test(sd(t).id) ? sd(t).id : null, null, t);
+  assert.equal(sd('اعمل بوست عن ربط المنصات').id, 'post'); // the designer's, with its idea
+});
+
+test('the platforms said map to the server\'s cards and their tabs (supabase/functions/_shared/settings-link.js CARDS)', async () => {
+  const { CARDS } = await import('../../supabase/functions/_shared/settings-link.js');
+  for (const [id, tab] of F.PLATFORMS) { const c = CARDS.find((x) => x.id === id); assert.ok(c, id + ' is a card'); assert.equal(c.kind, tab, id); }
+  assert.deepEqual(F.INTEG_TABS.map(([k]) => k), ['site', 'social', 'ads', 'ai']);
+});
+
+// the settings page's lists as the chat reads them (block 17's chatIntegrations / chatRoles / chatMembers, the alerts' tree)
+const act = (id, label, mode) => ({ id, label, hint: '', mode });
+const INTEG = [{ id: 'woo', name: 'WooCommerce', kind: 'site', status: 'متصل', last: '', acts: [act('woo', 'الإعدادات والمفاتيح', 'edit'), act('unlink', 'فصل الموقع', 'delete')] },
+  { id: 'youtube', name: 'YouTube (التريندات)', kind: 'site', status: 'غير متصل', last: '', acts: [act('key', 'ربط', 'add')] },
+  { id: 'resend', name: 'Resend (إيميل)', kind: 'site', status: 'متصل', last: '', acts: [act('key', 'غيّر المفتاح', 'edit'), act('test', 'اختبار الاتصال', 'edit'), act('unlink', 'فصل', 'delete'), act('pause', 'إيقاف مؤقت', 'edit')] },
+  { id: 'claude', name: 'Claude (Anthropic)', kind: 'ai', status: 'متصل', last: '', acts: [act('key', 'غيّر المفتاح', 'edit'), act('unlink', 'فصل', 'delete')] }];
+const ROLES = [{ name: 'الإدارة', admin: true, members: 1, levels: {} }, { name: 'العمليات والشحن', admin: false, members: 2, levels: { manager: 1, employee: 1, viewer: 0 } }, { name: 'مشاهد', admin: false, members: 1, levels: {} }];
+const MEMBERS = [{ code: 'M02', name: 'أحمد علي', role: 'العمليات والشحن', level: 'employee', extra: 0, status: 'active', self: false, admin: false },
+  { code: 'M03', name: 'سارة محمود', role: 'مشاهد', level: 'employee', extra: 1, status: 'suspended', self: false, admin: false }];
+const TREE = { mains: [{ id: 's1', name: 'الأوردرات', subs: [{ id: 's2', name: 'متأخرة', rules: [{ id: 'r1', name: 'أوردرات متأخرة', active: true }, { id: 'r2', name: 'المرتجعات', active: false }] }] }] };
+const lists = (o) => Object.assign({ integrations: () => INTEG, roles: () => ROLES, members: () => MEMBERS, alertTree: () => TREE,
+  alertEls: () => [['orders', 'الأوردرات', '']], alertTypes: () => [['delay', 'التأخير', '']], alertStates: () => [['late', 'متأخر', ''], ['risk', 'قابل للتأخير', '']] }, o || {});
+// the card's picking runs in the browser (its draw); here the same answers by hand, the choices as the steps list them
+const opts = (st, L) => { const s = F.current(st); return s ? (s.options(st.values, L) || null) : null; };
+
+test('a platform: its tab, then the platforms that mode has (add: not linked · delete: linked), then the card\'s own actions; the popup said per action', () => {
+  const L = lists();
+  const add = F.create('integrationAdd', {}); assert.equal(F.current(add).key, 'tab');
+  assert.deepEqual(opts(add, L).map(([k]) => k), ['site', 'ai']); // «ربط»: the tabs with something to link (+ «منصة تانية» in these two)
+  F.answer(add, 'tab', 'site');
+  assert.deepEqual(opts(add, L).map(([k]) => k), ['youtube', 'new']); // the linked ones have nothing to «ربط»
+  F.answer(add, 'platform', 'youtube'); assert.deepEqual(opts(add, L), [['key', 'ربط', '']]);
+  F.answer(add, 'act', 'key'); assert.deepEqual(F.openSpec(add), { settings: { kind: 'integration', id: 'youtube', act: 'key', tab: 'site' } });
+  assert.equal(F.FLOWS.integrationAdd.popupOf(add.values), 'بوب أب الربط بتاعها');
+  // «منصة تانية»: no action asked — the settings' «ربط منصة تانية» of that tab
+  const nw = F.create('integrationAdd', {}); F.answer(nw, 'tab', 'ai'); F.answer(nw, 'platform', 'new'); assert.equal(F.current(nw), null);
+  assert.deepEqual(F.openSpec(nw), { settings: { kind: 'integration', id: 'new', act: 'new', tab: 'ai' } });
+  // «فصل»: the linked ones only, their delete action; «تعديل»: everything but a delete
+  const off = F.create('integrationOff', {}); F.answer(off, 'tab', 'site'); assert.deepEqual(opts(off, L).map(([k]) => k), ['woo', 'resend']);
+  F.answer(off, 'platform', 'resend'); assert.deepEqual(opts(off, L).map(([k]) => k), ['unlink']); assert.equal(F.FLOWS.integrationOff.popupOf({ act: 'unlink' }), 'تأكيد الفصل');
+  const ed = F.create('integration', {}); F.answer(ed, 'tab', 'site'); F.answer(ed, 'platform', 'resend'); assert.deepEqual(opts(ed, L).map(([k]) => k), ['key', 'test', 'pause']);
+  // changing the tab asks the platform and its action again
+  F.answer(ed, 'act', 'pause'); F.answer(ed, 'tab', 'ai'); assert.equal(ed.values.platform, undefined); assert.equal(ed.values.act, undefined);
+  // still reading the platforms' state: null (the card says «بنحمّل…» and is drawn again when it lands)
+  const L0 = lists({ integrations: () => null }); const wt = F.create('integration', {}); F.answer(wt, 'tab', 'site'); assert.equal(opts(wt, L0), null);
+});
+
+test('a role: a new one\'s name checked against the roles, its base; a role\'s edit by tab and level; a member\'s by what he has; a role\'s delete', () => {
+  const L = lists();
+  const nw = F.create('roleAdd', {}); assert.equal(F.answer(nw, 'name', 'مشاهد', L), 'فيه دور بالاسم ده — اختار اسم تاني'); assert.equal(F.current(nw).key, 'name');
+  assert.equal(F.answer(nw, 'name', 'المخزن', L), ''); assert.deepEqual(opts(nw, L).map(([k]) => k), ['العمليات والشحن', 'مشاهد']); // not the admin
+  F.answer(nw, 'base', 'مشاهد'); F.skip(nw, 'desc'); assert.deepEqual(F.openSpec(nw), { settings: { kind: 'roleAdd', name: 'المخزن', base: 'مشاهد', desc: '' } });
+  const rl = F.create('access', {}); F.answer(rl, 'of', 'role'); F.answer(rl, 'role', 'الإدارة');
+  assert.deepEqual(opts(rl, L).map(([k]) => k), ['info', 'alerts']); // the admin's permissions are all, fixed
+  F.answer(rl, 'role', 'العمليات والشحن'); assert.deepEqual(opts(rl, L).map(([k]) => k), ['info', 'perms', 'alerts']);
+  F.answer(rl, 'what', 'perms'); assert.deepEqual(opts(rl, L).map(([k, , n]) => k + ':' + n), ['manager:1 عضو', 'employee:1 عضو', 'viewer:0 عضو']);
+  F.answer(rl, 'level', 'manager'); assert.deepEqual(F.openSpec(rl), { settings: { kind: 'role', role: 'العمليات والشحن', tab: 'perms', level: 'manager' } });
+  // a member: what he has (a suspended one is re-activated, his level and his extra roles), the new role not his own
+  const mb = F.create('access', {}); F.answer(mb, 'of', 'member'); assert.equal(F.current(mb).kind, 'select'); F.answer(mb, 'member', 'M03');
+  const what = opts(mb, L).map(([k]) => k); assert.ok(what.includes('activate') && !what.includes('suspend') && what.includes('delete') && what.includes('extra'), what.join());
+  F.answer(mb, 'what', 'role'); assert.deepEqual(opts(mb, L).map(([k]) => k), ['الإدارة', 'العمليات والشحن']); F.answer(mb, 'newRole', 'العمليات والشحن');
+  assert.deepEqual(F.openSpec(mb), { settings: { kind: 'member', member: 'M03', act: 'role', role: 'العمليات والشحن', level: '' } });
+  assert.equal(F.FLOWS.access.popupOf(mb.values), 'تأكيد الدور الجديد');
+  // «دور ولا عضو» changed: the steps of the other asked again
+  F.answer(mb, 'of', 'role'); assert.equal(mb.values.what, undefined); assert.equal(mb.values.newRole, undefined); assert.equal(F.current(mb).key, 'role');
+  const del = F.create('roleDelete', {}); assert.deepEqual(opts(del, L).map(([k]) => k), ['العمليات والشحن', 'مشاهد']); F.answer(del, 'role', 'مشاهد');
+  assert.deepEqual(F.openSpec(del), { settings: { kind: 'roleDelete', role: 'مشاهد' } });
+});
+
+test('an alert: its section, sub-section, element › type › state, the name (empty = the state\'s); an alert\'s edit (details · on / off) and delete', () => {
+  const L = lists();
+  const ad = F.create('alertAdd', { name: 'الأوردرات المتأخرة' }); assert.deepEqual(opts(ad, L).map(([k]) => k), ['s1']); F.answer(ad, 'main', 's1');
+  assert.deepEqual(opts(ad, L).map(([k]) => k), ['s2']); F.answer(ad, 'sub', 's2'); F.answer(ad, 'element', 'orders'); F.answer(ad, 'type', 'delay'); F.answer(ad, 'state', 'late');
+  assert.equal(F.current(ad), null); // the name was said
+  assert.deepEqual(F.openSpec(ad), { settings: { kind: 'alertAdd', sub: 's2', pre: { name: 'الأوردرات المتأخرة', element: 'orders', type: 'delay', state: 'late' } } });
+  const ed = F.create('alertEdit', {}); assert.deepEqual(opts(ed, L).map(([k, , w]) => k + '|' + w), ['r1|الأوردرات › متأخرة', 'r2|الأوردرات › متأخرة · متوقف']);
+  F.answer(ed, 'rule', 'r2'); assert.deepEqual(opts(ed, L).map(([k, l]) => k + ':' + l), ['edit:التفاصيل', 'toggle:تشغيل التنبيه']); // a stopped one is switched on
+  F.answer(ed, 'what', 'toggle'); assert.deepEqual(F.openSpec(ed), { settings: { kind: 'alert', rule: 'r2', act: 'toggle' } });
+  const dl = F.create('alertDelete', {}); F.answer(dl, 'rule', 'r1'); assert.deepEqual(F.openSpec(dl), { settings: { kind: 'alertDelete', rule: 'r1' } });
+  // no sections yet (a project before 0157 / an empty tree): the step says so — not «بنحمّل…»
+  assert.deepEqual(opts(F.create('alertAdd', {}), lists({ alertTree: () => ({ mains: [] }) })), []);
+});

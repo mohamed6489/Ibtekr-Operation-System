@@ -2304,7 +2304,7 @@ export async function installSupabaseMock(page, opts = {}) {
       // comment_hide { conversation_id } (an event row).
       const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
       if (!u) return json(401, { error: 'unauthorized' });
-      const ACTS = ['status', 'connect_start', 'connect_callback', 'connect_pick', 'disconnect', 'send', 'comment_private', 'comment_hide'];
+      const ACTS = ['status', 'connect_start', 'connect_callback', 'connect_pick', 'disconnect', 'send', 'comment_private', 'comment_hide', 'comments_delete'];
       if (!ACTS.includes(action)) return json(400, { error: 'unknown_action' });
       const M = mock.meta; const canView = isAdmin(u) || hasPerm(u, 'cs.view') !== 'N'; const canReply = isAdmin(u) || hasPerm(u, 'cs.reply') === 'F';
       mock.metaCalls.push({ by: u.email, action, body: { ...b, action: undefined } });
@@ -2339,6 +2339,26 @@ export async function installSupabaseMock(page, opts = {}) {
       if (action === 'disconnect') {
         M.linked = false; M.page = null; mock.cs.channels.filter((c) => c.id === 'messenger' || c.id === 'instagram').forEach((c) => Object.assign(c, { status: 'disconnected', number: null, since: null, meta: {}, updated_at: now }));
         logRow('cs.channel.disconnect', 'messenger', null); return json(200, { result: 'ok', linked: false, channels: chans() });
+      }
+      // 29 Nov: comments_delete { conversation_ids ≤ 25 } (cs.manage F) — each thread's comments «deleted on Meta» and off the inbox; a
+      // thread with a comment saying «ارفض» → Meta refuses (graph_200) and it stays; every call kept in mock.commentDeletes
+      if (action === 'comments_delete') {
+        if (!(isAdmin(u) || hasPerm(u, 'cs.manage') === 'F')) return json(401, { error: 'unauthorized' });
+        const ids = Array.isArray(b.conversation_ids) ? b.conversation_ids.map(String) : [];
+        if (!ids.length || ids.length > 25) return json(400, { error: 'bad_request', field: 'conversation_ids' });
+        if (!M.linked) return json(503, { error: 'not_linked' });
+        (mock.commentDeletes = mock.commentDeletes || []).push(ids.slice());
+        const deleted = []; const failed = []; let comments = 0;
+        ids.forEach((id) => {
+          const v = mock.cs.conversations.find((x) => x.id === id && x.seg === 'comments'); if (!v) { failed.push({ id, error: 'not_found' }); return; }
+          const rows = mock.cs.messages.filter((m) => m.conversation_id === id);
+          if (rows.some((m) => m.kind === 'in' && /ارفض/.test(m.text))) { failed.push({ id, error: 'graph_200' }); return; }
+          comments += rows.filter((m) => (m.kind === 'in' || m.kind === 'out') && m.external_id && !(m.meta && m.meta.private)).length; deleted.push(id);
+          for (let i = mock.cs.messages.length - 1; i >= 0; i -= 1) if (mock.cs.messages[i].conversation_id === id) mock.cs.messages.splice(i, 1);
+          mock.cs.conversations.splice(mock.cs.conversations.indexOf(v), 1);
+        });
+        logRow('cs.comment.delete', 'comments', deleted.length + ' · ' + comments);
+        return json(deleted.length || !failed.length ? 200 : 502, { result: failed.length ? (deleted.length ? 'partial' : 'failed') : 'ok', deleted, comments, failed });
       }
       if (!canReply) return json(401, { error: 'unauthorized' });
       if (action === 'send' || action === 'comment_private') {

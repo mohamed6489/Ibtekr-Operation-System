@@ -243,6 +243,11 @@ test('ops (reply without manage) sees the page without add / segment / campaign 
   await expect(P.getByRole('button', { name: 'حملة جديدة' })).toHaveCount(0);
   await go(page, 'inbox');
   await expect(P.locator('[data-close-chat]')).toBeEnabled();
+  // 29 Nov: on the comments the ✓ and «رد جماعي» (cs.reply F), never «مسح» (cs.manage F)
+  await P.getByRole('tab', { name: /^التعليقات/ }).click();
+  await P.locator('.cs-items .cv [data-bulk-box]').first().click();
+  await expect(P.locator('[data-bulk="cs-comments"] [data-bulk-act="reply"]')).toHaveCount(1);
+  await expect(P.locator('[data-bulk="cs-comments"] [data-bulk-act="delete"]')).toHaveCount(0);
 });
 
 test('accounts: cs.view = N — no «خدمة العملاء» in the menu, and its link lands on the dashboard (owner batch 14 Nov decision 15)', async ({ page }) => {
@@ -394,6 +399,58 @@ test('the composer: Enter puts the reply in the chat and empties the box at once
   await expect(page.locator('.toast.show')).toContainText('Meta رفضتها');
   await expect(outs.filter({ hasText: 'ارفض الرسالة دي' })).toContainText('فشل الإرسال');
   await expect(box).toHaveValue('ارفض الرسالة دي'); // back in the empty box, to send again
+});
+
+test('29 Nov — the comments: the tabs count the ones waiting for our reply; a ✓ on each + «تحديد الكل»; «رد جماعي» answers under each in the background; «مسح» deletes on Meta and off the list, a refused one comes back', async ({ page }) => {
+  Object.assign(mock.meta, { linked: true, page: { id: '111', name: 'Ibtekr Club', ig: { id: '777', username: 'ibtekr.club' } } });
+  for (const id of ['messenger', 'instagram']) Object.assign(mock.cs.channels.find((c) => c.id === id), { status: 'connected', since: new Date().toISOString() });
+  const at = (m) => new Date(Date.now() - m * 60000).toISOString();
+  const MONA = '0c5e0000-0000-4000-8000-000000000106';
+  // a third thread on the comments, answered already (from Facebook itself): not counted; its comment says «ارفض» — Meta refuses its delete
+  mock.cs.conversations.push({ id: MONA, seg: 'comments', platform: 'facebook', channel: 'messenger', customer_id: null, vendor_id: null, handle: 'Mona K', external_id: '111_p1:44', status: 'مستنية العميل', assignee: null, outcome: null, tags: [], last_in_at: at(90), last_out_at: at(80), waiting_since: null, unread: 0, snoozed_until: null, closed_at: null, closed_by: null, created_by: null, created_at: at(90), updated_at: at(80) });
+  mock.cs.messages.push({ id: '0c5e0000-0000-4000-8000-000000000116', conversation_id: MONA, kind: 'in', text: 'ارفض ده لو سمحت', author: null, external_id: '111_c3', delivery: null, meta: { post_id: '111_p1', comment_id: '111_c3' }, created_at: at(90) },
+    { id: '0c5e0000-0000-4000-8000-000000000117', conversation_id: MONA, kind: 'out', text: 'تمام', author: null, external_id: '111_c4', delivery: 'sent', meta: { echo: true, parent_id: '111_c3' }, created_at: at(80) });
+  let release; const gate = new Promise((r) => { release = r; }); // Meta answers slowly: the replies wait for the test
+  await page.route('**/functions/v1/cs-channel', async (route) => { const b = route.request().postDataJSON() || {}; if (b.action === 'send') await gate; return route.fallback(); });
+  await signIn(page, ADMIN, '#cs-inbox');
+  await page.evaluate(() => window.IBBusy.setDelay(0)); // any «بنحفظ…» pill would show at once
+  const P = pg(page);
+  await P.getByRole('tab', { name: /^التعليقات/ }).click();
+  await expect(P.locator('[data-seg-count="comments"]')).toHaveText('2'); // Noha + Ali wait; Mona was answered
+  await expect(P.locator('.ptab', { hasText: 'فيسبوك' }).locator('.cnt')).toHaveText('2');
+  await expect(P.locator('.cs-items .cv')).toHaveCount(3);
+  await expect(P.locator('.cs-items .cv [data-bulk-box]')).toHaveCount(3);
+  // the ✓ picks without opening the thread (the one open stays open)
+  const open = await P.locator('.cs-items .cv.sel .nm').textContent();
+  await P.locator('.cs-items .cv', { hasText: 'Noha H' }).locator('[data-bulk-box]').click();
+  await P.locator('.cs-items .cv', { hasText: 'Ali S' }).locator('[data-bulk-box]').click();
+  await expect(P.locator('[data-bulk="cs-comments"]')).toContainText('محدد 2 تعليق');
+  await expect(P.locator('.cs-items .cv.sel .nm')).toHaveText(open);
+  await P.locator('[data-bulk="cs-comments"] [data-bulk-act="reply"]').click();
+  const m = page.locator('.modal').last();
+  await expect(m).toContainText('رد جماعي على 2 تعليق');
+  await m.locator('textarea').fill('متاح يا فندم، كلمنا على الخاص');
+  await m.getByRole('button', { name: 'ابعت للكل' }).click();
+  await expect(P.locator('[data-bulk="cs-comments"]')).toHaveCount(0); // the bar goes with the popup
+  await expect(page.locator('.busy-stack .busy-pill')).toHaveCount(0); // no loading in sight while Meta answers
+  release();
+  await expect(page.locator('.toast.show')).toContainText('اتبعت الرد على 2 تعليق');
+  expect(mock.cs.messages.filter((x) => x.kind === 'out' && x.text === 'متاح يا فندم، كلمنا على الخاص').map((x) => x.delivery)).toEqual(['sent', 'sent']);
+  await expect(P.locator('[data-seg-count="comments"]')).toHaveText('0'); // both answered now
+  await expect(page.locator('.busy-stack .busy-pill')).toHaveCount(0);
+  // «مسح»: all three — on Meta and off the list; Mona's comment Meta refuses, so her thread comes back
+  await P.locator('[data-bulk-all="cs-comments"]').click();
+  await expect(P.locator('[data-bulk="cs-comments"]')).toContainText('محدد 3 تعليق');
+  await P.locator('[data-bulk="cs-comments"] [data-bulk-act="delete"]').click();
+  const c = page.locator('.modal').last();
+  await expect(c).toContainText('هتتمسح من على فيسبوك وإنستجرام نهائي ومن السيستم');
+  await c.getByRole('button', { name: 'امسح', exact: true }).click();
+  await expect(page.locator('.toast.show')).toContainText('اتمسح 2 تعليق، و1 Meta رفضت مسحهم');
+  await expect(P.locator('.cs-items .cv')).toHaveCount(1);
+  await expect(P.locator('.cs-items .cv .nm')).toHaveText('Mona K');
+  expect(mock.commentDeletes.length).toBe(1);
+  expect(mock.cs.conversations.filter((x) => x.seg === 'comments').map((x) => x.handle)).toEqual(['Mona K']);
+  await expect.poll(() => mock.activityRows.filter((x) => x.action === 'cs.comment.delete').map((x) => x.new_value)).toContain('2 · 3');
 });
 
 test('decision 26: WhatsApp 1 on Meta — «ربط» opens wa-connect.html, Meta\'s SDK (faked) gives a code and the session info, the number is linked and the history asked for; a reply on wa1 goes through cs-whatsapp', async ({ page }) => {

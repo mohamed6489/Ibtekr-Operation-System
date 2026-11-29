@@ -232,6 +232,13 @@ async function ensurePost(deps: Deps, page: Page, postId: string, platform: stri
     if (row) await deps.db.from('cs_posts').upsert({ ...row, seen_at: deps.now() }, { onConflict: 'id' });
   } catch { /* the post card stays empty */ }
 }
+// 29 Nov (the 30-day deep read brings old comments late): a comment moves its thread's status only when nothing of the other side is
+// newer — an old comment under our newer reply leaves it answered, an old reply of the page under a newer comment leaves it waiting
+async function newerOf(deps: Deps, convId: string, kinds: string[], at: string): Promise<boolean> {
+  const t = Date.parse(at); if (!Number.isFinite(t)) return false;
+  const { data } = await deps.db.from('cs_messages').select('kind, delivery, created_at').eq('conversation_id', convId).in('kind', kinds).gte('created_at', at).limit(50);
+  return (Array.isArray(data) ? data : []).some((m) => isObj(m) && m.delivery !== 'failed' && Date.parse(String(m.created_at)) > t);
+}
 async function onComment(deps: Deps, page: Page | null, ev: Json, s: Summary) {
   const platform = ev.platform === 'instagram' ? 'instagram' : 'facebook'; const channel = platform === 'instagram' ? 'instagram' : 'messenger';
   const ours = !!ev.fromId && !!page && (ev.fromId === page.id || (page.ig && ev.fromId === page.ig.id));
@@ -246,11 +253,13 @@ async function onComment(deps: Deps, page: Page | null, ev: Json, s: Summary) {
     const { data: mine } = await deps.db.from('cs_messages').select('id').eq('conversation_id', convId).eq('kind', 'out').eq('text', ev.text).is('external_id', null).not('author', 'is', null).limit(1);
     const own = Array.isArray(mine) && isObj(mine[0]) ? mine[0] : null;
     if (own) { const { error } = await deps.db.from('cs_messages').update({ external_id: ev.commentId, delivery: 'sent' }).eq('id', own.id); if (error && error.code !== '23505') throw new Error('cs_messages: ' + error.code); bump(s, 'ignored'); return; }
-    const put = await putMessage(deps, { conversation_id: convId, kind: 'out', text: ev.text, author: null, external_id: ev.commentId, delivery: 'sent', meta: { echo: true, comment_id: ev.commentId, post_id: ev.postId, parent_id: ev.parentId }, created_at: isoOf(ev.at, deps) });
+    const at = isoOf(ev.at, deps);
+    const put = await putMessage(deps, { conversation_id: convId, kind: 'out', text: ev.text, author: null, external_id: ev.commentId, delivery: 'sent', meta: { echo: true, comment_id: ev.commentId, post_id: ev.postId, parent_id: ev.parentId }, created_at: at });
     if (!put) { bump(s, 'ignored'); return; }
-    // 29 Nov: a reply written on Facebook / Instagram itself answers the thread as ours does (the tabs count the unanswered ones)
+    // 29 Nov: a reply written on Facebook / Instagram itself answers the thread as ours does (the tabs count the unanswered ones) —
+    // unless the customer commented again after it (an old reply the deep read brought late)
     const { data: cv } = await deps.db.from('cs_conversations').select('id, status').eq('id', convId).maybeSingle();
-    if (isObj(cv) && cv.status !== 'مستنية العميل' && cv.status !== 'اتحلت') await setStatus(deps, convId, 'مستنية العميل');
+    if (isObj(cv) && cv.status !== 'مستنية العميل' && cv.status !== 'اتحلت' && !(await newerOf(deps, convId, ['in'], at))) await setStatus(deps, convId, 'مستنية العميل');
     bump(s, 'echoes'); return;
   }
   if (ev.edited) {
@@ -262,8 +271,11 @@ async function onComment(deps: Deps, page: Page | null, ev: Json, s: Summary) {
   const topId = ev.parentId && ev.parentId !== ev.postId ? ev.parentId : ev.commentId; // a hidden commenter: the thread of the top-level comment
   const threadId = commentThreadId(ev.postId, ev.fromId, ev.fromId ? null : topId);
   const conv = await ensureConversation(deps, { seg: 'comments', platform, channel, customer_id: null, external_id: threadId, handle: ev.fromName });
-  const put = await putMessage(deps, { conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.commentId, delivery: null, meta: { comment_id: ev.commentId, post_id: ev.postId, parent_id: ev.parentId, from_id: ev.fromId, at: ev.at }, created_at: isoOf(ev.at, deps) });
+  const at = isoOf(ev.at, deps);
+  const put = await putMessage(deps, { conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.commentId, delivery: null, meta: { comment_id: ev.commentId, post_id: ev.postId, parent_id: ev.parentId, from_id: ev.fromId, at: ev.at }, created_at: at });
   if (!put) { bump(s, 'duplicates'); return; }
+  // an old comment under our newer reply (the deep read brought it late): the thread stays answered
+  if (!conv.fresh && (await newerOf(deps, conv.id, ['out', 'auto'], at))) { bump(s, 'comments'); return; }
   const next = statusAfterIn(conv.fresh ? null : conv.status);
   if (next !== conv.status) await setStatus(deps, conv.id, next);
   bump(s, 'comments');

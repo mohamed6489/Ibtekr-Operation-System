@@ -8,7 +8,10 @@ import { MKT_ID, mktToday, mktAddDays } from './mkt-mock.mjs';
 // Mock only (mkt-mock's mkt-publish).
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
 const C1 = MKT_ID(1);
-const TODAY = mktToday(); const Y1 = mktAddDays(TODAY, -1); const D2 = mktAddDays(TODAY, 2);
+const TODAY = mktToday(); const Y1 = mktAddDays(TODAY, -1);
+// the waiting post inside the plan's default period (the whole month — 28-app.js planDefault): two days ahead, or today in the month's
+// last two days (CI 1623 on 29 Nov: on 1 Dec it was not drawn at all; a post moves by its status, not its day — W.canMove)
+const D2 = (() => { const d = mktAddDays(TODAY, 2); return d.slice(0, 7) === TODAY.slice(0, 7) ? d : TODAY; })();
 const PIECE = { id: 'P1', kind: 'بوست', n: 1, size: '1080x1350', model: 'seedream-5-pro', idea: 'المخدة', caption: 'كابشن البوست', title: 'دفا', sub: '', badge: '', ref: [], use: [], img: C1 + '/gen-P1.png', gen: 1, approved: true };
 const STATE = { w: { goal: 'منتج جديد', idea: 'كولكشن الشتا', mediaTab: 'post', media: { video: { count: 0, size: '9:16', dur: 15, model: 'seedance-2.5', notes: '', use: [], ref: [] }, post: { count: 1, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] }, carousel: { count: 0, slides: 4, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] } }, extra: { count: 0, model: 'seedream-5-pro', notes: '', use: [], ref: [] } },
   pieces: [PIECE] };

@@ -753,7 +753,7 @@
   function reqDetails(r) {
     const m = M(r.member);
     const overlap = isLeave(r) ? S.requests.filter((x) => x !== r && isLeave(x) && x.status !== 'مرفوض' && x.status !== 'اتلغى' && x.from <= r.to && x.to >= r.from).map((x) => M(x.member).name) : [];
-    const mine = r.member === (window.IBDirectory.me() || {}).member_code;
+    const mine = r.member === (window.IBDirectory.me() || {}).member_code && !can().admin; // the admin decides his own too (2026-11-29-requests-alerts.md decision 1)
     const docBtn = r.doc ? Button({ type: 'text', size: 'sm', label: 'افتح المرفق', icon: 'external', onClick: () => H().fileUrl(r.doc).then((u) => { if (u) window.open(u, '_blank', 'noopener'); else K.toast('تعذّر فتح المرفق', 'error'); }) }) : null;
     const m2 = U.Modal({ title: 'تفاصيل طلب ' + r.id, share: true, body: [K.Kv([['العضو', m.name + (m.title ? ' — ' + m.title : '')], ['النوع', r.type], ['الفترة / التفاصيل', reqPeriod(r)], ['المدة', reqDur(r)], ['التأثير', reqEffect(r)], ['ملاحظة العضو', r.note || '—'], ['قُدّم', r.at], ['الحالة', K.Tag(reqTone(r.status), r.status)], r.by ? ['بواسطة', r.by] : null, r.reason ? ['السبب', r.reason] : null, r.doc ? ['المرفق', docBtn] : null].filter(Boolean)),
       isLeave(r) ? U.InlineNote({ children: 'في نفس الفترة: ' + (overlap.join('، ') || 'محدش في إجازة') }) : null],
@@ -761,7 +761,7 @@
   }
   // an overtime waiting (from «نظرة عامة»): the details and «ضيفه» / «متضيفهوش» for who decides it (the request ticket has the same card)
   function otDetails(o) {
-    const m = M(o.member); const mine = o.member === mineCode(); const decides = !mine && o.status === 'مستني' && (!H() || H().decidesOt(o));
+    const m = M(o.member); const mine = o.member === mineCode() && !can().admin; const decides = !mine && o.status === 'مستني' && (!H() || H().decidesOt(o)); // decision 1: the admin's own too
     const md = U.Modal({ title: (o.kind === 'rest_day' ? 'شغل يوم راحة — ' : 'وقت إضافي — ') + m.name, body: [K.Kv([['الرقم', o.id], ['اليوم', K.dlabel(o.date)], ['من – لحد', o.start + ' – ' + o.end], ['المدة', o.kind === 'rest_day' ? 'يوم × 2' : K.hrs(o.minutes)], ['اشتغل على إيه', o.note || '—'], ['الحالة', K.Tag(o.status === 'مستني' ? 'orange' : o.status === 'اتضاف' ? 'success' : 'error', o.status)], o.ticket ? ['الطلب', o.ticket] : null].filter(Boolean)),
       !decides && o.status === 'مستني' && o.kind === 'rest_day' && !mine ? U.InlineNote({ children: 'يوم الراحة/العطلة بيوافق عليه الأدمن.' }) : null],
       footer: decides ? [Button({ label: 'متضيفهوش', onClick: () => { md.close(); otReject(o); } }), Button({ type: 'primary', label: 'ضيفه', onClick: () => { md.close(); otAdd(o); } })] : [Button({ label: 'إغلاق', onClick: () => md.close() })] });

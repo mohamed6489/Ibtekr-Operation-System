@@ -100,7 +100,7 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'updated_at', 'commission_rate', 'commission_fee'],
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'updated_at'],
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at', 'legal_name', 'category', 'main_categories', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
-    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at'], // 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
+    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at', 'label', 'label_note', 'label_at', 'label_by'], // 0178 the follow-up label; 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
   vendor_rates: ['id', 'vendor_id', 'rate', 'flat', 'since', 'set_by', 'created_at', 'commission_type'], // 0014: flat; 0016: commission_type
   vendor_category_rates: ['id', 'vendor_id', 'woo_category_id', 'rate', 'flat', 'since', 'set_by', 'created_at'], // 0014: sensitive.commission, add-only
   woo_categories: ['id', 'name', 'slug', 'parent_id', 'image_url', 'menu_order', 'ar_id', 'updated_at'], // 0014: the sync's, vendors.view; image_url 0088; menu_order 0108 (mock.noCatOrder = before it is applied); ar_id 0121
@@ -371,7 +371,10 @@ export async function installSupabaseMock(page, opts = {}) {
     shotPrompts: [['كرسي', 1, 'كرسي 1 — تركيز على المنتج', 'CHAIR FOCUS PROMPT'], ['كرسي', 2, 'كرسي 2 — المنتج في بيئة محيطة', 'CHAIR ENV PROMPT'], ['كرسي', 3, 'كرسي 3 — Closeup للتفاصيل', 'CHAIR DETAIL PROMPT'], ['مرآة', 1, 'مرآة 1 — تركيز على المنتج', 'MIRROR FOCUS PROMPT']].map(([category, shot, name, prompt], i) => ({ id: i + 1, category, shot, name, prompt, negative: null, model: 'imagen-nano-banana-2', aspect: '3:4', resolution: '1k', updated_at: new Date().toISOString() })), imgObjects: new Map(), imgSeq: 0, settings: [], studioBatches: [], studioSeq: 0, studioWrites: [], studioObjects: new Map(), studioUploads: [], serialTakes: [], skuSerial: 999, categoriesCreated: [], sheetLinks: {}, sheetReads: [],
     skuColors: [['Beige', 'بيج', 'BE', '#d9c3a0'], ['Black', 'أسود', 'BK', '#1d1d1b'], ['White', 'أبيض', 'WH', '#ffffff'], ['Multicolor', 'ملون', 'MC', null]].map(([name_en, name_ar, code, hex], i) => ({ id: i + 1, name_en, name_ar, code, hex })),
     profiles, profileWrites: [], factors, enrolls: [], unenrolls: [], twofaCalls: [], twofaRefused: false, rateLimited: false, logouts: 0, logoutScopes: [], afterLogout: [], activityDelayMs: 0, activity: [], activityRows: [], prefs: [], prefsDown: false, alerts: ALERTS(), alertReads: [], userUpdates: [], recovers: [], lookups: [], requests: [], unhandled: [],
-    ...ordersSeed(opts), patches: [], ordersDown: false, pushes: [], syncs: [], wooDown: false, wooRefuses: false, functionsDown: false, vendorWrites: [], vendorsDown: false, uploads: [], signs: [], signed: new Map(), rpcs: [], vaultDown: false, brandWrites: [], vendorPushes: [], pushEnabled: true, ratings: [], deletes: [], trashes: [], csMedia: new Map(), orderCreates: [], vendorPhotos: new Map(), photoCalls: [], productLeads: (opts && opts.productLeads) || [], leadWrites: [] }; // phase 13 decision 51: vendor-photos objects and the vendor_photo calls; phase 13 T3: cs-media objects, the orders made from the chat
+    ...ordersSeed(opts), patches: [], ordersDown: false, pushes: [], syncs: [], wooDown: false, wooRefuses: false, functionsDown: false, vendorWrites: [], vendorsDown: false, uploads: [], signs: [], signed: new Map(),
+    // 0178: the seven seeded follow-up labels (opts.vendorLabels to change), each RPC call in labelCalls; opts.noLabels = before 0178
+    vendorLabels: (opts.vendorLabels || [['late', 'عنده تأخير'], ['deposit', 'عربون'], ['lost', 'منتج مفقود'], ['exchange', 'استبدال'], ['waybill', 'إصدار بوليصة'], ['new_products', 'منتجات جديدة'], ['price', 'تغيير سعر']].map(([id, name], i) => ({ id, name, sort: i + 1 }))),
+    labelCalls: [], labelSeq: 0, noLabels: !!opts.noLabels, rpcs: [], vaultDown: false, brandWrites: [], vendorPushes: [], pushEnabled: true, ratings: [], deletes: [], trashes: [], csMedia: new Map(), orderCreates: [], vendorPhotos: new Map(), photoCalls: [], productLeads: (opts && opts.productLeads) || [], leadWrites: [] }; // phase 13 decision 51: vendor-photos objects and the vendor_photo calls; phase 13 T3: cs-media objects, the orders made from the chat
   // phase 3.3: vendorCategoryRates / wooCategories: the 0014 tables (ordersSeed()); vendorPushes: each woo-sync push_vendor as { vendor_id, fields, by, result, reason? }
   // (the body names the fields only — the mock reads the row like the server); pushEnabled: WOO_PUSH_ENABLED on the server (false → skipped/push_disabled,
   // the fields added to push_pending); wooDown → 502 pending:true with the fields in push_pending; wooRefuses → 502 pending:false, nothing
@@ -1419,6 +1422,45 @@ export async function installSupabaseMock(page, opts = {}) {
         mock.vendorWrites.push({ table: 'vendor_main_categories', vendor_id: vid, ids, category: names, by: u.email });
         return json(200, { main_categories: ids, category: names });
       }
+      // 0178 (Safwat 29 Nov — «حالة المتابعة»): vendor_labels (vendors.view ≠ N reads them; mock.noLabels = before 0178) and the four
+      // RPCs with the server's rules — set: the admin or vendors.edit ≠ N (an archived maker 42501); add: the admin or vendors.edit = F;
+      // rename / delete: the admin; delete clears its makers and returns the count. Each set logs vendor.label with the key only
+      if (path === '/rest/v1/vendor_labels' && method === 'GET') {
+        if (mock.noLabels) return json(404, { code: '42P01', details: null, hint: null, message: 'relation "public.vendor_labels" does not exist' });
+        if (!isAdmin(u) && hasPerm(u, 'vendors.view') === 'N') return json(200, []);
+        return json(200, mock.vendorLabels.slice().sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((l) => ({ id: l.id, name: l.name, sort: l.sort })));
+      }
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/vendor_label_(set|add|rename|delete)$/.test(path)) {
+        const fn = path.split('/').pop(); const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        const clean = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); const at = new Date().toISOString();
+        const log = (action, entity, id, nv) => { activityId += 1; mock.activityRows.push({ id: activityId, at, actor: u.id, action, entity, entity_id: id, new_value: nv }); };
+        mock.labelCalls.push({ fn, by: u.email, ...b });
+        if (fn === 'vendor_label_set') {
+          if (!(isAdmin(u) || hasPerm(u, 'vendors.edit') !== 'N')) return refuse(403, '42501', "vendors.edit is required to set a maker's follow-up label");
+          const vid = String(b.p_vendor || '').toLowerCase(); const v = mock.vendors.find((x) => x.id === vid); if (!v) return refuse(400, 'P0002', 'maker not found');
+          if (v.archived_at) return refuse(403, '42501', 'archived');
+          const key = clean(b.p_label) || null; if (key && !mock.vendorLabels.some((l) => l.id === key)) return refuse(400, '22023', 'invalid: label');
+          const note = key ? clean(b.p_note) || null : null; if (note && (note.length > 300 || /[<>]/.test(note))) return refuse(400, '22023', 'invalid: note');
+          Object.assign(v, { label: key, label_note: note, label_at: key ? at : null, label_by: key ? u.id : null, updated_at: at });
+          log('vendor.label', 'vendor', vid, key || ''); return json(200, { label: key, note });
+        }
+        if (fn === 'vendor_label_add') {
+          if (!(isAdmin(u) || hasPerm(u, 'vendors.edit') === 'F')) return refuse(403, '42501', 'vendors.edit = F is required to add a follow-up label');
+          const name = clean(b.p_name); if (name.length < 2 || name.length > 30 || /[<>]/.test(name)) return refuse(400, '22023', 'invalid: name');
+          if (mock.vendorLabels.some((l) => l.name.toLowerCase() === name.toLowerCase())) return refuse(409, '23505', 'label exists');
+          mock.labelSeq += 1; const id = 'l_' + String(mock.labelSeq).padStart(10, '0');
+          mock.vendorLabels.push({ id, name, sort: Math.max(0, ...mock.vendorLabels.map((l) => l.sort)) + 1 }); log('vendor.label.add', 'vendor_label', id, name); return json(200, { id, name });
+        }
+        if (!isAdmin(u)) return refuse(403, '42501', 'the admin manages the follow-up labels');
+        const l = mock.vendorLabels.find((x) => x.id === b.p_id); if (!l) return refuse(400, 'P0002', 'label not found');
+        if (fn === 'vendor_label_rename') {
+          const name = clean(b.p_name); if (name.length < 2 || name.length > 30 || /[<>]/.test(name)) return refuse(400, '22023', 'invalid: name');
+          if (mock.vendorLabels.some((x) => x.id !== l.id && x.name.toLowerCase() === name.toLowerCase())) return refuse(409, '23505', 'label exists');
+          l.name = name; log('vendor.label.rename', 'vendor_label', l.id, name); return json(200, { id: l.id, name });
+        }
+        let n = 0; mock.vendors.forEach((v) => { if (v.label === l.id) { Object.assign(v, { label: null, label_note: null, label_at: null, label_by: null }); n += 1; } });
+        mock.vendorLabels = mock.vendorLabels.filter((x) => x.id !== l.id); log('vendor.label.delete', 'vendor_label', l.id, n); return json(200, { id: l.id, makers: n });
+      }
       if (method === 'POST' && path === '/rest/v1/rpc/vendor_commission_set') {
         const b = body(); const vid = String(b.p_vendor || '').toLowerCase();
         const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
@@ -1570,6 +1612,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const check = (name) => json(400, { code: '23514', details: null, hint: null, message: `new row for relation "${t}" violates check constraint "${name}"` });
         if (f.bad) return json(400, { code: 'PGRST100', details: null, hint: null, message: 'mock: unexpected filter ' + f.bad });
         if (mock.vendorsDown) return json(503, { code: 'PGRST000', details: null, hint: null, message: 'mock: the vendors tables are down' });
+        if (t === 'vendors' && method === 'GET' && mock.noLabels && /\blabel/.test(url.searchParams.get('select') || '')) return json(400, { code: '42703', details: null, hint: null, message: 'column vendors.label does not exist' }); // before 0178
         const representation = /return=representation/.test(hd.prefer || '') || url.searchParams.has('select');
         const single = /vnd\.pgrst\.object\+json/.test(hd.accept || '');
         // the key of the writes: sensitive.commission / sensitive.vendor_bank for the money tables, vendors.edit = F (or admin) for the logins
@@ -1673,6 +1716,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const ISO = /^\d{4}-\d{2}-\d{2}$/; const CODE_RE = /^[A-Z0-9]{1,3}$/;
         if (f.bad) return json(400, { code: 'PGRST100', details: null, hint: null, message: 'mock: unexpected filter ' + f.bad });
         if (mock.vendorsDown) return json(503, { code: 'PGRST000', details: null, hint: null, message: 'mock: the vendors tables are down' });
+        if (t === 'vendors' && method === 'GET' && mock.noLabels && /\blabel/.test(url.searchParams.get('select') || '')) return json(400, { code: '42703', details: null, hint: null, message: 'column vendors.label does not exist' }); // before 0178
         const representation = /return=representation/.test(hd.prefer || '') || url.searchParams.has('select');
         const single = /vnd\.pgrst\.object\+json/.test(hd.accept || '');
         const rows = () => (t === 'brands' ? mock.brands : t === 'brand_owners' ? mock.brandOwners : mock.brandRates);

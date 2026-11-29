@@ -104,6 +104,7 @@
   let vendors = new Map(); const timeline = new Map(); const revealed = new Map(); let gen = 0; let st = 'idle'; let ratesOk = false;
   let brands = new Map(); let brandRatesOk = false; // phase 3.2: id → { id, name, code, aliases, store, origin, history, rates, … }
   let catRates = new Map(); let catRatesOk = false; let categoriesMap = new Map(); // phase 3.3: vendor → vendor_category_rates rows (since ascending); woo_categories by id
+  let labelRows = []; // 0178: the follow-up labels [{ id, name, sort }] (vendor_labels)
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const uid = () => { const s = window.IBAuth && window.IBAuth.session(); return (s && s.user && s.user.id) || null; };
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
@@ -190,6 +191,7 @@
       joinedAt: localDate(r.joined_at) || localDate(r.created_at) || T, joinedSite: localDate(r.joined_at) || null, contract, bank: b, login: toLogin(opts && opts.login), openingBalance: Number(r.opening_balance) || 0,
       wooVendorId: r.woo_vendor_id == null ? null : Number(r.woo_vendor_id), shopUrl: text(raw.shop_url), createdAt: text(r.created_at), lastUpdate: text(r.updated_at) || text(r.created_at),
       storeError: text(r.store_error) || null, archivedAt: text(r.archived_at) || null, // 0112 (the owner 16 Nov)
+      label: text(r.label) || null, labelNote: text(r.label_note) || null, labelAt: text(r.label_at) || null, labelBy: text(r.label_by) || null, // 0178 «حالة المتابعة»
       siteRemovedAt: text(r.site_removed_at) || null, // the owner (2 Nov): the store is gone from the site (woo-sync marks it; the admin deletes from the drawer)
       brands: [], brandsEver: [] }; // phase 3.2: filled by load() from the brands tables (syncVendorBrands)
   }
@@ -233,7 +235,8 @@
   const contractRow = (ct) => (ct ? { path: ct.path || null, file_name: ct.fileName, size: ct.size, expires: ct.expires || null, uploaded_by: ct.uploadedBy, uploaded_at: ct.uploadedAt } : null);
   // an activity_log row → the drawer's timeline event (text in the actor's voice, like the prototype's events)
   const VERB = { 'vendor.create': 'أضاف المبتكر', 'vendor.update': 'عدّل بيانات المبتكر', 'vendor.status': 'غيّر حالة المبتكر', 'vendor.rate': 'غيّر نسبة إبتكر', 'vendor.bank': 'عدّل بيانات الحساب البنكي', 'vendor.reveal': 'أظهر', 'vendor.contract': 'رفع عقد التعاون', 'vendor.remove': 'حذف المبتكر', 'vendor.share': 'شارك أوردرات المبتكر', 'vendor.login': 'عدّل بيانات الدخول', 'vendor.login.status': 'غيّر حالة حساب الدخول', 'vendor.login.password': 'عمل باسورد مؤقت للمبتكر', 'vendor.login.reveal': 'أظهر باسورد الدخول (دعم)',
-    'vendor.category_rate': 'حدّد عمولة الفئة' }; // phase 3.3
+    'vendor.category_rate': 'حدّد عمولة الفئة', // phase 3.3
+    'vendor.label': 'غيّر حالة المتابعة' }; // 0178 (Safwat 29 Nov): the label's key → its name in toEvent
   // phase 3.3: the server's sync rows (actor null, new_value = the field names joined by ', ') read in the site's voice with the Arabic
   // labels of block 06 — «اتعدل من الموقع: التليفون، العنوان» / «تعارض — الموقع كسب في: الاسم»
   const SYNC_VERB = { 'vendor.sync': 'اتعدل من الموقع: ', 'vendor.sync.conflict': 'تعارض — الموقع كسب في: ', 'vendor.sync.refused': 'الموقع رفض التعديل في: ' };
@@ -251,7 +254,8 @@
     return verb + (detail ? ' (' + detail + ')' : '');
   }
   function toEvent(r) {
-    const detail = typeof r.new_value === 'string' ? r.new_value : r.new_value == null ? '' : JSON.stringify(r.new_value);
+    let detail = typeof r.new_value === 'string' ? r.new_value : r.new_value == null ? '' : JSON.stringify(r.new_value);
+    if (r.action === 'vendor.label') detail = detail ? labelName(detail) || detail : 'من غير حالة'; // 0178: the key the server logged → the label's name
     // the site's voice only for a row without an actor (the server writes vendor.sync* with the service role); a member who logged such
     // an action himself (log_activity takes any vendor.* name) reads under his own name with the generic wording — never as the site
     if (SYNC_VERB[r.action] && r.actor == null) return { id: r.id, at: r.at, action: r.action, actor: { name: SITE_ACTOR }, text: syncText(r.action, detail) };
@@ -285,6 +289,20 @@
   // ---------- load ----------
   const stale = (g) => { if (g !== gen) throw new Error('stale'); };
   let has0112 = true;
+  // 0178 (Safwat 29 Nov — «حالة المتابعة»): the maker's label columns; before 0178 is applied they are not there (42703) — no labels
+  let has0178 = true;
+  const LABEL_COLS = ', label, label_note, label_at, label_by';
+  const vendorCols = () => COLS.vendor + (has0112 ? ', store_error, archived_at' : '') + (has0178 ? LABEL_COLS : '');
+  async function vendorRows(cl, g) {
+    for (;;) {
+      try { return await pages(() => cl.from('vendors').select(vendorCols()).order('name', { ascending: true }).order('id', { ascending: true }), g); } catch (e) {
+        if (!(e && String(e.code) === '42703')) throw e;
+        if (has0178) { has0178 = false; continue; }
+        if (has0112) { has0112 = false; continue; }
+        throw e;
+      }
+    }
+  }
   async function pages(build, g) {
     const rows = [];
     for (let from = 0; ; from += PAGE) {
@@ -306,11 +324,10 @@
     try {
       const mayRate = canRate(); // the brand_rates policy needs sensitive.commission = F: no request without it (0 rows anyway)
       const none = { data: [], error: null };
-      const [vs, rs, bs, ls, brs, ows, bts, crs, cts] = await Promise.all([
+      const [vs, rs, bs, ls, brs, ows, bts, crs, cts, lbs] = await Promise.all([
         // 0112 (the owner 16 Nov): the store's failed try and the archive — before 0112 is applied the columns are not there (42703): the
         // older list again, nobody archived, no retry flag
-        pages(() => cl.from('vendors').select(COLS.vendor + (has0112 ? ', store_error, archived_at' : '')).order('name', { ascending: true }).order('id', { ascending: true }), g)
-          .catch((e) => { if (has0112 && e && String(e.code) === '42703') { has0112 = false; return pages(() => cl.from('vendors').select(COLS.vendor).order('name', { ascending: true }).order('id', { ascending: true }), g); } throw e; }),
+        vendorRows(cl, g),
         cl.from('vendor_rates').select(COLS.rate).order('since', { ascending: true }).order('id', { ascending: true }),
         cl.from('vendor_bank').select(COLS.bank),
         cl.from('vendor_logins').select(COLS.login),
@@ -320,12 +337,15 @@
         // phase 3.3: the per-category commission (sensitive.commission: no request without it) and the site's category names (vendors.view)
         mayRate ? pages(() => cl.from('vendor_category_rates').select(COLS.catRate).order('since', { ascending: true }).order('id', { ascending: true }), g).then((data) => ({ data, error: null }), (error) => ({ data: null, error })) : none,
         pages(() => cl.from('woo_categories').select(COLS.category).order('name', { ascending: true }).order('id', { ascending: true }), g).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
+        // 0178: the follow-up labels (vendors.view); refused or not there yet = none
+        cl.from('vendor_labels').select('id, name, sort').order('sort', { ascending: true }).order('name', { ascending: true }).then((r) => r, (error) => ({ data: null, error })),
       ]);
       stale(g);
       ratesOk = !rs.error; const visible = ratesOk && canRate();
       brandRatesOk = false; // plan 3.4 decision 5: the special rate is retired (bts is never asked)
       catRatesOk = mayRate && !crs.error; // refused / not asked: no category rates known
       categoriesMap = new Map((cts.error ? [] : cts.data || []).map((c) => [String(c.id), { id: Number(c.id), name: text(c.name) || '#' + c.id, slug: text(c.slug), parentId: c.parent_id == null ? null : Number(c.parent_id) }]));
+      labelRows = (lbs && !lbs.error ? lbs.data || [] : []).map((l) => ({ id: text(l.id), name: text(l.name), sort: Number(l.sort) || 0 })).filter((l) => l.id && l.name);
       catRates = new Map(); (catRatesOk ? crs.data || [] : []).forEach((x) => { const k = String(x.vendor_id); if (!catRates.has(k)) catRates.set(k, []); catRates.get(k).push(x); });
       const brandRows = brs.error ? [] : brs.data || []; const ownerRows = ows.error ? [] : ows.data || []; const brandRates = brandRatesOk ? bts.data || [] : [];
       brands = new Map(brandRows.map((r) => [String(r.id), toBrand(r, ownerRows, brandRates, brandRatesOk)]));
@@ -339,7 +359,7 @@
       if (soft && st === 'ready') emit({ state: 'ready', live: true }); else setState('ready');
     } catch (e) { if (g === gen && !soft) setState('error'); /* offline or refused: the screen keeps what it had; cleared: 'idle' */ }
   }
-  function clear() { gen += 1; makersLog = null; seenV = new Map(); vendors = new Map(); brands = new Map(); catRates = new Map(); categoriesMap = new Map(); timeline.clear(); revealed.clear(); ratesOk = false; brandRatesOk = false; catRatesOk = false; setState('idle'); }
+  function clear() { gen += 1; makersLog = null; seenV = new Map(); vendors = new Map(); labelRows = []; brands = new Map(); catRates = new Map(); categoriesMap = new Map(); timeline.clear(); revealed.clear(); ratesOk = false; brandRatesOk = false; catRatesOk = false; setState('idle'); }
   // phase 3.3: the site's product categories for the pickers, by name
   const categories = () => [...categoriesMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar')).map((c) => Object.assign({}, c));
   // B2 (0080, the owner 11 Nov): the site's main categories (no parent; never «Uncategorized») for «الفئة الأساسية», by name
@@ -1061,12 +1081,82 @@
     }
   }
 
+  // ---------- «حالة المتابعة» (0178 — Safwat 29 Nov, docs/superpowers/plans/2026-11-29-maker-labels.md) ----------
+  // A label on the maker and nothing else: it never touches vendors.status, Dokan or the orders. The list = vendor_labels (the seven
+  // seeded + the team's); every write an RPC — vendor_label_set (the admin or vendors.edit ≠ N) · vendor_label_add (the admin or
+  // vendors.edit = F) · vendor_label_rename / vendor_label_delete (the admin). The server logs vendor.label (the key, never the note).
+  const LABEL_MSG = { label_exists: 'الحالة دي موجودة — اختار اسم تاني', bad_name: 'اسم الحالة من 2 لـ 30 حرف من غير < >', bad_note: 'الملحوظة لحد 300 حرف من غير < >',
+    bad_label: 'الحالة دي مابقتش موجودة — اختار غيرها', missing: 'المبتكر ده مابقاش موجود', archived: 'المبتكر ده متأرشف — مايتعدّلش', too_many: 'وصلت لأقصى عدد حالات (40)',
+    forbidden: 'مش من صلاحياتك', network: 'الشبكة مش متاحة — ما اتحفظش، جرّب تاني', not_ready: 'حالات المتابعة لسه مش متفعّلة على السيرفر' };
+  const NOTE_MAX = 300; const LABEL_NAME = { min: 2, max: 30 };
+  const labelName = (id) => { const l = labelRows.find((x) => x.id === id); return l ? l.name : null; };
+  const labels = () => labelRows.map((l) => ({ id: l.id, name: l.name, sort: l.sort, count: [...vendors.values()].filter((v) => !v.archivedAt && v.label === l.id).length }));
+  const labelsReady = () => has0178;
+  const canLabel = () => isAdmin() || perm('vendors.edit') !== 'N';
+  const canAddLabel = () => isAdmin() || perm('vendors.edit') === 'F';
+  const canManageLabels = () => isAdmin();
+  const cleanLabelName = (n) => clean(n, 60);
+  const labelNameIssue = (n) => { const x = cleanLabelName(n); return x.length < LABEL_NAME.min || x.length > LABEL_NAME.max || /[<>]/.test(x) ? 'bad_name' : labelRows.some((l) => l.name.toLowerCase() === x.toLowerCase()) ? 'label_exists' : null; };
+  function labelFail(e) {
+    const m = msgOf(e); const code = e && String(e.code || '');
+    const reason = !e ? 'network' : code === '42501' && /archived/.test(m) ? 'archived' : code === '42501' || e.status === 401 || e.status === 403 ? 'forbidden' : code === '23505' ? 'label_exists'
+      : code === '22023' ? (/note/.test(m) ? 'bad_note' : /name/.test(m) ? 'bad_name' : /too many/.test(m) ? 'too_many' : 'bad_label') : code === 'P0002' ? (/maker/.test(m) ? 'missing' : 'bad_label')
+      : code === '42883' || code === 'PGRST202' ? 'not_ready' : 'network';
+    return { ok: false, reason, message: LABEL_MSG[reason] || LABEL_MSG.network };
+  }
+  async function labelRpc(fn, args) {
+    const cl = c(); if (!cl || !uid()) return { ok: false, reason: 'network', message: LABEL_MSG.network };
+    try { const { data: d, error } = await cl.rpc(fn, args); return error ? labelFail(error) : { ok: true, data: d || {} }; } catch (e) { return { ok: false, reason: 'network', message: LABEL_MSG.network }; }
+  }
+  /** The maker's follow-up label (null = none) with an optional note → { ok, label, note } | { ok: false, reason, message }. */
+  async function setLabel(id, label, note) {
+    const v = vendors.get(String(id)); if (!v) return { ok: false, reason: 'missing', message: LABEL_MSG.missing };
+    if (!canLabel()) return { ok: false, reason: 'forbidden', message: LABEL_MSG.forbidden };
+    const key = label ? String(label) : null; const n = key ? clean(note, NOTE_MAX + 1) : '';
+    if (key && !labelRows.some((l) => l.id === key)) return { ok: false, reason: 'bad_label', message: LABEL_MSG.bad_label };
+    if (n.length > NOTE_MAX || /[<>]/.test(n)) return { ok: false, reason: 'bad_note', message: LABEL_MSG.bad_note };
+    const r = await labelRpc('vendor_label_set', { p_vendor: String(id), p_label: key, p_note: n || null });
+    if (!r.ok) return r;
+    const now = new Date().toISOString(); const cur = vendors.get(String(id));
+    if (cur) Object.assign(cur, { label: key, labelNote: key ? n || null : null, labelAt: key ? now : null, labelBy: key ? uid() : null });
+    if (timeline.has(String(id))) quiet(() => fetchEvents(id));
+    emit({ id: String(id), label: true }); return { ok: true, label: key, note: key ? n || null : null };
+  }
+  /** A new label (the admin or vendors.edit = F) → { ok, label: { id, name } }. */
+  async function addLabel(name) {
+    if (!canAddLabel()) return { ok: false, reason: 'forbidden', message: LABEL_MSG.forbidden };
+    const bad = labelNameIssue(name); if (bad) return { ok: false, reason: bad, message: LABEL_MSG[bad] };
+    const r = await labelRpc('vendor_label_add', { p_name: cleanLabelName(name) }); if (!r.ok) return r;
+    const l = { id: text(r.data.id), name: text(r.data.name) || cleanLabelName(name), sort: Math.max(0, ...labelRows.map((x) => x.sort)) + 1 };
+    if (l.id && !labelRows.some((x) => x.id === l.id)) labelRows.push(l);
+    emit({ labels: true }); return { ok: true, label: { id: l.id, name: l.name } };
+  }
+  /** The settings page (the admin): a label's new name — its makers keep it. */
+  async function renameLabel(id, name) {
+    if (!canManageLabels()) return { ok: false, reason: 'forbidden', message: LABEL_MSG.forbidden };
+    const x = cleanLabelName(name); const cur = labelRows.find((l) => l.id === id); if (!cur) return { ok: false, reason: 'bad_label', message: LABEL_MSG.bad_label };
+    if (x === cur.name) return { ok: true, label: { id, name: x } };
+    if (x.length < LABEL_NAME.min || x.length > LABEL_NAME.max || /[<>]/.test(x)) return { ok: false, reason: 'bad_name', message: LABEL_MSG.bad_name };
+    if (labelRows.some((l) => l.id !== id && l.name.toLowerCase() === x.toLowerCase())) return { ok: false, reason: 'label_exists', message: LABEL_MSG.label_exists };
+    const r = await labelRpc('vendor_label_rename', { p_id: id, p_name: x }); if (!r.ok) return r;
+    cur.name = text(r.data.name) || x; emit({ labels: true }); return { ok: true, label: { id, name: cur.name } };
+  }
+  /** The settings page (the admin): a label goes — its makers first («من غير حالة»); → { ok, makers }. */
+  async function deleteLabel(id) {
+    if (!canManageLabels()) return { ok: false, reason: 'forbidden', message: LABEL_MSG.forbidden };
+    const r = await labelRpc('vendor_label_delete', { p_id: id }); if (!r.ok) return r;
+    labelRows = labelRows.filter((l) => l.id !== id);
+    vendors.forEach((v) => { if (v.label === id) Object.assign(v, { label: null, labelNote: null, labelAt: null, labelBy: null }); });
+    emit({ labels: true }); return { ok: true, makers: Number(r.data.makers) || 0 };
+  }
+
   const store = { get, all, events, update, written, setRate, setBank, reveal, setContract, findByName, remove, restoreMoney, create, addLogin, setLogin, setLoginStatus, setLoginPassword, revealPassword, usernameTaken, missing, canEdit, canBank, canToggle, canRate, canLogin, canBrands, canRemove: () => isAdmin(), actor,
     brand, allBrands, brandByName, namesOf, ownerAt, storeOwnerAt, rateFor, addBrand, updateBrand, transferBrand, returnBrand,
     setCategoryRate, setCommission, categories, canPush, pushVendor, // phase 3.3
     mainCategories, mainCategoryIds, // B2 (0080)
     canSyncNow, syncing, syncNow, // plan 3.4 decision 10
     setPhoto, photoUrl, canPhoto, // phase 13 decision 51
-    createStore, canStore, STORE_MSG, brandSite, deleteVendor }; // the owner, 11 Nov: the maker's store on the site (woo-sync vendor_store)
+    createStore, canStore, STORE_MSG, brandSite, deleteVendor,
+    labels, labelName, labelsReady, canLabel, canAddLabel, canManageLabels, setLabel, addLabel, renameLabel, deleteLabel, LABEL_MSG, LABEL_NOTE_MAX: NOTE_MAX, LABEL_NAME }; // 0178 // the owner, 11 Nov: the maker's store on the site (woo-sync vendor_store)
   window.IBVendors = { load, state: () => st, data, clear, store, loadEvents, events, loadMakersLog, makersLog: () => makersLog, setContract, contractUrl, setPhoto, photoUrl, PHOTO_BUCKET, stats, toVendor, toBrand, lineShare, rateAt, rateFor, storeOwnerAt, safeName, norm, today, MESSAGES, BUCKET, SYNC_FIELDS, toEvent, categories };
 })();

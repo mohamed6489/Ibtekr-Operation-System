@@ -19,6 +19,11 @@ test('the catalogue: every element has types and states; a state\'s kind; a `dyn
   assert.equal(C.kindOf({ element: 'accounts', type: 'payroll', state: 'due' }), 'due');
   assert.equal(C.kindOf({ element: 'ai', type: 'any', state: 'notes' }), 'event');
   assert.deepEqual(J(C.statesOf('orders', 'status', { order: ['جاري التنفيذ', 'حالة مضافة'] }).map((s) => s.id)), ['جاري التنفيذ', 'حالة مضافة'], 'the added statuses are states too');
+  // 0178 (Safwat 29 Nov): «المبتكرين › حالة المتابعة» — «أي حالة متابعة» first, then the list's [key, name] pairs (the seven seeded without a list)
+  assert.deepEqual(J(C.statesOf('makers', 'label', { makerLabel: [['late', 'عنده تأخير'], ['l_0123456789', 'مستني صور']] }).map((s) => [s.id, s.label, s.kind])),
+    [['any', 'أي حالة متابعة', 'event'], ['late', 'عنده تأخير', 'event'], ['l_0123456789', 'مستني صور', 'event']]);
+  assert.deepEqual(J(C.statesOf('makers', 'label', {}).map((s) => s.label)), ['أي حالة متابعة', 'عنده تأخير', 'عربون', 'منتج مفقود', 'استبدال', 'إصدار بوليصة', 'منتجات جديدة', 'تغيير سعر']);
+  assert.equal(C.kindOf({ element: 'makers', type: 'label', state: 'l_0123456789' }), 'event');
   assert.equal(C.elementOfKind('hr.overtime'), 'team'); assert.equal(C.elementOfKind('marketing'), 'ai'); assert.equal(C.elementOfKind('xyz'), null);
 });
 

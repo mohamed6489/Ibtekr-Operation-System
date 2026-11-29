@@ -89,6 +89,8 @@
     return out.slice(0, 30);
   }
   const makerMeta = (m) => (Array.isArray(m.nums) && m.nums.length ? m : Object.assign({}, m, { nums: liveNums(m.gname, m.st) }));
+  // 0178 (Safwat 29 Nov): the maker's follow-up label as the card shows it — read from IBVendors when the bell draws, never from the meta
+  const makerLabel = (gid) => { const V = window.IBVendors; const S = V && V.store; const v = S && S.get ? S.get(gid) : null; const n = v && v.label && S.labelName ? S.labelName(v.label) : null; return n ? { name: n, note: v.labelNote || '' } : null; };
   const cardFrom = (C, tpl, vars, phone, extra) => Object.assign({ lines: C.cardLines(tpl, vars), phone, dial: fullPhone(phone), wa: fullPhone(phone) ? 'https://wa.me/' + waOf(phone) : null }, extra);
   function cardOf(a) {
     const C = window.IBNotifCatalog; if (!C || !C.cardLines || !a.ruleId) return null;
@@ -100,7 +102,7 @@
     // phone, the state, his sub-orders and pieces, their numbers to copy
     const maker = m.g === 'vendor' && elOf(a) === 'makers' && !!C.MAKER_TPL;
     const own = String(r.template || '').trim();
-    if (maker) { const phone = makerPhone(m.gid); return cardFrom(C, own ? r.template : C.MAKER_TPL, C.alertVars(makerMeta(m), a.body, phone), phone, { dl: m.st || 'ok', maker: true }); }
+    if (maker) { const phone = makerPhone(m.gid); return cardFrom(C, own ? r.template : C.MAKER_TPL, C.alertVars(makerMeta(m), a.body, phone), phone, { dl: m.st || 'ok', maker: true, label: makerLabel(m.gid) }); }
     const phone = order ? phones.get(String(m.gid)) || '' : '';
     const tpl = own ? r.template : order ? C.templateOf({ element: 'orders', type: 'confirm' }) : r.element === 'makers' ? '{التفاصيل}' : C.templateOf(r);
     return cardFrom(C, tpl, C.alertVars(m, a.body, phone), phone, { dl: m.dl || 'ok', order });
@@ -119,7 +121,7 @@
     const seen = new Set(); v._nums = [];
     for (const st of ['late', 'risk']) for (const p of L.filter((x) => x.a.meta.st === st)) for (const n of C.numsOf(makerMeta(p.a.meta).nums)) if (!seen.has(n)) { seen.add(n); v._nums.push({ n, d: st }); }
     v._nums = v._nums.slice(0, C.NUMS_MAX || 30); v['أرقام_الأوردرات'] = v._nums.map((x) => x.n).join('، ');
-    return cardFrom(C, own ? r.template : C.MAKER_TPL, v, phone, { dl: lateN ? 'late' : 'risk', maker: true });
+    return cardFrom(C, own ? r.template : C.MAKER_TPL, v, phone, { dl: lateN ? 'late' : 'risk', maker: true, label: makerLabel(m0.gid) });
   }
   // 0124 — the assistants' notes (docs/superpowers/plans/2026-11-17-agents-brain.md decision 1): the ones the member sees (RLS: his
   // assistants, the last 30 days) with his own read marks; before 0124 the table is missing and the section stays away

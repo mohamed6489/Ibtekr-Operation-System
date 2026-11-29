@@ -49,6 +49,7 @@
       s.lateVendors = arr(src.lateVendors).filter((v) => has.has(String(v.vendor)));
       s.returns = arr(src.returns).filter((r) => has.has(String(r.vendor)));
       s.withdrawals = arr(src.withdrawals).filter((x) => has.has(String((src.vendorName && src.vendorName(x.vendorId)) || '')));
+      s.makers = arr(src.makers).filter((m) => has.has(String(m && m.name))); // 0178: «حالة المتابعة»
     } else if (kind === 'members') {
       const nm = (code) => String((src.memberName && src.memberName(code)) || code || '');
       s.tickets = arr(src.tickets).filter((t) => has.has(String(t.assigneeMemberName || '')) || has.has(String((t.createdBy && t.createdBy.name) || '')));

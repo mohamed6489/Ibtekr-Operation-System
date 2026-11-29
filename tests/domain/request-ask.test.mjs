@@ -54,3 +54,15 @@ test('the new elements: the customer\'s popup, the HR request by its kind, the h
   assert.deepEqual(RQ.preOf('امسح قطعة في المخزن'), { verb: 'delete', element: 'lot' });
   assert.equal(RQ.detect('امسح قطعة في المخزن'), true);
 });
+
+test('the settings (2026-11-29-settings-chat.md): «ربط منصة» · «دور وصلاحيات» · «تنبيه» — each its steps in the chat', () => {
+  const r = (verb, element) => RQ.route({ verb, element });
+  assert.deepEqual(r('add', 'integration'), { flow: 'integrationAdd' }); assert.deepEqual(r('edit', 'integration'), { flow: 'integration' }); assert.deepEqual(r('delete', 'integration'), { flow: 'integrationOff' });
+  assert.deepEqual(r('add', 'role'), { flow: 'roleAdd' }); assert.deepEqual(r('edit', 'role'), { flow: 'access' }); assert.deepEqual(r('delete', 'role'), { flow: 'roleDelete' });
+  assert.deepEqual(r('add', 'alert'), { flow: 'alertAdd' }); assert.deepEqual(r('edit', 'alert'), { flow: 'alertEdit' }); assert.deepEqual(r('delete', 'alert'), { flow: 'alertDelete' });
+  assert.equal(RQ.label({ verb: 'edit', element: 'integration' }), 'تعديل ربط منصة');
+  assert.deepEqual(RQ.preOf('عايز أعدل تنبيه'), { verb: 'edit', element: 'alert' }); // not «قسم» (an alert's section)
+  assert.deepEqual(RQ.preOf('امسح دور'), { verb: 'delete', element: 'role' });
+  assert.deepEqual(RQ.preOf('عدّل صلاحيات عضو'), { verb: 'edit', element: 'role' }); // a member's access is the settings', not his data
+  assert.deepEqual(RQ.preOf('ضيف موظف'), { verb: 'add', element: 'member' }); // a member himself stays the HR's
+});

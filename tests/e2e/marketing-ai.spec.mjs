@@ -681,14 +681,16 @@ test('ش44 — the ad tags open the library on each word; the tag filter keeps o
 // developer's tab gets three cards — the site's updates (woo-sync wp_updates: names and versions, kept as one row), the
 // subscriptions of the accounts page with what is left of each (for whoever sees the accounts), and the month's AI credits
 const DAY = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); // the page counts days in Cairo (UTC broke around Cairo's midnight)
-const SUBS = [
+// the dates are taken when a test runs, not when the file loads: a worker that loaded it before Cairo's midnight and ran it after
+// counted one day less on the page (CI 29 Nov — «باقي 11 يوم»)
+const SUBS = () => [
   { id: 1, on_date: '2026-01-10', direction: 'withdraw', category: 'الاشتراكات', amount: 1800, sub_name: 'Canva', sub_ends: DAY(90), sub_alerts: ['week'], voided_at: null },
   { id: 2, on_date: '2026-01-10', direction: 'withdraw', category: 'الاشتراكات', amount: 4200, sub_name: 'استضافة الموقع (Hostinger)', sub_ends: DAY(12), sub_alerts: ['month'], voided_at: null },
   { id: 3, on_date: '2025-01-10', direction: 'withdraw', category: 'الاشتراكات', amount: 3900, sub_name: 'استضافة الموقع (Hostinger)', sub_ends: DAY(-300), sub_alerts: ['month'], voided_at: null },
   { id: 4, on_date: '2026-03-01', direction: 'withdraw', category: 'المصروفات', amount: 500, sub_name: null, sub_ends: null, voided_at: null }];
 test('comment 71 — the developer\'s tab: «افحص دلوقتي» lists WordPress, the theme and the plugins with what waits an update (kept for the next visit); the site\'s subscriptions first with the days left; the month\'s credits; a refusal in words', async ({ page }) => {
   await start(page);
-  mock.acc.acc_expenses.push(...SUBS);
+  mock.acc.acc_expenses.push(...SUBS());
   await openAi(page, ADMIN, 'المبرمج');
   const up = pg(page).locator('.mk-dv');
   await expect(up).toContainText('تحديثات ووردبريس');
@@ -773,7 +775,7 @@ test('ش45 — the developer\'s «أداء الموقع»: «افحص دلوقت
 
 test('comment 71 — a member who does not see the accounts gets no subscriptions (a note instead) and no dollar spend', async ({ page }) => {
   await start(page);
-  mock.acc.acc_expenses.push(...SUBS);
+  mock.acc.acc_expenses.push(...SUBS());
   mock.profiles.find((p) => p.id === OPS_ID).role_id = 'developer'; // 0081: the viewer's permissions + marketing — no accounts
   await openAi(page, OPS, 'المبرمج');
   await expect(pg(page).locator('.mk-dv-subs')).toContainText('محتاجة صلاحية الحسابات');

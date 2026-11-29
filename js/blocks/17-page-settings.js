@@ -2335,8 +2335,8 @@
   // «رجّع الاسم الأصلي» from the chat: its confirmation (the row's menu does it at once)
   const revertAsk = (shown, orig, run) => K.confirm({ title: 'ترجّع «' + shown + '» لاسمه الأصلي؟', text: 'هيرجع يظهر «' + orig + '» في الصفحات والفلاتر.', okLabel: 'رجّع الاسم', onOk: run });
   // what each list takes: «+ إضافة» (add), a removal (del) — the fixed ones are renamed only, the side menu has its own acts
-  const LIST_ADD = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses'];
-  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
+  const LIST_ADD = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses']; // 0178: maker = a follow-up label
+  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
   const setReady = () => { const S0 = SETT(); if (S0 && S0.data && S0.data.loaded) return true; if (S0 && S0.ensure) S0.ensure().then(listsLanded, listsLanded); return false; };
   function chatLists() {
     if (!isAdminMe()) return []; if (!setReady()) return null;
@@ -3064,7 +3064,37 @@
       { label: 'تغيير الاسم', icon: 'sliders', run: () => renameForm(v, shown) },
       cur[v] ? { label: 'رجّع الاسم الأصلي', icon: 'refresh', run: () => saveLabel(v, '') } : null].filter(Boolean)) : null].filter((c) => c !== null); });
     const [title, sub] = FIXED_LISTS[kind];
-    return K.Section(title, U.Table({ headers: ['القيمة جوه السيستم', 'الاسم اللي بيظهر'].concat(admin ? [''] : []), rows }), null, { th: false, sub });
+    const sec = K.Section(kind === 'maker' ? 'حالة الحساب' : title, U.Table({ headers: ['القيمة جوه السيستم', 'الاسم اللي بيظهر'].concat(admin ? [''] : []), rows }), null, { th: false, sub });
+    if (kind !== 'maker') return sec;
+    const more = makerLabelsSec();
+    return more ? h('div', { class: 'lst-pair', 'data-maker-lists': '' }, sec, more) : sec;
+  }
+  // 0178 (Safwat 29 Nov — docs/superpowers/plans/2026-11-29-maker-labels.md): «حالات المتابعة» under the account's statuses — a label the
+  // team puts on a maker (IBVendors.store: labels / addLabel / renameLabel / deleteLabel); one added from the makers' dropdown shows here.
+  // The chat's list steps reach them on the same LACT.maker (key «lb:<id>»): «+ إضافة» = a new label, rename / delete = these popups
+  function makerLabelsSec() {
+    const VS = window.IBVendors && window.IBVendors.store; const MLB = window.IBMakerLabels; const admin = isAdminMe();
+    if (!VS || !VS.labels) return null;
+    const L = VS.labels(); const ready = !VS.labelsReady || VS.labelsReady();
+    const clean = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim();
+    const renameForm = (l, pre) => K.form({ title: 'تغيير اسم «' + l.name + '»', values: { v: pre || l.name },
+      note: U.InlineNote({ children: 'المبتكرين اللي عليهم الحالة دي بيفضلوا عليها بالاسم الجديد.' }),
+      fields: (f, e, set) => [K.field.text('v', 'اسم الحالة', f, e, set, { required: true, maxlength: 30 })],
+      validate: (f) => { const x = clean(f.v); return x.length < 2 ? { v: 'حرفين على الأقل' } : x.length > 30 ? { v: 'لحد 30 حرف' } : /[<>]/.test(x) ? { v: 'من غير < أو >' } : L.some((y) => y.id !== l.id && y.name.toLowerCase() === x.toLowerCase()) ? { v: 'الحالة دي موجودة' } : {}; },
+      submitLabel: 'حفظ', submit: (f) => { VS.renameLabel(l.id, f.v).then((r) => { if (!r.ok) return K.toast(r.message, 'error'); K.toast('اتغيّر الاسم', 'success'); R(); }); } });
+    const delAsk = (l) => K.confirm({ title: 'حذف «' + l.name + '»', text: l.count ? 'الحالة دي على ' + l.count + ' مبتكر — هتتشال منهم ويبقوا «من غير حالة».' : 'مش هتظهر في القايمة تاني.', okType: 'danger', okLabel: 'احذف',
+      onOk: () => VS.deleteLabel(l.id).then((r) => { if (!r.ok) return K.toast(r.message, 'error'); K.toast(r.makers ? 'اتمسحت الحالة واتشالت من ' + r.makers + ' مبتكر' : 'اتمسحت الحالة', 'success'); R(); }) });
+    const addForm = (pre) => { if (!MLB) return 'ماقدرتش أفتحه'; MLB.add(null, () => R(), { name: pre && pre.name }); return ''; };
+    const fixed = LACT.maker;
+    LACT.maker = { items: () => (fixed ? fixed.items() : []).concat(VS.labels().map((l) => ({ v: 'lb:' + l.id, label: l.name, hint: 'حالة متابعة' + (l.count ? ' · على ' + l.count + ' مبتكر' : ''), acts: admin ? ['rename', 'del'] : [] }))),
+      add: (x) => addForm(x), del: (v) => { const l = VS.labels().find((y) => 'lb:' + y.id === v); if (l) delAsk(l); },
+      rename: (v, x) => { const l = VS.labels().find((y) => 'lb:' + y.id === v); if (l) return renameForm(l, x && x.name); return fixed && fixed.rename ? fixed.rename(v, x) : undefined; },
+      revert: (v) => (fixed && fixed.revert ? fixed.revert(v) : undefined) };
+    const rows = L.map((l) => [h('b', { 'data-mlabel-row': l.id }, l.name), U.num(l.count ? l.count + ' مبتكر' : '—'),
+      admin ? K.RowMenu([{ label: 'تغيير الاسم', icon: 'sliders', run: () => renameForm(l) }, { label: 'حذف', icon: 'trash', danger: true, run: () => delAsk(l) }]) : null].filter((c) => c !== null));
+    const add = (admin || (VS.canAddLabel && VS.canAddLabel())) && MLB ? U.Button({ label: 'إضافة', icon: 'plus', size: 'sm', attrs: { 'data-mlabel-add': '' }, onClick: () => addForm() }) : null;
+    return K.Section('حالات المتابعة', !ready ? U.InlineNote({ children: 'حالات المتابعة لسه مش متفعّلة على السيرفر.' }) : L.length ? U.Table({ headers: ['الحالة', 'عليها'].concat(admin ? [''] : []), rows })
+      : U.EmptyState('مفيش حالات متابعة', 'ضيف أول حالة من «إضافة».'), add, { th: false, sub: 'ليبل على المبتكر بس — مالهاش دعوة بحالة المتجر ولا الأوردرات. الحالة اللي بتتضاف من صفحة المبتكرين بتظهر هنا.' });
   }
   // settings-lists-2 decision 1: the products' materials (English · Arabic) — the studio's dropdowns; «+ إضافة» / ⋮ تعديل · حذف
   function materialsSec() {
@@ -3191,6 +3221,7 @@
     if (id === 'order') { askStatuses(); return statusRows ? statusRows.length : null; }
     if (id === 'confirm' || id === 'sub') return S0 && S0.statusList ? S0.statusList(id).length : null;
     if (SAVED_LISTS[id]) return Array.isArray(LL[id]) ? LL[id].length : (L[id] || []).length;
+    if (id === 'maker') { const VS = window.IBVendors && window.IBVendors.store; return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.maker) || []).length + (VS && VS.labels ? VS.labels().length : 0); } // 0178: + the follow-up labels
     if (FIXED_LISTS[id]) return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS[id]) || []).length;
     if (id === 'materials') { const m = S0 && S0.materials ? S0.materials() : null; return (m || (window.IbtekrFlow && window.IbtekrFlow.MATERIALS) || []).length; }
     if (id === 'expenses') return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.expense) || []).length + (LL.expenseKinds || []).length;
@@ -3243,7 +3274,8 @@
     else { const titles = Object.fromEntries(tabs.map((t) => [t.id, t.label])); const items = L[cur] || []; out.push(K.Section(titles[cur], U.Table({ headers: ['الاسم'], rows: items.map((x) => [x]) }), null, { th: false })); }
     const gp = groupOf(cur); const free = FREE_L.includes(cur);
     const crumb = h('div', { class: 'lst-crumb', 'data-list-crumb': cur }, h('span', { class: 'lst-gi' }, Icon(gp[2], 'sm')), h('span', null, gName(gp)), h('span', { class: 'lst-sep', 'aria-hidden': 'true' }, '›'), h('b', null, label(cur)),
-      h('span', { class: 'lst-kind ' + (free ? 'free' : 'fixed'), 'data-list-kind': free ? 'free' : 'fixed' }, free ? 'قايمة بتتعدّل — إضافة وتعديل وحذف' : 'قايمة ثابتة — بيتغيّر الاسم اللي بيظهر بس'));
+      cur === 'maker' ? h('span', { class: 'lst-kind free', 'data-list-kind': 'mixed' }, 'حالة الحساب ثابتة — وحالات المتابعة بتتعدّل') // 0178
+        : h('span', { class: 'lst-kind ' + (free ? 'free' : 'fixed'), 'data-list-kind': free ? 'free' : 'fixed' }, free ? 'قايمة بتتعدّل — إضافة وتعديل وحذف' : 'قايمة ثابتة — بيتغيّر الاسم اللي بيظهر بس'));
     // the open list in view inside the side menu (it scrolls on its own — the departments are long)
     setTimeout(() => { const on = nav.querySelector('.lst-item.on'); if (on && nav.scrollHeight > nav.clientHeight) { const t = on.offsetTop - nav.clientHeight / 2 + on.offsetHeight / 2; nav.scrollTop = Math.max(0, t); } }, 0);
     return [h('div', { class: 'lst-layout', 'data-lists': cur }, nav, h('div', { class: 'lst-main', role: 'tabpanel', 'aria-label': label(cur) }, crumb, ...out))];

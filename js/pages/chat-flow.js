@@ -596,8 +596,8 @@
   const lKnown = (w) => L_W.test(w) || isVerb(w) || S_ADD.test(pad(w)) || S_EDIT.test(pad(w)) || S_DEL.test(pad(w));
   const unL = (x) => String(x || '').replace(/^لل(?=\S{2})/, 'ال'); // «للعملاء» = «العملاء» (a single «ل» may be the name's own letter: «لينين»)
   // the lists that take «+ إضافة» / a removal = block 17's LIST_ADD / LIST_DEL (a test compares them): «ضيف» on any other list is not this
-  const LIST_ADDS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses'];
-  const LIST_DELS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
+  const LIST_ADDS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses']; // 0178: maker = a follow-up label
+  const LIST_DELS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
   function listAsk(raw, t, p) {
     if (/(تريند|اعلان|منافس)/.test(t)) return null; // the trends' and the ads' tags: the AI's own settings, not a list
     const hit = LIST_SAID.find(([, re]) => re.test(t)) || null;

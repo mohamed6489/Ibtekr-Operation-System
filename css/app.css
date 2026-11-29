@@ -2862,3 +2862,23 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ibt-mini .ibt-dots{display:none}
 .ibt-mini .ibt-foot{padding:6px 10px 8px}
 @media (max-width:639px){.ibt-tip.ibt-mini{width:calc(100vw - 24px)}.ibt-mini .ibt-hint{display:none}.ibt-mini .ibt-head{padding:6px 10px}.ibt-mini .ibt-av{width:24px;height:24px}}
+/* 0178 «حالة المتابعة» (Safwat 29 Nov — docs/superpowers/plans/2026-11-29-maker-labels.md): one colour for every label (his answer); the
+   maker's status as one button with a two-section dropdown (account · follow-up); the note under his name and on his bell card */
+.tg.mlabel{background:#fbf3e2;border-color:#e6ba65;color:#7a5612}
+.tg.mlabel.sm{height:20px;padding:0 6px;font-size:11px}
+.mstatus{display:inline-flex}
+.mstatus-face{display:inline-flex;align-items:center;gap:6px}
+.mstatus-btn{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 6px 2px 8px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm);background:var(--color-bg-container);color:var(--color-text-secondary);cursor:pointer}
+.mstatus-btn:hover{background:var(--color-bg-hover)}
+.mstatus-btn:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
+.mstatus-menu{min-width:220px}
+.mstatus-menu .opt{display:flex;align-items:center;gap:8px;width:100%}
+.mstatus-menu .opt.on{color:var(--color-brand-default);font-weight:700}
+.mstatus-menu .opt .opt-dot{display:inline-block;width:16px;flex:none}
+.mstatus-menu .opt-group+.opt,.mstatus-menu .opt-group{border-top:1px solid var(--color-border-subtle)}
+.mstatus-menu .opt-group:first-child{border-top:0}
+.mstatus-menu .opt-add{color:var(--color-brand-default);font-weight:600;border-top:1px dashed var(--color-border-subtle)}
+.mlabel-note{margin-top:4px;color:var(--color-text-secondary)}
+.mlabel-note b{color:#7a5612}
+.ntf-line.ntf-mlabel{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ntf-line.ntf-mlabel small{color:var(--color-text-secondary)}

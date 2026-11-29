@@ -1132,6 +1132,25 @@ test('decision 10: the in-page search and the four dropdowns are hidden; the top
   await expect(sr('#oq')).toHaveValue('');
 });
 
+// 2026-11-29-search-enter.md (CI on PR #70): Enter right after typing filters the orders and the top search's results stay closed — the
+// pending repaint (150 ms after the keystroke) used to open them again over the page, where they caught the next click («مسح الفلاتر»)
+test('the top search: Enter or Escape right after typing — its results never open again over the page; typing alone still shows them', async ({ page }) => {
+  await openOrders(page);
+  const sr = (sel) => page.locator('#orders ' + sel);
+  const q = page.locator('#gq'); const res = page.locator('#gq-res');
+  await q.fill('181668'); await q.press('Enter');
+  await expect(sr('#cn')).toHaveText('1');
+  await page.waitForTimeout(400); // past the 150 ms repaint
+  await expect(res).toBeHidden();
+  await sr('#clr').click({ timeout: 5000 }); // nothing lies over «مسح الفلاتر»
+  await expect(sr('#cn')).toHaveText('3');
+  await q.fill('Antikiano'); await q.press('Escape');
+  await page.waitForTimeout(400);
+  await expect(res).toBeHidden();
+  await q.fill('181668');
+  await expect(res).toBeVisible(); // typing still lists the results
+});
+
 test('decision 10: «مسح» on a cancelled order asks a reason, trashes it on the site (order_trash: the order + its sub-orders), marks it deleted (order_delete) and drops it; the reason is logged', async ({ page }) => {
   mock.orders.find((o) => o.id === 180656).status = 'ملغي'; // the seed's «معلّق» order, cancelled before the page loads
   await openOrders(page);

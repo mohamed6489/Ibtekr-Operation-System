@@ -859,7 +859,10 @@
     // Safwat 28 Nov (docs/superpowers/plans/2026-11-28-alert-popup.md decision 1): any alert opens ONE popup in the middle of the screen —
     // its facts, what it is about and its actions inside it (alert-popup.js); the page behind never changes
     if (a && window.IBAlertPopup) { window.IBAlertPopup.open(a, Object.assign({ avEl: bellAv, lateRows: vendorLateRows, lateShare: (v, k) => window.IBShare.open(vendorLateSpec(v, k)),
-      openVendor: (id) => openVendor(id, { inPlace: true }), labelOf: pageLabelOf, go: (hash) => { const o = /^orders\/([\w-]+)$/.exec(hash); if (o) showOrders({ q: o[1] }); else location.hash = hash; } }, x || {})); return true; }
+      openVendor: (id) => openVendor(id, { inPlace: true }), labelOf: pageLabelOf,
+      // 2026-11-29-requests-alerts.md decision 3: a withdrawal request's own popup («تقرير مختصر» on its box — «موافقة» / «رفض» for whoever approves)
+      openWithdrawal: (vendorId) => { refreshSeed(); const v = vstore.get(vendorId); if (!v) { window.IBKit.toast('المبتكر ده مش في السجل دلوقتي', 'error'); return; } const A = window.IBAccounts; const KK = window.IBKit; const adm = !!(KK && KK.member && KK.ME && (KK.member(KK.ME) || {}).role === 'أدمن'); openAccountBrief(v.name, adm || (A && A.can && A.can().approve) ? { approve: true } : null); },
+      go: (hash) => { const o = /^orders\/([\w-]+)$/.exec(hash); if (o) showOrders({ q: o[1] }); else location.hash = hash; } }, x || {})); return true; }
     // the bell's redesign (docs/superpowers/plans/2026-11-24-bell-redesign.md decision 3): a maker's card opens his late orders — each
     // order opens from there, and «مشاركة» sends them to him
     if (a && a.vendorLate) { openVendorLate(a.vendorLate, a.kind || 'all'); return true; }
@@ -892,9 +895,10 @@
     const K = window.IBKit, O = window.IbtekrOps; if (!K) return []; const S = K.store; const goHash = (hs) => () => { location.hash = hs; };
     // phase 10: the team's requests / overtime / meetings from IBHR (the server's rows the member sees), the member's own ones left out
     const HRA = window.IBPages.all().hr.api; const HR = window.IBHR; const HD = HR ? HR.data : S; const Mm = (id) => (HR && HR.member(id)) || K.member(id); const meCode = K.ME;
-    const reqs = HD.requests.filter((r) => HRA.isPending(r) && r.member !== meCode).map((r) => ({ own: { manager: Mm(r.member).manager }, key: 'rq:' + r.id, title: r.type + ' — ' + Mm(r.member).name, sub: HRA.reqPeriod(r), meta: r.at, tone: 'warning', icon: 'briefcase', run: goHash(r.ticket ? 'tickets/' + r.ticket : 'hr-requests') })); // decision 33: the request's ticket
+    const meAdm = !!(HR && HR.can && HR.can().admin); // decision 1 (2026-11-29-requests-alerts.md): the admin's own waiting requests are his to answer
+    const reqs = HD.requests.filter((r) => HRA.isPending(r) && (r.member !== meCode || meAdm)).map((r) => ({ own: r.member === meCode ? { role: 'أدمن' } : { manager: Mm(r.member).manager }, key: 'rq:' + r.id, title: r.type + ' — ' + Mm(r.member).name, sub: HRA.reqPeriod(r), meta: r.at, tone: 'warning', icon: 'briefcase', run: goHash(r.ticket ? 'tickets/' + r.ticket : 'hr-requests') })); // decision 33: the request's ticket
     const esc = HR ? Number(HD.hrSettings.escalate) || 24 : 24;
-    const ot = HD.overtime.filter((o) => o.status === 'مستني' && o.member !== meCode && (!HR || !HR.decidesOt || HR.decidesOt(o))).map((o) => ({ own: o.kind === 'rest_day' ? { role: 'أدمن' } : { manager: Mm(o.member).manager }, // decision 32: a rest day is the admins'
+    const ot = HD.overtime.filter((o) => o.status === 'مستني' && (o.member !== meCode || meAdm) && (!HR || !HR.decidesOt || HR.decidesOt(o))).map((o) => ({ own: o.kind === 'rest_day' || o.member === meCode ? { role: 'أدمن' } : { manager: Mm(o.member).manager }, // decision 32: a rest day is the admins' (and the admin's own — 29 Nov decision 1)
  key: 'ot:' + o.id, title: (o.kind === 'rest_day' ? 'شغل يوم راحة — ' : 'وقت إضافي ' + K.hrs(o.minutes) + ' — ') + Mm(o.member).name, sub: o.note + (o.waitedHours >= esc ? ' · اتصعّد للأدمن' : ' · ضيفه أو متضيفهوش'), meta: K.dshort(o.date), tone: o.waitedHours >= esc ? 'error' : 'warning', icon: 'clock', run: goHash('hr-requests') }));
     const meet = HD.meetings.filter((x) => (x.dbStatus || x.status) === 'مطلوب' || (x.dbStatus || x.status) === 'اتحدد ميعاد').map((x) => ({ own: { manager: Mm(x.member).manager }, key: 'mt:' + x.id, title: 'ميتنج 1:1 — ' + Mm(x.member).name, sub: x.reason, meta: x.date ? K.dshort(x.date) + (x.time ? ' ' + x.time : '') : 'لسه متحددش', tone: 'neutral', icon: 'cal', run: goHash('hr-payroll') }));
     const stock = K.stockNow(); const age = (s) => K.daysBetween(s.since, K.TODAY);
@@ -3466,11 +3470,14 @@
       { id: 'prio', label: 'الأولوية', icon: 'sliders', run: pickForm('تغيير الأولوية', 'الأولوية', TK.PRIORITIES.map((x) => [x[0], x[1]]), 'priority', (id, v) => TA().update(id, { priority: v })) },
       { id: 'role', label: 'المسؤول', icon: 'users', run: pickForm('تغيير المسؤول', 'المسؤول', TK.ROLES.map((x) => [x, x]), 'assigneeRole', (id, v) => TA().update(id, { assigneeRole: v })) },
       { id: 'close', label: 'إغلاق نهائي', icon: 'check', run: (ids, done) => TBK.confirm({ title: 'إغلاق ' + ids.length + ' طلب نهائيًا؟', text: 'تقدر تعيد فتح أي واحد بعدين لو المشكلة رجعت.', okLabel: 'اقفلهم', onOk: () => bulkTry(ids, (id) => TA().close(id), 'اتقفل', done) }) }] : [] });
-    const headers = [TB.head(), 'الرقم', 'العنوان', 'النوع', 'العميل / المبتكر', 'الأوردر', 'الأولوية', 'الحالة', 'المسؤول', 'آخر تحديث'];
+    const headers = [TB.head(), 'الرقم', 'العنوان', 'النوع', 'العميل / المبتكر', 'الأوردر', 'الأولوية', 'الحالة', 'المسؤول', 'آخر تحديث', ''];
     const who = (t) => t.type === 'vendor' ? (t.vendor || '—') : t.type === 'customer' ? (t.customer || (orderCtx(t.orderId) || {}).customer || '—') : '—';
-    const rowEl = (t) => { const tr = h('tr', { 'data-id': t.id, tabindex: '0', role: 'button', 'aria-label': 'فتح الطلب ' + t.id }, [TB.box(t.id, t.id), num(t.id), t.title, typeLabel(t.type), who(t), t.orderId ? num(t.orderId) : '—', U.PriorityTag(t.priority), tkSt(t), tkWho(t), num(fmtTime(t.lastUpdate))].map((c, i) => h('td', { class: i === 2 ? 'ttl' : '' }, c)));
-      tr.addEventListener('click', (e) => { if (e.target.closest('input,label,.sel-col')) return; openTicket(t.id); }); tr.addEventListener('keydown', (e) => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTicket(t.id); } }); return tr; };
-    const table = h('div', { class: 'scroll-x' }, h('table', { class: 'tickets-table' }, h('thead', null, h('tr', null, headers.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, slice.map(rowEl))));
+    // 2026-11-29-requests-alerts.md decision 2: the status is the request's own menu right in the row (for whoever may change it) and «⋮»
+    // at the row's end holds its actions; a press anywhere else opens the request
+    const keep = (el) => h('span', { class: 'tk-row-ctl', onClick: (e) => e.stopPropagation(), onKeydown: (e) => e.stopPropagation() }, el);
+    const rowEl = (t) => { const T = ticketTools(t.id, () => renderTickets()); const tr = h('tr', { 'data-id': t.id, tabindex: '0', role: 'button', 'aria-label': 'فتح الطلب ' + t.id }, [TB.box(t.id, t.id), num(t.id), t.title, typeLabel(t.type), who(t), t.orderId ? num(t.orderId) : '—', U.PriorityTag(t.priority), keep(T.statusMenu(t)), tkWho(t), num(fmtTime(t.lastUpdate)), keep(T.moreMenu(t))].map((c, i, all) => h('td', { class: i === 2 ? 'ttl' : i === all.length - 1 ? 'act-col' : '' }, c)));
+      tr.addEventListener('click', (e) => { if (e.target.closest('input,label,.sel-col,.tk-row-ctl')) return; openTicket(t.id); }); tr.addEventListener('keydown', (e) => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTicket(t.id); } }); return tr; };
+    const table = h('div', { class: 'scroll-x' }, h('table', { class: 'tickets-table' }, h('thead', null, h('tr', null, headers.map((x, i) => h('th', { scope: 'col', class: i === headers.length - 1 ? 'act-col' : null, 'aria-label': i === headers.length - 1 ? 'إجراءات' : null }, x)))), h('tbody', null, slice.map(rowEl))));
     const cards = h('div', { class: 'kv-list' }, slice.map((t) => { const c = h('div', { class: 'card list-card', tabindex: '0', role: 'button', 'aria-label': 'فتح الطلب ' + t.id, 'data-id': t.id }, h('div', { class: 't-label title' }, t.title),
       [['الرقم', num(t.id)], ['النوع', typeLabel(t.type)], ['العميل / المبتكر', who(t)], ['الأولوية', U.PriorityTag(t.priority)], ['الحالة', tkSt(t)], ['المسؤول', tkWho(t)], ['آخر تحديث', num(fmtTime(t.lastUpdate))]].map(([k, v]) => h('div', { class: 'kv' }, h('span', { class: 't-small' }, k), h('span', { class: 't-body' }, v))));
       c.addEventListener('click', () => openTicket(t.id)); c.addEventListener('keydown', (e) => { if (e.key === 'Enter') openTicket(t.id); }); return c; }));
@@ -3676,22 +3683,19 @@
   const dayKey = (iso) => { const p = cairoParts(iso); return p ? p.day : ''; };
   // ----- ticket drawer (Figma: Drawer / Ticket) -----
   let drawerApi = null;
-  function openTicket(id) {
-    const t0 = tstore.get(id); if (!t0) { notify('error', 'الطلب ' + id + ' مش موجود أو مش متاح ليك.'); return; }
-    if (drawerApi) drawerApi.close();
-    const here = state.page === 'tickets'; // agent-chat-flows decision 2: opened over another page (the assistant's popup) = that page's address stays
-    if (here) { try { history.replaceState(null, '', '#tickets/' + id); } catch (e) { /* sandboxed */ } }
-    let busy = false; const replyFiles = []; let replyMsg = ''; let replyDraft = '';
-    drawerApi = U.Drawer({ label: 'الطلب ' + id, onClose: () => { drawerApi = null; drawerRedraw = null; if (here) { try { history.replaceState(null, '', '#tickets'); } catch (e) { /* sandboxed */ } } renderTickets(); } });
-    // a write: one at a time; the drawer redraws from the adapter after it (ib:tickets), the note says how it went
-    const act = (run, okMsg) => { if (busy || !TA()) return; busy = true; Promise.resolve().then(run).catch(() => offline).then((r) => { busy = false; if (r && r.ok === false) notify('error', r.message || 'تعذّر الحفظ'); else if (okMsg) notify('success', okMsg); if (drawerApi) draw(); }); };
+  // 2026-11-29-requests-alerts.md decision 2 (Safwat 29 Nov — «ف البروفايل ف طلبات الفريق اقدر اغير حالة الطلب من برة في دروب داون … و اضافة
+  // ال 3 نقط علي الشمال و يبقي فيها الاجراءات»): a request's own status menu and «⋮» (with their popups) — the drawer's, and the same
+  // ones from a row (the profile's «طلباتي», the team requests' table); redraw = whoever repaints after a write
+  function ticketTools(id, redraw) {
+    let busy = false;
+    const act = (run, okMsg) => { if (busy || !TA()) return; busy = true; Promise.resolve().then(run).catch(() => offline).then((r) => { busy = false; if (r && r.ok === false) notify('error', r.message || 'تعذّر الحفظ'); else if (okMsg) notify('success', okMsg); redraw(); }); };
     function moreMenu(t) {
       const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
       const trig = IconButton({ icon: 'more', label: 'المزيد', attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'false' } });
       const editable = (tCanWork(t) || tCanClose(t));
       const opts = [].concat(editable ? [{ value: 'role', label: 'تغيير المسؤول' }, { value: 'prio', label: 'تغيير الأولوية' }, { value: 'follow', label: 'تغيير تاريخ المتابعة' }] : [], [{ value: 'copy', label: 'نسخ رابط الطلب' }]);
       const pop = U.popover(wrap, trig, (close) => U.DropdownMenu({ role: 'menu', end: true, options: opts, onSelect: (v) => { close();
-        if (v === 'copy') { const link = location.href.split('#')[0] + '#tickets/' + id; try { navigator.clipboard.writeText(link).then(() => notify('success', 'اتنسخ رابط الطلب.'), () => notify('error', 'تعذّر النسخ.')); } catch (e) { notify('error', 'تعذّر النسخ.'); } draw(); }
+        if (v === 'copy') { const link = location.href.split('#')[0] + '#tickets/' + id; try { navigator.clipboard.writeText(link).then(() => notify('success', 'اتنسخ رابط الطلب.'), () => notify('error', 'تعذّر النسخ.')); } catch (e) { notify('error', 'تعذّر النسخ.'); } redraw(); }
         if (v === 'role' || v === 'prio' || v === 'follow') editField(t, v); } }));
       trig.addEventListener('click', pop.toggle); wrap.append(trig); return wrap;
     }
@@ -3741,7 +3745,7 @@
       const HRP = window.IBPages.all().hr && window.IBPages.all().hr.api;
       const chipEl = h('span', { class: 'tstatus ts-' + hs.cls, 'data-tk-status': hs.key, 'data-req-state': hs.key }, hs.label);
       if (!HRP || !window.IBReqState.canDecide(hs)) return chipEl;
-      const reload = (p) => Promise.resolve(p).then(() => { if (TA() && TA().load) return TA().load(); }).then(() => { if (drawerRedraw) drawerRedraw(); });
+      const reload = (p) => Promise.resolve(p).then(() => { if (TA() && TA().load) return TA().load(); }).then(() => { if (drawerRedraw) drawerRedraw(); else redraw(); }); // a row's menu (no drawer open): its list
       const opts = [{ k: 'open', cur: true }, { k: 'yes', hint: hs.kind === 'ot' ? 'يتضاف للكشف' : 'موافقة', run: () => (hs.kind === 'ot' ? otApprove(hs.row) : reload(HRP.decide(hs.row, 'موافق'))) },
         { k: 'no', hint: 'بسبب', run: () => (hs.kind === 'ot' ? otRejectAsk(hs.row) : HRP.rejectReq(hs.row)) }];
       const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
@@ -3774,6 +3778,18 @@
           h('i', { class: 'tk-st-dot ts-' + o.s, 'aria-hidden': 'true' }), h('span', { class: 'tk-st-l' }, U.TICKET_STATUS[o.s]), o.hint ? h('span', { class: 'tk-st-hint' }, o.hint) : null, o.cur ? Icon('check', 'sm') : null))));
       trig.addEventListener('click', pop.toggle); wrap.append(trig); return wrap;
     }
+    return { act, moreMenu, editField, confirmResolve, confirmClose, confirmReopen, otDecide, otApprove, otRejectAsk, reqStatusMenu, statusMenu };
+  }
+  function openTicket(id) {
+    const t0 = tstore.get(id); if (!t0) { notify('error', 'الطلب ' + id + ' مش موجود أو مش متاح ليك.'); return; }
+    if (drawerApi) drawerApi.close();
+    const here = state.page === 'tickets'; // agent-chat-flows decision 2: opened over another page (the assistant's popup) = that page's address stays
+    if (here) { try { history.replaceState(null, '', '#tickets/' + id); } catch (e) { /* sandboxed */ } }
+    const replyFiles = []; let replyMsg = ''; let replyDraft = '';
+    drawerApi = U.Drawer({ label: 'الطلب ' + id, onClose: () => { drawerApi = null; drawerRedraw = null; if (here) { try { history.replaceState(null, '', '#tickets'); } catch (e) { /* sandboxed */ } } renderTickets(); } });
+    // a write: one at a time; the drawer redraws from the adapter after it (ib:tickets), the note says how it went
+    // 2026-11-29-requests-alerts.md decision 2: the status menu, «⋮» and their popups come from ticketTools — the same ones a row uses
+    const { act, moreMenu, confirmReopen, otDecide, otApprove, otRejectAsk, statusMenu } = ticketTools(id, () => { if (drawerApi) draw(); });
     // the people in the request: the assigned role / member, the opener and the group; «+ إضافة أعضاء» for anyone in it, × for the opener / admin (or yourself)
     function addPeople(t) {
       const opts = peopleOpts(t); if (!opts.length) { notify('error', 'مفيش أعضاء تانيين متاحين يتضافوا.'); return; }
@@ -5165,7 +5181,7 @@
   window.IBOrdersHidden = () => state.page !== 'orders';
   // phase 8: «تذاكر الفريق» from the other pages — a new ticket with its context, the open tickets of an order (the search), one ticket
   const ticketsFor = (q) => { state.tfilter.q = String(q || ''); state.tf = Object.assign({}, state.tf, { status: ['open_any'] }); state.tpage = 1; state.tsub = 'log'; if (state.page !== 'tickets') go('tickets'); else renderTickets(); };
-  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, openTicketHere: (id) => openTicket(id) /* its drawer over the page the member is on (2026-11-28-hr-requests.md decision 3) */, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
+  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, openTicketHere: (id) => openTicket(id) /* its drawer over the page the member is on (2026-11-28-hr-requests.md decision 3) */, ticketRow: (t, redraw) => { const T = ticketTools(t.id, redraw || (() => {})); return { status: T.statusMenu(t), more: T.moreMenu(t) }; } /* a row's status menu and «⋮» (2026-11-29-requests-alerts.md decision 2) */, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
   boot(); // synchronous: the orders block (next script) mounts into #orders, which boot() creates
   // Session gate: #root stays hidden until the Supabase session is known. In order: a recovery link confirmed by supabase-js → reset form;
   // no session → login («الجلسة خلصت» again right after an idle sign-out reloaded the page: ib.loginView); idle ≥ AUTH.idleMinutes since ib.lastAct (any earlier page load) → sign out, «الجلسة خلصت»;

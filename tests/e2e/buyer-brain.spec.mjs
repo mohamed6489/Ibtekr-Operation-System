@@ -3,7 +3,7 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 
 // Safwat 24 Nov — the media buyer's brain (docs/superpowers/plans/2026-11-24-buyer-brain.md): its chat answers «أحسن كامبين» /
 // «أحسن كريتيف» / «أوقف إيه» from the page's own Meta numbers with no model; «حلّل المنافس» writes the competitor's brief with its
-// sources; the admin's «أرقام الإعلانات بتتبعت من غير ما يسألني» in the buyer's settings tab. Mock only.
+// sources; the admin's «أرقام الإعلانات بتتبعت مع كل رسالة» in the buyer's settings tab. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
 const cairo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
     mktAdOrders: [{ day: days[1], platform: 'meta', source: 'facebook', campaign: '9001', grp: 'completed', orders: 10, sales: 8000, share: 1600 }, { day: days[1], platform: 'meta', source: 'facebook', campaign: '9001', grp: 'cancelled', orders: 5, sales: 99999, share: 0 }],
     mktCompetitors: [{ name: 'ورشة المنافس', keyword: 'مكرمية', note: 'ريل الهدايا شغال من شهرين' }],
   });
-  mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); // a linked outside AI: the system asks before using it
+  mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); // a linked outside AI: used at once when the system cannot answer (system-brain decision 16)
 });
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 const pg = (page) => page.locator('#pg-ai');
@@ -53,9 +53,9 @@ test('the buyer\'s chat: the best campaign, the best creatives, what to stop —
   await send(page, 'أوقف أنهي حملة؟');
   await expect(lastAns(page)).toContainText('الأباجورات'); await expect(lastAns(page)).toContainText('بيخسر'); await expect(lastAns(page)).toContainText('بموافقتك');
   expect(asks().length).toBe(0); // no outside model
-  // a why is a model's: the system asks before any outside company
+  // a why is a model's: it goes to the outside company at once — no card (system-brain decision 16) — and the answer says so
   await send(page, 'ليه الإعلان ده باع أكتر؟');
-  await expect(pg(page).locator('[data-mk-consent]')).toBeVisible();
+  await expect(lastAns(page).locator('[data-mk-src]')).toHaveText('الرد من Claude'); expect(asks().length).toBe(1); expect(asks()[0].agent).toBe('buyer');
 });
 
 test('«حلّل المنافس»: the brief and its sources on the competitor\'s card', async ({ page }) => {
@@ -70,7 +70,7 @@ test('«حلّل المنافس»: the brief and its sources on the competitor\'
   await expect.poll(() => mock.activity.filter((a) => a.action === 'mkt.competitor.brief').length).toBe(1);
 });
 
-test('the admin\'s switch «أرقام الإعلانات بتتبعت من غير ما يسألني» in the buyer\'s settings tab (agents.buyer.adsAlways)', async ({ page }) => {
+test('the admin\'s switch «أرقام الإعلانات بتتبعت مع كل رسالة» in the buyer\'s settings tab (agents.buyer.adsAlways)', async ({ page }) => {
   await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
   await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click();
   await expect(page.locator('#root')).toBeVisible();
@@ -78,7 +78,7 @@ test('the admin\'s switch «أرقام الإعلانات بتتبعت من غي
   await page.locator('#pg-settings').getByRole('tab', { name: 'المساعدين' }).click();
   await page.locator('[data-ag-tab="buyer"]').click();
   const sw = page.locator('#ag-ads-always');
-  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await expect(sw).toHaveAttribute('aria-checked', 'false'); await expect(page.locator('[data-ag-ads-always]')).toContainText('أرقام الإعلانات بتتبعت مع كل رسالة');
   await sw.click();
   await expect.poll(() => { const r = (mock.settings || []).find((x) => x.section === 'ai'); return r && r.data && r.data.agents && r.data.agents.buyer && r.data.agents.buyer.adsAlways; }).toBe(true);
   await expect(page.locator('#ag-ads-always')).toHaveAttribute('aria-checked', 'true');

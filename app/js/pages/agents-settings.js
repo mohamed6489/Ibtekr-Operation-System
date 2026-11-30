@@ -9,7 +9,7 @@
      IBAgentsSet.keepAsk(agent, hours, redraw) · ruleOpen(agent, redraw) · sourceOpen(agent, redraw)   the developer's chat
        (2026-11-29-settings-chat.md decision 9): the same saves and popups as the cards — '' when opened, else the reason
    Kept in the row «ai» under `agents: { <id>: { brain: { provider, model }, sources: [{ name, url, note }], rules: [{ id, metric, op, value, kind, on }] } }` — the admin's row;
-   the media buyer also `adsAlways: true` (buyer-brain decision 3 — its ads' numbers go to its outside AI without asking; the server reads it).
+   the media buyer also `adsAlways: true` (buyer-brain decision 3 — its ads' numbers go with every message to its outside AI, not only when it asks for them; the server reads it).
    A source is a reference: the system's own engine does not read a site; an outside brain the member agrees to searches these first. */
 (function () {
   'use strict';
@@ -120,18 +120,19 @@
     const ai = S0.section('ai') || {}; const admin = !!(S0.can && S0.can().admin); const cur = brainOf(ai, agent.id);
     const field = R.brainField({ id: 'ag-brain-' + agent.id, label: tx('المخ الخارجي', 'Outside AI'), title: [agent.name, ' › ', tx('المخ الخارجي', 'Outside AI')], value: cur, live: o.live, read: o.read, disabled: !admin,
       inherit: tx('تلقائي', 'Automatic'), inheritSub: tx('السيستم يختار الشركة والموديل المناسب', 'The system chooses the right company and model'),
-      help: cur ? tx('المساعد ده هيستخدم الموديل ده لما توافق على مخ خارجي.', 'This assistant will use this model when you agree to an outside AI.') : tx('السيستم بيختار الشركة والموديل زي كارت «مصادر الذكاء».', 'The system chooses the company and the model as the “Providers” card does.'),
+      help: cur ? tx('المساعد ده بيستخدم الموديل ده لما السيستم مايعرفش يرد لوحده.', 'This assistant uses this model when the system can’t answer on its own.') : tx('السيستم بيختار الشركة والموديل زي كارت «مصادر الذكاء».', 'The system chooses the company and the model as the “Providers” card does.'),
       onChange: (v) => saveAgent(agent.id, { brain: v ? { provider: v.provider, model: v.model } : null }, v ? 'brain=' + v.provider + ':' + v.model : 'brain=auto', o.redraw,
         tx('اتحفظ — ', 'Saved — ') + (v ? R.CATALOG.text[v.provider].name + ' · ' + R.nameOf(v.model) : tx('تلقائي', 'Automatic'))) });
     // buyer-brain decision 3 (Safwat 24 Nov — «موافقة دايمة لأرقام الإعلانات بس»): the media buyer's ads numbers go with every message
-    // to its outside AI without asking — the admin's switch (agents.buyer.adsAlways); the server reads it, every other kind is still asked about
+    // to its outside AI — the admin's switch (agents.buyer.adsAlways); the server reads it. Off = they go when it asks for them (system-brain
+    // decision 16 — no card either way)
     const always = agent.id === 'buyer' && K.Switch ? h('div', { 'data-ag-ads-always': String(rowOf(ai, 'buyer').adsAlways === true), 'data-set-instant': '' }, K.Switch({ id: 'ag-ads-always', checked: rowOf(ai, 'buyer').adsAlways === true, disabled: !admin,
-      label: tx('أرقام الإعلانات بتتبعت من غير ما يسألني', 'Send the ads’ numbers without asking'),
-      help: tx('الحملات والإعلانات وصرفها ونتايجها والأوردرات اللي جت منها — من غير بيانات عملاء. أي بيانات تانية لسه بيسألك عليها كل مرة.', 'The campaigns and ads, their spend and results and the orders they brought — no customer data. Any other data is still asked about each time.'),
-      onChange: (v) => saveAgent('buyer', { adsAlways: v ? true : null }, v ? 'adsAlways=on' : 'adsAlways=off', o.redraw, v ? tx('الميديا باير هياخد أرقام الإعلانات من غير ما يسأل', 'The media buyer takes the ads’ numbers without asking') : tx('رجع يسأل على أرقام الإعلانات كل مرة', 'It asks about the ads’ numbers each time again')) })) : null;
+      label: tx('أرقام الإعلانات بتتبعت مع كل رسالة', 'Send the ads’ numbers with every message'),
+      help: tx('الحملات والإعلانات وصرفها ونتايجها والأوردرات اللي جت منها — من غير بيانات عملاء. مقفول = بتتبعت لما يحتاجها بس.', 'The campaigns and ads, their spend and results and the orders they brought — no customer data. Off = they go only when it needs them.'),
+      onChange: (v) => saveAgent('buyer', { adsAlways: v ? true : null }, v ? 'adsAlways=on' : 'adsAlways=off', o.redraw, v ? tx('الميديا باير هياخد أرقام الإعلانات مع كل رسالة', 'The media buyer takes the ads’ numbers with every message') : tx('أرقام الإعلانات هتتبعت لما يحتاجها بس', 'The ads’ numbers go only when it needs them')) })) : null;
     const card = K.Section(tx('المخ الخارجي', 'Outside AI'), [h('div', { class: 'ag-brain', 'data-ag-brain': cur ? cur.provider + ':' + cur.model : 'auto', 'data-set-instant': '' }, h('span', { class: 'set-ic' }, Icon('zap')),
-      h('div', { class: 'ag-brain-f' }, field), h('p', { class: 't-small sub ag-brain-n' }, tx('المساعد بيرد من السيستم الأول، ومابيستخدمش مخ خارجي غير بموافقتك على الرسالة.', 'The assistant answers from the system first, and uses an outside AI only with your consent on the message.'))), always],
-      null, { sub: tx('أنهي شركة وموديل يرد لما السيستم مايفهمش وإنت توافق', 'Which company and model answers when the system doesn’t understand and you agree'), th: false, cols: false });
+      h('div', { class: 'ag-brain-f' }, field), h('p', { class: 't-small sub ag-brain-n' }, tx('المساعد بيرد من السيستم الأول، ولو محتاج مخ خارجي بيستخدمه على طول وتحت الرد بيقولك.', 'The assistant answers from the system first; when it needs an outside AI it uses it at once and says so under the answer.'))), always],
+      null, { sub: tx('أنهي شركة وموديل يرد لما السيستم مايفهمش', 'Which company and model answers when the system doesn’t understand'), th: false, cols: false });
     return card;
   }
 

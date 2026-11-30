@@ -1992,12 +1992,20 @@
     return all.filter((v) => ids.has(v.id)).map((v) => v.name).sort((x, y) => x.localeCompare(y, 'ar')); };
   // several products (Safwat 29 Nov) = the products page's bulk bar: products.bulk F; one = its row menu: products.edit F (the maker = bulk always)
   const productMay = (w, n) => (w === 'maker' ? permOf('products.bulk') === 'F' && !singleOn() : (n || 1) > 1 || w === 'category' || w === 'stock' ? permOf('products.bulk') === 'F' : permOf('products.edit') === 'F');
+  // the products page's own refusal for an edit of these products (its api.editWhy — one product's records): the chat's step asks it
+  // before the popup, so the reason shows in the card with «غيّر» (Safwat 30 Nov — «حاجة اقدر ارجع او اعدل عشان اعدل الايرور ده»)
+  const productWhy = (what, items) => {
+    const P = window.IBPages && window.IBPages.all ? window.IBPages.all().products : null; const PR = window.IBProducts;
+    if (!P || !P.api || !P.api.editWhy || !PR || !PR.list) return '';
+    const all = PR.list(); const recs = (items || []).map((p) => all.find((r) => String(r.id) === String(p.id))).filter(Boolean);
+    return recs.length ? P.api.editWhy(what, recs) : '';
+  };
   function flowLists() {
     const S = window.IBSettings; const D = window.IbtekrDomain; const T = window.IbtekrTickets; const F = window.IBChatFlow;
     const lab = (kind, v) => (S && S.statusLabel ? S.statusLabel(kind, v) || v : v);
     return { kinds: (D && D.CATEGORIES ? D.CATEGORIES : []).map((k) => [k, lab('expense', k)]), goals: W.GOALS,
       priorities: T && T.PRIORITIES ? T.PRIORITIES.slice().sort((x, y) => ['normal', 'high', 'urgent', 'low'].indexOf(x[0]) - ['normal', 'high', 'urgent', 'low'].indexOf(y[0])) : null,
-      statuses: F ? F.ORDER_ST.map((x) => [x, lab('order', x)]) : null, may: reqMay, productMay, makerMay, accMay, pendingMakers,
+      statuses: F ? F.ORDER_ST.map((x) => [x, lab('order', x)]) : null, may: reqMay, productMay, productWhy, makerMay, accMay, pendingMakers,
       // the settings (2026-11-29-settings-chat.md): the page's own lists — null while they load (the step says so and is drawn again)
       integrations: () => { const SP = setPage(); return SP && SP.chatIntegrations ? SP.chatIntegrations() : []; },
       roles: () => { const SP = setPage(); return SP && SP.chatRoles ? SP.chatRoles() : []; },
@@ -2033,7 +2041,7 @@
         const N = window.IBChatFlow.norm; const n = N(q); const sk = String(q).trim().toLowerCase(); // a record: its English name and its Arabic one (the mirror's two languages)
         // live / priced: what its edit offers (the bulk price popup takes a simple product with a price and a maker — else its page)
         return PR.list().filter((p) => N(p.nameEn).includes(n) || N(p.nameAr).includes(n) || (sk && String(p.sku || '').toLowerCase().includes(sk))).slice(0, 8)
-          .map((p) => ({ id: p.id, name: p.nameEn || p.nameAr || p.sku, sku: p.sku || '', img: p.img || '', type: p.type || '', live: p.wooStatus === 'publish', priced: p.type !== 'Variable' && !!p.sale && p.vendorId != null })); },
+          .map((p) => ({ id: p.id, name: p.nameEn || p.nameAr || p.sku, sku: p.sku || '', img: p.img || '', type: p.type || '', live: p.wooStatus === 'publish', priced: p.type !== 'Variable' && !!p.sale && p.vendorId != null, maker: p.vendorId == null ? '' : String(p.vendorId) })); },
       // «ارفع شيت» (IBProductSheet): every product record and the categories the sheet's rows are matched to — null while they load
       productRecords: () => { const PR = window.IBProducts; if (!PR || !PR.list) return null; if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; } return PR.list(); },
       productCats: () => { const PR = window.IBProducts; return PR && PR.categories ? PR.categories() : []; } };
@@ -2137,6 +2145,7 @@
         const all = PR && PR.list ? PR.list() : []; const recs = want.map((p) => all.find((r) => String(r.id) === String(p.id))).filter(Boolean); const api = P && P.api;
         if (!api || !recs.length || recs.length !== want.length) return want.length > 1 ? 'منتج من دول مش ظاهر عندي دلوقتي — دوّر عليهم تاني' : 'المنتج ده مش ظاهر عندي دلوقتي — دوّر عليه تاني';
         if (x.what !== 'page' && !productMay(x.what === 'publish' || x.what === 'draft' ? 'status' : x.what, recs.length)) return 'التعديل ده مش من صلاحياتك';
+        const why = api.editWhy ? api.editWhy(x.what, recs) : ''; if (why) return why; // the page's own refusal — in the card, with «غيّر»
         const fn = { price: api.bulkPrice, publish: api.publish, draft: api.toDraft, brand: api.moveBrand, maker: api.moveVendor, category: api.changeCat, stock: api.bulkStock }[x.what];
         if (fn) { fn(recs); return ''; }
         const rec = recs[0];

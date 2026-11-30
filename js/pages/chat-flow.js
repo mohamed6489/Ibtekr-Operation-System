@@ -49,7 +49,8 @@
   const PRODUCT_EDITS = (v, L) => {
     const items = itemsOf(v); const n = items.length; const one = n === 1 ? items[0] : null; const may = (w) => !L.productMay || L.productMay(w, n);
     const live = items.filter((x) => x.live).length; const priced = n && items.every((x) => x.priced);
-    return [priced && may('price') ? ['price', 'السعر', one ? 'سعر المبتكر أو الخصم الوهمي' : 'سعر المبتكر أو تغيير على الكل'] : null,
+    const makers = new Set(items.map((x) => x.maker || '')).size; // the bulk price takes one maker's products at a time (the page's own rule)
+    return [priced && may('price') ? ['price', 'السعر', one ? 'سعر المبتكر أو الخصم الوهمي' : makers > 1 ? 'لمنتجات مبتكر واحد في المرة' : 'سعر المبتكر أو تغيير على الكل'] : null,
       may('status') && live < n ? ['publish', 'نشر', 'يظهر للعملاء على الموقع'] : null,
       may('status') && live > 0 ? ['draft', 'تحويل لمسودة', 'يختفي من الموقع لحد ما تنشره'] : null,
       may('category') ? ['category', 'القسم', 'إضافة قسم أو استبداله'] : null,
@@ -295,7 +296,9 @@
     // (الأسعار · الصور · البيانات · الحالة والقسم — IBProductSheet) checked against its template and reviewed before it is written
     productEdit: { title: 'تعديل منتج', popup: 'بوب أب المنتجات', popupOf: (v) => (v.product && v.product.sheet ? 'مراجعة الشيت' : ''), btn: 'افتحه', icon: 'sliders', steps: [
       { key: 'product', label: 'المنتجات', q: 'أنهي منتج؟ اكتب اسمه أو الـ SKU — تقدر تضيف أكتر من منتج، أو ترفع شيت', kind: 'products', resets: ['what'] }, // other products: their edits asked again
-      { key: 'what', label: 'التعديل', q: 'عايز تعدّل إيه؟', kind: 'choice', options: (v, L) => PRODUCT_EDITS(v.product, L), when: (v) => !(v.product && v.product.sheet) }],
+      { key: 'what', label: 'التعديل', q: 'عايز تعدّل إيه؟', kind: 'choice', options: (v, L) => PRODUCT_EDITS(v.product, L), when: (v) => !(v.product && v.product.sheet),
+        // Safwat 30 Nov («عايز يبقي فيه حاجة اقدر ارجع او اعدل عشان اعدل الايرور ده»): the products page's own refusal before its popup
+        check: (w, L, v) => { const e = L.productWhy ? L.productWhy(w, itemsOf(v.product)) : ''; return e ? e + ' — دوس «غيّر» جنب «المنتجات» عشان تعدّلهم، أو اختار تعديل تاني.' : ''; } }],
       open: (v) => ({ productEdit: { product: v.product, what: v.product && v.product.sheet ? 'sheet' : v.what } }) },
     // part 2b (28 Nov — «كمل الباقي»): a maker's data, part by part
     makerEdit: { title: 'تعديل بيانات مبتكر', popup: '«تعديل» في ملف المبتكر', btn: 'افتح التعديل', icon: 'users', steps: [
@@ -874,7 +877,9 @@
       if (!x) return 'اكتب حاجة'; x = x.slice(0, s.max || 200);
       if (s.check && L) { const e = s.check(x, L, st.values); if (e) return e; }
       st.values[key] = x; }
-    else if (s.kind === 'choice' || s.kind === 'select') { if (value == null || value === '') return 'اختار'; st.values[key] = String(value); }
+    else if (s.kind === 'choice' || s.kind === 'select') { if (value == null || value === '') return 'اختار';
+      if (s.check && L) { const e = s.check(String(value), L, st.values); if (e) return e; } // a pick the page refuses: said in the card, «غيّر» above
+      st.values[key] = String(value); }
     else st.values[key] = value; // maker (a name) · product ({ id, name, sku, … })
     if (st.autoK) delete st.autoK[key]; // picked by the member now (the one-option step picks itself again below)
     delete st.skipped[key]; st.err = ''; st.draft = '';
@@ -943,7 +948,8 @@
     };
     for (let i = 0; i < 12 && (pickSaid() || pickMaker() || pickOne() || pickNone()); i += 1) { /* what was said, one step after the other */ }
     const line = (x) => h('div', { class: 'sc-done', 'data-cf-done': x.key }, U.Icon('check', 'sm'), h('span', null, (x.label || x.q) + ': '), h('b', null, shown(st, x, L)),
-      st.phase === 'opened' || (st.autoK && st.autoK[x.key]) ? null : h('button', { type: 'button', class: 'sc-edit', 'data-cf-back': x.key, 'aria-label': 'غيّر ' + x.q, onClick: () => { back(st, x.key); redraw(); } }, 'غيّر'));
+      // «غيّر» on every answer, even after its popup opened (Safwat 30 Nov — «حاجة اقدر ارجع او اعدل»): it asks that step again
+      st.autoK && st.autoK[x.key] ? null : h('button', { type: 'button', class: 'sc-edit', 'data-cf-back': x.key, 'aria-label': 'غيّر ' + x.q, onClick: () => { back(st, x.key); redraw(); } }, 'غيّر'));
     // every answered step above the question — the ones said in the ask too, even when their turn is later («سجل عربون»: «النوع: عربون»
     // shows while the maker is asked)
     for (const x of live(st)) { if (x === s) continue; if (st.values[x.key] == null && st.skipped[x.key] && st.autoK && st.autoK[x.key]) continue; if (st.values[x.key] != null || st.skipped[x.key]) out.push(line(x)); }
@@ -1083,8 +1089,9 @@
     const popup = (def.popupOf ? def.popupOf(st.values) : '') || def.popup; // what this pick opens (the settings: each action its own popup)
     const press = () => { const spec = openSpec(st); if (!spec) return; const e = o.open ? o.open(spec) : 'invalid'; if (e) { st.err = e; redraw(); return; } st.phase = 'opened'; st.err = ''; redraw(); };
     return h('div', { class: 'cf-end' },
-      h('p', { class: 'help' }, opened ? 'فتحتلك ' + popup + ' — كمّل منه ودوس الزرار فيه.' : 'تمام كده. هفتحلك ' + popup + ' متملّي باللي قلته — مفيش حاجة بتتسجّل لحد ما تدوس الزرار فيه.'),
+      h('p', { class: 'help' }, opened ? 'فتحتلك ' + popup + ' — كمّل منه ودوس الزرار فيه، ولو عايز تغيّر حاجة دوس «غيّر» جنبها فوق.' : 'تمام كده. هفتحلك ' + popup + ' متملّي باللي قلته — مفيش حاجة بتتسجّل لحد ما تدوس الزرار فيه.'),
       st.err ? U.InlineNote({ kind: 'error', children: st.err }) : null,
+      st.err ? h('p', { class: 'help', 'data-cf-fix': '' }, 'دوس «غيّر» جنب أي إجابة فوق عشان تعدّلها وبعدين افتحه تاني.') : null,
       U.Button({ size: 'sm', type: opened ? 'default' : 'primary', icon: 'external', label: opened ? 'افتحه تاني' : def.btn, attrs: { 'data-cf-open': st.id }, onClick: press }));
   }
 

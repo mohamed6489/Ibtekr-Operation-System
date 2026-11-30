@@ -94,7 +94,8 @@
     const c = { lines: Cat.cardLines(Cat.templateOf(rule), Cat.sampleVars(rule, stateLabel)), phone, dial: !!phone, wa: phone ? 'https://wa.me/201012345678' : null, dl: 'late' };
     // the alert's own icon (0179 — Safwat 29 Nov «أيقونة التنبيه نفسه») in its level's colour, else who it is about (the customer's / the maker's letter)
     const lv = Cat.levelOfAll ? Cat.levelOfAll(rule) : Cat.levelOf ? Cat.levelOf(rule) : 'important';
-    const mark = rule && rule.icon ? h('span', { class: 'av ' + lv, 'aria-hidden': 'true', 'data-nr-prev-icon': rule.icon }, U().Icon(rule.icon, 'sm'))
+    const mark = rule && rule.icon_img ? h('span', { class: 'av img', 'aria-hidden': 'true', 'data-nr-prev-icon': 'img' }, h('img', { src: rule.icon_img, alt: '' })) // uploaded (0186)
+      : rule && rule.icon ? h('span', { class: 'av ' + lv, 'aria-hidden': 'true', 'data-nr-prev-icon': rule.icon }, U().Icon(rule.icon, 'sm'))
       : h('span', { class: 'av letter ' + (maker ? 'vendor' : 'customer'), 'aria-hidden': 'true' }, order ? 'م' : maker ? 'A' : '؟');
     return h('div', { class: 'nr-card-prev', 'data-nr-card-prev': '' }, h('span', { class: 't-small sub' }, 'شكله في الجرس (تنبيه مثال):'),
       h('div', { class: 'ntf-item cust prev' }, mark,

@@ -23,14 +23,15 @@
   // under its rule's sub-section; an alert whose «تفاصيل الظهور» passed (hide_at) is gone. Before 0157 the columns are missing and
   // the old select runs (tree stays null — block 28 keeps its old groups).
   let ruleSec = new Map(); // a working rule's id → its sub-section
-  let ruleTpl = new Map(); // a rule's id → { element, type, template, icon } — every alert's card is drawn from its template
+  let ruleTpl = new Map(); // a rule's id → { element, type, template, icon, iconImg } — every alert's card is drawn from its template
   let tree = null; // { mains: [{ id, name, icon, subs: [{ id, name, elements: [] }] }] }
   async function loadTree(cl) {
     try {
       const [s, r0] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, element, type, active, roles, template, icon').limit(1000)]);
-      // before 0179 (the alert's own icon) the rules without it
-      const r = r0.error ? await cl.from('notif_rules').select('id, section_id, element, type, active, roles, template').limit(1000) : r0;
+        cl.from('notif_rules').select('id, section_id, element, type, active, roles, template, icon, icon_img').limit(1000)]);
+      // before 0186 (the alert's uploaded icon) the rules without it; before 0179 (the alert's own icon) without that
+      const rI = r0.error ? await cl.from('notif_rules').select('id, section_id, element, type, active, roles, template, icon').limit(1000) : r0;
+      const r = rI.error ? await cl.from('notif_rules').select('id, section_id, element, type, active, roles, template').limit(1000) : rI;
       if (s.error || r.error) { tree = null; return; }
       const all = s.data || []; const rules = r.data || [];
       // the bell by role (Safwat 24 Nov — «تقسم التنبيهات على دور بالشكل الجديد والأقسام الفرعية تبقى جاهزة حتى لو فيها صفر»): a sub-section
@@ -40,7 +41,7 @@
       // اعدادات التنبيهات»): an alert shows only under the sub-section of its rule, a working rule that is still there
       const subIds = new Set(all.filter((x) => x.parent_id).map((x) => x.id));
       ruleSec = new Map(rules.filter((y) => y.active !== false && subIds.has(y.section_id)).map((y) => [y.id, y.section_id]));
-      ruleTpl = new Map(rules.map((y) => [y.id, { element: y.element, type: y.type, template: y.template, icon: y.icon || null }])); // the card is drawn from the rule's template (decision 17), its mark from the rule's icon (0179)
+      ruleTpl = new Map(rules.map((y) => [y.id, { element: y.element, type: y.type, template: y.template, icon: y.icon || null, iconImg: typeof y.icon_img === 'string' && /^data:image\/(png|webp|jpeg);base64,/.test(y.icon_img) ? y.icon_img : null }])); // the card is drawn from the rule's template (decision 17), its mark from the rule's icon (0179) or its uploaded one (0186)
       tree = { mains: all.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
         subs: all.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, roles: rolesOf(x.id), elements: [...new Set(rules.filter((y) => y.section_id === x.id).map((y) => y.element))] })) })) };
     } catch (e) { tree = null; }
@@ -258,6 +259,7 @@
     const m = a.meta || {};
     // the alert's own icon the admin picked in its form (0179 — Safwat 29 Nov «اقدر اغير الايقونة» → «أيقونة التنبيه نفسه») is its mark, in its level's colour
     const own = a.ruleId ? ruleTpl.get(a.ruleId) : null;
+    if (own && own.iconImg) return { img: own.iconImg, letter: '', tone: lvOf(a) }; // the icon the admin uploaded (0186 — Safwat 30 Nov «ارفع ايقونة من عندي»)
     if (own && own.icon) return { icon: own.icon, tone: lvOf(a) };
     if (m.g === 'vendor') { const V = window.IBVendors; const v = V && V.store && V.store.get ? V.store.get(m.gid) : null;
       // Safwat 28 Nov («في فيندورز اللوجو بتاعهم م ظاهر»): his photo in the system (a signed link — the bell asks for it) before his store's logo on the site

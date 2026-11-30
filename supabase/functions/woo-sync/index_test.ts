@@ -688,6 +688,22 @@ Deno.test('product_save: push disabled → skipped with no call; a field outside
   assertEquals(woo.calls.length + w2.calls.length, 0);
 });
 
+// the «الصور» sheet of «تعديل منتج» (Safwat 29 Nov): an image by its link — the site's own uploads only, WooCommerce takes it into its media library
+Deno.test('product_save: images by link — one of the site\'s own uploads goes as { src }; another host or a non-upload path → 400 with no call', async () => {
+  const routes = { 'PUT wc/v3/products/501': (c: any) => ({ body: wooProduct(501, 44, { ...c.body, lang: 'en' }) }) };
+  const { woo, deps } = setup({ seed: prodSeed, routes, env: { ...PUSH_ON, WOO_URL: 'https://shop.test' } });
+  const src = 'https://shop.test/wp-content/uploads/2026/11/vase-IBTKB0999-01.webp';
+  for (const bad of ['https://evil.test/wp-content/uploads/2026/11/x.webp', 'https://shop.test/wp-admin/x.webp']) {
+    const r = await call(deps, { action: 'product_save', id: 501, fields: { images: [{ src: bad }] } }, { jwt: 'jwt-pedit' });
+    assertEquals([r.res.status, r.body.field], [400, 'images'], bad);
+  }
+  assertEquals(woo.calls.length, 0);
+  const ok = await call(deps, { action: 'product_save', id: 501, fields: { images: [{ src }, { id: 77 }] } }, { jwt: 'jwt-pedit' });
+  assertEquals(ok.res.status, 200);
+  const put = woo.calls.find((c: any) => c.method === 'PUT' && c.path === 'wc/v3/products/501');
+  assertEquals(put?.body.images, [{ src }, { id: 77 }]);
+});
+
 Deno.test('product_save: PUT the product, the Arabic translation (its name + the shared status / price / stock), the variations by batch update; mirror from the answers; the log names fields only', async () => {
   const routes = {
     'PUT wc/v3/products/501': (c: any) => ({ body: wooProduct(501, 44, { ...c.body, lang: 'en', translations: { ar: 601, en: 501 } }) }),

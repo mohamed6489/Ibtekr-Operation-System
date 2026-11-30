@@ -352,7 +352,9 @@ test('chat-flows phase 4 part 2 — «غير سعر منتج Cushion»: the prod
   await send(page, 'غير سعر منتج Cushion');
   const card = pg(page).locator('[data-cf="productEdit"]'); await expect(card).toBeVisible(); expect(asks().length).toBe(0);
   await expect(card.locator('[data-cf-in]')).toHaveValue('Cushion'); // the name said is searched — the matches come when the list lands
-  await card.locator('[data-cf-product="9001"]').click();
+  await card.locator('[data-cf-product="9001"]').click(); // a pick adds it (Safwat 29 Nov — several products), «التالي» goes on
+  await expect(card.locator('[data-cf-pcard="9001"]')).toContainText('IBTA4040PAHC000013'); await expect(card.locator('[data-cf-pcard="9001"] img')).toHaveCount(1);
+  await card.locator('[data-cf-next="product"]').click();
   await expect(card.locator('[data-cf-done="what"]')).toContainText('السعر'); // said, and this product has a price to change
   await card.locator('[data-cf-open="productEdit"]').click();
   await expect(page.locator('.modal')).toContainText('تعديل سعر منتج'); await expect(pg(page)).toBeVisible(); // over the chat
@@ -361,13 +363,13 @@ test('chat-flows phase 4 part 2 — «غير سعر منتج Cushion»: the prod
   // nothing said about what: its choices — the price, «تحويل لمسودة» (it is published), the brand, the maker, its page
   await send(page, 'عدل منتج');
   const c2 = pg(page).locator('[data-cf="productEdit"]'); await c2.locator('[data-cf-in]').fill('IBTA4040'); await c2.locator('[data-cf-search]').click();
-  await c2.locator('[data-cf-product="9001"]').click();
-  await expect(c2.locator('[data-cf-opt]')).toHaveText([/السعر/, /تحويل لمسودة/, /البراند/, /المبتكر/, /باقي البيانات/]);
+  await expect(c2.locator('[data-cf-pcard="9001"]')).toBeVisible(); await c2.locator('[data-cf-next="product"]').click(); // one match: added by the search itself
+  await expect(c2.locator('[data-cf-opt]')).toHaveText([/السعر/, /تحويل لمسودة/, /القسم/, /المخزون/, /البراند/, /المبتكر/, /باقي البيانات/]);
   await c2.locator('[data-cf-opt="brand"]').click(); await c2.locator('[data-cf-open="productEdit"]').click();
   await expect(page.locator('.modal')).toContainText('نقل منتج لبراند تاني'); await page.keyboard.press('Escape');
   await expect(c2.locator('[data-cf-back]')).toHaveCount(0); // opened: «افتحه تاني» only — a new message starts the next one
   await send(page, 'عدل المنتج Cushion');
-  const c3 = pg(page).locator('[data-cf="productEdit"]'); await c3.locator('[data-cf-product="9001"]').click();
+  const c3 = pg(page).locator('[data-cf="productEdit"]'); await c3.locator('[data-cf-product="9001"]').click(); await c3.locator('[data-cf-next="product"]').click();
   await c3.locator('[data-cf-opt="page"]').click(); await c3.locator('[data-cf-open="productEdit"]').click();
   const link = page.locator('.modal[data-mk-link]'); await expect(link).toContainText('صفحة المنتج'); // its page only by the member's press inside
   await link.locator('[data-mk-link-go]').click(); await expect(page).toHaveURL(/#products-edit-9001/);
@@ -375,6 +377,45 @@ test('chat-flows phase 4 part 2 — «غير سعر منتج Cushion»: the prod
 
 // part 2b (agent-chat-flows decision 5, Safwat 28 Nov — «كمل الباقي»): a maker's data — the maker said picked, the part said picked,
 // then his file in place with that part's own «تعديل» popup over the chat; the other parts offered when none was said
+// Safwat 29 Nov (docs/superpowers/plans/2026-11-29-assistants-products.md decision 2): several products — Enter adds the SKU said, a pick adds
+// one, × takes it off, each with its photo, name and SKU — then the bulk bar's own popup; or «أو ارفع شيت»: its kind, its template, the file
+// checked against it and a review before «طبّق» writes
+test('«تعديل منتج» — several products (Enter / a pick adds, × takes off) then the bulk popup; a prices sheet checked and reviewed before it is written', async ({ page }) => {
+  mock.pushEnabled = true;
+  await openAi(page, 'التشغيل');
+  await send(page, 'عدل منتج');
+  const card = pg(page).locator('[data-cf="productEdit"]'); await expect(card).toBeVisible();
+  await card.locator('[data-cf-in]').fill('IBTA4040PAHC000013'); await card.locator('[data-cf-in]').press('Enter'); // the SKU said exactly: added at once
+  await expect(card.locator('[data-cf-pcard="9001"]')).toContainText('Cushion');
+  await card.locator('[data-cf-in]').fill('Macrame'); await card.locator('[data-cf-in]').press('Enter'); // two matches: the list, a pick adds
+  await expect(card.locator('.cf-res [data-cf-product]')).toHaveCount(2); await card.locator('[data-cf-product="9003"]').click();
+  await card.locator('[data-cf-in]').fill('Boho'); await card.locator('[data-cf-in]').press('Enter'); await expect(card.locator('[data-cf-pcard="9004"]')).toBeVisible();
+  await card.locator('[data-cf-unpick="9004"]').click(); await expect(card.locator('[data-cf-pcard]')).toHaveCount(2); // × takes it off
+  await expect(card.locator('[data-cf-next="product"]')).toHaveText('التالي (2 منتجات)'); await card.locator('[data-cf-next="product"]').click();
+  await expect(card.locator('[data-cf-done="product"]')).toContainText('2 منتجات: Cushion، Macrame Feathers');
+  await expect(card.locator('[data-cf-opt="page"]')).toHaveCount(0); // one product's page only
+  await card.locator('[data-cf-opt="publish"]').click(); await card.locator('[data-cf-open="productEdit"]').click();
+  await expect(page.locator('.modal')).toBeVisible(); await expect(pg(page)).toBeVisible(); await page.keyboard.press('Escape');
+  // the sheet: its kind first, the template, then the file — checked against it, reviewed, then «طبّق»
+  await send(page, 'عدل منتج');
+  const c2 = pg(page).locator('[data-cf="productEdit"]').last(); await c2.locator('[data-cf-sheet]').click();
+  await expect(c2.locator('[data-cf-sheet-file]')).toHaveCount(0); // the kind first
+  await c2.locator('[data-cf-sheet-kind="prices"]').click(); await expect(c2.locator('[data-cf-sheet-tpl="prices"]')).toBeVisible();
+  await expect(c2).toContainText('SKU · Regular Price · Sale Price');
+  // a column of another kind refuses the sheet («يتراجع مع القوالب»)
+  await c2.locator('[data-cf-sheet-file]').setInputFiles({ name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Regular Price,image1\nIBTA4040PAHC000013,600,x\n') });
+  await expect(c2.locator('[data-cf-sheet-err]')).toContainText('مش في قالب «الأسعار»: image1');
+  await c2.locator('[data-cf-sheet-file]').setInputFiles({ name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Regular Price,Sale Price\nIBTA4040PAHC000013,700,650\nNOPE-1,1,1\n') });
+  await expect(c2.locator('[data-cf-done="product"]')).toContainText('شيت «الأسعار» — 1 منتج'); await expect(c2.locator('[data-cf-opt]')).toHaveCount(0); // no «التعديل» for a sheet
+  await c2.locator('[data-cf-open="productEdit"]').click();
+  const rev = page.locator('[data-psheet-review="prices"]'); await expect(rev).toBeVisible();
+  await expect(rev.locator('[data-psheet-row="IBTA4040PAHC000013"]')).toContainText('سعر البيع'); await expect(rev.locator('[data-psheet-missing]')).toContainText('NOPE-1');
+  const before = (mock.productWrites || []).length;
+  await page.locator('[data-psheet-apply]').click(); await expect(rev).toHaveCount(0);
+  const w = (mock.productWrites || []).slice(before); expect(w.map((x) => x.action)).toEqual(['products_batch']);
+  expect(w[0].update).toEqual([{ id: 9001, regular_price: '700', sale_price: '650' }]);
+});
+
 test('chat-flows phase 4 part 2b — «غير تليفون المبتكر Art Craft»: the maker and «بيانات الاتصال» picked, his file\'s contact popup over the chat', async ({ page }) => {
   await openAi(page, 'خدمة المبتكرين');
   await send(page, 'غير تليفون المبتكر Art Craft');
@@ -561,6 +602,21 @@ test('specialties — «اعمل بوست» asked of the developer: «ده مش 
   // its own work stays here: «اعمل بوست» to the designer is his steps, no card
   await pg(page).locator('[data-cf="post"] [data-cf-cancel]').click();
   await send(page, 'اعمل بوست'); await expect(pg(page).locator('[data-cf="post"]')).toBeVisible(); await expect(pg(page).locator('[data-mk-scope]')).toHaveCount(0);
+});
+
+// Safwat 29 Nov — «لو دخلت عند الديزاينر الذكي و طلبت منه تغيير حالة اوردر - يقولي لا ده مش اختصاصي ده اختصاص التشغيل و يفتحلي شات التشغيل
+// بالطلب اللي طلبته» (docs/superpowers/plans/2026-11-29-assistants-products.md decision 1): the request said in the first person too
+test('specialties — «عايز اغير حالة الاوردر» asked of the designer: «ده مش اختصاصي — شغل التشغيل الذكي», then its chat with the order\'s steps', async ({ page }) => {
+  await openAi(page, 'الديزاينر');
+  await send(page, 'عايز اغير حالة الاوردر 180656');
+  const card = lastAns(page).locator('[data-mk-scope="stock"]'); await expect(card).toBeVisible();
+  await expect(lastAns(page)).toContainText('ده مش اختصاصي — «تعديل أوردر» شغل التشغيل الذكي');
+  await expect(pg(page).locator('[data-cf]')).toHaveCount(0); expect(asks().length).toBe(0); // not run at the designer, and no model
+  await card.locator('[data-mk-scope-go]').click();
+  await expect(pg(page).getByRole('tab', { name: /التشغيل/, selected: true })).toBeVisible();
+  await expect(pg(page).locator('[data-mk-greet="stock"]')).toContainText('أنا عرفت طلبك من «الديزاينر الذكي»');
+  await expect(pg(page).locator('.mk-msg.user').last()).toHaveText('عايز اغير حالة الاوردر 180656');
+  await expect(pg(page).locator('[data-cf="order"]')).toBeVisible(); expect(asks().length).toBe(0);
 });
 
 test('specialties — a pick from «إجراءات ذكية» goes the same way: «إضافة مصروف» from the designer = «روح للمحاسب الذكي» and its steps; the menu\'s five are the assistant\'s own work', async ({ page }) => {

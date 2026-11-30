@@ -2689,3 +2689,11 @@ update public.vendor_logins set locked_until = null, fails = 0 where username = 
 4. **اتأكد:**
    - `select element, type, state, count(*) from notif_rules where element in ('tickets', 'team') group by 1, 2, 3` — مفيش `tickets.type` ولا `team.update.req_%`؛
    - `select public.notif_rules_move()` = `0`.
+
+#### 2.7.156 المساعدين في شغلهم و«تعديل منتج» بأكتر من منتج وبالشيت (`docs/superpowers/plans/2026-11-29-assistants-products.md` — مفيش migration)
+1. **انشر `woo-sync`:** `product_save` بقى بياخد صورة باللينك (`images: [{ src }]`) — من رفع الموقع نفسه بس (`/wp-content/uploads/`، والـ host بتاع `WOO_URL` أو `IMAGE_HOSTS`)، وغير كده 400 من غير أي نداء.
+2. **الواجهة بتنزل مع `main`:**
+   - «تعديل منتج» في الشات بأكتر من منتج (Enter / ضغطة تضيف، و× تشيل)؛
+   - «أو ارفع شيت» بأنواعه الأربعة والمراجعة قبل «طبّق»؛
+   - الطلب المقول عن النفس («عايز اغير …») بيتقري ويروح للمساعد صاحبه.
+3. **اتأكد:** في شات التشغيل «عدل منتج» → «أو ارفع شيت» → «الأسعار» → «نزّل القالب» → املا سعر لـ SKU → ارفع → المراجعة بتقول «من ← إلى» ومفيش حاجة اتكتبت لحد «طبّق».

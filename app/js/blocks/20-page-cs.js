@@ -24,8 +24,8 @@
   // ======================= data: IBCS.data (live) + the parts the page keeps for itself =======================
   // S.customers / convs / segments / campaigns / channels are the adapter's arrays (same objects — a write through IBCS updates them
   // and ib:cs re-renders); vendors are built from IBVendors + IBOrders; templates / quick / rules / auto are the adapter's too (phase 6.5).
-  const CHAN_USE = { wa1: 'الاستخدام: الشات + الحملات · العملاء', wa2: 'الاستخدام: شات المبتكرين', messenger: 'الرسايل الخاصة + تعليقات بوستات فيسبوك', instagram: 'الـ DM + تعليقات البوستات والريلز', tiktok: 'الرسايل والتعليقات (حسب المتاح من تيك توك)' };
-  const CHAN_WHO = { wa1: 'رقم واتساب البيزنس · ربط رسمي من Meta (والموبايل شغال عادي)', wa2: 'رقم المبتكرين · ربط QR (المرحلة الأخيرة)', messenger: 'صفحة Ibtekr Club · ربط رسمي من Meta', instagram: '@ibtekr.club · ربط رسمي من Meta', tiktok: '@ibtekr.club · مفيش API رسايل عام' };
+  const CHAN_USE = { wa1: 'الاستخدام: الشات + الحملات · العملاء', wa2: 'الاستخدام: شات المبتكرين', wa3: 'الاستخدام: رسالة لكل أوردر جديد (الرد الآلي) + ردود العملاء عليها — من غير حملات', messenger: 'الرسايل الخاصة + تعليقات بوستات فيسبوك', instagram: 'الـ DM + تعليقات البوستات والريلز', tiktok: 'الرسايل والتعليقات (حسب المتاح من تيك توك)' };
+  const CHAN_WHO = { wa3: 'رقم منفصل للأوردرات · ربط QR من الجسر على السيرفر (مش رسمي — tools/deploy.md §2.7.158)', wa1: 'رقم واتساب البيزنس · ربط رسمي من Meta (والموبايل شغال عادي)', wa2: 'رقم المبتكرين · ربط QR (المرحلة الأخيرة)', messenger: 'صفحة Ibtekr Club · ربط رسمي من Meta', instagram: '@ibtekr.club · ربط رسمي من Meta', tiktok: '@ibtekr.club · مفيش API رسايل عام' };
   const EMPTY = { customers: [], convs: [], segments: [], campaigns: [], channels: {}, settings: {} };
   const STATIC = { recipients: [], blocked: [] };
   const S = new Proxy(STATIC, {
@@ -481,7 +481,7 @@
       footer: [Button({ label: 'مش دلوقتي', attrs: { 'data-assign-cancel': '' }, onClick: () => m.close() }), Button({ type: 'primary', label: 'تأكيد التحويل', attrs: { 'data-assign-ok': '' }, onClick: () => { m.close(); ok(); } })] });
   }
   function Composer(c) {
-    const wa = isWA(c) || c.seg === 'vendors' || (c.seg === 'customers' && (c.platform === 'messenger' || c.platform === 'instagram')); const closed = wa && !CS.windowOpen(c.lastIn, Date.now()) && st.mode === 'reply';
+    const wa = (isWA(c) && c.channel !== 'wa3') || c.seg === 'vendors' || (c.seg === 'customers' && (c.platform === 'messenger' || c.platform === 'instagram')); const closed = wa && !CS.windowOpen(c.lastIn, Date.now()) && st.mode === 'reply'; // the orders' number (QR): no window
     const note = st.mode === 'note'; const reply = can().reply; const live = connected(c);
     const ta = h('textarea', { class: 'textarea', rows: 1, id: 'cs-ta', title: note ? 'Ctrl+Enter للحفظ' : 'Enter إرسال · Shift+Enter سطر جديد', 'aria-label': note ? 'ملاحظة داخلية' : 'الرد', placeholder: note ? 'اكتب ملاحظة للفريق… استخدم @ لذكر دور أو زميل' : c.seg === 'comments' ? 'رد عام — من غير بيانات شخصية' : 'اكتب ردك…', disabled: !reply });
     ta.value = st.draft;
@@ -501,7 +501,7 @@
     const tabs = h('div', { class: 'cmp-tabs', role: 'tablist' }, h('button', { type: 'button', role: 'tab', class: 'cmp-tab', 'aria-selected': String(!note), onClick: () => { st.mode = 'reply'; R(); focusComposer(); } }, c.seg === 'comments' ? 'رد عام على التعليق' : c.seg === 'vendors' ? 'رد على المبتكر' : 'رد على العميل'), h('button', { type: 'button', role: 'tab', class: 'cmp-tab note', 'aria-selected': String(note), onClick: () => { st.mode = 'note'; R(); focusComposer(); } }, 'ملاحظة داخلية'));
     return h('div', { class: 'cmp' + (note ? ' is-note' : '') },
       h('div', { class: 'cmp-top' }, tabs, h('span', { class: 't-small from' }, 'هيتبعت من: ', PlatIcon(c.platform), h('b', null, chanLabel(c)))),
-      !note && !live ? h('div', { class: 'cs-bar warn sm', role: 'status', 'data-chan-off': '' }, 'القناة مش متصلة — الرد مش هيوصل للعميل دلوقتي. الملاحظات الداخلية شغالة، و' + (c.channel === 'wa1' && chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط واتساب 1 من تاب «القنوات».' : chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط ماسنجر/إنستجرام من تاب «القنوات».' : 'الربط في مرحلة جاية.')) : null,
+      !note && !live ? h('div', { class: 'cs-bar warn sm', role: 'status', 'data-chan-off': '' }, 'القناة مش متصلة — الرد مش هيوصل للعميل دلوقتي. الملاحظات الداخلية شغالة، و' + (c.channel === 'wa1' && chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط واتساب 1 من تاب «القنوات».' : chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط ماسنجر/إنستجرام من تاب «القنوات».' : c.channel === 'wa3' ? 'الأدمن بيربط رقم الأوردرات بالـ QR من تاب «القنوات».' : 'الربط في مرحلة جاية.')) : null,
       closed && live ? h('div', { class: 'cs-bar warn sm', role: 'status' }, 'عدّى 24 ساعة من آخر رسالة للعميل. الرسالة الحرة ممكن متوصلش أو تعرّض الرقم للحظر — ابعت قالب متابعة بدلها.') : null,
       h('div', { class: 'cmp-in' }, ta, slash),
       h('div', { class: 'cmp-bar' }, note ? [tool('at', 'ذكر @', () => { ta.value += (ta.value && !ta.value.endsWith(' ') ? ' ' : '') + '@'; ta.focus(); })]
@@ -1094,7 +1094,7 @@
   function startWizard(pre) {
     const p0 = pre || {}; if (p0.fromIds) { p0.src = 'filters'; p0.picked = p0.fromIds.slice(); p0.pickDesc = p0.pickDesc || 'اتحددوا من صفحة العملاء'; delete p0.fromIds; }
     const d = new Date(Date.now() + 3 * 864e5);
-    st.wiz = Object.assign({ id: null, step: 0, chans: Object.keys(S.channels).filter((k) => S.channels[k].aud === 'customers' && S.channels[k].kind !== 'none').slice(0, 1), name: '', src: 'saved', segId: (segs()[0] || {}).id || '', picked: [], pickDesc: '', file: null, fileSave: 'campaign', ex: { complaint: true, late: true, recent: true }, text: '', code: '', when: 'schedule', date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), time: '7:00 م', delay: '20', cap: '200', batches: true, quiet: true, measure: 'أوردرات خلال 7 أيام من الرسالة', ok: false, errs: {} }, p0);
+    st.wiz = Object.assign({ id: null, step: 0, chans: Object.keys(S.channels).filter((k) => S.channels[k].aud === 'customers' && S.channels[k].kind !== 'none' && k !== 'wa3').slice(0, 1), name: '', src: 'saved', segId: (segs()[0] || {}).id || '', picked: [], pickDesc: '', file: null, fileSave: 'campaign', ex: { complaint: true, late: true, recent: true }, text: '', code: '', when: 'schedule', date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), time: '7:00 م', delay: '20', cap: '200', batches: true, quiet: true, measure: 'أوردرات خلال 7 أيام من الرسالة', ok: false, errs: {} }, p0);
     st.tab = 'campaigns'; st.campaign = null; try { history.replaceState(null, '', '#cs-campaigns'); } catch (e) { /* */ } R(); window.scrollTo(0, 0);
   }
   const chanPlat = (id) => (id.startsWith('wa') ? 'whatsapp' : id);
@@ -1125,7 +1125,7 @@
     const on = campChans(w);
     const toggle = (id, v) => { const L = on.slice(); const i = L.indexOf(id); if (v && i < 0) L.push(id); if (!v && i > -1) L.splice(i, 1); w.chans = L; delete w.errs.chans; R(); };
     return h('fieldset', { class: 'blk', 'data-camp-chans': '' }, h('legend', null, 'هتتبعت من (تقدر تختار أكتر من قناة)'),
-      Object.entries(S.channels).filter(([, c]) => c.kind !== 'none').map(([id, c]) => h('div', { class: 'chan-opt' + (c.status !== 'connected' ? ' off' : '') }, K.Checkbox({ label: c.name, checked: on.indexOf(id) > -1, onChange: (v) => toggle(id, v) }), h('div', { class: 't-small help' }, chanHint(id, c)))),
+      Object.entries(S.channels).filter(([id, c]) => c.kind !== 'none' && id !== 'wa3').map(([id, c]) => h('div', { class: 'chan-opt' + (c.status !== 'connected' ? ' off' : '') }, K.Checkbox({ label: c.name, checked: on.indexOf(id) > -1, onChange: (v) => toggle(id, v) }), h('div', { class: 't-small help' }, chanHint(id, c)))),
       w.errs.chans ? h('div', { class: 'err-msg', role: 'alert' }, w.errs.chans) : null,
       h('div', { class: 't-small help' }, 'لو العميل موجود على أكتر من قناة مختارة، بيستلم مرة واحدة بس — من أول قناة في الترتيب.'));
   }
@@ -1270,7 +1270,7 @@
     let timer = null; let m = null; const box = h('div', { class: 'wa-qr', 'data-wa-qr': id }, h('p', { class: 't-small help' }, 'بنجيب الـ QR من خدمة واتساب…'));
     const stop = () => { if (timer) clearTimeout(timer); timer = null; };
     const draw = (x) => {
-      if (!x) { box.replaceChildren(h('p', { class: 't-small help' }, 'خدمة واتساب لسه مش شغالة على السيرفر — اتأكد إن wa-bridge متشغلة (tools/deploy.md §2.7.17).')); return; }
+      if (!x) { box.replaceChildren(h('p', { class: 't-small help' }, 'خدمة واتساب لسه مش شغالة على السيرفر — اتأكد إن wa-bridge متشغلة (tools/deploy.md ' + (id === 'wa3' ? '§2.7.158' : '§2.7.17') + ').')); return; }
       if (x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط' + (x.phone ? ' بالرقم ' + x.phone : ''), 'success'); R(); return; }
       if (x.status === 'qr' && x.qr) { box.replaceChildren(h('img', { class: 'wa-qr-img', alt: 'QR ربط ' + c.name, src: 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(x.qr))) }), h('ol', { class: 't-small help' }, h('li', null, 'افتح واتساب على الموبايل اللي عليه الرقم'), h('li', null, 'الإعدادات ← الأجهزة المرتبطة ← ربط جهاز'), h('li', null, 'امسح الـ QR ده — بيتجدد لوحده كل شوية'))); return; }
       box.replaceChildren(h('p', { class: 't-small help' }, x.status === 'connecting' ? 'بيتصل بواتساب…' : x.status === 'logged_out' ? 'الرقم اتفك — مستني QR جديد…' : 'خدمة واتساب مش متصلة دلوقتي — مستنيها تطلّع QR…'));
@@ -1325,7 +1325,7 @@
         h('div', { class: 't-small' }, c.last || ''), h('div', { class: 't-small help' }, CHAN_USE[id] || ''), c.cap ? h('div', { class: 't-small help' }, 'الحد اليومي: ' + K.n0(c.cap)) : null,
         h('div', { class: 't-small help' }, 'بيشتغل عليها: كل فريق خدمة العملاء (التخصيص من الإعدادات)'),
         c.status === 'connected' && c.since ? h('div', { class: 't-small help' }, 'متصلة من ' + A().timeLabel(Date.parse(c.since))) : null,
-        h('div', { class: 'acts-inline start' }, c.kind === 'qr' && !live().wa ? soonBtn('ربط', { 'data-chan-connect': id, 'data-soon': '' })
+        h('div', { class: 'acts-inline start' }, c.kind === 'qr' && id === 'wa2' && !live().wa ? soonBtn('ربط', { 'data-chan-connect': id, 'data-soon': '' }) // the orders' number links now (2026-11-30-wa-orders.md decision 4)
           // owner batch 2 decision 12: Meta (Messenger / Instagram / WhatsApp 1) links, unlinks and pauses from «الإعدادات › الربط بالمنصات»
           : c.kind === 'meta' ? (admin ? Button({ size: 'sm', type: c.status === 'connected' ? 'text' : 'default', label: 'الربط من الإعدادات', attrs: { 'data-chan-settings': id }, onClick: () => toSettings('social') }) : null)
           : c.status === 'connected' ? (c.kind === 'qr' ? Button({ size: 'sm', label: 'فصل الرقم', disabled: !admin, attrs: { 'data-chan-disconnect': id }, onClick: () => waDisconnect(id, c) }) : null) : Button({ type: 'primary', size: 'sm', label: 'ربط', disabled: !admin, attrs: { 'data-chan-connect': id }, onClick: () => connect(id, c) }))))),
@@ -1410,7 +1410,7 @@
   // ======================= الرد الآلي (phase 6.5 — the v6 page «autoreply» on IBCS: templates · quick replies · rules) =======================
   // phase 13 decision 65 (owner 11 Nov — «ضيف للرد الآلي نظرة عامة بأهم المعلومات وقسم تقارير في الآخر»)
   const AR_TABS = [['overview', 'نظرة عامة'], ['templates', 'القوالب'], ['quick', 'الردود السريعة'], ['rules', 'قواعد الرد الآلي'], ['reports', 'التقارير']];
-  const VARS = ['اسم_العميل', 'رقم_الأوردر', 'الإجمالي', 'رابط_التتبع', 'ميعاد_الشحن', 'اسم_المبتكر', 'رقم_الأوردر_الفرعي', 'المنتج', 'ميعاد_التسليم', 'المبلغ', 'رابط_السلة', 'لينك_الدفع', 'كود_الخصم'];
+  const VARS = ['اسم_العميل', 'رقم_الأوردر', 'الإجمالي', 'المنتجات', 'رابط_التتبع', 'ميعاد_الشحن', 'اسم_المبتكر', 'رقم_الأوردر_الفرعي', 'المنتج', 'ميعاد_التسليم', 'المبلغ', 'رابط_السلة', 'لينك_الدفع', 'كود_الخصم'];
   const CATS = { customers: ['حالة الأوردر', 'متابعة', 'شكاوى', 'تسويق'], vendors: ['أوردرات فرعية', 'تأخير', 'تحويلات', 'جودة'] };
   const STATUS_TO = ['قيد التنفيذ', 'جاهز للشحن', 'تم الشحن', 'قابل للتأخير', 'متأخر', 'مكتمل', 'ملغي'];
   const COND_FIELDS = ['القناة', 'الدفع', 'الحالة', 'الإجمالي', 'عمر_الأوردر', 'المبتكر', 'العميل', 'الأوردر'];
@@ -1454,7 +1454,7 @@
         K.field.select('trigWhen', 'يتبعت بعد المشغّل بـ', CS.TRIG_WHEN, f, e, set),
         on.length ? U.InlineNote({ children: CS.triggerText({ cat: f.cat, trigKind: 'auto', trigOn: on, trigWhen: f.trigWhen }) }) : null) : null);
   }
-  const PREVIEW_VARS = { 'اسم_العميل': 'نهى', 'رقم_الأوردر': '178611', 'الإجمالي': '1,250 ج.م', 'رابط_التتبع': 'bosta.co/t/178611', 'ميعاد_الشحن': '23 أكتوبر', 'اسم_المبتكر': 'ورشة فخار الفيوم', 'رقم_الأوردر_الفرعي': '178611-2', 'المنتج': 'ترابيزة خشب', 'ميعاد_التسليم': '25 أكتوبر', 'المبلغ': '4,200 ج.م', 'رابط_السلة': 'ibtekr.club/checkout', 'لينك_الدفع': 'pay.ibtekr.club/178611', 'كود_الخصم': 'IBTEKR10' };
+  const PREVIEW_VARS = { 'اسم_العميل': 'نهى', 'رقم_الأوردر': '178611', 'الإجمالي': '1,250 ج.م', 'المنتجات': '• ترابيزة خشب × 2\n• فازة فخار', 'رابط_التتبع': 'bosta.co/t/178611', 'ميعاد_الشحن': '23 أكتوبر', 'اسم_المبتكر': 'ورشة فخار الفيوم', 'رقم_الأوردر_الفرعي': '178611-2', 'المنتج': 'ترابيزة خشب', 'ميعاد_التسليم': '25 أكتوبر', 'المبلغ': '4,200 ج.م', 'رابط_السلة': 'ibtekr.club/checkout', 'لينك_الدفع': 'pay.ibtekr.club/178611', 'كود_الخصم': 'IBTEKR10' };
   function editTemplate(t) {
     if (!can().manage) { K.toast('مش مسموح — محتاج صلاحية إدارة خدمة العملاء', 'error'); return; }
     const isNew = !t; const v = t ? { name: t.name, lib: t.lib, cat: t.cat, channels: t.channels, body: t.body, quick: !!t.key, key: t.key || '/', trigKind: t.trigKind || 'manual', trigOn: (t.trigOn || []).slice(), trigWhen: t.trigWhen || 'فورًا', waTemplate: t.waTemplate || '', waVars: (t.waVars || []).join(', '), active: t.active !== false }
@@ -1464,7 +1464,7 @@
         const prevEl = h('div', { class: 'tx' }, prevOf(f.body));
         const ta = U.Textarea({ id: 'tp-body', label: 'نص الرسالة', required: true, value: f.body, error: e.body, rows: 5, maxlength: 1024, help: (f.body || '').length + ' / 1024' + (f.cat === 'تسويق' ? ' · «اكتب إيقاف» بيتضاف تلقائي' : ''), onInput: (x) => { set('body', x); prevEl.textContent = prevOf(x); } });
         return [h('div', { class: 'tp-edit' }, h('div', { class: 'stack' }, K.field.text('name', 'اسم القالب', f, e, set, { required: true, help: 'اسم داخلي للفريق — العميل مش بيشوفه.' }), K.Radios({ label: 'المكتبة', options: [{ value: 'customers', label: 'العملاء (واتساب 1 + السوشيال)' }, { value: 'vendors', label: 'المبتكرين (واتساب 2)' }], value: f.lib, onChange: (x) => { f.trigOn = []; f.cat = x === 'vendors' ? 'أوردرات فرعية' : 'حالة الأوردر'; f.channels = x === 'vendors' ? 'واتساب 2' : 'كل القنوات'; f.waTemplate = x === 'vendors' ? '' : f.waTemplate; set('lib', x, true); } }),
-          K.two(K.field.select('cat', 'التصنيف', CATS[f.lib] || CATS.customers, f, e, (k, x) => { f.trigOn = []; set(k, x, true); }, { required: true }), K.field.select('channels', 'القنوات', f.lib === 'vendors' ? ['واتساب 2'] : ['كل القنوات', 'واتساب 1', 'ماسنجر', 'إنستجرام'], f, e, set, { required: true })),
+          K.two(K.field.select('cat', 'التصنيف', CATS[f.lib] || CATS.customers, f, e, (k, x) => { f.trigOn = []; set(k, x, true); }, { required: true }), K.field.select('channels', 'القنوات', f.lib === 'vendors' ? ['واتساب 2'] : ['كل القنوات', 'واتساب 1', 'ماسنجر', 'إنستجرام', 'واتساب الأوردرات'], f, e, set, { required: true, help: f.channels === 'واتساب الأوردرات' ? 'بيتبعت من رقم الأوردرات (QR) نص عادي في أي وقت — من غير قالب Meta' : undefined })),
           trigFields(f, e, set),
           ta, h('div', { class: 'chips' }, h('span', { class: 't-small' }, 'إدراج متغير:'), VARS.map((k) => h('button', { type: 'button', class: 'chip-b', onClick: () => { set('body', (f.body || '') + '{' + k + '}', true); } }, '{' + k + '}'))),
           f.lib === 'customers' ? h('fieldset', { class: 'blk' }, h('legend', null, 'قالب Meta المعتمد (برّه نافذة الـ 24 ساعة)'), K.two(K.field.text('waTemplate', 'اسم القالب على Meta', f, e, set, { placeholder: 'order_confirmed_v1', help: 'زي ما هو في WhatsApp Manager — حروف إنجليزي صغيرة وأرقام و_' }), K.field.text('waVars', 'ترتيب المتغيرات في القالب', f, e, set, { placeholder: 'اسم_العميل, رقم_الأوردر', help: 'أسماء المتغيرات بالترتيب بتاع {{1}} {{2}} … مفصولة بفاصلة' }))) : null,
@@ -1483,7 +1483,7 @@
     K.form({ title: x ? 'تعديل رد سريع' : 'رد سريع جديد', values: x ? { key: x.key, label: x.label, text: x.text } : { key: '/', label: '', text: '' }, fields: (f, e, set) => [K.two(K.field.text('key', 'الاختصار', f, e, set, { required: true, help: 'يبدأ بـ / ومن غير مسافات' }), K.field.text('label', 'الوصف', f, e, set, { required: true })), K.field.area('text', 'النص', f, e, set, { required: true })],
       validate: (f) => (A().validateQuick ? A().validateQuick(f) : {}), submit: async (f) => { const r = await A().saveQuick(Object.assign({ key: f.key, label: f.label, text: f.text }, x ? { id: x.id } : {})); if (!r.ok) { K.toast(reasonText(r), 'error'); return; } K.toast('اتحفظ', 'success'); R(); } });
   }
-  const sendRows = () => { const a = S.auto || A().DEFAULT_AUTO; const hh = (n) => (n === 0 || n === 24 ? '12 ص' : n < 12 ? n + ' ص' : n === 12 ? '12 م' : (n - 12) + ' م'); return [['مواعيد الإرسال', hh(a.hours.from) + ' – ' + hh(a.hours.to) + ' (برّه الميعاد بيتأجل)'], ['فاصل بين الرسايل', 'عشوائي ' + a.delayMin + '–' + a.delayMax + ' ثانية'], ['حد أقصى يومي', 'واتساب 1: ' + a.daily.wa1 + ' · واتساب 2: ' + a.daily.wa2], ['السلة المتروكة', 'بعد ' + a.cart.afterMin + ' دقيقة من أوردر وقف عند الدفع'], ['خارج مواعيد العمل', a.afterHoursText]]; };
+  const sendRows = () => { const a = S.auto || A().DEFAULT_AUTO; const hh = (n) => (n === 0 || n === 24 ? '12 ص' : n < 12 ? n + ' ص' : n === 12 ? '12 م' : (n - 12) + ' م'); return [['مواعيد الإرسال', hh(a.hours.from) + ' – ' + hh(a.hours.to) + ' (برّه الميعاد بيتأجل)'], ['فاصل بين الرسايل', 'عشوائي ' + a.delayMin + '–' + a.delayMax + ' ثانية'], ['حد أقصى يومي', 'واتساب 1: ' + a.daily.wa1 + ' · واتساب 2: ' + a.daily.wa2 + ' · واتساب الأوردرات: ' + (a.daily.wa3 || 100)], ['السلة المتروكة', 'بعد ' + a.cart.afterMin + ' دقيقة من أوردر وقف عند الدفع'], ['خارج مواعيد العمل', a.afterHoursText]]; };
   function Automation() {
     const manage = can().manage; const admin = can().admin; const a = S.auto || A().DEFAULT_AUTO;
     const groupOf = (r) => r.group || ((S.templates.find((t) => t.id === r.tpl) || {}).lib === 'vendors' ? 'المبتكرين (واتساب 2)' : 'العملاء'); const groups = [...new Set(S.rules.map(groupOf))];
@@ -1501,14 +1501,15 @@
   }
   function editSend() {
     const a = S.auto || A().DEFAULT_AUTO;
-    K.form({ title: 'إعدادات الإرسال الآلي', values: { from: String(a.hours.from), to: String(a.hours.to), delayMin: String(a.delayMin), delayMax: String(a.delayMax), daily1: String(a.daily.wa1), daily2: String(a.daily.wa2), cart: String(a.cart.afterMin), after: a.afterHoursText },
+    K.form({ title: 'إعدادات الإرسال الآلي', values: { from: String(a.hours.from), to: String(a.hours.to), delayMin: String(a.delayMin), delayMax: String(a.delayMax), daily1: String(a.daily.wa1), daily2: String(a.daily.wa2), daily3: String(a.daily.wa3 || 100), cart: String(a.cart.afterMin), after: a.afterHoursText },
       fields: (f, e, set) => [K.two(K.field.text('from', 'من الساعة (0–23)', f, e, set, { inputmode: 'numeric', required: true }), K.field.text('to', 'لحد الساعة (1–24)', f, e, set, { inputmode: 'numeric', required: true })),
         K.two(K.field.text('delayMin', 'أقل فاصل بين الرسايل (ثانية)', f, e, set, { inputmode: 'numeric', help: 'أقل من 20 ثانية ممنوع' }), K.field.text('delayMax', 'أكبر فاصل (ثانية)', f, e, set, { inputmode: 'numeric' })),
         K.two(K.field.text('daily1', 'حد يومي — واتساب 1', f, e, set, { inputmode: 'numeric' }), K.field.text('daily2', 'حد يومي — واتساب 2', f, e, set, { inputmode: 'numeric' })),
+        K.field.text('daily3', 'حد يومي — واتساب الأوردرات', f, e, set, { inputmode: 'numeric', help: 'رقم الـ QR: الحد بيحميه من الحظر' }),
         K.field.text('cart', 'السلة المتروكة بعد (دقيقة)', f, e, set, { inputmode: 'numeric', help: 'أوردر وقف عند الدفع على الموقع ومحدش كمّل بعده' }),
         K.field.area('after', 'رد خارج مواعيد العمل', f, e, set, { required: true })],
-      validate: (f) => { const er = {}; const n = (k, lo, hi) => { const v = Number(f[k]); if (!Number.isFinite(v) || v < lo || v > hi) er[k] = 'رقم من ' + lo + ' لـ ' + hi; return v; }; const from = n('from', 0, 23); const to = n('to', 1, 24); if (!er.from && !er.to && from === to) er.to = 'لازم تختلف عن البداية'; const d = CS.validateDelay(Number(f.delayMin)); if (d) er.delayMin = d; const mx = n('delayMax', 20, 3600); if (!er.delayMax && mx < Number(f.delayMin)) er.delayMax = 'أكبر من أو يساوي الأقل'; n('daily1', 1, 100000); n('daily2', 1, 100000); n('cart', 5, 10080); if (!String(f.after || '').trim()) er.after = 'اكتب الرد'; return er; },
-      submit: async (f) => { const r = await A().saveAutoSettings({ hours: { from: Number(f.from), to: Number(f.to) }, delayMin: Number(f.delayMin), delayMax: Number(f.delayMax), daily: { wa1: Number(f.daily1), wa2: Number(f.daily2) }, cart: { afterMin: Number(f.cart) }, afterHoursText: f.after }); if (!r.ok) { K.toast(reasonText(r), 'error'); return; } K.toast('اتحفظت الإعدادات', 'success'); R(); } });
+      validate: (f) => { const er = {}; const n = (k, lo, hi) => { const v = Number(f[k]); if (!Number.isFinite(v) || v < lo || v > hi) er[k] = 'رقم من ' + lo + ' لـ ' + hi; return v; }; const from = n('from', 0, 23); const to = n('to', 1, 24); if (!er.from && !er.to && from === to) er.to = 'لازم تختلف عن البداية'; const d = CS.validateDelay(Number(f.delayMin)); if (d) er.delayMin = d; const mx = n('delayMax', 20, 3600); if (!er.delayMax && mx < Number(f.delayMin)) er.delayMax = 'أكبر من أو يساوي الأقل'; n('daily1', 1, 100000); n('daily2', 1, 100000); n('daily3', 1, 100000); n('cart', 5, 10080); if (!String(f.after || '').trim()) er.after = 'اكتب الرد'; return er; },
+      submit: async (f) => { const r = await A().saveAutoSettings({ hours: { from: Number(f.from), to: Number(f.to) }, delayMin: Number(f.delayMin), delayMax: Number(f.delayMax), daily: { wa1: Number(f.daily1), wa2: Number(f.daily2), wa3: Number(f.daily3) }, cart: { afterMin: Number(f.cart) }, afterHoursText: f.after }); if (!r.ok) { K.toast(reasonText(r), 'error'); return; } K.toast('اتحفظت الإعدادات', 'success'); R(); } });
   }
   async function ruleLog(r) {
     const runs = await A().ruleRuns(r.id, 30);
@@ -1560,7 +1561,7 @@
       h('div', { class: 'grid3' },
         K.Section('أكتر القواعد تنفيذًا', topRules.length ? topRules.map((r) => U.BarRow({ tone: r.on ? 'brand' : 'neutral', label: r.name + (r.on ? '' : ' (متوقفة)'), value: K.n0(r.runs || 0) + ' مرة', pct: (r.runs || 0) / maxR })) : [h('div', { class: 't-small help' }, 'مفيش قواعد لسه')], null, { sub: 'بعدد مرات التنفيذ' }),
         K.Section('أكتر القوالب استخدامًا', topT.length ? topT.map((t) => U.BarRow({ tone: 'brand', label: t.name, value: K.n0(t.used || 0) + ' مرة', pct: (t.used || 0) / maxT })) : [h('div', { class: 't-small help' }, 'مفيش قوالب لسه')], null, { sub: 'اتبعت كام مرة' }),
-        K.Section('إعدادات الإرسال', K.Kv([['المواعيد', hr(a.hours && a.hours.from) + ' – ' + hr(a.hours && a.hours.to) + ' (القاهرة)'], ['الفاصل بين الرسايل', (a.delayMin || 0) + '–' + (a.delayMax || 0) + ' ثانية'], ['الحد اليومي — واتساب 1', K.n0((a.daily && a.daily.wa1) || 0)], ['الحد اليومي — واتساب 2', K.n0((a.daily && a.daily.wa2) || 0)], ['السلة المتروكة بعد', K.n0((a.cart && a.cart.afterMin) || 0) + ' دقيقة']]), null, { sub: 'من تاب القواعد' })),
+        K.Section('إعدادات الإرسال', K.Kv([['المواعيد', hr(a.hours && a.hours.from) + ' – ' + hr(a.hours && a.hours.to) + ' (القاهرة)'], ['الفاصل بين الرسايل', (a.delayMin || 0) + '–' + (a.delayMax || 0) + ' ثانية'], ['الحد اليومي — واتساب 1', K.n0((a.daily && a.daily.wa1) || 0)], ['الحد اليومي — واتساب 2', K.n0((a.daily && a.daily.wa2) || 0)], ['الحد اليومي — واتساب الأوردرات', K.n0((a.daily && a.daily.wa3) || 100)], ['السلة المتروكة بعد', K.n0((a.cart && a.cart.afterMin) || 0) + ' دقيقة']]), null, { sub: 'من تاب القواعد' })),
       h('p', { class: 't-small src-note' }, 'المصدر: قواعد الرد الآلي وعدّاداتها على السيرفر، والقوالب، والرسايل الآلية في المحادثات المحمّلة (المفتوحة + آخر 90 يوم) — مافيش نص رسالة هنا.')];
   }
   // decision 65: «التقارير» — the automatic messages in the reports period: by day, by channel, by template, delivered / failed / waiting

@@ -52,7 +52,7 @@
   const fail = (err) => ({ ok: false, reason: reasonOf(err) });
 
   let st = 'idle'; let gen = 0; let channel = null; let live = null; let timer = null; let poll = null;
-  const DEFAULT_AUTO = { live: false, hours: { from: 9, to: 22 }, delayMin: 20, delayMax: 60, daily: { wa1: 250, wa2: 150 }, afterHoursText: 'شكرًا لرسالتك 🙏 مواعيد الرد من 9 ص لـ 10 م — هنرد عليك أول ما نفتح.', cart: { afterMin: 60 } };
+  const DEFAULT_AUTO = { live: false, hours: { from: 9, to: 22 }, delayMin: 20, delayMax: 60, daily: { wa1: 250, wa2: 150, wa3: 100 }, afterHoursText: 'شكرًا لرسالتك 🙏 مواعيد الرد من 9 ص لـ 10 م — هنرد عليك أول ما نفتح.', cart: { afterMin: 60 } };
   const data = { customers: [], convs: [], segments: [], campaigns: [], channels: {}, settings: Object.assign({}, DEFAULT_SETTINGS), templates: [], quick: [], rules: [], auto: Object.assign({}, DEFAULT_AUTO) };
   let rawCs = {}; // the settings row «cs» as read — the two forms that write it keep each other's keys
   const emit = (detail) => quiet(() => document.dispatchEvent(new CustomEvent('ib:cs', { detail: detail || {} })));
@@ -575,15 +575,17 @@
   }
   const toMetaChannel = (r) => { const ch = data.channels[r.id]; if (!ch) return; ch.status = r.status || ch.status; ch.number = r.number || ''; ch.since = r.since || null; ch.last = r.last_message_at ? 'آخر رسالة: ' + timeLabel(ms(r.last_message_at)) : ch.status === 'connected' ? '' : 'مش مربوط'; };
   // ---------- WhatsApp by QR + the campaigns' sending (6.3 / 6.4, decisions 21–24) ----------
+  // the bridge's numbers: WhatsApp 1 / 2 and the orders' number (wa3 — docs/superpowers/plans/2026-11-30-wa-orders.md)
+  const QR_CHANNELS = ['wa1', 'wa2', 'wa3'];
   // the admin: the bridge's state per channel (+ the QR while it waits to be scanned) through cs-wa
   async function waStatus() {
     const r = await invoke({ action: 'wa_status' }, 'cs-wa'); if (!r.ok) return r;
     const b = r.body; const states = {};
-    (Array.isArray(b.states) ? b.states : []).forEach((x) => { if (x && (x.channel === 'wa1' || x.channel === 'wa2')) states[x.channel] = { status: String(x.status || 'offline'), qr: typeof x.qr_svg === 'string' && /^<svg[\s>]/.test(x.qr_svg) ? x.qr_svg : null, phone: x.phone || null, updatedAt: x.updated_at || null }; });
+    (Array.isArray(b.states) ? b.states : []).forEach((x) => { if (x && QR_CHANNELS.includes(x.channel)) states[x.channel] = { status: String(x.status || 'offline'), qr: typeof x.qr_svg === 'string' && /^<svg[\s>]/.test(x.qr_svg) ? x.qr_svg : null, phone: x.phone || null, updatedAt: x.updated_at || null }; });
     return { ok: true, live: { wa: !!(b.live && b.live.wa), campaigns: !!(b.live && b.live.campaigns) }, states };
   }
   async function waLogout(channel) {
-    if (channel !== 'wa1' && channel !== 'wa2') return { ok: false, reason: 'invalid' };
+    if (!QR_CHANNELS.includes(channel)) return { ok: false, reason: 'invalid' };
     const r = await invoke({ action: 'wa_logout', channel }, 'cs-wa'); if (!r.ok) return r;
     log('cs.wa.logout', channel, 'cs_channel', channel); return { ok: true };
   }
@@ -911,7 +913,7 @@
     const x = j && typeof j === 'object' ? j : {}; const n = (v, def, lo, hi) => (Number.isFinite(Number(v)) && Number(v) >= lo && Number(v) <= hi ? Math.round(Number(v)) : def);
     const h = x.hours && typeof x.hours === 'object' ? x.hours : {}; const d = x.daily && typeof x.daily === 'object' ? x.daily : {}; const cart = x.cart && typeof x.cart === 'object' ? x.cart : {};
     const delayMin = n(x.delayMin, 20, 20, 600);
-    return { live: x.live === true, hours: { from: n(h.from, 9, 0, 23), to: n(h.to, 22, 0, 24) }, delayMin, delayMax: Math.max(delayMin, n(x.delayMax, 60, 20, 3600)), daily: { wa1: n(d.wa1, 250, 1, 100000), wa2: n(d.wa2, 150, 1, 100000) },
+    return { live: x.live === true, hours: { from: n(h.from, 9, 0, 23), to: n(h.to, 22, 0, 24) }, delayMin, delayMax: Math.max(delayMin, n(x.delayMax, 60, 20, 3600)), daily: { wa1: n(d.wa1, 250, 1, 100000), wa2: n(d.wa2, 150, 1, 100000), wa3: n(d.wa3, 100, 1, 100000) },
       afterHoursText: typeof x.afterHoursText === 'string' && x.afterHoursText.trim() ? x.afterHoursText.trim().slice(0, 1024) : DEFAULT_AUTO.afterHoursText, cart: { afterMin: n(cart.afterMin, 60, 5, 10080) } };
   }
   async function saveTemplate(t) {

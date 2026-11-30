@@ -1,4 +1,5 @@
-// WhatsApp 1 / 2 through the wa-bridge service (phase 6.4 decisions 21–22) and the campaigns' sending (6.3 decision 23): the pure part
+// WhatsApp 1 / 2 / the orders' number (wa3 — 2026-11-30-wa-orders.md) through the wa-bridge service (phase 6.4 decisions 21–22) and the
+// campaigns' sending (6.3 decision 23): the pure part
 // cs-wa uses — the phone of a WhatsApp id and back, the bridge's bodies checked, the campaign's text and pacing. No I/O; tested from
 // node (tests/functions/cs-wa.test.mjs) and used by supabase/functions/cs-wa.
 
@@ -6,10 +7,42 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 const cut = (v, n) => Array.from(String(v ?? '').replace(LONE, '')).slice(0, n).join('');
-export const CHANNELS = ['wa1', 'wa2'];
+// wa3 «واتساب الأوردرات» (docs/superpowers/plans/2026-11-30-wa-orders.md decision 1): a separate customers' number for the new orders'
+// messages — like wa1 by QR, never a campaign
+export const CHANNELS = ['wa1', 'wa2', 'wa3'];
+export const SEG_OF = Object.freeze({ wa1: 'customers', wa2: 'vendors', wa3: 'customers' });
 export const STATES = ['offline', 'qr', 'connecting', 'connected', 'logged_out'];
 export const MAX_TEXT = 4000;
 export const CLAIM_MS = 2 * 60 * 1000; // an outgoing message / recipient handed to the bridge is its own for two minutes
+// decision 3: on the orders' number the bridge gets one automatic message a call (it checks the number, «types», then waits 20–45 s);
+// an automatic one left waiting longer than STALE_AUTO_MS (the bridge was down) never goes out — no «we got your order» two days late
+export const PACED = ['wa3'];
+export const STALE_AUTO_MS = 12 * 60 * 60 * 1000;
+/** the queued rows of a channel → { take: the rows to hand the bridge now, stale: the automatic rows too old to send } (rows in
+ *  their queue order: { id, kind, created_at, claimed_at, meta }; a row the bridge claimed less than CLAIM_MS ago is still its own;
+ *  the age counts from meta.queued_at — when a row held for the hours or the day's cap was let go — else from created_at) */
+export function outboxPlan(rows, { channel, nowMs }) {
+  const take = []; const stale = []; let autos = 0; const paced = PACED.includes(channel);
+  for (const m of Array.isArray(rows) ? rows : []) {
+    if (!isObj(m)) continue;
+    const claimed = Date.parse(String(m.claimed_at ?? ''));
+    if (Number.isFinite(claimed) && nowMs - claimed < CLAIM_MS) continue;
+    if (paced && m.kind === 'auto') {
+      const made = Date.parse(String((isObj(m.meta) && m.meta.queued_at) || m.created_at || ''));
+      if (Number.isFinite(made) && nowMs - made > STALE_AUTO_MS) { stale.push(m); continue; }
+      if (autos >= 1) continue;
+      autos += 1;
+    }
+    take.push(m);
+  }
+  return { take, stale };
+}
+/** decision 5: when a linked QR number went down — set the moment it leaves «connected», cleared when it is back, kept meanwhile */
+export function downSince({ was, before, status, nowIso }) {
+  if (status === 'connected') return null;
+  if (was === 'connected') return before || nowIso;
+  return before || null;
+}
 export const STOP_RATE = 0.02; // block 19 CS.STOP_RATE — failures over 2% after STOP_MIN sends pause the campaign
 export const STOP_MIN = 20;
 export const OPT_OUT = 'اكتب «إيقاف» لو مش عايز رسايل عروض.'; // block 19 CS.OPT_OUT, the same words

@@ -44,6 +44,7 @@ test('Meta and the ads from the channels and the accounts; today\'s events count
   assert.equal(M.eventOf('share.email').sys, 'mail');
   assert.deepEqual(M.eventOf('vendor.label.add'), { sys: 'core', text: 'حالة متابعة مبتكر اتغيّرت', out: false }); // 0178: a maker's follow-up label is the system's own, never the site's
   assert.equal(M.eventOf('vendor.update').sys, 'site');
+  assert.deepEqual(M.eventOf('ai.agent.access'), { sys: 'core', text: 'صلاحية مساعد اتغيّرت', out: false }); // 0185: an assistant's access is the system's own
 });
 
 test('the trends\' free sources (0175): YouTube and SerpApi as one group — unlinked until a key is added, on when one is, paused by its card', () => {

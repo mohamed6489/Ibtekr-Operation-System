@@ -287,6 +287,7 @@ test('chat-flows — «كمّل اللي كنا فيه» gives the chat box its 
 });
 
 test('chat-flows phase 4 — by the member\'s rights: ops asks for an expense (no accounts.add) and is told so; a request is its steps by type', async ({ page }) => {
+  mock.mkt.aiAgents.find((a) => a.id === 'stock').access = { ops: ['employee'] }; // 0185: «التشغيل الذكي» opened to ops' employees here
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');
   await send(page, 'ضيف مصروف');
   await expect(lastAns(page)).toContainText('«مصروف جديد» مش من صلاحياتك'); await expect(pg(page).locator('[data-cf]')).toHaveCount(0);

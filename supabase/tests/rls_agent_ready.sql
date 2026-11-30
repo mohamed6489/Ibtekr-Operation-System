@@ -16,6 +16,8 @@ insert into public.profiles (id, name, email, phone, role_id, status, custom_per
   ('00000000-0000-4000-8000-0000000171a3', 'عمليات', 'rd-ops.dev@ibtekr.local', '01000171a3', 'ops', 'active', '{"cs.view":"F"}', '{}', 'employee'),
   ('00000000-0000-4000-8000-0000000171a4', 'عمليات وخدمة عملاء', 'rd-ext.dev@ibtekr.local', '01000171a4', 'ops', 'active', '{"cs.view":"F"}', '{cs}', 'employee');
 delete from public.ai_agent_ready where true;
+-- 0185: an assistant works with its team's manager by default — the customer-service assistant opened here to cs' and ops' employees
+update public.ai_agents set access = '{"cs": ["manager", "employee"], "ops": ["employee"]}' where id = 'cs';
 
 create or replace function pg_temp.as_member(p_uid text) returns void language plpgsql as $$
 begin

@@ -10,9 +10,10 @@ import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.
 
 const KEY = 'magnific-test-key-0000';
 const U = { admin: '00000000-0000-4000-8000-0000000000b1', add: '00000000-0000-4000-8000-0000000000b2', edit: '00000000-0000-4000-8000-0000000000b3', view: '00000000-0000-4000-8000-0000000000b4', mkt: '00000000-0000-4000-8000-0000000000b5' };
-const MEMBERS: Record<string, { uid: string; admin?: unknown; add?: unknown; edit?: unknown; mkt?: unknown }> = {
+const MEMBERS: Record<string, { uid: string; admin?: unknown; add?: unknown; edit?: unknown; mkt?: unknown; agents?: string[] }> = {
   'jwt-admin': { uid: U.admin, admin: true }, 'jwt-add': { uid: U.add, add: 'F' }, 'jwt-edit': { uid: U.edit, edit: 'F' }, 'jwt-view': { uid: U.view, add: 'P', edit: 'P' },
   'jwt-mkt': { uid: U.mkt, mkt: 'F' }, // phase 9.5.1: marketing.create F only
+  'jwt-mkt-noai': { uid: U.mkt, mkt: 'F', agents: [] }, // 0185: marketing.create F, no assistant opened to him
 };
 const SB = '0b6f2f5e-1d2c-4a8b-9e3f-1234567890ab';
 const BRAND = '22222222-3333-4444-8555-666666666666';
@@ -50,7 +51,8 @@ function setup({ seed = SEED, env = {}, replies = [], startDown = false, storage
   db = fakeDb(seed, { rpc: startDown ? {} : { ai_image_run_start: start, ...vaultRpc }, storage, fail });
   const userDb = (jwt: string) => {
     const m = MEMBERS[jwt];
-    return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'products.add' ? m.add ?? 'N' : key === 'products.edit' ? m.edit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : 'N'), is_admin: () => m.admin ?? false } : {} });
+    return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'products.add' ? m.add ?? 'N' : key === 'products.edit' ? m.edit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : 'N'), is_admin: () => m.admin ?? false,
+      ai_agent_can: ({ p_agent }: any) => (m.agents ? m.agents.includes(p_agent) : true) } : {} }); // 0185: open by default here
   };
   const asked: any[] = []; const queue = [...replies]; const during: any[] = [];
   const answer = async (kind: string, p: any) => {
@@ -900,6 +902,7 @@ Deno.test('agent_image (0084 decision 6): marketing.create; the member\'s own de
     { id: CO, member_id: U.admin, agent: 'designer', title: 'الأدمن', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', deleted_at: null }] };
   const { deps, asked, storage, db } = setup({ seed, replies: [{ images: [img()], credits: 40 }] });
   assertEquals((await call(deps, { action: 'agent_image', chat_id: CH, prompt: 'p' }, 'jwt-add')).res.status, 401, 'products.add is not marketing.create');
+  assertEquals((await call(deps, { action: 'agent_image', chat_id: CH, prompt: 'p' }, 'jwt-mkt-noai')).res.status, 401, '0185: the designer is not opened to him (his own chat)');
   assertEquals((await call(deps, { action: 'agent_image', chat_id: CH, prompt: '  ' }, 'jwt-mkt')).body.field, 'prompt');
   assertEquals((await call(deps, { action: 'agent_image', chat_id: CO, prompt: 'p' }, 'jwt-mkt')).res.status, 404, 'another member\'s chat');
   assertEquals((await call(deps, { action: 'agent_image', chat_id: CB, prompt: 'p' }, 'jwt-mkt')).res.status, 404, 'not a designer chat');

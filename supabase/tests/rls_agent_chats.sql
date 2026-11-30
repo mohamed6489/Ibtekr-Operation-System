@@ -32,6 +32,8 @@ insert into public.mkt_agent_messages (chat_id, role, text) values
   ('00000000-0000-4000-8000-0000000083c3', 'user', 'سر الديزاينر');
 insert into public.settings (section, data) values ('marketing', '{"autopublish": true}')
   on conflict (section) do update set data = (public.settings.data - 'agents') || '{"autopublish": true}'; -- live-safe: no agents' settings yet
+-- 0185: an assistant works with its team's manager by default — the buyer and the designer opened to ops' employees here
+update public.ai_agents set access = '{"ops": ["employee"]}' where id in ('buyer', 'designer');
 
 create or replace function pg_temp.as_member(p_uid text) returns void language plpgsql as $$
 begin
@@ -61,7 +63,7 @@ end $$;
 -- ops: their own two chats, newest first; the turns of their own only; renames; deletes; never another's
 select pg_temp.as_member('00000000-0000-4000-8000-0000000083a2');
 do $$ begin
-  if (select array_agg(title order by updated_at desc) from public.mkt_agent_chats) <> array['بوست الشتا', 'حلل آخر أسبوع'] then raise exception 'case a member sees their own chats only failed'; end if;
+  if (select array_agg(title order by updated_at desc) from public.mkt_agent_chats) is distinct from array['بوست الشتا', 'حلل آخر أسبوع'] then raise exception 'case a member sees their own chats only failed'; end if;
   if (select count(*) from public.mkt_agent_messages) <> 2 then raise exception 'case a member reads the turns of their own chats only failed'; end if;
   begin update public.mkt_agent_chats set member_id = '00000000-0000-4000-8000-0000000083a3' where id = '00000000-0000-4000-8000-0000000083c1'; raise exception 'case a member never moves a chat failed';
   exception when insufficient_privilege then null; end;

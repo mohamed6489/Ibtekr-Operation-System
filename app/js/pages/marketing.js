@@ -2093,7 +2093,7 @@
       if (x.what === 'routing') return SP.aiAct({ kind: 'routing', act: x.route, cmd: x.cmd, tier: x.tier });
       if (x.what === 'rule' || x.what === 'skill') return SP.aiAct({ kind: 'kbEdit', kb, item: x.item });
       if (x.what === 'template') return tplPage(false);
-      if (x.what === 'agent') { if (x.part === 'brain') return agPage('المخ الخارجي'); if (x.part === 'sources') return agPage('المصادر');
+      if (x.what === 'agent') { if (x.part === 'access') return agPage('صلاحية الطلبات الذكية'); if (x.part === 'brain') return agPage('المخ الخارجي'); if (x.part === 'sources') return agPage('المصادر');
         return SP.aiAct({ kind: { info: 'agentEdit', keep: 'keep', restore: 'agentRestore' }[x.part] || 'agentEdit', agent: x.agent, keep: x.keep }); }
     }
     if (x.act === 'delete') {

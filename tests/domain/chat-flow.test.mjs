@@ -354,6 +354,8 @@ test('detect (phase 2): the AI\'s parts and the quick actions', () => {
   assert.deepEqual(d('ضيف قاعدة تنبيه'), { id: 'alertAdd', pre: { name: 'قاعدة' } }); // an alert's, as in phase 1
   assert.deepEqual(d('اربط جيميني'), { id: 'integrationAdd', pre: { want: { tab: 'ai', platform: 'gemini' } } }); // a link, not a provider
   assert.deepEqual(d('خلي مدة تخزين محادثات المدير اسبوع'), { id: 'ai', pre: { what: 'agent', want: { part: 'keep', agent: 'المدير', keep: '168' } } });
+  // 0185: «صلاحية الطلبات الذكية» of an assistant = its part (the link to its page, like the outside brain)
+  assert.deepEqual(d('عدل صلاحية الطلبات الذكية للمحاسب'), { id: 'ai', pre: { what: 'agent', want: { part: 'access', agent: 'المحاسب' } } });
   assert.equal(d('خلي المساعد يرد بسرعة'), null); // «خلّي» switches a provider or the routing — not an assistant's own words
   assert.deepEqual(d('شيل المخزون من القائمة الجانبية'), { id: 'list', pre: { want: { group: 'system', list: 'menu', item: 'المخزون', what: 'hide' } } }); // hidden, not gone
 });

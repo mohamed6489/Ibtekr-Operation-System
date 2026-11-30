@@ -185,7 +185,7 @@ test('silentFollowups: a sent run older than a day with no customer message afte
   assert.equal(failCode({ code: 'graph_timeout' }), 'graph_timeout'); assert.equal(failCode(new TypeError('x y')), 'typeerror'); assert.equal(failCode(null), 'failed');
 });
 
-// the owner 15 Nov (0103): «تاريخ تبليغ المبتكر» is filled with the confirmation date, so it is the start of the making days, not the
+// «تاريخ تبليغ المبتكر» is the start of the making days (the day the maker was told — by hand since 0183, Safwat 30 Nov), not the
 // ship date the customer is told — the ship date = the notify date (else the confirmation, else the order day) + the maker's days (else 7)
 test('shipDateOf: the making days counted from the notify date, else the confirmation, else the order day', () => {
   assert.equal(shipDateOf({ notified: '2026-11-11', confirmAt: '2026-11-10', placedAt: '2026-11-09T08:00:00Z', leadDays: 5 }).slice(0, 10), '2026-11-16');

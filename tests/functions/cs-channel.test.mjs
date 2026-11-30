@@ -263,8 +263,8 @@ test('igDmAttachments: images / videos / audio / files, a shared post and a stor
   assert.deepEqual([ev.text, ev.attachments[0].type], ['[صورة]', 'image']);
 });
 test('graphPath.igDms: the page\'s Instagram conversations with their latest 20 messages, the full fields or the basic ones; the next page by its cursor, never the token', () => {
-  assert.equal(GP.igDms('111'), GRAPH + '/111/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){id,created_time,from,to,message,is_unsupported,attachments{mime_type,name,file_url,image_data,video_data},shares{link},story}&limit=25');
-  assert.equal(GP.igDms('111', false), GRAPH + '/111/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){id,created_time,from,to,message}&limit=25');
+  assert.equal(GP.igDms('111'), GRAPH + '/111/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){id,created_time,from,to,message,is_unsupported,attachments{mime_type,name,file_url,image_data,video_data},shares{link},story}&limit=10');
+  assert.equal(GP.igDms('111', false), GRAPH + '/111/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){id,created_time,from,to,message}&limit=10');
   const next = nextPageUrl({ paging: { next: 'https://graph.facebook.com/v21.0/111/conversations?platform=instagram&limit=25&after=QVFI&access_token=SECRET' } });
   assert.ok(next.startsWith(GRAPH + '/111/conversations?') && next.includes('after=QVFI') && next.includes('platform=instagram') && !next.includes('SECRET'));
   assert.equal(nextPageUrl({ paging: { next: 'https://graph.facebook.com/v21.0/111/messages?after=x' } }), null, 'only the edges the pulls page');

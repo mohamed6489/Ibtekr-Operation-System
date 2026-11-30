@@ -343,8 +343,9 @@ export const graphPath = {
   appSubscriptions: (appId) => GRAPH + '/' + appId + '/subscriptions',
   igConvProbe: (pageId) => GRAPH + '/' + pageId + '/conversations?platform=instagram&fields=id,updated_time&limit=1',
   // the DMs pull (2026-11-30-ig-dms-pull.md): the page's Instagram conversations, newest first, each with its latest 20 messages
-  // (Meta answers no more than that a conversation); the next pages by the list's own cursor (nextPageUrl)
-  igDms: (pageId, full = true) => GRAPH + '/' + pageId + '/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){' + (full ? IG_DM_FULL : IG_DM_BASIC) + '}&limit=25',
+  // (Meta answers no more than that a conversation), ten a page — 25 with their messages took Meta past 15 s live (30 Nov); the
+  // next pages by the list's own cursor (nextPageUrl)
+  igDms: (pageId, full = true) => GRAPH + '/' + pageId + '/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){' + (full ? IG_DM_FULL : IG_DM_BASIC) + '}&limit=10',
   // the one call with a token in the url: debug_token takes the token it inspects as input_token (sent to Meta only, never logged)
   debugToken: (inputToken) => GRAPH + '/debug_token?' + new URLSearchParams({ input_token: inputToken }).toString(),
   // one post / media by id (decision 19: a webhook comment on a post the pull has not seen)

@@ -2,7 +2,9 @@
 -- A separate number linked by QR to the wa-bridge (like WhatsApp Web) that sends the new orders' messages as free text, with no Meta
 -- template and no 24-hour window (decision 1). WhatsApp 1 on Meta's Cloud API is untouched.
 --   * the channel (customers, QR, 100 a day) and its bridge state; no campaigns on it: cs_campaigns' channel check stays as it is
---   * cs_wa_state.down_since (decision 5): when a linked QR number left «connected» — cs-wa sets it, the faults alert reads it
+--   * cs_wa_state.down_since (decision 5): when a linked QR number left «connected» — cs-wa sets it, the faults alert reads it;
+--     logout_at: when the admin asked cs-wa to unlink it («فصل الرقم») — an outage it starts is no fault. Both the server's only (the
+--     table is service_role's; never read from activity_log, which a member writes)
 --   * the auto-reply settings' daily cap of wa3 (decision 2) and the template + rule «رسالة الأوردر الجديد», the rule off: Safwat
 --     turns it on (with «الإرسال التلقائي») once the number is linked
 
@@ -18,6 +20,7 @@ insert into public.cs_channels (id, name, audience, kind, cap_per_day) values ('
 on conflict (id) do nothing;
 insert into public.cs_wa_state (channel) values ('wa3') on conflict (channel) do nothing;
 alter table public.cs_wa_state add column if not exists down_since timestamptz;
+alter table public.cs_wa_state add column if not exists logout_at timestamptz;
 
 -- the defaults of settings «cs».auto (0058) + the daily cap of the orders' number
 create or replace function public.cs_auto_settings() returns jsonb

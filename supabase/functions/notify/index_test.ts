@@ -628,20 +628,23 @@ Deno.test('0178 «حالة المتابعة» (Safwat 29 Nov): a label put on a 
 Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, once an outage; the admin\'s unlink and a short drop are none', async () => {
   const now = Date.parse(NOW); const ago = (m: number) => new Date(now - m * 60000).toISOString();
   const chans = [{ id: 'wa1', name: 'واتساب 1', kind: 'meta' }, { id: 'wa2', name: 'واتساب 2', kind: 'qr' }, { id: 'wa3', name: 'واتساب الأوردرات', kind: 'qr' }];
-  const down = waFaults([{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(20) }], chans, [], now);
+  const down = waFaults([{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(20) }], chans, now);
   assertEquals(down.map((e) => e.id), ['fault:wa:wa3:' + ago(20).slice(0, 16)]);
   assert(/«واتساب الأوردرات» فاصل من 20 دقيقة — افتح واتساب على الموبايل/.test(String(down[0].line)), down[0].line); assertEquals(down[0].entity, 'cs-channels');
-  assert(/امسح الـ QR تاني/.test(String(waFaults([{ channel: 'wa3', status: 'qr', updated_at: ago(1), down_since: ago(30) }], chans, [], now)[0].line)), 'unlinked: scan again');
-  assertEquals(waFaults([{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(4) }], chans, [], now), [], 'a short drop (Baileys reconnects)');
-  assertEquals(waFaults([{ channel: 'wa3', status: 'logged_out', updated_at: ago(1), down_since: ago(30) }], chans, [{ entity_id: 'wa3', at: ago(31) }], now), [], 'the admin unlinked it');
-  const silent = waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(15), down_since: null }], chans, [], now);
+  assert(/امسح الـ QR تاني/.test(String(waFaults([{ channel: 'wa3', status: 'qr', updated_at: ago(1), down_since: ago(30) }], chans, now)[0].line)), 'unlinked: scan again');
+  assertEquals(waFaults([{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(4) }], chans, now), [], 'a short drop (Baileys reconnects)');
+  assertEquals(waFaults([{ channel: 'wa3', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(31) }], chans, now), [], 'the admin unlinked it (cs-wa\'s own mark)');
+  assertEquals(waFaults([{ channel: 'wa3', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(300) }], chans, now).length, 1, 'an old unlink hides no later outage');
+  const silent = waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(15), down_since: null }], chans, now);
   assertEquals(silent.map((e) => e.id), ['fault:wa:wa2:silent:' + ago(15).slice(0, 16)]); assert(/السيرفر/.test(String(silent[0].line)));
-  assertEquals(waFaults([{ channel: 'wa1', status: 'offline', updated_at: ago(60), down_since: ago(60) }], chans, [], now), [], 'WhatsApp 1 on Meta is not the bridge\'s');
-  assertEquals(waFaults([{ channel: 'wa3', status: 'connected', updated_at: ago(2), down_since: null }], chans, [], now), [], 'linked and talking');
+  assertEquals(waFaults([{ channel: 'wa1', status: 'offline', updated_at: ago(60), down_since: ago(60) }], chans, now), [], 'WhatsApp 1 on Meta is not the bridge\'s');
+  assertEquals(waFaults([{ channel: 'wa3', status: 'connected', updated_at: ago(2), down_since: null }], chans, now), [], 'linked and talking');
   // through the engine: the faults rule tells it once
   const LAST = '2026-11-08T07:45:00.000Z';
   const s = withRules([rule('r-fault', { name: 'وجود عطل', element: 'faults', type: 'fault', state: 'found', at: '00:00', show: 'fixed', hours: 72, roles: ['admin'], last_run: LAST })], (seed) => {
     seed.cs_channels = chans; seed.cs_wa_state = [{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(20) }, { channel: 'wa2', status: 'offline', updated_at: ago(500), down_since: null }];
+    // the security review (30 Nov): a member can write an activity row; a forged «cs.wa.logout» never hides the fault
+    seed.activity_log = [{ id: 91, at: ago(21), actor: OPS, action: 'cs.wa.logout', entity: 'cs_channel', entity_id: 'wa3', new_value: null }];
   }, { dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) });
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
   const F = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault').map((a: any) => a.entity_id);

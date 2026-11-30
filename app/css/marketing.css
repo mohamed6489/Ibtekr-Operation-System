@@ -731,6 +731,13 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 [data-rq-form] .rq-parts { display:flex;flex-direction:column;gap:10px;margin-bottom:10px }
 [data-rq-form] .rq-part { display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base) }
 [data-rq-form] .rq-x { align-self:flex-start;margin-inline-start:0 }
+/* Safwat 30 Nov («الازرار لازقة ف بعضها»): the report details as two numbered steps — «+ عنصر تاني» under the cards, the period on its own row */
+[data-rq-form] .rq-intro { margin:0 }
+[data-rq-form] > .rqq-step:first-of-type { margin-top:8px }
+[data-rq-form] .rq-parts { margin-bottom:0 }
+[data-rq-form] .rq-more { display:flex;margin:10px 0 0 }
+[data-rq-form] .rq-period { display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px }
+[data-rq-form] .rq-period-help { margin:8px 0 0 }
 
 /* the trends from free sources (2026-11-28-trends-free.md): the cards under the designer's / the media buyer's answer — the picture,
    the source, the account, the numbers; Google's searches a list of their own; YouTube's and Google's tiles in the trends grid */

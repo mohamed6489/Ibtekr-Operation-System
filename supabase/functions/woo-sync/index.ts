@@ -164,7 +164,7 @@ import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
-import { BOSTA_API, BOSTA_MAX, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf } from '../_shared/bosta.js';
+import { BOSTA_API, BOSTA_MAX, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
@@ -3346,22 +3346,26 @@ async function productImagesAdd(run: Run, args: Json, who: { uid: string | null;
 // the order actions a person takes: an order in the archive is read-only until it is taken out (decisions 5 and 9)
 const ARCHIVE_GUARDED = ['push_status', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'bosta_send', 'order_address', 'bosta_pickup'];
 // the orders an action names: order_id, ids (bosta_send), orders (bosta_pickup's «للعميل على طول» — numbers in a text)
+// the order ids an action will act on, read with the action's own parsers (no parser differential — security review 30 Nov): wooId for
+// order_id / ids (every guarded action reads them so), bosta.js orderIdsOf for bosta_pickup's typed «orders» (Arabic digits, «IB-»)
 function archiveIdsOf(args: Json): number[] {
   const out = new Set<number>();
-  const add = (v: unknown) => { const n = Number(v); if (Number.isInteger(n) && n > 0) out.add(n); };
+  const add = (v: unknown) => { const n = wooId(v); if (n !== null) out.add(n); };
   add(args.order_id);
   if (Array.isArray(args.ids)) args.ids.forEach(add);
-  if (typeof args.orders === 'string') (args.orders.match(/\d+/g) ?? []).forEach(add); else if (Array.isArray(args.orders)) args.orders.forEach(add);
-  return [...out].slice(0, 200);
+  if (args.orders !== undefined && args.orders !== null) (orderIdsOf(args.orders) as number[]).forEach(add);
+  return [...out];
 }
-// the ones in the archive; a read that fails (a project before 0182) refuses nothing — the database's own guards stand behind it
+// the ones in the archive. Fails closed: a read that fails throws (the call answers 503) — only a project before 0182 (no archived_at
+// column, 42703) has nothing in the archive
 async function archivedOrders(db: Deps['db'], ids: number[]): Promise<number[]> {
-  if (!ids.length) return [];
-  try {
-    const { data, error } = await db.from('orders').select('id').in('id', ids).not('archived_at', 'is', null);
-    if (error) return [];
-    return ((data ?? []) as Json[]).map((r) => Number(r.id)).filter((n) => Number.isInteger(n));
-  } catch { return []; }
+  const found: number[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from('orders').select('id').in('id', ids.slice(i, i + 200)).not('archived_at', 'is', null);
+    if (error) { if (String((error as Json).code ?? '') === '42703') return []; throw new Error('archive_check'); }
+    ((data ?? []) as Json[]).forEach((r) => { const n = Number(r.id); if (Number.isInteger(n)) found.push(n); });
+  }
+  return found;
 }
 
 // ---------------------------------------------------------------- handler
@@ -3390,7 +3394,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   // the orders archive (0182 — docs/superpowers/plans/2026-11-30-orders-archive.md, decisions 5 and 9): a person's action on an order in the
   // archive is refused before anything is read or written — it is taken out of the archive first (the service key writes past 0182's guards)
   if (mode !== 'system' && ARCHIVE_GUARDED.includes(action)) {
-    const locked = await archivedOrders(deps.db, archiveIdsOf(args));
+    let locked: number[];
+    try { locked = await archivedOrders(deps.db, archiveIdsOf(args)); } catch { return json(503, { error: 'archive_check' }); }
     if (locked.length) return json(409, { error: 'archived', ids: locked });
   }
 

@@ -2619,7 +2619,8 @@ export async function installSupabaseMock(page, opts = {}) {
           : action === 'products_trash' || action === 'products_restore' ? hasPerm(u, 'products.trash') === 'F' : action === 'studio_upload' || action === 'studio_media' || action === 'category_create' || action === 'studio_sheet' || action === 'product_duplicate' || action === 'category_get' || action === 'category_update' || action === 'category_delete' || action === 'category_order' || action === 'style_create' || action === 'style_update' ? (isAdmin(u) || hasPerm(u, 'products.add') === 'F') : isAdmin(u))) return json(401, { error: 'unauthorized' });
       // 0182 (the orders archive): woo-sync refuses a person's order actions on an archived order (409 archived — ARCHIVE_GUARDED)
       if (['push_status', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'bosta_send', 'order_address', 'bosta_pickup'].includes(action)) {
-        const named = [b.order_id].concat(Array.isArray(b.ids) ? b.ids : []).concat(typeof b.orders === 'string' ? (b.orders.match(/\d+/g) || []) : Array.isArray(b.orders) ? b.orders : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+        const typed = b.orders == null ? [] : (Array.isArray(b.orders) ? b.orders.join(' ') : String(b.orders)).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d{3,12}/g) || []; // bosta.js orderIdsOf
+        const named = [b.order_id].concat(Array.isArray(b.ids) ? b.ids : []).concat(typed).map(Number).filter((n) => Number.isInteger(n) && n > 0);
         const locked = [...new Set(named)].filter((id) => archivedOrder(id));
         if (locked.length) return json(409, { error: 'archived', ids: locked });
       }

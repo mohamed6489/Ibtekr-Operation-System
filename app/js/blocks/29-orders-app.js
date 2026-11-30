@@ -304,7 +304,7 @@ function card(o){var l=dstate(o),op=S.open[o.id];var h=MODE==='m'?cardM(o,l,op):
    (open / close and its requests stay, and its selection in the archive tab — the only way out, decision 7); the adapter and the server refuse it too */
 var ARCH_OK=['مكتمل','ملغي','استرجاع','فشل'],ARCH_MSG='الأوردر ده في الأرشيف — طلّعه من الأرشيف الأول عشان تعمل أي إجراء';
 function lockCard(o,h){var keep=S.tab==='arch';
- h=h.replace('<span class="oid">IB-'+o.id+'</span>','<span class="oid">IB-'+o.id+'</span><span class="atag" data-arch-tag>في الأرشيف</span>');
+ h=h.replace('<div class="bdw">','<span class="atag" data-arch-tag>في الأرشيف</span><div class="bdw">'); // next to the delay badge — never clipped in the number's narrow field
  h=h.replace(/<(select|textarea|input)\b/g,'<$1 disabled');
  h=h.replace(/<button\b([^>]*)>/g,function(m,a){return /\bdata-(tg|tk-order)=/.test(a)||keep&&/\bdata-osel=/.test(a)?m:'<button disabled'+a+'>'});
  return h.replace(/^<div class="card/,'<div data-arch class="card')}

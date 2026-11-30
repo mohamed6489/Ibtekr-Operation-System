@@ -167,7 +167,7 @@ import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { BOSTA_API, BOSTA_MAX, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
-import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
+import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
 import { STUDIO_ATTRS, VARIATION_GALLERY_KEY, buildStudio, fetchSheetCsv, matchWooBrand, siteStylesOnly, styleKey, styleTerms, wooBrandIds } from '../_shared/woo-studio.js';
 import { duplicateAr, duplicatePayload, duplicateSku, duplicateVariation, variationSku } from '../_shared/woo-duplicate.js';
 import { OWNED, siteQuantities, skuList } from '../_shared/woo-inventory.js';
@@ -1873,6 +1873,9 @@ async function productSave(run: Run, args: Json) {
   if (id === null) return json(400, { error: 'bad_request' });
   const main = cleanFields(args.fields ?? {}, EDIT_FIELDS);
   if (main.error) return json(400, { error: main.error, field: main.field });
+  // an image by its link (the «الصور» sheet — Safwat 29 Nov): one of the site's own uploads only, its host the site's (WOO_URL / IMAGE_HOSTS)
+  const hosts = imageHosts(run.env);
+  if (imageSrcs(main.payload.images).some((src) => !siteImage(src, hosts))) return json(400, { error: 'bad_field', field: 'images' });
   const arF = cleanFields(args.ar ?? {}, AR_FIELDS);
   if (arF.error) return json(400, { error: arF.error, field: `ar.${arF.field}` });
   const vars = Array.isArray(args.variations) ? args.variations : [];

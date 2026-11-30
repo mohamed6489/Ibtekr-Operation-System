@@ -39,3 +39,18 @@ test('withBrandAttr: already right → null (case, spaces and the escaped «&» 
   // names twice or empty are one
   assert.deepEqual(withBrandAttr([], 13, ['Lusso', ' lusso ', '']), [{ id: 13, position: 0, visible: true, variation: false, options: ['Lusso'] }]);
 });
+
+// the «الصور» sheet of «تعديل منتج» (Safwat 29 Nov — docs/superpowers/plans/2026-11-29-assistants-products.md): a product's images are media
+// ids, or links to the site's own uploads (woo-sync checks the host); anything else refuses the field
+test('images: ids (a repeated one once) or links to /wp-content/uploads/ images in their order; any other link refuses the field', async () => {
+  const { cleanFields, EDIT_FIELDS, imageSrcs } = await import('../../supabase/functions/_shared/woo-products.js');
+  const ok = cleanFields({ images: [{ id: 5 }, { id: 5 }, { src: 'https://ibtekr.club/wp-content/uploads/2026/11/vase-IBTKB0999-01.webp' }, 7] }, EDIT_FIELDS);
+  assert.equal(ok.error, null);
+  assert.deepEqual(ok.payload.images, [{ id: 5 }, { src: 'https://ibtekr.club/wp-content/uploads/2026/11/vase-IBTKB0999-01.webp' }, { id: 7 }]);
+  assert.deepEqual(imageSrcs(ok.payload.images), ['https://ibtekr.club/wp-content/uploads/2026/11/vase-IBTKB0999-01.webp']);
+  for (const bad of ['http://ibtekr.club/wp-content/uploads/a.webp', 'https://ibtekr.club/wp-content/plugins/a.webp', 'https://ibtekr.club/wp-content/uploads/../x.png',
+    'https://ibtekr.club/wp-content/uploads/a.svg', 'https://ibtekr.club/wp-content/uploads/a.webp?x=1', 'javascript:alert(1)']) {
+    assert.equal(cleanFields({ images: [{ src: bad }] }, EDIT_FIELDS).field, 'images', bad);
+  }
+  assert.equal(cleanFields({ images: Array.from({ length: 31 }, (_, i) => ({ id: i + 1 })) }, EDIT_FIELDS).field, 'images');
+});

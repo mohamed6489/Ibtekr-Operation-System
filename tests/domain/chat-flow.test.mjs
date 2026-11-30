@@ -114,16 +114,35 @@ test('a maker\'s money: «سحب» asks its kind (and «أخرى» its name), «
 
 test('one product\'s edit: the edits its product allows and the member may, then that product\'s own popup; another product asks again', () => {
   const opts = (product, L) => F.FLOWS.productEdit.steps[1].options({ product }, L || {}).map(([v]) => v);
-  assert.deepEqual(opts({ priced: true, live: true }), ['price', 'draft', 'brand', 'maker', 'page']);
-  assert.deepEqual(opts({ priced: false, live: false }), ['publish', 'brand', 'maker', 'page']); // a Variable or no price: its page (the variations' prices)
-  assert.deepEqual(opts({ priced: true, live: true }, { productMay: (w) => w !== 'maker' }), ['price', 'draft', 'brand', 'page']); // another store needs products.bulk
+  assert.deepEqual(opts({ priced: true, live: true }), ['price', 'draft', 'category', 'stock', 'brand', 'maker', 'page']);
+  assert.deepEqual(opts({ priced: false, live: false }), ['publish', 'category', 'stock', 'brand', 'maker', 'page']); // a Variable or no price: its page (the variations' prices)
+  assert.deepEqual(opts({ priced: true, live: true }, { productMay: (w) => w !== 'maker' }), ['price', 'draft', 'category', 'stock', 'brand', 'page']); // another store needs products.bulk
   const s = F.create('productEdit', { q: 'Cushion', want: { what: 'price' } }); assert.equal(s.q, 'Cushion'); assert.deepEqual(s.want, { what: 'price' });
   const cushion = { id: 9001, name: 'Cushion', sku: 'X', priced: true, live: true };
-  F.answer(s, 'product', cushion); assert.equal(F.current(s).key, 'what');
-  F.answer(s, 'what', 'brand'); assert.deepEqual(F.openSpec(s), { productEdit: { product: cushion, what: 'brand' } });
-  assert.equal(F.shown(s, F.FLOWS.productEdit.steps[1], {}), 'البراند');
-  F.back(s, 'product'); F.answer(s, 'product', { id: 9002, name: 'Curtain', sku: 'Y' }); assert.equal(F.current(s).key, 'what'); // its edits asked again
+  F.answer(s, 'product', { items: [cushion] }); assert.equal(F.current(s).key, 'what');
+  F.answer(s, 'what', 'brand'); assert.deepEqual(F.openSpec(s), { productEdit: { product: { items: [cushion] }, what: 'brand' } });
+  assert.equal(F.shown(s, F.FLOWS.productEdit.steps[1], {}), 'البراند'); assert.equal(F.shown(s, F.FLOWS.productEdit.steps[0], {}), 'Cushion · X');
+  F.back(s, 'product'); assert.deepEqual(s.picked, [cushion]); // «غيّر»: the picked ones stay, to add or take off
+  F.answer(s, 'product', { items: [{ id: 9002, name: 'Curtain', sku: 'Y' }] }); assert.equal(F.current(s).key, 'what'); // its edits asked again
 });
+// Safwat 29 Nov — «ممكن اضيف اكتر من منتج … و يبقي فيه امكانية اني ارفع شيت»: several products = the bulk bar's edits (no «باقي البيانات» — one
+// product's page); a sheet goes straight to its review
+test('several products: the bulk edits (publish and draft for a mixed list, by products.bulk), no page; a sheet skips «التعديل» to its review', () => {
+  const opts = (items, L) => F.FLOWS.productEdit.steps[1].options({ product: { items } }, L || {}).map(([v]) => v);
+  const a = { id: 1, name: 'A', sku: 'A1', priced: true, live: true }; const b = { id: 2, name: 'B', sku: 'B1', priced: true, live: false };
+  assert.deepEqual(opts([a, b]), ['price', 'publish', 'draft', 'category', 'stock', 'brand', 'maker']);
+  assert.deepEqual(opts([a, Object.assign({}, b, { priced: false })]), ['publish', 'draft', 'category', 'stock', 'brand', 'maker']); // one with no price: no price for all
+  const seen = []; opts([a, b], { productMay: (w, n) => { seen.push(n); return true; } }); assert.ok(seen.every((n) => n === 2)); // the count goes to the rights (bulk)
+  const s = F.create('productEdit', {}); F.answer(s, 'product', { items: [a, b] });
+  assert.equal(F.shown(s, F.FLOWS.productEdit.steps[0], {}), '2 منتجات: A، B');
+  F.answer(s, 'what', 'publish'); assert.deepEqual(F.openSpec(s).productEdit.what, 'publish');
+  const t = F.create('productEdit', {}); const plan = { items: [{ id: 1, sku: 'A1', name: 'A', change: { sale_price: '90' } }], missing: [], bad: [] };
+  F.answer(t, 'product', { items: [{ id: 1, name: 'A', sku: 'A1' }], sheet: { kind: 'prices', label: 'الأسعار', file: 'p.xlsx', plan } });
+  assert.equal(F.current(t), null); // no «التعديل» for a sheet
+  assert.deepEqual(F.openSpec(t).productEdit.what, 'sheet'); assert.equal(F.openSpec(t).productEdit.product.sheet.plan, plan);
+  assert.equal(F.shown(t, F.FLOWS.productEdit.steps[0], {}), 'شيت «الأسعار» — 1 منتج');
+});
+
 
 // part 2b (agent-chat-flows decision 5, Safwat 28 Nov — «كمل الباقي»): a maker's data, part by part — his file's own «تعديل» popup
 test('a maker\'s data: the part said is picked, the rest of the words his name; not a read, not his money, not an order or a product', () => {

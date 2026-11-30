@@ -2762,6 +2762,26 @@ Deno.test('the orders archive (0182): a person\'s order action on an archived or
   assertEquals([ok.res.status, ok.body.error], [409, 'only_in_sub'], 'not archived: the action\'s own rules answer');
 });
 
+Deno.test('the orders archive (0182) — the security review of 30 Nov: the guard reads the ids with the action\'s own parsers (a pickup\'s typed Arabic digits / «IB-») and fails closed (a read that fails → 503, nothing on the site; only a project before 0182 has no archive)', async () => {
+  const seed = lineSeed();
+  const arch = { ...seed, orders: seed.orders.map((o: any) => (o.id === 3001 ? { ...o, archived_at: '2026-11-30T10:00:00Z' } : o)) };
+  const a = setup({ seed: arch, env: PUSH_ON });
+  const pk = await call(a.deps, { action: 'bosta_pickup', location: 'L1', date: '2026-12-01', slot: '10:00 to 13:00', orders: 'IB-٣٠٠١' }, { jwt: 'jwt-ops' });
+  assertEquals([pk.res.status, pk.body.error, pk.body.ids], [409, 'archived', [3001]], 'bosta.js orderIdsOf reads ٣٠٠١ as 3001 — so does the guard');
+  const bs = await call(a.deps, { action: 'bosta_send', ids: ['3001'] }, { jwt: 'jwt-ops' });
+  assertEquals([bs.res.status, bs.body.error], [409, 'archived']);
+  assertEquals(a.woo.calls.length, 0);
+  // the archive cannot be read → refused (fail closed), nothing on the site
+  const down = setup({ seed: arch, env: PUSH_ON, fail: (c: any) => (c.table === 'orders' && c.op === 'select' && c.columns === 'id' ? { code: 'XX000', message: 'down' } as any : null) });
+  const r = await call(down.deps, { action: 'line_trash', order_id: 3001, item_id: 30010, reason: 'العميل لغى المنتج' }, { jwt: 'jwt-ops' });
+  assertEquals([r.res.status, r.body.error], [503, 'archive_check']);
+  assertEquals(down.woo.calls.length, 0);
+  // a project before 0182 (no archived_at — 42703) has nothing in the archive: the action's own rules answer
+  const old = setup({ seed: lineSeed(), env: PUSH_ON, fail: (c: any) => (c.table === 'orders' && c.op === 'select' && c.columns === 'id' ? { code: '42703', message: 'column orders.archived_at does not exist' } as any : null) });
+  const o = await call(old.deps, { action: 'line_trash', order_id: 3001, item_id: 30020, reason: 'العميل لغى المنتج' }, { jwt: 'jwt-ops' });
+  assertEquals([o.res.status, o.body.error], [409, 'only_in_sub']);
+});
+
 Deno.test('line_trash: the line off the maker\'s sub-order (found by product) and nothing else on the site — the parent is never written (Dokan PR #3454); flagged here (removed + dropped_at), the hub hold released; an unclear sub-order line → 409 sub_line and nothing written', async () => {
   const puts: any[] = [];
   const routes = { 'GET wc/v3/orders/3002': { body: subOrder3002 }, 'PUT wc/v3/orders/3002': (c: any) => { puts.push(['sub', c.body]); return { body: { ...subOrder3002, line_items: [subOrder3002.line_items[1]] } }; } };

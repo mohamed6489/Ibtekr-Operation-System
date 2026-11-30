@@ -275,6 +275,8 @@
   const byOrder = (id) => archivedOf([id]);
   const byItem = (itemId) => { const oid = orderOfItem(itemId); return oid == null ? [] : archivedOf([oid]); };
   const byList = (ids) => archivedOf(Array.isArray(ids) ? ids : []);
+  // bosta_pickup's typed order numbers, read like the server reads them (_shared/bosta.js orderIdsOf: Arabic digits, «IB-», 3–12 digits)
+  const pickupIds = (inp) => { const v = inp && inp.orders; const t = Array.isArray(v) ? v.join(' ') : String(v == null ? '' : v); return t.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d{3,12}/g) || []; };
   const guarded = (fn, idsOf) => function (...a) { const hit = idsOf(...a); return hit.length ? Promise.resolve(Object.assign(fail('archived'), { ids: hit })) : fn(...a); };
 
   // ---------- writes ----------
@@ -889,7 +891,7 @@
   function clear() { gen += 1; unsubscribe(); cancelNotify(); thumbCache.clear(); orders = null; archOn = false; archCount = null; archSt = 'idle'; archBusy = null; custom = new Map(); customOk = false; seenO.clear(); seenI.clear(); vendorRows = []; leads = new Map(); leadAsked.clear(); images = {}; links = {}; zones = null; states = new Map(); statuses = []; names = []; asked.clear(); busy.clear(); setState('idle'); }
   window.IBOrders = { load, data, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder),
     deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
-    bostaPickup: guarded(bostaPickup, (inp) => byList(String((inp && inp.orders) || '').match(/\d+/g) || [])), bostaPickups, bostaZones, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
+    bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickups, bostaZones, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
     setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch,
     makerHistory, reasonOf, thumbs, imageOf, archive, loadArchive, archiveCount: () => archCount, archiveState: () => (archOn ? archSt : 'idle'), isArchived: (id) => byOrder(id).length > 0, ARCHIVABLE };
   window.IBOrdersStore = window.IBOrders; // the name block 29's write hooks call

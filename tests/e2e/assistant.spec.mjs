@@ -423,7 +423,7 @@ test('plan_categories: the tree under a category of the site; a member without �
   await expect(M).toBeHidden();
   expect(mock.categoriesCreated.map((c) => [c.name_en, c.parent])).toEqual([['Wall Art', 15], ['Canvas', 9504]]);
   // accounts: no products.add — the link says so and nothing opens
-  await page.evaluate(() => window.IBAuth.signOut());
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => window.IBAuth.signOut())]); // the sign-out reloads the page (28: SIGNED_OUT → location.reload()): wait for that load, or the next step races the reload
   await expect(page.locator('#login')).toBeVisible();
   await page.fill('#lg-id', 'accounts.dev@ibtekr.local'); await page.fill('#lg-pw', DEV_PW);
   await page.getByRole('button', { name: 'دخول', exact: true }).click();

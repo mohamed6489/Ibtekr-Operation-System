@@ -1263,7 +1263,7 @@
     for (const f of failed) aiSay(f);
   }
   function aiBusy(b) { ai.busy = b; if (aiInput) aiInput.disabled = b; if (aiSendBtn) aiSendBtn.hidden = b; if (aiStopBtn) aiStopBtn.hidden = !b; if (!b && aiInput && aiPanel && !aiPanel.hidden) aiInput.focus(); }
-  function aiModeNote() { if (aiNoteEl) aiNoteEl.textContent = 'السيستم بيرد من بياناته الأول — المخ الخارجي بموافقتك بس، وبياخد رسالتك من غير بيانات الشركة إلا اللي توافق عليه. أي تسجيل بيطلب تأكيدك الأول.'; }
+  function aiModeNote() { if (aiNoteEl) aiNoteEl.textContent = 'السيستم بيرد من بياناته الأول — ولو محتاج مخ خارجي بيستخدمه على طول وتحت الرد بيقولك: بياخد رسالتك والبيانات اللي محتاجها بس، من غير التليفونات والعناوين والحسابات البنكية والمرتبات. أي تسجيل بيطلب تأكيدك الأول.'; }
   const aiContext = () => ({ page: state.page, tab: state.page === 'accounts' ? state.tab : '', period: state.page === 'accounts' ? { from: state.range.from, to: state.range.to } : null });
   // ---- the system's read-outs (the owner 22 Nov — «لو طلبت حساب مبتكر منتج او موظف او تقرير معين»): js/pages/system-read.js reads
   // and words them; here are the hands it reads with — the same rows «حسابات المبتكرين», the accounts and the reports show.
@@ -1282,10 +1282,9 @@
     const at = ai.msgs.length; aiExec(got); const out = ai.msgs.splice(at); aiDraw(); const m = out.find((x) => x.forms && x.forms.length);
     return m ? { text: m.text, forms: m.forms.map((f) => f.input).filter((f) => f && f.form) } : null;
   };
-  // the owner 22 Nov («اي مخ خارجي … من غير ما يكون عندوا كل معلومات الشركة الا لو انا وافقت بعد ما الايجنت بتاعي يطلب مني»): the outside
-  // model gets the message only — `share` = the data kinds the member approved for this request (none at first). When the
-  // server answers `need`, the assistant asks about those kinds (aiNeedPick): «وافق المرة دي» sends the same message again
-  // with them, «ارفض» sends nothing more. Under the answer: what was sent.
+  // the owner 22 Nov: the outside model gets the message only at first — `share` = the data kinds for this request (none at first);
+  // when the server answers `need`, the same message goes again with them — decision 16 (Safwat 30 Nov, «من غير أي سؤال خالص»): at
+  // once, no card (it was «وافق المرة دي» / «ارفض»). Under the answer: what was sent.
   async function aiChat(text, brain, share, again) {
     const kinds = window.IBBrainShare ? window.IBBrainShare.clean(share) : [];
     if (!again) { ai.turns.push({ role: 'user', text }); ai.turns = ai.turns.slice(-12); }
@@ -1304,10 +1303,13 @@
       aiBusy(false); return;
     }
     aiServer = true; aiModeNote();
-    // it needs the system's data to go on: nothing was read — the assistant asks, kind by kind
+    // it needs the system's data to go on: nothing was read yet — decision 16 («من غير أي سؤال خالص»): the same message again at once with
+    // those kinds (the server's own list); kinds it already had, or a third ask (`again` = the sends so far), = it cannot answer
     if (r.result !== 'refused' && r.need && r.need.length && window.IBBrainShare) {
-      m.sys = true; m.via = ''; m.text = 'عشان يكمّل، ' + (via ? via.name : 'المخ الخارجي') + ' محتاج يشوف البيانات دي من السيستم. أوافق؟';
-      m.need = { text, brain: brain || '', name: via ? via.name : '', kinds: kinds.concat(r.need), ask: r.need.slice(), done: '' }; aiBusy(false); aiDraw(); return;
+      const more = window.IBBrainShare.clean(r.need).filter((k) => !kinds.includes(k));
+      ai.msgs = ai.msgs.filter((x) => x !== m); aiBusy(false);
+      if (more.length && (Number(again) || 0) < 2) return aiChat(text, brain, kinds.concat(more), (Number(again) || 0) + 1);
+      ai.turns.pop(); aiSay('ماقدرتش أجاوب على ده — جرّب تسأل بطريقة تانية.'); return;
     }
     m.shared = r.shared || []; m.sent = true;
     m.text = r.result === 'refused' ? 'مش هقدر أرد على ده.' : (r.text || (r.actions.length ? 'تمام.' : 'مفيش رد.'));
@@ -1381,9 +1383,9 @@
   }
   // the owner 22 Nov («المساعدين … ذكائهم في السيستم مش بيستخدموا مخ خارجي» · «يقولي مش فاهم و هستخدم تدخل خارجي و انا اوافق او ارفض» ·
   // «لو مركب اكتر من مخ ممكن يخيرني مثلا شات جي بي او كلود»): a message goes to the system's own engine first (IBBrain — no model, no
-  // spend); what it understands is done here and marked «من السيستم». What it does not is asked about: a button per linked company
-  // («موافق» when there is one) and «لا» — no outside model is called before the member's click on that message. An answer to the
-  // outside model's own question (its buttons / its popup) goes back to it: the same request going on.
+  // spend); what it understands is done here and marked «من السيستم». What it does not goes to the outside AI at once — no card asking
+  // first (system-brain decision 16, Safwat 30 Nov), and the answer says the company and what it read. An answer to the outside
+  // model's own question (its buttons / its popup) goes back to it: the same request going on.
   function aiRun(text, o) {
     const t = text.trim(); if (!t || ai.busy) return;
     for (const m of ai.msgs) if (m.flow && m.flow.phase !== 'opened') m.flowOff = true; // a new message ends the steps not finished
@@ -1424,19 +1426,9 @@
     const S0 = window.IBSettings; if (S0 && S0.brainsReady && !S0.brainsReady()) { aiDraw(); await S0.loadBrains(); } // the linked companies are read the first time they are needed (the member's message shows meanwhile)
     const brains = aiBrains();
     if (!brains.length) { ai.msgs.push({ role: 'ai', sys: true, text: 'مش فاهم الطلب ده من السيستم، ومفيش مخ خارجي مربوط أسأله. جرّب صيغة من دي:', tries: true }); aiDraw(); return; }
-    ai.msgs.push({ role: 'ai', sys: true, text: brains.length > 1 ? 'مش فاهم الطلب ده من السيستم. أستخدم مخ خارجي؟ اختار أنهي واحد:' : 'مش فاهم الطلب ده من السيستم. أستخدم مخ خارجي (' + brains[0].name + ')؟', consent: { text: t, brains, done: '' } }); aiDraw();
-  }
-  function aiConsentPick(m, brain) {
-    if (m.consent.done || ai.busy) return;
-    if (!brain) { m.consent.done = 'no'; ai.msgs.push({ role: 'ai', sys: true, text: 'تمام، ما استخدمتش مخ خارجي. جرّب صيغة من دي:', tries: true }); aiDraw(); return; }
-    ai.turns = []; // a new request starts clean: an earlier answer (with what was shared for it) is not passed on
-    m.consent.done = brain.name; aiChat(m.consent.text, brain.id, []);
-  }
-  // the member's answer on the data card: approved = the same message again with those kinds, this once; refused = nothing more is sent
-  function aiNeedPick(m, ok) {
-    if (m.need.done || ai.busy) return;
-    if (!ok) { m.need.done = 'no'; ai.turns.pop(); ai.msgs.push({ role: 'ai', sys: true, text: 'تمام، مااتبعتش أي بيانات' + (m.need.name ? ' لـ ' + m.need.name : '') + '. من غيرها مش هيقدر يجاوب على ده — جرّب صيغة من دي يرد عليها السيستم نفسه:', tries: true }); aiDraw(); return; }
-    m.need.done = 'yes'; aiChat(m.need.text, m.need.brain, m.need.kinds, true);
+    // system-brain decision 16 (Safwat 30 Nov — «متبقاش اوبشن اني اقول اه او لا»): no «أستخدم مخ خارجي؟» card — the header assistant's outside
+    // AI answers at once (a new request starts clean: an earlier answer is not passed on); under the answer, what it read
+    ai.turns = []; aiChat(t, brains[0].id, []);
   }
   // the fixed commands (commands.js) — the fallback without the AI
   function aiLocal(t) {
@@ -1481,13 +1473,6 @@
             ai.msgs.push({ role: 'user', text: RQx.summary(p) }); ai.msgs.push(aiRequestMsg(FH.requestRun(p))); aiDraw(); } }) }))); }
       if (m.flow && window.IBChatFlowHost) kids.push(m.flowOff ? h('p', { class: 'ai-done t-small', 'data-ai-flow-off': '' }, 'الخطوات دي اتلغت.')
         : window.IBChatFlowHost.card(m.flow, { redraw: aiDraw, cancel: () => { m.flowOff = true; aiDraw(); } }));
-      if (m.consent) kids.push(m.consent.done ? h('p', { class: 'ai-done t-small' }, m.consent.done === 'no' ? 'ما استخدمتش مخ خارجي.' : ['اتبعت لـ ', h('bdi', null, m.consent.done), '.']) : h('div', { class: 'ai-actions ai-consent', 'data-ai-consent': '' },
-        m.consent.brains.map((b) => Button({ type: 'primary', size: 'sm', label: m.consent.brains.length > 1 ? b.name : 'أيوه، استخدمه', attrs: Object.assign({ 'data-ai-brain': b.id }, m.consent.brains.length > 1 ? { 'data-i18n-off': '' } : {}), onClick: () => aiConsentPick(m, b) })),
-        Button({ size: 'sm', label: 'لا', attrs: { 'data-ai-brain': '' }, onClick: () => aiConsentPick(m, null) })));
-      if (m.need && window.IBBrainShare) { const BS = window.IBBrainShare;
-        kids.push(h('ul', { class: 'ai-need', 'data-ai-need': m.need.ask.join(' ') }, m.need.ask.map((k) => h('li', { 'data-ai-need-kind': k }, h('b', null, BS.KINDS[k].label), h('span', null, BS.KINDS[k].has), h('small', null, BS.KINDS[k].not)))));
-        kids.push(m.need.done ? h('p', { class: 'ai-done t-small' }, m.need.done === 'no' ? 'مااتبعتش بيانات.' : 'وافقت المرة دي.') : h('div', { class: 'ai-actions ai-consent', 'data-ai-share': '' },
-          Button({ type: 'primary', size: 'sm', label: 'وافق المرة دي', attrs: { 'data-ai-share-ok': '' }, onClick: () => aiNeedPick(m, true) }), Button({ size: 'sm', label: 'ارفض', attrs: { 'data-ai-share-no': '' }, onClick: () => aiNeedPick(m, false) }))); }
       // what left the system for this answer: the message alone, or the message and the kinds approved
       if (m.sent && m.via && !m.live && window.IBBrainShare) kids.push(h('p', { class: 'ai-shared t-small', 'data-ai-shared': (m.shared || []).join(' ') }, Icon('lock', 'sm'), h('span', null, m.shared && m.shared.length ? 'اتبعتله: رسالتك + ' + window.IBBrainShare.names(m.shared) : 'اتبعتله: رسالتك بس — من غير بيانات من السيستم')));
       if (m.tries) kids.push(h('div', { class: 'ai-actions ai-tries' }, (window.IBBrain ? window.IBBrain.EXAMPLES : AI_EXAMPLES).map((x) => h('span', { class: 'chip' }, x))));
@@ -1618,7 +1603,7 @@
       aiList,
       h('div', { class: 'ai-chips' }, AI_EXAMPLES.map((x) => Button({ size: 'sm', label: x, onClick: () => aiRun(x) }))),
       form,
-      (aiNoteEl = h('p', { class: 'ai-note t-small' }, 'السيستم بيرد من بياناته الأول — المخ الخارجي بموافقتك بس. أي تسجيل بيطلب تأكيدك الأول.')));
+      (aiNoteEl = h('p', { class: 'ai-note t-small' }, 'السيستم بيرد من بياناته الأول — ولو محتاج مخ خارجي بيستخدمه وتحت الرد بيقولك. أي تسجيل بيطلب تأكيدك الأول.')));
     aiPanel.hidden = true;
     aiPanel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); aiToggle(false); } });
     return aiPanel;

@@ -1986,7 +1986,8 @@
     if (A.state && A.state() !== 'ready') { if (A.state() === 'idle' && A.load) A.load(); return null; }
     const ids = new Set(A.withdrawals().filter((w) => w.status === 'pending').map((w) => w.vendorId)); const all = Vs && Vs.store && Vs.store.all ? Vs.store.all() : [];
     return all.filter((v) => ids.has(v.id)).map((v) => v.name).sort((x, y) => x.localeCompare(y, 'ar')); };
-  const productMay = (w) => (w === 'maker' ? permOf('products.bulk') === 'F' && !singleOn() : permOf('products.edit') === 'F');
+  // several products (Safwat 29 Nov) = the products page's bulk bar: products.bulk F; one = its row menu: products.edit F (the maker = bulk always)
+  const productMay = (w, n) => (w === 'maker' ? permOf('products.bulk') === 'F' && !singleOn() : (n || 1) > 1 || w === 'category' || w === 'stock' ? permOf('products.bulk') === 'F' : permOf('products.edit') === 'F');
   function flowLists() {
     const S = window.IBSettings; const D = window.IbtekrDomain; const T = window.IbtekrTickets; const F = window.IBChatFlow;
     const lab = (kind, v) => (S && S.statusLabel ? S.statusLabel(kind, v) || v : v);
@@ -2028,7 +2029,10 @@
         const N = window.IBChatFlow.norm; const n = N(q); const sk = String(q).trim().toLowerCase(); // a record: its English name and its Arabic one (the mirror's two languages)
         // live / priced: what its edit offers (the bulk price popup takes a simple product with a price and a maker — else its page)
         return PR.list().filter((p) => N(p.nameEn).includes(n) || N(p.nameAr).includes(n) || (sk && String(p.sku || '').toLowerCase().includes(sk))).slice(0, 8)
-          .map((p) => ({ id: p.id, name: p.nameEn || p.nameAr || p.sku, sku: p.sku || '', type: p.type || '', live: p.wooStatus === 'publish', priced: p.type !== 'Variable' && !!p.sale && p.vendorId != null })); } };
+          .map((p) => ({ id: p.id, name: p.nameEn || p.nameAr || p.sku, sku: p.sku || '', img: p.img || '', type: p.type || '', live: p.wooStatus === 'publish', priced: p.type !== 'Variable' && !!p.sale && p.vendorId != null })); },
+      // «ارفع شيت» (IBProductSheet): every product record and the categories the sheet's rows are matched to — null while they load
+      productRecords: () => { const PR = window.IBProducts; if (!PR || !PR.list) return null; if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; } return PR.list(); },
+      productCats: () => { const PR = window.IBProducts; return PR && PR.categories ? PR.categories() : []; } };
   }
   // what the words are read against: the expense kinds, and for the admin the roles' and the members' names (a role or a member said —
   // «عدّل صلاحيات دور العمليات», «غيّر دور أحمد» — 2026-11-29-settings-chat.md)
@@ -2119,13 +2123,20 @@
         const rec = PR && PR.list ? PR.list().find((x) => String(x.id) === String(spec.trash.id)) : null;
         if (!P || !P.api || !P.api.toTrash || !rec) return 'المنتج ده مش ظاهر عندي دلوقتي — دوّر عليه تاني'; P.api.toTrash([rec]); return ''; }
       // one product's edit: the products page's own popup for it (its confirmation / «انقل» / «حفظ» is the member's), or its page by a link
+      // the products' edit (one or several — Safwat 29 Nov): the products page's own popup for them (its confirmation / «انقل» / «حفظ» is the
+      // member's), one product's page by a link, or a sheet's review (IBProductSheet — «طبّق» writes)
       if (spec.productEdit) { const P = window.IBPages && window.IBPages.all ? window.IBPages.all().products : null; const PR = window.IBProducts; const x = spec.productEdit;
-        const rec = PR && PR.list ? PR.list().find((r) => String(r.id) === String(x.product && x.product.id)) : null; const api = P && P.api;
-        if (!api || !rec) return 'المنتج ده مش ظاهر عندي دلوقتي — دوّر عليه تاني';
-        if (x.what !== 'page' && !productMay(x.what === 'publish' || x.what === 'draft' ? 'status' : x.what)) return 'التعديل ده مش من صلاحياتك';
-        const fn = { price: api.bulkPrice, publish: api.publish, draft: api.toDraft, brand: api.moveBrand, maker: api.moveVendor }[x.what];
-        if (fn) { fn([rec]); return ''; }
-        if (x.what === 'page') { pagePopup({ title: '«' + (rec.nameEn || rec.nameAr || rec.sku) + '» في المنتجات', text: 'الاسم والوصف والصور والأقسام وأسعار التركيبات بتتعدّل من صفحة المنتج — الشات هنا بيفضل زي ما هو وترجعله من «الذكاء الاصطناعي».', label: 'افتح صفحة المنتج', go: () => { location.hash = 'products-edit-' + rec.id; } }); return ''; } }
+        const want = x.product && Array.isArray(x.product.items) ? x.product.items : x.product ? [x.product] : [];
+        if (x.what === 'sheet') { const PS = window.IBProductSheet; const sh = x.product && x.product.sheet;
+          if (!PS || !sh || !sh.plan) return 'الشيت ده مابقاش عندي — ارفعه تاني'; if (!productMay('price', 2)) return 'التعديل بالشيت مش من صلاحياتك';
+          PS.review(sh.kind, sh.plan, { onDone: (r) => { if (r && r.ok) K.toast('اتحدّث ' + r.done + (r.done === 1 ? ' منتج' : ' منتجات') + ' على الموقع' + (r.failed.length ? ' — ' + r.failed.length + ' ماتحدّثوش' : ''), r.failed.length ? 'error' : 'success'); } }); return ''; }
+        const all = PR && PR.list ? PR.list() : []; const recs = want.map((p) => all.find((r) => String(r.id) === String(p.id))).filter(Boolean); const api = P && P.api;
+        if (!api || !recs.length || recs.length !== want.length) return want.length > 1 ? 'منتج من دول مش ظاهر عندي دلوقتي — دوّر عليهم تاني' : 'المنتج ده مش ظاهر عندي دلوقتي — دوّر عليه تاني';
+        if (x.what !== 'page' && !productMay(x.what === 'publish' || x.what === 'draft' ? 'status' : x.what, recs.length)) return 'التعديل ده مش من صلاحياتك';
+        const fn = { price: api.bulkPrice, publish: api.publish, draft: api.toDraft, brand: api.moveBrand, maker: api.moveVendor, category: api.changeCat, stock: api.bulkStock }[x.what];
+        if (fn) { fn(recs); return ''; }
+        const rec = recs[0];
+        if (x.what === 'page' && recs.length === 1) { pagePopup({ title: '«' + (rec.nameEn || rec.nameAr || rec.sku) + '» في المنتجات', text: 'الاسم والوصف والصور والأقسام وأسعار التركيبات بتتعدّل من صفحة المنتج — الشات هنا بيفضل زي ما هو وترجعله من «الذكاء الاصطناعي».', label: 'افتح صفحة المنتج', go: () => { location.hash = 'products-edit-' + rec.id; } }); return ''; } }
     } catch (e) { return (e && e.message) || 'ماقدرتش أفتحه'; }
     return 'ماقدرتش أفتحه';
   }

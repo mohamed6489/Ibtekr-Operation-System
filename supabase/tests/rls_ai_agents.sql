@@ -15,6 +15,8 @@ insert into public.profiles (id, name, email, phone, role_id, status) values
   ('00000000-0000-4000-8000-0000000120a1', 'أدمن المساعدين', 'ag-adm.dev@ibtekr.local', '01000120a01', 'admin', 'active'),
   ('00000000-0000-4000-8000-0000000120a2', 'حسابات المساعدين', 'ag-acc.dev@ibtekr.local', '01000120a02', 'accounts', 'active'),
   ('00000000-0000-4000-8000-0000000120a3', 'عمليات المساعدين', 'ag-ops.dev@ibtekr.local', '01000120a03', 'ops', 'active');
+-- 0185: an assistant works with its team's manager by default — the two members are their teams' managers here
+update public.profiles set level = 'manager' where id in ('00000000-0000-4000-8000-0000000120a2', '00000000-0000-4000-8000-0000000120a3');
 
 -- the accountant's chat (the accounts member's) and a buyer's chat of the same member (made by the server)
 insert into public.mkt_agent_chats (id, member_id, agent, title) values

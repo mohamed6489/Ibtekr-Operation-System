@@ -34,7 +34,11 @@ let mock = null; let pageErrors = [];
 async function start(page, extra = {}) {
   test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the calls it recorded)');
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
-  mock = await installSupabaseMock(page, { mktAdObjects: OBJECTS, mktAdStats: STATS, mktSuggestions: SUGG, tickets: TICKETS, ...extra });
+  // 0185 («صلاحية الطلبات الذكية»): an assistant works with its team's manager by default — these specs are about the chats, so the
+  // marketing assistants and «التشغيل الذكي» are opened to ops' employees and the accountant to the accounts' (the access itself: ai-access.spec.mjs)
+  const OPS_E = { ops: ['employee'] };
+  mock = await installSupabaseMock(page, { mktAdObjects: OBJECTS, mktAdStats: STATS, mktSuggestions: SUGG, tickets: TICKETS,
+    mktAiAccess: { buyer: OPS_E, designer: OPS_E, dev: OPS_E, stock: OPS_E, accountant: { accounts: ['employee'] } }, ...extra });
   // the owner 22 Nov: an assistant's chat answers from the system first, and what it does not take waits for the member's «أيوه» on an outside
   // company — these specs are about the outside model's answers, so Claude is linked and the card is answered as soon as it shows
   mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); await page.addLocatorHandler(page.locator('[data-mk-consent] [data-mk-brain="claude"]'), async (b) => { await b.click(); });
@@ -300,6 +304,7 @@ test('the chat (0084): the question and the answer in the thread (ai-content age
   await page.evaluate(() => { location.hash = 'marketing-overview'; });
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#dashboard');
   // 0120: «الذكاء الاصطناعي» opens for them — their own assistants only (by each one's page), never the three of marketing
+  // (0185: the accountant is opened to the accounts' employees in start; the marketing three to ops' only)
   await page.locator('.sidebar .nav-item[data-page="ai"]').click();
   await expect(page.locator('#pg-ai [role=tab]', { hasText: 'المحاسب الذكي' })).toBeVisible();
   await expect(page.locator('#pg-ai [role=tab]', { hasText: 'الميديا باير' })).toHaveCount(0);
@@ -777,6 +782,7 @@ test('comment 71 — a member who does not see the accounts gets no subscription
   await start(page);
   mock.acc.acc_expenses.push(...SUBS());
   mock.profiles.find((p) => p.id === OPS_ID).role_id = 'developer'; // 0081: the viewer's permissions + marketing — no accounts
+  mock.mkt.aiAgents.find((a) => a.id === 'dev').access = { developer: ['employee'] }; // 0185: the developer opened to its team's employees here
   await openAi(page, OPS, 'المبرمج');
   await expect(pg(page).locator('.mk-dv-subs')).toContainText('محتاجة صلاحية الحسابات');
   await expect(pg(page).locator('.mk-dv-subs [data-dv-sub]')).toHaveCount(0);

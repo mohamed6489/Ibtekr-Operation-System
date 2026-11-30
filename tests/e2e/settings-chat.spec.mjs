@@ -141,6 +141,7 @@ test('another assistant: the settings are the developer\'s — «روح للمب
 });
 
 test('not the admin: the developer says «مش من صلاحياتك»; another assistant offers the admin team\'s request', async ({ page }) => {
+  mock.mkt.aiAgents.find((a) => a.id === 'stock').access = { ops: ['employee'] }; // 0185: «التشغيل الذكي» opened to ops' employees here
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');
   await send(page, 'اربط يوتيوب');
   await expect(lastAns(page)).toContainText('«ربط منصة» مش من صلاحياتك'); await expect(pg(page).locator('[data-cf]')).toHaveCount(0);

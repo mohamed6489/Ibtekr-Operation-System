@@ -160,6 +160,7 @@
     [/^mkt\.ai\.|^mkt\.agent\.|^assistant\./, 'text', 'مساعد رد أو كتب'], [/^mkt\.ads\.|^mkt\.buyer\./, 'ads', 'أرقام أو قرار إعلانات'],
     [/^mkt\.trends\.free/, 'trends', 'تريندات اتقرت من المصادر المجانية'], [/^mkt\.post\./, 'meta', 'بوست اتنشر أو اتجدول'], [/^cs\.channel|^cs\.send|^cs\.msg|^cs\.reply/, 'meta', 'رسالة لعميل'], [/^cs\./, 'meta', 'حركة في خدمة العملاء'],
     [/^share\.email|^hr\.member\.invite/, 'mail', 'إيميل اتبعت'], [/^settings\.integration/, 'core', 'ربط اتعدّل في الإعدادات'],
+    [/^ai\.agent\.access/, 'core', 'صلاحية مساعد اتغيّرت'], // 0185: «صلاحية الطلبات الذكية» — the roles × levels of an assistant
   ];
   const OUT = /اتبعت|اتنشر|اتولّد|بيتعمل|مساعد رد|اتكتب|على الموقع|بوسطة|طلب سحب|رسالة لعميل/;
   function eventOf(action) {

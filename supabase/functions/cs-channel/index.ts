@@ -93,8 +93,8 @@ class GraphError extends Error { constructor(public code: string, public status:
 type Page = { id: string; name: string; token: string; ig: { id: string; username: string | null } | null };
 type Secret = { page?: Page | null; candidates?: Page[]; linked_by?: string; linked_at?: string };
 
-async function graph(deps: Deps, method: 'GET' | 'POST' | 'DELETE', url: string, opts: { token?: string | null; body?: Json; form?: Record<string, string> } = {}): Promise<Json> {
-  const f = deps.fetch ?? fetch; const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), GRAPH_MS);
+async function graph(deps: Deps, method: 'GET' | 'POST' | 'DELETE', url: string, opts: { token?: string | null; body?: Json; form?: Record<string, string>; timeoutMs?: number } = {}): Promise<Json> {
+  const f = deps.fetch ?? fetch; const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? GRAPH_MS);
   const headers: Record<string, string> = { accept: 'application/json' };
   if (opts.token) headers.authorization = 'Bearer ' + opts.token;
   let body: string | undefined;
@@ -478,21 +478,33 @@ async function syncAllowed(deps: Deps, secret: string) {
 
 // ---------------------------------------------------------------- the Instagram DMs pull (cron every minute — 0181)
 // 30 Nov (Safwat — «هل محادثات انستجرام شغالة ؟», then «الاتنين مع بعض» and «آخر 30 يوم»; docs/superpowers/plans/2026-11-30-ig-dms-pull.md):
-// Meta sends no Instagram DM webhook to the app in Development, so the page's Instagram conversations are read here:
-//   * every minute the conversations updated since the last run (DM_OVERLAP_MS before it), DM_PAGES_MINUTE pages of 25; the first run
-//     (and the run after one that stopped short) the last 30 days, DM_PAGES pages — the latest 200 conversations;
-//   * each conversation's latest 20 messages (Meta's own limit) through onMessage — the latest conversations first, each one's
+// Meta sends no Instagram DM webhook to the app in Development, so the page's Instagram conversations are read here, a page of ten
+// (graphPath.igDms) at a time — Meta answers its Instagram conversations slowly (25 with their messages took it past 15 s live):
+//   * a scan reads the list from its newest page down to `since` — the cursor (DM_OVERLAP_MS before it), the first time the last
+//     30 days — one page a run, its next page kept in the state (`scan.next`, the list's own cursor — never a token) for the next
+//     minute, DM_SCAN_PAGES pages at most (the latest 200 conversations); a minute with no scan going starts one at the newest page;
+//   * while a scan is past its first page, the newest page is read too when the scan's page came quickly (DM_HEAD_BEFORE_MS — a slow
+//     Meta leaves the run its time to write) — what came in since the scan started lands within the minute;
+//   * one run at a time: a run notes its start in the state (`run`) and clears it at its end, and a minute that finds one going
+//     (DM_RUN_MS) steps aside — a slow Meta can make a run outlast its minute, and two runs on the same page race on the same new
+//     customers (the loser's customer row would be left without its contact);
+//   * each conversation's latest 20 messages (Meta's own limit) through onMessage — the newest page's first, each conversation's
 //     messages oldest first; the ones already in the inbox (a webhook, an earlier run, our own send) skipped before any write;
-//     DM_CAP new ones a run and DM_BUDGET_MS of writing at most, the rest the next minute;
+//     DM_CAP new ones a run and DM_BUDGET_MS of the run at most — what is left keeps the scan where it is, read again next minute;
+//   * the scan done (down to `since`, the list's end or DM_SCAN_PAGES) → the cursor moves to the newest conversation it read;
 //   * the full fields, else the basic ones once Graph refuses one of them (#100) — remembered in the state (decision 6);
-//   * a cs_channel_events row «dm_pull» only when something came in or failed: counts and a code — never a text, a name or a person's id.
+//   * a cs_channel_events row «dm_pull» only when something came in or failed: counts, a code and the run's length — never a text,
+//     a name or a person's id.
 const DM_KEY = 'cs_ig_dms_sync';
-const DM_PAGES = 8;
-const DM_PAGES_MINUTE = 2;
+const DM_SCAN_PAGES = 20;
 const DM_OVERLAP_MS = 5 * 60_000;
 const DM_CAP = 200;
-const DM_BUDGET_MS = 60_000;  // well inside the cron's 120 s and the Edge Function's own limit (a new customer's profile is a Graph call)
-const MID_CHUNK = 25;         // an Instagram message id is ≈ 200 characters: 25 a «already in the inbox?» read keeps the url short
+const DM_READ_MS = 45_000;        // one read's wait (the cron waits 120 s)
+const DM_HEAD_BEFORE_MS = 25_000; // the newest page is read too when the run is still this young
+const DM_BUDGET_MS = 90_000;      // writing stops here; the rest the next minute
+const DM_RUN_MS = 150_000;        // a run's start in the state this recent = it is still going (the function's own limit is 150 s)
+const MID_CHUNK = 25;             // an Instagram message id is ≈ 200 characters: 25 a «already in the inbox?» read keeps the url short
+type Scan = { next: string | null; since: number; started: number; newest: number; pages: number };
 async function knownMids(deps: Deps, ids: string[]): Promise<Set<string>> {
   const known = new Set<string>(); const list = [...new Set(ids)];
   for (let i = 0; i < list.length; i += MID_CHUNK) {
@@ -507,33 +519,58 @@ async function dmsPull(deps: Deps): Promise<Response> {
   if (!page) return json(200, { result: 'skipped', reason: 'not_linked' });
   if (!page.ig) return json(200, { result: 'skipped', reason: 'no_instagram' });
   const started = Date.now();
-  const s: Summary = {}; let readError: string | null = null; let writeError: string | null = null;
-  const nowMs = Date.parse(deps.now()); const windowMs = nowMs - PULL_WINDOW_MS;
+  const nowMs = Date.parse(deps.now());
   const { data: row } = await deps.db.from('sync_state').select('value').eq('key', DM_KEY).maybeSingle();
-  const state: Json = isObj(row) && isObj(row.value) ? row.value : {};
+  const state: Json = isObj(row) && isObj(row.value) ? { ...row.value } : {};
+  const ran = Date.parse(String(state.run ?? ''));
+  if (Number.isFinite(ran) && Math.abs(nowMs - ran) < DM_RUN_MS) return json(200, { result: 'skipped', reason: 'running' });
+  delete state.run;
+  const { error: ce } = await deps.db.from('sync_state').upsert({ key: DM_KEY, value: { ...state, run: deps.now() }, updated_at: deps.now() }, { onConflict: 'key' });
+  if (ce) console.error('sync_state: ' + (ce.code ?? 'upsert'));
+  try { return await dmsRun(deps, { ...page, ig: page.ig }, state, started, nowMs); }
+  catch (e) { // the run fell over: the state as it was, without its start, so the next minute runs
+    await deps.db.from('sync_state').upsert({ key: DM_KEY, value: state, updated_at: deps.now() }, { onConflict: 'key' });
+    throw e;
+  }
+}
+async function dmsRun(deps: Deps, page: Page & { ig: NonNullable<Page['ig']> }, state: Json, started: number, nowMs: number): Promise<Response> {
+  const s: Summary = {}; let scanError: string | null = null; let headError: string | null = null; let writeError: string | null = null;
+  const windowMs = nowMs - PULL_WINDOW_MS;
   const cursor = Date.parse(String(state.cursor ?? ''));
-  const wide = !Number.isFinite(cursor) || state.more === true;
-  const sinceMs = Number.isFinite(cursor) ? Math.max(windowMs, cursor - DM_OVERLAP_MS) : windowMs;
-  let full = state.basic !== true; let url: string | null = graphPath.igDms(page.id, full);
-  const events: Json[] = []; let newest = Number.isFinite(cursor) ? cursor : 0; let reached = false; let pages = 0; let convs = 0; let hidden = 0;
-  while (url && pages < (wide ? DM_PAGES : DM_PAGES_MINUTE)) {
-    let j: Json;
-    try { j = await graph(deps, 'GET', url, { token: page.token }); }
-    catch (e) {
-      const code = e instanceof GraphError ? e.code : 'error';
-      if (full && pages === 0 && code.startsWith('graph_100')) { full = false; url = graphPath.igDms(page.id, false); bump(s, 'basic_fields'); continue; } // decision 6
-      readError = code; bump(s, 'errors'); break;
+  const going: Scan | null = isObj(state.scan) && typeof state.scan.next === 'string' && Number.isFinite(state.scan.since) ? state.scan as Scan : null;
+  const scan: Scan = going ?? { next: null, since: Number.isFinite(cursor) ? Math.max(windowMs, cursor - DM_OVERLAP_MS) : windowMs, started: nowMs, newest: Number.isFinite(cursor) ? cursor : 0, pages: 0 };
+  let full = state.basic !== true;
+  // one page: our first page with the full fields (or the basic ones once Graph refuses one — #100, remembered), or a next page as Graph gave it
+  const read = async (url: string | null): Promise<{ j: Json | null; error: string | null }> => {
+    for (;;) {
+      try { return { j: await graph(deps, 'GET', url ?? graphPath.igDms(page.id, full), { token: page.token, timeoutMs: DM_READ_MS }), error: null }; }
+      catch (e) {
+        const code = e instanceof GraphError ? e.code : 'error';
+        if (full && url === null && code.startsWith('graph_100')) { full = false; bump(s, 'basic_fields'); continue; } // decision 6
+        bump(s, 'errors'); return { j: null, error: code };
+      }
     }
-    pages += 1;
-    const r = igDmEvents(j, page.ig, { sinceMs, windowMs, nowMs });
-    events.push(...r.events); convs += r.convs; hidden += r.hidden;
-    if (r.newest > newest) newest = r.newest;
-    if (r.reached) { reached = true; break; }
-    url = nextPageUrl(j);
-    if (!url) reached = true; // the list's end
+  };
+  let convs = 0; let hidden = 0;
+  // the scan's page
+  const sp = await read(scan.next);
+  scanError = sp.error;
+  let scanEvents: Json[] = []; let nextUrl: string | null = null; let reached = false; let pageNewest = 0;
+  if (sp.j) {
+    const r = igDmEvents(sp.j, page.ig, { sinceMs: scan.since, windowMs, nowMs });
+    scanEvents = r.events; convs += r.convs; hidden += r.hidden; pageNewest = r.newest;
+    nextUrl = nextPageUrl(sp.j);
+    reached = r.reached || !nextUrl || scan.pages + 1 >= DM_SCAN_PAGES;
+  }
+  // a scan past its first page: the newest page too, for what came in since the scan started
+  let headEvents: Json[] = []; let headNewest = 0;
+  if (sp.j && scan.next && Date.now() - started < DM_HEAD_BEFORE_MS) {
+    const hp = await read(null);
+    headError = hp.error;
+    if (hp.j) { const r = igDmEvents(hp.j, page.ig, { sinceMs: scan.started - DM_OVERLAP_MS, windowMs, nowMs }); headEvents = r.events; convs += r.convs; hidden += r.hidden; headNewest = r.newest; }
   }
   const seen = new Set<string>();
-  const list = events.filter((e) => (seen.has(e.mid) ? false : (seen.add(e.mid), true)));
+  const list = [...headEvents, ...scanEvents].filter((e) => (seen.has(e.mid) ? false : (seen.add(e.mid), true)));
   const known = await knownMids(deps, list.map((e) => e.mid));
   const fresh = list.filter((e) => !known.has(e.mid));
   let done = 0;
@@ -545,17 +582,20 @@ async function dmsPull(deps: Deps): Promise<Response> {
   const more = fresh.length - done;
   if (more > 0) s.more = more;
   if (hidden) s.hidden = hidden; // a person Graph does not name: never guessed (the App Review step)
-  // the cursor moves to the newest conversation read only when the run read down to the old cursor (or a wide read's last page)
-  // and wrote all it found; a run that stopped short reads wide again the next minute. A message that failed to write does not
-  // hold the cursor (its error is in the row below) — a broken message never stops the inbox
-  const whole = !readError && more === 0 && (reached || (wide && pages >= DM_PAGES));
-  const next: Json = { at: deps.now(), cursor: whole ? new Date(newest || nowMs).toISOString() : (state.cursor ?? null), more: !whole && !readError, basic: !full };
+  // the state: the scan moves on only when its page was read and all it brought was written (a message that failed to write does
+  // not hold it — its error is in the row below; a broken message never stops the inbox); done → the cursor
+  const newest = Math.max(scan.newest, pageNewest, headNewest);
+  let next: Json;
+  if (!sp.j || more > 0) next = { at: deps.now(), cursor: state.cursor ?? null, scan: going, basic: !full };
+  else if (reached) next = { at: deps.now(), cursor: new Date(newest || nowMs).toISOString(), scan: null, basic: !full };
+  else next = { at: deps.now(), cursor: state.cursor ?? null, scan: { ...scan, next: nextUrl, newest, pages: scan.pages + 1 }, basic: !full };
   const { error: se } = await deps.db.from('sync_state').upsert({ key: DM_KEY, value: next, updated_at: deps.now() }, { onConflict: 'key' });
   if (se) console.error('sync_state: ' + (se.code ?? 'upsert'));
-  const error = readError ?? writeError;
+  const error = scanError ?? headError ?? writeError;
   const got = ['messages', 'history', 'echoes'].some((k) => s[k]);
-  if (Object.keys(s).length) await logEvent(deps, { object: 'dm_pull', entry_id: page.ig.id, status: error ? 'error' : got ? 'ok' : 'ignored', error, summary: { ...s, convs, seen: list.length, pages, wide } });
-  return json(200, { result: 'ok', convs, seen: list.length, pages, wide, summary: s });
+  const scanning = isObj(next.scan);
+  if (Object.keys(s).length) await logEvent(deps, { object: 'dm_pull', entry_id: page.ig.id, status: error ? 'error' : got ? 'ok' : 'ignored', error, summary: { ...s, convs, seen: list.length, scan: scanning ? next.scan.pages : 0, ms: Date.now() - started } });
+  return json(200, { result: 'ok', convs, seen: list.length, scanning, summary: s });
 }
 
 // ---------------------------------------------------------------- the members' actions

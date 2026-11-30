@@ -13,12 +13,12 @@ export const WINDOW_MS = DAY; // Meta's customer-service window: free text withi
 
 // ---------------------------------------------------------------- the settings (settings «cs».auto over the defaults — decision 6)
 export const AFTER_HOURS_TEXT = 'شكرًا لرسالتك 🙏 مواعيد الرد من 9 ص لـ 10 م — هنرد عليك أول ما نفتح.';
-export const DEFAULTS = Object.freeze({ live: false, hours: { from: 9, to: 22 }, delayMin: 20, delayMax: 60, daily: { wa1: 250, wa2: 150 }, afterHoursText: AFTER_HOURS_TEXT, cart: { afterMin: 60 }, waLang: 'ar' });
+export const DEFAULTS = Object.freeze({ live: false, hours: { from: 9, to: 22 }, delayMin: 20, delayMax: 60, daily: { wa1: 250, wa2: 150, wa3: 100 }, afterHoursText: AFTER_HOURS_TEXT, cart: { afterMin: 60 }, waLang: 'ar' });
 export function settingsOf(raw) {
   const x = isObj(raw) ? raw : {}; const h = isObj(x.hours) ? x.hours : {}; const d = isObj(x.daily) ? x.daily : {}; const c = isObj(x.cart) ? x.cart : {};
   const from = num(h.from, 9, 0, 23); let to = num(h.to, 22, 0, 24); if (to === from) to = from + 24 > 24 ? 24 : 24;
   const delayMin = num(x.delayMin, 20, 20, 600); const delayMax = Math.max(delayMin, num(x.delayMax, 60, 20, 3600));
-  return { live: x.live === true, hours: { from, to }, delayMin, delayMax, daily: { wa1: num(d.wa1, 250, 1, 100000), wa2: num(d.wa2, 150, 1, 100000) },
+  return { live: x.live === true, hours: { from, to }, delayMin, delayMax, daily: { wa1: num(d.wa1, 250, 1, 100000), wa2: num(d.wa2, 150, 1, 100000), wa3: num(d.wa3, 100, 1, 100000) },
     afterHoursText: typeof x.afterHoursText === 'string' && x.afterHoursText.trim() ? x.afterHoursText.trim().slice(0, 1024) : AFTER_HOURS_TEXT,
     cart: { afterMin: num(c.afterMin, 60, 5, 10080) }, waLang: typeof x.waLang === 'string' && /^[a-z]{2}(_[A-Z]{2})?$/.test(x.waLang) ? x.waLang : 'ar' };
 }
@@ -121,7 +121,19 @@ export const subEvents = (subs, sinceIso) => (Array.isArray(subs) ? subs : []).f
 export const transferEvents = (ws, sinceIso) => (Array.isArray(ws) ? ws : []).filter((w) => isObj(w) && w.vendor_id && w.status === 'approved' && after(w.synced_at, sinceIso)).map((w) => ({ type: 'transfer', entity: 'transfer:' + w.id, withdrawal: w, vendorId: String(w.vendor_id) }));
 
 // ---------------------------------------------------------------- the rules
-export const CHANNEL_LABEL = { wa1: 'واتساب 1', wa2: 'واتساب 2', messenger: 'ماسنجر', instagram: 'إنستجرام' };
+export const CHANNEL_LABEL = { wa1: 'واتساب 1', wa2: 'واتساب 2', wa3: 'واتساب الأوردرات', messenger: 'ماسنجر', instagram: 'إنستجرام' };
+// 2026-11-30-wa-orders.md decision 2: a template whose «القنوات» is «واتساب الأوردرات» goes out on the orders' number (wa3) — free text,
+// any time — and that number carries nothing else
+export const ORDERS_CHANNEL = 'wa3';
+export const channelOfTemplate = (t) => (isObj(t) && String(t.channels ?? '').trim() === CHANNEL_LABEL[ORDERS_CHANNEL] ? ORDERS_CHANNEL : null);
+/** the order's lines → «• الاسم × الكمية» a line (the first ten, then «و N منتجات تانية»); the removed ones are not in `lines` */
+export function productsText(lines) {
+  const L = (Array.isArray(lines) ? lines : []).filter((x) => isObj(x) && String(x.name ?? '').trim());
+  const row = (x) => { const q = Math.round(Number(x.qty) || 1); return '• ' + Array.from(String(x.name).trim().replace(/\s+/g, ' ')).slice(0, 80).join('') + (q > 1 ? ' × ' + q : ''); };
+  const out = L.slice(0, 10).map(row);
+  if (L.length > 10) out.push('و' + (L.length - 10) + ' منتجات تانية');
+  return out.join('\n');
+}
 export const CONSENT_LABEL = { 'الرد الآلي': 'auto', 'التسويق': 'marketing', 'العروض': 'marketing' };
 // a condition [field, op, value] against the event's context (the caller fills the fields it knows; an unknown op never passes)
 export function condOk(cond, ctx) {
@@ -169,21 +181,24 @@ export function varsFor(ev, ctx = {}) {
     'رابط_التتبع': ctx.trackingUrl ?? '', 'ميعاد_الشحن': ctx.shipDate ?? '', 'اسم_المبتكر': ctx.vendorName ?? '',
     'رقم_الأوردر_الفرعي': s.woo_order_id ? String(s.woo_order_id) : '', 'المنتج': ctx.productName ?? '', 'ميعاد_التسليم': ctx.deliveryDate ?? '',
     'المبلغ': money(w.amount), 'أرقام_الأوردرات': ctx.orderNumbers ?? '', 'رابط_السلة': ctx.cartUrl ?? '', 'كود_الخصم': '', 'لينك_الدفع': '',
+    'المنتجات': ctx.products ?? '',
   };
 }
 export const withOptOut = (t) => (/إيقاف/.test(t) ? t : String(t).trim() + '\n\nاكتب «إيقاف» لو مش عايز رسايل عروض.');
 
 // ---------------------------------------------------------------- how a WhatsApp / Messenger send goes out
 // wa1 (Meta Cloud API): free text inside the 24-hour window, else the approved template (owner's decision 1); Messenger /
-// Instagram: inside the window only (decision 4); wa2 (the bridge): the bridge sends whatever is queued
+// Instagram: inside the window only (decision 4); wa2 / wa3 (the bridge): the bridge sends whatever is queued
 export function sendMode({ channel, lastInAt, template, nowMs }) {
-  if (channel === 'wa2') return 'text';
+  if (channel === 'wa2' || channel === ORDERS_CHANNEL) return 'text'; // the bridge's numbers (QR): no window, no template
   if (windowOpen(lastInAt, nowMs)) return 'text';
   if (channel === 'wa1' && isObj(template) && typeof template.wa_template === 'string' && template.wa_template) return 'template';
   return null;
 }
+// a template's variable is one line for Meta (a new line, a tab or 5+ spaces in it is refused — 132018): {المنتجات}' lines join
+export const paramText = (v) => String(v ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 1024);
 export const templateBody = (waId, name, lang, params) => ({ messaging_product: 'whatsapp', recipient_type: 'individual', to: waId, type: 'template',
-  template: { name, language: { code: lang || 'ar' }, components: params.length ? [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text: String(text).slice(0, 1024) })) }] : [] } });
+  template: { name, language: { code: lang || 'ar' }, components: params.length ? [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text: paramText(text) })) }] : [] } });
 export const paceGap = (settings, rand = Math.random()) => Math.round((settings.delayMin + (settings.delayMax - settings.delayMin) * Math.min(1, Math.max(0, rand))) * 1000);
 export const dueAfter = (rule, settings, nowMs) => { const t = nowMs + Math.max(0, Number(rule.delay_min) || 0) * MIN; return inHours(settings, t) ? new Date(t).toISOString() : nextOpenAt(settings, t); };
 
@@ -201,6 +216,7 @@ export function decide({ rule, template, ev, ctx, settings, nowMs }) {
   if (c.blocked) return skip('blocked');
   if (c.merged) return skip('merged');
   if (template.lib === 'vendors' ? ctx.channel !== 'wa2' : ctx.channel === 'wa2') return skip('channel');
+  { const want = channelOfTemplate(template); if (want ? ctx.channel !== want : ctx.channel === ORDERS_CHANNEL) return skip('channel'); } // the orders' number: its templates only
   if (template.lib === 'customers' && c.autoConsent === false) return skip('consent');
   if (ev.type === 'cart' && c.consent === false) return skip('consent'); // a cart message is marketing: the marketing consent too
   if (!ctx.channel) return skip('no_channel');

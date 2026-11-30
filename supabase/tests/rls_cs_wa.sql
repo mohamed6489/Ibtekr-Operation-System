@@ -24,7 +24,7 @@ insert into public.cs_campaigns (id, name, channel, body, status) values
 update public.cs_campaigns set status = 'شغالة' where id = '00000000-0000-4000-8000-0000000000c2';
 
 do $$ begin
-  if (select count(*) from public.cs_wa_state) <> 2 then raise exception 'case the two WhatsApp state rows exist failed'; end if;
+  if (select count(*) from public.cs_wa_state where channel in ('wa1', 'wa2')) <> 2 then raise exception 'case the two WhatsApp state rows exist failed'; end if; -- (0180 adds the orders' number, wa3)
 end $$;
 
 -- ================================================================ cs (cs.manage F): schedules; the audience is filtered on the server

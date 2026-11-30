@@ -159,6 +159,7 @@ async function channelTarget(deps: Deps, channel: string, customer: Json | null,
   if (p) { const { data: found } = await deps.db.from('cs_conversations').select('id, external_id, last_in_at').eq('channel', channel).eq('external_id', p).maybeSingle(); if (isObj(found)) return pick(found); }
   if (!make || !p || !cid) return null;
   const { data: made, error } = await deps.db.from('cs_conversations').insert({ seg: 'customers', platform: 'whatsapp', channel, customer_id: cid, external_id: p, status: 'مستنية العميل', created_by: null, created_at: deps.now(), updated_at: deps.now() }).select('id').single();
+  if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, external_id, last_in_at').eq('channel', channel).eq('external_id', p).maybeSingle(); if (isObj(again)) return pick(again); } // the bridge made it meanwhile
   if (error || !isObj(made)) throw new Error('cs_conversations: ' + (error?.code ?? 'insert'));
   return { channel, convId: String(made.id), externalId: p, phone: p, customerId: cid, lastInAt: null };
 }

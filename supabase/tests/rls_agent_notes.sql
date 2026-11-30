@@ -10,6 +10,10 @@ insert into auth.users (id, email, phone) values
 insert into public.profiles (id, name, email, phone, role_id, status) values
   ('00000000-0000-4000-8000-0000000124a1', 'حسابات التنبيهات', 'an-acc.dev@ibtekr.local', '01000124a01', 'accounts', 'active'),
   ('00000000-0000-4000-8000-0000000124a2', 'عمليات التنبيهات', 'an-ops.dev@ibtekr.local', '01000124a02', 'ops', 'active');
+-- 0185: an assistant works with its team's manager by default — accounts' member is its manager (the accountant), and the
+-- customer-service assistant is opened to ops' employees here
+update public.profiles set level = 'manager' where id = '00000000-0000-4000-8000-0000000124a1';
+update public.ai_agents set access = '{"cs": ["manager"], "ops": ["employee"]}' where id = 'cs';
 
 create temp table an_ids (k text primary key, id bigint, chat uuid) on commit drop;
 grant all on an_ids to authenticated, service_role;

@@ -252,5 +252,49 @@
     return card;
   }
 
-  window.IBAgentsSet = { tabs, brainCard, keepCard, keepOf, KEEP, rulesCard, sourcesCard, sourcesOf, brainOf, shipped, keepAsk, ruleOpen, sourceOpen };
+  // ---- «صلاحية الطلبات الذكية» (0185 — Safwat 30 Nov: «اقدر احدد مين الادوار اللي تقدر تشتغل ف الاكشن ده و المستوى … و الذكاء
+  // الاصطناعي ميشتغلش مع كل الناس»): a row a role — مدير · موظف · مشاهد — that work with this assistant and its «إجراءات ذكية»; the admin
+  // always; the default its team at «مدير»; the page permission it carries still applies (a level without it is marked). A press saves
+  // (IBMarketing.agentAccessSet — the server checks it again), like the tab's other cards. The admin reads the access; nobody else.
+  const LV = [['manager', 'مدير', 'Manager'], ['employee', 'موظف', 'Employee'], ['viewer', 'مشاهد', 'Viewer']];
+  const ACC_BUSY = {};
+  function accessCard(agent, o) {
+    const S0 = SET(); const M = window.IBMarketing;
+    if (!S0 || !S0.liveRoles || !M || !M.agentAccessSet || !(S0.can && S0.can().admin) || !isObj(agent.access)) return null; // before 0185 the list has no access
+    const cur = agent.access; const busy = !!ACC_BUSY[agent.id]; const redraw = () => { if (typeof o.redraw === 'function') o.redraw(); };
+    const all = S0.liveRoles(); const adminRole = all.find((r) => r.id === 'admin'); const roles = all.filter((r) => r.id !== 'admin');
+    const page = ((M.AGENT_PERMS || []).find(([k]) => k === agent.perm) || [agent.perm, agent.perm])[1];
+    const lacks = (r, lv) => (((S0.levelPermsOf ? S0.levelPermsOf(r, lv) : r.permissions) || {})[agent.perm] || 'N') === 'N';
+    const defId = Object.keys(agent.accessDefault || {})[0]; const defRole = defId ? roles.find((r) => r.id === defId) : null; // the server's default (its team at «مدير»)
+    const defText = defRole ? tx('مدير فريق «', 'the manager of “') + defRole.name + tx('»', '”') : tx('الأدمن بس', 'the admin only');
+    const write = async (next, said) => {
+      if (ACC_BUSY[agent.id]) return; ACC_BUSY[agent.id] = true; redraw();
+      const r = await M.agentAccessSet(agent.id, next); ACC_BUSY[agent.id] = false;
+      K.toast(r.ok ? said : r.message || tx('تعذّر الحفظ — جرّب تاني', 'Could not save — try again'), r.ok ? 'success' : 'error'); redraw();
+    };
+    const toggle = (r, lv) => {
+      const next = JSON.parse(JSON.stringify(cur)); const L = new Set(next[r.id] || []); const on = L.has(lv[0]);
+      if (on) L.delete(lv[0]); else L.add(lv[0]);
+      next[r.id] = LV.map((x) => x[0]).filter((x) => L.has(x)); if (!next[r.id].length) delete next[r.id];
+      write(next, (on ? tx('اتشال ', 'Removed ') : tx('اتضاف ', 'Added ')) + tx(lv[1], lv[2]) + ' «' + r.name + tx('» — «', '” — “') + agent.name + tx('»', '”'));
+    };
+    const chip = (r, lv) => { const on = (cur[r.id] || []).includes(lv[0]); const warn = lacks(r, lv[0]);
+      return h('button', { type: 'button', class: 'chip ag-acc-chip' + (warn ? ' warn' : ''), 'aria-pressed': String(on), disabled: busy, 'data-ag-acc': r.id + ':' + lv[0],
+        title: warn ? tx('المستوى ده في الدور ده مالوش «عرض» ', 'This level of this role has no “view” on ') + page + tx(' — فعّلها من «الأدوار والصلاحيات» عشان يشتغل', ' — turn it on in “Roles and permissions”') : '',
+        onClick: () => toggle(r, lv) }, on ? Icon('check', 'sm') : null, h('span', null, tx(lv[1], lv[2])), warn ? Icon('alert', 'sm') : null); };
+    const rows = [adminRole ? h('li', { class: 'ag-acc-row fixed', 'data-ag-acc-role': 'admin' }, h('b', null, adminRole.name), h('span', { class: 't-small sub' }, tx('دايمًا — كل المساعدين', 'Always — every assistant'))) : null]
+      .concat(roles.map((r) => h('li', { class: 'ag-acc-row', 'data-ag-acc-role': r.id }, h('b', null, r.name), h('div', { class: 'ag-acc-lv' }, LV.map((lv) => chip(r, lv))))));
+    const acts = agent.accessCustom ? [Button({ size: 'sm', icon: 'refresh', label: tx('رجّع الافتراضي', 'Back to the default'), disabled: busy, attrs: { 'data-ag-access-reset': '' },
+      onClick: () => K.confirm({ title: tx('ترجّع صلاحية «', 'Put the access of “') + agent.name + tx('» للافتراضي؟', '” back to the default?'), text: tx('هيشتغل معاه ', 'It works with ') + defText + tx(' والأدمن بس.', ' and the admin only.'),
+        okLabel: tx('رجّع', 'Put back'), onOk: () => write(null, tx('رجعت للافتراضي — ', 'Back to the default — ') + defText) }) })] : null;
+    const note = (agent.accessCustom ? tx('متعدّلة من الأدمن. ', 'Set by the admin. ') : tx('دلوقتي الافتراضي: ', 'Now the default: ') + defText + tx('. ', '. '))
+      + tx('الأدمن بيشتغل مع كل المساعدين دايمًا، واللي تختاره لازم يبقى معاه «عرض» ', 'The admin always works with every assistant; whoever you pick also needs “view” on ') + page
+      + tx(' كمان. الدور الإضافي بيتحسب «موظف».', '. An extra role counts as “Employee”.');
+    const card = K.Section(tx('صلاحية الطلبات الذكية', 'Smart requests access'), [h('ul', { class: 'ag-acc', 'data-ag-access-list': agent.id }, rows), U.InlineNote({ children: note })], acts,
+      { sub: tx('مين يشتغل مع المساعد ده وإجراءاته الذكية — بالدور والمستوى', 'Who works with this assistant and its smart actions — by role and level'), th: false, cols: false });
+    card.setAttribute('data-ag-access', agent.accessCustom ? 'custom' : 'default'); card.setAttribute('data-set-instant', '');
+    return card;
+  }
+
+  window.IBAgentsSet = { tabs, brainCard, keepCard, accessCard, ACCESS_LEVELS: LV, keepOf, KEEP, rulesCard, sourcesCard, sourcesOf, brainOf, shipped, keepAsk, ruleOpen, sourceOpen };
 })();

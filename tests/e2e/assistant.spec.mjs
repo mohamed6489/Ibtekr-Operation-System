@@ -440,6 +440,7 @@ test('plan_categories: the tree under a category of the site; a member without �
 // (the marketing assistants open on it and the question is sent there); a content ask opens «كامبين جديدة» filled — nothing generated
 test('ش45 → Safwat 25 Nov: the header\'s assistant hands a programming question to the developer — «الذكاء الاصطناعي» opens on «المبرمج الذكي», it greets the member by name and the request is sent at once', async ({ page }) => {
   mock.aiAnswer = (action) => (action === 'assistant' ? { text: 'حوّلت سؤالك للمبرمج.', actions: [{ name: 'ask_agent', input: { agent: 'dev', question: 'ليه الموقع بطيء على الموبايل؟' } }] } : null);
+  mock.mkt.aiAgents.find((a) => a.id === 'dev').access = { ops: ['employee'] }; // 0185: the developer is opened to ops' employees here
   await signIn(page, OPS);
   await page.getByRole('button', { name: 'مساعد AI' }).click();
   await ask(page, 'ليه الموقع بطيء على الموبايل؟');

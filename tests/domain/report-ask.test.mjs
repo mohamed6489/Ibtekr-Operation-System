@@ -37,11 +37,26 @@ test('rowsOf: the states together (one row once), the picked makers keep their o
   assert.match(glody[0].label, /الأوردرات الرئيسية › حالة التأخير › متأخر/);
 });
 
-test('rowsOf: several elements; the products by their categories (a sub-category counts), the team by its members', () => {
-  const r = RA.rowsOf({ parts: [{ element: 'products', type: 'stock', states: ['out', 'left1'], items: ['Home'] }, { element: 'team', type: 'update', states: ['req_leave', 'req_advance'], items: ['كريم'] }] }, SRC);
+test('rowsOf: several elements; the products by their categories (a sub-category counts), the team\'s requests by their members', () => {
+  const tickets = [{ id: 'TKT-0001', type: 'internal', title: 'طلب إجازة — سارة · 28/11', status: 'open', createdAt: '2026-11-28T08:00:00Z', createdBy: { name: 'سارة' } },
+    { id: 'TKT-0002', type: 'internal', title: 'طلب سلفة — كريم · 28/11', status: 'open', createdAt: '2026-11-28T09:00:00Z', createdBy: { name: 'كريم' } }];
+  const S2 = Object.assign({}, SRC, { tickets, reqKind: (t) => globalThis.IBNotifCatalog.reqKindOf(t.type, null, [], t.title) });
+  const r = RA.rowsOf({ parts: [{ element: 'products', type: 'stock', states: ['out', 'left1'], items: ['Home'] }, { element: 'tickets', type: 'kind', states: ['leave', 'advance'], items: ['كريم'] }] }, S2);
   assert.deepEqual(r[0].r.rows.map((x) => x[0]), ['Cushion']);
-  assert.deepEqual(r[1].r.rows, [['كريم', 'سلفة', '', '', 'جديد']]);
+  assert.deepEqual(r[1].r.rows.map((x) => x[0]), ['TKT-0002']); // the advance — opened by كريم
   assert.match(RA.summary({ parts: [{ element: 'products', type: 'stock', states: ['out'], items: ['Home'] }] }), /^تقرير: المنتجات › حالة المنتج › الكمية نفدت — Home$/);
+});
+// Safwat 29 Nov — «ف بوب اب تفاصيل التقرير - يضيف الفترة» (decision 5): the period picked goes with the report, a preset moves with the days
+test('the period of «تفاصيل التقرير»: kept in the spec, said in the line, a preset read on the day it opens', () => {
+  globalThis.IbtekrDomain = { presetRange: (k, t) => (k === 'thisMonth' ? { from: t.slice(0, 8) + '01', to: t } : k === 'max' ? { from: '2024-03-01', to: t } : null) };
+  const f = RA.formState({ parts: [{ element: 'orders', type: 'delay', states: ['late'] }], period: { preset: 'thisMonth' } });
+  assert.deepEqual(RA.specOf(f).period, { preset: 'thisMonth' });
+  assert.match(RA.summary(RA.specOf(f)), / · الفترة: هذا الشهر$/);
+  assert.deepEqual(RA.periodRange({ preset: 'thisMonth' }, '2026-11-29'), { preset: 'thisMonth', from: '2026-11-01', to: '2026-11-29' });
+  assert.deepEqual(RA.periodRange({ preset: 'custom', from: '2026-11-01', to: '2026-11-10' }), { from: '2026-11-01', to: '2026-11-10', preset: 'custom' });
+  assert.equal(RA.periodRange(null), null); assert.equal(RA.periodRange({ preset: 'max' }), null);
+  assert.equal(RA.periodName({ preset: 'custom', from: '2026-11-01', to: '2026-11-10' }), '2026-11-01 – 2026-11-10'); assert.equal(RA.periodName(null), 'كل الفترات');
+  assert.equal(RA.specOf(RA.formState({ parts: [] })).period, undefined); // none picked = every day
 });
 
 test('narrow: an element with no list keeps the sources as they are', () => {

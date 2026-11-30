@@ -324,6 +324,22 @@ test('chat-flows phase 4 part 2 — «سجل عربون»: the maker, the amount
   expect(mock.acc.acc_vendor_moves.length).toBe(0); // only the popup's «حفظ» writes
 });
 
+// Safwat 30 Nov (his screenshot: «عايز احساب انتيكاما» in the media buyer's chat went to the outside AI — «المفروض احنا خلينا السيستم ذكي
+// كفاية انه يتشغل لوحده من غير كلود»): «احساب» as typed is a maker's closing, the system's own — the media buyer says it is not his work,
+// and at the accountant's the steps start with the maker picked by the sound of his name («انتيكيانو» = Antikiano); no model anywhere
+test('«عايز احساب انتيكيانو» asked of the media buyer: «ده مش اختصاصي», then the accountant\'s closing with the maker by its sound — no model', async ({ page }) => {
+  await openAi(page, 'الميديا باير');
+  await send(page, 'عايز احساب انتيكيانو');
+  const card = lastAns(page).locator('[data-mk-scope="accountant"]'); await expect(card).toBeVisible();
+  await expect(lastAns(page)).toContainText('ده مش اختصاصي — «حركة على حساب مبتكر» شغل المحاسب الذكي'); expect(asks().length).toBe(0);
+  await card.locator('[data-mk-scope-go]').click();
+  await expect(pg(page).getByRole('tab', { name: /المحاسب/, selected: true })).toBeVisible();
+  const flow = pg(page).locator('[data-cf="makerMove"]').last(); await expect(flow).toBeVisible();
+  await expect(flow.locator('[data-cf-done="direction"]')).toContainText('تقفيل حساب');
+  await expect(flow.locator('[data-cf-done="vendor"]')).toContainText('Antikiano'); // «انتيكيانو» by its sound
+  expect(asks().length).toBe(0);
+});
+
 // decision 7 (Safwat 28 Nov — «في الحركة علي حساب مبتكر تضيف موافقة علي طلب سحب و تقفيل حساب»): a maker's account in the chat — the four
 // choices; «تقفيل حساب» = the maker, then the makers' accounts' own «تقفيل حساب» popup over the chat; «موافقة على طلب سحب» lists the makers
 // with a pending request only, then the brief with the request's box («وافق دلوقتي») — nothing is written from the chat

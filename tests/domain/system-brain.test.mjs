@@ -106,6 +106,10 @@ test('add / edit by words: the popup and its values — a maker, a member, a cus
   assert.equal(f('خلي الأوردر 10234 ملغي'), 'tell', 'a cancel takes its reason on the orders page');
   assert.deepEqual(f('سوي حساب Anticora'), ['vendor_settle', { vendor: 'Anticora' }]);
   assert.deepEqual(f('عايز أحاسب Anticora'), ['vendor_settle', { vendor: 'Anticora' }], 'the meeting of 23 Nov [#18]: «أحاسب» is the settlement too');
+  // Safwat 30 Nov («عايز احساب انتيكاما» went to the outside AI): «احساب», the way it is typed, is the settlement, and the maker after it
+  // is read by its sound — the system's own answer, no model
+  const mk = Object.assign({}, all, { vendors: ['Artisan Loft', 'antekama'] });
+  assert.deepEqual(f('عايز احساب انتيكاما', mk), ['vendor_settle', { vendor: 'antekama' }]); assert.deepEqual(f('عايز أحاسب انتيكاما', mk), ['vendor_settle', { vendor: 'antekama' }]);
   assert.deepEqual(f('خصم 200 من مرتب محمد علي'), ['salary_adjust', { member: 'محمد علي', kind: 'خصم', amount: '200', label: '' }]); assert.deepEqual(f('حول مرتب منى حسن'), ['salary_pay', { member: 'منى حسن' }]);
   assert.deepEqual(f('مكافأة 500 لمنى حسن')[1].kind, 'بدل');
   // money said without «سحب»: the accounts' popup, filled

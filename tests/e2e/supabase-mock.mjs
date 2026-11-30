@@ -1155,7 +1155,8 @@ export async function installSupabaseMock(page, opts = {}) {
         const by = new Map(); ((mock.mkt && mock.mkt.adStats) || []).filter((x) => x.level === 'campaign' && x.day >= b.p_from && x.day <= b.p_to).forEach((x) => { const k = x.day + '|' + x.platform; by.set(k, (by.get(k) || 0) + Number(x.spend || 0)); });
         return json(200, [...by.entries()].filter(([, v]) => v > 0).map(([k, v]) => ({ day: k.split('|')[0], platform: k.split('|')[1], spend: Math.round(v * 100) / 100 })).sort((x, y) => (x.day < y.day ? -1 : 1)));
       }
-      // accounts_sales (0019): our orders placed in the range (Cairo date — the mock uses the UTC date), per maker and group + one total row per group
+      // accounts_sales (0019, 0184): our orders placed in the range (Cairo date — the mock uses the UTC date), per maker and group + one total row per
+      // group; a product «ملغي» counts in «cancelled» whatever its order's status (the totals' orders stay by the order's own status)
       if (method === 'POST' && path === '/rest/v1/rpc/accounts_sales') {
         const b = body(); if (hasPerm(u, 'accounts.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'accounts.view is needed' });
         if (!b.p_from || !b.p_to || b.p_to < b.p_from) return json(400, { code: '22023', details: null, hint: null, message: 'bad range' });
@@ -1166,14 +1167,14 @@ export async function installSupabaseMock(page, opts = {}) {
           for (const i of mock.orderItems.filter((x) => Number(x.order_id) === Number(o.id) && !x.removed)) {
             const rates = isAdmin(u) || hasPerm(u, 'sensitive.commission') === 'F'; // the agreement stays with its key (security review)
             const rate = i.commission_rate != null ? Number(i.commission_rate) : !rates ? 0 : Number((mock.vendorRates.filter((r) => r.vendor_id === i.vendor_id && r.since <= d).sort((a, c) => (a.since < c.since ? 1 : -1))[0] || {}).rate || 0);
-            lines.push({ v: i.vendor_id || null, g, o: o.id, total: Number(i.total) || 0, share: (Number(i.total) || 0) * rate / 100 + (Number(i.commission_fee) || 0) });
+            lines.push({ v: i.vendor_id || null, g: i.status === 'ملغي' ? 'cancelled' : g, og: g, o: o.id, total: Number(i.total) || 0, share: (Number(i.total) || 0) * rate / 100 + (Number(i.commission_fee) || 0) });
           }
         }
         const out = []; const key = (l) => l.v + '|' + l.g; const groups = new Map();
         for (const l of lines) { if (!groups.has(key(l))) groups.set(key(l), []); groups.get(key(l)).push(l); }
         const row = (v, g, ls, total) => ({ vendor_id: v, grp: g, orders: new Set(ls.map((x) => x.o)).size, sales: Math.round(ls.reduce((t, x) => t + x.total, 0) * 100) / 100, share: Math.round(ls.reduce((t, x) => t + x.share, 0) * 100) / 100, is_total: total });
         for (const ls of groups.values()) out.push(row(ls[0].v, ls[0].g, ls, false));
-        for (const g of ['completed', 'in_progress', 'cancelled']) { const ls = lines.filter((x) => x.g === g); if (ls.length) out.push(row(null, g, ls, true)); }
+        for (const g of ['completed', 'in_progress', 'cancelled']) { const ls = lines.filter((x) => x.g === g); const os = lines.filter((x) => x.og === g); if (ls.length || os.length) out.push({ ...row(null, g, ls, true), orders: new Set(os.map((x) => x.o)).size }); }
         return json(200, out);
       }
       // phase 5.3 (0024): ai_runs — select only (the server writes it): the member's own rows, the admin's all; named columns;

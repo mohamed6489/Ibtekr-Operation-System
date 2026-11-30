@@ -184,6 +184,14 @@ export function demoAfter(mock) {
     const exp = (id, d, category, who, amount) => ({ id, demo: true, on_date: cairoDay(d), direction: 'withdraw', category, beneficiary: who, beneficiary_other: true, amount, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: M(1), created_at: iso(d), voided_at: null });
     mock.acc.acc_expenses.push(exp(901, 2, 'المصروفات', 'مكتب — أدوات تغليف', 650), exp(902, 5, 'المصروفات', 'شحن عينات', 240));
   }
+  // 0182: a completed and a cancelled order in the archive, so the orders page's «الأرشيف» tab (and the search's «في الأرشيف» tag) has something to show
+  if (mock.orders && mock.orderItems && !mock.orders.some((o) => o.demoArch)) {
+    const base = mock.orders.find((o) => o.id === 180686); const line = mock.orderItems.find((i) => i.order_id === 180686 && !i.removed);
+    if (base && line) [[179900, 'مكتمل', 'completed', 'منى سامي', 1450, 18], [179870, 'ملغي', 'cancelled', 'كريم فؤاد', 980, 25]].forEach(([id, status, woo, name, total, d], i) => {
+      mock.orders.push({ ...base, id, number: String(id), demoArch: true, customer_name: name, customer_phone: '0100000' + String(id).slice(-4), status, woo_status: woo, confirm: 'مؤكد بدون عربون', total, placed_at: iso(d, 10), archived_at: iso(1, 9), archived_by: M(1) });
+      mock.orderItems.push({ ...line, id: 5100 + i, order_id: id, total, status: status === 'ملغي' ? 'ملغي' : 'تم الشحن للعميل' });
+    });
+  }
   // a few rows in the activity log, so every «سجل الحركات» opens with something under its date filter (codes and fields only, like the server's)
   if (mock.activityRows && !mock.activityRows.some((r) => r.demo)) {
     const rows = [

@@ -64,7 +64,8 @@
     const orderView = (id) => () => {
       const O = OA(); const o = O && O.get ? O.get(id) : null;
       if (!o) return [back(), U().InlineNote({ kind: 'info', children: 'الأوردر IB-' + id + ' مش في صفحة الأوردرات دلوقتي (اتقفل أو برّه الفترة).' }), null];
-      const can = !!(window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.status') === 'F');
+      // the orders archive (0182 — decision 9): an archived order is shown, never changed, until it is taken out of the archive
+      const can = !o.arch && !!(window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.status') === 'F');
       const sel = (id2, val, list, on) => { const s = h('select', { class: 'ap-sel', id: id2, disabled: !can }, list.map((v) => h('option', { value: v, selected: v === val }, v))); s.addEventListener('change', () => on(s.value, s)); return s; };
       const stList = (O.statuses ? O.statuses() : []).filter((s) => !['ملغي', 'استرجاع', 'فشل'].includes(s));
       if (o.st && !stList.includes(o.st)) stList.unshift(o.st);
@@ -81,7 +82,7 @@
       const cust = h('div', { class: 'ap-card' }, h('h4', null, I('users'), 'العميل'), field('الاسم', o.name || '—'), field('الموبايل', phoneEl(o.phone)),
         o.addr || o.city ? field('العنوان', [o.city, o.addr].filter(Boolean).join(' — ')) : null);
       const ord = h('div', { class: 'ap-card' }, h('h4', null, I('package'), 'الأوردر'), field('حالة الأوردر', stSel), field('التأكيد', cfSel),
-        field('التاريخ', (o.date || '—') + ' · عمره ' + o.age + ' يوم'), can ? null : h('p', { class: 'ap-note' }, 'التعديل محتاج صلاحية تعديل حالة الأوردرات.'));
+        field('التاريخ', (o.date || '—') + ' · عمره ' + o.age + ' يوم'), can ? null : h('p', { class: 'ap-note', 'data-ap-arch': o.arch ? '' : null }, o.arch ? 'الأوردر ده في الأرشيف — عشان تعمل أي إجراء طلّعه من الأرشيف (من تاب «الأرشيف» في صفحة الأوردرات).' : 'التعديل محتاج صلاحية تعديل حالة الأوردرات.'));
       const pic = (s) => { const u = O.thumb ? O.thumb(s.sku) : ''; return h('span', { class: 'ap-pic' }, u ? h('img', { src: u, alt: '', loading: 'lazy' }) : I('package')); };
       const line = (s) => h('div', { class: 'ap-line', 'data-ap-line': s.n }, pic(s),
         h('div', { class: 'ap-lt' }, h('b', null, s.prod || '—'), h('small', null, 'الكمية ' + s.qty + (s.tot != null ? ' · ' + money(s.tot) : '')), s.sku ? h('small', { class: 'ap-sku', dir: 'ltr' }, s.sku) : null),

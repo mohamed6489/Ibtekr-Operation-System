@@ -140,7 +140,7 @@ function dbadge(k){var d=DB[k];return'<span class="badge '+d[0]+'">'+d[1]+ic(d[2
 var SEL={}; // التحديد الجماعي (owner 31 Oct): id → true
 function pageList(cur,n){if(n<=7){var all=[];for(var i=1;i<=n;i++)all.push(i);return all}var set=[1,n,cur-1,cur,cur+1];if(cur<=4)set.push(2,3,4,5);if(cur>=n-3)set.push(n-4,n-3,n-2,n-1);set=set.filter(function(x,i){return x>=1&&x<=n&&set.indexOf(x)===i}).sort(function(x,y){return x-y});var out=[];set.forEach(function(x,i){if(i&&x-set[i-1]>1)out.push('…');out.push(x)});return out}
 var SIZES=[25,50,100];/* owner 19 Nov: «اتحكم في عدد الصفوف يبقي 25 او 50 او 100» — remembered in this browser */function sizeOf(){try{var v=+localStorage.getItem('ib.orders.size');return SIZES.indexOf(v)>=0?v:25}catch(e){return 25}}
-var S={q:'',st:'الكل',deliv:'',conf:'',vendor:'',vc:'',sort:'new',page:1,size:sizeOf(),open:{},edit:null,fb:{op:'and',items:[]},per:'d60',pf:'',pt:'',tab:'cur'};
+var S={q:'',st:'الكل',deliv:'',conf:'',vendor:'',vc:'',sort:'new',page:1,size:sizeOf(),open:{},edit:null,fb:{op:'and',items:[]},per:'all',pf:'',pt:'',tab:'cur'};
 /* orders-batch decision 21 (Safwat 28 Nov — «حط في الاوردروات دروب داون الفترة الزمنية عشان المستخدم يقدر يختار الاوردرات في فترة زمنية معينة»):
    the orders of a period by their order date (o.date — Cairo's day); «كل الفترات» by default (the page's work is every open order), the
    week from the week's first day in the settings, a custom period by its two dates */
@@ -152,13 +152,18 @@ var S={q:'',st:'الكل',deliv:'',conf:'',vendor:'',vc:'',sort:'new',page:1,siz
 var PERK='orders';
 function ymd(d){return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
 var PER_DEF='d60';
+/* orders-archive decision 11 (Safwat 30 Nov — «كل الاوردارات مدام موجودة ف اير تيبل تبقي لسه فيها شغل ف عايزها ف السيستم تبقي ف الاوردارات
+   الحالية»): «الأوردرات الحالية» opens on every period (an open order of 82 days was hidden by the 60 days), «الأرشيف» on the last 60 days;
+   a search finds its order in any period (as it finds it in either tab — decision 9) */
+function perDef(){return S.tab==='arch'?PER_DEF:'all'}
+function perMax(){var t=window.IBOrders&&window.IBOrders.today?window.IBOrders.today():ymd(new Date()),D=window.IbtekrDomain,r=D&&D.presetRange?D.presetRange('max',t):null;return{from:r&&r.from||'2024-03-01',to:r&&r.to||t,preset:'max'}}
 function per60(){var t=window.IBOrders&&window.IBOrders.today?window.IBOrders.today():ymd(new Date()),d=new Date(t+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-59);return{from:ymd(d),to:t}}
 function perRange(){if(S.per==='all'||!S.per)return null;if(S.per===PER_DEF)return per60();return S.pf&&S.pt?{from:S.pf<=S.pt?S.pf:S.pt,to:S.pf<=S.pt?S.pt:S.pf}:null}
 function perLabel(){return S.per===PER_DEF?'آخر 60 يومًا':S.per==='all'||!perRange()?'كل الفترات':(S.pl||(S.pf+' – '+S.pt))}
-function perClear(){S.per=PER_DEF;S.pf='';S.pt='';S.pl='';var B=window.IBReportBlocks;if(B&&B.periodSet)B.periodSet(PERK,null)}
+function perClear(){S.per=perDef();S.pf='';S.pt='';S.pl='';var B=window.IBReportBlocks;if(B&&B.periodSet)B.periodSet(PERK,null)}
 function perOpen(btn){var B=window.IBReportBlocks;if(!B||!B.periodPicker)return;
- if(B.periodOf)B.periodOf(PERK,function(){var r=per60();return{from:r.from,to:r.to,preset:'last60'}}); // the picker opens on «آخر 60 يومًا» (its own preset, block 28)
- B.periodPicker(PERK,btn,function(nr){if(nr&&nr.preset==='last60'){perClear()}else if(!nr||nr.preset==='max'){S.per='all';S.pf='';S.pt='';S.pl=''}else{S.per=nr.preset||'custom';S.pf=nr.from;S.pt=nr.to;S.pl=B.periodLabel?B.periodLabel(PERK):''}S.page=1;draw()}).toggle()}
+ if(B.periodOf)B.periodOf(PERK,function(){if(S.tab!=='arch')return perMax();var r=per60();return{from:r.from,to:r.to,preset:'last60'}}); // the picker opens on the tab's own default — «أقصى فترة» / «آخر 60 يومًا» (block 28)
+ B.periodPicker(PERK,btn,function(nr){if(nr&&nr.preset==='last60'){if(S.tab==='arch')perClear();else{S.per=PER_DEF;S.pf='';S.pt='';S.pl=''}}else if(!nr||nr.preset==='max'){if(S.tab!=='arch')perClear();else{S.per='all';S.pf='';S.pt='';S.pl=''}}else{S.per=nr.preset||'custom';S.pf=nr.from;S.pt=nr.to;S.pl=B.periodLabel?B.periodLabel(PERK):''}S.page=1;draw()}).toggle()}
 function perIn(o){var r=perRange();return !r||(String(o.date)>=r.from&&String(o.date)<=r.to)}
 function sorted(a){var r=a.slice();
  if(S.sort==='new')r.sort(function(x,y){return x.date<y.date?1:x.date>y.date?-1:(+y.id)-(+x.id)});
@@ -180,7 +185,7 @@ function match(o,skipStatus){
  if(S.vendor&&!o.subs.some(function(s){return s.vendor===S.vendor}))return false;
  if(S.vc){var n=vcount(o);if(S.vc==='2'?n<2:n!==1)return false}
  if(S.fb.items.length&&!fbEval(S.fb,o))return false;
- if(S.per&&!perIn(o))return false;
+ if(S.per&&!S.q.trim()&&!perIn(o))return false; // decision 11: a search, in any period
  return true}
 /* owner batch 14 Nov decision 4: the shown name of a status from «الإعدادات › القوائم والحالات» (settings.lists.labels) — the value stays */
 function LB(k,x){var S0=window.IBSettings;return k&&x&&S0&&S0.statusLabel?S0.statusLabel(k,x):x}
@@ -348,7 +353,7 @@ function drawActive(){var el=$('afc');if(!el)return;var ch=[],cnt=function(fn){r
  if(S.vendor)ch.push(['legacy:vendor','المبتكر: '+S.vendor,cnt(function(o){return o.subs.some(function(x){return x.vendor===S.vendor})})]);
  if(S.conf)ch.push(['legacy:conf','حالة التأكيد: '+S.conf,cnt(function(o){return o.cf===S.conf})]);
  if(S.deliv)ch.push(['legacy:deliv','حالة التسليم: '+(DLAB[S.deliv]||S.deliv),cnt(function(o){return dstate(o)===S.deliv})]);
- if(S.per!==PER_DEF)ch.push(['legacy:per','الفترة: '+perLabel(),cnt(perIn)]);
+ if(S.per!==perDef())ch.push(['legacy:per','الفترة: '+perLabel(),cnt(perIn)]);
  if(S.vc)ch.push(['legacy:vc','عدد المبتكرين: '+(S.vc==='1'?'مبتكر واحد':'مبتكرين متعددين'),cnt(function(o){var n=vcount(o);return S.vc==='2'?n>=2:n===1})]);
  var ok=function(x){return x.items||x.op==='empty'||x.op==='nempty'||String(x.v==null?'':x.v).trim()};
  var one=function(k,x){ch.push([k,x.items?'مجموعة ('+fbCount(x)+' شروط)':fbChipText(x),cnt(function(o){return x.items?fbEval(x,o):fbTest(x,o)})])};
@@ -602,7 +607,7 @@ function archLoad(again){var B=window.IBOrders;if(!B||!B.loadArchive||!B.archive
 function tabsSync(){var c=0,a=0;O.forEach(function(o){if(o.arch)a++;else c++});var B=window.IBOrders,ac=B&&B.archiveCount?B.archiveCount():null,all=B&&B.archiveState&&B.archiveState()==='ready';
  R.querySelectorAll('[data-otab]').forEach(function(b){var on=b.dataset.otab===S.tab;b.setAttribute('aria-selected',on?'true':'false');b.tabIndex=on?0:-1});
  var nc=R.querySelector('[data-otab-n="cur"]'),na=R.querySelector('[data-otab-n="arch"]');if(nc)nc.textContent=c;if(na)na.textContent=all||ac===null?a:Math.max(a,ac)}
-function setTab(v){v=v==='arch'?'arch':'cur';if(S.tab===v)return;S.tab=v;S.page=1;S.st='الكل';SEL={};if(v==='arch')archLoad();draw();var b=R.querySelector('[data-otab="'+v+'"]');if(b)b.focus()}
+function setTab(v){v=v==='arch'?'arch':'cur';if(S.tab===v)return;var onDef=S.per===perDef();S.tab=v;if(onDef)perClear();S.page=1;S.st='الكل';SEL={};if(v==='arch')archLoad();draw();var b=R.querySelector('[data-otab="'+v+'"]');if(b)b.focus()}
 function archDlg(attr,title,body,okLabel,onOk){var w=document.createElement('div');w.id='cscrim';
  w.innerHTML='<div id="cdlg" role="dialog" aria-modal="true" aria-labelledby="cdt" '+attr+'><div class="ch"><h2 id="cdt">'+title+'</h2><button type="button" class="ibtn" data-cc aria-label="إغلاق">'+ic('xx')+'</button></div><div class="cb">'+body+'</div>'
   +'<div class="cf">'+(okLabel?'<button type="button" class="btn pri" data-cok>'+okLabel+'</button><button type="button" class="btn" data-cc>إلغاء</button>':'<button type="button" class="btn" data-cc>تمام</button>')+'</div></div>';
@@ -958,7 +963,7 @@ function orderDetails(id,tab){var o=OM[id];if(!o)return;if(DET)DET.close();
   if(e.target.closest('[data-eok]')){if(save()&&!DG.dirty)close();return}});
  // «افتح في صفحة الأوردرات»: the orders page filtered to this order (its number in the search — «مسح الفلاتر» brings the rest back),
  // its card open and in view; what was typed here is asked about first, like «إغلاق»
- function openInPage(){function go(){if(w.isConnected)close();if(window.IBShowOrders)window.IBShowOrders();S.tab=o.arch?'arch':'cur';SEL={};S.q='IB-'+id;var a=R.getElementById('oq');if(a)a.value=S.q;S.st='الكل';S.deliv='';S.conf='';S.vendor='';S.vc='';S.page=1;S.open[o.id]=true;draw();
+ function openInPage(){function go(){if(w.isConnected)close();if(window.IBShowOrders)window.IBShowOrders();var onDef=S.per===perDef();S.tab=o.arch?'arch':'cur';if(onDef)perClear();SEL={};S.q='IB-'+id;var a=R.getElementById('oq');if(a)a.value=S.q;S.st='الكل';S.deliv='';S.conf='';S.vendor='';S.vc='';S.page=1;S.open[o.id]=true;draw();
    setTimeout(function(){var c=R.querySelector('[data-o="'+cssEsc(String(o.id))+'"]');if(!c)return;c.scrollIntoView({block:'start'});c.classList.add('dflash');setTimeout(function(){c.classList.remove('dflash')},2400)},120)}
   if(DG.dirty)confirmUnsaved('','الأوردر IB-'+id,function(){if(save())go()},function(){discard();go()});else go()}
  DET={id:String(id),close:close,refresh:function(){if(cur==='subs'){body.innerHTML=subs(o,dstate(o))}archLock();var h=w.querySelector('#dmeta');if(h)h.innerHTML=metaHtml();var sm=w.querySelector('[data-dsum]');if(sm)sm.outerHTML=sumHtml();syncDirty()}};}

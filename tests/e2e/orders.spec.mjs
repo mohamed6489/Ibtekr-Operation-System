@@ -1570,11 +1570,15 @@ test('Safwat 24 Nov — a maker\'s late orders (the bell\'s card, «المتأخ
 // orders-batch decisions 21–22 (Safwat 28 Nov — «حط في الاوردروات دروب داون الفترة الزمنية» · «خلي الدروب داون في الاوردروات نفس اللي
 // بنستخدموا في التقارير بس من غير مقارنة» · «العازدي بتاعو مش شغال لغاية لما المستخدم يقرر»): «كل الفترات» until a period is picked in the
 // reports' own picker (presets, calendars, «من» / «إلى», no comparison); its chip with the count, «أقصى فترة» and «مسح الفلاتر» clear it
-test('decisions 21–22: «الفترة» — the last 60 days by default, the reports\' picker without a comparison: «هذا الشهر», a typed period, «أقصى فترة» = all; the chip and «مسح الفلاتر»', async ({ page }) => {
+test('decisions 21–22 (+ orders-archive decision 11): «الفترة» — «الأوردرات الحالية» on every period, «الأرشيف» on the last 60 days; the reports\' picker without a comparison: «هذا الشهر», a typed period, «آخر 60 يومًا», «أقصى فترة»; the chip, «مسح الفلاتر»; a search in any period', async ({ page }) => {
+  // an open order of 75 days (like 168559 on the live project — 82 days, still worked on in Airtable)
+  const OLD = '180656'; mock.orders.find((o) => String(o.id) === OLD).placed_at = new Date(Date.now() - 75 * 864e5).toISOString();
   await signIn(page, ADMIN); await page.locator('.sidebar .nav-item[data-page="orders"]').click();
   const O = page.locator('#orders');
-  // Safwat 28 Nov (orders only): the page opens on the last 60 days — no chip for the default
-  await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  await expect(page.locator(`#orders .card[data-o="${OLD}"]`)).toBeVisible(); // shown: every period
+  // Safwat 30 Nov (orders-archive decision 11 — «كل الاوردارات مدام موجودة ف اير تيبل … تبقي ف الاوردارات الحالية»): the current orders open on
+  // every period — no chip for the default
+  await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
   const today = await page.evaluate(() => window.IBOrders.today());
   const month = today.slice(0, 8) + '01';
   const count = (f, t) => page.evaluate(([a, b]) => { const R = window.OrdersApp.query({}, 1e6).rows; return R.filter((o) => { const g = window.OrdersApp.get(o.id); return g.date >= a && g.date <= b; }).length; }, [f, t]);
@@ -1582,8 +1586,8 @@ test('decisions 21–22: «الفترة» — the last 60 days by default, the r
   await O.locator('#perb').click();
   const dp = page.locator('[data-per-anchor="orders"] .dp.range'); await expect(dp).toBeVisible();
   await expect(dp.locator('[data-rp-compare]')).toHaveCount(0); // no comparison
-  await expect(dp.getByRole('radio', { name: 'آخر 60 يومًا' })).toHaveAttribute('aria-checked', 'true'); // the orders' own default, picked
-  await expect(dp.getByRole('textbox', { name: 'إلى تاريخ' })).toHaveValue(today.slice(8, 10) + '/' + today.slice(5, 7) + '/' + today.slice(0, 4)); // the 60 days to today
+  await expect(dp.getByRole('radio', { name: 'أقصى فترة' })).toHaveAttribute('aria-checked', 'true'); // the current orders' own default, picked
+  await expect(dp.getByRole('textbox', { name: 'إلى تاريخ' })).toHaveValue(today.slice(8, 10) + '/' + today.slice(5, 7) + '/' + today.slice(0, 4)); // up to today
   await dp.getByRole('radio', { name: 'هذا الشهر' }).click(); await dp.getByRole('button', { name: 'تحديث' }).click();
   await expect(dp).toHaveCount(0);
   await expect(O.locator('#perv')).toHaveText('الفترة: هذا الشهر');
@@ -1599,8 +1603,20 @@ test('decisions 21–22: «الفترة» — the last 60 days by default, the r
   const label = await page.evaluate(([a, b]) => window.IbtekrDomain.rangeLabel(a, b), [from, today]);
   await expect(O.locator('#perv')).toHaveText('الفترة: ' + label);
   await expect(O.locator('#afcn')).toHaveText((await count(from, today)) + ' أوردر');
-  // «أقصى فترة» = every order; «مسح الفلاتر» = back to the 60 days
+  // «آخر 60 يومًا» is a choice here (its chip); a search finds its order outside the period (orders-archive decision 11)
+  await O.locator('#perb').click(); await dp.getByRole('radio', { name: 'آخر 60 يومًا' }).click(); await dp.getByRole('button', { name: 'تحديث' }).click();
+  await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا'); await expect(O.locator('[data-afc="legacy:per"]')).toContainText('آخر 60 يومًا');
+  await expect(page.locator(`#orders .card[data-o="${OLD}"]`)).toHaveCount(0); // out of the 60 days…
+  await page.locator('#gq').fill(OLD); await page.locator('#gq').press('Enter');
+  await expect(page.locator(`#orders .card[data-o="${OLD}"]`)).toBeVisible(); // …found by its number, the period kept
+  await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا');
+  await O.locator('#clr').click(); await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات');
+  // «أقصى فترة» = every order = the current orders' default (no chip); «مسح الفلاتر» = back to it
   await O.locator('#perb').click(); await dp.getByRole('radio', { name: 'أقصى فترة' }).click(); await dp.getByRole('button', { name: 'تحديث' }).click();
-  await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات'); await expect(O.locator('[data-afc="legacy:per"]')).toContainText('كل الفترات');
-  await O.locator('#clr').click(); await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  await O.locator('#perb').click(); await dp.getByRole('radio', { name: 'هذا الشهر' }).click(); await dp.getByRole('button', { name: 'تحديث' }).click();
+  await O.locator('#clr').click(); await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  // «الأرشيف» opens on its own default, the last 60 days; back on «الأوردرات الحالية» = every period again
+  await O.locator('[data-otab="arch"]').click(); await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  await O.locator('[data-otab="cur"]').click(); await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات');
 });

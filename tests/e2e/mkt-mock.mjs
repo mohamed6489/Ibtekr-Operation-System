@@ -130,7 +130,7 @@ export function mktState(opts = {}) {
     // 0120: the assistants' registry (the eight built-ins unless opts.mktAiAgents) and their one list of rules and skills;
     // noRegistry = 0120 not applied yet (the RPCs are not there — the page falls back to the three of marketing)
     ready: (opts.mktReady || []).map((x, i) => ({ id: 'rd' + (i + 1), role: null, sort: i, ...x })), nready: 0,
-    aiAgents: (opts.mktAiAgents || AI_BUILTINS.concat(opts.mktAiAgentsMore || [])).map((x, i) => ({ about: '', intro: '', instructions: '', suggestions: [], role: null, sees: [], builtin: false, sort: (i + 1) * 10, archived_at: null, ...x })),
+    aiAgents: (opts.mktAiAgents || AI_BUILTINS.concat(opts.mktAiAgentsMore || [])).map((x, i) => ({ about: '', intro: '', instructions: '', suggestions: [], role: null, sees: [], builtin: false, sort: (i + 1) * 10, archived_at: null, access: null, ...x, ...((opts.mktAiAccess || {})[x.id] !== undefined ? { access: opts.mktAiAccess[x.id] } : {}) })), // 0185: mktAiAccess = { assistant: access }
     aiKb: (opts.mktAiKb || []).map((x, i) => ({ id: i + 1, text: '', agents: [], ...x })), aiKbDefaults: (opts.mktAiKbDefaults || []).map((x) => ({ text: '', agents: [], ...x })), noRegistry: !!opts.mktNoRegistry, nagent: 0,
     // 0124: the assistants' notes (opts.agentNotes — { agent, kind, title, body?, link? }); noNotes = 0124 not applied yet
     agentNotes: (opts.agentNotes || []).map((x, i) => ({ id: i + 1, body: '', link: null, ref: null, created_at: now, ...x })), agentNoteReads: [], noNotes: !!opts.noAgentNotes, rulesOn: !!opts.agentRules, agentReads: !!opts.agentReads, // agentReads = an assistant's outside answer reads its own data kinds (asked about first) // agentRules = the assistants' own rules run (rules-mock.mjs)
@@ -147,13 +147,30 @@ export function mktState(opts = {}) {
   };
 }
 
-// 0120: who sees an assistant — its page's permission (the admin all); before 0120 the three of marketing by marketing.view
-function agentCanOf(H, isAdmin, hasPerm) {
-  return (u2, a) => { if (!u2) return false; if (H.noRegistry) return ['buyer', 'designer', 'dev'].includes(a) && (isAdmin(u2) || hasPerm(u2, 'marketing.view') !== 'N'); const r = H.aiAgents.find((x) => x.id === a && !x.archived_at); return !!r && (isAdmin(u2) || hasPerm(u2, r.perm) !== 'N'); };
+// 0185 («صلاحية الطلبات الذكية»): an assistant's team by its name — a role's current name, else an old fixed one (ticket_label_canon,
+// 0128); its default access = that team at «مدير» (no team / «الإدارة» = the admin only); the member's main role at his level or an
+// extra role at «موظف» is in it
+const TEAM_ALIAS = { 'مدير النظام': 'admin', 'أدمن': 'admin', 'الإدارة': 'admin', 'اللوجستيك والشحن': 'ops', 'عمليات': 'ops', 'العمليات والشحن': 'ops', 'المحتوى والتصوير': 'content', 'المحتوى': 'content',
+  'خدمة العملاء': 'cs', 'متابعة المبتكرين': 'vendors_followup', 'متابعة الموردين': 'vendors_followup', 'الحسابات': 'accounts', 'حسابات': 'accounts', 'ديزاينر': 'designer', 'التصميم': 'designer',
+  'ميديا باير': 'media_buyer', 'الإعلانات': 'media_buyer', 'مبرمج': 'developer', 'البرمجة': 'developer', 'الموارد البشرية': 'hr' };
+const AC_LEVELS = ['manager', 'employee', 'viewer'];
+const liveRole = (mock, id) => (mock.roles || []).find((r) => r.id === id && !r.hidden) || null;
+export function agentAccessOf(mock, a) {
+  if (a.access && typeof a.access === 'object') return a.access;
+  const label = String(a.role || '').trim(); if (!label) return {};
+  const byName = (mock.roles || []).find((r) => r.name === label && !r.hidden); const id = byName ? byName.id : TEAM_ALIAS[label];
+  return id && id !== 'admin' && liveRole(mock, id) ? { [id]: ['manager'] } : {};
+}
+const agentAccessOk = (mock, u2, a) => { const acc = agentAccessOf(mock, a);
+  return (acc[u2.role_id] || []).includes(u2.level || 'employee') || (Array.isArray(u2.extra_roles) ? u2.extra_roles : []).some((rid) => rid !== 'admin' && !!liveRole(mock, rid) && (acc[rid] || []).includes('employee')); };
+// 0120: who sees an assistant — its page's permission (the admin all); before 0120 the three of marketing by marketing.view; 0185: and its access
+function agentCanOf(H, isAdmin, hasPerm, mock) {
+  return (u2, a) => { if (!u2) return false; if (H.noRegistry) return ['buyer', 'designer', 'dev'].includes(a) && (isAdmin(u2) || hasPerm(u2, 'marketing.view') !== 'N'); const r = H.aiAgents.find((x) => x.id === a && !x.archived_at);
+    return !!r && (isAdmin(u2) || (hasPerm(u2, r.perm) !== 'N' && agentAccessOk(mock, u2, r))); };
 }
 export function mktRoute(c) {
   const { method, path, url, hd, u, hasPerm, isAdmin, json, mock, route } = c; const H = mock.mkt; if (!H) return null;
-  const agentCan = agentCanOf(H, isAdmin, hasPerm);
+  const agentCan = agentCanOf(H, isAdmin, hasPerm, mock);
   const rest = /^\/rest\/v1\/(mkt_[a-z_]+|site_checks|ai_agent_notes|ai_agent_note_reads)$/.exec(path); const rpc = /^\/rest\/v1\/rpc\/(mkt_[a-z_]+|ai_agent[a-z_]*)$/.exec(path);
   const sto = /^\/storage\/v1\/object\/(sign\/)?marketing\/(.+)$/.exec(path);
   const signMany = method === 'POST' && path === '/storage/v1/object/sign/marketing'; // createSignedUrls (ش39 — the trends' pictures)
@@ -229,8 +246,27 @@ export function mktRoute(c) {
     if (name === 'mkt_agent_settings') return json(200, view || isAdmin(u) ? JSON.parse(JSON.stringify(H.agents)) : {});
     // 0120: the registry — what the member sees (its page's permission; the admin all and the archived), the admin's writes as 0120's checks
     if (/^ai_agent/.test(name) && H.noRegistry) return json(404, { code: 'PGRST202', message: 'Could not find the function public.' + name + ' in the schema cache' });
-    if (name === 'ai_agents_list') return json(200, H.aiAgents.filter((a) => (isAdmin(u) ? true : !a.archived_at && hasPerm(u, a.perm) !== 'N')).slice().sort((a, b2) => a.sort - b2.sort)
-      .map((a) => ({ id: a.id, name: a.name, icon: a.icon, perm: a.perm, sees: a.sees, role: a.role, about: a.about, intro: a.intro, instructions: isAdmin(u) ? a.instructions : '', suggestions: a.suggestions, builtin: a.builtin, sort: a.sort, archived: !!a.archived_at })));
+    if (name === 'ai_agents_list') return json(200, H.aiAgents.filter((a) => (isAdmin(u) ? true : !a.archived_at && agentCan(u, a.id))).slice().sort((a, b2) => a.sort - b2.sort)
+      .map((a) => ({ id: a.id, name: a.name, icon: a.icon, perm: a.perm, sees: a.sees, role: a.role, about: a.about, intro: a.intro, instructions: isAdmin(u) ? a.instructions : '', suggestions: a.suggestions, builtin: a.builtin, sort: a.sort, archived: !!a.archived_at,
+        access: isAdmin(u) ? agentAccessOf(mock, a) : null, access_custom: isAdmin(u) ? !!(a.access && typeof a.access === 'object') : null,
+        access_default: isAdmin(u) ? agentAccessOf(mock, { role: a.role }) : null })));
+    // 0185: the admin sets an assistant's roles × levels (a role not hidden and not the admin's, the three levels; null = the default)
+    if (name === 'ai_agent_access_set') {
+      if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
+      const a = H.aiAgents.find((x) => x.id === b.p_agent); if (!a) return refuse(404, 'P0002', 'agent not found');
+      const v = b.p_access; let out = null;
+      if (v !== null && v !== undefined) {
+        if (typeof v !== 'object' || Array.isArray(v)) return refuse(400, '22023', 'invalid: access');
+        out = {};
+        for (const [k, L] of Object.entries(v)) {
+          if (k === 'admin' || !liveRole(mock, k)) return refuse(400, '22023', 'invalid: role');
+          if (!Array.isArray(L) || L.some((x) => !AC_LEVELS.includes(x))) return refuse(400, '22023', 'invalid: level');
+          const lv = AC_LEVELS.filter((x) => L.includes(x)); if (lv.length) out[k] = lv;
+        }
+      }
+      a.access = out; H.writes.push({ table: 'ai_agents', op: 'access', id: a.id, access: out });
+      return json(200, agentAccessOf(mock, a));
+    }
     if (name === 'ai_agent_can') return json(200, agentCan(u, b.p_agent));
     // 0171: the ready requests and reports — who sees the assistant and holds the row's role (main or extra); the admin writes
     if (name === 'ai_agent_ready_list') { const mine = [u.role_id].concat(u.extra_roles || []);
@@ -576,10 +612,10 @@ function mktAi(c, b) {
   // the owner 17 Nov (the chat's queue): a test holds the next agent answer until it resolves H.agentHold
   if (b.action === 'agent' && c.mock.mkt.agentHold) { const hold = c.mock.mkt.agentHold; c.mock.mkt.agentHold = null; return hold.then(() => mktAi(c, b)); }
   const { u, json, hasPerm, isAdmin, mock } = c; const H = mock.mkt;
-  const agentCan = agentCanOf(H, isAdmin, hasPerm);
+  const agentCan = agentCanOf(H, isAdmin, hasPerm, mock);
   H.calls.push({ fn: b.action === 'marketing' || b.action === 'buyer' || b.action === 'agent' || b.action === 'kb' || b.action === 'competitor_brief' ? 'ai-content' : 'ai-images', action: b.action, task: b.task || null, by: u ? u.id : null, piece: b.piece || null, slide: b.slide == null ? null : b.slide, scene: b.scene == null ? null : b.scene, kind: b.kind || null, model: b.model || null, pins: Array.isArray(b.pins) ? b.pins.length : 0, notes: b.notes || null });
   if (b.action === 'competitor_brief') { // 0160 (buyer-brain decision 5): marketing.create or the admin; the brief and its sources on the row
-    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')) return json(401, { error: 'unauthorized' });
+    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.create') === 'F') || !agentCan(u, 'buyer')) return json(401, { error: 'unauthorized' }); // 0185: + the buyer opened to the member
     const row = H.competitors.find((x) => x.id === Number(b.id) && !x.archived_at); if (!row) return json(404, { error: 'not_found' });
     if (H.briefFail) return json(502, { error: 'no_search' });
     row.brief = { text: '- بيبيع ' + (row.keyword || 'منتجات') + ' من 300 لـ 900 ج.م وعامل خصم 20%\n- أكتر إعلاناته فيديو للإيد وهي بتشتغل وشغّال من بدري', sources: [{ url: 'https://rival.example/shop', title: 'متجر ' + row.name }] };
@@ -587,7 +623,7 @@ function mktAi(c, b) {
     return json(200, { result: 'ok', id: row.id, brief: row.brief, brief_at: row.brief_at, cost_usd: 0.05 });
   }
   if (b.action === 'trends') { // 0109 (comments decision 69): marketing.create or the admin; the rows a search page stands behind are stored
-    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')) return json(401, { error: 'unauthorized' });
+    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.create') === 'F') || !agentCan(u, 'designer')) return json(401, { error: 'unauthorized' }); // 0185: + the designer opened to the member
     const p = parseTrends(b); if ('error' in p) return json(400, p);
     H.calls[H.calls.length - 1].fn = 'ai-content'; H.calls[H.calls.length - 1].focus = p.req.focus;
     if (H.noSections) return json(503, { error: 'not_ready' });
@@ -609,7 +645,7 @@ function mktAi(c, b) {
     return json(200, { result: 'ok', done, tried: L.length });
   }
   if (b.action === 'buyer') { // the buyer's chat: marketing.view (P too); the numbers come from the server, the answer is text only
-    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.view') !== 'N')) return json(401, { error: 'unauthorized' });
+    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.view') !== 'N') || !agentCan(u, 'buyer')) return json(401, { error: 'unauthorized' }); // 0185: + the buyer opened to the member
     const p = parseBuyer(b); if ('error' in p) return json(400, p);
     if (H.buyerFail) return H.buyerFail === 'refused' ? json(200, { result: 'refused', model: 'mock' }) : json(H.buyerFail === 'ai_cap' ? 402 : H.buyerFail === 'busy' ? 429 : H.buyerFail === 'not_configured' ? 503 : 502, { error: H.buyerFail });
     const answer = H.buyerAnswer ? H.buyerAnswer(p.req) : { text: 'سؤالك: ' + p.req.question + '\nالأرقام من آخر 7 أيام على ' + H.adObjects.filter((o) => o.kind === 'campaign').length + ' حملة. أنا ببص بس — التنفيذ من الاقتراحات بموافقتك.' };
@@ -667,6 +703,7 @@ function mktAi(c, b) {
   const failWith = (k) => (k === 'refused' ? json(200, { result: 'refused', model: 'mock' }) : json(k === 'ai_cap' ? 402 : k === 'busy' ? 429 : k === 'not_configured' ? 503 : 502, { error: k, configured: k === 'not_configured' ? false : undefined }));
   const campaign = (id) => H.campaigns.find((x) => x.id === id && !x.archived_at) || null;
   if (b.action === 'agent_image') { // 0084 decision 6: the designer chat's picture — the image credits, agents/<member>/<chat>/, the assistant's turn
+    if (!u || !agentCan(u, 'designer')) return json(401, { error: 'unauthorized' }); // 0185: the designer opened to the member
     const p = parseAgentImage(b); if ('error' in p) return json(400, p);
     const chat = H.agentChats.find((x) => x.id === p.req.chatId);
     if (!chat || chat.member_id !== u.id || chat.agent !== 'designer' || chat.deleted_at) return json(404, { error: 'not_found' });

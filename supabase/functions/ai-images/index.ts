@@ -119,7 +119,7 @@ const stamp = (deps: Deps) => deps.now().replace(/[^0-9]/g, '').slice(2, 14) + M
 
 // ---------------------------------------------------------------- auth
 
-type Who = { uid: string; admin: boolean; add: boolean; edit: boolean; mkt: boolean };
+type Who = { uid: string; admin: boolean; add: boolean; edit: boolean; mkt: boolean; agent: (id: string) => Promise<boolean> };
 async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!jwt || !deps.userDb || !deps.userId) return null;
@@ -129,7 +129,9 @@ async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   const admin = !adminErr && adminData === true;
   const uid = await deps.userId(jwt);
   if (!uid) return null;
-  return { uid, admin, add: admin || (await perm('products.add')), edit: admin || (await perm('products.edit')), mkt: admin || (await perm('marketing.create')) };
+  // 0185 («صلاحية الطلبات الذكية»): whether the member works with an assistant — the admin, or its page's permission and its roles × levels
+  const agent = async (id: string) => { const { data, error } = await member.rpc('ai_agent_can', { p_agent: id }); return !error && data === true; };
+  return { uid, admin, add: admin || (await perm('products.add')), edit: admin || (await perm('products.edit')), mkt: admin || (await perm('marketing.create')), agent };
 }
 
 // ---------------------------------------------------------------- settings, the cap, the run
@@ -584,7 +586,7 @@ async function campaignEdit(deps: Deps, who: Who, args: Json) {
 // ---------------------------------------------------------------- agent_image (0084 — the designer assistant's picture, decision 6)
 
 async function agentImage(deps: Deps, who: Who, args: Json) {
-  if (!who.mkt) return json(401, { error: 'unauthorized' });
+  if (!who.mkt || !(await who.agent('designer'))) return json(401, { error: 'unauthorized' }); // 0185: the designer works with this member
   const parsed = parseAgentImage(args);
   if ('error' in parsed) return json(400, parsed);
   const req = parsed.req;

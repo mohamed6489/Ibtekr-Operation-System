@@ -19,6 +19,9 @@ insert into public.profiles (id, name, email, phone, role_id, status) values
   ('00000000-0000-4000-8000-0000000150a2', 'حسابات المخ', 'sb-acc.dev@ibtekr.local', '01000150a02', 'accounts', 'active'),
   ('00000000-0000-4000-8000-0000000150a3', 'عمليات المخ', 'sb-ops.dev@ibtekr.local', '01000150a03', 'ops', 'active'),
   ('00000000-0000-4000-8000-0000000150a4', 'ديزاينر المخ', 'sb-view.dev@ibtekr.local', '01000150a04', 'designer', 'active');
+-- 0185: an assistant works with its team's manager by default — the three of this test are opened to its members' roles here,
+-- so what each is told follows the pages they read (what 0150 tests)
+update public.ai_agents set access = '{"accounts": ["employee"], "ops": ["employee"], "designer": ["employee"]}' where id in ('accountant', 'manager', 'stock');
 
 -- a chat of the accounts member with the accountant, and one of the ops member with «stock» (made by the server)
 insert into public.mkt_agent_chats (id, member_id, agent, title) values

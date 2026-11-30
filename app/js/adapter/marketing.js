@@ -1350,10 +1350,17 @@
     { id: 'designer', name: 'الديزاينر الذكي', icon: 'image', perm: 'marketing.view', sees: [], role: 'ديزاينر', builtin: true },
     { id: 'dev', name: 'المبرمج الذكي', icon: 'code', perm: 'marketing.view', sees: [], role: 'مبرمج', builtin: true }];
   const REG = { items: null, at: 0, legacy: false, loading: null };
+  // «صلاحية الطلبات الذكية» (0185 — Safwat 30 Nov): the roles × levels that work with an assistant, { role id: [levels] } — the admin
+  // reads it (the default spelt out: its team at «مدير»), the members get null; the admin is always in
+  const ACCESS_LEVELS = ['manager', 'employee', 'viewer'];
+  const accessOf = (v) => { if (!v || typeof v !== 'object' || Array.isArray(v)) return null; const out = {};
+    for (const [k, L] of Object.entries(v)) { if (!/^[a-z][a-z0-9_]{0,40}$/.test(k) || !Array.isArray(L)) continue; const lv = ACCESS_LEVELS.filter((x) => L.includes(x)); if (lv.length) out[k] = lv; }
+    return out; };
   const toAgent = (a) => ({ id: String(a.id), name: clean(a.name, 40) || String(a.id), icon: /^[A-Za-z]{2,20}$/.test(String(a.icon || '')) ? a.icon : 'sparkle', perm: a.perm || 'marketing.view',
     sees: Array.isArray(a.sees) ? a.sees.filter((k) => AGENT_SEES.some(([v]) => v === k)) : [], role: typeof a.role === 'string' ? a.role : null, about: typeof a.about === 'string' ? a.about : '',
     intro: typeof a.intro === 'string' ? a.intro : '', instructions: typeof a.instructions === 'string' ? a.instructions : '',
-    suggestions: Array.isArray(a.suggestions) ? a.suggestions.filter((v) => typeof v === 'string' && v.trim()).slice(0, 8) : [], builtin: !!a.builtin, archived: !!a.archived, sort: Number(a.sort) || 0 });
+    suggestions: Array.isArray(a.suggestions) ? a.suggestions.filter((v) => typeof v === 'string' && v.trim()).slice(0, 8) : [], builtin: !!a.builtin, archived: !!a.archived, sort: Number(a.sort) || 0,
+    access: accessOf(a.access), accessCustom: a.access_custom === true, accessDefault: accessOf(a.access_default) });
   const legacyOf = () => (can().view || isAdmin() ? LEGACY_AGENTS.map((a) => toAgent(a)) : []);
   async function agents(force) {
     if (!force && REG.items && Date.now() - REG.at < 60000) return { ok: true, items: REG.items, legacy: REG.legacy };
@@ -1393,6 +1400,21 @@
       const { data: id, error } = await cl.rpc('ai_agent_save', { p: body }); if (error) return fail(error);
       log('agent.save', Object.keys(body).filter((k) => k !== 'id').sort().join(', '), id);
       await agents(true); agentCfg = REG.items && !REG.legacy ? Object.fromEntries(REG.items.map((a) => [a.id, cfgOf(a)])) : null; agentCfgAt = Date.now(); return { ok: true, id };
+    } catch (e) { return fail(null); }
+  }
+  /** The roles × levels that work with an assistant (0185 — the admin; null = back to the default: its team at «مدير»). The server
+   *  checks it again and logs ai.agent.access with the role ids only. */
+  async function agentAccessSet(id, access) {
+    if (!isAdmin()) return { ok: false, reason: 'forbidden', message: 'المساعدين للأدمن بس' };
+    if (REG.legacy) return NEED_0120;
+    const body = access === null ? null : accessOf(access);
+    if (access !== null && !body) return { ok: false, reason: 'invalid', field: 'access', message: 'اختار الأدوار والمستويات' };
+    const cl = c(); if (!cl) return { ok: false, reason: 'network', message: MESSAGES.network };
+    try {
+      const { data, error } = await cl.rpc('ai_agent_access_set', { p_agent: String(id), p_access: body });
+      if (error) return /ai_agent_access_set|schema cache/i.test(String(error.message || '')) || String(error.code) === 'PGRST202' || String(error.code) === '42883'
+        ? { ok: false, reason: 'invalid', message: 'صلاحية الطلبات الذكية محتاجة تحديث قاعدة البيانات (0185) — كلّم المبرمج' } : fail(error);
+      await agents(true); return { ok: true, access: accessOf(data) };
     } catch (e) { return fail(null); }
   }
   async function agentArchive(id, on) {
@@ -1602,7 +1624,7 @@
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,
     agentChats, agentTurns, agentAsk, agentFacts, agentLocal, agentImage, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
-    agents, agentsNow, agentOf, agentSave, agentArchive, agentOrder, readyList, readyNow, readySave, readyDelete, kbList, kbListNow, kbSetAll, kbReset, kbRewrite, AGENT_PERMS, AGENT_SEES,
+    agents, agentsNow, agentOf, agentSave, agentArchive, agentOrder, agentAccessSet, ACCESS_LEVELS, readyList, readyNow, readySave, readyDelete, kbList, kbListNow, kbSetAll, kbReset, kbRewrite, AGENT_PERMS, AGENT_SEES,
     trends, trendsNow, trendsReadyNow, trendsRefresh, trendsFree, trendsBatch, trendThumbsFill, trendThumbs, trendThumbNow, trendSettings, trendSettingsNow, trendSettingsSet, adTagsSet, agentKbSet, KB, competitors, competitorsNow, competitorsReadyNow, competitorSave, competitorArchive, competitorBrief,
     siteCheck, siteCheckNow, siteReadyNow, siteCheckRun, siteSpeed, siteSpeedNow, siteSpeedRun, pixel, pixelNow, pixelRun, siteSubs, siteSubsNow, aiSpend, aiSpendNow,
     addTemplate, editTemplate, removeTemplate, templateUsed, subscribe, unsubscribe, check, MAX_BYTES, MIME, BUCKET,

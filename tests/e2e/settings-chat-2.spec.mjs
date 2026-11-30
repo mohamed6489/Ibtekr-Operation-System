@@ -98,6 +98,7 @@ test('a quick action: the admin\'s «امسح الإجراء السريع …» 
 });
 
 test('a quick action of a member\'s own, from his assistant: the page said, the name, «أنا بس» by itself — then «إجراء سريع جديد» filled', async ({ page }) => {
+  mock.mkt.aiAgents.find((a) => a.id === 'stock').access = { ops: ['employee'] }; // 0185: «التشغيل الذكي» opened to ops' employees here
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');
   await send(page, 'ضيف إجراء سريع للأوردرات');
   // the developer's work: offered to him, or — not one of his assistants — done here. The answer is drawn first: one or the other
@@ -115,6 +116,7 @@ test('a quick action of a member\'s own, from his assistant: the page said, the 
 });
 
 test('not the admin: the lists and the AI are «مش من صلاحياتك»', async ({ page }) => {
+  mock.mkt.aiAgents.find((a) => a.id === 'stock').access = { ops: ['employee'] }; // 0185: «التشغيل الذكي» opened to ops' employees here
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');
   await send(page, 'ضيف سبب إلغاء');
   await expect(lastAns(page)).toContainText('مش من صلاحياتك'); await expect(pg(page).locator('[data-cf="listAdd"]')).toHaveCount(0);

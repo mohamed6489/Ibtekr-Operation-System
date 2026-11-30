@@ -8,10 +8,12 @@ import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 const KEY = 'anthropic-test-key-0000';
 const U = { admin: '00000000-0000-4000-8000-0000000000a1', add: '00000000-0000-4000-8000-0000000000a2', edit: '00000000-0000-4000-8000-0000000000a3', view: '00000000-0000-4000-8000-0000000000a4', mkt: '00000000-0000-4000-8000-0000000000a5' };
 // member tokens → what has_perm / is_admin answer, and who they are
-const MEMBERS: Record<string, { uid: string; admin?: unknown; add?: unknown; edit?: unknown; mkt?: unknown; mview?: unknown }> = {
+const MEMBERS: Record<string, { uid: string; admin?: unknown; add?: unknown; edit?: unknown; mkt?: unknown; mview?: unknown; agents?: string[] }> = {
   'jwt-admin': { uid: U.admin, admin: true }, 'jwt-add': { uid: U.add, add: 'F' }, 'jwt-edit': { uid: U.edit, edit: 'F' }, 'jwt-view': { uid: U.view, add: 'P', edit: 'P' },
   'jwt-mkt': { uid: U.mkt, mkt: 'F' }, // phase 9.5.1: marketing.create F only
   'jwt-mview': { uid: U.view, mview: 'P' }, // phase 9.5.4: marketing.view P only (the buyer's chat)
+  // 0185 («صلاحية الطلبات الذكية»): marketing in full, but no assistant opened to this member (ai_agent_can false for every one)
+  'jwt-mkt-noai': { uid: U.mkt, mkt: 'F', mview: 'F', agents: [] },
 };
 const SB = '0b6f2f5e-1d2c-4a8b-9e3f-1234567890ab';
 const OTHER = '11111111-2222-4333-8444-555555555555';
@@ -51,7 +53,8 @@ function setup({ seed = {}, env = {}, replies = [], sizes = [], monthCost = 0, s
   db = fakeDb(seed, { rpc: startDown ? {} : { ai_run_start: start }, storage, fail });
   const userDb = (jwt: string) => {
     const m = MEMBERS[jwt];
-    return fakeDb(memberSeed, { fail: memberFail, rpc: m ? { has_perm: ({ key }: any) => (key === 'products.add' ? m.add ?? 'N' : key === 'products.edit' ? m.edit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : key === 'marketing.view' ? m.mview ?? 'N' : 'N'), is_admin: () => m.admin ?? false, ...memberRpc } : {} });
+    return fakeDb(memberSeed, { fail: memberFail, rpc: m ? { has_perm: ({ key }: any) => (key === 'products.add' ? m.add ?? 'N' : key === 'products.edit' ? m.edit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : key === 'marketing.view' ? m.mview ?? 'N' : 'N'), is_admin: () => m.admin ?? false,
+      ai_agent_can: ({ p_agent }: any) => (m.agents ? m.agents.includes(p_agent) : true), ...memberRpc } : {} }); // 0185: open by default here
   };
   // during: the ai_runs rows (status, cost) as each Claude call starts — the reservation is made before the call
   // the sizing call of a free chat (model-routing decision 9) has its own queue and record (`sized`): with nothing queued it fails
@@ -398,6 +401,7 @@ const BUYER_SEED = {
 Deno.test('buyer (9.5.4): marketing.view (P too); the week\'s numbers per campaign from our tables (never the body), the open suggestions and the rules in the request; text only; ai_runs marketing / buyer', async () => {
   const { deps, asked, db } = setup({ seed: BUYER_SEED, replies: [msg({ text: 'Macrame جابت 2 أوردر بـ 1,000 ج.م على 500 صرف — عائد 2×. لو عايز تزوّدها، وافق على الاقتراح من الصفحة.' })] });
   assertEquals((await call(deps, { action: 'buyer', question: 'إيه الوضع؟' }, 'jwt-add')).res.status, 401, 'products.add is not marketing.view');
+  assertEquals((await call(deps, { action: 'buyer', question: 'إيه الوضع؟' }, 'jwt-mkt-noai')).res.status, 401, '0185: the buyer is not opened to this member');
   assertEquals((await call(deps, { action: 'buyer', question: '' }, 'jwt-mview')).body.field, 'question');
   assertEquals((await call(deps, { action: 'buyer', question: 'x', history: [{ role: 'system', text: 'y' }] }, 'jwt-mview')).body.field, 'history');
   const r = await call(deps, { action: 'buyer', question: 'أزوّد Macrame؟', history: [{ role: 'user', text: 'أهلًا' }, { role: 'assistant', text: 'أهلًا بيك' }], campaigns: 'ignored' }, 'jwt-mview');
@@ -496,6 +500,7 @@ Deno.test('competitor_brief (buyer-brain decision 5): marketing.create; a web re
   const found = { ...msg('x'), content: [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'rival' } }, { type: 'web_search_tool_result', tool_use_id: 's1', content: [page] }, { type: 'text', text: '- بيبيع ماكرامية من 300 لـ 900 ج.م وعامل خصم 20% (rival.example)' }] };
   const { deps, asked, db } = setup({ seed, replies: [found] });
   assertEquals((await call(deps, { action: 'competitor_brief', id: 7 }, 'jwt-mview')).res.status, 401, 'marketing.view alone does not research');
+  assertEquals((await call(deps, { action: 'competitor_brief', id: 7 }, 'jwt-mkt-noai')).res.status, 401, '0185: the buyer is not opened to this member');
   assertEquals((await call(deps, { action: 'competitor_brief', id: 'x' }, 'jwt-mkt')).body.field, 'id');
   assertEquals((await call(deps, { action: 'competitor_brief', id: 8 }, 'jwt-mkt')).res.status, 404, 'an archived one');
   const r = await call(deps, { action: 'competitor_brief', id: 7 }, 'jwt-mkt');
@@ -744,7 +749,7 @@ const trendsMsg = (extra: any = {}) => ({ ...msg('', { model: 'claude-sonnet-5-5
 Deno.test('trends (comments decision 69): marketing.create or the admin; the web search tool with the admin\'s sites; the rows on a page the search returned are stored as one batch (a made-up path takes the site\'s returned page, a site the search never returned is dropped, the same trend once); the run row counts the tokens and the searches', async () => {
   const seed = { settings: [{ section: 'ai', data: { model: 'claude-sonnet-5-5', effort: 'low', routing: { mode: 'single' } } }, { section: 'marketing', data: { trends: { sources: ['Later.com', 'https://www.hootsuite.com/blog', 'not a host', 'later.com'] } } }] };
   const { deps, asked, db } = setup({ seed, replies: [trendsMsg()] });
-  for (const jwt of ['jwt-add', 'jwt-mview', null]) assertEquals((await call(deps, { action: 'trends' }, jwt)).res.status, 401);
+  for (const jwt of ['jwt-add', 'jwt-mview', 'jwt-mkt-noai', null]) assertEquals((await call(deps, { action: 'trends' }, jwt)).res.status, 401); // 0185: and the designer opened to the member
   assertEquals(asked.length, 0);
   assertEquals((await call(deps, { action: 'trends', focus: 'هدايا <b>' }, 'jwt-mkt')).body, { error: 'bad_request', field: 'focus' });
   const { res, body } = await call(deps, { action: 'trends', focus: 'هدايا الشتا' }, 'jwt-mkt');

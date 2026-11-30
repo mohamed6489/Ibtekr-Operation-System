@@ -43,7 +43,8 @@ test('0124 — the bell\'s «المساعدين»: the admin sees both notes; th
 });
 
 test('0124 — accounts sees the accountant\'s note only (the developer is marketing.view)', async ({ page }) => {
-  await start(page); await signIn(page, ACC);
+  // 0185 («صلاحية الطلبات الذكية»): the accountant works with its team's manager by default — opened to the accounts' employees here
+  await start(page); mock.mkt.aiAgents.find((a) => a.id === 'accountant').access = { accounts: ['employee'] }; await signIn(page, ACC);
   await page.locator('.notif-btn').click(); await agentsNav(page).click();
   await expect(bell(page).locator('.ntf-item')).toHaveCount(1);
   await expect(bell(page).locator('.ntf-item')).toContainText('مستحقين تحويل');

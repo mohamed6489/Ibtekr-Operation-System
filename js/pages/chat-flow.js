@@ -209,9 +209,9 @@
   const routeCmds = (L) => { const r = routeAll(L); return r ? r.cmds.map((c) => [c.key, c.label, '']) : null; };
   const routeTiers = (v, L) => { const r = routeAll(L); if (!r) return null; const c = r.cmds.find((x) => x.key === v.cmd); return c ? c.levels.filter(([t]) => t !== c.cur).map(([t, l]) => [t, l, '']) : []; };
   const AGENT_PARTS = (a) => [['info', 'البيانات', 'الاسم والأيقونة والتعليمات' + (a && a.builtin ? '' : ' والصلاحية والبيانات اللي بيقراها')], ['keep', 'مدة تخزين المحادثات', 'من 24 ساعة لحد 3 شهور'],
-    ['brain', 'المخ الخارجي', 'أنهي شركة وموديل — من صفحته'], ['sources', 'المصادر', 'المواقع اللي بيعتمد عليها — من صفحته'], a && a.archived ? ['restore', 'رجّعه', 'يرجع يظهر في «الذكاء الاصطناعي»'] : null].filter(Boolean);
+    ['access', 'صلاحية الطلبات الذكية', 'الأدوار والمستويات اللي تشتغل معاه — من صفحته'], ['brain', 'المخ الخارجي', 'أنهي شركة وموديل — من صفحته'], ['sources', 'المصادر', 'المواقع اللي بيعتمد عليها — من صفحته'], a && a.archived ? ['restore', 'رجّعه', 'يرجع يظهر في «الذكاء الاصطناعي»'] : null].filter(Boolean);
   const AI_EDIT_POP = (v) => (v.what === 'provider' || v.what === 'routing' ? 'تأكيد التغيير' : v.what === 'rule' || v.what === 'skill' ? '«تعديل» القاعدة' : v.what === 'template' ? 'لينك صفحة التعليمات'
-    : { info: '«تعديل» المساعد', keep: 'تأكيد المدة', brain: 'لينك صفحة المساعد', sources: 'لينك صفحة المساعد', restore: 'تأكيد «رجّعه»' }[v.part] || 'بوب أب الإعدادات');
+    : { info: '«تعديل» المساعد', keep: 'تأكيد المدة', access: 'لينك صفحة المساعد', brain: 'لينك صفحة المساعد', sources: 'لينك صفحة المساعد', restore: 'تأكيد «رجّعه»' }[v.part] || 'بوب أب الإعدادات');
   // the quick actions (L.quick → [{ id, name, link, scope, roleId, active, canEdit, who }] — null while they load, L.quickScopes, L.pages)
   const quickAll = (L) => (L && L.quick ? L.quick() : null);
   const quickOpts = (L) => { const all = quickAll(L); return all ? all.filter((x) => x.canEdit).map((x) => [String(x.id), x.name, (x.active === false ? 'موقوف · ' : '') + (x.who || '')]) : null; };
@@ -643,7 +643,7 @@
   const AI_AGENT = /\s(ل|لل|ال)?(مساعد|مساعدين|agent|assistant)\s/; const AI_KB = /\s(ال)?(قاعده|قواعد|سكيل|سكيلز|skill|skills)\s/; const AI_SKILL = /\s(ال)?(سكيل|سكيلز|skill|skills)\s/;
   const AI_PROV = /\s(ال)?(مزود|مزودين|provider|providers)\s|مصدر (ال)?ذكاء|مصادر (ال)?ذكاء/; const AI_ROUTE = /توزيع (ال)?موديلات|اختيار (ال)?موديل|(ال)?موديل واحد|routing/;
   const AI_TPL = /(قالب|قوالب) (ال)?تعليمات|تعليمات (ال)?(صور|فيديو|محتوي)/; const AI_KEEP = /تخزين (ال)?(محادثات|شات|شاتات)|مده (ال)?تخزين/;
-  const AI_SRC = /\s(ال)?(مصدر|مصادر)\s/; const AI_BRAIN = /(ال)?مخ (ال)?خارجي/; const AI_AUTO = /بتشتغل لوحد|لوحدها/;
+  const AI_SRC = /\s(ال)?(مصدر|مصادر)\s/; const AI_BRAIN = /(ال)?مخ (ال)?خارجي/; const AI_ACC = /صلاحي(ه|ات) (ال)?طلبات (ال)?ذكيه/; /* 0185: «صلاحية الطلبات الذكية» */ const AI_AUTO = /بتشتغل لوحد|لوحدها/;
   const AI_SECT = [['image', /\s(ل|لل|ال)?(صور|صوره|image|images)\s/], ['video', /\s(ل|لل|ال)?(فيديو|فيديوهات|video)\s/], ['voice', /\s(ل|لل|ال)?(صوت|فويس|voice)\s/], ['text', /\s(ل|لل|ال)?(نصوص|نص|كتابه|محتوي|text)\s/]];
   const AI_CO = [['claude', /كلود|claude|انثروبيك|anthropic/], ['openai', /openai|اوبن ?اي|شات ?جي ?بي ?تي|chatgpt|(^|\s)gpt/], ['gemini', /جيميني|جيمناي|جيمني|gemini/], ['magnific', /magnific|ماجنيفيك|ماجنفيك/],
     ['elevenlabs', /eleven ?labs|اليفن ?لابز/], ['higgsfield', /higgsfield|هيجز ?فيلد/], ['veo', /(^|\s)veo(\s|$)|جوجل فيو/]];
@@ -660,7 +660,9 @@
     if (AI_ROUTE.test(t)) { if (!sw && !add) return null; return { id: 'ai', pre: { what: 'routing', want: { route: 'mode' } } }; }
     if (AI_TPL.test(t)) { const tk = sect === 'image' ? 'img' : sect === 'video' ? 'vid' : sect === 'text' ? 'txt' : ''; const want = tk ? { tkind: tk } : {};
       if (del) return { id: 'aiDelete', pre: { what: 'template', want } }; if (add && !edit) return { id: 'aiAdd', pre: { what: 'template', want } }; if (edit) return { id: 'ai', pre: { what: 'template', want } }; return null; }
-    if (AI_KEEP.test(t) || AI_BRAIN.test(t)) { if (!sw && !add) return null; const want = { part: AI_KEEP.test(t) ? 'keep' : 'brain' }; const n = said(); if (n) want.agent = n;
+    if (AI_KEEP.test(t) || AI_BRAIN.test(t) || AI_ACC.test(t)) { if (!sw && !add) return null; const want = { part: AI_KEEP.test(t) ? 'keep' : AI_ACC.test(t) ? 'access' : 'brain' };
+      // 0185: «صلاحية الطلبات الذكية ل…» — the phrase is not the assistant's name (its words stay known only here)
+      const n = want.part === 'access' && !named ? unL(asSaid(raw, t, rest(t.replace(AI_ACC, ' ').replace(/\s+/g, ' '), aiKnown))).slice(0, 60) : said(); if (n) want.agent = n;
       const k = (KEEP_SAID.find(([, re]) => re.test(t)) || [])[0]; if (k && want.part === 'keep') want.keep = k; return { id: 'ai', pre: { what: 'agent', want } }; }
     if (AI_KB.test(p)) {
       const what = AI_SKILL.test(p) ? 'skill' : 'rule'; const n = said(); if (words(norm(n)).length > 5) return null;

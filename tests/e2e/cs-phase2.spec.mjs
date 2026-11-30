@@ -97,7 +97,7 @@ test('decision 4 — the panel beside the chat: a green head (the customer, the 
   await P.locator('.cs-list .cv').first().click();
   const hero = P.locator('.cs-panel [data-pn-hero]');
   await expect(hero).toBeVisible();
-  expect(await hero.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 86, 66)');
+  await expect(hero).toHaveCSS('background-color', 'rgb(0, 86, 66)'); // retried: the panel draws again when the customer's orders arrive (a one-shot read could land on the detached node)
   await expect(hero.locator('.pn-who b')).not.toBeEmpty();
   await expect(P.locator('.cs-panel [data-pn-card]')).toHaveCount(await P.locator('.cs-panel .pn-card').count());
   expect(await P.locator('.cs-panel [data-pn-card]').evaluateAll((els) => els.map((e) => e.getAttribute('data-pn-card')))).toEqual(expect.arrayContaining(['بيانات التواصل', 'أرقام الشراء', 'الأوردرات', 'إجراءات سريعة']));

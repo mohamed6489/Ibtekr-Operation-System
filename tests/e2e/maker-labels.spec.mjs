@@ -91,7 +91,7 @@ test('«إضافة حالة جديدة» from the dropdown (vendors.edit = F): t
   await expect(drawer(page).locator('[data-mstatus] .mlabel')).toHaveText('مستني صور');
   expect(mock.vendorLabels.map((l) => l.name)).toContain('مستني صور');
   // the admin: the settings list shows it with its maker; rename, then delete — «على 1 مبتكر»
-  await page.evaluate(() => window.IBAuth && window.IBAuth.signOut && window.IBAuth.signOut());
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => window.IBAuth.signOut())]); // the sign-out reloads the page (28: SIGNED_OUT → location.reload()): wait for that load, or the next step races the reload
   await signIn(page, ADMIN);
   await page.evaluate(() => { location.hash = 'settings-lists'; });
   const body = page.locator('#pg-settings');

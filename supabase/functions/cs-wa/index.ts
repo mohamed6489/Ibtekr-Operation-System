@@ -2,12 +2,15 @@
 //
 // * The bridge (X-Bridge-Secret = WA_BRIDGE_SECRET, constant time; it never holds a service key):
 //     state           its state per channel (qr + the QR as SVG / connecting / connected / logged_out / offline) → cs_wa_state +
-//                     cs_channels; the answer carries the admin's command (logout) once
-//     inbound         a message from a customer (wa1) or a maker (wa2), or an echo of one sent from the phone → the customer (by the
+//                     cs_channels; the answer carries the admin's command (logout) once; down_since = when a linked number left
+//                     «connected» (the bell's faults — decision 5 of 2026-11-30-wa-orders.md)
+//     inbound         a message from a customer (wa1 / wa3 — the orders' number) or a maker (wa2), or an echo of one sent from the
+//                     phone → the customer (by the
 //                     normalised phone; a new one «channel» when missing) or the maker (by phone; unknown = ignored) + the conversation
 //                     (one per channel and phone) + the message (dedupe on WhatsApp's id); «إيقاف» on wa1 = the customer opts out
 //     receipt         delivered / read on our messages and campaign sends
-//     outbox          the queued outgoing messages of the channel (claimed two minutes, so a restart never sends one twice)
+//     outbox          the queued outgoing messages of the channel (claimed two minutes, so a restart never sends one twice); on the
+//                     orders' number one automatic message a call and none older than 12 hours (2026-11-30-wa-orders.md decision 3)
 //     sent            the outcome of one (sent + WhatsApp's id, or failed + a code)
 //     campaign_next   the next campaign message of the channel when the pacing allows (the day's cap in Cairo, the pause); a due
 //                     «مجدولة» becomes «شغالة», an emptied one «خلصت»; nothing while settings «cs».live.campaigns is off
@@ -15,7 +18,7 @@
 // * The admin (member JWT): wa_status (the states + the QR) and wa_logout { channel }.
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { CHANNELS, CLAIM_MS, campaignText, cairoDayStart, isOptOut, jidOfPhone, normPhone, paceOk, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
+import { CHANNELS, CLAIM_MS, SEG_OF, campaignText, cairoDayStart, downSince, isOptOut, jidOfPhone, normPhone, outboxPlan, paceOk, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -43,9 +46,10 @@ async function live(deps: Deps): Promise<{ wa: boolean; campaigns: boolean }> {
 
 async function onState(deps: Deps, b: Json) {
   const s = parseState(b); if (!s) return json(400, { error: 'bad_request' });
-  const { data: before } = await deps.db.from('cs_wa_state').select('status, command').eq('channel', s.channel).maybeSingle();
+  const { data: before } = await deps.db.from('cs_wa_state').select('status, command, down_since').eq('channel', s.channel).maybeSingle();
   const command = isObj(before) && before.command ? String(before.command) : null;
-  const row: Json = { status: s.status, qr_svg: s.qr_svg, command: null, updated_at: deps.now() };
+  const row: Json = { status: s.status, qr_svg: s.qr_svg, command: null, updated_at: deps.now(),
+    down_since: downSince({ was: isObj(before) ? String(before.status) : 'offline', before: isObj(before) ? before.down_since ?? null : null, status: s.status, nowIso: deps.now() }) };
   if (s.status === 'connected') row.phone = s.phone; else if (s.status === 'logged_out') row.phone = null;
   const { error } = await deps.db.from('cs_wa_state').update(row).eq('channel', s.channel);
   if (error) fail('cs_wa_state', error);
@@ -93,9 +97,9 @@ async function onInbound(deps: Deps, b: Json) {
   if (await onCloud(deps, ev.channel)) return json(200, { result: 'ignored', reason: 'cloud_channel' });
   const at = ev.at != null ? iso(ev.at) : deps.now();
   let conv: { id: string; status: string; fresh: boolean }; let customerId: string | null = null;
-  if (ev.channel === 'wa1') {
+  if (SEG_OF[ev.channel as keyof typeof SEG_OF] === 'customers') { // wa1 by QR, wa3 the orders' number
     customerId = await customerByPhone(deps, ev.phone, ev.fromMe ? null : ev.name);
-    conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: customerId, external_id: ev.phone, handle: null });
+    conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ev.phone, handle: null });
   } else {
     const vendorId = await vendorByPhone(deps, ev.phone);
     if (!vendorId) return json(200, { result: 'ignored', reason: 'unknown_vendor' });
@@ -149,16 +153,16 @@ async function onOutbox(deps: Deps, b: Json) {
   const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, external_id').eq('channel', b.channel).neq('status', 'اتحلت');
   const byId = new Map((Array.isArray(convs) ? convs : []).map((c: Json) => [String(c.id), c]));
   if (!byId.size) return json(200, { result: 'ok', items: [] });
-  const stale = iso(ms(deps.now())! - CLAIM_MS);
-  const { data: rows } = await deps.db.from('cs_messages').select('id, conversation_id, text, claimed_at').in('kind', ['out', 'auto']).eq('delivery', 'queued').in('conversation_id', [...byId.keys()]).order('created_at').limit(20);
+  const { data: rows } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at, claimed_at').in('kind', ['out', 'auto']).eq('delivery', 'queued').in('conversation_id', [...byId.keys()]).order('created_at').limit(20);
+  const plan = outboxPlan(Array.isArray(rows) ? rows : [], { channel: b.channel, nowMs: ms(deps.now())! });
+  for (const m of plan.stale) await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'stale' } }).eq('id', m.id);
   const items: Json[] = [];
-  for (const m of Array.isArray(rows) ? rows : []) {
-    if (m.claimed_at && String(m.claimed_at) > stale) continue;
+  for (const m of plan.take) {
     const phone = await phoneOfConv(deps, byId.get(String(m.conversation_id)) ?? {});
     const jid = phone ? jidOfPhone(phone) : null;
-    if (!jid) { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { error: 'no_phone' } }).eq('id', m.id); continue; }
+    if (!jid) { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'no_phone' } }).eq('id', m.id); continue; }
     await deps.db.from('cs_messages').update({ claimed_at: deps.now() }).eq('id', m.id);
-    items.push({ id: m.id, jid, text: m.text });
+    items.push({ id: m.id, jid, text: m.text, ...(m.kind === 'auto' ? { auto: true } : {}) });
   }
   return json(200, { result: 'ok', items });
 }

@@ -633,3 +633,112 @@ Deno.test('29 Nov — comments_delete: cs.manage F only; the customer\'s comment
   for (const bad of [[], ['x'], Array.from({ length: 26 }, (_, i) => '0000000c-0000-4000-8000-0000000001' + String(i).padStart(2, '0'))]) assertEquals((await call(deps, { action: 'comments_delete', conversation_ids: bad }, 'jwt-manage')).res.status, 400);
   assertEquals((await call(setup({ seed }).deps, { action: 'comments_delete', conversation_ids: [C1] }, 'jwt-manage')).res.status, 503);
 });
+
+// ---------------------------------------------------------------- 30 Nov — the Instagram DMs pull (docs/superpowers/plans/2026-11-30-ig-dms-pull.md)
+const cronDms = (deps: any, secret = 'sync-secret-ok') => handler(new Request('http://x/cs-channel', { method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-secret': secret }, body: JSON.stringify({ action: 'dms_pull' }) }), deps);
+const isoAgo = (m: number) => new Date(Date.parse(NOW) - m * 60000).toISOString();
+const dmConvs = () => ({ data: [
+  { id: 'c1', updated_time: minsAgo(2), messages: { data: [
+    { id: 'mid_c1_3', created_time: minsAgo(2), from: { id: '777', username: 'ibtekr.club' }, to: { data: [{ id: '501', username: 'noha_h' }] }, message: 'أهلا بيكي' },
+    { id: 'mid_c1_2', created_time: minsAgo(5), from: { id: '501', username: 'noha_h' }, to: { data: [{ id: '777', username: 'ibtekr.club' }] }, message: 'بكام الكرسي؟' },
+    { id: 'mid_c1_1', created_time: minsAgo(60 * 30), from: { id: '501', username: 'noha_h' }, to: { data: [{ id: '777', username: 'ibtekr.club' }] }, message: 'مساء الخير' },
+  ] } },
+  { id: 'c2', updated_time: minsAgo(60 * 24 * 3), messages: { data: [
+    { id: 'mid_c2_2', created_time: minsAgo(60 * 24 * 3), from: { id: '777', username: 'ibtekr.club' }, to: { data: [{ id: '502', username: 'ali.k' }] }, message: 'تمام' },
+    { id: 'mid_c2_1', created_time: minsAgo(60 * 24 * 3 + 5), from: { id: '502', username: 'ali.k' }, to: { data: [{ id: '777' }] }, message: 'ممكن السعر؟' },
+  ] } },
+  { id: 'c3', updated_time: minsAgo(60 * 24 * 45), messages: { data: [] } }, // past the 30 days: the read stops
+] });
+
+Deno.test('30 Nov — dms_pull: the first run reads the last 30 days, the latest conversations first; past 24 hours = history («اتحلت», no auto rule), the last day new; the page\'s own message an echo; the next minute writes nothing', async () => {
+  let autoChecks = 0;
+  const routes: Record<string, Route> = {
+    'GET 111/conversations': (c) => (c.query.platform === 'instagram' && /messages\.limit\(20\)/.test(c.query.fields) ? { body: dmConvs() } : { status: 400, body: { error: { code: 100 } } }),
+    'GET 501': { body: { name: 'Noha H', username: 'noha_h' } },
+    'GET 502': { status: 400, body: { error: { code: 230, message: 'no profile' } } },
+  };
+  const { deps, db, graph } = setup({ vault: linked(), routes, fail: (c) => { if (c.table === 'settings' && c.op === 'select') autoChecks++; return null; } });
+  assertEquals((await cronDms(deps, 'wrong')).status, 401);
+  const r = await (await cronDms(deps)).json();
+  assertEquals([r.result, r.convs, r.seen, r.wide], ['ok', 2, 5, true]);
+  const convs = db.rows('cs_conversations');
+  const noha = convs.find((c: any) => c.external_id === '501'); const ali = convs.find((c: any) => c.external_id === '502');
+  assertEquals([noha.channel, noha.platform, noha.seg, noha.status, ali.status], ['instagram', 'instagram', 'customers', 'مستنية العميل', 'اتحلت']);
+  assertEquals(ali.created_at, isoAgo(60 * 24 * 3 + 5), 'a history conversation opens at its first message\'s own time');
+  const msgs = db.rows('cs_messages'); const by = (id: string) => msgs.find((m: any) => m.external_id === id);
+  assertEquals(msgs.length, 5);
+  assertEquals([by('mid_c1_1').kind, by('mid_c1_1').meta.history, by('mid_c1_2').meta.history, by('mid_c1_3').kind, by('mid_c1_3').author, by('mid_c1_3').meta.echo], ['in', true, undefined, 'out', null, true]);
+  assertEquals([by('mid_c2_1').meta.history, by('mid_c2_2').meta.history, by('mid_c2_2').kind], [true, true, 'out']);
+  assert(msgs.every((m: any) => m.meta.pulled === true));
+  assertEquals(by('mid_c1_2').created_at, isoAgo(5), 'its own time');
+  // the customers: the profile's name, else the conversation's @username
+  assertEquals(db.rows('cs_customers').map((c: any) => [c.name, c.ig, c.created_from, c.source]).sort(), [['Noha H', '@noha_h', 'channel', 'إنستجرام'], ['ali.k', '@ali.k', 'channel', 'إنستجرام']].sort());
+  assertEquals(autoChecks, 1, 'the auto rules for the one fresh incoming message only');
+  const st = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assertEquals([st.cursor, st.more, st.basic], [isoAgo(2), false, false]);
+  const ev = db.rows('cs_channel_events').at(-1);
+  assertEquals([ev.object, ev.entry_id, ev.status, ev.summary.messages, ev.summary.history, ev.summary.echoes, ev.summary.convs], ['dm_pull', '777', 'ok', 1, 3, 1, 2]);
+  assert(!JSON.stringify(ev).includes('الكرسي') && !JSON.stringify(ev).includes('noha'), 'no text, no name in the log');
+  assertFalse(graph.calls.some((c) => 'access_token' in c.query), 'the token never in a url');
+  assert(graph.calls.filter((c) => c.path === '111/conversations').every((c) => c.auth === 'Bearer ' + PAGE.token));
+  assertEquals(graph.calls.filter((c) => c.method !== 'GET').length, 0, 'read-only');
+  // the next minute: the conversations since the cursor only, nothing written, no log row
+  const before = [db.rows('cs_messages').length, db.rows('cs_channel_events').length];
+  const r2 = await (await cronDms(deps)).json();
+  assertEquals([r2.wide, r2.pages, r2.convs], [false, 1, 1]);
+  assertEquals([db.rows('cs_messages').length, db.rows('cs_channel_events').length], before);
+  // the admin by hand; a member never
+  assertEquals((await call(deps, { action: 'dms_pull' }, 'jwt-reply')).res.status, 401);
+  assertEquals((await call(deps, { action: 'dms_pull' }, 'jwt-admin')).res.status, 200);
+  // the admin's Instagram card: the last message in is the pull's
+  const probe = setup({ vault: linked(), seed: { cs_channel_events: db.rows('cs_channel_events') }, routes: { 'GET 1234567890/subscriptions': { body: { data: [] } }, 'GET 111/conversations': { body: { data: [] } } } });
+  assertEquals((await call(probe.deps, { action: 'status' }, 'jwt-admin')).body.ig_probe.last_at, ev.received_at);
+});
+
+Deno.test('30 Nov — dms_pull: our own send is no second message; a refused field falls back to the basic ones (remembered); a person Graph hides is counted, never guessed; not linked / no Instagram → skipped', async () => {
+  const CONV = 'd2000000-0000-4000-8000-000000000001';
+  const seed = { cs_conversations: [{ id: CONV, seg: 'customers', platform: 'instagram', channel: 'instagram', external_id: '501', status: 'مستنية العميل', created_at: NOW, updated_at: NOW }],
+    cs_messages: [{ id: 'd2000000-0000-4000-8000-000000000002', conversation_id: CONV, kind: 'out', text: 'أهلا بيكي', author: U.reply, external_id: 'm_send_1', delivery: 'sent', meta: {}, created_at: isoAgo(3) }] };
+  const body = { data: [{ id: 'c1', updated_time: minsAgo(2), messages: { data: [
+    { id: 'mid_c1_3', created_time: minsAgo(2), from: { id: '777', username: 'ibtekr.club' }, to: { data: [{ id: '501', username: 'noha_h' }] }, message: 'أهلا بيكي' }, // our own send, another id
+    { id: 'mid_c1_x', created_time: minsAgo(3), from: { username: 'someone' }, message: 'من غير id' }, // Graph hides the person
+  ] } }] };
+  const routes: Record<string, Route> = { 'GET 111/conversations': (c) => (/attachments/.test(c.query.fields) ? { status: 400, body: { error: { code: 100, message: 'Tried accessing nonexisting field (story)' } } } : { body }) };
+  const { deps, db, graph } = setup({ vault: linked(), routes, seed });
+  const r = await (await cronDms(deps)).json();
+  assertEquals([r.summary.basic_fields, r.summary.ignored, r.summary.hidden], [1, 1, 1]);
+  assertEquals(db.rows('cs_messages').length, 1, 'no echo row for our own send');
+  assertEquals(db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value.basic, true);
+  assertEquals(db.rows('cs_channel_events').at(-1).status, 'ignored');
+  graph.calls.length = 0;
+  await cronDms(deps);
+  assert(graph.calls.length === 1 && !/attachments/.test(graph.calls[0].query.fields), 'the basic fields straight away');
+  // not linked; a page without an Instagram account
+  assertEquals(await (await cronDms(setup({ routes }).deps)).json(), { result: 'skipped', reason: 'not_linked' });
+  const noIg = { meta_pages: JSON.stringify({ page: { ...PAGE, ig: null }, linked_by: U.admin, linked_at: NOW }) };
+  assertEquals(await (await cronDms(setup({ vault: noIg, routes }).deps)).json(), { result: 'skipped', reason: 'no_instagram' });
+});
+
+Deno.test('30 Nov — dms_pull: DM_CAP new messages a run (the latest conversations first), the rest the next minute; a Graph refusal keeps the cursor and logs its code', async () => {
+  const conv = (k: number) => ({ id: 'cc' + k, updated_time: minsAgo(20 + k), messages: { data: Array.from({ length: 20 }, (_, i) => ({ id: `mid_${k}_${i}`, created_time: minsAgo(40 + k + i), from: { id: String(600 + k), username: 'u' + k }, message: 'رسالة ' + i })) } });
+  let refuse = false;
+  const routes: Record<string, Route> = { 'GET 111/conversations': () => (refuse ? { status: 400, body: { error: { code: 10, message: 'no access' } } } : { body: { data: Array.from({ length: 11 }, (_, k) => conv(k)) } }) };
+  const { deps, db } = setup({ vault: linked(), routes });
+  const r1 = await (await cronDms(deps)).json();
+  assertEquals([r1.seen, r1.summary.messages, r1.summary.more], [220, 200, 20]);
+  const ins = () => db.rows('cs_messages').filter((m: any) => m.kind === 'in');
+  assertFalse(ins().some((m: any) => m.external_id.startsWith('mid_10_')), 'the oldest conversation waits');
+  const st1 = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assertEquals([st1.more, st1.cursor ?? null], [true, null]);
+  const r2 = await (await cronDms(deps)).json();
+  assertEquals([r2.wide, r2.summary.messages, r2.summary.more ?? 0, ins().length], [true, 20, 0, 220]);
+  const st2 = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assertEquals([st2.more, st2.cursor], [false, isoAgo(20)]);
+  // Meta refuses: the cursor stays, the code in the log
+  refuse = true;
+  await cronDms(deps);
+  const st3 = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assertEquals(st3.cursor, isoAgo(20));
+  const ev = db.rows('cs_channel_events').at(-1);
+  assertEquals([ev.object, ev.status, ev.error], ['dm_pull', 'error', 'graph_10']);
+});

@@ -30,6 +30,9 @@
 //     comments_delete  (cs.manage F, 29 Nov) { conversation_ids ≤ 25 } → each thread's comments deleted on Facebook / Instagram, then
 //                      off the inbox (0176 cs_comments_drop) → { deleted, comments, failed }.
 //     comments_pull    (the admin by hand; the cron every minute with X-Sync-Secret) → the last 30 days of comments (29 Nov).
+//     dms_pull         (the admin by hand; the cron every minute with X-Sync-Secret — 0181) → the page's Instagram DMs read from
+//                      the Conversations API through the webhook's own path (30 Nov, docs/superpowers/plans/2026-11-30-ig-dms-pull.md):
+//                      the conversations updated since the last run, the first run the last 30 days (older than 24 hours = history).
 // Secrets: META_APP_ID, META_APP_SECRET, META_VERIFY_TOKEN (Supabase secrets — the owner sets them); META_LOGIN_CONFIG_ID (the
 // Facebook Login for Business configuration of a Business app — the dialog then takes config_id instead of the scopes) and
 // META_REDIRECT_URI optional.
@@ -39,7 +42,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import {
   DEFAULT_NAME, SUBSCRIBED_FIELDS, authUrl, businessIdsOf, subscribedFieldsOf, mergePages, permissionsOf, tokenlessCount, commentThreadId, graphErrorCode, graphPath, hideBody, igProbeOf, pagesOf, parseWebhook, privateReplyBody, profileHandle, profileName, publicPages,
   sendBody, statusAfterIn, tokenScopesOf, commentsProbeOf, waProbeOf, pulledComments, PULL_WINDOW_MS, DEEP_CAPS, postsOf, postOf, attachmentBody, attachmentKind,
-  nextPageUrl, moreCommentsOf, deleteTargetsOf, goneCode, COMMENT_ID_RE } from '../_shared/cs-channel.js';
+  nextPageUrl, moreCommentsOf, deleteTargetsOf, goneCode, COMMENT_ID_RE, igDmEvents, DM_AUTO_MS } from '../_shared/cs-channel.js';
 import { inboundSafe } from '../_shared/cs-auto-run.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -52,7 +55,8 @@ export type Deps = {
   fetch?: typeof fetch;
 };
 
-const ACTIONS = ['status', 'connect_start', 'connect_callback', 'connect_pick', 'disconnect', 'send', 'comment_private', 'comment_hide', 'comments_pull', 'comments_delete'];
+const ACTIONS = ['status', 'connect_start', 'connect_callback', 'connect_pick', 'disconnect', 'send', 'comment_private', 'comment_hide', 'comments_pull', 'comments_delete', 'dms_pull'];
+const CRON_ACTIONS = ['comments_pull', 'dms_pull']; // the sync secret runs these two only
 const REDIRECT_DEFAULT = 'https://operation-system.ibtekr.club/meta-callback.html';
 const STATE_MINUTES = 10;
 const GRAPH_MS = 15_000;
@@ -152,12 +156,14 @@ const isoOf = (ms: number | null, deps: Deps) => (ms != null && Number.isFinite(
 const platformOf = (ev: Json): 'messenger' | 'instagram' => (ev.platform === 'instagram' ? 'instagram' : 'messenger'); // a comment on facebook lives on the messenger channel
 const sourceOf = (platform: string) => (platform === 'instagram' ? 'إنستجرام' : platform === 'facebook' ? 'فيسبوك' : 'ماسنجر');
 
-// the customer behind a PSID / IGSID: the contact, else a new customer «channel» named from the profile (best effort) + the contact
-async function ensureCustomer(deps: Deps, page: Page | null, platform: string, userId: string): Promise<{ id: string; handle: string | null }> {
+// the customer behind a PSID / IGSID: the contact, else a new customer «channel» named from the profile (best effort) + the contact;
+// hint: the @username the DMs pull read beside the message — the name and handle when the profile cannot be read (decision 5)
+async function ensureCustomer(deps: Deps, page: Page | null, platform: string, userId: string, hint: string | null = null): Promise<{ id: string; handle: string | null }> {
   const { data: contact } = await deps.db.from('cs_contacts').select('customer_id, handle').eq('platform', platform).eq('external_id', userId).maybeSingle();
   if (isObj(contact) && contact.customer_id) return { id: String(contact.customer_id), handle: contact.handle ? String(contact.handle) : null };
   let name: string | null = null; let handle: string | null = null;
   if (page) { try { const p = await graph(deps, 'GET', graphPath.profile(userId, platform), { token: page.token }); name = profileName(p); handle = profileHandle(p); } catch { name = null; } }
+  if (hint && /^@[A-Za-z0-9._]{1,118}$/.test(hint)) { handle = handle ?? hint; name = name ?? hint.slice(1); }
   const row: Json = { name: name ?? (DEFAULT_NAME as Json)[platform] ?? 'عميل', created_from: 'channel', source: sourceOf(platform), created_by: null, created_at: deps.now() };
   if (platform === 'instagram' && handle) row.ig = handle;
   const { data: cu, error } = await deps.db.from('cs_customers').insert(row).select('id').single();
@@ -169,14 +175,16 @@ async function ensureCustomer(deps: Deps, page: Page | null, platform: string, u
   }
   return { id: String(cu.id), handle };
 }
-// the conversation of a user on a channel (one per channel + external id), made when missing
-async function ensureConversation(deps: Deps, row: Json): Promise<{ id: string; status: string; fresh: boolean }> {
+// the conversation of a user on a channel (one per channel + external id), made when missing — «جديدة» now, or (the DMs pull's
+// history, 2026-11-30-ig-dms-pull.md decision 2) «اتحلت» at its first message's own time, as WhatsApp 1's history
+async function ensureConversation(deps: Deps, row: Json, made0: { status?: string; at?: string } = {}): Promise<{ id: string; status: string; fresh: boolean }> {
   const { data: found } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle();
   if (isObj(found) && found.id) return { id: String(found.id), status: String(found.status), fresh: false };
-  const { data: made, error } = await deps.db.from('cs_conversations').insert({ ...row, status: 'جديدة', created_by: null, created_at: deps.now(), updated_at: deps.now() }).select('id, status').single();
+  const status = made0.status ?? 'جديدة'; const at = made0.at ?? deps.now();
+  const { data: made, error } = await deps.db.from('cs_conversations').insert({ ...row, status, created_by: null, created_at: at, updated_at: at }).select('id, status').single();
   if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle(); if (isObj(again) && again.id) return { id: String(again.id), status: String(again.status), fresh: false }; }
   if (error || !isObj(made)) throw new Error('cs_conversations: ' + (error?.code ?? 'insert'));
-  return { id: String(made.id), status: 'جديدة', fresh: true };
+  return { id: String(made.id), status, fresh: true };
 }
 async function setStatus(deps: Deps, convId: string, status: string) {
   const { error } = await deps.db.from('cs_conversations').update({ status, snoozed_until: null, updated_at: deps.now() }).eq('id', convId);
@@ -189,28 +197,45 @@ async function putMessage(deps: Deps, row: Json): Promise<boolean> {
   if (error.code === '23505') return false;
   throw new Error('cs_messages: ' + (error.code ?? 'insert'));
 }
+const OWN_ECHO_MS = 15 * 60_000; // decision 4 of 2026-11-30-ig-dms-pull.md
 async function onMessage(deps: Deps, page: Page | null, ev: Json, s: Summary) {
   const platform = platformOf(ev);
+  // the DMs pull (2026-11-30-ig-dms-pull.md): a message older than Instagram's 24-hour window comes as history — its own time, no
+  // unread (0043 cs_messages_after), no auto rule, a conversation it opens «اتحلت» (decision 2); every pulled row carries meta.pulled
+  const pulled = ev.pulled === true; const history = pulled && ev.history === true;
+  const mark = { ...(history ? { history: true } : {}), ...(pulled ? { pulled: true } : {}) };
+  const hint = pulled && typeof ev.handle === 'string' ? ev.handle : null;
+  const opened = history ? { status: 'اتحلت', at: isoOf(ev.at, deps) } : {};
   if (ev.echo) {
     const { data: found } = await deps.db.from('cs_conversations').select('id, status').eq('channel', platform).eq('external_id', ev.userId).maybeSingle();
-    let conv = isObj(found) && found.id ? { id: String(found.id), status: String(found.status) } : null;
-    if (!conv) { const cu = await ensureCustomer(deps, page, platform, ev.userId); conv = await ensureConversation(deps, { seg: 'customers', platform, channel: platform, customer_id: cu.id, external_id: ev.userId, handle: cu.handle }); }
+    let conv = isObj(found) && found.id ? { id: String(found.id), status: String(found.status), fresh: false } : null;
+    if (!conv) { const cu = await ensureCustomer(deps, page, platform, ev.userId, hint); conv = await ensureConversation(deps, { seg: 'customers', platform, channel: platform, customer_id: cu.id, external_id: ev.userId, handle: cu.handle }, opened); }
     // our own send whose echo arrived before the Send API's answer was written: the member's row with that text and no id yet takes the mid
     const { data: mine } = await deps.db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').eq('text', ev.text).is('external_id', null).not('author', 'is', null).limit(1);
     const own = Array.isArray(mine) && isObj(mine[0]) ? mine[0] : null;
     if (own) { const { error } = await deps.db.from('cs_messages').update({ external_id: ev.mid, delivery: 'sent' }).eq('id', own.id); if (error && error.code !== '23505') throw new Error('cs_messages: ' + error.code); bump(s, 'ignored'); return; }
-    const put = await putMessage(deps, { conversation_id: conv.id, kind: 'out', text: ev.text, author: null, external_id: ev.mid, delivery: 'sent', meta: { echo: true, attachments: ev.attachments, at: ev.at }, created_at: isoOf(ev.at, deps) });
+    // decision 4: a pulled echo of our own send or auto reply (the Conversations API's id may differ from the Send API's) — the same
+    // text from us in this conversation within 15 minutes of it — is ours, not the page's second message
+    if (pulled && Number.isFinite(ev.at)) {
+      const { data: near } = await deps.db.from('cs_messages').select('id').eq('conversation_id', conv.id).in('kind', ['out', 'auto']).eq('text', ev.text)
+        .gte('created_at', new Date(ev.at - OWN_ECHO_MS).toISOString()).lte('created_at', new Date(ev.at + OWN_ECHO_MS).toISOString()).limit(1);
+      if (Array.isArray(near) && near.length) { bump(s, 'ignored'); return; }
+    }
+    const put = await putMessage(deps, { conversation_id: conv.id, kind: 'out', text: ev.text, author: null, external_id: ev.mid, delivery: 'sent', meta: { echo: true, attachments: ev.attachments, at: ev.at, ...mark }, created_at: isoOf(ev.at, deps) });
     if (!put) { bump(s, 'ignored'); return; } // our own send (its mid is on the row already)
+    if (history) { bump(s, 'history'); return; }
     if (conv.status !== 'مستنية العميل' && conv.status !== 'اتحلت') await setStatus(deps, conv.id, 'مستنية العميل');
     bump(s, 'echoes'); return;
   }
-  const cu = await ensureCustomer(deps, page, platform, ev.userId);
-  const conv = await ensureConversation(deps, { seg: 'customers', platform, channel: platform, customer_id: cu.id, external_id: ev.userId, handle: cu.handle });
-  const put = await putMessage(deps, { conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.mid, delivery: null, meta: { attachments: ev.attachments, reply_to: ev.replyTo, at: ev.at, ...(ev.unsupported ? { unsupported: true } : {}) }, created_at: isoOf(ev.at, deps) });
+  const cu = await ensureCustomer(deps, page, platform, ev.userId, hint);
+  const conv = await ensureConversation(deps, { seg: 'customers', platform, channel: platform, customer_id: cu.id, external_id: ev.userId, handle: cu.handle }, opened);
+  const put = await putMessage(deps, { conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.mid, delivery: null, meta: { attachments: ev.attachments, reply_to: ev.replyTo, at: ev.at, ...(ev.unsupported ? { unsupported: true } : {}), ...mark }, created_at: isoOf(ev.at, deps) });
   if (!put) { bump(s, 'duplicates'); return; }
+  if (history) { bump(s, 'history'); return; } // the conversation's status stays (a new one is «اتحلت» already)
   const next = statusAfterIn(conv.fresh ? null : conv.status);
   if (next !== conv.status) await setStatus(deps, conv.id, next);
-  await inboundSafe(deps, { conversationId: conv.id, customerId: cu.id, channel: platform, fresh: conv.fresh }); // phase 6.5: the first-message / after-hours rules
+  // phase 6.5: the first-message / after-hours rules — decision 3: not for a pulled message older than DM_AUTO_MS
+  if (!pulled || Date.parse(deps.now()) - Number(ev.at) <= DM_AUTO_MS) await inboundSafe(deps, { conversationId: conv.id, customerId: cu.id, channel: platform, fresh: conv.fresh });
   bump(s, 'messages');
 }
 async function onReceipt(deps: Deps, ev: Json, s: Summary) {
@@ -451,6 +476,88 @@ async function syncAllowed(deps: Deps, secret: string) {
   return !error && data === true;
 }
 
+// ---------------------------------------------------------------- the Instagram DMs pull (cron every minute — 0181)
+// 30 Nov (Safwat — «هل محادثات انستجرام شغالة ؟», then «الاتنين مع بعض» and «آخر 30 يوم»; docs/superpowers/plans/2026-11-30-ig-dms-pull.md):
+// Meta sends no Instagram DM webhook to the app in Development, so the page's Instagram conversations are read here:
+//   * every minute the conversations updated since the last run (DM_OVERLAP_MS before it), DM_PAGES_MINUTE pages of 25; the first run
+//     (and the run after one that stopped short) the last 30 days, DM_PAGES pages — the latest 200 conversations;
+//   * each conversation's latest 20 messages (Meta's own limit) through onMessage — the latest conversations first, each one's
+//     messages oldest first; the ones already in the inbox (a webhook, an earlier run, our own send) skipped before any write;
+//     DM_CAP new ones a run and DM_BUDGET_MS of writing at most, the rest the next minute;
+//   * the full fields, else the basic ones once Graph refuses one of them (#100) — remembered in the state (decision 6);
+//   * a cs_channel_events row «dm_pull» only when something came in or failed: counts and a code — never a text, a name or a person's id.
+const DM_KEY = 'cs_ig_dms_sync';
+const DM_PAGES = 8;
+const DM_PAGES_MINUTE = 2;
+const DM_OVERLAP_MS = 5 * 60_000;
+const DM_CAP = 200;
+const DM_BUDGET_MS = 60_000;  // well inside the cron's 120 s and the Edge Function's own limit (a new customer's profile is a Graph call)
+const MID_CHUNK = 25;         // an Instagram message id is ≈ 200 characters: 25 a «already in the inbox?» read keeps the url short
+async function knownMids(deps: Deps, ids: string[]): Promise<Set<string>> {
+  const known = new Set<string>(); const list = [...new Set(ids)];
+  for (let i = 0; i < list.length; i += MID_CHUNK) {
+    const { data, error } = await deps.db.from('cs_messages').select('external_id').in('external_id', list.slice(i, i + MID_CHUNK));
+    if (error) throw new Error('cs_messages: ' + (error.code ?? 'select'));
+    (Array.isArray(data) ? data : []).forEach((r: Json) => known.add(String(r.external_id)));
+  }
+  return known;
+}
+async function dmsPull(deps: Deps): Promise<Response> {
+  const page = await pageOf(deps);
+  if (!page) return json(200, { result: 'skipped', reason: 'not_linked' });
+  if (!page.ig) return json(200, { result: 'skipped', reason: 'no_instagram' });
+  const started = Date.now();
+  const s: Summary = {}; let readError: string | null = null; let writeError: string | null = null;
+  const nowMs = Date.parse(deps.now()); const windowMs = nowMs - PULL_WINDOW_MS;
+  const { data: row } = await deps.db.from('sync_state').select('value').eq('key', DM_KEY).maybeSingle();
+  const state: Json = isObj(row) && isObj(row.value) ? row.value : {};
+  const cursor = Date.parse(String(state.cursor ?? ''));
+  const wide = !Number.isFinite(cursor) || state.more === true;
+  const sinceMs = Number.isFinite(cursor) ? Math.max(windowMs, cursor - DM_OVERLAP_MS) : windowMs;
+  let full = state.basic !== true; let url: string | null = graphPath.igDms(page.id, full);
+  const events: Json[] = []; let newest = Number.isFinite(cursor) ? cursor : 0; let reached = false; let pages = 0; let convs = 0; let hidden = 0;
+  while (url && pages < (wide ? DM_PAGES : DM_PAGES_MINUTE)) {
+    let j: Json;
+    try { j = await graph(deps, 'GET', url, { token: page.token }); }
+    catch (e) {
+      const code = e instanceof GraphError ? e.code : 'error';
+      if (full && pages === 0 && code.startsWith('graph_100')) { full = false; url = graphPath.igDms(page.id, false); bump(s, 'basic_fields'); continue; } // decision 6
+      readError = code; bump(s, 'errors'); break;
+    }
+    pages += 1;
+    const r = igDmEvents(j, page.ig, { sinceMs, windowMs, nowMs });
+    events.push(...r.events); convs += r.convs; hidden += r.hidden;
+    if (r.newest > newest) newest = r.newest;
+    if (r.reached) { reached = true; break; }
+    url = nextPageUrl(j);
+    if (!url) reached = true; // the list's end
+  }
+  const seen = new Set<string>();
+  const list = events.filter((e) => (seen.has(e.mid) ? false : (seen.add(e.mid), true)));
+  const known = await knownMids(deps, list.map((e) => e.mid));
+  const fresh = list.filter((e) => !known.has(e.mid));
+  let done = 0;
+  for (const ev of fresh) {
+    if (done >= DM_CAP || Date.now() - started > DM_BUDGET_MS) break;
+    try { await onMessage(deps, page, ev, s); } catch (e) { bump(s, 'errors'); writeError = String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200); }
+    done += 1;
+  }
+  const more = fresh.length - done;
+  if (more > 0) s.more = more;
+  if (hidden) s.hidden = hidden; // a person Graph does not name: never guessed (the App Review step)
+  // the cursor moves to the newest conversation read only when the run read down to the old cursor (or a wide read's last page)
+  // and wrote all it found; a run that stopped short reads wide again the next minute. A message that failed to write does not
+  // hold the cursor (its error is in the row below) — a broken message never stops the inbox
+  const whole = !readError && more === 0 && (reached || (wide && pages >= DM_PAGES));
+  const next: Json = { at: deps.now(), cursor: whole ? new Date(newest || nowMs).toISOString() : (state.cursor ?? null), more: !whole && !readError, basic: !full };
+  const { error: se } = await deps.db.from('sync_state').upsert({ key: DM_KEY, value: next, updated_at: deps.now() }, { onConflict: 'key' });
+  if (se) console.error('sync_state: ' + (se.code ?? 'upsert'));
+  const error = readError ?? writeError;
+  const got = ['messages', 'history', 'echoes'].some((k) => s[k]);
+  if (Object.keys(s).length) await logEvent(deps, { object: 'dm_pull', entry_id: page.ig.id, status: error ? 'error' : got ? 'ok' : 'ignored', error, summary: { ...s, convs, seen: list.length, pages, wide } });
+  return json(200, { result: 'ok', convs, seen: list.length, pages, wide, summary: s });
+}
+
 // ---------------------------------------------------------------- the members' actions
 
 async function channelsOf(deps: Deps) {
@@ -497,7 +604,8 @@ async function status(deps: Deps, who: Who) {
         let subs: unknown = null; let subsErr: string | null = null; let conv: unknown = null; let convErr: string | null = null;
         if (app) { try { subs = await graph(deps, 'GET', graphPath.appSubscriptions(app.id), { token: app.id + '|' + app.secret }); } catch (e) { subsErr = e instanceof GraphError ? e.code : 'error'; } } else subsErr = 'not_configured';
         try { conv = await graph(deps, 'GET', graphPath.igConvProbe(page.id), { token: page.token }); } catch (e) { convErr = e instanceof GraphError ? e.code : 'error'; }
-        const { data: lastIg } = await deps.db.from('cs_channel_events').select('received_at').eq('object', 'instagram').order('received_at', { ascending: false }).limit(1);
+        // the last Instagram message in: a delivery of the webhook, or a run of the DMs pull that brought one (2026-11-30-ig-dms-pull.md decision 7)
+        const { data: lastIg } = await deps.db.from('cs_channel_events').select('received_at').in('object', ['instagram', 'dm_pull']).eq('status', 'ok').order('received_at', { ascending: false }).limit(1);
         igDm = igProbeOf(subs, subsErr, conv, convErr, Array.isArray(lastIg) && lastIg[0] ? lastIg[0].received_at : null, webhookUrl(deps.env));
         out.ig_probe = igDm;
       }
@@ -726,11 +834,11 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   try { body = await req.json(); } catch { return json(400, { error: 'bad_json' }); }
   const args: Json = isObj(body) ? body : {};
   const action = typeof args.action === 'string' ? args.action : '';
-  // the cron (decision 18): the sync secret of 0008 (Vault), the comments pull only — never a member's action
+  // the cron (decision 18): the sync secret of 0008 (Vault), the comments pull and the Instagram DMs pull (0181) only — never a member's action
   const syncSecret = req.headers.get('x-sync-secret');
   if (syncSecret && !req.headers.get('authorization')) {
-    if (action !== 'comments_pull' || !(await syncAllowed(deps, syncSecret))) return json(401, { error: 'unauthorized' });
-    try { return await commentsPull(deps); } catch (e) { console.error('cs-channel comments_pull: ' + String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200)); return json(500, { error: 'failed' }); }
+    if (!CRON_ACTIONS.includes(action) || !(await syncAllowed(deps, syncSecret))) return json(401, { error: 'unauthorized' });
+    try { return action === 'dms_pull' ? await dmsPull(deps) : await commentsPull(deps); } catch (e) { console.error('cs-channel ' + action + ': ' + String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200)); return json(500, { error: 'failed' }); }
   }
   const who = await whoIs(req, deps);
   if (!who) return json(401, { error: 'unauthorized' });
@@ -744,6 +852,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'send') return await deliver(deps, who, args, 'send');
     if (action === 'comment_private') return await deliver(deps, who, args, 'private');
     if (action === 'comments_pull') return who.admin ? await commentsPull(deps) : json(401, { error: 'unauthorized' }); // the admin, by hand
+    if (action === 'dms_pull') return who.admin ? await dmsPull(deps) : json(401, { error: 'unauthorized' }); // the admin, by hand
     if (action === 'comments_delete') return await commentsDelete(deps, who, args);
     return await commentHide(deps, who, args);
   } catch (e) {

@@ -42,7 +42,7 @@ export function authUrl(appId, redirectUri, state, configId = null) {
 }
 
 // an attachment list → a short text the inbox shows («[صورة]» …); the attachments themselves go to meta.attachments (type + url)
-const ATT_LABEL = { image: '[صورة]', video: '[فيديو]', audio: '[رسالة صوتية]', file: '[ملف]', sticker: '[ستيكر]', share: '[مشاركة]', story_mention: '[ذكر في ستوري]', reel: '[ريل]', ig_reel: '[ريل]', template: '[قالب]', location: '[موقع]', fallback: '[رابط]' };
+const ATT_LABEL = { image: '[صورة]', video: '[فيديو]', audio: '[رسالة صوتية]', file: '[ملف]', sticker: '[ستيكر]', share: '[مشاركة]', story_mention: '[ذكر في ستوري]', story_reply: '[رد على ستوري]', reel: '[ريل]', ig_reel: '[ريل]', template: '[قالب]', location: '[موقع]', fallback: '[رابط]' };
 export function attachmentsOf(list) {
   if (!Array.isArray(list)) return [];
   return list.slice(0, 10).map((a) => {
@@ -169,7 +169,7 @@ export function nextPageUrl(json) {
   if (u.protocol !== 'https:' || u.hostname !== 'graph.facebook.com') return null;
   u.searchParams.delete('access_token');
   const path = u.pathname.replace(/^\/v\d+\.\d+\//, '/');
-  if (!/^\/[0-9_]{1,80}\/(feed|media|comments)$/.test(path)) return null; // «/<post or page id>/<an edge the pulls page>» only
+  if (!/^\/[0-9_]{1,80}\/(feed|media|comments|conversations)$/.test(path)) return null; // «/<post or page id>/<an edge the pulls page>» only
   return GRAPH + path + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '');
 }
 // a post of the deep read whose first page of comments was full and still inside the window: the cursor of its next page
@@ -305,6 +305,10 @@ export function graphErrorCode(json) {
 // the fields of a comment the pulls read
 const FB_COMMENT = 'id,created_time,from,message,parent{id}';
 const IG_COMMENT = 'id,timestamp,from,username,text';
+// the fields of an Instagram DM the DMs pull reads (2026-11-30-ig-dms-pull.md decision 6): the full ones (attachments, a shared post,
+// a story), or the basic ones when Graph refuses one of them (#100)
+const IG_DM_BASIC = 'id,created_time,from,to,message';
+const IG_DM_FULL = IG_DM_BASIC + ',is_unsupported,attachments{mime_type,name,file_url,image_data,video_data},shares{link},story';
 // the addresses the function calls (page token passed as a header, never in the url)
 export const graphPath = {
   tokenExchange: (appId, redirectUri, code) => GRAPH + '/oauth/access_token?' + new URLSearchParams({ client_id: appId, redirect_uri: redirectUri, code }).toString() + '&client_secret=',
@@ -338,6 +342,9 @@ export const graphPath = {
   // webhook subscriptions (the app token) and the page's Instagram conversations (the page token)
   appSubscriptions: (appId) => GRAPH + '/' + appId + '/subscriptions',
   igConvProbe: (pageId) => GRAPH + '/' + pageId + '/conversations?platform=instagram&fields=id,updated_time&limit=1',
+  // the DMs pull (2026-11-30-ig-dms-pull.md): the page's Instagram conversations, newest first, each with its latest 20 messages
+  // (Meta answers no more than that a conversation); the next pages by the list's own cursor (nextPageUrl)
+  igDms: (pageId, full = true) => GRAPH + '/' + pageId + '/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){' + (full ? IG_DM_FULL : IG_DM_BASIC) + '}&limit=25',
   // the one call with a token in the url: debug_token takes the token it inspects as input_token (sent to Meta only, never logged)
   debugToken: (inputToken) => GRAPH + '/debug_token?' + new URLSearchParams({ input_token: inputToken }).toString(),
   // one post / media by id (decision 19: a webhook comment on a post the pull has not seen)
@@ -360,6 +367,69 @@ export function igProbeOf(subsJson, subsErr, convJson, convErr, lastAt, ourUrl) 
     conversations: convErr ? { error: String(convErr).slice(0, 40) } : { ok: true, count: isObj(convJson) && Array.isArray(convJson.data) ? convJson.data.length : 0 },
     last_at: typeof lastAt === 'string' && lastAt ? lastAt : null,
   };
+}
+// ---------------------------------------------------------------- the Instagram DMs pull (2026-11-30-ig-dms-pull.md)
+// Meta sends no Instagram DM webhook to the app while it is in Development (seen live 30 Nov: subscribed to «messages» on our
+// callback, the page reads its Instagram conversations, and no delivery in 30 days). The function reads the conversations itself
+// (cron every minute) and feeds each message through the webhook's own path (onMessage — the same dedupe on the message id), so
+// the webhook, once App Review lets it through, lands on the same rows.
+export const DM_FRESH_MS = 24 * 60 * 60 * 1000; // Instagram's reply window: an older message comes as history (decision 2)
+export const DM_AUTO_MS = 10 * 60 * 1000;       // a pulled message older than this runs no auto-reply rule (decision 3)
+// a message's attachments / shared post / story (the Conversations API's shape) → the webhook's { type, url, title }; Meta's own
+// https link, shown from Meta and never kept (decision 6)
+export function igDmAttachments(m) {
+  if (!isObj(m)) return [];
+  const out = [];
+  const list = isObj(m.attachments) && Array.isArray(m.attachments.data) ? m.attachments.data : [];
+  for (const a of list.slice(0, 10)) {
+    if (!isObj(a)) continue;
+    const img = isObj(a.image_data) ? https(a.image_data.url, 1000) : null;
+    const vid = isObj(a.video_data) ? https(a.video_data.url, 1000) : null;
+    const mime = str(a.mime_type, 80);
+    const type = img || /^image\//.test(mime) ? 'image' : vid || /^video\//.test(mime) ? 'video' : /^audio\//.test(mime) ? 'audio' : 'file';
+    out.push({ type, url: img || vid || https(a.file_url, 1000), title: str(a.name, 200) || null });
+  }
+  const shares = isObj(m.shares) && Array.isArray(m.shares.data) ? m.shares.data : [];
+  for (const sh of shares.slice(0, Math.max(0, 10 - out.length))) if (isObj(sh)) out.push({ type: 'share', url: https(sh.link, 1000), title: null });
+  if (isObj(m.story) && out.length < 10) {
+    const mention = isObj(m.story.mention); const s = mention ? m.story.mention : isObj(m.story.reply_to) ? m.story.reply_to : null;
+    out.push({ type: mention ? 'story_mention' : 'story_reply', url: s ? https(s.link, 1000) : null, title: null });
+  }
+  return out;
+}
+// a page of the page's Instagram conversations (newest first) → { events, newest, reached, convs, hidden }: each message the
+// webhook's { type: 'message', platform: 'instagram', … } event plus pulled / history / handle (the other participant's
+// @username) — the conversations in the list's order (the latest first: the ones to answer land first), each one's messages
+// oldest first; a message older than windowMs is left; the page's own message (its Instagram id, or its username) is an echo to
+// the other participant; a message whose person Graph does not name (no id) is counted in hidden, never guessed;
+// reached: a conversation older than sinceMs came (the rest of the list is older still); newest: the latest updated_time read
+export function igDmEvents(json, ig, { sinceMs, windowMs, nowMs }) {
+  const events = []; let newest = 0; let reached = false; let convs = 0; let hidden = 0;
+  const igId = isObj(ig) ? idOf(ig.id) : null; const igUser = isObj(ig) && typeof ig.username === 'string' && ig.username ? ig.username.toLowerCase() : null;
+  const ours = (p) => isObj(p) && ((!!igId && idOf(p.id) === igId) || (!!igUser && typeof p.username === 'string' && p.username.toLowerCase() === igUser));
+  for (const c of isObj(json) && Array.isArray(json.data) ? json.data : []) {
+    if (!isObj(c)) continue;
+    const updated = when(c.updated_time);
+    if (updated != null && updated < sinceMs) { reached = true; break; }
+    if (updated != null && updated > newest) newest = updated;
+    convs += 1;
+    const mine = [];
+    for (const m of (isObj(c.messages) && Array.isArray(c.messages.data) ? c.messages.data : []).slice(0, 20)) {
+      if (!isObj(m)) continue;
+      const mid = midOf(m.id); const at = when(m.created_time);
+      if (!mid || at == null || at < windowMs) continue;
+      const echo = ours(m.from);
+      const other = echo ? (isObj(m.to) && Array.isArray(m.to.data) ? m.to.data.find((p) => isObj(p) && !ours(p)) : null) : m.from;
+      const userId = isObj(other) ? idOf(other.id) : null;
+      if (!userId) { hidden += 1; continue; }
+      const attachments = igDmAttachments(m);
+      mine.push({ type: 'message', platform: 'instagram', pageId: igId, userId, mid, text: messageText(m.message, attachments), attachments, at, echo,
+        replyTo: null, deleted: false, unsupported: m.is_unsupported === true, pulled: true, history: nowMs - at > DM_FRESH_MS,
+        handle: typeof other.username === 'string' && other.username ? '@' + str(other.username, 118) : null });
+    }
+    events.push(...mine.sort((a, b) => a.at - b.at));
+  }
+  return { events, newest, reached, convs, hidden };
 }
 // the WhatsApp probe reduced: never the number itself, only whether the page has one and how many conversations answer
 export function waProbeOf(numberJson, convJson) {

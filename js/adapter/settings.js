@@ -78,7 +78,7 @@
     const cl = c(); if (!cl) return null;
     try { const { data: d, error } = await cl.rpc('settings_public'); if (error || !d || typeof d !== 'object') return pub; pub = d; data.public = d; emit(); return d; } catch (e) { return pub; }
   }
-  // the owner 22 Nov (0150): the text companies linked on the server, for «أستخدم مخ خارجي؟» — ai-content `brains` (ids only). A key may
+  // the owner 22 Nov (0150): the text companies linked on the server, for the outside AI an assistant uses — ai-content `brains` (ids only). A key may
   // live in the server's own secrets, which settings_public() cannot see, so the function says it. Read the first time an assistant
   // needs it (the pages wait for brainsReady()) and again when a minute old; a read that failed keeps what was known.
   let brains = null; let brainsAt = 0; let brainsP = null;
@@ -631,7 +631,7 @@
   }
   const magnificOn = (tool) => imageProvider(tool) === 'magnific';
   // the owner 22 Nov («لو مركب اكتر من مخ ممكن يخيرني مثلا شات جي بي او كلود»): the text companies linked and working, for the
-  // assistant's «أستخدم مخ خارجي؟» — ai-content `brains` { linked, default, assistant } (ids only); the default one first.
+  // assistant's outside AI (the first one answers — system-brain decision 16) — ai-content `brains` { linked, default, assistant } (ids only); the default one first.
   // scope 'assistant' = the header assistant's tool loop, which runs on the companies the server lists for it (`assistant`)
   const TEXT_BRAINS = { claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini' };
   function textBrains(scope) {

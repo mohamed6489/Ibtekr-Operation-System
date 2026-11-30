@@ -5,11 +5,12 @@
 //   the settings «cs».auto (live off = every rule is recorded skipped/off, nothing is sent) → the enabled rules → the events out of
 //   our tables → the pure engine (_shared/cs-auto.js) decides → a cs_messages row of kind `auto` (queued → sent / failed, the
 //   template name in meta.tpl) sent on the conversation's channel: WhatsApp 1 by the Cloud API (free text inside the 24-hour window,
-//   the approved Meta template outside it), Messenger / Instagram inside the window, WhatsApp 2 left queued for the bridge;
+//   the approved Meta template outside it), Messenger / Instagram inside the window, WhatsApp 2 and the orders' number (wa3 — a
+//   template on «واتساب الأوردرات», 2026-11-30-wa-orders.md) left queued for the bridge, which sends them as free text any time;
 //   a hold (hours / delay / the daily cap / the per-tick pace) keeps the row with no delivery and meta.due_at until its time;
 //   «ticket» opens a ticket for خدمة العملاء as the server; «assign» / «tag» touch the conversation; the run log (cs_auto_runs,
 //   one live row a rule × entity) is what makes a rule fire once. Nothing here logs a phone, a token or a message's text.
-import { CART_STATUSES, CHANNEL_LABEL, STATUS_CODES, VIRTUAL_STATUS, CART_REPEAT_DAYS, afterHoursEntity, cairoClock, cartEvents, decide, digits, entityFor, failCode, firstEntity, guestCartEvents, inHours, orderEvents, paceGap, ruleFires, sendMode, settingsOf, shipDateOf, silentFollowups, statusTo, subEvents, templateBody, transferEvents, varsFor, DAY, HOUR } from './cs-auto.js';
+import { CART_STATUSES, CHANNEL_LABEL, STATUS_CODES, VIRTUAL_STATUS, CART_REPEAT_DAYS, afterHoursEntity, cairoClock, cartEvents, channelOfTemplate, decide, digits, entityFor, failCode, firstEntity, guestCartEvents, inHours, orderEvents, paceGap, productsText, ruleFires, sendMode, settingsOf, shipDateOf, silentFollowups, statusTo, subEvents, templateBody, transferEvents, varsFor, DAY, HOUR } from './cs-auto.js';
 import { sentIdOf, textBody, waIdOfPhone, waPath, graphErrorCode } from './cs-whatsapp.js';
 import { graphPath, sendBody } from './cs-channel.js';
 import { delayRules, leadBy } from './delay.js';
@@ -28,7 +29,8 @@ const LIMIT = 2000;
 export const MAX_SENDS_PER_TICK = 8; // the random 20–60 s gaps must fit the function's run
 const GRAPH_MS = 15_000;
 export const AUTO_ACTOR = { name: 'الرد الآلي', role: 'النظام' };
-const CHAT = ['wa1', 'wa2', 'messenger', 'instagram'];
+const CHAT = ['wa1', 'wa2', 'messenger', 'instagram']; // the orders' number (wa3) is not one: only its own templates go there
+const BRIDGE = ['wa2', 'wa3']; // the QR numbers: the row stays queued, the bridge sends it and paces itself
 export const quiet = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
 
 class GraphError extends Error { constructor(public code: string) { super(code); this.name = 'GraphError'; } }
@@ -89,7 +91,7 @@ export async function sendAuto(deps: Deps, links: Links, t: Target, plan: { text
 // the channel call for a queued auto row (a fresh one, or a held one whose time came)
 async function deliver(deps: Deps, links: Links, t: Target, id: string, plan: { text: string; mode: string; params: string[]; template: Json | null }, settings: Settings): Promise<Sent> {
   const fail = async (code: string): Promise<Sent> => { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { auto: true, rule_id: (plan as any).ruleId ?? null, tpl: plan.template?.name ?? null, mode: plan.mode, error: code } }).eq('id', id); return { status: 'failed', code, messageId: id }; };
-  if (t.channel === 'wa2') return { status: 'queued', messageId: id }; // the bridge (cs-wa outbox) sends the queued rows of WhatsApp 2
+  if (BRIDGE.includes(t.channel)) return { status: 'queued', messageId: id }; // the bridge (cs-wa outbox) sends the queued rows of the QR numbers
   try {
     let externalId: string | null = null;
     if (t.channel === 'wa1') {
@@ -148,6 +150,18 @@ async function vendorTarget(deps: Deps, vendor: Json, make: boolean): Promise<Ta
   if (error || !isObj(made)) throw new Error('cs_conversations: ' + (error?.code ?? 'insert'));
   return { channel: 'wa2', convId: String(made.id), externalId: phone, phone, customerId: null, lastInAt: null };
 }
+// the customer's conversation on one channel (the orders' number — decision 2 of 2026-11-30-wa-orders.md): his, else the number's, else
+// a new one when the customer has a phone
+async function channelTarget(deps: Deps, channel: string, customer: Json | null, phone: string | null, make: boolean): Promise<Target | null> {
+  const cid = customer ? String(customer.id) : null; const p = phone ?? (customer?.phone ? String(customer.phone) : null);
+  const pick = (c: Json): Target => ({ channel, convId: String(c.id), externalId: c.external_id ? String(c.external_id) : p, phone: p ?? (c.external_id ? String(c.external_id) : null), customerId: cid, lastInAt: c.last_in_at ?? null });
+  if (cid) { const { data } = await deps.db.from('cs_conversations').select('id, external_id, last_in_at').eq('channel', channel).eq('customer_id', cid).limit(1); if (Array.isArray(data) && isObj(data[0])) return pick(data[0]); }
+  if (p) { const { data: found } = await deps.db.from('cs_conversations').select('id, external_id, last_in_at').eq('channel', channel).eq('external_id', p).maybeSingle(); if (isObj(found)) return pick(found); }
+  if (!make || !p || !cid) return null;
+  const { data: made, error } = await deps.db.from('cs_conversations').insert({ seg: 'customers', platform: 'whatsapp', channel, customer_id: cid, external_id: p, status: 'مستنية العميل', created_by: null, created_at: deps.now(), updated_at: deps.now() }).select('id').single();
+  if (error || !isObj(made)) throw new Error('cs_conversations: ' + (error?.code ?? 'insert'));
+  return { channel, convId: String(made.id), externalId: p, phone: p, customerId: cid, lastInAt: null };
+}
 // the tracking link of a Bosta waybill (the order line's waybill json) — the first line with one
 const trackingOf = (items: Json[]) => { for (const it of items) { const w = it.waybill; if (!isObj(w)) continue; const u = typeof w.tracking_url === 'string' ? w.tracking_url : typeof w.url === 'string' ? w.url : null; if (u && /^https:\/\//.test(u)) return u; const n = w.tracking_number ?? w.number ?? w.id; if (n) return 'https://bosta.co/tracking-shipment/?track_num=' + encodeURIComponent(String(n)); } return ''; };
 const arDay = (iso: unknown) => { const t = Date.parse(String(iso ?? '')); return Number.isFinite(t) ? new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long' }).format(new Date(t)) : ''; };
@@ -176,11 +190,11 @@ async function runRow(deps: Deps, r: Json): Promise<boolean> {
 }
 async function sentToday(deps: Deps, nowMs: number): Promise<Record<string, number>> {
   const c = cairoClock(nowMs); const [y, m, d] = c.day.split('-').map(Number); const start = new Date(Date.UTC(y, m - 1, d) - c.offset).toISOString();
-  const out: Record<string, number> = { wa1: 0, wa2: 0, messenger: 0, instagram: 0 };
+  const out: Record<string, number> = { wa1: 0, wa2: 0, wa3: 0, messenger: 0, instagram: 0 };
   for (const r of rows(await deps.db.from('cs_auto_runs').select('code').eq('result', 'sent').gte('at', start).limit(5000))) { const ch = String(r.code ?? '').split(':')[0]; if (ch in out) out[ch]++; }
   return out;
 }
-const capOf = (settings: Settings, channel: string) => (channel === 'wa1' ? settings.daily.wa1 : channel === 'wa2' ? settings.daily.wa2 : 100_000);
+const capOf = (settings: Settings, channel: string) => (channel === 'wa1' ? settings.daily.wa1 : channel === 'wa2' ? settings.daily.wa2 : channel === 'wa3' ? settings.daily.wa3 : 100_000);
 
 // ---------------------------------------------------------------- the tick
 export type TickResult = { result: string; at: string; since: string; live: boolean; events: number; sent: number; held: number; skipped: number; failed: number; tickets: number; assigned: number; tagged: number; due: number; silent: number; by: Record<string, number>; preview?: Json[] };
@@ -245,7 +259,7 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Ti
   // the context: customers, lines, open tickets, makers
   const orderIds = [...new Set(todo.map((p) => p.ev.order?.id).filter((x) => x != null))];
   const customers = await customersByPhone(deps, todo.map((p) => p.ev.order?.customer_phone ?? p.ev.phone).filter(Boolean));
-  const items = new Map<string, Json[]>(); for (let i = 0; i < orderIds.length; i += 200) for (const it of rows(await deps.db.from('order_items').select('id, order_id, vendor_id, name, status, expected_at, waybill').in('order_id', orderIds.slice(i, i + 200)).eq('removed', false).limit(10_000))) { const k = String(it.order_id); items.set(k, [...(items.get(k) ?? []), it]); }
+  const items = new Map<string, Json[]>(); for (let i = 0; i < orderIds.length; i += 200) for (const it of rows(await deps.db.from('order_items').select('id, order_id, vendor_id, name, qty, status, expected_at, waybill').in('order_id', orderIds.slice(i, i + 200)).eq('removed', false).limit(10_000))) { const k = String(it.order_id); items.set(k, [...(items.get(k) ?? []), it]); }
   const openTickets = new Set<string>(); for (let i = 0; i < orderIds.length; i += 200) for (const t of rows(await deps.db.from('tickets').select('order_id').in('order_id', orderIds.slice(i, i + 200)).in('status', ['open', 'in_progress', 'waiting']).limit(5000))) openTickets.add(String(t.order_id));
   const vendorIds = [...new Set([...todo.map((p) => p.ev.vendorId), ...[...items.values()].flat().map((it) => it.vendor_id)].filter(Boolean).map(String))];
   const vendors = new Map<string, Json>(); for (let i = 0; i < vendorIds.length; i += 200) for (const v of rows(await deps.db.from('vendors').select('id, name, phone, lead_days').in('id', vendorIds.slice(i, i + 200)))) vendors.set(String(v.id), v);
@@ -258,20 +272,22 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Ti
     const vendor = ev.vendorId ? vendors.get(String(ev.vendorId)) ?? null : lines[0]?.vendor_id ? vendors.get(String(lines[0].vendor_id)) ?? null : null;
     const g = isObj(ev.cart) ? ev.cart : null; const evPhone = o ? digits(o.customer_phone) || null : g ? (ev.phone as string) ?? null : null;
     const customer = evPhone ? customers.get(evPhone) ?? null : null;
-    const target = ev.type === 'sub' || ev.type === 'transfer' ? (vendor ? await vendorTarget(deps, vendor, false) : null) : await customerTarget(deps, customer, evPhone, false);
-    const condCtx: Json = { 'القناة': target ? CHANNEL_LABEL[target.channel as keyof typeof CHANNEL_LABEL] ?? target.channel : 'واتساب 1', 'الدفع': o ? payLabel(o) : '', 'الحالة': ev.to ?? '', 'الإجمالي': o ? Number(o.total) || 0 : g ? Number(g.total) || 0 : 0,
+    const template = rule.template_id ? templates.get(String(rule.template_id)) ?? null : null;
+    const want = ev.type === 'sub' || ev.type === 'transfer' ? null : channelOfTemplate(template); // the orders' number: its own templates
+    const target = ev.type === 'sub' || ev.type === 'transfer' ? (vendor ? await vendorTarget(deps, vendor, false) : null) : want ? await channelTarget(deps, want, customer, evPhone, false) : await customerTarget(deps, customer, evPhone, false);
+    const condCtx: Json = { 'القناة': target ? CHANNEL_LABEL[target.channel as keyof typeof CHANNEL_LABEL] ?? target.channel : want ? CHANNEL_LABEL[want as keyof typeof CHANNEL_LABEL] : 'واتساب 1', 'الدفع': o ? payLabel(o) : '', 'الحالة': ev.to ?? '', 'الإجمالي': o ? Number(o.total) || 0 : g ? Number(g.total) || 0 : 0,
       'عمر_الأوردر': ev.age ?? 0, 'المبتكر': vendor?.name ?? '', consents: customer ? [...(customer.auto_consent !== false ? ['auto'] : []), ...(customer.consent !== false ? ['marketing'] : [])] : ['auto', 'marketing'], has: o && openTickets.has(String(o.id)) ? ['طلب مفتوح', 'تذكرة مفتوحة'] : [] /* «طلب مفتوح» (comments decision 13); a rule saved with «تذكرة مفتوحة» still matches */ };
     if (!ruleFires(rule, ev, condCtx)) continue;
     n.events++; n.by[ev.type] = (n.by[ev.type] || 0) + 1;
-    const template = rule.template_id ? templates.get(String(rule.template_id)) ?? null : null;
     const expected = lines.map((it) => it.expected_at).filter(Boolean).sort()[0] ?? null;
     const shipDate = o ? arDay(shipDateOf({ notified: expected, confirmAt: o.confirm_at, placedAt: o.placed_at, leadDays: vendor?.lead_days })) : '';
     const siteUrl = (deps.env.WOO_URL ?? '').replace(/\/$/, '');
     const vars = varsFor(ev, { customerName: customer?.name ?? o?.customer_name ?? g?.name, trackingUrl: trackingOf(lines), shipDate, vendorName: vendor?.name ?? '', productName: lines[0]?.name ?? '', deliveryDate: shipDate,
-      orderNumbers: o?.number ? String(o.number) : '', cartUrl: g && g.url ? String(g.url) : siteUrl ? siteUrl + '/checkout/' : '' });
-    const ctx = { channel: target?.channel ?? (customer?.phone || evPhone ? 'wa1' : null), lastInAt: target?.lastInAt ?? null, customer: custCtx(customer), vars, sentToday: today$[target?.channel ?? 'wa1'] ?? 0, cap: capOf(settings, target?.channel ?? 'wa1') };
+      orderNumbers: o?.number ? String(o.number) : '', cartUrl: g && g.url ? String(g.url) : siteUrl ? siteUrl + '/checkout/' : '', products: productsText(lines) });
+    const chan = target?.channel ?? (customer?.phone || evPhone ? want ?? 'wa1' : null);
+    const ctx = { channel: chan, lastInAt: target?.lastInAt ?? null, customer: custCtx(customer), vars, sentToday: today$[chan ?? 'wa1'] ?? 0, cap: capOf(settings, chan ?? 'wa1') };
     let d: any = decide({ rule, template, ev, ctx, settings, nowMs });
-    if (d.result === 'sent' && sendsLeft <= 0) d = { ...d, result: 'held', code: 'pace', dueAt: now };
+    if (d.result === 'sent' && sendsLeft <= 0 && !BRIDGE.includes(String(chan))) d = { ...d, result: 'held', code: 'pace', dueAt: now }; // the bridge paces its own
     const base: Json = { rule_id: rule.id, entity, customer_id: customer?.id ?? null, conversation_id: target?.convId ?? null };
     if (opts.dry) { preview.push({ rule: rule.name, entity, result: d.result, code: d.code ?? null }); (n as any)[d.result === 'ticket' ? 'tickets' : d.result] = ((n as any)[d.result === 'ticket' ? 'tickets' : d.result] || 0) + 1; continue; }
     if (d.result === 'skipped') { await runRow(deps, { ...base, result: 'skipped', code: d.code }); n.skipped++; continue; }
@@ -288,7 +304,7 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Ti
       ruleRuns[rule.id] = (ruleRuns[rule.id] || 0) + 1; continue;
     }
     // a send (now or held): the conversation is made when the customer / maker has a number and none exists yet
-    const t = target ?? (ev.type === 'sub' || ev.type === 'transfer' ? (vendor ? await vendorTarget(deps, vendor, true) : null) : await customerTarget(deps, customer, evPhone, true));
+    const t = target ?? (ev.type === 'sub' || ev.type === 'transfer' ? (vendor ? await vendorTarget(deps, vendor, true) : null) : want ? await channelTarget(deps, want, customer, evPhone, true) : await customerTarget(deps, customer, evPhone, true));
     if (!t) { await runRow(deps, { ...base, result: 'skipped', code: 'no_channel' }); n.skipped++; continue; }
     const plan = { text: d.text as string, mode: d.mode as string, params: (d as any).params ?? [], template, ruleId: String(rule.id), dueAt: d.result === 'held' ? d.dueAt : null };
     const r = await sendAuto(deps, links, t, plan, settings);
@@ -296,7 +312,7 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Ti
     const result = d.result === 'held' ? 'held' : r.status === 'failed' ? 'failed' : 'sent';
     if (!(await runRow(deps, { ...base, conversation_id: t.convId, message_id: r.messageId, result, code, due_at: d.result === 'held' ? d.dueAt : null }))) continue;
     (n as any)[result]++; ruleRuns[rule.id] = (ruleRuns[rule.id] || 0) + 1;
-    if (result === 'sent') { today$[t.channel] = (today$[t.channel] ?? 0) + 1; if (t.channel !== 'wa2') { sendsLeft--; await sleep(paceGap(settings, (deps.rand ?? Math.random)())); } }
+    if (result === 'sent') { today$[t.channel] = (today$[t.channel] ?? 0) + 1; if (!BRIDGE.includes(t.channel)) { sendsLeft--; await sleep(paceGap(settings, (deps.rand ?? Math.random)())); } }
   }
   if (!opts.dry) {
     n.due = await sendDue(deps, settings, links, nowMs, today$, sendsLeft, sleep);
@@ -321,7 +337,7 @@ async function sendDue(deps: Deps, settings: Settings, links: Links, nowMs: numb
     const channel = String(c.channel); const cap = capOf(settings, channel);
     if (!inHours(settings, nowMs) && r.code !== 'delay') continue; // still outside the hours: wait
     if ((today$[channel] ?? 0) >= cap) { await deps.db.from('cs_auto_runs').update({ due_at: new Date(nowMs + DAY).toISOString(), code: 'cap' }).eq('id', r.id); continue; }
-    if (sendsLeft <= 0 && channel !== 'wa2') break;
+    if (sendsLeft <= 0 && !BRIDGE.includes(channel)) break;
     const meta = isObj(m.meta) ? m.meta : {}; const tplId = typeof meta.rule_id === 'string' ? meta.rule_id : null;
     let template: Json | null = null; if (meta.tpl) { const { data: rule } = await deps.db.from('cs_auto_rules').select('template_id').eq('id', tplId).maybeSingle(); if (isObj(rule) && rule.template_id) { const { data: t } = await deps.db.from('cs_templates').select('*').eq('id', rule.template_id).maybeSingle(); template = isObj(t) ? t : null; } }
     let phone: string | null = c.external_id && /^\d{6,15}$/.test(String(c.external_id)) ? String(c.external_id) : null;
@@ -329,11 +345,11 @@ async function sendDue(deps: Deps, settings: Settings, links: Links, nowMs: numb
     if (!phone && c.vendor_id) { const { data: v } = await deps.db.from('vendors').select('phone').eq('id', c.vendor_id).maybeSingle(); phone = isObj(v) && v.phone ? digits(v.phone) : null; }
     const mode = sendMode({ channel, lastInAt: c.last_in_at ?? null, template, nowMs });
     if (!mode) { await deps.db.from('cs_auto_runs').update({ result: 'skipped', code: 'window' }).eq('id', r.id); await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...meta, error: 'window' } }).eq('id', m.id); continue; }
-    await deps.db.from('cs_messages').update({ delivery: 'queued', meta: { ...meta, mode, due_at: null } }).eq('id', m.id);
+    await deps.db.from('cs_messages').update({ delivery: 'queued', meta: { ...meta, mode, due_at: null, queued_at: deps.now() } }).eq('id', m.id); // the bridge's 12-hour age counts from here
     const t: Target = { channel, convId: String(c.id), externalId: c.external_id ? String(c.external_id) : null, phone, customerId: c.customer_id ? String(c.customer_id) : null, lastInAt: c.last_in_at ?? null };
     const out = await deliver(deps, links, t, String(m.id), { text: String(m.text), mode, params: Array.isArray(meta.params) ? meta.params : [], template }, settings);
     await deps.db.from('cs_auto_runs').update({ result: out.status === 'failed' ? 'failed' : 'sent', code: out.status === 'failed' ? out.code ?? 'failed' : channel + ':' + mode, due_at: null }).eq('id', r.id);
-    if (out.status !== 'failed') { done++; today$[channel] = (today$[channel] ?? 0) + 1; if (channel !== 'wa2') { sendsLeft--; await sleep(paceGap(settings, (deps.rand ?? Math.random)())); } }
+    if (out.status !== 'failed') { done++; today$[channel] = (today$[channel] ?? 0) + 1; if (!BRIDGE.includes(channel)) { sendsLeft--; await sleep(paceGap(settings, (deps.rand ?? Math.random)())); } }
   }
   return done;
 }

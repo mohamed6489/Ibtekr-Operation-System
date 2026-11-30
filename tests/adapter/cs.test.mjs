@@ -378,7 +378,7 @@ test('6.5 load: templates / quick replies / rules → the prototype shapes (trig
   eq([r.id, r.group, r.event, r.to, r.conds, r.action, r.tpl, r.tplName, r.delayMin, r.once, r.ticket, r.on, r.runs], [R1, 'العملاء — حالة الأوردر', 'status', 'جاري التنفيذ', [['القناة', '=', 'واتساب 1']], 'send', T1, 'تأكيد الأوردر', 5, true, true, true, 3]);
   assert.equal(r.logic, 'لما: الأوردر بقى «جاري التنفيذ» والقناة = واتساب 1 ← ابعت قالب «تأكيد الأوردر» · بعد 5 دقايق · مرة واحدة · مردّش 24 ساعة → طلب');
   assert.match(r.stats, /^اتنفذت 3 مرة · آخر مرة /);
-  eq(plain(S.data.auto), { live: true, hours: { from: 10, to: 23 }, delayMin: 20, delayMax: 60, daily: { wa1: 300, wa2: 150 }, afterHoursText: 'نرد بكرة', cart: { afterMin: 90 } });
+  eq(plain(S.data.auto), { live: true, hours: { from: 10, to: 23 }, delayMin: 20, delayMax: 60, daily: { wa1: 300, wa2: 150, wa3: 100 }, afterHoursText: 'نرد بكرة', cart: { afterMin: 90 } }); // wa3: the orders' number's cap by default (0180)
   eq(plain(S.quickList()), [{ key: '/شحن', label: 'مواعيد الشحن', text: 'الشحن 2–3 أيام.', kind: 'quick' }, { key: '/تأكيد', label: 'تأكيد الأوردر', text: TPL.body, kind: 'template', id: T1 }]);
   const bare = load({ responses: { cs_templates: { data: null, error: { code: '42P01' } }, 'rpc:cs_auto_settings': { data: null, error: { code: '42883' } } } }); await bare.S.load();
   assert.equal(bare.S.state(), 'ready'); eq(bare.S.data.templates, []); eq(plain(bare.S.data.auto), plain(bare.S.DEFAULT_AUTO));
@@ -428,11 +428,11 @@ test('6.5 the sending settings: the admin merges «auto» into the row and keeps
   const r = await S.saveAutoSettings({ hours: { from: 9, to: 21 }, daily: { wa1: 280, wa2: 100 }, afterHoursText: ' هنرد الصبح ' });
   assert.equal(r.ok, true);
   const up = opsOf(stub.calls, 'settings').filter((c) => c.op === 'upsert').at(-1);
-  eq(up.args[0].data.routing, 'manual'); eq(up.args[0].data.sla_warn, 5); eq(up.args[0].data.auto, { live: true, hours: { from: 9, to: 21 }, delayMin: 20, delayMax: 60, daily: { wa1: 280, wa2: 100 }, afterHoursText: 'هنرد الصبح', cart: { afterMin: 90 } }, 'live stays what the rpc said (true) — this form never flips it');
+  eq(up.args[0].data.routing, 'manual'); eq(up.args[0].data.sla_warn, 5); eq(up.args[0].data.auto, { live: true, hours: { from: 9, to: 21 }, delayMin: 20, delayMax: 60, daily: { wa1: 280, wa2: 100, wa3: 100 }, afterHoursText: 'هنرد الصبح', cart: { afterMin: 90 } }, 'live stays what the rpc said (true) — this form never flips it');
   eq(logs.at(-1).slice(0, 2), ['cs.auto.settings', 'hours, daily, afterHoursText']);
   eq(await S.setAutoLive(false), { ok: true, live: false }); assert.equal(S.data.auto.live, false); eq(logs.at(-1).slice(0, 2), ['cs.auto.live', 'off']);
   const s = await S.saveSettings({ routing: 'auto', slaWarn: 8, slaLate: 12, hours: '10 ص – 10 م', autoCloseDays: 5 }); assert.equal(s.ok, true);
-  const up2 = opsOf(stub.calls, 'settings').filter((c) => c.op === 'upsert').at(-1); eq(up2.args[0].data.auto.live, false); eq(up2.args[0].data.auto.daily, { wa1: 280, wa2: 100 }, 'the other form keeps the auto-reply keys');
+  const up2 = opsOf(stub.calls, 'settings').filter((c) => c.op === 'upsert').at(-1); eq(up2.args[0].data.auto.live, false); eq(up2.args[0].data.auto.daily, { wa1: 280, wa2: 100, wa3: 100 }, 'the other form keeps the auto-reply keys');
   const st = await S.autoStatus(); eq([st.ok, st.live], [true, true]);
   const run = await S.autoTick(true); eq([run.ok, run.result, run.events], [true, 'dry', 2]); eq(logs.at(-1).slice(0, 2), ['cs.auto.tick', 'dry']);
   eq(stub.calls.filter((c) => c.op === 'invoke').map((c) => c.args), [['cs-auto', { body: { action: 'status' } }], ['cs-auto', { body: { action: 'tick', dry: true } }]]);

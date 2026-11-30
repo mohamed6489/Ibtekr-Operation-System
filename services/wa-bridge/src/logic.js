@@ -1,5 +1,6 @@
-// wa-bridge — the pure part (phase 6.4 decisions 21–22): a Baileys message → the body cs-wa takes, the receipt statuses, the API
-// client (fetch injected) and the pacing of the loops. No Baileys import here, so node --test runs it anywhere.
+// wa-bridge — the pure part (phase 6.4 decisions 21–22, and the orders' number of 2026-11-30-wa-orders.md): a Baileys message → the
+// body cs-wa takes, the receipt statuses, the API client (fetch injected), the channels and the pacing of the loops. No Baileys import
+// here, so node --test runs it anywhere.
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const unwrap = (m) => { // ephemeral / view-once / edited wrappers → the inner message
@@ -56,6 +57,15 @@ export function api({ url, secret, fetch: f = fetch, timeoutMs = 20000 }) {
     } finally { clearTimeout(t); }
   };
 }
+// the channels this bridge may run: WhatsApp 1 / 2 and the orders' number (wa3 — docs/superpowers/plans/2026-11-30-wa-orders.md);
+// the campaigns never go out on the orders' number
+export const CHANNELS = ['wa1', 'wa2', 'wa3'];
+export const CAMPAIGN_CHANNELS = ['wa1', 'wa2'];
+export const channelsOf = (env) => String(env || 'wa1,wa2').split(',').map((s) => s.trim()).filter((c, i, a) => CHANNELS.includes(c) && a.indexOf(c) === i);
+// decision 3 (the number's safety): an automatic message shows «typing…» 2–4 s first, then 20–45 s pass before the next automatic one
+const within = (lo, hi, rand) => Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, Number(rand) || 0)));
+export const typingMs = (rand = Math.random()) => within(2000, 4000, rand);
+export const autoGapMs = (rand = Math.random()) => within(20000, 45000, rand);
 // the next pause of the campaign loop: what cs-wa asked (wait_ms), bounded to [2 s, 60 s]; 5 s after a send or when idle
 export const nextCampaignDelay = (answer) => {
   const w = Number(answer && answer.wait_ms);

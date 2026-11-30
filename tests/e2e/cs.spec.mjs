@@ -198,7 +198,7 @@ test('campaigns: the wizard saves a draft, then a scheduled campaign with a segm
 test('channels (all disconnected; WhatsApp waits for the last stage; the admin sees the Meta setup rows), performance from the loaded conversations, reports tab, the bell group «رسايل»', async ({ page }) => {
   await signIn(page, ADMIN, '#cs-channels');
   const P = pg(page);
-  await expect(P.locator('[data-channel]')).toHaveCount(5);
+  await expect(P.locator('[data-channel]')).toHaveCount(6); // + «واتساب الأوردرات» (0180)
   await expect(P.locator('[data-channel="wa1"]')).toContainText('غير متصلة');
   await expect(P.locator('[data-chan-connect="wa2"]')).toContainText('soon'); // decision 24: WhatsApp 2 (QR) hidden until the owner opens it
   await expect(P.locator('[data-chan-settings="wa1"]')).toHaveText('الربط من الإعدادات'); // decision 26: WhatsApp 1 links through Meta — from the settings (batch 2 decision 12)
@@ -619,4 +619,41 @@ test('decision 64: the mood picker is a tag + chevron with no grey box, the chan
   const ch = page.locator('#pg-cs .chan-btn').first(); await expect(ch).toBeVisible();
   const c = await ch.evaluate((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(b).backgroundColor]; });
   expect(c.slice(0, 2)).toEqual([32, 32]); expect(c[2]).not.toBe('rgb(239, 239, 239)'); // not the browser's grey
+});
+
+// docs/superpowers/plans/2026-11-30-wa-orders.md decisions 2 and 4: the orders' number links now (no «soon»), its QR from the bridge; a template
+// can go out on it with {المنتجات}; it is never a campaign's channel
+test('the orders\' number: «واتساب الأوردرات» links by QR right away, its templates on «واتساب الأوردرات» with {المنتجات}, never a campaign channel', async ({ page }) => {
+  let polls = 0;
+  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' }, wa3: { status: 'qr', qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h1v1H0z"/></svg>' } }, calls: [], script: (W) => { polls += 1; if (polls >= 3) W.states.wa3 = { status: 'connected', phone: '01055556666' }; } };
+  await signIn(page, ADMIN, '#cs-channels');
+  const P = pg(page);
+  const card = P.locator('[data-channel="wa3"]');
+  await expect(card).toContainText('واتساب الأوردرات'); await expect(card).toContainText('رسالة لكل أوردر جديد');
+  await expect(P.locator('[data-chan-connect="wa2"][data-soon]')).toBeDisabled(); // WhatsApp 2 keeps its switch
+  await expect(P.locator('[data-chan-connect="wa3"][data-soon]')).toHaveCount(0);
+  await P.locator('[data-chan-connect="wa3"]').click();
+  await expect(page.locator('.modal [data-wa-qr="wa3"] img.wa-qr-img')).toBeVisible();
+  await expect(page.locator('.modal')).toHaveCount(0, { timeout: 15000 }); // linked → the window closes by itself
+  // a template on the orders' number with the products
+  await page.evaluate(() => { location.hash = '#autoreply-templates'; });
+  await page.getByRole('button', { name: 'قالب جديد' }).click();
+  const m = page.locator('.modal').last();
+  await m.locator('#tp-body').fill('أهلاً ');
+  await m.getByRole('button', { name: '{المنتجات}' }).click();
+  await expect(m.locator('#tp-body')).toHaveValue('أهلاً {المنتجات}');
+  await expect(m.locator('.tp-prev')).toContainText('ترابيزة خشب × 2');
+  await m.locator('#channels').click();
+  await page.getByRole('option', { name: 'واتساب الأوردرات' }).click();
+  await expect(m).toContainText('بيتبعت من رقم الأوردرات (QR) نص عادي في أي وقت');
+  await m.getByRole('button', { name: 'إلغاء' }).click();
+  // never a campaign's channel
+  await page.evaluate(() => { location.hash = '#cs-campaigns'; });
+  await P.getByRole('button', { name: 'حملة جديدة' }).click();
+  await P.locator('#wz-name').fill('حملة');
+  await page.evaluate(() => { const S = window.IBPages.all().cs.api.state; S.wiz.src = 'filters'; S.wiz.picked = window.IBCS.data.customers.filter((c) => c.name === 'هدير عميل').map((c) => c.id); S.wiz.pickDesc = 'اختيار يدوي'; window.IBPages.render('cs'); });
+  await P.locator('[data-wz-next]').click();
+  await expect(P.locator('.chan-opt').first()).toBeVisible();
+  await expect(P.locator('.chan-opt', { hasText: 'واتساب الأوردرات' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.IBPages.all().cs.api.state.wiz.chans)).not.toContain('wa3');
 });

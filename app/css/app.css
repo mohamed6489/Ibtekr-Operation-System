@@ -2840,6 +2840,12 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ibt-arrow.top{top:-8px;background:var(--color-brand-default);border-color:var(--color-brand-default)}.ibt-arrow.bottom{bottom:-8px;background:var(--color-bg-base);border-top:0;border-left:0}
 .ibt-arrow.side{background:var(--color-brand-default);border-color:var(--color-brand-default);top:18px}.ibt-arrow.none{display:none}
 .ibt-done .ibt-body{font-weight:700;color:var(--color-brand-default)}
+/* to the very end (2026-11-30-teacher-to-the-end.md): the field the ring is on now, «التالي» for a field left empty / the rows ticked, the save on its way */
+.ibt-now{display:flex;align-items:baseline;gap:8px;margin:8px 14px 4px;padding:8px 10px;border-radius:10px;background:var(--color-brand-subtle-bg);border:1px solid #e8d5b3;font-size:13px;line-height:1.6;font-weight:600}
+.ibt-now b{flex:none;font-size:11px;font-weight:700;color:var(--color-text-on-brand);background:var(--color-brand-default);padding:1px 8px;border-radius:999px}
+.ibt-next{border:1px solid var(--color-brand-default);padding:5px 12px}
+.ibt-wait .ibt-hint i{animation:ibt-pulse 1.2s ease-out infinite}
+@media (max-width:639px){.ibt-now{font-size:12.5px;margin:6px 12px 2px}}
 @media (max-width:639px){.ibt-tip{width:calc(100vw - 24px)}.ibt-body{font-size:13.5px}.ibt-btn{min-height:40px}}
 /* his answer in a chat (IBTeacher) */
 .tch-card{border:1px solid #e8d5b3;background:var(--color-bg-base);border-radius:12px;padding:10px 12px;margin-top:6px}

@@ -483,7 +483,11 @@ async function syncAllowed(deps: Deps, secret: string) {
 //   * a scan reads the list from its newest page down to `since` — the cursor (DM_OVERLAP_MS before it), the first time the last
 //     30 days — one page a run, its next page kept in the state (`scan.next`, the list's own cursor — never a token) for the next
 //     minute, DM_SCAN_PAGES pages at most (the latest 200 conversations); a minute with no scan going starts one at the newest page;
-//   * while a scan is past its first page, the newest page is read too (what came in since the scan started lands within the minute);
+//   * while a scan is past its first page, the newest page is read too when the scan's page came quickly (DM_HEAD_BEFORE_MS — a slow
+//     Meta leaves the run its time to write) — what came in since the scan started lands within the minute;
+//   * one run at a time: a run notes its start in the state (`run`) and clears it at its end, and a minute that finds one going
+//     (DM_RUN_MS) steps aside — a slow Meta can make a run outlast its minute, and two runs on the same page race on the same new
+//     customers (the loser's customer row would be left without its contact);
 //   * each conversation's latest 20 messages (Meta's own limit) through onMessage — the newest page's first, each conversation's
 //     messages oldest first; the ones already in the inbox (a webhook, an earlier run, our own send) skipped before any write;
 //     DM_CAP new ones a run and DM_BUDGET_MS of the run at most — what is left keeps the scan where it is, read again next minute;
@@ -496,8 +500,9 @@ const DM_SCAN_PAGES = 20;
 const DM_OVERLAP_MS = 5 * 60_000;
 const DM_CAP = 200;
 const DM_READ_MS = 45_000;        // one read's wait (the cron waits 120 s)
-const DM_HEAD_BEFORE_MS = 50_000; // the newest page is read too when the run is still this young
+const DM_HEAD_BEFORE_MS = 25_000; // the newest page is read too when the run is still this young
 const DM_BUDGET_MS = 90_000;      // writing stops here; the rest the next minute
+const DM_RUN_MS = 150_000;        // a run's start in the state this recent = it is still going (the function's own limit is 150 s)
 const MID_CHUNK = 25;             // an Instagram message id is ≈ 200 characters: 25 a «already in the inbox?» read keeps the url short
 type Scan = { next: string | null; since: number; started: number; newest: number; pages: number };
 async function knownMids(deps: Deps, ids: string[]): Promise<Set<string>> {
@@ -514,10 +519,23 @@ async function dmsPull(deps: Deps): Promise<Response> {
   if (!page) return json(200, { result: 'skipped', reason: 'not_linked' });
   if (!page.ig) return json(200, { result: 'skipped', reason: 'no_instagram' });
   const started = Date.now();
-  const s: Summary = {}; let scanError: string | null = null; let headError: string | null = null; let writeError: string | null = null;
-  const nowMs = Date.parse(deps.now()); const windowMs = nowMs - PULL_WINDOW_MS;
+  const nowMs = Date.parse(deps.now());
   const { data: row } = await deps.db.from('sync_state').select('value').eq('key', DM_KEY).maybeSingle();
-  const state: Json = isObj(row) && isObj(row.value) ? row.value : {};
+  const state: Json = isObj(row) && isObj(row.value) ? { ...row.value } : {};
+  const ran = Date.parse(String(state.run ?? ''));
+  if (Number.isFinite(ran) && Math.abs(nowMs - ran) < DM_RUN_MS) return json(200, { result: 'skipped', reason: 'running' });
+  delete state.run;
+  const { error: ce } = await deps.db.from('sync_state').upsert({ key: DM_KEY, value: { ...state, run: deps.now() }, updated_at: deps.now() }, { onConflict: 'key' });
+  if (ce) console.error('sync_state: ' + (ce.code ?? 'upsert'));
+  try { return await dmsRun(deps, { ...page, ig: page.ig }, state, started, nowMs); }
+  catch (e) { // the run fell over: the state as it was, without its start, so the next minute runs
+    await deps.db.from('sync_state').upsert({ key: DM_KEY, value: state, updated_at: deps.now() }, { onConflict: 'key' });
+    throw e;
+  }
+}
+async function dmsRun(deps: Deps, page: Page & { ig: NonNullable<Page['ig']> }, state: Json, started: number, nowMs: number): Promise<Response> {
+  const s: Summary = {}; let scanError: string | null = null; let headError: string | null = null; let writeError: string | null = null;
+  const windowMs = nowMs - PULL_WINDOW_MS;
   const cursor = Date.parse(String(state.cursor ?? ''));
   const going: Scan | null = isObj(state.scan) && typeof state.scan.next === 'string' && Number.isFinite(state.scan.since) ? state.scan as Scan : null;
   const scan: Scan = going ?? { next: null, since: Number.isFinite(cursor) ? Math.max(windowMs, cursor - DM_OVERLAP_MS) : windowMs, started: nowMs, newest: Number.isFinite(cursor) ? cursor : 0, pages: 0 };

@@ -788,3 +788,29 @@ Deno.test('30 Nov — dms_pull reads a page a minute: the scan\'s next page kept
   assertEquals(r3.scanning, false);
   assertEquals(b.db.rows('cs_messages').filter((m: any) => m.kind === 'in').length, 4);
 });
+
+Deno.test('30 Nov — dms_pull: one run at a time — a run notes its start before its first read and clears it at its end; a minute that finds one going steps aside (no Graph read); a stale start (the function killed) does not hold the pull; a run that falls over clears its start', async () => {
+  let sawRun: unknown = null; let dbRef: any = null;
+  const stateOf = (db: any) => db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync')?.value;
+  const routes: Record<string, Route> = { 'GET 111/conversations': () => { sawRun = stateOf(dbRef)?.run ?? null; return { body: dmConvs() }; } };
+  const seed = (run: string) => ({ sync_state: [{ key: 'cs_ig_dms_sync', value: { cursor: null, scan: null, basic: false, run }, updated_at: NOW }] });
+  // another run started a minute ago and is still going: this one steps aside
+  const busy = setup({ vault: linked(), routes, seed: seed(isoAgo(1)) });
+  dbRef = busy.db;
+  assertEquals(await (await cronDms(busy.deps)).json(), { result: 'skipped', reason: 'running' });
+  assertEquals(busy.graph.calls.length, 0, 'no Graph read');
+  assertEquals([stateOf(busy.db).run, busy.db.rows('cs_channel_events').length], [isoAgo(1), 0], 'its start untouched, no log row');
+  // a start three minutes old (the function killed mid-run): the pull goes on — its own start noted before the read, cleared at its end
+  const stale = setup({ vault: linked(), routes, seed: seed(isoAgo(3)) });
+  dbRef = stale.db;
+  assertEquals((await (await cronDms(stale.deps)).json()).result, 'ok');
+  assertEquals(sawRun, NOW, 'the start written before the first read');
+  assertFalse('run' in stateOf(stale.db), 'cleared at the end');
+  assertEquals(stale.db.rows('cs_messages').length, 5);
+  // a run that falls over (the inbox read fails): 500, and its start cleared so the next minute runs
+  const down = setup({ vault: linked(), routes, fail: (c: any) => (c.table === 'cs_messages' && c.op === 'select' ? { code: '57P01', message: 'down' } : null) });
+  dbRef = down.db;
+  assertEquals((await cronDms(down.deps)).status, 500);
+  assertEquals(sawRun, NOW);
+  assertFalse('run' in stateOf(down.db));
+});

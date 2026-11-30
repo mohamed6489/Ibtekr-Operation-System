@@ -694,6 +694,26 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 .cf-card [data-cf-note] { display:block;margin-top:4px }
 .cf-card .cf-wait { display:flex;align-items:center;gap:8px;margin-top:8px }
 .ai-list .cf-card { width:100%;min-width:0;margin-top:8px;align-items:stretch } /* block 28 decision 6: the header assistant's step card — the panel's width */
+/* «تعديل منتج» — several products and a sheet (Safwat 29 Nov — «الصورة بتاعت المنتج جمب الاسم و الsku … علامة اكس علي الكارت … مسافة»):
+   each picked one a card with its photo, its name and SKU and ×; the matches under the search with room above them */
+.cf-card .cf-res { margin-top:12px }
+.cf-card .cf-acts { margin-top:10px }
+.cf-picked { display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px }
+.cf-pcard { display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;border:1px solid var(--color-brand-default);border-radius:10px;background:var(--color-bg-base);max-width:100% }
+.cf-pthumb { width:36px;height:36px;border-radius:8px;object-fit:cover;flex:none;background:var(--color-bg-tint, #f3ecdf) }
+.cf-pthumb.none { display:inline-block }
+.cf-pname { display:flex;flex-direction:column;gap:1px;min-width:0 }
+.cf-pname b { font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px }
+.cf-pname small { color:var(--color-text-secondary);font-size:11px }
+.cf-px { flex:none;width:28px;height:28px;border:0;border-radius:50%;background:none;color:var(--color-text-secondary);font-size:18px;line-height:1;cursor:pointer }
+.cf-px:hover { background:var(--color-bg-hover);color:var(--color-error-text) }
+.sc-opt.cf-popt { flex-direction:row;align-items:center;gap:10px }
+.cf-sheet { display:flex;flex-direction:column;gap:10px;margin-top:8px;padding:12px;border:1px dashed var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base) }
+.cf-filebox { cursor:pointer } .cf-filebox .cf-file { max-width:100% }
+@media (pointer:coarse) { .cf-px { width:44px;height:44px } }
+/* the sheet's review (IBProductSheet.review) */
+.psheet-prod { display:flex;align-items:center;gap:8px }
+.psheet-prod img, .psheet-noimg { width:32px;height:32px;border-radius:6px;object-fit:cover;flex:none;background:var(--color-bg-tint, #f3ecdf) }
 .fl-rev-tabs { display:flex;gap:8px;margin-bottom:12px }
 .fl-rev-tabs .chip.on { border-color:var(--color-brand-default);background:var(--color-bg-hover);font-weight:700 }
 .fl.fl-rev { max-width:none;margin:0 }

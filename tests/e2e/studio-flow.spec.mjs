@@ -277,7 +277,8 @@ test('comment 35 — the brand under the maker: his brands only, his own picked;
   await expect(page.locator('[role="listbox"]:visible [role="option"]')).toHaveText(['Antikiano']);
   await page.keyboard.press('Escape');
   // ops adds products but not brands (vendors.edit is partial): the list, no «براند جديد»
-  await page.evaluate(() => window.IBAuth.signOut()); await expect(page.locator('#login')).toBeVisible();
+  await Promise.all([page.waitForEvent('load'), page.evaluate(() => window.IBAuth.signOut())]); // the sign-out reloads the page (28: SIGNED_OUT → location.reload()): wait for that load, or the next step races the reload
+  await expect(page.locator('#login')).toBeVisible();
   await signIn(page, 'ops.dev@ibtekr.local');
   await choose2(page, 'صور وعايز شيت', 'Simple'); await next(page);
   await page.locator('#fl-maker').click(); await page.getByRole('option', { name: 'Art Craft' }).click();

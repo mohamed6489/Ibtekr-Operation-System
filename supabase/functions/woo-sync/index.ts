@@ -3341,6 +3341,29 @@ async function productImagesAdd(run: Run, args: Json, who: { uid: string | null;
   return json(200, { action: 'product_images_add', result: 'ok', media, count: media.length, images: images.length });
 }
 
+// ---------------------------------------------------------------- the orders archive (0182)
+
+// the order actions a person takes: an order in the archive is read-only until it is taken out (decisions 5 and 9)
+const ARCHIVE_GUARDED = ['push_status', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'bosta_send', 'order_address', 'bosta_pickup'];
+// the orders an action names: order_id, ids (bosta_send), orders (bosta_pickup's «للعميل على طول» — numbers in a text)
+function archiveIdsOf(args: Json): number[] {
+  const out = new Set<number>();
+  const add = (v: unknown) => { const n = Number(v); if (Number.isInteger(n) && n > 0) out.add(n); };
+  add(args.order_id);
+  if (Array.isArray(args.ids)) args.ids.forEach(add);
+  if (typeof args.orders === 'string') (args.orders.match(/\d+/g) ?? []).forEach(add); else if (Array.isArray(args.orders)) args.orders.forEach(add);
+  return [...out].slice(0, 200);
+}
+// the ones in the archive; a read that fails (a project before 0182) refuses nothing — the database's own guards stand behind it
+async function archivedOrders(db: Deps['db'], ids: number[]): Promise<number[]> {
+  if (!ids.length) return [];
+  try {
+    const { data, error } = await db.from('orders').select('id').in('id', ids).not('archived_at', 'is', null);
+    if (error) return [];
+    return ((data ?? []) as Json[]).map((r) => Number(r.id)).filter((n) => Number.isInteger(n));
+  } catch { return []; }
+}
+
 // ---------------------------------------------------------------- handler
 
 export async function handler(req: Request, deps: Deps): Promise<Response> {
@@ -3363,6 +3386,13 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   // data-real decision 9: the site unlinked («فصل» — 0139, or never linked) = the crons have nothing to read: skipped quietly (no
   // error row every 15 minutes, no «failed cron» note for the developer agent); a member's call still answers not_configured
   if (mode === 'system' && !String(deps.env.WOO_URL ?? '').trim()) return json(200, { action, result: 'skipped', reason: 'not_linked' });
+
+  // the orders archive (0182 — docs/superpowers/plans/2026-11-30-orders-archive.md, decisions 5 and 9): a person's action on an order in the
+  // archive is refused before anything is read or written — it is taken out of the archive first (the service key writes past 0182's guards)
+  if (mode !== 'system' && ARCHIVE_GUARDED.includes(action)) {
+    const locked = await archivedOrders(deps.db, archiveIdsOf(args));
+    if (locked.length) return json(409, { error: 'archived', ids: locked });
+  }
 
   let woo: ReturnType<typeof wooApi> | null = null;
   let ctx: Promise<Ctx> | null = null;

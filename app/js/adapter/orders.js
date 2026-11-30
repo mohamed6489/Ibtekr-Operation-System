@@ -34,11 +34,11 @@
   'use strict';
   const PAGE = 1000, CAP = 5000, IDS = 200, SKUS = 100; // PostgREST max_rows; ids / skus per in.(…) keep the URL short
   const COLS = {
-    order: 'id, customer_name, customer_phone, customer_state, customer_city, customer_address, payment_method, payment_title, status, woo_status, confirm, confirm_at, deposit, total, note, customer_note, placed_at, cancel, ret, bosta_tracking, bosta_state, bosta_delivery, bosta_cod, bosta_cod_error, bosta_district',
+    order: 'id, customer_name, customer_phone, customer_state, customer_city, customer_address, payment_method, payment_title, status, woo_status, confirm, confirm_at, deposit, total, note, customer_note, placed_at, cancel, ret, bosta_tracking, bosta_state, bosta_delivery, bosta_cod, bosta_cod_error, bosta_district, archived_at',
     item: 'id, order_id, sub_order_id, product_id, sku, name, qty, total, vendor_id, status, expected_at, comment, ready_at, waybill, pulled, ret, store, removed, commission_rate, commission_fee',
     sub: 'id, order_id, vendor_id, woo_order_id, woo_status',
   };
-  let orders = null; let custom = new Map(); let vendorRows = []; let leads = new Map(); let images = {}; let links = {}; let states = new Map(); let statuses = []; let names = []; let channel = null; let gen = 0; let st = 'idle';
+  let orders = null; let archOn = false; let archCount = null; let archSt = 'idle'; let custom = new Map(); let vendorRows = []; let leads = new Map(); let images = {}; let links = {}; let states = new Map(); let statuses = []; let names = []; let channel = null; let gen = 0; let st = 'idle';
   const asked = new Set(); // skus already asked of products
   const busy = new Map(); // order id → its running Realtime refetch
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
@@ -118,7 +118,7 @@
     return (rows || []).map((r) => {
       const id = String(r.id); const date = localDate(r.placed_at); const state = text(r.customer_state); const stateName = (state && text(sn.get(state))) || state;
       return { id, name: r.customer_name || '', phone: r.customer_phone || '', pay: r.payment_title || r.payment_method || '', payMethod: r.payment_method || '', date, st: r.status, cf: r.confirm, dep: Number(r.deposit) || 0, tot: Number(r.total) || 0,
-        age: days(date, T), note: r.note || '', cnote: r.customer_note || '', cdate: r.confirm_at || '', confAt: r.confirm_at || '', state, stateName, city: r.customer_city || '', addr: r.customer_address || '', trk: r.bosta_tracking || '', trkState: r.bosta_state || '', bdl: r.bosta_delivery || '', bcod: r.bosta_cod == null ? null : Number(r.bosta_cod), bcodErr: r.bosta_cod_error || '', area: r.bosta_district || '', cancel: r.cancel || null, ret: r.ret || null,
+        age: days(date, T), note: r.note || '', cnote: r.customer_note || '', cdate: r.confirm_at || '', confAt: r.confirm_at || '', state, stateName, city: r.customer_city || '', addr: r.customer_address || '', trk: r.bosta_tracking || '', trkState: r.bosta_state || '', bdl: r.bosta_delivery || '', bcod: r.bosta_cod == null ? null : Number(r.bosta_cod), bcodErr: r.bosta_cod_error || '', area: r.bosta_district || '', cancel: r.cancel || null, ret: r.ret || null, arch: !!r.archived_at, // 0182: in the orders archive (read-only until taken out)
         ...(cu.get(id) ? { stc: cu.get(id) } : {}), // 0095: an added status «بتتحسب زي» its base (st stays the base)
         subs: grouped((lines.get(id) || []).map((it) => withLead(sub(it, r, subById, vname, lk, origin), it, vlead, pl))) };
     });
@@ -199,15 +199,20 @@
     const g = ++gen;
     if (!soft) setState('loading');
     try {
-      const [found, vs, sm, ws] = await Promise.all([
+      const wantOld = archOn; // 0182 (decision 6): the archive's orders older than the 12 months, once the archive was asked for
+      const [found, vs, sm, ws, old, ac] = await Promise.all([
         pages(() => cl.from('orders_v').select(COLS.order).gte('placed_at', windowStart().toISOString()).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP),
         pages(() => cl.from('vendors').select('id, name, lead_days').order('id', { ascending: true }), g),
         cl.from('status_map').select('system_status, woo_status, direction, sort, base').order('sort', { ascending: true }),
         cl.from('woo_states').select('code, name').order('code', { ascending: true }), // small: the website's list
+        wantOld ? pages(() => cl.from('orders_v').select(COLS.order).lt('placed_at', windowStart().toISOString()).not('archived_at', 'is', null).order('placed_at', { ascending: false }).order('id', { ascending: false }), g, CAP) : Promise.resolve([]),
+        archCounted(cl),
       ]);
       if (sm.error) throw sm.error;
       stale(g);
-      const rows = uniq(found); // an order placed while paging shifts the next page by one
+      const rows = uniq(found.concat(old)); // an order placed while paging shifts the next page by one
+      if (ac !== null) archCount = ac;
+      if (wantOld) archSt = 'ready';
       const ids = rows.map((r) => r.id);
       const [items, subs, cs] = await Promise.all([within(cl, 'order_items', COLS.item, 'order_id', ids, IDS, g), within(cl, 'sub_orders', COLS.sub, 'order_id', ids, IDS, g), customs(cl)]);
       stale(g);
@@ -226,6 +231,51 @@
       notify(); // the bell and the dashboard read the orders
     } catch (e) { if (g === gen && !soft) setState('error'); /* offline or refused: the screen keeps what it had; cleared: 'idle' */ }
   }
+
+  // ---------- the orders archive (0182 — docs/superpowers/plans/2026-11-30-orders-archive.md) ----------
+  // how many orders the archive holds (of every date); null when it cannot be read (before 0182, offline)
+  async function archCounted(cl) {
+    try { const { count, error } = await cl.from('orders_v').select('id', { count: 'exact', head: true }).not('archived_at', 'is', null); return error ? null : Number(count) || 0; } catch (e) { return null; }
+  }
+  // decision 6: the archive tab (or a search) asks for every archived order — those older than the 12 months join the screen's list
+  // (a quiet load with them from now on); → the load's promise. archState(): 'idle' | 'loading' | 'ready' | 'error'
+  function loadArchive() {
+    if (archOn && archSt !== 'error') return archBusy || Promise.resolve();
+    archOn = true; archSt = 'loading'; notifySoon();
+    archBusy = load({ quiet: true }).then(() => { if (archSt === 'loading') archSt = st === 'ready' ? 'ready' : 'error'; archBusy = null; notifySoon(); }, () => { archSt = 'error'; archBusy = null; notifySoon(); });
+    return archBusy;
+  }
+  let archBusy = null;
+  // archive(ids, on): RPC orders_archive (orders.status = F — decision 5). In: only «مكتمل» / «ملغي» / «استرجاع» / «فشل»; one of another
+  // status and nothing moves (decision 3) → { ok: false, reason: 'blocked', blocked: [{ id, number, status }] }. Out: the archived ones.
+  // → { ok: true, n } — the screen's copies follow at once (the live signal brings the others). Logged as order.archive / order.unarchive.
+  async function archive(ids, on) {
+    const cl = c();
+    if (!cl || !uid()) return fail('network');
+    const list = [...new Set((Array.isArray(ids) ? ids : []).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!list.length || list.length > 5000) return fail('invalid');
+    let r;
+    try { r = await cl.rpc('orders_archive', { p_ids: list, p_on: !!on }); } catch (e) { return fail('network'); }
+    if (r.error) return fail(r.error.code === '42501' ? 'forbidden' : r.error.code === '22023' ? 'invalid' : 'network');
+    const d = r.data || {};
+    const blocked = Array.isArray(d.blocked) ? d.blocked.map((x) => ({ id: String(x.id), number: String(x.number || x.id), status: String(x.status || '') })) : [];
+    if (blocked.length) return Object.assign(fail('blocked'), { blocked });
+    const n = Number(on ? d.archived : d.restored) || 0;
+    const want = new Set(list.map(String)); let moved = 0;
+    (orders || []).forEach((o) => { if (want.has(o.id) && o.arch !== !!on && (!on || ARCHIVABLE.includes(o.st))) { o.arch = !!on; moved += 1; } });
+    if (archCount !== null) archCount = Math.max(0, archCount + (on ? n : -n));
+    if (moved) { const app = window.OrdersApp; if (app && app.hydrate) report(() => app.hydrate(data())); notifySoon(); }
+    log(on ? 'order.archive' : 'order.unarchive', n + ' أوردر' + (list.length <= 20 ? ' · ' + list.map((x) => 'IB-' + x).join(' ') : ''));
+    return { ok: true, n };
+  }
+  const ARCHIVABLE = ['مكتمل', 'ملغي', 'استرجاع', 'فشل']; // decision 1 — the base status (orders.status); an added one counts as its base
+  // decisions 5 and 9: an archived order is read-only until it is taken out — every write below refuses it here ('archived'), before the
+  // server (which refuses it too: 0182's guards, woo-sync 409 «archived»)
+  const archivedOf = (ids) => (ids || []).map((x) => String(x)).filter((id) => { const o = (orders || []).find((x) => x.id === id); return !!(o && o.arch); });
+  const byOrder = (id) => archivedOf([id]);
+  const byItem = (itemId) => { const oid = orderOfItem(itemId); return oid == null ? [] : archivedOf([oid]); };
+  const byList = (ids) => archivedOf(Array.isArray(ids) ? ids : []);
+  const guarded = (fn, idsOf) => function (...a) { const hit = idsOf(...a); return hit.length ? Promise.resolve(Object.assign(fail('archived'), { ids: hit })) : fn(...a); };
 
   // ---------- writes ----------
   const fail = (reason) => ({ ok: false, reason });
@@ -276,7 +326,7 @@
     // a json column (the waybill) is named by its text — the database compares it as json
     const lit = (v) => (v !== null && v !== undefined && typeof v === 'object' ? JSON.stringify(v) : v === undefined ? null : v);
     const cols = was ? Object.keys(was).filter((k) => { const v = lit(was[k]); return !(typeof v === 'string' && v.length > 400); }) : [];
-    const bad = (error) => fail(error.code === '42501' ? 'forbidden' : 'network');
+    const bad = (error) => fail(error.code === '42501' ? (/archived/.test(error.message || '') ? 'archived' : 'forbidden') : 'network');
     try {
       if (!cols.length) { const { error } = await cl.from(table).update(patch).eq('id', id); if (error) return bad(error); }
       else {
@@ -836,7 +886,11 @@
     return out;
   }
   const imageOf = (sku) => (sku && images[sku]) || '';
-  function clear() { gen += 1; unsubscribe(); cancelNotify(); thumbCache.clear(); orders = null; custom = new Map(); customOk = false; seenO.clear(); seenI.clear(); vendorRows = []; leads = new Map(); leadAsked.clear(); images = {}; links = {}; zones = null; states = new Map(); statuses = []; names = []; asked.clear(); busy.clear(); setState('idle'); }
-  window.IBOrders = { load, data, state: () => st, today, addShipment, setOrderStatus, setConfirm, patchOrder, deleteOrder, deleteSub, deleteLine, sendBosta, bostaAwb, bostaCod, bostaLocations, bostaPickup, bostaPickups, bostaZones, setAddress, setLineQty, addLine, makerProducts, siteStatuses, setSubSiteStatus, setItemStatus, setWaybill, setPulled, syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch, makerHistory, reasonOf, thumbs, imageOf };
+  function clear() { gen += 1; unsubscribe(); cancelNotify(); thumbCache.clear(); orders = null; archOn = false; archCount = null; archSt = 'idle'; archBusy = null; custom = new Map(); customOk = false; seenO.clear(); seenI.clear(); vendorRows = []; leads = new Map(); leadAsked.clear(); images = {}; links = {}; zones = null; states = new Map(); statuses = []; names = []; asked.clear(); busy.clear(); setState('idle'); }
+  window.IBOrders = { load, data, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder),
+    deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
+    bostaPickup: guarded(bostaPickup, (inp) => byList(String((inp && inp.orders) || '').match(/\d+/g) || [])), bostaPickups, bostaZones, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
+    setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch,
+    makerHistory, reasonOf, thumbs, imageOf, archive, loadArchive, archiveCount: () => archCount, archiveState: () => (archOn ? archSt : 'idle'), isArchived: (id) => byOrder(id).length > 0, ARCHIVABLE };
   window.IBOrdersStore = window.IBOrders; // the name block 29's write hooks call
 })();

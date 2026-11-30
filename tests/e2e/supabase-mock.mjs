@@ -96,7 +96,7 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   activity_log: ['id', 'at', 'actor', 'action', 'entity', 'entity_id', 'old_value', 'new_value'],
   alerts: ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at'],
   alert_reads: ['alert_id', 'user_id', 'read_at'],
-  orders_v: ['id', 'number', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note', 'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'synced_at', 'created_at', 'updated_at', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district'],
+  orders_v: ['id', 'number', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note', 'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'synced_at', 'created_at', 'updated_at', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district', 'archived_at'], // archived_at: 0182 (the orders archive)
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'updated_at', 'commission_rate', 'commission_fee'],
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'updated_at'],
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at', 'legal_name', 'category', 'main_categories', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
@@ -149,13 +149,14 @@ const IN_FILTERS = { alert_reads: ['alert_id'], orders_v: ['id'], order_items: [
 // products.js (phase 5): the records are the rows that are not Arabic — or=(lang.is.null,lang.neq.ar) is the one `or` it sends
 const OR_FILTERS = { products: { '(lang.is.null,lang.neq.ar)': (r) => r.lang == null || r.lang !== 'ar' } };
 // products.js: product_commissions with a rate only (rate=not.is.null)
-const NOT_NULL = { product_commissions: ['rate'], orders: ['status_custom'] };
+const NOT_NULL = { product_commissions: ['rate'], orders: ['status_custom'], orders_v: ['archived_at'] }; // orders_v: 0182 — the archive's count and its orders older than the 12 months
 const GTE_FILTERS = { orders_v: ['placed_at'], orders: ['placed_at'], activity_log: ['at'] }; // orders.js: the last 12 months; the logs' period (gte. + lte. on at)
 const LTE_FILTERS = { activity_log: ['at'] };
+const LT_FILTERS = { orders_v: ['placed_at'] }; // 0182: the archived orders older than the page's 12 months (lt. on placed_at)
 // the horizontal filters of a PostgREST request (eq. everywhere; in.(a,b) on IN_FILTERS, gte. on GTE_FILTERS only) → { match(row) } | { bad: 'param=value' }
 function readFilters(params, table) {
   const f = [...params].filter(([k]) => !NOT_FILTERS.has(k));
-  const bad = f.find(([k, v]) => !(k === 'or' && (OR_FILTERS[table] || {})[v]) && !((NOT_NULL[table] || []).includes(k) && v === 'not.is.null') && !v.startsWith('eq.') && !/^is\.(null|true|false)$/.test(v) && !((IN_FILTERS[table] || []).includes(k) && /^in\.\(.*\)$/.test(v)) && !((GTE_FILTERS[table] || []).includes(k) && v.startsWith('gte.')) && !((LTE_FILTERS[table] || []).includes(k) && v.startsWith('lte.')) && !((LIKE_FILTERS[table] || []).includes(k) && v.startsWith('like.')));
+  const bad = f.find(([k, v]) => !(k === 'or' && (OR_FILTERS[table] || {})[v]) && !((NOT_NULL[table] || []).includes(k) && v === 'not.is.null') && !v.startsWith('eq.') && !/^is\.(null|true|false)$/.test(v) && !((IN_FILTERS[table] || []).includes(k) && /^in\.\(.*\)$/.test(v)) && !((GTE_FILTERS[table] || []).includes(k) && v.startsWith('gte.')) && !((LTE_FILTERS[table] || []).includes(k) && v.startsWith('lte.')) && !((LT_FILTERS[table] || []).includes(k) && v.startsWith('lt.')) && !((LIKE_FILTERS[table] || []).includes(k) && v.startsWith('like.')));
   const one = ([k, v]) => {
     if (k === 'or') return OR_FILTERS[table][v];
     if (v === 'not.is.null') return (r) => r[k] != null;
@@ -165,6 +166,7 @@ function readFilters(params, table) {
     if (v.startsWith('eq.')) return (r) => { if (r[k] == null) return false; if (typeof r[k] !== 'object') return String(r[k]) === v.slice(3); try { return JSON.stringify(JSON.parse(v.slice(3))) === JSON.stringify(r[k]); } catch (e) { return false; } };
     if (v.startsWith('gte.')) { const t = Date.parse(v.slice(4)); return (r) => Date.parse(r[k]) >= t; }
     if (v.startsWith('lte.')) { const t = Date.parse(v.slice(4)); return (r) => Date.parse(r[k]) <= t; }
+    if (v.startsWith('lt.')) { const t = Date.parse(v.slice(3)); return (r) => Date.parse(r[k]) < t; }
     if (v.startsWith('like.')) { const re = new RegExp('^' + v.slice(5).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '.*') + '$', 's'); return (r) => re.test(String(r[k] ?? '')); }
     const set = v.slice(4, -1).split(',').map((x) => x.replace(/^"(.*)"$/, '$1')); return (r) => set.includes(String(r[k]));
   };
@@ -505,6 +507,9 @@ export async function installSupabaseMock(page, opts = {}) {
     const body = () => { try { return req.postDataJSON() || {}; } catch { return {}; } };
     // 0094 (2026-11-14-order-edit-tabs.md decision 2): the order or the maker's sub-order cancelled → its lines «ملغي» (not the returned)
     function cancelLines(pick) { mock.orderItems.filter((i) => !i.removed && pick(i) && !['ملغي', 'مرتجع للمخزن', 'مرتجع للمبتكر'].includes(i.status)).forEach((i) => { i.status = 'ملغي'; }); }
+    // 0182 (the orders archive): an order in it is read-only for a member until taken out; the statuses it takes (the base status)
+    const archivedOrder = (id) => mock.orders.some((o) => Number(o.id) === Number(id) && !!o.archived_at);
+    const ARCHIVABLE = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
     if (method === 'OPTIONS') return empty(204);
     if (mock.logouts > 0) mock.afterLogout.push(method + ' ' + path);
     mock.requests.push(method + ' ' + path);
@@ -1356,9 +1361,31 @@ export async function installSupabaseMock(page, opts = {}) {
         if (names.length !== SM.length || new Set(names).size !== names.length || !SM.every((x) => names.includes(x.system_status))) return refuse(400, '22023', 'invalid: names');
         names.forEach((n, i) => { SM.find((x) => x.system_status === n).sort = i + 1; }); return json(200, null);
       }
+      // 0182: orders_archive(p_ids, p_on) — orders.view + orders.status = F (else 42501); in: every order of the list must be «مكتمل» /
+      // «ملغي» / «استرجاع» / «فشل» (the base status) or nothing moves and the answer names them; out: the archived ones of the list
+      if (method === 'POST' && path === '/rest/v1/rpc/orders_archive') {
+        if (mock.ordersDown) return json(503, { message: 'mock: orders down' });
+        const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (hasPerm(u, 'orders.view') === 'N' || hasPerm(u, 'orders.status') !== 'F') return refuse(403, '42501', 'orders.status = F is required to archive orders');
+        if (typeof b.p_on !== 'boolean') return refuse(400, '22023', 'invalid: on');
+        const ids = [...new Set((Array.isArray(b.p_ids) ? b.p_ids : []).map(Number).filter((n) => Number.isInteger(n)))];
+        if (!ids.length || ids.length > 5000) return refuse(400, '22023', 'invalid: ids');
+        const live = mock.orders.filter((o) => ids.includes(Number(o.id)) && !o.deleted_at);
+        mock.archiveCalls = (mock.archiveCalls || []).concat([{ ids, on: b.p_on, by: u.email }]);
+        if (b.p_on) {
+          const blocked = live.filter((o) => !o.archived_at && !ARCHIVABLE.includes(o.status)).sort((x, y) => x.id - y.id).map((o) => ({ id: o.id, number: o.number, status: o.status_custom || o.status }));
+          if (blocked.length) return json(200, { archived: 0, blocked });
+          const go = live.filter((o) => !o.archived_at); const at = new Date().toISOString();
+          go.forEach((o) => { o.archived_at = at; o.archived_by = u.id; });
+          return json(200, { archived: go.length, blocked: [] });
+        }
+        const back = live.filter((o) => o.archived_at); back.forEach((o) => { o.archived_at = null; o.archived_by = null; });
+        return json(200, { restored: back.length, blocked: [] });
+      }
       if (method === 'POST' && path === '/rest/v1/rpc/order_complete') {
         if (mock.ordersDown) return json(503, { message: 'mock: orders down' });
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (archivedOrder(b.p_order)) return refuse(403, '42501', 'archived: take the order out of the archive first'); // 0182
         const ok = (n) => Number.isInteger(n) && n >= 1 && n <= 5; const note = typeof b.p_note === 'string' && b.p_note.trim() ? b.p_note.trim() : null;
         if (!ok(b.p_sat) || !ok(b.p_manners) || (note && note.length > 500)) return refuse(400, '22023', 'the rating figures are 1 to 5');
         const o = hasPerm(u, 'orders.view') === 'N' ? null : mock.orders.find((x) => Number(x.id) === Number(b.p_order));
@@ -1377,6 +1404,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
         if (hasPerm(u, 'orders.view') === 'N' || !(hasPerm(u, 'orders.status') === 'F' || hasPerm(u, 'orders.edit') !== 'N')) return refuse(403, '42501', 'forbidden');
         const o = mock.orders.find((x) => Number(x.id) === Number(b.p_order) && !x.deleted_at); if (!o) return refuse(400, 'P0002', 'not found');
+        if (o.archived_at) return refuse(403, '42501', 'archived: take the order out of the archive first'); // 0182: order_shipments_archive_guard
         const app = typeof b.p_app === 'string' ? b.p_app.trim() : ''; const amt = b.p_amount == null ? null : Number(b.p_amount);
         const bad = (f) => refuse(400, '22023', 'invalid: ' + f);
         if (!['warehouse', 'customer'].includes(b.p_leg)) return bad('leg');
@@ -1403,6 +1431,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!reason || reason.length > 120) return refuse(400, '22023', 'a delete reason of 1 to 120 characters is required');
         const o = mock.orders.find((x) => Number(x.id) === Number(b.p_order) && !x.deleted_at);
         if (!o) return refuse(400, 'P0002', 'order not found');
+        if (o.archived_at) return refuse(403, '42501', 'archived: take the order out of the archive first'); // 0182
         if (o.status !== 'ملغي') return refuse(400, '22023', 'only a cancelled order can be deleted');
         Object.assign(o, { deleted_at: new Date().toISOString(), deleted_by: u.id, delete_reason: reason });
         mock.deletes.push({ order_id: o.id, reason, by: u.email });
@@ -1800,13 +1829,13 @@ export async function installSupabaseMock(page, opts = {}) {
         return json(200, rows);
       }
       const ot = /^\/rest\/v1\/(orders|orders_v|order_items|sub_orders|products|status_map|woo_states|woo_brands|product_commissions)$/.exec(path);
-      const OT_METHODS = { orders: ['GET', 'PATCH'], orders_v: ['GET'], order_items: ['GET', 'PATCH'], sub_orders: ['GET'], products: ['GET'], status_map: ['GET'], woo_states: ['GET'], woo_brands: ['GET'], product_commissions: ['GET'] };
+      const OT_METHODS = { orders: ['GET', 'PATCH'], orders_v: ['GET', 'HEAD'], order_items: ['GET', 'PATCH'], sub_orders: ['GET'], products: ['GET'], status_map: ['GET'], woo_states: ['GET'], woo_brands: ['GET'], product_commissions: ['GET'] };
       if (ot && OT_METHODS[ot[1]].includes(method)) {
         const t = ot[1]; const f = readFilters(url.searchParams, t);
         const denied = (message) => json(403, { code: '42501', details: null, hint: null, message });
         if (f.bad) return json(400, { code: 'PGRST100', details: null, hint: null, message: 'mock: unexpected filter ' + f.bad });
         if (mock.ordersDown) return json(503, { code: 'PGRST000', details: null, hint: null, message: 'mock: the orders tables are down' });
-        if (method === 'GET') {
+        if (method === 'GET' || method === 'HEAD') {
           const asked = url.searchParams.get('select') || '*'; const graded = t === 'order_items' || t === 'sub_orders'; // column-level select grants: no raw, so no *
           if (graded && asked.split(',').some((c) => c.trim() === '*')) return denied('permission denied for table ' + t);
           const sel = readSelect(t, asked);
@@ -1816,6 +1845,8 @@ export async function installSupabaseMock(page, opts = {}) {
           const visible = t === 'woo_states' || (t === 'products' ? hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N'
             : t === 'woo_brands' ? hasPerm(u, 'products.view') !== 'N' || hasPerm(u, 'vendors.view') !== 'N' : t === 'product_commissions' ? hasPerm(u, 'sensitive.commission') === 'F' : hasPerm(u, 'orders.view') !== 'N');
           const rows = t === 'orders_v' ? mock.orders.filter((o) => !o.deleted_at).map((o) => viewRow(u, o)) : t === 'orders' ? mock.orders : t === 'order_items' ? mock.orderItems : t === 'sub_orders' ? mock.subOrders : t === 'products' ? mock.products : t === 'woo_states' ? mock.wooStates : t === 'woo_brands' ? mock.wooBrands : t === 'product_commissions' ? mock.productCommissions : mock.statusMap;
+          // HEAD + Prefer: count=exact (0182 — the archive tab's count): how many rows match, no body
+          if (method === 'HEAD') { const n = visible ? rows.filter(f.match).length : 0; return route.fulfill({ status: 200, headers: { ...cors, 'content-range': (n ? '0-' + (n - 1) : '*') + '/' + n, 'access-control-expose-headers': 'content-range' } }); }
           return json(200, pageOf(visible ? rows.filter(f.match) : [], url.searchParams).map(sel.pick));
         }
         // PATCH: one row named by id=eq.… (else 400, like Supabase's safeupdate guard for an UPDATE without WHERE); update grants
@@ -1826,6 +1857,8 @@ export async function installSupabaseMock(page, opts = {}) {
         if (/return=representation/.test(hd.prefer || '') || url.searchParams.has('select') || keys.some((k) => !cols.includes(k))) return denied('permission denied for table ' + t);
         const rows = hasPerm(u, 'orders.view') === 'N' ? [] : (t === 'orders' ? mock.orders : mock.orderItems).filter(f.match);
         const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+        // 0182: orders_archive_guard / order_archive_member_guard — a member writes nothing of an archived order (or its lines)
+        if (rows.some((r) => archivedOrder(t === 'orders' ? r.id : r.order_id))) return denied('archived: take the order out of the archive first');
         for (const r of rows) {
           const changed = keys.filter((k) => !same(r[k], b[k]));
           if ((t === 'order_items' ? changed.length > 0 : changed.some((k) => ORDER_STATUS_COLS.includes(k))) && hasPerm(u, 'orders.status') !== 'F') return denied(t === 'orders' ? 'orders.status = F is required to change an order status or confirmation' : 'orders.status = F is required to change an order line');
@@ -2584,6 +2617,12 @@ export async function installSupabaseMock(page, opts = {}) {
         : action === 'wp_updates' || action === 'site_speed' ? (isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')
         : action === 'product_get' || action === 'styles' ? hasPerm(u, 'products.view') !== 'N' : action === 'product_save' || action === 'product_images_add' ? (isAdmin(u) || hasPerm(u, 'products.edit') === 'F') : action === 'products_batch' || action === 'products_vendor' ? (isAdmin(u) || hasPerm(u, 'products.bulk') === 'F')
           : action === 'products_trash' || action === 'products_restore' ? hasPerm(u, 'products.trash') === 'F' : action === 'studio_upload' || action === 'studio_media' || action === 'category_create' || action === 'studio_sheet' || action === 'product_duplicate' || action === 'category_get' || action === 'category_update' || action === 'category_delete' || action === 'category_order' || action === 'style_create' || action === 'style_update' ? (isAdmin(u) || hasPerm(u, 'products.add') === 'F') : isAdmin(u))) return json(401, { error: 'unauthorized' });
+      // 0182 (the orders archive): woo-sync refuses a person's order actions on an archived order (409 archived — ARCHIVE_GUARDED)
+      if (['push_status', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'bosta_send', 'order_address', 'bosta_pickup'].includes(action)) {
+        const named = [b.order_id].concat(Array.isArray(b.ids) ? b.ids : []).concat(typeof b.orders === 'string' ? (b.orders.match(/\d+/g) || []) : Array.isArray(b.orders) ? b.orders : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+        const locked = [...new Set(named)].filter((id) => archivedOrder(id));
+        if (locked.length) return json(409, { error: 'archived', ids: locked });
+      }
       // phase 5.2: studio_upload — the item read from the batch and checked by the server's own buildStudio; the gate; a product
       // (draft, the mirror row) per item, the result on the batch; mock.studioFail = { [index]: 'product_invalid_sku' } refuses one;
       // mock.studioArFail = { [index]: true } refuses its Arabic translation only (arNote / arError on the result);

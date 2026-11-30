@@ -50,6 +50,11 @@
       s.returns = arr(src.returns).filter((r) => has.has(String(r.vendor)));
       s.withdrawals = arr(src.withdrawals).filter((x) => has.has(String((src.vendorName && src.vendorName(x.vendorId)) || '')));
       s.makers = arr(src.makers).filter((m) => has.has(String(m && m.name))); // 0178: «حالة المتابعة»
+      // every data type (decision 4): the makers' moves, settlements, balances and stock lots of the picked makers only
+      const vn = (id) => String((src.vendorName && src.vendorName(id)) || '');
+      s.vendorMoves = arr(src.vendorMoves).filter((m) => has.has(String(m.vendor || vn(m.vendorId))));
+      s.settlements = arr(src.settlements).filter((x) => has.has(vn(x.vendorId)));
+      s.stock = arr(src.stock).filter((l) => has.has(String(l.vendor || '')));
     } else if (kind === 'members') {
       const nm = (code) => String((src.memberName && src.memberName(code)) || code || '');
       s.tickets = arr(src.tickets).filter((t) => has.has(String(t.assigneeMemberName || '')) || has.has(String((t.createdBy && t.createdBy.name) || '')));
@@ -69,11 +74,34 @@
   const partLabel = (p) => { const c = C(); const e = c && c.el ? c.el(p.element) : null; const t = c && c.typeOf ? c.typeOf(p.element, p.type) : null;
     return [(e && e.label) || p.element, (t && t.label) || p.type, arr(p.states).map((x) => stateName(p, x)).join('، ')].join(' › '); };
   function lists() { const S = w.IBSettings; try { return S && S.notifLists ? S.notifLists() : {}; } catch (e) { return {}; } }
+  // the report's period (Safwat 29 Nov — «ف بوب اب تفاصيل التقرير - يضيف الفترة - اللي هو الفلتر بتاع التاريخ»; decision 5): the system's
+  // own presets (block 28 PRESETS) — a preset moves with the days (a kept smart action reads «هذا الشهر» as this month), a picked range stays
+  const PER_NAME = { today: 'اليوم', yesterday: 'أمس', todayYesterday: 'اليوم وأمس', last7: 'آخر 7 أيام', last14: 'آخر 14 يومًا', last28: 'آخر 28 يومًا', last30: 'آخر 30 يومًا',
+    thisWeek: 'هذا الأسبوع', lastWeek: 'الأسبوع الماضي', thisMonth: 'هذا الشهر', lastMonth: 'الشهر الماضي' };
+  const cairoDay = () => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); } };
+  /** { from, to } of a kept period — null = every day. */
+  function periodRange(per, today) {
+    if (!per || typeof per !== 'object' || per.preset === 'max') return null;
+    if (per.preset && per.preset !== 'custom') { const D = w.IbtekrDomain; try { return D && D.presetRange ? Object.assign({ preset: per.preset }, D.presetRange(per.preset, today || cairoDay())) : null; } catch (e) { return null; } }
+    return per.from && per.to ? { from: per.from, to: per.to, preset: 'custom' } : null;
+  }
+  const periodName = (per) => (!per || per.preset === 'max' ? 'كل الفترات' : PER_NAME[per.preset] || (per.from && per.to ? per.from + ' – ' + per.to : 'كل الفترات'));
 
+  // a report kept on the first drawing's ids (a past chat's link — «البيانات جاهزة في اللينك ده»): the second drawing's (IBNotifCatalog.moved),
+  // a state that moved to another type its own part
+  function partsOf(spec) {
+    const c = C(); const out = [];
+    for (const p of arr(spec && spec.parts)) for (const s0 of arr(p.states)) {
+      const [e, t, s] = c && c.moved ? c.moved(p.element, p.type, s0) : [p.element, p.type, s0];
+      const at = out.find((x) => x.element === e && x.type === t && x.items.join('|') === arr(p.items).join('|'));
+      if (at) { if (!at.states.includes(s)) at.states.push(s); } else out.push({ element: e, type: t, states: [s], items: arr(p.items).slice() });
+    }
+    return out;
+  }
   /** Each element's rows: its states' rows together (one row once), from the sources its items keep. */
   function rowsOf(spec, src) {
     const A = AR(); if (!A) return [];
-    return arr(spec && spec.parts).map((p) => {
+    return partsOf(spec).map((p) => {
       const s2 = narrow(src || {}, p.element, p.items); let r = null; const seen = new Set(); const titles = [];
       for (const st of arr(p.states)) {
         const x = A.rowsOfPart({ element: p.element, type: p.type, state: st }, s2); if (!x) continue;
@@ -110,7 +138,8 @@
   }
   /** The money columns' totals over the rows kept. */
   const totals = (r, idx) => arr(r && r.sum).map((col) => [col, idx.reduce((t, i) => t + (Number(r.rows[i][col]) || 0), 0)]);
-  const summary = (spec) => 'تقرير: ' + arr(spec && spec.parts).map((p) => partLabel(p) + (arr(p.items).length ? ' — ' + p.items.join('، ') : '')).join(' + ');
+  const summary = (spec) => 'تقرير: ' + arr(spec && spec.parts).map((p) => partLabel(p) + (arr(p.items).length ? ' — ' + p.items.join('، ') : '')).join(' + ')
+    + (spec && spec.period ? ' · الفترة: ' + periodName(spec.period) : '');
 
   // ---- the browser
   const U = () => w.IBUI; const K = () => w.IBKit;
@@ -130,10 +159,12 @@
     const c = C(); const A = AR(); const L = lists();
     const okEl = (e) => !!e && permOf(e.perm) !== 'N' && A && e.types.some((t) => c.statesOf(e.id, t.id, L).some((s) => A.reportable(e.id, t.id, s.id)));
     const parts = arr(pre && pre.parts).filter((p) => p.element && c && okEl(c.el(p.element)));
-    return { parts: parts.length ? parts.map((p) => ({ element: p.element, type: p.type || '', states: arr(p.states).slice(), items: arr(p.items).slice() })) : [blank()] };
+    return { parts: parts.length ? parts.map((p) => ({ element: p.element, type: p.type || '', states: arr(p.states).slice(), items: arr(p.items).slice() })) : [blank()],
+      period: pre && pre.period && pre.period.preset !== 'max' ? Object.assign({}, pre.period) : null };
   }
   const check = (f) => (arr(f && f.parts).some((p) => !p.element || !p.type || !arr(p.states).length) ? 'اختار العنصر ونوع البيانات ووضع واحد على الأقل في كل صف' : '');
-  const specOf = (f) => ({ parts: arr(f && f.parts).map((p) => ({ element: p.element, type: p.type, states: arr(p.states).slice(), items: arr(p.items).slice() })) });
+  const specOf = (f) => Object.assign({ parts: arr(f && f.parts).map((p) => ({ element: p.element, type: p.type, states: arr(p.states).slice(), items: arr(p.items).slice() })) },
+    f && f.period ? { period: Object.assign({}, f.period) } : {});
   function fields(f, redraw) {
     const u = U(); const c = C(); const A = AR(); const k = K(); const { h, Button } = u; const L = lists();
     const okEl = (e) => permOf(e.perm) !== 'N' && e.types.some((t) => c.statesOf(e.id, t.id, L).some((s) => A.reportable(e.id, t.id, s.id)));
@@ -151,10 +182,22 @@
           help: 'من غير اختيار = كلهم — دوس عشان تختار أسامي معيّنة', onChange: (v) => { p.items = v; } })) : null,
         f.parts.length > 1 ? h('button', { type: 'button', class: 'sc-edit rq-x', 'data-rq-x': String(i), 'aria-label': 'شيل العنصر ' + (i + 1), onClick: () => { f.parts.splice(i, 1); redraw(); } }, 'شيل العنصر ده') : null);
     };
+    // «الفترة» (decision 5): the system's own date filter on its button — «كل الفترات» until one is picked; the result opens on it
+    const B = w.IBReportBlocks;
+    const perBtn = Button({ size: 'sm', icon: 'calendar', label: 'الفترة: ' + periodName(f.period), attrs: { 'data-rq-ask-period': f.period ? f.period.preset || 'custom' : 'max', title: 'اختار فترة التقرير' } });
+    if (B && B.periodPicker) perBtn.addEventListener('click', () => {
+      const r = periodRange(f.period); if (B.periodSet) B.periodSet(ASK_KEY, r || maxRange());
+      B.periodPicker(ASK_KEY, perBtn, (nr) => { f.period = !nr || nr.preset === 'max' ? null : nr.preset && nr.preset !== 'custom' ? { preset: nr.preset } : { preset: 'custom', from: nr.from, to: nr.to }; redraw(); }).toggle();
+    });
     return h('div', { 'data-rq-form': '' }, ...[h('p', { class: 't-small help', style: 'margin:0 0 10px' }, 'اختار العنصر ونوع البيانات والوضع (ممكن أكتر من وضع)، وتحتهم اللي عايزه منهم — والمساعد هيجهّزلك التقرير.'),
       h('div', { class: 'rq-parts' }, f.parts.map(row)),
-      f.parts.length < 6 ? Button({ size: 'sm', icon: 'plus', label: 'عنصر تاني', attrs: { 'data-rq-more': '' }, onClick: () => { f.parts.push(blank()); redraw(); } }) : null].filter(Boolean));
+      f.parts.length < 6 ? Button({ size: 'sm', icon: 'plus', label: 'عنصر تاني', attrs: { 'data-rq-more': '' }, onClick: () => { f.parts.push(blank()); redraw(); } }) : null,
+      h('div', { class: 'rq-period', 'data-rq-period-row': '' }, h('span', { class: 't-label' }, 'الفترة'), perBtn,
+        f.period ? Button({ size: 'sm', type: 'text', label: 'كل الفترات', attrs: { 'data-rq-period-all': '' }, onClick: () => { f.period = null; redraw(); } }) : null,
+        h('span', { class: 't-small help' }, 'التقرير هيفتح على الفترة دي، وتقدر تغيّرها من جواه.'))].filter(Boolean));
   }
+  const ASK_KEY = 'ag-report-ask'; // the details popup's own key (the result has its own — PER_KEY)
+  const maxRange = () => { const D0 = w.IbtekrDomain; try { return D0 && D0.presetRange ? Object.assign({ preset: 'max' }, D0.presetRange('max', cairoDay())) : null; } catch (e) { return null; } };
   const ready = () => { const u = U(); const k = K(); return !!(u && u.Modal && C() && AR() && k && k.MultiPick); };
   function open(o) {
     if (!ready()) return null; const u = U(); const { h, Button } = u; const opt = o || {};
@@ -175,8 +218,16 @@
   const allPeriod = (B) => { if (!B || !B.periodSet) return; const D0 = w.IbtekrDomain; const mx = D0 && D0.presetRange ? D0.presetRange('max', cairoToday()) : null; B.periodSet(PER_KEY, mx ? Object.assign({ preset: 'max' }, mx) : null); };
   function result(spec) {
     const u = U(); const D = w.IBAgentDetails; if (!u || !u.Modal) return null; const { h, Button, Icon } = u; const k = K(); const B = w.IBReportBlocks;
-    const parts = rowsOf(spec, D && D.gather ? D.gather() : {}); const st = { at: 0 }; const box = h('div', { class: 'rq-res', 'data-rq-result': '' }); let m = null;
-    const views = parts.map(() => ({ q: '', range: null, label: 'كل الفترات', picks: {}, open: false }));
+    // every data type (decision 4): a part whose rows are not on the pages reads them first (IBAgentDetails.gatherFor — under the
+    // member's own rights); the popup shows «بنحمّل…» meanwhile
+    let parts = rowsOf(spec, D && D.gather ? D.gather() : {}); const st = { at: 0, loading: false }; const box = h('div', { class: 'rq-res', 'data-rq-result': '' }); let m = null;
+    const r0 = periodRange(spec && spec.period); // the period picked in «تفاصيل التقرير» (decision 5)
+    const views = parts.map(() => ({ q: '', range: r0 ? { from: r0.from, to: r0.to, preset: r0.preset } : null, label: r0 ? periodName(spec.period) : 'كل الفترات', picks: {}, open: false }));
+    const A0 = AR(); const P0 = partsOf(spec); const needs = A0 && A0.needsOf ? P0.some((p) => p.states.some((x) => A0.needsOf({ element: p.element, type: p.type, state: x }).length)) : false;
+    if (needs && D && D.gatherFor) {
+      st.loading = true;
+      D.gatherFor(P0).then((src) => { parts = rowsOf(spec, src); }).catch(() => { /* the pages' rows stay */ }).then(() => { st.loading = false; draw(); });
+    }
     const cur = () => parts[st.at] || null; const view = () => views[st.at];
     const cell = (c) => (typeof c === 'number' && k && k.n0 ? k.n0(c) : String(c));
     const kept = () => { const x = cur(); return x && x.r ? keep(x.r, view()) : []; };
@@ -214,6 +265,7 @@
           onClick: () => k.customizeColumns(colKey(x), colName(x), box.querySelector('[data-rq-tbl]'), () => draw()) }) : null,
         n || v.q || v.range ? Button({ size: 'sm', type: 'text', label: 'مسح الفلاتر', attrs: { 'data-rq-clear': '' }, onClick: () => { v.q = ''; v.picks = {}; v.range = null; v.label = 'كل الفترات'; allPeriod(B); draw(); } }) : null) : null;
       const sums = r ? totals(r, idx) : [];
+      if (st.loading) { box.replaceChildren(u.InlineNote ? u.InlineNote({ kind: 'info', children: 'بنحمّل بيانات التقرير…' }) : h('p', { class: 't-small help' }, 'بنحمّل بيانات التقرير…')); if (m) m.setFooter(...foot()); return; }
       box.replaceChildren(...[
         parts.length > 1 ? h('div', { class: 'chips', role: 'group', 'aria-label': 'العنصر', style: 'margin:0 0 10px' }, parts.map((p, i) =>
           h('button', { type: 'button', class: 'chip' + (i === st.at ? ' on' : ''), 'aria-pressed': String(i === st.at), 'data-rq-tab': String(i), onClick: () => { st.at = i; const v2 = views[i]; if (v2.range && B && B.periodSet) B.periodSet(PER_KEY, v2.range); else allPeriod(B); draw(); } }, p.label + (p.r ? ' (' + p.r.rows.length + ')' : '')))) : null,
@@ -237,11 +289,11 @@
     };
     const foot = () => { const x = cur(); return [Button({ label: 'اقفل', onClick: () => m.close() })]
       .concat(x && x.r && kept().length && w.IBShare ? [Button({ type: 'primary', icon: 'share', label: 'مشاركة / تحميل', attrs: { 'data-rq-share': '' }, onClick: share })] : []); };
-    allPeriod(B);
+    if (r0 && B && B.periodSet) B.periodSet(PER_KEY, r0); else allPeriod(B);
     draw();
     m = u.Modal({ title: 'التقرير', body: [box], footer: foot() });
     if (m && m.el) { m.el.classList.add('wide', 'rq-modal'); m.el.setAttribute('data-rq-report', ''); }
     return m;
   }
-  return Object.freeze({ detect, preOf, summary, narrow, rowsOf, filterCols, keep, totals, formState, check, specOf, fields, ready, open, result, LIST_OF });
+  return Object.freeze({ detect, preOf, summary, narrow, rowsOf, filterCols, keep, totals, formState, check, specOf, fields, ready, open, result, periodRange, periodName, partsOf, LIST_OF });
 });

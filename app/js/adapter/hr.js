@@ -150,12 +150,12 @@
     // the requests
     s.requests = raw.req.map((r) => ({ id: reqId(r.id), dbId: Number(r.id), type: r.type, member: codeOf(r.member_id), memberUid: r.member_id, from: r.from_day, to: r.to_day,
       time: r.at_time ? String(r.at_time).slice(0, 5) : null, hours: r.hours == null ? null : Number(r.hours), amount: r.amount == null ? null : Number(r.amount), months: r.months == null ? null : Number(r.months),
-      note: r.note || '', status: r.status, at: atLabel(r.created_at), atIso: r.created_at, by: r.decided_by ? nameOf(r.decided_by) : null, reason: r.reason || null, doc: r.doc_path || null, ticket: r.ticket_id ? 'TKT-' + String(r.ticket_id).padStart(4, '0') : null, // decision 33: the request's team ticket
+      note: r.note || '', status: r.status, at: atLabel(r.created_at), atIso: r.created_at, by: r.decided_by ? nameOf(r.decided_by) : null, decidedAt: r.decided_at || null, reason: r.reason || null, doc: r.doc_path || null, ticket: r.ticket_id ? 'TKT-' + String(r.ticket_id).padStart(4, '0') : null, // decision 33: the request's team ticket
       startMonth: r.type === 'سُلفة' && r.decided_at && r.status === 'موافق' ? (Number(monthKey(parts(r.decided_at).day).slice(5)) % 12) + 1 : null })).filter((r) => r.member);
     // overtime + the rest days worked
     const otRows = raw.ot.map((o) => { const p0 = parts(o.start_at); const p1 = parts(o.end_at);
       return { id: otId(o.id), dbId: Number(o.id), kind: o.kind, member: codeOf(o.member_id), memberUid: o.member_id, date: o.day, start: p0 ? hhmm(p0.min) : '', end: p1 ? hhmm(p1.min) : '', minutes: Number(o.minutes),
-        note: o.note, status: o.status === 'اترفض' ? 'وقت إضافي اترفض' : o.status, paid: Number(o.paid_minutes) || 0, payMonth: o.pay_month ? monthKey(o.pay_month) : null, by: o.decided_by ? nameOf(o.decided_by) : null, reason: o.reason || null,
+        note: o.note, status: o.status === 'اترفض' ? 'وقت إضافي اترفض' : o.status, paid: Number(o.paid_minutes) || 0, payMonth: o.pay_month ? monthKey(o.pay_month) : null, by: o.decided_by ? nameOf(o.decided_by) : null, decidedAt: o.decided_at || null, reason: o.reason || null,
         waitedHours: o.status === 'مستني' ? Math.max(0, Math.floor((Date.now() - Date.parse(o.created_at)) / 3600000)) : 0,
         ticket: o.ticket_id ? 'TKT-' + String(o.ticket_id).padStart(4, '0') : null }; }).filter((o) => o.member); // decision 25: the request ticket
     s.overtime = otRows;

@@ -8,8 +8,10 @@
    · `dyn` = the states are the system's own list at run time: 'order' (orders' statuses), 'confirm' (the confirmation's), 'sub'
      (the product lines'), 'makerLabel' (the makers' follow-up labels — [key, name] pairs, 0178) — `states` then holds the fallback
      names; `any` = a first state that takes every one of them (its id «any»).
-   · «طلبات الفريق» (Safwat 29 Nov — his drawing): the type is the request's kind (REQ_KINDS, «كل الطلبات» first), each with «طلبات
-     جديدة» / «طلبات متأخرة»; a request's kind = reqKindOf, the same on the page (IBAgentReady) and in the engine (notify/rules.ts).
+   · «طلبات الفريق» (Safwat 29 Nov — his second drawing, docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1): «النوع» = a new
+     request of each kind (KIND_STATES — the requests «أعضاء الفريق › تحديث» had), «تحديث» = موافقة · تعديل طلب · جاري العمل · في انتظار
+     الرد · تم الحل · طلبات متأخرة · طلبات جديدة · رفض; a request's kind = reqKindOf (REQ_KINDS — its problems too), the same on the page
+     (IBAgentReady) and in the engine (notify/rules.ts).
    · `perm` = what a recipient needs to see it (a role chosen in the rule gets it only for its members who have it). */
 (function (root) {
   'use strict';
@@ -17,13 +19,25 @@
   // the built-in assistants that write to their team (ai_agents — 0120 / 0128); the three marketing ones keep their own types
   const AGENTS = [['manager', 'المدير العام'], ['stock', 'التشغيل الذكي'], ['cs', 'خدمة العملاء الذكية'], ['makers', 'خدمة المبتكرين الذكية'], ['accountant', 'المحاسب الذكي'],
     ['hr', 'الموارد البشرية الذكية'], ['content', 'المحتوى الذكي']];
-  // the team requests' kinds as «طلب جديد» names them (block 28 REQ_TYPES) and the overtime's request — each a type of «طلبات الفريق»
+  // the team requests' kinds as «طلب جديد» names them (block 28 REQ_TYPES) and the overtime's request — a request's kind (reqKindOf)
   const REQ_KINDS = [['customer', 'مشكلة عميل'], ['vendor', 'مشكلة مبتكر'], ['leave', 'طلب إجازة'], ['advance', 'طلب سلفة'], ['rest', 'طلب فترة راحة'], ['ot', 'طلب وقت إضافي'], ['special', 'طلب خاص']];
-  const REQ_STATES = () => [S('new', 'طلبات جديدة', { kind: 'event', level: 'important' }), S('late', 'طلبات متأخرة', { kind: 'state', level: 'critical' })];
+  // «طلبات الفريق › النوع» — his drawing's order: a new request of each kind (the HR ones and the overtime — the problems are in «تحديث»)
+  const KIND_STATES = ['leave', 'advance', 'rest', 'special', 'ot'];
   /** A team request's kind: a customer's / a maker's problem by its type; an internal one by what is behind it — the overtime («ot»)
       or the HR request's type (a leave type or «إجازة …» · «سُلفة» · «فترة راحة» · any other = «special»); when that request is not
       read (a member who sees the ticket only), the title the server gave it (hr_req_family — «طلب إجازة — …»; 0069 «وقت إضافي — …»);
       else «special». hr = { type, ot } of the HR request / overtime whose ticket it is. */
+  // the ids the first drawing saved, on the second one (Safwat 29 Nov; 0179 moved the saved rules the same way — notif_remap_0179): a
+  // request's kind is «النوع» (a new request of it), «طلبات جديدة / متأخرة» are «تحديث», and «أعضاء الفريق › تحديث» kept the
+  // attendance only. → [element, type, state]; an id that did not move comes back as it is
+  function moved(element, type, state) {
+    const e = String(element || ''); const t = String(type || ''); const s = String(state || '');
+    if (e === 'tickets' && t === 'type') return ['tickets', 'update', s];
+    if (e === 'tickets' && KIND_STATES.includes(t) && s === 'new') return ['tickets', 'kind', t];
+    if (e === 'tickets' && (KIND_STATES.includes(t) || t === 'customer' || t === 'vendor')) return ['tickets', 'update', s];
+    if (e === 'team' && t === 'update' && /^req_(leave|advance|rest|special|ot)$/.test(s)) return ['tickets', 'kind', s.slice(4)];
+    return [e, t, s];
+  }
   function reqKindOf(type, hr, leaveTypes, title) {
     if (type === 'customer' || type === 'vendor') return type;
     const x = hr || {}; if (x.ot) return 'ot';
@@ -43,8 +57,8 @@
     { id: 'team', label: 'أعضاء الفريق', perm: 'hr.view', types: [
       { id: 'status', label: 'حالة', states: [S('eval_due', 'التقييم الشهري', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 2 } }), S('no_in', 'لم يسجل حضور', { kind: 'state', param: { key: 'late_min', label: 'بعد ميعاده بكام دقيقة', def: 60 } }),
         S('ot_start', 'بدء وقت إضافي', { kind: 'event' }), S('no_out', 'لم يسجل انصراف', { kind: 'state' })] },
-      { id: 'update', label: 'تحديث', states: [S('clock_in', 'تسجيل الحضور', { kind: 'event' }), S('clock_out', 'تسجيل الانصراف', { kind: 'event' }), S('req_leave', 'طلب إجازة', { kind: 'event' }), S('req_advance', 'طلب سلفة', { kind: 'event' }),
-        S('req_rest', 'طلب فترة راحة', { kind: 'event' }), S('req_special', 'طلب خاص', { kind: 'event' }), S('req_ot', 'طلب وقت إضافي', { kind: 'event' })] }] },
+      // decision 1 (his second drawing): the attendance only — the requests are «طلبات الفريق › النوع»
+      { id: 'update', label: 'تحديث', states: [S('clock_in', 'تسجيل الحضور', { kind: 'event' }), S('clock_out', 'تسجيل الانصراف', { kind: 'event' })] }] },
     { id: 'orders', label: 'الأوردرات الرئيسية', perm: 'orders.view', types: [
       { id: 'confirm', label: 'حالة التأكيد', dyn: 'confirm', kind: 'state', states: [S('مؤكد بعربون', 'مؤكد بعربون'), S('غير مؤكد', 'غير مؤكد')] },
       { id: 'status', label: 'حالة الأوردر', dyn: 'order', kind: 'state', states: [S('جاري التنفيذ', 'جاري التنفيذ'), S('معلّق', 'معلّق'), S('جاهز للشحن', 'جاهز للشحن')] },
@@ -72,11 +86,12 @@
       { id: 'real', label: 'الحساب الفعلي', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب'), S('negative', 'حساب بالسالب', { kind: 'state', level: 'critical' })] },
       // the meeting's text: «الحركة المالية ملخص الاجراءات» — the day's deposits and withdrawals in one line
       { id: 'summary', label: 'الحركة المالية', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info' })] }] },
-    // Safwat 29 Nov (his drawing): «كل الطلبات» (the id `type` the seeded rules read), then each kind, then «تحديث»
+    // Safwat 29 Nov (his second drawing — decision 1): «النوع» (a new request of each kind) and «تحديث» in his order; the rules saved
+    // on the first one (`type` · each kind › new / late) moved to these ids in 0179
     { id: 'tickets', label: 'طلبات الفريق', perm: 'tickets.view', types: [
-      { id: 'type', label: 'كل الطلبات', states: REQ_STATES() },
-      ...REQ_KINDS.map(([id, label]) => ({ id, label, states: REQ_STATES() })),
-      { id: 'update', label: 'تحديث', kind: 'event', states: [S('edit', 'تعديل طلب'), S('in_progress', 'جاري العمل'), S('waiting', 'في انتظار الرد'), S('resolved', 'تم الحل')] }] },
+      { id: 'kind', label: 'النوع', kind: 'event', states: KIND_STATES.map((k) => S(k, REQ_KINDS.find((x) => x[0] === k)[1], { level: 'important' })) },
+      { id: 'update', label: 'تحديث', kind: 'event', states: [S('approve', 'موافقة'), S('edit', 'تعديل طلب'), S('in_progress', 'جاري العمل'), S('waiting', 'في انتظار الرد'), S('resolved', 'تم الحل'),
+        S('late', 'طلبات متأخرة', { kind: 'state', level: 'critical' }), S('new', 'طلبات جديدة', { level: 'important' }), S('reject', 'رفض')] }] },
     { id: 'messages', label: 'الرسايل', perm: 'cs.view', types: [
       { id: 'customers', label: 'رسايل العملاء', states: [S('new', 'رسايل جديدة', { kind: 'event', level: 'important' }), S('waiting', 'في انتظار الرد', { kind: 'state' }), S('late', 'رسايل متأخرة', { kind: 'state', level: 'critical' })] },
       { id: 'vendors', label: 'رسايل المبتكرين', states: [S('new', 'رسايل جديدة', { kind: 'event', level: 'important' }), S('late', 'رسايل متأخرة', { kind: 'state', level: 'critical' })] },
@@ -338,7 +353,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, reqKindOf, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

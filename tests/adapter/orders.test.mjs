@@ -26,7 +26,7 @@ const STATES = [{ code: 'EG-02', name: 'الجيزة' }, { code: 'EG-01', name: 
 const STATUSES = [{ system_status: 'قيد الانتظار', woo_status: 'pending', direction: 'both', sort: 1 }, { system_status: 'فشل', woo_status: 'failed', direction: 'from_woo', sort: 10 }];
 const ok = (data) => ({ data, error: null });
 // the granted columns the adapter names (0007 grants: no raw, no customer_phone on orders — the view masks it)
-const COLS = { order: 'id, customer_name, customer_phone, customer_state, customer_city, customer_address, payment_method, payment_title, status, woo_status, confirm, confirm_at, deposit, total, note, customer_note, placed_at, cancel, ret, bosta_tracking, bosta_state, bosta_delivery, bosta_cod, bosta_cod_error, bosta_district',
+const COLS = { order: 'id, customer_name, customer_phone, customer_state, customer_city, customer_address, payment_method, payment_title, status, woo_status, confirm, confirm_at, deposit, total, note, customer_note, placed_at, cancel, ret, bosta_tracking, bosta_state, bosta_delivery, bosta_cod, bosta_cod_error, bosta_district, archived_at',
   item: 'id, order_id, sub_order_id, product_id, sku, name, qty, total, vendor_id, status, expected_at, comment, ready_at, waybill, pulled, ret, store, removed, commission_rate, commission_fee', sub: 'id, order_id, vendor_id, woo_order_id, woo_status' };
 const seed = () => ({ orders_v: ok([O1, O2]), order_items: ok(ITEMS), sub_orders: ok(SUBS), vendors: ok(VENDORS), products: ok(PRODUCTS), status_map: ok(STATUSES), woo_states: ok(STATES), 'fn:woo-sync': ok({ action: 'push_status', result: 'ok', counts: { pushed: 1 } }) });
 // the adapter's clock: local 2026-10-25 12:00 unless a test asks for the real one (now: null)
@@ -51,7 +51,9 @@ test('load names every column (no *, removed included) and asks for the last 12 
   const { O, calls } = load();
   await O.load();
   for (const t of ['orders_v', 'order_items', 'sub_orders', 'vendors', 'products', 'status_map', 'woo_states']) for (const s of selectOf(calls, t)) assert.doesNotMatch(s, /\*/, t);
-  assert.deepEqual(selectOf(calls, 'orders_v'), [COLS.order]);
+  assert.deepEqual(selectOf(calls, 'orders_v'), [COLS.order, 'id']); // 'id': the archive's count (0182 — a HEAD count of every archived order)
+  assert.ok(opsOf(calls, 'orders_v').some((c) => c.op === 'select' && c.args[0] === 'id' && c.args[1] && c.args[1].count === 'exact' && c.args[1].head === true));
+  assert.ok(opsOf(calls, 'orders_v').some((c) => c.op === 'not' && c.args[0] === 'archived_at' && c.args[1] === 'is' && c.args[2] === null));
   assert.deepEqual(selectOf(calls, 'order_items'), [COLS.item]);
   assert.match(COLS.item, /\bremoved\b/);
   assert.match(COLS.item, /\bproduct_id\b/); // the ?p= fallback of a line without a known permalink
@@ -102,7 +104,7 @@ test('load builds the screen shape: multi-maker sid/raw from the Dokan sub-order
   await O.load();
   const d = plain(O.data());
   assert.deepEqual(d.orders.map((o) => o.id), ['181668', '180686']);
-  assert.deepEqual(d.orders[0], { id: '181668', name: 'سلوى زيتوني', phone: '012••••7052', pay: 'الدفع عند الاستلام', payMethod: 'cod', date: '2026-10-19', st: 'جاري التنفيذ', cf: 'غير مؤكد', dep: 0, tot: 3541, age: 6, note: '', cnote: 'اتصلوا قبل التوصيل\nالدور التالت', cdate: '', confAt: '', state: 'EG-01', stateName: 'القاهرة', city: 'القاهرة', addr: 'مدينة نصر', trk: '', trkState: '', bdl: '', bcod: null, bcodErr: '', area: '', cancel: null, ret: null,
+  assert.deepEqual(d.orders[0], { id: '181668', name: 'سلوى زيتوني', phone: '012••••7052', pay: 'الدفع عند الاستلام', payMethod: 'cod', date: '2026-10-19', st: 'جاري التنفيذ', cf: 'غير مؤكد', dep: 0, tot: 3541, age: 6, note: '', cnote: 'اتصلوا قبل التوصيل\nالدور التالت', cdate: '', confAt: '', state: 'EG-01', stateName: 'القاهرة', city: 'القاهرة', addr: 'مدينة نصر', trk: '', trkState: '', bdl: '', bcod: null, bcodErr: '', area: '', cancel: null, ret: null, arch: false,
     subs: [
       { n: 5001, itemId: '5001', sid: '181669', oid: '181668', prod: 'Cushion', qty: 2, tot: 1002, raw: 'processing', vendor: 'Art Craft', vendorId: V1, cm: '', ss: '', exp: '', sku: 'IBTA4040PAHC000013', link: SITE + '/product/cushion/', readyAt: '', waybill: null, pulled: false, ret: null, store: null, rate: 35, fee: 0, pid: '9001', lead: 7, leadSrc: 'default' }, // the website's commission on the line (phase 3)
       { n: 5002, itemId: '5002', sid: '181670', oid: '181668', prod: 'Macrame Curtain', qty: 1, tot: 2539, raw: 'on-hold', vendor: 'Antikiano', vendorId: V2, cm: 'تم تبليغ المورد', ss: 'مؤكد', exp: '2026-10-20', sku: 'IBTAMCTOWM200X10014', link: SITE + '/?p=9002', readyAt: '', waybill: null, pulled: false, ret: null, store: null, rate: 40, fee: 10, pid: '9002', lead: 7, leadSrc: 'default' }, // no permalink: the site's ?p=
@@ -824,4 +826,51 @@ test('the meeting of 23 Nov [#13]: an order\'s pieces come grouped under their s
   await O.load();
   const o = plain(O.data()).orders.find((x) => x.id === '181668');
   assert.deepEqual(o.subs.map((s) => s.prod + '@' + s.sid), ['A1@181669', 'A2@181669', 'B1@181670', 'B2@181670']);
+});
+
+// 0182 (the orders archive — docs/superpowers/plans/2026-11-30-orders-archive.md): archive() calls orders_archive; a blocked answer
+// moves nothing and names the orders (decision 3); the screen's copies follow the answer; an archived order refuses every write here,
+// before the server (decisions 5 and 9); the archive's older orders join the list once it is asked for (decision 6)
+test('0182 the orders archive: in / out through orders_archive, a blocked answer moves nothing, and an archived order is read-only here', async () => {
+  const resp = seed(); resp.orders_v = ok([{ ...O1, status: 'مكتمل' }, { ...O2, status: 'ملغي', archived_at: '2026-10-20T10:00:00.000Z' }]);
+  const { O, calls, logs, responses } = load({ responses: resp, app: { hydrate() {} } });
+  await O.load();
+  assert.deepEqual(plain(O.data()).orders.map((o) => [o.id, o.arch]), [['181668', false], ['180686', true]]);
+  assert.equal(O.isArchived('180686'), true); assert.equal(O.isArchived('181668'), false);
+  assert.deepEqual(plain(O.ARCHIVABLE), ['مكتمل', 'ملغي', 'استرجاع', 'فشل']);
+  calls.length = 0;
+  const locked = { ok: false, reason: 'archived', ids: ['180686'] };
+  assert.deepEqual(plain(await O.setOrderStatus('180686', 'قيد الشحن')), locked);
+  assert.deepEqual(plain(await O.setConfirm('180686', 'مؤكد بدون عربون')), locked);
+  assert.deepEqual(plain(await O.patchOrder('180686', { note: 'تعليق' })), locked);
+  assert.deepEqual(plain(await O.setItemStatus('5003', 'مؤكد')), locked); // a line of the archived order
+  assert.deepEqual(plain(await O.deleteOrder('180686', 'مكرر')), locked);
+  assert.deepEqual(plain(await O.sendBosta(['181668', '180686'])), locked); // one archived order in the list stops it
+  assert.deepEqual(calls.filter((c) => ['rpc', 'invoke', 'update', 'insert'].includes(c.op)), []); // nothing reached the server
+  // in: one order of another status on the server → nothing moves, the answer names it (with its shown status)
+  responses['rpc:orders_archive'] = { data: { archived: 0, blocked: [{ id: 181668, number: '181668', status: 'جاري التنفيذ' }] }, error: null };
+  assert.deepEqual(plain(await O.archive(['181668'], true)), { ok: false, reason: 'blocked', blocked: [{ id: '181668', number: '181668', status: 'جاري التنفيذ' }] });
+  assert.equal(O.isArchived('181668'), false); assert.deepEqual(logs, []);
+  // in: moved — the call, the screen copy, the log; out: the same the other way
+  responses['rpc:orders_archive'] = { data: { archived: 1, blocked: [] }, error: null };
+  assert.deepEqual(plain(await O.archive(['181668', '181668', 'x'], true)), { ok: true, n: 1 });
+  assert.deepEqual(calls.filter((c) => c.op === 'rpc').map((c) => c.args).at(-1), ['orders_archive', { p_ids: [181668], p_on: true }]);
+  assert.equal(O.isArchived('181668'), true);
+  responses['rpc:orders_archive'] = { data: { restored: 2, blocked: [] }, error: null };
+  assert.deepEqual(plain(await O.archive(['181668', '180686'], false)), { ok: true, n: 2 });
+  assert.equal(O.isArchived('181668'), false); assert.equal(O.isArchived('180686'), false);
+  assert.deepEqual(logs, [['order.archive', '1 أوردر · IB-181668'], ['order.unarchive', '2 أوردر · IB-181668 IB-180686']]);
+  // refused by the server (orders.status = F) / a bad list never calls
+  responses['rpc:orders_archive'] = { data: null, error: { code: '42501', message: 'orders.status = F is required to archive orders' } };
+  assert.deepEqual(plain(await O.archive(['181668'], true)), { ok: false, reason: 'forbidden' });
+  calls.length = 0;
+  assert.deepEqual(plain(await O.archive([], true)), { ok: false, reason: 'invalid' });
+  assert.deepEqual(calls.filter((c) => c.op === 'rpc'), []);
+  // decision 6: loadArchive() reads the archived orders older than the 12 months too (lt placed_at + archived_at not null)
+  calls.length = 0;
+  await O.loadArchive();
+  const ov = opsOf(calls, 'orders_v');
+  assert.ok(ov.some((c) => c.op === 'lt' && c.args[0] === 'placed_at'));
+  assert.equal(ov.filter((c) => c.op === 'not' && c.args[0] === 'archived_at').length, 2); // the older archived orders + the count
+  assert.equal(O.archiveState(), 'ready');
 });

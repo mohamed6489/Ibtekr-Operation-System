@@ -2748,6 +2748,20 @@ Deno.test('line_trash: orders.status = F only, never the sync secret; bad input 
   assertEquals(woo.calls.length + one.woo.calls.length + off.woo.calls.length, 0);
 });
 
+Deno.test('the orders archive (0182): a person\'s order action on an archived order → 409 archived with its id, before any read or write on the site; out of the archive it goes on as before', async () => {
+  const seed = lineSeed();
+  const arch = { ...seed, orders: seed.orders.map((o: any) => (o.id === 3001 ? { ...o, archived_at: '2026-11-30T10:00:00Z' } : o)) };
+  const { woo, deps } = setup({ seed: arch, env: PUSH_ON });
+  const r = await call(deps, { action: 'line_trash', order_id: 3001, item_id: 30010, reason: 'العميل لغى المنتج' }, { jwt: 'jwt-ops' });
+  assertEquals([r.res.status, r.body.error, r.body.ids], [409, 'archived', [3001]]);
+  const st = await call(deps, { action: 'suborder_status', order_id: 3001, sub_id: 3002, status: 'processing' }, { jwt: 'jwt-ops' });
+  assertEquals([st.res.status, st.body.error], [409, 'archived']);
+  assertEquals(woo.calls.length, 0, 'nothing read or written on the site');
+  const out = setup({ seed: lineSeed(), env: PUSH_ON });
+  const ok = await call(out.deps, { action: 'line_trash', order_id: 3001, item_id: 30020, reason: 'العميل لغى المنتج' }, { jwt: 'jwt-ops' });
+  assertEquals([ok.res.status, ok.body.error], [409, 'only_in_sub'], 'not archived: the action\'s own rules answer');
+});
+
 Deno.test('line_trash: the line off the maker\'s sub-order (found by product) and nothing else on the site — the parent is never written (Dokan PR #3454); flagged here (removed + dropped_at), the hub hold released; an unclear sub-order line → 409 sub_line and nothing written', async () => {
   const puts: any[] = [];
   const routes = { 'GET wc/v3/orders/3002': { body: subOrder3002 }, 'PUT wc/v3/orders/3002': (c: any) => { puts.push(['sub', c.body]); return { body: { ...subOrder3002, line_items: [subOrder3002.line_items[1]] } }; } };

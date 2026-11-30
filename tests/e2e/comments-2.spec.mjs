@@ -44,23 +44,24 @@ test('comment 4 — makers › «حسابات المبتكرين»: «تحديث
   expect(r2.x - (s2.x + s2.width)).toBeLessThan(24);
 });
 
-test('comment 5 — orders: a confirmation date typed on a confirmed order goes to «تاريخ تبليغ المبتكر» of its lines at once (0103)', async ({ page }) => {
+test('comment 5 — orders: a confirmation date typed on a confirmed order is saved; «تاريخ تبليغ المبتكر» stays the maker\'s (0183 — the confirmation no longer fills it)', async ({ page }) => {
   await signIn(page);
   await go(page, 'orders');
   await expect(page.locator('#orders')).toBeVisible();
   await page.evaluate(() => window.OrdersApp.toggle && window.OrdersApp.toggle('181668'));
   const o = mock.orders.find((x) => x.id === 181668); o.confirm = 'مؤكد بدون عربون';
+  mock.orderItems.find((i) => i.id === 5002).expected_at = '2026-11-03'; // the maker of 5002 was told on 3 Nov; 5001's maker not yet
   await page.evaluate(() => window.IBOrders.refetch('181668'));
   const cd = page.locator('#orders input[data-fi="cd:181668"]');
   await cd.fill('01/11/2026'); await cd.press('Enter');
   await expect.poll(() => mock.patches.some((p) => p.table === 'orders' && p.id === 181668 && p.confirm_at === '2026-11-01')).toBe(true);
-  await expect.poll(() => page.evaluate(() => window.OrdersApp.get('181668').subs.map((s) => s.exp))).toEqual(['2026-11-01', '2026-11-01']);
   // a date moved — typed straight into the field that kept the focus (the picker shut after the first save): it is saved all the
-  // same; the lines still on the old confirmation date follow, one set by hand to another day stays
-  mock.orderItems.find((i) => i.id === 5002).expected_at = '2026-11-03';
-  await page.evaluate(() => window.IBOrders.refetch('181668'));
+  // same, and no line's notify date follows it
   await page.locator('#orders input[data-fi="cd:181668"]').fill('05/11/2026'); await page.locator('#orders input[data-fi="cd:181668"]').press('Enter');
-  await expect.poll(() => page.evaluate(() => window.OrdersApp.get('181668').subs.map((s) => s.exp).sort())).toEqual(['2026-11-03', '2026-11-05']);
+  await expect.poll(() => mock.patches.some((p) => p.table === 'orders' && p.id === 181668 && p.confirm_at === '2026-11-05')).toBe(true);
+  await page.evaluate(() => window.IBOrders.refetch('181668'));
+  await expect.poll(() => page.evaluate(() => window.OrdersApp.get('181668').subs.map((s) => s.exp).sort())).toEqual(['', '2026-11-03']);
+  expect(mock.patches.filter((p) => p.table === 'order_items' && 'expected_at' in p)).toEqual([]);
 });
 
 test('comment 6 — the customer\'s file: every section in a box of its own with a clear green edit button, like the maker\'s drawer; the other tabs boxed too', async ({ page }) => {

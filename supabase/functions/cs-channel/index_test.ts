@@ -660,7 +660,7 @@ Deno.test('30 Nov — dms_pull: the first run reads the last 30 days, the latest
   const { deps, db, graph } = setup({ vault: linked(), routes, fail: (c) => { if (c.table === 'settings' && c.op === 'select') autoChecks++; return null; } });
   assertEquals((await cronDms(deps, 'wrong')).status, 401);
   const r = await (await cronDms(deps)).json();
-  assertEquals([r.result, r.convs, r.seen, r.wide], ['ok', 2, 5, true]);
+  assertEquals([r.result, r.convs, r.seen, r.scanning], ['ok', 2, 5, false]);
   const convs = db.rows('cs_conversations');
   const noha = convs.find((c: any) => c.external_id === '501'); const ali = convs.find((c: any) => c.external_id === '502');
   assertEquals([noha.channel, noha.platform, noha.seg, noha.status, ali.status], ['instagram', 'instagram', 'customers', 'مستنية العميل', 'اتحلت']);
@@ -675,7 +675,7 @@ Deno.test('30 Nov — dms_pull: the first run reads the last 30 days, the latest
   assertEquals(db.rows('cs_customers').map((c: any) => [c.name, c.ig, c.created_from, c.source]).sort(), [['Noha H', '@noha_h', 'channel', 'إنستجرام'], ['ali.k', '@ali.k', 'channel', 'إنستجرام']].sort());
   assertEquals(autoChecks, 1, 'the auto rules for the one fresh incoming message only');
   const st = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
-  assertEquals([st.cursor, st.more, st.basic], [isoAgo(2), false, false]);
+  assertEquals([st.cursor, st.scan, st.basic], [isoAgo(2), null, false]);
   const ev = db.rows('cs_channel_events').at(-1);
   assertEquals([ev.object, ev.entry_id, ev.status, ev.summary.messages, ev.summary.history, ev.summary.echoes, ev.summary.convs], ['dm_pull', '777', 'ok', 1, 3, 1, 2]);
   assert(!JSON.stringify(ev).includes('الكرسي') && !JSON.stringify(ev).includes('noha'), 'no text, no name in the log');
@@ -685,7 +685,7 @@ Deno.test('30 Nov — dms_pull: the first run reads the last 30 days, the latest
   // the next minute: the conversations since the cursor only, nothing written, no log row
   const before = [db.rows('cs_messages').length, db.rows('cs_channel_events').length];
   const r2 = await (await cronDms(deps)).json();
-  assertEquals([r2.wide, r2.pages, r2.convs], [false, 1, 1]);
+  assertEquals([r2.scanning, r2.convs], [false, 1]);
   assertEquals([db.rows('cs_messages').length, db.rows('cs_channel_events').length], before);
   // the admin by hand; a member never
   assertEquals((await call(deps, { action: 'dms_pull' }, 'jwt-reply')).res.status, 401);
@@ -729,11 +729,11 @@ Deno.test('30 Nov — dms_pull: DM_CAP new messages a run (the latest conversati
   const ins = () => db.rows('cs_messages').filter((m: any) => m.kind === 'in');
   assertFalse(ins().some((m: any) => m.external_id.startsWith('mid_10_')), 'the oldest conversation waits');
   const st1 = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
-  assertEquals([st1.more, st1.cursor ?? null], [true, null]);
+  assertEquals([st1.scan, st1.cursor], [null, null], 'what is left keeps the scan where it was');
   const r2 = await (await cronDms(deps)).json();
-  assertEquals([r2.wide, r2.summary.messages, r2.summary.more ?? 0, ins().length], [true, 20, 0, 220]);
+  assertEquals([r2.scanning, r2.summary.messages, r2.summary.more ?? 0, ins().length], [false, 20, 0, 220]);
   const st2 = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
-  assertEquals([st2.more, st2.cursor], [false, isoAgo(20)]);
+  assertEquals([st2.scan, st2.cursor], [null, isoAgo(20)]);
   // Meta refuses: the cursor stays, the code in the log
   refuse = true;
   await cronDms(deps);
@@ -741,4 +741,50 @@ Deno.test('30 Nov — dms_pull: DM_CAP new messages a run (the latest conversati
   assertEquals(st3.cursor, isoAgo(20));
   const ev = db.rows('cs_channel_events').at(-1);
   assertEquals([ev.object, ev.status, ev.error], ['dm_pull', 'error', 'graph_10']);
+});
+
+Deno.test('30 Nov — dms_pull reads a page a minute: the scan\'s next page kept for the next run (never the token), the newest page read too while it runs; a failed read keeps the scan where it is', async () => {
+  const conv = (id: string, user: string, mins: number, msgs: [string, number][]) => ({ id, updated_time: minsAgo(mins), messages: { data: msgs.map(([m, at]) => ({ id: m, created_time: minsAgo(at), from: { id: user, username: 'u' + user }, message: 'رسالة ' + m })) } });
+  const NEXT = 'https://graph.facebook.com/v21.0/111/conversations?platform=instagram&limit=10&after=P2&access_token=SECRET';
+  const make = () => {
+    const flags = { newMsg: false, failP2: false };
+    const routes: Record<string, Route> = {
+      'GET 111/conversations': (c) => {
+        if (c.query.after === 'P2') return flags.failP2 ? { status: 500, body: { error: { code: 2 } } } : { body: { data: [conv('c3', '603', 50, [['m3', 50]]), conv('c4', '604', 60, [['m4', 60]])] } };
+        const c1 = flags.newMsg ? conv('c1', '601', 1, [['m1b', 1], ['m1', 10]]) : conv('c1', '601', 10, [['m1', 10]]);
+        return { body: { data: [c1, conv('c2', '602', 20, [['m2', 20]])], paging: { next: NEXT } } };
+      },
+    };
+    return { flags, ...setup({ vault: linked(), routes }) };
+  };
+  const a = make();
+  const st = () => a.db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  const ins = () => a.db.rows('cs_messages').filter((m: any) => m.kind === 'in').map((m: any) => m.external_id).sort();
+  const r1 = await (await cronDms(a.deps)).json();
+  assertEquals([r1.convs, r1.seen, r1.scanning], [2, 2, true]);
+  assert(st().scan.next.includes('after=P2') && !st().scan.next.includes('SECRET'), 'the next page kept, never the token');
+  assertEquals([st().cursor, st().scan.pages], [null, 1]);
+  // the next minute: the scan's second page, and the newest page for what came in meanwhile (a new message in c1)
+  a.flags.newMsg = true;
+  const reads = () => a.graph.calls.filter((c) => c.path === '111/conversations');
+  const before = reads().length;
+  const r2 = await (await cronDms(a.deps)).json();
+  assertEquals([r2.scanning, reads().length - before], [false, 2], 'the scan\'s page and the newest page');
+  assertEquals(reads().slice(-2).map((c) => c.query.after ?? null), ['P2', null]);
+  assert(reads().every((c) => c.auth === 'Bearer ' + PAGE.token && !('access_token' in c.query)));
+  assertEquals(ins(), ['m1', 'm1b', 'm2', 'm3', 'm4']);
+  assertEquals([st().scan, st().cursor], [null, isoAgo(1)], 'the scan done: the cursor at the newest conversation read');
+  // a failed read: the scan stays where it was, the code in the log
+  const b = make();
+  await cronDms(b.deps);
+  b.flags.failP2 = true;
+  await cronDms(b.deps);
+  const sb = b.db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assert(sb.scan && sb.scan.next.includes('after=P2') && sb.scan.pages === 1);
+  const ev = b.db.rows('cs_channel_events').at(-1);
+  assertEquals([ev.object, ev.status, ev.error], ['dm_pull', 'error', 'graph_2']);
+  b.flags.failP2 = false;
+  const r3 = await (await cronDms(b.deps)).json();
+  assertEquals(r3.scanning, false);
+  assertEquals(b.db.rows('cs_messages').filter((m: any) => m.kind === 'in').length, 4);
 });

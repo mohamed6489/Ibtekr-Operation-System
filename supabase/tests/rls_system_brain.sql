@@ -59,7 +59,9 @@ do $$ declare n0 int; begin
     or has_function_privilege('anon', 'public.ai_agent_bankless()', 'execute') or has_function_privilege('authenticated', 'public.ai_agent_bankless()', 'execute')
     or has_table_privilege('authenticated', 'public.ai_agent_state', 'select') or has_table_privilege('anon', 'public.ai_agent_state', 'select')
     or not (select relrowsecurity from pg_class where oid = 'public.ai_agent_state'::regclass) then raise exception 'case the closed doors failed'; end if;
-  -- the server's row: the numbers of three assistants, each with the permission behind it (and one with none — the admin's alone)
+  -- the server's row: the numbers of three assistants, each with the permission behind it (and one with none — the admin's alone);
+  -- live-safe: the live project's own row (notify writes it) is replaced inside this rolled-back test
+  delete from public.ai_agent_state where true;
   insert into public.ai_agent_state (facts, at) values (jsonb_build_object('at', '2026-11-22T10:00:00Z', 'agents', jsonb_build_object(
     'manager', jsonb_build_object('name', 'المدير العام', 'metrics', jsonb_build_array(
       jsonb_build_object('key', 'orders_unconfirmed', 'perm', 'orders.view', 'now', 4), jsonb_build_object('key', 'tickets_urgent', 'perm', 'tickets.view', 'now', 2), jsonb_build_object('key', 'odd', 'perm', '', 'now', 9))),

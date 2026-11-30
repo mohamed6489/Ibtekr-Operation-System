@@ -47,9 +47,10 @@ async function live(deps: Deps): Promise<{ wa: boolean; campaigns: boolean }> {
 async function onState(deps: Deps, b: Json) {
   const s = parseState(b); if (!s) return json(400, { error: 'bad_request' });
   const { data: before } = await deps.db.from('cs_wa_state').select('status, command, down_since').eq('channel', s.channel).maybeSingle();
-  const command = isObj(before) && before.command ? String(before.command) : null;
+  const command = isObj(before) && before.command ? String(before.command) : null; const was0 = isObj(before) ? String(before.status) : 'offline';
   const row: Json = { status: s.status, qr_svg: s.qr_svg, command: null, updated_at: deps.now(),
-    down_since: downSince({ was: isObj(before) ? String(before.status) : 'offline', before: isObj(before) ? before.down_since ?? null : null, status: s.status, nowIso: deps.now() }) };
+    down_since: downSince({ was: was0, before: isObj(before) ? before.down_since ?? null : null, status: s.status, nowIso: deps.now() }) };
+  if (s.status === 'connected' && was0 !== 'connected') row.logout_at = null; // linked again: the admin's last unlink is over
   if (s.status === 'connected') row.phone = s.phone; else if (s.status === 'logged_out') row.phone = null;
   const { error } = await deps.db.from('cs_wa_state').update(row).eq('channel', s.channel);
   if (error) fail('cs_wa_state', error);
@@ -239,7 +240,8 @@ async function onAdmin(deps: Deps, uid: string, action: string, b: Json) {
     return json(200, { result: 'ok', live: await live(deps), states: (Array.isArray(data) ? data : []).map((r: Json) => ({ channel: r.channel, status: r.status, qr_svg: r.status === 'qr' ? r.qr_svg : null, phone: r.phone, updated_at: r.updated_at })) });
   }
   if (!CHANNELS.includes(b.channel)) return json(400, { error: 'bad_request', field: 'channel' });
-  await deps.db.from('cs_wa_state').update({ command: 'logout', updated_at: deps.now() }).eq('channel', b.channel);
+  // logout_at (0180): the outage this unlink starts is no fault — kept on the server's own row, never trusted from activity_log
+  await deps.db.from('cs_wa_state').update({ command: 'logout', logout_at: deps.now(), updated_at: deps.now() }).eq('channel', b.channel);
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: uid, action: 'cs.wa.logout', entity: 'cs_channel', entity_id: b.channel, new_value: null }); } catch { /* never blocks */ }
   return json(200, { result: 'ok' });
 }

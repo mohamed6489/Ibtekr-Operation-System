@@ -19,7 +19,7 @@ begin
   if not exists (select 1 from public.cs_channels where id = 'wa3' and kind = 'qr' and audience = 'customers' and cap_per_day = 100 and status = 'disconnected') then
     raise exception 'case the orders'' number is a QR customers'' channel, 100 a day, unlinked failed';
   end if;
-  if not exists (select 1 from public.cs_wa_state where channel = 'wa3' and status = 'offline' and down_since is null) then
+  if not exists (select 1 from public.cs_wa_state where channel = 'wa3' and status = 'offline' and down_since is null and logout_at is null) then
     raise exception 'case the orders'' number has its bridge state, never down yet failed';
   end if;
   -- a conversation on it (the engine / the bridge make them)

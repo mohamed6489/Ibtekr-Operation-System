@@ -196,4 +196,12 @@ Deno.test('down_since: a linked number that drops keeps the start of the outage;
   await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' });
   assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, null, 'back');
   assertEquals((await member(deps, { action: 'wa_logout', channel: 'wa3' }, 'jwt-admin')).res.status, 200, 'the admin can unlink it');
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').logout_at, NOW, 'the server marks the admin\'s unlink (no fault for it)');
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' }); // the heartbeat that takes the command
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').logout_at, NOW, 'still the same link: kept');
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'logged_out' });
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, NOW);
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' });
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' });
+  assertEquals([db.row('cs_wa_state', 'wa3', 'channel').logout_at, db.row('cs_wa_state', 'wa3', 'channel').down_since], [null, null], 'linked again: both cleared');
 });

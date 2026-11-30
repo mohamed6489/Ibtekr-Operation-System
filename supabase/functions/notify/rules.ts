@@ -624,24 +624,23 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
   const A = rows(ai);
   if (A.length) out.push({ id: 'fault:ai:' + A[0].id, name: 'الذكاء الاصطناعي', state: 'وجود عطل', n: A.length, line: A.length + ' طلب للذكاء الاصطناعي فشل', entity: 'settings-ai' });
   // the QR numbers (2026-11-30-wa-orders.md decision 5): a linked number down, or a bridge that stopped answering
-  const [st, ch] = await Promise.all([db.from('cs_wa_state').select('channel, status, updated_at, down_since'), db.from('cs_channels').select('id, name, kind')]);
-  const S2 = rows(st); const downs = S2.map((x) => x.down_since).filter(Boolean).sort();
-  const outs = downs.length ? rows(await db.from('activity_log').select('entity_id, at').eq('action', 'cs.wa.logout').gte('at', new Date(Date.parse(String(downs[0])) - WA_LOGOUT_MS).toISOString()).limit(50)) : [];
-  out.push(...waFaults(S2, rows(ch), outs, nowMs));
+  const [st, ch] = await Promise.all([db.from('cs_wa_state').select('channel, status, updated_at, down_since, logout_at'), db.from('cs_channels').select('id, name, kind')]);
+  out.push(...waFaults(rows(st), rows(ch), nowMs));
   return out.map((e) => ({ ...e, ref: at }));
 }
 // a QR number (the wa-bridge) down for WA_DOWN_MS — unlinked, banned or its phone — or connected on paper while the bridge has not said a
-// word for WA_DOWN_MS (the server stopped): one fault an outage (its id carries when it began); the admin's own «فصل الرقم» is none
+// word for WA_DOWN_MS (the server stopped): one fault an outage (its id carries when it began); the admin's own «فصل الرقم» is none — told
+// by cs_wa_state.logout_at, which only cs-wa writes (the outage began at most WA_LOGOUT_MS after it), never by activity_log a member writes
 export const WA_DOWN_MS = 10 * 60 * 1000;
-const WA_LOGOUT_MS = 5 * 60 * 1000;
-export function waFaults(states: Json[], chans: Json[], logouts: Json[], nowMs: number): Ent[] {
+export const WA_LOGOUT_MS = 10 * 60 * 1000;
+export function waFaults(states: Json[], chans: Json[], nowMs: number): Ent[] {
   const out: Ent[] = []; const nameOf = (id: string) => String((chans.find((c) => String(c.id) === id) ?? {}).name || id);
   const qr = new Set(chans.filter((c) => c.kind === 'qr').map((c) => String(c.id)));
   for (const s of states) {
     const id = String(s.channel ?? ''); if (!qr.has(id)) continue;
     const down = Date.parse(String(s.down_since ?? '')); const seen = Date.parse(String(s.updated_at ?? ''));
     if (Number.isFinite(down) && nowMs - down >= WA_DOWN_MS) {
-      if (logouts.some((l) => String(l.entity_id) === id && Date.parse(String(l.at)) >= down - WA_LOGOUT_MS)) continue; // «فصل الرقم» from the system
+      const asked = Date.parse(String(s.logout_at ?? '')); if (Number.isFinite(asked) && down >= asked && down - asked <= WA_LOGOUT_MS) continue; // «فصل الرقم» from the system
       const why = s.status === 'logged_out' || s.status === 'qr' ? 'الرقم اتفك من «الأجهزة المرتبطة» — امسح الـ QR تاني من «خدمة العملاء › القنوات»' : 'افتح واتساب على الموبايل اللي عليه الرقم واتأكد إنه شغّال ومش محظور';
       out.push({ id: 'fault:wa:' + id + ':' + String(s.down_since).slice(0, 16), name: nameOf(id), state: 'وجود عطل', n: 1, line: '«' + nameOf(id) + '» فاصل من ' + Math.round((nowMs - down) / 60000) + ' دقيقة — ' + why, entity: 'cs-channels' });
     } else if (s.status === 'connected' && Number.isFinite(seen) && nowMs - seen >= WA_DOWN_MS) {

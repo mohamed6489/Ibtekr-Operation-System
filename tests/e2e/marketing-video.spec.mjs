@@ -325,3 +325,30 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   await page.locator('[data-cw-vt-help="music"] [data-cw-vt-via="magnific"]').click();
   await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'music').length).toBe(1);
 });
+
+// video tools decision 12 (Safwat 30 Nov — «سقف كريدت شهري»): a monthly credits cap for each video tool billed in credits, in the settings
+test('video tools decision 12: «سقف كريدت الفيديو الشهري» in «مصادر الذكاء» — Higgsfield and Magnific\'s API, empty = no cap, a bad figure refused; saved in settings «ai».video_credits with the row\'s other keys kept', async ({ page }) => {
+  await start(page);
+  await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
+  await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'settings-ai'; });
+  const card = page.locator('[data-vcap]');
+  await expect(card).toBeVisible();
+  await expect(card.locator('#vcap-higgsfield')).toHaveValue('');
+  await card.locator('#vcap-higgsfield').fill('abc');
+  await card.locator('[data-vcap-save]').click();
+  await expect(card).toContainText('اكتب رقم صحيح');
+  const ai = () => (mock.settings.find((x) => x.section === 'ai') || {}).data || {};
+  const before = Object.keys(ai()).filter((k) => k !== 'video_credits');
+  await card.locator('#vcap-higgsfield').fill('٥٠٠'); // Arabic digits are read
+  await card.locator('#vcap-magnific').fill('2,000');
+  await card.locator('[data-vcap-save]').click();
+  await expect(toast(page)).toContainText('اتحفظ سقف كريدت الفيديو');
+  expect(ai().video_credits).toEqual({ higgsfield: 500, magnific: 2000 });
+  expect(Object.keys(ai()).filter((k) => k !== 'video_credits')).toEqual(before);
+  // empty again = no cap
+  await page.locator('[data-vcap] #vcap-magnific').fill('');
+  await page.locator('[data-vcap] [data-vcap-save]').click();
+  await expect.poll(() => ai().video_credits).toEqual({ higgsfield: 500 });
+});

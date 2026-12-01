@@ -5,7 +5,7 @@
 // removes, an omitted one stays (the way 9.5.6 saves an ads link). probeOf names the one cheap read that proves a key works.
 
 export const SECRET_NAMES = Object.freeze(['woo', 'anthropic', 'openai', 'gemini', 'elevenlabs', 'higgsfield', 'magnific_api', 'resend',
-  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal']);
+  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal', 'runway']);
 export const DYNAMIC_NAME = /^(mcp|custom)_[a-z0-9][a-z0-9_]{0,39}$/;
 export const nameOk = (n) => SECRET_NAMES.includes(n) || DYNAMIC_NAME.test(String(n ?? ''));
 
@@ -38,6 +38,8 @@ export const SECRET_FIELDS = Object.freeze({
   // fal.ai (video tools phase B — 2026-11-30-video-tools.md): its API key (fal.ai/dashboard/keys, the API preset) — the campaigns'
   // video clips on its models; its shape is not pinned by fal's docs, so any key without spaces passes and its probe proves it
   fal: { key: { ...KEY, re: /^[A-Za-z0-9:_.-]{20,300}$/ } },
+  // Runway (video tools phase D): its API secret from the developer portal (dev.runway.com) — the same lenient shape, its probe proves it
+  runway: { key: { ...KEY, re: /^[A-Za-z0-9:_.-]{20,300}$/ } },
   // an MCP server the system connects to (decision 4): the URL and an optional token; a custom tool (decision 13): the name,
   // how it connects and a key or URL
   mcp: { url: { kind: 'url' }, token: { ...KEY, optional: true, re: /^[^\s]{8,400}$/ }, name: { kind: 'text', optional: true, re: /^[^<>\u0000-\u001f]{1,60}$/ } },
@@ -152,6 +154,9 @@ export function probesOf(name, link, ctx) {
     // fal.ai: its pricing read (Platform APIs — any key, no spend) for one of the clips' models: the key works and the price is there
     case 'fal': return [{ id: 'pricing', method: 'GET', url: 'https://api.fal.ai/v1/models/pricing?endpoint_id=fal-ai/veo3.1/fast/image-to-video', headers: { Authorization: 'Key ' + L.key },
       ok: acct((b) => { const p = Array.isArray(b?.prices) ? b.prices[0] : null; return p && typeof p.unit_price === 'number' ? 'Veo 3.1 Fast: $' + p.unit_price + ' / ' + String(p.unit ?? '') : 'fal.ai شغّال'; }) }];
+    // Runway: its organization read (no spend) — the key works and the credits left on the account
+    case 'runway': return [{ id: 'organization', method: 'GET', url: 'https://api.dev.runwayml.com/v1/organization', headers: { ...bearer('key'), 'X-Runway-Version': '2024-11-06' },
+      ok: acct((b) => (Number.isFinite(Number(b?.creditBalance)) ? 'رصيد ' + Number(b.creditBalance) + ' كريدت على Runway' : 'Runway شغّال')) }];
     default: return null; // higgsfield / sheets / paymob / n8n / mcp_* / custom_*: saved untested
   }
 }
@@ -188,4 +193,5 @@ export const CARDS = Object.freeze([
   { id: 'shopify', kind: 'site', name: 'Shopify', secret: 'shopify', used: false },
   { id: 'youtube', kind: 'site', name: 'YouTube (التريندات)', secret: 'youtube', used: true }, // 0175 — the trends from free sources
   { id: 'serpapi', kind: 'site', name: 'SerpApi (جوجل)', secret: 'serpapi', used: true },
-  { id: 'fal', kind: 'ai', name: 'fal.ai (فيديو)', secret: 'fal', used: true }]); // video tools phase B
+  { id: 'fal', kind: 'ai', name: 'fal.ai (فيديو)', secret: 'fal', used: true }, // video tools phase B
+  { id: 'runway', kind: 'ai', name: 'Runway (فيديو)', secret: 'runway', used: true }]); // video tools phase D

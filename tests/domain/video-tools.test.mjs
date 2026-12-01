@@ -17,9 +17,9 @@ test('the page\'s file and the server\'s are the same, byte for byte', () => {
   assert.equal(readFileSync(page, 'utf8'), readFileSync(server, 'utf8'));
 });
 
-test('the tools in the menu\'s order (decisions 2 and 14): Magnific\'s Space and API, Higgsfield, Veo, fal.ai (phase B) — each with its unit, its account and what it does', () => {
-  assert.deepEqual(J(V.TOOLS.map((t) => [t.id, t.unit, t.link])), [['space', 'free', 'magnific'], ['magnific', 'credits', 'magnific'], ['higgsfield', 'credits', 'higgsfield'], ['veo', 'usd', 'gemini'], ['fal', 'usd', 'fal']]);
-  assert.deepEqual(J(V.TOOLS.map((t) => t.does)), [{ clips: true, voice: false, music: false }, { clips: true, voice: true, music: true }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }]);
+test('the tools in the menu\'s order (decisions 2 and 14): Magnific\'s Space and API, Higgsfield, Veo, fal.ai (phase B), Runway (phase D) — each with its unit, its account and what it does', () => {
+  assert.deepEqual(J(V.TOOLS.map((t) => [t.id, t.unit, t.link])), [['space', 'free', 'magnific'], ['magnific', 'credits', 'magnific'], ['higgsfield', 'credits', 'higgsfield'], ['veo', 'usd', 'gemini'], ['fal', 'usd', 'fal'], ['runway', 'credits', 'runway']]);
+  assert.deepEqual(J(V.TOOLS.map((t) => t.does)), [{ clips: true, voice: false, music: false }, { clips: true, voice: true, music: true }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }]);
   for (const t of V.TOOLS) for (const m of t.models) assert.ok(m.note && m.note.length > 10, t.id + ' ' + m.id + ': what it is best at (decision 9)');
   // no model id is in two catalogs (the clip lengths are looked up by the id alone)
   const ids = V.TOOLS.filter((t) => t.id !== 'space').flatMap((t) => t.models.map((m) => m.id)); assert.equal(new Set(ids).size, ids.length);
@@ -102,4 +102,35 @@ test('fal.ai\'s models: their fal endpoint ids, clip lengths, sound and USD a se
   assert.deepEqual(J(V.clipOf('fal-ai/kling-video/v2.5-turbo/pro/image-to-video')), { fixed: [5, 10] });
   assert.deepEqual(J(V.linkedTools(['fal']).map((x) => x.id)), ['fal']);
   assert.deepEqual(J(V.helpers('voice', ['fal'])), [], 'fal.ai does no voice-over here: ElevenLabs or Magnific when linked');
+});
+
+// video tools phase D (2026-11-30-video-tools.md — Runway, read 1 Dec on docs.dev.runwayml.com: /api.md, /openapi.json, /guides/pricing.md):
+// the model ids, their clip lengths, their sound and their credits a second (silent lower where Runway prices it so), a clip's least
+// charge (Seedance 2.5) and its start frame's credit (Grok Imagine Lite), each clip charged in whole credits
+test('Runway\'s models: their ids, clip lengths, sound and credits a second as Runway\'s pricing says; a clip\'s minimum and start-frame credit, rounded up a clip', () => {
+  const t = V.tool('runway');
+  assert.deepEqual(J(t.models.map((m) => [m.id, m.clip, m.audio, m.rate, m.mute ?? null, m.min ?? null, m.frame ?? null])), [
+    ['gen4.5', { min: 2, max: 10 }, false, 12, null, null, null],
+    ['gen4_turbo', { min: 2, max: 10 }, false, 5, null, null, null],
+    ['kling_4', { min: 3, max: 30 }, true, 15.7, null, null, null],
+    ['kling3.0_pro', { min: 3, max: 15 }, true, 17, 12, null, null],
+    ['kling3.0_standard', { min: 3, max: 15 }, true, 13, 9, null, null],
+    ['seedance2_5', { min: 4, max: 30 }, true, 30, null, 80, null],
+    ['seedance2_5_flash', { min: 4, max: 30 }, true, 20, null, 52, null],
+    ['veo3.1_fast', { fixed: [4, 6, 8] }, true, 15, 10, null, null],
+    ['wan3', { min: 2, max: 30 }, true, 10, null, null, null],
+    ['grok_imagine_1_5_lite', { min: 1, max: 15 }, false, 3, null, null, 1]]);
+  // Kling 4.0 at 5 s = 78.5 → 79 credits (Runway rounds a clip up — its list price from 1 Dec)
+  assert.equal(V.estimate('runway', 'kling_4', [5]).amount, 79);
+  // Seedance 2.5: a 2 s scene is its 4 s clip (120 credits), never under its 80-credit least charge
+  assert.equal(V.estimate('runway', 'seedance2_5', [2, 5]).amount, 270);
+  assert.equal(V.estimate('runway', 'seedance2_5_flash', [4]).amount, 80); // 4 × 20 = 80 over its least 52
+  // Grok Imagine Lite: 3 a second + 1 a start frame
+  assert.equal(V.estimate('runway', 'grok_imagine_1_5_lite', [5, 5]).amount, 32);
+  // Veo 3.1 Fast and Kling 3.0: silent at the lower rate
+  assert.deepEqual([V.estimate('runway', 'veo3.1_fast', [5], { audio: false }).amount, V.estimate('runway', 'veo3.1_fast', [5]).amount], [40, 60]);
+  assert.deepEqual([V.estimate('runway', 'kling3.0_standard', [5, 5], { audio: false }).amount, V.estimate('runway', 'kling3.0_standard', [5, 5]).amount], [90, 130]);
+  // no model id is in two catalogs, Magnific's estimate stays the same (whole credits a clip)
+  assert.equal(V.estimate('magnific', 'seedance-2.5', [5, 5]).amount, 50);
+  assert.deepEqual(J(V.linkedTools(['runway']).map((x) => x.id)), ['runway']);
 });

@@ -1,6 +1,6 @@
 /* «سقف كريدت الفيديو الشهري» (Safwat 30 Nov — «سقف كريدت شهري»; docs/superpowers/plans/2026-11-30-video-tools.md decision 12). Not a
    block: block 17's «مصادر الذكاء» tab draws the card (one line). The video tools that bill in credits on their own account —
-   Higgsfield and Magnific's API — each get a monthly cap in the settings row «ai» video_credits.<tool> (a whole number of credits;
+   Higgsfield, Magnific's API and Runway (phase D) — each get a monthly cap in the settings row «ai» video_credits.<tool> (a whole number of credits;
    empty = no cap). The server reserves a clip's credits on it before the call and refuses one that would cross it
    (ai_video_credits_start — 0187); the campaign's «أداة الفيديو» card and the cost before «ولّد» show the month against it. The tools
    in USD (Veo …) stay on the monthly AI budget. The admin writes it (IBSettings.save — the row's other keys kept).
@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   const EN = window.IB_LANG === 'en'; const tx = (ar, en) => (EN ? en : ar);
-  const TOOLS = Object.freeze([['higgsfield', 'Higgsfield'], ['magnific', tx('Magnific (الـ API)', 'Magnific (API)')]]);
+  const TOOLS = Object.freeze([['higgsfield', 'Higgsfield'], ['magnific', tx('Magnific (الـ API)', 'Magnific (API)')], ['runway', 'Runway']]); // + Runway (phase D)
   const MAX = 10000000;
   const capOf = (ai, tool) => { const c = ai && typeof ai === 'object' && ai.video_credits && typeof ai.video_credits === 'object' ? ai.video_credits[tool] : null; return Number.isInteger(c) && c >= 0 ? c : null; };
   function parse(text) {
@@ -38,7 +38,7 @@
       onInput: (v) => { f[id] = v; } }));
     const c = K.Section(tx('سقف كريدت الفيديو الشهري', 'Monthly video credits cap'), [
       h('div', { class: 'cw-row vcap-row' }, rows),
-      U.InlineNote({ children: tx('قبل «ولّد» في الكامبين السيستم بيقول الكريدت التقريبي واللي اتصرف الشهر ده، ولو المقطع هيعدّي السقف مابيتعملش. الأدوات اللي بالدولار (Google Veo) على سقف الـ AI الشهري.', 'Before «Generate» a campaign shows the approximate credits and this month\'s spend; a clip that would cross the cap is not made. The tools in USD (Google Veo) stay on the monthly AI budget.') })],
+      U.InlineNote({ children: tx('قبل «ولّد» في الكامبين السيستم بيقول الكريدت التقريبي واللي اتصرف الشهر ده، ولو المقطع هيعدّي السقف مابيتعملش. الأدوات اللي بالدولار (Google Veo وfal.ai) على سقف الـ AI الشهري.', 'Before «Generate» a campaign shows the approximate credits and this month\'s spend; a clip that would cross the cap is not made. The tools in USD (Google Veo, fal.ai) stay on the monthly AI budget.') })],
     admin ? [Button({ type: 'primary', label: tx('حفظ', 'Save'), attrs: { 'data-vcap-save': '' }, onClick: save })] : null,
     { sub: tx('لكل أداة فيديو بتتحاسب بالكريدت على حسابها — فاضي = من غير سقف', 'For each video tool billed in credits on its own account — empty = no cap'), th: false, cols: false });
     c.setAttribute('data-vcap', '');

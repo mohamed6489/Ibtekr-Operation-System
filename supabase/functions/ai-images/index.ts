@@ -75,6 +75,7 @@ import { IMAGE_PROVIDERS, IMAGE_USD, VEO_USD_PER_SECOND, VOICE_USD_PER_1K, image
 import { elevenTts } from './providers/elevenlabs.ts';
 import { veoAspect, veoDownload, veoPoll, veoSeconds, veoStart } from './providers/veo.ts';
 import { falDownload, falInput, falResult, falStatus, falSubmit } from './providers/fal.ts';
+import { runwayDownload, runwayInput, runwaySubmit, runwayTask } from './providers/runway.ts';
 import { McpError, findKey, mcpClient, type McpClient } from '../_shared/mcp-client.ts';
 import { secretOf } from '../_shared/secrets.js';
 import { aiSettings } from '../_shared/ai-content.js';
@@ -101,6 +102,7 @@ export type Deps = {
   resolve?: (host: string) => Promise<string[] | null>; // ref_link: the host's addresses (null = the runtime cannot resolve) — tests stub it
   veo?: { start: (req: { model: string; prompt: string; image: { bytes: Uint8Array; mime: string } | null; aspect: string; seconds: number }) => Promise<string>; poll: (op: string) => Promise<{ done: boolean; uri?: string; error?: string }>; download: (uri: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // phase 11: Veo direct
   fal?: { submit: (model: string, input: Json) => Promise<{ request: string; status: string; result: string }>; status: (url: string) => Promise<{ done: boolean; error?: string }>; result: (url: string) => Promise<{ url?: string; error?: string }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // video tools phase B: fal.ai with its key
+  runway?: { submit: (body: Json) => Promise<string>; task: (id: string) => Promise<{ done: boolean; url?: string; error?: string }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // video tools phase D: Runway with its key
 };
 
 const ACTIONS = ['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
@@ -1616,6 +1618,26 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
       return { job: jobView(job) };
     }, usd, cfg.usdCap, { tool: 'fal' });
   }
+  if (pick.tool === 'runway') { // video tools phase D: Runway with its key — a scene at a time (no multi-shot), the key frame by a signed link, the task id kept on the job and finished by video_poll; its credits reserved on Runway's monthly cap (decision 12)
+    if (!deps.runway || !deps.env.RUNWAYML_API_SECRET?.trim()) return json(503, { error: 'not_configured', configured: false, provider: 'runway' });
+    if (chained) return json(400, { error: 'bad_request', field: 'method' });
+    if (!campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' });
+    const sc = scenes[req.scene]; const seconds = VT.clipSeconds('runway', pick.model, Number(sc.d) || 5);
+    const audio = media.voice === 'native' && VT.audio('runway', pick.model); // the model's own sound only when the campaign wants it
+    const credits = Number(VT.estimate('runway', pick.model, [seconds], { audio }).amount) || 0;
+    const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
+    const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
+    if (!image) return json(400, { error: 'bad_request', field: 'image' });
+    const prompt = line([sc.idea, sc.cam ? 'camera: ' + sc.cam : '', sc.text ? 'on-screen text: ' + sc.text : '', media.notes].filter(Boolean).join('. '), 1500);
+    const body = runwayInput(pick.model, { prompt, image, seconds, audio, size: String(p.size ?? '9:16') });
+    if (!body) return json(400, { error: 'bad_request', field: 'model' });
+    return await videoRun(deps, who, videoLabel(p, 'المشهد ' + (req.scene + 1)), async () => {
+      const task = await deps.runway!.submit(body);
+      const job = await newJob(deps, who, req, { kind: 'clip', scene: req.scene, creation_ref: null, data: { model: pick.model, provider: 'runway', runway_task: task, duration: body.duration, ratio: body.ratio, audio, credits } });
+      if (!job) throw new Error('db mkt_video_jobs');
+      return { job: jobView(job) };
+    }, 0, null, { tool: 'runway', credits, cap: creditCap(cfg, 'runway') });
+  }
   if (pick.tool === 'higgsfield') { // phase 11 (decisions 4 / 15): Higgsfield's MCP server linked from the settings (mcp_higgsfield: url + token) — a scene at a time
     const link = await hfLink(deps); // not linked or paused = refused (video tools decision 6)
     if (!link) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
@@ -1675,9 +1697,10 @@ async function videoTools(deps: Deps, who: Who) {
   if (hf) linked.push('higgsfield');
   if (deps.env.GEMINI_API_KEY?.trim()) linked.push('gemini');
   if (deps.env.FAL_KEY?.trim()) linked.push('fal'); // phase B: its key from «الربط بالمنصات» (gone while paused — app_secret_env)
+  if (deps.env.RUNWAYML_API_SECRET?.trim()) linked.push('runway'); // phase D: the same
   if (deps.env.ELEVENLABS_API_KEY?.trim()) linked.push('elevenlabs');
   const caps: Json = {};
-  for (const t of ['higgsfield', 'magnific']) { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: t }); caps[t] = { cap: creditCap(cfg, t), used: Number(data) || 0 }; }
+  for (const t of ['higgsfield', 'magnific', 'runway']) { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: t }); caps[t] = { cap: creditCap(cfg, t), used: Number(data) || 0 }; }
   return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: VT.fromProvider(videoPick(cfg.ai).provider) });
 }
 // the cost of a piece's clips before «ولّد» (decision 5): the campaign's tool and model, the seconds each clip will take — Higgsfield's
@@ -1896,6 +1919,24 @@ async function videoPoll(deps: Deps, who: Who, args: Json) {
       if (e instanceof ProviderError && e.kind !== 'busy' && e.kind !== 'not_configured') await fail(e.kind);
     }
   }
+  // video tools phase D: the Runway clips — the task's state, a succeeded one's video from its ephemeral link (no key), kept here and
+  // put onto Magnific for the assembly; a failed or cancelled one by its failure code only; a key gone for a while leaves it open
+  let rwDl = 0; // two videos downloaded a poll at most — the rest the next poll
+  for (const j of openJobs(jobs).filter((x) => isObj(x.data) && x.data.provider === 'runway' && typeof x.data.runway_task === 'string').slice(0, 6)) {
+    if (!deps.runway) break;
+    const fail = (error: string) => deps.db.from('mkt_video_jobs').update({ status: 'failed', error, updated_at: deps.now() }).eq('id', j.id);
+    try {
+      const st = await deps.runway.task(j.data.runway_task);
+      if (!st.done) continue;
+      if (st.error || !st.url) { await fail(st.error ?? 'no video'); continue; }
+      if (rwDl >= 2) continue; rwDl += 1;
+      const media = await deps.runway.download(st.url);
+      const kept = await keepDirectMedia(deps, req.campaignId, req.piece, partOf(j), media, 'mp4');
+      await deps.db.from('mkt_video_jobs').update({ status: 'done', creation_ref: kept.creation_ref, path: kept.path, bytes: kept.bytes, done_at: deps.now(), updated_at: deps.now() }).eq('id', j.id);
+    } catch (e) {
+      if (e instanceof ProviderError && e.kind !== 'busy' && e.kind !== 'not_configured') await fail(e.kind);
+    }
+  }
   // the Higgsfield clips: jobs_wait (a snapshot) → a terminal job's url downloaded, kept here and put onto Magnific for the assembly
   const hf = openJobs(jobs).filter((x) => isObj(x.data) && typeof x.data.hf_job === 'string').slice(0, 8);
   if (hf.length && deps.mcp) {
@@ -1974,6 +2015,7 @@ async function realDeps(): Promise<Deps> {
     mcp: (url, token) => mcpClient(url, token, globalThis.fetch),
     veo: { start: (r) => veoStart(env, r), poll: (op) => veoPoll(env, op), download: (uri) => veoDownload(env, uri) },
     fal: { submit: (m, i) => falSubmit(env, m, i), status: (u) => falStatus(env, u), result: (u) => falResult(env, u), download: (u) => falDownload(u) },
+    runway: { submit: (b) => runwaySubmit(env, b), task: (id) => runwayTask(env, id), download: (u) => runwayDownload(u) },
     bridge: magnificMcp(env),
   };
 }

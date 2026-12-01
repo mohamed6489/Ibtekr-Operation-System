@@ -220,7 +220,7 @@ test('2.1: everywhere the groups were one — the accounts overview and report, 
   await expect(dr.locator('[data-kind="cancelled"]')).toContainText('ملغي'); await expect(dr.locator('[data-kind="refunded"]')).toContainText('مرتجع'); await expect(dr.locator('[data-kind="failed"]')).toContainText('فشل');
   await expect(dr).not.toContainText('ملغي / مرتجع');
   await dr.getByRole('tab', { name: 'الحسابات' }).click();
-  expect(await dr.locator('.vsection', { hasText: 'حسب حالة الأوردر' }).locator('tbody tr td:first-child').allInnerTexts()).toEqual(['مكتمل', 'قيد التنفيذ', 'مرتجع', 'ملغي', 'فشل']);
+  expect(await dr.locator('.vsection', { hasText: 'حسب حالة الأوردر' }).locator('tbody tr td:first-child').allInnerTexts()).toEqual(['مكتمل', 'تحت التنفيذ', 'مرتجع', 'ملغي', 'فشل']); // phase 4.3: the group's one name
 });
 
 test('2.3 on a phone (390): the choice, the cards and the table fit — nothing off the screen, nothing dropped', async ({ page }) => {

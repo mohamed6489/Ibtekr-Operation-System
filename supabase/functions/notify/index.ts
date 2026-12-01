@@ -29,6 +29,7 @@ import { WA_GRAPH } from '../_shared/cs-whatsapp.js';
 import { graphErrorCode } from '../_shared/cs-channel.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules } from './rules.ts';
+import { quietNow } from '../_shared/notif-engine.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders count in no assistant's rule
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
@@ -37,6 +38,7 @@ import { OTHER_PROVIDERS, otherNews } from '../_shared/ai-routing.js';
 import { CLEANUP_LIMIT, chunks, cleanupDue, cleanupIds, cleanupWork } from '../_shared/cleanup.js';
 import { evaluate, factsOf, statusOf } from '../_shared/agent-rules.js';
 import { ORDER_CLOSED, countFacts, singleOf } from '../_shared/agent-facts.js';
+import { sendReports } from './reports.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -66,7 +68,7 @@ type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string }; n
 async function context(deps: Deps): Promise<Ctx> {
   const now = deps.now(); const nowMs = Date.parse(now); const cairo = cairoParts(nowMs);
   const [st, roles, members] = await Promise.all([
-    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers']),
+    deps.db.from('settings').select('section, data').in('section', ['notif', 'inventory', 'cs', 'makers', 'general']),
     deps.db.from('roles').select('id, name, permissions, level_perms, sort').limit(200),
     deps.db.from('profiles').select('id, name, role_id, level, manager_id, status, email, phone').eq('status', 'active').limit(500), // 0096: level
   ]);
@@ -123,19 +125,28 @@ async function sendOut(deps: Deps, ctx: Ctx, out: Json[]): Promise<Json> {
 export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Response> {
   const ctx = await context(deps);
   // the notifications' new structure (Safwat 24 Nov — 0157): the admin's rules → the bell's rows (rules.ts); the old types, roles'
-  // matrix, escalation, quiet hours and digests are no longer read
-  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { ...opts, gates: gatesOf(ctx.notif) });
+  // matrix, escalation and digests are no longer read. The quiet hours (settings «notif».quiet — Safwat 1 Dec [#13]: «الواتساب والإيميل
+  // يستنوا لآخر ساعات الهدوء»): the bell's rows are written at once, the e-mail / WhatsApp messages wait — sync_state «notify_held»
+  // keeps when the wait began, and the first tick after the quiet hours sends what was written since
+  const quietOn = quietNow(ctx.notif.quiet, ctx.cairo);
+  const heldRow = await deps.db.from('sync_state').select('value').eq('key', 'notify_held').maybeSingle();
+  const heldSince = isObj(heldRow?.data?.value) && typeof heldRow.data.value.since === 'string' ? String(heldRow.data.value.since) : null;
+  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { ...opts, gates: gatesOf(ctx.notif), quiet: quietOn, heldSince });
   if (opts.dry) return json(200, { result: 'dry', at: ctx.now, ...rules });
+  if (quietOn && Number(rules.held) > 0 && !heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: { since: ctx.now }, updated_at: ctx.now }, { onConflict: 'key' });
+  if (!quietOn && heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: {}, updated_at: ctx.now }, { onConflict: 'key' });
   // the outbound channels: the rules' messages of this tick (e-mail / WhatsApp, each behind its switch) — counts kept, never a text
   const outbound = Array.isArray(rules.outbound) ? rules.outbound : []; delete rules.outbound;
   if (outbound.length) rules.sent = await sendOut(deps, ctx, outbound).catch((e) => { console.error('notify send: ' + quiet(e)); return { failed: outbound.length }; });
+  // the saved reports that are «ذكي» too (0195 — Safwat 1 Dec, dec1-requests 4.1): each reaches its people's bell at its time
+  const smart = await sendReports(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo, week: (ctx.settings.general ?? {}).week }).catch((e) => { console.error('notify reports: ' + quiet(e)); return null; });
   const team = await teamAgentNotes(deps, ctx); // decision 10: each team's assistant — its daily summary and what is late
   const ready = await readyActionNotes(deps, ctx, ctx.nowMs); // decision 7 / T7: the assistant prepares the action (a late reply written)
   const dev = await devCheckNotes(deps, ctx).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
   const clean = await autoCleanup(deps, ctx).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; }); // the owner 18 Nov: the clean-up every 48 hours (0132)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(agentRules ? { rules: agentRules } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }

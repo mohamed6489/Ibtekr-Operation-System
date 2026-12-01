@@ -199,3 +199,37 @@ test('«طلبات الفريق» (his second drawing): «النوع» = the req
   assert.deepEqual(ids(R.rowsOfPart(P('tickets', 'kind', 'leave'), only)), ['TKT-0010']); assert.deepEqual(ids(R.rowsOfPart(P('tickets', 'kind', 'ot'), only)), ['TKT-0012']);
 });
 
+
+// ---- Safwat 1 Dec (dec1-requests 4.2 / 4.3): the customers' element and «مبيعات» in the accounts element
+test('«العملاء»: every customer with a column per filter — the shared filters narrow it; never a phone or an address', () => {
+  globalThis.IbtekrCS = loadUmd(new URL('../../app/js/blocks/19-cs-domain.js', import.meta.url));
+  globalThis.IBCustomerFilters = loadUmd(new URL('../../app/js/pages/customer-filters.js', import.meta.url));
+  const customers = [
+    { name: 'عميل أ', phone: '01000000001', address: 'شارع', mood: 'سعيد', orders: 12, total: 15400, channels: ['whatsapp'], createdFrom: 'orders', province: 'القاهرة', lastOrderDays: 3, conversations: 2 },
+    { name: 'عميل ب', phone: '01000000002', mood: 'متضايق', orders: 2, total: 1800, refused: 1, channels: ['messenger'], createdFrom: 'orders', province: '—', lastOrderDays: 40, conversations: 1 },
+    { name: 'عميل ج', phone: '01000000003', orders: 0, total: 0, channels: ['tiktok'], createdFrom: 'manual', conversations: 1 }];
+  const all = R.rowsOfPart(P('customers', 'list', 'all'), { customers });
+  assert.deepEqual(all.headers, ['العميل', 'تقييم العميل', 'التقييم', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'القنوات', 'المحافظة', 'آخر أوردر']);
+  assert.deepEqual(all.rows, [['عميل أ', 'جيد', 5, 'VIP', 12, 15400, 'واتساب، الموقع', 'القاهرة', 'من 3 يوم'], ['عميل ب', 'غير جيد', 4, 'عميل متكرر', 2, 1800, 'ماسنجر، الموقع', '—', 'من 40 يوم'],
+    ['عميل ج', 'متوسط', '—', 'استفسار', 0, 0, 'تيك توك', '—', '—']], 'the biggest buyer first');
+  assert.deepEqual([all.sum, all.unit, all.dates], [[5], 'عميل', undefined], 'a list of now: no day per row, so no period');
+  assert.equal(JSON.stringify(all).includes('0100000000'), false, 'no phone'); assert.equal(JSON.stringify(all).includes('شارع'), false, 'no address');
+  const vip = R.rowsOfPart(P('customers', 'list', 'all'), { customers, custFilters: { stages: ['VIP'], total: ['5000'] } });
+  assert.deepEqual(ids(vip), ['عميل أ']); assert.equal(vip.title, 'العملاء — الحالة: VIP · إجمالي الشراء: أكتر من 5,000 ج.م');
+  assert.deepEqual(ids(R.rowsOfPart(P('customers', 'list', 'all'), { customers, custFilters: { chans: ['site'], orders: ['', '5'] } })), ['عميل ب']);
+  assert.deepEqual(R.needsOf(P('customers', 'list', 'all')), ['customers'], 'read through the member\'s own rights when the page has not loaded them');
+});
+
+test('«الحسابات › مبيعات»: a row per state from the accounts page\'s own answer — the sales, Ibtekr\'s share, the makers\' and the orders; «دلوقتي» and «أوردرات الفترة» beside the period\'s total', () => {
+  const salesSeed = { sales: [{ group: 'completed', orders: 4, sales: 9000, share: 1800 }, { group: 'refunded', orders: 1, sales: 500.5, share: 100.1 }, { group: 'cancelled', orders: 2, sales: 700, share: 140 },
+    { group: 'failed', orders: 0, sales: 0, share: 0 }, { group: 'in_progress', orders: 6, sales: 12000, share: 2400 }, { group: 'on_hold', orders: 1, sales: 300, share: 60 }], placed: { orders: 9, sales: 14000, share: 2800 } };
+  const row = (st) => R.rowsOfPart(P('accounts', 'sales', st), { salesSeed });
+  assert.deepEqual(row('completed').headers, ['الوضع', 'عدد الأوردرات', 'إجمالي قيمة المبيعات', 'حصة إبتكر', 'حصة المبتكرين']);
+  assert.deepEqual(row('completed').rows, [['مكتمل', 4, 9000, 1800, 7200]]); assert.deepEqual(row('refunded').rows, [['مرتجع', 1, 500.5, 100.1, 400.4]]);
+  assert.deepEqual(row('in_progress').rows, [['تحت التنفيذ (دلوقتي)', 6, 12000, 2400, 9600]]); assert.deepEqual(row('on_hold').rows, [['معلق (دلوقتي)', 1, 300, 60, 240]]);
+  assert.deepEqual(row('placed').rows, [['أوردرات الفترة', 9, 14000, 2800, 11200]]);
+  assert.deepEqual(['completed', 'refunded', 'cancelled', 'failed', 'on_hold', 'in_progress', 'placed'].map((st) => row(st).tot[0]), [true, true, true, true, false, false, false]);
+  const r = row('completed'); assert.deepEqual([r.sum, r.ranged, r.main, r.unit], [[1, 2, 3, 4], true, 2, 'أوردر']);
+  assert.deepEqual(R.rowsOfPart(P('accounts', 'sales', 'completed'), {}).rows, [], 'before the period\'s answer arrives: no row');
+  assert.deepEqual(R.needsOf(P('accounts', 'sales', 'failed')), ['sales']);
+});

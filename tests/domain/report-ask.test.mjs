@@ -88,3 +88,30 @@ test('rowsOf carries each row\'s day and the money columns through the states to
   const x = RA.rowsOf({ parts: [{ element: 'orders', type: 'delay', states: ['late', 'risk'], items: [] }] }, S2)[0].r;
   assert.deepEqual(x.rows.map((r) => r[0]), ['#1', '#3', '#2']); assert.deepEqual(x.dates, ['2026-11-19', '2026-11-25', '2026-11-21']); assert.deepEqual(x.sum, [12, 13]);
 });
+
+// ---- Safwat 1 Dec (dec1-requests 4.2 / 4.3)
+test('preOf: a customers\' report carries the conditions said; «مبيعات» the states said (none said = «مكتمل»)', () => {
+  globalThis.IbtekrCS = loadUmd(new URL('../../app/js/blocks/19-cs-domain.js', import.meta.url));
+  globalThis.IBCustomerFilters = loadUmd(new URL('../../app/js/pages/customer-filters.js', import.meta.url));
+  const cu = RA.preOf('تقرير عن العملاء VIP اللي اشتروا أكتر من 5000 جنيه').parts[0];
+  assert.deepEqual([cu.element, cu.type, cu.states], ['customers', 'list', ['all']]); assert.deepEqual([cu.filters.stages, cu.filters.total], [['VIP'], ['5000']]);
+  assert.equal(RA.preOf('تقرير رسايل العملاء المتأخرة').parts[0].element, 'messages', 'the customers\' messages stay the messages\' element');
+  assert.deepEqual(RA.preOf('تقرير مبيعات المكتمل والمرتجع').parts, [{ element: 'accounts', type: 'sales', states: ['completed', 'refunded'], items: [] }]);
+  assert.deepEqual(RA.preOf('تقرير مبيعات').parts[0].states, ['completed']);
+});
+
+test('rowsOf: the customers\' part takes its filters and says them; partsOf keeps them; the totals leave the «دلوقتي» rows beside', () => {
+  const customers = [{ name: 'عميل أ', mood: 'سعيد', orders: 12, total: 15400, channels: ['whatsapp'], createdFrom: 'orders' }, { name: 'عميل ب', orders: 1, total: 900, channels: [], createdFrom: 'orders' }];
+  const spec = { parts: [{ element: 'customers', type: 'list', states: ['all'], items: [], filters: { total: ['1000'], junk: ['x'] } }] };
+  assert.deepEqual(RA.partsOf(spec)[0].filters, { total: ['1000'] }, 'the known filters in force only');
+  assert.equal('filters' in RA.partsOf({ parts: [{ element: 'customers', type: 'list', states: ['all'], filters: { moods: [] } }] })[0], false, 'none in force = no filters');
+  assert.equal('filters' in RA.partsOf({ parts: [{ element: 'orders', type: 'status', states: ['معلّق'], filters: { total: ['5'] } }] })[0], false, 'the customers\' element only');
+  const out = RA.rowsOf(spec, { customers });
+  assert.equal(out.length, 1); assert.deepEqual(out[0].r.rows.map((r) => r[0]), ['عميل أ']); assert.deepEqual(out[0].items, ['إجمالي الشراء: أكتر من 1,000 ج.م']);
+  // the sales: three states together — the period's two are the total, «تحت التنفيذ (دلوقتي)» is beside it
+  const salesSeed = { sales: [{ group: 'completed', orders: 4, sales: 9000, share: 1800 }, { group: 'refunded', orders: 1, sales: 500, share: 100 }, { group: 'in_progress', orders: 6, sales: 12000, share: 2400 }], placed: { orders: 9, sales: 14000, share: 2800 } };
+  const s = RA.rowsOf({ parts: [{ element: 'accounts', type: 'sales', states: ['completed', 'refunded', 'in_progress'], items: [] }] }, { salesSeed })[0].r;
+  assert.deepEqual(s.rows.map((r) => r[0]), ['مكتمل', 'مرتجع', 'تحت التنفيذ (دلوقتي)']); assert.deepEqual(s.tot, [true, true, false]);
+  assert.deepEqual(RA.inTotal(s, [0, 1, 2]), [0, 1]); assert.deepEqual(RA.inTotal(s, [2]), [2], 'alone, a «دلوقتي» row is its own total');
+  assert.equal(s.ranged, true); assert.equal(s.main, 2);
+});

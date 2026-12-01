@@ -5,7 +5,12 @@
    The tours walk the system the way tools/howto/recipes.mjs takes its screens — a new guide gets its steps here and its screens there.
      IBTourSteps.get(id)     → { id, title, done, steps } (browser only — the steps find things on the page)
      IBTourSteps.ids()       → every tour id;  IBTourSteps.detect(text) → a tour id, 'menu' or '' (IBHowTo.detect + the three)
-     IBTourSteps.titleOf(id) / textsOf(id) → the title and the steps' words (the chat's written list) */
+     IBTourSteps.titleOf(id) / textsOf(id) → the title and the steps' words (the chat's written list)
+   The settings (Safwat 1 Dec — docs/superpowers/plans/2026-12-01-dec1-requests.md phase 5): a tour for every section of the settings page,
+   under the page's own tabs and cards (SETTINGS — the same names, the same order); each says who may do it (needOf / may — the settings
+   are the admin's, the quick actions everyone's) and where its place is (placeOf — the section, its own tab, the thing to mark).
+     IBTourSteps.settingsMap() → [{ group, sections: [{ id, name, tours: [ids] }] }]
+     IBTourSteps.needOf(id) → 'admin' | '';  may(id) → boolean;  placeOf(id) → { sec, sub, label, find() } | null */
 (function (root, factory) {
   const api = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -88,6 +93,12 @@
     S('اضغط «⋮» على الإجراء.', () => one('[data-qa-more]'), { any: '[data-qa-more]', lost: 'مفيش إجراءات سريعة تقدر تعدّلها لسه — ضيف واحد الأول.' })];
   // phase 3 (2026-11-29-settings-chat.md decision 19): «إعداد» — the HR holidays, the inventory's settings, a deposit rule, the danger zone
   const HRSET = SET('hr', 'الشركة والفريق', 'الموارد البشرية'); const INVSET = SET('inventory', 'التشغيل', 'المخزن'); const MKSET = SET('makers', 'التشغيل', 'إعدادات المبتكرين');
+  // phase 5: the rest of the page's sections
+  const GENSET = SET('general', 'الشركة والفريق', 'عام'); const DOCSET = SET('docs', 'الشركة والفريق', 'الأوراق الرسمية'); const BRANDSET = SET('brand', 'الشركة والفريق', 'الهوية البصرية');
+  const MEMBERS = SET('team', 'الشركة والفريق', 'الفريق والصلاحيات').concat([TAB('الأعضاء')]);
+  const PAYSET = SET('payments', 'التشغيل', 'الحسابات والدفع'); const SECSET = SET('security', 'الأمان والبيانات', 'الأمان'); const ACTSET = SET('activity', 'الأمان والبيانات', 'سجل النشاط');
+  const DATASET = SET('data', 'الأمان والبيانات', 'البيانات'); const QSET = SET('quick', 'الربط والأدوات', 'الإجراءات السريعة');
+  const SET_ROW = '#pg-settings table tbody button[aria-label^="إجراءات "]';
   const DEP_MENU = '[data-dep-rule]';
   const depRow = S('اضغط «⋮» على القاعدة اللي عايز تمسحها.', () => { const b = one(DEP_MENU); const tr = b && b.closest('tr'); return tr ? tr.querySelector('button[aria-label^="إجراءات"]') : null; },
     { any: 'tr button[aria-label^="إجراءات"]', lost: 'مفيش قواعد عربون — ضيف واحدة بـ «إضافة قاعدة».' });
@@ -100,6 +111,14 @@
   const PICK = (text, boxes, o) => S(text, null, Object.assign({ pick: true, boxes }, o || {}));
   const FORM = (text, o) => S(text, null, Object.assign({ form: true }, o || {}));
   const txtOf = (el) => String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+  // phase 5 (Safwat 1 Dec — «خطوات بالظبط زي الشاشة دلوقتي»): a card of a settings section explained — the ring on the card as the screen
+  // names it (its head alone when the card is taller than the screen), the member changes what he wants in it, «التالي» moves on
+  const LOOK = (text, find, o) => S(text, find, Object.assign({ look: true }, o || {}));
+  const secCard = (title) => { const t = String(title); const L = all('#pg-settings .card, #pg-settings section.sec').filter((c) => { const x = txtOf(c.querySelector('h2, h3, h4, .t-h5, .t-h6')); return !!x && (x === t || x.startsWith(t + ' (') || x.startsWith(t + ' —')); });
+    const c = L[0]; if (!c) return null; const tall = c.getBoundingClientRect().height > (w.innerHeight || 800) * 0.7; return tall ? c.querySelector('.sec-h, .card-h, .dz-head, h2, h3, h4, .t-h5, .t-h6') || c : c; };
+  const CARD = (title, text, o) => LOOK('كارت «' + title + '»: ' + text, () => secCard(title), o);
+  // a thing in a card (a button by its data hook) — and the card itself while it is not there
+  const inSet = (sel, txt) => () => one('#pg-settings ' + sel, txt);
   // a table's own search: its box once «بحث» opened the row under the card's head — the button is a door to it
   const searchIn = (card) => () => { const i = one(card + ' [data-tq-row] input'); if (i) return i; const b = one(card + ' [data-tq-btn]'); return b ? { el: b, via: true, label: 'بحث' } : null; };
   const SEARCH = (card, text) => TYPE(text, searchIn(card), { hint: 'اكتب وبعدين دوس Enter — أو «التالي» لو اللي عايزه قدامك' });
@@ -275,7 +294,7 @@
       S('اضغط «ربط» على كارت المنصة.', () => one('[data-integ-connect]'), { any: '[data-integ-connect]' }), FORM('حط المفتاح واضغط «حفظ واختبار» — بيتحفظ في الخزنة ومابيظهرش تاني.')]) },
     'edit.integration': { steps: INTEG.concat([S('اضغط «إيقاف مؤقت» أو «غيّر المفتاح» على كارت المنصة المربوطة.', () => one('[data-integ-pause]') || one('[data-integ-connect]'), { any: '[data-integ-pause], [data-integ-connect], [data-integ-test], [data-integ-resume]',
       lost: 'مفيش منصة مربوطة في التاب ده — جرّب تاب تاني من فوق.' }), FORM('اختار المدة (أو حط المفتاح الجديد) واضغط زراره — و«كمّل» على الكارت بيرجّع المنصة الموقوفة.')]) },
-    'delete.integration': { steps: INTEG.concat([S('اضغط «فصل» (أو «إلغاء الربط») على كارت المنصة المربوطة.', () => one('[data-integ-unlink]'), { any: '[data-integ-unlink]', lost: 'مفيش منصة مربوطة في التاب ده — جرّب تاب تاني من فوق.' }),
+    'delete.integration': { steps: INTEG.concat([S('اضغط «فصل» على كارت المنصة المربوطة — وفي منصات الإعلانات اسمه إلغاء الربط.', () => one('[data-integ-unlink]'), { any: '[data-integ-unlink]', lost: 'مفيش منصة مربوطة في التاب ده — جرّب تاب تاني من فوق.' }),
       FORM('أكّد الفصل — المفتاح بيتمسح من الخزنة لحد ما تربطه تاني.')]) },
     'add.role': { steps: TEAM.concat([S('اضغط «+ دور مخصص».', btn('دور مخصص')), FORM('اكتب الاسم واختار الدور اللي يبدأ بصلاحياته واضغط «إنشاء الدور».')]) },
     'edit.role': { steps: TEAM.concat([rolePick('اضغط على الدور اللي عايز تعدّله — وتحته اختار المستوى (مدير · موظف · مشاهد).'), roleSet,
@@ -291,22 +310,156 @@
     'edit.list': { steps: LISTS.concat([listPick, listRow, S('اختار «تغيير الاسم» (أو «تعديل»).', () => one(MENU, 'تغيير الاسم') || one(MENU, 'تعديل')),
       FORM('اكتب الاسم الجديد واضغط «حفظ» — والترتيب بالسحب من الست نقط.', { only: 'button' })]) },
     'delete.list': { steps: LISTS.concat([listPickDel, listRow, S('اختار «حذف».', item('حذف'), { lost: 'العنصر ده ثابت — مابيتمسحش. اختار عنصر تاني.' }), FORM('أكّد الحذف — اللي اتسجل بيه قبل كده بيفضل.')]) },
-    'add.ai': { steps: [NAV('ai', 'الذكاء الاصطناعي'), S('اضغط «مساعد جديد».', () => one('[data-ai-add]'), { prefer: 'below' }),
-      FORM('اكتب الاسم واختار الصلاحية اللي بتفتحه والبيانات اللي بيقراها واضغط «ضيف المساعد» — والقواعد والسكيلز من «الإعدادات › تعليمات الذكاء الاصطناعي › المساعدين».')] },
-    'edit.ai': { steps: AISET.concat([TAB('مصادر الذكاء'), FILL('اختار الشركة لكل نوع محتوى أو لكل أداة — بيتحفظ على طول، والمربوط بس بيظهر.', () => one('.prov-grid') || top())]) },
-    'delete.ai': { steps: AISET.concat([TAB('المساعدين'), S('اختار المساعد المضاف من الليبلز.', agentAdded, { any: '[data-ag-tab]', hint: 'مساعد مضاف' }),
-      S('اضغط «أرشف».', btn('أرشف'), { lost: 'مساعدين السيستم مابيتأرشفوش — اختار مساعد مضاف.' }), FORM('أكّد الأرشفة — شاتاته بتفضل، و«رجّعه» من نفس المكان.')]) },
+    'add.ai': { title: 'إزاي أضيف مساعد ذكاء اصطناعي', steps: [NAV('ai', 'الذكاء الاصطناعي'), S('اضغط «مساعد جديد».', () => one('[data-ai-add]'), { prefer: 'below' }),
+      FORM('اكتب الاسم واختار الصلاحية اللي بتفتحه والبيانات اللي بيقراها واضغط «ضيف المساعد» — وقواعده وسكيلزه بعد كده من الإعدادات.')] },
+    'edit.ai': { title: 'إزاي أغيّر مصادر الذكاء (الشركة لكل نوع محتوى)', done: 'كده شفت مصادر الذكاء كلها ✓ — وكل تغيير فيها بيتحفظ على طول.', steps: AISET.concat([TAB('مصادر الذكاء'),
+      CARD('مصادر الذكاء', 'شركة لكل نوع محتوى، وتبديل لكل أداة — المربوط بس بيظهر، وبيتحفظ على طول.'),
+      CARD('سقف كريدت الفيديو الشهري', 'أقصى كريدت في الشهر لكل أداة فيديو بالكريدت.'),
+      CARD('البيانات والمخ الخارجي', 'أنواع البيانات اللي ممكن تتبعت لمخ خارجي — واللي عمره ما يتبعت.'),
+      CARD('أنهي موديل لأنهي أمر', 'مستوى الموديل لكل أمر: ضعيف · متوسط · قوي.')]) },
+    'set.aiRules': { title: 'إزاي أعدّل تعليمات الصور والفيديو والمحتوى', done: 'كده شفت تعليمات الصور ✓ — وتابَي الفيديو والمحتوى بنفس الطريقة.', steps: AISET.concat([TAB('الصور'),
+      CARD('قواعد اللقطات', 'قاعدة لكل لقطة من لقطات صور المنتجات.'), CARD('الستايل العام', 'المقاس والصيغة وباترن البراند والحاجات الممنوعة في الصور.'),
+      LOOK('لما تخلص اضغط «احفظ التعليمات» — و«رجّع للافتراضي» بيرجّع الأصل.', inSet('button', 'احفظ التعليمات'), { prefer: 'below' })]) },
+    'set.agent': { title: 'إزاي أعدّل مساعد (بياناته، صلاحيته، مخه، محادثاته)', done: 'كده شفت إعدادات المساعد كلها ✓', steps: AISET.concat([TAB('المساعدين'),
+      LOOK('اختار المساعد من الليبلز دي — كل مساعد بإعداداته.', () => { const t = one('#pg-settings [data-ag-tab]'); return t ? t.parentElement : null; }, { hint: 'اضغط على المساعد اللي عايزه — وبعدين «التالي»', prefer: 'below' }),
+      LOOK('«تعديل» بيفتح بيانات المساعد: اسمه ورسالة تعريفه وتعليماته.', inSet('[data-ag-edit]')),
+      CARD('صلاحية الطلبات الذكية', 'مين يشتغل مع المساعد — الأدوار ومستوياتها (مدير · موظف · مشاهد).'),
+      CARD('المخ الخارجي', 'الشركة اللي بترد لما السيستم مايعرفش الإجابة.'), CARD('مدة تخزين المحادثات', 'المحادثات بتتمسح لوحدها بعد المدة دي.'),
+      CARD('القواعد', 'قواعد المساعد — «قاعدة جديدة» بتضيف، و«رجّع الافتراضي» بيرجّع الأصل.'), CARD('السكيلز', 'سكيلز المساعد — من «سكيل جديدة».')]) },
+    'add.kb': { title: 'إزاي أضيف قاعدة أو سكيل لمساعد', steps: AISET.concat([TAB('المساعدين'),
+      LOOK('اختار المساعد من الليبلز دي.', () => { const t = one('#pg-settings [data-ag-tab]'); return t ? t.parentElement : null; }, { hint: 'اضغط على المساعد — وبعدين «التالي»', prefer: 'below' }),
+      S('اضغط «قاعدة جديدة» في كارت «القواعد» — أو «سكيل جديدة» في كارت «السكيلز».', inSet('[data-kb-add="rules"]'), { any: '#pg-settings [data-kb-add]' }),
+      FORM('اكتب القسم والعنوان والنص — هقولك كل خانة — واضغط زرار الحفظ.')]) },
+    'delete.ai': { title: 'إزاي أأرشف مساعد مضاف', steps: AISET.concat([TAB('المساعدين'), S('اختار المساعد المضاف من الليبلز.', agentAdded, { any: '[data-ag-tab]', hint: 'مساعد مضاف' }),
+      S('اضغط «أرشف».', btn('أرشف'), { lost: 'مساعدين السيستم مابيتأرشفوش — اختار مساعد مضاف.' }), FORM('أكّد الأرشفة — شاتاته بتفضل، وتقدر ترجّعه من نفس المكان.')]) },
     'add.quick': { steps: [QUICK, S('اختار «+ ضيف الصفحة دي».', item('ضيف الصفحة دي')), FORM('سمّيه واختار مين يشوفه واضغط «ضيف».')] },
     'edit.quick': { steps: QMANAGE.concat([S('اختار «تعديل».', item('تعديل')), FORM('عدّل الاسم أو اللينك أو الظهور واضغط «احفظ».', { only: 'button' })]) },
     'delete.quick': { steps: QMANAGE.concat([S('اختار «امسح».', item('امسح')), FORM('أكّد — الإجراء بيتشال من القايمة والصفحة نفسها مش هتتأثر.')]) },
-    'add.setting': { done: 'اتحفظت ✓ — وقواعد العربون من «إعدادات المبتكرين» والأوراق من «الأوراق الرسمية» بنفس الطريقة.', steps: HRSET.concat([S('اضغط «+ عطلة» — أو «+ نوع إجازة» / «+ وقت عمل مخصص».', () => one('[data-hs-holiday]'), { any: '[data-hs-holiday], [data-hs-leave], [data-hs-sched-add]' }),
+    // phase 5 (Safwat 1 Dec — «بيشرح الإعدادات كلها … بنفس تقسيم صفحة الإعدادات»): every section of the settings page, its cards as
+    // the screen names them; the three general ones («أضيف في الإعدادات» · «أعدّل إعداد» · «أمسح من الإعدادات») are their sections' now
+    'set.general': { title: 'إزاي أعدّل الإعدادات العامة (بيانات الشركة، اللغة والمنطقة، العرض)', done: 'اتحفظ ✓', steps: GENSET.concat([
+      CARD('بيانات الشركة', 'اللوجو و«اسم الشركة» و«إيميل التواصل» والعنوان والبيانات الرسمية — بتظهر في الفواتير وكشوف الحساب.'),
+      CARD('اللغة والمنطقة', '«تنسيق الوقت» و«تنسيق التاريخ في الجداول» و«بداية الأسبوع» — والمنطقة الزمنية واللغة والعملة ثابتين.'),
+      CARD('تفضيلات العرض', 'صور المنتجات في الأوردرات، وتذكّر آخر فلاتر، وإخفاء أرقام هواتف العملاء في القوائم.'), setSave()]) },
+    'edit.teammate': { title: 'إزاي أعدّل عضو في الفريق (دوره، مستواه، صلاحياته)', done: 'تمام ✓ — كل اختيار في القايمة بيفتح بوب أبه.', steps: MEMBERS.concat([
+      CARD('الأعضاء', 'كل عضو في صف: «الدور» و«المستوى» بيتغيّروا من القايمتين اللي في صفه، و«أدوار إضافية» للأدوار الزيادة.'),
+      S('اضغط «⋮» على صف العضو.', () => one(SET_ROW), { any: SET_ROW, hint: 'أي عضو — المالك مالوش «⋮»' }),
+      S('اختار اللي عايزه: «صلاحيات مخصصة» · «قنوات خدمة العملاء» · «تنبيهات مخصصة» · «فتح الملف».', () => one('.menu, [role="menu"]'), { end: true, hint: 'اختار من القايمة — أنا مش هضغط حاجة بدالك' })]) },
+    'set.hr': { title: 'إزاي أعدّل إعدادات الموارد البشرية (أيام العمل، الأوفر تايم، يوم الصرف، الإجازات)', done: 'اتحفظ ✓', steps: HRSET.concat([
+      CARD('مديري الأدوار', 'مدير كل دور — هو المدير المباشر لأعضائه، وبيتحفظ على طول.'),
+      CARD('أيام وساعات العمل', '«أيام الشغل» و«ساعات العمل الرسمية — من» وسعر اليوم — عليهم بيتحسب الحضور والأوفر تايم.'),
+      CARD('أوقات عمل مخصصة', 'وقت مختلف لدور أو لموظف بعينه — من «+ وقت عمل مخصص».'),
+      CARD('الانصراف الناقص', 'يتقفل لوحده لو العضو نسي يسجّل انصرافه.'),
+      CARD('الأوفر تايم', 'احتسابه، وتأكيد التواجد فيه، و«مين بيأكد الأوفر تايم».'),
+      CARD('المرتبات', '«يوم الصرف» — تحويل المرتب قبله بيطلب سبب.'),
+      CARD('قواعد التقييم والبونص', 'بنود التقييم وأوزانها لكل دور، وكل نقطة في التقييم بكام % من البونص.'),
+      CARD('الإجازات', 'أنواع الإجازات — من «+ نوع إجازة» — و«رصيد الإجازات الباقي آخر السنة».'),
+      CARD('العطلات الرسمية', 'عطلات السنة — من «+ عطلة».'), setSave()]) },
+    'add.holiday': { title: 'إزاي أضيف عطلة رسمية', done: 'العطلة اتحفظت ✓', steps: HRSET.concat([S('اضغط «+ عطلة» في كارت «العطلات الرسمية».', inSet('[data-hs-holiday]')),
       FORM('اكتب الاسم والتاريخ واضغط «إضافة».'), setSave()]) },
-    'edit.setting': { done: 'اتحفظ ✓ — والأقسام التانية بنفس الطريقة: تغيّر وتحفظ.', steps: INVSET.concat([S('غيّر الإعداد اللي عايزه — مثلًا مفتاح «السحب التلقائي».', () => one('[data-inv-settings] [role="switch"]'), { any: '[data-inv-settings] [role="switch"], [data-inv-settings] input' }),
-      setSave()]) },
-    'delete.setting': { done: 'اتمسحت القاعدة ✓ — و«امسح كل حاجة» من «البيانات › منطقة الخطر».', steps: MKSET.concat([depRow, S('اختار «حذف».', item('حذف')), FORM('أكّد — الأوردرات اللي فوق المبلغ ده هتمشي على القاعدة اللي قبلها.'), setSave()]) },
+    'add.leave': { title: 'إزاي أضيف نوع إجازة', done: 'نوع الإجازة اتحفظ ✓', steps: HRSET.concat([S('اضغط «+ نوع إجازة» في كارت «الإجازات».', inSet('[data-hs-leave]')),
+      FORM('اكتب اسم النوع وأيامه — هقولك كل خانة — واضغط زرار الإضافة.'), setSave()]) },
+    'add.schedule': { title: 'إزاي أضيف وقت عمل مخصص', done: 'وقت العمل اتحفظ ✓', steps: HRSET.concat([S('اضغط «+ وقت عمل مخصص» في كارت «أوقات عمل مخصصة».', inSet('[data-hs-sched-add]')),
+      FORM('اختار الدور أو الموظف والأيام والساعات — هقولك كل خانة — واضغط زرار الحفظ.'), setSave()]) },
+    'add.doc': { title: 'إزاي أرفع ورقة رسمية', done: 'الورقة اترفعت ✓', steps: DOCSET.concat([
+      CARD('الأوراق الرسمية', 'السجل التجاري والبطاقة الضريبية والعقود — كل ورقة بتاريخ انتهائها، وتعديلها أو حذفها من الـ ⋮ على صفها.'),
+      S('اضغط «رفع ورقة».', inSet('[data-doc-add]')), FORM('اختار النوع واكتب الاسم وارفع الملف — هقولك كل خانة — واضغط زرار الحفظ.')]) },
+    'set.brand': { title: 'إزاي أعدّل الهوية البصرية (اللوجو، الألوان، الخطوط)', done: 'اتحفظ ✓', steps: BRANDSET.concat([
+      CARD('اللوجو', 'اللوجو الملوّن والمعكوس والعلامة — بيتغيّروا في السيستم كله.'),
+      CARD('شاشة التحميل (Preloader)', 'دودة اللوجو وسرعتها — أو صورة من عندك.'),
+      CARD('أيقونة المتصفح (Favicon)', 'الأيقونة اللي بتظهر في تاب المتصفح.'),
+      CARD('الألوان الأساسية', 'ألوان البراند — كل لون بيتغيّر من خانته، وكارت «معاينة» فوق بيوريك النتيجة.'),
+      CARD('الخطوط', '«خط الكلام» و«خط العناوين» — أو ارفع خط من عندك.'), setSave()]) },
+    'set.makers': { title: 'إزاي أعدّل إعدادات المبتكرين (قواعد التأخير، الإيقاف، الافتراضيات)', done: 'اتحفظ ✓', steps: MKSET.concat([
+      CARD('قواعد التأخير', '«نقطة بداية حساب الأيام» و«مدة التصنيع الافتراضية».'),
+      CARD('قواعد تأخير الأوردر الرئيسي', 'قبل نهاية أطول مدة تصنيع بكام يوم يبقى قابل للتأخير، و«الحالات اللي بتوقف العدّاد».'),
+      CARD('قواعد تأخير الأوردر الفرعي', 'نفس القاعدة على مدة تصنيع كل أوردر فرعي.'),
+      CARD('التنشيط وإيقاف التنشيط', 'اقتراحات الإيقاف، و«أثر الإيقاف على الأوردرات المفتوحة» و«أثر الإيقاف على الموقع».'),
+      CARD('الافتراضيات عند إضافة مبتكر جديد', 'النسبة وحالة المبتكر الجديد ومدة العقد والتنبيه قبل انتهائه.'),
+      CARD('الخصم الوهمي الافتراضي', 'شرايح السعر قبل الخصم.'),
+      CARD('سياسة العربون', 'قواعد العربون بالمبلغ — من «إضافة قاعدة».'),
+      CARD('بيانات الدخول والحساب البنكي', 'باسورد البوابة والحساب البنكي عند إضافة مبتكر.'), setSave()]) },
+    'add.deposit': { title: 'إزاي أضيف قاعدة عربون', done: 'القاعدة اتحفظت ✓', steps: MKSET.concat([S('اضغط «إضافة قاعدة» في كارت «سياسة العربون».', inSet('[data-dep-add]')),
+      FORM('اكتب المبلغ والعربون — هقولك كل خانة — واضغط زرار الحفظ.'), setSave()]) },
+    'delete.deposit': { title: 'إزاي أمسح قاعدة عربون', done: 'اتمسحت القاعدة ✓', steps: MKSET.concat([depRow, S('اختار «حذف».', item('حذف')), FORM('أكّد — الأوردرات اللي فوق المبلغ ده هتمشي على القاعدة اللي قبلها.'), setSave()]) },
+    'set.inventory': { title: 'إزاي أعدّل إعدادات المخزن (السحب التلقائي، التنبيهات، المرتجع)', done: 'اتحفظ ✓', steps: INVSET.concat([
+      CARD('الأماكن', 'الأماكن التلاتة الثابتة: تجميع · مرتجعات · تصوير.'),
+      CARD('السحب من المخزن', 'مفتاح «السحب التلقائي» — الأوردر الجديد بياخد من المخزن لوحده.'),
+      CARD('التنبيهات', 'بعد كام يوم ينبّه على تأخير التجميع وقطعة التصوير والمرتجع.'),
+      CARD('المرتجع', '«المرتجع السليم بعد الفحص (الافتراضي)».'), setSave()]) },
+    'set.quiet': { title: 'إزاي أظبط ساعات الهدوء (الإيميل والواتساب)', done: 'ساعات الهدوء اتحفظت ✓', steps: NOTIF.concat([
+      S('اضغط «تعديل» جنب ساعات الهدوء — الجرس بيفضل شغّال، والإيميل والواتساب بيستنوا لآخرها.', inSet('[data-nr-quiet-edit]')),
+      FORM('اختار من الساعة كام لكام — هقولك كل خانة — واضغط زرار الحفظ.')]) },
+    'set.payments': { title: 'إزاي أعدّل إعدادات الحسابات والدفع (الحسابات، التحويل، كشف الحساب)', done: 'اتحفظ ✓', steps: PAYSET.concat([
+      CARD('حسابات الشركة', 'الحسابات اللي الفلوس بتتحرك منها — من «+ حساب».'),
+      CARD('تحويل مستحقات المبتكرين', '«يُحوَّل بعد حالة» و«الحد الأدنى للتحويل» و«دورية التحويل — أيام في الشهر» وطريقة التحويل.'),
+      CARD('الفاتورة وكشف الحساب', 'لغة الفاتورة واللي بيظهر في كشف الحساب — و«معاينة» بتوريك شكله.'), setSave()]) },
+    'set.security': { title: 'إزاي أعدّل إعدادات الأمان (التحقق بخطوتين، الجلسات، قفل الدخول)', done: 'اتحفظ ✓', steps: SECSET.concat([
+      CARD('حسابي', 'كلمة السر والتحقق بخطوتين بتوعك — من «افتح ملفي».'),
+      CARD('الجلسات النشطة', 'الأجهزة اللي داخلة بحسابك — و«خروج من كل الأجهزة الأخرى».'),
+      CARD('سياسات الشركة (أدمن)', '«إلزام التحقق بخطوتين لكل الأعضاء» و«انتهاء الجلسة بعد عدم النشاط» و«قفل الدخول بعد» و«مدة القفل (دقايق)».'), setSave()]) },
+    'set.activity': { title: 'إزاي أشوف سجل النشاط', done: 'كده شفت سجل النشاط ✓', steps: ACTSET.concat([
+      CARD('سجل النشاط', 'مين عمل إيه وإمتى — الفترة من فوق الجدول، و«بحث» فيه، و«الملفات» فوق للتصدير.'),
+      CARD('إعدادات السجل', '«تسجيل عمليات العرض للبيانات الحساسة» و«تنبيه عند تغيير صلاحيات أو أدوار».'), setSave()]) },
+    'set.data': { title: 'إزاي أصدّر أو أستورد بيانات', done: 'كده شفت التصدير والاستيراد ✓', steps: DATASET.concat([TAB('تصدير'),
+      CARD('تصدير البيانات', 'علّم المجموعات اللي عايزها واضغط «تصدير» — ملف Excel بأعمدتها.'), TAB('استيراد'),
+      CARD('استيراد البيانات', 'اختار المجموعة و«نزّل القالب»، املاه، وبعدين «ابدأ الاستيراد» — الصف اللي بـ ID بيتعدّل، واللي من غيره بيتضاف.'), TAB('النسخة الكاملة'),
+      CARD('نسخة كاملة من البيانات', '«تصدير نسخة كاملة» — ملف واحد بشيت لكل مجموعة.')]) },
+    'wipe.data': { title: 'إزاي أمسح بيانات السيستم (منطقة الخطر)', done: 'كده عرفت مكانها ✓ — المسح نفسه قرارك إنت.', steps: DATASET.concat([TAB('منطقة الخطر'),
+      CARD('امسح كل حاجة', 'بيمسح بيانات السيستم كلها ومابترجعش: بتكتب الجملة وبعدها «احذف» — وخد نسخة الأول من «صدّر البيانات قبل الحذف».', { hint: 'أنا مش هضغط حاجة — والقرار قرارك' }),
+      CARD('أو امسح أقسام بعينها', 'علّم الأقسام اللي عايز تمسحها واضغط «راجع اللي هيتمسح».', { hint: 'أنا مش هضغط حاجة — والقرار قرارك' })]) },
     'report': { title: 'إزاي أطلع تقرير', steps: [NAV('reports', 'التقارير'), S('اختار التاب اللي عايزه (الأوردرات · المبتكرين · الحسابات …).', () => one('main [role="tablist"]')),
       S('اختار الفترة من فوق — هذا الشهر · الشهر اللي فات · فترة من الكاليندر.', () => one('main [data-rp-btn], main .rp-btn, main [aria-haspopup="dialog"]'), { lost: 'زرار الفترة فوق التقرير — لو مش ظاهر استنى التقرير يحمّل.' }),
       FILL('اختار الفترة واضغط «تطبيق» — والجداول فيها «بحث» و«فلتر» و«مشاركة / تحميل».', () => top() || one('main'), { hint: 'وتقدر تقول للمساعد «تقرير …» ويجهزهولك' })] } };
+  // phase 5: the settings' suggestions as the settings page splits them — its tabs, its cards, the same names in the same order
+  // (tests/e2e/dec1-phase5.spec.mjs reads the page and compares)
+  const SETTINGS = [
+    ['الشركة والفريق', [['general', 'عام', ['set.general']], ['team', 'الفريق والصلاحيات', ['add.role', 'edit.role', 'delete.role', 'edit.teammate']],
+      ['hr', 'الموارد البشرية', ['set.hr', 'add.holiday', 'add.leave', 'add.schedule']], ['docs', 'الأوراق الرسمية', ['add.doc']], ['brand', 'الهوية البصرية', ['set.brand']]]],
+    ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration']],
+      ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
+    ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
+      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']]]],
+    ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
+  const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
+  // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
+  const SUB_OF = { 'add.role': 'roles', 'edit.role': 'roles', 'delete.role': 'roles', 'edit.teammate': 'members', 'edit.ai': 'prov', 'set.aiRules': 'img', 'set.agent': 'agents', 'add.kb': 'agents', 'delete.ai': 'agents',
+    'set.data': 'export', 'wipe.data': 'danger' };
+  const isAdmin = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return !!me && me.role_id === 'admin' && me.status !== 'inactive'; };
+  // who may do a tour: the settings are the admin's; the quick actions every member's (his own, his role's) — anything else, the page's own rights
+  const needOf = (id) => (SEC_OF[id] && SEC_OF[id].sec !== 'quick' ? 'admin' : '');
+  const may = (id) => needOf(id) !== 'admin' || isAdmin();
+  const settingsMap = () => SETTINGS.map(([group, L]) => ({ group, sections: L.map(([id, name, tours]) => ({ id, name, tours: tours.slice() })) }));
+  // the place of a settings tour: its section (and the section's tab), and the first thing the tour rings there
+  const QUICK_PLACE = { 'add.quick': () => one('#pg-settings [data-qa-new]'), 'edit.quick': () => one('#pg-settings [data-qa-more]') || secCard('الإجراءات السريعة'), 'delete.quick': () => one('#pg-settings [data-qa-more]') || secCard('الإجراءات السريعة') };
+  function placeOf(id) {
+    const P = SEC_OF[id]; const T = TOURS[id]; if (!P || !T) return null;
+    if (P.sec === 'quick' && !isAdmin()) return { sec: '', sub: '', label: 'إجراءات سريعة', find: () => one('[data-quick]') }; // a member's: the header's own button
+    const find = QUICK_PLACE[id] || (() => { for (const st of T.steps) { let sk = false; try { sk = !!(st.skip && st.skip()); } catch (e) { sk = false; } if (sk) continue; if (st.form || st.pick) return null;
+      let x = null; try { x = st.find ? st.find() : null; } catch (e) { x = null; } return x ? x.el || x : null; } return null; });
+    return { sec: P.sec, sub: SUB_OF[id] || '', label: 'الإعدادات › ' + P.name, find };
+  }
+  // the settings' words in a «إزاي…» — a section's tour before the general guides
+  const SET_SAID = [['add.holiday', /عطله|عطلات/], ['add.leave', /(نوع|انواع) (ال)?اجاز/], ['add.schedule', /وقت (ال)?عمل (ال)?مخصص|اوقات (ال)?عمل (ال)?مخصص/],
+    ['add.doc', /(ورقه|اوراق) (ال)?رسمي|سجل تجاري|بطاقه ضريبي/], ['wipe.data', /منطقه (ال)?خطر|امسح كل حاجه|(امسح|مسح|احذف|اصفر|تصفير) (كل )?(ال)?(بيانات|داتا)/],
+    ['set.data', /اصدر|تصدير|استورد|استيراد|نسخه كامله|backup|(قالب|قوالب) (ال)?استيراد/], ['set.activity', /سجل (ال)?نشاط/],
+    ['set.security', /قفل (ال)?دخول|(ال)?تحقق بخطوتين|(ال)?جلسات|انتهاء (ال)?جلسه|اعدادات (ال)?امان|سياسات (ال)?شركه/],
+    ['set.payments', /حسابات (ال)?شركه|دوريه (ال)?تحويل|كشف (ال)?حساب|(ال)?فاتوره|اعدادات (ال)?(حسابات|دفع)|مستحقات (ال)?مبتكرين/],
+    ['set.inventory', /(ال)?سحب (ال)?تلقائي|اعدادات (ال)?مخزن|اماكن (ال)?مخزن/],
+    ['set.makers', /قواعد (ال)?تاخير|مده (ال)?تصنيع|(ال)?خصم (ال)?وهمي|اعدادات (ال)?مبتكرين/],
+    ['set.brand', /(ال)?هويه (ال)?بصريه|(^|\s)(ال)?لوجو(\s|$)|الوان (ال)?(موقع|سيستم|براند)|(^|\s)(ال)?خطوط(\s|$)|favicon|شاشه (ال)?تحميل/],
+    ['set.hr', /يوم (ال)?صرف|ايام (ال)?شغل|ساعات (ال)?عمل|مدير(ي)? (ال)?(دور|ادوار)|قواعد (ال)?تقييم|اعدادات (ال)?موارد/],
+    ['set.general', /بدايه (ال)?اسبوع|(تنسيق|نظام) (ال)?(وقت|تاريخ)|(اسم|بيانات) (ال)?شركه|(ال)?اعدادات (ال)?عامه/], ['set.quiet', /ساعات (ال)?هدوء/],
+    ['edit.teammate', /(دور|مستوي|صلاحيات) (ال)?(عضو|موظف)|صلاحيات مخصصه/],
+    ['add.kb', /(اضيف|ضيف|اضف|اعمل|اكتب) (قاعده|سكيل)|(قاعده|سكيل) (جديده? )?(ل|لل)(ال)?مساعد/],
+    ['set.aiRules', /(تعليمات|قواعد) (ال)?(صور|فيديو|محتوي)|قواعد (ال)?لقطات|اسلوب (ال)?كتابه/],
+    ['set.agent', /(اعدل|عدل|تعديل|اغير|غير) (في )?(ال)?مساعد|صلاحيه (ال)?طلبات|مخ (ال)?مساعد|مده (تخزين )?(ال)?محادثات/],
+    ['edit.ai', /(مصدر|مصادر) (ال)?ذكاء|مزود|موديل/]];
+  const DEL_WORD = /امسح|مسح|احذف|حذف|اشيل|شيل/;
+  function settingSaid(t) {
+    if (/عربون/.test(t) && /قاعد|سياس/.test(t)) return DEL_WORD.test(t) ? 'delete.deposit' : 'add.deposit';
+    const x = SET_SAID.find(([, re]) => re.test(t)); return x ? x[0] : '';
+  }
   // «إزاي…» about several products at once (Safwat 29 Nov — the bulk bar's tours): a group word and the action, before the one-product guides
   const GROUP = /(مجموعه|كذا|كام|عده|اكتر من|جماعي|بالجمله|bulk|كل المنتجات|منتجات كتير|المنتجات المحدده)/;
   const BULKS = [['bulk.draft', /مسوده|draft/], ['bulk.pending', /انتظار المراجعه|pending/], ['bulk.delete', /امسح|مسح|احذف|حذف|delete|مهملات/], ['bulk.publish', /انشر|نشر|publish/],
@@ -319,10 +472,11 @@
     const t = norm(text); if (!t || !HOW.test(' ' + t + ' ')) return '';
     if (GROUP.test(t) && /منتج|product/.test(t)) { const b = BULKS.find(([, re]) => re.test(t)); if (b) return b[0]; }
     const x = EXTRA.find(([, re]) => re.test(t)); if (x) return x[0];
+    const st = settingSaid(t); if (st) return st;
     const H = w.IBHowTo; const g = H && H.detect ? H.detect(text) : ''; return g && TOURS[g] ? g : 'menu';
   }
   const titleOf = (id) => (TOURS[id] && TOURS[id].title) || (w.IBHowTo && w.IBHowTo.GUIDES && w.IBHowTo.GUIDES[id] ? w.IBHowTo.GUIDES[id].title : '');
   const textsOf = (id) => (TOURS[id] ? TOURS[id].steps.map((s) => s.text) : []);
   function get(id) { const T = TOURS[id]; if (!T) return null; return { id, title: titleOf(id) || 'شرح', done: T.done || '', steps: T.steps }; }
-  return { get, ids: () => Object.keys(TOURS), detect, titleOf, textsOf, _norm: norm };
+  return { get, ids: () => Object.keys(TOURS), detect, titleOf, textsOf, settingsMap, needOf, may, placeOf, _norm: norm };
 });

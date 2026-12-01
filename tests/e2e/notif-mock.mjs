@@ -5,7 +5,7 @@
 export function notifState(opts) {
   if (!opts.notifTree) return null;
   const t = opts.notifTree === true ? {} : opts.notifTree;
-  return { sections: (t.sections || []).map((x) => ({ icon: null, ...x })), rules: (t.rules || []).map((x) => ({ sub: null, param: null, days: [], channels: ['bell'], template: null, active: true, sort: 0, ...x })), alerts: t.alerts || [], seq: 1 };
+  return { sections: (t.sections || []).map((x) => ({ icon: null, ...x })), rules: (t.rules || []).map((x) => ({ sub: null, param: null, days: [], channels: ['bell'], template: null, active: true, sort: 0, instant: false, ...x })), alerts: t.alerts || [], seq: 1 };
 }
 const COLS = ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at', 'rule_id', 'section_id', 'hide_at', 'meta']; // 0161 meta (the bell's redesign)
 export function notifRoute(c) {
@@ -56,6 +56,14 @@ export function notifRoute(c) {
     // 0186: the uploaded icon — a data: URI of a PNG / WebP / JPEG, 20 000 characters at most ('' = none)
     if (p.icon_img != null && p.icon_img !== '' && !(String(p.icon_img).length <= 20000 && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(p.icon_img)))) return refuse(400, '22023', 'invalid: rule');
     if (p.icon_img === '') p.icon_img = null;
+    // 0194 (Safwat 1 Dec [#13, #14]): the time 'HH:MM'; the repeat from the list or «كل N دقيقة» from 15 minutes; a fixed-time report
+    // («تقرير», a summary of the day) is never «لحظي»
+    if (p.at != null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(p.at))) return refuse(400, '22023', 'invalid: rule');
+    const rm = /^([1-9]\d{0,4})m$/.exec(String(p.repeat == null ? '24h' : p.repeat));
+    if (p.repeat != null && !['once', '24h', '48h', 'weekly', 'monthly', 'days'].includes(p.repeat) && !(rm && Number(rm[1]) >= 15 && Number(rm[1]) <= 43200)) return refuse(400, '22023', 'invalid: rule');
+    const timed = (x) => !!x && ((x.element === 'daily' && x.type === 'summary' && x.state === 'day') || (x.element === 'accounts' && x.type === 'summary' && x.state === 'day') || (x.element === 'ai' && x.state === 'summary'));
+    const old = p.id ? N.rules.find((x) => x.id === p.id) : null; const next = { ...(old || {}), ...p };
+    if (next.instant === true && (next.mode === 'report' || timed(next) || (Array.isArray(next.conds) ? next.conds : []).some(timed))) return refuse(400, '22023', 'invalid: rule');
     if (p.id) { const r = N.rules.find((x) => x.id === p.id); if (!r) return refuse(404, 'P0002', 'not found'); Object.assign(r, p); tidy(r); return json(200, r.id); }
     const r = { ...p, id: id(), sort: N.rules.filter((x) => x.section_id === p.section_id).length }; N.rules.push(r); return json(200, r.id);
   }

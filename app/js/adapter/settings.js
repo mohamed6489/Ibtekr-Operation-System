@@ -797,8 +797,10 @@
   async function notifTree(force) {
     const cl = c(); if (!cl) return null; if (ntree && !force) return ntree;
     try {
-      const [sc, rl] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img').order('sort', { ascending: true }).limit(1000)]);
+      const [sc, rlN] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
+        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img').order('sort', { ascending: true }).limit(1000)]);
+      // before 0194 (the send time's «لحظي») the rule without it — «في ميعاد» at its time
+      const rl = rlN.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img').order('sort', { ascending: true }).limit(1000) : rlN;
       // before 0186 (the alert's uploaded icon) the rule without it; before 0179 (the alert's own icon) without that; before 0165 (the level
       // the admin picks) without that; before 0162 (several elements, «فردي / تقرير») its own columns only
       const rlI = rl.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon').order('sort', { ascending: true }).limit(1000) : rl;
@@ -806,7 +808,7 @@
       const rl1 = rl0.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds').order('sort', { ascending: true }).limit(1000) : rl0;
       const rl2 = rl1.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort').order('sort', { ascending: true }).limit(1000) : rl1;
       if (sc.error || rl2.error) { ntree = null; return null; }
-      const S = sc.data || []; const Rr = (rl2.data || []).map((r) => Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [] }));
+      const S = sc.data || []; const Rr = (rl2.data || []).map((r) => Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true }));
       ntree = { mains: S.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
         subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })) };
       return ntree;
@@ -826,7 +828,8 @@
     const C = window.IBNotifCatalog; const err = C ? C.ruleError(rule, notifLists()) : null;
     if (err) return Promise.resolve({ ok: false, reason: 'invalid', message: err });
     return nwrite('notif_rule_save', { p: { id: rule.id || null, section_id: rule.section_id, name: String(rule.name).trim(), element: rule.element, type: rule.type, state: rule.state, sub: rule.sub || null,
-      param: rule.param == null || rule.param === '' ? null : Number(rule.param), at: rule.at, repeat: rule.repeat, days: rule.days || [], show: rule.show, hours: Number(rule.hours), roles: rule.roles, channels: rule.channels,
+      // 0194 (Safwat 1 Dec [#13]): «لحظي» or «في ميعاد» at `at` — an instant rule keeps the time it had (a wrong one never reaches the row)
+      param: rule.param == null || rule.param === '' ? null : Number(rule.param), at: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(rule.at || '')) ? rule.at : '09:00', instant: rule.instant === true, repeat: rule.repeat, days: rule.days || [], show: rule.show, hours: Number(rule.hours), roles: rule.roles, channels: rule.channels,
       template: rule.template || null, active: rule.active !== false, mode: rule.mode === 'report' ? 'report' : 'single',
       // the level the admin picked (0165 — Safwat 24 Nov); none = the state's own
       ...(['critical', 'important', 'normal', 'info'].includes(rule.level) ? { level: rule.level } : {}),

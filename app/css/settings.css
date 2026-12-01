@@ -678,6 +678,11 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .nr-ch-st{font-size:12px;font-weight:600;color:var(--color-text-secondary)}
 .nr-ch.on .nr-ch-st{color:var(--color-success-text)}
 .nr-ch .sw-row{padding:0;border:0;flex:none}.nr-ch .sw-row .sw-txt,.nr-ch .sw-row>span:not(.sw){display:none}
+/* the quiet hours under the channels (Safwat 1 Dec [#13]): what they are now and «تعديل» */
+.nr-quiet{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
+.nr-quiet .btn{flex:none}
+.nr-when{align-items:flex-start}
+@media (max-width:767px){.nr-when{align-items:stretch}.nr-quiet{flex-wrap:wrap}}
 .nr-tree{display:flex;flex-direction:column;gap:14px}
 /* the main sections as tabs, one shown at a time (Safwat 24 Nov — «في تابس اسهل من تحت بعضها») */
 .nr-tabs{margin-bottom:-4px}.nr-tabs .tab{white-space:nowrap}

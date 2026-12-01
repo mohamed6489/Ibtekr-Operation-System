@@ -63,6 +63,7 @@ test('the chat flows and the popups the engine fills are their requests', () => 
   for (const id of Object.keys(CF.FLOWS)) {
     const it = S.ofFlow(id);
     if (id === 'request') { assert.equal(it, null); continue; }
+    if (CF.FLOWS[id].read) { assert.equal(it, null, id + ' is a read, not a request (its own gate: the ops assistant\'s — 2026-12-01-price-scan.md)'); continue; }
     assert.ok(it && S.ownersOf(it).length, id);
   }
   assert.deepEqual(S.ownersOf(S.ofFlow('post')), ['designer', 'buyer', 'content']);

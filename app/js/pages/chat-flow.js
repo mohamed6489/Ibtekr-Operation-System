@@ -300,6 +300,15 @@
         // Safwat 30 Nov («عايز يبقي فيه حاجة اقدر ارجع او اعدل عشان اعدل الايرور ده»): the products page's own refusal before its popup
         check: (w, L, v) => { const e = L.productWhy ? L.productWhy(w, itemsOf(v.product)) : ''; return e ? e + ' — دوس «غيّر» جنب «المنتجات» عشان تعدّلهم، أو اختار تعديل تاني.' : ''; } }],
       open: (v) => ({ productEdit: { product: v.product, what: v.product && v.product.sheet ? 'sheet' : v.what } }) },
+    // «أسعار المنافسين» (2026-12-01-price-scan.md — Safwat 28 Nov: «لو اديته منتجات يدوّر على تسعيرها … بجوجل لينس و يحطهم في شيت»): the
+    // ops assistant's read — the products picked as in «تعديل منتج» (no sheet, 10 at most), then the search itself by the member's
+    // press. Not an add / edit / delete: nothing is written, and its end is the answer in the chat (IBPriceScan), not a popup
+    priceScan: { title: 'أسعار المنافسين (جوجل لينس)', popup: 'شيت الأسعار', btn: 'دوّر على الأسعار', btnAgain: 'دوّر تاني', icon: 'search', read: true,
+      intro: 'تمام — اختار المنتجات، وأدوّر على صورة كل واحد بجوجل لينس وأجيبلك أسعار المنافسين في شيت.',
+      endText: 'تمام كده. هدوّر على صورة كل منتج بجوجل لينس — كل منتج بحث من باقة SerpApi، واللي اتدوّر عليه قريب بييجي من المتخزّن.',
+      openedText: 'بدوّر على الأسعار… ثواني والنتيجة تنزل في الشات.',
+      steps: [{ key: 'product', label: 'المنتجات', q: 'أنهي منتجات أدوّر على أسعارها عند المنافسين؟ اكتب الاسم أو الـ SKU — لحد 10 منتجات', kind: 'products', max: 10, sheet: false }],
+      open: (v) => ({ priceScan: { items: itemsOf(v.product) } }) },
     // part 2b (28 Nov — «كمل الباقي»): a maker's data, part by part
     makerEdit: { title: 'تعديل بيانات مبتكر', popup: '«تعديل» في ملف المبتكر', btn: 'افتح التعديل', icon: 'users', steps: [
       { key: 'vendor', label: 'المبتكر', q: 'أنهي مبتكر؟', kind: 'maker' },
@@ -1028,7 +1037,8 @@
     const picked = st.picked || (st.picked = []); const has = (p) => picked.some((x) => String(x.id) === String(p.id));
     // the one product a search means: the SKU said exactly, else its only match
     const oneOf = (t, L0) => { if (!Array.isArray(L0)) return null; const exact = L0.filter((p) => String(p.sku || '').toLowerCase() === t.toLowerCase()); return exact.length === 1 ? exact[0] : L0.length === 1 ? L0[0] : null; };
-    const take = (p) => { if (!has(p)) picked.push(Object.assign({}, p, { sku: p.sku || '' })); st.q = ''; st.draft = ''; st.fk = ''; };
+    const full = () => !!s.max && picked.length >= s.max; // a step with a cap (the prices' search: every product is a search of the plan)
+    const take = (p) => { if (!has(p) && !full()) picked.push(Object.assign({}, p, { sku: p.sku || '' })); st.q = ''; st.draft = ''; st.fk = ''; };
     let q = st.q || ''; let found = q ? (L.products ? L.products(q) : []) : [];
     // Enter while the products still load: added when they land, when it is one product (else its matches to pick from)
     if (st.pendAdd && found !== null) { const one = oneOf(st.pendAdd, found); st.pendAdd = ''; if (one) { take(one); q = ''; found = []; } }
@@ -1053,9 +1063,10 @@
           thumb(h, p.img), h('span', { class: 'cf-pname' }, h('b', null, p.name), p.sku ? h('small', { dir: 'ltr' }, p.sku) : null))));
     const next = U.Button({ size: 'sm', type: 'primary', label: picked.length > 1 ? 'التالي (' + picked.length + ' منتجات)' : 'التالي', disabled: !picked.length, attrs: { 'data-cf-next': s.key },
       onClick: () => { answer(st, s.key, { items: picked.slice() }); st.picked = null; redraw(); } });
-    const sheetBtn = U.Button({ size: 'sm', icon: 'upload', label: st.sheetOpen ? 'رجوع للبحث' : 'أو ارفع شيت', attrs: { 'data-cf-sheet': '' }, onClick: () => { st.sheetOpen = !st.sheetOpen; st.sheetErr = ''; redraw(); } });
-    return h('div', null, Q, cards, st.sheetOpen ? sheetPanel(st, s, L, redraw, h, U) : [h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search })), res],
-      err, h('div', { class: 'cf-row cf-acts' }, st.sheetOpen ? null : next, sheetBtn));
+    const sheetBtn = s.sheet === false ? null : U.Button({ size: 'sm', icon: 'upload', label: st.sheetOpen ? 'رجوع للبحث' : 'أو ارفع شيت', attrs: { 'data-cf-sheet': '' }, onClick: () => { st.sheetOpen = !st.sheetOpen; st.sheetErr = ''; redraw(); } });
+    const capped = full() ? h('p', { class: 'help', 'data-cf-max': String(s.max) }, 'دول ' + s.max + ' منتجات — أقصى عدد في المرة. شيل واحد بـ × لو عايز تبدّله.') : null;
+    return h('div', null, Q, cards, capped, st.sheetOpen && s.sheet !== false ? sheetPanel(st, s, L, redraw, h, U) : [h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search })), res],
+      err, h('div', { class: 'cf-row cf-acts' }, st.sheetOpen && s.sheet !== false ? null : next, sheetBtn));
   }
   // the sheet: its kind first (the template follows it), «نزّل القالب», then the file — checked against the template and its rows matched
   function sheetPanel(st, s, L, redraw, h, U) {
@@ -1089,10 +1100,10 @@
     const popup = (def.popupOf ? def.popupOf(st.values) : '') || def.popup; // what this pick opens (the settings: each action its own popup)
     const press = () => { const spec = openSpec(st); if (!spec) return; const e = o.open ? o.open(spec) : 'invalid'; if (e) { st.err = e; redraw(); return; } st.phase = 'opened'; st.err = ''; redraw(); };
     return h('div', { class: 'cf-end' },
-      h('p', { class: 'help' }, opened ? 'فتحتلك ' + popup + ' — كمّل منه ودوس الزرار فيه، ولو عايز تغيّر حاجة دوس «غيّر» جنبها فوق.' : 'تمام كده. هفتحلك ' + popup + ' متملّي باللي قلته — مفيش حاجة بتتسجّل لحد ما تدوس الزرار فيه.'),
+      h('p', { class: 'help' }, opened ? def.openedText || 'فتحتلك ' + popup + ' — كمّل منه ودوس الزرار فيه، ولو عايز تغيّر حاجة دوس «غيّر» جنبها فوق.' : def.endText || 'تمام كده. هفتحلك ' + popup + ' متملّي باللي قلته — مفيش حاجة بتتسجّل لحد ما تدوس الزرار فيه.'),
       st.err ? U.InlineNote({ kind: 'error', children: st.err }) : null,
-      st.err ? h('p', { class: 'help', 'data-cf-fix': '' }, 'دوس «غيّر» جنب أي إجابة فوق عشان تعدّلها وبعدين افتحه تاني.') : null,
-      U.Button({ size: 'sm', type: opened ? 'default' : 'primary', icon: 'external', label: opened ? 'افتحه تاني' : def.btn, attrs: { 'data-cf-open': st.id }, onClick: press }));
+      st.err ? h('p', { class: 'help', 'data-cf-fix': '' }, def.read ? 'دوس «غيّر» جنب «المنتجات» عشان تعدّلهم وبعدين دوّر تاني.' : 'دوس «غيّر» جنب أي إجابة فوق عشان تعدّلها وبعدين افتحه تاني.') : null,
+      U.Button({ size: 'sm', type: opened ? 'default' : 'primary', icon: def.read ? 'search' : 'external', label: opened ? def.btnAgain || 'افتحه تاني' : def.btn, attrs: { 'data-cf-open': st.id }, onClick: press }));
   }
 
   return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, LIST_GROUPS, LIST_ADDS, LIST_DELS, SET_SAID: SET_SAID.map(([a, b]) => [a, b]), norm, detect, create, current, answer, skip, back, shown, openSpec, card, makerHit });

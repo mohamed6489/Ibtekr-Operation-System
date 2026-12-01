@@ -2355,7 +2355,17 @@ img.ib-worm.ib-ldr-img.spin{animation:ib-ldr-spin var(--ldr-speed,1.7s) linear i
 .tk-st-dot{width:10px;height:10px;border-radius:50%;border:2px solid;flex:none}
 .tk-st-l{flex:1;text-align:start}
 .tk-st-hint{font-size:11px;color:var(--color-text-secondary)}
-.tk-people{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+/* the row «في الطلب» in a request's drawer — that element only ([data-tk-people]): the overview's card «مين عنده شغل» carries the same
+   class name, and as a wrapping flex row its green head and its rows sat short at the card's side (Safwat 1 Dec) */
+.tk-people[data-tk-people]{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+/* the card «مين عنده شغل» in a narrow column (three cards a row under 1680px): its value is a sentence («N مفتوح لدوره · M حلّه الشهر
+   ده») and was cut at the card's edge — the name and the value on a line, the bar under them (the tablet's bar row, Figma 291:394) */
+@media (min-width:1024px) and (max-width:1679px){
+  section.tk-people .bar-row{flex-wrap:wrap;gap:4px 8px}
+  section.tk-people .bar-row-label{flex:1 1 auto;white-space:nowrap}
+  section.tk-people .bar-row-val{order:1;flex:0 0 auto;min-width:0;max-width:100%;margin-inline-start:auto;text-align:left;white-space:nowrap}
+  section.tk-people .bar-row .bar{order:2;flex:1 1 100%;min-width:0}
+}
 .tk-people-l{display:inline-flex;align-items:center;gap:4px;color:var(--color-text-secondary)}
 .tk-person{display:inline-flex;align-items:center;gap:6px;background:var(--color-bg-container);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
 .tk-person .avatar{width:22px;height:22px;font-size:11px}

@@ -2664,6 +2664,8 @@
     '@favicon': ['brand', 'أيقونة المتصفح بتترفع من «الهوية البصرية»'], '@fontUp': ['brand', 'الخط بيترفع من «الهوية البصرية › الخطوط» — ملف من جهازك'],
     '@evalRules': ['hr', 'قواعد التقييم والبونص في «الموارد البشرية» — البنود وأوزانها لكل دور، وبتتحفظ بـ «حفظ» الصفحة'], '@sessions': ['security', 'الجلسات النشطة واحدة واحدة في «الأمان»'] };
   function openSection(sec, sub) { if (!SECTIONS.some((q) => q[0] === sec)) return; st.sec = sec; st.integ = null; if (sec === 'data' && sub) st.dtab = sub;
+    // 1 Dec phase 5 (the teacher's «افتح المكان في الإعدادات»): the section's own tab too — the team's, the platforms', the AI's, a list
+    if (sub && sec === 'team') st.teamSub = sub; if (sub && sec === 'integrations') st.itab = sub; if (sub && sec === 'ai') st.aiTab = sub; if (sub && sec === 'lists') st.list = sub;
     if (window.IBPages.current === 'settings') { try { history.replaceState(null, '', '#settings-' + sec); } catch (e) { /* */ } R(); window.scrollTo(0, 0); } else location.hash = '#settings-' + sec; }
   function wipeOpen() { const m = U.Modal({ title: 'امسح كل حاجة', body: [U.InlineNote({ kind: 'error', children: 'دي «منطقة الخطر»: بيانات السيستم كلها بتتمسح ومابترجعش — بنفس خطوات الصفحة (الجملة وبعدها الأقسام).' }), wipeAllCard()] }); m.el.setAttribute('data-wipe-modal', ''); return ''; }
   // the chat's last step (decision 14): the setting's popup, the page's own popup or confirmation, or { page } for a link (marketing.js)

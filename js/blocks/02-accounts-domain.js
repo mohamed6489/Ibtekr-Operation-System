@@ -373,29 +373,42 @@
   // makers: [{ id, name, rate }] (rate null = not visible → «—»); balances: [{ vendorId, balance }] (Dokan, read-only);
   // sales: accounts_sales rows [{ vendorId, group, orders, sales, share, isTotal }]. The maker's balance starts at Dokan's; the
   // deposits / transport / other moves are applied by deriveVendors / deductTransport like the prototype. Opening balances: 0.
-  const SALES_GROUPS = Object.freeze([['completed', 'مكتملة'], ['in_progress', 'تحت التنفيذ'], ['cancelled', 'مرتجع / ملغي']]);
+  // 0193 (Safwat 1 Dec [#9, #10] — docs/superpowers/plans/2026-12-01-dec1-requests.md phase 2): the groups each on its own, in the
+  // order the table shows them. completed / refunded / cancelled / failed = the orders that MOVED to that status inside the period;
+  // in_progress / on_hold (SALES_NOW) = the state NOW whatever the period — never part of «إجمالي الفترة»; `placed` = every order
+  // placed inside the period (its own row, beside the groups). A group's slot on a maker: SALES_SLOT.
+  const SALES_GROUPS = Object.freeze([['completed', 'مكتملة'], ['in_progress', 'تحت التنفيذ'], ['on_hold', 'معلق'], ['refunded', 'مرتجع'], ['cancelled', 'ملغي'], ['failed', 'فشل']]);
+  const SALES_NOW = Object.freeze(['in_progress', 'on_hold']);
+  const SALES_SLOT = Object.freeze({ completed: 'c', in_progress: 'p', on_hold: 'o', refunded: 'r', cancelled: 'x', failed: 'f' });
+  const SALES_PERIOD = Object.freeze(SALES_GROUPS.map(([g]) => g).filter((g) => !SALES_NOW.includes(g))); // «إجمالي الفترة»
+  const NOW_MARK = ' (دلوقتي)';
+  const TOTAL_LABEL = 'إجمالي الفترة';
   const pctOf = (share, sales) => (sales > 0 ? (Math.round((share / sales) * 1000) / 10).toFixed(1) + '%' : '0.0%');
   function liveSeed({ makers = [], balances = [], sales = [] } = {}) {
     const bal = new Map(balances.map((b) => [b.vendorId, b]));
-    const slot = { completed: 'c', in_progress: 'p', cancelled: 'x' };
+    const slot = SALES_SLOT; const zero = () => Object.fromEntries(Object.values(slot).map((k) => [k, [0, 0, 0]]));
     const vendors = makers.map((m) => {
       const b = bal.get(m.id); const n = b && b.balance != null && isFinite(Number(b.balance)) ? round2(Number(b.balance)) : null;
-      return { id: m.id, name: m.name, pct: m.rate == null || !isFinite(Number(m.rate)) ? '—' : Number(m.rate).toFixed(1) + '%', c: [0, 0, 0], p: [0, 0, 0], x: [0, 0, 0], deposits: 0, dokanBalance: n, balance: n || 0 };
+      return Object.assign({ id: m.id, name: m.name, pct: m.rate == null || !isFinite(Number(m.rate)) ? '—' : Number(m.rate).toFixed(1) + '%' }, zero(), { deposits: 0, dokanBalance: n, balance: n || 0 });
     });
     const byId = new Map(vendors.map((v) => [v.id, v]));
-    const totals = Object.fromEntries(SALES_GROUPS.map(([g]) => [g, [0, 0, 0]]));
+    const totals = Object.fromEntries(SALES_GROUPS.map(([g]) => [g, [0, 0, 0]])); totals.placed = [0, 0, 0];
     for (const r of sales || []) {
-      const k = slot[r.group]; if (!k) continue;
+      const k = slot[r.group]; if (!k && r.group !== 'placed') continue;
       const add = (t) => [t[0] + (Number(r.orders) || 0), round2(t[1] + (Number(r.sales) || 0)), round2(t[2] + (Number(r.share) || 0))];
       if (r.isTotal) totals[r.group] = add(totals[r.group]);
-      else { const v = byId.get(r.vendorId); if (v) v[k] = add(v[k]); }
+      else if (k) { const v = byId.get(r.vendorId); if (v) v[k] = add(v[k]); }
     }
-    const rows = SALES_GROUPS.map(([g, label]) => ({ group: g, label, orders: totals[g][0], sales: totals[g][1], share: totals[g][2], pct: pctOf(totals[g][2], totals[g][1]) }));
-    const sum = (i) => round2(rows.reduce((t, r) => t + [r.orders, r.sales, r.share][i], 0));
+    const rows = SALES_GROUPS.map(([g, label]) => { const now = SALES_NOW.includes(g);
+      return { group: g, name: label, label: label + (now ? NOW_MARK : ''), now, orders: totals[g][0], sales: totals[g][1], share: totals[g][2], pct: pctOf(totals[g][2], totals[g][1]) }; });
+    const sum = (i) => round2(rows.filter((r) => !r.now).reduce((t, r) => t + [r.orders, r.sales, r.share][i], 0)); // the period's groups only
+    const of = (t) => ({ orders: t[0], sales: t[1], share: t[2], pct: pctOf(t[2], t[1]) });
     return {
       vendors, expenseSeed: {}, accounts: Object.fromEntries(ACCOUNTS.map((a) => [a, 0])), inProgressShare: totals.in_progress[2],
-      sales: rows, salesTotal: { orders: sum(0), sales: sum(1), share: sum(2), pct: pctOf(sum(2), sum(1)) },
-      vendorTotals: { c: totals.completed, p: totals.in_progress, x: totals.cancelled, dep: 0, bal: round2(vendors.reduce((t, v) => t + v.balance, 0)) },
+      sales: rows, salesTotal: Object.assign({ label: TOTAL_LABEL }, of([sum(0), sum(1), sum(2)])),
+      income: of(totals.completed), // what was sold: the completed group (the overview, the reports and the net read this)
+      placed: Object.assign({ label: 'أوردرات الفترة' }, of(totals.placed)),
+      vendorTotals: Object.assign(Object.fromEntries(Object.entries(slot).map(([g, k]) => [k, totals[g]])), { dep: 0, bal: round2(vendors.reduce((t, v) => t + v.balance, 0)) }),
     };
   }
 
@@ -500,7 +513,7 @@
   return Object.freeze({
     LEDGER_STATUS, makerLedger, ledgerTotals, lifetimeLedger, openAt, settlePlan, withCarry, openOf, CORRECTION,
     deductTransport, PAYOUT_TYPE,
-    SALES_GROUPS, liveSeed,
+    SALES_GROUPS, SALES_NOW, SALES_SLOT, SALES_PERIOD, liveSeed,
     get CATEGORIES() { return cats(); }, BASE_CATEGORIES: CATEGORIES, weekStartDow, VENDOR_TYPES, ACCOUNTS, OTHER, MAX_AMOUNT,
     parseAmount, formatMoney, formatPct, sanitizeText, round2,
     parseDate, formatDateNumeric, dateFmt, formatDateLong, rangeLabel, monthName, presetRange, monthMatrix, addDays,

@@ -391,9 +391,12 @@ test('the owner 12 Nov: «إنشاء» has the campaign card only; the campaign\
   await pg(page).locator('[data-mk-start]').click();
   const col = pg(page).locator('[data-wiz-col="campaign"]');
   await expect(col).toBeVisible();
-  expect((await col.boundingBox()).width).toBeLessThanOrEqual(880);
+  // the step is drawn again as its reads land right after it opens (the video tools, the link's state): a box read between two draws
+  // is null — read it again until the node is there
+  const width = async (loc) => { const b = await loc.boundingBox(); return b ? b.width : Infinity; };
+  await expect.poll(() => width(col)).toBeLessThanOrEqual(880);
   const next = pg(page).locator('.wiz-foot .cp-next');
-  expect((await next.boundingBox()).width).toBeLessThan(260);
+  await expect.poll(() => width(next)).toBeLessThan(260);
   await expect(pg(page).locator('.wiz-foot .help')).toContainText('الخطوة 1 من 4');
   const n = pg(page).locator('#cw-n-post');
   expect(await n.evaluate((e) => getComputedStyle(e).textAlign)).toBe('center');

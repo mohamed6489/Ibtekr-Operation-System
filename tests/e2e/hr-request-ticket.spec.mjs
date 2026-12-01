@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday } from './hr-mock.mjs';
+import { addDays, weekday } from './cairo.mjs';
 
 // Phase 13 decision 33 (0071 — owner 10 Nov: «تحويل طلباتي إلى تذاكر الفريق»; in the reply: the «طلباتي» tab goes, leave / advance /
 // remote-work requests are filed as a team ticket and decided from there, like the overtime): «طلب موارد بشرية» on the tickets page files
@@ -18,9 +19,8 @@ async function signIn(page, email) {
   await expect(page.locator('#root')).toBeVisible();
 }
 const modal = (page, title) => page.locator('.modal[role=dialog]', { hasText: title }).last();
-const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 // the next Sunday at least a week ahead (a working day)
-const nextSunday = () => { let d = addDays(hrToday(), 7); while (new Date(d + 'T00:00:00Z').getUTCDay() !== 0) d = addDays(d, 1); return d; };
+const nextSunday = () => { let d = addDays(hrToday(), 7); while (weekday(d) !== 0) d = addDays(d, 1); return d; };
 const dmy = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4); // the date fields take dd/mm/yyyy
 // a date field commits on blur and the form redraws between the two: one at a time, each checked
 async function setDates(f, day, ids = ['#from', '#to']) { for (const id of ids) { await f.locator(id).fill(dmy(day)); await f.locator(id).press('Tab'); await expect(f.locator(id)).toHaveValue(dmy(day)); } }

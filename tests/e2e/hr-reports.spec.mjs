@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday, hrAt } from './hr-mock.mjs';
+import { addDays, addMonths, weekday } from './cairo.mjs';
 
 // «تقارير الموظفين» on IBHR (phase 10 T8, decision 20): the reports page's staff tab (hr.view) and the HR page's own «التقارير» — the
 // absences of the range from the attendance (a work day from the hire date with no attendance and no approved leave), the first reply
@@ -10,9 +11,8 @@ const ADMIN = 'admin.dev@ibtekr.local'; const ACC = 'accounts.dev@ibtekr.local';
 const OPS_ID = '00000000-0000-4000-8000-000000000002'; const M03 = '00000000-0000-4000-8000-000000000003';
 const ACC_ID = '00000000-0000-4000-8000-000000000004'; const VF_ID = '00000000-0000-4000-8000-000000000005';
 const T = hrToday(); const MK = T.slice(0, 7) + '-01';
-const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const prevMonth = (mk) => { const d = new Date(mk + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 10); };
-const work = (iso) => { const w = new Date(iso + 'T00:00:00Z').getUTCDay(); return w !== 5 && w !== 6; };
+const prevMonth = (mk) => addMonths(mk, -1) + '-01';
+const work = (iso) => { const w = weekday(iso); return w !== 5 && w !== 6; };
 // محمد علي joined five days ago and only came today: every work day between is an absence
 const HIRE3 = addDays(T, -5); let ABSENT = 0; for (let d = HIRE3; d < T; d = addDays(d, 1)) if (work(d)) ABSENT += 1;
 const SEED = {

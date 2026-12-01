@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // The meeting of 23 Nov — phase 4, the accounts (docs/superpowers/plans/2026-11-23-meeting.md): the sales' orders of the period under
 // the sales [#28], the ads expenses from the platforms' daily spend [#29]. Mock only; E2E_SUPABASE_LIVE=1 skips them.
 const ADMIN = 'admin.dev@ibtekr.local';
-const cairo = (n = 0) => { const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); const d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const cairo = cairoDay; // Cairo's today moved by n days
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the writes it recorded)');
@@ -32,7 +33,7 @@ test('[#28] the sales: the orders of the period under the table, each with its s
   await main(page).getByRole('tab', { name: 'المبيعات' }).click();
   const card = main(page).locator('[data-sales-orders]');
   await expect(card).toBeVisible();
-  const n = await page.evaluate(() => { const r = window.IBOrders.data().orders; const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); return r.filter((o) => o.date >= t.slice(0, 8) + '01' && o.date <= t).length; });
+  const n = await page.evaluate((t) => { const r = window.IBOrders.data().orders; return r.filter((o) => o.date >= t.slice(0, 8) + '01' && o.date <= t).length; }, cairo());
   await expect(card).toContainText('أوردرات الفترة (' + n + ')');
   await expect(card.locator('tbody tr')).toHaveCount(n);
   if (n) {

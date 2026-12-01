@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { mktToday, mktAddDays } from './mkt-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // «التسويق › مساعدين الذكاء الاصطناعي» 9.5.4 (docs/superpowers/plans/2026-11-06-phase-9-5-marketing.md, decisions 49–56): the media
 // buyer's open suggestions (the server's rows) with the admin's decisions — reject, approve, edit — recorded only while the execution
@@ -685,7 +686,7 @@ test('ش44 — the ad tags open the library on each word; the tag filter keeps o
 // comments decision 71 (the owner 15 Nov — «زودلي قسم المبرمج يجيبله ابديتس للوردر بريس و الاشتراكات بتاعت ورد بريس و الكريديتس»): the
 // developer's tab gets three cards — the site's updates (woo-sync wp_updates: names and versions, kept as one row), the
 // subscriptions of the accounts page with what is left of each (for whoever sees the accounts), and the month's AI credits
-const DAY = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); // the page counts days in Cairo (UTC broke around Cairo's midnight)
+const DAY = (n) => cairoDay(n); // the page counts days in Cairo (UTC broke around Cairo's midnight)
 // the dates are taken when a test runs, not when the file loads: a worker that loaded it before Cairo's midnight and ran it after
 // counted one day less on the page (CI 29 Nov — «باقي 11 يوم»)
 const SUBS = () => [

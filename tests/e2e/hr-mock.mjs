@@ -1,4 +1,5 @@
 import '../../app/js/pages/eval-rules.js'; // 0155: sets globalThis.IBEvalRules (below)
+import { addDays, addMonths, cairoAt, cairoClock, cairoDay, cairoDayOf, monthEnd, weekday } from './cairo.mjs';
 // Phase 10 (0046): the HR tables, RPCs, the Edge Function team-admin and the bucket «hr-docs», emulated for supabase-mock.mjs (not a
 // test file itself). hrState(opts) seeds the rows as the database holds them (opts.hrMembers / hrPay / hrAttendance / hrOvertime /
 // hrRequests / hrHolidays / hrKpis / hrScores / hrExtras / hrMeetings / hrAdjustments / hrPayroll / hrPayrollLines / hrDocuments / hrTasks (0048) — the ids, dates and
@@ -16,18 +17,13 @@ const evScores = (e) => (e.scores || Object.fromEntries([['perf', e.performance]
 const evRow = (mock, H, id, m, e) => { const att = attScore(H, id, m); const rules = e && e.rules ? e.rules : rulesFor(mock, id); const total = e ? ER.score(evScores(e), att, rules) : null; return { att, rules, total, pct: ER.pct(total, rules) }; };
 const MOCK_TEMP = 'mock-temp-1'; // what team-admin answers in the mock (the real one is random, 12 characters)
 const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية'];
-const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const cairo = (d = new Date()) => { const p = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value])); return { day: p.year + '-' + p.month + '-' + p.day, min: Number(p.hour) * 60 + Number(p.minute) }; };
-export const hrToday = () => cairo().day;
-const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+// the days and the hours are Cairo's, as the server's (hr_today(), `at time zone 'Africa/Cairo'`) — cairo.mjs
+export const hrToday = () => cairoDay();
 const monthOf = (iso) => String(iso).slice(0, 7) + '-01';
-const nextMonth = (m, n = 1) => { const d = new Date(m + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
-// a Cairo local HH:MM on a day → ISO (Cairo is UTC+2 / +3 in summer: the offset of that day at noon)
-export function hrAt(day, time) {
-  const [h, m] = String(time).split(':').map(Number); const noon = new Date(day + 'T12:00:00Z'); const off = (cairo(noon).min - 12 * 60) / 60;
-  return new Date(Date.parse(day + 'T00:00:00Z') + ((h - off) * 60 + m) * 60000).toISOString();
-}
-const restDay = (st, d) => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w === 5 || w === 6 || st.holidays.some((h) => h.status === 'مؤكد' && d >= h.day && d <= addDays(h.day, (h.days || 1) - 1)); };
+const nextMonth = (m, n = 1) => addMonths(m, n) + '-01';
+/** A Cairo HH:MM on a day → the instant, ISO (+2, +3 in summer). */
+export const hrAt = cairoAt;
+const restDay = (st, d) => { const w = weekday(d); return w === 5 || w === 6 || st.holidays.some((h) => h.status === 'مؤكد' && d >= h.day && d <= addDays(h.day, (h.days || 1) - 1)); };
 // the column grants of 0046 (security review 5 Nov): no member reads or writes hr_members.notes — hr_member_notes / hr_member_note_set
 const CLOSED = { hr_members: ['notes'] };
 const COLS = {
@@ -251,7 +247,7 @@ export function hrRoute(c) {
       if (!d || d > today || d < addDays(today, -31)) return bad('day');
       if (!tm.test(b.p_from || '')) return bad('from'); if (!tm.test(b.p_to || '')) return bad('to');
       if (!note || note.length > 300) return bad('note');
-      const at = (t) => new Date(Date.parse(d + 'T' + t + ':00+02:00')).toISOString(); const st = at(b.p_from); const en = at(b.p_to); const min = minutes(st, en);
+      const at = (t) => hrAt(d, t); const st = at(b.p_from); const en = at(b.p_to); const min = minutes(st, en);
       if (min < 15 || min > 720) return bad('minutes'); if (Date.parse(en) > Date.now()) return bad('to');
       if (H.attendance.some((x) => x.member_id === u.id && x.out_at == null && Date.parse(x.in_at) < Date.parse(en))) return bad('open_shift'); // 0074
       const rest = restDay(H, d);
@@ -386,9 +382,9 @@ export function hrRoute(c) {
       let tid = null;
       if (b.p_kind === 'meeting') {
         const me0 = prof(u.id) || {}; tid = mock.tickets.reduce((m, t) => Math.max(m, t.id), 0) + 1; const name = String(p.name || 'عضو').slice(0, 60);
-        const when = new Date(b.p_due).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', ' الساعة');
+        const due = cairoClock(b.p_due); const when = due.day.slice(8, 10) + '/' + due.day.slice(5, 7) + ' الساعة ' + due.hm; // to_char(… at time zone 'Africa/Cairo', 'DD/MM') … 'HH24:MI'
         mock.tickets.push({ id: tid, type: 'internal', title: ('ميتنج فردي — ' + name + ' · ' + when).slice(0, 80), description: 'ميتنج فردي بين ' + name + ' و' + (me0.name || 'المدير') + ' يوم ' + when + '. التفاصيل عند الموارد البشرية.', priority: 'normal',
-          assignee_role: ROLE_LABEL[p.role_id] || 'مدير النظام', order_number: null, order_id: null, customer: null, cs_customer_id: null, cs_conversation_id: null, vendor_id: null, vendor: null, reason: null, follow_up: String(b.p_due).slice(0, 10),
+          assignee_role: ROLE_LABEL[p.role_id] || 'مدير النظام', order_number: null, order_id: null, customer: null, cs_customer_id: null, cs_conversation_id: null, vendor_id: null, vendor: null, reason: null, follow_up: cairoDayOf(b.p_due),
           attachments: [], status: 'open', created_by: u.id, created_by_name: me0.name || 'عضو', created_by_role: ROLE_LABEL[me0.role_id] || 'عضو', created_at: now, last_update: now, reopen_count: 0,
           resolution_outcome: null, resolution_note: null, resolved_by: null, resolved_by_name: null, resolved_at: null, closed_by: null, closed_by_name: null, closed_at: null });
         otEvent(tid, 'فتح التذكرة');
@@ -425,7 +421,7 @@ export function hrRoute(c) {
     const payLine = (m, id, account, reason) => { const c0 = calc(H, mock, m).find((x) => x.member_id === id); if (!c0) return null; const { missing_scores, ...l } = c0;
       H.payroll_lines = H.payroll_lines.filter((x) => !(x.month === m && x.member_id === id)); H.payroll_lines.push({ month: m, ...l });
       if (l.net > 0) expense(l.name, l.net, 'مرتب ' + m.slice(0, 7)); H.payroll_paid.push({ month: m, member_id: id, amount: Math.max(l.net, 0), account, early_reason: reason, paid_by: u.id, paid_at: now }); return Math.max(l.net, 0); };
-    const payDay = (m) => { const last = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate(); const set = (mock.settings.find((x) => x.section === 'hr') || {}).data || {};
+    const payDay = (m) => { const last = Number(monthEnd(m).slice(8, 10)); const set = (mock.settings.find((x) => x.section === 'hr') || {}).data || {};
       return m.slice(0, 8) + String(Math.min(Math.max(1, Number(set.payDay) || 28), last)).padStart(2, '0'); };
     if (f === 'hr_pay_member') {
       if (!salaries) return no(); if (!ACCOUNTS.includes(b.p_account)) return bad('account'); const m = monthOf(b.p_month || today); const reason = String(b.p_reason || '').trim() || null;
@@ -602,7 +598,7 @@ export function hrRoute(c) {
 
 // ---------- the HR rebuild (0083), the SQL's rules ----------
 const holDays = (H) => H.holidays.filter((h) => h.status === 'مؤكد').flatMap((h) => Array.from({ length: h.days || 1 }, (_, i) => addDays(h.day, i)));
-const workDay = (H, d) => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w !== 5 && w !== 6 && !holDays(H).includes(d); };
+const workDay = (H, d) => { const w = weekday(d); return w !== 5 && w !== 6 && !holDays(H).includes(d); };
 // hr_att_score: the days attended ÷ the working days asked (Sunday–Thursday, not a holiday, not an approved leave, from the hire date, up to
 // today) out of 5 to the half; null when none was asked
 function attScore(H, id, m0) {
@@ -633,13 +629,13 @@ function calc(H, mock, m0) {
     const otm = H.overtime.filter((o) => o.member_id === id && o.kind === 'hours' && o.status === 'اتضاف' && o.pay_month === m0).reduce((n, o) => n + o.paid_minutes, 0);
     const rd = H.overtime.filter((o) => o.member_id === id && o.kind === 'rest_day' && o.status === 'اتضاف' && o.pay_month === m0).length;
     let ud = 0; H.requests.filter((r) => r.member_id === id && r.status === 'موافق' && (H.leave_types.find((t) => t.name === r.type) || {}).unpaid).forEach((r) => {
-      for (let d = r.from_day > m0 ? r.from_day : m0; d <= r.to_day && d < m1; d = addDays(d, 1)) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); if (w !== 5 && w !== 6 && !hol.includes(d)) ud += 1; } });
+      for (let d = r.from_day > m0 ? r.from_day : m0; d <= r.to_day && d < m1; d = addDays(d, 1)) { const w = weekday(d); if (w !== 5 && w !== 6 && !hol.includes(d)) ud += 1; } });
     const adj = H.adjustments.filter((j) => j.member_id === id && j.month === m0 && !j.voided_at);
     const plus = adj.reduce((n, j) => n + Math.max(Number(j.amount), 0), 0); const minus = adj.reduce((n, j) => n + Math.max(-Number(j.amount), 0), 0);
     // 0083 decision 4: an advance with its month (pay_from) comes off it whole; the old ones by installments from the month after the decision
     const adv = H.requests.filter((r) => r.member_id === id && r.type === 'سُلفة' && r.status === 'موافق' && r.decided_at).reduce((n, r) => {
       if (r.pay_from) return n + (r.pay_from === m0 ? Number(r.amount) : 0);
-      const dm = monthOf(new Date(r.decided_at).toISOString().slice(0, 10)); return n + (m0 >= nextMonth(dm) && m0 < nextMonth(dm, 1 + r.months) ? r2(Number(r.amount) / r.months) : 0); }, 0);
+      const dm = monthOf(cairoDayOf(r.decided_at)); return n + (m0 >= nextMonth(dm) && m0 < nextMonth(dm, 1 + r.months) ? r2(Number(r.amount) / r.months) : 0); }, 0);
     const set = hrSet(mock);
     // 0155: the quarter's months, each rated month's % of its holdback (the result × the point)
     const ev = [0, 1, 2].map((i) => nextMonth(q0, i)).map((m) => { const e = H.evaluations.find((x) => x.member_id === id && x.month === m); return e ? evRow(mock, H, id, m, e).pct : null; });

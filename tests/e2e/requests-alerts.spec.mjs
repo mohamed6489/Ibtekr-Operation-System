@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday } from './hr-mock.mjs';
+import { addDays, weekday } from './cairo.mjs';
 
 // Safwat 29 Nov (docs/superpowers/plans/2026-11-29-requests-alerts.md): «الادرة هيا الادمن - و اقدر اقبل طلب لنفسي» (decision 1) · «ف البروفايل
 // ف طلبات الفريق اقدر اغير حالة الطلب من برة في دروب داون — و التيكت كله اقدر ادوسي ف اي حتة افتحه — و اضافة ال 3 نقط علي الشمال» (decision 2) ·
@@ -28,8 +29,7 @@ async function signIn(page, hash) {
   await expect(page.locator('#root')).toBeVisible();
   if (hash) await page.evaluate((x) => { location.hash = x; }, hash);
 }
-const addDays = (d0, n) => { const d = new Date(d0 + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const workday = (n) => { let d = addDays(hrToday(), n); while ([5, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay())) d = addDays(d, 1); return d; };
+const workday = (n) => { let d = addDays(hrToday(), n); while ([5, 6].includes(weekday(d))) d = addDays(d, 1); return d; };
 const hrStatus = (id) => (mock.hr.requests.find((r) => 'HR-' + String(r.id).padStart(4, '0') === id) || {}).status;
 // the arrow's drawn part is the middle half of its 16px icon (chevD: x 6 → 18 of 24): the air beside it counts with the padding
 const gaps = (loc) => loc.evaluate((b) => { const r = b.getBoundingClientRect(); const ic = b.querySelector(':scope > .ic').getBoundingClientRect(); const v = b.querySelector(':scope > .val, :scope > .ph').getBoundingClientRect();

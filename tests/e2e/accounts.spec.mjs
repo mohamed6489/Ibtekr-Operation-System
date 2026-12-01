@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // The accounts page on real data (phase 4, docs/superpowers/plans/2026-10-27-phase-4-accounts.md): the ledgers written through
 // IBAccounts (acc_* of 0019 — «حذف» is a void), the makers' Dokan balances and withdraw requests read-only, the sales from our
@@ -7,7 +8,7 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // Mock only: the cases assert the mock's seed and the writes it recorded (mock.accWrites / activity / prefs / statements).
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local'; const ACCOUNTS = 'accounts.dev@ibtekr.local';
 const V1 = 'a0000000-0000-4000-8000-000000000001'; const V2 = 'a0000000-0000-4000-8000-000000000002'; // Art Craft (store 2376), Antikiano (44)
-const cairo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const cairo = () => cairoDay();
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the writes it recorded)');
@@ -104,7 +105,7 @@ test('a subscription needs its name, end date and alerts; it is stored with them
   await expect(modal(page)).toContainText('اختار الاشتراك');
   expect(mock.accWrites).toEqual([]);
   await pick(page, 'f-subname', 'Canva');
-  const ends = new Date(Date.now() + 5 * 864e5); const d = [String(ends.getDate()).padStart(2, '0'), String(ends.getMonth() + 1).padStart(2, '0'), ends.getFullYear()].join('/');
+  const ends = cairoDay(5); const d = ends.split('-').reverse().join('/');
   await modal(page).locator('#f-subends').fill(d); await modal(page).locator('#f-subends').press('Tab');
   await saveForm(page);
   await expect(modal(page)).toBeHidden();
@@ -378,7 +379,7 @@ test('subscriptions: «جدّد» opens a new expense a year on; the sales show 
   await modal(page).locator('#f-amount').fill('450');
   await pick(page, 'f-cat', 'الاشتراكات');
   await pick(page, 'f-subname', 'Canva');
-  const ends = new Date(Date.now() + 5 * 864e5); const d = [String(ends.getDate()).padStart(2, '0'), String(ends.getMonth() + 1).padStart(2, '0'), ends.getFullYear()].join('/');
+  const ends = cairoDay(5); const d = ends.split('-').reverse().join('/');
   await modal(page).locator('#f-subends').fill(d); await modal(page).locator('#f-subends').press('Tab');
   await saveForm(page);
   await expect(modal(page)).toBeHidden();
@@ -386,7 +387,7 @@ test('subscriptions: «جدّد» opens a new expense a year on; the sales show 
   await expect(main(page).locator('.subs-tbl')).toContainText('Canva');
   await main(page).locator('[data-renew="Canva"]').click();
   await expect(modal(page)).toBeVisible();
-  await expect(modal(page).locator('#f-subends')).toHaveValue([String(ends.getDate()).padStart(2, '0'), String(ends.getMonth() + 1).padStart(2, '0'), ends.getFullYear() + 1].join('/'));
+  await expect(modal(page).locator('#f-subends')).toHaveValue([ends.slice(8, 10), ends.slice(5, 7), Number(ends.slice(0, 4)) + 1].join('/'));
   await modal(page).getByRole('button', { name: 'إلغاء' }).click();
   await tab(page, 'المبيعات').click();
   await expect(main(page).locator('table thead').first()).toContainText('حصة المبتكرين (ج.م)');
@@ -451,7 +452,7 @@ test('5.5: the moves log has its own period (wide by default) and a bulk export;
 });
 
 test('the owner 13 Nov: the moves log\'s calendar «مقارنة بفترة سابقة» puts each card against the same length before; «نسخ CSV» never hands a spreadsheet a formula (a name starting with =)', async ({ page }) => {
-  const day = (n) => { const d = new Date(Date.now() + 2 * 3600 * 1000); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const day = (n) => cairoDay(n);
   const exp = (id, on, amount, who) => ({ id, on_date: on, direction: 'withdraw', category: 'المصروفات', beneficiary: who || 'مكتب', beneficiary_other: true, amount, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: on + 'T08:00:00Z', voided_at: null });
   mock.acc.acc_expenses.push(exp(95, day(-1), 500, '=HYPERLINK("http://x.example","اضغط")'), exp(96, day(-10), 200, null));
   await openAccounts(page);

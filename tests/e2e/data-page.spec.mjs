@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // docs/superpowers/plans/2026-11-16-data-page.md: «القوائم والحالات» as a side menu; «البيانات» in tabs; the import by ID (a row with an ID
 // edits its filled cells only through the page's own adapter, a row with no ID is new); the Excel template; «منطقة الخطر» (0117). Mock only.
@@ -137,7 +138,7 @@ test('2026-11-18-data-real.md decision 4: «امسح كل حاجة» — the phr
 // 2026-11-18-data-real.md decisions 1 and 2: a sheet row says «اتعمل» only when the server answered — an expense edited by its ID (the
 // cells given only — its details stay) and a new one, then the same with the accounts down: the row is refused, not «done»
 test('2026-11-18-data-real.md decisions 1–2: the expenses sheet edits by ID and adds, awaiting the server — a refused write is counted as refused', async ({ page }) => {
-  const today = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+  const today = cairoDay();
   mock.acc.acc_expenses.push({ id: 950001, on_date: today, direction: 'withdraw', category: 'المصروفات', beneficiary: 'مطبعة النيل', beneficiary_other: true, amount: 400, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, details: 'ورق وكراتين', staff_kind: null, reason: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: '2026-11-01T08:00:00Z', voided_at: null });
   await signIn(page); await open(page, 'data');
   await page.locator('[data-dtab="import"]').click();

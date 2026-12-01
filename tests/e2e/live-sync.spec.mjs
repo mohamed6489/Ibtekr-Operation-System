@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // Live sync (the owner 15 Nov — docs/superpowers/plans/2026-11-15-live-sync.md decision 2): what a teammate saved shows on every open
 // screen without a reload. The database's signal (0104) is played by hand here — the stand-in has no socket — after the stand-in's
@@ -7,7 +8,7 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // while the member has a popup open.
 const ADMIN = 'admin.dev@ibtekr.local';
 const V1 = 'a0000000-0000-4000-8000-000000000001';
-const cairo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const cairo = () => cairoDay();
 let mock = null; let pageErrors = [];
 const CAMP = 'f0000000-0000-4000-8000-000000000001';
 const LOT1 = 'b7000000-0000-4000-8000-000000000001';

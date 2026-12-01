@@ -9,6 +9,7 @@ import { ProviderError, aspectOf, magnific, shape } from './providers/magnific.t
 import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.ts';
 import { falDownload, falInput, falMediaUrl, falResult, falStatus, falSubmit, queueUrl } from './providers/fal.ts';
 import { runwayDownload, runwayInput, runwayMediaUrl, runwaySubmit, runwayTask } from './providers/runway.ts';
+import { klingDownload, klingInput, klingMediaUrl, klingSubmit, klingTask } from './providers/kling.ts';
 
 const KEY = 'magnific-test-key-0000';
 const U = { admin: '00000000-0000-4000-8000-0000000000b1', add: '00000000-0000-4000-8000-0000000000b2', edit: '00000000-0000-4000-8000-0000000000b3', view: '00000000-0000-4000-8000-0000000000b4', mkt: '00000000-0000-4000-8000-0000000000b5' };
@@ -1135,7 +1136,7 @@ Deno.test('video tools (phase A): video_tools lists the linked accounts, their t
   const A = mount(seedWith(null, null, { magnific: 30, higgsfield: 100 }));
   const t = await vcall(A.deps, 'video_tools');
   assertEquals([t.res.status, t.body.linked, t.body.tools, t.body.legacy], [200, ['magnific', 'higgsfield', 'gemini'], ['space', 'magnific', 'higgsfield', 'veo'], 'magnific'], JSON.stringify(t.body));
-  assertEquals(t.body.caps, { higgsfield: { cap: 100, used: 0 }, magnific: { cap: 30, used: 0 }, runway: { cap: null, used: 0 } }); // + Runway's (phase D) — no cap set
+  assertEquals(t.body.caps, { higgsfield: { cap: 100, used: 0 }, magnific: { cap: 30, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 } }); // + Runway's (phase D) and Kling's (phase E) — no cap set
   assertEquals((await call(A.deps, { action: 'video_tools' }, 'jwt-add')).res.status, 401);
   const P = mount(seedWith(null, null), { paused: { higgsfield: true }, hf: true });
   assertEquals((await vcall(P.deps, 'video_tools')).body.linked, ['magnific', 'gemini'], 'a paused Higgsfield is not offered');
@@ -1649,4 +1650,96 @@ Deno.test('Runway in the campaign (video tools D): linked by its key; its credit
   assertEquals((await vcall(A.deps, 'video_poll')).res.status, 200);
   const rows = A.db.rows('mkt_video_jobs');
   assertEquals([rows[0].status, typeof rows[0].path, rows[1].status, rows[1].error], ['done', 'string', 'failed', 'SAFETY.INPUT.TEXT']);
+});
+
+// ---- video tools phase E (2026-11-30-video-tools.md — Kling direct, read 1 Dec on kling.ai/document-api)
+Deno.test('Kling (providers/kling.ts): each model its own body — the prompt and the first frame, 720p, the seconds in its range, the sound switch where it has one (Kling 2.6 with it at 1080p), one shot; the key as «Bearer …» to api-singapore.klingai.com; Kling\'s codes; a failed task as «failed» only; the video from its CDN with no key', async () => {
+  const img = 'https://x.supabase.co/storage/v1/object/sign/marketing/c/gen-V1-s1-a.png?token=t';
+  const r = { prompt: 'لقطة', image: img, seconds: 5, audio: false };
+  const body = (settings: Record<string, unknown>, text = 'لقطة') => ({ contents: [{ type: 'prompt', text }, { type: 'first_frame', url: img }], settings, options: { watermark_info: { enabled: false } } });
+  assertEquals(klingInput('kling-4.0', { ...r, seconds: 40 }), body({ resolution: '720p', duration: 30 }), 'its sound always — no switch; 720p (its default is 1080p)');
+  assertEquals(klingInput('kling-4.0-flash', { ...r, seconds: 25 }), body({ resolution: '720p', duration: 20 }));
+  assertEquals(klingInput('kling-3.0-turbo', { ...r, seconds: 2 }), body({ resolution: '720p', duration: 3 }));
+  assertEquals(klingInput('kling-3.0', { ...r, audio: true }), body({ resolution: '720p', duration: 5, audio: 'native', multi_shot: false }), 'one shot a scene');
+  assertEquals(klingInput('kling-3.0', r)!.settings.audio, 'off');
+  assertEquals(klingInput('kling-2.6', { ...r, seconds: 8, audio: true }), body({ resolution: '1080p', duration: 10, audio: 'native' }), 'its sound only at 1080p');
+  assertEquals(klingInput('kling-2.6', { ...r, seconds: 7 }), body({ resolution: '720p', duration: 5, audio: 'off' }));
+  assertEquals(klingInput('kling-2.5-turbo', { ...r, seconds: 9, audio: true }), body({ resolution: '720p', duration: 10 }), 'silent — no switch');
+  assertEquals(klingInput('kling-4.0', { ...r, prompt: '' })!.contents[0].text, 'cinematic product video, gentle natural motion');
+  assertEquals([klingInput('nope', r), klingInput('kling-4.0', { ...r, image: 'http://x/y.png' })], [null, null]);
+  assertEquals([!!klingMediaUrl('https://v15-kling.klingai.com/bs2/upload-kling-api/out.mp4?x=1'), !!klingMediaUrl('https://cdn.klingai.com/v.mp4'), klingMediaUrl('https://klingai.com.evil.example/v.mp4'), klingMediaUrl('http://v15-kling.klingai.com/v.mp4'), klingMediaUrl('https://user:p@v15-kling.klingai.com/v.mp4')], [true, true, null, null, null]);
+  const env = { KLING_API_KEY: 'kling_secret_0123456789abcdef' };
+  const seen: any[] = [];
+  const fake = (answers: Record<string, () => Response>) => (async (url: string | URL, init?: RequestInit) => { const u = String(url); seen.push({ url: u, init }); const k = Object.keys(answers).find((x) => u.startsWith(x)); if (!k) throw new Error('unexpected ' + u); return answers[k](); }) as typeof fetch;
+  const ok = (b: unknown, status = 200, h: Record<string, string> = {}) => () => new Response(b instanceof Uint8Array ? b as BodyInit : JSON.stringify(b), { status, headers: { 'content-type': 'application/json', ...h } });
+  const id = await klingSubmit(env, 'kling-3.0', klingInput('kling-3.0', r)!, fake({ 'https://api-singapore.klingai.com/image-to-video/kling-3.0': ok({ code: 0, message: 'SUCCEED', request_id: 'r', data: { id: '893605946402811985', status: 'submitted' } }) }));
+  const h0 = new Headers(seen[0].init.headers);
+  assertEquals([id, seen[0].url, seen[0].init.method, h0.get('authorization'), seen[0].init.redirect, JSON.parse(seen[0].init.body).settings.multi_shot], ['893605946402811985', 'https://api-singapore.klingai.com/image-to-video/kling-3.0', 'POST', 'Bearer kling_secret_0123456789abcdef', 'error', false]);
+  let noKey = false; try { await klingSubmit({}, 'kling-3.0', klingInput('kling-3.0', r)!); } catch (e) { noKey = e instanceof ProviderError && e.kind === 'not_configured'; }
+  assert(noKey, 'no key = not_configured, nothing sent');
+  let bad = false; try { await klingSubmit(env, '../account/costs', {}); } catch (e) { bad = e instanceof ProviderError; }
+  assert(bad, 'a model this file does not know is never sent');
+  // Kling's codes: the key (401 1000…, 403 1103 / 1305) · the packs used up (429 1102) · its policy (400 1301) · busy (429 1303, 5xx) —
+  // never its message
+  const why = async (status: number, code: number) => { try { await klingSubmit(env, 'kling-3.0', klingInput('kling-3.0', r)!, fake({ 'https://api-singapore.klingai.com/': ok({ code, message: 'Account 01012345678 something', request_id: 'r' }, status) })); return null; } catch (e) { return e instanceof ProviderError ? [e.kind, e.detail] : 'other'; } };
+  assertEquals(await why(401, 1002), ['not_configured', 'code 1002']);
+  assertEquals(await why(403, 1305), ['not_configured', 'code 1305']);
+  assertEquals(await why(429, 1102), ['ai_error', 'no_units']);
+  assertEquals(await why(400, 1301), ['ai_error', 'policy']);
+  assertEquals(await why(429, 1303), ['busy', 'code 1303']);
+  assertEquals(await why(500, 5000), ['busy', 'code 5000']);
+  assertEquals(await why(200, 1201), ['ai_error', 'code 1201'], 'a 200 with a code ≠ 0 is not a task');
+  const T = 'https://api-singapore.klingai.com/tasks?task_ids=893605946402811985';
+  const task = (t: unknown) => fake({ [T]: ok({ code: 0, message: 'SUCCEED', data: [t] }) });
+  assertEquals(await klingTask(env, '893605946402811985', task({ id: '893605946402811985', status: 'processing' })), { done: false });
+  assertEquals(await klingTask(env, '893605946402811985', task({ id: '893605946402811985', status: 'succeeded', outputs: [{ type: 'video', id: 'v', url: 'https://v15-kling.klingai.com/out.mp4?x=1', duration: '5' }] })), { done: true, url: 'https://v15-kling.klingai.com/out.mp4?x=1' });
+  assertEquals(await klingTask(env, '893605946402811985', task({ id: '893605946402811985', status: 'failed', message: 'risk control: 01012345678' })), { done: true, error: 'failed' }, 'its message is never kept');
+  assertEquals(await klingTask(env, '893605946402811985', task({ id: '893605946402811985', status: 'succeeded', outputs: [{ type: 'video', url: 'https://evil.example/v.mp4' }] })), { done: true, error: 'no video' });
+  assertEquals(await klingTask(env, '893605946402811985', fake({ [T]: ok({ code: 0, data: [] }) })), { done: false }, 'not listed yet');
+  let badId = false; try { await klingTask(env, '1&task_ids=2', fake({})); } catch (e) { badId = e instanceof ProviderError; }
+  assert(badId, 'a task id that is not one is never asked');
+  seen.length = 0;
+  const media = await klingDownload('https://v15-kling.klingai.com/out.mp4?x=1', fake({ 'https://v15-kling.klingai.com/': ok(new Uint8Array([0, 0, 0, 24, 102, 116]), 200, { 'content-type': 'video/mp4' }) }));
+  assertEquals([media.bytes.length, media.mime, new Headers(seen[0].init.headers ?? {}).get('authorization')], [6, 'video/mp4', null]);
+});
+
+Deno.test('Kling in the campaign (video tools E): linked by its key; its Units month against its cap; the quote rounded up a clip, silent unless the model\'s own sound is wanted; a clip within the cap reserved and sent, over it 402 and nothing sent; a WebP frame refused before anything; the poll keeps a succeeded clip and fails a failed one', async () => {
+  const seed = (model: string, credits: any = {}, voice?: string) => { const s: any = structuredClone(VID_SEED); s.mkt_campaigns[0].state.w.media.video.tool = 'kling'; if (voice) s.mkt_campaigns[0].state.w.media.video.voice = voice; s.mkt_campaigns[0].state.pieces[0].model = model; s.settings = [{ section: 'ai', data: { video_credits: credits } }]; return s; };
+  const mount = (sd: any, o: { key?: boolean } = {}) => {
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES }, env: o.key === false ? {} : { KLING_API_KEY: 'kling_secret_0123456789abcdef' } });
+    const subs: any[] = []; const tasks: Record<string, any> = {};
+    (x.deps as any).kling = { submit: async (m: string, b: any) => { subs.push({ model: m, body: b }); return '89360594640281198' + subs.length; }, task: async (id: string) => tasks[id] ?? { done: false }, download: async () => ({ bytes: new Uint8Array([0, 0, 0, 24]), mime: 'video/mp4' }) };
+    return { ...x, F, subs, tasks };
+  };
+  const A = mount(seed('kling-2.6', { kling: 10 }));
+  const t = await vcall(A.deps, 'video_tools');
+  assert(t.body.linked.includes('kling') && t.body.tools.includes('kling'), JSON.stringify(t.body));
+  assertEquals(t.body.caps.kling, { cap: 10, used: 0 });
+  assertFalse((await vcall(mount(seed('kling-4.0'), { key: false }).deps, 'video_tools')).body.linked.includes('kling'));
+  // the quote: 2 clips × 5 s × 0.3 silent = 1.5 → 2 Units a clip (5 with its sound at 1080p), its month against its cap
+  const q = await vcall(A.deps, 'video_quote');
+  assertEquals([q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds, q.body.cap, q.body.used], ['kling', 'kling-2.6', 'credits', 4, [5, 5], 10, 0]);
+  assertEquals((await vcall(mount(seed('kling-2.6', {}, 'native')).deps, 'video_quote')).body.amount, 10);
+  // a clip: 2 Units within the cap — the body as the model takes it, the Units kept on the run
+  const c = await vcall(A.deps, 'video_clip', { scene: 0 });
+  assertEquals([c.res.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.credits, c.body.job.data.resolution, c.body.job.data.duration], [200, 'kling', 'kling-2.6', 2, '720p', 5], JSON.stringify(c.body));
+  assertEquals([A.subs[0].model, A.subs[0].body.settings.audio], ['kling-2.6', 'off']);
+  assert(A.subs[0].body.contents[1].url.includes('gen-V1-s1-a.png') && A.subs[0].body.contents[0].text.includes('camera:'));
+  assertEquals(A.db.rows('ai_runs').at(-1).tool, 'kling');
+  await vcall(A.deps, 'video_clip', { scene: 1 });
+  const over = mount(seed('kling-2.6', { kling: 3 })); (over.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'ai_video_credits_used' ? { data: 2, error: null } : name === 'ai_video_credits_start' ? { data: { result: 'cap', used: 2 }, error: null } : orig(name, args)))((over.deps.db as any).rpc.bind(over.deps.db));
+  const o2 = await vcall(over.deps, 'video_clip', { scene: 0 });
+  assertEquals([o2.res.status, o2.body.error, o2.body.tool, over.subs.length], [402, 'credit_cap', 'kling', 0], JSON.stringify(o2.body));
+  // an uploaded WebP frame: Kling takes JPEG / PNG only — refused before any reservation or call
+  const W = seed('kling-4.0'); W.mkt_campaigns[0].state.pieces[0].scenes[0].img = W.mkt_campaigns[0].id + '/up-frame.webp';
+  const wm = mount(W); const runs0 = wm.db.rows('ai_runs').length;
+  const w1 = await vcall(wm.deps, 'video_clip', { scene: 0 });
+  assertEquals([w1.res.status, w1.body.field, wm.subs.length, wm.db.rows('ai_runs').length], [400, 'image_type', 0, runs0]);
+  // the poll: a succeeded task kept here, a failed one as «failed»
+  const [j1, j2] = A.db.rows('mkt_video_jobs');
+  A.tasks[j1.data.kling_task] = { done: true, url: 'https://v15-kling.klingai.com/out.mp4?x=1' };
+  A.tasks[j2.data.kling_task] = { done: true, error: 'failed' };
+  assertEquals((await vcall(A.deps, 'video_poll')).res.status, 200);
+  const rows = A.db.rows('mkt_video_jobs');
+  assertEquals([rows[0].status, typeof rows[0].path, rows[1].status, rows[1].error], ['done', 'string', 'failed', 'failed']);
 });

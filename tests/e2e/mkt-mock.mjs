@@ -1056,7 +1056,7 @@ function mktVideo(c, b, campaign) {
   const action = String(b.action).replace('video_', '');
   // the video tools (phase A) as ai-images answers them: the linked accounts and their tools, each credits tool's month on its cap
   const T = H.videoTools || {}; const linked = () => (Array.isArray(T.linked) ? T.linked : H.bridge ? ['magnific'] : []);
-  const caps = () => { H.vcaps = H.vcaps || { higgsfield: { cap: null, used: 0 }, magnific: { cap: null, used: 0 }, runway: { cap: null, used: 0 }, ...JSON.parse(JSON.stringify(T.caps || {})) }; return H.vcaps; };
+  const caps = () => { H.vcaps = H.vcaps || { higgsfield: { cap: null, used: 0 }, magnific: { cap: null, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 }, ...JSON.parse(JSON.stringify(T.caps || {})) }; return H.vcaps; };
   if (action === 'tools') { const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: T.legacy || 'magnific' });
     return H.toolsHeld ? new Promise((ok) => H.toolsWait.push(() => ok(ans()))) : ans(); } // held: answered by mktToolsGo
   const p = parseVideo(action, b); if ('error' in p) return json(400, p);
@@ -1066,8 +1066,8 @@ function mktVideo(c, b, campaign) {
   const vm = (camp.state.w && camp.state.w.media && camp.state.w.media.video) || {};
   const tool = VT.tool(vm.tool) ? vm.tool : (T.legacy || 'magnific'); const model = VT.has(tool, piece.model) ? piece.model : VT.tool(tool).models[0].id;
   const scenes0 = Array.isArray(piece.scenes) ? piece.scenes : [];
-  const linkOf = { magnific: 'magnific', space: 'magnific', higgsfield: 'higgsfield', veo: 'gemini', fal: 'fal', runway: 'runway' };
-  const direct = tool === 'higgsfield' || tool === 'veo' || tool === 'fal' || tool === 'runway'; // their clips need no bridge (the assembly still does)
+  const linkOf = { magnific: 'magnific', space: 'magnific', higgsfield: 'higgsfield', veo: 'gemini', fal: 'fal', runway: 'runway', kling: 'kling' };
+  const direct = tool === 'higgsfield' || tool === 'veo' || tool === 'fal' || tool === 'runway' || tool === 'kling'; // their clips need no bridge (the assembly still does)
   const audio = vm.voice === 'native' && VT.audio(tool, model); // the model's own sound — fal.ai prices a silent clip lower
   const creditsOf = (idx) => { const secs = idx.map((k) => VT.clipSeconds(tool, model, Number((scenes0[k] || {}).d) || 5));
     if (tool === 'higgsfield') return { secs, amount: secs.length * H.hfCredit };
@@ -1080,7 +1080,8 @@ function mktVideo(c, b, campaign) {
   }
   if (action === 'clip' && tool === 'space') return json(400, { error: 'bad_request', field: 'tool', tool: 'space' });
   if (action === 'clip' && direct && !linked().includes(linkOf[tool])) return json(503, { error: 'not_configured', configured: false, provider: tool });
-  if (action === 'clip' && (tool === 'higgsfield' || tool === 'magnific' || tool === 'runway') && p.req.scene != null) { // a credits tool: reserved on its cap
+  if (action === 'clip' && tool === 'kling' && p.req.scene != null && !/\.(png|jpe?g)$/i.test(String((scenes0[p.req.scene] || {}).img || ''))) return json(400, { error: 'bad_request', field: 'image_type' }); // Kling: JPEG / PNG frames only
+  if (action === 'clip' && (tool === 'higgsfield' || tool === 'magnific' || tool === 'runway' || tool === 'kling') && p.req.scene != null) { // a credits tool: reserved on its cap
     const need = creditsOf([p.req.scene]).amount || 0; const cp = caps()[tool];
     if (cp && cp.cap != null && cp.used + need > cp.cap) return json(402, { error: 'credit_cap', tool, cap: cp.cap, used: cp.used, need });
     if (cp) cp.used += need;
@@ -1098,7 +1099,7 @@ function mktVideo(c, b, campaign) {
     if (!chained && (p.req.scene == null || !scenes[p.req.scene])) return json(400, { error: 'bad_request', field: 'scene' });
     if (open().length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: open().length });
     const frame = chained ? scenes[0] : scenes[p.req.scene]; if (!campaignPathOk(camp.id, frame.img)) return json(400, { error: 'bad_request', field: 'image' });
-    return json(200, { result: 'ok', job: view(add({ kind: 'clip', scene: chained ? null : p.req.scene, creation_ref: ref('clip'), data: { model: piece.model || 'seedance-2.5', duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : 'separate', ...(direct ? { provider: tool } : {}), ...(tool === 'fal' ? { audio, usd: creditsOf([p.req.scene]).amount } : {}), ...(tool === 'runway' ? { audio, credits: creditsOf([p.req.scene]).amount } : {}) } })) });
+    return json(200, { result: 'ok', job: view(add({ kind: 'clip', scene: chained ? null : p.req.scene, creation_ref: ref('clip'), data: { model: piece.model || 'seedance-2.5', duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : 'separate', ...(direct ? { provider: tool } : {}), ...(tool === 'fal' ? { audio, usd: creditsOf([p.req.scene]).amount } : {}), ...(tool === 'runway' || tool === 'kling' ? { audio, credits: creditsOf([p.req.scene]).amount } : {}) } })) });
   }
   if (action === 'voice' || action === 'music') {
     if (open().length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: open().length });

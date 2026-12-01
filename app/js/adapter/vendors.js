@@ -97,7 +97,8 @@
     brand_return_before: 'تاريخ الرجوع لازم يكون بعد تاريخ البداية', brand_with_origin: 'البراند أصلًا عند صاحبه', has_brands: 'ماينفعش يتمسح — عليه براندات (ماسك أو كان ماسك براند مبتكر تاني): انقلها أو رجّعها الأول' };
   const PW_MAX = 128; // the server's cap (22023 past it)
   const LOGIN_STATUSES = ['invited', 'active', 'disabled'];
-  const DONE = ['مكتمل']; const OUT = ['ملغي', 'استرجاع', 'فشل', 'مرتجع', 'مسترد', 'ملغي / مرتجع'];
+  // Safwat 1 Dec [#9] (dec1-requests 2.1): «مرتجع» (r) · «ملغي» (x) · «فشل» (f) each on its own — they were one slot (x)
+  const DONE = ['مكتمل']; const CUT = ['ملغي', 'ملغي / مرتجع']; const BACK = ['استرجاع', 'مرتجع', 'مسترد']; const FAIL = ['فشل'];
   // «لسه زي ما أنا شايفه» (live-sync plan decision 6): vendor id → its editable columns as the last read had them (IBLive holds the
   // reads while a popup is open, so this is what the member edits from); my saved write moves them on
   let seenV = new Map();
@@ -145,7 +146,7 @@
     if (v && v.ratesVisible && (v.rateHistory || []).length) { const r = Number(rateAt(v, date)) || 0; return { share: r2(tot * (1 - r / 100)), noRate: false }; }
     return { share: r2(tot), noRate: true };
   }
-  const kindOf = (status) => (DONE.includes(status) ? 'c' : OUT.includes(status) ? 'x' : 'p');
+  const kindOf = (status) => (DONE.includes(status) ? 'c' : CUT.includes(status) ? 'x' : BACK.includes(status) ? 'r' : FAIL.includes(status) ? 'f' : 'p');
 
   // phase 3.3: an https:// URL (the site's logo / banner / links), else null — the screen makes a link or an image from these only
   const httpsOrNull = (v) => { const s = text(v); if (!/^https:\/\//i.test(s)) return null; try { return new URL(s).protocol === 'https:' ? s : null; } catch (e) { return null; } };
@@ -1029,7 +1030,7 @@
     const out = {}; const OA = window.OrdersApp; const rows = OA && OA.query ? OA.query({}, 10000).rows : [];
     const d = window.IBOrders && window.IBOrders.data ? window.IBOrders.data() : null; const full = new Map(((d && d.orders) || []).map((o) => [String(o.id), o]));
     for (const v of vendors.values()) {
-      const mine = []; let noRate = 0; const by = { c: { n: 0, sales: 0, earned: 0 }, p: { n: 0, sales: 0, earned: 0 }, x: { n: 0, sales: 0, earned: 0 } };
+      const mine = []; let noRate = 0; const by = Object.fromEntries(['c', 'p', 'r', 'x', 'f'].map((k) => [k, { n: 0, sales: 0, earned: 0 }]));
       for (const r of rows) {
         // decision 4 (phase 3.2): a sub with its store's uuid belongs to whoever owned the store's brand on the order's date; a sub without
         // one (not on the live data) is matched by name as before. An order the adapter knows with no line of his is skipped.
@@ -1051,7 +1052,7 @@
       out[v.id] = { since: v.joinedSite || firstDay || null, sinceFrom: v.joinedSite ? 'site' : firstDay ? 'order' : null, orders: mine, open: open.length, late: open.filter((r) => r.delivery !== 'ok').length, lastAge: mine.length ? Math.min(...mine.map((r) => Number(r.ageDays) || 0)) : null,
         sales: r2(by.c.sales), earned, ibtekrShare: r2(by.c.sales - by.c.earned), pending: r2(by.p.earned), pendingSales: r2(by.p.sales), noRate,
         openingBalance: v.openingBalance, balance: r2(v.openingBalance + earned), deposits: 0, transport: { total: 0, trips: 0, last: null }, tickets: window.IBTickets && window.IBTickets.forVendor ? window.IBTickets.forVendor(v.id) : [], seed: null, // phase 8: the open tickets on the maker
-        byStatus: { c: [by.c.n, r2(by.c.sales), r2(by.c.earned)], p: [by.p.n, r2(by.p.sales), r2(by.p.earned)], x: [by.x.n, r2(by.x.sales), r2(by.x.earned)] } };
+        byStatus: Object.fromEntries(Object.keys(by).map((k) => [k, [by[k].n, r2(by[k].sales), r2(by[k].earned)]])) };
     }
     return out;
   }

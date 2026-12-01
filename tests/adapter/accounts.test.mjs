@@ -100,6 +100,36 @@ test('canEdit: one\'s own row with add F, any row with approve F; sales: one rpc
   void stub;
 });
 
+// 0193 (Safwat 1 Dec [#11] — dec1-requests 2.3): the orders of one sales group, for the table «أوردرات الفترة»
+test('salesOrders: accounts_sales_orders once per range and group (placed by default), the rows in the page\'s shape; a failed read says so; a live re-read brings the new list behind the one shown', async () => {
+  const ROW = { id: 177701, number: '177701', placed: '2026-10-05', changed: '2026-10-20', src: 'site_completed', customer: 'منى', makers: ['Art Craft', null], status: 'مكتمل', custom: null, deleted: false, payment: 'الدفع عند الاستلام',
+    total: '1050.00', shipping: '50', discount: 20, coupons: ['WELCOME', ''], sales: 1000, share: '260', makers_share: 740, customer_phone: '01000000000' };
+  const { A, stub, events } = load({ perms: { 'accounts.view': 'F' }, responses: { 'rpc:accounts_sales_orders': ok([ROW]) } });
+  await A.load(); events.length = 0;
+  assert.equal(A.salesOrders('2026-10-01', '2026-10-31', 'completed'), null); assert.equal(A.salesOrders('2026-10-01', '2026-10-31', 'completed'), null); // loading, one request
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(plain(A.salesOrders('2026-10-01', '2026-10-31', 'completed')), [{ id: '177701', number: '177701', placed: '2026-10-05', changed: '2026-10-20', src: 'site_completed', customer: 'منى', makers: ['Art Craft'], status: 'مكتمل', custom: '', deleted: false,
+    payment: 'الدفع عند الاستلام', total: 1050, shipping: 50, discount: 20, coupons: ['WELCOME'], sales: 1000, share: 260, makersShare: 740 }]); // no phone kept
+  assert.deepEqual(events, ['ib:accounts'], 'the page hears when the list lands');
+  A.salesOrders('2026-10-01', '2026-10-31'); A.salesOrders('2026-10-01', '2026-10-31', 'nope'); await new Promise((r) => setTimeout(r, 0)); // no group / an unknown one = «placed», once
+  const asked = () => stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'accounts_sales_orders').map((c) => c.args[1]);
+  assert.deepEqual(plain(asked()), [{ p_from: '2026-10-01', p_to: '2026-10-31', p_group: 'completed' }, { p_from: '2026-10-01', p_to: '2026-10-31', p_group: 'placed' }]);
+  assert.equal(A.salesOrdersFailed('2026-10-01', '2026-10-31', 'completed'), false);
+  // a live re-read (an order changed): the lists shown are read again, the old rows stay until the new ones land
+  stub.responses['rpc:accounts_sales_orders'] = ok([ROW, { ...ROW, id: 177702, number: '177702' }]);
+  A.refreshSales(); assert.equal(A.salesOrders('2026-10-01', '2026-10-31', 'completed').length, 1);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(A.salesOrders('2026-10-01', '2026-10-31', 'completed').length, 2);
+  // a refused read: null and «failed», not an empty list
+  stub.responses['rpc:accounts_sales_orders'] = { data: null, error: { code: '42501' } };
+  assert.equal(A.salesOrders('2026-11-01', '2026-11-30', 'failed'), null); await new Promise((r) => setTimeout(r, 0));
+  assert.equal(A.salesOrders('2026-11-01', '2026-11-30', 'failed'), null); assert.equal(A.salesOrdersFailed('2026-11-01', '2026-11-30', 'failed'), true);
+  // no accounts.view: never asked
+  const n = load({ perms: { 'accounts.view': 'N' } }); await n.A.load();
+  assert.equal(n.A.salesOrders('2026-10-01', '2026-10-31', 'placed'), null);
+  assert.equal(n.stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'accounts_sales_orders').length, 0);
+});
+
 test('statement: woo-sync action statement with the member\'s session; rows back, nothing kept', async () => {
   const { A, stub } = load({ responses: { 'fn:woo-sync': ok({ action: 'statement', result: 'ok', rows: [{ date: '2026-10-01', type: 'opening_balance', debit: 0, credit: 0, balance: 300 }], done: true }) } });
   const r = await A.statement(V1, '2026-10-01', '2026-10-27');

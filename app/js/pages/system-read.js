@@ -60,10 +60,14 @@
       if (cmd.what === 'sales' || all) {
         const x = await d.wait(() => { const a = d.salesOf(r.from, r.to); return a.loading ? null : a; }, 6000);
         if (!x) return { text: tx('المبيعات لسه بتتحمّل — اسألني تاني بعد لحظة.', 'The sales are still loading — ask me again in a moment.') };
-        const S = x.sv.sales; const g = (k) => S.find((y) => y.group === k) || { orders: 0, sales: 0, share: 0 }; const c = g('completed'), p = g('in_progress'), xx = g('cancelled');
-        lines.push(tx('المبيعات المكتملة ' + money(c.sales) + ' من ' + c.orders + ' أوردر، وتحت التنفيذ ' + money(p.sales) + ' (' + p.orders + ')، ومرتجع وملغي ' + money(xx.sales) + ' (' + xx.orders + ')',
-          'Completed sales ' + money(c.sales) + ' from ' + plural(c.orders, 'order', 'orders') + ', in progress ' + money(p.sales) + ' (' + p.orders + '), returned and cancelled ' + money(xx.sales) + ' (' + xx.orders + ')'));
-        chips.push([tx('مبيعات مكتملة', 'Completed sales'), money(c.sales)], [tx('تحت التنفيذ', 'In progress'), money(p.sales)], [tx('مرتجع وملغي', 'Returned and cancelled'), money(xx.sales)]);
+        // Safwat 1 Dec [#9, #10] (dec1-requests 2.1 / 2.2 — 0193): «مرتجع» · «ملغي» · «فشل» each on its own, each by the orders that moved to
+        // it inside the period; «تحت التنفيذ» and «معلق» are the state now — said so, never as the period's numbers
+        const S = x.sv.sales; const g = (k) => S.find((y) => y.group === k) || { orders: 0, sales: 0, share: 0 }; const c = g('completed'), p = g('in_progress'), hd = g('on_hold'), rf = g('refunded'), xx = g('cancelled'), fl = g('failed');
+        lines.push(tx('المبيعات المكتملة ' + money(c.sales) + ' من ' + c.orders + ' أوردر، ومرتجع ' + money(rf.sales) + ' (' + rf.orders + ')، وملغي ' + money(xx.sales) + ' (' + xx.orders + ')، وفشل ' + money(fl.sales) + ' (' + fl.orders + ')'
+          + '؛ وتحت التنفيذ دلوقتي ' + money(p.sales) + ' (' + p.orders + ')، ومعلق دلوقتي ' + money(hd.sales) + ' (' + hd.orders + ')',
+          'Completed sales ' + money(c.sales) + ' from ' + plural(c.orders, 'order', 'orders') + ', refunded ' + money(rf.sales) + ' (' + rf.orders + '), cancelled ' + money(xx.sales) + ' (' + xx.orders + '), failed ' + money(fl.sales) + ' (' + fl.orders + ')'
+          + '; in progress now ' + money(p.sales) + ' (' + p.orders + '), on hold now ' + money(hd.sales) + ' (' + hd.orders + ')'));
+        chips.push([tx('مبيعات مكتملة', 'Completed sales'), money(c.sales)], [tx('مرتجع', 'Refunded'), money(rf.sales)], [tx('ملغي', 'Cancelled'), money(xx.sales)], [tx('فشل', 'Failed'), money(fl.sales)], [tx('تحت التنفيذ (دلوقتي)', 'In progress (now)'), money(p.sales)], [tx('معلق (دلوقتي)', 'On hold (now)'), money(hd.sales)]);
         if (!d.single()) chips.push([tx('حصة المنصة من المكتمل', 'The platform’s share of completed'), money(c.share)]);
         tables.push({ title: tx('المبيعات', 'Sales'), headers: [tx('الحالة', 'Status'), tx('عدد الأوردرات', 'Orders'), tx('المبيعات', 'Sales')].concat(d.single() ? [] : [tx('حصة المنصة', 'Platform share')]), rows: S.map((y) => [y.label, y.orders, num(y.sales)].concat(d.single() ? [] : [num(y.share)])) });
       }

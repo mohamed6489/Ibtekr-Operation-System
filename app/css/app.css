@@ -2464,10 +2464,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .ai-tries .chip{cursor:default;font-size:12px}
 .ai-done{margin:6px 0 0;color:var(--color-text-secondary)}
 
-/* the outside AI's data card in the assistant (the owner 22 Nov): the kinds it asks for — what each holds, what it leaves out — and what was sent */
-.ai-need{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
-.ai-need li{display:flex;flex-direction:column;gap:1px;padding:8px 10px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-container)}
-.ai-need li b{font-weight:600}.ai-need li span{font-size:12px}.ai-need li small{font-size:12px;color:var(--color-text-secondary)}
+/* what an outside AI was sent for an answer (the owner 22 Nov; no card before it — system-brain decision 16) */
 .ai-shared{display:flex;align-items:center;gap:6px;margin:6px 0 0;color:var(--color-text-secondary)}
 .ai-shared .ico{flex:none}
 /* the meeting of 23 Nov [#26]: tags in a cell — the first 3, «+N» spreads them in the cell, «إظهار أقل» folds them back */

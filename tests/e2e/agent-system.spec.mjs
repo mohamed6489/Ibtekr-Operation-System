@@ -4,8 +4,8 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // The owner 22 Nov («يبقوا اذكية كفاية من غير مخ خارجي … و يديوني معلومات حقيقة ١٠٠٪ و لو احتاجوا مخ خارجي يسالوني و كل واحد متخصص في
 // الحتة بتاعتوا» · «المدير العام … يوجهة المستخدم للموظف الصح»): an assistant's chat answers from the system first — a number of its
 // speciality as the server counted it, another assistant's handed over, a money entry as the system's popup — each kept in the
-// chat and marked with the assistant's name (Safwat 25 Nov — «بدل من السيستم يبقا اسم المساعد»). What the system does not take waits for the member's choice of an outside company, which gets
-// the message alone; the data kinds it wants are asked about. Mock only.
+// chat and marked with the assistant's name (Safwat 25 Nov — «بدل من السيستم يبقا اسم المساعد»). What the system does not take goes to the assistant's outside
+// AI at once (system-brain decision 16 — no card): the message alone first, then the data kinds it wants with it, said under the answer. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
@@ -63,30 +63,34 @@ test('another assistant’s number is handed over: «روح لـ…» opens its 
   await expect.poll(() => page.locator('.modal input').evaluateAll((els) => els.map((e) => e.value))).toContain('5000'); expect(mock.acc.acc_expenses.length).toBe(0);
 });
 
-test('what the system does not take waits for the member: a button per linked company and «لا»; the company gets the message alone, the data kinds are asked about, and the answer says who it is from and what was sent', async ({ page }) => {
+// system-brain decision 16 (Safwat 30 Nov — «ولما يحتاج كلود يستخدمه و يعرفني عادي بس ميجبليش اختيار اني استخدم كلود او اي اداة ذكاء
+// اصطناعي — متبقاش اوبشن اني اقول اه او لا» · «من غير أي سؤال خالص»): no card — the assistant's outside AI answers at once
+test('what the system does not take goes to the outside AI at once — no card, no question: the message alone first, the kinds it wants sent with it right away, and the answer says who it is from and what was sent; the assistant\'s own company when set', async ({ page }) => {
   mock.mkt.agentAnswer = (req) => (/كابشن/.test(req.question) ? { text: 'كابشن: معمولة بالإيد.' } : { text: 'التأخير سببه مبتكر واحد.', reads: ['orders', 'vendors'] });
   await openAi(page, 'التشغيل');
   await send(page, 'حلل ليه الأوردرات بتتأخر');
-  const card = pg(page).locator('[data-mk-consent]'); await expect(card).toContainText('هحتاج مساعدة خارجية في ده. أستخدم أنهي واحد؟'); await expect(card.locator('[data-mk-brain]')).toHaveText(['Claude', 'ChatGPT', 'لا']);
-  expect(asks().length).toBe(0); expect(mock.mkt.agentMsgs.length).toBe(0);
-  // «لا»: nothing is called; the chat keeps the question and the system's line
-  await card.locator('[data-mk-brain=""]').click(); await expect(lastAns(page)).toContainText('تمام، من غير مساعدة خارجية.'); expect(asks().length).toBe(0);
-  // ChatGPT: the message alone first — it wants the orders and the makers
-  await send(page, 'حلل ليه الأوردرات بتتأخر'); await pg(page).locator('[data-mk-consent] [data-mk-brain="openai"]').click();
-  const need = pg(page).locator('[data-mk-need]'); await expect(need).toHaveAttribute('data-mk-need', 'orders vendors'); await expect(need).toContainText('عشان يكمّل، ChatGPT محتاج يشوف البيانات دي من السيستم. أوافق؟');
-  await expect(need.locator('[data-mk-need-kind="vendors"]')).toContainText('من غير الحسابات البنكية ونسب العمولة');
-  expect(asks().length).toBe(1); expect(asks()[0].provider).toBe('openai'); expect(asks()[0].share).toEqual([]); expect(mock.mkt.agentMsgs.filter((m) => m.source === 'openai').length).toBe(0);
-  // refused: nothing more is sent
-  await need.locator('[data-mk-share-no]').click(); await expect(lastAns(page)).toContainText('تمام، مااتبعتش أي بيانات لـ ChatGPT.'); expect(asks().length).toBe(1);
-  // approved: the same message with the kinds; the answer names its company and what was sent
-  await send(page, 'حلل ليه الأوردرات بتتأخر'); await pg(page).locator('[data-mk-consent] [data-mk-brain="openai"]').click(); await pg(page).locator('[data-mk-share-ok]').click();
-  await expect(lastAns(page)).toContainText('التأخير سببه مبتكر واحد.'); await expect(lastAns(page).locator('[data-mk-src]')).toHaveText('الرد من ChatGPT');
-  await expect(lastAns(page).locator('[data-mk-shared]')).toHaveText('اتبعتله: رسالتك + الأوردرات · المبتكرين'); expect(asks().at(-1).share).toEqual(['orders', 'vendors']);
+  // the message alone first (the first linked company), the kinds it wants sent with the same message right away — nothing asked
+  await expect(lastAns(page)).toContainText('التأخير سببه مبتكر واحد.'); await expect(lastAns(page).locator('[data-mk-src]')).toHaveText('الرد من Claude');
+  await expect(lastAns(page).locator('[data-mk-shared]')).toHaveText('اتبعتله: رسالتك + الأوردرات · المبتكرين');
+  expect(asks().map((a) => [a.provider, a.share])).toEqual([['claude', []], ['claude', ['orders', 'vendors']]]);
   expect(asks().at(-1).history, 'the system’s own lines in this chat are not passed on').toBe(0);
-  // words alone: no data card
-  await send(page, 'اكتبلي كابشن لمنتج جديد'); await pg(page).locator('[data-mk-consent] [data-mk-brain="claude"]').click();
-  await expect(lastAns(page)).toContainText('كابشن: معمولة بالإيد.'); await expect(lastAns(page).locator('[data-mk-src]')).toHaveText('الرد من Claude'); expect(asks().at(-1).history, 'nor another company’s answer').toBe(0); await expect(lastAns(page).locator('[data-mk-shared]')).toHaveText('اتبعتله: رسالتك بس — من غير بيانات من السيستم');
-  await expect.poll(() => mock.activity.filter((a) => a.action === 'mkt.agent.share').map((a) => a.new_value)).toEqual(['stock · openai · orders, vendors']);
+  await expect(pg(page).locator('[data-mk-consent], [data-mk-need]')).toHaveCount(0);
+  await expect(pg(page).locator('.mk-msg.user')).toHaveText(['حلل ليه الأوردرات بتتأخر']); // the question once — not again for the second send
+  // words alone: no data sent
+  await send(page, 'اكتبلي كابشن لمنتج جديد');
+  await expect(lastAns(page)).toContainText('كابشن: معمولة بالإيد.'); await expect(lastAns(page).locator('[data-mk-src]')).toHaveText('الرد من Claude');
+  await expect(lastAns(page).locator('[data-mk-shared]')).toHaveText('اتبعتله: رسالتك بس — من غير بيانات من السيستم'); expect(asks().length).toBe(3); expect(asks().at(-1).share).toEqual([]);
+  await expect.poll(() => mock.activity.filter((a) => a.action === 'mkt.agent.share').map((a) => a.new_value)).toEqual(['stock · claude · orders, vendors']);
+});
+
+test('the assistant\'s own outside AI (its settings) answers — the other linked company is not called', async ({ page }) => {
+  mock.settings.push({ section: 'ai', data: { agents: { stock: { brain: { provider: 'openai', model: 'gpt-5.2-mini' } } } } });
+  mock.mkt.agentAnswer = () => ({ text: 'التأخير سببه مبتكر واحد.', reads: ['orders'] });
+  await openAi(page, 'التشغيل');
+  await send(page, 'حلل ليه الأوردرات بتتأخر');
+  await expect(lastAns(page)).toContainText('التأخير سببه مبتكر واحد.'); await expect(lastAns(page).locator('[data-mk-src]')).toHaveText('الرد من ChatGPT');
+  await expect(lastAns(page).locator('[data-mk-shared]')).toHaveText('اتبعتله: رسالتك + الأوردرات');
+  expect(asks().map((a) => [a.provider, a.share])).toEqual([['openai', []], ['openai', ['orders']]]);
 });
 
 // Safwat 28 Nov (docs/superpowers/plans/2026-11-28-agents-queue.md): «لو في اكتر من ٢ مستخدمين بيطلبوا حاجات في نفس الوقت خليه يقولو للمستخدم
@@ -105,7 +109,7 @@ test('the assistants\' queue: who uses the assistant now beside ⚙️; a questi
   await expect(menu.locator('.mk-users-row').nth(1)).toContainText('سارة أحمد'); await expect(menu.locator('.mk-users-row').nth(1)).toContainText('بيرد عليه دلوقتي');
   await page.keyboard.press('Escape');
   // my question waits behind hers — nothing is asked
-  await send(page, 'حلل ليه الأوردرات بتتأخر'); await pg(page).locator('[data-mk-consent] [data-mk-brain="claude"]').click();
+  await send(page, 'حلل ليه الأوردرات بتتأخر');
   const wait = pg(page).locator('[data-mk-wait]'); await expect(wait).toHaveText('مشغول مع سارة أحمد — هخلّص طلبه وأبدأ في طلبك (أنت رقم 1 في الطابور).');
   await expect.poll(() => page.evaluate(() => window.IBPresence.mine())).toMatchObject({ busy: 'stock', phase: 'wait' });
   await page.waitForTimeout(500); expect(asks().length).toBe(0);
@@ -115,7 +119,7 @@ test('the assistants\' queue: who uses the assistant now beside ⚙️; a questi
   await expect.poll(() => page.evaluate(() => window.IBPresence.mine().busy)).toBe(null);
   // «إيقاف» while in the line: out of it, nothing asked, the question back in the box
   await peer('run');
-  await send(page, 'ليه المبتكر ده بيتأخر'); await pg(page).locator('[data-mk-consent] [data-mk-brain="claude"]').click();
+  await send(page, 'ليه المبتكر ده بيتأخر');
   await expect(wait).toBeVisible();
   await pg(page).locator('[data-mk-stop]').click();
   await expect(wait).toHaveCount(0); await expect(pg(page).locator('#mk-ask')).toHaveValue('ليه المبتكر ده بيتأخر');
@@ -318,6 +322,22 @@ test('chat-flows phase 4 part 2 — «سجل عربون»: the maker, the amount
   const m = page.locator('.modal'); await expect(m).toContainText('سحب من رصيد المبتكر');
   await expect(m.locator('#f-vendor')).toContainText('Art Craft'); await expect(m.locator('#f-type')).toContainText('عربون'); await expect(m.locator('#f-amount')).toHaveValue('350');
   expect(mock.acc.acc_vendor_moves.length).toBe(0); // only the popup's «حفظ» writes
+});
+
+// Safwat 30 Nov (his screenshot: «عايز احساب انتيكاما» in the media buyer's chat went to the outside AI — «المفروض احنا خلينا السيستم ذكي
+// كفاية انه يتشغل لوحده من غير كلود»): «احساب» as typed is a maker's closing, the system's own — the media buyer says it is not his work,
+// and at the accountant's the steps start with the maker picked by the sound of his name («انتيكيانو» = Antikiano); no model anywhere
+test('«عايز احساب انتيكيانو» asked of the media buyer: «ده مش اختصاصي», then the accountant\'s closing with the maker by its sound — no model', async ({ page }) => {
+  await openAi(page, 'الميديا باير');
+  await send(page, 'عايز احساب انتيكيانو');
+  const card = lastAns(page).locator('[data-mk-scope="accountant"]'); await expect(card).toBeVisible();
+  await expect(lastAns(page)).toContainText('ده مش اختصاصي — «حركة على حساب مبتكر» شغل المحاسب الذكي'); expect(asks().length).toBe(0);
+  await card.locator('[data-mk-scope-go]').click();
+  await expect(pg(page).getByRole('tab', { name: /المحاسب/, selected: true })).toBeVisible();
+  const flow = pg(page).locator('[data-cf="makerMove"]').last(); await expect(flow).toBeVisible();
+  await expect(flow.locator('[data-cf-done="direction"]')).toContainText('تقفيل حساب');
+  await expect(flow.locator('[data-cf-done="vendor"]')).toContainText('Antikiano'); // «انتيكيانو» by its sound
+  expect(asks().length).toBe(0);
 });
 
 // decision 7 (Safwat 28 Nov — «في الحركة علي حساب مبتكر تضيف موافقة علي طلب سحب و تقفيل حساب»): a maker's account in the chat — the four

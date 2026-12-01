@@ -11,8 +11,7 @@ test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'asserts on the mocked Supabase');
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
   mock = await installSupabaseMock(page);
-  mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); // Claude linked: the outside model the assistant may ask, after the member's «موافق»
-  await page.addLocatorHandler(page.locator('[data-mk-consent] [data-mk-brain="claude"]'), async (b) => { await b.click(); }); // an assistant's own chat («الذكاء الاصطناعي») asks the same way: answered as soon as it shows
+  mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); // Claude linked: the outside model the assistant uses when the system does not understand (system-brain decision 16 — at once, no card)
 });
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 async function signIn(page, id) {
@@ -25,12 +24,10 @@ async function signIn(page, id) {
 }
 const panel = (page) => page.locator('.ai-panel');
 const openLink = (page) => panel(page).locator('.ai-form-link').last().click();
-// the owner 22 Nov: a message goes to the system's own engine first; what it does not understand is sent to the outside model only
-// after the member's «موافق» on that message — `ask` gives it (say() sends without it)
+// the owner 22 Nov: a message goes to the system's own engine first; what it does not understand goes to the outside model — at once,
+// with no card (system-brain decision 16, Safwat 30 Nov); the data kinds its answer reads go with the same message again right away
 async function say(page, text) { await page.fill('.ai-input', text); await page.locator('.ai-form').press('Enter'); }
-// (and, the same day: the outside model gets the message alone — the data kinds its answer reads are asked about, «وافق المرة دي»)
-async function ask(page, text) { await say(page, text); try { await panel(page).locator('[data-ai-consent] [data-ai-brain="claude"]').last().click({ timeout: 1200 }); } catch { return; /* the system understood it */ }
-  try { await panel(page).locator('[data-ai-share-ok]').last().click({ timeout: 1500 }); } catch { /* it needed none of the system's data */ } }
+const ask = say; // (it was say() + «موافق» + «وافق المرة دي» — the cards are gone)
 
 test('a question: one assistant call with the turns and the screen; the answer shown, its navigate + filter actions run on the orders page; logged without the text', async ({ page }) => {
   mock.aiAnswer = (action, req) => (action === 'assistant' ? { text: 'فيه أوردر واحد متأخر. فتحتلك الأوردرات عليه.', actions: [{ name: 'filter_orders', input: { clear: true, deliv: 'late' } }], tools: ['summary', 'orders'] } : null);
@@ -38,10 +35,10 @@ test('a question: one assistant call with the turns and the screen; the answer s
   await page.getByRole('button', { name: 'مساعد AI' }).click();
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).locator('.ai-msg.ai').first()).toContainText('أهلاً يا سارة');
-  await expect(panel(page).locator('.ai-note')).toContainText('المخ الخارجي بموافقتك بس');
+  await expect(panel(page).locator('.ai-note')).toContainText('ولو محتاج مخ خارجي بيستخدمه');
   await ask(page, 'إيه رأيك في الأوردرات المتأخرة؟');
   await expect(panel(page).locator('.ai-msg.ai').last().locator('.ai-text')).toHaveText('فيه أوردر واحد متأخر. فتحتلك الأوردرات عليه.');
-  // the first call took the message alone (no screen, no data kind); the one after «وافق المرة دي» carries the screen and the kinds
+  // the first call took the message alone (no screen, no data kind); the one sent again at once carries the screen and the kinds
   const first = mock.aiCalls.find((c) => c.action === 'assistant'); expect(first.context).toEqual({}); expect(first.share).toEqual([]);
   const call = mock.aiCalls.filter((c) => c.action === 'assistant').pop(); expect(call.share).toEqual(['summary', 'orders']);
   expect(call.mode).toBe('chat'); expect(call.turns).toEqual([{ role: 'user', text: 'إيه رأيك في الأوردرات المتأخرة؟' }]); expect(call.context.page).toBe('dashboard');
@@ -107,12 +104,12 @@ test('decision 40: an expense / an account move opens the accounts page\'s own �
   await expect(panel(page).locator('.ai-msg.ai').last()).toContainText('إيداع ولا سحب');
 });
 
-// the owner 22 Nov: the system's own engine answers first, with no model and no call; what it does not understand is asked about —
-// «موافق» sends that one message to the outside model, «لا» sends nothing; with two companies linked the member picks one
-test('the system answers first: a page, a filter with its count and a money popup with no call at all; an ask it does not understand waits for «موافق» / «لا»; the outside model not set up and the monthly cap are said', async ({ page }) => {
+// the owner 22 Nov: the system's own engine answers first, with no model and no call; what it does not understand goes to the outside
+// model at once — no «أستخدم مخ خارجي؟» card (system-brain decision 16, Safwat 30 Nov: «متبقاش اوبشن اني اقول اه او لا»)
+test('the system answers first: a page, a filter with its count and a money popup with no call at all; an ask it does not understand goes to the outside model at once, no card; the outside model not set up and the monthly cap are said', async ({ page }) => {
   await signIn(page, OPS);
   await page.getByRole('button', { name: 'مساعد AI' }).click();
-  await expect(panel(page).locator('.ai-note')).toContainText('المخ الخارجي بموافقتك بس');
+  await expect(panel(page).locator('.ai-note')).toContainText('ولو محتاج مخ خارجي بيستخدمه');
   await say(page, 'افتح الأوردرات');
   const last = () => panel(page).locator('.ai-msg.ai').last();
   await expect(last().locator('.ai-text')).toHaveText('فتحت الأوردرات.'); await expect(last().locator('[data-ai-src]')).toHaveAttribute('data-ai-src', 'system');
@@ -125,18 +122,11 @@ test('the system answers first: a page, a filter with its count and a money popu
   await expect(last().locator('.ai-form-link')).toContainText('سحب — المصروفات');
   expect(mock.aiCalls.filter((c) => c.action === 'assistant').length, 'the system needed no model for any of these').toBe(0);
   expect(mock.aiRuns.length).toBe(0);
-  // not understood: nothing is sent before the member's answer; «لا» sends nothing and offers what the system does understand
-  await say(page, 'إيه رأيك في مبيعات الشهر ده؟');
-  await expect(last().locator('.ai-text')).toContainText('مش فاهم الطلب ده من السيستم. أستخدم مخ خارجي (Claude)؟');
-  await expect(last().locator('[data-ai-consent] button')).toHaveText(['أيوه، استخدمه', 'لا']);
-  expect(mock.aiCalls.filter((c) => c.action === 'assistant').length).toBe(0);
-  await last().locator('[data-ai-brain=""]').click();
-  await expect(last().locator('.ai-text')).toContainText('ما استخدمتش مخ خارجي'); await expect(last().locator('.ai-tries .chip').first()).toBeVisible();
-  expect(mock.aiCalls.filter((c) => c.action === 'assistant').length).toBe(0);
-  // «موافق»: that message alone goes, with the company; the answer says who it is from
+  // not understood: that message alone goes to the outside model at once — nothing asked; the answer says who it is from
   mock.aiAnswer = (action) => (action === 'assistant' ? { text: 'المبيعات ماشية كويس.', actions: [] } : null);
-  await ask(page, 'إيه رأيك في مبيعات الشهر ده؟');
+  await say(page, 'إيه رأيك في مبيعات الشهر ده؟');
   await expect(last().locator('.ai-text')).toHaveText('المبيعات ماشية كويس.'); await expect(last().locator('[data-ai-src]')).toHaveText('الرد من Claude');
+  await expect(panel(page).locator('[data-ai-consent], [data-ai-share]')).toHaveCount(0); await expect(panel(page)).not.toContainText('أستخدم مخ خارجي');
   const calls = mock.aiCalls.filter((c) => c.action === 'assistant'); expect(calls.length).toBe(1); expect(calls[0].provider).toBe('claude');
   expect(calls[0].turns.at(-1).text).toBe('إيه رأيك في مبيعات الشهر ده؟');
   // the outside model not set up on the server, then the monthly cap
@@ -148,19 +138,16 @@ test('the system answers first: a page, a filter with its count and a money popu
   await expect(last()).toContainText('سقف الـ AI الشهري خلص');
 });
 
-// on the server the header assistant's tools run on Claude alone (ai-content `brains`.assistant): another linked company is offered in
-// the assistants' own chats (agent-system.spec.mjs), not here
-test('two companies linked: the header assistant asks for Claude alone (its tools run there); without Claude or with nothing linked the system says so and calls nothing; a maker\'s name by its sound, and two that fit are asked about', async ({ page }) => {
+// on the server the header assistant's tools run on Claude alone (ai-content `brains`.assistant): another linked company answers in
+// the assistants' own chats when it is theirs (agent-system.spec.mjs), not here
+test('two companies linked: the header assistant uses Claude alone, at once (its tools run there); without Claude or with nothing linked the system says so and calls nothing; a maker\'s name by its sound, and two that fit are asked about', async ({ page }) => {
   mock.st.vault.openai = JSON.stringify({ key: 'sk-' + 'o'.repeat(40) });
   mock.aiAnswer = (action) => (action === 'assistant' ? { text: 'تمام.', actions: [] } : null);
   await signIn(page, ADMIN);
   await page.getByRole('button', { name: 'مساعد AI' }).click();
   const last = () => panel(page).locator('.ai-msg.ai').last();
   await say(page, 'اقترح عرض للأسبوع الجاي');
-  await expect(last().locator('.ai-text')).toContainText('أستخدم مخ خارجي (Claude)؟');
-  await expect(last().locator('[data-ai-consent] button')).toHaveText(['أيوه، استخدمه', 'لا']);
-  await last().locator('[data-ai-brain="claude"]').click();
-  await expect(last().locator('[data-ai-src]')).toHaveText('الرد من Claude');
+  await expect(last().locator('[data-ai-src]')).toHaveText('الرد من Claude'); await expect(panel(page).locator('[data-ai-consent]')).toHaveCount(0);
   expect(mock.aiCalls.filter((c) => c.action === 'assistant').at(-1).provider).toBe('claude');
   // a name by its sound: the engine's own rule (the page's makers are the test data's)
   const got = await page.evaluate(() => { const B = window.IBBrain; const ctx = { vendors: ['antekama', 'Glastora', 'خشب وبس', 'خشب الورد'], today: '2026-11-22', pages: [] };
@@ -447,11 +434,10 @@ test('ش45 → Safwat 25 Nov: the header\'s assistant hands a programming questi
   await expect(panel(page).locator('.ai-msg.ai').last().locator('.ai-text')).toHaveText('حوّلت سؤالك للمبرمج.');
   await expect(page.locator('#pg-ai')).toBeVisible();
   await expect(page.locator('#pg-ai').getByRole('tab', { name: /المبرمج/ })).toHaveAttribute('aria-selected', 'true');
-  // the developer greets the member by name and the request is already sent (the outside model still waits for «موافق») — one call on a new chat
+  // the developer greets the member by name and the request is already sent — one call on a new chat
   await expect(page.locator('[data-mk-greet="dev"]')).toHaveText(/^أهلا يا \S+، عينيا حاضر — وصلني طلبك وهبدأ فيه على طول\.$/);
   await expect(page.locator('#mk-ask')).toHaveValue('');
-  // the consent card may show a moment after the send: looked at on every try, so the handler above answers it
-  await expect(async () => { await expect(page.locator('[data-mk-consent]')).toHaveCount(0, { timeout: 300 }); expect(mock.mkt.calls.filter((c) => c.action === 'agent').map((c) => [c.agent, c.chat])).toEqual([['dev', null]]); }).toPass({ timeout: 10000 });
+  await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'agent').map((c) => [c.agent, c.chat]), { timeout: 10000 }).toEqual([['dev', null]]);
   await expect(page.locator('#pg-ai')).toContainText('سؤالك: ليه الموقع بطيء على الموبايل؟');
 });
 
@@ -519,34 +505,29 @@ test('the owner 18 Nov — ask_choice: the manager\'s options are buttons in the
   await expect.poll(() => mock.aiCalls.filter((c) => c.action === 'assistant').at(-1).turns.at(-1).text).toBe('المبلغ: 500\nالسبب: مواصلات');
 });
 
-// The owner 22 Nov («اي مخ خارجي لما بدخلوا لازم اوافق … من غير ما يكون عندوا كل معلومات الشركة الا لو انا وافقت بعد ما الايجنت بتاعي
-// يطلب مني»): the outside model gets the message only; the data kinds it wants are asked about, sent for that request alone.
-test('the outside model gets the message alone: an answer that needs data waits for «وافق المرة دي» on the kinds named; «ارفض» sends nothing; words alone need none; the settings list what never leaves and what was sent', async ({ page }) => {
+// The owner 22 Nov («اي مخ خارجي … من غير ما يكون عندوا كل معلومات الشركة»): the outside model gets the message alone first; the data
+// kinds it wants go with the same message again at once (system-brain decision 16 — Safwat 30 Nov, «من غير أي سؤال خالص»), said under the answer.
+test('the outside model gets the message alone first: an answer that needs data gets the kinds at once — no card; words alone need none; the settings list what never leaves and what was sent', async ({ page }) => {
   mock.aiAnswer = (action, req) => (action !== 'assistant' ? null : /كابشن/.test(req.question) ? { text: 'كابشن: معمولة بالإيد.', actions: [], tools: [] } : { text: 'عندك أوردرين، واحد منهم متأخر.', actions: [], tools: ['orders', 'sales'] });
   await signIn(page, ADMIN); await page.getByRole('button', { name: 'مساعد AI' }).click();
   const last = panel(page).locator('.ai-msg.ai').last(); const calls = () => mock.aiCalls.filter((c) => c.action === 'assistant' && c.mode === 'chat');
-  // the first consent: the company — the call carries the message, no context and no data kind
-  await say(page, 'حلل أداء الشهر ده وقولي رأيك'); await last.locator('[data-ai-brain="claude"]').click();
-  await expect(last.locator('[data-ai-need]')).toHaveAttribute('data-ai-need', 'orders sales'); await expect(last.locator('[data-ai-src]')).toHaveText('من السيستم');
-  await expect(last).toContainText('عشان يكمّل، Claude محتاج يشوف البيانات دي من السيستم. أوافق؟');
-  await expect(last.locator('[data-ai-need-kind="orders"]')).toContainText('من غير أسامي العملاء وتليفوناتهم وعناوينهم'); await expect(panel(page)).not.toContainText('أوردرين');
-  expect(calls().length).toBe(1); expect(calls()[0].share).toEqual([]); expect(calls()[0].context).toEqual({}); expect(calls()[0].turns.map((t) => t.text)).toEqual(['حلل أداء الشهر ده وقولي رأيك']);
-  // refused: nothing more is sent, and the system says what it can do itself
-  await last.locator('[data-ai-share-no]').click(); await expect(last).toContainText('تمام، مااتبعتش أي بيانات لـ Claude'); expect(calls().length).toBe(1);
-  // asked again and approved: the same message with those kinds, the answer, and what was sent under it
-  await say(page, 'حلل أداء الشهر ده وقولي رأيك'); await last.locator('[data-ai-brain="claude"]').click(); await last.locator('[data-ai-share-ok]').click();
+  // the message alone first (no context, no data kind) — it names orders and sales: the same message again at once with those kinds
+  await say(page, 'حلل أداء الشهر ده وقولي رأيك');
   await expect(last.locator('.ai-text')).toHaveText('عندك أوردرين، واحد منهم متأخر.'); await expect(last.locator('[data-ai-src]')).toHaveText('الرد من Claude');
   await expect(last.locator('[data-ai-shared]')).toHaveAttribute('data-ai-shared', 'orders sales'); await expect(last.locator('[data-ai-shared]')).toHaveText('اتبعتله: رسالتك + الأوردرات · المبيعات');
-  expect(calls().length).toBe(3); expect(calls()[2].share).toEqual(['orders', 'sales']); expect(calls()[2].turns.map((t) => t.text)).toEqual(['حلل أداء الشهر ده وقولي رأيك']);
-  // words alone: no data card, and the line says the message went alone; the earlier answer (with its numbers) is not passed on
-  await say(page, 'اكتبلي كابشن لمنتج جديد'); await last.locator('[data-ai-brain="claude"]').click();
+  await expect(panel(page).locator('[data-ai-need], [data-ai-share], [data-ai-consent]')).toHaveCount(0);
+  await expect(panel(page).locator('.ai-msg.user', { hasText: 'حلل أداء الشهر ده وقولي رأيك' })).toHaveCount(1); // the question once
+  expect(calls().length).toBe(2); expect(calls()[0].share).toEqual([]); expect(calls()[0].context).toEqual({}); expect(calls()[0].turns.map((t) => t.text)).toEqual(['حلل أداء الشهر ده وقولي رأيك']);
+  expect(calls()[1].share).toEqual(['orders', 'sales']); expect(calls()[1].turns.map((t) => t.text)).toEqual(['حلل أداء الشهر ده وقولي رأيك']);
+  // words alone: no data, and the line says the message went alone; the earlier answer (with its numbers) is not passed on
+  await say(page, 'اكتبلي كابشن لمنتج جديد');
   await expect(last.locator('.ai-text')).toHaveText('كابشن: معمولة بالإيد.'); await expect(last.locator('[data-ai-shared]')).toHaveText('اتبعتله: رسالتك بس — من غير بيانات من السيستم');
-  expect(calls()[3].share).toEqual([]); expect(calls()[3].turns.map((t) => t.text)).toEqual(['اكتبلي كابشن لمنتج جديد']);
+  expect(calls().length).toBe(3); expect(calls()[2].share).toEqual([]); expect(calls()[2].turns.map((t) => t.text)).toEqual(['اكتبلي كابشن لمنتج جديد']);
   // the log: the company and the kinds only
   await expect.poll(() => mock.activity.filter((a) => a.action === 'assistant.share').map((a) => a.new_value)).toEqual(['claude · orders, sales']);
   // the settings: what never leaves, and the last send
   await page.keyboard.press('Escape'); await page.evaluate(() => { location.hash = 'settings-ai'; });
-  const card = page.locator('[data-brain-share]'); await expect(card).toContainText('المخ الخارجي بياخد رسالتك بس');
+  const card = page.locator('[data-brain-share]'); await expect(card).toContainText('المخ الخارجي بياخد رسالتك الأول'); await expect(card).toContainText('من غير ما يسألك');
   await expect(card.locator('[data-bs-never] li')).toHaveText(['تليفونات العملاء', 'عناوين العملاء', 'الحسابات البنكية', 'المرتبات', 'نسب العمولة', 'المفاتيح والباسوردات', 'نص رسايل العملاء']);
   await expect(card.locator('[data-bs-log]')).toHaveCount(1); await expect(card.locator('[data-bs-log]')).toContainText('Claude'); await expect(card.locator('[data-bs-log]')).toContainText('الأوردرات · المبيعات');
 });

@@ -117,8 +117,13 @@ do $$ declare eid bigint; sid bigint; mid bigint; aid bigint; r record; begin
   if (select count(*) from public.accounts_sales('2001-01-01', '2001-01-31') where is_total and grp = 'completed' and orders >= 1) <> 1 then
     raise exception 'case one total row per group failed';
   end if;
-  if exists (select 1 from public.accounts_sales('2001-01-01', '2001-01-31') where vendor_id = '00000000-0000-4000-8000-0000000019a1' and grp not in ('completed', 'in_progress')) then
-    raise exception 'case «قيد الانتظار» is not counted failed';
+  -- 0193: «قيد الانتظار» is in no status group — it is an order of the period («placed») only
+  if exists (select 1 from public.accounts_sales('2001-01-01', '2001-01-31') where vendor_id = '00000000-0000-4000-8000-0000000019a1' and grp not in ('completed', 'in_progress', 'placed')) then
+    raise exception 'case «قيد الانتظار» is not counted in a status group failed';
+  end if;
+  select * into r from public.accounts_sales('2001-01-01', '2001-01-31') where vendor_id = '00000000-0000-4000-8000-0000000019a1' and grp = 'placed' and not is_total;
+  if r.orders <> 3 or r.sales <> 1800 then
+    raise exception 'case accounts_sales placed: the 3 orders of the period whatever their status, 1800 (got %, %) failed', r.orders, r.sales;
   end if;
   begin
     perform public.accounts_sales('2001-02-01', '2001-01-01');

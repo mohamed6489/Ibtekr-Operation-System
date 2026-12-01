@@ -240,3 +240,17 @@ test('categoryPath (3.4, decision 9): a child category as its path from the top,
   assert.equal(V.categoryPath(null, 1), '');
   assert.equal(V.categoryPath(cats, 7), 'B › A');
 });
+
+// Safwat 1 Dec [#9] (dec1-requests 2.1): «مرتجع» · «ملغي» · «فشل» each on its own in the maker's drawer
+test('the maker\'s order kinds (1 Dec): cancelled, refunded and failed apart by the system\'s own statuses; none of them is «قيد التنفيذ»; the cancel ratio = cancelled + refunded', () => {
+  const o = (id, status, delivery) => ({ id, status, delivery: delivery || 'ok', ageDays: 3 });
+  const L = [o(1, 'مكتمل'), o(2, 'مكتمل'), o(3, 'ملغي'), o(4, 'استرجاع'), o(5, 'فشل'), o(6, 'جاري التنفيذ', 'late'), o(7, 'معلّق'), o(8, 'قيد الشحن', 'risk'), o(9, 'مكتمل'), o(10, 'مكتمل')];
+  assert.deepEqual(V.orderCounts(L), { total: 10, completed: 4, inProgress: 3, cancelled: 1, refunded: 1, failed: 1 });
+  assert.deepEqual(['cancelled', 'refunded', 'failed', 'inProgress', 'late', 'risk'].map((k) => V.ordersByKind(L, k).map((x) => x.id)), [[3], [4], [5], [6, 7, 8], [6], [8]]);
+  assert.deepEqual([V.ORDER_KINDS.cancelled, V.ORDER_KINDS.refunded, V.ORDER_KINDS.failed], ['الأوردرات الملغية', 'الأوردرات المرتجعة', 'الأوردرات اللي فشلت']);
+  const p = V.performance(L, 7);
+  assert.equal(p.cancelPct, 20); // (1 cancelled + 1 refunded) of 10 — the failed payment is not counted against the maker
+  assert.equal(p.completionPct, 40); assert.equal(p.late, 2); // the two open ones off schedule; the failed order is not open
+  // the prototype's old names still read («مرتجع» / «مسترد» = refunded, «ملغي / مرتجع» = cancelled)
+  assert.deepEqual(V.orderCounts([o(1, 'مرتجع'), o(2, 'مسترد'), o(3, 'ملغي / مرتجع')]), { total: 3, completed: 0, inProgress: 0, cancelled: 1, refunded: 2, failed: 0 });
+});

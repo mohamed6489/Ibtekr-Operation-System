@@ -573,7 +573,7 @@ const MEMBER_SEED = {
 const ASSIST = (text: string, extra: any = {}) => ({ action: 'assistant', turns: [{ role: 'user', text }], context: { page: 'dashboard' }, ...extra });
 
 Deno.test('assistant: any active member; the tool loop — get_data runs with the member\'s client (RLS: a refused table is forbidden, never the service role), the client tools come back as actions, the turn\'s calls summed into one ai_runs row', async () => {
-  const salesRows = [{ vendor_id: null, grp: 'مكتمل', orders: 1, sales: 600, share: null, is_total: true }];
+  const salesRows = [{ vendor_id: null, grp: 'completed', orders: 1, sales: 600, share: null, is_total: true }]; // 0193: the RPC's own group names
   const { deps, asked, db } = setup({
     memberSeed: MEMBER_SEED, memberRpc: { accounts_sales: () => salesRows },
     memberFail: (c: any) => (c.table === 'acc_expenses' ? { code: '42501', message: 'permission denied' } : null), // the member has no accounts.view
@@ -602,7 +602,8 @@ Deno.test('assistant: any active member; the tool loop — get_data runs with th
   const summary = unwrap(asked[1].messages[2].content[0].content);
   assertEquals(summary.orders.open, { 'جاري التنفيذ': 1, 'قيد الشحن': 1 }); assertEquals(summary.orders.delivery, { late: 1, ok: 1 });
   assertEquals(summary.tickets, { open: 1, byStatus: { open: 1 } }); assertEquals(summary.conversations, { open: 1 }); assertEquals(summary.myTasks, { open: 1, byStatus: { 'لسه': 1 } });
-  assertEquals(summary.expenses, { forbidden: true }, 'RLS refused acc_expenses'); assertEquals(summary.sales, { 'مكتمل': { orders: 1, sales: 600, ibtekrShare: null } });
+  assertEquals(summary.expenses, { forbidden: true }, 'RLS refused acc_expenses'); assertEquals([summary.sales['مكتملة'].orders, summary.sales['مكتملة'].sales, summary.sales['مكتملة'].ibtekrShare], [1, 600, null]);
+  assertEquals(Object.keys(summary.sales), ['مكتملة', 'مرتجع', 'ملغي', 'فشل', 'تحت التنفيذ (دلوقتي)', 'معلق (دلوقتي)', 'أوردرات الفترة'], 'the groups each on its own (Safwat 1 Dec [#9])');
   assertFalse(JSON.stringify(summary).includes('0100'), 'never a phone');
   // the third: the late orders + the two client tools answered (one invalid)
   const res3 = asked[2].messages.at(-1).content;
@@ -698,7 +699,7 @@ Deno.test('assistant decision 42: a maker\'s account and a file answered in the 
     hr_documents: [], company_docs: [], ticket_events: [],
     tickets: [{ ...MEMBER_SEED.tickets[0], attachments: [{ path: FILE, name: 'صورة الكسر.jpg' }] }],
   };
-  const { deps, asked } = setup({ memberSeed: seed, memberRpc: { accounts_sales: () => [{ vendor_id: AC, grp: 'مكتمل', orders: 1, sales: 600, share: 120, is_total: false }] },
+  const { deps, asked } = setup({ memberSeed: seed, memberRpc: { accounts_sales: () => [{ vendor_id: AC, grp: 'completed', orders: 1, sales: 600, share: 120, is_total: false }] },
     replies: [
       toolUse([{ id: 'tu_1', name: 'get_data', input: { kind: 'vendor', q: 'art craft', from: '2026-10-01', to: '2026-10-25' } }, { id: 'tu_2', name: 'get_data', input: { kind: 'files', q: 'الكسر' } }]),
       toolUse([{ id: 'tu_3', name: 'offer_file', input: { source: 'ticket', ref: FILE, name: 'صورة الكسر.jpg' } }, { id: 'tu_4', name: 'offer_file', input: { source: 'hr', ref: '../x' } }]),
@@ -710,7 +711,7 @@ Deno.test('assistant decision 42: a maker\'s account and a file answered in the 
   assertEquals(r.body.actions, [{ name: 'offer_file', input: { source: 'ticket', ref: FILE, name: 'صورة الكسر.jpg' } }], 'the bad ref is dropped');
   const v = r.body.report[0].data;
   assertEquals([v.vendor, v.orders.total, v.orders.late, v.account.net, v.account.dokanBalance, v.lastWithdrawal.amount], ['Art Craft', 2, 1, 2450, 3000, 900]);
-  assertEquals(v.sales, { 'مكتمل': { orders: 1, sales: 600, ibtekrShare: 120 } });
+  assertEquals(v.sales, { 'مكتملة': { orders: 1, sales: 600, ibtekrShare: 120 } });
   const f = r.body.report[1].data; assertEquals(f.rows.map((x: any) => [x.source, x.ref]), [['ticket', FILE]]);
   // no sensitive.vendor_bank here: the contract was never listed
   assertFalse(JSON.stringify(f).includes('1-c.pdf'));

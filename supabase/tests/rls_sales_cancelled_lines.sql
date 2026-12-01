@@ -1,7 +1,9 @@
 -- Tests for 0184_sales_cancelled_lines (Safwat 30 Nov): accounts_sales counts a product whose status is «ملغي» in «cancelled»
 -- whatever its order's status — a maker's rows by his lines, the total rows' sales by the lines and their orders by the order's
--- own status. Depends on 0001 … 0184. One transaction, rolled back; NOTICE 'rls_sales_cancelled_lines: ok' only if every case
--- passed. Live-safe: made-up orders (99_184_…) in 2002, a made-up maker and member; nothing else is read or written.
+-- own status. Depends on 0001 … 0193 (0193 — the groups by the day the order moved to its status; these orders have no log and
+-- no site date, so their day is the order's own, and «in progress» is NOW whatever the period — checked on the maker's rows).
+-- One transaction, rolled back; NOTICE 'rls_sales_cancelled_lines: ok' only if every case passed. Live-safe: made-up orders
+-- (99_184_…) in 2002, a made-up maker and member; nothing else is read or written.
 
 begin;
 
@@ -42,14 +44,17 @@ do $$ declare r record; begin
   select * into r from public.accounts_sales('2002-01-01', '2002-01-31') where is_total and grp = 'completed';
   if r.orders <> 1 or r.sales <> 1000 then raise exception 'case total completed: 1 order, 1000 (got %, %) failed', r.orders, r.sales; end if;
   select * into r from public.accounts_sales('2002-01-01', '2002-01-31') where is_total and grp = 'in_progress';
-  if r.orders <> 1 or r.sales <> 200 then raise exception 'case total in progress: 1 order, 200 (got %, %) failed', r.orders, r.sales; end if;
+  if r.orders < 1 or r.sales < 200 then raise exception 'case total in progress (now, whatever the period): holds the open order, 200 at least (got %, %) failed', r.orders, r.sales; end if;
   select * into r from public.accounts_sales('2002-01-01', '2002-01-31') where is_total and grp = 'cancelled';
   if r.orders <> 1 or r.sales <> 1300 or r.share <> 190 then
     raise exception 'case total cancelled: 1 cancelled order, 1300 of cancelled products, share 190 (got %, %, %) failed', r.orders, r.sales, r.share;
   end if;
-  if (select count(*) from public.accounts_sales('2002-01-01', '2002-01-31') where is_total) <> 3 then
-    raise exception 'case one total row per group failed';
+  if (select count(*) from public.accounts_sales('2002-01-01', '2002-01-31') where is_total and grp in ('completed', 'cancelled', 'refunded', 'failed', 'placed')) <> 3
+     or (select count(*) from public.accounts_sales('2002-01-01', '2002-01-31') where is_total) <> (select count(distinct grp) from public.accounts_sales('2002-01-01', '2002-01-31') where is_total) then
+    raise exception 'case one total row per group (completed, cancelled and the orders of the period — nothing refunded or failed) failed';
   end if;
+  select * into r from public.accounts_sales('2002-01-01', '2002-01-31') where is_total and grp = 'placed';
+  if r.orders <> 3 or r.sales <> 2500 then raise exception 'case total placed: the 3 orders of the period, all their products 2500 (got %, %) failed', r.orders, r.sales; end if;
 end $$;
 reset role;
 

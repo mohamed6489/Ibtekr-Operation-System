@@ -96,6 +96,16 @@ test('the makers wording: «العرابين المدفوعة للمبتكرين
   assert.ok(json(rep.potentialParts).some((p) => p[0] === 'عرابين مدفوعة للمبتكرين' && p[1] === 5));
 });
 
+// Safwat 1 Dec [#10] (dec1-requests 2.2): the period's money = the completed group; the chart keeps every group
+test('accountsReport (1 Dec): the sales, the share, the orders and the net of a period come from «مكتملة» alone — the «now» groups and refunded / cancelled / failed are not sold', () => {
+  const sales = [{ group: 'completed', label: 'مكتملة', orders: 4, sales: 4000, share: 800 }, { group: 'in_progress', label: 'تحت التنفيذ (دلوقتي)', orders: 5, sales: 9000, share: 1800 }, { group: 'on_hold', label: 'معلق (دلوقتي)', orders: 1, sales: 100, share: 10 },
+    { group: 'refunded', label: 'مرتجع', orders: 1, sales: 700, share: 70 }, { group: 'cancelled', label: 'ملغي', orders: 2, sales: 300, share: 30 }, { group: 'failed', label: 'فشل', orders: 1, sales: 250, share: 25 }];
+  const rep = R.accountsReport({ expenses: { 'المصروفات': 300 }, sales, accounts: { 'البنك': 500 }, inProgressShare: 1800, deposits: 0 });
+  assert.deepEqual([rep.salesTotal, rep.share, rep.orders, rep.net, rep.sharePct], [4000, 800, 4, 500, 0.2]);
+  assert.equal(rep.potential, 2300); // the real accounts + the share of what is in progress now
+  assert.deepEqual(json(rep.salesRows.map((r) => r[0])), ['تحت التنفيذ (دلوقتي)', 'مكتملة', 'مرتجع', 'ملغي', 'فشل', 'معلق (دلوقتي)']); // every group, the biggest first
+});
+
 // docs/superpowers/plans/2026-11-14-settings-lists.md decision 4: the weekly buckets start on the settings' week start
 test('settings lists: the weekly buckets follow the week start (Saturday by default)', () => {
   const prev = globalThis.IBSettings;

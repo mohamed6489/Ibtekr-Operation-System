@@ -2913,3 +2913,12 @@ select.ap-sel,select.input{-webkit-appearance:none;appearance:none;padding-inlin
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23005642' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
 html[dir=ltr] select.ap-sel,html[dir=ltr] select.input{padding-inline:12px 32px;background-position:right 8px center}
 select.ap-sel{min-height:32px}
+
+/* Safwat 1 Dec [#11] (docs/superpowers/plans/2026-12-01-dec1-requests.md 2.3): the one choice inside «أوردرات الفترة» (which orders the
+   table shows), the coupon beside its discount (the cell's own text stays the number, so the column sums and filters as money) and
+   an order removed from the screens that is still counted by its status */
+.so-pick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 20px 0}
+.so-pick>.t-small{color:var(--color-text-secondary)}
+.so-pick .pop-anchor{min-width:220px}
+.so-cpn[data-code]::after{content:" · " attr(data-code);color:var(--color-text-secondary);font-size:12px;font-weight:400}
+.so-gone::after{content:" · ممسوح";color:var(--color-text-secondary);font-size:12px;font-weight:400}

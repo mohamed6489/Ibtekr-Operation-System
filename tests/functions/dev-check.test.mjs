@@ -54,6 +54,22 @@ test('the sync: a failed write is a problem at once, a failed pull from 3; keys 
   assert.match(r.notes[0].body, /محتاج تعديل في الكود/); assert.match(sessionOf(r.notes[0].body), /step put/);
 });
 
+// 1 Dec: Bosta's rows are Bosta's (not «كتابة على الموقع فشلت»), and none of them is the code's — a rejected key is the owner's to put back
+test('Bosta: the key rejected = one note that says where the key goes; a refusal and an unchecked key each their own; never a code fix', () => {
+  const row = (min, action, detail) => ({ at: ago(min), kind: 'push', direction: 'out', entity: 'order', action, detail });
+  let r = run({ sync: [row(120, 'bosta_cod', { kept: 1, reason: 'bad_key', ids: [611] }), row(60, 'bosta_cod', { kept: 1, reason: 'bad_key', ids: [611] })] });
+  assert.equal(r.notes.length, 1);
+  const k = r.notes[0];
+  assert.ok(k.ref.startsWith(DEV_PREFIX + 'sync:')); assert.equal(k.title, 'بوسطة رفضت مفتاح الربط');
+  assert.match(k.body, /دي حاجة تعملها إنت: الإعدادات › الربط بالمنصات › بوسطة/); assert.doesNotMatch(k.body, /محتاج تعديل في الكود/); assert.doesNotMatch(k.body, /الموقع/);
+  assert.match(sessionOf(k.body), /bosta_cod\/bad_key · 2x/); assert.match(sessionOf(k.body), /reason: bad_key/); assert.doesNotMatch(k.body, /611/);
+  // the same action's rows by their reason: a delivery refused twice, an edit it could not check once, a waybill refused once
+  r = run({ sync: [row(40, 'bosta_cod', { refused: 2, updated: 0, ids: [621, 623] }), row(30, 'bosta_cod', { refused: 1, updated: 0, ids: [624] }), row(20, 'bosta_cod', { kept: 1, reason: 'unverified', ids: [631] }), row(10, 'bosta_send', { failed: 1, sent: 0, ids: [640] })] });
+  assert.deepEqual(r.notes.map((n) => n.title).sort(), ['بوسطة رفضت تعديل تحصيل والمفتاح ماتأكدش مرة واحدة', 'بوسطة رفضت طلبات من السيستم مرة واحدة', 'بوسطة رفضت طلبات من السيستم مرتين'].sort());
+  assert.equal(new Set(r.notes.map((n) => n.ref)).size, 3, 'a note each');
+  for (const n of r.notes) { assert.match(n.body, /دي حاجة تعملها إنت/); assert.doesNotMatch(n.body, /محتاج تعديل في الكود/); }
+});
+
 test('the scheduled jobs and the scheduler calls', () => {
   const r = run({ cron: { jobs: [{ name: 'woo-sync-hourly', runs: 24, failed: 3, last_failed_at: ago(20), msg: 'ERROR: function x does not exist' }], http: { failed: 7, codes: { 500: 6, network: 1 }, msg: 'Timeout' } } });
   assert.equal(r.notes.length, 2);

@@ -65,6 +65,16 @@ function syncCause(text) {
   if (/\b(400|404|409|422)\b|invalid|rest_/i.test(t)) return { cause: 'الموقع رفض البيانات اللي اتبعتت — شكلها مش زي ما هو مستنيه.', fix: 'نشوف الحقل اللي اترفض ونظبط الكود اللي بيبعته.', code: true };
   return { cause: 'خطأ من السيستم نفسه وهو بيكلّم الموقع.', fix: 'نقرا نص الخطأ ونصلّح مكانه.', code: true };
 }
+// Bosta's failures (woo-sync bosta_cod / bosta_send — the row's reason): the key rejected (checked by a neutral read), an edit refused
+// while the key could not be checked, or a delivery Bosta would not change
+const BOSTA_WHY = {
+  bad_key: { title: 'بوسطة رفضت مفتاح الربط', what: 'بوسطة بترفض المفتاح اللي في «الربط بالمنصات» — تعديل التحصيل على البوالص واقف، والأوردرات المستنية بتفضل مستنية (السيستم بيجرّب المفتاح مرة كل ساعة).',
+    cause: 'مفتاح بوسطة اتغيّر أو اتلغى من حساب بوسطة.', fix: 'اعمل مفتاح جديد من حساب بوسطة وحطه مكان القديم — الأوردرات المستنية بتتبعت لوحدها في خلال 5 دقايق.', where: 'الإعدادات › الربط بالمنصات › بوسطة' },
+  unverified: { title: 'بوسطة رفضت تعديل تحصيل والمفتاح ماتأكدش', what: 'بوسطة رفضت تعديل تحصيل، ولما السيستم جه يتأكد من المفتاح بوسطة ماردّتش — فمفيش حاجة اتقررت والأوردرات لسه مستنية',
+    cause: 'بوسطة كانت واقعة أو بطيئة وقت المحاولة.', fix: 'السيستم بيجرّب تاني لوحده كل 5 دقايق. لو فضلت كده دوس «اختبار» على كارت بوسطة.', where: 'الإعدادات › الربط بالمنصات › بوسطة' },
+  refused: { title: 'بوسطة رفضت طلبات من السيستم', what: 'السيستم بعت لبوسطة (تعديل تحصيل أو بوليصة) وهي رفضت',
+    cause: 'غالبًا المندوب استلم الشحنة خلاص، أو الشحنة اتقفلت على بوسطة.', fix: 'السبب مكتوب على رقم التتبع في الأوردر — لو التحصيل لازم يتغيّر عدّله من حساب بوسطة نفسه.', where: 'الأوردرات' },
+};
 const SYNC_AR = { order: 'الأوردرات', sub_order: 'الأوردرات الفرعية', vendor: 'المبتكرين', vendors: 'المبتكرين', product: 'المنتجات', products: 'المنتجات', categories: 'الأقسام', accounts: 'حسابات المبتكرين', webhook: 'رسايل الموقع (webhooks)', brands: 'البراندات', carts: 'السلال' };
 
 const CHANNEL_FIX = { meta: 'اربط صفحة الفيسبوك تاني من الإعدادات › الربط بالمنصات › Meta.', wa1: 'اربط واتساب 1 تاني من الإعدادات › الربط بالمنصات › واتساب.' };
@@ -110,12 +120,20 @@ export function devNotes(input) {
   if (Array.isArray(x.sync)) {
     const g = new Map();
     for (const r of x.sync) {
-      const k = [r.kind, r.direction, r.entity, r.action].map((v) => line(v, 30)).join('/');
+      // Bosta's rows by their reason too (the key rejected is not a delivery refused)
+      const k = [r.kind, r.direction, r.entity, r.action].map((v) => line(v, 30)).join('/') + (/^bosta_/.test(String(r.action || '')) ? '/' + (line(isObj(r.detail) ? r.detail.reason : '', 20) || 'refused') : '');
       const e = g.get(k) || { r, n: 0, first: r.at, last: r.at, err: '' };
       e.n++; if (String(r.at) < String(e.first)) e.first = r.at; if (String(r.at) >= String(e.last)) { e.last = r.at; const d = isObj(r.detail) ? r.detail : {}; e.err = line(d.error || d.reason || d.code || '', 160); e.step = line(d.step, 30); }
       g.set(k, e);
     }
     for (const [k, e] of g) {
+      if (/^bosta_/.test(String(e.r.action || ''))) { // Bosta, not the site (1 Dec): none of it is the code's — the key is the owner's to put back
+        const B = BOSTA_WHY[e.err] || BOSTA_WHY.refused;
+        out.push(note('problem', 'sync:' + key(k), B.title + (e.err === 'bad_key' ? '' : ' ' + times(e.n)),
+          { what: B.what + (e.err === 'bad_key' ? '' : ' (' + times(e.n) + ' في آخر 24 ساعة).'), when: ago(e.first, now) + ' — آخر مرة ' + ago(e.last, now), cause: B.cause, fix: B.fix, code: false, where: B.where,
+            tech: ['woo_sync_log result=error · ' + k + ' · ' + e.n + 'x', 'first ' + iso(e.first) + ' · last ' + iso(e.last), e.err ? 'reason: ' + e.err : ''].filter(Boolean) }, 30 + e.n));
+        continue;
+      }
       const out_ = e.r.direction === 'out'; if (e.n < (out_ ? 1 : SYNC_IN_MIN)) continue;
       const what = SYNC_AR[e.r.entity] || line(e.r.entity, 30) || 'المزامنة'; const c = syncCause(e.err);
       out.push(note('problem', 'sync:' + key(k),

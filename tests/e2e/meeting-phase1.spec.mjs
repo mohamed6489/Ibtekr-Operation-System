@@ -90,7 +90,7 @@ test('[#2] the total row sums the rows the search leaves, «إجمالي الن�
   await at(page, 'sales');
   const card = page.locator('.card', { hasText: 'تفاصيل المبيعات حسب حالة الأوردر' }).first();
   const foot = card.locator('tfoot tr').first();
-  await expect(foot.locator('td').first()).toHaveText('الإجمالي');
+  await expect(foot.locator('td').first()).toHaveText('إجمالي الفترة'); // 1 Dec [#10]: the period's total (مكتملة + مرتجع + ملغي + فشل)
   const row = card.locator('tbody tr', { hasText: 'مكتملة' });
   const n = (await row.locator('td').nth(1).textContent()).trim();
   await card.locator('[data-tq-btn]').click();
@@ -98,7 +98,7 @@ test('[#2] the total row sums the rows the search leaves, «إجمالي الن�
   await expect(foot.locator('td').first()).toHaveText('إجمالي النتايج');
   await expect(foot.locator('td').nth(1)).toHaveText(n);
   await card.locator('[data-tq-row] input').fill('');
-  await expect(foot.locator('td').first()).toHaveText('الإجمالي');
+  await expect(foot.locator('td').first()).toHaveText('إجمالي الفترة');
 });
 
 test('[#32] desktop: the checkbox column and the name after it stay fixed while the makers table scrolls sideways', async ({ page }) => {

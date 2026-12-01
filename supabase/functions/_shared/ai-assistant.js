@@ -127,7 +127,7 @@ const ORDER_FILTER = {
 };
 export const SERVER_TOOL = {
   name: 'get_data',
-  description: 'اقرا أرقام وبيانات السيستم الحقيقية بصلاحيات المستخدم (اللي مش مسموحله بيه بيرجع forbidden). kind: summary (ملخص الأوردرات المفتوحة وطلبات الفريق والمحادثات ومهامي ومصروفات ومبيعات الفترة) | orders (أوردرات بفلتر: q رقم/اسم عميل، status، delivery، from/to تاريخ الطلب) | vendors (المبتكرين، q بالاسم) | customers (العملاء من غير أرقام تليفون، q بالاسم) | tickets (طلبات الفريق — المفتوحة افتراضيًا، status: open|in_progress|waiting|resolved|closed|all) | tasks (مهامي — all=true لكل اللي أشوفه) | expenses (مصروفات الفترة بالنوع + آخر الحركات) | sales (مبيعات الفترة وحصة إبتكر وأعلى المبتكرين) | vendor (حساب مبتكر واحد — q اسمه مطلوب: أوردراته في الفترة بحالاتها والملغي والمتأخر، مبيعاته وحصة إبتكر، رصيد Dokan والعرابين والمواصلات والصافي، آخر طلب سحب) | files (الملفات المرفوعة اللي المستخدم يقدر يفتحها: أوراق الشركة، عقود المبتكرين، مستندات الموظفين، مرفقات طلبات الفريق — q بالاسم أو صاحب الملف). الفترة الافتراضية = فترة الصفحة أو الشهر الحالي. استخدمها قبل أي إجابة فيها أرقام ومتخترعش أرقام أبدًا. | inventory (قطع المخزن المفتوحة بالسبب والحالة والمكان والتجميعات المفتوحة، q باسم أو SKU) | hr (الحضور لكل عضو في الفترة وطلبات الموارد البشرية — من غير مرتبات ولا مبالغ)',
+  description: 'اقرا أرقام وبيانات السيستم الحقيقية بصلاحيات المستخدم (اللي مش مسموحله بيه بيرجع forbidden). kind: summary (ملخص الأوردرات المفتوحة وطلبات الفريق والمحادثات ومهامي ومصروفات ومبيعات الفترة) | orders (أوردرات بفلتر: q رقم/اسم عميل، status، delivery، from/to تاريخ الطلب) | vendors (المبتكرين، q بالاسم) | customers (العملاء من غير أرقام تليفون، q بالاسم) | tickets (طلبات الفريق — المفتوحة افتراضيًا، status: open|in_progress|waiting|resolved|closed|all) | tasks (مهامي — all=true لكل اللي أشوفه) | expenses (مصروفات الفترة بالنوع + آخر الحركات) | sales (المبيعات حسب حالة الأوردر: مكتملة / مرتجع / ملغي / فشل اللي اتحولوا للحالة جوه الفترة، وتحت التنفيذ ومعلق دلوقتي، وأوردرات الفترة، وحصة إبتكر وأعلى المبتكرين) | vendor (حساب مبتكر واحد — q اسمه مطلوب: أوردراته في الفترة بحالاتها والملغي والمتأخر، مبيعاته وحصة إبتكر، رصيد Dokan والعرابين والمواصلات والصافي، آخر طلب سحب) | files (الملفات المرفوعة اللي المستخدم يقدر يفتحها: أوراق الشركة، عقود المبتكرين، مستندات الموظفين، مرفقات طلبات الفريق — q بالاسم أو صاحب الملف). الفترة الافتراضية = فترة الصفحة أو الشهر الحالي. استخدمها قبل أي إجابة فيها أرقام ومتخترعش أرقام أبدًا. | inventory (قطع المخزن المفتوحة بالسبب والحالة والمكان والتجميعات المفتوحة، q باسم أو SKU) | hr (الحضور لكل عضو في الفترة وطلبات الموارد البشرية — من غير مرتبات ولا مبالغ)',
   input_schema: { type: 'object', properties: {
     kind: S('نوع البيانات', { enum: DATA_KINDS }), q: S('بحث'), status: S('الحالة'), delivery: S('حالة التسليم', { enum: DELIVERY }),
     from: S('YYYY-MM-DD'), to: S('YYYY-MM-DD'), limit: { type: 'integer', description: 'عدد الصفوف (لحد 20)' }, all: { type: 'boolean', description: 'tasks: كل المهام اللي أشوفها مش بتاعتي بس' },
@@ -448,12 +448,37 @@ export function expensesData(rows, dq) {
   for (const e of all) { const a = num(e.amount); if (e.direction === 'deposit') inn += a; else { out += a; by[e.category] = num((by[e.category] || 0) + a); } }
   return { period: { from: dq.from, to: dq.to }, withdrawn: num(out), deposited: num(inn), byCategory: by, count: all.length, rows: all.slice(0, dq.limit).map((e) => ({ date: e.on_date, direction: e.direction, category: e.category, beneficiary: e.beneficiary || null, amount: num(e.amount), subscription: e.sub_name || null })) };
 }
-/** accounts_sales rows (vendor_id, grp, orders, sales, share, is_total) + the vendors' names → the totals by group and the top makers. */
+/** The sales groups of accounts_sales (0193 — Safwat 1 Dec [#9, #10]: «مرتجع» · «ملغي» · «فشل» each on its own, and every group counted
+ *  on the day the order MOVED to its status): the name the model reads and what the group counts. «تحت التنفيذ» and «معلق» are the
+ *  state NOW whatever the period asked for — never a period's number. */
+export const SALES_GROUPS = Object.freeze({
+  completed: ['مكتملة', 'الأوردرات اللي اتحولت لمكتمل جوه الفترة (بتاريخ التحويل) ولسه مكتملة'],
+  refunded: ['مرتجع', 'الأوردرات اللي اتحولت لمرتجع (استرجاع) جوه الفترة'],
+  cancelled: ['ملغي', 'الأوردرات اللي اتحولت لملغي جوه الفترة، ومعاها قيمة أي منتج اتلغى من أوردر لسه شغّال'],
+  failed: ['فشل', 'الأوردرات اللي اتحولت لفشل (الدفع فشل) جوه الفترة'],
+  in_progress: ['تحت التنفيذ (دلوقتي)', 'الأوردرات اللي حالتها جاري التنفيذ / جاهز للشحن / قيد الشحن دلوقتي أيًا كان تاريخها — مش رقم الفترة'],
+  on_hold: ['معلق (دلوقتي)', 'الأوردرات اللي حالتها معلق دلوقتي أيًا كان تاريخها — مش رقم الفترة'],
+  placed: ['أوردرات الفترة', 'كل الأوردرات اللي اتعملت جوه الفترة بكل حالاتها'],
+});
+export const SALES_PERIOD = Object.freeze(['completed', 'refunded', 'cancelled', 'failed']); // «إجمالي الفترة»: what reached an end inside it
+const salesName = (g) => (SALES_GROUPS[g] ? SALES_GROUPS[g][0] : String(g));
+const salesRow = (r) => ({ orders: Number(r.orders) || 0, sales: num(r.sales), ibtekrShare: r.share == null ? null : num(r.share) });
+/** accounts_sales rows (vendor_id, grp, orders, sales, share, is_total) + the vendors' names → the totals by group (under the group's
+ *  Arabic name, each with what it counts), the period's total (completed + refunded + cancelled + failed) and the top makers by what
+ *  they completed. */
 export function salesData(rows, vendorNames, dq) {
   const R = Array.isArray(rows) ? rows : []; const names = isObj(vendorNames) ? vendorNames : {};
-  const totals = {}; for (const r of R.filter((x) => x.is_total)) totals[r.grp] = { orders: Number(r.orders) || 0, sales: num(r.sales), ibtekrShare: r.share == null ? null : num(r.share) };
-  const top = R.filter((x) => !x.is_total && x.vendor_id && x.grp === 'مكتمل').sort((a, b) => num(b.sales) - num(a.sales)).slice(0, Math.min(dq.limit, 10)).map((r) => ({ vendor: names[r.vendor_id] || r.vendor_id, orders: Number(r.orders) || 0, sales: num(r.sales), ibtekrShare: r.share == null ? null : num(r.share) }));
-  return { period: { from: dq.from, to: dq.to }, byGroup: totals, topMakers: top };
+  const totals = {}; const tot = { orders: 0, sales: 0, ibtekrShare: 0 }; let hidden = false;
+  for (const g of Object.keys(SALES_GROUPS).concat(R.filter((x) => x.is_total && !SALES_GROUPS[x.grp]).map((x) => x.grp))) {
+    const r = R.find((x) => x.is_total && x.grp === g); if (!r && !SALES_GROUPS[g]) continue;
+    const v = salesRow(r || { orders: 0, sales: 0, share: 0 });
+    totals[salesName(g)] = SALES_GROUPS[g] ? Object.assign(v, { counts: SALES_GROUPS[g][1] }) : v;
+    if (SALES_PERIOD.includes(g)) { tot.orders += v.orders; tot.sales = num(tot.sales + v.sales); if (v.ibtekrShare == null) hidden = true; else tot.ibtekrShare = num(tot.ibtekrShare + v.ibtekrShare); }
+  }
+  if (hidden) tot.ibtekrShare = null;
+  const top = R.filter((x) => !x.is_total && x.vendor_id && x.grp === 'completed').sort((a, b) => num(b.sales) - num(a.sales)).slice(0, Math.min(dq.limit, 10)).map((r) => Object.assign({ vendor: names[r.vendor_id] || r.vendor_id }, salesRow(r)));
+  return { period: { from: dq.from, to: dq.to }, byGroup: totals, periodTotal: tot, topMakers: top,
+    note: 'إجمالي الفترة = مكتملة + مرتجع + ملغي + فشل. «تحت التنفيذ» و«معلق» أرقام دلوقتي مش أرقام الفترة. أوردر اكتمل في فترة واترجع بعدها بيتشال من مكتملة الفترة القديمة.' };
 }
 /** decision 42 — one maker's account, from the reads the member's client made (each part null = refused by RLS / a permission):
  *  vendors [{ id, name, status }] matching q (an exact name first), items = order_items of that maker (order_id, status, total, removed),
@@ -486,7 +511,7 @@ export function vendorData(p, dq, today, rules) {
       returned: rows.filter((o) => o.status === 'استرجاع').length, open: open.length, late: open.filter((o) => o.delivery === 'late').length, risk: open.filter((o) => o.delivery === 'risk').length, rows: rows.slice(0, dq.limit) };
   }
   if (p.sales == null) out.sales = { forbidden: true };
-  else { const g = {}; for (const r of p.sales.filter((x) => !x.is_total && x.vendor_id === v.id)) g[r.grp] = { orders: Number(r.orders) || 0, sales: num(r.sales), ibtekrShare: r.share == null ? null : num(r.share) }; out.sales = g; }
+  else { const g = {}; for (const r of p.sales.filter((x) => !x.is_total && x.vendor_id === v.id)) g[salesName(r.grp)] = salesRow(r); out.sales = g; } // 0193: the groups under their names («تحت التنفيذ» / «معلق» = now)
   if (p.moves == null && p.balanceForbidden) out.account = { forbidden: true };
   else {
     // 0078: «سحب» (عربون / مواصلات / أخرى) is deducted from the net, «إيداع» is a correction added to it; a move an approved request

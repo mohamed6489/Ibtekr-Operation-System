@@ -139,9 +139,20 @@ test('expensesData / salesData / summaryData: the period totals by category, the
   const e = expensesData(E, dq);
   assert.deepEqual([e.withdrawn, e.deposited, e.byCategory, e.count], [6200.5, 300, { 'المرتبات': 5000, 'الإعلانات': 1200.5 }, 3]);
   assert.equal(e.rows[0].date, '2026-11-04'); assert.ok(!JSON.stringify(e).includes('سري'));
-  const s = salesData([{ vendor_id: null, grp: 'مكتمل', orders: 12, sales: '18000', share: '3600', is_total: true }, { vendor_id: null, grp: 'تحت التنفيذ', orders: 4, sales: 5000, share: null, is_total: true }, { vendor_id: 'a', grp: 'مكتمل', orders: 7, sales: 10000, share: 2000, is_total: false }, { vendor_id: 'b', grp: 'مكتمل', orders: 5, sales: 8000, share: 1600, is_total: false }, { vendor_id: 'a', grp: 'تحت التنفيذ', orders: 4, sales: 5000, share: null, is_total: false }], { a: 'Art Craft' }, dq);
-  assert.deepEqual(s.byGroup, { 'مكتمل': { orders: 12, sales: 18000, ibtekrShare: 3600 }, 'تحت التنفيذ': { orders: 4, sales: 5000, ibtekrShare: null } });
+  // 0193 (Safwat 1 Dec [#9, #10]): the groups under their names, each saying what it counts; «تحت التنفيذ» / «معلق» = now
+  const s = salesData([{ vendor_id: null, grp: 'completed', orders: 12, sales: '18000', share: '3600', is_total: true }, { vendor_id: null, grp: 'in_progress', orders: 4, sales: 5000, share: 900, is_total: true },
+    { vendor_id: null, grp: 'refunded', orders: 1, sales: 700, share: 70, is_total: true }, { vendor_id: null, grp: 'cancelled', orders: 2, sales: 300, share: 30, is_total: true }, { vendor_id: null, grp: 'placed', orders: 20, sales: 26000, share: 5000, is_total: true },
+    { vendor_id: 'a', grp: 'completed', orders: 7, sales: 10000, share: 2000, is_total: false }, { vendor_id: 'b', grp: 'completed', orders: 5, sales: 8000, share: 1600, is_total: false }, { vendor_id: 'a', grp: 'in_progress', orders: 4, sales: 5000, share: 900, is_total: false }], { a: 'Art Craft' }, dq);
+  assert.deepEqual(Object.keys(s.byGroup), ['مكتملة', 'مرتجع', 'ملغي', 'فشل', 'تحت التنفيذ (دلوقتي)', 'معلق (دلوقتي)', 'أوردرات الفترة']);
+  assert.deepEqual([s.byGroup['مكتملة'].orders, s.byGroup['مكتملة'].sales, s.byGroup['مكتملة'].ibtekrShare], [12, 18000, 3600]);
+  assert.deepEqual([s.byGroup['مرتجع'].orders, s.byGroup['ملغي'].sales, s.byGroup['فشل'].orders, s.byGroup['معلق (دلوقتي)'].sales, s.byGroup['أوردرات الفترة'].orders], [1, 300, 0, 0, 20]);
+  assert.match(s.byGroup['تحت التنفيذ (دلوقتي)'].counts, /دلوقتي أيًا كان تاريخها — مش رقم الفترة/); assert.match(s.byGroup['مكتملة'].counts, /بتاريخ التحويل/);
+  assert.deepEqual(s.periodTotal, { orders: 15, sales: 19000, ibtekrShare: 3700 }); // completed + refunded + cancelled (+ failed 0) — never the «now» groups
+  assert.match(s.note, /إجمالي الفترة = مكتملة \+ مرتجع \+ ملغي \+ فشل/);
   assert.deepEqual(s.topMakers, [{ vendor: 'Art Craft', orders: 7, sales: 10000, ibtekrShare: 2000 }, { vendor: 'b', orders: 5, sales: 8000, ibtekrShare: 1600 }]);
+  // the share hidden from the member (no accounts permission for it): null in the total too; a group the function does not know stays under its own key
+  const h2 = salesData([{ vendor_id: null, grp: 'completed', orders: 1, sales: 100, share: null, is_total: true }, { vendor_id: null, grp: 'جديدة', orders: 2, sales: 5, share: 1, is_total: true }], {}, dq);
+  assert.equal(h2.periodTotal.ibtekrShare, null); assert.deepEqual(h2.byGroup['جديدة'], { orders: 2, sales: 5, ibtekrShare: 1 });
   const sum = summaryData({ orders: ordersData(ORDERS, dataQuery({ kind: 'orders' }, { today: TODAY, period: { from: '2026-10-01', to: '2026-11-30' } }), TODAY), tickets: { forbidden: true }, conversations: { open: 4 }, tasks: { total: 1, byStatus: { 'لسه': 1 } }, expenses: e, sales: { forbidden: true } }, dq);
   assert.deepEqual(sum.orders, { open: { 'جاري التنفيذ': 2, 'قيد الشحن': 1 }, delivery: { ok: 3 }, unconfirmed: 1, waiting: 0, inPeriod: 4, inPeriodEgp: 3400 });
   assert.deepEqual(sum.tickets, { forbidden: true }); assert.deepEqual(sum.sales, { forbidden: true }); assert.deepEqual(sum.conversations, { open: 4 }); assert.deepEqual(sum.myTasks, { open: 1, byStatus: { 'لسه': 1 } });

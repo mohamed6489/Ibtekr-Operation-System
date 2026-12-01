@@ -755,17 +755,27 @@
     const body = [...tb.rows].filter((r) => r.cells.length === heads.length && !r.classList.contains('tq-none'));
     const shown = body.filter((r) => !r.classList.contains('af-hide') && !r.classList.contains('tq-hide'));
     const on = shown.length !== body.length; // a search or a filter hides rows
+    // a row the totals row never counts (Safwat 1 Dec [#10] — 2026-12-01-dec1-requests.md 2.2: «تحت التنفيذ (دلوقتي)» and «معلق (دلوقتي)» are
+    // not the period's numbers): a row holding [data-ft-skip] stays out of the sum, with a search / a filter on or not
+    const counted = (r) => !r.querySelector('[data-ft-skip]');
     [...t.tFoot.rows].forEach((fr) => {
       // the column of each footer cell (a merged cell spans several)
       let at = 0; const cells = [...fr.cells].map((td) => { const c = { td, i: at }; at += td.colSpan || 1; return c; });
       cells.forEach(({ td }) => { if (td.dataset.aft == null) { td.dataset.aft = td.textContent; td.__aftNodes = [...td.childNodes]; } });
       const put = (td, text) => { if (on) { if (td.textContent !== text) td.textContent = text; } else if (td.__aftNodes && (td.childNodes.length !== td.__aftNodes.length || td.__aftNodes.some((n, k) => td.childNodes[k] !== n))) td.replaceChildren(...td.__aftNodes); };
       let any = false;
-      cells.forEach(({ td, i }) => { if ((td.colSpan || 1) > 1) return; const o = td.dataset.aft.trim(); const ov = RL.numOf(o); if (ov == null || !/\d/.test(o)) return;
-        const col = (r) => cellTxt(r.cells[i]); const sum = body.reduce((n, r) => n + (RL.numOf(col(r)) || 0), 0); if (Math.abs(sum - ov) > 0.6) return;
+      cells.forEach(({ td, i }) => { if ((td.colSpan || 1) > 1 || td.querySelector('[data-ft-ratio]')) return; const o = td.dataset.aft.trim(); const ov = RL.numOf(o); if (ov == null || !/\d/.test(o)) return;
+        const col = (r) => cellTxt(r.cells[i]); const sum = body.filter(counted).reduce((n, r) => n + (RL.numOf(col(r)) || 0), 0); if (Math.abs(sum - ov) > 0.6) return;
         any = true; const dec = ((o.replace(/[^\d.]/g, '').split('.')[1]) || '').length; const unit = o.replace(/^[\s+\-−\d,٬.]+/, '').trim();
-        put(td, RL.sumShown(shown.map(col), dec) + (unit ? ' ' + unit : '')); });
+        put(td, RL.sumShown(shown.filter(counted).map(col), dec) + (unit ? ' ' + unit : '')); });
       const first = cells[0] && cells[0].td; if (first && any && RL.numOf(first.dataset.aft) == null) put(first, RL.TOTAL_LABEL);
+      // a ratio in the totals row (Safwat 1 Dec [#11] — docs/superpowers/plans/2026-12-01-dec1-requests.md 2.3: «نسبة إبتكر %» = the total
+      // share ÷ the total sales, never the rows' sum): a cell holding [data-ft-ratio="<numerator's column>|<denominator's columns
+      // joined by +>"] is worked out from the footer's own numbers — the shown rows' while a filter or a search is on
+      cells.forEach(({ td }) => { const el = td.querySelector('[data-ft-ratio]'); if (!el) return;
+        const [a, b] = String(el.getAttribute('data-ft-ratio')).split('|'); const val = (lb) => { const c = cells.find((x) => (x.td.getAttribute('data-l') || '') === lb); return c ? RL.numOf(cellTxt(c.td)) || 0 : 0; };
+        const den = String(b || '').split('+').reduce((n, lb) => n + val(lb), 0); const txt = den > 0 ? (Math.round(val(a) / den * 1000) / 10).toFixed(1) + '%' : '—';
+        if (el.textContent !== txt) el.textContent = txt; });
     });
   }
   function autoFilter(card, key, t) {
@@ -789,6 +799,10 @@
     const cols = heads.map((lb, i) => {
       if (!lb || lb === '#' || (ths[i] && ths[i].hidden) || acts0.has(i)) return null;
       const vals = rows.map((r) => cellTxt(r.cells[i])); const ne = vals.filter((v) => v && v !== '—' && v !== '-');
+      // a column that names every value it can take (Safwat 1 Dec [#11] — «فلتر الحالة فيه كل حالات الأوردر الموجودة في السيستم»): its
+      // header cell carries data-af-all="v1|v2|…" and the filter lists them all, the ones no row has too
+      const allAttr = ths[i] ? ths[i].getAttribute('data-af-all') : null; const every = allAttr ? String(allAttr).split('|').map((x) => x.trim()).filter(Boolean) : null;
+      if (every && every.length) return { lb, i, type: 'text', cat: true, kind: 'cat', distinct: [...new Set(every.concat(ne))] };
       if (!ne.length) return null;
       const kind = RL ? RL.colKind(vals, rows.length) : null;
       const type = kind === 'num' ? 'num' : kind === 'date' ? 'date' : ne.every((v) => /^\d{1,2}:\d{2}/.test(v)) ? 'time' : 'text';
@@ -859,10 +873,14 @@
       const t = card.querySelector('table'); if (!t || card.closest('[data-no-cols]')) return; // a card that asked for no «أعمدة الجدول» (B3)
       const heads = colHeads(t); if (heads.length < 4) return;
       // من غير عنوان بنولّد مفتاح ثابت من أسماء الأعمدة
-      const key = key0 && !/:$/.test(key0) ? key0 : 'cols:' + heads.filter(Boolean).slice(0, 4).join('|');
+      // a card that already carries its «أعمدة الجدول» button keeps that button's key: the kit's own pass (sweepColumns, with no key) came
+      // after the page's call on a page that sweeps at once (the accounts), and applied an empty choice over the member's — his hidden
+      // columns came back on every redraw (found with the table «أوردرات الفترة», Safwat 1 Dec [#11])
+      const have = card.querySelector('[data-cols]'); const mine = have && have.getAttribute('data-cols');
+      const key = mine || (key0 && !/:$/.test(key0) ? key0 : 'cols:' + heads.filter(Boolean).slice(0, 4).join('|'));
       const label = label0 || heads.filter(Boolean).slice(0, 2).join(' · ');
       applyColumnPrefs(key, t);
-      if (card.querySelector('[data-cols]')) { autoFilter(card, key, t); tableHead(card, t); return; }
+      if (have) { autoFilter(card, key, t); tableHead(card, t); return; }
       const btn = IconButton({ icon: 'sliders', label: 'أعمدة الجدول — ' + label, attrs: { 'data-cols': key },
         onClick: () => customizeColumns(key, label, card.querySelector('table'), done || (() => { applyColumnPrefs(key, card.querySelector('table')); })) });
       let head = card.querySelector(':scope>.table-title, :scope>.sec-h, :scope>.cons-h');

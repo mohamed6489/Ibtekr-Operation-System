@@ -1157,26 +1157,45 @@ export async function installSupabaseMock(page, opts = {}) {
         const by = new Map(); ((mock.mkt && mock.mkt.adStats) || []).filter((x) => x.level === 'campaign' && x.day >= b.p_from && x.day <= b.p_to).forEach((x) => { const k = x.day + '|' + x.platform; by.set(k, (by.get(k) || 0) + Number(x.spend || 0)); });
         return json(200, [...by.entries()].filter(([, v]) => v > 0).map(([k, v]) => ({ day: k.split('|')[0], platform: k.split('|')[1], spend: Math.round(v * 100) / 100 })).sort((x, y) => (x.day < y.day ? -1 : 1)));
       }
-      // accounts_sales (0019, 0184): our orders placed in the range (Cairo date — the mock uses the UTC date), per maker and group + one total row per
-      // group; a product «ملغي» counts in «cancelled» whatever its order's status (the totals' orders stay by the order's own status)
-      if (method === 'POST' && path === '/rest/v1/rpc/accounts_sales') {
+      // accounts_sales (0019, 0184, 0193 — Safwat 1 Dec [#9, #10]): the groups each on its own — completed / refunded / cancelled / failed by
+      // the day the order MOVED to its status (the mock: status_at — set when a write here changes the status, as the system's log does —
+      // else the site's completion date, else its last-modified date, else the order's day; the mock uses the UTC date), in_progress /
+      // on_hold = now whatever the range, placed = the orders placed in the range. A product «ملغي» counts in «cancelled» on its order's
+      // day whatever its order's status (the totals' orders stay by the order's own status). accounts_sales_orders: the orders of one group.
+      if (method === 'POST' && (path === '/rest/v1/rpc/accounts_sales' || path === '/rest/v1/rpc/accounts_sales_orders')) {
         const b = body(); if (hasPerm(u, 'accounts.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'accounts.view is needed' });
         if (!b.p_from || !b.p_to || b.p_to < b.p_from) return json(400, { code: '22023', details: null, hint: null, message: 'bad range' });
-        const grp = (st) => (st === 'مكتمل' ? 'completed' : ['جاري التنفيذ', 'جاهز للشحن', 'قيد الشحن'].includes(st) ? 'in_progress' : ['ملغي', 'استرجاع', 'فشل'].includes(st) ? 'cancelled' : null);
+        const grp = (st) => ({ 'مكتمل': 'completed', 'استرجاع': 'refunded', 'ملغي': 'cancelled', 'فشل': 'failed', 'معلّق': 'on_hold' }[st] || (['جاري التنفيذ', 'جاهز للشحن', 'قيد الشحن'].includes(st) ? 'in_progress' : null));
+        const NOW = ['in_progress', 'on_hold']; const day = (x) => String(x || '').slice(0, 10); const inR = (d) => d >= b.p_from && d <= b.p_to;
+        const moved = (o) => (o.status_at ? [day(o.status_at), 'log'] : o.status === 'مكتمل' && o.raw && o.raw.date_completed_gmt ? [day(o.raw.date_completed_gmt), 'site_completed'] : o.woo_updated_at ? [day(o.woo_updated_at), 'site_modified'] : [day(o.placed_at), 'placed']);
+        const rates = isAdmin(u) || hasPerm(u, 'sensitive.commission') === 'F'; // the agreement stays with its key (security review)
+        const shareOf = (i, d) => { const rate = i.commission_rate != null ? Number(i.commission_rate) : !rates ? 0 : Number((mock.vendorRates.filter((r) => r.vendor_id === i.vendor_id && r.since <= d).sort((a, c) => (a.since < c.since ? 1 : -1))[0] || {}).rate || 0); return (Number(i.total) || 0) * rate / 100 + (Number(i.commission_fee) || 0); };
+        const itemsOf = (o) => mock.orderItems.filter((x) => Number(x.order_id) === Number(o.id) && !x.removed);
+        const base = mock.orders.map((o) => { const [changed, src] = moved(o); return { o, g: grp(o.status), changed, src, placed: day(o.placed_at) }; });
+        const counts = (x) => (NOW.includes(x.g) ? true : !!x.g && inR(x.changed));
+        if (path === '/rest/v1/rpc/accounts_sales_orders') {
+          const G = b.p_group || 'placed'; if (!['placed', 'completed', 'refunded', 'cancelled', 'failed', 'on_hold', 'in_progress'].includes(G)) return json(400, { code: '22023', details: null, hint: null, message: 'invalid: group' });
+          const names = hasPerm(u, 'orders.view') !== 'N'; const r2 = (n) => Math.round(n * 100) / 100;
+          const pick = base.filter((x) => (G === 'placed' ? inR(x.placed) : NOW.includes(G) ? x.g === G : x.g === G && inR(x.changed)));
+          const rows = pick.map((x) => { const its = itemsOf(x.o); const sold = its.filter((i) => G === 'placed' || x.g === 'cancelled' || i.status !== 'ملغي'); const sales = r2(sold.reduce((t, i) => t + (Number(i.total) || 0), 0)); const share = r2(sold.reduce((t, i) => t + shareOf(i, x.placed), 0));
+            const raw = x.o.raw || {}; const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+            return { id: x.o.id, number: x.o.number || String(x.o.id), placed: x.placed, changed: x.changed, src: x.src, customer: names ? x.o.customer_name : null,
+              makers: [...new Set(its.map((i) => (mock.vendors.find((v) => v.id === i.vendor_id) || {}).name).filter(Boolean))].sort(), status: x.o.status, custom: x.o.status_custom || null, deleted: !!x.o.deleted_at,
+              payment: x.o.payment_title || x.o.payment_method || null, total: n(x.o.total), shipping: n(raw.shipping_total), discount: n(raw.discount_total), coupons: (Array.isArray(raw.coupon_lines) ? raw.coupon_lines : []).map((c) => c && c.code).filter(Boolean), sales, share, makers_share: r2(sales - share) }; })
+            .sort((p1, p2) => { const k = G === 'placed' ? 'placed' : 'changed'; return p1[k] < p2[k] ? 1 : p1[k] > p2[k] ? -1 : Number(p2.id) - Number(p1.id); });
+          return json(200, rows);
+        }
         const lines = [];
-        for (const o of mock.orders) {
-          const d = String(o.placed_at || '').slice(0, 10); const g = grp(o.status); if (!g || d < b.p_from || d > b.p_to) continue;
-          for (const i of mock.orderItems.filter((x) => Number(x.order_id) === Number(o.id) && !x.removed)) {
-            const rates = isAdmin(u) || hasPerm(u, 'sensitive.commission') === 'F'; // the agreement stays with its key (security review)
-            const rate = i.commission_rate != null ? Number(i.commission_rate) : !rates ? 0 : Number((mock.vendorRates.filter((r) => r.vendor_id === i.vendor_id && r.since <= d).sort((a, c) => (a.since < c.since ? 1 : -1))[0] || {}).rate || 0);
-            lines.push({ v: i.vendor_id || null, g: i.status === 'ملغي' ? 'cancelled' : g, og: g, o: o.id, total: Number(i.total) || 0, share: (Number(i.total) || 0) * rate / 100 + (Number(i.commission_fee) || 0) });
-          }
+        for (const x of base) for (const i of itemsOf(x.o)) {
+          const dropped = i.status === 'ملغي' && x.g !== 'cancelled'; const one = { v: i.vendor_id || null, o: x.o.id, total: Number(i.total) || 0, share: shareOf(i, x.placed) };
+          if (dropped ? inR(x.changed) : counts(x)) lines.push({ ...one, g: dropped ? 'cancelled' : x.g });
+          if (inR(x.placed)) lines.push({ ...one, g: 'placed' });
         }
         const out = []; const key = (l) => l.v + '|' + l.g; const groups = new Map();
         for (const l of lines) { if (!groups.has(key(l))) groups.set(key(l), []); groups.get(key(l)).push(l); }
         const row = (v, g, ls, total) => ({ vendor_id: v, grp: g, orders: new Set(ls.map((x) => x.o)).size, sales: Math.round(ls.reduce((t, x) => t + x.total, 0) * 100) / 100, share: Math.round(ls.reduce((t, x) => t + x.share, 0) * 100) / 100, is_total: total });
-        for (const ls of groups.values()) out.push(row(ls[0].v, ls[0].g, ls, false));
-        for (const g of ['completed', 'in_progress', 'cancelled']) { const ls = lines.filter((x) => x.g === g); const os = lines.filter((x) => x.og === g); if (ls.length || os.length) out.push({ ...row(null, g, ls, true), orders: new Set(os.map((x) => x.o)).size }); }
+        for (const ls of groups.values()) if (ls[0].v) out.push(row(ls[0].v, ls[0].g, ls, false));
+        for (const g of ['completed', 'refunded', 'cancelled', 'failed', 'in_progress', 'on_hold', 'placed']) { const ls = lines.filter((x) => x.g === g); const n = base.filter((x) => (g === 'placed' ? inR(x.placed) : x.g === g && counts(x))).length; if (ls.length || n) out.push({ ...row(null, g, ls, true), orders: n }); }
         return json(200, out);
       }
       // phase 5.3 (0024): ai_runs — select only (the server writes it): the member's own rows, the admin's all; named columns;
@@ -1395,7 +1414,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!o) return refuse(400, 'P0002', 'order not found');
         if (hasPerm(u, 'orders.status') !== 'F') return refuse(403, '42501', 'orders.status = F is required to change an order status or confirmation');
         if (b.p_from != null && o.status !== b.p_from) return refuse(400, 'IBSTL', 'stale: the order is no longer on that status'); // 0105: somebody moved it first
-        Object.assign(o, { status: 'مكتمل', updated_at: new Date().toISOString() }); mock.patches.push({ table: 'orders', id: o.id, status: 'مكتمل' });
+        Object.assign(o, { status: 'مكتمل', updated_at: new Date().toISOString(), status_at: new Date().toISOString() }); mock.patches.push({ table: 'orders', id: o.id, status: 'مكتمل' });
         mock.ratings.push({ order_id: o.id, sat: b.p_sat, manners: b.p_manners, note, by_user: u.id });
         return json(200, mock.ratings.length);
       }
@@ -1882,6 +1901,7 @@ export async function installSupabaseMock(page, opts = {}) {
           const wasSt = r.status; Object.assign(r, b, { updated_at: at }); mock.patches.push({ table: t, id: r.id, ...b });
           // 0183 (Safwat 30 Nov): the confirmation date no longer fills the lines' notify date (0103 orders_notify_from_confirm dropped)
           if (t === 'orders' && 'status' in b && b.status !== wasSt && !('status_custom' in b)) r.status_custom = null; // 0095: the base moved
+          if (t === 'orders' && 'status' in b && b.status !== wasSt) r.status_at = at; // 0007 order_events: the day the order moved to its status (0193 reads it)
           if (t === 'orders' && b.status === 'ملغي' && wasSt !== 'ملغي') cancelLines((i) => i.order_id === r.id); // 0094 orders_cancel_lines
           if (t === 'orders' && 'deposit' in b && r.bosta_delivery) { const due = r.payment_method === 'cod' ? Math.max(0, Number(r.total) - Number(r.deposit || 0)) : 0; if (due !== r.bosta_cod) { r.bosta_cod_due = true; r.bosta_cod_error = null; } } // 0144 orders_z_bosta_cod
         }

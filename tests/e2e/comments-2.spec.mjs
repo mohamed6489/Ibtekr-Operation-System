@@ -505,7 +505,7 @@ test('comment 14 — the accounts page: the comparison period\'s own «من» / 
   // the other tabs of the page compare too, each with its own figures
   await main.getByRole('tab', { name: 'نظرة عامة', exact: true }).click();
   await expect(main.locator('.pcmp-card [data-cmp-row="إجمالي المصروفات"] .pcmp-v.cur')).toContainText('10,800.00');
-  await expect(main.locator('.pcmp-card [data-cmp-row="المبيعات"]')).toHaveCount(1);
+  await expect(main.locator('.pcmp-card [data-cmp-row="المبيعات المكتملة"]')).toHaveCount(1); // 1 Dec [#10]: the period's money = the completed orders
   await main.getByRole('tab', { name: 'المصروفات', exact: true }).click();
   // a period of the member's own: typed in the two fields; the wrong order is refused
   await main.locator('.date-field').first().click();

@@ -172,7 +172,7 @@ test('stats (decision 4 + 5): per vendor the orders (with his sales / share), op
   assert.deepEqual(art.orders.map((o) => [o.id, o.sales, o.share]), [['181668', 1002, 651.3], ['180686', 1002, 651.3]]); // the open line has no rate: ours (35%) on its date
   assert.deepEqual({ open: art.open, late: art.late, lastAge: art.lastAge, sales: art.sales, earned: art.earned, ibtekrShare: art.ibtekrShare, pending: art.pending, pendingSales: art.pendingSales, noRate: art.noRate, balance: art.balance, openingBalance: art.openingBalance, deposits: art.deposits, transport: art.transport, tickets: art.tickets, seed: art.seed },
     { open: 1, late: 1, lastAge: 6, sales: 1002, earned: 651.3, ibtekrShare: 350.7, pending: 651.3, pendingSales: 1002, noRate: 0, balance: 651.3, openingBalance: 0, deposits: 0, transport: { total: 0, trips: 0, last: null }, tickets: [], seed: null });
-  assert.deepEqual(art.byStatus, { c: [1, 1002, 651.3], p: [1, 1002, 651.3], x: [0, 0, 0] });
+  assert.deepEqual(art.byStatus, { c: [1, 1002, 651.3], p: [1, 1002, 651.3], r: [0, 0, 0], x: [0, 0, 0], f: [0, 0, 0] }); // 1 Dec [#9]: «مرتجع» (r) · «ملغي» (x) · «فشل» (f) each on its own
   const an = st[V2];
   assert.deepEqual([an.earned, an.pending, an.open, an.late, an.byStatus.x], [1513.4, 0, 0, 0, [1, 899, 494.45]]); // 2539 − (1015.6 + 10); the cancelled line: 45% since October
   assert.deepEqual([st[V3].orders, st[V3].balance, st[V3].lastAge], [[], 150, null]); // the opening balance alone
@@ -919,6 +919,22 @@ test('returnBrand: to the maker before the temporary transfer (else the origin),
   assert.deepEqual([opsOf(mid.calls, 'brand_owners').find((c) => c.op === 'insert').args[0].vendor_id, opsOf(mid.calls, 'brand_owners').find((c) => c.op === 'insert').args[0].since], [V3, '2026-10-25']); // today
 });
 
+// Safwat 1 Dec [#9] (dec1-requests 2.1): a refunded order and a failed one each in its own slot of the maker's file — not «ملغي», not open
+test('stats (1 Dec): «استرجاع» counts in r, «فشل» in f, «ملغي» in x — none of them is an open order of the maker', async () => {
+  const orders = [
+    { id: '1', st: 'استرجاع', date: '2026-10-19', subs: [{ vendor: 'Art Craft', tot: 700, rate: 10, fee: 0 }] },
+    { id: '2', st: 'فشل', date: '2026-10-18', subs: [{ vendor: 'Art Craft', tot: 250, rate: 10, fee: 0 }] },
+    { id: '3', st: 'ملغي', date: '2026-10-17', subs: [{ vendor: 'Art Craft', tot: 300, rate: 10, fee: 0 }] },
+    { id: '4', st: 'معلّق', date: '2026-10-16', subs: [{ vendor: 'Art Craft', tot: 100, rate: 10, fee: 0 }] },
+  ];
+  const rows = orders.map((o) => ({ id: o.id, customer: 'عميل', status: o.st, ageDays: 5, total: o.subs[0].tot, delivery: 'ok', vendors: ['Art Craft'] }));
+  const { V } = load({ orders: { orders }, app: { query: () => ({ rows }) } });
+  await V.load();
+  const art = plain(V.stats())[V1];
+  assert.deepEqual(art.byStatus, { c: [0, 0, 0], p: [1, 100, 90], r: [1, 700, 630], x: [1, 300, 270], f: [1, 250, 225] });
+  assert.equal(art.open, 1); // the on-hold order alone
+});
+
 test('stats with the store uuids (decision 4): without a transfer the numbers are those of phase 3; with Antikiano\'s brand at Bian eg from 18 October his store\'s later orders are Bian eg\'s and the earlier stay his; a brand special rate changes nothing (retired, plan 3.4)', async () => {
   const orders = [
     { id: '181668', st: 'مكتمل', date: '2026-10-19', subs: [{ vendor: 'Art Craft', vendorId: V1, tot: 1002, rate: 35, fee: 0 }, { vendor: 'Antikiano', vendorId: V2, tot: 2539, rate: 40, fee: 10 }] },
@@ -930,8 +946,8 @@ test('stats with the store uuids (decision 4): without a transfer the numbers ar
   const pick = (x) => ({ ids: x.orders.map((o) => o.id), open: x.open, late: x.late, lastAge: x.lastAge, sales: x.sales, earned: x.earned, ibtekrShare: x.ibtekrShare, pending: x.pending, pendingSales: x.pendingSales, noRate: x.noRate, balance: x.balance, byStatus: x.byStatus });
   const same = load({ orders: { orders }, app }); await same.V.load();
   const st0 = plain(same.V.stats());
-  assert.deepEqual(pick(st0[V1]), { ids: ['181668', '180686'], open: 1, late: 1, lastAge: 6, sales: 1002, earned: 651.3, ibtekrShare: 350.7, pending: 651.3, pendingSales: 1002, noRate: 0, balance: 651.3, byStatus: { c: [1, 1002, 651.3], p: [1, 1002, 651.3], x: [0, 0, 0] } }); // the phase-3 expectations
-  assert.deepEqual(pick(st0[V2]), { ids: ['181668', '180656'], open: 0, late: 0, lastAge: 6, sales: 2539, earned: 1513.4, ibtekrShare: 1025.6, pending: 0, pendingSales: 0, noRate: 0, balance: 1513.4, byStatus: { c: [1, 2539, 1513.4], p: [0, 0, 0], x: [1, 899, 494.45] } });
+  assert.deepEqual(pick(st0[V1]), { ids: ['181668', '180686'], open: 1, late: 1, lastAge: 6, sales: 1002, earned: 651.3, ibtekrShare: 350.7, pending: 651.3, pendingSales: 1002, noRate: 0, balance: 651.3, byStatus: { c: [1, 1002, 651.3], p: [1, 1002, 651.3], r: [0, 0, 0], x: [0, 0, 0], f: [0, 0, 0] } }); // the phase-3 expectations
+  assert.deepEqual(pick(st0[V2]), { ids: ['181668', '180656'], open: 0, late: 0, lastAge: 6, sales: 2539, earned: 1513.4, ibtekrShare: 1025.6, pending: 0, pendingSales: 0, noRate: 0, balance: 1513.4, byStatus: { c: [1, 2539, 1513.4], p: [0, 0, 0], r: [0, 0, 0], x: [1, 899, 494.45], f: [0, 0, 0] } });
   assert.deepEqual([st0[V3].orders, st0[V3].balance], [[], 150]);
   // the transfer: 181668 (19 October) is Bian eg's with the website's rate on the line; 180656 (15 October) stays Antikiano's
   const moved = load({ orders: { orders }, app, responses: { ...seed(), brand_owners: ok(OWNERS.concat([TRANSFER])) } }); await moved.V.load();

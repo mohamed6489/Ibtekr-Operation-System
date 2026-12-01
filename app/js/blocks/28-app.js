@@ -1791,14 +1791,15 @@
   const salesWait = (r) => { const A = window.IBAccounts || null; return A && A.salesFailed && A.salesFailed(r.from, r.to) ? false : null; };
   const inPer = (r) => (d) => !!d && d >= r.from && d <= r.to;
   const accLines = (r) => { const x = accRepOf(r.from, r.to); if (x.loading) return salesWait(r); const p = x.rep;
-    return [CL('المبيعات', p.salesTotal, 'money', 'up'), CL('عدد الأوردرات', p.orders, 'count', 'up', 'أوردر'), CL('حصة إبتكر', p.share, 'money', 'up'), CL('إجمالي المصروفات', p.expensesTotal, 'money', 'down'), CL('الصافي (حصة إبتكر − المصروفات)', p.net, 'money', 'up')]; };
+    return [CL('المبيعات المكتملة', p.salesTotal, 'money', 'up'), CL('الأوردرات المكتملة', p.orders, 'count', 'up', 'أوردر'), CL('حصة إبتكر', p.share, 'money', 'up'), CL('إجمالي المصروفات', p.expensesTotal, 'money', 'down'), CL('الصافي (حصة إبتكر − المصروفات)', p.net, 'money', 'up')]; };
   const CMP = {
     // ---- the accounts page's tabs (the page's own period) ----
     'acc-overview': accLines,
     expenses: (r) => { const t = D.categoryTotals(SEED.expenseSeed, store.expenses, r.from, r.to); return Object.keys(t.byCategory).map((c) => CL(expLabel(c), t.byCategory[c].amount, 'money', 'down')).concat([CL('إجمالي المصروفات', t.total, 'money', 'down')]); },
     subscriptions: (r) => { const ok = inPer(r); const l = store.expenses.filter((e) => e.category === SUBS_CAT && e.direction !== 'deposit' && ok(e.date)); return [CL('مدفوع للاشتراكات', D.round2(l.reduce((n, e) => n + (Number(e.amount) || 0), 0)), 'money', 'down'), CL('عدد الدفعات', l.length, 'count', null, 'دفعة')]; },
-    sales: (r) => { const x = accRepOf(r.from, r.to); if (x.loading) return salesWait(r); const T = x.sv.salesTotal;
-      return x.sv.sales.map((g) => CL('مبيعات ' + g.label, g.sales, 'money', /مرتجع|ملغي/.test(g.label) ? 'down' : 'up')).concat([CL('إجمالي المبيعات', T.sales, 'money', 'up'), CL('عدد الأوردرات', T.orders, 'count', 'up', 'أوردر'), CL('حصة إبتكر', T.share, 'money', 'up'), CL('حصة المبتكرين', D.round2(T.sales - T.share), 'money', null)]); },
+    // Safwat 1 Dec [#10]: the period's groups only — «تحت التنفيذ» / «معلق» are the state now, the same in both periods; the share = the completed's
+    sales: (r) => { const x = accRepOf(r.from, r.to); if (x.loading) return salesWait(r); const T = x.sv.salesTotal, I = x.sv.income, P = x.sv.placed;
+      return x.sv.sales.filter((g) => !g.now).map((g) => CL('مبيعات ' + g.label, g.sales, 'money', g.group === 'completed' ? 'up' : 'down')).concat([CL(T.label, T.sales, 'money', null), CL('أوردرات اتعملت في الفترة', P.orders, 'count', 'up', 'أوردر'), CL('حصة إبتكر من المكتملة', I.share, 'money', 'up'), CL('حصة المبتكرين من المكتملة', D.round2(I.sales - I.share), 'money', null)]); },
     actual: (r) => { const ok = inPer(r); const l = store.accountMoves.filter((m) => ok(m.date)); const s = (d) => D.round2(l.filter((m) => (m.direction === 'deposit') === d).reduce((n, m) => n + (Number(m.amount) || 0), 0)); const dep = s(true), wd = s(false);
       return [CL('إيداعات في الحسابات', dep, 'money', 'up'), CL('سحوبات من الحسابات', wd, 'money', 'down'), CL('صافي الحركة', D.round2(dep - wd), 'money', 'up'), CL('عدد الحركات', l.length, 'count', null, 'حركة')]; },
     // ---- the reports' tabs (the reports' period) ----
@@ -2284,35 +2285,77 @@
     ].filter(Boolean);
   }
 
-  // the meeting of 23 Nov [#28]: under the sales, the orders of the period picked (the page's period) — each with its status, the count in
-  // the table's title; a row opens the order's popup over the page (phase 1 [#7])
+  // the meeting of 23 Nov [#28]: under the sales, the orders of the period picked (the page's period); a row opens the order's popup
+  // over the page (phase 1 [#7]). Safwat 1 Dec [#11] (docs/superpowers/plans/2026-12-01-dec1-requests.md 2.3): one choice inside the
+  // table (not tabs) — the orders placed in the period (default) or one sales group by its own definition (2.2: accounts_sales_orders,
+  // the same rules as accounts_sales); every column; the totals row (Ibtekr's % = total share ÷ total sales — the kit's ratio cell);
+  // a wide table by the kit's rules (horizontal scroll, the first column fixed, «أعمدة الجدول» under one key whatever the choice)
+  const SO_GROUPS = [['placed', 'أوردرات الفترة'], ['completed', 'مكتملة'], ['refunded', 'مرتجع'], ['cancelled', 'ملغي'], ['failed', 'فشل'], ['on_hold', 'معلق'], ['in_progress', 'تحت التنفيذ']];
+  const SO_NOW = ['on_hold', 'in_progress'];
+  const soName = (g) => (SO_GROUPS.find((x) => x[0] === g) || SO_GROUPS[0])[1];
+  const soTitle = (g) => (g === 'placed' ? soName(g) : soName(g) + (SO_NOW.includes(g) ? ' دلوقتي' : ' في الفترة'));
+  const SO_SRC = { log: 'من سجل الحالات في السيستم', site_completed: 'تاريخ الإكمال من الموقع (أوردر قديم)', site_modified: 'تاريخ آخر تعديل على الأوردر في الموقع (أوردر قديم)', placed: 'تاريخ الأوردر' };
+  const SO_HEADS = ['رقم الأوردر', 'تاريخ الأوردر', 'تاريخ آخر تغيير للحالة', 'العميل', 'المبتكرين', 'الحالة', 'طريقة الدفع', 'إجمالي الأوردر (ج.م)', 'الشحن (ج.م)', 'الخصم والكوبون (ج.م)', 'حصة إبتكر (ج.م)', 'حصة المبتكرين (ج.م)', 'نسبة إبتكر %'];
+  const SO_RATIO = SO_HEADS[10] + '|' + SO_HEADS[10] + '+' + SO_HEADS[11];
   function salesOrdersCard() {
-    const d = window.IBOrders && window.IBOrders.data ? window.IBOrders.data() : null; const r = state.range;
-    const LBS = (st) => { const S0 = window.IBSettings; return S0 && S0.statusLabel ? S0.statusLabel('order', st) : st; };
-    const list = ((d && d.orders) || []).filter((o) => o.date && o.date >= r.from && o.date <= r.to).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : Number(b.id) - Number(a.id)));
+    const A = window.IBAccounts || null; const r = state.range; const g = SO_GROUPS.some((x) => x[0] === state.salesGroup) ? state.salesGroup : 'placed';
+    const list = A && A.salesOrders ? A.salesOrders(r.from, r.to, g) : []; const failed = !!(A && A.salesOrdersFailed && A.salesOrdersFailed(r.from, r.to, g));
+    const S0 = window.IBSettings; const LBS = (st) => (S0 && S0.statusLabel ? S0.statusLabel('order', st) : st);
+    const every = [...new Set((S0 && S0.statusList ? S0.statusList('order') : ['قيد الانتظار', 'معلّق', 'جاري التنفيذ', 'جاهز للشحن', 'قيد الشحن', 'مكتمل', 'ملغي', 'استرجاع', 'فشل']).map(LBS))];
+    const known = new Set(((window.IBOrders && window.IBOrders.data ? window.IBOrders.data() : null) || { orders: [] }).orders.map((o) => String(o.id)));
     const tone = (st) => (st === 'مكتمل' ? 'tg-success' : ['ملغي', 'استرجاع', 'فشل'].includes(st) ? 'tg-error' : ['جاري التنفيذ', 'جاهز للشحن', 'قيد الشحن'].includes(st) ? 'tg-orange' : 'tg-neutral');
-    const makers = (o) => [...new Set((o.subs || []).map((x) => x.vendor).filter(Boolean))].join('، ') || '—';
-    const idCell = (o) => h('span', { class: 'vname-link', role: 'button', tabindex: '0', 'data-sales-order': o.id, onClick: () => peekOrder(o.id), onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); peekOrder(o.id); } } }, num('#' + o.id));
-    const total = D.round2(list.reduce((t, o) => t + (Number(o.tot) || 0), 0));
-    return h('div', { 'data-sales-orders': '' }, TableCard({ title: 'أوردرات الفترة (' + list.length + ')', count: '', th: { noun: ['أوردر', 'الأوردرات'], count: [list.length, list.length], when: periodText(), total: D.formatMoney(total) + ' ج.م' },
-      body: list.length ? U.Table({ headers: ['رقم الأوردر', 'التاريخ', 'العميل', 'المبتكرين', 'الحالة', 'الإجمالي (ج.م)'], rows: list.map((o) => [idCell(o), num(D.formatDateNumeric(o.date)), o.name || '—', makers(o), h('span', { class: 'tg ' + tone(o.st), 'data-sales-status': o.st }, LBS(o.st)), num(D.formatMoney(Number(o.tot) || 0))]),
-        totalRow: ['الإجمالي', '', '', '', num(list.length + ' أوردر'), num(D.formatMoney(total))] }) : U.EmptyState('مفيش أوردرات في الفترة دي', 'غيّر الفترة من فوق.') }));
+    const money0 = (n) => num(D.formatMoney(Number(n) || 0));
+    const pctOf = (sh, sales) => (sales > 0 ? (Math.round(sh / sales * 1000) / 10).toFixed(1) + '%' : '—');
+    // the number opens the order's popup; an order removed from the screens («مسح») is still counted by its status — no popup, marked
+    const idCell = (o) => (o.deleted || !known.has(o.id) ? h('span', { class: o.deleted ? 'so-gone' : '', 'data-sales-order': o.id, title: o.deleted ? 'الأوردر ده اتمسح من الشاشات — لسه محسوب بحالته' : null }, num('#' + o.number))
+      : h('span', { class: 'vname-link', role: 'button', tabindex: '0', 'data-sales-order': o.id, onClick: () => peekOrder(o.id), onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); peekOrder(o.id); } } }, num('#' + o.number)));
+    // the discount is the cell's number (the column sums and filters as money); its coupons show beside it and are found by the search
+    const discCell = (o) => (o.coupons.length ? h('span', { class: 'so-cpn', 'data-code': o.coupons.join('، '), title: 'كوبون: ' + o.coupons.join('، ') }, money0(o.discount), h('span', { hidden: '' }, ' ' + o.coupons.join(' '))) : money0(o.discount));
+    const row = (o) => [idCell(o), num(D.formatDateNumeric(o.placed)), h('span', { title: SO_SRC[o.src] || null, 'data-so-src': o.src }, o.changed ? num(D.formatDateNumeric(o.changed)) : '—'), o.customer || '—', o.makers.join('، ') || '—',
+      h('span', { class: 'tg ' + tone(o.status), 'data-sales-status': o.status }, LBS(o.custom || o.status)), o.payment || '—', money0(o.total), money0(o.shipping), discCell(o), money0(o.share), money0(o.makersShare), num(pctOf(o.share, o.sales))];
+    const L = list || []; const sum = (k) => D.round2(L.reduce((t, o) => t + (Number(o[k]) || 0), 0)); const T = { total: sum('total'), shipping: sum('shipping'), discount: sum('discount'), share: sum('share'), makers: sum('makersShare'), sales: sum('sales') };
+    const pick = h('div', { class: 'so-pick', 'data-so-pick': g }, h('span', { class: 't-small', id: 'so-pick-l' }, 'اعرض'),
+      U.Select({ id: 'so-group', search: false, options: SO_GROUPS.map(([v, l]) => ({ value: v, label: v === 'placed' ? l : SO_NOW.includes(v) ? l + ' (دلوقتي)' : l })), value: g, onChange: (v) => { state.salesGroup = v; render(); } }));
+    const when = g === 'placed' ? 'اتعملت في ' + periodText() : SO_NOW.includes(g) ? 'الوضع دلوقتي — الفترة مالهاش دعوة' : 'اتحوّلت للحالة دي في ' + periodText();
+    const body = failed ? U.InlineNote({ kind: 'error', children: 'مقدرناش نحمّل الأوردرات دي — جرّب تحدّث الصفحة.' }) : list === null ? U.InlineNote({ children: 'بنحمّل الأوردرات…' })
+      : L.length ? U.Table({ headers: SO_HEADS, rows: L.map(row), totalRow: ['الإجمالي', '', '', '', '', '', '', money0(T.total), money0(T.shipping), money0(T.discount), money0(T.share), money0(T.makers), h('span', { 'data-ft-ratio': SO_RATIO }, num(pctOf(T.share, T.share + T.makers)))] })
+        : U.EmptyState(g === 'placed' ? 'مفيش أوردرات اتعملت في الفترة دي' : SO_NOW.includes(g) ? 'مفيش أوردرات «' + soName(g) + '» دلوقتي' : 'مفيش أوردرات «' + soName(g) + '» في الفترة دي', SO_NOW.includes(g) ? 'الاختيار ده بيعرض الوضع الحالي أيًا كان تاريخ الأوردر.' : 'غيّر الفترة من فوق، أو اختار عرض تاني.');
+    // «ملغي»: a product cancelled inside an order that is still running is money of the group but no cancelled order — said under the table
+    const grp = (SEED.sales || []).find((x) => x.group === g); const extra = g === 'cancelled' && list && grp ? D.round2(grp.sales - T.sales) : 0;
+    const card = TableCard({ title: soTitle(g) + ' (' + (list ? L.length : '…') + ')', count: '', cols: false, pre: pick, th: { noun: ['أوردر', 'الأوردرات'], count: [L.length, L.length], when, total: 'المبيعات ' + D.formatMoney(T.sales) + ' ج.م' }, body });
+    card.setAttribute('data-so-group', g);
+    const stTh = card.querySelectorAll('thead th')[5]; if (stTh) stTh.setAttribute('data-af-all', every.join('|')); // the status filter lists every status of the system (the kit's autoFilter)
+    return h('div', { 'data-sales-orders': '' }, window.IBKit.withColumns(card, 'tbl:sales-orders', 'أوردرات الفترة'),
+      extra > 0.5 ? h('p', { class: 'source', 'data-so-extra': '' }, num('كارت «ملغي» فيه كمان ' + D.formatMoney(extra) + ' ج.م منتجات اتلغت من أوردرات لسه شغّالة — مش في الجدول ده (الجدول بالأوردرات الملغية نفسها).')) : null);
   }
+  // Safwat 1 Dec [#9, #10] (docs/superpowers/plans/2026-12-01-dec1-requests.md 2.1 / 2.2 — 0193): the groups each on its own — مكتملة ·
+  // تحت التنفيذ (دلوقتي) · معلق (دلوقتي) · مرتجع · ملغي · فشل — and «إجمالي الفترة» = the four that reached an end inside the period
+  const SALES_TONE = { completed: 'brand', in_progress: 'gold', on_hold: 'goldlight', refunded: 'neutral', cancelled: 'neutral', failed: 'neutral' };
+  const SALES_SOURCE = 'المصدر: الأوردرات (السيستم) · «مكتملة» / «مرتجع» / «ملغي» / «فشل» = الأوردرات اللي اتحوّلت للحالة دي جوه الفترة (بتاريخ التحويل من سجل الحالات مش تاريخ الأوردر — والأوردر القديم اللي مالوش سجل: المكتمل بتاريخ الإكمال من الموقع، والمرتجع والملغي والفشل بتاريخ آخر تعديل عليه في الموقع)'
+    + ' · «تحت التنفيذ (دلوقتي)» = جاري التنفيذ + جاهز للشحن + قيد الشحن، و«معلق (دلوقتي)» = الأوردرات اللي على الحالة دي دلوقتي أيًا كان تاريخها — مش أرقام الفترة'
+    + ' · «إجمالي الفترة» = مكتملة + مرتجع + ملغي + فشل · أوردر اكتمل في فترة واترجع بعدها بيتشال من مكتملة الفترة القديمة ويظهر مرتجع في فترته بس — فأرقام الفترات القديمة بتتغيّر لو حالة أوردر اتغيّرت بعدين'
+    + ' · المنتج اللي اتلغى من أوردر لسه شغّال بيتحسب في «ملغي» بيوم إلغائه · حصة إبتكر = قيمة السطر × نسبة الموقع على السطر (أو نسبتنا يومها) + الرسوم · حصة المبتكرين = إجمالي المبيعات − حصة إبتكر';
   function SalesView() {
-    const S = SEED.sales, T = SEED.salesTotal; const tones = ['brand', 'gold', 'neutral'];
-    const salesDet = (k, r) => { const vs = vendorsNow().map((v) => ({ v, c: k ? v[k] : [v.c[0] + v.p[0] + v.x[0], v.c[1] + v.p[1] + v.x[1], v.c[2] + v.p[2] + v.x[2]] })).filter((x) => x.c[0] > 0 || x.c[1] > 0).sort((a, b) => b.c[1] - a.c[1]);
-      return { title: (k ? 'مبيعات ' + r.label : 'إجمالي المبيعات') + ' — ' + D.formatMoney(r.sales) + ' ج.م', sub: periodText() + ' · حسب المبتكر · العدد = أوردرات رئيسية مميزة لكل مبتكر وقد يتجاوز الإجمالي', summary: [{ label: 'الأوردرات', value: String(r.orders) }, { label: 'المبيعات', value: D.formatMoney(r.sales) + ' ج.م' }, { label: 'حصة إبتكر', value: D.formatMoney(r.share) + ' ج.م' }, { label: 'النسبة', value: r.pct }], headers: ['المبتكر', 'العمولة', 'الأوردرات', 'المبيعات', 'حصة إبتكر'], rows: vs.map((x) => [x.v.name, x.v.pct, String(x.c[0]), D.formatMoney(x.c[1]), D.formatMoney(x.c[2])]),
+    const S = SEED.sales, T = SEED.salesTotal;
+    const per = (v) => D.SALES_PERIOD.reduce((a, g) => { const x = v[D.SALES_SLOT[g]] || [0, 0, 0]; return [a[0] + x[0], a[1] + x[1], a[2] + x[2]]; }, [0, 0, 0]);
+    const salesDet = (k, r) => { const vs = vendorsNow().map((v) => ({ v, c: k ? (v[k] || [0, 0, 0]) : per(v) })).filter((x) => x.c[0] > 0 || x.c[1] > 0).sort((a, b) => b.c[1] - a.c[1]);
+      return { title: (k ? 'مبيعات ' + r.label : 'إجمالي الفترة') + ' — ' + D.formatMoney(r.sales) + ' ج.م', sub: (r.now ? 'الوضع دلوقتي — الفترة مالهاش دعوة' : periodText()) + ' · حسب المبتكر · العدد = أوردرات رئيسية مميزة لكل مبتكر وقد يتجاوز الإجمالي', summary: [{ label: 'الأوردرات', value: String(r.orders) }, { label: 'المبيعات', value: D.formatMoney(r.sales) + ' ج.م' }, { label: 'حصة إبتكر', value: D.formatMoney(r.share) + ' ج.م' }, { label: 'النسبة', value: r.pct }], headers: ['المبتكر', 'العمولة', 'الأوردرات', 'المبيعات', 'حصة إبتكر'], rows: vs.map((x) => [x.v.name, x.v.pct, String(x.c[0]), D.formatMoney(x.c[1]), D.formatMoney(x.c[2])]),
         total: (() => { const t = vs.reduce((a, x) => [a[0] + x.c[0], a[1] + x.c[1], a[2] + x.c[2]], [0, 0, 0]); return ['مجموع المبتكرين', '—', String(t[0]), D.formatMoney(t[1]), D.formatMoney(t[2])]; })(),
-        note: (() => { const t = vs.reduce((a, x) => [a[0] + x.c[0], a[1] + x.c[1], a[2] + x.c[2]], [0, 0, 0]); const d = []; if (t[0] !== r.orders) d.push('عدد الأوردرات ' + t[0] + ' عند المبتكرين مقابل ' + r.orders + ' (الأوردر المشترك بيتحسب لكل مبتكر فيه)'); if (Math.abs(t[1] - r.sales) > 0.5) d.push('المبيعات ' + D.formatMoney(t[1]) + ' مقابل ' + D.formatMoney(r.sales)); if (Math.abs(t[2] - r.share) > 0.5) d.push('حصة إبتكر ' + D.formatMoney(t[2]) + ' في تاب حسابات المبتكرين مقابل ' + D.formatMoney(r.share) + ' في تاب المبيعات — فرق ' + D.formatMoney(Math.abs(t[2] - r.share)) + ' (الأوردر المشترك بيتقسم على مبتكرينه)'); return d.length ? 'فرق بين مجموع المبتكرين والإجمالي: ' + d.join(' · ') + '.' : 'مجموع المبتكرين مطابق لملخص المبيعات.'; })(),
-        source: 'الأوردرات (السيستم) ← حسب حالة الأوردر وتاريخه' }; };
+        note: (() => { const t = vs.reduce((a, x) => [a[0] + x.c[0], a[1] + x.c[1], a[2] + x.c[2]], [0, 0, 0]); const d = []; if (t[0] !== r.orders) d.push('عدد الأوردرات ' + t[0] + ' عند المبتكرين مقابل ' + r.orders + ' (الأوردر المشترك بيتحسب لكل مبتكر فيه)'); if (Math.abs(t[1] - r.sales) > 0.5) d.push('المبيعات ' + D.formatMoney(t[1]) + ' مقابل ' + D.formatMoney(r.sales)); if (Math.abs(t[2] - r.share) > 0.5) d.push('حصة إبتكر ' + D.formatMoney(t[2]) + ' في تاب حسابات المبتكرين مقابل ' + D.formatMoney(r.share) + ' في تاب المبيعات — فرق ' + D.formatMoney(Math.abs(t[2] - r.share)) + ' (الأوردر المشترك بيتقسم على مبتكرينه)'); return d.length ? 'فرق بين مجموع المبتكرين والإجمالي: ' + d.join(' · ') + '.' : ''; })(),
+        source: 'الأوردرات (السيستم) ← حسب حالة الأوردر ويوم ما اتحوّل لها' }; };
+    const card = (r) => { const c = U.CategoryCard(r.now ? { tone: SALES_TONE[r.group], name: r.label, value: r.sales, sub: num(r.orders + ' أوردر · الوضع دلوقتي، مش رقم الفترة'), details: () => salesDet(D.SALES_SLOT[r.group], r) }
+      : { tone: SALES_TONE[r.group], name: r.label, value: r.sales, pct: T.sales > 0 ? r.sales / T.sales : 0, caption: 'من إجمالي الفترة', details: () => salesDet(D.SALES_SLOT[r.group], r) }); c.setAttribute('data-sales-card', r.group); return c; };
+    const totalCard = U.CategoryCard({ tone: 'goldlight', name: T.label, value: T.sales, pct: T.sales > 0 ? 1 : 0, caption: 'مكتملة + مرتجع + ملغي + فشل', details: () => salesDet(null, T) }); totalCard.setAttribute('data-sales-card', 'total');
+    const statusCard = TableCard({ title: 'تفاصيل المبيعات حسب حالة الأوردر', body: U.Table({ headers: ['حالة الأوردر', 'عدد الأوردرات', 'إجمالي المبيعات (ج.م)', 'حصة إبتكر (ج.م)', 'حصة المبتكرين (ج.م)'],
+      rows: S.map((r) => [h('span', { 'data-sales-row': r.group, 'data-ft-skip': r.now ? true : null }, r.label), num(String(r.orders)), num(D.formatMoney(r.sales)), num(D.formatMoney(r.share)), num(D.formatMoney(D.round2(r.sales - r.share)))]),
+      totalRow: [T.label, num(String(T.orders)), num(D.formatMoney(T.sales)), num(D.formatMoney(T.share)), num(D.formatMoney(D.round2(T.sales - T.share)))] }) });
+    statusCard.setAttribute('data-sales-status-table', '');
     return [liveNote(),
-      h('div', { class: 'cards' }, [...S.map((r, i) => U.CategoryCard({ tone: tones[i], name: r.label, value: r.sales, pct: r.sales / T.sales, caption: 'من إجمالي المبيعات', details: () => salesDet(['c', 'p', 'x'][i], r) })), U.CategoryCard({ tone: 'goldlight', name: 'إجمالي المبيعات', value: T.sales, pct: 1, caption: 'من إجمالي المبيعات', details: () => salesDet(null, T) })]),
+      h('div', { class: 'cards sales-cards' }, S.map(card), totalCard),
       // حصة المبتكرين = المبيعات − حصة إبتكر (owner 27 Oct: بدل «نسبة حصة إبتكر»)
-      TableCard({ title: 'تفاصيل المبيعات حسب حالة الأوردر', body: U.Table({ headers: ['حالة الأوردر', 'عدد الأوردرات', 'إجمالي المبيعات (ج.م)', 'حصة إبتكر (ج.م)', 'حصة المبتكرين (ج.م)'],
-        rows: S.map((r) => [r.label, num(String(r.orders)), num(D.formatMoney(r.sales)), num(D.formatMoney(r.share)), num(D.formatMoney(D.round2(r.sales - r.share)))]),
-        totalRow: ['الإجمالي', num(String(T.orders)), num(D.formatMoney(T.sales)), num(D.formatMoney(T.share)), num(D.formatMoney(D.round2(T.sales - T.share)))] }) }),
+      statusCard,
       salesOrdersCard(),
-      sourceNote('المصدر: الأوردرات (السيستم) للفترة المحددة · حصة إبتكر = قيمة السطر × نسبة الموقع على السطر (أو نسبتنا يومها) + الرسوم · «تحت التنفيذ» = جاري التنفيذ + جاهز للشحن + قيد الشحن · «مرتجع / ملغي» = ملغي + استرجاع + فشل · حصة المبتكرين = إجمالي المبيعات − حصة إبتكر')].filter(Boolean);
+      sourceNote(SALES_SOURCE)].filter(Boolean);
   }
 
   // plan 4.1 decision 13 (owner, 28 Oct): filter the makers' table to those with a Dokan withdraw request
@@ -2889,8 +2932,8 @@
     const pct = (x) => num(Math.round(x * 100) + '%');
     return [
       h('div', { class: 'cards five' },
-        tile('المبيعات (مكتمل)', D.formatMoney(rep.salesTotal), num(rep.orders + ' أوردر في الفترة'), 'sales'),
-        tile('حصة إبتكر', D.formatMoney(rep.share), num('من المبيعات ' + Math.round(rep.sharePct * 100) + '%'), 'sales'),
+        tile('المبيعات (مكتمل)', D.formatMoney(rep.salesTotal), num(rep.orders + ' أوردر اكتمل في الفترة'), 'sales'),
+        tile('حصة إبتكر', D.formatMoney(rep.share), num('من المبيعات المكتملة ' + Math.round(rep.sharePct * 100) + '%'), 'sales'),
         tile('إجمالي المصروفات', D.formatMoney(rep.expensesTotal), 'المرتبات والمصروفات والاشتراكات والإعلانات', 'expenses'),
         tile('الصافي', D.formatMoney(rep.net), 'حصة إبتكر − المصروفات', 'acc-reports', rep.net < 0 ? 'negative' : rep.net > 0 ? 'positive' : 'off'),
         tile('الحساب الفعلي — الآن', D.formatMoney(rep.actual), 'مجموع الحسابات', 'actual'),
@@ -2898,7 +2941,7 @@
       h('div', { class: 'grid2' },
         TableCard({ title: 'المصروفات حسب النوع', count: periodText(), body: U.Table({ cls: 'mini-table', headers: ['النوع', 'المبلغ', 'النسبة'], rows: rep.expenseRows.map(([k, v, p]) => [expLabel(k), num(money(v)), pct(p)]) }) }),
         TableCard({ title: 'الحسابات الفعلية', count: 'الآن', body: rep.accountRows.length ? U.Table({ cls: 'mini-table', headers: ['الحساب', 'الرصيد', 'النسبة'], rows: rep.accountRows.map(([k, v, p]) => [k, num(money(v)), pct(p)]) }) : U.EmptyState('مفيش حسابات لسه', 'الحسابات بتتسجل من «الحساب الفعلي».') })),
-      h('p', { class: 'source' }, 'المصدر: المبيعات وحصة إبتكر من أوردراتنا (accounts_sales) في الفترة، المصروفات من دفتر المصروفات، الحساب الفعلي من حركاته، ومستحقات المبتكرين من أرصدة Dokan.')];
+      h('p', { class: 'source' }, 'المصدر: المبيعات وحصة إبتكر من أوردراتنا اللي اتحوّلت لمكتمل جوه الفترة (accounts_sales — بتاريخ التحويل)، المصروفات من دفتر المصروفات، الحساب الفعلي من حركاته، ومستحقات المبتكرين من أرصدة Dokan.')];
   }
   function AccountsReportView() {
     // phase 5.5 decision 4 (owner 31 Oct 16:42): the report follows the period picked above (expenses + sales + net) instead of a fixed month; (owner 1 Nov): a month-by-month summary
@@ -2909,7 +2952,8 @@
     const { sv: SV, rep, loading } = repOf(rr.from, rr.to);
     // the admin's added expense types (2026-11-14-settings-lists.md decision 1) are counted with «المصروفات» in the monthly columns
     const added = D.CATEGORIES.some((c) => !D.BASE_CATEGORIES.includes(c)) || store.expenses.some((e) => !D.BASE_CATEGORIES.includes(e.category));
-    const headers = ['الشهر', 'الأوردرات', 'المبيعات', 'حصة إبتكر', expLabel('المرتبات'), expLabel('المصروفات') + (added ? ' وغيرها' : ''), expLabel('الاشتراكات'), expLabel('الإعلانات'), 'إجمالي المصروفات', 'الصافي', 'النتيجة', 'الحساب الفعلي (الآن)', 'الحساب المحتمل (الآن)'];
+    // Safwat 1 Dec [#10]: a month's orders, sales and share = what was completed in it (by the day the order moved to «مكتمل»)
+    const headers = ['الشهر', 'أوردرات مكتملة', 'مبيعات مكتملة', 'حصة إبتكر', expLabel('المرتبات'), expLabel('المصروفات') + (added ? ' وغيرها' : ''), expLabel('الاشتراكات'), expLabel('الإعلانات'), 'إجمالي المصروفات', 'الصافي', 'النتيجة', 'الحساب الفعلي (الآن)', 'الحساب المحتمل (الآن)'];
     const catOf = (x, c) => (c === 'المصروفات' ? x.expenseRows.filter((r) => r[0] === c || !D.BASE_CATEGORIES.includes(r[0])).reduce((a, r) => a + (Number(r[1]) || 0), 0)
       : ((x.expenseRows.find((r) => r[0] === c) || [, 0])[1]) || 0);
     const resTag = (n) => h('span', { class: 'tg tg-' + (n < 0 ? 'error' : n > 0 ? 'success' : 'neutral') }, n < 0 ? 'خسارة' : n > 0 ? 'ربح' : 'تعادل');
@@ -2924,7 +2968,9 @@
     const pctRow = ([l, v, p]) => [l, money(v), D.formatPct(p)];
     const adet = (k) => {
       if (k === 'actual') return { title: 'الحساب الفعلي — ' + money(rep.actual) + ' ج.م', sub: 'الأرصدة الحالية · بتتدخل يدويًا في تاب «الحساب الفعلي» لحد الربط البنكي', summary: [{ label: 'الحساب الفعلي', value: money(rep.actual) + ' ج.م' }, { label: 'الرصيد المحتمل', value: money(rep.potential) + ' ج.م' }], headers: ['الحساب', 'الرصيد', 'النسبة'], rows: rep.accountRows.map(pctRow), total: ['الإجمالي', money(rep.actual), '100%'], note: 'الرصيد المحتمل = الحساب الفعلي + حصة إبتكر من أوردرات التنفيذ + العرابين المدفوعة: ' + rep.potentialParts.map(([l, v]) => l + ' ' + money(v)).join(' + '), actions: [{ label: 'فتح الحساب الفعلي', onClick: () => { state.tab = 'actual'; go('accounts'); } }] };
-      if (k === 'share') return { title: 'حصة إبتكر من المبيعات — ' + money(rep.share) + ' ج.م', sub: PER + ' · حصة كل أوردر بنسبة المبتكر بتاعه', summary: [{ label: 'المبيعات', value: money(rep.salesTotal) + ' ج.م' }, { label: 'حصة إبتكر', value: money(rep.share) + ' ج.م' }, { label: 'متوسط العمولة', value: Math.round(rep.sharePct * 1000) / 10 + '%' }], headers: ['حالة الأوردر', 'الأوردرات', 'المبيعات', 'حصة إبتكر', 'النسبة'], rows: (SV ? SV.sales : []).map((x) => [x.label, String(x.orders), money(x.sales), money(x.share), x.sales ? D.formatPct(x.share / x.sales) : '—']), total: ['الإجمالي', String(rep.orders), money(rep.salesTotal), money(rep.share), rep.salesTotal ? D.formatPct(rep.share / rep.salesTotal) : '—'], actions: [{ label: 'فتح المبيعات', onClick: () => { state.tab = 'sales'; go('accounts'); } }] };
+      if (k === 'share') { const TT = SV ? SV.salesTotal : { label: 'إجمالي الفترة', orders: 0, sales: 0, share: 0 };
+        return { title: 'حصة إبتكر من المبيعات — ' + money(rep.share) + ' ج.م', sub: PER + ' · من الأوردرات اللي اكتملت في الفترة · حصة كل أوردر بنسبة المبتكر بتاعه', summary: [{ label: 'المبيعات المكتملة', value: money(rep.salesTotal) + ' ج.م' }, { label: 'حصة إبتكر', value: money(rep.share) + ' ج.م' }, { label: 'متوسط العمولة', value: Math.round(rep.sharePct * 1000) / 10 + '%' }], headers: ['حالة الأوردر', 'الأوردرات', 'المبيعات', 'حصة إبتكر', 'النسبة'], rows: (SV ? SV.sales : []).map((x) => [x.label, String(x.orders), money(x.sales), money(x.share), x.sales ? D.formatPct(x.share / x.sales) : '—']), total: [TT.label, String(TT.orders), money(TT.sales), money(TT.share), TT.sales ? D.formatPct(TT.share / TT.sales) : '—'],
+          note: '«إجمالي الفترة» = مكتملة + مرتجع + ملغي + فشل؛ «تحت التنفيذ» و«معلق» الوضع دلوقتي مش أرقام الفترة. حصة إبتكر اللي فوق من المكتملة بس.', actions: [{ label: 'فتح المبيعات', onClick: () => { state.tab = 'sales'; go('accounts'); } }] }; }
       if (k === 'exp') return { title: 'المصروفات — ' + money(rep.expensesTotal) + ' ج.م', sub: PER + ' · حسب الفئة', summary: [{ label: 'الإجمالي', value: money(rep.expensesTotal) + ' ج.م' }, { label: 'أكبر فئة', value: expLabel((rep.expenseRows.slice().sort((p, q) => q[1] - p[1])[0] || ['—'])[0]) }], headers: ['الفئة', 'المبلغ', 'النسبة'], rows: rep.expenseRows.map(([l, v, p]) => pctRow([expLabel(l), v, p])), total: ['الإجمالي', money(rep.expensesTotal), '100%'], actions: [{ label: 'فتح المصروفات', onClick: () => { state.tab = 'expenses'; go('accounts'); } }] };
       return { title: 'صافي الفترة — ' + money(rep.net) + ' ج.م (' + (rep.net < 0 ? 'خسارة' : 'ربح') + ')', sub: PER + ' · الصافي = حصة إبتكر − المصروفات', summary: [{ label: 'حصة إبتكر', value: money(rep.share) + ' ج.م' }, { label: 'المصروفات', value: money(rep.expensesTotal) + ' ج.م' }, { label: 'الصافي', value: money(rep.net) + ' ج.م' }], headers: ['البند', 'المبلغ'], rows: [['حصة إبتكر من المبيعات (+)', money(rep.share)]].concat(rep.expenseRows.map(([l, v]) => [l + ' (−)', money(v)])).concat([['الصافي', money(rep.net)]]) }; };
     const tA = trAll();
@@ -2932,12 +2978,12 @@
       anyLoading ? U.InlineNote({ children: 'بنحمّل أرقام الفترة…' }) : null,
       h('div', { class: 'cards' },
         U.KpiTile({ label: 'الحساب الفعلي', value: money(rep.actual), unit: 'ج.م', compare: 'off', note: ['بنك + بوسطة + باي موب + محفظة · الرصيد المحتمل ', num(money(rep.potential))], details: () => adet('actual') }),
-        U.KpiTile({ label: 'حصة إبتكر من المبيعات', value: money(rep.share), unit: 'ج.م', compare: 'off', note: ['من مبيعات ', num(money(rep.salesTotal)), ' · متوسط عمولة ', num(Math.round(rep.sharePct * 1000) / 10 + '%')], details: () => adet('share') }),
+        U.KpiTile({ label: 'حصة إبتكر من المبيعات', value: money(rep.share), unit: 'ج.م', compare: 'off', note: ['من مبيعات مكتملة ', num(money(rep.salesTotal)), ' · متوسط عمولة ', num(Math.round(rep.sharePct * 1000) / 10 + '%')], details: () => adet('share') }),
         U.KpiTile({ label: 'إجمالي المصروفات', value: money(rep.expensesTotal), unit: 'ج.م', compare: 'off', note: PER + ' · المرتبات · المصروفات · الاشتراكات · الإعلانات', details: () => adet('exp') }),
         null), // the meeting of 23 Nov [#36]: «صافي الفترة (حصة إبتكر − المصروفات)» and «المواصلات» left the accounts report
       h('div', { class: 'charts' },
         U.ChartCard({ title: 'المصروفات حسب الفئة', subtitle: PER + ' · ' + money(rep.expensesTotal) + ' ج.م', footnote: 'نفس أرقام تاب «المصروفات» في الحسابات', body: barList(rep.expenseRows.map(([l, v, p]) => [expLabel(l), v, money(v) + ' (' + D.formatPct(p) + ')']), { fmt: money }) }),
-        U.ChartCard({ title: 'المبيعات حسب حالة الأوردر', subtitle: PER + ' · ' + rep.orders + ' أوردر', footnote: 'حصة إبتكر تُحسب بنسبة كل مبتكر', body: barList(rep.salesRows.map(([l, v, sh]) => [l, v, money(v) + ' · حصة ' + money(sh)]), { fmt: money, tones: ['brand', 'gold', 'neutral'] }) }),
+        U.ChartCard({ title: 'المبيعات حسب حالة الأوردر', subtitle: PER + ' · ' + rep.orders + ' أوردر مكتمل', footnote: 'كل حالة بالأوردرات اللي اتحوّلت لها جوه الفترة · «تحت التنفيذ» و«معلق» الوضع دلوقتي · حصة إبتكر تُحسب بنسبة كل مبتكر', body: barList(rep.salesRows.map(([l, v, sh]) => [l, v, money(v) + ' · حصة ' + money(sh)]), { fmt: money, tones: ['brand', 'gold', 'neutral'] }) }),
         U.ChartCard({ title: 'توزيع الحساب الفعلي', subtitle: 'الأرصدة الحالية', footnote: 'تُدخل يدويًا في تاب «الحساب الفعلي» حتى يتم الربط البنكي', body: barList(rep.accountRows.map(([l, v, p]) => [l, v, money(v) + ' (' + D.formatPct(p) + ')']), { fmt: money }) }),
         U.ChartCard({ title: 'مكوّنات الرصيد المحتمل', subtitle: money(rep.potential) + ' ج.م', footnote: 'الرصيد المحتمل = الحساب الفعلي + حصة إبتكر من أوردرات التنفيذ + العرابين المدفوعة', body: barList(rep.potentialParts.map(([l, v, p]) => [l, v, money(v) + ' (' + D.formatPct(p) + ')']), { fmt: money, tones: ['brand', 'gold', 'goldlight'] }) })),
       TableCard({ title: 'ملخص الحسابات الشهري', count: '', th: { noun: ['شهر', 'الشهور'], when: D.rangeLabel(rr.from, rr.to), total: 'الصافي ' + money(rep.net) + ' ج.م (' + (rep.net < 0 ? 'خسارة' : 'ربح') + ') · الحساب الفعلي ' + money(rep.actual) + ' · المحتمل ' + money(rep.potential) },
@@ -2945,7 +2991,7 @@
         body: (() => { const tRows = rows.map((r) => r.map((c, i) => (i === 0 ? c : i === 1 ? num(String(c)) : i === 9 ? h('span', { class: c < 0 ? 'neg' : 'pos' }, num(money(c))) : num(money(c)))).concat([resTag(r[9]), '—', '—']));
           return tableOrList(() => U.Table({ cls: 'acc-month-tbl', headers, rows: tRows, totalRow: ['الإجمالي', num(String(rep.orders)), num(money(rep.salesTotal)), num(money(rep.share)), num(money(catOf(rep, 'المرتبات'))), num(money(catOf(rep, 'المصروفات'))), num(money(catOf(rep, 'الاشتراكات'))), num(money(catOf(rep, 'الإعلانات'))), num(money(rep.expensesTotal)), h('span', { class: rep.net < 0 ? 'neg' : 'pos' }, num(money(rep.net))), resTag(rep.net), num(money(rep.actual)), num(money(rep.potential))] }), () => CardList({ headers, titleIndex: 0, rows: tRows })); })() }),
       U.InlineNote({ kind: rep.net < 0 ? 'error' : 'success', children: h('span', null, 'الفترة ' + PER + ': حصة إبتكر ' + money(rep.share) + ' − المصروفات ' + money(rep.expensesTotal) + ' = ', h('b', null, money(rep.net) + ' ج.م ' + (rep.net < 0 ? 'خسارة' : 'ربح')), ' · الحساب الفعلي دلوقتي ' + money(rep.actual) + ' · الرصيد المحتمل ' + money(rep.potential) + ' (الفعلي + حصة إبتكر من أوردرات التنفيذ + العرابين)') }),
-      h('p', { class: 'source' }, 'المصدر: الأوردرات (السيستم، حسب تاريخ الأوردر) والمصروفات المتسجلة في السيستم للفترة المختارة · الحساب الفعلي رصيد اللحظة الحالية')].filter(Boolean);
+      h('p', { class: 'source' }, 'المصدر: الأوردرات (السيستم — المبيعات وحصة إبتكر من اللي اتحوّل لمكتمل جوه الفترة، بتاريخ التحويل) والمصروفات المتسجلة في السيستم للفترة المختارة · الحساب الفعلي رصيد اللحظة الحالية')].filter(Boolean);
   }
   // ---------- phase 9 (docs/superpowers/plans/2026-11-05-phase-9-reports.md): the v2's other tabs on real data ----------
   const K0 = (n) => Number(n || 0).toLocaleString('en-US');
@@ -4674,7 +4720,7 @@
       const tot = rows.reduce((x, o) => x + o.total, 0); const hisShare = rows.reduce((x, o) => x + (o.share || 0), 0); let m = null; // decision 4: his share per line
       const title = ({ risk: 'أوردرات قابلة للتأخير', late: 'أوردرات متأخرة', onTime: 'أوردرات غير متأخرة' }[kind] || VD.ORDER_KINDS[kind]) + ' — ' + v.name;
       const sub = h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, num(rows.length + ' أوردر · بقيمة ' + D.formatMoney(tot) + ' ج.م · حصته ' + D.formatMoney(hisShare) + ' ج.م' + (rows.length && (delay || kind === 'inProgress') ? ' · أقدمها ' + Math.max(...rows.map((o) => o.ageDays)) + ' يوم' : '') + (delay ? ' · بيتحسب على مدة التصنيع من ' + ({ order: 'تاريخ الأوردر', notify: 'تاريخ تبليغ المبتكر' }[((window.IBSettings && window.IBSettings.delayRules) ? window.IBSettings.delayRules() : {}).start] || 'تاريخ تأكيد الأوردر') + ' (الإعدادات › المبتكرين)' : '')));
-      const open = (o) => !(o.status === 'مكتمل' || ['ملغي', 'مرتجع', 'مسترد', 'ملغي / مرتجع'].includes(o.status));
+      const open = (o) => !(o.status === 'مكتمل' || ['ملغي', 'استرجاع', 'فشل', 'مرتجع', 'مسترد', 'ملغي / مرتجع'].includes(o.status)); // 1 Dec: the system's own «استرجاع» / «فشل» are closed too
       const table = h('table', { class: 'vlo-table' },
         h('thead', null, h('tr', null, ['رقم الأوردر', 'العميل', 'التاريخ', 'الحالة', 'حالة التأخير', 'عمر الأوردر', 'الإجمالي', 'حصته'].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', null, rows.map((o) => h('tr', { 'data-id': o.id },
@@ -4975,7 +5021,10 @@
             tileOpen(U.KpiTile({ label: 'إجمالي الأوردرات', value: String(cnt.total), unit: 'أوردر', compare: 'off', note: ['بقيمة ', num(D.formatMoney(st.orders.reduce((x, o) => x + o.total, 0))), ' ج.م'] }), v, 'all', st.orders),
             tileOpen(U.KpiTile({ label: 'مكتمل', value: String(cnt.completed), unit: 'أوردر', compare: 'off', note: 'نسبة الإكمال ' + pf.completionPct + '%' }), v, 'completed', st.orders),
             tileOpen(U.KpiTile({ label: 'قيد التنفيذ', value: String(cnt.inProgress), unit: 'أوردر', compare: 'off', note: 'متوسط عمرها ' + pf.avgOpenAge + ' يوم' }), v, 'inProgress', st.orders),
-            tileOpen(U.KpiTile({ label: 'ملغي / مرتجع', value: String(cnt.cancelled), unit: 'أوردر', compare: 'off', note: 'نسبة الإلغاء ' + pf.cancelPct + '%' }), v, 'cancelled', st.orders)),
+            // Safwat 1 Dec [#9]: «ملغي» · «مرتجع» · «فشل» each on its own (they were one tile)
+            tileOpen(U.KpiTile({ label: 'ملغي', value: String(cnt.cancelled), unit: 'أوردر', compare: 'off', note: 'نسبة الإلغاء والمرتجع ' + pf.cancelPct + '%' }), v, 'cancelled', st.orders),
+            tileOpen(U.KpiTile({ label: 'مرتجع', value: String(cnt.refunded), unit: 'أوردر', compare: 'off', note: 'أوردرات اترجعت (استرجاع)' }), v, 'refunded', st.orders),
+            tileOpen(U.KpiTile({ label: 'فشل', value: String(cnt.failed), unit: 'أوردر', compare: 'off', note: 'الدفع فشل' }), v, 'failed', st.orders)),
           section('ملخص الأداء', h('span', { class: 'tg tg-' + ({ 'ممتاز': 'success', 'جيد': 'gold', 'محتاج متابعة': 'orange' }[pf.verdict] || 'neutral'), 'data-verdict': pf.verdict }, pf.verdict),
             U.BarRow({ tone: 'brand', label: 'أوردرات في الموعد', value: pf.onTimePct + '%', pct: pf.onTimePct / 100 }),
             U.BarRow({ tone: 'gold', label: 'نسبة الإكمال', value: pf.completionPct + '%', pct: pf.completionPct / 100 }),
@@ -4991,14 +5040,14 @@
         // decision 5: this phase's numbers — his shares of the completed orders (decision 4) over the opening balance (0 until the
         // phase-4 import); deposits, transport and the money moves come with the accounts phase; the agreement (Ibtekr's share)
         // only with sensitive.commission
-        const money = (x) => num(D.formatMoney(x)); const bs = st.byStatus; const tot = (i) => bs.c[i] + bs.p[i] + bs.x[i];
+        const money = (x) => num(D.formatMoney(x)); const bs = st.byStatus; const BK = ['c', 'p', 'r', 'x', 'f'].filter((k) => bs[k]); const tot = (i) => BK.reduce((n, k) => n + bs[k][i], 0);
         const later = (note) => h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, note);
         const kindRows = (kind) => VD.ordersByKind(st.orders, kind).map((o) => [num('IB-' + o.id), o.customer, o.status, U.DelayBadge(o.delivery), D.formatMoney(o.sales || 0), D.formatMoney(o.share || 0)]);
         const openKind = (kind) => (i) => { const l = VD.ordersByKind(st.orders, kind); if (OA() && OA().details) OA().details(l[i].id, 'info'); };
         const adt = (k) => { const base = { phone: v.phone, email: v.email, headers: ['رقم الأوردر', 'العميل', 'الحالة', 'التسليم', 'مبيعاته', 'حصته'], source: 'الأوردرات — نسبة الموقع على كل سطر وقت الأوردر' };
           if (k === 'pend') return Object.assign(base, { title: v.name + ' هيستحق بعد التنفيذ — ' + D.formatMoney(st.pending) + ' ج.م', sub: 'حقه من الأوردرات اللي قيد التنفيذ دلوقتي', summary: [{ label: 'أوردرات مفتوحة', value: String(bs.p[0]) }, { label: 'مبيعاتها', value: D.formatMoney(st.pendingSales) + ' ج.م' }, { label: 'حصته منها', value: D.formatMoney(st.pending) + ' ج.م' }], rows: kindRows('inProgress'), onRow: openKind('inProgress'), empty: 'مفيش أوردرات قيد التنفيذ للمبتكر ده.' });
           return Object.assign(base, { title: 'مستحقات ' + v.name + ' (من تاريخ الانضمام) — ' + D.formatMoney(st.balance) + ' ج.م', sub: 'الرصيد الافتتاحي + حقه من الأوردرات المكتملة · الافتتاحي والعرابين والمواصلات بيتضافوا من مرحلة الحسابات', summary: [{ label: 'الرصيد الافتتاحي', value: D.formatMoney(st.openingBalance) + ' ج.م' }, { label: 'حقه من المكتملة', value: D.formatMoney(st.earned) + ' ج.م' }, { label: 'أوردرات مكتملة', value: String(bs.c[0]) }], rows: kindRows('completed'), onRow: openKind('completed'), empty: 'مفيش أوردرات مكتملة للمبتكر ده.' }); };
-        const tmap = { c: 'مكتمل', p: 'قيد التنفيذ', x: 'ملغي / مرتجع' };
+        const tmap = { c: 'مكتمل', p: 'قيد التنفيذ', r: 'مرتجع', x: 'ملغي', f: 'فشل' }; // Safwat 1 Dec [#9]: each on its own
         body = h('div', { class: 'drawer-b' },
           h('div', { class: 'cards', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' },
             U.KpiTile({ label: 'رصيده عندنا', value: D.formatMoney(st.balance), unit: 'ج.م', compare: st.balance > 0 ? 'positive' : st.balance < 0 ? 'negative' : 'off', delta: { text: st.balance > 0 ? 'له' : st.balance < 0 ? 'عليه' : 'متصفّي', caption: 'مستحقاته من تاريخ الانضمام' }, note: ['الافتتاحي ', num(D.formatMoney(st.openingBalance)), ' + حقه من المكتملة · الافتتاحي من مرحلة 4'], details: () => adt('bal') }),
@@ -5016,7 +5065,7 @@
             U.InfoRow({ label: 'المواصلات', value: later('من مرحلة الحسابات') }),
             U.InfoRow({ label: 'مستحقاته (من تاريخ الانضمام)', value: num(D.formatMoney(st.balance) + (st.balance > 0 ? ' (له)' : st.balance < 0 ? ' (عليه)' : ' (متصفّي)')) }),
             U.InlineNote({ children: 'حصة كل سطر = إجماليه − نسبة الموقع عليه وقت الأوردر (ورسمها الثابت). الرصيد الافتتاحي والعرابين والمواصلات بيتضافوا من مرحلة الحسابات.' })),
-          section('حسب حالة الأوردر', null, U.Table({ cls: 'mini-table', headers: ['الحالة', 'العدد', 'المبيعات', 'حقه'].concat(canRate ? ['حصة إبتكر'] : []), rows: ['c', 'p', 'x'].map((k) => [tmap[k], num(String(bs[k][0])), money(bs[k][1]), money(bs[k][2])].concat(canRate ? [money(bs[k][1] - bs[k][2])] : [])), totalRow: ['الإجمالي', num(String(tot(0))), money(tot(1)), money(tot(2))].concat(canRate ? [money(tot(1) - tot(2))] : []) })),
+          section('حسب حالة الأوردر', null, U.Table({ cls: 'mini-table', headers: ['الحالة', 'العدد', 'المبيعات', 'حقه'].concat(canRate ? ['حصة إبتكر'] : []), rows: BK.map((k) => [tmap[k], num(String(bs[k][0])), money(bs[k][1]), money(bs[k][2])].concat(canRate ? [money(bs[k][1] - bs[k][2])] : [])), totalRow: ['الإجمالي', num(String(tot(0))), money(tot(1)), money(tot(2))].concat(canRate ? [money(tot(1) - tot(2))] : []) })),
           section('الحركات المالية', null, h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, 'بتتسجل من مرحلة الحسابات.')),
           section('الحساب البنكي', canBank ? Button({ type: 'text', size: 'sm', label: bank ? 'تعديل' : 'إضافة حساب', attrs: { 'aria-label': (bank ? 'تعديل' : 'إضافة') + ' بيانات الحساب البنكي', 'data-edit': 'bank' }, onClick: () => bankForm(v) }) : null,
             canBank ? [U.InfoRow({ label: 'طريقة الدفع المفضلة', value: bank ? VD.label(VD.PAY_METHODS, bank.method) : null }), U.InfoRow({ label: 'البنك', value: bank && bank.bankName }), U.InfoRow({ label: 'اسم صاحب الحساب', value: bank && bank.holder }),
@@ -5145,7 +5194,7 @@
       const mon = TODAY.slice(0, 7); const [yy, mm] = mon.split('-').map(Number);
       // phase 5.5 decision 6 (owner 31 Oct 16:42): the sales / net / expenses of the dashboard's own period (accounts_sales is cached per range — null while loading)
       const dr = state.drange; const A = AC(); const srows = A ? A.sales(dr.from, dr.to) : []; const sv = srows ? D.liveSeed({ makers: [], balances: [], sales: srows }) : null;
-      const per = { range: dr, label: D.formatDateNumeric(dr.from) + ' – ' + D.formatDateNumeric(dr.to), sales: sv ? { rows: sv.sales, total: sv.salesTotal } : null, loading: !sv, exp: D.categoryTotals(SEED.expenseSeed, store.expenses, dr.from, dr.to) };
+      const per = { range: dr, label: D.formatDateNumeric(dr.from) + ' – ' + D.formatDateNumeric(dr.to), sales: sv ? { rows: sv.sales, total: sv.salesTotal, income: sv.income, placed: sv.placed } : null, loading: !sv, exp: D.categoryTotals(SEED.expenseSeed, store.expenses, dr.from, dr.to) };
       return { per, acc, actual: P.actual, vs, vendors: vendorsNow(), sales: SEED.salesTotal, salesRows: SEED.sales, expSept: D.categoryTotals(SEED.expenseSeed, store.expenses, '2026-09-01', '2026-09-30'), expNow: D.categoryTotals(SEED.expenseSeed, store.expenses, mon + '-01', mon + '-' + lastDay(yy, mm)), transport: trAll(), payroll: payrollInfo(), cycle: cycleLabel() }; },
     go, showOrders, openVendorLate, openVendorStatement, openVendorReport, openPayrollAlert, openVendor: (name) => { go('vendors'); const v = vstore.findByName ? vstore.findByName(name) : null; if (v) openVendor(v.id); },
     addExpense: () => openForm('expenses', 'withdraw'), addVendorMove: () => openForm('vendorMoves', 'withdraw'), addVendor: () => { go('vendors'); openAddVendor(); }, newTicket: (pre) => { showTickets(); openNewTicket(pre); },

@@ -136,7 +136,11 @@
 
   function accountsReport({ expenses, sales, accounts, inProgressShare, deposits }) {
     const expensesTotal = round2(sum(Object.values(expenses || {})));
-    const share = round2(sum(sales || [], (s) => s.share || 0)), salesTotal = round2(sum(sales || [], (s) => s.sales || 0)), orders = sum(sales || [], (s) => s.orders || 0);
+    // Safwat 1 Dec [#10] (docs/superpowers/plans/2026-12-01-dec1-requests.md 2.2): a period's sales, Ibtekr's share and orders = what was
+    // COMPLETED in it — «تحت التنفيذ» / «معلق» are the state now and a refunded / cancelled / failed order is no sale. Rows without a
+    // group (an older caller) all count as before; salesRows keeps every group for the chart by status.
+    const sold = (sales || []).filter((s) => !s.group || s.group === 'completed');
+    const share = round2(sum(sold, (s) => s.share || 0)), salesTotal = round2(sum(sold, (s) => s.sales || 0)), orders = sum(sold, (s) => s.orders || 0);
     const actual = round2(sum(Object.values(accounts || {})));
     const potential = round2(actual + (inProgressShare || 0) + (deposits || 0));
     const dist = (entries, total) => entries.map(([k, v]) => [k, v, total ? v / total : 0]).sort((a, b) => b[1] - a[1]);

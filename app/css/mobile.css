@@ -745,3 +745,12 @@
 }
 @keyframes m-side-in{from{transform:translateX(-24px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.cs-inbox[data-sheet=open]>.cs-panel.sheet-in{animation:none}}
+
+/* ---------- 43. «أوردرات الفترة» in the accounts' sales (Safwat 1 Dec [#11] — docs/superpowers/plans/2026-12-01-dec1-requests.md 2.3) ----------
+   The one choice inside the table («اعرض») takes the card's width on a phone, its label above it. */
+@media (max-width:767px){
+  .so-pick{padding:12px 12px 0}
+  .so-pick>.t-small{flex:1 1 100%}
+  .so-pick .pop-anchor{flex:1 1 100%;min-width:0}
+  .so-pick .select{width:100%}
+}

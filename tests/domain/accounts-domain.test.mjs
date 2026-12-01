@@ -8,14 +8,36 @@ test('liveSeed (phase 4): the makers with Dokan\'s balance, the sales per maker 
   const s = D.liveSeed({ makers: [{ id: 'a', name: 'A', rate: 20 }, { id: 'b', name: 'B', rate: null }], balances: [{ vendorId: 'a', balance: '1500.5' }],
     sales: [{ vendorId: 'a', group: 'completed', orders: 2, sales: 1000, share: 260 }, { vendorId: 'b', group: 'completed', orders: 1, sales: 300, share: 60 },
       { vendorId: null, group: 'completed', orders: 2, sales: 1300, share: 320, isTotal: true }, { vendorId: 'a', group: 'in_progress', orders: 1, sales: 500, share: 100 }, { vendorId: null, group: 'in_progress', orders: 1, sales: 500, share: 100, isTotal: true }] });
-  assert.deepEqual(plain(s.vendors[0]), { id: 'a', name: 'A', pct: '20.0%', c: [2, 1000, 260], p: [1, 500, 100], x: [0, 0, 0], deposits: 0, dokanBalance: 1500.5, balance: 1500.5 });
+  assert.deepEqual(plain(s.vendors[0]), { id: 'a', name: 'A', pct: '20.0%', c: [2, 1000, 260], p: [1, 500, 100], o: [0, 0, 0], r: [0, 0, 0], x: [0, 0, 0], f: [0, 0, 0], deposits: 0, dokanBalance: 1500.5, balance: 1500.5 });
   assert.equal(s.vendors[1].pct, '—'); assert.equal(s.vendors[1].dokanBalance, null); assert.equal(s.vendors[1].balance, 0);
-  assert.deepEqual(plain(s.sales.map((r) => [r.label, r.orders, r.sales, r.share, r.pct])), [['مكتملة', 2, 1300, 320, '24.6%'], ['تحت التنفيذ', 1, 500, 100, '20.0%'], ['مرتجع / ملغي', 0, 0, 0, '0.0%']]);
-  assert.deepEqual(plain(s.salesTotal), { orders: 3, sales: 1800, share: 420, pct: '23.3%' });
+  assert.deepEqual(plain(s.sales.map((r) => [r.label, r.orders, r.sales, r.share, r.pct])), [['مكتملة', 2, 1300, 320, '24.6%'], ['تحت التنفيذ (دلوقتي)', 1, 500, 100, '20.0%'], ['معلق (دلوقتي)', 0, 0, 0, '0.0%'], ['مرتجع', 0, 0, 0, '0.0%'], ['ملغي', 0, 0, 0, '0.0%'], ['فشل', 0, 0, 0, '0.0%']]);
+  assert.deepEqual(plain(s.salesTotal), { label: 'إجمالي الفترة', orders: 2, sales: 1300, share: 320, pct: '24.6%' }); // «تحت التنفيذ» is now, not the period's
   assert.equal(s.inProgressShare, 100);
   assert.deepEqual(plain(Object.values(s.accounts)), [0, 0, 0, 0, 0]);
   assert.deepEqual(Object.keys(s.accounts).slice(-1), ['أوبريشن']); // 0141: the fifth account (the owner 19 Nov)
   assert.deepEqual(plain(s.expenseSeed), {});
+});
+
+// Safwat 1 Dec [#9, #10] (dec1-requests phase 2 — 0193): «مرتجع» · «ملغي» · «فشل» each on its own; «تحت التنفيذ» and «معلق» are NOW
+// and never in «إجمالي الفترة»; the orders placed in the period are a row of their own
+test('the sales groups (1 Dec): refunded / cancelled / failed apart, the period total = completed + refunded + cancelled + failed, the «now» groups marked and left out, «placed» beside them', () => {
+  assert.deepEqual(plain(D.SALES_GROUPS.map((g) => g[0])), ['completed', 'in_progress', 'on_hold', 'refunded', 'cancelled', 'failed']);
+  assert.deepEqual(plain(D.SALES_NOW), ['in_progress', 'on_hold']); assert.deepEqual(plain(D.SALES_PERIOD), ['completed', 'refunded', 'cancelled', 'failed']);
+  assert.deepEqual(plain(D.SALES_SLOT), { completed: 'c', in_progress: 'p', on_hold: 'o', refunded: 'r', cancelled: 'x', failed: 'f' });
+  const T = (group, orders, sales, share) => ({ vendorId: null, group, orders, sales, share, isTotal: true });
+  const s = D.liveSeed({ makers: [{ id: 'a', name: 'A', rate: 20 }], balances: [],
+    sales: [T('completed', 4, 4000, 800), T('refunded', 1, 700, 70), T('cancelled', 2, 300, 30), T('failed', 1, 250, 25), T('in_progress', 5, 9000, 1800), T('on_hold', 2, 600, 60), T('placed', 9, 7000, 1400), T('whatever', 3, 1, 1),
+      { vendorId: 'a', group: 'refunded', orders: 1, sales: 700, share: 70 }, { vendorId: 'a', group: 'failed', orders: 1, sales: 250, share: 25 }, { vendorId: 'a', group: 'on_hold', orders: 2, sales: 600, share: 60 }, { vendorId: 'a', group: 'cancelled', orders: 2, sales: 300, share: 30 }, { vendorId: 'a', group: 'placed', orders: 9, sales: 7000, share: 1400 }] });
+  assert.deepEqual(plain(s.sales.map((r) => [r.group, r.label, r.now, r.orders, r.sales])), [['completed', 'مكتملة', false, 4, 4000], ['in_progress', 'تحت التنفيذ (دلوقتي)', true, 5, 9000], ['on_hold', 'معلق (دلوقتي)', true, 2, 600], ['refunded', 'مرتجع', false, 1, 700], ['cancelled', 'ملغي', false, 2, 300], ['failed', 'فشل', false, 1, 250]]);
+  assert.deepEqual(plain(s.sales.map((r) => r.name)), ['مكتملة', 'تحت التنفيذ', 'معلق', 'مرتجع', 'ملغي', 'فشل']); // the name without the mark
+  assert.deepEqual(plain(s.salesTotal), { label: 'إجمالي الفترة', orders: 8, sales: 5250, share: 925, pct: '17.6%' });
+  assert.deepEqual(plain(s.income), { orders: 4, sales: 4000, share: 800, pct: '20.0%' }); // what was sold = the completed group
+  assert.deepEqual(plain(s.placed), { label: 'أوردرات الفترة', orders: 9, sales: 7000, share: 1400, pct: '20.0%' });
+  assert.equal(s.inProgressShare, 1800);
+  const v = s.vendors[0]; assert.deepEqual(plain([v.c, v.p, v.o, v.r, v.x, v.f]), [[0, 0, 0], [0, 0, 0], [2, 600, 60], [1, 700, 70], [2, 300, 30], [1, 250, 25]]); // «placed» has no slot on a maker
+  assert.deepEqual(plain([s.vendorTotals.c, s.vendorTotals.o, s.vendorTotals.r, s.vendorTotals.x, s.vendorTotals.f]), [[4, 4000, 800], [2, 600, 60], [1, 700, 70], [2, 300, 30], [1, 250, 25]]);
+  // nothing asked yet: every group at zero, no NaN
+  const z = D.liveSeed(); assert.equal(z.sales.length, 6); assert.deepEqual(plain(z.salesTotal), { label: 'إجمالي الفترة', orders: 0, sales: 0, share: 0, pct: '0.0%' }); assert.equal(z.placed.orders, 0);
 });
 
 test('the maker\'s net: Dokan\'s balance − deposits − transport (deriveVendors / deductTransport)', () => {

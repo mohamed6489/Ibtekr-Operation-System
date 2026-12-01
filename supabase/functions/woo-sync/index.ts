@@ -2420,7 +2420,7 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
   const { data: st } = await run.db.from('woo_states').select('code, name');
   const names: Record<string, string> = {}; for (const r of (st ?? []) as Json[]) if (typeof r.code === 'string' && typeof r.name === 'string') names[r.code.toUpperCase()] = r.name;
   const byId = new Map((rows ?? []).map((r: Json) => [Number(r.id), r]));
-  const results: Json[] = []; const counts = { sent: 0, already: 0, failed: 0 };
+  const results: Json[] = []; const counts = { sent: 0, already: 0, failed: 0 }; let badKey = false;
   for (const id of ids) {
     const o = byId.get(id) as Json | undefined;
     if (!o || o.deleted_at) { results.push({ id, result: 'missing' }); counts.failed++; continue; }
@@ -2438,7 +2438,7 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
     try { const r = await post('/deliveries/bulk', { deliveries: [d.body], deleteFailedDeliveries: false }); made = createdOf(r.status, r.body) as Json; }
     catch { made = { error: 'unreachable' }; }
     if (made.error === 'bad_answer' || made.error === 'unreachable') { const f = await bostaFind(fetchFn, key, String(d.body.businessReference)); if (f) made = { id: f.id }; } // made on Bosta all the same
-    if (made.error) { results.push({ id, result: 'error', reason: made.error, message: made.message ?? null }); counts.failed++; if (made.error === 'bad_key') break; continue; }
+    if (made.error) { results.push({ id, result: 'error', reason: made.error, message: made.message ?? null }); counts.failed++; if (made.error === 'bad_key') { badKey = true; break; } continue; }
     let res: Json | null = null;
     try { const r = await post('/deliveries/woocommerce-data', { deliveriesIds: [made.id] }); res = r.status >= 200 && r.status < 300 ? trackingOf(r.body, made.id) as Json | null : null; } catch { res = null; }
     // 0144: the delivery's id (the waybill, the cash edit) and the cash it carries
@@ -2448,7 +2448,7 @@ async function bostaSend(run: Run, args: Json, fetchFn: typeof fetch) {
     if (werr) console.error(`bosta tracking save failed (${werr.code ?? 'error'})`);
     results.push({ id, result: 'ok', tracking: res.tracking, state: res.state, cod: d.body.cod, delivery: made.id }); counts.sent++;
   }
-  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_send', result: counts.failed && !counts.sent ? 'error' : 'ok', detail: { ...counts, ids: ids.slice(0, BOSTA_MAX) } });
+  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_send', result: badKey || (counts.failed && !counts.sent) ? 'error' : 'ok', detail: { ...counts, ids: ids.slice(0, BOSTA_MAX), ...(badKey ? { reason: 'bad_key' } : {}) } });
   return json(200, { action: 'bosta_send', result: 'ok', counts, results });
 }
 
@@ -2470,9 +2470,25 @@ async function bostaFind(fetchFn: typeof fetch, key: string, ref: string): Promi
 // each order Bosta has whose cash is due (orders.bosta_cod_due — the trigger of 0144) gets the plugin's edit with the new cash (PUT
 // deliveries/business/{delivery}); Bosta refusing (the courier has the parcel already, the delivery is gone) ends it with the reason on
 // the order (bosta_cod_error — the page shows it); a bad key / Bosta unreachable leaves it due for the next run. 20 orders a run.
+// 1 Dec — never a silent «ok» again (14 orders sat due from 20 Nov behind «kept: 1, ok» every 5 minutes): an edit Bosta answers 401 /
+// 403 is checked by a neutral read with the same key (GET pickup-locations, once a run):
+//   · the read is refused too → the key is rejected: woo_sync_log result error with reason bad_key («وجود عطل» names Bosta — notify
+//     faultsSince), the orders stay due, and the key's mark in sync_state «bosta_bad_key» (keyDigest — never the key) keeps the cron
+//     from calling Bosta with it more than once an hour (BOSTA_RETRY_MS) — another key (another digest) is tried at once, a
+//     member's own run always tries, and a run the key gets through on clears the mark;
+//   · the read works → the key is fine and Bosta refuses this delivery to it: the order ends like any refusal (bosta_cod_error —
+//     the page shows it) and the run goes on to the next one — one delivery never holds the others back;
+//   · the read says neither (Bosta down mid-run) → nothing is decided: the orders stay due, the row is an error (unverified).
+const BOSTA_BAD_KEY = 'bosta_bad_key';
+const BOSTA_RETRY_MS = 60 * 60 * 1000;
+// the key's mark: SHA-256 of the service key and the Bosta key, cut to 12 bytes — sync_state is read by whoever sees the settings, so the
+// mark says «the same key as before» and nothing a guess could be checked against without the server's own secret
+const keyDigest = async (run: Run, key: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(run.env.SUPABASE_SERVICE_ROLE_KEY ?? '') + '\n' + key))).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
 async function bostaCod(run: Run, args: Json, fetchFn: typeof fetch) {
   const key = bostaKey(await secretOf(run.db, 'bosta'));
   if (!key) return json(run.kind === 'cron' ? 200 : 409, run.kind === 'cron' ? { action: 'bosta_cod', result: 'skipped', reason: 'no_key' } : { error: 'no_key' });
+  const digest = await keyDigest(run, key); const bad = await getState(run.db, BOSTA_BAD_KEY);
+  if (run.kind === 'cron' && bad.digest === digest && Date.parse(run.now()) - Date.parse(String(bad.at ?? '')) < BOSTA_RETRY_MS) return json(200, { action: 'bosta_cod', result: 'skipped', reason: 'bad_key' });
   const only = Array.isArray(args.ids) ? args.ids.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null).slice(0, BOSTA_MAX) : null;
   let q = run.db.from('orders').select('id, customer_name, customer_state, customer_address, payment_method, total, deposit, customer_note, customer_phone, bosta_delivery, bosta_district, address_set_at, raw').eq('bosta_cod_due', true).is('deleted_at', null);
   if (only) q = q.in('id', only.length ? only : [0]);
@@ -2485,7 +2501,9 @@ async function bostaCod(run: Run, args: Json, fetchFn: typeof fetch) {
   const { data: lines } = await run.db.from('order_items').select('order_id, name, qty, qty_set, total, total_set, removed').in('order_id', ids);
   const { data: st } = await run.db.from('woo_states').select('code, name');
   const names: Record<string, string> = {}; for (const r of (st ?? []) as Json[]) if (typeof r.code === 'string' && typeof r.name === 'string') names[r.code.toUpperCase()] = r.name;
-  const results: Json[] = [];
+  const results: Json[] = []; let badKey = false; let unsure = false; let reached = false; // reached = Bosta took the key and answered
+  let keyOk: boolean | null = null; // the key by a neutral read, asked once a run when an edit comes back 401 / 403
+  const checkKey = async () => { try { const p = await bostaLocations(fetchFn, key); return p.error === 'bad_key' ? false : p.error ? null : true; } catch { return null; } };
   for (const o of list) {
     const id = Number(o.id);
     const set = (patch: Json) => run.db.from('orders').update(patch).eq('id', id);
@@ -2496,12 +2514,19 @@ async function bostaCod(run: Run, args: Json, fetchFn: typeof fetch) {
     try { const x = await bostaCall(fetchFn, key, 'PUT', BOSTA_API + '/deliveries/business/' + encodeURIComponent(String(o.bosta_delivery)), updateOf(d.body)); r = editedOf(x.status, x.body) as Json; }
     catch { results.push({ id, result: 'kept', reason: 'unreachable' }); counts.kept++; continue; }
     if (r.ok) { await set({ bosta_cod: d.body.cod, bosta_cod_due: false, bosta_cod_error: null }); results.push({ id, result: 'ok', cod: d.body.cod }); counts.updated++; continue; }
-    if (r.error === 'bad_key') { results.push({ id, result: 'kept', reason: 'bad_key' }); counts.kept++; break; }
+    if (r.error === 'bad_key') {
+      if (keyOk === null) keyOk = await checkKey();
+      if (keyOk !== true) { results.push({ id, result: 'kept', reason: keyOk === false ? 'bad_key' : 'unverified' }); counts.kept++; if (keyOk === false) badKey = true; else unsure = true; break; }
+      r = { error: 'forbidden', message: r.message ?? null }; // the key works: it is this delivery Bosta refuses to it
+    }
     await set({ bosta_cod_due: false, bosta_cod_error: String(r.message ?? r.error).slice(0, 160) });
-    results.push({ id, result: 'error', reason: r.error, message: r.message ?? null }); counts.refused++;
+    results.push({ id, result: 'error', reason: r.error, message: r.message ?? null }); counts.refused++; reached = true;
   }
-  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_cod', result: counts.refused && !counts.updated ? 'error' : 'ok', detail: { ...counts, ids } });
-  return json(200, { action: 'bosta_cod', result: 'ok', counts, results });
+  const why = badKey ? 'bad_key' : unsure ? 'unverified' : null;
+  if (badKey) await setState(run.db, BOSTA_BAD_KEY, { digest, at: run.now() });
+  else if (bad.digest && (counts.updated || reached)) await setState(run.db, BOSTA_BAD_KEY, {}); // the key got through: Bosta answered it
+  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_cod', result: why || (counts.refused && !counts.updated) ? 'error' : 'ok', detail: { ...counts, ids, ...(why ? { reason: why } : {}) } });
+  return json(200, { action: 'bosta_cod', result: why ? 'error' : 'ok', ...(why ? { reason: why } : {}), counts, results });
 }
 
 // bosta_zones — Bosta's governorates and their areas, the plugin's own list (GET cities/getAllDistricts for Egypt; the plugin asks it

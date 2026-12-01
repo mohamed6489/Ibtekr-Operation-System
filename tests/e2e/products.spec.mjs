@@ -1098,7 +1098,8 @@ test('owner 16 Nov — «فلتر الشجرة»: the product page\'s categories
   await page.locator('.modal').getByRole('button', { name: 'تمام' }).click();
   await expect(f).toContainText('أباجورات');
   await page.getByRole('button', { name: 'احفظ على الموقع' }).first().click();
-  await expect.poll(() => { const w = mock.productWrites.at(-1); return w && w.fields && w.fields.categories ? [...w.fields.categories].sort((a, b) => a - b) : null; }).toEqual(expect.arrayContaining([151, 152]));
+  // the mock makes productWrites with the first write: a poll that runs before it lands waits (CI on main, 1 Dec — «reading 'at'» of undefined)
+  await expect.poll(() => { const w = (mock.productWrites || []).at(-1); return w && w.fields && w.fields.categories ? [...w.fields.categories].sort((a, b) => a - b) : null; }).toEqual(expect.arrayContaining([151, 152]));
 });
 
 test('owner 16 Nov — the bulk actions follow the filter: nothing ticked → every product the filter shows («كل المتفلتر — N منتج»), ticked ones → those alone; no filter and nothing ticked → no bar', async ({ page }) => {

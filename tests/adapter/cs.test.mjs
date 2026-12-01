@@ -92,9 +92,11 @@ test('cs.view = N reads nothing; a failing rpc → error; the agents are the act
 
 test('withDays puts a day row before each new day; timeLabel: today a clock, yesterday «أمس», else the date', () => {
   const { S } = load();
-  const rows = S.withDays([{ at: new Date(NOW - 2 * DAY).toISOString(), t: 'in' }, { at: new Date(NOW - 2 * DAY + 60000).toISOString(), t: 'out' }, { at: new Date(NOW).toISOString(), t: 'in' }], NOW);
+  // the local noon of NOW's day, not NOW: in the last minute before midnight «2 days ago + 1 minute» fell on the next day (an extra day row)
+  const T = new Date(NOW).setHours(12, 0, 0, 0);
+  const rows = S.withDays([{ at: new Date(T - 2 * DAY).toISOString(), t: 'in' }, { at: new Date(T - 2 * DAY + 60000).toISOString(), t: 'out' }, { at: new Date(T).toISOString(), t: 'in' }], T);
   eq(rows.map((r) => r.t), ['day', 'in', 'out', 'day', 'in']); assert.equal(rows[3].text, 'اليوم');
-  assert.equal(S.timeLabel(NOW - DAY, NOW), 'أمس'); assert.match(S.timeLabel(NOW - 40 * DAY, NOW), /^\d{1,2} [^\d ]+$/);
+  assert.equal(S.timeLabel(T - DAY, T), 'أمس'); assert.match(S.timeLabel(T - 40 * DAY, T), /^\d{1,2} [^\d ]+$/);
 });
 
 test('send / note / event insert a message of that kind (out: no delivery of our own — the server queues it); the log carries no text', async () => {

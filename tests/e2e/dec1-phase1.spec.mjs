@@ -143,12 +143,12 @@ test('1.2 — «تخصيص التقارير»: the button on a page, the popup\'
   const m = page.locator('.modal[role=dialog]'); await expect(m).toContainText('تخصيص التقارير — الحسابات — نظرة عامة');
   await m.getByRole('button', { name: 'حفظ' }).click();
   await expect(page.locator('.toast', { hasText: 'اتحفظ تخصيص التقارير' })).toBeVisible();
-  // the reports page: the cards' button carries the same name (the two become one in phase 4.6)
+  // the reports page: one button a tab (phase 4.6 — the cards' own second button is gone, a tab with number cards of its own too)
   await page.locator('.sidebar .nav-item[data-page="reports"]').click();
   await expect(page.locator('[data-rp-custom]:visible')).toHaveText('تخصيص التقارير');
-  await page.locator('[role=tab]:visible', { hasText: 'تقارير الطلبات' }).click(); // a tab with number cards of its own
-  await expect(page.locator('[data-kpi-custom]:visible')).toHaveText('تخصيص التقارير');
-  await expect(page.locator('[data-kpi-custom]:visible')).toHaveAttribute('aria-label', 'تخصيص التقارير — كروت الأرقام');
+  await page.locator('[role=tab]:visible', { hasText: 'تقارير الطلبات' }).click();
+  await expect(page.locator('#reports [data-pn-custom]:visible')).toHaveCount(1); await expect(page.locator('#reports [data-pn-custom]:visible')).toHaveText('تخصيص التقارير');
+  await expect(page.locator('[data-kpi-custom]')).toHaveCount(0);
   expect(await page.evaluate(() => document.body.innerText.includes('تخصيص اللوحة'))).toBe(false);
 });
 

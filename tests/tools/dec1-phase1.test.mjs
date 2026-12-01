@@ -36,9 +36,11 @@ test('1.3: «تقييم العميل» — no string says «حالة العمي�
   const named = all.filter(([f, s]) => /حالة العميل|عملاء متضايقين|متضايق أولاً|التقييم والحالة|العملاء الزعلانين/.test(s)).map(([f, s]) => f + ': ' + s.slice(0, 60));
   assert.deepEqual(named, []);
   // the saved values: only where the value itself is meant (the lists of values, the default shown names, the words people say, a comparison)
-  const VALUE_FILES = new Set(['adapter/cs.js', 'adapter/settings.js', 'blocks/17-page-settings.js', 'blocks/20-page-cs.js', 'pages/system-brain.js']);
+  // pages/customer-filters.js (phase 4.2): the one list of the filter's values, the words people say and the default shown names
+  const VALUE_FILES = new Set(['adapter/cs.js', 'adapter/settings.js', 'blocks/17-page-settings.js', 'blocks/20-page-cs.js', 'pages/system-brain.js', 'pages/customer-filters.js']);
   const raw = all.filter(([f, s]) => (s === 'سعيد' || s === 'متضايق') && !VALUE_FILES.has(f)).map(([f, s]) => f + ': ' + s);
   assert.deepEqual(raw, []);
+  assert.match(read('app/js/pages/customer-filters.js'), /S\.statusLabel\('mood', v\)/, 'the shared filters show the name through the settings too');
   const cs = read('app/js/blocks/20-page-cs.js');
   assert.match(cs, /\['upset', 'عملاء تقييمهم غير جيد'\]/); assert.match(cs, /'الأولوية \(VIP \+ تقييم غير جيد أولاً\)'/);
   assert.match(cs, /sec\('التقييم', reply \? link\('تعديل التقييم'/); assert.match(cs, /'تقييم الفريق للعميل \(اختياري\)'/);

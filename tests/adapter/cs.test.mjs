@@ -73,7 +73,7 @@ test('load: the customers through the rpc only (merged rows dropped), the conver
   // m1 is 3 hours old and m3 18 minutes: a clock when they fell today, «أمس» when the run sits just after midnight (the label follows the real clock)
   assert.match(v.msgs[0].time, /^(\d{1,2}:\d{2} [صم]|أمس)$/); assert.match(v.time, /^(\d{1,2}:\d{2} [صم]|أمس)$/);
   const v2 = S.conv(K2); assert.equal(v2.who, V1); assert.equal(v2.assignee, 'غير معيّنة'); assert.equal(v2.waiting, 0); assert.equal(v2.time, 'أمس');
-  eq(plain(S.data.segments[0]), { id: G1, name: 'VIP راضيين', minTotal: 5000, minOrders: '', moods: ['سعيد'], last: 'in90', lastFrom: '', lastTo: '', ranges: { sat: [4, 5] }, includeUnrated: false, add: [C2], remove: [] });
+  eq(plain(S.data.segments[0]), { id: G1, name: 'VIP راضيين', minTotal: 5000, minOrders: '', moods: ['سعيد'], last: 'in90', lastFrom: '', lastTo: '', ranges: { sat: [4, 5] }, includeUnrated: false, add: [C2], remove: [], filters: {} }); // filters: 0195
   const k = S.data.campaigns[0]; assert.equal(k.seg, 'VIP راضيين'); assert.equal(k.from, 'واتساب 1 · العملاء'); assert.equal(k.sent, 3); assert.equal(k.read, 1); assert.equal(k.status, 'مسودة'); assert.match(k.sub, /^مسودة — آخر تعديل أمس$/);
   assert.equal(S.data.channels.wa1.status, 'disconnected'); assert.equal(S.data.channels.wa1.cap, 300); assert.equal(S.data.channels.messenger.kind, 'meta'); assert.equal(S.data.channels.wa1.last, 'مش مربوط');
   eq(plain(S.data.settings), { routing: 'manual', slaWarn: 5, slaLate: 20, hours: S.DEFAULT_SETTINGS.hours, autoCloseDays: 3, live: { wa: false, campaigns: false } });
@@ -240,7 +240,7 @@ test('segments: save (insert / update with the rules\' columns, validated by Ibt
   await S.load();
   const r = await S.saveSegment({ name: ' محتاجين متابعة ', minTotal: '', minOrders: '2', moods: ['متضايق', 'x'], last: 'range', lastFrom: '2026-10-01', lastTo: '2026-10-31', ranges: { manners: [1, 3] }, includeUnrated: true, add: [], remove: [C1] });
   assert.equal(r.ok, true); assert.equal(r.segment.id, 'g2');
-  eq(inserted(stub, 'cs_segments')[0], { name: 'محتاجين متابعة', min_total: null, min_orders: 2, moods: ['متضايق'], last_kind: 'range', last_from: '2026-10-01', last_to: '2026-10-31', ranges: { manners: [1, 3] }, include_unrated: true, add_ids: [], remove_ids: [C1] });
+  eq(inserted(stub, 'cs_segments')[0], { name: 'محتاجين متابعة', min_total: null, min_orders: 2, moods: ['متضايق'], last_kind: 'range', last_from: '2026-10-01', last_to: '2026-10-31', ranges: { manners: [1, 3] }, include_unrated: true, add_ids: [], remove_ids: [C1], filters: {} }); // filters: 0195 (the shared customers' filters)
   assert.equal(S.data.segments.length, 2); assert.equal(logs.at(-1)[0], 'cs.segment.add');
   const up = await S.saveSegment({ ...S.data.segments.find((s) => s.id === G1), name: 'VIP' }); assert.equal(up.ok, true); assert.equal(S.data.campaigns[0].seg, 'VIP'); assert.equal(logs.at(-1)[0], 'cs.segment.edit');
   const bad = await S.saveSegment({ name: 'VIP' }); assert.equal(bad.ok, false); assert.equal(bad.reason, 'invalid'); eq(bad.errors, { name: 'الاسم موجود' });

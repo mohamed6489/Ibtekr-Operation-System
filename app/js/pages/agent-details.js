@@ -122,7 +122,29 @@
     const NC = w.IBNotifCatalog; s.reqKind = (t) => (NC && NC.reqKindOf ? NC.reqKindOf(t.type, behind.get(t.id) || null, s.leaveTypes || [], t.title) : 'special');
     s.ticketEvents = (t) => { try { return w.IBTickets && w.IBTickets.events ? w.IBTickets.events(t.id) : []; } catch (e) { return []; } };
     s.priorityName = (k) => { const P = w.IbtekrTickets && w.IbtekrTickets.PRIORITIES; const p = P && P.find((x) => x[0] === k); return p ? p[1] : k || ''; };
+    s.customers = customersOf(w); // «العملاء» (Safwat 1 Dec — dec1-requests 4.2): what the customer-service page holds, no phone and no address
     return s;
+  }
+  // a customer as a report reads him: his name and his numbers — never the phone, the address or a note
+  function customersOf(w) {
+    const L = w.IBCS && w.IBCS.data && Array.isArray(w.IBCS.data.customers) ? w.IBCS.data.customers : [];
+    return L.map((cu) => ({ name: cu.name, mood: cu.mood, orders: cu.orders, total: cu.total, channels: Array.isArray(cu.channels) ? cu.channels.slice() : [], createdFrom: cu.createdFrom,
+      orderList: Array.isArray(cu.orderList) ? cu.orderList.map(() => 1) : [], manualRating: cu.manualRating, refused: cu.refused, returned: cu.returned, openComplaints: cu.openComplaints,
+      lateOpen: cu.lateOpen, conversations: cu.conversations, province: cu.province, lastOrderDays: cu.lastOrderDays }));
+  }
+  // the accounts page's own sales of a period (IBAccounts.sales — accounts_sales, cached per range): a Promise of its rows ([] when
+  // the member may not see the accounts or the read failed)
+  function salesOf(w, from, to) {
+    const A = w.IBAccounts; if (!A || !A.sales) return Promise.resolve([]);
+    const now = A.sales(from, to); if (Array.isArray(now)) return Promise.resolve(now);
+    return new Promise((res) => {
+      let done = false; const end = (v) => { if (done) return; done = true; try { w.document.removeEventListener('ib:accounts', on); } catch (e) { /* no document */ } clearTimeout(t); res(v); };
+      const on = () => { const r = A.sales(from, to); if (Array.isArray(r)) end(r); else if (A.salesFailed && A.salesFailed(from, to)) end([]); };
+      const t = setTimeout(() => end([]), 20000);
+      try { w.document.addEventListener('ib:accounts', on); } catch (e) { end([]); return; }
+      on(); // a member with no right to the accounts never loads: salesFailed stays false and sales() null — the timer ends it; a cached error ends now
+      if (!done && A.can && A.can().view === 'N') end([]);
+    });
   }
   // ---- the reads a report needs beyond the pages (IBAgentReady.needsOf — Safwat 29 Nov, decision 4), each under the member's own rights
   // (RLS): a read refused or failed leaves its rows empty
@@ -151,12 +173,18 @@
       s.faults = (a.error ? [] : (a.data || []).map((x) => ({ source: 'أخطاء الشاشة', what: x.new_value && x.new_value.kind ? String(x.new_value.kind).slice(0, 30) : 'خطأ', at: x.at })))
         .concat(l.error ? [] : (l.data || []).map((x) => ({ source: 'مزامنة الموقع', what: [x.kind, x.direction, x.entity, x.action].filter(Boolean).join(' · '), at: x.at }))); },
   };
+  // Safwat 1 Dec [#2, #3] (dec1-requests 4.2 / 4.3): the customers (the customer-service adapter, loaded when it is not yet) and the sales
+  // of the report's period by the accounts page's own function — `range` { from, to } is the period asked (none = every day)
+  FETCH.customers = async (cl, s) => { const w = root || {}; const A = w.IBCS; if (!A) return; if (A.state && A.state() === 'idle' && A.load) { try { await A.load(); } catch (e) { /* its rows stay empty */ } } s.customers = customersOf(w); };
+  FETCH.sales = async (cl, s, range) => { const w = root || {}; const D = w.IbtekrDomain; if (!D || !D.liveSeed) return;
+    let r = range && range.from && range.to ? range : null; if (!r && D.presetRange) { try { r = D.presetRange('max', s.today); } catch (e) { r = null; } } if (!r) return;
+    const rows = await salesOf(w, r.from, r.to); s.salesSeed = D.liveSeed({ sales: rows }); s.salesRange = { from: r.from, to: r.to }; };
   const LINK_NAME = { woo: 'الموقع (WooCommerce)', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini', elevenlabs: 'ElevenLabs', higgsfield: 'Higgsfield', magnific_api: 'Magnific', resend: 'الإيميل (Resend)', bosta: 'بوسطة' };
   /** gather() and the server reads the report's parts need — a Promise of the sources. */
-  async function gatherFor(parts) {
+  async function gatherFor(parts, range) {
     const w = root || {}; const s = gather(); const A = w.IBAgentReady; const cl = w.IBSupabase && w.IBSupabase.client; if (!A || !A.needsOf || !cl) return s;
     const need = new Set(); for (const p of Array.isArray(parts) ? parts : []) for (const st of Array.isArray(p.states) ? p.states : [p.state]) for (const k of A.needsOf({ element: p.element, type: p.type, state: st })) need.add(k);
-    await Promise.all([...need].map((k) => (FETCH[k] ? FETCH[k](cl, s).catch(() => { /* its rows stay empty */ }) : null)));
+    await Promise.all([...need].map((k) => (FETCH[k] ? FETCH[k](cl, s, range || null).catch(() => { /* its rows stay empty */ }) : null)));
     return s;
   }
   function open(key, label) {

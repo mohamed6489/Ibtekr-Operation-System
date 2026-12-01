@@ -34,7 +34,7 @@ test('decision 4 — every element of the alerts is in «تفاصيل التقر
   await pop.locator('#rq-st-0').click(); await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['أوردر جديد', 'تعديل أوردر', 'حذف أوردر']);
   await page.keyboard.press('Escape');
   await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'الحسابات', exact: true }).click();
-  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['مصروفات', 'مرتبات', 'اشتراكات', 'إعلانات', 'حسابات المبتكرين', 'الحساب الفعلي', 'الحركة المالية']);
+  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['مصروفات', 'مرتبات', 'اشتراكات', 'إعلانات', 'حسابات المبتكرين', 'الحساب الفعلي', 'الحركة المالية', 'مبيعات']); // «مبيعات»: phase 4.3 (a report only)
 });
 
 test('decision 4 — a state read from the server first («المنتجات › تحديث › حذف منتج» from the activity log), «بنحمّل…» meanwhile', async ({ page }) => {

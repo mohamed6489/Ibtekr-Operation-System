@@ -184,21 +184,38 @@
     return h('div', { class: 'inline-sel dash-viewas' }, U.Select({ id: 'dash-viewas', label: '', options: [{ value: K.ME, label: 'عرض كـ: ' + K.member(K.ME).name + ' — أدمن' }].concat(list.filter((m) => m.id !== K.ME).map((m) => ({ value: m.id, label: m.name + ' — ' + m.role }))), value: st.viewAs || K.ME, onChange: (v) => setView(v === K.ME ? null : v) }));
   }
   function setView(id) { st.viewAs = id; if (NR()) NR().setViewer(id || K.ME); render(); document.dispatchEvent(new Event('ib:notify')); } // read-only view: not a data change, so not in the activity log
+  // Safwat 1 Dec [#18, #19] (docs/superpowers/plans/2026-12-01-dec1-requests.md 4.6): the one «تخصيص التقارير» popup here too — the
+  // dashboard's own cards and, under them, the reports the member put on it («+ تقرير مخصص» / «إضافة تقرير موجود» — IBReports), each
+  // with its switch; the reports' choice is kept like any page's (user_prefs panel.prefs «dashboard»), the cards' as before («dashboard»)
+  const RKEY = 'dashboard';
+  const repZone = () => document.querySelector('#pg-dashboard [data-dash-reports]') || document.querySelector('[data-dash-reports]');
   function customize() {
-    const owner = K.ME; const L = DD.layout(K.member(owner).role, prefsOf(owner));
+    const owner = K.ME; const L = DD.layout(K.member(owner).role, prefsOf(owner)); const RP = window.IBReports;
     // saved per user on the server (IBPrefs → user_prefs, owner-only RLS); a refused write keeps the change on this device
     const synced = (r) => { if (!r.ok) K.toast('اتطبّق دلوقتي بس — معرفناش نحفظه على السيرفر، جرّب تاني', 'error'); };
-    K.form({ title: 'تخصيص التقارير', wide: true, values: { list: L.map((c) => ({ id: c.id, label: c.label, locked: c.locked, hidden: c.hidden })) },
+    const zone = repZone(); const reps = zone && K.panelList ? K.panelList(RKEY, zone) : []; let m = null;
+    const ctx = { close: () => { if (m) m.close(); }, done: () => render(), reopen: () => setTimeout(customize, 120) };
+    const shownNums = (l) => l.filter((c) => c.kind === 'رقم' && !c.hidden).length;
+    m = K.form({ title: 'تخصيص التقارير', wide: true, values: { list: L.map((c) => ({ id: c.id, label: c.label, locked: c.locked, hidden: c.hidden })), reps },
       note: U.InlineNote({ children: 'اختار الكروت اللي تظهر ورتّبها بالسحب من المسكة اللي جنب الاسم (أو بالكيبورد: فوق وتحت). «محتاج منك دلوقتي» مايتشالش. التخصيص بيتحفظ ليك انت بس.' }),
       // phase 5.5 decision 6 (owner 28 Oct): the order by drag (a grip per row — pointer or ArrowUp / ArrowDown), instead of the arrow buttons
       fields: (f, e, set) => { const wrap = h('div', { class: 'dash-cust', role: 'list' }, f.list.map((c) => h('div', { class: 'dc-row', role: 'listitem', 'data-dash-item': c.id },
         K.Grip(c.label),
-        h('span', { class: 'dc-l' }, h('b', null, c.label), c.locked ? h('small', { class: 't-small help' }, 'مقفول — دايمًا ظاهر') : null),
+        h('span', { class: 'dc-l' }, h('b', null, c.label), h('small', { class: 't-small help' }, c.locked ? 'مقفول — دايمًا ظاهر' : 'كارت')),
         K.Switch({ id: 'dc-' + c.id, label: c.label, checked: !c.hidden, disabled: c.locked, onChange: (v) => { c.hidden = !v; set('list', f.list.slice(), true); } }))));
         K.sortableRows(wrap, 'data-dash-item', (ids) => set('list', ids.map((id) => f.list.find((x) => x.id === id)).filter(Boolean), true)); // the grips listen right away (phase 10 decision 22)
-        return [wrap]; },
-      extraFooter: (f, m) => h('span', { class: 'rp-del' }, Button({ type: 'text', label: 'رجوع للافتراضي', onClick: () => { delete K.store.dashPrefs[owner]; if (window.IBPrefs) window.IBPrefs.remove('dashboard').then(synced); K.toast('رجعت اللوحة للافتراضي'); m.close(); render(); } })),
-      submitLabel: 'حفظ', submit: (f) => { K.store.dashPrefs = K.store.dashPrefs || {}; K.store.dashPrefs[owner] = { order: f.list.map((c) => c.id), hidden: f.list.filter((c) => c.hidden).map((c) => c.id) }; if (window.IBPrefs) window.IBPrefs.set('dashboard', K.store.dashPrefs[owner]).then(synced); K.logEvent('dashboard.customize', f.list.filter((c) => !c.hidden).length + ' كارت'); K.toast('اتحفظ تخصيص التقارير', 'success'); render(); } });
+        const full = shownNums(f.reps) >= (K.PANEL_KPI_MAX || 8);
+        const rwrap = f.reps.length ? h('div', { class: 'dash-cust', role: 'list', 'data-dash-reps': '' }, f.reps.map((c, i) => h('div', { class: 'dc-row', role: 'listitem', 'data-pn-item': c.id },
+          K.Grip(c.label), h('span', { class: 'dc-l' }, h('b', null, c.label), h('small', { class: 't-small help' }, c.kind)),
+          RP && RP.rowActions ? RP.rowActions(RKEY, c.id, ctx) : null,
+          K.Switch({ id: 'dcr-' + i, label: c.label, checked: !c.hidden, disabled: c.kind === 'رقم' && c.hidden && full, onChange: (v) => { c.hidden = !v; set('reps', f.reps.slice(), true); } })))) : null;
+        if (rwrap) K.sortableRows(rwrap, 'data-pn-item', (ids) => set('reps', ids.map((id) => f.reps.find((x) => x.id === id)).filter(Boolean), true));
+        return [RP && RP.panelExtras ? RP.panelExtras(RKEY, ctx) : null, wrap, rwrap ? h('p', { class: 't-label dash-reps-h', style: 'margin:12px 0 0' }, 'تقارير مضافة (' + f.reps.length + ')') : null, rwrap, e.reps ? U.InlineNote({ kind: 'error', children: e.reps }) : null]; },
+      validate: (f) => (shownNums(f.reps) > (K.PANEL_KPI_MAX || 8) ? { reps: 'لحد ' + (K.PANEL_KPI_MAX || 8) + ' كروت أرقام بس — شيل واحد الأول' } : {}),
+      extraFooter: (f, mm) => h('span', { class: 'rp-del' }, Button({ type: 'text', label: 'رجوع للافتراضي', onClick: () => { delete K.store.dashPrefs[owner]; if (window.IBPrefs) window.IBPrefs.remove('dashboard').then(synced); if (K.panelWrite) K.panelWrite(RKEY, null); K.toast('رجعت اللوحة للافتراضي'); mm.close(); render(); } })),
+      submitLabel: 'حفظ', submit: (f) => { K.store.dashPrefs = K.store.dashPrefs || {}; K.store.dashPrefs[owner] = { order: f.list.map((c) => c.id), hidden: f.list.filter((c) => c.hidden).map((c) => c.id) }; if (window.IBPrefs) window.IBPrefs.set('dashboard', K.store.dashPrefs[owner]).then(synced);
+        if (f.reps.length && K.panelWrite) K.panelWrite(RKEY, { order: f.reps.map((c) => c.id), hidden: f.reps.filter((c) => c.hidden).map((c) => c.id) });
+        K.logEvent('dashboard.customize', f.list.filter((c) => !c.hidden).length + ' كارت'); K.toast('اتحفظ تخصيص التقارير', 'success'); render(); } });
   }
 
   // ---------- view ----------
@@ -229,7 +246,11 @@
       if (CARDS[c.id]) ids.push(c.id);
     });
     DD.packRows(ids).forEach(([id, span]) => { const el = CARDS[id](S); el.style.setProperty('--span', span); grid.append(el); });
-    out.push(grid, h('p', { class: 't-small dash-src' }, 'المصادر: الأوردرات (Airtable) · الحسابات (شيت Monthly Performance) · المبتكرين · الموارد البشرية · خدمة العملاء · المخزن — الأرقام بتتحدّث كل 5 دقايق · كل كارت قابل للضغط'));
+    // the reports the member put on his dashboard (IBReports — «+ تقرير مخصص» / «إضافة تقرير موجود»), on the dashboard's own period;
+    // his own choice only: never while he looks at another member's dashboard
+    const zone = st.viewAs ? null : h('div', { class: 'dash-reports', 'data-dash-reports': '', 'data-pn-quiet': '' });
+    if (zone && K.applyPanelPrefs) K.applyPanelPrefs(RKEY, zone);
+    out.push(grid, zone, h('p', { class: 't-small dash-src' }, 'المصادر: الأوردرات (Airtable) · الحسابات (شيت Monthly Performance) · المبتكرين · الموارد البشرية · خدمة العملاء · المخزن — الأرقام بتتحدّث كل 5 دقايق · كل كارت قابل للضغط'));
     return out;
   }
   // the server log changed (IBActivity.refresh): redraw «آخر نشاط», unless an overlay is open (the 5-minute refresh's guard; the AI

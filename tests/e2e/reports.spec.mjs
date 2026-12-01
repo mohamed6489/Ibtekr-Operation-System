@@ -182,37 +182,45 @@ test('«تقارير المنتجات» = the products page\'s own reports (prod
   // a card and a table sharing a title keep their places: the best sellers before the out-of-stock table
   expect(await R(page).locator('#rpanel .sec-h h2').allTextContents()).toEqual(['المنتجات الأكثر مبيعًا — أعلى 20', 'منتجات نفد مخزونها', 'مخزون قرب يخلص (أقل من 3 قطع)', 'المرتجعات', 'الأقسام الأكثر مبيعًا']); // the meeting of 23 Nov [#34]
   expect(rpcCalls).toContain('products_report');
-  await expect(R(page).locator('[data-kpi-custom="products"]')).toBeVisible();
+  // Safwat 1 Dec (dec1-requests 4.6): one «تخصيص التقارير» a tab — the cards' own second button is gone
+  await expect(R(page).locator('[data-pn-custom]')).toHaveCount(1); await expect(R(page).locator('[data-kpi-custom]')).toHaveCount(0);
 });
 
-test('«تخصيص التقارير» per member (user_prefs reports.prefs): a hidden report stays hidden after a reload; «رجوع للافتراضي»; the tickets cards (tickets.kpis)', async ({ page }) => {
+test('«تخصيص التقارير» per member — one popup a tab (user_prefs panel.prefs «reports:<tab>»): a hidden report stays hidden after a reload; «رجوع للافتراضي»; the tickets cards in the same list, eight number cards at most', async ({ page }) => {
+  const kept = (tabId) => ((mock.prefs.find((p) => p.user_id === ADMIN_ID && p.key === 'panel.prefs') || {}).data || {})['reports:' + tabId];
   await openReports(page);
   await expect(kpi(page, 'متوسط قيمة الأوردر')).toBeVisible();
   await R(page).locator('[data-rp-custom]').click();
   const m = modal(page, 'تخصيص التقارير — تقارير الأوردرات');
-  await m.locator('[data-rp-item="رقم · متوسط قيمة الأوردر"] [role=switch]').click();
+  await m.locator('[data-pn-item="متوسط قيمة الأوردر"] [role=switch]').click();
   await m.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect(kpi(page, 'متوسط قيمة الأوردر')).toBeHidden();
-  await expect.poll(() => (mock.prefs.find((p) => p.user_id === ADMIN_ID && p.key === 'reports.prefs') || {}).data).toMatchObject({ orders: { hidden: ['رقم · متوسط قيمة الأوردر'] } });
+  await expect.poll(() => kept('orders')).toMatchObject({ hidden: ['متوسط قيمة الأوردر'] });
   await page.reload(); await expect(page.locator('#root')).toBeVisible();
   await expect(tab(page, 'orders')).toHaveAttribute('aria-selected', 'true');
   await expect(kpi(page, 'إجمالي الأوردرات')).toBeVisible();
   await expect(kpi(page, 'متوسط قيمة الأوردر')).toBeHidden();
   await R(page).locator('[data-rp-custom]').click();
-  await modal(page, 'تخصيص التقارير').locator('[data-rp-reset]').click();
+  await modal(page, 'تخصيص التقارير').locator('[data-pn-reset]').click();
   await expect(kpi(page, 'متوسط قيمة الأوردر')).toBeVisible();
-  await expect.poll(() => (mock.prefs.find((p) => p.key === 'reports.prefs') || {}).data).toEqual({});
-  // the tickets cards: pick «بانتظار الرد» on top of the eight → full; drop one first
+  await expect.poll(() => kept('orders')).toEqual({ order: [], hidden: [] });
+  // the tickets cards (Safwat 1 Dec — 4.6: the squares picker is gone): every card is a row of the same list — the eight of the default
+  // show, the rest start off and wait while eight are on; drop one first
   await tab(page, 'tickets').click();
-  await expect(R(page).locator('#rpanel [data-tk-kpis="8"] .kpi')).toHaveCount(8);
-  await R(page).locator('[data-kpi-custom="tickets"]').click();
-  const pick = modal(page, 'تخصيص تقارير الطلبات');
-  await expect(pick.locator('[data-kpi="waiting"]')).toBeDisabled(); // 8 of 8
-  await pick.locator('[data-kpi="toprole"]').click();
-  await pick.locator('[data-kpi="waiting"]').click();
-  await pick.locator('[data-kpi-save]').click();
+  await expect(R(page).locator('#rpanel [data-tk-kpis] .kpi:visible')).toHaveCount(8);
+  await expect(R(page).locator('[data-kpi-custom]')).toHaveCount(0);
+  await R(page).locator('[data-rp-custom]').click();
+  const pick = modal(page, 'تخصيص التقارير — تقارير الطلبات');
+  await expect(pick.locator('[data-pn-kpis]')).toHaveAttribute('data-pn-kpis', '8');
+  await expect(pick.locator('[data-pn-item="kpi:waiting"] small')).toHaveText('رقم');
+  await expect(pick.locator('[data-pn-item="kpi:waiting"] [role=switch]')).toBeDisabled(); // 8 of 8
+  await pick.locator('[data-pn-item="kpi:toprole"] [role=switch]').click();
+  await pick.locator('[data-pn-item="kpi:waiting"] [role=switch]').click();
+  await pick.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect(kpi(page, 'بانتظار الرد')).toBeVisible();
-  await expect(kpi(page, 'أكتر دور عليه طلبات')).toHaveCount(0);
-  await expect.poll(() => (mock.prefs.find((p) => p.key === 'tickets.kpis') || {}).data).toEqual(['open', 'urgent', 'overdue', 'avg', 'total', 'resolved', 'reopened', 'waiting']);
+  await expect(kpi(page, 'أكتر دور عليه طلبات')).toBeHidden();
+  await expect(R(page).locator('#rpanel [data-tk-kpis] .kpi:visible')).toHaveCount(8);
+  await expect.poll(() => (kept('tickets') || {}).hidden).toEqual(expect.arrayContaining(['kpi:toprole']));
+  expect((kept('tickets') || {}).hidden).not.toContain('kpi:waiting');
 });
 

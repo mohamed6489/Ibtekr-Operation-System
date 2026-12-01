@@ -461,6 +461,23 @@ test('«تعديل منتج» — several products (Enter / a pick adds, × take
   const w = (mock.productWrites || []).slice(before); expect(w.map((x) => x.action)).toEqual(['products_batch']);
   expect(w[0].update).toEqual([{ id: 9001, regular_price: '700', sale_price: '650' }]);
 });
+// a redraw keeps what the member types in a step's box (IBChatFlow keepBox — CI 30 Nov): the products landing draws the card again and
+// adds the SKU Enter was pressed on while they loaded — only that text leaves the box; what was typed on since stays, with the focus
+test('«تعديل منتج» — Enter before the products landed: that product is added when they land, and what was typed in the box since stays', async ({ page }) => {
+  await openAi(page, 'التشغيل');
+  let land; const gate = new Promise((r) => { land = r; });
+  await page.route('**/rest/v1/products*', async (route) => { await gate; await route.fallback(); }); // the products held on their way
+  await send(page, 'عدل منتج');
+  const card = pg(page).locator('[data-cf="productEdit"]'); const box = card.locator('[data-cf-in]'); await expect(card).toBeVisible();
+  await box.fill('IBTA4040PAHC000013'); await box.press('Enter'); // its SKU said exactly, the list not there yet
+  await expect(card.locator('[data-cf-loading]')).toContainText('بنحمّل المنتجات'); await expect(box).toBeFocused();
+  await box.fill('Boho'); // the next one typed meanwhile
+  land();
+  await expect(card.locator('[data-cf-pcard="9001"]')).toContainText('Cushion'); // added by itself, as Enter asked
+  await expect(box).toHaveValue('Boho'); await expect(box).toBeFocused(); // …and the box keeps what is being typed, and its focus
+  await box.press('Enter'); await expect(card.locator('[data-cf-pcard="9004"]')).toBeVisible(); await expect(box).toHaveValue('');
+  expect(asks().length).toBe(0);
+});
 
 test('chat-flows phase 4 part 2b — «غير تليفون المبتكر Art Craft»: the maker and «بيانات الاتصال» picked, his file\'s contact popup over the chat', async ({ page }) => {
   await openAi(page, 'خدمة المبتكرين');

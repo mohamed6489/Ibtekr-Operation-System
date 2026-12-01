@@ -65,7 +65,7 @@ const COLUMNS: Record<string, string[]> = {
   studio_batches: ['id', 'title', 'brand_id', 'vendor_id', 'type', 'state', 'step', 'status', 'result', 'created_by', 'updated_at', 'archived_at'],
   // 0024 (phase 5.3): one row per AI call
   ai_runs: ['id', 'created_at', 'created_by', 'action', 'source', 'label', 'product_id', 'batch_id', 'item_index', 'model', 'input_tokens', 'output_tokens',
-    'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'status', 'error', 'output', 'credits'], // credits: 0025 (phase 5.4)
+    'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'status', 'error', 'output', 'credits', 'tool'], // credits: 0025 (phase 5.4); tool: 0187 (the video tools)
   // 0026 (phase 5.4 decision 8): the Magnific import queue
   image_imports: ['id', 'created_at', 'created_by', 'source', 'folder', 'label', 'product_id', 'urls', 'refs', 'status', 'paths', 'error', 'run_id', 'done_at', 'target', 'items', 'brand_id', 'vendor_id', 'batch_type', 'batch_id'], // 0027
   // 0028 (phase 5.4 decision 10 b): the photos sent to the Magnific site

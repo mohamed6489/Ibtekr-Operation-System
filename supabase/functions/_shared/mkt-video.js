@@ -146,9 +146,13 @@ export function parseVideo(action, b) {
   const piece = typeof b.piece === 'string' && PIECE.test(b.piece) ? b.piece : null; if (!piece) return bad('piece');
   const req = { campaignId, piece };
   if (action === 'clip') { const s = b.scene; if (s != null && !(Number.isInteger(s) && s >= 0 && s < MAX_SCENES)) return bad('scene'); req.scene = s == null ? null : s; }
-  else if (action === 'voice') { if (!VOICES.some((v) => v.id === b.voice)) return bad('voice'); req.voice = b.voice; req.text = paras(b.text, MAX_VOICE_TEXT); if (!req.text) return bad('text'); }
+  else if (action === 'voice') { if (!VOICES.some((v) => v.id === b.voice)) return bad('voice'); req.voice = b.voice; req.text = paras(b.text, MAX_VOICE_TEXT); if (!req.text) return bad('text');
+    if (b.via != null && b.via !== 'eleven' && b.via !== 'magnific') return bad('via'); req.via = b.via ?? null; } // the tool the member picked for it (video tools decision 4)
   else if (action === 'music') { if (!MUSIC_TYPES.includes(b.type)) return bad('type'); req.type = b.type; }
   else if (action === 'upload') { if (!videoPathOk(campaignId, b.path)) return bad('path'); if (!['voice', 'music'].includes(b.role)) return bad('role'); req.path = b.path; req.role = b.role; }
+  else if (action === 'quote') { // the cost of the clips before «ولّد» (video tools decision 5): the scenes asked, else all of them
+    if (b.scenes != null && !(Array.isArray(b.scenes) && b.scenes.length <= MAX_SCENES && b.scenes.every((k) => Number.isInteger(k) && k >= 0 && k < MAX_SCENES))) return bad('scenes');
+    req.scenes = Array.isArray(b.scenes) ? [...new Set(b.scenes)] : null; }
   else if (action !== 'assemble' && action !== 'poll') return bad('action');
   return { req };
 }

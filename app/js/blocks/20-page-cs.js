@@ -62,6 +62,7 @@
   // — حالة العميل / حالات المحادثة shown by IBSettings.statusLabel (the value stays what the database keeps), and the ready tags = the
   // saved list «csTags» (each keeps the tone it had; a new one «info»). LBC(kind, v) is the shown name
   const LBC = (kind, v) => { const S0 = window.IBSettings; return S0 && S0.statusLabel ? S0.statusLabel(kind, v) : v; };
+  const moodL = (cu) => LBC('mood', moodOf(cu)); // dec1-requests 1.3 [#4] «تقييم العميل»: what a table, a tag or a sheet shows (جيد / متوسط / غير جيد) — the saved value stays
   const syncTags = () => { const S0 = window.IBSettings; const L = S0 && S0.listOf ? S0.listOf('csTags') : []; if (!L.length) return;
     const tone = Object.fromEntries(STATUS_TAGS); const next = L.map((n) => [n, tone[n] || 'info']); if (next.map((x) => x[0]).join('\n') !== STATUS_TAGS.map((x) => x[0]).join('\n')) STATUS_TAGS.splice(0, STATUS_TAGS.length, ...next); };
   const TONES = [['error', 'أحمر'], ['orange', 'برتقالي'], ['gold', 'دهبي'], ['success', 'أخضر فاتح'], ['brand', 'أخضر'], ['info', 'أزرق مخضر'], ['neutral', 'رمادي']];
@@ -79,9 +80,9 @@
   function moodPick(cu) {
     const cur = moodOf(cu);
     const wrap = h('span', { class: 'pop-anchor st-pick', 'data-popover-root': '', onClick: (e) => e.stopPropagation(), onKeydown: (e) => e.stopPropagation() });
-    const btn = h('button', { type: 'button', class: 'st-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': 'حالة العميل: ' + LBC('mood', cur) + ' — تغيير', 'data-mood-pick': cur, disabled: !can().reply }, K.Tag(moodTone(cur), LBC('mood', cur)), Icon('chevD', 'sm'));
+    const btn = h('button', { type: 'button', class: 'st-btn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': 'تقييم العميل: ' + LBC('mood', cur) + ' — تغيير', 'data-mood-pick': cur, disabled: !can().reply }, K.Tag(moodTone(cur), LBC('mood', cur)), Icon('chevD', 'sm'));
     const opts = MOODS.map(([t, tone]) => ({ value: t, label: LBC('mood', t), content: K.Tag(tone, LBC('mood', t)) }));
-    const apply = (v) => A().setMood(cu.id, v).then((r) => { if (done(r, 'حالة ' + cu.name + ' بقت «' + LBC('mood', v) + '»', '')) R(); });
+    const apply = (v) => A().setMood(cu.id, v).then((r) => { if (done(r, 'تقييم ' + cu.name + ' بقى «' + LBC('mood', v) + '»', '')) R(); });
     const pop = U.popover(wrap, btn, (close) => U.DropdownMenu({ options: opts, value: cur, onSelect: (v) => { close(); if (v !== cur) apply(v); } }));
     btn.addEventListener('click', (e) => { e.stopPropagation(); pop.toggle(e); }); wrap.append(btn); return wrap;
   }
@@ -154,8 +155,8 @@
     return list;
   }
   const score = (c) => (c.sentiment === 'neg' || statusOf(c) === 'مستعجل' || (c.who && c.seg !== 'vendors' && C(c.who) && moodOf(C(c.who)) === 'متضايق') ? 3 : 0) + (c.who && c.seg === 'customers' && C(c.who) && stageOf(C(c.who)) === 'VIP' ? 2 : 0) + c.waiting / 100;
-  const VIEWS = [['mine', 'محادثاتي المفتوحة'], ['unassigned', 'غير معيّنة'], ['all-open', 'كل المحادثات المفتوحة'], ['late', 'متأخرة عن الرد'], ['snoozed', 'مؤجلة'], ['upset', 'عملاء متضايقين'], ['resolved', 'اتحلت'], ['all', 'كل المحادثات']];
-  const SORTS = [['oldest', 'الأقدم انتظاراً'], ['newest', 'الأحدث'], ['priority', 'الأولوية (VIP + متضايق أولاً)']];
+  const VIEWS = [['mine', 'محادثاتي المفتوحة'], ['unassigned', 'غير معيّنة'], ['all-open', 'كل المحادثات المفتوحة'], ['late', 'متأخرة عن الرد'], ['snoozed', 'مؤجلة'], ['upset', 'عملاء تقييمهم غير جيد'], ['resolved', 'اتحلت'], ['all', 'كل المحادثات']];
+  const SORTS = [['oldest', 'الأقدم انتظاراً'], ['newest', 'الأحدث'], ['priority', 'الأولوية (VIP + تقييم غير جيد أولاً)']];
   function pickMenu(label, opts, value, onPick, cls, show) {
     const wrap = h('div', { class: 'pop-anchor ' + (cls || ''), 'data-popover-root': '' });
     const cur = opts.find((o) => o[0] === value);
@@ -495,7 +496,7 @@
     const a = agents().find((x) => x.name === to) || { name: to, online: true }; const w = workload(to);
     const heavy = w.mine.length > Math.max(2, Math.ceil(w.avg * 1.5));
     const warn = !a.online ? to + ' مش متاح دلوقتي — المحادثة هتستنى لحد ما يرجع.' : w.late.length ? 'عنده ' + w.late.length + ' محادثة متأخرة عن الرد دلوقتي.' : heavy ? 'شغله أكتر من متوسط الفريق (' + w.avg.toFixed(1) + ' محادثة مفتوحة).' : null;
-    const kv = [['الحالة', a.online ? 'متاح' : 'مش متاح'], ['محادثات مفتوحة', String(w.mine.length) + ' (متوسط الفريق ' + w.avg.toFixed(1) + ')'], ['مستنية رده', String(w.waiting.length) + (w.oldest ? ' · أقدمها من ' + w.oldest + ' دقيقة' : '')], ['متأخرة عن الرد', String(w.late.length)], ['عملاء متضايقين / مستعجلين', String(w.hot.length)], ['حسب النوع', 'عملاء ' + w.by.customers + ' · مبتكرين ' + w.by.vendors + ' · تعليقات ' + w.by.comments]];
+    const kv = [['الحالة', a.online ? 'متاح' : 'مش متاح'], ['محادثات مفتوحة', String(w.mine.length) + ' (متوسط الفريق ' + w.avg.toFixed(1) + ')'], ['مستنية رده', String(w.waiting.length) + (w.oldest ? ' · أقدمها من ' + w.oldest + ' دقيقة' : '')], ['متأخرة عن الرد', String(w.late.length)], ['عملاء تقييمهم غير جيد / مستعجلين', String(w.hot.length)], ['حسب النوع', 'عملاء ' + w.by.customers + ' · مبتكرين ' + w.by.vendors + ' · تعليقات ' + w.by.comments]];
     let m = null;
     m = U.Modal({ title: 'تحويل المحادثة لـ ' + to + '؟', body: [
       h('div', { class: 'stack', 'data-workload': to },
@@ -578,9 +579,9 @@
       fields: (f, e, set) => [
         h('div', { class: 'cc-outcome', 'data-cc-outcome': '' },
           K.Radios({ label: 'نتيجة المحادثة', required: true, error: e.outcome, options: OUTCOMES.map((x) => ({ value: x, label: x })), value: f.outcome, onChange: (v) => set('outcome', v, true) })),
-        cu ? h('div', { class: 'field', 'data-cc-mood': '' }, h('span', { class: 'flabel' }, 'حالة العميل'),
-          h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'حالة العميل' }, MOODS.map(([t, tone]) => h('button', { type: 'button', class: 'chip mood-chip', role: 'radio', 'aria-checked': String(f.mood === t), 'data-cc-mood-v': t, onClick: () => set('mood', t, true) }, K.Tag(tone, LBC('mood', t)))))) : null,
-        cu ? h('fieldset', { class: 'blk', 'data-cc-rate': '' }, h('legend', null, 'تقييم العميل (اختياري)'),
+        cu ? h('div', { class: 'field', 'data-cc-mood': '' }, h('span', { class: 'flabel' }, 'تقييم العميل'),
+          h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'تقييم العميل' }, MOODS.map(([t, tone]) => h('button', { type: 'button', class: 'chip mood-chip', role: 'radio', 'aria-checked': String(f.mood === t), 'data-cc-mood-v': t, onClick: () => set('mood', t, true) }, K.Tag(tone, LBC('mood', t)))))) : null,
+        cu ? h('fieldset', { class: 'blk', 'data-cc-rate': '' }, h('legend', null, 'تقييم الفريق للعميل (اختياري)'),
           KEYS.map(([k, l]) => K.StarPicker({ id: 'cc-' + k, label: l, value: f[k], error: e[k], onChange: (n) => set(k, n, true) })),
           h('p', { class: 't-small help', style: 'margin:0' }, 'بيتسجل في «تقييم الفريق للعميل» في ملفه وبيتحسب في الشرايح.')) : null,
         K.field.area('note', 'ملاحظة', f, e, set, { placeholder: 'اختياري — مثلاً: طلب يتواصل معاه بكرة' })].filter(Boolean),
@@ -667,10 +668,10 @@
         K.toast(live ? 'اتبعتت' : 'اتفتحت المحادثة — الرسالة اتحفظت كملاحظة لحد ما القناة تتربط', 'success'); R(); } });
   }
   // ---- side panel ----
-  function sec(title, action, ...body) { return h('div', { class: 'pn-s' }, h('div', { class: 'pn-h' }, h('h3', { class: 't-h5' }, title), action || null), ...body); }
+  function sec(title, action, ...body) { return U.DrawerCard(title, action, ...body); } // dec1-requests 1.1 [#8]: the kit's drawer card (the green head, the light action, the shadow)
   // 2026-11-29-cs-phase-2.md decision 4 (Safwat — «عدلي ال side bar ده خليه اخضر و ui بشكل احترافي و مميز»): the panel beside the chat — a
   // green head (who, tags, rating) and a card per section with its icon (the full profile keeps sec)
-  function psec(icon, title, action, ...body) { return h('section', { class: 'pn-s pn-card', 'data-pn-card': title }, h('div', { class: 'pn-h' }, h('h3', { class: 't-h5' }, Icon(icon, 'sm'), h('span', null, title)), action || null), ...body); }
+  function psec(icon, title, action, ...body) { return U.DrawerCard({ title: [Icon(icon, 'sm'), h('span', null, title)], cls: 'pn-card', attrs: { 'data-pn-card': title } }, action, ...body); } // 1.1: the same card beside the chat (a side sheet under 1280px)
   const link = (label, run) => Button({ type: 'text', size: 'sm', label, onClick: run });
   function OrderRow(o) { return h('div', { class: 'ord' }, h('div', { class: 'r' }, link(o[0], () => openOrder(o[0])), K.Tag(o[1] === 'Completed' ? 'success' : o[1] === 'Cancelled' ? 'neutral' : 'brand', o[1] === 'Completed' ? 'مكتمل' : o[1] === 'Cancelled' ? 'ملغي' : 'قيد التنفيذ')), h('div', { class: 'r t-small' }, h('span', null, o[2]), o[3] ? U.DelayBadge(o[3] === 'AtRisk' ? 'risk' : o[3] === 'Late' ? 'late' : 'ok') : null)); }
   function openOrder(id) { const OA = window.OrdersApp; if (OA && OA.get && OA.get(id)) OA.details(id); else { location.hash = 'orders'; K.toast('الأوردر ' + id + ' بيتفتح من صفحة الأوردرات'); } }
@@ -787,7 +788,7 @@
     const all = S.customers;
     const sel = (id, label, opts, key) => U.Select({ id: idp + id, label: null, options: [{ value: '', label: label + ': الكل' }].concat(opts.map((o) => (typeof o === 'string' ? { value: o, label: label + ': ' + o } : o))), value: f[key], onChange: (v) => { f[key] = v; onChange(); } });
     const q = h('input', { type: 'search', value: f.q || '', placeholder: 'ابحث بالاسم أو الرقم أو الحساب', 'aria-label': 'بحث في العملاء' }); q.addEventListener('change', () => { f.q = q.value; onChange(); });
-    return [h('label', { class: 'search search-field' }, Icon('search', 'sm'), q), sel('stage', 'الحالة', MOODS.map((x) => ({ value: x[0], label: 'الحالة: ' + LBC('mood', x[0]) })), 'stage'), sel('tag', 'التاج', [...new Set(all.flatMap((x) => x.tags))], 'tag'), sel('rate', 'التقييم', [{ value: '4', label: 'التقييم: 4+' }, { value: '3', label: 'التقييم: 3+' }], 'rating'), sel('prov', 'المحافظة', [...new Set(all.map((x) => x.province).filter((x) => x && x !== '—'))], 'prov'), sel('chan', 'القناة', [{ value: 'whatsapp', label: 'القناة: واتساب' }, { value: 'messenger', label: 'القناة: ماسنجر' }, { value: 'instagram', label: 'القناة: إنستجرام' }, { value: 'tiktok', label: 'القناة: تيك توك' }], 'chan'), K.Checkbox({ label: 'عندهم مشكلة بس', checked: !!f.problems, onChange: (v) => { f.problems = v; onChange(); } })];
+    return [h('label', { class: 'search search-field' }, Icon('search', 'sm'), q), sel('stage', 'تقييم العميل', MOODS.map((x) => ({ value: x[0], label: 'تقييم العميل: ' + LBC('mood', x[0]) })), 'stage'), sel('tag', 'التاج', [...new Set(all.flatMap((x) => x.tags))], 'tag'), sel('rate', 'التقييم', [{ value: '4', label: 'التقييم: 4+' }, { value: '3', label: 'التقييم: 3+' }], 'rating'), sel('prov', 'المحافظة', [...new Set(all.map((x) => x.province).filter((x) => x && x !== '—'))], 'prov'), sel('chan', 'القناة', [{ value: 'whatsapp', label: 'القناة: واتساب' }, { value: 'messenger', label: 'القناة: ماسنجر' }, { value: 'instagram', label: 'القناة: إنستجرام' }, { value: 'tiktok', label: 'القناة: تيك توك' }], 'chan'), K.Checkbox({ label: 'عندهم مشكلة بس', checked: !!f.problems, onChange: (v) => { f.problems = v; onChange(); } })];
   }
   const CUST_SORTS = [['recent', 'آخر تعامل: الأحدث للأقدم'], ['oldest', 'آخر تعامل: الأقدم للأحدث'], ['rating_desc', 'التقييم: الأعلى للأقل'], ['rating_asc', 'التقييم: الأقل للأعلى'], ['orders_desc', 'مرات الشراء: الأكتر للأقل'], ['orders_asc', 'مرات الشراء: الأقل للأكتر']];
   const lastAct = (cu) => (cu.lastActive ? Date.parse(cu.lastActive) || 0 : 0);
@@ -802,7 +803,7 @@
     const n = (patch) => matchFilters(Object.assign({ q: '', moods: [], provs: [], chans: [], rating: '', problems: false, ordersN: [], totalN: [], lastOrd: [], stars: [], team: [], act: [] }, patch)).length; const chips = [];
     const ch = (key, label, patch, reset) => chips.push({ key, label, count: n(patch), remove: () => { reset(); f.page = 1; R(); } });
     if (f.q) ch('q', 'بحث: ' + f.q, { q: f.q }, () => { f.q = ''; });
-    (f.moods || []).forEach((v) => ch('mood:' + v, 'الحالة: ' + v, { moods: [v] }, () => { f.moods = f.moods.filter((x) => x !== v); }));
+    (f.moods || []).forEach((v) => ch('mood:' + v, 'تقييم العميل: ' + LBC('mood', v), { moods: [v] }, () => { f.moods = f.moods.filter((x) => x !== v); }));
     if (f.rating) ch('rating', 'التقييم: ' + f.rating + ' نجوم وأكتر', { rating: f.rating }, () => { f.rating = ''; });
     (f.provs || []).forEach((v) => ch('prov:' + v, 'المحافظة: ' + v, { provs: [v] }, () => { f.provs = f.provs.filter((x) => x !== v); }));
     const CH = { whatsapp: 'واتساب', messenger: 'ماسنجر', instagram: 'إنستجرام', tiktok: 'تيك توك' };
@@ -823,10 +824,10 @@
     const toF = (d) => (seg ? { moods: d.moods.slice(), rating: d.rating.length ? String(Math.min(...d.rating.map(Number))) : '', provs: d.provs.slice(), chans: d.chans.slice(), problems: d.problems.length > 0 }
       : { chans: d.chans.slice(), moods: d.moods.slice(), ordersN: d.ordersN.slice(), totalN: d.totalN.slice(), lastOrd: d.lastOrd.slice(), stars: d.stars.slice(), team: d.team.slice(), act: d.act.slice() });
     const provs = [...new Set(S.customers.map((x) => x.province).filter((x) => x && x !== '—'))];
-    const groups = seg ? [{ key: 'moods', label: 'الحالة', options: MOODS.map(([t]) => [t, LBC('mood', t)]) }, { key: 'rating', label: 'التقييم', options: [['4', '4 نجوم وأكتر'], ['3', '3 نجوم وأكتر']] }]
+    const groups = seg ? [{ key: 'moods', label: 'تقييم العميل', options: MOODS.map(([t]) => [t, LBC('mood', t)]) }, { key: 'rating', label: 'التقييم', options: [['4', '4 نجوم وأكتر'], ['3', '3 نجوم وأكتر']] }]
       .concat(provs.length ? [{ key: 'provs', label: 'المحافظة', options: provs.map((p) => [p, p]) }] : [])
       .concat([{ key: 'chans', label: 'القناة', options: CHANS }, { key: 'problems', label: 'أخرى', options: [['1', 'عندهم مشكلة بس']] }])
-      : [{ key: 'chans', label: 'القنوات', options: CHANS }, { key: 'moods', label: 'الحالة', options: MOODS.map(([t]) => [t, LBC('mood', t)]) },
+      : [{ key: 'chans', label: 'القنوات', options: CHANS }, { key: 'moods', label: 'تقييم العميل', options: MOODS.map(([t]) => [t, LBC('mood', t)]) },
         { key: 'ordersN', label: 'الأوردرات', num: true, options: NUM }, { key: 'totalN', label: 'إجمالي الشراء', num: true, options: NUM },
         { key: 'lastOrd', label: 'آخر أوردر', range: true, options: [] }, { key: 'stars', label: 'التقييم', options: [['5', '5 نجوم'], ['4', '4 نجوم'], ['3', '3 نجوم'], ['2', 'نجمتين'], ['1', 'نجمة'], ['none', 'من غير تقييم']] },
         { key: 'team', label: 'تقييم الفريق', num: true, options: NUM }, { key: 'act', label: 'آخر نشاط', range: true, options: [] }];
@@ -844,8 +845,8 @@
   }
   // ======================= KPI «التفاصيل» (owner, 22 Oct) — on the real lists =======================
   const pctS = (a, b) => (b ? Math.round((a / b) * 100) : 0) + '%';
-  const custRow = (cu) => { const r = ratingOf(cu); return [cu.name, moodOf(cu), String(cu.orders), K.n0(cu.total) + ' ج.م', cu.lastOrderDays == null ? '—' : 'من ' + cu.lastOrderDays + ' يوم', r ? String(r.value) : '—']; };
-  const CUST_H = ['العميل', 'الحالة', 'الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم'];
+  const custRow = (cu) => { const r = ratingOf(cu); return [cu.name, moodL(cu), String(cu.orders), K.n0(cu.total) + ' ج.م', cu.lastOrderDays == null ? '—' : 'من ' + cu.lastOrderDays + ' يوم', r ? String(r.value) : '—']; };
+  const CUST_H = ['العميل', 'تقييم العميل', 'الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم'];
   const buyers = () => S.customers.filter((cu) => cu.orders >= 1); const repeaters = () => S.customers.filter((cu) => cu.orders >= 2);
   const avgRating = () => { const l = S.customers.map(ratingOf).filter(Boolean); return l.length ? r1(l.reduce((a, r) => a + r.value, 0) / l.length) : null; };
   const DET = {
@@ -887,7 +888,7 @@
     const others = segs().filter((x) => x !== g).map((x) => x.name);
     const stars = ['1', '2', '3', '4', '5'].map((x) => ({ value: x, label: x + ' ★' }));
     const matchOf = (ff) => S.customers.filter((cu) => CS.segmentMatch(cu, toSeg(ff), teamOf(cu), today()));
-    const countTxt = (ff) => { const sg = toSeg(ff); const bad = Object.keys(CS.validateSegment(sg, others)).filter((x) => x !== 'name').length; if (bad) return 'كمّل الشروط عشان تشوف عدد العملاء.'; if (!CS.segmentHasRules(sg)) return 'حط شرط واحد على الأقل (حالة العميل أو آخر أوردر أو عدد أوردرات أو قيمة شراء أو تقييم) عشان تشوف عدد العملاء.'; return 'هيطلع ' + matchOf(ff).length + ' عميل — ' + CS.segmentLabel(sg); };
+    const countTxt = (ff) => { const sg = toSeg(ff); const bad = Object.keys(CS.validateSegment(sg, others)).filter((x) => x !== 'name').length; if (bad) return 'كمّل الشروط عشان تشوف عدد العملاء.'; if (!CS.segmentHasRules(sg)) return 'حط شرط واحد على الأقل (تقييم العميل أو آخر أوردر أو عدد أوردرات أو قيمة شراء أو تقييم) عشان تشوف عدد العملاء.'; return 'هيطلع ' + matchOf(ff).length + ' عميل — ' + CS.segmentLabel(sg); };
     const refresh = (ff) => { const el = document.getElementById('sg-count'); if (el) el.textContent = countTxt(ff); };
     let chosen = null; let redraw = null; const seen = new Set();
     const steps = (ff) => h('ol', { class: 'seg-steps', 'aria-label': 'خطوات الشريحة' }, [[1, 'الشروط'], [2, 'العملاء']].map(([n, l]) => h('li', { class: ff.step === n ? 'cur' : ff.step > n ? 'done' : '', 'aria-current': ff.step === n ? 'step' : null }, h('span', { class: 'n' }, String(n)), h('span', null, l))));
@@ -905,13 +906,13 @@
             all.length ? h('div', { class: 'pick-list seg-pick', role: 'group', 'aria-label': 'العملاء المطابقين' }, shown.map((cu) => { const r = ratingOf(cu); return h('label', { class: 'pick-row', 'data-sg-row': cu.id },
               K.Checkbox({ small: true, label: '', checked: chosen.has(cu.id), onChange: (x) => { x ? chosen.add(cu.id) : chosen.delete(cu.id); draw(); } }),
               U.Avatar(cu.name), h('span', { class: 'pick-who' }, h('b', null, cu.name), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—')), h('span', { class: 'grow' }),
-              h('span', { class: 't-small help' }, cu.lastOrderDays == null ? 'مفيش أوردرات' : 'آخر أوردر من ' + cu.lastOrderDays + ' يوم'), r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodOf(cu))); }))
+              h('span', { class: 't-small help' }, cu.lastOrderDays == null ? 'مفيش أوردرات' : 'آخر أوردر من ' + cu.lastOrderDays + ' يوم'), r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodL(cu))); }))
               : K.Empty('مفيش عملاء مطابقين للشروط دي', 'ارجع غيّر الشروط — أو احفظ الشريحة فاضية وضيف عملاء بالإيد بعدين.'),
             !chosen.size && all.length ? U.InlineNote({ kind: 'warning', children: 'مفيش ولا عميل متحدد — الشريحة هتتحفظ فاضية.' }) : null)];
         }
         const upd = (k, x) => { set(k, x); refresh(ff); };
         return [K.field.text('name', 'اسم الشريحة', ff, e, set, { required: true, placeholder: 'مثلاً: VIP راضيين' }),
-          h('fieldset', { class: 'blk', 'data-sg-moods': '' }, h('legend', null, 'حالة العميل'), h('div', { class: 'chips' }, MOODS.map(([m_, tone]) => { const on = ff.moods.includes(m_); return h('button', { type: 'button', class: 'mood-chip', role: 'checkbox', 'aria-checked': String(on), 'data-sg-mood': m_, onClick: () => { const a = ff.moods; const i_ = a.indexOf(m_); if (i_ > -1) a.splice(i_, 1); else a.push(m_); set('moods', a, true); } }, h('span', { class: 'mchk', 'aria-hidden': 'true' }, on ? Icon('check', 'sm') : null), K.Tag(tone, LBC('mood', m_))); })), h('p', { class: 't-small help', style: 'margin:0' }, 'اختار حالة أو أكتر — من غير اختيار = أي حالة.')),
+          h('fieldset', { class: 'blk', 'data-sg-moods': '' }, h('legend', null, 'تقييم العميل'), h('div', { class: 'chips' }, MOODS.map(([m_, tone]) => { const on = ff.moods.includes(m_); return h('button', { type: 'button', class: 'mood-chip', role: 'checkbox', 'aria-checked': String(on), 'data-sg-mood': m_, onClick: () => { const a = ff.moods; const i_ = a.indexOf(m_); if (i_ > -1) a.splice(i_, 1); else a.push(m_); set('moods', a, true); } }, h('span', { class: 'mchk', 'aria-hidden': 'true' }, on ? Icon('check', 'sm') : null), K.Tag(tone, LBC('mood', m_))); })), h('p', { class: 't-small help', style: 'margin:0' }, 'اختار تقييم أو أكتر — من غير اختيار = أي تقييم.')),
           h('fieldset', { class: 'blk', 'data-sg-last': '' }, h('legend', null, 'تاريخ آخر أوردر'), K.field.select('last', null, lastOpts, ff, e, (k, x) => set(k, x, true)),
             ff.last === 'range' ? h('div', { class: 'row cols2' }, K.field.date('lastFrom', 'من', ff, e, (k, x) => set(k, x, true)), K.field.date('lastTo', 'لحد', ff, e, (k, x) => set(k, x, true))) : null,
             e.last ? h('div', { class: 'err-msg', role: 'alert' }, e.last) : null),
@@ -984,7 +985,7 @@
           return h('label', { class: 'pick-row' + (already ? ' is-in' : ''), 'data-spk-row': cu.id },
             K.Checkbox({ small: true, label: '', checked: already || chosen.has(cu.id), disabled: already, onChange: (v) => { if (already) return; v ? chosen.add(cu.id) : chosen.delete(cu.id); draw(); } }),
             U.Avatar(cu.name), h('span', { class: 'pick-who' }, h('b', null, cu.name), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—')),
-            h('span', { class: 'pick-meta' }, already ? K.Tag('brand', 'في الشريحة') : null, r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodOf(cu)))); }))
+            h('span', { class: 'pick-meta' }, already ? K.Tag('brand', 'في الشريحة') : null, r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodL(cu)))); }))
           : K.Empty('مفيش عملاء بالبحث أو الفلتر ده', 'غيّر البحث أو امسح الفلاتر.')));
       m.setFooter(Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'ضيف (' + chosen.size + ')', disabled: !chosen.size, attrs: { 'data-seg-add-ok': '' }, onClick: () => { const ids = [...chosen]; const n = Object.assign({}, g, { add: [...new Set((g.add || []).concat(ids))], remove: (g.remove || []).filter((id) => !ids.includes(id)) }); m.close(); saveSeg(n, 'اتضاف ' + ids.length + ' عميل لـ «' + g.name + '»'); } }));
     };
@@ -1025,7 +1026,7 @@
     const SB = K.Bulk({ key: 'cs-segs', ids: L.map((g) => g.id), noun: 'شريحة', render: R, actions: [
       { id: 'camp', label: 'حملة على المحدد', icon: 'send', run: (ids) => { const cs = [...new Set(L.filter((g) => ids.includes(g.id)).flatMap((g) => segCustomers(g).map((c) => c.id)))]; SB.clear(); st.tab = 'campaigns'; startWizard({ fromIds: cs, pickDesc: 'من ' + ids.length + ' شرايح' }); } },
       { id: 'merge', label: 'دمج في شريحة جديدة', icon: 'plus', run: (ids, done_) => { const gs = L.filter((g) => ids.includes(g.id)); if (gs.length < 2) { K.toast('اختار شريحتين أو أكتر للدمج', 'error'); return; } K.form({ title: 'دمج ' + gs.length + ' شرايح في شريحة جديدة', values: { name: gs.map((g) => g.name).join(' + ') }, submitLabel: 'اعمل الشريحة', note: h('p', { class: 't-small help', style: 'margin:0' }, 'الشريحة الجديدة يدوية فيها كل عملاء الشرايح دي دلوقتي (' + new Set(gs.flatMap((g) => segCustomers(g).map((c) => c.id))).size + ' عميل) — الشرايح الأصلية مش هتتمسح.'), fields: (f, e, set) => [K.field.text('name', 'اسم الشريحة', f, e, set, { required: true })], validate: (f) => K.req(f, ['name']), submit: async (f) => { const g = Object.assign(segBase(f.name.trim()), { add: [...new Set(gs.flatMap((x) => segCustomers(x).map((c) => c.id)))] }); const r = await A().saveSegment(g); if (done(r)) done_('اتعملت شريحة «' + f.name.trim() + '»'); } }); } },
-      { id: 'export', label: 'تصدير العملاء', icon: 'download', run: (ids, done_) => { const cs = [...new Map(L.filter((g) => ids.includes(g.id)).flatMap((g) => segCustomers(g).map((c) => [c.id, [g.name, c.name, c.phone || '', moodOf(c), c.orders, c.total || 0]]))).values()]; K.xlsxExport('ibtekr-segments-' + today() + '.xlsx', 'عملاء الشرايح', [['الشريحة', 'العميل', 'الموبايل', 'الحالة', 'الأوردرات', 'إجمالي الشراء']].concat(cs)); done_(); } },
+      { id: 'export', label: 'تصدير العملاء', icon: 'download', run: (ids, done_) => { const cs = [...new Map(L.filter((g) => ids.includes(g.id)).flatMap((g) => segCustomers(g).map((c) => [c.id, [g.name, c.name, c.phone || '', moodL(c), c.orders, c.total || 0]]))).values()]; K.xlsxExport('ibtekr-segments-' + today() + '.xlsx', 'عملاء الشرايح', [['الشريحة', 'العميل', 'الموبايل', 'تقييم العميل', 'الأوردرات', 'إجمالي الشراء']].concat(cs)); done_(); } },
       manage ? { id: 'del', label: 'مسح', icon: 'trash', danger: true, run: (ids, done_) => K.confirm({ title: 'مسح ' + ids.length + ' شرايح؟', text: 'الشرايح بس هتتمسح — العملاء والتقييمات مش هيتأثروا. الحملات اللي اتبعتت مش هتتأثر.', okLabel: 'امسح', okType: 'danger', onOk: async () => { for (const id of ids) await A().deleteSegment(id); done_('اتمسحت ' + ids.length + ' شرايح'); R(); } }) } : null].filter(Boolean) });
     return [K.TableSection({ title: 'شرايح العملاء', noun: ['شريحة', 'الشرايح'], sub: 'الشريحة بتتبني بشروط أو بإضافة عملاء بالإيد، وبتستعملها في الحملات',
       actions: manage ? [Button({ type: 'brand', size: 'sm', icon: 'plus', label: 'شريحة جديدة', attrs: { 'data-seg-new': '' }, onClick: () => editSegment() })] : [],
@@ -1043,12 +1044,12 @@
         manage ? Button({ size: 'sm', type: 'primary', icon: 'plus', label: 'حفظ كشريحة جديدة', attrs: { 'data-bulk-newseg': '' }, onClick: () => saveAsSegment(picked) }) : null,
         reply ? Button({ size: 'sm', label: 'إضافة تاج', attrs: { 'data-bulk-tag': '' }, onClick: () => K.form({ title: 'إضافة تاج لـ ' + picked.length + ' عملاء', values: { tag: '' }, fields: (ff, e, set) => [K.field.text('tag', 'التاج', ff, e, set, { required: true })], validate: (ff) => K.req(ff, ['tag']), submit: async (ff) => { const t = ff.tag.trim(); for (const id of picked) { const cu = C(id); if (cu && !cu.tags.includes(t)) await A().setTags(cu.id, cu.tags.concat([t])); } f.picked.clear(); K.toast('اتضاف التاج', 'success'); R(); } }) }) : null,
         manage ? Button({ size: 'sm', label: 'إضافة لشريحة موجودة', attrs: { 'data-bulk-seg': '' }, onClick: () => addToSegment(picked) }) : null, manage ? Button({ size: 'sm', label: 'إضافة لحملة', onClick: () => { startWizard({ fromIds: picked }); } }) : null,
-        Button({ size: 'sm', label: 'تصدير', onClick: () => K.xlsxExport('ibtekr-customers-' + today() + '.xlsx', 'العملاء', [['العميل', 'الموبايل', 'الحالة', 'الأوردرات', 'إجمالي الشراء', 'المدينة']].concat(picked.map(C).filter(Boolean).map((cu) => [cu.name, cu.phone || '', moodOf(cu), cu.orders, cu.total || 0, cityOf(cu)]))) }), IconButton({ icon: 'close', label: 'إلغاء التحديد', onClick: () => { f.picked.clear(); R(); } })) : null,
+        Button({ size: 'sm', label: 'تصدير', onClick: () => K.xlsxExport('ibtekr-customers-' + today() + '.xlsx', 'العملاء', [['العميل', 'الموبايل', 'تقييم العميل', 'الأوردرات', 'إجمالي الشراء', 'المدينة']].concat(picked.map(C).filter(Boolean).map((cu) => [cu.name, cu.phone || '', moodL(cu), cu.orders, cu.total || 0, cityOf(cu)]))) }), IconButton({ icon: 'close', label: 'إلغاء التحديد', onClick: () => { f.picked.clear(); R(); } })) : null,
       // the owner 13 Nov (2026-11-13-table-head.md): the head like «سجل المخزون» — «فلتر» and «ترتيب» in it, the search in its row; the «فلاتر العملاء» card is gone
-      K.TableSection({ title: 'عملاء إبتكر', cls: 'own-filter', noun: ['عميل', 'العملاء'], count: [rows.length, all.length], total: problems + ' عندهم مشكلة', actions: [Button({ size: 'sm', icon: 'download', label: 'تصدير القايمة', onClick: () => K.xlsxExport('ibtekr-customers-' + today() + '.xlsx', 'العملاء', [['العميل', 'الموبايل', 'الحالة', 'الأوردرات', 'إجمالي الشراء', 'المدينة']].concat(rows.map((cu) => [cu.name, cu.phone || '', moodOf(cu), cu.orders, cu.total || 0, cityOf(cu)]))) }), custFilterMenu(f), pickMenu('الترتيب', CUST_SORTS, f.sort || 'recent', (v) => { f.sort = v; R(); }, 'csort', (cur) => 'ترتيب: ' + (cur ? cur[1] : ''))], body: h('div', null, h('div', { class: 'toolbar', 'data-cust-filters': '' }, custSearch(f)), custChips(f, rows), rows.length ? U.Table({ cls: 'cs-cust', headers: [K.Checkbox({ small: true, label: '', checked: picked.length && picked.length === rows.length, onChange: (v) => { rows.forEach((x) => (v ? f.picked.add(x.id) : f.picked.delete(x.id))); R(); } }), 'العميل', 'القنوات', 'الحالة', 'الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم', 'تقييم الفريق', 'آخر نشاط', ''],
+      K.TableSection({ title: 'عملاء إبتكر', cls: 'own-filter', noun: ['عميل', 'العملاء'], count: [rows.length, all.length], total: problems + ' عندهم مشكلة', actions: [Button({ size: 'sm', icon: 'download', label: 'تصدير القايمة', onClick: () => K.xlsxExport('ibtekr-customers-' + today() + '.xlsx', 'العملاء', [['العميل', 'الموبايل', 'تقييم العميل', 'الأوردرات', 'إجمالي الشراء', 'المدينة']].concat(rows.map((cu) => [cu.name, cu.phone || '', moodL(cu), cu.orders, cu.total || 0, cityOf(cu)]))) }), custFilterMenu(f), pickMenu('الترتيب', CUST_SORTS, f.sort || 'recent', (v) => { f.sort = v; R(); }, 'csort', (cur) => 'ترتيب: ' + (cur ? cur[1] : ''))], body: h('div', null, h('div', { class: 'toolbar', 'data-cust-filters': '' }, custSearch(f)), custChips(f, rows), rows.length ? U.Table({ cls: 'cs-cust', headers: [K.Checkbox({ small: true, label: '', checked: picked.length && picked.length === rows.length, onChange: (v) => { rows.forEach((x) => (v ? f.picked.add(x.id) : f.picked.delete(x.id))); R(); } }), 'العميل', 'القنوات', 'تقييم العميل', 'الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم', 'تقييم الفريق', 'آخر نشاط', ''],
         rows: rows.map((cu) => { const r = ratingOf(cu); return [K.Checkbox({ small: true, label: '', checked: f.picked.has(cu.id), onChange: (v) => { v ? f.picked.add(cu.id) : f.picked.delete(cu.id); R(); } }), h('button', { type: 'button', class: 'who-cell', onClick: () => profile(cu) }, U.Avatar(cu.name), h('span', null, h('b', null, cu.name), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—'))), h('span', { class: 'plats' }, cu.channels.length ? cu.channels.map((p) => chanBtn(cu, p)) : h('span', { class: 't-small help' }, '—')), moodPick(cu), K.Num(String(cu.orders)), cu.total ? K.Num(K.n0(cu.total) + ' ج.م') : '—', cu.lastOrderDays != null ? 'من ' + cu.lastOrderDays + ' يوم' : '—', r ? Stars(r.stars) : '—', teamCell(cu), whenLabel(cu.lastActive), K.RowMenu([{ label: 'الملف الكامل', run: () => profile(cu) }, { label: 'فتح المحادثة', run: () => openConvFor(cu) }, reply ? { label: 'إضافة تاج', run: () => addTag(cu) } : null, reply ? { label: 'تعديل التقييم', run: () => editRating(cu) } : null, manage ? { label: 'دمج مع عميل تاني', run: () => merge(cu) } : null].filter(Boolean))]; }) })
         : K.Empty(all.length ? 'مفيش عملاء بالفلاتر دي' : 'مفيش عملاء لسه', all.length ? 'غيّر الفلاتر أو امسحها.' : 'العملاء بيتضافوا تلقائي من الأوردرات، أو من «إضافة عميل».', all.length ? Button({ label: 'مسح الفلاتر', onClick: () => { Object.assign(f, { q: '', stage: '', tag: '', rating: '', prov: '', chan: '', problems: false, moods: [], provs: [], chans: [], ordersN: [], totalN: [], lastOrd: [], stars: [], team: [], act: [] }); R(); } }) : null)) }),
-      h('p', { class: 't-small src-note' }, 'المصدر: الأوردرات (WooCommerce) + محادثات القنوات المربوطة · التقييم بيتحسب من الأوردرات · حالة العميل بيحددها الموظف')];
+      h('p', { class: 't-small src-note' }, 'المصدر: الأوردرات (WooCommerce) + محادثات القنوات المربوطة · التقييم (النجوم) بيتحسب من الأوردرات · تقييم العميل بيحدده الموظف')];
   }
   function openChannel(cu, p) {
     const c = S.convs.filter((x) => x.seg === 'customers' && x.who === cu.id && x.platform === p).sort((a, b) => (a.status === 'اتحلت') - (b.status === 'اتحلت'))[0];
@@ -1075,8 +1076,8 @@
       const tabs = [['overview', 'نظرة عامة'], ['orders', 'الأوردرات (' + cu.orders + ')'], ['convs', 'المحادثات (' + convs.length + ')'], ['log', 'السجل']];
       const body = t === 'overview' ? [
         sec('أرقام الشراء', null, h('div', { class: 'kvg six' }, [['الأوردرات', cu.orders], ['إجمالي الشراء', K.n0(cu.total) + ' ج.م'], ['متوسط الأوردر', cu.orders ? K.n0(cu.total / cu.orders) + ' ج.م' : '—'], ['آخر أوردر', cu.lastOrderDays != null ? 'من ' + cu.lastOrderDays + ' يوم' : '—'], ['رفض استلام', cu.refused], ['مرتجع', cu.returned]].map(([k, v]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(v))))))),
-        sec('التقييم والحالة', reply ? link('تعديل التقييم', () => { d.close(); editRating(cu); }) : null, h('div', { class: 'row cols2' }, h('div', null, h('div', { class: 'row-f' }, r ? Stars(r.stars) : '—', h('b', null, r ? r.value + ' من 5 · ' + (r.manual ? 'معدّل يدوي (' + cu.ratingReason + ')' : 'محسوب تلقائي') : 'مفيش أوردرات')), auto ? K.Kv(auto.parts.map((p) => [p.label, p.count + (p.delta ? ' (' + p.delta + ')' : '')])) : null),
-          h('div', { 'data-profile-mood': '' }, h('span', { class: 't-label' }, 'حالة العميل'), h('div', { class: 'row-f' }, moodPick(cu)), h('p', { class: 't-small' }, 'الموظف بيحددها من تعامله مع العميل: سعيد / متوسط / متضايق.')))),
+        sec('التقييم', reply ? link('تعديل التقييم', () => { d.close(); editRating(cu); }) : null, h('div', { class: 'row cols2' }, h('div', { 'data-profile-stars': '' }, h('span', { class: 't-label' }, 'التقييم (النجوم — بيتحسب لوحده)'), h('div', { class: 'row-f' }, r ? Stars(r.stars) : '—', h('b', null, r ? r.value + ' من 5 · ' + (r.manual ? 'معدّل يدوي (' + cu.ratingReason + ')' : 'محسوب تلقائي') : 'مفيش أوردرات')), auto ? K.Kv(auto.parts.map((p) => [p.label, p.count + (p.delta ? ' (' + p.delta + ')' : '')])) : null),
+          h('div', { 'data-profile-mood': '' }, h('span', { class: 't-label' }, 'تقييم العميل'), h('div', { class: 'row-f' }, moodPick(cu)), h('p', { class: 't-small' }, 'الموظف بيحددها من تعامله مع العميل: ' + MOODS.map(([m_]) => LBC('mood', m_)).join(' / ') + '.')))),
         teamSec(cu),
         sec('بيانات التواصل والعناوين', manage ? link('تعديل', () => { d.close(); editContact(cu); }) : null, [U.InfoRow({ label: 'الموبايل / واتساب', value: cu.phone || '—', copy: can().phone && !!cu.phone, onCopy: (v) => copy(v, 'الرقم') }), cu.ig ? U.InfoRow({ label: 'إنستجرام', value: cu.ig, copy: true, onCopy: (v) => copy(v, 'الحساب') }) : null, U.InfoRow({ label: 'المحافظة / المدينة', value: [cu.province, cu.city].filter(Boolean).join(' · ') || '—' }), U.InfoRow({ label: 'العنوان الأساسي', value: cu.address || '—' }), cu.address2 ? U.InfoRow({ label: 'عنوان تاني', value: cu.address2 }) : null]),
         sec('الموافقات', null, K.Switch({ id: 'pf-mk', label: 'رسايل التسويق والعروض', help: 'بيتشال تلقائي لو كتب «إيقاف»', checked: cu.consent, disabled: !manage, onChange: (v) => A().updateCustomer(cu.id, { consent: v }).then((rr) => { if (done(rr)) draw(); }) }), K.Switch({ id: 'pf-auto', label: 'الرد الآلي', help: 'تأكيد وشحن وتأخير الأوردرات (لما يتفعّل)', checked: cu.autoConsent, disabled: !manage, onChange: (v) => A().updateCustomer(cu.id, { autoConsent: v }).then((rr) => { if (done(rr)) draw(); }) })),
@@ -1182,7 +1183,7 @@
       const rows = matchFilters(f); const allOn = rows.length && rows.every((cu) => chosen.has(cu.id));
       m.setBody(h('div', { class: 'stack', 'data-camp-picker': '' }, h('div', { class: 'toolbar wrap' }, ...filtersBar(f, draw, 'cpk-')),
         h('div', { class: 'row-f' }, h('b', null, rows.length + ' عميل بالفلاتر دي'), h('span', { class: 'grow' }), Button({ size: 'sm', label: allOn ? 'شيل تحديد الكل' : 'حدد الكل (' + rows.length + ')', attrs: { 'data-cpk-all': '' }, onClick: () => { rows.forEach((cu) => (allOn ? chosen.delete(cu.id) : chosen.add(cu.id))); draw(); } })),
-        rows.length ? h('div', { class: 'pick-list' }, rows.map((cu) => { const r = ratingOf(cu); return h('label', { class: 'pick-row' }, K.Checkbox({ small: true, label: '', checked: chosen.has(cu.id), onChange: (v) => { v ? chosen.add(cu.id) : chosen.delete(cu.id); draw(); } }), U.Avatar(cu.name), h('span', null, h('b', null, cu.name), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—')), h('span', { class: 'grow' }), r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodOf(cu))); }))
+        rows.length ? h('div', { class: 'pick-list' }, rows.map((cu) => { const r = ratingOf(cu); return h('label', { class: 'pick-row' }, K.Checkbox({ small: true, label: '', checked: chosen.has(cu.id), onChange: (v) => { v ? chosen.add(cu.id) : chosen.delete(cu.id); draw(); } }), U.Avatar(cu.name), h('span', null, h('b', null, cu.name), h('span', { class: 't-small', dir: 'ltr' }, cu.phone || cu.ig || '—')), h('span', { class: 'grow' }), r ? Stars(r.stars) : null, K.Tag(moodTone(moodOf(cu)), moodL(cu))); }))
           : K.Empty('مفيش عملاء بالفلاتر دي', 'غيّر الفلاتر.')));
       m.setFooter(Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: 'حفظ (' + chosen.size + ' عميل)', disabled: !chosen.size, attrs: { 'data-cpk-ok': '' }, onClick: () => { w.picked = [...chosen]; w.pickDesc = filterDesc(f) || 'اختيار يدوي'; delete w.errs.src; m.close(); R(); } }));
     };

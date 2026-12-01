@@ -51,7 +51,7 @@ test('decision 27: «نظرة عامة» shows my alerts and my open requests, a
   await expect(tile('التنبيهات')).toBeVisible();
   await expect(tile('طلباتي المفتوحة')).toBeVisible();
   await page.locator('[data-pn-custom="profile:overview"]').click();
-  const modal = page.locator('.modal[role=dialog]', { hasText: 'تخصيص اللوحة' });
+  const modal = page.locator('.modal[role=dialog]', { hasText: 'تخصيص التقارير' });
   await modal.locator('[data-pn-item="التنبيهات"]').getByRole('switch').click();
   await modal.getByRole('button', { name: 'حفظ' }).click();
   await expect(tile('التنبيهات')).toBeHidden();

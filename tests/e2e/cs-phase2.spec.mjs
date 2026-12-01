@@ -101,7 +101,7 @@ test('decision 4 — the panel beside the chat: a green head (the customer, the 
   await expect(hero.locator('.pn-who b')).not.toBeEmpty();
   await expect(P.locator('.cs-panel [data-pn-card]')).toHaveCount(await P.locator('.cs-panel .pn-card').count());
   expect(await P.locator('.cs-panel [data-pn-card]').evaluateAll((els) => els.map((e) => e.getAttribute('data-pn-card')))).toEqual(expect.arrayContaining(['بيانات التواصل', 'أرقام الشراء', 'الأوردرات', 'إجراءات سريعة']));
-  await expect(P.locator('.cs-panel [data-pn-card="أرقام الشراء"] .pn-h h3 svg')).toHaveCount(1);
+  await expect(P.locator('.cs-panel [data-pn-card="أرقام الشراء"] .head h3 svg')).toHaveCount(1);
   await P.locator('.seg-b', { hasText: 'التعليقات' }).click();
   await P.locator('.cs-list .cv').first().click();
   await expect(P.locator('.cs-panel [data-pn-hero]')).toContainText('Noha H');

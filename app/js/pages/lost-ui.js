@@ -64,7 +64,7 @@
     const total = rows.reduce((s, l) => s + l.value, 0);
     const day = (d) => (d ? d.split('-').reverse().join('/') : '—');
     return h('div', { class: 'drawer-b', 'data-lost-tab': '' },
-      h('section', { class: 'sec' }, h('div', { class: 'head' }, h('h3', { class: 't-label' }, 'مفقودات'), h('span', { class: 't-small', 'data-lost-total': '' }, rows.length + ' قطعة · ' + money(total) + ' ج.م')),
+      UU.DrawerCard('مفقودات', h('span', { class: 't-small', 'data-lost-total': '' }, rows.length + ' قطعة · ' + money(total) + ' ج.م'), // dec1-requests 1.1 [#8]: the kit's drawer card
         A.state() === 'loading' ? UU.InlineNote({ children: 'بنحمّل…' })
           : rows.length ? h('div', { class: 'scroll-x' }, h('table', { class: 'mini-table lost-table' },
             h('thead', null, h('tr', null, ['المنتج', 'الأوردر', 'القيمة', 'التاريخ', 'القرار'].map((x) => h('th', { scope: 'col' }, x)))),

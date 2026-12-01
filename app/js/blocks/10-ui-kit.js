@@ -506,6 +506,14 @@
     (modalRoot || document.body).append(scrim);
     return { el: panel, close, set(...n) { panel.replaceChildren(...n); } };
   }
+  // DrawerCard — the card of a side drawer (Safwat 1 Dec [#8], dec1-requests 1.1): one shape for every drawer (the maker's file, the
+  // customer's, the member's, a request's): a green head band with the title in cream, the head's action after it (the light button on
+  // green), then the body. The first argument is the title (text or nodes) or { title, cls, attrs } for a card that carries its own marks.
+  function DrawerCard(title, action, ...kids) {
+    const o = title && typeof title === 'object' && !Array.isArray(title) && !(title instanceof Node) ? title : { title };
+    return h('section', Object.assign({ class: 'vsection dcard' + (o.cls ? ' ' + o.cls : '') }, o.attrs || {}),
+      h('div', { class: 'head' }, h('h3', { class: 't-label' }, o.title), action || null), kids);
+  }
 
   // ---- Vendors components (Figma: Vendor logo, Info row, Secure field, Contract card, Vendor status) ----
   function VendorLogo({ letter, size = 'md' }) { return h('span', { class: 'vlogo vlogo-' + size, 'aria-hidden': 'true' }, (letter || '؟').charAt(0)); }
@@ -531,6 +539,6 @@
     return h('div', { class: 'contract contract-' + status }, Icon(icon, 'sm'), h('div', { class: 'txt' }, h('div', { class: 't-label' }, title), h('div', { class: 't-small' }, sub)), h('div', { class: 'acts' }, actions));
   }
 
-  window.IBUI = { h, num, Icon, Button, IconButton, ShareButton, shareSpecOf, DetailsModal, shareVia, popover, closePopover, DropdownMenu, Select, FieldShell, Calendar, shiftMonth, DateField, TextInput, Modal, CategoryCard, ProgressBar, KpiTile, BarRow, ChartCard, FreshnessNote, DelayBadge, Textarea, Avatar, VendorLogo, VendorStatus, InfoRow, SecureField, ContractCard, TicketStatus, PriorityTag, TimelineMessage, TimelineEvent, ReplyBox, Drawer, TICKET_STATUS, PRIORITY, InlineNote, EmptyState, Tabs, Table, setModalRoot: (n) => { modalRoot = n; } };
+  window.IBUI = { h, num, Icon, Button, IconButton, ShareButton, DrawerCard, shareSpecOf, DetailsModal, shareVia, popover, closePopover, DropdownMenu, Select, FieldShell, Calendar, shiftMonth, DateField, TextInput, Modal, CategoryCard, ProgressBar, KpiTile, BarRow, ChartCard, FreshnessNote, DelayBadge, Textarea, Avatar, VendorLogo, VendorStatus, InfoRow, SecureField, ContractCard, TicketStatus, PriorityTag, TimelineMessage, TimelineEvent, ReplyBox, Drawer, TICKET_STATUS, PRIORITY, InlineNote, EmptyState, Tabs, Table, setModalRoot: (n) => { modalRoot = n; } };
 })();
 

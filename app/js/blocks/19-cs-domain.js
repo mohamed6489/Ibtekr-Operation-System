@@ -119,7 +119,7 @@
     RATE_KEYS.forEach(([k, l]) => { const r = rangeOf(seg, k); if (!(okStar(r[0]) && okStar(r[1]))) e[k] = 'من 1 لـ 5'; else if (r[0] > r[1]) e[k] = '«من» لازم تكون أقل من أو تساوي «لحد»'; });
     if (seg.last === 'range') { if (!seg.lastFrom && !seg.lastTo) e.last = 'اختار تاريخ «من» أو «لحد»'; else if (seg.lastFrom && seg.lastTo && seg.lastFrom > seg.lastTo) e.last = '«من» لازم يكون قبل «لحد»'; }
     const any = hasRules(seg) || (Array.isArray(seg.add) && seg.add.length);
-    if (!any && !e.name) e.rules = 'حط شرط واحد على الأقل (حالة العميل أو آخر أوردر أو قيمة شراء أو عدد أوردرات أو تقييم) أو ضيف عملاء بالإيد';
+    if (!any && !e.name) e.rules = 'حط شرط واحد على الأقل (تقييم العميل أو آخر أوردر أو قيمة شراء أو عدد أوردرات أو تقييم) أو ضيف عملاء بالإيد';
     return e;
   }
   function segmentLabel(seg) {

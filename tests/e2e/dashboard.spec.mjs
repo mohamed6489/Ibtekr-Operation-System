@@ -39,7 +39,7 @@ const card = (page, id) => page.locator(`[data-card="${id}"]`);
 // an activity_log row as the server keeps it (seeded into mock.activityRows before sign-in); `daysBack` days ago at hh:mm local time
 const at = (daysBack, hh, mm) => { const d = new Date(); d.setDate(d.getDate() - daysBack); d.setHours(hh, mm, 0, 0); return d; };
 const row = (id, when, actor, action, value) => ({ id, at: when.toISOString(), actor, action, new_value: value });
-const customizeButton = (page) => page.getByRole('button', { name: 'تخصيص اللوحة', exact: true });
+const customizeButton = (page) => page.getByRole('button', { name: 'تخصيص التقارير', exact: true });
 // the dialog's switch for a card: <button role="switch" aria-label="…"> (K.Switch); the ↑/↓ buttons only contain the label
 const cardSwitch = (page, label) => page.getByRole('dialog').getByRole('switch', { name: label, exact: true });
 // read while the page may be reloading: a destroyed context answers null and expect.poll asks again
@@ -167,10 +167,10 @@ test('the activity card finds her rows behind newer rows of others (newest 25 re
   await expect(act).not.toContainText('صفوت كمال');
 });
 
-test('decision 60: no «+ إجراء سريع» beside «تخصيص اللوحة»', async ({ page }) => {
+test('decision 60: no «+ إجراء سريع» beside «تخصيص التقارير» (the dashboard\'s customize button — renamed 1 Dec [#17])', async ({ page }) => {
   mockOnly();
   await signIn(page, ADMIN.id, ADMIN.pw);
-  await expect(page.getByRole('button', { name: 'تخصيص اللوحة' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'تخصيص التقارير' })).toBeVisible();
   await expect(page.locator('[data-qa]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '+ إجراء سريع', exact: true })).toHaveCount(0);
 });

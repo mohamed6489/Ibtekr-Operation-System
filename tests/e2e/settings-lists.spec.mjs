@@ -239,7 +239,7 @@ test('settings-lists-2: the departments\' groups, «حالة العميل» rena
   await go(page, 'settings-lists');
   const nav = page.locator('[data-lists-nav]');
   await expect(nav.locator('[data-list-group]')).toHaveCount(9);
-  await expect(nav.locator('[data-list-group="cs"] [data-list-tab]')).toHaveText([/حالة العميل/, /حالات المحادثة/, /تاجز العملاء/]);
+  await expect(nav.locator('[data-list-group="cs"] [data-list-tab]')).toHaveText([/تقييم العميل/, /حالات المحادثة/, /تاجز العملاء/]);
   await expect(nav.locator('[data-list-group="tickets"] [data-list-tab]')).toHaveCount(6);
   // a fixed list: its place and kind above it, renamed only
   await nav.locator('[data-list-tab="mood"]').click();

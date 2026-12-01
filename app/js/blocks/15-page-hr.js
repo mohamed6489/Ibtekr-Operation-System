@@ -171,7 +171,7 @@
   // rows the page already holds (what the member may see of this colleague).
   function memberDrawer(code) {
     const d = U.Drawer({ label: 'بيانات العضو' });
-    const sec = (title, action, ...kids) => h('section', { class: 'vsection' }, h('div', { class: 'head' }, h('h3', { class: 't-label' }, title), action || null), kids);
+    const sec = U.DrawerCard; // dec1-requests 1.1 [#8]: the kit's drawer card
     const act = (label, run, attr) => Button({ type: 'text', size: 'sm', label, attrs: attr ? { [attr]: '' } : null, onClick: run });
     const row = (label, value) => U.InfoRow({ label, value: value == null || value === '' ? '—' : value });
     function draw() {

@@ -126,7 +126,7 @@ test('3.1 «لحظي»: the time fields go, the lines say «أول ما الحا
 
 test('3.1 a report with a fixed time has «في ميعاد» only: the day\'s summary, and any alert turned «تقرير» — «لحظي» is not offered and never saved; the server refuses it too', async ({ page }) => {
   await signIn(page, 'settings-notifications');
-  await tree(page).locator('[data-nr-sub]', { hasText: 'التقارير' }).scrollIntoViewIfNeeded();
+  await expect(rule(page, 'r3')).toBeVisible(); // the tree may draw again as the settings land — the row's own menu click scrolls to it
   const form = await edit(page, 'r3');
   await expect(form.locator('[data-send-time="nr-at"] [data-st-mode]')).toHaveText(['في ميعاد']);
   await expect(form.locator('[data-st-note]')).toHaveText('ده تقرير بميعاد ثابت — بيتبعت «في ميعاد» بس، مفيش «لحظي».');
@@ -206,7 +206,7 @@ test('3.1 the same component wherever a send time is picked: a role\'s daily sum
 test('3.1 on a phone (390): the send time fits the form — the two choices, the hour and the minute and ص / م on one line, nothing wider than the popup', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'settings-notifications');
-  await rule(page, 'r1').scrollIntoViewIfNeeded();
+  await expect(rule(page, 'r1')).toBeVisible();
   const form = await edit(page, 'r1');
   const box = form.locator('[data-send-time="nr-at"]');
   await box.scrollIntoViewIfNeeded();

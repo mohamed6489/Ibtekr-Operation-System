@@ -5,7 +5,7 @@
   },
   "02-accounts-domain.js": {
     "prototype": "06166cf1494125e7ff98effed95b033fc5b4abbea709c482112016db97400093",
-    "current": "1ab4ab67ce132f594e1cc4e79ef671c82c81d5c81a4cbb5f8b8f6230dbb2e903"
+    "current": "0285f7f2a97e82c7c6cc426d052025c12c7252e1fb51f4c891aec6c357627b7a"
   },
   "03-seed-accounts.js": {
     "prototype": "68531caa3c46fbcc96f76a1604927a6934de62fb4bced18b14d8320c96c3d28a",
@@ -13,7 +13,7 @@
   },
   "04-reports-domain.js": {
     "prototype": "91b189a98b6050f62a54c350ab31484c207a186f7b12b294966ff121500a52d6",
-    "current": "98ebf78b895b7633d2ecdc585b1ebeeb91f3fad354fd1679de59cc652ef9f484"
+    "current": "954cc01be5a57014cc1a5a278dafc573eda91b99241aae0158c700e75b0bb1d9"
   },
   "05-tickets-domain.js": {
     "prototype": "0ad40f82b8de08859d6a7fba0ad228886fa9fab0340e06c14e89811a39fff569",
@@ -21,7 +21,7 @@
   },
   "06-vendors-domain.js": {
     "prototype": "eee7f82bb5af1440fc5a7454dcad65932f5253b0af6e583a6f2eaf969e7c2bfa",
-    "current": "9ecd5b6f055692f90b44c8f168a39dde2c21e4d9a794e426c5af087535840ff8"
+    "current": "b21a9db4a733fcb3c380a4f8dad17d687806e72bf2e0088cac72a5649c3a1d24"
   },
   "07-seed-transport.js": {
     "prototype": "84d9d31ca645b87c12872fee47293ed68b8a1ce9e6c1b50df1d1668eab278789",
@@ -53,7 +53,7 @@
   },
   "14-kit.js": {
     "prototype": "2a924af8c731555a02958f802f051efe4ef180be78d65a0f3340b342a064e432",
-    "current": "b521cca7e65c61b22b945d3afd9c0c7249f74ddf334cd3a80769de33e999aaab"
+    "current": "3fa76c0fa41b92856de1143619d42c232e57ea70b9a4b546190fc66bf057e1e8"
   },
   "15-page-hr.js": {
     "prototype": "ee600dbb6d1a699847ee0528e7454c3bc857f4801989b1cf85cdba72aa135d76",
@@ -97,7 +97,7 @@
   },
   "25-page-dashboard.js": {
     "prototype": "f0ac7e16f52f393457bde9d1617eab227f9d9a3d36da857ec81c7b7684e3bb84",
-    "current": "f04ab7b2702aa1fbfde45179c32465c9406a5659c9c2e304a43965e9b1300b49"
+    "current": "34f0ca2f3cc279e21bad9c4a5d1f420edf465c9030b1a51becc8d5374ca2791c"
   },
   "26-data-actions.js": {
     "prototype": "fafccd1bfeb257fa467d090d00589b9d01bcfe738dbf77d17cc8c26c4c0da6f4",
@@ -109,7 +109,7 @@
   },
   "28-app.js": {
     "prototype": "28f47321b1a78201e81b34cffa6e20cba67b15788396c9ce0def7cd7e17243c9",
-    "current": "6d1fc395c88bd7acf12480faf09a53a1dc276208082f32bd3d562415c19f2506"
+    "current": "efba9efa37f2b776d58edadf0fe83c04bf7ab1f3d273a4e1f7e316d70c1fff22"
   },
   "29-orders-app.js": {
     "prototype": "2e80a15f203c79adc2931c3682297119b4e1926b9e40f10a0b906007acff23bd",

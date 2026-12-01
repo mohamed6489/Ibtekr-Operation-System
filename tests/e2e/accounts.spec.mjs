@@ -210,8 +210,10 @@ test('sales come from our orders by status group; the moves log lists Dokan requ
   await page.getByRole('radio', { name: 'آخر 30 يومًا' }).click();
   await page.getByRole('button', { name: 'تحديث', exact: true }).click();
   const sales = main(page).locator('table').first();
-  for (const g of ['مكتملة', 'تحت التنفيذ', 'مرتجع / ملغي']) await expect(sales).toContainText(g);
-  await expect(sales.locator('tr', { hasText: 'تحت التنفيذ' })).toContainText('4,543.00'); // the mock's open orders of the last 30 days
+  // Safwat 1 Dec [#9, #10] (dec1-requests phase 2): six groups, «مرتجع» · «ملغي» · «فشل» each on its own; the full cases are in dec1-phase2.spec
+  for (const g of ['مكتملة', 'تحت التنفيذ (دلوقتي)', 'معلق (دلوقتي)', 'مرتجع', 'ملغي', 'فشل', 'إجمالي الفترة']) await expect(sales).toContainText(g);
+  await expect(sales).not.toContainText('مرتجع / ملغي');
+  await expect(sales.locator('tr', { hasText: 'تحت التنفيذ' })).toContainText('4,543.00'); // the mock's open orders — now, whatever the period
   await tab(page, 'سجل الحركات').click();
   await main(page).getByRole('tab', { name: 'حسابات المبتكرين' }).last().click();
   await main(page).locator('.mlog-bar [aria-label="اختيار الفترة"]').click(); await page.getByRole('radio', { name: 'أقصى فترة' }).click(); await page.getByRole('button', { name: 'تحديث', exact: true }).click(); // the meeting of 23 Nov [#4]: the log opens on this month — the request of 25 Oct is older

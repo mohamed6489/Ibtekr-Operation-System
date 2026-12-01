@@ -171,20 +171,27 @@
     return out;
   }
   // Drawer tabs «الأوردرات» + «الحسابات» (owner, 21 Oct): counts, performance summary, account ledger. Pure.
-  const CANCELLED = ['ملغي', 'مرتجع', 'مسترد', 'ملغي / مرتجع'];
-  const isDone = (o) => o.status === 'مكتمل', isCancel = (o) => CANCELLED.includes(o.status);
-  function orderCounts(orders) { const completed = orders.filter(isDone).length, cancelled = orders.filter(isCancel).length; return { total: orders.length, completed, inProgress: orders.length - completed - cancelled, cancelled }; }
+  // Safwat 1 Dec [#9] (docs/superpowers/plans/2026-12-01-dec1-requests.md 2.1): «مرتجع» · «ملغي» · «فشل» each on its own — by the
+  // system's own statuses («استرجاع» and «فشل» were counted as «قيد التنفيذ» here). isOut = any of the three (no longer open); the
+  // performance's «نسبة الإلغاء / المرتجع» = cancelled + refunded (a failed payment is not the maker's doing).
+  const ST_CANCEL = ['ملغي', 'ملغي / مرتجع'], ST_REFUND = ['استرجاع', 'مرتجع', 'مسترد'], ST_FAIL = ['فشل'];
+  const isDone = (o) => o.status === 'مكتمل', isCancel = (o) => ST_CANCEL.includes(o.status), isRefund = (o) => ST_REFUND.includes(o.status), isFail = (o) => ST_FAIL.includes(o.status);
+  const isOut = (o) => isCancel(o) || isRefund(o) || isFail(o);
+  function orderCounts(orders) {
+    const completed = orders.filter(isDone).length, cancelled = orders.filter(isCancel).length, refunded = orders.filter(isRefund).length, failed = orders.filter(isFail).length;
+    return { total: orders.length, completed, inProgress: orders.length - completed - cancelled - refunded - failed, cancelled, refunded, failed };
+  }
   const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
   function performance(orders, leadDays) {
-    const c = orderCounts(orders); const live = orders.filter((o) => !isCancel(o)); const open = live.filter((o) => !isDone(o));
+    const c = orderCounts(orders); const live = orders.filter((o) => !isOut(o)); const open = live.filter((o) => !isDone(o));
     const onTime = live.filter((o) => isDone(o) || o.delivery === 'ok').length; const late = open.filter((o) => o.delivery !== 'ok').length;
-    const r = { completionPct: pct(c.completed, c.total), onTimePct: pct(onTime, live.length), cancelPct: pct(c.cancelled, c.total), late, avgOpenAge: open.length ? Math.round(open.reduce((s, o) => s + (o.ageDays || 0), 0) / open.length) : 0, leadDays };
+    const r = { completionPct: pct(c.completed, c.total), onTimePct: pct(onTime, live.length), cancelPct: pct(c.cancelled + c.refunded, c.total), late, avgOpenAge: open.length ? Math.round(open.reduce((s, o) => s + (o.ageDays || 0), 0) / open.length) : 0, leadDays };
     r.verdict = !c.total ? 'لسه مفيش أوردرات' : (r.cancelPct > 20 || r.onTimePct < 70) ? 'محتاج متابعة' : (late > 0 || r.cancelPct > 10 || r.onTimePct < 90) ? 'جيد' : 'ممتاز';
     return r;
   }
-  const ORDER_KINDS = Object.freeze({ all: 'كل الأوردرات', completed: 'الأوردرات المكتملة', inProgress: 'الأوردرات قيد التنفيذ', cancelled: 'الأوردرات الملغية / المرتجعة', risk: 'قابل للتأخير', late: 'متأخر', onTime: 'غير متأخر' });
-  const isOpen = (o) => !isDone(o) && !isCancel(o);
-  const KIND_FN = { all: () => true, completed: isDone, inProgress: isOpen, cancelled: isCancel, risk: (o) => isOpen(o) && o.delivery === 'risk', late: (o) => isOpen(o) && o.delivery === 'late', onTime: (o) => isOpen(o) && o.delivery === 'ok' };
+  const ORDER_KINDS = Object.freeze({ all: 'كل الأوردرات', completed: 'الأوردرات المكتملة', inProgress: 'الأوردرات قيد التنفيذ', cancelled: 'الأوردرات الملغية', refunded: 'الأوردرات المرتجعة', failed: 'الأوردرات اللي فشلت', risk: 'قابل للتأخير', late: 'متأخر', onTime: 'غير متأخر' });
+  const isOpen = (o) => !isDone(o) && !isOut(o);
+  const KIND_FN = { all: () => true, completed: isDone, inProgress: isOpen, cancelled: isCancel, refunded: isRefund, failed: isFail, risk: (o) => isOpen(o) && o.delivery === 'risk', late: (o) => isOpen(o) && o.delivery === 'late', onTime: (o) => isOpen(o) && o.delivery === 'ok' };
   function ordersByKind(orders, kind) { const f = KIND_FN[kind]; if (!f) throw new Error('unknown order kind: ' + kind); return orders.filter(f); }
   function delayCounts(orders) { return { risk: ordersByKind(orders, 'risk').length, late: ordersByKind(orders, 'late').length, onTime: ordersByKind(orders, 'onTime').length }; }
   const DELAY_LABEL = { risk: 'قابل للتأخير', late: 'متأخر', ok: 'غير متأخر' };

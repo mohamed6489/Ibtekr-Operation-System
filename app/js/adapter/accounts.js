@@ -15,7 +15,10 @@
 // no amount for «المرتبات» — activity_log is readable with settings.view, wider than the payroll's accounts.view = F).
 // can(): { view, add, approve } from IBDirectory.perm; canEdit(rec) = own row with add F, or approve F.
 // sales(from, to): the cached rows of accounts_sales for that range, or null while they load (one request per range; the answer
-// dispatches ib:accounts). statement(vendorId, from, to): a Promise of { ok, rows, reason }.
+// dispatches ib:accounts) — 0193 (Safwat 1 Dec [#9, #10]): the groups completed · refunded · cancelled · failed (moved to that
+// status inside the range), in_progress · on_hold (now, whatever the range) and placed (the orders placed in it).
+// salesOrders(from, to, group): the orders of one of those groups for the table «أوردرات الفترة» (accounts_sales_orders), cached
+// the same way; salesOrdersFailed(from, to, group). statement(vendorId, from, to): a Promise of { ok, rows, reason }.
 // Phase 4.1 (0020): the expense carries details / staffKind / reason (and platform = the beneficiary of an ad, source = the
 // beneficiary of a deposit, in the prototype's shape); lists(key) = the names added to the subscriptions ('subs') or ad
 // platforms ('ads') list (acc_list_items) and addListItem(key, name) adds one (optimistic; a duplicate is fine);
@@ -55,6 +58,7 @@
   let st = 'idle';
   const data = { expenses: [], vendorMoves: [], accountMoves: [], balances: [], withdrawals: [], lists: [], settlements: [] };
   const salesCache = new Map(); // 'from|to' → rows | 'loading' | 'error'
+  const ordersCache = new Map(); // 'from|to|group' → the orders of that sales group | 'loading' | 'error' (0193)
   const emit = (detail) => quiet(() => document.dispatchEvent(new CustomEvent('ib:accounts', { detail: detail || {} })));
 
   // ---------- who: profile uuid → name, maker uuid ↔ name ----------
@@ -141,7 +145,7 @@
       data.lists = (res[5].data || []).map((r) => ({ list: r.list, name: r.name }));
       data.withdrawals = (res[4].data || []).map((r) => ({ id: r.id, store: r.woo_vendor_id, vendorId: r.vendor_id, amount: num(r.amount), charge: num(r.charge), receivable: num(r.receivable), status: r.status, method: r.method || '', internal: r.internal === true, at: r.requested_at || '', syncedAt: r.synced_at }));
       data.settlements = (res[6].data || []).map(toSettlement);
-      if (soft) refreshSales(); else salesCache.clear();
+      if (soft) refreshSales(); else { salesCache.clear(); ordersCache.clear(); }
       st = 'ready';
     } catch (e) { if (soft) return; st = 'error'; }
     emit();
@@ -227,6 +231,29 @@
     return null;
   }
   const salesFailed = (from, to) => salesCache.get(from + '|' + to) === 'error';
+  // the orders of one sales group (0193 — accounts_sales_orders; Safwat 1 Dec [#11]): placed (default) | completed | refunded |
+  // cancelled | failed | on_hold | in_progress, by the same definitions as accounts_sales. The cached rows for that range and
+  // group, or null while they load (one request per range and group; ib:accounts when they land). No phone, no address; the
+  // customer's name only when the member may see the orders.
+  const SALES_ORDER_GROUPS = ['placed', 'completed', 'refunded', 'cancelled', 'failed', 'on_hold', 'in_progress'];
+  const ordersKey = (from, to, group) => from + '|' + to + '|' + (SALES_ORDER_GROUPS.includes(group) ? group : 'placed');
+  const toSalesOrder = (r) => ({ id: String(r.id), number: String(r.number || r.id), placed: r.placed || '', changed: r.changed || '', src: r.src || '', customer: r.customer || '', makers: Array.isArray(r.makers) ? r.makers.filter(Boolean).map(String) : [],
+    status: r.status || '', custom: r.custom || '', deleted: !!r.deleted, payment: r.payment || '', total: num(r.total), shipping: num(r.shipping), discount: num(r.discount), coupons: Array.isArray(r.coupons) ? r.coupons.filter(Boolean).map(String) : [],
+    sales: num(r.sales), share: num(r.share), makersShare: num(r.makers_share) });
+  const readSalesOrders = (cl, key) => { const [from, to, group] = key.split('|'); return Promise.resolve(cl.rpc('accounts_sales_orders', { p_from: from, p_to: to, p_group: group })); };
+  function salesOrders(from, to, group) {
+    const key = ordersKey(from, to, group); const hit = ordersCache.get(key);
+    if (Array.isArray(hit)) return hit;
+    if (hit === 'loading' || hit === 'error') return null;
+    const cl = c(); if (!cl || perm('accounts.view') === 'N') return null;
+    ordersCache.set(key, 'loading');
+    readSalesOrders(cl, key).then(({ data: rows, error }) => {
+      ordersCache.set(key, error || !Array.isArray(rows) ? 'error' : rows.map(toSalesOrder));
+      emit({ salesOrders: key });
+    }, () => { ordersCache.set(key, 'error'); emit({ salesOrders: key }); });
+    return null;
+  }
+  const salesOrdersFailed = (from, to, group) => ordersCache.get(ordersKey(from, to, group)) === 'error';
   // the periods already shown, read again behind the numbers on the screen (IBLive: an order changed) — the last three asked for;
   // the older ones are dropped and read when a screen asks again. A failed read keeps the numbers that are there.
   function refreshSales() {
@@ -239,6 +266,15 @@
         if (error || !Array.isArray(salesCache.get(key))) return;
         salesCache.set(key, (rows || []).map((r) => ({ vendorId: r.vendor_id, group: r.grp, orders: Number(r.orders) || 0, sales: num(r.sales), share: num(r.share), isTotal: !!r.is_total })));
         emit({ sales: key });
+      }, () => {});
+    });
+    // the orders' lists shown follow the same way (the last three asked for)
+    const lists = Array.from(ordersCache.keys()).filter((k) => Array.isArray(ordersCache.get(k)));
+    lists.slice(0, -3).forEach((k) => ordersCache.delete(k));
+    lists.slice(-3).forEach((key) => {
+      readSalesOrders(cl, key).then(({ data: rows, error }) => {
+        if (error || !Array.isArray(rows) || !Array.isArray(ordersCache.get(key))) return;
+        ordersCache.set(key, rows.map(toSalesOrder)); emit({ salesOrders: key });
       }, () => {});
     });
   }
@@ -381,5 +417,5 @@
 
   window.IBAccounts = { load, clear, state: () => st, rows: (kind) => data[kind].slice(), balances: () => data.balances.slice(), withdrawals: () => data.withdrawals.slice(),
     settlements: () => data.settlements.slice(), carryOf, createWithdraw,
-    add, update, remove, sales, salesFailed, refreshSales, statement, ledgerOf, loadLedger, dropLedger, lists, addListItem, approveWithdraw, rejectWithdraw, refreshWithdrawals, refreshing: () => refreshingNow, can, canEdit, toExpense, toVendorMove, toAccountMove, toSettlement, toColumns, KINDS };
+    add, update, remove, sales, salesFailed, salesOrders, salesOrdersFailed, refreshSales, statement, ledgerOf, loadLedger, dropLedger, lists, addListItem, approveWithdraw, rejectWithdraw, refreshWithdrawals, refreshing: () => refreshingNow, can, canEdit, toExpense, toVendorMove, toAccountMove, toSettlement, toColumns, KINDS };
 })();

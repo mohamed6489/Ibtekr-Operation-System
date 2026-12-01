@@ -109,7 +109,15 @@
   const cache = new Map(); let gSrc = null; let gAt = 0; const TTL = 60000;
   const src = () => { const D = w.IBAgentDetails; if (!D || !D.gather) return {}; if (!gSrc || Date.now() - gAt > 1500) { gSrc = D.gather(); gAt = Date.now(); } return gSrc; };
   const hosts = new Map(); let redrawT = null;
-  const redrawAll = () => { clearTimeout(redrawT); redrawT = setTimeout(() => { hosts.forEach((hst, key) => { if (hst.root && hst.root.isConnected && typeof hst.redraw === 'function') { try { hst.redraw(); } catch (e) { /* the page is gone */ } } else if (!hst.root || !hst.root.isConnected) hosts.delete(key); }); }, 40); };
+  // the pages on the screen draw again (a page that is not shown draws itself when it opens — and the reports page drawn behind another
+  // one says «ib:reports-data» each time, which would call it again and again); `only` = the hosts holding such a thing
+  const shownHost = (hst) => !!(hst.root && hst.root.isConnected && hst.root.offsetParent !== null);
+  const redrawSome = (only) => { clearTimeout(redrawT); redrawT = setTimeout(() => { hosts.forEach((hst, key) => {
+    if (!hst.root || !hst.root.isConnected) { hosts.delete(key); return; }
+    if (!shownHost(hst) || typeof hst.redraw !== 'function' || (only && !hst.root.querySelector(only))) return;
+    try { hst.redraw(); } catch (e) { /* the page is gone */ } }); }, 40); };
+  const redrawAll = () => redrawSome('');
+  const redrawTabs = () => redrawSome('[data-rep^="tab:"]'); // a reports tab's rows landed: the pages showing one of its blocks
   function dataFor(def, range) {
     const A = w.IBAgentReady; const D = w.IBAgentDetails; const P0 = RA().partsOf(def.spec);
     const needs = !!(A && A.needsOf && P0.some((p) => p.states.some((st) => A.needsOf({ element: p.element, type: p.type, state: st }).length)));
@@ -241,7 +249,7 @@
       if (!hst.root || !hst.root.isConnected) { hosts.delete(key); return; }
       if (hst.at >= at || hst.root.offsetParent === null || !hst.root.querySelector('[data-rep]:not([hidden])')) return; // drawn since, not on the screen, or no report in it
       try { hst.redraw(); } catch (e) { /* the page is gone */ } }); }, 600); };
-  try { if (w.document && w.document.addEventListener) { w.document.addEventListener('ib:reports', redrawAll); w.document.addEventListener('ib:reports-data', redrawAll); DATA_EVENTS.forEach((ev) => w.document.addEventListener(ev, onData)); } } catch (e) { /* no document (a test) */ }
+  try { if (w.document && w.document.addEventListener) { w.document.addEventListener('ib:reports', redrawAll); w.document.addEventListener('ib:reports-data', redrawTabs); DATA_EVENTS.forEach((ev) => w.document.addEventListener(ev, onData)); } } catch (e) { /* no document (a test) */ }
 
   // ---- «+ تقرير مخصص» / «تعديل تقرير»: from the form, or from the words («من المساعد»)
   // «الأوردرات الرئيسية — متأخر» (the element and its state: two said «متأخر وقابل للتأخير», more «متأخر و2 غيره»; a second element

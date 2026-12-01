@@ -9,8 +9,9 @@ import { handler } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
 const U = { admin: '00000000-0000-4000-8000-0000000051d1', pub: '00000000-0000-4000-8000-0000000051d2', view: '00000000-0000-4000-8000-0000000051d3', none: '00000000-0000-4000-8000-0000000051d4' };
-const MEMBERS: Record<string, { uid: string; admin?: boolean; view?: string; publish?: string; create?: string }> = {
+const MEMBERS: Record<string, { uid: string; admin?: boolean; view?: string; publish?: string; create?: string; agent?: boolean }> = {
   'jwt-admin': { uid: U.admin, admin: true }, 'jwt-pub': { uid: U.pub, view: 'F', publish: 'F', create: 'F' }, 'jwt-view': { uid: U.view, view: 'F', publish: 'N' }, 'jwt-none': { uid: U.none, view: 'N', publish: 'N' },
+  'jwt-noagent': { uid: '00000000-0000-4000-8000-0000000051d5', view: 'F', publish: 'N', agent: false }, // sees the page, does not work with the media buyer (0185)
 };
 const META_ENV = { ...ENV, META_APP_ID: '1234567890', META_APP_SECRET: 'app-secret-0123456789abcdef' };
 const PAGE = { id: '111', name: 'Ibtekr Club', token: 'EAAB'.repeat(12), ig: { id: '777', username: 'ibtekr.club' } };
@@ -56,7 +57,7 @@ function setup({ posts = [], routes = {}, auto = true, linked = true, storage, e
   const settings = (auto == null ? [] : [{ section: 'marketing', data: { autopublish: auto, ...(trends ? { trends } : {}) } }]).concat(ai ? [{ section: 'ai', data: ai }] : []);
   const db = fakeDb({ mkt_posts: posts, settings, mkt_trends: trendRows, ...tables }, { rpc, storage: files });
   ref.db = db;
-  const userDb = (jwt: string) => { const m = MEMBERS[jwt]; return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'marketing.view' ? m.view ?? 'N' : key === 'marketing.publish' ? m.publish ?? 'N' : key === 'marketing.create' ? m.create ?? 'N' : 'N'), is_admin: () => !!m.admin } : {} }); };
+  const userDb = (jwt: string) => { const m = MEMBERS[jwt]; return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'marketing.view' ? m.view ?? 'N' : key === 'marketing.publish' ? m.publish ?? 'N' : key === 'marketing.create' ? m.create ?? 'N' : 'N'), is_admin: () => !!m.admin, ai_agent_can: () => m.agent ?? (!!m.admin || m.view === 'F') } : {} }); };
   const g = fakeGraph(routes);
   const deps = { env, db, now: () => NOW, userDb, userId: async (jwt: string) => MEMBERS[jwt]?.uid ?? null, fetch: g.fetch, sleep: async () => {} };
   return { deps, db, graph: g };
@@ -453,4 +454,93 @@ Deno.test('stats (the meeting of 23 Nov phase 8, 0156): a platform post\'s pictu
   assertFalse(cdn.includes('https://scontent-fra5-1.cdninstagram.com/dead.jpg'));
   // kept once: the next run fetches no picture again
   cdn.length = 0; await cron(deps, 'stats'); assertEquals(cdn, []);
+});
+
+// ---------------------------------------------------------------- the competitors' ads (2026-12-01-rival-ads.md)
+
+const AD = (id: string, o: Record<string, unknown> = {}) => ({ ad_archive_id: id, details_link: 'https://evil.example/x', is_active: true, start_date: '2026-10-24', publisher_platforms: ['facebook', 'instagram'],
+  page_id: '104212345678901', page_name: 'Homzmart', display_format: 'image', title: 'كنبة مودرن', body: 'خصم 20% على الكنب', link: 'https://homzmart.com/sofa', call_to_action: 'Shop now',
+  images: [{ resized_image: 'https://scontent.xx.fbcdn.net/v/a_600.jpg?oe=1' }], ...o });
+const RIVALS = [{ id: 1, name: 'Homzmart', page_id: '104212345678901', keyword: null, archived_at: null, created_at: '2026-10-01T00:00:00Z' },
+  { id: 2, name: 'Decobate', page_id: null, keyword: null, archived_at: null, created_at: '2026-10-02T00:00:00Z' },
+  { id: 3, name: 'Old One', page_id: null, keyword: null, archived_at: '2026-10-10T00:00:00Z', created_at: '2026-10-03T00:00:00Z' }];
+const ADS_ROUTES: Record<string, Route> = { 'GET /search.json': (c) => (c.query.engine !== 'meta_ad_library' ? { status: 400, body: { error: 'wrong engine' } }
+  : c.query.page_id === '104212345678901' ? { body: { search_information: { total_results: 17 }, ads: [AD('1702938977100376'), AD('1702938977100377', { start_date: '2026-09-01', title: 'قديم' }), AD('1702938977100378', { start_date: '2026-10-25', display_format: 'video', images: [], videos: [{ video_preview_image: 'https://scontent.xx.fbcdn.net/v/p.jpg' }] })] } }
+  : c.query.q === 'Decobate' ? { body: { ads: [AD('500500500', { page_name: 'Decobate - ديكوبيت', page_id: '555666777', start_date: '2026-10-23' }), AD('600600600', { page_name: 'Some Reseller', page_id: '111222333' })] } }
+  : { body: { error: "Meta Ad Library hasn't returned any results for this query." } }) };
+
+Deno.test('rival_ads: marketing.view and the media buyer\'s access; a search a competitor (the page\'s number, else his name kept to his page), the ads kept by their number, the window\'s ads back with each competitor\'s count; no key in a row or a log', async () => {
+  const { deps, db, graph } = setup({ routes: ADS_ROUTES, env: FREE_ENV, tables: { mkt_competitors: RIVALS, mkt_rival_ads: [], sync_state: [] } });
+  assertEquals((await call(deps, { action: 'rival_ads' }, 'jwt-none')).res.status, 401, 'marketing.view = N');
+  assertEquals((await call(deps, { action: 'rival_ads' }, 'jwt-noagent')).res.status, 401, 'the page alone is not the assistant (0185)');
+  assertEquals((await call(deps, { action: 'rival_ads', days: 99 }, 'jwt-view')).res.status, 400);
+  assertEquals(graph.calls.length, 0, 'nothing asked before the request is right');
+  const r = await call(deps, { action: 'rival_ads' }, 'jwt-view');
+  assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const asked = graph.calls.filter((c) => c.host === 'serpapi.com');
+  assertEquals(asked.map((c) => [c.query.engine, c.query.country, c.query.active_status, c.query.sort_by, c.query.page_id ?? null, c.query.q ?? null]),
+    [['meta_ad_library', 'EG', 'active', 'most_recent', null, 'Decobate'], ['meta_ad_library', 'EG', 'active', 'most_recent', '104212345678901', null]], 'the listed competitors only — the archived one is not asked');
+  assertEquals(asked.every((c) => c.query.api_key === SERP_KEY), true);
+  assertEquals([r.body.result, r.body.state, r.body.days], ['ok', 'ok', 3]);
+  // the window (3 days back from 25 Oct): two of Homzmart's three, Decobate's own one — the reseller's ad is no one's
+  assertEquals(r.body.rows.map((x: any) => x.ad_id).sort(), ['1702938977100376', '1702938977100378', '500500500']);
+  assertEquals(r.body.groups.map((g: any) => [g.name, g.fresh, g.total, g.state, g.hint ?? null]).sort(), [['Decobate', 1, null, 'ok', null], ['Homzmart', 2, 17, 'ok', null]]);
+  const row = r.body.rows.find((x: any) => x.ad_id === '1702938977100378');
+  assertEquals([row.video, row.thumb, row.url, row.page_name], [true, 'https://scontent.xx.fbcdn.net/v/p.jpg', 'https://www.facebook.com/ads/library/?id=1702938977100378', 'Homzmart']);
+  assert(/لقيت 3 إعلان جديد للمنافسين آخر 3 أيام/.test(r.body.text), r.body.text); assert(/• Homzmart: 2 جديد · 17 شغّال دلوقتي/.test(r.body.text));
+  // kept: every ad read (the old one too), by its number; the page's number learned for the one asked by name; the day's count
+  assertEquals(db.rows('mkt_rival_ads').map((x: any) => [x.ad_id, x.competitor_id, x.seen_at]).sort(), [['1702938977100376', 1, NOW], ['1702938977100377', 1, NOW], ['1702938977100378', 1, NOW], ['500500500', 2, NOW]]);
+  const st = db.row('sync_state', 'rival_ads', 'key').value;
+  assertEquals([st.pages, st.totals, st.use, Object.keys(st.last).sort()], [{ '2': '555666777' }, { '1': 17 }, { day: '2026-10-25', n: 2 }, ['1', '2']]);
+  const log = db.rows('activity_log').filter((x: any) => x.action === 'mkt.rivals.ads').at(-1);
+  assertEquals(log.new_value, { days: 3, rivals: 2, searched: 2, found: 3, state: 'ok' });
+  assertFalse(JSON.stringify([db.rows('mkt_rival_ads'), db.rows('sync_state'), db.rows('activity_log'), r.body]).includes(SERP_KEY), 'the key is in no row, no log and no answer');
+  // asked again: answered from the table (no search), a wider window brings the old ad; one competitor by the member's words
+  const again = await call(deps, { action: 'rival_ads', days: 30, q: 'homzmart' }, 'jwt-view');
+  assertEquals(graph.calls.filter((c) => c.host === 'serpapi.com').length, 2, 'read lately = no second search');
+  assertEquals([again.body.groups.map((g: any) => [g.name, g.state, g.fresh]), again.body.rows.length], [[['Homzmart', 'cached', 2]], 2]);
+  assertEquals((await call(deps, { action: 'rival_ads', days: 30, id: 1 }, 'jwt-view')).body.rows.length, 2, '2026-09-01 is outside 30 days of 25 Oct');
+  assertEquals((await call(deps, { action: 'rival_ads', q: 'ikea' }, 'jwt-view')).body.state, 'no_match');
+  // 13 hours on: the stored read is old — asked again by the learned page number, the same ads updated in place (no second row)
+  deps.now = () => '2026-10-26T01:30:00.000Z';
+  const later = await call(deps, { action: 'rival_ads', id: 2 }, 'jwt-view');
+  assertEquals(graph.calls.filter((c) => c.host === 'serpapi.com').at(-1)!.query.page_id, '555666777');
+  assertEquals([later.body.groups[0].state, db.rows('mkt_rival_ads').length], ['ok', 4]);
+});
+
+Deno.test('rival_ads: no key = «not_linked»; no competitor = «none»; the day\'s cap = «waiting» for the rest (the one read longest ago goes first); a refused key is said and not counted; nothing found is no failure', async () => {
+  const none = setup({ routes: ADS_ROUTES, env: FREE_ENV, tables: { mkt_competitors: [], mkt_rival_ads: [], sync_state: [] } });
+  const n = await call(none.deps, { action: 'rival_ads' }, 'jwt-view');
+  assertEquals([n.body.state, n.body.rows, none.graph.calls.length], ['none', [], 0]); assert(/لسه مفيش منافسين/.test(n.body.text));
+  const off = setup({ routes: ADS_ROUTES, env: META_ENV, tables: { mkt_competitors: RIVALS, mkt_rival_ads: [], sync_state: [] } });
+  const o = await call(off.deps, { action: 'rival_ads' }, 'jwt-view');
+  assertEquals([o.body.state, o.body.groups.map((g: any) => g.state), off.graph.calls.length], ['not_linked', ['not_linked', 'not_linked'], 0]); assert(/SerpApi مش مربوط لسه/.test(o.body.text));
+  // the day's cap: five searches already spent, two competitors stale — the one never read is asked, the other waits for tomorrow
+  const capped = setup({ routes: ADS_ROUTES, env: FREE_ENV, tables: { mkt_competitors: RIVALS, mkt_rival_ads: [], sync_state: [{ key: 'rival_ads', value: { last: { '1': '2026-10-20T00:00:00Z' }, use: { day: '2026-10-25', n: 5 } } }] } });
+  const c = await call(capped.deps, { action: 'rival_ads' }, 'jwt-view');
+  assertEquals(c.body.groups.map((g: any) => [g.name, g.state]), [['Decobate', 'ok'], ['Homzmart', 'waiting']]);
+  assertEquals([capped.graph.calls.filter((x) => x.host === 'serpapi.com').length, capped.db.row('sync_state', 'rival_ads', 'key').value.use.n], [1, 6]);
+  assert(/Homzmart: الباقة خلصت النهارده/.test(c.body.text), c.body.text);
+  const full = await call(capped.deps, { action: 'rival_ads', id: 1 }, 'jwt-view');
+  assertEquals([full.body.state, capped.graph.calls.filter((x) => x.host === 'serpapi.com').length], ['quota', 1], 'the cap holds whatever the members ask');
+  // a new day: the count starts again
+  capped.deps.now = () => '2026-10-26T09:00:00.000Z';
+  assertEquals((await call(capped.deps, { action: 'rival_ads', id: 1 }, 'jwt-view')).body.groups[0].state, 'ok');
+  // a refused key: said for every competitor asked, nothing kept and nothing counted in the day's cap (fixed = asked again at once)
+  const bad = setup({ routes: { 'GET /search.json': { status: 401, body: { error: 'Invalid API key.' } } }, env: FREE_ENV, tables: { mkt_competitors: RIVALS, mkt_rival_ads: [], sync_state: [] } });
+  const b = await call(bad.deps, { action: 'rival_ads' }, 'jwt-view');
+  assertEquals([b.body.state, b.body.groups.map((g: any) => g.state), bad.graph.calls.length], ['unauthorized', ['unauthorized', 'unauthorized'], 2]); assert(/مفتاح SerpApi مرفوض/.test(b.body.text));
+  const bst = bad.db.row('sync_state', 'rival_ads', 'key').value;
+  assertEquals([bst.use.n, bst.last, bad.db.rows('mkt_rival_ads').length], [0, {}, 0]);
+  // the library has nothing for him: read, zero — no failure
+  const empty = setup({ routes: { 'GET /search.json': { body: { error: "Meta Ad Library hasn't returned any results for this query." } } }, env: FREE_ENV, tables: { mkt_competitors: RIVALS.slice(0, 1), mkt_rival_ads: [], sync_state: [] } });
+  const e = await call(empty.deps, { action: 'rival_ads' }, 'jwt-view');
+  assertEquals([e.body.state, e.body.groups.map((g: any) => [g.state, g.total, g.fresh, g.hint ?? null]), e.body.rows], ['ok', [['ok', 0, 0, null]], []]); assert(/مفيش إعلانات جديدة للمنافسين/.test(e.body.text));
+  // read by his name and only another advertiser's ads came back: none is kept as his, the word's count is not his, and the answer
+  // says his page's number is what makes the read exact
+  const lost = setup({ routes: { 'GET /search.json': { body: { search_information: { total_results: 900 }, ads: [AD('700700700', { page_name: 'Some Reseller', page_id: '111222333' })] } } }, env: FREE_ENV,
+    tables: { mkt_competitors: RIVALS.slice(1, 2), mkt_rival_ads: [], sync_state: [] } });
+  const l = await call(lost.deps, { action: 'rival_ads' }, 'jwt-view');
+  assertEquals([l.body.groups.map((g: any) => [g.name, g.state, g.total, g.fresh, g.hint]), lost.db.rows('mkt_rival_ads').length, lost.db.row('sync_state', 'rival_ads', 'key').value.pages], [[['Decobate', 'ok', null, 0, 'page']], 0, {}]);
+  assert(/Decobate: مالقيتش إعلانات باسم صفحته/.test(l.body.text), l.body.text);
 });

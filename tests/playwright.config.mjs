@@ -1,3 +1,4 @@
+import './e2e/clock.mjs'; // the e2e clock moved off a month's first and last days, in every worker before any spec (e2e/clock.mjs)
 import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 const baseURL = 'http://localhost:4173';

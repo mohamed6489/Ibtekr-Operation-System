@@ -1,7 +1,8 @@
 -- RLS / rule tests for 0192_price_scans (docs/superpowers/plans/2026-12-01-price-scan.md — «أسعار المنافسين» بجوجل لينس): a product's
 -- competitors' prices are the server's row — read with products.view, never written by a member; one row a product (read again = the
 -- row replaced); it goes with its product; the table is the products section's in the wipe, and the 48-hour clean-up takes a read
--- older than 60 days. Depends on 0001 … 0192.
+-- older than 60 days. The day's cap of SerpApi searches is claimed in one statement (serp_use_claim / serp_use_refund — the server's
+-- only): never over the cap, a new day from 0, the unused ones back. Depends on 0001 … 0192.
 -- One transaction rolled back; prints NOTICE 'rls_price_scans: ok' only if every case passed. Live-safe.
 
 begin;
@@ -55,6 +56,8 @@ do $$ begin
   begin update public.price_scans set our_price = 1 where true; raise exception 'case a member edits no read failed'; exception when insufficient_privilege then null; end;
   begin delete from public.price_scans where true; raise exception 'case a member deletes no read failed'; exception when insufficient_privilege then null; end;
   begin perform public.data_cleanup('{}', '{}', '{}'); raise exception 'case a member cleans nothing failed'; exception when insufficient_privilege then null; end;
+  begin perform public.serp_use_claim('price_scan', '2026-12-01', 1, 10); raise exception 'case a member claims no search failed'; exception when insufficient_privilege then null; end;
+  begin perform public.serp_use_refund('price_scan', '2026-12-01', 1); raise exception 'case a member gives no search back failed'; exception when insufficient_privilege then null; end;
 end $$;
 
 -- ================================================================ the admin: reads, and writes nothing either (the server's rows)
@@ -62,6 +65,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 do $$ begin
   if (select count(*) from public.price_scans where product_id in (-19201, -19202, -19203)) <> 3 then raise exception 'case the admin reads the prices failed'; end if;
   begin update public.price_scans set our_price = 1 where true; raise exception 'case the admin edits no read failed'; exception when insufficient_privilege then null; end;
+  begin perform public.serp_use_claim('rival_ads', '2026-12-01', 1, 6); raise exception 'case the admin claims no search either failed'; exception when insufficient_privilege then null; end;
 end $$;
 
 -- ================================================================ no products.view (the orders alone): nothing
@@ -99,6 +103,42 @@ begin
   delete from public.products where id = -19201;
   if exists (select 1 from public.price_scans where product_id = -19201) then raise exception 'case a product''s read goes with it failed'; end if;
   if not exists (select 1 from public.price_scans where product_id = -19203) then raise exception 'case the other product''s read stays failed'; end if;
+end $$;
+
+-- the day's cap: claimed in one statement — never over it, a new day from 0, the unused ones back, each feature its own count
+do $$
+declare g integer;
+begin
+  delete from public.sync_state where key in ('price_scan_use', 'rival_ads_use');
+  if public.serp_use_claim('price_scan', '2026-12-01', 4, 10) <> 4 then raise exception 'case a first claim is given whole failed'; end if;
+  if (select value from public.sync_state where key = 'price_scan_use') <> '{"day": "2026-12-01", "n": 4}'::jsonb then raise exception 'case the count is the row''s own value failed'; end if;
+  if public.serp_use_claim('price_scan', '2026-12-01', 10, 10) <> 6 then raise exception 'case a claim is cut to what the day has left failed'; end if;
+  if public.serp_use_claim('price_scan', '2026-12-01', 3, 10) <> 0 then raise exception 'case a spent day gives nothing failed'; end if;
+  if public.serp_use_claim('price_scan', '2026-12-01', 0, 10) <> 0 then raise exception 'case asking for none gives none failed'; end if;
+  if (select (value ->> 'n')::int from public.sync_state where key = 'price_scan_use') <> 10 then raise exception 'case the count never passes the cap failed'; end if;
+  -- the other feature has its own count
+  if public.serp_use_claim('rival_ads', '2026-12-01', 6, 6) <> 6 then raise exception 'case each feature has its own count failed'; end if;
+  -- the unused ones back (a search that failed), never under 0, the same day only
+  if public.serp_use_refund('price_scan', '2026-12-01', 3) <> 7 then raise exception 'case the unused searches go back failed'; end if;
+  if public.serp_use_claim('price_scan', '2026-12-01', 5, 10) <> 3 then raise exception 'case what went back can be claimed again failed'; end if;
+  g := public.serp_use_refund('price_scan', '2026-11-30', 5);
+  if g <> 0 or (select (value ->> 'n')::int from public.sync_state where key = 'price_scan_use') <> 10 then raise exception 'case another day gives nothing back failed'; end if;
+  if public.serp_use_refund('rival_ads', '2026-12-01', 50) <> 0 then raise exception 'case the count never goes under 0 failed'; end if;
+  -- a new day starts from 0
+  g := public.serp_use_claim('price_scan', '2026-12-02', 2, 10); -- its own statement: the row is read after it
+  if g <> 2 or (select value from public.sync_state where key = 'price_scan_use') <> '{"day": "2026-12-02", "n": 2}'::jsonb then raise exception 'case a new day starts from 0 failed'; end if;
+  -- a row someone left in another shape is no count (0), and what is asked is checked
+  update public.sync_state set value = '{"use": {"n": 99}}'::jsonb where key = 'price_scan_use';
+  if public.serp_use_claim('price_scan', '2026-12-02', 1, 10) <> 1 then raise exception 'case a row of another shape counts as 0 failed'; end if;
+  begin perform public.serp_use_claim('orders', '2026-12-02', 1, 10); raise exception 'case an unknown feature is refused failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.serp_use_claim('price_scan', 'today', 1, 10); raise exception 'case the day is a date failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.serp_use_claim('price_scan', '2026-12-02', -1, 10); raise exception 'case a negative claim is refused failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.serp_use_refund('price_scan', '2026-12-02', -1); raise exception 'case a negative refund is refused failed'; exception when invalid_parameter_value then null; end;
+  -- the two are the server's only, with their search path set (the Security Advisor's rules)
+  if exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('serp_use_claim', 'serp_use_refund')
+             and (not p.prosecdef or p.proconfig is null or not exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%'))) then raise exception 'case the claim functions are definer with a search path failed'; end if;
+  if has_function_privilege('authenticated', 'public.serp_use_claim(text, text, integer, integer)', 'execute') or has_function_privilege('anon', 'public.serp_use_refund(text, text, integer)', 'execute') then
+    raise exception 'case no member holds the claim failed'; end if;
 end $$;
 
 reset role;

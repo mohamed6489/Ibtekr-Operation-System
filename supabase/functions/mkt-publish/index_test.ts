@@ -44,6 +44,7 @@ function setup({ posts = [], routes = {}, auto = true, linked = true, storage, e
   const nowMs = Date.parse(NOW);
   const busy = (r: any) => r.claimed_at && nowMs - Date.parse(r.claimed_at) < 300_000;
   const page = linked === 'no_ig' ? { ...PAGE, ig: null } : PAGE;
+  const serp = new Map<string, { day: string; n: number }>(); // the day's SerpApi count as the database holds it between two awaits
   const rpc = {
     cs_secret_get: ({ p_name }: any) => (p_name === 'meta_pages' && linked ? JSON.stringify({ page }) : null),
     sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok',
@@ -53,6 +54,19 @@ function setup({ posts = [], routes = {}, auto = true, linked = true, storage, e
         : all.filter((r: any) => r.src === 'system' && r.status === 'مجدول' && r.how === 'publish' && r.day <= '2026-10-25' && !busy(r)).slice(0, p_limit);
       for (const r of pick) await ref.db.from('mkt_posts').update({ claimed_at: NOW, attempts: (r.attempts ?? 0) + 1, ...(p_id ? { how: 'publish', status: 'مجدول', error: null, work: r.status === 'فشل' ? null : r.work } : {}) }).eq('id', r.id);
       return pick.map((r: any) => ref.db.row('mkt_posts', r.id));
+    },
+    serp_use_claim: async ({ p_feature, p_day, p_want, p_max }: any) => {
+      const key = p_feature + '_use'; const row = ref.db.row('sync_state', key, 'key'); const held = serp.get(key);
+      const n = held && held.day === p_day ? held.n : row && row.value?.day === p_day ? Number(row.value.n) || 0 : 0;
+      const g = Math.max(0, Math.min(p_want, p_max - n)); serp.set(key, { day: p_day, n: n + g });
+      await ref.db.from('sync_state').upsert({ key, value: { day: p_day, n: n + g }, updated_at: NOW }, { onConflict: 'key' });
+      return g;
+    },
+    serp_use_refund: async ({ p_feature, p_day, p_n }: any) => {
+      const key = p_feature + '_use'; const held = serp.get(key); if (!held || held.day !== p_day) return 0;
+      held.n = Math.max(0, held.n - p_n);
+      await ref.db.from('sync_state').upsert({ key, value: { day: p_day, n: held.n }, updated_at: NOW }, { onConflict: 'key' });
+      return held.n;
     },
     mkt_stats_put: async ({ p_rows }: any) => { for (const x of p_rows) await ref.db.from('mkt_posts').update({ views: x.views, reach: x.reach, likes: x.likes, comments: x.comments, shares: x.shares, saves: x.saves, eng: x.eng, stats_at: NOW }).eq('id', x.id); return p_rows.length; },
   };
@@ -495,7 +509,7 @@ Deno.test('rival_ads: marketing.view and the media buyer\'s access; a search a c
   // kept: every ad read (the old one too), by its number; the page's number learned for the one asked by name; the day's count
   assertEquals(db.rows('mkt_rival_ads').map((x: any) => [x.ad_id, x.competitor_id, x.seen_at]).sort(), [['1702938977100376', 1, NOW], ['1702938977100377', 1, NOW], ['1702938977100378', 1, NOW], ['500500500', 2, NOW]]);
   const st = db.row('sync_state', 'rival_ads', 'key').value;
-  assertEquals([st.pages, st.totals, st.use, Object.keys(st.last).sort()], [{ '2': '555666777' }, { '1': 17 }, { day: '2026-10-25', n: 2 }, ['1', '2']]);
+  assertEquals([st.pages, st.totals, st.use ?? null, Object.keys(st.last).sort(), db.row('sync_state', 'rival_ads_use', 'key').value], [{ '2': '555666777' }, { '1': 17 }, null, ['1', '2'], { day: '2026-10-25', n: 2 }], 'the day\'s count is its own row (0192), never written back with the rest');
   const log = db.rows('activity_log').filter((x: any) => x.action === 'mkt.rivals.ads').at(-1);
   assertEquals(log.new_value, { days: 3, rivals: 2, searched: 2, found: 3, state: 'ok' });
   assertFalse(JSON.stringify([db.rows('mkt_rival_ads'), db.rows('sync_state'), db.rows('activity_log'), r.body]).includes(SERP_KEY), 'the key is in no row, no log and no answer');
@@ -520,10 +534,10 @@ Deno.test('rival_ads: no key = «not_linked»; no competitor = «none»; the day
   const o = await call(off.deps, { action: 'rival_ads' }, 'jwt-view');
   assertEquals([o.body.state, o.body.groups.map((g: any) => g.state), off.graph.calls.length], ['not_linked', ['not_linked', 'not_linked'], 0]); assert(/SerpApi مش مربوط لسه/.test(o.body.text));
   // the day's cap: five searches already spent, two competitors stale — the one never read is asked, the other waits for tomorrow
-  const capped = setup({ routes: ADS_ROUTES, env: FREE_ENV, tables: { mkt_competitors: RIVALS, mkt_rival_ads: [], sync_state: [{ key: 'rival_ads', value: { last: { '1': '2026-10-20T00:00:00Z' }, use: { day: '2026-10-25', n: 5 } } }] } });
+  const capped = setup({ routes: ADS_ROUTES, env: FREE_ENV, tables: { mkt_competitors: RIVALS, mkt_rival_ads: [], sync_state: [{ key: 'rival_ads', value: { last: { '1': '2026-10-20T00:00:00Z' } } }, { key: 'rival_ads_use', value: { day: '2026-10-25', n: 5 } }] } });
   const c = await call(capped.deps, { action: 'rival_ads' }, 'jwt-view');
   assertEquals(c.body.groups.map((g: any) => [g.name, g.state]), [['Decobate', 'ok'], ['Homzmart', 'waiting']]);
-  assertEquals([capped.graph.calls.filter((x) => x.host === 'serpapi.com').length, capped.db.row('sync_state', 'rival_ads', 'key').value.use.n], [1, 6]);
+  assertEquals([capped.graph.calls.filter((x) => x.host === 'serpapi.com').length, capped.db.row('sync_state', 'rival_ads_use', 'key').value.n], [1, 6]);
   assert(/Homzmart: الباقة خلصت النهارده/.test(c.body.text), c.body.text);
   const full = await call(capped.deps, { action: 'rival_ads', id: 1 }, 'jwt-view');
   assertEquals([full.body.state, capped.graph.calls.filter((x) => x.host === 'serpapi.com').length], ['quota', 1], 'the cap holds whatever the members ask');
@@ -535,7 +549,7 @@ Deno.test('rival_ads: no key = «not_linked»; no competitor = «none»; the day
   const b = await call(bad.deps, { action: 'rival_ads' }, 'jwt-view');
   assertEquals([b.body.state, b.body.groups.map((g: any) => g.state), bad.graph.calls.length], ['unauthorized', ['unauthorized', 'unauthorized'], 2]); assert(/مفتاح SerpApi مرفوض/.test(b.body.text));
   const bst = bad.db.row('sync_state', 'rival_ads', 'key').value;
-  assertEquals([bst.use.n, bst.last, bad.db.rows('mkt_rival_ads').length], [0, {}, 0]);
+  assertEquals([bad.db.row('sync_state', 'rival_ads_use', 'key').value.n, bst.last, bad.db.rows('mkt_rival_ads').length], [0, {}, 0], 'the two claimed searches went back');
   // the library has nothing for him: read, zero — no failure
   const empty = setup({ routes: { 'GET /search.json': { body: { error: "Meta Ad Library hasn't returned any results for this query." } } }, env: FREE_ENV, tables: { mkt_competitors: RIVALS.slice(0, 1), mkt_rival_ads: [], sync_state: [] } });
   const e = await call(empty.deps, { action: 'rival_ads' }, 'jwt-view');
@@ -592,7 +606,7 @@ Deno.test('price_scan: products.view and the ops assistant\'s access; each produ
   assert(/Glass Vase \(IBT-GLS-1000\) — سعرنا 800 ج\.م: مالقيتش منافسين بسعر/.test(r.body.text)); assert(/باقي 210 بحث في باقة SerpApi/.test(r.body.text));
   // kept: a row a product read (the one with nothing found too — it is not asked again tomorrow), our price then; the day's count
   assertEquals(db.rows('price_scans').map((x: any) => [x.product_id, x.sku, x.our_price, x.matches.length, x.scanned_at]).sort(), [[501, 'IBT-MAC-0999', 1500, 3, NOW], [502, 'IBT-GLS-1000', 800, 0, NOW]]);
-  assertEquals(db.row('sync_state', 'price_scan', 'key').value, { use: { day: '2026-10-25', n: 2 } });
+  assertEquals(db.row('sync_state', 'price_scan_use', 'key').value, { day: '2026-10-25', n: 2 });
   const log = db.rows('activity_log').filter((x: any) => x.action === 'product.prices.scan').at(-1);
   assertEquals(log.new_value, { asked: 6, searched: 2, cached: 0, found: 3, state: 'ok' });
   assertFalse(JSON.stringify([db.rows('price_scans'), db.rows('sync_state'), db.rows('activity_log'), r.body]).includes(SERP_KEY), 'the key is in no row, no log and no answer');
@@ -601,7 +615,7 @@ Deno.test('price_scan: products.view and the ops assistant\'s access; each produ
   const again = await call(deps, { action: 'price_scan', ids: [501] }, 'jwt-ops');
   assertEquals([graph.calls.length - before, again.body.items[0].state, again.body.items[0].matches.length, again.body.items[0].stats, again.body.left], [0, 'cached', 3, { n: 2, min: 900, max: 1250, avg: 1075 }, null]);
   const fresh = await call(deps, { action: 'price_scan', ids: [501], fresh: true }, 'jwt-ops');
-  assertEquals([fresh.body.items[0].state, db.rows('price_scans').length, db.row('sync_state', 'price_scan', 'key').value.use.n], ['ok', 2, 3]);
+  assertEquals([fresh.body.items[0].state, db.rows('price_scans').length, db.row('sync_state', 'price_scan_use', 'key').value.n], ['ok', 2, 3]);
   // 8 days on: the stored read is old — asked again
   deps.now = () => '2026-11-02T12:00:00.000Z';
   assertEquals((await call(deps, { action: 'price_scan', ids: [501] }, 'jwt-admin')).body.items[0].state, 'ok', 'the admin too');
@@ -615,15 +629,15 @@ Deno.test('price_scan: an uploaded photo goes to SerpApi\'s Image API and is nev
   assertEquals([sent.host, sent.body.api_key, sent.body.image.type, sent.body.image.name], ['serpapi.com', SERP_KEY, 'image/png', 'photo.png']);
   assertEquals(up.graph.calls.at(-1)!.query.image_id, 'xokJFnic22FmYZ6SbJZm');
   assertEquals(u.body.items.map((x: any) => [x.id, x.name, x.uploaded, x.state, x.price, x.matches.map((m: any) => m.price)]), [[null, 'كنبة العميل', true, 'ok', null, [400]]]);
-  assertEquals([up.db.rows('price_scans').length, up.db.row('sync_state', 'price_scan', 'key').value.use.n], [0, 1], 'a photo has no row, and is a search of the day');
+  assertEquals([up.db.rows('price_scans').length, up.db.row('sync_state', 'price_scan_use', 'key').value.n], [0, 1], 'a photo has no row, and is a search of the day');
   // no key: said, nothing asked
   const off = setup({ routes: LENS_ROUTES(), env: { ...META_ENV, WOO_URL: 'https://ibtekr.club' }, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
   const o = await call(off.deps, { action: 'price_scan', ids: [501, 502] }, 'jwt-ops');
   assertEquals([o.body.state, o.body.items.map((x: any) => x.state), off.graph.calls.length], ['not_linked', ['not_linked', 'not_linked'], 0]); assert(/SerpApi مش مربوط لسه/.test(o.body.text));
   // the day's cap: nine searches already spent — one product is asked, the other waits for tomorrow
-  const capped = setup({ routes: LENS_ROUTES(), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [{ key: 'price_scan', value: { use: { day: '2026-10-25', n: 9 } } }] } });
+  const capped = setup({ routes: LENS_ROUTES(), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [{ key: 'price_scan_use', value: { day: '2026-10-25', n: 9 } }] } });
   const c = await call(capped.deps, { action: 'price_scan', ids: [501, 502] }, 'jwt-ops');
-  assertEquals([c.body.items.map((x: any) => x.state), capped.db.row('sync_state', 'price_scan', 'key').value.use.n], [['ok', 'waiting'], 10]); assert(/Glass Vase.*حد النهارده خلص/.test(c.body.text), c.body.text);
+  assertEquals([c.body.items.map((x: any) => x.state), capped.db.row('sync_state', 'price_scan_use', 'key').value.n], [['ok', 'waiting'], 10]); assert(/Glass Vase.*حد النهارده خلص/.test(c.body.text), c.body.text);
   assertEquals((await call(capped.deps, { action: 'price_scan', ids: [502] }, 'jwt-ops')).body.state, 'waiting', 'the cap holds whatever the members ask');
   // the plan has one search left this month: one product is asked, the other says the plan is spent
   const low = setup({ routes: LENS_ROUTES(1), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
@@ -640,5 +654,28 @@ Deno.test('price_scan: an uploaded photo goes to SerpApi\'s Image API and is nev
   // a photo SerpApi does not take
   const odd = setup({ routes: { ...LENS_ROUTES(), 'POST /image': { body: { error: 'Invalid image format. Supported format: jpg, jpeg, png, webp' } } }, env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
   const d = await call(odd.deps, { action: 'price_scan', image: { data: PNG1 } }, 'jwt-ops');
-  assertEquals([d.body.state, d.body.items[0].state, odd.db.rows('sync_state').length ? odd.db.row('sync_state', 'price_scan', 'key').value.use.n : 0], ['image', 'image', 0]);
+  assertEquals([d.body.state, d.body.items[0].state, odd.db.row('sync_state', 'price_scan_use', 'key').value.n], ['image', 'image', 0]);
+});
+
+Deno.test('the day\'s cap of SerpApi searches is claimed, not read and written back (0192): two requests at the same moment cannot both take the last search; a database without the claim = not_ready', async () => {
+  // one search left today (9 of 10): two members ask for a product each at the same moment — one is searched, the other waits
+  const p = setup({ routes: LENS_ROUTES(), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [{ key: 'price_scan_use', value: { day: '2026-10-25', n: 9 } }] } });
+  const [a, b] = await Promise.all([call(p.deps, { action: 'price_scan', ids: [501] }, 'jwt-ops'), call(p.deps, { action: 'price_scan', ids: [502] }, 'jwt-admin')]);
+  assertEquals([a.body.items[0].state, b.body.items[0].state].sort(), ['ok', 'waiting']);
+  assertEquals([p.graph.calls.filter((c) => c.path === '/search.json').length, p.db.row('sync_state', 'price_scan_use', 'key').value.n], [1, 10]);
+  // the same for the competitors' ads: one search left (5 of 6), two requests for a competitor each
+  const r = setup({ routes: ADS_ROUTES, env: FREE_ENV, tables: { mkt_competitors: RIVALS, mkt_rival_ads: [], sync_state: [{ key: 'rival_ads_use', value: { day: '2026-10-25', n: 5 } }] } });
+  const [x, y] = await Promise.all([call(r.deps, { action: 'rival_ads', id: 1 }, 'jwt-view'), call(r.deps, { action: 'rival_ads', id: 2 }, 'jwt-admin')]);
+  assertEquals([x.body.groups[0].state, y.body.groups[0].state].sort(), ['ok', 'waiting']);
+  assertEquals([r.graph.calls.filter((c) => c.host === 'serpapi.com').length, r.db.row('sync_state', 'rival_ads_use', 'key').value.n], [1, 6]);
+  // a search that failed gives its claim back: the day is not spent on a provider that is down
+  const down = setup({ routes: { ...LENS_ROUTES(), 'GET /search.json': { status: 503, body: null } }, env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
+  const d = await call(down.deps, { action: 'price_scan', ids: [501, 502] }, 'jwt-ops');
+  assertEquals([d.body.items.map((i: any) => i.state), down.db.row('sync_state', 'price_scan_use', 'key').value.n], [['provider', 'provider'], 0]);
+  // the claim itself missing (the migration not applied yet): nothing is searched
+  const old = setup({ routes: LENS_ROUTES(), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
+  const inner = old.deps.db.rpc.bind(old.deps.db);
+  old.deps.db.rpc = (name: string, args: unknown) => (name.startsWith('serp_use_') ? Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'no function' } }) : inner(name, args));
+  const o = await call(old.deps, { action: 'price_scan', ids: [501] }, 'jwt-ops');
+  assertEquals([o.res.status, o.body, old.graph.calls.filter((c) => c.path === '/search.json').length], [503, { error: 'not_ready' }, 0]);
 });

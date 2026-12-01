@@ -51,7 +51,7 @@
   const ELEMENTS = [
     // the meeting's text: «تقرير المهام هتبقي التقارير اليومية» — one summary a day of what is open for the recipient's role
     { id: 'daily', label: 'التقارير اليومية', perm: null, types: [
-      { id: 'summary', label: 'ملخص', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info' })] }] },
+      { id: 'summary', label: 'ملخص', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info', timed: true })] }] },
     { id: 'custody', label: 'عهدة التشغيل', perm: 'accounts.view', types: [
       { id: 'balance', label: 'الرصيد', states: [S('deposit', 'إيداع', { kind: 'event' }), S('withdraw', 'سحب', { kind: 'event' }), S('low', 'العهدة قربت تخلص', { kind: 'state', level: 'critical', param: { key: 'floor', label: 'أقل من (ج.م)', def: 200 } })] }] },
     { id: 'team', label: 'أعضاء الفريق', perm: 'hr.view', types: [
@@ -85,7 +85,7 @@
       { id: 'makers', label: 'حسابات المبتكرين', states: [S('deposit', 'إيداع', { kind: 'event' }), S('withdraw', 'سحب', { kind: 'event' }), S('close_due', 'قبل تقفيل الحسابات', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 2 } })] },
       { id: 'real', label: 'الحساب الفعلي', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب'), S('negative', 'حساب بالسالب', { kind: 'state', level: 'critical' })] },
       // the meeting's text: «الحركة المالية ملخص الاجراءات» — the day's deposits and withdrawals in one line
-      { id: 'summary', label: 'الحركة المالية', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info' })] }] },
+      { id: 'summary', label: 'الحركة المالية', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info', timed: true })] }] },
     // Safwat 29 Nov (his second drawing — decision 1): «النوع» (a new request of each kind) and «تحديث» in his order; the rules saved
     // on the first one (`type` · each kind › new / late) moved to these ids in 0179
     { id: 'tickets', label: 'طلبات الفريق', perm: 'tickets.view', types: [
@@ -108,7 +108,7 @@
       // their daily summary, what is late, their own rules — reaches the members who see that assistant
       // the bell's redesign decision 4: each built-in assistant its own type — its team's daily summary (ref «team:»), the work late at
       // its team (« late:» / «cs-late:»), and its own rules («rule:»); «باقي المساعدين» = the assistants the admin added
-      ...AGENTS.map(([id, label]) => ({ id, label, kind: 'event', states: [S('summary', 'ملخص الفريق اليومي', { level: 'info' }), S('late', 'الشغل المتأخر عند الفريق', { level: 'important' }), S('rules', 'قواعد المساعد', { level: 'important' })] })),
+      ...AGENTS.map(([id, label]) => ({ id, label, kind: 'event', states: [S('summary', 'ملخص الفريق اليومي', { level: 'info', timed: true }), S('late', 'الشغل المتأخر عند الفريق', { level: 'important' }), S('rules', 'قواعد المساعد', { level: 'important' })] })),
       { id: 'any', label: 'باقي المساعدين', kind: 'event', states: [S('notes', 'تنبيهات المساعد')] }] },
     { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', types: [
       { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('confirmed', 'أوردرات مؤكدة جديدة', { kind: 'event' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
@@ -134,6 +134,18 @@
       { id: 'space', label: 'المساحة', kind: 'state', states: [S('full', 'التخزين امتلأ', { level: 'critical', param: { key: 'pct', label: 'لما توصل كام %', def: 80 } })] }] },
   ];
   const REPEATS = [['once', 'غير متكرر'], ['24h', 'كل 24 ساعة'], ['48h', 'كل 48 ساعة'], ['weekly', 'أسبوعيًا'], ['monthly', 'شهريًا'], ['days', 'أيام محددة من الشهر']];
+  // the send time (Safwat 1 Dec [#13, #14] — docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 3): `instant` = «لحظي» — the alert is
+  // written on the engine's first tick after the thing happens, at any hour; else «في ميعاد» — `at` 'HH:MM' (typed as the hour 1–12, the
+  // minute 00–59 and ص / م). A report with a fixed time (a rule in «تقرير» mode, a summary of the day — the states flagged `timed`) has
+  // no «لحظي». The repeat: one of REPEATS, or «كل N دقيقة» as '<N>m' — never under REPEAT_MIN minutes (the list has no such choice yet;
+  // the rule is the validation's and the engine's all the same).
+  const REPEAT_MIN = 15; const REPEAT_MAX = 43200; // minutes: a quarter of an hour … 30 days
+  const REPEAT_MINUTES = { '24h': 1440, '48h': 2880, weekly: 10080, monthly: 43200, days: 1440 };
+  const EVERY_M = /^([1-9]\d{0,4})m$/;
+  // a repeat's gap in minutes: null = «غير متكرر», NaN = no repeat at all
+  function repeatMinutes(repeat) { const r = String(repeat == null ? '' : repeat); if (r === 'once') return null; if (REPEAT_MINUTES[r]) return REPEAT_MINUTES[r]; const m = EVERY_M.exec(r); return m ? Number(m[1]) : NaN; }
+  const repeatLabel = (repeat) => { const hit = REPEATS.find(([k]) => k === repeat); if (hit) return hit[1]; const m = EVERY_M.exec(String(repeat == null ? '' : repeat)); return m ? 'كل ' + m[1] + ' دقيقة' : ''; };
+  const TIME_HINT = 'اكتب الميعاد صح: الساعة من 1 لـ 12 والدقيقة من 00 لـ 59 وبعدها ص أو م — زي 9:05 ص';
   const SHOWS = [['fixed', 'مدة محددة'], ['until_state', 'حتى تغيير الوضع'], ['until_read', 'حتى التحوّل لمقروء']];
   const SHOW_HOURS = { fixed: [12, 24, 48, 72, 168], until_state: [0, 4, 6], until_read: [2, 4, 6] };
   const CHANNELS = [['bell', 'الجرس'], ['email', 'إيميل'], ['whatsapp', 'واتساب']];
@@ -167,8 +179,11 @@
     if (!r || typeof r !== 'object') return 'تنبيه مش مظبوط';
     const name = String(r.name == null ? '' : r.name).trim(); if (!name) return 'اكتب اسم التنبيه'; if (name.length > 80 || /[<>]/.test(name)) return 'اسم التنبيه لحد 80 حرف من غير < >';
     if (!el(r.element)) return 'اختار العنصر'; if (!typeOf(r.element, r.type)) return 'اختار نوع التنبيه'; if (!stateOf(r.element, r.type, r.state, lists)) return 'اختار الوضع';
-    if (!HHMM.test(String(r.at || ''))) return 'اختار الوقت';
-    if (!REPEATS.some(([k]) => k === r.repeat)) return 'اختار التكرار';
+    if (r.instant === true && fixedTime(r)) return 'التقرير ده بميعاد ثابت — اختار «في ميعاد» واكتب الساعة';
+    if (r.instant !== true && !HHMM.test(String(r.at || ''))) return TIME_HINT;
+    const gap = repeatMinutes(r.repeat); if (Number.isNaN(gap)) return 'اختار التكرار';
+    if (gap != null && gap < REPEAT_MIN) return 'أقل تكرار مسموح ' + REPEAT_MIN + ' دقيقة';
+    if (gap != null && gap > REPEAT_MAX) return 'أكبر تكرار مسموح 30 يوم';
     if (r.repeat === 'days' && !(Array.isArray(r.days) && r.days.length && r.days.every((d) => Number.isInteger(d) && d >= 1 && d <= 31))) return 'اختار أيام الشهر';
     if (!SHOWS.some(([k]) => k === r.show)) return 'اختار مدة الظهور'; if (!SHOW_HOURS[r.show].includes(Number(r.hours))) return 'اختار المدة';
     if (!Array.isArray(r.roles) || !r.roles.length) return 'اختار المستلم (دور واحد على الأقل)';
@@ -186,6 +201,12 @@
     const cs = Array.isArray(rule.conds) ? rule.conds : [];
     return [Object.assign({}, rule, { part: 0 })].concat(cs.map((c, i) => Object.assign({}, rule, { element: c.element, type: c.type, state: c.state, sub: c.sub == null ? null : c.sub, param: c.param == null ? null : c.param, part: i + 1 })));
   }
+  // a report with a fixed time: «تقرير» mode, or a part whose state is a summary of the day (`timed`) — «في ميعاد» only, never «لحظي»
+  function fixedTime(rule) {
+    if (!rule) return false; if (rule.mode === 'report') return true;
+    return partsOf(rule).some((p) => { const t = typeOf(p.element, p.type); const st = t ? t.states.find((x) => x.id === p.state) : null; return !!(st && st.timed); });
+  }
+  const isInstant = (rule) => !!rule && rule.instant === true && !fixedTime(rule);
   // a part's name in a report's table: «العنصر › الوضع»
   function partLabel(part, lists) { const e = el(part.element); const s = stateOf(part.element, part.type, part.state, lists); return (e ? e.label : part.element) + ' › ' + (s ? s.label : part.state); }
   // the message: the template's {الاسم} / {الرقم} / {الوضع} / {التفاصيل} filled, else the rule's name and the entity's line; an order's
@@ -298,9 +319,13 @@
     return { title: String(rule && rule.name ? rule.name : '').slice(0, 120) + (v['الرقم'] ? ' — ' + v['الرقم'] : ''), body: body.replace(/[<>]/g, '').slice(0, 300) };
   }
   // is a rule due now (Cairo's day / minute): its time passed today and the repeat's gap since its last run
+  // («لحظي»: every tick — on its days for «أيام محددة من الشهر» —, each thing's own renewal is the engine's by gapPassed)
   function due(rule, now, last) {
-    if (!rule || !HHMM.test(String(rule.at || ''))) return false;
-    const day = now.day; const min = now.min; const atMin = Number(rule.at.slice(0, 2)) * 60 + Number(rule.at.slice(3));
+    if (!rule) return false;
+    const day = now.day; const min = now.min;
+    if (isInstant(rule)) return rule.repeat !== 'days' || (rule.days || []).includes(Number(day.slice(8, 10)));
+    if (!HHMM.test(String(rule.at || ''))) return false;
+    const atMin = Number(rule.at.slice(0, 2)) * 60 + Number(rule.at.slice(3));
     if (min < atMin) return false;
     const lastDay = last ? String(last).slice(0, 10) : null;
     const dd = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000);
@@ -311,8 +336,18 @@
       case 'weekly': return !lastDay || dd(day, lastDay) >= 7;
       case 'monthly': return !lastDay || lastDay.slice(0, 7) !== day.slice(0, 7);
       case 'days': return (rule.days || []).includes(Number(day.slice(8, 10))) && lastDay !== day;
-      default: return false;
+      default: { // «كل N دقيقة» ('<N>m'): from its time each day, N minutes after its last run (a minute's slack for the tick)
+        const n = repeatMinutes(rule.repeat); if (!(n >= REPEAT_MIN)) return false; if (!last) return true;
+        const then = Date.parse(String(last)); return now.ms != null && Number.isFinite(then) ? now.ms - then >= n * 60000 - 60000 : lastDay !== day; }
     }
+  }
+  // «لحظي» on a state: has the repeat's gap passed since this thing's last alert (`lastAt`)? now = { day, min, ms } — «غير متكرر»
+  // never (one alert a thing); «أيام محددة من الشهر» on one of its days when the last alert is not today's
+  function gapPassed(rule, lastAt, now) {
+    const n = repeatMinutes(rule && rule.repeat); if (n == null || Number.isNaN(n)) return false;
+    const ms = now && now.ms != null ? Number(now.ms) : NaN; const then = Date.parse(String(lastAt == null ? '' : lastAt)); if (!Number.isFinite(ms) || !Number.isFinite(then)) return false;
+    if (rule.repeat === 'days') return (rule.days || []).includes(Number(String(now.day).slice(8, 10))) && ms - then >= (Number(now.min) + 1) * 60000;
+    return ms - then >= n * 60000 - 60000;
   }
   // the alerts written straight by a database function (an overtime to decide, a request decided, a note from the manager, a
   // permission changed …) carry no rule: the bell puts each under the first sub-section that has a rule of the element its kind
@@ -330,10 +365,13 @@
   // a «state» / «due» one by due() — its time and its repeat's gap
   function runs(rule, now, last) {
     if (kindOf(rule) !== 'event') return due(rule, now, last);
-    if (!rule || !HHMM.test(String(rule.at || ''))) return false;
+    if (!rule) return false;
+    const onDay = rule.repeat !== 'days' || (rule.days || []).includes(Number(now.day.slice(8, 10)));
+    if (isInstant(rule)) return onDay; // «لحظي»: every tick, at any hour
+    if (!HHMM.test(String(rule.at || ''))) return false;
     const atMin = Number(rule.at.slice(0, 2)) * 60 + Number(rule.at.slice(3));
     if (now.min < atMin) return false;
-    return rule.repeat !== 'days' || (rule.days || []).includes(Number(now.day.slice(8, 10)));
+    return onDay;
   }
   // a rule's level: its state's own, else «important» for a state / a due date and «info» for an event (a `dyn` state: by its type)
   function levelOf(rule) {
@@ -353,7 +391,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -5,7 +5,7 @@
 // old ones by the rule's «تفاصيل الظهور». The bell draws the sections from notif_sections. The channels: a rule that names e-mail /
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
-import { catalogue as CAT, hidePlan, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import { catalogue as CAT, hidePlan, nowOf, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { delayRules, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
 
@@ -696,10 +696,13 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 
 // ---------------------------------------------------------------- the tick of the rules
 
-export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean } } = {}): Promise<Json> {
+// opts.quiet (Safwat 1 Dec [#13]): the quiet hours — the bell's rows are written, no e-mail / WhatsApp goes out (`held` counts what
+// waited); opts.heldSince: the first tick after them sends what was written since with its own
+export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level').limit(500); // 0165: the level the admin picked
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant').limit(500); // 0194: «لحظي»
+  if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level').limit(500); // before 0194; 0165: the level the admin picked
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds').limit(500); // before 0165
   if (rl.error) rl = await db.from('notif_rules').select(COLS).limit(500); // before 0162 (one element, «فردي»)
   if (rl.error) return { skipped: 'no_rules' }; // before 0157
@@ -715,7 +718,7 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   for (const rule of rules) {
     try {
       const mine = shown.filter((a) => a.rule_id === rule.id);
-      const due = runsNow(rule, ctx.cairo);
+      const due = runsNow(rule, ctx.cairo, ctx.nowMs);
       const since = rule.last_run ?? new Date(Math.max(Date.parse(rule.updated_at ?? ctx.now), ctx.nowMs - 20 * 60_000)).toISOString();
       const parts: Json[] = CAT.partsOf(rule); // the rule's own element + its extra ones (0162 — Safwat 24 Nov)
       const lineOf = (p: Json) => (p.element === 'daily' ? (e: Ent, m: Json) => dailyLine(e, m, w) : undefined);
@@ -734,8 +737,8 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
         const raw = due || needState ? await entities(db, w, ctx, p, since) : null;
         const ents = raw ? raw.map((e) => (p.part ? { ...e, id: partKey(p.part, e.id) } : e)) : null;
         if (due && ents) {
-          const existing = rows(await db.from('alerts').select('id, entity_id, user_id, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000));
-          const plan = writePlan({ rule: p, ents, existing, members: w.members, roles: w.roles, now: ctx.now, lineFor: lineOf(p) });
+          const existing = rows(await db.from('alerts').select('id, entity_id, user_id, at, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000));
+          const plan = writePlan({ rule: p, ents, existing, members: w.members, roles: w.roles, now: ctx.now, lineFor: lineOf(p), clock: nowOf(ctx.cairo, ctx.nowMs) });
           inserts.push(...plan.inserts); retired.push(...plan.retire); sum.replaced += plan.retire.length;
         }
         const inState = kind === 'state' && ents ? new Set(ents.map((e) => e.id)) : null;
@@ -749,12 +752,21 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   hides.push(...orphans.map((a) => ({ id: a.id, hide_at: ctx.now })));
   hides.push(...retired.map((id) => ({ id, hide_at: ctx.now })));
   sum.written = inserts.length; sum.hidden = hides.length;
-  // the outbound channels (e-mail / WhatsApp): the messages of this tick's new rows, sent by the caller (index.ts) — never stored
-  const outbound = outboundPlan({ rules, inserts, gates: opts.gates || {} });
-  if (opts.dry) return { ...sum, out: outbound.length, preview: inserts.slice(0, 50).map((a) => ({ title: a.title, to: a.user_id, rule: a.rule_id })) };
+  // the outbound channels (e-mail / WhatsApp): the messages of this tick's new rows, sent by the caller (index.ts) — never stored.
+  // In the quiet hours none goes out — the rows wait in the bell —, and the first tick after them sends the ones written since
+  // (still showing) in the same message per member and rule as its own
+  let waited: Json[] = [];
+  const outIds = rules.filter((r) => r.active !== false && (Array.isArray(r.channels) ? r.channels : []).some((c: string) => c === 'email' || c === 'whatsapp')).map((r) => r.id);
+  if (!opts.quiet && opts.heldSince && outIds.length) {
+    waited = rows(await db.from('alerts').select('rule_id, user_id, title, body, at, hide_at').in('rule_id', outIds).gte('at', opts.heldSince).order('at', { ascending: true }).limit(5000)) // this tick's own rows are not written yet
+      .filter((a) => !a.hide_at || String(a.hide_at) > ctx.now);
+  }
+  const planned = outboundPlan({ rules, inserts: waited.concat(inserts), gates: opts.gates || {} });
+  const outbound = opts.quiet ? [] : planned; const held = opts.quiet ? planned.length : 0;
+  if (opts.dry) return { ...sum, out: outbound.length, ...(held ? { held } : {}), preview: inserts.slice(0, 50).map((a) => ({ title: a.title, to: a.user_id, rule: a.rule_id })) };
   for (let i = 0; i < inserts.length; i += 500) { const { error } = await db.from('alerts').insert(inserts.slice(i, i + 500)); if (error) throw new Error('db alerts ' + (error.code ?? '')); }
   const byTime = new Map<string, number[]>(); for (const h of hides) { const l = byTime.get(h.hide_at) ?? []; l.push(h.id); byTime.set(h.hide_at, l); }
   for (const [at, list] of byTime) for (let i = 0; i < list.length; i += 500) await db.from('alerts').update({ hide_at: at }).in('id', list.slice(i, i + 500));
   if (ranIds.length) await db.from('notif_rules').update({ last_run: ctx.now }).in('id', ranIds);
-  return { ...sum, outbound };
+  return { ...sum, outbound, ...(held ? { held } : {}) };
 }

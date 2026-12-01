@@ -91,6 +91,15 @@
     const P = (S.notifPrefs[m.id] = S.notifPrefs[m.id] || { mute: [], ch: 'زي إعدادات الشركة', quiet: 'زي إعدادات الشركة', digestAt: '' });
     const save = (msg) => { K.logEvent('profile.alerts', m.name + ': ' + msg); K.toast('اتحفظ'); rerender(); document.dispatchEvent(new Event('ib:notify')); };
     const sel = (id, label, val, opts, on, help) => h('div', null, U.Select({ id, label, options: opts.map((x) => ({ value: x, label: x })), value: val, onChange: (v) => { on(v); save(label + ' = ' + v); } }), help ? h('div', { class: 't-small help' }, help) : null);
+    // «ميعاد ملخصي اليومي» on the send time's one component (Safwat 1 Dec [#13] — the dec1 plan's phase 3, IBSendTime): «زي ميعاد الدور» or
+    // «في ميعاد» with the hour and the minute typed and ص / م picked — a summary has no «لحظي»; kept as it always was («9:00 ص»)
+    const DG_HELP = 'الملخص اليومي لدور «' + m.role + '» من الإعدادات › تقارير المهام';
+    const digestAt = () => { const T = window.IBSendTime;
+      if (!T) return sel('np-dg', 'ميعاد ملخصي اليومي', P.digestAt || 'زي ميعاد الدور', ['زي ميعاد الدور'].concat(O.NOTIF_TIMES), (v) => { P.digestAt = v === 'زي ميعاد الدور' ? '' : v; }, DG_HELP);
+      const own = !!P.digestAt; let at = T.fromAr(P.digestAt) || '09:00';
+      return h('div', null, T.field({ id: 'np-dg', label: 'ميعاد ملخصي اليومي', value: { instant: !own, at }, draft: (st.dgDraft = st.dgDraft || {}), instant: { label: 'زي ميعاد الدور' }, helpNow: DG_HELP,
+        onChange: (v) => { const was = P.digestAt; if (v.instant) P.digestAt = ''; else if (v.at) { at = v.at; P.digestAt = T.toAr(v.at); } else return; // a time half typed waits
+          if (P.digestAt === was) return; K.logEvent('profile.alerts', m.name + ': ميعاد ملخصي اليومي = ' + (P.digestAt || 'زي ميعاد الدور')); document.dispatchEvent(new Event('ib:notify')); } })); };
     // decision 26 (the owner, 10 Nov — «عايز تنبيهات اللي هي إشعارات وتبقى متقسمة تابات حسب النوع»; the mute table removed): my notifications
     // themselves — the bell's sections (IBNotifRoles.viewSections: the server's alerts + each type) as tabs, each item opens its place
     const secs = (m.id === K.ME && NRV.viewSections ? NRV.viewSections(true) : []).filter((x) => x && x.tabs && x.tabs.length);
@@ -109,7 +118,7 @@
       list], null, { sub: 'نفس الجرس — اضغط على أي تنبيه يفتح مكانه' }),
       K.Section('طريقة الإرسال ليّا', [K.two(sel('np-ch', 'القنوات', P.ch, ['زي إعدادات الشركة', 'داخل السيستم بس', 'داخل السيستم + واتساب', 'داخل السيستم + إيميل', 'داخل السيستم + واتساب + إيميل'], (v) => { P.ch = v; }, 'داخل السيستم دايمًا شغال · واتساب/إيميل بس لو التنبيه نفسه مسموح له بيهم'),
         sel('np-q', 'ساعات الهدوء بتاعتي', P.quiet, ['زي إعدادات الشركة', 'من 10:00 م إلى 8:00 ص', 'من 11:00 م إلى 9:00 ص', 'من 12:00 ص إلى 10:00 ص', 'مفيش'], (v) => { P.quiet = v; }, 'التنبيهات العاجلة (تصعيد / عاجل) بتوصل حتى في الهدوء')),
-        sel('np-dg', 'ميعاد ملخصي اليومي', P.digestAt || 'زي ميعاد الدور', ['زي ميعاد الدور'].concat(O.NOTIF_TIMES), (v) => { P.digestAt = v === 'زي ميعاد الدور' ? '' : v; }, 'الملخص اليومي لدور «' + m.role + '» من الإعدادات › تقارير المهام')], null, { sub: 'في حدود اللي الأدمن سامح بيه' })];
+        digestAt()], null, { sub: 'في حدود اللي الأدمن سامح بيه' })];
   }
 
   // ---------- نظرة عامة: simple summary ----------

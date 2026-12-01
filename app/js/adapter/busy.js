@@ -36,7 +36,7 @@
     'cs-whatsapp': { send: 'بنبعت الرسالة على واتساب…', campaign_test: 'بنبعت رسالة التجربة…', sync: 'بنزامن واتساب…', connect_start: 'بنربط واتساب…',
       connect_callback: 'بنربط واتساب…', disconnect: 'بنفصل واتساب…' },
     'cs-wa': { wa_logout: 'بنفصل واتساب…' },
-    'mkt-publish': { publish_now: 'بننشر البوست…', delete: 'بنمسح البوست من المنصة…', autopublish: 'بنحفظ مفتاح النشر التلقائي…', rival_ads: 'بنقرا إعلانات المنافسين…' },
+    'mkt-publish': { publish_now: 'بننشر البوست…', delete: 'بنمسح البوست من المنصة…', autopublish: 'بنحفظ مفتاح النشر التلقائي…', rival_ads: 'بنقرا إعلانات المنافسين…', price_scan: 'بندوّر على أسعار المنافسين…' },
     'mkt-ads': { sync: 'بنزامن أرقام الإعلانات…', decide: 'بننفّذ القرار…', live: 'بنحفظ مفتاح التنفيذ…', rules_set: 'بنحفظ القواعد…', link_set: 'بنربط حساب الإعلانات…',
       link_start: 'بنربط حساب الإعلانات…', link_callback: 'بنربط حساب الإعلانات…', link_pick: 'بنربط حساب الإعلانات…', unlink: 'بنفصل حساب الإعلانات…' },
     'settings-admin': { secret_set: 'بنحفظ المفتاح…', secret_test: 'بنجرّب المفتاح…', secret_unlink: 'بنشيل المفتاح…', woo_set: 'بنجرّب الموقع ونحفظه…', member_status: 'بنغيّر حالة العضو…' },

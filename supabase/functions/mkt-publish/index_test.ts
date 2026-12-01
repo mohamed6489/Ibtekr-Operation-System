@@ -9,9 +9,11 @@ import { handler } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
 const U = { admin: '00000000-0000-4000-8000-0000000051d1', pub: '00000000-0000-4000-8000-0000000051d2', view: '00000000-0000-4000-8000-0000000051d3', none: '00000000-0000-4000-8000-0000000051d4' };
-const MEMBERS: Record<string, { uid: string; admin?: boolean; view?: string; publish?: string; create?: string; agent?: boolean }> = {
+const MEMBERS: Record<string, { uid: string; admin?: boolean; view?: string; publish?: string; create?: string; agent?: boolean; products?: string; agents?: string[] }> = {
   'jwt-admin': { uid: U.admin, admin: true }, 'jwt-pub': { uid: U.pub, view: 'F', publish: 'F', create: 'F' }, 'jwt-view': { uid: U.view, view: 'F', publish: 'N' }, 'jwt-none': { uid: U.none, view: 'N', publish: 'N' },
   'jwt-noagent': { uid: '00000000-0000-4000-8000-0000000051d5', view: 'F', publish: 'N', agent: false }, // sees the page, does not work with the media buyer (0185)
+  'jwt-ops': { uid: '00000000-0000-4000-8000-0000000051d6', view: 'N', products: 'F', agents: ['stock'] }, // the products and the ops assistant, no marketing
+  'jwt-prod': { uid: '00000000-0000-4000-8000-0000000051d7', view: 'N', products: 'F', agents: [] }, // sees the products, does not work with the ops assistant
 };
 const META_ENV = { ...ENV, META_APP_ID: '1234567890', META_APP_SECRET: 'app-secret-0123456789abcdef' };
 const PAGE = { id: '111', name: 'Ibtekr Club', token: 'EAAB'.repeat(12), ig: { id: '777', username: 'ibtekr.club' } };
@@ -23,7 +25,8 @@ function fakeGraph(routes: Record<string, Route> = {}) {
   const fetch = async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     const h = new Headers(init.headers); const ct = h.get('content-type') ?? '';
-    const body = !init.body ? undefined : ct.includes('json') ? JSON.parse(String(init.body)) : Object.fromEntries(new URLSearchParams(String(init.body)));
+    const body = !init.body ? undefined : init.body instanceof FormData ? Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : { type: v.type, size: v.size, name: v.name }]))
+      : ct.includes('json') ? JSON.parse(String(init.body)) : Object.fromEntries(new URLSearchParams(String(init.body)));
     const call: GraphCall = { method: init.method ?? 'GET', path: url.pathname.replace(/^\/v21\.0\//, ''), query: Object.fromEntries(url.searchParams), auth: h.get('authorization'), body, host: url.host, key: h.get('x-goog-api-key') };
     calls.push(call);
     const r = routes[`${call.method} ${call.path}`]; const reply = typeof r === 'function' ? r(call) : r;
@@ -57,7 +60,8 @@ function setup({ posts = [], routes = {}, auto = true, linked = true, storage, e
   const settings = (auto == null ? [] : [{ section: 'marketing', data: { autopublish: auto, ...(trends ? { trends } : {}) } }]).concat(ai ? [{ section: 'ai', data: ai }] : []);
   const db = fakeDb({ mkt_posts: posts, settings, mkt_trends: trendRows, ...tables }, { rpc, storage: files });
   ref.db = db;
-  const userDb = (jwt: string) => { const m = MEMBERS[jwt]; return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'marketing.view' ? m.view ?? 'N' : key === 'marketing.publish' ? m.publish ?? 'N' : key === 'marketing.create' ? m.create ?? 'N' : 'N'), is_admin: () => !!m.admin, ai_agent_can: () => m.agent ?? (!!m.admin || m.view === 'F') } : {} }); };
+  const userDb = (jwt: string) => { const m = MEMBERS[jwt]; return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'marketing.view' ? m.view ?? 'N' : key === 'marketing.publish' ? m.publish ?? 'N' : key === 'marketing.create' ? m.create ?? 'N' : key === 'products.view' ? m.products ?? 'N' : 'N'), is_admin: () => !!m.admin,
+    ai_agent_can: ({ p_agent }: any) => (m.agents ? m.agents.includes(p_agent) : m.agent ?? (!!m.admin || m.view === 'F')) } : {} }); };
   const g = fakeGraph(routes);
   const deps = { env, db, now: () => NOW, userDb, userId: async (jwt: string) => MEMBERS[jwt]?.uid ?? null, fetch: g.fetch, sleep: async () => {} };
   return { deps, db, graph: g };
@@ -543,4 +547,98 @@ Deno.test('rival_ads: no key = «not_linked»; no competitor = «none»; the day
   const l = await call(lost.deps, { action: 'rival_ads' }, 'jwt-view');
   assertEquals([l.body.groups.map((g: any) => [g.name, g.state, g.total, g.fresh, g.hint]), lost.db.rows('mkt_rival_ads').length, lost.db.row('sync_state', 'rival_ads', 'key').value.pages], [[['Decobate', 'ok', null, 0, 'page']], 0, {}]);
   assert(/Decobate: مالقيتش إعلانات باسم صفحته/.test(l.body.text), l.body.text);
+});
+
+// ---------------------------------------------------------------- price_scan (2026-12-01-price-scan.md — the ops assistant's «أسعار المنافسين»)
+const SHOP_ENV = { ...FREE_ENV, WOO_URL: 'https://ibtekr.club' };
+const PRODUCTS = [{ id: 501, sku: 'IBT-MAC-0999', name: 'Macrame Wall Hanging', image_url: 'https://ibtekr.club/wp-content/uploads/2026/11/Macrame-IBT-MAC-0999-01.webp', price: 1500, trashed_at: null },
+  { id: 502, sku: 'IBT-GLS-1000', name: 'Glass Vase', image_url: 'https://ibtekr.club/wp-content/uploads/2026/11/Vase-01.webp', price: 800, trashed_at: null },
+  { id: 503, sku: 'IBT-OLD-1', name: 'No photo', image_url: null, price: 100, trashed_at: null },
+  { id: 504, sku: 'IBT-TR-1', name: 'Trashed', image_url: 'https://ibtekr.club/wp-content/uploads/t.webp', price: 100, trashed_at: '2026-10-01T00:00:00Z' },
+  { id: 505, sku: 'IBT-OFF-1', name: 'Photo elsewhere', image_url: 'https://cdn.evil.example/wp-content/uploads/x.webp', price: 100, trashed_at: null }];
+const TBN = 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQy7mF3nQQiZafFX38ND1jafGT';
+const VM = (link: string, value: number | null, cur = 'EGP', o: Record<string, unknown> = {}) => ({ position: 1, title: 'Macrame Hanging', link, source: new URL(link).hostname, ...(value == null ? {} : { price: { value: cur + ' ' + value, extracted_value: value, currency: cur } }), in_stock: true, thumbnail: TBN, ...o });
+const LENS_ROUTES = (left: number | null = 212): Record<string, Route> => ({
+  'GET /account.json': () => (left == null ? { status: 500, body: null } : { body: { total_searches_left: left, searches_per_month: 250 } }),
+  'GET /search.json': (c) => (c.query.engine !== 'google_lens' ? { status: 400, body: { error: 'wrong engine' } }
+    : c.query.url === PRODUCTS[0].image_url ? { body: { visual_matches: [VM('https://a.example.com/p1', 1250), VM('https://ibtekr.club/product/macrame', 1500), VM('https://b.example.com/p2', 900), VM('https://etsy.example.com/l/1', 34, '$'), VM('https://c.example.com/p3', null)] } }
+    : c.query.image_id === 'xokJFnic22FmYZ6SbJZm' ? { body: { visual_matches: [VM('https://a.example.com/p9', 400)] } }
+    : { body: { error: "Google Lens hasn't returned any results for this query." } }),
+  'POST /image': (c) => (c.body?.image?.type === 'image/png' ? { body: { message: 'Image uploaded successfully.', image_id: 'xokJFnic22FmYZ6SbJZm' } } : { body: { error: 'Invalid image format. Supported format: jpg, jpeg, png, webp' } }),
+});
+const PNG1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+Deno.test('price_scan: products.view and the ops assistant\'s access; each product\'s own photo asked of Lens (Egypt), the priced matches kept without ours, the pound\'s lowest / highest / average; no key in a row or a log', async () => {
+  const { deps, db, graph } = setup({ routes: LENS_ROUTES(), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
+  assertEquals((await call(deps, { action: 'price_scan', ids: [501] }, 'jwt-view')).res.status, 401, 'marketing alone is not the products');
+  assertEquals((await call(deps, { action: 'price_scan', ids: [501] }, 'jwt-prod')).res.status, 401, 'the page alone is not the assistant (0185)');
+  assertEquals((await call(deps, { action: 'price_scan' }, 'jwt-ops')).res.status, 400);
+  assertEquals((await call(deps, { action: 'price_scan', ids: [501], image: { data: PNG1 } }, 'jwt-ops')).res.status, 400);
+  assertEquals((await call(deps, { action: 'price_scan', image: { data: btoa('<svg xmlns="http://www.w3.org/2000/svg"/>') } }, 'jwt-ops')).body, { error: 'bad_request', field: 'image' });
+  assertEquals(graph.calls.length, 0, 'nothing asked before the request is right');
+  const r = await call(deps, { action: 'price_scan', ids: [501, 502, 503, 504, 505, 999] }, 'jwt-ops');
+  assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const asked = graph.calls.filter((c) => c.host === 'serpapi.com');
+  assertEquals(asked.map((c) => [c.method, c.path, c.query.engine ?? null, c.query.type ?? null, c.query.country ?? null, c.query.url ?? null]), [['GET', '/account.json', null, null, null, null],
+    ['GET', '/search.json', 'google_lens', 'visual_matches', 'eg', PRODUCTS[0].image_url], ['GET', '/search.json', 'google_lens', 'visual_matches', 'eg', PRODUCTS[1].image_url]], 'the site\'s own photos only — no photo, a trashed one and a photo off the site are not asked');
+  assertEquals(asked.every((c) => c.query.api_key === SERP_KEY), true);
+  assertEquals(r.body.items.map((x: any) => [x.id, x.state, x.matches.length]), [[501, 'ok', 3], [502, 'ok', 0], [503, 'no_image', 0], [504, 'missing', 0], [505, 'no_image', 0], [999, 'missing', 0]]);
+  const it = r.body.items[0];
+  assertEquals([it.sku, it.name, it.price, it.img, it.at], ['IBT-MAC-0999', 'Macrame Wall Hanging', 1500, PRODUCTS[0].image_url, NOW]);
+  assertEquals(it.matches.map((m: any) => [m.source, m.price, m.currency, m.stock, m.thumb]), [['b.example.com', 900, 'EGP', true, TBN], ['a.example.com', 1250, 'EGP', true, TBN], ['etsy.example.com', 34, 'USD', true, TBN]]);
+  assertEquals([it.stats, it.seen], [{ n: 2, min: 900, max: 1250, avg: 1075 }, { all: 5, own: 1, unpriced: 1 }]);
+  assertEquals([r.body.state, r.body.left], ['ok', 210]);
+  assert(/دوّرت على 2 منتجات بجوجل لينس/.test(r.body.text), r.body.text); assert(/سعرنا 1,500 ج\.م: 2 منافس بالجنيه — أقل 900 · أعلى 1,250 · متوسط 1,075 \(سعرنا أعلى من المتوسط بـ 40%\) · 1 بعملة تانية/.test(r.body.text));
+  assert(/Glass Vase \(IBT-GLS-1000\) — سعرنا 800 ج\.م: مالقيتش منافسين بسعر/.test(r.body.text)); assert(/باقي 210 بحث في باقة SerpApi/.test(r.body.text));
+  // kept: a row a product read (the one with nothing found too — it is not asked again tomorrow), our price then; the day's count
+  assertEquals(db.rows('price_scans').map((x: any) => [x.product_id, x.sku, x.our_price, x.matches.length, x.scanned_at]).sort(), [[501, 'IBT-MAC-0999', 1500, 3, NOW], [502, 'IBT-GLS-1000', 800, 0, NOW]]);
+  assertEquals(db.row('sync_state', 'price_scan', 'key').value, { use: { day: '2026-10-25', n: 2 } });
+  const log = db.rows('activity_log').filter((x: any) => x.action === 'product.prices.scan').at(-1);
+  assertEquals(log.new_value, { asked: 6, searched: 2, cached: 0, found: 3, state: 'ok' });
+  assertFalse(JSON.stringify([db.rows('price_scans'), db.rows('sync_state'), db.rows('activity_log'), r.body]).includes(SERP_KEY), 'the key is in no row, no log and no answer');
+  // asked again: answered from the table (no search, the plan not even asked); «دوّر تاني» searches again and replaces the row
+  const before = graph.calls.length;
+  const again = await call(deps, { action: 'price_scan', ids: [501] }, 'jwt-ops');
+  assertEquals([graph.calls.length - before, again.body.items[0].state, again.body.items[0].matches.length, again.body.items[0].stats, again.body.left], [0, 'cached', 3, { n: 2, min: 900, max: 1250, avg: 1075 }, null]);
+  const fresh = await call(deps, { action: 'price_scan', ids: [501], fresh: true }, 'jwt-ops');
+  assertEquals([fresh.body.items[0].state, db.rows('price_scans').length, db.row('sync_state', 'price_scan', 'key').value.use.n], ['ok', 2, 3]);
+  // 8 days on: the stored read is old — asked again
+  deps.now = () => '2026-11-02T12:00:00.000Z';
+  assertEquals((await call(deps, { action: 'price_scan', ids: [501] }, 'jwt-admin')).body.items[0].state, 'ok', 'the admin too');
+});
+
+Deno.test('price_scan: an uploaded photo goes to SerpApi\'s Image API and is never kept; no key = «not_linked»; the day\'s cap and the plan\'s rest hold; a refused key is said', async () => {
+  const up = setup({ routes: LENS_ROUTES(), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
+  const u = await call(up.deps, { action: 'price_scan', image: { data: PNG1, name: 'كنبة العميل' } }, 'jwt-ops');
+  assertEquals(u.res.status, 200, JSON.stringify(u.body));
+  const sent = up.graph.calls.find((c) => c.method === 'POST' && c.path === '/image')!;
+  assertEquals([sent.host, sent.body.api_key, sent.body.image.type, sent.body.image.name], ['serpapi.com', SERP_KEY, 'image/png', 'photo.png']);
+  assertEquals(up.graph.calls.at(-1)!.query.image_id, 'xokJFnic22FmYZ6SbJZm');
+  assertEquals(u.body.items.map((x: any) => [x.id, x.name, x.uploaded, x.state, x.price, x.matches.map((m: any) => m.price)]), [[null, 'كنبة العميل', true, 'ok', null, [400]]]);
+  assertEquals([up.db.rows('price_scans').length, up.db.row('sync_state', 'price_scan', 'key').value.use.n], [0, 1], 'a photo has no row, and is a search of the day');
+  // no key: said, nothing asked
+  const off = setup({ routes: LENS_ROUTES(), env: { ...META_ENV, WOO_URL: 'https://ibtekr.club' }, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
+  const o = await call(off.deps, { action: 'price_scan', ids: [501, 502] }, 'jwt-ops');
+  assertEquals([o.body.state, o.body.items.map((x: any) => x.state), off.graph.calls.length], ['not_linked', ['not_linked', 'not_linked'], 0]); assert(/SerpApi مش مربوط لسه/.test(o.body.text));
+  // the day's cap: nine searches already spent — one product is asked, the other waits for tomorrow
+  const capped = setup({ routes: LENS_ROUTES(), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [{ key: 'price_scan', value: { use: { day: '2026-10-25', n: 9 } } }] } });
+  const c = await call(capped.deps, { action: 'price_scan', ids: [501, 502] }, 'jwt-ops');
+  assertEquals([c.body.items.map((x: any) => x.state), capped.db.row('sync_state', 'price_scan', 'key').value.use.n], [['ok', 'waiting'], 10]); assert(/Glass Vase.*حد النهارده خلص/.test(c.body.text), c.body.text);
+  assertEquals((await call(capped.deps, { action: 'price_scan', ids: [502] }, 'jwt-ops')).body.state, 'waiting', 'the cap holds whatever the members ask');
+  // the plan has one search left this month: one product is asked, the other says the plan is spent
+  const low = setup({ routes: LENS_ROUTES(1), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
+  const l = await call(low.deps, { action: 'price_scan', ids: [501, 502] }, 'jwt-ops');
+  assertEquals([l.body.items.map((x: any) => x.state), l.body.left, low.graph.calls.filter((x) => x.path === '/search.json').length], [['ok', 'quota'], 0, 1]); assert(/باقة SerpApi خلصت الشهر ده/.test(l.body.text));
+  // the plan does not say what is left (its account API down): the day's cap alone holds
+  const blind = setup({ routes: LENS_ROUTES(null), env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
+  const b = await call(blind.deps, { action: 'price_scan', ids: [501] }, 'jwt-ops');
+  assertEquals([b.body.items[0].state, b.body.left], ['ok', null]);
+  // a refused key: said for every product, nothing searched and nothing counted
+  const bad = setup({ routes: { 'GET /account.json': { status: 401, body: { error: 'Invalid API key.' } } }, env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
+  const x = await call(bad.deps, { action: 'price_scan', ids: [501, 502] }, 'jwt-ops');
+  assertEquals([x.body.state, x.body.items.map((i: any) => i.state), bad.graph.calls.length, bad.db.rows('sync_state').length], ['unauthorized', ['unauthorized', 'unauthorized'], 1, 0]); assert(/مفتاح SerpApi مرفوض/.test(x.body.text));
+  // a photo SerpApi does not take
+  const odd = setup({ routes: { ...LENS_ROUTES(), 'POST /image': { body: { error: 'Invalid image format. Supported format: jpg, jpeg, png, webp' } } }, env: SHOP_ENV, tables: { products: PRODUCTS, price_scans: [], sync_state: [] } });
+  const d = await call(odd.deps, { action: 'price_scan', image: { data: PNG1 } }, 'jwt-ops');
+  assertEquals([d.body.state, d.body.items[0].state, odd.db.rows('sync_state').length ? odd.db.row('sync_state', 'price_scan', 'key').value.use.n : 0], ['image', 'image', 0]);
 });

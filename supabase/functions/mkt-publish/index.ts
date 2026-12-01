@@ -44,6 +44,8 @@ import { pin, postPath } from '../_shared/meta-pin.js';
 import { CACHE_HOURS, DAILY_HOUR, FREE_DAYS, GT_DAY_MAX, GT_MAX, YT_DAY_MAX, afterOf, answerText, bdRows, bdUrl, codeOf, competitorsOf, gtEmpty, gtRows, gtUrl, keywordsOf, mergeRows, parseFree, tagOf, ytIds, ytRows, ytSearchUrl, ytVideosUrl } from '../_shared/mkt-trends-free.js';
 import { sourcesOf } from '../_shared/agent-sources.js';
 import { ADS_CACHE_HOURS, ADS_DAY_MAX, ADS_SHOW_MAX, adRows, adsUrl, answerText as adsText, pageIdOf, parseAds, pickRivals, serpState, sinceDay } from '../_shared/mkt-rival-ads.js';
+import { SCAN_CACHE_DAYS, SCAN_DAY_MAX, SERP_IMAGE, accountLeft, accountUrl, answerText as scanText, imageBytes, imageIdOf, lensUrl, matchesOf, parseScan, photoOf, statsOf, storedMatches } from '../_shared/price-scan.js';
+import { imageHosts } from '../_shared/site-image.js';
 import { vaultEnv } from '../_shared/secrets.js';
 
 // deno-lint-ignore no-explicit-any
@@ -56,7 +58,7 @@ export type Deps = {
   fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>;
 };
 
-const ACTIONS = ['status', 'autopublish', 'publish_now', 'delete', 'due', 'stats', 'trends_ig', 'trends_free', 'trends_daily', 'rival_ads'];
+const ACTIONS = ['status', 'autopublish', 'publish_now', 'delete', 'due', 'stats', 'trends_ig', 'trends_free', 'trends_daily', 'rival_ads', 'price_scan'];
 const GRAPH_MS = 20_000;
 const SIGN_SECONDS = 900;
 const VIDEO_SIGN_SECONDS = 3600; // a reel's video (decision 63): Meta fetches it while it processes
@@ -107,7 +109,7 @@ const autopublishOf = async (deps: Deps) => (await settingsOf(deps)).autopublish
 
 // ---------------------------------------------------------------- the members
 
-type Who = { uid: string; admin: boolean; view: boolean; publish: boolean; create: boolean; agent: (id: string) => Promise<boolean> };
+type Who = { uid: string; admin: boolean; view: boolean; publish: boolean; create: boolean; agent: (id: string) => Promise<boolean>; perm: (key: string) => Promise<string> };
 async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!jwt || !deps.userDb || !deps.userId) return null;
@@ -119,7 +121,7 @@ async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   if (!uid) return null;
   // 0185 («صلاحية الطلبات الذكية»): an assistant's own tool works with who works with the assistant — asked with the member's own client
   const agent = async (id: string) => { const { data, error } = await member.rpc('ai_agent_can', { p_agent: id }); return !error && data === true; };
-  return { uid, admin, view: admin || (await perm('marketing.view')) !== 'N', publish: admin || (await perm('marketing.publish')) === 'F', create: admin || (await perm('marketing.create')) === 'F', agent };
+  return { uid, admin, view: admin || (await perm('marketing.view')) !== 'N', publish: admin || (await perm('marketing.publish')) === 'F', create: admin || (await perm('marketing.create')) === 'F', agent, perm };
 }
 async function logActivity(deps: Deps, who: Who, action: string, entityId: string, value: string | Json | null) {
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: who.uid, action, entity: 'mkt_post', entity_id: entityId, new_value: value }); } catch { /* the log never blocks the action */ }
@@ -548,6 +550,102 @@ async function rivalAds(deps: Deps, who: Who, args: Json): Promise<Response> {
   return await done(state, rows.slice(0, ADS_SHOW_MAX), groups, searched);
 }
 
+// price_scan (2026-12-01-price-scan.md — Safwat 28 Nov: «مساعد التشغيل عايزك تضيفله جوجل لينس … يجيب اسعار المنافسين … و يحطهم في شيت»):
+// the ops assistant's «أسعار المنافسين» — each product's photo asked of Google Lens through SerpApi (the visual matches, Egypt) and the
+// matches that show a price back as the competitors' prices. The site's products by their ids (the server reads the photo, the name and
+// our price — no address comes from the page) or one photo uploaded in the chat (never kept). products.view and the ops assistant's
+// access; a product read in the last SCAN_CACHE_DAYS days is answered from what is stored unless asked fresh; SCAN_DAY_MAX searches a
+// day, and never more than the plan has left (SerpApi's account API — free). The log carries the counts only.
+type ScanItem = { id: number | null; sku: string; name: string; img: string | null; price: number | null; state: string; at: string | null; matches: Json[]; stats: Json | null; seen: Json | null; uploaded?: boolean };
+async function serpUpload(deps: Deps, key: string, photo: { bytes: Uint8Array; type: string }): Promise<{ status: number; body: Json | null }> {
+  const f = deps.fetch ?? fetch; const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), GRAPH_MS);
+  try {
+    const form = new FormData(); form.append('api_key', key);
+    form.append('image', new Blob([photo.bytes as BlobPart], { type: photo.type }), 'photo.' + (photo.type === 'image/png' ? 'png' : photo.type === 'image/webp' ? 'webp' : 'jpg'));
+    const res = await f(SERP_IMAGE, { method: 'POST', headers: { accept: 'application/json' }, body: form, signal: ctl.signal, redirect: 'manual' });
+    let b: unknown = null; try { b = await res.json(); } catch { b = null; }
+    return { status: res.status, body: isObj(b) ? b : null };
+  } catch { return { status: 0, body: null }; } finally { clearTimeout(timer); }
+}
+async function priceScan(deps: Deps, who: Who, args: Json): Promise<Response> {
+  if (!(who.admin || (await who.perm('products.view')) !== 'N') || !(who.admin || await who.agent('stock'))) return json(401, { error: 'unauthorized' });
+  const p = parseScan(args); if ('error' in p) return json(400, p);
+  const req = p.req as { ids: number[]; image: { data: string; name: string } | null; fresh: boolean };
+  const photo = req.image ? imageBytes(req.image.data) : null;
+  if (req.image && !photo) return json(400, { error: 'bad_request', field: 'image' });
+  if ((await deps.db.from('price_scans').select('product_id').limit(1)).error) return json(503, { error: 'not_ready' }); // 0192
+  const env = await vaultEnv(deps.db, deps.env); const key = String(env.SERPAPI_API_KEY ?? '').trim(); const own = imageHosts(env);
+  const at = deps.now(); const nowMs = Date.parse(at); const day = cairoParts(nowMs).day;
+  const items: ScanItem[] = [];
+  const read = (x: ScanItem) => x.state === 'ok' || x.state === 'cached';
+  const done = async (left: number | null, searched: number) => {
+    const state = items.some(read) ? 'ok' : items[0]?.state ?? 'failed';
+    await logActivity(deps, who, 'product.prices.scan', 'prices', { asked: items.length, searched, cached: items.filter((x) => x.state === 'cached').length, found: items.reduce((a, x) => a + x.matches.length, 0), state });
+    return json(200, { result: 'ok', state, items, left, text: scanText(items, state, left) });
+  };
+  if (photo && req.image) items.push({ id: null, sku: '', name: req.image.name, img: null, price: null, state: 'todo', at: null, matches: [], stats: null, seen: null, uploaded: true });
+  else {
+    const { data: rows, error } = await deps.db.from('products').select('id, sku, name, image_url, price, trashed_at').in('id', req.ids);
+    if (error) throw new Error('db products ' + (error.code ?? ''));
+    const byId = new Map(((rows ?? []) as Json[]).map((r) => [Number(r.id), r]));
+    const { data: old } = await deps.db.from('price_scans').select('product_id, matches, seen, scanned_at').in('product_id', req.ids);
+    const kept = new Map(((old ?? []) as Json[]).map((r) => [Number(r.product_id), r]));
+    for (const id of req.ids) {
+      const r = byId.get(id);
+      if (!r || r.trashed_at) { items.push({ id, sku: '', name: '#' + id, img: null, price: null, state: 'missing', at: null, matches: [], stats: null, seen: null }); continue; }
+      // the product's own words as the table takes them: no < or >, and no half of an emoji left by the cut
+      const word = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n).replace(/[\ud800-\udbff]$/, '').trim();
+      const it: ScanItem = { id, sku: word(r.sku, 80), name: word(r.name, 300) || '#' + id, img: photoOf(r.image_url, own),
+        price: Number(r.price) > 0 ? Number(r.price) : null, state: 'todo', at: null, matches: [], stats: null, seen: null };
+      const c = kept.get(id);
+      if (c && !req.fresh && nowMs - Date.parse(String(c.scanned_at)) < SCAN_CACHE_DAYS * 86400_000) { const m = storedMatches(c.matches) as Json[]; Object.assign(it, { state: 'cached', at: String(c.scanned_at), matches: m, stats: statsOf(m), seen: isObj(c.seen) ? c.seen : null }); }
+      else if (!it.img) it.state = 'no_image';
+      items.push(it);
+    }
+  }
+  const todo = items.filter((x) => x.state === 'todo');
+  if (!todo.length) return await done(null, 0);
+  if (!key) { for (const x of todo) x.state = 'not_linked'; return await done(null, 0); }
+  // the day's cap, and what the plan has left (asked of SerpApi itself — free, not a search)
+  const { data: cst } = await deps.db.from('sync_state').select('value').eq('key', 'price_scan').maybeSingle();
+  const v: Json = isObj(cst) && isObj(cst.value) ? cst.value : {};
+  const use = { day, n: isObj(v.use) && v.use.day === day ? Number(v.use.n) || 0 : 0 };
+  const acc = await freeGet(deps, accountUrl(key), {});
+  if (acc.status === 401 || acc.status === 403) { for (const x of todo) x.state = 'unauthorized'; return await done(null, 0); }
+  let left = accountLeft(acc.status, acc.body);
+  const dayRoom = Math.max(0, SCAN_DAY_MAX - use.n); const room = left == null ? dayRoom : Math.min(dayRoom, left);
+  const plan = todo.slice(0, room);
+  for (const x of todo.slice(room)) x.state = left != null && left < dayRoom ? 'quota' : 'waiting';
+  // the searches go out together, each with its own time limit; an uploaded photo is given to SerpApi's Image API first (its id lives 10 minutes)
+  const answers = await Promise.all(plan.map(async (x) => {
+    if (x.uploaded && photo) {
+      const up = await serpUpload(deps, key, photo); const id = imageIdOf(up.status, up.body);
+      // the photo refused: the key or the plan as SerpApi says it, else the photo itself (its format or its size)
+      if (!id) { const w = serpState(up.status, up.body); return { status: 0, body: null as Json | null, bad: w === 'unauthorized' || w === 'quota' || w === 'provider' ? w : up.status === 0 ? 'failed' : 'image' }; }
+      return { ...(await freeGet(deps, lensUrl({ imageId: id }, key), {})), bad: '' };
+    }
+    return { ...(await freeGet(deps, lensUrl({ url: x.img }, key), {})), bad: '' };
+  }));
+  let searched = 0;
+  for (let i = 0; i < plan.length; i += 1) {
+    const x = plan[i]; const r = answers[i];
+    if (r.bad) { x.state = r.bad; continue; }
+    const why = serpState(r.status, r.body);
+    if (why && why !== 'empty') { x.state = why; continue; }
+    searched += 1;
+    const got = why === 'empty' ? { matches: [] as Json[], seen: { all: 0, own: 0, unpriced: 0 } } : matchesOf(r.body, own) as { matches: Json[]; seen: Json };
+    Object.assign(x, { state: 'ok', at, matches: got.matches, stats: statsOf(got.matches), seen: got.seen });
+    if (x.id != null) {
+      // kept for the next ask; a row the table refuses does not lose the answer (the search is already spent — it is only read again next time)
+      await deps.db.from('price_scans').upsert({ product_id: x.id, sku: x.sku || null, name: x.name, our_price: x.price, matches: got.matches, seen: got.seen, scanned_at: at }, { onConflict: 'product_id' });
+    }
+  }
+  use.n += searched; if (left != null) left = Math.max(0, left - searched);
+  await deps.db.from('sync_state').upsert({ key: 'price_scan', value: { use }, updated_at: at }, { onConflict: 'key' });
+  for (const x of items) if (x.state === 'todo') x.state = 'failed';
+  return await done(left, searched);
+}
+
 // trends_daily (the cron hourly, or the admin by hand): once a day from DAILY_HOUR Cairo time, on the admin's tags and the competitors
 async function trendsDaily(deps: Deps, byHand: Who | null): Promise<Response> {
   if ((await deps.db.from('mkt_trends').select('id, platform').limit(1)).error) return json(503, { error: 'not_ready' });
@@ -648,6 +746,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'trends_ig') return await trendsIg(deps, who);
     if (action === 'trends_free') return await trendsFree(deps, who, args);
     if (action === 'rival_ads') return await rivalAds(deps, who, args);
+    if (action === 'price_scan') return await priceScan(deps, who, args);
     if (!who.admin) return json(401, { error: 'unauthorized' }); // due / stats / trends_daily by hand: the admin
     return action === 'due' ? await due(deps) : action === 'stats' ? await stats(deps) : await trendsDaily(deps, who);
   } catch (e) {

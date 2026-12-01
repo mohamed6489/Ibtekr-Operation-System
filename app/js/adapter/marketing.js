@@ -930,6 +930,36 @@
       state: typeof (g && g.state) === 'string' && /^[a-z_]{1,20}$/.test(g.state) ? g.state : 'failed' })).filter((g) => g.name);
     return { ok: true, rows, groups, state: typeof b.state === 'string' && /^[a-z_]{1,20}$/.test(b.state) ? b.state : 'ok', days, text: typeof b.text === 'string' ? b.text.slice(0, 4000) : '' };
   }
+  // «أسعار المنافسين» (2026-12-01-price-scan.md — Safwat 28 Nov): the ops assistant's read of Google Lens through SerpApi (mkt-publish
+  // price_scan — no model) → each product's competitors that show a price, the pound's lowest / highest / average, what the plan has
+  // left, and the answer's text. The page sends the products' ids only (the server reads each photo itself), or one photo attached in
+  // the chat (base64, never kept). products.view and the ops assistant's access (the server asks ai_agent_can); the log = the counts.
+  const PS_THUMB = /^https:\/\/encrypted-tbn\d\.gstatic\.com\/images\?q=tbn:[A-Za-z0-9_-]{10,200}(&s(=\d{0,3})?)?$/;
+  const PS_MESSAGES = { not_ready: 'القسم ده مستني تحديث قاعدة البيانات — هيشتغل بعد التحديث الجاي.', unauthorized: 'أسعار المنافسين للي بيشتغل مع «التشغيل الذكي» وشايف المنتجات.' };
+  const psNum = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+  const toMatch = (m) => ({ source: clean(m && m.source, 80), title: clean(m && m.title, 200), link: typeof (m && m.link) === 'string' && /^https:\/\/[^\s<>"]+$/.test(m.link) && m.link.length <= 600 ? m.link : '',
+    price: psNum(m && m.price), currency: clean(m && m.currency, 6) || '?', stock: m && m.stock === true ? true : m && m.stock === false ? false : null, thumb: typeof (m && m.thumb) === 'string' && PS_THUMB.test(m.thumb) ? m.thumb : '' });
+  const toStats = (s) => { if (!s || typeof s !== 'object') return null; const n = Math.floor(Number(s.n)); const min = psNum(s.min); const max = psNum(s.max); const avg = psNum(s.avg); return n > 0 && min && max && avg ? { n, min, max, avg } : null; };
+  const toSeen = (s) => (s && typeof s === 'object' ? { all: Math.max(0, Math.floor(Number(s.all)) || 0), own: Math.max(0, Math.floor(Number(s.own)) || 0), unpriced: Math.max(0, Math.floor(Number(s.unpriced)) || 0) } : null);
+  const toScanItem = (x) => ({ id: x && x.id != null && Number.isSafeInteger(Number(x.id)) && Number(x.id) > 0 ? Number(x.id) : null, sku: clean(x && x.sku, 80), name: clean(x && x.name, 300),
+    img: typeof (x && x.img) === 'string' && /^https:\/\/[^\s<>"]+$/.test(x.img) && x.img.length <= 500 ? x.img : '', price: psNum(x && x.price), state: typeof (x && x.state) === 'string' && /^[a-z_]{1,20}$/.test(x.state) ? x.state : 'failed',
+    at: typeof (x && x.at) === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(x.at) ? x.at : '', matches: (Array.isArray(x && x.matches) ? x.matches : []).slice(0, 20).map(toMatch).filter((m) => m.link && m.price && m.source),
+    stats: toStats(x && x.stats), seen: toSeen(x && x.seen), uploaded: !!(x && x.uploaded) });
+  async function priceScan(o) {
+    if (!c()) return { ok: false, reason: 'network', message: MESSAGES.network };
+    const body = { action: 'price_scan' };
+    if (o && o.image) { if (typeof o.image.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(o.image.data) || o.image.data.length > 700000) return { ok: false, reason: 'invalid', field: 'image', message: 'الصورة دي ماتنفعش — JPG أو PNG أو WebP لحد 500 كيلو' };
+      body.image = { data: o.image.data, name: clean(o.image.name || '', 120) }; }
+    else { const ids = [...new Set((o && Array.isArray(o.ids) ? o.ids : []).map(Number))].filter((n) => Number.isSafeInteger(n) && n > 0);
+      if (!ids.length || ids.length > 10) return { ok: false, reason: 'invalid', field: 'ids', message: ids.length ? 'لحد 10 منتجات في المرة' : 'اختار منتج واحد على الأقل' };
+      body.ids = ids; if (o && o.fresh === true) body.fresh = true; }
+    const r = await invoke('mkt-publish', body);
+    if (!r.ok) return Object.assign(r, { message: (r.code && PS_MESSAGES[r.code]) || (r.code === 'bad_request' && body.image ? 'الصورة دي ماتنفعش — JPG أو PNG أو WebP لحد 500 كيلو' : r.message) || 'ماقدرتش أدوّر على الأسعار — جرّب تاني' });
+    const b = r.body || {};
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, 10).map(toScanItem).filter((x) => x.name);
+    const left = b.left != null && Number.isFinite(Number(b.left)) && Number(b.left) >= 0 ? Math.floor(Number(b.left)) : null;
+    return { ok: true, items, left, state: typeof b.state === 'string' && /^[a-z_]{1,20}$/.test(b.state) ? b.state : 'ok', text: typeof b.text === 'string' ? b.text.slice(0, 4000) : '' };
+  }
   // one batch's rows (the bell's «آخر التريندات» alert opens its batch — alert-popup.js)
   async function trendsBatch(batch) {
     if (!can().view) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
@@ -1680,7 +1710,7 @@
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,
     agentChats, agentTurns, agentAsk, agentFacts, agentLocal, agentImage, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
     agents, agentsNow, agentOf, agentSave, agentArchive, agentOrder, agentAccessSet, ACCESS_LEVELS, readyList, readyNow, readySave, readyDelete, kbList, kbListNow, kbSetAll, kbReset, kbRewrite, AGENT_PERMS, AGENT_SEES,
-    trends, trendsNow, trendsReadyNow, trendsRefresh, trendsFree, rivalAds, trendsBatch, trendThumbsFill, trendThumbs, trendThumbNow, trendSettings, trendSettingsNow, trendSettingsSet, adTagsSet, agentKbSet, KB, competitors, competitorsNow, competitorsReadyNow, competitorSave, competitorArchive, competitorBrief,
+    trends, trendsNow, trendsReadyNow, trendsRefresh, trendsFree, rivalAds, priceScan, trendsBatch, trendThumbsFill, trendThumbs, trendThumbNow, trendSettings, trendSettingsNow, trendSettingsSet, adTagsSet, agentKbSet, KB, competitors, competitorsNow, competitorsReadyNow, competitorSave, competitorArchive, competitorBrief,
     siteCheck, siteCheckNow, siteReadyNow, siteCheckRun, siteSpeed, siteSpeedNow, siteSpeedRun, pixel, pixelNow, pixelRun, siteSubs, siteSubsNow, aiSpend, aiSpendNow,
     addTemplate, editTemplate, removeTemplate, templateUsed, subscribe, unsubscribe, check, MAX_BYTES, MIME, BUCKET,
     _test: { toCampaign, toPost, toTemplate, fail, aiMessage, fieldsOf, tplRow, pubMessage, toSuggestion, toRequest, toRules, toChat, toTurn } };

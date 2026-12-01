@@ -748,6 +748,39 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 .mk-trc img, .mk-trc-ph { display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:linear-gradient(160deg,#f4ead8,#e3d3b6) }
 .mk-trc-ph { display:grid;place-items:center;color:var(--color-text-secondary,#7a6a55) }
 .mk-trc-ph svg { width:26px;height:26px;opacity:.55 }
+/* «أسعار المنافسين» (2026-12-01-price-scan.md): the answer's card — a product a block: ours, the pound's lowest / highest / average,
+   then a row a competitor (rows, not a table: the chat is narrow and the kit's table tools are the pages') */
+.ps-card { display:flex;flex-direction:column;gap:10px;margin-top:6px;width:100%;min-width:min(560px,100%) }
+.ps-item { display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-surface,#fff) }
+.ps-item.off { opacity:.85 }
+.ps-head { display:flex;align-items:center;gap:10px;min-width:0 }
+.ps-img { width:48px;height:48px;flex:none;border-radius:8px;object-fit:cover;background:linear-gradient(160deg,#f4ead8,#e3d3b6) }
+.ps-thumb { width:40px;height:40px;flex:none;border-radius:6px;object-fit:cover;background:linear-gradient(160deg,#f4ead8,#e3d3b6) }
+.ps-ph { display:grid;place-items:center;color:var(--color-text-secondary,#7a6a55) }
+.ps-name { display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 }
+.ps-name b { font-size:14px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.ps-name small { color:var(--color-text-secondary,#7a6a55);font-size:11px;text-align:start }
+.ps-ours { display:flex;align-items:baseline;gap:4px;flex:none;padding:4px 10px;border-radius:999px;background:var(--color-brand-default);color:var(--color-text-gold,#f3e3c3) }
+.ps-ours small { font-size:11px;opacity:.9 } .ps-ours b { font-size:14px }
+.ps-stats { display:flex;flex-wrap:wrap;gap:6px;align-items:center }
+.ps-stat { display:inline-flex;align-items:baseline;gap:4px;padding:3px 10px;border-radius:999px;border:1px solid var(--color-border-subtle);background:var(--color-bg-base);font-size:12px }
+.ps-stat small { color:var(--color-text-secondary,#7a6a55) }
+.ps-gap { font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--color-brand-subtle-bg,#efe3cb) }
+.ps-gap.up { color:var(--color-warning-text) } .ps-gap.down { color:var(--color-success-text) }
+.ps-rows { display:flex;flex-direction:column;border:1px solid var(--color-border-subtle);border-radius:10px;overflow:hidden }
+.ps-row { display:flex;align-items:center;gap:10px;padding:8px 10px;color:inherit;text-decoration:none;min-width:0;background:var(--color-bg-surface,#fff) }
+.ps-row + .ps-row { border-top:1px solid var(--color-border-subtle) }
+.ps-row:hover { background:var(--color-bg-hover) }
+.ps-row:focus-visible { outline:2px solid var(--color-brand-default);outline-offset:-2px }
+.ps-row.other { background:var(--color-bg-base) }
+.ps-what { display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 }
+.ps-what b { font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.ps-what small { color:var(--color-text-secondary,#7a6a55);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.ps-price { display:flex;flex-direction:column;align-items:flex-end;flex:none;gap:1px }
+.ps-price b { font-size:14px } .ps-price small { font-size:11px;color:var(--color-text-secondary,#7a6a55) }
+.ps-price .ps-out { color:var(--color-error-text) }
+.ps-why, .ps-when, .ps-note { margin:0 }
+@media (max-width:640px) { .ps-card { min-width:0 } .ps-ours { padding:3px 8px } }
 /* «آخر إعلانات المنافسين» (2026-12-01-rival-ads.md): the ad's card = the trend's, with its words under the title */
 .mk-adc .mk-trc-b .mk-adc-tx { display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;color:var(--color-text-secondary,#7a6a55);line-height:1.5 }
 .mk-adc .mk-trc-b small.help { white-space:normal;line-height:1.5 }

@@ -1338,3 +1338,107 @@ test('rival ads — SerpApi not linked: the answer says so and the admin\'s link
   await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'rival_ads').length).toBe(2);
   expect(mock.mkt.calls.filter((c) => c.action === 'rival_ads').pop().days).toBe(1);
 });
+
+// «أسعار المنافسين» (2026-12-01-price-scan.md — Safwat 28 Nov: «مساعد التشغيل عايزك تضيفله جوجل لينس بحيث لو اديته منتجات يدوّر على
+// تسعيرها … و يجيب اسعار المنافسين بجوجل لينس و يحطهم في شيت»): the ops assistant picks the products in the chat (the same step as «تعديل
+// منتج» — no sheet, 10 at most), the server reads Google Lens through SerpApi (mkt-publish price_scan — no model), the answer's lines and a
+// block a product with the competitors' rows; «مشاركة (شيت)», «دوّر تاني»; a photo attached with «سعّر ده»; another assistant hands it over
+test('price scan — «أسعار المنافسين» in the ops assistant\'s chat: the products picked in the chat, Lens read by the server (no model), ours beside the pound\'s lowest / highest / average, the sheet, «دوّر تاني»', async ({ page }) => {
+  await start(page);
+  mock.products.find((p) => p.id === 9001).price = 1500;
+  await openAi(page, ADMIN, 'التشغيل الذكي');
+  const P = pg(page);
+  await P.locator('.mk-agent-chips .chip', { hasText: 'أسعار المنافسين' }).click(); // one of the ops assistant's quick suggestions
+  const flow = P.locator('[data-mk-flow="priceScan"]');
+  await expect(flow).toBeVisible();
+  await expect(P.locator('.mk-msg.ai').filter({ hasText: 'اختار المنتجات، وأدوّر على صورة كل واحد بجوجل لينس' })).toHaveCount(1);
+  await expect(flow.locator('[data-cf-sheet]')).toHaveCount(0); // a search, not an edit: no sheet
+  await flow.locator('#cf-in').fill('Cushion'); await flow.locator('#cf-in').press('Enter');
+  await expect(flow.locator('[data-cf-pcard="9001"]')).toBeVisible();
+  await flow.locator('#cf-in').fill('Macrame Curtain'); await flow.locator('#cf-in').press('Enter');
+  await expect(flow.locator('[data-cf-picked]')).toHaveAttribute('data-cf-picked', '2');
+  await flow.locator('[data-cf-next="product"]').click();
+  await expect(flow).toContainText('كل منتج بحث من باقة SerpApi');
+  expect(mock.mkt.calls.some((c) => c.action === 'price_scan')).toBe(false); // nothing searched before the member's press
+  await flow.locator('[data-cf-open="priceScan"]').click();
+  const card = P.locator('[data-ps-card]');
+  await expect(card).toBeVisible();
+  const call = mock.mkt.calls.filter((c) => c.action === 'price_scan').pop();
+  expect([call.fn, call.ids, call.fresh, call.image]).toEqual(['mkt-publish', [9001, 9002], false, null]);
+  expect(mock.mkt.calls.some((c) => c.action === 'agent')).toBe(false); // the system answered — no model
+  await expect(P.locator('[data-mk-flow="priceScan"]')).toHaveCount(0); // its steps are done: the answer is the last thing in the chat
+  const ans = P.locator('.mk-msg.ai').last();
+  await expect(ans).toContainText('دوّرت على 2 منتجات بجوجل لينس (مصر)');
+  await expect(ans).toContainText('Cushion (IBTA4040PAHC000013) — سعرنا 1,500 ج.م: 2 منافس بالجنيه — أقل 1,200 · أعلى 1,650 · متوسط 1,425 (سعرنا أعلى من المتوسط بـ 5%) · 1 بعملة تانية');
+  await expect(ans).toContainText('باقي 210 بحث في باقة SerpApi الشهر ده');
+  await expect(card).toHaveAttribute('data-ps-card', '2');
+  const cushion = card.locator('[data-ps-item="9001"]');
+  await expect(cushion.locator('.ps-ours')).toContainText('1,500');
+  await expect(cushion.locator('[data-ps-stats]')).toContainText('أقل1,200'); await expect(cushion.locator('[data-ps-gap]')).toHaveAttribute('data-ps-gap', '5');
+  await expect(cushion.locator('[data-ps-match]')).toHaveCount(3);
+  expect(await cushion.locator('[data-ps-match]').first().evaluate((a) => [a.getAttribute('href'), a.target, a.rel, a.getAttribute('data-ps-match')])).toEqual(['https://bohohome.example.com/p/9001', '_blank', 'noopener noreferrer', 'EGP']);
+  await expect(cushion.locator('[data-ps-match="USD"]')).toContainText('دولار');
+  await expect(card.locator('[data-ps-item="9002"] .ps-ours')).toHaveCount(0); // no price of ours in the mirror: said without it
+  await expect(card.locator('[data-ps-left]')).toHaveAttribute('data-ps-left', '210');
+  await expect(card.locator('table')).toHaveCount(0); // rows, not a table: the kit's table tools are the pages'
+  // «مشاركة (شيت)» = the system's own share popup with a row a competitor
+  await card.locator('[data-ps-share]').click();
+  const sh = page.locator('.modal[role=dialog]', { hasText: 'أسعار المنافسين — جوجل لينس' });
+  await expect(sh).toBeVisible();
+  await page.keyboard.press('Escape'); await expect(sh).toHaveCount(0);
+  // «دوّر تاني» = a new search of the same products
+  await card.locator('[data-ps-again]').click();
+  await expect(P.locator('[data-ps-card]')).toHaveCount(2);
+  const again = mock.mkt.calls.filter((c) => c.action === 'price_scan').pop();
+  expect([again.ids, again.fresh]).toEqual([[9001, 9002], true]);
+  await expect(P.locator('[data-ps-card]').last().locator('[data-ps-left]')).toHaveAttribute('data-ps-left', '208');
+  // an edit of our price is not a search — its own steps («تعديل منتج»)
+  const before = mock.mkt.calls.filter((c) => c.action === 'price_scan').length;
+  await P.locator('#mk-ask').fill('عدّل سعر المنتج Cushion'); await P.locator('#mk-ask').press('Enter');
+  await expect(P.locator('[data-mk-flow="productEdit"]')).toBeVisible();
+  expect(mock.mkt.calls.filter((c) => c.action === 'price_scan').length).toBe(before);
+});
+
+test('price scan — asked of another assistant it is handed to the ops assistant, who starts at once with the product said; SerpApi not linked says so with the admin\'s link; a photo attached with «سعّر ده» is searched and never kept', async ({ page }) => {
+  await start(page, { mktFreeKeys: { youtube: true, google: false, instagram: true } });
+  await openAi(page, ADMIN, 'الديزاينر');
+  const P = pg(page);
+  await P.locator('#mk-ask').fill('أسعار المنافسين للمنتج Cushion'); await P.locator('#mk-ask').press('Enter');
+  const hand = P.locator('[data-mk-handoff="stock"]');
+  await expect(hand).toBeVisible();
+  await expect(P.locator('.mk-msg.ai').last()).toContainText('ده شغل «التشغيل الذكي»');
+  expect(mock.mkt.calls.some((c) => c.action === 'price_scan' || c.action === 'agent')).toBe(false);
+  await hand.locator('[data-mk-handoff-go]').click();
+  // the ops assistant: the steps start with the product said already searched
+  const flow = pg(page).locator('[data-mk-flow="priceScan"]');
+  await expect(flow).toBeVisible();
+  await expect(pg(page).locator('#mk-ask')).toHaveAttribute('placeholder', /للتشغيل الذكي/);
+  await flow.locator('[data-cf-product="9001"]').click();
+  await flow.locator('[data-cf-next="product"]').click();
+  await flow.locator('[data-cf-open="priceScan"]').click();
+  const card = pg(page).locator('[data-ps-card]');
+  await expect(card).toBeVisible();
+  await expect(pg(page).locator('.mk-msg.ai').last()).toContainText('SerpApi مش مربوط لسه');
+  await expect(card.locator('[data-ps-item="9001"]')).toHaveAttribute('data-ps-state', 'not_linked');
+  await expect(card.locator('[data-ps-share]')).toHaveCount(0); await expect(card.locator('[data-ps-match]')).toHaveCount(0);
+  await card.locator('[data-ps-link]').click();
+  await expect(page.locator('.modal[data-mk-link]')).toContainText('كارت SerpApi');
+  await expect(page).toHaveURL(/#ai/); // nothing left the chat
+  await page.locator('.modal[data-mk-link] [data-mk-link-close]').click();
+  // a photo of a product that is not on the site: «سعّر ده» — the photo itself goes to the server (base64), no model
+  mock.mkt.freeKeys.google = true;
+  const Q = pg(page);
+  const fc = page.waitForEvent('filechooser'); await Q.locator('[data-mk-attach]').click(); await (await fc).setFiles([png1('كنبة العميل.png')]);
+  await expect(Q.locator('.mk-files .mk-file')).toHaveCount(1);
+  await Q.locator('#mk-ask').fill('سعّر ده'); await Q.locator('#mk-ask').press('Enter');
+  await expect(Q.locator('[data-ps-item="photo"]')).toBeVisible();
+  const up = mock.mkt.calls.filter((c) => c.action === 'price_scan').pop();
+  expect([up.ids, up.image]).toEqual([[], 'كنبة العميل.png']);
+  expect(mock.mkt.calls.some((c) => c.action === 'agent')).toBe(false);
+  await expect(Q.locator('[data-ps-item="photo"]')).toContainText('صورة مرفوعة');
+  await expect(Q.locator('[data-ps-item="photo"] [data-ps-match]')).toHaveCount(3);
+  // the same words without a photo are not a search («سعّر ده» of what?) — the outside model's, as any other ask
+  await Q.locator('#mk-ask').fill('إيه رأيك في الأوردرات المتأخرة؟'); await Q.locator('#mk-ask').press('Enter');
+  await expect(Q.locator('.mk-msg.user').last()).toContainText('إيه رأيك في الأوردرات المتأخرة؟');
+  expect(mock.mkt.calls.filter((c) => c.action === 'price_scan').length).toBe(2);
+});

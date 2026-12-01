@@ -46,6 +46,8 @@ test('Meta and the ads from the channels and the accounts; today\'s events count
   assert.equal(M.eventOf('vendor.update').sys, 'site');
   assert.deepEqual(M.eventOf('ai.agent.access'), { sys: 'core', text: 'صلاحية مساعد اتغيّرت', out: false }); // 0185: an assistant's access is the system's own
   assert.deepEqual(M.eventOf('mkt.rivals.ads'), { sys: 'trends', text: 'إعلانات المنافسين اتقرت من مكتبة ميتا', out: false }); // 0191: read through SerpApi — the trends' sources, not our own ads
+  assert.deepEqual(M.eventOf('product.prices.scan'), { sys: 'trends', text: 'أسعار المنافسين اتقرت بجوجل لينس', out: false }); // 0192: a read through SerpApi — nothing of a product is written on the site
+  assert.equal(M.eventOf('product.update').sys, 'site');
 });
 
 test('the trends\' free sources (0175): YouTube and SerpApi as one group — unlinked until a key is added, on when one is, paused by its card', () => {

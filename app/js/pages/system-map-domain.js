@@ -133,10 +133,10 @@
     // ---- the trends' free sources (0175 — 2026-11-28-trends-free.md): YouTube's key and SerpApi's (Google Trends); the competitors'
     // Instagram posts come through the Meta page link above
     const trParts = [P('YouTube Data API', 'API', 'فيديوهات وشورتس آخر الأيام بالمشاهدات', 'قراية', { key: 'youtube', state: keyState(raw, 'youtube') }),
-      P('SerpApi (Google Trends)', 'API', 'أكتر حاجات اتدوّر عليها في جوجل في مصر، وإعلانات المنافسين من مكتبة ميتا', 'قراية', { key: 'serpapi', state: keyState(raw, 'serpapi') })];
+      P('SerpApi (Google Trends)', 'API', 'أكتر حاجات اتدوّر عليها في جوجل في مصر، وإعلانات المنافسين من مكتبة ميتا، وأسعار المنافسين بجوجل لينس', 'قراية', { key: 'serpapi', state: keyState(raw, 'serpapi') })];
     sys.push({ id: 'trends', glyph: 'tool', name: 'مصادر التريندات', now: trParts.filter((p) => p.state === 'on').map((p) => p.name.split(' ')[0]).join(' · ') || 'مش مربوطة',
-      job: 'تريندات الديزاينر والميديا باير في الشات وكل يوم الصبح في الجرس، وإعلانات المنافسين للميديا باير', imp: 1, state: groupState(trParts, null), pauseKeys: ['youtube', 'serpapi'], link: 'site',
-      stops: 'تريندات يوتيوب وبحث جوجل وإعلانات المنافسين من مكتبة ميتا (بوستات المنافسين على إنستجرام بتفضل من ربط ميتا)', parts: trParts });
+      job: 'تريندات الديزاينر والميديا باير في الشات وكل يوم الصبح في الجرس، وإعلانات المنافسين للميديا باير، وأسعار المنافسين للتشغيل الذكي', imp: 1, state: groupState(trParts, null), pauseKeys: ['youtube', 'serpapi'], link: 'site',
+      stops: 'تريندات يوتيوب وبحث جوجل وإعلانات المنافسين من مكتبة ميتا وأسعار المنافسين بجوجل لينس (بوستات المنافسين على إنستجرام بتفضل من ربط ميتا)', parts: trParts });
     // ---- the code (watched from GitHub, not from here)
     sys.push({ id: 'code', glyph: 'code', name: 'الكود والنشر', now: 'GitHub', job: 'كود السيستم واختباراته ونشره', imp: 2, state: linked(raw.links, 'github') ? 'on' : 'idle', locked: true,
       note: 'ده مكان الكود نفسه — بيتتابع ويتظبط من GitHub مش من هنا.', parts: [P('GitHub', 'الكود', 'الريبو والـ PRs', '—', { state: 'idle' }), P('GitHub Actions', 'الاختبارات والنشر', 'الـ CI ونشر الموقع والدوال', '—', { state: 'idle' })] });
@@ -157,7 +157,7 @@
     [/^order\.(status|confirm)$/, 'site', 'حالة أوردر اتغيّرت'], [/^order\.(patch|address)$/, 'site', 'أوردر اتعدّل'], [/^order\.import$/, 'site', 'أوردرات قديمة اتسحبت'],
     [/^order\.line_/, 'site', 'منتج في أوردر اتعدّل على الموقع'], [/^order\.delete$/, 'site', 'أوردر اتمسح'], [/^order\.rating$/, 'site', 'عميل اتقيّم'],
     [/^suborder\./, 'site', 'أوردر فرعي اتحدّث'], [/^vendor\.sync/, 'site', 'مبتكر اتحدّث من Dokan'], [/^vendor\.label/, 'core', 'حالة متابعة مبتكر اتغيّرت'], [/^vendor\./, 'site', 'بيانات مبتكر اتعدّلت'], // 0178: a label never reaches the site
-    [/^product\.ai\.image/, 'image', 'صورة منتج اتولّدت'], [/^product\.ai/, 'text', 'محتوى منتج اتكتب بالـ AI'], [/^product\./, 'site', 'منتج اتحدّث على الموقع'],
+    [/^product\.prices\./, 'trends', 'أسعار المنافسين اتقرت بجوجل لينس'], [/^product\.ai\.image/, 'image', 'صورة منتج اتولّدت'], [/^product\.ai/, 'text', 'محتوى منتج اتكتب بالـ AI'], [/^product\./, 'site', 'منتج اتحدّث على الموقع'],
     [/^accounts\.withdraw/, 'site', 'طلب سحب على Dokan'], [/bosta/, 'ship', 'حركة على بوسطة'],
     [/^mkt\.campaign\.image|^mkt\.ai\.image|^mkt\.agent\.image/, 'image', 'صورة كامبين اتولّدت'], [/^mkt\.video/, 'video', 'فيديو كامبين بيتعمل'],
     [/^mkt\.ai\.|^mkt\.agent\.|^assistant\./, 'text', 'مساعد رد أو كتب'], [/^mkt\.ads\.|^mkt\.buyer\./, 'ads', 'أرقام أو قرار إعلانات'],

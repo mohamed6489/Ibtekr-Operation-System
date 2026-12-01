@@ -18,6 +18,7 @@ const VT = globalThis.IBVideoTools;
 import { refName, refUrl } from '../../supabase/functions/_shared/ref-link.js';
 import { answerText, keywordsOf, parseFree } from '../../supabase/functions/_shared/mkt-trends-free.js';
 import { ADS_SHOW_MAX, answerText as adsText, parseAds, pickRivals, sinceDay } from '../../supabase/functions/_shared/mkt-rival-ads.js';
+import { answerText as scanText, parseScan, statsOf } from '../../supabase/functions/_shared/price-scan.js';
 import { cleanTrends, parseTrends } from '../../supabase/functions/_shared/mkt-trends.js';
 import { agentFacts, runRules } from './rules-mock.mjs';
 const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -868,6 +869,29 @@ function mktPublish(c, b) {
         title: null, body: 'فيديو المجموعة الجديدة', cta: null, link: null, url: 'https://www.facebook.com/ads/library/?id=17029389772' + String(x.id).padStart(5, '0'), thumb: null }]).filter((r) => r.started_on >= since);
     const groups = picked.map((x) => ({ id: x.id, name: x.name, fresh: rows.filter((r) => r.competitor_id === x.id).length, total: 7, state: 'ok' }));
     return answer('ok', rows.slice(0, ADS_SHOW_MAX), groups);
+  }
+  if (b.action === 'price_scan') { // 0192: the competitors' prices as the server answers them — H.freeKeys.google = SerpApi linked, H.serpLeft = the plan's rest
+    if (!(admin || hasPerm(u, 'products.view') !== 'N') || !(admin || agentCanOf(H, isAdmin, hasPerm, mock)(u, 'stock'))) return json(401, { error: 'unauthorized' });
+    const p = parseScan(b); if (p.error) return json(400, p);
+    const call = H.calls[H.calls.length - 1]; call.ids = p.req.ids; call.fresh = p.req.fresh; call.image = p.req.image ? p.req.image.name : null;
+    H.scans = H.scans || {}; if (H.serpLeft == null) H.serpLeft = 212;
+    const found = (name, id, ours) => { const base = ours > 0 ? ours : 1000; // three competitors with a price (two in pounds), ours left out
+      return [{ source: 'Boho Home', title: name + ' — handmade', link: 'https://bohohome.example.com/p/' + id, price: Math.round(base * 0.8), currency: 'EGP', stock: true, thumb: null },
+        { source: 'Dar Decor', title: name, link: 'https://dardecor.example.com/p/' + id, price: Math.round(base * 1.1), currency: 'EGP', stock: false, thumb: null },
+        { source: 'Etsy', title: name + ' wall art', link: 'https://etsy.example.com/l/' + id, price: 34, currency: 'USD', stock: null, thumb: null }]; };
+    const blank = { img: null, price: null, at: null, matches: [], stats: null, seen: null };
+    const linked = !!H.freeKeys.google; let searched = 0;
+    const scan = (it, key) => { if (!linked) return { ...it, state: 'not_linked' }; if (H.serpLeft <= 0) return { ...it, state: 'quota' };
+      H.serpLeft -= 1; searched += 1; const M = found(it.name, key, it.price); const out = { ...it, state: 'ok', at: now, matches: M, stats: statsOf(M), seen: { all: 6, own: 1, unpriced: 2 } };
+      if (it.id != null) H.scans[it.id] = out; return out; };
+    const items = p.req.image ? [scan({ ...blank, id: null, sku: '', name: p.req.image.name, uploaded: true }, 'photo')] : p.req.ids.map((id) => {
+      const r = mock.products.find((x) => Number(x.id) === id && x.lang !== 'ar');
+      if (!r || r.trashed_at) return { ...blank, id, sku: '', name: '#' + id, state: 'missing' };
+      const it = { ...blank, id, sku: r.sku || '', name: r.name, img: r.image_url && /^https:/.test(r.image_url) ? r.image_url : null, price: Number(r.price) > 0 ? Number(r.price) : null };
+      if (H.scans[id] && !p.req.fresh) return { ...H.scans[id], state: 'cached' };
+      return r.image_url ? scan(it, id) : { ...it, state: 'no_image' }; });
+    const state = items.some((x) => x.state === 'ok' || x.state === 'cached') ? 'ok' : items[0].state; const left = linked && searched ? H.serpLeft : null;
+    return json(200, { result: 'ok', state, items, left, text: scanText(items, state, left) });
   }
   if (b.action === 'autopublish') {
     if (!admin) return json(401, { error: 'unauthorized' }); if (typeof b.on !== 'boolean') return json(400, { error: 'bad_request', field: 'on' });

@@ -20,6 +20,9 @@
 //                  Shorts by views, Google Trends' rising searches in Egypt (SerpApi), the competitors' last Instagram posts (Business
 //                  Discovery through the page link) → the new ones into mkt_trends as one batch; { rows, states, words, days, count, text }
 //                  — a source not linked says not_linked (its key is added from «الربط بالمنصات»).
+//     rival_ads    (marketing.view + the media buyer's access — ai_agent_can) { q?, days?, id? } → the competitors' ads as Meta's Ad
+//                  Library shows them in Egypt, through SerpApi (2026-12-01-rival-ads.md): a search a competitor, kept in
+//                  mkt_rival_ads (0191); one read lately is answered from the table, and a day has a cap (the free plan)
 //     trends_daily (the cron mkt-trends-daily hourly with the sync secret — 0175; or the admin by hand) → the same on the admin's tags,
 //                  once a day from DAILY_HOUR Cairo time (sync_state «trends_daily»); the bell says the new ones through the notify
 //                  engine's «آخر التريندات» rules.
@@ -40,6 +43,7 @@ import {
 import { pin, postPath } from '../_shared/meta-pin.js';
 import { CACHE_HOURS, DAILY_HOUR, FREE_DAYS, GT_DAY_MAX, GT_MAX, YT_DAY_MAX, afterOf, answerText, bdRows, bdUrl, codeOf, competitorsOf, gtEmpty, gtRows, gtUrl, keywordsOf, mergeRows, parseFree, tagOf, ytIds, ytRows, ytSearchUrl, ytVideosUrl } from '../_shared/mkt-trends-free.js';
 import { sourcesOf } from '../_shared/agent-sources.js';
+import { ADS_CACHE_HOURS, ADS_DAY_MAX, ADS_SHOW_MAX, adRows, adsUrl, answerText as adsText, pageIdOf, parseAds, pickRivals, serpState, sinceDay } from '../_shared/mkt-rival-ads.js';
 import { vaultEnv } from '../_shared/secrets.js';
 
 // deno-lint-ignore no-explicit-any
@@ -52,7 +56,7 @@ export type Deps = {
   fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>;
 };
 
-const ACTIONS = ['status', 'autopublish', 'publish_now', 'delete', 'due', 'stats', 'trends_ig', 'trends_free', 'trends_daily'];
+const ACTIONS = ['status', 'autopublish', 'publish_now', 'delete', 'due', 'stats', 'trends_ig', 'trends_free', 'trends_daily', 'rival_ads'];
 const GRAPH_MS = 20_000;
 const SIGN_SECONDS = 900;
 const VIDEO_SIGN_SECONDS = 3600; // a reel's video (decision 63): Meta fetches it while it processes
@@ -103,7 +107,7 @@ const autopublishOf = async (deps: Deps) => (await settingsOf(deps)).autopublish
 
 // ---------------------------------------------------------------- the members
 
-type Who = { uid: string; admin: boolean; view: boolean; publish: boolean; create: boolean };
+type Who = { uid: string; admin: boolean; view: boolean; publish: boolean; create: boolean; agent: (id: string) => Promise<boolean> };
 async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!jwt || !deps.userDb || !deps.userId) return null;
@@ -113,7 +117,9 @@ async function whoIs(req: Request, deps: Deps): Promise<Who | null> {
   const admin = !adminErr && adminData === true;
   const uid = await deps.userId(jwt);
   if (!uid) return null;
-  return { uid, admin, view: admin || (await perm('marketing.view')) !== 'N', publish: admin || (await perm('marketing.publish')) === 'F', create: admin || (await perm('marketing.create')) === 'F' };
+  // 0185 («صلاحية الطلبات الذكية»): an assistant's own tool works with who works with the assistant — asked with the member's own client
+  const agent = async (id: string) => { const { data, error } = await member.rpc('ai_agent_can', { p_agent: id }); return !error && data === true; };
+  return { uid, admin, view: admin || (await perm('marketing.view')) !== 'N', publish: admin || (await perm('marketing.publish')) === 'F', create: admin || (await perm('marketing.create')) === 'F', agent };
 }
 async function logActivity(deps: Deps, who: Who, action: string, entityId: string, value: string | Json | null) {
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: who.uid, action, entity: 'mkt_post', entity_id: entityId, new_value: value }); } catch { /* the log never blocks the action */ }
@@ -462,6 +468,86 @@ async function trendsFree(deps: Deps, who: Who, args: Json): Promise<Response> {
   return json(200, { result: 'ok', rows: out.rows, states: out.states, words: out.kws, days: out.days, count: out.count, text: answerText(out.rows, out.states, out.days, out.kws) });
 }
 
+// ---------------------------------------------------------------- the competitors' ads (2026-12-01-rival-ads.md)
+
+// rival_ads { q?, days?, id? } (marketing.view and the media buyer's access): «آخر إعلانات المنافسين» — each competitor of the team's
+// list (mkt_competitors; the member's words or an id narrow it) asked of Meta's Ad Library through SerpApi: his page's running ads in
+// Egypt, the newest first, one search each. The ads are kept by their library number (mkt_rival_ads — upsert, seen_at = now); a
+// competitor read in the last ADS_CACHE_HOURS is answered from the table, the one read longest ago goes first, and a day (Cairo's)
+// has ADS_DAY_MAX searches whatever the members ask (sync_state «rival_ads»: last / pages — a page's number learned from its ads — /
+// totals / use). The answer: the ads that started in the window, each competitor's count and state, and the text. The key never
+// leaves this function; the log has counts and states only.
+const AD_COLS = 'ad_id, competitor_id, page_name, started_on, platforms, format, video, title, body, cta, link, url, thumb';
+async function rivalAds(deps: Deps, who: Who, args: Json): Promise<Response> {
+  if (!who.view || !(who.admin || await who.agent('buyer'))) return json(401, { error: 'unauthorized' });
+  const p = parseAds(args); if ('error' in p) return json(400, p);
+  if ((await deps.db.from('mkt_rival_ads').select('id').limit(1)).error) return json(503, { error: 'not_ready' }); // 0191
+  const req = p.req as { q: string; days: number; id: number | null };
+  const done = async (state: string, rows: Json[], groups: Json[], searched: number) => {
+    await logActivity(deps, who, 'mkt.rivals.ads', 'rivals', { days: req.days, rivals: groups.length, searched, found: rows.length, state });
+    return json(200, { result: 'ok', state, rows, groups, days: req.days, text: adsText(rows, groups, state, req.days) });
+  };
+  const { data: comps } = await deps.db.from('mkt_competitors').select('id, name, page_id, keyword').is('archived_at', null).order('created_at', { ascending: false }).limit(100);
+  const all = (Array.isArray(comps) ? comps : []) as Json[];
+  if (!all.length) return await done('none', [], [], 0);
+  const picked = pickRivals(all, req) as Json[];
+  if (!picked.length) return await done('no_match', [], [], 0);
+  const env = await vaultEnv(deps.db, deps.env); const key = String(env.SERPAPI_API_KEY ?? '').trim();
+  const at = deps.now(); const nowMs = Date.parse(at); const day = cairoParts(nowMs).day;
+  const { data: cst } = await deps.db.from('sync_state').select('value').eq('key', 'rival_ads').maybeSingle();
+  const v: Json = isObj(cst) && isObj(cst.value) ? cst.value : {};
+  const last: Record<string, string> = isObj(v.last) ? { ...v.last } : {}; const pages: Record<string, string> = isObj(v.pages) ? { ...v.pages } : {};
+  const totals: Record<string, number> = isObj(v.totals) ? { ...v.totals } : {};
+  const use = { day, n: isObj(v.use) && v.use.day === day ? Number(v.use.n) || 0 : 0 };
+  const fresh = (id: string) => typeof last[id] === 'string' && nowMs - Date.parse(last[id]) < ADS_CACHE_HOURS * 3600_000;
+  // the one read longest ago first (never read = first): the day's cap goes round the list
+  const rivals = [...picked].sort((a, b) => String(last[String(a.id)] ?? '').localeCompare(String(last[String(b.id)] ?? '')));
+  const groups: Json[] = []; const plan: { c: Json; g: Json; id: string; byPage: boolean }[] = [];
+  for (const c of rivals) {
+    const id = String(c.id); const g: Json = { id: Number(c.id), name: String(c.name).slice(0, 80), fresh: 0, total: Number.isFinite(Number(totals[id])) ? Number(totals[id]) : null, state: 'ok' };
+    groups.push(g);
+    if (fresh(id)) { g.state = 'cached'; continue; }
+    if (!key) { g.state = 'not_linked'; continue; }
+    if (use.n + plan.length >= ADS_DAY_MAX) { g.state = 'waiting'; continue; }
+    plan.push({ c, g, id, byPage: !!pageIdOf(c, pages[id]) });
+  }
+  // the searches go out together, each with its own time limit (GRAPH_MS): one after the other, six slow ones outlast the request.
+  // A search that failed is not counted in the day's cap (SerpApi does not charge it) — a refused key fixed is asked again at once
+  const answers = await Promise.all(plan.map((x) => freeGet(deps, adsUrl(x.c, key, pages[x.id]), {})));
+  let searched = 0;
+  for (let i = 0; i < plan.length; i += 1) {
+    const { c, g, id, byPage } = plan[i]; const r = answers[i];
+    const why = serpState(r.status, r.body);
+    if (why && why !== 'empty') { g.state = why; continue; }
+    searched += 1; use.n += 1; last[id] = at;
+    const got = why === 'empty' ? { rows: [] as Json[], pageId: null, total: 0 } : adRows(r.body, c, byPage) as { rows: Json[]; pageId: string | null; total: number | null };
+    if (got.pageId && !pages[id] && !pageIdOf(c, null)) pages[id] = got.pageId; // learned for the one the team gave no number
+    if (got.total != null) { totals[id] = got.total; g.total = got.total; }
+    if (got.rows.length) {
+      const stamped = got.rows.map((x) => ({ ...x, seen_at: at }));
+      const { error } = await deps.db.from('mkt_rival_ads').upsert(stamped, { onConflict: 'ad_id' });
+      if (error) { // one ad the table refuses must not lose the rest: each on its own, the refused one left out
+        let kept = 0;
+        for (const x of stamped) if (!(await deps.db.from('mkt_rival_ads').upsert(x, { onConflict: 'ad_id' })).error) kept += 1;
+        if (!kept) throw new Error('db mkt_rival_ads ' + (error.code ?? ''));
+      }
+    }
+  }
+  // read by his word and no page of his name ever found (an ad of his would have taught its number): the number makes it exact
+  const byId = new Map(rivals.map((c) => [String(c.id), c]));
+  for (const g of groups) if ((g.state === 'ok' || g.state === 'cached') && !pageIdOf(byId.get(String(g.id)) ?? null, pages[String(g.id)])) g.hint = 'page';
+  // the state keeps the listed competitors only (one taken off the list leaves it)
+  const keep = new Set(all.map((c) => String(c.id))); const only = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => keep.has(k)));
+  await deps.db.from('sync_state').upsert({ key: 'rival_ads', value: { last: only(last), pages: only(pages), totals: only(totals), use }, updated_at: at }, { onConflict: 'key' });
+  // the ads that started in the window, of the competitors read now or lately
+  const read = groups.filter((g) => g.state === 'ok' || g.state === 'cached').map((g) => g.id as number);
+  const { data: got } = read.length ? await deps.db.from('mkt_rival_ads').select(AD_COLS).in('competitor_id', read).gte('started_on', sinceDay(nowMs, req.days)).order('started_on', { ascending: false }).limit(200) : { data: [] };
+  const rows = (Array.isArray(got) ? got : []) as Json[];
+  for (const g of groups) g.fresh = rows.filter((x) => Number(x.competitor_id) === g.id).length;
+  const state = read.length ? 'ok' : !key ? 'not_linked' : groups.every((g) => g.state === 'waiting') ? 'quota' : String(groups[0]?.state === 'waiting' ? 'quota' : groups[0]?.state ?? 'failed');
+  return await done(state, rows.slice(0, ADS_SHOW_MAX), groups, searched);
+}
+
 // trends_daily (the cron hourly, or the admin by hand): once a day from DAILY_HOUR Cairo time, on the admin's tags and the competitors
 async function trendsDaily(deps: Deps, byHand: Who | null): Promise<Response> {
   if ((await deps.db.from('mkt_trends').select('id, platform').limit(1)).error) return json(503, { error: 'not_ready' });
@@ -561,6 +647,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'delete') return await deleteLive(deps, who, args);
     if (action === 'trends_ig') return await trendsIg(deps, who);
     if (action === 'trends_free') return await trendsFree(deps, who, args);
+    if (action === 'rival_ads') return await rivalAds(deps, who, args);
     if (!who.admin) return json(401, { error: 'unauthorized' }); // due / stats / trends_daily by hand: the admin
     return action === 'due' ? await due(deps) : action === 'stats' ? await stats(deps) : await trendsDaily(deps, who);
   } catch (e) {

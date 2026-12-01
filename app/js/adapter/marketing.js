@@ -905,6 +905,31 @@
     await trends(true); emit();
     return { ok: true, rows: rows.map((x) => (trendRows || []).find((y) => y.id === x.id) || x), states, text: typeof b.text === 'string' ? b.text.slice(0, 4000) : '', words: (Array.isArray(b.words) ? b.words : []).map((w) => clean(w, 80)).filter(Boolean), days, count: Number(b.count) || 0 };
   }
+  // «آخر إعلانات المنافسين» (2026-12-01-rival-ads.md — Safwat 28 Nov): mkt-publish `rival_ads` reads each competitor's running ads from
+  // Meta's Ad Library (through SerpApi — its key is added from «الإعدادات › الربط بالمنصات») and answers the ones that started in the
+  // window, each competitor's count and state, and the answer's text. marketing.view and the media buyer's access (the server asks
+  // ai_agent_can); the log carries the counts only. An ad's picture is Meta's own CDN link (https — it lives a few days).
+  const AD_PIC = /^https:\/\/([a-z0-9-]+\.)*(fbcdn\.net|cdninstagram\.com)\/[^\s<>"]+$/i;
+  const AD_URL = /^https:\/\/www\.facebook\.com\/ads\/library\/\?id=[0-9]{5,30}$/;
+  const AD_PLATFORMS = ['facebook', 'instagram', 'audience_network', 'messenger', 'whatsapp', 'threads'];
+  const RIVAL_MESSAGES = { not_ready: 'القسم ده مستني تحديث قاعدة البيانات — هيشتغل بعد التحديث الجاي.', unauthorized: 'إعلانات المنافسين للي بيشتغل مع الميديا باير بس.' };
+  const toRivalAd = (r) => ({ id: String(r.ad_id || ''), rival: Number(r.competitor_id) || null, page: clean(r.page_name, 120), day: /^\d{4}-\d{2}-\d{2}$/.test(String(r.started_on || '')) ? r.started_on : '',
+    platforms: (Array.isArray(r.platforms) ? r.platforms : []).filter((x) => AD_PLATFORMS.includes(x)), format: /^[a-z_]{1,24}$/.test(String(r.format || '')) ? r.format : '', video: r.video === true,
+    title: clean(r.title, 200), body: clean(r.body, 1200), cta: clean(r.cta, 60), link: typeof r.link === 'string' && /^https:\/\/[^\s<>"]+$/.test(r.link) && r.link.length <= 600 ? r.link : '',
+    url: typeof r.url === 'string' && AD_URL.test(r.url) ? r.url : '', thumb: typeof r.thumb === 'string' && r.thumb.length <= 2000 && AD_PIC.test(r.thumb) ? r.thumb : '' });
+  async function rivalAds(o) {
+    if (!can().view) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    const q = clean((o && o.q) || '', 80); if (/[<>]/.test(q)) return { ok: false, reason: 'invalid', field: 'q', message: 'من غير < أو >' };
+    const days = Number((o && o.days) || 3); if (!(Number.isInteger(days) && days >= 1 && days <= 30)) return { ok: false, reason: 'invalid', field: 'days', message: 'الفترة من يوم لـ 30 يوم' };
+    const id = o && o.id != null ? Number(o.id) : null; if (id != null && !(Number.isInteger(id) && id > 0)) return { ok: false, reason: 'invalid', field: 'id', message: MESSAGES.invalid };
+    const r = await invoke('mkt-publish', Object.assign({ action: 'rival_ads', q, days }, id != null ? { id } : {}));
+    if (!r.ok) return Object.assign(r, { message: (r.code && RIVAL_MESSAGES[r.code]) || r.message || 'ماقدرتش أجيب إعلانات المنافسين — جرّب تاني' });
+    const b = r.body || {};
+    const rows = (Array.isArray(b.rows) ? b.rows : []).map(toRivalAd).filter((x) => x.id && x.url && x.page);
+    const groups = (Array.isArray(b.groups) ? b.groups : []).map((g) => ({ id: Number(g && g.id) || null, name: clean(g && g.name, 80), fresh: Number(g && g.fresh) || 0, total: g && g.total != null && Number.isFinite(Number(g.total)) ? Number(g.total) : null,
+      state: typeof (g && g.state) === 'string' && /^[a-z_]{1,20}$/.test(g.state) ? g.state : 'failed' })).filter((g) => g.name);
+    return { ok: true, rows, groups, state: typeof b.state === 'string' && /^[a-z_]{1,20}$/.test(b.state) ? b.state : 'ok', days, text: typeof b.text === 'string' ? b.text.slice(0, 4000) : '' };
+  }
   // one batch's rows (the bell's «آخر التريندات» alert opens its batch — alert-popup.js)
   async function trendsBatch(batch) {
     if (!can().view) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
@@ -1655,7 +1680,7 @@
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,
     agentChats, agentTurns, agentAsk, agentFacts, agentLocal, agentImage, agentRename, agentDelete, agentSettings, agentSettingsNow, agentSettingsSet, AGENT_KEYS,
     agents, agentsNow, agentOf, agentSave, agentArchive, agentOrder, agentAccessSet, ACCESS_LEVELS, readyList, readyNow, readySave, readyDelete, kbList, kbListNow, kbSetAll, kbReset, kbRewrite, AGENT_PERMS, AGENT_SEES,
-    trends, trendsNow, trendsReadyNow, trendsRefresh, trendsFree, trendsBatch, trendThumbsFill, trendThumbs, trendThumbNow, trendSettings, trendSettingsNow, trendSettingsSet, adTagsSet, agentKbSet, KB, competitors, competitorsNow, competitorsReadyNow, competitorSave, competitorArchive, competitorBrief,
+    trends, trendsNow, trendsReadyNow, trendsRefresh, trendsFree, rivalAds, trendsBatch, trendThumbsFill, trendThumbs, trendThumbNow, trendSettings, trendSettingsNow, trendSettingsSet, adTagsSet, agentKbSet, KB, competitors, competitorsNow, competitorsReadyNow, competitorSave, competitorArchive, competitorBrief,
     siteCheck, siteCheckNow, siteReadyNow, siteCheckRun, siteSpeed, siteSpeedNow, siteSpeedRun, pixel, pixelNow, pixelRun, siteSubs, siteSubsNow, aiSpend, aiSpendNow,
     addTemplate, editTemplate, removeTemplate, templateUsed, subscribe, unsubscribe, check, MAX_BYTES, MIME, BUCKET,
     _test: { toCampaign, toPost, toTemplate, fail, aiMessage, fieldsOf, tplRow, pubMessage, toSuggestion, toRequest, toRules, toChat, toTurn } };

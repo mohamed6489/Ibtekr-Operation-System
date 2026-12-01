@@ -17,6 +17,7 @@ import '../../supabase/functions/_shared/video-tools.js'; // the campaign's vide
 const VT = globalThis.IBVideoTools;
 import { refName, refUrl } from '../../supabase/functions/_shared/ref-link.js';
 import { answerText, keywordsOf, parseFree } from '../../supabase/functions/_shared/mkt-trends-free.js';
+import { ADS_SHOW_MAX, answerText as adsText, parseAds, pickRivals, sinceDay } from '../../supabase/functions/_shared/mkt-rival-ads.js';
 import { cleanTrends, parseTrends } from '../../supabase/functions/_shared/mkt-trends.js';
 import { agentFacts, runRules } from './rules-mock.mjs';
 const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -849,6 +850,24 @@ function mktPublish(c, b) {
     if (states.instagram === 'ok') add({ title: 'كوليكشن جديد', summary: 'منافس: Etsy — كوليكشن جديد', source: 'Instagram', url: 'https://www.instagram.com/p/RIVAL01/', kind: 'image', platform: 'instagram', external_id: 'RIVAL01', author: '@etsy', likes: 3200, tag: null });
     const out = JSON.parse(JSON.stringify(rows)).map((r) => { delete r.created_by; return r; });
     return json(200, { result: 'ok', rows: out, states, words: kws, days: p.req.days, count, text: answerText(out, states, p.req.days, kws) });
+  }
+  if (b.action === 'rival_ads') { // 0191: the competitors' ads as the server answers them — H.freeKeys.google = SerpApi linked
+    if (!view || !(admin || agentCanOf(H, isAdmin, hasPerm, mock)(u, 'buyer'))) return json(401, { error: 'unauthorized' });
+    const p = parseAds(b); if (p.error) return json(400, p);
+    H.calls[H.calls.length - 1].q = p.req.q; H.calls[H.calls.length - 1].days = p.req.days;
+    const answer = (state, rows, groups) => json(200, { result: 'ok', state, rows, groups, days: p.req.days, text: adsText(rows, groups, state, p.req.days) });
+    const all = H.competitors.filter((x) => !x.archived_at); if (!all.length) return answer('none', [], []);
+    const picked = pickRivals(all, p.req); if (!picked.length) return answer('no_match', [], []);
+    if (!H.freeKeys.google) return answer('not_linked', [], picked.map((x) => ({ id: x.id, name: x.name, fresh: 0, total: null, state: 'not_linked' })));
+    const since = sinceDay(Date.now(), p.req.days); const day = (back) => new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
+    // two ads a competitor: one that started today (a picture), one 10 days ago (a video)
+    const rows = picked.flatMap((x) => [
+      { ad_id: '17029389771' + String(x.id).padStart(5, '0'), competitor_id: x.id, page_name: x.name, started_on: day(0), platforms: ['facebook', 'instagram'], format: 'image', video: false,
+        title: 'عرض جديد من ' + x.name, body: 'خصم 20% على كل المنتجات لحد آخر الأسبوع', cta: 'Shop now', link: 'https://example.com/offer', url: 'https://www.facebook.com/ads/library/?id=17029389771' + String(x.id).padStart(5, '0'), thumb: null },
+      { ad_id: '17029389772' + String(x.id).padStart(5, '0'), competitor_id: x.id, page_name: x.name, started_on: day(10), platforms: ['instagram'], format: 'video', video: true,
+        title: null, body: 'فيديو المجموعة الجديدة', cta: null, link: null, url: 'https://www.facebook.com/ads/library/?id=17029389772' + String(x.id).padStart(5, '0'), thumb: null }]).filter((r) => r.started_on >= since);
+    const groups = picked.map((x) => ({ id: x.id, name: x.name, fresh: rows.filter((r) => r.competitor_id === x.id).length, total: 7, state: 'ok' }));
+    return answer('ok', rows.slice(0, ADS_SHOW_MAX), groups);
   }
   if (b.action === 'autopublish') {
     if (!admin) return json(401, { error: 'unauthorized' }); if (typeof b.on !== 'boolean') return json(400, { error: 'bad_request', field: 'on' });

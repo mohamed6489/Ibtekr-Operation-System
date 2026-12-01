@@ -630,7 +630,32 @@
     return { q: words.join(' ').slice(0, 80), days, rivals };
   }
 
-  const api = { PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
+  // «آخر إعلانات المنافسين» (2026-12-01-rival-ads.md — Safwat 28 Nov: «لما اقولو اخر اعلانات المنافسين … يجيبلي نتيجة اخر ٣ ايام»): the
+  // media buyer's ask the system answers itself from Meta's Ad Library (mkt-publish rival_ads — no model) → { q, days }: q = one
+  // competitor's name when the member named one of the list (`names`), '' = all of them. A design («اعمل إعلان زي المنافسين»), an
+  // analysis («حلّل إعلانات المنافس») and our own ads («إعلاناتنا») are not it.
+  const AD_WORD = /(^|\s)(ال)?(إعلانات|اعلانات|إعلان|اعلان|ads?)(?=\s|$)/i;
+  const AD_VERB = /(^|\s)(بيعلن(وا)?|بيعلنو|معلنين|بتعلن)(?=\s|$)/;
+  const RIVAL_WORD = /(^|\s)(ال)?(منافسين|منافس|المنافسون|competitors?)(?=\s|$)/i;
+  const AD_NOT = /(^|\s)(حلل|حلّل|حللي|حلّلي|تحليل|analy[sz]e|اعمل|اعملي|صمم|صمملي|ولّد|ولد|اكتب|اكتبلي|وقف|وقّف|شغل|شغّل|زود|زوّد)(?=\s|$)/i;
+  const nameFold = (s) => String(s == null ? '' : s).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^a-z0-9\u0621-\u064a]+/g, '');
+  function adsAsk(text, names) {
+    const raw = AR_DIGITS(String(text == null ? '' : text)).replace(/[؟?!.,،:«»"()]/g, ' ').replace(/\s+/g, ' ').trim(); if (!raw || raw.length > 200) return null;
+    if (!AD_WORD.test(raw) && !AD_VERB.test(raw)) return null;
+    if (AD_NOT.test(raw)) return null;
+    const folded = nameFold(raw);
+    const named = (Array.isArray(names) ? names : []).map((n) => String(n == null ? '' : n).trim()).filter((n) => nameFold(n).length >= 3 && folded.includes(nameFold(n)))
+      .sort((a, b) => b.length - a.length)[0] || '';
+    if (!named && !RIVAL_WORD.test(raw)) return null; // «إعلاناتنا عاملة إيه» is our own numbers
+    let days = 3; let m;
+    if ((m = /(\d{1,2})\s*(يوم|أيام|ايام|days?)/i.exec(raw))) days = Math.min(30, Math.max(1, Number(m[1])));
+    else if (/(النهارده|اليوم|امبارح|إمبارح|today|yesterday|24 ساعة)/i.test(raw)) days = 1;
+    else if (/(أسبوع|اسبوع|week)/i.test(raw)) days = 7;
+    else if (/(شهر|month)/i.test(raw)) days = 30;
+    return { q: named.slice(0, 80), days };
+  }
+
+  const api = { PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
     adLibraryUrl, competitorPage, competitorRow, draftOf, trendEmbed,
     campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
     PUBLISHABLE, PUB_KINDS, MAX_IMAGES, PL_KEY, pubText, notReady, publishable, pubImages, isVideoPath, igFit, jpegSize, isJpeg, PUB_ERRORS, pubError, seenSt, engOf, postTotals, SRC_LABEL,

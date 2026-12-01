@@ -1271,3 +1271,70 @@ test('trends from free sources — «حدّث التريندات» in the design
   await tabs.getByRole('tab', { name: /بحث جوجل/ }).click();
   await expect(card.locator('[data-mk-trq] li')).toHaveCount(1);
 });
+
+// «آخر إعلانات المنافسين» (2026-12-01-rival-ads.md — Safwat 28 Nov: the media buyer brings the competitors' newest ads himself): the
+// system reads Meta's Ad Library through SerpApi (mkt-publish rival_ads — no model), the lines in the answer and a card for every ad
+// that opens it in the library; «مشاركة» makes the sheet; one competitor by his name; a design / an analysis / our own ads are not it
+test('rival ads — «آخر إعلانات المنافسين» in the media buyer\'s chat: the system reads the Ad Library (no model), a card for every new ad, the sheet; one competitor by his name and a month', async ({ page }) => {
+  await start(page, { mktCompetitors: [{ name: 'Boho Corner', keyword: 'بوهو ديكور' }, { name: 'Macrame House', page_id: '100064812345678' }] });
+  await openAi(page, ADMIN, 'الميديا باير');
+  const P = pg(page);
+  await P.locator('.mk-agent-chips .chip', { hasText: 'آخر إعلانات المنافسين' }).click(); // one of the media buyer's quick suggestions
+  const ans = P.locator('[data-mk-ads-ans]');
+  await expect(ans).toBeVisible();
+  const call = mock.mkt.calls.filter((c) => c.action === 'rival_ads').pop();
+  expect([call.fn, call.q, call.days]).toEqual(['mkt-publish', '', 3]);
+  expect(mock.mkt.calls.some((c) => c.action === 'agent')).toBe(false); // the system answered — no model
+  await expect(P.locator('.mk-msg.ai').last()).toContainText('لقيت 2 إعلان جديد للمنافسين آخر 3 أيام (مكتبة إعلانات ميتا — مصر)');
+  await expect(P.locator('.mk-msg.ai').last()).toContainText('Boho Corner: 1 جديد · 7 شغّال دلوقتي');
+  await expect(ans.locator('[data-mk-adc]')).toHaveCount(2); // the ones that started 10 days ago are outside the 3 days
+  const first = ans.locator('[data-mk-adc]').first();
+  expect(await first.evaluate((a) => [a.getAttribute('href'), a.target, a.rel])).toEqual(['https://www.facebook.com/ads/library/?id=1702938977100001', '_blank', 'noopener noreferrer']);
+  await expect(first).toContainText('عرض جديد من Boho Corner');
+  await expect(first).toContainText('فيسبوك · إنستجرام');
+  await expect(ans.locator('[data-mk-ads-off]')).toHaveCount(0); // SerpApi linked
+  // «مشاركة» = the system's own share popup with the ads as rows
+  await ans.locator('[data-mk-ads-share]').click();
+  const sh = page.locator('.modal[role=dialog]', { hasText: 'إعلانات المنافسين — آخر 3 أيام' });
+  await expect(sh).toBeVisible();
+  await page.keyboard.press('Escape'); await expect(sh).toHaveCount(0);
+  // one competitor by his name, a month: his two ads (today's and the one from 10 days ago)
+  await P.locator('#mk-ask').fill('هات إعلانات Boho Corner آخر شهر'); await P.locator('#mk-ask').press('Enter');
+  await expect(P.locator('[data-mk-ads-ans]')).toHaveCount(2);
+  const named = mock.mkt.calls.filter((c) => c.action === 'rival_ads').pop();
+  expect([named.q, named.days]).toEqual(['Boho Corner', 30]);
+  await expect(P.locator('.mk-msg.ai').last()).toContainText('آخر 30 أيام');
+  await expect(P.locator('[data-mk-ads-ans]').last().locator('[data-mk-adc]')).toHaveCount(2);
+  await expect(P.locator('[data-mk-ads-ans]').last()).toContainText('فيديو');
+  // an analysis and our own ads are not a read of the library
+  const before = mock.mkt.calls.filter((c) => c.action === 'rival_ads').length;
+  await P.locator('#mk-ask').fill('إعلاناتنا عاملة إيه'); await P.locator('#mk-ask').press('Enter');
+  await expect(P.locator('.mk-msg.user').last()).toContainText('إعلاناتنا عاملة إيه');
+  await page.waitForTimeout(400);
+  expect(mock.mkt.calls.filter((c) => c.action === 'rival_ads').length).toBe(before);
+  await expect(P.locator('[data-mk-ads-ans]')).toHaveCount(2);
+});
+
+test('rival ads — SerpApi not linked: the answer says so and the admin\'s link to «الربط بالمنصات» opens over the chat; «آخر إعلاناتهم» on the competitors\' card asks the media buyer', async ({ page }) => {
+  await start(page, { mktCompetitors: [{ name: 'Boho Corner', keyword: 'بوهو ديكور' }], mktFreeKeys: { youtube: true, google: false, instagram: true } });
+  await openAi(page, ADMIN, 'الميديا باير');
+  const P = pg(page);
+  // the card's button: the same ask, sent in the media buyer's chat
+  await P.locator('.mk-comp [data-mk-rival-ads]').click();
+  const ans = P.locator('[data-mk-ads-ans]');
+  await expect(ans).toBeVisible();
+  expect(mock.mkt.calls.filter((c) => c.action === 'rival_ads').pop().days).toBe(3);
+  await expect(P.locator('.mk-msg.user').last()).toContainText('آخر إعلانات المنافسين');
+  await expect(P.locator('.mk-msg.ai').last()).toContainText('SerpApi مش مربوط لسه');
+  await expect(ans.locator('[data-mk-adc]')).toHaveCount(0);
+  await expect(ans.locator('[data-mk-ads-share]')).toHaveCount(0); // nothing to share
+  await expect(ans.locator('[data-mk-ads-off]')).toContainText('SerpApi مش مربوط لسه');
+  await ans.locator('[data-mk-ads-link]').click();
+  await expect(page.locator('.modal[data-mk-link]')).toContainText('كارت SerpApi');
+  await expect(page).toHaveURL(/#ai/); // nothing left the chat
+  await page.locator('.modal[data-mk-link] [data-mk-link-close]').click();
+  // «النهارده» = one day
+  await P.locator('#mk-ask').fill('آخر إعلانات المنافسين النهارده'); await P.locator('#mk-ask').press('Enter');
+  await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'rival_ads').length).toBe(2);
+  expect(mock.mkt.calls.filter((c) => c.action === 'rival_ads').pop().days).toBe(1);
+});

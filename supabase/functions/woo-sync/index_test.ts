@@ -3676,6 +3676,90 @@ Deno.test('bosta_cod: the due orders get the plugin\'s edit with the new cash; a
   assertEquals(woo.calls.some((c) => c.path.includes('wc/v3')), false, 'the site is never written');
 });
 
+// 1 Dec: «kept: 1, ok» every 5 minutes from 20 Nov (14 orders stuck due, no «وجود عطل») — an edit Bosta answers 401 / 403 is checked by
+// a neutral read with the same key: refused too = the key is rejected (an error with reason bad_key — never the key —, the cron calls
+// Bosta with it once an hour at most, a member's own run still tries, another key is tried at once and clears the mark)
+const bostaOrder = (id: number, more: Record<string, unknown> = {}) => ({ id, number: String(id), status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'منى عادل', customer_state: 'EG-25', payment_method: 'cod', total: 1200, deposit: 500,
+  bosta_delivery: 'd' + id, bosta_cod: 1200, bosta_cod_due: true, deleted_at: null, raw: { billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' } }, ...more });
+Deno.test('bosta_cod: a key Bosta rejects (the edit and the neutral read both 401) is a logged error bad_key; the cron tries it once an hour, another key at once', async () => {
+  const OLD = 'bk_' + 'o'.repeat(30); const NEW = 'bk_' + 'n'.repeat(30); let key = OLD;
+  const byKey = (c: any) => (c.headers.authorization === OLD ? { status: 401, body: { success: false, message: 'Unauthorized' } } : { status: 200, body: { success: true, data: { list: [] } } });
+  const { db, woo, deps } = setup({ seed: { orders: [bostaOrder(611), bostaOrder(612, { total: 800, deposit: 100, bosta_cod: 800 })], order_items: [{ order_id: 611, name: 'Lamp', qty: 1, total: 1200, removed: false }], woo_states: [{ code: 'EG-25', name: 'Giza' }] },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key }) : null) },
+    routes: { 'PUT /api/v2/deliveries/business/d611': byKey, 'PUT /api/v2/deliveries/business/d612': byKey, 'GET /api/v2/pickup-locations': byKey } });
+  const sent = () => [woo.calls.filter((c) => c.method === 'PUT').length, woo.calls.filter((c) => c.method === 'GET').length];
+  const logs = () => db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_cod');
+  // the cron with the old key: the first edit 401, the read 401 — the run stops there, an error with the reason, the orders stay due
+  const first = await call(deps, { action: 'bosta_cod' });
+  assertEquals(first.res.status, 200);
+  assertEquals([first.body.result, first.body.reason, first.body.counts], ['error', 'bad_key', { updated: 0, refused: 0, kept: 1 }]);
+  assertEquals(sent(), [1, 1], 'one edit and one read — a rejected key is not tried on every order');
+  assertEquals(logs().map((r: any) => [r.result, r.detail.reason, r.detail.kept]), [['error', 'bad_key', 1]]);
+  assertEquals([db.row('orders', 611).bosta_cod_due, db.row('orders', 612).bosta_cod_due, db.row('orders', 611).bosta_cod_error ?? null], [true, true, null], 'nothing is lost: still due, no order blamed');
+  const st = db.row('sync_state', 'bosta_bad_key', 'key').value;
+  assert(/^[0-9a-f]{24}$/.test(st.digest), 'the key\'s mark'); assertEquals(st.at, NOW);
+  const plain = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(OLD))).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+  assert(st.digest !== plain, 'not the key\'s bare hash: a guess cannot be checked against it without the server\'s secret');
+  assertFalse(JSON.stringify(db.rows('woo_sync_log')).includes(OLD) || JSON.stringify(db.rows('sync_state')).includes(OLD), 'the key itself is never stored or logged');
+  // the cron within the hour: Bosta is not called, no new row
+  const again = await call(deps, { action: 'bosta_cod' });
+  assertEquals([again.res.status, again.body.result, again.body.reason], [200, 'skipped', 'bad_key']);
+  assertEquals([sent(), logs().length], [[1, 1], 1]);
+  // a member's own run (a deposit just saved) still tries — and is logged
+  const mine = await call(deps, { action: 'bosta_cod', ids: [611] }, { jwt: 'jwt-ops' });
+  assertEquals([mine.res.status, mine.body.result, mine.body.reason], [200, 'error', 'bad_key']);
+  assertEquals([sent(), logs().length], [[2, 2], 2]);
+  // an hour on: the cron tries the same key once more (it may work again on Bosta's side) — still rejected, logged, the hour starts again
+  const LATER = new Date(Date.parse(NOW) + 61 * 60 * 1000).toISOString(); deps.now = () => LATER;
+  const hour = await call(deps, { action: 'bosta_cod' });
+  assertEquals([hour.body.result, hour.body.reason, sent(), logs().length], ['error', 'bad_key', [3, 3], 3]);
+  assertEquals(db.row('sync_state', 'bosta_bad_key', 'key').value.at, LATER);
+  assertEquals((await call(deps, { action: 'bosta_cod' })).body.result, 'skipped');
+  // the admin puts another key: the cron calls Bosta at once, both orders go out, the mark is cleared
+  key = NEW;
+  const fixed = await call(deps, { action: 'bosta_cod' });
+  assertEquals([fixed.body.result, fixed.body.reason, fixed.body.counts], ['ok', undefined, { updated: 2, refused: 0, kept: 0 }]);
+  assertEquals([db.row('orders', 611).bosta_cod_due, db.row('orders', 612).bosta_cod_due, db.row('orders', 611).bosta_cod], [false, false, 700]);
+  assertEquals(db.row('sync_state', 'bosta_bad_key', 'key').value, {});
+  assertEquals([logs().at(-1).result, logs().at(-1).detail.reason], ['ok', undefined]);
+  assertEquals(woo.calls.some((c) => c.path.includes('wc/v3')), false, 'the site is never written');
+});
+
+// … and the read working = the key is fine: Bosta refuses that one delivery to it — the order ends like any refusal (its reason on the
+// order) and the run goes on, so one delivery never holds the others back (live, 20 Nov: IB-174354 first in every run)
+Deno.test('bosta_cod: 403 on one delivery with a working key ends that order only — the next ones still get their cash; the key is never called rejected', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const { db, woo, deps } = setup({ seed: { orders: [bostaOrder(621), bostaOrder(622), bostaOrder(623)], woo_states: [{ code: 'EG-25', name: 'Giza' }] },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) },
+    routes: { 'PUT /api/v2/deliveries/business/d621': { status: 403, body: { success: false, message: 'Forbidden' } }, 'PUT /api/v2/deliveries/business/d622': { status: 200, body: { success: true } },
+      'PUT /api/v2/deliveries/business/d623': { status: 403, body: { success: false } }, 'GET /api/v2/pickup-locations': { status: 200, body: { success: true, data: { list: [] } } } } });
+  const { res, body } = await call(deps, { action: 'bosta_cod' });
+  assertEquals(res.status, 200);
+  assertEquals([body.result, body.reason, body.counts], ['ok', undefined, { updated: 1, refused: 2, kept: 0 }]);
+  assertEquals(body.results.map((r: any) => [r.id, r.result, r.reason ?? null]), [[621, 'error', 'forbidden'], [622, 'ok', null], [623, 'error', 'forbidden']]);
+  assertEquals(woo.calls.filter((c) => c.method === 'GET').length, 1, 'the key is checked once a run');
+  assertEquals([db.row('orders', 621).bosta_cod_due, db.row('orders', 621).bosta_cod_error], [false, 'Forbidden'], 'Bosta\'s own word on the order');
+  assertEquals([db.row('orders', 623).bosta_cod_due, db.row('orders', 623).bosta_cod_error], [false, 'forbidden']);
+  assertEquals([db.row('orders', 622).bosta_cod, db.row('orders', 622).bosta_cod_due, db.row('orders', 622).bosta_cod_error], [700, false, null]);
+  assertEquals(db.rows('sync_state').filter((r: any) => r.key === 'bosta_bad_key' && r.value.digest).length, 0, 'no mark: the key works');
+  const log = db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_cod');
+  assertEquals(log.map((r: any) => [r.result, r.detail.reason, r.detail.refused, r.detail.updated]), [['ok', undefined, 2, 1]]);
+});
+
+// … and the read saying neither (Bosta down mid-run): nothing is decided — the orders stay due, no mark, but the row is an error
+Deno.test('bosta_cod: 403 on an edit while the key cannot be checked decides nothing — still due, no mark, an error row (unverified)', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const { db, deps } = setup({ seed: { orders: [bostaOrder(631), bostaOrder(632)], woo_states: [{ code: 'EG-25', name: 'Giza' }] },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) },
+    routes: { 'PUT /api/v2/deliveries/business/d631': { status: 403, body: { success: false } }, 'GET /api/v2/pickup-locations': { status: 502, body: null } } });
+  const { body } = await call(deps, { action: 'bosta_cod' });
+  assertEquals([body.result, body.reason, body.counts], ['error', 'unverified', { updated: 0, refused: 0, kept: 1 }]);
+  assertEquals([db.row('orders', 631).bosta_cod_due, db.row('orders', 632).bosta_cod_due, db.row('orders', 631).bosta_cod_error ?? null], [true, true, null]);
+  assertEquals(db.rows('sync_state').filter((r: any) => r.key === 'bosta_bad_key').length, 0);
+  assertEquals(db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_cod').map((r: any) => [r.result, r.detail.reason]), [['error', 'unverified']]);
+  assertEquals((await call(deps, { action: 'bosta_cod' })).body.reason, 'unverified', 'the next run tries again — no hour to wait');
+});
+
 Deno.test('bosta_awb: the orders\' and the pickups\' deliveries in one mass-awb call, the PDF back, the ones without a delivery listed', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
   const orders = [

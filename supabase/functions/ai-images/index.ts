@@ -76,6 +76,7 @@ import { elevenTts } from './providers/elevenlabs.ts';
 import { veoAspect, veoDownload, veoPoll, veoSeconds, veoStart } from './providers/veo.ts';
 import { falDownload, falInput, falResult, falStatus, falSubmit } from './providers/fal.ts';
 import { runwayDownload, runwayInput, runwaySubmit, runwayTask } from './providers/runway.ts';
+import { klingDownload, klingInput, klingSubmit, klingTask } from './providers/kling.ts';
 import { McpError, findKey, mcpClient, type McpClient } from '../_shared/mcp-client.ts';
 import { secretOf } from '../_shared/secrets.js';
 import { aiSettings } from '../_shared/ai-content.js';
@@ -103,6 +104,7 @@ export type Deps = {
   veo?: { start: (req: { model: string; prompt: string; image: { bytes: Uint8Array; mime: string } | null; aspect: string; seconds: number }) => Promise<string>; poll: (op: string) => Promise<{ done: boolean; uri?: string; error?: string }>; download: (uri: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // phase 11: Veo direct
   fal?: { submit: (model: string, input: Json) => Promise<{ request: string; status: string; result: string }>; status: (url: string) => Promise<{ done: boolean; error?: string }>; result: (url: string) => Promise<{ url?: string; error?: string }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // video tools phase B: fal.ai with its key
   runway?: { submit: (body: Json) => Promise<string>; task: (id: string) => Promise<{ done: boolean; url?: string; error?: string }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // video tools phase D: Runway with its key
+  kling?: { submit: (model: string, body: Json) => Promise<string>; task: (id: string) => Promise<{ done: boolean; url?: string; error?: string }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // video tools phase E: Kling direct with its key
 };
 
 const ACTIONS = ['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
@@ -1638,6 +1640,27 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
       return { job: jobView(job) };
     }, 0, null, { tool: 'runway', credits, cap: creditCap(cfg, 'runway') });
   }
+  if (pick.tool === 'kling') { // video tools phase E: Kling direct with its key — a scene at a time, the key frame by a signed link (JPEG / PNG — Kling takes no WebP), the task id kept on the job and finished by video_poll; its Units reserved on Kling's monthly cap (decision 12)
+    if (!deps.kling || !deps.env.KLING_API_KEY?.trim()) return json(503, { error: 'not_configured', configured: false, provider: 'kling' });
+    if (chained) return json(400, { error: 'bad_request', field: 'method' });
+    if (!campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' });
+    if (!/\.(png|jpe?g)$/i.test(img)) return json(400, { error: 'bad_request', field: 'image_type' }); // an uploaded WebP frame: Kling takes JPEG / PNG only
+    const sc = scenes[req.scene]; const seconds = VT.clipSeconds('kling', pick.model, Number(sc.d) || 5);
+    const audio = media.voice === 'native' && VT.audio('kling', pick.model); // the model's own sound only when the campaign wants it
+    const credits = Number(VT.estimate('kling', pick.model, [seconds], { audio }).amount) || 0;
+    const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
+    const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
+    if (!image) return json(400, { error: 'bad_request', field: 'image' });
+    const prompt = line([sc.idea, sc.cam ? 'camera: ' + sc.cam : '', sc.text ? 'on-screen text: ' + sc.text : '', media.notes].filter(Boolean).join('. '), 1500);
+    const body = klingInput(pick.model, { prompt, image, seconds, audio });
+    if (!body) return json(400, { error: 'bad_request', field: 'model' });
+    return await videoRun(deps, who, videoLabel(p, 'المشهد ' + (req.scene + 1)), async () => {
+      const task = await deps.kling!.submit(pick.model, body);
+      const job = await newJob(deps, who, req, { kind: 'clip', scene: req.scene, creation_ref: null, data: { model: pick.model, provider: 'kling', kling_task: task, duration: body.settings.duration, resolution: body.settings.resolution, audio, credits } });
+      if (!job) throw new Error('db mkt_video_jobs');
+      return { job: jobView(job) };
+    }, 0, null, { tool: 'kling', credits, cap: creditCap(cfg, 'kling') });
+  }
   if (pick.tool === 'higgsfield') { // phase 11 (decisions 4 / 15): Higgsfield's MCP server linked from the settings (mcp_higgsfield: url + token) — a scene at a time
     const link = await hfLink(deps); // not linked or paused = refused (video tools decision 6)
     if (!link) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
@@ -1698,9 +1721,10 @@ async function videoTools(deps: Deps, who: Who) {
   if (deps.env.GEMINI_API_KEY?.trim()) linked.push('gemini');
   if (deps.env.FAL_KEY?.trim()) linked.push('fal'); // phase B: its key from «الربط بالمنصات» (gone while paused — app_secret_env)
   if (deps.env.RUNWAYML_API_SECRET?.trim()) linked.push('runway'); // phase D: the same
+  if (deps.env.KLING_API_KEY?.trim()) linked.push('kling'); // phase E: the same
   if (deps.env.ELEVENLABS_API_KEY?.trim()) linked.push('elevenlabs');
   const caps: Json = {};
-  for (const t of ['higgsfield', 'magnific', 'runway']) { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: t }); caps[t] = { cap: creditCap(cfg, t), used: Number(data) || 0 }; }
+  for (const t of ['higgsfield', 'magnific', 'runway', 'kling']) { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: t }); caps[t] = { cap: creditCap(cfg, t), used: Number(data) || 0 }; }
   return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: VT.fromProvider(videoPick(cfg.ai).provider) });
 }
 // the cost of a piece's clips before «ولّد» (decision 5): the campaign's tool and model, the seconds each clip will take — Higgsfield's
@@ -1937,6 +1961,24 @@ async function videoPoll(deps: Deps, who: Who, args: Json) {
       if (e instanceof ProviderError && e.kind !== 'busy' && e.kind !== 'not_configured') await fail(e.kind);
     }
   }
+  // video tools phase E: the Kling clips — the task's state, a succeeded one's video from Kling's CDN (no key), kept here and put
+  // onto Magnific for the assembly; a failed one as «failed» only; a key gone for a while leaves it open
+  let klDl = 0; // two videos downloaded a poll at most — the rest the next poll
+  for (const j of openJobs(jobs).filter((x) => isObj(x.data) && x.data.provider === 'kling' && typeof x.data.kling_task === 'string').slice(0, 6)) {
+    if (!deps.kling) break;
+    const fail = (error: string) => deps.db.from('mkt_video_jobs').update({ status: 'failed', error, updated_at: deps.now() }).eq('id', j.id);
+    try {
+      const st = await deps.kling.task(j.data.kling_task);
+      if (!st.done) continue;
+      if (st.error || !st.url) { await fail(st.error ?? 'no video'); continue; }
+      if (klDl >= 2) continue; klDl += 1;
+      const media = await deps.kling.download(st.url);
+      const kept = await keepDirectMedia(deps, req.campaignId, req.piece, partOf(j), media, 'mp4');
+      await deps.db.from('mkt_video_jobs').update({ status: 'done', creation_ref: kept.creation_ref, path: kept.path, bytes: kept.bytes, done_at: deps.now(), updated_at: deps.now() }).eq('id', j.id);
+    } catch (e) {
+      if (e instanceof ProviderError && e.kind !== 'busy' && e.kind !== 'not_configured') await fail(e.kind);
+    }
+  }
   // the Higgsfield clips: jobs_wait (a snapshot) → a terminal job's url downloaded, kept here and put onto Magnific for the assembly
   const hf = openJobs(jobs).filter((x) => isObj(x.data) && typeof x.data.hf_job === 'string').slice(0, 8);
   if (hf.length && deps.mcp) {
@@ -2016,6 +2058,7 @@ async function realDeps(): Promise<Deps> {
     veo: { start: (r) => veoStart(env, r), poll: (op) => veoPoll(env, op), download: (uri) => veoDownload(env, uri) },
     fal: { submit: (m, i) => falSubmit(env, m, i), status: (u) => falStatus(env, u), result: (u) => falResult(env, u), download: (u) => falDownload(u) },
     runway: { submit: (b) => runwaySubmit(env, b), task: (id) => runwayTask(env, id), download: (u) => runwayDownload(u) },
+    kling: { submit: (m, b) => klingSubmit(env, m, b), task: (id) => klingTask(env, id), download: (u) => klingDownload(u) },
     bridge: magnificMcp(env),
   };
 }

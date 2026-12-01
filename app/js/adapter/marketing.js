@@ -402,9 +402,10 @@
   // ---------- the video (9.5.5, decisions 57–64): the bridge's jobs through ai-images; the page polls while a piece has open jobs ----------
   const VIDEO_WHY = { not_linked: 'اربط حساب Magnific الأول من «إعدادات الصور» في المنتجات', busy_piece: 'فيه مهام لسه شغالة على الفيديو ده — استنى تخلص', clips: 'ولّد كل المشاهد الأول',
     image: 'ولّد صورة المشهد الأول', scenes: 'وزّع المشاهد الأول', scene: 'المشهد ده مش موجود', piece: 'القطعة دي مش فيديو — احفظ وجرّب تاني', text: 'اكتب نص الفويس أوفر', voice: 'اختار الصوت', type: 'اختار نوع الموسيقى', path: 'الملف مش مرفوع', role: 'نوع الملف مش معروف',
-    tool: 'مقاطع «Magnific (الـ Space)» بتتعمل على Magnific نفسه: «ابعت لـ Magnific» في البناء وبعدها «هات النتائج»', via: 'اختار الأداة اللي هتعمل التعليق الصوتي' };
+    tool: 'مقاطع «Magnific (الـ Space)» بتتعمل على Magnific نفسه: «ابعت لـ Magnific» في البناء وبعدها «هات النتائج»', via: 'اختار الأداة اللي هتعمل التعليق الصوتي',
+    image_type: 'Kling بياخد صورة المشهد JPG أو PNG بس — ولّدها أو ارفعها بالشكل ده' }; // video tools phase E
   // the tool a refusal names (video tools decision 6 — not linked or paused)
-  const TOOL_NAME = { higgsfield: 'Higgsfield', veo: 'Google Veo (مفتاح Gemini)', elevenlabs: 'ElevenLabs', magnific: 'Magnific' };
+  const TOOL_NAME = { higgsfield: 'Higgsfield', veo: 'Google Veo (مفتاح Gemini)', elevenlabs: 'ElevenLabs', magnific: 'Magnific', fal: 'fal.ai', runway: 'Runway', kling: 'Kling' }; // + phases B · D · E
   const toolMessage = (r) => (r.provider && TOOL_NAME[r.provider] ? TOOL_NAME[r.provider] + ' مش مربوط أو موقوف دلوقتي — الأدمن يربطه أو يكمّله من «الإعدادات › الربط بالمنصات»' : null);
   const capMessage = (r) => 'سقف كريدت ' + (TOOL_NAME[r.tool] || r.tool || 'الأداة') + ' الشهري هيتعدّى' + (r.cap != null ? ' — اتصرف ' + (r.used || 0) + ' من ' + r.cap + ' والمقطع محتاج ' + (r.need || 0) : '') + '. الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية';
   const videoMessage = (r) => (r.reason === 'ai_cap' && r.code === 'credit_cap' ? capMessage(r) : r.reason === 'ai_cap' ? 'سقف الـ AI الشهري هيتعدّى — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي»'

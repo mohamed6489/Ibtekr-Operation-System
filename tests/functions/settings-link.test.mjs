@@ -45,7 +45,7 @@ test('secretPublic shows a secret as its tail only; probesOf names a safe read o
   assert.equal(probesOf('higgsfield', { key: 'x' }), null); assert.equal(probesOf('mcp_x', { url: 'https://m' }), null);
   assert.equal(probesOf('gemini', { key: 'k' })[0].headers['x-goog-api-key'], 'k');
   assert.deepEqual([401, 403, 404, 429, 500, 400, 200].map(probeCode), ['unauthorized', 'unauthorized', 'not_found', 'rate', 'provider', 'refused', 'ok']);
-  assert.equal(CARDS.length, 27); // + Runway (video tools phase D, 1 Dec) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
+  assert.equal(CARDS.length, 28); // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
   assert.ok(CARDS.every((c) => !c.secret || nameOk(c.secret)));
   // fal.ai: its pricing read with «Key …» — no spend — and what it says
   const fal = probesOf('fal', { key: 'key-id:key-secret' })[0];
@@ -57,6 +57,17 @@ test('secretPublic shows a secret as its tail only; probesOf names a safe read o
   assert.equal(rw.method, 'GET'); assert.equal(rw.url, 'https://api.dev.runwayml.com/v1/organization'); assert.equal(rw.headers.Authorization, 'Bearer key_' + 'a'.repeat(40)); assert.equal(rw.headers['X-Runway-Version'], '2024-11-06');
   assert.deepEqual(rw.ok(200, { creditBalance: 1250, tier: { maxMonthlyCreditSpend: 100000 } }), { account: 'رصيد 1250 كريدت على Runway' });
   assert.equal(rw.ok(401, {}), null);
+  // Kling: its resource packs read with «Bearer …» (free, no spend) over the last year — the Units left in the packs in effect; Kling's
+  // own code ≠ 0 = not working
+  const NOW = Date.UTC(2026, 11, 1, 8);
+  const kl = probesOf('kling', { key: 'kling_' + 'b'.repeat(40) }, { now: NOW })[0];
+  assert.equal(kl.method, 'GET'); assert.equal(kl.url, 'https://api-singapore.klingai.com/account/costs?start_time=' + (NOW - 365 * 86400000) + '&end_time=' + NOW);
+  assert.equal(kl.headers.Authorization, 'Bearer kling_' + 'b'.repeat(40));
+  const packs = [{ resource_pack_name: 'Video', status: 'online', remaining_quantity: 118.5 }, { status: 'online', remaining_quantity: 20 }, { status: 'expired', remaining_quantity: 500 }];
+  assert.deepEqual(kl.ok(200, { code: 0, data: { resource_pack_subscribe_infos: packs } }), { account: 'باقي 138.5 Unit في 2 باقة شغّالة على Kling' });
+  assert.deepEqual(kl.ok(200, { code: 0, data: { resource_pack_subscribe_infos: [] } }), { account: 'Kling شغّال — مفيش باقة Units شغّالة دلوقتي' });
+  assert.equal(kl.ok(200, { code: 1002, message: 'x' }), null); assert.equal(kl.ok(401, { code: 1000 }), null);
+  assert.match(probesOf('kling', { key: 'k' })[0].url, /start_time=\d+&end_time=\d+$/); // no clock given = now
 });
 
 test('shopify (the owner 17 Nov): the myshopify domain and an Admin API token; the probe reads the shop with the token header', async () => {

@@ -153,6 +153,27 @@ test('video tools D: the Runway card — the key\'s portal in its popup, saved t
   expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
 });
 
+// video tools phase E (2026-11-30-video-tools.md): Kling's card in «الذكاء الاصطناعي» — its console in the popup (no IP allowlist), the
+// key to Vault only (its tail on the card)
+test('video tools E: the Kling card — the key\'s console in its popup, saved to Vault only (the tail on the card)', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await openSettings(page, 'integrations');
+  await page.getByRole('tab', { name: /الذكاء الاصطناعي/ }).click();
+  const kl = page.locator('[data-integ="kling"]');
+  await expect(kl).toContainText('Kling (فيديو)');
+  await expect(kl).toContainText('غير متصل');
+  await kl.locator('[data-integ-connect]').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('kling.ai/dev/api-key'); await expect(dlg).toContainText('IP allowlist');
+  const KEY = 'kling_' + '0123456789abcdef'.repeat(3);
+  await dlg.locator('#key').fill(KEY);
+  await dlg.getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(kl).toContainText('متصل');
+  await expect(kl).toContainText('••••' + KEY.slice(-4));
+  expect(JSON.parse(mock.st.vault.kling)).toEqual({ key: KEY });
+  expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
+});
+
 test('the links: the cards from the server; OpenAI connected with a key → Vault only (the tail on the card, the key names in the log); the site\'s keys tested then saved on confirm', async ({ page }) => {
   await signIn(page, ADMIN);
   await openSettings(page, 'integrations');

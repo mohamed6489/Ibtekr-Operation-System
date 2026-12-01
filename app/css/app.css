@@ -2921,6 +2921,22 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .tch-menu{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .tch-grp small{display:block;margin-bottom:4px}
 .tch-chips{display:flex;flex-wrap:wrap;gap:6px}
+/* 1 Dec phase 5 — the teacher's settings suggestions as the settings page splits them (its tabs, its cards), the place button, the mark */
+.tch-set{display:flex;flex-direction:column;gap:10px;margin-top:4px;padding-top:10px;border-top:1px dashed #e8d5b3}
+.tch-set-grp{display:flex;flex-direction:column;gap:6px}
+.tch-set-grp>small{display:block;font-weight:700;color:var(--color-brand-default)}
+.tch-set-sec{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 10px;align-items:start}
+.tch-set-name{font-size:12.5px;font-weight:600;color:var(--color-text-secondary,#5c5c5c);padding-top:6px;overflow-wrap:anywhere}
+.tch-set-rest{margin:0}
+/* a long suggestion wraps inside its own pill (a phone) instead of spilling out of it */
+.tch-menu .tch-chip{height:auto;min-height:36px;max-width:100%;white-space:normal;text-align:start;line-height:1.5;padding-block:6px}
+.tch-need{border-style:dashed}
+.tch-need-p{margin:6px 0 0;font-size:13px;line-height:1.7}
+.tch-spot{position:fixed;z-index:2147482000;pointer-events:none;border-radius:10px;outline:2.5px solid var(--color-text-gold);outline-offset:2px;box-shadow:0 0 0 6px rgba(201,162,77,.22);transition:left .15s,top .15s,width .15s,height .15s}
+.tch-spot::after{content:"";position:absolute;inset:-8px;border-radius:15px;border:2px solid var(--color-text-gold);animation:ibt-pulse 1.6s ease-out infinite}
+.tch-spot-tag{position:absolute;top:-26px;inset-inline-start:0;background:var(--color-brand-default);color:var(--color-text-gold);font-size:12px;font-weight:700;line-height:1;padding:5px 9px;border-radius:999px;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.tch-spot{transition:none}.tch-spot::after{animation:none}}
+@media (max-width:640px){.tch-set-sec{grid-template-columns:1fr}.tch-set-name{padding-top:0}}
 /* the last screen: a small card in a corner — the popup is the member's to fill */
 .ibt-tip.ibt-mini{width:300px}
 .ibt-mini .ibt-body{font-size:12.5px;line-height:1.7;padding:8px 12px 2px;font-weight:600}

@@ -652,8 +652,22 @@
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) all[ME] = saved;
     return (all[ME] = all[ME] || {});
   }
-  const panelPrefs = (key) => { const p = panelAll()[key]; return p && typeof p === 'object' ? { order: strList(p.order), hidden: strList(p.hidden) } : { order: [], hidden: [] }; };
-  const panelWrite = (key, v) => { const next = Object.assign({}, panelAll()); if (v) next[key] = v; else delete next[key]; (store.panelPrefs = store.panelPrefs || {})[ME] = next; if (window.IBPrefs) window.IBPrefs.set(PANEL_PREF, next); };
+  // Safwat 1 Dec [#18, #19] (docs/superpowers/plans/2026-12-01-dec1-requests.md 4.6 — ONE «تخصيص التقارير» popup on every page, the
+  // cards and the reports together): what the member saved for a page, else what that page kept before it came to this popup (its
+  // seed — panelSeed(key, (items) => { order, hidden }): the reports page's old «reports.prefs», a cards picker's old picks), else none
+  const panelSaved = (key) => { const p = panelAll()[key]; return p && typeof p === 'object' ? { order: strList(p.order), hidden: strList(p.hidden) } : null; };
+  const panelSeeds = {}; const panelDone = {};
+  const panelSeed = (key, fn) => { if (typeof fn === 'function') panelSeeds[key] = fn; else delete panelSeeds[key]; };
+  const panelPrefs = (key, items) => { const sv = panelSaved(key); if (sv) return sv;
+    if (panelSeeds[key] && items) { try { const x = panelSeeds[key](items); if (x && Array.isArray(x.order) && Array.isArray(x.hidden)) return { order: strList(x.order), hidden: strList(x.hidden) }; } catch (e) { /* no seed */ } }
+    return { order: [], hidden: [] }; };
+  const panelHidden = (key) => { const sv = panelSaved(key); return sv ? sv.hidden : []; }; // what he hid himself (a saved report hidden is not computed)
+  // an item is hidden: he hid it; or it starts off (`data-pn-off` — a card of a picker that was not picked by default) and he never placed
+  // it; with nothing chosen yet the number cards past the eighth start hidden too (the meeting of 23 Nov [#33, #44])
+  const panelHides = (p, items) => { const plain = !p.order.length && !p.hidden.length; const nums = items.filter((x) => x.kind === 'رقم' && !x.off).map((x) => x.id);
+    return (x) => (plain ? x.off || nums.indexOf(x.id) >= PANEL_KPI_MAX : p.hidden.includes(x.id) || (x.off && !p.order.includes(x.id))); };
+  const panelWrite = (key, v) => { const cur = panelAll(); if (!v && !(key in cur)) return; // nothing kept for it: nothing to clear
+    const next = Object.assign({}, cur); if (v) next[key] = v; else delete next[key]; (store.panelPrefs = store.panelPrefs || {})[ME] = next; if (window.IBPrefs) window.IBPrefs.set(PANEL_PREF, next); };
   // the block's id is its title without a trailing period « — 1 نوفمبر …», with each month name and number in it as a placeholder
   // («طلبات مستنية (3)» = «طلبات مستنية (#)», «كشف نوفمبر 2026» = «كشف ‹شهر› #»), so a choice outlives the counts and the months
   const PANEL_MONTHS = /يناير|فبراير|مارس|أبريل|إبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر/g;
@@ -661,21 +675,29 @@
   const PANEL_SKIP = ['source', 'src-note', 'pn-allhidden'];
   function panelItems(root) {
     const out = []; if (!root) return out; const seen = {};
-    const add = (l, kind, el, blk) => { const label = l.replace(/\s+/g, ' ').trim(); let id = panelId(label); if (!id) return; seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += ' #' + seen[id]; out.push({ id, label, kind, el, blk }); };
+    // `data-pn-id` / `data-pn-label` / `data-pn-kind` on the element name it themselves (a saved report «rep:<id>», a card of a picker) — its
+    // id then never follows its title; `data-pn-off` = it starts hidden
+    const add = (l, kind, el, blk) => { const label = String(el.dataset.pnLabel || l || '').replace(/\s+/g, ' ').trim(); let id = el.dataset.pnId || panelId(label); if (!id) return;
+      if (!el.dataset.pnId) { seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += ' #' + seen[id]; }
+      out.push({ id, label, kind: el.dataset.pnKind || kind, el, blk, off: el.hasAttribute('data-pn-off') }); };
     [...root.children].forEach((blk) => {
       if (PANEL_SKIP.some((c) => blk.classList.contains(c))) return;
       if (blk.classList.contains('cards') || blk.classList.contains('charts')) {
-        [...blk.children].forEach((c) => { const l = (c.querySelector('.kpi-label, .chart-head h2, .cat-top .t-h5, .table-title h2, [data-details]') || {}).textContent;
+        [...blk.children].forEach((c) => { const l = c.dataset.pnLabel || (c.querySelector('.kpi-label, .chart-head h2, .cat-top .t-h5, .table-title h2, [data-details]') || {}).textContent;
           if (l) add(l, c.classList.contains('kpi') ? 'رقم' : c.classList.contains('chart-card') ? 'رسم' : 'كارت', c, blk); });
       } else {
-        const l = (blk.querySelector(':scope > .table-title h2, :scope > .chart-head h2, :scope > .sec-h h2, :scope > .sec-head h2, :scope > .sec-t, :scope > h2, :scope > .cat-top .t-h5, :scope > div > .t-h5') || {}).textContent;
+        const l = blk.dataset.pnLabel || (blk.querySelector(':scope > .table-title h2, :scope > .chart-head h2, :scope > .sec-h h2, :scope > .sec-head h2, :scope > .sec-t, :scope > h2, :scope > .cat-top .t-h5, :scope > div > .t-h5') || {}).textContent;
         if (l) add(l, blk.classList.contains('table-card') ? 'جدول' : blk.classList.contains('sum-card') ? 'ملخص' : 'قسم', blk, blk);
       }
     });
     return out;
   }
   function applyPanelPrefs(key, root) {
-    if (!root) return; const p = panelPrefs(key); const items = panelItems(root);
+    if (!root) return;
+    // the page's saved reports (its own and the ones put here — IBReports, app/js/pages/reports-engine.js) are drawn into it first, so
+    // they are blocks like the others: hidden, ordered and counted in the 8 number cards by the same choice
+    if (window.IBReports && window.IBReports.mount) { try { window.IBReports.mount(key, root, { redraw: panelDone[key] }); } catch (e) { /* the page's own blocks stay */ } }
+    const items = panelItems(root); const p = panelPrefs(key, items);
     // a page with one block or none (like the products log alone) has nothing to customize: the button hides itself
     const btn = document.querySelector('[data-pn-custom="' + key + '"]'); if (btn) btn.hidden = items.length < 2;
     if (!items.length) return;
@@ -692,38 +714,49 @@
     const hide = (el, on) => { if (on) { el.hidden = true; el.dataset.pnHidden = '1'; } else if (el.dataset.pnHidden) { el.hidden = false; delete el.dataset.pnHidden; } };
     const blocks = [...new Set(items.map((x) => x.blk))];
     // the meeting of 23 Nov [#33, #44]: 8 number cards at most — with nothing saved, the ones past the eighth start hidden («إضافة» brings them)
-    const capped = p.order.length || p.hidden.length ? [] : items.filter((x) => x.kind === 'رقم').slice(PANEL_KPI_MAX).map((x) => x.id);
-    items.forEach((x) => hide(x.el, p.hidden.includes(x.id) || capped.includes(x.id)));
+    const hides = panelHides(p, items);
+    items.forEach((x) => hide(x.el, hides(x)));
     blocks.forEach((b) => { const kids = items.filter((x) => x.blk === b && x.el !== b); if (kids.length) hide(b, kids.every((x) => x.el.hidden)); });
     const old = root.querySelector(':scope > .pn-allhidden'); if (old) old.remove();
-    if (!items.some((x) => !x.el.hidden)) { const e = Empty('كل تقارير الصفحة مخفية', 'افتح «تخصيص التقارير» واختار اللي يظهر.'); e.classList.add('pn-allhidden'); root.prepend(e); }
+    if (!items.some((x) => !x.el.hidden) && !root.hasAttribute('data-pn-quiet')) { const e = Empty('كل تقارير الصفحة مخفية', 'افتح «تخصيص التقارير» واختار اللي يظهر.'); e.classList.add('pn-allhidden'); root.prepend(e); }
   }
-  function customizePanel(key, label, root, done) {
+  // a page with its own popup (the dashboard) lists a zone's blocks with the same choice and saves it in the same place
+  const panelList = (key, root) => { const all = panelItems(root); const p = panelPrefs(key, all); const idx = (id) => { const i = p.order.indexOf(id); return i < 0 ? 1000 + all.findIndex((x) => x.id === id) : i; };
+    const hides = panelHides(p, all); return all.slice().sort((a, b) => idx(a.id) - idx(b.id)).map((x) => ({ id: x.id, label: x.label, kind: x.kind, hidden: hides(x) })); };
+  function customizePanel(key, label, rootArg, done) {
+    const root = typeof rootArg === 'function' ? rootArg() : rootArg;
     if (!root) { toast('مفيش لوحة في الصفحة دي'); return; }
-    const p = panelPrefs(key); const all = panelItems(root);
+    const all = panelItems(root); const p = panelPrefs(key, all);
     if (!all.length) { toast('مفيش بلوكات تتخصص في الصفحة دي'); return; }
     const idx = (id) => { const i = p.order.indexOf(id); return i < 0 ? 1000 + all.findIndex((x) => x.id === id) : i; };
-    const fresh = !p.order.length && !p.hidden.length; const nums = all.filter((x) => x.kind === 'رقم').map((x) => x.id);
-    const list = all.slice().sort((a, b) => idx(a.id) - idx(b.id)).map((x) => ({ id: x.id, label: x.label, kind: x.kind, hidden: p.hidden.includes(x.id) || (fresh && nums.indexOf(x.id) >= PANEL_KPI_MAX) }));
+    const hides = panelHides(p, all); const nums = all.filter((x) => x.kind === 'رقم').map((x) => x.id);
+    const list = all.slice().sort((a, b) => idx(a.id) - idx(b.id)).map((x) => ({ id: x.id, label: x.label, kind: x.kind, hidden: hides(x) }));
     const shownNums = (l) => l.filter((c) => c.kind === 'رقم' && !c.hidden).length;
-    form({ title: 'تخصيص التقارير — ' + label, wide: true, values: { list },
+    // «+ تقرير مخصص» and «إضافة تقرير موجود» inside the popup [#19], and a saved report's own row actions (edit — its maker and the admin;
+    // off this page — what he put here himself): the popup closes for them and opens again on the page drawn again
+    const RP = window.IBReports; let m = null;
+    const ctx = { close: () => { if (m) m.close(); }, done: () => { if (done) done(); }, reopen: () => setTimeout(() => customizePanel(key, label, rootArg, done), 80) };
+    m = form({ title: 'تخصيص التقارير — ' + label, wide: true, values: { list },
       note: U.InlineNote({ children: 'اختار اللي يظهر في «' + label + '» ورتّبه بالسحب من المسكة اللي جنب الاسم — كروت الأرقام لحد ' + PANEL_KPI_MAX + ' (شيل كارت عشان تضيف غيره من أرقام الصفحة دي). التخصيص بيتحفظ ليك انت بس، ولكل صفحة/تاب لوحده.' }),
       fields: (f, e, set) => { const full = shownNums(f.list) >= PANEL_KPI_MAX; const cnt = nums.length ? h('p', { class: 't-small help', style: 'margin:0', 'data-pn-kpis': String(shownNums(f.list)) }, 'كروت الأرقام الظاهرة: ' + shownNums(f.list) + ' من ' + PANEL_KPI_MAX + (nums.length > shownNums(f.list) ? ' · تقدر تضيف ' + (nums.length - shownNums(f.list)) + ' من أرقام الصفحة' : '')) : null;
         const wrap = h('div', { class: 'dash-cust', role: 'list' }, f.list.map((c, i) => h('div', { class: 'dc-row', role: 'listitem', 'data-pn-item': c.id },
         Grip(c.label),
         h('span', { class: 'dc-l' }, h('b', null, c.label), h('small', { class: 't-small help' }, c.kind)),
+        RP && RP.rowActions && /^(rep|tab):/.test(c.id) ? RP.rowActions(key, c.id, ctx) : null,
         Switch({ id: 'pnc-' + i, label: c.label, checked: !c.hidden, disabled: c.kind === 'رقم' && c.hidden && full, onChange: (v) => { c.hidden = !v; set('list', f.list.slice(), true); } }))));
         // the grips listen right away (not a tick later): a key pressed just after a redraw still moves the row
         sortableRows(wrap, 'data-pn-item', (ids) => set('list', ids.map((id) => f.list.find((x) => x.id === id)).filter(Boolean), true));
-        return [cnt, wrap, e.list ? U.InlineNote({ kind: 'error', children: e.list }) : null]; },
+        return [RP && RP.panelExtras ? RP.panelExtras(key, ctx) : null, cnt, wrap, e.list ? U.InlineNote({ kind: 'error', children: e.list }) : null]; },
       validate: (f) => (!f.list.some((c) => !c.hidden) ? { list: 'سيب بلوك واحد على الأقل ظاهر' } : shownNums(f.list) > PANEL_KPI_MAX ? { list: 'لحد ' + PANEL_KPI_MAX + ' كروت أرقام بس — شيل واحد الأول' } : {}),
-      extraFooter: (f, m) => h('span', { class: 'rp-del' }, Button({ type: 'text', label: 'رجوع للافتراضي', attrs: { 'data-pn-reset': '' }, onClick: () => { panelWrite(key, null); toast('رجعت اللوحة للافتراضي'); m.close(); if (done) done(); } })),
+      // back to the page's own default — never to what a page kept before it came here (its seed is read no more once this is saved)
+      extraFooter: (f, mm) => h('span', { class: 'rp-del' }, Button({ type: 'text', label: 'رجوع للافتراضي', attrs: { 'data-pn-reset': '' }, onClick: () => { panelWrite(key, panelSeeds[key] ? { order: [], hidden: [] } : null); toast('رجعت اللوحة للافتراضي'); mm.close(); if (done) done(); } })),
       submitLabel: 'حفظ', submit: (f) => { panelWrite(key, { order: f.list.map((c) => c.id), hidden: f.list.filter((c) => c.hidden).map((c) => c.id) });
         logEvent('panel.customize', label + ' · ' + f.list.filter((c) => !c.hidden).length + ' بلوك'); toast('اتحفظ تخصيص التقارير', 'success'); if (done) done(); } });
   }
   // the button itself — getRoot() returns the container that holds the page's blocks; the page calls applyPanelPrefs after each render
   function PanelButton(key, label, getRoot, done) {
-    return Button({ label: 'تخصيص التقارير', icon: 'sliders', attrs: { 'data-pn-custom': key }, onClick: () => customizePanel(key, label, getRoot(), done) });
+    panelDone[key] = done || null; // the page's own redraw: a saved report whose rows land later draws the page again (IBReports.mount)
+    return Button({ label: 'تخصيص التقارير', icon: 'sliders', attrs: { 'data-pn-custom': key }, onClick: () => customizePanel(key, label, getRoot, done) });
   }
   // ---------- تصدير Excel سريع (owner 27 Oct: «مشاركة ك اكسيل») ----------
   // aoa = مصفوفة صفوف (أول صف العناوين). المكتبة (app/js/vendor/xlsx.full.min.js) بتتحمّل وقت الطلب؛ لو ماتحمّلتش بينزّل CSV.
@@ -917,7 +950,7 @@
     // the owner 12 Nov — one «فلتر» button next to the sort; inside it (the owner, the same day: «الأقسام في تابس جوه كاروسيل ولما أدوس
     // على أي واحدة يفتح تحتيها الاختيارات بتاعتها وخانة بحث») the groups are tabs in a strip that scrolls sideways (the count picked on
     // each), and under the tab picked its search box and its ticks; «مسح» and one «اعرض N <noun>» for all the groups
-    const v0 = value || {}; const gN = (g, v) => (g.range ? ((v || [])[0] || (v || [])[1] ? 1 : 0) : (v || []).length); const n0 = groups.reduce((n, g) => n + gN(g, v0[g.key]), 0);
+    const v0 = value || {}; const gN = (g, v) => (g.range || g.span ? ((v || [])[0] || (v || [])[1] ? 1 : 0) : (v || []).length); const n0 = groups.reduce((n, g) => n + gN(g, v0[g.key]), 0);
     const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
     const btn = h('button', { type: 'button', class: 'select sm' + (n0 ? ' has-val' : ''), 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': (label || 'فلتر') + (n0 ? ' — ' + n0 + ' مختار' : ''), 'data-fm-btn': id }, Icon('chevD', 'sm'), h('span', { class: 'val' }, Icon('filter', 'sm'), ' فلتر' + (n0 ? ' (' + n0 + ')' : '')));
     const pop = U.popover(wrap, btn, (close) => {
@@ -976,6 +1009,33 @@
             inp.addEventListener('input', () => { const a = [d[g.key][0] || '', d[g.key][1] || '']; a[i] = inp.value || ''; d[g.key] = a[0] || a[1] ? a : []; tabs[String(g.key)].replaceChildren(...tabText(g)); upd(); });
             ranges.push(inp); return h('label', { class: 'fm-rf' }, h('span', { class: 't-small' }, lab), inp); };
           secs[String(g.key)] = h('div', { class: 'fm-sec fm-range', role: 'tabpanel', 'data-fm-key': String(g.key), hidden: String(g.key) === cur ? false : '' }, mk(0, 'من'), mk(1, 'لحد'));
+          return;
+        }
+        // Safwat 1 Dec [#7] (2026-12-01-dec1-requests.md 4.2 — his own exception to the meeting's «a number's filter is choices»): a number
+        // typed. `span` = from–to (either end may stay empty) → [from, to]; `min` = «أكتر من»: its choices one at a time, or any number → [n]
+        if (g.span) {
+          const mk = (i, lab) => { const inp = h('input', { type: 'text', inputmode: 'numeric', class: 'input', dir: 'ltr', autocomplete: 'off', value: d[g.key][i] == null ? '' : String(d[g.key][i]), placeholder: lab, 'aria-label': g.label + ' — ' + lab, 'data-fm-span': g.key + ':' + i });
+            inp.addEventListener('input', () => { const a = [d[g.key][0] || '', d[g.key][1] || '']; a[i] = inp.value.trim(); d[g.key] = a[0] || a[1] ? a : []; tabs[String(g.key)].replaceChildren(...tabText(g)); upd(); });
+            ranges.push(inp); return h('label', { class: 'fm-rf' }, h('span', { class: 't-small' }, lab), inp); };
+          secs[String(g.key)] = h('div', { class: 'fm-sec fm-range fm-span', role: 'tabpanel', 'data-fm-key': String(g.key), hidden: String(g.key) === cur ? false : '' }, mk(0, 'من'), mk(1, 'لحد'),
+            g.help ? h('p', { class: 't-small help fm-help' }, g.help) : null);
+          return;
+        }
+        if (g.min) {
+          const one = () => (d[g.key][0] == null ? '' : String(d[g.key][0]));
+          const inp = h('input', { type: 'text', inputmode: 'decimal', class: 'input', dir: 'ltr', autocomplete: 'off', placeholder: 'أي رقم', 'aria-label': g.label + ' — أكتر من كام', 'data-fm-min': String(g.key),
+            value: g.options.some((o) => String(o[0]) === one()) ? '' : one() });
+          const btns = g.options.map(([v, l]) => { const b = h('button', { type: 'button', class: 'opt multi', role: 'menuitemradio', 'aria-checked': String(one() === String(v)), 'data-fm': g.key + ':' + v },
+            h('span', { class: 'mchk', 'aria-hidden': 'true' }, one() === String(v) ? Icon('check', 'sm') : null), h('span', { class: 'mp-l', dir: 'auto' }, l));
+            b._k = g.key; b._v = v; items.push(b);
+            b.addEventListener('click', (e) => { e.stopPropagation(); d[g.key] = one() === String(v) ? [] : [String(v)]; inp.value = ''; btns.forEach(mark); tabs[String(g.key)].replaceChildren(...tabText(g)); upd(); });
+            return b; });
+          inp.addEventListener('input', () => { const t = inp.value.trim(); d[g.key] = t ? [t] : []; btns.forEach(mark); tabs[String(g.key)].replaceChildren(...tabText(g)); upd(); });
+          ranges.push(inp);
+          secs[String(g.key)] = h('div', { class: 'fm-sec fm-min', role: 'tabpanel', 'data-fm-key': String(g.key), hidden: String(g.key) === cur ? false : '' },
+            h('div', { class: 'fm-list', role: 'group', 'aria-label': g.label }, btns),
+            h('label', { class: 'fm-rf fm-minf' }, h('span', { class: 't-small' }, 'أكتر من'), inp, g.unit ? h('span', { class: 't-small help' }, g.unit) : null),
+            g.help ? h('p', { class: 't-small help fm-help' }, g.help) : null);
           return;
         }
         const T = g.options.some((o) => Number(o[2]) > 0) ? treeOf(g) : null;
@@ -1075,7 +1135,7 @@
   const chanList = (m) => (m && Array.isArray(m.chans) ? m.chans : []);
   const canChan = (m, id) => chanAll(m) || chanList(m).indexOf(id) > -1;
   const chanMembers = (id) => store.members.filter((m) => m.status !== 'invited' && canChan(m, id) && !chanAll(m));
-  window.IBKit = { chanAll, chanList, canChan, chanMembers, Bulk, FilterMenu, SortMenu, ActiveFilters, MultiPick, foldAr, autoFilter, xlsxExport, saveFile, sortableRows, Grip, sweepColumns, applyColumnPrefs, customizeColumns, withColumns, PanelButton, applyPanelPrefs, customizePanel, panelItems, StarPicker, TODAY, NOW_MIN, ME, setMe, money, n0, dlabel, dshort, dayName, hm, t12, hrs, daysBetween, AR_MON, Tag, PageHead, SubTabs, MainTabs, Section, TableSection, Switch, Checkbox, Radios, Accordion, RowMenu, Kv, Stat, Empty, Num, toast, busy, busyCount, form, confirm, field, two, req, store, member, team, stockNow, logEvent, notify, clockNow };
+  window.IBKit = { chanAll, chanList, canChan, chanMembers, Bulk, FilterMenu, SortMenu, ActiveFilters, MultiPick, foldAr, autoFilter, xlsxExport, saveFile, sortableRows, Grip, sweepColumns, applyColumnPrefs, customizeColumns, withColumns, PanelButton, panelItems, panelHidden, panelSeed, panelList, panelWrite, customizePanel, PANEL_KPI_MAX, applyPanelPrefs, customizePanel, panelItems, StarPicker, TODAY, NOW_MIN, ME, setMe, money, n0, dlabel, dshort, dayName, hm, t12, hrs, daysBetween, AR_MON, Tag, PageHead, SubTabs, MainTabs, Section, TableSection, Switch, Checkbox, Radios, Accordion, RowMenu, Kv, Stat, Empty, Num, toast, busy, busyCount, form, confirm, field, two, req, store, member, team, stockNow, logEvent, notify, clockNow };
 })();
 
 /* Quick actions (owner 27 Oct; phase 11 decision 23, from the v6 block 14): «إجراءات سريعة» = a named link to any page of the system,

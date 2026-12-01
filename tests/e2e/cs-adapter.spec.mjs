@@ -40,7 +40,7 @@ test('admin: the customers come from the orders (full phone, figures, the last o
   expect(open.waiting).toBeGreaterThanOrEqual(18); expect(open.waiting).toBeLessThan(25);
   expect(open.msgs.map((m) => [m.t, m.author])).toEqual([['in', ''], ['note', 'سارة أحمد']]);
   expect(d.convs.find((v) => v.seg === 'vendors')).toMatchObject({ who: 'a0000000-0000-4000-8000-000000000001', status: 'اتحلت', assignee: 'صفوت كمال', outcome: 'اتحل', time: 'أمس' });
-  expect(d.segments).toEqual([{ id: expect.any(String), name: 'VIP راضيين', minTotal: 1000, minOrders: '', moods: [], last: '', lastFrom: '', lastTo: '', ranges: { sat: [4, 5] }, includeUnrated: false, add: [], remove: [] }]);
+  expect(d.segments).toEqual([{ id: expect.any(String), name: 'VIP راضيين', minTotal: 1000, minOrders: '', moods: [], last: '', lastFrom: '', lastTo: '', ranges: { sat: [4, 5] }, includeUnrated: false, add: [], remove: [], filters: {} }]); // filters: 0195 (the shared customers' filters — none in force)
   expect(d.campaigns[0]).toMatchObject({ name: 'عرض العملاء المتكررين — أكتوبر', seg: 'VIP راضيين', from: 'واتساب 1 · العملاء', status: 'مسودة', size: 2, discountCode: 'OCT10' });
   expect(Object.keys(d.channels).sort()).toEqual(['instagram', 'messenger', 'tiktok', 'wa1', 'wa2', 'wa3']); // wa3 — the orders' number (0180)
   expect(d.channels.wa1).toMatchObject({ status: 'disconnected', kind: 'meta', cap: 300, aud: 'customers' }); // decision 26: WhatsApp 1 on Meta's Cloud API

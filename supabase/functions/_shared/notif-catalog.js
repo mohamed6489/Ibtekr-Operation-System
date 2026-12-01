@@ -85,7 +85,11 @@
       { id: 'makers', label: 'حسابات المبتكرين', states: [S('deposit', 'إيداع', { kind: 'event' }), S('withdraw', 'سحب', { kind: 'event' }), S('close_due', 'قبل تقفيل الحسابات', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 2 } })] },
       { id: 'real', label: 'الحساب الفعلي', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب'), S('negative', 'حساب بالسالب', { kind: 'state', level: 'critical' })] },
       // the meeting's text: «الحركة المالية ملخص الاجراءات» — the day's deposits and withdrawals in one line
-      { id: 'summary', label: 'الحركة المالية', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info', timed: true })] }] },
+      { id: 'summary', label: 'الحركة المالية', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info', timed: true })] },
+      // Safwat 1 Dec [#3] (2026-12-01-dec1-requests.md 4.3): «مبيعات» — a report's data type only (`report: true` — never an alert): the
+      // sales of the period by the order's status, counted by the accounts page's own function (accounts_sales, 0193)
+      { id: 'sales', label: 'مبيعات', kind: 'state', report: true, states: [S('completed', 'مكتمل'), S('refunded', 'مرتجع'), S('cancelled', 'ملغي'), S('failed', 'فشل'),
+        S('on_hold', 'معلق'), S('in_progress', 'تحت التنفيذ'), S('placed', 'أوردرات الفترة')] }] },
     // Safwat 29 Nov (his second drawing — decision 1): «النوع» (a new request of each kind) and «تحديث» in his order; the rules saved
     // on the first one (`type` · each kind › new / late) moved to these ids in 0179
     { id: 'tickets', label: 'طلبات الفريق', perm: 'tickets.view', types: [
@@ -97,6 +101,10 @@
       { id: 'vendors', label: 'رسايل المبتكرين', states: [S('new', 'رسايل جديدة', { kind: 'event', level: 'important' }), S('late', 'رسايل متأخرة', { kind: 'state', level: 'critical' })] },
       { id: 'comments', label: 'السوشيال ميديا', states: [S('new', 'تعليقات جديدة', { kind: 'event' }), S('late', 'تعليقات متأخرة', { kind: 'state' })] },
       { id: 'ratings', label: 'تقييم العملاء', kind: 'event', states: [S('low', 'تقييم عميل واطي', { level: 'critical', param: { key: 'stars', label: 'لحد كام نجمة', def: 2 } })] }] },
+    // Safwat 1 Dec [#2] (4.2): «العملاء» — a report's element only (`report: true`): the customers of the customer-service page, narrowed
+    // by its own filters (IBCustomerFilters — the same ones as the customers' table and a segment's conditions)
+    { id: 'customers', label: 'العملاء', perm: 'cs.view', report: true, types: [
+      { id: 'list', label: 'قايمة العملاء', kind: 'state', states: [S('all', 'كل العملاء')] }] },
     // perm null: each assistant's alert names the members who see that assistant (ai_agents.perm) — notify/rules.ts
     { id: 'ai', label: 'الذكاء الاصطناعي', perm: null, types: [
       // the trends from free sources (Safwat 28 Nov — «في الجرس تنبيهات الترندات بتيجي في المساعدين»): the media buyer's too
@@ -173,12 +181,17 @@
     return t.states.map((s) => Object.assign({ kind: t.kind || 'state' }, s));
   }
   const stateOf = (eid, tid, sid, lists) => statesOf(eid, tid, lists).find((s) => s.id === sid) || null;
+  // a report's own element or data type (Safwat 1 Dec — «العملاء», «الحسابات › مبيعات»): in the reports, never in an alert's form
+  const reportOnly = (eid, tid) => { const e = el(eid); if (!e) return false; if (e.report) return true; const t = tid == null ? null : typeOf(eid, tid); return !!(t && t.report); };
+  const alertElements = () => ELEMENTS.filter((e) => !e.report);
+  const alertTypes = (eid) => { const e = el(eid); return e && !e.report ? e.types.filter((t) => !t.report) : []; };
   const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
   // what is wrong with a rule (an Arabic line) or null — the same on the page and the server (notif_rule_save checks the shape again)
   function ruleError(r, lists) {
     if (!r || typeof r !== 'object') return 'تنبيه مش مظبوط';
     const name = String(r.name == null ? '' : r.name).trim(); if (!name) return 'اكتب اسم التنبيه'; if (name.length > 80 || /[<>]/.test(name)) return 'اسم التنبيه لحد 80 حرف من غير < >';
     if (!el(r.element)) return 'اختار العنصر'; if (!typeOf(r.element, r.type)) return 'اختار نوع التنبيه'; if (!stateOf(r.element, r.type, r.state, lists)) return 'اختار الوضع';
+    if (reportOnly(r.element, r.type)) return 'ده للتقارير بس — مالوش تنبيه';
     if (r.instant === true && fixedTime(r)) return 'التقرير ده بميعاد ثابت — اختار «في ميعاد» واكتب الساعة';
     if (r.instant !== true && !HHMM.test(String(r.at || ''))) return TIME_HINT;
     const gap = repeatMinutes(r.repeat); if (Number.isNaN(gap)) return 'اختار التكرار';
@@ -192,7 +205,8 @@
     if (r.mode != null && !MODES.some(([k]) => k === r.mode)) return 'اختار طريقة التنبيه (فردي / تقرير)';
     const cs = r.conds == null ? [] : r.conds; if (!Array.isArray(cs) || cs.length > CONDS_MAX) return 'لحد ' + CONDS_MAX + ' عناصر زيادة في التنبيه';
     for (let i = 0; i < cs.length; i++) { const x = cs[i] || {}; const n = ' (العنصر ' + (i + 2) + ')';
-      if (!el(x.element)) return 'اختار العنصر' + n; if (!typeOf(x.element, x.type)) return 'اختار نوع التنبيه' + n; if (!stateOf(x.element, x.type, x.state, lists)) return 'اختار الوضع' + n; }
+      if (!el(x.element)) return 'اختار العنصر' + n; if (!typeOf(x.element, x.type)) return 'اختار نوع التنبيه' + n; if (!stateOf(x.element, x.type, x.state, lists)) return 'اختار الوضع' + n;
+      if (reportOnly(x.element, x.type)) return 'ده للتقارير بس — مالوش تنبيه' + n; }
     return null;
   }
   // the rule's parts: its own element › type › state, then each extra one as the same rule on that element (`part` 0 … n)
@@ -391,7 +405,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

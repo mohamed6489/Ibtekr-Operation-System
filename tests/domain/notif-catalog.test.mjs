@@ -260,3 +260,20 @@ test('the quiet hours: the hours to the minute across midnight, the rest days wh
   assert.equal(on({ days: 'لا يوجد', hours: 'من 1:00 م إلى 3:00 م' }, '2026-12-01', '14:00'), true); assert.equal(on({ days: 'لا يوجد', hours: 'من 12:00 ص إلى 12:00 ص' }, '2026-12-01', '00:00'), false);
   assert.deepEqual(J(E.quietSpan(null)), { days: [5], from: 23 * 60, to: 9 * 60 }, 'no setting: the default');
 });
+
+// ---- Safwat 1 Dec (dec1-requests 4.2 / 4.3): what is a report only — never an alert
+test('a report-only entry («العملاء», «الحسابات › مبيعات») shows in the reports and is out of the alerts\' forms; ruleError refuses it', () => {
+  const customers = C.ELEMENTS.find((e) => e.id === 'customers');
+  assert.deepEqual([customers.label, customers.perm, customers.report], ['العملاء', 'cs.view', true]);
+  assert.deepEqual(customers.types.map((t) => [t.id, t.label, t.states.map((s) => s.id)]), [['list', 'قايمة العملاء', ['all']]]);
+  const sales = C.ELEMENTS.find((e) => e.id === 'accounts').types.find((t) => t.id === 'sales');
+  assert.equal(sales.label, 'مبيعات'); assert.equal(sales.report, true);
+  assert.deepEqual(sales.states.map((s) => [s.id, s.label]), [['completed', 'مكتمل'], ['refunded', 'مرتجع'], ['cancelled', 'ملغي'], ['failed', 'فشل'], ['on_hold', 'معلق'], ['in_progress', 'تحت التنفيذ'], ['placed', 'أوردرات الفترة']]);
+  assert.equal(C.reportOnly('customers'), true); assert.equal(C.reportOnly('accounts', 'sales'), true); assert.equal(C.reportOnly('accounts'), false); assert.equal(C.reportOnly('orders', 'status'), false);
+  assert.equal(C.alertElements().some((e) => e.id === 'customers'), false); assert.equal(C.alertElements().some((e) => e.id === 'accounts'), true);
+  assert.equal(C.alertTypes('accounts').some((t) => t.id === 'sales'), false); assert.equal(C.alertTypes('accounts').length, C.ELEMENTS.find((e) => e.id === 'accounts').types.length - 1);
+  assert.deepEqual(C.alertTypes('customers'), []);
+  const base = { name: 'تنبيه', section: 's1', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], channels: ['bell'] };
+  assert.match(String(C.ruleError(Object.assign({}, base, { element: 'customers', type: 'list', state: 'all' }))), /للتقارير بس/);
+  assert.match(String(C.ruleError(Object.assign({}, base, { element: 'accounts', type: 'sales', state: 'completed' }))), /للتقارير بس/);
+});

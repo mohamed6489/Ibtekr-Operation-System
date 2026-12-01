@@ -764,3 +764,68 @@ Deno.test('the quiet hours (Safwat 1 Dec): the bell\'s row is written at once, t
   await cron({ ...g.deps, now: () => '2026-11-08T07:00:00.000Z' });
   assertEquals(g.mails.length, 0, 'nothing to say about an order already confirmed');
 });
+
+// ---------------------------------------------------------------- the saved reports sent at their time (0195 — Safwat 1 Dec, dec1-requests 4.1)
+
+Deno.test('a smart report: at its time it reaches the bell of whoever it shows for — the maker, the team or the company — once a send; before its time, on another day or after a change made past today\'s time it waits', async () => {
+  const R1 = 'fa000000-0000-4000-8000-000000000001'; const R2 = 'fa000000-0000-4000-8000-000000000002'; const R3 = 'fa000000-0000-4000-8000-000000000003'; const R4 = 'fa000000-0000-4000-8000-000000000004';
+  const spec = { parts: [{ element: 'orders', type: 'status', states: ['معلّق'] }] };
+  const seed = SEED();
+  (seed as any).profiles.push({ id: '00000000-0000-4000-8000-0000000000a5', name: 'هنا', email: 'h@x.test', phone: null, role_id: 'viewer', extra_roles: ['cs'], status: 'active' });
+  (seed as any).reports = [
+    // every day 9:30 about yesterday, the maker's own
+    { id: R1, name: 'معلّق كل يوم', spec, shape: 'table', scope: 'me', role_id: null, home: 'reports:orders', send: { at: '09:30', repeat: 'daily', period: 'yesterday' }, last_sent: null, created_by: CS, created_at: '2026-11-01T08:00:00Z', updated_at: '2026-11-01T08:00:00Z' },
+    // the cs team's, on Sundays (2) 10:00 about last week — made by the admin
+    { id: R2, name: 'ملخص الفريق', spec, shape: 'number', scope: 'role', role_id: 'cs', home: 'reports:orders', send: { at: '10:00', repeat: 'weekly', days: [2], period: 'lastWeek' }, last_sent: null, created_by: ADMIN, created_at: '2026-11-01T08:00:00Z', updated_at: '2026-11-01T08:00:00Z' },
+    // the company's on the 9th of the month — not today (the 8th)
+    { id: R3, name: 'شهري', spec, shape: 'chart', scope: 'company', role_id: null, home: 'reports:orders', send: { at: '08:00', repeat: 'monthly', days: [9], period: 'lastMonth' }, last_sent: null, created_by: ADMIN, created_at: '2026-11-01T08:00:00Z', updated_at: '2026-11-01T08:00:00Z' },
+    // a custom report with no time: never sent
+    { id: R4, name: 'في الصفحة بس', spec, shape: 'table', scope: 'company', role_id: null, home: 'reports:orders', send: null, last_sent: null, created_by: ADMIN, created_at: '2026-11-01T08:00:00Z', updated_at: '2026-11-01T08:00:00Z' },
+  ];
+  const s = setup({ seed });
+  const smartRows = () => s.db.rows('alerts').filter((a: any) => a.kind === 'report:smart');
+  // Sunday 8 Nov, 09:15 in Cairo: R1 (09:30) and R2 (10:00) are not due yet
+  const early = await cron({ ...s.deps, now: () => '2026-11-08T07:15:00.000Z' });
+  assertEquals(smartRows().length, 0); assertEquals(early.body.smart, { due: 0, sent: 0 });
+  // 09:30: R1 goes to its maker alone, about yesterday
+  const a = await cron({ ...s.deps, now: () => '2026-11-08T07:30:00.000Z' });
+  assertEquals(a.body.smart, { due: 1, sent: 1 });
+  const one = smartRows();
+  assertEquals(one.map((x: any) => [x.user_id, x.title, x.entity_id, x.rule_id, x.section_id]), [[CS, 'معلّق كل يوم', 'smart:' + R1 + ':2026-11-08T09:30', null, null]]);
+  assertEquals(one[0].meta, { lv: 'normal', smart: R1, period: 'yesterday', from: '2026-11-07', to: '2026-11-07' });
+  assertEquals(one[0].body, 'تقرير ذكي · عن أمس'); assertEquals(one[0].hide_at, '2026-11-15T07:30:00.000Z');
+  assertEquals(s.db.row('reports', R1).last_sent, '2026-11-08T07:30:00.000Z');
+  // 09:45: not again
+  await cron({ ...s.deps, now: () => '2026-11-08T07:45:00.000Z' }); assertEquals(smartRows().length, 1);
+  // 10:00: R2 reaches the team — its main role and an extra role — and its maker (the admin), not the suspended member nor the others
+  const b = await cron({ ...s.deps, now: () => '2026-11-08T08:00:00.000Z' });
+  assertEquals(b.body.smart, { due: 1, sent: 3 });
+  const team = smartRows().filter((x: any) => x.meta.smart === R2);
+  assertEquals(team.map((x: any) => x.user_id).sort(), [ADMIN, CS, '00000000-0000-4000-8000-0000000000a5'].sort());
+  assertEquals([team[0].meta.from, team[0].meta.to], ['2026-10-31', '2026-11-06'], 'last week, Saturday to Friday');
+  // a week that starts on Sunday (settings «general».week): the same report is about 1–7 Nov
+  const w = setup({ seed: (() => { const x: any = SEED(); x.reports = [{ ...(seed as any).reports[1], last_sent: null }]; x.settings.push({ section: 'general', data: { week: 'الأحد' } }); return x; })() });
+  await cron({ ...w.deps, now: () => '2026-11-08T08:00:00.000Z' });
+  const wr = w.db.rows('alerts').filter((x: any) => x.kind === 'report:smart');
+  assertEquals([wr[0].meta.from, wr[0].meta.to], ['2026-11-01', '2026-11-07']);
+  // the day after: R1 again (a new send, a new row), R2 not (Monday), and R3 on the 9th at 08:00 reaches the whole company (four active members)
+  const c = await cron({ ...s.deps, now: () => '2026-11-09T07:30:00.000Z' });
+  assertEquals(c.body.smart, { due: 2, sent: 5 });
+  assertEquals(smartRows().filter((x: any) => x.meta.smart === R3).length, 4);
+  assertEquals(smartRows().filter((x: any) => x.meta.smart === R1).map((x: any) => x.entity_id), ['smart:' + R1 + ':2026-11-08T09:30', 'smart:' + R1 + ':2026-11-09T09:30']);
+  assertEquals(smartRows().filter((x: any) => x.meta.smart === R4).length, 0, 'no time = never sent');
+  // a report changed after today's time waits for its next day; a row already there is not written twice
+  const t = setup({ seed: (() => { const x: any = SEED(); x.reports = [{ ...(seed as any).reports[0], updated_at: '2026-11-08T07:40:00.000Z' }]; return x; })() });
+  await cron({ ...t.deps, now: () => '2026-11-08T07:45:00.000Z' });
+  assertEquals(t.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 0, 'saved at 09:40, its time 09:30 — tomorrow');
+  await cron({ ...t.deps, now: () => '2026-11-09T07:30:00.000Z' });
+  assertEquals(t.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 1);
+  // the same send run twice (the mark lost): the member has his row already
+  t.db.rows('reports')[0].last_sent = null;
+  await cron({ ...t.deps, now: () => '2026-11-09T07:45:00.000Z' });
+  assertEquals(t.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 1);
+  // a dry run writes nothing
+  const d = setup({ seed: (() => { const x: any = SEED(); x.reports = [(seed as any).reports[0]]; return x; })() });
+  await call(d.deps, { action: 'tick', dry: true });
+  assertEquals(d.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 0); assertEquals(d.db.rows('reports')[0].last_sent, null);
+});

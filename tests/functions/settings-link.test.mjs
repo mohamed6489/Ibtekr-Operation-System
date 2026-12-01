@@ -45,13 +45,18 @@ test('secretPublic shows a secret as its tail only; probesOf names a safe read o
   assert.equal(probesOf('higgsfield', { key: 'x' }), null); assert.equal(probesOf('mcp_x', { url: 'https://m' }), null);
   assert.equal(probesOf('gemini', { key: 'k' })[0].headers['x-goog-api-key'], 'k');
   assert.deepEqual([401, 403, 404, 429, 500, 400, 200].map(probeCode), ['unauthorized', 'unauthorized', 'not_found', 'rate', 'provider', 'refused', 'ok']);
-  assert.equal(CARDS.length, 26); // + fal.ai (video tools phase B, 1 Dec) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
+  assert.equal(CARDS.length, 27); // + Runway (video tools phase D, 1 Dec) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
   assert.ok(CARDS.every((c) => !c.secret || nameOk(c.secret)));
   // fal.ai: its pricing read with «Key …» — no spend — and what it says
   const fal = probesOf('fal', { key: 'key-id:key-secret' })[0];
   assert.equal(fal.method, 'GET'); assert.match(fal.url, /^https:\/\/api\.fal\.ai\/v1\/models\/pricing\?endpoint_id=/); assert.equal(fal.headers.Authorization, 'Key key-id:key-secret');
   assert.deepEqual(fal.ok(200, { prices: [{ endpoint_id: 'fal-ai/veo3.1/fast/image-to-video', unit_price: 0.15, unit: 'second', currency: 'USD' }] }), { account: 'Veo 3.1 Fast: $0.15 / second' });
   assert.equal(fal.ok(401, { detail: 'x' }), null);
+  // Runway: its organization read with «Bearer …» and the version header — no spend — and the credits left
+  const rw = probesOf('runway', { key: 'key_' + 'a'.repeat(40) })[0];
+  assert.equal(rw.method, 'GET'); assert.equal(rw.url, 'https://api.dev.runwayml.com/v1/organization'); assert.equal(rw.headers.Authorization, 'Bearer key_' + 'a'.repeat(40)); assert.equal(rw.headers['X-Runway-Version'], '2024-11-06');
+  assert.deepEqual(rw.ok(200, { creditBalance: 1250, tier: { maxMonthlyCreditSpend: 100000 } }), { account: 'رصيد 1250 كريدت على Runway' });
+  assert.equal(rw.ok(401, {}), null);
 });
 
 test('shopify (the owner 17 Nov): the myshopify domain and an Admin API token; the probe reads the shop with the token header', async () => {

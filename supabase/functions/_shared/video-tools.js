@@ -13,9 +13,12 @@
      IBVideoTools.fromProvider(p) → the tool an old campaign (no tool of its own) keeps: the settings' video provider (videoPick)
    A model's note says what it is best at (decision 9 — no kind is preferred); its rate is per second (decision 7): credits on the
    tool's account (Magnific's estimate — the real spend is the account's), USD on the AI budget (Veo, fal.ai), or null = quoted live;
-   `mute` = its rate a second when the clip is made silent (the campaign's «تعليق مصري» — fal.ai prices that lower).
+   `mute` = its rate a second when the clip is made silent (the campaign's «تعليق مصري» — fal.ai prices that lower); `min` = a clip's
+   least charge and `frame` = its start frame's own charge (Runway's), a credits tool's clip rounded up to a whole credit.
    fal.ai (phase B — Safwat 30 Nov: «fal.ai الأول»): one key, the models below by their fal endpoint ids, each price as its own page
-   on fal.ai says it (read 1 Dec) at 720p — supabase/functions/ai-images/providers/fal.ts sends each family its own input. */
+   on fal.ai says it (read 1 Dec) at 720p — supabase/functions/ai-images/providers/fal.ts sends each family its own input.
+   Runway (phase D): one key, Runway's own models and others in Runway credits ($0.01 each) on a monthly cap like Magnific's API
+   (decision 12), each price as docs.dev.runwayml.com/guides/pricing says (read 1 Dec) — providers/runway.ts sends each its body. */
 (function (root, factory) {
   const api = factory(); root.IBVideoTools = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;
@@ -68,6 +71,22 @@
         freeze({ id: 'xai/grok-imagine-video/image-to-video', name: 'Grok Imagine', note: 'حركة سريعة ولافتة للسوشيال — لحد 15 ث بصوت', clip: { min: 1, max: 15 }, audio: true, rate: 0.07 }),
         freeze({ id: 'fal-ai/kling-video/v2.5-turbo/pro/image-to-video', name: 'Kling 2.5 Turbo Pro', note: 'أرخص Kling — حركة واقعية للمنتج، صامت، 5 أو 10 ث', clip: { fixed: [5, 10] }, audio: false, rate: 0.07 }),
       ]) }),
+    // Runway with its key (phase D): credits a second at 720p (Kling 3.0 Pro 1080p) as its pricing page says (read 1 Dec) — with its
+    // sound (rate) and silent (mute); Seedance 2.5 has a least charge a clip (min), Grok Imagine Lite a start frame's credit (frame)
+    freeze({ id: 'runway', name: 'Runway', short: 'Runway', unit: 'credits', link: 'runway', does: freeze({ clips: true, voice: false, music: false }),
+      note: 'بكريدت حساب Runway (الكريدت بسنت) — موديلات Runway نفسها وغيرها بمفتاح واحد',
+      models: freeze([
+        freeze({ id: 'gen4.5', name: 'Gen-4.5', note: 'موديل Runway الأقوى — حركة سينمائية وتفاصيل للمنتج، 2 لـ 10 ث، صامت', clip: { min: 2, max: 10 }, audio: false, rate: 12 }),
+        freeze({ id: 'gen4_turbo', name: 'Gen-4 Turbo', note: 'الأسرع والأرخص من Runway — مسودات وأفكار، 2 لـ 10 ث، صامت', clip: { min: 2, max: 10 }, audio: false, rate: 5 }),
+        freeze({ id: 'kling_4', name: 'Kling 4.0', note: 'أحدث Kling — حركة واقعية وصوت طبيعي، 3 لـ 30 ث بصوت', clip: { min: 3, max: 30 }, audio: true, rate: 15.7 }),
+        freeze({ id: 'kling3.0_pro', name: 'Kling 3.0 Pro', note: 'حركة سينمائية بجودة 1080p — المنتج في بيت، 3 لـ 15 ث بصوت', clip: { min: 3, max: 15 }, audio: true, rate: 17, mute: 12 }),
+        freeze({ id: 'kling3.0_standard', name: 'Kling 3.0', note: 'Kling 3.0 بسعر أقل — 3 لـ 15 ث بصوت', clip: { min: 3, max: 15 }, audio: true, rate: 13, mute: 9 }),
+        freeze({ id: 'seedance2_5', name: 'Seedance 2.5', note: 'المنتج بيلف والريل بموسيقى ونص — 4 لـ 30 ث بصوت', clip: { min: 4, max: 30 }, audio: true, rate: 30, min: 80 }),
+        freeze({ id: 'seedance2_5_flash', name: 'Seedance 2.5 Flash', note: 'Seedance أسرع وأرخص — 4 لـ 30 ث بصوت', clip: { min: 4, max: 30 }, audio: true, rate: 20, min: 52 }),
+        freeze({ id: 'veo3.1_fast', name: 'Veo 3.1 Fast', note: 'شخص بيتكلم بصوت طبيعي ومشاهد واقعية — 4 أو 6 أو 8 ث بصوت', clip: { fixed: [4, 6, 8] }, audio: true, rate: 15, mute: 10 }),
+        freeze({ id: 'wan3', name: 'Wan 3.0', note: 'رخيص بصوت ولحد 30 ث — ريلز أطول', clip: { min: 2, max: 30 }, audio: true, rate: 10 }),
+        freeze({ id: 'grok_imagine_1_5_lite', name: 'Grok Imagine 1.5 Lite', note: 'الأرخص — حركة سريعة للسوشيال، لحد 15 ث، صامت', clip: { min: 1, max: 15 }, audio: false, rate: 3, frame: 1 }),
+      ]) }),
   ]);
   // what the campaign's tool may not do, and who does it (decision 4): the voice-over on ElevenLabs (its own key) or through Magnific
   // (its API account — ElevenLabs inside), the music on Magnific's API (Lyria)
@@ -97,13 +116,16 @@
    *  clips made silent (the campaign's «تعليق مصري»). */
   function estimate(toolId, modelId, seconds, o) {
     const t = tool(toolId); const m = model(toolId, modelId); if (!t || !m) return { unit: 'none', amount: null };
-    const total = (Array.isArray(seconds) ? seconds : []).reduce((s, d) => s + clipSeconds(toolId, m.id, d), 0);
     if (t.unit === 'free') return { unit: 'free', amount: 0 };
     const rate = rateOf(toolId, m.id, !(o && o.audio === false));
     if (rate == null) return { unit: t.unit, amount: null };
-    const raw = rate * total; return { unit: t.unit, amount: t.unit === 'usd' ? Math.round(raw * 100) / 100 : Math.round(raw) };
+    // a clip at a time: its seconds as the model takes them, its least charge and its start frame's (Runway); a credits clip is
+    // charged in whole credits (rounded up)
+    const clip = (d) => { const c = Math.max(m.min || 0, rate * clipSeconds(toolId, m.id, d)) + (m.frame || 0); return t.unit === 'usd' ? c : Math.ceil(c - 1e-9); };
+    const raw = (Array.isArray(seconds) ? seconds : []).reduce((s, d) => s + clip(d), 0);
+    return { unit: t.unit, amount: t.unit === 'usd' ? Math.round(raw * 100) / 100 : Math.round(raw) };
   }
-  /** The linked ones (ids of linked accounts: magnific · higgsfield · gemini · fal · elevenlabs) that do `what` for a tool that does not. */
+  /** The linked ones (ids of linked accounts: magnific · higgsfield · gemini · fal · runway · elevenlabs) that do `what` for a tool that does not. */
   const helpers = (what, linked) => { const L = Array.isArray(linked) ? linked : []; return (HELPERS[what] || []).filter((x) => L.includes(x.link)); };
   /** The tools whose account is linked (and not paused), in the menu's order. */
   const linkedTools = (linked) => { const L = Array.isArray(linked) ? linked : []; return TOOLS.filter((t) => L.includes(t.link)); };

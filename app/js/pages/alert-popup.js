@@ -200,6 +200,7 @@
       return [back(), sec('شات المساعد', box, inp, h('div', null, ask)), null];
     };
 
+    const fmtDay = (d) => { const D0 = window.IbtekrDomain; return D0 && D0.formatDateNumeric ? D0.formatDateNumeric(d) : d; };
     // ---- the first view: the alert itself and what it is about
     const mainView = () => {
       const body = []; const acts = [];
@@ -216,6 +217,10 @@
         if (x.lateShare) acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة مع المبتكر', disabled: !rows.length, attrs: { 'data-ap-act': 'share' }, onClick: () => x.lateShare(a.vendorLate, a.kind || 'all') }));
         if (a.vendorId && x.openVendor) acts.push(U().Button({ label: 'افتح ملف المبتكر', attrs: { 'data-ap-act': 'maker' }, onClick: () => push('page', () => [back(), h('div', { class: 'ap-go' }, h('b', null, 'ملف ' + a.vendorLate), h('span', null, 'ملف المبتكر بيتفتح فوق الصفحة اللي إنت فيها.'),
           h('div', null, U().Button({ type: 'primary', label: 'افتح الملف', attrs: { 'data-ap-goto': '' }, onClick: () => { m.close(); x.openVendor(a.vendorId); } }))), null]) }));
+      } else if (a.meta && a.meta.smart) { // a saved report sent at its time (Safwat 1 Dec — dec1-requests 4.1): the same report, on the period it was sent for
+        const mt = a.meta; const range = mt.from && mt.to ? { from: mt.from, to: mt.to } : null; const RP = window.IBReports;
+        body.push(sec('التقرير', h('p', { class: 'ap-note', 'data-ap-smart': String(mt.smart) }, range ? 'عن الفترة ' + fmtDay(mt.from) + ' – ' + fmtDay(mt.to) + ' — بيتحسب من بيانات السيستم دلوقتي بصلاحياتك.' : 'عن كل الفترات — بيتحسب من بيانات السيستم دلوقتي بصلاحياتك.')));
+        acts.push(U().Button({ type: 'primary', label: 'افتح التقرير', attrs: { 'data-ap-act': 'smart' }, onClick: () => { if (RP && RP.openById) RP.openById(String(mt.smart), range); } }));
       } else if (a.meta && a.meta.report && window.IBAlertReport && window.IBAlertReport.table) {
         body.push(window.IBAlertReport.table(a, (row) => { const o = orderOf(row.e); if (o) { push('order', orderView(o)); return; } const c = convOf(row.e); if (c) { push('reply', replyView(c)); return; } if (row.e) push('page', pageView(row.e)); }));
         acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة / تحميل', attrs: { 'data-ap-act': 'share' }, onClick: () => window.IBAlertReport.share(a) }));

@@ -75,7 +75,7 @@
   const mainOfSub = (sub) => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return t ? t.mains.find((m) => m.subs.some((x) => x.id === sub.id)) || null : null; };
   function elementsFor(sub, keep) {
     const c = C(); const agents = isAgentsMain(mainOfSub(sub));
-    return c.ELEMENTS.filter((e) => (agents ? e.id === 'ai' : e.id !== 'ai') || (keep && e.id === keep)).map((e) => ({ value: e.id, label: e.label }));
+    return c.alertElements().filter((e) => (agents ? e.id === 'ai' : e.id !== 'ai') || (keep && e.id === keep)).map((e) => ({ value: e.id, label: e.label })); // a report's own element («العملاء») is not an alert's
   }
   // `o.pre` (the developer's chat — docs/superpowers/plans/2026-11-29-settings-chat.md): a new rule with its element › type › state and its
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
@@ -96,7 +96,7 @@
     if (pre && f.state) reShow();
     // an extra element (Safwat 24 Nov — «إمكانية لإضافة أكتر من عنصر في التنبيه الواحد»): the same three lists, × takes it off
     const condRow = (x, i) => {
-      const ts = (c.el(x.element) || { types: [] }).types; const ss = x.element && x.type ? c.statesOf(x.element, x.type, L) : []; const s2 = c.stateOf(x.element, x.type, x.state, L); const n = i + 2;
+      const ts = c.alertTypes(x.element); const ss = x.element && x.type ? c.statesOf(x.element, x.type, L) : []; const s2 = c.stateOf(x.element, x.type, x.state, L); const n = i + 2;
       return h('div', { class: 'nr-cond', 'data-nr-cond': String(i) },
         h('div', { class: 'nr-cond-h' }, h('span', { class: 'nr-cond-n' }, 'العنصر ' + n), h('button', { type: 'button', class: 'nr-cond-x', 'aria-label': 'شيل العنصر ' + n, title: 'شيل العنصر ' + n, 'data-nr-cond-x': String(i), onClick: () => { f.conds.splice(i, 1); reShow(); draw(); } }, '×')),
         h('div', { class: 'row cols3' },
@@ -106,7 +106,7 @@
         s2 && s2.param ? U().TextInput({ id: 'nr-param-' + n, label: s2.param.label, inputmode: 'numeric', dir: 'ltr', value: x.param == null ? String(s2.param.def) : String(x.param), onInput: (v) => { x.param = v === '' ? null : Number(String(v).replace(/[^\d.]/g, '')); } }) : null);
     };
     let err = ''; const body = h('div', { class: 'nr-form', 'data-nr-form': '' });
-    const types = () => { const e = c.el(f.element); return e ? e.types : []; };
+    const types = () => c.alertTypes(f.element); // without a report's own data type («الحسابات › مبيعات»)
     const states = () => (f.element && f.type ? c.statesOf(f.element, f.type, L) : []);
     const curState = () => c.stateOf(f.element, f.type, f.state, L);
     // a numbered step with its icon (the page's redesign — Safwat 24 Nov «أحسن شكل UI و UX … منظم مع التركيز في التفاصيل»)
@@ -348,7 +348,9 @@
       h('div', { class: 'nr-tree', 'data-nr-tree': '', 'data-set-instant': '' }, tree.mains.length ? [mainTabs(tree.mains, active.id, redraw), mainBox(active, at, tree.mains, redraw)]
         : h('div', { class: 'nr-empty' }, U().Icon('bell', 'sm'), h('span', null, 'مفيش أقسام — «+ قسم رئيسي» يضيف واحد.')))],
       [U().Button({ type: 'primary', icon: 'plus', label: 'قسم رئيسي', attrs: { 'data-nr-add-main': '' }, onClick: () => nameForm('قسم رئيسي جديد', '', (nm) => ST().notifSectionSave({ name: nm }).then((r) => { if (r.ok) { state.want = nm; redraw(); } return r; })) })],
-      { th: false })];
+      { th: false }),
+      // the saved reports (0195 — Safwat 1 Dec, dec1-requests 4.1): a smart one goes to the bell at its time like an alert, so its list is here
+      window.IBReports && window.IBReports.settingsSection ? window.IBReports.settingsSection(() => R()) : null].filter(Boolean);
   }
   const ready = () => !!(ST() && ST().notifTreeNow && ST().notifTreeNow());
   window.IBNotifSettings = { RULE_ICONS, render, ready, ruleForm, ruleDel, ruleToggle, locate, elementsFor, pathText, isAgentsMain };

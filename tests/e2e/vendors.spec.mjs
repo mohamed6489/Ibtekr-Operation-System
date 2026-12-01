@@ -465,7 +465,7 @@ test('the shares (decision 4): a completed order counts in «حقه من الم�
   await expect(byStatus.locator('tbody tr').nth(0)).toContainText('مكتمل');
   await expect(byStatus.locator('tbody tr').nth(0).locator('td').nth(1)).toHaveText('1');
   await expect(byStatus.locator('tbody tr').nth(0).locator('td').nth(3)).toHaveText('651.30');
-  await expect(byStatus.locator('tbody tr').nth(1).locator('td').nth(3)).toHaveText('651.30'); // قيد التنفيذ
+  await expect(byStatus.locator('tbody tr').nth(1).locator('td').nth(3)).toHaveText('651.30'); // تحت التنفيذ
   await expect(section(page, 'الحركات المالية')).toContainText('بتتسجل من مرحلة الحسابات');
   await expect(info(section(page, 'ملخص حسابه معانا'), page, 'مستحقاته (من تاريخ الانضمام)')).toContainText('651.30 (له)');
   await expect(row(page, V1).locator('td').nth(10)).toHaveText('651.30');

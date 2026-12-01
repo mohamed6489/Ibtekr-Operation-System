@@ -2209,7 +2209,7 @@
       members: () => { const SP = setPage(); return SP && SP.chatMembers ? SP.chatMembers() : []; },
       alertTree: () => { const S0 = window.IBSettings; if (!S0 || !S0.notifTreeNow) return { mains: [] }; const t = S0.notifTreeNow(); if (t) return t; if (treeRead) return { mains: [] }; alertTreeLoad(); return null; },
       alertEls: (sub) => { const NS = window.IBNotifSettings; const loc = NS && NS.locate ? NS.locate(sub) : null; return loc && loc.sub && NS.elementsFor ? NS.elementsFor(loc.sub).map((x) => [x.value, x.label, '']) : []; },
-      alertTypes: (el) => { const C = window.IBNotifCatalog; const e = C && C.el ? C.el(el) : null; return e ? e.types.map((t) => [t.id, t.label, '']) : []; },
+      alertTypes: (el) => { const C = window.IBNotifCatalog; return C && C.alertTypes ? C.alertTypes(el).map((t) => [t.id, t.label, '']) : []; },
       alertStates: (el, type) => { const C = window.IBNotifCatalog; const S0 = window.IBSettings; return C && C.statesOf && el && type ? C.statesOf(el, type, S0 && S0.notifLists ? S0.notifLists() : {}).map((x) => [x.id, x.label, '']) : []; },
       // phase 2 (decisions 8–10): the settings page's own lists — «القوائم والحالات», the AI, the quick actions (null while they load)
       lists: () => { const SP = setPage(); return SP && SP.chatLists ? SP.chatLists() : []; },

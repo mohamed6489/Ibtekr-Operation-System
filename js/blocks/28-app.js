@@ -525,12 +525,15 @@
     const res = h('div', { id: 'gq-res', class: 'menu gq-res', 'aria-label': 'نتايج البحث', hidden: true }); // role=listbox only while open (a hidden listbox would still match the dropdown locators)
     const norm = (x) => String(x || '').toLowerCase().replace(/[\s\-+]/g, '').replace(/^ib-?/, '');
     const hit = (needle, ...fields) => fields.some((f) => norm(f).includes(needle));
-    const closeRes = () => { res.hidden = true; res.removeAttribute('role'); q.setAttribute('aria-expanded', 'false'); };
+    // 2026-11-29-search-enter.md: the results' pending repaint (150 ms after a keystroke) is cleared whenever they close — Enter /
+    // Escape / a pick never let it open them again over the page
+    let tmr = null;
+    const closeRes = () => { clearTimeout(tmr); res.hidden = true; res.removeAttribute('role'); q.setAttribute('aria-expanded', 'false'); };
     const toOrders = () => { closeRes(); if (state.page !== 'orders') go('orders'); if (window.OrdersApp) window.OrdersApp.setQuery(q.value); };
     const search = (raw) => {
       const n = norm(raw); if (n.length < 2) return [];
       const out = [];
-      const OA = window.OrdersApp; if (OA && OA.query) { const r = OA.query({ q: raw.trim() }, 4); r.rows.forEach((o) => out.push({ g: 'أوردرات', t: 'IB-' + o.id + ' · ' + o.customer, s: o.status + ' · ' + D.formatMoney(o.total) + ' ج.م', run: () => { closeRes(); if (!(OA.peek && OA.peek(o.id))) OA.details(o.id); } })); if (r.total > 4) out.push({ g: 'أوردرات', t: 'كل الأوردرات المطابقة (' + r.total + ')', s: 'فلترة صفحة الأوردرات', run: toOrders }); }
+      const OA = window.OrdersApp; if (OA && OA.query) { const r = OA.query({ q: raw.trim() }, 4); r.rows.forEach((o) => out.push({ g: 'أوردرات', t: 'IB-' + o.id + ' · ' + o.customer, s: o.status + ' · ' + D.formatMoney(o.total) + ' ج.م' + (o.arch ? ' · في الأرشيف' : ''), run: () => { closeRes(); if (!(OA.peek && OA.peek(o.id))) OA.details(o.id); } })); if (r.total > 4) out.push({ g: 'أوردرات', t: 'كل الأوردرات المطابقة (' + r.total + ')', s: 'فلترة صفحة الأوردرات', run: toOrders }); }
       const cs = window.IBPages && window.IBPages.all().cs; const custs = cs && cs.api && cs.api.data && rperm('cs.view') !== 'N' ? cs.api.data.customers || [] : [];
       custs.filter((c) => hit(n, c.name, c.phone, c.ig, (c.orderList || []).map((o) => o[0]).join(' '))).slice(0, 4).forEach((c) => out.push({ g: 'عملاء', t: c.name, s: [c.phone || c.ig || '', (c.orders || 0) + ' أوردر'].filter(Boolean).join(' · '), run: () => { closeRes(); if (!(cs.api.peekCustomer && cs.api.peekCustomer(c.id))) cs.api.openCustomer(c.id); } }));
       vstore.all().filter((v) => hit(n, v.name, v.phone, v.altPhone, (v.aliases || []).join(' '), v.contactName)).slice(0, 4).forEach((v) => out.push({ g: 'مبتكرين', t: v.name, s: [v.phone, v.category].filter(Boolean).join(' · '), run: () => { closeRes(); if (state.page === 'vendors') openVendor(v.id); else openVendor(v.id, { inPlace: true }); } }));
@@ -545,14 +548,13 @@
         : [h('div', { class: 'gq-empty t-small' }, 'مفيش نتايج لـ «' + q.value.trim() + '» — جرّب رقم أوردر أو اسم أو رقم تليفون')]));
       res.hidden = false; res.setAttribute('role', 'listbox'); q.setAttribute('aria-expanded', 'true'); };
     const mark = (i) => { items.forEach((x, j) => x.el && x.el.setAttribute('aria-selected', String(j === i))); act = i; if (items[i] && items[i].el) items[i].el.scrollIntoView({ block: 'nearest' }); };
-    let tmr = null;
     q.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(paint, 150); if (state.page === 'orders' && window.OrdersApp) window.OrdersApp.setQuery(q.value); });
     q.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); mark(Math.min(items.length - 1, act + 1)); }
       else if (e.key === 'ArrowUp' && items.length) { e.preventDefault(); mark(Math.max(0, act - 1)); }
       else if (e.key === 'Enter') { e.preventDefault(); if (act > -1 && items[act]) items[act].run(); else toOrders(); }
       else if (e.key === 'Escape') closeRes(); });
-    q.addEventListener('blur', () => setTimeout(closeRes, 150));
+    q.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== q) closeRes(); }, 150)); // back in the box by then = it stays
     q.addEventListener('focus', () => { if (q.value.trim()) paint(); });
     return h('header', { class: 'topbar' },
       h('div', { class: 'gq-wrap' }, h('label', { class: 'search' }, Icon('search', 'sm'), q), res),
@@ -857,7 +859,10 @@
     // Safwat 28 Nov (docs/superpowers/plans/2026-11-28-alert-popup.md decision 1): any alert opens ONE popup in the middle of the screen —
     // its facts, what it is about and its actions inside it (alert-popup.js); the page behind never changes
     if (a && window.IBAlertPopup) { window.IBAlertPopup.open(a, Object.assign({ avEl: bellAv, lateRows: vendorLateRows, lateShare: (v, k) => window.IBShare.open(vendorLateSpec(v, k)),
-      openVendor: (id) => openVendor(id, { inPlace: true }), labelOf: pageLabelOf, go: (hash) => { const o = /^orders\/([\w-]+)$/.exec(hash); if (o) showOrders({ q: o[1] }); else location.hash = hash; } }, x || {})); return true; }
+      openVendor: (id) => openVendor(id, { inPlace: true }), labelOf: pageLabelOf,
+      // 2026-11-29-requests-alerts.md decision 3: a withdrawal request's own popup («تقرير مختصر» on its box — «موافقة» / «رفض» for whoever approves)
+      openWithdrawal: (vendorId) => { refreshSeed(); const v = vstore.get(vendorId); if (!v) { window.IBKit.toast('المبتكر ده مش في السجل دلوقتي', 'error'); return; } const A = window.IBAccounts; const KK = window.IBKit; const adm = !!(KK && KK.member && KK.ME && (KK.member(KK.ME) || {}).role === 'أدمن'); openAccountBrief(v.name, adm || (A && A.can && A.can().approve) ? { approve: true } : null); },
+      go: (hash) => { const o = /^orders\/([\w-]+)$/.exec(hash); if (o) showOrders({ q: o[1] }); else location.hash = hash; } }, x || {})); return true; }
     // the bell's redesign (docs/superpowers/plans/2026-11-24-bell-redesign.md decision 3): a maker's card opens his late orders — each
     // order opens from there, and «مشاركة» sends them to him
     if (a && a.vendorLate) { openVendorLate(a.vendorLate, a.kind || 'all'); return true; }
@@ -890,9 +895,10 @@
     const K = window.IBKit, O = window.IbtekrOps; if (!K) return []; const S = K.store; const goHash = (hs) => () => { location.hash = hs; };
     // phase 10: the team's requests / overtime / meetings from IBHR (the server's rows the member sees), the member's own ones left out
     const HRA = window.IBPages.all().hr.api; const HR = window.IBHR; const HD = HR ? HR.data : S; const Mm = (id) => (HR && HR.member(id)) || K.member(id); const meCode = K.ME;
-    const reqs = HD.requests.filter((r) => HRA.isPending(r) && r.member !== meCode).map((r) => ({ own: { manager: Mm(r.member).manager }, key: 'rq:' + r.id, title: r.type + ' — ' + Mm(r.member).name, sub: HRA.reqPeriod(r), meta: r.at, tone: 'warning', icon: 'briefcase', run: goHash(r.ticket ? 'tickets/' + r.ticket : 'hr-requests') })); // decision 33: the request's ticket
+    const meAdm = !!(HR && HR.can && HR.can().admin); // decision 1 (2026-11-29-requests-alerts.md): the admin's own waiting requests are his to answer
+    const reqs = HD.requests.filter((r) => HRA.isPending(r) && (r.member !== meCode || meAdm)).map((r) => ({ own: r.member === meCode ? { role: 'أدمن' } : { manager: Mm(r.member).manager }, key: 'rq:' + r.id, title: r.type + ' — ' + Mm(r.member).name, sub: HRA.reqPeriod(r), meta: r.at, tone: 'warning', icon: 'briefcase', run: goHash(r.ticket ? 'tickets/' + r.ticket : 'hr-requests') })); // decision 33: the request's ticket
     const esc = HR ? Number(HD.hrSettings.escalate) || 24 : 24;
-    const ot = HD.overtime.filter((o) => o.status === 'مستني' && o.member !== meCode && (!HR || !HR.decidesOt || HR.decidesOt(o))).map((o) => ({ own: o.kind === 'rest_day' ? { role: 'أدمن' } : { manager: Mm(o.member).manager }, // decision 32: a rest day is the admins'
+    const ot = HD.overtime.filter((o) => o.status === 'مستني' && (o.member !== meCode || meAdm) && (!HR || !HR.decidesOt || HR.decidesOt(o))).map((o) => ({ own: o.kind === 'rest_day' || o.member === meCode ? { role: 'أدمن' } : { manager: Mm(o.member).manager }, // decision 32: a rest day is the admins' (and the admin's own — 29 Nov decision 1)
  key: 'ot:' + o.id, title: (o.kind === 'rest_day' ? 'شغل يوم راحة — ' : 'وقت إضافي ' + K.hrs(o.minutes) + ' — ') + Mm(o.member).name, sub: o.note + (o.waitedHours >= esc ? ' · اتصعّد للأدمن' : ' · ضيفه أو متضيفهوش'), meta: K.dshort(o.date), tone: o.waitedHours >= esc ? 'error' : 'warning', icon: 'clock', run: goHash('hr-requests') }));
     const meet = HD.meetings.filter((x) => (x.dbStatus || x.status) === 'مطلوب' || (x.dbStatus || x.status) === 'اتحدد ميعاد').map((x) => ({ own: { manager: Mm(x.member).manager }, key: 'mt:' + x.id, title: 'ميتنج 1:1 — ' + Mm(x.member).name, sub: x.reason, meta: x.date ? K.dshort(x.date) + (x.time ? ' ' + x.time : '') : 'لسه متحددش', tone: 'neutral', icon: 'cal', run: goHash('hr-payroll') }));
     const stock = K.stockNow(); const age = (s) => K.daysBetween(s.since, K.TODAY);
@@ -1206,7 +1212,7 @@
       // owner batch 14 Nov decision 12: no manual task any more — «إضافة مهمة» opens a team request («طلب جديد») with the same title
       case 'task_add': { if (!tCanManage()) no(); const pre = { type: 'internal', title: String(v.title || '').slice(0, 200) };
         openNewTicket(pre); return 'form ticket_new'; }
-      case 'order_update': { const OA = window.OrdersApp; if (!OA || !OA.aiUpdate) throw new Error('الأوردرات مش جاهزة'); if (can('orders.status') !== 'F' && !admin()) no(); const r = OA.aiUpdate({ id: String(v.order || '').replace(/\D/g, ''), status: v.status || '', confirm: v.confirm || '' }); if (r === 'missing') throw new Error('الأوردر ده مش ظاهر عندي'); if (r === 'nothing') throw new Error('مفيش تغيير — الحالة دي مش من اللي المساعد يقدر يغيّرها أو هي نفسها'); return 'form order_update'; }
+      case 'order_update': { const OA = window.OrdersApp; if (!OA || !OA.aiUpdate) throw new Error('الأوردرات مش جاهزة'); if (can('orders.status') !== 'F' && !admin()) no(); const r = OA.aiUpdate({ id: String(v.order || '').replace(/\D/g, ''), status: v.status || '', confirm: v.confirm || '' }); if (r === 'missing') throw new Error('الأوردر ده مش ظاهر عندي'); if (r === 'archived') throw new Error('الأوردر ده في الأرشيف — طلّعه من تاب «الأرشيف» في صفحة الأوردرات الأول'); if (r === 'nothing') throw new Error('مفيش تغيير — الحالة دي مش من اللي المساعد يقدر يغيّرها أو هي نفسها'); return 'form order_update'; }
       // decision 40 (owner 10 Nov — «لما أسأل المساعد على إضافة مصروفات أو حسابات عامة يفتحلي بوب أب أحط فيه بياناتي بعد ما أحددله
       // إيداع ولا سحب»): the accounts page's own «سحب / إيداع» popup (openForm) filled with what was said; «حفظ» in it is the confirmation
       case 'expense_add': case 'account_move': case 'vendor_move': {
@@ -1257,7 +1263,7 @@
     for (const f of failed) aiSay(f);
   }
   function aiBusy(b) { ai.busy = b; if (aiInput) aiInput.disabled = b; if (aiSendBtn) aiSendBtn.hidden = b; if (aiStopBtn) aiStopBtn.hidden = !b; if (!b && aiInput && aiPanel && !aiPanel.hidden) aiInput.focus(); }
-  function aiModeNote() { if (aiNoteEl) aiNoteEl.textContent = 'السيستم بيرد من بياناته الأول — المخ الخارجي بموافقتك بس، وبياخد رسالتك من غير بيانات الشركة إلا اللي توافق عليه. أي تسجيل بيطلب تأكيدك الأول.'; }
+  function aiModeNote() { if (aiNoteEl) aiNoteEl.textContent = 'السيستم بيرد من بياناته الأول — ولو محتاج مخ خارجي بيستخدمه على طول وتحت الرد بيقولك: بياخد رسالتك والبيانات اللي محتاجها بس، من غير التليفونات والعناوين والحسابات البنكية والمرتبات. أي تسجيل بيطلب تأكيدك الأول.'; }
   const aiContext = () => ({ page: state.page, tab: state.page === 'accounts' ? state.tab : '', period: state.page === 'accounts' ? { from: state.range.from, to: state.range.to } : null });
   // ---- the system's read-outs (the owner 22 Nov — «لو طلبت حساب مبتكر منتج او موظف او تقرير معين»): js/pages/system-read.js reads
   // and words them; here are the hands it reads with — the same rows «حسابات المبتكرين», the accounts and the reports show.
@@ -1276,10 +1282,9 @@
     const at = ai.msgs.length; aiExec(got); const out = ai.msgs.splice(at); aiDraw(); const m = out.find((x) => x.forms && x.forms.length);
     return m ? { text: m.text, forms: m.forms.map((f) => f.input).filter((f) => f && f.form) } : null;
   };
-  // the owner 22 Nov («اي مخ خارجي … من غير ما يكون عندوا كل معلومات الشركة الا لو انا وافقت بعد ما الايجنت بتاعي يطلب مني»): the outside
-  // model gets the message only — `share` = the data kinds the member approved for this request (none at first). When the
-  // server answers `need`, the assistant asks about those kinds (aiNeedPick): «وافق المرة دي» sends the same message again
-  // with them, «ارفض» sends nothing more. Under the answer: what was sent.
+  // the owner 22 Nov: the outside model gets the message only at first — `share` = the data kinds for this request (none at first);
+  // when the server answers `need`, the same message goes again with them — decision 16 (Safwat 30 Nov, «من غير أي سؤال خالص»): at
+  // once, no card (it was «وافق المرة دي» / «ارفض»). Under the answer: what was sent.
   async function aiChat(text, brain, share, again) {
     const kinds = window.IBBrainShare ? window.IBBrainShare.clean(share) : [];
     if (!again) { ai.turns.push({ role: 'user', text }); ai.turns = ai.turns.slice(-12); }
@@ -1298,10 +1303,13 @@
       aiBusy(false); return;
     }
     aiServer = true; aiModeNote();
-    // it needs the system's data to go on: nothing was read — the assistant asks, kind by kind
+    // it needs the system's data to go on: nothing was read yet — decision 16 («من غير أي سؤال خالص»): the same message again at once with
+    // those kinds (the server's own list); kinds it already had, or a third ask (`again` = the sends so far), = it cannot answer
     if (r.result !== 'refused' && r.need && r.need.length && window.IBBrainShare) {
-      m.sys = true; m.via = ''; m.text = 'عشان يكمّل، ' + (via ? via.name : 'المخ الخارجي') + ' محتاج يشوف البيانات دي من السيستم. أوافق؟';
-      m.need = { text, brain: brain || '', name: via ? via.name : '', kinds: kinds.concat(r.need), ask: r.need.slice(), done: '' }; aiBusy(false); aiDraw(); return;
+      const more = window.IBBrainShare.clean(r.need).filter((k) => !kinds.includes(k));
+      ai.msgs = ai.msgs.filter((x) => x !== m); aiBusy(false);
+      if (more.length && (Number(again) || 0) < 2) return aiChat(text, brain, kinds.concat(more), (Number(again) || 0) + 1);
+      ai.turns.pop(); aiSay('ماقدرتش أجاوب على ده — جرّب تسأل بطريقة تانية.'); return;
     }
     m.shared = r.shared || []; m.sent = true;
     m.text = r.result === 'refused' ? 'مش هقدر أرد على ده.' : (r.text || (r.actions.length ? 'تمام.' : 'مفيش رد.'));
@@ -1375,9 +1383,9 @@
   }
   // the owner 22 Nov («المساعدين … ذكائهم في السيستم مش بيستخدموا مخ خارجي» · «يقولي مش فاهم و هستخدم تدخل خارجي و انا اوافق او ارفض» ·
   // «لو مركب اكتر من مخ ممكن يخيرني مثلا شات جي بي او كلود»): a message goes to the system's own engine first (IBBrain — no model, no
-  // spend); what it understands is done here and marked «من السيستم». What it does not is asked about: a button per linked company
-  // («موافق» when there is one) and «لا» — no outside model is called before the member's click on that message. An answer to the
-  // outside model's own question (its buttons / its popup) goes back to it: the same request going on.
+  // spend); what it understands is done here and marked «من السيستم». What it does not goes to the outside AI at once — no card asking
+  // first (system-brain decision 16, Safwat 30 Nov), and the answer says the company and what it read. An answer to the outside
+  // model's own question (its buttons / its popup) goes back to it: the same request going on.
   function aiRun(text, o) {
     const t = text.trim(); if (!t || ai.busy) return;
     for (const m of ai.msgs) if (m.flow && m.flow.phase !== 'opened') m.flowOff = true; // a new message ends the steps not finished
@@ -1418,19 +1426,9 @@
     const S0 = window.IBSettings; if (S0 && S0.brainsReady && !S0.brainsReady()) { aiDraw(); await S0.loadBrains(); } // the linked companies are read the first time they are needed (the member's message shows meanwhile)
     const brains = aiBrains();
     if (!brains.length) { ai.msgs.push({ role: 'ai', sys: true, text: 'مش فاهم الطلب ده من السيستم، ومفيش مخ خارجي مربوط أسأله. جرّب صيغة من دي:', tries: true }); aiDraw(); return; }
-    ai.msgs.push({ role: 'ai', sys: true, text: brains.length > 1 ? 'مش فاهم الطلب ده من السيستم. أستخدم مخ خارجي؟ اختار أنهي واحد:' : 'مش فاهم الطلب ده من السيستم. أستخدم مخ خارجي (' + brains[0].name + ')؟', consent: { text: t, brains, done: '' } }); aiDraw();
-  }
-  function aiConsentPick(m, brain) {
-    if (m.consent.done || ai.busy) return;
-    if (!brain) { m.consent.done = 'no'; ai.msgs.push({ role: 'ai', sys: true, text: 'تمام، ما استخدمتش مخ خارجي. جرّب صيغة من دي:', tries: true }); aiDraw(); return; }
-    ai.turns = []; // a new request starts clean: an earlier answer (with what was shared for it) is not passed on
-    m.consent.done = brain.name; aiChat(m.consent.text, brain.id, []);
-  }
-  // the member's answer on the data card: approved = the same message again with those kinds, this once; refused = nothing more is sent
-  function aiNeedPick(m, ok) {
-    if (m.need.done || ai.busy) return;
-    if (!ok) { m.need.done = 'no'; ai.turns.pop(); ai.msgs.push({ role: 'ai', sys: true, text: 'تمام، مااتبعتش أي بيانات' + (m.need.name ? ' لـ ' + m.need.name : '') + '. من غيرها مش هيقدر يجاوب على ده — جرّب صيغة من دي يرد عليها السيستم نفسه:', tries: true }); aiDraw(); return; }
-    m.need.done = 'yes'; aiChat(m.need.text, m.need.brain, m.need.kinds, true);
+    // system-brain decision 16 (Safwat 30 Nov — «متبقاش اوبشن اني اقول اه او لا»): no «أستخدم مخ خارجي؟» card — the header assistant's outside
+    // AI answers at once (a new request starts clean: an earlier answer is not passed on); under the answer, what it read
+    ai.turns = []; aiChat(t, brains[0].id, []);
   }
   // the fixed commands (commands.js) — the fallback without the AI
   function aiLocal(t) {
@@ -1475,13 +1473,6 @@
             ai.msgs.push({ role: 'user', text: RQx.summary(p) }); ai.msgs.push(aiRequestMsg(FH.requestRun(p))); aiDraw(); } }) }))); }
       if (m.flow && window.IBChatFlowHost) kids.push(m.flowOff ? h('p', { class: 'ai-done t-small', 'data-ai-flow-off': '' }, 'الخطوات دي اتلغت.')
         : window.IBChatFlowHost.card(m.flow, { redraw: aiDraw, cancel: () => { m.flowOff = true; aiDraw(); } }));
-      if (m.consent) kids.push(m.consent.done ? h('p', { class: 'ai-done t-small' }, m.consent.done === 'no' ? 'ما استخدمتش مخ خارجي.' : ['اتبعت لـ ', h('bdi', null, m.consent.done), '.']) : h('div', { class: 'ai-actions ai-consent', 'data-ai-consent': '' },
-        m.consent.brains.map((b) => Button({ type: 'primary', size: 'sm', label: m.consent.brains.length > 1 ? b.name : 'أيوه، استخدمه', attrs: Object.assign({ 'data-ai-brain': b.id }, m.consent.brains.length > 1 ? { 'data-i18n-off': '' } : {}), onClick: () => aiConsentPick(m, b) })),
-        Button({ size: 'sm', label: 'لا', attrs: { 'data-ai-brain': '' }, onClick: () => aiConsentPick(m, null) })));
-      if (m.need && window.IBBrainShare) { const BS = window.IBBrainShare;
-        kids.push(h('ul', { class: 'ai-need', 'data-ai-need': m.need.ask.join(' ') }, m.need.ask.map((k) => h('li', { 'data-ai-need-kind': k }, h('b', null, BS.KINDS[k].label), h('span', null, BS.KINDS[k].has), h('small', null, BS.KINDS[k].not)))));
-        kids.push(m.need.done ? h('p', { class: 'ai-done t-small' }, m.need.done === 'no' ? 'مااتبعتش بيانات.' : 'وافقت المرة دي.') : h('div', { class: 'ai-actions ai-consent', 'data-ai-share': '' },
-          Button({ type: 'primary', size: 'sm', label: 'وافق المرة دي', attrs: { 'data-ai-share-ok': '' }, onClick: () => aiNeedPick(m, true) }), Button({ size: 'sm', label: 'ارفض', attrs: { 'data-ai-share-no': '' }, onClick: () => aiNeedPick(m, false) }))); }
       // what left the system for this answer: the message alone, or the message and the kinds approved
       if (m.sent && m.via && !m.live && window.IBBrainShare) kids.push(h('p', { class: 'ai-shared t-small', 'data-ai-shared': (m.shared || []).join(' ') }, Icon('lock', 'sm'), h('span', null, m.shared && m.shared.length ? 'اتبعتله: رسالتك + ' + window.IBBrainShare.names(m.shared) : 'اتبعتله: رسالتك بس — من غير بيانات من السيستم')));
       if (m.tries) kids.push(h('div', { class: 'ai-actions ai-tries' }, (window.IBBrain ? window.IBBrain.EXAMPLES : AI_EXAMPLES).map((x) => h('span', { class: 'chip' }, x))));
@@ -1612,7 +1603,7 @@
       aiList,
       h('div', { class: 'ai-chips' }, AI_EXAMPLES.map((x) => Button({ size: 'sm', label: x, onClick: () => aiRun(x) }))),
       form,
-      (aiNoteEl = h('p', { class: 'ai-note t-small' }, 'السيستم بيرد من بياناته الأول — المخ الخارجي بموافقتك بس. أي تسجيل بيطلب تأكيدك الأول.')));
+      (aiNoteEl = h('p', { class: 'ai-note t-small' }, 'السيستم بيرد من بياناته الأول — ولو محتاج مخ خارجي بيستخدمه وتحت الرد بيقولك. أي تسجيل بيطلب تأكيدك الأول.')));
     aiPanel.hidden = true;
     aiPanel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); aiToggle(false); } });
     return aiPanel;
@@ -2989,7 +2980,10 @@
         keep: true, onRow: (i) => peekOrder(r.list[i].id), source: 'الأوردرات (السيستم، حسب تاريخ الأوردر) · سطور المبتكر بس' }); };
     const nameLink = (r) => h('span', { class: 'vname-link', role: 'button', tabindex: '0', dir: 'auto', 'data-rv-maker': r.name, onClick: () => { const v = vstore.findByName(r.name); if (v) openVendor(v.id, { inPlace: true }); }, onKeydown: (e) => { if (e.key === 'Enter') { const v = vstore.findByName(r.name); if (v) openVendor(v.id, { inPlace: true }); } } }, r.name);
     const ordersLink = (r) => (r.list && r.list.length ? h('span', { class: 'vname-link', role: 'button', tabindex: '0', 'data-rv-orders': r.name, onClick: () => ordersPop(r), onKeydown: (e) => { if (e.key === 'Enter') ordersPop(r); } }, num(String(r.orders))) : num(String(r.orders)));
-    const COLS = [{ h: 'المبتكر', v: (r) => r.name, t: nameLink, tot: 'الإجمالي' }, { h: 'عدد الأوردرات', v: (r) => r.orders, t: ordersLink, tot: num(String(sumR('orders'))) },
+    // 0178 (Safwat 29 Nov): «حالة المتابعة» of each maker now (a label — never by the period)
+    const labelOfRow = (r) => { const v = vstore.findByName(r.name); return v && MLB() ? v : null; };
+    const COLS = [{ h: 'المبتكر', v: (r) => r.name, t: nameLink, tot: 'الإجمالي' }, { h: 'حالة المتابعة', v: (r) => { const v = labelOfRow(r); return v ? MLB().text(v) : ''; }, t: (r) => { const v = labelOfRow(r); return (v && MLB().chip(v)) || '—'; }, tot: '' },
+      { h: 'عدد الأوردرات', v: (r) => r.orders, t: ordersLink, tot: num(String(sumR('orders'))) },
       { h: 'مكتمل', v: (r) => r.done, t: (r) => num(String(r.done)), tot: num(String(sumR('done'))) }, { h: 'ملغي', v: (r) => r.cancelled, t: (r) => num(String(r.cancelled)), tot: num(String(sumR('cancelled'))) },
       { h: 'متأخر', v: (r) => r.lateN, t: (r) => num(String(r.lateN)), tot: num(String(sumR('lateN'))) }, { h: 'غير متأخر', v: (r) => r.okN, t: (r) => num(String(r.okN)), tot: num(String(sumR('okN'))) }]
       .concat(money$ ? [{ h: 'قيمة المكتمل', v: (r) => r.doneValue, t: (r) => num(money(r.doneValue)), tot: num(money(sumR('doneValue'))) }, { h: 'قيمة الملغي', v: (r) => r.cxValue, t: (r) => num(money(r.cxValue)), tot: num(money(sumR('cxValue'))) },
@@ -3019,6 +3013,11 @@
           return U.KpiTile({ label: 'أوردرات قابلة للتأخير — الآن', value: String(n), unit: 'أوردر', compare: n ? 'negative' : 'off', note: [num(String(ms.sum.withDelay)), ' مبتكر عندهم أوردرات قابلة للتأخير · مش بالفترة'], details: () => ms.vdet('delay') }); })(),
         U.KpiTile({ label: 'عندهم رصيد سالب (عرابين) — الآن', value: String(ms.sum.negative), unit: 'مبتكرين', compare: 'off', note: ['إجمالي ', num(money(ms.sum.negativeTotal)), ' ج.م مدفوعة مقدمًا'], details: () => ms.vdet('negative') })].filter(Boolean)),
       h('div', { class: 'charts' },
+        // 0178: how many makers on each follow-up label now — a click opens them
+        (() => { const L = (vstore.labels ? vstore.labels() : []).filter((l) => l.count > 0); if (!L.length) return null;
+          const open = (l) => { const ms0 = vstore.all().filter((v) => v.label === l.id); U.DetailsModal({ title: 'حالة المتابعة «' + l.name + '» — ' + ms0.length + ' مبتكر', sub: 'دلوقتي · مش بالفترة · اضغط على أي صف يفتح ملفه', headers: ['المبتكر', 'الملحوظة'], rows: ms0.map((v) => [v.name, v.labelNote || '—']), keep: true, onRow: (i) => openVendor(ms0[i].id, { inPlace: true }) }); };
+          const card = U.ChartCard({ title: 'حالات المتابعة — دلوقتي', subtitle: 'عدد المبتكرين على كل حالة', footnote: 'ليبل على المبتكر بس · مش بالفترة',
+            body: h('div', { class: 'bars' }, L.map((l, i) => h('div', { role: 'button', tabindex: '0', class: 'rv-label-bar', 'data-rv-label': l.id, onClick: () => open(l), onKeydown: (e) => { if (e.key === 'Enter') open(l); } }, barList([[l.name, l.count]], { max: Math.max(...L.map((x) => x.count)), fmt: (n) => String(n), tones: [['brand', 'gold', 'neutral', 'neutral'][Math.min(i, 3)]] })))) }); card.setAttribute('data-rv-labels', ''); return card; })(),
         U.ChartCard({ title: 'أعلى المبتكرين بعدد الأوردرات', subtitle: 'الفترة المحددة · أوردرات فيها المبتكر', footnote: 'الأوردر المشترك يُحسب لكل مبتكر فيه', body: rep.topByOrders.length ? barList(rep.topByOrders, { fmt: String, tones: ['brand', 'brand', 'brand', 'goldlight', 'goldlight', 'neutral'] }) : U.EmptyState('مفيش بيانات', 'مفيش أوردرات في الفترة') }),
         U.ChartCard({ title: 'المبتكرون الأكثر تأخيرًا', subtitle: 'أوردرات مفتوحة قابلة للتأخير أو متأخرة', footnote: 'يُحسب من قاعدة 9 / 11 يوم · نفس مصدر إشعار «مبتكرين متأخرين»', body: rep.topLate.length ? barList(rep.topLate, { fmt: String, tones: ['gold', 'gold', 'goldlight', 'goldlight', 'goldlight', 'neutral'] }) : U.EmptyState('كله في الموعد', 'مفيش مبتكرين عندهم أوردرات قابلة للتأخير في الفترة') })),
       TableCard({ title: 'جدول المبتكرين — الفترة المحددة', count: '', th: { noun: ['مبتكر', 'المبتكرين'], when: D.rangeLabel(rr.from, rr.to) },
@@ -3456,11 +3455,14 @@
       { id: 'prio', label: 'الأولوية', icon: 'sliders', run: pickForm('تغيير الأولوية', 'الأولوية', TK.PRIORITIES.map((x) => [x[0], x[1]]), 'priority', (id, v) => TA().update(id, { priority: v })) },
       { id: 'role', label: 'المسؤول', icon: 'users', run: pickForm('تغيير المسؤول', 'المسؤول', TK.ROLES.map((x) => [x, x]), 'assigneeRole', (id, v) => TA().update(id, { assigneeRole: v })) },
       { id: 'close', label: 'إغلاق نهائي', icon: 'check', run: (ids, done) => TBK.confirm({ title: 'إغلاق ' + ids.length + ' طلب نهائيًا؟', text: 'تقدر تعيد فتح أي واحد بعدين لو المشكلة رجعت.', okLabel: 'اقفلهم', onOk: () => bulkTry(ids, (id) => TA().close(id), 'اتقفل', done) }) }] : [] });
-    const headers = [TB.head(), 'الرقم', 'العنوان', 'النوع', 'العميل / المبتكر', 'الأوردر', 'الأولوية', 'الحالة', 'المسؤول', 'آخر تحديث'];
+    const headers = [TB.head(), 'الرقم', 'العنوان', 'النوع', 'العميل / المبتكر', 'الأوردر', 'الأولوية', 'الحالة', 'المسؤول', 'آخر تحديث', ''];
     const who = (t) => t.type === 'vendor' ? (t.vendor || '—') : t.type === 'customer' ? (t.customer || (orderCtx(t.orderId) || {}).customer || '—') : '—';
-    const rowEl = (t) => { const tr = h('tr', { 'data-id': t.id, tabindex: '0', role: 'button', 'aria-label': 'فتح الطلب ' + t.id }, [TB.box(t.id, t.id), num(t.id), t.title, typeLabel(t.type), who(t), t.orderId ? num(t.orderId) : '—', U.PriorityTag(t.priority), tkSt(t), tkWho(t), num(fmtTime(t.lastUpdate))].map((c, i) => h('td', { class: i === 2 ? 'ttl' : '' }, c)));
-      tr.addEventListener('click', (e) => { if (e.target.closest('input,label,.sel-col')) return; openTicket(t.id); }); tr.addEventListener('keydown', (e) => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTicket(t.id); } }); return tr; };
-    const table = h('div', { class: 'scroll-x' }, h('table', { class: 'tickets-table' }, h('thead', null, h('tr', null, headers.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, slice.map(rowEl))));
+    // 2026-11-29-requests-alerts.md decision 2: the status is the request's own menu right in the row (for whoever may change it) and «⋮»
+    // at the row's end holds its actions; a press anywhere else opens the request
+    const keep = (el) => h('span', { class: 'tk-row-ctl', onClick: (e) => e.stopPropagation(), onKeydown: (e) => e.stopPropagation() }, el);
+    const rowEl = (t) => { const T = ticketTools(t.id, () => renderTickets()); const tr = h('tr', { 'data-id': t.id, tabindex: '0', role: 'button', 'aria-label': 'فتح الطلب ' + t.id }, [TB.box(t.id, t.id), num(t.id), t.title, typeLabel(t.type), who(t), t.orderId ? num(t.orderId) : '—', U.PriorityTag(t.priority), keep(T.statusMenu(t)), tkWho(t), num(fmtTime(t.lastUpdate)), keep(T.moreMenu(t))].map((c, i, all) => h('td', { class: i === 2 ? 'ttl' : i === all.length - 1 ? 'act-col' : '' }, c)));
+      tr.addEventListener('click', (e) => { if (e.target.closest('input,label,.sel-col,.tk-row-ctl')) return; openTicket(t.id); }); tr.addEventListener('keydown', (e) => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTicket(t.id); } }); return tr; };
+    const table = h('div', { class: 'scroll-x' }, h('table', { class: 'tickets-table' }, h('thead', null, h('tr', null, headers.map((x, i) => h('th', { scope: 'col', class: i === headers.length - 1 ? 'act-col' : null, 'aria-label': i === headers.length - 1 ? 'إجراءات' : null }, x)))), h('tbody', null, slice.map(rowEl))));
     const cards = h('div', { class: 'kv-list' }, slice.map((t) => { const c = h('div', { class: 'card list-card', tabindex: '0', role: 'button', 'aria-label': 'فتح الطلب ' + t.id, 'data-id': t.id }, h('div', { class: 't-label title' }, t.title),
       [['الرقم', num(t.id)], ['النوع', typeLabel(t.type)], ['العميل / المبتكر', who(t)], ['الأولوية', U.PriorityTag(t.priority)], ['الحالة', tkSt(t)], ['المسؤول', tkWho(t)], ['آخر تحديث', num(fmtTime(t.lastUpdate))]].map(([k, v]) => h('div', { class: 'kv' }, h('span', { class: 't-small' }, k), h('span', { class: 't-body' }, v))));
       c.addEventListener('click', () => openTicket(t.id)); c.addEventListener('keydown', (e) => { if (e.key === 'Enter') openTicket(t.id); }); return c; }));
@@ -3666,22 +3668,19 @@
   const dayKey = (iso) => { const p = cairoParts(iso); return p ? p.day : ''; };
   // ----- ticket drawer (Figma: Drawer / Ticket) -----
   let drawerApi = null;
-  function openTicket(id) {
-    const t0 = tstore.get(id); if (!t0) { notify('error', 'الطلب ' + id + ' مش موجود أو مش متاح ليك.'); return; }
-    if (drawerApi) drawerApi.close();
-    const here = state.page === 'tickets'; // agent-chat-flows decision 2: opened over another page (the assistant's popup) = that page's address stays
-    if (here) { try { history.replaceState(null, '', '#tickets/' + id); } catch (e) { /* sandboxed */ } }
-    let busy = false; const replyFiles = []; let replyMsg = ''; let replyDraft = '';
-    drawerApi = U.Drawer({ label: 'الطلب ' + id, onClose: () => { drawerApi = null; drawerRedraw = null; if (here) { try { history.replaceState(null, '', '#tickets'); } catch (e) { /* sandboxed */ } } renderTickets(); } });
-    // a write: one at a time; the drawer redraws from the adapter after it (ib:tickets), the note says how it went
-    const act = (run, okMsg) => { if (busy || !TA()) return; busy = true; Promise.resolve().then(run).catch(() => offline).then((r) => { busy = false; if (r && r.ok === false) notify('error', r.message || 'تعذّر الحفظ'); else if (okMsg) notify('success', okMsg); if (drawerApi) draw(); }); };
+  // 2026-11-29-requests-alerts.md decision 2 (Safwat 29 Nov — «ف البروفايل ف طلبات الفريق اقدر اغير حالة الطلب من برة في دروب داون … و اضافة
+  // ال 3 نقط علي الشمال و يبقي فيها الاجراءات»): a request's own status menu and «⋮» (with their popups) — the drawer's, and the same
+  // ones from a row (the profile's «طلباتي», the team requests' table); redraw = whoever repaints after a write
+  function ticketTools(id, redraw) {
+    let busy = false;
+    const act = (run, okMsg) => { if (busy || !TA()) return; busy = true; Promise.resolve().then(run).catch(() => offline).then((r) => { busy = false; if (r && r.ok === false) notify('error', r.message || 'تعذّر الحفظ'); else if (okMsg) notify('success', okMsg); redraw(); }); };
     function moreMenu(t) {
       const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
       const trig = IconButton({ icon: 'more', label: 'المزيد', attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'false' } });
       const editable = (tCanWork(t) || tCanClose(t));
       const opts = [].concat(editable ? [{ value: 'role', label: 'تغيير المسؤول' }, { value: 'prio', label: 'تغيير الأولوية' }, { value: 'follow', label: 'تغيير تاريخ المتابعة' }] : [], [{ value: 'copy', label: 'نسخ رابط الطلب' }]);
       const pop = U.popover(wrap, trig, (close) => U.DropdownMenu({ role: 'menu', end: true, options: opts, onSelect: (v) => { close();
-        if (v === 'copy') { const link = location.href.split('#')[0] + '#tickets/' + id; try { navigator.clipboard.writeText(link).then(() => notify('success', 'اتنسخ رابط الطلب.'), () => notify('error', 'تعذّر النسخ.')); } catch (e) { notify('error', 'تعذّر النسخ.'); } draw(); }
+        if (v === 'copy') { const link = location.href.split('#')[0] + '#tickets/' + id; try { navigator.clipboard.writeText(link).then(() => notify('success', 'اتنسخ رابط الطلب.'), () => notify('error', 'تعذّر النسخ.')); } catch (e) { notify('error', 'تعذّر النسخ.'); } redraw(); }
         if (v === 'role' || v === 'prio' || v === 'follow') editField(t, v); } }));
       trig.addEventListener('click', pop.toggle); wrap.append(trig); return wrap;
     }
@@ -3731,7 +3730,7 @@
       const HRP = window.IBPages.all().hr && window.IBPages.all().hr.api;
       const chipEl = h('span', { class: 'tstatus ts-' + hs.cls, 'data-tk-status': hs.key, 'data-req-state': hs.key }, hs.label);
       if (!HRP || !window.IBReqState.canDecide(hs)) return chipEl;
-      const reload = (p) => Promise.resolve(p).then(() => { if (TA() && TA().load) return TA().load(); }).then(() => { if (drawerRedraw) drawerRedraw(); });
+      const reload = (p) => Promise.resolve(p).then(() => { if (TA() && TA().load) return TA().load(); }).then(() => { if (drawerRedraw) drawerRedraw(); else redraw(); }); // a row's menu (no drawer open): its list
       const opts = [{ k: 'open', cur: true }, { k: 'yes', hint: hs.kind === 'ot' ? 'يتضاف للكشف' : 'موافقة', run: () => (hs.kind === 'ot' ? otApprove(hs.row) : reload(HRP.decide(hs.row, 'موافق'))) },
         { k: 'no', hint: 'بسبب', run: () => (hs.kind === 'ot' ? otRejectAsk(hs.row) : HRP.rejectReq(hs.row)) }];
       const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
@@ -3764,6 +3763,18 @@
           h('i', { class: 'tk-st-dot ts-' + o.s, 'aria-hidden': 'true' }), h('span', { class: 'tk-st-l' }, U.TICKET_STATUS[o.s]), o.hint ? h('span', { class: 'tk-st-hint' }, o.hint) : null, o.cur ? Icon('check', 'sm') : null))));
       trig.addEventListener('click', pop.toggle); wrap.append(trig); return wrap;
     }
+    return { act, moreMenu, editField, confirmResolve, confirmClose, confirmReopen, otDecide, otApprove, otRejectAsk, reqStatusMenu, statusMenu };
+  }
+  function openTicket(id) {
+    const t0 = tstore.get(id); if (!t0) { notify('error', 'الطلب ' + id + ' مش موجود أو مش متاح ليك.'); return; }
+    if (drawerApi) drawerApi.close();
+    const here = state.page === 'tickets'; // agent-chat-flows decision 2: opened over another page (the assistant's popup) = that page's address stays
+    if (here) { try { history.replaceState(null, '', '#tickets/' + id); } catch (e) { /* sandboxed */ } }
+    const replyFiles = []; let replyMsg = ''; let replyDraft = '';
+    drawerApi = U.Drawer({ label: 'الطلب ' + id, onClose: () => { drawerApi = null; drawerRedraw = null; if (here) { try { history.replaceState(null, '', '#tickets'); } catch (e) { /* sandboxed */ } } renderTickets(); } });
+    // a write: one at a time; the drawer redraws from the adapter after it (ib:tickets), the note says how it went
+    // 2026-11-29-requests-alerts.md decision 2: the status menu, «⋮» and their popups come from ticketTools — the same ones a row uses
+    const { act, moreMenu, confirmReopen, otDecide, otApprove, otRejectAsk, statusMenu } = ticketTools(id, () => { if (drawerApi) draw(); });
     // the people in the request: the assigned role / member, the opener and the group; «+ إضافة أعضاء» for anyone in it, × for the opener / admin (or yourself)
     function addPeople(t) {
       const opts = peopleOpts(t); if (!opts.length) { notify('error', 'مفيش أعضاء تانيين متاحين يتضافوا.'); return; }
@@ -3879,6 +3890,7 @@
   // Phase 3 (decision 1): the registry is IBVendors.store — the sync's vendors table completed by the team, write-through — and
   // the prototype's seed is gone. Without the adapter (a bare prototype page) an empty in-memory store keeps the page alive.
   const vstore = window.IBVendors ? window.IBVendors.store : VD.createStore();
+  const MLB = () => window.IBMakerLabels || null; // 0178 (Safwat 29 Nov): «حالة المتابعة» — the tag, the two-section status dropdown, the note (app/js/pages/maker-labels.js)
   const VMSG = (window.IBVendors && window.IBVendors.MESSAGES) || {};
   // the store announces ib:vendors: a load (state), a local change, a write the server took, or a refused write ({ reason } —
   // the adapter already put the old value back; the page says why) → the list and the open drawer redraw
@@ -3898,7 +3910,7 @@
   document.addEventListener('ib:notify', () => { if (state.page === 'vendors' && !document.querySelector('.pop-anchor .menu, .pop-anchor [role=dialog]')) { vkeep(); renderVendors(true); } if (vredraw) vredraw(); });
   state.vfilter = { status: 'active', category: 'all', balance: 'all', contract: 'all', late: false, tickets: false, q: '' }; state.vsort = 'open'; state.vpage = 1; const VPAGE = 9;
   // phase 5.5 decision 3 (owner 1 Nov): the closed filter picks several values per group; «نشط» ticked by default. decision 3 (owner 31 Oct): the selection for the bulk actions
-  const VF0 = () => ({ status: [], brand: [], cat: [], contract: [], rate: [], open: [], late: [], balance: [], last: [] }); /* the meeting of 23 Nov [#1, #6]: the table's columns, nothing on by default (was «نشط») */ state.vf = VF0(); state.vsel = new Set(); state.vtags = new Set(); state.vtab = 'overview'; // phase 13 decision 57
+  const VF0 = () => ({ status: [], label: [], brand: [], cat: [], contract: [], rate: [], open: [], late: [], balance: [], last: [] }); /* the meeting of 23 Nov [#1, #6]: the table's columns, nothing on by default (was «نشط») */ state.vf = VF0(); state.vsel = new Set(); state.vtags = new Set(); state.vtab = 'overview'; // phase 13 decision 57
   const PAPI = () => ((window.IBPages && window.IBPages.all().products) || {}).api || null;
   const prodCount = (ids) => { const a = PAPI(); return a ? a.makerItems(ids).length : 0; };
   // the actions on one or more makers (decision 3): their products through the products page's own popups; the rate through the store (vendor_rate_set + push)
@@ -4001,6 +4013,7 @@
     // («الفئة» / «العقد» / «المتابعة» weren't columns; «العربون» / «المواصلات» / «طلبات مفتوحة» are always «—» here, so no filter)
     const RLv = window.IBTableRules; const lastDay = (v) => { const a = (stats[v.id] || {}).lastAge; if (a == null) return null; const d = new Date(VTODAY() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - a); return d.toISOString().slice(0, 10); };
     const vPass = (f) => (v) => { const st = stats[v.id] || { open: 0, late: 0, balance: 0, lastAge: null }; return brandPass(f)(v) && (!(f.status || []).length || f.status.includes(v.status))
+      && (!(f.label || []).length || f.label.includes(v.label || 'none')) // 0178 «حالة المتابعة» (none = «من غير حالة»)
       && (!(f.cat || []).length || catNames(v).some((n) => f.cat.includes(n))) && (!(f.contract || []).length || f.contract.includes(VD.contractStatus(v, VTODAY())))
       && (!RLv || (RLv.numPass(v.rate == null ? null : Number(v.rate), f.rate) && RLv.numPass(st.open || 0, f.open) && RLv.numPass(st.late || 0, f.late) && RLv.numPass(Number(st.balance) || 0, f.balance)
         && (!(f.last || []).length || RLv.datePass(lastDay(v) || '', f.last)))); };
@@ -4023,7 +4036,8 @@
     const brandOpts = () => { const m = new Map(); all.forEach((v) => brandNames(v).forEach((n) => { if (!m.has(VD.norm(n))) m.set(VD.norm(n), n); })); return [...m.entries()].sort((x, y) => x[1].localeCompare(y[1])); };
     const NUMO = () => (RLv ? RLv.NUM_OPTS : []);
     const catOpts = () => { const m = new Set(); all.forEach((v) => catNames(v).forEach((n) => m.add(n))); return [...m].sort((a, b) => a.localeCompare(b, 'ar')).map((n) => [n, n]); };
-    const VG = () => [{ key: 'status', label: 'الحالة', options: VF.status }, { key: 'brand', label: 'البراندات', options: brandOpts() }, { key: 'cat', label: 'الأقسام', options: catOpts() }, { key: 'contract', label: 'حالة العقد', options: VF.contract }, { key: 'rate', label: 'النسبة', num: true, options: NUMO() }, { key: 'open', label: 'أوردرات مفتوحة', num: true, options: NUMO() }, { key: 'late', label: 'قابلة للتأخير', num: true, options: NUMO() }, { key: 'balance', label: 'مستحقاته', num: true, options: NUMO() }, { key: 'last', label: 'آخر أوردر', range: true, options: [] }];
+    const labelOpts = () => [['none', 'من غير حالة']].concat((vstore.labels ? vstore.labels() : []).map((l) => [l.id, l.name])); // 0178
+    const VG = () => [{ key: 'status', label: 'الحالة', options: VF.status }, { key: 'label', label: 'حالة المتابعة', options: labelOpts() }, { key: 'brand', label: 'البراندات', options: brandOpts() }, { key: 'cat', label: 'الأقسام', options: catOpts() }, { key: 'contract', label: 'حالة العقد', options: VF.contract }, { key: 'rate', label: 'النسبة', num: true, options: NUMO() }, { key: 'open', label: 'أوردرات مفتوحة', num: true, options: NUMO() }, { key: 'late', label: 'قابلة للتأخير', num: true, options: NUMO() }, { key: 'balance', label: 'مستحقاته', num: true, options: NUMO() }, { key: 'last', label: 'آخر أوردر', range: true, options: [] }];
     function vFilterBtn() {
       return window.IBKit.FilterMenu({ id: 'vendors', label: 'فلتر المبتكرين', noun: 'مبتكر', groups: VG(), value: state.vf, count: (d) => base0.filter(vPass(d)).length, onApply: (d) => { state.vf = d; state.vpage = 1; renderVendors(); } });
     }
@@ -4044,9 +4058,9 @@
     const rowMenu = (v) => stop(KK.RowMenu(makerMenuItems(v), 'إجراءات ' + v.name));
     // the meeting of 23 Nov: «الأقسام» [#26] and «حالة العقد» [#23] new; «العربون» / «المواصلات» left this table (they stay in the accounts) and
     // «مستحقاته» counts from the join date [#24]
-    const headers = ['المبتكر', 'البراندات', 'الأقسام', 'الحالة', 'حالة العقد', 'النسبة', 'أوردرات مفتوحة', 'قابلة للتأخير', 'مستحقاته (من تاريخ الانضمام)', 'آخر أوردر', 'طلبات مفتوحة']; // «البراندات»: comments decision 57 — a column of its own (it was a line under the name)
+    const headers = ['المبتكر', 'البراندات', 'الأقسام', 'الحالة', 'حالة المتابعة', 'حالة العقد', 'النسبة', 'أوردرات مفتوحة', 'قابلة للتأخير', 'مستحقاته (من تاريخ الانضمام)', 'آخر أوردر', 'طلبات مفتوحة']; // «البراندات»: comments decision 57 — a column of its own (it was a line under the name)
     const later = (phase) => h('span', { class: 't-small', style: 'color:var(--color-text-secondary)', title: 'من مرحلة ' + phase }, '—'); // decision 4: deposits / transport with phase 4, tickets with phase 7
-    const cells = (v) => { const st = stats[v.id]; return [h('span', { class: 'vendor-cell' }, U.VendorLogo({ letter: v.logoLetter, size: 'sm' }), h('span', { class: 'vnames' }, h('span', { class: 't-label' }, v.name))), (() => { const bn = brandNames(v); const el = tagCell(bn, 'brands', v); if (bn.length) el.classList.add('v-brands'); return el; })(), tagCell(catNames(v), 'cats', v), v.siteRemovedAt ? h('span', { class: 'chips' }, U.VendorStatus(v.status), h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع')) : U.VendorStatus(v.status), contractTag(v), v.rate == null ? '—' : num(v.rate + '%'), num(String(st.open)), num(String(st.late)), h('span', { class: st.balance < 0 ? 'bal-neg' : '', title: st.since ? 'من ' + D.formatDateNumeric(st.since) + (st.sinceFrom === 'site' ? ' (يوم متجره على الموقع)' : ' (أول أوردر)') : null }, num(D.formatMoney(st.balance))), num(ageLabel(st.lastAge)), later(7)]; }; // مستحقاته = الافتتاحي + حقه من الأوردرات المكتملة من تاريخ انضمامه
+    const cells = (v) => { const st = stats[v.id]; return [h('span', { class: 'vendor-cell' }, U.VendorLogo({ letter: v.logoLetter, size: 'sm' }), h('span', { class: 'vnames' }, h('span', { class: 't-label' }, v.name))), (() => { const bn = brandNames(v); const el = tagCell(bn, 'brands', v); if (bn.length) el.classList.add('v-brands'); return el; })(), tagCell(catNames(v), 'cats', v), v.siteRemovedAt ? h('span', { class: 'chips' }, U.VendorStatus(v.status), h('span', { class: 'tg tg-error', 'data-site-removed': '' }, 'اتحذف من الموقع')) : U.VendorStatus(v.status), (MLB() && MLB().chip(v)) || h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, '—'), contractTag(v), v.rate == null ? '—' : num(v.rate + '%'), num(String(st.open)), num(String(st.late)), h('span', { class: st.balance < 0 ? 'bal-neg' : '', title: st.since ? 'من ' + D.formatDateNumeric(st.since) + (st.sinceFrom === 'site' ? ' (يوم متجره على الموقع)' : ' (أول أوردر)') : null }, num(D.formatMoney(st.balance))), num(ageLabel(st.lastAge)), later(7)]; }; // مستحقاته = الافتتاحي + حقه من الأوردرات المكتملة من تاريخ انضمامه
     const pageAll = slice.length > 0 && slice.every((v) => VS.has(v.id));
     const allBox = (() => { const c = KK.Checkbox({ label: '', checked: pageAll, onChange: (on) => { slice.forEach((v) => (on ? VS.add(v.id) : VS.delete(v.id))); renderVendors(); } }); c.setAttribute('aria-label', 'حدد كل الصفحة'); c.setAttribute('data-vsel-all', ''); if (!pageAll && slice.some((v) => VS.has(v.id))) c.setAttribute('aria-checked', 'mixed'); return c; })();
     const selIds = [...VS]; const selN = selIds.length;
@@ -4872,7 +4886,7 @@
           ? h('button', { type: 'button', class: 'tg tg-orange miss-btn', 'data-missing-item': x, title: 'اضغط عشان تكمّل ' + x, onClick: go[x] }, x)
           : h('span', { class: 'tg tg-orange', 'data-missing-item': x }, x))); };
       const header = h('div', { class: 'drawer-h' },
-        h('div', { class: 'row1' }, h('div', { class: 'vdrawer-id' }, vstore.canPhoto && vstore.canPhoto() ? h('button', { type: 'button', class: 'vlogo-edit', title: 'تغيير الصورة', 'aria-label': 'تغيير صورة ' + v.name, 'data-v-photo-edit': '', onClick: () => makerPhoto(v) }, vendorLogo(v), h('span', { class: 'vlogo-cam' }, 'تغيير')) : vendorLogo(v), h('div', { class: 'names' }, h('div', { class: 'name-row' }, h('h2', { class: 't-h4' }, v.name), U.VendorStatus(v.status), siteOffTag(v)), h('span', { class: 't-small' }, num((v.category || 'بدون فئة') + ' · نسبة إبتكر ' + (canRate && v.rate != null ? v.rate + '%' : '—') + ' · مبتكر من ' + D.formatDateLong(v.joinedAt) + (v.wooVendorId ? ' · متجر #' + v.wooVendorId : ' · بدون متجر على الموقع'))), missingTag())),
+        h('div', { class: 'row1' }, h('div', { class: 'vdrawer-id' }, vstore.canPhoto && vstore.canPhoto() ? h('button', { type: 'button', class: 'vlogo-edit', title: 'تغيير الصورة', 'aria-label': 'تغيير صورة ' + v.name, 'data-v-photo-edit': '', onClick: () => makerPhoto(v) }, vendorLogo(v), h('span', { class: 'vlogo-cam' }, 'تغيير')) : vendorLogo(v), h('div', { class: 'names' }, h('div', { class: 'name-row' }, h('h2', { class: 't-h4' }, v.name), MLB() ? MLB().control(v, { onAccount: (stt) => act(() => vstore.update(id, { status: stt }, vstore.actor()), 'اتغيرت الحالة.'), done: () => draw() }) : U.VendorStatus(v.status), siteOffTag(v)), h('span', { class: 't-small' }, num((v.category || 'بدون فئة') + ' · نسبة إبتكر ' + (canRate && v.rate != null ? v.rate + '%' : '—') + ' · مبتكر من ' + D.formatDateLong(v.joinedAt) + (v.wooVendorId ? ' · متجر #' + v.wooVendorId : ' · بدون متجر على الموقع'))), MLB() ? MLB().noteLine(v) : null, missingTag())),
           // the owner 16 Nov (decision 4): the store comes with «إضافة المبتكر»; here only after a failed try
           h('div', { class: 'actions' }, !v.wooVendorId && v.storeError && vstore.canStore && vstore.canStore() ? Button({ type: 'brand', size: 'sm', icon: 'refresh', label: 'جرّب عمل المتجر تاني', attrs: { 'data-make-store': '' }, onClick: () => storePopup(v) }) : null, moreMenu(v), IconButton({ icon: 'close', label: 'إغلاق', onClick: () => vdrawer.close() }))),
         U.Tabs({ items: [{ id: 'info', label: 'معلومات المبتكر' }, { id: 'products', label: 'المنتجات' }, { id: 'orders', label: 'الأوردرات' }, { id: 'accounts', label: 'الحسابات' }].concat(window.IBLostUI && window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('inventory.view') !== 'N' ? [{ id: 'lost', label: 'مفقودات' }] : []), active: vtab, onChange: (t) => { vtab = t; if (t === 'products') { vpQ = ''; const a = PAPI(); if (a) a.ensure(); } draw(); } }));
@@ -5152,7 +5166,7 @@
   window.IBOrdersHidden = () => state.page !== 'orders';
   // phase 8: «تذاكر الفريق» from the other pages — a new ticket with its context, the open tickets of an order (the search), one ticket
   const ticketsFor = (q) => { state.tfilter.q = String(q || ''); state.tf = Object.assign({}, state.tf, { status: ['open_any'] }); state.tpage = 1; state.tsub = 'log'; if (state.page !== 'tickets') go('tickets'); else renderTickets(); };
-  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, openTicketHere: (id) => openTicket(id) /* its drawer over the page the member is on (2026-11-28-hr-requests.md decision 3) */, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
+  window.IbtekrApp = Object.freeze({ eventLog: () => log.all(), aiRun, aiFilter, newTicket: (pre) => openNewTicket(pre), /* over the page the member is on (ملفي › «فتح طلب» stays in ملفي) */ ticketsFor, openTicket: (id) => { showTickets(); openTicket(id); }, openTicketHere: (id) => openTicket(id) /* its drawer over the page the member is on (2026-11-28-hr-requests.md decision 3) */, ticketRow: (t, redraw) => { const T = ticketTools(t.id, redraw || (() => {})); return { status: T.statusMenu(t), more: T.moreMenu(t) }; } /* a row's status menu and «⋮» (2026-11-29-requests-alerts.md decision 2) */, logEvent: (ev) => log.append(Object.assign({ actor: ACTOR }, ev)) });
   boot(); // synchronous: the orders block (next script) mounts into #orders, which boot() creates
   // Session gate: #root stays hidden until the Supabase session is known. In order: a recovery link confirmed by supabase-js → reset form;
   // no session → login («الجلسة خلصت» again right after an idle sign-out reloaded the page: ib.loginView); idle ≥ AUTH.idleMinutes since ib.lastAct (any earlier page load) → sign out, «الجلسة خلصت»;

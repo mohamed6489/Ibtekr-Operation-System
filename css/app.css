@@ -2464,10 +2464,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .ai-tries .chip{cursor:default;font-size:12px}
 .ai-done{margin:6px 0 0;color:var(--color-text-secondary)}
 
-/* the outside AI's data card in the assistant (the owner 22 Nov): the kinds it asks for — what each holds, what it leaves out — and what was sent */
-.ai-need{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
-.ai-need li{display:flex;flex-direction:column;gap:1px;padding:8px 10px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-container)}
-.ai-need li b{font-weight:600}.ai-need li span{font-size:12px}.ai-need li small{font-size:12px;color:var(--color-text-secondary)}
+/* what an outside AI was sent for an answer (the owner 22 Nov; no card before it — system-brain decision 16) */
 .ai-shared{display:flex;align-items:center;gap:6px;margin:6px 0 0;color:var(--color-text-secondary)}
 .ai-shared .ico{flex:none}
 /* the meeting of 23 Nov [#26]: tags in a cell — the first 3, «+N» spreads them in the cell, «إظهار أقل» folds them back */
@@ -2840,6 +2837,12 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ibt-arrow.top{top:-8px;background:var(--color-brand-default);border-color:var(--color-brand-default)}.ibt-arrow.bottom{bottom:-8px;background:var(--color-bg-base);border-top:0;border-left:0}
 .ibt-arrow.side{background:var(--color-brand-default);border-color:var(--color-brand-default);top:18px}.ibt-arrow.none{display:none}
 .ibt-done .ibt-body{font-weight:700;color:var(--color-brand-default)}
+/* to the very end (2026-11-30-teacher-to-the-end.md): the field the ring is on now, «التالي» for a field left empty / the rows ticked, the save on its way */
+.ibt-now{display:flex;align-items:baseline;gap:8px;margin:8px 14px 4px;padding:8px 10px;border-radius:10px;background:var(--color-brand-subtle-bg);border:1px solid #e8d5b3;font-size:13px;line-height:1.6;font-weight:600}
+.ibt-now b{flex:none;font-size:11px;font-weight:700;color:var(--color-text-on-brand);background:var(--color-brand-default);padding:1px 8px;border-radius:999px}
+.ibt-next{border:1px solid var(--color-brand-default);padding:5px 12px}
+.ibt-wait .ibt-hint i{animation:ibt-pulse 1.2s ease-out infinite}
+@media (max-width:639px){.ibt-now{font-size:12.5px;margin:6px 12px 2px}}
 @media (max-width:639px){.ibt-tip{width:calc(100vw - 24px)}.ibt-body{font-size:13.5px}.ibt-btn{min-height:40px}}
 /* his answer in a chat (IBTeacher) */
 .tch-card{border:1px solid #e8d5b3;background:var(--color-bg-base);border-radius:12px;padding:10px 12px;margin-top:6px}
@@ -2862,3 +2865,31 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ibt-mini .ibt-dots{display:none}
 .ibt-mini .ibt-foot{padding:6px 10px 8px}
 @media (max-width:639px){.ibt-tip.ibt-mini{width:calc(100vw - 24px)}.ibt-mini .ibt-hint{display:none}.ibt-mini .ibt-head{padding:6px 10px}.ibt-mini .ibt-av{width:24px;height:24px}}
+/* 0178 «حالة المتابعة» (Safwat 29 Nov — docs/superpowers/plans/2026-11-29-maker-labels.md): one colour for every label (his answer); the
+   maker's status as one button with a two-section dropdown (account · follow-up); the note under his name and on his bell card */
+.tg.mlabel{background:#fbf3e2;border-color:#e6ba65;color:#7a5612}
+.tg.mlabel.sm{height:20px;padding:0 6px;font-size:11px}
+.mstatus{display:inline-flex}
+.mstatus-face{display:inline-flex;align-items:center;gap:6px}
+.mstatus-btn{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 6px 2px 8px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm);background:var(--color-bg-container);color:var(--color-text-secondary);cursor:pointer}
+.mstatus-btn:hover{background:var(--color-bg-hover)}
+.mstatus-btn:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
+.mstatus-menu{min-width:220px}
+.mstatus-menu .opt{display:flex;align-items:center;gap:8px;width:100%}
+.mstatus-menu .opt.on{color:var(--color-brand-default);font-weight:700}
+.mstatus-menu .opt .opt-dot{display:inline-block;width:16px;flex:none}
+.mstatus-menu .opt-group+.opt,.mstatus-menu .opt-group{border-top:1px solid var(--color-border-subtle)}
+.mstatus-menu .opt-group:first-child{border-top:0}
+.mstatus-menu .opt-add{color:var(--color-brand-default);font-weight:600;border-top:1px dashed var(--color-border-subtle)}
+.mlabel-note{margin-top:4px;color:var(--color-text-secondary)}
+.mlabel-note b{color:#7a5612}
+.ntf-line.ntf-mlabel{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ntf-line.ntf-mlabel small{color:var(--color-text-secondary)}
+/* 2026-11-29-requests-alerts.md decision 5 (Safwat 29 Nov — «الدروب داونز ال space اللي جمب السهم مش نفس ال space الناحية التانية ظبط البادينج في
+   الدروب داون في كل حتة»): the chevron draws in the middle half of its box (a quarter of air each side), so the arrow's side pulls in by that
+   air — the space by the arrow = the space by the words; the native selects get the same arrow drawn on the same padding */
+.select:has(> .ic:first-child){padding-inline-end:8px}
+select.ap-sel,select.input{-webkit-appearance:none;appearance:none;padding-inline:12px 32px;background-repeat:no-repeat;background-size:16px 16px;background-position:left 8px center;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23005642' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+html[dir=ltr] select.ap-sel,html[dir=ltr] select.input{padding-inline:12px 32px;background-position:right 8px center}
+select.ap-sel{min-height:32px}

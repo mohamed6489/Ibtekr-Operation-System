@@ -78,7 +78,7 @@
     const cl = c(); if (!cl) return null;
     try { const { data: d, error } = await cl.rpc('settings_public'); if (error || !d || typeof d !== 'object') return pub; pub = d; data.public = d; emit(); return d; } catch (e) { return pub; }
   }
-  // the owner 22 Nov (0150): the text companies linked on the server, for «أستخدم مخ خارجي؟» — ai-content `brains` (ids only). A key may
+  // the owner 22 Nov (0150): the text companies linked on the server, for the outside AI an assistant uses — ai-content `brains` (ids only). A key may
   // live in the server's own secrets, which settings_public() cannot see, so the function says it. Read the first time an assistant
   // needs it (the pages wait for brainsReady()) and again when a minute old; a read that failed keeps what was known.
   let brains = null; let brainsAt = 0; let brainsP = null;
@@ -278,13 +278,14 @@
   async function unlink(name) { if (!can().admin) return no('forbidden'); const r = await invoke('settings-admin', { action: 'secret_unlink', name: clean(name, 48) }); if (!r.ok) return r; return { ok: true }; }
   // the other links the page shows beside the keys: each source asked on its own; a failure = «ماردش», never an error of the page
   async function connections() {
-    const out = { settings: null, cs: null, wa: null, ads: null, magnific: null, notify: null };
+    const out = { settings: null, cs: null, wa: null, waCloud: null, ads: null, magnific: null, notify: null };
     const ask = async (key, fn) => { try { const r = await fn(); out[key] = r && r.ok === false ? { down: true, reason: r.reason } : r; } catch (e) { out[key] = { down: true }; } };
     const CS = window.IBCS, M = window.IBMarketing, I = window.IBImages;
     await Promise.all([
       ask('settings', () => links()),
       CS && CS.channelStatus ? ask('cs', () => CS.channelStatus()) : Promise.resolve(),
       CS && CS.waStatus ? ask('wa', () => CS.waStatus()) : Promise.resolve(),
+      CS && CS.waCloudStatus ? ask('waCloud', () => CS.waCloudStatus()) : Promise.resolve(), // WhatsApp 1 on Meta's Cloud API (cs-whatsapp status: linked + the number)
       M && M.adsStatus ? ask('ads', () => M.adsStatus()) : Promise.resolve(),
       I && I.bridgeStatus ? ask('magnific', () => I.bridgeStatus()) : Promise.resolve(),
       ask('notify', () => notifyStatus()),
@@ -630,7 +631,7 @@
   }
   const magnificOn = (tool) => imageProvider(tool) === 'magnific';
   // the owner 22 Nov («لو مركب اكتر من مخ ممكن يخيرني مثلا شات جي بي او كلود»): the text companies linked and working, for the
-  // assistant's «أستخدم مخ خارجي؟» — ai-content `brains` { linked, default, assistant } (ids only); the default one first.
+  // assistant's outside AI (the first one answers — system-brain decision 16) — ai-content `brains` { linked, default, assistant } (ids only); the default one first.
   // scope 'assistant' = the header assistant's tool loop, which runs on the companies the server lists for it (`assistant`)
   const TEXT_BRAINS = { claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini' };
   function textBrains(scope) {
@@ -794,9 +795,12 @@
     const cl = c(); if (!cl) return null; if (ntree && !force) return ntree;
     try {
       const [sc, rl] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level').order('sort', { ascending: true }).limit(1000)]);
-      // before 0165 (the level the admin picks) the rule without it; before 0162 (several elements, «فردي / تقرير») its own columns only
-      const rl1 = rl.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds').order('sort', { ascending: true }).limit(1000) : rl;
+        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img').order('sort', { ascending: true }).limit(1000)]);
+      // before 0186 (the alert's uploaded icon) the rule without it; before 0179 (the alert's own icon) without that; before 0165 (the level
+      // the admin picks) without that; before 0162 (several elements, «فردي / تقرير») its own columns only
+      const rlI = rl.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon').order('sort', { ascending: true }).limit(1000) : rl;
+      const rl0 = rlI.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level').order('sort', { ascending: true }).limit(1000) : rlI;
+      const rl1 = rl0.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds').order('sort', { ascending: true }).limit(1000) : rl0;
       const rl2 = rl1.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort').order('sort', { ascending: true }).limit(1000) : rl1;
       if (sc.error || rl2.error) { ntree = null; return null; }
       const S = sc.data || []; const Rr = (rl2.data || []).map((r) => Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [] }));
@@ -813,6 +817,8 @@
   const notifSectionDelete = (id) => nwrite('notif_section_delete', { p_id: id });
   const notifSectionOrder = (ids) => nwrite('notif_section_order', { p_ids: ids });
   // a rule: checked with the catalogue first (the same Arabic line the server's checks would refuse), then notif_rule_save
+  const ICON_RE = /^[a-zA-Z][a-zA-Z0-9]{1,23}$/; // = notif_rules_icon (0179)
+  const ICON_IMG_RE = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/; // = notif_rules_icon_img (0186), with its 20 000 characters
   function notifRuleSave(rule) {
     const C = window.IBNotifCatalog; const err = C ? C.ruleError(rule, notifLists()) : null;
     if (err) return Promise.resolve({ ok: false, reason: 'invalid', message: err });
@@ -821,6 +827,12 @@
       template: rule.template || null, active: rule.active !== false, mode: rule.mode === 'report' ? 'report' : 'single',
       // the level the admin picked (0165 — Safwat 24 Nov); none = the state's own
       ...(['critical', 'important', 'normal', 'info'].includes(rule.level) ? { level: rule.level } : {}),
+      // the alert's own icon in the bell (0179 — Safwat 29 Nov «أيقونة التنبيه نفسه»): a kit icon's name, null = the usual one; a rule read
+      // before 0179 (no `icon` on it) leaves the saved one as it is
+      ...(rule.icon !== undefined ? { icon: ICON_RE.test(String(rule.icon || '')) ? rule.icon : null } : {}),
+      // the alert's uploaded icon (0186 — Safwat 30 Nov «ارفع ايقونة من عندي»): a 64×64 picture as a data: URI, '' = none; a rule read
+      // before 0186 (no `icon_img` on it) leaves the saved one as it is
+      ...(rule.icon_img !== undefined ? { icon_img: ICON_IMG_RE.test(String(rule.icon_img || '')) && String(rule.icon_img).length <= 20000 ? rule.icon_img : '' } : {}),
       conds: (Array.isArray(rule.conds) ? rule.conds : []).map((x) => ({ element: x.element, type: x.type, state: x.state, sub: x.sub || null, param: x.param == null || x.param === '' ? null : Number(x.param) })) } });
   }
   const notifRuleDelete = (id) => nwrite('notif_rule_delete', { p_id: id });
@@ -828,7 +840,9 @@
   // requests' kinds are the catalogue's own types (Safwat 29 Nov — REQ_KINDS)
   function notifLists() {
     const sl = (k) => quiet(() => statusList(k)) || [];
-    return { order: sl('order'), confirm: sl('confirm'), sub: sl('sub') };
+    // 0178: the makers' follow-up labels as [key, name] (the catalogue's «حالة المتابعة» — its states follow the list)
+    const VS = window.IBVendors && window.IBVendors.store; const ml = quiet(() => (VS && VS.labels ? VS.labels().map((l) => [l.id, l.name]) : [])) || [];
+    return { order: sl('order'), confirm: sl('confirm'), sub: sl('sub'), makerLabel: ml };
   }
   window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
     save, setRolePerms, createRole, updateRole, deleteRole, setMemberRole, setMemberRoles, setMemberPerms, setMemberStatus, sessions, revokeSession, deviceOf,

@@ -53,12 +53,19 @@
     const pageView = (hash, what) => () => [back(), h('div', { class: 'ap-go', 'data-ap-page': hash }, h('b', null, (x.labelOf && x.labelOf(hash)) || 'الصفحة'), h('span', null, what || 'هتتفتح الصفحة على الحاجة دي.'),
       h('span', { class: 'ap-note' }, 'الضغطة دي بس هي اللي بتقفل البوب أب وتفتح الصفحة.'),
       h('div', null, U().Button({ type: 'primary', label: 'روح للصفحة', attrs: { 'data-ap-goto': '' }, onClick: () => { m.close(); if (x.go) x.go(hash); } }))), null];
+    // 2026-11-29-requests-alerts.md decision 4 (Safwat — «لما ادوس روح للاوردر يعملي فلتر برقم الاوردر بس — لما ادوس افتح في صفحة الاوردارات -
+    // يوديني علي صفحة الاودرارت و متلفترة بالاوردر ده اكني عامل عليه سيرش»): the orders page on this order alone, its number in the search
+    const ordersPageBtn = (id) => U().Button({ label: 'افتح في صفحة الأوردرات', attrs: { 'data-ap-act': 'orders-page' }, onClick: () => { m.close(); if (x.go) x.go('orders/' + id); } });
+    // decision 3 (Safwat — «ف التنبيهات اي طلب سحب او فريق او اي طلب او اوردر يكون فيه زر تفاصيل الطلب يفتحلي بوب اب التفاصيل و اقدر اخد اكشن منه»):
+    // a withdrawal request's alert (wd: / wdw: on a maker) opens the request's own popup (the makers' accounts' «تقرير مختصر» on its box)
+    const wdOf = (al) => { const w = /^wdw?:(\d+)$/.exec(String(al.entityId || '')); const v = al.meta && al.meta.g === 'vendor' && al.meta.gid ? String(al.meta.gid) : null; return w && v ? { id: w[1], vendor: v } : null; };
 
     // ---- an order: its facts, editable (the order page's own writes — a status that asks for a reason / a rating asks it the same way)
     const orderView = (id) => () => {
       const O = OA(); const o = O && O.get ? O.get(id) : null;
       if (!o) return [back(), U().InlineNote({ kind: 'info', children: 'الأوردر IB-' + id + ' مش في صفحة الأوردرات دلوقتي (اتقفل أو برّه الفترة).' }), null];
-      const can = !!(window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.status') === 'F');
+      // the orders archive (0182 — decision 9): an archived order is shown, never changed, until it is taken out of the archive
+      const can = !o.arch && !!(window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.status') === 'F');
       const sel = (id2, val, list, on) => { const s = h('select', { class: 'ap-sel', id: id2, disabled: !can }, list.map((v) => h('option', { value: v, selected: v === val }, v))); s.addEventListener('change', () => on(s.value, s)); return s; };
       const stList = (O.statuses ? O.statuses() : []).filter((s) => !['ملغي', 'استرجاع', 'فشل'].includes(s));
       if (o.st && !stList.includes(o.st)) stList.unshift(o.st);
@@ -75,7 +82,7 @@
       const cust = h('div', { class: 'ap-card' }, h('h4', null, I('users'), 'العميل'), field('الاسم', o.name || '—'), field('الموبايل', phoneEl(o.phone)),
         o.addr || o.city ? field('العنوان', [o.city, o.addr].filter(Boolean).join(' — ')) : null);
       const ord = h('div', { class: 'ap-card' }, h('h4', null, I('package'), 'الأوردر'), field('حالة الأوردر', stSel), field('التأكيد', cfSel),
-        field('التاريخ', (o.date || '—') + ' · عمره ' + o.age + ' يوم'), can ? null : h('p', { class: 'ap-note' }, 'التعديل محتاج صلاحية تعديل حالة الأوردرات.'));
+        field('التاريخ', (o.date || '—') + ' · عمره ' + o.age + ' يوم'), can ? null : h('p', { class: 'ap-note', 'data-ap-arch': o.arch ? '' : null }, o.arch ? 'الأوردر ده في الأرشيف — عشان تعمل أي إجراء طلّعه من الأرشيف (من تاب «الأرشيف» في صفحة الأوردرات).' : 'التعديل محتاج صلاحية تعديل حالة الأوردرات.'));
       const pic = (s) => { const u = O.thumb ? O.thumb(s.sku) : ''; return h('span', { class: 'ap-pic' }, u ? h('img', { src: u, alt: '', loading: 'lazy' }) : I('package')); };
       const line = (s) => h('div', { class: 'ap-line', 'data-ap-line': s.n }, pic(s),
         h('div', { class: 'ap-lt' }, h('b', null, s.prod || '—'), h('small', null, 'الكمية ' + s.qty + (s.tot != null ? ' · ' + money(s.tot) : '')), s.sku ? h('small', { class: 'ap-sku', dir: 'ltr' }, s.sku) : null),
@@ -93,7 +100,7 @@
         h('div', { class: 'ap-two' }, cust, ord),
         sec('المنتجات (' + o.subs.length + ')', lines),
         [U().Button({ label: 'كل تفاصيل الأوردر', icon: 'external', attrs: { 'data-ap-full': '' }, onClick: () => { if (O.peek) O.peek(o.id); } }),
-          U().Button({ label: 'افتح في صفحة الأوردرات', attrs: { 'data-ap-act': 'orders-page' }, onClick: () => push('page', pageView('orders', 'صفحة الأوردرات هتتفتح مفلترة على IB-' + o.id + '.')) })]];
+          ordersPageBtn(o.id)]];
     };
 
     // ---- a request (Safwat 28 Nov — «اي طلب يحصل علي السيستم بناء علي الادوار يجي في التنبيهات و يبقا فيه موافقة او رفض» · «بدل افتح طلبات
@@ -214,7 +221,7 @@
         acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة / تحميل', attrs: { 'data-ap-act': 'share' }, onClick: () => window.IBAlertReport.share(a) }));
       } else if (oid) {
         acts.push(U().Button({ type: 'primary', label: 'تفاصيل الأوردر', attrs: { 'data-ap-act': 'order' }, onClick: () => push('order', orderView(oid)) }));
-        acts.push(U().Button({ label: 'افتح في صفحة الأوردرات', attrs: { 'data-ap-act': 'orders-page' }, onClick: () => push('page', pageView('orders', 'صفحة الأوردرات هتتفتح مفلترة على IB-' + oid + '.')) }));
+        acts.push(ordersPageBtn(oid));
       } else if (cv) {
         const ms = msgsEl(cv); if (ms) body.push(ms);
         if (window.IBCS && window.IBCS.can && window.IBCS.can().reply) acts.push(U().Button({ type: 'primary', icon: 'send', label: 'رد على العميل', attrs: { 'data-ap-act': 'reply' }, onClick: () => push('reply', replyView(cv)) }));
@@ -234,6 +241,10 @@
         const rf = reqOf(a); const f = reqNow(rf); const line = reqLine(f); if (line) body.push(line);
         const dec = decideBtns(f); acts.push(...dec);
         acts.push(U().Button({ type: dec.length ? 'default' : 'primary', label: 'افتح تفاصيل الطلب', attrs: { 'data-ap-act': 'request' }, onClick: () => push('request', requestView(rf)) }));
+      } else if (wdOf(a) && x.openWithdrawal) { // decision 3: the withdrawal request's popup with «موافقة» / «رفض» for whoever approves
+        const w = wdOf(a);
+        acts.push(U().Button({ type: 'primary', label: 'تفاصيل الطلب', attrs: { 'data-ap-act': 'withdraw' }, onClick: () => x.openWithdrawal(w.vendor, w.id) }));
+        if (a.entity && /^[a-z][a-z0-9/_-]{1,60}$/i.test(a.entity)) acts.push(U().Button({ label: 'افتح ' + ((x.labelOf && x.labelOf(a.entity)) || 'الصفحة'), attrs: { 'data-ap-act': 'page' }, onClick: () => push('page', pageView(a.entity)) }));
       } else if (a.entity && /^[a-z][a-z0-9/_-]{1,60}$/i.test(a.entity)) {
         acts.push(U().Button({ type: 'primary', label: 'افتح ' + ((x.labelOf && x.labelOf(a.entity)) || 'الصفحة'), attrs: { 'data-ap-act': 'page' }, onClick: () => push('page', pageView(a.entity)) }));
       }

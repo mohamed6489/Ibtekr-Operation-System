@@ -547,3 +547,20 @@ test('the settings the words name are block 17\'s SETF fields — and every SETF
     assert.equal(list, picks.get(key), 'the choices of ' + key);
   }
 });
+
+// «أسعار المنافسين» (2026-12-01-price-scan.md — Safwat 28 Nov): the ops assistant's read — the products picked as in «تعديل منتج» (no
+// sheet, 10 at most), then the search by the member's press. A read: no request of the specialties, nothing the words of an edit start
+test('priceScan: a read flow — one step (the products, capped, no sheet), its own words, and the picked products as its spec', () => {
+  const def = F.FLOWS.priceScan; const step = def.steps[0];
+  assert.equal(def.read, true); assert.deepEqual([def.steps.length, step.kind, step.max, step.sheet], [1, 'products', 10, false]);
+  assert.ok(def.intro && def.endText && def.openedText && def.btn === 'دوّر على الأسعار' && def.btnAgain === 'دوّر تاني');
+  const s = F.create('priceScan', { q: 'IBT-MAC-0999' });
+  assert.equal(s.q, 'IBT-MAC-0999', 'the product said is searched at once'); assert.equal(F.current(s).key, 'product');
+  const a = { id: 9001, name: 'Cushion', sku: 'IBTA4040', img: '' }; const b = { id: 9002, name: 'Macrame Curtain', sku: 'IBTAMC', img: '' };
+  assert.equal(F.answer(s, 'product', { items: [a, b] }), ''); assert.equal(F.current(s), null);
+  assert.equal(F.shown(s, step, {}), '2 منتجات: Cushion، Macrame Curtain');
+  assert.deepEqual(F.openSpec(s), { priceScan: { items: [a, b] } });
+  // the words of an edit never start it, and nothing in detect does (the page asks IBPriceScan itself)
+  for (const t of ['أسعار المنافسين', 'جوجل لينس', 'سعّرلي المنتجات دي']) assert.equal(d(t), null, t);
+  assert.equal(d('عدّل سعر المنتج Cushion').id, 'productEdit');
+});

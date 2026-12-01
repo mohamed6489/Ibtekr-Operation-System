@@ -18,7 +18,10 @@
    fal.ai (phase B — Safwat 30 Nov: «fal.ai الأول»): one key, the models below by their fal endpoint ids, each price as its own page
    on fal.ai says it (read 1 Dec) at 720p — supabase/functions/ai-images/providers/fal.ts sends each family its own input.
    Runway (phase D): one key, Runway's own models and others in Runway credits ($0.01 each) on a monthly cap like Magnific's API
-   (decision 12), each price as docs.dev.runwayml.com/guides/pricing says (read 1 Dec) — providers/runway.ts sends each its body. */
+   (decision 12), each price as docs.dev.runwayml.com/guides/pricing says (read 1 Dec) — providers/runway.ts sends each its body.
+   Kling direct (phase E): one key, Kling's own models at their source in Units of Kling's prepaid packs on a monthly cap the same
+   way (a tool's `word` = what its account calls a credit — «Unit»), each price as kling.ai/document-api/pricing/base/video says
+   (read 1 Dec) — providers/kling.ts sends each its body. */
 (function (root, factory) {
   const api = factory(); root.IBVideoTools = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;
@@ -87,6 +90,19 @@
         freeze({ id: 'wan3', name: 'Wan 3.0', note: 'رخيص بصوت ولحد 30 ث — ريلز أطول', clip: { min: 2, max: 30 }, audio: true, rate: 10 }),
         freeze({ id: 'grok_imagine_1_5_lite', name: 'Grok Imagine 1.5 Lite', note: 'الأرخص — حركة سريعة للسوشيال، لحد 15 ث، صامت', clip: { min: 1, max: 15 }, audio: false, rate: 3, frame: 1 }),
       ]) }),
+    // Kling direct (phase E): Units a second at 720p as Kling's pricing page says (read 1 Dec) — Kling 4.0 / 4.0 Flash / 3.0 Turbo always
+    // with their own sound, Kling 3.0 with it or silent, Kling 2.6 with it only at 1080p (its price) and silent at 720p; Units come in
+    // fractions, a clip's estimate is rounded up to a whole Unit
+    freeze({ id: 'kling', name: 'Kling', short: 'Kling', unit: 'credits', word: 'Unit', link: 'kling', does: freeze({ clips: true, voice: false, music: false }),
+      note: 'بـ Units باقات Kling المدفوعة مقدّم — موديلات Kling كلها من مصدرها بمفتاح واحد',
+      models: freeze([
+        freeze({ id: 'kling-4.0', name: 'Kling 4.0', note: 'أحدث Kling — حركة كبيرة وكاميرا معقدة وصوت ستيريو طبيعي، 3 لـ 30 ث بصوت', clip: { min: 3, max: 30 }, audio: true, rate: 1 }),
+        freeze({ id: 'kling-4.0-flash', name: 'Kling 4.0 Flash', note: 'Kling 4.0 أسرع وأرخص — 3 لـ 20 ث بصوت', clip: { min: 3, max: 20 }, audio: true, rate: 0.6 }),
+        freeze({ id: 'kling-3.0-turbo', name: 'Kling 3.0 Turbo', note: 'نتيجة ثابتة بسعر أقل — المنتج في بيت، 3 لـ 15 ث بصوت', clip: { min: 3, max: 15 }, audio: true, rate: 0.8 }),
+        freeze({ id: 'kling-3.0', name: 'Kling 3.0', note: 'حركة سينمائية وفيزيا واقعية — 3 لـ 15 ث بصوت أو صامت', clip: { min: 3, max: 15 }, audio: true, rate: 0.9, mute: 0.6 }),
+        freeze({ id: 'kling-2.6', name: 'Kling 2.6', note: 'رخيص — صامت 720p، وبصوته 1080p بسعر أعلى، 5 أو 10 ث', clip: { fixed: [5, 10] }, audio: true, rate: 1, mute: 0.3 }),
+        freeze({ id: 'kling-2.5-turbo', name: 'Kling 2.5 Turbo', note: 'الأرخص — حركة واقعية للمنتج، صامت، 5 أو 10 ث', clip: { fixed: [5, 10] }, audio: false, rate: 0.3 }),
+      ]) }),
   ]);
   // what the campaign's tool may not do, and who does it (decision 4): the voice-over on ElevenLabs (its own key) or through Magnific
   // (its API account — ElevenLabs inside), the music on Magnific's API (Lyria)
@@ -125,13 +141,14 @@
     const raw = (Array.isArray(seconds) ? seconds : []).reduce((s, d) => s + clip(d), 0);
     return { unit: t.unit, amount: t.unit === 'usd' ? Math.round(raw * 100) / 100 : Math.round(raw) };
   }
-  /** The linked ones (ids of linked accounts: magnific · higgsfield · gemini · fal · runway · elevenlabs) that do `what` for a tool that does not. */
+  /** The linked ones (ids of linked accounts: magnific · higgsfield · gemini · fal · runway · kling · elevenlabs) that do `what` for a tool that does not. */
   const helpers = (what, linked) => { const L = Array.isArray(linked) ? linked : []; return (HELPERS[what] || []).filter((x) => L.includes(x.link)); };
   /** The tools whose account is linked (and not paused), in the menu's order. */
   const linkedTools = (linked) => { const L = Array.isArray(linked) ? linked : []; return TOOLS.filter((t) => L.includes(t.link)); };
   /** An old campaign with no tool of its own: the settings' video provider (magnific = its API, as before). */
   const fromProvider = (p) => (p === 'higgsfield' || p === 'veo' ? p : 'magnific');
-  const unitText = (unit, amount) => (unit === 'free' ? 'من غير كريدت' : amount == null ? 'الكريدت من Higgsfield وقت «ولّد»' : unit === 'usd' ? '$' + amount : amount + ' كريدت');
+  // `word` = what the tool's account calls a credit (Kling's «Unit»), else «كريدت»
+  const unitText = (unit, amount, word) => (unit === 'free' ? 'من غير كريدت' : amount == null ? 'الكريدت من Higgsfield وقت «ولّد»' : unit === 'usd' ? '$' + amount : amount + ' ' + (word || 'كريدت'));
 
   return Object.freeze({ TOOLS, HELPERS, WHAT, tool, model, has, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText });
 });

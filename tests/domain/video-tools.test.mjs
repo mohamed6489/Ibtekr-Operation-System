@@ -17,9 +17,9 @@ test('the page\'s file and the server\'s are the same, byte for byte', () => {
   assert.equal(readFileSync(page, 'utf8'), readFileSync(server, 'utf8'));
 });
 
-test('the tools in the menu\'s order (decisions 2 and 14): Magnific\'s Space and API, Higgsfield, Veo, fal.ai (phase B), Runway (phase D) — each with its unit, its account and what it does', () => {
-  assert.deepEqual(J(V.TOOLS.map((t) => [t.id, t.unit, t.link])), [['space', 'free', 'magnific'], ['magnific', 'credits', 'magnific'], ['higgsfield', 'credits', 'higgsfield'], ['veo', 'usd', 'gemini'], ['fal', 'usd', 'fal'], ['runway', 'credits', 'runway']]);
-  assert.deepEqual(J(V.TOOLS.map((t) => t.does)), [{ clips: true, voice: false, music: false }, { clips: true, voice: true, music: true }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }]);
+test('the tools in the menu\'s order (decisions 2 and 14): Magnific\'s Space and API, Higgsfield, Veo, fal.ai (phase B), Runway (phase D), Kling (phase E) — each with its unit, its account and what it does', () => {
+  assert.deepEqual(J(V.TOOLS.map((t) => [t.id, t.unit, t.link])), [['space', 'free', 'magnific'], ['magnific', 'credits', 'magnific'], ['higgsfield', 'credits', 'higgsfield'], ['veo', 'usd', 'gemini'], ['fal', 'usd', 'fal'], ['runway', 'credits', 'runway'], ['kling', 'credits', 'kling']]);
+  assert.deepEqual(J(V.TOOLS.map((t) => t.does)), [{ clips: true, voice: false, music: false }, { clips: true, voice: true, music: true }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }]);
   for (const t of V.TOOLS) for (const m of t.models) assert.ok(m.note && m.note.length > 10, t.id + ' ' + m.id + ': what it is best at (decision 9)');
   // no model id is in two catalogs (the clip lengths are looked up by the id alone)
   const ids = V.TOOLS.filter((t) => t.id !== 'space').flatMap((t) => t.models.map((m) => m.id)); assert.equal(new Set(ids).size, ids.length);
@@ -133,4 +133,31 @@ test('Runway\'s models: their ids, clip lengths, sound and credits a second as R
   // no model id is in two catalogs, Magnific's estimate stays the same (whole credits a clip)
   assert.equal(V.estimate('magnific', 'seedance-2.5', [5, 5]).amount, 50);
   assert.deepEqual(J(V.linkedTools(['runway']).map((x) => x.id)), ['runway']);
+});
+
+// video tools phase E (2026-11-30-video-tools.md — Kling direct, kling.ai/document-api read 1 Dec): Kling's own model ids (its API
+// paths), their clip lengths, their sound (Kling 4.0 / 4.0 Flash / 3.0 Turbo always with it; 3.0 with it or silent; 2.6 with it only at
+// 1080p — its price) and their Units a second at 720p; Units come in fractions and a clip's estimate is rounded up to a whole Unit; the
+// account calls its credits «Unit» (the tool's word)
+test('Kling\'s models: their API ids, clip lengths, sound and Units a second as Kling\'s pricing says; rounded up to a whole Unit a clip; its word «Unit»', () => {
+  const t = V.tool('kling');
+  assert.equal(t.word, 'Unit');
+  assert.deepEqual(J(t.models.map((m) => [m.id, m.clip, m.audio, m.rate, m.mute ?? null])), [
+    ['kling-4.0', { min: 3, max: 30 }, true, 1, null],
+    ['kling-4.0-flash', { min: 3, max: 20 }, true, 0.6, null],
+    ['kling-3.0-turbo', { min: 3, max: 15 }, true, 0.8, null],
+    ['kling-3.0', { min: 3, max: 15 }, true, 0.9, 0.6],
+    ['kling-2.6', { fixed: [5, 10] }, true, 1, 0.3],
+    ['kling-2.5-turbo', { fixed: [5, 10] }, false, 0.3, null]]);
+  // Kling 4.0: a 7 s clip = 7 Units; a 40 s scene is its 30 s clip
+  assert.deepEqual([V.estimate('kling', 'kling-4.0', [7]).amount, V.estimate('kling', 'kling-4.0', [40]).amount], [7, 30]);
+  // Kling 2.6 silent at 720p: 5 s × 0.3 = 1.5 → 2 Units a clip; with its sound (1080p): 5 a clip
+  assert.deepEqual([V.estimate('kling', 'kling-2.6', [5, 5], { audio: false }).amount, V.estimate('kling', 'kling-2.6', [5]).amount], [4, 5]);
+  // Kling 3.0: silent 0.6 (3 Units for 5 s), with its sound 0.9 (4.5 → 5)
+  assert.deepEqual([V.estimate('kling', 'kling-3.0', [5], { audio: false }).amount, V.estimate('kling', 'kling-3.0', [5]).amount], [3, 5]);
+  // Kling 2.5 Turbo: 10 s × 0.3 = 3 (whole), a 7 s scene is its 5 s clip (1.5 → 2)
+  assert.deepEqual([V.estimate('kling', 'kling-2.5-turbo', [10]).amount, V.estimate('kling', 'kling-2.5-turbo', [7]).amount], [3, 2]);
+  // the word in the cost text; the other credits tools keep «كريدت»
+  assert.equal(V.unitText('credits', 5, t.word), '5 Unit'); assert.equal(V.unitText('credits', 5), '5 كريدت');
+  assert.deepEqual(J(V.linkedTools(['kling']).map((x) => x.id)), ['kling']);
 });

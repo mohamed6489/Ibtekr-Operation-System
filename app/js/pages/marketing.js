@@ -513,7 +513,7 @@
   // before a generation the campaign keeps the tool and model the server will use (an old campaign's first pick is written then)
   async function vtEnsure() {
     await vtLoad(); let tool = vtool(); if (!tool) { await vtLoad(true); tool = vtool(); }
-    if (!tool) { K.toast('مفيش أداة فيديو مربوطة — الأدمن يربط Magnific أو Higgsfield أو Gemini (Veo) أو fal.ai أو Runway من «الإعدادات › الربط بالمنصات»', 'error'); return null; }
+    if (!tool) { K.toast('مفيش أداة فيديو مربوطة — الأدمن يربط Magnific أو Higgsfield أو Gemini (Veo) أو fal.ai أو Runway أو Kling من «الإعدادات › الربط بالمنصات»', 'error'); return null; }
     const model = vmodel(tool); const m = vmedia();
     if (m.tool !== tool || m.model !== model || (camp.pieces || []).some((x) => x.kind === 'فيديو' && x.model !== model)) { vtSync(tool, model); persist(0); }
     return tool;
@@ -524,9 +524,9 @@
     const head = h('div', { class: 'fl-mg-h' }, Icon('play', 'sm'), h('b', null, 'أداة الفيديو'), h('small', { class: 'help' }, 'أداة واحدة لكل فيديوهات الكامبين، من اللي الأدمن رابطها — وقبل أي مقطع بتشوف التكلفة وتدوس «ولّد». صور المشاهد زي ما هي على كل مشهد.'));
     const box = (state, ...kids) => h('div', { class: 'fl-mg cw-mg cw-vt', 'data-cw-vtool': state }, head, ...kids);
     const r = VTS.r; if (!r) return box('loading', h('p', { class: 't-small help', style: 'margin:0' }, 'بنقرا الأدوات المربوطة…'));
-    const tool = vtool(); if (!tool) return box('none', U.InlineNote({ kind: 'warning', children: 'مفيش أداة فيديو مربوطة — الأدمن يربط Magnific أو Higgsfield أو Gemini (Veo) أو fal.ai أو Runway من «الإعدادات › الربط بالمنصات».' }));
+    const tool = vtool(); if (!tool) return box('none', U.InlineNote({ kind: 'warning', children: 'مفيش أداة فيديو مربوطة — الأدمن يربط Magnific أو Higgsfield أو Gemini (Veo) أو fal.ai أو Runway أو Kling من «الإعدادات › الربط بالمنصات».' }));
     const t = V.tool(tool); const md = V.model(tool, vmodel(tool)); const voice = vvoice(tool, md.id);
-    const per = (x) => { const r = V.rateOf(tool, x.id, voice === 'native'); return t.unit === 'free' ? 'من غير كريدت' : r == null ? 'الكريدت من Higgsfield نفسه' : t.unit === 'usd' ? '$' + r + ' للثانية' : r + ' كريدت للثانية'; };
+    const per = (x) => { const r = V.rateOf(tool, x.id, voice === 'native'); return t.unit === 'free' ? 'من غير كريدت' : r == null ? 'الكريدت من Higgsfield نفسه' : t.unit === 'usd' ? '$' + r + ' للثانية' : r + ' ' + (t.word || 'كريدت') + ' للثانية'; };
     const len = (x) => 'المقطع ' + (x.clip.fixed ? x.clip.fixed.join(' أو ') + ' ث' : 'من ' + x.clip.min + ' لـ ' + x.clip.max + ' ث');
     const set = (tl, mdl) => { vtSync(tl, mdl); if (!V.audio(tl, mdl)) vmedia().voice = 'eleven'; persist(); R(); };
     const cap = t.unit === 'credits' ? (r.caps || {})[tool] : null;
@@ -537,7 +537,7 @@
         U.Select({ id: 'cw-vt-voice', label: 'الصوت', value: voice, search: false, options: (md.audio ? [{ value: 'native', label: 'صوت الموديل نفسه' }] : []).concat([{ value: 'eleven', label: 'تعليق مصري (ElevenLabs)' }]), onChange: (v) => { vmedia().voice = v; persist(); R(); } })),
       h('p', { class: 't-small help', 'data-cw-vt-note': md.id, style: 'margin:0' }, h('b', null, md.name + ': '), md.note + ' · ' + len(md) + ' · ' + per(md) + '.'),
       h('p', { class: 't-small help', style: 'margin:0' }, t.note + ' · ' + (voice === 'native' ? 'الصوت من الموديل نفسه' : (md.audio ? 'التعليق المصري فوق المقاطع والصوت بتاعها مكتوم' : 'الموديل ده صامت — التعليق المصري فوقه')) + '.'),
-      cap ? h('p', { class: 't-small help', 'data-cw-vt-cap': tool, style: 'margin:0' }, cap.cap != null ? 'سقف ' + t.short + ' الشهري: اتصرف ' + K.n0(cap.used) + ' من ' + K.n0(cap.cap) + ' كريدت' : 'من غير سقف كريدت شهري لـ ' + t.short + ' — الأدمن يحطه من «الإعدادات › الذكاء الاصطناعي»') : null);
+      cap ? h('p', { class: 't-small help', 'data-cw-vt-cap': tool, style: 'margin:0' }, cap.cap != null ? 'سقف ' + t.short + ' الشهري: اتصرف ' + K.n0(cap.used) + ' من ' + K.n0(cap.cap) + ' ' + (t.word || 'كريدت') : 'من غير سقف كريدت شهري لـ ' + t.short + ' — الأدمن يحطه من «الإعدادات › الذكاء الاصطناعي»') : null);
   }
   // step 1 (decisions 1 and 7): the campaign's tool's models — with its tool beside it when more than one is linked; before the list
   // arrives (or for whoever cannot make video), Magnific's catalog as before
@@ -558,7 +558,7 @@
     if (!tool) return '≈ ' + K.n0(W.cost('clips', p, IMGM())) + ' كريديت على Magnific';
     const t = V.tool(tool); const md = V.model(tool, vmodel(tool)); const e = V.estimate(tool, md.id, sc.length ? sc.map((x) => x.d) : [p.dur], { audio: vvoice(tool, md.id) === 'native' });
     if (e.unit === 'credits' && e.amount != null && tool === 'magnific' && p.method === 'chained') e.amount = Math.round(e.amount * 1.4);
-    return (e.amount != null && e.unit !== 'free' ? '≈ ' : '') + V.unitText(e.unit, e.amount) + (e.unit === 'credits' && e.amount != null ? ' على ' + t.short : '');
+    return (e.amount != null && e.unit !== 'free' ? '≈ ' : '') + V.unitText(e.unit, e.amount, t.word) + (e.unit === 'credits' && e.amount != null ? ' على ' + t.short : '');
   }
   function vEstText(c) {
     const mv = c.media.video; const n = W.VIDEO_SOON ? 0 : Number(mv.count) || 0; if (!n) return '';
@@ -568,7 +568,7 @@
     if (t.unit === 'free') return ' · والفيديو من غير كريدت على ' + t.short;
     const rate = V.rateOf(tool, md.id, vvoice(tool, md.id) === 'native'); // fal.ai prices a silent clip lower (the campaign's sound)
     if (rate == null) return ' · والفيديو بكريدت ' + t.short + ' (السعر منه قبل «ولّد»)';
-    return t.unit === 'usd' ? ' · والفيديو ≈ $' + (Math.round(rate * secs * 100) / 100) + ' على سقف الـ AI (' + t.short + ')' : ' · والفيديو ≈ ' + K.n0(Math.round(rate * secs)) + ' كريدت على ' + t.short;
+    return t.unit === 'usd' ? ' · والفيديو ≈ $' + (Math.round(rate * secs * 100) / 100) + ' على سقف الـ AI (' + t.short + ')' : ' · والفيديو ≈ ' + K.n0(Math.round(rate * secs)) + ' ' + (t.word || 'كريدت') + ' على ' + t.short;
   }
   const vtRow = (k, v, attr) => h('div', Object.assign({ class: 'info-row' }, attr || {}), h('span', { class: 't-label' }, k), h('b', null, v));
   // the cost before «ولّد» (decision 5): the tool, the model, the clips and their seconds, the approximate cost, the month against the cap
@@ -577,8 +577,8 @@
     const over = q.unit === 'credits' && q.cap != null && q.amount != null && (q.used || 0) + q.amount > q.cap;
     const m = U.Modal({ title: 'قبل التوليد — فيديو ' + p.n, body: [h('div', { 'data-cw-vt-quote': q.tool },
       vtRow('الأداة', t.name), vtRow('الموديل', md.name), vtRow('المقاطع', K.n0(q.seconds.length) + ' مقطع · ' + q.seconds.join(' + ') + ' ث'),
-      vtRow('التكلفة التقريبية', V.unitText(q.unit, q.amount), { 'data-cw-vt-cost': q.amount == null ? '' : String(q.amount) }),
-      q.unit === 'credits' && q.cap != null ? vtRow('سقف الشهر', 'اتصرف ' + K.n0(q.used || 0) + ' من ' + K.n0(q.cap) + ' كريدت') : null),
+      vtRow('التكلفة التقريبية', V.unitText(q.unit, q.amount, t.word), { 'data-cw-vt-cost': q.amount == null ? '' : String(q.amount) }),
+      q.unit === 'credits' && q.cap != null ? vtRow('سقف الشهر', 'اتصرف ' + K.n0(q.used || 0) + ' من ' + K.n0(q.cap) + ' ' + (t.word || 'كريدت')) : null),
       over ? U.InlineNote({ kind: 'error', children: 'التوليد ده هيعدّي سقف ' + t.short + ' الشهري — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية.' }) : null,
       h('p', { class: 't-small help', style: 'margin:0' }, q.unit === 'usd' ? 'بالدولار على سقف الـ AI الشهري — الرقم بسعر الثانية.' : q.tool === 'higgsfield' ? 'الرقم من Higgsfield نفسه — على حسابك هناك.' : q.unit === 'credits' ? 'الرقم تقدير — الصرف الفعلي على حساب ' + t.short + '.' : 'من غير كريدت.')].filter(Boolean), // the popup writes a null as the word «null»
     footer: [Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ label: 'أداة تانية', attrs: { 'data-cw-vt-other': '' }, onClick: () => { m.close(); vtPick(p); } }),

@@ -687,3 +687,80 @@ Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, 
   await cron({ ...s.deps, now: () => new Date(now + 15 * 60000).toISOString() });
   assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault').length, 1, 'the same outage is told once');
 });
+
+// Safwat 1 Dec [#13, #14] (docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 3 — 0194): «لحظي» — the rule runs on every tick, at
+// any hour; a state's thing is told the tick it enters the state and renewed only by the repeat's gap since its own last alert
+Deno.test('«لحظي»: an instant rule writes before any time of day while «في ميعاد 9:00» waits; a thing in the state is told once, not again every tick, and renewed after the repeat\'s gap; one that left the state and is back is told at once', async () => {
+  const s = withRules([rule('r-at', { name: 'في ميعاد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'] }),
+    rule('r-now', { name: 'لحظي', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], instant: true, at: '09:00' })]);
+  const of = (id: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === id);
+  // 03:00 in Cairo: before 9:00 — only the instant rule writes
+  await cron({ ...s.deps, now: () => '2026-11-08T01:00:00.000Z' });
+  assertEquals([of('r-at').length, of('r-now').length], [0, 1]);
+  assertEquals(of('r-now')[0].entity_id, 'o:1002');
+  // the next ticks: the same thing in the same state — nothing new (the repeat is 24 hours)
+  await cron({ ...s.deps, now: () => '2026-11-08T01:15:00.000Z' }); await cron({ ...s.deps, now: () => '2026-11-08T07:00:00.000Z' });
+  assertEquals([of('r-at').length, of('r-now').length], [1, 1], 'the timed rule wrote at 9:00; the instant one did not write twice');
+  // a new thing enters the state: told on the next tick, the old one untouched
+  await s.db.from('orders').update({ confirm: 'غير مؤكد' }).eq('id', 1001);
+  await cron({ ...s.deps, now: () => '2026-11-08T07:15:00.000Z' });
+  assertEquals(of('r-now').map((a: any) => a.entity_id).sort(), ['o:1001', 'o:1002']);
+  assertEquals(of('r-now').filter((a: any) => a.hide_at).length, 0);
+  // 24 hours after its own alert: renewed (the old row leaves the bell), the other one — 6 hours younger — waits for its own gap
+  await cron({ ...s.deps, now: () => '2026-11-09T01:00:00.000Z' });
+  const live = of('r-now').filter((a: any) => !a.hide_at);
+  assertEquals([of('r-now').length, live.length], [3, 2]);
+  assertEquals(live.find((a: any) => a.entity_id === 'o:1002').at, '2026-11-09T01:00:00.000Z'); assertEquals(live.find((a: any) => a.entity_id === 'o:1001').at, '2026-11-08T07:15:00.000Z');
+  // it leaves the state (hidden by «حتى تغيير الوضع») and comes back an hour later: told at once, whatever the gap
+  await s.db.from('orders').update({ confirm: 'مؤكد بعربون' }).eq('id', 1002);
+  await cron({ ...s.deps, now: () => '2026-11-09T01:15:00.000Z' });
+  assertEquals(of('r-now').filter((a: any) => a.entity_id === 'o:1002' && !a.hide_at).length, 0);
+  await s.db.from('orders').update({ confirm: 'غير مؤكد' }).eq('id', 1002);
+  await cron({ ...s.deps, now: () => '2026-11-09T02:15:00.000Z' });
+  assertEquals(of('r-now').filter((a: any) => a.entity_id === 'o:1002' && !a.hide_at).map((a: any) => a.at), ['2026-11-09T02:15:00.000Z']);
+});
+
+Deno.test('«لحظي» on an event: told on the first tick after it happens at any hour — «في ميعاد» keeps it for its time; a report with a fixed time ignores «لحظي»', async () => {
+  const s = withRules([rule('r-ev', { name: 'أوردر جديد', element: 'orders', type: 'update', state: 'new', roles: ['admin'], instant: true, show: 'until_read', hours: 2, last_run: '2026-11-07T22:00:00.000Z' }),
+    rule('r-ev-at', { name: 'أوردر جديد الصبح', element: 'orders', type: 'update', state: 'new', roles: ['admin'], show: 'until_read', hours: 2, last_run: '2026-11-07T22:00:00.000Z' }),
+    rule('r-sum', { name: 'ملخص اليوم', element: 'daily', type: 'summary', state: 'day', roles: ['admin'], instant: true, at: '21:00', show: 'until_read', hours: 2 })],
+  (seed) => { seed.orders.push({ id: 1009, number: '1009', customer_name: 'ليلى', status: 'جاري التنفيذ', confirm: 'غير مؤكد', placed_at: '2026-11-07T23:30:00Z', created_at: '2026-11-07T23:30:00Z' }); });
+  await cron({ ...s.deps, now: () => '2026-11-08T00:00:00.000Z' }); // 02:00 in Cairo
+  const of = (id: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === id);
+  assertEquals([of('r-ev').length, of('r-ev-at').length, of('r-sum').length], [1, 0, 0], 'the instant event at 2 a.m.; the timed one and the summary wait');
+});
+
+Deno.test('the quiet hours (Safwat 1 Dec): the bell\'s row is written at once, the e-mail waits — the first tick after 9:00 sends it once with what was written since; nothing is sent twice', async () => {
+  const s = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })],
+    (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; });
+  // 02:00 in Cairo on Sunday: inside «من 11:00 م إلى 9:00 ص»
+  const q = await cron({ ...s.deps, now: () => '2026-11-08T00:00:00.000Z' });
+  assertEquals(s.db.rows('alerts').length, 1, 'the bell shows at once');
+  assertEquals(s.mails.length, 0, 'no e-mail in the quiet hours');
+  assertEquals(q.body.notif.held, 1);
+  assertEquals(s.db.row('sync_state', 'notify_held', 'key').value, { since: '2026-11-08T00:00:00.000Z' });
+  // still quiet at 08:45: nothing new to hold, the wait's start stays
+  await cron({ ...s.deps, now: () => '2026-11-08T06:45:00.000Z' });
+  assertEquals(s.mails.length, 0); assertEquals(s.db.row('sync_state', 'notify_held', 'key').value, { since: '2026-11-08T00:00:00.000Z' });
+  // 09:00: the quiet hours ended — the alert held is sent, once
+  await cron({ ...s.deps, now: () => '2026-11-08T07:00:00.000Z' });
+  assertEquals(s.mails.map((m: any) => m.body.to[0]), ['admin@x.test']); assert(/IB-1002/.test(s.mails[0].body.subject), s.mails[0].body.subject);
+  assertEquals(s.db.row('sync_state', 'notify_held', 'key').value, {});
+  await cron({ ...s.deps, now: () => '2026-11-08T07:15:00.000Z' });
+  assertEquals(s.mails.length, 1, 'not sent again');
+  // Friday is a rest day whole: an alert at noon waits for Saturday 9:00
+  const f = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })],
+    (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; });
+  await cron({ ...f.deps, now: () => '2026-11-13T10:00:00.000Z' }); // Friday 12:00 in Cairo
+  assertEquals([f.db.rows('alerts').length, f.mails.length], [1, 0]);
+  await cron({ ...f.deps, now: () => '2026-11-14T07:00:00.000Z' }); // Saturday 09:00
+  assertEquals(f.mails.length, 1);
+  // an alert that left the bell while it waited is not sent
+  const g = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })],
+    (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; });
+  await cron({ ...g.deps, now: () => '2026-11-08T00:00:00.000Z' });
+  await g.db.from('orders').update({ confirm: 'مؤكد بعربون' }).eq('id', 1002);
+  await cron({ ...g.deps, now: () => '2026-11-08T00:15:00.000Z' }); // hidden: the order was confirmed
+  await cron({ ...g.deps, now: () => '2026-11-08T07:00:00.000Z' });
+  assertEquals(g.mails.length, 0, 'nothing to say about an order already confirmed');
+});

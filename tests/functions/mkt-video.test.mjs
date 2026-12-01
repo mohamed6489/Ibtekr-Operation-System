@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import {
-  VIDEO_MODELS, modelOf, ratioOf, resolutionOf, clipSeconds, splitScenes, fitScenes, scenePrompt, clipArgs, chainedArgs, VOICES, ttsArgs, musicArgs, MUSIC_TYPES, mixPlan,
+  VIDEO_MODELS, modelOf, ratioOf, resolutionOf, clipSeconds, splitScenes, fitScenes, scenePrompt, clipArgs, chainedArgs, VOICES, ttsArgs, musicArgs, MUSIC_TYPES, mixPlan, nextMix,
   videoPath, videoPathOk, parseVideo, jobView, scenesRequest, cleanScenes, MAX_SHOTS, CAMS,
 } from '../../supabase/functions/_shared/mkt-video.js';
 // The AI video's pure part (phase 9.5.5, decisions 57–61): the catalog models and their limits, the scenes and their fitting, the clip
@@ -65,6 +65,13 @@ test('mixPlan: the clips in scene order (the last done one a scene), the voice a
   assert.deepEqual(mixPlan(J, [{}, {}, {}], 'separate'), { error: 'clips' });
   assert.deepEqual(mixPlan([{ kind: 'clip', scene: null, status: 'done', creation_ref: 'all' }], [{}, {}], 'chained'), { clips: ['all'], voice: null, music: null, steps: [] });
   assert.deepEqual(mixPlan([{ kind: 'clip', scene: 0, status: 'running', creation_ref: 'x' }], [{}], 'separate'), { error: 'clips' });
+  // video tools decision 8 (Safwat 30 Nov): «تعليق مصري (ElevenLabs) فوق مقاطع صامتة» — the clips muted under the voice-over only
+  const P = mixPlan(J, [{}, {}], 'separate', { silent: true }); assert.equal(P.silent, true);
+  assert.equal(nextMix(['cut', 'voice', 'music'], 0, P).videoVolume, 0); assert.equal(nextMix(['cut', 'voice', 'music'], 1, P).videoVolume, 100, 'the music over the mixed video');
+  assert.equal(nextMix(['cut', 'voice'], 0, mixPlan(J, [{}, {}], 'separate')).videoVolume, 60, 'the model\'s own sound under the voice, as before');
+  assert.equal('silent' in mixPlan([{ kind: 'clip', scene: 0, status: 'done', creation_ref: 'c' }], [{}], 'separate', { silent: true }), false, 'no voice-over = nothing muted');
+  // «صوت الموديل نفسه»: no voice-over mixed in (a done one stays out), the music still on top
+  assert.deepEqual(mixPlan(J, [{}, {}], 'separate', { native: true }), { clips: ['c0b', 'c1'], voice: null, music: 'u1', steps: ['concat', 'music'] });
 });
 
 test('the stored names and the requests: vid-<piece>-<part>-<stamp>.<ext> inside the campaign; parseVideo per action; jobView without the link', () => {

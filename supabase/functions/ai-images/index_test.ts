@@ -1206,7 +1206,8 @@ Deno.test('video_poll: the open jobs asked at once; a done one downloaded into b
   assertEquals(F.bridge.calls.find((c: any) => c.name === 'video_concatenate').args.creationIdentifiers, ['clip-1', 'clip-2']);
   F.done.add('cut-5'); p = await vcall(deps, 'video_poll');
   const mix = F.bridge.calls.find((c: any) => c.name === 'video_audio_mix').args;
-  assertEquals([mix.creationIdentifier, mix.audioCreationIdentifier, mix.audioVolume, mix.videoVolume], ['cut-5', 'vo-3', 100, 60]);
+  // video tools decision 8: a campaign that did not pick «صوت الموديل نفسه» = «تعليق مصري» over the clips muted
+  assertEquals([mix.creationIdentifier, mix.audioCreationIdentifier, mix.audioVolume, mix.videoVolume], ['cut-5', 'vo-3', 100, 0]);
   assertEquals([p.body.open, p.body.final], [1, null]);
   const last = db.rows('mkt_video_jobs').at(-1); assertEquals([last.kind, last.creation_ref, last.data.role, last.data.final], ['mix', 'mix-6', 'voice', true]);
   F.done.add('mix-6'); p = await vcall(deps, 'video_poll');
@@ -1218,6 +1219,13 @@ Deno.test('video_poll: the open jobs asked at once; a done one downloaded into b
   const a1 = await vcall(one.deps, 'video_assemble');
   assertEquals([a1.body.job.kind, a1.body.job.status, a1.body.job.ref, a1.body.job.data.final, !!a1.body.job.path], ['mix', 'done', 'clip-1', true, true]);
   assertEquals((await vcall(one.deps, 'video_poll')).body.final.ref, 'clip-1');
+  // «صوت الموديل نفسه» (decision 8) on a model with sound: the done voice-over stays out — the clips' own sound is the video's
+  const seedN: any = structuredClone(VID_SEED); seedN.mkt_campaigns[0].state.w.media.video.voice = 'native';
+  const N = videoBridge(); const nat = setup({ vault: { ...LINKED }, bridge: N.bridge, seed: seedN, storage: { ...VID_FILES } });
+  await vcall(nat.deps, 'video_clip', { scene: 0 }); await vcall(nat.deps, 'video_clip', { scene: 1 }); await vcall(nat.deps, 'video_voice', { voice: 'f-ar-1', text: 'أهلًا' });
+  ['clip-1', 'clip-2', 'vo-3'].forEach((x) => N.done.add(x)); await vcall(nat.deps, 'video_poll');
+  const an = await vcall(nat.deps, 'video_assemble');
+  assertEquals([an.body.job.kind, an.body.job.data.chain, an.body.job.data.final], ['assemble', ['concat'], true]);
 });
 
 Deno.test('ref_link (the owner 15 Nov — «السيستم مش قابل اي لينكات»): marketing.create; an image link kept as <campaign>/ref-….<ext>; a page (a Pinterest short link redirecting to the pin) → its og:image; the SSRF rules: https / no IP / no local name / a redirect or a resolved address off them refused; not an image → 422; too big → 413', async () => {

@@ -52,7 +52,7 @@
   // what the campaign's tool may not do, and who does it (decision 4): the voice-over on ElevenLabs (its own key) or through Magnific
   // (its API account — ElevenLabs inside), the music on Magnific's API (Lyria)
   const HELPERS = freeze({
-    voice: freeze([freeze({ id: 'eleven', name: 'ElevenLabs (بمفتاحه)', unit: 'usd', link: 'elevenlabs' }), freeze({ id: 'magnific', name: 'Magnific (الـ API — ElevenLabs جوه)', unit: 'credits', link: 'magnific' })]),
+    voice: freeze([freeze({ id: 'eleven', name: 'ElevenLabs (بمفتاحه)', unit: 'usd', link: 'elevenlabs' }), freeze({ id: 'magnific', name: 'Magnific (الـ API)', unit: 'credits', link: 'magnific' })]),
     music: freeze([freeze({ id: 'magnific', name: 'Magnific (الـ API)', unit: 'credits', link: 'magnific' })]),
   });
   const WHAT = freeze({ clips: 'مقاطع الفيديو', voice: 'التعليق الصوتي', music: 'الموسيقى' });

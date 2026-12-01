@@ -3046,7 +3046,7 @@
   // settings-lists-2 decision 1: a fixed list — renamed only. The value stays what the database, the server's checks and the reports
   // know; the pages show IBSettings.statusLabel(kind, value)
   const FIXED_LISTS = {
-    mood: ['حالة العميل', 'حالة العميل في ملفه وفي فلتر العملاء والشرايح — «متضايق» بيطلّع محادثته لفوق'],
+    mood: ['تقييم العميل', 'تقييم العميل اللي الموظف بيحدده — في ملفه وفي فلتر العملاء والشرايح — «غير جيد» بيطلّع محادثته لفوق'],
     conv: ['حالات المحادثة', 'حالة محادثة العميل في «خدمة العملاء» — الأولى والتانية «مستنية ردنا» في العدّادات والتأخير'],
     ticket: ['حالات الطلب', 'حالة طلب الفريق — المفتوح والشغّال والمستني والمتحل والمقفول'],
     ticketType: ['أنواع الطلب', 'نوع طلب الفريق في «طلب جديد» والفلاتر'],
@@ -3059,7 +3059,8 @@
     maker: ['حالات المبتكر', 'حالة المبتكر في السجل والملف'],
     post: ['حالات البوست', 'حالة البوست في «سجل النشر» و«الخطة الإعلانية»'] };
   const DEF_SHOWN = { ticket: { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' }, ticketType: { customer: 'مشكلة عميل', vendor: 'مشكلة مبتكر', internal: 'تعليق داخلي' },
-    retCond: { 'تغليف متضرر': 'التغليف متضرر', 'عيب بسيط': 'فيه عيب بسيط', 'ناقص': 'ناقص قطع / مش كامل' }, maker: { active: 'نشط', leave: 'في إجازة', inactive: 'غير نشط' } };
+    retCond: { 'تغليف متضرر': 'التغليف متضرر', 'عيب بسيط': 'فيه عيب بسيط', 'ناقص': 'ناقص قطع / مش كامل' }, maker: { active: 'نشط', leave: 'في إجازة', inactive: 'غير نشط' },
+    mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' } }; // dec1-requests 1.3 [#4]: «تقييم العميل» shows جيد / متوسط / غير جيد (= IBSettings' SHOWN_DEF)
   function labelSec(kind) {
     const S0 = SETT(); const L = S0 && S0.lists ? S0.lists() : { labels: {} }; const labels = L.labels || {}; const cur = labels[kind] || {}; const admin = isAdminMe();
     const values = (S0 && S0.STATUS_KINDS && S0.STATUS_KINDS[kind]) || []; const base = (v) => (DEF_SHOWN[kind] || {})[v] || v;
@@ -3249,7 +3250,7 @@
       { id: 'maker', label: 'حالات المبتكر' }, { id: 'stop', label: 'أسباب إيقاف المبتكر' }, { id: 'categories', label: 'فئات المبتكرين' },
       { id: 'styles', label: 'ستايلات المنتجات' }, { id: 'materials', label: 'الخامات' },
       { id: 'lot', label: 'حالات القطعة' }, { id: 'lotReason', label: 'أسباب دخول المخزن' }, { id: 'retCond', label: 'نتيجة فحص المرتجع' }, { id: 'invRemove', label: 'أسباب «شيل من المخزن»' },
-      { id: 'mood', label: 'حالة العميل' }, { id: 'conv', label: 'حالات المحادثة' }, { id: 'csTags', label: 'تاجز العملاء' },
+      { id: 'mood', label: 'تقييم العميل' }, { id: 'conv', label: 'حالات المحادثة' }, { id: 'csTags', label: 'تاجز العملاء' },
       { id: 'ticket', label: 'حالات الطلب' }, { id: 'ticketType', label: 'أنواع الطلب' }, { id: 'priorities', label: 'الأولويات' }, { id: 'tkCustomer', label: 'أسباب مشكلة العميل' }, { id: 'tkVendor', label: 'أسباب مشكلة المبتكر' }, { id: 'tkOutcome', label: 'نتيجة إقفال الطلب' },
       { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'post', label: 'حالات البوست' }, { id: 'menu', label: 'القائمة الجانبية' }];
   const GROUPS_L = [['orders', 'الأوردرات', 'box', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping']], ['makers', 'المبتكرين', 'users', ['maker', 'stop', 'categories']],

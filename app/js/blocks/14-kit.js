@@ -696,7 +696,7 @@
     items.forEach((x) => hide(x.el, p.hidden.includes(x.id) || capped.includes(x.id)));
     blocks.forEach((b) => { const kids = items.filter((x) => x.blk === b && x.el !== b); if (kids.length) hide(b, kids.every((x) => x.el.hidden)); });
     const old = root.querySelector(':scope > .pn-allhidden'); if (old) old.remove();
-    if (!items.some((x) => !x.el.hidden)) { const e = Empty('كل بلوكات اللوحة مخفية', 'افتح «تخصيص اللوحة» واختار اللي يظهر.'); e.classList.add('pn-allhidden'); root.prepend(e); }
+    if (!items.some((x) => !x.el.hidden)) { const e = Empty('كل تقارير الصفحة مخفية', 'افتح «تخصيص التقارير» واختار اللي يظهر.'); e.classList.add('pn-allhidden'); root.prepend(e); }
   }
   function customizePanel(key, label, root, done) {
     if (!root) { toast('مفيش لوحة في الصفحة دي'); return; }
@@ -706,7 +706,7 @@
     const fresh = !p.order.length && !p.hidden.length; const nums = all.filter((x) => x.kind === 'رقم').map((x) => x.id);
     const list = all.slice().sort((a, b) => idx(a.id) - idx(b.id)).map((x) => ({ id: x.id, label: x.label, kind: x.kind, hidden: p.hidden.includes(x.id) || (fresh && nums.indexOf(x.id) >= PANEL_KPI_MAX) }));
     const shownNums = (l) => l.filter((c) => c.kind === 'رقم' && !c.hidden).length;
-    form({ title: 'تخصيص اللوحة — ' + label, wide: true, values: { list },
+    form({ title: 'تخصيص التقارير — ' + label, wide: true, values: { list },
       note: U.InlineNote({ children: 'اختار اللي يظهر في «' + label + '» ورتّبه بالسحب من المسكة اللي جنب الاسم — كروت الأرقام لحد ' + PANEL_KPI_MAX + ' (شيل كارت عشان تضيف غيره من أرقام الصفحة دي). التخصيص بيتحفظ ليك انت بس، ولكل صفحة/تاب لوحده.' }),
       fields: (f, e, set) => { const full = shownNums(f.list) >= PANEL_KPI_MAX; const cnt = nums.length ? h('p', { class: 't-small help', style: 'margin:0', 'data-pn-kpis': String(shownNums(f.list)) }, 'كروت الأرقام الظاهرة: ' + shownNums(f.list) + ' من ' + PANEL_KPI_MAX + (nums.length > shownNums(f.list) ? ' · تقدر تضيف ' + (nums.length - shownNums(f.list)) + ' من أرقام الصفحة' : '')) : null;
         const wrap = h('div', { class: 'dash-cust', role: 'list' }, f.list.map((c, i) => h('div', { class: 'dc-row', role: 'listitem', 'data-pn-item': c.id },
@@ -719,11 +719,11 @@
       validate: (f) => (!f.list.some((c) => !c.hidden) ? { list: 'سيب بلوك واحد على الأقل ظاهر' } : shownNums(f.list) > PANEL_KPI_MAX ? { list: 'لحد ' + PANEL_KPI_MAX + ' كروت أرقام بس — شيل واحد الأول' } : {}),
       extraFooter: (f, m) => h('span', { class: 'rp-del' }, Button({ type: 'text', label: 'رجوع للافتراضي', attrs: { 'data-pn-reset': '' }, onClick: () => { panelWrite(key, null); toast('رجعت اللوحة للافتراضي'); m.close(); if (done) done(); } })),
       submitLabel: 'حفظ', submit: (f) => { panelWrite(key, { order: f.list.map((c) => c.id), hidden: f.list.filter((c) => c.hidden).map((c) => c.id) });
-        logEvent('panel.customize', label + ' · ' + f.list.filter((c) => !c.hidden).length + ' بلوك'); toast('اتحفظ تخصيص اللوحة', 'success'); if (done) done(); } });
+        logEvent('panel.customize', label + ' · ' + f.list.filter((c) => !c.hidden).length + ' بلوك'); toast('اتحفظ تخصيص التقارير', 'success'); if (done) done(); } });
   }
   // the button itself — getRoot() returns the container that holds the page's blocks; the page calls applyPanelPrefs after each render
   function PanelButton(key, label, getRoot, done) {
-    return Button({ label: 'تخصيص اللوحة', icon: 'sliders', attrs: { 'data-pn-custom': key }, onClick: () => customizePanel(key, label, getRoot(), done) });
+    return Button({ label: 'تخصيص التقارير', icon: 'sliders', attrs: { 'data-pn-custom': key }, onClick: () => customizePanel(key, label, getRoot(), done) });
   }
   // ---------- تصدير Excel سريع (owner 27 Oct: «مشاركة ك اكسيل») ----------
   // aoa = مصفوفة صفوف (أول صف العناوين). المكتبة (app/js/vendor/xlsx.full.min.js) بتتحمّل وقت الطلب؛ لو ماتحمّلتش بينزّل CSV.

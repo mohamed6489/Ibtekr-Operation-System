@@ -302,7 +302,9 @@ test('the menu icons are all in the kit (block 10 ICONS)', () => {
 // (the value stays), the free lists (csTags, invRemove), the materials (pairs) and the groups' names
 test('settings-lists-2: the fixed lists\' shown names, the materials and the groups — cleaned, saved, read back', async () => {
   const r = load(); await r.S.load();
-  eq([r.S.statusLabel('ticket', 'open'), r.S.statusLabel('maker', 'leave'), r.S.statusLabel('mood', 'متضايق'), r.S.statusLabel('retCond', 'ناقص')], ['مفتوح', 'في إجازة', 'متضايق', 'ناقص قطع / مش كامل']);
+  // Safwat 1 Dec [#4] (dec1-requests 1.3): «تقييم العميل» shows جيد / متوسط / غير جيد — the saved values are still سعيد / متوسط / متضايق
+  eq([r.S.statusLabel('ticket', 'open'), r.S.statusLabel('maker', 'leave'), r.S.statusLabel('mood', 'متضايق'), r.S.statusLabel('retCond', 'ناقص')], ['مفتوح', 'في إجازة', 'غير جيد', 'ناقص قطع / مش كامل']);
+  eq(['سعيد', 'متوسط', 'متضايق'].map((v) => r.S.statusLabel('mood', v)), ['جيد', 'متوسط', 'غير جيد']); eq(r.S.STATUS_KINDS ? r.S.STATUS_KINDS.mood : ['سعيد', 'متوسط', 'متضايق'], ['سعيد', 'متوسط', 'متضايق']);
   assert.equal((await r.S.saveLists({ cancel: ['سبب'], returns: ['عيب'] })).ok, true); // the two lists every save writes (no IbtekrOps defaults in the test window)
   const s1 = await r.S.saveLists({ labels: { mood: { 'متضايق': 'زعلان' }, ticket: { open: 'جديد', nope: 'x' }, bogus: { a: 'b' } } });
   assert.equal(s1.ok, true, JSON.stringify(s1)); eq(s1.lists.labels, { mood: { 'متضايق': 'زعلان' }, ticket: { open: 'جديد' } }, 'unknown kinds and values dropped');

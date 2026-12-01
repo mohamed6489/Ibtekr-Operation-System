@@ -67,6 +67,11 @@ test('the filter’s choices the words name: by stem, the words people say for a
   assert.deepEqual(p(['الموقوفين']), [['غير نشط'], []]); assert.deepEqual(p(['العاجلة']), [['عاجل'], []]); assert.deepEqual(p(['المسودة']), [['مسودة'], []]);
   assert.deepEqual(p(['المتضايقين', 'واتساب']), [['متضايق', 'واتساب'], []]); assert.deepEqual(p(['الغايبين']), [['غائب'], []]); assert.deepEqual(p(['خلصت']), [['نفد'], []]);
   assert.deepEqual(p(['نشط']), [['نشط'], []]); assert.deepEqual(p(['غير', 'نشط']), [['غير نشط'], []], 'the longer label takes the words it shares');
+  // Safwat 1 Dec [#4] (dec1-requests 1.3): «تقييم العميل» shows جيد / متوسط / غير جيد — the words people say (and the old names) name the new ones
+  const M = [['جيد', 'تقييم العميل'], ['متوسط', 'تقييم العميل'], ['غير جيد', 'تقييم العميل'], ['واتساب', 'القنوات']].map(([label, group]) => ({ label, group }));
+  const pm = (w) => { const r = B.pickOptions(w, M); return [r.picks.map((i) => M[i].label), r.rest]; };
+  assert.deepEqual(pm(['الزعلانين']), [['غير جيد'], []]); assert.deepEqual(pm(['المتضايقين', 'واتساب']), [['غير جيد', 'واتساب'], []]); assert.deepEqual(pm(['المبسوطين']), [['جيد'], []]);
+  assert.deepEqual(pm(['غير', 'جيد']), [['غير جيد'], []]); assert.deepEqual(pm(['جيد']), [['جيد'], []]); assert.deepEqual(pm(['متوسط']), [['متوسط'], []]);
   assert.deepEqual(p(['انتظار', 'المراجعة']), [['في انتظار المراجعة'], []]); assert.deepEqual(p(['المفتوحة']), [['مفتوحة (كل الحالات المفتوحة)'], []]);
   assert.deepEqual(p(['النشطين', 'ديكور', 'خشب']), [['نشط', 'ديكور'], ['خشب']]); assert.deepEqual(p(['مكرمية']), [[], ['مكرمية']]); assert.deepEqual(p([]), [[], []]);
 });

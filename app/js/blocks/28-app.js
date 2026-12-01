@@ -3230,7 +3230,7 @@
         h('div', { class: 'title-block' }, h('h1', { class: 't-h3' }, 'التقارير'), U.FreshnessNote(freshness())),
         h('div', { class: 'actions' }, soon ? null : snap ? h('span', { class: 't-small help', 'data-snapshot': '' }, snap) : DateRangeField('reports'),
           exp && reportSheets().length ? window.IBDataActions.Menu(reportSheets(), () => ({ vendors: 'vendors', accounts: 'expenses' }[state.rtab] || 'orders')) : null,
-          kpiCustom ? Button({ label: 'تخصيص اللوحة', icon: 'sliders', attrs: { 'data-kpi-custom': state.rtab }, onClick: kpiCustom }) : null,
+          kpiCustom ? Button({ label: 'تخصيص التقارير', icon: 'sliders', attrs: { 'data-kpi-custom': state.rtab, 'aria-label': 'تخصيص التقارير — كروت الأرقام' }, onClick: kpiCustom }) : null,
           soon ? null : Button({ label: 'تخصيص التقارير', icon: 'sliders', attrs: { 'data-rp-custom': '' }, onClick: () => customizeReports() }))),
       tabs,
       noteEl,
@@ -3810,11 +3810,10 @@
         h('div', { class: 'row1' }, h('div', { class: 'ids' }, h('span', { class: 't-label', style: 'color:var(--color-text-secondary)' }, num(t.id)), h('span', { class: 'chip' }, typeLabel(t.type)), statusMenu(t), U.PriorityTag(t.priority), t.reopenCount ? h('span', { class: 'chip' }, 'أُعيد فتحه ×' + t.reopenCount) : null), IconButton({ icon: 'close', label: 'إغلاق', onClick: () => drawerApi.close() })),
         h('h2', { class: 't-h4' }, t.title),
         h('div', { class: 'meta t-small' }, h('span', null, 'المسؤول: ' + tkWho(t) + ' · أنشأه ' + t.createdBy.role + ' (' + t.createdBy.name + ') · ' + D.formatDateLong(dayOf(t.createdAt)) + (t.followUp ? ' · متابعة ' + D.formatDateLong(t.followUp) : '')), h('div', { class: 'actions' }, actions)), peopleBar(t));
-      const ctxCard = t.type === 'internal' && !t.csConversationId ? null : h('div', { class: 'ctx-card' },
-        h('div', { class: 'head' }, h('span', { class: 't-label' }, t.type === 'customer' ? (ctx ? 'الأوردر ' + t.orderId + ' — ' + ctx.customer : 'الأوردر ' + t.orderId + (t.customer ? ' — ' + t.customer : ' — مش موجود في الأوردرات الحالية')) : t.type === 'vendor' ? 'المبتكر ' + t.vendor + (t.orderId ? ' — الأوردر ' + t.orderId : '') : 'محادثة خدمة العملاء'),
+      const ctxCard = t.type === 'internal' && !t.csConversationId ? null : U.DrawerCard({ cls: 'tk-ctx', title: t.type === 'customer' ? (ctx ? 'الأوردر ' + t.orderId + ' — ' + ctx.customer : 'الأوردر ' + t.orderId + (t.customer ? ' — ' + t.customer : ' — مش موجود في الأوردرات الحالية')) : t.type === 'vendor' ? 'المبتكر ' + t.vendor + (t.orderId ? ' — الأوردر ' + t.orderId : '') : 'محادثة خدمة العملاء' },
           h('div', { class: 'links' }, t.orderId ? Button({ type: 'text', size: 'sm', label: 'فتح الأوردر', onClick: () => { drawerApi.close(); showOrders({ q: t.orderId }); } }) : null,
             t.vendorId && typeof openVendor === 'function' ? Button({ type: 'text', size: 'sm', label: 'فتح المبتكر', onClick: () => { drawerApi.close(); go('vendors'); openVendor(t.vendorId); } }) : null,
-            t.csConversationId && csApi() && csApi().openConversation ? Button({ type: 'text', size: 'sm', label: 'فتح المحادثة', onClick: () => { drawerApi.close(); csApi().openConversation(t.csConversationId); } }) : null)),
+            t.csConversationId && csApi() && csApi().openConversation ? Button({ type: 'text', size: 'sm', label: 'فتح المحادثة', onClick: () => { drawerApi.close(); csApi().openConversation(t.csConversationId); } }) : null),
         ctx ? h('div', { class: 'facts t-small' }, U.DelayBadge(ctx.delivery), h('span', null, num((ctx.vendors || []).join('، ') + ' · ' + ctx.status + ' · ' + ctx.confirm + ' · الإجمالي ' + D.formatMoney(ctx.total) + ' · العمر ' + ctx.ageDays + ' يوم'))) : (t.reason ? h('div', { class: 'facts t-small' }, h('span', null, 'السبب: ' + t.reason)) : null));
       const items = tstore.events(id);
       // 0113 (the owner 16 Nov — «مرسل علي اليمين و مستقبل علي الشمال زي اي شات … اللي علي الشمال اخضر و اللي علي اليمين بيج»): a chat —
@@ -3833,7 +3832,7 @@
         const RSo = window.IBReqState; const otDec = RSo ? RSo.canDecide(RSo.ofRow('ot', otReq)) : waiting && !mine && HRa.decidesOt(otReq); // decision 2: only whoever decides it
         const okBtn = Button({ type: 'primary', size: 'sm', label: otReq.kind === 'rest_day' ? 'وافق على يوم الراحة' : 'وافق على الوقت الإضافي', attrs: { 'data-ot-approve': '' }, onClick: () => otApprove(otReq) });
         const noBtn = Button({ size: 'sm', label: 'ارفض', attrs: { 'data-ot-reject': '' }, onClick: () => otRejectAsk(otReq) });
-        otCard = h('div', { class: 'ctx-card tk-ot', 'data-ot-request': '' }, h('div', { class: 'head' }, h('span', { class: 't-label' }, otReq.kind === 'rest_day' ? 'طلب يوم راحة/عطلة اشتغله — اليوم بيومين' : 'طلب وقت إضافي — ' + KK.hrs(otReq.minutes)), KK.Tag(waiting ? 'orange' : otReq.status === 'اتضاف' ? 'success' : 'error', RSo ? RSo.ofRow('ot', otReq).label : otReq.status)),
+        otCard = U.DrawerCard({ cls: 'tk-ot', attrs: { 'data-ot-request': '' }, title: otReq.kind === 'rest_day' ? 'طلب يوم راحة/عطلة اشتغله — اليوم بيومين' : 'طلب وقت إضافي — ' + KK.hrs(otReq.minutes) }, KK.Tag(waiting ? 'orange' : otReq.status === 'اتضاف' ? 'success' : 'error', RSo ? RSo.ofRow('ot', otReq).label : otReq.status),
           h('div', { class: 'facts t-small' }, h('span', null, KK.dshort(otReq.date) + (otReq.start ? ' · ' + otReq.start + '–' + otReq.end : '') + (otReq.note ? ' · ' + otReq.note : ''))),
           // decision 32 (0070): a rest day / holiday worked waits for an admin, an ordinary overtime for the direct manager
           otDec ? h('div', { class: 'links' }, okBtn, noBtn) : waiting ? h('p', { class: 't-small help', style: 'margin:0' }, otReq.kind === 'rest_day' ? 'مستني موافقة الأدمن — يوم الراحة/العطلة موافقته للأدمن بس.' : mine ? 'مستني موافقة مديرك المباشر.' : 'مستني موافقة المدير المباشر.') : null);
@@ -3845,7 +3844,7 @@
         const HRP = window.IBPages.all().hr.api; const mineRq = rqReq.member === KK.ME; const pendingRq = HRP.isPending(rqReq);
         const RSr = window.IBReqState; const rqDec = RSr ? RSr.canDecide(RSr.ofRow('hr', rqReq)) : pendingRq && !mineRq; // decision 2: only whoever decides it
         const reload = (p) => Promise.resolve(p).then(() => { if (TA() && TA().load) return TA().load(); }).then(() => draw());
-        rqCard = h('div', { class: 'ctx-card tk-ot', 'data-hr-request': '' }, h('div', { class: 'head' }, h('span', { class: 't-label' }, rqReq.type + ' — ' + rqReq.id), KK.Tag(pendingRq ? 'orange' : rqReq.status === 'موافق' ? 'success' : rqReq.status === 'اتلغى' ? 'neutral' : 'error', RSr ? RSr.ofRow('hr', rqReq).label : rqReq.status)),
+        rqCard = U.DrawerCard({ cls: 'tk-ot', attrs: { 'data-hr-request': '' }, title: rqReq.type + ' — ' + rqReq.id }, KK.Tag(pendingRq ? 'orange' : rqReq.status === 'موافق' ? 'success' : rqReq.status === 'اتلغى' ? 'neutral' : 'error', RSr ? RSr.ofRow('hr', rqReq).label : rqReq.status),
           h('div', { class: 'facts t-small' }, h('span', null, HRP.reqPeriod(rqReq) + (rqReq.type === 'سُلفة' && rqReq.amount != null && rqReq.months > 1 ? ' · على ' + rqReq.months + ' شهور' : '') + (rqReq.note ? ' · ' + rqReq.note : ''))),
           h('div', { class: 'links' },
             rqDec ? Button({ type: 'primary', size: 'sm', label: 'موافقة', attrs: { 'data-rq-approve': '' }, onClick: () => reload(HRP.decide(rqReq, 'موافق')) }) : null,
@@ -4462,7 +4461,7 @@
       if (inPlace) { if (state.page === 'accounts') render(); return; } // decision 18: opened from the header search on any page
       try { history.replaceState(null, '', '#makers'); } catch (e) { /* sandboxed */ } renderVendors(); } });
     const act = (fn, ok) => { try { fn(); log.append({ action: 'vendor.update', actor: ME.name, newValue: id }); if (ok) vnotify('success', ok); draw(); } catch (e) { vnotify('error', e.message); draw(); } };
-    const section = (title, action, ...kids) => h('section', { class: 'vsection' }, h('div', { class: 'head' }, h('h3', { class: 't-label' }, title), action || null), kids);
+    const section = U.DrawerCard; // dec1-requests 1.1 [#8]: the kit's drawer card — the green head, the light action, the shadow
     function moreMenu(v) {
       const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' }); const trig = IconButton({ icon: 'more', label: 'المزيد', attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'false' } });
       const MOVES = { active: [['leave', 'تحويل لـ «في إجازة»'], ['inactive', 'تحويل لغير نشط']], leave: [['active', 'تفعيل المبتكر'], ['inactive', 'تحويل لغير نشط']], inactive: [['active', 'تفعيل المبتكر'], ['leave', 'تحويل لـ «في إجازة»']] }; // decision 6: leave is a status like the others (vendors.toggle)

@@ -42,13 +42,13 @@ test('a list: «ضيف سبب إلغاء» — its group and list picked, a reas
   await expect.poll(() => (row('lists').cancel || []).includes('العميل مش بيرد')).toBe(true);
 });
 
-test('a list\'s name: «غيّر اسم حالة العميل متضايق لـ زعلان» — the item and the new name picked; its «تغيير الاسم» filled — and a removal\'s confirmation', async ({ page }) => {
+test('a list\'s name: «غيّر اسم حالة العميل متضايق لـ زعلان» (the old words still name «تقييم العميل» and its «غير جيد» — 1 Dec [#4]) — the item and the new name picked; its «تغيير الاسم» filled — and a removal\'s confirmation', async ({ page }) => {
   await openAi(page, 'المبرمج');
   await send(page, 'غيّر اسم حالة العميل متضايق لـ زعلان');
-  const card = pg(page).locator('[data-cf="list"]'); await expect(card.locator('[data-cf-done="list"]')).toContainText('حالة العميل');
-  await expect(card.locator('[data-cf-done="item"]')).toContainText('متضايق'); await expect(card.locator('[data-cf-done="what"]')).toContainText('تغيير الاسم');
+  const card = pg(page).locator('[data-cf="list"]'); await expect(card.locator('[data-cf-done="list"]')).toContainText('تقييم العميل');
+  await expect(card.locator('[data-cf-done="item"]')).toContainText('غير جيد'); await expect(card.locator('[data-cf-done="what"]')).toContainText('تغيير الاسم');
   await expect(card.locator('[data-cf-done="name"]')).toContainText('زعلان'); await card.locator('[data-cf-open="list"]').click();
-  const pop = page.locator('.modal', { hasText: 'تغيير اسم «متضايق»' }); await expect(pop.locator('input')).toHaveValue('زعلان');
+  const pop = page.locator('.modal', { hasText: 'تغيير اسم «غير جيد»' }); await expect(pop.locator('input')).toHaveValue('زعلان');
   await pop.getByRole('button', { name: 'حفظ' }).click(); await expect(pop).toHaveCount(0);
   await expect.poll(() => ((row('lists').labels || {}).mood || {})['متضايق']).toBe('زعلان');
   // a removal: the reasons that go (not «أخرى»), the list's own «حذف؟»

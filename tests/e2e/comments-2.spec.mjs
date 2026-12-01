@@ -64,27 +64,26 @@ test('comment 5 — orders: a confirmation date typed on a confirmed order is sa
   expect(mock.patches.filter((p) => p.table === 'order_items' && 'expected_at' in p)).toEqual([]);
 });
 
-test('comment 6 — the customer\'s file: every section in a box of its own with a clear green edit button, like the maker\'s drawer; the other tabs boxed too', async ({ page }) => {
+test('comment 6 — the customer\'s file: every section in a box of its own — the kit\'s drawer card (1 Dec [#8]: a green head, the light edit button), like the maker\'s drawer; the other tabs boxed too', async ({ page }) => {
   await signIn(page);
   await go(page, 'cs-customers');
   await expect(page.locator('#pg-cs')).toBeVisible();
   await page.evaluate(() => { const S = window.IBCS.data; const cu = S.customers.find((c) => c.orders > 0) || S.customers[0]; window.IBPages.all().cs.api.peekCustomer(cu.id); });
   const d = page.locator('.drawer[aria-label^="ملف العميل"]');
   await expect(d).toBeVisible();
-  const boxes = d.locator('[data-cu-boxes] > .pn-s');
+  const boxes = d.locator('[data-cu-boxes] > .vsection');
   await expect(boxes.filter({ hasText: 'أرقام الشراء' })).toHaveCount(1);
   expect(await boxes.count()).toBeGreaterThanOrEqual(5);
-  for (const title of ['أرقام الشراء', 'التقييم والحالة', 'بيانات التواصل والعناوين', 'الموافقات', 'ملاحظات الفريق']) {
-    const b = boxes.filter({ has: page.locator('.pn-h h3', { hasText: title }) });
+  for (const title of ['أرقام الشراء', 'التقييم', 'بيانات التواصل والعناوين', 'الموافقات', 'ملاحظات الفريق']) {
+    const b = boxes.filter({ has: page.locator('.head h3', { hasText: new RegExp('^' + title + '$') }) });
     await expect(b).toHaveCount(1);
-    const st = await b.evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopWidth, c.borderTopStyle, parseFloat(c.borderTopLeftRadius) > 0, parseFloat(c.paddingTop) >= 8]; });
-    expect(st).toEqual(['1px', 'solid', true, true]);
+    const st = await b.evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopWidth, c.borderTopStyle, parseFloat(c.borderTopLeftRadius) > 0, c.boxShadow !== 'none', getComputedStyle(el.querySelector('.head')).backgroundColor, getComputedStyle(el.querySelector('.head h3')).color]; });
+    expect(st).toEqual(['1px', 'solid', true, true, 'rgb(0, 86, 66)', 'rgb(255, 247, 239)']); // the green head band, the cream title, the card shadow
   }
-  // the edit of a box: a filled green button in its head (not a bare text link)
-  const edit = boxes.filter({ hasText: 'بيانات التواصل والعناوين' }).locator('.pn-h > button', { hasText: 'تعديل' });
+  // the edit of a box: the light button on the green head (1 Dec [#8] — beige, never green)
+  const edit = boxes.filter({ hasText: 'بيانات التواصل والعناوين' }).locator('.head > button', { hasText: 'تعديل' });
   const look = await edit.evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; });
-  expect(look[0]).toBe('rgb(0, 86, 66)');
-  expect(look[1]).not.toBe('rgb(0, 86, 66)');
+  expect(look).toEqual(['rgb(245, 237, 220)', 'rgb(46, 42, 27)']);
   // six numbers as tiles, three a row
   const tiles = boxes.filter({ hasText: 'أرقام الشراء' }).locator('.kvc');
   await expect(tiles).toHaveCount(6);
@@ -92,10 +91,10 @@ test('comment 6 — the customer\'s file: every section in a box of its own with
   expect(Math.abs(a.y - b3.y)).toBeLessThan(2); expect(c4.y).toBeGreaterThan(a.y + a.height - 1);
   // the other tabs: one box each
   await d.getByRole('tab', { name: /الأوردرات/ }).click();
-  await expect(d.locator('[data-cu-boxes] > .pn-s')).toHaveCount(1);
-  await expect(d.locator('[data-cu-boxes] > .pn-s .pn-h h3')).toHaveText('أوردرات العميل');
+  await expect(d.locator('[data-cu-boxes] > .vsection')).toHaveCount(1);
+  await expect(d.locator('[data-cu-boxes] > .vsection .head h3')).toHaveText('أوردرات العميل');
   await d.getByRole('tab', { name: 'السجل' }).click();
-  await expect(d.locator('[data-cu-boxes] > .pn-s .pn-h h3')).toHaveText('سجل العميل');
+  await expect(d.locator('[data-cu-boxes] > .vsection .head h3')).toHaveText('سجل العميل');
 });
 
 test('comment 8 — HR › «الفريق»: a member\'s name opens their data in a drawer (boxes like the maker\'s drawer) with «افتح ملف العضو»; the page stays where it is until that button', async ({ page }) => {

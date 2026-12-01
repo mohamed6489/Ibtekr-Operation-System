@@ -36,3 +36,6 @@ Thumbs.db
 
 # agent worktrees (temporary working copies)
 /.claude/worktrees/
+
+# Owner request packs: the screenshots hold real customer data — never in git
+/docs/requests/*/screens/

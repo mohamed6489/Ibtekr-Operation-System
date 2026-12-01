@@ -126,7 +126,7 @@
     return crit.length ? { type: 'listFilter', list: L.list, page: L.page, hash: L.hash, tab: L.tab, name: L.name, en: L.en, words: crit } : null;
   }
   // The words people say for a choice the filter names otherwise
-  const SAID = { موقوف: 'غير نشط', واقف: 'غير نشط', متوقف: 'غير نشط', شغال: 'نشط', خلص: 'نفد', خلصان: 'نفد', ناقص: 'قليل', زعلان: 'متضايق', مبسوط: 'سعيد', inactive: 'غير نشط', stopped: 'غير نشط' };
+  const SAID = { موقوف: 'غير نشط', واقف: 'غير نشط', متوقف: 'غير نشط', شغال: 'نشط', خلص: 'نفد', خلصان: 'نفد', ناقص: 'قليل', زعلان: 'غير جيد', متضايق: 'غير جيد', مضايق: 'غير جيد', مبسوط: 'جيد', سعيد: 'جيد', راضي: 'جيد', inactive: 'غير نشط', stopped: 'غير نشط' };
   /** The filter's choices the words name. options: [{ label, group }] → { picks: [index], rest: [the words no choice took] }.
    *  A choice is named when every word of its label is said (by stem); the longer label wins the words it shares («غير نشط» over «نشط»). */
   function pickOptions(said, options) {

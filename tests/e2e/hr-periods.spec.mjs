@@ -29,6 +29,9 @@ const SEED = {
   hrEvaluations: [{ member_id: ACC_ID, month: MK + '-01', performance: 5, communication: 4 }, { member_id: OPS_ID, month: MK + '-01', performance: 4, communication: 4 }, { member_id: ACC_ID, month: PREV + '-01', performance: 2, communication: 2 }],
 };
 let mock = null; let pageErrors = [];
+// December adds the year-end leave payout to every line (0083: «تسوية آخر السنة» = pay); the payroll cases are about the month's sheet,
+// so they carry the year-end over — the same numbers whatever the month the suite runs in (they failed every December)
+const yearEndCarry = () => { const r = mock.settings.find((x) => x.section === 'hr'); if (r) r.data = { ...r.data, leaveYearEnd: 'carry' }; else mock.settings.push({ section: 'hr', data: { leaveYearEnd: 'carry' } }); };
 test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'asserts on the mocked Supabase');
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -120,6 +123,8 @@ test('comment 76 — «تقويم الفريق» by a period: two weeks from the
 });
 
 test('comment 77 — «المرتبات»: «الشهر» and «السنة» are two lists (no month after this one); «مقارنة» opens a second pair and the comparison card of the two months', async ({ page }) => {
+  yearEndCarry();
+  mock.hr.evaluations.length = 0; // a quarter's last month (Mar · Jun · Sep · Dec) adds the evaluated bonus (0155) — this case reads the month's sheet
   await openHr(page, 'hr-payroll');
   const bar = P(page).locator('.hr-mpick');
   await expect(bar.locator('#sh-m')).toContainText('الشهر: ' + AR[Number(MK.slice(5, 7)) - 1]);

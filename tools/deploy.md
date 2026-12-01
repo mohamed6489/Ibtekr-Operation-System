@@ -2837,3 +2837,21 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
    - من غير مفتاح: الرد «SerpApi مش مربوط لسه» من غير أي نداء لـ SerpApi.
 - **الباقة:** كل منتج بحث من الـ 250 المجانية (مشتركة مع التريندات وإعلانات المنافسين)؛ المنتج اللي اتقرا في آخر 7 أيام من المتخزّن إلا بـ «دوّر تاني»، والسيرفر بيسأل SerpApi الباقي كام قبل ما يدوّر. لو الباقة اتكبّرت: `SCAN_DAY_MAX` في `_shared/price-scan.js` (واختباره) ثم نشر `mkt-publish`.
 - **حدوده (اتقالت لصفوت 28 نوفمبر):** النتايج «منتجات شبهه» بالصورة مش لازم نفس المنتج، والسعر مش بيرجع مع كل نتيجة، واللي بعملة تانية بيتقال بعملته برّه المتوسط.
+
+#### 2.7.172 أرقام الإعلانات بتكمّل اللي فاتها + فترة قديمة من ميتا (`docs/superpowers/plans/2026-12-01-accounts-sheet.md` قرار 4 — مفيش migration)
+مزامنة أرقام ميتا فشلت من 19 لـ 24 نوفمبر، وأول تشغيلة نجحت قرت آخر 3 أيام بس — فـ 20 و21 نوفمبر مااتقروش و19 واقف على رقم الساعة 19:23 (مصروف «الإعلانات» ناقص 5,599.99 ج.م عن ميتا). `mkt-ads` بقى: التشغيلة اللي كل ساعة بتقرا آخر 3 أيام + كل يوم من آخر نجاح (`healDays`)، و`sync` بياخد `{ since, until }` (لحد 92 يوم) من الأدمن أو بسر المزامنة.
+1. **انشر `mkt-ads`** (workflow `deploy-functions`). مفيش migration ولا واجهة.
+2. **الفترات القديمة (مرة واحدة، من SQL editor — نفس نداء الـ cron بسر المزامنة، GET بس على ميتا):** نداء لكل فترة ≤ 92 يوم، واحد ورا التاني (كل واحد دقيقة أو اتنين):
+   ```sql
+   select net.http_post(
+     url := 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/mkt-ads',
+     headers := jsonb_build_object('Content-Type', 'application/json', 'X-Sync-Secret', (select decrypted_secret from vault.decrypted_secrets where name = 'sync_secret')),
+     body := '{"action":"sync","since":"2026-11-17","until":"2026-11-23"}'::jsonb,
+     timeout_milliseconds := 150000);
+   ```
+   والرد: `select id, status_code, left(content, 600) from net._http_response order by id desc limit 3;` — `platforms.meta.spend` = `{ campaigns: { شهر: مجموع صفوف الحملات }, account: { شهر: إجمالي الحساب من ميتا } }`. الاتنين زي بعض = الشهر كامل؛ فرق = حملات اتمسحت أو اتأرشفت (إجمالي الحساب هو الصح).
+3. **اتأكد:**
+   - `select to_char(day, 'YYYY-MM') m, round(sum(spend), 2) from mkt_ad_stats where level = 'campaign' and platform = 'meta' group by 1 order by 1;` — نوفمبر 2026 = رقم ميتا (65,214.85 يوم المقارنة).
+   - `select at, new_value from activity_log where action = 'mkt.ads.sync' and entity_id = 'range' order by at desc limit 10;` (الفترة والأعداد بس).
+   - «الحسابات › المصروفات»: صفوف «تلقائي من Meta Ads» للأيام اللي كانت ناقصة.
+- **من دلوقتي:** أي انقطاع في المزامنة بيتقري كله لوحده أول تشغيلة تنجح (`meta.synced_at` بتاع صف الحساب هو آخر نجاح)، لحد 400 يوم.

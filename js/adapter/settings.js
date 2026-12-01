@@ -522,7 +522,10 @@
     ticket: { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' },
     ticketType: { customer: 'مشكلة عميل', vendor: 'مشكلة مبتكر', internal: 'تعليق داخلي' },
     retCond: { 'تغليف متضرر': 'التغليف متضرر', 'عيب بسيط': 'فيه عيب بسيط', 'ناقص': 'ناقص قطع / مش كامل' },
-    maker: { active: 'نشط', leave: 'في إجازة', inactive: 'غير نشط' } };
+    maker: { active: 'نشط', leave: 'في إجازة', inactive: 'غير نشط' },
+    // Safwat 1 Dec [#4] (dec1-requests 1.3) «تقييم العميل»: the saved values stay (سعيد / متوسط / متضايق — the table's check, the segments,
+    // the engine); what every page shows is جيد / متوسط / غير جيد unless the admin gave a name of his own
+    mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' } };
   const KINDS_MAX = 20; const KIND_MAX = 30;
   const kindOk = (t) => t.length >= 2 && t.length <= KIND_MAX && !/[<>]/.test(t) && !STATUS_KINDS.expense.includes(t);
   const cleanKinds = (v, strict) => {

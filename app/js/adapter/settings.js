@@ -795,10 +795,11 @@
     const cl = c(); if (!cl) return null; if (ntree && !force) return ntree;
     try {
       const [sc, rl] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon').order('sort', { ascending: true }).limit(1000)]);
-      // before 0179 (the alert's own icon) the rule without it; before 0165 (the level the admin picks) without that; before 0162 (several
-      // elements, «فردي / تقرير») its own columns only
-      const rl0 = rl.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level').order('sort', { ascending: true }).limit(1000) : rl;
+        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img').order('sort', { ascending: true }).limit(1000)]);
+      // before 0186 (the alert's uploaded icon) the rule without it; before 0179 (the alert's own icon) without that; before 0165 (the level
+      // the admin picks) without that; before 0162 (several elements, «فردي / تقرير») its own columns only
+      const rlI = rl.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon').order('sort', { ascending: true }).limit(1000) : rl;
+      const rl0 = rlI.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level').order('sort', { ascending: true }).limit(1000) : rlI;
       const rl1 = rl0.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds').order('sort', { ascending: true }).limit(1000) : rl0;
       const rl2 = rl1.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort').order('sort', { ascending: true }).limit(1000) : rl1;
       if (sc.error || rl2.error) { ntree = null; return null; }
@@ -817,6 +818,7 @@
   const notifSectionOrder = (ids) => nwrite('notif_section_order', { p_ids: ids });
   // a rule: checked with the catalogue first (the same Arabic line the server's checks would refuse), then notif_rule_save
   const ICON_RE = /^[a-zA-Z][a-zA-Z0-9]{1,23}$/; // = notif_rules_icon (0179)
+  const ICON_IMG_RE = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/; // = notif_rules_icon_img (0186), with its 20 000 characters
   function notifRuleSave(rule) {
     const C = window.IBNotifCatalog; const err = C ? C.ruleError(rule, notifLists()) : null;
     if (err) return Promise.resolve({ ok: false, reason: 'invalid', message: err });
@@ -828,6 +830,9 @@
       // the alert's own icon in the bell (0179 — Safwat 29 Nov «أيقونة التنبيه نفسه»): a kit icon's name, null = the usual one; a rule read
       // before 0179 (no `icon` on it) leaves the saved one as it is
       ...(rule.icon !== undefined ? { icon: ICON_RE.test(String(rule.icon || '')) ? rule.icon : null } : {}),
+      // the alert's uploaded icon (0186 — Safwat 30 Nov «ارفع ايقونة من عندي»): a 64×64 picture as a data: URI, '' = none; a rule read
+      // before 0186 (no `icon_img` on it) leaves the saved one as it is
+      ...(rule.icon_img !== undefined ? { icon_img: ICON_IMG_RE.test(String(rule.icon_img || '')) && String(rule.icon_img).length <= 20000 ? rule.icon_img : '' } : {}),
       conds: (Array.isArray(rule.conds) ? rule.conds : []).map((x) => ({ element: x.element, type: x.type, state: x.state, sub: x.sub || null, param: x.param == null || x.param === '' ? null : Number(x.param) })) } });
   }
   const notifRuleDelete = (id) => nwrite('notif_rule_delete', { p_id: id });

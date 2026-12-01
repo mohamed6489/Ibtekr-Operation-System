@@ -758,6 +758,11 @@ div.nr-tog{cursor:default}
 .nr-icon-opt{display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:36px;padding:0 8px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);color:var(--color-text-secondary);font:inherit;font-size:12px;cursor:pointer}
 .nr-icon-opt:not(.on):hover{background:var(--color-bg-hover)}
 .nr-icon-opt.on{background:var(--color-brand-subtle-bg,#efe3cb);border-color:var(--color-brand-default);color:var(--color-brand-default)}
+/* an icon of the admin's own (0186): its picture as a tile, and «ارفع أيقونة» after the kit's */
+.nr-icon-opt.img{padding:3px;overflow:hidden}.nr-icon-opt.img img{width:28px;height:28px;border-radius:7px;object-fit:cover;display:block}
+.nr-icon-opt.up{gap:6px;cursor:pointer;font-size:13px;font-weight:600;border-style:dashed}
+.nr-icon-opt.up:hover{background:var(--color-bg-hover);border-color:var(--color-brand-default)}
+.nr-icons .help{margin:0}
 @media (pointer:coarse){.nr-icon-opt{min-width:44px;height:44px}}
 .nr-lv.lv-normal{background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);border-color:var(--color-brand-default)}
 .modal.nr-modal{inline-size:min(760px,calc(100vw - 32px));max-inline-size:none}

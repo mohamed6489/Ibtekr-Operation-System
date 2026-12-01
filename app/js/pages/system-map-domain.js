@@ -133,10 +133,10 @@
     // ---- the trends' free sources (0175 — 2026-11-28-trends-free.md): YouTube's key and SerpApi's (Google Trends); the competitors'
     // Instagram posts come through the Meta page link above
     const trParts = [P('YouTube Data API', 'API', 'فيديوهات وشورتس آخر الأيام بالمشاهدات', 'قراية', { key: 'youtube', state: keyState(raw, 'youtube') }),
-      P('SerpApi (Google Trends)', 'API', 'أكتر حاجات اتدوّر عليها في جوجل في مصر', 'قراية', { key: 'serpapi', state: keyState(raw, 'serpapi') })];
+      P('SerpApi (Google Trends)', 'API', 'أكتر حاجات اتدوّر عليها في جوجل في مصر، وإعلانات المنافسين من مكتبة ميتا', 'قراية', { key: 'serpapi', state: keyState(raw, 'serpapi') })];
     sys.push({ id: 'trends', glyph: 'tool', name: 'مصادر التريندات', now: trParts.filter((p) => p.state === 'on').map((p) => p.name.split(' ')[0]).join(' · ') || 'مش مربوطة',
-      job: 'تريندات الديزاينر والميديا باير في الشات وكل يوم الصبح في الجرس', imp: 1, state: groupState(trParts, null), pauseKeys: ['youtube', 'serpapi'], link: 'site',
-      stops: 'تريندات يوتيوب وبحث جوجل (بوستات المنافسين على إنستجرام بتفضل من ربط ميتا)', parts: trParts });
+      job: 'تريندات الديزاينر والميديا باير في الشات وكل يوم الصبح في الجرس، وإعلانات المنافسين للميديا باير', imp: 1, state: groupState(trParts, null), pauseKeys: ['youtube', 'serpapi'], link: 'site',
+      stops: 'تريندات يوتيوب وبحث جوجل وإعلانات المنافسين من مكتبة ميتا (بوستات المنافسين على إنستجرام بتفضل من ربط ميتا)', parts: trParts });
     // ---- the code (watched from GitHub, not from here)
     sys.push({ id: 'code', glyph: 'code', name: 'الكود والنشر', now: 'GitHub', job: 'كود السيستم واختباراته ونشره', imp: 2, state: linked(raw.links, 'github') ? 'on' : 'idle', locked: true,
       note: 'ده مكان الكود نفسه — بيتتابع ويتظبط من GitHub مش من هنا.', parts: [P('GitHub', 'الكود', 'الريبو والـ PRs', '—', { state: 'idle' }), P('GitHub Actions', 'الاختبارات والنشر', 'الـ CI ونشر الموقع والدوال', '—', { state: 'idle' })] });
@@ -161,7 +161,7 @@
     [/^accounts\.withdraw/, 'site', 'طلب سحب على Dokan'], [/bosta/, 'ship', 'حركة على بوسطة'],
     [/^mkt\.campaign\.image|^mkt\.ai\.image|^mkt\.agent\.image/, 'image', 'صورة كامبين اتولّدت'], [/^mkt\.video/, 'video', 'فيديو كامبين بيتعمل'],
     [/^mkt\.ai\.|^mkt\.agent\.|^assistant\./, 'text', 'مساعد رد أو كتب'], [/^mkt\.ads\.|^mkt\.buyer\./, 'ads', 'أرقام أو قرار إعلانات'],
-    [/^mkt\.trends\.free/, 'trends', 'تريندات اتقرت من المصادر المجانية'], [/^mkt\.post\./, 'meta', 'بوست اتنشر أو اتجدول'], [/^cs\.channel|^cs\.send|^cs\.msg|^cs\.reply/, 'meta', 'رسالة لعميل'], [/^cs\./, 'meta', 'حركة في خدمة العملاء'],
+    [/^mkt\.trends\.free/, 'trends', 'تريندات اتقرت من المصادر المجانية'], [/^mkt\.rivals\./, 'trends', 'إعلانات المنافسين اتقرت من مكتبة ميتا'], [/^mkt\.post\./, 'meta', 'بوست اتنشر أو اتجدول'], [/^cs\.channel|^cs\.send|^cs\.msg|^cs\.reply/, 'meta', 'رسالة لعميل'], [/^cs\./, 'meta', 'حركة في خدمة العملاء'],
     [/^share\.email|^hr\.member\.invite/, 'mail', 'إيميل اتبعت'], [/^settings\.integration/, 'core', 'ربط اتعدّل في الإعدادات'],
     [/^ai\.agent\.access/, 'core', 'صلاحية مساعد اتغيّرت'], // 0185: «صلاحية الطلبات الذكية» — the roles × levels of an assistant
   ];

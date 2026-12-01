@@ -355,8 +355,39 @@
     'faults.fault.found': (s) => { const L = sortDay(arr(s.faults), (x) => x.at);
       return { title: 'الأعطال', headers: ['المصدر', 'التفاصيل', 'اليوم'], dates: L.map((x) => day(x.at)), rows: L.map((x) => [x.source, x.what || '—', fmt(x.at)]) }; },
   };
+  // Safwat 1 Dec [#2, #3] (docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 4):
+  // «العملاء» — the customer-service page's customers (no phone, no address), narrowed by the part's filters (IBCustomerFilters — the
+  // same six as the customers' table and a segment's conditions); a list of «now», no period
+  const CUST_HEAD = ['العميل', 'تقييم العميل', 'التقييم', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'القنوات', 'المحافظة', 'آخر أوردر'];
+  const CHAN_NAME = { whatsapp: 'واتساب', messenger: 'ماسنجر', instagram: 'إنستجرام', tiktok: 'تيك توك', facebook: 'فيسبوك', site: 'الموقع' };
+  function customersFull(s) {
+    const F = w.IBCustomerFilters; const f = s.custFilters || null;
+    const L = arr(s.customers).filter((cu) => !F || !f || F.match(cu, f)).sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
+    const said = F && f ? F.describe(f) : [];
+    return { title: 'العملاء' + (said.length ? ' — ' + said.join(' · ') : ''), headers: CUST_HEAD, sum: [5], unit: 'عميل',
+      rows: L.map((cu) => [cu.name || '', F ? F.moodLabel(F.moodOf(cu)) : cu.mood || '', F && F.starsOf(cu) ? Number(F.starsOf(cu)) : '—', F ? F.stageOf(cu) : '', n0(cu.orders), n0(cu.total),
+        (F ? F.chansOf(cu) : arr(cu.channels)).map((c) => CHAN_NAME[c] || c).join('، ') || '—', cu.province && cu.province !== '—' ? cu.province : '—', cu.lastOrderDays == null ? '—' : 'من ' + cu.lastOrderDays + ' يوم']) };
+  }
+  // «الحسابات › مبيعات» — the sales of the period by the order's status, by the accounts page's own function (IbtekrDomain.liveSeed on
+  // accounts_sales, 0193 — s.salesSeed is its answer for the report's period): a row per state with the orders, the sales, Ibtekr's
+  // share and the makers'. «تحت التنفيذ» and «معلق» are the state now («دلوقتي») and «أوردرات الفترة» every order placed — the three
+  // are beside the period's total, never in it (`tot`); the reader is `ranged`: its rows are read again for another period
+  const SALES_HEAD = ['الوضع', 'عدد الأوردرات', 'إجمالي قيمة المبيعات', 'حصة إبتكر', 'حصة المبتكرين'];
+  const SALES_PERIOD = ['completed', 'refunded', 'cancelled', 'failed'];
+  function salesRows(s, st) {
+    const seed = s.salesSeed || null; const c = C(); const x = c && c.stateOf ? c.stateOf('accounts', 'sales', st, {}) : null; const label = (x && x.label) || st;
+    const g = !seed ? null : st === 'placed' ? seed.placed : arr(seed.sales).find((r) => r.group === st) || null;
+    const now = st === 'in_progress' || st === 'on_hold';
+    const out = { title: 'المبيعات حسب حالة الأوردر', headers: SALES_HEAD, sum: [1, 2, 3, 4], ranged: true, unit: 'أوردر', main: 2, rows: [], tot: [] };
+    if (!g) return out;
+    const sales = Math.round((Number(g.sales) || 0) * 100) / 100; const share = Math.round((Number(g.share) || 0) * 100) / 100;
+    out.rows.push([label + (now ? ' (دلوقتي)' : ''), n0(g.orders), sales, share, Math.round((sales - share) * 100) / 100]); out.tot.push(SALES_PERIOD.includes(st));
+    return out;
+  }
   function trendRows(s) { const L = sortDay(arr(s.trends), (t) => t.found_at);
     return { title: 'آخر التريندات', headers: ['التريند', 'المصدر', 'اتلقى يوم'], dates: L.map((t) => day(t.found_at)), rows: L.map((t) => [String(t.title || '').slice(0, 120), t.platform || '', fmt(t.found_at)]) }; }
+  READERS['customers.list.all'] = customersFull;
+  READERS['accounts.sales.*'] = salesRows;
   for (const id of BUILT_AGENTS) for (const st of Object.keys(AGENT_ST)) READERS['ai.' + id + '.' + st] = (s) => noteRows(s, id, AGENT_ST[st], ((s.agentName && s.agentName(id)) || id) + ' — ' + { summary: 'ملخص الفريق اليومي', late: 'الشغل المتأخر عند الفريق', rules: 'قواعد المساعد' }[st]);
   for (const k of Object.keys(NOTE_OF)) READERS[k] = READERS[k] || ((s) => noteRows(s, NOTE_OF[k][0], NOTE_OF[k][1], 'تنبيهات ' + ((s.agentName && s.agentName(NOTE_OF[k][0])) || NOTE_OF[k][0])));
   // a state no page holds (storage, …): the alerts of it the member got (the bell's own rows — IBAlerts), the newest first
@@ -365,7 +396,11 @@
   // the reads a part needs beyond the pages (IBAgentDetails.gatherFor — each under the member's own rights)
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
     'products.update': ['log'], 'makers.update': ['log'], 'messages.ratings': ['ratings'], 'ai.buyer.campaigns': ['mkt'], 'ai.buyer.post': ['mkt'], 'ai.buyer.trends': ['mkt'],
-    'ai.designer.trends': ['mkt'], 'ai.designer.campaign': ['mkt'], 'system.links': ['links'], 'faults.fault': ['faults'] };
+    'ai.designer.trends': ['mkt'], 'ai.designer.campaign': ['mkt'], 'system.links': ['links'], 'faults.fault': ['faults'],
+    'accounts.sales': ['sales'], 'customers.list': ['customers'] };
+  // a part whose rows are read for a period (the sales): the report reads them again when its period changes
+  const RANGED = ['accounts.sales'];
+  const rangedOf = (p) => !!p && RANGED.includes(p.element + '.' + p.type);
   const needsOf = (p) => (p ? NEEDS[p.element + '.' + p.type + '.' + p.state] || NEEDS[p.element + '.' + p.type] || [] : []);
   const readerOf = (p) => { if (!p) return null; const k = p.element + '.' + p.type; const c = C();
     const known = c && c.stateOf ? !!c.stateOf(p.element, p.type, p.state, lists()) || READERS[k + '.' + p.state] || READERS[k + '.*'] : true;
@@ -375,6 +410,8 @@
     const f = readerOf(part); if (!f) return null; const r = f(src || {}, part.state); if (!r) return null;
     const out = { title: r.title, headers: r.headers, rows: r.rows };
     if (Array.isArray(r.dates) && r.dates.length === r.rows.length) out.dates = r.dates; if (Array.isArray(r.sum)) out.sum = r.sum;
+    // `tot`: which rows count in the totals (none said = all) · `ranged`: read for a period · `unit` / `main`: a number card's word and column
+    if (Array.isArray(r.tot) && r.tot.length === r.rows.length) out.tot = r.tot; if (r.ranged) out.ranged = true; if (r.unit) out.unit = r.unit; if (r.main != null) out.main = r.main;
     return out;
   }
 
@@ -391,5 +428,5 @@
   }
 
   const LOG_ACTS = [...new Set(Object.values(LOG_ACTIONS).flatMap((m) => Object.values(m).flat()))];
-  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, LOG_ACTS, _test: { READERS } });
+  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, rangedOf, LOG_ACTS, _test: { READERS } });
 });

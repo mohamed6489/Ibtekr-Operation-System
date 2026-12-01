@@ -267,6 +267,7 @@
       return v && (v.logoUrl || photo) ? { img: v.logoUrl || null, photo, letter: firstLetter(m.gname), tone: 'vendor' } : { letter: firstLetter(m.gname), tone: 'vendor' }; }
     if (m.g === 'member') return { letter: firstLetter(m.gname), tone: 'member' };
     if (m.g === 'customer') return { letter: firstLetter(m.gname), tone: 'customer' };
+    if (a.kind === 'report:smart') return { icon: 'sheet', tone: lvOf(a) }; // a saved report sent at its time (0195)
     if (m.g === 'agent') { const M = window.IBMarketing; const r = M && M.agentOf ? M.agentOf(m.gid) : null; return { icon: (r && r.icon) || AGENT_ICON[m.gid] || 'sparkle', tone: 'agent' }; }
     return { icon: EL_ICON[elOf(a)] || 'bell', tone: lvOf(a) };
   }
@@ -320,6 +321,12 @@
     const mineSub = (x) => admin || has.has(x.id) || (x.roles || []).some((r) => myRoles.includes(r));
     // every main section and sub-section of the settings, no more and no less (Safwat 25 Nov — «لا أزيد ولا أقل»): the admin all of them, even
     // an empty main; a member his roles' (0163)
+    // a saved report sent at its time (0195 — Safwat 1 Dec, dec1-requests 4.1) is no rule's alert: any member makes one for himself, so
+    // it has its own section — there only for a member a report reached
+    const smart = items.filter((a) => a.kind === 'report:smart' && !a.ruleId).map((a) => ({ a }));
+    const smartSec = () => { const shown = smart.filter(keep); const unread = smart.filter((p) => !p.a.read);
+      return { id: 'n:smart', label: 'التقارير الذكية', icon: 'file', unit: 'تقرير', received: unread.length, critical: 0, all: () => markMany(smart.map((p) => p.a.id)), allLabel: 'تعليم القسم كمقروء',
+        empty: 'مفيش تقارير هنا دلوقتي.', tabs: [['all', 'الكل', ord(shown.map(asItem))]], tree: true }; };
     return tree.mains.map((m) => ({ m, subs: m.subs.filter(mineSub) })).filter((x) => admin || x.subs.length).map(({ m, subs }) => {
       const subIds = new Set(m.subs.map((x) => x.id));
       const mine = placed.filter((p) => subIds.has(p.sub));
@@ -328,7 +335,7 @@
       const critical = unreadAll.filter((p) => lvOf(p.a) === 'critical').length;
       return { id: 'n:' + m.id, label: m.name, icon: m.icon || 'bell', unit: 'تنبيه', received: unreadAll.length, critical, all: () => markMany(mine.map((p) => p.a.id)), allLabel: 'تعليم القسم كمقروء',
         empty: 'مفيش تنبيهات هنا دلوقتي.', tabs, tree: true };
-    });
+    }).concat(smart.length ? [smartSec()] : []);
   }
   async function markMany(ids) {
     const open = items ? items.filter((a) => ids.includes(a.id) && !a.read) : [];

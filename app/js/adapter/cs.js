@@ -27,6 +27,10 @@
   const CONV_COLS = 'id, seg, platform, channel, customer_id, vendor_id, handle, external_id, status, assignee, outcome, tags, last_in_at, last_out_at, waiting_since, unread, snoozed_until, closed_at, closed_by, created_by, created_at, updated_at';
   const MSG_COLS = 'id, conversation_id, kind, text, author, delivery, meta, created_at';
   const SEG_COLS = 'id, name, min_total, min_orders, moods, last_kind, last_from, last_to, ranges, include_unrated, add_ids, remove_ids, created_by, created_at, updated_at';
+  // 0195 (Safwat 1 Dec [#5]): a segment's conditions = the customers' shared filters (cs_segments.filters); before the migration the
+  // column is not there — the read and the write fall back to the columns above
+  const SEG_COLS_F = SEG_COLS + ', filters';
+  const segFilters = (v) => { const F = window.IBCustomerFilters; return F && F.compact ? F.compact(v) : {}; }; // the filters in force only ({} = none)
   const CAMP_COLS = 'id, name, segment_id, channel, body, image_path, discount_code, scheduled_at, cap_per_day, min_delay_s, status, size, stats, created_by, created_at, updated_at, template_id'; // template_id: 0063 (phase 13 T1 — the Meta template a wa1 campaign sends)
   const CHAN_COLS = 'id, name, audience, kind, status, number, cap_per_day, since, last_message_at, updated_at';
   const NOTE_COLS = 'id, customer_id, text, author, at';
@@ -152,11 +156,15 @@
   }
   const toSegment = (r) => ({ id: r.id, name: r.name || '', minTotal: r.min_total == null ? '' : Number(r.min_total), minOrders: r.min_orders == null ? '' : Number(r.min_orders), moods: Array.isArray(r.moods) ? r.moods.slice() : [],
     last: r.last_kind || '', lastFrom: r.last_from || '', lastTo: r.last_to || '', ranges: r.ranges && typeof r.ranges === 'object' ? r.ranges : {}, includeUnrated: !!r.include_unrated,
-    add: Array.isArray(r.add_ids) ? r.add_ids.slice() : [], remove: Array.isArray(r.remove_ids) ? r.remove_ids.slice() : [] });
+    add: Array.isArray(r.add_ids) ? r.add_ids.slice() : [], remove: Array.isArray(r.remove_ids) ? r.remove_ids.slice() : [], filters: segFilters(r.filters) });
   const numOrNull = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   const segColumns = (s) => ({ name: String(s.name || '').trim(), min_total: numOrNull(s.minTotal), min_orders: numOrNull(s.minOrders), moods: Array.isArray(s.moods) ? s.moods.filter((m) => MOODS.includes(m)) : [],
     last_kind: s.last || null, last_from: s.last === 'range' && s.lastFrom ? s.lastFrom : null, last_to: s.last === 'range' && s.lastTo ? s.lastTo : null, ranges: s.ranges && typeof s.ranges === 'object' ? s.ranges : {},
     include_unrated: !!s.includeUnrated, add_ids: Array.isArray(s.add) ? s.add : [], remove_ids: Array.isArray(s.remove) ? s.remove : [] });
+  // the shared filters as the column keeps them: the filters in force only (an empty one is not written)
+  const segFilterCols = (s) => { const f = segFilters(s && s.filters); const out = {}; Object.keys(f).forEach((k) => { if (Array.isArray(f[k]) && f[k].length) out[k] = f[k]; }); return out; };
+  const noColumn = (e) => !!e && (e.code === '42703' || e.code === 'PGRST204' || /filters/.test(String(e.message || '')));
+  const readSegments = async (cl) => { const r = await cl.from('cs_segments').select(SEG_COLS_F).order('name'); return r.error && noColumn(r.error) ? cl.from('cs_segments').select(SEG_COLS).order('name') : r; };
   function toCampaign(r, segs, chans, now) {
     const stats = r.stats && typeof r.stats === 'object' ? r.stats : {}; const seg = (segs || []).find((s) => s.id === r.segment_id); const ch = chans && chans[r.channel];
     const when = ms(r.scheduled_at);
@@ -219,7 +227,7 @@
       const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow] = await Promise.all([
         cl.rpc('cs_customers_list'),
         pages(() => cl.from('cs_conversations').select(CONV_COLS).or('status.neq.اتحلت,updated_at.gte.' + sinceIso).order('updated_at', { ascending: false }), g),
-        cl.from('cs_segments').select(SEG_COLS).order('name'),
+        readSegments(cl),
         cl.from('cs_campaigns').select(CAMP_COLS).order('created_at', { ascending: false }),
         cl.from('cs_channels').select(CHAN_COLS),
         pages(() => cl.from('cs_customer_notes').select(NOTE_COLS).order('at', { ascending: false }), g),
@@ -474,10 +482,13 @@
     const CS = window.IbtekrCS; const names = data.segments.filter((s) => s.id !== seg.id).map((s) => s.name);
     const errs = CS && CS.validateSegment ? CS.validateSegment(seg, names) : (!String(seg.name || '').trim() ? { name: 'اكتب اسم الشريحة' } : {});
     if (Object.keys(errs).length) return { ok: false, reason: 'invalid', errors: errs };
-    const cols = segColumns(seg);
+    const cols = segColumns(seg); const fl = segFilterCols(seg);
     try {
-      const q = seg.id ? cl.from('cs_segments').update(cols).eq('id', seg.id) : cl.from('cs_segments').insert(cols);
-      const { data: rows, error } = await q.select(SEG_COLS);
+      const write = (c2, sel) => (seg.id ? cl.from('cs_segments').update(c2).eq('id', seg.id) : cl.from('cs_segments').insert(c2)).select(sel);
+      let res = await write(Object.assign({}, cols, { filters: fl }), SEG_COLS_F);
+      // before 0195 the column is not there: a segment with none of the shared filters is saved as before, one with them says so
+      if (res.error && noColumn(res.error)) { if (Object.keys(fl).length) return { ok: false, reason: 'invalid', message: 'الفلاتر الجديدة محتاجة تحديث قاعدة البيانات (0195) — كلّم المبرمج' }; res = await write(cols, SEG_COLS); }
+      const { data: rows, error } = res;
       if (error) return fail(error);
       if (!rows || !rows.length) return { ok: false, reason: 'forbidden' };
       const s = toSegment(rows[0]); const i = data.segments.findIndex((x) => x.id === s.id); if (i >= 0) data.segments[i] = s; else data.segments.push(s);

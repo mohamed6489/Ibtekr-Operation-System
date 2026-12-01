@@ -98,10 +98,15 @@
     const L = LAST[seg.last]; return !!L && d >= L[1] && d <= L[2];
   }
   const moodOfCu = (cu) => cu.mood || 'متوسط';
+  // Safwat 1 Dec [#5] (dec1-requests 4.2): a segment's conditions are the customers' shared filters (IBCustomerFilters — the same six,
+  // under the same names, as the customers' table and a report's customers) in seg.filters; the conditions kept before stay read
+  const CF = () => root.IBCustomerFilters;
+  const filtersOn = (seg) => !!(seg && seg.filters && CF() && !CF().isEmpty(seg.filters));
   function segmentMatch(cu, seg, summary, today) {
     if (inList(seg.remove, cu.id)) return false;
     if (inList(seg.add, cu.id)) return true;
     if (!hasRules(seg)) return false;
+    if (filtersOn(seg) && !CF().match(cu, seg.filters)) return false;
     if (Array.isArray(seg.moods) && seg.moods.length && seg.moods.indexOf(moodOfCu(cu)) < 0) return false;
     if (!lastOrderOk(cu, seg, today)) return false;
     if (seg.minTotal != null && seg.minTotal !== '' && !((cu.total || 0) >= Number(seg.minTotal))) return false;
@@ -111,20 +116,22 @@
     if (!summary || !summary.count) return !!seg.includeUnrated;
     return limited.every(([k]) => { const r = rangeOf(seg, k); const v = Math.round(summary.avg[k]); return v >= r[0] && v <= r[1]; });
   }
-  const hasRules = (seg) => (Array.isArray(seg.moods) && seg.moods.length > 0) || !!seg.last || (seg.minTotal !== '' && seg.minTotal != null) || (seg.minOrders !== '' && seg.minOrders != null) || RATE_KEYS.some(([k]) => !isFull(rangeOf(seg, k)));
+  const hasRules = (seg) => filtersOn(seg) || (Array.isArray(seg.moods) && seg.moods.length > 0) || !!seg.last || (seg.minTotal !== '' && seg.minTotal != null) || (seg.minOrders !== '' && seg.minOrders != null) || RATE_KEYS.some(([k]) => !isFull(rangeOf(seg, k)));
   function validateSegment(seg, names) {
     const e = {}; const n = String(seg.name || '').trim();
     if (!n) e.name = 'اكتب اسم الشريحة'; else if ((names || []).some((x) => String(x).trim().toLowerCase() === n.toLowerCase())) e.name = 'فيه شريحة بنفس الاسم';
     ['minTotal', 'minOrders'].forEach((k) => { const v = seg[k]; if (v !== '' && v != null && !(Number(v) >= 0 && isFinite(Number(v)))) e[k] = 'اكتب رقم صحيح'; });
+    const fe = seg.filters && CF() ? CF().error(seg.filters) : null; if (fe) e.filters = fe;
     RATE_KEYS.forEach(([k, l]) => { const r = rangeOf(seg, k); if (!(okStar(r[0]) && okStar(r[1]))) e[k] = 'من 1 لـ 5'; else if (r[0] > r[1]) e[k] = '«من» لازم تكون أقل من أو تساوي «لحد»'; });
     if (seg.last === 'range') { if (!seg.lastFrom && !seg.lastTo) e.last = 'اختار تاريخ «من» أو «لحد»'; else if (seg.lastFrom && seg.lastTo && seg.lastFrom > seg.lastTo) e.last = '«من» لازم يكون قبل «لحد»'; }
     const any = hasRules(seg) || (Array.isArray(seg.add) && seg.add.length);
-    if (!any && !e.name) e.rules = 'حط شرط واحد على الأقل (تقييم العميل أو آخر أوردر أو قيمة شراء أو عدد أوردرات أو تقييم) أو ضيف عملاء بالإيد';
+    if (!any && !e.name && !e.filters) e.rules = 'حط شرط واحد على الأقل (تقييم العميل أو الحالة أو عدد الأوردرات أو إجمالي الشراء أو القنوات أو آخر أوردر أو تقييم) أو ضيف عملاء بالإيد';
     return e;
   }
   function segmentLabel(seg) {
     const p = [];
-    if (Array.isArray(seg.moods) && seg.moods.length) p.push('الحالة: ' + seg.moods.join(' أو '));
+    if (filtersOn(seg)) p.push(...CF().describe(seg.filters));
+    if (Array.isArray(seg.moods) && seg.moods.length) p.push('تقييم العميل: ' + seg.moods.map((m) => (CF() ? CF().moodLabel(m) : m)).join(' أو '));
     if (seg.last === 'range') p.push('آخر أوردر ' + (seg.lastFrom ? 'من ' + seg.lastFrom.split('-').reverse().join('/') : '') + (seg.lastTo ? ' لـ ' + seg.lastTo.split('-').reverse().join('/') : ''));
     else if (seg.last && LAST[seg.last]) p.push('آخر أوردر ' + LAST[seg.last][0].replace('مااشتروش', 'من غير شراء'));
     if (seg.minTotal !== '' && seg.minTotal != null) p.push('إجمالي الشراء ≥ ' + Number(seg.minTotal).toLocaleString('en-US') + ' ج.م');

@@ -154,3 +154,126 @@ test('metaOf: a maker\'s alert carries its state key, its numbers (digits) and i
   const o = E.metaOf({ element: 'orders', type: 'confirm', state: 'غير مؤكد' }, { id: 'o:1', name: 'x' });
   assert.equal(o.sk, undefined); // the state key is the makers' card's only
 });
+
+// Safwat 1 Dec [#13, #14] (docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 3 — 0194): the send time — «لحظي» or «في ميعاد»
+const RULE = { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: ['cs'], channels: ['bell'], template: '' };
+test('the send time\'s checks: a time that is none says the right form; «لحظي» needs no time; a fixed-time report is never «لحظي»; the repeat never under 15 minutes', () => {
+  const HINT = 'اكتب الميعاد صح: الساعة من 1 لـ 12 والدقيقة من 00 لـ 59 وبعدها ص أو م — زي 9:05 ص';
+  assert.equal(C.TIME_HINT, HINT);
+  for (const at of ['', null, '9:00', '24:00', '09:60', '9:00 ص', 'now']) assert.equal(C.ruleError({ ...RULE, at }), HINT, String(at));
+  for (const at of ['00:00', '09:05', '12:30', '23:59']) assert.equal(C.ruleError({ ...RULE, at }), null, at);
+  assert.equal(C.ruleError({ ...RULE, instant: true }), null);
+  assert.equal(C.ruleError({ ...RULE, instant: true, at: '' }), null, '«لحظي» has no time to check');
+  // the reports with a fixed time
+  const FIXED = 'التقرير ده بميعاد ثابت — اختار «في ميعاد» واكتب الساعة';
+  assert.equal(C.ruleError({ ...RULE, instant: true, mode: 'report' }), FIXED);
+  assert.equal(C.ruleError({ ...RULE, element: 'daily', type: 'summary', state: 'day', instant: true }), FIXED);
+  assert.equal(C.ruleError({ ...RULE, element: 'accounts', type: 'summary', state: 'day', instant: true }), FIXED);
+  assert.equal(C.ruleError({ ...RULE, element: 'ai', type: 'cs', state: 'summary', instant: true }), FIXED);
+  assert.equal(C.ruleError({ ...RULE, instant: true, conds: [{ element: 'daily', type: 'summary', state: 'day' }] }), FIXED, 'a summary as an extra element');
+  assert.equal(C.ruleError({ ...RULE, element: 'daily', type: 'summary', state: 'day' }), null, '«في ميعاد» is its way');
+  // the repeat: the list, «كل N دقيقة» from 15 minutes to 30 days
+  assert.equal(C.REPEAT_MIN, 15);
+  assert.equal(C.ruleError({ ...RULE, repeat: '15m' }), null); assert.equal(C.ruleError({ ...RULE, repeat: '43200m' }), null);
+  assert.equal(C.ruleError({ ...RULE, repeat: '14m' }), 'أقل تكرار مسموح 15 دقيقة'); assert.equal(C.ruleError({ ...RULE, repeat: '1m' }), 'أقل تكرار مسموح 15 دقيقة');
+  assert.equal(C.ruleError({ ...RULE, repeat: '43201m' }), 'أكبر تكرار مسموح 30 يوم');
+  for (const r of ['', 'hourly', '15', '0m', '015m', 'm', null]) assert.equal(C.ruleError({ ...RULE, repeat: r }), 'اختار التكرار', String(r));
+  assert.deepEqual(C.REPEATS.map(([k]) => C.repeatMinutes(k)), [null, 1440, 2880, 10080, 43200, 1440], 'every choice of the list is over the floor');
+  assert.deepEqual([C.repeatLabel('24h'), C.repeatLabel('30m'), C.repeatLabel('nope')], ['كل 24 ساعة', 'كل 30 دقيقة', '']);
+});
+
+test('the fixed-time reports are the catalogue\'s `timed` states — the same list the database refuses «لحظي» on (0194 notif_state_timed)', () => {
+  const timed = []; for (const e of C.ELEMENTS) for (const t of e.types) for (const s of t.states) if (s.timed) timed.push(e.id + '.' + t.id + '.' + s.id);
+  assert.deepEqual(timed, ['daily.summary.day', 'accounts.summary.day'].concat(C.AGENTS.map(([id]) => 'ai.' + id + '.summary')));
+  // the SQL's own rule, read from the migration: (daily, summary, day) · (accounts, summary, day) · (ai, *, summary)
+  const sql = readFileSync(new URL('../../supabase/migrations/0194_notif_send_time.sql', import.meta.url), 'utf8');
+  const sqlTimed = (e, t, s) => (e === 'daily' && t === 'summary' && s === 'day') || (e === 'accounts' && t === 'summary' && s === 'day') || (e === 'ai' && s === 'summary');
+  assert.match(sql, /p_element = 'daily' and p_type = 'summary' and p_state = 'day'/); assert.match(sql, /p_element = 'accounts' and p_type = 'summary' and p_state = 'day'/); assert.match(sql, /p_element = 'ai' and p_state = 'summary'/);
+  for (const e of C.ELEMENTS) for (const t of e.types) for (const s of t.states) assert.equal(sqlTimed(e.id, t.id, s.id), !!s.timed, e.id + '.' + t.id + '.' + s.id);
+  assert.equal(C.fixedTime({ element: 'orders', type: 'update', state: 'new' }), false); assert.equal(C.fixedTime({ element: 'orders', type: 'update', state: 'new', mode: 'report' }), true);
+  assert.equal(C.isInstant({ element: 'orders', type: 'update', state: 'new', instant: true }), true);
+  assert.equal(C.isInstant({ element: 'daily', type: 'summary', state: 'day', instant: true }), false, 'a summary saved «لحظي» somehow still runs at its time');
+});
+
+test('the timing with «لحظي»: every tick at any hour (on its days for «أيام محددة»); «كل N دقيقة» from its time, N minutes after the last run; a state\'s renewal by the gap since its own last alert', () => {
+  const at = (iso, min, day) => ({ day: day || iso.slice(0, 10), min, ms: Date.parse(iso) });
+  const ev = { element: 'orders', type: 'update', state: 'new', at: '09:00', repeat: '24h', instant: true };
+  assert.equal(C.runs(ev, at('2026-12-01T00:10:00Z', 130), null), true, '02:10 — long before 9:00');
+  assert.equal(C.runs({ ...ev, instant: false }, at('2026-12-01T00:10:00Z', 130), null), false);
+  assert.equal(C.runs({ ...ev, repeat: 'days', days: [15] }, at('2026-12-01T00:10:00Z', 130), null), false, 'not one of its days');
+  assert.equal(C.runs({ ...ev, repeat: 'days', days: [1] }, at('2026-12-01T00:10:00Z', 130), null), true);
+  const st = { element: 'orders', type: 'confirm', state: 'غير مؤكد', at: '09:00', repeat: '24h', instant: true };
+  assert.equal(C.runs(st, at('2026-12-01T00:10:00Z', 130), '2026-12-01T00:00:00Z'), true, 'an instant state rule looks at every tick');
+  // «كل N دقيقة» (not instant): from its time, then N minutes after its last run — a minute's slack for the tick
+  const ev30 = { element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '30m' };
+  assert.equal(C.runs(ev30, at('2026-12-01T06:00:00Z', 8 * 60), null), false, 'before its time');
+  assert.equal(C.runs(ev30, at('2026-12-01T07:00:00Z', 9 * 60), null), true);
+  assert.equal(C.runs(ev30, at('2026-12-01T07:15:02Z', 9 * 60 + 15), '2026-12-01T07:00:03Z'), false, '15 minutes after: not yet');
+  assert.equal(C.runs(ev30, at('2026-12-01T07:30:01Z', 9 * 60 + 30), '2026-12-01T07:00:03Z'), true, 'the tick lands a second short of 30 minutes: it counts');
+  // the renewal of one thing's alert under «لحظي»
+  const now = at('2026-12-02T10:00:00Z', 12 * 60);
+  assert.equal(C.gapPassed(st, '2026-12-01T10:00:20Z', now), true, '24 hours, the tick a few seconds short');
+  assert.equal(C.gapPassed(st, '2026-12-01T12:00:00Z', now), false);
+  assert.equal(C.gapPassed({ ...st, repeat: 'once' }, '2026-01-01T00:00:00Z', now), false, '«غير متكرر»: one alert a thing');
+  assert.equal(C.gapPassed({ ...st, repeat: '48h' }, '2026-11-30T10:00:00Z', now), true); assert.equal(C.gapPassed({ ...st, repeat: 'weekly' }, '2026-11-26T10:00:00Z', now), false);
+  assert.equal(C.gapPassed({ ...st, repeat: 'days', days: [2] }, '2026-12-01T21:00:00Z', now), true, 'one of its days, the last alert yesterday');
+  assert.equal(C.gapPassed({ ...st, repeat: 'days', days: [2] }, '2026-12-02T01:00:00Z', now), false, 'already told today');
+  assert.equal(C.gapPassed({ ...st, repeat: 'days', days: [5] }, '2026-11-01T00:00:00Z', now), false, 'not one of its days');
+  assert.equal(C.gapPassed(st, 'nope', now), false); assert.equal(C.gapPassed(st, '2026-12-01T00:00:00Z', { day: '2026-12-02', min: 0 }), false, 'no clock, no renewal');
+});
+
+test('writePlan under «لحظي»: a new thing at once; the same thing not again before its gap; renewed after it; a thing back in the state at once; «غير متكرر» never renewed; an event / a timed rule as before', () => {
+  const rule = { id: 'r1', section_id: 's1', name: 'غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['cs'], instant: true };
+  const members = [M('u1', 'cs')]; const ents = [{ id: 'o:1', name: 'IB-1', ref: 'IB-1', state: 'غير مؤكد', line: 'x', entity: 'orders/1' }];
+  const now = '2026-12-02T10:00:00.000Z'; const clock = { day: '2026-12-02', min: 720, ms: Date.parse(now) };
+  const plan = (existing, r = rule) => E.writePlan({ rule: r, ents, existing, members, roles, now, clock });
+  assert.equal(plan([]).inserts.length, 1, 'no alert yet: told at once');
+  const shown = (at) => [{ id: 1, entity_id: 'o:1', user_id: 'u1', at, hide_at: null }];
+  assert.deepEqual([plan(shown('2026-12-02T06:00:00.000Z')).inserts.length, plan(shown('2026-12-02T06:00:00.000Z')).retire], [0, []], 'told four hours ago: nothing');
+  const renew = plan(shown('2026-12-01T09:59:30.000Z')); assert.deepEqual([renew.inserts.length, renew.retire], [1, [1]], '24 hours on: renewed, the old row leaves');
+  // it left the state an hour ago (hidden by «حتى تغيير الوضع») and is back: at once
+  const back = plan([{ id: 1, entity_id: 'o:1', user_id: 'u1', at: '2026-12-02T06:00:00.000Z', hide_at: '2026-12-02T09:00:00.000Z' }]);
+  assert.deepEqual([back.inserts.length, back.retire], [1, []]);
+  // a rule that hides by time («مدة محددة»): hidden is not «left the state» — the gap decides
+  const fixed = { ...rule, show: 'fixed', hours: 12 };
+  assert.equal(plan([{ id: 1, entity_id: 'o:1', user_id: 'u1', at: '2026-12-01T20:00:00.000Z', hide_at: '2026-12-02T08:00:00.000Z' }], fixed).inserts.length, 0);
+  assert.equal(plan([{ id: 1, entity_id: 'o:1', user_id: 'u1', at: '2026-12-01T08:00:00.000Z', hide_at: '2026-12-01T20:00:00.000Z' }], fixed).inserts.length, 1);
+  // «غير متكرر»: while it shows, never again; the last of several rows is the one that counts
+  assert.equal(plan(shown('2026-11-01T00:00:00.000Z'), { ...rule, repeat: 'once' }).inserts.length, 0);
+  assert.equal(plan([{ id: 1, entity_id: 'o:1', user_id: 'u1', at: '2026-11-20T00:00:00.000Z', hide_at: '2026-11-21T00:00:00.000Z' }, { id: 2, entity_id: 'o:1', user_id: 'u1', at: '2026-12-02T08:00:00.000Z', hide_at: null }]).inserts.length, 0);
+  // not instant: every run renews, as it always did
+  assert.equal(plan(shown('2026-12-02T06:00:00.000Z'), { ...rule, instant: false }).inserts.length, 1);
+  // an event never twice, instant or not
+  const ev = { ...rule, type: 'update', state: 'new' };
+  assert.equal(E.writePlan({ rule: ev, ents, existing: shown('2026-11-01T00:00:00.000Z'), members, roles, now, clock }).inserts.length, 0);
+});
+
+test('the quiet hours: the hours to the minute across midnight, the rest days whole, none when the two ends are the same', () => {
+  const q = { days: 'الجمعة', hours: 'من 11:00 م إلى 9:00 ص' };
+  assert.deepEqual(J(E.quietSpan(q)), { days: [5], from: 23 * 60, to: 9 * 60 });
+  const on = (quiet, day, time) => E.quietNow(quiet, { day, time });
+  assert.equal(on(q, '2026-12-01', '22:59'), false); assert.equal(on(q, '2026-12-01', '23:00'), true); assert.equal(on(q, '2026-12-02', '08:59'), true); assert.equal(on(q, '2026-12-02', '09:00'), false);
+  assert.equal(on(q, '2026-12-04', '14:00'), true, 'Friday whole'); assert.equal(on(q, '2026-12-05', '14:00'), false);
+  assert.equal(on({ days: 'الجمعة والسبت', hours: q.hours }, '2026-12-05', '14:00'), true); assert.equal(on({ days: 'لا يوجد', hours: q.hours }, '2026-12-04', '14:00'), false);
+  const m = { days: 'لا يوجد', hours: 'من 11:30 م إلى 8:15 ص' };
+  assert.equal(on(m, '2026-12-01', '23:29'), false); assert.equal(on(m, '2026-12-01', '23:30'), true); assert.equal(on(m, '2026-12-02', '08:14'), true); assert.equal(on(m, '2026-12-02', '08:15'), false);
+  assert.equal(on({ days: 'لا يوجد', hours: 'من 1:00 م إلى 3:00 م' }, '2026-12-01', '14:00'), true); assert.equal(on({ days: 'لا يوجد', hours: 'من 12:00 ص إلى 12:00 ص' }, '2026-12-01', '00:00'), false);
+  assert.deepEqual(J(E.quietSpan(null)), { days: [5], from: 23 * 60, to: 9 * 60 }, 'no setting: the default');
+});
+
+// ---- Safwat 1 Dec (dec1-requests 4.2 / 4.3): what is a report only — never an alert
+test('a report-only entry («العملاء», «الحسابات › مبيعات») shows in the reports and is out of the alerts\' forms; ruleError refuses it', () => {
+  const customers = C.ELEMENTS.find((e) => e.id === 'customers');
+  assert.deepEqual([customers.label, customers.perm, customers.report], ['العملاء', 'cs.view', true]);
+  assert.deepEqual(customers.types.map((t) => [t.id, t.label, t.states.map((s) => s.id)]), [['list', 'قايمة العملاء', ['all']]]);
+  const sales = C.ELEMENTS.find((e) => e.id === 'accounts').types.find((t) => t.id === 'sales');
+  assert.equal(sales.label, 'مبيعات'); assert.equal(sales.report, true);
+  assert.deepEqual(sales.states.map((s) => [s.id, s.label]), [['completed', 'مكتمل'], ['refunded', 'مرتجع'], ['cancelled', 'ملغي'], ['failed', 'فشل'], ['on_hold', 'معلق'], ['in_progress', 'تحت التنفيذ'], ['placed', 'أوردرات الفترة']]);
+  assert.equal(C.reportOnly('customers'), true); assert.equal(C.reportOnly('accounts', 'sales'), true); assert.equal(C.reportOnly('accounts'), false); assert.equal(C.reportOnly('orders', 'status'), false);
+  assert.equal(C.alertElements().some((e) => e.id === 'customers'), false); assert.equal(C.alertElements().some((e) => e.id === 'accounts'), true);
+  assert.equal(C.alertTypes('accounts').some((t) => t.id === 'sales'), false); assert.equal(C.alertTypes('accounts').length, C.ELEMENTS.find((e) => e.id === 'accounts').types.length - 1);
+  assert.deepEqual(C.alertTypes('customers'), []);
+  const base = { name: 'تنبيه', section: 's1', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], channels: ['bell'] };
+  assert.match(String(C.ruleError(Object.assign({}, base, { element: 'customers', type: 'list', state: 'all' }))), /للتقارير بس/);
+  assert.match(String(C.ruleError(Object.assign({}, base, { element: 'accounts', type: 'sales', state: 'completed' }))), /للتقارير بس/);
+});

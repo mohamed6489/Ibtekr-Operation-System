@@ -1803,6 +1803,60 @@ tr.dragging{background:var(--color-bg-tint)}
 .fm-menu .fm-range{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2,8px);padding:8px 12px}
 .fm-menu .fm-rf{display:flex;flex-direction:column;gap:4px}
 .fm-menu .fm-rf .input{width:100%;min-height:36px}
+/* Safwat 1 Dec [#7] (dec1-requests 4.2): a number typed in a filter — «عدد الأوردرات» from–to, «إجمالي الشراء» its choices or any number */
+.fm-menu .fm-span .fm-help,.fm-menu .fm-min .fm-help{grid-column:1/-1;margin:0}
+.fm-menu .fm-min{display:flex;flex-direction:column;gap:8px;padding:8px 12px}
+.fm-menu .fm-min .fm-list{padding:0}
+.fm-menu .fm-minf{flex-direction:row;align-items:center;gap:8px}
+.fm-menu .fm-minf .input{flex:1;min-width:0}
+/* Safwat 1 Dec (dec1-requests المرحلة 4): the saved reports — the form, the picker, a report's row in «تخصيص التقارير», the line chart */
+.rep-form{display:flex;flex-direction:column;gap:14px}
+.rep-form .rep-mode{display:flex}
+.rep-form .rep-how{align-items:start}
+.rep-form .rep-period-note{margin:0}
+.rep-form .rep-send{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base)}
+.rep-form .rep-days{margin:0;gap:6px;flex-wrap:wrap}
+.rep-form .rq-cust{padding-top:8px;border-top:1px dashed var(--color-border-subtle)}
+.rep-extras{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 4px}
+.dash-cust .dc-row .rep-row-acts{flex:none;order:8;display:inline-flex;gap:4px;align-items:center}
+.rep-pick{display:flex;flex-direction:column;gap:10px}
+.rep-pick-q{display:flex;align-items:center;gap:8px}
+.rep-pick-q input{flex:1;min-width:0;border:0;background:transparent;font:inherit}
+.rep-pick-list{display:flex;flex-direction:column;max-height:46vh;overflow:auto;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md)}
+.rep-pick-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;border:0;border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-base);font:inherit;text-align:start;cursor:pointer;color:var(--color-text-primary)}
+.rep-pick-row:last-child{border-bottom:0}
+.rep-pick-row:hover{background:var(--color-bg-hover)}
+.rep-pick-row .dc-l{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rep-chart{display:flex;flex-direction:column;gap:4px}
+.rep-line{width:100%;height:170px;display:block}
+.rep-line .rep-axis{stroke:var(--color-border-default);stroke-width:1}
+.rep-line .rep-grid{stroke:var(--color-border-subtle);stroke-width:1;stroke-dasharray:4 4}
+.rep-line .rep-path{fill:none;stroke:var(--color-brand-default);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.rep-line .rep-area{fill:var(--color-brand-default);opacity:.08}
+.rep-line .rep-dot{fill:var(--color-brand-default)}
+.rep-line .rep-dot.top{fill:var(--color-text-gold,#b8892f)}
+.rep-x{display:flex;justify-content:space-between;direction:ltr}
+.rep-cap{margin:0}
+.dash-reports{display:flex;flex-direction:column;gap:24px;min-width:0}
+/* «التقارير المحفوظة» (الإعدادات › التنبيهات — Safwat 1 Dec, dec1-requests 4.1): a row per saved report */
+.rep-set{display:flex;flex-direction:column;gap:8px}
+.rep-set-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--color-border-default);border-radius:var(--radius-md,10px);background:var(--color-bg-surface)}
+.rep-set-ic{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--color-brand-subtle-bg);color:var(--color-brand-default)}
+.rep-set-ic.smart{background:var(--color-brand-default);color:var(--color-text-gold,#e8d5b3)}
+.rep-set-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rep-set-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rep-set-acts{flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:767px){.rep-set-row{flex-wrap:wrap}.rep-set-acts{flex:1 1 100%;justify-content:flex-start}}
+.dash-reports:empty{display:none}
+@media (max-width:767px){.rep-extras .btn{flex:1 1 auto}.dash-cust .dc-row{flex-wrap:wrap}.dash-cust .dc-row .rep-row-acts{order:10;flex-basis:100%;justify-content:flex-start}}
+/* the same filters as a form's controls (a report's customers, a segment's conditions) */
+.cf-fields{display:flex;flex-direction:column;gap:12px}
+.cf-two{display:flex;align-items:center;gap:8px}
+.cf-two .input{flex:1;min-width:0;min-height:36px}
+.cf-quick{margin:0;gap:6px;flex-wrap:wrap}
+.cf-total{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.cf-total .cf-any{flex:0 1 260px}
+@media (max-width:599px){.cf-total .cf-any{flex:1 1 100%}}
 /* the tab's search = the kit's .input (36px) with the search icon */
 .fm-menu .fm-q{width:auto;margin:10px 12px 6px;color:var(--color-text-secondary)}
 .fm-menu .fm-list{max-height:260px;overflow:auto;padding:0 4px}
@@ -2216,19 +2270,8 @@ img.ib-worm.ib-ldr-img.spin{animation:ib-ldr-spin var(--ldr-speed,1.7s) linear i
   .dp.range .pcmp-fields .input{width:100%;height:44px}
 }
 
-/* «تخصيص اللوحة» بتاع كروت التقارير (comments decision 16, the owner 15 Nov — «خد التصميم بتاعها من الـ prototype»): the picker's own
-   rules as the prototype has them — they were never brought over, so the popup drew as bare buttons */
-.kpi-pick{display:flex;flex-direction:column;gap:16px}
-.kpi-pick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.kpi-opt{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base);text-align:start;font:inherit;color:inherit;cursor:pointer}
-.kpi-opt:hover{border-color:var(--color-brand-default)}.kpi-opt.on{border-color:var(--color-brand-default);background:var(--color-bg-tint)}
-.kpi-opt[disabled]{opacity:.45;cursor:not-allowed}
-.kpi-opt .mchk{width:18px;height:18px;flex:none;border:1px solid var(--color-border-default);border-radius:4px;display:inline-flex;align-items:center;justify-content:center}
-.kpi-opt.on .mchk{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-bg-base)}
-.kpi-opt-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.kpi-opt-v{flex:none;font-weight:700;color:var(--color-brand-default);max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kpi-ord{color:var(--color-text-secondary);font-weight:600}
-@media (max-width:599px){.kpi-pick-grid{grid-template-columns:1fr}.kpi-opt{min-height:60px}}
+/* the cards' squares picker (comments decision 16, 15 Nov — .kpi-pick / .kpi-opt) is gone: Safwat 1 Dec [#18] (dec1-requests 4.6) —
+   every cards picker is the one drag list of «تخصيص التقارير» (.dash-cust / .dc-row) */
 
 /* المخزن › سجل المخزون (comments decision 19): the product's page on the site, under its name */
 .inv-site{display:inline-flex;align-items:center;gap:4px;width:max-content;max-width:100%;font-size:12px;line-height:18px;font-weight:600;color:var(--color-brand-default);text-decoration:none}
@@ -2878,6 +2921,22 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .tch-menu{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .tch-grp small{display:block;margin-bottom:4px}
 .tch-chips{display:flex;flex-wrap:wrap;gap:6px}
+/* 1 Dec phase 5 — the teacher's settings suggestions as the settings page splits them (its tabs, its cards), the place button, the mark */
+.tch-set{display:flex;flex-direction:column;gap:10px;margin-top:4px;padding-top:10px;border-top:1px dashed #e8d5b3}
+.tch-set-grp{display:flex;flex-direction:column;gap:6px}
+.tch-set-grp>small{display:block;font-weight:700;color:var(--color-brand-default)}
+.tch-set-sec{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 10px;align-items:start}
+.tch-set-name{font-size:12.5px;font-weight:600;color:var(--color-text-secondary,#5c5c5c);padding-top:6px;overflow-wrap:anywhere}
+.tch-set-rest{margin:0}
+/* a long suggestion wraps inside its own pill (a phone) instead of spilling out of it */
+.tch-menu .tch-chip{height:auto;min-height:36px;max-width:100%;white-space:normal;text-align:start;line-height:1.5;padding-block:6px}
+.tch-need{border-style:dashed}
+.tch-need-p{margin:6px 0 0;font-size:13px;line-height:1.7}
+.tch-spot{position:fixed;z-index:2147482000;pointer-events:none;border-radius:10px;outline:2.5px solid var(--color-text-gold);outline-offset:2px;box-shadow:0 0 0 6px rgba(201,162,77,.22);transition:left .15s,top .15s,width .15s,height .15s}
+.tch-spot::after{content:"";position:absolute;inset:-8px;border-radius:15px;border:2px solid var(--color-text-gold);animation:ibt-pulse 1.6s ease-out infinite}
+.tch-spot-tag{position:absolute;top:-26px;inset-inline-start:0;background:var(--color-brand-default);color:var(--color-text-gold);font-size:12px;font-weight:700;line-height:1;padding:5px 9px;border-radius:999px;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.tch-spot{transition:none}.tch-spot::after{animation:none}}
+@media (max-width:640px){.tch-set-sec{grid-template-columns:1fr}.tch-set-name{padding-top:0}}
 /* the last screen: a small card in a corner — the popup is the member's to fill */
 .ibt-tip.ibt-mini{width:300px}
 .ibt-mini .ibt-body{font-size:12.5px;line-height:1.7;padding:8px 12px 2px;font-weight:600}
@@ -2922,3 +2981,20 @@ select.ap-sel{min-height:32px}
 .so-pick .pop-anchor{min-width:220px}
 .so-cpn[data-code]::after{content:" · " attr(data-code);color:var(--color-text-secondary);font-size:12px;font-weight:400}
 .so-gone::after{content:" · ممسوح";color:var(--color-text-secondary);font-size:12px;font-weight:400}
+/* the send time — «لحظي» / «في ميعاد» (IBSendTime, app/js/pages/send-time.js — Safwat 1 Dec [#13, #14]): two choices side by side, and
+   under «في ميعاد» the hour and the minute typed (left to right, as a clock reads) with ص / م beside them */
+.st-field{gap:6px}
+.st-seg{display:inline-flex;align-self:flex-start;max-width:100%;padding:4px;gap:6px;border:1px solid var(--color-border-default);border-radius:var(--radius-sm);background:var(--color-bg-base)}
+.st-opt{min-height:28px;padding:0 14px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:14px;line-height:20px;color:var(--color-text-primary);cursor:pointer;white-space:nowrap}
+.st-opt:hover{background:var(--color-bg-hover)}
+.st-opt.on{background:var(--color-brand-default);color:var(--color-bg-base);font-weight:600}
+.st-opt:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:1px}
+.st-time{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.input.st-hm{width:auto;flex:none;gap:4px;padding:0 10px}
+.input.st-hm input{flex:none;width:30px;direction:ltr;font-variant-numeric:tabular-nums}
+/* (the kit's rule for every text input — line 554 — is four :not() strong: these two say theirs as strongly) */
+.input.st-hm input[data-st=h]:not([type=checkbox]):not([type=radio]):not([type=range]){text-align:right;unicode-bidi:normal}
+.input.st-hm input[data-st=m]:not([type=checkbox]):not([type=radio]):not([type=range]){text-align:left;unicode-bidi:normal}
+.st-colon{font-weight:600;color:var(--color-text-secondary)}
+.st-note{font-style:normal}
+.st-compact{gap:2px}.st-compact .st-time{flex-wrap:nowrap}

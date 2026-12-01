@@ -105,3 +105,14 @@ test('a team request kind\'s report is named by the kind; the first drawing\'s i
   assert.equal(S.keyOf({ kind: 'report', parts: [{ element: 'orders', type: 'delay', states: ['late'] }], period: { preset: 'max' } }), 'rp:orders.delay.late');
 });
 
+
+// Safwat 1 Dec (0195 — dec1-requests 4.1): the member's saved reports sit in the menu too
+test('savedList: the five newest saved reports that show for the member (his own and the shared ones) — none before they are read', () => {
+  const mk = (id, at, more) => Object.assign({ id, name: 'تقرير ' + id, createdAt: at, mine: true }, more || {});
+  const all = [mk('a', '2026-12-01T08:00:00Z'), mk('b', '2026-12-01T10:00:00Z'), mk('c', '2026-11-30T08:00:00Z'), mk('d', '2026-12-01T09:00:00Z'), mk('e', '2026-11-29T08:00:00Z'), mk('f', '2026-11-28T08:00:00Z')];
+  globalThis.IBReportDefs = { ensure: () => true, mine: () => all };
+  assert.deepEqual(S.savedList().map((d) => d.id), ['b', 'd', 'a', 'c', 'e']);
+  globalThis.IBReportDefs = { ensure: () => false, mine: () => all }; assert.deepEqual(S.savedList(), [], 'still loading');
+  globalThis.IBReportDefs = { ensure: () => { throw new Error('x'); }, mine: () => all }; assert.deepEqual(S.savedList(), []);
+  delete globalThis.IBReportDefs; assert.deepEqual(S.savedList(), []);
+});

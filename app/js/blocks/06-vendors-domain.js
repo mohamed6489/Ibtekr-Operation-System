@@ -189,7 +189,7 @@
     r.verdict = !c.total ? 'لسه مفيش أوردرات' : (r.cancelPct > 20 || r.onTimePct < 70) ? 'محتاج متابعة' : (late > 0 || r.cancelPct > 10 || r.onTimePct < 90) ? 'جيد' : 'ممتاز';
     return r;
   }
-  const ORDER_KINDS = Object.freeze({ all: 'كل الأوردرات', completed: 'الأوردرات المكتملة', inProgress: 'الأوردرات قيد التنفيذ', cancelled: 'الأوردرات الملغية', refunded: 'الأوردرات المرتجعة', failed: 'الأوردرات اللي فشلت', risk: 'قابل للتأخير', late: 'متأخر', onTime: 'غير متأخر' });
+  const ORDER_KINDS = Object.freeze({ all: 'كل الأوردرات', completed: 'الأوردرات المكتملة', inProgress: 'الأوردرات تحت التنفيذ', cancelled: 'الأوردرات الملغية', refunded: 'الأوردرات المرتجعة', failed: 'الأوردرات اللي فشلت', risk: 'قابل للتأخير', late: 'متأخر', onTime: 'غير متأخر' });
   const isOpen = (o) => !isDone(o) && !isOut(o);
   const KIND_FN = { all: () => true, completed: isDone, inProgress: isOpen, cancelled: isCancel, refunded: isRefund, failed: isFail, risk: (o) => isOpen(o) && o.delivery === 'risk', late: (o) => isOpen(o) && o.delivery === 'late', onTime: (o) => isOpen(o) && o.delivery === 'ok' };
   function ordersByKind(orders, kind) { const f = KIND_FN[kind]; if (!f) throw new Error('unknown order kind: ' + kind); return orders.filter(f); }

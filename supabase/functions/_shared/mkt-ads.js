@@ -39,6 +39,10 @@ export const path = {
   ads: (a) => GRAPH + '/act_' + a + '/ads?fields=' + enc('id,name,campaign_id,effective_status,creative{thumbnail_url}') + '&limit=100',
   insights: (a, level, since, until) => GRAPH + '/act_' + a + '/insights?level=' + level + '&time_increment=1&time_range=' + enc(JSON.stringify({ since, until }))
     + '&fields=' + enc(INSIGHT_FIELDS[level]) + '&limit=100',
+  // the account's own spend a day (no `level`: every campaign of the account, the archived and the deleted ones too — Meta leaves
+  // those out of a `level=campaign` list) — what a read of an old range is checked against (Safwat 1 Dec: «قارنها بميتا و طابقها بيها»)
+  accountSpend: (a, since, until) => GRAPH + '/act_' + a + '/insights?time_increment=1&time_range=' + enc(JSON.stringify({ since, until }))
+    + '&fields=' + enc('spend,date_start') + '&limit=100',
 };
 // Meta's «Please reduce the amount of data you're asking for» (graph_1) on a page: the same request with half its `limit` (down to
 // 10) — null when it cannot get smaller (the error then stands). The list's next pages keep the smaller limit (Meta's own links do).
@@ -58,6 +62,39 @@ export function windowOf(nowMs, days) {
   const n = Math.max(1, Math.min(MAX_DAYS, Math.round(Number(days) || SYNC_DAYS)));
   const until = cairoParts(nowMs).day; const since = cairoParts(nowMs - (n - 1) * 86400_000).day;
   return { since, until, days: n };
+}
+// an hourly run's days after the runs before it failed: the usual three + every whole day since the last success, so the days no run
+// read are read now (the live gap of 19–21 Nov: the runs failed five days, the next one read its last three only), at most MAX_DAYS
+export function healDays(syncedAt, nowMs) {
+  const t = typeof syncedAt === 'string' ? Date.parse(syncedAt) : NaN;
+  const gap = Number.isFinite(t) && nowMs > t ? Math.floor((nowMs - t) / 86400_000) : 0;
+  return Math.min(MAX_DAYS, SYNC_DAYS + gap);
+}
+export const RANGE_DAYS = 92; // an asked range a call (a first run reads 90 days in one go)
+export const KEEP_MONTHS = 37; // Meta keeps the insights 37 months
+// an asked range of days (an old gap, the months before the first run): { since, until, days } — or { error: the field } when it is
+// not two days in order, ends after today (Cairo's), is longer than RANGE_DAYS or starts before what Meta keeps
+export function rangeOf(since, until, nowMs) {
+  const a = dayOf(since); const b = dayOf(until);
+  const ok = (s) => !!s && !Number.isNaN(Date.parse(s + 'T00:00:00Z')) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
+  if (!ok(a)) return { error: 'since' };
+  if (!ok(b) || b < a || b > cairoParts(nowMs).day) return { error: 'until' };
+  const days = Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400_000) + 1;
+  if (days > RANGE_DAYS) return { error: 'range' };
+  const first = new Date(nowMs); first.setUTCMonth(first.getUTCMonth() - KEEP_MONTHS);
+  if (a < first.toISOString().slice(0, 10)) return { error: 'since' };
+  return { since: a, until: b, days };
+}
+// spend by month: rows of { day | date_start, spend } → { 'YYYY-MM': the total, two decimals } (a row that is not one is left out)
+export function spendByMonth(rows) {
+  const out = {};
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!isObj(r)) continue;
+    const d = dayOf(r.day) ?? dayOf(r.date_start); const v = num(r.spend); if (!d || v == null) continue;
+    out[d.slice(0, 7)] = (out[d.slice(0, 7)] ?? 0) + v;
+  }
+  for (const k of Object.keys(out)) out[k] = Math.round(out[k] * 100) / 100;
+  return out;
 }
 // a window cut into pieces of at most CHUNK_DAYS days, the oldest first: [{ since, until }]
 export function windowChunks(since, until, days) {

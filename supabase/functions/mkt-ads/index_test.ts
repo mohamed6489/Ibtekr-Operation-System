@@ -126,6 +126,77 @@ Deno.test('a failure: our code on the account row, the last success and the numb
   assertEquals((await cron(t.deps)).body.error, 'timeout');
 });
 
+// 1 Dec (live): the runs failed from 19 Nov 19:23 to 24 Nov 23:23, and the run that worked again read its last three days only — 20 and
+// 21 Nov were never read and the 19th stayed as it was at 19:23 (5,600 EGP short of Meta's November)
+Deno.test('after runs that failed, the next one reads every day since the last success; an hour after a success it is three days', async () => {
+  const kept = { platform: 'meta', level: 'campaign', object_id: C1, campaign_id: C1, day: '2026-10-19', spend: 100, impressions: 1, clicks: 0, purchases: 0, purchase_value: 0 };
+  const acct = (at: string) => ({ platform: 'meta', kind: 'account', id: '1122334455', name: 'Ibtekr Club', status: 'ACTIVE', thumb: null, meta: { currency: 'EGP', synced_at: at, checked_at: NOW, error: 'graph_1' } });
+  const late = setup({ objects: [acct('2026-10-20T10:00:00.000Z')], stats: [kept] }); // the last success 5 days and 2 hours ago
+  const r = await cron(late.deps);
+  assertEquals([r.res.status, r.body.days, r.body.since, r.body.until], [200, 8, '2026-10-18', '2026-10-25']);
+  assertEquals(late.db.rows('mkt_ad_objects').find((o: any) => o.kind === 'account').meta.synced_at, NOW);
+  const fresh = setup({ objects: [acct('2026-10-25T11:00:00.000Z')], stats: [kept] });
+  assertEquals((await cron(fresh.deps)).body.days, 3);
+  const none = setup({ objects: [{ ...acct(''), meta: { currency: 'EGP' } }], stats: [kept] }); // a row from before the mark existed
+  assertEquals((await cron(none.deps)).body.days, 3);
+});
+
+// 1 Dec (Safwat: «مصاريف الاعلانات برضه قارنها بميتا و طابقها بيها»): an old range is read on request — the days no run read, the months
+// before the first run — and its answer says Meta's own total of the account next to the campaigns' rows
+const RANGE_ROUTES: Record<string, Route> = { ...OK_ROUTES,
+  'GET act_1122334455/insights': (c) => c.query.level
+    ? { body: { data: [insight(c.query.level, '2026-09-03')] } }
+    : { body: { data: [{ spend: '1000.25', date_start: '2026-09-03', date_stop: '2026-09-03' }, { spend: '500', date_start: '2026-09-04', date_stop: '2026-09-04' }, { spend: '70', date_start: '2026-08-31', date_stop: '2026-08-31' }] } } };
+const ranged = async (deps: any, body: Record<string, unknown>, secret = 'sync-secret-ok') => { const res = await handler(req({ action: 'sync', ...body }, { 'x-sync-secret': secret }), deps); return { res, body: await res.json() }; };
+Deno.test('an asked range: those days only, the numbers written, the account\'s row and the suggestions left; the spend by month twice', async () => {
+  const prev = { platform: 'meta', kind: 'account', id: '1122334455', name: 'Ibtekr Club', status: 'ACTIVE', thumb: null, meta: { currency: 'EGP', synced_at: '2026-10-25T11:00:00.000Z', checked_at: '2026-10-25T11:00:00.000Z', error: null } };
+  const { deps, db, calls } = setup({ routes: RANGE_ROUTES, objects: [prev] });
+  const r = await ranged(deps, { since: '2026-08-31', until: '2026-09-30' });
+  assertEquals([r.res.status, r.body.days, r.body.since, r.body.until, r.body.stats, r.body.suggestions], [200, 31, '2026-08-31', '2026-09-30', 2, 0]);
+  const ins = calls.filter((c) => c.path === 'act_1122334455/insights');
+  const levels = ins.filter((c) => c.query.level);
+  assertEquals(levels.length, 5 * 2); // 31 days = five weeks, each level
+  assertEquals([JSON.parse(levels[0].query.time_range), JSON.parse(levels[levels.length - 1].query.time_range)], [{ since: '2026-08-31', until: '2026-09-06' }, { since: '2026-09-28', until: '2026-09-30' }]);
+  // Meta's own total of the account: no level, the spend and the day only, a month at a time
+  const own = ins.filter((c) => !c.query.level);
+  assertEquals(own.map((c) => [c.query.fields, c.query.time_increment, JSON.parse(c.query.time_range)]), [['spend,date_start', '1', { since: '2026-08-31', until: '2026-09-30' }]]);
+  assertEquals(r.body.platforms.meta.spend, { campaigns: { '2026-09': 400.5 }, account: { '2026-08': 70, '2026-09': 1500.25 } });
+  assertEquals(db.rows('mkt_ad_stats').map((x: any) => [x.level, x.day, x.spend]).sort(), [['ad', '2026-09-03', 400.5], ['campaign', '2026-09-03', 400.5]]);
+  // the account's row is the hourly run's: its last success as it was; no picture kept, no suggestion made
+  assertEquals(db.rows('mkt_ad_objects').find((o: any) => o.kind === 'account').meta.synced_at, '2026-10-25T11:00:00.000Z');
+  assertEquals(db.rows('mkt_ad_objects').filter((o: any) => o.kind === 'ad').length, 1);
+  const logged = db.rows('activity_log').filter((x: any) => x.action === 'mkt.ads.sync');
+  assertEquals(logged.map((x: any) => [x.actor, x.entity_id, x.new_value]), [[null, 'range', '2026-08-31→2026-09-30 · 1 · 1 · 2']]);
+  assert(calls.every((c) => c.auth === 'Bearer ' + TOKEN && c.method === 'GET'));
+  // Meta refusing its own total leaves the range's numbers and says none
+  const half = setup({ routes: { ...RANGE_ROUTES, 'GET act_1122334455/insights': (c) => c.query.level ? { body: { data: [insight(c.query.level, '2026-09-03')] } } : { status: 400, body: { error: { code: 100, message: 'no' } } } } });
+  const h = await ranged(half.deps, { since: '2026-09-01', until: '2026-09-07' });
+  assertEquals([h.res.status, h.body.platforms.meta.spend], [200, { campaigns: { '2026-09': 400.5 }, account: null }]);
+});
+
+Deno.test('an asked range: two days in order, today at the latest, 92 days at most; the secret or the admin only; a failure touches no row', async () => {
+  const { deps, calls } = setup({ routes: RANGE_ROUTES });
+  const bad = async (b: Record<string, unknown>) => { const r = await ranged(deps, b); return [r.res.status, r.body.field]; };
+  assertEquals(await bad({ since: '2026-09-10', until: '2026-09-01' }), [400, 'until']);
+  assertEquals(await bad({ since: '2026-10-20', until: '2026-10-26' }), [400, 'until']); // after today (25 Oct)
+  assertEquals(await bad({ since: '2026-06-01', until: '2026-09-01' }), [400, 'range']); // 93 days
+  assertEquals(await bad({ since: '2026-02-30', until: '2026-03-05' }), [400, 'since']);
+  assertEquals(await bad({ since: '1 Sep', until: '2026-09-05' }), [400, 'since']);
+  assertEquals(await bad({ until: '2026-09-05' }), [400, 'since']);
+  assertEquals(await bad({ since: '2023-08-01', until: '2023-08-31' }), [400, 'since']); // older than Meta keeps (37 months)
+  assertEquals(calls.length, 0);
+  assertEquals((await ranged(deps, { since: '2026-09-01', until: '2026-09-07' }, 'nope')).res.status, 401);
+  // the admin's sync takes a range too — never with `days`; a member is refused
+  const a = await call(deps, { action: 'sync', since: '2026-07-26', until: '2026-10-25' });
+  assertEquals([a.res.status, a.body.days, a.body.platforms.meta.spend.account['2026-09']], [200, 92, 1500.25 * 3]);
+  assertEquals((await call(deps, { action: 'sync', since: '2026-09-01', until: '2026-09-07', days: 7 })).body.field, 'days');
+  assertEquals((await call(deps, { action: 'sync', since: '2026-09-01', until: '2026-09-07' }, 'jwt-view')).res.status, 401);
+  // Meta refusing the range: 502 with its code, and the account's row is not written
+  const down = setup({ routes: { ...RANGE_ROUTES, 'GET act_1122334455/campaigns': { status: 400, body: { error: { code: 190, message: 'expired' } } } } });
+  const d = await ranged(down.deps, { since: '2026-09-01', until: '2026-09-07' });
+  assertEquals([d.res.status, d.body.error, down.db.rows('mkt_ad_objects').length, down.db.rows('mkt_ad_stats').length], [502, 'token', 0, 0]);
+});
+
 Deno.test('status: marketing.view; the account, the last success and error — never the token; none → 401', async () => {
   const { deps } = setup();
   await cron(deps);

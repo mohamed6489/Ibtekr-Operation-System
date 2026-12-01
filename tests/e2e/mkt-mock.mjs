@@ -1066,10 +1066,12 @@ function mktVideo(c, b, campaign) {
   const vm = (camp.state.w && camp.state.w.media && camp.state.w.media.video) || {};
   const tool = VT.tool(vm.tool) ? vm.tool : (T.legacy || 'magnific'); const model = VT.has(tool, piece.model) ? piece.model : VT.tool(tool).models[0].id;
   const scenes0 = Array.isArray(piece.scenes) ? piece.scenes : [];
-  const linkOf = { magnific: 'magnific', space: 'magnific', higgsfield: 'higgsfield', veo: 'gemini' };
+  const linkOf = { magnific: 'magnific', space: 'magnific', higgsfield: 'higgsfield', veo: 'gemini', fal: 'fal' };
+  const direct = tool === 'higgsfield' || tool === 'veo' || tool === 'fal'; // their clips need no bridge (the assembly still does)
+  const audio = vm.voice === 'native' && VT.audio(tool, model); // the model's own sound — fal.ai prices a silent clip lower
   const creditsOf = (idx) => { const secs = idx.map((k) => VT.clipSeconds(tool, model, Number((scenes0[k] || {}).d) || 5));
     if (tool === 'higgsfield') return { secs, amount: secs.length * H.hfCredit };
-    const e = VT.estimate(tool, model, secs); return { secs, amount: e.amount }; };
+    const e = VT.estimate(tool, model, secs, { audio }); return { secs, amount: e.amount }; };
   if (action === 'quote') {
     if (!linked().includes(linkOf[tool])) return json(503, { error: 'not_configured', configured: false, provider: tool === 'veo' ? 'veo' : tool });
     if (!scenes0.length) return json(400, { error: 'bad_request', field: 'scenes' });
@@ -1077,13 +1079,13 @@ function mktVideo(c, b, campaign) {
     return json(200, { result: 'ok', tool, model, unit: t.unit, amount: q.amount, seconds: q.secs, ...(t.unit === 'credits' ? { cap: caps()[tool] ? caps()[tool].cap : null, used: caps()[tool] ? caps()[tool].used : 0 } : {}) });
   }
   if (action === 'clip' && tool === 'space') return json(400, { error: 'bad_request', field: 'tool', tool: 'space' });
-  if (action === 'clip' && (tool === 'higgsfield' || tool === 'veo') && !linked().includes(linkOf[tool])) return json(503, { error: 'not_configured', configured: false, provider: tool });
+  if (action === 'clip' && direct && !linked().includes(linkOf[tool])) return json(503, { error: 'not_configured', configured: false, provider: tool });
   if (action === 'clip' && (tool === 'higgsfield' || tool === 'magnific') && p.req.scene != null) { // a credits tool: reserved on its cap
     const need = creditsOf([p.req.scene]).amount || 0; const cp = caps()[tool];
     if (cp && cp.cap != null && cp.used + need > cp.cap) return json(402, { error: 'credit_cap', tool, cap: cp.cap, used: cp.used, need });
     if (cp) cp.used += need;
   }
-  if (!H.bridge && !(action === 'clip' && (tool === 'higgsfield' || tool === 'veo')) && !(action === 'voice' && b.via === 'eleven')) return json(503, { error: 'not_linked', status: 401 });
+  if (!H.bridge && !(action === 'clip' && direct) && !(action === 'voice' && b.via === 'eleven')) return json(503, { error: 'not_linked', status: 401 });
   const jobs = () => H.videoJobs.filter((j) => j.campaign_id === camp.id && j.piece === piece.id);
   const open = () => jobs().filter((j) => j.status === 'queued' || j.status === 'running');
   const add = (row) => { const j = { id: H.videoJobs.reduce((m, x) => Math.max(m, x.id), 0) + 1, campaign_id: camp.id, piece: piece.id, scene: null, creation_ref: null, status: 'running', url: null, path: null, bytes: null, duration: null, error: null, data: {}, created_by: u.id, created_at: now, updated_at: now, done_at: null, polls: 0, ...row }; H.videoJobs.push(j); H.writes.push({ table: 'mkt_video_jobs', op: 'insert', id: j.id, kind: j.kind, scene: j.scene }); return j; };
@@ -1096,7 +1098,7 @@ function mktVideo(c, b, campaign) {
     if (!chained && (p.req.scene == null || !scenes[p.req.scene])) return json(400, { error: 'bad_request', field: 'scene' });
     if (open().length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: open().length });
     const frame = chained ? scenes[0] : scenes[p.req.scene]; if (!campaignPathOk(camp.id, frame.img)) return json(400, { error: 'bad_request', field: 'image' });
-    return json(200, { result: 'ok', job: view(add({ kind: 'clip', scene: chained ? null : p.req.scene, creation_ref: ref('clip'), data: { model: piece.model || 'seedance-2.5', duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : 'separate', ...(tool === 'higgsfield' || tool === 'veo' ? { provider: tool } : {}) } })) });
+    return json(200, { result: 'ok', job: view(add({ kind: 'clip', scene: chained ? null : p.req.scene, creation_ref: ref('clip'), data: { model: piece.model || 'seedance-2.5', duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : 'separate', ...(direct ? { provider: tool } : {}), ...(tool === 'fal' ? { audio, usd: creditsOf([p.req.scene]).amount } : {}) } })) });
   }
   if (action === 'voice' || action === 'music') {
     if (open().length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: open().length });

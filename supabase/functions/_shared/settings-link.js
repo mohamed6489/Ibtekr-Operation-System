@@ -5,7 +5,7 @@
 // removes, an omitted one stays (the way 9.5.6 saves an ads link). probeOf names the one cheap read that proves a key works.
 
 export const SECRET_NAMES = Object.freeze(['woo', 'anthropic', 'openai', 'gemini', 'elevenlabs', 'higgsfield', 'magnific_api', 'resend',
-  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi']);
+  'airtable', 'sheets', 'paymob', 'bosta', 'n8n', 'github', 'figma', 'shopify', 'youtube', 'serpapi', 'fal']);
 export const DYNAMIC_NAME = /^(mcp|custom)_[a-z0-9][a-z0-9_]{0,39}$/;
 export const nameOk = (n) => SECRET_NAMES.includes(n) || DYNAMIC_NAME.test(String(n ?? ''));
 
@@ -35,6 +35,9 @@ export const SECRET_FIELDS = Object.freeze({
   // and SerpApi's private key (its free plan — Google Trends now, the competitors' ads and Google Lens next)
   youtube: { key: { ...KEY, re: /^AIza[0-9A-Za-z_-]{35}$/ } },
   serpapi: { key: { ...KEY, re: /^[A-Za-z0-9]{32,128}$/ } },
+  // fal.ai (video tools phase B — 2026-11-30-video-tools.md): its API key (fal.ai/dashboard/keys, the API preset) — the campaigns'
+  // video clips on its models; its shape is not pinned by fal's docs, so any key without spaces passes and its probe proves it
+  fal: { key: { ...KEY, re: /^[A-Za-z0-9:_.-]{20,300}$/ } },
   // an MCP server the system connects to (decision 4): the URL and an optional token; a custom tool (decision 13): the name,
   // how it connects and a key or URL
   mcp: { url: { kind: 'url' }, token: { ...KEY, optional: true, re: /^[^\s]{8,400}$/ }, name: { kind: 'text', optional: true, re: /^[^<>\u0000-\u001f]{1,60}$/ } },
@@ -146,6 +149,9 @@ export function probesOf(name, link, ctx) {
     case 'youtube': return [{ id: 'regions', method: 'GET', url: 'https://www.googleapis.com/youtube/v3/i18nRegions?part=snippet&hl=ar', headers: { 'x-goog-api-key': L.key }, ok: acct((b) => (Array.isArray(b?.items) ? 'YouTube Data API شغّال' : 'ok')) }];
     case 'serpapi': return [{ id: 'account', method: 'GET', url: 'https://serpapi.com/account.json?api_key=' + encodeURIComponent(L.key), headers: {},
       ok: acct((b) => [b?.plan_name, b?.plan_searches_left != null ? b.plan_searches_left + ' بحث فاضل الشهر ده' : ''].filter(Boolean).join(' · ')) }];
+    // fal.ai: its pricing read (Platform APIs — any key, no spend) for one of the clips' models: the key works and the price is there
+    case 'fal': return [{ id: 'pricing', method: 'GET', url: 'https://api.fal.ai/v1/models/pricing?endpoint_id=fal-ai/veo3.1/fast/image-to-video', headers: { Authorization: 'Key ' + L.key },
+      ok: acct((b) => { const p = Array.isArray(b?.prices) ? b.prices[0] : null; return p && typeof p.unit_price === 'number' ? 'Veo 3.1 Fast: $' + p.unit_price + ' / ' + String(p.unit ?? '') : 'fal.ai شغّال'; }) }];
     default: return null; // higgsfield / sheets / paymob / n8n / mcp_* / custom_*: saved untested
   }
 }
@@ -181,4 +187,5 @@ export const CARDS = Object.freeze([
   { id: 'figma', kind: 'ai', name: 'Figma', secret: 'figma', used: false },
   { id: 'shopify', kind: 'site', name: 'Shopify', secret: 'shopify', used: false },
   { id: 'youtube', kind: 'site', name: 'YouTube (التريندات)', secret: 'youtube', used: true }, // 0175 — the trends from free sources
-  { id: 'serpapi', kind: 'site', name: 'SerpApi (جوجل)', secret: 'serpapi', used: true }]);
+  { id: 'serpapi', kind: 'site', name: 'SerpApi (جوجل)', secret: 'serpapi', used: true },
+  { id: 'fal', kind: 'ai', name: 'fal.ai (فيديو)', secret: 'fal', used: true }]); // video tools phase B

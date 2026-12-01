@@ -126,6 +126,33 @@ test('video tools B: the fal.ai card — the key\'s how-to in its popup, saved t
   expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
 });
 
+// video tools phase D (2026-11-30-video-tools.md): Runway's card in «الذكاء الاصطناعي» — the portal its key comes from in its popup,
+// the key to Vault only (its tail on the card)
+test('video tools D: the Runway card — the key\'s portal in its popup, saved to Vault only (the tail on the card)', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await openSettings(page, 'integrations');
+  await page.getByRole('tab', { name: /الذكاء الاصطناعي/ }).click();
+  const rw = page.locator('[data-integ="runway"]');
+  await expect(rw).toContainText('Runway (فيديو)');
+  await expect(rw).toContainText('غير متصل');
+  await rw.locator('[data-integ-connect]').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('dev.runway.com');
+  const KEY = 'key_' + '0123456789abcdef'.repeat(4);
+  await dlg.locator('#key').fill('a key with spaces'); // not a key's shape — refused, nothing kept
+  await dlg.getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(page.locator('.toast.show')).toContainText('المفتاح مش بالشكل المتوقع');
+  expect(mock.st.vault.runway).toBeUndefined();
+  await expect(rw).toContainText('غير متصل');
+  await rw.locator('[data-integ-connect]').click();
+  await page.getByRole('dialog').locator('#key').fill(KEY);
+  await page.getByRole('dialog').getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(rw).toContainText('متصل');
+  await expect(rw).toContainText('••••' + KEY.slice(-4));
+  expect(JSON.parse(mock.st.vault.runway)).toEqual({ key: KEY });
+  expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
+});
+
 test('the links: the cards from the server; OpenAI connected with a key → Vault only (the tail on the card, the key names in the log); the site\'s keys tested then saved on confirm', async ({ page }) => {
   await signIn(page, ADMIN);
   await openSettings(page, 'integrations');

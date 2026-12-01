@@ -78,7 +78,7 @@
     ['paymob', 'site', /باي ?موب|paymob/], ['n8n', 'site', /(^|\s)n8n(\s|$)/], ['resend', 'site', /resend|ريسند|ري سيند/], ['youtube', 'site', /يوتيوب|youtube/], ['serpapi', 'site', /serp ?api|سيرب/],
     ['github', 'site', /github|جيت ?هب/], ['shopify', 'site', /شوبيفاي|shopify/],
     ['claude', 'ai', /كلود|claude|anthropic|انثروبيك/], ['openai', 'ai', /openai|اوبن ?اي ?اي|شات ?جي ?بي ?تي|chatgpt|(^|\s)gpt(\s|$)/], ['gemini', 'ai', /جيميني|جيمناي|جيمني|gemini/],
-    ['elevenlabs', 'ai', /eleven ?labs|اليفن ?لابز/], ['higgsfield', 'ai', /higgsfield|هيجز ?فيلد/], ['magnific', 'ai', /magnific|ماجنيفيك|ماجنفيك|ماجنيفك/], ['figma', 'ai', /figma|فيجما/], ['fal', 'ai', /fal ?\.? ?ai|(^|\s)fal(\s|$)|فال ?اي ?اي|فال دوت/]];
+    ['elevenlabs', 'ai', /eleven ?labs|اليفن ?لابز/], ['higgsfield', 'ai', /higgsfield|هيجز ?فيلد/], ['magnific', 'ai', /magnific|ماجنيفيك|ماجنفيك|ماجنيفك/], ['figma', 'ai', /figma|فيجما/], ['fal', 'ai', /fal ?\.? ?ai|(^|\s)fal(\s|$)|فال ?اي ?اي|فال دوت/], ['runway', 'ai', /runway|رن ?واي|رانواي/]];
   const integAll = (L) => (L && L.integrations ? L.integrations() : null);
   // an action shown in a mode: «ربط» the add ones, «فصل» the delete ones, «تعديل» everything but a delete
   const modeOk = (mode, a) => (mode === 'add' ? a.mode === 'add' : mode === 'delete' ? a.mode === 'delete' : a.mode !== 'delete');

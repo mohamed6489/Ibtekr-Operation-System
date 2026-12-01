@@ -323,6 +323,7 @@ npm run serve      # الواجهة على http://localhost:4173
 npm run demo       # «نسخة التعليقات»: نسخة للـ Artifact على الباك إند التجريبي → dist/demo (الملحوظة فوق)
 npm test           # اختبارات node:test
 npm run e2e        # Playwright على Supabase متقلّد (mock)؛ E2E_SUPABASE_LIVE=1 + E2E_* للمشروع الحقيقي
+                   # الساعة في الـ e2e المتقلّد متحرّكة بأسابيع كاملة لأيام 10–21 من الشهر (tests/e2e/clock.mjs — «هذا الشهر» أول الشهر يوم واحد)
 npm run db:test    # الـ migrations والـ RLS tests على Postgres محلي (DATABASE_URL)
 npm run lock       # بعد أي تعديل معتمد في الكتل
 npm run deno:check # type check لـ Edge Functions (Deno 2؛ في الـ sandbox السحابي: DENO_CERT=/root/.ccr/ca-bundle.crt)

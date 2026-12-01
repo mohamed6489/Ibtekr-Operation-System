@@ -67,6 +67,20 @@ test('the owner 11 Nov: «نظرة عامة» first — the counts, the kinds, a
   await expect(people).toHaveText(['سارة أحمد', 'محمد علي', 'منى حسن', 'صفوت كمال', 'هدى سمير']); // one open each on their role, then by what they solved
   await expect(page.locator('#tickets .tk-people .bar-row', { hasText: 'منى حسن' })).toContainText('1 مفتوح لدوره');
   await expect(page.locator('#tickets .tk-people')).not.toContainText('مشاهد تجريبي'); // a suspended member is not in the queue
+  // Safwat 1 Dec («الجدول ده ال ui بتاعه مش مظبوط»): the card is a card — its green head and its rows as wide as it (the drawer's row «في
+  // الطلب» has the same class name: its flex row had turned the card into one, the head sitting short at the side) — and in a narrow
+  // column (three cards a row under 1680px) the value's sentence is whole, the bar under the name and the value
+  const whoBox = () => page.locator('#tickets section.tk-people').evaluate((c) => { const w = (e) => Math.round(e.getBoundingClientRect().width); const row = c.querySelector('.bar-row'); const v = row.querySelector('.bar-row-val');
+    return { display: getComputedStyle(c).display, card: w(c), head: w(c.querySelector('.sec-h')), body: w(c.querySelector('.sec-b')), cut: v.scrollWidth - v.clientWidth, wrap: getComputedStyle(row).flexWrap, bar: w(row.querySelector('.bar')), row: w(row) }; });
+  const size = page.viewportSize();
+  for (const [width, wrap] of [[1920, 'nowrap'], [1366, 'wrap'], [1024, 'wrap']]) {
+    await page.setViewportSize({ width, height: 900 });
+    const b = await whoBox();
+    expect([width, b.display, b.cut, b.wrap]).toEqual([width, 'block', 0, wrap]);
+    expect(b.card - b.head).toBeLessThanOrEqual(2); expect(b.card - b.body).toBeLessThanOrEqual(2);
+    if (wrap === 'wrap') expect(b.bar).toBe(b.row); else expect(b.bar).toBeGreaterThan(100);
+  }
+  await page.setViewportSize(size);
   await page.locator('#tickets [role=tab]', { hasText: 'السجل' }).click();
   await expect(page.locator('#tickets tbody tr[data-id]')).toHaveCount(3); // the meeting of 23 Nov [#6]: no «مفتوحة» on by default
 });
@@ -447,6 +461,7 @@ test('0113 — a new request takes people (a group): «أعضاء في الطل�
   expect(w.members).toEqual([OPS_ID]);
   expect(mock.tickets.at(-1).members).toEqual([OPS_ID]);
   await expect(drawer(page).locator('[data-tk-member="' + OPS_ID + '"]')).toContainText('سارة أحمد');
+  await expect(drawer(page).locator('[data-tk-people]')).toHaveCSS('display', 'flex'); // the row «في الطلب» keeps its own layout (1 Dec)
   await expect(drawer(page)).toContainText('ضاف للطلب: سارة أحمد');
 });
 

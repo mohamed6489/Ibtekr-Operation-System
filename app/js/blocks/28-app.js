@@ -1398,7 +1398,7 @@
     // «المعلم الذكي» (2026-11-28-teacher.md decision 2 — Safwat 28 Nov: «لما اسالوا ازاي اضيف او احذف او اعدل يبتدي التوتريال اللايف»): a «إزاي…»
     // here = the live tutorial on the screen (IBTour) — the panel steps aside for it — and his card in the chat; one he doesn't know = the list
     const tt = window.IBTourSteps && window.IBTour && window.IBTeacher ? window.IBTourSteps.detect(t) : '';
-    if (tt) { ai.msgs.push({ role: 'ai', text: tt === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار وأنا أوريهالك على الشاشة خطوة بخطوة:' : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: tt }); sys(); aiDraw(); if (tt !== 'menu') aiTour(tt); return; }
+    if (tt) { const TC = window.IBTeacher; ai.msgs.push({ role: 'ai', text: tt === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار وأنا أوريهالك على الشاشة خطوة بخطوة:' : TC.lead ? TC.lead(tt) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: tt }); sys(); aiDraw(); if (tt !== 'menu') aiTour(tt); return; } // 1 Dec phase 5: lead() — «محتاج الأدمن» for a settings tour that is not the member's
     const ht = window.IBHowTo ? window.IBHowTo.detect(t) : '';
     if (ht) { ai.msgs.push({ role: 'ai', text: ht === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار من دول وأوريك الخطوات بصور من السيستم:' : window.IBHowTo.GUIDES[ht].title + ' — خطوة خطوة بصور من السيستم:', howto: ht }); sys(); aiDraw(); return; }
     // ask-popups decision 1 (2026-11-28-ask-popups.md — Safwat 28 Nov): a report asked = «املا التفاصيل من اللينك ده» and its popup (IBReportAsk),
@@ -1456,8 +1456,8 @@
       // where the answer came from: the system itself, or the outside model the member agreed to
       if (m.role === 'ai' && !m.welcome && !m.live && (m.sys || m.via)) kids.unshift(h('span', { class: 'ai-src' + (m.sys ? ' sys' : ''), 'data-ai-src': m.sys ? 'system' : 'brain' }, m.sys ? 'من السيستم' : ['الرد من ', h('bdi', null, m.via)]));
       if (m.tour && window.IBTeacher) { const TC = window.IBTeacher; // decision 2: his card (start it again, the written steps) or the list to pick from
-        kids.push(m.tour === 'menu' ? TC.menu((id) => { ai.msgs.push({ role: 'user', text: window.IBTourSteps.titleOf(id) }); ai.msgs.push({ role: 'ai', sys: true, text: 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: id }); aiDraw(); aiTour(id); })
-          : TC.card(m.tour, { start: (id) => aiTour(id) })); }
+        kids.push(m.tour === 'menu' ? TC.menu((id) => { ai.msgs.push({ role: 'user', text: window.IBTourSteps.titleOf(id) }); ai.msgs.push({ role: 'ai', sys: true, text: TC.lead ? TC.lead(id) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: id }); aiDraw(); aiTour(id); })
+          : TC.card(m.tour, { start: (id) => aiTour(id), open: (id) => { if (aiPanel && !aiPanel.hidden && window.matchMedia('(max-width: 767px)').matches) aiToggle(false); TC.openPlace(id); } })); } // phase 5: «افتح المكان في الإعدادات» (a phone's full-page panel steps aside)
       if (m.howto && window.IBHowTo) { const HT = window.IBHowTo;
         kids.push(m.howto === 'menu' ? HT.menu((gid) => { ai.msgs.push({ role: 'user', text: HT.GUIDES[gid].title }); ai.msgs.push({ role: 'ai', sys: true, text: HT.GUIDES[gid].title + ' — خطوة خطوة بصور من السيستم:', howto: gid }); aiDraw(); }) : HT.card(m.howto)); }
       if ((m.repAsk || m.rep) && window.IBReportAsk) { const RA = window.IBReportAsk;
@@ -1570,6 +1570,7 @@
   }
   // decision 2: the tour runs on the page — the panel steps aside while it runs (on a phone it covers the page) and is there again after
   function aiTour(id) {
+    if (window.IBTeacher && window.IBTeacher.may && !window.IBTeacher.may(id)) return; // phase 5: not the member's to do — his card says so, the panel stays
     const wasOpen = aiPanel && !aiPanel.hidden; if (wasOpen) aiToggle(false);
     window.IBTour.start(id, { onEnd: () => { if (wasOpen && aiPanel && aiPanel.hidden && !document.querySelector('.scrim')) aiToggle(true); } });
   }

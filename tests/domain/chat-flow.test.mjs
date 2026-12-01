@@ -125,6 +125,21 @@ test('one product\'s edit: the edits its product allows and the member may, then
   F.back(s, 'product'); assert.deepEqual(s.picked, [cushion]); // «غيّر»: the picked ones stay, to add or take off
   F.answer(s, 'product', { items: [{ id: 9002, name: 'Curtain', sku: 'Y' }] }); assert.equal(F.current(s).key, 'what'); // its edits asked again
 });
+// Safwat 30 Nov — «عايز يبقي فيه حاجة اقدر ارجع او اعدل عشان اعدل الايرور ده»: an edit the products page refuses for these products
+// (its editWhy, through the lists' productWhy) is refused at «التعديل» with the reason and how to fix it — nothing kept, «غيّر» above
+test('a refused edit stays in the card: «السعر» on two makers\' products says so (its hint, then its reason), the products changed — it goes on', () => {
+  const a = { id: 1, name: 'A', sku: 'A1', priced: true, live: true, maker: '10' }; const b = { id: 2, name: 'B', sku: 'B1', priced: true, live: true, maker: '20' };
+  const hint = (items) => F.FLOWS.productEdit.steps[1].options({ product: { items } }, {}).find((x) => x[0] === 'price')[2];
+  assert.equal(hint([a, b]), 'لمنتجات مبتكر واحد في المرة'); assert.equal(hint([a, Object.assign({}, b, { maker: '10' })]), 'سعر المبتكر أو تغيير على الكل');
+  const asked = []; const L = { productWhy: (w, items) => { asked.push([w, items.map((x) => x.id)]); return w === 'price' && new Set(items.map((x) => x.maker)).size > 1 ? 'حدد منتجات مبتكر واحد بس' : ''; } };
+  const s = F.create('productEdit', {}); F.answer(s, 'product', { items: [a, b] });
+  const e = F.answer(s, 'what', 'price', L);
+  assert.match(e, /^حدد منتجات مبتكر واحد بس — دوس «غيّر» جنب «المنتجات»/); assert.ok(!('what' in s.values)); assert.equal(F.current(s).key, 'what');
+  assert.deepEqual(asked, [['price', [1, 2]]]);
+  assert.equal(F.answer(s, 'what', 'brand', L), ''); assert.equal(s.values.what, 'brand'); // another edit goes on
+  F.back(s, 'product'); assert.deepEqual(s.picked.map((x) => x.id), [1, 2]); F.answer(s, 'product', { items: [a] });
+  assert.equal(F.answer(s, 'what', 'price', L), ''); assert.equal(s.values.what, 'price'); // one maker's products: the price
+});
 // Safwat 29 Nov — «ممكن اضيف اكتر من منتج … و يبقي فيه امكانية اني ارفع شيت»: several products = the bulk bar's edits (no «باقي البيانات» — one
 // product's page); a sheet goes straight to its review
 test('several products: the bulk edits (publish and draft for a mixed list, by products.bulk), no page; a sheet skips «التعديل» to its review', () => {

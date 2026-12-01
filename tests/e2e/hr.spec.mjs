@@ -29,6 +29,9 @@ const SEED = {
   hrPayroll: [{ month: MK, status: 'مسودة' }],
 };
 let mock = null; let pageErrors = [];
+// December adds the year-end leave payout to every line (0083: «تسوية آخر السنة» = pay); the payroll cases are about the month's sheet,
+// so they carry the year-end over — the same numbers whatever the month the suite runs in (they failed every December)
+const yearEndCarry = () => { const r = mock.settings.find((x) => x.section === 'hr'); if (r) r.data = { ...r.data, leaveYearEnd: 'carry' }; else mock.settings.push({ section: 'hr', data: { leaveYearEnd: 'carry' } }); };
 test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the writes it recorded)');
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -194,6 +197,7 @@ test('«متضيفهوش» from the overtime\'s popup: the refusal with its reas
 });
 
 test('the rebuild — «المرتبات»: the month\'s lines; ⋮ «تحويل المرتب» for one (early = its reason); «تحويل المرتبات» shows the rest with the totals and pays them = an «المرتبات» expense each + one withdrawal; then locked', async ({ page }) => {
+  yearEndCarry();
   await openHr(page, ADMIN, 'hr-payroll');
   const sheet = P(page).locator('table.hr-pay');
   // ش31 (the owner 16 Nov — «حط كل الفريق حتي الادمنز و المالك»): the paid lines, then every other active member as «مالوش مرتب»
@@ -229,6 +233,7 @@ test('the rebuild — «المرتبات»: the month\'s lines; ⋮ «تحويل
 });
 
 test('the rebuild — ⋮ «تحويل سلفة» (all of it off this month: an approved advance + the money out) and «تصحيح الأوفر تايم» (minutes less, its reason) — the month\'s line follows', async ({ page }) => {
+  yearEndCarry();
   await openHr(page, ADMIN, 'hr-payroll');
   const row = () => P(page).locator('table.hr-pay tbody tr', { hasText: 'سارة أحمد' });
   await expect(row()).toContainText('11,000');

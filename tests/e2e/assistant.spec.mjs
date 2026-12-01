@@ -649,7 +649,9 @@ test('decision 6: «سجل عربون» in the header — the step card in the p
   await expect(page).toHaveURL(/#dashboard/); // over the page the member is on
   await m.getByRole('button', { name: 'إلغاء' }).click();
   // a new message ends the steps not finished
-  await say(page, 'عدل منتج'); const c2 = panel(page).locator('[data-cf="productEdit"]'); await expect(c2).toBeVisible();
+  // the card puts the focus in its own box on its next frame: the next message is typed after that, else its Enter lands in the card's
+  // box and is never sent (CI 30 Nov — the test typed inside that frame)
+  await say(page, 'عدل منتج'); const c2 = panel(page).locator('[data-cf="productEdit"]'); await expect(c2).toBeVisible(); await expect(c2.locator('#cf-in')).toBeFocused();
   await say(page, 'افتح الأوردرات'); await expect(panel(page).locator('[data-cf="productEdit"]')).toHaveCount(0); await expect(panel(page).locator('[data-ai-flow-off]')).toHaveCount(1);
   expect((mock.acc && mock.acc.acc_vendor_moves || []).length).toBe(0);
   expect(mock.aiCalls.filter((c) => c.action === 'assistant').length, 'no model').toBe(0);

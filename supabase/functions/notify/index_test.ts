@@ -5,7 +5,7 @@
 // codes only; the quiet hours hold them; a dry run writes nothing; status shows the channels' readiness. No network.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
-import { waFaults } from './rules.ts';
+import { faultsSince, waFaults } from './rules.ts';
 import { fakeDb } from '../_test/fakes.ts';
 
 const ADMIN = '00000000-0000-4000-8000-0000000000a1'; const CS = '00000000-0000-4000-8000-0000000000a2'; const OPS = '00000000-0000-4000-8000-0000000000a3'; const VF = '00000000-0000-4000-8000-0000000000a4';
@@ -621,6 +621,41 @@ Deno.test('0178 «حالة المتابعة» (Safwat 29 Nov): a label put on a 
   assertEquals([m.g, m.gid, m.gname, m.sm], ['vendor', s.db.rows('vendors')[0].id, 'آرت كرافت', 'بواسطة ' + s.db.rows('profiles').find((p: any) => p.id === OPS).name]);
   assert(String(any[0].body).includes('عربون'), any[0].body);
   for (const a of A) assertFalse(/01[0125]\d{8}/.test(JSON.stringify(a)), 'no phone in an alert');
+});
+
+// 1 Dec: Bosta is its own fault — a rejected key (woo-sync: reason bad_key) names Bosta and where the key goes, never «مزامنة الموقع»;
+// its cron runs every 5 minutes, so each kind is told once a day
+Deno.test('faults: Bosta\'s own — the key rejected, an edit refused and one it could not check, each told once a day; the site\'s sync counts none of them', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z';
+  const bosta = (id: number, at: string, action: string, detail: unknown) => ({ id, at, kind: 'push', direction: 'out', entity: 'order', action, result: 'error', detail });
+  const s = withRules([rule('r-fault', { name: 'وجود عطل', element: 'faults', type: 'fault', state: 'found', at: '00:00', show: 'fixed', hours: 72, roles: ['admin'], last_run: LAST })], (seed) => {
+    seed.woo_sync_log = [
+      bosta(21, '2026-11-08T07:50:00Z', 'bosta_cod', { updated: 0, refused: 0, kept: 1, ids: [611, 612], reason: 'bad_key' }),
+      bosta(22, '2026-11-08T07:55:00Z', 'bosta_cod', { updated: 0, refused: 0, kept: 1, ids: [611], reason: 'bad_key' }),
+      bosta(23, '2026-11-08T07:56:00Z', 'bosta_cod', { updated: 0, refused: 2, kept: 0, ids: [621, 623] }),
+      bosta(24, '2026-11-08T07:57:00Z', 'bosta_send', { sent: 0, already: 0, failed: 1, ids: [640] }),
+      bosta(25, '2026-11-08T07:58:00Z', 'bosta_cod', { updated: 0, refused: 0, kept: 1, ids: [631], reason: 'unverified' }),
+      { id: 26, at: '2026-11-08T07:59:00Z', kind: 'push', direction: 'out', entity: 'order', action: 'bosta_cod', result: 'ok', detail: { updated: 1, refused: 0, kept: 0, ids: [650] } },
+      { id: 27, at: '2026-11-08T07:59:30Z', kind: 'cron', direction: 'in', entity: 'orders', action: 'sync', result: 'error', detail: { error: 'HTTP 502' } }];
+  }, { dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) });
+  const E = await faultsSince(s.db as any, { members: [], roles: [], settings: {} } as any, LAST, Date.parse(NOW));
+  const B = E.filter((e) => e.id.startsWith('fault:bosta:'));
+  assertEquals(B.map((e) => [e.id, e.name, e.n, e.entity]), [
+    ['fault:bosta:bad_key:2026-11-08', 'بوسطة', 2, 'settings-integrations'], ['fault:bosta:unverified:2026-11-08', 'بوسطة', 1, 'orders'], ['fault:bosta:refused:2026-11-08', 'بوسطة', 2, 'orders']]);
+  assert(/بوسطة رفضت مفتاح الربط/.test(String(B[0].line)) && /الربط بالمنصات › بوسطة/.test(String(B[0].line)), String(B[0].line));
+  assert(/ماقدرش يتأكد من المفتاح/.test(String(B[1].line))); assert(/رفضت طلبات من السيستم 2 مرة/.test(String(B[2].line)));
+  const site = E.find((e) => e.id.startsWith('fault:sync:'))!;
+  assertEquals([site.id, site.n], ['fault:sync:27', 1], 'the site\'s own failure only');
+  assertFalse(JSON.stringify(E).includes('611'), 'no order number in a fault');
+  // through the engine: told to the admin, and the next runs of the same day (the cron's hourly retry) tell nothing new
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const told = () => s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault' && String(a.entity_id).startsWith('fault:bosta:')).map((a: any) => a.entity_id).sort();
+  assertEquals(told(), ['fault:bosta:bad_key:2026-11-08', 'fault:bosta:refused:2026-11-08', 'fault:bosta:unverified:2026-11-08']);
+  const key = s.db.rows('alerts').find((a: any) => a.entity_id === 'fault:bosta:bad_key:2026-11-08');
+  assert(/بوسطة رفضت مفتاح الربط/.test(String(key.body) + String(key.title)), JSON.stringify([key.title, key.body])); assertEquals(key.meta.lv, 'critical');
+  await s.db.from('woo_sync_log').insert(bosta(28, '2026-11-08T08:55:00Z', 'bosta_cod', { updated: 0, refused: 0, kept: 1, ids: [611], reason: 'bad_key' }));
+  await cron(s.deps);
+  assertEquals(told().length, 3, 'the same day\'s rejection is one alert');
 });
 
 // docs/superpowers/plans/2026-11-30-wa-orders.md decision 5: a QR number (the orders' number on the bridge) down 10 minutes — unlinked, banned

@@ -599,13 +599,17 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
   }
   return [];
 }
-// ---- the faults: the screen's errors (app.crash — the members it happened to, never its text), the site's sync, the scheduled jobs,
-// a message our channels could not send, an AI call that failed and a QR WhatsApp number down — counts and names only
+// ---- the faults: the screen's errors (app.crash — the members it happened to, never its text), the site's sync, Bosta, the scheduled
+// jobs, a message our channels could not send, an AI call that failed and a QR WhatsApp number down — counts and names only.
+// Bosta is its own fault (1 Dec — its rows sat under «مزامنة الموقع», and a rejected key was no row at all): the key rejected says so
+// and where to put it back (woo-sync checked it by a neutral read — bad_key), an edit refused while the key could not be checked says
+// that (unverified), anything else is «refused». Its cron runs every 5 minutes, so each kind is told once a day (the id carries the
+// day), not once a run.
 export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.now()): Promise<Ent[]> {
   const out: Ent[] = []; const at = since.slice(0, 16).replace('T', ' ');
   const [crash, sync, cron, sent, ai] = await Promise.all([
     db.from('activity_log').select('id, actor').eq('action', 'app.crash').gte('at', since).limit(500),
-    db.from('woo_sync_log').select('id, kind, entity').eq('result', 'error').gte('at', since).limit(500),
+    db.from('woo_sync_log').select('id, at, kind, entity, action, detail').eq('result', 'error').gte('at', since).order('at', { ascending: true }).limit(500),
     db.rpc('dev_cron_health', { p_hours: 1 }),
     db.from('cs_messages').select('id').eq('delivery', 'failed').gte('created_at', since).limit(500),
     db.from('ai_runs').select('id').eq('status', 'error').gte('created_at', since).limit(500),
@@ -613,7 +617,17 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
   const C = rows(crash);
   if (C.length) { const who = [...new Set(C.map((x) => nameOf(w, x.actor)))]; const first = C[0].id;
     out.push({ id: 'fault:crash:' + first, name: 'خطأ على الشاشة', state: 'وجود عطل', n: C.length, line: C.length + ' خطأ على الشاشة عند ' + who.slice(0, 4).join('، ') + (who.length > 4 ? ' و' + (who.length - 4) + ' غيرهم' : '') + ' — سجل النشاط فيه مكانه', entity: 'settings-activity' }); }
-  const S = rows(sync);
+  const isBosta = (x: Json) => /^bosta_/.test(String(x.action ?? ''));
+  const S = rows(sync).filter((x) => !isBosta(x)); const B = rows(sync).filter(isBosta);
+  const why = (x: Json) => (isObj(x.detail) && (x.detail.reason === 'bad_key' || x.detail.reason === 'unverified') ? String(x.detail.reason) : 'refused');
+  const dayOf = (x: Json) => String(x.at ?? since).slice(0, 10);
+  const BOSTA_LINE: Record<string, (n: number) => string> = {
+    bad_key: () => 'بوسطة رفضت مفتاح الربط — تعديل التحصيل والبوالص واقفين لحد ما يتحط مفتاح شغّال في «الإعدادات › الربط بالمنصات › بوسطة»',
+    unverified: () => 'بوسطة رفضت تعديل تحصيل والسيستم ماقدرش يتأكد من المفتاح — الأوردرات لسه مستنية وبيجرّب تاني لوحده',
+    refused: (n) => 'بوسطة رفضت طلبات من السيستم ' + n + ' مرة — السبب على رقم التتبع في الأوردر',
+  };
+  for (const k of ['bad_key', 'unverified', 'refused']) { const R = B.filter((x) => why(x) === k); if (!R.length) continue;
+    out.push({ id: 'fault:bosta:' + k + ':' + dayOf(R[0]), name: 'بوسطة', state: 'وجود عطل', n: R.length, line: BOSTA_LINE[k](R.length), entity: k === 'bad_key' ? 'settings-integrations' : 'orders' }); }
   if (S.length) { const parts = [...new Set(S.map((x) => String(x.entity || x.kind || '')).filter(Boolean))].slice(0, 4);
     out.push({ id: 'fault:sync:' + S[0].id, name: 'مزامنة الموقع', state: 'وجود عطل', n: S.length, line: 'مزامنة الموقع فشلت ' + S.length + ' مرة' + (parts.length ? ' (' + parts.join('، ') + ')' : ''), entity: 'settings-integrations' }); }
   const J = isObj(cron.data) && Array.isArray(cron.data.jobs) ? cron.data.jobs as Json[] : [];

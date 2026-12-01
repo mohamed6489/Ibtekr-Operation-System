@@ -326,6 +326,53 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'music').length).toBe(1);
 });
 
+// video tools phase B (2026-11-30-video-tools.md — Safwat 30 Nov: «fal.ai الأول»): fal.ai with its key from «الربط بالمنصات» — its
+// models in the campaign's menu with what each is best at and its USD a second (silent lower than with its own sound), the cost before
+// «ولّد» on the AI budget, the clips made on fal (no bridge needed for them) and finished by the poll
+test('video tools B: fal.ai linked — its models in the menu, the price a second with its sound or silent, the USD cost before «ولّد», the clips on fal finished by the poll', async ({ page }) => {
+  const C = 'c0000000-0000-4000-8000-00000000000f'; const off = { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
+  const state = { w: { goal: 'منتج جديد', idea: 'ريل المخدة', mediaTab: 'video', media: { video: { count: 1, size: '9:16', dur: 10, model: 'seedance-2.5', notes: '', use: [], ref: [], tool: 'magnific' }, post: off, carousel: { ...off, slides: 4 } }, extra: off },
+    pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'seedance-2.5', dur: 10, res: '1080p', sceneCount: 2, method: 'separate', idea: 'المخدة', caption: 'كابشن الريل', ref: [], use: [], gen: 2, approved: false, assembled: false, video: null,
+      music: { src: 'library', type: 'سينمائي', file: '' }, voice: { mode: 'ai', voice: 'm-eg-1', text: 'الدفا الحقيقي من إيد مصرية', file: '' },
+      scenes: [{ n: 1, d: 5, idea: 'لقطة', text: '', cam: 'ثابتة', img: C + '/gen-V1-s1-a.png', ref: [], use: [] }, { n: 2, d: 5, idea: 'القعدة', text: '', cam: 'ثابتة', img: C + '/gen-V1-s2-a.png', ref: [], use: [] }] }], sched: {}, rtab: 'video' };
+  await start(page, { mktCampaigns: [{ id: C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state }], mktObjects: { [C + '/gen-V1-s1-a.png']: { type: 'image/png' }, [C + '/gen-V1-s2-a.png']: { type: 'image/png' } },
+    mktVideoTools: { linked: ['magnific', 'fal'] } });
+  const saved = () => mock.mkt.campaigns.find((c) => c.id === C).state; const V1 = () => saved().pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  const card = pg(page).locator('[data-cw-vtool]');
+  await pg(page).locator('#cw-vt-tool').click();
+  await expect(page.getByRole('option')).toHaveText(['Magnific (الـ Space — من غير كريدت)', 'Magnific (الـ API — بالكريدت)', 'fal.ai']); // the linked ones only
+  await page.getByRole('option', { name: 'fal.ai' }).click();
+  await expect(card).toHaveAttribute('data-cw-vtool', 'fal');
+  await pg(page).locator('#cw-vt-model').click();
+  await expect(page.getByRole('option')).toHaveText(['Kling 3.0 Pro', 'Kling 3.0', 'Seedance 2.0', 'Seedance 2.0 Fast', 'Veo 3.1', 'Veo 3.1 Fast', 'Veo 3.1 Lite', 'Grok Imagine', 'Kling 2.5 Turbo Pro']);
+  await page.getByRole('option', { name: 'Kling 3.0 Pro' }).click();
+  const note = card.locator('[data-cw-vt-note]');
+  await expect(note).toHaveAttribute('data-cw-vt-note', 'fal-ai/kling-video/v3/pro/image-to-video');
+  await expect(note).toContainText('$0.112 للثانية'); // «تعليق مصري» = the clips silent: fal's lower price
+  await pg(page).locator('#cw-vt-voice').click(); await page.getByRole('option', { name: 'صوت الموديل نفسه' }).click();
+  await expect(note).toContainText('$0.168 للثانية'); // with its own sound
+  await pg(page).locator('#cw-vt-voice').click(); await page.getByRole('option', { name: /تعليق مصري/ }).click();
+  await expect.poll(() => { const m = saved().w.media.video; return [m.tool, m.model, m.voice, V1().model, V1().method, V1().scenes.map((x) => x.d)]; })
+    .toEqual(['fal', 'fal-ai/kling-video/v3/pro/image-to-video', 'eleven', 'fal-ai/kling-video/v3/pro/image-to-video', 'separate', [5, 5]]);
+  // the review: the cost before «ولّد» — 2 clips × 5 s × $0.112 = $1.12 on the AI budget; nothing made before it
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  await pg(page).locator('[data-cw-clips="V1"]').click();
+  const quote = page.locator('[data-cw-vt-quote]');
+  await expect(quote).toHaveAttribute('data-cw-vt-quote', 'fal');
+  await expect(quote.locator('[data-cw-vt-cost]')).toHaveAttribute('data-cw-vt-cost', '1.12');
+  await expect(page.locator('.modal[role=dialog]', { hasText: 'قبل التوليد' })).not.toContainText('null'); // no cap line = nothing in its place
+  expect(mock.mkt.calls.filter((c) => c.action === 'video_clip')).toEqual([]);
+  await page.locator('[data-cw-vt-go]').click();
+  await expect(toast(page)).toContainText('fal.ai');
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').map((j) => [j.scene, j.data.provider, j.data.audio, j.data.usd])).toEqual([[0, 'fal', false, 0.56], [1, 'fal', false, 0.56]]);
+  // the poll finishes them (the page asks on its own while they are open)
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip' && j.status === 'done').length, { timeout: 20000 }).toBe(2);
+});
+
 // video tools decision 12 (Safwat 30 Nov — «سقف كريدت شهري»): a monthly credits cap for each video tool billed in credits, in the settings
 test('video tools decision 12: «سقف كريدت الفيديو الشهري» in «مصادر الذكاء» — Higgsfield and Magnific\'s API, empty = no cap, a bad figure refused; saved in settings «ai».video_credits with the row\'s other keys kept', async ({ page }) => {
   await start(page);

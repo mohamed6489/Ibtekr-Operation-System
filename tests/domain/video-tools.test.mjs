@@ -17,9 +17,9 @@ test('the page\'s file and the server\'s are the same, byte for byte', () => {
   assert.equal(readFileSync(page, 'utf8'), readFileSync(server, 'utf8'));
 });
 
-test('the tools in the menu\'s order (decisions 2 and 14): Magnific\'s Space and API, Higgsfield, Veo — each with its unit, its account and what it does', () => {
-  assert.deepEqual(J(V.TOOLS.map((t) => [t.id, t.unit, t.link])), [['space', 'free', 'magnific'], ['magnific', 'credits', 'magnific'], ['higgsfield', 'credits', 'higgsfield'], ['veo', 'usd', 'gemini']]);
-  assert.deepEqual(J(V.TOOLS.map((t) => t.does)), [{ clips: true, voice: false, music: false }, { clips: true, voice: true, music: true }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }]);
+test('the tools in the menu\'s order (decisions 2 and 14): Magnific\'s Space and API, Higgsfield, Veo, fal.ai (phase B) — each with its unit, its account and what it does', () => {
+  assert.deepEqual(J(V.TOOLS.map((t) => [t.id, t.unit, t.link])), [['space', 'free', 'magnific'], ['magnific', 'credits', 'magnific'], ['higgsfield', 'credits', 'higgsfield'], ['veo', 'usd', 'gemini'], ['fal', 'usd', 'fal']]);
+  assert.deepEqual(J(V.TOOLS.map((t) => t.does)), [{ clips: true, voice: false, music: false }, { clips: true, voice: true, music: true }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }]);
   for (const t of V.TOOLS) for (const m of t.models) assert.ok(m.note && m.note.length > 10, t.id + ' ' + m.id + ': what it is best at (decision 9)');
   // no model id is in two catalogs (the clip lengths are looked up by the id alone)
   const ids = V.TOOLS.filter((t) => t.id !== 'space').flatMap((t) => t.models.map((m) => m.id)); assert.equal(new Set(ids).size, ids.length);
@@ -75,4 +75,31 @@ test('who does what the campaign\'s tool does not (decision 4), the linked tools
   assert.deepEqual(J(V.linkedTools(['magnific']).map((t) => t.id)), ['space', 'magnific']);
   assert.equal(V.does('veo', 'voice'), false); assert.equal(V.does('magnific', 'music'), true);
   assert.deepEqual(['magnific', 'higgsfield', 'veo', undefined].map((x) => V.fromProvider(x)), ['magnific', 'higgsfield', 'veo', 'magnific']);
+});
+
+// video tools phase B (2026-11-30-video-tools.md — fal.ai, read 1 Dec on each model's own page on fal.ai): the endpoint ids, their clip
+// lengths, their sound and their USD a second at 720p — with its sound and silent (the campaign's «تعليق مصري»)
+test('fal.ai\'s models: their fal endpoint ids, clip lengths, sound and USD a second as fal\'s pages say (silent lower where fal prices it so); the estimate follows the sound', () => {
+  const t = V.tool('fal');
+  assert.deepEqual(J(t.models.map((m) => [m.id, m.clip, m.audio, m.rate, m.mute ?? null])), [
+    ['fal-ai/kling-video/v3/pro/image-to-video', { min: 3, max: 15 }, true, 0.168, 0.112],
+    ['fal-ai/kling-video/v3/standard/image-to-video', { min: 3, max: 15 }, true, 0.126, 0.084],
+    ['bytedance/seedance-2.0/image-to-video', { min: 4, max: 15 }, true, 0.3034, 0.3034],
+    ['bytedance/seedance-2.0/fast/image-to-video', { min: 4, max: 15 }, true, 0.2419, 0.2419],
+    ['fal-ai/veo3.1/image-to-video', { fixed: [4, 6, 8] }, true, 0.4, 0.2],
+    ['fal-ai/veo3.1/fast/image-to-video', { fixed: [4, 6, 8] }, true, 0.15, 0.1],
+    ['fal-ai/veo3.1/lite/image-to-video', { fixed: [4, 6, 8] }, true, 0.05, 0.03],
+    ['xai/grok-imagine-video/image-to-video', { min: 1, max: 15 }, true, 0.07, null],
+    ['fal-ai/kling-video/v2.5-turbo/pro/image-to-video', { fixed: [5, 10] }, false, 0.07, null]]);
+  // the estimate: silent at the lower rate, with its sound at the full one; a model with one price = the same either way
+  assert.deepEqual(J(V.estimate('fal', 'fal-ai/kling-video/v3/pro/image-to-video', [5, 5], { audio: false })), { unit: 'usd', amount: 1.12 });
+  assert.deepEqual(J(V.estimate('fal', 'fal-ai/kling-video/v3/pro/image-to-video', [5, 5])), { unit: 'usd', amount: 1.68 });
+  assert.deepEqual(J(V.estimate('fal', 'fal-ai/veo3.1/lite/image-to-video', [5], { audio: false })), { unit: 'usd', amount: 0.12 }, '5 s = Veo\'s 4 s clip × $0.03');
+  assert.equal(V.estimate('fal', 'xai/grok-imagine-video/image-to-video', [10], { audio: false }).amount, 0.7);
+  assert.equal(V.rateOf('fal', 'fal-ai/veo3.1/image-to-video', false), 0.2); assert.equal(V.rateOf('fal', 'fal-ai/veo3.1/image-to-video', true), 0.4);
+  assert.equal(V.rateOf('higgsfield', 'kling3_0', true), null, 'Higgsfield quotes itself');
+  // the clip lengths by the id alone (the page's clip range on any tool's model) and the linked tools
+  assert.deepEqual(J(V.clipOf('fal-ai/kling-video/v2.5-turbo/pro/image-to-video')), { fixed: [5, 10] });
+  assert.deepEqual(J(V.linkedTools(['fal']).map((x) => x.id)), ['fal']);
+  assert.deepEqual(J(V.helpers('voice', ['fal'])), [], 'fal.ai does no voice-over here: ElevenLabs or Magnific when linked');
 });

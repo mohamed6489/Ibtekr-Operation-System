@@ -7,6 +7,7 @@ import { handler } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 import { ProviderError, aspectOf, magnific, shape } from './providers/magnific.ts';
 import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.ts';
+import { falDownload, falInput, falMediaUrl, falResult, falStatus, falSubmit, queueUrl } from './providers/fal.ts';
 
 const KEY = 'magnific-test-key-0000';
 const U = { admin: '00000000-0000-4000-8000-0000000000b1', add: '00000000-0000-4000-8000-0000000000b2', edit: '00000000-0000-4000-8000-0000000000b3', view: '00000000-0000-4000-8000-0000000000b4', mkt: '00000000-0000-4000-8000-0000000000b5' };
@@ -1472,4 +1473,102 @@ Deno.test('ش39 trend_thumbs: marketing.create; the newest trends without a pict
   await call(deps, { action: 'trend_thumbs' }, 'jwt-mkt');
   assertEquals(row(14).thumb_tries, 2);
   assertEquals((await call(deps, { action: 'trend_thumbs' }, 'jwt-mkt')).body.tried, 0);
+});
+
+
+// ---- video tools phase B (2026-11-30-video-tools.md — fal.ai, read 1 Dec on fal.ai/docs and each model's page)
+Deno.test('fal.ai (providers/fal.ts): each family its own input at 720p; the key as «Key …» to queue.fal.run only — a status or result URL elsewhere refused; a failed request = its error type; the video from fal\'s CDN only, with no key', async () => {
+  const img = 'https://x.supabase.co/storage/v1/object/sign/marketing/c/gen-V1-s1-a.png?token=t';
+  const r = { prompt: 'لقطة', image: img, seconds: 5, audio: false };
+  assertEquals(falInput('fal-ai/kling-video/v3/pro/image-to-video', r), { prompt: 'لقطة', start_image_url: img, duration: '5', generate_audio: false });
+  assertEquals(falInput('fal-ai/kling-video/v3/standard/image-to-video', { ...r, seconds: 30, audio: true }), { prompt: 'لقطة', start_image_url: img, duration: '15', generate_audio: true });
+  assertEquals(falInput('fal-ai/kling-video/v2.5-turbo/pro/image-to-video', { ...r, seconds: 9 }), { prompt: 'لقطة', image_url: img, duration: '10' });
+  assertEquals(falInput('bytedance/seedance-2.0/fast/image-to-video', { ...r, seconds: 2 }), { prompt: 'لقطة', image_url: img, duration: '4', resolution: '720p', aspect_ratio: 'auto', generate_audio: false });
+  assertEquals(falInput('fal-ai/veo3.1/lite/image-to-video', { ...r, seconds: 7, audio: true }), { prompt: 'لقطة', image_url: img, duration: '6s', resolution: '720p', aspect_ratio: 'auto', generate_audio: true });
+  assertEquals(falInput('xai/grok-imagine-video/image-to-video', { ...r, seconds: 12 }), { prompt: 'لقطة', image_url: img, duration: 12, resolution: '720p', aspect_ratio: 'auto' });
+  assertEquals([falInput('fal-ai/unknown/model', r), falInput('fal-ai/kling-video/v3/pro/image-to-video', { ...r, image: 'http://x/y.png' }), falInput('../etc', r)], [null, null, null]);
+  assertEquals([queueUrl('https://queue.fal.run/fal-ai/kling-video/requests/abc/status'), queueUrl('https://evil.example/fal-ai/x'), queueUrl('http://queue.fal.run/x'), queueUrl('https://u:p@queue.fal.run/x')],
+    ['https://queue.fal.run/fal-ai/kling-video/requests/abc/status', null, null, null]);
+  assertEquals([!!falMediaUrl('https://v3.fal.media/files/a/b.mp4'), !!falMediaUrl('https://storage.googleapis.com/falserverless/x.mp4'), falMediaUrl('https://storage.googleapis.com/other/x.mp4'), falMediaUrl('https://fal.media.evil.com/x.mp4')], [true, true, null, null]);
+  const env = { FAL_KEY: 'key-id:key-secret-0123456789' };
+  const seen: any[] = [];
+  const fake = (answers: Record<string, () => Response>) => (async (url: string | URL, init?: RequestInit) => { const u = String(url); seen.push({ url: u, init }); const k = Object.keys(answers).find((x) => u.startsWith(x)); if (!k) throw new Error('unexpected ' + u); return answers[k](); }) as typeof fetch;
+  const ok = (b: unknown, status = 200, h: Record<string, string> = {}) => () => new Response(typeof b === 'string' || b instanceof Uint8Array ? b as BodyInit : JSON.stringify(b), { status, headers: { 'content-type': 'application/json', ...h } });
+  const q = await falSubmit(env, 'fal-ai/kling-video/v3/pro/image-to-video', { prompt: 'x' }, fake({ 'https://queue.fal.run/fal-ai/kling-video/v3/pro/image-to-video': ok({ request_id: 'req-12345678', status_url: 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678/status', response_url: 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678' }) }));
+  assertEquals(q, { request: 'req-12345678', status: 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678/status', result: 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678' });
+  const h0 = new Headers(seen[0].init.headers);
+  assertEquals([seen[0].init.method, h0.get('authorization'), JSON.parse(h0.get('x-fal-object-lifecycle-preference')!).expiration_duration_seconds, seen[0].init.redirect], ['POST', 'Key key-id:key-secret-0123456789', 604800, 'error']);
+  // fal answering with URLs off its queue host: refused (the key would follow them)
+  let refused = false;
+  try { await falSubmit(env, 'fal-ai/veo3.1/image-to-video', {}, fake({ 'https://queue.fal.run/': ok({ request_id: 'req-12345678', status_url: 'https://evil.example/s', response_url: 'https://queue.fal.run/r' }) })); } catch (e) { refused = e instanceof ProviderError; }
+  assert(refused, 'a status URL off queue.fal.run is refused');
+  let noKey = false; try { await falSubmit({}, 'fal-ai/veo3.1/image-to-video', {}); } catch (e) { noKey = e instanceof ProviderError && e.kind === 'not_configured'; }
+  assert(noKey, 'no key = not_configured, nothing sent');
+  let wrong = false; try { await falSubmit(env, 'fal-ai/veo3.1/image-to-video', {}, fake({ 'https://queue.fal.run/': ok({ detail: 'bad key' }, 401) })); } catch (e) { wrong = e instanceof ProviderError && e.kind === 'not_configured'; }
+  assert(wrong, 'a refused key = not_configured');
+  // the status: queued / running = not done; completed = done; a failed request = its error type only
+  const S = 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678/status';
+  assertEquals(await falStatus(env, S, fake({ [S]: ok({ status: 'IN_PROGRESS' }) })), { done: false });
+  assertEquals(await falStatus(env, S, fake({ [S]: ok({ status: 'COMPLETED' }) })), { done: true });
+  assertEquals(await falStatus(env, S, fake({ [S]: ok({ status: 'COMPLETED', error: 'the prompt was blocked: 01012345678', error_type: 'content_policy_violation' }) })), { done: true, error: 'content_policy_violation' });
+  let offHost = false; try { await falStatus(env, 'https://evil.example/s', fake({})); } catch (e) { offHost = e instanceof ProviderError; }
+  assert(offHost, 'a status URL off the queue host is never asked');
+  // the result: the video link on fal's CDN; a model's own refusal; a link elsewhere = no video
+  const R = 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678';
+  assertEquals(await falResult(env, R, fake({ [R]: ok({ video: { url: 'https://v3.fal.media/files/a/clip.mp4' } }) })), { url: 'https://v3.fal.media/files/a/clip.mp4' });
+  assertEquals(await falResult(env, R, fake({ [R]: ok({ detail: [{ loc: ['body', 'duration'], msg: 'x', type: 'value_error' }] }, 422) })), { error: 'refused' });
+  assertEquals(await falResult(env, R, fake({ [R]: ok({ video: { url: 'https://evil.example/clip.mp4' } }) })), { error: 'no video' });
+  // the download: fal's CDN only, no key sent, within the size
+  seen.length = 0;
+  const media = await falDownload('https://v3.fal.media/files/a/clip.mp4', fake({ 'https://v3.fal.media/': ok(new Uint8Array([0, 0, 0, 24, 102, 116]), 200, { 'content-type': 'video/mp4' }) }));
+  assertEquals([media.bytes.length, media.mime, new Headers(seen[0].init.headers ?? {}).get('authorization')], [6, 'video/mp4', null]);
+  let badHost = false; try { await falDownload('https://evil.example/clip.mp4', fake({})); } catch (e) { badHost = e instanceof ProviderError; }
+  assert(badHost, 'a video off fal\'s hosts is never fetched');
+});
+
+Deno.test('fal.ai in the campaign (video tools B): linked by its key and not paused; its quote in USD at the silent rate unless the campaign wants the model\'s own sound; a clip = the key frame by a signed link, the model\'s input, its USD reserved on the AI budget; the poll keeps a finished clip and fails a refused one', async () => {
+  const seed = (model: string, voice?: string) => { const s: any = structuredClone(VID_SEED); s.mkt_campaigns[0].state.w.media.video.tool = 'fal'; if (voice) s.mkt_campaigns[0].state.w.media.video.voice = voice; s.mkt_campaigns[0].state.pieces[0].model = model; s.settings = [{ section: 'ai', data: {} }]; return s; };
+  const mount = (sd: any, o: { key?: boolean; paused?: boolean } = {}) => {
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES }, env: o.key === false ? {} : { FAL_KEY: 'key-id:key-secret-0123456789' } });
+    (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'integration_paused' ? { data: o.paused === true && args.p_key === 'fal', error: null } : orig(name, args)))((x.deps.db as any).rpc.bind(x.deps.db));
+    const subs: any[] = []; const states: Record<string, any> = {}; const results: Record<string, any> = {};
+    (x.deps as any).fal = { submit: async (model: string, input: any) => { subs.push({ model, input }); const n = subs.length; return { request: 'req-0000000' + n, status: 'https://queue.fal.run/x/requests/req-0000000' + n + '/status', result: 'https://queue.fal.run/x/requests/req-0000000' + n }; },
+      status: async (u: string) => states[u] ?? { done: false }, result: async (u: string) => results[u] ?? { error: 'no video' }, download: async () => ({ bytes: new Uint8Array([0, 0, 0, 24]), mime: 'video/mp4' }) };
+    const usd: number[] = []; (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); usd.push(args.p_reserve); const { data } = await x.deps.db.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })((x.deps.db as any).rpc.bind(x.deps.db));
+    return { ...x, F, subs, states, results, usd };
+  };
+  // linked by its key: offered with its tool; without it or paused: not
+  const A = mount(seed('fal-ai/kling-video/v3/pro/image-to-video'));
+  const t = await vcall(A.deps, 'video_tools');
+  assert(t.body.linked.includes('fal') && t.body.tools.includes('fal'), JSON.stringify(t.body));
+  assertFalse((await vcall(mount(seed('x'), { key: false }).deps, 'video_tools')).body.linked.includes('fal'));
+  // the quote: 2 clips × 5 s × $0.112 (silent — «تعليق مصري»), $0.168 with the model's own sound
+  const q = await vcall(A.deps, 'video_quote');
+  assertEquals([q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds], ['fal', 'fal-ai/kling-video/v3/pro/image-to-video', 'usd', 1.12, [5, 5]]);
+  assertEquals((await vcall(mount(seed('fal-ai/kling-video/v3/pro/image-to-video', 'native')).deps, 'video_quote')).body.amount, 1.68);
+  // a clip: the key frame by a signed link, the family's input, $0.56 reserved on the AI budget, the run marked fal.ai
+  const c = await vcall(A.deps, 'video_clip', { scene: 1 });
+  assertEquals([c.res.status, c.body.job.kind, c.body.job.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.audio, c.body.job.data.duration], [200, 'clip', 'running', 'fal', 'fal-ai/kling-video/v3/pro/image-to-video', false, 5], JSON.stringify(c.body));
+  assertEquals([A.subs[0].model, A.subs[0].input.duration, A.subs[0].input.generate_audio], ['fal-ai/kling-video/v3/pro/image-to-video', '5', false]);
+  assert(/^https:\/\//.test(A.subs[0].input.start_image_url) && A.subs[0].input.start_image_url.includes('gen-V1-s2-a.png'), 'the scene\'s own key frame, by a signed link');
+  assert(A.subs[0].input.prompt.includes('القعدة') && A.subs[0].input.prompt.includes('camera:'), A.subs[0].input.prompt);
+  assertEquals([A.usd, A.db.rows('ai_runs').at(-1).tool], [[0.56], 'fal']);
+  assertEquals(A.F.bridge.calls.filter((x: any) => x.name === 'video_generate').length, 0, 'nothing asked of Magnific for the clip');
+  // a key frame outside the campaign's folder refused (nothing sent); a paused or keyless fal.ai refuses
+  const out = seed('fal-ai/kling-video/v3/pro/image-to-video'); out.mkt_campaigns[0].state.pieces[0].scenes[0].img = 'other-campaign/gen-V1-s1-a.png';
+  const O = mount(out);
+  assertEquals((await vcall(O.deps, 'video_clip', { scene: 0 })).body, { error: 'bad_request', field: 'image' });
+  assertEquals(O.subs.length, 0);
+  const PZ = mount(seed('fal-ai/kling-video/v3/pro/image-to-video'), { paused: true }); (PZ.deps as any).env.FAL_KEY = '';
+  assertEquals((await vcall(PZ.deps, 'video_clip', { scene: 0 })).body, { error: 'not_configured', configured: false, provider: 'fal' });
+  assertEquals(PZ.subs.length, 0);
+  // the poll: a finished request kept here (and onto Magnific for the cut), a refused one failed with its type, a running one left
+  const job = A.db.rows('mkt_video_jobs')[0];
+  A.states[job.data.fal_status] = { done: true }; A.results[job.data.fal_result] = { url: 'https://v3.fal.media/files/a/clip.mp4' };
+  await vcall(A.deps, 'video_clip', { scene: 0 });
+  const j2 = A.db.rows('mkt_video_jobs')[1]; A.states[j2.data.fal_status] = { done: true, error: 'content_policy_violation' };
+  const pl = await vcall(A.deps, 'video_poll');
+  assertEquals(pl.res.status, 200, JSON.stringify(pl.body));
+  const rows = A.db.rows('mkt_video_jobs');
+  assertEquals([rows[0].status, typeof rows[0].path, rows[1].status, rows[1].error], ['done', 'string', 'failed', 'content_policy_violation']);
 });

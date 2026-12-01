@@ -559,6 +559,37 @@ test('0179 — the alert\'s own icon picked in its form is its mark in the bell'
   await expect(item.locator('.av.critical svg')).toHaveCount(1); await expect(item.locator('.av.letter, .av.img')).toHaveCount(0);
 });
 
+// 0186 (Safwat 30 Nov — «ضيف امكانية اني اقدر ارفع ايقونة من عندي»): an icon of the admin's own in the alert's form — drawn to 64×64 and
+// kept on the rule as a data: URI; no SVG; it is the alert's mark in the bell
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+test('0186 — «ارفع أيقونة» in the alert\'s form: the picture on its tile and the card\'s preview, saved on the rule, the mark in the bell; an SVG is refused', async ({ page }) => {
+  await signIn(page, 'settings-notifications');
+  await page.locator('[data-nr-rule="r1"]').getByRole('button', { name: /إجراءات/ }).click(); await page.getByRole('menuitem', { name: 'تعديل' }).click();
+  const form = page.locator('.modal[role=dialog]', { hasText: 'تعديل التنبيه' }); await expect(form).toBeVisible();
+  // an SVG: refused, nothing changes
+  await form.locator('[data-nr-icon-file]').setInputFiles({ name: 'icon.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });
+  await expect(page.locator('.toast.show')).toContainText('PNG أو JPG أو WebP'); await expect(form.locator('[data-nr-icon-img]')).toHaveCount(0);
+  // a PNG: drawn to 64×64, its tile picked, «تلقائي» not, the card's preview shows it
+  await form.locator('[data-nr-icon-file]').setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: PNG1 });
+  await expect(form.locator('[data-nr-icon-img]')).toHaveAttribute('aria-checked', 'true'); await expect(form.locator('[data-nr-icon-pick=""]')).toHaveAttribute('aria-checked', 'false');
+  await expect(form.locator('[data-nr-icons]')).toHaveAttribute('data-nr-icons', 'img'); await expect(form.locator('[data-nr-icon-upload]')).toContainText('غيّرها');
+  await expect(form.locator('[data-nr-prev-icon="img"] img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  expect(await form.locator('[data-nr-icon-img] img').evaluate((im) => new Promise((ok) => { const x = new Image(); x.onload = () => ok([x.naturalWidth, x.naturalHeight]); x.src = im.src; }))).toEqual([64, 64]);
+  await form.locator('[data-nr-save]').click(); await expect(form).toHaveCount(0);
+  const r1 = mock.notif.rules.find((r) => r.id === 'r1');
+  expect(r1.icon_img).toMatch(/^data:image\/png;base64,/); expect(r1.icon_img.length).toBeLessThanOrEqual(20000); expect(r1.icon || null).toBe(null);
+  // the bell: the alert's mark is the picture
+  await page.evaluate(() => { location.hash = 'dashboard'; }); await page.locator('.notif-btn').click();
+  const item = page.locator('.menu.notif .ntf-item', { hasText: 'IB-180656' }).first();
+  await expect(item.locator('.av.img img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  // a kit icon picked again takes its place (the picture goes)
+  await page.keyboard.press('Escape'); await page.evaluate(() => { location.hash = 'settings-notifications'; });
+  await page.locator('[data-nr-rule="r1"]').getByRole('button', { name: /إجراءات/ }).click(); await page.getByRole('menuitem', { name: 'تعديل' }).click();
+  await expect(form.locator('[data-nr-icon-img]')).toHaveCount(1); await form.locator('[data-nr-icon-pick="truck"]').click();
+  await expect(form.locator('[data-nr-icon-img]')).toHaveCount(0); await form.locator('[data-nr-save]').click(); await expect(form).toHaveCount(0);
+  expect([r1.icon, r1.icon_img]).toEqual(['truck', null]);
+});
+
 // the trends from free sources (0175 — Safwat 28 Nov: «في الجرس تنبيهات الترندات بتيجي في المساعدين»): «آخر التريندات» opens its batch in
 // the same popup — each trend a link to its post — with the assistant's chat and its page from there
 test('0175 — a «آخر التريندات» alert opens its batch in the popup: each trend a link, «كمّل مع المساعد» and «كل التريندات»', async ({ page }) => {

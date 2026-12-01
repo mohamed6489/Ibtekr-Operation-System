@@ -31,11 +31,13 @@ end $$;
 
 select pg_temp.as_member('00000000-0000-4000-8000-0000000071a3');
 do $$
-declare v_l bigint; v_a bigint; v_w bigint;
+-- the leave's days are 45 days from today (Cairo): a fixed date met the ticket title's own day (its «· DD/MM») on 1 Dec 2026 — the
+-- check below looks for the leave's days in the tickets, so they must never be today's
+declare v_l bigint; v_a bigint; v_w bigint; v_f date := (now() at time zone 'Africa/Cairo')::date + 45;
 begin
-  v_l := public.hr_request_create(jsonb_build_object('type', 'إجازة عارضة', 'from', '2026-12-01', 'to', '2026-12-02', 'note', 'فرح أختي'));
+  v_l := public.hr_request_create(jsonb_build_object('type', 'إجازة عارضة', 'from', v_f, 'to', v_f + 1, 'note', 'فرح أختي'));
   v_a := public.hr_request_create(jsonb_build_object('type', 'سُلفة', 'amount', 4321, 'months', 3, 'note', 'مصاريف علاج'));
-  v_w := public.hr_request_create(jsonb_build_object('type', 'شغل عن بُعد', 'from', '2026-12-03'));
+  v_w := public.hr_request_create(jsonb_build_object('type', 'شغل عن بُعد', 'from', v_f + 2));
   insert into rq values ('l', v_l), ('a', v_a), ('w', v_w);
   insert into rq select 'tl', ticket_id::text from public.hr_requests_v where id = v_l;
   insert into rq select 'ta', ticket_id::text from public.hr_requests_v where id = v_a;
@@ -47,7 +49,7 @@ begin
 end $$;
 reset role;
 do $$
-declare t public.tickets; v_txt text;
+declare t public.tickets; v_txt text; v_f date := (now() at time zone 'Africa/Cairo')::date + 45; -- the leave's first day (above; now() = the transaction's start)
 begin
   select * into t from public.tickets where id = (select v::bigint from rq where k = 'tl');
   if t.type <> 'internal' or t.assignee_role <> 'العمليات والشحن' or t.created_by <> '00000000-0000-4000-8000-0000000071a3' or t.status <> 'open' or t.title not like 'طلب إجازة — عضو الطلبات · %' then
@@ -60,7 +62,7 @@ begin
   -- nothing of the request's detail in any of the three tickets or their events
   select string_agg(coalesce(x.title, '') || ' ' || coalesce(x.description, ''), ' ') into v_txt from public.tickets x where x.id in (select v::bigint from rq where k like 't_');
   v_txt := v_txt || ' ' || coalesce((select string_agg(e.text, ' ') from public.ticket_events e where e.ticket_id in (select v::bigint from rq where k like 't_')), '');
-  if v_txt like '%عارضة%' or v_txt like '%فرح%' or v_txt like '%4321%' or v_txt like '%4,321%' or v_txt like '%علاج%' or v_txt like '%سُلفة%' or v_txt like '%سلفة%' or v_txt like '%01/12%' or v_txt like '%2026-12%' then
+  if v_txt like '%عارضة%' or v_txt like '%فرح%' or v_txt like '%4321%' or v_txt like '%4,321%' or v_txt like '%علاج%' or v_txt like '%سُلفة%' or v_txt like '%سلفة%' or v_txt like '%' || to_char(v_f, 'DD/MM') || '%' or v_txt like '%' || to_char(v_f, 'YYYY-MM-DD') || '%' then
     raise exception 'case the ticket carries no HR detail failed (%)', v_txt;
   end if;
   if (select count(*) from public.alerts where kind = 'hr.request' and entity_id = 'rq:' || (select v from rq where k = 'tl') and role_id = 'admin') <> 1

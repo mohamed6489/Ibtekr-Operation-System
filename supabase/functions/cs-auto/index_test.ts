@@ -195,3 +195,26 @@ Deno.test('phase 9 (the old orders\' import): an order placed before LIVE_FROM, 
   assertEquals([body.events, body.sent], [0, 0]);
   assertEquals(graph.length, 0); assertEquals(db.rows('cs_auto_runs').length, 0); assertEquals(db.rows('cs_messages').length, 0);
 });
+
+// docs/superpowers/plans/2026-11-30-wa-orders.md decision 2 (Safwat: «عايزها من غير قالب ميتا»): a template on «واتساب الأوردرات» goes out
+// on the orders' number (wa3) — the customer's conversation there made, free text with {المنتجات}, queued for the bridge (no Graph call)
+Deno.test('the orders\' number: the new order\'s message on wa3 as free text with its products, queued for the bridge — no Meta call, no window; once', async () => {
+  const T3 = '00000000-0000-4000-8000-0000000000e3'; const R3 = '00000000-0000-4000-8000-0000000000f3';
+  const seed = SEED({ lastIn: null }); // the customer never wrote: wa1 would need a Meta template
+  seed.cs_auto_rules[0].enabled = false;
+  seed.cs_templates.push({ id: T3, lib: 'customers', name: 'رسالة الأوردر الجديد', body: 'أهلاً {اسم_العميل} — أوردرك {رقم_الأوردر}\n{المنتجات}\nالإجمالي: {الإجمالي}', channels: 'واتساب الأوردرات', wa_template: null, wa_vars: [], active: true });
+  seed.cs_auto_rules.push({ id: R3, name: 'رسالة الأوردر الجديد', event: 'status', event_to: 'جاري التنفيذ', conds: [], action: 'send', template_id: T3, delay_min: 0, once: true, ticket_if_silent: false, enabled: true, runs: 0 });
+  seed.order_items = [{ id: 901, order_id: 177702, name: 'فازة سيراميك', qty: 2, removed: false }, { id: 902, order_id: 177702, name: 'طقم أطباق', qty: 1, removed: false }, { id: 903, order_id: 177702, name: 'اتشال', qty: 1, removed: true }];
+  const { db, deps, graph } = setup({ seed });
+  const { res, body } = await cron(deps);
+  assertEquals(res.status, 200, JSON.stringify(body));
+  assertEquals([body.events, body.sent, body.skipped], [1, 1, 0], JSON.stringify(body));
+  assertEquals(graph.length, 0, 'the bridge sends it, not the Cloud API');
+  const conv = db.rows('cs_conversations').find((c: any) => c.channel === 'wa3');
+  assertEquals([conv.seg, conv.platform, conv.customer_id, conv.external_id, conv.status], ['customers', 'whatsapp', CUST, '01012345678', 'مستنية العميل']);
+  const M = db.rows('cs_messages'); assertEquals(M.length, 1);
+  assertEquals([M[0].conversation_id, M[0].kind, M[0].delivery, M[0].meta.mode, M[0].meta.tpl], [conv.id, 'auto', 'queued', 'text', 'رسالة الأوردر الجديد']);
+  assertEquals(M[0].text, 'أهلاً نهى — أوردرك 177702\n• فازة سيراميك × 2\n• طقم أطباق\nالإجمالي: 1,050 ج.م');
+  assertEquals(db.rows('cs_auto_runs').map((r: any) => [r.rule_id, r.entity, r.result, r.code]), [[R3, 'order:177702', 'sent', 'wa3:text']]);
+  const again = await cron(deps); assertEquals([again.body.events, again.body.sent], [0, 0], 'once');
+});

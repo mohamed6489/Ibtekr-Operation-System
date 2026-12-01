@@ -83,9 +83,11 @@ test('the owner 11 Nov: «طلباتي» — the team requests I opened, from th
   await expect(P.locator('tr[data-my-req="TKT-0001"]')).toContainText('العميلة مستنية الأوردر');
   await P.locator('#tab-all').click(); // comments plan decision 7: «الكل» is the third tab — hers and the ones on her role, open or closed
   await expect(P.locator('tr[data-my-req="TKT-0001"]')).toHaveCount(1);
-  await P.locator('tr[data-my-req="TKT-0001"]').click();
-  await expect(page).toHaveURL(/#tickets\/TKT-0001$/);
+  // 2026-11-29-requests-alerts.md decision 2: a press on the row opens the request over «ملفي» — its drawer, the address stays
+  const hash = await page.evaluate(() => location.hash);
+  await P.locator('tr[data-my-req="TKT-0001"] td').nth(1).click();
   await expect(page.locator('.drawer')).toContainText('العميلة مستنية الأوردر');
+  expect(await page.evaluate(() => location.hash)).toBe(hash);
 });
 
 // the owner's comment 7 on «نسخة التعليقات» (2026-11-15-comments.md): «وحدهم خليهم يبقوا - مطلوبة مني - طلباتي - الكل»
@@ -104,7 +106,8 @@ test('comment 7 — «ملفي › طلباتي»: one row of three tabs — «�
   await P.locator('#tab-all').click();
   await expect(P.locator('#tab-all .cnt')).toHaveText('2');
   await expect(P.locator('tr[data-my-req]')).toHaveCount(2);
-  await expect(P.locator('table thead th')).toHaveText(['الرقم', 'العنوان', 'النوع', 'الحالة', 'فتحها', 'المسؤول', 'آخر تحديث']);
+  await expect(P.locator('table thead th')).toHaveText(['الرقم', 'العنوان', 'النوع', 'الحالة', 'فتحها', 'المسؤول', 'آخر تحديث', '']); // 2026-11-29-requests-alerts.md decision 2: «⋮» last
+  await expect(P.locator('table thead th').last()).toHaveAttribute('aria-label', 'إجراءات');
   await expect(P.locator('tr[data-my-req="TKT-0002"]')).toContainText('الكرتون خلص');
   await page.evaluate(() => { location.hash = 'profile-requests-forme'; });
   await expect(P.locator('#tab-forme')).toHaveAttribute('aria-selected', 'true');

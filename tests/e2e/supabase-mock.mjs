@@ -19,6 +19,7 @@
 // vendors_brands_guard_delete (23503 naming brand_owners_vendor_id_fkey) and the cascade of the origin's brands). Not a product feature.
 // Spec files call installSupabaseMock(page) unless E2E_SUPABASE_LIVE=1: then installLiveConfig(page) points the app at the
 // staging project in E2E_SUPABASE_URL / E2E_SUPABASE_ANON_KEY (never at whatever app/config.js holds), or skips without them.
+import { browserShift } from './clock.mjs'; // the e2e clock moved off a month's first and last days (1 Dec) — first, before the other mocks
 import { buildStudio, matchWooBrand, sheetCsvUrl, wooBrandIds } from '../../supabase/functions/_shared/woo-studio.js';
 import { parseWrite, parseStudio, parsePrompts, parseExtract, cleanWrite, cleanStudio, cleanPrompts, cleanExtract, shotPromptRows, aiSettings } from '../../supabase/functions/_shared/ai-content.js';
 import { parseGenerate, parseEdit, parseCreate, imageSettings, creditsFor, usdOf, studioPathOk, studioGenPath, studioEditPath, toolPath, renameInState, flowShotPrompt, MODEL_IDS } from '../../supabase/functions/_shared/ai-images.js';
@@ -96,11 +97,11 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   activity_log: ['id', 'at', 'actor', 'action', 'entity', 'entity_id', 'old_value', 'new_value'],
   alerts: ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at'],
   alert_reads: ['alert_id', 'user_id', 'read_at'],
-  orders_v: ['id', 'number', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note', 'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'synced_at', 'created_at', 'updated_at', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district'],
+  orders_v: ['id', 'number', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note', 'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'synced_at', 'created_at', 'updated_at', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district', 'archived_at'], // archived_at: 0182 (the orders archive)
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'updated_at', 'commission_rate', 'commission_fee'],
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'updated_at'],
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at', 'legal_name', 'category', 'main_categories', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
-    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at'], // 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
+    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at', 'label', 'label_note', 'label_at', 'label_by'], // 0178 the follow-up label; 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
   vendor_rates: ['id', 'vendor_id', 'rate', 'flat', 'since', 'set_by', 'created_at', 'commission_type'], // 0014: flat; 0016: commission_type
   vendor_category_rates: ['id', 'vendor_id', 'woo_category_id', 'rate', 'flat', 'since', 'set_by', 'created_at'], // 0014: sensitive.commission, add-only
   woo_categories: ['id', 'name', 'slug', 'parent_id', 'image_url', 'menu_order', 'ar_id', 'updated_at'], // 0014: the sync's, vendors.view; image_url 0088; menu_order 0108 (mock.noCatOrder = before it is applied); ar_id 0121
@@ -149,13 +150,14 @@ const IN_FILTERS = { alert_reads: ['alert_id'], orders_v: ['id'], order_items: [
 // products.js (phase 5): the records are the rows that are not Arabic — or=(lang.is.null,lang.neq.ar) is the one `or` it sends
 const OR_FILTERS = { products: { '(lang.is.null,lang.neq.ar)': (r) => r.lang == null || r.lang !== 'ar' } };
 // products.js: product_commissions with a rate only (rate=not.is.null)
-const NOT_NULL = { product_commissions: ['rate'], orders: ['status_custom'] };
+const NOT_NULL = { product_commissions: ['rate'], orders: ['status_custom'], orders_v: ['archived_at'] }; // orders_v: 0182 — the archive's count and its orders older than the 12 months
 const GTE_FILTERS = { orders_v: ['placed_at'], orders: ['placed_at'], activity_log: ['at'] }; // orders.js: the last 12 months; the logs' period (gte. + lte. on at)
 const LTE_FILTERS = { activity_log: ['at'] };
+const LT_FILTERS = { orders_v: ['placed_at'] }; // 0182: the archived orders older than the page's 12 months (lt. on placed_at)
 // the horizontal filters of a PostgREST request (eq. everywhere; in.(a,b) on IN_FILTERS, gte. on GTE_FILTERS only) → { match(row) } | { bad: 'param=value' }
 function readFilters(params, table) {
   const f = [...params].filter(([k]) => !NOT_FILTERS.has(k));
-  const bad = f.find(([k, v]) => !(k === 'or' && (OR_FILTERS[table] || {})[v]) && !((NOT_NULL[table] || []).includes(k) && v === 'not.is.null') && !v.startsWith('eq.') && !/^is\.(null|true|false)$/.test(v) && !((IN_FILTERS[table] || []).includes(k) && /^in\.\(.*\)$/.test(v)) && !((GTE_FILTERS[table] || []).includes(k) && v.startsWith('gte.')) && !((LTE_FILTERS[table] || []).includes(k) && v.startsWith('lte.')) && !((LIKE_FILTERS[table] || []).includes(k) && v.startsWith('like.')));
+  const bad = f.find(([k, v]) => !(k === 'or' && (OR_FILTERS[table] || {})[v]) && !((NOT_NULL[table] || []).includes(k) && v === 'not.is.null') && !v.startsWith('eq.') && !/^is\.(null|true|false)$/.test(v) && !((IN_FILTERS[table] || []).includes(k) && /^in\.\(.*\)$/.test(v)) && !((GTE_FILTERS[table] || []).includes(k) && v.startsWith('gte.')) && !((LTE_FILTERS[table] || []).includes(k) && v.startsWith('lte.')) && !((LT_FILTERS[table] || []).includes(k) && v.startsWith('lt.')) && !((LIKE_FILTERS[table] || []).includes(k) && v.startsWith('like.')));
   const one = ([k, v]) => {
     if (k === 'or') return OR_FILTERS[table][v];
     if (v === 'not.is.null') return (r) => r[k] != null;
@@ -165,6 +167,7 @@ function readFilters(params, table) {
     if (v.startsWith('eq.')) return (r) => { if (r[k] == null) return false; if (typeof r[k] !== 'object') return String(r[k]) === v.slice(3); try { return JSON.stringify(JSON.parse(v.slice(3))) === JSON.stringify(r[k]); } catch (e) { return false; } };
     if (v.startsWith('gte.')) { const t = Date.parse(v.slice(4)); return (r) => Date.parse(r[k]) >= t; }
     if (v.startsWith('lte.')) { const t = Date.parse(v.slice(4)); return (r) => Date.parse(r[k]) <= t; }
+    if (v.startsWith('lt.')) { const t = Date.parse(v.slice(3)); return (r) => Date.parse(r[k]) < t; }
     if (v.startsWith('like.')) { const re = new RegExp('^' + v.slice(5).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '.*') + '$', 's'); return (r) => re.test(String(r[k] ?? '')); }
     const set = v.slice(4, -1).split(',').map((x) => x.replace(/^"(.*)"$/, '$1')); return (r) => set.includes(String(r[k]));
   };
@@ -338,6 +341,7 @@ const authUser = (u, factors) => ({ id: u.id, aud: 'authenticated', role: 'authe
 const claims = (token) => { try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()); } catch { return null; } };
 
 export async function installSupabaseMock(page, opts = {}) {
+  await browserShift(page); // the page's Date on the worker's moved clock (clock.mjs)
   const issued = new Set(); const refresh = new Map(); let n = 0;
   // logoutScopes: the ?scope= of each /logout; afterLogout: each request that reached the origin after the first logout, as
   // 'METHOD /path' (so a failing check names it);
@@ -366,12 +370,15 @@ export async function installSupabaseMock(page, opts = {}) {
   const mock = { aiRuns: [], aiCalls: [], aiFail: null, aiAnswer: null, imgCalls: [], webpCalls: [], importCalls: [], imageImports: [], shareCalls: [], imageShares: [], imgFail: null,
     magnific: { configured: true, linked: false, account: null, results: [], space: null, pages: {}, flows: [], flowResults: {} }, bridgeCalls: [], oauthStates: [],
     // phase 6.2: the Meta channel (cs-channel) — configured: the app secrets on the server; pages: what /me/accounts answers (one page = linked at once); metaCalls: each member action
-    meta: { configured: true, verify: true, linked: false, page: null, candidates: [], pages: [{ id: '111', name: 'Ibtekr Club', ig: { id: '777', username: 'ibtekr.club' } }] }, metaCalls: [],
+    meta: { configured: true, verify: true, linked: false, page: null, candidates: [], pages: [{ id: '111', name: 'Ibtekr Club', ig: { id: '777', username: 'ibtekr.club' } }], igProbe: null }, metaCalls: [], // igProbe: the admin's Instagram DMs check (2026-11-29-cs-phase-2.md decision 6)
     // decision 12: shot_prompts (0030) — the owner's template categories; flows: the flows made on the one Space; flowResults[batchId] = { 1: [ids], 2: [...], 3: [...] } the site's output lists
     shotPrompts: [['كرسي', 1, 'كرسي 1 — تركيز على المنتج', 'CHAIR FOCUS PROMPT'], ['كرسي', 2, 'كرسي 2 — المنتج في بيئة محيطة', 'CHAIR ENV PROMPT'], ['كرسي', 3, 'كرسي 3 — Closeup للتفاصيل', 'CHAIR DETAIL PROMPT'], ['مرآة', 1, 'مرآة 1 — تركيز على المنتج', 'MIRROR FOCUS PROMPT']].map(([category, shot, name, prompt], i) => ({ id: i + 1, category, shot, name, prompt, negative: null, model: 'imagen-nano-banana-2', aspect: '3:4', resolution: '1k', updated_at: new Date().toISOString() })), imgObjects: new Map(), imgSeq: 0, settings: [], studioBatches: [], studioSeq: 0, studioWrites: [], studioObjects: new Map(), studioUploads: [], serialTakes: [], skuSerial: 999, categoriesCreated: [], sheetLinks: {}, sheetReads: [],
     skuColors: [['Beige', 'بيج', 'BE', '#d9c3a0'], ['Black', 'أسود', 'BK', '#1d1d1b'], ['White', 'أبيض', 'WH', '#ffffff'], ['Multicolor', 'ملون', 'MC', null]].map(([name_en, name_ar, code, hex], i) => ({ id: i + 1, name_en, name_ar, code, hex })),
     profiles, profileWrites: [], factors, enrolls: [], unenrolls: [], twofaCalls: [], twofaRefused: false, rateLimited: false, logouts: 0, logoutScopes: [], afterLogout: [], activityDelayMs: 0, activity: [], activityRows: [], prefs: [], prefsDown: false, alerts: ALERTS(), alertReads: [], userUpdates: [], recovers: [], lookups: [], requests: [], unhandled: [],
-    ...ordersSeed(opts), patches: [], ordersDown: false, pushes: [], syncs: [], wooDown: false, wooRefuses: false, functionsDown: false, vendorWrites: [], vendorsDown: false, uploads: [], signs: [], signed: new Map(), rpcs: [], vaultDown: false, brandWrites: [], vendorPushes: [], pushEnabled: true, ratings: [], deletes: [], trashes: [], csMedia: new Map(), orderCreates: [], vendorPhotos: new Map(), photoCalls: [], productLeads: (opts && opts.productLeads) || [], leadWrites: [] }; // phase 13 decision 51: vendor-photos objects and the vendor_photo calls; phase 13 T3: cs-media objects, the orders made from the chat
+    ...ordersSeed(opts), patches: [], ordersDown: false, pushes: [], syncs: [], wooDown: false, wooRefuses: false, functionsDown: false, vendorWrites: [], vendorsDown: false, uploads: [], signs: [], signed: new Map(),
+    // 0178: the seven seeded follow-up labels (opts.vendorLabels to change), each RPC call in labelCalls; opts.noLabels = before 0178
+    vendorLabels: (opts.vendorLabels || [['late', 'عنده تأخير'], ['deposit', 'عربون'], ['lost', 'منتج مفقود'], ['exchange', 'استبدال'], ['waybill', 'إصدار بوليصة'], ['new_products', 'منتجات جديدة'], ['price', 'تغيير سعر']].map(([id, name], i) => ({ id, name, sort: i + 1 }))),
+    labelCalls: [], labelSeq: 0, noLabels: !!opts.noLabels, rpcs: [], vaultDown: false, brandWrites: [], vendorPushes: [], pushEnabled: true, ratings: [], deletes: [], trashes: [], csMedia: new Map(), orderCreates: [], vendorPhotos: new Map(), photoCalls: [], productLeads: (opts && opts.productLeads) || [], leadWrites: [] }; // phase 13 decision 51: vendor-photos objects and the vendor_photo calls; phase 13 T3: cs-media objects, the orders made from the chat
   // phase 3.3: vendorCategoryRates / wooCategories: the 0014 tables (ordersSeed()); vendorPushes: each woo-sync push_vendor as { vendor_id, fields, by, result, reason? }
   // (the body names the fields only — the mock reads the row like the server); pushEnabled: WOO_PUSH_ENABLED on the server (false → skipped/push_disabled,
   // the fields added to push_pending); wooDown → 502 pending:true with the fields in push_pending; wooRefuses → 502 pending:false, nothing
@@ -425,7 +432,7 @@ export async function installSupabaseMock(page, opts = {}) {
       { id: CS_K(21), conversation_id: CS_K(2), kind: 'out', text: 'إمتى تقدروا تسلّموا الأوردر الفرعي؟', author: ADMIN, external_id: null, delivery: 'read', meta: {}, created_at: csYday(40) }],
     segments: [{ id: CS_K(31), name: 'VIP راضيين', min_total: 1000, min_orders: null, moods: [], last_kind: null, last_from: null, last_to: null, ranges: { sat: [4, 5] }, include_unrated: false, add_ids: [], remove_ids: [], created_by: ADMIN, created_at: T0, updated_at: null }],
     campaigns: [{ id: CS_K(41), name: 'عرض العملاء المتكررين — أكتوبر', segment_id: CS_K(31), channel: 'wa1', body: 'خصم 10% بالكود {كود_الخصم}', image_path: null, discount_code: 'OCT10', scheduled_at: null, cap_per_day: 300, min_delay_s: 20, test_phone: null, status: 'مسودة', size: 2, stats: {}, created_by: ADMIN, created_at: T0, updated_at: null }],
-    channels: [['wa1', 'واتساب 1 · العملاء', 'customers', 'meta', 300], ['wa2', 'واتساب 2 · المبتكرين', 'vendors', 'qr', 150], ['messenger', 'ماسنجر', 'customers', 'meta', 1000], ['instagram', 'إنستجرام', 'customers', 'meta', 1000], ['tiktok', 'تيك توك', 'customers', 'none', 0]]
+    channels: [['wa1', 'واتساب 1 · العملاء', 'customers', 'meta', 300], ['wa2', 'واتساب 2 · المبتكرين', 'vendors', 'qr', 150], ['wa3', 'واتساب الأوردرات', 'customers', 'qr', 100], ['messenger', 'ماسنجر', 'customers', 'meta', 1000], ['instagram', 'إنستجرام', 'customers', 'meta', 1000], ['tiktok', 'تيك توك', 'customers', 'none', 0]]
       .map(([id, name, audience, kind, cap_per_day]) => ({ id, name, audience, kind, status: 'disconnected', number: null, cap_per_day, since: null, last_message_at: null, meta: {}, updated_at: null })),
   };
   // 0058 (phase 6.5): one template with a quick key, one quick reply, one rule on it (off), an empty run log
@@ -502,6 +509,9 @@ export async function installSupabaseMock(page, opts = {}) {
     const body = () => { try { return req.postDataJSON() || {}; } catch { return {}; } };
     // 0094 (2026-11-14-order-edit-tabs.md decision 2): the order or the maker's sub-order cancelled → its lines «ملغي» (not the returned)
     function cancelLines(pick) { mock.orderItems.filter((i) => !i.removed && pick(i) && !['ملغي', 'مرتجع للمخزن', 'مرتجع للمبتكر'].includes(i.status)).forEach((i) => { i.status = 'ملغي'; }); }
+    // 0182 (the orders archive): an order in it is read-only for a member until taken out; the statuses it takes (the base status)
+    const archivedOrder = (id) => mock.orders.some((o) => Number(o.id) === Number(id) && !!o.archived_at);
+    const ARCHIVABLE = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
     if (method === 'OPTIONS') return empty(204);
     if (mock.logouts > 0) mock.afterLogout.push(method + ' ' + path);
     mock.requests.push(method + ' ' + path);
@@ -1147,7 +1157,8 @@ export async function installSupabaseMock(page, opts = {}) {
         const by = new Map(); ((mock.mkt && mock.mkt.adStats) || []).filter((x) => x.level === 'campaign' && x.day >= b.p_from && x.day <= b.p_to).forEach((x) => { const k = x.day + '|' + x.platform; by.set(k, (by.get(k) || 0) + Number(x.spend || 0)); });
         return json(200, [...by.entries()].filter(([, v]) => v > 0).map(([k, v]) => ({ day: k.split('|')[0], platform: k.split('|')[1], spend: Math.round(v * 100) / 100 })).sort((x, y) => (x.day < y.day ? -1 : 1)));
       }
-      // accounts_sales (0019): our orders placed in the range (Cairo date — the mock uses the UTC date), per maker and group + one total row per group
+      // accounts_sales (0019, 0184): our orders placed in the range (Cairo date — the mock uses the UTC date), per maker and group + one total row per
+      // group; a product «ملغي» counts in «cancelled» whatever its order's status (the totals' orders stay by the order's own status)
       if (method === 'POST' && path === '/rest/v1/rpc/accounts_sales') {
         const b = body(); if (hasPerm(u, 'accounts.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'accounts.view is needed' });
         if (!b.p_from || !b.p_to || b.p_to < b.p_from) return json(400, { code: '22023', details: null, hint: null, message: 'bad range' });
@@ -1158,14 +1169,14 @@ export async function installSupabaseMock(page, opts = {}) {
           for (const i of mock.orderItems.filter((x) => Number(x.order_id) === Number(o.id) && !x.removed)) {
             const rates = isAdmin(u) || hasPerm(u, 'sensitive.commission') === 'F'; // the agreement stays with its key (security review)
             const rate = i.commission_rate != null ? Number(i.commission_rate) : !rates ? 0 : Number((mock.vendorRates.filter((r) => r.vendor_id === i.vendor_id && r.since <= d).sort((a, c) => (a.since < c.since ? 1 : -1))[0] || {}).rate || 0);
-            lines.push({ v: i.vendor_id || null, g, o: o.id, total: Number(i.total) || 0, share: (Number(i.total) || 0) * rate / 100 + (Number(i.commission_fee) || 0) });
+            lines.push({ v: i.vendor_id || null, g: i.status === 'ملغي' ? 'cancelled' : g, og: g, o: o.id, total: Number(i.total) || 0, share: (Number(i.total) || 0) * rate / 100 + (Number(i.commission_fee) || 0) });
           }
         }
         const out = []; const key = (l) => l.v + '|' + l.g; const groups = new Map();
         for (const l of lines) { if (!groups.has(key(l))) groups.set(key(l), []); groups.get(key(l)).push(l); }
         const row = (v, g, ls, total) => ({ vendor_id: v, grp: g, orders: new Set(ls.map((x) => x.o)).size, sales: Math.round(ls.reduce((t, x) => t + x.total, 0) * 100) / 100, share: Math.round(ls.reduce((t, x) => t + x.share, 0) * 100) / 100, is_total: total });
         for (const ls of groups.values()) out.push(row(ls[0].v, ls[0].g, ls, false));
-        for (const g of ['completed', 'in_progress', 'cancelled']) { const ls = lines.filter((x) => x.g === g); if (ls.length) out.push(row(null, g, ls, true)); }
+        for (const g of ['completed', 'in_progress', 'cancelled']) { const ls = lines.filter((x) => x.g === g); const os = lines.filter((x) => x.og === g); if (ls.length || os.length) out.push({ ...row(null, g, ls, true), orders: new Set(os.map((x) => x.o)).size }); }
         return json(200, out);
       }
       // phase 5.3 (0024): ai_runs — select only (the server writes it): the member's own rows, the admin's all; named columns;
@@ -1353,9 +1364,31 @@ export async function installSupabaseMock(page, opts = {}) {
         if (names.length !== SM.length || new Set(names).size !== names.length || !SM.every((x) => names.includes(x.system_status))) return refuse(400, '22023', 'invalid: names');
         names.forEach((n, i) => { SM.find((x) => x.system_status === n).sort = i + 1; }); return json(200, null);
       }
+      // 0182: orders_archive(p_ids, p_on) — orders.view + orders.status = F (else 42501); in: every order of the list must be «مكتمل» /
+      // «ملغي» / «استرجاع» / «فشل» (the base status) or nothing moves and the answer names them; out: the archived ones of the list
+      if (method === 'POST' && path === '/rest/v1/rpc/orders_archive') {
+        if (mock.ordersDown) return json(503, { message: 'mock: orders down' });
+        const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (hasPerm(u, 'orders.view') === 'N' || hasPerm(u, 'orders.status') !== 'F') return refuse(403, '42501', 'orders.status = F is required to archive orders');
+        if (typeof b.p_on !== 'boolean') return refuse(400, '22023', 'invalid: on');
+        const ids = [...new Set((Array.isArray(b.p_ids) ? b.p_ids : []).map(Number).filter((n) => Number.isInteger(n)))];
+        if (!ids.length || ids.length > 5000) return refuse(400, '22023', 'invalid: ids');
+        const live = mock.orders.filter((o) => ids.includes(Number(o.id)) && !o.deleted_at);
+        mock.archiveCalls = (mock.archiveCalls || []).concat([{ ids, on: b.p_on, by: u.email }]);
+        if (b.p_on) {
+          const blocked = live.filter((o) => !o.archived_at && !ARCHIVABLE.includes(o.status)).sort((x, y) => x.id - y.id).map((o) => ({ id: o.id, number: o.number, status: o.status_custom || o.status }));
+          if (blocked.length) return json(200, { archived: 0, blocked });
+          const go = live.filter((o) => !o.archived_at); const at = new Date().toISOString();
+          go.forEach((o) => { o.archived_at = at; o.archived_by = u.id; });
+          return json(200, { archived: go.length, blocked: [] });
+        }
+        const back = live.filter((o) => o.archived_at); back.forEach((o) => { o.archived_at = null; o.archived_by = null; });
+        return json(200, { restored: back.length, blocked: [] });
+      }
       if (method === 'POST' && path === '/rest/v1/rpc/order_complete') {
         if (mock.ordersDown) return json(503, { message: 'mock: orders down' });
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (archivedOrder(b.p_order)) return refuse(403, '42501', 'archived: take the order out of the archive first'); // 0182
         const ok = (n) => Number.isInteger(n) && n >= 1 && n <= 5; const note = typeof b.p_note === 'string' && b.p_note.trim() ? b.p_note.trim() : null;
         if (!ok(b.p_sat) || !ok(b.p_manners) || (note && note.length > 500)) return refuse(400, '22023', 'the rating figures are 1 to 5');
         const o = hasPerm(u, 'orders.view') === 'N' ? null : mock.orders.find((x) => Number(x.id) === Number(b.p_order));
@@ -1374,6 +1407,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
         if (hasPerm(u, 'orders.view') === 'N' || !(hasPerm(u, 'orders.status') === 'F' || hasPerm(u, 'orders.edit') !== 'N')) return refuse(403, '42501', 'forbidden');
         const o = mock.orders.find((x) => Number(x.id) === Number(b.p_order) && !x.deleted_at); if (!o) return refuse(400, 'P0002', 'not found');
+        if (o.archived_at) return refuse(403, '42501', 'archived: take the order out of the archive first'); // 0182: order_shipments_archive_guard
         const app = typeof b.p_app === 'string' ? b.p_app.trim() : ''; const amt = b.p_amount == null ? null : Number(b.p_amount);
         const bad = (f) => refuse(400, '22023', 'invalid: ' + f);
         if (!['warehouse', 'customer'].includes(b.p_leg)) return bad('leg');
@@ -1400,6 +1434,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!reason || reason.length > 120) return refuse(400, '22023', 'a delete reason of 1 to 120 characters is required');
         const o = mock.orders.find((x) => Number(x.id) === Number(b.p_order) && !x.deleted_at);
         if (!o) return refuse(400, 'P0002', 'order not found');
+        if (o.archived_at) return refuse(403, '42501', 'archived: take the order out of the archive first'); // 0182
         if (o.status !== 'ملغي') return refuse(400, '22023', 'only a cancelled order can be deleted');
         Object.assign(o, { deleted_at: new Date().toISOString(), deleted_by: u.id, delete_reason: reason });
         mock.deletes.push({ order_id: o.id, reason, by: u.email });
@@ -1418,6 +1453,45 @@ export async function installSupabaseMock(page, opts = {}) {
         Object.assign(v, { main_categories: ids, category: names, updated_at: new Date().toISOString() });
         mock.vendorWrites.push({ table: 'vendor_main_categories', vendor_id: vid, ids, category: names, by: u.email });
         return json(200, { main_categories: ids, category: names });
+      }
+      // 0178 (Safwat 29 Nov — «حالة المتابعة»): vendor_labels (vendors.view ≠ N reads them; mock.noLabels = before 0178) and the four
+      // RPCs with the server's rules — set: the admin or vendors.edit ≠ N (an archived maker 42501); add: the admin or vendors.edit = F;
+      // rename / delete: the admin; delete clears its makers and returns the count. Each set logs vendor.label with the key only
+      if (path === '/rest/v1/vendor_labels' && method === 'GET') {
+        if (mock.noLabels) return json(404, { code: '42P01', details: null, hint: null, message: 'relation "public.vendor_labels" does not exist' });
+        if (!isAdmin(u) && hasPerm(u, 'vendors.view') === 'N') return json(200, []);
+        return json(200, mock.vendorLabels.slice().sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((l) => ({ id: l.id, name: l.name, sort: l.sort })));
+      }
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/vendor_label_(set|add|rename|delete)$/.test(path)) {
+        const fn = path.split('/').pop(); const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        const clean = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); const at = new Date().toISOString();
+        const log = (action, entity, id, nv) => { activityId += 1; mock.activityRows.push({ id: activityId, at, actor: u.id, action, entity, entity_id: id, new_value: nv }); };
+        mock.labelCalls.push({ fn, by: u.email, ...b });
+        if (fn === 'vendor_label_set') {
+          if (!(isAdmin(u) || hasPerm(u, 'vendors.edit') !== 'N')) return refuse(403, '42501', "vendors.edit is required to set a maker's follow-up label");
+          const vid = String(b.p_vendor || '').toLowerCase(); const v = mock.vendors.find((x) => x.id === vid); if (!v) return refuse(400, 'P0002', 'maker not found');
+          if (v.archived_at) return refuse(403, '42501', 'archived');
+          const key = clean(b.p_label) || null; if (key && !mock.vendorLabels.some((l) => l.id === key)) return refuse(400, '22023', 'invalid: label');
+          const note = key ? clean(b.p_note) || null : null; if (note && (note.length > 300 || /[<>]/.test(note))) return refuse(400, '22023', 'invalid: note');
+          Object.assign(v, { label: key, label_note: note, label_at: key ? at : null, label_by: key ? u.id : null, updated_at: at });
+          log('vendor.label', 'vendor', vid, key || ''); return json(200, { label: key, note });
+        }
+        if (fn === 'vendor_label_add') {
+          if (!(isAdmin(u) || hasPerm(u, 'vendors.edit') === 'F')) return refuse(403, '42501', 'vendors.edit = F is required to add a follow-up label');
+          const name = clean(b.p_name); if (name.length < 2 || name.length > 30 || /[<>]/.test(name)) return refuse(400, '22023', 'invalid: name');
+          if (mock.vendorLabels.some((l) => l.name.toLowerCase() === name.toLowerCase())) return refuse(409, '23505', 'label exists');
+          mock.labelSeq += 1; const id = 'l_' + String(mock.labelSeq).padStart(10, '0');
+          mock.vendorLabels.push({ id, name, sort: Math.max(0, ...mock.vendorLabels.map((l) => l.sort)) + 1 }); log('vendor.label.add', 'vendor_label', id, name); return json(200, { id, name });
+        }
+        if (!isAdmin(u)) return refuse(403, '42501', 'the admin manages the follow-up labels');
+        const l = mock.vendorLabels.find((x) => x.id === b.p_id); if (!l) return refuse(400, 'P0002', 'label not found');
+        if (fn === 'vendor_label_rename') {
+          const name = clean(b.p_name); if (name.length < 2 || name.length > 30 || /[<>]/.test(name)) return refuse(400, '22023', 'invalid: name');
+          if (mock.vendorLabels.some((x) => x.id !== l.id && x.name.toLowerCase() === name.toLowerCase())) return refuse(409, '23505', 'label exists');
+          l.name = name; log('vendor.label.rename', 'vendor_label', l.id, name); return json(200, { id: l.id, name });
+        }
+        let n = 0; mock.vendors.forEach((v) => { if (v.label === l.id) { Object.assign(v, { label: null, label_note: null, label_at: null, label_by: null }); n += 1; } });
+        mock.vendorLabels = mock.vendorLabels.filter((x) => x.id !== l.id); log('vendor.label.delete', 'vendor_label', l.id, n); return json(200, { id: l.id, makers: n });
       }
       if (method === 'POST' && path === '/rest/v1/rpc/vendor_commission_set') {
         const b = body(); const vid = String(b.p_vendor || '').toLowerCase();
@@ -1570,6 +1644,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const check = (name) => json(400, { code: '23514', details: null, hint: null, message: `new row for relation "${t}" violates check constraint "${name}"` });
         if (f.bad) return json(400, { code: 'PGRST100', details: null, hint: null, message: 'mock: unexpected filter ' + f.bad });
         if (mock.vendorsDown) return json(503, { code: 'PGRST000', details: null, hint: null, message: 'mock: the vendors tables are down' });
+        if (t === 'vendors' && method === 'GET' && mock.noLabels && /\blabel/.test(url.searchParams.get('select') || '')) return json(400, { code: '42703', details: null, hint: null, message: 'column vendors.label does not exist' }); // before 0178
         const representation = /return=representation/.test(hd.prefer || '') || url.searchParams.has('select');
         const single = /vnd\.pgrst\.object\+json/.test(hd.accept || '');
         // the key of the writes: sensitive.commission / sensitive.vendor_bank for the money tables, vendors.edit = F (or admin) for the logins
@@ -1673,6 +1748,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const ISO = /^\d{4}-\d{2}-\d{2}$/; const CODE_RE = /^[A-Z0-9]{1,3}$/;
         if (f.bad) return json(400, { code: 'PGRST100', details: null, hint: null, message: 'mock: unexpected filter ' + f.bad });
         if (mock.vendorsDown) return json(503, { code: 'PGRST000', details: null, hint: null, message: 'mock: the vendors tables are down' });
+        if (t === 'vendors' && method === 'GET' && mock.noLabels && /\blabel/.test(url.searchParams.get('select') || '')) return json(400, { code: '42703', details: null, hint: null, message: 'column vendors.label does not exist' }); // before 0178
         const representation = /return=representation/.test(hd.prefer || '') || url.searchParams.has('select');
         const single = /vnd\.pgrst\.object\+json/.test(hd.accept || '');
         const rows = () => (t === 'brands' ? mock.brands : t === 'brand_owners' ? mock.brandOwners : mock.brandRates);
@@ -1756,13 +1832,13 @@ export async function installSupabaseMock(page, opts = {}) {
         return json(200, rows);
       }
       const ot = /^\/rest\/v1\/(orders|orders_v|order_items|sub_orders|products|status_map|woo_states|woo_brands|product_commissions)$/.exec(path);
-      const OT_METHODS = { orders: ['GET', 'PATCH'], orders_v: ['GET'], order_items: ['GET', 'PATCH'], sub_orders: ['GET'], products: ['GET'], status_map: ['GET'], woo_states: ['GET'], woo_brands: ['GET'], product_commissions: ['GET'] };
+      const OT_METHODS = { orders: ['GET', 'PATCH'], orders_v: ['GET', 'HEAD'], order_items: ['GET', 'PATCH'], sub_orders: ['GET'], products: ['GET'], status_map: ['GET'], woo_states: ['GET'], woo_brands: ['GET'], product_commissions: ['GET'] };
       if (ot && OT_METHODS[ot[1]].includes(method)) {
         const t = ot[1]; const f = readFilters(url.searchParams, t);
         const denied = (message) => json(403, { code: '42501', details: null, hint: null, message });
         if (f.bad) return json(400, { code: 'PGRST100', details: null, hint: null, message: 'mock: unexpected filter ' + f.bad });
         if (mock.ordersDown) return json(503, { code: 'PGRST000', details: null, hint: null, message: 'mock: the orders tables are down' });
-        if (method === 'GET') {
+        if (method === 'GET' || method === 'HEAD') {
           const asked = url.searchParams.get('select') || '*'; const graded = t === 'order_items' || t === 'sub_orders'; // column-level select grants: no raw, so no *
           if (graded && asked.split(',').some((c) => c.trim() === '*')) return denied('permission denied for table ' + t);
           const sel = readSelect(t, asked);
@@ -1772,6 +1848,8 @@ export async function installSupabaseMock(page, opts = {}) {
           const visible = t === 'woo_states' || (t === 'products' ? hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N'
             : t === 'woo_brands' ? hasPerm(u, 'products.view') !== 'N' || hasPerm(u, 'vendors.view') !== 'N' : t === 'product_commissions' ? hasPerm(u, 'sensitive.commission') === 'F' : hasPerm(u, 'orders.view') !== 'N');
           const rows = t === 'orders_v' ? mock.orders.filter((o) => !o.deleted_at).map((o) => viewRow(u, o)) : t === 'orders' ? mock.orders : t === 'order_items' ? mock.orderItems : t === 'sub_orders' ? mock.subOrders : t === 'products' ? mock.products : t === 'woo_states' ? mock.wooStates : t === 'woo_brands' ? mock.wooBrands : t === 'product_commissions' ? mock.productCommissions : mock.statusMap;
+          // HEAD + Prefer: count=exact (0182 — the archive tab's count): how many rows match, no body
+          if (method === 'HEAD') { const n = visible ? rows.filter(f.match).length : 0; return route.fulfill({ status: 200, headers: { ...cors, 'content-range': (n ? '0-' + (n - 1) : '*') + '/' + n, 'access-control-expose-headers': 'content-range' } }); }
           return json(200, pageOf(visible ? rows.filter(f.match) : [], url.searchParams).map(sel.pick));
         }
         // PATCH: one row named by id=eq.… (else 400, like Supabase's safeupdate guard for an UPDATE without WHERE); update grants
@@ -1782,6 +1860,8 @@ export async function installSupabaseMock(page, opts = {}) {
         if (/return=representation/.test(hd.prefer || '') || url.searchParams.has('select') || keys.some((k) => !cols.includes(k))) return denied('permission denied for table ' + t);
         const rows = hasPerm(u, 'orders.view') === 'N' ? [] : (t === 'orders' ? mock.orders : mock.orderItems).filter(f.match);
         const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+        // 0182: orders_archive_guard / order_archive_member_guard — a member writes nothing of an archived order (or its lines)
+        if (rows.some((r) => archivedOrder(t === 'orders' ? r.id : r.order_id))) return denied('archived: take the order out of the archive first');
         for (const r of rows) {
           const changed = keys.filter((k) => !same(r[k], b[k]));
           if ((t === 'order_items' ? changed.length > 0 : changed.some((k) => ORDER_STATUS_COLS.includes(k))) && hasPerm(u, 'orders.status') !== 'F') return denied(t === 'orders' ? 'orders.status = F is required to change an order status or confirmation' : 'orders.status = F is required to change an order line');
@@ -1799,9 +1879,8 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         const at = new Date().toISOString();
         for (const r of rows) {
-          const wasSt = r.status; const wasAt = r.confirm_at; Object.assign(r, b, { updated_at: at }); mock.patches.push({ table: t, id: r.id, ...b });
-          // 0103 orders_notify_from_confirm: the confirmation date set or moved → the lines with no notify date (or still on the old one)
-          if (t === 'orders' && b.confirm_at && b.confirm_at !== wasAt) mock.orderItems.filter((i) => i.order_id === r.id && !i.removed && !i.pulled && (i.expected_at == null || (wasAt && i.expected_at === wasAt))).forEach((i) => { i.expected_at = b.confirm_at; });
+          const wasSt = r.status; Object.assign(r, b, { updated_at: at }); mock.patches.push({ table: t, id: r.id, ...b });
+          // 0183 (Safwat 30 Nov): the confirmation date no longer fills the lines' notify date (0103 orders_notify_from_confirm dropped)
           if (t === 'orders' && 'status' in b && b.status !== wasSt && !('status_custom' in b)) r.status_custom = null; // 0095: the base moved
           if (t === 'orders' && b.status === 'ملغي' && wasSt !== 'ملغي') cancelLines((i) => i.order_id === r.id); // 0094 orders_cancel_lines
           if (t === 'orders' && 'deposit' in b && r.bosta_delivery) { const due = r.payment_method === 'cod' ? Math.max(0, Number(r.total) - Number(r.deposit || 0)) : 0; if (due !== r.bosta_cod) { r.bosta_cod_due = true; r.bosta_cod_error = null; } } // 0144 orders_z_bosta_cod
@@ -2201,7 +2280,7 @@ export async function installSupabaseMock(page, opts = {}) {
     // cs-wa (6.4, decisions 21–22): the admin's wa_status (the states + the QR, from mock.wa — a test moves it along) and wa_logout
     if (method === 'POST' && path === '/functions/v1/cs-wa') {
       const u = tokenUser(); const b = body(); if (!u || !isAdmin(u)) return json(401, { error: 'unauthorized' });
-      const W = mock.wa || (mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' } }, calls: [], script: null });
+      const W = mock.wa || (mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' }, wa3: { status: 'offline' } }, calls: [], script: null }); // wa3 — the orders' number (0180)
       W.calls.push(b.action);
       const row = mock.settings.find((r) => r.section === 'cs'); const lv = row && row.data && row.data.live ? row.data.live : {};
       if (b.action === 'wa_status') { if (typeof W.script === 'function') W.script(W); return json(200, { result: 'ok', live: { wa: lv.wa === true, campaigns: lv.campaigns === true }, states: Object.entries(W.states).map(([channel, x]) => ({ channel, status: x.status, qr_svg: x.status === 'qr' ? x.qr_svg || null : null, phone: x.phone || null, updated_at: new Date().toISOString() })) }); }
@@ -2304,7 +2383,7 @@ export async function installSupabaseMock(page, opts = {}) {
       // comment_hide { conversation_id } (an event row).
       const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
       if (!u) return json(401, { error: 'unauthorized' });
-      const ACTS = ['status', 'connect_start', 'connect_callback', 'connect_pick', 'disconnect', 'send', 'comment_private', 'comment_hide'];
+      const ACTS = ['status', 'connect_start', 'connect_callback', 'connect_pick', 'disconnect', 'send', 'comment_private', 'comment_hide', 'comments_delete'];
       if (!ACTS.includes(action)) return json(400, { error: 'unknown_action' });
       const M = mock.meta; const canView = isAdmin(u) || hasPerm(u, 'cs.view') !== 'N'; const canReply = isAdmin(u) || hasPerm(u, 'cs.reply') === 'F';
       mock.metaCalls.push({ by: u.email, action, body: { ...b, action: undefined } });
@@ -2319,7 +2398,7 @@ export async function installSupabaseMock(page, opts = {}) {
         logRow('cs.channel.connect', 'messenger', p.name + (p.ig ? ' + instagram' : ''));
         return json(200, { result: 'ok', linked: true, page: p, instagram: !!p.ig, channels: chans() });
       };
-      if (action === 'status') { if (!canView) return json(401, { error: 'unauthorized' }); return json(200, { result: 'ok', linked: M.linked, channels: chans(), ...(isAdmin(u) ? { configured: M.configured, verify_configured: M.verify, redirect: 'https://operation-system.ibtekr.club/meta-callback.html', webhook_url: 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-channel', page: M.page } : {}) }); }
+      if (action === 'status') { if (!canView) return json(401, { error: 'unauthorized' }); return json(200, { result: 'ok', linked: M.linked, channels: chans(), ...(isAdmin(u) ? { configured: M.configured, verify_configured: M.verify, redirect: 'https://operation-system.ibtekr.club/meta-callback.html', webhook_url: 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-channel', page: M.page, ...(M.linked && M.page && M.page.ig && M.igProbe ? { ig_probe: M.igProbe } : {}) } : {}) }); }
       if (['connect_start', 'connect_callback', 'connect_pick', 'disconnect'].includes(action) && !isAdmin(u)) return json(401, { error: 'unauthorized' });
       if (action === 'connect_start') {
         if (!M.configured) return json(503, { error: 'not_configured', configured: false });
@@ -2339,6 +2418,26 @@ export async function installSupabaseMock(page, opts = {}) {
       if (action === 'disconnect') {
         M.linked = false; M.page = null; mock.cs.channels.filter((c) => c.id === 'messenger' || c.id === 'instagram').forEach((c) => Object.assign(c, { status: 'disconnected', number: null, since: null, meta: {}, updated_at: now }));
         logRow('cs.channel.disconnect', 'messenger', null); return json(200, { result: 'ok', linked: false, channels: chans() });
+      }
+      // 29 Nov: comments_delete { conversation_ids ≤ 25 } (cs.manage F) — each thread's comments «deleted on Meta» and off the inbox; a
+      // thread with a comment saying «ارفض» → Meta refuses (graph_200) and it stays; every call kept in mock.commentDeletes
+      if (action === 'comments_delete') {
+        if (!(isAdmin(u) || hasPerm(u, 'cs.manage') === 'F')) return json(401, { error: 'unauthorized' });
+        const ids = Array.isArray(b.conversation_ids) ? b.conversation_ids.map(String) : [];
+        if (!ids.length || ids.length > 25) return json(400, { error: 'bad_request', field: 'conversation_ids' });
+        if (!M.linked) return json(503, { error: 'not_linked' });
+        (mock.commentDeletes = mock.commentDeletes || []).push(ids.slice());
+        const deleted = []; const failed = []; let comments = 0;
+        ids.forEach((id) => {
+          const v = mock.cs.conversations.find((x) => x.id === id && x.seg === 'comments'); if (!v) { failed.push({ id, error: 'not_found' }); return; }
+          const rows = mock.cs.messages.filter((m) => m.conversation_id === id);
+          if (rows.some((m) => m.kind === 'in' && /ارفض/.test(m.text))) { failed.push({ id, error: 'graph_200' }); return; }
+          comments += rows.filter((m) => (m.kind === 'in' || m.kind === 'out') && m.external_id && !(m.meta && m.meta.private)).length; deleted.push(id);
+          for (let i = mock.cs.messages.length - 1; i >= 0; i -= 1) if (mock.cs.messages[i].conversation_id === id) mock.cs.messages.splice(i, 1);
+          mock.cs.conversations.splice(mock.cs.conversations.indexOf(v), 1);
+        });
+        logRow('cs.comment.delete', 'comments', deleted.length + ' · ' + comments);
+        return json(deleted.length || !failed.length ? 200 : 502, { result: failed.length ? (deleted.length ? 'partial' : 'failed') : 'ok', deleted, comments, failed });
       }
       if (!canReply) return json(401, { error: 'unauthorized' });
       if (action === 'send' || action === 'comment_private') {
@@ -2520,6 +2619,13 @@ export async function installSupabaseMock(page, opts = {}) {
         : action === 'wp_updates' || action === 'site_speed' ? (isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')
         : action === 'product_get' || action === 'styles' ? hasPerm(u, 'products.view') !== 'N' : action === 'product_save' || action === 'product_images_add' ? (isAdmin(u) || hasPerm(u, 'products.edit') === 'F') : action === 'products_batch' || action === 'products_vendor' ? (isAdmin(u) || hasPerm(u, 'products.bulk') === 'F')
           : action === 'products_trash' || action === 'products_restore' ? hasPerm(u, 'products.trash') === 'F' : action === 'studio_upload' || action === 'studio_media' || action === 'category_create' || action === 'studio_sheet' || action === 'product_duplicate' || action === 'category_get' || action === 'category_update' || action === 'category_delete' || action === 'category_order' || action === 'style_create' || action === 'style_update' ? (isAdmin(u) || hasPerm(u, 'products.add') === 'F') : isAdmin(u))) return json(401, { error: 'unauthorized' });
+      // 0182 (the orders archive): woo-sync refuses a person's order actions on an archived order (409 archived — ARCHIVE_GUARDED)
+      if (['push_status', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'bosta_send', 'order_address', 'bosta_pickup'].includes(action)) {
+        const typed = b.orders == null ? [] : (Array.isArray(b.orders) ? b.orders.join(' ') : String(b.orders)).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).match(/\d{3,12}/g) || []; // bosta.js orderIdsOf
+        const named = [b.order_id].concat(Array.isArray(b.ids) ? b.ids : []).concat(typed).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+        const locked = [...new Set(named)].filter((id) => archivedOrder(id));
+        if (locked.length) return json(409, { error: 'archived', ids: locked });
+      }
       // phase 5.2: studio_upload — the item read from the batch and checked by the server's own buildStudio; the gate; a product
       // (draft, the mirror row) per item, the result on the batch; mock.studioFail = { [index]: 'product_invalid_sku' } refuses one;
       // mock.studioArFail = { [index]: true } refuses its Arabic translation only (arNote / arError on the result);

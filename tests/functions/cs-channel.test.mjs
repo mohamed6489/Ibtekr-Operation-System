@@ -133,3 +133,139 @@ test('attachmentKind / attachmentBody: images and PDF files by a signed link, an
   assert.equal(attachmentKind('image/png'), 'image'); assert.equal(attachmentKind('application/pdf'), 'file'); assert.equal(attachmentKind('audio/webm'), null);
   assert.deepEqual(attachmentBody('900', 'image', 'https://s.test/a?token=1'), { recipient: { id: '900' }, messaging_type: 'RESPONSE', message: { attachment: { type: 'image', payload: { url: 'https://s.test/a?token=1', is_reusable: false } } } });
 });
+
+// 29 Nov (Safwat — the comments of the last 30 days, the bulk delete): the window, the deep read's pages and cursors, the delete targets
+import { KEEP_DAYS, PULL_WINDOW_MS, DEEP_CAPS, pulledComments, nextPageUrl, moreCommentsOf, deleteTargetsOf, goneCode, GRAPH } from '../../supabase/functions/_shared/cs-channel.js';
+test('the comments window is 30 days; a comment read twice (the minute\'s read and the deep one) comes once, oldest first', () => {
+  assert.equal(KEEP_DAYS, 30); assert.equal(PULL_WINDOW_MS, 30 * 864e5);
+  const now = Date.parse('2026-11-29T12:00:00Z'); const iso = (d) => new Date(now - d * 864e5).toISOString().replace('.000Z', '+0000');
+  const post = { id: '111_9', comments: { data: [{ id: '9_1', created_time: iso(29), message: 'جوه الشهر' }, { id: '9_2', created_time: iso(31), message: 'برّه الشهر' }] } };
+  const ev = pulledComments({ data: [post, post] }, null, '111', now - PULL_WINDOW_MS, DEEP_CAPS);
+  assert.deepEqual(ev.map((e) => e.commentId), ['9_1']);
+  const many = { id: '111_8', comments: { data: Array.from({ length: 150 }, (_, i) => ({ id: '8_' + i, created_time: iso(1), message: 'x' })) } };
+  assert.equal(pulledComments({ data: [many] }, null, '111', now - PULL_WINDOW_MS).length, 100, 'the minute\'s read: 100 a post');
+  assert.equal(pulledComments({ data: [many] }, null, '111', now - PULL_WINDOW_MS, DEEP_CAPS).length, 150, 'the deep read: more');
+});
+test('nextPageUrl: Meta\'s next link without its token, on our version; a link to another host or an odd path is no next page', () => {
+  const next = nextPageUrl({ paging: { next: 'https://graph.facebook.com/v19.0/111/feed?fields=id&limit=25&until=1700000000&__paging_token=abc&access_token=SECRET' } });
+  assert.ok(next.startsWith(GRAPH + '/111/feed?'), next);
+  assert.ok(!next.includes('SECRET') && !next.includes('access_token'), 'the token never in the url');
+  assert.ok(next.includes('until=1700000000') && next.includes('__paging_token=abc'));
+  assert.equal(nextPageUrl({ paging: { next: 'https://evil.test/v19.0/111/feed?x=1' } }), null);
+  assert.equal(nextPageUrl({ paging: { next: 'http://graph.facebook.com/v19.0/111/feed' } }), null);
+  assert.equal(nextPageUrl({ paging: { next: 'https://graph.facebook.com/v19.0/../me/accounts' } }), null);
+  assert.equal(nextPageUrl({ paging: {} }), null); assert.equal(nextPageUrl(null), null);
+});
+test('moreCommentsOf: a full first page still inside the window gives its cursor; a short page or one reaching past the window does not', () => {
+  const since = Date.parse('2026-11-01T00:00:00Z');
+  const page = (n, at, after = 'QVFIUz') => ({ comments: { data: Array.from({ length: n }, (_, i) => ({ id: 'c' + i, created_time: at })), paging: { cursors: { after } } } });
+  assert.equal(moreCommentsOf(page(100, '2026-11-20T00:00:00+0000'), since, 100), 'QVFIUz');
+  assert.equal(moreCommentsOf(page(99, '2026-11-20T00:00:00+0000'), since, 100), null, 'a short page is the last');
+  assert.equal(moreCommentsOf(page(100, '2026-10-20T00:00:00+0000'), since, 100), null, 'the window\'s start reached');
+  assert.equal(moreCommentsOf(page(100, '2026-11-20T00:00:00+0000', 'bad cursor!'), since, 100), null, 'an odd cursor is none');
+  assert.equal(moreCommentsOf({}, since, 100), null);
+});
+test('deleteTargetsOf: the customer\'s comments, then the page\'s own replies; a private reply (a DM), notes and odd ids left out', () => {
+  const rows = [
+    { kind: 'in', external_id: '9_1', meta: {} }, { kind: 'in', external_id: '9_1', meta: {} }, { kind: 'in', external_id: '1801_2', meta: {} },
+    { kind: 'out', external_id: '9_3', meta: { reply_to_comment: '9_1' } }, { kind: 'out', external_id: '9_4', meta: { echo: true } },
+    { kind: 'out', external_id: 'm_abc', meta: { private: true } }, { kind: 'out', external_id: '9_5', meta: { private: true } },
+    { kind: 'out', external_id: null, meta: {} }, { kind: 'note', external_id: null, meta: {} }, { kind: 'event', external_id: '9_9', meta: {} },
+  ];
+  assert.deepEqual(deleteTargetsOf(rows), { theirs: ['9_1', '1801_2'], ours: ['9_3', '9_4'] });
+  assert.deepEqual(deleteTargetsOf(null), { theirs: [], ours: [] });
+  assert.equal(goneCode('graph_100:33', 400), true); assert.equal(goneCode('graph_x', 404), true);
+  assert.equal(goneCode('graph_200', 403), false); assert.equal(goneCode('graph_100', 400), false);
+});
+test('graphPath (29 Nov): the deep feed asks for the window, the posts by id, a post\'s next comments by cursor, a comment\'s delete', () => {
+  const f = new URL(graphPath.feedDeep('111', 1700000000.7));
+  assert.equal(f.searchParams.get('since'), '1700000000'); assert.equal(f.searchParams.get('limit'), '25');
+  assert.ok(f.searchParams.get('fields').includes('comments.filter(stream).order(reverse_chronological).limit(100)'));
+  const b = new URL(graphPath.byIds(['111_1', '111_2'], 'facebook'));
+  assert.equal(b.pathname, '/v21.0/'); assert.equal(b.searchParams.get('ids'), '111_1,111_2');
+  assert.ok(new URL(graphPath.byIds(['1801'], 'instagram')).searchParams.get('fields').startsWith('comments.limit(50){'));
+  assert.equal(new URL(graphPath.postComments('111_1', 'QV/FIU=')).searchParams.get('after'), 'QV/FIU=');
+  assert.equal(graphPath.commentDelete('9_1'), GRAPH + '/9_1');
+});
+
+// 29 Nov — the Instagram DMs probe (docs/superpowers/plans/2026-11-29-cs-phase-2.md decision 6): read-only addresses, a reduced answer
+import { igProbeOf, graphPath as GP } from '../../supabase/functions/_shared/cs-channel.js';
+test('igProbeOf: the app\'s «instagram» subscription (with «messages», to our callback — a yes / no, never the address), the conversations\' count or code, the last delivery', () => {
+  const ours = 'https://proj.supabase.co/functions/v1/cs-channel';
+  const subs = { data: [{ object: 'page', callback_url: 'https://elsewhere.example/hook', active: true, fields: [{ name: 'messages' }] },
+    { object: 'instagram', callback_url: ours + '/', active: true, fields: [{ name: 'messages', version: 'v21.0' }, { name: 'comments' }] }] };
+  assert.deepEqual(igProbeOf(subs, null, { data: [{ id: 't1' }] }, null, '2026-11-20T10:00:00Z', ours.toUpperCase()),
+    { app: { subscribed: true, messages: true, fields: ['messages', 'comments'], callback_ok: true }, conversations: { ok: true, count: 1 }, last_at: '2026-11-20T10:00:00Z' });
+  // the page object's «messages» is not Instagram's; another callback; an inactive one
+  assert.deepEqual(igProbeOf({ data: [subs.data[0]] }, null, null, 'graph_10', null, ours).app, { subscribed: false, messages: false, fields: [], callback_ok: null });
+  assert.equal(igProbeOf({ data: [{ ...subs.data[1], callback_url: 'https://other.example/x' }] }, null, null, null, null, ours).app.callback_ok, false);
+  assert.equal(igProbeOf({ data: [{ ...subs.data[1], active: false }] }, null, null, null, null, ours).app.subscribed, false);
+  assert.deepEqual(igProbeOf(null, 'not_configured', null, 'graph_10', '', ours), { app: { error: 'not_configured' }, conversations: { error: 'graph_10' }, last_at: null });
+  assert.ok(!JSON.stringify(igProbeOf(subs, null, null, null, null, ours)).includes('elsewhere'), 'no address in the answer');
+  // the addresses: the app's subscriptions, the page's Instagram conversations (one, the ids and dates only)
+  assert.equal(GP.appSubscriptions('123'), GRAPH + '/123/subscriptions');
+  assert.equal(GP.igConvProbe('111'), GRAPH + '/111/conversations?platform=instagram&fields=id,updated_time&limit=1');
+});
+
+// 30 Nov — the Instagram DMs pull (docs/superpowers/plans/2026-11-30-ig-dms-pull.md): the Conversations API's page → the webhook's events
+import { igDmEvents, igDmAttachments, DM_FRESH_MS, DM_AUTO_MS } from '../../supabase/functions/_shared/cs-channel.js';
+test('igDmEvents: the latest conversations first, each one\'s messages oldest first; the page\'s own message an echo to the other side; history past 24 hours; a hidden person counted, never guessed', () => {
+  const now = Date.parse('2026-11-30T12:00:00Z'); const ago = (m) => new Date(now - m * 60000).toISOString().replace('.000Z', '+0000');
+  const IG = { id: '777', username: 'ibtekr.club' };
+  const page = { data: [
+    { id: 'c1', updated_time: ago(2), messages: { data: [
+      { id: 'mid_c1_3', created_time: ago(2), from: { username: 'Ibtekr.Club', id: '999' }, to: { data: [{ username: 'noha_h', id: '501' }] }, message: 'أهلا بيكي' }, // the page by its username
+      { id: 'mid_c1_2', created_time: ago(5), from: { username: 'noha_h', id: '501' }, to: { data: [{ username: 'ibtekr.club', id: '777' }] }, message: 'بكام الكرسي؟' },
+      { id: 'mid_c1_1', created_time: ago(60 * 30), from: { username: 'noha_h', id: '501' }, to: { data: [{ username: 'ibtekr.club', id: '777' }] }, message: 'مساء الخير' },
+    ] } },
+    { id: 'c2', updated_time: ago(60 * 24 * 3), messages: { data: [
+      { id: 'mid_c2_1', created_time: ago(60 * 24 * 3), from: { id: '777', username: 'ibtekr.club' }, to: { data: [{ id: '502', username: 'ali' }] }, message: 'تمام' },
+      { id: 'mid_c2_0', created_time: ago(60 * 24 * 40), from: { id: '502', username: 'ali' }, message: 'قديم أوي' }, // past the window
+      { id: 'mid_c2_x', created_time: ago(60 * 24 * 3), from: { username: 'someone' }, message: 'من غير id' }, // Graph hides the person
+    ] } },
+    { id: 'c3', updated_time: ago(60 * 24 * 50), messages: { data: [{ id: 'mid_c3', created_time: ago(60 * 24 * 50), from: { id: '503' }, message: 'x' }] } },
+  ] };
+  const r = igDmEvents(page, IG, { sinceMs: now - 31 * 86400000, windowMs: now - 30 * 86400000, nowMs: now });
+  assert.equal(r.reached, true, 'c3 is older than the window: the rest of the list is older still');
+  assert.equal(r.convs, 2); assert.equal(r.hidden, 1); assert.equal(r.newest, now - 2 * 60000);
+  assert.deepEqual(r.events.map((e) => [e.mid, e.userId, e.echo, e.history, e.handle]), [
+    ['mid_c1_1', '501', false, true, '@noha_h'], ['mid_c1_2', '501', false, false, '@noha_h'], ['mid_c1_3', '501', true, false, '@noha_h'],
+    ['mid_c2_1', '502', true, true, '@ali'],
+  ]);
+  const e = r.events[1];
+  assert.deepEqual([e.type, e.platform, e.pageId, e.text, e.pulled, e.replyTo, e.unsupported], ['message', 'instagram', '777', 'بكام الكرسي؟', true, null, false]);
+  // a short window: the first conversation older than sinceMs stops the read
+  const short = igDmEvents(page, IG, { sinceMs: now - 10 * 60000, windowMs: now - 30 * 86400000, nowMs: now });
+  assert.deepEqual([short.reached, short.convs, short.events.length], [true, 1, 3]);
+  assert.deepEqual(igDmEvents(null, IG, { sinceMs: 0, windowMs: 0, nowMs: now }), { events: [], newest: 0, reached: false, convs: 0, hidden: 0 });
+  assert.equal(DM_FRESH_MS, 24 * 3600000); assert.equal(DM_AUTO_MS, 10 * 60000);
+});
+test('igDmAttachments: images / videos / audio / files, a shared post and a story → the webhook\'s shape, https links only', () => {
+  const m = { attachments: { data: [
+    { mime_type: 'image/jpeg', name: 'a.jpg', image_data: { url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1' } },
+    { mime_type: 'video/mp4', video_data: { url: 'https://lookaside.fbsbx.com/v.mp4' } },
+    { mime_type: 'audio/mpeg', file_url: 'https://cdn.fbsbx.com/a.mp3' },
+    { mime_type: 'application/pdf', name: 'فاتورة.pdf', file_url: 'http://insecure.test/f.pdf' },
+  ] }, shares: { data: [{ link: 'https://www.instagram.com/p/xyz/' }] }, story: { mention: { link: 'https://lookaside.fbsbx.com/story', id: '9' } } };
+  assert.deepEqual(igDmAttachments(m), [
+    { type: 'image', url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1', title: 'a.jpg' },
+    { type: 'video', url: 'https://lookaside.fbsbx.com/v.mp4', title: null },
+    { type: 'audio', url: 'https://cdn.fbsbx.com/a.mp3', title: null },
+    { type: 'file', url: null, title: 'فاتورة.pdf' },
+    { type: 'share', url: 'https://www.instagram.com/p/xyz/', title: null },
+    { type: 'story_mention', url: 'https://lookaside.fbsbx.com/story', title: null },
+  ]);
+  assert.deepEqual(igDmAttachments({ story: { reply_to: { link: 'https://x.test/s' } } }), [{ type: 'story_reply', url: 'https://x.test/s', title: null }]);
+  assert.deepEqual(igDmAttachments(null), []);
+  // a message with an attachment and no text → its label
+  const ev = igDmEvents({ data: [{ id: 'c', updated_time: '2026-11-30T11:59:00+0000', messages: { data: [{ id: 'mid_p', created_time: '2026-11-30T11:59:00+0000', from: { id: '501' }, attachments: { data: [{ mime_type: 'image/png', image_data: { url: 'https://lookaside.fbsbx.com/p' } }] } }] } }] },
+    { id: '777' }, { sinceMs: 0, windowMs: 0, nowMs: Date.parse('2026-11-30T12:00:00Z') }).events[0];
+  assert.deepEqual([ev.text, ev.attachments[0].type], ['[صورة]', 'image']);
+});
+test('graphPath.igDms: the page\'s Instagram conversations with their latest 20 messages, the full fields or the basic ones; the next page by its cursor, never the token', () => {
+  assert.equal(GP.igDms('111'), GRAPH + '/111/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){id,created_time,from,to,message,is_unsupported,attachments{mime_type,name,file_url,image_data,video_data},shares{link},story}&limit=10');
+  assert.equal(GP.igDms('111', false), GRAPH + '/111/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){id,created_time,from,to,message}&limit=10');
+  const next = nextPageUrl({ paging: { next: 'https://graph.facebook.com/v21.0/111/conversations?platform=instagram&limit=25&after=QVFI&access_token=SECRET' } });
+  assert.ok(next.startsWith(GRAPH + '/111/conversations?') && next.includes('after=QVFI') && next.includes('platform=instagram') && !next.includes('SECRET'));
+  assert.equal(nextPageUrl({ paging: { next: 'https://graph.facebook.com/v21.0/111/messages?after=x' } }), null, 'only the edges the pulls page');
+});

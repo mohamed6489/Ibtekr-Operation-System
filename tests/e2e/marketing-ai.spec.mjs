@@ -34,10 +34,14 @@ let mock = null; let pageErrors = [];
 async function start(page, extra = {}) {
   test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the calls it recorded)');
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
-  mock = await installSupabaseMock(page, { mktAdObjects: OBJECTS, mktAdStats: STATS, mktSuggestions: SUGG, tickets: TICKETS, ...extra });
+  // 0185 («صلاحية الطلبات الذكية»): an assistant works with its team's manager by default — these specs are about the chats, so the
+  // marketing assistants and «التشغيل الذكي» are opened to ops' employees and the accountant to the accounts' (the access itself: ai-access.spec.mjs)
+  const OPS_E = { ops: ['employee'] };
+  mock = await installSupabaseMock(page, { mktAdObjects: OBJECTS, mktAdStats: STATS, mktSuggestions: SUGG, tickets: TICKETS,
+    mktAiAccess: { buyer: OPS_E, designer: OPS_E, dev: OPS_E, stock: OPS_E, accountant: { accounts: ['employee'] } }, ...extra });
   // the owner 22 Nov: an assistant's chat answers from the system first, and what it does not take waits for the member's «أيوه» on an outside
   // company — these specs are about the outside model's answers, so Claude is linked and the card is answered as soon as it shows
-  mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); await page.addLocatorHandler(page.locator('[data-mk-consent] [data-mk-brain="claude"]'), async (b) => { await b.click(); });
+  mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); // Claude linked: used at once when the system cannot answer (system-brain decision 16 — no card)
 }
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 async function signIn(page, email) {
@@ -300,6 +304,7 @@ test('the chat (0084): the question and the answer in the thread (ai-content age
   await page.evaluate(() => { location.hash = 'marketing-overview'; });
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#dashboard');
   // 0120: «الذكاء الاصطناعي» opens for them — their own assistants only (by each one's page), never the three of marketing
+  // (0185: the accountant is opened to the accounts' employees in start; the marketing three to ops' only)
   await page.locator('.sidebar .nav-item[data-page="ai"]').click();
   await expect(page.locator('#pg-ai [role=tab]', { hasText: 'المحاسب الذكي' })).toBeVisible();
   await expect(page.locator('#pg-ai [role=tab]', { hasText: 'الميديا باير' })).toHaveCount(0);
@@ -681,14 +686,16 @@ test('ش44 — the ad tags open the library on each word; the tag filter keeps o
 // developer's tab gets three cards — the site's updates (woo-sync wp_updates: names and versions, kept as one row), the
 // subscriptions of the accounts page with what is left of each (for whoever sees the accounts), and the month's AI credits
 const DAY = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); // the page counts days in Cairo (UTC broke around Cairo's midnight)
-const SUBS = [
+// the dates are taken when a test runs, not when the file loads: a worker that loaded it before Cairo's midnight and ran it after
+// counted one day less on the page (CI 29 Nov — «باقي 11 يوم»)
+const SUBS = () => [
   { id: 1, on_date: '2026-01-10', direction: 'withdraw', category: 'الاشتراكات', amount: 1800, sub_name: 'Canva', sub_ends: DAY(90), sub_alerts: ['week'], voided_at: null },
   { id: 2, on_date: '2026-01-10', direction: 'withdraw', category: 'الاشتراكات', amount: 4200, sub_name: 'استضافة الموقع (Hostinger)', sub_ends: DAY(12), sub_alerts: ['month'], voided_at: null },
   { id: 3, on_date: '2025-01-10', direction: 'withdraw', category: 'الاشتراكات', amount: 3900, sub_name: 'استضافة الموقع (Hostinger)', sub_ends: DAY(-300), sub_alerts: ['month'], voided_at: null },
   { id: 4, on_date: '2026-03-01', direction: 'withdraw', category: 'المصروفات', amount: 500, sub_name: null, sub_ends: null, voided_at: null }];
 test('comment 71 — the developer\'s tab: «افحص دلوقتي» lists WordPress, the theme and the plugins with what waits an update (kept for the next visit); the site\'s subscriptions first with the days left; the month\'s credits; a refusal in words', async ({ page }) => {
   await start(page);
-  mock.acc.acc_expenses.push(...SUBS);
+  mock.acc.acc_expenses.push(...SUBS());
   await openAi(page, ADMIN, 'المبرمج');
   const up = pg(page).locator('.mk-dv');
   await expect(up).toContainText('تحديثات ووردبريس');
@@ -773,8 +780,9 @@ test('ش45 — the developer\'s «أداء الموقع»: «افحص دلوقت
 
 test('comment 71 — a member who does not see the accounts gets no subscriptions (a note instead) and no dollar spend', async ({ page }) => {
   await start(page);
-  mock.acc.acc_expenses.push(...SUBS);
+  mock.acc.acc_expenses.push(...SUBS());
   mock.profiles.find((p) => p.id === OPS_ID).role_id = 'developer'; // 0081: the viewer's permissions + marketing — no accounts
+  mock.mkt.aiAgents.find((a) => a.id === 'dev').access = { developer: ['employee'] }; // 0185: the developer opened to its team's employees here
   await openAi(page, OPS, 'المبرمج');
   await expect(pg(page).locator('.mk-dv-subs')).toContainText('محتاجة صلاحية الحسابات');
   await expect(pg(page).locator('.mk-dv-subs [data-dv-sub]')).toHaveCount(0);
@@ -951,7 +959,7 @@ test('handoff — the media buyer asked for a video sends the member to the desi
   await expect(P.locator('.mk-msg.user').last()).toHaveText('اعملي فيديو ريل 15 ثانية لفازة المكرمية الجديدة');
   await expect(P.locator('#mk-ask')).toHaveValue('');
   // the consent card may show a moment after the send: looked at on every try, so the handler above answers it
-  await expect(async () => { await expect(pg(page).locator('[data-mk-consent]')).toHaveCount(0, { timeout: 300 }); expect(mock.mkt.calls.filter((c) => c.action === 'agent').pop().agent).toBe('designer'); }).toPass({ timeout: 10000 });
+  await expect.poll(() => (mock.mkt.calls.filter((c) => c.action === 'agent').pop() || {}).agent, { timeout: 10000 }).toBe('designer');
   // an assistant outside the team: no button
   await pg(page).getByRole('tab', { name: /الميديا باير/ }).click();
   await expect(pg(page).locator('#mk-ask')).toHaveAttribute('placeholder', /الميديا باير/);
@@ -971,7 +979,7 @@ test('0120 — «التشغيل الذكي» (was «المخزن الذكي»): 
   await expect(P.locator('#mk-ask')).toHaveAttribute('placeholder', /للتشغيل الذكي/);
   await P.locator('#mk-ask').fill('إيه أقدم قطعة في المخزن؟'); await P.locator('#mk-ask').press('Enter');
   // the consent card may show a moment after the send: looked at on every try, so the handler above answers it
-  await expect(async () => { await expect(pg(page).locator('[data-mk-consent]')).toHaveCount(0, { timeout: 300 }); expect(mock.mkt.calls.filter((c) => c.action === 'agent').map((c) => c.agent)).toEqual(['stock']); }).toPass({ timeout: 10000 });
+  await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'agent').map((c) => c.agent), { timeout: 10000 }).toEqual(['stock']);
   await expect(box.locator('.mk-chat')).toContainText('سؤالك: إيه أقدم قطعة في المخزن؟');
   await expect(box.locator('[data-mk-chat-item]')).toHaveCount(1);
 });
@@ -1055,7 +1063,7 @@ test('the owner 17 Nov — the chat bar like Claude\'s: «+» files (an image re
   release();
   await expect(P.locator('[data-mk-queue]')).toHaveCount(0);
   // the consent card may show a moment after the send: looked at on every try, so the handler above answers it
-  await expect(async () => { await expect(pg(page).locator('[data-mk-consent]')).toHaveCount(0, { timeout: 300 }); expect(mock.mkt.calls.filter((x) => x.fn === 'ai-content' && x.action === 'agent').length).toBe(2); }).toPass({ timeout: 10000 });
+  await expect.poll(() => mock.mkt.calls.filter((x) => x.fn === 'ai-content' && x.action === 'agent').length, { timeout: 10000 }).toBe(2);
   const calls = mock.mkt.calls.filter((x) => x.fn === 'ai-content' && x.action === 'agent');
   expect(calls.map((x) => [x.question, x.files])).toEqual([['بص على البوست ده', ['image:post.png']], ['وكمان قولّي أحسن وقت للنشر', []]]);
   await expect(P.locator('.mk-msg.user').first()).toContainText('📎 post.png');

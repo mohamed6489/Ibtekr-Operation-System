@@ -19,7 +19,7 @@
        state.loading: the step in front waits on a list (the products searched, the makers) — the page draws the card again when
        that list lands, so the matches show without a second press (CI 26 Nov)
    The popup it opens: { form, values } (block 28's open_form, under the same rights as by hand) · { draft } (the designer's «كامبين
-   جديدة») · { trash: product } (the products page's own «مسح» confirmation) · { productEdit: { product, what } } (the products page's own
+   جديدة») · { trash: product } (the products page's own «مسح» confirmation) · { productEdit: { product: { items, sheet? }, what } } (the products page's own
    popup — price · publish · draft · brand · maker — or its page by a link). */
 (function (root, factory) {
   const api = factory(root);
@@ -43,14 +43,21 @@
   const TICKET = (v) => ['customer', 'vendor', 'internal'].includes(v.type);
   // a maker's money (0078): «سحب» = these off his net (D.VENDOR_TYPES), «إيداع» = a balance correction with a title
   const MAKER_TYPES = ['عربون', 'مواصلات', 'أخرى'];
-  // what one product's edit opens — the products page's own popups (its row menu's rights), else its page by a link
-  const PRODUCT_EDITS = (p, L) => {
-    const x = p || {}; const may = (w) => !L.productMay || L.productMay(w);
-    return [x.priced && may('price') ? ['price', 'السعر', 'سعر المبتكر أو الخصم الوهمي'] : null,
-      may('status') ? (x.live ? ['draft', 'تحويل لمسودة', 'يختفي من الموقع لحد ما تنشره'] : ['publish', 'نشر', 'يظهر للعملاء على الموقع']) : null,
+  // what the products' edit opens — the products page's own popups (its row menu's / bulk bar's rights), else one product's page by a link.
+  // Safwat 29 Nov («ممكن اضيف اكتر من منتج»): the step picks one product or several ({ items }) — several = the bulk bar's actions
+  const itemsOf = (v) => (v && Array.isArray(v.items) ? v.items : v && typeof v === 'object' ? [v] : []); // a product picked alone before (one object) = one
+  const PRODUCT_EDITS = (v, L) => {
+    const items = itemsOf(v); const n = items.length; const one = n === 1 ? items[0] : null; const may = (w) => !L.productMay || L.productMay(w, n);
+    const live = items.filter((x) => x.live).length; const priced = n && items.every((x) => x.priced);
+    const makers = new Set(items.map((x) => x.maker || '')).size; // the bulk price takes one maker's products at a time (the page's own rule)
+    return [priced && may('price') ? ['price', 'السعر', one ? 'سعر المبتكر أو الخصم الوهمي' : makers > 1 ? 'لمنتجات مبتكر واحد في المرة' : 'سعر المبتكر أو تغيير على الكل'] : null,
+      may('status') && live < n ? ['publish', 'نشر', 'يظهر للعملاء على الموقع'] : null,
+      may('status') && live > 0 ? ['draft', 'تحويل لمسودة', 'يختفي من الموقع لحد ما تنشره'] : null,
+      may('category') ? ['category', 'القسم', 'إضافة قسم أو استبداله'] : null,
+      may('stock') ? ['stock', 'المخزون', 'الكمية وحالة المخزون'] : null,
       may('brand') ? ['brand', 'البراند', 'نقل لبراند تاني'] : null,
       may('maker') ? ['maker', 'المبتكر', 'نقل لمتجر مبتكر تاني على Dokan'] : null,
-      ['page', 'باقي البيانات', 'الاسم والوصف والصور والأقسام' + (x.priced ? '' : ' والسعر') + ' — من صفحته']].filter(Boolean);
+      one ? ['page', 'باقي البيانات', 'الاسم والوصف والصور والأقسام' + (one.priced ? '' : ' والسعر') + ' — من صفحته'] : null].filter(Boolean);
   };
 
   // a maker's parts — his file's own «تعديل» popups (agent-chat-flows decision 5): the bank by sensitive.vendor_bank F, the rest by vendors.edit
@@ -71,7 +78,7 @@
     ['paymob', 'site', /باي ?موب|paymob/], ['n8n', 'site', /(^|\s)n8n(\s|$)/], ['resend', 'site', /resend|ريسند|ري سيند/], ['youtube', 'site', /يوتيوب|youtube/], ['serpapi', 'site', /serp ?api|سيرب/],
     ['github', 'site', /github|جيت ?هب/], ['shopify', 'site', /شوبيفاي|shopify/],
     ['claude', 'ai', /كلود|claude|anthropic|انثروبيك/], ['openai', 'ai', /openai|اوبن ?اي ?اي|شات ?جي ?بي ?تي|chatgpt|(^|\s)gpt(\s|$)/], ['gemini', 'ai', /جيميني|جيمناي|جيمني|gemini/],
-    ['elevenlabs', 'ai', /eleven ?labs|اليفن ?لابز/], ['higgsfield', 'ai', /higgsfield|هيجز ?فيلد/], ['magnific', 'ai', /magnific|ماجنيفيك|ماجنفيك|ماجنيفك/], ['figma', 'ai', /figma|فيجما/]];
+    ['elevenlabs', 'ai', /eleven ?labs|اليفن ?لابز/], ['higgsfield', 'ai', /higgsfield|هيجز ?فيلد/], ['magnific', 'ai', /magnific|ماجنيفيك|ماجنفيك|ماجنيفك/], ['figma', 'ai', /figma|فيجما/], ['fal', 'ai', /fal ?\.? ?ai|(^|\s)fal(\s|$)|فال ?اي ?اي|فال دوت/], ['runway', 'ai', /runway|رن ?واي|رانواي/], ['kling', 'ai', /kling|كلينج|كلنج/]];
   const integAll = (L) => (L && L.integrations ? L.integrations() : null);
   // an action shown in a mode: «ربط» the add ones, «فصل» the delete ones, «تعديل» everything but a delete
   const modeOk = (mode, a) => (mode === 'add' ? a.mode === 'add' : mode === 'delete' ? a.mode === 'delete' : a.mode !== 'delete');
@@ -203,9 +210,9 @@
   const routeCmds = (L) => { const r = routeAll(L); return r ? r.cmds.map((c) => [c.key, c.label, '']) : null; };
   const routeTiers = (v, L) => { const r = routeAll(L); if (!r) return null; const c = r.cmds.find((x) => x.key === v.cmd); return c ? c.levels.filter(([t]) => t !== c.cur).map(([t, l]) => [t, l, '']) : []; };
   const AGENT_PARTS = (a) => [['info', 'البيانات', 'الاسم والأيقونة والتعليمات' + (a && a.builtin ? '' : ' والصلاحية والبيانات اللي بيقراها')], ['keep', 'مدة تخزين المحادثات', 'من 24 ساعة لحد 3 شهور'],
-    ['brain', 'المخ الخارجي', 'أنهي شركة وموديل — من صفحته'], ['sources', 'المصادر', 'المواقع اللي بيعتمد عليها — من صفحته'], a && a.archived ? ['restore', 'رجّعه', 'يرجع يظهر في «الذكاء الاصطناعي»'] : null].filter(Boolean);
+    ['access', 'صلاحية الطلبات الذكية', 'الأدوار والمستويات اللي تشتغل معاه — من صفحته'], ['brain', 'المخ الخارجي', 'أنهي شركة وموديل — من صفحته'], ['sources', 'المصادر', 'المواقع اللي بيعتمد عليها — من صفحته'], a && a.archived ? ['restore', 'رجّعه', 'يرجع يظهر في «الذكاء الاصطناعي»'] : null].filter(Boolean);
   const AI_EDIT_POP = (v) => (v.what === 'provider' || v.what === 'routing' ? 'تأكيد التغيير' : v.what === 'rule' || v.what === 'skill' ? '«تعديل» القاعدة' : v.what === 'template' ? 'لينك صفحة التعليمات'
-    : { info: '«تعديل» المساعد', keep: 'تأكيد المدة', brain: 'لينك صفحة المساعد', sources: 'لينك صفحة المساعد', restore: 'تأكيد «رجّعه»' }[v.part] || 'بوب أب الإعدادات');
+    : { info: '«تعديل» المساعد', keep: 'تأكيد المدة', access: 'لينك صفحة المساعد', brain: 'لينك صفحة المساعد', sources: 'لينك صفحة المساعد', restore: 'تأكيد «رجّعه»' }[v.part] || 'بوب أب الإعدادات');
   // the quick actions (L.quick → [{ id, name, link, scope, roleId, active, canEdit, who }] — null while they load, L.quickScopes, L.pages)
   const quickAll = (L) => (L && L.quick ? L.quick() : null);
   const quickOpts = (L) => { const all = quickAll(L); return all ? all.filter((x) => x.canEdit).map((x) => [String(x.id), x.name, (x.active === false ? 'موقوف · ' : '') + (x.who || '')]) : null; };
@@ -285,10 +292,14 @@
       // the approval / the closing = the makers' accounts' own popup («تقرير مختصر» with the request's box · «تقفيل حساب») over the chat
       open: (v) => (ACC_ONLY(v) ? { form: 'vendor_settle', values: { vendor: v.vendor, mode: v.direction } } : { form: 'vendor_move', values: { direction: v.direction, vendor: v.vendor, type: v.direction === 'withdraw' ? v.type : '',
         otherName: (v.direction === 'deposit' ? v.title : v.otherName) || '', amount: v.amount, note: v.note || '' } }) },
-    productEdit: { title: 'تعديل منتج', popup: 'بوب أب المنتج', btn: 'افتحه', icon: 'sliders', steps: [
-      { key: 'product', label: 'المنتج', q: 'أنهي منتج؟ اكتب اسمه أو الـ SKU', kind: 'product', resets: ['what'] }, // another product: its edits asked again
-      { key: 'what', label: 'التعديل', q: 'عايز تعدّل إيه فيه؟', kind: 'choice', options: (v, L) => PRODUCT_EDITS(v.product, L) }],
-      open: (v) => ({ productEdit: { product: v.product, what: v.what } }) },
+    // Safwat 29 Nov: several products (Enter or a pick adds one, × takes it off — its photo beside its name and SKU), or a sheet of one kind
+    // (الأسعار · الصور · البيانات · الحالة والقسم — IBProductSheet) checked against its template and reviewed before it is written
+    productEdit: { title: 'تعديل منتج', popup: 'بوب أب المنتجات', popupOf: (v) => (v.product && v.product.sheet ? 'مراجعة الشيت' : ''), btn: 'افتحه', icon: 'sliders', steps: [
+      { key: 'product', label: 'المنتجات', q: 'أنهي منتج؟ اكتب اسمه أو الـ SKU — تقدر تضيف أكتر من منتج، أو ترفع شيت', kind: 'products', resets: ['what'] }, // other products: their edits asked again
+      { key: 'what', label: 'التعديل', q: 'عايز تعدّل إيه؟', kind: 'choice', options: (v, L) => PRODUCT_EDITS(v.product, L), when: (v) => !(v.product && v.product.sheet),
+        // Safwat 30 Nov («عايز يبقي فيه حاجة اقدر ارجع او اعدل عشان اعدل الايرور ده»): the products page's own refusal before its popup
+        check: (w, L, v) => { const e = L.productWhy ? L.productWhy(w, itemsOf(v.product)) : ''; return e ? e + ' — دوس «غيّر» جنب «المنتجات» عشان تعدّلهم، أو اختار تعديل تاني.' : ''; } }],
+      open: (v) => ({ productEdit: { product: v.product, what: v.product && v.product.sheet ? 'sheet' : v.what } }) },
     // part 2b (28 Nov — «كمل الباقي»): a maker's data, part by part
     makerEdit: { title: 'تعديل بيانات مبتكر', popup: '«تعديل» في ملف المبتكر', btn: 'افتح التعديل', icon: 'users', steps: [
       { key: 'vendor', label: 'المبتكر', q: 'أنهي مبتكر؟', kind: 'maker' },
@@ -449,8 +460,9 @@
   // ---- the ask: an add / edit / delete of one of the flows, with what it already carries. An ask that says more than the steps
   // understand («زي الشهر اللي فات», a video's seconds and product) is not taken: the engine, or the assistant itself, reads it whole.
   const ADD = /\s(ضيف|ضيفلي|اضف|اضيف|اضيفه|اضافه|اعمل|اعملي|اعمللي|اعملها|سجل|سجلي|اسجل|عايز|عاوز|محتاج|افتح|افتحلي|جديد|جديده|نزل|انزل|new|add|create|record|open|make)\s/;
-  const EDIT = /\s(عدل|عدللي|تعديل|غير|غيرلي|تغيير|حدث|تحديث|اكد|اكدلي|تاكيد|edit|change|update|confirm|modify)\s/;
-  const DEL = /\s(امسح|امسحلي|مسح|احذف|احذفلي|حذف|شيل|شيلي|delete|remove|trash)\s/;
+  // the verbs said by the member about himself too (Safwat 29 Nov — «عايز اغير حالة اوردر» was read as nothing): «اغير» · «نعدل» · «يتغير» …
+  const EDIT = /\s(عدل|عدللي|تعديل|غير|غيرلي|تغيير|حدث|تحديث|اكد|اكدلي|تاكيد|اعدل|اعدلي|نعدل|يتعدل|اغير|اغيرلي|نغير|يتغير|احدث|نحدث|اكدله|edit|change|update|confirm|modify)\s/;
+  const DEL = /\s(امسح|امسحلي|مسح|احذف|احذفلي|حذف|شيل|شيلي|امسحه|احذفه|نمسح|نحذف|اشيل|نشيل|delete|remove|trash)\s/;
   const READ = /\s(اعرف|اشوف|شوف|اعرض|اعرضلي|وريني|ورني|كام|كم|ايه|مين|فين|ليه|تقرير|ملخص|حساب|رصيد|show|list|how|report|summary|what|which)\s/;
   const N = { expense: /\s(ال)?(مصروف|مصاريف|مصروفات|expense|expenses)\s/, post: /\s(ال)?(بوست|بوستات|منشور|كاروسيل|ريل|post|carousel|reel)\s/,
     request: /\s(ال)?(طلب|request|ticket)\s/, maker: /\s(ال)?(مبتكر|مبتكره|فيندور|maker|vendor)\s/, order: /\s(ال)?(اوردر|order)\s/, product: /\s(ال)?(منتج|product)\s/ };
@@ -505,10 +517,10 @@
   // Safwat 28 Nov («المحاسب الذكي لما اسئلو تقفيل حساب مبتكر يعمل زي بقيت التاسكات احدد المبتكر و يفتحلو بوب اب تقفيل حساب … و لو مقدم طلب
   // سحب يوريني و اقدر افتحوا واوفق عليه»): «قفّل حساب ‹مبتكر›» / «حاسب المبتكر» = the closing, «وافق على طلب سحب ‹مبتكر›» = the approval —
   // the maker's account flow on that choice (picked only when it is one of the member's options) and the name said picked when it is one
-  const SETTLE = /\s(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|حاسبلي|تسويه|سوي|settle)\s/; const APPROVE = /\s(وافق|اوافق|موافقه|وافقلي|approve)\s/;
-  const ACC_W = /\s(ل|لل|ال)?(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|حاسبلي|تسويه|سوي|settle|وافق|اوافق|موافقه|وافقلي|approve|حساب|حسابه|طلب|سحب|السحب|مبتكر|المبتكر|maker|vendor|withdraw|withdrawal|account)\s/;
+  const SETTLE = /\s(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|احساب|حاسبلي|تسويه|سوي|settle)\s/; const APPROVE = /\s(وافق|اوافق|موافقه|وافقلي|approve)\s/;
+  const ACC_W = /\s(ل|لل|ال)?(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|احساب|حاسبلي|تسويه|سوي|settle|وافق|اوافق|موافقه|وافقلي|approve|حساب|حسابه|طلب|سحب|السحب|مبتكر|المبتكر|maker|vendor|withdraw|withdrawal|account)\s/;
   function makerAccount(raw, t, p) {
-    const ap = APPROVE.test(p) && /\s(ال)?سحب\s/.test(p); const st = !ap && SETTLE.test(p) && (/\s(ال)?حساب(ه)?\s/.test(p) || words(t).some((w) => N.maker.test(pad(w)) || N.maker.test(pad(w.replace(/^لل?/, '')))));
+    const ap = APPROVE.test(p) && /\s(ال)?سحب\s/.test(p); const st = !ap && SETTLE.test(p) && (/\s((ال)?حساب(ه)?|احساب)\s/.test(p) || words(t).some((w) => N.maker.test(pad(w)) || N.maker.test(pad(w.replace(/^لل?/, '')))));
     if (!ap && !st) return null; if (['order', 'expense', 'post', 'product'].some((k) => N[k].test(p)) || /(^|\s)\d/.test(t)) return null;
     if (/\s(ال)?(شهر|اسبوع|سنه|يوم|نهارده|خزنه|بنك|month|week|year|day)\s/.test(p)) return null; // a period's or the company's account, not a maker's
     const q = rest(t, (w) => ACC_W.test(pad(w))); if (q.length > 4) return null; const name = asSaid(raw, t, q).slice(0, 80);
@@ -596,8 +608,8 @@
   const lKnown = (w) => L_W.test(w) || isVerb(w) || S_ADD.test(pad(w)) || S_EDIT.test(pad(w)) || S_DEL.test(pad(w));
   const unL = (x) => String(x || '').replace(/^لل(?=\S{2})/, 'ال'); // «للعملاء» = «العملاء» (a single «ل» may be the name's own letter: «لينين»)
   // the lists that take «+ إضافة» / a removal = block 17's LIST_ADD / LIST_DEL (a test compares them): «ضيف» on any other list is not this
-  const LIST_ADDS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses'];
-  const LIST_DELS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
+  const LIST_ADDS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses']; // 0178: maker = a follow-up label
+  const LIST_DELS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
   function listAsk(raw, t, p) {
     if (/(تريند|اعلان|منافس)/.test(t)) return null; // the trends' and the ads' tags: the AI's own settings, not a list
     const hit = LIST_SAID.find(([, re]) => re.test(t)) || null;
@@ -634,7 +646,7 @@
   const AI_AGENT = /\s(ل|لل|ال)?(مساعد|مساعدين|agent|assistant)\s/; const AI_KB = /\s(ال)?(قاعده|قواعد|سكيل|سكيلز|skill|skills)\s/; const AI_SKILL = /\s(ال)?(سكيل|سكيلز|skill|skills)\s/;
   const AI_PROV = /\s(ال)?(مزود|مزودين|provider|providers)\s|مصدر (ال)?ذكاء|مصادر (ال)?ذكاء/; const AI_ROUTE = /توزيع (ال)?موديلات|اختيار (ال)?موديل|(ال)?موديل واحد|routing/;
   const AI_TPL = /(قالب|قوالب) (ال)?تعليمات|تعليمات (ال)?(صور|فيديو|محتوي)/; const AI_KEEP = /تخزين (ال)?(محادثات|شات|شاتات)|مده (ال)?تخزين/;
-  const AI_SRC = /\s(ال)?(مصدر|مصادر)\s/; const AI_BRAIN = /(ال)?مخ (ال)?خارجي/; const AI_AUTO = /بتشتغل لوحد|لوحدها/;
+  const AI_SRC = /\s(ال)?(مصدر|مصادر)\s/; const AI_BRAIN = /(ال)?مخ (ال)?خارجي/; const AI_ACC = /صلاحي(ه|ات) (ال)?طلبات (ال)?ذكيه/; /* 0185: «صلاحية الطلبات الذكية» */ const AI_AUTO = /بتشتغل لوحد|لوحدها/;
   const AI_SECT = [['image', /\s(ل|لل|ال)?(صور|صوره|image|images)\s/], ['video', /\s(ل|لل|ال)?(فيديو|فيديوهات|video)\s/], ['voice', /\s(ل|لل|ال)?(صوت|فويس|voice)\s/], ['text', /\s(ل|لل|ال)?(نصوص|نص|كتابه|محتوي|text)\s/]];
   const AI_CO = [['claude', /كلود|claude|انثروبيك|anthropic/], ['openai', /openai|اوبن ?اي|شات ?جي ?بي ?تي|chatgpt|(^|\s)gpt/], ['gemini', /جيميني|جيمناي|جيمني|gemini/], ['magnific', /magnific|ماجنيفيك|ماجنفيك/],
     ['elevenlabs', /eleven ?labs|اليفن ?لابز/], ['higgsfield', /higgsfield|هيجز ?فيلد/], ['veo', /(^|\s)veo(\s|$)|جوجل فيو/]];
@@ -651,7 +663,9 @@
     if (AI_ROUTE.test(t)) { if (!sw && !add) return null; return { id: 'ai', pre: { what: 'routing', want: { route: 'mode' } } }; }
     if (AI_TPL.test(t)) { const tk = sect === 'image' ? 'img' : sect === 'video' ? 'vid' : sect === 'text' ? 'txt' : ''; const want = tk ? { tkind: tk } : {};
       if (del) return { id: 'aiDelete', pre: { what: 'template', want } }; if (add && !edit) return { id: 'aiAdd', pre: { what: 'template', want } }; if (edit) return { id: 'ai', pre: { what: 'template', want } }; return null; }
-    if (AI_KEEP.test(t) || AI_BRAIN.test(t)) { if (!sw && !add) return null; const want = { part: AI_KEEP.test(t) ? 'keep' : 'brain' }; const n = said(); if (n) want.agent = n;
+    if (AI_KEEP.test(t) || AI_BRAIN.test(t) || AI_ACC.test(t)) { if (!sw && !add) return null; const want = { part: AI_KEEP.test(t) ? 'keep' : AI_ACC.test(t) ? 'access' : 'brain' };
+      // 0185: «صلاحية الطلبات الذكية ل…» — the phrase is not the assistant's name (its words stay known only here)
+      const n = want.part === 'access' && !named ? unL(asSaid(raw, t, rest(t.replace(AI_ACC, ' ').replace(/\s+/g, ' '), aiKnown))).slice(0, 60) : said(); if (n) want.agent = n;
       const k = (KEEP_SAID.find(([, re]) => re.test(t)) || [])[0]; if (k && want.part === 'keep') want.keep = k; return { id: 'ai', pre: { what: 'agent', want } }; }
     if (AI_KB.test(p)) {
       const what = AI_SKILL.test(p) ? 'skill' : 'rule'; const n = said(); if (words(norm(n)).length > 5) return null;
@@ -842,7 +856,7 @@
     // a value said for a step that an earlier one resets (a list's new name — its list, item and act are picked first) waits in `want`
     // for its step, else that earlier pick would drop it
     const reset = new Set(def.steps.flatMap((s) => s.resets || []));
-    for (const s of def.steps) if (p[s.key] != null && p[s.key] !== '' && s.kind !== 'product' && s.kind !== 'maker') { if (reset.has(s.key)) w[s.key] = p[s.key]; else v[s.key] = p[s.key]; }
+    for (const s of def.steps) if (p[s.key] != null && p[s.key] !== '' && s.kind !== 'product' && s.kind !== 'products' && s.kind !== 'maker') { if (reset.has(s.key)) w[s.key] = p[s.key]; else v[s.key] = p[s.key]; }
     return { id, values: v, skipped: {}, q: p.q || '', draft: '', err: '', phase: 'ask', done: false, loading: false, want: w };
   }
   const live = (st) => FLOWS[st.id].steps.filter((s) => !s.when || s.when(st.values));
@@ -863,7 +877,9 @@
       if (!x) return 'اكتب حاجة'; x = x.slice(0, s.max || 200);
       if (s.check && L) { const e = s.check(x, L, st.values); if (e) return e; }
       st.values[key] = x; }
-    else if (s.kind === 'choice' || s.kind === 'select') { if (value == null || value === '') return 'اختار'; st.values[key] = String(value); }
+    else if (s.kind === 'choice' || s.kind === 'select') { if (value == null || value === '') return 'اختار';
+      if (s.check && L) { const e = s.check(String(value), L, st.values); if (e) return e; } // a pick the page refuses: said in the card, «غيّر» above
+      st.values[key] = String(value); }
     else st.values[key] = value; // maker (a name) · product ({ id, name, sku, … })
     if (st.autoK) delete st.autoK[key]; // picked by the member now (the one-option step picks itself again below)
     delete st.skipped[key]; st.err = ''; st.draft = '';
@@ -873,11 +889,17 @@
     return '';
   }
   function skip(st, key) { const s = FLOWS[st.id].steps.find((x) => x.key === key); if (!s || !s.optional) return false; st.skipped[key] = true; st.err = ''; st.draft = ''; return true; }
-  function back(st, key) { delete st.values[key]; delete st.skipped[key]; st.err = ''; st.draft = ''; st.phase = 'ask'; st.done = false; }
+  function back(st, key) {
+    const s = FLOWS[st.id].steps.find((x) => x.key === key); const old = st.values[key];
+    if (s && s.kind === 'products' && old && !old.sheet) st.picked = itemsOf(old).slice(); // «غيّر» the products: the ones picked stay, to add or take off
+    delete st.values[key]; delete st.skipped[key]; st.err = ''; st.draft = ''; st.phase = 'ask'; st.done = false;
+  }
   function shown(st, s, lists) {
     const v = st.values[s.key]; if (v == null) return 'تخطّيت';
     if (s.kind === 'choice' || s.kind === 'select') { const o = (s.options(st.values, lists || {}) || []).find((x) => String(x[0]) === String(v)); return o ? o[1] : String(v); }
     if (s.kind === 'product') return (v.name || '') + (v.sku ? ' · ' + v.sku : '');
+    if (s.kind === 'products') { const L0 = itemsOf(v); if (v.sheet) return 'شيت «' + v.sheet.label + '» — ' + L0.length + (L0.length === 1 ? ' منتج' : ' منتجات');
+      return L0.length === 1 ? (L0[0].name || '') + (L0[0].sku ? ' · ' + L0[0].sku : '') : L0.length + ' منتجات: ' + L0.slice(0, 3).map((x) => x.name).join('، ') + (L0.length > 3 ? '…' : ''); }
     return String(v) + (s.unit ? ' ' + s.unit : '');
   }
   const openSpec = (st) => (current(st) ? null : FLOWS[st.id].open(st.values));
@@ -908,7 +930,7 @@
     const pickMaker = () => {
       const named = s && s.kind === 'maker' && st.want ? st.want[s.key] : undefined; if (named == null) return false;
       const names = (L.makers ? L.makers() : []) || []; if (!names.length) return false;
-      delete st.want[s.key]; const n0 = norm(named); const near = names.filter((n) => norm(n).includes(n0)); const hit = names.find((n) => norm(n) === n0) || (near.length === 1 ? near[0] : null);
+      delete st.want[s.key]; const hit = makerHit(named, names);
       if (!hit) return false; answer(st, s.key, hit); s = current(st); return true;
     };
     // a step with one option only (`auto` — the one action a platform has in «فصل»): picked by itself, its line with no «غيّر» (the step
@@ -926,7 +948,8 @@
     };
     for (let i = 0; i < 12 && (pickSaid() || pickMaker() || pickOne() || pickNone()); i += 1) { /* what was said, one step after the other */ }
     const line = (x) => h('div', { class: 'sc-done', 'data-cf-done': x.key }, U.Icon('check', 'sm'), h('span', null, (x.label || x.q) + ': '), h('b', null, shown(st, x, L)),
-      st.phase === 'opened' || (st.autoK && st.autoK[x.key]) ? null : h('button', { type: 'button', class: 'sc-edit', 'data-cf-back': x.key, 'aria-label': 'غيّر ' + x.q, onClick: () => { back(st, x.key); redraw(); } }, 'غيّر'));
+      // «غيّر» on every answer, even after its popup opened (Safwat 30 Nov — «حاجة اقدر ارجع او اعدل»): it asks that step again
+      st.autoK && st.autoK[x.key] ? null : h('button', { type: 'button', class: 'sc-edit', 'data-cf-back': x.key, 'aria-label': 'غيّر ' + x.q, onClick: () => { back(st, x.key); redraw(); } }, 'غيّر'));
     // every answered step above the question — the ones said in the ask too, even when their turn is later («سجل عربون»: «النوع: عربون»
     // shows while the maker is asked)
     for (const x of live(st)) { if (x === s) continue; if (st.values[x.key] == null && st.skipped[x.key] && st.autoK && st.autoK[x.key]) continue; if (st.values[x.key] != null || st.skipped[x.key]) out.push(line(x)); }
@@ -939,6 +962,16 @@
   // which would take it from the chat's own box while the member types there
   const focusSoon = (id) => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.focus(); }); };
   const focusOnce = (st, key, id) => { if (st.fk === key) return; st.fk = key; focusSoon(id); };
+  // a maker said in the ask, among the member's makers: the same name, else the one name that holds it, else the one that sounds like
+  // it — the system engine's own reading (IBBrain.skel: «انتيكاما» = «Antekama», Safwat 30 Nov «عايز احساب انتيكاما»); none or two = null
+  // (the step asks, with the list to pick from)
+  function makerHit(named, names) {
+    const n0 = norm(named); if (!n0 || !Array.isArray(names)) return null;
+    const exact = names.find((n) => norm(n) === n0); if (exact) return exact;
+    const near = names.filter((n) => norm(n).includes(n0)); if (near.length === 1) return near[0];
+    const sk = root && root.IBBrain && root.IBBrain.skel; const said = sk ? sk(named) : '';
+    if (said.length < 3) return null; const like = names.filter((n) => sk(n) === said); return like.length === 1 ? like[0] : null;
+  }
   const worm = () => (root.IBLoader && root.IBLoader.mark ? root.IBLoader.mark(16) : null); // the system's loading look (the logo's worm)
   function ask(st, s, L, redraw, h, U) {
     const Q = h('p', { class: 'sc-q' }, s.q);
@@ -965,6 +998,7 @@
         options: names.map((n) => ({ value: n, label: n })), onChange: (v) => { if (v) { answer(st, s.key, v); redraw(); } } })), err);
     }
     if (s.kind === 'product') return productAsk(st, s, L, redraw, h, U, Q, err);
+    if (s.kind === 'products') return productsAsk(st, s, L, redraw, h, U, Q, err);
     // a word or a number: a box and «التالي» (Enter too); the box is not redrawn while typed in
     const id = 'cf-in'; const go = () => { const e = answer(st, s.key, st.draft, L); if (e) { st.err = e; st.fk = ''; } redraw(); }; // a refused one: the box again
     const inp = h('input', { id, class: 'input cf-in', type: 'text', inputmode: s.kind === 'number' || s.digits || s.phone ? 'decimal' : undefined, dir: s.email || s.phone ? 'ltr' : undefined,
@@ -986,16 +1020,80 @@
         : h('div', { class: 'sc-opts' }, found.slice(0, 8).map((p) => h('button', { type: 'button', class: 'sc-opt', 'data-cf-product': String(p.id), onClick: () => { answer(st, s.key, Object.assign({}, p, { sku: p.sku || '' })); redraw(); } }, h('b', null, p.name), p.sku ? h('small', { dir: 'ltr' }, p.sku) : null)));
     return h('div', null, Q, h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search })), res, err);
   }
+  // several products (Safwat 29 Nov — «اقدر اضيف اكتر من sku يعني لما ادوس enter او لما اختاره يتضايف … علامة اكس علي الكارت … الصورة بتاعت
+  // المنتج جمب الاسم و الsku … مسافة»): Enter adds the one match (or the SKU said exactly), a pick adds it; each picked one a card with its
+  // photo, its name and SKU and ×; «التالي» goes on with them. «أو ارفع شيت»: the kind, its template, the file — checked and reviewed
+  const thumb = (h, img) => (img ? h('img', { class: 'cf-pthumb', src: img, alt: '', loading: 'lazy' }) : h('span', { class: 'cf-pthumb none', 'aria-hidden': 'true' }));
+  function productsAsk(st, s, L, redraw, h, U, Q, err) {
+    const picked = st.picked || (st.picked = []); const has = (p) => picked.some((x) => String(x.id) === String(p.id));
+    // the one product a search means: the SKU said exactly, else its only match
+    const oneOf = (t, L0) => { if (!Array.isArray(L0)) return null; const exact = L0.filter((p) => String(p.sku || '').toLowerCase() === t.toLowerCase()); return exact.length === 1 ? exact[0] : L0.length === 1 ? L0[0] : null; };
+    const take = (p) => { if (!has(p)) picked.push(Object.assign({}, p, { sku: p.sku || '' })); st.q = ''; st.draft = ''; st.fk = ''; };
+    let q = st.q || ''; let found = q ? (L.products ? L.products(q) : []) : [];
+    // Enter while the products still load: added when they land, when it is one product (else its matches to pick from)
+    if (st.pendAdd && found !== null) { const one = oneOf(st.pendAdd, found); st.pendAdd = ''; if (one) { take(one); q = ''; found = []; } }
+    st.loading = !!q && found === null;
+    const add = (p) => { take(p); redraw(); };
+    const search = () => {
+      const t = String(st.draft || '').trim(); if (!t) return;
+      const L0 = L.products ? L.products(t) : []; const one = oneOf(t, L0);
+      if (one) { add(one); return; } // the SKU said, or one match: added at once
+      if (L0 === null) st.pendAdd = t;
+      st.q = t; st.draft = t; st.fk = ''; redraw();
+    };
+    const inp = h('input', { id: 'cf-in', class: 'input cf-in', type: 'text', placeholder: 'اسم المنتج أو الـ SKU — Enter يضيفه', value: st.draft || q, 'aria-label': s.q, 'data-cf-in': s.key,
+      onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); search(); } } });
+    if (!st.sheetOpen) focusOnce(st, s.key, 'cf-in');
+    const cards = picked.length ? h('div', { class: 'cf-picked', 'data-cf-picked': String(picked.length) }, picked.map((p) => h('div', { class: 'cf-pcard', 'data-cf-pcard': String(p.id) }, thumb(h, p.img),
+      h('span', { class: 'cf-pname' }, h('b', null, p.name), p.sku ? h('small', { dir: 'ltr' }, p.sku) : null),
+      h('button', { type: 'button', class: 'cf-px', 'aria-label': 'شيل ' + p.name, title: 'شيل', 'data-cf-unpick': String(p.id), onClick: () => { st.picked = picked.filter((x) => String(x.id) !== String(p.id)); redraw(); } }, '×')))) : null;
+    const res = !q ? null : found === null ? h('p', { class: 'help cf-wait', 'data-cf-loading': '' }, worm(), h('span', null, 'بنحمّل المنتجات — النتيجة هتظهر هنا لوحدها أول ما تخلص.'))
+      : !found.length ? h('p', { class: 'help cf-res', 'data-cf-none': '' }, 'مالقيتش منتج بالاسم ده — جرّب جزء من الاسم أو الـ SKU.')
+        : h('div', { class: 'sc-opts cf-res' }, found.slice(0, 8).map((p) => h('button', { type: 'button', class: 'sc-opt cf-popt' + (has(p) ? ' on' : ''), 'aria-pressed': String(has(p)), 'data-cf-product': String(p.id), onClick: () => add(p) },
+          thumb(h, p.img), h('span', { class: 'cf-pname' }, h('b', null, p.name), p.sku ? h('small', { dir: 'ltr' }, p.sku) : null))));
+    const next = U.Button({ size: 'sm', type: 'primary', label: picked.length > 1 ? 'التالي (' + picked.length + ' منتجات)' : 'التالي', disabled: !picked.length, attrs: { 'data-cf-next': s.key },
+      onClick: () => { answer(st, s.key, { items: picked.slice() }); st.picked = null; redraw(); } });
+    const sheetBtn = U.Button({ size: 'sm', icon: 'upload', label: st.sheetOpen ? 'رجوع للبحث' : 'أو ارفع شيت', attrs: { 'data-cf-sheet': '' }, onClick: () => { st.sheetOpen = !st.sheetOpen; st.sheetErr = ''; redraw(); } });
+    return h('div', null, Q, cards, st.sheetOpen ? sheetPanel(st, s, L, redraw, h, U) : [h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search })), res],
+      err, h('div', { class: 'cf-row cf-acts' }, st.sheetOpen ? null : next, sheetBtn));
+  }
+  // the sheet: its kind first (the template follows it), «نزّل القالب», then the file — checked against the template and its rows matched
+  function sheetPanel(st, s, L, redraw, h, U) {
+    const PS = root.IBProductSheet; if (!PS) return U.InlineNote({ kind: 'info', children: 'رفع الشيت مش متاح دلوقتي.' });
+    const kind = st.sheetKind || '';
+    const read = async (file) => {
+      st.sheetErr = ''; st.sheetBusy = true; redraw();
+      try {
+        const rows = await PS.read(file); const c = PS.check(kind, rows);
+        if (c.error) { st.sheetErr = c.error; return; }
+        const recs = L.productRecords ? L.productRecords() : null; if (!recs) { st.sheetErr = 'المنتجات لسه بتتحمّل — جرّب كمان ثواني'; return; }
+        const plan = PS.plan(kind, c, recs, L.productCats ? L.productCats() : []);
+        if (!plan.items.length && !plan.bad.length) { st.sheetErr = plan.missing.length ? 'مفيش ولا SKU في الشيت على الموقع' : 'مفيش تغيير في الشيت ده'; return; }
+        const label = (PS.KINDS.find((x) => x[0] === kind) || [0, kind])[1];
+        answer(st, s.key, { items: plan.items.map((it) => ({ id: it.id, name: it.name, sku: it.sku, img: it.img })), sheet: { kind, label, file: String(file.name || '').slice(0, 80), plan } });
+        st.sheetOpen = false; st.picked = null;
+      } catch (e) { st.sheetErr = 'ماقدرناش نقرا الشيت — ارفعه Excel (xlsx) أو CSV'; } finally { st.sheetBusy = false; redraw(); }
+    };
+    const file = h('input', { type: 'file', accept: '.xlsx,.csv', class: 'cf-file', 'data-cf-sheet-file': '', disabled: !kind || st.sheetBusy, 'aria-label': 'ارفع الشيت', onChange: (e) => { const f = e.target.files && e.target.files[0]; if (f) read(f); } });
+    return h('div', { class: 'cf-sheet', 'data-cf-sheet-panel': kind || '' },
+      h('p', { class: 'help', style: 'margin:0' }, 'الشيت ده بتاع إيه؟'),
+      h('div', { class: 'sc-opts' }, PS.KINDS.map(([k, l, hint]) => h('button', { type: 'button', class: 'sc-opt' + (k === kind ? ' on' : ''), 'aria-pressed': String(k === kind), 'data-cf-sheet-kind': k, onClick: () => { st.sheetKind = k; st.sheetErr = ''; redraw(); } }, h('b', null, l), h('small', null, hint)))),
+      kind ? h('div', { class: 'cf-row' }, U.Button({ size: 'sm', icon: 'download', label: 'نزّل القالب', attrs: { 'data-cf-sheet-tpl': kind }, onClick: () => PS.template(kind) }),
+        h('span', { class: 'help' }, 'الأعمدة: ' + PS.TEMPLATES[kind].join(' · '))) : null,
+      kind ? h('label', { class: 'cf-row cf-filebox' }, h('span', { class: 'btn sm' }, st.sheetBusy ? 'بنقرا الشيت…' : 'اختار الشيت (xlsx / csv)'), file) : null,
+      st.sheetErr ? U.InlineNote({ kind: 'error', children: h('span', { 'data-cf-sheet-err': '' }, st.sheetErr) }) : null);
+  }
   // every step answered: the popup, opened by the member's press — its own button is the confirmation
   function end(st, def, o, redraw, h, U) {
     const opened = st.phase === 'opened';
     const popup = (def.popupOf ? def.popupOf(st.values) : '') || def.popup; // what this pick opens (the settings: each action its own popup)
     const press = () => { const spec = openSpec(st); if (!spec) return; const e = o.open ? o.open(spec) : 'invalid'; if (e) { st.err = e; redraw(); return; } st.phase = 'opened'; st.err = ''; redraw(); };
     return h('div', { class: 'cf-end' },
-      h('p', { class: 'help' }, opened ? 'فتحتلك ' + popup + ' — كمّل منه ودوس الزرار فيه.' : 'تمام كده. هفتحلك ' + popup + ' متملّي باللي قلته — مفيش حاجة بتتسجّل لحد ما تدوس الزرار فيه.'),
+      h('p', { class: 'help' }, opened ? 'فتحتلك ' + popup + ' — كمّل منه ودوس الزرار فيه، ولو عايز تغيّر حاجة دوس «غيّر» جنبها فوق.' : 'تمام كده. هفتحلك ' + popup + ' متملّي باللي قلته — مفيش حاجة بتتسجّل لحد ما تدوس الزرار فيه.'),
       st.err ? U.InlineNote({ kind: 'error', children: st.err }) : null,
+      st.err ? h('p', { class: 'help', 'data-cf-fix': '' }, 'دوس «غيّر» جنب أي إجابة فوق عشان تعدّلها وبعدين افتحه تاني.') : null,
       U.Button({ size: 'sm', type: opened ? 'default' : 'primary', icon: 'external', label: opened ? 'افتحه تاني' : def.btn, attrs: { 'data-cf-open': st.id }, onClick: press }));
   }
 
-  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, LIST_GROUPS, LIST_ADDS, LIST_DELS, SET_SAID: SET_SAID.map(([a, b]) => [a, b]), norm, detect, create, current, answer, skip, back, shown, openSpec, card });
+  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, LIST_GROUPS, LIST_ADDS, LIST_DELS, SET_SAID: SET_SAID.map(([a, b]) => [a, b]), norm, detect, create, current, answer, skip, back, shown, openSpec, card, makerHit });
 });

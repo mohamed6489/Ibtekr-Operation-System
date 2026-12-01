@@ -1,35 +1,100 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 
-// «المعلم الذكي» (docs/superpowers/plans/2026-11-28-teacher.md): every tour walks from the dashboard to its last screen on the admin's
-// system — each step's thing is on the screen and pressing it brings the next (the test presses what the member would). Mock only.
+// «المعلم الذكي» (docs/superpowers/plans/2026-11-28-teacher.md, and to the very end — 2026-11-30-teacher-to-the-end.md): every tour walks
+// from the dashboard to its real end on the admin's system — each step's thing is on the screen and doing it brings the next (the test
+// does what the member would: presses, types in a field the tour rings, ticks rows). A form is walked field by field to its own button;
+// the test stops there (the save itself is each page's own tested behavior — teacher.spec walks a few to «خلصنا ✓»). Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
 test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 async function signIn(page) {
   await page.goto('/'); await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);
   await page.getByRole('button', { name: 'دخول', exact: true }).click(); await expect(page.locator('#root')).toBeVisible();
 }
+const now = (page) => page.evaluate(() => window.IBTour._test.now());
+// a value the member would type in the field the tour rings (by its type, its label, its placeholder)
+async function fillRinged(page) {
+  const h = await page.evaluateHandle(() => window.IBTour._test.el());
+  const el = h.asElement(); if (!el) return 'none';
+  const info = await el.evaluate((c) => {
+    const R = c.getRootNode ? c.getRootNode() : document; const l = c.id && R.querySelector ? R.querySelector('label[for="' + c.id + '"]') : null;
+    const f = c.closest('.field'); const lab = ((l && l.textContent) || (f && f.querySelector('label') && f.querySelector('label').textContent) || c.getAttribute('aria-label') || c.getAttribute('placeholder') || '');
+    return { tag: c.tagName, cls: c.className || '', type: c.getAttribute('type') || '', mode: c.getAttribute('inputmode') || '', ph: c.getAttribute('placeholder') || '', lab, role: c.getAttribute('role') || '' };
+  });
+  if (/(^|\s)select(\s|$)/.test(info.cls) && info.tag === 'BUTTON') { // the kit's dropdown: open it, take its first option
+    await el.click(); await page.waitForTimeout(200);
+    if (process.env.TOUR_DEBUG) console.log('select pop', await page.evaluate(() => { const p = [...document.querySelectorAll('.menu, .mp-list, [data-popover-root] .menu')].filter((x) => x.getBoundingClientRect().width > 1).pop(); return p ? p.outerHTML.slice(0, 700) : 'none'; }));
+    const opt = page.locator('[role="option"]:visible').first(); const tick = page.locator('.mp-list [role="menuitemcheckbox"]:visible, .mp-list [role="checkbox"]:visible').first(); // a list, or a multi-pick's ticks
+    if (await opt.count()) await opt.click(); else if (await tick.count()) { await tick.click(); await page.keyboard.press('Escape'); } else await page.keyboard.press('Escape');
+    await page.waitForTimeout(250); return 'select';
+  }
+  if (info.tag === 'LABEL') { await page.evaluate(() => window.IBTour._test.next()); return 'skip-file'; }
+  if (info.role === 'checkbox') { await el.click(); return 'tick'; }
+  if (info.tag === 'SELECT') { await el.evaluate((c) => { const o = [...c.options].find((x) => x.value); if (o) { c.value = o.value; c.dispatchEvent(new Event('change', { bubbles: true })); } c.blur(); }); return 'native'; }
+  // a box already holding something, the member's focus in it (a Tab landed there): he leaves it — the ring goes to the next
+  if ((info.tag === 'INPUT' || info.tag === 'TEXTAREA') && (await el.evaluate((c) => !!String(c.value || '').trim()))) { await el.evaluate((c) => c.blur()); await page.waitForTimeout(120); return 'left'; }
+  if (info.tag !== 'INPUT' && info.tag !== 'TEXTAREA') { if (process.env.TOUR_DEBUG) console.log('odd field', JSON.stringify(info)); await page.evaluate(() => window.IBTour._test.next()); return 'skip-odd'; }
+  const L = info.lab + ' ' + info.ph;
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
+  const v = info.type === 'email' || /إيميل|الايميل|email/i.test(L) ? 'tour.test@example.test' : info.type === 'tel' || /موبايل|تليفون|هاتف|واتساب|رقم التواصل/.test(L) ? '01012345678'
+    : info.type === 'password' ? 'Tour-Pass-2026!' : info.type === 'url' || /لينك|رابط|url/i.test(L) ? 'https://example.test/x' : /dd\/mm|yyyy/.test(info.ph) ? day
+      : /نسبة|%/.test(L) ? '20' : /أيام|يوم|المدة|مدة/.test(L) ? '7' : info.type === 'number' || /numeric|decimal/.test(info.mode) || /مبلغ|سعر|كمية|الكمية|عدد|أيام|المدة|الرصيد|رسوم/.test(L) ? '150'
+        : /slug/i.test(L) ? 'tour-test' : /SKU|كود/i.test(L) ? 'TST' : /الإنجليزي|English|EN\b/i.test(L) ? 'Tour Test' : 'تجربة الشرح';
+  await el.fill(v); await el.press('Tab'); await page.waitForTimeout(150);
+  if (process.env.TOUR_DEBUG) console.log('typed', JSON.stringify(info), '→', await page.evaluate(() => { const e = window.IBTour._test.el(); return e ? (e.id || e.tagName) + '=' + (e.value || '') + ' focus=' + (document.activeElement && document.activeElement.id) : 'none'; }));
+  return 'typed';
+}
 async function walk(page, id) {
   // a settings tour that ended on «حفظ» leaves its change unsaved — dropped first, as the member would («تجاهل التغييرات»)
   await page.evaluate(() => { const d = document.querySelector('[data-set-discard]'); if (d) d.click(); });
-  await page.evaluate(() => { location.hash = 'dashboard'; }); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-  await page.evaluate(() => { document.querySelectorAll('.scrim').forEach((s) => s.remove()); });
+  // (a URL already on #dashboard while another page shows — a replaceState — gets its hashchange by hand)
+  await page.evaluate(() => { if (location.hash === '#dashboard') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = 'dashboard'; });
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await page.evaluate(() => { document.querySelectorAll('.scrim').forEach((s) => s.remove()); const o = document.getElementById('orders'); const d = o && o.shadowRoot && o.shadowRoot.querySelector('#cdlg'); if (d && d.parentElement) d.parentElement.remove(); });
+  // the next tour starts once the dashboard is the page (CI 29 Nov — «step 2 of 6: nothing on the screen»)
+  await page.waitForFunction(() => window.IBPages && window.IBPages.current === 'dashboard', null, { timeout: 5000 });
   const ok = await page.evaluate((x) => window.IBTour.start(x), id); if (!ok) return 'no tour';
-  for (let k = 0; k < 14; k += 1) {
+  let fields = 0; let lastLine = ''; // the same field asked for right after the walker filled it = it took nothing
+  for (let k = 0; k < 90; k += 1) {
     let st = null;
-    for (let t = 0; t < 40; t += 1) { st = await page.evaluate(() => window.IBTour._test.now()); if (st && (st.found || st.done)) break; await page.waitForTimeout(150); }
+    for (let t = 0; t < 45; t += 1) { st = await now(page); if (st && (st.found || st.done || st.waiting)) break; await page.waitForTimeout(150); }
     if (!st) return 'stopped';
-    if (st.done) { await page.evaluate(() => window.IBTour.stop()); return 'ok'; } // the last step was the member's own press («حذف» with «تراجع»)
-    if (!st.found) return 'step ' + (st.i + 1) + ' of ' + st.n + ': nothing on the screen';
-    if (st.end) { await page.evaluate(() => window.IBTour.stop()); return 'ok'; }
+    if (process.env.TOUR_DEBUG) console.log(id, JSON.stringify(st), await page.evaluate(() => location.hash + ' | ' + [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' / ') + ' | ' + ((document.querySelector('#cw-idea') || {}).value || '') + ' | errs: ' + [...document.querySelectorAll('main .err-msg, main [role=alert], main .inote.error, main .note-error')].map((e) => e.textContent).join(' / ') + ' | n: ' + [...document.querySelectorAll('[id^="cw-n-"]')].map((i) => i.id + '=' + i.value).join(',')));
+    const done = async (why) => { await page.evaluate(() => window.IBTour.stop()); return why || 'ok'; };
+    if (st.done) return done(); // the last step was the member's own press («حذف» with «تراجع», a save that waited)
+    if (st.waiting) { for (let t = 0; t < 70; t += 1) { await page.waitForTimeout(150); const x = await now(page); if (!x || !x.waiting) break; } continue; }
+    if (!st.found) return 'step ' + (st.i + 1) + ' of ' + st.n + ' (' + st.kind + '): nothing on the screen';
+    if (st.end) return done();
+    // the studio's files are the member's own (a file chooser): the walk ends at them (teacher.spec takes a batch to «ارفع على الموقع»)
+    if (await page.evaluate(() => { const el = window.IBTour._test.el(); return !!(el && el.matches && el.matches('[data-flow-sheet], [data-flow-photos], [data-flow-screens]')); })) return done();
+    if (st.kind === 'type') { // a search left as it is; a box the next step needs filled (the campaign's idea) gets the member's words
+      const box = await page.evaluateHandle(() => { const el = window.IBTour._test.el(); const search = !el || el.type === 'search' || el.id === 'gq' || !!el.closest('[data-tq-row]') || el.hasAttribute('data-cat-q');
+        return el && el.matches && el.matches('input, textarea') && !search && !String(el.value || '').replace(/^0$/, '').trim() ? el : null; }); // a count at 0 = nothing yet
+      if (box.asElement()) { const num = await box.asElement().evaluate((e) => /numeric|decimal/.test(e.getAttribute('inputmode') || '') || e.type === 'number');
+        await box.asElement().fill(num ? '1' : 'كولكشن جديد للشتا'); await box.asElement().press('Tab'); await page.waitForTimeout(250); continue; }
+      await page.evaluate(() => window.IBTour._test.next()); await page.waitForTimeout(250); continue;
+    }
+    if (st.kind === 'pick') {
+      // one row (a bulk price is one maker's products); two for «في انتظار المراجعة» (the first may be there already)
+      if (st.next && st.picked >= (id === 'bulk.pending' ? 2 : 1)) { await page.evaluate(() => window.IBTour._test.next()); await page.waitForTimeout(300); continue; }
+      if (st.next && st.picked >= 1 && !(await page.evaluate(() => { const el = window.IBTour._test.el(); return !!el && el.getAttribute('aria-checked') !== 'true'; }))) { await page.evaluate(() => window.IBTour._test.next()); await page.waitForTimeout(300); continue; }
+      await page.evaluate(() => { const el = window.IBTour._test.el(); el.scrollIntoView({ block: 'center' }); el.click(); }); await page.waitForTimeout(300); continue;
+    }
+    // a wizard's «التالي» / «متابعة» the page keeps shut until the member's own work (the campaign's pictures): the walk ends at it
+    if (await page.evaluate(() => { const el = window.IBTour._test.el(); return !!(el && el.disabled && el.matches && el.matches('.cp-next, [data-flow-next]')); })) return done();
+    if (st.kind === 'form' && st.field) {
+      if (++fields > 45) return 'step ' + (st.i + 1) + ': a form that never ends (' + st.line + ')';
+      // a box that took nothing the walker typed (a links box that keeps a link only, a picker): left empty — «التالي», as the member would
+      if (st.line === lastLine) { lastLine = ''; await page.evaluate(() => window.IBTour._test.next()); await page.waitForTimeout(150); continue; }
+      lastLine = st.line; await fillRinged(page); continue;
+    }
+    if (st.kind === 'form' && st.primary && st.last && !/«(التالي|متابعة)/.test(st.line)) return done(); // the tour's own save — the member's
     await page.evaluate(() => { const el = window.IBTour._test.el(); el.scrollIntoView({ block: 'center' }); el.click(); });
     await page.waitForTimeout(450);
   }
   await page.evaluate(() => window.IBTour.stop()); return 'too many steps';
 }
-
-test('every tour reaches its last screen, step by step, on the admin\'s system', async ({ page }) => {
-  test.setTimeout(240000);
+async function setup(page) {
   // the things a tour walks through: a pending withdrawal, an expense, a campaign, a piece in the hub
   const V1 = 'a0000000-0000-4000-8000-000000000001'; const L1 = 'b7000000-0000-4000-8000-000000000001';
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -39,6 +104,7 @@ test('every tour reaches its last screen, step by step, on the admin\'s system',
     invLots: [{ id: L1, reason: 'متاح للبيع', status: 'متاح', sku: 'IBT-AR-0999', name: 'سلة كروشيه', vendor_id: V1, loc: 'A', cost: 260, mode: 'أمانة' }],
     invMoves: [{ lot_id: L1, type: 'in', qty: 3, label: 'دخول — للبيع', reason: 'متاح للبيع' }],
     mktCampaigns: [{ id: 'c0000000-0000-4000-8000-000000000001', name: 'كولكشن الشتا', goal: 'منتج جديد', step: 2, state: { w: { idea: 'كولكشن الشتا' } } }],
+    hrRequests: [{ member_id: '00000000-0000-4000-8000-000000000001', type: 'إجازة سنوية', from_day: day, to_day: day, ticket_id: 1 }],
     // the settings' tours (2026-11-29-settings-chat.md): a linked platform (to pause / unlink) and the alerts' tree with a rule
     vault: { resend: JSON.stringify({ key: 're_test_key_123456', from: 'alerts@example.test' }) },
     // phase 2: a quick action (to edit / delete) and an assistant the admin added (to archive)
@@ -47,11 +113,30 @@ test('every tour reaches its last screen, step by step, on the admin\'s system',
     notifTree: { sections: [{ id: 'e0000000-0000-4000-8000-000000000001', parent_id: null, name: 'الأوردرات', sort: 0 }, { id: 'e0000000-0000-4000-8000-000000000002', parent_id: 'e0000000-0000-4000-8000-000000000001', name: 'متأخرة', sort: 0 }],
       rules: [{ id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', name: 'أوردرات متأخرة', element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], mode: 'single', conds: [] }] } });
   mock.acc.acc_expenses.push({ id: 90, on_date: day, direction: 'withdraw', category: 'المصروفات', beneficiary: 'إيجار', beneficiary_other: true, amount: 900, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: day + 'T08:00:00Z', voided_at: null });
-  await signIn(page);
+  return mock;
+}
+// the tours in groups (each a sign-in of its own — one long walk took too long for one test)
+const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|delete)\.(product|category)$|^bulk\./],
+  ['the makers, their brands, their accounts and the money', /^(add|edit|delete)\.(maker|brand|money)$|^(settle\.maker|approve\.withdraw|reject\.withdraw)$/],
+  ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
+  ['the campaigns, the customers, the requests, the hub and the reports', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$/],
+  ['the settings', /^(add|edit|delete)\.(integration|role|alert|list|ai|quick|setting)$/]];
+test('every tour belongs to one of the walks below', async ({ page }) => {
+  await setup(page); await signIn(page);
   const ids = await page.evaluate(() => window.IBTourSteps.ids());
-  const res = {};
-  for (const id of ids) res[id] = await walk(page, id);
-  const bad = Object.entries(res).filter(([, v]) => v !== 'ok');
-  expect(bad, JSON.stringify(res, null, 1)).toEqual([]);
-  expect(mock.unhandled).toEqual([]);
+  expect(ids.filter((id) => !GROUPS.some(([, re]) => re.test(id)))).toEqual([]);
+  expect(ids.length).toBeGreaterThanOrEqual(71);
 });
+for (const [name, re] of GROUPS) {
+  test('every tour reaches its real end, step by step — ' + name, async ({ page }) => {
+    test.setTimeout(300000);
+    const mock = await setup(page); await signIn(page);
+    const only = process.env.TOUR_IDS ? process.env.TOUR_IDS.split(',') : null; // a debugging run: TOUR_IDS=bulk.brand,bulk.maker
+    const ids = (await page.evaluate(() => window.IBTourSteps.ids())).filter((id) => re.test(id) && (!only || only.includes(id)));
+    const res = {};
+    for (const id of ids) res[id] = await walk(page, id);
+    const bad = Object.entries(res).filter(([, v]) => v !== 'ok');
+    expect(bad, JSON.stringify(res, null, 1)).toEqual([]);
+    expect(mock.unhandled).toEqual([]);
+  });
+}

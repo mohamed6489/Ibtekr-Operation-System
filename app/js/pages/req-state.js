@@ -6,7 +6,7 @@
      IBReqState.of(ticket)        → { kind: 'hr' | 'ot', row, key: 'open' | 'yes' | 'no' | 'off', label, cls } | null
      IBReqState.ofRow(kind, row)  → the same for the HR row itself
      IBReqState.find(ref)         → { t, rq, ot } for { code: 'TKT-0120' } | { hr: 'HR-0091' } | { ot: 'OT-0007' } (what the member sees)
-     IBReqState.canDecide(st)     → the member may answer it here: open, not his own, and his to decide (the admin, hr.approve F or the
+     IBReqState.canDecide(st)     → the member may answer it here: open, not his own (the admin's own too), and his to decide (the admin, hr.approve F or the
                                     member's direct manager; a rest day worked the admin's — the server checks again)
      IBReqState.el(ticket)        → the status chip (the kit's .tstatus look): the request's state, else the ticket's own. */
 (function (root) {
@@ -37,9 +37,12 @@
   // worked is the admin's alone (0070 — IBHR.decidesOt). The page offers the answer to those only; the server checks it again.
   function canDecide(st) {
     if (!st || st.key !== 'open') return false; const H = root.IBHR; const me = root.IBKit ? root.IBKit.ME : null;
-    if (me && st.row.member === me) return false;
+    const c = H && H.can ? H.can() : {};
+    // the admin answers his own too (Safwat 29 Nov — «الادرة هيا الادمن - و اقدر اقبل طلب لنفسي»; 2026-11-29-requests-alerts.md decision 1) —
+    // the server's hr_can_decide lets him (is_admin first); anyone else never decides his own
+    if (me && st.row.member === me && !c.admin) return false;
     if (st.kind === 'ot' && H && H.decidesOt && !H.decidesOt(st.row)) return false;
-    const c = H && H.can ? H.can() : {}; if (c.admin || c.approve) return true;
+    if (c.admin || c.approve) return true;
     const m = H && H.member ? H.member(st.row.member) : null; return !!(me && m && m.manager === me);
   }
   function el(t) {

@@ -105,6 +105,75 @@ test('the team: the matrix from the roles\' real permissions; a cell toggles rol
   expect(mock.hr.calls.find((c) => c.action === 'member_delete')).toBeTruthy();
 });
 
+// video tools phase B (2026-11-30-video-tools.md decision 17): fal.ai's card in «الذكاء الاصطناعي» — where its key comes from in its
+// popup, the key to Vault only (its tail on the card), and its pause key «fal»
+test('video tools B: the fal.ai card — the key\'s how-to in its popup, saved to Vault only (the tail on the card), «إيقاف مؤقت» on the key «fal»', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await openSettings(page, 'integrations');
+  await page.getByRole('tab', { name: /الذكاء الاصطناعي/ }).click();
+  const fal = page.locator('[data-integ="fal"]');
+  await expect(fal).toContainText('fal.ai (فيديو)');
+  await expect(fal).toContainText('غير متصل');
+  await fal.locator('[data-integ-connect]').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('fal.ai/dashboard/keys');
+  const KEY = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890:' + '0123456789abcdef'.repeat(2);
+  await dlg.locator('#key').fill(KEY);
+  await dlg.getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(fal).toContainText('متصل');
+  await expect(fal).toContainText('••••' + KEY.slice(-4));
+  expect(JSON.parse(mock.st.vault.fal)).toEqual({ key: KEY });
+  expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
+});
+
+// video tools phase D (2026-11-30-video-tools.md): Runway's card in «الذكاء الاصطناعي» — the portal its key comes from in its popup,
+// the key to Vault only (its tail on the card)
+test('video tools D: the Runway card — the key\'s portal in its popup, saved to Vault only (the tail on the card)', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await openSettings(page, 'integrations');
+  await page.getByRole('tab', { name: /الذكاء الاصطناعي/ }).click();
+  const rw = page.locator('[data-integ="runway"]');
+  await expect(rw).toContainText('Runway (فيديو)');
+  await expect(rw).toContainText('غير متصل');
+  await rw.locator('[data-integ-connect]').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('dev.runway.com');
+  const KEY = 'key_' + '0123456789abcdef'.repeat(4);
+  await dlg.locator('#key').fill('a key with spaces'); // not a key's shape — refused, nothing kept
+  await dlg.getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(page.locator('.toast.show')).toContainText('المفتاح مش بالشكل المتوقع');
+  expect(mock.st.vault.runway).toBeUndefined();
+  await expect(rw).toContainText('غير متصل');
+  await rw.locator('[data-integ-connect]').click();
+  await page.getByRole('dialog').locator('#key').fill(KEY);
+  await page.getByRole('dialog').getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(rw).toContainText('متصل');
+  await expect(rw).toContainText('••••' + KEY.slice(-4));
+  expect(JSON.parse(mock.st.vault.runway)).toEqual({ key: KEY });
+  expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
+});
+
+// video tools phase E (2026-11-30-video-tools.md): Kling's card in «الذكاء الاصطناعي» — its console in the popup (no IP allowlist), the
+// key to Vault only (its tail on the card)
+test('video tools E: the Kling card — the key\'s console in its popup, saved to Vault only (the tail on the card)', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await openSettings(page, 'integrations');
+  await page.getByRole('tab', { name: /الذكاء الاصطناعي/ }).click();
+  const kl = page.locator('[data-integ="kling"]');
+  await expect(kl).toContainText('Kling (فيديو)');
+  await expect(kl).toContainText('غير متصل');
+  await kl.locator('[data-integ-connect]').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('kling.ai/dev/api-key'); await expect(dlg).toContainText('IP allowlist');
+  const KEY = 'kling_' + '0123456789abcdef'.repeat(3);
+  await dlg.locator('#key').fill(KEY);
+  await dlg.getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(kl).toContainText('متصل');
+  await expect(kl).toContainText('••••' + KEY.slice(-4));
+  expect(JSON.parse(mock.st.vault.kling)).toEqual({ key: KEY });
+  expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
+});
+
 test('the links: the cards from the server; OpenAI connected with a key → Vault only (the tail on the card, the key names in the log); the site\'s keys tested then saved on confirm', async ({ page }) => {
   await signIn(page, ADMIN);
   await openSettings(page, 'integrations');

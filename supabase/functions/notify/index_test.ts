@@ -5,6 +5,7 @@
 // codes only; the quiet hours hold them; a dry run writes nothing; status shows the channels' readiness. No network.
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
+import { waFaults } from './rules.ts';
 import { fakeDb } from '../_test/fakes.ts';
 
 const ADMIN = '00000000-0000-4000-8000-0000000000a1'; const CS = '00000000-0000-4000-8000-0000000000a2'; const OPS = '00000000-0000-4000-8000-0000000000a3'; const VF = '00000000-0000-4000-8000-0000000000a4';
@@ -113,7 +114,7 @@ Deno.test('rules: an «event» rule (a new order) runs every tick from its time,
 });
 
 Deno.test('rules: an inactive rule hides its rows; a deleted rule\'s rows leave the bell; a request reaches its own team only; the daily report is per member and the dry run writes nothing', async () => {
-  const s = withRules([rule('r-tk', { name: 'طلبات جديدة', element: 'tickets', type: 'type', state: 'new', at: '00:00', show: 'until_read', hours: 6, roles: ['admin', 'cs', 'ops', 'accounts'], last_run: '2026-11-08T07:00:00.000Z' }),
+  const s = withRules([rule('r-tk', { name: 'طلبات جديدة', element: 'tickets', type: 'update', state: 'new', at: '00:00', show: 'until_read', hours: 6, roles: ['admin', 'cs', 'ops', 'accounts'], last_run: '2026-11-08T07:00:00.000Z' }),
     rule('r-day', { name: 'ملخص اليوم', element: 'daily', type: 'summary', state: 'day', show: 'fixed', hours: 24, roles: ['admin', 'cs', 'ops'] })],
     (seed) => { seed.tickets[0].created_at = '2026-11-08T07:30:00.000Z'; seed.alerts = [{ id: 900, rule_id: null, section_id: SEC_SUB, entity_id: 'x', user_id: CS, at: '2026-11-01T00:00:00Z', hide_at: null, kind: 'rule:orders.confirm', title: 'قديم' }]; });
   const dry = await call(s.deps, { action: 'tick', dry: true }); assertEquals(dry.body.result, 'dry'); assert(dry.body.written > 0); assertEquals(s.db.rows('alerts').length, 1, 'the dry run writes nothing');
@@ -131,12 +132,14 @@ Deno.test('rules: an inactive rule hides its rows; a deleted rule\'s rows leave 
   const txt = JSON.stringify(s.db.rows('alerts')); assert(!txt.includes('0100000000') && !txt.includes('@x.test'));
 });
 
-// Safwat 29 Nov — his drawing: «طلبات الفريق»'s type is the request's kind — a problem by its type; an internal one by the HR request /
-// overtime behind it (its ticket_id), else its title; «كل الطلبات» (`type`) reads them all, as the seeded rules did
-Deno.test('rules: each kind of the team\'s requests reads its own — a leave, an advance by the HR request behind it, an overtime, a customer\'s problem, «طلب خاص»; «كل الطلبات» all', async () => {
+// Safwat 29 Nov — his second drawing (docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1): «طلبات الفريق › النوع» = a new
+// request of one kind — a leave, an advance by the HR request behind it (its ticket_id), an overtime, else its title («طلب خاص»); a
+// customer's problem is no kind (it is in «تحديث › طلبات جديدة», which reads them all)
+Deno.test('rules: «النوع» reads each kind of new request — a leave, an advance by the HR request behind it, an overtime, «طلب خاص»; «تحديث › طلبات جديدة» all of them', async () => {
   const at = '2026-11-08T07:30:00.000Z'; const tk = (id: number, type: string, title: string) => ({ id, type, title, description: 'x', priority: 'normal', assignee_role: 'خدمة العملاء', status: 'open', created_by_name: 'أدمن', created_by_role: 'admin', created_at: at, last_update: at });
-  const kinds = ['type', 'customer', 'leave', 'advance', 'ot', 'special', 'vendor'];
-  const s = withRules(kinds.map((k) => rule('r-' + k, { name: 'طلبات', element: 'tickets', type: k, state: 'new', at: '00:00', show: 'until_read', hours: 6, roles: ['admin'], last_run: '2026-11-08T07:00:00.000Z' })),
+  const kinds = ['leave', 'advance', 'rest', 'special', 'ot'];
+  const s = withRules(kinds.map((k) => rule('r-' + k, { name: 'طلبات', element: 'tickets', type: 'kind', state: k, at: '00:00', show: 'until_read', hours: 6, roles: ['admin'], last_run: '2026-11-08T07:00:00.000Z' }))
+    .concat([rule('r-new', { name: 'طلبات جديدة', element: 'tickets', type: 'update', state: 'new', at: '00:00', show: 'until_read', hours: 6, roles: ['admin'], last_run: '2026-11-08T07:00:00.000Z' })]),
     (seed) => {
       seed.tickets = [tk(5, 'customer', 'شكوى تأخير'), tk(6, 'internal', 'طلب إجازة — علي · 08/11'), tk(7, 'internal', 'طلب موارد بشرية — علي · 08/11'), tk(8, 'internal', 'وقت إضافي — علي · 08/11'), tk(9, 'internal', 'محتاج لابتوب')];
       seed.hr_requests = [{ id: 21, member_id: OPS, type: 'إجازة اعتيادية', from_day: '2026-11-12', to_day: '2026-11-13', status: 'جديد', ticket_id: 6 }, { id: 22, member_id: OPS, type: 'سُلفة', from_day: '2026-11-08', to_day: '2026-11-08', status: 'جديد', ticket_id: 7 }];
@@ -144,8 +147,27 @@ Deno.test('rules: each kind of the team\'s requests reads its own — a leave, a
     });
   await cron(s.deps);
   const got = (k: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-' + k).map((a: any) => a.entity_id).sort();
-  assertEquals(got('type'), ['t:5', 't:6', 't:7', 't:8', 't:9']); // «كل الطلبات»
-  assertEquals([got('customer'), got('leave'), got('advance'), got('ot'), got('special'), got('vendor')], [['t:5'], ['t:6'], ['t:7'], ['t:8'], ['t:9'], []]);
+  assertEquals([got('leave'), got('advance'), got('rest'), got('special'), got('ot')], [['t:6'], ['t:7'], [], ['t:9'], ['t:8']]);
+  assertEquals(got('new'), ['t:5', 't:6', 't:7', 't:8', 't:9']); // every new request, the customer's problem too
+});
+
+// decision 1: «تحديث › موافقة» / «رفض» = an HR request or an overtime decided since the last run — to the member it is about and his manager
+Deno.test('rules: «موافقة» / «رفض» — an HR request or an overtime decided since the last run, named by the member, on its request', async () => {
+  const at = '2026-11-08T07:30:00.000Z';
+  const s = withRules([rule('r-ok', { name: 'موافقة', element: 'tickets', type: 'update', state: 'approve', at: '00:00', show: 'until_read', hours: 6, roles: ['admin'], last_run: '2026-11-08T07:00:00.000Z' }),
+    rule('r-no', { name: 'رفض', element: 'tickets', type: 'update', state: 'reject', at: '00:00', show: 'until_read', hours: 6, roles: ['admin'], last_run: '2026-11-08T07:00:00.000Z' })],
+    (seed) => {
+      seed.hr_requests = [{ id: 21, member_id: OPS, type: 'إجازة اعتيادية', status: 'موافق', decided_by: ADMIN, decided_at: at, ticket_id: 6 },
+        { id: 22, member_id: OPS, type: 'سُلفة', status: 'مرفوض', decided_by: ADMIN, decided_at: at, ticket_id: 7 },
+        { id: 23, member_id: OPS, type: 'إجازة اعتيادية', status: 'موافق', decided_by: ADMIN, decided_at: '2026-11-07T07:30:00.000Z', ticket_id: 8 }]; // decided before: not again
+      seed.hr_overtime = [{ id: 31, member_id: OPS, day: '2026-11-07', minutes: 90, kind: 'hours', status: 'اترفض', decided_by: ADMIN, decided_at: at, ticket_id: null }];
+    });
+  await cron(s.deps);
+  const A = (r: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === r);
+  assertEquals(A('r-ok').map((a: any) => a.entity_id), ['ok:rq:21']);
+  assertEquals(A('r-no').map((a: any) => a.entity_id).sort(), ['no:ot:31', 'no:rq:22']);
+  assert(A('r-ok')[0].body.includes('اتوافق عليه') && A('r-ok')[0].entity === 'tickets/TKT-0006', JSON.stringify(A('r-ok')[0]));
+  assertEquals(A('r-no').find((a: any) => a.entity_id === 'no:ot:31').entity, 'hr'); // no request behind it: the HR page
 });
 
 Deno.test('rules (security review): a member with the element\'s page partly (hr.view P) gets the team alerts that name him only; the admin all; payroll needs the salaries', async () => {
@@ -576,4 +598,57 @@ Deno.test('«آخر التريندات» (0175): the designer\'s and the media b
   for (const a of A) assert(/4 تريند جديد \(يوتيوب 2 · (بحث جوجل 1 · إنستجرام 1|إنستجرام 1 · بحث جوجل 1)\) — /.test(String(a.body)), a.body);
   await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
   assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-tr-d').length, 1, 'the same batch is told once');
+});
+
+Deno.test('0178 «حالة المتابعة» (Safwat 29 Nov): a label put on a maker since the last run → the maker\'s card «بواسطة ‹العضو›»; «any» takes every label, a key its own; a cleared label and an older one are no alert; the note never in the alert', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z';
+  const s = withRules([
+    rule('r-any', { name: 'حالة متابعة', element: 'makers', type: 'label', state: 'any', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'], last_run: LAST }),
+    rule('r-dep', { name: 'عربون على مبتكر', element: 'makers', type: 'label', state: 'deposit', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'], last_run: LAST })],
+  (seed) => {
+    const V = seed.vendors[0].id;
+    seed.vendor_labels = [{ id: 'deposit', name: 'عربون', sort: 2 }, { id: 'late', name: 'عنده تأخير', sort: 1 }];
+    seed.activity_log = [{ id: 11, at: '2026-11-08T07:50:00Z', actor: OPS, action: 'vendor.label', entity: 'vendor', entity_id: V, new_value: 'deposit' },
+      { id: 12, at: '2026-11-08T07:52:00Z', actor: OPS, action: 'vendor.label', entity: 'vendor', entity_id: V, new_value: '' }, // cleared: no alert
+      { id: 13, at: '2026-11-08T07:00:00Z', actor: OPS, action: 'vendor.label', entity: 'vendor', entity_id: V, new_value: 'late' }]; // before the last run
+  });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const A = s.db.rows('alerts');
+  const any = A.filter((a: any) => a.rule_id === 'r-any'); const dep = A.filter((a: any) => a.rule_id === 'r-dep');
+  assertEquals([any.length, dep.length], [1, 1], 'one label since the last run, for both rules');
+  assertEquals(any.map((a: any) => a.entity_id), ['vlabel:11']);
+  const { v: _v, ...m } = any[0].meta;
+  assertEquals([m.g, m.gid, m.gname, m.sm], ['vendor', s.db.rows('vendors')[0].id, 'آرت كرافت', 'بواسطة ' + s.db.rows('profiles').find((p: any) => p.id === OPS).name]);
+  assert(String(any[0].body).includes('عربون'), any[0].body);
+  for (const a of A) assertFalse(/01[0125]\d{8}/.test(JSON.stringify(a)), 'no phone in an alert');
+});
+
+// docs/superpowers/plans/2026-11-30-wa-orders.md decision 5: a QR number (the orders' number on the bridge) down 10 minutes — unlinked, banned
+// or its phone — or a bridge silent 10 minutes (its server stopped) is a fault once an outage; the admin's own «فصل الرقم» is none
+Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, once an outage; the admin\'s unlink and a short drop are none', async () => {
+  const now = Date.parse(NOW); const ago = (m: number) => new Date(now - m * 60000).toISOString();
+  const chans = [{ id: 'wa1', name: 'واتساب 1', kind: 'meta' }, { id: 'wa2', name: 'واتساب 2', kind: 'qr' }, { id: 'wa3', name: 'واتساب الأوردرات', kind: 'qr' }];
+  const down = waFaults([{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(20) }], chans, now);
+  assertEquals(down.map((e) => e.id), ['fault:wa:wa3:' + ago(20).slice(0, 16)]);
+  assert(/«واتساب الأوردرات» فاصل من 20 دقيقة — افتح واتساب على الموبايل/.test(String(down[0].line)), down[0].line); assertEquals(down[0].entity, 'cs-channels');
+  assert(/امسح الـ QR تاني/.test(String(waFaults([{ channel: 'wa3', status: 'qr', updated_at: ago(1), down_since: ago(30) }], chans, now)[0].line)), 'unlinked: scan again');
+  assertEquals(waFaults([{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(4) }], chans, now), [], 'a short drop (Baileys reconnects)');
+  assertEquals(waFaults([{ channel: 'wa3', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(31) }], chans, now), [], 'the admin unlinked it (cs-wa\'s own mark)');
+  assertEquals(waFaults([{ channel: 'wa3', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(300) }], chans, now).length, 1, 'an old unlink hides no later outage');
+  const silent = waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(15), down_since: null }], chans, now);
+  assertEquals(silent.map((e) => e.id), ['fault:wa:wa2:silent:' + ago(15).slice(0, 16)]); assert(/السيرفر/.test(String(silent[0].line)));
+  assertEquals(waFaults([{ channel: 'wa1', status: 'offline', updated_at: ago(60), down_since: ago(60) }], chans, now), [], 'WhatsApp 1 on Meta is not the bridge\'s');
+  assertEquals(waFaults([{ channel: 'wa3', status: 'connected', updated_at: ago(2), down_since: null }], chans, now), [], 'linked and talking');
+  // through the engine: the faults rule tells it once
+  const LAST = '2026-11-08T07:45:00.000Z';
+  const s = withRules([rule('r-fault', { name: 'وجود عطل', element: 'faults', type: 'fault', state: 'found', at: '00:00', show: 'fixed', hours: 72, roles: ['admin'], last_run: LAST })], (seed) => {
+    seed.cs_channels = chans; seed.cs_wa_state = [{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(20) }, { channel: 'wa2', status: 'offline', updated_at: ago(500), down_since: null }];
+    // the security review (30 Nov): a member can write an activity row; a forged «cs.wa.logout» never hides the fault
+    seed.activity_log = [{ id: 91, at: ago(21), actor: OPS, action: 'cs.wa.logout', entity: 'cs_channel', entity_id: 'wa3', new_value: null }];
+  }, { dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const F = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault').map((a: any) => a.entity_id);
+  assertEquals(F, ['fault:wa:wa3:' + ago(20).slice(0, 16)]);
+  await cron({ ...s.deps, now: () => new Date(now + 15 * 60000).toISOString() });
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault').length, 1, 'the same outage is told once');
 });

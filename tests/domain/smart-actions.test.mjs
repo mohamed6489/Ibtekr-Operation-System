@@ -22,7 +22,7 @@ test('each assistant\'s own five are real: a request the system has a way for, a
   // his example: «التشغيل يبقا في اجراءاته الذكية إضافة منتج ، إضافة مبتكر ، مبتكرين متأخرين»
   assert.deepEqual(S.DEFAULTS.stock.slice(0, 3).map(S.labelOf), ['إضافة منتج', 'إضافة مبتكر', 'مبتكرين متأخرين']);
   // an assistant the admin added: from the data it reads
-  assert.deepEqual(S.defaultsOf('x-new', ['orders', 'hr', 'nothing']).map(S.labelOf), ['أوردرات متأخرة', 'طلبات إجازة مستنية']);
+  assert.deepEqual(S.defaultsOf('x-new', ['orders', 'hr', 'nothing']).map(S.labelOf), ['أوردرات متأخرة', 'طلبات الإجازة']);
   assert.deepEqual(S.defaultsOf('x-new', []), []);
 });
 
@@ -88,11 +88,20 @@ test('the developer\'s five (2026-11-29-settings-chat.md): the settings — and 
   assert.deepEqual(S.fromFlow('alertAdd'), { kind: 'request', verb: 'add', element: 'alert', sub: '' });
 });
 
-// Safwat 29 Nov — his drawing: a kind of the team's requests is its own report, named by its kind
-test('a team request kind\'s report is named by the kind; the team\'s states by name', () => {
-  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'leave', states: ['new'] }] }), 'طلب إجازة — طلبات جديدة');
-  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'customer', states: ['new', 'late'] }] }), 'مشكلة عميل — طلبات متأخرة، طلبات جديدة'); // the states in their kept order (canon sorts them)
-  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'type', states: ['new'] }] }), 'طلبات الفريق الجديدة'); // «كل الطلبات» as before
+// Safwat 29 Nov — his second drawing: «طلبات الفريق › النوع» (a kind) and «تحديث»; a kept report on the first drawing's ids moves (IBNotifCatalog.moved)
+test('a team request kind\'s report is named by the kind; the first drawing\'s ids kept in a member\'s list move to the second', () => {
+  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'kind', states: ['leave'] }] }), 'طلبات الإجازة');
+  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'update', states: ['new'] }] }), 'طلبات الفريق الجديدة');
   assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'team', type: 'status', states: ['no_in'] }] }), 'ماسجّلوش حضور النهارده');
   assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'update', states: ['resolved'] }] }), 'طلبات اتحلت');
+  assert.equal(S.labelOf({ kind: 'report', parts: [{ element: 'tickets', type: 'update', states: ['approve'] }] }), 'طلبات اتوافق عليها');
+  // kept before: «كل الطلبات › طلبات متأخرة», «طلب إجازة › طلبات جديدة», «أعضاء الفريق › طلب سلفة»
+  assert.deepEqual(S.canon({ kind: 'report', parts: [{ element: 'tickets', type: 'type', states: ['late'], items: [] }] }).parts, [{ element: 'tickets', type: 'update', states: ['late'], items: [] }]);
+  assert.deepEqual(S.canon({ kind: 'report', parts: [{ element: 'tickets', type: 'leave', states: ['new', 'late'], items: [] }] }).parts,
+    [{ element: 'tickets', type: 'kind', states: ['leave'], items: [] }, { element: 'tickets', type: 'update', states: ['late'], items: [] }]);
+  assert.equal(S.keyOf({ kind: 'report', parts: [{ element: 'team', type: 'update', states: ['req_advance'] }] }), 'rp:tickets.kind.advance');
+  // the period picked in «تفاصيل التقرير» is kept with the report (a preset as a preset)
+  assert.equal(S.keyOf({ kind: 'report', parts: [{ element: 'orders', type: 'delay', states: ['late'] }], period: { preset: 'thisMonth', from: '2026-11-01', to: '2026-11-29' } }), 'rp:orders.delay.late@thisMonth');
+  assert.equal(S.keyOf({ kind: 'report', parts: [{ element: 'orders', type: 'delay', states: ['late'] }], period: { preset: 'max' } }), 'rp:orders.delay.late');
 });
+

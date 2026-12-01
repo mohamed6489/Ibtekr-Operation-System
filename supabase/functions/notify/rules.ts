@@ -152,7 +152,6 @@ const textOf = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? 
 
 // the team requests' kinds (Safwat 29 Nov): an internal request's kind is what is behind it — an HR request (its type) or an overtime,
 // each linking its ticket (hr_requests / hr_overtime.ticket_id — 0071 / 0069); a ticket's own type for a problem. Ids and types only.
-const SUB_KIND: Record<string, string> = { customer: 'customer', vendor: 'vendor', internal: 'special' };
 export async function reqKinds(db: Db, list: Json[]): Promise<Map<string, string>> {
   const ids = list.filter((t) => t.type !== 'customer' && t.type !== 'vendor').map((t) => t.id);
   const behind = new Map<string, Json>(); let leave: string[] = [];
@@ -240,19 +239,12 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       return [];
     }
     case 'team.update': {
-      if (st === 'clock_in' || st === 'clock_out') {
-        const col = st === 'clock_in' ? 'in_at' : 'out_at';
-        return rows(await db.from('hr_attendance').select('id, member_id, in_at, out_at').gte(col, since).limit(300))
-          .map((a) => ({ id: st + ':' + a.id, name: nameOf(w, a.member_id), state: st === 'clock_in' ? 'سجّل حضور' : 'سجّل انصراف', line: nameOf(w, a.member_id) + (st === 'clock_in' ? ' سجّل حضور' : ' سجّل انصراف'), entity: 'hr-team', users: about(w, a.member_id), group: mem(w, a.member_id) }));
-      }
-      if (st === 'req_ot') {
-        return rows(await db.from('hr_overtime').select('id, member_id, day, minutes, kind, created_at').gte('created_at', since).limit(200))
-          .map((o) => ({ id: 'reqot:' + o.id, name: nameOf(w, o.member_id), state: 'طلب وقت إضافي', line: nameOf(w, o.member_id) + ' — ' + (o.kind === 'rest_day' ? 'شغل يوم راحة' : 'وقت إضافي') + ' يوم ' + String(o.day), entity: 'hr', users: about(w, o.member_id), group: mem(w, o.member_id) }));
-      }
-      const types = rows(await db.from('hr_leave_types').select('name').limit(100)).map((t) => String(t.name));
-      const pick = (t: string) => st === 'req_leave' ? types.includes(t) : st === 'req_advance' ? t === 'سُلفة' : st === 'req_rest' ? t === 'فترة راحة' : !types.includes(t) && t !== 'سُلفة' && t !== 'فترة راحة';
-      return rows(await db.from('hr_requests').select('id, member_id, type, from_day, to_day, created_at').gte('created_at', since).limit(300)).filter((r) => pick(String(r.type)))
-        .map((r) => ({ id: 'req:' + r.id, name: nameOf(w, r.member_id), state: String(r.type), line: nameOf(w, r.member_id) + ' طلب ' + String(r.type) + (r.from_day ? ' — ' + String(r.from_day) + (r.to_day && r.to_day !== r.from_day ? ' → ' + String(r.to_day) : '') : ''), entity: 'tickets', users: about(w, r.member_id), group: mem(w, r.member_id) }));
+      // Safwat 29 Nov (his second drawing — docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1): the attendance only; the
+      // requests a member files are «طلبات الفريق › النوع» (tickets.kind)
+      if (st !== 'clock_in' && st !== 'clock_out') return [];
+      const col = st === 'clock_in' ? 'in_at' : 'out_at';
+      return rows(await db.from('hr_attendance').select('id, member_id, in_at, out_at').gte(col, since).limit(300))
+        .map((a) => ({ id: st + ':' + a.id, name: nameOf(w, a.member_id), state: st === 'clock_in' ? 'سجّل حضور' : 'سجّل انصراف', line: nameOf(w, a.member_id) + (st === 'clock_in' ? ' سجّل حضور' : ' سجّل انصراف'), entity: 'hr-team', users: about(w, a.member_id), group: mem(w, a.member_id) }));
     }
     // ---- the main orders
     case 'orders.confirm': case 'orders.status': {
@@ -372,30 +364,44 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const sum = (d: string) => all.filter((x) => x.direction === d).reduce((s, x) => s + Number(x.amount || 0), 0);
       return [{ id: 'accsum:' + today, name: 'الحركة المالية', ref: today, state: 'ملخص اليوم', line: 'إيداعات ' + money(sum('deposit')) + ' · سحوبات ' + money(sum('withdraw')) + ' · ' + all.length + ' حركة', entity: 'accounts' }];
     }
-    // ---- the team's requests (Safwat 29 Nov — his drawing): «كل الطلبات» (`type`) or one kind of request (customer · vendor · leave ·
-    // advance · rest · ot · special) — the request's kind is the catalogue's reqKindOf (reqKinds, above `entities`)
-    case 'tickets.type': case 'tickets.customer': case 'tickets.vendor': case 'tickets.leave': case 'tickets.advance': case 'tickets.rest': case 'tickets.ot': case 'tickets.special': {
-      // a rule saved while the kind was a sub-pick (`sub` = the ticket's type) keeps reading its own kind
-      const want = ty !== 'type' ? ty : rule.sub ? (SUB_KIND[String(rule.sub)] ?? String(rule.sub)) : null;
+    // ---- the team's requests (Safwat 29 Nov — his second drawing, decision 1): «النوع» = a new request of one kind (leave · advance · rest ·
+    // special · ot — the catalogue's reqKindOf, reqKinds above `entities`); «تحديث» = «طلبات جديدة» / «طلبات متأخرة» (every kind), «موافقة» /
+    // «رفض» (an HR request or an overtime decided — 0046 decided_at) and the request's own changes (its events)
+    case 'tickets.kind': case 'tickets.update': {
       const users = (t: Json) => [...new Set(teamMembers(w, t.assignee_role).concat(t.assignee_member ? [String(t.assignee_member)] : [], t.created_by ? [String(t.created_by)] : []))];
-      const ofKind = async (list: Json[]) => { if (!want) return list; const k = await reqKinds(db, list); return list.filter((t) => k.get(String(t.id)) === want); };
-      if (st === 'new') return (await ofKind(rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, created_at').gte('created_at', since).limit(300))))
-        .map((t) => ({ id: 't:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: 'TKT-' + String(t.id).padStart(4, '0'), state: 'طلب جديد', line: 'طلب جديد لـ ' + String(t.assignee_role) + ': ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/TKT-' + String(t.id).padStart(4, '0'), users: users(t), only: true }));
-      const stale = new Date(ctx.nowMs - 48 * 3600_000).toISOString();
-      return (await ofKind(rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, status, follow_up, last_update').in('status', ['open', 'in_progress', 'waiting']).limit(LIMIT))
-        .filter((t) => (typeof t.follow_up === 'string' && t.follow_up.slice(0, 10) < today) || (t.last_update && String(t.last_update) < stale))))
-        .map((t) => ({ id: 'tl:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: 'TKT-' + String(t.id).padStart(4, '0'), state: 'حالته ماتغيّرتش', line: 'طلب حالته ماتغيّرتش: ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/TKT-' + String(t.id).padStart(4, '0'), users: users(t), only: true }));
-    }
-    case 'tickets.update': {
+      const code = (id: unknown) => 'TKT-' + String(id).padStart(4, '0');
+      if (ty === 'kind' || st === 'new') {
+        const list = rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, created_at').gte('created_at', since).limit(300));
+        const k = ty === 'kind' ? await reqKinds(db, list) : null;
+        return list.filter((t) => !k || k.get(String(t.id)) === st)
+          .map((t) => ({ id: 't:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: code(t.id), state: 'طلب جديد', line: 'طلب جديد لـ ' + String(t.assignee_role) + ': ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/' + code(t.id), users: users(t), only: true }));
+      }
+      if (st === 'late') {
+        const stale = new Date(ctx.nowMs - 48 * 3600_000).toISOString();
+        return rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, status, follow_up, last_update').in('status', ['open', 'in_progress', 'waiting']).limit(LIMIT))
+          .filter((t) => (typeof t.follow_up === 'string' && t.follow_up.slice(0, 10) < today) || (t.last_update && String(t.last_update) < stale))
+          .map((t) => ({ id: 'tl:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: code(t.id), state: 'حالته ماتغيّرتش', line: 'طلب حالته ماتغيّرتش: ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/' + code(t.id), users: users(t), only: true }));
+      }
+      if (st === 'approve' || st === 'reject') { // the member it is about and his manager (a partial «tickets.view» sees no one else's)
+        const ok = st === 'approve'; const word = ok ? 'اتوافق عليه' : 'اترفض';
+        const [rq, ot] = await Promise.all([
+          db.from('hr_requests').select('id, member_id, type, ticket_id, decided_by, decided_at').eq('status', ok ? 'موافق' : 'مرفوض').gte('decided_at', since).limit(300),
+          db.from('hr_overtime').select('id, member_id, kind, ticket_id, decided_by, decided_at').eq('status', ok ? 'اتضاف' : 'اترفض').gte('decided_at', since).limit(300),
+        ]);
+        const one = (x: Json, what: string, key: string): Ent => ({ id: (ok ? 'ok:' : 'no:') + key + ':' + x.id, name: nameOf(w, x.member_id), ref: x.ticket_id ? code(x.ticket_id) : undefined, state: word,
+          line: nameOf(w, x.member_id) + ' — ' + what + ' ' + word + (x.decided_by ? ' · ' + nameOf(w, x.decided_by) : ''), entity: x.ticket_id ? 'tickets/' + code(x.ticket_id) : 'hr',
+          users: about(w, x.member_id), group: mem(w, x.member_id) });
+        return rows(rq).map((r) => one(r, String(r.type ?? 'طلب'), 'rq')).concat(rows(ot).map((o) => one(o, o.kind === 'rest_day' ? 'شغل يوم راحة' : 'وقت إضافي', 'ot')));
+      }
       const want: Record<string, (e: Json) => boolean> = { in_progress: (e) => e.new_value === 'in_progress', waiting: (e) => e.new_value === 'waiting', resolved: (e) => e.new_value === 'resolved',
         edit: (e) => e.kind === 'event' && !['open', 'in_progress', 'waiting', 'resolved', 'closed'].includes(String(e.new_value)) };
       const ev = rows(await db.from('ticket_events').select('id, ticket_id, kind, actor, new_value, at').gte('at', since).limit(500)).filter(want[st] ?? (() => false));
       if (!ev.length) return [];
       const tk = new Map(rows(await db.from('tickets').select('id, title, assignee_role, assignee_member, created_by').in('id', [...new Set(ev.map((e) => e.ticket_id))]).limit(500)).map((t) => [String(t.id), t]));
       const word = (CAT.stateOf(el, ty, st, null) || {}).label;
-      return ev.map((e) => { const t = tk.get(String(e.ticket_id)); if (!t) return null; const code = 'TKT-' + String(t.id).padStart(4, '0');
-        return { id: 'te:' + e.id, name: String(t.title ?? '').slice(0, 80), ref: code, state: word, line: code + ' — ' + word + ' · ' + nameOf(w, e.actor), entity: 'tickets/' + code,
-          users: [...new Set(teamMembers(w, t.assignee_role).concat(t.assignee_member ? [String(t.assignee_member)] : [], t.created_by ? [String(t.created_by)] : []))].filter((u) => u !== String(e.actor)), only: true } as Ent; })
+      return ev.map((e) => { const t = tk.get(String(e.ticket_id)); if (!t) return null; const c = code(t.id);
+        return { id: 'te:' + e.id, name: String(t.title ?? '').slice(0, 80), ref: c, state: word, line: c + ' — ' + word + ' · ' + nameOf(w, e.actor), entity: 'tickets/' + c,
+          users: users(t).filter((u) => u !== String(e.actor)), only: true } as Ent; })
         .filter(Boolean) as Ent[];
     }
     // ---- the messages
@@ -525,6 +531,19 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         return { id: 'vact:' + st + ':' + l.id, name: word, ref: String(l.entity_id ?? ''), state: word, line: word + ' · ' + nameOf(w, l.actor), entity: st === 'move' ? 'products' : 'makers',
           ...(vn ? { group: { g: 'vendor', id: String(l.entity_id), name: vn } as Group, sm: 'بواسطة ' + nameOf(w, l.actor) } : {}) } as Ent; });
     }
+    // 0178 (Safwat 29 Nov — docs/superpowers/plans/2026-11-29-maker-labels.md): a follow-up label put on a maker — «any» or the rule's
+    // own key; the maker's card with «بواسطة ‹العضو›». vendor_label_set logs the key only, so the note (it may hold a phone) never reaches
+    // alerts.meta; a label cleared (an empty key) is no alert
+    case 'makers.label': {
+      const L = (await logSince(db, ['vendor.label'], since)).filter((l) => { const k = textOf(l.new_value); return !!k && k !== '""' && (st === 'any' || k === st); });
+      if (!L.length) return [];
+      const names = new Map(rows(await db.from('vendor_labels').select('id, name').limit(200)).map((x) => [String(x.id), String(x.name)]));
+      const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
+      return L.map((l) => {
+        const vid = String(l.entity_id ?? ''); const vn = vs.get(vid) ?? 'مبتكر'; const word = names.get(textOf(l.new_value)) ?? 'حالة متابعة'; const by = nameOf(w, l.actor);
+        return { id: 'vlabel:' + l.id, name: vn, ref: vid, state: word, line: vn + ' · ' + word + ' · بواسطة ' + by, entity: 'makers', group: { g: 'vendor', id: vid, name: vn } as Group, sm: 'بواسطة ' + by } as Ent;
+      });
+    }
     // ---- the bell's redesign decision 5 — the shipping, the stock and the links
     case 'orders.shipping': {
       const r = await orders(db, w, ctx);
@@ -571,7 +590,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       return out;
     }
     // ---- a fault since the rule's last run (Safwat 28 Nov: «يعرفني انو حصل حتي لو اتحل او مانت تهنيجة») — each source once per run
-    case 'faults.fault': return faultsSince(db, w, since);
+    case 'faults.fault': return faultsSince(db, w, since, ctx.nowMs);
     // ---- the project's space against the plan (Safwat 28 Nov — the Free plan: 500 MB of database, 1 GB of files)
     case 'storage.space': {
       const u = await db.rpc('storage_usage'); if (u.error || !isObj(u.data)) return [];
@@ -581,8 +600,8 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
   return [];
 }
 // ---- the faults: the screen's errors (app.crash — the members it happened to, never its text), the site's sync, the scheduled jobs,
-// a message our channels could not send and an AI call that failed — counts and names only
-export async function faultsSince(db: Db, w: World, since: string): Promise<Ent[]> {
+// a message our channels could not send, an AI call that failed and a QR WhatsApp number down — counts and names only
+export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.now()): Promise<Ent[]> {
   const out: Ent[] = []; const at = since.slice(0, 16).replace('T', ' ');
   const [crash, sync, cron, sent, ai] = await Promise.all([
     db.from('activity_log').select('id, actor').eq('action', 'app.crash').gte('at', since).limit(500),
@@ -604,7 +623,31 @@ export async function faultsSince(db: Db, w: World, since: string): Promise<Ent[
   if (M.length) out.push({ id: 'fault:send:' + M[0].id, name: 'إرسال رسايل', state: 'وجود عطل', n: M.length, line: M.length + ' رسالة ماتبعتتش للعملاء', entity: 'cs-inbox' });
   const A = rows(ai);
   if (A.length) out.push({ id: 'fault:ai:' + A[0].id, name: 'الذكاء الاصطناعي', state: 'وجود عطل', n: A.length, line: A.length + ' طلب للذكاء الاصطناعي فشل', entity: 'settings-ai' });
+  // the QR numbers (2026-11-30-wa-orders.md decision 5): a linked number down, or a bridge that stopped answering
+  const [st, ch] = await Promise.all([db.from('cs_wa_state').select('channel, status, updated_at, down_since, logout_at'), db.from('cs_channels').select('id, name, kind')]);
+  out.push(...waFaults(rows(st), rows(ch), nowMs));
   return out.map((e) => ({ ...e, ref: at }));
+}
+// a QR number (the wa-bridge) down for WA_DOWN_MS — unlinked, banned or its phone — or connected on paper while the bridge has not said a
+// word for WA_DOWN_MS (the server stopped): one fault an outage (its id carries when it began); the admin's own «فصل الرقم» is none — told
+// by cs_wa_state.logout_at, which only cs-wa writes (the outage began at most WA_LOGOUT_MS after it), never by activity_log a member writes
+export const WA_DOWN_MS = 10 * 60 * 1000;
+export const WA_LOGOUT_MS = 10 * 60 * 1000;
+export function waFaults(states: Json[], chans: Json[], nowMs: number): Ent[] {
+  const out: Ent[] = []; const nameOf = (id: string) => String((chans.find((c) => String(c.id) === id) ?? {}).name || id);
+  const qr = new Set(chans.filter((c) => c.kind === 'qr').map((c) => String(c.id)));
+  for (const s of states) {
+    const id = String(s.channel ?? ''); if (!qr.has(id)) continue;
+    const down = Date.parse(String(s.down_since ?? '')); const seen = Date.parse(String(s.updated_at ?? ''));
+    if (Number.isFinite(down) && nowMs - down >= WA_DOWN_MS) {
+      const asked = Date.parse(String(s.logout_at ?? '')); if (Number.isFinite(asked) && down >= asked && down - asked <= WA_LOGOUT_MS) continue; // «فصل الرقم» from the system
+      const why = s.status === 'logged_out' || s.status === 'qr' ? 'الرقم اتفك من «الأجهزة المرتبطة» — امسح الـ QR تاني من «خدمة العملاء › القنوات»' : 'افتح واتساب على الموبايل اللي عليه الرقم واتأكد إنه شغّال ومش محظور';
+      out.push({ id: 'fault:wa:' + id + ':' + String(s.down_since).slice(0, 16), name: nameOf(id), state: 'وجود عطل', n: 1, line: '«' + nameOf(id) + '» فاصل من ' + Math.round((nowMs - down) / 60000) + ' دقيقة — ' + why, entity: 'cs-channels' });
+    } else if (s.status === 'connected' && Number.isFinite(seen) && nowMs - seen >= WA_DOWN_MS) {
+      out.push({ id: 'fault:wa:' + id + ':silent:' + String(s.updated_at).slice(0, 16), name: nameOf(id), state: 'وجود عطل', n: 1, line: 'جسر واتساب مابيردّش من ' + Math.round((nowMs - seen) / 60000) + ' دقيقة — السيرفر اللي عليه «' + nameOf(id) + '» واقف؟', entity: 'cs-channels' });
+    }
+  }
+  return out;
 }
 // ---- the space: the database and the files each against its limit (settings «system».storage { db_mb, files_mb } — the Free plan's by default)
 export const STORAGE_LIMITS = { db_mb: 500, files_mb: 1024 };

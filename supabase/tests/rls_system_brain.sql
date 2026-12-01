@@ -14,11 +14,19 @@ insert into auth.users (id, email, phone) values
   ('00000000-0000-4000-8000-0000000150a4', 'sb-view.dev@ibtekr.local', '01000150a04');
 insert into auth.identities (user_id, provider, provider_id, identity_data)
 select u.id, 'email', u.id::text, jsonb_build_object('sub', u.id::text, 'email', u.email) from auth.users u where u.email like 'sb-%.dev@ibtekr.local';
-insert into public.profiles (id, name, email, phone, role_id, status) values
-  ('00000000-0000-4000-8000-0000000150a1', 'أدمن المخ', 'sb-adm.dev@ibtekr.local', '01000150a01', 'admin', 'active'),
-  ('00000000-0000-4000-8000-0000000150a2', 'حسابات المخ', 'sb-acc.dev@ibtekr.local', '01000150a02', 'accounts', 'active'),
-  ('00000000-0000-4000-8000-0000000150a3', 'عمليات المخ', 'sb-ops.dev@ibtekr.local', '01000150a03', 'ops', 'active'),
-  ('00000000-0000-4000-8000-0000000150a4', 'ديزاينر المخ', 'sb-view.dev@ibtekr.local', '01000150a04', 'designer', 'active');
+-- live-safe: the pages each member reads are pinned (custom_perms) — the live roles are the admin's to change (30 Nov: ops has no
+-- orders on the live project), and these cases are about what the pages give, not about the roles
+insert into public.profiles (id, name, email, phone, role_id, status, custom_perms) values
+  ('00000000-0000-4000-8000-0000000150a1', 'أدمن المخ', 'sb-adm.dev@ibtekr.local', '01000150a01', 'admin', 'active', '{}'),
+  ('00000000-0000-4000-8000-0000000150a2', 'حسابات المخ', 'sb-acc.dev@ibtekr.local', '01000150a02', 'accounts', 'active',
+   '{"orders.view":"F","inventory.view":"F","tickets.view":"P","accounts.view":"F","marketing.view":"N"}'),
+  ('00000000-0000-4000-8000-0000000150a3', 'عمليات المخ', 'sb-ops.dev@ibtekr.local', '01000150a03', 'ops', 'active',
+   '{"orders.view":"F","inventory.view":"F","tickets.view":"F","accounts.view":"P","marketing.view":"F"}'),
+  ('00000000-0000-4000-8000-0000000150a4', 'ديزاينر المخ', 'sb-view.dev@ibtekr.local', '01000150a04', 'designer', 'active',
+   '{"orders.view":"N","inventory.view":"N","tickets.view":"P","accounts.view":"N","marketing.view":"F"}');
+-- 0185: an assistant works with its team's manager by default — the three of this test are opened to its members' roles here,
+-- so what each is told follows the pages they read (what 0150 tests)
+update public.ai_agents set access = '{"accounts": ["employee"], "ops": ["employee"], "designer": ["employee"]}' where id in ('accountant', 'manager', 'stock');
 
 -- a chat of the accounts member with the accountant, and one of the ops member with «stock» (made by the server)
 insert into public.mkt_agent_chats (id, member_id, agent, title) values
@@ -56,7 +64,9 @@ do $$ declare n0 int; begin
     or has_function_privilege('anon', 'public.ai_agent_bankless()', 'execute') or has_function_privilege('authenticated', 'public.ai_agent_bankless()', 'execute')
     or has_table_privilege('authenticated', 'public.ai_agent_state', 'select') or has_table_privilege('anon', 'public.ai_agent_state', 'select')
     or not (select relrowsecurity from pg_class where oid = 'public.ai_agent_state'::regclass) then raise exception 'case the closed doors failed'; end if;
-  -- the server's row: the numbers of three assistants, each with the permission behind it (and one with none — the admin's alone)
+  -- the server's row: the numbers of three assistants, each with the permission behind it (and one with none — the admin's alone);
+  -- live-safe: the live project's own row (notify writes it) is replaced inside this rolled-back test
+  delete from public.ai_agent_state where true;
   insert into public.ai_agent_state (facts, at) values (jsonb_build_object('at', '2026-11-22T10:00:00Z', 'agents', jsonb_build_object(
     'manager', jsonb_build_object('name', 'المدير العام', 'metrics', jsonb_build_array(
       jsonb_build_object('key', 'orders_unconfirmed', 'perm', 'orders.view', 'now', 4), jsonb_build_object('key', 'tickets_urgent', 'perm', 'tickets.view', 'now', 2), jsonb_build_object('key', 'odd', 'perm', '', 'now', 9))),

@@ -7,12 +7,16 @@ import { handler } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 import { ProviderError, aspectOf, magnific, shape } from './providers/magnific.ts';
 import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.ts';
+import { falDownload, falInput, falMediaUrl, falResult, falStatus, falSubmit, queueUrl } from './providers/fal.ts';
+import { runwayDownload, runwayInput, runwayMediaUrl, runwaySubmit, runwayTask } from './providers/runway.ts';
+import { klingDownload, klingInput, klingMediaUrl, klingSubmit, klingTask } from './providers/kling.ts';
 
 const KEY = 'magnific-test-key-0000';
 const U = { admin: '00000000-0000-4000-8000-0000000000b1', add: '00000000-0000-4000-8000-0000000000b2', edit: '00000000-0000-4000-8000-0000000000b3', view: '00000000-0000-4000-8000-0000000000b4', mkt: '00000000-0000-4000-8000-0000000000b5' };
-const MEMBERS: Record<string, { uid: string; admin?: unknown; add?: unknown; edit?: unknown; mkt?: unknown }> = {
+const MEMBERS: Record<string, { uid: string; admin?: unknown; add?: unknown; edit?: unknown; mkt?: unknown; agents?: string[] }> = {
   'jwt-admin': { uid: U.admin, admin: true }, 'jwt-add': { uid: U.add, add: 'F' }, 'jwt-edit': { uid: U.edit, edit: 'F' }, 'jwt-view': { uid: U.view, add: 'P', edit: 'P' },
   'jwt-mkt': { uid: U.mkt, mkt: 'F' }, // phase 9.5.1: marketing.create F only
+  'jwt-mkt-noai': { uid: U.mkt, mkt: 'F', agents: [] }, // 0185: marketing.create F, no assistant opened to him
 };
 const SB = '0b6f2f5e-1d2c-4a8b-9e3f-1234567890ab';
 const BRAND = '22222222-3333-4444-8555-666666666666';
@@ -39,7 +43,7 @@ function setup({ seed = SEED, env = {}, replies = [], startDown = false, storage
   const start = async ({ p_row, p_cap_credits, p_credits, p_cost, p_throttle, p_window_minutes }: any) => {
     const rows = db.rows('ai_runs'); const since = new Date(Date.parse(NOW) - p_window_minutes * 60_000).toISOString();
     if (rows.filter((r: any) => r.created_by === p_row.created_by && r.created_at >= since).length >= p_throttle) return { result: 'busy' };
-    const spent = rows.filter((r: any) => r.action === 'image' && cairoMonth(r.created_at) === cairoMonth(NOW)).reduce((t: number, r: any) => t + Number(r.credits || 0), 0);
+    const spent = rows.filter((r: any) => r.action === 'image' && r.source !== 'video' && cairoMonth(r.created_at) === cairoMonth(NOW)).reduce((t: number, r: any) => t + Number(r.credits || 0), 0); // 0187: a video tool's credits are its own cap's
     if (p_cap_credits != null && spent + p_credits > p_cap_credits) {
       const { data } = await db.from('ai_runs').insert({ created_at: NOW, ...p_row, action: 'image', status: 'cap', error: 'ai_cap', credits: 0, cost_usd: 0 }).select('id').single();
       return { result: 'cap', id: data.id };
@@ -47,10 +51,25 @@ function setup({ seed = SEED, env = {}, replies = [], startDown = false, storage
     const { data } = await db.from('ai_runs').insert({ created_at: NOW, ...p_row, action: 'image', status: 'pending', credits: p_credits, cost_usd: p_cost }).select('id').single();
     return { result: 'ok', id: data.id };
   };
-  db = fakeDb(seed, { rpc: startDown ? {} : { ai_image_run_start: start, ...vaultRpc }, storage, fail });
+  // ai_video_credits_start / ai_video_credits_used as 0187 defines them: the throttle, then this Cairo month's credits on the tool
+  // (the cap rows left out) + the planned credits against the tool's cap → a cap row, else a pending row on the tool
+  const vused = (tool: string) => db.rows('ai_runs').filter((r: any) => r.tool === tool && r.status !== 'cap' && cairoMonth(r.created_at) === cairoMonth(NOW)).reduce((t: number, r: any) => t + Number(r.credits || 0), 0);
+  const vstart = async ({ p_row, p_tool, p_cap, p_credits, p_throttle, p_window_minutes }: any) => {
+    const rows = db.rows('ai_runs'); const since = new Date(Date.parse(NOW) - p_window_minutes * 60_000).toISOString();
+    if (rows.filter((r: any) => r.created_by === p_row.created_by && r.created_at >= since).length >= p_throttle) return { result: 'busy' };
+    if (p_cap != null && vused(p_tool) + p_credits > p_cap) {
+      const { data } = await db.from('ai_runs').insert({ created_at: NOW, created_by: p_row.created_by, label: p_row.label, action: 'image', source: 'video', tool: p_tool, status: 'cap', error: 'ai_cap', credits: 0, cost_usd: 0 }).select('id').single();
+      return { result: 'cap', id: data.id, used: vused(p_tool) };
+    }
+    const { data } = await db.from('ai_runs').insert({ created_at: NOW, created_by: p_row.created_by, label: p_row.label, action: 'image', source: 'video', tool: p_tool, status: 'pending', credits: p_credits, cost_usd: 0 }).select('id').single();
+    return { result: 'ok', id: data.id };
+  };
+  const paused: Record<string, boolean> = (globalThis as any).__pausedKeys ?? {};
+  db = fakeDb(seed, { rpc: startDown ? {} : { ai_image_run_start: start, ai_video_credits_start: vstart, ai_video_credits_used: ({ p_tool }: any) => vused(p_tool), integration_paused: ({ p_key }: any) => paused[p_key] === true, ...vaultRpc }, storage, fail });
   const userDb = (jwt: string) => {
     const m = MEMBERS[jwt];
-    return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'products.add' ? m.add ?? 'N' : key === 'products.edit' ? m.edit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : 'N'), is_admin: () => m.admin ?? false } : {} });
+    return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'products.add' ? m.add ?? 'N' : key === 'products.edit' ? m.edit ?? 'N' : key === 'marketing.create' ? m.mkt ?? 'N' : 'N'), is_admin: () => m.admin ?? false,
+      ai_agent_can: ({ p_agent }: any) => (m.agents ? m.agents.includes(p_agent) : true) } : {} }); // 0185: open by default here
   };
   const asked: any[] = []; const queue = [...replies]; const during: any[] = [];
   const answer = async (kind: string, p: any) => {
@@ -900,6 +919,7 @@ Deno.test('agent_image (0084 decision 6): marketing.create; the member\'s own de
     { id: CO, member_id: U.admin, agent: 'designer', title: 'الأدمن', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', deleted_at: null }] };
   const { deps, asked, storage, db } = setup({ seed, replies: [{ images: [img()], credits: 40 }] });
   assertEquals((await call(deps, { action: 'agent_image', chat_id: CH, prompt: 'p' }, 'jwt-add')).res.status, 401, 'products.add is not marketing.create');
+  assertEquals((await call(deps, { action: 'agent_image', chat_id: CH, prompt: 'p' }, 'jwt-mkt-noai')).res.status, 401, '0185: the designer is not opened to him (his own chat)');
   assertEquals((await call(deps, { action: 'agent_image', chat_id: CH, prompt: '  ' }, 'jwt-mkt')).body.field, 'prompt');
   assertEquals((await call(deps, { action: 'agent_image', chat_id: CO, prompt: 'p' }, 'jwt-mkt')).res.status, 404, 'another member\'s chat');
   assertEquals((await call(deps, { action: 'agent_image', chat_id: CB, prompt: 'p' }, 'jwt-mkt')).res.status, 404, 'not a designer chat');
@@ -959,7 +979,7 @@ Deno.test('campaign / campaign_edit on a video piece with no scene: refused 400 
   assertEquals([asked.length, db.rows('ai_runs').length], [0, 0]);
 });
 
-Deno.test('video_clip (marketing.create, the bridge linked): the scene\'s key frame uploaded by a signed link, video_generate with the model\'s slug / ratio / seconds / ambient audio, a running job without credits; chained = one multi-shot call; the limits', async () => {
+Deno.test('video_clip (marketing.create, the bridge linked): the scene\'s key frame uploaded by a signed link, video_generate with the model\'s slug / ratio / seconds / ambient audio, a running job — its credits estimated and kept on Magnific\'s own cap (video tools decision 12); chained = one multi-shot call; the limits', async () => {
   const F = videoBridge(); const { deps, db, storage } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: structuredClone(VID_SEED), storage: { ...VID_FILES } });
   assertEquals((await call(deps, { action: 'video_clip', campaign_id: CMP, piece: 'V1', scene: 0 }, 'jwt-add')).res.status, 401);
   const r = await vcall(deps, 'video_clip', { scene: 1 });
@@ -968,7 +988,7 @@ Deno.test('video_clip (marketing.create, the bridge linked): the scene\'s key fr
   const g = F.bridge.calls.find((c: any) => c.name === 'video_generate').args;
   assertEquals([g.slug, g.duration, g.aspectRatio, g.resolution, g.withSoundEffects, g.noMusic, g.keyframes.start.url, g.folderReference], ['bytedance-seedance-pro-2.5', 5, '9:16', '1080p', true, true, 'up-scene2png', PROJECT]);
   assert(g.prompt.includes('«القعدة»') && g.prompt.includes('«نور عصاري»') && g.prompt.includes('static camera'));
-  const run = db.rows('ai_runs').at(-1); assertEquals([run.action, run.source, run.label, run.status, Number(run.credits)], ['image', 'video', 'فيديو 1 · المشهد 2', 'ok', 0]);
+  const run = db.rows('ai_runs').at(-1); assertEquals([run.action, run.source, run.label, run.status, Number(run.credits), run.tool], ['image', 'video', 'فيديو 1 · المشهد 2', 'ok', 25, 'magnific'], '5 s × Seedance 2.5\'s 5 credits a second');
   assertEquals(db.rows('mkt_video_jobs')[0].data.frame, 'up-scene2png');
   assertEquals((await vcall(deps, 'video_clip', { scene: 5 })).body.field, 'scene');
   assertEquals((await vcall(deps, 'video_clip', { scene: 0, piece: 'P1' })).body.field, 'piece');
@@ -979,6 +999,7 @@ Deno.test('video_clip (marketing.create, the bridge linked): the scene\'s key fr
   assertEquals([c.res.status, c.body.job.scene, c.body.job.data.method], [200, null, 'chained']);
   const g2 = F2.bridge.calls.find((x: any) => x.name === 'video_generate').args;
   assertEquals([g2.multi_prompt.length, g2.duration, g2.references[0].url, g2.prompt], [2, 10, 'up-scene1png', undefined]);
+  assertEquals(Number(d2.db.rows('ai_runs').at(-1).credits), 70, 'one multi-shot call: 10 s × 5 × 1.4');
   // no bridge linked → 503; a scene without an image → 400 image
   const none = setup({ vault: {}, bridge: videoBridge().bridge, seed: structuredClone(VID_SEED), storage: { ...VID_FILES } });
   assertEquals((await vcall(none.deps, 'video_clip', { scene: 0 })).res.status, 503);
@@ -1062,6 +1083,7 @@ Deno.test('providers: video on Higgsfield (MCP) → media_upload / PUT / media_c
   (deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'app_secret_get' ? { data: vaultApp[args.p_name] ?? null, error: null } : orig(name, args)))((deps.db as any).rpc.bind(deps.db));
   const mcpCalls: any[] = []; const states: Record<string, any> = {};
   (deps as any).mcp = (url: string, token: string | null) => ({ listTools: async () => [], callTool: async (name: string, args: any) => { mcpCalls.push({ url, token, name, args });
+    if (name === 'estimate_video_cost') return { cost: { credits: 8.75, credits_exact: 8.75 }, quote_ref: 'quote:x' };
     if (name === 'media_upload') return { upload_url: 'https://put.higgsfield.ai/u1', media_id: 'm-1' };
     if (name === 'media_confirm') return { ok: true };
     if (name === 'generate_video') return { jobs: [{ job_id: 'hfj-' + (mcpCalls.filter((c) => c.name === 'generate_video').length) }] };
@@ -1069,9 +1091,11 @@ Deno.test('providers: video on Higgsfield (MCP) → media_upload / PUT / media_c
     throw new Error('unknown ' + name); } });
   const c = await vcall(deps, 'video_clip', { scene: 0 });
   assertEquals([c.res.status, c.body.job.kind, c.body.job.status, c.body.job.data.provider, c.body.job.data.hf_job, c.body.job.data.model], [200, 'clip', 'running', 'higgsfield', 'hfj-1', 'seedance_2_5'], JSON.stringify(c.body));
-  assertEquals(mcpCalls.map((x) => x.name), ['media_upload', 'media_confirm', 'generate_video']);
+  assertEquals(mcpCalls.map((x) => x.name), ['estimate_video_cost', 'media_upload', 'media_confirm', 'generate_video'], 'Higgsfield\'s own quote first (video tools decision 12)');
   assertEquals([mcpCalls[0].url, mcpCalls[0].token], ['https://mcp.higgsfield.ai/mcp', 'hf-tok']);
-  assertEquals(mcpCalls[2].args.params.medias, [{ value: 'm-1', role: 'image' }]); assertEquals(mcpCalls[2].args.params.aspect_ratio, '9:16'); assertEquals(mcpCalls[2].args.params.duration, 5);
+  assertEquals(mcpCalls[0].args.params, { model: 'seedance_2_5', duration: 5, aspect_ratio: '9:16' });
+  assertEquals(mcpCalls[3].args.params.medias, [{ value: 'm-1', role: 'image' }]); assertEquals(mcpCalls[3].args.params.aspect_ratio, '9:16'); assertEquals(mcpCalls[3].args.params.duration, 5);
+  const hr = db.rows('ai_runs').at(-1); assertEquals([hr.tool, Number(hr.credits), hr.status], ['higgsfield', 9, 'ok'], '8.75 credits rounded up, on its cap');
   assertEquals(fetched.filter((u) => u === 'https://put.higgsfield.ai/u1').length, 1, 'the key frame PUT');
   assertEquals(F.bridge.calls.filter((x: any) => x.name === 'video_generate').length, 0);
   await vcall(deps, 'video_clip', { scene: 1 });
@@ -1086,6 +1110,80 @@ Deno.test('providers: video on Higgsfield (MCP) → media_upload / PUT / media_c
   assertEquals(p.body.open, 0);
   delete vaultApp.mcp_higgsfield;
   assertEquals((await vcall(deps, 'video_clip', { scene: 0 })).body, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+});
+
+// the campaign's video tool (docs/superpowers/plans/2026-11-30-video-tools.md, phase A — Safwat 30 Nov): the tool and model the campaign
+// chose (w.media.video.tool) over the settings' provider; the linked tools a campaign can use; the cost before «ولّد»; each credits
+// tool on its own monthly cap (decision 12); the Space makes its clips on Magnific itself
+Deno.test('video tools (phase A): video_tools lists the linked accounts, their tools and each credits cap\'s month; the campaign\'s tool and model rule; the Space refuses a clip; a paused Higgsfield is refused; video_quote = Magnific\'s estimate · Veo\'s USD · Higgsfield\'s own quote; over a tool\'s cap = 402 and nothing called', async () => {
+  const seedWith = (tool: string | null, model: string | null, credits: any = {}) => { const s: any = structuredClone(VID_SEED); if (tool) s.mkt_campaigns[0].state.w.media.video.tool = tool; if (model) s.mkt_campaigns[0].state.pieces[0].model = model; s.settings = [{ section: 'ai', data: { video_credits: credits } }]; return s; };
+  const mount = (seed: any, o: { paused?: Record<string, boolean>; hf?: boolean } = {}) => {
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES }, env: { GEMINI_API_KEY: 'g-x' } });
+    const app: Record<string, string> = o.hf === false ? {} : { mcp_higgsfield: JSON.stringify({ url: 'https://mcp.higgsfield.ai/mcp', token: 'hf-tok' }) };
+    (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'app_secret_get' ? { data: app[args.p_name] ?? null, error: null } : name === 'integration_paused' ? { data: (o.paused ?? {})[args.p_key] === true, error: null } : orig(name, args)))((x.deps.db as any).rpc.bind(x.deps.db));
+    const mcp: any[] = [];
+    (x.deps as any).mcp = (_url: string, _token: string | null) => ({ listTools: async () => [], callTool: async (name: string, args: any) => { mcp.push({ name, args });
+      if (name === 'estimate_video_cost') return { cost: { credits: args.params.duration * 1.75, credits_exact: args.params.duration * 1.75 }, quote_ref: 'quote:q' };
+      if (name === 'media_upload') return { upload_url: 'https://put.higgsfield.ai/u1', media_id: 'm-1' };
+      if (name === 'media_confirm') return { ok: true };
+      if (name === 'generate_video') return { jobs: [{ job_id: 'hfj-' + mcp.filter((c) => c.name === 'generate_video').length }] };
+      throw new Error('unknown ' + name); } });
+    const veo: any[] = []; (x.deps as any).veo = { start: async (r: any) => { veo.push(r); return 'models/veo/operations/op' + veo.length; }, poll: async () => ({ done: false }), download: async () => ({ bytes: new Uint8Array(1), mime: 'video/mp4' }) };
+    const usd: number[] = []; (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); usd.push(args.p_reserve); const { data } = await x.deps.db.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })((x.deps.db as any).rpc);
+    return { ...x, F, mcp, veo, usd };
+  };
+  // the linked accounts and their tools, the credits caps with this month's spend; only who makes campaigns
+  const A = mount(seedWith(null, null, { magnific: 30, higgsfield: 100 }));
+  const t = await vcall(A.deps, 'video_tools');
+  assertEquals([t.res.status, t.body.linked, t.body.tools, t.body.legacy], [200, ['magnific', 'higgsfield', 'gemini'], ['space', 'magnific', 'higgsfield', 'veo'], 'magnific'], JSON.stringify(t.body));
+  assertEquals(t.body.caps, { higgsfield: { cap: 100, used: 0 }, magnific: { cap: 30, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 } }); // + Runway's (phase D) and Kling's (phase E) — no cap set
+  assertEquals((await call(A.deps, { action: 'video_tools' }, 'jwt-add')).res.status, 401);
+  const P = mount(seedWith(null, null), { paused: { higgsfield: true }, hf: true });
+  assertEquals((await vcall(P.deps, 'video_tools')).body.linked, ['magnific', 'gemini'], 'a paused Higgsfield is not offered');
+  // the Magnific API: the estimate before «ولّد» (5 s × 5 credits a scene), over its cap of 30 = 402 and nothing called
+  const q = await vcall(A.deps, 'video_quote');
+  assertEquals([q.res.status, q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds, q.body.cap, q.body.used], [200, 'magnific', 'seedance-2.5', 'credits', 50, [5, 5], 30, 0]);
+  assertEquals((await vcall(A.deps, 'video_quote', { scenes: [1] })).body.amount, 25);
+  assertEquals((await vcall(A.deps, 'video_quote', { scenes: [9] })).body.field, 'scenes');
+  assertEquals((await vcall(A.deps, 'video_clip', { scene: 0 })).res.status, 200, '25 credits within the cap of 30');
+  const over = await vcall(A.deps, 'video_clip', { scene: 1 });
+  assertEquals([over.res.status, over.body], [402, { error: 'credit_cap', tool: 'magnific', cap: 30, used: 25, need: 25 }]);
+  assertEquals(A.F.bridge.calls.filter((c: any) => c.name === 'video_generate').length, 1, 'the second clip never asked Magnific');
+  assertEquals(A.db.rows('mkt_video_jobs').length, 1);
+  // the campaign's own tool and model over the settings (Veo here): its seconds (4) and its USD on the AI budget
+  const V = mount(seedWith('veo', 'veo-3.1-generate-preview'));
+  const vq = await vcall(V.deps, 'video_quote');
+  assertEquals([vq.body.tool, vq.body.model, vq.body.unit, vq.body.amount, vq.body.seconds], ['veo', 'veo-3.1-generate-preview', 'usd', 3.2, [4, 4]]);
+  const vc = await vcall(V.deps, 'video_clip', { scene: 0 });
+  assertEquals([vc.res.status, vc.body.job.data.provider, vc.body.job.data.model, V.veo[0].model, V.veo[0].seconds], [200, 'veo', 'veo-3.1-generate-preview', 'veo-3.1-generate-preview', 4]);
+  assertEquals([V.usd, V.db.rows('ai_runs').at(-1).tool], [[1.6], 'veo'], '4 s × $0.40 reserved, the run marked Veo');
+  // Higgsfield: its own quote (one ask a length), a clip within its cap, its credits kept; a paused Higgsfield refused
+  const H = mount(seedWith('higgsfield', 'kling3_0', { higgsfield: 100 }));
+  const hq = await vcall(H.deps, 'video_quote');
+  assertEquals([hq.body.tool, hq.body.model, hq.body.unit, hq.body.amount, hq.body.seconds, hq.body.cap], ['higgsfield', 'kling3_0', 'credits', 18, [5, 5], 100], '8.75 rounded up to 9 a clip');
+  assertEquals(H.mcp.filter((c) => c.name === 'estimate_video_cost').length, 1, 'one ask for the one length');
+  const hc = await vcall(H.deps, 'video_clip', { scene: 1 });
+  assertEquals([hc.res.status, hc.body.job.data.provider, hc.body.job.data.model, hc.body.job.data.credits], [200, 'higgsfield', 'kling3_0', 9]);
+  assertEquals(H.mcp.find((c) => c.name === 'generate_video').args.params.model, 'kling3_0');
+  const HP = mount(seedWith('higgsfield', 'kling3_0'), { paused: { higgsfield: true } });
+  assertEquals((await vcall(HP.deps, 'video_clip', { scene: 0 })).body, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+  assertEquals((await vcall(HP.deps, 'video_quote')).res.status, 503);
+  assertEquals(HP.mcp.length, 0, 'nothing asked of a paused Higgsfield');
+  // the Space: its clips are made on Magnific itself — a clip asked here is refused, its quote is free
+  const S = mount(seedWith('space', 'kling-2.5'));
+  assertEquals((await vcall(S.deps, 'video_clip', { scene: 0 })).body, { error: 'bad_request', field: 'tool', tool: 'space' });
+  assertEquals([(await vcall(S.deps, 'video_quote')).body.unit, (await vcall(S.deps, 'video_quote')).body.amount], ['free', 0]);
+  assertEquals(S.F.bridge.calls.filter((c: any) => c.name === 'video_generate').length, 0);
+  // an unknown tool name on the campaign = the settings' provider, as an old campaign
+  const U0 = mount(seedWith('nope', null));
+  assertEquals((await vcall(U0.deps, 'video_quote')).body.tool, 'magnific');  // the voice-over by the tool the member picked (decision 4): ElevenLabs by its key though the settings say Magnific; a bad pick refused
+  const E = mount(seedWith('veo', null)); (E.deps as any).env.ELEVENLABS_API_KEY = 'el-x';
+  const tts: any[] = []; (E.deps as any).tts = async (r: any) => { tts.push(r); return { bytes: new Uint8Array(10).fill(3), mime: 'audio/mpeg' }; };
+  const ev = await vcall(E.deps, 'video_voice', { voice: 'm-eg-1', text: 'الدفا', via: 'eleven' });
+  assertEquals([ev.res.status, ev.body.job.data.provider, tts.length, E.F.bridge.calls.filter((c: any) => c.name === 'audio_tts').length], [200, 'elevenlabs', 1, 0]);
+  const mv = await vcall(E.deps, 'video_voice', { voice: 'm-eg-1', text: 'الدفا', via: 'magnific' });
+  assertEquals([mv.res.status, E.F.bridge.calls.filter((c: any) => c.name === 'audio_tts').length], [200, 1]);
+  assertEquals((await vcall(E.deps, 'video_voice', { voice: 'm-eg-1', text: 'x', via: 'sora' })).body.field, 'via');
 });
 
 Deno.test('video_poll: the open jobs asked at once; a done one downloaded into bucket marketing (an allowed host, mp4 / mp3 by kind), a failed one marked; then video_assemble: the cut, the voice mix, the music mix one after the other as each finishes; the final', async () => {
@@ -1111,7 +1209,8 @@ Deno.test('video_poll: the open jobs asked at once; a done one downloaded into b
   assertEquals(F.bridge.calls.find((c: any) => c.name === 'video_concatenate').args.creationIdentifiers, ['clip-1', 'clip-2']);
   F.done.add('cut-5'); p = await vcall(deps, 'video_poll');
   const mix = F.bridge.calls.find((c: any) => c.name === 'video_audio_mix').args;
-  assertEquals([mix.creationIdentifier, mix.audioCreationIdentifier, mix.audioVolume, mix.videoVolume], ['cut-5', 'vo-3', 100, 60]);
+  // video tools decision 8: a campaign that did not pick «صوت الموديل نفسه» = «تعليق مصري» over the clips muted
+  assertEquals([mix.creationIdentifier, mix.audioCreationIdentifier, mix.audioVolume, mix.videoVolume], ['cut-5', 'vo-3', 100, 0]);
   assertEquals([p.body.open, p.body.final], [1, null]);
   const last = db.rows('mkt_video_jobs').at(-1); assertEquals([last.kind, last.creation_ref, last.data.role, last.data.final], ['mix', 'mix-6', 'voice', true]);
   F.done.add('mix-6'); p = await vcall(deps, 'video_poll');
@@ -1123,6 +1222,13 @@ Deno.test('video_poll: the open jobs asked at once; a done one downloaded into b
   const a1 = await vcall(one.deps, 'video_assemble');
   assertEquals([a1.body.job.kind, a1.body.job.status, a1.body.job.ref, a1.body.job.data.final, !!a1.body.job.path], ['mix', 'done', 'clip-1', true, true]);
   assertEquals((await vcall(one.deps, 'video_poll')).body.final.ref, 'clip-1');
+  // «صوت الموديل نفسه» (decision 8) on a model with sound: the done voice-over stays out — the clips' own sound is the video's
+  const seedN: any = structuredClone(VID_SEED); seedN.mkt_campaigns[0].state.w.media.video.voice = 'native';
+  const N = videoBridge(); const nat = setup({ vault: { ...LINKED }, bridge: N.bridge, seed: seedN, storage: { ...VID_FILES } });
+  await vcall(nat.deps, 'video_clip', { scene: 0 }); await vcall(nat.deps, 'video_clip', { scene: 1 }); await vcall(nat.deps, 'video_voice', { voice: 'f-ar-1', text: 'أهلًا' });
+  ['clip-1', 'clip-2', 'vo-3'].forEach((x) => N.done.add(x)); await vcall(nat.deps, 'video_poll');
+  const an = await vcall(nat.deps, 'video_assemble');
+  assertEquals([an.body.job.kind, an.body.job.data.chain, an.body.job.data.final], ['assemble', ['concat'], true]);
 });
 
 Deno.test('ref_link (the owner 15 Nov — «السيستم مش قابل اي لينكات»): marketing.create; an image link kept as <campaign>/ref-….<ext>; a page (a Pinterest short link redirecting to the pin) → its og:image; the SSRF rules: https / no IP / no local name / a redirect or a resolved address off them refused; not an image → 422; too big → 413', async () => {
@@ -1254,6 +1360,15 @@ Deno.test('bridge_campaign (comments decision 52): marketing.create and a linked
   assertEquals([(await call(none.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt')).res.status, (await call(none.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt')).body.error], [409, 'nothing']);
   // bridge_status answers a marketing member too (linked only)
   assertEquals((await call(deps, { action: 'bridge_status' }, 'jwt-mkt')).body, { result: 'ok', linked: true, project: PROJECT });
+  // video tools decision 13 (Safwat 30 Nov): the campaign's video tool is not the Space (Veo here) — the scene's frame still goes, its
+  // clip does not (the tool makes it); the Space as the tool = the clip as before
+  for (const [tool, clips] of [['veo', 0], ['space', 1]] as const) {
+    const st2: any = cstate52(); st2.w.media.video = { tool };
+    const x = flowBridge(); campaignBridge(x);
+    const v = setup({ seed: { ...seed, mkt_campaigns: [{ id: CMP, name: 'ك', state: st2, archived_at: null }] }, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: x.bridge });
+    const rv = await call(v.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
+    assertEquals([rv.res.status, rv.body.targets, rv.body.videos, x.created.filter((n: any) => n.nodeType === 'video-generator').length], [200, 4, clips, clips], tool + ': ' + JSON.stringify(rv.body));
+  }
 });
 
 Deno.test('bridge_campaign_fetch (comments decision 52): the recorded flow\'s output lists → the newest new result of each generator into the campaign\'s folder, { placed } for the page; a second call finds nothing; a link off the allowed hosts is never fetched; a flow only in another Space / no flow → 409 no_flow; a piece no longer in the campaign is skipped', async () => {
@@ -1360,4 +1475,271 @@ Deno.test('ش39 trend_thumbs: marketing.create; the newest trends without a pict
   await call(deps, { action: 'trend_thumbs' }, 'jwt-mkt');
   assertEquals(row(14).thumb_tries, 2);
   assertEquals((await call(deps, { action: 'trend_thumbs' }, 'jwt-mkt')).body.tried, 0);
+});
+
+
+// ---- video tools phase B (2026-11-30-video-tools.md — fal.ai, read 1 Dec on fal.ai/docs and each model's page)
+Deno.test('fal.ai (providers/fal.ts): each family its own input at 720p; the key as «Key …» to queue.fal.run only — a status or result URL elsewhere refused; a failed request = its error type; the video from fal\'s CDN only, with no key', async () => {
+  const img = 'https://x.supabase.co/storage/v1/object/sign/marketing/c/gen-V1-s1-a.png?token=t';
+  const r = { prompt: 'لقطة', image: img, seconds: 5, audio: false };
+  assertEquals(falInput('fal-ai/kling-video/v3/pro/image-to-video', r), { prompt: 'لقطة', start_image_url: img, duration: '5', generate_audio: false });
+  assertEquals(falInput('fal-ai/kling-video/v3/standard/image-to-video', { ...r, seconds: 30, audio: true }), { prompt: 'لقطة', start_image_url: img, duration: '15', generate_audio: true });
+  assertEquals(falInput('fal-ai/kling-video/v2.5-turbo/pro/image-to-video', { ...r, seconds: 9 }), { prompt: 'لقطة', image_url: img, duration: '10' });
+  assertEquals(falInput('bytedance/seedance-2.0/fast/image-to-video', { ...r, seconds: 2 }), { prompt: 'لقطة', image_url: img, duration: '4', resolution: '720p', aspect_ratio: 'auto', generate_audio: false });
+  assertEquals(falInput('fal-ai/veo3.1/lite/image-to-video', { ...r, seconds: 7, audio: true }), { prompt: 'لقطة', image_url: img, duration: '6s', resolution: '720p', aspect_ratio: 'auto', generate_audio: true });
+  assertEquals(falInput('xai/grok-imagine-video/image-to-video', { ...r, seconds: 12 }), { prompt: 'لقطة', image_url: img, duration: 12, resolution: '720p', aspect_ratio: 'auto' });
+  assertEquals([falInput('fal-ai/unknown/model', r), falInput('fal-ai/kling-video/v3/pro/image-to-video', { ...r, image: 'http://x/y.png' }), falInput('../etc', r)], [null, null, null]);
+  assertEquals([queueUrl('https://queue.fal.run/fal-ai/kling-video/requests/abc/status'), queueUrl('https://evil.example/fal-ai/x'), queueUrl('http://queue.fal.run/x'), queueUrl('https://u:p@queue.fal.run/x')],
+    ['https://queue.fal.run/fal-ai/kling-video/requests/abc/status', null, null, null]);
+  assertEquals([!!falMediaUrl('https://v3.fal.media/files/a/b.mp4'), !!falMediaUrl('https://storage.googleapis.com/falserverless/x.mp4'), falMediaUrl('https://storage.googleapis.com/other/x.mp4'), falMediaUrl('https://fal.media.evil.com/x.mp4')], [true, true, null, null]);
+  const env = { FAL_KEY: 'key-id:key-secret-0123456789' };
+  const seen: any[] = [];
+  const fake = (answers: Record<string, () => Response>) => (async (url: string | URL, init?: RequestInit) => { const u = String(url); seen.push({ url: u, init }); const k = Object.keys(answers).find((x) => u.startsWith(x)); if (!k) throw new Error('unexpected ' + u); return answers[k](); }) as typeof fetch;
+  const ok = (b: unknown, status = 200, h: Record<string, string> = {}) => () => new Response(typeof b === 'string' || b instanceof Uint8Array ? b as BodyInit : JSON.stringify(b), { status, headers: { 'content-type': 'application/json', ...h } });
+  const q = await falSubmit(env, 'fal-ai/kling-video/v3/pro/image-to-video', { prompt: 'x' }, fake({ 'https://queue.fal.run/fal-ai/kling-video/v3/pro/image-to-video': ok({ request_id: 'req-12345678', status_url: 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678/status', response_url: 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678' }) }));
+  assertEquals(q, { request: 'req-12345678', status: 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678/status', result: 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678' });
+  const h0 = new Headers(seen[0].init.headers);
+  assertEquals([seen[0].init.method, h0.get('authorization'), JSON.parse(h0.get('x-fal-object-lifecycle-preference')!).expiration_duration_seconds, seen[0].init.redirect], ['POST', 'Key key-id:key-secret-0123456789', 604800, 'error']);
+  // fal answering with URLs off its queue host: refused (the key would follow them)
+  let refused = false;
+  try { await falSubmit(env, 'fal-ai/veo3.1/image-to-video', {}, fake({ 'https://queue.fal.run/': ok({ request_id: 'req-12345678', status_url: 'https://evil.example/s', response_url: 'https://queue.fal.run/r' }) })); } catch (e) { refused = e instanceof ProviderError; }
+  assert(refused, 'a status URL off queue.fal.run is refused');
+  let noKey = false; try { await falSubmit({}, 'fal-ai/veo3.1/image-to-video', {}); } catch (e) { noKey = e instanceof ProviderError && e.kind === 'not_configured'; }
+  assert(noKey, 'no key = not_configured, nothing sent');
+  let wrong = false; try { await falSubmit(env, 'fal-ai/veo3.1/image-to-video', {}, fake({ 'https://queue.fal.run/': ok({ detail: 'bad key' }, 401) })); } catch (e) { wrong = e instanceof ProviderError && e.kind === 'not_configured'; }
+  assert(wrong, 'a refused key = not_configured');
+  // the status: queued / running = not done; completed = done; a failed request = its error type only
+  const S = 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678/status';
+  assertEquals(await falStatus(env, S, fake({ [S]: ok({ status: 'IN_PROGRESS' }) })), { done: false });
+  assertEquals(await falStatus(env, S, fake({ [S]: ok({ status: 'COMPLETED' }) })), { done: true });
+  assertEquals(await falStatus(env, S, fake({ [S]: ok({ status: 'COMPLETED', error: 'the prompt was blocked: 01012345678', error_type: 'content_policy_violation' }) })), { done: true, error: 'content_policy_violation' });
+  let offHost = false; try { await falStatus(env, 'https://evil.example/s', fake({})); } catch (e) { offHost = e instanceof ProviderError; }
+  assert(offHost, 'a status URL off the queue host is never asked');
+  // the result: the video link on fal's CDN; a model's own refusal; a link elsewhere = no video
+  const R = 'https://queue.fal.run/fal-ai/kling-video/requests/req-12345678';
+  assertEquals(await falResult(env, R, fake({ [R]: ok({ video: { url: 'https://v3.fal.media/files/a/clip.mp4' } }) })), { url: 'https://v3.fal.media/files/a/clip.mp4' });
+  assertEquals(await falResult(env, R, fake({ [R]: ok({ detail: [{ loc: ['body', 'duration'], msg: 'x', type: 'value_error' }] }, 422) })), { error: 'refused' });
+  assertEquals(await falResult(env, R, fake({ [R]: ok({ video: { url: 'https://evil.example/clip.mp4' } }) })), { error: 'no video' });
+  // the download: fal's CDN only, no key sent, within the size
+  seen.length = 0;
+  const media = await falDownload('https://v3.fal.media/files/a/clip.mp4', fake({ 'https://v3.fal.media/': ok(new Uint8Array([0, 0, 0, 24, 102, 116]), 200, { 'content-type': 'video/mp4' }) }));
+  assertEquals([media.bytes.length, media.mime, new Headers(seen[0].init.headers ?? {}).get('authorization')], [6, 'video/mp4', null]);
+  let badHost = false; try { await falDownload('https://evil.example/clip.mp4', fake({})); } catch (e) { badHost = e instanceof ProviderError; }
+  assert(badHost, 'a video off fal\'s hosts is never fetched');
+});
+
+Deno.test('fal.ai in the campaign (video tools B): linked by its key and not paused; its quote in USD at the silent rate unless the campaign wants the model\'s own sound; a clip = the key frame by a signed link, the model\'s input, its USD reserved on the AI budget; the poll keeps a finished clip and fails a refused one', async () => {
+  const seed = (model: string, voice?: string) => { const s: any = structuredClone(VID_SEED); s.mkt_campaigns[0].state.w.media.video.tool = 'fal'; if (voice) s.mkt_campaigns[0].state.w.media.video.voice = voice; s.mkt_campaigns[0].state.pieces[0].model = model; s.settings = [{ section: 'ai', data: {} }]; return s; };
+  const mount = (sd: any, o: { key?: boolean; paused?: boolean } = {}) => {
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES }, env: o.key === false ? {} : { FAL_KEY: 'key-id:key-secret-0123456789' } });
+    (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'integration_paused' ? { data: o.paused === true && args.p_key === 'fal', error: null } : orig(name, args)))((x.deps.db as any).rpc.bind(x.deps.db));
+    const subs: any[] = []; const states: Record<string, any> = {}; const results: Record<string, any> = {};
+    (x.deps as any).fal = { submit: async (model: string, input: any) => { subs.push({ model, input }); const n = subs.length; return { request: 'req-0000000' + n, status: 'https://queue.fal.run/x/requests/req-0000000' + n + '/status', result: 'https://queue.fal.run/x/requests/req-0000000' + n }; },
+      status: async (u: string) => states[u] ?? { done: false }, result: async (u: string) => results[u] ?? { error: 'no video' }, download: async () => ({ bytes: new Uint8Array([0, 0, 0, 24]), mime: 'video/mp4' }) };
+    const usd: number[] = []; (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); usd.push(args.p_reserve); const { data } = await x.deps.db.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })((x.deps.db as any).rpc.bind(x.deps.db));
+    return { ...x, F, subs, states, results, usd };
+  };
+  // linked by its key: offered with its tool; without it or paused: not
+  const A = mount(seed('fal-ai/kling-video/v3/pro/image-to-video'));
+  const t = await vcall(A.deps, 'video_tools');
+  assert(t.body.linked.includes('fal') && t.body.tools.includes('fal'), JSON.stringify(t.body));
+  assertFalse((await vcall(mount(seed('x'), { key: false }).deps, 'video_tools')).body.linked.includes('fal'));
+  // the quote: 2 clips × 5 s × $0.112 (silent — «تعليق مصري»), $0.168 with the model's own sound
+  const q = await vcall(A.deps, 'video_quote');
+  assertEquals([q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds], ['fal', 'fal-ai/kling-video/v3/pro/image-to-video', 'usd', 1.12, [5, 5]]);
+  assertEquals((await vcall(mount(seed('fal-ai/kling-video/v3/pro/image-to-video', 'native')).deps, 'video_quote')).body.amount, 1.68);
+  // a clip: the key frame by a signed link, the family's input, $0.56 reserved on the AI budget, the run marked fal.ai
+  const c = await vcall(A.deps, 'video_clip', { scene: 1 });
+  assertEquals([c.res.status, c.body.job.kind, c.body.job.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.audio, c.body.job.data.duration], [200, 'clip', 'running', 'fal', 'fal-ai/kling-video/v3/pro/image-to-video', false, 5], JSON.stringify(c.body));
+  assertEquals([A.subs[0].model, A.subs[0].input.duration, A.subs[0].input.generate_audio], ['fal-ai/kling-video/v3/pro/image-to-video', '5', false]);
+  assert(/^https:\/\//.test(A.subs[0].input.start_image_url) && A.subs[0].input.start_image_url.includes('gen-V1-s2-a.png'), 'the scene\'s own key frame, by a signed link');
+  assert(A.subs[0].input.prompt.includes('القعدة') && A.subs[0].input.prompt.includes('camera:'), A.subs[0].input.prompt);
+  assertEquals([A.usd, A.db.rows('ai_runs').at(-1).tool], [[0.56], 'fal']);
+  assertEquals(A.F.bridge.calls.filter((x: any) => x.name === 'video_generate').length, 0, 'nothing asked of Magnific for the clip');
+  // a key frame outside the campaign's folder refused (nothing sent); a paused or keyless fal.ai refuses
+  const out = seed('fal-ai/kling-video/v3/pro/image-to-video'); out.mkt_campaigns[0].state.pieces[0].scenes[0].img = 'other-campaign/gen-V1-s1-a.png';
+  const O = mount(out);
+  assertEquals((await vcall(O.deps, 'video_clip', { scene: 0 })).body, { error: 'bad_request', field: 'image' });
+  assertEquals(O.subs.length, 0);
+  const PZ = mount(seed('fal-ai/kling-video/v3/pro/image-to-video'), { paused: true }); (PZ.deps as any).env.FAL_KEY = '';
+  assertEquals((await vcall(PZ.deps, 'video_clip', { scene: 0 })).body, { error: 'not_configured', configured: false, provider: 'fal' });
+  assertEquals(PZ.subs.length, 0);
+  // the poll: a finished request kept here (and onto Magnific for the cut), a refused one failed with its type, a running one left
+  const job = A.db.rows('mkt_video_jobs')[0];
+  A.states[job.data.fal_status] = { done: true }; A.results[job.data.fal_result] = { url: 'https://v3.fal.media/files/a/clip.mp4' };
+  await vcall(A.deps, 'video_clip', { scene: 0 });
+  const j2 = A.db.rows('mkt_video_jobs')[1]; A.states[j2.data.fal_status] = { done: true, error: 'content_policy_violation' };
+  const pl = await vcall(A.deps, 'video_poll');
+  assertEquals(pl.res.status, 200, JSON.stringify(pl.body));
+  const rows = A.db.rows('mkt_video_jobs');
+  assertEquals([rows[0].status, typeof rows[0].path, rows[1].status, rows[1].error], ['done', 'string', 'failed', 'content_policy_violation']);
+});
+
+
+// ---- video tools phase D (2026-11-30-video-tools.md — Runway, read 1 Dec on docs.dev.runwayml.com)
+Deno.test('Runway (providers/runway.ts): each model its own body — the ratio nearest the campaign\'s, the seconds in its range, the sound switch where it has one; the key as «Bearer …» with the version to api.dev.runwayml.com; a failed task by its code only; the video from its ephemeral link with no key', async () => {
+  const img = 'https://x.supabase.co/storage/v1/object/sign/marketing/c/gen-V1-s1-a.png?token=t';
+  const r = { prompt: 'لقطة', image: img, seconds: 5, audio: false, size: '9:16' };
+  assertEquals(runwayInput('gen4.5', r), { model: 'gen4.5', promptImage: img, promptText: 'لقطة', ratio: '720:1280', duration: 5 });
+  assertEquals(runwayInput('gen4_turbo', { ...r, size: '4:5', seconds: 30 }), { model: 'gen4_turbo', promptImage: img, promptText: 'لقطة', ratio: '832:1104', duration: 10 });
+  assertEquals(runwayInput('kling3.0_pro', { ...r, size: '1:1', audio: true }), { model: 'kling3.0_pro', promptImage: img, promptText: 'لقطة', ratio: '1440:1440', duration: 5, audio: true });
+  assertEquals(runwayInput('kling_4', { ...r, seconds: 40 }), { model: 'kling_4', promptImage: img, promptText: 'لقطة', ratio: 'auto_720p', duration: 30 }, 'its sound always on — no switch sent');
+  assertEquals(runwayInput('seedance2_5', { ...r, seconds: 2, size: '16:9' }), { model: 'seedance2_5', promptImage: img, promptText: 'لقطة', ratio: '1280:720', duration: 4, audio: false });
+  assertEquals(runwayInput('veo3.1_fast', { ...r, seconds: 7 })!.duration, 6);
+  assertEquals(runwayInput('wan3', r)!.ratio, 'auto_720p');
+  assertEquals(runwayInput('gen4.5', { ...r, prompt: '' })!.promptText, 'cinematic product video, gentle natural motion', 'gen-4.5 needs a prompt');
+  assertEquals([runwayInput('nope', r), runwayInput('gen4.5', { ...r, image: 'http://x/y.png' })], [null, null]);
+  assertEquals([!!runwayMediaUrl('https://dnznrvs05pmza.cloudfront.net/out.mp4?_jwt=x'), !!runwayMediaUrl('https://assets.runwayml.com/out.mp4'), runwayMediaUrl('https://evil.example/out.mp4'), runwayMediaUrl('http://dnznrvs05pmza.cloudfront.net/x')], [true, true, null, null]);
+  const env = { RUNWAYML_API_SECRET: 'key_secret_0123456789abcdef' };
+  const seen: any[] = [];
+  const fake = (answers: Record<string, () => Response>) => (async (url: string | URL, init?: RequestInit) => { const u = String(url); seen.push({ url: u, init }); const k = Object.keys(answers).find((x) => u.startsWith(x)); if (!k) throw new Error('unexpected ' + u); return answers[k](); }) as typeof fetch;
+  const ok = (b: unknown, status = 200, h: Record<string, string> = {}) => () => new Response(b instanceof Uint8Array ? b as BodyInit : JSON.stringify(b), { status, headers: { 'content-type': 'application/json', ...h } });
+  const ID = '0f4a8e3c-1b2d-4c5e-8f9a-0b1c2d3e4f5a';
+  const id = await runwaySubmit(env, runwayInput('gen4.5', r)!, fake({ 'https://api.dev.runwayml.com/v1/image_to_video': ok({ id: ID }) }));
+  const h0 = new Headers(seen[0].init.headers);
+  assertEquals([id, seen[0].init.method, h0.get('authorization'), h0.get('x-runway-version'), seen[0].init.redirect, JSON.parse(seen[0].init.body).model], [ID, 'POST', 'Bearer key_secret_0123456789abcdef', '2024-11-06', 'error', 'gen4.5']);
+  let noKey = false; try { await runwaySubmit({}, runwayInput('gen4.5', r)!); } catch (e) { noKey = e instanceof ProviderError && e.kind === 'not_configured'; }
+  assert(noKey, 'no key = not_configured, nothing sent');
+  let bad = false; try { await runwaySubmit(env, { model: 'other' }); } catch (e) { bad = e instanceof ProviderError; }
+  assert(bad, 'a model this file does not know is never sent');
+  let wrong = false; try { await runwaySubmit(env, runwayInput('gen4.5', r)!, fake({ 'https://api.dev.runwayml.com/': ok({ error: 'bad key' }, 401) })); } catch (e) { wrong = e instanceof ProviderError && e.kind === 'not_configured'; }
+  assert(wrong, 'a refused key = not_configured');
+  const T = 'https://api.dev.runwayml.com/v1/tasks/' + ID;
+  assertEquals(await runwayTask(env, ID, fake({ [T]: ok({ id: ID, status: 'THROTTLED' }) })), { done: false });
+  assertEquals(await runwayTask(env, ID, fake({ [T]: ok({ id: ID, status: 'SUCCEEDED', output: ['https://dnznrvs05pmza.cloudfront.net/v.mp4?_jwt=x'] }) })), { done: true, url: 'https://dnznrvs05pmza.cloudfront.net/v.mp4?_jwt=x' });
+  assertEquals(await runwayTask(env, ID, fake({ [T]: ok({ id: ID, status: 'FAILED', failure: 'The prompt mentioned 01012345678', failureCode: 'SAFETY.INPUT.TEXT' }) })), { done: true, error: 'SAFETY.INPUT.TEXT' });
+  assertEquals(await runwayTask(env, ID, fake({ [T]: ok({ id: ID, status: 'SUCCEEDED', output: ['https://evil.example/v.mp4'] }) })), { done: true, error: 'no video' });
+  let badId = false; try { await runwayTask(env, '../organization', fake({})); } catch (e) { badId = e instanceof ProviderError; }
+  assert(badId, 'a task id that is not one is never asked');
+  seen.length = 0;
+  const media = await runwayDownload('https://dnznrvs05pmza.cloudfront.net/v.mp4?_jwt=x', fake({ 'https://dnznrvs05pmza.cloudfront.net/': ok(new Uint8Array([0, 0, 0, 24, 102, 116]), 200, { 'content-type': 'video/mp4' }) }));
+  assertEquals([media.bytes.length, media.mime, new Headers(seen[0].init.headers ?? {}).get('authorization')], [6, 'video/mp4', null]);
+});
+
+Deno.test('Runway in the campaign (video tools D): linked by its key; its credits month against its cap; the quote at the silent rate unless the model\'s own sound is wanted; a clip within the cap reserved and sent, over it 402 and nothing sent; the poll keeps a succeeded clip and fails a failed one by its code', async () => {
+  const seed = (model: string, credits: any = {}, voice?: string) => { const s: any = structuredClone(VID_SEED); s.mkt_campaigns[0].state.w.media.video.tool = 'runway'; if (voice) s.mkt_campaigns[0].state.w.media.video.voice = voice; s.mkt_campaigns[0].state.pieces[0].model = model; s.settings = [{ section: 'ai', data: { video_credits: credits } }]; return s; };
+  const mount = (sd: any, o: { key?: boolean } = {}) => {
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES }, env: o.key === false ? {} : { RUNWAYML_API_SECRET: 'key_secret_0123456789abcdef' } });
+    const subs: any[] = []; const tasks: Record<string, any> = {};
+    (x.deps as any).runway = { submit: async (b: any) => { subs.push(b); return '0f4a8e3c-1b2d-4c5e-8f9a-0b1c2d3e4f5' + subs.length; }, task: async (id: string) => tasks[id] ?? { done: false }, download: async () => ({ bytes: new Uint8Array([0, 0, 0, 24]), mime: 'video/mp4' }) };
+    return { ...x, F, subs, tasks };
+  };
+  const A = mount(seed('kling3.0_standard', { runway: 100 }));
+  const t = await vcall(A.deps, 'video_tools');
+  assert(t.body.linked.includes('runway') && t.body.tools.includes('runway'), JSON.stringify(t.body));
+  assertEquals(t.body.caps.runway, { cap: 100, used: 0 });
+  assertFalse((await vcall(mount(seed('gen4.5'), { key: false }).deps, 'video_tools')).body.linked.includes('runway'));
+  // the quote: 2 clips × 5 s × 9 credits silent (13 with the model's own sound), its month against its cap
+  const q = await vcall(A.deps, 'video_quote');
+  assertEquals([q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds, q.body.cap, q.body.used], ['runway', 'kling3.0_standard', 'credits', 90, [5, 5], 100, 0]);
+  assertEquals((await vcall(mount(seed('kling3.0_standard', {}, 'native')).deps, 'video_quote')).body.amount, 130);
+  // a clip: 45 credits within the cap of 100 — the body as the model takes it, the credits kept on the run
+  const c = await vcall(A.deps, 'video_clip', { scene: 0 });
+  assertEquals([c.res.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.credits, c.body.job.data.ratio], [200, 'runway', 'kling3.0_standard', 45, '720:1280'], JSON.stringify(c.body));
+  assertEquals([A.subs[0].model, A.subs[0].duration, A.subs[0].audio], ['kling3.0_standard', 5, false]);
+  assert(A.subs[0].promptImage.includes('gen-V1-s1-a.png') && A.subs[0].promptText.includes('camera:'));
+  assertEquals(A.db.rows('ai_runs').at(-1).tool, 'runway');
+  await vcall(A.deps, 'video_clip', { scene: 1 }); // 90 of 100
+  const over = mount(seed('kling3.0_standard', { runway: 100 })); (over.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'ai_video_credits_used' ? { data: 90, error: null } : name === 'ai_video_credits_start' ? { data: { result: 'cap', used: 90 }, error: null } : orig(name, args)))((over.deps.db as any).rpc.bind(over.deps.db));
+  const o2 = await vcall(over.deps, 'video_clip', { scene: 0 });
+  assertEquals([o2.res.status, o2.body.error, o2.body.tool, over.subs.length], [402, 'credit_cap', 'runway', 0], JSON.stringify(o2.body));
+  // the poll: a succeeded task kept here, a failed one by its code
+  const [j1, j2] = A.db.rows('mkt_video_jobs');
+  A.tasks[j1.data.runway_task] = { done: true, url: 'https://dnznrvs05pmza.cloudfront.net/v.mp4?_jwt=x' };
+  A.tasks[j2.data.runway_task] = { done: true, error: 'SAFETY.INPUT.TEXT' };
+  assertEquals((await vcall(A.deps, 'video_poll')).res.status, 200);
+  const rows = A.db.rows('mkt_video_jobs');
+  assertEquals([rows[0].status, typeof rows[0].path, rows[1].status, rows[1].error], ['done', 'string', 'failed', 'SAFETY.INPUT.TEXT']);
+});
+
+// ---- video tools phase E (2026-11-30-video-tools.md — Kling direct, read 1 Dec on kling.ai/document-api)
+Deno.test('Kling (providers/kling.ts): each model its own body — the prompt and the first frame, 720p, the seconds in its range, the sound switch where it has one (Kling 2.6 with it at 1080p), one shot; the key as «Bearer …» to api-singapore.klingai.com; Kling\'s codes; a failed task as «failed» only; the video from its CDN with no key', async () => {
+  const img = 'https://x.supabase.co/storage/v1/object/sign/marketing/c/gen-V1-s1-a.png?token=t';
+  const r = { prompt: 'لقطة', image: img, seconds: 5, audio: false };
+  const body = (settings: Record<string, unknown>, text = 'لقطة') => ({ contents: [{ type: 'prompt', text }, { type: 'first_frame', url: img }], settings, options: { watermark_info: { enabled: false } } });
+  assertEquals(klingInput('kling-4.0', { ...r, seconds: 40 }), body({ resolution: '720p', duration: 30 }), 'its sound always — no switch; 720p (its default is 1080p)');
+  assertEquals(klingInput('kling-4.0-flash', { ...r, seconds: 25 }), body({ resolution: '720p', duration: 20 }));
+  assertEquals(klingInput('kling-3.0-turbo', { ...r, seconds: 2 }), body({ resolution: '720p', duration: 3 }));
+  assertEquals(klingInput('kling-3.0', { ...r, audio: true }), body({ resolution: '720p', duration: 5, audio: 'native', multi_shot: false }), 'one shot a scene');
+  assertEquals(klingInput('kling-3.0', r)!.settings.audio, 'off');
+  assertEquals(klingInput('kling-2.6', { ...r, seconds: 8, audio: true }), body({ resolution: '1080p', duration: 10, audio: 'native' }), 'its sound only at 1080p');
+  assertEquals(klingInput('kling-2.6', { ...r, seconds: 7 }), body({ resolution: '720p', duration: 5, audio: 'off' }));
+  assertEquals(klingInput('kling-2.5-turbo', { ...r, seconds: 9, audio: true }), body({ resolution: '720p', duration: 10 }), 'silent — no switch');
+  assertEquals(klingInput('kling-4.0', { ...r, prompt: '' })!.contents[0].text, 'cinematic product video, gentle natural motion');
+  assertEquals([klingInput('nope', r), klingInput('kling-4.0', { ...r, image: 'http://x/y.png' })], [null, null]);
+  assertEquals([!!klingMediaUrl('https://v15-kling.klingai.com/bs2/upload-kling-api/out.mp4?x=1'), !!klingMediaUrl('https://cdn.klingai.com/v.mp4'), klingMediaUrl('https://klingai.com.evil.example/v.mp4'), klingMediaUrl('http://v15-kling.klingai.com/v.mp4'), klingMediaUrl('https://user:p@v15-kling.klingai.com/v.mp4')], [true, true, null, null, null]);
+  const env = { KLING_API_KEY: 'kling_secret_0123456789abcdef' };
+  const seen: any[] = [];
+  const fake = (answers: Record<string, () => Response>) => (async (url: string | URL, init?: RequestInit) => { const u = String(url); seen.push({ url: u, init }); const k = Object.keys(answers).find((x) => u.startsWith(x)); if (!k) throw new Error('unexpected ' + u); return answers[k](); }) as typeof fetch;
+  const ok = (b: unknown, status = 200, h: Record<string, string> = {}) => () => new Response(b instanceof Uint8Array ? b as BodyInit : JSON.stringify(b), { status, headers: { 'content-type': 'application/json', ...h } });
+  const id = await klingSubmit(env, 'kling-3.0', klingInput('kling-3.0', r)!, fake({ 'https://api-singapore.klingai.com/image-to-video/kling-3.0': ok({ code: 0, message: 'SUCCEED', request_id: 'r', data: { id: '893605946402811985', status: 'submitted' } }) }));
+  const h0 = new Headers(seen[0].init.headers);
+  assertEquals([id, seen[0].url, seen[0].init.method, h0.get('authorization'), seen[0].init.redirect, JSON.parse(seen[0].init.body).settings.multi_shot], ['893605946402811985', 'https://api-singapore.klingai.com/image-to-video/kling-3.0', 'POST', 'Bearer kling_secret_0123456789abcdef', 'error', false]);
+  let noKey = false; try { await klingSubmit({}, 'kling-3.0', klingInput('kling-3.0', r)!); } catch (e) { noKey = e instanceof ProviderError && e.kind === 'not_configured'; }
+  assert(noKey, 'no key = not_configured, nothing sent');
+  let bad = false; try { await klingSubmit(env, '../account/costs', {}); } catch (e) { bad = e instanceof ProviderError; }
+  assert(bad, 'a model this file does not know is never sent');
+  // Kling's codes: the key (401 1000…, 403 1103 / 1305) · the packs used up (429 1102) · its policy (400 1301) · busy (429 1303, 5xx) —
+  // never its message
+  const why = async (status: number, code: number) => { try { await klingSubmit(env, 'kling-3.0', klingInput('kling-3.0', r)!, fake({ 'https://api-singapore.klingai.com/': ok({ code, message: 'Account 01012345678 something', request_id: 'r' }, status) })); return null; } catch (e) { return e instanceof ProviderError ? [e.kind, e.detail] : 'other'; } };
+  assertEquals(await why(401, 1002), ['not_configured', 'code 1002']);
+  assertEquals(await why(403, 1305), ['not_configured', 'code 1305']);
+  assertEquals(await why(429, 1102), ['ai_error', 'no_units']);
+  assertEquals(await why(400, 1301), ['ai_error', 'policy']);
+  assertEquals(await why(429, 1303), ['busy', 'code 1303']);
+  assertEquals(await why(500, 5000), ['busy', 'code 5000']);
+  assertEquals(await why(200, 1201), ['ai_error', 'code 1201'], 'a 200 with a code ≠ 0 is not a task');
+  const T = 'https://api-singapore.klingai.com/tasks?task_ids=893605946402811985';
+  const task = (t: unknown) => fake({ [T]: ok({ code: 0, message: 'SUCCEED', data: [t] }) });
+  assertEquals(await klingTask(env, '893605946402811985', task({ id: '893605946402811985', status: 'processing' })), { done: false });
+  assertEquals(await klingTask(env, '893605946402811985', task({ id: '893605946402811985', status: 'succeeded', outputs: [{ type: 'video', id: 'v', url: 'https://v15-kling.klingai.com/out.mp4?x=1', duration: '5' }] })), { done: true, url: 'https://v15-kling.klingai.com/out.mp4?x=1' });
+  assertEquals(await klingTask(env, '893605946402811985', task({ id: '893605946402811985', status: 'failed', message: 'risk control: 01012345678' })), { done: true, error: 'failed' }, 'its message is never kept');
+  assertEquals(await klingTask(env, '893605946402811985', task({ id: '893605946402811985', status: 'succeeded', outputs: [{ type: 'video', url: 'https://evil.example/v.mp4' }] })), { done: true, error: 'no video' });
+  assertEquals(await klingTask(env, '893605946402811985', fake({ [T]: ok({ code: 0, data: [] }) })), { done: false }, 'not listed yet');
+  let badId = false; try { await klingTask(env, '1&task_ids=2', fake({})); } catch (e) { badId = e instanceof ProviderError; }
+  assert(badId, 'a task id that is not one is never asked');
+  seen.length = 0;
+  const media = await klingDownload('https://v15-kling.klingai.com/out.mp4?x=1', fake({ 'https://v15-kling.klingai.com/': ok(new Uint8Array([0, 0, 0, 24, 102, 116]), 200, { 'content-type': 'video/mp4' }) }));
+  assertEquals([media.bytes.length, media.mime, new Headers(seen[0].init.headers ?? {}).get('authorization')], [6, 'video/mp4', null]);
+});
+
+Deno.test('Kling in the campaign (video tools E): linked by its key; its Units month against its cap; the quote rounded up a clip, silent unless the model\'s own sound is wanted; a clip within the cap reserved and sent, over it 402 and nothing sent; a WebP frame refused before anything; the poll keeps a succeeded clip and fails a failed one', async () => {
+  const seed = (model: string, credits: any = {}, voice?: string) => { const s: any = structuredClone(VID_SEED); s.mkt_campaigns[0].state.w.media.video.tool = 'kling'; if (voice) s.mkt_campaigns[0].state.w.media.video.voice = voice; s.mkt_campaigns[0].state.pieces[0].model = model; s.settings = [{ section: 'ai', data: { video_credits: credits } }]; return s; };
+  const mount = (sd: any, o: { key?: boolean } = {}) => {
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES }, env: o.key === false ? {} : { KLING_API_KEY: 'kling_secret_0123456789abcdef' } });
+    const subs: any[] = []; const tasks: Record<string, any> = {};
+    (x.deps as any).kling = { submit: async (m: string, b: any) => { subs.push({ model: m, body: b }); return '89360594640281198' + subs.length; }, task: async (id: string) => tasks[id] ?? { done: false }, download: async () => ({ bytes: new Uint8Array([0, 0, 0, 24]), mime: 'video/mp4' }) };
+    return { ...x, F, subs, tasks };
+  };
+  const A = mount(seed('kling-2.6', { kling: 10 }));
+  const t = await vcall(A.deps, 'video_tools');
+  assert(t.body.linked.includes('kling') && t.body.tools.includes('kling'), JSON.stringify(t.body));
+  assertEquals(t.body.caps.kling, { cap: 10, used: 0 });
+  assertFalse((await vcall(mount(seed('kling-4.0'), { key: false }).deps, 'video_tools')).body.linked.includes('kling'));
+  // the quote: 2 clips × 5 s × 0.3 silent = 1.5 → 2 Units a clip (5 with its sound at 1080p), its month against its cap
+  const q = await vcall(A.deps, 'video_quote');
+  assertEquals([q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds, q.body.cap, q.body.used], ['kling', 'kling-2.6', 'credits', 4, [5, 5], 10, 0]);
+  assertEquals((await vcall(mount(seed('kling-2.6', {}, 'native')).deps, 'video_quote')).body.amount, 10);
+  // a clip: 2 Units within the cap — the body as the model takes it, the Units kept on the run
+  const c = await vcall(A.deps, 'video_clip', { scene: 0 });
+  assertEquals([c.res.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.credits, c.body.job.data.resolution, c.body.job.data.duration], [200, 'kling', 'kling-2.6', 2, '720p', 5], JSON.stringify(c.body));
+  assertEquals([A.subs[0].model, A.subs[0].body.settings.audio], ['kling-2.6', 'off']);
+  assert(A.subs[0].body.contents[1].url.includes('gen-V1-s1-a.png') && A.subs[0].body.contents[0].text.includes('camera:'));
+  assertEquals(A.db.rows('ai_runs').at(-1).tool, 'kling');
+  await vcall(A.deps, 'video_clip', { scene: 1 });
+  const over = mount(seed('kling-2.6', { kling: 3 })); (over.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'ai_video_credits_used' ? { data: 2, error: null } : name === 'ai_video_credits_start' ? { data: { result: 'cap', used: 2 }, error: null } : orig(name, args)))((over.deps.db as any).rpc.bind(over.deps.db));
+  const o2 = await vcall(over.deps, 'video_clip', { scene: 0 });
+  assertEquals([o2.res.status, o2.body.error, o2.body.tool, over.subs.length], [402, 'credit_cap', 'kling', 0], JSON.stringify(o2.body));
+  // an uploaded WebP frame: Kling takes JPEG / PNG only — refused before any reservation or call
+  const W = seed('kling-4.0'); W.mkt_campaigns[0].state.pieces[0].scenes[0].img = W.mkt_campaigns[0].id + '/up-frame.webp';
+  const wm = mount(W); const runs0 = wm.db.rows('ai_runs').length;
+  const w1 = await vcall(wm.deps, 'video_clip', { scene: 0 });
+  assertEquals([w1.res.status, w1.body.field, wm.subs.length, wm.db.rows('ai_runs').length], [400, 'image_type', 0, runs0]);
+  // the poll: a succeeded task kept here, a failed one as «failed»
+  const [j1, j2] = A.db.rows('mkt_video_jobs');
+  A.tasks[j1.data.kling_task] = { done: true, url: 'https://v15-kling.klingai.com/out.mp4?x=1' };
+  A.tasks[j2.data.kling_task] = { done: true, error: 'failed' };
+  assertEquals((await vcall(A.deps, 'video_poll')).res.status, 200);
+  const rows = A.db.rows('mkt_video_jobs');
+  assertEquals([rows[0].status, typeof rows[0].path, rows[1].status, rows[1].error], ['done', 'string', 'failed', 'failed']);
 });

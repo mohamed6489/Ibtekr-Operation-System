@@ -114,16 +114,50 @@ test('a maker\'s money: «سحب» asks its kind (and «أخرى» its name), «
 
 test('one product\'s edit: the edits its product allows and the member may, then that product\'s own popup; another product asks again', () => {
   const opts = (product, L) => F.FLOWS.productEdit.steps[1].options({ product }, L || {}).map(([v]) => v);
-  assert.deepEqual(opts({ priced: true, live: true }), ['price', 'draft', 'brand', 'maker', 'page']);
-  assert.deepEqual(opts({ priced: false, live: false }), ['publish', 'brand', 'maker', 'page']); // a Variable or no price: its page (the variations' prices)
-  assert.deepEqual(opts({ priced: true, live: true }, { productMay: (w) => w !== 'maker' }), ['price', 'draft', 'brand', 'page']); // another store needs products.bulk
+  assert.deepEqual(opts({ priced: true, live: true }), ['price', 'draft', 'category', 'stock', 'brand', 'maker', 'page']);
+  assert.deepEqual(opts({ priced: false, live: false }), ['publish', 'category', 'stock', 'brand', 'maker', 'page']); // a Variable or no price: its page (the variations' prices)
+  assert.deepEqual(opts({ priced: true, live: true }, { productMay: (w) => w !== 'maker' }), ['price', 'draft', 'category', 'stock', 'brand', 'page']); // another store needs products.bulk
   const s = F.create('productEdit', { q: 'Cushion', want: { what: 'price' } }); assert.equal(s.q, 'Cushion'); assert.deepEqual(s.want, { what: 'price' });
   const cushion = { id: 9001, name: 'Cushion', sku: 'X', priced: true, live: true };
-  F.answer(s, 'product', cushion); assert.equal(F.current(s).key, 'what');
-  F.answer(s, 'what', 'brand'); assert.deepEqual(F.openSpec(s), { productEdit: { product: cushion, what: 'brand' } });
-  assert.equal(F.shown(s, F.FLOWS.productEdit.steps[1], {}), 'البراند');
-  F.back(s, 'product'); F.answer(s, 'product', { id: 9002, name: 'Curtain', sku: 'Y' }); assert.equal(F.current(s).key, 'what'); // its edits asked again
+  F.answer(s, 'product', { items: [cushion] }); assert.equal(F.current(s).key, 'what');
+  F.answer(s, 'what', 'brand'); assert.deepEqual(F.openSpec(s), { productEdit: { product: { items: [cushion] }, what: 'brand' } });
+  assert.equal(F.shown(s, F.FLOWS.productEdit.steps[1], {}), 'البراند'); assert.equal(F.shown(s, F.FLOWS.productEdit.steps[0], {}), 'Cushion · X');
+  F.back(s, 'product'); assert.deepEqual(s.picked, [cushion]); // «غيّر»: the picked ones stay, to add or take off
+  F.answer(s, 'product', { items: [{ id: 9002, name: 'Curtain', sku: 'Y' }] }); assert.equal(F.current(s).key, 'what'); // its edits asked again
 });
+// Safwat 30 Nov — «عايز يبقي فيه حاجة اقدر ارجع او اعدل عشان اعدل الايرور ده»: an edit the products page refuses for these products
+// (its editWhy, through the lists' productWhy) is refused at «التعديل» with the reason and how to fix it — nothing kept, «غيّر» above
+test('a refused edit stays in the card: «السعر» on two makers\' products says so (its hint, then its reason), the products changed — it goes on', () => {
+  const a = { id: 1, name: 'A', sku: 'A1', priced: true, live: true, maker: '10' }; const b = { id: 2, name: 'B', sku: 'B1', priced: true, live: true, maker: '20' };
+  const hint = (items) => F.FLOWS.productEdit.steps[1].options({ product: { items } }, {}).find((x) => x[0] === 'price')[2];
+  assert.equal(hint([a, b]), 'لمنتجات مبتكر واحد في المرة'); assert.equal(hint([a, Object.assign({}, b, { maker: '10' })]), 'سعر المبتكر أو تغيير على الكل');
+  const asked = []; const L = { productWhy: (w, items) => { asked.push([w, items.map((x) => x.id)]); return w === 'price' && new Set(items.map((x) => x.maker)).size > 1 ? 'حدد منتجات مبتكر واحد بس' : ''; } };
+  const s = F.create('productEdit', {}); F.answer(s, 'product', { items: [a, b] });
+  const e = F.answer(s, 'what', 'price', L);
+  assert.match(e, /^حدد منتجات مبتكر واحد بس — دوس «غيّر» جنب «المنتجات»/); assert.ok(!('what' in s.values)); assert.equal(F.current(s).key, 'what');
+  assert.deepEqual(asked, [['price', [1, 2]]]);
+  assert.equal(F.answer(s, 'what', 'brand', L), ''); assert.equal(s.values.what, 'brand'); // another edit goes on
+  F.back(s, 'product'); assert.deepEqual(s.picked.map((x) => x.id), [1, 2]); F.answer(s, 'product', { items: [a] });
+  assert.equal(F.answer(s, 'what', 'price', L), ''); assert.equal(s.values.what, 'price'); // one maker's products: the price
+});
+// Safwat 29 Nov — «ممكن اضيف اكتر من منتج … و يبقي فيه امكانية اني ارفع شيت»: several products = the bulk bar's edits (no «باقي البيانات» — one
+// product's page); a sheet goes straight to its review
+test('several products: the bulk edits (publish and draft for a mixed list, by products.bulk), no page; a sheet skips «التعديل» to its review', () => {
+  const opts = (items, L) => F.FLOWS.productEdit.steps[1].options({ product: { items } }, L || {}).map(([v]) => v);
+  const a = { id: 1, name: 'A', sku: 'A1', priced: true, live: true }; const b = { id: 2, name: 'B', sku: 'B1', priced: true, live: false };
+  assert.deepEqual(opts([a, b]), ['price', 'publish', 'draft', 'category', 'stock', 'brand', 'maker']);
+  assert.deepEqual(opts([a, Object.assign({}, b, { priced: false })]), ['publish', 'draft', 'category', 'stock', 'brand', 'maker']); // one with no price: no price for all
+  const seen = []; opts([a, b], { productMay: (w, n) => { seen.push(n); return true; } }); assert.ok(seen.every((n) => n === 2)); // the count goes to the rights (bulk)
+  const s = F.create('productEdit', {}); F.answer(s, 'product', { items: [a, b] });
+  assert.equal(F.shown(s, F.FLOWS.productEdit.steps[0], {}), '2 منتجات: A، B');
+  F.answer(s, 'what', 'publish'); assert.deepEqual(F.openSpec(s).productEdit.what, 'publish');
+  const t = F.create('productEdit', {}); const plan = { items: [{ id: 1, sku: 'A1', name: 'A', change: { sale_price: '90' } }], missing: [], bad: [] };
+  F.answer(t, 'product', { items: [{ id: 1, name: 'A', sku: 'A1' }], sheet: { kind: 'prices', label: 'الأسعار', file: 'p.xlsx', plan } });
+  assert.equal(F.current(t), null); // no «التعديل» for a sheet
+  assert.deepEqual(F.openSpec(t).productEdit.what, 'sheet'); assert.equal(F.openSpec(t).productEdit.product.sheet.plan, plan);
+  assert.equal(F.shown(t, F.FLOWS.productEdit.steps[0], {}), 'شيت «الأسعار» — 1 منتج');
+});
+
 
 // part 2b (agent-chat-flows decision 5, Safwat 28 Nov — «كمل الباقي»): a maker's data, part by part — his file's own «تعديل» popup
 test('a maker\'s data: the part said is picked, the rest of the words his name; not a read, not his money, not an order or a product', () => {
@@ -150,6 +184,7 @@ test('a maker\'s data: the parts the member may, the maker said picked once the 
 test('detect: «قفّل حساب ‹مبتكر›» / «حاسب المبتكر» = the closing, «وافق على طلب سحب» = the approval — not a period\'s account', () => {
   assert.deepEqual(d('تقفيل حساب مبتكر'), { id: 'makerMove', pre: { want: { direction: 'settle' } } });
   assert.deepEqual(d('قفل حساب Art Craft'), { id: 'makerMove', pre: { want: { direction: 'settle', vendor: 'Art Craft' } } });
+  assert.deepEqual(d('عايز احساب انتيكاما'), { id: 'makerMove', pre: { want: { direction: 'settle', vendor: 'انتيكاما' } } }); // Safwat 30 Nov: «احساب» as typed
   assert.deepEqual(d('وافق على طلب سحب Art Craft'), { id: 'makerMove', pre: { want: { direction: 'approve', vendor: 'Art Craft' } } });
   assert.deepEqual(d('موافقة على طلب السحب'), { id: 'makerMove', pre: { want: { direction: 'approve' } } });
   assert.equal(d('عايز اقفل حساب الشهر'), null); assert.equal(d('رصيد المبتكر كام'), null);
@@ -159,6 +194,21 @@ test('detect: «قفّل حساب ‹مبتكر›» / «حاسب المبتكر
   assert.deepEqual(opts({ accMay: (k) => k === 'approve' || k === 'settle' }), ['approve', 'settle']); // each by its own right
   F.answer(st, 'direction', 'settle'); F.answer(st, 'vendor', 'Art Craft');
   assert.equal(F.current(st), null); assert.deepEqual(F.openSpec(st), { form: 'vendor_settle', values: { vendor: 'Art Craft', mode: 'settle' } });
+});
+
+// Safwat 30 Nov («عايز احساب انتيكاما»): the maker said is picked by its sound — the system engine's own reading (IBBrain.skel) — when
+// one maker sounds like it; two alike, or none, = the step asks with the list; without the engine (not loaded) as before
+test('makerHit: the same name, the one that holds it, else the one that sounds like it (IBBrain.skel) — two alike or none = null', () => {
+  const names = ['Antekama', 'Art Craft', 'خشب وبس'];
+  assert.equal(F.makerHit('art craft', names), 'Art Craft'); assert.equal(F.makerHit('وبس', names), 'خشب وبس');
+  assert.equal(F.makerHit('انتيكاما', names), null, 'without the engine: no sound');
+  const B = loadUmd(new URL('../../app/js/pages/system-brain.js', import.meta.url))(loadUmd(new URL('../../app/js/blocks/27-commands-domain.js', import.meta.url)));
+  globalThis.IBBrain = B;
+  try {
+    assert.equal(F.makerHit('انتيكاما', names), 'Antekama'); assert.equal(F.makerHit('انتيكما', names), 'Antekama');
+    assert.equal(F.makerHit('انتيكاما', ['Antekama', 'Antikama']), null, 'two that sound alike: the list');
+    assert.equal(F.makerHit('نقشة', names), null); assert.equal(F.makerHit('', names), null);
+  } finally { delete globalThis.IBBrain; }
 });
 
 // the settings from the developer's chat (docs/superpowers/plans/2026-11-29-settings-chat.md — Safwat 28 Nov: «اقوله تعديل ربط المنصات
@@ -335,6 +385,8 @@ test('detect (phase 2): the AI\'s parts and the quick actions', () => {
   assert.deepEqual(d('ضيف قاعدة تنبيه'), { id: 'alertAdd', pre: { name: 'قاعدة' } }); // an alert's, as in phase 1
   assert.deepEqual(d('اربط جيميني'), { id: 'integrationAdd', pre: { want: { tab: 'ai', platform: 'gemini' } } }); // a link, not a provider
   assert.deepEqual(d('خلي مدة تخزين محادثات المدير اسبوع'), { id: 'ai', pre: { what: 'agent', want: { part: 'keep', agent: 'المدير', keep: '168' } } });
+  // 0185: «صلاحية الطلبات الذكية» of an assistant = its part (the link to its page, like the outside brain)
+  assert.deepEqual(d('عدل صلاحية الطلبات الذكية للمحاسب'), { id: 'ai', pre: { what: 'agent', want: { part: 'access', agent: 'المحاسب' } } });
   assert.equal(d('خلي المساعد يرد بسرعة'), null); // «خلّي» switches a provider or the routing — not an assistant's own words
   assert.deepEqual(d('شيل المخزون من القائمة الجانبية'), { id: 'list', pre: { want: { group: 'system', list: 'menu', item: 'المخزون', what: 'hide' } } }); // hidden, not gone
 });

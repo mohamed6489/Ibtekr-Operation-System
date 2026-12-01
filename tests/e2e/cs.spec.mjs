@@ -198,7 +198,7 @@ test('campaigns: the wizard saves a draft, then a scheduled campaign with a segm
 test('channels (all disconnected; WhatsApp waits for the last stage; the admin sees the Meta setup rows), performance from the loaded conversations, reports tab, the bell group «رسايل»', async ({ page }) => {
   await signIn(page, ADMIN, '#cs-channels');
   const P = pg(page);
-  await expect(P.locator('[data-channel]')).toHaveCount(5);
+  await expect(P.locator('[data-channel]')).toHaveCount(6); // + «واتساب الأوردرات» (0180)
   await expect(P.locator('[data-channel="wa1"]')).toContainText('غير متصلة');
   await expect(P.locator('[data-chan-connect="wa2"]')).toContainText('soon'); // decision 24: WhatsApp 2 (QR) hidden until the owner opens it
   await expect(P.locator('[data-chan-settings="wa1"]')).toHaveText('الربط من الإعدادات'); // decision 26: WhatsApp 1 links through Meta — from the settings (batch 2 decision 12)
@@ -243,6 +243,11 @@ test('ops (reply without manage) sees the page without add / segment / campaign 
   await expect(P.getByRole('button', { name: 'حملة جديدة' })).toHaveCount(0);
   await go(page, 'inbox');
   await expect(P.locator('[data-close-chat]')).toBeEnabled();
+  // 29 Nov: on the comments the ✓ and «رد جماعي» (cs.reply F), never «مسح» (cs.manage F)
+  await P.getByRole('tab', { name: /^التعليقات/ }).click();
+  await P.locator('.cs-items .cv [data-bulk-box]').first().click();
+  await expect(P.locator('[data-bulk="cs-comments"] [data-bulk-act="reply"]')).toHaveCount(1);
+  await expect(P.locator('[data-bulk="cs-comments"] [data-bulk-act="delete"]')).toHaveCount(0);
 });
 
 test('accounts: cs.view = N — no «خدمة العملاء» in the menu, and its link lands on the dashboard (owner batch 14 Nov decision 15)', async ({ page }) => {
@@ -360,6 +365,94 @@ test('6.2 — several pages on the account: the callback page lists them and the
   expect(mock.metaCalls.map((c) => c.action).filter((a) => a !== 'status')).toEqual(['connect_start', 'connect_callback', 'connect_pick']);
 });
 
+// Safwat 29 Nov («ارسال الرسايل من السيستم للعميل بطئ جدا و … لما ادوس enter او ارسال الرسالة اللي مكتوبة تتبعت و تتمسح من box الكتابة»,
+// then «مش عايز يظهرلي اي loading … الرسالة تظهر في الشات و التحميل يبقي في الخلفية مشفهوش» — docs/superpowers/plans/2026-11-29-cs-send.md
+// decisions 1 and 2): the reply shows in the chat and leaves the box the moment it is sent, while Meta still answers, with no loading
+// to see; a second Enter on the empty box sends nothing; two sends go out in the order typed; a refused one comes back to the box
+test('the composer: Enter puts the reply in the chat and empties the box at once, no loading in sight; sends go out in order; a refused one comes back', async ({ page }) => {
+  Object.assign(mock.meta, { linked: true, page: { id: '111', name: 'Ibtekr Club', ig: { id: '777', username: 'ibtekr.club' } } });
+  for (const id of ['messenger', 'instagram']) Object.assign(mock.cs.channels.find((c) => c.id === id), { status: 'connected', since: new Date().toISOString() });
+  let release; const gate = new Promise((r) => { release = r; }); // Meta answers slowly: each send waits for the test
+  await page.route('**/functions/v1/cs-channel', async (route) => { const b = route.request().postDataJSON() || {}; if (b.action === 'send') await gate; return route.fallback(); });
+  await signIn(page, ADMIN, '#cs-inbox');
+  await page.evaluate(() => window.IBBusy.setDelay(0)); // any «بنحفظ…» pill would show at once
+  const P = pg(page);
+  await P.locator('.cs-list .cv').nth(1).click();
+  await expect(P.locator('.cs-ch .sub-t')).toContainText('ماسنجر');
+  const box = P.locator('#cs-ta'); const outs = P.locator('.cs-msgs .bub.b-out');
+  await box.fill('أول رسالة'); await box.press('Enter');
+  await expect(box).toHaveValue(''); // before Meta answered
+  await expect(outs.last()).toContainText('أول رسالة');
+  await box.fill('تاني رسالة'); await box.press('Enter');
+  await expect(box).toHaveValue('');
+  await expect(outs.last()).toContainText('تاني رسالة'); // in the chat at once, behind the first one still going
+  await box.press('Enter'); // the empty box: nothing goes
+  await expect(outs.last()).not.toContainText('اتبعتت'); // still on its way — and nothing says so
+  await expect(outs.last()).not.toContainText('في الطابور');
+  await expect(page.locator('.busy-stack .busy-pill')).toHaveCount(0);
+  release();
+  await expect(outs.filter({ hasText: 'أول رسالة' })).toContainText('✓ اتبعتت');
+  await expect(outs.filter({ hasText: 'تاني رسالة' })).toContainText('✓ اتبعتت');
+  await expect(page.locator('.busy-stack .busy-pill')).toHaveCount(0);
+  expect(mock.cs.messages.filter((m) => m.kind === 'out' && /رسالة$/.test(m.text)).map((m) => [m.text, m.delivery])).toEqual([['أول رسالة', 'sent'], ['تاني رسالة', 'sent']]);
+  await box.fill('ارفض الرسالة دي'); await box.press('Enter');
+  await expect(page.locator('.toast.show')).toContainText('Meta رفضتها');
+  await expect(outs.filter({ hasText: 'ارفض الرسالة دي' })).toContainText('فشل الإرسال');
+  await expect(box).toHaveValue('ارفض الرسالة دي'); // back in the empty box, to send again
+});
+
+test('29 Nov — the comments: the tabs count the ones waiting for our reply; a ✓ on each + «تحديد الكل»; «رد جماعي» answers under each in the background; «مسح» deletes on Meta and off the list, a refused one comes back', async ({ page }) => {
+  Object.assign(mock.meta, { linked: true, page: { id: '111', name: 'Ibtekr Club', ig: { id: '777', username: 'ibtekr.club' } } });
+  for (const id of ['messenger', 'instagram']) Object.assign(mock.cs.channels.find((c) => c.id === id), { status: 'connected', since: new Date().toISOString() });
+  const at = (m) => new Date(Date.now() - m * 60000).toISOString();
+  const MONA = '0c5e0000-0000-4000-8000-000000000106';
+  // a third thread on the comments, answered already (from Facebook itself): not counted; its comment says «ارفض» — Meta refuses its delete
+  mock.cs.conversations.push({ id: MONA, seg: 'comments', platform: 'facebook', channel: 'messenger', customer_id: null, vendor_id: null, handle: 'Mona K', external_id: '111_p1:44', status: 'مستنية العميل', assignee: null, outcome: null, tags: [], last_in_at: at(90), last_out_at: at(80), waiting_since: null, unread: 0, snoozed_until: null, closed_at: null, closed_by: null, created_by: null, created_at: at(90), updated_at: at(80) });
+  mock.cs.messages.push({ id: '0c5e0000-0000-4000-8000-000000000116', conversation_id: MONA, kind: 'in', text: 'ارفض ده لو سمحت', author: null, external_id: '111_c3', delivery: null, meta: { post_id: '111_p1', comment_id: '111_c3' }, created_at: at(90) },
+    { id: '0c5e0000-0000-4000-8000-000000000117', conversation_id: MONA, kind: 'out', text: 'تمام', author: null, external_id: '111_c4', delivery: 'sent', meta: { echo: true, parent_id: '111_c3' }, created_at: at(80) });
+  let release; const gate = new Promise((r) => { release = r; }); // Meta answers slowly: the replies wait for the test
+  await page.route('**/functions/v1/cs-channel', async (route) => { const b = route.request().postDataJSON() || {}; if (b.action === 'send') await gate; return route.fallback(); });
+  await signIn(page, ADMIN, '#cs-inbox');
+  await page.evaluate(() => window.IBBusy.setDelay(0)); // any «بنحفظ…» pill would show at once
+  const P = pg(page);
+  await P.getByRole('tab', { name: /^التعليقات/ }).click();
+  await expect(P.locator('[data-seg-count="comments"]')).toHaveText('2'); // Noha + Ali wait; Mona was answered
+  await expect(P.locator('.ptab', { hasText: 'فيسبوك' }).locator('.cnt')).toHaveText('2');
+  await expect(P.locator('.cs-items .cv')).toHaveCount(3);
+  await expect(P.locator('.cs-items .cv [data-bulk-box]')).toHaveCount(3);
+  // the ✓ picks without opening the thread (the one open stays open)
+  const open = await P.locator('.cs-items .cv.sel .nm').textContent();
+  await P.locator('.cs-items .cv', { hasText: 'Noha H' }).locator('[data-bulk-box]').click();
+  await P.locator('.cs-items .cv', { hasText: 'Ali S' }).locator('[data-bulk-box]').click();
+  await expect(P.locator('[data-bulk="cs-comments"]')).toContainText('محدد 2 تعليق');
+  await expect(P.locator('.cs-items .cv.sel .nm')).toHaveText(open);
+  await P.locator('[data-bulk="cs-comments"] [data-bulk-act="reply"]').click();
+  const m = page.locator('.modal').last();
+  await expect(m).toContainText('رد جماعي على 2 تعليق');
+  await m.locator('textarea').fill('متاح يا فندم، كلمنا على الخاص');
+  await m.getByRole('button', { name: 'ابعت للكل' }).click();
+  await expect(P.locator('[data-bulk="cs-comments"]')).toHaveCount(0); // the bar goes with the popup
+  await expect(page.locator('.busy-stack .busy-pill')).toHaveCount(0); // no loading in sight while Meta answers
+  release();
+  await expect(page.locator('.toast.show')).toContainText('اتبعت الرد على 2 تعليق');
+  expect(mock.cs.messages.filter((x) => x.kind === 'out' && x.text === 'متاح يا فندم، كلمنا على الخاص').map((x) => x.delivery)).toEqual(['sent', 'sent']);
+  await expect(P.locator('[data-seg-count="comments"]')).toHaveText('0'); // both answered now
+  await expect(page.locator('.busy-stack .busy-pill')).toHaveCount(0);
+  // «مسح»: all three — on Meta and off the list; Mona's comment Meta refuses, so her thread comes back
+  await P.locator('[data-bulk-all="cs-comments"]').click();
+  await expect(P.locator('[data-bulk="cs-comments"]')).toContainText('محدد 3 تعليق');
+  await P.locator('[data-bulk="cs-comments"] [data-bulk-act="delete"]').click();
+  const c = page.locator('.modal').last();
+  await expect(c).toContainText('هتتمسح من على فيسبوك وإنستجرام نهائي ومن السيستم');
+  await c.getByRole('button', { name: 'امسح', exact: true }).click();
+  await expect(page.locator('.toast.show')).toContainText('اتمسح 2 تعليق، و1 Meta رفضت مسحهم');
+  await expect(P.locator('.cs-items .cv')).toHaveCount(1);
+  await expect(P.locator('.cs-items .cv .nm')).toHaveText('Mona K');
+  expect(mock.commentDeletes.length).toBe(1);
+  expect(mock.cs.conversations.filter((x) => x.seg === 'comments').map((x) => x.handle)).toEqual(['Mona K']);
+  await expect.poll(() => mock.activityRows.filter((x) => x.action === 'cs.comment.delete').map((x) => x.new_value)).toContain('2 · 3');
+});
+
 test('decision 26: WhatsApp 1 on Meta — «ربط» opens wa-connect.html, Meta\'s SDK (faked) gives a code and the session info, the number is linked and the history asked for; a reply on wa1 goes through cs-whatsapp', async ({ page }) => {
   await signIn(page, ADMIN, '#cs-channels');
   const P = pg(page);
@@ -389,6 +482,24 @@ test('decision 26: WhatsApp 1 on Meta — «ربط» opens wa-connect.html, Meta
   const m = mock.cs.messages.find((x) => x.text === 'أهلا من السيستم');
   expect([m.delivery, /^wamid\./.test(m.external_id)]).toEqual(['sent', true]);
   expect(mock.waCloud.calls).toContain('send');
+});
+
+// Safwat 29 Nov («فين واتساب 1 ده» — docs/superpowers/plans/2026-11-29-wa1-card.md decision 1): the «WhatsApp Business» card in
+// «الإعدادات › الربط بالمنصات» reads WhatsApp 1 from cs-whatsapp's status (Meta's Cloud API), not from the page's channels or the QR bridge
+test('the WhatsApp 1 card in the settings: its state and number from cs-whatsapp — not linked = «غير متصل» + «ربط»; linked = «متصل» with the number', async ({ page }) => {
+  await signIn(page, ADMIN, '#cs-channels');
+  await page.evaluate(() => { location.hash = 'settings-integrations'; });
+  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل التواصل' }).click();
+  const card = page.locator('#pg-settings [data-integ="wa"]');
+  await expect(card).toContainText('غير متصل');
+  await expect(card).toContainText('دوس «ربط» واختار رقم الـ WhatsApp Business بتاعك');
+  await expect(card.locator('[data-integ-connect="wa"]')).toBeVisible();
+  mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 10 40353675', calls: [] };
+  await page.locator('#pg-settings [data-integ-refresh]').click();
+  await expect(card).toContainText('واتساب 1 متصل · +20 10 40353675');
+  await expect(card).not.toContainText('غير متصل');
+  await expect(card.locator('[data-integ-connect="wa"]')).toHaveCount(0);
+  expect(mock.waCloud.calls).toContain('status');
 });
 
 test('decision 26 (App Review): the admin links the test number by hand on wa-connect.html — WABA id, phone number id and a token from API Setup; the token field is cleared', async ({ page }) => {
@@ -508,4 +619,41 @@ test('decision 64: the mood picker is a tag + chevron with no grey box, the chan
   const ch = page.locator('#pg-cs .chan-btn').first(); await expect(ch).toBeVisible();
   const c = await ch.evaluate((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(b).backgroundColor]; });
   expect(c.slice(0, 2)).toEqual([32, 32]); expect(c[2]).not.toBe('rgb(239, 239, 239)'); // not the browser's grey
+});
+
+// docs/superpowers/plans/2026-11-30-wa-orders.md decisions 2 and 4: the orders' number links now (no «soon»), its QR from the bridge; a template
+// can go out on it with {المنتجات}; it is never a campaign's channel
+test('the orders\' number: «واتساب الأوردرات» links by QR right away, its templates on «واتساب الأوردرات» with {المنتجات}, never a campaign channel', async ({ page }) => {
+  let polls = 0;
+  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' }, wa3: { status: 'qr', qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h1v1H0z"/></svg>' } }, calls: [], script: (W) => { polls += 1; if (polls >= 3) W.states.wa3 = { status: 'connected', phone: '01055556666' }; } };
+  await signIn(page, ADMIN, '#cs-channels');
+  const P = pg(page);
+  const card = P.locator('[data-channel="wa3"]');
+  await expect(card).toContainText('واتساب الأوردرات'); await expect(card).toContainText('رسالة لكل أوردر جديد');
+  await expect(P.locator('[data-chan-connect="wa2"][data-soon]')).toBeDisabled(); // WhatsApp 2 keeps its switch
+  await expect(P.locator('[data-chan-connect="wa3"][data-soon]')).toHaveCount(0);
+  await P.locator('[data-chan-connect="wa3"]').click();
+  await expect(page.locator('.modal [data-wa-qr="wa3"] img.wa-qr-img')).toBeVisible();
+  await expect(page.locator('.modal')).toHaveCount(0, { timeout: 15000 }); // linked → the window closes by itself
+  // a template on the orders' number with the products
+  await page.evaluate(() => { location.hash = '#autoreply-templates'; });
+  await page.getByRole('button', { name: 'قالب جديد' }).click();
+  const m = page.locator('.modal').last();
+  await m.locator('#tp-body').fill('أهلاً ');
+  await m.getByRole('button', { name: '{المنتجات}' }).click();
+  await expect(m.locator('#tp-body')).toHaveValue('أهلاً {المنتجات}');
+  await expect(m.locator('.tp-prev')).toContainText('ترابيزة خشب × 2');
+  await m.locator('#channels').click();
+  await page.getByRole('option', { name: 'واتساب الأوردرات' }).click();
+  await expect(m).toContainText('بيتبعت من رقم الأوردرات (QR) نص عادي في أي وقت');
+  await m.getByRole('button', { name: 'إلغاء' }).click();
+  // never a campaign's channel
+  await page.evaluate(() => { location.hash = '#cs-campaigns'; });
+  await P.getByRole('button', { name: 'حملة جديدة' }).click();
+  await P.locator('#wz-name').fill('حملة');
+  await page.evaluate(() => { const S = window.IBPages.all().cs.api.state; S.wiz.src = 'filters'; S.wiz.picked = window.IBCS.data.customers.filter((c) => c.name === 'هدير عميل').map((c) => c.id); S.wiz.pickDesc = 'اختيار يدوي'; window.IBPages.render('cs'); });
+  await P.locator('[data-wz-next]').click();
+  await expect(P.locator('.chan-opt').first()).toBeVisible();
+  await expect(P.locator('.chan-opt', { hasText: 'واتساب الأوردرات' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.IBPages.all().cs.api.state.wiz.chans)).not.toContain('wa3');
 });

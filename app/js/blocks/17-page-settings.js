@@ -108,6 +108,7 @@
     // ش42 (the owner 17 Nov — «ممكن تقسم اقسام الذكاء الاصطناعي لتابس بدل ما هما تحت بعض في نفس الصفحة»): one tab at a time — the providers,
     // the images, the video, the content, the assistants
     if (st.aiTab === 'prov') return [K.Section('تعليمات الذكاء الاصطناعي', [aiTabs], null, { sub: 'مين بيعمل إيه: مصدر ذكاء افتراضي لكل قسم وتبديل لكل أداة.' }), providersSec()]
+      .concat(window.IBVideoCaps ? [window.IBVideoCaps.card({ redraw: R })] : []) // the monthly credits cap of each video tool in credits (video tools decision 12 — Safwat 30 Nov)
       .concat(window.IBBrainShare ? [window.IBBrainShare.card({ redraw: R })] : []) // what an outside AI may be shown, and what was sent (the owner 22 Nov)
       .concat(window.IBAIRouting ? window.IBAIRouting.sections({ redraw: R }) : []); // which model runs which command (the original's model-routing plan, 22 Nov)
     if (st.aiTab === 'agents') return [K.Section('تعليمات الذكاء الاصطناعي', [aiTabs], null, { sub: 'المساعدين: تاب لكل مساعد — مخّه الخارجي وقواعده وسكيلزه ومصادره.' })].concat(agentsSec());
@@ -161,7 +162,7 @@
         !x.builtin && !x.archived ? Button({ size: 'sm', type: 'text', icon: 'trash', label: 'أرشف', onClick: () => agentArchiveAsk(x) }) : null,
         x.archived ? Button({ size: 'sm', icon: 'undo', label: 'رجّعه', onClick: async () => { const r = await M.agentArchive(x.id, false); K.toast(r.ok ? 'رجع' : r.message, r.ok ? 'success' : 'error'); R(); } }) : null].filter(Boolean),
       { th: false, cols: false, sub: 'بيقرا بصلاحيات اللي بيكلّمه، وبيرد من السيستم الأول — ومابينفّذش حاجة لوحده' });
-    const out = [strip, about, AS ? AS.brainCard(x, { live: (p) => provLive('text', p), read: !!LINKS.at, redraw: R }) : null, AS && AS.keepCard ? AS.keepCard(x, { redraw: R }) : null, AS && AS.rulesCard ? AS.rulesCard(x, { redraw: R }) : null, kbAllSec('rules', kbl, live), kbAllSec('skills', kbl, live), AS ? AS.sourcesCard(x, { redraw: R }) : null];
+    const out = [strip, about, AS && AS.accessCard ? AS.accessCard(x, { redraw: R }) : null, AS ? AS.brainCard(x, { live: (p) => provLive('text', p), read: !!LINKS.at, redraw: R }) : null, AS && AS.keepCard ? AS.keepCard(x, { redraw: R }) : null, AS && AS.rulesCard ? AS.rulesCard(x, { redraw: R }) : null, kbAllSec('rules', kbl, live), kbAllSec('skills', kbl, live), AS ? AS.sourcesCard(x, { redraw: R }) : null];
     if (x.id === 'designer') out.push(trendTagsSec());
     if (x.id === 'buyer') out.push(compsSec(), adTagsSec()); // ش44: the competitors and the ad tags
     return out.filter(Boolean);
@@ -2046,20 +2047,29 @@
   // ---------- the platform links (decisions 9 / 10 / 13): settings-admin + the other pages' links ----------
   const CARD_DESC = { woo: 'الأوردرات والمنتجات والعملاء من الموقع — مفاتيح REST API وباسورد التطبيق للصور', airtable: 'قاعدة البيانات المؤقتة القديمة', wa: 'رقم واتساب العملاء على Meta — الربط والفصل من هنا', messenger: 'رسايل الصفحة وتعليقات البوستات من خدمة العملاء', instagram: 'رسايل الـ Direct وتعليقات البوستات', tiktok: 'مفيش API رسايل عام — غير متصل', sheets: 'قراءة شيتات Google', paymob: 'تأكيد المدفوعات الإلكترونية', bosta: 'حالة الشحنات ورصيد التحصيل', n8n: 'الأتمتة الخارجية (webhook)', metaads: 'الصرف والحملات لصفحة «التسويق»', googleads: 'حملات جوجل لصفحة «التسويق»', tiktokads: 'حملات تيك توك لصفحة «التسويق»', magnific: 'صور المنتجات والكامبينات — مفتاح الـ API وحساب الموقع (الجسر) من هنا', github: 'المبرمج: الريبو ولينك المعاينة', claude: 'المحتوى والمساعدين — Claude', openai: 'نصوص وصور gpt-image', gemini: 'نصوص وصور Nano Banana وفيديو Veo', elevenlabs: 'التعليق الصوتي المباشر', higgsfield: 'فيديوهات الكامبينات عبر MCP', resend: 'إيميلات التنبيهات من alerts@ibtekr.club', figma: 'ملف الديزاين سيستم', shopify: 'متجر Shopify — الربط والاختبار دلوقتي، والمزامنة بعد ما تحدد عايز منها إيه',
     // the trends from free sources (Safwat 28 Nov — 2026-11-28-trends-free.md decision 3)
-    youtube: 'تريندات الفيديو للديزاينر والميديا باير — مفتاح مجاني من Google Cloud (YouTube Data API v3)', serpapi: 'تريندات بحث جوجل في مصر للديزاينر والميديا باير — الباقة المجانية 250 بحث في الشهر' };
-  const CONN_OF = { woo: 'REST API', wa: 'Meta Cloud API / QR', messenger: 'OAuth', instagram: 'OAuth', tiktok: '—', metaads: 'System User', googleads: 'OAuth', tiktokads: 'OAuth', magnific: 'API + MCP', higgsfield: 'MCP', github: 'Token', figma: 'Token', resend: 'API Key', shopify: 'Admin API', youtube: 'API Key', serpapi: 'API Key' };
+    youtube: 'تريندات الفيديو للديزاينر والميديا باير — مفتاح مجاني من Google Cloud (YouTube Data API v3)', serpapi: 'تريندات بحث جوجل في مصر للديزاينر والميديا باير — الباقة المجانية 250 بحث في الشهر',
+    // video tools phase B (2026-11-30-video-tools.md): fal.ai — the campaigns' video clips on its models
+    fal: 'مقاطع فيديو الكامبين من موديلات كتير (Kling · Seedance · Veo · Grok) بمفتاح واحد — بالدولار على سقف الـ AI الشهري',
+    // video tools phase D: Runway — its own models and others, in its credits on a monthly cap
+    runway: 'مقاطع فيديو الكامبين بموديلات Runway (Gen-4.5) وغيرها (Kling 4 · Seedance 2.5 · Veo · Wan) — بكريدت حسابه على سقف شهري',
+    // video tools phase E: Kling direct — every Kling model at its source, in the Units of its packs on a monthly cap
+    kling: 'مقاطع فيديو الكامبين بموديلات Kling كلها من مصدرها (4.0 · 4.0 Flash · 3.0 · 2.6 …) — بـ Units باقاته على سقف شهري' };
+  const CONN_OF = { woo: 'REST API', wa: 'Meta Cloud API / QR', messenger: 'OAuth', instagram: 'OAuth', tiktok: '—', metaads: 'System User', googleads: 'OAuth', tiktokads: 'OAuth', magnific: 'API + MCP', higgsfield: 'MCP', github: 'Token', figma: 'Token', resend: 'API Key', shopify: 'Admin API', youtube: 'API Key', serpapi: 'API Key', fal: 'API Key', runway: 'API Key', kling: 'API Key' };
   const FIELD_LABELS = { url: 'رابط الموقع / السيرفر', ck: 'Consumer key', cs: 'Consumer secret', wp_user: 'مستخدم WordPress (للصور)', wp_app_password: 'باسورد التطبيق (WordPress)', push: 'السماح بالكتابة على الموقع', key: 'مفتاح API', secret: 'السر (اختياري)', from: 'إيميل المرسل', base: 'رقم القاعدة (اختياري)', sheet: 'رقم الشيت (اختياري)', merchant: 'رقم التاجر (اختياري)', repo: 'الريبو owner/name (اختياري)', file: 'ملف Figma (اختياري)', token: 'التوكن (اختياري)', name: 'الاسم', conn: 'طريقة الربط', desc: 'بتستعمله في إيه؟', shop: 'دومين المتجر (xxx.myshopify.com)' };
-  const FIELDS_OF = { woo: ['url', 'ck', 'cs', 'wp_user', 'wp_app_password', 'push'], anthropic: ['key'], openai: ['key'], gemini: ['key'], elevenlabs: ['key'], higgsfield: ['key', 'secret'], magnific_api: ['key'], resend: ['key', 'from'], airtable: ['key', 'base'], sheets: ['key', 'sheet'], paymob: ['key', 'merchant'], bosta: ['key'], n8n: ['url', 'key'], github: ['key', 'repo'], figma: ['key', 'file'], shopify: ['shop', 'key'], youtube: ['key'], serpapi: ['key'], mcp: ['name', 'url', 'token'], custom: ['name', 'conn', 'key', 'url', 'desc'] };
+  const FIELDS_OF = { woo: ['url', 'ck', 'cs', 'wp_user', 'wp_app_password', 'push'], anthropic: ['key'], openai: ['key'], gemini: ['key'], elevenlabs: ['key'], higgsfield: ['key', 'secret'], magnific_api: ['key'], resend: ['key', 'from'], airtable: ['key', 'base'], sheets: ['key', 'sheet'], paymob: ['key', 'merchant'], bosta: ['key'], n8n: ['url', 'key'], github: ['key', 'repo'], figma: ['key', 'file'], shopify: ['shop', 'key'], youtube: ['key'], serpapi: ['key'], fal: ['key'], runway: ['key'], kling: ['key'], mcp: ['name', 'url', 'token'], custom: ['name', 'conn', 'key', 'url', 'desc'] };
   // where a free key comes from (decision 3) — said in its popup
   const KEY_HOWTO = { youtube: 'المفتاح من Google Cloud Console: مشروع جديد ← فعّل «YouTube Data API v3» ← Credentials ← Create API key. مجاني — 10,000 وحدة في اليوم.',
-    serpapi: 'المفتاح من serpapi.com: اعمل أكونت على الباقة المجانية ← Dashboard ← «Your Private API Key». المجاني 250 بحث في الشهر.' };
+    serpapi: 'المفتاح من serpapi.com: اعمل أكونت على الباقة المجانية ← Dashboard ← «Your Private API Key». المجاني 250 بحث في الشهر.',
+    fal: 'المفتاح من fal.ai/dashboard/keys: «Add key» بنوع API ← انسخه. الفلوس من رصيد حسابك على fal.ai (اشحنه من Billing)، والسيستم بيقول التكلفة قبل كل «ولّد».',
+    runway: 'المفتاح من بورتال Runway للمطوّرين (dev.runway.com): ادخل الـ project ← مفاتيح الـ API ← مفتاح جديد ← انسخه. الكريدت بيتشحن من نفس البورتال (الكريدت بسنت)، وسقفه الشهري من «مصادر الذكاء».',
+    kling: 'المفتاح من kling.ai/dev/api-key: «+ Create a new API Key» ← سمّيه ← انسخه (بيظهر مرة واحدة) — من غير IP allowlist على المفتاح. الـ Units من باقات Kling (kling.ai/dev/pricing)، وسقفها الشهري من «مصادر الذكاء».' };
   const SECRETISH = ['ck', 'cs', 'wp_app_password', 'key', 'secret', 'token'];
   const fieldsOfName = (n) => FIELDS_OF[n] || (String(n).startsWith('mcp_') ? FIELDS_OF.mcp : String(n).startsWith('custom_') ? FIELDS_OF.custom : ['key']);
   let LINKS = { links: {}, cards: [], conns: null, at: 0 };
   const ago = (iso) => { if (!iso) return ''; const d = Date.parse(iso); if (!Number.isFinite(d)) return ''; const h = Math.round((Date.now() - d) / 3600000); return h < 1 ? 'دلوقتي' : h < 24 ? 'من ' + h + ' ساعة' : 'من ' + Math.round(h / 24) + ' يوم'; };
   // owner batch 2 decision 11 (0099): pause an integration for a while — the settings row «integrations» { paused: { key: ISO until } };
   // the server treats it as not linked until then (app_secret_env / the channel secret getters)
-  const PAUSE_KEY = { woo: 'woo', anthropic: 'anthropic', claude: 'anthropic', openai: 'openai', gemini: 'gemini', elevenlabs: 'elevenlabs', higgsfield: 'higgsfield', magnific: 'magnific', resend: 'resend', messenger: 'meta', instagram: 'meta', wa: 'wa1', metaads: 'ads_meta', googleads: 'ads_google', tiktokads: 'ads_tiktok', youtube: 'youtube', serpapi: 'serpapi' };
+  const PAUSE_KEY = { woo: 'woo', anthropic: 'anthropic', claude: 'anthropic', openai: 'openai', gemini: 'gemini', elevenlabs: 'elevenlabs', higgsfield: 'higgsfield', magnific: 'magnific', resend: 'resend', messenger: 'meta', instagram: 'meta', wa: 'wa1', metaads: 'ads_meta', googleads: 'ads_google', tiktokads: 'ads_tiktok', youtube: 'youtube', serpapi: 'serpapi', fal: 'fal', runway: 'runway', kling: 'kling' };
   const pauseKeyOf = (p) => PAUSE_KEY[p.id] || (p.kind === 'ads' ? 'ads_tiktok' : null);
   const pausedMap = () => { const r = SETT() && SETT().section ? SETT().section('integrations') : null; return r && r.paused && typeof r.paused === 'object' ? r.paused : {}; };
   const pausedUntil = (key) => { const v = key ? pausedMap()[key] : null; const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) && t > Date.now() ? v : null; };
@@ -2091,12 +2101,12 @@
   function unlinkBridge() { K.confirm({ title: 'إلغاء ربط حساب Magnific؟', text: 'الرفع هيرجع للطابور لحد ما تربط حساب تاني.', okLabel: 'إلغاء الربط', okType: 'danger', onOk: async () => { const r = await imgA().bridgeUnlink(); if (!r.ok) { K.toast('تعذّر الفصل', 'error'); return; } K.toast('اتلغى ربط حساب Magnific', 'success'); loadLinks(true); } }); }
   function buildIntegrations() {
     const cards = LINKS.cards.length ? LINKS.cards : [{ id: 'woo', kind: 'site', name: 'WooCommerce', secret: 'woo', used: true }];
-    const c = LINKS.conns || {}; const cs = c.cs && !c.cs.down ? c.cs : null; const wa = c.wa && !c.wa.down ? c.wa : null; const ads = c.ads && !c.ads.down && c.ads.ads ? c.ads.ads : null; const mg = c.magnific && !c.magnific.down ? c.magnific : null; const nt = c.notify && !c.notify.down ? c.notify : null;
+    const c = LINKS.conns || {}; const cs = c.cs && !c.cs.down ? c.cs : null; const wa = c.wa && !c.wa.down ? c.wa : null; const ads = c.ads && !c.ads.down && c.ads.ads ? c.ads.ads : null; const mg = c.magnific && !c.magnific.down ? c.magnific : null; const nt = c.notify && !c.notify.down ? c.notify : null; const wc = c.waCloud && !c.waCloud.down ? c.waCloud : null;
     const list = cards.map((card) => {
       const link = card.secret ? LINKS.links[card.secret] : null; let status = 'غير متصل', last = 'لم يتم الربط بعد', dir = '';
       if (link) { status = link.ready ? (link.test && link.test.ok === false ? 'خطأ في المزامنة' : 'متصل') : 'غير متصل'; last = link.linked_at ? 'اتربط ' + ago(link.linked_at) + (link.test ? ' · ' + (link.test.ok ? 'الاختبار نجح' + (link.test.account ? ' · ' + link.test.account : '') : 'الاختبار فشل') : '') : last; if (link.source === 'server') last = 'مربوط من إعدادات السيرفر (من قبل صفحة الإعدادات) — «فصل» بيوقفه'; }
       if (card.id === 'messenger' || card.id === 'instagram') { const ch = cs && Array.isArray(cs.channels) ? cs.channels.find((x) => x.id === card.id) : null; status = cs ? (cs.linked ? 'متصل' : 'غير متصل') : 'غير متصل'; last = cs ? (cs.linked ? 'صفحة مربوطة' + (ch && ch.name ? ' · ' + ch.name : '') : 'اربطها من خدمة العملاء › القنوات') : 'خدمة العملاء ماردّتش'; }
-      if (card.id === 'wa') { const st1 = wa && wa.states ? wa.states.wa1 : null; const meta = cs && Array.isArray(cs.channels) ? cs.channels.find((x) => x.id === 'wa1') : null; const on = (meta && meta.status === 'connected') || (st1 && st1.status === 'connected'); status = on ? 'متصل' : 'غير متصل'; last = on ? 'واتساب 1 متصل' : 'الربط من خدمة العملاء › القنوات (Meta Cloud API)'; }
+      if (card.id === 'wa') { const st1 = wa && wa.states ? wa.states.wa1 : null; const meta = cs && Array.isArray(cs.channels) ? cs.channels.find((x) => x.id === 'wa1') : null; const on = (wc && wc.linked) || (meta && meta.status === 'connected') || (st1 && st1.status === 'connected'); const num = wc && wc.number && wc.number.display ? wc.number.display : ''; status = on ? 'متصل' : 'غير متصل'; last = on ? 'واتساب 1 متصل' + (num ? ' · ' + num : '') : 'دوس «ربط» واختار رقم الـ WhatsApp Business بتاعك'; }
       if (card.kind === 'ads') { const k = card.id === 'metaads' ? 'meta' : card.id === 'googleads' ? 'google' : 'tiktok'; const p = ads && ads.platforms ? ads.platforms[k] : null; status = p && (p.linked || p.configured) ? (p.error ? 'خطأ في المزامنة' : 'متصل') : 'غير متصل'; last = p && p.syncedAt ? 'آخر مزامنة ' + ago(p.syncedAt) : p ? 'مش مربوطة — «ربط» من هنا' : 'التسويق ماردّش'; }
       if (card.id === 'magnific') { const api = link && link.ready; const br = mg && mg.linked; status = api || br ? 'متصل' : 'غير متصل'; last = (api ? 'مفتاح API' : 'من غير مفتاح API') + ' · ' + (br ? 'حساب الموقع مربوط' + (mg.account ? ' (' + mg.account + ')' : '') : 'حساب الموقع مش مربوط'); }
       if (card.id === 'resend' && nt) last += (nt.email && nt.email.ready ? ' · محرك التنبيهات جاهز للإيميل' : ''); if (card.id === 'tiktok') { status = 'غير متصل'; last = 'مفيش API رسايل عام'; }
@@ -2335,8 +2345,8 @@
   // «رجّع الاسم الأصلي» from the chat: its confirmation (the row's menu does it at once)
   const revertAsk = (shown, orig, run) => K.confirm({ title: 'ترجّع «' + shown + '» لاسمه الأصلي؟', text: 'هيرجع يظهر «' + orig + '» في الصفحات والفلاتر.', okLabel: 'رجّع الاسم', onOk: run });
   // what each list takes: «+ إضافة» (add), a removal (del) — the fixed ones are renamed only, the side menu has its own acts
-  const LIST_ADD = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses'];
-  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
+  const LIST_ADD = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses']; // 0178: maker = a follow-up label
+  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
   const setReady = () => { const S0 = SETT(); if (S0 && S0.data && S0.data.loaded) return true; if (S0 && S0.ensure) S0.ensure().then(listsLanded, listsLanded); return false; };
   function chatLists() {
     if (!isAdminMe()) return []; if (!setReady()) return null;
@@ -3064,7 +3074,37 @@
       { label: 'تغيير الاسم', icon: 'sliders', run: () => renameForm(v, shown) },
       cur[v] ? { label: 'رجّع الاسم الأصلي', icon: 'refresh', run: () => saveLabel(v, '') } : null].filter(Boolean)) : null].filter((c) => c !== null); });
     const [title, sub] = FIXED_LISTS[kind];
-    return K.Section(title, U.Table({ headers: ['القيمة جوه السيستم', 'الاسم اللي بيظهر'].concat(admin ? [''] : []), rows }), null, { th: false, sub });
+    const sec = K.Section(kind === 'maker' ? 'حالة الحساب' : title, U.Table({ headers: ['القيمة جوه السيستم', 'الاسم اللي بيظهر'].concat(admin ? [''] : []), rows }), null, { th: false, sub });
+    if (kind !== 'maker') return sec;
+    const more = makerLabelsSec();
+    return more ? h('div', { class: 'lst-pair', 'data-maker-lists': '' }, sec, more) : sec;
+  }
+  // 0178 (Safwat 29 Nov — docs/superpowers/plans/2026-11-29-maker-labels.md): «حالات المتابعة» under the account's statuses — a label the
+  // team puts on a maker (IBVendors.store: labels / addLabel / renameLabel / deleteLabel); one added from the makers' dropdown shows here.
+  // The chat's list steps reach them on the same LACT.maker (key «lb:<id>»): «+ إضافة» = a new label, rename / delete = these popups
+  function makerLabelsSec() {
+    const VS = window.IBVendors && window.IBVendors.store; const MLB = window.IBMakerLabels; const admin = isAdminMe();
+    if (!VS || !VS.labels) return null;
+    const L = VS.labels(); const ready = !VS.labelsReady || VS.labelsReady();
+    const clean = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim();
+    const renameForm = (l, pre) => K.form({ title: 'تغيير اسم «' + l.name + '»', values: { v: pre || l.name },
+      note: U.InlineNote({ children: 'المبتكرين اللي عليهم الحالة دي بيفضلوا عليها بالاسم الجديد.' }),
+      fields: (f, e, set) => [K.field.text('v', 'اسم الحالة', f, e, set, { required: true, maxlength: 30 })],
+      validate: (f) => { const x = clean(f.v); return x.length < 2 ? { v: 'حرفين على الأقل' } : x.length > 30 ? { v: 'لحد 30 حرف' } : /[<>]/.test(x) ? { v: 'من غير < أو >' } : L.some((y) => y.id !== l.id && y.name.toLowerCase() === x.toLowerCase()) ? { v: 'الحالة دي موجودة' } : {}; },
+      submitLabel: 'حفظ', submit: (f) => { VS.renameLabel(l.id, f.v).then((r) => { if (!r.ok) return K.toast(r.message, 'error'); K.toast('اتغيّر الاسم', 'success'); R(); }); } });
+    const delAsk = (l) => K.confirm({ title: 'حذف «' + l.name + '»', text: l.count ? 'الحالة دي على ' + l.count + ' مبتكر — هتتشال منهم ويبقوا «من غير حالة».' : 'مش هتظهر في القايمة تاني.', okType: 'danger', okLabel: 'احذف',
+      onOk: () => VS.deleteLabel(l.id).then((r) => { if (!r.ok) return K.toast(r.message, 'error'); K.toast(r.makers ? 'اتمسحت الحالة واتشالت من ' + r.makers + ' مبتكر' : 'اتمسحت الحالة', 'success'); R(); }) });
+    const addForm = (pre) => { if (!MLB) return 'ماقدرتش أفتحه'; MLB.add(null, () => R(), { name: pre && pre.name }); return ''; };
+    const fixed = LACT.maker;
+    LACT.maker = { items: () => (fixed ? fixed.items() : []).concat(VS.labels().map((l) => ({ v: 'lb:' + l.id, label: l.name, hint: 'حالة متابعة' + (l.count ? ' · على ' + l.count + ' مبتكر' : ''), acts: admin ? ['rename', 'del'] : [] }))),
+      add: (x) => addForm(x), del: (v) => { const l = VS.labels().find((y) => 'lb:' + y.id === v); if (l) delAsk(l); },
+      rename: (v, x) => { const l = VS.labels().find((y) => 'lb:' + y.id === v); if (l) return renameForm(l, x && x.name); return fixed && fixed.rename ? fixed.rename(v, x) : undefined; },
+      revert: (v) => (fixed && fixed.revert ? fixed.revert(v) : undefined) };
+    const rows = L.map((l) => [h('b', { 'data-mlabel-row': l.id }, l.name), U.num(l.count ? l.count + ' مبتكر' : '—'),
+      admin ? K.RowMenu([{ label: 'تغيير الاسم', icon: 'sliders', run: () => renameForm(l) }, { label: 'حذف', icon: 'trash', danger: true, run: () => delAsk(l) }]) : null].filter((c) => c !== null));
+    const add = (admin || (VS.canAddLabel && VS.canAddLabel())) && MLB ? U.Button({ label: 'إضافة', icon: 'plus', size: 'sm', attrs: { 'data-mlabel-add': '' }, onClick: () => addForm() }) : null;
+    return K.Section('حالات المتابعة', !ready ? U.InlineNote({ children: 'حالات المتابعة لسه مش متفعّلة على السيرفر.' }) : L.length ? U.Table({ headers: ['الحالة', 'عليها'].concat(admin ? [''] : []), rows })
+      : U.EmptyState('مفيش حالات متابعة', 'ضيف أول حالة من «إضافة».'), add, { th: false, sub: 'ليبل على المبتكر بس — مالهاش دعوة بحالة المتجر ولا الأوردرات. الحالة اللي بتتضاف من صفحة المبتكرين بتظهر هنا.' });
   }
   // settings-lists-2 decision 1: the products' materials (English · Arabic) — the studio's dropdowns; «+ إضافة» / ⋮ تعديل · حذف
   function materialsSec() {
@@ -3191,6 +3231,7 @@
     if (id === 'order') { askStatuses(); return statusRows ? statusRows.length : null; }
     if (id === 'confirm' || id === 'sub') return S0 && S0.statusList ? S0.statusList(id).length : null;
     if (SAVED_LISTS[id]) return Array.isArray(LL[id]) ? LL[id].length : (L[id] || []).length;
+    if (id === 'maker') { const VS = window.IBVendors && window.IBVendors.store; return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.maker) || []).length + (VS && VS.labels ? VS.labels().length : 0); } // 0178: + the follow-up labels
     if (FIXED_LISTS[id]) return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS[id]) || []).length;
     if (id === 'materials') { const m = S0 && S0.materials ? S0.materials() : null; return (m || (window.IbtekrFlow && window.IbtekrFlow.MATERIALS) || []).length; }
     if (id === 'expenses') return ((S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.expense) || []).length + (LL.expenseKinds || []).length;
@@ -3243,7 +3284,8 @@
     else { const titles = Object.fromEntries(tabs.map((t) => [t.id, t.label])); const items = L[cur] || []; out.push(K.Section(titles[cur], U.Table({ headers: ['الاسم'], rows: items.map((x) => [x]) }), null, { th: false })); }
     const gp = groupOf(cur); const free = FREE_L.includes(cur);
     const crumb = h('div', { class: 'lst-crumb', 'data-list-crumb': cur }, h('span', { class: 'lst-gi' }, Icon(gp[2], 'sm')), h('span', null, gName(gp)), h('span', { class: 'lst-sep', 'aria-hidden': 'true' }, '›'), h('b', null, label(cur)),
-      h('span', { class: 'lst-kind ' + (free ? 'free' : 'fixed'), 'data-list-kind': free ? 'free' : 'fixed' }, free ? 'قايمة بتتعدّل — إضافة وتعديل وحذف' : 'قايمة ثابتة — بيتغيّر الاسم اللي بيظهر بس'));
+      cur === 'maker' ? h('span', { class: 'lst-kind free', 'data-list-kind': 'mixed' }, 'حالة الحساب ثابتة — وحالات المتابعة بتتعدّل') // 0178
+        : h('span', { class: 'lst-kind ' + (free ? 'free' : 'fixed'), 'data-list-kind': free ? 'free' : 'fixed' }, free ? 'قايمة بتتعدّل — إضافة وتعديل وحذف' : 'قايمة ثابتة — بيتغيّر الاسم اللي بيظهر بس'));
     // the open list in view inside the side menu (it scrolls on its own — the departments are long)
     setTimeout(() => { const on = nav.querySelector('.lst-item.on'); if (on && nav.scrollHeight > nav.clientHeight) { const t = on.offsetTop - nav.clientHeight / 2 + on.offsetHeight / 2; nav.scrollTop = Math.max(0, t); } }, 0);
     return [h('div', { class: 'lst-layout', 'data-lists': cur }, nav, h('div', { class: 'lst-main', role: 'tabpanel', 'aria-label': label(cur) }, crumb, ...out))];

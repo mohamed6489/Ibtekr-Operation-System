@@ -4,10 +4,16 @@
 //   POST { action: 'sync' } with X-Sync-Secret (the sync secret of 0008, the cron mkt-ads-sync of 0052) and no Authorization:
 //     every linked platform (Meta / TikTok / Google), each on its own: the account (name, currency, status), its campaigns and ads
 //     and the daily numbers per campaign and per ad of the last 3 days (90 on the first run) → mkt_ad_objects / mkt_ad_stats.
+//     After runs that failed, the next one reads every day since the last success too (healDays — 1 Dec, the gap of 19–21 Nov).
+//     With { since, until } (1 Dec — docs/superpowers/plans/2026-12-01-accounts-sheet.md decision 4; the admin's `sync` takes them
+//     too): the same read over that range (≤ 92 days, not older than Meta keeps) — its numbers only (the account's last-success mark,
+//     the pictures and the suggestions stay the hourly run's), and the answer says the spend by month twice: the campaigns' rows it
+//     wrote and Meta's own total of the account ({ platforms.meta.spend: { campaigns, account } }) + activity_log mkt.ads.sync.
 //   POST { action, … } with a member's Authorization: Bearer <jwt>:
 //     status (marketing.view) → { platforms: { meta | tiktok | google: { configured, fields (a secret as its last four), account,
 //              synced_at, error, … } }, redirect } (+ Meta's old top-level fields).
-//     sync   (the admin) { days?, platform? } → the run now (1–400 days) + activity_log mkt.ads.sync (the platform and counts only).
+//     sync   (the admin) { days? | since + until, platform? } → the run now (1–400 days, or a range) + activity_log mkt.ads.sync (the
+//              platform and counts only).
 //     9.5.6 — the links from the page (the admin): link_set { platform, fields } (into Vault through mkt_secret_set — never a
 //              Supabase secret, never echoed), link_start { platform } → the platform's OAuth url (a state kept ten minutes in
 //              cs_oauth_states), link_callback { code, state } → the code exchanged, the account(s) read (one = linked, several =
@@ -21,7 +27,7 @@
 // META_AD_ACCOUNT_ID remain the fallback. A failed run keeps the last numbers and the last success and says our code (token /
 // permission / rate / timeout / graph_N / tiktok_N / google_N) on the platform's account row; the page says it in words.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { CHUNK_DAYS, FIRST_DAYS, MAX_DAYS, MAX_PAGES, SUGGEST_DAYS, SYNC_DAYS, accountDaily, accountOf, accountRowOf, budgetPlan, buyerRules, nextOf, objectRowOf, path, reportText, rulesPatch, smaller, statRowOf, suggestionKey, TOO_MUCH, suggestionsOf, windowChunks, windowOf } from '../_shared/mkt-ads.js';
+import { CHUNK_DAYS, FIRST_DAYS, MAX_DAYS, MAX_PAGES, SUGGEST_DAYS, accountDaily, accountOf, accountRowOf, budgetPlan, buyerRules, healDays, nextOf, objectRowOf, path, rangeOf, reportText, rulesPatch, smaller, spendByMonth, statRowOf, suggestionKey, TOO_MUCH, suggestionsOf, windowChunks, windowOf } from '../_shared/mkt-ads.js';
 import { LINK_FIELDS, PLATFORMS, linkAccount, linkPublic, linkReady, oauthReady, parseLink, platformOf } from '../_shared/mkt-ads-link.js';
 import { ttAccountRowOf, ttAdvertisersOf, ttAnswer, ttBody, ttList, ttObjectRowOf, ttPages, ttPath, ttStatRowOf, ttTokenOf } from '../_shared/mkt-ads-tiktok.js';
 import { gAccountRowOf, gBody, gCode, gCustomersOf, gNextPage, gObjectRowOf, gPath, gResults, gStatRowOf, gText, gTokenOf, gVersion, gaql, G_MAX_PAGES } from '../_shared/mkt-ads-google.js';
@@ -270,11 +276,20 @@ const FETCH: Record<string, (deps: Deps, link: Link, w: { since: string; until: 
 const accountRowFor = (platform: string, id: string, acct: Json | null, at: string, error: string | null, prev: Json | null) =>
   platform === 'tiktok' ? ttAccountRowOf(id, acct, at, error, prev) : platform === 'google' ? gAccountRowOf(id, acct, at, error, prev) : accountRowOf(id, acct, at, error, prev);
 // one platform's run → its counts, or { error, text } (the failure on its account row, the last success kept)
-async function runPlatform(deps: Deps, platform: string, link: Link, daysArg: number | null): Promise<Json> {
+type Range = { since: string; until: string; days: number };
+// Meta's own daily total of the account over a range, a month at a time (path.accountSpend — the archived and deleted campaigns too)
+async function accountSpend(deps: Deps, link: Link, w: { since: string; until: string }): Promise<Json[]> {
+  const out: Json[] = [];
+  for (const ch of windowChunks(w.since, w.until, 31)) out.push(...await list(deps, path.accountSpend(link.account_id, ch.since, ch.until), link.access_token));
+  return out;
+}
+async function runPlatform(deps: Deps, platform: string, link: Link, daysArg: number | null, range: Range | null = null): Promise<Json> {
   const id = String(linkAccount(platform, link)); const at = deps.now(); const nowMs = Date.parse(at); const prev = await accountRow(deps, platform, id);
   let days = daysArg;
-  if (!days) { const { data } = await deps.db.from('mkt_ad_stats').select('day').eq('platform', platform).limit(1); days = Array.isArray(data) && data.length ? SYNC_DAYS : FIRST_DAYS; }
-  const w = windowOf(nowMs, days);
+  // the hourly run: the last three days — and, after runs that failed, every day since the last success too (healDays; the live gap of
+  // 19–21 Nov: five days of failed runs, then a run that read its last three days only)
+  if (!days && !range) { const { data } = await deps.db.from('mkt_ad_stats').select('day').eq('platform', platform).limit(1); days = Array.isArray(data) && data.length ? healDays(isObj(prev) && isObj(prev.meta) ? prev.meta.synced_at : null, nowMs) : FIRST_DAYS; }
+  const w = range ?? windowOf(nowMs, days);
   try {
     const f = await FETCH[platform](deps, link, w);
     // one row a key (a page or a chunk answering a row twice would make the upsert refuse the whole batch — 21000)
@@ -283,6 +298,14 @@ async function runPlatform(deps: Deps, platform: string, link: Link, daysArg: nu
     const stats = unique(f.stats, (r) => r.platform + '|' + r.level + '|' + r.object_id + '|' + r.day);
     await upsertAll(deps, 'mkt_ad_objects', objects, 'platform,kind,id');
     await upsertAll(deps, 'mkt_ad_stats', stats, 'platform,level,object_id,day');
+    // an asked range (an old gap, the months before the first run) brings its numbers only: the account's last-success mark, the pictures
+    // and the suggestions are the hourly run's. Its answer says the spend by month twice — the campaigns' rows it wrote, and Meta's own
+    // total of the account (a campaign archived or deleted since is in the second only) — so the two can be compared
+    if (range) {
+      const spend: Json = { campaigns: spendByMonth(stats.filter((x) => x.level === 'campaign')), account: null };
+      if (platform === 'meta') { try { spend.account = spendByMonth(await accountSpend(deps, link, w)); } catch (e) { if (!(e instanceof GraphError)) throw e; } }
+      return { platform, days: w.days, since: w.since, until: w.until, campaigns: objects.filter((o) => o.kind === 'campaign').length, ads: objects.filter((o) => o.kind === 'ad').length, stats: stats.length, suggestions: 0, pinned: 0, spend };
+    }
     let pinned = 0; try { pinned = await pinAds(deps, platform, objects); } catch (e) { console.error('mkt-ads pin ' + platform + ': ' + quiet(e)); }
     await upsertAll(deps, 'mkt_ad_objects', [{ ...accountRowFor(platform, id, f.acct, at, null, prev), updated_at: at }], 'platform,kind,id'); // last: the success mark
     let suggestions = 0;
@@ -291,6 +314,7 @@ async function runPlatform(deps: Deps, platform: string, link: Link, daysArg: nu
   } catch (e) {
     if (!(e instanceof GraphError)) throw e;
     const code = ourCode(e.code);
+    if (range) return { platform, error: code, text: e.text }; // an old range that failed says so; the account's row stays the hourly run's
     const row: Json = accountRowFor(platform, id, null, at, code, prev); row.meta = { ...row.meta, error_text: e.text };
     await upsertAll(deps, 'mkt_ad_objects', [{ ...row, updated_at: at }], 'platform,kind,id');
     return { platform, error: code, text: e.text };
@@ -298,13 +322,13 @@ async function runPlatform(deps: Deps, platform: string, link: Link, daysArg: nu
 }
 // every linked platform (or the one asked): the counts summed at the top, each platform's own under `platforms`; no platform
 // linked → 503; the one asked (or the only one) failing → 502 with its code
-async function run(deps: Deps, daysArg: number | null, only: string | null): Promise<Response> {
+async function run(deps: Deps, daysArg: number | null, only: string | null, range: Range | null = null): Promise<Response> {
   const out: Json = {}; const ran: Json[] = [];
   for (const p of PLATFORMS) {
     if (only && only !== p) continue;
     const link = await linkOf(deps, p);
     if (!linkReady(p, link)) { out[p] = { skipped: 'not_configured' }; continue; }
-    const r = await runPlatform(deps, p, link, daysArg); out[p] = r; ran.push(r);
+    const r = await runPlatform(deps, p, link, daysArg, range); out[p] = r; ran.push(r);
   }
   if (!ran.length) return json(503, { error: 'not_configured', configured: false });
   const failed = ran.filter((r) => r.error); const ok = ran.filter((r) => !r.error);
@@ -620,9 +644,17 @@ async function syncByHand(deps: Deps, who: Who, args: Json): Promise<Response> {
   if (d != null && !(Number.isInteger(d) && d >= 1 && d <= MAX_DAYS)) return json(400, { error: 'bad_request', field: 'days' });
   const only = args.platform == null ? null : platformOf(args.platform);
   if (args.platform != null && !only) return json(400, { error: 'bad_request', field: 'platform' });
-  const res = await run(deps, d, only);
+  // { since, until } instead of the last `days`: an old range (rangeOf — up to RANGE_DAYS days a call)
+  let range: Range | null = null;
+  if (args.since != null || args.until != null) {
+    if (d != null) return json(400, { error: 'bad_request', field: 'days' });
+    const r = rangeOf(args.since, args.until, Date.parse(deps.now()));
+    if ('error' in r) return json(400, { error: 'bad_request', field: r.error });
+    range = r as Range;
+  }
+  const res = await run(deps, d, only, range);
   const b = await res.clone().json().catch(() => ({}));
-  const value = res.ok ? [b.days, b.campaigns, b.ads, b.stats].join(' · ') : String(b.error ?? res.status);
+  const value = res.ok ? [range ? range.since + '→' + range.until : b.days, b.campaigns, b.ads, b.stats].join(' · ') : String(b.error ?? res.status);
   await log(deps, who.uid, 'mkt.ads.sync', only ?? 'all', value);
   return res;
 }
@@ -736,7 +768,19 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   const syncSecret = req.headers.get('x-sync-secret');
   if (syncSecret && !req.headers.get('authorization')) {
     if (!CRON_ACTIONS.includes(action) || !(await syncAllowed(deps, syncSecret))) return json(401, { error: 'unauthorized' });
-    try { if (action === 'report') return await report(deps); const res = await run(deps, null, null); await pixelDaily(deps); return res; } catch (e) { console.error('mkt-ads ' + action + ': ' + quiet(e)); return json(500, { error: 'failed' }); }
+    try {
+      if (action === 'report') return await report(deps);
+      // an asked range { since, until } (the days no run read, the months before the first one): the same read-only run over those days
+      if (args.since != null || args.until != null) {
+        const r = rangeOf(args.since, args.until, Date.parse(deps.now()));
+        if ('error' in r) return json(400, { error: 'bad_request', field: r.error });
+        const res = await run(deps, null, null, r as Range);
+        const b = await res.clone().json().catch(() => ({}));
+        await log(deps, null, 'mkt.ads.sync', 'range', res.ok ? [r.since + '→' + r.until, b.campaigns, b.ads, b.stats].join(' · ') : String(b.error ?? res.status));
+        return res;
+      }
+      const res = await run(deps, null, null); await pixelDaily(deps); return res;
+    } catch (e) { console.error('mkt-ads ' + action + ': ' + quiet(e)); return json(500, { error: 'failed' }); }
   }
   const who = await whoIs(req, deps);
   if (!who) return json(401, { error: 'unauthorized' });

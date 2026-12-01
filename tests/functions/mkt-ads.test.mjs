@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import {
   accountOf, path, nextOf, smaller, TOO_MUCH, windowOf, windowChunks, CHUNK_DAYS, purchasesOf, statRowOf, objectRowOf, accountRowOf, SYNC_DAYS, MAX_DAYS, PURCHASE_TYPES,
+  healDays, rangeOf, spendByMonth, RANGE_DAYS,
 } from '../../supabase/functions/_shared/mkt-ads.js';
 // mkt-ads's pure part (phase 9.5.3, decisions 43 / 48): the Marketing API's answers → mkt_ad_objects / mkt_ad_stats rows, read-only.
 
@@ -24,6 +25,41 @@ test('windowChunks: a window a week at a time, the oldest first, the last piece 
   assert.deepEqual(windowChunks('2026-10-05', '2026-10-05'), [{ since: '2026-10-05', until: '2026-10-05' }]);
   assert.equal(windowChunks('2026-07-28', '2026-10-25', CHUNK_DAYS).length, 13);
   assert.match(path.insights('1', 'ad', '2026-10-01', '2026-10-07'), /limit=100/);
+});
+
+// 1 Dec (docs/superpowers/plans/2026-12-01-accounts-sheet.md decision 4): the live numbers missed 20 and 21 Nov — the runs failed five
+// days and the next one read its last three only
+test('healDays: three days after a fresh success; every whole day since the last success on top; 400 at most; no mark = three', () => {
+  const now = Date.parse('2026-11-24T21:23:00Z');
+  assert.equal(healDays('2026-11-24T20:23:00Z', now), SYNC_DAYS);
+  assert.equal(healDays('2026-11-19T17:23:00Z', now), SYNC_DAYS + 5); // the live case: the 17th … the 24th, the 19th read again
+  assert.equal(windowOf(now, healDays('2026-11-19T17:23:00Z', now)).since, '2026-11-17');
+  assert.equal(healDays('2026-11-23T21:24:00Z', now), SYNC_DAYS); // not a whole day yet
+  assert.equal(healDays('2020-01-01T00:00:00Z', now), MAX_DAYS);
+  for (const v of [null, undefined, '', 'soon', 5, '2026-12-01T00:00:00Z']) assert.equal(healDays(v, now), SYNC_DAYS);
+});
+
+test('rangeOf: two real days in order, Cairo\'s today at the latest, 92 days at most, not older than Meta keeps', () => {
+  const now = Date.parse('2026-12-01T22:30:00Z'); // 00:30 on 2 Dec in Cairo
+  assert.deepEqual(rangeOf('2025-09-01', '2025-11-30', now), { since: '2025-09-01', until: '2025-11-30', days: 91 });
+  assert.deepEqual(rangeOf('2026-12-02', '2026-12-02', now), { since: '2026-12-02', until: '2026-12-02', days: 1 });
+  assert.equal(rangeOf('2026-09-01', '2026-12-01', now).days, RANGE_DAYS);
+  assert.deepEqual(rangeOf('2026-08-31', '2026-12-01', now), { error: 'range' });
+  assert.deepEqual(rangeOf('2026-12-01', '2026-12-03', now), { error: 'until' }); // tomorrow
+  assert.deepEqual(rangeOf('2026-11-10', '2026-11-01', now), { error: 'until' });
+  for (const v of [null, '', '2026-13-01', '2026-02-30', '1/9/2025', 20260901, { since: 1 }]) assert.deepEqual(rangeOf(v, '2026-11-01', now), { error: 'since' });
+  assert.deepEqual(rangeOf('2026-11-01', '2026-11-31', now), { error: 'until' });
+  assert.deepEqual(rangeOf('2023-10-31', '2023-11-30', now), { error: 'since' }); // 37 months back = 1 Nov 2023
+  assert.equal(rangeOf('2023-11-01', '2023-11-30', now).days, 30);
+});
+
+test('the account\'s own spend: no level (the archived and deleted campaigns too), the spend and the day only; by month', () => {
+  const u = path.accountSpend('11', '2025-09-01', '2025-09-30');
+  assert.match(u, /\/act_11\/insights\?time_increment=1&time_range=%7B%22since%22%3A%222025-09-01%22%2C%22until%22%3A%222025-09-30%22%7D&fields=spend%2Cdate_start&limit=100$/);
+  assert.ok(!/level=/.test(u));
+  assert.deepEqual(spendByMonth([{ spend: '1000.25', date_start: '2025-09-03' }, { spend: '0.1', date_start: '2025-09-30' }, { spend: '0.2', date_start: '2025-10-01' },
+    { day: '2025-10-02', spend: 70 }, { spend: 'x', date_start: '2025-10-03' }, { spend: '5', date_start: 'soon' }, null, 'row']), { '2025-09': 1000.35, '2025-10': 70.2 });
+  assert.deepEqual(spendByMonth(null), {});
 });
 
 test('windowOf: the last n days ending today in Cairo; 3 by default, 400 at most', () => {

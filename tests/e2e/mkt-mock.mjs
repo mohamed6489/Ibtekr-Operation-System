@@ -25,6 +25,8 @@ export const mktToday = () => cairo().day;
 export const mktAddDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const MKT_ID = (n) => 'f0000000-0000-4000-8000-' + String(n).padStart(12, '0'); // the n-th campaign (seeded 1–9, inserted from 101)
 export const MKT_TPL = (n) => 'f1000000-0000-4000-8000-' + String(n).padStart(12, '0');
+/** opts.mktVideoToolsHeld: the video tools list's held answers go out now (and the next ones at once). */
+export const mktToolsGo = (H) => { H.toolsHeld = false; H.toolsWait.splice(0).forEach((go) => go()); };
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const COLS = {
   mkt_campaigns: ['id', 'name', 'goal', 'step', 'state', 'scheduled_at', 'created_by', 'created_at', 'updated_by', 'updated_at', 'archived_at', 'archived_by'],
@@ -124,8 +126,9 @@ export function mktState(opts = {}) {
     videoJobs: (opts.mktVideoJobs || []).map((x, i) => ({ id: i + 1, scene: null, creation_ref: null, status: 'queued', url: null, path: null, bytes: null, duration: null, error: null, data: {}, created_by: null, created_at: now, updated_at: now, done_at: null, polls: 0, ...x })),
     bridge: opts.mktBridge !== false, videoDelay: opts.mktVideoDelay == null ? 1 : Number(opts.mktVideoDelay), videoFail: opts.mktVideoFail || null,
     // the video tools (phase A): opts.mktVideoTools = { linked: [accounts], caps: { tool: { cap, used } }, legacy } (default: Magnific
-    // linked with the bridge, no caps), hfCredit = Higgsfield's own quote for a clip (credits)
-    videoTools: opts.mktVideoTools || null, hfCredit: opts.mktHfCredit == null ? 9 : Number(opts.mktHfCredit),
+    // linked with the bridge, no caps), hfCredit = Higgsfield's own quote for a clip (credits); opts.mktVideoToolsHeld = the list's
+    // answer waits until the test lets it go (mktToolsGo) — the answer landing at a moment the test chooses
+    videoTools: opts.mktVideoTools || null, hfCredit: opts.mktHfCredit == null ? 9 : Number(opts.mktHfCredit), toolsHeld: !!opts.mktVideoToolsHeld, toolsWait: [],
     adsFail: null,
     // 0084: the assistants' chats and turns as the database holds them (opts.mktAgentChats / mktAgentMsgs), the settings of
     // settings.marketing.agents (opts.mktAgents), and the knobs agentFail / agentAnswer(req) / agentImgFail
@@ -1054,7 +1057,8 @@ function mktVideo(c, b, campaign) {
   // the video tools (phase A) as ai-images answers them: the linked accounts and their tools, each credits tool's month on its cap
   const T = H.videoTools || {}; const linked = () => (Array.isArray(T.linked) ? T.linked : H.bridge ? ['magnific'] : []);
   const caps = () => { H.vcaps = H.vcaps || { higgsfield: { cap: null, used: 0 }, magnific: { cap: null, used: 0 }, ...JSON.parse(JSON.stringify(T.caps || {})) }; return H.vcaps; };
-  if (action === 'tools') return json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: T.legacy || 'magnific' });
+  if (action === 'tools') { const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: T.legacy || 'magnific' });
+    return H.toolsHeld ? new Promise((ok) => H.toolsWait.push(() => ok(ans()))) : ans(); } // held: answered by mktToolsGo
   const p = parseVideo(action, b); if ('error' in p) return json(400, p);
   const camp = campaign(p.req.campaignId); if (!camp) return json(404, { error: 'not_found' });
   const piece = (camp.state.pieces || []).find((x) => x && x.id === p.req.piece && x.kind === 'فيديو'); if (!piece) return json(400, { error: 'bad_request', field: 'piece' });

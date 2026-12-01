@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
-import { MKT_ID } from './mkt-mock.mjs';
+import { MKT_ID, mktToolsGo } from './mkt-mock.mjs';
 
 // «التسويق» 9.5.5 (docs/superpowers/plans/2026-11-06-phase-9-5-marketing.md, decisions 57–66): a video piece in a campaign — the
 // details (ratio, model, length), the scenes by Claude and a key frame a scene (images from the wallet), the review (the clips, the
@@ -351,4 +351,40 @@ test('video tools decision 12: «سقف كريدت الفيديو الشهري»
   await page.locator('[data-vcap] #vcap-magnific').fill('');
   await page.locator('[data-vcap] [data-vcap-save]').click();
   await expect.poll(() => ai().video_credits).toEqual({ higgsfield: 500 });
+});
+
+// CI 1 Dec (PR #93, one run of two): the video tools list answers whenever the server does, and its redraw came at once — between a
+// button's press and its release it took the pressed button away and the click was lost («متابعة للبناء» stayed on «تفاصيل الكامبين»),
+// between a counter's typed digits and their Enter it took the box. The list is read as the wizard opens now, and its redraw waits for
+// the member's hands: no box being typed in, no press going on, no list or popup open — then it is drawn by itself.
+const toolsLanded = (page) => page.waitForResponse((r) => /\/functions\/v1\/ai-images/.test(r.url()) && /video_tools/.test(r.request().postData() || ''));
+test('video tools: the list landing under the member\'s hands waits — the box being typed in stays, the list is drawn once they leave it', async ({ page }) => {
+  await start(page, { mktVideoToolsHeld: true });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await expect.poll(() => mock.mkt.toolsWait.length).toBe(1); // read as the wizard opens
+  await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click();
+  await expect(pg(page).locator('#cw-md-video')).toBeVisible(); // before the list: Magnific's models
+  const idea = pg(page).locator('#cw-idea'); await idea.fill('ريل لمخدة بوهيمي'); await idea.evaluate((el) => { el.dataset.held = '1'; });
+  const landed = toolsLanded(page); mktToolsGo(mock.mkt); await landed; await page.waitForTimeout(400);
+  await expect(pg(page).locator('#cw-idea[data-held]')).toHaveCount(1); // the same box: no redraw under the typing
+  await expect(pg(page).locator('[data-cw-vt1]')).toHaveCount(0);
+  await idea.evaluate((el) => el.blur()); // leaving the box takes nothing of its own (the idea is kept as typed): the list comes by itself
+  await expect(pg(page).locator('[data-cw-vt1]')).toHaveAttribute('data-cw-vt1', 'magnific');
+  await expect(pg(page).locator('#cw-idea')).toHaveValue('ريل لمخدة بوهيمي');
+});
+test('video tools: the list landing while «متابعة للبناء» is pressed keeps the button and its click', async ({ page }) => {
+  await start(page, { mktVideoToolsHeld: true });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await expect.poll(() => mock.mkt.toolsWait.length).toBe(1);
+  await pg(page).locator('#cw-n-post').fill('1'); await pg(page).locator('#cw-n-post').press('Enter');
+  await pg(page).locator('#cw-idea').fill('بوست لمخدة بوهيمي');
+  const next = pg(page).locator('.cp-next'); await next.evaluate((el) => { el.dataset.held = '1'; });
+  const b = await next.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+  const landed = toolsLanded(page); mktToolsGo(mock.mkt); await landed; await page.waitForTimeout(400); // the answer lands under the press
+  await expect(pg(page).locator('.cp-next[data-held]')).toHaveCount(1); // the same button
+  await page.mouse.up();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await expect.poll(() => mock.mkt.campaigns.length).toBe(1);
 });

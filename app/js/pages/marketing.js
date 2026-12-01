@@ -321,6 +321,7 @@
 
   // ---------- the campaign (v5 v3, owner 1 Nov 20:21): تفاصيل الكامبين → البناء → المراجعة → النشر ----------
   function campaign() {
+    if (!VTS.r) vtLoad(); // the campaign's video tools, read as the wizard opens (video tools phase A)
     const body = ({ 1: w1, 2: w2, 3: w3, 4: c5 })[st.step]();
     const ph = K.PageHead('كامبين جديدة', null, [Wallet(), GenAll(), Button({ type: 'text', label: 'اخرج', onClick: () => go('marketing-create') }),
       Button({ label: 'احفظ كمسودة', attrs: { 'data-mk-draft': '' }, disabled: !can().create, onClick: async () => { if (!(await ensureCampaign())) return; persist(0); await MK().flush(camp.id); K.toast('اتحفظت كمسودة', 'success'); go('marketing-create'); } })]);
@@ -464,14 +465,29 @@
   // its price a second (decisions 7 and 9), the sound (decision 8); before any clip the cost and «ولّد» (decision 5), what the tool does
   // not do asked when it comes (decision 4), a failure said with «جرّب تاني» / «أداة تانية» and no new spend without the member (decision 10)
   const VTL = () => window.IBVideoTools;
-  const VTS = { r: null, at: 0, busy: false };
+  const VTS = { r: null, at: 0, busy: false, failAt: 0 };
   async function vtLoad(force) {
     if (!VTL() || !MK() || !MK().videoTools || !can().create || VTS.busy) return VTS.r;
     if (VTS.r && !force && Date.now() - VTS.at < 60000) return VTS.r;
+    if (!VTS.r && !force && Date.now() - VTS.failAt < 30000) return null; // a failed read is not asked again on every drawing
     VTS.busy = true; let got = false;
-    try { const r = await MK().videoTools(); if (r.ok) { VTS.r = r; VTS.at = Date.now(); got = true; } } finally { VTS.busy = false; }
-    if (got && window.IBPages.current === 'marketing' && st.view === 'campaign') R();
+    try { const r = await MK().videoTools(); if (r.ok) { VTS.r = r; VTS.at = Date.now(); got = true; } else VTS.failAt = Date.now(); } finally { VTS.busy = false; }
+    if (got) vtRedraw();
     return VTS.r;
+  }
+  // the list comes on its own, whenever the server answers: it redraws the wizard only between the member's actions — never under
+  // their hands (CI 1 Dec, PR #93: a redraw between a counter's typed digits and their Enter, or between a button's press and its
+  // release, lost them): no box being typed in and no list or popup open (IBLive.held — the live sync's own rule), no press going on
+  let vtWait = null; let pressAt = 0;
+  document.addEventListener('pointerdown', () => { pressAt = Date.now(); }, true);
+  ['pointerup', 'pointercancel'].forEach((e) => document.addEventListener(e, () => { pressAt = 0; }, true));
+  const typingHere = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#pg-marketing') && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))); };
+  const handsOn = () => (pressAt && Date.now() - pressAt < 5000) || (window.IBLive && window.IBLive.held ? window.IBLive.held() : typingHere());
+  function vtRedraw() {
+    if (vtWait) clearTimeout(vtWait); vtWait = null;
+    if (!(window.IBPages.current === 'marketing' && st.view === 'campaign')) return;
+    if (handsOn()) { vtWait = setTimeout(vtRedraw, 300); return; }
+    R();
   }
   const vmedia = () => camp.w.media.video;
   // the campaign's tool: its own while linked, else what the server would use (an old campaign's settings provider) when linked, else

@@ -514,10 +514,10 @@
   // Safwat 28 Nov («المحاسب الذكي لما اسئلو تقفيل حساب مبتكر يعمل زي بقيت التاسكات احدد المبتكر و يفتحلو بوب اب تقفيل حساب … و لو مقدم طلب
   // سحب يوريني و اقدر افتحوا واوفق عليه»): «قفّل حساب ‹مبتكر›» / «حاسب المبتكر» = the closing, «وافق على طلب سحب ‹مبتكر›» = the approval —
   // the maker's account flow on that choice (picked only when it is one of the member's options) and the name said picked when it is one
-  const SETTLE = /\s(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|حاسبلي|تسويه|سوي|settle)\s/; const APPROVE = /\s(وافق|اوافق|موافقه|وافقلي|approve)\s/;
-  const ACC_W = /\s(ل|لل|ال)?(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|حاسبلي|تسويه|سوي|settle|وافق|اوافق|موافقه|وافقلي|approve|حساب|حسابه|طلب|سحب|السحب|مبتكر|المبتكر|maker|vendor|withdraw|withdrawal|account)\s/;
+  const SETTLE = /\s(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|احساب|حاسبلي|تسويه|سوي|settle)\s/; const APPROVE = /\s(وافق|اوافق|موافقه|وافقلي|approve)\s/;
+  const ACC_W = /\s(ل|لل|ال)?(تقفيل|قفل|اقفل|قفلي|اقفلي|حاسب|احاسب|احساب|حاسبلي|تسويه|سوي|settle|وافق|اوافق|موافقه|وافقلي|approve|حساب|حسابه|طلب|سحب|السحب|مبتكر|المبتكر|maker|vendor|withdraw|withdrawal|account)\s/;
   function makerAccount(raw, t, p) {
-    const ap = APPROVE.test(p) && /\s(ال)?سحب\s/.test(p); const st = !ap && SETTLE.test(p) && (/\s(ال)?حساب(ه)?\s/.test(p) || words(t).some((w) => N.maker.test(pad(w)) || N.maker.test(pad(w.replace(/^لل?/, '')))));
+    const ap = APPROVE.test(p) && /\s(ال)?سحب\s/.test(p); const st = !ap && SETTLE.test(p) && (/\s((ال)?حساب(ه)?|احساب)\s/.test(p) || words(t).some((w) => N.maker.test(pad(w)) || N.maker.test(pad(w.replace(/^لل?/, '')))));
     if (!ap && !st) return null; if (['order', 'expense', 'post', 'product'].some((k) => N[k].test(p)) || /(^|\s)\d/.test(t)) return null;
     if (/\s(ال)?(شهر|اسبوع|سنه|يوم|نهارده|خزنه|بنك|month|week|year|day)\s/.test(p)) return null; // a period's or the company's account, not a maker's
     const q = rest(t, (w) => ACC_W.test(pad(w))); if (q.length > 4) return null; const name = asSaid(raw, t, q).slice(0, 80);
@@ -925,7 +925,7 @@
     const pickMaker = () => {
       const named = s && s.kind === 'maker' && st.want ? st.want[s.key] : undefined; if (named == null) return false;
       const names = (L.makers ? L.makers() : []) || []; if (!names.length) return false;
-      delete st.want[s.key]; const n0 = norm(named); const near = names.filter((n) => norm(n).includes(n0)); const hit = names.find((n) => norm(n) === n0) || (near.length === 1 ? near[0] : null);
+      delete st.want[s.key]; const hit = makerHit(named, names);
       if (!hit) return false; answer(st, s.key, hit); s = current(st); return true;
     };
     // a step with one option only (`auto` — the one action a platform has in «فصل»): picked by itself, its line with no «غيّر» (the step
@@ -956,6 +956,16 @@
   // which would take it from the chat's own box while the member types there
   const focusSoon = (id) => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.focus(); }); };
   const focusOnce = (st, key, id) => { if (st.fk === key) return; st.fk = key; focusSoon(id); };
+  // a maker said in the ask, among the member's makers: the same name, else the one name that holds it, else the one that sounds like
+  // it — the system engine's own reading (IBBrain.skel: «انتيكاما» = «Antekama», Safwat 30 Nov «عايز احساب انتيكاما»); none or two = null
+  // (the step asks, with the list to pick from)
+  function makerHit(named, names) {
+    const n0 = norm(named); if (!n0 || !Array.isArray(names)) return null;
+    const exact = names.find((n) => norm(n) === n0); if (exact) return exact;
+    const near = names.filter((n) => norm(n).includes(n0)); if (near.length === 1) return near[0];
+    const sk = root && root.IBBrain && root.IBBrain.skel; const said = sk ? sk(named) : '';
+    if (said.length < 3) return null; const like = names.filter((n) => sk(n) === said); return like.length === 1 ? like[0] : null;
+  }
   const worm = () => (root.IBLoader && root.IBLoader.mark ? root.IBLoader.mark(16) : null); // the system's loading look (the logo's worm)
   function ask(st, s, L, redraw, h, U) {
     const Q = h('p', { class: 'sc-q' }, s.q);
@@ -1078,5 +1088,5 @@
       U.Button({ size: 'sm', type: opened ? 'default' : 'primary', icon: 'external', label: opened ? 'افتحه تاني' : def.btn, attrs: { 'data-cf-open': st.id }, onClick: press }));
   }
 
-  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, LIST_GROUPS, LIST_ADDS, LIST_DELS, SET_SAID: SET_SAID.map(([a, b]) => [a, b]), norm, detect, create, current, answer, skip, back, shown, openSpec, card });
+  return Object.freeze({ FLOWS, ORDER_ST, PRIORITIES, GOALS, REQ_TYPES, PLATFORMS, INTEG_TABS, LIST_GROUPS, LIST_ADDS, LIST_DELS, SET_SAID: SET_SAID.map(([a, b]) => [a, b]), norm, detect, create, current, answer, skip, back, shown, openSpec, card, makerHit });
 });

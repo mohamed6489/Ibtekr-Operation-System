@@ -41,7 +41,7 @@ async function start(page, extra = {}) {
     mktAiAccess: { buyer: OPS_E, designer: OPS_E, dev: OPS_E, stock: OPS_E, accountant: { accounts: ['employee'] } }, ...extra });
   // the owner 22 Nov: an assistant's chat answers from the system first, and what it does not take waits for the member's «أيوه» on an outside
   // company — these specs are about the outside model's answers, so Claude is linked and the card is answered as soon as it shows
-  mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); await page.addLocatorHandler(page.locator('[data-mk-consent] [data-mk-brain="claude"]'), async (b) => { await b.click(); });
+  mock.st.vault.anthropic = JSON.stringify({ key: 'sk-ant-' + 'a'.repeat(40) }); // Claude linked: used at once when the system cannot answer (system-brain decision 16 — no card)
 }
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 async function signIn(page, email) {
@@ -959,7 +959,7 @@ test('handoff — the media buyer asked for a video sends the member to the desi
   await expect(P.locator('.mk-msg.user').last()).toHaveText('اعملي فيديو ريل 15 ثانية لفازة المكرمية الجديدة');
   await expect(P.locator('#mk-ask')).toHaveValue('');
   // the consent card may show a moment after the send: looked at on every try, so the handler above answers it
-  await expect(async () => { await expect(pg(page).locator('[data-mk-consent]')).toHaveCount(0, { timeout: 300 }); expect(mock.mkt.calls.filter((c) => c.action === 'agent').pop().agent).toBe('designer'); }).toPass({ timeout: 10000 });
+  await expect.poll(() => (mock.mkt.calls.filter((c) => c.action === 'agent').pop() || {}).agent, { timeout: 10000 }).toBe('designer');
   // an assistant outside the team: no button
   await pg(page).getByRole('tab', { name: /الميديا باير/ }).click();
   await expect(pg(page).locator('#mk-ask')).toHaveAttribute('placeholder', /الميديا باير/);
@@ -979,7 +979,7 @@ test('0120 — «التشغيل الذكي» (was «المخزن الذكي»): 
   await expect(P.locator('#mk-ask')).toHaveAttribute('placeholder', /للتشغيل الذكي/);
   await P.locator('#mk-ask').fill('إيه أقدم قطعة في المخزن؟'); await P.locator('#mk-ask').press('Enter');
   // the consent card may show a moment after the send: looked at on every try, so the handler above answers it
-  await expect(async () => { await expect(pg(page).locator('[data-mk-consent]')).toHaveCount(0, { timeout: 300 }); expect(mock.mkt.calls.filter((c) => c.action === 'agent').map((c) => c.agent)).toEqual(['stock']); }).toPass({ timeout: 10000 });
+  await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'agent').map((c) => c.agent), { timeout: 10000 }).toEqual(['stock']);
   await expect(box.locator('.mk-chat')).toContainText('سؤالك: إيه أقدم قطعة في المخزن؟');
   await expect(box.locator('[data-mk-chat-item]')).toHaveCount(1);
 });
@@ -1063,7 +1063,7 @@ test('the owner 17 Nov — the chat bar like Claude\'s: «+» files (an image re
   release();
   await expect(P.locator('[data-mk-queue]')).toHaveCount(0);
   // the consent card may show a moment after the send: looked at on every try, so the handler above answers it
-  await expect(async () => { await expect(pg(page).locator('[data-mk-consent]')).toHaveCount(0, { timeout: 300 }); expect(mock.mkt.calls.filter((x) => x.fn === 'ai-content' && x.action === 'agent').length).toBe(2); }).toPass({ timeout: 10000 });
+  await expect.poll(() => mock.mkt.calls.filter((x) => x.fn === 'ai-content' && x.action === 'agent').length, { timeout: 10000 }).toBe(2);
   const calls = mock.mkt.calls.filter((x) => x.fn === 'ai-content' && x.action === 'agent');
   expect(calls.map((x) => [x.question, x.files])).toEqual([['بص على البوست ده', ['image:post.png']], ['وكمان قولّي أحسن وقت للنشر', []]]);
   await expect(P.locator('.mk-msg.user').first()).toContainText('📎 post.png');

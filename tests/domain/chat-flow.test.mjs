@@ -169,6 +169,7 @@ test('a maker\'s data: the parts the member may, the maker said picked once the 
 test('detect: «قفّل حساب ‹مبتكر›» / «حاسب المبتكر» = the closing, «وافق على طلب سحب» = the approval — not a period\'s account', () => {
   assert.deepEqual(d('تقفيل حساب مبتكر'), { id: 'makerMove', pre: { want: { direction: 'settle' } } });
   assert.deepEqual(d('قفل حساب Art Craft'), { id: 'makerMove', pre: { want: { direction: 'settle', vendor: 'Art Craft' } } });
+  assert.deepEqual(d('عايز احساب انتيكاما'), { id: 'makerMove', pre: { want: { direction: 'settle', vendor: 'انتيكاما' } } }); // Safwat 30 Nov: «احساب» as typed
   assert.deepEqual(d('وافق على طلب سحب Art Craft'), { id: 'makerMove', pre: { want: { direction: 'approve', vendor: 'Art Craft' } } });
   assert.deepEqual(d('موافقة على طلب السحب'), { id: 'makerMove', pre: { want: { direction: 'approve' } } });
   assert.equal(d('عايز اقفل حساب الشهر'), null); assert.equal(d('رصيد المبتكر كام'), null);
@@ -178,6 +179,21 @@ test('detect: «قفّل حساب ‹مبتكر›» / «حاسب المبتكر
   assert.deepEqual(opts({ accMay: (k) => k === 'approve' || k === 'settle' }), ['approve', 'settle']); // each by its own right
   F.answer(st, 'direction', 'settle'); F.answer(st, 'vendor', 'Art Craft');
   assert.equal(F.current(st), null); assert.deepEqual(F.openSpec(st), { form: 'vendor_settle', values: { vendor: 'Art Craft', mode: 'settle' } });
+});
+
+// Safwat 30 Nov («عايز احساب انتيكاما»): the maker said is picked by its sound — the system engine's own reading (IBBrain.skel) — when
+// one maker sounds like it; two alike, or none, = the step asks with the list; without the engine (not loaded) as before
+test('makerHit: the same name, the one that holds it, else the one that sounds like it (IBBrain.skel) — two alike or none = null', () => {
+  const names = ['Antekama', 'Art Craft', 'خشب وبس'];
+  assert.equal(F.makerHit('art craft', names), 'Art Craft'); assert.equal(F.makerHit('وبس', names), 'خشب وبس');
+  assert.equal(F.makerHit('انتيكاما', names), null, 'without the engine: no sound');
+  const B = loadUmd(new URL('../../app/js/pages/system-brain.js', import.meta.url))(loadUmd(new URL('../../app/js/blocks/27-commands-domain.js', import.meta.url)));
+  globalThis.IBBrain = B;
+  try {
+    assert.equal(F.makerHit('انتيكاما', names), 'Antekama'); assert.equal(F.makerHit('انتيكما', names), 'Antekama');
+    assert.equal(F.makerHit('انتيكاما', ['Antekama', 'Antikama']), null, 'two that sound alike: the list');
+    assert.equal(F.makerHit('نقشة', names), null); assert.equal(F.makerHit('', names), null);
+  } finally { delete globalThis.IBBrain; }
 });
 
 // the settings from the developer's chat (docs/superpowers/plans/2026-11-29-settings-chat.md — Safwat 28 Nov: «اقوله تعديل ربط المنصات

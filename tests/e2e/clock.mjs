@@ -12,8 +12,9 @@
 // - E2E_NOW=<an instant>: the run starts at that moment instead of the machine's and ticks on from there — how a failure of a
 //   certain hour or date is reproduced, and its fix proven:
 //     E2E_NOW=2026-11-30T23:30:00Z npm run e2e   (01:30 on 1 Dec in Cairo while UTC still reads 30 Nov)
-//     E2E_NOW=2026-07-31T21:30:00Z npm run e2e   (the same in summer, when Cairo is three hours ahead)
-//   The move by whole weeks then applies to that moment as it does to the machine's.
+//     E2E_NOW=2027-07-31T21:30:00Z npm run e2e   (the same in summer, when Cairo is three hours ahead)
+//   The move by whole weeks then applies to that moment as it does to the machine's. Not a moment before the mock's own
+//   fixed rows (October 2026): they would be in the future there.
 // - A run never crosses Cairo's midnight: one that starts in the day's last hour starts an hour later, after it. The specs keep
 //   «today» for a whole file (const T = hrToday()) and a test reads the day more than once — a day that turns under them is not
 //   what they test. (So the last hour of Cairo's day is the one hour no run is in; E2E_NOW moves the same way.)

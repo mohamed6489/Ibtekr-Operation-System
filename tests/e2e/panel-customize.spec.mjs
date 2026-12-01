@@ -22,7 +22,7 @@ async function open(page, email, hash) {
   await page.evaluate((x) => { location.hash = x; }, hash);
 }
 const go = (page, hash) => page.evaluate((x) => { location.hash = x; }, hash);
-const modal = (page) => page.locator('.modal[role=dialog]', { hasText: 'تخصيص اللوحة' });
+const modal = (page) => page.locator('.modal[role=dialog]', { hasText: 'تخصيص التقارير' });
 const row = (page, id) => modal(page).locator('[data-pn-item="' + id + '"]');
 const panelPref = () => { const p = mock.prefs.find((x) => x.key === 'panel.prefs'); return p ? p.data : null; };
 const kpi = (scope, label) => scope.locator('.kpi[aria-label="' + label + '"]');
@@ -32,7 +32,7 @@ test('HR «نظرة عامة» (the owner 12 Nov — the day\'s cards moved here
   const P = page.locator('#pg-hr .panel');
   await expect(kpi(P, 'أنهوا الدوام')).toBeVisible();
   await page.locator('[data-pn-custom="hr:overview"]').click();
-  await expect(modal(page)).toContainText('تخصيص اللوحة — الموارد البشرية — نظرة عامة');
+  await expect(modal(page)).toContainText('تخصيص التقارير — الموارد البشرية — نظرة عامة'); // 1 Dec [#17]: «تخصيص اللوحة» is «تخصيص التقارير»
   const ITEMS = ['حاضرين دلوقتي', 'أنهوا الدوام', 'إجازة / غياب', 'طلبات مستنية', 'ساعات الشهر', 'وقت إضافي الشهر', 'طلبات الشهر', 'أيام إجازة الشهر', 'مين في الدوام دلوقتي (#)', 'مستني قرار (#)', 'الإجازات الجاية (#)'];
   await expect(modal(page).locator('[data-pn-item]')).toHaveCount(ITEMS.length);
   expect(await modal(page).locator('[data-pn-item]').evaluateAll((l) => l.map((x) => x.getAttribute('data-pn-item')))).toEqual(ITEMS);

@@ -36,6 +36,10 @@
   const CUSTOMER_LIGHT = ['mood', 'tags']; // cs.reply
   const STATUSES = ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'];
   const MOODS = ['سعيد', 'متوسط', 'متضايق'];
+  // Safwat 1 Dec [#4] (dec1-requests 1.3): the shown name of «تقييم العميل» (جيد / متوسط / غير جيد) — the saved value stays; a
+  // closing line written before the rename («حالة العميل: متضايق») reads with the new words
+  const moodLabel = (v) => { const S0 = window.IBSettings; return S0 && S0.statusLabel ? S0.statusLabel('mood', v) : v; };
+  const moodWords = (t) => String(t || '').replace(/حالة العميل: (سعيد|متوسط|متضايق)/g, (_, v) => 'تقييم العميل: ' + moodLabel(v));
   const DONE = ['مكتمل']; const DEAD = ['ملغي', 'استرجاع', 'فشل'];
   const DEFAULT_SETTINGS = { routing: 'auto', slaWarn: 10, slaLate: 15, hours: 'السبت – الخميس، 10 ص – 10 م · الجمعة 2 م – 10 م', autoCloseDays: 3, live: { wa: false, campaigns: false } };
   const UNASSIGNED = 'غير معيّنة';
@@ -109,7 +113,7 @@
   const toRating = (r) => ({ id: r.id, customerId: r.customer_id, chat: r.conversation_id || null, order: '', at: (r.at || '').slice(0, 10), by: nameOf(r.by_user), sat: num(r.sat), manners: num(r.manners), note: r.note || '' });
   function toMessage(r) {
     const meta = r.meta && typeof r.meta === 'object' ? r.meta : {}; const t = ms(r.created_at);
-    return { id: r.id, convId: r.conversation_id, t: r.kind, text: r.text || '', time: clock(t == null ? Date.now() : t), at: r.created_at || '', author: r.kind === 'in' ? '' : nameOf(r.author), delivery: r.delivery || null, tpl: meta.tpl || null,
+    return { id: r.id, convId: r.conversation_id, t: r.kind, text: r.kind === 'event' ? moodWords(r.text) : r.text || '', time: clock(t == null ? Date.now() : t), at: r.created_at || '', author: r.kind === 'in' ? '' : nameOf(r.author), delivery: r.delivery || null, tpl: meta.tpl || null,
       // phase 13 T3: our attachment (meta.media), a customer's media on WhatsApp (meta.media_id → media_url), Messenger / Instagram attachments (meta.attachments)
       media: meta.media && typeof meta.media === 'object' && typeof meta.media.path === 'string' ? { path: meta.media.path, type: String(meta.media.type || ''), name: String(meta.media.name || ''), size: num(meta.media.size) } : null,
       mediaId: typeof meta.media_id === 'string' ? meta.media_id : null, attachments: Array.isArray(meta.attachments) ? meta.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ type: String(a.type || 'file'), url: typeof a.url === 'string' && /^https:\/\//.test(a.url) ? a.url : null })) : [] };
@@ -339,7 +343,7 @@
       if (mood && MOODS.includes(mood)) { const m = await setMood(v.who, mood); if (m.ok) extra.mood = mood; }
       if (rating && rating.sat && rating.manners) { const t = await rateCustomer(v.who, convId, rating); if (t.ok) extra.rating = t.rating; }
     }
-    const ev = await event(convId, 'المحادثة اتنهت بواسطة ' + nameOf(myUid()) + ' — النتيجة: «' + o + '»' + (extra.mood ? ' · حالة العميل: ' + extra.mood : '') + (extra.rating ? ' · تقييم: رضا ' + extra.rating.sat + ' · أخلاق ' + extra.rating.manners : '') + (text ? ' · ' + String(text).trim() : ''));
+    const ev = await event(convId, 'المحادثة اتنهت بواسطة ' + nameOf(myUid()) + ' — النتيجة: «' + o + '»' + (extra.mood ? ' · تقييم العميل: ' + moodLabel(extra.mood) : '') + (extra.rating ? ' · تقييم الفريق: رضا ' + extra.rating.sat + ' · أخلاق ' + extra.rating.manners : '') + (text ? ' · ' + String(text).trim() : ''));
     return { ok: true, conv: conv(convId), mood: extra.mood, rating: extra.rating, event: ev.ok };
   }
   // a conversation opened by hand (no channel thread yet): seg customers (customerId) or vendors (vendorId)

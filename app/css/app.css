@@ -382,9 +382,17 @@ tr.total td{background:var(--color-bg-tint)!important;font-weight:600}
 .vstatus{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:4px;border:1px solid;font-size:12px;font-weight:600;white-space:nowrap}
 .vs-active{background:var(--color-success-bg);border-color:var(--color-success-border);color:var(--color-success-text)}
 .vs-inactive{background:var(--color-bg-container);border-color:var(--color-border-subtle);color:var(--color-text-secondary)}
-.vsection{background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);padding:12px 16px;display:flex;flex-direction:column;gap:4px}
-.vsection .head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.vsection .head h3{margin:0;color:var(--color-brand-default)}
+.vsection{background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);padding:0 16px 12px;display:flex;flex-direction:column;gap:4px;box-shadow:var(--shadow-card)}
+/* the drawer card (IBUI.DrawerCard — Safwat 1 Dec [#8], dec1-requests 1.1): every card of a side drawer — the maker's file, the customer's
+   (the drawer and the file beside the chat), the member's, a request's — has a green head band like a table's header row with the title
+   in cream, the head's action is the light button on green (never a green one), and the card is lifted by the card shadow always */
+.vsection>.head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 -16px 8px;padding:8px 16px;min-height:48px;background:var(--color-brand-default);border-radius:calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0}
+.vsection>.head h3{margin:0;color:var(--color-text-on-brand)}
+.vsection>.head h3 .ic{color:var(--color-text-gold)}
+.vsection>.head :is(.t-small,.help,.t-label){color:var(--color-text-on-brand)!important}
+.vsection>.head :is(.t-small,.help){opacity:.9}
+.vsection .links{display:flex;gap:6px;flex-wrap:wrap}
+.vsection .facts{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:var(--color-text-secondary)}
 .info-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;border-bottom:1px solid var(--color-border-subtle);min-height:36px}
 .info-row:last-child{border-bottom:0}
 .info-row .lab{color:var(--color-text-secondary);flex:none}
@@ -1731,9 +1739,11 @@ table:has(.reason-cell) :is(th,td):first-child{text-align:start}
 tr.dragging{background:var(--color-bg-tint)}
 /* Phase 13 decision 59 (owner 11 Nov — «خلي زرار التعديل زرار فرعي بخلفية خضرا و كلام لونه بيج»): the action of a drawer section's
    header (تعديل / إضافة … / فتح في الأوردرات …) is a small secondary button, green with beige text. */
-.vsection .head>.btn-text{background:var(--color-brand-default);color:var(--color-text-on-brand);height:var(--ctl-sm,32px);padding:0 12px;border-radius:var(--radius-sm,6px)}
-.vsection .head>.btn-text:hover{background:var(--color-brand-hover);color:var(--color-text-on-brand)}
-.vsection .head>.btn-text svg{color:inherit}
+/* dec1-requests 1.1 [#8] (replaces decision 59's green button): on the green head the action is the default light button — beige, dark text */
+.vsection>.head :is(.btn,.btn-text){background:var(--color-bg-container);border:1px solid var(--color-border-default);color:var(--color-text-primary);height:var(--ctl-sm,32px);padding:0 12px;border-radius:var(--radius-sm,6px)}
+.vsection>.head :is(.btn,.btn-text):hover{border-color:var(--color-action-default);color:var(--color-text-primary)}
+.vsection>.head :is(.btn,.btn-text):focus-visible{outline:2px solid var(--color-text-gold);outline-offset:2px}
+.vsection>.head :is(.btn,.btn-text) svg{color:inherit}
 /* phase 13 decision 61: the accounts «نظرة عامة» tiles open their tab */
 .acc-ov-tile{display:flex;flex-direction:column;gap:4px;min-width:0}
 .acc-ov-tile>.kpi{flex:1}

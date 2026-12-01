@@ -470,3 +470,27 @@ test('trendAsk (2026-11-28-trends-free.md): «آخر التريندات» to the
   assert.equal(W.trendAsk('what are the latest trends').q, '');
   for (const t of ['اعمل بوست على تريند الكريسماس', 'عايز فيديو زي التريند ده', 'ليه الإعلان ده باع؟', 'صمملي بوست', '', null]) assert.equal(W.trendAsk(t), null, String(t));
 });
+
+test('adsAsk (2026-12-01-rival-ads.md): «آخر إعلانات المنافسين» to the media buyer = one competitor by his name or all of them, and the window (3 days unless it says another); our own ads, a design and an analysis are not it', () => {
+  const names = ['Homzmart', 'إفرشلي', 'Zara Home', 'AB'];
+  assert.deepEqual(plain(W.adsAsk('آخر إعلانات المنافسين', names)), { q: '', days: 3 });
+  assert.deepEqual(plain(W.adsAsk('هات اعلانات المنافسين آخر أسبوع', names)), { q: '', days: 7 });
+  assert.equal(W.adsAsk('إعلانات المنافسين آخر ١٠ أيام', names).days, 10);
+  assert.equal(W.adsAsk('المنافسين بيعلنوا عن ايه النهارده', names).days, 1);
+  assert.equal(W.adsAsk('competitors ads this month', names).days, 30);
+  // one competitor by his name (the letters people spell two ways are one; the longest name said)
+  assert.deepEqual(plain(W.adsAsk('آخر إعلانات homzmart', names)), { q: 'Homzmart', days: 3 });
+  assert.equal(W.adsAsk('اعلانات افرشلى آخر 5 ايام', names).q, 'إفرشلي');
+  assert.equal(W.adsAsk('إعلانات zara home', names).q, 'Zara Home');
+  assert.equal(W.adsAsk('إعلانات المنافسين زي Homzmart', names).q, 'Homzmart');
+  // not it
+  assert.equal(W.adsAsk('إعلاناتنا عاملة إيه', names), null, 'our own numbers');
+  assert.equal(W.adsAsk('إعلانات الشهر ده', names), null, 'no competitor named');
+  assert.equal(W.adsAsk('إعلانات ab', names), null, 'a two-letter name names no one');
+  assert.equal(W.adsAsk('اعمل إعلان زي المنافسين', names), null, 'a design');
+  assert.equal(W.adsAsk('حلّل إعلانات المنافسين', names), null, 'the analysis has its own way');
+  assert.equal(W.adsAsk('وقف إعلانات Homzmart', names), null);
+  assert.equal(W.adsAsk('آخر بوستات المنافسين', names), null, 'their posts are the trends\'');
+  assert.equal(W.adsAsk('', names), null); assert.equal(W.adsAsk('إعلانات المنافسين ' + 'x'.repeat(200), names), null);
+  assert.deepEqual(plain(W.adsAsk('آخر إعلانات المنافسين')), { q: '', days: 3 }, 'no list given');
+});

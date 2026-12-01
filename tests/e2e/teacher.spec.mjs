@@ -117,6 +117,26 @@ const step = (page) => tip(page).locator('[data-tour-step]');
 const records = async (page) => { await page.evaluate(() => { location.hash = 'products-records'; }); await expect(page.locator('#pg-products .pr-rec tbody tr').nth(1)).toBeVisible(); };
 const menuItem = (page, re) => page.locator('[role="menuitem"], .menu button').filter({ hasText: re }).first();
 
+// CI 1 Dec (PR #88): the products page draws its table and its search box again on each letter — an Enter on the new box in the
+// same frame (before the tour rings it) still passes the step (tour.js onKey takes the step's box as it is resolved then)
+test('edit.product: the SKU and its Enter in one go, the box drawn again between them — the step still passes', async ({ page }) => {
+  await signIn(page); await records(page);
+  const sku = (await page.locator('#pg-products .pr-rec tbody tr').nth(1).locator('td').nth(2).textContent()).trim();
+  await page.evaluate(() => window.IBTour.start('edit.product'));
+  await expect(tip(page)).toContainText('ابحث عن المنتج');
+  const q = page.locator('#pg-products .pr-rec [data-tq-btn]'); await ringOn(page, q); await q.click();
+  const box = page.locator('#pg-products .pr-rec [data-tq-row] input').first(); await ringOn(page, box);
+  // one task: the letters (the page draws the table and a new box), then Enter on the box it drew — before the tour's next frame
+  const swapped = await page.evaluate((v) => {
+    const a = document.querySelector('#pg-products .pr-rec [data-tq-row] input'); a.value = v; a.dispatchEvent(new Event('input', { bubbles: true }));
+    const b = document.querySelector('#pg-products .pr-rec [data-tq-row] input');
+    b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return a !== b && b.value === v;
+  }, sku);
+  expect(swapped).toBe(true); // the page drew the box again
+  await expect(tip(page)).toContainText('اضغط «⋮» على المنتج');
+  await expect(tip(page)).not.toContainText('null'); // a step with no «دلوقتي» line drew the word «null» in the card
+});
+
 test('edit.product: «ابحث عن المنتج بالـ SKU» — «بحث» is a door to the box, the SKU and Enter filter the table, the ring on that product\'s ⋮, then «تعديل» and the page\'s «احفظ على الموقع»', async ({ page }) => {
   await signIn(page); await records(page);
   const row2 = page.locator('#pg-products .pr-rec tbody tr').nth(1); const sku = (await row2.locator('td').nth(2).textContent()).trim();

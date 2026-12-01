@@ -142,13 +142,14 @@
     const backBtn = i > 0 && !done ? el('button', 'ibt-btn', 'رجوع', { type: 'button', 'data-tour-back': '' }) : null; if (backBtn) backBtn.onclick = () => back();
     const nx = nextShown(s); const nextBtn = nx ? el('button', 'ibt-btn ibt-next', s.pick && run.picked ? 'التالي (' + run.picked + ')' : 'التالي', { type: 'button', 'data-tour-next': '' }) : null;
     if (nextBtn) nextBtn.onclick = () => next();
-    tip.replaceChildren(el('span', 'ibt-arrow'),
+    // replaceChildren writes a null as the text «null» (it was under most steps' text): the parts that are there only
+    tip.replaceChildren(...[el('span', 'ibt-arrow'),
       el('div', 'ibt-head', [el('span', 'ibt-av', capIcon()), el('span', 'ibt-who', [el('b', null, 'المعلم الذكي'), el('small', null, g.title)]),
         el('span', 'ibt-step', done ? 'خلصنا ✓' : 'خطوة ' + (i + 1) + ' من ' + n, { 'data-tour-step': done ? 'done' : String(i + 1) })]),
       el('div', 'ibt-body', done ? (g.done || 'كده خلصت الخطوات ✓') : s.text, { 'data-tour-text': '' }),
       line ? el('div', 'ibt-now', [el('b', null, 'دلوقتي'), el('span', null, line)], { 'data-tour-now': '' }) : null,
       hint ? el('div', 'ibt-hint', [el('i'), el('span', null, hint)]) : null,
-      el('div', 'ibt-foot', [el('span', 'ibt-dots', g.steps.map((_, k) => el('i', done || k < i ? 'done' : k === i ? 'on' : '')), { 'aria-hidden': 'true' }), backBtn, nextBtn, endBtn]));
+      el('div', 'ibt-foot', [el('span', 'ibt-dots', g.steps.map((_, k) => el('i', done || k < i ? 'done' : k === i ? 'on' : '')), { 'aria-hidden': 'true' }), backBtn, nextBtn, endBtn])].filter(Boolean));
     run.drawn = keyOf(lost, line, nx);
   }
   const keyOf = (lost, line, nx) => (run.done ? 'd' : run.i) + '|' + (run.via ? 'v' : '') + (lost ? 'l' : '') + (run.waitAt || run.saving ? 'w' : '') + '|' + line + '|' + (nx ? 'n' + run.picked : '');
@@ -278,7 +279,12 @@
   }
   function onKey(e) {
     if (!run) return;
-    if (e.key === 'Enter' && run.el && (e.composedPath ? e.composedPath() : [e.target]).includes(run.el)) run.enterAt = Date.now();
+    // an Enter on the step's box — the one it rings, or the box the page drew again for it in the same frame (a search that re-draws its
+    // table on each letter: the Enter lands on the new box before the next frame rings it)
+    if (e.key === 'Enter') {
+      const p = e.composedPath ? e.composedPath() : [e.target]; const s = !run.done ? run.g.steps[run.i] : null; const x = s && s.type ? resolve(s) : null;
+      if ((run.el && p.includes(run.el)) || (x && p.includes(x.el))) run.enterAt = Date.now();
+    }
     if (e.key === 'Escape') { if (anyPopup()) { run.pressAt = 0; return; } stop(false); }
   }
   function start(id, o) {

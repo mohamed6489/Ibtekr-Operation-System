@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { VIDEO_MODELS } from '../../supabase/functions/_shared/mkt-video.js';
+import { VIDEO_PROVIDERS, VEO_USD_PER_SECOND } from '../../supabase/functions/_shared/ai-providers.js';
+import { loadUmd } from '../helpers/load-umd.mjs';
+
+// Safwat 30 Nov — the campaign's video tool by choice (docs/superpowers/plans/2026-11-30-video-tools.md, phase A): one catalog for the
+// page and the server, the tools in the menu, what each does, its models with their clip lengths, sound and price a second.
+const page = new URL('../../app/js/pages/video-tools.js', import.meta.url); const server = new URL('../../supabase/functions/_shared/video-tools.js', import.meta.url);
+const G = {}; G.globalThis = G; runInNewContext(readFileSync(page, 'utf8'), G); const V = G.IBVideoTools;
+const W = loadUmd(new URL('../../app/js/pages/marketing-domain.js', import.meta.url));
+const J = (x) => JSON.parse(JSON.stringify(x));
+
+test('the page\'s file and the server\'s are the same, byte for byte', () => {
+  assert.equal(readFileSync(page, 'utf8'), readFileSync(server, 'utf8'));
+});
+
+test('the tools in the menu\'s order (decisions 2 and 14): Magnific\'s Space and API, Higgsfield, Veo — each with its unit, its account and what it does', () => {
+  assert.deepEqual(J(V.TOOLS.map((t) => [t.id, t.unit, t.link])), [['space', 'free', 'magnific'], ['magnific', 'credits', 'magnific'], ['higgsfield', 'credits', 'higgsfield'], ['veo', 'usd', 'gemini']]);
+  assert.deepEqual(J(V.TOOLS.map((t) => t.does)), [{ clips: true, voice: false, music: false }, { clips: true, voice: true, music: true }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }]);
+  for (const t of V.TOOLS) for (const m of t.models) assert.ok(m.note && m.note.length > 10, t.id + ' ' + m.id + ': what it is best at (decision 9)');
+  // no model id is in two catalogs (the clip lengths are looked up by the id alone)
+  const ids = V.TOOLS.filter((t) => t.id !== 'space').flatMap((t) => t.models.map((m) => m.id)); assert.equal(new Set(ids).size, ids.length);
+});
+
+test('Magnific\'s models are its catalog\'s (mkt-video VIDEO_MODELS) and the page\'s clip lengths (W.CLIP); the Space is free', () => {
+  for (const id of ['space', 'magnific']) {
+    const t = V.tool(id); assert.deepEqual(J(t.models.map((m) => m.id)), VIDEO_MODELS.map((m) => m.id));
+    for (const m of t.models) {
+      const cat = VIDEO_MODELS.find((x) => x.id === m.id);
+      assert.deepEqual(J(m.clip), cat.fixed ? { fixed: cat.fixed } : { min: cat.min, max: cat.max }, m.id);
+      assert.equal(m.audio, cat.audio, m.id + ' sound');
+      assert.deepEqual(J(m.clip), J(W.CLIP[m.id]), m.id + ' = the page\'s clip lengths');
+      assert.equal(m.rate, id === 'space' ? 0 : W.VIDEO_RATE[m.id], m.id + ' credits a second');
+    }
+  }
+});
+
+test('Higgsfield\'s and Veo\'s models are the settings\' providers\' (VIDEO_PROVIDERS), Veo\'s rate is its USD a second', () => {
+  assert.deepEqual(J(V.tool('higgsfield').models.map((m) => m.id).sort()), [...VIDEO_PROVIDERS.higgsfield.models].sort());
+  assert.deepEqual(J(V.tool('veo').models.map((m) => m.id)), [...VIDEO_PROVIDERS.veo.models]);
+  for (const m of V.tool('veo').models) assert.equal(m.rate, VEO_USD_PER_SECOND[m.id]);
+  for (const m of V.tool('higgsfield').models) assert.equal(m.rate, null, 'Higgsfield quotes its own credits');
+});
+
+test('a clip\'s seconds as the model takes them: Veo 4 / 6 / 8 (the server\'s veoSeconds), Kling 5 / 10, the others within their range', () => {
+  const veoSeconds = (s) => (s <= 5 ? 4 : s <= 7 ? 6 : 8); // providers/veo.ts
+  for (let d = 1; d <= 12; d++) assert.equal(V.clipSeconds('veo', 'veo-3.1-generate-preview', d), veoSeconds(d), 'veo ' + d);
+  assert.deepEqual([3, 7, 8, 12].map((d) => V.clipSeconds('magnific', 'kling-2.5', d)), [5, 5, 10, 10]);
+  assert.deepEqual([2, 20, 40].map((d) => V.clipSeconds('higgsfield', 'seedance_2_5', d)), [4, 20, 30]);
+  assert.deepEqual([5, 14, 20].map((d) => V.clipSeconds('higgsfield', 'marketing_studio_video', d)), [12, 14, 15]);
+  assert.equal(V.clipSeconds('veo', 'unknown-model', 5), 4, 'an unknown model = the tool\'s first');
+  assert.deepEqual(J(V.clipOf('kling3_0')), { min: 3, max: 15 }); assert.equal(V.clipOf('nope'), null);
+  assert.equal(V.audio('magnific', 'kling-2.5'), false); assert.equal(V.audio('veo', 'veo-3.1-fast-generate-preview'), true);
+});
+
+test('the cost before «ولّد» (decision 5): Magnific credits, Veo USD, the Space free, Higgsfield null (it quotes itself)', () => {
+  assert.deepEqual(J(V.estimate('magnific', 'seedance-2.5', [5, 5, 5])), { unit: 'credits', amount: 75 });
+  assert.deepEqual(J(V.estimate('magnific', 'kling-2.5', [7])), { unit: 'credits', amount: 10 }, '7 s is a 5 s Kling clip');
+  assert.deepEqual(J(V.estimate('veo', 'veo-3.1-generate-preview', [5, 7, 9])), { unit: 'usd', amount: 7.2 }, '4 + 6 + 8 s × $0.40');
+  assert.deepEqual(J(V.estimate('veo', 'veo-3.1-fast-generate-preview', [8])), { unit: 'usd', amount: 1.2 });
+  assert.deepEqual(J(V.estimate('space', 'seedance-2.5', [10, 10])), { unit: 'free', amount: 0 });
+  assert.deepEqual(J(V.estimate('higgsfield', 'kling3_0', [5])), { unit: 'credits', amount: null });
+  assert.deepEqual(J(V.estimate('nope', 'x', [5])), { unit: 'none', amount: null });
+  assert.equal(V.unitText('usd', 7.2), '$7.2'); assert.equal(V.unitText('credits', 75), '75 كريدت'); assert.equal(V.unitText('free', 0), 'من غير كريدت');
+});
+
+test('who does what the campaign\'s tool does not (decision 4), the linked tools, and an old campaign\'s tool', () => {
+  assert.deepEqual(J(V.helpers('voice', ['elevenlabs', 'magnific', 'gemini']).map((x) => x.id)), ['eleven', 'magnific']);
+  assert.deepEqual(J(V.helpers('voice', ['gemini']).map((x) => x.id)), []);
+  assert.deepEqual(J(V.helpers('music', ['elevenlabs', 'magnific']).map((x) => x.id)), ['magnific']);
+  assert.deepEqual(J(V.linkedTools(['gemini', 'higgsfield']).map((t) => t.id)), ['higgsfield', 'veo']);
+  assert.deepEqual(J(V.linkedTools(['magnific']).map((t) => t.id)), ['space', 'magnific']);
+  assert.equal(V.does('veo', 'voice'), false); assert.equal(V.does('magnific', 'music'), true);
+  assert.deepEqual(['magnific', 'higgsfield', 'veo', undefined].map((x) => V.fromProvider(x)), ['magnific', 'higgsfield', 'veo', 'magnific']);
+});

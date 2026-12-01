@@ -123,15 +123,17 @@ export const MIX = Object.freeze({ music: 35, voice: 100, clips: 60 });
  * The assembly plan (decision 61) from the piece's done jobs: the clips in scene order → concatenate (or the single clip as it is),
  * then the voice over it, then the music; what is missing is skipped. → { clips: [ref…], steps: ['concat' | 'voice' | 'music'] } | { error }.
  */
-export function mixPlan(jobs, scenes, method) {
+// the campaign's sound (video tools decision 8): o.native — «صوت الموديل نفسه», no voice-over mixed in; o.silent — «تعليق مصري
+// (ElevenLabs) فوق مقاطع صامتة», the clips muted under the voice-over
+export function mixPlan(jobs, scenes, method, o = {}) {
   const L = (Array.isArray(jobs) ? jobs : []).filter((j) => isObj(j) && j.status === 'done' && j.creation_ref);
   const clips = method === 'chained' ? L.filter((j) => j.kind === 'clip' && j.scene == null).slice(-1).map((j) => j.creation_ref)
     : (Array.isArray(scenes) ? scenes : []).map((_, k) => { const c = L.filter((j) => j.kind === 'clip' && j.scene === k).pop(); return c ? c.creation_ref : null; });
   if (!clips.length || clips.some((c) => !c)) return { error: 'clips' };
-  const voice = L.filter((j) => j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')).pop();
+  const voice = o && o.native ? null : L.filter((j) => j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')).pop();
   const music = L.filter((j) => j.kind === 'music' || (j.kind === 'upload' && j.data && j.data.role === 'music')).pop();
   const steps = []; if (clips.length > 1) steps.push('concat'); if (voice) steps.push('voice'); if (music) steps.push('music');
-  return { clips, voice: voice ? voice.creation_ref : null, music: music ? music.creation_ref : null, steps };
+  return { clips, voice: voice ? voice.creation_ref : null, music: music ? music.creation_ref : null, steps, ...(o && o.silent && voice ? { silent: true } : {}) };
 }
 
 /** Where a stored result goes in bucket marketing: <campaign>/vid-<piece>-<part>-<stamp>.<ext> — part s<n> | all | vo | mu | cut | mix | up<n>. */
@@ -146,9 +148,13 @@ export function parseVideo(action, b) {
   const piece = typeof b.piece === 'string' && PIECE.test(b.piece) ? b.piece : null; if (!piece) return bad('piece');
   const req = { campaignId, piece };
   if (action === 'clip') { const s = b.scene; if (s != null && !(Number.isInteger(s) && s >= 0 && s < MAX_SCENES)) return bad('scene'); req.scene = s == null ? null : s; }
-  else if (action === 'voice') { if (!VOICES.some((v) => v.id === b.voice)) return bad('voice'); req.voice = b.voice; req.text = paras(b.text, MAX_VOICE_TEXT); if (!req.text) return bad('text'); }
+  else if (action === 'voice') { if (!VOICES.some((v) => v.id === b.voice)) return bad('voice'); req.voice = b.voice; req.text = paras(b.text, MAX_VOICE_TEXT); if (!req.text) return bad('text');
+    if (b.via != null && b.via !== 'eleven' && b.via !== 'magnific') return bad('via'); req.via = b.via ?? null; } // the tool the member picked for it (video tools decision 4)
   else if (action === 'music') { if (!MUSIC_TYPES.includes(b.type)) return bad('type'); req.type = b.type; }
   else if (action === 'upload') { if (!videoPathOk(campaignId, b.path)) return bad('path'); if (!['voice', 'music'].includes(b.role)) return bad('role'); req.path = b.path; req.role = b.role; }
+  else if (action === 'quote') { // the cost of the clips before «ولّد» (video tools decision 5): the scenes asked, else all of them
+    if (b.scenes != null && !(Array.isArray(b.scenes) && b.scenes.length <= MAX_SCENES && b.scenes.every((k) => Number.isInteger(k) && k >= 0 && k < MAX_SCENES))) return bad('scenes');
+    req.scenes = Array.isArray(b.scenes) ? [...new Set(b.scenes)] : null; }
   else if (action !== 'assemble' && action !== 'poll') return bad('action');
   return { req };
 }
@@ -214,7 +220,7 @@ export function waitOf(data) {
 /** The next step of an assembly chain (decision 61): the job's step index in its chain → the mix to start, or null at the end. */
 export function nextMix(chain, step, plan) {
   const next = Array.isArray(chain) ? chain[step + 1] : undefined;
-  if (next === 'voice' && plan.voice) return { step: step + 1, audio: plan.voice, audioVolume: MIX.voice, videoVolume: MIX.clips, role: 'voice' };
+  if (next === 'voice' && plan.voice) return { step: step + 1, audio: plan.voice, audioVolume: MIX.voice, videoVolume: plan.silent ? 0 : MIX.clips, role: 'voice' };
   if (next === 'music' && plan.music) return { step: step + 1, audio: plan.music, audioVolume: MIX.music, videoVolume: 100, role: 'music' };
   return null;
 }

@@ -771,3 +771,15 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 :is(#pg-marketing,#pg-ai) .mk-users-row .avatar { width:26px;height:26px;font-size:12px }
 :is(#pg-marketing,#pg-ai) .mk-users-note { margin:6px 6px 0 }
 :is(#pg-marketing,#pg-ai) .mk-wait p { color:var(--color-text-primary) }
+/* the campaign's video tool (docs/superpowers/plans/2026-11-30-video-tools.md, phase A): the card in «البناء» (the Magnific bar's .fl-mg look),
+   the tool · model · sound row, and the «أعمله بـ …؟» choices as option cards (a name and its cost under it) */
+.cw-vt .cw-vt-row { align-items:flex-start }
+.cw-vt .cw-vt-row>.field { flex:1 1 200px;min-width:0 }
+.cw-vt-pick { display:flex;flex-direction:column;gap:12px }
+.cw-vt-opts { display:flex;flex-direction:column;gap:8px }
+.cw-vt-opt { display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:12px 14px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container);color:var(--color-text-primary);font:inherit;text-align:start;cursor:pointer }
+.cw-vt-opt:hover { background:var(--color-bg-hover);border-color:var(--color-brand-default) }
+.cw-vt-opt:focus-visible { outline:2px solid var(--color-brand-default);outline-offset:2px }
+.cw-vt-opt small { color:var(--color-text-secondary) }
+[data-cw-vt-quote] { display:flex;flex-direction:column;margin-bottom:8px }
+@media (max-width:767px) { .cw-vt-opt { min-height:48px } }

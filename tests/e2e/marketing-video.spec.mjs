@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
-import { MKT_ID } from './mkt-mock.mjs';
+import { MKT_ID, mktToolsGo } from './mkt-mock.mjs';
 
 // «التسويق» 9.5.5 (docs/superpowers/plans/2026-11-06-phase-9-5-marketing.md, decisions 57–66): a video piece in a campaign — the
 // details (ratio, model, length), the scenes by Claude and a key frame a scene (images from the wallet), the review (the clips, the
@@ -89,11 +89,19 @@ test('the «فيديو» tool: a campaign with one video; the details (9:16, See
   await expect(pg(page).locator('[data-cw-tl]')).toHaveCount(3);
   await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '1');
   await pg(page).locator('#vo-V1').fill('الدفا الحقيقي من إيد صانعة مصرية');
+  // video tools (phase A): the campaign's tool (Magnific's API here — an old campaign's settings provider) does the voice and the
+  // music — its cost shown first and the member picks it (decision 5)
   await pg(page).locator('[data-cw-voice-gen="V1"]').click();
+  await page.locator('[data-cw-vt-help="voice"] [data-cw-vt-via="magnific"]').click();
   await expect(toast(page)).toContainText('الصوت بيتعمل');
   await pg(page).locator('[data-cw-music-gen="V1"]').click();
+  await page.locator('[data-cw-vt-help="music"] [data-cw-vt-via="magnific"]').click();
   await expect(pg(page).locator('[data-cw-job="music:running"], [data-cw-job="music:done"]')).toHaveCount(1);
   await pg(page).locator('[data-cw-clips="V1"]').click();
+  // the cost before «ولّد» (decision 5): 3 clips × 4 s × 5 credits on Magnific's account
+  await expect(page.locator('[data-cw-vt-quote="magnific"] [data-cw-vt-cost]')).toHaveAttribute('data-cw-vt-cost', '60');
+  expect(mock.mkt.calls.filter((c) => c.action === 'video_clip')).toEqual([]);
+  await page.locator('[data-cw-vt-go]').click();
   await expect(toast(page)).toContainText('المشاهد بتتعمل');
   expect(mock.mkt.calls.filter((c) => c.action === 'video_clip').map((c) => c.scene)).toEqual([0, 1, 2]);
   await waitStep(page, '2');
@@ -203,7 +211,9 @@ test('the bridge not linked: the clips are refused with the way to link; a faile
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
   await expect(pg(page).locator('[data-cw-method="V1"] [data-method="chained"]')).toBeDisabled(); // Kling: separate only
   await pg(page).locator('[data-cw-clips="V1"]').click();
-  await expect(toast(page)).toContainText('اربط حساب Magnific الأول');
+  // video tools decision 6: only a linked tool — none = said, with where the admin links one
+  await expect(toast(page)).toContainText('مفيش أداة فيديو مربوطة');
+  expect(mock.mkt.calls.filter((c) => c.action === 'video_clip' || c.action === 'video_quote')).toEqual([]);
   mock.mkt.bridge = true;
   // the member's own voice file: into the campaign's folder, then onto Magnific
   await pg(page).locator('#cw-au-voice-V1').setInputFiles({ name: 'my-voice.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('ID3 fake') });
@@ -211,10 +221,21 @@ test('the bridge not linked: the clips are refused with the way to link; a faile
   await expect(pg(page).locator('[data-cw-job="upload:done"]')).toHaveCount(1);
   const up = mock.mkt.calls.find((c) => c.action === 'video_upload'); expect(up).toBeTruthy();
   expect([...mock.mkt.objects.keys()].some((k) => new RegExp('^' + C + '/vid-V1-up[0-9]{2}-').test(k))).toBe(true);
-  // the clips: the first one fails on Magnific (the knob), the page shows it; the rest go on (the mock finishes both on the first poll)
+  // the clips: the first one fails on Magnific (the knob), the page shows it; the rest go on (the mock finishes both on the first poll).
+  // Magnific linked meanwhile: the tools are read again before «مفيش» (vtEnsure), then the cost and «ولّد»
   await pg(page).locator('[data-cw-clips="V1"]').click();
+  await expect(page.locator('[data-cw-vt-quote="magnific"] [data-cw-vt-cost]')).toHaveAttribute('data-cw-vt-cost', '20'); // Kling 2.5: 2 × 5 s × 2
+  await page.locator('[data-cw-vt-go]').click();
   await expect(pg(page).locator('[data-cw-job="clip:failed"]')).toHaveCount(1);
   await expect(pg(page).locator('[data-cw-job="clip:done"]')).toHaveCount(1);
+  // a clip started here that failed (decision 10): said once, «جرّب تاني» / «أداة تانية», nothing spent without the member
+  await expect(page.locator('[data-cw-vt-fail="job"]')).toContainText('مقطع المشهد 1 ماطلعش من Magnific API');
+  const clips = mock.mkt.calls.filter((c) => c.action === 'video_clip').length;
+  await page.locator('[data-cw-vt-retry]').click(); // «جرّب تاني» = the failed scene only, its cost first
+  await expect(page.locator('[data-cw-vt-quote="magnific"] [data-cw-vt-cost]')).toHaveAttribute('data-cw-vt-cost', '10');
+  expect(mock.mkt.calls.filter((c) => c.action === 'video_clip').length).toBe(clips);
+  await page.locator('[data-cw-vt-go]').click();
+  await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'video_clip').map((c) => c.scene).slice(clips)).toEqual([0]);
   await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '1');
 });
 
@@ -237,4 +258,133 @@ test('9.5.5 decision 63: an assembled reel with the page linked and the switch o
   expect(sch.p_items.every((x) => x.images.length === 3)).toBe(true); // the MP4 then the two key frames
   expect([...mock.mkt.objects.keys()].some((k) => /\/pub-/.test(k))).toBe(false); // no JPEG copies for a reel
   await expect(pg(page).locator('.pub-tbl tbody tr')).toHaveCount(3);
+});
+
+// Safwat 30 Nov — «اقدر احدد الtool اللي هستخدمها في انشاء الفيديوهات» (docs/superpowers/plans/2026-11-30-video-tools.md, phase A)
+test('video tools A: the campaign\'s tool among the linked ones, its model and sound in «البناء»; the cost before «ولّد» (Higgsfield\'s own quote — over its monthly cap = no «ولّد»); «أداة تانية» → Veo in USD; what Veo does not do asked with the linked tools that do it', async ({ page }) => {
+  const C = 'c0000000-0000-4000-8000-00000000000c'; const off = { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
+  const state = { w: { goal: 'منتج جديد', idea: 'ريل المخدة', mediaTab: 'video', media: { video: { count: 1, size: '9:16', dur: 10, model: 'seedance-2.5', notes: '', use: [], ref: [] }, post: off, carousel: { ...off, slides: 4 } }, extra: off },
+    pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'seedance-2.5', dur: 10, res: '1080p', sceneCount: 2, method: 'separate', idea: 'المخدة', caption: 'كابشن الريل', ref: [], use: [], gen: 2, approved: false, assembled: false, video: null,
+      music: { src: 'library', type: 'سينمائي', file: '' }, voice: { mode: 'ai', voice: 'm-eg-1', text: 'الدفا الحقيقي من إيد مصرية', file: '' },
+      scenes: [{ n: 1, d: 5, idea: 'لقطة', text: '', cam: 'ثابتة', img: C + '/gen-V1-s1-a.png', ref: [], use: [] }, { n: 2, d: 5, idea: 'القعدة', text: '', cam: 'ثابتة', img: C + '/gen-V1-s2-a.png', ref: [], use: [] }] }], sched: {}, rtab: 'video' };
+  await start(page, { mktCampaigns: [{ id: C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state }], mktObjects: { [C + '/gen-V1-s1-a.png']: { type: 'image/png' }, [C + '/gen-V1-s2-a.png']: { type: 'image/png' } },
+    mktVideoTools: { linked: ['magnific', 'higgsfield', 'gemini', 'elevenlabs'], caps: { higgsfield: { cap: 100, used: 90 } } } });
+  const saved = () => mock.mkt.campaigns.find((c) => c.id === C).state; const V1 = () => saved().pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  // an old campaign = the settings' provider (Magnific's API); the menu = the linked tools only (decisions 2, 6 and 14)
+  const card = pg(page).locator('[data-cw-vtool]');
+  await expect(card).toHaveAttribute('data-cw-vtool', 'magnific');
+  await pg(page).locator('#cw-vt-tool').click();
+  await expect(page.getByRole('option')).toHaveText(['Magnific (الـ Space — من غير كريدت)', 'Magnific (الـ API — بالكريدت)', 'Higgsfield', 'Google Veo']);
+  await page.getByRole('option', { name: 'Higgsfield' }).click();
+  await expect(card).toHaveAttribute('data-cw-vtool', 'higgsfield');
+  await expect(card.locator('[data-cw-vt-cap="higgsfield"]')).toContainText('اتصرف 90 من 100'); // decision 12: its month against its cap
+  await pg(page).locator('#cw-vt-model').click(); await page.getByRole('option', { name: /Kling 3\.0/ }).click();
+  await expect(card.locator('[data-cw-vt-note]')).toHaveAttribute('data-cw-vt-note', 'kling3_0');
+  await expect(card.locator('[data-cw-vt-note]')).toContainText('حركة سينمائية'); // decision 9: what it is best at
+  await pg(page).locator('#cw-vt-voice').click(); await page.getByRole('option', { name: 'صوت الموديل نفسه' }).click(); // decision 8
+  await expect.poll(() => { const m = saved().w.media.video; return [m.tool, m.model, m.voice, V1().model, V1().method]; }).toEqual(['higgsfield', 'kling3_0', 'native', 'kling3_0', 'separate']);
+  // the review: the model's own sound = no voice-over row
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  await expect(pg(page).locator('[data-cw-voice-native]')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-voice-gen="V1"]')).toHaveCount(0);
+  // the cost before «ولّد» (decision 5): Higgsfield's own quote, 2 clips × 9 — over its monthly cap (90 + 18 > 100), so no «ولّد»
+  await pg(page).locator('[data-cw-clips="V1"]').click();
+  const quote = page.locator('[data-cw-vt-quote]');
+  await expect(quote).toHaveAttribute('data-cw-vt-quote', 'higgsfield');
+  await expect(quote.locator('[data-cw-vt-cost]')).toHaveAttribute('data-cw-vt-cost', '18');
+  await expect(page.locator('[data-cw-vt-go]')).toBeDisabled();
+  await expect(page.locator('.modal[role=dialog]', { hasText: 'قبل التوليد' })).toContainText('هيعدّي سقف Higgsfield الشهري');
+  // «أداة تانية» (decision 10): Veo — 5 s scenes are Veo's 4 s clips, $0.40 a second
+  await page.locator('[data-cw-vt-other]').click();
+  await page.locator('#cw-vtp-tool').click(); await page.getByRole('option', { name: 'Google Veo' }).click();
+  await page.locator('[data-cw-vtp-go]').click();
+  await expect(quote).toHaveAttribute('data-cw-vt-quote', 'veo');
+  await expect(quote.locator('[data-cw-vt-cost]')).toHaveAttribute('data-cw-vt-cost', '3.2');
+  expect(mock.mkt.calls.filter((c) => c.action === 'video_clip')).toEqual([]); // nothing made before «ولّد»
+  await page.locator('[data-cw-vt-go]').click();
+  await expect(toast(page)).toContainText('المشاهد بتتعمل بـ Veo');
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').map((j) => [j.scene, j.data.provider])).toEqual([[0, 'veo'], [1, 'veo']]);
+  await expect.poll(() => { const m = saved().w.media.video; return [m.tool, m.model, V1().scenes.map((x) => x.d), V1().dur]; }).toEqual(['veo', 'veo-3.1-generate-preview', [4, 4], 8]);
+  // back to «البناء»: «تعليق مصري» — the voice-over row again; Veo does no voice-over and no music → asked with the linked tools that do (decision 4)
+  await pg(page).locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await pg(page).locator('#cw-vt-voice').click(); await page.getByRole('option', { name: /تعليق مصري/ }).click();
+  await expect.poll(() => saved().w.media.video.voice).toBe('eleven');
+  await pg(page).locator('.cp-next').click();
+  await pg(page).locator('[data-cw-voice-gen="V1"]').click();
+  await expect(page.locator('.modal[role=dialog]', { hasText: 'Veo مابتعملش التعليق الصوتي' })).toBeVisible();
+  await expect(page.locator('[data-cw-vt-help="voice"] [data-cw-vt-via]')).toHaveCount(2); // ElevenLabs by its key · Magnific's API
+  await page.locator('[data-cw-vt-help="voice"] [data-cw-vt-via="eleven"]').click();
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'voice').map((j) => j.data.via)).toEqual(['eleven']);
+  await pg(page).locator('[data-cw-music-gen="V1"]').click();
+  await expect(page.locator('[data-cw-vt-help="music"] [data-cw-vt-via]')).toHaveCount(1);
+  await page.locator('[data-cw-vt-help="music"] [data-cw-vt-via="magnific"]').click();
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'music').length).toBe(1);
+});
+
+// video tools decision 12 (Safwat 30 Nov — «سقف كريدت شهري»): a monthly credits cap for each video tool billed in credits, in the settings
+test('video tools decision 12: «سقف كريدت الفيديو الشهري» in «مصادر الذكاء» — Higgsfield and Magnific\'s API, empty = no cap, a bad figure refused; saved in settings «ai».video_credits with the row\'s other keys kept', async ({ page }) => {
+  await start(page);
+  await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
+  await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'settings-ai'; });
+  const card = page.locator('[data-vcap]');
+  await expect(card).toBeVisible();
+  await expect(card.locator('#vcap-higgsfield')).toHaveValue('');
+  await card.locator('#vcap-higgsfield').fill('abc');
+  await card.locator('[data-vcap-save]').click();
+  await expect(card).toContainText('اكتب رقم صحيح');
+  const ai = () => (mock.settings.find((x) => x.section === 'ai') || {}).data || {};
+  const before = Object.keys(ai()).filter((k) => k !== 'video_credits');
+  await card.locator('#vcap-higgsfield').fill('٥٠٠'); // Arabic digits are read
+  await card.locator('#vcap-magnific').fill('2,000');
+  await card.locator('[data-vcap-save]').click();
+  await expect(toast(page)).toContainText('اتحفظ سقف كريدت الفيديو');
+  expect(ai().video_credits).toEqual({ higgsfield: 500, magnific: 2000 });
+  expect(Object.keys(ai()).filter((k) => k !== 'video_credits')).toEqual(before);
+  // empty again = no cap
+  await page.locator('[data-vcap] #vcap-magnific').fill('');
+  await page.locator('[data-vcap] [data-vcap-save]').click();
+  await expect.poll(() => ai().video_credits).toEqual({ higgsfield: 500 });
+});
+
+// CI 1 Dec (PR #93, one run of two): the video tools list answers whenever the server does, and its redraw came at once — between a
+// button's press and its release it took the pressed button away and the click was lost («متابعة للبناء» stayed on «تفاصيل الكامبين»),
+// between a counter's typed digits and their Enter it took the box. The list is read as the wizard opens now, and its redraw waits for
+// the member's hands: no box being typed in, no press going on, no list or popup open — then it is drawn by itself.
+const toolsLanded = (page) => page.waitForResponse((r) => /\/functions\/v1\/ai-images/.test(r.url()) && /video_tools/.test(r.request().postData() || ''));
+test('video tools: the list landing under the member\'s hands waits — the box being typed in stays, the list is drawn once they leave it', async ({ page }) => {
+  await start(page, { mktVideoToolsHeld: true });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await expect.poll(() => mock.mkt.toolsWait.length).toBe(1); // read as the wizard opens
+  await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click();
+  await expect(pg(page).locator('#cw-md-video')).toBeVisible(); // before the list: Magnific's models
+  const idea = pg(page).locator('#cw-idea'); await idea.fill('ريل لمخدة بوهيمي'); await idea.evaluate((el) => { el.dataset.held = '1'; });
+  const landed = toolsLanded(page); mktToolsGo(mock.mkt); await landed; await page.waitForTimeout(400);
+  await expect(pg(page).locator('#cw-idea[data-held]')).toHaveCount(1); // the same box: no redraw under the typing
+  await expect(pg(page).locator('[data-cw-vt1]')).toHaveCount(0);
+  await idea.evaluate((el) => el.blur()); // leaving the box takes nothing of its own (the idea is kept as typed): the list comes by itself
+  await expect(pg(page).locator('[data-cw-vt1]')).toHaveAttribute('data-cw-vt1', 'magnific');
+  await expect(pg(page).locator('#cw-idea')).toHaveValue('ريل لمخدة بوهيمي');
+});
+test('video tools: the list landing while «متابعة للبناء» is pressed keeps the button and its click', async ({ page }) => {
+  await start(page, { mktVideoToolsHeld: true });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await expect.poll(() => mock.mkt.toolsWait.length).toBe(1);
+  await pg(page).locator('#cw-n-post').fill('1'); await pg(page).locator('#cw-n-post').press('Enter');
+  await pg(page).locator('#cw-idea').fill('بوست لمخدة بوهيمي');
+  const next = pg(page).locator('.cp-next'); await next.evaluate((el) => { el.dataset.held = '1'; });
+  const b = await next.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+  const landed = toolsLanded(page); mktToolsGo(mock.mkt); await landed; await page.waitForTimeout(400); // the answer lands under the press
+  await expect(pg(page).locator('.cp-next[data-held]')).toHaveCount(1); // the same button
+  await page.mouse.up();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await expect.poll(() => mock.mkt.campaigns.length).toBe(1);
 });

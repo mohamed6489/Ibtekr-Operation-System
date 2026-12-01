@@ -69,7 +69,8 @@
   // 5 or 10 only, the others a range; a video is VIDEO_MAX seconds at most, whatever its scenes.
   const CLIP = Object.freeze({ 'seedance-2.5': { min: 4, max: 30 }, 'seedance-2.0': { min: 4, max: 15 }, 'kling-2.5': { fixed: [5, 10] }, 'minimax-h3': { min: 5, max: 15 } });
   const VIDEO_MAX = 30;
-  const clipRange = (model) => CLIP[model] || CLIP['seedance-2.5'];
+  // a model of another video tool (video tools, phase A — Higgsfield, Veo): its clip lengths from the shared catalog (video-tools.js)
+  const clipRange = (model) => CLIP[model] || (root && root.IBVideoTools && root.IBVideoTools.clipOf(model)) || CLIP['seedance-2.5'];
   function clipSeconds(d, model) {
     const m = clipRange(model); const n = Math.max(1, Math.round(Number(d) || 0));
     if (m.fixed) return m.fixed.reduce((best, x) => (Math.abs(x - n) < Math.abs(best - n) ? x : best), m.fixed[0]);

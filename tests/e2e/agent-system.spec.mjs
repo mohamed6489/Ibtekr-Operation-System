@@ -388,7 +388,7 @@ test('chat-flows phase 4 part 2 — «غير سعر منتج Cushion»: the prod
   await expect(c2.locator('[data-cf-opt]')).toHaveText([/السعر/, /تحويل لمسودة/, /القسم/, /المخزون/, /البراند/, /المبتكر/, /باقي البيانات/]);
   await c2.locator('[data-cf-opt="brand"]').click(); await c2.locator('[data-cf-open="productEdit"]').click();
   await expect(page.locator('.modal')).toContainText('نقل منتج لبراند تاني'); await page.keyboard.press('Escape');
-  await expect(c2.locator('[data-cf-back]')).toHaveCount(0); // opened: «افتحه تاني» only — a new message starts the next one
+  await expect(c2.locator('[data-cf-back]')).toHaveCount(2); // opened: «غيّر» stays on each answer (Safwat 30 Nov) — a new message starts the next one
   await send(page, 'عدل المنتج Cushion');
   const c3 = pg(page).locator('[data-cf="productEdit"]'); await c3.locator('[data-cf-product="9001"]').click(); await c3.locator('[data-cf-next="product"]').click();
   await c3.locator('[data-cf-opt="page"]').click(); await c3.locator('[data-cf-open="productEdit"]').click();
@@ -401,6 +401,31 @@ test('chat-flows phase 4 part 2 — «غير سعر منتج Cushion»: the prod
 // Safwat 29 Nov (docs/superpowers/plans/2026-11-29-assistants-products.md decision 2): several products — Enter adds the SKU said, a pick adds
 // one, × takes it off, each with its photo, name and SKU — then the bulk bar's own popup; or «أو ارفع شيت»: its kind, its template, the file
 // checked against it and a review before «طبّق» writes
+
+// Safwat 30 Nov («عايز يبقي فيه حاجة اقدر ارجع او اعدل عشان اعدل الايرور ده»): the products page's own refusal (editWhy) shows in the
+// card before its popup, with «غيّر» on every answer — even after the popup opened
+test('«تعديل منتج» on two makers\' products: «السعر» says one maker at a time; the refusal shows in the card with «غيّر» — a product taken off, the price popup opens; «غيّر» stays after it opened', async ({ page }) => {
+  await openAi(page, 'التشغيل');
+  await send(page, 'عدل منتج');
+  const card = pg(page).locator('[data-cf="productEdit"]'); await expect(card).toBeVisible();
+  await card.locator('[data-cf-in]').fill('IBTA4040'); await card.locator('[data-cf-search]').click(); await expect(card.locator('[data-cf-pcard="9001"]')).toBeVisible();
+  await card.locator('[data-cf-in]').fill('Boho'); await card.locator('[data-cf-search]').click(); await expect(card.locator('[data-cf-pcard="9004"]')).toBeVisible();
+  await card.locator('[data-cf-next="product"]').click();
+  await expect(card.locator('[data-cf-opt="price"]')).toContainText('لمنتجات مبتكر واحد في المرة'); // two makers' products
+  await card.locator('[data-cf-opt="price"]').click();
+  await expect(card).toContainText('حدد منتجات مبتكر واحد بس'); await expect(card).toContainText('دوس «غيّر» جنب «المنتجات»');
+  await expect(card.locator('[data-cf-done="what"]')).toHaveCount(0); await expect(page.locator('.modal')).toHaveCount(0); // nothing picked, nothing opened
+  // «غيّر» on the products: the two picked stay — one taken off, then the price opens the products page's own popup
+  await card.locator('[data-cf-back="product"]').click();
+  await expect(card.locator('[data-cf-pcard]')).toHaveCount(2); await card.locator('[data-cf-unpick="9004"]').click();
+  await card.locator('[data-cf-next="product"]').click(); await card.locator('[data-cf-opt="price"]').click();
+  await card.locator('[data-cf-open="productEdit"]').click();
+  await expect(page.locator('.modal')).toContainText('تعديل سعر منتج'); await page.keyboard.press('Escape'); await expect(page.locator('.modal')).toHaveCount(0);
+  // opened: «غيّر» stays on its answers — the edit asked again
+  await expect(card).toContainText('ولو عايز تغيّر حاجة دوس «غيّر» جنبها فوق');
+  await card.locator('[data-cf-back="what"]').click(); await expect(card.locator('[data-cf-opt="brand"]')).toBeVisible();
+  expect(asks().length).toBe(0); // the system's own steps — no model
+});
 test('«تعديل منتج» — several products (Enter / a pick adds, × takes off) then the bulk popup; a prices sheet checked and reviewed before it is written', async ({ page }) => {
   mock.pushEnabled = true;
   await openAi(page, 'التشغيل');

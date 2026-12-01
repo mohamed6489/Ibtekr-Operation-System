@@ -744,10 +744,20 @@
   // the owner 17 Nov («عايز احجمها اخلي تعديل السعر بال bulk يبقي لمنتجات مبتكر واحد بس بحيث انا متلغبطش»): every picked product of one
   // maker, for every kind of change — a mix is refused before the popup opens and the member fixes the selection himself
   const oneMaker = (l) => new Set(l.map((p) => (p.vendorId == null ? '' : String(p.vendorId)))).size === 1 && l.every((p) => p.vendorId != null);
+  // why an edit cannot open on these products ('' = it can): the bulk bar's own refusals, and the chat's steps ask the same before they
+  // open it (Safwat 30 Nov — «عايز يبقي فيه حاجة اقدر ارجع او اعدل عشان اعدل الايرور ده»: the reason shows in the chat's card, with «غيّر»)
+  function editWhy(what, l) {
+    if (what === 'price') {
+      if (!oneMaker(l)) return 'حدد منتجات مبتكر واحد بس — تعديل السعر بالجملة لمنتجات مبتكر واحد في المرة';
+      if (!l.some((p) => p.type !== 'Variable' && p.sale)) return 'المنتجات دي Variable أو من غير سعر — السعر بيتعدل من صفحة كل منتج';
+    }
+    if (what === 'stock' && !l.some((p) => p.type !== 'Variable')) return 'مخزون المنتجات الـ Variable بيتعدل لكل تركيبة من صفحة المنتج';
+    if (what === 'maker') { const V = window.IBVendors; if (!(V && V.store && V.store.all ? V.store.all() : []).some((v) => v.wooVendorId)) return 'مفيش مبتكرين بمتجر على الموقع لسه'; }
+    return '';
+  }
   function bulkPrice(l) {
-    if (!oneMaker(l)) { K.toast('حدد منتجات مبتكر واحد بس — تعديل السعر بالجملة لمنتجات مبتكر واحد في المرة', 'error'); return; }
+    const why = editWhy('price', l); if (why) { K.toast(why, 'error'); return; }
     const C = can(); const simple = l.filter((p) => p.type !== 'Variable' && p.sale);
-    if (!simple.length) { K.toast('المنتجات دي Variable أو من غير سعر — السعر بيتعدل من صفحة كل منتج', 'error'); return; }
     // decision 12: the vendor price = the sale price − Dokan's commission on it (the product's own, else the store's / category's)
     // decision 16: «سعر المبتكر» / «نسبة إبتكر» give the new maker price / rate → the sale price by priceFromVendor (the fee before the
     // division, up to the next 10) and the regular = sale + a random 15–30% (one per product, the same in the preview and the save)
@@ -858,7 +868,7 @@
   // bulk stock (Figma 703:4703): الكمية / زوّد-قلّل / حسب الطلب، والتنبيه 0–5 (decision 8)
   function bulkStock(l) {
     const simple = l.filter((p) => p.type !== 'Variable');
-    if (!simple.length) { K.toast('مخزون المنتجات الـ Variable بيتعدل لكل تركيبة من صفحة المنتج', 'error'); return; }
+    const why = editWhy('stock', l); if (why) { K.toast(why, 'error'); return; }
     K.form({ title: 'تعديل مخزون ' + (simple.length === 1 ? 'منتج' : simple.length + ' منتجات'), values: { mode: 'set', qty: '10', alert: '3' }, submitLabel: 'احفظ المخزون',
       fields: (f, e, set, draw) => [K.Radios({ value: f.mode, onChange: (v) => { f.mode = v; draw(); }, options: [{ value: 'set', label: 'حدد الكمية' }, { value: 'add', label: 'زوّد / قلّل' }, { value: 'demand', label: 'حسب الطلب (بيتصنع بعد الأوردر)', hint: 'المنتج يفضل متاح للشراء ومدة التصنيع بتظهر للعميل.' }] }),
         f.mode !== 'demand' ? K.field.text('qty', f.mode === 'add' ? 'الزيادة (سالب للنقص)' : 'الكمية', f, e, set, { required: true, inputmode: 'numeric' }) : null,
@@ -1484,5 +1494,5 @@
   // a deep link opened before the sign-in finished: draw again once the permissions are known
   document.addEventListener('ib:directory', () => { if (window.IBPages.current === 'products') R(); });
 
-  window.IBPages.register('products', { title: 'المنتجات', hash: (hs) => route(hs), defaultHash, view, canLeave: (proceed) => leaveGuard(proceed), api: { st, go, planCategories: openPlan, ensure: () => { if (PR()) PR().ensure(); }, ready: () => !!PR() && PR().state() === 'ready', makerItems, openRecords, openEdit: (id) => go('products-edit-' + id), copyLinks, reportBlocks, kpiPicker, bulkPrice, makerPrice, makerMove, toDraft, publish, toTrash, moveBrand, moveVendor, changeCat, bulkStock, thumb: (p) => Thumb(p.img) } });
+  window.IBPages.register('products', { title: 'المنتجات', hash: (hs) => route(hs), defaultHash, view, canLeave: (proceed) => leaveGuard(proceed), api: { st, go, planCategories: openPlan, ensure: () => { if (PR()) PR().ensure(); }, ready: () => !!PR() && PR().state() === 'ready', makerItems, openRecords, openEdit: (id) => go('products-edit-' + id), copyLinks, reportBlocks, kpiPicker, editWhy, bulkPrice, makerPrice, makerMove, toDraft, publish, toTrash, moveBrand, moveVendor, changeCat, bulkStock, thumb: (p) => Thumb(p.img) } });
 })();

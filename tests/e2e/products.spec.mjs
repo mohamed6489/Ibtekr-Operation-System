@@ -698,16 +698,20 @@ test('5.5 / B3: the type is a group of the «فلتر» next to the sort (the pi
   await page.locator('#pg-products [data-sm-btn="products"]').click();
   await page.locator('[role=listbox] [role=option]', { hasText: 'الاسم: A → Z' }).click();
   await expect(rows.first()).toContainText('Boho mirror');
-  // the reports tab: four default cards, the picker adds one and saves the choice for the member
+  // the reports tab: four default cards; the page's one «تخصيص التقارير» (Safwat 1 Dec — dec1-requests 4.6: the squares picker is gone)
+  // lists every card, the rest start off — one switched on is saved for the member
   await page.getByRole('tab', { name: 'التقارير' }).click();
-  await expect(page.locator('#pg-products [data-prod-kpis] .kpi')).toHaveCount(4);
-  await page.locator('[data-prod-kpi-custom]').click();
-  await expect(page.locator('[data-kpi-pick] [data-kpi-count]')).toHaveText('مختار 4 من 8');
-  await page.locator('[data-kpi="drafts"]').click();
-  await page.locator('[data-kpi-save]').click();
-  await expect(page.locator('#pg-products [data-prod-kpis] .kpi')).toHaveCount(5);
+  await expect(page.locator('#pg-products [data-prod-kpis] .kpi:visible')).toHaveCount(4);
+  await expect(page.locator('[data-prod-kpi-custom]')).toHaveCount(0);
+  await page.locator('#pg-products [data-pn-custom="products:reports"]').click();
+  const pick = page.locator('.modal[role=dialog]', { hasText: 'تخصيص التقارير' });
+  await expect(pick.locator('[data-pn-kpis]')).toHaveAttribute('data-pn-kpis', '4');
+  await expect(pick.locator('[data-pn-item="kpi:drafts"] [role=switch]')).toHaveAttribute('aria-checked', 'false');
+  await pick.locator('[data-pn-item="kpi:drafts"] [role=switch]').click();
+  await pick.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(page.locator('#pg-products [data-prod-kpis] .kpi:visible')).toHaveCount(5);
   await expect(page.locator('#pg-products .kpi').filter({ hasText: 'مسودات' })).toContainText('1'); // Macrame Feathers
-  await expect.poll(() => mock.requests.filter((r) => /user_prefs/.test(r) && /POST/.test(r)).length).toBeGreaterThan(0);
+  await expect.poll(() => ((mock.prefs.find((p) => p.key === 'panel.prefs') || {}).data || {})['products:reports']).toMatchObject({ hidden: expect.not.arrayContaining(['kpi:drafts']) });
 });
 
 // ---------------------------------------------------------------- phase 12 T2: «تكرار كمنتج جديد»

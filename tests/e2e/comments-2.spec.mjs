@@ -628,34 +628,30 @@ test('comment 15 — «استرجاع» on the order with its reason: a product 
   await expect.poll(() => { const i = mock.orderItems.find((x) => x.id === 5001); return [i.status, i.ret && i.ret.reason]; }).toEqual(['مرتجع للمبتكر', 'العميل غيّر رأيه']);
 });
 
-// ---- comment 16: the reports' cards picker looks like the prototype's ----
-test('comment 16 — «تخصيص اللوحة» of the reports cards: the prototype\'s picker — the choices as bordered cards two a row, the picked ones tinted with a filled tick, the value at the end', async ({ page }) => {
+// ---- comment 16 (15 Nov) asked for the prototype's squares picker; Safwat 1 Dec [#18] (dec1-requests 4.6) replaced it everywhere by
+// the one drag list: a grip, the name, its kind and a show switch ----
+test('comment 16 → 1 Dec [#18]: the cards\' picker is the drag list — a grip, the name with its kind under it and a switch; no squares picker on the reports tabs nor on the products page', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await signIn(page);
   await go(page, 'reports-tickets');
-  await page.locator('#reports [data-kpi-custom="tickets"]').click();
-  const m = page.locator('.modal[role=dialog]').filter({ hasText: 'تخصيص تقارير الطلبات' });
-  const css = (loc, prop) => loc.evaluate((e, p) => getComputedStyle(e)[p], prop);
-  const grid = m.locator('.kpi-pick-grid').first();
-  expect(await css(grid, 'display')).toBe('grid');
-  expect((await css(grid, 'gridTemplateColumns')).split(' ').length).toBe(2);
-  const on = m.locator('.kpi-opt.on').first(); const off = m.locator('.kpi-opt:not(.on)').first();
-  expect(await css(on, 'display')).toBe('flex');
-  expect(parseFloat(await css(on, 'minHeight'))).toBeGreaterThanOrEqual(56);
-  expect(await css(on, 'borderTopStyle')).toBe('solid');
-  expect(await css(on, 'backgroundColor')).not.toBe(await css(off, 'backgroundColor')); // the picked ones are tinted
-  expect(await css(on.locator('.mchk'), 'backgroundColor')).toBe('rgb(0, 86, 66)'); // the filled tick
-  expect(await css(off, 'opacity')).toBe('0.45'); // 8 of 8 picked: the rest wait
-  // a card: the tick, the name with its hint under it, the value now at the far end
-  const [tick, text, val] = await Promise.all([on.locator('.mchk').boundingBox(), on.locator('.kpi-opt-t').boundingBox(), on.locator('.kpi-opt-v').boundingBox()]);
-  expect(tick.x).toBeGreaterThan(text.x); expect(val.x + val.width).toBeLessThanOrEqual(text.x + 1); // RTL: tick · text · value
-  // the products reports' picker is the same component
+  await expect(page.locator('#reports [data-kpi-custom]')).toHaveCount(0);
+  await page.locator('#reports [data-pn-custom="reports:tickets"]').click();
+  const m = page.locator('.modal[role=dialog]').filter({ hasText: 'تخصيص التقارير — تقارير الطلبات' });
+  await expect(m.locator('.kpi-pick-grid, .kpi-opt')).toHaveCount(0);
+  const row = m.locator('.dc-row[data-pn-item="kpi:open"]');
+  await expect(row.locator('.dc-l small')).toHaveText('رقم');
+  // a row: the grip · the name and its kind · the switch at the far end (RTL)
+  const [grip, text, sw] = await Promise.all([row.locator('[data-grip]').boundingBox(), row.locator('.dc-l').boundingBox(), row.locator('[role=switch]').boundingBox()]);
+  expect(grip.x).toBeGreaterThan(text.x); expect(sw.x + sw.width).toBeLessThanOrEqual(text.x + 1);
+  await expect(m.locator('[data-pn-kpis]')).toContainText('كروت الأرقام الظاهرة: 8 من 8');
   await m.getByRole('button', { name: 'إلغاء' }).click();
+  // the products reports: the page's own one button, the same list
   await go(page, 'products-reports');
-  await page.locator('#pg-products [data-prod-kpi-custom]').click();
-  const p = page.locator('.modal[role=dialog]').filter({ hasText: 'تخصيص تقارير المنتجات' });
-  expect(await css(p.locator('.kpi-pick-grid').first(), 'display')).toBe('grid');
-  expect(await css(p.locator('.kpi-opt').first(), 'borderTopStyle')).toBe('solid');
+  await expect(page.locator('#pg-products [data-prod-kpi-custom]')).toHaveCount(0);
+  await page.locator('#pg-products [data-pn-custom="products:reports"]').click();
+  const p = page.locator('.modal[role=dialog]').filter({ hasText: 'تخصيص التقارير' });
+  await expect(p.locator('.dc-row[data-pn-item="kpi:sold"] [role=switch]')).toHaveAttribute('aria-checked', 'true');
+  await expect(p.locator('.kpi-pick-grid, .kpi-opt')).toHaveCount(0);
 });
 
 // ---- comments 17–19: the stock records table ----

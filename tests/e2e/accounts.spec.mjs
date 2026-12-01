@@ -119,6 +119,25 @@ test('a subscription needs its name, end date and alerts; it is stored with them
   await expect(main(page).locator('.subs-tbl')).toContainText(/باقي [45] يوم/);
 });
 
+// Safwat 1 Dec (docs/superpowers/plans/2026-12-01-accounts-sheet.md decision 6): his sheet's two domains are paid years ahead — the payment is
+// all the years' price, and a year's cost is its share (10,788.80 for ten years = 1,078.88 a year), not the whole payment
+test('a subscription paid several years ahead: its yearly cost is the payment over its years; a yearly one its payment, a monthly one twelve', async ({ page }) => {
+  const sub = (id, name, amount, ends, note) => ({ id, on_date: '2024-01-04', direction: 'withdraw', category: 'الاشتراكات', beneficiary: name, beneficiary_other: false, amount, note: null, sub_name: name, sub_is_other: false,
+    sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: note, details: null, staff_kind: null, reason: null, account: null, created_by: null, created_at: '2026-12-01T10:00:00Z', voided_at: null });
+  mock.acc.acc_expenses.push(sub(70, 'ibtekr.club', 10788.8, '2034-01-04', 'دومين · مدفوع 10 سنين · 20 USD في السنة'), sub(71, 'ibtekr.com', 9170.45, '2029-05-12', 'دومين · مدفوع ٥ سنين'),
+    sub(72, 'Hostinger', 33175.5, '2027-07-06', 'سنوي · Hosting · 615 USD'), sub(73, 'chat GPT', 1000, '2027-01-01', 'شهري · 19 USD'));
+  await openAccounts(page);
+  await tab(page, 'الاشتراكات').click();
+  const row = (name) => main(page).locator('.subs-tbl tbody tr', { hasText: name }).locator('td');
+  const cells = async (name) => (await row(name).allTextContents()).map((t) => t.replace(/[٬,]/g, '').trim());
+  const club = await cells('ibtekr.club'); const com = await cells('ibtekr.com'); const host = await cells('Hostinger'); const gpt = await cells('chat GPT');
+  expect([club[4], club[6]]).toEqual(['10788.80', '1078.88']); // the last payment — the ten years; a year — its tenth
+  expect([com[4], com[6]]).toEqual(['9170.45', '1834.09']);
+  expect([host[4], host[6]]).toEqual(['33175.50', '33175.50']);
+  expect([gpt[4], gpt[6]]).toEqual(['1000.00', '12000.00']);
+  await expect(main(page).locator('.kpi', { hasText: 'التكلفة السنوية المتوقعة' })).toContainText(/48[٬,]?088\.47/); // 1,078.88 + 1,834.09 + 33,175.50 + 12,000
+});
+
 test('makers: Dokan balance, the open Dokan request, a deposit recorded here lowers the net; the brief and the Dokan statement read-only', async ({ page }) => {
   await openAccounts(page);
   await page.evaluate(() => window.IBReportBlocks.periodSet('makers-acc', { from: '2020-01-01', to: '2030-12-31' })); // Safwat 24 Nov: the tab's period — every date here

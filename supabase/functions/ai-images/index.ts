@@ -1786,10 +1786,14 @@ async function keepDirectMedia(deps: Deps, campaignId: string, piece: string, pa
 // the cut (several clips) then the mixes one after the other, each started when the one before is done (video_poll)
 async function videoAssemble(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'assemble', args); if ('error' in got) return got.error;
-  const { req, p } = got; const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
+  const { req, p, w } = got; const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
   const jobs = await videoJobs(deps, req.campaignId, req.piece);
   if (openJobs(jobs).length) return json(409, { error: 'busy_piece', open: openJobs(jobs).length });
-  const plan = mixPlan(jobs, Array.isArray(p.scenes) ? p.scenes : [], p.method);
+  // the campaign's sound (video tools decision 8): «صوت الموديل نفسه» (picked, on a model that has sound) = no voice-over mixed in;
+  // else «تعليق مصري» = the voice-over over the clips muted
+  const pick = campaignTool(await settingsOf(deps), w, p);
+  const native = isObj(w.media) && isObj(w.media.video) && w.media.video.voice === 'native' && VT.audio(pick.tool, pick.model);
+  const plan = mixPlan(jobs, Array.isArray(p.scenes) ? p.scenes : [], p.method, native ? { native: true } : { silent: true });
   if ('error' in plan) return json(409, { error: 'clips' });
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
   return await videoRun(deps, who, videoLabel(p, 'التجميع'), async () => {

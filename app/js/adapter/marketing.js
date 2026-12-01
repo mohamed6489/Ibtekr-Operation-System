@@ -299,7 +299,10 @@
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
         const reason = s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'notfound' : s === 402 ? 'ai_cap' : s === 429 ? 'busy' : s === 503 ? 'not_configured' : s === 502 ? 'ai_error' : s === 409 ? 'conflict' : s === 499 ? 'stopped' : 'network';
         return { ok: false, reason, field: b && b.field ? String(b.field) : null, status: b && Number.isInteger(b.status) ? b.status : null, configured: b && typeof b.configured === 'boolean' ? b.configured : null,
-          code: b && typeof b.error === 'string' ? b.error.slice(0, 60) : null, text: b && typeof b.text === 'string' ? b.text.slice(0, 200) : null };
+          code: b && typeof b.error === 'string' ? b.error.slice(0, 60) : null, text: b && typeof b.text === 'string' ? b.text.slice(0, 200) : null,
+          // the video tools (2026-11-30-video-tools.md): the tool that refused and its credits cap — names and numbers only
+          provider: b && typeof b.provider === 'string' ? b.provider.slice(0, 20) : null, tool: b && typeof b.tool === 'string' ? b.tool.slice(0, 20) : null,
+          cap: b && Number.isFinite(Number(b.cap)) && b.cap != null ? Number(b.cap) : null, used: b && Number.isFinite(Number(b.used)) && b.used != null ? Number(b.used) : null, need: b && Number.isFinite(Number(b.need)) && b.need != null ? Number(b.need) : null };
       }
       return { ok: true, body: d };
     } catch (e) { return { ok: false, reason: signal && signal.aborted ? 'stopped' : 'network' }; }
@@ -398,8 +401,15 @@
 
   // ---------- the video (9.5.5, decisions 57–64): the bridge's jobs through ai-images; the page polls while a piece has open jobs ----------
   const VIDEO_WHY = { not_linked: 'اربط حساب Magnific الأول من «إعدادات الصور» في المنتجات', busy_piece: 'فيه مهام لسه شغالة على الفيديو ده — استنى تخلص', clips: 'ولّد كل المشاهد الأول',
-    image: 'ولّد صورة المشهد الأول', scenes: 'وزّع المشاهد الأول', scene: 'المشهد ده مش موجود', piece: 'القطعة دي مش فيديو — احفظ وجرّب تاني', text: 'اكتب نص الفويس أوفر', voice: 'اختار الصوت', type: 'اختار نوع الموسيقى', path: 'الملف مش مرفوع', role: 'نوع الملف مش معروف' };
-  const videoMessage = (r) => (r.reason === 'not_configured' ? (r.code === 'not_linked' ? VIDEO_WHY.not_linked : 'الجسر لـ Magnific مش متوصّل') : r.reason === 'conflict' ? (VIDEO_WHY[r.code] || 'الفيديو مشغول دلوقتي — جرّب كمان شوية')
+    image: 'ولّد صورة المشهد الأول', scenes: 'وزّع المشاهد الأول', scene: 'المشهد ده مش موجود', piece: 'القطعة دي مش فيديو — احفظ وجرّب تاني', text: 'اكتب نص الفويس أوفر', voice: 'اختار الصوت', type: 'اختار نوع الموسيقى', path: 'الملف مش مرفوع', role: 'نوع الملف مش معروف',
+    tool: 'مقاطع «Magnific (الـ Space)» بتتعمل على Magnific نفسه: «ابعت لـ Magnific» في البناء وبعدها «هات النتائج»', via: 'اختار الأداة اللي هتعمل التعليق الصوتي' };
+  // the tool a refusal names (video tools decision 6 — not linked or paused)
+  const TOOL_NAME = { higgsfield: 'Higgsfield', veo: 'Google Veo (مفتاح Gemini)', elevenlabs: 'ElevenLabs', magnific: 'Magnific' };
+  const toolMessage = (r) => (r.provider && TOOL_NAME[r.provider] ? TOOL_NAME[r.provider] + ' مش مربوط أو موقوف دلوقتي — الأدمن يربطه أو يكمّله من «الإعدادات › الربط بالمنصات»' : null);
+  const capMessage = (r) => 'سقف كريدت ' + (TOOL_NAME[r.tool] || r.tool || 'الأداة') + ' الشهري هيتعدّى' + (r.cap != null ? ' — اتصرف ' + (r.used || 0) + ' من ' + r.cap + ' والمقطع محتاج ' + (r.need || 0) : '') + '. الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية';
+  const videoMessage = (r) => (r.reason === 'ai_cap' && r.code === 'credit_cap' ? capMessage(r) : r.reason === 'ai_cap' ? 'سقف الـ AI الشهري هيتعدّى — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي»'
+    : r.code === 'quote' ? 'Higgsfield ماردّش بسعر المقطع — جرّب تاني كمان شوية'
+    : r.reason === 'not_configured' ? (toolMessage(r) || (r.code === 'not_linked' ? VIDEO_WHY.not_linked : 'الجسر لـ Magnific مش متوصّل')) : r.reason === 'conflict' ? (VIDEO_WHY[r.code] || 'الفيديو مشغول دلوقتي — جرّب كمان شوية')
     : r.reason === 'invalid' ? (VIDEO_WHY[r.field] || MESSAGES.invalid) : r.reason === 'busy' ? 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني' : r.reason === 'forbidden' ? MESSAGES.forbidden : r.reason === 'notfound' ? MESSAGES.notfound : r.reason === 'ai_error' ? 'Magnific ماردش — جرّب تاني' : MESSAGES.network);
   const toJob = (j) => (j && typeof j === 'object' ? { id: Number(j.id), kind: String(j.kind || ''), scene: j.scene == null ? null : Number(j.scene), status: String(j.status || ''), ref: j.ref || null, path: typeof j.path === 'string' ? j.path : null, bytes: j.bytes == null ? null : Number(j.bytes), error: j.error || null, data: j.data && typeof j.data === 'object' ? j.data : {}, createdAt: j.createdAt || null, doneAt: j.doneAt || null } : null);
   async function videoCall(action, cid, piece, extra, logAs) {
@@ -413,7 +423,26 @@
     return { ok: true, job: toJob(b.job), jobs: Array.isArray(b.jobs) ? b.jobs.map(toJob).filter(Boolean) : null, open: Number(b.open) || 0, final: toJob(b.final) };
   }
   const videoClip = (cid, piece, scene) => videoCall('video_clip', cid, piece, scene == null ? {} : { scene: Number(scene) }, 'clip');
-  const videoVoice = (cid, piece, a) => videoCall('video_voice', cid, piece, { voice: (a || {}).voice, text: clean((a || {}).text, 1500) }, 'voice');
+  const videoVoice = (cid, piece, a) => videoCall('video_voice', cid, piece, { voice: (a || {}).voice, text: clean((a || {}).text, 1500), via: (a || {}).via === 'eleven' || (a || {}).via === 'magnific' ? a.via : undefined }, 'voice');
+  // the campaign's video tool (docs/superpowers/plans/2026-11-30-video-tools.md, phase A — Safwat 30 Nov): the linked accounts and the
+  // tools they open (decision 6 — names only, never a key), each credits tool's month against its cap (decision 12), and the cost of a
+  // piece's clips before «ولّد» (decision 5)
+  async function videoTools() {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    const r = await invoke('ai-images', { action: 'video_tools' });
+    if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
+    const b = r.body || {}; const arr = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
+    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific' };
+  }
+  async function videoQuote(cid, piece, scenes) {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    if (!cid) return { ok: false, reason: 'invalid', message: 'احفظ الكامبين الأول' };
+    await flush(cid);
+    const r = await invoke('ai-images', Object.assign({ action: 'video_quote', campaign_id: cid, piece }, Array.isArray(scenes) ? { scenes: scenes.map(Number) } : {}));
+    if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
+    const b = r.body || {}; const n = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x));
+    return { ok: true, tool: String(b.tool || ''), model: String(b.model || ''), unit: String(b.unit || ''), amount: n(b.amount), seconds: Array.isArray(b.seconds) ? b.seconds.map(Number) : [], cap: n(b.cap), used: n(b.used) };
+  }
   const videoMusic = (cid, piece, type) => videoCall('video_music', cid, piece, { type }, 'music');
   const videoAssemble = (cid, piece) => videoCall('video_assemble', cid, piece, {}, 'assemble');
   const videoPoll = (cid, piece) => videoCall('video_poll', cid, piece, {}, null);
@@ -1619,7 +1648,7 @@
 
   window.IBMarketing = { load, ensure, clear, state: () => st, can, campaigns, posts, templates, getPost, wallet, credits, open, create, save, saveSoon, flush, forget, archive,
     upload, uploadTemplate, url, cachedUrl, blob, product, refLink, checkFile, generate, magnificStatus, magnificSend, magnificFetch, edit, write, schedule, move, caption, published, remove, pause, resume,
-    videoClip, videoVoice, videoMusic, videoAssemble, videoPoll, videoUpload, videoScenes,
+    videoClip, videoVoice, videoMusic, videoAssemble, videoPoll, videoUpload, videoScenes, videoTools, videoQuote,
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,

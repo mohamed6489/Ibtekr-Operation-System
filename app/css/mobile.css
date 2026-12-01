@@ -716,3 +716,32 @@
   .ag-rule-t { flex: 1 1 0; }
   .ag-rule-s { order: 5; flex: 1 1 100%; padding-inline-start: 56px; }
 }
+
+/* ---------- 42. The customer's file in a conversation (Safwat 29 Nov — docs/superpowers/plans/2026-11-29-cs-panel-sheet.md) ----------
+   Under 1280px there is no room for it as the inbox's third column (app.css hides it there), so its toggle opens it as a sheet over
+   the chat (block 20 — .cs-inbox[data-sheet=open], closed by default): on a phone the whole screen over the conversation, as the
+   conversation itself is (§17); from 768 to 1279 a side sheet on the left, from under the top bar to the bottom, with the chat in
+   sight and working beside it — nothing is dimmed and the page moves as always, and the top bar's menus open over it (z-index 4,
+   under the bar's 5). Its head — its name and «إغلاق» — stays on top while it scrolls. From 1280px nothing here applies. */
+@media (max-width:1279px){
+  .cs-inbox[data-sheet=open]>.cs-panel{display:block;position:fixed;z-index:4;top:calc(var(--dm-h,0px) + 48px);bottom:0;inset-inline-end:0;width:min(360px,calc(100vw - 48px));
+    overflow-y:auto;overscroll-behavior:contain;background:var(--color-bg-layout);border-inline-start:1px solid var(--color-border-default);box-shadow:0 8px 32px rgba(46,42,27,.2);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .cs-panel>.pn-sheet-h{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 6px;padding-inline-start:16px;background:var(--color-bg-base);border-bottom:1px solid var(--color-border-subtle)}
+  .cs-panel>.pn-sheet-h h2{flex:1 1 auto;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cs-panel>.pn-sheet-h .icon-btn{flex:none;width:44px;height:44px}
+  .cs-inbox[data-sheet=open]>.cs-panel.sheet-in{animation:m-side-in .22s var(--m-ease)}
+  /* «اطلع لأول الصفحة» sits where the sheet is */
+  body:has(main:not([hidden]) .cs-inbox[data-sheet=open]) .to-top{display:none}
+}
+/* the top bar is 56px from the upright tablet down */
+@media (max-width:1023px){.cs-inbox[data-sheet=open]>.cs-panel{top:calc(var(--dm-h,0px) + 56px)}}
+/* a phone: a page of its own over the conversation (which is z-index 30 itself — the file comes after it), its head like the assistant's */
+@media (max-width:767px){
+  .cs-inbox[data-sheet=open]>.cs-panel{z-index:30;top:var(--dm-h,0px);left:0;right:0;width:auto;border:0;box-shadow:none}
+  .cs-inbox[data-sheet=open]>.cs-panel.sheet-in{animation:m-sheet-up .22s var(--m-ease)}
+  .cs-panel>.pn-sheet-h{min-height:56px;padding-block:6px}
+  .cs-panel>.pn-sheet-h h2{font-size:17px;line-height:24px;font-weight:700}
+  .cs-panel>.pn-sheet-h .icon-btn{border-radius:50%;background:var(--color-bg-container);background-clip:content-box;border:2px solid transparent}
+}
+@keyframes m-side-in{from{transform:translateX(-24px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.cs-inbox[data-sheet=open]>.cs-panel.sheet-in{animation:none}}

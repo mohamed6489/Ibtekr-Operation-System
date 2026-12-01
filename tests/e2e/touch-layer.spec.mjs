@@ -159,3 +159,64 @@ test('the AI providers card: a phone — one column, the company-and-model list 
   expect(tl.over).toBeLessThanOrEqual(0); expect(tl.under).toBe(true); expect(tl.line).toBe(true); expect(tl.halves).toBe(true);
   await done(t.ctx);
 });
+
+// Safwat 29 Nov (docs/superpowers/plans/2026-11-29-cs-panel-sheet.md): under 1280px the customer's file in a conversation was hidden —
+// «إنشاء أوردر» and «إرسال لينك دفع» out of reach on a phone or a tablet. Its toggle opens it now as a sheet over the chat: a page of its
+// own on a phone (a finger scrolls it, the conversation stays still under it), a side sheet on the left from 768 to 1279 with the chat in
+// sight beside it. Closed by default and whenever a conversation opens; closed again once one of its actions puts a ready reply in the
+// box. From 1280px the column is what it was.
+test('the customer\'s file in a conversation: a phone and a tablet open it as a sheet over the chat and reach «إنشاء أوردر»; a desktop keeps its column', async ({ browser, baseURL }) => {
+  for (const [w, h] of [[390, 844], [820, 1180]]) {
+    const phone = w < 768; const { ctx, page } = await open(browser, baseURL, { width: w, height: h }, true);
+    await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready'); await go(page, 'cs-inbox');
+    const inbox = page.locator('#pg-cs .cs-inbox'); const sheet = page.locator('#pg-cs .cs-inbox[data-sheet="open"] > .cs-panel'); const toggle = page.locator('#pg-cs [data-panel-toggle]');
+    await expect(inbox).toHaveAttribute('data-sheet', 'closed');
+    // a conversation opens with its file closed: nothing covers the chat
+    await page.locator('#pg-cs .cs-list .cv', { hasText: 'سلوى زيتوني' }).tap();
+    await expect(page.locator('#pg-cs .cs-chat .cs-ch .who b')).toHaveText('سلوى زيتوني');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false'); await expect(toggle).toHaveAttribute('aria-label', 'إظهار ملف العميل');
+    await expect(page.locator('#pg-cs .cs-panel')).toHaveCount(0);
+    await toggle.tap(); await expect(sheet).toBeVisible(); await page.waitForTimeout(350); // its slide-in
+    await expect(inbox).not.toHaveClass(/no-panel/); await expect(sheet.locator('.pn-sheet-h h2')).toHaveText('ملف العميل');
+    const geo = await page.evaluate(() => { const s = document.querySelector('.cs-inbox[data-sheet="open"] > .cs-panel'); const r = s.getBoundingClientRect(); const x = document.querySelector('[data-panel-close]').getBoundingClientRect(); const m = document.querySelector('.cs-msgs').getBoundingClientRect();
+      const on = (px, py) => { const e = document.elementFromPoint(px, py); return e && e.closest('.cs-panel') ? 'file' : e && e.closest('.cs-chat') ? 'chat' : e ? e.tagName : null; };
+      return { pos: getComputedStyle(s).position, left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), bottom: Math.round(r.bottom), close: Math.round(x.top - r.top), closeW: Math.round(x.width), mid: on(r.left + r.width / 2, r.top + r.height / 2), beside: on(Math.min(r.right + 60, innerWidth - 120), m.top + m.height / 2), over: document.documentElement.scrollWidth - innerWidth }; });
+    expect(geo.pos).toBe('fixed'); expect(geo.left).toBe(0); expect(geo.bottom).toBe(h); expect(geo.close).toBeLessThanOrEqual(8); expect(geo.closeW).toBe(44); expect(geo.mid).toBe('file'); expect(geo.over).toBeLessThanOrEqual(0);
+    if (phone) { expect(geo.top).toBe(0); expect(geo.w).toBe(w); } // a page of its own over the conversation
+    else { expect(geo.top).toBe(56); expect(geo.w).toBe(360); expect(geo.beside).toBe('chat'); } // under the top bar, the chat beside it
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    if (phone) { // the touch guard counts it as a page in its own right: a finger scrolls it
+      const room = await sheet.evaluate((s) => s.scrollHeight - s.clientHeight); expect(room, 'the file is taller than a phone').toBeGreaterThan(40);
+      const cdp = await ctx.newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 640 }] }); for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y: 640 - 280 * i / 8 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect.poll(() => sheet.evaluate((s) => s.scrollTop)).toBeGreaterThan(20);
+    }
+    // «إنشاء أوردر» from the sheet: its popup opens on top of it
+    await sheet.locator('[data-new-order]').tap(); const modal = page.locator('.scrim .modal'); await expect(modal).toBeVisible(); await expect(modal).toContainText('إنشاء أوردر — سلوى زيتوني');
+    expect(await page.evaluate(() => { const r = document.querySelector('.scrim .modal').getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(60, r.height / 2)); return !!(e && e.closest('.scrim')); })).toBe(true);
+    // the order made: the sheet steps aside and the order's reply waits in the box (decision 3)
+    await modal.locator('#co-q').fill('Cushion'); await modal.locator('[data-order-found] .pick-row').first().tap(); await expect(modal.locator('[data-order-item]')).toHaveCount(1);
+    await modal.locator('[data-order-submit]').tap(); await expect(page.locator('.scrim')).toHaveCount(0);
+    expect(mock.orderCreates.length).toBe(1);
+    await expect(page.locator('#pg-cs #cs-ta')).toHaveValue(/أوردرك #\d+ اتعمل ✅/); await expect(inbox).toHaveAttribute('data-sheet', 'closed'); await expect(page.locator('#pg-cs .cs-panel')).toHaveCount(0);
+    // «إغلاق» on its head, and on a tablet Esc too
+    await toggle.tap(); await expect(sheet).toBeVisible(); await sheet.locator('[data-panel-close]').tap(); await expect(page.locator('#pg-cs .cs-panel')).toHaveCount(0); await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    if (!phone) { await toggle.tap(); await expect(sheet).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('#pg-cs .cs-panel')).toHaveCount(0); }
+    // another conversation — from outside (the bell) or from the list — opens with its file closed
+    await toggle.tap(); await expect(sheet).toBeVisible();
+    const other = await page.evaluate(() => { const D = window.IBCS.data; const nameOf = (id) => (D.customers.find((u) => u.id === id) || {}).name; return D.convs.find((c) => c.seg === 'customers' && c.who && nameOf(c.who) !== 'سلوى زيتوني').id; });
+    await page.evaluate((id) => window.IBPages.all().cs.api.openConversation(id), other); await expect(page.locator('#pg-cs .cs-chat .cs-ch .who b')).not.toHaveText('سلوى زيتوني'); await expect(page.locator('#pg-cs .cs-panel')).toHaveCount(0);
+    await page.locator('#pg-cs .back-m .btn').tap(); await page.locator('#pg-cs .cs-list .cv', { hasText: 'سلوى زيتوني' }).tap(); await expect(toggle).toHaveAttribute('aria-pressed', 'false'); await expect(page.locator('#pg-cs .cs-panel')).toHaveCount(0);
+    await done(ctx);
+  }
+  // a desktop with a mouse: the third column, shown by default, its toggle hiding and showing it as always — none of the sheet
+  const { ctx, page } = await open(browser, baseURL, { width: 1280, height: 800 }, false);
+  await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready'); await go(page, 'cs-inbox');
+  const inbox = page.locator('#pg-cs .cs-inbox'); const panel = page.locator('#pg-cs .cs-inbox > .cs-panel');
+  await expect(panel).toBeVisible(); expect(await inbox.getAttribute('data-sheet')).toBeNull(); await expect(page.locator('#pg-cs .pn-sheet-h')).toHaveCount(0);
+  expect(await panel.evaluate((p) => [getComputedStyle(p).position, Math.round(p.getBoundingClientRect().width)])).toEqual(['static', 300]);
+  const toggle = page.locator('#pg-cs [data-panel-toggle]'); await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click(); await expect(inbox).toHaveClass(/no-panel/); await expect(panel).toHaveCount(0);
+  await toggle.click(); await expect(panel).toBeVisible(); await expect(inbox).not.toHaveClass(/no-panel/);
+  await done(ctx);
+});

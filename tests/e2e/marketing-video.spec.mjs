@@ -228,6 +228,7 @@ test('the bridge not linked: the clips are refused with the way to link; a faile
   await page.locator('[data-cw-vt-go]').click();
   await expect(pg(page).locator('[data-cw-job="clip:failed"]')).toHaveCount(1);
   await expect(pg(page).locator('[data-cw-job="clip:done"]')).toHaveCount(1);
+  await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '1'); // «المشهد 1» failed, so it has no clip; nothing is open, so no poll changes it
   // a clip started here that failed (decision 10): said once, «جرّب تاني» / «أداة تانية», nothing spent without the member
   await expect(page.locator('[data-cw-vt-fail="job"]')).toContainText('مقطع المشهد 1 ماطلعش من Magnific API');
   const clips = mock.mkt.calls.filter((c) => c.action === 'video_clip').length;
@@ -236,7 +237,9 @@ test('the bridge not linked: the clips are refused with the way to link; a faile
   expect(mock.mkt.calls.filter((c) => c.action === 'video_clip').length).toBe(clips);
   await page.locator('[data-cw-vt-go]').click();
   await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'video_clip').map((c) => c.scene).slice(clips)).toEqual([0]);
-  await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '1');
+  // «ولّد» polls right after it (vrun) and the mock finishes the new clip on that poll: both scenes have a clip → «جمّعها»
+  await expect(pg(page).locator('[data-cw-job="clip:done"]')).toHaveCount(2);
+  await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '2');
 });
 
 test('9.5.5 decision 63: an assembled reel with the page linked and the switch on → «انشر» opens on Facebook / Instagram; the schedule sends its MP4 first (no JPEG copies), TikTok stays a download', async ({ page }) => {

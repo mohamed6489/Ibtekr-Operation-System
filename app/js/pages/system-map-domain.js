@@ -100,9 +100,10 @@
     // ---- the video and the voice
     const vidParts = [P('Higgsfield', 'MCP', 'فيديوهات الكامبينات', 'الاتجاهين', { key: 'higgsfield', state: keyState(raw, 'higgsfield') }),
       P('Veo (Gemini)', 'API', 'بديل للفيديو', 'الاتجاهين', { key: 'gemini', state: keyState(raw, 'gemini') }),
+      P('fal.ai', 'API', 'مقاطع الكامبين من موديلات كتير (Kling · Seedance · Veo · Grok)', 'الاتجاهين', { key: 'fal', state: keyState(raw, 'fal') }), // video tools phase B
       P('ElevenLabs', 'API', 'الفويس أوفر', 'الاتجاهين', { key: 'elevenlabs', state: keyState(raw, 'elevenlabs') }),
       P('Magnific (الجسر)', 'MCP', 'فيديو الكامبين بحسابك — Seedance / Kling', 'الاتجاهين', { state: imgParts[1].state })];
-    sys.push({ id: 'video', glyph: 'video', name: 'الفيديو والصوت', now: vidParts.find((p) => p.state === 'on')?.name || 'مش مربوط', job: 'ريلز الكامبينات والفويس أوفر', imp: 1, state: groupState(vidParts, null), pauseKeys: ['higgsfield', 'elevenlabs'], link: 'ai', swap: 'video',
+    sys.push({ id: 'video', glyph: 'video', name: 'الفيديو والصوت', now: vidParts.find((p) => p.state === 'on')?.name || 'مش مربوط', job: 'ريلز الكامبينات والفويس أوفر', imp: 1, state: groupState(vidParts, null), pauseKeys: ['higgsfield', 'fal', 'elevenlabs'], link: 'ai', swap: 'video',
       stops: 'فيديو وصوت الـ AI بس', parts: vidParts });
     // ---- Meta and WhatsApp (the CS page's own channels)
     const ch = (id) => (Array.isArray(raw.channels) ? raw.channels : []).find((c) => c && c.id === id) || null;

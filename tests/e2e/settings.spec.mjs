@@ -105,6 +105,27 @@ test('the team: the matrix from the roles\' real permissions; a cell toggles rol
   expect(mock.hr.calls.find((c) => c.action === 'member_delete')).toBeTruthy();
 });
 
+// video tools phase B (2026-11-30-video-tools.md decision 17): fal.ai's card in «الذكاء الاصطناعي» — where its key comes from in its
+// popup, the key to Vault only (its tail on the card), and its pause key «fal»
+test('video tools B: the fal.ai card — the key\'s how-to in its popup, saved to Vault only (the tail on the card), «إيقاف مؤقت» on the key «fal»', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await openSettings(page, 'integrations');
+  await page.getByRole('tab', { name: /الذكاء الاصطناعي/ }).click();
+  const fal = page.locator('[data-integ="fal"]');
+  await expect(fal).toContainText('fal.ai (فيديو)');
+  await expect(fal).toContainText('غير متصل');
+  await fal.locator('[data-integ-connect]').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('fal.ai/dashboard/keys');
+  const KEY = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890:' + '0123456789abcdef'.repeat(2);
+  await dlg.locator('#key').fill(KEY);
+  await dlg.getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(fal).toContainText('متصل');
+  await expect(fal).toContainText('••••' + KEY.slice(-4));
+  expect(JSON.parse(mock.st.vault.fal)).toEqual({ key: KEY });
+  expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
+});
+
 test('the links: the cards from the server; OpenAI connected with a key → Vault only (the tail on the card, the key names in the log); the site\'s keys tested then saved on confirm', async ({ page }) => {
   await signIn(page, ADMIN);
   await openSettings(page, 'integrations');

@@ -84,6 +84,30 @@ test('a role: «ضيف دور مخصص» — the name checked, the base — then
   await expect(rp.getByRole('tab', { name: 'الصلاحيات', selected: true })).toBeVisible(); await expect(rp.locator('[data-rp-level="employee"]')).toBeVisible();
 });
 
+// CI 30 Nov (PR 84, run 46490585711 — the test above answered «اكتب حاجة»): the steps start the settings' links read, and its ads' state
+// says «ib:marketing» — the page is drawn again a moment after the card shows. A fill is two moves (the box takes the focus, then the
+// text goes to whoever has it): the redraw between them left the text with nobody; by hand the box simply lost its focus. The read is
+// held here so it lands exactly there — mid-word, then between a fill's own two moves.
+test('a role\'s name typed as the settings\' links land: the card is drawn again around the same box — its focus, its text and its selection stay', async ({ page }) => {
+  await openAi(page, 'المبرمج');
+  let land; const gate = new Promise((r) => { land = r; }); let held = 0;
+  await page.route('**/functions/v1/mkt-ads', async (route) => { if ((route.request().postDataJSON() || {}).action === 'status') { held += 1; await gate; } await route.fallback(); });
+  await send(page, 'ضيف دور مخصص');
+  const card = pg(page).locator('[data-cf="roleAdd"]'); const box = card.locator('[data-cf-in]');
+  const old = () => card.evaluate((el) => { el.dataset.e2e = 'old'; }); const drawn = () => expect(pg(page).locator('[data-cf="roleAdd"][data-e2e="old"]')).toHaveCount(0);
+  await expect(card).toContainText('اسم الدور الجديد؟'); await expect(box).toBeFocused(); await expect.poll(() => held).toBeGreaterThan(0);
+  await page.keyboard.type('عمل'); await box.evaluate((el) => { el.dataset.e2e = 'his'; }); await old(); // the member is mid-word…
+  const read = page.waitForResponse((r) => /\/functions\/v1\/mkt-ads$/.test(r.url())); land(); await read; await drawn(); // …the read lands: the page is drawn again
+  await expect(box).toHaveAttribute('data-e2e', 'his'); await expect(box).toBeFocused(); // around the same box, still his
+  await page.keyboard.type('يات'); await expect(box).toHaveValue('عمليات'); // the rest of the word goes on at the caret
+  await card.locator('[data-cf-next]').click(); await expect(card).toContainText('فيه دور بالاسم ده');
+  // a fill's own two moves with a redraw between them: the selection is still there for the text to replace
+  await box.evaluate((el) => { el.select(); el.focus(); }); await old();
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('ib:marketing'))); await drawn();
+  await page.keyboard.insertText('المخزن'); await expect(box).toHaveValue('المخزن');
+  await card.locator('[data-cf-next]').click(); await expect(card.locator('[data-cf-done="name"]')).toContainText('المخزن');
+});
+
 test('a role\'s permissions: «عدّل صلاحيات دور عمليات» — its level asked, then «إعدادات الدور» on that level\'s matrix', async ({ page }) => {
   await openAi(page, 'المبرمج');
   await send(page, 'عدّل صلاحيات دور عمليات');

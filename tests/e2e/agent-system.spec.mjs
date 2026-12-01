@@ -290,6 +290,46 @@ test('chat-flows — «كمّل اللي كنا فيه» gives the chat box its 
   await expect(card.locator('[data-cf-in]')).toHaveValue('Cushion'); await expect(pg(page).locator('#mk-ask')).toHaveValue('إيه الأخبار؟');
 });
 
+// the page drawn again while the member is in a step's box (CI 30 Nov, PR 84 — the settings' links landing took the role's name box from
+// under a fill; settings-chat.spec.mjs holds that read itself): the card is built anew around the SAME box — what is typed, the caret, a
+// selection and the focus stay, two draws in a row too; a refused Enter keeps it; the box the member is not in is built again as before
+const redrawn = async (page, card, n) => { // a redraw from elsewhere (the adapter's own event, n of them in one task) — the card itself is a new one after it
+  const id = await card.getAttribute('data-cf'); await card.evaluate((el) => { el.dataset.e2e = 'old'; });
+  await page.evaluate((k) => { for (let i = 0; i < k; i += 1) document.dispatchEvent(new CustomEvent('ib:marketing')); }, n || 1);
+  await expect(pg(page).locator('[data-cf="' + id + '"][data-e2e="old"]')).toHaveCount(0);
+};
+test('chat-flows — a redraw of the page while the member is in a step\'s box keeps the same box: its text, caret, selection and focus (CI 30 Nov)', async ({ page }) => {
+  await openAi(page, 'المحاسب');
+  await send(page, 'ضيف مصروف');
+  const card = pg(page).locator('[data-cf="expense"]'); await card.locator('[data-cf-opt="المصروفات"]').click();
+  const box = card.locator('[data-cf-in]'); await expect(card).toContainText('المبلغ كام؟'); await expect(box).toBeFocused();
+  await page.keyboard.type('15'); await box.evaluate((el) => { el.dataset.e2e = 'his'; });
+  await redrawn(page, card); await expect(box).toHaveAttribute('data-e2e', 'his'); await expect(box).toBeFocused();
+  await page.keyboard.type('00'); await expect(box).toHaveValue('1500'); // the rest goes on at the caret
+  await redrawn(page, card, 2); await expect(box).toHaveAttribute('data-e2e', 'his'); await expect(box).toBeFocused(); // two draws in a row
+  await box.evaluate((el) => el.setSelectionRange(1, 3)); await redrawn(page, card); // «50» selected: what is typed next replaces it
+  await page.keyboard.type('7'); await expect(box).toHaveValue('170'); expect(await box.evaluate((el) => [el.selectionStart, el.selectionEnd])).toEqual([2, 2]);
+  // Enter on a refused answer: its reason shows beside the same box — the text and the focus stay, to fix it
+  await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type('كتير'); await page.keyboard.press('Enter');
+  await expect(card).toContainText('اكتب رقم أكبر من صفر'); await expect(box).toHaveValue('كتير'); await expect(box).toBeFocused(); await expect(box).toHaveAttribute('data-e2e', 'his');
+  // the member in the chat's own box: a redraw gives the step's box nothing — it is built again as before, with what was typed
+  await pg(page).locator('#mk-ask').click(); await redrawn(page, card);
+  await expect(pg(page).locator('#mk-ask')).toBeFocused(); await expect(box).not.toHaveAttribute('data-e2e', 'his'); await expect(box).toHaveValue('كتير');
+});
+
+test('chat-flows — the products\' search across a redraw: the same box goes on; Enter adds the product and empties it, still focused for the next one', async ({ page }) => {
+  await openAi(page, 'التشغيل');
+  await send(page, 'عدل منتج');
+  const card = pg(page).locator('[data-cf="productEdit"]'); const box = card.locator('[data-cf-in]'); await expect(box).toBeFocused();
+  await page.keyboard.type('IBTA4040'); await box.evaluate((el) => { el.dataset.e2e = 'his'; });
+  await redrawn(page, card); await expect(box).toHaveAttribute('data-e2e', 'his'); await expect(box).toBeFocused();
+  await page.keyboard.type('PAHC000013'); await expect(box).toHaveValue('IBTA4040PAHC000013');
+  await page.keyboard.press('Enter'); await expect(card.locator('[data-cf-pcard="9001"]')).toContainText('Cushion'); // the SKU said exactly: added
+  await expect(box).toHaveValue(''); await expect(box).toBeFocused(); await expect(box).toHaveAttribute('data-e2e', 'his'); // emptied by the step, still his
+  await page.keyboard.type('Boho'); await page.keyboard.press('Enter'); await expect(card.locator('[data-cf-pcard="9004"]')).toBeVisible();
+  await expect(box).toHaveValue(''); await expect(card.locator('[data-cf-next="product"]')).toHaveText('التالي (2 منتجات)');
+});
+
 test('chat-flows phase 4 — by the member\'s rights: ops asks for an expense (no accounts.add) and is told so; a request is its steps by type', async ({ page }) => {
   mock.mkt.aiAgents.find((a) => a.id === 'stock').access = { ops: ['employee'] }; // 0185: «التشغيل الذكي» opened to ops' employees here
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');

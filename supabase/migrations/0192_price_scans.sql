@@ -5,6 +5,10 @@
 --   competitors that showed a price (their shop, their product's name, the price and its currency, their link — public pages), our
 --   own price then, and how many matches Lens gave. One row a product (asked again = the row replaced); the server alone writes (the
 --   service role), whoever sees the products reads. A photo uploaded in the chat has no row — it is never kept.
+-- * serp_use_claim / serp_use_refund — the day's cap of SerpApi searches (the competitors' ads of 0191, the prices here), held in
+--   one statement under the row's lock: two requests at the same moment cannot both take the last searches, and no request writes
+--   back a count it read earlier. The count lives in its own sync_state row («rival_ads_use» / «price_scan_use» = { day, n }) that
+--   only these two functions change. The server's only.
 -- * data_wipe_map: the table is the products section's («امسح كل حاجة» / the section's wipe).
 -- * data_cleanup (0132): a read older than 60 days goes with the 48-hour clean-up.
 
@@ -26,6 +30,47 @@ create policy price_scans_select on public.price_scans for select to authenticat
 revoke all on public.price_scans from anon, authenticated;
 grant select on public.price_scans to authenticated;
 grant all on public.price_scans to service_role;
+
+-- ---------------------------------------------------------------- the day's cap of SerpApi searches, claimed in one statement
+-- p_feature: 'rival_ads' | 'price_scan' · p_day: Cairo's day (YYYY-MM-DD) · p_want: the searches a request wants · p_max: the day's cap
+-- → the searches it may make (0 … p_want). A new day starts from 0.
+create or replace function public.serp_use_claim(p_feature text, p_day text, p_want integer, p_max integer) returns integer
+language plpgsql volatile security definer set search_path = public as $$
+declare k text; v jsonb; n integer; g integer;
+begin
+  if p_feature is null or p_feature not in ('rival_ads', 'price_scan') or p_day is null or p_day !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+     or p_want is null or p_want < 0 or p_want > 100 or p_max is null or p_max < 0 or p_max > 1000 then
+    raise exception 'invalid' using errcode = '22023';
+  end if;
+  k := p_feature || '_use';
+  insert into public.sync_state (key, value, updated_at) values (k, jsonb_build_object('day', p_day, 'n', 0), now()) on conflict (key) do nothing;
+  select value into v from public.sync_state where key = k for update;
+  n := case when v ->> 'day' = p_day and coalesce(v ->> 'n', '') ~ '^[0-9]{1,6}$' then (v ->> 'n')::integer else 0 end;
+  g := greatest(0, least(p_want, p_max - n));
+  update public.sync_state set value = jsonb_build_object('day', p_day, 'n', n + g), updated_at = now() where key = k;
+  return g;
+end $$;
+revoke execute on function public.serp_use_claim(text, text, integer, integer) from public, anon, authenticated;
+grant execute on function public.serp_use_claim(text, text, integer, integer) to service_role;
+
+-- the searches claimed and not made (a search that failed is not the plan's) go back — the same day only → the day's count after
+create or replace function public.serp_use_refund(p_feature text, p_day text, p_n integer) returns integer
+language plpgsql volatile security definer set search_path = public as $$
+declare k text; v jsonb; n integer;
+begin
+  if p_feature is null or p_feature not in ('rival_ads', 'price_scan') or p_day is null or p_day !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+     or p_n is null or p_n < 0 or p_n > 100 then
+    raise exception 'invalid' using errcode = '22023';
+  end if;
+  k := p_feature || '_use';
+  select value into v from public.sync_state where key = k for update;
+  if v is null or v ->> 'day' is distinct from p_day or coalesce(v ->> 'n', '') !~ '^[0-9]{1,6}$' then return 0; end if;
+  n := greatest(0, (v ->> 'n')::integer - p_n);
+  update public.sync_state set value = jsonb_build_object('day', p_day, 'n', n), updated_at = now() where key = k;
+  return n;
+end $$;
+revoke execute on function public.serp_use_refund(text, text, integer) from public, anon, authenticated;
+grant execute on function public.serp_use_refund(text, text, integer) to service_role;
 
 -- ---------------------------------------------------------------- the wipe's map (0117 … 0191) with the new table
 create or replace function public.data_wipe_map() returns table (section text, tbl text)

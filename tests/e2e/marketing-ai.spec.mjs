@@ -1386,10 +1386,13 @@ test('price scan — «أسعار المنافسين» in the ops assistant\'s c
   const sh = page.locator('.modal[role=dialog]', { hasText: 'أسعار المنافسين — جوجل لينس' });
   await expect(sh).toBeVisible();
   await page.keyboard.press('Escape'); await expect(sh).toHaveCount(0);
-  // «دوّر تاني» = a new search of the same products
-  await card.locator('[data-ps-again]').click();
+  // «دوّر تاني» = a new search of the same products — the press repeated while it runs is still one search (each is one of the plan's)
+  await card.locator('[data-ps-again]').evaluate((b) => { b.click(); b.click(); });
   await expect(P.locator('[data-ps-card]')).toHaveCount(2);
-  const again = mock.mkt.calls.filter((c) => c.action === 'price_scan').pop();
+  await expect(toast(page)).toContainText('استنى الرد اللي شغّال يخلص وبعدين دوّر تاني');
+  const scans = mock.mkt.calls.filter((c) => c.action === 'price_scan');
+  expect(scans.length).toBe(2); // the first search and one «دوّر تاني»
+  const again = scans.pop();
   expect([again.ids, again.fresh]).toEqual([[9001, 9002], true]);
   await expect(P.locator('[data-ps-card]').last().locator('[data-ps-left]')).toHaveAttribute('data-ps-left', '208');
   // an edit of our price is not a search — its own steps («تعديل منتج»)

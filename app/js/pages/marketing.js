@@ -2563,6 +2563,12 @@
     agPriceScan(a, 'أسعار المنافسين: ' + items.slice(0, 3).map((p) => p.name).join('، ') + (items.length > 3 ? ' و' + K.n0(items.length - 3) + ' كمان' : ''), { ids });
     return '';
   }
+  // «دوّر تاني» on an answer's card: a new search for each of its products — one press is one search (a press repeated, or one
+  // while another answer is on its way, spends nothing: each search is one of the plan's)
+  function priceAgain(a, ids) {
+    if (AG.asking) { K.toast('استنى الرد اللي شغّال يخلص وبعدين دوّر تاني', 'info'); return; }
+    agPriceScan(a, 'دوّر تاني على أسعار المنافسين', { ids, fresh: true });
+  }
   async function agPricePhoto(a, q, file) {
     const said = [q, flLine([file])].filter(Boolean).join('\n');
     const data = await window.IBPriceScan.shrink(file.data);
@@ -2851,7 +2857,7 @@
             t.role === 'assistant' && AG.tours[t.id] ? teacherEl(a, AG.tours[t.id]) : null,
             t.role === 'assistant' && AG.trends[t.id] ? trendCards(AG.trends[t.id]) : null,
             t.role === 'assistant' && AG.rads[t.id] ? adCards(AG.rads[t.id]) : null,
-            t.role === 'assistant' && AG.prices[t.id] && window.IBPriceScan ? window.IBPriceScan.card(AG.prices[t.id], { again: (ids) => agPriceScan(a, 'دوّر تاني على أسعار المنافسين', { ids, fresh: true }), link: meAdmin() ? serpLink : null }) : null,
+            t.role === 'assistant' && AG.prices[t.id] && window.IBPriceScan ? window.IBPriceScan.card(AG.prices[t.id], { again: (ids) => priceAgain(a, ids), link: meAdmin() ? serpLink : null }) : null,
             t.role === 'assistant' && AG.hand[t.id] ? h('div', { class: 'mk-msg-req mk-handoff', 'data-mk-handoff': AG.hand[t.id].agent },
               h('small', { class: 'help' }, 'هيتبعتله طلبك ويبدأ معاك على طول: ' + AG.hand[t.id].question.slice(0, 140)),
               Button({ size: 'sm', type: 'primary', icon: 'send', label: 'روح ' + AGENTS[AG.hand[t.id].agent].to, attrs: { 'data-mk-handoff-go': String(t.id) },

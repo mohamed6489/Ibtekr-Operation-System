@@ -476,9 +476,9 @@ async function trendsFree(deps: Deps, who: Who, args: Json): Promise<Response> {
 // list (mkt_competitors; the member's words or an id narrow it) asked of Meta's Ad Library through SerpApi: his page's running ads in
 // Egypt, the newest first, one search each. The ads are kept by their library number (mkt_rival_ads — upsert, seen_at = now); a
 // competitor read in the last ADS_CACHE_HOURS is answered from the table, the one read longest ago goes first, and a day (Cairo's)
-// has ADS_DAY_MAX searches whatever the members ask (sync_state «rival_ads»: last / pages — a page's number learned from its ads — /
-// totals / use). The answer: the ads that started in the window, each competitor's count and state, and the text. The key never
-// leaves this function; the log has counts and states only.
+// has ADS_DAY_MAX searches whatever the members ask — claimed before any is made (serpClaim: «rival_ads_use», 0192). sync_state
+// «rival_ads» keeps last / pages — a page's number learned from its ads — / totals. The answer: the ads that started in the window,
+// each competitor's count and state, and the text. The key never leaves this function; the log has counts and states only.
 const AD_COLS = 'ad_id, competitor_id, page_name, started_on, platforms, format, video, title, body, cta, link, url, thumb';
 async function rivalAds(deps: Deps, who: Who, args: Json): Promise<Response> {
   if (!who.view || !(who.admin || await who.agent('buyer'))) return json(401, { error: 'unauthorized' });
@@ -500,19 +500,21 @@ async function rivalAds(deps: Deps, who: Who, args: Json): Promise<Response> {
   const v: Json = isObj(cst) && isObj(cst.value) ? cst.value : {};
   const last: Record<string, string> = isObj(v.last) ? { ...v.last } : {}; const pages: Record<string, string> = isObj(v.pages) ? { ...v.pages } : {};
   const totals: Record<string, number> = isObj(v.totals) ? { ...v.totals } : {};
-  const use = { day, n: isObj(v.use) && v.use.day === day ? Number(v.use.n) || 0 : 0 };
   const fresh = (id: string) => typeof last[id] === 'string' && nowMs - Date.parse(last[id]) < ADS_CACHE_HOURS * 3600_000;
   // the one read longest ago first (never read = first): the day's cap goes round the list
   const rivals = [...picked].sort((a, b) => String(last[String(a.id)] ?? '').localeCompare(String(last[String(b.id)] ?? '')));
-  const groups: Json[] = []; const plan: { c: Json; g: Json; id: string; byPage: boolean }[] = [];
+  const groups: Json[] = []; const want: { c: Json; g: Json; id: string; byPage: boolean }[] = [];
   for (const c of rivals) {
     const id = String(c.id); const g: Json = { id: Number(c.id), name: String(c.name).slice(0, 80), fresh: 0, total: Number.isFinite(Number(totals[id])) ? Number(totals[id]) : null, state: 'ok' };
     groups.push(g);
     if (fresh(id)) { g.state = 'cached'; continue; }
     if (!key) { g.state = 'not_linked'; continue; }
-    if (use.n + plan.length >= ADS_DAY_MAX) { g.state = 'waiting'; continue; }
-    plan.push({ c, g, id, byPage: !!pageIdOf(c, pages[id]) });
+    want.push({ c, g, id, byPage: !!pageIdOf(c, pages[id]) });
   }
+  // the day's cap: the searches claimed before any is made (0192 — in one statement, whatever else is asked at the same moment)
+  const granted = await serpClaim(deps, 'rival_ads', day, Math.min(want.length, ADS_DAY_MAX), ADS_DAY_MAX);
+  if (granted == null) return json(503, { error: 'not_ready' });
+  const plan = want.slice(0, granted); for (const x of want.slice(granted)) x.g.state = 'waiting';
   // the searches go out together, each with its own time limit (GRAPH_MS): one after the other, six slow ones outlast the request.
   // A search that failed is not counted in the day's cap (SerpApi does not charge it) — a refused key fixed is asked again at once
   const answers = await Promise.all(plan.map((x) => freeGet(deps, adsUrl(x.c, key, pages[x.id]), {})));
@@ -521,7 +523,7 @@ async function rivalAds(deps: Deps, who: Who, args: Json): Promise<Response> {
     const { c, g, id, byPage } = plan[i]; const r = answers[i];
     const why = serpState(r.status, r.body);
     if (why && why !== 'empty') { g.state = why; continue; }
-    searched += 1; use.n += 1; last[id] = at;
+    searched += 1; last[id] = at;
     const got = why === 'empty' ? { rows: [] as Json[], pageId: null, total: 0 } : adRows(r.body, c, byPage) as { rows: Json[]; pageId: string | null; total: number | null };
     if (got.pageId && !pages[id] && !pageIdOf(c, null)) pages[id] = got.pageId; // learned for the one the team gave no number
     if (got.total != null) { totals[id] = got.total; g.total = got.total; }
@@ -540,7 +542,8 @@ async function rivalAds(deps: Deps, who: Who, args: Json): Promise<Response> {
   for (const g of groups) if ((g.state === 'ok' || g.state === 'cached') && !pageIdOf(byId.get(String(g.id)) ?? null, pages[String(g.id)])) g.hint = 'page';
   // the state keeps the listed competitors only (one taken off the list leaves it)
   const keep = new Set(all.map((c) => String(c.id))); const only = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => keep.has(k)));
-  await deps.db.from('sync_state').upsert({ key: 'rival_ads', value: { last: only(last), pages: only(pages), totals: only(totals), use }, updated_at: at }, { onConflict: 'key' });
+  await serpRefund(deps, 'rival_ads', day, granted - searched);
+  await deps.db.from('sync_state').upsert({ key: 'rival_ads', value: { last: only(last), pages: only(pages), totals: only(totals) }, updated_at: at }, { onConflict: 'key' });
   // the ads that started in the window, of the competitors read now or lately
   const read = groups.filter((g) => g.state === 'ok' || g.state === 'cached').map((g) => g.id as number);
   const { data: got } = read.length ? await deps.db.from('mkt_rival_ads').select(AD_COLS).in('competitor_id', read).gte('started_on', sinceDay(nowMs, req.days)).order('started_on', { ascending: false }).limit(200) : { data: [] };
@@ -548,6 +551,18 @@ async function rivalAds(deps: Deps, who: Who, args: Json): Promise<Response> {
   for (const g of groups) g.fresh = rows.filter((x) => Number(x.competitor_id) === g.id).length;
   const state = read.length ? 'ok' : !key ? 'not_linked' : groups.every((g) => g.state === 'waiting') ? 'quota' : String(groups[0]?.state === 'waiting' ? 'quota' : groups[0]?.state ?? 'failed');
   return await done(state, rows.slice(0, ADS_SHOW_MAX), groups, searched);
+}
+
+// the day's cap of SerpApi searches (0192): the searches a request may make are claimed in one statement under the row's lock
+// (serp_use_claim) — two requests at the same moment cannot both take the last ones, and no count read earlier is written back —
+// and the ones not made (a search that failed is not the plan's) go back (serp_use_refund). null = the database is not ready.
+async function serpClaim(deps: Deps, feature: 'rival_ads' | 'price_scan', day: string, want: number, max: number): Promise<number | null> {
+  if (want <= 0) return 0;
+  const { data, error } = await deps.db.rpc('serp_use_claim', { p_feature: feature, p_day: day, p_want: want, p_max: max });
+  return error || typeof data !== 'number' || !Number.isInteger(data) || data < 0 ? null : Math.min(want, data);
+}
+async function serpRefund(deps: Deps, feature: 'rival_ads' | 'price_scan', day: string, n: number): Promise<void> {
+  if (n > 0) try { await deps.db.rpc('serp_use_refund', { p_feature: feature, p_day: day, p_n: n }); } catch { /* a slot kept is a search less today — never one more */ }
 }
 
 // price_scan (2026-12-01-price-scan.md — Safwat 28 Nov: «مساعد التشغيل عايزك تضيفله جوجل لينس … يجيب اسعار المنافسين … و يحطهم في شيت»):
@@ -606,16 +621,16 @@ async function priceScan(deps: Deps, who: Who, args: Json): Promise<Response> {
   const todo = items.filter((x) => x.state === 'todo');
   if (!todo.length) return await done(null, 0);
   if (!key) { for (const x of todo) x.state = 'not_linked'; return await done(null, 0); }
-  // the day's cap, and what the plan has left (asked of SerpApi itself — free, not a search)
-  const { data: cst } = await deps.db.from('sync_state').select('value').eq('key', 'price_scan').maybeSingle();
-  const v: Json = isObj(cst) && isObj(cst.value) ? cst.value : {};
-  const use = { day, n: isObj(v.use) && v.use.day === day ? Number(v.use.n) || 0 : 0 };
+  // what the plan has left (asked of SerpApi itself — free, not a search), then the day's cap: the searches claimed before any is
+  // made (0192 — in one statement, whatever else is asked at the same moment)
   const acc = await freeGet(deps, accountUrl(key), {});
   if (acc.status === 401 || acc.status === 403) { for (const x of todo) x.state = 'unauthorized'; return await done(null, 0); }
   let left = accountLeft(acc.status, acc.body);
-  const dayRoom = Math.max(0, SCAN_DAY_MAX - use.n); const room = left == null ? dayRoom : Math.min(dayRoom, left);
-  const plan = todo.slice(0, room);
-  for (const x of todo.slice(room)) x.state = left != null && left < dayRoom ? 'quota' : 'waiting';
+  const fits = left == null ? todo.length : Math.min(todo.length, left); // never more than the plan has
+  const granted = await serpClaim(deps, 'price_scan', day, Math.min(fits, SCAN_DAY_MAX), SCAN_DAY_MAX);
+  if (granted == null) return json(503, { error: 'not_ready' });
+  const plan = todo.slice(0, granted);
+  todo.slice(granted).forEach((x, i) => { x.state = granted + i < fits ? 'waiting' : 'quota'; }); // the day's cap came first, else the plan is spent
   // the searches go out together, each with its own time limit; an uploaded photo is given to SerpApi's Image API first (its id lives 10 minutes)
   const answers = await Promise.all(plan.map(async (x) => {
     if (x.uploaded && photo) {
@@ -640,8 +655,8 @@ async function priceScan(deps: Deps, who: Who, args: Json): Promise<Response> {
       await deps.db.from('price_scans').upsert({ product_id: x.id, sku: x.sku || null, name: x.name, our_price: x.price, matches: got.matches, seen: got.seen, scanned_at: at }, { onConflict: 'product_id' });
     }
   }
-  use.n += searched; if (left != null) left = Math.max(0, left - searched);
-  await deps.db.from('sync_state').upsert({ key: 'price_scan', value: { use }, updated_at: at }, { onConflict: 'key' });
+  if (left != null) left = Math.max(0, left - searched);
+  await serpRefund(deps, 'price_scan', day, granted - searched);
   for (const x of items) if (x.state === 'todo') x.state = 'failed';
   return await done(left, searched);
 }

@@ -18,6 +18,8 @@
        state.want: a choice said in the ask that hangs on an earlier answer (the product's edit) — picked when its step comes, if allowed
        state.loading: the step in front waits on a list (the products searched, the makers) — the page draws the card again when
        that list lands, so the matches show without a second press (CI 26 Nov)
+       the step's box (a word, a number, a product's search): while the member is in it, every draw of the card goes around that same
+       box — its text, caret, selection and focus stay whatever draws the page again (stepBox — CI 30 Nov)
    The popup it opens: { form, values } (block 28's open_form, under the same rights as by hand) · { draft } (the designer's «كامبين
    جديدة») · { trash: product } (the products page's own «مسح» confirmation) · { productEdit: { product: { items, sheet? }, what } } (the products page's own
    popup — price · publish · draft · brand · maker — or its page by a link). */
@@ -967,6 +969,38 @@
     const cancel = opt.cancel && st.phase !== 'opened' ? h('button', { type: 'button', class: 'sc-edit sc-cancel', 'data-cf-cancel': '', onClick: () => opt.cancel() }, 'إلغاء') : null;
     return h('div', { class: 'mk-msg-req sc-card cf-card', 'data-cf': st.id, 'data-cf-step': s ? s.key : st.phase }, h('div', { class: 'sc-head' }, U.Icon(def.icon || 'plus', 'sm'), h('b', null, def.title), cancel), out);
   }
+  // The step's box (a word, a number, a product's search). The page around the card is drawn again for reasons that are not the
+  // member's — the settings' links read saying «ib:marketing», the chats landing, who else is on the assistant, a list the step waits
+  // on — and each of those builds the card anew. While the member is in the box it is NOT built again: the same element goes into the
+  // new card with what is typed in it, its caret and its selection (st.draft stays on the same state), and it takes the focus back
+  // right after the host's render, in the same task — a key never meets a box that is gone. (CI 30 Nov, PR 84: «عمليات» typed while
+  // the links landed went nowhere and the step answered «اكتب حاجة»; by hand, the box lost its focus a moment after its step came.)
+  // A box the member is not in is built again as before and never takes the focus from where he is (the chat's own box).
+  //   o: { value, enter() — Enter in the box, attrs — the step's own (its placeholder, inputmode, dir) }
+  const BOXES = new WeakMap(); // a flow's state → { key, el, enter, seen: the draft the box shows, sel, back: its focus is on its way back }
+  function stepBox(st, s, h, o) {
+    const doc = root.document; const was = BOXES.get(st);
+    // «in the box»: it has the focus — or had it at a draw of this same task, whose give-back has not run yet (two draws in a row)
+    if (was && was.key === s.key && doc && (doc.activeElement === was.el || was.back)) {
+      const el = was.el; was.enter = o.enter; // Enter runs this draw's step (its lists, its redraw) — not the one the box was made in
+      // the steps changed the draft themselves (a product added, a search trimmed): the box shows it; what the member typed is left alone
+      if ((st.draft || '') !== was.seen) { el.value = o.value; was.seen = st.draft || ''; was.sel = null; }
+      if (doc.activeElement === el || !was.sel) was.sel = [el.selectionStart, el.selectionEnd, el.selectionDirection || 'none'];
+      if (!was.back) { was.back = true; queueMicrotask(() => boxBack(was, doc, false)); } // the host puts the new card in the page in this same task (IBPages.render, the header's aiDraw)
+      return el; // going into the new card takes it out of the page for a moment: its focus comes back in boxBack
+    }
+    const rec = { key: s.key, enter: o.enter, seen: st.draft || '', sel: null, back: false, el: null };
+    rec.el = h('input', Object.assign({ id: 'cf-in', class: 'input cf-in', type: 'text', value: o.value, 'aria-label': s.q, 'data-cf-in': s.key,
+      onInput: (e) => { st.draft = e.target.value; rec.seen = st.draft; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); rec.enter(); } } }, o.attrs || {}));
+    BOXES.set(st, rec); return rec.el;
+  }
+  function boxBack(rec, doc, late) {
+    const el = rec.el;
+    if (!el.isConnected && !late && typeof requestAnimationFrame === 'function') { requestAnimationFrame(() => boxBack(rec, doc, true)); return; } // a host that puts the card in a frame later
+    rec.back = false; if (!el.isConnected) return; // its step is not in the card any more
+    const a = doc.activeElement; if (a === el || (a && a !== doc.body && a !== doc.documentElement)) return; // only while the focus is free
+    el.focus({ preventScroll: true }); try { el.setSelectionRange(rec.sel[0], rec.sel[1], rec.sel[2]); } catch (e) { /* not a text box */ }
+  }
   // the box takes the focus when its step comes (or after the member's own press in the card) — never on a redraw of the page,
   // which would take it from the chat's own box while the member types there
   const focusSoon = (id) => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.focus(); }); };
@@ -1008,11 +1042,10 @@
     }
     if (s.kind === 'product') return productAsk(st, s, L, redraw, h, U, Q, err);
     if (s.kind === 'products') return productsAsk(st, s, L, redraw, h, U, Q, err);
-    // a word or a number: a box and «التالي» (Enter too); the box is not redrawn while typed in
+    // a word or a number: a box and «التالي» (Enter too); the box is not built again while the member is in it (stepBox)
     const id = 'cf-in'; const go = () => { const e = answer(st, s.key, st.draft, L); if (e) { st.err = e; st.fk = ''; } redraw(); }; // a refused one: the box again
-    const inp = h('input', { id, class: 'input cf-in', type: 'text', inputmode: s.kind === 'number' || s.digits || s.phone ? 'decimal' : undefined, dir: s.email || s.phone ? 'ltr' : undefined,
-      placeholder: s.hint || (s.kind === 'number' ? 'مثلًا 1500' : ''), value: st.draft || '', 'aria-label': s.q, 'data-cf-in': s.key,
-      onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); } } });
+    const inp = stepBox(st, s, h, { value: st.draft || '', enter: go, attrs: { inputmode: s.kind === 'number' || s.digits || s.phone ? 'decimal' : undefined, dir: s.email || s.phone ? 'ltr' : undefined,
+      placeholder: s.hint || (s.kind === 'number' ? 'مثلًا 1500' : '') } });
     focusOnce(st, s.key, id);
     return h('div', null, Q, h('div', { class: 'cf-row' }, inp, s.unit ? h('span', { class: 'help' }, s.unit) : null,
       U.Button({ size: 'sm', type: 'primary', label: 'التالي', attrs: { 'data-cf-next': s.key }, onClick: go }), skipBtn), err, note);
@@ -1021,8 +1054,7 @@
   function productAsk(st, s, L, redraw, h, U, Q, err) {
     const q = st.q || ''; const found = q ? (L.products ? L.products(q) : []) : []; st.loading = !!q && found === null;
     const search = () => { st.q = String(st.draft || '').trim(); st.draft = st.q; st.fk = ''; redraw(); };
-    const inp = h('input', { id: 'cf-in', class: 'input cf-in', type: 'text', placeholder: 'اسم المنتج أو الـ SKU', value: st.draft || q, 'aria-label': s.q, 'data-cf-in': s.key,
-      onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); search(); } } });
+    const inp = stepBox(st, s, h, { value: st.draft || q, enter: search, attrs: { placeholder: 'اسم المنتج أو الـ SKU' } });
     focusOnce(st, s.key, 'cf-in');
     const res = !q ? null : found === null ? h('p', { class: 'help cf-wait', 'data-cf-loading': '' }, worm(), h('span', null, 'بنحمّل المنتجات — النتيجة هتظهر هنا لوحدها أول ما تخلص.'))
       : !found.length ? h('p', { class: 'help', 'data-cf-none': '' }, 'مالقيتش منتج بالاسم ده — جرّب جزء من الاسم أو الـ SKU.')
@@ -1051,8 +1083,8 @@
       if (L0 === null) st.pendAdd = t;
       st.q = t; st.draft = t; st.fk = ''; redraw();
     };
-    const inp = h('input', { id: 'cf-in', class: 'input cf-in', type: 'text', placeholder: 'اسم المنتج أو الـ SKU — Enter يضيفه', value: st.draft || q, 'aria-label': s.q, 'data-cf-in': s.key,
-      onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); search(); } } });
+    const sheet = !!st.sheetOpen && s.sheet !== false; // the sheet's panel in the search's place: its box is not in the card
+    const inp = sheet ? null : stepBox(st, s, h, { value: st.draft || q, enter: search, attrs: { placeholder: 'اسم المنتج أو الـ SKU — Enter يضيفه' } });
     if (!st.sheetOpen) focusOnce(st, s.key, 'cf-in');
     const cards = picked.length ? h('div', { class: 'cf-picked', 'data-cf-picked': String(picked.length) }, picked.map((p) => h('div', { class: 'cf-pcard', 'data-cf-pcard': String(p.id) }, thumb(h, p.img),
       h('span', { class: 'cf-pname' }, h('b', null, p.name), p.sku ? h('small', { dir: 'ltr' }, p.sku) : null),
@@ -1065,8 +1097,8 @@
       onClick: () => { answer(st, s.key, { items: picked.slice() }); st.picked = null; redraw(); } });
     const sheetBtn = s.sheet === false ? null : U.Button({ size: 'sm', icon: 'upload', label: st.sheetOpen ? 'رجوع للبحث' : 'أو ارفع شيت', attrs: { 'data-cf-sheet': '' }, onClick: () => { st.sheetOpen = !st.sheetOpen; st.sheetErr = ''; redraw(); } });
     const capped = full() ? h('p', { class: 'help', 'data-cf-max': String(s.max) }, 'دول ' + s.max + ' منتجات — أقصى عدد في المرة. شيل واحد بـ × لو عايز تبدّله.') : null;
-    return h('div', null, Q, cards, capped, st.sheetOpen && s.sheet !== false ? sheetPanel(st, s, L, redraw, h, U) : [h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search })), res],
-      err, h('div', { class: 'cf-row cf-acts' }, st.sheetOpen && s.sheet !== false ? null : next, sheetBtn));
+    return h('div', null, Q, cards, capped, sheet ? sheetPanel(st, s, L, redraw, h, U) : [h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search })), res],
+      err, h('div', { class: 'cf-row cf-acts' }, sheet ? null : next, sheetBtn));
   }
   // the sheet: its kind first (the template follows it), «نزّل القالب», then the file — checked against the template and its rows matched
   function sheetPanel(st, s, L, redraw, h, U) {

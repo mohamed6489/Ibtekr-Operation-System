@@ -141,13 +141,10 @@
    بوكس زي السايد بار بتاع المبتكرين»): the customer's file — every section a box (the maker drawer's .vsection look), its title in the
    brand green, its action a clear green button, the numbers as tiles */
 .dr-boxes{padding:16px 24px 24px;display:flex;flex-direction:column;gap:16px}
-.dr-boxes>.pn-s{background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);padding:12px 16px 16px;gap:12px}
-.dr-boxes>.pn-s>.pn-h{min-height:32px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--color-border-subtle)}
-.dr-boxes>.pn-s>.pn-h h3{color:var(--color-brand-default)}
-.dr-boxes>.pn-s>.pn-h>.btn-text{background:var(--color-brand-default);color:var(--color-text-on-brand);height:var(--ctl-sm,32px);padding:0 12px;border-radius:var(--radius-sm,6px)}
-.dr-boxes>.pn-s>.pn-h>.btn-text:hover{background:var(--color-brand-hover);color:var(--color-text-on-brand)}
-.dr-boxes>.pn-s>.pn-h>.btn-text svg{color:inherit}
-.dr-boxes>.pn-s>.pn-h>.help{flex:1 1 100%;margin:0}
+/* dec1-requests 1.1 [#8]: the boxes are the kit's drawer card now (.vsection — its green head, light action and shadow in app.css) */
+.dr-boxes>.vsection{padding-bottom:16px;gap:12px}
+.dr-boxes>.vsection>.head{margin-bottom:4px}
+.dr-boxes>.vsection>.head>.help{flex:1 1 100%;margin:0}
 .dr-boxes .kvg.six{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .dr-boxes .kvg .kvc,.dr-boxes .team-grid .kvc{background:var(--color-bg-subtle,#F3EBDD);border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm,6px);padding:8px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .dr-boxes .kvg .kvc b{font-size:16px}
@@ -192,11 +189,12 @@
 .cs-panel .pn-hero .btn-text:hover{background:rgba(255,247,239,.12);color:var(--color-text-on-brand)}
 .cs-panel .pn-hero .pn-rate{padding-top:10px;border-top:1px solid rgba(255,247,239,.2);gap:8px}
 .cs-panel .pn-hero .stars i{color:rgba(255,247,239,.35)}.cs-panel .pn-hero .stars i.on{color:var(--color-text-gold)}
-.cs-panel .pn-card{margin:0 12px;padding:12px 14px;gap:10px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-bottom:1px solid var(--color-border-subtle);border-radius:var(--radius-md);box-shadow:var(--shadow-card)}
-.cs-panel .pn-card .pn-h h3{display:inline-flex;align-items:center;gap:6px;color:var(--color-brand-default);font-size:14px}
-.cs-panel .pn-card .pn-h h3 .ic{width:16px;height:16px;color:var(--color-text-gold)}
-.cs-panel .pn-card .pn-h .btn-text{height:26px;padding:0 10px;border-radius:999px;background:var(--color-brand-subtle-bg);font-size:12px}
-.cs-panel .pn-card .pn-h .btn-text:hover{background:var(--color-brand-default);color:var(--color-text-on-brand)}
+/* dec1-requests 1.1 [#8]: the file's cards are the kit's drawer card (.vsection — the green head with the cream title, the light action) */
+.cs-panel .pn-card{margin:0 12px;padding:0 14px 12px;gap:10px}
+.cs-panel .pn-card>.head{margin:0 -14px 2px;padding:6px 14px;min-height:40px}
+.cs-panel .pn-card>.head h3{display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.cs-panel .pn-card>.head h3 .ic{width:16px;height:16px;color:var(--color-text-gold)}
+.cs-panel .pn-card>.head .btn-text{height:26px;padding:0 10px;border-radius:999px;font-size:12px}
 .cs-panel .pn-card .kvc{background:var(--color-bg-layout);border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm);padding:8px 10px}
 .cs-panel .pn-card .kvc b{color:var(--color-brand-default);font-size:16px}
 .cs-panel .pn-card .ord{background:var(--color-bg-layout);border-color:var(--color-border-subtle)}

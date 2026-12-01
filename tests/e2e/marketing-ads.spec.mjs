@@ -186,7 +186,7 @@ test('«التقارير» = the reports page\'s «الحملات الإعلان
   await expect(P.locator('.card', { hasText: 'المنصة بتقول × ووكومرس' }).first()).toBeVisible();
   await expect(P.locator('.subtab')).toHaveCount(0);
   await expect(P.locator('#ads-st, #ads-dec, #ads-q, [data-ads-filters], .org-tbl')).toHaveCount(0);
-  await expect(page.locator('#pg-marketing .page-head [data-panel-btn], #pg-marketing .page-head button', { hasText: 'تخصيص اللوحة' }).first()).toBeVisible();
+  await expect(page.locator('#pg-marketing .page-head [data-panel-btn], #pg-marketing .page-head button', { hasText: 'تخصيص التقارير' }).first()).toBeVisible(); // 1 Dec [#17]: «تخصيص اللوحة» is «تخصيص التقارير»
   const rows = P.locator('.ads-camps tbody tr');
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('Lamps — Broad'); // by spend

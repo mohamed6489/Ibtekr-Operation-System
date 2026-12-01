@@ -72,7 +72,7 @@ test('inbox: the seeded conversation (customer, assignee, status tag, messages),
   const conv = mock.cs.conversations[0]; expect(conv.status).toBe('اتحلت'); expect(conv.outcome).toBe('تم حل المشكلة');
   expect(mock.cs.customers.find((c) => c.name === 'سلوى زيتوني').mood).toBe('سعيد');
   expect(mock.cs.teamRatings.map((r) => [r.sat, r.manners])).toEqual([[5, 4]]);
-  await expect(P.locator('.cs-panel')).toContainText('سعيد');
+  await expect(P.locator('.cs-panel')).toContainText('جيد'); // 1 Dec [#4]: the saved «سعيد» shows as «جيد»
 });
 
 test('customers: the list from the orders + the manual lead, KPIs, a new lead, the profile drawer with notes', async ({ page }) => {

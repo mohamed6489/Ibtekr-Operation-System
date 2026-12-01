@@ -169,7 +169,7 @@ test('close: the outcome on the conversation, the mood on the customer, the team
   eq(opsOf(stub.calls, 'cs_conversations').filter((c) => c.op === 'update')[0].args[0], { status: 'اتحلت', outcome: 'اتحلت المشكلة' });
   eq(opsOf(stub.calls, 'cs_customers').filter((c) => c.op === 'update')[0].args[0], { mood: 'سعيد' });
   eq(inserted(stub, 'cs_team_ratings')[0], { customer_id: C1, conversation_id: K1, sat: 5, manners: 4, note: 'ذوق' });
-  const ev = inserted(stub, 'cs_messages')[0]; assert.equal(ev.kind, 'event'); assert.match(ev.text, /النتيجة: «اتحلت المشكلة» · حالة العميل: سعيد · تقييم: رضا 5 · أخلاق 4 · تمام$/);
+  const ev = inserted(stub, 'cs_messages')[0]; assert.equal(ev.kind, 'event'); assert.match(ev.text, /النتيجة: «اتحلت المشكلة» · تقييم العميل: سعيد · تقييم الفريق: رضا 5 · أخلاق 4 · تمام$/);
   const cu = S.customer(C1); assert.equal(cu.mood, 'سعيد'); assert.equal(cu.ratingCount, 3); assert.equal(cu.ratingSat, 4.7); assert.equal(cu.ratingManners, 3.3); assert.equal(cu.ratings[0].sat, 5);
   assert.ok(logs.some((l) => l[0] === 'cs.close' && l[1] === 'customers · اتحلت المشكلة')); assert.ok(logs.some((l) => l[0] === 'cs.rating' && l[1] === '5 · 4')); assert.ok(!JSON.stringify(logs).includes('ذوق'));
   eq(await S.close(K1, { outcome: '' }), { ok: false, reason: 'invalid', field: 'outcome' });

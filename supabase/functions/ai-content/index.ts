@@ -142,10 +142,14 @@ async function authorize(req: Request, deps: Deps, action: string): Promise<stri
   const member = deps.userDb(jwt);
   const perm = async (key: string, any = false) => { const { data, error } = await member.rpc('has_perm', { key }); return !error && (data === 'F' || (any && data === 'P')); };
   const admin = async () => { const { data, error } = await member.rpc('is_admin'); return !error && data === true; };
+  // 0185 («صلاحية الطلبات الذكية» — Safwat 30 Nov): an assistant's own tools work with who works with the assistant (ai_agent_can — the
+  // admin, or its page's permission and its roles × levels): the designer's trends, the buyer's competitor research and his old chat
+  const agentCan = async (id: string) => { const { data, error } = await member.rpc('ai_agent_can', { p_agent: id }); return !error && data === true; };
   const ok = action === 'write' ? (await admin()) || (await perm('products.add')) || (await perm('products.edit'))
     : action === 'studio' || action === 'prompts' || action === 'extract' ? (await admin()) || (await perm('products.add'))
-    : action === 'marketing' || action === 'trends' || action === 'competitor_brief' ? (await admin()) || (await perm('marketing.create'))
-    : action === 'buyer' ? (await admin()) || (await perm('marketing.view', true))
+    : action === 'marketing' ? (await admin()) || (await perm('marketing.create'))
+    : action === 'trends' || action === 'competitor_brief' ? ((await admin()) || (await perm('marketing.create'))) && (await agentCan(action === 'trends' ? 'designer' : 'buyer'))
+    : action === 'buyer' ? ((await admin()) || (await perm('marketing.view', true))) && (await agentCan('buyer'))
     : action === 'agent' ? true // 0120: any active member — agent() checks the assistant is theirs (ai_agent_can, the member's own client)
     : action === 'brains' ? true // ids of the linked text companies — brains() checks the member is active
     : action === 'assistant' ? true // any signed-in member: the data they read is theirs by RLS, the actions run on their screen

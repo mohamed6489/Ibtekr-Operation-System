@@ -2,7 +2,7 @@
 // conditions and the rules, the variables, the text-or-template choice by the 24-hour window, what to do with a fired rule,
 // the silent follow-ups. No I/O.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { DEFAULTS, STATUS_CODES, afterHoursEntity, cairoClock, cartEvents, condOk, decide, dueAfter, entityFor, failCode, fill, guestCartEvents, inHours, nextOpenAt, orderEvents, paceGap, ruleFires, sendMode, settingsOf, shipDateOf, silentFollowups, statusTo, subEvents, templateBody, templateVars, transferEvents, varsFor, windowOpen, withOptOut } from '../../supabase/functions/_shared/cs-auto.js';
+import { DEFAULTS, STATUS_CODES, afterHoursEntity, cairoClock, cartEvents, channelOfTemplate, condOk, decide, dueAfter, entityFor, failCode, fill, guestCartEvents, inHours, nextOpenAt, orderEvents, paceGap, paramText, productsText, ruleFires, sendMode, settingsOf, shipDateOf, silentFollowups, statusTo, subEvents, templateBody, templateVars, transferEvents, varsFor, windowOpen, withOptOut } from '../../supabase/functions/_shared/cs-auto.js';
 
 // Sunday 8 Nov 2026 — Cairo is UTC+2 in November: 08:00Z = 10:00 Cairo
 const NOW = Date.parse('2026-11-08T08:00:00Z');
@@ -10,10 +10,10 @@ const NIGHT = Date.parse('2026-11-08T21:30:00Z'); // 23:30 Cairo
 const LIVE = settingsOf({ live: true });
 
 test('settingsOf: the defaults, the admin row over them, bad numbers ignored', () => {
-  assert.deepEqual(settingsOf(null), { ...DEFAULTS, hours: { from: 9, to: 22 }, daily: { wa1: 250, wa2: 150 }, cart: { afterMin: 60 } });
+  assert.deepEqual(settingsOf(null), { ...DEFAULTS, hours: { from: 9, to: 22 }, daily: { wa1: 250, wa2: 150, wa3: 100 }, cart: { afterMin: 60 } });
   const s = settingsOf({ live: true, hours: { from: 10, to: 23 }, delayMin: 5, delayMax: 30, daily: { wa1: 300, wa2: 'x' }, afterHoursText: ' نرد بكرة ', cart: { afterMin: 120 }, waLang: 'ar_EG' });
   assert.equal(s.live, true); assert.deepEqual(s.hours, { from: 10, to: 23 }); assert.equal(s.delayMin, 20, 'under 20 s is refused (block 19 validateDelay)'); assert.equal(s.delayMax, 30);
-  assert.deepEqual(s.daily, { wa1: 300, wa2: 150 }); assert.equal(s.afterHoursText, 'نرد بكرة'); assert.equal(s.cart.afterMin, 120); assert.equal(s.waLang, 'ar_EG');
+  assert.deepEqual(s.daily, { wa1: 300, wa2: 150, wa3: 100 }); assert.equal(s.afterHoursText, 'نرد بكرة'); assert.equal(s.cart.afterMin, 120); assert.equal(s.waLang, 'ar_EG');
   assert.equal(settingsOf({ live: 'yes' }).live, false, 'live is a real boolean only');
 });
 
@@ -185,7 +185,7 @@ test('silentFollowups: a sent run older than a day with no customer message afte
   assert.equal(failCode({ code: 'graph_timeout' }), 'graph_timeout'); assert.equal(failCode(new TypeError('x y')), 'typeerror'); assert.equal(failCode(null), 'failed');
 });
 
-// the owner 15 Nov (0103): «تاريخ تبليغ المبتكر» is filled with the confirmation date, so it is the start of the making days, not the
+// «تاريخ تبليغ المبتكر» is the start of the making days (the day the maker was told — by hand since 0183, Safwat 30 Nov), not the
 // ship date the customer is told — the ship date = the notify date (else the confirmation, else the order day) + the maker's days (else 7)
 test('shipDateOf: the making days counted from the notify date, else the confirmation, else the order day', () => {
   assert.equal(shipDateOf({ notified: '2026-11-11', confirmAt: '2026-11-10', placedAt: '2026-11-09T08:00:00Z', leadDays: 5 }).slice(0, 10), '2026-11-16');
@@ -193,4 +193,36 @@ test('shipDateOf: the making days counted from the notify date, else the confirm
   assert.equal(shipDateOf({ placedAt: '2026-11-09T08:00:00Z' }).slice(0, 10), '2026-11-16'); // no maker days: 7
   assert.equal(shipDateOf({ notified: '2026-11-11', leadDays: 0 }).slice(0, 10), '2026-11-18');
   assert.equal(shipDateOf({}), '');
+});
+
+// 2026-11-30-wa-orders.md decisions 1–2 (Safwat: «عايزها من غير قالب ميتا»): the orders' number (wa3, the QR bridge) sends free text any
+// time — no 24-hour window, no Meta template — and only the templates whose «القنوات» is «واتساب الأوردرات» go out on it
+test('the orders\' number: its templates only, free text any time, the daily cap of its own', () => {
+  const tpl = { id: 't3', name: 'رسالة الأوردر الجديد', lib: 'customers', active: true, channels: 'واتساب الأوردرات', body: 'أهلاً {اسم_العميل} — أوردرك {رقم_الأوردر}\n{المنتجات}', wa_template: null, wa_vars: [] };
+  assert.equal(channelOfTemplate(tpl), 'wa3'); assert.equal(channelOfTemplate({ channels: 'كل القنوات' }), null); assert.equal(channelOfTemplate(null), null);
+  assert.equal(sendMode({ channel: 'wa3', lastInAt: null, template: tpl, nowMs: NOW }), 'text', 'no window on the QR number');
+  assert.equal(sendMode({ channel: 'wa1', lastInAt: null, template: tpl, nowMs: NOW }), null, 'wa1 on Meta outside the window still needs a Meta template');
+  const rule = { id: 'r3', action: 'send', delay_min: 0 }; const ev = { type: 'status', to: 'جاري التنفيذ', entity: 'order:7' };
+  const vars = { 'اسم_العميل': 'نهى', 'رقم_الأوردر': '1786', 'المنتجات': '• فازة × 2' };
+  const ctx = (channel) => ({ channel, lastInAt: null, customer: {}, vars, sentToday: 0, cap: 100 });
+  const d = decide({ rule, template: tpl, ev, ctx: ctx('wa3'), settings: LIVE, nowMs: NOW });
+  assert.equal(d.result, 'sent'); assert.equal(d.mode, 'text'); assert.equal(d.text, 'أهلاً نهى — أوردرك 1786\n• فازة × 2'); assert.deepEqual(d.params, []);
+  assert.deepEqual(decide({ rule, template: tpl, ev, ctx: ctx('wa1'), settings: LIVE, nowMs: NOW }), { result: 'skipped', code: 'channel' }, 'an orders\' template never goes out elsewhere');
+  assert.deepEqual(decide({ rule, template: { ...tpl, channels: 'كل القنوات' }, ev, ctx: ctx('wa3'), settings: LIVE, nowMs: NOW }), { result: 'skipped', code: 'channel' }, 'the orders\' number carries its own templates only');
+  assert.equal(decide({ rule, template: tpl, ev, ctx: { ...ctx('wa3'), sentToday: 100 }, settings: LIVE, nowMs: NOW }).code, 'cap');
+  assert.deepEqual(decide({ rule, template: tpl, ev, ctx: ctx('wa3'), settings: settingsOf({}), nowMs: NOW }), { result: 'skipped', code: 'off' }, 'the main switch still rules');
+  assert.equal(settingsOf({ daily: { wa3: 40 } }).daily.wa3, 40); assert.equal(settingsOf({ daily: { wa3: 0 } }).daily.wa3, 100, 'a bad cap falls back to 100');
+});
+
+test('{المنتجات}: a line a product with its quantity (ten, then the rest counted); one line inside a Meta template', () => {
+  const lines = [{ name: 'فازة سيراميك', qty: 2 }, { name: '  طقم   أطباق ', qty: 1 }, { name: '', qty: 3 }, null];
+  assert.equal(productsText(lines), '• فازة سيراميك × 2\n• طقم أطباق');
+  const many = Array.from({ length: 12 }, (_, i) => ({ name: 'منتج ' + (i + 1), qty: 1 }));
+  const t = productsText(many).split('\n'); assert.equal(t.length, 11); assert.equal(t[10], 'و2 منتجات تانية');
+  assert.equal(productsText([{ name: 'x'.repeat(200), qty: 1 }]).length, 2 + 80, 'a name is cut at 80');
+  assert.equal(productsText([]), '');
+  assert.equal(varsFor({ type: 'status', order: { number: 1786, total: 900 } }, { products: '• فازة × 2' })['المنتجات'], '• فازة × 2');
+  assert.equal(paramText('• فازة × 2\n• طقم\t  أطباق'), '• فازة × 2 • طقم أطباق', 'Meta refuses a new line, a tab or a run of spaces in a variable');
+  const body = templateBody('201012345678', 'order_received', 'ar', ['نهى', '• فازة × 2\n• طقم']);
+  assert.deepEqual(body.template.components[0].parameters.map((p) => p.text), ['نهى', '• فازة × 2 • طقم']);
 });

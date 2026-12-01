@@ -53,6 +53,9 @@ export function notifRoute(c) {
   if (name === 'notif_rule_save') {
     if (!N.sections.some((s) => s.id === p.section_id && s.parent_id)) return refuse(400, '22023', 'invalid: section');
     if (!p.name || !Array.isArray(p.roles) || !p.roles.length) return refuse(400, '22023', 'invalid: rule');
+    // 0186: the uploaded icon — a data: URI of a PNG / WebP / JPEG, 20 000 characters at most ('' = none)
+    if (p.icon_img != null && p.icon_img !== '' && !(String(p.icon_img).length <= 20000 && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(p.icon_img)))) return refuse(400, '22023', 'invalid: rule');
+    if (p.icon_img === '') p.icon_img = null;
     if (p.id) { const r = N.rules.find((x) => x.id === p.id); if (!r) return refuse(404, 'P0002', 'not found'); Object.assign(r, p); tidy(r); return json(200, r.id); }
     const r = { ...p, id: id(), sort: N.rules.filter((x) => x.section_id === p.section_id).length }; N.rules.push(r); return json(200, r.id);
   }

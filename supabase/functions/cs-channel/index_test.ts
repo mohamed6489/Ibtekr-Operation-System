@@ -6,10 +6,12 @@ import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { handler, signBody } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
-const U = { admin: '00000000-0000-4000-8000-0000000000c1', reply: '00000000-0000-4000-8000-0000000000c2', view: '00000000-0000-4000-8000-0000000000c3', none: '00000000-0000-4000-8000-0000000000c4', part: '00000000-0000-4000-8000-0000000000c5' };
-const MEMBERS: Record<string, { uid: string; admin?: boolean; view?: string; reply?: string }> = {
+const U = { admin: '00000000-0000-4000-8000-0000000000c1', reply: '00000000-0000-4000-8000-0000000000c2', view: '00000000-0000-4000-8000-0000000000c3', none: '00000000-0000-4000-8000-0000000000c4', part: '00000000-0000-4000-8000-0000000000c5', manage: '00000000-0000-4000-8000-0000000000c6', partm: '00000000-0000-4000-8000-0000000000c7' };
+const MEMBERS: Record<string, { uid: string; admin?: boolean; view?: string; reply?: string; manage?: string }> = {
   'jwt-admin': { uid: U.admin, admin: true }, 'jwt-reply': { uid: U.reply, view: 'F', reply: 'F' }, 'jwt-view': { uid: U.view, view: 'P', reply: 'N' }, 'jwt-none': { uid: U.none, view: 'N', reply: 'N' },
   'jwt-part': { uid: U.part, view: 'P', reply: 'F' }, // sees the conversations assigned to them only
+  'jwt-manage': { uid: U.manage, view: 'F', reply: 'F', manage: 'F' }, // 29 Nov: deletes comments
+  'jwt-partm': { uid: U.partm, view: 'P', reply: 'F', manage: 'F' }, // manages, but sees only the conversations assigned to them
 };
 const SECRET = 'app-secret-0123456789abcdef';
 const META_ENV = { ...ENV, META_APP_ID: '1234567890', META_APP_SECRET: SECRET, META_VERIFY_TOKEN: 'verify-me' };
@@ -34,18 +36,20 @@ function fakeGraph(routes: Record<string, Route> = {}) {
   };
   return { fetch: fetch as typeof globalThis.fetch, calls };
 }
-type Opts = { seed?: Record<string, any[]>; env?: Record<string, string>; vault?: Record<string, string | null>; routes?: Record<string, Route>; fail?: (c: any) => any };
-function setup({ seed = {}, env = META_ENV, vault = {}, routes = {}, fail }: Opts = {}) {
+type Opts = { seed?: Record<string, any[]>; env?: Record<string, string>; vault?: Record<string, string | null>; routes?: Record<string, Route>; fail?: (c: any) => any; dropAnswer?: (ids: string[]) => number };
+function setup({ seed = {}, env = META_ENV, vault = {}, routes = {}, fail, dropAnswer }: Opts = {}) {
+  const drops: string[][] = [];
   const rpc = {
     cs_secret_get: ({ p_name }: any) => { if (p_name !== 'meta_pages') throw new Error('unknown secret'); return vault.meta_pages ?? null; },
     cs_secret_set: ({ p_name, p_value }: any) => { if (p_name !== 'meta_pages') throw new Error('unknown secret'); if (p_value === null) delete vault.meta_pages; else vault.meta_pages = p_value; return null; },
     sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok',
+    cs_comments_drop: ({ p_ids }: any) => { drops.push(p_ids); return { messages: (dropAnswer ?? ((ids: string[]) => ids.length))(p_ids), conversations: 0 }; }, // 0176 (its SQL: rls_cs_comments_30d)
   };
   const db = fakeDb({ cs_channels: CHANNELS, ...seed }, { rpc, fail });
-  const userDb = (jwt: string) => { const m = MEMBERS[jwt]; return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'cs.view' ? m.view ?? 'N' : key === 'cs.reply' ? m.reply ?? 'N' : 'N'), is_admin: () => m.admin ?? false } : {} }); };
+  const userDb = (jwt: string) => { const m = MEMBERS[jwt]; return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'cs.view' ? m.view ?? 'N' : key === 'cs.reply' ? m.reply ?? 'N' : key === 'cs.manage' ? m.manage ?? 'N' : 'N'), is_admin: () => m.admin ?? false } : {} }); };
   const g = fakeGraph(routes);
   const deps = { env, db, now: () => NOW, userDb, userId: async (jwt: string) => MEMBERS[jwt]?.uid ?? null, fetch: g.fetch };
-  return { deps, db, vault, graph: g };
+  return { deps, db, vault, graph: g, drops };
 }
 const linked = () => ({ meta_pages: JSON.stringify({ page: PAGE, linked_by: U.admin, linked_at: NOW }) });
 async function call(deps: any, body: unknown, jwt: string | null = 'jwt-reply') {
@@ -153,7 +157,7 @@ Deno.test('webhook: no page linked → nothing is written (ignored, not_linked);
   assertEquals(ig.db.rows('cs_messages')[0].created_at, '2025-11-01T12:26:41.000Z'); // seconds → ms
 });
 
-Deno.test('webhook: Facebook feed comments → a comments conversation per post × commenter; the page\'s own reply is an echo on that thread; an edit updates the text; a removal is ignored; Instagram comments on the instagram channel', async () => {
+Deno.test('webhook: Facebook feed comments → a comments conversation per post × commenter; the page\'s own reply is an echo on that thread; an edit updates the text; a removal of an id that is no comment id is ignored (a real one leaves the inbox — 29 Nov, below); Instagram comments on the instagram channel', async () => {
   const { deps, db } = setup({ vault: linked() });
   const feed = (value: any) => ({ object: 'page', entry: [{ id: '111', time: 1762000000, changes: [{ field: 'feed', value }] }] });
   await deliver(deps, feed({ item: 'comment', verb: 'add', comment_id: '111_c1', post_id: '111_p1', parent_id: '111_p1', from: { id: '42', name: 'Noha H' }, message: 'السعر؟', created_time: 1762000005 }));
@@ -407,6 +411,35 @@ Deno.test('status (the admin, a linked page): the page\'s subscribed fields from
   assertEquals([member.body.subscribed_fields, member.body.missing_permissions], [undefined, undefined], 'a member sees the channels only');
 });
 
+Deno.test('status (the admin) — the Instagram DMs probe (29 Nov, decision 6): the app\'s «instagram» subscription, the page\'s Instagram conversations, the last delivery; read-only and no address in the answer or the log', async () => {
+  const OURS = ENV.SUPABASE_URL + '/functions/v1/cs-channel';
+  const routes: Record<string, Route> = {
+    'GET 111/subscribed_apps': { body: { data: [{ id: '1234567890', subscribed_fields: ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'message_echoes', 'feed'] }] } },
+    'GET debug_token': { body: { data: { is_valid: true, scopes: ['instagram_manage_messages', 'pages_messaging'] } } },
+    'GET 1234567890/subscriptions': { body: { data: [{ object: 'page', callback_url: 'https://elsewhere.example/hook', active: true, fields: [{ name: 'messages', version: 'v21.0' }] },
+      { object: 'instagram', callback_url: OURS + '/', active: true, fields: [{ name: 'comments', version: 'v21.0' }] }] } },
+    'GET 111/conversations': (c) => (c.query.platform === 'instagram' ? { status: 400, body: { error: { code: 10, message: 'messaging off' } } } : { body: { data: [] } }),
+  };
+  const seed = { cs_channel_events: [{ id: 1, received_at: '2026-11-20T10:00:00Z', object: 'instagram', entry_id: '777', status: 'ok', error: null, summary: {} }, { id: 2, received_at: '2026-11-22T10:00:00Z', object: 'page', entry_id: '111', status: 'ok', error: null, summary: {} }] };
+  const { deps, graph, db } = setup({ vault: linked(), routes, seed });
+  const s = await call(deps, { action: 'status' }, 'jwt-admin');
+  // subscribed to «instagram» but without «messages» (the DMs never come), our callback; the page's conversations refused (code 10)
+  assertEquals(s.body.ig_probe, { app: { subscribed: true, messages: false, fields: ['comments'], callback_ok: true }, conversations: { error: 'graph_10' }, last_at: '2026-11-20T10:00:00Z' });
+  const sub = graph.calls.find((c) => c.path === '1234567890/subscriptions')!;
+  assertEquals(sub.auth, 'Bearer 1234567890|' + META_ENV.META_APP_SECRET, 'the app token, in the header');
+  assertEquals(graph.calls.find((c) => c.path === '111/conversations' && c.query.platform === 'instagram')!.auth, 'Bearer ' + PAGE.token);
+  assertEquals(graph.calls.filter((c) => c.method !== 'GET').length, 0, 'read-only');
+  const ev = db.rows('cs_channel_events').at(-1);
+  assertEquals([ev.object, ev.summary.ig_dm.app.messages, ev.summary.ig_dm.conversations.error], ['probe', false, 'graph_10']);
+  assert(!JSON.stringify(ev).includes('elsewhere.example') && !JSON.stringify(s.body).includes('elsewhere.example'), 'no address');
+  // nothing subscribed for «instagram», the conversations read, no delivery yet
+  const none = setup({ vault: linked(), routes: { ...routes, 'GET 1234567890/subscriptions': { body: { data: [] } }, 'GET 111/conversations': { body: { data: [{ id: 't1' }] } } } });
+  const s2 = await call(none.deps, { action: 'status' }, 'jwt-admin');
+  assertEquals(s2.body.ig_probe, { app: { subscribed: false, messages: false, fields: [], callback_ok: null }, conversations: { ok: true, count: 1 }, last_at: null });
+  // a member sees no probe
+  assertEquals((await call(deps, { action: 'status' }, 'jwt-reply')).body.ig_probe, undefined);
+});
+
 Deno.test('an Instagram DM with a long mid (≈ 200 characters) lands; a message without a usable id is counted as ignored:bad_id', async () => {
   const LONG = 'aWdfZAG1faXRlbToxOklHTWVzc2FnZAUlEOjE3ODQx' + 'A'.repeat(160);
   const ig = setup({ vault: linked(), routes: { 'GET 55': { body: { name: 'Noha', username: 'noha_h' } } } });
@@ -423,7 +456,7 @@ Deno.test('comments pull (decision 18): the cron (X-Sync-Secret) reads the lates
       { id: '9_2', created_time: at(3), message: 'متاح؟' }, // a person Graph hides
       { id: '9_4', created_time: at(2), message: 'لونه ايه؟', parent: { id: '9_2' } }, // their reply: the same thread
       { id: '9_5', created_time: at(1), from: { id: '111', name: 'Ibtekr Club' }, message: 'أهلا', parent: { id: '9_3' } }, // the page's own reply: an echo
-      { id: '9_1', created_time: at(60 * 5), message: 'قديم' }, // older than the window: left
+      { id: '9_1', created_time: at(60 * 24 * 31), message: 'قديم' }, // older than the window (30 days — 29 Nov): left
     ] } }] } },
     'GET 777/media': { body: { data: [{ id: '1801', caption: 'ريل الكرسي', permalink: 'https://www.instagram.com/reel/x/', media_type: 'VIDEO', media_url: 'https://video.cdninstagram.com/v.mp4', thumbnail_url: 'https://scontent.cdninstagram.com/t.jpg', timestamp: at(300), comments: { data: [{ id: '1801_1', timestamp: at(2), from: { id: '77', username: 'mohamed_gamal_257' }, text: 'حلو', replies: { data: [] } }] } }] } },
   };
@@ -489,4 +522,295 @@ Deno.test('send with meta.media: the member\'s file goes to Messenger as an imag
   assertEquals([f.res.status, sends[2].message.attachment.type, sends.length], [200, 'file', 3], 'the placeholder text is no second message');
   assertEquals((await call(deps, { action: 'send', message_id: MO })).res.status, 401);
   assertEquals((await call(deps, { action: 'send', message_id: MIG })).body, { error: 'ig_file' });
+});
+
+// ---------------------------------------------------------------- 29 Nov (Safwat): the comments of the last 30 days, the bulk delete
+const cronPull = (deps: any) => handler(new Request('http://x/cs-channel', { method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-secret': 'sync-secret-ok' }, body: JSON.stringify({ action: 'comments_pull' }) }), deps);
+const minsAgo = (m: number) => new Date(Date.parse(NOW) - m * 60000).toISOString().replace('.000Z', '+0000');
+const feedChange = (value: any) => ({ object: 'page', entry: [{ id: '111', time: 1762000000, changes: [{ field: 'feed', value }] }] });
+
+Deno.test('29 Nov — the deep read: the feed\'s next page without the token, the posts the inbox knows by id and a full post\'s next page by its cursor; 200 written a run, the rest the next minute, then every 15 minutes', async () => {
+  const known = { id: '0000000a-0000-4000-8000-000000000001', seg: 'comments', platform: 'facebook', channel: 'messenger', external_id: '111_70:42', handle: 'Ali', status: 'مستنية العميل', created_at: NOW, updated_at: minsAgo(60 * 24 * 3) };
+  const first = Array.from({ length: 100 }, (_, i) => ({ id: '70_' + (300 - i), created_time: minsAgo(10 + i), message: 'جديد ' + i, from: { id: String(5000 + i), name: 'N' + i } }));
+  const second = Array.from({ length: 150 }, (_, i) => ({ id: '70_' + (100 - i), created_time: minsAgo(200 + i), message: 'أقدم ' + i, from: { id: String(6000 + i), name: 'M' + i } }));
+  const routes: Record<string, Route> = {
+    'GET 111/feed': (c) => (c.query.after === 'P2'
+      ? { body: { data: [{ id: '111_80', created_time: minsAgo(60), message: 'بوست الصفحة التانية', comments: { data: [{ id: '80_1', created_time: minsAgo(30), from: { id: '77', name: 'Sara' }, message: 'من الصفحة التانية' }] } }] } }
+      : { body: { data: [{ id: '111_81', created_time: minsAgo(30), comments: { data: [] } }], paging: { next: 'https://graph.facebook.com/v21.0/111/feed?fields=id&limit=25&after=P2&access_token=SECRET' } } }),
+    'GET 777/media': { body: { data: [] } },
+    'GET ': (c) => ({ body: c.query.ids === '111_70' ? { '111_70': { id: '111_70', comments: { data: first, paging: { cursors: { after: 'CUR1' } } } } } : {} }),
+    'GET 111_70/comments': (c) => ({ body: c.query.after === 'CUR1' ? { data: second } : { data: [] } }),
+  };
+  const { deps, db, graph } = setup({ vault: linked(), routes, seed: { cs_conversations: [known] } });
+  const r1 = await (await cronPull(deps)).json();
+  assertEquals([r1.deep, r1.seen, r1.summary.more], [true, 251, 51]);
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'in').length, 200, 'RUN_CAP a run, oldest first');
+  assertEquals(db.rows('sync_state').find((r: any) => r.key === 'cs_comments_sync').value.more, true);
+  assert(graph.calls.some((c) => c.path === '111/feed' && c.query.after === 'P2'), 'the feed\'s next page');
+  assertFalse(graph.calls.some((c) => 'access_token' in c.query), 'the token never in a url');
+  assert(graph.calls.every((c) => c.auth === 'Bearer ' + PAGE.token));
+  // the next minute: the rest (the backfill has more, so the deep read runs again at once)
+  const r2 = await (await cronPull(deps)).json();
+  assertEquals([r2.deep, r2.summary.more ?? 0], [true, 0]);
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'in').length, 251);
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'in').some((m: any) => m.external_id === '80_1'), true);
+  // then quiet until 15 minutes pass: the minute's read only, no read by id
+  const byId = graph.calls.filter((c) => c.path === '').length;
+  const r3 = await (await cronPull(deps)).json();
+  assertEquals([r3.deep, graph.calls.filter((c) => c.path === '').length], [false, byId]);
+});
+
+Deno.test('29 Nov — a reply written on Facebook itself answers the thread («مستنية العميل»); our own reply that comes back before its answer takes its comment id, no second row', async () => {
+  const { deps, db } = setup({ vault: linked(), routes: { 'GET 111_500': { body: { id: '111_500', message: 'ترابيزة', created_time: '2026-10-24T10:00:00+0000' } } } });
+  await deliver(deps, feedChange({ item: 'comment', verb: 'add', comment_id: '500_1', post_id: '111_500', parent_id: '111_500', from: { id: '42', name: 'Noha H' }, message: 'بكام؟', created_time: 1762000005 }));
+  const conv = db.rows('cs_conversations')[0];
+  assertEquals(conv.status, 'جديدة');
+  await deliver(deps, feedChange({ item: 'comment', verb: 'add', comment_id: '500_2', post_id: '111_500', parent_id: '500_1', from: { id: '111', name: 'Ibtekr Club' }, message: 'بـ 1200', created_time: 1762000050 }));
+  assertEquals(db.rows('cs_conversations')[0].status, 'مستنية العميل', 'answered from Facebook');
+  await db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'out', text: 'تمام', author: U.reply, external_id: null, delivery: 'queued', meta: {}, created_at: NOW });
+  await deliver(deps, feedChange({ item: 'comment', verb: 'add', comment_id: '500_3', post_id: '111_500', parent_id: '500_1', from: { id: '111', name: 'Ibtekr Club' }, message: 'تمام', created_time: 1762000060 }));
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'out').map((m: any) => [m.external_id, m.author, m.delivery]), [['500_2', null, 'sent'], ['500_3', U.reply, 'sent']]);
+});
+
+Deno.test('29 Nov — a comment or a reply the deep read brings late never moves its thread backwards: an old comment under our newer reply stays «مستنية العميل», an old page reply under a newer comment stays «مستنية ردنا»', async () => {
+  const { deps, db } = setup({ vault: linked(), routes: { 'GET 111_500': { body: { id: '111_500', message: 'ترابيزة', created_time: '2026-10-24T10:00:00+0000' } } } });
+  const c = (id: string, parent: string, from: string, t: number, message = 'كلام') => feedChange({ item: 'comment', verb: 'add', comment_id: id, post_id: '111_500', parent_id: parent, from: from === '111' ? { id: '111', name: 'Ibtekr Club' } : { id: from, name: 'Noha H' }, message, created_time: t });
+  await deliver(deps, c('500_1', '111_500', '42', 1762000005));
+  await deliver(deps, c('500_2', '500_1', '111', 1762000050));
+  assertEquals(db.rows('cs_conversations')[0].status, 'مستنية العميل');
+  // an older comment of hers, brought late: kept, the thread still answered
+  await deliver(deps, c('500_0', '111_500', '42', 1762000001, 'سؤال قديم'));
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'in').map((m: any) => m.external_id).sort(), ['500_0', '500_1']);
+  assertEquals(db.rows('cs_conversations')[0].status, 'مستنية العميل', 'an old comment under our newer reply');
+  // a newer comment: waiting for us
+  await deliver(deps, c('500_3', '111_500', '42', 1762000100, 'طيب والتوصيل؟'));
+  assertEquals(db.rows('cs_conversations')[0].status, 'مستنية ردنا');
+  // an older reply of the page, brought late: kept, the thread still waiting for us
+  await deliver(deps, c('500_9', '500_1', '111', 1762000070, 'رد قديم'));
+  assert(db.rows('cs_messages').some((m: any) => m.external_id === '500_9' && m.kind === 'out'));
+  assertEquals(db.rows('cs_conversations')[0].status, 'مستنية ردنا', 'an old reply under a newer comment');
+});
+
+Deno.test('29 Nov — a comment deleted on Facebook leaves the inbox (0176 cs_comments_drop with its id); one we never had = ignored:removed', async () => {
+  const { deps, db, drops } = setup({ vault: linked(), dropAnswer: (ids) => (ids.includes('500_1') ? 2 : 0) });
+  await deliver(deps, feedChange({ item: 'comment', verb: 'remove', comment_id: '500_1', post_id: '111_500', parent_id: '111_500', from: { id: '42', name: 'Noha H' }, created_time: 1762000005 }));
+  await deliver(deps, feedChange({ item: 'comment', verb: 'remove', comment_id: '500_9', post_id: '111_500', created_time: 1762000006 }));
+  assertEquals(drops, [['500_1'], ['500_9']]);
+  assertEquals(db.rows('cs_channel_events').map((e: any) => [e.status, e.summary]), [['ok', { removed: 1 }], ['ignored', { 'ignored:removed': 1 }]]);
+});
+
+Deno.test('29 Nov — comments_delete: cs.manage F only; the customer\'s comments then the page\'s replies deleted on Graph (never a private reply), «gone already» counts, a refused one keeps its thread; 0176 drops what went', async () => {
+  const C1 = '0000000c-0000-4000-8000-000000000001', C2 = '0000000c-0000-4000-8000-000000000002', C3 = '0000000c-0000-4000-8000-000000000003';
+  const conv = (id: string, x: any) => ({ id, status: 'مستنية ردنا', created_at: NOW, updated_at: NOW, assignee: null, ...x });
+  const seed = {
+    cs_conversations: [conv(C1, { seg: 'comments', platform: 'facebook', channel: 'messenger', external_id: '111_9:42' }), conv(C2, { seg: 'comments', platform: 'instagram', channel: 'instagram', external_id: '1801:77' }), conv(C3, { seg: 'customers', platform: 'messenger', channel: 'messenger', external_id: '900' })],
+    cs_messages: [
+      { conversation_id: C1, kind: 'in', text: 'بكام؟', external_id: '9_1', meta: { comment_id: '9_1' }, created_at: NOW },
+      { conversation_id: C1, kind: 'out', text: 'أهلا', author: U.manage, external_id: '9_3', delivery: 'sent', meta: { reply_to_comment: '9_1' }, created_at: NOW },
+      { conversation_id: C1, kind: 'out', text: 'على الخاص', author: U.manage, external_id: 'm_private', delivery: 'sent', meta: { private: true }, created_at: NOW },
+      { conversation_id: C2, kind: 'in', text: 'حلو', external_id: '1801_5', meta: { comment_id: '1801_5' }, created_at: NOW },
+    ],
+  };
+  const routes: Record<string, Route> = {
+    'DELETE 9_1': { body: { success: true } },
+    'DELETE 9_3': { status: 400, body: { error: { code: 100, error_subcode: 33, message: 'does not exist' } } }, // went with its comment
+    'DELETE 1801_5': { status: 403, body: { error: { code: 200, message: 'Permissions error' } } },
+  };
+  const { deps, db, graph, drops } = setup({ vault: linked(), routes, seed });
+  assertEquals((await call(deps, { action: 'comments_delete', conversation_ids: [C1] }, 'jwt-reply')).res.status, 401, 'cs.reply is not enough');
+  const r = await call(deps, { action: 'comments_delete', conversation_ids: [C1, C2, C3] }, 'jwt-manage');
+  assertEquals([r.res.status, r.body.result, r.body.deleted, r.body.comments], [200, 'partial', [C1], 2]);
+  assertEquals(r.body.failed, [{ id: C3, error: 'not_found' }, { id: C2, error: 'graph_200' }]);
+  assertEquals(graph.calls.filter((c) => c.method === 'DELETE').map((c) => c.path), ['9_1', '9_3', '1801_5'], 'the private reply never');
+  assert(graph.calls.every((c) => c.auth === 'Bearer ' + PAGE.token));
+  assertEquals(drops, [['9_1', '9_3']]);
+  const log = db.rows('activity_log').at(-1);
+  assertEquals([log.action, log.new_value], ['cs.comment.delete', '1 · 2']);
+  // a member who sees only the threads assigned to them: nothing done, 502
+  const p = await call(deps, { action: 'comments_delete', conversation_ids: [C2] }, 'jwt-partm');
+  assertEquals([p.res.status, p.body.result, p.body.failed], [502, 'failed', [{ id: C2, error: 'not_found' }]]);
+  // the input: 1 … 25 ids; a page linked
+  for (const bad of [[], ['x'], Array.from({ length: 26 }, (_, i) => '0000000c-0000-4000-8000-0000000001' + String(i).padStart(2, '0'))]) assertEquals((await call(deps, { action: 'comments_delete', conversation_ids: bad }, 'jwt-manage')).res.status, 400);
+  assertEquals((await call(setup({ seed }).deps, { action: 'comments_delete', conversation_ids: [C1] }, 'jwt-manage')).res.status, 503);
+});
+
+// ---------------------------------------------------------------- 30 Nov — the Instagram DMs pull (docs/superpowers/plans/2026-11-30-ig-dms-pull.md)
+const cronDms = (deps: any, secret = 'sync-secret-ok') => handler(new Request('http://x/cs-channel', { method: 'POST', headers: { 'content-type': 'application/json', 'x-sync-secret': secret }, body: JSON.stringify({ action: 'dms_pull' }) }), deps);
+const isoAgo = (m: number) => new Date(Date.parse(NOW) - m * 60000).toISOString();
+const dmConvs = () => ({ data: [
+  { id: 'c1', updated_time: minsAgo(2), messages: { data: [
+    { id: 'mid_c1_3', created_time: minsAgo(2), from: { id: '777', username: 'ibtekr.club' }, to: { data: [{ id: '501', username: 'noha_h' }] }, message: 'أهلا بيكي' },
+    { id: 'mid_c1_2', created_time: minsAgo(5), from: { id: '501', username: 'noha_h' }, to: { data: [{ id: '777', username: 'ibtekr.club' }] }, message: 'بكام الكرسي؟' },
+    { id: 'mid_c1_1', created_time: minsAgo(60 * 30), from: { id: '501', username: 'noha_h' }, to: { data: [{ id: '777', username: 'ibtekr.club' }] }, message: 'مساء الخير' },
+  ] } },
+  { id: 'c2', updated_time: minsAgo(60 * 24 * 3), messages: { data: [
+    { id: 'mid_c2_2', created_time: minsAgo(60 * 24 * 3), from: { id: '777', username: 'ibtekr.club' }, to: { data: [{ id: '502', username: 'ali.k' }] }, message: 'تمام' },
+    { id: 'mid_c2_1', created_time: minsAgo(60 * 24 * 3 + 5), from: { id: '502', username: 'ali.k' }, to: { data: [{ id: '777' }] }, message: 'ممكن السعر؟' },
+  ] } },
+  { id: 'c3', updated_time: minsAgo(60 * 24 * 45), messages: { data: [] } }, // past the 30 days: the read stops
+] });
+
+Deno.test('30 Nov — dms_pull: the first run reads the last 30 days, the latest conversations first; past 24 hours = history («اتحلت», no auto rule), the last day new; the page\'s own message an echo; the next minute writes nothing', async () => {
+  let autoChecks = 0;
+  const routes: Record<string, Route> = {
+    'GET 111/conversations': (c) => (c.query.platform === 'instagram' && /messages\.limit\(20\)/.test(c.query.fields) ? { body: dmConvs() } : { status: 400, body: { error: { code: 100 } } }),
+    'GET 501': { body: { name: 'Noha H', username: 'noha_h' } },
+    'GET 502': { status: 400, body: { error: { code: 230, message: 'no profile' } } },
+  };
+  const { deps, db, graph } = setup({ vault: linked(), routes, fail: (c) => { if (c.table === 'settings' && c.op === 'select') autoChecks++; return null; } });
+  assertEquals((await cronDms(deps, 'wrong')).status, 401);
+  const r = await (await cronDms(deps)).json();
+  assertEquals([r.result, r.convs, r.seen, r.scanning], ['ok', 2, 5, false]);
+  const convs = db.rows('cs_conversations');
+  const noha = convs.find((c: any) => c.external_id === '501'); const ali = convs.find((c: any) => c.external_id === '502');
+  assertEquals([noha.channel, noha.platform, noha.seg, noha.status, ali.status], ['instagram', 'instagram', 'customers', 'مستنية العميل', 'اتحلت']);
+  assertEquals(ali.created_at, isoAgo(60 * 24 * 3 + 5), 'a history conversation opens at its first message\'s own time');
+  const msgs = db.rows('cs_messages'); const by = (id: string) => msgs.find((m: any) => m.external_id === id);
+  assertEquals(msgs.length, 5);
+  assertEquals([by('mid_c1_1').kind, by('mid_c1_1').meta.history, by('mid_c1_2').meta.history, by('mid_c1_3').kind, by('mid_c1_3').author, by('mid_c1_3').meta.echo], ['in', true, undefined, 'out', null, true]);
+  assertEquals([by('mid_c2_1').meta.history, by('mid_c2_2').meta.history, by('mid_c2_2').kind], [true, true, 'out']);
+  assert(msgs.every((m: any) => m.meta.pulled === true));
+  assertEquals(by('mid_c1_2').created_at, isoAgo(5), 'its own time');
+  // the customers: the profile's name, else the conversation's @username
+  assertEquals(db.rows('cs_customers').map((c: any) => [c.name, c.ig, c.created_from, c.source]).sort(), [['Noha H', '@noha_h', 'channel', 'إنستجرام'], ['ali.k', '@ali.k', 'channel', 'إنستجرام']].sort());
+  assertEquals(autoChecks, 1, 'the auto rules for the one fresh incoming message only');
+  const st = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assertEquals([st.cursor, st.scan, st.basic], [isoAgo(2), null, false]);
+  const ev = db.rows('cs_channel_events').at(-1);
+  assertEquals([ev.object, ev.entry_id, ev.status, ev.summary.messages, ev.summary.history, ev.summary.echoes, ev.summary.convs], ['dm_pull', '777', 'ok', 1, 3, 1, 2]);
+  assert(!JSON.stringify(ev).includes('الكرسي') && !JSON.stringify(ev).includes('noha'), 'no text, no name in the log');
+  assertFalse(graph.calls.some((c) => 'access_token' in c.query), 'the token never in a url');
+  assert(graph.calls.filter((c) => c.path === '111/conversations').every((c) => c.auth === 'Bearer ' + PAGE.token));
+  assertEquals(graph.calls.filter((c) => c.method !== 'GET').length, 0, 'read-only');
+  // the next minute: the conversations since the cursor only, nothing written, no log row
+  const before = [db.rows('cs_messages').length, db.rows('cs_channel_events').length];
+  const r2 = await (await cronDms(deps)).json();
+  assertEquals([r2.scanning, r2.convs], [false, 1]);
+  assertEquals([db.rows('cs_messages').length, db.rows('cs_channel_events').length], before);
+  // the admin by hand; a member never
+  assertEquals((await call(deps, { action: 'dms_pull' }, 'jwt-reply')).res.status, 401);
+  assertEquals((await call(deps, { action: 'dms_pull' }, 'jwt-admin')).res.status, 200);
+  // the admin's Instagram card: the last message in is the pull's
+  const probe = setup({ vault: linked(), seed: { cs_channel_events: db.rows('cs_channel_events') }, routes: { 'GET 1234567890/subscriptions': { body: { data: [] } }, 'GET 111/conversations': { body: { data: [] } } } });
+  assertEquals((await call(probe.deps, { action: 'status' }, 'jwt-admin')).body.ig_probe.last_at, ev.received_at);
+});
+
+Deno.test('30 Nov — dms_pull: our own send is no second message; a refused field falls back to the basic ones (remembered); a person Graph hides is counted, never guessed; not linked / no Instagram → skipped', async () => {
+  const CONV = 'd2000000-0000-4000-8000-000000000001';
+  const seed = { cs_conversations: [{ id: CONV, seg: 'customers', platform: 'instagram', channel: 'instagram', external_id: '501', status: 'مستنية العميل', created_at: NOW, updated_at: NOW }],
+    cs_messages: [{ id: 'd2000000-0000-4000-8000-000000000002', conversation_id: CONV, kind: 'out', text: 'أهلا بيكي', author: U.reply, external_id: 'm_send_1', delivery: 'sent', meta: {}, created_at: isoAgo(3) }] };
+  const body = { data: [{ id: 'c1', updated_time: minsAgo(2), messages: { data: [
+    { id: 'mid_c1_3', created_time: minsAgo(2), from: { id: '777', username: 'ibtekr.club' }, to: { data: [{ id: '501', username: 'noha_h' }] }, message: 'أهلا بيكي' }, // our own send, another id
+    { id: 'mid_c1_x', created_time: minsAgo(3), from: { username: 'someone' }, message: 'من غير id' }, // Graph hides the person
+  ] } }] };
+  const routes: Record<string, Route> = { 'GET 111/conversations': (c) => (/attachments/.test(c.query.fields) ? { status: 400, body: { error: { code: 100, message: 'Tried accessing nonexisting field (story)' } } } : { body }) };
+  const { deps, db, graph } = setup({ vault: linked(), routes, seed });
+  const r = await (await cronDms(deps)).json();
+  assertEquals([r.summary.basic_fields, r.summary.ignored, r.summary.hidden], [1, 1, 1]);
+  assertEquals(db.rows('cs_messages').length, 1, 'no echo row for our own send');
+  assertEquals(db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value.basic, true);
+  assertEquals(db.rows('cs_channel_events').at(-1).status, 'ignored');
+  graph.calls.length = 0;
+  await cronDms(deps);
+  assert(graph.calls.length === 1 && !/attachments/.test(graph.calls[0].query.fields), 'the basic fields straight away');
+  // not linked; a page without an Instagram account
+  assertEquals(await (await cronDms(setup({ routes }).deps)).json(), { result: 'skipped', reason: 'not_linked' });
+  const noIg = { meta_pages: JSON.stringify({ page: { ...PAGE, ig: null }, linked_by: U.admin, linked_at: NOW }) };
+  assertEquals(await (await cronDms(setup({ vault: noIg, routes }).deps)).json(), { result: 'skipped', reason: 'no_instagram' });
+});
+
+Deno.test('30 Nov — dms_pull: DM_CAP new messages a run (the latest conversations first), the rest the next minute; a Graph refusal keeps the cursor and logs its code', async () => {
+  const conv = (k: number) => ({ id: 'cc' + k, updated_time: minsAgo(20 + k), messages: { data: Array.from({ length: 20 }, (_, i) => ({ id: `mid_${k}_${i}`, created_time: minsAgo(40 + k + i), from: { id: String(600 + k), username: 'u' + k }, message: 'رسالة ' + i })) } });
+  let refuse = false;
+  const routes: Record<string, Route> = { 'GET 111/conversations': () => (refuse ? { status: 400, body: { error: { code: 10, message: 'no access' } } } : { body: { data: Array.from({ length: 11 }, (_, k) => conv(k)) } }) };
+  const { deps, db } = setup({ vault: linked(), routes });
+  const r1 = await (await cronDms(deps)).json();
+  assertEquals([r1.seen, r1.summary.messages, r1.summary.more], [220, 200, 20]);
+  const ins = () => db.rows('cs_messages').filter((m: any) => m.kind === 'in');
+  assertFalse(ins().some((m: any) => m.external_id.startsWith('mid_10_')), 'the oldest conversation waits');
+  const st1 = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assertEquals([st1.scan, st1.cursor], [null, null], 'what is left keeps the scan where it was');
+  const r2 = await (await cronDms(deps)).json();
+  assertEquals([r2.scanning, r2.summary.messages, r2.summary.more ?? 0, ins().length], [false, 20, 0, 220]);
+  const st2 = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assertEquals([st2.scan, st2.cursor], [null, isoAgo(20)]);
+  // Meta refuses: the cursor stays, the code in the log
+  refuse = true;
+  await cronDms(deps);
+  const st3 = db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assertEquals(st3.cursor, isoAgo(20));
+  const ev = db.rows('cs_channel_events').at(-1);
+  assertEquals([ev.object, ev.status, ev.error], ['dm_pull', 'error', 'graph_10']);
+});
+
+Deno.test('30 Nov — dms_pull reads a page a minute: the scan\'s next page kept for the next run (never the token), the newest page read too while it runs; a failed read keeps the scan where it is', async () => {
+  const conv = (id: string, user: string, mins: number, msgs: [string, number][]) => ({ id, updated_time: minsAgo(mins), messages: { data: msgs.map(([m, at]) => ({ id: m, created_time: minsAgo(at), from: { id: user, username: 'u' + user }, message: 'رسالة ' + m })) } });
+  const NEXT = 'https://graph.facebook.com/v21.0/111/conversations?platform=instagram&limit=10&after=P2&access_token=SECRET';
+  const make = () => {
+    const flags = { newMsg: false, failP2: false };
+    const routes: Record<string, Route> = {
+      'GET 111/conversations': (c) => {
+        if (c.query.after === 'P2') return flags.failP2 ? { status: 500, body: { error: { code: 2 } } } : { body: { data: [conv('c3', '603', 50, [['m3', 50]]), conv('c4', '604', 60, [['m4', 60]])] } };
+        const c1 = flags.newMsg ? conv('c1', '601', 1, [['m1b', 1], ['m1', 10]]) : conv('c1', '601', 10, [['m1', 10]]);
+        return { body: { data: [c1, conv('c2', '602', 20, [['m2', 20]])], paging: { next: NEXT } } };
+      },
+    };
+    return { flags, ...setup({ vault: linked(), routes }) };
+  };
+  const a = make();
+  const st = () => a.db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  const ins = () => a.db.rows('cs_messages').filter((m: any) => m.kind === 'in').map((m: any) => m.external_id).sort();
+  const r1 = await (await cronDms(a.deps)).json();
+  assertEquals([r1.convs, r1.seen, r1.scanning], [2, 2, true]);
+  assert(st().scan.next.includes('after=P2') && !st().scan.next.includes('SECRET'), 'the next page kept, never the token');
+  assertEquals([st().cursor, st().scan.pages], [null, 1]);
+  // the next minute: the scan's second page, and the newest page for what came in meanwhile (a new message in c1)
+  a.flags.newMsg = true;
+  const reads = () => a.graph.calls.filter((c) => c.path === '111/conversations');
+  const before = reads().length;
+  const r2 = await (await cronDms(a.deps)).json();
+  assertEquals([r2.scanning, reads().length - before], [false, 2], 'the scan\'s page and the newest page');
+  assertEquals(reads().slice(-2).map((c) => c.query.after ?? null), ['P2', null]);
+  assert(reads().every((c) => c.auth === 'Bearer ' + PAGE.token && !('access_token' in c.query)));
+  assertEquals(ins(), ['m1', 'm1b', 'm2', 'm3', 'm4']);
+  assertEquals([st().scan, st().cursor], [null, isoAgo(1)], 'the scan done: the cursor at the newest conversation read');
+  // a failed read: the scan stays where it was, the code in the log
+  const b = make();
+  await cronDms(b.deps);
+  b.flags.failP2 = true;
+  await cronDms(b.deps);
+  const sb = b.db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync').value;
+  assert(sb.scan && sb.scan.next.includes('after=P2') && sb.scan.pages === 1);
+  const ev = b.db.rows('cs_channel_events').at(-1);
+  assertEquals([ev.object, ev.status, ev.error], ['dm_pull', 'error', 'graph_2']);
+  b.flags.failP2 = false;
+  const r3 = await (await cronDms(b.deps)).json();
+  assertEquals(r3.scanning, false);
+  assertEquals(b.db.rows('cs_messages').filter((m: any) => m.kind === 'in').length, 4);
+});
+
+Deno.test('30 Nov — dms_pull: one run at a time — a run notes its start before its first read and clears it at its end; a minute that finds one going steps aside (no Graph read); a stale start (the function killed) does not hold the pull; a run that falls over clears its start', async () => {
+  let sawRun: unknown = null; let dbRef: any = null;
+  const stateOf = (db: any) => db.rows('sync_state').find((x: any) => x.key === 'cs_ig_dms_sync')?.value;
+  const routes: Record<string, Route> = { 'GET 111/conversations': () => { sawRun = stateOf(dbRef)?.run ?? null; return { body: dmConvs() }; } };
+  const seed = (run: string) => ({ sync_state: [{ key: 'cs_ig_dms_sync', value: { cursor: null, scan: null, basic: false, run }, updated_at: NOW }] });
+  // another run started a minute ago and is still going: this one steps aside
+  const busy = setup({ vault: linked(), routes, seed: seed(isoAgo(1)) });
+  dbRef = busy.db;
+  assertEquals(await (await cronDms(busy.deps)).json(), { result: 'skipped', reason: 'running' });
+  assertEquals(busy.graph.calls.length, 0, 'no Graph read');
+  assertEquals([stateOf(busy.db).run, busy.db.rows('cs_channel_events').length], [isoAgo(1), 0], 'its start untouched, no log row');
+  // a start three minutes old (the function killed mid-run): the pull goes on — its own start noted before the read, cleared at its end
+  const stale = setup({ vault: linked(), routes, seed: seed(isoAgo(3)) });
+  dbRef = stale.db;
+  assertEquals((await (await cronDms(stale.deps)).json()).result, 'ok');
+  assertEquals(sawRun, NOW, 'the start written before the first read');
+  assertFalse('run' in stateOf(stale.db), 'cleared at the end');
+  assertEquals(stale.db.rows('cs_messages').length, 5);
+  // a run that falls over (the inbox read fails): 500, and its start cleared so the next minute runs
+  const down = setup({ vault: linked(), routes, fail: (c: any) => (c.table === 'cs_messages' && c.op === 'select' ? { code: '57P01', message: 'down' } : null) });
+  dbRef = down.db;
+  assertEquals((await cronDms(down.deps)).status, 500);
+  assertEquals(sawRun, NOW);
+  assertFalse('run' in stateOf(down.db));
 });

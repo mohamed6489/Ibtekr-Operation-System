@@ -23,12 +23,15 @@
   // under its rule's sub-section; an alert whose «تفاصيل الظهور» passed (hide_at) is gone. Before 0157 the columns are missing and
   // the old select runs (tree stays null — block 28 keeps its old groups).
   let ruleSec = new Map(); // a working rule's id → its sub-section
-  let ruleTpl = new Map(); // a rule's id → { element, type, template } — every alert's card is drawn from its template
+  let ruleTpl = new Map(); // a rule's id → { element, type, template, icon, iconImg } — every alert's card is drawn from its template
   let tree = null; // { mains: [{ id, name, icon, subs: [{ id, name, elements: [] }] }] }
   async function loadTree(cl) {
     try {
-      const [s, r] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, element, type, active, roles, template').limit(1000)]);
+      const [s, r0] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
+        cl.from('notif_rules').select('id, section_id, element, type, active, roles, template, icon, icon_img').limit(1000)]);
+      // before 0186 (the alert's uploaded icon) the rules without it; before 0179 (the alert's own icon) without that
+      const rI = r0.error ? await cl.from('notif_rules').select('id, section_id, element, type, active, roles, template, icon').limit(1000) : r0;
+      const r = rI.error ? await cl.from('notif_rules').select('id, section_id, element, type, active, roles, template').limit(1000) : rI;
       if (s.error || r.error) { tree = null; return; }
       const all = s.data || []; const rules = r.data || [];
       // the bell by role (Safwat 24 Nov — «تقسم التنبيهات على دور بالشكل الجديد والأقسام الفرعية تبقى جاهزة حتى لو فيها صفر»): a sub-section
@@ -38,7 +41,7 @@
       // اعدادات التنبيهات»): an alert shows only under the sub-section of its rule, a working rule that is still there
       const subIds = new Set(all.filter((x) => x.parent_id).map((x) => x.id));
       ruleSec = new Map(rules.filter((y) => y.active !== false && subIds.has(y.section_id)).map((y) => [y.id, y.section_id]));
-      ruleTpl = new Map(rules.map((y) => [y.id, { element: y.element, type: y.type, template: y.template }])); // the card is drawn from the rule's template (decision 17)
+      ruleTpl = new Map(rules.map((y) => [y.id, { element: y.element, type: y.type, template: y.template, icon: y.icon || null, iconImg: typeof y.icon_img === 'string' && /^data:image\/(png|webp|jpeg);base64,/.test(y.icon_img) ? y.icon_img : null }])); // the card is drawn from the rule's template (decision 17), its mark from the rule's icon (0179) or its uploaded one (0186)
       tree = { mains: all.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
         subs: all.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, roles: rolesOf(x.id), elements: [...new Set(rules.filter((y) => y.section_id === x.id).map((y) => y.element))] })) })) };
     } catch (e) { tree = null; }
@@ -89,6 +92,8 @@
     return out.slice(0, 30);
   }
   const makerMeta = (m) => (Array.isArray(m.nums) && m.nums.length ? m : Object.assign({}, m, { nums: liveNums(m.gname, m.st) }));
+  // 0178 (Safwat 29 Nov): the maker's follow-up label as the card shows it — read from IBVendors when the bell draws, never from the meta
+  const makerLabel = (gid) => { const V = window.IBVendors; const S = V && V.store; const v = S && S.get ? S.get(gid) : null; const n = v && v.label && S.labelName ? S.labelName(v.label) : null; return n ? { name: n, note: v.labelNote || '' } : null; };
   const cardFrom = (C, tpl, vars, phone, extra) => Object.assign({ lines: C.cardLines(tpl, vars), phone, dial: fullPhone(phone), wa: fullPhone(phone) ? 'https://wa.me/' + waOf(phone) : null }, extra);
   function cardOf(a) {
     const C = window.IBNotifCatalog; if (!C || !C.cardLines || !a.ruleId) return null;
@@ -100,7 +105,7 @@
     // phone, the state, his sub-orders and pieces, their numbers to copy
     const maker = m.g === 'vendor' && elOf(a) === 'makers' && !!C.MAKER_TPL;
     const own = String(r.template || '').trim();
-    if (maker) { const phone = makerPhone(m.gid); return cardFrom(C, own ? r.template : C.MAKER_TPL, C.alertVars(makerMeta(m), a.body, phone), phone, { dl: m.st || 'ok', maker: true }); }
+    if (maker) { const phone = makerPhone(m.gid); return cardFrom(C, own ? r.template : C.MAKER_TPL, C.alertVars(makerMeta(m), a.body, phone), phone, { dl: m.st || 'ok', maker: true, label: makerLabel(m.gid) }); }
     const phone = order ? phones.get(String(m.gid)) || '' : '';
     const tpl = own ? r.template : order ? C.templateOf({ element: 'orders', type: 'confirm' }) : r.element === 'makers' ? '{التفاصيل}' : C.templateOf(r);
     return cardFrom(C, tpl, C.alertVars(m, a.body, phone), phone, { dl: m.dl || 'ok', order });
@@ -119,19 +124,19 @@
     const seen = new Set(); v._nums = [];
     for (const st of ['late', 'risk']) for (const p of L.filter((x) => x.a.meta.st === st)) for (const n of C.numsOf(makerMeta(p.a.meta).nums)) if (!seen.has(n)) { seen.add(n); v._nums.push({ n, d: st }); }
     v._nums = v._nums.slice(0, C.NUMS_MAX || 30); v['أرقام_الأوردرات'] = v._nums.map((x) => x.n).join('، ');
-    return cardFrom(C, own ? r.template : C.MAKER_TPL, v, phone, { dl: lateN ? 'late' : 'risk', maker: true });
+    return cardFrom(C, own ? r.template : C.MAKER_TPL, v, phone, { dl: lateN ? 'late' : 'risk', maker: true, label: makerLabel(m0.gid) });
   }
   // 0124 — the assistants' notes (docs/superpowers/plans/2026-11-17-agents-brain.md decision 1): the ones the member sees (RLS: his
   // assistants, the last 30 days) with his own read marks; before 0124 the table is missing and the section stays away
   let notes = null;
   async function loadNotes(cl, id) {
     try {
-      const n = await cl.from('ai_agent_notes').select('id, agent, kind, title, body, link, created_at').order('created_at', { ascending: false }).limit(100);
+      const n = await cl.from('ai_agent_notes').select('id, agent, kind, title, body, ref, link, created_at').order('created_at', { ascending: false }).limit(100);
       if (n.error) { notes = null; return; }
       const ids = (n.data || []).map((x) => x.id);
       const r = ids.length ? await cl.from('ai_agent_note_reads').select('note_id').eq('member_id', id).in('note_id', ids) : { data: [] };
       const read = new Set(((r && r.data) || []).map((x) => x.note_id));
-      notes = (n.data || []).map((x) => ({ id: x.id, agent: x.agent, kind: x.kind, title: x.title, body: x.body || '', link: x.link || null, at: x.created_at, read: read.has(x.id) }));
+      notes = (n.data || []).map((x) => ({ id: x.id, agent: x.agent, kind: x.kind, title: x.title, body: x.body || '', ref: x.ref || '', link: x.link || null, at: x.created_at, read: read.has(x.id) }));
     } catch (e) { notes = null; }
   }
   const noteList = () => (notes ? notes.slice() : []);
@@ -252,6 +257,10 @@
   const firstLetter = (n) => { const t = String(n || '').replace(/^(ال)/, '').trim(); return (t.charAt(0) || '؟').toUpperCase(); };
   function avatarOf(a) {
     const m = a.meta || {};
+    // the alert's own icon the admin picked in its form (0179 — Safwat 29 Nov «اقدر اغير الايقونة» → «أيقونة التنبيه نفسه») is its mark, in its level's colour
+    const own = a.ruleId ? ruleTpl.get(a.ruleId) : null;
+    if (own && own.iconImg) return { img: own.iconImg, letter: '', tone: lvOf(a) }; // the icon the admin uploaded (0186 — Safwat 30 Nov «ارفع ايقونة من عندي»)
+    if (own && own.icon) return { icon: own.icon, tone: lvOf(a) };
     if (m.g === 'vendor') { const V = window.IBVendors; const v = V && V.store && V.store.get ? V.store.get(m.gid) : null;
       // Safwat 28 Nov («في فيندورز اللوجو بتاعهم م ظاهر»): his photo in the system (a signed link — the bell asks for it) before his store's logo on the site
       const photo = v && v.photoPath ? v.id : null;

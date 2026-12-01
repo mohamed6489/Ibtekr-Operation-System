@@ -128,6 +128,33 @@ test('setStatus / assign / tags / snooze update the row (.select); an unknown st
   eq(await deny.S.assign(K1, ME), { ok: false, reason: 'forbidden' });
 });
 
+test('29 Nov — a comments thread\'s times are its comments\': the last → time / lastAt, the first unanswered → waiting; answered → 0, a failed reply still waits; no comment at hand → the server\'s waiting_since; a patched row keeps them', async () => {
+  const { S } = load();
+  const K3 = 'd0000000-0000-4000-8000-000000000003';
+  // pulled a minute ago (waiting_since / updated_at = the pull), the comment itself three days old
+  const row = { ...CONVS[0], id: K3, seg: 'comments', platform: 'facebook', channel: 'messenger', customer_id: null, handle: 'Noha', external_id: '111_p1:42', status: 'جديدة', assignee: null, waiting_since: iso(60000), updated_at: iso(60000), created_at: iso(60000) };
+  const cin = { id: 'c1', conversation_id: K3, kind: 'in', text: 'بكام؟', author: null, delivery: null, meta: { comment_id: '1_10' }, created_at: iso(3 * DAY) };
+  const v = S.toConv(row, [cin], NOW);
+  assert.equal(v.waiting, 3 * 1440); assert.equal(v.lastAt, iso(3 * DAY));
+  const sent = { id: 'c2', conversation_id: K3, kind: 'out', text: 'أهلا', author: ME, delivery: 'sent', meta: {}, created_at: iso(2 * DAY) };
+  const answered = S.toConv({ ...row, status: 'مستنية العميل', waiting_since: null }, [cin, sent], NOW);
+  assert.equal(answered.waiting, 0); assert.equal(answered.lastAt, iso(2 * DAY));
+  assert.equal(S.toConv(row, [cin, { ...sent, delivery: 'failed' }], NOW).waiting, 3 * 1440, 'a reply Meta refused never answered');
+  // no comment of the customer at hand (its messages not loaded): the server's waiting_since, the row's time — as before
+  const bare = S.toConv(row, [], NOW);
+  assert.equal(bare.waiting, 1); assert.equal(bare.lastAt, iso(60000));
+  // the page's messages (toMessage: t / at) count the same — patchConv hands them over
+  eq(S.toConv(row, [], NOW, [cin].map(S.toMessage)).waiting, 3 * 1440);
+  // a customers conversation: waiting_since, whatever its messages say
+  assert.equal(S.toConv(CONVS[0], MSGS.filter((m) => m.conversation_id === K1), NOW).waiting, 18);
+  // a patched comments row (setStatus): the times stay its comments'
+  const L = load({ responses: { cs_conversations: (q) => { const u = q.find((c) => c.op === 'update'); return u ? ok([{ ...row, ...u.args[0], updated_at: new Date().toISOString() }]) : ok([row]); }, cs_messages: ok([cin]) } });
+  await L.S.load();
+  assert.equal(L.S.conv(K3).waiting, 3 * 1440);
+  const r = await L.S.setStatus(K3, 'مستنية ردنا');
+  assert.equal(r.ok, true); assert.equal(L.S.conv(K3).waiting, 3 * 1440); assert.equal(L.S.conv(K3).lastAt, iso(3 * DAY)); assert.equal(L.S.conv(K3).msgs.length, 1);
+});
+
 test('close: the outcome on the conversation, the mood on the customer, the team rating in cs_team_ratings, then one event; the rating averages locally', async () => {
   const { S, stub, logs } = load({ responses: {
     cs_conversations: (q) => { const u = q.find((c) => c.op === 'update'); return u ? ok([{ ...CONVS[0], ...u.args[0], closed_at: new Date().toISOString() }]) : ok(CONVS); },
@@ -351,7 +378,7 @@ test('6.5 load: templates / quick replies / rules → the prototype shapes (trig
   eq([r.id, r.group, r.event, r.to, r.conds, r.action, r.tpl, r.tplName, r.delayMin, r.once, r.ticket, r.on, r.runs], [R1, 'العملاء — حالة الأوردر', 'status', 'جاري التنفيذ', [['القناة', '=', 'واتساب 1']], 'send', T1, 'تأكيد الأوردر', 5, true, true, true, 3]);
   assert.equal(r.logic, 'لما: الأوردر بقى «جاري التنفيذ» والقناة = واتساب 1 ← ابعت قالب «تأكيد الأوردر» · بعد 5 دقايق · مرة واحدة · مردّش 24 ساعة → طلب');
   assert.match(r.stats, /^اتنفذت 3 مرة · آخر مرة /);
-  eq(plain(S.data.auto), { live: true, hours: { from: 10, to: 23 }, delayMin: 20, delayMax: 60, daily: { wa1: 300, wa2: 150 }, afterHoursText: 'نرد بكرة', cart: { afterMin: 90 } });
+  eq(plain(S.data.auto), { live: true, hours: { from: 10, to: 23 }, delayMin: 20, delayMax: 60, daily: { wa1: 300, wa2: 150, wa3: 100 }, afterHoursText: 'نرد بكرة', cart: { afterMin: 90 } }); // wa3: the orders' number's cap by default (0180)
   eq(plain(S.quickList()), [{ key: '/شحن', label: 'مواعيد الشحن', text: 'الشحن 2–3 أيام.', kind: 'quick' }, { key: '/تأكيد', label: 'تأكيد الأوردر', text: TPL.body, kind: 'template', id: T1 }]);
   const bare = load({ responses: { cs_templates: { data: null, error: { code: '42P01' } }, 'rpc:cs_auto_settings': { data: null, error: { code: '42883' } } } }); await bare.S.load();
   assert.equal(bare.S.state(), 'ready'); eq(bare.S.data.templates, []); eq(plain(bare.S.data.auto), plain(bare.S.DEFAULT_AUTO));
@@ -401,11 +428,11 @@ test('6.5 the sending settings: the admin merges «auto» into the row and keeps
   const r = await S.saveAutoSettings({ hours: { from: 9, to: 21 }, daily: { wa1: 280, wa2: 100 }, afterHoursText: ' هنرد الصبح ' });
   assert.equal(r.ok, true);
   const up = opsOf(stub.calls, 'settings').filter((c) => c.op === 'upsert').at(-1);
-  eq(up.args[0].data.routing, 'manual'); eq(up.args[0].data.sla_warn, 5); eq(up.args[0].data.auto, { live: true, hours: { from: 9, to: 21 }, delayMin: 20, delayMax: 60, daily: { wa1: 280, wa2: 100 }, afterHoursText: 'هنرد الصبح', cart: { afterMin: 90 } }, 'live stays what the rpc said (true) — this form never flips it');
+  eq(up.args[0].data.routing, 'manual'); eq(up.args[0].data.sla_warn, 5); eq(up.args[0].data.auto, { live: true, hours: { from: 9, to: 21 }, delayMin: 20, delayMax: 60, daily: { wa1: 280, wa2: 100, wa3: 100 }, afterHoursText: 'هنرد الصبح', cart: { afterMin: 90 } }, 'live stays what the rpc said (true) — this form never flips it');
   eq(logs.at(-1).slice(0, 2), ['cs.auto.settings', 'hours, daily, afterHoursText']);
   eq(await S.setAutoLive(false), { ok: true, live: false }); assert.equal(S.data.auto.live, false); eq(logs.at(-1).slice(0, 2), ['cs.auto.live', 'off']);
   const s = await S.saveSettings({ routing: 'auto', slaWarn: 8, slaLate: 12, hours: '10 ص – 10 م', autoCloseDays: 5 }); assert.equal(s.ok, true);
-  const up2 = opsOf(stub.calls, 'settings').filter((c) => c.op === 'upsert').at(-1); eq(up2.args[0].data.auto.live, false); eq(up2.args[0].data.auto.daily, { wa1: 280, wa2: 100 }, 'the other form keeps the auto-reply keys');
+  const up2 = opsOf(stub.calls, 'settings').filter((c) => c.op === 'upsert').at(-1); eq(up2.args[0].data.auto.live, false); eq(up2.args[0].data.auto.daily, { wa1: 280, wa2: 100, wa3: 100 }, 'the other form keeps the auto-reply keys');
   const st = await S.autoStatus(); eq([st.ok, st.live], [true, true]);
   const run = await S.autoTick(true); eq([run.ok, run.result, run.events], [true, 'dry', 2]); eq(logs.at(-1).slice(0, 2), ['cs.auto.tick', 'dry']);
   eq(stub.calls.filter((c) => c.op === 'invoke').map((c) => c.args), [['cs-auto', { body: { action: 'status' } }], ['cs-auto', { body: { action: 'tick', dry: true } }]]);

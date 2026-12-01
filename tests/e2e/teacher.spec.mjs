@@ -34,8 +34,18 @@ test('the header\'s «المدير العام»: «إزاي أضيف مبتكر�
   await navItem.click(); // the member's press
   await expect(tip(page).locator('[data-tour-step]')).toHaveText('خطوة 2 من 3'); const add = page.locator('main button', { hasText: 'إضافة مبتكر' }).first(); await ringOn(page, add);
   await add.click();
+  // to the very end (2026-11-30-teacher-to-the-end.md): the popup is walked field by field — «دلوقتي: اكتب «…»» and the ring on that field,
+  // «التالي» leaves one empty and the ring moves on; nothing is typed for him
   await expect(tip(page).locator('[data-tour-step]')).toHaveText('خطوة 3 من 3'); await expect(page.locator('.scrim .modal')).toBeVisible();
-  await expect(tip(page).locator('[data-tour-end]')).toHaveText('تمام'); await expect(tip(page)).toContainText('أنا مش هضغط حاجة بدالك');
+  const nowLine = tip(page).locator('[data-tour-now]'); await expect(nowLine).toContainText(/اكتب «|اختار «/);
+  const first = await nowLine.textContent();
+  await expect.poll(() => page.evaluate(() => { const el = window.IBTour._test.el(); return !!el && !!el.closest('.scrim .modal') && el.matches('input, textarea, button.select'); })).toBe(true);
+  const vals = () => page.evaluate(() => [...document.querySelectorAll('.scrim .modal input, .scrim .modal textarea')].map((i) => i.value).join('|'));
+  const was = await vals();
+  await tip(page).locator('[data-tour-next]').click();
+  await expect(nowLine).not.toHaveText(first);
+  expect(await vals()).toBe(was); // nothing typed for him
+  await expect(tip(page).locator('[data-tour-end]')).toHaveText('إنهاء الشرح'); await expect(tip(page)).toContainText('أنا بس بوريك');
   await tip(page).locator('[data-tour-end]').click(); await expect(tip(page)).toHaveCount(0); await expect(hole(page)).toHaveCount(0);
   await expect(page.locator('.scrim .modal')).toBeVisible(); // the popup is still his to fill — the tour pressed nothing
 });
@@ -44,13 +54,13 @@ test('«رجوع» and «إنهاء الشرح»; a step already done passes by 
   await signIn(page);
   await page.evaluate(() => { location.hash = 'products'; }); await expect(page.locator('.sidebar .nav-item[data-page="products"][aria-current="page"]')).toBeVisible();
   await page.evaluate(() => window.IBTour.start('delete.product'));
-  await expect(tip(page).locator('[data-tour-step]')).not.toHaveText('خطوة 1 من 5'); // «افتح المنتجات» passed — the page is open
+  await expect(tip(page).locator('[data-tour-step]')).not.toHaveText('خطوة 1 من 6'); // «افتح المنتجات» passed — the page is open
   const step = await tip(page).locator('[data-tour-step]').textContent();
-  expect(['خطوة 2 من 5', 'خطوة 3 من 5']).toContain(step);
-  if (step === 'خطوة 2 من 5') { await page.locator('main [role="tab"]', { hasText: 'سجل المنتجات' }).click(); }
-  await expect(tip(page).locator('[data-tour-step]')).toHaveText('خطوة 3 من 5');
+  expect(['خطوة 2 من 6', 'خطوة 3 من 6']).toContain(step);
+  if (step === 'خطوة 2 من 6') { await page.locator('main [role="tab"]', { hasText: 'سجل المنتجات' }).click(); }
+  await expect(tip(page).locator('[data-tour-step]')).toHaveText('خطوة 3 من 6'); await expect(tip(page)).toContainText('ابحث عن المنتج'); // the SKU search
   await tip(page).locator('[data-tour-back]').click(); // back: the tab step again (the page step stays passed)
-  await expect(tip(page).locator('[data-tour-step]')).toHaveText(/خطوة [23] من 5/);
+  await expect(tip(page).locator('[data-tour-step]')).toHaveText(/خطوة [23] من 6/);
   await tip(page).locator('[data-tour-end]').click(); await expect(tip(page)).toHaveCount(0);
   // the header's card: «ابدأ الشرح» and «الخطوات مكتوبة»
   await page.locator('.ai-btn').click();
@@ -89,7 +99,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 820, height: 1180 }]) {
     await expect.poll(inside).toBe(true);
     for (let k = 0; k < 5; k += 1) {
       await expect.poll(() => page.evaluate(() => { const s = window.IBTour._test.now(); return !!s && (s.found || s.end); })).toBe(true);
-      if (await page.evaluate(() => window.IBTour._test.now().end)) break;
+      if (await page.evaluate(() => { const n = window.IBTour._test.now(); return n.end || n.kind === 'form'; })) break;
       const el = await page.evaluateHandle(() => window.IBTour._test.el()); await el.asElement().click(); await page.waitForTimeout(250);
     }
     await expect(tip(page).locator('[data-tour-step]')).toHaveText('خطوة 3 من 3'); await expect(page.locator('.scrim .modal')).toBeVisible();
@@ -98,3 +108,160 @@ for (const vp of [{ width: 390, height: 844 }, { width: 820, height: 1180 }]) {
     await tip(page).locator('[data-tour-end]').click(); await expect(tip(page)).toHaveCount(0);
   });
 }
+
+// ---- to the very end (Safwat 29 Nov — «تكمل معايا في التوتريال للاخر خالص مثلا فلو المنتجات تكمل معايا لغاية ما ارفع المنتجات فعلا … ف
+// تعديل المنتج محتاج زود خطوة ابحث عن المنتج المطلوب بال sku و نفس الكلام ف حساب المبتكرين ازود خطوة اختر المبتكر … تعديل مجموعة منتجات او
+// حذف مجموعة منتجات او نقل مجموعة منتجات للمسودة»; docs/superpowers/plans/2026-11-30-teacher-to-the-end.md) ----
+const now = (page) => page.evaluate(() => window.IBTour._test.now());
+const step = (page) => tip(page).locator('[data-tour-step]');
+const records = async (page) => { await page.evaluate(() => { location.hash = 'products-records'; }); await expect(page.locator('#pg-products .pr-rec tbody tr').nth(1)).toBeVisible(); };
+const menuItem = (page, re) => page.locator('[role="menuitem"], .menu button').filter({ hasText: re }).first();
+
+// CI 1 Dec (PR #88): the products page draws its table and its search box again on each letter — an Enter on the new box in the
+// same frame (before the tour rings it) still passes the step (tour.js onKey takes the step's box as it is resolved then)
+test('edit.product: the SKU and its Enter in one go, the box drawn again between them — the step still passes', async ({ page }) => {
+  await signIn(page); await records(page);
+  const sku = (await page.locator('#pg-products .pr-rec tbody tr').nth(1).locator('td').nth(2).textContent()).trim();
+  await page.evaluate(() => window.IBTour.start('edit.product'));
+  await expect(tip(page)).toContainText('ابحث عن المنتج');
+  const q = page.locator('#pg-products .pr-rec [data-tq-btn]'); await ringOn(page, q); await q.click();
+  const box = page.locator('#pg-products .pr-rec [data-tq-row] input').first(); await ringOn(page, box);
+  // one task: the letters (the page draws the table and a new box), then Enter on the box it drew — before the tour's next frame
+  const swapped = await page.evaluate((v) => {
+    const a = document.querySelector('#pg-products .pr-rec [data-tq-row] input'); a.value = v; a.dispatchEvent(new Event('input', { bubbles: true }));
+    const b = document.querySelector('#pg-products .pr-rec [data-tq-row] input');
+    b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return a !== b && b.value === v;
+  }, sku);
+  expect(swapped).toBe(true); // the page drew the box again
+  await expect(tip(page)).toContainText('اضغط «⋮» على المنتج');
+  await expect(tip(page)).not.toContainText('null'); // a step with no «دلوقتي» line drew the word «null» in the card
+});
+
+test('edit.product: «ابحث عن المنتج بالـ SKU» — «بحث» is a door to the box, the SKU and Enter filter the table, the ring on that product\'s ⋮, then «تعديل» and the page\'s «احفظ على الموقع»', async ({ page }) => {
+  await signIn(page); await records(page);
+  const row2 = page.locator('#pg-products .pr-rec tbody tr').nth(1); const sku = (await row2.locator('td').nth(2).textContent()).trim();
+  await page.evaluate(() => window.IBTour.start('edit.product'));
+  await expect(tip(page)).toContainText('ابحث عن المنتج'); await expect(tip(page)).toContainText('SKU');
+  const q = page.locator('#pg-products .pr-rec [data-tq-btn]'); await ringOn(page, q); await q.click(); // a door: the step stays
+  const box = page.locator('#pg-products .pr-rec [data-tq-row] input').first(); await ringOn(page, box); await expect(tip(page)).toContainText('ابحث عن المنتج');
+  await box.fill(sku); await box.press('Enter');
+  await expect(page.locator('#pg-products .pr-rec tbody tr')).toHaveCount(1); await expect(page.locator('#pg-products .pr-rec tbody tr').first()).toContainText(sku);
+  await expect(tip(page)).toContainText('اضغط «⋮» على المنتج');
+  const menu = page.locator('#pg-products .pr-rec tbody tr').first().locator('button[aria-label^="إجراءات "]'); await ringOn(page, menu); await menu.click();
+  await expect(tip(page)).toContainText('اختار «تعديل»'); await menuItem(page, /^\s*تعديل\s*$/).click();
+  const save = page.locator('[data-psave]'); await ringOn(page, save); await expect(tip(page)).toContainText('احفظ على الموقع');
+});
+
+test('settle.maker: «اختار المبتكر» — his name in the table\'s search, the ring on his row\'s ⋮, «تسوية دلوقتي», then the closing popup to its own button', async ({ page }) => {
+  await signIn(page);
+  await page.evaluate(() => window.IBTour.start('settle.maker'));
+  // the page and its tab: what the tour rings, pressed as the member would
+  for (let k = 0; k < 2; k += 1) { await expect.poll(async () => !!(await now(page)).found).toBe(true); await page.evaluate(() => window.IBTour._test.el().click()); await page.waitForTimeout(400); }
+  await expect(tip(page)).toContainText('اختار المبتكر');
+  await page.locator('main [data-tq-btn]').first().click(); const box = page.locator('main [data-tq-row] input').first(); await ringOn(page, box);
+  await box.fill('Art Craft'); await box.press('Enter');
+  await expect(tip(page)).toContainText('اضغط «⋮» على المبتكر');
+  const menu = page.locator('main table tbody tr', { hasText: 'Art Craft' }).first().locator('button[aria-label^="إجراءات "]'); await ringOn(page, menu); await menu.click();
+  await expect(tip(page)).toContainText('تسوية دلوقتي'); await menuItem(page, /تسوية دلوقتي/).click();
+  await expect(page.locator('.scrim .modal')).toBeVisible(); await expect(tip(page).locator('[data-tour-now]')).toContainText('اضغط «');
+  await expect.poll(() => page.evaluate(() => { const el = window.IBTour._test.el(); return !!el && !!el.closest('.scrim .modal .modal-f'); })).toBe(true); // the popup's own button
+});
+
+test('bulk.draft to «خلصنا ✓»: the search left as it is, two rows ticked («التالي (2)»), the bar\'s «تحويل لمسودة», its confirm — the member\'s own press saves it and the tour says so', async ({ page }) => {
+  await signIn(page); await records(page);
+  await page.evaluate(() => window.IBTour.start('bulk.draft'));
+  await expect(tip(page)).toContainText('لو عايز منتجات معيّنة'); await tip(page).locator('[data-tour-next]').click();
+  await expect(tip(page)).toContainText('علّم المنتجات');
+  const cbs = page.locator('#pg-products .pr-rec tbody button.cb');
+  await ringOn(page, cbs.nth(0)); await cbs.nth(0).click(); await ringOn(page, cbs.nth(1)); await cbs.nth(1).click();
+  await expect(tip(page).locator('[data-tour-next]')).toHaveText('التالي (2)'); await tip(page).locator('[data-tour-next]').click();
+  const bar = page.locator('[data-pbulk] button', { hasText: 'تحويل لمسودة' }); await ringOn(page, bar); await bar.click();
+  const ok = page.locator('.scrim .modal .modal-f button', { hasText: 'حوّل لمسودة' }); await ringOn(page, ok);
+  await expect(tip(page).locator('[data-tour-now]')).toContainText('اضغط «حوّل لمسودة»');
+  expect((mock.productWrites || []).length).toBe(0); // nothing sent until his press
+  await ok.click();
+  await expect(step(page)).toHaveText('خلصنا ✓'); await expect(tip(page)).toContainText('التعديل اتبعت للموقع');
+  expect(mock.productWrites.length).toBe(1); expect(JSON.stringify(mock.productWrites[0])).toContain('draft');
+  await tip(page).locator('[data-tour-end]').click(); await expect(tip(page)).toHaveCount(0);
+});
+
+test('add.money field by field to «خلصنا ✓»: «اختار / اكتب «…»» moves with what he fills, a save the page refuses rings «صلّح «…»», the popup gone after his save = the end', async ({ page }) => {
+  await signIn(page);
+  const before = mock.acc.acc_expenses.length;
+  await page.evaluate(() => window.IBTour.start('add.money'));
+  // the page, its tab, «+ إضافة مصروفات», «سحب»: what the tour rings, pressed as the member would
+  for (let k = 0; k < 4; k += 1) { await expect.poll(async () => !!(await now(page)).found).toBe(true); if ((await now(page)).kind === 'form') break; await page.evaluate(() => window.IBTour._test.el().click()); await page.waitForTimeout(400); }
+  await expect(page.locator('.scrim .modal')).toBeVisible(); await expect(tip(page).locator('[data-tour-now]')).toBeVisible();
+  // his save before filling: the page refuses and the ring goes to the field it marked
+  await page.locator('.scrim .modal .modal-f .btn-primary, .scrim .modal .modal-f .btn-brand').last().click();
+  await expect(tip(page).locator('[data-tour-now]')).toContainText('صلّح «');
+  for (let k = 0; k < 30; k += 1) {
+    const s = await now(page); if (!s || s.done) break;
+    if (s.kind !== 'form') { await page.waitForTimeout(200); continue; }
+    if (s.primary) { await page.evaluate(() => window.IBTour._test.el().click()); await page.waitForTimeout(500); continue; }
+    if (!s.field) { await page.waitForTimeout(200); continue; }
+    const el = (await page.evaluateHandle(() => window.IBTour._test.el())).asElement();
+    const tag = await el.evaluate((c) => (c.matches('button.select') ? 'select' : c.tagName));
+    if (tag === 'select') { await el.click(); await page.waitForTimeout(200); const o = page.locator('[role=listbox] [role="option"]:not([aria-selected="true"]):visible').first(); if (await o.count()) await o.click(); else await page.keyboard.press('Escape'); }
+    else if (/المبلغ/.test(s.line)) { await el.fill('250'); await el.press('Tab'); }
+    else if (tag === 'INPUT' || tag === 'TEXTAREA') { const v = await el.inputValue(); if (v) await el.evaluate((c) => c.blur()); else { await el.fill(/dd\/mm|yyyy/.test(await el.getAttribute('placeholder') || '') ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date()) : 'إيجار'); await el.press('Tab'); } }
+    else await tip(page).locator('[data-tour-next]').click();
+    await page.waitForTimeout(250);
+  }
+  await expect(step(page)).toHaveText('خلصنا ✓');
+  expect(mock.acc.acc_expenses.length).toBe(before + 1);
+});
+
+test('the member ahead of the tour: the row\'s ⋮ pressed during the search takes it to «مسح»; the confirm closed by «إلغاء» takes it back to what opens it', async ({ page }) => {
+  await signIn(page); await records(page);
+  await page.evaluate(() => window.IBTour.start('delete.product'));
+  await expect(tip(page)).toContainText('ابحث عن المنتج');
+  await page.locator('#pg-products .pr-rec tbody tr').first().locator('button[aria-label^="إجراءات "]').click(); // ahead: the ⋮ itself
+  await expect(tip(page)).toContainText('اختار «مسح»'); await menuItem(page, /^\s*مسح\s*$/).click();
+  await expect(tip(page).locator('[data-tour-now]')).toContainText('اضغط «انقل للمهملات»');
+  await page.locator('.scrim .modal .modal-f button', { hasText: 'إلغاء' }).click();
+  await expect(tip(page)).toContainText('اضغط «⋮» على المنتج'); // back to what opens it
+  expect((mock.productWrites || []).length).toBe(0);
+});
+
+test('«إزاي أمسح مجموعة منتجات» = the bulk bar\'s tour; the teacher\'s list has «مجموعة منتجات مرة واحدة» and the settings', async ({ page }) => {
+  await signIn(page);
+  await page.locator('.ai-btn').click();
+  await page.locator('.ai-panel textarea, .ai-panel input[type=text]').first().fill('إزاي أمسح مجموعة منتجات'); await page.keyboard.press('Enter');
+  await expect(tip(page)).toContainText('إزاي أمسح مجموعة منتجات'); await expect(tip(page)).toContainText('افتح «المنتجات» من القايمة.');
+  await page.keyboard.press('Escape'); await expect(tip(page)).toHaveCount(0);
+  await page.evaluate(() => { location.hash = 'ai-teacher'; });
+  await page.locator('#pg-ai #mk-ask').fill('عايز أتعلم'); await page.locator('#pg-ai [data-mk-ask]').click();
+  const menu = page.locator('#pg-ai [data-tch-menu]').last(); await expect(menu).toContainText('مجموعة منتجات مرة واحدة'); await expect(menu).toContainText('الإعدادات');
+  await expect(menu.locator('[data-tch-pick="bulk.draft"]')).toBeVisible();
+});
+
+// the studio to the very end (the owner's example — «لغاية ما ارفع المنتجات فعلا»): a sheet and its photos, the maker, the data, the prices,
+// the pictures, then «رفع مباشر» of the photos and of the sheet; the tour rings each of them in turn and ends on «خلصنا ✓»
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const png = (name) => ({ name, mimeType: 'image/png', buffer: PNG });
+const pickFiles = async (page, sel, files) => { const fc = page.waitForEvent('filechooser'); await page.locator(sel).first().click(); (await fc).setFiles(files); };
+test('add.product to «ارفع على الموقع»: every studio step rung in turn — the sheet, the photos, the maker, the data, the prices, the pictures, the photos up, the sheet up — then «خلصنا ✓»', async ({ page }) => {
+  test.setTimeout(120000);
+  await signIn(page);
+  await page.evaluate(() => window.IBTour.start('add.product'));
+  await page.locator('.sidebar .nav-item[data-page="products"]').click();
+  const add = page.getByRole('button', { name: /دفعة منتجات جديدة/ }).first(); await ringOn(page, add); await add.click();
+  const start = page.locator('.scrim .modal [data-flow-start]'); await ringOn(page, start); await start.click(); // «شيت جاهز» · Simple
+  await ringOn(page, page.locator('[data-flow-sheet]'));
+  await pickFiles(page, '[data-flow-sheet]', { name: 'art craft.csv', mimeType: 'text/csv', buffer: Buffer.from('#,SKU,Product Name EN,Product Name AR,Product Colors,Product Colors AR,Size,Vendor Price,Product Category\n1,,Boho Cushion,مخدة بوهيمي,Beige,بيج,40 × 40 cm,1000,ديكور\n2,,Stripe Pillow,مخدة مخططة,Purple,بنفسجي,,800,ديكور\n') });
+  await ringOn(page, page.locator('[data-flow-photos]')); await pickFiles(page, '[data-flow-photos]', [png('1.png'), png('2.png')]);
+  const nx = page.locator('.wiz-foot [data-flow-next]');
+  await expect(tip(page)).toContainText('التالي: المبتكر'); await ringOn(page, nx); await nx.click();
+  await ringOn(page, page.locator('#fl-maker')); await page.locator('#fl-maker').click(); await page.getByRole('option', { name: 'Art Craft' }).click();
+  await ringOn(page, nx); await nx.click();
+  await expect(tip(page)).toContainText('راجع البيانات'); await ringOn(page, nx); await nx.click();
+  await expect(tip(page)).toContainText('راجع الأسعار'); await ringOn(page, nx); await nx.click();
+  const gen = page.locator('[data-flow-genall]'); await ringOn(page, gen); await gen.click();
+  await expect(page.locator('#pg-products .fl-slot.is-empty')).toHaveCount(0);
+  await expect(tip(page)).toContainText('التالي: الرفع'); await ringOn(page, nx); await nx.click();
+  const upI = page.locator('[data-up="images"]'); await ringOn(page, upI); expect(mock.studioUploads).toEqual([]); await upI.click();
+  const upS = page.locator('[data-up="sheet"]'); await ringOn(page, upS); await upS.click();
+  await expect(step(page)).toHaveText('خلصنا ✓'); await expect(tip(page)).toContainText('اترفعت على الموقع مسودة');
+  expect(mock.studioUploads.length).toBe(2);
+});

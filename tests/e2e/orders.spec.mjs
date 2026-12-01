@@ -422,9 +422,8 @@ test('confirmation, deposit and note are written through; a network failure puts
   expect(mock.patches).toContainEqual({ table: 'order_items', id: 5001, status: 'مؤكد' });
   expect(await page.evaluate(() => window.OrdersApp.get('181668').cdate)).toBe(today); // «تاريخ التأكيد» shows at once
   await expect(page.locator('#orders input[data-fi="cd:181668"]')).not.toHaveValue('');
-  // 0103 (the owner 15 Nov): the confirmation date fills «تاريخ تبليغ المبتكر» of the lines without one — the server's trigger, the
-  // order read again so the page shows it at once (no extra write from the page)
-  await expect.poll(() => page.evaluate(() => window.OrdersApp.get('181668').subs.map((s) => s.exp))).toEqual([today, today]);
+  // 0183 (Safwat 30 Nov): the confirmation no longer fills «تاريخ تبليغ المبتكر» (0103 stopped) — it stays empty until the maker is told
+  expect(await page.evaluate(() => window.OrdersApp.get('181668').subs.map((s) => s.exp))).toEqual(['', '']);
   const dep = page.locator('#orders input[data-dep="181668"]');
   await dep.fill('500'); await dep.press('Tab');
   await expect.poll(() => mock.patches.length).toBe(3);
@@ -1132,6 +1131,25 @@ test('decision 10: the in-page search and the four dropdowns are hidden; the top
   await expect(sr('#oq')).toHaveValue('');
 });
 
+// 2026-11-29-search-enter.md (CI on PR #70): Enter right after typing filters the orders and the top search's results stay closed — the
+// pending repaint (150 ms after the keystroke) used to open them again over the page, where they caught the next click («مسح الفلاتر»)
+test('the top search: Enter or Escape right after typing — its results never open again over the page; typing alone still shows them', async ({ page }) => {
+  await openOrders(page);
+  const sr = (sel) => page.locator('#orders ' + sel);
+  const q = page.locator('#gq'); const res = page.locator('#gq-res');
+  await q.fill('181668'); await q.press('Enter');
+  await expect(sr('#cn')).toHaveText('1');
+  await page.waitForTimeout(400); // past the 150 ms repaint
+  await expect(res).toBeHidden();
+  await sr('#clr').click({ timeout: 5000 }); // nothing lies over «مسح الفلاتر»
+  await expect(sr('#cn')).toHaveText('3');
+  await q.fill('Antikiano'); await q.press('Escape');
+  await page.waitForTimeout(400);
+  await expect(res).toBeHidden();
+  await q.fill('181668');
+  await expect(res).toBeVisible(); // typing still lists the results
+});
+
 test('decision 10: «مسح» on a cancelled order asks a reason, trashes it on the site (order_trash: the order + its sub-orders), marks it deleted (order_delete) and drops it; the reason is logged', async ({ page }) => {
   mock.orders.find((o) => o.id === 180656).status = 'ملغي'; // the seed's «معلّق» order, cancelled before the page loads
   await openOrders(page);
@@ -1552,11 +1570,15 @@ test('Safwat 24 Nov — a maker\'s late orders (the bell\'s card, «المتأخ
 // orders-batch decisions 21–22 (Safwat 28 Nov — «حط في الاوردروات دروب داون الفترة الزمنية» · «خلي الدروب داون في الاوردروات نفس اللي
 // بنستخدموا في التقارير بس من غير مقارنة» · «العازدي بتاعو مش شغال لغاية لما المستخدم يقرر»): «كل الفترات» until a period is picked in the
 // reports' own picker (presets, calendars, «من» / «إلى», no comparison); its chip with the count, «أقصى فترة» and «مسح الفلاتر» clear it
-test('decisions 21–22: «الفترة» — the last 60 days by default, the reports\' picker without a comparison: «هذا الشهر», a typed period, «أقصى فترة» = all; the chip and «مسح الفلاتر»', async ({ page }) => {
+test('decisions 21–22 (+ orders-archive decision 11): «الفترة» — «الأوردرات الحالية» on every period, «الأرشيف» on the last 60 days; the reports\' picker without a comparison: «هذا الشهر», a typed period, «آخر 60 يومًا», «أقصى فترة»; the chip, «مسح الفلاتر»; a search in any period', async ({ page }) => {
+  // an open order of 75 days (like 168559 on the live project — 82 days, still worked on in Airtable)
+  const OLD = '180656'; mock.orders.find((o) => String(o.id) === OLD).placed_at = new Date(Date.now() - 75 * 864e5).toISOString();
   await signIn(page, ADMIN); await page.locator('.sidebar .nav-item[data-page="orders"]').click();
   const O = page.locator('#orders');
-  // Safwat 28 Nov (orders only): the page opens on the last 60 days — no chip for the default
-  await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  await expect(page.locator(`#orders .card[data-o="${OLD}"]`)).toBeVisible(); // shown: every period
+  // Safwat 30 Nov (orders-archive decision 11 — «كل الاوردارات مدام موجودة ف اير تيبل … تبقي ف الاوردارات الحالية»): the current orders open on
+  // every period — no chip for the default
+  await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
   const today = await page.evaluate(() => window.IBOrders.today());
   const month = today.slice(0, 8) + '01';
   const count = (f, t) => page.evaluate(([a, b]) => { const R = window.OrdersApp.query({}, 1e6).rows; return R.filter((o) => { const g = window.OrdersApp.get(o.id); return g.date >= a && g.date <= b; }).length; }, [f, t]);
@@ -1564,8 +1586,8 @@ test('decisions 21–22: «الفترة» — the last 60 days by default, the r
   await O.locator('#perb').click();
   const dp = page.locator('[data-per-anchor="orders"] .dp.range'); await expect(dp).toBeVisible();
   await expect(dp.locator('[data-rp-compare]')).toHaveCount(0); // no comparison
-  await expect(dp.getByRole('radio', { name: 'آخر 60 يومًا' })).toHaveAttribute('aria-checked', 'true'); // the orders' own default, picked
-  await expect(dp.getByRole('textbox', { name: 'إلى تاريخ' })).toHaveValue(today.slice(8, 10) + '/' + today.slice(5, 7) + '/' + today.slice(0, 4)); // the 60 days to today
+  await expect(dp.getByRole('radio', { name: 'أقصى فترة' })).toHaveAttribute('aria-checked', 'true'); // the current orders' own default, picked
+  await expect(dp.getByRole('textbox', { name: 'إلى تاريخ' })).toHaveValue(today.slice(8, 10) + '/' + today.slice(5, 7) + '/' + today.slice(0, 4)); // up to today
   await dp.getByRole('radio', { name: 'هذا الشهر' }).click(); await dp.getByRole('button', { name: 'تحديث' }).click();
   await expect(dp).toHaveCount(0);
   await expect(O.locator('#perv')).toHaveText('الفترة: هذا الشهر');
@@ -1581,8 +1603,20 @@ test('decisions 21–22: «الفترة» — the last 60 days by default, the r
   const label = await page.evaluate(([a, b]) => window.IbtekrDomain.rangeLabel(a, b), [from, today]);
   await expect(O.locator('#perv')).toHaveText('الفترة: ' + label);
   await expect(O.locator('#afcn')).toHaveText((await count(from, today)) + ' أوردر');
-  // «أقصى فترة» = every order; «مسح الفلاتر» = back to the 60 days
+  // «آخر 60 يومًا» is a choice here (its chip); a search finds its order outside the period (orders-archive decision 11)
+  await O.locator('#perb').click(); await dp.getByRole('radio', { name: 'آخر 60 يومًا' }).click(); await dp.getByRole('button', { name: 'تحديث' }).click();
+  await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا'); await expect(O.locator('[data-afc="legacy:per"]')).toContainText('آخر 60 يومًا');
+  await expect(page.locator(`#orders .card[data-o="${OLD}"]`)).toHaveCount(0); // out of the 60 days…
+  await page.locator('#gq').fill(OLD); await page.locator('#gq').press('Enter');
+  await expect(page.locator(`#orders .card[data-o="${OLD}"]`)).toBeVisible(); // …found by its number, the period kept
+  await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا');
+  await O.locator('#clr').click(); await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات');
+  // «أقصى فترة» = every order = the current orders' default (no chip); «مسح الفلاتر» = back to it
   await O.locator('#perb').click(); await dp.getByRole('radio', { name: 'أقصى فترة' }).click(); await dp.getByRole('button', { name: 'تحديث' }).click();
-  await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات'); await expect(O.locator('[data-afc="legacy:per"]')).toContainText('كل الفترات');
-  await O.locator('#clr').click(); await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  await O.locator('#perb').click(); await dp.getByRole('radio', { name: 'هذا الشهر' }).click(); await dp.getByRole('button', { name: 'تحديث' }).click();
+  await O.locator('#clr').click(); await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  // «الأرشيف» opens on its own default, the last 60 days; back on «الأوردرات الحالية» = every period again
+  await O.locator('[data-otab="arch"]').click(); await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
+  await O.locator('[data-otab="cur"]').click(); await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات');
 });

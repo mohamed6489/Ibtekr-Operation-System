@@ -18,7 +18,8 @@ const COLUMNS: Record<string, string[]> = {
   status_map: ['id', 'system_status', 'woo_status', 'direction', 'sort', 'base'], // 0095: base
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at',
     'legal_name', 'category', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
-    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'main_categories', 'store_error', 'store_try_at', 'archived_at', 'archived_by', 'archive_reason'],
+    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'main_categories', 'store_error', 'store_try_at', 'archived_at', 'archived_by', 'archive_reason',
+    'label', 'label_note', 'label_at', 'label_by'], // 0178
   vendor_rates: ['id', 'vendor_id', 'rate', 'flat', 'since', 'set_by', 'created_at', 'commission_type'], // 0016: commission_type
   // 0001 + 0046 (phase 10, team-admin): the team's profiles, the roles, the members' HR data
   profiles: ['id', 'member_code', 'name', 'email', 'phone', 'role_id', 'level', 'title', 'dept', 'manager_id', 'status', 'twofa', 'custom_perms', 'extra_roles', 'created_at'],
@@ -30,6 +31,7 @@ const COLUMNS: Record<string, string[]> = {
   product_commissions: ['product_id', 'rate', 'type', 'fee', 'updated_at'], // 0021 (phase 5, decision 12)
   // 0011 + 0017 (phase 3.5): the five Dokan bank columns
   vendor_bank: ['vendor_id', 'method', 'bank_name', 'holder', 'iban', 'wallet', 'updated_by', 'updated_at', 'account_number', 'account_type', 'bank_address', 'routing_number', 'swift'],
+  vendor_labels: ['id', 'name', 'sort', 'created_by', 'created_at'], // 0178 «حالة المتابعة»
   activity_log: ['id', 'at', 'actor', 'action', 'entity', 'entity_id', 'old_value', 'new_value'],
   products: ['id', 'sku', 'name', 'image_url', 'vendor_id', 'price', 'status', 'raw', 'updated_at', 'permalink',
     // 0021 (phase 5): the mirror columns
@@ -40,7 +42,7 @@ const COLUMNS: Record<string, string[]> = {
     'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note',
     'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'raw', 'synced_at', 'created_at', 'updated_at', 'customer_state',
     'deleted_at', 'deleted_by', 'delete_reason', // 0033 (phase 5.5 decision 10)
-    'attr_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'ad_platform', 'status_custom', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_due', 'bosta_cod_error', 'bosta_district', 'address_set_at'], // 0052 (phase 9.5.3): the order's source; 0140: Bosta
+    'attr_type', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'ad_platform', 'status_custom', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_due', 'bosta_cod_error', 'bosta_district', 'address_set_at', 'archived_at', 'archived_by'], // 0052 (phase 9.5.3): the order's source; 0140: Bosta; 0182: the orders archive
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'raw', 'updated_at'],
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status',
     'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'raw', 'updated_at', 'commission_rate', 'commission_fee', 'dropped_at', 'qty_set', 'total_set', 'added_at'], // dropped_at: 0079; qty_set / total_set: 0091; added_at: 0094
@@ -63,7 +65,7 @@ const COLUMNS: Record<string, string[]> = {
   studio_batches: ['id', 'title', 'brand_id', 'vendor_id', 'type', 'state', 'step', 'status', 'result', 'created_by', 'updated_at', 'archived_at'],
   // 0024 (phase 5.3): one row per AI call
   ai_runs: ['id', 'created_at', 'created_by', 'action', 'source', 'label', 'product_id', 'batch_id', 'item_index', 'model', 'input_tokens', 'output_tokens',
-    'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'status', 'error', 'output', 'credits'], // credits: 0025 (phase 5.4)
+    'cache_read_tokens', 'cache_write_tokens', 'cost_usd', 'status', 'error', 'output', 'credits', 'tool'], // credits: 0025 (phase 5.4); tool: 0187 (the video tools)
   // 0026 (phase 5.4 decision 8): the Magnific import queue
   image_imports: ['id', 'created_at', 'created_by', 'source', 'folder', 'label', 'product_id', 'urls', 'refs', 'status', 'paths', 'error', 'run_id', 'done_at', 'target', 'items', 'brand_id', 'vendor_id', 'batch_type', 'batch_id'], // 0027
   // 0028 (phase 5.4 decision 10 b): the photos sent to the Magnific site
@@ -134,7 +136,7 @@ const COLUMNS: Record<string, string[]> = {
   // 0041 (phase 6.2 decision 19): the posts the comments are on
   cs_posts: ['id', 'platform', 'caption', 'permalink', 'thumb', 'kind', 'posted_at', 'seen_at'],
   // 0042 (phase 6.3 + 6.4): WhatsApp by QR and the campaigns' sending
-  cs_wa_state: ['channel', 'status', 'qr_svg', 'phone', 'command', 'updated_at'],
+  cs_wa_state: ['channel', 'status', 'qr_svg', 'phone', 'command', 'updated_at', 'down_since', 'logout_at'], // down_since / logout_at — 0180
   cs_campaigns: ['id', 'name', 'segment_id', 'channel', 'body', 'image_path', 'discount_code', 'scheduled_at', 'cap_per_day', 'min_delay_s', 'test_phone', 'status', 'size', 'stats', 'created_by', 'created_at', 'updated_at', 'template_id'],
   cs_campaign_recipients: ['id', 'campaign_id', 'customer_id', 'phone', 'status', 'at', 'reply', 'wa_id', 'error', 'claimed_at'],
   // 0058 (phase 6.5): the auto-reply page's tables and the engine's run log; 0045 ticket_events (the engine opens tickets as the server)
@@ -194,7 +196,7 @@ const NOT_NULL: Record<string, string[]> = {
 const CHECK: Record<string, Record<string, unknown[]>> = {
   mkt_trends: { kind: ['image', 'video', 'search'] }, // 0109 + 0175 (a Google Trends search)
   cs_customers: { created_from: ['orders', 'manual', 'import', 'channel'] }, cs_contacts: { platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'] },
-  cs_conversations: { seg: ['customers', 'vendors', 'comments'], platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'], channel: ['wa1', 'wa2', 'messenger', 'instagram', 'tiktok', 'facebook'], status: ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'] },
+  cs_conversations: { seg: ['customers', 'vendors', 'comments'], platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'], channel: ['wa1', 'wa2', 'wa3', 'messenger', 'instagram', 'tiktok', 'facebook'], status: ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'] },
   cs_messages: { kind: ['in', 'out', 'note', 'auto', 'event'], delivery: [null, 'queued', 'sent', 'delivered', 'read', 'failed'] }, // external_id ≤ 1000 (0037)
   cs_auto_runs: { result: ['sent', 'held', 'skipped', 'failed', 'ticket', 'assigned', 'tagged'] }, cs_carts: { status: ['normal', 'completed', 'lost'] }, cs_auto_rules: { event: ['status', 'sub', 'first', 'afterhours', 'cart', 'transfer'], action: ['send', 'ticket', 'assign', 'tag'] },
   cs_channels: { status: ['disconnected', 'connected', 'error'] }, cs_oauth_states: { channel: ['messenger', 'instagram', 'wa1', 'ads_tiktok', 'ads_google'] }, cs_channel_events: { status: ['ok', 'ignored', 'error'] },

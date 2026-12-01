@@ -688,6 +688,22 @@ Deno.test('product_save: push disabled → skipped with no call; a field outside
   assertEquals(woo.calls.length + w2.calls.length, 0);
 });
 
+// the «الصور» sheet of «تعديل منتج» (Safwat 29 Nov): an image by its link — the site's own uploads only, WooCommerce takes it into its media library
+Deno.test('product_save: images by link — one of the site\'s own uploads goes as { src }; another host or a non-upload path → 400 with no call', async () => {
+  const routes = { 'PUT wc/v3/products/501': (c: any) => ({ body: wooProduct(501, 44, { ...c.body, lang: 'en' }) }) };
+  const { woo, deps } = setup({ seed: prodSeed, routes, env: { ...PUSH_ON, WOO_URL: 'https://shop.test' } });
+  const src = 'https://shop.test/wp-content/uploads/2026/11/vase-IBTKB0999-01.webp';
+  for (const bad of ['https://evil.test/wp-content/uploads/2026/11/x.webp', 'https://shop.test/wp-admin/x.webp']) {
+    const r = await call(deps, { action: 'product_save', id: 501, fields: { images: [{ src: bad }] } }, { jwt: 'jwt-pedit' });
+    assertEquals([r.res.status, r.body.field], [400, 'images'], bad);
+  }
+  assertEquals(woo.calls.length, 0);
+  const ok = await call(deps, { action: 'product_save', id: 501, fields: { images: [{ src }, { id: 77 }] } }, { jwt: 'jwt-pedit' });
+  assertEquals(ok.res.status, 200);
+  const put = woo.calls.find((c: any) => c.method === 'PUT' && c.path === 'wc/v3/products/501');
+  assertEquals(put?.body.images, [{ src }, { id: 77 }]);
+});
+
 Deno.test('product_save: PUT the product, the Arabic translation (its name + the shared status / price / stock), the variations by batch update; mirror from the answers; the log names fields only', async () => {
   const routes = {
     'PUT wc/v3/products/501': (c: any) => ({ body: wooProduct(501, 44, { ...c.body, lang: 'en', translations: { ar: 601, en: 501 } }) }),
@@ -2730,6 +2746,40 @@ Deno.test('line_trash: orders.status = F only, never the sync secret; bad input 
   const r = await call(off.deps, a, { jwt: 'jwt-ops' });
   assertEquals([r.body.result, r.body.reason], ['skipped', 'push_disabled']);
   assertEquals(woo.calls.length + one.woo.calls.length + off.woo.calls.length, 0);
+});
+
+Deno.test('the orders archive (0182): a person\'s order action on an archived order → 409 archived with its id, before any read or write on the site; out of the archive it goes on as before', async () => {
+  const seed = lineSeed();
+  const arch = { ...seed, orders: seed.orders.map((o: any) => (o.id === 3001 ? { ...o, archived_at: '2026-11-30T10:00:00Z' } : o)) };
+  const { woo, deps } = setup({ seed: arch, env: PUSH_ON });
+  const r = await call(deps, { action: 'line_trash', order_id: 3001, item_id: 30010, reason: 'العميل لغى المنتج' }, { jwt: 'jwt-ops' });
+  assertEquals([r.res.status, r.body.error, r.body.ids], [409, 'archived', [3001]]);
+  const st = await call(deps, { action: 'suborder_status', order_id: 3001, sub_id: 3002, status: 'processing' }, { jwt: 'jwt-ops' });
+  assertEquals([st.res.status, st.body.error], [409, 'archived']);
+  assertEquals(woo.calls.length, 0, 'nothing read or written on the site');
+  const out = setup({ seed: lineSeed(), env: PUSH_ON });
+  const ok = await call(out.deps, { action: 'line_trash', order_id: 3001, item_id: 30020, reason: 'العميل لغى المنتج' }, { jwt: 'jwt-ops' });
+  assertEquals([ok.res.status, ok.body.error], [409, 'only_in_sub'], 'not archived: the action\'s own rules answer');
+});
+
+Deno.test('the orders archive (0182) — the security review of 30 Nov: the guard reads the ids with the action\'s own parsers (a pickup\'s typed Arabic digits / «IB-») and fails closed (a read that fails → 503, nothing on the site; only a project before 0182 has no archive)', async () => {
+  const seed = lineSeed();
+  const arch = { ...seed, orders: seed.orders.map((o: any) => (o.id === 3001 ? { ...o, archived_at: '2026-11-30T10:00:00Z' } : o)) };
+  const a = setup({ seed: arch, env: PUSH_ON });
+  const pk = await call(a.deps, { action: 'bosta_pickup', location: 'L1', date: '2026-12-01', slot: '10:00 to 13:00', orders: 'IB-٣٠٠١' }, { jwt: 'jwt-ops' });
+  assertEquals([pk.res.status, pk.body.error, pk.body.ids], [409, 'archived', [3001]], 'bosta.js orderIdsOf reads ٣٠٠١ as 3001 — so does the guard');
+  const bs = await call(a.deps, { action: 'bosta_send', ids: ['3001'] }, { jwt: 'jwt-ops' });
+  assertEquals([bs.res.status, bs.body.error], [409, 'archived']);
+  assertEquals(a.woo.calls.length, 0);
+  // the archive cannot be read → refused (fail closed), nothing on the site
+  const down = setup({ seed: arch, env: PUSH_ON, fail: (c: any) => (c.table === 'orders' && c.op === 'select' && c.columns === 'id' ? { code: 'XX000', message: 'down' } as any : null) });
+  const r = await call(down.deps, { action: 'line_trash', order_id: 3001, item_id: 30010, reason: 'العميل لغى المنتج' }, { jwt: 'jwt-ops' });
+  assertEquals([r.res.status, r.body.error], [503, 'archive_check']);
+  assertEquals(down.woo.calls.length, 0);
+  // a project before 0182 (no archived_at — 42703) has nothing in the archive: the action's own rules answer
+  const old = setup({ seed: lineSeed(), env: PUSH_ON, fail: (c: any) => (c.table === 'orders' && c.op === 'select' && c.columns === 'id' ? { code: '42703', message: 'column orders.archived_at does not exist' } as any : null) });
+  const o = await call(old.deps, { action: 'line_trash', order_id: 3001, item_id: 30020, reason: 'العميل لغى المنتج' }, { jwt: 'jwt-ops' });
+  assertEquals([o.res.status, o.body.error], [409, 'only_in_sub']);
 });
 
 Deno.test('line_trash: the line off the maker\'s sub-order (found by product) and nothing else on the site — the parent is never written (Dokan PR #3454); flagged here (removed + dropped_at), the hub hold released; an unclear sub-order line → 409 sub_line and nothing written', async () => {

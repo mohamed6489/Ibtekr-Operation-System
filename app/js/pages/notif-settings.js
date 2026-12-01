@@ -34,6 +34,35 @@
     return m;
   }
 
+  // the icons an alert can take as its own (0179): the kit's, a word each for the screen reader
+  const RULE_ICONS = [['bell', 'جرس'], ['alert', 'تحذير'], ['clock', 'ساعة'], ['calendar', 'تقويم'], ['package', 'أوردر'], ['box', 'صندوق'], ['truck', 'شحن'],
+    ['stock', 'مخزن'], ['tag', 'منتج'], ['users', 'فريق'], ['briefcase', 'شغل'], ['wallet', 'فلوس'], ['chart', 'أرقام'], ['ticket', 'طلب'], ['msg', 'رسالة'],
+    ['headset', 'خدمة العملاء'], ['mail', 'إيميل'], ['whatsapp', 'واتساب'], ['megaphone', 'إعلان'], ['star', 'تقييم'], ['sparkle', 'ذكاء اصطناعي'], ['zap', 'سريع'],
+    ['checkCircle', 'تمام'], ['gear', 'إعدادات']];
+  // an icon of the admin's own (0186 — Safwat 30 Nov «ضيف امكانية اني اقدر ارفع ايقونة من عندي»): PNG / JPG / WebP up to 2 MB, drawn here to
+  // 64×64 (the middle square) and kept on the rule as a data: URI of 20 000 characters at most (PNG, else WebP, else JPEG) — no SVG, no link
+  const ICON_IMG_MAX = 20000;
+  function iconFrom(file) {
+    return new Promise((resolve) => {
+      if (!file) { resolve({ error: '' }); return; }
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { resolve({ error: 'الأيقونة لازم تبقى صورة PNG أو JPG أو WebP' }); return; }
+      if (file.size > 2 * 1024 * 1024) { resolve({ error: 'الصورة أكبر من 2 ميجا' }); return; }
+      const url = URL.createObjectURL(file); const img = new Image();
+      img.onload = () => {
+        try {
+          const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; const g = cv.getContext('2d');
+          const side = Math.min(img.naturalWidth, img.naturalHeight); const sx = (img.naturalWidth - side) / 2; const sy = (img.naturalHeight - side) / 2;
+          g.imageSmoothingQuality = 'high'; g.drawImage(img, sx, sy, side, side, 0, 0, 64, 64);
+          const fits = (d) => typeof d === 'string' && /^data:image\/(png|webp|jpeg);base64,/.test(d) && d.length <= ICON_IMG_MAX;
+          const out = [cv.toDataURL('image/png'), cv.toDataURL('image/webp', 0.9), cv.toDataURL('image/jpeg', 0.85)].find(fits);
+          resolve(out ? { data: out } : { error: 'الصورة تفاصيلها كتير — جرّب أيقونة أبسط' });
+        } catch (e) { resolve({ error: 'ماقدرتش أقرا الصورة دي' }); } finally { URL.revokeObjectURL(url); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve({ error: 'ماقدرتش أقرا الصورة دي' }); };
+      img.src = url;
+    });
+  }
+
   // ---------- the alert's form (Safwat's drawing «إضافة تنبيه»)
   // the assistants' alerts live in the assistants' main section only (Safwat 25 Nov — «كل تنبيهات المساعدين بتيجي جوه المساعدين بس»):
   // there the element is «الذكاء الاصطناعي» and nothing else; anywhere else every element but it (a rule saved before keeps its own)
@@ -48,7 +77,7 @@
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
   function ruleForm(sub, rule, redraw, o) {
     const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
-    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
     if (pre && elementsFor(sub).some((x) => x.value === pre.element) && c.typeOf(pre.element, pre.type) && c.stateOf(pre.element, pre.type, pre.state, L)) {
       Object.assign(f, { element: pre.element, type: pre.type, state: pre.state }); const s0 = c.stateOf(f.element, f.type, f.state, L);
       f.name = String(pre.name || '').trim().slice(0, 80) || (s0 ? s0.label : ''); f.param = s0 && s0.param ? s0.param.def : null;
@@ -122,6 +151,19 @@
           h('div', { class: 'nr-checks', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
           h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.')),
         sec(['msg', 'قالب الرسالة', 'اختياري'],
+          // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
+          // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons
+          // and one of the admin's own (0186 — «ارفع ايقونة من عندي»): «ارفع أيقونة» after the kit's, the picture picked as a tile of its own
+          h('div', { class: 'nr-icons', 'data-nr-icons': f.icon_img ? 'img' : f.icon || '' }, h('span', { class: 't-label' }, 'أيقونة التنبيه'),
+            h('div', { class: 'nr-icon-pick', role: 'radiogroup', 'aria-label': 'أيقونة التنبيه' },
+              h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt auto' + (!f.icon && !f.icon_img ? ' on' : ''), 'aria-checked': String(!f.icon && !f.icon_img), 'data-nr-icon-pick': '', title: 'تلقائي — صاحب التنبيه أو أيقونة العنصر', onClick: () => { f.icon = null; f.icon_img = null; draw(); } }, 'تلقائي'),
+              RULE_ICONS.map(([k, l]) => h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt' + (f.icon === k && !f.icon_img ? ' on' : ''), 'aria-checked': String(f.icon === k && !f.icon_img), 'aria-label': l, title: l, 'data-nr-icon-pick': k, onClick: () => { f.icon = k; f.icon_img = null; draw(); } }, U().Icon(k, 'sm'))),
+              f.icon_img ? h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt img on', 'aria-checked': 'true', 'aria-label': 'الأيقونة اللي رفعتها', title: 'الأيقونة اللي رفعتها', 'data-nr-icon-img': '' }, h('img', { src: f.icon_img, alt: '' })) : null,
+              h('label', { class: 'nr-icon-opt up', title: 'ارفع أيقونة من عندك — PNG أو JPG أو WebP', 'data-nr-icon-upload': '' }, U().Icon('upload', 'sm'), h('span', null, f.icon_img ? 'غيّرها' : 'ارفع أيقونة'),
+                h('input', { type: 'file', class: 'sr-file', accept: 'image/png,image/jpeg,image/webp', 'data-nr-icon-file': '', 'aria-label': 'ارفع أيقونة', onChange: async (e) => {
+                  const file = e.target.files && e.target.files[0]; e.target.value = ''; const r = await iconFrom(file);
+                  if (r.data) { f.icon_img = r.data; f.icon = null; err = ''; draw(); } else if (r.error) { K().toast(r.error, 'error'); } } }))),
+            h('small', { class: 'help' }, 'الأيقونة اللي بترفعها بتتصغّر لـ 64×64 وبتظهر في الجرس مكان علامة التنبيه.')),
           // the template is the alert's card in the bell (Safwat 25 Nov — «خليه قوالب التنبيهات ذكية بنفس الشكل اللي ظاهر عشان المستخدم لو
           // عايز يعدل يقدر يعدل» · «قوالب الرسايل كلها تشتغل بنفس الطريقة»): a line per line, « · » between the parts, the card shown under
           // it as it is typed (a sample alert of this element)
@@ -130,7 +172,8 @@
           window.IBNtfCard && f.element ? window.IBNtfCard.preview(f, curState() ? curState().label : '') : null,
           !(f.template || '').trim() && f.element ? h('button', { type: 'button', class: 'btn sm', 'data-nr-tpl-default': '', onClick: () => { f.template = c.templateOf(f); draw(); } }, 'حط القالب الأساسي') : null,
           h('div', { class: 'nr-vars t-small', 'data-nr-vars': '' }, 'متغيرات: ', c.varsOf(f).map((x) => h('code', null, '{' + x + '}')))),
-        err ? h('p', { class: 'ferr t-small', role: 'alert' }, err) : null);
+        // no error = nothing (replaceChildren writes a null as the word «null» — Safwat 29 Nov, under the template)
+        ...(err ? [h('p', { class: 'ferr t-small', role: 'alert' }, err)] : []));
     };
     draw();
     const m = U().Modal({ title: rule ? 'تعديل التنبيه' : 'إضافة تنبيه — ' + sub.name, body: [body], footer: [U().Button({ label: 'إلغاء', onClick: () => m.close() }), U().Button({ type: 'primary', label: 'حفظ', attrs: { 'data-nr-save': '' }, onClick: async () => {
@@ -262,5 +305,5 @@
       { th: false })];
   }
   const ready = () => !!(ST() && ST().notifTreeNow && ST().notifTreeNow());
-  window.IBNotifSettings = { render, ready, ruleForm, ruleDel, ruleToggle, locate, elementsFor, pathText, isAgentsMain };
+  window.IBNotifSettings = { RULE_ICONS, render, ready, ruleForm, ruleDel, ruleToggle, locate, elementsFor, pathText, isAgentsMain };
 })();

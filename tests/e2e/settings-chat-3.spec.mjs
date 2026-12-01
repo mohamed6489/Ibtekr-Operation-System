@@ -113,6 +113,7 @@ test('the page has unsaved changes in that section: the popup says so and does n
 });
 
 test('not the admin: «خلي يوم الصرف 25» is «مش من صلاحياتك»', async ({ page }) => {
+  mock.mkt.aiAgents.find((a) => a.id === 'stock').access = { ops: ['employee'] }; // 0185: «التشغيل الذكي» opened to ops' employees here
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');
   await send(page, 'خلي يوم الصرف 25');
   await expect(lastAns(page)).toBeVisible(); await expect(pg(page).locator('[data-cf="setting"]')).toHaveCount(0);

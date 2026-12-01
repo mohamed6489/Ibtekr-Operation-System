@@ -100,16 +100,21 @@
     // ---- the video and the voice
     const vidParts = [P('Higgsfield', 'MCP', 'فيديوهات الكامبينات', 'الاتجاهين', { key: 'higgsfield', state: keyState(raw, 'higgsfield') }),
       P('Veo (Gemini)', 'API', 'بديل للفيديو', 'الاتجاهين', { key: 'gemini', state: keyState(raw, 'gemini') }),
+      P('fal.ai', 'API', 'مقاطع الكامبين من موديلات كتير (Kling · Seedance · Veo · Grok)', 'الاتجاهين', { key: 'fal', state: keyState(raw, 'fal') }), // video tools phase B
+      P('Runway', 'API', 'مقاطع الكامبين بموديلات Runway وغيرها بكريدته', 'الاتجاهين', { key: 'runway', state: keyState(raw, 'runway') }), // video tools phase D
+      P('Kling', 'API', 'مقاطع الكامبين بموديلات Kling من مصدرها بـ Units باقاته', 'الاتجاهين', { key: 'kling', state: keyState(raw, 'kling') }), // video tools phase E
       P('ElevenLabs', 'API', 'الفويس أوفر', 'الاتجاهين', { key: 'elevenlabs', state: keyState(raw, 'elevenlabs') }),
       P('Magnific (الجسر)', 'MCP', 'فيديو الكامبين بحسابك — Seedance / Kling', 'الاتجاهين', { state: imgParts[1].state })];
-    sys.push({ id: 'video', glyph: 'video', name: 'الفيديو والصوت', now: vidParts.find((p) => p.state === 'on')?.name || 'مش مربوط', job: 'ريلز الكامبينات والفويس أوفر', imp: 1, state: groupState(vidParts, null), pauseKeys: ['higgsfield', 'elevenlabs'], link: 'ai', swap: 'video',
+    sys.push({ id: 'video', glyph: 'video', name: 'الفيديو والصوت', now: vidParts.find((p) => p.state === 'on')?.name || 'مش مربوط', job: 'ريلز الكامبينات والفويس أوفر', imp: 1, state: groupState(vidParts, null), pauseKeys: ['higgsfield', 'fal', 'runway', 'kling', 'elevenlabs'], link: 'ai', swap: 'video',
       stops: 'فيديو وصوت الـ AI بس', parts: vidParts });
     // ---- Meta and WhatsApp (the CS page's own channels)
     const ch = (id) => (Array.isArray(raw.channels) ? raw.channels : []).find((c) => c && c.id === id) || null;
     const chState = (id, pk) => { const c = ch(id); if (pausedTill(raw.paused, pk, now)) return 'paused'; if (!c) return 'unlinked'; return c.status === 'connected' ? 'on' : c.status === 'error' ? 'err' : 'unlinked'; };
     const metaParts = [P('Messenger', 'Graph API', 'رسايل الصفحة والتعليقات', 'الاتجاهين', { state: chState('messenger', 'meta') }), P('Instagram', 'Graph API', 'الرسايل والتعليقات', 'الاتجاهين', { state: chState('instagram', 'meta') }),
       P('النشر', 'Graph API', 'البوستات والريلز وأرقامها', 'الاتجاهين', { state: chState('messenger', 'meta') }), P('WhatsApp Cloud API', 'API', 'واتساب العملاء — نفس الرقم على الموبايل', 'الاتجاهين', { state: chState('wa1', 'wa1') }),
-      P('واتساب المبتكرين', 'جسر QR', 'مخفي لحد ما تفتحه', '—', { state: chState('wa2', 'wa2') === 'on' ? 'on' : 'idle' })];
+      P('واتساب المبتكرين', 'جسر QR', 'مخفي لحد ما تفتحه', '—', { state: chState('wa2', 'wa2') === 'on' ? 'on' : 'idle' }),
+      // 2026-11-30-wa-orders.md decision 7: the orders' number on the same bridge (Google Cloud) — a new order's message, no Meta template
+      P('واتساب الأوردرات', 'جسر QR', 'رسالة لكل أوردر جديد — رقم منفصل', 'الاتجاهين', { state: chState('wa3', 'wa3') === 'unlinked' ? 'idle' : chState('wa3', 'wa3') })];
     sys.push({ id: 'meta', glyph: 'meta', name: 'ميتا وواتساب', now: 'الصفحة وواتساب 1', job: 'الرسايل والتعليقات والنشر وواتساب العملاء', imp: 3, state: groupState(metaParts.slice(0, 4), null), pauseKeys: ['meta', 'wa1'], link: 'social',
       stops: 'الرسايل والتعليقات والنشر التلقائي والرد على العملاء من السيستم', parts: metaParts });
     // ---- the ads (mkt-ads status: each platform's account and its last error)
@@ -151,13 +156,14 @@
   const EV = [
     [/^order\.(status|confirm)$/, 'site', 'حالة أوردر اتغيّرت'], [/^order\.(patch|address)$/, 'site', 'أوردر اتعدّل'], [/^order\.import$/, 'site', 'أوردرات قديمة اتسحبت'],
     [/^order\.line_/, 'site', 'منتج في أوردر اتعدّل على الموقع'], [/^order\.delete$/, 'site', 'أوردر اتمسح'], [/^order\.rating$/, 'site', 'عميل اتقيّم'],
-    [/^suborder\./, 'site', 'أوردر فرعي اتحدّث'], [/^vendor\.sync/, 'site', 'مبتكر اتحدّث من Dokan'], [/^vendor\./, 'site', 'بيانات مبتكر اتعدّلت'],
+    [/^suborder\./, 'site', 'أوردر فرعي اتحدّث'], [/^vendor\.sync/, 'site', 'مبتكر اتحدّث من Dokan'], [/^vendor\.label/, 'core', 'حالة متابعة مبتكر اتغيّرت'], [/^vendor\./, 'site', 'بيانات مبتكر اتعدّلت'], // 0178: a label never reaches the site
     [/^product\.ai\.image/, 'image', 'صورة منتج اتولّدت'], [/^product\.ai/, 'text', 'محتوى منتج اتكتب بالـ AI'], [/^product\./, 'site', 'منتج اتحدّث على الموقع'],
     [/^accounts\.withdraw/, 'site', 'طلب سحب على Dokan'], [/bosta/, 'ship', 'حركة على بوسطة'],
     [/^mkt\.campaign\.image|^mkt\.ai\.image|^mkt\.agent\.image/, 'image', 'صورة كامبين اتولّدت'], [/^mkt\.video/, 'video', 'فيديو كامبين بيتعمل'],
     [/^mkt\.ai\.|^mkt\.agent\.|^assistant\./, 'text', 'مساعد رد أو كتب'], [/^mkt\.ads\.|^mkt\.buyer\./, 'ads', 'أرقام أو قرار إعلانات'],
     [/^mkt\.trends\.free/, 'trends', 'تريندات اتقرت من المصادر المجانية'], [/^mkt\.post\./, 'meta', 'بوست اتنشر أو اتجدول'], [/^cs\.channel|^cs\.send|^cs\.msg|^cs\.reply/, 'meta', 'رسالة لعميل'], [/^cs\./, 'meta', 'حركة في خدمة العملاء'],
     [/^share\.email|^hr\.member\.invite/, 'mail', 'إيميل اتبعت'], [/^settings\.integration/, 'core', 'ربط اتعدّل في الإعدادات'],
+    [/^ai\.agent\.access/, 'core', 'صلاحية مساعد اتغيّرت'], // 0185: «صلاحية الطلبات الذكية» — the roles × levels of an assistant
   ];
   const OUT = /اتبعت|اتنشر|اتولّد|بيتعمل|مساعد رد|اتكتب|على الموقع|بوسطة|طلب سحب|رسالة لعميل/;
   function eventOf(action) {

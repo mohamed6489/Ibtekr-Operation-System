@@ -8,8 +8,9 @@ import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
 const SECRET = 'b'.repeat(40);
 const ADMIN = '00000000-0000-4000-8000-0000000000d1';
-const CHANNELS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected' }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'qr', status: 'disconnected' }];
-const STATE = [{ channel: 'wa1', status: 'offline' }, { channel: 'wa2', status: 'offline' }];
+const CHANNELS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected' }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'qr', status: 'disconnected' },
+  { id: 'wa3', name: 'واتساب الأوردرات', audience: 'customers', kind: 'qr', status: 'disconnected' }];
+const STATE = [{ channel: 'wa1', status: 'offline' }, { channel: 'wa2', status: 'offline' }, { channel: 'wa3', status: 'offline', down_since: null }];
 function setup(seed: Record<string, any[]> = {}, liveCampaigns = true) {
   const db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: liveCampaigns } } }], ...seed });
   const userDb = (jwt: string) => fakeDb({}, { rpc: { is_admin: () => jwt === 'jwt-admin' } });
@@ -152,4 +153,55 @@ Deno.test('decision 26: wa1 on the Cloud API (kind meta) — the bridge neither 
   assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa1' })).body.items, []);
   const st = await bridge(deps, { action: 'state', channel: 'wa1', status: 'offline' });
   assertEquals([st.body.command, db.row('cs_channels', 'wa1').status, db.row('cs_channels', 'wa1').number], ['logout', 'connected', '+20 100 000 0001']);
+});
+
+// docs/superpowers/plans/2026-11-30-wa-orders.md decisions 1, 3 and 5: the orders' number (wa3) — a customers' number on the bridge
+Deno.test('the orders\' number (wa3): a customer\'s reply makes the customer + the conversation on wa3; the outbox gives one automatic message a call and drops one older than 12 hours', async () => {
+  const C = '00000000-0000-4000-8000-0000000000c3'; const K = '00000000-0000-4000-8000-0000000000a3';
+  const ago = (h: number) => new Date(Date.parse(NOW) - h * 3600000).toISOString();
+  const msg = (n: number, kind: string, at: string) => ({ id: '00000000-0000-4000-8000-0000000000b' + n, conversation_id: K, kind, text: 'رسالة ' + n, author: null, delivery: 'queued', external_id: null, meta: kind === 'auto' ? { auto: true, rule_id: 'r1' } : {}, created_at: at });
+  const { db, deps } = setup({
+    cs_customers: [{ id: C, phone: '01012345678', name: 'نهى', created_from: 'orders' }],
+    cs_conversations: [{ id: K, seg: 'customers', platform: 'whatsapp', channel: 'wa3', customer_id: C, external_id: '01012345678', status: 'مستنية العميل' }],
+    cs_messages: [msg(1, 'auto', ago(13)), msg(2, 'auto', ago(1)), msg(3, 'out', ago(0.5)), msg(4, 'auto', ago(0.2))],
+  });
+  const a = await bridge(deps, { action: 'outbox', channel: 'wa3' });
+  assertEquals(a.body.items, [{ id: '00000000-0000-4000-8000-0000000000b2', jid: JID, text: 'رسالة 2', auto: true }, { id: '00000000-0000-4000-8000-0000000000b3', jid: JID, text: 'رسالة 3' }]);
+  const old = db.rows('cs_messages').find((m: any) => m.id.endsWith('b1'));
+  assertEquals([old.delivery, old.meta.error, old.meta.auto], ['failed', 'stale', true], 'never sent, still marked automatic');
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa3' })).body.items.map((x: any) => x.text), ['رسالة 4'], 'the next automatic one on the next call');
+  // a reply from the customer on the orders' number
+  const r = await bridge(deps, { action: 'inbound', channel: 'wa3', jid: JID, id: '3EB0DDD1', name: 'نهى', text: 'تمام شكرًا' });
+  assertEquals(r.body, { result: 'ok', kind: 'in' });
+  const conv = db.rows('cs_conversations').find((x: any) => x.id === K);
+  assertEquals([conv.channel, conv.status], ['wa3', 'مستنية ردنا']);
+  const fresh = await bridge(deps, { action: 'inbound', channel: 'wa3', jid: '201099999999@s.whatsapp.net', id: '3EB0DDD2', name: 'سارة', text: 'مين معايا؟' });
+  assertEquals(fresh.body.kind, 'in');
+  const made = db.rows('cs_conversations').find((x: any) => x.external_id === '01099999999');
+  assertEquals([made.seg, made.channel], ['customers', 'wa3']);
+  assert(db.rows('cs_customers').some((x: any) => x.phone === '01099999999' && x.created_from === 'channel'), 'a new customer by phone');
+  assertEquals((await bridge(deps, { action: 'campaign_next', channel: 'wa3' })).body.items, [], 'no campaign on the orders\' number');
+});
+
+Deno.test('down_since: a linked number that drops keeps the start of the outage; back = cleared; a never-linked one has none', async () => {
+  const { db, deps } = setup();
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' });
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, null, 'never linked');
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' });
+  assertEquals([db.row('cs_channels', 'wa3').status, db.row('cs_channels', 'wa3').number], ['connected', '01000000003']);
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'offline' });
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, NOW);
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'offline' });
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, NOW, 'kept while down');
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' });
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, null, 'back');
+  assertEquals((await member(deps, { action: 'wa_logout', channel: 'wa3' }, 'jwt-admin')).res.status, 200, 'the admin can unlink it');
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').logout_at, NOW, 'the server marks the admin\'s unlink (no fault for it)');
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' }); // the heartbeat that takes the command
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').logout_at, NOW, 'still the same link: kept');
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'logged_out' });
+  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, NOW);
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' });
+  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' });
+  assertEquals([db.row('cs_wa_state', 'wa3', 'channel').logout_at, db.row('cs_wa_state', 'wa3', 'channel').down_since], [null, null], 'linked again: both cleared');
 });

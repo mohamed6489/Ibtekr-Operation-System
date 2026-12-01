@@ -48,11 +48,91 @@ test('the report\'s columns: an order with its day, governorate, makers, sub-ord
   // no phone and no address in any report column
   for (const k of Object.keys(R._test.READERS)) { const x = R.rowsOfPart({ element: k.split('.')[0], type: k.split('.')[1], state: k.split('.')[2] === '*' ? 'مكتمل' : k.split('.')[2] }, s2); if (x) assert.ok(!x.headers.some((h) => /تليفون|موبايل|عنوان العميل|^العنوان التفصيلي/.test(h)), k); }
 });
-test('only a state with a list can be a report; an event cannot', () => {
-  assert.equal(R.reportable('orders', 'delay', 'late'), true); assert.equal(R.reportable('orders', 'status', 'أي حالة'), true);
-  assert.equal(R.reportable('orders', 'update', 'new'), false); assert.equal(R.rowsOfPart(P('orders', 'update', 'new'), src), null);
+// Safwat 29 Nov — «ف التقارير ف الذكاء الاصطناعي المفروض يبقي كل انواع البيانات تبان - بنفس فكرة التنبيهات» (his drawings; decision 4)
+test('every data type of the catalog is a report — an event too (by its day); an id the catalog does not know is not', () => {
+  for (const e of C.ELEMENTS) for (const t of e.types) for (const st of C.statesOf(e.id, t.id, {})) assert.equal(R.reportable(e.id, t.id, st.id), true, e.id + '.' + t.id + '.' + st.id);
+  assert.equal(R.reportable('orders', 'status', 'أي حالة'), true); assert.equal(R.reportable('nope', 'x', 'y'), false); assert.equal(R.reportable('team', 'update', 'req_leave'), false);
+  // «أوردر جديد» = the orders by their day
+  assert.deepEqual(ids(R.rowsOfPart(P('orders', 'update', 'new'), src)).sort(), ['#1', '#2', '#3', '#4']);
   // every reader names an element and a type of the catalog (a key that drifts from the catalog is caught here)
   for (const k of Object.keys(R._test.READERS)) { const [e, t, s] = k.split('.'); assert.ok(C.typeOf(e, t), k); if (s !== '*') assert.ok(C.stateOf(e, t, s, {}), k); }
+  // the reads beyond the pages each part needs (IBAgentDetails.gatherFor)
+  assert.deepEqual(R.needsOf(P('products', 'update', 'trash')), ['log']); assert.deepEqual(R.needsOf(P('orders', 'update', 'edit')), ['orderEvents']);
+  assert.deepEqual(R.needsOf(P('orders', 'update', 'delete')), ['deletedOrders']); assert.deepEqual(R.needsOf(P('orders', 'delay', 'late')), []);
+  assert.ok(R.LOG_ACTS.includes('product.trash') && R.LOG_ACTS.includes('vendor.create'));
+});
+test('the accounts, the custody and the makers\' money: each type\'s deposits / withdrawals by their day, the balances, the settlements', () => {
+  const s = { today: '2026-11-29', vendorName: (id) => ({ v1: 'Glody', v2: 'Art Craft' })[id] || '',
+    expenses: [{ date: '2026-11-20', direction: 'withdraw', category: 'المصروفات', amount: 300, beneficiaryName: 'مكتبة', account: 'الخزنة', createdBy: 'كريم' },
+      { date: '2026-11-21', direction: 'withdraw', category: 'المرتبات', amount: 9000, beneficiaryName: 'منى', account: 'البنك', createdBy: 'صفوت' },
+      { date: '2026-11-22', direction: 'withdraw', category: 'الإعلانات', amount: 1500, platform: 'Meta Ads', account: '', createdBy: 'تلقائي' },
+      { date: '2026-11-23', direction: 'deposit', category: 'نقل', amount: 50, source: 'رجوع', account: 'الخزنة', createdBy: 'كريم' },
+      { date: '2026-11-24', direction: 'withdraw', category: 'المصروفات', amount: 70, voided: true }],
+    accountMoves: [{ date: '2026-11-20', direction: 'deposit', account: 'أوبريشن', amount: 1000, beneficiary: 'صفوت', createdBy: 'صفوت' },
+      { date: '2026-11-21', direction: 'withdraw', account: 'أوبريشن', amount: 850, beneficiary: 'شحن', createdBy: 'كريم' },
+      { date: '2026-11-21', direction: 'withdraw', account: 'الخزنة', amount: 400, beneficiary: 'أخرى', createdBy: 'كريم' }],
+    vendorMoves: [{ date: '2026-11-25', direction: 'withdraw', vendor: 'Glody', vendorId: 'v1', type: 'عربون', typeName: 'عربون', amount: 200, account: 'الخزنة', createdBy: 'كريم' }],
+    settlements: [{ vendorId: 'v2', withdrawId: 77, amount: 5000, cash: 4600, consumed: 400, settledOn: '2026-11-26' }],
+    balances: [{ vendorId: 'v1', balance: 1200 }, { vendorId: 'v2', balance: null }],
+    withdrawals: [{ id: 9, vendorId: 'v1', amount: 700, status: 'approved', at: '2026-11-20T10:00:00Z' }, { id: 10, vendorId: 'v2', amount: 300, status: 'pending', at: '2026-11-28T10:00:00Z' }] };
+  const r = (e, t, st) => R.rowsOfPart(P(e, t, st), s);
+  assert.deepEqual(r('accounts', 'expenses', 'withdraw').rows, [['2026-11-20', 'المصروفات', 300, 'مكتبة', 'الخزنة', 'كريم']]); // not the salaries / ads, not a voided one
+  assert.deepEqual(r('accounts', 'expenses', 'deposit').rows.map((x) => x[1]), ['نقل']); // an added kind is an expense too
+  assert.deepEqual(r('accounts', 'payroll', 'withdraw').rows.map((x) => x[2]), [9000]); assert.deepEqual(r('accounts', 'ads', 'withdraw').rows.map((x) => x[3]), ['Meta Ads']);
+  assert.deepEqual(r('accounts', 'expenses', 'withdraw').sum, [2]); assert.deepEqual(r('accounts', 'expenses', 'withdraw').dates, ['2026-11-20']);
+  assert.deepEqual(r('custody', 'balance', 'deposit').rows.map((x) => x[3]), [1000]); assert.deepEqual(r('custody', 'balance', 'withdraw').rows.map((x) => x[3]), [850]);
+  assert.deepEqual(r('custody', 'balance', 'low').rows, [['أوبريشن', 150, 200]]);
+  assert.deepEqual(r('accounts', 'real', 'withdraw').rows.map((x) => x[1]), ['أوبريشن', 'الخزنة']); assert.deepEqual(r('accounts', 'real', 'negative').rows, [['الخزنة', -400]]);
+  assert.deepEqual(r('accounts', 'summary', 'day').rows, [['2026-11-21', 0, 1250, 2], ['2026-11-20', 1000, 0, 1]]);
+  assert.deepEqual(r('accounts', 'makers', 'withdraw').rows, [['2026-11-25', 'Glody', 'عربون', 200, 'الخزنة', 'كريم']]);
+  assert.deepEqual(r('accounts', 'makers', 'close_due').rows, [['Glody', 1200]]);
+  assert.deepEqual(r('makers', 'accounts', 'withdraw').rows.map((x) => x[0]), ['#10', '#9']); assert.deepEqual(r('makers', 'accounts', 'settle').rows, [['Art Craft', '#77', 5000, 4600, 400, '2026-11-26']]);
+});
+test('the order\'s and the sub-orders\' changes (order_events — never a free text\'s words), the deleted orders, the removed lines, the statuses of the lines', () => {
+  const info = { 2: { date: '2026-11-13', subs: [{ itemId: '21', sid: '902', vendor: 'Glody', prod: 'Cushion', sku: 'A1', qty: 2, ss: 'جاري التنفيذ' }, { itemId: '22', sid: '903', vendor: 'Art Craft', prod: 'Vase', sku: 'B1', qty: 1, ss: 'ملغي' }] } };
+  const s = Object.assign({}, src, { orderOf: (id) => info[id] || null, actorName: (u) => ({ u2: 'كريم' })[u] || '', vendorName: (id) => ({ v1: 'Glody' })[id] || '',
+    orderEvents: [{ id: 1, at: '2026-11-28T10:00:00Z', order_id: 2, item_id: null, actor: 'u2', kind: 'confirm', old_value: 'غير مؤكد', new_value: 'مؤكد بعربون' },
+      { id: 2, at: '2026-11-28T11:00:00Z', order_id: 2, item_id: null, actor: 'u2', kind: 'note', old_value: 'قديم', new_value: 'كلّم العميل على 01012345678' },
+      { id: 3, at: '2026-11-28T12:00:00Z', order_id: 2, item_id: 22, actor: 'u2', kind: 'item_status', old_value: 'جاري التنفيذ', new_value: 'ملغي' }],
+    deletedOrders: [{ id: 7, number: 7, customer_name: 'نهى', status: 'ملغي', deleted_at: '2026-11-27T10:00:00Z', delete_reason: 'مكرر' }],
+    removedLines: [{ id: 30, order_id: 2, vendor_id: 'v1', name: 'Mug', sku: 'C1', qty: 1, updated_at: '2026-11-26T10:00:00Z' }] });
+  s.orders = src.orders.map((o) => (o.id === 2 ? Object.assign({}, o, { lines: [{ delivery: 'late' }, { delivery: 'ok' }] }) : o));
+  const r = (e, t, st) => R.rowsOfPart(P(e, t, st), s);
+  assert.deepEqual(r('orders', 'update', 'edit').rows, [['#2', 'التأكيد', 'غير مؤكد', 'مؤكد بعربون', 'كريم', '2026-11-28'], ['#2', 'الملاحظة', '—', '—', 'كريم', '2026-11-28']]);
+  assert.deepEqual(r('subs', 'update', 'edit').rows, [['#2', '#903', 'Vase', 'Art Craft', 'حالة المنتج', 'جاري التنفيذ', 'ملغي', 'كريم', '2026-11-28']]);
+  assert.deepEqual(r('orders', 'update', 'delete').rows, [['#7', 'نهى', 'ملغي', '2026-11-27', 'مكرر']]);
+  assert.deepEqual(r('subs', 'update', 'delete').rows, [['Glody', '#2', 'Mug', 'C1', 1, '2026-11-26']]);
+  assert.deepEqual(r('subs', 'status', 'ملغي').rows.map((x) => x.slice(0, 4)), [['Art Craft', '#2', '#903', 'Vase']]);
+  assert.deepEqual(r('makers', 'making', 'cancelled').rows.map((x) => x[0]), ['Art Craft']);
+  assert.deepEqual(r('subs', 'update', 'new').rows.map((x) => x.slice(0, 5)), [['Glody', '#2', '#902', 1, 2], ['Art Craft', '#2', '#903', 1, 1]]);
+});
+test('the products\' and the makers\' updates from the activity log (the field names only); the messages by segment; the stock; the alerts of a state no page holds', () => {
+  const s = { today: '2026-11-29', vendorName: (id) => ({ v1: 'Glody' })[id] || '', actorName: (u) => ({ u2: 'كريم' })[u] || '',
+    log: [{ id: 1, at: '2026-11-28T10:00:00Z', actor: 'u2', action: 'product.trash', entity: 'product', entity_id: '501', new_value: { ids: [501] } },
+      { id: 2, at: '2026-11-28T11:00:00Z', actor: 'u2', action: 'product.bulk', entity: 'product', entity_id: '502', new_value: { fields: ['vendor'] } },
+      { id: 3, at: '2026-11-27T11:00:00Z', actor: 'u2', action: 'vendor.create', entity: 'vendor', entity_id: 'v1', new_value: null }],
+    convs: [{ seg: 'vendors', status: 'مستنية ردنا', handle: 'Glody', platform: 'whatsapp', waiting: 75, unread: 2, assignee: 'منى', lastAt: '2026-11-29T08:00:00Z' },
+      { seg: 'comments', status: 'جديدة', handle: 'زائر', platform: 'facebook', waiting: 3, unread: 1, assignee: '—', lastAt: '2026-11-29T09:00:00Z' }],
+    stock: [{ name: 'Lamp', sku: 'L1', vendor: 'Glody', sub: '#902', status: 'مفقود', since: '2026-11-25' }, { name: 'Rug', sku: 'R1', vendor: 'Glody', status: 'متاح للبيع', since: '2026-11-01' }],
+    consolidations: [{ order: '12', customer: 'هدى', zone: 'T', since: '2026-11-20', subs: [[1], [2]] }, { order: '13', customer: 'نور', zone: 'T', since: '2026-11-28', subs: [[1]] }], consDays: 5,
+    alertsOf: (e, t, st) => (e === 'storage' ? [{ title: 'التخزين امتلأ', body: 'الداتابيز 82%', at: '2026-11-29T06:00:00Z' }] : []) };
+  const r = (e, t, st) => R.rowsOfPart(P(e, t, st), s);
+  assert.deepEqual(r('products', 'update', 'trash').rows.map((x) => x.slice(0, 2)), [['501', 'product.trash']]);
+  assert.deepEqual(r('products', 'update', 'move').rows.map((x) => x[0]), ['502']); assert.deepEqual(r('makers', 'update', 'add').rows.map((x) => x[0]), ['Glody']);
+  assert.deepEqual(r('messages', 'vendors', 'late').rows.map((x) => x[0]), ['Glody']); assert.deepEqual(r('messages', 'comments', 'new').rows.map((x) => x[0]), ['زائر']);
+  assert.deepEqual(r('inventory', 'lost', 'new').rows, [['Lamp', 'L1', 'Glody', '#902', '2026-11-25']]); assert.deepEqual(r('inventory', 'consolidation', 'late').rows.map((x) => x[0]), ['#12']);
+  assert.deepEqual(r('storage', 'space', 'full').rows, [['التخزين امتلأ', 'الداتابيز 82%', '2026-11-29']]);
+  assert.deepEqual(R.rowsOfPart(P('daily', 'summary', 'day'), src).rows[0], ['أوردرات مفتوحة', 3]);
+});
+test('0178 «المبتكرين › حالة المتابعة»: the makers on a label now, «any» = every label — the newest first, each row its day, no note', () => {
+  const s = Object.assign({}, src, { makers: [{ name: 'Art Craft', label: 'deposit', labelName: 'عربون', at: '2026-11-20T10:00:00Z' }, { name: 'Glody', label: 'late', labelName: 'عنده تأخير', at: '2026-11-24T10:00:00Z' },
+    { name: 'Bian eg', label: null, labelName: '', at: '' }], labelName: (k) => ({ deposit: 'عربون', late: 'عنده تأخير', price: 'تغيير سعر' })[k] || '' });
+  const one = R.rowsOfPart(P('makers', 'label', 'deposit'), s);
+  assert.deepEqual(one.rows, [['Art Craft', 'عربون', one.rows[0][2]]]); assert.deepEqual(one.headers, ['المبتكر', 'حالة المتابعة', 'من يوم']); assert.match(one.title, /«عربون»/);
+  const any = R.rowsOfPart(P('makers', 'label', 'any'), s);
+  assert.deepEqual(ids(any), ['Glody', 'Art Craft']); assert.deepEqual(any.dates, ['2026-11-24', '2026-11-20']);
+  const none = R.rowsOfPart(P('makers', 'label', 'price'), s); assert.deepEqual(none.rows, []); assert.match(none.title, /«تغيير سعر»/); // a label nobody is on: its name, no rows
+  assert.equal(R.reportable('makers', 'label', 'any'), true); assert.equal(R.reportable('makers', 'label', 'l_0123456789'), true); // a label the team added
 });
 test('a ready request carries its name and its elements by the catalog\'s names', () => {
   const pre = R.requestPre({ name: 'متابعة أوردر متأخر', parts: [P('orders', 'delay', 'late'), P('messages', 'customers', 'waiting')] }, {});
@@ -86,7 +166,7 @@ const team = {
   leaveTypes: [],
 };
 team.reqKind = (t) => C.reqKindOf(t.type, behind.get(t.id) || null, team.leaveTypes, t.title);
-test('every state of «أعضاء الفريق» and «طلبات الفريق» is a report (his drawing)', () => {
+test('every state of «أعضاء الفريق» and «طلبات الفريق» is a report (his drawings)', () => {
   for (const e of ['team', 'tickets']) for (const t of C.el(e).types) for (const st of C.statesOf(e, t.id, {})) assert.equal(R.reportable(e, t.id, st.id), true, e + '.' + t.id + '.' + st.id);
 });
 test('«أعضاء الفريق»: who did not clock in today (his start passed, not on leave, not the admin), the open sessions, the overtime, the evaluation, the attendance log', () => {
@@ -97,23 +177,25 @@ test('«أعضاء الفريق»: who did not clock in today (his start passed,
   assert.deepEqual(rows('status', 'eval_due').map((x) => x[0]), ['سارة', 'منى', 'صفوت']); // كريم is rated for 2026-11
   assert.deepEqual(rows('update', 'clock_in').map((x) => x.slice(0, 3)), [['كريم', '2026-11-29', '09:00'], ['كريم', '2026-11-28', '08:50'], ['منى', '2026-11-27', '09:05']]);
   assert.deepEqual(rows('update', 'clock_out'), [['كريم', '2026-11-28', '17:10', 8.3]]);
-  assert.deepEqual(rows('update', 'req_special').map((x) => x.slice(0, 2)), [['كريم', 'شغل عن بُعد']]);
-  assert.deepEqual(rows('update', 'req_leave').map((x) => x[0]), ['سارة']); assert.deepEqual(rows('update', 'req_advance').map((x) => x[0]), ['منى']);
   // past his end + an hour, today's open session is «لم يسجل انصراف» too
   assert.deepEqual(R.rowsOfPart(P('team', 'status', 'no_out'), Object.assign({}, team, { nowMin: 18 * 60 + 5 })).rows.map((x) => x[1]), ['2026-11-29', '2026-11-27']);
 });
-test('«طلبات الفريق»: each kind\'s new / late requests, «كل الطلبات», and «تحديث» — edits, in progress, waiting, solved', () => {
+test('«طلبات الفريق» (his second drawing): «النوع» = the requests of a kind (any status); «تحديث» = new, late, the decisions, edits, in progress, waiting, solved', () => {
   const tk = (t, s) => R.rowsOfPart(P('tickets', t, s), team);
-  assert.deepEqual(ids(tk('leave', 'new')), ['TKT-0010']); assert.equal(tk('leave', 'new').rows[0][2], 'طلب إجازة');
-  assert.deepEqual(ids(tk('advance', 'new')), ['TKT-0011']); assert.deepEqual(ids(tk('customer', 'new')), []);
-  assert.deepEqual(ids(tk('ot', 'late')), ['TKT-0012']); // nothing changed on it for 48 hours
-  assert.deepEqual(ids(tk('customer', 'late')), ['TKT-0013']); // its follow-up day passed
-  assert.deepEqual(ids(tk('type', 'late')), ['TKT-0012', 'TKT-0013']); assert.deepEqual(ids(tk('type', 'new')), ['TKT-0010', 'TKT-0011']);
-  assert.deepEqual(ids(tk('special', 'new')), []); assert.equal(tk('special', 'new').title, 'طلب خاص — طلبات جديدة');
+  assert.deepEqual(ids(tk('kind', 'leave')), ['TKT-0010']); assert.equal(tk('kind', 'leave').rows[0][2], 'طلب إجازة'); assert.equal(tk('kind', 'leave').title, 'طلب إجازة');
+  assert.deepEqual(ids(tk('kind', 'advance')), ['TKT-0011']); assert.deepEqual(ids(tk('kind', 'ot')), ['TKT-0012']);
+  assert.deepEqual(ids(tk('kind', 'special')), ['TKT-0014']); assert.deepEqual(ids(tk('kind', 'rest')), []); // a customer's problem is no kind of «النوع»
+  assert.deepEqual(ids(tk('update', 'late')), ['TKT-0012', 'TKT-0013']); assert.deepEqual(ids(tk('update', 'new')), ['TKT-0010', 'TKT-0011']);
   assert.deepEqual(ids(tk('update', 'in_progress')), ['TKT-0012']); assert.deepEqual(ids(tk('update', 'waiting')), ['TKT-0013']);
   const done = tk('update', 'resolved'); assert.deepEqual(ids(done), ['TKT-0014']); assert.deepEqual(done.dates, ['2026-11-28']); assert.equal(done.rows[0][2], 'طلب خاص');
   assert.deepEqual(tk('update', 'edit').rows, [['TKT-0013', 'عميل اشتكى من التأخير', 'مشكلة عميل', 'غيّر الأولوية لعاجل', 'كريم', '2026-11-26']]); // a status change is not an edit
+  // «موافقة» / «رفض»: the HR requests and the overtime decided (by the day of the decision)
+  const dec = Object.assign({}, team, { hrRequests: hrReq.concat([{ member: 'M03', type: 'إجازة اعتيادية', status: 'موافق', by: 'صفوت', decidedAt: '2026-11-27T10:00:00Z' }, { member: 'M04', type: 'سُلفة', status: 'مرفوض', by: 'صفوت', decidedAt: '2026-11-26T10:00:00Z' }]),
+    overtime: hrOt.concat([{ member: 'M02', kind: 'hours', date: '2026-11-25', minutes: 60, status: 'اتضاف', by: 'صفوت', decidedAt: '2026-11-26T09:00:00Z' }, { member: 'M02', kind: 'rest_day', date: '2026-11-22', minutes: 300, status: 'وقت إضافي اترفض', by: 'صفوت', decidedAt: '2026-11-23T09:00:00Z' }]) });
+  const ok = R.rowsOfPart(P('tickets', 'update', 'approve'), dec); assert.deepEqual(ok.rows, [['سارة', 'إجازة اعتيادية', 'موافقة', 'صفوت', '2026-11-27'], ['كريم', 'وقت إضافي', 'موافقة', 'صفوت', '2026-11-26']]);
+  assert.deepEqual(R.rowsOfPart(P('tickets', 'update', 'reject'), dec).rows.map((x) => x.slice(0, 2)), [['منى', 'سُلفة'], ['كريم', 'شغل يوم راحة']]);
   // a member who sees the ticket only (no HR request behind it on his pages): the server's title says its kind
   const only = Object.assign({}, team, { reqKind: (t) => C.reqKindOf(t.type, null, [], t.title) });
-  assert.deepEqual(ids(R.rowsOfPart(P('tickets', 'leave', 'new'), only)), ['TKT-0010']); assert.deepEqual(ids(R.rowsOfPart(P('tickets', 'ot', 'late'), only)), ['TKT-0012']);
+  assert.deepEqual(ids(R.rowsOfPart(P('tickets', 'kind', 'leave'), only)), ['TKT-0010']); assert.deepEqual(ids(R.rowsOfPart(P('tickets', 'kind', 'ot'), only)), ['TKT-0012']);
 });
+

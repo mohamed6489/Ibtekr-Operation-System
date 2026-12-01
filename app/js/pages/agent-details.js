@@ -80,8 +80,18 @@
     try { if (w.IBTickets && w.IBTickets.all) s.tickets = w.IBTickets.all(); } catch (e) { /* not loaded */ }
     const K = w.IBKit; s.returns = K && K.store && Array.isArray(K.store.returns) ? K.store.returns : [];
     s.convs = w.IBCS && w.IBCS.data && Array.isArray(w.IBCS.data.convs) ? w.IBCS.data.convs : [];
-    const A = w.IBAccounts; if (A && A.withdrawals) { s.withdrawals = A.withdrawals(); s.expenses = A.rows ? A.rows('expenses').map((e) => ({ category: e.category, subName: e.subName, subEnds: e.subEnds, voided: !!e.voided })) : []; }
+    const A = w.IBAccounts; if (A && A.withdrawals) { s.withdrawals = A.withdrawals();
+      // every data type of «الحسابات» (Safwat 29 Nov — his drawing; docs/superpowers/plans/2026-11-29-alerts-reports.md decision 4): the
+      // accounts page's own rows under the member's rights — never a note (a free text)
+      s.expenses = A.rows ? A.rows('expenses').map((e) => ({ category: e.category, subName: e.subName, subEnds: e.subEnds, voided: !!e.voided, date: e.date, direction: e.direction, amount: e.amount,
+        beneficiaryName: e.beneficiaryName, platform: e.platform, source: e.source, account: e.account, createdBy: e.createdBy })) : [];
+      try { s.accountMoves = A.rows ? A.rows('accountMoves').map((m) => ({ date: m.date, direction: m.direction, account: m.account, amount: m.amount, beneficiary: m.beneficiary, createdBy: m.createdBy })) : []; } catch (e) { s.accountMoves = []; }
+      try { s.vendorMoves = A.rows ? A.rows('vendorMoves').map((m) => ({ date: m.date, direction: m.direction, vendor: m.vendor, vendorId: m.vendorId, type: m.type, typeName: m.typeName, amount: m.amount, account: m.account, createdBy: m.createdBy })) : []; } catch (e) { s.vendorMoves = []; }
+      try { s.settlements = A.settlements ? A.settlements() : []; s.balances = A.balances ? A.balances() : []; } catch (e) { s.settlements = []; s.balances = []; } }
     const V = w.IBVendors && w.IBVendors.store; s.vendorName = (id) => { const v = V && V.get ? V.get(id) : null; return v ? v.name : ''; };
+    // 0178: the makers' follow-up labels now (IBVendors — what the member may see), for «المبتكرين › حالة المتابعة»; no note
+    try { if (V && V.all) { s.makers = V.all().map((v) => ({ name: v.name, label: v.label || null, labelName: v.label && V.labelName ? V.labelName(v.label) || '' : '', at: v.labelAt || '' }));
+      s.labelName = (k) => (V.labelName ? V.labelName(k) || '' : ''); } } catch (e) { /* the makers are not loaded */ }
     try { const P = w.IBProducts; if (P && P.list && (!P.state || P.state() === 'ready')) s.products = P.list().map((p) => ({ name: p.nameEn || p.nameAr || p.sku || '', sku: p.sku || '', cats: Array.isArray(p.cats) ? p.cats : [],
       stock: p.manageStock ? Number(p.stock) || 0 : null, out: p.stockStatus === 'outofstock' || (p.manageStock && (Number(p.stock) || 0) <= 0), vendorId: p.vendorId })); } catch (e) { /* the products are not loaded */ }
     const H = w.IBHR; if (H && H.data) { s.hrRequests = H.data.requests || []; s.overtime = H.data.overtime || [];
@@ -94,11 +104,59 @@
       try { if (H.nowMin) s.nowMin = H.nowMin(); } catch (e) { /* no clock */ } }
     s.nowMs = Date.now();
     s.memberName = (code) => { const m = H && H.everyone ? H.everyone().find((x) => x.id === code) : null; return m ? m.name : ''; };
+    // the next pay day (the HR settings' payDay), the stock lots and the open consolidations, an actor's name, the assistants' notes and
+    // names, and the alerts of a state — the rest of the catalog's data types (decision 4)
+    try { if (H && H.payDayOf) { let d = H.payDayOf(s.today.slice(0, 7)); if (d < s.today) { const [y, mo] = s.today.split('-').map(Number); d = H.payDayOf(mo === 12 ? (y + 1) + '-01' : y + '-' + String(mo + 1).padStart(2, '0')); } s.payDay = d; } } catch (e) { /* no HR settings */ }
+    s.stock = K && K.store && Array.isArray(K.store.stock) ? K.store.stock : []; s.consolidations = K && K.store && Array.isArray(K.store.consolidations) ? K.store.consolidations : [];
+    try { const I = w.IBInventory; s.consDays = I && I.settings ? Number(I.settings().consolidationAlert) || 5 : 5; } catch (e) { s.consDays = 5; }
+    s.actorName = (uid) => { const m = K && K.store && Array.isArray(K.store.members) ? K.store.members.find((x) => x.uid === uid) : null; return m ? m.name : ''; };
+    try { s.notes = w.IBAlerts && w.IBAlerts.noteList ? w.IBAlerts.noteList() : []; } catch (e) { s.notes = []; }
+    s.agentName = (id) => { const M = w.IBMarketing; const a = M && M.agentOf ? M.agentOf(id) : null; return (a && a.name) || ''; };
+    s.alertsOf = (el, ty, st) => { try {
+      const AL = w.IBAlerts; const L = AL && AL.list ? AL.list() : []; const T = w.IBSettings && w.IBSettings.notifTreeNow ? w.IBSettings.notifTreeNow() : null;
+      const stateOf = new Map(); if (T) for (const m of T.mains) for (const x of m.subs) for (const r of x.rules) stateOf.set(r.id, r.state);
+      return L.filter((a) => String(a.kind || '') === 'rule:' + el + '.' + ty && (!stateOf.has(a.ruleId) || stateOf.get(a.ruleId) === st)).map((a) => ({ title: a.title, body: a.body, at: a.at }));
+    } catch (e) { return []; } };
     // a team request's kind (the catalog's reqKindOf): the HR request or the overtime whose ticket it is, else its title
     const behind = new Map(); (s.hrRequests || []).forEach((r) => { if (r && r.ticket) behind.set(r.ticket, { type: r.type }); }); (s.overtime || []).forEach((o) => { if (o && o.ticket) behind.set(o.ticket, { ot: true }); });
     const NC = w.IBNotifCatalog; s.reqKind = (t) => (NC && NC.reqKindOf ? NC.reqKindOf(t.type, behind.get(t.id) || null, s.leaveTypes || [], t.title) : 'special');
     s.ticketEvents = (t) => { try { return w.IBTickets && w.IBTickets.events ? w.IBTickets.events(t.id) : []; } catch (e) { return []; } };
     s.priorityName = (k) => { const P = w.IbtekrTickets && w.IbtekrTickets.PRIORITIES; const p = P && P.find((x) => x[0] === k); return p ? p[1] : k || ''; };
+    return s;
+  }
+  // ---- the reads a report needs beyond the pages (IBAgentReady.needsOf — Safwat 29 Nov, decision 4), each under the member's own rights
+  // (RLS): a read refused or failed leaves its rows empty
+  const LIMIT = 2000;
+  const FETCH = {
+    orderEvents: async (cl, s) => { const r = await cl.from('order_events').select('id, at, order_id, item_id, actor, kind, old_value, new_value').eq('source', 'user').order('at', { ascending: false }).limit(LIMIT); if (!r.error) s.orderEvents = r.data || []; },
+    deletedOrders: async (cl, s) => { const r = await cl.from('orders').select('id, number, customer_name, status, deleted_at, delete_reason').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(1000); if (!r.error) s.deletedOrders = r.data || []; },
+    removedLines: async (cl, s) => { const r = await cl.from('order_items').select('id, order_id, vendor_id, name, sku, qty, updated_at').eq('removed', true).order('updated_at', { ascending: false }).limit(1000); if (!r.error) s.removedLines = r.data || []; },
+    log: async (cl, s) => { const A = (root || {}).IBAgentReady; const acts = A && A.LOG_ACTS ? A.LOG_ACTS : []; if (!acts.length) return;
+      const r = await cl.from('activity_log').select('id, at, actor, action, entity, entity_id, new_value').in('action', acts).order('at', { ascending: false }).limit(LIMIT); if (!r.error) s.log = r.data || []; },
+    ratings: async (cl, s) => { const [o, c] = await Promise.all([cl.from('customer_ratings').select('id, order_id, sat, manners, at').order('at', { ascending: false }).limit(1000),
+      cl.from('cs_team_ratings').select('id, conversation_id, sat, manners, at').order('at', { ascending: false }).limit(1000)]);
+      s.ratings = (o.error ? [] : o.data || []).concat(c.error ? [] : (c.data || []).map((x) => Object.assign({}, x, { order_id: null }))); },
+    mkt: async (cl, s) => { const [sg, ps, tr, cp] = await Promise.all([cl.from('mkt_suggestions').select('id, platform, kind, campaign_name, title, status, created_at').order('created_at', { ascending: false }).limit(500),
+      cl.from('mkt_posts').select('id, name, platform, kind, published_at').not('published_at', 'is', null).order('published_at', { ascending: false }).limit(500),
+      cl.from('mkt_trends').select('id, title, platform, found_at').order('found_at', { ascending: false }).limit(500),
+      cl.from('mkt_campaigns').select('id, name, created_at, archived_at').order('created_at', { ascending: false }).limit(500)]);
+      s.suggestions = sg.error ? [] : sg.data || []; s.posts = ps.error ? [] : ps.data || []; s.trends = tr.error ? [] : tr.data || []; s.campaigns = cp.error ? [] : cp.data || []; },
+    // the admin's links (settings-admin status): a key whose last test failed — names and the error's code only
+    links: async (cl, s) => { const S = (root || {}).IBSettings; if (!S || !S.links) return; const r = await S.links(); if (!r || !r.ok) return;
+      s.links = Object.entries(r.links || {}).map(([k, v]) => ({ name: LINK_NAME[k] || k, down: !!(v && v.test && v.test.ok === false), why: v && v.test && v.test.error ? String(v.test.error).slice(0, 40) : '', at: v && v.test ? v.test.at || '' : '' })); },
+    // the faults (the engine's faultsSince on the member's rows): the screen's crashes (activity_log app.crash — never its text) and the
+    // site's sync errors (woo_sync_log)
+    faults: async (cl, s) => { const [a, l] = await Promise.all([cl.from('activity_log').select('id, at, new_value').eq('action', 'app.crash').order('at', { ascending: false }).limit(500),
+      cl.from('woo_sync_log').select('id, at, kind, direction, entity, action').eq('result', 'error').order('at', { ascending: false }).limit(500)]);
+      s.faults = (a.error ? [] : (a.data || []).map((x) => ({ source: 'أخطاء الشاشة', what: x.new_value && x.new_value.kind ? String(x.new_value.kind).slice(0, 30) : 'خطأ', at: x.at })))
+        .concat(l.error ? [] : (l.data || []).map((x) => ({ source: 'مزامنة الموقع', what: [x.kind, x.direction, x.entity, x.action].filter(Boolean).join(' · '), at: x.at }))); },
+  };
+  const LINK_NAME = { woo: 'الموقع (WooCommerce)', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini', elevenlabs: 'ElevenLabs', higgsfield: 'Higgsfield', magnific_api: 'Magnific', resend: 'الإيميل (Resend)', bosta: 'بوسطة' };
+  /** gather() and the server reads the report's parts need — a Promise of the sources. */
+  async function gatherFor(parts) {
+    const w = root || {}; const s = gather(); const A = w.IBAgentReady; const cl = w.IBSupabase && w.IBSupabase.client; if (!A || !A.needsOf || !cl) return s;
+    const need = new Set(); for (const p of Array.isArray(parts) ? parts : []) for (const st of Array.isArray(p.states) ? p.states : [p.state]) for (const k of A.needsOf({ element: p.element, type: p.type, state: st })) need.add(k);
+    await Promise.all([...need].map((k) => (FETCH[k] ? FETCH[k](cl, s).catch(() => { /* its rows stay empty */ }) : null)));
     return s;
   }
   function open(key, label) {
@@ -119,5 +177,5 @@
     if (m && m.el) { m.el.classList.add('wide'); m.el.setAttribute('data-ag-det', key); }
     return true;
   }
-  return Object.freeze({ has, go, rowsOf, open, gather, _test: { READ, GO } });
+  return Object.freeze({ has, go, rowsOf, open, gather, gatherFor, _test: { READ, GO, FETCH } });
 });

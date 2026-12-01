@@ -13,6 +13,8 @@ import { BUYER_DEFAULTS, MAX_STEP, budgetPlan, rulesPatch } from '../../supabase
 import { PLATFORMS as AD_PLATFORMS, linkAccount, linkPublic, linkReady, parseLink, platformOf } from '../../supabase/functions/_shared/mkt-ads-link.js';
 import { MAX_OPEN_JOBS, cleanScenes, jobView, mixPlan, nextMix, parseVideo, videoPath } from '../../supabase/functions/_shared/mkt-video.js';
 import { creditsFor } from '../../supabase/functions/_shared/ai-images.js';
+import '../../supabase/functions/_shared/video-tools.js'; // the campaign's video tools (2026-11-30-video-tools.md, phase A) — sets globalThis.IBVideoTools
+const VT = globalThis.IBVideoTools;
 import { refName, refUrl } from '../../supabase/functions/_shared/ref-link.js';
 import { answerText, keywordsOf, parseFree } from '../../supabase/functions/_shared/mkt-trends-free.js';
 import { cleanTrends, parseTrends } from '../../supabase/functions/_shared/mkt-trends.js';
@@ -23,6 +25,8 @@ export const mktToday = () => cairo().day;
 export const mktAddDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const MKT_ID = (n) => 'f0000000-0000-4000-8000-' + String(n).padStart(12, '0'); // the n-th campaign (seeded 1–9, inserted from 101)
 export const MKT_TPL = (n) => 'f1000000-0000-4000-8000-' + String(n).padStart(12, '0');
+/** opts.mktVideoToolsHeld: the video tools list's held answers go out now (and the next ones at once). */
+export const mktToolsGo = (H) => { H.toolsHeld = false; H.toolsWait.splice(0).forEach((go) => go()); };
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const COLS = {
   mkt_campaigns: ['id', 'name', 'goal', 'step', 'state', 'scheduled_at', 'created_by', 'created_at', 'updated_by', 'updated_at', 'archived_at', 'archived_by'],
@@ -121,6 +125,10 @@ export function mktState(opts = {}) {
     // 9.5.5: the video jobs (the bridge's work, finished a poll later), the bridge linked (mktBridge false = not linked), videoDelay = polls a job takes
     videoJobs: (opts.mktVideoJobs || []).map((x, i) => ({ id: i + 1, scene: null, creation_ref: null, status: 'queued', url: null, path: null, bytes: null, duration: null, error: null, data: {}, created_by: null, created_at: now, updated_at: now, done_at: null, polls: 0, ...x })),
     bridge: opts.mktBridge !== false, videoDelay: opts.mktVideoDelay == null ? 1 : Number(opts.mktVideoDelay), videoFail: opts.mktVideoFail || null,
+    // the video tools (phase A): opts.mktVideoTools = { linked: [accounts], caps: { tool: { cap, used } }, legacy } (default: Magnific
+    // linked with the bridge, no caps), hfCredit = Higgsfield's own quote for a clip (credits); opts.mktVideoToolsHeld = the list's
+    // answer waits until the test lets it go (mktToolsGo) — the answer landing at a moment the test chooses
+    videoTools: opts.mktVideoTools || null, hfCredit: opts.mktHfCredit == null ? 9 : Number(opts.mktHfCredit), toolsHeld: !!opts.mktVideoToolsHeld, toolsWait: [],
     adsFail: null,
     // 0084: the assistants' chats and turns as the database holds them (opts.mktAgentChats / mktAgentMsgs), the settings of
     // settings.marketing.agents (opts.mktAgents), and the knobs agentFail / agentAnswer(req) / agentImgFail
@@ -130,7 +138,7 @@ export function mktState(opts = {}) {
     // 0120: the assistants' registry (the eight built-ins unless opts.mktAiAgents) and their one list of rules and skills;
     // noRegistry = 0120 not applied yet (the RPCs are not there — the page falls back to the three of marketing)
     ready: (opts.mktReady || []).map((x, i) => ({ id: 'rd' + (i + 1), role: null, sort: i, ...x })), nready: 0,
-    aiAgents: (opts.mktAiAgents || AI_BUILTINS.concat(opts.mktAiAgentsMore || [])).map((x, i) => ({ about: '', intro: '', instructions: '', suggestions: [], role: null, sees: [], builtin: false, sort: (i + 1) * 10, archived_at: null, ...x })),
+    aiAgents: (opts.mktAiAgents || AI_BUILTINS.concat(opts.mktAiAgentsMore || [])).map((x, i) => ({ about: '', intro: '', instructions: '', suggestions: [], role: null, sees: [], builtin: false, sort: (i + 1) * 10, archived_at: null, access: null, ...x, ...((opts.mktAiAccess || {})[x.id] !== undefined ? { access: opts.mktAiAccess[x.id] } : {}) })), // 0185: mktAiAccess = { assistant: access }
     aiKb: (opts.mktAiKb || []).map((x, i) => ({ id: i + 1, text: '', agents: [], ...x })), aiKbDefaults: (opts.mktAiKbDefaults || []).map((x) => ({ text: '', agents: [], ...x })), noRegistry: !!opts.mktNoRegistry, nagent: 0,
     // 0124: the assistants' notes (opts.agentNotes — { agent, kind, title, body?, link? }); noNotes = 0124 not applied yet
     agentNotes: (opts.agentNotes || []).map((x, i) => ({ id: i + 1, body: '', link: null, ref: null, created_at: now, ...x })), agentNoteReads: [], noNotes: !!opts.noAgentNotes, rulesOn: !!opts.agentRules, agentReads: !!opts.agentReads, // agentReads = an assistant's outside answer reads its own data kinds (asked about first) // agentRules = the assistants' own rules run (rules-mock.mjs)
@@ -147,13 +155,30 @@ export function mktState(opts = {}) {
   };
 }
 
-// 0120: who sees an assistant — its page's permission (the admin all); before 0120 the three of marketing by marketing.view
-function agentCanOf(H, isAdmin, hasPerm) {
-  return (u2, a) => { if (!u2) return false; if (H.noRegistry) return ['buyer', 'designer', 'dev'].includes(a) && (isAdmin(u2) || hasPerm(u2, 'marketing.view') !== 'N'); const r = H.aiAgents.find((x) => x.id === a && !x.archived_at); return !!r && (isAdmin(u2) || hasPerm(u2, r.perm) !== 'N'); };
+// 0185 («صلاحية الطلبات الذكية»): an assistant's team by its name — a role's current name, else an old fixed one (ticket_label_canon,
+// 0128); its default access = that team at «مدير» (no team / «الإدارة» = the admin only); the member's main role at his level or an
+// extra role at «موظف» is in it
+const TEAM_ALIAS = { 'مدير النظام': 'admin', 'أدمن': 'admin', 'الإدارة': 'admin', 'اللوجستيك والشحن': 'ops', 'عمليات': 'ops', 'العمليات والشحن': 'ops', 'المحتوى والتصوير': 'content', 'المحتوى': 'content',
+  'خدمة العملاء': 'cs', 'متابعة المبتكرين': 'vendors_followup', 'متابعة الموردين': 'vendors_followup', 'الحسابات': 'accounts', 'حسابات': 'accounts', 'ديزاينر': 'designer', 'التصميم': 'designer',
+  'ميديا باير': 'media_buyer', 'الإعلانات': 'media_buyer', 'مبرمج': 'developer', 'البرمجة': 'developer', 'الموارد البشرية': 'hr' };
+const AC_LEVELS = ['manager', 'employee', 'viewer'];
+const liveRole = (mock, id) => (mock.roles || []).find((r) => r.id === id && !r.hidden) || null;
+export function agentAccessOf(mock, a) {
+  if (a.access && typeof a.access === 'object') return a.access;
+  const label = String(a.role || '').trim(); if (!label) return {};
+  const byName = (mock.roles || []).find((r) => r.name === label && !r.hidden); const id = byName ? byName.id : TEAM_ALIAS[label];
+  return id && id !== 'admin' && liveRole(mock, id) ? { [id]: ['manager'] } : {};
+}
+const agentAccessOk = (mock, u2, a) => { const acc = agentAccessOf(mock, a);
+  return (acc[u2.role_id] || []).includes(u2.level || 'employee') || (Array.isArray(u2.extra_roles) ? u2.extra_roles : []).some((rid) => rid !== 'admin' && !!liveRole(mock, rid) && (acc[rid] || []).includes('employee')); };
+// 0120: who sees an assistant — its page's permission (the admin all); before 0120 the three of marketing by marketing.view; 0185: and its access
+function agentCanOf(H, isAdmin, hasPerm, mock) {
+  return (u2, a) => { if (!u2) return false; if (H.noRegistry) return ['buyer', 'designer', 'dev'].includes(a) && (isAdmin(u2) || hasPerm(u2, 'marketing.view') !== 'N'); const r = H.aiAgents.find((x) => x.id === a && !x.archived_at);
+    return !!r && (isAdmin(u2) || (hasPerm(u2, r.perm) !== 'N' && agentAccessOk(mock, u2, r))); };
 }
 export function mktRoute(c) {
   const { method, path, url, hd, u, hasPerm, isAdmin, json, mock, route } = c; const H = mock.mkt; if (!H) return null;
-  const agentCan = agentCanOf(H, isAdmin, hasPerm);
+  const agentCan = agentCanOf(H, isAdmin, hasPerm, mock);
   const rest = /^\/rest\/v1\/(mkt_[a-z_]+|site_checks|ai_agent_notes|ai_agent_note_reads)$/.exec(path); const rpc = /^\/rest\/v1\/rpc\/(mkt_[a-z_]+|ai_agent[a-z_]*)$/.exec(path);
   const sto = /^\/storage\/v1\/object\/(sign\/)?marketing\/(.+)$/.exec(path);
   const signMany = method === 'POST' && path === '/storage/v1/object/sign/marketing'; // createSignedUrls (ش39 — the trends' pictures)
@@ -229,8 +254,27 @@ export function mktRoute(c) {
     if (name === 'mkt_agent_settings') return json(200, view || isAdmin(u) ? JSON.parse(JSON.stringify(H.agents)) : {});
     // 0120: the registry — what the member sees (its page's permission; the admin all and the archived), the admin's writes as 0120's checks
     if (/^ai_agent/.test(name) && H.noRegistry) return json(404, { code: 'PGRST202', message: 'Could not find the function public.' + name + ' in the schema cache' });
-    if (name === 'ai_agents_list') return json(200, H.aiAgents.filter((a) => (isAdmin(u) ? true : !a.archived_at && hasPerm(u, a.perm) !== 'N')).slice().sort((a, b2) => a.sort - b2.sort)
-      .map((a) => ({ id: a.id, name: a.name, icon: a.icon, perm: a.perm, sees: a.sees, role: a.role, about: a.about, intro: a.intro, instructions: isAdmin(u) ? a.instructions : '', suggestions: a.suggestions, builtin: a.builtin, sort: a.sort, archived: !!a.archived_at })));
+    if (name === 'ai_agents_list') return json(200, H.aiAgents.filter((a) => (isAdmin(u) ? true : !a.archived_at && agentCan(u, a.id))).slice().sort((a, b2) => a.sort - b2.sort)
+      .map((a) => ({ id: a.id, name: a.name, icon: a.icon, perm: a.perm, sees: a.sees, role: a.role, about: a.about, intro: a.intro, instructions: isAdmin(u) ? a.instructions : '', suggestions: a.suggestions, builtin: a.builtin, sort: a.sort, archived: !!a.archived_at,
+        access: isAdmin(u) ? agentAccessOf(mock, a) : null, access_custom: isAdmin(u) ? !!(a.access && typeof a.access === 'object') : null,
+        access_default: isAdmin(u) ? agentAccessOf(mock, { role: a.role }) : null })));
+    // 0185: the admin sets an assistant's roles × levels (a role not hidden and not the admin's, the three levels; null = the default)
+    if (name === 'ai_agent_access_set') {
+      if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
+      const a = H.aiAgents.find((x) => x.id === b.p_agent); if (!a) return refuse(404, 'P0002', 'agent not found');
+      const v = b.p_access; let out = null;
+      if (v !== null && v !== undefined) {
+        if (typeof v !== 'object' || Array.isArray(v)) return refuse(400, '22023', 'invalid: access');
+        out = {};
+        for (const [k, L] of Object.entries(v)) {
+          if (k === 'admin' || !liveRole(mock, k)) return refuse(400, '22023', 'invalid: role');
+          if (!Array.isArray(L) || L.some((x) => !AC_LEVELS.includes(x))) return refuse(400, '22023', 'invalid: level');
+          const lv = AC_LEVELS.filter((x) => L.includes(x)); if (lv.length) out[k] = lv;
+        }
+      }
+      a.access = out; H.writes.push({ table: 'ai_agents', op: 'access', id: a.id, access: out });
+      return json(200, agentAccessOf(mock, a));
+    }
     if (name === 'ai_agent_can') return json(200, agentCan(u, b.p_agent));
     // 0171: the ready requests and reports — who sees the assistant and holds the row's role (main or extra); the admin writes
     if (name === 'ai_agent_ready_list') { const mine = [u.role_id].concat(u.extra_roles || []);
@@ -576,10 +620,10 @@ function mktAi(c, b) {
   // the owner 17 Nov (the chat's queue): a test holds the next agent answer until it resolves H.agentHold
   if (b.action === 'agent' && c.mock.mkt.agentHold) { const hold = c.mock.mkt.agentHold; c.mock.mkt.agentHold = null; return hold.then(() => mktAi(c, b)); }
   const { u, json, hasPerm, isAdmin, mock } = c; const H = mock.mkt;
-  const agentCan = agentCanOf(H, isAdmin, hasPerm);
+  const agentCan = agentCanOf(H, isAdmin, hasPerm, mock);
   H.calls.push({ fn: b.action === 'marketing' || b.action === 'buyer' || b.action === 'agent' || b.action === 'kb' || b.action === 'competitor_brief' ? 'ai-content' : 'ai-images', action: b.action, task: b.task || null, by: u ? u.id : null, piece: b.piece || null, slide: b.slide == null ? null : b.slide, scene: b.scene == null ? null : b.scene, kind: b.kind || null, model: b.model || null, pins: Array.isArray(b.pins) ? b.pins.length : 0, notes: b.notes || null });
   if (b.action === 'competitor_brief') { // 0160 (buyer-brain decision 5): marketing.create or the admin; the brief and its sources on the row
-    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')) return json(401, { error: 'unauthorized' });
+    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.create') === 'F') || !agentCan(u, 'buyer')) return json(401, { error: 'unauthorized' }); // 0185: + the buyer opened to the member
     const row = H.competitors.find((x) => x.id === Number(b.id) && !x.archived_at); if (!row) return json(404, { error: 'not_found' });
     if (H.briefFail) return json(502, { error: 'no_search' });
     row.brief = { text: '- بيبيع ' + (row.keyword || 'منتجات') + ' من 300 لـ 900 ج.م وعامل خصم 20%\n- أكتر إعلاناته فيديو للإيد وهي بتشتغل وشغّال من بدري', sources: [{ url: 'https://rival.example/shop', title: 'متجر ' + row.name }] };
@@ -587,7 +631,7 @@ function mktAi(c, b) {
     return json(200, { result: 'ok', id: row.id, brief: row.brief, brief_at: row.brief_at, cost_usd: 0.05 });
   }
   if (b.action === 'trends') { // 0109 (comments decision 69): marketing.create or the admin; the rows a search page stands behind are stored
-    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')) return json(401, { error: 'unauthorized' });
+    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.create') === 'F') || !agentCan(u, 'designer')) return json(401, { error: 'unauthorized' }); // 0185: + the designer opened to the member
     const p = parseTrends(b); if ('error' in p) return json(400, p);
     H.calls[H.calls.length - 1].fn = 'ai-content'; H.calls[H.calls.length - 1].focus = p.req.focus;
     if (H.noSections) return json(503, { error: 'not_ready' });
@@ -609,7 +653,7 @@ function mktAi(c, b) {
     return json(200, { result: 'ok', done, tried: L.length });
   }
   if (b.action === 'buyer') { // the buyer's chat: marketing.view (P too); the numbers come from the server, the answer is text only
-    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.view') !== 'N')) return json(401, { error: 'unauthorized' });
+    if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.view') !== 'N') || !agentCan(u, 'buyer')) return json(401, { error: 'unauthorized' }); // 0185: + the buyer opened to the member
     const p = parseBuyer(b); if ('error' in p) return json(400, p);
     if (H.buyerFail) return H.buyerFail === 'refused' ? json(200, { result: 'refused', model: 'mock' }) : json(H.buyerFail === 'ai_cap' ? 402 : H.buyerFail === 'busy' ? 429 : H.buyerFail === 'not_configured' ? 503 : 502, { error: H.buyerFail });
     const answer = H.buyerAnswer ? H.buyerAnswer(p.req) : { text: 'سؤالك: ' + p.req.question + '\nالأرقام من آخر 7 أيام على ' + H.adObjects.filter((o) => o.kind === 'campaign').length + ' حملة. أنا ببص بس — التنفيذ من الاقتراحات بموافقتك.' };
@@ -667,6 +711,7 @@ function mktAi(c, b) {
   const failWith = (k) => (k === 'refused' ? json(200, { result: 'refused', model: 'mock' }) : json(k === 'ai_cap' ? 402 : k === 'busy' ? 429 : k === 'not_configured' ? 503 : 502, { error: k, configured: k === 'not_configured' ? false : undefined }));
   const campaign = (id) => H.campaigns.find((x) => x.id === id && !x.archived_at) || null;
   if (b.action === 'agent_image') { // 0084 decision 6: the designer chat's picture — the image credits, agents/<member>/<chat>/, the assistant's turn
+    if (!u || !agentCan(u, 'designer')) return json(401, { error: 'unauthorized' }); // 0185: the designer opened to the member
     const p = parseAgentImage(b); if ('error' in p) return json(400, p);
     const chat = H.agentChats.find((x) => x.id === p.req.chatId);
     if (!chat || chat.member_id !== u.id || chat.agent !== 'designer' || chat.deleted_at) return json(404, { error: 'not_found' });
@@ -1009,10 +1054,39 @@ function mktDecide(c, b) {
 function mktVideo(c, b, campaign) {
   const { u, json, mock } = c; const H = mock.mkt; const now = new Date().toISOString();
   const action = String(b.action).replace('video_', '');
+  // the video tools (phase A) as ai-images answers them: the linked accounts and their tools, each credits tool's month on its cap
+  const T = H.videoTools || {}; const linked = () => (Array.isArray(T.linked) ? T.linked : H.bridge ? ['magnific'] : []);
+  const caps = () => { H.vcaps = H.vcaps || { higgsfield: { cap: null, used: 0 }, magnific: { cap: null, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 }, ...JSON.parse(JSON.stringify(T.caps || {})) }; return H.vcaps; };
+  if (action === 'tools') { const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: T.legacy || 'magnific' });
+    return H.toolsHeld ? new Promise((ok) => H.toolsWait.push(() => ok(ans()))) : ans(); } // held: answered by mktToolsGo
   const p = parseVideo(action, b); if ('error' in p) return json(400, p);
   const camp = campaign(p.req.campaignId); if (!camp) return json(404, { error: 'not_found' });
   const piece = (camp.state.pieces || []).find((x) => x && x.id === p.req.piece && x.kind === 'فيديو'); if (!piece) return json(400, { error: 'bad_request', field: 'piece' });
-  if (!H.bridge) return json(503, { error: 'not_linked', status: 401 });
+  // the campaign's tool and model as the server picks them (campaignTool): its own, else the old campaign's settings provider
+  const vm = (camp.state.w && camp.state.w.media && camp.state.w.media.video) || {};
+  const tool = VT.tool(vm.tool) ? vm.tool : (T.legacy || 'magnific'); const model = VT.has(tool, piece.model) ? piece.model : VT.tool(tool).models[0].id;
+  const scenes0 = Array.isArray(piece.scenes) ? piece.scenes : [];
+  const linkOf = { magnific: 'magnific', space: 'magnific', higgsfield: 'higgsfield', veo: 'gemini', fal: 'fal', runway: 'runway', kling: 'kling' };
+  const direct = tool === 'higgsfield' || tool === 'veo' || tool === 'fal' || tool === 'runway' || tool === 'kling'; // their clips need no bridge (the assembly still does)
+  const audio = vm.voice === 'native' && VT.audio(tool, model); // the model's own sound — fal.ai prices a silent clip lower
+  const creditsOf = (idx) => { const secs = idx.map((k) => VT.clipSeconds(tool, model, Number((scenes0[k] || {}).d) || 5));
+    if (tool === 'higgsfield') return { secs, amount: secs.length * H.hfCredit };
+    const e = VT.estimate(tool, model, secs, { audio }); return { secs, amount: e.amount }; };
+  if (action === 'quote') {
+    if (!linked().includes(linkOf[tool])) return json(503, { error: 'not_configured', configured: false, provider: tool === 'veo' ? 'veo' : tool });
+    if (!scenes0.length) return json(400, { error: 'bad_request', field: 'scenes' });
+    const idx = (p.req.scenes || scenes0.map((_, k) => k)).filter((k) => k < scenes0.length); const q = creditsOf(idx); const t = VT.tool(tool);
+    return json(200, { result: 'ok', tool, model, unit: t.unit, amount: q.amount, seconds: q.secs, ...(t.unit === 'credits' ? { cap: caps()[tool] ? caps()[tool].cap : null, used: caps()[tool] ? caps()[tool].used : 0 } : {}) });
+  }
+  if (action === 'clip' && tool === 'space') return json(400, { error: 'bad_request', field: 'tool', tool: 'space' });
+  if (action === 'clip' && direct && !linked().includes(linkOf[tool])) return json(503, { error: 'not_configured', configured: false, provider: tool });
+  if (action === 'clip' && tool === 'kling' && p.req.scene != null && !/\.(png|jpe?g)$/i.test(String((scenes0[p.req.scene] || {}).img || ''))) return json(400, { error: 'bad_request', field: 'image_type' }); // Kling: JPEG / PNG frames only
+  if (action === 'clip' && (tool === 'higgsfield' || tool === 'magnific' || tool === 'runway' || tool === 'kling') && p.req.scene != null) { // a credits tool: reserved on its cap
+    const need = creditsOf([p.req.scene]).amount || 0; const cp = caps()[tool];
+    if (cp && cp.cap != null && cp.used + need > cp.cap) return json(402, { error: 'credit_cap', tool, cap: cp.cap, used: cp.used, need });
+    if (cp) cp.used += need;
+  }
+  if (!H.bridge && !(action === 'clip' && direct) && !(action === 'voice' && b.via === 'eleven')) return json(503, { error: 'not_linked', status: 401 });
   const jobs = () => H.videoJobs.filter((j) => j.campaign_id === camp.id && j.piece === piece.id);
   const open = () => jobs().filter((j) => j.status === 'queued' || j.status === 'running');
   const add = (row) => { const j = { id: H.videoJobs.reduce((m, x) => Math.max(m, x.id), 0) + 1, campaign_id: camp.id, piece: piece.id, scene: null, creation_ref: null, status: 'running', url: null, path: null, bytes: null, duration: null, error: null, data: {}, created_by: u.id, created_at: now, updated_at: now, done_at: null, polls: 0, ...row }; H.videoJobs.push(j); H.writes.push({ table: 'mkt_video_jobs', op: 'insert', id: j.id, kind: j.kind, scene: j.scene }); return j; };
@@ -1025,11 +1099,11 @@ function mktVideo(c, b, campaign) {
     if (!chained && (p.req.scene == null || !scenes[p.req.scene])) return json(400, { error: 'bad_request', field: 'scene' });
     if (open().length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: open().length });
     const frame = chained ? scenes[0] : scenes[p.req.scene]; if (!campaignPathOk(camp.id, frame.img)) return json(400, { error: 'bad_request', field: 'image' });
-    return json(200, { result: 'ok', job: view(add({ kind: 'clip', scene: chained ? null : p.req.scene, creation_ref: ref('clip'), data: { model: piece.model || 'seedance-2.5', duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : 'separate' } })) });
+    return json(200, { result: 'ok', job: view(add({ kind: 'clip', scene: chained ? null : p.req.scene, creation_ref: ref('clip'), data: { model: piece.model || 'seedance-2.5', duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : 'separate', ...(direct ? { provider: tool } : {}), ...(tool === 'fal' ? { audio, usd: creditsOf([p.req.scene]).amount } : {}), ...(tool === 'runway' || tool === 'kling' ? { audio, credits: creditsOf([p.req.scene]).amount } : {}) } })) });
   }
   if (action === 'voice' || action === 'music') {
     if (open().length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: open().length });
-    return json(200, { result: 'ok', job: view(add({ kind: action, creation_ref: ref(action === 'voice' ? 'vo' : 'mu'), data: action === 'voice' ? { voice: p.req.voice, chars: p.req.text.length } : { type: p.req.type } })) });
+    return json(200, { result: 'ok', job: view(add({ kind: action, creation_ref: ref(action === 'voice' ? 'vo' : 'mu'), data: action === 'voice' ? { voice: p.req.voice, chars: p.req.text.length, via: p.req.via } : { type: p.req.type } })) });
   }
   if (action === 'upload') {
     if (!H.objects.has(p.req.path)) return json(400, { error: 'bad_request', field: 'path' });

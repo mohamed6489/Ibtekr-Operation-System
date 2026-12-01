@@ -29,21 +29,21 @@
   const rp = (element, type, state) => ({ kind: 'report', parts: [{ element, type, states: [state], items: [] }] });
   /** Each assistant's own five, by its work — the member's own most used come before them. */
   const DEFAULTS = {
-    manager: [rp('orders', 'delay', 'late'), rp('makers', 'making', 'late'), rq('add', 'product'), rq('add', 'maker'), rp('tickets', 'type', 'late')],
+    manager: [rp('orders', 'delay', 'late'), rp('makers', 'making', 'late'), rq('add', 'product'), rq('add', 'maker'), rp('tickets', 'update', 'late')],
     stock: [rq('add', 'product'), rq('add', 'maker'), rp('makers', 'making', 'late'), rp('orders', 'delay', 'late'), rp('products', 'returns', 'wait')],
     cs: [rp('messages', 'customers', 'waiting'), rp('messages', 'customers', 'late'), rq('add', 'customer'), rq('edit', 'order'), rp('orders', 'delay', 'late')],
     makers: [rp('makers', 'making', 'late'), rp('makers', 'making', 'risk'), rq('add', 'maker'), rq('edit', 'maker'), rp('makers', 'accounts', 'withdraw_wait')],
     accountant: [rq('add', 'money', 'expense'), rq('add', 'money', 'makerMove'), rp('makers', 'accounts', 'withdraw_wait'), rp('accounts', 'subs', 'due'), rq('edit', 'money')],
-    hr: [rq('add', 'member'), rp('team', 'update', 'req_leave'), rp('team', 'update', 'req_advance'), rp('team', 'update', 'req_ot'), rq('edit', 'member')],
-    designer: [rq('add', 'design'), rq('edit', 'design'), rp('tickets', 'type', 'new')],
+    hr: [rq('add', 'member'), rp('tickets', 'kind', 'leave'), rp('tickets', 'kind', 'advance'), rp('tickets', 'kind', 'ot'), rq('edit', 'member')],
+    designer: [rq('add', 'design'), rq('edit', 'design'), rp('tickets', 'update', 'new')],
     // the settings (2026-11-29-settings-chat.md): the developer's work, the admin's — the team's requests after them
-    dev: [rq('edit', 'integration'), rq('add', 'role'), rq('edit', 'role'), rq('add', 'alert'), rp('tickets', 'type', 'new')],
+    dev: [rq('edit', 'integration'), rq('add', 'role'), rq('edit', 'role'), rq('add', 'alert'), rp('tickets', 'update', 'new')],
     buyer: [rq('add', 'design'), rq('edit', 'design')],
     content: [rq('add', 'design'), rq('add', 'product'), rq('edit', 'product')],
   };
   // an assistant the admin added: its five from the data it reads (ai_agents.sees)
-  const BY_SEES = { orders: rp('orders', 'delay', 'late'), vendors: rp('makers', 'making', 'late'), customers: rp('messages', 'customers', 'waiting'), tickets: rp('tickets', 'type', 'late'),
-    inventory: rp('products', 'returns', 'wait'), expenses: rp('accounts', 'subs', 'due'), hr: rp('team', 'update', 'req_leave') };
+  const BY_SEES = { orders: rp('orders', 'delay', 'late'), vendors: rp('makers', 'making', 'late'), customers: rp('messages', 'customers', 'waiting'), tickets: rp('tickets', 'update', 'late'),
+    inventory: rp('products', 'returns', 'wait'), expenses: rp('accounts', 'subs', 'due'), hr: rp('tickets', 'kind', 'leave') };
   const defaultsOf = (agent, sees) => (DEFAULTS[agent] || arr(sees).map((k) => BY_SEES[k]).filter(Boolean)).slice(0, 5);
   // a chat flow said in words is that request («ضيف مصروف» = إضافة مصروف)
   const FLOW_ITEM = { expense: rq('add', 'money', 'expense'), makerMove: rq('add', 'money', 'makerMove'), post: rq('add', 'design'), maker: rq('add', 'maker'),
@@ -61,9 +61,24 @@
   function canon(item) {
     if (!item || typeof item !== 'object') return null;
     if (item.kind === 'report') {
-      const parts = arr(item.parts).map((p) => ({ element: str(p && p.element), type: str(p && p.type), states: arr(p && p.states).map(str).filter(Boolean).sort(), items: arr(p && p.items).map(str).filter(Boolean).sort() }))
-        .filter((p) => p.element && p.type && p.states.length).slice(0, 6);
-      return parts.length ? { kind: 'report', parts } : null;
+      // a report kept on the first drawing's ids takes the second's (Safwat 29 Nov — IBNotifCatalog.moved): a state that moved to another
+      // type is its own part there
+      const c = C(); const mv = (e, t, s) => (c && c.moved ? c.moved(e, t, s) : [e, t, s]);
+      const out = [];
+      for (const p of arr(item.parts)) {
+        const items = arr(p && p.items).map(str).filter(Boolean).sort();
+        for (const s0 of arr(p && p.states).map(str).filter(Boolean)) {
+          const [e, t, s] = mv(str(p && p.element), str(p && p.type), s0); if (!e || !t || !s) continue;
+          const at = out.find((x) => x.element === e && x.type === t && x.items.join('|') === items.join('|'));
+          if (at) { if (!at.states.includes(s)) at.states.push(s); } else out.push({ element: e, type: t, states: [s], items });
+        }
+      }
+      const parts = out.map((p) => Object.assign(p, { states: p.states.sort() })).slice(0, 6);
+      // the period picked in «تفاصيل التقرير» (decision 5): a preset is kept as a preset (it moves with the days), a picked range as it is
+      const per = item.period && typeof item.period === 'object' ? item.period : null; const pre = per && /^[a-zA-Z0-9_]{2,24}$/.test(str(per.preset)) ? str(per.preset) : '';
+      const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(str(v)) ? str(v) : '');
+      const period = !per || pre === 'max' ? null : pre && pre !== 'custom' ? { preset: pre } : day(per.from) && day(per.to) ? { preset: 'custom', from: day(per.from), to: day(per.to) } : null;
+      return parts.length ? Object.assign({ kind: 'report', parts }, period ? { period } : {}) : null;
     }
     if (item.kind !== 'request') return null;
     const R = RQ(); const verb = str(item.verb); const element = str(item.element);
@@ -75,17 +90,18 @@
   function keyOf(item) {
     const c = canon(item); if (!c) return '';
     if (c.kind === 'request') return 'rq:' + c.verb + '.' + c.element + (c.sub ? '.' + c.sub : '');
-    return 'rp:' + c.parts.map((p) => p.element + '.' + p.type + '.' + p.states.join('|') + (p.items.length ? '[' + p.items.join('|') + ']' : '')).join('+');
+    return 'rp:' + c.parts.map((p) => p.element + '.' + p.type + '.' + p.states.join('|') + (p.items.length ? '[' + p.items.join('|') + ']' : '')).join('+')
+      + (c.period ? '@' + (c.period.preset === 'custom' ? c.period.from + '~' + c.period.to : c.period.preset) : '');
   }
 
   // a report's short name: the common ones by name, the rest «‹العنصر› — ‹الوضع›»
   const REPORT_NAMES = { 'orders.delay.late': 'أوردرات متأخرة', 'orders.delay.risk': 'أوردرات قابلة للتأخير', 'orders.delay.ok': 'أوردرات مفتوحة مش متأخرة', 'subs.delay.late': 'أوردرات فرعية متأخرة',
     'makers.making.late': 'مبتكرين متأخرين', 'makers.making.risk': 'مبتكرين قابلين للتأخير', 'makers.accounts.withdraw_wait': 'طلبات سحب مستنية',
     'products.returns.wait': 'مرتجعات مستنية الفحص', 'products.stock.out': 'منتجات نفدت', 'products.stock.left1': 'منتجات باقي منها 1', 'products.stock.left3': 'منتجات باقي منها 3 أو أقل',
-    'tickets.type.new': 'طلبات الفريق الجديدة', 'tickets.type.late': 'طلبات الفريق المتأخرة', 'messages.customers.waiting': 'رسايل عملاء مستنية رد', 'messages.customers.late': 'رسايل عملاء متأخرة',
-    'accounts.subs.due': 'اشتراكات قرب ميعادها', 'team.update.req_leave': 'طلبات إجازة مستنية', 'team.update.req_advance': 'طلبات سلفة مستنية', 'team.update.req_rest': 'طلبات راحة مستنية', 'team.update.req_ot': 'وقت إضافي مستني',
-    // the team's states (Safwat 29 Nov — his drawing of «أعضاء الفريق» / «طلبات الفريق»)
-    'team.update.req_special': 'طلبات خاصة مستنية', 'team.status.eval_due': 'لسه ماتقيّموش الشهر ده', 'team.status.no_in': 'ماسجّلوش حضور النهارده', 'team.status.ot_start': 'الوقت الإضافي',
+    'tickets.update.new': 'طلبات الفريق الجديدة', 'tickets.update.late': 'طلبات الفريق المتأخرة', 'messages.customers.waiting': 'رسايل عملاء مستنية رد', 'messages.customers.late': 'رسايل عملاء متأخرة',
+    'accounts.subs.due': 'اشتراكات قرب ميعادها', 'tickets.kind.leave': 'طلبات الإجازة', 'tickets.kind.advance': 'طلبات السلفة', 'tickets.kind.rest': 'طلبات فترة الراحة', 'tickets.kind.ot': 'طلبات الوقت الإضافي',
+    // the team's states (Safwat 29 Nov — his drawings of «أعضاء الفريق» / «طلبات الفريق»)
+    'tickets.kind.special': 'الطلبات الخاصة', 'tickets.update.approve': 'طلبات اتوافق عليها', 'tickets.update.reject': 'طلبات اترفضت', 'team.status.eval_due': 'لسه ماتقيّموش الشهر ده', 'team.status.no_in': 'ماسجّلوش حضور النهارده', 'team.status.ot_start': 'الوقت الإضافي',
     'team.status.no_out': 'ماسجّلوش انصراف', 'team.update.clock_in': 'سجل الحضور', 'team.update.clock_out': 'سجل الانصراف', 'tickets.update.edit': 'طلبات اتعدّلت',
     'tickets.update.in_progress': 'طلبات جاري العمل عليها', 'tickets.update.waiting': 'طلبات في انتظار الرد', 'tickets.update.resolved': 'طلبات اتحلت' };
   const lists = () => { const S = w.IBSettings; try { return S && S.notifLists ? S.notifLists() : {}; } catch (e) { return {}; } };
@@ -95,8 +111,6 @@
     const st = (s) => { const x = c && c.stateOf ? c.stateOf(p.element, p.type, s, L) : null; return (x && x.label) || s; };
     let name = one;
     if (!name && p.element === 'orders' && (p.type === 'confirm' || p.type === 'status')) name = 'أوردرات ' + p.states.map(st).join(' / ');
-    // a kind of the team's requests: «طلب إجازة — طلبات جديدة» (the type is the kind — Safwat 29 Nov)
-    if (!name && p.element === 'tickets' && p.type !== 'update') { const t = c && c.typeOf ? c.typeOf(p.element, p.type) : null; if (t) name = t.label + ' — ' + p.states.map(st).join('، '); }
     if (!name) { const e = c && c.el ? c.el(p.element) : null; name = ((e && e.label) || p.element) + ' — ' + p.states.map(st).join('، '); }
     return p.items.length ? name + ' — ' + p.items.slice(0, 2).join('، ') + (p.items.length > 2 ? '…' : '') : name;
   }
@@ -105,7 +119,8 @@
   function labelOf(item) {
     const c = canon(item); if (!c) return '';
     if (c.kind === 'request') { const R = RQ(); return R && R.label ? R.label(c) : c.verb + ' ' + c.element; }
-    return cut(c.parts.map(partName).join(' + '), 48);
+    const A = RA(); const per = c.period && A && A.periodName ? ' · ' + A.periodName(c.period) : '';
+    return cut(c.parts.map(partName).join(' + '), 48 - per.length) + per;
   }
   const iconOf = (item) => { const c = canon(item); return !c ? 'sparkle' : c.kind === 'report' ? 'chart' : c.verb === 'add' ? 'plus' : c.verb === 'edit' ? 'edit' : 'trash'; };
 

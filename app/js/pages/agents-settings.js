@@ -9,7 +9,7 @@
      IBAgentsSet.keepAsk(agent, hours, redraw) · ruleOpen(agent, redraw) · sourceOpen(agent, redraw)   the developer's chat
        (2026-11-29-settings-chat.md decision 9): the same saves and popups as the cards — '' when opened, else the reason
    Kept in the row «ai» under `agents: { <id>: { brain: { provider, model }, sources: [{ name, url, note }], rules: [{ id, metric, op, value, kind, on }] } }` — the admin's row;
-   the media buyer also `adsAlways: true` (buyer-brain decision 3 — its ads' numbers go to its outside AI without asking; the server reads it).
+   the media buyer also `adsAlways: true` (buyer-brain decision 3 — its ads' numbers go with every message to its outside AI, not only when it asks for them; the server reads it).
    A source is a reference: the system's own engine does not read a site; an outside brain the member agrees to searches these first. */
 (function () {
   'use strict';
@@ -120,18 +120,19 @@
     const ai = S0.section('ai') || {}; const admin = !!(S0.can && S0.can().admin); const cur = brainOf(ai, agent.id);
     const field = R.brainField({ id: 'ag-brain-' + agent.id, label: tx('المخ الخارجي', 'Outside AI'), title: [agent.name, ' › ', tx('المخ الخارجي', 'Outside AI')], value: cur, live: o.live, read: o.read, disabled: !admin,
       inherit: tx('تلقائي', 'Automatic'), inheritSub: tx('السيستم يختار الشركة والموديل المناسب', 'The system chooses the right company and model'),
-      help: cur ? tx('المساعد ده هيستخدم الموديل ده لما توافق على مخ خارجي.', 'This assistant will use this model when you agree to an outside AI.') : tx('السيستم بيختار الشركة والموديل زي كارت «مصادر الذكاء».', 'The system chooses the company and the model as the “Providers” card does.'),
+      help: cur ? tx('المساعد ده بيستخدم الموديل ده لما السيستم مايعرفش يرد لوحده.', 'This assistant uses this model when the system can’t answer on its own.') : tx('السيستم بيختار الشركة والموديل زي كارت «مصادر الذكاء».', 'The system chooses the company and the model as the “Providers” card does.'),
       onChange: (v) => saveAgent(agent.id, { brain: v ? { provider: v.provider, model: v.model } : null }, v ? 'brain=' + v.provider + ':' + v.model : 'brain=auto', o.redraw,
         tx('اتحفظ — ', 'Saved — ') + (v ? R.CATALOG.text[v.provider].name + ' · ' + R.nameOf(v.model) : tx('تلقائي', 'Automatic'))) });
     // buyer-brain decision 3 (Safwat 24 Nov — «موافقة دايمة لأرقام الإعلانات بس»): the media buyer's ads numbers go with every message
-    // to its outside AI without asking — the admin's switch (agents.buyer.adsAlways); the server reads it, every other kind is still asked about
+    // to its outside AI — the admin's switch (agents.buyer.adsAlways); the server reads it. Off = they go when it asks for them (system-brain
+    // decision 16 — no card either way)
     const always = agent.id === 'buyer' && K.Switch ? h('div', { 'data-ag-ads-always': String(rowOf(ai, 'buyer').adsAlways === true), 'data-set-instant': '' }, K.Switch({ id: 'ag-ads-always', checked: rowOf(ai, 'buyer').adsAlways === true, disabled: !admin,
-      label: tx('أرقام الإعلانات بتتبعت من غير ما يسألني', 'Send the ads’ numbers without asking'),
-      help: tx('الحملات والإعلانات وصرفها ونتايجها والأوردرات اللي جت منها — من غير بيانات عملاء. أي بيانات تانية لسه بيسألك عليها كل مرة.', 'The campaigns and ads, their spend and results and the orders they brought — no customer data. Any other data is still asked about each time.'),
-      onChange: (v) => saveAgent('buyer', { adsAlways: v ? true : null }, v ? 'adsAlways=on' : 'adsAlways=off', o.redraw, v ? tx('الميديا باير هياخد أرقام الإعلانات من غير ما يسأل', 'The media buyer takes the ads’ numbers without asking') : tx('رجع يسأل على أرقام الإعلانات كل مرة', 'It asks about the ads’ numbers each time again')) })) : null;
+      label: tx('أرقام الإعلانات بتتبعت مع كل رسالة', 'Send the ads’ numbers with every message'),
+      help: tx('الحملات والإعلانات وصرفها ونتايجها والأوردرات اللي جت منها — من غير بيانات عملاء. مقفول = بتتبعت لما يحتاجها بس.', 'The campaigns and ads, their spend and results and the orders they brought — no customer data. Off = they go only when it needs them.'),
+      onChange: (v) => saveAgent('buyer', { adsAlways: v ? true : null }, v ? 'adsAlways=on' : 'adsAlways=off', o.redraw, v ? tx('الميديا باير هياخد أرقام الإعلانات مع كل رسالة', 'The media buyer takes the ads’ numbers with every message') : tx('أرقام الإعلانات هتتبعت لما يحتاجها بس', 'The ads’ numbers go only when it needs them')) })) : null;
     const card = K.Section(tx('المخ الخارجي', 'Outside AI'), [h('div', { class: 'ag-brain', 'data-ag-brain': cur ? cur.provider + ':' + cur.model : 'auto', 'data-set-instant': '' }, h('span', { class: 'set-ic' }, Icon('zap')),
-      h('div', { class: 'ag-brain-f' }, field), h('p', { class: 't-small sub ag-brain-n' }, tx('المساعد بيرد من السيستم الأول، ومابيستخدمش مخ خارجي غير بموافقتك على الرسالة.', 'The assistant answers from the system first, and uses an outside AI only with your consent on the message.'))), always],
-      null, { sub: tx('أنهي شركة وموديل يرد لما السيستم مايفهمش وإنت توافق', 'Which company and model answers when the system doesn’t understand and you agree'), th: false, cols: false });
+      h('div', { class: 'ag-brain-f' }, field), h('p', { class: 't-small sub ag-brain-n' }, tx('المساعد بيرد من السيستم الأول، ولو محتاج مخ خارجي بيستخدمه على طول وتحت الرد بيقولك.', 'The assistant answers from the system first; when it needs an outside AI it uses it at once and says so under the answer.'))), always],
+      null, { sub: tx('أنهي شركة وموديل يرد لما السيستم مايفهمش', 'Which company and model answers when the system doesn’t understand'), th: false, cols: false });
     return card;
   }
 
@@ -252,5 +253,49 @@
     return card;
   }
 
-  window.IBAgentsSet = { tabs, brainCard, keepCard, keepOf, KEEP, rulesCard, sourcesCard, sourcesOf, brainOf, shipped, keepAsk, ruleOpen, sourceOpen };
+  // ---- «صلاحية الطلبات الذكية» (0185 — Safwat 30 Nov: «اقدر احدد مين الادوار اللي تقدر تشتغل ف الاكشن ده و المستوى … و الذكاء
+  // الاصطناعي ميشتغلش مع كل الناس»): a row a role — مدير · موظف · مشاهد — that work with this assistant and its «إجراءات ذكية»; the admin
+  // always; the default its team at «مدير»; the page permission it carries still applies (a level without it is marked). A press saves
+  // (IBMarketing.agentAccessSet — the server checks it again), like the tab's other cards. The admin reads the access; nobody else.
+  const LV = [['manager', 'مدير', 'Manager'], ['employee', 'موظف', 'Employee'], ['viewer', 'مشاهد', 'Viewer']];
+  const ACC_BUSY = {};
+  function accessCard(agent, o) {
+    const S0 = SET(); const M = window.IBMarketing;
+    if (!S0 || !S0.liveRoles || !M || !M.agentAccessSet || !(S0.can && S0.can().admin) || !isObj(agent.access)) return null; // before 0185 the list has no access
+    const cur = agent.access; const busy = !!ACC_BUSY[agent.id]; const redraw = () => { if (typeof o.redraw === 'function') o.redraw(); };
+    const all = S0.liveRoles(); const adminRole = all.find((r) => r.id === 'admin'); const roles = all.filter((r) => r.id !== 'admin');
+    const page = ((M.AGENT_PERMS || []).find(([k]) => k === agent.perm) || [agent.perm, agent.perm])[1];
+    const lacks = (r, lv) => (((S0.levelPermsOf ? S0.levelPermsOf(r, lv) : r.permissions) || {})[agent.perm] || 'N') === 'N';
+    const defId = Object.keys(agent.accessDefault || {})[0]; const defRole = defId ? roles.find((r) => r.id === defId) : null; // the server's default (its team at «مدير»)
+    const defText = defRole ? tx('مدير فريق «', 'the manager of “') + defRole.name + tx('»', '”') : tx('الأدمن بس', 'the admin only');
+    const write = async (next, said) => {
+      if (ACC_BUSY[agent.id]) return; ACC_BUSY[agent.id] = true; redraw();
+      const r = await M.agentAccessSet(agent.id, next); ACC_BUSY[agent.id] = false;
+      K.toast(r.ok ? said : r.message || tx('تعذّر الحفظ — جرّب تاني', 'Could not save — try again'), r.ok ? 'success' : 'error'); redraw();
+    };
+    const toggle = (r, lv) => {
+      const next = JSON.parse(JSON.stringify(cur)); const L = new Set(next[r.id] || []); const on = L.has(lv[0]);
+      if (on) L.delete(lv[0]); else L.add(lv[0]);
+      next[r.id] = LV.map((x) => x[0]).filter((x) => L.has(x)); if (!next[r.id].length) delete next[r.id];
+      write(next, (on ? tx('اتشال ', 'Removed ') : tx('اتضاف ', 'Added ')) + tx(lv[1], lv[2]) + ' «' + r.name + tx('» — «', '” — “') + agent.name + tx('»', '”'));
+    };
+    const chip = (r, lv) => { const on = (cur[r.id] || []).includes(lv[0]); const warn = lacks(r, lv[0]);
+      return h('button', { type: 'button', class: 'chip ag-acc-chip' + (warn ? ' warn' : ''), 'aria-pressed': String(on), disabled: busy, 'data-ag-acc': r.id + ':' + lv[0],
+        title: warn ? tx('المستوى ده في الدور ده مالوش «عرض» ', 'This level of this role has no “view” on ') + page + tx(' — فعّلها من «الأدوار والصلاحيات» عشان يشتغل', ' — turn it on in “Roles and permissions”') : '',
+        onClick: () => toggle(r, lv) }, on ? Icon('check', 'sm') : null, h('span', null, tx(lv[1], lv[2])), warn ? Icon('alert', 'sm') : null); };
+    const rows = [adminRole ? h('li', { class: 'ag-acc-row fixed', 'data-ag-acc-role': 'admin' }, h('b', null, adminRole.name), h('span', { class: 't-small sub' }, tx('دايمًا — كل المساعدين', 'Always — every assistant'))) : null]
+      .concat(roles.map((r) => h('li', { class: 'ag-acc-row', 'data-ag-acc-role': r.id }, h('b', null, r.name), h('div', { class: 'ag-acc-lv' }, LV.map((lv) => chip(r, lv))))));
+    const acts = agent.accessCustom ? [Button({ size: 'sm', icon: 'refresh', label: tx('رجّع الافتراضي', 'Back to the default'), disabled: busy, attrs: { 'data-ag-access-reset': '' },
+      onClick: () => K.confirm({ title: tx('ترجّع صلاحية «', 'Put the access of “') + agent.name + tx('» للافتراضي؟', '” back to the default?'), text: tx('هيشتغل معاه ', 'It works with ') + defText + tx(' والأدمن بس.', ' and the admin only.'),
+        okLabel: tx('رجّع', 'Put back'), onOk: () => write(null, tx('رجعت للافتراضي — ', 'Back to the default — ') + defText) }) })] : null;
+    const note = (agent.accessCustom ? tx('متعدّلة من الأدمن. ', 'Set by the admin. ') : tx('دلوقتي الافتراضي: ', 'Now the default: ') + defText + tx('. ', '. '))
+      + tx('الأدمن بيشتغل مع كل المساعدين دايمًا، واللي تختاره لازم يبقى معاه «عرض» ', 'The admin always works with every assistant; whoever you pick also needs “view” on ') + page
+      + tx(' كمان. الدور الإضافي بيتحسب «موظف».', '. An extra role counts as “Employee”.');
+    const card = K.Section(tx('صلاحية الطلبات الذكية', 'Smart requests access'), [h('ul', { class: 'ag-acc', 'data-ag-access-list': agent.id }, rows), U.InlineNote({ children: note })], acts,
+      { sub: tx('مين يشتغل مع المساعد ده وإجراءاته الذكية — بالدور والمستوى', 'Who works with this assistant and its smart actions — by role and level'), th: false, cols: false });
+    card.setAttribute('data-ag-access', agent.accessCustom ? 'custom' : 'default'); card.setAttribute('data-set-instant', '');
+    return card;
+  }
+
+  window.IBAgentsSet = { tabs, brainCard, keepCard, accessCard, ACCESS_LEVELS: LV, keepOf, KEEP, rulesCard, sourcesCard, sourcesOf, brainOf, shipped, keepAsk, ruleOpen, sourceOpen };
 })();

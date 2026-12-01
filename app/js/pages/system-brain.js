@@ -3,7 +3,7 @@
    text → what the member asked of the system, with no model behind it. The fixed commands of block 27 are its base; on top of them
    the words the system says today («مبتكر»), a page opened by its name, a maker's name found by its sound or with a slip of the
    hand («انتيكما» = antekama), and a question back when two names fit. What it does not understand is `unknown` — the page then
-   asks the member before any outside model is called.
+   sends it to the outside AI at once and says so (system-brain decision 16: no card asking first).
      IBBrain.understand(text, ctx) → the block-27 command shapes, or
        { type: 'goPage', page }                        a page of the side menu
        { type: 'listFilter', list, page, hash, tab, name, words }   a list of another page filtered by words (the page's own filter)
@@ -42,7 +42,7 @@
   const near = (a, b) => a.length >= 4 && b.length >= 4 && dist(a, b) <= 1;
   // a name read by its sound is looked for only where a name is announced («المبتكر …», «بتاع …», «براند …») — a word of the
   // system's own («متأخر», «ملغي») is never taken for a name
-  const MARK = ['المبتكر', 'مبتكر', 'للمبتكر', 'المورد', 'مورد', 'للمورد', 'بتاع', 'بتاعه', 'بتاعت', 'بتوع', 'براند', 'البراند', 'متجر', 'المتجر', 'فيندور', 'الفيندور', 'vendor', 'maker', 'حساب', 'رصيد', 'كشف', 'صافي', 'مستحقات', 'account', 'balance', 'statement'];
+  const MARK = ['المبتكر', 'مبتكر', 'للمبتكر', 'المورد', 'مورد', 'للمورد', 'بتاع', 'بتاعه', 'بتاعت', 'بتوع', 'براند', 'البراند', 'متجر', 'المتجر', 'فيندور', 'الفيندور', 'vendor', 'maker', 'حساب', 'احساب', 'احاسب', 'حاسب', 'نحاسب', 'رصيد', 'كشف', 'صافي', 'مستحقات', 'account', 'balance', 'statement'];
   /** A name of `names` said in `text`: as written anywhere (3); after a word that announces a name, by its sound (2) or with a slip
    *  of the hand / one word of a longer name (1). Two that fit as well → others. */
   function findName(text, names) {
@@ -198,7 +198,7 @@
       return st ? form('order_update', { order, status: st }, 'تحديث الأوردر', 'Update the order') : null;
     }
     // a maker's settlement: «سوّي حساب <مبتكر>»
-    if (nm && nm.hit && /(^|\s)(سوي|سويلي|تسويه|تقفيل|قفل|حاسب|احاسب|نحاسب|حاسبه|حاسبلي|محاسبه|المحاسبه|settle|settlement)(\s|$)/.test(t)) return may('accounts') ? form('vendor_settle', { vendor: nm.hit }, 'تسوية حساب المبتكر', 'Settle the maker’s account') : null;
+    if (nm && nm.hit && /(^|\s)(سوي|سويلي|تسويه|تقفيل|قفل|حاسب|احاسب|احساب|نحاسب|حاسبه|حاسبلي|محاسبه|المحاسبه|settle|settlement)(\s|$)/.test(t)) return may('accounts') ? form('vendor_settle', { vendor: nm.hit }, 'تسوية حساب المبتكر', 'Settle the maker’s account') : null;
     // the payroll: a bonus / a deduction for a member, a member's salary transfer
     const bonus = has('مكافاه', 'مكافئه', 'بونص', 'bonus'); const cut = !bonus && /(^|\s)(خصم|اخصم|deduct|deduction)(\s|$)/.test(t) && /(^|\s)(من|from)(\s|$)/.test(t) && /(^|\s)(مرتب|راتب|salary|موظف|عضو)(\s|$)/.test(t);
     if (bonus || cut) { const who = tail((w) => /^\d[\d,.]*$/.test(w) || ADD.includes(w) || NAMED.includes(w) || ['مكافاه', 'مكافئه', 'بونص', 'bonus', 'خصم', 'اخصم', 'deduct', 'deduction', 'من', 'from', 'مرتب', 'راتب', 'salary', 'موظف', 'الموظف', 'عضو', 'العضو', 'جنيه', 'ج', 'egp', 'to'].includes(w));
@@ -264,7 +264,7 @@
     return { type: 'unknown' };
   }
 
-  // what to try when the member says no to an outside model
+  // what to try when no outside model is linked
   const EXAMPLES = ['افتح المخزن', 'اعرض الأوردرات المتأخرة', 'اعرض المبتكرين الموقوفين', 'مبيعات الشهر ده', 'حساب المبتكر ‹الاسم›', 'ضيف عميل ‹الاسم›', 'افتح طلب ‹العنوان›', 'أوردرات المبتكر ‹الاسم› جاري التنفيذ', 'سجل سحب مرتبات 5000', 'رتب المبتكرين بالعربون'];
   /** A model's work, never the system's: a why, an opinion, writing, a picture. */
   const thinks = (text) => THINK.test(' ' + norm(text) + ' ');

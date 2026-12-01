@@ -38,6 +38,25 @@ const price = (v) => {
 const int = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : typeof v === 'string' && /^\s*\d+\s*$/.test(v) && Number(v) <= max ? Number(v) : undefined);
 const ids = (v, max) => (Array.isArray(v) && v.length <= max && v.every((x) => posId(x) !== null) ? [...new Set(v.map(posId))].map((id) => ({ id })) : undefined);
 const text = (v, max) => (typeof v === 'string' && v.length <= max && safeHtml(v) ? v : undefined);
+// a product's images: media ids already on the site ({ id }), or — the «الصور» sheet of «تعديل منتج» (Safwat 29 Nov,
+// docs/superpowers/plans/2026-11-29-assistants-products.md) — a link to one of the site's own uploads ({ src }: https, /wp-content/uploads/,
+// an image by its name), which WooCommerce itself takes into the media library; woo-sync checks the link's host is the site's
+// (siteImage) before anything is sent. The order is kept (the first = the main image); a repeated id once.
+const UPLOAD_SRC = /^https:\/\/[a-z0-9.-]+\/wp-content\/uploads\/[^?#<>"'\s\\]+\.(webp|jpe?g|png)$/i;
+const images = (v) => {
+  if (!Array.isArray(v) || v.length > 30) return undefined;
+  const out = []; const seen = new Set();
+  for (const x of v) {
+    const id = posId(isObj(x) ? x.id : x);
+    if (id !== null) { if (!seen.has(id)) { seen.add(id); out.push({ id }); } continue; }
+    const src = isObj(x) && typeof x.src === 'string' ? x.src.trim() : '';
+    if (!src || src.length > 500 || src.includes('..') || !UPLOAD_SRC.test(src)) return undefined;
+    out.push({ src });
+  }
+  return out;
+};
+/** The links ({ src }) among a product's cleaned images — woo-sync checks each against the site's own hosts. */
+export const imageSrcs = (list) => (Array.isArray(list) ? list.filter((x) => isObj(x) && typeof x.src === 'string').map((x) => x.src) : []);
 // Rank Math expands %var% / %var(arg)% in the title and description on the public page (the argument may hold spaces),
 // and some read any post meta (%customfield(_wc_cog_cost)%): with these exact variables taken out, every `%` left must be
 // followed by a space or end the text («20% off» passes; %anything_else…, %customfield( x)% and 20%off are refused).
@@ -60,7 +79,7 @@ const CHECK = {
   low_stock_amount: (v) => (v === null ? null : int(v, 5)),
   categories: (v) => ids(v, 20),
   brands: (v) => ids(v, 5),
-  images: (v) => ids(v, 30),
+  images,
   weight: (v) => (v === '' ? '' : typeof v === 'string' && /^\s*\d{1,5}(\.\d{1,3})?\s*$/.test(v) ? v.trim() : undefined),
   short_description: (v) => text(v, 5000),
   description: (v) => text(v, 50000),

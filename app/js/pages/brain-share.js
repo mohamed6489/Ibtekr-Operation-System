@@ -1,7 +1,7 @@
-/* What an outside AI may be shown (the owner 22 Nov — «اي مخ خارجي لما بدخلوا لازم اوافق … من غير ما يكون عندوا كل معلومات الشركة
-   الا لو انا وافقت بعد ما الايجنت بتاعي يطلب مني»). Not a block.
-   An outside model gets the member's message only. When it needs the system's data to go on, the assistant asks: which kinds,
-   what each holds and what it leaves out — «وافق المرة دي» sends exactly those kinds for this request, «ارفض» sends nothing.
+/* What an outside AI may be shown (the owner 22 Nov — «اي مخ خارجي … من غير ما يكون عندوا كل معلومات الشركة»). Not a block.
+   An outside model gets the member's message only at first. When it needs the system's data to go on, the same message goes again
+   with exactly those kinds (system-brain decision 16 — Safwat 30 Nov, «من غير أي سؤال خالص»: no card), and the answer says what was
+   sent; what NEVER lists never leaves, whatever is asked.
      IBBrainShare.KINDS        the kinds a model may ask for: { label, has, not }
      IBBrainShare.NEVER        what never leaves the system, whatever is approved
      IBBrainShare.clean(list)  the known kinds of a list, once each
@@ -47,12 +47,12 @@
     const log = LOG.rows === null ? h('p', { class: 't-small sub' }, tx('بنحمّل…', 'Loading…'))
       : LOG.rows.length ? h('ul', { class: 'bs-log', 'data-bs-logs': '' }, LOG.rows.map(row)) : h('p', { class: 't-small sub', 'data-bs-logs': 'none' }, tx('لسه مفيش بيانات اتبعتت لمخ خارجي.', 'No data has been sent to an outside AI yet.'));
     const c = K.Section(tx('البيانات والمخ الخارجي', 'Data and the outside AI'), [
-      h('div', { class: 'bs-rule' }, h('span', { class: 'set-ic' }, Icon('lock')), h('div', null, h('b', null, tx('المخ الخارجي بياخد رسالتك بس', 'An outside AI gets your message only')),
-        h('p', { class: 't-small sub' }, tx('لو محتاج بيانات من السيستم، المساعد بيسألك الأول على كل نوع — والموافقة للمرة دي بس.', 'When it needs the system’s data, the assistant asks you first about each kind — and the approval is for that one time.')))),
+      h('div', { class: 'bs-rule' }, h('span', { class: 'set-ic' }, Icon('lock')), h('div', null, h('b', null, tx('المخ الخارجي بياخد رسالتك الأول', 'An outside AI gets your message first')),
+        h('p', { class: 't-small sub' }, tx('لو محتاج بيانات من السيستم بياخد الأنواع اللي محتاجها بس للطلب ده، وتحت الرد مكتوب اتبعتله إيه — من غير ما يسألك.', 'When it needs the system’s data it takes only the kinds it needs for that request, and the answer says what was sent — without asking you.')))),
       h('div', { class: 'bs-cap t-small sub' }, tx('ممنوع يخرج أبدًا', 'Never leaves the system')),
       h('ul', { class: 'bs-never', 'data-bs-never': '' }, NEVER().map((x) => h('li', null, Icon('lock', 'sm'), h('span', null, x)))),
       h('div', { class: 'bs-cap t-small sub' }, tx('آخر اللي اتبعت', 'What was sent lately')), log],
-      null, { sub: tx('إيه اللي المخ الخارجي يقدر يشوفه — وبموافقتك بس', 'What an outside AI can see — and only with your approval'), th: false, cols: false });
+      null, { sub: tx('إيه اللي المخ الخارجي يقدر يشوفه — وإيه اللي عمره ما بيطلع', 'What an outside AI can see — and what never leaves'), th: false, cols: false });
     c.setAttribute('data-brain-share', '');
     return c;
   }

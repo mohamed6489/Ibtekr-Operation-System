@@ -42,7 +42,7 @@ export function authUrl(appId, redirectUri, state, configId = null) {
 }
 
 // an attachment list → a short text the inbox shows («[صورة]» …); the attachments themselves go to meta.attachments (type + url)
-const ATT_LABEL = { image: '[صورة]', video: '[فيديو]', audio: '[رسالة صوتية]', file: '[ملف]', sticker: '[ستيكر]', share: '[مشاركة]', story_mention: '[ذكر في ستوري]', reel: '[ريل]', ig_reel: '[ريل]', template: '[قالب]', location: '[موقع]', fallback: '[رابط]' };
+const ATT_LABEL = { image: '[صورة]', video: '[فيديو]', audio: '[رسالة صوتية]', file: '[ملف]', sticker: '[ستيكر]', share: '[مشاركة]', story_mention: '[ذكر في ستوري]', story_reply: '[رد على ستوري]', reel: '[ريل]', ig_reel: '[ريل]', template: '[قالب]', location: '[موقع]', fallback: '[رابط]' };
 export function attachmentsOf(list) {
   if (!Array.isArray(list)) return [];
   return list.slice(0, 10).map((a) => {
@@ -118,15 +118,24 @@ export function parseWebhook(body) {
 // to Graph, and no delivery). The function reads the latest posts' comments itself (cron every minute) and feeds them through the
 // webhook's own path (the same events, the same dedupe on the comment id). A comment whose author Graph hides (a person with no
 // role on the app, before App Review) opens its own conversation as «زائر فيسبوك / إنستجرام»; its replies join it.
-export const PULL_WINDOW_MS = 2 * 60 * 60 * 1000; // the comments of the last two hours (older ones are not pulled into the inbox)
+// The comments of the last 30 days (Safwat 29 Nov — «التعليقات تبقي synced دايما يبقي ظاهرلي اخر 30 يوم و التعليق اللي يعدي عليه 30
+// يوم يتشال من السيستم و من ال database و يفضل في الصفحة علي الفيس»; docs/superpowers/plans/2026-11-29-cs-comments.md): the pull reads
+// that far back, and 0176 cs_comments_expire deletes what passes it (Facebook / Instagram never touched) — the same window both ways,
+// so nothing comes back once gone.
+export const KEEP_DAYS = 30;
+export const PULL_WINDOW_MS = KEEP_DAYS * 24 * 60 * 60 * 1000;
 export const VISITOR = { facebook: 'زائر فيسبوك', instagram: 'زائر إنستجرام' };
-export function pulledComments(feedJson, mediaJson, pageId, sinceMs) {
+// caps: how many posts / comments a post / replies a comment one answer gives (the minute's pull: the latest ten posts; the deep sync
+// every 15 minutes: every post of the window and every post the inbox knows)
+export const PULL_CAPS = { posts: 25, comments: 100, replies: 50 };
+export const DEEP_CAPS = { posts: 400, comments: 400, replies: 100 };
+export function pulledComments(feedJson, mediaJson, pageId, sinceMs, caps = PULL_CAPS) {
   const out = [];
   const keep = (ev) => { if (ev.commentId && ev.at != null && ev.at >= sinceMs) out.push(ev); };
-  (isObj(feedJson) && Array.isArray(feedJson.data) ? feedJson.data : []).slice(0, 25).forEach((p) => {
+  (isObj(feedJson) && Array.isArray(feedJson.data) ? feedJson.data : []).slice(0, caps.posts).forEach((p) => {
     if (!isObj(p)) return; const postId = idOf(p.id); if (!postId) return;
     const list = isObj(p.comments) && Array.isArray(p.comments.data) ? p.comments.data : [];
-    list.slice(0, 100).forEach((c) => {
+    list.slice(0, caps.comments).forEach((c) => {
       if (!isObj(c)) return; const from = isObj(c.from) ? c.from : {}; const fromId = idOf(from.id);
       // a top-level comment's parent is the post (as in the feed webhook); a reply's is its comment
       const parentId = isObj(c.parent) && idOf(c.parent.id) ? idOf(c.parent.id) : postId;
@@ -134,7 +143,7 @@ export function pulledComments(feedJson, mediaJson, pageId, sinceMs) {
         text: messageText(c.message, []), at: when(c.created_time), removed: false, edited: false, pulled: true });
     });
   });
-  (isObj(mediaJson) && Array.isArray(mediaJson.data) ? mediaJson.data : []).slice(0, 25).forEach((m) => {
+  (isObj(mediaJson) && Array.isArray(mediaJson.data) ? mediaJson.data : []).slice(0, caps.posts).forEach((m) => {
     if (!isObj(m)) return; const postId = idOf(m.id); if (!postId) return;
     const one = (c, parentId) => {
       if (!isObj(c)) return; const from = isObj(c.from) ? c.from : {}; const fromId = idOf(from.id);
@@ -142,13 +151,52 @@ export function pulledComments(feedJson, mediaJson, pageId, sinceMs) {
       keep({ type: 'comment', platform: 'instagram', pageId, commentId: idOf(c.id), postId, parentId, fromId, fromName: user ? '@' + user : (fromId ? null : VISITOR.instagram),
         text: messageText(c.text, []), at: when(c.timestamp), removed: false, edited: false, pulled: true });
     };
-    (isObj(m.comments) && Array.isArray(m.comments.data) ? m.comments.data : []).slice(0, 100).forEach((c) => {
+    (isObj(m.comments) && Array.isArray(m.comments.data) ? m.comments.data : []).slice(0, caps.comments).forEach((c) => {
       one(c, null);
-      if (isObj(c) && isObj(c.replies) && Array.isArray(c.replies.data)) c.replies.data.slice(0, 50).forEach((r) => one(r, idOf(c.id)));
+      if (isObj(c) && isObj(c.replies) && Array.isArray(c.replies.data)) c.replies.data.slice(0, caps.replies).forEach((r) => one(r, idOf(c.id)));
     });
   });
-  return out.sort((a, b) => a.at - b.at); // oldest first: a reply lands after its comment
+  // oldest first (a reply lands after its comment); a comment seen twice (the minute's read and the deep one) once
+  const seen = new Set();
+  return out.sort((a, b) => a.at - b.at).filter((e) => (seen.has(e.commentId) ? false : (seen.add(e.commentId), true)));
 }
+// the next page of a Graph answer: Meta's own «next» link carries the token in its query — it is dropped, the path kept on our version
+// (the token goes in the header as for every call); anything but graph.facebook.com over https is no next page
+export function nextPageUrl(json) {
+  const next = isObj(json) && isObj(json.paging) && typeof json.paging.next === 'string' ? json.paging.next : null;
+  if (!next) return null;
+  let u; try { u = new URL(next); } catch { return null; }
+  if (u.protocol !== 'https:' || u.hostname !== 'graph.facebook.com') return null;
+  u.searchParams.delete('access_token');
+  const path = u.pathname.replace(/^\/v\d+\.\d+\//, '/');
+  if (!/^\/[0-9_]{1,80}\/(feed|media|comments|conversations)$/.test(path)) return null; // «/<post or page id>/<an edge the pulls page>» only
+  return GRAPH + path + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '');
+}
+// a post of the deep read whose first page of comments was full and still inside the window: the cursor of its next page
+export function moreCommentsOf(post, sinceMs, perPage) {
+  const c = isObj(post) && isObj(post.comments) ? post.comments : null;
+  const list = c && Array.isArray(c.data) ? c.data : [];
+  if (list.length < perPage) return null;
+  const oldest = list.reduce((m, x) => { const t = isObj(x) ? when(x.created_time ?? x.timestamp) : null; return t != null && (m == null || t < m) ? t : m; }, null);
+  if (oldest == null || oldest < sinceMs) return null;
+  const after = isObj(c.paging) && isObj(c.paging.cursors) && typeof c.paging.cursors.after === 'string' && /^[A-Za-z0-9_=-]{1,400}$/.test(c.paging.cursors.after) ? c.paging.cursors.after : null;
+  return after;
+}
+// the comments a member's «مسح» deletes on Facebook / Instagram (Safwat 29 Nov — «من الفيسبوك والسيستم»): the customer's comments
+// of the thread first, then the page's own replies in it (a private reply is a DM, never a comment — left out)
+export const COMMENT_ID_RE = /^[0-9_]{1,80}$/;
+export function deleteTargetsOf(rows) {
+  const theirs = []; const ours = [];
+  (Array.isArray(rows) ? rows : []).forEach((m) => {
+    if (!isObj(m) || typeof m.external_id !== 'string' || !COMMENT_ID_RE.test(m.external_id)) return;
+    const meta = isObj(m.meta) ? m.meta : {};
+    if (m.kind === 'in') theirs.push(m.external_id);
+    else if ((m.kind === 'out' || m.kind === 'auto') && meta.private !== true) ours.push(m.external_id);
+  });
+  return { theirs: [...new Set(theirs)], ours: [...new Set(ours)] };
+}
+// a Graph answer that says the comment is not there any more (already deleted by its writer, or with the comment it replied to)
+export const goneCode = (code, status) => status === 404 || code === 'graph_100:33';
 
 // the posts (decision 19): what a comments conversation shows of the post it is on — the caption's start, the link, the picture,
 // the kind and the date; https links only. With `withComments`, only the posts that carry comments in this answer.
@@ -254,6 +302,13 @@ export function graphErrorCode(json) {
   return ('graph_' + code + sub).slice(0, 40);
 }
 
+// the fields of a comment the pulls read
+const FB_COMMENT = 'id,created_time,from,message,parent{id}';
+const IG_COMMENT = 'id,timestamp,from,username,text';
+// the fields of an Instagram DM the DMs pull reads (2026-11-30-ig-dms-pull.md decision 6): the full ones (attachments, a shared post,
+// a story), or the basic ones when Graph refuses one of them (#100)
+const IG_DM_BASIC = 'id,created_time,from,to,message';
+const IG_DM_FULL = IG_DM_BASIC + ',is_unsupported,attachments{mime_type,name,file_url,image_data,video_data},shares{link},story';
 // the addresses the function calls (page token passed as a header, never in the url)
 export const graphPath = {
   tokenExchange: (appId, redirectUri, code) => GRAPH + '/oauth/access_token?' + new URLSearchParams({ client_id: appId, redirect_uri: redirectUri, code }).toString() + '&client_secret=',
@@ -271,10 +326,26 @@ export const graphPath = {
   // the pull (decision 18): the latest 10 posts / media with their recent comments (replies included)
   feedPull: (pageId) => GRAPH + '/' + pageId + '/feed?fields=id,message,permalink_url,full_picture,status_type,created_time,comments.filter(stream).order(reverse_chronological).limit(50){id,created_time,from,message,parent{id}}&limit=10',
   mediaPull: (igId) => GRAPH + '/' + igId + '/media?fields=id,caption,permalink,media_type,media_url,thumbnail_url,timestamp,comments.limit(50){id,timestamp,from,username,text,replies.limit(25){id,timestamp,from,username,text}}&limit=10',
+  // the deep sync (29 Nov, every 15 minutes): the page's posts of the window, the Instagram media, the posts the inbox knows by id
+  // (25 a call — one id Graph cannot read fails the call, then each is read alone), and a full post's next comments by its cursor
+  feedDeep: (pageId, sinceSec) => GRAPH + '/' + pageId + '/feed?fields=id,message,permalink_url,full_picture,status_type,created_time,comments.filter(stream).order(reverse_chronological).limit(100){' + FB_COMMENT + '}&limit=25&since=' + Math.max(0, Math.floor(sinceSec)),
+  mediaDeep: (igId) => GRAPH + '/' + igId + '/media?fields=id,caption,permalink,media_type,media_url,thumbnail_url,timestamp,comments.limit(50){' + IG_COMMENT + ',replies.limit(25){' + IG_COMMENT + '}}&limit=25',
+  byIds: (ids, platform) => GRAPH + '/?ids=' + ids.join(',') + '&fields=' + (platform === 'instagram' ? 'comments.limit(50){' + IG_COMMENT + ',replies.limit(25){' + IG_COMMENT + '}}' : 'comments.filter(stream).order(reverse_chronological).limit(100){' + FB_COMMENT + '}'),
+  oneById: (id, platform) => GRAPH + '/' + id + '?fields=' + (platform === 'instagram' ? 'comments.limit(50){' + IG_COMMENT + ',replies.limit(25){' + IG_COMMENT + '}}' : 'comments.filter(stream).order(reverse_chronological).limit(100){' + FB_COMMENT + '}'),
+  postComments: (postId, after) => GRAPH + '/' + postId + '/comments?filter=stream&order=reverse_chronological&limit=100&fields=' + FB_COMMENT + '&after=' + encodeURIComponent(after),
+  commentDelete: (commentId) => GRAPH + '/' + commentId,
   // the WhatsApp probe (owner, 4 Nov — «the page's WhatsApp, can we show it?»): the number linked to the page and a
   // conversations list on the whatsapp platform; read-only, the answer is reduced to booleans / counts / codes
   waNumberProbe: (pageId) => GRAPH + '/' + pageId + '?fields=whatsapp_number',
   waConvProbe: (pageId) => GRAPH + '/' + pageId + '/conversations?platform=whatsapp&fields=id,updated_time&limit=5',
+  // the Instagram DMs probe (29 Nov — «الرسائل لا تعمل علي انستجرام», 2026-11-29-cs-phase-2.md decision 6), read-only: the app's own
+  // webhook subscriptions (the app token) and the page's Instagram conversations (the page token)
+  appSubscriptions: (appId) => GRAPH + '/' + appId + '/subscriptions',
+  igConvProbe: (pageId) => GRAPH + '/' + pageId + '/conversations?platform=instagram&fields=id,updated_time&limit=1',
+  // the DMs pull (2026-11-30-ig-dms-pull.md): the page's Instagram conversations, newest first, each with its latest 20 messages
+  // (Meta answers no more than that a conversation), ten a page — 25 with their messages took Meta past 15 s live (30 Nov); the
+  // next pages by the list's own cursor (nextPageUrl)
+  igDms: (pageId, full = true) => GRAPH + '/' + pageId + '/conversations?platform=instagram&fields=id,updated_time,messages.limit(20){' + (full ? IG_DM_FULL : IG_DM_BASIC) + '}&limit=10',
   // the one call with a token in the url: debug_token takes the token it inspects as input_token (sent to Meta only, never logged)
   debugToken: (inputToken) => GRAPH + '/debug_token?' + new URLSearchParams({ input_token: inputToken }).toString(),
   // one post / media by id (decision 19: a webhook comment on a post the pull has not seen)
@@ -283,6 +354,84 @@ export const graphPath = {
   commentReply: (commentId, platform) => GRAPH + '/' + commentId + (platform === 'instagram' ? '/replies' : '/comments'),
   commentHide: (commentId) => GRAPH + '/' + commentId,
 };
+// the Instagram DMs probe reduced (decision 6): whether the app is subscribed to the «instagram» object with «messages» and to our
+// callback (a yes / no — never the address), whether the page reads its Instagram conversations (a count or Graph's code), and when
+// the last Instagram delivery came (cs_channel_events keeps 30 days)
+const urlKey = (u) => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+export function igProbeOf(subsJson, subsErr, convJson, convErr, lastAt, ourUrl) {
+  const list = isObj(subsJson) && Array.isArray(subsJson.data) ? subsJson.data : [];
+  const ig = list.find((x) => isObj(x) && x.object === 'instagram') || null;
+  const fields = ig && Array.isArray(ig.fields) ? ig.fields.map((f) => str(isObj(f) ? f.name : f, 60)).filter(Boolean).slice(0, 20) : [];
+  const cb = ig && typeof ig.callback_url === 'string' ? ig.callback_url : null;
+  return {
+    app: subsErr ? { error: String(subsErr).slice(0, 40) } : { subscribed: !!ig && ig.active !== false, messages: fields.includes('messages'), fields, callback_ok: cb && ourUrl ? urlKey(cb) === urlKey(ourUrl) : null },
+    conversations: convErr ? { error: String(convErr).slice(0, 40) } : { ok: true, count: isObj(convJson) && Array.isArray(convJson.data) ? convJson.data.length : 0 },
+    last_at: typeof lastAt === 'string' && lastAt ? lastAt : null,
+  };
+}
+// ---------------------------------------------------------------- the Instagram DMs pull (2026-11-30-ig-dms-pull.md)
+// Meta sends no Instagram DM webhook to the app while it is in Development (seen live 30 Nov: subscribed to «messages» on our
+// callback, the page reads its Instagram conversations, and no delivery in 30 days). The function reads the conversations itself
+// (cron every minute) and feeds each message through the webhook's own path (onMessage — the same dedupe on the message id), so
+// the webhook, once App Review lets it through, lands on the same rows.
+export const DM_FRESH_MS = 24 * 60 * 60 * 1000; // Instagram's reply window: an older message comes as history (decision 2)
+export const DM_AUTO_MS = 10 * 60 * 1000;       // a pulled message older than this runs no auto-reply rule (decision 3)
+// a message's attachments / shared post / story (the Conversations API's shape) → the webhook's { type, url, title }; Meta's own
+// https link, shown from Meta and never kept (decision 6)
+export function igDmAttachments(m) {
+  if (!isObj(m)) return [];
+  const out = [];
+  const list = isObj(m.attachments) && Array.isArray(m.attachments.data) ? m.attachments.data : [];
+  for (const a of list.slice(0, 10)) {
+    if (!isObj(a)) continue;
+    const img = isObj(a.image_data) ? https(a.image_data.url, 1000) : null;
+    const vid = isObj(a.video_data) ? https(a.video_data.url, 1000) : null;
+    const mime = str(a.mime_type, 80);
+    const type = img || /^image\//.test(mime) ? 'image' : vid || /^video\//.test(mime) ? 'video' : /^audio\//.test(mime) ? 'audio' : 'file';
+    out.push({ type, url: img || vid || https(a.file_url, 1000), title: str(a.name, 200) || null });
+  }
+  const shares = isObj(m.shares) && Array.isArray(m.shares.data) ? m.shares.data : [];
+  for (const sh of shares.slice(0, Math.max(0, 10 - out.length))) if (isObj(sh)) out.push({ type: 'share', url: https(sh.link, 1000), title: null });
+  if (isObj(m.story) && out.length < 10) {
+    const mention = isObj(m.story.mention); const s = mention ? m.story.mention : isObj(m.story.reply_to) ? m.story.reply_to : null;
+    out.push({ type: mention ? 'story_mention' : 'story_reply', url: s ? https(s.link, 1000) : null, title: null });
+  }
+  return out;
+}
+// a page of the page's Instagram conversations (newest first) → { events, newest, reached, convs, hidden }: each message the
+// webhook's { type: 'message', platform: 'instagram', … } event plus pulled / history / handle (the other participant's
+// @username) — the conversations in the list's order (the latest first: the ones to answer land first), each one's messages
+// oldest first; a message older than windowMs is left; the page's own message (its Instagram id, or its username) is an echo to
+// the other participant; a message whose person Graph does not name (no id) is counted in hidden, never guessed;
+// reached: a conversation older than sinceMs came (the rest of the list is older still); newest: the latest updated_time read
+export function igDmEvents(json, ig, { sinceMs, windowMs, nowMs }) {
+  const events = []; let newest = 0; let reached = false; let convs = 0; let hidden = 0;
+  const igId = isObj(ig) ? idOf(ig.id) : null; const igUser = isObj(ig) && typeof ig.username === 'string' && ig.username ? ig.username.toLowerCase() : null;
+  const ours = (p) => isObj(p) && ((!!igId && idOf(p.id) === igId) || (!!igUser && typeof p.username === 'string' && p.username.toLowerCase() === igUser));
+  for (const c of isObj(json) && Array.isArray(json.data) ? json.data : []) {
+    if (!isObj(c)) continue;
+    const updated = when(c.updated_time);
+    if (updated != null && updated < sinceMs) { reached = true; break; }
+    if (updated != null && updated > newest) newest = updated;
+    convs += 1;
+    const mine = [];
+    for (const m of (isObj(c.messages) && Array.isArray(c.messages.data) ? c.messages.data : []).slice(0, 20)) {
+      if (!isObj(m)) continue;
+      const mid = midOf(m.id); const at = when(m.created_time);
+      if (!mid || at == null || at < windowMs) continue;
+      const echo = ours(m.from);
+      const other = echo ? (isObj(m.to) && Array.isArray(m.to.data) ? m.to.data.find((p) => isObj(p) && !ours(p)) : null) : m.from;
+      const userId = isObj(other) ? idOf(other.id) : null;
+      if (!userId) { hidden += 1; continue; }
+      const attachments = igDmAttachments(m);
+      mine.push({ type: 'message', platform: 'instagram', pageId: igId, userId, mid, text: messageText(m.message, attachments), attachments, at, echo,
+        replyTo: null, deleted: false, unsupported: m.is_unsupported === true, pulled: true, history: nowMs - at > DM_FRESH_MS,
+        handle: typeof other.username === 'string' && other.username ? '@' + str(other.username, 118) : null });
+    }
+    events.push(...mine.sort((a, b) => a.at - b.at));
+  }
+  return { events, newest, reached, convs, hidden };
+}
 // the WhatsApp probe reduced: never the number itself, only whether the page has one and how many conversations answer
 export function waProbeOf(numberJson, convJson) {
   const linked = typeof numberJson?.whatsapp_number === 'string' && numberJson.whatsapp_number.trim() !== '';

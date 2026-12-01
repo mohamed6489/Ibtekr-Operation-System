@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, CAMPAIGN_CHANNELS, typingMs, autoGapMs } from '../services/wa-bridge/src/logic.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -43,4 +43,14 @@ test('the campaign loop pause follows cs-wa (bounded)', () => {
   assert.equal(nextCampaignDelay({ items: [], wait_ms: 999999 }), 60000);
   assert.equal(nextCampaignDelay({ items: [], wait_ms: 12000 }), 12000);
   assert.equal(nextCampaignDelay({ items: [] }), 15000);
+});
+
+// 2026-11-30-wa-orders.md decisions 1 and 3: the orders' number (wa3) alone on a server, no campaigns on it; an automatic message
+// «types» 2–4 s and the next waits 20–45 s
+test('the channels a bridge runs, and the pacing of the automatic messages', () => {
+  assert.deepEqual(channelsOf('wa3'), ['wa3']); assert.deepEqual(channelsOf(undefined), ['wa1', 'wa2']); assert.deepEqual(channelsOf(' wa3 , wa9,wa3'), ['wa3']);
+  assert.deepEqual(CAMPAIGN_CHANNELS, ['wa1', 'wa2']);
+  assert.equal(typingMs(0), 2000); assert.equal(typingMs(1), 4000); assert.equal(typingMs(9), 4000); assert.equal(typingMs(-1), 2000);
+  assert.equal(autoGapMs(0), 20000); assert.equal(autoGapMs(1), 45000); assert.equal(autoGapMs(0.5), 32500);
+  for (let i = 0; i < 50; i++) { const g = autoGapMs(); assert.ok(g >= 20000 && g <= 45000); }
 });

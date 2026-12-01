@@ -94,122 +94,230 @@
   const rolePick = (text, notAdmin) => S(text, () => { const L = all('[data-role-chip]'); return (notAdmin ? L[1] : L[0]) || null; }, { any: '[data-role-chip], [data-role-level]', hint: notAdmin ? 'أي دور غير «الإدارة»' : 'أي دور' });
   const roleSet = S('اضغط «إعدادات الدور».', () => one('[data-role-levels] button', 'إعدادات الدور'));
 
+  // ---- to the very end (Safwat 29 Nov — «تكمل معايا في التوتريال للاخر خالص»; 2026-11-30-teacher-to-the-end.md): a box to type in (a
+  // search), rows to tick (the bulk bar's), a popup walked field by field to its button (IBTour's type / pick / form steps)
+  const TYPE = (text, find, o) => S(text, find, Object.assign({ type: true }, o || {}));
+  const PICK = (text, boxes, o) => S(text, null, Object.assign({ pick: true, boxes }, o || {}));
+  const FORM = (text, o) => S(text, null, Object.assign({ form: true }, o || {}));
+  const txtOf = (el) => String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+  // a table's own search: its box once «بحث» opened the row under the card's head — the button is a door to it
+  const searchIn = (card) => () => { const i = one(card + ' [data-tq-row] input'); if (i) return i; const b = one(card + ' [data-tq-btn]'); return b ? { el: b, via: true, label: 'بحث' } : null; };
+  const SEARCH = (card, text) => TYPE(text, searchIn(card), { hint: 'اكتب وبعدين دوس Enter — أو «التالي» لو اللي عايزه قدامك' });
+  // «ابحث عن المنتج بالـ SKU» · «اختر المبتكر» (Safwat 29 Nov) and the same before every row the member picks
+  const PROD = '#pg-products .pr-rec';
+  const prodSearch = SEARCH(PROD, 'ابحث عن المنتج: اضغط «بحث» فوق «سجل المنتجات» واكتب الـ SKU بتاعه (أو اسمه) — الجدول بيتفلتر عليه.');
+  const makerSearch = SEARCH('main', 'اختار المبتكر: اضغط «بحث» فوق الجدول واكتب اسمه.');
+  const memberSearch = SEARCH('main', 'اختار الموظف: اضغط «بحث» فوق الجدول واكتب اسمه.');
+  const custSearch = SEARCH('main', 'اختار العميل: اضغط «بحث» فوق الجدول واكتب اسمه أو رقمه.');
+  const lotSearch = SEARCH('main', 'اختار القطعة: اضغط «بحث» فوق الجدول واكتب الـ SKU بتاعها (أو اسمها).');
+  const catSearch = TYPE('دوّر على القسم: اكتب اسمه في «دوّر على قسم…».', () => one('[data-cat-q]'), { hint: 'اكتب — أو «التالي» لو القسم قدامك' });
+  const ordSearch = TYPE('ابحث عن الأوردر: اكتب رقمه في البحث اللي فوق ودوس Enter — الأوردرات بتتفلتر عليه.', () => one('#gq'), { prefer: 'below', hint: 'اكتب الرقم ودوس Enter — أو «التالي» لو الأوردر قدامك' });
+  const ordEdit2 = [NAV('orders', 'الأوردرات'), ordSearch, ordMenu, ordItem(/^\s*تعديل\s*$/, 'اختار «تعديل».')];
+  const ordSubs2 = ordEdit2.concat([S('افتح تاب «الأوردرات الفرعية».', () => all('button, [role="tab"]').find((el) => /الأوردرات الفرعية/.test(el.textContent || '') && el.closest('#cdlg, .dlg, dialog, .modal')) || null)]);
+  const ROW_ACT = 'main button[aria-label="إجراءات الصف"]';
+  const inMemberCard = (label) => { const c = one('[data-member-card]'); return (c ? [...c.querySelectorAll('button')].filter(shown).find((b) => has(b, label)) : null) || btn(label)(); };
+  // the products' bulk bar (Safwat 29 Nov — «تعديل مجموعة منتجات او حذف مجموعة منتجات او نقل مجموعة منتجات للمسودة … كل اجراءات ال
+  // bulk edit»): the rows ticked (or the filtered list as it is), then the bar's action and its popup
+  const PROD_CB = PROD + ' tbody button.cb';
+  const BULKBAR = '[data-pbulk]';
+  const bulkBtn = (label) => () => { const b = one(BULKBAR); return b ? [...b.querySelectorAll('button')].filter(shown).find((x) => txtOf(x) === label) || null : null; };
+  const bulkSteps = (pickText) => [NAV('products', 'المنتجات'), TAB('سجل المنتجات'),
+    SEARCH(PROD, 'لو عايز منتجات معيّنة: اضغط «بحث» واكتب SKU أو اسم — أو «فلتر» بالمبتكر أو القسم أو البراند.'),
+    PICK(pickText || 'علّم المنتجات اللي عايزها من المربع اللي في أول كل صف — أو سيبها لو عايز كل المتفلتر.', PROD_CB, { ready: () => !!one(BULKBAR) })];
+  const BULK = (title, label, formText, o) => ({ title, done: (o && o.done) || 'كده خلصت ✓ — التعديل اتبعت للموقع على المنتجات اللي اخترتها.', steps: bulkSteps(o && o.pick).concat([S('اضغط «' + label + '» في الشريط اللي ظهر فوق الجدول.', bulkBtn(label), { prefer: 'below' })],
+    (o && o.before) || [], [FORM(formText, o && o.form)]) });
+  // the studio (2026-11-14-studio-flows.md): the batch's page, its step from the address (#products-flow-<id>-<n>), its case
+  const flowStep = () => { const m = /^#products-flow-.+-(\d)$/.exec(w.location ? w.location.hash : ''); return m ? Number(m[1]) : 0; };
+  const flowCase = (k) => !!one('[data-flow-case="' + k + '"]');
+  const labelHas = (sel, re) => re.test(txtOf(one(sel)));
+  const photosOk = () => !!one('#pg-products [data-fl-gaps="ok"]');
+  const imagesUp = () => { const t = txtOf(one('[data-box="images"] .fl-box-h')); const m = /(\d+)\s*صورة\s*·\s*اترفع\s*(\d+)/.exec(t); return !!m && Number(m[1]) > 0 && m[1] === m[2]; };
+  const FLOW_NEXT = '.wiz-foot [data-flow-next]';
+  const onFlow = () => !!one('[data-flow-case]');
+  const notCase = (k) => onFlow() && !flowCase(k); // the batch is open and it is another case
+  const dataCase = () => onFlow() && flowCase('photos'); // «صور وعايز شيت» has no 3–6 of the data cases
+  const flowNext = (n, text, o) => S(text, () => (flowStep() === n ? one(FLOW_NEXT) : null), Object.assign({ skip: () => flowStep() > n, wait: () => flowStep() > n, waitText: 'بنحفظ الدفعة ونفتح الخطوة الجاية…', prefer: 'above' }, o || {}));
+  const STUDIO = [
+    S('ارفع الشيت اللي بعته المبتكر — «ارفع الشيت» أو اسحبه على الكارت.', () => one('[data-flow-sheet]'), { skip: () => flowStep() > 1 || notCase('sheet') || labelHas('[data-flow-sheet]', /بدّل/), wait: () => labelHas('[data-flow-sheet]', /بدّل/), waitText: 'بنقرا الشيت…' }),
+    S('ارفع سكرين شوتس الواتساب اللي فيها الداتا — الـ AI بيقراها صف صف.', () => one('[data-flow-screens]'), { skip: () => flowStep() > 1 || notCase('whatsapp') || labelHas('[data-flow-screens]', /زوّد/), wait: () => labelHas('[data-flow-screens]', /زوّد/), waitText: 'الـ AI بيقرا السكرين شوتس…' }),
+    S('ارفع صور المنتجات — صورة لكل منتج (أو اسحبها على الكارت).', () => one('[data-flow-photos]'), { skip: () => flowStep() > 1 || photosOk(), wait: photosOk, waitText: 'بنرفع الصور…' }),
+    flowNext(1, 'اضغط «التالي: المبتكر».'),
+    FORM('اختار المبتكر (والبراند وكود البراند في الـ SKU بيتملوا لوحدهم) — وبعدين «التالي».', { box: () => (flowStep() === 2 ? one('[data-wiz-col="flow"]') : null), fields: '#fl-maker, #fl-brand, #fl-code', primary: () => one(FLOW_NEXT), done: () => flowStep() > 2, skip: () => flowStep() > 2 }),
+    flowNext(3, 'راجع البيانات — اللي ناقص الـ AI بيملاه لوحده، وتقدر تعدّل أي خانة — وبعدين «التالي: الأسعار».', { skip: () => dataCase() || flowStep() > 3 }),
+    flowNext(4, 'راجع الأسعار — من سعر المبتكر ونسبته في قسم كل منتج — وبعدين «التالي: الصور».', { skip: () => dataCase() || flowStep() > 4 }),
+    S('ولّد صور المنتجات: «ولّد الناقص بالـ AI» (أو «رفع» في كل خانة).', () => (flowStep() === 5 ? one('[data-flow-genall]') : null), { skip: () => dataCase() || flowStep() > 5 || (flowStep() === 5 && !one('#pg-products .fl-slot.is-empty')), wait: () => !one('#pg-products .fl-slot.is-empty'), waitText: 'بنولّد الصور…' }),
+    flowNext(5, 'كل منتج ليه صوره — اضغط «التالي: الرفع».', { skip: () => dataCase() || flowStep() > 5 }),
+    S('ارفع الصور على الموقع الأول: «رفع مباشر» في كارت «الصور».', () => (flowStep() === 6 ? one('[data-up="images"]') : null), { skip: () => dataCase() || imagesUp(), wait: imagesUp, waitText: 'بنرفع الصور على الموقع…' }),
+    S('وبعدها «رفع مباشر» في كارت «الشيت» — المنتجات بتتعمل مسودة على الموقع بالـ SKU والصور.', () => (flowStep() === 6 ? one('[data-up="sheet"]') : null), { skip: () => dataCase() || !!one('#pg-products .fl-res-row'), wait: () => !!one('#pg-products .fl-res-row'), waitText: 'بنرفع المنتجات على الموقع…' }),
+    // «صور وعايز شيت»: الصور ثم الشيت اللي بيروح للمبتكر
+    flowNext(3, 'اتأكد إن كل منتج ليه صورته — وبعدين «التالي: الشيت».', { skip: () => notCase('photos') || flowStep() > 3 }),
+    S('الشيت جاهز بالصور جواه — «املأ بالـ AI» بيملا الأسامي والألوان، وبعدين نزّله للمبتكر من «تحميل على الجهاز» (أو «مشاركة»).', () => (flowStep() === 4 ? one('[data-flow-download]') : null), { skip: () => notCase('photos') })];
+  // the campaign (2026-11-06-phase-9-5-marketing.md): its four steps from the address (#marketing-campaign-<n>)
+  const campStep = () => { const m = /^#marketing-campaign-(\d)$/.exec(w.location ? w.location.hash : ''); return m ? Number(m[1]) : 0; };
+  const CP_NEXT = '.wiz-foot .cp-next';
+  const atCamp = (n, sel) => () => (campStep() === n ? one(sel) : null);
+  const CAMPAIGN = [
+    S('«التفاصيل»: اختار هدف الكامبين.', atCamp(1, '[data-cw-goal] [role="radio"]'), { any: '[data-cw-goal] [role="radio"]', skip: () => campStep() > 1 || !!one('[data-cw-goal] [role="radio"][aria-pressed="true"]') }),
+    TYPE('اكتب الفكرة العامة — كل ما تحكي أكتر، الكلام يطلع أقرب لإبتكر (وفيه ✨ يكتبها بالـ AI).', atCamp(1, '#cw-idea'), { skip: () => campStep() > 1, hint: 'اكتب وبعدين اخرج من الخانة — أو «التالي» لو مكتوبة' }),
+    TYPE('«الميديا»: اكتب عدد القطع في «العدد» (لكل نوع من التابات: بوست · كاروسيل · فيديو) واختار المقاس.', atCamp(1, '[id^="cw-n-"]'), { skip: () => campStep() > 1 || all('[id^="cw-n-"]').some((i) => Number(i.value) > 0), hint: 'اكتب الرقم — أو «التالي» لو اخترت' }),
+    S('اضغط «متابعة للبناء» — القطع بتتعمل والكلام بيتكتب لوحده.', atCamp(1, CP_NEXT), { skip: () => campStep() > 1, wait: () => campStep() > 1, waitText: 'بنجهّز القطع…', hint: 'لو فيه حاجة ناقصة هتظهر تحت خانتها' }),
+    S('«البناء»: الكلام بيتكتب لوحده — ولّد صورة كل قطعة (أو «ارفع صورة»)، وبعدين «متابعة للمراجعة».', atCamp(2, CP_NEXT), { skip: () => campStep() > 2, wait: () => campStep() > 2, hint: 'الزرار بيشتغل لما كل قطعة يبقى ليها صورة' }),
+    S('«المراجعة»: راجع كل قطعة ووافق عليها — أو علّم على الصورة باللي عايز يتعدّل — وبعدين «متابعة للنشر».', atCamp(3, CP_NEXT), { skip: () => campStep() > 3, wait: () => campStep() > 3, hint: 'الزرار بيشتغل لما كل القطع تتوافق' }),
+    PICK('«النشر والتحميل»: علّم البوستات اللي عايز تجدولها (المربع في أول كل صف) واختار المنصة والميعاد.', 'main table tbody button.cb', { ready: () => campStep() === 4 }),
+    S('اضغط «تأكيد النشر» — فيسبوك وإنستجرام بيتنشروا في ميعادهم، والباقي بيتنزل كفولدر.', atCamp(4, CP_NEXT))];
+  // the settings' sections that save as one (a draft): their «حفظ» after the popup
+  // (the page marks «تغييرات مش محفوظة» — [data-set-dirty] — until its save lands; nothing changed = nothing to save)
+  const setDirty = () => !!one('[data-set-dirty]');
+  const setSave = (text) => S(text || 'اضغط «حفظ» فوق — من غيره التغيير مش هيتحفظ.', () => one('[data-set-save]'), { skip: () => !setDirty(), wait: () => !setDirty(), waitText: 'بنحفظ…', prefer: 'below' });
+
   const TOURS = {
-    'add.product': { done: 'كده خلصت — المنتجات بتترفع على الموقع مسودة لحد ما تنشرها.', steps: [NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
-      FILL('اختار حالة البيانات اللي معاك (شيت جاهز · داتا على الواتساب · صور وعايز شيت) ونوع المنتجات، واضغط «ابدأ» — وبعدها كمّل الخطوات لحد «ارفع على الموقع».')] },
-    'edit.product': { steps: [NAV('products', 'المنتجات'), TAB('سجل المنتجات'), rowMenu('اضغط «⋮» على المنتج اللي عايز تعدّله.'), S('اختار «تعديل».', item('تعديل')),
-      FILL('صفحة المنتج اتفتحت بتاباتها — عدّل اللي محتاجه واضغط «احفظ على الموقع».', () => one('main'), { hint: 'أنا مش هحفظ حاجة بدالك' })] },
-    'delete.product': { steps: [NAV('products', 'المنتجات'), TAB('سجل المنتجات'), rowMenu('اضغط «⋮» على المنتج اللي عايز تمسحه.'), S('اختار «مسح».', item('مسح')),
-      FILL('أكّد من البوب أب — المنتج بيروح مهملات الموقع (مش مسح نهائي) وتقدر ترجّعه.')] },
-    'add.maker': { steps: [NAV('vendors', 'المبتكرين'), S('اضغط «+ إضافة مبتكر».', btn('إضافة مبتكر'), { prefer: 'below' }),
-      FILL('املا المراحل الأربعة بـ «التالي»، وفي الآخر «إضافة المبتكر» — متجره على الموقع وبراند باسمه بيتعملوا معاه.')] },
-    'edit.maker': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerRow, S('ملفه اتفتح — اضغط «تعديل» جنب القسم اللي عايزه.', () => inDrawer('button', 'تعديل'), { any: '.drawer button' }),
-      FILL('عدّل واحفظ — اللي ليه نسخة على الموقع بيتبعت لمتجره لوحده.')] },
-    'delete.maker': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerRow, S('اضغط «⋮» فوق في ملفه.', () => inDrawer('button[aria-label="المزيد"]')), S('اختار «حذف المبتكر».', item('حذف المبتكر')),
-      FILL('اكتب السبب وأكّد — ولو ليه أوردرات أو حسابات بيتأرشف بدل ما يتمسح.')] },
+    // المنتجات
+    'add.product': { done: 'كده خلصت — المنتجات اترفعت على الموقع مسودة: راجعها في «سجل المنتجات» وانشرها لما تكون جاهزة.', steps: [NAV('products', 'المنتجات'), S('اضغط «+ دفعة منتجات جديدة».', btn('دفعة منتجات جديدة'), { prefer: 'below' }),
+      FORM('اختار حالة البيانات اللي معاك (شيت جاهز · داتا على الواتساب · صور وعايز شيت) ونوع المنتجات (Simple · Variable)، واضغط «ابدأ».', { only: 'button', primary: () => inTop('[data-flow-start]') })].concat(STUDIO) },
+    'edit.product': { done: 'اتحفظ على الموقع ✓', steps: [NAV('products', 'المنتجات'), TAB('سجل المنتجات'), prodSearch, rowMenu('اضغط «⋮» على المنتج اللي ظهر.'), S('اختار «تعديل».', item('تعديل')),
+      S('صفحة المنتج اتفتحت — عدّل اللي محتاجه في التابات (البيانات · الأوصاف · الأسعار · الصور · SEO)، وبعدين اضغط «احفظ على الموقع».', () => one('[data-psave]'),
+        { wait: () => !one('#pg-products .unsaved') && !/بنحفظ/.test(txtOf(one('[data-psave]'))), waitText: 'بنحفظ على الموقع…', hint: 'عدّل الأول وبعدين الحفظ — أنا مش هضغط حاجة بدالك' })] },
+    'delete.product': { done: 'المنتج اتنقل لمهملات الموقع — وتقدر ترجّعه من «المهملات» خلال 30 يوم.', steps: [NAV('products', 'المنتجات'), TAB('سجل المنتجات'), prodSearch, rowMenu('اضغط «⋮» على المنتج اللي ظهر.'), S('اختار «مسح».', item('مسح')),
+      FORM('أكّد «انقل للمهملات» — المنتج بيروح مهملات الموقع (مش مسح نهائي).')] },
+    'bulk.edit': { title: 'إزاي أعدّل مجموعة منتجات مرة واحدة', done: 'كده خلصت ✓ — التعديل اتبعت للموقع على المنتجات اللي اخترتها.', steps: bulkSteps().concat([S('اختار التعديل من الشريط اللي فوق الجدول: السعر · المخزون · البراند · المبتكر · القسم · مسودة · في انتظار المراجعة · نشر · مسح.', () => one(BULKBAR + ' button'), { any: BULKBAR + ' button', prefer: 'below' }),
+      FORM('املا البوب أب — هقولك كل خانة — واضغط زراره.')]) },
+    'bulk.price': BULK('إزاي أعدّل سعر مجموعة منتجات', 'تعديل السعر', 'اختار التعديل (سعر المبتكر · نسبة إبتكر · الخصم الوهمي) وزيادة ولا نقص وبكام — والمعاينة بتوريك الأسعار الجديدة — واضغط زرار الحفظ.', { pick: 'علّم منتجات مبتكر واحد (تعديل السعر بالجملة لمبتكر واحد في المرة) — أو «فلتر» بالمبتكر وسيبها.' }),
+    'bulk.stock': BULK('إزاي أعدّل مخزون مجموعة منتجات', 'تعديل المخزون', 'اختار «حدد الكمية» أو «زوّد / قلّل» أو «حسب الطلب» واكتب الكمية والتنبيه — واضغط «احفظ المخزون».'),
+    'bulk.brand': BULK('إزاي أنقل مجموعة منتجات لبراند تاني', 'نقل لبراند تاني', 'اختار البراند الجديد واضغط «انقل المنتجات» — بيتحفظ على الموقع في المكانين.'),
+    'bulk.maker': BULK('إزاي أنقل مجموعة منتجات لمبتكر تاني', 'نقل لمبتكر تاني', 'اختار المبتكر الجديد واضغط «انقل المنتجات» — المنتجات وترجمتها بتتنقل لمتجره على Dokan.'),
+    'bulk.category': BULK('إزاي أغيّر قسم مجموعة منتجات', 'تغيير القسم', 'اختار «ضيفها جنب الأقسام الحالية» أو «بدّل» أو «شيلها»، واضغط «غيّر القسم».', {
+      before: [S('اضغط «اختار الأقسام من الشجرة».', () => inTop('[data-cc-pick]'), { skip: () => !!inTop('[data-cc-chosen] .chip') }),
+        PICK('علّم الأقسام اللي عايزها في الشجرة — اكتب الاسم في البحث، والفرعي بيعلّم اللي فوقه.', '.scrim .modal [data-cat-pick]', { skip: () => !!inTop('[data-cc-chosen] .chip') }),
+        S('اضغط «تمام».', () => inTop('button', 'تمام'), { skip: () => !!inTop('[data-cc-chosen] .chip') })] }),
+    'bulk.draft': BULK('إزاي أنقل مجموعة منتجات للمسودة', 'تحويل لمسودة', 'أكّد «حوّل لمسودة» — المنتجات بتختفي من الموقع لحد ما تنشرها تاني.'),
+    'bulk.pending': BULK('إزاي أحوّل مجموعة منتجات لـ «في انتظار المراجعة»', 'تحويل لفي انتظار المراجعة', 'أكّد «حوّل لفي انتظار المراجعة» — المنشور منهم بيختفي من الموقع لحد ما يتراجع ويتنشر.'),
+    'bulk.publish': BULK('إزاي أنشر مجموعة منتجات', 'نشر', 'أكّد «انشر» — المنتجات بتظهر للعملاء على الموقع.'),
+    'bulk.delete': BULK('إزاي أمسح مجموعة منتجات', 'مسح', 'أكّد «انقل للمهملات» — المنتجات بتروح مهملات الموقع وتقدر ترجّعها خلال 30 يوم.'),
+    // المبتكرين
+    'add.maker': { done: 'المبتكر اتضاف — ومتجره على الموقع وبراند باسمه اتعملوا معاه.', steps: [NAV('vendors', 'المبتكرين'), S('اضغط «+ إضافة مبتكر».', btn('إضافة مبتكر'), { prefer: 'below' }),
+      FORM('املا بيانات المبتكر مرحلة مرحلة — هقولك كل خانة، و«التالي» بين المراحل الأربعة — وفي الآخر «إضافة المبتكر».')] },
+    'edit.maker': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow, S('ملفه اتفتح — اضغط «تعديل» جنب القسم اللي عايزه.', () => inDrawer('button', 'تعديل'), { any: '.drawer button' }),
+      FORM('عدّل الخانات واضغط «حفظ» — اللي ليه نسخة على الموقع بيتبعت لمتجره لوحده.', { only: 'button' })] },
+    'delete.maker': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow, S('اضغط «⋮» فوق في ملفه.', () => inDrawer('button[aria-label="المزيد"]')), S('اختار «حذف المبتكر».', item('حذف المبتكر')),
+      FORM('اكتب السبب واضغط زرار الحذف — ولو ليه أوردرات أو حسابات بيتأرشف بدل ما يتمسح.')] },
+    'settle.maker': { steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), makerSearch, rowMenu('اضغط «⋮» على المبتكر.', (row) => !pendingReq(row)),
+      S('اختار «تسوية دلوقتي (تقفيل الحساب)».', item('تسوية دلوقتي'), { lost: 'مش ظاهرة؟ المبتكر اللي عنده طلب سحب مستني الموافقة مالوش «تسوية» — وافق على طلبه أو ارفضه الأول، ولازم يبقى ليه متجر على الموقع.' }),
+      FORM('راجع التقفيل واضغط «اعمل طلب سحب على Dokan» — وبعدها اكتب المبلغ وأكّد.')] },
+    'approve.withdraw': { title: 'إزاي أوافق على طلب سحب', done: 'اتوافق على الطلب على Dokan ✓', steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), makerSearch, rowMenu('اضغط «⋮» على المبتكر اللي عنده طلب سحب.', pendingReq),
+      S('اختار «طلب السحب».', item('طلب السحب (')), S('راجع وبعدين اضغط «موافقة على طلب السحب».', () => one('[data-vb-ask]')), FORM('اختار الحساب اللي اتحوّل منه واضغط زرار الموافقة — بيتكتب على Dokan.')] },
+    'reject.withdraw': { title: 'إزاي أرفض طلب سحب', done: 'اترفض الطلب على Dokan — والمبلغ رجع لرصيده.', steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), makerSearch, rowMenu('اضغط «⋮» على المبتكر اللي عنده طلب سحب.', pendingReq),
+      S('اختار «رفض طلب السحب».', item('رفض طلب السحب')), FORM('اكتب السبب واضغط زرار الرفض — المبلغ بيرجع لرصيده على Dokan.')] },
+    // الأرقام المالية
     'add.money': { steps: [NAV('accounts', 'الحسابات'), TAB('المصروفات'), S('اضغط «+ إضافة مصروفات».', btn('إضافة مصروفات'), { prefer: 'below' }),
-      S('اختار «سحب» أو «إيداع».', item('سحب'), { any: MENU }), FILL('املا الحساب والمبلغ والتاريخ والنوع والمستفيد، واضغط «حفظ».')] },
-    'edit.money': { steps: [NAV('accounts', 'الحسابات'), TAB('المصروفات'), S('اضغط «⋮» على الحركة اللي عايز تعدّلها.', () => one('main button[aria-label="إجراءات الصف"]'), { any: 'main button[aria-label="إجراءات الصف"]' }),
-      S('اختار «تعديل».', item('تعديل')), FILL('نفس البوب أب متملّي — عدّل واحفظ.')] },
+      S('اختار «سحب» أو «إيداع».', item('سحب'), { any: MENU }), FORM('املا الحساب والمبلغ والتاريخ والنوع والمستفيد — هقولك كل خانة — واضغط «حفظ».')] },
+    'edit.money': { steps: [NAV('accounts', 'الحسابات'), TAB('المصروفات'), S('اضغط «⋮» على الحركة اللي عايز تعدّلها.', () => one(ROW_ACT), { any: ROW_ACT }),
+      S('اختار «تعديل».', item('تعديل')), FORM('نفس البوب أب متملّي — عدّل اللي محتاجه واضغط «حفظ».', { only: 'button' })] },
     'delete.money': { done: 'اتلغت الحركة — وبتفضل في السجل ملغية. لو غلطت، اضغط «تراجع» في الرسالة اللي ظهرت فوق.',
-      steps: [NAV('accounts', 'الحسابات'), TAB('المصروفات'), S('اضغط «⋮» على الحركة.', () => one('main button[aria-label="إجراءات الصف"]'), { any: 'main button[aria-label="إجراءات الصف"]' }),
+      steps: [NAV('accounts', 'الحسابات'), TAB('المصروفات'), S('اضغط «⋮» على الحركة.', () => one(ROW_ACT), { any: ROW_ACT }),
         S('اختار «حذف» — الحركة بتتلغي على طول من غير تأكيد (ولو غلطت فيه «تراجع»).', item('حذف'), { hint: 'الضغطة دي بتاعتك — أنا مش هضغط حاجة بدالك' })] },
+    // الأقسام
     'add.category': { steps: [NAV('products', 'المنتجات'), TAB('الأقسام'), S('اضغط «قسم رئيسي جديد» — أو «⋮» على قسم › «إضافة قسم فرعي».', btn('قسم رئيسي جديد')),
-      FILL('اكتب الاسم بالإنجليزي والعربي وارفع صورة لو عايز، واضغط «اعمل القسم».')] },
-    'edit.category': { steps: [NAV('products', 'المنتجات'), TAB('الأقسام'), S('اضغط «⋮» على القسم.', () => one('main button[aria-label^="إجراءات القسم"]'), { any: 'main button[aria-label^="إجراءات القسم"]' }),
-      S('اختار «تعديل».', item('تعديل')), FILL('عدّل الاسمين والـ Slug والصورة واحفظ — والترتيب بالسحب من الست نقط.')] },
-    'delete.category': { steps: [NAV('products', 'المنتجات'), TAB('الأقسام'), S('اضغط «⋮» على القسم.', () => one('main button[aria-label^="إجراءات القسم"]'), { any: 'main button[aria-label^="إجراءات القسم"]' }),
-      S('اختار «حذف».', item('حذف')), FILL('أكّد — القسم اللي فيه منتجات أو أقسام فرعية مابيتمسحش.')] },
-    'add.member': { steps: [NAV('hr', 'الموارد البشرية'), TAB('الفريق والحضور'), S('اضغط «+ إضافة عضو».', btn('إضافة عضو'), { prefer: 'below' }),
-      FILL('املا بياناته والوظيفة والدور والمرتب، واضغط «إضافة وعمل الحساب» — بيوصله إيميل يعمل منه الباسورد.')] },
-    'edit.member': { steps: [NAV('hr', 'الموارد البشرية'), TAB('الفريق والحضور'), rowMenu('اضغط «⋮» على صف الموظف.', notMe), S('اختار «فتح الملف».', item('فتح الملف')),
-      FILL('في كارت «بيانات العضو والصلاحيات»: «تعديل البيانات» أو «الدور والصلاحيات».', () => one('[data-member-card]') || btn('تعديل البيانات')() || one('main'), { hint: 'للأدمن أو المدير المباشر' })] },
-    'delete.member': { steps: [NAV('hr', 'الموارد البشرية'), TAB('الفريق والحضور'), rowMenu('اضغط «⋮» على صف الموظف.', notMe), S('اختار «حذف العضو نهائي».', item('حذف العضو')),
-      FILL('أكّد — لو ليه سجلات مش هيتمسح، اوقفه من «الإعدادات › الفريق» بدل كده.')] },
+      FORM('اكتب الاسم بالإنجليزي والعربي (والـ Slug والصورة لو عايز) واضغط «اعمل القسم».')] },
+    'edit.category': { steps: [NAV('products', 'المنتجات'), TAB('الأقسام'), catSearch, S('اضغط «⋮» على القسم.', () => one('main button[aria-label^="إجراءات القسم"]'), { any: 'main button[aria-label^="إجراءات القسم"]' }),
+      S('اختار «تعديل».', item('تعديل')), FORM('عدّل الاسمين والـ Slug والصورة واضغط زرار الحفظ — والترتيب بالسحب من الست نقط.', { only: 'button' })] },
+    'delete.category': { steps: [NAV('products', 'المنتجات'), TAB('الأقسام'), catSearch, S('اضغط «⋮» على القسم.', () => one('main button[aria-label^="إجراءات القسم"]'), { any: 'main button[aria-label^="إجراءات القسم"]' }),
+      S('اختار «حذف».', item('حذف')), FORM('أكّد الحذف — القسم اللي فيه منتجات أو أقسام فرعية مابيتمسحش.')] },
+    // الفريق
+    'add.member': { done: 'العضو اتضاف — وبيوصله إيميل يعمل منه الباسورد.', steps: [NAV('hr', 'الموارد البشرية'), TAB('الفريق والحضور'), S('اضغط «+ إضافة عضو».', btn('إضافة عضو'), { prefer: 'below' }),
+      FORM('املا بيانات العضو والوظيفة والدور — هقولك كل خانة — واضغط «إضافة وعمل الحساب».')] },
+    'edit.member': { steps: [NAV('hr', 'الموارد البشرية'), TAB('الفريق والحضور'), memberSearch, rowMenu('اضغط «⋮» على صف الموظف.', notMe), S('اختار «فتح الملف».', item('فتح الملف')),
+      S('اضغط «تعديل البيانات» في كارت «بيانات العضو والصلاحيات» (أو «الدور والصلاحيات»).', () => inMemberCard('تعديل البيانات'), { hint: 'للأدمن أو المدير المباشر' }),
+      FORM('عدّل اللي محتاجه واضغط «حفظ».', { only: 'button' })] },
+    'delete.member': { steps: [NAV('hr', 'الموارد البشرية'), TAB('الفريق والحضور'), memberSearch, rowMenu('اضغط «⋮» على صف الموظف.', notMe), S('اختار «حذف العضو نهائي».', item('حذف العضو')),
+      FORM('أكّد الحذف — لو ليه سجلات مش هيتمسح، اوقفه من «الإعدادات › الفريق» بدل كده.')] },
+    // الأوردرات
     'add.order': { steps: [NAV('cs', 'خدمة العملاء'), TAB('الرسايل'),
       S('افتح محادثة العميل من القايمة.', () => one('main .cs-list .cv'), { any: 'main .cs-list .cv', skip: () => !!btn('إنشاء أوردر')() || !!one('main .cs-inbox.show-chat') || !!one('main [data-panel-toggle][aria-pressed="false"]') }),
       // the file: closed by default on a phone or a tablet (a sheet over the chat — 2026-11-29-cs-panel-sheet.md), or hidden by the member on a desktop
       S('افتح ملف العميل — اضغط «إظهار ملف العميل» فوق المحادثة.', () => one('main [data-panel-toggle][aria-pressed="false"]'), { skip: () => !one('main [data-panel-toggle][aria-pressed="false"]'), hint: 'على الموبايل والتابلت بيفتح فوق المحادثة، و«إغلاق» فوقه بيقفله.' }),
       S('اضغط «إنشاء أوردر» في «إجراءات سريعة» في ملف العميل.', btn('إنشاء أوردر')),
-      FILL('اختار المنتجات والكميات وبيانات الشحن، واضغط «اعمل الأوردر» — بيتعمل على الموقع مستني الدفع.')] },
-    'edit.order': { steps: ordEdit.concat([FILL('«تعديل الأوردر» اتفتح — بيانات الأوردر والأوردرات الفرعية؛ عدّل واضغط «حفظ التعديلات».', () => one('#cdlg') || top())]) },
-    'delete.order': { steps: [NAV('orders', 'الأوردرات'), ordMenu, ordItem(/^\s*مسح\s*$/, 'اختار «مسح».'), FILL('اكتب السبب وأكّد — الأوردر بيتلغي الأول ويروح مهملات الموقع.', () => one('#cdlg') || top())] },
-    'add.sub': { steps: ordSubs.concat([S('اضغط «+ إضافة منتج» في الأوردر الفرعي.', () => all('button').find((el) => /إضافة منتج/.test(el.textContent || '')) || null), FILL('اختار المنتج والكمية والسعر وأكّد.', () => one('#cdlg') || top())]) },
-    'edit.sub': { steps: ordSubs.concat([S('اضغط «تعديل الحالة على الموقع».', () => all('button').find((el) => /تعديل الحالة على الموقع/.test(el.textContent || '')) || null), FILL('اختار الحالة وأكّد.', () => one('#cdlg') || top())]) },
-    'delete.sub': { steps: ordSubs.concat([S('اضغط «مسح المنتج» على المنتج.', () => all('button').find((el) => /مسح المنتج/.test(el.textContent || '')) || null), FILL('أكّد — المنتج بيتشال من الأوردر الفرعي على الموقع.', () => one('#cdlg') || top())]) },
-    'add.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «ابدأ كامبين».', btn('ابدأ كامبين')),
-      FILL('كمّل الخطوات الأربعة: التفاصيل · البناء · المراجعة · النشر والتحميل.', () => one('main'))] },
-    'edit.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «افتح» على الكامبين اللي عايز تعدّلها.', () => one('main table tbody button', 'افتح'), { any: 'main table tbody button' }),
-      FILL('الكامبين اتفتحت — عدّل في أي خطوة واحفظ.', () => one('main'))] },
+      FORM('اختار المنتجات والكميات وبيانات الشحن — هقولك كل خانة — واضغط «اعمل الأوردر»: بيتعمل على الموقع مستني الدفع.')] },
+    'edit.order': { steps: ordEdit2.concat([FORM('«تعديل الأوردر» اتفتح — عدّل في «بيانات الأوردر» أو «الأوردرات الفرعية» واضغط «حفظ التعديلات».', { only: 'button' })]) },
+    'delete.order': { steps: [NAV('orders', 'الأوردرات'), ordSearch, ordMenu, ordItem(/^\s*مسح\s*$/, 'اختار «مسح».'), FORM('اختار السبب واضغط زرار المسح — الأوردر بيتلغي الأول ويروح مهملات الموقع.')] },
+    'add.sub': { steps: ordSubs2.concat([S('اضغط «+ إضافة منتج» في الأوردر الفرعي.', () => all('button').find((el) => /إضافة منتج/.test(el.textContent || '')) || null), FORM('اختار المنتج والكمية والسعر واضغط زرار الإضافة.')]) },
+    'edit.sub': { steps: ordSubs2.concat([S('اضغط «تعديل الحالة على الموقع».', () => all('button').find((el) => /تعديل الحالة على الموقع/.test(el.textContent || '')) || null), FORM('اختار الحالة الجديدة واضغط زرار التأكيد.')]) },
+    'delete.sub': { steps: ordSubs2.concat([S('اضغط «مسح المنتج» على المنتج.', () => all('button').find((el) => /مسح المنتج/.test(el.textContent || '')) || null), FORM('اختار السبب واضغط زرار المسح — المنتج بيتشال من الأوردر الفرعي على الموقع.')]) },
+    // التصميمات
+    'add.design': { done: 'الكامبين اتجدولت ✓ — تابعها من «سجل النشر» و«الخطة الإعلانية».', steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «ابدأ كامبين».', btn('ابدأ كامبين'))].concat(CAMPAIGN) },
+    'edit.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «افتح» على الكامبين اللي عايز تعدّلها.', () => one('main table tbody button', 'افتح'), { any: 'main table tbody button' })].concat(CAMPAIGN) },
     'delete.design': { steps: [NAV('marketing', 'التسويق'), TAB('إنشاء'), S('اضغط «⋮» على الكامبين.', () => one('main button[aria-label="إجراءات"]'), { any: 'main button[aria-label="إجراءات"]' }),
-      S('اختار «احذف الكامبين».', item('احذف الكامبين')), FILL('أكّد الحذف من البوب أب — الكامبين بتتشال من «آخر الشغل».')] },
-    'add.customer': { steps: [NAV('cs', 'خدمة العملاء'), TAB('العملاء'), S('اضغط «+ إضافة عميل».', btn('إضافة عميل')), FILL('املا الاسم والتليفون والمدينة واحفظ.')] },
-    'edit.customer': { steps: [NAV('cs', 'خدمة العملاء'), TAB('العملاء'), custRow, S('ملفه اتفتح — اضغط «تعديل».', () => inDrawer('button', /^\s*تعديل\s*$/)), FILL('عدّل الاسم أو المدينة أو التاجز واضغط «حفظ».')] },
-    'delete.customer': { steps: [NAV('cs', 'خدمة العملاء'), TAB('العملاء'), custRow, S('اضغط «⋮» في ملفه.', () => inDrawer('button[aria-label="إجراءات"]')), S('اختار «دمج مع عميل تاني».', item('دمج مع عميل تاني')),
-      FILL('اختار العميل التاني وأكّد — العملاء بيتدمجوا مش بيتمسحوا.')] },
-    'add.hr': { steps: [NAV('tickets', 'طلبات الفريق'), S('اضغط «+ فتح طلب».', btn('فتح طلب'), { prefer: 'below' }),
-      FILL('اختار النوع («طلب إجازة» · «طلب سلفة» · «طلب فترة راحة») واملا الأيام أو المبلغ، واضغط «إنشاء الطلب» — بيروح لمديرك المباشر.')] },
-    'edit.hr': { steps: myReqs.concat([FILL('الطلب مابيتعدّلش بعد ما يتبعت — لو لسه مستني القرار «إلغاء الطلب» واعمل واحد جديد.', () => one('[data-hr-request]') || drawer())]) },
-    'delete.hr': { steps: myReqs.concat([FILL('اضغط «إلغاء الطلب» — بينفع وهو لسه مستني القرار بس.', () => one('[data-rq-cancel]') || one('[data-hr-request]') || drawer())]) },
-    'add.lot': { steps: [NAV('inventory', 'المخزون'), S('اضغط «+ استلام في المخزن».', btn('استلام في المخزن')), FILL('دوّر على الأوردر واختار سطوره — أو «استلام يدوي» لقطعة من غير أوردر.')] },
-    'edit.lot': { steps: [NAV('inventory', 'المخزون'), TAB('سجل المخزون'), rowMenu('اضغط «⋮» على القطعة.'), S('اختار «تسوية كمية».', item('تسوية كمية')), FILL('اكتب الكمية والسبب واحفظ.')] },
+      S('اختار «احذف الكامبين».', item('احذف الكامبين')), FORM('أكّد الحذف — الكامبين بتتشال من «آخر الشغل».')] },
+    // العملاء
+    'add.customer': { steps: [NAV('cs', 'خدمة العملاء'), TAB('العملاء'), S('اضغط «+ إضافة عميل».', btn('إضافة عميل')), FORM('اكتب الاسم والتليفون والمدينة — هقولك كل خانة — واضغط «حفظ».')] },
+    'edit.customer': { steps: [NAV('cs', 'خدمة العملاء'), TAB('العملاء'), custSearch, custRow, S('ملفه اتفتح — اضغط «تعديل».', () => inDrawer('button', /^\s*تعديل\s*$/)), FORM('عدّل الاسم أو المدينة أو التاجز واضغط «حفظ».', { only: 'button' })] },
+    'delete.customer': { steps: [NAV('cs', 'خدمة العملاء'), TAB('العملاء'), custSearch, custRow, S('اضغط «⋮» في ملفه.', () => inDrawer('button[aria-label="إجراءات"]')), S('اختار «دمج مع عميل تاني».', item('دمج مع عميل تاني')),
+      FORM('اختار العميل التاني واضغط زرار الدمج — العملاء بيتدمجوا مش بيتمسحوا.')] },
+    // طلبات الإجازة والسلفة
+    'add.hr': { done: 'الطلب اتبعت لمديرك المباشر — وحالته في «ملفي › طلباتي».', steps: [NAV('tickets', 'طلبات الفريق'), S('اضغط «+ فتح طلب».', btn('فتح طلب'), { prefer: 'below' }),
+      FORM('اختار النوع («طلب إجازة» · «طلب سلفة» · «طلب فترة راحة») واملا الأيام أو المبلغ — هقولك كل خانة — واضغط «إنشاء الطلب».')] },
+    'edit.hr': { done: 'الطلب اتلغى — اعمل طلب جديد بالتعديل من «طلبات الفريق › فتح طلب».', steps: myReqs.concat([S('الطلب مابيتعدّلش بعد ما يتبعت — اضغط «إلغاء الطلب» (وهو لسه مستني القرار) واعمل واحد جديد.', () => one('[data-rq-cancel]'), { lost: 'الطلب ده اتقرر قبل كده — مابيتلغيش.' }),
+      FORM('أكّد الإلغاء.')]) },
+    'delete.hr': { done: 'الطلب اتلغى ✓', steps: myReqs.concat([S('اضغط «إلغاء الطلب» — بينفع وهو لسه مستني القرار بس.', () => one('[data-rq-cancel]'), { lost: 'الطلب ده اتقرر قبل كده — مابيتلغيش.' }), FORM('أكّد الإلغاء.')]) },
+    // المخزن
+    'add.lot': { steps: [NAV('inventory', 'المخزون'), S('اضغط «+ استلام في المخزن».', btn('استلام في المخزن')), FORM('دوّر على الأوردر واختار سطوره — أو «استلام يدوي» لقطعة من غير أوردر — واضغط زرار الاستلام.')] },
+    'edit.lot': { steps: [NAV('inventory', 'المخزون'), TAB('سجل المخزون'), lotSearch, rowMenu('اضغط «⋮» على القطعة.'), S('اختار «تسوية كمية».', item('تسوية كمية')), FORM('اكتب الكمية الجديدة والسبب واضغط «حفظ».')] },
     'delete.lot': { steps: [NAV('inventory', 'المخزون'), TAB('الجرد'), S('اضغط «جرد جديد».', btn('جرد جديد')), S('اضغط «ابدأ الجرد».', () => inTop('button', 'ابدأ الجرد')),
       S('اضغط «⋮» على سطر القطعة.', () => inTop('button[aria-label^="إجراءات "]'), { any: '.scrim .modal button[aria-label^="إجراءات "]' }), S('اختار «شيل من المخزن».', item('شيل من المخزن')),
-      FILL('اختار السبب وأكّد — القطعة بتطلع من المخزن بحركة مسجّلة.')] },
-    'add.brand': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerRow, S('في ملفه اضغط «إضافة براند».', () => inDrawer('[data-add-brand]')), FILL('اكتب الاسم والكود واحفظ.')] },
-    'edit.brand': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerRow, S('اضغط «⋮» على البراند.', () => inDrawer('[data-brand-menu]')), S('اختار «تعديل».', item('تعديل')), FILL('عدّل الاسم أو الكود أو الأسماء التانية واضغط «حفظ».')] },
-    'delete.brand': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerRow, S('اضغط «⋮» على البراند.', () => inDrawer('[data-brand-menu]')), S('البراند مابيتمسحش — اختار «نقل لمبتكر تاني».', item('نقل لمبتكر')),
-      FILL('اختار المبتكر والتاريخ وأكّد.')] },
-    'settle.maker': { steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), rowMenu('اضغط «⋮» على المبتكر.', (row) => !pendingReq(row)),
-      S('اختار «تسوية دلوقتي (تقفيل الحساب)».', item('تسوية دلوقتي'), { lost: 'مش ظاهرة؟ المبتكر اللي عنده طلب سحب مستني الموافقة مالوش «تسوية» — وافق على طلبه أو ارفضه الأول، ولازم يبقى ليه متجر على الموقع.' }),
-      FILL('راجع التقرير واضغط «اعمل طلب سحب على Dokan» بالمبلغ.')] },
+      FORM('اختار السبب واضغط زرار التأكيد — القطعة بتطلع من المخزن بحركة مسجّلة.')] },
+    // البراندات
+    'add.brand': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow, S('في ملفه اضغط «إضافة براند».', () => inDrawer('[data-add-brand]')), FORM('اكتب اسم البراند والكود واضغط «حفظ».')] },
+    'edit.brand': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow, S('اضغط «⋮» على البراند.', () => inDrawer('[data-brand-menu]')), S('اختار «تعديل».', item('تعديل')),
+      FORM('عدّل الاسم أو الكود أو الأسماء التانية واضغط «حفظ».', { only: 'button' })] },
+    'delete.brand': { steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow, S('اضغط «⋮» على البراند.', () => inDrawer('[data-brand-menu]')), S('البراند مابيتمسحش — اختار «نقل لمبتكر تاني».', item('نقل لمبتكر')),
+      FORM('اختار المبتكر والتاريخ واضغط زرار النقل.')] },
     // the settings (2026-11-29-settings-chat.md): a platform's link, a role and its permissions, an alert — the admin's
     'add.integration': { steps: INTEG.concat([S('اختار نوع الربط من التابات اللي فوق الكروت.', () => one('[data-itabs] [role="tab"]'), { any: '[data-itabs] [role="tab"]', skip: () => !!one('[data-integ-connect]'), hint: 'أي نوع' }),
-      S('اضغط «ربط» على كارت المنصة.', () => one('[data-integ-connect]'), { any: '[data-integ-connect]' }), FILL('حط المفتاح واضغط «حفظ واختبار» — بيتحفظ في الخزنة ومابيظهرش تاني.')]) },
+      S('اضغط «ربط» على كارت المنصة.', () => one('[data-integ-connect]'), { any: '[data-integ-connect]' }), FORM('حط المفتاح واضغط «حفظ واختبار» — بيتحفظ في الخزنة ومابيظهرش تاني.')]) },
     'edit.integration': { steps: INTEG.concat([S('اضغط «إيقاف مؤقت» أو «غيّر المفتاح» على كارت المنصة المربوطة.', () => one('[data-integ-pause]') || one('[data-integ-connect]'), { any: '[data-integ-pause], [data-integ-connect], [data-integ-test], [data-integ-resume]',
-      lost: 'مفيش منصة مربوطة في التاب ده — جرّب تاب تاني من فوق.' }), FILL('عدّل واحفظ — و«كمّل» على الكارت بيرجّع المنصة الموقوفة.')]) },
+      lost: 'مفيش منصة مربوطة في التاب ده — جرّب تاب تاني من فوق.' }), FORM('اختار المدة (أو حط المفتاح الجديد) واضغط زراره — و«كمّل» على الكارت بيرجّع المنصة الموقوفة.')]) },
     'delete.integration': { steps: INTEG.concat([S('اضغط «فصل» (أو «إلغاء الربط») على كارت المنصة المربوطة.', () => one('[data-integ-unlink]'), { any: '[data-integ-unlink]', lost: 'مفيش منصة مربوطة في التاب ده — جرّب تاب تاني من فوق.' }),
-      FILL('أكّد الفصل — المفتاح بيتمسح من الخزنة لحد ما تربطه تاني.')]) },
-    'add.role': { steps: TEAM.concat([S('اضغط «+ دور مخصص».', btn('دور مخصص')), FILL('اكتب الاسم واختار الدور اللي يبدأ بصلاحياته واضغط «إنشاء الدور».')]) },
+      FORM('أكّد الفصل — المفتاح بيتمسح من الخزنة لحد ما تربطه تاني.')]) },
+    'add.role': { steps: TEAM.concat([S('اضغط «+ دور مخصص».', btn('دور مخصص')), FORM('اكتب الاسم واختار الدور اللي يبدأ بصلاحياته واضغط «إنشاء الدور».')]) },
     'edit.role': { steps: TEAM.concat([rolePick('اضغط على الدور اللي عايز تعدّله — وتحته اختار المستوى (مدير · موظف · مشاهد).'), roleSet,
-      FILL('عدّل الاسم أو الصلاحيات أو التنبيهات من التابات واضغط «حفظ» — والمصفوفة اللي تحت بتتعدّل على طول كمان.')]) },
+      FORM('عدّل الاسم أو الصلاحيات أو التنبيهات من التابات واضغط «حفظ» — والمصفوفة اللي تحت بتتعدّل على طول كمان.', { only: 'button' })]) },
     'delete.role': { steps: TEAM.concat([rolePick('اضغط على الدور اللي عايز تحذفه.', true), roleSet, S('اضغط «حذف الدور».', () => inTop('button', 'حذف الدور'), { lost: '«الإدارة» مالهاش «حذف الدور» — اختار دور تاني.' }),
-      FILL('اختار أعضاءه يروحوا لأنهي دور، وعلّم «فاهم إن حذف الدور نهائي» واضغط «حذف نهائي».')]) },
-    'add.alert': { steps: NOTIF.concat([S('اضغط «+ تنبيه» جنب القسم الفرعي.', () => one('[data-nr-add]'), { any: '[data-nr-add]' }), FILL('اختار العنصر ونوع التنبيه والوضع والوقت والمستلم واضغط «حفظ».')]) },
+      FORM('اختار أعضاءه يروحوا لأنهي دور، وعلّم «فاهم إن حذف الدور نهائي» واضغط «حذف نهائي».', { fields: 'button.select, select, button.cb' })]) },
+    'add.alert': { steps: NOTIF.concat([S('اضغط «+ تنبيه» جنب القسم الفرعي.', () => one('[data-nr-add]'), { any: '[data-nr-add]' }), FORM('اختار العنصر ونوع التنبيه والوضع والوقت والمستلم — هقولك كل خانة — واضغط «حفظ».')]) },
     'edit.alert': { steps: NOTIF.concat([S('اضغط «⋮» على التنبيه اللي عايز تعدّله.', () => one(NR_MENU), { any: NR_MENU }), S('اختار «تعديل».', item('تعديل')),
-      FILL('عدّل واضغط «حفظ» — والمفتاح جنب التنبيه بيوقفه أو يشغّله.')]) },
-    'delete.alert': { steps: NOTIF.concat([S('اضغط «⋮» على التنبيه.', () => one(NR_MENU), { any: NR_MENU }), S('اختار «حذف».', item('حذف')), FILL('أكّد الحذف — التنبيه بيتمسح وتنبيهاته بتختفي من الجرس.')]) },
+      FORM('عدّل واضغط «حفظ» — والمفتاح جنب التنبيه بيوقفه أو يشغّله.', { only: 'button' })]) },
+    'delete.alert': { steps: NOTIF.concat([S('اضغط «⋮» على التنبيه.', () => one(NR_MENU), { any: NR_MENU }), S('اختار «حذف».', item('حذف')), FORM('أكّد الحذف — التنبيه بيتمسح وتنبيهاته بتختفي من الجرس.')]) },
     'add.list': { steps: LISTS.concat([S('اختار القايمة من الجنب — اللي فوقها «قايمة بتتعدّل».', () => one('[data-list-tab]'), { any: '[data-list-tab]', hint: 'أي قايمة', prefer: 'side-l' }),
-      S('اضغط «+ إضافة».', () => one(LIST_ADD), { any: LIST_ADD, lost: 'القايمة دي ثابتة — بيتغيّر اسمها بس. اختار قايمة فوقها «قايمة بتتعدّل».' }), FILL('اكتب الاسم واضغط «إضافة».')]) },
+      S('اضغط «+ إضافة».', () => one(LIST_ADD), { any: LIST_ADD, lost: 'القايمة دي ثابتة — بيتغيّر اسمها بس. اختار قايمة فوقها «قايمة بتتعدّل».' }), FORM('اكتب الاسم واضغط «إضافة».')]) },
     'edit.list': { steps: LISTS.concat([listPick, listRow, S('اختار «تغيير الاسم» (أو «تعديل»).', () => one(MENU, 'تغيير الاسم') || one(MENU, 'تعديل')),
-      FILL('اكتب الاسم الجديد واضغط «حفظ» — والترتيب بالسحب من الست نقط.')]) },
-    'delete.list': { steps: LISTS.concat([listPickDel, listRow, S('اختار «حذف».', item('حذف'), { lost: 'العنصر ده ثابت — مابيتمسحش. اختار عنصر تاني.' }), FILL('أكّد الحذف — اللي اتسجل بيه قبل كده بيفضل.')]) },
+      FORM('اكتب الاسم الجديد واضغط «حفظ» — والترتيب بالسحب من الست نقط.', { only: 'button' })]) },
+    'delete.list': { steps: LISTS.concat([listPickDel, listRow, S('اختار «حذف».', item('حذف'), { lost: 'العنصر ده ثابت — مابيتمسحش. اختار عنصر تاني.' }), FORM('أكّد الحذف — اللي اتسجل بيه قبل كده بيفضل.')]) },
     'add.ai': { steps: [NAV('ai', 'الذكاء الاصطناعي'), S('اضغط «مساعد جديد».', () => one('[data-ai-add]'), { prefer: 'below' }),
-      FILL('اكتب الاسم واختار الصلاحية اللي بتفتحه والبيانات اللي بيقراها واضغط «ضيف المساعد» — والقواعد والسكيلز من «الإعدادات › تعليمات الذكاء الاصطناعي › المساعدين».')] },
+      FORM('اكتب الاسم واختار الصلاحية اللي بتفتحه والبيانات اللي بيقراها واضغط «ضيف المساعد» — والقواعد والسكيلز من «الإعدادات › تعليمات الذكاء الاصطناعي › المساعدين».')] },
     'edit.ai': { steps: AISET.concat([TAB('مصادر الذكاء'), FILL('اختار الشركة لكل نوع محتوى أو لكل أداة — بيتحفظ على طول، والمربوط بس بيظهر.', () => one('.prov-grid') || top())]) },
     'delete.ai': { steps: AISET.concat([TAB('المساعدين'), S('اختار المساعد المضاف من الليبلز.', agentAdded, { any: '[data-ag-tab]', hint: 'مساعد مضاف' }),
-      S('اضغط «أرشف».', btn('أرشف'), { lost: 'مساعدين السيستم مابيتأرشفوش — اختار مساعد مضاف.' }), FILL('أكّد الأرشفة — شاتاته بتفضل، و«رجّعه» من نفس المكان.')]) },
-    'add.quick': { steps: [QUICK, S('اختار «+ ضيف الصفحة دي».', item('ضيف الصفحة دي')), FILL('سمّيه واختار مين يشوفه واضغط «ضيف».')] },
-    'edit.quick': { steps: QMANAGE.concat([S('اختار «تعديل».', item('تعديل')), FILL('عدّل الاسم أو اللينك أو الظهور واضغط «احفظ».')]) },
-    'delete.quick': { steps: QMANAGE.concat([S('اختار «امسح».', item('امسح')), FILL('أكّد — الإجراء بيتشال من القايمة والصفحة نفسها مش هتتأثر.')]) },
-    'add.setting': { steps: HRSET.concat([S('اضغط «+ عطلة» — أو «+ نوع إجازة» / «+ وقت عمل مخصص».', () => one('[data-hs-holiday]'), { any: '[data-hs-holiday], [data-hs-leave], [data-hs-sched-add]' }),
-      FILL('اكتب الاسم والتاريخ واضغط «إضافة» — وقواعد العربون من «إعدادات المبتكرين» والأوراق من «الأوراق الرسمية» بنفس الطريقة.')]) },
-    'edit.setting': { steps: INVSET.concat([S('غيّر الإعداد اللي عايزه — مثلًا مفتاح «السحب التلقائي».', () => one('[data-inv-settings] [role="switch"]'), { any: '[data-inv-settings] [role="switch"], [data-inv-settings] input' }),
-      FILL('اضغط «حفظ» فوق — والأقسام التانية بنفس الطريقة: تغيّر وتحفظ.', () => one('[data-set-save]'))]) },
-    'delete.setting': { steps: MKSET.concat([depRow, S('اختار «حذف».', item('حذف')), FILL('أكّد — الأوردرات اللي فوق المبلغ ده هتمشي على القاعدة اللي قبلها، و«امسح كل حاجة» من «البيانات › منطقة الخطر».')]) },
-    // the three the teacher adds (Safwat 28 Nov — the guides «go live», with the withdrawal request's approval and refusal and a report)
-    'approve.withdraw': { title: 'إزاي أوافق على طلب سحب', steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), rowMenu('اضغط «⋮» على المبتكر اللي عنده طلب سحب.', pendingReq),
-      S('اختار «طلب السحب».', item('طلب السحب (')), S('راجع وبعدين اضغط «موافقة على طلب السحب».', () => one('[data-vb-ask]')), FILL('اختار الحساب اللي اتحوّل منه وأكّد — بيتكتب على Dokan.')] },
-    'reject.withdraw': { title: 'إزاي أرفض طلب سحب', steps: [NAV('vendors', 'المبتكرين'), TAB('حسابات المبتكرين'), rowMenu('اضغط «⋮» على المبتكر اللي عنده طلب سحب.', pendingReq),
-      S('اختار «رفض طلب السحب».', item('رفض طلب السحب')), FILL('اكتب السبب وأكّد — المبلغ بيرجع لرصيده على Dokan.')] },
+      S('اضغط «أرشف».', btn('أرشف'), { lost: 'مساعدين السيستم مابيتأرشفوش — اختار مساعد مضاف.' }), FORM('أكّد الأرشفة — شاتاته بتفضل، و«رجّعه» من نفس المكان.')]) },
+    'add.quick': { steps: [QUICK, S('اختار «+ ضيف الصفحة دي».', item('ضيف الصفحة دي')), FORM('سمّيه واختار مين يشوفه واضغط «ضيف».')] },
+    'edit.quick': { steps: QMANAGE.concat([S('اختار «تعديل».', item('تعديل')), FORM('عدّل الاسم أو اللينك أو الظهور واضغط «احفظ».', { only: 'button' })]) },
+    'delete.quick': { steps: QMANAGE.concat([S('اختار «امسح».', item('امسح')), FORM('أكّد — الإجراء بيتشال من القايمة والصفحة نفسها مش هتتأثر.')]) },
+    'add.setting': { done: 'اتحفظت ✓ — وقواعد العربون من «إعدادات المبتكرين» والأوراق من «الأوراق الرسمية» بنفس الطريقة.', steps: HRSET.concat([S('اضغط «+ عطلة» — أو «+ نوع إجازة» / «+ وقت عمل مخصص».', () => one('[data-hs-holiday]'), { any: '[data-hs-holiday], [data-hs-leave], [data-hs-sched-add]' }),
+      FORM('اكتب الاسم والتاريخ واضغط «إضافة».'), setSave()]) },
+    'edit.setting': { done: 'اتحفظ ✓ — والأقسام التانية بنفس الطريقة: تغيّر وتحفظ.', steps: INVSET.concat([S('غيّر الإعداد اللي عايزه — مثلًا مفتاح «السحب التلقائي».', () => one('[data-inv-settings] [role="switch"]'), { any: '[data-inv-settings] [role="switch"], [data-inv-settings] input' }),
+      setSave()]) },
+    'delete.setting': { done: 'اتمسحت القاعدة ✓ — و«امسح كل حاجة» من «البيانات › منطقة الخطر».', steps: MKSET.concat([depRow, S('اختار «حذف».', item('حذف')), FORM('أكّد — الأوردرات اللي فوق المبلغ ده هتمشي على القاعدة اللي قبلها.'), setSave()]) },
     'report': { title: 'إزاي أطلع تقرير', steps: [NAV('reports', 'التقارير'), S('اختار التاب اللي عايزه (الأوردرات · المبتكرين · الحسابات …).', () => one('main [role="tablist"]')),
-      FILL('اختار الفترة من فوق — والجداول فيها «بحث» و«فلتر» و«مشاركة / تحميل».', () => one('main'), { hint: 'وتقدر تقول للمساعد «تقرير …» ويجهزهولك' })] } };
-
+      S('اختار الفترة من فوق — هذا الشهر · الشهر اللي فات · فترة من الكاليندر.', () => one('main [data-rp-btn], main .rp-btn, main [aria-haspopup="dialog"]'), { lost: 'زرار الفترة فوق التقرير — لو مش ظاهر استنى التقرير يحمّل.' }),
+      FILL('اختار الفترة واضغط «تطبيق» — والجداول فيها «بحث» و«فلتر» و«مشاركة / تحميل».', () => top() || one('main'), { hint: 'وتقدر تقول للمساعد «تقرير …» ويجهزهولك' })] } };
+  // «إزاي…» about several products at once (Safwat 29 Nov — the bulk bar's tours): a group word and the action, before the one-product guides
+  const GROUP = /(مجموعه|كذا|كام|عده|اكتر من|جماعي|بالجمله|bulk|كل المنتجات|منتجات كتير|المنتجات المحدده)/;
+  const BULKS = [['bulk.draft', /مسوده|draft/], ['bulk.pending', /انتظار المراجعه|pending/], ['bulk.delete', /امسح|مسح|احذف|حذف|delete|مهملات/], ['bulk.publish', /انشر|نشر|publish/],
+    ['bulk.price', /سعر|اسعار|price/], ['bulk.stock', /مخزون|كميه|stock/], ['bulk.brand', /براند|brand/], ['bulk.maker', /مبتكر|vendor|maker/], ['bulk.category', /قسم|اقسام|category/],
+    ['bulk.edit', /عدل|تعديل|غير|edit|منتج/]];
   const EXTRA = [['approve.withdraw', /(وافق|اوافق|موافق|approve).*(طلب )?(ال)?سحب|(طلب )?(ال)?سحب.*(وافق|اوافق|موافق)/], ['reject.withdraw', /(ارفض|رفض|reject).*(طلب )?(ال)?سحب|(طلب )?(ال)?سحب.*(ارفض|رفض)/],
     ['report', /(اطلع|اعمل|اشوف|اجيب|اطبع)? ?تقرير|report/]];
   const HOW = /(^|\s)(ازاي|إزاي|ازي|ازاى|how)(\s|$)/;
   function detect(text) {
     const t = norm(text); if (!t || !HOW.test(' ' + t + ' ')) return '';
+    if (GROUP.test(t) && /منتج|product/.test(t)) { const b = BULKS.find(([, re]) => re.test(t)); if (b) return b[0]; }
     const x = EXTRA.find(([, re]) => re.test(t)); if (x) return x[0];
     const H = w.IBHowTo; const g = H && H.detect ? H.detect(text) : ''; return g && TOURS[g] ? g : 'menu';
   }

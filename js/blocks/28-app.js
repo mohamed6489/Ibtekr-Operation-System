@@ -2117,7 +2117,9 @@
     const inPer = pays.filter((e) => inRange(e.date)); const perSum = inPer.reduce((n, e) => n + (Number(e.amount) || 0), 0);
     const per = 'من ' + D.formatDateNumeric(state.range.from) + ' لـ ' + D.formatDateNumeric(state.range.to);
     const lastPay = (name) => pays.find((e) => e.subName === name);
-    const yearly = (x) => (/سنوي/.test(x.note || '') ? Number(x.amount) || 0 : /شهري/.test(x.note || '') ? (Number(x.amount) || 0) * 12 : Number(x.amount) || 0);
+    // a subscription paid several years ahead (a domain — «مدفوع 10 سنين» in its note; Safwat's sheet, 1 Dec): a year costs its share of the payment
+    const paidYears = (x) => { const m = /مدفوع\s*([0-9٠-٩]{1,2})\s*سن/.exec(x.note || ''); const n = m ? Number(m[1].replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))) : 0; return n >= 2 ? n : 1; };
+    const yearly = (x) => { const a = Number(x.amount) || 0; const n = paidYears(x); return n > 1 ? Math.round((a / n) * 100) / 100 : /سنوي/.test(x.note || '') ? a : /شهري/.test(x.note || '') ? a * 12 : a; };
     const headers = ['الاشتراك', 'المستفيد', 'تاريخ التجديد', 'الحالة', 'آخر دفعة (ج.م)', 'تاريخ آخر دفعة', 'التكلفة السنوية (ج.م)', 'التنبيه قبل الانتهاء', 'ملاحظة', ''];
     const rows = rows0.map((x) => { const lp = lastPay(x.name) || {}; return [x.name, lp.beneficiaryName || '—', num(D.formatDateNumeric(x.ends)), h('span', { class: 'tg tg-' + subTone(x) }, subWord(x)), num(D.formatMoney(x.amount || 0)), lp.date ? num(D.formatDateNumeric(lp.date)) : '—', num(D.formatMoney(yearly(x))), (x.alerts || []).map(AL).join(' · ') || '—', x.note || '—',
       Button({ type: x.due ? 'primary' : 'text', size: 'sm', label: 'جدّد', attrs: { 'data-renew': x.name, 'aria-label': 'جدّد اشتراك ' + x.name }, onClick: () => renewSub(x) })]; });

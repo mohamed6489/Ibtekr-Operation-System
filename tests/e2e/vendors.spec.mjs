@@ -200,14 +200,16 @@ test('the drawer: identity, contact, agreement, contract and the activity log fr
   await expect(page).toHaveURL(/#makers$/);
 });
 
-test('decision 59: a drawer section\'s action («تعديل» …) is a small secondary button — green with beige text', async ({ page }) => {
+// Safwat 1 Dec [#8] (dec1-requests 1.1) changed decision 59: the card's head is the green band, so its action is the light button
+test('a drawer card\'s action («تعديل» …) is a small light button on the green head — beige with dark text (was green: decision 59)', async ({ page }) => {
   await openVendors(page);
   await openDrawer(page, V2);
   const b = section(page, 'الهوية').locator('[data-edit="identity"]');
   await expect(b).toBeVisible();
   // the drawer draws again when its activity lands: read the style until the button in the page answers (a node just replaced reads '')
-  await expect.poll(() => b.evaluate((x) => { const c = getComputedStyle(x); return [c.backgroundColor, c.color]; })).toEqual(['rgb(0, 86, 66)', 'rgb(255, 247, 239)']);
+  await expect.poll(() => b.evaluate((x) => { const c = getComputedStyle(x); return [c.backgroundColor, c.color]; })).toEqual(['rgb(245, 237, 220)', 'rgb(46, 42, 27)']);
   expect(await b.evaluate((x) => Math.round(x.getBoundingClientRect().height))).toBeLessThanOrEqual(36);
+  expect(await b.evaluate((x) => getComputedStyle(x.closest('.head')).backgroundColor)).toBe('rgb(0, 86, 66)');
 });
 
 test('ops (vendors.edit = P) changes a phone: written, logged with the vendor as entity, shown in the timeline; a name change is refused by the server and comes back', async ({ page }) => {

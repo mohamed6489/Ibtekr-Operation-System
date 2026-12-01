@@ -189,12 +189,17 @@
       const r = periodRange(f.period); if (B.periodSet) B.periodSet(ASK_KEY, r || maxRange());
       B.periodPicker(ASK_KEY, perBtn, (nr) => { f.period = !nr || nr.preset === 'max' ? null : nr.preset && nr.preset !== 'custom' ? { preset: nr.preset } : { preset: 'custom', from: nr.from, to: nr.to }; redraw(); }).toggle();
     });
-    return h('div', { 'data-rq-form': '' }, ...[h('p', { class: 't-small help', style: 'margin:0 0 10px' }, 'اختار العنصر ونوع البيانات والوضع (ممكن أكتر من وضع)، وتحتهم اللي عايزه منهم — والمساعد هيجهّزلك التقرير.'),
+    // Safwat 30 Nov («الازرار لازقة ف بعضها … ظبط ال ui بشكل احترافي و منظم»): two numbered steps like «إضافة طلب ذكي» — the elements
+    // with «+ عنصر تاني» under their cards, then the period on its own row with its note under it
+    const step = (n, t) => h('p', { class: 'rqq-step' }, h('span', { class: 'rqq-n' }, String(n)), t);
+    return h('div', { 'data-rq-form': '' }, ...[h('p', { class: 't-small help rq-intro' }, 'اختار العنصر ونوع البيانات والوضع (ممكن أكتر من وضع)، وتحتهم اللي عايزه منهم — والمساعد هيجهّزلك التقرير.'),
+      step(1, f.parts.length > 1 ? 'العناصر (' + f.parts.length + ')' : 'العنصر'),
       h('div', { class: 'rq-parts' }, f.parts.map(row)),
-      f.parts.length < 6 ? Button({ size: 'sm', icon: 'plus', label: 'عنصر تاني', attrs: { 'data-rq-more': '' }, onClick: () => { f.parts.push(blank()); redraw(); } }) : null,
-      h('div', { class: 'rq-period', 'data-rq-period-row': '' }, h('span', { class: 't-label' }, 'الفترة'), perBtn,
-        f.period ? Button({ size: 'sm', type: 'text', label: 'كل الفترات', attrs: { 'data-rq-period-all': '' }, onClick: () => { f.period = null; redraw(); } }) : null,
-        h('span', { class: 't-small help' }, 'التقرير هيفتح على الفترة دي، وتقدر تغيّرها من جواه.'))].filter(Boolean));
+      f.parts.length < 6 ? h('div', { class: 'rq-more' }, Button({ size: 'sm', icon: 'plus', label: 'عنصر تاني', attrs: { 'data-rq-more': '' }, onClick: () => { f.parts.push(blank()); redraw(); } })) : null,
+      step(2, 'الفترة'),
+      h('div', { class: 'rq-period', 'data-rq-period-row': '' }, perBtn,
+        f.period ? Button({ size: 'sm', type: 'text', label: 'كل الفترات', attrs: { 'data-rq-period-all': '' }, onClick: () => { f.period = null; redraw(); } }) : null),
+      h('p', { class: 't-small help rq-period-help' }, 'التقرير هيفتح على الفترة دي، وتقدر تغيّرها من جواه.')].filter(Boolean));
   }
   const ASK_KEY = 'ag-report-ask'; // the details popup's own key (the result has its own — PER_KEY)
   const maxRange = () => { const D0 = w.IbtekrDomain; try { return D0 && D0.presetRange ? Object.assign({ preset: 'max' }, D0.presetRange('max', cairoDay())) : null; } catch (e) { return null; } };

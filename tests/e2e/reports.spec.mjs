@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoClock } from './cairo.mjs';
 
 // The reports page on real data (phase 9, docs/superpowers/plans/2026-11-05-phase-9-reports.md): the v2's nine tabs in block 28 —
 // a tab shows with reports.view ≠ N and its page's view permission (decision 4), «الحملات الإعلانية» opened with the ads numbers (phase 9.5.3
@@ -69,7 +70,10 @@ test('«التقارير» is open: the nine v2 tabs (none «قريبًا» — 
   await expect(kpi(page, 'مكتملة')).toContainText('33%'); // the meeting of 23 Nov [#31]: the value + the count, the rate under them
   const fresh = R(page).locator('.page-head');
   await expect(fresh).toContainText('آخر تحميل للأوردرات');
-  await expect(fresh).not.toContainText('09:30');
+  // decision 9: the hour of the real load, in Cairo — the prototype's fixed 09:30 is gone (read against the clock, not as «no 09:30»: once a day that is the hour)
+  await expect(fresh).toContainText('(توقيت القاهرة)');
+  const shown = /، (\d\d):(\d\d) \(توقيت القاهرة\)/.exec(await fresh.textContent()); expect(shown).not.toBeNull();
+  const gap = Math.abs(cairoClock().min - (Number(shown[1]) * 60 + Number(shown[2]))); expect(Math.min(gap, 1440 - gap)).toBeLessThanOrEqual(2);
   await expect(R(page).locator('#rpanel')).not.toContainText('Airtable');
   await expect(page).toHaveURL(/#reports-orders$/);
   // the admin: «الملفات», the customization; the owner 13 Nov — no «نسخ CSV» (it is under «الملفات») and no «مقارنة بالفترة السابقة» button:

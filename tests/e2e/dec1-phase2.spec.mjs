@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDayOf, cairoStamp } from './cairo.mjs';
 
 // Safwat's prompt of 1 Dec — phase 2 (docs/superpowers/plans/2026-12-01-dec1-requests.md; docs/requests/2026-12-01/prompt-2026-12-01.md
 // 2.1 – 2.3; migration 0193): the sales by the order's status — «مرتجع» · «ملغي» · «فشل» each on its own, every period group by the
@@ -7,8 +8,8 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // its thirteen columns and its totals row. Mock only: made-up orders, never the request's screenshots.
 const ADMIN = 'admin.dev@ibtekr.local';
 const V1 = 'a0000000-0000-4000-8000-000000000001'; const V2 = 'a0000000-0000-4000-8000-000000000002'; // Art Craft, Antikiano
-const ago = (d, h = 12) => { const x = new Date(Date.now() - d * 864e5); x.setUTCHours(h, 0, 0, 0); return x.toISOString(); };
-const dmy = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-'); return d + '/' + m + '/' + y; };
+const ago = (d, h = 12) => cairoStamp(-d, String(h).padStart(2, '0') + ':00'); // d days ago on Cairo's calendar, at h o'clock there
+const dmy = (iso) => { const [y, m, d] = cairoDayOf(iso).split('-'); return d + '/' + m + '/' + y; }; // the Cairo day of an instant, as the server dates it
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'asserts on the mocked Supabase (its seed)');

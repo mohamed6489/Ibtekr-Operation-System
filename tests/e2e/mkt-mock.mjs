@@ -21,10 +21,10 @@ import { ADS_SHOW_MAX, answerText as adsText, parseAds, pickRivals, sinceDay } f
 import { answerText as scanText, parseScan, statsOf } from '../../supabase/functions/_shared/price-scan.js';
 import { cleanTrends, parseTrends } from '../../supabase/functions/_shared/mkt-trends.js';
 import { agentFacts, runRules } from './rules-mock.mjs';
-const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const cairo = (d = new Date()) => { const p = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value])); return { day: p.year + '-' + p.month + '-' + p.day, hm: p.hour + ':' + p.minute }; };
-export const mktToday = () => cairo().day;
-export const mktAddDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+import { addDays, cairoClock, cairoDay } from './cairo.mjs'; // the days and the hours are Cairo's, as the server's
+const cairo = cairoClock; // { day, hm } now
+export const mktToday = () => cairoDay();
+export const mktAddDays = addDays;
 export const MKT_ID = (n) => 'f0000000-0000-4000-8000-' + String(n).padStart(12, '0'); // the n-th campaign (seeded 1–9, inserted from 101)
 export const MKT_TPL = (n) => 'f1000000-0000-4000-8000-' + String(n).padStart(12, '0');
 /** opts.mktVideoToolsHeld: the video tools list's held answers go out now (and the next ones at once). */
@@ -860,7 +860,7 @@ function mktPublish(c, b) {
     const all = H.competitors.filter((x) => !x.archived_at); if (!all.length) return answer('none', [], []);
     const picked = pickRivals(all, p.req); if (!picked.length) return answer('no_match', [], []);
     if (!H.freeKeys.google) return answer('not_linked', [], picked.map((x) => ({ id: x.id, name: x.name, fresh: 0, total: null, state: 'not_linked' })));
-    const since = sinceDay(Date.now(), p.req.days); const day = (back) => new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
+    const since = sinceDay(Date.now(), p.req.days); const day = (back) => sinceDay(Date.now(), back); // the server's own day for the library's dates (_shared/mkt-rival-ads.js)
     // two ads a competitor: one that started today (a picture), one 10 days ago (a video)
     const rows = picked.flatMap((x) => [
       { ad_id: '17029389771' + String(x.id).padStart(5, '0'), competitor_id: x.id, page_name: x.name, started_on: day(0), platforms: ['facebook', 'instagram'], format: 'image', video: false,

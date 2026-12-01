@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, XSS_NAME, IMG, SITE } from './supabase-mock.mjs';
+import { addDays, cairoDay, weekday } from './cairo.mjs';
 // The orders page (block 29) on the orders of the last 12 months (phase 2 Task 6): hydrated from IBOrders, every edit written
 // through IBOrdersStore (a refused write puts the old value back), site strings rendered as text, no prototype seed left.
 // Mock only: the cases assert the mock's seed (3 orders of the last days + one older than 12 months) and the writes it
@@ -996,7 +997,7 @@ test('decision 54 (from «مسح المنتج» — the menu item left on 14 Nov
 // not the prototype's fixed demo day — and «اليوم الحالي» in its calendar picks the same day
 test('the owner 11 Nov: the cancel popup\'s date starts on today (Cairo); «اليوم الحالي» is today too; «ليس الآن» leaves the order', async ({ page }) => {
   await openOrders(page);
-  const today = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); // dd/mm/yyyy
+  const today = cairoDay().split('-').reverse().join('/'); // dd/mm/yyyy
   await card(page, '181668').locator('select[data-st="181668"]').selectOption('ملغي');
   const dlg = page.locator('.modal[role=dialog]', { hasText: 'إلغاء — IB-181668' });
   await expect(dlg).toBeVisible();
@@ -1309,7 +1310,7 @@ test('decision 52: an unconfirmed order is never late; a sub-order counts agains
 // the owner 15 Nov: «المفروض الاوردرات الفرعية تتحول متأخرة بناء علي تاريخ التأكيد لو عدت مدة التصنيع من تاريخ التأكيد» — a sub-order counts
 // from its order's confirmation (the start point), not from a later notify date; a sub-order closed on the site has no counter («مقفول»)
 test('the owner 15 Nov: a sub-order is late once its making days pass from the confirmation, whatever its notify date; closed on the site = «مقفول»', async ({ page }) => {
-  const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const day = (n) => cairoDay(-n);
   Object.assign(mock.orders.find((o) => o.id === 181668), { confirm: 'مؤكد بدون عربون', confirm_at: day(60) });
   mock.orderItems.find((i) => i.id === 5001).expected_at = day(2); // told the maker 2 days ago — the counter stays on the confirmation
   mock.subOrders.find((s) => s.id === 2).woo_status = 'cancelled'; // the other maker's sub-order: cancelled on the site
@@ -1443,7 +1444,7 @@ test('«بيك أب من المبتكر (بوسطة)»: two warehouse waybills w
   await expect(m.locator('#location')).toContainText('Art Craft');
   await expect(m.locator('#receiver')).toHaveValue('أحمد التشغيل');
   // the day — Bosta's own way (the owner 19 Nov): three buttons, the next three days from tomorrow without Friday, no time slot
-  const next3 = []; { const b0 = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Cairo' })); for (let i = 1; next3.length < 3; i += 1) { const d = new Date(b0.getFullYear(), b0.getMonth(), b0.getDate() + i); if (d.getDay() !== 5) next3.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); } }
+  const next3 = []; for (let i = 1; next3.length < 3; i += 1) { const d = cairoDay(i); if (weekday(d) !== 5) next3.push(d); }
   await expect(m.locator('[data-bp-day]')).toHaveCount(3);
   await expect(m.locator('[data-bp-days] [data-day]')).toHaveText(next3.map((d) => new RegExp(Number(d.slice(8)) + '/' + Number(d.slice(5, 7)) + '$')));
   await expect(m.locator('[data-bp-day="0"]')).toHaveAttribute('aria-checked', 'true');
@@ -1594,7 +1595,7 @@ test('decisions 21–22 (+ orders-archive decision 11): «الفترة» — «�
   await expect(O.locator('[data-afc="legacy:per"]')).toContainText('الفترة: هذا الشهر');
   await expect(O.locator('#afcn')).toHaveText(inMonth + ' أوردر');
   // a period typed in «من» / «إلى»
-  const from = await page.evaluate(() => { const d = new Date(window.IBOrders.today() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10); });
+  const from = addDays(today, -7);
   const fmt = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
   await O.locator('#perb').click();
   const f = dp.getByRole('textbox', { name: 'من تاريخ' }); await f.fill(fmt(from)); await f.press('Tab');

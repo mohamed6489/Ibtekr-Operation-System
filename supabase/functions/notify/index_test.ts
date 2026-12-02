@@ -571,6 +571,8 @@ Deno.test('faults and storage (0173): the screen\'s errors, the site\'s sync, a 
   const crash = A.find((a: any) => a.entity_id === 'fault:crash:1'); assert(/2 خطأ على الشاشة عند علي/.test(String(crash.body)), crash.body); assertEquals(crash.meta.lv, 'critical');
   const sp = A.filter((a: any) => a.rule_id === 'r-space'); assertEquals(sp.map((a: any) => a.entity_id), ['storage:db'], 'the database at 90%, the files at 10%');
   assert(/450 ميجا من 500 ميجا \(90%\)/.test(String(sp[0].body)), sp[0].body);
+  // saved before 0197 (the elements «الأعطال» / «مساحة التخزين»): read as «الذكاء الاصطناعي › معلومات» — the developer's alerts
+  assert(A.every((a: any) => a.kind === 'rule:ai.info' && a.meta.g === 'agent' && a.meta.gid === 'dev'), 'the developer\'s «معلومات»');
   // the limits from the settings (a paid plan): under the bar = the state left → hidden
   await s.db.from('settings').insert({ section: 'system', data: { storage: { db_mb: 8192, files_mb: 102400 } } });
   await cron({ ...s.deps, now: () => '2026-11-09T08:00:00.000Z' });
@@ -579,7 +581,7 @@ Deno.test('faults and storage (0173): the screen\'s errors, the site\'s sync, a 
 
 // the trends from free sources (0175 — Safwat 28 Nov: «في الجرس تنبيهات الترندات بتيجي في المساعدين و نضيفها في التنبهات زي ما السيستم»):
 // a batch of new trends since the last run = one «آخر التريندات» alert for the designer and one for the media buyer, by source
-Deno.test('«آخر التريندات» (0175): the designer\'s and the media buyer\'s rules each tell a new batch once, its count by source and the first title; the batch\'s id is the alert\'s', async () => {
+Deno.test('«آخر التريندات» (0175 · 0197): the designer\'s alert — the rules saved on the first division (his and the media buyer\'s) each tell a new batch once, its count by source and the first title; the batch\'s id is the alert\'s', async () => {
   const LAST = '2026-11-08T07:45:00.000Z'; const B = '00000000-0000-4000-8000-00000000b175';
   const s = withRules([
     rule('r-tr-d', { name: 'آخر التريندات', element: 'ai', type: 'designer', state: 'trends', at: '00:00', show: 'until_read', hours: 6, roles: ['admin'], last_run: LAST }),
@@ -594,10 +596,105 @@ Deno.test('«آخر التريندات» (0175): the designer\'s and the media b
   });
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
   const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-tr-d' || a.rule_id === 'r-tr-b');
-  assertEquals(A.map((a: any) => [a.rule_id, a.entity, a.entity_id]).sort(), [['r-tr-b', 'ai-buyer', 'tr:' + B], ['r-tr-d', 'ai-designer', 'tr:' + B]]);
+  // Safwat 1 Dec: «اخر التريندات للديزاينر» — both rules read «معلومات › آخر التريندات», the designer's (his chat from the alert, his mark)
+  assertEquals(A.map((a: any) => [a.rule_id, a.entity, a.entity_id, a.kind, a.meta.g, a.meta.gid]).sort(), [['r-tr-b', 'ai-designer', 'tr:' + B, 'rule:ai.info', 'agent', 'designer'], ['r-tr-d', 'ai-designer', 'tr:' + B, 'rule:ai.info', 'agent', 'designer']]);
   for (const a of A) assert(/4 تريند جديد \(يوتيوب 2 · (بحث جوجل 1 · إنستجرام 1|إنستجرام 1 · بحث جوجل 1)\) — /.test(String(a.body)), a.body);
   await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
   assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-tr-d').length, 1, 'the same batch is told once');
+});
+
+// Safwat 1 Dec (his drawing — docs/superpowers/plans/2026-12-02-ai-alerts.md): «الذكاء الاصطناعي › معلومات» — each state the alert of the
+// assistant it belongs to — and «تحديث» through the general manager
+const AI_AGENTS = () => [
+  { id: 'manager', name: 'المدير العام', icon: 'sliders', perm: 'tickets.view', sees: ['orders', 'tickets'], role: 'أدمن', about: '', intro: '', instructions: 'نظّم الشغل', suggestions: [], access: null, archived_at: null },
+  { id: 'designer', name: 'الديزاينر الذكي', icon: 'image', perm: 'marketing.view', sees: [], role: '', about: '', intro: '', instructions: '', suggestions: [], access: null, archived_at: null },
+  { id: 'buyer', name: 'الميديا باير الذكي', icon: 'chart', perm: 'marketing.view', sees: [], role: '', about: '', intro: '', instructions: '', suggestions: [], access: null, archived_at: null },
+  { id: 'dev', name: 'المبرمج الذكي', icon: 'code', perm: 'marketing.view', sees: [], role: '', about: '', intro: '', instructions: '', suggestions: [], access: null, archived_at: null }];
+Deno.test('«معلومات» (0197): each state is its assistant\'s alert — the developer\'s faults, storage, WordPress, API and speed; the media buyer\'s pixel, campaigns and competitors\' ads; the old ids still read', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z'; const info = (id: string, state: string, x: any = {}) => rule(id, { name: state, element: 'ai', type: 'info', state, at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: LAST, ...x });
+  const s = withRules([info('r-faults', 'faults', { show: 'fixed', hours: 72 }), info('r-storage', 'storage', { param: 80, show: 'until_state', hours: 0, last_run: null }), info('r-wp', 'wp'), info('r-api', 'api'), info('r-speed', 'speed'),
+    info('r-pixel', 'pixel'), info('r-camp', 'campaigns'), info('r-rival', 'rival_ads'),
+    rule('r-old', { name: 'مشاكل API', element: 'ai', type: 'dev', state: 'api', at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: LAST })],
+  (seed) => {
+    seed.ai_agents = AI_AGENTS();
+    seed.woo_sync_log = [{ id: 7, at: '2026-11-08T07:50:00Z', kind: 'cron', direction: 'in', entity: 'orders', result: 'error' }];
+    seed.ai_agent_notes = [
+      { id: 1, agent: 'dev', kind: 'problem', title: '3 إضافات محتاجة تحديث', body: '', ref: 'dev:wp:plugins', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 2, agent: 'dev', kind: 'problem', title: 'مهمة مجدولة فشلت', body: '', ref: 'dev:cron:woo', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 3, agent: 'dev', kind: 'alert', title: 'الصفحة الرئيسية بطيئة', body: '', ref: 'dev:speed:home', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 4, agent: 'buyer', kind: 'problem', title: 'البيكسل: مفيش Purchase', body: '', ref: 'pixel:purchase', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 5, agent: 'buyer', kind: 'report', title: 'ملخص إمبارح', body: '', ref: 'daily:2026-11-07', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 6, agent: 'dev', kind: 'problem', title: 'قديم', body: '', ref: 'dev:wp:old', link: null, created_at: '2026-11-08T07:00:00Z' }]; // before the last run
+    seed.mkt_suggestions = [{ id: 's1', platform: 'meta', kind: 'stop', campaign_name: 'حملة الشتا', title: 'وقّف الحملة', status: 'pending', created_at: '2026-11-08T07:55:00Z' }];
+    seed.mkt_rival_ads = [{ id: 11, page_name: 'Rival Home', title: 'خصم 30%', found_at: '2026-11-08T07:50:00Z' }, { id: 12, page_name: 'Rival Home', title: null, found_at: '2026-11-08T07:52:00Z' },
+      { id: 13, page_name: 'Other Shop', title: 'جديدنا', found_at: '2026-11-08T07:53:00Z' }, { id: 9, page_name: 'Rival Home', title: 'قديم', found_at: '2026-11-08T07:00:00Z' }];
+  }, { storage_usage: () => ({ db_bytes: 450 * 1048576, files_bytes: 100 * 1048576, files: 49 }), dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const A = s.db.rows('alerts'); const of = (id: string) => A.filter((a: any) => a.rule_id === id);
+  const who = (id: string) => [...new Set(of(id).map((a: any) => a.meta.g + ':' + a.meta.gid))];
+  assertEquals(A.filter((a: any) => a.rule_id !== 'r-old').every((a: any) => a.kind === 'rule:ai.info'), true);
+  // the developer's
+  assertEquals(of('r-faults').map((a: any) => a.entity_id), ['fault:sync:7']); assertEquals(who('r-faults'), ['agent:dev']); assertEquals(of('r-faults')[0].meta.gname, 'المبرمج الذكي'); assertEquals(of('r-faults')[0].meta.lv, 'critical');
+  assertEquals(of('r-storage').map((a: any) => a.entity_id), ['storage:db']); assertEquals(who('r-storage'), ['agent:dev']);
+  assertEquals(of('r-wp').map((a: any) => a.entity_id), ['note:1']); assertEquals(of('r-api').map((a: any) => a.entity_id), ['note:2']); assertEquals(of('r-speed').map((a: any) => a.entity_id), ['note:3']);
+  assertEquals([who('r-wp'), who('r-api'), who('r-speed')].flat(), ['agent:dev', 'agent:dev', 'agent:dev']); assertEquals(of('r-wp')[0].entity, 'ai-dev');
+  // a rule saved on the first division («المبرمج › مشاكل API») reads the same notes
+  assertEquals(of('r-old').map((a: any) => [a.entity_id, a.kind]), [['note:2', 'rule:ai.info']]);
+  // the media buyer's
+  assertEquals(of('r-pixel').map((a: any) => a.entity_id), ['note:4']); assertEquals(who('r-pixel'), ['agent:buyer']);
+  assertEquals(of('r-camp').map((a: any) => a.entity_id).sort(), ['note:5', 'sg:s1']); assertEquals(who('r-camp'), ['agent:buyer']);
+  const rv = of('r-rival'); assertEquals(rv.map((a: any) => a.entity_id).sort(), ['rad:11:2026-11-08', 'rad:13:2026-11-08']); assertEquals(who('r-rival'), ['agent:buyer']); assertEquals(rv[0].entity, 'ai-buyer');
+  const home = rv.find((a: any) => a.entity_id === 'rad:11:2026-11-08'); assert(/^إعلانين جداد عند «Rival Home» — خصم 30%$/.test(String(home.body)), home.body); assertEquals(home.meta.n, 2);
+  assert(/^إعلان جديد عند «Other Shop» — جديدنا$/.test(String(rv.find((a: any) => a.entity_id === 'rad:13:2026-11-08').body)));
+  // the same things are told once
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-rival' || a.rule_id === 'r-pixel' || a.rule_id === 'r-faults').length, 4);
+});
+Deno.test('«إعلانات المنافسين» with no ad stored (before 0191 the table is not there — the read answers nothing the same way): the rule tells nothing and breaks nothing', async () => {
+  const s = withRules([rule('r-rival', { name: 'إعلانات المنافسين', element: 'ai', type: 'info', state: 'rival_ads', at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: '2026-11-08T07:45:00.000Z' })], (seed) => { seed.ai_agents = AI_AGENTS(); });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body)); assertEquals(r.body.notif.failed, 0); assertEquals(s.db.rows('alerts').length, 0);
+});
+Deno.test('«تحديث» (0197): a rule, a skill or an assistant added, edited or archived since the last look is the general manager\'s note, and his rule\'s alert on the next tick; the first look says nothing', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z'; const upd = (id: string, state: string) => rule(id, { name: state, element: 'ai', type: 'update', state, at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: LAST });
+  const seed: any = SEED();
+  seed.notif_sections = [{ id: SEC_MAIN, parent_id: null, name: 'مساعدين الذكاء الاصطناعي', sort: 0 }, { id: SEC_SUB, parent_id: SEC_MAIN, name: 'المدير العام', sort: 0 }];
+  seed.notif_rules = [upd('r-rule-add', 'rule_add'), upd('r-agent-edit', 'agent_edit'), upd('r-skill-del', 'skill_delete'), upd('r-agent-del', 'agent_delete')]; seed.alerts = []; seed.alert_reads = [];
+  seed.ai_agents = AI_AGENTS(); seed.ai_agent_notes = []; seed.sync_state = [];
+  seed.ai_agent_kb = [{ id: 1, kind: 'rules', section: 'البراند', title: 'اللهجة مصري', body: 'نص القاعدة', agents: [], def_key: null, sort: 1 }, { id: 2, kind: 'skills', section: 'المحتوى', title: 'كتابة كابشن', body: 'خطوات', agents: ['designer'], def_key: null, sort: 1 }];
+  seed.settings.push({ section: 'ai', data: {} });
+  const s = setup({ seed }); let nid = 100; const rpc = s.deps.db.rpc.bind(s.deps.db);
+  (s.deps.db as any).rpc = (name: string, a: any) => {
+    if (name === 'ai_agent_note_add') { const row = { id: ++nid, agent: a.p_agent, kind: a.p_kind, title: a.p_title, body: a.p_body, ref: a.p_ref, link: a.p_link, created_at: clock };
+      return s.db.from('ai_agent_notes').insert(row).then(() => ({ data: row.id, error: null })); }
+    if (name === 'ai_agent_note_clear' || name === 'ai_agent_bankless') return Promise.resolve({ data: 0, error: null });
+    return rpc(name, a);
+  };
+  let clock = NOW; const at = (t: string) => { clock = t; return cron({ ...s.deps, now: () => t }); };
+  const upds = () => s.db.rows('ai_agent_notes').filter((n: any) => String(n.ref).startsWith('upd:'));
+  // the first look: the snapshot is kept, nothing is said
+  const r1 = await at(NOW); assertEquals(r1.res.status, 200, JSON.stringify(r1.body)); assertEquals(r1.body.ai, { changes: 0, notes: 0 });
+  const snap = s.db.rows('sync_state').find((x: any) => x.key === 'ai_snapshot'); assert(snap && snap.value.v === 1 && snap.value.agents.manager, 'the snapshot'); assertEquals(upds().length, 0);
+  assertFalse(JSON.stringify(snap.value).includes('نص القاعدة'), 'never a rule\'s text'); assertFalse(JSON.stringify(snap.value).includes('نظّم الشغل'), 'never an assistant\'s instructions');
+  // the admin adds a written rule, puts another skill in the place of his own one (the list is saved whole: the old title is gone, a
+  // new one came), edits one assistant and archives another
+  await s.db.from('ai_agent_kb').insert({ id: 3, kind: 'rules', section: 'البراند', title: 'مفيش إيموجي', body: 'x', agents: ['designer'], def_key: null, sort: 2 });
+  await s.db.from('ai_agent_kb').update({ title: 'تحليل حملة', body: 'خطوات تانية' }).eq('id', 2);
+  await s.db.from('ai_agents').update({ instructions: 'تعليمات جديدة' }).eq('id', 'manager'); await s.db.from('ai_agents').update({ archived_at: '2026-11-08T08:05:00Z' }).eq('id', 'buyer');
+  const r2 = await at('2026-11-08T08:15:00.000Z'); assertEquals(r2.body.ai, { changes: 5, notes: 5 });
+  const N = upds(); assertEquals(N.map((n: any) => String(n.ref).split(':').slice(0, 3).join(':')).sort(), ['upd:agent:delete', 'upd:agent:edit', 'upd:rule:add', 'upd:skill:add', 'upd:skill:delete']);
+  assert(N.every((n: any) => n.agent === 'manager' && n.kind === 'update' && n.link === null));
+  assertEquals(N.find((n: any) => /^upd:rule:add:/.test(n.ref)).title, 'قاعدة جديدة: مفيش إيموجي'); assert(/للمساعد: الديزاينر الذكي/.test(N.find((n: any) => /^upd:rule:add:/.test(n.ref)).body));
+  assertEquals(N.find((n: any) => /^upd:agent:edit:/.test(n.ref)).title, 'مساعد اتعدّل: المدير العام'); assert(/التعليمات/.test(N.find((n: any) => /^upd:agent:edit:/.test(n.ref)).body)); assertFalse(/تعليمات جديدة/.test(JSON.stringify(N)), 'what changed by its word, never its text');
+  assertEquals(N.find((n: any) => /^upd:agent:delete:/.test(n.ref)).title, 'مساعد اتأرشف: الميديا باير الذكي'); assertEquals(N.find((n: any) => /^upd:skill:delete:/.test(n.ref)).title, 'سكيل اتمسح: كتابة كابشن');
+  assertEquals(s.db.rows('alerts').length, 0, 'the notes written this tick are the next tick\'s alerts');
+  // the next tick: each rule of «تحديث» tells its own note — the general manager's alert
+  const r3 = await at('2026-11-08T08:30:00.000Z'); assertEquals(r3.body.ai, { changes: 0, notes: 0 }, 'nothing changed since');
+  const A = s.db.rows('alerts'); const by = (id: string) => A.filter((a: any) => a.rule_id === id);
+  assertEquals([by('r-rule-add').length, by('r-agent-edit').length, by('r-skill-del').length, by('r-agent-del').length], [1, 1, 1, 1]);
+  assert(A.every((a: any) => a.kind === 'rule:ai.update' && a.user_id === ADMIN && a.meta.g === 'agent' && a.meta.gid === 'manager' && a.meta.gname === 'المدير العام' && a.entity === 'ai-manager' && /^note:\d+$/.test(a.entity_id)));
+  assertEquals(by('r-rule-add')[0].body, 'قاعدة جديدة: مفيش إيموجي'); assertEquals(by('r-rule-add')[0].meta.lv, 'info');
+  assertEquals(A.length, 4, 'a change no rule asks for («إضافة سكيل» here) is the manager\'s note only');
+  await at('2026-11-08T08:45:00.000Z'); assertEquals(s.db.rows('alerts').length, 4, 'each change is told once'); assertEquals(upds().length, 5);
 });
 
 Deno.test('0178 «حالة المتابعة» (Safwat 29 Nov): a label put on a maker since the last run → the maker\'s card «بواسطة ‹العضو›»; «any» takes every label, a key its own; a cleared label and an older one are no alert; the note never in the alert', async () => {

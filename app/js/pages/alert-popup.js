@@ -189,7 +189,10 @@
         const q = inp.value.trim(); const Mk = window.IBMarketing; if (!q) return;
         if (!Mk || !Mk.agentAsk) { push('page', pageView('ai-' + agent, 'شات المساعد هيتفتح في صفحته.')); return; }
         box.append(h('span', { class: 'ap-bub me' }, q)); inp.value = ''; ask.disabled = true;
-        if (!chatId && window.IBAlerts && window.IBAlerts.noteChat) chatId = await window.IBAlerts.noteChat(noteId);
+        // an alert that is no note of the assistant's (a fault, the storage, the trends …) starts a new chat with what the member wrote
+        // — the alert's own line is the system's data: it stays on the screen and is never added to his message (an outside brain
+        // gets the member's words and the data kinds he shares — system-brain's rule)
+        if (!chatId && noteId != null && window.IBAlerts && window.IBAlerts.noteChat) chatId = await window.IBAlerts.noteChat(noteId);
         const r = await Mk.agentAsk(agent, chatId, q); ask.disabled = false;
         if (r && r.ok && r.chat) chatId = r.chat.id;
         const last = r && r.ok && Array.isArray(r.turns) ? r.turns.filter((t) => t.role !== 'user').pop() : null;
@@ -206,7 +209,10 @@
       const body = []; const acts = [];
       const card = x.card && window.IBNtfCard ? window.IBNtfCard.el(Object.assign({}, x.card, { onNum: (id) => push('order', orderView(id)) })) : null;
       const txt = String(a.body || a.sub || '').trim(); const cardOk = card && card.textContent.trim();
-      if (cardOk || txt) body.push(sec('التنبيه', cardOk ? card : h('p', { class: 'ap-p' }, txt)));
+      // the assistant the alert comes from (Safwat 1 Dec — «معلومات» by each assistant's role, «تحديث» through the general manager — 2026-12-02-ai-alerts.md)
+      const Mk0 = window.IBMarketing; const owner = a.meta && a.meta.g === 'agent' && /^[a-z0-9_]{1,40}$/.test(String(a.meta.gid || '')) ? String(a.meta.gid) : null;
+      const ownerRow = owner && Mk0 && Mk0.agentOf ? Mk0.agentOf(owner) : null; const ownerName = owner ? String((ownerRow && ownerRow.name) || a.meta.gname || '').replace(/[<>]/g, '').slice(0, 60) : '';
+      if (cardOk || txt) body.push(sec('التنبيه' + (ownerName ? ' — من «' + ownerName + '»' : ''), cardOk ? card : h('p', { class: 'ap-p' }, txt)));
       const oid = orderOf(a.entity); const cv = convOf(a.entity); const nt = noteOf(a); const tb = trendOf(a);
       if (a.vendorLate) {
         const rows = x.lateRows ? x.lateRows(a.vendorLate, a.kind || 'all') : [];
@@ -253,6 +259,11 @@
       } else if (a.entity && /^[a-z][a-z0-9/_-]{1,60}$/i.test(a.entity)) {
         acts.push(U().Button({ type: 'primary', label: 'افتح ' + ((x.labelOf && x.labelOf(a.entity)) || 'الصفحة'), attrs: { 'data-ap-act': 'page' }, onClick: () => push('page', pageView(a.entity)) }));
       }
+      // an assistant's alert that is no note of his (a fault, the storage, a campaign's suggestion, the competitors' ads): his chat from
+      // here too — for a member who has that assistant
+      const reg = Mk0 && Mk0.agentsNow ? Mk0.agentsNow() : null; const hasOwner = !!owner && (!reg || reg.some((g) => g.id === owner && !g.archived));
+      if (hasOwner && !acts.some((b) => b && b.getAttribute && b.getAttribute('data-ap-act') === 'chat'))
+        acts.push(U().Button({ type: acts.length ? 'default' : 'primary', icon: 'sparkle', label: 'كمّل مع المساعد', attrs: { 'data-ap-act': 'chat', 'data-ap-agent': owner }, onClick: () => push('chat', chatView(null, owner)) }));
       return [...body, acts.length ? acts : null];
     };
     function draw() {

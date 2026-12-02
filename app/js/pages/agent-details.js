@@ -115,7 +115,9 @@
     s.alertsOf = (el, ty, st) => { try {
       const AL = w.IBAlerts; const L = AL && AL.list ? AL.list() : []; const T = w.IBSettings && w.IBSettings.notifTreeNow ? w.IBSettings.notifTreeNow() : null;
       const stateOf = new Map(); if (T) for (const m of T.mains) for (const x of m.subs) for (const r of x.rules) stateOf.set(r.id, r.state);
-      return L.filter((a) => String(a.kind || '') === 'rule:' + el + '.' + ty && (!stateOf.has(a.ruleId) || stateOf.get(a.ruleId) === st)).map((a) => ({ title: a.title, body: a.body, at: a.at }));
+      // an alert written before a drawing moved its rule's ids reads as today's (the catalogue's moved — 0179 / 0197)
+      const NC0 = w.IBNotifCatalog; const now = (a) => { const m = /^rule:([a-z_]+)\.([a-z_]+)$/.exec(String(a.kind || '')); if (!m) return ''; const x = NC0 && NC0.moved ? NC0.moved(m[1], m[2], stateOf.get(a.ruleId)) : [m[1], m[2]]; return x[0] + '.' + x[1]; };
+      return L.filter((a) => now(a) === el + '.' + ty && (!stateOf.has(a.ruleId) || stateOf.get(a.ruleId) === st)).map((a) => ({ title: a.title, body: a.body, at: a.at }));
     } catch (e) { return []; } };
     // a team request's kind (the catalog's reqKindOf): the HR request or the overtime whose ticket it is, else its title
     const behind = new Map(); (s.hrRequests || []).forEach((r) => { if (r && r.ticket) behind.set(r.ticket, { type: r.type }); }); (s.overtime || []).forEach((o) => { if (o && o.ticket) behind.set(o.ticket, { ot: true }); });
@@ -163,6 +165,8 @@
       cl.from('mkt_trends').select('id, title, platform, found_at').order('found_at', { ascending: false }).limit(500),
       cl.from('mkt_campaigns').select('id, name, created_at, archived_at').order('created_at', { ascending: false }).limit(500)]);
       s.suggestions = sg.error ? [] : sg.data || []; s.posts = ps.error ? [] : ps.data || []; s.trends = tr.error ? [] : tr.data || []; s.campaigns = cp.error ? [] : cp.data || []; },
+    // the competitors' ads the system stored (0191 — before it the table is not there: nothing) — names, titles and days only
+    rival: async (cl, s) => { const r = await cl.from('mkt_rival_ads').select('id, page_name, title, started_on, found_at').order('found_at', { ascending: false }).limit(500); s.rivalAds = r.error ? [] : r.data || []; },
     // the admin's links (settings-admin status): a key whose last test failed — names and the error's code only
     links: async (cl, s) => { const S = (root || {}).IBSettings; if (!S || !S.links) return; const r = await S.links(); if (!r || !r.ok) return;
       s.links = Object.entries(r.links || {}).map(([k, v]) => ({ name: LINK_NAME[k] || k, down: !!(v && v.test && v.test.ok === false), why: v && v.test && v.test.error ? String(v.test.error).slice(0, 40) : '', at: v && v.test ? v.test.at || '' : '' })); },

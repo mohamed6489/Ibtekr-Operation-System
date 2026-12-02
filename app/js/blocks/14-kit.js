@@ -84,7 +84,7 @@
   function RowMenu(items, label = 'إجراءات') {
     const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
     const btn = IconButton({ icon: 'more', label, attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'false' } });
-    const pop = U.popover(wrap, btn, (close) => U.DropdownMenu({ role: 'menu', end: true, options: items.filter(Boolean).map((it, i) => ({ value: i, label: it.label, icon: it.icon, danger: it.danger })), onSelect: (i) => { close(); items.filter(Boolean)[i].run(); } }));
+    const pop = U.popover(wrap, btn, (close) => U.DropdownMenu({ role: 'menu', end: true, options: items.filter(Boolean).map((it, i) => ({ value: i, label: it.label, icon: it.icon, danger: it.danger, locked: it.locked, hint: it.hint })), /* Dec 1 phase 6: a locked item (its reason in `hint`) never runs */ onSelect: (i) => { const it = items.filter(Boolean)[i]; if (!it || it.locked) return; close(); it.run(); } }));
     btn.addEventListener('click', pop.toggle); wrap.append(btn); return wrap;
   }
   const Kv = (rows) => h('dl', { class: 'kv' }, rows.filter(Boolean).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v == null || v === '' ? '—' : v)]));

@@ -2332,7 +2332,9 @@
     const card = TableCard({ title: soTitle(g) + ' (' + (list ? L.length : '…') + ')', count: '', cols: false, pre: pick, th: { noun: ['أوردر', 'الأوردرات'], count: [L.length, L.length], when, total: 'المبيعات ' + D.formatMoney(T.sales) + ' ج.م' }, body });
     card.setAttribute('data-so-group', g);
     const stTh = card.querySelectorAll('thead th')[5]; if (stTh) stTh.setAttribute('data-af-all', every.join('|')); // the status filter lists every status of the system (the kit's autoFilter)
-    return h('div', { 'data-sales-orders': '' }, window.IBKit.withColumns(card, 'tbl:sales-orders', 'أوردرات الفترة'),
+    // a block of «تخصيص التقارير» like the tab's other tables (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-panel-order.md): one
+    // name whatever the choice inside it, so it is ordered and hidden with the cards and the reports put on the tab
+    return h('div', { 'data-sales-orders': '', 'data-pn-id': 'أوردرات الفترة', 'data-pn-label': 'أوردرات الفترة', 'data-pn-kind': 'جدول' }, window.IBKit.withColumns(card, 'tbl:sales-orders', 'أوردرات الفترة'),
       extra > 0.5 ? h('p', { class: 'source', 'data-so-extra': '' }, num('كارت «ملغي» فيه كمان ' + D.formatMoney(extra) + ' ج.م منتجات اتلغت من أوردرات لسه شغّالة — مش في الجدول ده (الجدول بالأوردرات الملغية نفسها).')) : null);
   }
   // Safwat 1 Dec [#9, #10] (docs/superpowers/plans/2026-12-01-dec1-requests.md 2.1 / 2.2 — 0193): the groups each on its own — مكتملة ·

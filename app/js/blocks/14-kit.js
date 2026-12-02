@@ -702,13 +702,19 @@
     const btn = document.querySelector('[data-pn-custom="' + key + '"]'); if (btn) btn.hidden = items.length < 2;
     if (!items.length) return;
     const idx = (id) => { const i = p.order.indexOf(id); return i < 0 ? 1000 + items.findIndex((x) => x.id === id) : i; };
-    // with no saved order no block moves (some blocks are not read here, like the notes and the toolbars)
+    // with no saved order no block moves. With one, the listed blocks trade places among themselves only: what is not read here (a
+    // note, a toolbar, a block the page keeps where it is) stays where the page drew it. Safwat 2 Dec («التقارير المختصرة مش ظاهرة في
+    // المبيعات» — docs/superpowers/plans/2026-12-02-panel-order.md): the listed blocks used to be put at the end, so an unlisted block
+    // under them (the sales' «أوردرات الفترة» table) came out above the cards after any «حفظ». The source notes still end the page.
     if (p.order.length) {
       const blocks = [...new Set(items.map((x) => x.blk))];
       blocks.forEach((b) => { items.filter((x) => x.blk === b && x.el !== b).sort((a, c) => idx(a.id) - idx(c.id)).forEach((x) => b.append(x.el)); });
       const minIdx = (b) => Math.min(...items.filter((x) => x.blk === b).map((x) => idx(x.id)));
       const tail = [...root.children].filter((c) => c.classList.contains('source') || c.classList.contains('src-note'));
-      blocks.sort((a, b) => minIdx(a) - minIdx(b)).forEach((b) => root.append(b)); tail.forEach((t) => root.append(t));
+      const swap = (a, b) => { const ph = document.createComment(''); root.replaceChild(ph, a); root.replaceChild(a, b); root.replaceChild(b, ph); };
+      const placeOf = (n) => [...root.children].filter((c) => blocks.includes(c))[n]; // the n-th place a listed block holds, top to bottom
+      blocks.slice().sort((a, b) => minIdx(a) - minIdx(b)).forEach((b, n) => { const here = placeOf(n); if (here && here !== b) swap(b, here); });
+      tail.forEach((t) => root.append(t));
     }
     // only what this hid comes back: a block the page itself rendered `hidden` stays hidden (data-pn-hidden marks ours)
     const hide = (el, on) => { if (on) { el.hidden = true; el.dataset.pnHidden = '1'; } else if (el.dataset.pnHidden) { el.hidden = false; delete el.dataset.pnHidden; } };

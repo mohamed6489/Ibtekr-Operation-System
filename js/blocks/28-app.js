@@ -2116,7 +2116,7 @@
   // phase 4.1: the latest withdraw of each subscription (a renewal is a new expense with a later end) — acc_expenses only
   const subsAll = () => { const last = new Map(); store.expenses.filter((e) => e.category === SUBS_CAT && e.direction !== 'deposit' && e.subEnds && e.subName).forEach((e) => {
     const k = e.subName.toLowerCase(); const o = last.get(k); if (!o || e.subEnds > o.subEnds) last.set(k, e); }); return [...last.values()]; };
-  // ---- 0202 (Safwat 2 Dec — «اختيار متعدد و bulk edit … أوقف الاشتراك أو أحذفه من الـ 3 نقط … هولد لمدة شهرين أو شهر أو سنة … أتحكم
+  // ---- 0203 (Safwat 2 Dec — «اختيار متعدد و bulk edit … أوقف الاشتراك أو أحذفه من الـ 3 نقط … هولد لمدة شهرين أو شهر أو سنة … أتحكم
   // بشكل كامل»): each subscription's own state (IBAccounts.subs — acc_subscriptions): «متوقف» (no renewal, no alert, out of the yearly
   // cost), «معلّق» until a day (no alert while held), deleted (off this tab; its payments stay in the expenses unless voided too), and its
   // renewal cycle. The rules are IBSubs (app/js/pages/subs-state.js); the writes acc_subs_set (accounts.add F).
@@ -2305,7 +2305,7 @@
         body: inPer.length ? U.Table({ cls: 'subs-pay-tbl', headers: payH, rows: payRows, totalRow: ['الإجمالي', '', '', num(D.formatMoney(perSum)), '', inPer.length + ' دفعة'] }) : U.EmptyState('مفيش دفعات في الفترة دي', 'غيّر الفترة من فوق.') }),
       sourceNote('المصدر: سجل الاشتراكات (المصروفات المتسجلة في السيستم) · «جدّد» بتسجّل دفعة جديدة في المصروفات وبتحدّث ميعاد التجديد · المتوقف والمعلّق مالهمش تنبيه · التنبيه بيوصل على الجرس.')].filter(Boolean);
   }
-  // تنبيه مرة واحدة لكل اشتراك مستحق (الجرس) — owner 27 Oct; a stopped or held one has none (0202)
+  // تنبيه مرة واحدة لكل اشتراك مستحق (الجرس) — owner 27 Oct; a stopped or held one has none (0203)
   const subsNotified = {};
   function subsNotify() {
     const K = window.IBKit; if (!K || !K.notify) return;

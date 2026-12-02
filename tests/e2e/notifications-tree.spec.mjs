@@ -59,7 +59,7 @@ test('the bell = the settings\' tree: its groups and filters, nothing more (a ru
   await expect(bell.locator('.ntf-item').first()).toContainText('IB-180656'); await expect(bell.locator('.ntf-item').nth(1)).toContainText('IB-180651');
   // the read filter beside the sort: الكل → غير مقروء → مقروء → الكل
   // a dropdown since 25 Nov («خلي الكل يبقا فيها دروب داون»): the button opens the three, the picked one ticked
-  await bell.locator('#ntf-read').click(); await expect(bell.locator('#ntf-readmenu .opt')).toHaveText(['الكل', 'غير مقروء', 'مقروء']);
+  await bell.locator('#ntf-read').click(); await expect(bell.locator('#ntf-readmenu [role=menuitemradio]')).toHaveText(['الكل', 'غير مقروء', 'مقروء']);
   await expect(bell.locator('#ntf-readmenu [aria-checked=true]')).toHaveText('الكل');
   await bell.locator('[data-read-opt=unread]').click(); await expect(bell.locator('#ntf-read')).toHaveAttribute('data-read', 'unread'); await expect(bell.locator('#ntf-readmenu')).toBeHidden();
   await expect(bell.locator('.ntf-item')).toHaveCount(1); await expect(bell.locator('.ntf-item')).toContainText('IB-180656');
@@ -72,6 +72,37 @@ test('the bell = the settings\' tree: its groups and filters, nothing more (a ru
   await expect(bell.locator('.tab')).toHaveText([/الكل \(0\)/, /الحضور والانصراف \(0\)/]); // 0163 (the bell by role): every tab there, even at zero
   await expect(bell.locator('.ntf-item')).toHaveCount(0);
   await expect(bell).not.toContainText('وقت إضافي محتاج قرارك');
+});
+
+
+// Safwat 2 Dec — «ضيفلي تعديل الكل كمقروء» (bell-redesign decision 21): under the three choices of the read list, one action marks every
+// unread alert of the member's bell — all his sections — in one write; the section's own «تعليم القسم كمقروء» stays in the foot
+test('«تعليم الكل كمقروء» in the read list: every section\'s unread alerts are marked in one write — the badge goes, the rows sit as read; nothing unread = the action is off', async ({ page }) => {
+  // a second section with its own unread alert, and a hidden one that is in no list
+  mock.alerts.push({ id: 505, at: iso(12), kind: 'rule:team.status', title: 'لم يسجل انصراف — منة', body: 'آخر حضور 9:02 ص', role_id: null, user_id: ADMIN_ID, entity: 'hr', entity_id: 't:1', read_at: null, rule_id: 'r2', section_id: S2, hide_at: null });
+  await signIn(page, 'dashboard');
+  await expect(page.locator('.notif-badge')).toHaveText('2'); // 501 and 505 (502 is read, 503 has no rule, 504 is hidden)
+  await page.locator('.notif-btn').click();
+  const bell = page.locator('.menu.notif');
+  await bell.locator('#ntf-read').click();
+  const all = bell.locator('#ntf-readmenu [data-read-all]');
+  await expect(all).toHaveText(/تعليم الكل كمقروء\s*2/); await expect(all).toBeEnabled(); await expect(all).toHaveAttribute('role', 'menuitem');
+  await expect(bell.locator('#ntf-readmenu [role=separator]')).toHaveCount(1);
+  // the keyboard reaches it after the three
+  await page.keyboard.press('ArrowUp'); await expect(all).toBeFocused();
+  const before = mock.alertReads.length;
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.toast', { hasText: 'اتعلّم 2 تنبيه كمقروء' })).toBeVisible();
+  await expect(page.locator('.notif-badge')).toBeHidden();
+  await expect.poll(() => mock.alertReads.filter((r) => r.user_id === ADMIN_ID).map((r) => r.alert_id).sort()).toEqual(expect.arrayContaining([501, 502, 505]));
+  expect(mock.alertReads.length - before).toBeGreaterThanOrEqual(2);
+  // the bell stays open on the same section: its rows are read now (no green dot), nothing is «محتاج تتصرف»
+  await expect(bell.locator('.ntf-item')).toHaveCount(2); await expect(bell.locator('.ntf-item .ntf-dot')).toHaveCount(0);
+  await expect(bell.locator('.ntf-head .cnt')).toHaveText('كله مقروء');
+  await expect(bell.locator('.ntf-nav-item .cnt')).toHaveText(['0', '0']);
+  // nothing left unread: the action is off and says so
+  await bell.locator('#ntf-read').click();
+  await expect(all).toBeDisabled(); await expect(all).toHaveAttribute('title', 'مفيش تنبيهات غير مقروءة'); await expect(all).toHaveText('تعليم الكل كمقروء');
 });
 
 test('«الإعدادات › التنبيهات»: a main section, a sub-section and an alert by Safwat\'s form → the bell shows the new group and filter at once', async ({ page }) => {

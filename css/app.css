@@ -1897,6 +1897,29 @@ tr.tq-hide{display:none}
 .hr-in-list .hr-in:last-child{border-bottom:0}
 /* the HR rebuild (12 Nov): the totals under «تحويل المرتبات», the evaluator's view of the month's tasks */
 .hr-transfer-sum{margin-top:12px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md,8px);background:var(--color-bg-subtle,transparent)}
+/* Dec 1 phase 6 (Safwat [comment 1] — the salaries table): the «البونص» cell — its number over what it is; a cell set by hand carries a
+   gold dot; «تعديل الأرقام» — the line under a field set by hand, and the question «للشهر ده بس ولا عام للموظف؟» as two boxes */
+.hr-bonus{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1.35;vertical-align:middle}
+.hr-bonus::after{content:attr(data-note);font-size:11px;font-weight:400;color:var(--color-text-secondary);white-space:nowrap}
+.hr-bonus.in::after{color:var(--color-success-text)}
+.hr-hand{display:inline-flex;align-items:center;gap:5px}
+.hr-hand>i{width:6px;height:6px;border-radius:50%;background:var(--color-text-gold);flex:none}
+.hr-edit-hand{color:var(--color-text-gold)}
+.hr-edit-hand .linkish{background:none;border:0;padding:0;font:inherit;color:var(--color-brand-default);text-decoration:underline;cursor:pointer;min-height:24px}
+.hr-scope-list{list-style:none;margin:0 0 12px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md,8px);background:var(--color-bg-tint,transparent);display:grid;gap:6px}
+.hr-scope-list li{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.hr-scope-opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hr-scope-opt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:start;padding:14px;min-height:44px;border:1px solid var(--color-border-default);border-radius:var(--radius-md,8px);background:var(--color-bg-container);cursor:pointer;font:inherit}
+.hr-scope-opt:hover,.hr-scope-opt:focus-visible{border-color:var(--color-brand-default);background:var(--color-bg-hover)}
+.hr-scope-opt b{color:var(--color-brand-default);font-size:15px}
+.hr-scope-opt small{color:var(--color-text-secondary);font-size:13px;line-height:1.6}
+@media (max-width:560px){.hr-scope-opts{grid-template-columns:1fr}}
+/* … and the kit's locked menu item (blocks 10 / 14): its reason beside the label, nothing on a press */
+.menu .opt.locked{height:auto;min-height:40px;padding-block:6px;color:var(--color-text-secondary);cursor:not-allowed}
+.menu .opt.locked:hover,.menu .opt.locked:focus-visible{background:transparent}
+.menu .opt .opt-main{display:inline-flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;min-width:0;line-height:1.5}
+.menu .opt .opt-hint{font-size:12px;color:var(--color-text-secondary);white-space:nowrap}
+.menu .opt.locked .opt-hint{color:var(--color-error-text)}
 /* comments 15 Nov decision 79: the evaluation popup — the member in a head box, the three parts as three boxes, the month's tasks, the score strip */
 .modal.ev-modal{width:min(760px, calc(100vw - 32px))}
 .ev-who{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container);flex-wrap:wrap}

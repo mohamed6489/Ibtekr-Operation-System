@@ -176,7 +176,7 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
     got(deps.db.from('cs_conversations').select('id, seg, status, waiting_since').eq('status', 'مستنية ردنا').limit(LIMIT)),
     got(deps.db.from('dokan_withdrawals').select('id, status').eq('status', 'pending').limit(LIMIT)),
     got(deps.db.from('acc_expenses').select('id, sub_name, sub_ends, voided_at').eq('category', 'الاشتراكات').is('voided_at', null).gte('sub_ends', ctx.cairo.day).limit(LIMIT))
-      .then(async (l) => { if (!l) return l; const q = await subsQuiet(deps.db, ctx.cairo.day); return l.filter((x) => !q.has(subKey(x.sub_name))); }), // 0202: stopped / held / deleted ones count in no rule
+      .then(async (l) => { if (!l) return l; const q = await subsQuiet(deps.db, ctx.cairo.day); return l.filter((x) => !q.has(subKey(x.sub_name))); }), // 0203: stopped / held / deleted ones count in no rule
     got(deps.db.from('hr_requests').select('id, status').in('status', ['جديد', 'قيد المراجعة']).limit(LIMIT)),
     got(deps.db.from('hr_overtime').select('id, status').eq('status', 'مستني').limit(LIMIT)),
     got(deps.db.from('mkt_suggestions').select('id, status').eq('status', 'pending').limit(LIMIT)),
@@ -225,14 +225,19 @@ async function agentRuleNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
 // says nothing, and a table that did not answer is not compared at all.
 async function aiChangeNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
   const got = async (q: PromiseLike<{ data: unknown; error: unknown }>): Promise<Json[] | null> => { try { const r = await q; return r.error || !Array.isArray(r.data) ? null : r.data as Json[]; } catch { return null; } };
-  const [agents, kb, st] = await Promise.all([
+  // the posts of the last 30 days (created, published or changed — Safwat 2 Dec: «نشر / تعديل / حذف بوست» through the general manager);
+  // a read that failed = the posts are left out of this look (their notes wait for the next one)
+  const month = new Date(ctx.nowMs - 30 * 864e5).toISOString();
+  const [agents, kb, st, posts] = await Promise.all([
     got(deps.db.from('ai_agents').select('id, name, icon, perm, sees, role, about, intro, instructions, suggestions, access, archived_at').limit(200)),
     got(deps.db.from('ai_agent_kb').select('id, kind, section, title, body, agents, def_key, sort').order('kind', { ascending: true }).order('sort', { ascending: true }).order('id', { ascending: true }).limit(1000)),
     got(deps.db.from('settings').select('section, data').in('section', ['ai', 'store'])),
+    got(deps.db.from('mkt_posts').select('id, name, caption, tags, images, kind, platform, day, time, status, src, published_at, deleted_at')
+      .or('created_at.gte.' + month + ',updated_at.gte.' + month + ',published_at.gte.' + month + ',deleted_at.gte.' + month).order('id', { ascending: true }).limit(800)),
   ]);
   if (!agents || !agents.length || !kb || !st) return null; // before 0120 / 0185, or a read that failed
   const sec: Record<string, Json> = {}; for (const r of st) sec[String(r.section)] = isObj(r.data) ? r.data : {};
-  const cur = aiSnapshotOf({ agents, kb, ai: sec.ai ?? {}, single: singleOf(sec.store) as boolean }) as Json | null; if (!cur) return null;
+  const cur = aiSnapshotOf({ agents, kb, ai: sec.ai ?? {}, single: singleOf(sec.store) as boolean, posts, now: ctx.now }) as Json | null; if (!cur) return null;
   const kept = await deps.db.from('sync_state').select('value').eq('key', SNAP_KEY).maybeSingle();
   if (kept?.error) return null; // the last look is not known: nothing is compared, nothing is replaced
   const events = aiDiff(isObj(kept?.data?.value) ? kept.data.value : null, cur) as Json[];
@@ -241,6 +246,9 @@ async function aiChangeNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
     const { error } = await deps.db.rpc('ai_agent_note_add', { p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link });
     if (!error) n++;
   }
+  // the posts not read this time: the last look's posts stay as they were, so their changes are told on the next look that reads them
+  const prevSnap = isObj(kept?.data?.value) ? kept.data.value : null;
+  if (!posts && prevSnap && isObj(prevSnap.posts)) { cur.posts = prevSnap.posts; cur.t = prevSnap.t ?? null; }
   await deps.db.from('sync_state').upsert({ key: SNAP_KEY, value: cur, updated_at: ctx.now }, { onConflict: 'key' });
   return { changes: events.length, notes: n };
 }

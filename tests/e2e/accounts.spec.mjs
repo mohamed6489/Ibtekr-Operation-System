@@ -131,7 +131,7 @@ test('a subscription paid several years ahead: its yearly cost is the payment ov
   const row = (name) => main(page).locator('.subs-tbl tbody tr', { hasText: name }).locator('td');
   const cells = async (name) => (await row(name).allTextContents()).map((t) => t.replace(/[٬,]/g, '').trim());
   const club = await cells('ibtekr.club'); const com = await cells('ibtekr.com'); const host = await cells('Hostinger'); const gpt = await cells('chat GPT');
-  // 0202: the selection box first — the last payment the 6th cell, a year's cost the 8th
+  // 0203: the selection box first — the last payment the 6th cell, a year's cost the 8th
   expect([club[5], club[7]]).toEqual(['10788.80', '1078.88']); // the last payment — the ten years; a year — its tenth
   expect([com[5], com[7]]).toEqual(['9170.45', '1834.09']);
   expect([host[5], host[7]]).toEqual(['33175.50', '33175.50']);
@@ -140,10 +140,10 @@ test('a subscription paid several years ahead: its yearly cost is the payment ov
   await expect(main(page).locator('.kpi', { hasText: 'التكلفة السنوية المتوقعة' })).toContainText(/48[٬,]?088\.47/); // 1,078.88 + 1,834.09 + 33,175.50 + 12,000
 });
 
-// Safwat 2 Dec (0202 — «اختيار متعدد و bulk edit … أوقف الاشتراك أو أحذفه من الـ 3 نقط … هولد لمدة شهرين أو شهر أو سنة … إضافة وتعديل
+// Safwat 2 Dec (0203 — «اختيار متعدد و bulk edit … أوقف الاشتراك أو أحذفه من الـ 3 نقط … هولد لمدة شهرين أو شهر أو سنة … إضافة وتعديل
 // وحذف»): each row's ⋮ and the selection bar — hold for a time, stop, back to active, the renewal cycle, edit (a rename moves its payments
 // and its state), delete (its payments kept or voided too) and «المحذوفة» to bring one back
-test('subscriptions (0202): hold two months from ⋮, stop and resume several by the selection, edit with a rename, delete and bring back', async ({ page }) => {
+test('subscriptions (0203): hold two months from ⋮, stop and resume several by the selection, edit with a rename, delete and bring back', async ({ page }) => {
   const day = (n) => new Date(Date.now() + 2 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
   const sub = (id, name, amount, ends) => ({ id, on_date: day(-30), direction: 'withdraw', category: 'الاشتراكات', beneficiary: name, beneficiary_other: false, amount, note: null, sub_name: name, sub_is_other: false,
     sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: 'سنوي', details: null, staff_kind: null, reason: null, account: null, created_by: null, created_at: day(-30) + 'T10:00:00Z', voided_at: null });

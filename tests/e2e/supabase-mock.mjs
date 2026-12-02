@@ -395,7 +395,7 @@ export async function installSupabaseMock(page, opts = {}) {
   // ({ vendor_id, by, result, reason?, id?, amount? }); withdraw_approve settles the maker's open moves like acc_settle_withdrawal.
   mock.acc = { acc_expenses: [], acc_vendor_moves: [], acc_account_moves: [], acc_list_items: [], dokan_balances: (opts.dokanBalances || []).map((x) => ({ ...x })), dokan_withdrawals: (opts.dokanWithdrawals || []).map((x) => ({ ...x })),
     acc_vendor_settlements: (opts.settlements || []).map((x) => ({ ...x })) };
-  mock.accSubs = (opts.accSubs || []).map((x) => ({ ...x })); mock.subsCalls = []; // 0202 (Safwat 2 Dec): a subscription's state — acc_subs_set / acc_subs_rename (accounts.add F)
+  mock.accSubs = (opts.accSubs || []).map((x) => ({ ...x })); mock.subsCalls = []; // 0203 (Safwat 2 Dec): a subscription's state — acc_subs_set / acc_subs_rename (accounts.add F)
   mock.badDebts = (opts.badDebts || []).map((x) => ({ ...x })); // 0154 (the meeting 23 Nov #39): «ديون معدومة» — written by acc_bad_debt_add only
   mock.approvals = []; mock.withdrawCreates = []; mock.rejects = []; // rejects: each woo-sync withdraw_reject ({ id, by, note, result, reason? }) — the owner 18 Nov
   mock.shareMails = []; mock.shareMailDown = false; // share-mail (the owner 16 Nov): each mail { to, subject, kind, size, by }; shareMailDown = Resend not set (503)

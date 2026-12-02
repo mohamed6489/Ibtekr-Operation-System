@@ -137,7 +137,7 @@
       // the meeting of 23 Nov [#29]: the ads' daily spend (0153 acc_ad_spend — the last 400 days); before the migration, or refused, none
       const adFrom = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10); const adTo = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
       let adRead = Promise.resolve([]); try { if (cl.rpc) adRead = Promise.resolve(cl.rpc('acc_ad_spend', { p_from: adFrom, p_to: adTo })).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []); } catch (e) { adRead = Promise.resolve([]); }
-      // 0202 (Safwat 2 Dec): each subscription's own state (stopped / held / deleted / cycle); before the migration none (all active)
+      // 0203 (Safwat 2 Dec): each subscription's own state (stopped / held / deleted / cycle); before the migration none (all active)
       const subRead = Promise.resolve(cl.from('acc_subscriptions').select('name_key, status, hold_until, cycle, deleted_at').range(0, 999)).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : null), () => null);
       const res = await Promise.all(reads); const ads = await adRead; const subRows = await subRead;
       const bad = res.find((r) => r.error); if (bad) throw bad.error;
@@ -317,7 +317,7 @@
   }
   const dropLedger = (from, to) => { ledgers.delete(from + '|' + to); };
 
-  // ---------- 0202 (Safwat 2 Dec): a subscription's own state — stop, hold until a day, delete, the renewal cycle ----------
+  // ---------- 0203 (Safwat 2 Dec): a subscription's own state — stop, hold until a day, delete, the renewal cycle ----------
   // the rows: { key (the name lower, trimmed), status: active | paused | hold, hold_until, cycle, deleted_at } — no row = active.
   // subsSet(names, patch) — patch { status?, hold_until?, cycle?, deleted? } on each name (accounts.add F — acc_subs_set); the page sees
   // it at once and a refusal puts it back. subsRename(from, to) moves a renamed subscription's row. → { ok, n } | { ok: false, reason }

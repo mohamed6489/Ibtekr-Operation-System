@@ -4,6 +4,9 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, existsSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { RECIPES, NAV, TAB } from './recipes.mjs';
+// the shots are taken on the tests' clock (moved by whole weeks into days 10–21 of the month): on a month's first days «هذا الشهر» is a
+// day or two long and holds no row to edit or delete. The copy itself stays on the real day (tools/demo/shim.js) — only this page is moved.
+import { SHIFT_MS } from '../../tests/e2e/clock.mjs';
 const [root, out, ...only] = process.argv.slice(2); mkdirSync(out, { recursive: true });
 const T = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 const srv = createServer((q, r) => { let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/full.html'; const f = join(root, p); if (!existsSync(f)) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': T[extname(f)] || 'application/octet-stream' }); r.end(readFileSync(f)); }).listen(4391);
@@ -12,6 +15,7 @@ const HL = 'outline:3px solid #e0a13a !important;outline-offset:2px !important;b
 async function fresh() {
   const pg = await b.newPage({ viewport: { width: 1280, height: 800 }, locale: 'ar' });
   pg.on('pageerror', (e) => console.log('  pageerror', e.message)); pg.setDefaultTimeout(5000);
+  if (SHIFT_MS) await pg.addInitScript((ms) => { const R = window.Date; window.Date = new Proxy(R, { construct: (t, a, nt) => Reflect.construct(t, a.length ? a : [R.now() + ms], nt), apply: () => new R(R.now() + ms).toString(), get: (t, k, r) => (k === 'now' ? () => R.now() + ms : Reflect.get(t, k, r)) }); }, SHIFT_MS);
   await pg.goto('http://localhost:4391/'); await pg.waitForFunction(() => document.querySelector('#root') && !document.querySelector('#root').hidden && window.IBPages);
   await pg.addStyleTag({ content: '#demo-mark,[data-to-top],.busy,.toast,.toasts{display:none!important} [data-howto-hl]{' + HL + '}' });
   await pg.waitForTimeout(1500); return pg;

@@ -363,7 +363,7 @@ export function settingsRoute(c) {
   // ---------------------------------------------------------------- activity_log with the page's filters (RLS as 0006 / 0046)
   if (act) {
     const canAll = hasPerm(u, 'settings.view') !== 'N';
-    let rows = mock.activityRows.filter((r) => ((canAll && (r.entity !== 'hr' || hasPerm(u, 'hr.view') === 'F')) || (active && r.actor === u.id)));
+    let rows = mock.activityRows.filter((r) => ((canAll && (r.entity !== 'hr' || hasPerm(u, 'hr.view') === 'F') && (r.entity !== 'hr_pay' || hasPerm(u, 'sensitive.salaries') === 'F') /* 0196: the salaries' edits */) || (active && r.actor === u.id)));
     for (const [k, v] of url.searchParams) {
       if (['select', 'order', 'limit', 'offset'].includes(k)) continue;
       if (v.startsWith('eq.')) rows = rows.filter((r) => String(r[k]) === v.slice(3));

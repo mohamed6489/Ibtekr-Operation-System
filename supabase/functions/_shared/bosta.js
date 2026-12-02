@@ -180,6 +180,12 @@ export function updateOf(body) {
   return { notes: body.notes, receiver, dropOffAddress: body.dropOffAddress, goodsInfo: body.goodsInfo, specs: body.specs, cod: body.cod };
 }
 
+// a shipment Bosta has finished (Safwat 2 Dec — «تحصيل بوسطة ماتحدثش» on old orders: Bosta refuses any edit once a shipment is delivered
+// or back): its cash is never edited and its refusal is no alert. Bosta's own state words (orders.bosta_state), any letter case; the
+// same list as bosta_state_done() in 0206.
+export const BOSTA_DONE = Object.freeze(['delivered', 'returned to business', 'lost', 'damaged', 'terminated', 'canceled', 'cancelled', 'archived']);
+export function bostaDone(state) { return BOSTA_DONE.includes(String(state ?? '').trim().toLowerCase()); }
+
 // Bosta's answer to an edit: ok, or why (the courier has the parcel already → refused with Bosta's message)
 export function editedOf(status, data) {
   const msg = isObj(data) && typeof data.message === 'string' ? data.message.replace(/\s+/g, ' ').slice(0, 160) : null;

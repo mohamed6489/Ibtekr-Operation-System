@@ -1098,3 +1098,14 @@ Deno.test('subscriptions due (0203): stopped, held and deleted ones are quiet; a
   const ids = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-subs-due').map((a: any) => a.entity_id).sort();
   assertEquals(ids, ['sub:Canva:2026-11-10', 'sub:Zoom:2026-11-10']);
 });
+
+// Safwat 2 Dec («تحصيل بوسطة ماتحدثش» on old orders Bosta delivered): a COD refusal on a finished shipment is no alert — only an open one
+Deno.test('orders › shipping › cod_error: a refusal on a shipment Bosta finished (Delivered / Returned) raises nothing; an open one does', async () => {
+  const s = withRules([rule('r-cod', { name: 'تحصيل بوسطة مااتحدثش', element: 'orders', type: 'shipping', state: 'cod_error', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'] })], (seed) => {
+    const o = (id: number, state: string) => ({ id, number: String(id), customer_name: 'منى', status: 'مكتمل', placed_at: '2026-11-10T10:00:00Z', updated_at: '2026-11-19T10:00:00Z',
+      bosta_tracking: 'T' + id, bosta_state: state, bosta_cod_error: 'cod can\'t be updated', deleted_at: null });
+    seed.orders = [o(701, 'Delivered'), o(702, 'Returned to business'), o(703, 'Picked up from business')];
+  });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cod').map((a: any) => a.entity_id), ['cod:703']);
+});

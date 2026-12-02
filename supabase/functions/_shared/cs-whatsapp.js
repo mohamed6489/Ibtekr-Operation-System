@@ -39,6 +39,8 @@ export const waPath = {
   debugToken: (inputToken) => WA_GRAPH + '/debug_token?' + new URLSearchParams({ input_token: inputToken }).toString(),
   phones: (wabaId) => WA_GRAPH + '/' + wabaId + '/phone_numbers?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type&limit=20',
   phone: (phoneId) => WA_GRAPH + '/' + phoneId + '?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type,quality_rating',
+  // the WABAs of a business portfolio (the System User link, 2 Dec — read only): its own and its clients'
+  businessWabas: (businessId, kind) => WA_GRAPH + '/' + businessId + '/' + (kind === 'client' ? 'client' : 'owned') + '_whatsapp_business_accounts?fields=id&limit=50',
   subscribe: (wabaId) => WA_GRAPH + '/' + wabaId + '/subscribed_apps',
   sync: (phoneId) => WA_GRAPH + '/' + phoneId + '/smb_app_data',
   send: (phoneId) => WA_GRAPH + '/' + phoneId + '/messages',
@@ -69,6 +71,30 @@ export function wabaIdsOf(json) {
     for (const t of Array.isArray(g.target_ids) ? g.target_ids : []) if (/^\d{5,30}$/.test(str(t))) out.add(str(t));
   }
   return [...out];
+}
+// the business portfolios a token reaches (debug_token's business_management scope) — where a System User token's WABA is looked
+// for when its WhatsApp scopes name none
+export function businessIdsOf(json) {
+  const d = isObj(json) && isObj(json.data) ? json.data : {};
+  const out = new Set();
+  for (const g of Array.isArray(d.granular_scopes) ? d.granular_scopes : []) {
+    if (!isObj(g) || g.scope !== 'business_management') continue;
+    for (const t of Array.isArray(g.target_ids) ? g.target_ids : []) if (/^\d{5,30}$/.test(str(t))) out.add(str(t));
+  }
+  return [...out];
+}
+// debug_token says the token itself is dead (expired, revoked, another app's): false; anything else (no data): null — unknown
+export const tokenValidOf = (json) => { const d = isObj(json) && isObj(json.data) ? json.data : null; return d && typeof d.is_valid === 'boolean' ? d.is_valid : null; };
+// the ids of a Graph list ({ data: [{ id }] }), digits only
+export const idsOf = (json) => (isObj(json) && Array.isArray(json.data) ? json.data : []).map((x) => (isObj(x) ? str(x.id) : '')).filter((x) => /^\d{5,30}$/.test(x));
+// a token linked by hand (the System User one, 2 Dec): the number to link among all the WABAs' numbers — the one asked for, the only
+// one, or the only one on the WhatsApp Business app (coexistence); null = the admin chooses
+export function pickNumber(numbers, phoneId) {
+  const list = Array.isArray(numbers) ? numbers : [];
+  if (phoneId) return list.find((n) => n.phone.id === phoneId) ?? null;
+  if (list.length === 1) return list[0];
+  const biz = list.filter((n) => n.phone.biz_app);
+  return biz.length === 1 ? biz[0] : null;
 }
 // the numbers of a WABA (ids and display only); the coexistence one first
 export function phonesOf(json) {

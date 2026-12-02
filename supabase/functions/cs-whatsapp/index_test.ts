@@ -205,6 +205,61 @@ Deno.test('connect_token (the admin, the App Review test number): the token chec
   assertEquals([db.row('cs_channels', 'wa1').status, db.row('cs_channels', 'wa1').meta.manual], ['connected', true]);
   assertEquals(graph.calls.filter((c: any) => c.path.endsWith('/smb_app_data')).length, 0, 'no sync for a test number');
   assert(!JSON.stringify(ok.body).includes(TOKEN) && !JSON.stringify(db.rows('activity_log')).includes(TOKEN));
+  assertEquals((await call(deps, { action: 'connect_token', token: TOKEN, waba_id: 'abc' }, 'jwt-admin')).body.field, 'waba_id');
+});
+
+Deno.test('connect_token with the System User token alone (2 Dec, #3441128): the WABA from debug_token, the coexistence number linked, the contacts then the history asked for; a refused history keeps its code', async () => {
+  let historyRefused = false;
+  const routes: Record<string, Route> = {
+    'GET debug_token': { body: { data: { is_valid: true, granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: [WABA] }, { scope: 'business_management', target_ids: ['7788990011'] }] } } },
+    ['GET ' + WABA + '/phone_numbers']: { body: { data: [{ id: PHONE_ID, display_phone_number: '+20 10 40353675', verified_name: 'Ibtekr Club Customer Service', is_on_biz_app: true, platform_type: 'CLOUD_API' }] } },
+    ['POST ' + WABA + '/subscribed_apps']: { body: { success: true } },
+    ['POST ' + PHONE_ID + '/smb_app_data']: (c: any) => (historyRefused && c.body.sync_type === 'history' ? { status: 400, body: { error: { code: 2593107 } } } : { body: { request_id: 'req-' + c.body.sync_type } }),
+  };
+  const { deps, db, vault, graph } = setup({ routes });
+  const ok = await call(deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin');
+  assertEquals([ok.res.status, ok.body.linked, ok.body.number.display, ok.body.number.biz_app, ok.body.sync], [200, true, '+20 10 40353675', true, { contacts: 'requested', history: 'requested' }]);
+  assertEquals(graph.calls.find((c: any) => c.path === 'debug_token').auth, 'Bearer 1234567890|' + SECRET, 'debug_token with the app token');
+  assertEquals(graph.calls.filter((c: any) => c.path === PHONE_ID + '/smb_app_data').map((c: any) => c.body.sync_type), ['smb_app_state_sync', 'history']);
+  assertEquals(graph.calls.filter((c: any) => c.path.includes('_whatsapp_business_accounts')).length, 0, 'the WhatsApp scope is enough');
+  const ch = db.row('cs_channels', 'wa1');
+  assertEquals([ch.status, ch.meta.manual, ch.meta.biz_app, ch.meta.waba_id, ch.meta.history.request_id], ['connected', true, true, WABA, 'req-history']);
+  assertEquals(JSON.parse(vault.meta_wa!).phone_id, PHONE_ID);
+  assert(!JSON.stringify(ok.body).includes(TOKEN) && !JSON.stringify(db.rows('activity_log')).includes(TOKEN) && !JSON.stringify(ch).includes(TOKEN), 'the token never comes back');
+  // the sync button (sync) works for this link too
+  const s = await call(deps, { action: 'sync', type: 'history' }, 'jwt-admin');
+  assertEquals(s.res.status, 200);
+  // past Meta's 24 hours: the history refused → its code kept and said; the link stands
+  historyRefused = true;
+  const again = await call(setup({ routes }).deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin');
+  assertEquals([again.body.linked, again.body.sync], [true, { contacts: 'requested', history: 'graph_2593107' }]);
+});
+
+Deno.test('connect_token: the WABA from the portfolio when the WhatsApp scopes name none; several numbers → choose, then the one picked; a dead token / no account', async () => {
+  const BIZ = '7788990011'; const OTHER = '2233445566';
+  const routes: Record<string, Route> = {
+    'GET debug_token': { body: { data: { is_valid: true, granular_scopes: [{ scope: 'whatsapp_business_messaging' }, { scope: 'business_management', target_ids: [BIZ] }] } } },
+    ['GET ' + BIZ + '/owned_whatsapp_business_accounts']: { body: { data: [{ id: WABA }] } },
+    ['GET ' + BIZ + '/client_whatsapp_business_accounts']: { status: 403, body: { error: { code: 200 } } },
+    ['GET ' + WABA + '/phone_numbers']: { body: { data: [{ id: PHONE_ID, display_phone_number: '+20 10 40353675', is_on_biz_app: true }, { id: OTHER, display_phone_number: '+20 11 1', is_on_biz_app: true }] } },
+    ['POST ' + WABA + '/subscribed_apps']: { body: { success: true } },
+    ['POST ' + OTHER + '/smb_app_data']: { body: { request_id: 'r' } },
+  };
+  const { deps, vault, graph } = setup({ routes });
+  const c = await call(deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin');
+  assertEquals([c.res.status, c.body.result, c.body.numbers.map((n: any) => [n.id, n.waba_id])], [200, 'choose', [[PHONE_ID, WABA], [OTHER, WABA]]]);
+  assertEquals(vault.meta_wa, undefined, 'nothing linked before the pick');
+  assert(!JSON.stringify(c.body).includes(TOKEN));
+  const ok = await call(deps, { action: 'connect_token', token: TOKEN, waba_id: WABA, phone_id: OTHER }, 'jwt-admin');
+  assertEquals([ok.body.linked, JSON.parse(vault.meta_wa!).phone_id], [true, OTHER]);
+  assert(graph.calls.some((x: any) => x.path === BIZ + '/owned_whatsapp_business_accounts'));
+  // a dead token; a token that reaches no WhatsApp account
+  assertEquals((await call(setup({ routes: { 'GET debug_token': { body: { data: { is_valid: false } } } } }).deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin')).body.error, 'bad_token');
+  assertEquals((await call(setup({ routes: { 'GET debug_token': { body: { data: { is_valid: true, granular_scopes: [] } } } } }).deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin')).body.error, 'no_account');
+  // a number off the WhatsApp Business app among others on it: the only coexistence one is picked without asking
+  const one = setup({ routes: { ...routes, ['GET ' + WABA + '/phone_numbers']: { body: { data: [{ id: OTHER, display_phone_number: '+1 555', is_on_biz_app: false }, { id: PHONE_ID, display_phone_number: '+20 10 40353675', is_on_biz_app: true }] } }, ['POST ' + PHONE_ID + '/smb_app_data']: { body: { request_id: 'r' } } } });
+  const auto = await call(one.deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin');
+  assertEquals([auto.body.linked, auto.body.number.display], [true, '+20 10 40353675']);
 });
 
 // ---------------------------------------------------------------- the campaigns on wa1 through Meta (phase 13 T1, decisions 1–4)

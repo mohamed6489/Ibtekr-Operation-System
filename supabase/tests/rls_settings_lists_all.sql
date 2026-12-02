@@ -11,7 +11,7 @@ insert into public.profiles (id, name, email, phone, role_id, status) values
   ('00000000-0000-4000-8000-0000000174a1', 'عضو 0174 تجريبي', 'sl174.dev@ibtekr.local', '01000174a01', 'viewer', 'active');
 
 insert into public.settings (section, data) values ('lists', '{}'::jsonb) on conflict (section) do nothing;
-update public.settings set data = data || '{"csTags":["تاج 0174 تجريبي"],"invRemove":["سبب 0174 تجريبي"],"materials":[["Oak 0174","بلوط 0174"]],"groups":{"cs":"العملاء 0174 تجريبي"},"labels":{"mood":{"متضايق":"زعلان 0174"}}}'::jsonb
+update public.settings set data = data || '{"csTags":["تاج 0174 تجريبي"],"invRemove":["سبب 0174 تجريبي"],"materials":[["Oak 0174","بلوط 0174"]],"groups":{"cs":"العملاء 0174 تجريبي"},"subKinds":["نوع 0208 تجريبي"],"labels":{"mood":{"متضايق":"زعلان 0174"}}}'::jsonb
  where section = 'lists';
 
 do $$ begin
@@ -22,6 +22,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-0000000174a1","role":"authenticated"}';
 do $$ declare l jsonb := public.settings_public() -> 'lists'; begin
   if not ((l -> 'csTags') ? 'تاج 0174 تجريبي') then raise exception 'case csTags failed'; end if;
+  if not ((l -> 'subKinds') ? 'نوع 0208 تجريبي') then raise exception 'case subKinds (0208) failed'; end if;
   if not ((l -> 'invRemove') ? 'سبب 0174 تجريبي') then raise exception 'case invRemove failed'; end if;
   if (l -> 'materials' -> 0 ->> 1) <> 'بلوط 0174' then raise exception 'case materials failed'; end if;
   if (l -> 'groups' ->> 'cs') <> 'العملاء 0174 تجريبي' then raise exception 'case groups failed'; end if;

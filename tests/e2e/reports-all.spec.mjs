@@ -43,7 +43,7 @@ test('decision 4 — every element of the alerts is in «تفاصيل التقر
   await page.keyboard.press('Escape');
   await pop.locator('#rq-el-0').click();
   await page.getByRole('option', { name: 'الأوردرات الرئيسية', exact: true }).click();
-  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['حالة التأكيد', 'حالة الأوردر', 'حالة التأخير', 'تحديث', 'الشحن']);
+  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['حالة التأكيد', 'حالة الأوردر', 'حالة التأخير', 'القيم', 'تحديث', 'الشحن']); // «القيم»: a report's type only (2 Dec)
   await page.getByRole('option', { name: 'تحديث' }).click();
   await pop.locator('#rq-st-0').click(); await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['أوردر جديد', 'تعديل أوردر', 'حذف أوردر']);
   await page.keyboard.press('Escape');

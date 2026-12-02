@@ -428,8 +428,9 @@ test('on a phone (390): the one popup, the report\'s form with its time, the car
   const fits = async (loc) => { const b = await loc.boundingBox(); expect(b, 'on the screen').not.toBeNull(); expect(b.x).toBeGreaterThanOrEqual(-1); expect(b.x + b.width).toBeLessThanOrEqual(391); };
   const noSideScroll = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await signIn(page, 'reports-orders');
-  // the number card joins the tab's own row of cards (a row that is swiped on a phone); the table under them
-  const card = R(page).locator('#rpanel .cards [data-rep="' + RID(901) + '"]'); await expect(card).toBeAttached(); await fits(R(page).locator('#rpanel .cards').first());
+  // the number card joins the tab's own row of cards (a row that is swiped on a phone); the table under them. 2 Dec («التقارير المختصرة»): the
+  // row is in the short reports' zone — its box is the zone's line (the row itself has none: display contents)
+  const card = R(page).locator('#rpanel .cards [data-rep="' + RID(901) + '"]'); await expect(card).toBeAttached(); await fits(R(page).locator('#rpanel [data-sr-grid]').first());
   await card.scrollIntoViewIfNeeded(); await expect(card).toBeVisible(); await fits(card);
   const tblCard = R(page).locator('#rpanel [data-rep="' + RID(902) + '"]'); await tblCard.scrollIntoViewIfNeeded(); await fits(tblCard); await noSideScroll();
   await R(page).locator('[data-pn-custom]').scrollIntoViewIfNeeded(); await R(page).locator('[data-pn-custom]').click();

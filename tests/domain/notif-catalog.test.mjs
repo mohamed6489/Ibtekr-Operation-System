@@ -31,7 +31,7 @@ test('the catalogue: every element has types and states; a state\'s kind; a `dyn
 // docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1)
 test('«أعضاء الفريق» = the attendance; «طلبات الفريق» = «النوع» (a new request of each kind) and «تحديث» — his second drawing', () => {
   const lb = (e) => J(C.el(e).types.map((t) => [t.label, t.states.map((x) => x.label)]));
-  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']], ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف']]]);
+  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']], ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']]]); // + the members' own changes (Safwat 2 Dec)
   assert.deepEqual(lb('tickets'), [['النوع', ['طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب خاص', 'طلب وقت إضافي']],
     ['تحديث', ['موافقة', 'تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل', 'طلبات متأخرة', 'طلبات جديدة', 'رفض']]]);
   assert.deepEqual(J(C.el('tickets').types.find((t) => t.id === 'kind').states.map((s) => s.id)), J(C.KIND_STATES));
@@ -342,4 +342,21 @@ test('a report-only entry («العملاء», «الحسابات › مبيعا
   const base = { name: 'تنبيه', section: 's1', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], channels: ['bell'] };
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'customers', type: 'list', state: 'all' }))), /للتقارير بس/);
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'accounts', type: 'sales', state: 'completed' }))), /للتقارير بس/);
+});
+
+// Safwat 2 Dec (docs/superpowers/plans/2026-12-02-reports-catalogue.md): «شيل مساعدين الذكاء الاصطناعي من دروب داون نوع البيانات في
+// التقارير» and «شيل تقييم العملاء من التقارير و التنبيهات»
+test('a report\'s data types: «الذكاء الاصطناعي» = معلومات and تحديث only (an assistant\'s own type stays for a report already on it); «تقييم العملاء» is in neither list', () => {
+  assert.deepEqual(J(C.reportTypes('ai').map((t) => t.label)), J(['معلومات', 'تحديث']));
+  assert.deepEqual(J(C.reportTypes('ai', 'stock').map((t) => t.id)), J(['info', 'update', 'stock']), 'the one a saved report is on is kept');
+  assert.deepEqual(J(C.alertTypes('ai').map((t) => t.id)), J(['info', 'update']));
+  assert.deepEqual(J(C.el('messages').types.map((t) => t.label)), J(['رسايل العملاء', 'رسايل المبتكرين', 'السوشيال ميديا']));
+  assert.equal(C.typeOf('messages', 'ratings'), null); assert.deepEqual(J(C.GONE), J(['messages.ratings']));
+  assert.equal(C.gone('messages', 'ratings'), true); assert.equal(C.gone('messages', 'customers'), false);
+  // a rule saved on the removed type is no rule; one that only carries it as an extra element is not either (0198 takes it out)
+  assert.equal(C.standing({ element: 'messages', type: 'ratings', state: 'low' }), false);
+  assert.equal(C.standing({ element: 'messages', type: 'customers', state: 'new', conds: [{ element: 'messages', type: 'ratings', state: 'low' }] }), false);
+  assert.equal(C.standing({ element: 'messages', type: 'customers', state: 'new', conds: [] }), true);
+  // every other element's report types are its own types
+  for (const e of C.ELEMENTS.filter((x) => x.id !== 'ai')) assert.deepEqual(J(C.reportTypes(e.id).map((t) => t.id)), J(e.types.map((t) => t.id)), e.id);
 });

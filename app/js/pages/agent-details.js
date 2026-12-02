@@ -157,9 +157,6 @@
     removedLines: async (cl, s) => { const r = await cl.from('order_items').select('id, order_id, vendor_id, name, sku, qty, updated_at').eq('removed', true).order('updated_at', { ascending: false }).limit(1000); if (!r.error) s.removedLines = r.data || []; },
     log: async (cl, s) => { const A = (root || {}).IBAgentReady; const acts = A && A.LOG_ACTS ? A.LOG_ACTS : []; if (!acts.length) return;
       const r = await cl.from('activity_log').select('id, at, actor, action, entity, entity_id, new_value').in('action', acts).order('at', { ascending: false }).limit(LIMIT); if (!r.error) s.log = r.data || []; },
-    ratings: async (cl, s) => { const [o, c] = await Promise.all([cl.from('customer_ratings').select('id, order_id, sat, manners, at').order('at', { ascending: false }).limit(1000),
-      cl.from('cs_team_ratings').select('id, conversation_id, sat, manners, at').order('at', { ascending: false }).limit(1000)]);
-      s.ratings = (o.error ? [] : o.data || []).concat(c.error ? [] : (c.data || []).map((x) => Object.assign({}, x, { order_id: null }))); },
     mkt: async (cl, s) => { const [sg, ps, tr, cp] = await Promise.all([cl.from('mkt_suggestions').select('id, platform, kind, campaign_name, title, status, created_at').order('created_at', { ascending: false }).limit(500),
       cl.from('mkt_posts').select('id, name, platform, kind, published_at').not('published_at', 'is', null).order('published_at', { ascending: false }).limit(500),
       cl.from('mkt_trends').select('id, title, platform, found_at').order('found_at', { ascending: false }).limit(500),

@@ -329,7 +329,7 @@
     // it has its own section — there only for a member a report reached
     const smart = items.filter((a) => a.kind === 'report:smart' && !a.ruleId).map((a) => ({ a }));
     const smartSec = () => { const shown = smart.filter(keep); const unread = smart.filter((p) => !p.a.read);
-      return { id: 'n:smart', label: 'التقارير الذكية', icon: 'file', unit: 'تقرير', received: unread.length, critical: 0, all: () => markMany(smart.map((p) => p.a.id)), allLabel: 'تعليم القسم كمقروء',
+      return { id: 'n:smart', label: 'التقارير الذكية', icon: 'file', unit: 'تقرير', received: unread.length, critical: 0, ids: smart.map((p) => p.a.id), all: () => markMany(smart.map((p) => p.a.id)), allLabel: 'تعليم القسم كمقروء',
         empty: 'مفيش تقارير هنا دلوقتي.', tabs: [['all', 'الكل', ord(shown.map(asItem))]], tree: true }; };
     return tree.mains.map((m) => ({ m, subs: m.subs.filter(mineSub) })).filter((x) => admin || x.subs.length).map(({ m, subs }) => {
       const subIds = new Set(m.subs.map((x) => x.id));
@@ -337,7 +337,8 @@
       const shown = mine.filter(keep); const all = ord(atoms(shown)); const unreadAll = mine.filter((p) => !p.a.read);
       const tabs = [['all', 'الكل', all]].concat(subs.map((x) => ['s:' + x.id, x.name, ord(atoms(shown.filter((p) => p.sub === x.id)))]));
       const critical = unreadAll.filter((p) => lvOf(p.a) === 'critical').length;
-      return { id: 'n:' + m.id, label: m.name, icon: m.icon || 'bell', unit: 'تنبيه', received: unreadAll.length, critical, all: () => markMany(mine.map((p) => p.a.id)), allLabel: 'تعليم القسم كمقروء',
+      // `ids` = the section's alerts, so the bell marks every section read in one write («تعليم الكل كمقروء» — Safwat 2 Dec, bell-redesign decision 21)
+      return { id: 'n:' + m.id, label: m.name, icon: m.icon || 'bell', unit: 'تنبيه', received: unreadAll.length, critical, ids: mine.map((p) => p.a.id), all: () => markMany(mine.map((p) => p.a.id)), allLabel: 'تعليم القسم كمقروء',
         empty: 'مفيش تنبيهات هنا دلوقتي.', tabs, tree: true };
     }).concat(smart.length ? [smartSec()] : []);
   }

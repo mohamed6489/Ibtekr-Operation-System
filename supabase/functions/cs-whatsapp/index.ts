@@ -20,7 +20,8 @@
 //                      kept ten minutes (cs_oauth_states channel wa1).
 //     connect_callback (the admin) { code, state } → the business token → its WABA (debug_token) → the number → the app subscribed to
 //                      the WABA → Vault (meta_wa) → wa1 connected → the contacts and the history asked for (within Meta's 24 hours).
-//     connect_token    (the admin) { token, waba_id, phone_id } → a number linked by hand with a token from Meta's API Setup (no sync).
+//     connect_token    (the admin) { token, waba_id?, phone_id? } → a number linked by hand with a System User token (the WABA and the
+//                      number found from the token; several numbers → result 'choose'); a coexistence number gets the syncs asked for.
 //     sync             (the admin) { type: 'history' | 'contacts' } → asked again (Meta answers once per number).
 //     disconnect       (the admin) → the subscription removed (best effort), the secret removed, wa1 disconnected.
 //     send             (cs.reply, on a wa1 conversation the member sees, their own queued row unless the admin) { message_id } →
@@ -38,7 +39,7 @@
 // Secrets: META_APP_ID, META_APP_SECRET, META_VERIFY_TOKEN (shared with cs-channel), META_WA_CONFIG_ID (the Embedded Signup
 // configuration); the owner sets them. Nothing here logs a token, a phone or a message's text.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { EXTRAS, STATE_PREFIX, WA_GRAPH, WA_GRAPH_VERSION, graphErrorCode, mediaBody, parseWaWebhook, phoneOfWaId, phonesOf, sentIdOf, syncBody, textBody, waAuthUrl, waIdOfPhone, wabaIdsOf, waPath } from '../_shared/cs-whatsapp.js';
+import { EXTRAS, STATE_PREFIX, WA_GRAPH, WA_GRAPH_VERSION, businessIdsOf, graphErrorCode, idsOf, mediaBody, parseWaWebhook, phoneOfWaId, phonesOf, pickNumber, sentIdOf, syncBody, textBody, tokenValidOf, waAuthUrl, waIdOfPhone, wabaIdsOf, waPath } from '../_shared/cs-whatsapp.js';
 import { CLAIM_MS, cairoDayStart, isOptOut } from '../_shared/cs-wa.js';
 import { DAY, inHours, settingsOf, templateBody } from '../_shared/cs-auto.js';
 import { DONE_STATUSES, REPLY_WINDOW_DAYS, SAMPLE_VARS, TICK_BUDGET_MS, campaignParams, campaignPreview, campaignStats, nextStatus, perTick, recipientAfter, templateOk } from '../_shared/cs-campaign.js';
@@ -400,32 +401,69 @@ async function connectCallback(deps: Deps, who: Who, args: Json) {
   await logActivity(deps, who, 'cs.channel.connect', 'wa1', link.name ?? 'whatsapp');
   return json(200, { result: 'ok', linked: true, number: { display: link.display, name: link.name }, sync: { contacts: contacts.ok ? 'requested' : contacts.code, history: history.ok ? 'requested' : history.code }, channel: await channelOf(deps) });
 }
-// the admin links a number by hand with a token from Meta's API Setup (the test number of the App Review screencast, 4 Nov — the
-// coexistence option opens only after the review): the token is checked against the number and the WABA it names, the app is
-// subscribed to that WABA, and the link goes to Vault like the Embedded Signup one; no contacts / history sync (a test number has
-// none). The token never comes back, never reaches a log.
+// the admin links a number by hand with a token (2 Dec — the owner's coexistence number sits in the business portfolio of the app
+// itself, so Embedded Signup refuses it: #3441128; a System User token with the WABA assigned is Meta's way for that). The token
+// alone is enough: its WABAs from debug_token (the WhatsApp scopes, else the business_management portfolios' owned / client WABAs —
+// read only), their numbers, then the one asked for / the only one / the only one on the WhatsApp Business app; more than one →
+// { result: 'choose', numbers } (ids, display, name — the page asks again with phone_id). waba_id / phone_id stay optional (the
+// App Review test number of 4 Nov from API Setup). The app is subscribed to the WABA, the link goes to Vault like the Embedded
+// Signup one, and a number on the WhatsApp Business app gets the contacts then the history asked for (a refusal is kept with its
+// code — Meta answers within 24 hours of the onboarding only); a test number gets none. The token never comes back, never reaches a log.
+const NUM_RE = /^\d{5,30}$/;
+const optId = (v: unknown) => (v === undefined || v === null || (typeof v === 'string' && !v.trim()) ? '' : typeof v === 'string' && NUM_RE.test(v.trim()) ? v.trim() : null);
+async function wabasOfToken(deps: Deps, token: string): Promise<string[] | 'bad_token'> {
+  const app = appOf(deps.env);
+  const dbg = await graph(deps, 'GET', waPath.debugToken(token), { token: app ? app.id + '|' + app.secret : token });
+  if (tokenValidOf(dbg) === false) return 'bad_token';
+  const direct = wabaIdsOf(dbg);
+  if (direct.length) return direct;
+  const out = new Set<string>();
+  for (const biz of businessIdsOf(dbg).slice(0, 5)) {
+    for (const kind of ['owned', 'client']) {
+      try { for (const id of idsOf(await graph(deps, 'GET', waPath.businessWabas(biz, kind), { token }))) out.add(id); } catch { /* a portfolio edge the token cannot read is skipped */ }
+    }
+  }
+  return [...out];
+}
 async function connectToken(deps: Deps, who: Who, args: Json) {
   if (!who.admin) return json(401, { error: 'unauthorized' });
   const token = typeof args.token === 'string' && /^[A-Za-z0-9_-]{40,1024}$/.test(args.token.trim()) ? args.token.trim() : null;
-  const waba = typeof args.waba_id === 'string' && /^\d{5,30}$/.test(args.waba_id.trim()) ? args.waba_id.trim() : null;
-  const phoneId = typeof args.phone_id === 'string' && /^\d{5,30}$/.test(args.phone_id.trim()) ? args.phone_id.trim() : null;
+  const waba = optId(args.waba_id); const phoneId = optId(args.phone_id);
   if (!token) return json(400, { error: 'bad_request', field: 'token' });
-  if (!waba) return json(400, { error: 'bad_request', field: 'waba_id' });
-  if (!phoneId) return json(400, { error: 'bad_request', field: 'phone_id' });
-  let link: Link;
+  if (waba === null) return json(400, { error: 'bad_request', field: 'waba_id' });
+  if (phoneId === null) return json(400, { error: 'bad_request', field: 'phone_id' });
+  let link: Link; let bizApp = false;
   try {
-    const phone = phonesOf(await graph(deps, 'GET', waPath.phones(waba), { token })).find((x: Json) => x.id === phoneId);
-    if (!phone) return json(400, { error: 'no_number' });
-    await graph(deps, 'POST', waPath.subscribe(waba), { token });
-    link = { token, waba_id: waba, phone_id: phoneId, display: phone.display, name: phone.name, linked_by: who.uid, linked_at: deps.now() };
+    const found = waba ? [waba] : await wabasOfToken(deps, token);
+    if (found === 'bad_token') return json(400, { error: 'bad_token' });
+    if (!found.length) return json(400, { error: 'no_account' });
+    const numbers: { waba: string; phone: ReturnType<typeof phonesOf>[number] }[] = [];
+    for (const w of found.slice(0, 10)) {
+      try { for (const p of phonesOf(await graph(deps, 'GET', waPath.phones(w), { token }))) numbers.push({ waba: w, phone: p }); }
+      catch (e) { if (waba) throw e; } // a WABA named by hand must be readable; one found on the token that is not is skipped
+    }
+    if (!numbers.length) return json(400, { error: 'no_number' });
+    const picked = pickNumber(numbers, phoneId || null);
+    if (!picked && phoneId) return json(400, { error: 'no_number' });
+    if (!picked) return json(200, { result: 'choose', numbers: numbers.map((n) => ({ id: n.phone.id, waba_id: n.waba, display: n.phone.display, name: n.phone.name, biz_app: n.phone.biz_app })) });
+    await graph(deps, 'POST', waPath.subscribe(picked.waba), { token });
+    bizApp = picked.phone.biz_app;
+    link = { token, waba_id: picked.waba, phone_id: picked.phone.id, display: picked.phone.display, name: picked.phone.name, linked_by: who.uid, linked_at: deps.now() };
   } catch (e) { return graphFail(e); }
   const before = await linkOf(deps);
   if (before && before.waba_id !== link.waba_id) { try { await graph(deps, 'DELETE', waPath.subscribe(before.waba_id), { token: before.token }); } catch { /* the old token may be gone */ } }
   await linkSet(deps, link);
   const now = deps.now();
-  await deps.db.from('cs_channels').update({ kind: 'meta', status: 'connected', number: link.display, since: now, meta: { waba_id: link.waba_id, phone_id: link.phone_id, name: link.name, manual: true }, updated_at: now }).eq('id', 'wa1');
-  await logActivity(deps, who, 'cs.channel.connect', 'wa1', 'manual · ' + (link.name ?? 'whatsapp'));
-  return json(200, { result: 'ok', linked: true, manual: true, number: { display: link.display, name: link.name }, channel: await channelOf(deps) });
+  await deps.db.from('cs_channels').update({ kind: 'meta', status: 'connected', number: link.display, since: now, meta: { waba_id: link.waba_id, phone_id: link.phone_id, name: link.name, manual: true, biz_app: bizApp }, updated_at: now }).eq('id', 'wa1');
+  // a coexistence number: the contacts then the history, as connectCallback (a test number off the app has neither)
+  let syncOut: Json | null = null;
+  if (bizApp) {
+    const contacts = await requestSync(deps, link, 'contacts');
+    const history = await requestSync(deps, link, 'history');
+    syncOut = { contacts: contacts.ok ? 'requested' : contacts.code, history: history.ok ? 'requested' : history.code };
+  }
+  await logActivity(deps, who, 'cs.channel.connect', 'wa1', 'manual · ' + (link.name ?? 'whatsapp') + (syncOut ? ' · sync ' + syncOut.contacts + '/' + syncOut.history : ''));
+  return json(200, { result: 'ok', linked: true, manual: true, number: { display: link.display, name: link.name, biz_app: bizApp }, sync: syncOut, channel: await channelOf(deps) });
 }
 async function sync(deps: Deps, who: Who, args: Json) {
   if (!who.admin) return json(401, { error: 'unauthorized' });

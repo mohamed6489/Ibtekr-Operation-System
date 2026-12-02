@@ -2849,23 +2849,54 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 /* Safwat 28 Nov — one popup for every alert (alert-popup.js): its head, its sections with green heads, the views inside it */
 .modal.ap-modal{width:min(780px,100%)}
 .ap-body{display:flex;flex-direction:column;gap:12px;min-width:0}
-.ap-head{display:flex;align-items:center;gap:10px}
-.ap-head .av{flex:none}
+.ap-head{display:flex;align-items:center;gap:12px;min-width:0}
+/* the owner's mark: a fixed circle (Safwat 2 Dec — a maker's photo showed at its own size and took the whole popup; alert-popup decision 7).
+   The bell's own marks, at the popup's size */
+.ap-head .av{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;overflow:hidden;font-weight:700;font-size:17px;background:var(--color-bg-container);color:var(--color-text-secondary)}
+.ap-head .av img{width:100%;height:100%;object-fit:cover;display:block}
+.ap-head .av.img{background:var(--color-bg-base);border:1px solid var(--color-border-subtle)}
+.ap-head .av.letter{background:var(--color-brand-default);color:var(--color-bg-base)}
+.ap-head .av.letter.vendor,.ap-head .av.agent{background:var(--color-bg-tint);color:var(--color-brand-default)}
+.ap-head .av.letter.customer,.ap-head .av.orange{background:var(--color-orange-bg);color:var(--color-orange-text)}
+.ap-head .av.critical,.ap-head .av.error{background:var(--color-error-bg);color:var(--color-error-text)}
+.ap-head .av.important,.ap-head .av.warning{background:var(--color-warning-bg);color:var(--color-warning-base)}
+/* the alert itself, one block: whose it is, who sent it, its card or its words */
+.ap-alert{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);box-shadow:var(--shadow-card);min-width:0}
+.ap-from{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;padding:2px 10px;border-radius:999px;background:var(--color-bg-tint);color:var(--color-brand-default);font-size:12.5px;font-weight:600}
+.ap-card-in{padding-top:12px;border-top:1px solid var(--color-border-subtle);min-width:0}
+.ap-card-in .ntf-cust{margin:0;gap:10px}
+.ap-card-in .ntf-line.ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ap-card-in .ntf-ph{gap:6px;font-size:14px;color:var(--color-text-primary);font-weight:600}
+.ap-card-in .ntf-ph .icon-btn{width:32px;height:32px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-elevated,#fff)}
+.ap-card-in .ntf-ph .icon-btn.ntf-wa{color:var(--color-success-text)}
+.ap-card-in .ntf-chips{gap:8px}
+.ap-card-in .ntf-chip{height:28px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;line-height:28px;display:inline-flex;align-items:center;gap:4px}
+.ap-card-in .ntf-chip.warning{background:var(--color-orange-bg);color:var(--color-orange-text)} /* «قابل للتأخير» in the system's own delay colour */
+.ap-card-in .ntf-nums{gap:8px}
+.ap-card-in .ntf-num{height:30px;font-size:13px}
+.ap-card-in .ntf-mlabel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media (pointer:coarse){.ap-card-in .ntf-ph .icon-btn{width:44px;height:44px}.ap-card-in .ntf-num{height:36px}}
 .ap-ht{flex:1;min-width:0;display:flex;flex-direction:column}
 .ap-ht b{font-size:15px;line-height:1.4}
 .ap-ht small{color:var(--color-text-secondary);font-size:12px}
 .ap-lv{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap}
-.ap-lv.c{background:#fbe4e1;color:#b3261e}.ap-lv.i{background:#fdf0d3;color:#8a5a00}.ap-lv.n{background:var(--color-bg-tint);color:var(--color-text-secondary)}
+.ap-lv.c{background:var(--color-error-bg);color:var(--color-error-text)}.ap-lv.i{background:var(--color-orange-bg);color:var(--color-orange-text)}.ap-lv.n{background:var(--color-bg-tint);color:var(--color-text-secondary)}
 .ap-sec{border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);overflow:hidden;min-width:0}
 .ap-sec>h3{margin:0;font-size:13px;padding:7px 12px;background:var(--color-brand-default);color:var(--color-text-on-brand);font-weight:700}
 .ap-in{padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .ap-kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:13px;align-items:center}
 .ap-kv dt{color:var(--color-text-secondary)}.ap-kv dd{margin:0;font-weight:600;min-width:0}
 .ap-chip{display:inline-block;border-radius:999px;padding:0 9px;font-size:12px;font-weight:600;background:var(--color-bg-tint)}
-.ap-chip.err{background:#fbe4e1;color:#b3261e}.ap-chip.warn{background:#fdf0d3;color:#8a5a00}.ap-chip.ok{background:#e1f1e5;color:#1f6b3a}
+.ap-chip.err{background:var(--color-error-bg);color:var(--color-error-text)}.ap-chip.warn{background:var(--color-orange-bg);color:var(--color-orange-text)}.ap-chip.ok{background:var(--color-success-bg);color:var(--color-success-text)}
+/* a delay: its word and its icon, the system's delay colours (late red · about to be orange · on time green) */
+.ap-chip.dl{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px;border:1px solid transparent;white-space:nowrap}
+.ap-chip.dl.err{border-color:var(--color-error-border)}.ap-chip.dl.warn{border-color:var(--color-orange-border)}.ap-chip.dl.ok{border-color:var(--color-success-border)}
+.ap-chip.dl svg{width:14px;height:14px;flex:none}
 .ap-ph{display:inline-flex;gap:6px;align-items:center}
 .ap-mini{background:var(--color-bg-tint);border:0;border-radius:6px;padding:0 7px;font:inherit;font-size:11.5px;cursor:pointer;color:var(--color-brand-default);font-weight:700;text-decoration:none}
-.ap-sel{font:inherit;font-size:13px;border:1px solid var(--color-border-default);border-radius:8px;padding:3px 8px;background:var(--color-bg-elevated);max-width:100%}
+.ap-sel{font:inherit;font-size:13px;height:36px;border:1px solid var(--color-border-default);border-radius:8px;padding:3px 8px;background:var(--color-bg-elevated);max-width:100%;cursor:pointer}
+.ap-sel:hover:not(:disabled){border-color:var(--color-brand-default)}.ap-sel:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:1px}.ap-sel:disabled{cursor:default;opacity:.75}
+@media (pointer:coarse){.ap-sel{height:44px;font-size:16px}}
 .ap-req{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);font-size:13px;font-weight:600} /* a request's state on the alert's first screen (2026-11-28-hr-requests.md decision 3) */
 .ap-back{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;background:none;border:1px solid var(--color-brand-default);color:var(--color-brand-default);border-radius:8px;padding:2px 10px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
 .ap-back:hover{background:var(--color-bg-hover)}
@@ -2898,13 +2929,19 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ap-f .ap-sel{width:100%}
 .ap-groups{display:flex;flex-direction:column;gap:10px}
 .ap-grp{border:1px solid var(--color-border-subtle);border-radius:10px;overflow:hidden;background:var(--color-bg-elevated,#fff)}
-.ap-gh{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--color-brand-subtle-bg);font-size:13px}.ap-gh b{color:var(--color-brand-default)}.ap-gh .grow{flex:1}
+.ap-gh{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;min-height:40px;padding:6px 12px;background:var(--color-brand-subtle-bg);font-size:13px}.ap-gh b{color:var(--color-brand-default)}.ap-gh .grow{flex:1}
+.ap-gh .ap-lnk{font-size:14px;text-decoration:none;display:inline-flex;align-items:center;min-height:28px}.ap-gh .ap-lnk:hover,.ap-gh .ap-lnk:focus-visible{text-decoration:underline}
+.ap-gv{color:var(--color-text-primary);min-width:0}.ap-gc{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ap-gn{color:var(--color-text-secondary);font-size:12px;white-space:nowrap}.ap-gn:empty{display:none}
+/* a maker's late orders: the late ones marked on their edge (the word and the icon say it too) */
+.ap-grp.late{border-inline-start:3px solid var(--color-error-base)}.ap-grp.risk{border-inline-start:3px solid var(--color-orange-base)}
 .ap-line{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(150px,200px);gap:12px;align-items:center;padding:10px 12px}.ap-line+.ap-line{border-top:1px solid var(--color-border-subtle)}
 .ap-pic{width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--color-bg-tint);display:grid;place-items:center;color:var(--color-text-secondary);border:1px solid var(--color-border-subtle)}
 .ap-pic img{width:100%;height:100%;object-fit:cover;display:block}
 .ap-lt{display:flex;flex-direction:column;gap:2px;min-width:0}.ap-lt b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ap-lt small{font-size:12px;color:var(--color-text-secondary)}
 .ap-lt .ap-sku{font-size:11px;text-align:end;align-self:flex-start;opacity:.85}
-.ap-ls .ap-sel{width:100%}.ap-ss{font-size:12.5px;font-weight:600}
+.ap-ls{display:flex;flex-direction:column;gap:2px;min-width:0}.ap-ls-l{font-size:11.5px;color:var(--color-text-secondary)}
+.ap-ls .ap-sel{width:100%}.ap-ss{font-size:13px;font-weight:600}
 @media (max-width:640px){.ap-money{grid-template-columns:repeat(2,minmax(0,1fr))}.ap-m:nth-child(3){border-inline-start:0}.ap-m:nth-child(n+3){border-top:1px solid var(--color-border-subtle)}
   .ap-two{grid-template-columns:1fr}.ap-line{grid-template-columns:48px minmax(0,1fr)}.ap-pic{width:48px;height:48px}.ap-ls{grid-column:1/-1}}
 

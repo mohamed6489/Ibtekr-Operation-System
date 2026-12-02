@@ -2961,3 +2961,15 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
    - `select count(*) from notif_rules where element = 'messages' and type = 'ratings';` (صفر بعد `0198`).
 - **مفيش تنبيه «تحديث» للفريق لوحده** — الأدمن بيضيف تنبيه من «الإعدادات › التنبيهات» على «أعضاء الفريق › تحديث › إضافة عضو …» للأدوار اللي عايزها.
 - اللقطة فيها اسم وحالة وبصمة لكل عضو — من غير تليفون ولا إيميل.
+
+#### 2.7.182 عنصر «العملاء» على رسمة صفوت + طريقة الدفع وحالة التأكيد والعنوان في سجل العملاء (`0199` — `docs/superpowers/plans/2026-12-02-customers-element.md`)
+1. **ادمج الـ PR** (الواجهة بتتنشر معاه) ثم **انشر `notify`** (workflow `deploy-functions` بـ `function = notify`) — نسخة الكتالوج على السيرفر زي الصفحة («العملاء» عنصر تقارير بس، مفيش تنبيه بيتأثر).
+2. **طبّق `0199_customers_element.sql`** — دوال بس، مفيش أي كتابة في جدول: `order_pay_kind` / `order_source_kind`، `cs_customers_more()`، و`cs_filters_ok` بالشكل الجديد.
+   - **قبله** الصفحة شغّالة: «طريقة الدفع» و«حالة التأكيد» «—»، «الموقع» = «جه من أوردر»، وشريحة بالشروط الجديدة بتترفض برسالة «(0199)». التقارير (المخصصة والذكية) مش محتاجاه.
+3. **اتأكد على الحي** (قراية بس):
+   - `select unnest(payments) k, count(*) from cs_customers_more() group by 1 order by 2 desc;` (كأدمن من الصفحة — من SQL editor الدالة بترفض من غير عضو) — أو من الصفحة: «خدمة العملاء › العملاء» ← عمود «طريقة الدفع» مليان، «فلتر › طريقة الدفع › فيزا» بيطلّع عملاء.
+   - `select public.order_source_kind(attr_type, utm_source, ad_platform) k, count(*) from orders where deleted_at is null group by 1 order by 2 desc;` — التوزيع المتوقع تقريبًا: فيسبوك ~1,030 · الموقع ~640 · إنستجرام ~360 · أورجانيك 17 · تيك توك 3 · جوجل 2.
+   - `select public.order_pay_kind(payment_method) k, count(*) from orders where deleted_at is null group by 1 order by 2 desc;` — cod ~1,906 · card ~125 · wallet ~30 · installments ~14 · souhoola ~7.
+   - «تفاصيل التقرير» ← «العملاء» ← «نوع البيانات» = «كل العملاء» + الـ 11 بتوع الرسمة؛ «إجمالي الشراء › أكبر من» بتطلّع خانة الرقم.
+- **مصدر أوردر جديد** (منصة جديدة في الـ UTM) بيتحسب «الموقع» لحد ما ياخد سطره في `order_source_kind` في migration جديد.
+- **`0191` / `0192` (SerpApi الموقوفين) و`0196`–`0198`:** `0199` مالوش علاقة بيهم — بيتطبّق لوحده بأي ترتيب.

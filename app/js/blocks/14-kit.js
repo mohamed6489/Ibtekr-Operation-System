@@ -950,7 +950,7 @@
     // the owner 12 Nov — one «فلتر» button next to the sort; inside it (the owner, the same day: «الأقسام في تابس جوه كاروسيل ولما أدوس
     // على أي واحدة يفتح تحتيها الاختيارات بتاعتها وخانة بحث») the groups are tabs in a strip that scrolls sideways (the count picked on
     // each), and under the tab picked its search box and its ticks; «مسح» and one «اعرض N <noun>» for all the groups
-    const v0 = value || {}; const gN = (g, v) => (g.range || g.span ? ((v || [])[0] || (v || [])[1] ? 1 : 0) : (v || []).length); const n0 = groups.reduce((n, g) => n + gN(g, v0[g.key]), 0);
+    const v0 = value || {}; const gN = (g, v) => (g.range || g.span ? ((v || [])[0] || (v || [])[1] || (v || [])[2] ? 1 : 0) : (v || []).length); const n0 = groups.reduce((n, g) => n + gN(g, v0[g.key]), 0);
     const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' });
     const btn = h('button', { type: 'button', class: 'select sm' + (n0 ? ' has-val' : ''), 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': (label || 'فلتر') + (n0 ? ' — ' + n0 + ' مختار' : ''), 'data-fm-btn': id }, Icon('chevD', 'sm'), h('span', { class: 'val' }, Icon('filter', 'sm'), ' فلتر' + (n0 ? ' (' + n0 + ')' : '')));
     const pop = U.popover(wrap, btn, (close) => {
@@ -1005,10 +1005,18 @@
       groups.forEach((g) => {
         // the meeting of 23 Nov [#1]: a column of dates filters by a period from–to (either end may stay empty)
         if (g.range) {
+          // Safwat 2 Dec (his drawing of the customers — «آخر أوردر: عدد الأيام قبل · خلال مدة محددة»): `days` = a number typed beside the
+          // period (that many days ago or more) → [from, to, days]; a group without it stays [from, to]
+          const put = (a) => { d[g.key] = a[0] || a[1] || a[2] ? (g.days ? a : a.slice(0, 2)) : []; tabs[String(g.key)].replaceChildren(...tabText(g)); upd(); };
+          const now3 = () => [d[g.key][0] || '', d[g.key][1] || '', d[g.key][2] == null ? '' : String(d[g.key][2])];
           const mk = (i, lab) => { const inp = h('input', { type: 'date', class: 'input', dir: 'ltr', value: d[g.key][i] || '', 'aria-label': g.label + ' — ' + lab, 'data-fm-range': g.key + ':' + i });
-            inp.addEventListener('input', () => { const a = [d[g.key][0] || '', d[g.key][1] || '']; a[i] = inp.value || ''; d[g.key] = a[0] || a[1] ? a : []; tabs[String(g.key)].replaceChildren(...tabText(g)); upd(); });
+            inp.addEventListener('input', () => { const a = now3(); a[i] = inp.value || ''; put(a); });
             ranges.push(inp); return h('label', { class: 'fm-rf' }, h('span', { class: 't-small' }, lab), inp); };
-          secs[String(g.key)] = h('div', { class: 'fm-sec fm-range', role: 'tabpanel', 'data-fm-key': String(g.key), hidden: String(g.key) === cur ? false : '' }, mk(0, 'من'), mk(1, 'لحد'));
+          const dz = () => { const inp = h('input', { type: 'text', inputmode: 'numeric', class: 'input', dir: 'ltr', autocomplete: 'off', value: now3()[2], placeholder: 'عدد الأيام', 'aria-label': g.label + ' — ' + g.days, 'data-fm-days': String(g.key) });
+            inp.addEventListener('input', () => { const a = now3(); a[2] = inp.value.trim(); put(a); });
+            ranges.push(inp); return h('label', { class: 'fm-rf fm-days' }, h('span', { class: 't-small' }, g.days), inp); };
+          secs[String(g.key)] = h('div', { class: 'fm-sec fm-range' + (g.days ? ' fm-with-days' : ''), role: 'tabpanel', 'data-fm-key': String(g.key), hidden: String(g.key) === cur ? false : '' },
+            g.days ? dz() : null, g.days ? h('span', { class: 't-small fm-cap' }, 'خلال مدة محددة') : null, mk(0, 'من'), mk(1, 'لحد'), g.help ? h('p', { class: 't-small help fm-help' }, g.help) : null);
           return;
         }
         // Safwat 1 Dec [#7] (2026-12-01-dec1-requests.md 4.2 — his own exception to the meeting's «a number's filter is choices»): a number
@@ -1017,7 +1025,9 @@
           const mk = (i, lab) => { const inp = h('input', { type: 'text', inputmode: 'numeric', class: 'input', dir: 'ltr', autocomplete: 'off', value: d[g.key][i] == null ? '' : String(d[g.key][i]), placeholder: lab, 'aria-label': g.label + ' — ' + lab, 'data-fm-span': g.key + ':' + i });
             inp.addEventListener('input', () => { const a = [d[g.key][0] || '', d[g.key][1] || '']; a[i] = inp.value.trim(); d[g.key] = a[0] || a[1] ? a : []; tabs[String(g.key)].replaceChildren(...tabText(g)); upd(); });
             ranges.push(inp); return h('label', { class: 'fm-rf' }, h('span', { class: 't-small' }, lab), inp); };
-          secs[String(g.key)] = h('div', { class: 'fm-sec fm-range fm-span', role: 'tabpanel', 'data-fm-key': String(g.key), hidden: String(g.key) === cur ? false : '' }, mk(0, 'من'), mk(1, 'لحد'),
+          // `labels` = the two ends' own words («أكبر من» / «أصغر من» — the customers' numbers, Safwat 2 Dec); none = من / لحد
+          const SL = Array.isArray(g.labels) && g.labels.length === 2 ? g.labels : ['من', 'لحد'];
+          secs[String(g.key)] = h('div', { class: 'fm-sec fm-range fm-span', role: 'tabpanel', 'data-fm-key': String(g.key), hidden: String(g.key) === cur ? false : '' }, mk(0, SL[0]), mk(1, SL[1]),
             g.help ? h('p', { class: 't-small help fm-help' }, g.help) : null);
           return;
         }

@@ -169,7 +169,10 @@ test('subscriptions (0203): hold two months from ⋮, stop and resume several by
   await expect.poll(() => ['canva', 'notion'].map((k) => (mock.accSubs.find((x) => x.name_key === k) || {}).status)).toEqual(['paused', 'paused']);
   await expect(rowOf('Canva').locator('[data-sub-state="paused"]')).toHaveText('متوقف');
   await expect(main(page).locator('.kpi', { hasText: 'اشتراكات نشطة' })).toContainText('2 متوقف · 1 معلّق');
-  await expect(rowOf('Canva').locator('[data-renew]')).toHaveCount(0); // a stopped one is not renewed — «تفعيل» first
+  await main(page).locator('[data-sub-menu="Canva"]').click(); // a stopped one is not renewed — «تفعيل» first
+  await expect(page.getByRole('menuitem', { name: 'جدّد', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'تفعيل الاشتراك', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await main(page).locator('[data-bulk-box="Canva"]').click();
   await main(page).locator('[data-bulk-act="resume"]').click();
   await expect.poll(() => mock.accSubs.find((x) => x.name_key === 'canva').status).toBe('active');
@@ -445,7 +448,8 @@ test('subscriptions: «جدّد» opens a new expense a year on; the sales show 
   await expect(modal(page)).toBeHidden();
   await tab(page, 'الاشتراكات').click();
   await expect(main(page).locator('.subs-tbl')).toContainText('Canva');
-  await main(page).locator('[data-renew="Canva"]').click();
+  await expect(main(page).locator('.subs-tbl [data-renew]')).toHaveCount(0); // Safwat 2 Dec: «جدّد» is in the ⋮ only
+  await main(page).locator('[data-sub-menu="Canva"]').click(); await page.getByRole('menuitem', { name: 'جدّد', exact: true }).click();
   await expect(modal(page)).toBeVisible();
   await expect(modal(page).locator('#f-subends')).toHaveValue([ends.slice(8, 10), ends.slice(5, 7), Number(ends.slice(0, 4)) + 1].join('/'));
   await modal(page).getByRole('button', { name: 'إلغاء' }).click();

@@ -126,9 +126,11 @@
       // A member who cannot read the mirror gets none (the box icon stays).
       const skus = [...new Set(lots.map((l) => String(l.sku || '').trim()).filter(Boolean))]; const found = new Map();
       for (let i = 0; i < skus.length; i += 100) {
-        const ps = await rows(cl.from('products').select('sku, image_url, permalink, lang').in('sku', skus.slice(i, i + 100))).catch(() => []);
-        ps.slice().sort((a, b) => (a.lang === 'ar') - (b.lang === 'ar')).forEach((x) => { const k = String(x.sku || '').trim(); if (!k) return; const m = found.get(k) || { img: '', link: '' };
-          if (!m.img && HTTPS.test(x.image_url || '')) m.img = x.image_url; if (!m.link && HTTPS.test(x.permalink || '')) m.link = x.permalink; found.set(k, m); });
+        const ps = await rows(cl.from('products').select('id, sku, image_url, permalink, lang').in('sku', skus.slice(i, i + 100))).catch(() => []);
+        ps.slice().sort((a, b) => (a.lang === 'ar') - (b.lang === 'ar')).forEach((x) => { const k = String(x.sku || '').trim(); if (!k) return; const m = found.get(k) || { img: '', link: '', id: null };
+          if (!m.img && HTTPS.test(x.image_url || '')) m.img = x.image_url; if (!m.link && HTTPS.test(x.permalink || '')) m.link = x.permalink;
+          // Safwat 2 Dec: the product's own page in the system (the English row's id — the records' row) from the inventory log
+          if (m.id == null && Number.isInteger(Number(x.id)) && x.lang !== 'ar') m.id = Number(x.id); found.set(k, m); });
       }
       if (g !== gen) return { ok: false, reason: 'stale' };
       media = found;

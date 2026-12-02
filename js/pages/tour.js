@@ -147,11 +147,18 @@
     // replaceChildren writes a null as the text «null» (it was under most steps' text): the parts that are there only
     tip.replaceChildren(...[el('span', 'ibt-arrow'),
       el('div', 'ibt-head', [el('span', 'ibt-av', capIcon()), el('span', 'ibt-who', [el('b', null, 'المعلم الذكي'), el('small', null, g.title)]),
-        el('span', 'ibt-step', done ? 'خلصنا ✓' : 'خطوة ' + (i + 1) + ' من ' + n, { 'data-tour-step': done ? 'done' : String(i + 1) })]),
+        // the step counter (Safwat 2 Dec — «عيد تصميم البانر … وبالذات تصميم عدد الخطوات»): «خطوة» small, the step's number big, «من N»
+        // small — one line, never wrapped; its text stays «خطوة N من M»
+        done ? el('span', 'ibt-step ibt-step-done', 'خلصنا ✓', { 'data-tour-step': 'done' })
+          : el('span', 'ibt-step', [el('small', null, 'خطوة '), el('b', null, String(i + 1)), el('small', null, ' من ' + n)], { 'data-tour-step': String(i + 1), 'aria-label': 'خطوة ' + (i + 1) + ' من ' + n })]),
+      // one progress bar under the head instead of a row of dashes that wrapped into two lines
+      el('div', 'ibt-prog', el('i', null, null, { style: 'inline-size:' + Math.round(((done ? n : i + 1) / Math.max(1, n)) * 100) + '%' }),
+        { role: 'progressbar', 'aria-label': 'التقدّم في الشرح', 'aria-valuemin': '0', 'aria-valuemax': String(n), 'aria-valuenow': String(done ? n : i + 1) }),
       el('div', 'ibt-body', done ? (g.done || 'كده خلصت الخطوات ✓') : s.text, { 'data-tour-text': '' }),
       line ? el('div', 'ibt-now', [el('b', null, 'دلوقتي'), el('span', null, line)], { 'data-tour-now': '' }) : null,
       hint ? el('div', 'ibt-hint', [el('i'), el('span', null, hint)]) : null,
-      el('div', 'ibt-foot', [el('span', 'ibt-dots', g.steps.map((_, k) => el('i', done || k < i ? 'done' : k === i ? 'on' : '')), { 'aria-hidden': 'true' }), backBtn, nextBtn, endBtn])].filter(Boolean));
+      // the buttons: «التالي» the main one first (on the right), «رجوع» beside it, «إنهاء الشرح» apart at the other end
+      el('div', 'ibt-foot', [nextBtn, backBtn, endBtn])].filter(Boolean));
     run.drawn = keyOf(lost, line, nx);
   }
   const keyOf = (lost, line, nx) => (run.done ? 'd' : run.i) + '|' + (run.via ? 'v' : '') + (lost ? 'l' : '') + (run.waitAt || run.saving ? 'w' : '') + '|' + line + '|' + (nx ? 'n' + run.picked : '');

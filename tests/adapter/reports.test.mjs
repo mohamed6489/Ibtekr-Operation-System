@@ -75,7 +75,7 @@ test('remove: through report_delete; what he placed of it in his pages goes with
   eq([(await no.D.remove(R1)).reason, no.D.all().length], ['notfound', 2]);
 });
 
-test('0203 — an edit and a delete: the admin, and its maker while he may give its «مين يشوفه» — `own` / `beyond` follow the server\'s can_edit; a write refused as «not his to change» reads the list again', async () => {
+test('0204 — an edit and a delete: the admin, and its maker while he may give its «مين يشوفه» — `own` / `beyond` follow the server\'s can_edit; a write refused as «not his to change» reads the list again', async () => {
   const R3 = 'fa000000-0000-4000-8000-000000000003';
   const row = (id, by, scope, can) => ({ id, name: 'تقرير', spec: SPEC, shape: 'table', scope, role_id: scope === 'role' ? 'ops' : null, home: 'reports:orders', send: null, last_sent: null, created_by: by, owner_name: 'x', created_at: '2026-12-01T08:00:00Z', updated_at: '2026-12-01T08:00:00Z', can_edit: can, mine: true });
   const { D, stub } = load({ me: EMP, responses: { 'rpc:reports_list': ok([row(R1, 'u-emp', 'me', true), row(R2, 'u-emp', 'company', false), row(R3, 'u-lead', 'role', false)]) } }); await D.load();

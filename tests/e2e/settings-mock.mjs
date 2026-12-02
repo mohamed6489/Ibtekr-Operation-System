@@ -132,7 +132,7 @@ export function settingsRoute(c) {
     }
     // 0195 (Safwat 1 Dec [#17]): the saved reports — who sees one: its maker, the admin, the company, the role's members (and its manager);
     // who may give which «مين يشوفه»: the admin any, a role's manager his role, anyone «ليا بس»; edit / delete: the admin, and its maker
-    // while he may give the «مين يشوفه» it has (0203 — a report shared beyond that is the admin's to manage)
+    // while he may give the «مين يشوفه» it has (0204 — a report shared beyond that is the admin's to manage)
     const rSee = (r) => active && (r.created_by === u.id || admin || r.scope === 'company' || (r.scope === 'role' && (qRoles().includes(r.role_id) || qMgr(r.role_id))));
     const rScope = (scope, rid) => active && (scope === 'me' ? true : scope === 'company' ? admin : scope === 'role' ? !!rid && S.roles.some((r) => r.id === rid && !r.hidden) && qMgr(rid) : false);
     const rEdit = (r) => active && (admin || (r.created_by === u.id && rScope(r.scope, r.role_id || null)));
@@ -211,8 +211,11 @@ export function settingsRoute(c) {
       if (!['manager', 'employee', 'viewer'].includes(body.p_level)) return refuse(400, '22023', 'invalid: level');
       if (body.p_role === 'admin') return refuse(400, '22023', 'the admin role has every permission'); if (!permsOk(body.p_perms)) return refuse(400, '22023', 'invalid: perms');
       const r = role(body.p_role); if (!r) return refuse(404, 'P0002', 'no such role');
-      if (body.p_level === 'employee') r.permissions = { ...body.p_perms }; else r.level_perms = { ...(r.level_perms || {}), [body.p_level]: { ...body.p_perms } };
-      S.writes.push({ table: 'roles', op: 'level_perms', id: r.id, level: body.p_level }); logRow('settings.role.perms', 'role', r.id, null, { level: body.p_level }); return json(204, null);
+      const apply = () => { if (body.p_level === 'employee') r.permissions = { ...body.p_perms }; else r.level_perms = { ...(r.level_perms || {}), [body.p_level]: { ...body.p_perms } };
+        S.writes.push({ table: 'roles', op: 'level_perms', id: r.id, level: body.p_level }); logRow('settings.role.perms', 'role', r.id, null, { level: body.p_level }); return json(204, null); };
+      const slow = Array.isArray(S.slowLevel) ? S.slowLevel.shift() : S.slowLevel; // a slow write (ms, or one per write in turn): the next click is made while it is out
+      if (slow) return new Promise((done) => setTimeout(() => done(apply()), slow));
+      return apply();
     }
     if (name === 'member_level_set') {
       if (!['manager', 'employee', 'viewer'].includes(body.p_level)) return refuse(400, '22023', 'invalid: level');

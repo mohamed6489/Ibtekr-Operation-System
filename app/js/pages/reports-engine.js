@@ -376,7 +376,7 @@
       u.Button({ size: 'sm', type: 'brand', icon: 'plus', label: 'تقرير مخصص', attrs: { 'data-rep-new': '' }, onClick: () => { if (c.close) c.close(); openForm({ key, onSaved: after }); } }),
       u.Button({ size: 'sm', icon: 'plus', label: 'إضافة تقرير موجود', attrs: { 'data-rep-existing': '' }, onClick: () => { if (c.close) c.close(); pickExisting(key, after); } }));
   }
-  /** A report row's own actions in the customization list: edit (the admin, and its maker while he may give its «مين يشوفه» — 0203;
+  /** A report row's own actions in the customization list: edit (the admin, and its maker while he may give its «مين يشوفه» — 0204;
    *  his own report shared beyond that says so in the button's place), and off this page for what he put here. */
   function rowActions(key, id, ctx) {
     const u = U(); const D0 = Defs(); const c = ctx || {}; if (!u || !D0) return null; const out = [];
@@ -387,7 +387,7 @@
     if (D0.placed(key).includes(String(id))) out.push(u.Button({ size: 'sm', type: 'text', label: 'شيله من الصفحة', attrs: { 'data-rep-unplace': String(id) }, onClick: () => { D0.unplace(key, String(id)); if (c.close) c.close(); after(); } }));
     return out.length ? u.h('span', { class: 'rep-row-acts' }, out) : null;
   }
-  // his own report, shared beyond what he may give (the admin shared it wider, or he manages that team no more — 0203)
+  // his own report, shared beyond what he may give (the admin shared it wider, or he manages that team no more — 0204)
   const heldWhy = (d) => 'التقرير ده متشارك مع «' + Defs().scopeLabel(d) + '» — أوسع من اللي تقدر تشاركه، فتعديله ومسحه عند الأدمن.';
   // ---- a saved report opened from a list (the settings, «إجراءات ذكية»): a smart one on its own days counted from today, a custom
   // one on every day — the popup's own period filter changes it

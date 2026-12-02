@@ -1,4 +1,4 @@
--- Tests for 0203_report_edit_scope (docs/superpowers/plans/2026-12-02-report-edit-scope.md): a shared report is its maker's to
+-- Tests for 0204_report_edit_scope (docs/superpowers/plans/2026-12-02-report-edit-scope.md): a shared report is its maker's to
 -- change only while he may still give that «مين يشوفه». One transaction, rolled back; NOTICE 'rls_report_edit_scope: ok' only if
 -- every case passed. Live-safe: made-up members and roles, rows rolled back.
 -- * an employee's own report the admin shared with the company (or with a team he does not manage): he reads it like the others —

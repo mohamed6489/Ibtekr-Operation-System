@@ -1857,6 +1857,18 @@ tr.dragging{background:var(--color-bg-tint)}
 .cf-total{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .cf-total .cf-any{flex:0 1 260px}
 @media (max-width:599px){.cf-total .cf-any{flex:1 1 100%}}
+/* the customers' drawing of 2 Dec (2026-12-02-customers-element.md): a typed state's inputs under a report's row, the days and the
+   period of «آخر أوردر» / «آخر نشاط» in a segment's conditions, and the days beside the period in the kit's «فلتر» */
+.cf-part{margin-top:10px;align-items:start}
+.cf-num .cf-two .input{flex:1}
+.cf-within{display:flex;flex-direction:column;gap:8px}
+.cf-days{display:flex;flex-direction:column;gap:8px}
+.cf-days>.cf-two{flex-wrap:wrap}
+.cf-days>.cf-two .input{flex:0 1 120px}
+.rq-cust[hidden]{display:none}
+.rq-cust-note{margin:8px 0 0}
+.fm-menu .fm-with-days .fm-days,.fm-menu .fm-with-days .fm-cap,.fm-menu .fm-range>.fm-help{grid-column:1/-1}
+.fm-menu .fm-with-days .fm-cap{color:var(--color-text-secondary);margin:4px 0 0}
 /* the tab's search = the kit's .input (36px) with the search icon */
 .fm-menu .fm-q{width:auto;margin:10px 12px 6px;color:var(--color-text-secondary)}
 .fm-menu .fm-list{max-height:260px;overflow:auto;padding:0 4px}

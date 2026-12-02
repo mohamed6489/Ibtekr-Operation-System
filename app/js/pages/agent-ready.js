@@ -446,6 +446,8 @@
   // a state no page holds (storage, …): the alerts of it the member got (the bell's own rows — IBAlerts), the newest first
   const fromAlerts = (p) => (s) => { const L = arr(s.alertsOf ? s.alertsOf(p.element, p.type, p.state) : []);
     return { title: 'التنبيهات اللي وصلتك', headers: ['التنبيه', 'التفاصيل', 'الوقت'], dates: L.map((a) => day(a.at)), rows: L.map((a) => [String(a.title || '').slice(0, 120), String(a.body || '').slice(0, 160), fmt(a.at)]) }; };
+  // the automatic pull from the warehouse has no page log (2026-12-02-direct-alerts.md): the alerts of it the member got
+  READERS['products.update.pulled'] = fromAlerts({ element: 'products', type: 'update', state: 'pulled' });
   // the reads a part needs beyond the pages (IBAgentDetails.gatherFor — each under the member's own rights)
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
     'products.update': ['log'], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],

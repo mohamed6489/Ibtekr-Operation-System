@@ -290,7 +290,7 @@
     try {
       const t = today(); const since = addDays(t, -DAYS_BACK); const reqSince = addDays(t, -REQ_DAYS); const scoreSince = addDays(t.slice(0, 8) + '01', -730);
       const evFrom = String(Number(t.slice(0, 4)) - 1) + '-01-01'; // the evaluations: last year and this one (the quarters of both)
-      const [team, hm, pay, att, ot, req, hol, lt, br, otp, kpis, scores, extras, meet, adj, payroll, docs, set, notes, tasks, paidRows, otAdj, evals, carry, noteLog] = await Promise.all([
+      const [team, hm, pay, att, ot, req, hol, lt, br, otp, kpis, scores, extras, meet, adj, payroll, docs, set, notes, tasks, paidRows, otAdj, evals, carry, noteLog, payEdits] = await Promise.all([
         cl.rpc('hr_team').then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []),
         rows(cl.from('hr_members').select('member_id, shift_start, shift_end, hire_date, leave_days')), // the notes column is closed (hr_member_notes)
         maybe(cl.from('hr_pay').select('member_id, salary, holdback, allowances')),
@@ -320,9 +320,12 @@
         maybe(cl.from('hr_members').select('member_id, leave_carry, leave_carry_year, leave_used_open, leave_used_open_year')),
         // owner batch 14 Nov decision 13 (0089): the evaluation notes of the members I see (empty before the migration)
         maybe(cl.from('hr_notes_log').select('id, member_id, kind, period, body, due_at, ticket_id, by_id, at').order('at', { ascending: false }).limit(1000)),
+        // Dec 1 phase 6 (0196): the newest «تعديل الأرقام» — the salaries table reads its lines again when it moves (sensitive.salaries' rows; empty for the rest and before the migration)
+        maybe(cl.from('hr_payroll_edits').select('id').order('id', { ascending: false }).limit(1)),
       ]);
       if (g !== gen) return { ok: false, reason: 'stale' };
       Object.assign(raw, { team, members: hm, pay, att, ot, req, hol, lt, br, otp, kpis, scores, extras, meet, adj, payroll, docs, settings: set, notes, tasks: tasks.rows, people: tasks.people, paidRows, otAdj, evals, carry, noteLog });
+      data.payEdits = Number(((payEdits || [])[0] || {}).id) || 0;
       tgen += 1; buildRoster(team); shape(); shapeTasks(); st = 'ready'; emit(); subscribe(); return { ok: true };
     } catch (e) { if (g === gen) st = 'error'; emit(); return fail(e); }
   }
@@ -474,7 +477,7 @@
   }
   // the month's lines as the sheet reads them: snapshotted once paid (or approved — 0046's steps), live from hr_payroll_calc before; 0083:
   // a member paid already this month (early or one by one) keeps the line they were paid on, with `transfer` { amount, account, early, at }
-  async function sheetLines(month) {
+  async function sheetLinesRaw(month) {
     const k = monthKey(month || today()); const sh = data.sheets[k]; const paidNow = data.paid[k] || {};
     const mark = (l) => Object.assign(l, { transfer: paidNow[l.member] || null });
     if (sh && (sh.status === 'معتمد' || sh.status === 'مدفوع')) { const r = await payrollLines(k); if (r.ok) r.lines.forEach(mark); return r; }
@@ -482,11 +485,57 @@
     const snap = await payrollLines(k); const kept = new Map(((snap.ok && snap.lines) || []).filter((l) => paidNow[l.member]).map((l) => [l.member, l]));
     return { ok: true, lines: live.lines.map((l) => mark(kept.get(l.member) || l)) };
   }
+  // Dec 1 phase 6 (Safwat — «البونص يظهر لكل واحد في عمود البونص … الصافي بيحسب كل حاجة ما عدا فلوس البونص، إلا في شهر صرف البونص»، 0196):
+  // each line carries what the «البونص» cell shows — `monthBonus`: the quarter's payout in its last month (March · June · September ·
+  // December — it is in that month's net), the month's own bonus in the others (by its evaluation or set by hand; paid with
+  // `paidWith`, never in this month's net) — `bonusBy` ('hand' | 'eval' | 'none') and `edited`, the cells set by hand this month.
+  // Before the migration: the month's bonus from its evaluation, nothing set by hand and no «تعديل الأرقام» (`canEdit` false)
+  const PAY_FIELDS = ['salary', 'bonus', 'overtime', 'extras', 'deductions', 'advance'];
+  const PAY_GENERAL = ['salary', 'extras']; // the numbers that have a field in the member's file: «المرتب» and «البدلات الثابتة»
+  const isPayout = (month) => Number(monthKey(month).slice(5, 7)) % 3 === 0;
+  const payoutMonth = (month) => { const k = monthKey(month); return k.slice(0, 5) + String(Math.ceil(Number(k.slice(5, 7)) / 3) * 3).padStart(2, '0'); };
+  async function payrollMarks(month) {
+    const { data: d, error } = await rpc('hr_payroll_marks', { p_month: monthArg(month) });
+    if (error) return absent(error) ? { ok: true, missing: true, marks: {} } : fail(error);
+    const marks = {}; (Array.isArray(d) ? d : []).forEach((r) => { marks[r.member_id] = { bonus: Number(r.bonus) || 0, by: ['hand', 'eval'].includes(r.bonus_by) ? r.bonus_by : 'none', edited: (Array.isArray(r.edited) ? r.edited : []).filter((x) => PAY_FIELDS.includes(x)) }; });
+    return { ok: true, marks };
+  }
+  async function sheetLines(month) {
+    const k = monthKey(month || today()); const [r, mk] = await Promise.all([sheetLinesRaw(k), payrollMarks(k)]);
+    if (!r.ok) return r; const marks = (mk.ok && mk.marks) || {}; const before = !mk.ok || !!mk.missing; const payout = isPayout(k);
+    r.lines.forEach((l) => { const x = marks[l.memberUid] || null; const ev = x ? null : evalBonus(l.member, k);
+      Object.assign(l, { payout, paidWith: payoutMonth(k), monthBonus: payout ? l.quarterBonus : x ? x.bonus : ev != null ? ev : 0,
+        bonusBy: x ? x.by : ev != null ? 'eval' : 'none', edited: x ? x.edited : [], canEdit: !before }); });
+    return r;
+  }
+  // «تعديل الأرقام» (0196 — hr_payroll_edit): `values` = { salary?, bonus?, overtime?, extras?, deductions?, advance? } — a number, or null
+  // to give the cell back to the computation; `scope` 'month' (this month alone) | 'general' (the member's file too, for the numbers
+  // that have a field there — PAY_GENERAL; the others stay the month's). The server logs it (the old and the new value and who) and
+  // refuses a salary already transferred. → { ok, changes: [{ field, old, new, scope }] }
+  async function payrollEdit(member, month, values, scope) {
+    const uid = uidOf(member); if (!uid) return no('invalid'); const v = {}; let n = 0;
+    for (const f of PAY_FIELDS) {
+      if (!values || !Object.prototype.hasOwnProperty.call(values, f)) continue; const x = values[f];
+      if (x === null) { v[f] = null; n += 1; continue; }
+      const num = Math.round(Number(x) * 100) / 100; if (String(x).trim() === '' || !isFinite(num) || num < 0 || num > 10000000) return no('invalid', 'amount');
+      v[f] = num; n += 1;
+    }
+    if (!n) return no('invalid');
+    const { data: d, error } = await rpc('hr_payroll_edit', { p_month: monthArg(month), p_member: uid, p_values: v, p_scope: scope === 'general' ? 'general' : 'month' });
+    if (error) {
+      const msg = String(error.message || '');
+      if (absent(error)) return { ok: false, reason: 'missing', field: null, message: 'محتاجة تحديث قاعدة البيانات (0196)' };
+      if (/member paid/.test(msg)) return { ok: false, reason: 'paid', field: null, message: 'المرتب اتحوّل — مفيش تعديل' };
+      if (/sheet locked/.test(msg)) return { ok: false, reason: 'locked', field: null, message: 'كشف الشهر ده معتمد — مفيش تعديل' };
+      return fail(error);
+    }
+    await load(); return { ok: true, changes: Array.isArray(d) ? d : [] }; // load() brings the newest edit's id: the table reads its lines again
+  }
   // the totals of the lines «تحويل المرتبات» shows under its table — what is left to transfer counts the members not paid yet only
   function sheetTotals(lines) {
     const sum = (f, l) => Math.round(l.reduce((n, x) => n + (Number(f(x)) || 0), 0) * 100) / 100;
     const all = lines || []; const left = all.filter((l) => !l.transfer);
-    return { members: all.length, salaries: sum((x) => x.paid, all), bonus: sum((x) => x.quarterBonus, all), overtime: sum((x) => x.otPay + x.restPay, all),
+    return { members: all.length, salaries: sum((x) => x.paid, all), bonus: sum((x) => (x.monthBonus != null ? x.monthBonus : x.quarterBonus), all), bonusInNet: sum((x) => x.quarterBonus, all), overtime: sum((x) => x.otPay + x.restPay, all),
       extras: sum((x) => x.allow + x.leavePay, all), cuts: sum((x) => x.ded + x.advance + x.unpaidCut, all), net: sum((x) => Math.max(0, x.net), all),
       paidAlready: sum((x) => (x.transfer ? x.transfer.amount : 0), all), toTransfer: sum((x) => Math.max(0, x.net), left), left: left.length };
   }
@@ -967,7 +1016,7 @@
     'hr.request.create': ['قدّم طلب', 'الطلبات'], 'hr.request.approve': ['وافق على طلب', 'الطلبات'], 'hr.request.reject': ['رفض طلب', 'الطلبات'], 'hr.request.review': ['راجع طلب', 'الطلبات'], 'hr.request.cancel': ['لغى طلب', 'الطلبات'],
     'hr.member.create': ['ضاف عضو', 'الأعضاء'], 'hr.member.update': ['عدّل بيانات عضو', 'الأعضاء'], 'hr.member.delete': ['حذف عضو', 'الأعضاء'], 'hr.member.invite': ['بعت إيميل الباسورد', 'الأعضاء'], 'hr.member.password': ['باسورد مؤقت جديد', 'الأعضاء'],
     'hr.contract.upload': ['رفع عقد / مستند', 'الأعضاء'], 'hr.contract.void': ['شال مستند', 'الأعضاء'], 'hr.bank.set': ['عدّل الحساب البنكي', 'الأعضاء'], 'hr.bank.reveal': ['كشف رقم الحساب البنكي', 'الأعضاء'],
-    'hr.payroll.review': ['راجع كشف المرتبات', 'المرتبات'], 'hr.payroll.approve': ['اعتمد كشف المرتبات', 'المرتبات'], 'hr.payroll.paid': ['حوّل المرتبات', 'المرتبات'], 'hr.payroll.member': ['حوّل مرتب عضو', 'المرتبات'], 'hr.advance.give': ['حوّل سلفة', 'المرتبات'], 'hr.overtime.adjust': ['صحّح الأوفر تايم', 'المرتبات'], 'hr.payroll.adjust': ['تسوية على الكشف', 'المرتبات'], 'hr.payroll.adjust.void': ['لغى تسوية', 'المرتبات'], 'hr.pay.update': ['عدّل المرتب', 'المرتبات'],
+    'hr.payroll.review': ['راجع كشف المرتبات', 'المرتبات'], 'hr.payroll.approve': ['اعتمد كشف المرتبات', 'المرتبات'], 'hr.payroll.paid': ['حوّل المرتبات', 'المرتبات'], 'hr.payroll.member': ['حوّل مرتب عضو', 'المرتبات'], 'hr.advance.give': ['حوّل سلفة', 'المرتبات'], 'hr.overtime.adjust': ['صحّح الأوفر تايم', 'المرتبات'], 'hr.payroll.adjust': ['تسوية على الكشف', 'المرتبات'], 'hr.payroll.adjust.void': ['لغى تسوية', 'المرتبات'], 'hr.pay.update': ['عدّل المرتب', 'المرتبات'], 'hr.payroll.edit': ['عدّل أرقام المرتب', 'المرتبات'],
     'hr.extra.create': ['مكافأة / خصم', 'المرتبات'], 'hr.extra.decision': ['قرار مكافأة / خصم', 'المرتبات'],
     'hr.evaluate': ['قيّم الشهر', 'التقييم'], 'hr.note.add': ['ملاحظة على التقييم (ميتنج / إنذار / خطة / شكر)', 'التقييم'], 'hr.kpi.rate': ['قيّم الشهر (المؤشرات القديمة)', 'التقييم'], 'hr.kpi.define': ['عدّل مؤشرات الأداء', 'التقييم'], 'hr.meeting.create': ['حدد ميتنج', 'التقييم'], 'hr.meeting.update': ['عدّل ميتنج', 'التقييم'], 'hr.achievement': ['إنجاز', 'التقييم'],
     'hr.task.add': ['ضاف مهمة', 'المهام'], 'hr.task.status': ['غيّر حالة مهمة', 'المهام'], 'hr.task.delete': ['حذف مهمة', 'المهام'], 'hr.task.review': ['راجع مهمة', 'المهام'],
@@ -996,7 +1045,7 @@
 
   window.IBHR = { load, clear, subscribe, unsubscribe, check, state: () => st, data, member, team, everyone, can, decidesOt, settings, hm, span, workDays, workDaysOf, isWorkDay, dayDivisor, scheduleOf, dayMinutes, today, nowMin, addDays, quarterOf, quarterMonths, monthKey, holidayDates, leaveDays, isLeave,
     shiftNow, myShift, clockIn, clockOut, overtimeBegin, overtimeRequest, setAttendance, endShiftFor, fixOut, request, decide, cancel, overtimeDecide, rateMonth, saveKpis,
-    payrollCalc, payrollLines, sheetLines, sheetTotals, slips, transfer, payMember, advanceGive, otAdjust, payDayOf, evaluate, evalTotal, evalRulesOf, evalBonus, quarterEval, monthTasks, noteAdd, notesOf, NOTE_KINDS, cairoIso, bank, bankSet, bankReveal, payrollOpen, payrollStep, payrollPay, addAdjustment, voidAdjustment, addExtra, decideExtra, meetingCreate, meetingUpdate,
+    payrollCalc, payrollLines, sheetLines, sheetTotals, payrollMarks, payrollEdit, PAY_FIELDS, PAY_GENERAL, isPayout, payoutMonth, slips, transfer, payMember, advanceGive, otAdjust, payDayOf, evaluate, evalTotal, evalRulesOf, evalBonus, quarterEval, monthTasks, noteAdd, notesOf, NOTE_KINDS, cairoIso, bank, bankSet, bankReveal, payrollOpen, payrollStep, payrollPay, addAdjustment, voidAdjustment, addExtra, decideExtra, meetingCreate, meetingUpdate,
     holidayAdd, holidayUpdate, holidayConfirm, holidayDelete, leaveTypeAdd, bonusRuleAdd, bonusRuleToggle, otPeriodAdd, otPeriodDelete, saveSettings, roleManagerSet, memberManagerSet, roleManager,
     memberCreate, memberPassword, memberInvite, memberDelete, memberUpdate, payUpdate, canEditMember, memberInfoSet, memberEmailSet, upload, addDocument, voidDocument, fileUrl, checkFile, ACCOUNTS, DOC_KINDS, DEFAULTS, MIME, MAX_BYTES,
     tasksOf, reviewsFor, canTask, canDeleteTask, taskAdd, taskSet, taskDelete, taskReview, loadTasks, people: () => data.people.slice(), TASK_STATUSES, loadLog, logNow, logLabel,

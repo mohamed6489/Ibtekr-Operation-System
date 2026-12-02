@@ -239,8 +239,12 @@
     }
     // 0143: «الحساب» on an expense / a maker move (optional in a sheet — a row with it makes its linked account move)
     const withAcc = (res, d) => { if (filled(d.account)) { const e = D.validateMoneyAccount(d.account, false); if (e) res.errors.account = e; else res.value.account = d.account; } return res; };
-    const expRow = (e) => ({ _id: String(e.id), date: e.date, amount: e.amount, category: e.category, direction: e.direction === 'deposit' ? 'إيداع' : 'سحب', beneficiary: e.beneficiaryName || '', account: e.account || '' });
-    const expJudge = (d) => withAcc(D.validateExpense({ amount: String(d.amount), date: D.formatDateNumeric(d.date), category: d.category, direction: d.direction === 'إيداع' ? 'deposit' : 'withdraw', beneficiary: d.beneficiary ? D.OTHER : '', otherName: d.beneficiary || '' }), d);
+    // «النوع» in the sheet = the kind's shown name, as on the page (Safwat 2 Dec: «المصاريف» for the kind «المصروفات»); a row is read back by
+    // that name, and by the kind's own word too (expAlias — a sheet exported before, or filled with the older word)
+    const expIn = (s) => D.CATEGORIES.find((c) => expLabel(c) === s) || s;
+    const expAlias = () => { const a = {}; D.CATEGORIES.forEach((c) => { const l = expLabel(c); if (l !== c) a[c] = l; }); return a; };
+    const expRow = (e) => ({ _id: String(e.id), date: e.date, amount: e.amount, category: expLabel(e.category), direction: e.direction === 'deposit' ? 'إيداع' : 'سحب', beneficiary: e.beneficiaryName || '', account: e.account || '' });
+    const expJudge = (d) => withAcc(D.validateExpense({ amount: String(d.amount), date: D.formatDateNumeric(d.date), category: expIn(d.category), direction: d.direction === 'إيداع' ? 'deposit' : 'withdraw', beneficiary: d.beneficiary ? D.OTHER : '', otherName: d.beneficiary || '' }), d);
     const expSheet = accSheet('expenses', expRow, expJudge, (v, d) => { const p = {}; ['date', 'amount', 'category', 'direction', 'account'].forEach((k) => { if (filled(d[k])) p[k] = v[k]; }); if (filled(d.beneficiary)) { p.beneficiaryName = v.beneficiaryName; p.beneficiaryIsOther = v.beneficiaryIsOther; } return p; });
     const mvRow = (m) => ({ _id: String(m.id), date: m.date, vendor: m.vendor, type: m.type, typeName: m.type === 'أخرى' ? m.typeName : '', direction: m.direction === 'deposit' ? 'إيداع' : 'سحب', amount: m.amount, account: m.account || '' });
     const mvSheet = accSheet('vendorMoves', mvRow, (d) => withAcc(D.validateVendorMovement(mvIn(d)), d), (v, d) => { const p = {}; ['date', 'type', 'typeName', 'direction', 'amount', 'account'].forEach((k) => { if (filled(d[k])) p[k] = v[k]; }); if (filled(d.vendor)) { p.vendor = v.vendor; p.vendorId = undefined; } return p; });
@@ -303,8 +307,8 @@
           if (d.contractExpires) vstore.setContract(v.id, Object.assign({}, v.contract, { expires: d.contractExpires }), vstore.actor());
           if (filled(d.rate)) vstore.setRate(v.id, d.rate, null, vstore.actor());
           return vOut(await vWritten(v.id)); }) },
-      { id: 'expenses', label: 'الحسابات (المصروفات)', ids: true, canAdd: true, dateKey: 'date', filter: { key: 'category', label: 'النوع', options: () => D.CATEGORIES.slice() }, note: 'الصف من غير ID = مصروف جديد، وبالـ ID = تعديل الخانات المكتوبة بس (تفاصيل المصروف والاشتراك بتفضل). الإلغاء من صفحة الحسابات.',
-        fields: () => [{ key: 'date', label: 'التاريخ', en: 'Date', type: 'date', required: true }, { key: 'amount', label: 'المبلغ (ج.م)', en: 'Amount (EGP)', type: 'number', required: true }, { key: 'category', label: 'النوع', en: 'Category', type: 'enum', options: D.CATEGORIES.slice(), required: true }, { key: 'direction', label: 'إيداع / سحب', en: 'Direction', type: 'enum', options: ['سحب', 'إيداع'] }, { key: 'beneficiary', label: 'المستفيد', en: 'Beneficiary' }, { key: 'account', label: 'الحساب', en: 'Account', type: 'enum', options: D.ACCOUNTS.slice() }],
+      { id: 'expenses', label: 'الحسابات (المصروفات)', ids: true, canAdd: true, dateKey: 'date', filter: { key: 'category', label: 'النوع', options: () => D.CATEGORIES.map(expLabel) }, note: 'الصف من غير ID = مصروف جديد، وبالـ ID = تعديل الخانات المكتوبة بس (تفاصيل المصروف والاشتراك بتفضل). الإلغاء من صفحة الحسابات.',
+        fields: () => [{ key: 'date', label: 'التاريخ', en: 'Date', type: 'date', required: true }, { key: 'amount', label: 'المبلغ (ج.م)', en: 'Amount (EGP)', type: 'number', required: true }, { key: 'category', label: 'النوع', en: 'Category', type: 'enum', options: D.CATEGORIES.map(expLabel), alias: expAlias(), required: true }, { key: 'direction', label: 'إيداع / سحب', en: 'Direction', type: 'enum', options: ['سحب', 'إيداع'] }, { key: 'beneficiary', label: 'المستفيد', en: 'Beneficiary' }, { key: 'account', label: 'الحساب', en: 'Account', type: 'enum', options: D.ACCOUNTS.slice() }],
         presets: { accountant: ['date', 'amount', 'category', 'direction', 'beneficiary', 'account'] },
         rows: () => store.expenses.filter((e) => !e.auto).map(expRow), byId: expSheet.byId, /* [#29]: the platforms' spend is not a sheet row */ check: expSheet.check, apply: expSheet.apply },
       { id: 'vendorMoves', label: 'حركات المبتكرين (عربون / مواصلات / أخرى)', ids: true, canAdd: true, dateKey: 'date', filter: { key: 'type', label: 'النوع', options: () => D.VENDOR_TYPES.slice() }, note: 'الصف من غير ID = حركة جديدة على حساب المبتكر، وبالـ ID = تعديلها — الحركة اللي اتصفّت في تسوية مابتتعدّلش.',
@@ -628,7 +632,7 @@
     const O = window.IbtekrOps; const H = window.IBHR; if (!O || !O.payrollDue || !H || H.state() !== 'ready' || !H.can().salaries) return null;
     const c = accCfg(); const t = H.today(); const base = O.payrollDue(t, { payDay: c.payDay, lead: c.lead, status: 'مسودة' }); const mk = base.month; const sh = H.data.sheets[mk];
     const status = sh ? sh.status : 'لسه ما اتفتحش'; const due = Object.assign({}, base, { show: base.show && status !== 'مدفوع' });
-    const key = mk + '|' + status + '|' + H.data.requests.length + ':' + H.data.overtime.length + ':' + H.data.adjustments.length + ':' + H.data.team.length;
+    const key = mk + '|' + status + '|' + H.data.requests.length + ':' + H.data.overtime.length + ':' + H.data.adjustments.length + ':' + H.data.team.length + ':' + (H.data.payEdits || 0); // Dec 1 phase 6: a number set by hand («تعديل الأرقام») reads the lines again
     if (sh && due.show && payLines.key !== key && payLines.want !== key) { payLines.want = key; H.sheetLines(mk).then((r) => { if (payLines.want !== key) return; payLines.key = key; payLines.lines = r.ok ? r.lines : []; document.dispatchEvent(new CustomEvent('ib:notify')); }); }
     const lines = payLines.key === key ? payLines.lines : []; const net = Math.round(lines.reduce((n, l) => n + (Number(l.net) || 0), 0) * 100) / 100;
     return { due, lines, net, status, month: mk, ready: !sh || payLines.key === key };
@@ -1062,14 +1066,14 @@
     const orders = (window.OrdersApp && window.OrdersApp.vendors) ? window.OrdersApp.vendors() : [];
     return { vendors: names.concat(orders.filter((n) => !seen.has(n.toLowerCase()))), today: TODAY, pages: NAV.filter((n) => !barred(n[2])).map((n) => ({ id: n[2], label: n[1] })) };
   };
-  const AI_ASK = { amount: 'المبلغ كام؟', category: 'النوع إيه؟ (المرتبات، المصروفات، الاشتراكات، الإعلانات)', vendor: 'أنهي مبتكر؟' };
+  const AI_ASK = { amount: 'المبلغ كام؟', category: 'النوع إيه؟ (المرتبات، المصاريف، الاشتراكات، الإعلانات)', vendor: 'أنهي مبتكر؟' };
   const KIND_OF = { addExpense: 'expenses', addVendorMove: 'vendorMoves', addAccountMove: 'accountMoves' };
   const TAB_OF = { expenses: 'expenses', vendorMoves: 'vendors', accountMoves: 'actual' };
   function aiSay(text) { ai.msgs.push({ role: 'ai', text }); aiDraw(); }
   function aiSummary(cmd) {
     const dirWord = cmd.direction === 'deposit' ? 'إيداع' : 'سحب';
     const rows = [['العملية', dirWord + (cmd.type === 'addExpense' ? ' مصروفات' : cmd.type === 'addVendorMove' ? ' للمبتكر' : ' في حساب')], ['المبلغ (ج.م)', num(D.formatMoney(Number(cmd.amount)))]];
-    if (cmd.type === 'addExpense') { rows.push(['النوع', cmd.category]); if (cmd.beneficiary) rows.push(['المستفيد', cmd.beneficiary === D.OTHER ? cmd.otherName : cmd.beneficiary]); }
+    if (cmd.type === 'addExpense') { rows.push(['النوع', expLabel(cmd.category)]); if (cmd.beneficiary) rows.push(['المستفيد', cmd.beneficiary === D.OTHER ? cmd.otherName : cmd.beneficiary]); }
     if (cmd.type === 'addVendorMove') rows.push(['المبتكر', cmd.vendor], ['النوع', cmd.vendorType]);
     if (cmd.type === 'addAccountMove') rows.push(['نوع الحساب', cmd.account]);
     rows.push(['التاريخ', ['اليوم — ', num(D.formatDateNumeric(TODAY))]]);
@@ -1434,7 +1438,9 @@
   function aiLocal(t) {
     if (ai.pending) {
       if (/^(الغي|إلغاء|الغاء|لا|cancel)/i.test(C.norm(t))) { ai.pending = null; aiSay('تمام، لغيت الأمر.'); return; }
-      const filled = C.fillMissing(ai.pending, t, aiCtx());
+      // the kind's own word as the fixed commands know it (Safwat 2 Dec: the kind shows as «المصاريف»)
+      const said = ai.pending.missing.includes('category') ? String(t).replace(/^\s*(ال)?(مصاريف|مصروفات)\s*$/, 'مصروفات') : t;
+      const filled = C.fillMissing(ai.pending, said, aiCtx());
       if (filled.missing.length < ai.pending.missing.length) { ai.pending = null; aiExec(filled); return; }
       const fresh = C.parseCommand(t, aiCtx());
       if (fresh.type !== 'unknown') { ai.pending = null; aiExec(fresh); return; }
@@ -2935,7 +2941,7 @@
       h('div', { class: 'cards five' },
         tile('المبيعات (مكتمل)', D.formatMoney(rep.salesTotal), num(rep.orders + ' أوردر اكتمل في الفترة'), 'sales'),
         tile('حصة إبتكر', D.formatMoney(rep.share), num('من المبيعات المكتملة ' + Math.round(rep.sharePct * 100) + '%'), 'sales'),
-        tile('إجمالي المصروفات', D.formatMoney(rep.expensesTotal), 'المرتبات والمصروفات والاشتراكات والإعلانات', 'expenses'),
+        tile('إجمالي المصروفات', D.formatMoney(rep.expensesTotal), D.BASE_CATEGORIES.map(expLabel).join(' و'), 'expenses'),
         tile('الصافي', D.formatMoney(rep.net), 'حصة إبتكر − المصروفات', 'acc-reports', rep.net < 0 ? 'negative' : rep.net > 0 ? 'positive' : 'off'),
         tile('الحساب الفعلي — الآن', D.formatMoney(rep.actual), 'مجموع الحسابات', 'actual'),
         tile('مستحقات المبتكرين — الآن', D.formatMoney(Math.round(due * 100) / 100), num(vs.filter((v) => Number(v.balance) > 0).length + ' مبتكر ليه رصيد'), 'vendors')),
@@ -2980,7 +2986,7 @@
       h('div', { class: 'cards' },
         U.KpiTile({ label: 'الحساب الفعلي', value: money(rep.actual), unit: 'ج.م', compare: 'off', note: ['بنك + بوسطة + باي موب + محفظة · الرصيد المحتمل ', num(money(rep.potential))], details: () => adet('actual') }),
         U.KpiTile({ label: 'حصة إبتكر من المبيعات', value: money(rep.share), unit: 'ج.م', compare: 'off', note: ['من مبيعات مكتملة ', num(money(rep.salesTotal)), ' · متوسط عمولة ', num(Math.round(rep.sharePct * 1000) / 10 + '%')], details: () => adet('share') }),
-        U.KpiTile({ label: 'إجمالي المصروفات', value: money(rep.expensesTotal), unit: 'ج.م', compare: 'off', note: PER + ' · المرتبات · المصروفات · الاشتراكات · الإعلانات', details: () => adet('exp') }),
+        U.KpiTile({ label: 'إجمالي المصروفات', value: money(rep.expensesTotal), unit: 'ج.م', compare: 'off', note: PER + ' · ' + D.BASE_CATEGORIES.map(expLabel).join(' · '), details: () => adet('exp') }),
         null), // the meeting of 23 Nov [#36]: «صافي الفترة (حصة إبتكر − المصروفات)» and «المواصلات» left the accounts report
       h('div', { class: 'charts' },
         U.ChartCard({ title: 'المصروفات حسب الفئة', subtitle: PER + ' · ' + money(rep.expensesTotal) + ' ج.م', footnote: 'نفس أرقام تاب «المصروفات» في الحسابات', body: barList(rep.expenseRows.map(([l, v, p]) => [expLabel(l), v, money(v) + ' (' + D.formatPct(p) + ')']), { fmt: money }) }),

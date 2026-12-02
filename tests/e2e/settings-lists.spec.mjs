@@ -49,6 +49,8 @@ test('decision 1: a base expense type takes a shown name; an added type is used 
   const body = page.locator('#pg-settings');
   await body.getByRole('tab', { name: 'أنواع المصروفات' }).click();
   await expect(body.locator('[data-expense-kind]')).toHaveText(['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات']);
+  // Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف» by default («المصروفات» is the whole section) — nothing saved for it
+  await expect(body.locator('[data-expense-label]')).toHaveText(['المرتبات', 'المصاريف', 'الاشتراكات', 'الإعلانات']);
   // a base one: ⋮ «تغيير الاسم» only (no «حذف»)
   await body.locator('tr').filter({ has: page.locator('[data-expense-kind="الإعلانات"]') }).locator('button[aria-haspopup=menu]').click();
   await expect(page.getByRole('menuitem', { name: 'حذف' })).toHaveCount(0);
@@ -70,7 +72,7 @@ test('decision 1: a base expense type takes a shown name; an added type is used 
   // the accounts page: the popup offers the shown names and the added type; an expense of it is written
   await openExpenses(page);
   const offered = await addExpense(page, 'إيجار');
-  expect(offered).toEqual(['المرتبات', 'المصروفات', 'الاشتراكات', 'إعلانات ممولة', 'إيجار']);
+  expect(offered).toEqual(['المرتبات', 'المصاريف', 'الاشتراكات', 'إعلانات ممولة', 'إيجار']);
   await expect.poll(() => (mock.accWrites || []).filter((w) => w.table === 'acc_expenses').map((w) => w.category)).toEqual(['إيجار']);
   const details = page.locator('#main .table-card', { hasText: 'تفاصيل المصروفات' });
   await expect(details.locator('tbody tr')).toHaveCount(5);
@@ -86,7 +88,7 @@ test('decision 1: a base expense type takes a shown name; an added type is used 
   await expect(details.locator('tbody')).toContainText('إيجار');
   await expect(details.locator('tfoot, tbody').last()).toContainText('700');
   const after = await addExpense(page, null);
-  expect(after).toEqual(['المرتبات', 'المصروفات', 'الاشتراكات', 'إعلانات ممولة']);
+  expect(after).toEqual(['المرتبات', 'المصاريف', 'الاشتراكات', 'إعلانات ممولة']);
   // the server (the mock's copy of 0093's guard) refuses a type nobody added
   const refused = await page.evaluate(async () => { const r = await window.IBAccounts.add('expenses', { amount: 10, date: '2026-11-01', direction: 'withdraw', category: 'نوع مش موجود', beneficiaryName: 'x', beneficiaryIsOther: true, details: 'x' }); return r && r.ok; }).catch(() => false);
   expect(refused).toBeFalsy();

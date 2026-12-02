@@ -518,7 +518,8 @@
   STATUS_KINDS.retCond = ['سليم', 'تغليف متضرر', 'عيب بسيط', 'ناقص', 'تالف'];
   STATUS_KINDS.maker = ['active', 'leave', 'inactive'];
   STATUS_KINDS.post = ['مجدول', 'اتنشر', 'فشل', 'اتحذف', 'متوقف'];
-  const SHOWN_DEF = { priority: { urgent: 'عاجل', high: 'عالي', normal: 'عادي', low: 'منخفض' },
+  // Safwat 2 Dec: the expense kind «المصروفات» shows as «المصاريف» — «المصروفات» is the whole section (salaries, expenses, subscriptions, ads)
+  const SHOWN_DEF = { expense: { 'المصروفات': 'المصاريف' }, priority: { urgent: 'عاجل', high: 'عالي', normal: 'عادي', low: 'منخفض' },
     ticket: { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' },
     ticketType: { customer: 'مشكلة عميل', vendor: 'مشكلة مبتكر', internal: 'تعليق داخلي' },
     retCond: { 'تغليف متضرر': 'التغليف متضرر', 'عيب بسيط': 'فيه عيب بسيط', 'ناقص': 'ناقص قطع / مش كامل' },
@@ -586,7 +587,7 @@
     const out = {}; if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
     for (const kind of Object.keys(STATUS_KINDS)) {
       const m = v[kind]; if (!m || typeof m !== 'object' || Array.isArray(m)) continue; const k2 = {};
-      for (const s of valuesOf(kind, src)) { const t = typeof m[s] === 'string' ? m[s].replace(/\s+/g, ' ').trim() : ''; if (t && t !== s && t !== (SHOWN_DEF[kind] || {})[s] && t.length <= LABEL_MAX && !/[<>]/.test(t)) k2[s] = t; }
+      for (const s of valuesOf(kind, src)) { const t = typeof m[s] === 'string' ? m[s].replace(/\s+/g, ' ').trim() : ''; if (t && t !== ((SHOWN_DEF[kind] || {})[s] || s) && t.length <= LABEL_MAX && !/[<>]/.test(t)) k2[s] = t; }
       if (Object.keys(k2).length) out[kind] = k2;
     }
     return out;
@@ -808,7 +809,9 @@
       const rl1 = rl0.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds').order('sort', { ascending: true }).limit(1000) : rl0;
       const rl2 = rl1.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort').order('sort', { ascending: true }).limit(1000) : rl1;
       if (sc.error || rl2.error) { ntree = null; return null; }
-      const S = sc.data || []; const Rr = (rl2.data || []).map((r) => Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true }));
+      // a rule saved before a drawing reads as its moved ids (the faults and the storage are «الذكاء الاصطناعي › معلومات» — 0197 moves the saved rows)
+      const NC = window.IBNotifCatalog; const mv = (r) => (NC && NC.movedRule ? NC.movedRule(r) : r);
+      const S = sc.data || []; const Rr = (rl2.data || []).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true })));
       ntree = { mains: S.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
         subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })) };
       return ntree;

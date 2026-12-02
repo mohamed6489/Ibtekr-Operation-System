@@ -50,13 +50,15 @@ const COLS = {
   // the HR rebuild (0083): who was paid per month, the overtime fixes (no direct write — the RPCs below)
   hr_payroll_paid: ['month', 'member_id', 'amount', 'account', 'early_reason', 'paid_by', 'paid_at'],
   hr_ot_adjust: ['id', 'member_id', 'month', 'minutes', 'reason', 'by_id', 'at'],
+  // Dec 1 phase 6 (0196): the salaries' numbers set by hand — read by sensitive.salaries, written by hr_payroll_edit below
+  hr_payroll_edits: ['id', 'month', 'member_id', 'field', 'value', 'old_value', 'scope', 'created_by', 'created_at'],
   hr_documents: ['id', 'member_id', 'kind', 'path', 'name', 'start_on', 'end_on', 'created_by', 'created_at', 'voided_by', 'voided_at'],
   hr_tasks: ['id', 'member_id', 'title', 'status', 'day', 'reason', 'reviewer_id', 'until', 'review_note', 'done_at', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at', 'deleted_by'],
   // owner batch 14 Nov decision 13 (0089): the evaluation notes — read-only, written by hr_member_note_add below
   hr_notes_log: ['id', 'member_id', 'kind', 'period', 'body', 'due_at', 'ticket_id', 'by_id', 'at'],
 };
 const KEY = { hr_attendance: 'attendance', hr_overtime: 'overtime', hr_requests_v: 'requests', hr_holidays: 'holidays', hr_leave_types: 'leave_types', hr_bonus_rules: 'bonus_rules', hr_ot_periods: 'ot_periods',
-  hr_kpis: 'kpis', hr_scores: 'scores', hr_extras: 'extras', hr_meetings: 'meetings', hr_adjustments: 'adjustments', hr_payroll: 'payroll', hr_payroll_lines: 'payroll_lines', hr_documents: 'documents', hr_members: 'members', hr_pay: 'pay', hr_tasks: 'tasks', hr_payroll_paid: 'payroll_paid', hr_ot_adjust: 'ot_adjust', hr_notes_log: 'notes_log' };
+  hr_kpis: 'kpis', hr_scores: 'scores', hr_extras: 'extras', hr_meetings: 'meetings', hr_adjustments: 'adjustments', hr_payroll: 'payroll', hr_payroll_lines: 'payroll_lines', hr_documents: 'documents', hr_members: 'members', hr_pay: 'pay', hr_tasks: 'tasks', hr_payroll_paid: 'payroll_paid', hr_ot_adjust: 'ot_adjust', hr_notes_log: 'notes_log', hr_payroll_edits: 'payroll_edits' };
 
 export function hrState(opts = {}) {
   const T = '2026-11-01T08:00:00Z'; const copy = (l) => (l || []).map((x) => JSON.parse(JSON.stringify(x)));
@@ -84,6 +86,8 @@ export function hrState(opts = {}) {
     // the HR rebuild (0083)
     payroll_paid: copy(opts.hrPayrollPaid).map((x) => ({ early_reason: null, paid_by: null, paid_at: T, ...x })),
     ot_adjust: copy(opts.hrOtAdjust).map((x, i) => ({ id: i + 1, by_id: null, at: T, ...x })),
+    // Dec 1 phase 6 (0196): opts.hrPayrollEdits seeds them; opts.hrNoPayrollEdit = the database before the migration (no table, no RPCs)
+    payroll_edits: copy(opts.hrPayrollEdits).map((x, i) => ({ id: i + 1, old_value: null, scope: 'month', created_by: null, created_at: T, ...x })), noPayrollEdit: !!opts.hrNoPayrollEdit,
     evaluations: copy(opts.hrEvaluations).map((x) => ({ note: null, rated_by: null, rated_at: T, ...x })), documents: copy(opts.hrDocuments).map((x, i) => ({ id: i + 1, start_on: null, end_on: null, created_by: null, created_at: T, voided_by: null, voided_at: null, ...x })),
     // «ملفي › مهامي» (decision 25, 0048): no direct write — hr_task_add / set / delete / review below
     tasks: copy(opts.hrTasks).map((x, i) => ({ id: i + 1, status: 'لسه', day: hrToday(), reason: null, reviewer_id: null, until: null, review_note: null, done_at: null, created_by: x.member_id, created_at: T, updated_by: null, updated_at: T, deleted_at: null, deleted_by: null, ...x })),
@@ -100,6 +104,8 @@ export function hrRoute(c) {
   const fn = method === 'POST' && path === '/functions/v1/team-admin' && ((c.body() || {}).action !== 'files_wipe'); const sto = /^\/storage\/v1\/object\/(sign\/)?hr-docs\/(.+)$/.exec(path);
   if (!(rest && COLS[rest[1]]) && !rpc && !fn && !sto) return null;
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+  if (H.noPayrollEdit && rest && rest[1] === 'hr_payroll_edits') return refuse(404, '42P01', 'relation "public.hr_payroll_edits" does not exist');
+  if (H.noPayrollEdit && rpc && /^hr_payroll_(marks|edit)$/.test(rpc[1])) return refuse(404, 'PGRST202', 'Could not find the function public.' + rpc[1] + ' in the schema cache');
   const now = new Date().toISOString(); const today = hrToday();
   // a signed URL opened with no key (a new tab): its token opens the object
   if (sto && method === 'GET') { const obj = H.objects.get(decodeURIComponent(sto[2])); return obj ? c.route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': obj.type || 'application/pdf' }, body: Buffer.from('%PDF-1.4 mock') }) : json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' }); }
@@ -365,6 +371,36 @@ export function hrRoute(c) {
       return json(200, score);
     }
     if (f === 'hr_payroll_calc') { if (!salaries) return no(); return json(200, calc(H, mock, monthOf(b.p_month))); }
+    // ---------- Dec 1 phase 6 (0196): the marks beside the lines, and «تعديل الأرقام» ----------
+    if (f === 'hr_payroll_marks') {
+      if (!salaries) return no(); const m = monthOf(b.p_month);
+      return json(200, H.pay.filter((p) => Number(p.salary) > 0 && (mock.profiles.find((x) => x.id === p.member_id) || {}).status === 'active').map((p) => ({ member_id: p.member_id, bonus: monthBonus(H, mock, p.member_id, m),
+        bonus_by: editOf(H, p.member_id, m, 'bonus') != null ? 'hand' : H.evaluations.some((e) => e.member_id === p.member_id && e.month === m) ? 'eval' : 'none', edited: PAY_FIELDS.filter((k) => editOf(H, p.member_id, m, k) != null) })));
+    }
+    if (f === 'hr_payroll_edit') {
+      if (!salaries) return no(); const m = monthOf(b.p_month); const id = b.p_member; const scope = b.p_scope == null ? 'month' : b.p_scope; const vals = b.p_values;
+      if (!b.p_month || !id || !vals || typeof vals !== 'object' || Array.isArray(vals)) return bad('input'); if (!['month', 'general'].includes(scope)) return bad('scope');
+      if (H.payroll_paid.some((x) => x.month === m && x.member_id === id) || H.payroll.some((x) => x.month === m && x.status === 'مدفوع')) return refuse(400, '22023', 'member paid');
+      if (H.payroll.some((x) => x.month === m && x.status === 'معتمد')) return refuse(400, '22023', 'sheet locked');
+      const pay = H.pay.find((x) => x.member_id === id); let c0 = calc(H, mock, m).find((l) => l.member_id === id); if (!pay || !c0) return nf();
+      const qEnd = Number(m.slice(5, 7)) % 3 === 0; const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100; const out = []; const txt = []; const NAMES = { salary: 'المرتب', bonus: 'البونص', overtime: 'الأوفر تايم', extras: 'الإضافات', deductions: 'الخصومات', advance: 'السلف' };
+      const put = (field, value, old, sc) => { H.payroll_edits.push({ id: nextId(), month: m, member_id: id, field, value, old_value: old, scope: sc, created_by: u.id, created_at: now }); };
+      const keys = Object.keys(vals).sort(); if (keys.some((k) => !PAY_FIELDS.includes(k))) return bad('field');
+      if (keys.some((k) => vals[k] !== null && (typeof vals[k] !== 'number' || !Number.isFinite(vals[k]) || vals[k] < 0 || vals[k] > 10000000))) return bad('amount');
+      for (const k of keys) {
+        const cur = r2(k === 'salary' ? c0.paid : k === 'bonus' ? (qEnd ? c0.quarter_bonus : monthBonus(H, mock, id, m)) : k === 'overtime' ? c0.ot_pay + c0.rest_pay : k === 'extras' ? c0.allowances + c0.leave_pay : k === 'deductions' ? c0.deductions + c0.unpaid_cut : c0.advance);
+        if (vals[k] === null) { if (editOf(H, id, m, k) == null) continue; put(k, 0, cur, 'reset'); out.push({ field: k, old: cur, new: null, scope: 'reset' }); txt.push(NAMES[k] + ': ' + cur.toFixed(2) + ' ← المحسوب'); continue; }
+        const v = r2(vals[k]); if (v === cur) continue; const one = scope === 'general' && ['salary', 'extras'].includes(k) ? 'general' : 'month';
+        if (one === 'general' && k === 'salary') { put(k, v, cur, 'general'); pay.salary = r2(v + (Number(pay.holdback) || 0)); }
+        else if (one === 'general') { put(k, v, cur, 'general'); const c1 = calc(H, mock, m).find((l) => l.member_id === id); const part = Math.max(0, r2(c1.allowances + c1.leave_pay - (Number(pay.allowances) || 0)));
+          const fixed = Math.max(0, r2(v - part)); pay.allowances = fixed; if (r2(fixed + part) !== v) put(k, v, cur, 'month'); }
+        else put(k, v, cur, 'month');
+        out.push({ field: k, old: cur, new: v, scope: one }); txt.push(NAMES[k] + (one === 'general' ? ' (عام)' : '') + ': ' + cur.toFixed(2) + ' ← ' + v.toFixed(2));
+      }
+      // the server's own log row (old → new and who) — entity «hr_pay»: read by sensitive.salaries only
+      if (out.length) mock.activityRows.push({ id: mock.activityRows.length + 100001, at: now, actor: u.id, action: 'hr.payroll.edit', entity: 'hr_pay', entity_id: id, new_value: m.slice(0, 7) + ' · ' + txt.join(' · ') });
+      return json(200, out);
+    }
     // ---------- the HR rebuild (0083): the evaluation, «تحويل المرتبات», one member's pay, an advance, the overtime fix ----------
     if (f === 'hr_evaluations_list') {
       if (!active) return no(); const from = monthOf(b.p_from); const to = [monthOf(b.p_to), monthOf(today)].sort()[0]; if (!b.p_from || !b.p_to || from > to) return bad('range');
@@ -548,7 +584,7 @@ export function hrRoute(c) {
     if ((CLOSED[t] || []).some((x) => sel.includes(x) || sel.includes('*'))) return refuse(403, '42501', 'permission denied for table ' + t);
     if (!active) return json(200, []);
     const visible = t === 'hr_pay' || t === 'hr_extras' || t === 'hr_payroll_lines' || t === 'hr_payroll_paid' ? (r) => salaries || own(r) : t === 'hr_adjustments' ? (r) => salaries || (own(r) && !r.voided_at)
-      : t === 'hr_payroll' ? () => salaries : t === 'hr_documents' ? (r) => editor || own(r) : ['hr_holidays', 'hr_leave_types', 'hr_bonus_rules', 'hr_ot_periods'].includes(t) ? () => true
+      : t === 'hr_payroll' || t === 'hr_payroll_edits' ? () => salaries : t === 'hr_documents' ? (r) => editor || own(r) : ['hr_holidays', 'hr_leave_types', 'hr_bonus_rules', 'hr_ot_periods'].includes(t) ? () => true
       : t === 'hr_tasks' ? (r) => !r.deleted_at && (sees(r.member_id) || (r.reviewer_id === u.id && r.status === 'جاهزة للمراجعة')) : (r) => sees(r.member_id);
     let list = H[key].map((r) => (t === 'hr_requests_v' ? { ...r, code: 'HR-' + String(r.id).padStart(4, '0'), amount: salaries || r.member_id === u.id ? r.amount : null } : r)).filter(visible).filter(match);
     const ord = url.searchParams.get('order'); if (ord) { const [col, dir] = ord.split('.'); list = list.slice().sort((a, b) => (a[col] < b[col] ? -1 : a[col] > b[col] ? 1 : 0) * (dir === 'desc' ? -1 : 1)); }
@@ -623,7 +659,15 @@ function leaveLeft(H, id, year) {
   return Math.max(0, days + carry - open - used);
 }
 
-// hr_payroll_calc (0046 + 0083): the month's lines from the live rows
+// Dec 1 phase 6 (0196): the number set by hand for a cell — the field's latest row when it is the month's own (a «general» / «reset»
+// row after it gives the cell back to the computation); a month's own bonus = that number, else its evaluation's % of the holdback
+const PAY_FIELDS = ['salary', 'bonus', 'overtime', 'extras', 'deductions', 'advance'];
+function editOf(H, id, m, field) { const l = (H.payroll_edits || []).filter((e) => e.member_id === id && e.month === m && e.field === field).sort((a, b) => b.id - a.id)[0]; return l && l.scope === 'month' ? Number(l.value) : null; }
+function monthBonus(H, mock, id, m) {
+  const hand = editOf(H, id, m, 'bonus'); if (hand != null) return hand; const e = H.evaluations.find((x) => x.member_id === id && x.month === m); const p = H.pay.find((x) => x.member_id === id);
+  const pct = e ? evRow(mock, H, id, m, e).pct : null; return pct == null || !p ? 0 : Math.round(((Number(p.holdback) || 0) * pct / 100 + Number.EPSILON) * 100) / 100;
+}
+// hr_payroll_calc (0046 + 0083 + 0196): the month's lines from the live rows, each cell set by hand taking its number
 function calc(H, mock, m0) {
   const m1 = nextMonth(m0); const mo = Number(m0.slice(5, 7)); const qEnd = mo % 3 === 0; const q0 = m0.slice(0, 5) + String(mo - ((mo - 1) % 3)).padStart(2, '0') + '-01';
   const qRef = m0.slice(0, 4) + '-Q' + Math.ceil(mo / 3); const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -643,12 +687,18 @@ function calc(H, mock, m0) {
     const set = hrSet(mock);
     // 0155: the quarter's months, each rated month's % of its holdback (the result × the point)
     const ev = [0, 1, 2].map((i) => nextMonth(q0, i)).map((m) => { const e = H.evaluations.find((x) => x.member_id === id && x.month === m); return e ? evRow(mock, H, id, m, e).pct : null; });
+    // 0196: a month's bonus set by hand takes that month's place in the quarter (not the payout month's own — that one is the whole payout)
+    const evHand = [0, 1].map((i) => editOf(H, id, nextMonth(q0, i), 'bonus')).concat([null]);
     const ex = H.extras.filter((e) => e.member_id === id && e.quarter === qRef && e.status === 'معتمدة').reduce((n, e) => n + Number(e.amount), 0);
-    const qb = qEnd ? r2(ev.reduce((n, x) => n + (x != null ? r2(hb * x / 100) : 0), 0) + ex) : 0;
+    const qb0 = qEnd ? r2(ev.reduce((n, x, i) => n + (evHand[i] != null ? evHand[i] : x != null ? r2(hb * x / 100) : 0), 0) + ex) : 0;
     const ota = (H.ot_adjust || []).filter((a) => a.member_id === id && a.month === m0).reduce((n, a) => n + Number(a.minutes), 0); const otAll = Math.max(0, otm + ota);
     const ld = mo === 12 && (set.leaveYearEnd || 'pay') === 'pay' ? leaveLeft(H, id, Number(m0.slice(0, 4))) : 0; const lp = r2(s / 24 * ld);
-    const paid = r2(s - hb); const otp = r2(s / 24 / 8 * otAll / 60); const rp = r2(s / 24 * 2 * rd); const uc = r2(s / 24 * ud); const al2 = r2(al + plus); const ded = r2(minus);
-    return { member_id: id, name: prof.name, salary: s, holdback: hb, paid, ot_minutes: otAll, ot_pay: otp, rest_days: rd, rest_pay: rp, unpaid_days: ud, unpaid_cut: uc, allowances: al2, deductions: ded, advance: r2(adv),
-      quarter_bonus: qb, net: r2(paid + otp + rp + al2 - ded - adv - uc + qb + lp), missing_scores: qEnd ? ev.filter((x) => x == null).length : 0, leave_days_paid: ld, leave_pay: lp };
+    const o = Object.fromEntries(PAY_FIELDS.map((k) => [k, editOf(H, id, m0, k)]));
+    const paid = o.salary != null ? o.salary : r2(s - hb); const otp = o.overtime != null ? o.overtime : r2(s / 24 / 8 * otAll / 60); const rp = o.overtime != null ? 0 : r2(s / 24 * 2 * rd);
+    const lp2 = o.extras != null ? Math.min(lp, o.extras) : lp; const al2 = o.extras != null ? r2(Math.max(0, o.extras - lp2)) : r2(al + plus);
+    const uc0 = r2(s / 24 * ud); const uc = o.deductions != null ? Math.min(uc0, o.deductions) : uc0; const ded = o.deductions != null ? r2(Math.max(0, o.deductions - uc)) : r2(minus);
+    const adv2 = o.advance != null ? o.advance : r2(adv); const qb = qEnd ? (o.bonus != null ? o.bonus : qb0) : 0;
+    return { member_id: id, name: prof.name, salary: o.salary != null ? r2(o.salary + hb) : s, holdback: hb, paid, ot_minutes: otAll, ot_pay: otp, rest_days: rd, rest_pay: rp, unpaid_days: ud, unpaid_cut: uc, allowances: al2, deductions: ded, advance: adv2,
+      quarter_bonus: qb, net: r2(paid + otp + rp + al2 - ded - adv2 - uc + qb + lp2), missing_scores: qEnd ? ev.filter((x, i) => x == null && evHand[i] == null).length : 0, leave_days_paid: ld, leave_pay: lp2 };
   }).sort((a, b) => (a.name < b.name ? -1 : 1));
 }

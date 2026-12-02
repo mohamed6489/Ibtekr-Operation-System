@@ -76,7 +76,9 @@ test('the accounts, the custody and the makers\' money: each type\'s deposits / 
     balances: [{ vendorId: 'v1', balance: 1200 }, { vendorId: 'v2', balance: null }],
     withdrawals: [{ id: 9, vendorId: 'v1', amount: 700, status: 'approved', at: '2026-11-20T10:00:00Z' }, { id: 10, vendorId: 'v2', amount: 300, status: 'pending', at: '2026-11-28T10:00:00Z' }] };
   const r = (e, t, st) => R.rowsOfPart(P(e, t, st), s);
-  assert.deepEqual(r('accounts', 'expenses', 'withdraw').rows, [['2026-11-20', 'المصروفات', 300, 'مكتبة', 'الخزنة', 'كريم']]); // not the salaries / ads, not a voided one
+  // Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف» («المصروفات» is the whole section) — the row and the report's title
+  assert.deepEqual(r('accounts', 'expenses', 'withdraw').rows, [['2026-11-20', 'المصاريف', 300, 'مكتبة', 'الخزنة', 'كريم']]); // not the salaries / ads, not a voided one
+  assert.equal(r('accounts', 'expenses', 'withdraw').title, 'سحوبات المصاريف'); assert.equal(r('accounts', 'expenses', 'deposit').title, 'إيداعات المصاريف');
   assert.deepEqual(r('accounts', 'expenses', 'deposit').rows.map((x) => x[1]), ['نقل']); // an added kind is an expense too
   assert.deepEqual(r('accounts', 'payroll', 'withdraw').rows.map((x) => x[2]), [9000]); assert.deepEqual(r('accounts', 'ads', 'withdraw').rows.map((x) => x[3]), ['Meta Ads']);
   assert.deepEqual(r('accounts', 'expenses', 'withdraw').sum, [2]); assert.deepEqual(r('accounts', 'expenses', 'withdraw').dates, ['2026-11-20']);
@@ -115,14 +117,43 @@ test('the products\' and the makers\' updates from the activity log (the field n
       { seg: 'comments', status: 'جديدة', handle: 'زائر', platform: 'facebook', waiting: 3, unread: 1, assignee: '—', lastAt: '2026-11-29T09:00:00Z' }],
     stock: [{ name: 'Lamp', sku: 'L1', vendor: 'Glody', sub: '#902', status: 'مفقود', since: '2026-11-25' }, { name: 'Rug', sku: 'R1', vendor: 'Glody', status: 'متاح للبيع', since: '2026-11-01' }],
     consolidations: [{ order: '12', customer: 'هدى', zone: 'T', since: '2026-11-20', subs: [[1], [2]] }, { order: '13', customer: 'نور', zone: 'T', since: '2026-11-28', subs: [[1]] }], consDays: 5,
-    alertsOf: (e, t, st) => (e === 'storage' ? [{ title: 'التخزين امتلأ', body: 'الداتابيز 82%', at: '2026-11-29T06:00:00Z' }] : []) };
+    alertsOf: (e, t, st) => (e === 'ai' && t === 'info' && st === 'storage' ? [{ title: 'مساحة التخزين', body: 'الداتابيز 82%', at: '2026-11-29T06:00:00Z' }] : []) };
   const r = (e, t, st) => R.rowsOfPart(P(e, t, st), s);
   assert.deepEqual(r('products', 'update', 'trash').rows.map((x) => x.slice(0, 2)), [['501', 'product.trash']]);
   assert.deepEqual(r('products', 'update', 'move').rows.map((x) => x[0]), ['502']); assert.deepEqual(r('makers', 'update', 'add').rows.map((x) => x[0]), ['Glody']);
   assert.deepEqual(r('messages', 'vendors', 'late').rows.map((x) => x[0]), ['Glody']); assert.deepEqual(r('messages', 'comments', 'new').rows.map((x) => x[0]), ['زائر']);
   assert.deepEqual(r('inventory', 'lost', 'new').rows, [['Lamp', 'L1', 'Glody', '#902', '2026-11-25']]); assert.deepEqual(r('inventory', 'consolidation', 'late').rows.map((x) => x[0]), ['#12']);
-  assert.deepEqual(r('storage', 'space', 'full').rows, [['التخزين امتلأ', 'الداتابيز 82%', '2026-11-29']]);
+  assert.deepEqual(r('ai', 'info', 'storage').rows, [['مساحة التخزين', 'الداتابيز 82%', '2026-11-29']]); // «مساحة التخزين» is the developer's «معلومات» now (0197)
   assert.deepEqual(R.rowsOfPart(P('daily', 'summary', 'day'), src).rows[0], ['أوردرات مفتوحة', 3]);
+});
+// Safwat 1 Dec (his drawing — docs/superpowers/plans/2026-12-02-ai-alerts.md): «الذكاء الاصطناعي › معلومات» by each assistant's role and
+// «تحديث» through the general manager
+test('«الذكاء الاصطناعي» on the drawing: every state of «معلومات» and «تحديث» is a report; a saved part on an old id reads as its moved one', () => {
+  const C = globalThis.IBNotifCatalog;
+  for (const t of ['info', 'update']) for (const st of C.statesOf('ai', t, {})) assert.equal(R.reportable('ai', t, st.id), true, t + '.' + st.id);
+  const s = { today: '2026-12-02', agentName: (id) => ({ manager: 'المدير العام', dev: 'المبرمج الذكي', buyer: 'الميديا باير الذكي' })[id] || '',
+    notes: [{ agent: 'manager', kind: 'update', ref: 'upd:rule:add:abc:20261202091500', title: 'قاعدة جديدة: مفيش إيموجي', at: '2026-12-02T09:15:00Z' },
+      { agent: 'manager', kind: 'update', ref: 'upd:agent:edit:def:20261201091500', title: 'مساعد اتعدّل: التشغيل الذكي', at: '2026-12-01T09:15:00Z' },
+      { agent: 'manager', kind: 'report', ref: 'team:2026-12-02', title: 'ملخص اليوم', at: '2026-12-02T07:00:00Z' },
+      { agent: 'dev', kind: 'problem', ref: 'dev:wp:plugins', title: '3 إضافات محتاجة تحديث', at: '2026-12-02T07:00:00Z' },
+      { agent: 'dev', kind: 'problem', ref: 'dev:cron:x', title: 'مهمة مجدولة فشلت', at: '2026-12-02T07:00:00Z' },
+      { agent: 'buyer', kind: 'problem', ref: 'pixel:purchase', title: 'البيكسل: مفيش Purchase', at: '2026-12-02T07:00:00Z' }],
+    rivalAds: [{ id: 1, page_name: 'Rival Home', title: 'خصم 30%', started_on: '2026-11-30', found_at: '2026-12-01T12:00:00Z' }, { id: 2, page_name: 'Rival Home', title: null, started_on: null, found_at: '2026-12-02T12:00:00Z' }],
+    trends: [{ title: 'ديكور بوهو', platform: 'youtube', found_at: '2026-12-02T06:00:00Z' }],
+    faults: [{ source: 'مزامنة الموقع', what: 'orders', at: '2026-12-02T05:00:00Z' }] };
+  const r = (t, st) => R.rowsOfPart(P('ai', t, st), s);
+  assert.deepEqual(r('update', 'rule_add').rows, [['المدير العام', 'تحديث', 'قاعدة جديدة: مفيش إيموجي', '2026-12-02']]); assert.match(r('update', 'rule_add').title, /القواعد — اللي اتضاف/);
+  assert.deepEqual(r('update', 'agent_edit').rows.map((x) => x[2]), ['مساعد اتعدّل: التشغيل الذكي']); assert.deepEqual(r('update', 'skill_delete').rows, []);
+  assert.deepEqual(r('info', 'wp').rows.map((x) => x[2]), ['3 إضافات محتاجة تحديث']); assert.deepEqual(r('info', 'api').rows.map((x) => x[2]), ['مهمة مجدولة فشلت']); assert.deepEqual(r('info', 'pixel').rows.map((x) => x[0]), ['الميديا باير الذكي']);
+  assert.deepEqual(r('info', 'rival_ads').rows, [['Rival Home', '—', '—', '2026-12-02'], ['Rival Home', 'خصم 30%', '2026-11-30', '2026-12-01']]); assert.deepEqual(r('info', 'rival_ads').dates, ['2026-12-02', '2026-12-01']);
+  assert.deepEqual(r('info', 'trends').rows.map((x) => x[0]), ['ديكور بوهو']); assert.deepEqual(r('info', 'faults').rows.map((x) => x[0]), ['مزامنة الموقع']); assert.equal(r('info', 'faults').title, 'أعطال النظام');
+  // the extra reads each needs (under the member's own rights)
+  assert.deepEqual(R.needsOf(P('ai', 'info', 'rival_ads')), ['rival']); assert.deepEqual(R.needsOf(P('ai', 'info', 'trends')), ['mkt']); assert.deepEqual(R.needsOf(P('ai', 'info', 'faults')), ['faults']); assert.deepEqual(R.needsOf(P('ai', 'update', 'rule_add')), []);
+  // the first division's ids: the catalogue moves them (IBReportAsk.partsOf / the smart actions read a saved part through it)
+  assert.deepEqual(C.moved('faults', 'fault', 'found'), ['ai', 'info', 'faults']); assert.deepEqual(C.moved('ai', 'buyer', 'trends'), ['ai', 'info', 'trends']);
+  assert.equal(R.reportable('faults', 'fault', 'found'), false); assert.equal(R.reportable('ai', 'dev', 'wp'), false);
+  // what his drawing does not hold reads as it did
+  assert.equal(R.reportable('ai', 'buyer', 'post'), true); assert.equal(R.reportable('ai', 'stock', 'summary'), true); assert.equal(R.reportable('ai', 'any', 'notes'), true);
 });
 test('0178 «المبتكرين › حالة المتابعة»: the makers on a label now, «any» = every label — the newest first, each row its day, no note', () => {
   const s = Object.assign({}, src, { makers: [{ name: 'Art Craft', label: 'deposit', labelName: 'عربون', at: '2026-11-20T10:00:00Z' }, { name: 'Glody', label: 'late', labelName: 'عنده تأخير', at: '2026-11-24T10:00:00Z' },

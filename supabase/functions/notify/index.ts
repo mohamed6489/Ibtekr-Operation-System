@@ -38,6 +38,7 @@ import { OTHER_PROVIDERS, otherNews } from '../_shared/ai-routing.js';
 import { CLEANUP_LIMIT, chunks, cleanupDue, cleanupIds, cleanupWork } from '../_shared/cleanup.js';
 import { evaluate, factsOf, statusOf } from '../_shared/agent-rules.js';
 import { ORDER_CLOSED, countFacts, singleOf } from '../_shared/agent-facts.js';
+import { SNAP_KEY, diff as aiDiff, notesOf as aiNotesOf, snapshotOf as aiSnapshotOf } from '../_shared/ai-changes.js';
 import { sendReports } from './reports.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -145,8 +146,9 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   const dev = await devCheckNotes(deps, ctx).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
   const clean = await autoCleanup(deps, ctx).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; }); // the owner 18 Nov: the clean-up every 48 hours (0132)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
+  const aiChanges = await aiChangeNotes(deps, ctx).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(smart ? { smart } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }
@@ -210,6 +212,32 @@ async function agentRuleNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
   const snap = factsOf(r.ai, live, r.facts, { single: r.single }, ctx.now) as Json;
   try { await deps.db.from('ai_agent_state').upsert({ id: true, facts: snap, at: ctx.now }, { onConflict: 'id' }); } catch { /* not there yet */ }
   return { notes: n, cleared, unread: keep.length };
+}
+// Safwat 1 Dec («كل تنبيهات التحديث تبقى عند المدير العام يعني تيجي من خلاله» — 2026-12-02-ai-alerts.md): what changed in the assistants'
+// own setup since the last look — a rule (written, or one that runs by itself), a skill or an assistant added, edited or deleted —
+// is a note of «المدير العام» each; the rules «الذكاء الاصطناعي › تحديث» make them the bell's rows on the next tick. The look compares a
+// snapshot (sync_state «ai_snapshot» — names and hashes, never a text) with what the tables hold now; the first look keeps it and
+// says nothing, and a table that did not answer is not compared at all.
+async function aiChangeNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
+  const got = async (q: PromiseLike<{ data: unknown; error: unknown }>): Promise<Json[] | null> => { try { const r = await q; return r.error || !Array.isArray(r.data) ? null : r.data as Json[]; } catch { return null; } };
+  const [agents, kb, st] = await Promise.all([
+    got(deps.db.from('ai_agents').select('id, name, icon, perm, sees, role, about, intro, instructions, suggestions, access, archived_at').limit(200)),
+    got(deps.db.from('ai_agent_kb').select('id, kind, section, title, body, agents, def_key, sort').order('kind', { ascending: true }).order('sort', { ascending: true }).order('id', { ascending: true }).limit(1000)),
+    got(deps.db.from('settings').select('section, data').in('section', ['ai', 'store'])),
+  ]);
+  if (!agents || !agents.length || !kb || !st) return null; // before 0120 / 0185, or a read that failed
+  const sec: Record<string, Json> = {}; for (const r of st) sec[String(r.section)] = isObj(r.data) ? r.data : {};
+  const cur = aiSnapshotOf({ agents, kb, ai: sec.ai ?? {}, single: singleOf(sec.store) as boolean }) as Json | null; if (!cur) return null;
+  const kept = await deps.db.from('sync_state').select('value').eq('key', SNAP_KEY).maybeSingle();
+  if (kept?.error) return null; // the last look is not known: nothing is compared, nothing is replaced
+  const events = aiDiff(isObj(kept?.data?.value) ? kept.data.value : null, cur) as Json[];
+  let n = 0;
+  for (const x of aiNotesOf(events, ctx.now) as Json[]) {
+    const { error } = await deps.db.rpc('ai_agent_note_add', { p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link });
+    if (!error) n++;
+  }
+  await deps.db.from('sync_state').upsert({ key: SNAP_KEY, value: cur, updated_at: ctx.now }, { onConflict: 'key' });
+  return { changes: events.length, notes: n };
 }
 // the admin's card: the same numbers and rules as they stand this moment (nothing written)
 async function rulesStatus(deps: Deps): Promise<Response> {

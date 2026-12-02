@@ -194,6 +194,41 @@ async function choose2(page, kase, type) {
   const m = page.locator('.modal'); await m.getByRole('radio', { name: new RegExp(kase) }).click(); await m.getByRole('radio', { name: new RegExp('^' + type) }).click(); await m.locator('[data-flow-start]').click();
   await expect(page).toHaveURL(/#products-flow-[0-9a-f-]+-1$/);
 }
+// 2 Dec — CI on 1 Dec (the push run of d496e5b): flow 1 above sent its edit with no «تعديل عام» and both texts in the point's box. A
+// click on the picture adds a point, and its box took the focus from a 0 ms timer; when that timer fired late (a busy machine), the
+// member — or a fill — was in «تعديل عام» already, and what was typed next went into the point's box. The point's box takes the focus
+// in the click itself now: nothing is left to come late. Here the page's 0 ms timers are held from before the click to after the move
+// to «تعديل عام» — the late timer of the old code
+test('the shot\'s «تعديل» popup: a new point\'s box takes the focus in the click itself — nothing late takes it from «تعديل عام» (CI 1 Dec)', async ({ page }) => {
+  const SB = '0b6f2f5e-1d2c-4a8b-9e3f-000000000088'; const shot = SB + '/gen-0-0-x.webp';
+  mock.studioObjects.set(shot, { type: 'image/webp', size: 10 });
+  const row = Object.assign(F.blankRow(), { key: 'r1', src: 1, photos: [], nameEn: 'Boho Cushion', nameAr: 'مخدة بوهيمي', sku: 'IBTART0999-BE', colorEn: 'Beige', colorAr: 'بيج', vendorPrice: 1000 });
+  mock.studioBatches.unshift({ id: SB, title: 'Art Craft — شيت جاهز · Simple', brand_id: mock.brands[0].id, vendor_id: null, type: 'Simple', step: 5, status: 'draft', result: null,
+    created_by: '00000000-0000-4000-8000-000000000001', updated_at: new Date().toISOString(), archived_at: null,
+    state: { flow: 2, case: 'sheet', type: 'Simple', brandId: mock.brands[0].id, brandName: 'Art Craft', rows: [row], shots: { 'u:r1': [shot, null, null, null] } } });
+  await signIn(page, ADMIN);
+  await page.evaluate((id) => { location.hash = '#products-flow-' + id + '-5'; }, SB);
+  const slot0 = page.locator('#pg-products .fl-unit').first().locator('.fl-slot').first();
+  await slot0.locator('[data-shot-edit]').click();
+  const ed = page.locator('[data-fl-pin-edit]'); await expect(ed).toBeVisible();
+  const stage = ed.locator('[data-pin-stage]'); const box = await stage.boundingBox();
+  // from here the page's timers with no delay wait (a busy machine): they run only when the test lets them
+  await page.evaluate(() => { const st0 = window.setTimeout; window.__held = []; window.__st0 = st0;
+    window.setTimeout = (fn, ms, ...r) => (ms ? st0(fn, ms, ...r) : (window.__held.push(() => fn(...r)), 0)); });
+  await stage.click({ position: { x: box.width * 0.25, y: box.height * 0.75 } });
+  await expect(ed.locator('.fl-pin[data-pin="1"]')).toBeVisible();
+  await expect(ed.locator('#fl-pin-t-0')).toBeFocused(); // in the click itself — no timer of its own
+  await page.keyboard.type('شيل الظل ده');
+  await ed.locator('#fl-edit').click(); await expect(ed.locator('#fl-edit')).toBeFocused(); // the member goes on to «تعديل عام»…
+  await page.evaluate(() => { window.setTimeout = window.__st0; window.__held.splice(0).forEach((fn) => fn()); }); // …and only now the held timers run
+  await page.keyboard.type('إضاءة أدفى');
+  await expect(ed.locator('#fl-edit')).toHaveValue('إضاءة أدفى'); await expect(ed.locator('#fl-pin-t-0')).toHaveValue('شيل الظل ده');
+  await ed.locator('[data-fl-pin-go]').click();
+  await expect.poll(() => mock.imgCalls.filter((c) => c.action === 'edit').length).toBe(1);
+  const e1 = mock.imgCalls.filter((c) => c.action === 'edit').pop();
+  expect(e1).toMatchObject({ op: 'instruction', prompt: 'إضاءة أدفى' }); expect(e1.pins.map((x) => x.text)).toEqual(['شيل الظل ده']);
+});
+
 test('the maker step is the same new one in the three cases (sheet · WhatsApp · photos for a sheet)', async ({ page }) => {
   await signIn(page, ADMIN);
   const cases = [['شيت جاهز', 'Simple', async () => pick(page, '[data-flow-sheet]', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('#,SKU,Product Name EN,Product Name AR,Vendor Price\n1,,Lamp,أباجورة,500\n') }).then(() => photosFor(page, 1))],

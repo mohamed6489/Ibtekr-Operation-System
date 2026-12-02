@@ -53,12 +53,11 @@
     '.fb .ai .go{flex:none;min-height:44px;padding:0 12px;border-radius:10px;font-size:14px;background:var(--brand);color:var(--bg-base)}.fb .ai .go[disabled]{background:transparent;color:var(--brand)}',
     /* a group's name, then its chips — each a 40px target with air around it */
     '.fb .qf{gap:8px}.fb .qf .qt{font-size:13px;font-weight:700;color:var(--tx)}.fb .qf .qt small{font-size:12px;font-weight:400;color:var(--tx2)}',
-    '.fb .qc{min-height:40px;padding-inline:14px;font-size:14px}.fb .qc.sv button{min-height:40px}.fb .qc.sv .x{min-width:36px;justify-content:center}.fb .qc.sv .x svg{width:14px;height:14px}',
-    '.fb .qc.on{background:var(--brand);border-color:var(--brand);color:var(--bg-base)}',
-    '.fb .svf{flex-wrap:wrap}.fb .svf input{flex:1 1 100%;height:48px}.fb .svf .btn{flex:1;min-height:44px}',
+    '.fb .qc{min-height:40px;font-size:14px}.fb .qc button{min-height:40px}.fb .qc .qb{padding-inline:14px}.fb .qc.ed .qb{padding-inline:14px 6px}.fb .qc .e{min-width:40px;justify-content:center;padding-inline:6px 10px}.fb .qc .e svg{width:16px;height:16px}',
+    '.fb .qc.on{background:var(--brand);border-color:var(--brand);color:var(--bg-base)}.fb .qc.on .e{color:var(--bg-base)}',
     '.fb .lead{font-size:13px;font-weight:700;color:var(--tx);padding-top:16px;border-top:1px solid var(--bd-sub)}',
     /* a condition: a card — «حيث / و / أو» and its ✕ on top, the field and the comparison side by side, the value under them */
-    '.fb .fr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;gap:8px;align-items:center;padding:12px;border:1px solid var(--bd-sub);border-radius:12px;background:var(--bg-container)}',
+    '.fb .fr{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 40px;gap:8px;align-items:center;padding:12px;border:1px solid var(--bd-sub);border-radius:12px;background:var(--bg-container)}',
     '.fb .fr>.w,.fb .fr>.conj{grid-column:1 / span 2;grid-row:1;width:auto;justify-self:start;text-align:start;font-weight:600}.fb .fr>.conj{min-width:104px}',
     '.fb .fr>[data-fbx],.fb .fr>.ibtn{grid-column:3;grid-row:1;justify-self:end;width:40px;height:40px;border:0;background:transparent}',
     '.fb .fr>.fld{grid-column:1;grid-row:2;width:auto;flex:none}.fb .fr>.opr{grid-column:2 / span 2;grid-row:2;width:auto;flex:none}.fb .fr>.val{grid-column:1 / -1;grid-row:3;width:auto;flex:none}',
@@ -68,7 +67,19 @@
     '.fb .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fb .acts .sp{display:none}',
     '.fb .acts .lnk{min-height:48px;justify-content:center;padding:0 8px;border:1px solid var(--brand);border-radius:10px;font-size:14px;text-align:center}.fb .acts .lnk:hover{text-decoration:none}',
     '.fb .acts [data-fbclear]{grid-column:1 / -1;border-color:transparent;color:var(--err-text);min-height:44px}',
-    '.fb .lnk[data-svnew]{min-height:40px}',
+    /* «+ فلتر سريع» (Safwat 2 Dec): the third button, across the line under the two */
+    '.fb .acts [data-qfnew]{grid-column:1 / -1;background:var(--brand);color:var(--bg-base)}',
+    /* the quick filter's popup: its conditions as the filter's own rows — a card each, the field and the condition side by side */
+    '#cdlg .qfb .fr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;gap:8px;align-items:center;padding:12px;border:1px solid var(--bd-sub);border-radius:12px;background:var(--bg-container)}',
+    '#cdlg .qfb .fr>.w,#cdlg .qfb .fr>.conj{grid-column:1 / span 2;grid-row:1;width:auto;justify-self:start;text-align:start;font-weight:600}#cdlg .qfb .fr>.conj{min-width:104px}',
+    '#cdlg .qfb .fr>[data-fbx],#cdlg .qfb .fr>.ibtn{grid-column:3;grid-row:1;justify-self:end;width:40px;height:40px;border:0;background:transparent}',
+    /* (a popup is narrower than the filter's own screen: the field, the condition and the value each on its own line — «عدد المبتكرين» never under its arrow) */
+    '#cdlg .qfb .fr>.fld{grid-column:1 / -1;grid-row:2;width:auto;flex:none}#cdlg .qfb .fr>.opr{grid-column:1 / -1;grid-row:3;width:auto;flex:none}#cdlg .qfb .fr>.val{grid-column:1 / -1;grid-row:4;width:auto;flex:none}',
+    '#cdlg .qfb .fr>.grp{grid-column:1 / -1;grid-row:2;padding:8px;gap:8px;border-radius:10px;background:var(--bg-base)}#cdlg .qfb .grp .fr{background:var(--bg-container)}',
+    '#cdlg .qfb .sel2,#cdlg.qfd #qfname,#cdlg.qfd #qfscope,#cdlg.qfd #qfrole{height:48px;min-height:48px;border-radius:10px;min-width:0;max-width:100%}',
+    '#cdlg .qfb .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+    '#cdlg .qfb .acts .lnk{min-height:48px;justify-content:center;padding:0 8px;border:1px solid var(--brand);border-radius:10px;font-size:14px;text-align:center}#cdlg .qfb .acts .lnk:hover{text-decoration:none}',
+    '#cdlg.qfd .g2{grid-template-columns:1fr}#cdlg.qfd .cf .btn{flex:1 1 auto;justify-content:center}#cdlg.qfd .cf .sp{display:none}',
     /* the footer: always on screen, the main button across it */
     '.fb .ft{position:sticky;bottom:0;z-index:3;flex:none;margin:auto -16px 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));gap:8px;background:var(--bg-base);border-top:1px solid var(--bd-sub);box-shadow:0 -6px 16px rgba(46,42,27,.08)}',
     '.fb .ft .btn{height:52px;min-height:52px;border-radius:12px;font-size:16px;font-weight:700;padding-inline:20px}.fb .ft .btn.pri{flex:1 1 auto;justify-content:center}.fb .ft .btn:not(.pri){flex:0 0 auto;min-width:96px;justify-content:center}',

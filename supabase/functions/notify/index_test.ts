@@ -571,6 +571,8 @@ Deno.test('faults and storage (0173): the screen\'s errors, the site\'s sync, a 
   const crash = A.find((a: any) => a.entity_id === 'fault:crash:1'); assert(/2 خطأ على الشاشة عند علي/.test(String(crash.body)), crash.body); assertEquals(crash.meta.lv, 'critical');
   const sp = A.filter((a: any) => a.rule_id === 'r-space'); assertEquals(sp.map((a: any) => a.entity_id), ['storage:db'], 'the database at 90%, the files at 10%');
   assert(/450 ميجا من 500 ميجا \(90%\)/.test(String(sp[0].body)), sp[0].body);
+  // saved before 0197 (the elements «الأعطال» / «مساحة التخزين»): read as «الذكاء الاصطناعي › معلومات» — the developer's alerts
+  assert(A.every((a: any) => a.kind === 'rule:ai.info' && a.meta.g === 'agent' && a.meta.gid === 'dev'), 'the developer\'s «معلومات»');
   // the limits from the settings (a paid plan): under the bar = the state left → hidden
   await s.db.from('settings').insert({ section: 'system', data: { storage: { db_mb: 8192, files_mb: 102400 } } });
   await cron({ ...s.deps, now: () => '2026-11-09T08:00:00.000Z' });
@@ -579,7 +581,7 @@ Deno.test('faults and storage (0173): the screen\'s errors, the site\'s sync, a 
 
 // the trends from free sources (0175 — Safwat 28 Nov: «في الجرس تنبيهات الترندات بتيجي في المساعدين و نضيفها في التنبهات زي ما السيستم»):
 // a batch of new trends since the last run = one «آخر التريندات» alert for the designer and one for the media buyer, by source
-Deno.test('«آخر التريندات» (0175): the designer\'s and the media buyer\'s rules each tell a new batch once, its count by source and the first title; the batch\'s id is the alert\'s', async () => {
+Deno.test('«آخر التريندات» (0175 · 0197): the designer\'s alert — the rules saved on the first division (his and the media buyer\'s) each tell a new batch once, its count by source and the first title; the batch\'s id is the alert\'s', async () => {
   const LAST = '2026-11-08T07:45:00.000Z'; const B = '00000000-0000-4000-8000-00000000b175';
   const s = withRules([
     rule('r-tr-d', { name: 'آخر التريندات', element: 'ai', type: 'designer', state: 'trends', at: '00:00', show: 'until_read', hours: 6, roles: ['admin'], last_run: LAST }),
@@ -594,10 +596,105 @@ Deno.test('«آخر التريندات» (0175): the designer\'s and the media b
   });
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
   const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-tr-d' || a.rule_id === 'r-tr-b');
-  assertEquals(A.map((a: any) => [a.rule_id, a.entity, a.entity_id]).sort(), [['r-tr-b', 'ai-buyer', 'tr:' + B], ['r-tr-d', 'ai-designer', 'tr:' + B]]);
+  // Safwat 1 Dec: «اخر التريندات للديزاينر» — both rules read «معلومات › آخر التريندات», the designer's (his chat from the alert, his mark)
+  assertEquals(A.map((a: any) => [a.rule_id, a.entity, a.entity_id, a.kind, a.meta.g, a.meta.gid]).sort(), [['r-tr-b', 'ai-designer', 'tr:' + B, 'rule:ai.info', 'agent', 'designer'], ['r-tr-d', 'ai-designer', 'tr:' + B, 'rule:ai.info', 'agent', 'designer']]);
   for (const a of A) assert(/4 تريند جديد \(يوتيوب 2 · (بحث جوجل 1 · إنستجرام 1|إنستجرام 1 · بحث جوجل 1)\) — /.test(String(a.body)), a.body);
   await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
   assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-tr-d').length, 1, 'the same batch is told once');
+});
+
+// Safwat 1 Dec (his drawing — docs/superpowers/plans/2026-12-02-ai-alerts.md): «الذكاء الاصطناعي › معلومات» — each state the alert of the
+// assistant it belongs to — and «تحديث» through the general manager
+const AI_AGENTS = () => [
+  { id: 'manager', name: 'المدير العام', icon: 'sliders', perm: 'tickets.view', sees: ['orders', 'tickets'], role: 'أدمن', about: '', intro: '', instructions: 'نظّم الشغل', suggestions: [], access: null, archived_at: null },
+  { id: 'designer', name: 'الديزاينر الذكي', icon: 'image', perm: 'marketing.view', sees: [], role: '', about: '', intro: '', instructions: '', suggestions: [], access: null, archived_at: null },
+  { id: 'buyer', name: 'الميديا باير الذكي', icon: 'chart', perm: 'marketing.view', sees: [], role: '', about: '', intro: '', instructions: '', suggestions: [], access: null, archived_at: null },
+  { id: 'dev', name: 'المبرمج الذكي', icon: 'code', perm: 'marketing.view', sees: [], role: '', about: '', intro: '', instructions: '', suggestions: [], access: null, archived_at: null }];
+Deno.test('«معلومات» (0197): each state is its assistant\'s alert — the developer\'s faults, storage, WordPress, API and speed; the media buyer\'s pixel, campaigns and competitors\' ads; the old ids still read', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z'; const info = (id: string, state: string, x: any = {}) => rule(id, { name: state, element: 'ai', type: 'info', state, at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: LAST, ...x });
+  const s = withRules([info('r-faults', 'faults', { show: 'fixed', hours: 72 }), info('r-storage', 'storage', { param: 80, show: 'until_state', hours: 0, last_run: null }), info('r-wp', 'wp'), info('r-api', 'api'), info('r-speed', 'speed'),
+    info('r-pixel', 'pixel'), info('r-camp', 'campaigns'), info('r-rival', 'rival_ads'),
+    rule('r-old', { name: 'مشاكل API', element: 'ai', type: 'dev', state: 'api', at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: LAST })],
+  (seed) => {
+    seed.ai_agents = AI_AGENTS();
+    seed.woo_sync_log = [{ id: 7, at: '2026-11-08T07:50:00Z', kind: 'cron', direction: 'in', entity: 'orders', result: 'error' }];
+    seed.ai_agent_notes = [
+      { id: 1, agent: 'dev', kind: 'problem', title: '3 إضافات محتاجة تحديث', body: '', ref: 'dev:wp:plugins', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 2, agent: 'dev', kind: 'problem', title: 'مهمة مجدولة فشلت', body: '', ref: 'dev:cron:woo', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 3, agent: 'dev', kind: 'alert', title: 'الصفحة الرئيسية بطيئة', body: '', ref: 'dev:speed:home', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 4, agent: 'buyer', kind: 'problem', title: 'البيكسل: مفيش Purchase', body: '', ref: 'pixel:purchase', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 5, agent: 'buyer', kind: 'report', title: 'ملخص إمبارح', body: '', ref: 'daily:2026-11-07', link: null, created_at: '2026-11-08T07:50:00Z' },
+      { id: 6, agent: 'dev', kind: 'problem', title: 'قديم', body: '', ref: 'dev:wp:old', link: null, created_at: '2026-11-08T07:00:00Z' }]; // before the last run
+    seed.mkt_suggestions = [{ id: 's1', platform: 'meta', kind: 'stop', campaign_name: 'حملة الشتا', title: 'وقّف الحملة', status: 'pending', created_at: '2026-11-08T07:55:00Z' }];
+    seed.mkt_rival_ads = [{ id: 11, page_name: 'Rival Home', title: 'خصم 30%', found_at: '2026-11-08T07:50:00Z' }, { id: 12, page_name: 'Rival Home', title: null, found_at: '2026-11-08T07:52:00Z' },
+      { id: 13, page_name: 'Other Shop', title: 'جديدنا', found_at: '2026-11-08T07:53:00Z' }, { id: 9, page_name: 'Rival Home', title: 'قديم', found_at: '2026-11-08T07:00:00Z' }];
+  }, { storage_usage: () => ({ db_bytes: 450 * 1048576, files_bytes: 100 * 1048576, files: 49 }), dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const A = s.db.rows('alerts'); const of = (id: string) => A.filter((a: any) => a.rule_id === id);
+  const who = (id: string) => [...new Set(of(id).map((a: any) => a.meta.g + ':' + a.meta.gid))];
+  assertEquals(A.filter((a: any) => a.rule_id !== 'r-old').every((a: any) => a.kind === 'rule:ai.info'), true);
+  // the developer's
+  assertEquals(of('r-faults').map((a: any) => a.entity_id), ['fault:sync:7']); assertEquals(who('r-faults'), ['agent:dev']); assertEquals(of('r-faults')[0].meta.gname, 'المبرمج الذكي'); assertEquals(of('r-faults')[0].meta.lv, 'critical');
+  assertEquals(of('r-storage').map((a: any) => a.entity_id), ['storage:db']); assertEquals(who('r-storage'), ['agent:dev']);
+  assertEquals(of('r-wp').map((a: any) => a.entity_id), ['note:1']); assertEquals(of('r-api').map((a: any) => a.entity_id), ['note:2']); assertEquals(of('r-speed').map((a: any) => a.entity_id), ['note:3']);
+  assertEquals([who('r-wp'), who('r-api'), who('r-speed')].flat(), ['agent:dev', 'agent:dev', 'agent:dev']); assertEquals(of('r-wp')[0].entity, 'ai-dev');
+  // a rule saved on the first division («المبرمج › مشاكل API») reads the same notes
+  assertEquals(of('r-old').map((a: any) => [a.entity_id, a.kind]), [['note:2', 'rule:ai.info']]);
+  // the media buyer's
+  assertEquals(of('r-pixel').map((a: any) => a.entity_id), ['note:4']); assertEquals(who('r-pixel'), ['agent:buyer']);
+  assertEquals(of('r-camp').map((a: any) => a.entity_id).sort(), ['note:5', 'sg:s1']); assertEquals(who('r-camp'), ['agent:buyer']);
+  const rv = of('r-rival'); assertEquals(rv.map((a: any) => a.entity_id).sort(), ['rad:11:2026-11-08', 'rad:13:2026-11-08']); assertEquals(who('r-rival'), ['agent:buyer']); assertEquals(rv[0].entity, 'ai-buyer');
+  const home = rv.find((a: any) => a.entity_id === 'rad:11:2026-11-08'); assert(/^إعلانين جداد عند «Rival Home» — خصم 30%$/.test(String(home.body)), home.body); assertEquals(home.meta.n, 2);
+  assert(/^إعلان جديد عند «Other Shop» — جديدنا$/.test(String(rv.find((a: any) => a.entity_id === 'rad:13:2026-11-08').body)));
+  // the same things are told once
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-rival' || a.rule_id === 'r-pixel' || a.rule_id === 'r-faults').length, 4);
+});
+Deno.test('«إعلانات المنافسين» with no ad stored (before 0191 the table is not there — the read answers nothing the same way): the rule tells nothing and breaks nothing', async () => {
+  const s = withRules([rule('r-rival', { name: 'إعلانات المنافسين', element: 'ai', type: 'info', state: 'rival_ads', at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: '2026-11-08T07:45:00.000Z' })], (seed) => { seed.ai_agents = AI_AGENTS(); });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body)); assertEquals(r.body.notif.failed, 0); assertEquals(s.db.rows('alerts').length, 0);
+});
+Deno.test('«تحديث» (0197): a rule, a skill or an assistant added, edited or archived since the last look is the general manager\'s note, and his rule\'s alert on the next tick; the first look says nothing', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z'; const upd = (id: string, state: string) => rule(id, { name: state, element: 'ai', type: 'update', state, at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: LAST });
+  const seed: any = SEED();
+  seed.notif_sections = [{ id: SEC_MAIN, parent_id: null, name: 'مساعدين الذكاء الاصطناعي', sort: 0 }, { id: SEC_SUB, parent_id: SEC_MAIN, name: 'المدير العام', sort: 0 }];
+  seed.notif_rules = [upd('r-rule-add', 'rule_add'), upd('r-agent-edit', 'agent_edit'), upd('r-skill-del', 'skill_delete'), upd('r-agent-del', 'agent_delete')]; seed.alerts = []; seed.alert_reads = [];
+  seed.ai_agents = AI_AGENTS(); seed.ai_agent_notes = []; seed.sync_state = [];
+  seed.ai_agent_kb = [{ id: 1, kind: 'rules', section: 'البراند', title: 'اللهجة مصري', body: 'نص القاعدة', agents: [], def_key: null, sort: 1 }, { id: 2, kind: 'skills', section: 'المحتوى', title: 'كتابة كابشن', body: 'خطوات', agents: ['designer'], def_key: null, sort: 1 }];
+  seed.settings.push({ section: 'ai', data: {} });
+  const s = setup({ seed }); let nid = 100; const rpc = s.deps.db.rpc.bind(s.deps.db);
+  (s.deps.db as any).rpc = (name: string, a: any) => {
+    if (name === 'ai_agent_note_add') { const row = { id: ++nid, agent: a.p_agent, kind: a.p_kind, title: a.p_title, body: a.p_body, ref: a.p_ref, link: a.p_link, created_at: clock };
+      return s.db.from('ai_agent_notes').insert(row).then(() => ({ data: row.id, error: null })); }
+    if (name === 'ai_agent_note_clear' || name === 'ai_agent_bankless') return Promise.resolve({ data: 0, error: null });
+    return rpc(name, a);
+  };
+  let clock = NOW; const at = (t: string) => { clock = t; return cron({ ...s.deps, now: () => t }); };
+  const upds = () => s.db.rows('ai_agent_notes').filter((n: any) => String(n.ref).startsWith('upd:'));
+  // the first look: the snapshot is kept, nothing is said
+  const r1 = await at(NOW); assertEquals(r1.res.status, 200, JSON.stringify(r1.body)); assertEquals(r1.body.ai, { changes: 0, notes: 0 });
+  const snap = s.db.rows('sync_state').find((x: any) => x.key === 'ai_snapshot'); assert(snap && snap.value.v === 1 && snap.value.agents.manager, 'the snapshot'); assertEquals(upds().length, 0);
+  assertFalse(JSON.stringify(snap.value).includes('نص القاعدة'), 'never a rule\'s text'); assertFalse(JSON.stringify(snap.value).includes('نظّم الشغل'), 'never an assistant\'s instructions');
+  // the admin adds a written rule, puts another skill in the place of his own one (the list is saved whole: the old title is gone, a
+  // new one came), edits one assistant and archives another
+  await s.db.from('ai_agent_kb').insert({ id: 3, kind: 'rules', section: 'البراند', title: 'مفيش إيموجي', body: 'x', agents: ['designer'], def_key: null, sort: 2 });
+  await s.db.from('ai_agent_kb').update({ title: 'تحليل حملة', body: 'خطوات تانية' }).eq('id', 2);
+  await s.db.from('ai_agents').update({ instructions: 'تعليمات جديدة' }).eq('id', 'manager'); await s.db.from('ai_agents').update({ archived_at: '2026-11-08T08:05:00Z' }).eq('id', 'buyer');
+  const r2 = await at('2026-11-08T08:15:00.000Z'); assertEquals(r2.body.ai, { changes: 5, notes: 5 });
+  const N = upds(); assertEquals(N.map((n: any) => String(n.ref).split(':').slice(0, 3).join(':')).sort(), ['upd:agent:delete', 'upd:agent:edit', 'upd:rule:add', 'upd:skill:add', 'upd:skill:delete']);
+  assert(N.every((n: any) => n.agent === 'manager' && n.kind === 'update' && n.link === null));
+  assertEquals(N.find((n: any) => /^upd:rule:add:/.test(n.ref)).title, 'قاعدة جديدة: مفيش إيموجي'); assert(/للمساعد: الديزاينر الذكي/.test(N.find((n: any) => /^upd:rule:add:/.test(n.ref)).body));
+  assertEquals(N.find((n: any) => /^upd:agent:edit:/.test(n.ref)).title, 'مساعد اتعدّل: المدير العام'); assert(/التعليمات/.test(N.find((n: any) => /^upd:agent:edit:/.test(n.ref)).body)); assertFalse(/تعليمات جديدة/.test(JSON.stringify(N)), 'what changed by its word, never its text');
+  assertEquals(N.find((n: any) => /^upd:agent:delete:/.test(n.ref)).title, 'مساعد اتأرشف: الميديا باير الذكي'); assertEquals(N.find((n: any) => /^upd:skill:delete:/.test(n.ref)).title, 'سكيل اتمسح: كتابة كابشن');
+  assertEquals(s.db.rows('alerts').length, 0, 'the notes written this tick are the next tick\'s alerts');
+  // the next tick: each rule of «تحديث» tells its own note — the general manager's alert
+  const r3 = await at('2026-11-08T08:30:00.000Z'); assertEquals(r3.body.ai, { changes: 0, notes: 0 }, 'nothing changed since');
+  const A = s.db.rows('alerts'); const by = (id: string) => A.filter((a: any) => a.rule_id === id);
+  assertEquals([by('r-rule-add').length, by('r-agent-edit').length, by('r-skill-del').length, by('r-agent-del').length], [1, 1, 1, 1]);
+  assert(A.every((a: any) => a.kind === 'rule:ai.update' && a.user_id === ADMIN && a.meta.g === 'agent' && a.meta.gid === 'manager' && a.meta.gname === 'المدير العام' && a.entity === 'ai-manager' && /^note:\d+$/.test(a.entity_id)));
+  assertEquals(by('r-rule-add')[0].body, 'قاعدة جديدة: مفيش إيموجي'); assertEquals(by('r-rule-add')[0].meta.lv, 'info');
+  assertEquals(A.length, 4, 'a change no rule asks for («إضافة سكيل» here) is the manager\'s note only');
+  await at('2026-11-08T08:45:00.000Z'); assertEquals(s.db.rows('alerts').length, 4, 'each change is told once'); assertEquals(upds().length, 5);
 });
 
 Deno.test('0178 «حالة المتابعة» (Safwat 29 Nov): a label put on a maker since the last run → the maker\'s card «بواسطة ‹العضو›»; «any» takes every label, a key its own; a cleared label and an older one are no alert; the note never in the alert', async () => {
@@ -686,4 +783,237 @@ Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, 
   assertEquals(F, ['fault:wa:wa3:' + ago(20).slice(0, 16)]);
   await cron({ ...s.deps, now: () => new Date(now + 15 * 60000).toISOString() });
   assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault').length, 1, 'the same outage is told once');
+});
+
+// Safwat 1 Dec [#13, #14] (docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 3 — 0194): «لحظي» — the rule runs on every tick, at
+// any hour; a state's thing is told the tick it enters the state and renewed only by the repeat's gap since its own last alert
+Deno.test('«لحظي»: an instant rule writes before any time of day while «في ميعاد 9:00» waits; a thing in the state is told once, not again every tick, and renewed after the repeat\'s gap; one that left the state and is back is told at once', async () => {
+  const s = withRules([rule('r-at', { name: 'في ميعاد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'] }),
+    rule('r-now', { name: 'لحظي', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], instant: true, at: '09:00' })]);
+  const of = (id: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === id);
+  // 03:00 in Cairo: before 9:00 — only the instant rule writes
+  await cron({ ...s.deps, now: () => '2026-11-08T01:00:00.000Z' });
+  assertEquals([of('r-at').length, of('r-now').length], [0, 1]);
+  assertEquals(of('r-now')[0].entity_id, 'o:1002');
+  // the next ticks: the same thing in the same state — nothing new (the repeat is 24 hours)
+  await cron({ ...s.deps, now: () => '2026-11-08T01:15:00.000Z' }); await cron({ ...s.deps, now: () => '2026-11-08T07:00:00.000Z' });
+  assertEquals([of('r-at').length, of('r-now').length], [1, 1], 'the timed rule wrote at 9:00; the instant one did not write twice');
+  // a new thing enters the state: told on the next tick, the old one untouched
+  await s.db.from('orders').update({ confirm: 'غير مؤكد' }).eq('id', 1001);
+  await cron({ ...s.deps, now: () => '2026-11-08T07:15:00.000Z' });
+  assertEquals(of('r-now').map((a: any) => a.entity_id).sort(), ['o:1001', 'o:1002']);
+  assertEquals(of('r-now').filter((a: any) => a.hide_at).length, 0);
+  // 24 hours after its own alert: renewed (the old row leaves the bell), the other one — 6 hours younger — waits for its own gap
+  await cron({ ...s.deps, now: () => '2026-11-09T01:00:00.000Z' });
+  const live = of('r-now').filter((a: any) => !a.hide_at);
+  assertEquals([of('r-now').length, live.length], [3, 2]);
+  assertEquals(live.find((a: any) => a.entity_id === 'o:1002').at, '2026-11-09T01:00:00.000Z'); assertEquals(live.find((a: any) => a.entity_id === 'o:1001').at, '2026-11-08T07:15:00.000Z');
+  // it leaves the state (hidden by «حتى تغيير الوضع») and comes back an hour later: told at once, whatever the gap
+  await s.db.from('orders').update({ confirm: 'مؤكد بعربون' }).eq('id', 1002);
+  await cron({ ...s.deps, now: () => '2026-11-09T01:15:00.000Z' });
+  assertEquals(of('r-now').filter((a: any) => a.entity_id === 'o:1002' && !a.hide_at).length, 0);
+  await s.db.from('orders').update({ confirm: 'غير مؤكد' }).eq('id', 1002);
+  await cron({ ...s.deps, now: () => '2026-11-09T02:15:00.000Z' });
+  assertEquals(of('r-now').filter((a: any) => a.entity_id === 'o:1002' && !a.hide_at).map((a: any) => a.at), ['2026-11-09T02:15:00.000Z']);
+});
+
+// Safwat 2 Dec — «المفروض اي اوردر يتحول من غير مؤكد لمؤكد بعربون او مؤكد بدون عربون تعتبر اوردرات مؤكدة جديدة و بناء عليه المفروض تسمع
+// في التنبيهات بتاعة متابعة المبتكرين في مؤكدة». The rule read the activity log's «order.confirm» row — which names no order (the page
+// writes its text only) and which a member writes — so it never raised anything; it reads the orders' own status log now.
+Deno.test('Safwat 2 Dec: an order moved into «مؤكد بعربون» / «مؤكد بدون عربون» is a newly confirmed order for each of its makers — from the orders\' status log, not the activity log; one moved back in the same window, a move between the two confirmed words, an old imported order and a deleted one raise nothing', async () => {
+  const V2 = '00000000-0000-4000-8000-0000000000b2';
+  const s = withRules([rule('r-conf', { name: 'أوردر مؤكد جديد للمبتكر', element: 'makers', type: 'making', state: 'confirmed', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' })], (seed) => {
+    const V = seed.vendors[0].id; seed.vendors.push({ id: V2, woo_vendor_id: 8, name: 'خشب وفن', phone: '01088888888', status: 'active' });
+    const ord = (id: number, confirm: string, x: any = {}) => ({ id, number: String(id), customer_name: 'عميل', status: 'جاري التنفيذ', woo_status: 'processing', confirm, confirm_at: '2026-11-08', placed_at: '2026-11-07T09:00:00Z', created_at: '2026-11-07T09:00:00Z', ...x });
+    seed.orders.push(ord(2201, 'مؤكد بعربون'), ord(2202, 'مؤكد بدون عربون'), ord(2203, 'في انتظار الرد'), ord(2204, 'مؤكد بدون عربون'), ord(2205, 'مؤكد بعربون', { placed_at: '2026-05-01T09:00:00Z' }), ord(2206, 'مؤكد بعربون', { deleted_at: '2026-11-08T07:55:00Z' }));
+    seed.sub_orders = (seed.sub_orders || []).concat([{ id: 'sc1', order_id: 2202, vendor_id: V2, woo_order_id: 9202, woo_status: 'processing' }]);
+    const it = (id: number, order: number, vendor: string, x: any = {}) => ({ id, order_id: order, sub_order_id: null, vendor_id: vendor, name: 'منتج', qty: 1, status: 'مؤكد', pulled: false, removed: false, ...x });
+    seed.order_items.push(it(3201, 2201, V, { qty: 2 }), it(3202, 2202, V), it(3203, 2202, V2, { sub_order_id: 'sc1', qty: 3 }), it(3204, 2202, V2, { sub_order_id: 'sc1', status: 'ملغي' }), it(3205, 2203, V), it(3206, 2204, V), it(3207, 2205, V), it(3208, 2206, V));
+    const ev = (id: number, order: number, was: string, now: string, at: string, x: any = {}) => ({ id, at, order_id: order, item_id: null, actor: ADMIN, source: 'user', kind: 'confirm', old_value: was, new_value: now, ...x });
+    seed.order_events = [
+      ev(1, 2201, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:50:00Z'),                       // newly confirmed
+      ev(2, 2202, 'في انتظار الرد', 'مؤكد بدون عربون', '2026-11-08T07:51:00Z'),              // newly confirmed — two makers
+      ev(3, 2203, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:52:00Z'), ev(4, 2203, 'مؤكد بعربون', 'في انتظار الرد', '2026-11-08T07:53:00Z'), // … and back: nothing
+      ev(5, 2204, 'مؤكد بعربون', 'مؤكد بدون عربون', '2026-11-08T07:54:00Z'),                  // it was confirmed already
+      ev(6, 2205, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:55:00Z'),                        // an order imported from before the system
+      ev(7, 2206, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:56:00Z'),                        // deleted since
+      ev(8, 2201, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T06:00:00Z'),                        // before the rule's last look
+      ev(9, 2204, 'غير مؤكد', 'مؤكد', '2026-11-08T07:57:00Z', { kind: 'item_status', item_id: 3206 })]; // a product's status is not the order's confirmation
+    // the activity log says nothing useful: the page's row names no order — and a member's own row must not raise an alert
+    seed.activity_log = [{ id: 71, at: '2026-11-08T07:58:00Z', actor: CS, action: 'order.confirm', entity: null, entity_id: null, new_value: 'IB-2203 · مؤكد بعربون' },
+      { id: 72, at: '2026-11-08T07:58:30Z', actor: CS, action: 'order.confirm', entity: 'orders', entity_id: '2204', new_value: 'IB-2204 · مؤكد بعربون' }];
+  });
+  await cron(s.deps);
+  const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-conf');
+  const got = A.map((a: any) => [a.meta.name ?? a.meta.gn ?? '', a.meta.pcs, [...(a.meta.nums || [])].join(',')].join(' | ')).sort();
+  assertEquals(A.length, 3, JSON.stringify(A.map((a: any) => [a.entity_id, a.title])));
+  assertEquals(A.map((a: any) => String(a.entity_id)).sort(), ['mk:confirmed:1:' + VENDOR, 'mk:confirmed:2:' + VENDOR, 'mk:confirmed:2:' + V2].sort());
+  const of = (id: string) => A.find((a: any) => String(a.entity_id) === id);
+  assertEquals([of('mk:confirmed:1:' + VENDOR).meta.g, of('mk:confirmed:1:' + VENDOR).meta.pcs, [...of('mk:confirmed:1:' + VENDOR).meta.nums]], ['vendor', 2, ['2201']]);
+  assertEquals([of('mk:confirmed:2:' + V2).meta.pcs, [...of('mk:confirmed:2:' + V2).meta.nums]], [3, ['9202']], 'his live pieces (the cancelled product apart) and his sub-order\'s number on the site');
+  assertEquals([...of('mk:confirmed:2:' + VENDOR).meta.nums], ['2202'], 'no sub-order of his own: the order\'s number');
+  assert(got.length === 3); for (const a of A) assertFalse(/0109|0108/.test(JSON.stringify(a)), 'no phone in an alert');
+  // the next tick: the same events are behind the rule's last look — nothing is told twice
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-conf').length, 3);
+});
+
+Deno.test('«أوردرات ملغية» for a maker from the same log: an order turned «ملغي» tells each of its makers; a product cancelled alone tells its maker only', async () => {
+  const V2 = '00000000-0000-4000-8000-0000000000b2';
+  const s = withRules([rule('r-can', { name: 'أوردر ملغي للمبتكر', element: 'makers', type: 'making', state: 'cancelled', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' })], (seed) => {
+    const V = seed.vendors[0].id; seed.vendors.push({ id: V2, woo_vendor_id: 8, name: 'خشب وفن', phone: '01088888888', status: 'active' });
+    const ord = (id: number, status: string) => ({ id, number: String(id), customer_name: 'عميل', status, woo_status: 'processing', confirm: 'مؤكد بعربون', placed_at: '2026-11-07T09:00:00Z', created_at: '2026-11-07T09:00:00Z' });
+    seed.orders.push(ord(2301, 'ملغي'), ord(2302, 'جاري التنفيذ'));
+    const it = (id: number, order: number, vendor: string, status: string) => ({ id, order_id: order, sub_order_id: null, vendor_id: vendor, name: 'منتج', qty: 1, status, pulled: false, removed: false });
+    seed.order_items.push(it(3301, 2301, V, 'ملغي'), it(3302, 2301, V2, 'ملغي'), it(3303, 2302, V, 'قيد التنفيذ'), it(3304, 2302, V2, 'ملغي'));
+    const ev = (id: number, order: number, kind: string, item: number | null, was: string, now: string) => ({ id, at: '2026-11-08T07:50:00Z', order_id: order, item_id: item, actor: ADMIN, source: 'user', kind, old_value: was, new_value: now });
+    seed.order_events = [ev(11, 2301, 'status', null, 'جاري التنفيذ', 'ملغي'), ev(12, 2301, 'item_status', 3301, 'قيد التنفيذ', 'ملغي'), ev(13, 2301, 'item_status', 3302, 'مؤكد', 'ملغي'),
+      ev(14, 2302, 'item_status', 3304, 'مؤكد', 'ملغي'), ev(15, 2302, 'item_status', 3303, 'مؤكد', 'قيد التنفيذ')];
+  });
+  await cron(s.deps);
+  const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-can');
+  // 2301 (the whole order): its two makers; 2302: the maker of the cancelled product only — the other's product moved on, it was not cancelled
+  assertEquals(A.map((a: any) => String(a.entity_id)).sort(), ['mk:cancelled:13:' + VENDOR, 'mk:cancelled:13:' + V2, 'mk:cancelled:14:' + V2].sort());
+  assertEquals(A.find((a: any) => String(a.entity_id) === 'mk:cancelled:14:' + V2).meta.nums.join(','), '2302');
+});
+
+// Safwat 2 Dec — «أعضاء الفريق › تحديث»: «ناقص في الوضع اضافة عضو و حذف عضو و تعديل عضو و وقف عضو و تنشيط عضو»; and «شيل تقييم
+// العملاء من التقارير و التنبيهات» (docs/superpowers/plans/2026-12-02-reports-catalogue.md)
+Deno.test('Safwat 2 Dec — a member added, edited, suspended, activated or deleted reaches its rule from the engine\'s own look at the team (the first look says nothing, nothing twice); a rule on «تقييم العملاء» is not run', async () => {
+  const KINDS = ['member_add', 'member_delete', 'member_edit', 'member_suspend', 'member_activate'];
+  const NEW = '00000000-0000-4000-8000-0000000000c9';
+  const rules = KINDS.map((st) => rule('r-' + st, { name: st, element: 'team', type: 'update', state: st, roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' }));
+  rules.push(rule('r-rate', { name: 'تقييم عميل واطي', element: 'messages', type: 'ratings', state: 'low', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' }));
+  const s = withRules(rules);
+  const of = (st: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-' + st);
+  await cron(s.deps); // the first look: it is kept, and says nothing
+  assertEquals(s.db.rows('alerts').length, 0, JSON.stringify(s.db.rows('alerts').map((a: any) => a.title)));
+  const snap = s.db.rows('sync_state').find((x: any) => x.key === 'team_snapshot');
+  assert(snap, 'the look is kept'); assertFalse(/0100000000|x\.test/.test(JSON.stringify(snap.value)), 'a name, a status and a fingerprint — no phone, no e-mail');
+  // the team changes: one added, one edited, one suspended, one activated, one deleted
+  await s.db.from('profiles').insert({ id: NEW, name: 'ريم', email: 'reem@x.test', phone: '01000000009', role_id: 'cs', status: 'active' });
+  await s.db.from('profiles').update({ title: 'مشرف تشغيل' }).eq('id', OPS);
+  await s.db.from('profiles').update({ status: 'suspended' }).eq('id', CS);
+  await s.db.from('profiles').update({ status: 'active' }).eq('id', VF);
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(KINDS.map((k) => of(k).length), [1, 0, 1, 1, 1], JSON.stringify(s.db.rows('alerts').map((a: any) => [a.rule_id, a.title])));
+  assertEquals(of('member_add')[0].meta.g, 'member'); assert(/ريم/.test(JSON.stringify(of('member_add')[0])), 'the member by his name');
+  assert(/علي/.test(JSON.stringify(of('member_edit')[0]))); assert(/سارة/.test(JSON.stringify(of('member_suspend')[0]))); assert(/نور/.test(JSON.stringify(of('member_activate')[0])));
+  for (const a of s.db.rows('alerts')) assertFalse(/0100000000|x\.test/.test(JSON.stringify(a)), 'no phone and no e-mail in an alert');
+  // the next tick: the member is deleted — and nothing of the tick before is told again
+  s.db.drop('profiles', NEW);
+  await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
+  assertEquals(KINDS.map((k) => of(k).length), [1, 1, 1, 1, 1]);
+  assert(/ريم/.test(JSON.stringify(of('member_delete')[0])), 'the deleted member by the name he had');
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-rate').length, 0, 'a rule on a type taken out of the system is not run');
+});
+
+Deno.test('«لحظي» on an event: told on the first tick after it happens at any hour — «في ميعاد» keeps it for its time; a report with a fixed time ignores «لحظي»', async () => {
+  const s = withRules([rule('r-ev', { name: 'أوردر جديد', element: 'orders', type: 'update', state: 'new', roles: ['admin'], instant: true, show: 'until_read', hours: 2, last_run: '2026-11-07T22:00:00.000Z' }),
+    rule('r-ev-at', { name: 'أوردر جديد الصبح', element: 'orders', type: 'update', state: 'new', roles: ['admin'], show: 'until_read', hours: 2, last_run: '2026-11-07T22:00:00.000Z' }),
+    rule('r-sum', { name: 'ملخص اليوم', element: 'daily', type: 'summary', state: 'day', roles: ['admin'], instant: true, at: '21:00', show: 'until_read', hours: 2 })],
+  (seed) => { seed.orders.push({ id: 1009, number: '1009', customer_name: 'ليلى', status: 'جاري التنفيذ', confirm: 'غير مؤكد', placed_at: '2026-11-07T23:30:00Z', created_at: '2026-11-07T23:30:00Z' }); });
+  await cron({ ...s.deps, now: () => '2026-11-08T00:00:00.000Z' }); // 02:00 in Cairo
+  const of = (id: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === id);
+  assertEquals([of('r-ev').length, of('r-ev-at').length, of('r-sum').length], [1, 0, 0], 'the instant event at 2 a.m.; the timed one and the summary wait');
+});
+
+Deno.test('the quiet hours (Safwat 1 Dec): the bell\'s row is written at once, the e-mail waits — the first tick after 9:00 sends it once with what was written since; nothing is sent twice', async () => {
+  const s = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })],
+    (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; });
+  // 02:00 in Cairo on Sunday: inside «من 11:00 م إلى 9:00 ص»
+  const q = await cron({ ...s.deps, now: () => '2026-11-08T00:00:00.000Z' });
+  assertEquals(s.db.rows('alerts').length, 1, 'the bell shows at once');
+  assertEquals(s.mails.length, 0, 'no e-mail in the quiet hours');
+  assertEquals(q.body.notif.held, 1);
+  assertEquals(s.db.row('sync_state', 'notify_held', 'key').value, { since: '2026-11-08T00:00:00.000Z' });
+  // still quiet at 08:45: nothing new to hold, the wait's start stays
+  await cron({ ...s.deps, now: () => '2026-11-08T06:45:00.000Z' });
+  assertEquals(s.mails.length, 0); assertEquals(s.db.row('sync_state', 'notify_held', 'key').value, { since: '2026-11-08T00:00:00.000Z' });
+  // 09:00: the quiet hours ended — the alert held is sent, once
+  await cron({ ...s.deps, now: () => '2026-11-08T07:00:00.000Z' });
+  assertEquals(s.mails.map((m: any) => m.body.to[0]), ['admin@x.test']); assert(/IB-1002/.test(s.mails[0].body.subject), s.mails[0].body.subject);
+  assertEquals(s.db.row('sync_state', 'notify_held', 'key').value, {});
+  await cron({ ...s.deps, now: () => '2026-11-08T07:15:00.000Z' });
+  assertEquals(s.mails.length, 1, 'not sent again');
+  // Friday is a rest day whole: an alert at noon waits for Saturday 9:00
+  const f = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })],
+    (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; });
+  await cron({ ...f.deps, now: () => '2026-11-13T10:00:00.000Z' }); // Friday 12:00 in Cairo
+  assertEquals([f.db.rows('alerts').length, f.mails.length], [1, 0]);
+  await cron({ ...f.deps, now: () => '2026-11-14T07:00:00.000Z' }); // Saturday 09:00
+  assertEquals(f.mails.length, 1);
+  // an alert that left the bell while it waited is not sent
+  const g = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'], channels: ['bell', 'email'], instant: true })],
+    (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; });
+  await cron({ ...g.deps, now: () => '2026-11-08T00:00:00.000Z' });
+  await g.db.from('orders').update({ confirm: 'مؤكد بعربون' }).eq('id', 1002);
+  await cron({ ...g.deps, now: () => '2026-11-08T00:15:00.000Z' }); // hidden: the order was confirmed
+  await cron({ ...g.deps, now: () => '2026-11-08T07:00:00.000Z' });
+  assertEquals(g.mails.length, 0, 'nothing to say about an order already confirmed');
+});
+
+// ---------------------------------------------------------------- the saved reports sent at their time (0195 — Safwat 1 Dec, dec1-requests 4.1)
+
+Deno.test('a smart report: at its time it reaches the bell of whoever it shows for — the maker, the team or the company — once a send; before its time, on another day or after a change made past today\'s time it waits', async () => {
+  const R1 = 'fa000000-0000-4000-8000-000000000001'; const R2 = 'fa000000-0000-4000-8000-000000000002'; const R3 = 'fa000000-0000-4000-8000-000000000003'; const R4 = 'fa000000-0000-4000-8000-000000000004';
+  const spec = { parts: [{ element: 'orders', type: 'status', states: ['معلّق'] }] };
+  const seed = SEED();
+  (seed as any).profiles.push({ id: '00000000-0000-4000-8000-0000000000a5', name: 'هنا', email: 'h@x.test', phone: null, role_id: 'viewer', extra_roles: ['cs'], status: 'active' });
+  (seed as any).reports = [
+    // every day 9:30 about yesterday, the maker's own
+    { id: R1, name: 'معلّق كل يوم', spec, shape: 'table', scope: 'me', role_id: null, home: 'reports:orders', send: { at: '09:30', repeat: 'daily', period: 'yesterday' }, last_sent: null, created_by: CS, created_at: '2026-11-01T08:00:00Z', updated_at: '2026-11-01T08:00:00Z' },
+    // the cs team's, on Sundays (2) 10:00 about last week — made by the admin
+    { id: R2, name: 'ملخص الفريق', spec, shape: 'number', scope: 'role', role_id: 'cs', home: 'reports:orders', send: { at: '10:00', repeat: 'weekly', days: [2], period: 'lastWeek' }, last_sent: null, created_by: ADMIN, created_at: '2026-11-01T08:00:00Z', updated_at: '2026-11-01T08:00:00Z' },
+    // the company's on the 9th of the month — not today (the 8th)
+    { id: R3, name: 'شهري', spec, shape: 'chart', scope: 'company', role_id: null, home: 'reports:orders', send: { at: '08:00', repeat: 'monthly', days: [9], period: 'lastMonth' }, last_sent: null, created_by: ADMIN, created_at: '2026-11-01T08:00:00Z', updated_at: '2026-11-01T08:00:00Z' },
+    // a custom report with no time: never sent
+    { id: R4, name: 'في الصفحة بس', spec, shape: 'table', scope: 'company', role_id: null, home: 'reports:orders', send: null, last_sent: null, created_by: ADMIN, created_at: '2026-11-01T08:00:00Z', updated_at: '2026-11-01T08:00:00Z' },
+  ];
+  const s = setup({ seed });
+  const smartRows = () => s.db.rows('alerts').filter((a: any) => a.kind === 'report:smart');
+  // Sunday 8 Nov, 09:15 in Cairo: R1 (09:30) and R2 (10:00) are not due yet
+  const early = await cron({ ...s.deps, now: () => '2026-11-08T07:15:00.000Z' });
+  assertEquals(smartRows().length, 0); assertEquals(early.body.smart, { due: 0, sent: 0 });
+  // 09:30: R1 goes to its maker alone, about yesterday
+  const a = await cron({ ...s.deps, now: () => '2026-11-08T07:30:00.000Z' });
+  assertEquals(a.body.smart, { due: 1, sent: 1 });
+  const one = smartRows();
+  assertEquals(one.map((x: any) => [x.user_id, x.title, x.entity_id, x.rule_id, x.section_id]), [[CS, 'معلّق كل يوم', 'smart:' + R1 + ':2026-11-08T09:30', null, null]]);
+  assertEquals(one[0].meta, { lv: 'normal', smart: R1, period: 'yesterday', from: '2026-11-07', to: '2026-11-07' });
+  assertEquals(one[0].body, 'تقرير ذكي · عن أمس'); assertEquals(one[0].hide_at, '2026-11-15T07:30:00.000Z');
+  assertEquals(s.db.row('reports', R1).last_sent, '2026-11-08T07:30:00.000Z');
+  // 09:45: not again
+  await cron({ ...s.deps, now: () => '2026-11-08T07:45:00.000Z' }); assertEquals(smartRows().length, 1);
+  // 10:00: R2 reaches the team — its main role and an extra role — and its maker (the admin), not the suspended member nor the others
+  const b = await cron({ ...s.deps, now: () => '2026-11-08T08:00:00.000Z' });
+  assertEquals(b.body.smart, { due: 1, sent: 3 });
+  const team = smartRows().filter((x: any) => x.meta.smart === R2);
+  assertEquals(team.map((x: any) => x.user_id).sort(), [ADMIN, CS, '00000000-0000-4000-8000-0000000000a5'].sort());
+  assertEquals([team[0].meta.from, team[0].meta.to], ['2026-10-31', '2026-11-06'], 'last week, Saturday to Friday');
+  // a week that starts on Sunday (settings «general».week): the same report is about 1–7 Nov
+  const w = setup({ seed: (() => { const x: any = SEED(); x.reports = [{ ...(seed as any).reports[1], last_sent: null }]; x.settings.push({ section: 'general', data: { week: 'الأحد' } }); return x; })() });
+  await cron({ ...w.deps, now: () => '2026-11-08T08:00:00.000Z' });
+  const wr = w.db.rows('alerts').filter((x: any) => x.kind === 'report:smart');
+  assertEquals([wr[0].meta.from, wr[0].meta.to], ['2026-11-01', '2026-11-07']);
+  // the day after: R1 again (a new send, a new row), R2 not (Monday), and R3 on the 9th at 08:00 reaches the whole company (four active members)
+  const c = await cron({ ...s.deps, now: () => '2026-11-09T07:30:00.000Z' });
+  assertEquals(c.body.smart, { due: 2, sent: 5 });
+  assertEquals(smartRows().filter((x: any) => x.meta.smart === R3).length, 4);
+  assertEquals(smartRows().filter((x: any) => x.meta.smart === R1).map((x: any) => x.entity_id), ['smart:' + R1 + ':2026-11-08T09:30', 'smart:' + R1 + ':2026-11-09T09:30']);
+  assertEquals(smartRows().filter((x: any) => x.meta.smart === R4).length, 0, 'no time = never sent');
+  // a report changed after today's time waits for its next day; a row already there is not written twice
+  const t = setup({ seed: (() => { const x: any = SEED(); x.reports = [{ ...(seed as any).reports[0], updated_at: '2026-11-08T07:40:00.000Z' }]; return x; })() });
+  await cron({ ...t.deps, now: () => '2026-11-08T07:45:00.000Z' });
+  assertEquals(t.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 0, 'saved at 09:40, its time 09:30 — tomorrow');
+  await cron({ ...t.deps, now: () => '2026-11-09T07:30:00.000Z' });
+  assertEquals(t.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 1);
+  // the same send run twice (the mark lost): the member has his row already
+  t.db.rows('reports')[0].last_sent = null;
+  await cron({ ...t.deps, now: () => '2026-11-09T07:45:00.000Z' });
+  assertEquals(t.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 1);
+  // a dry run writes nothing
+  const d = setup({ seed: (() => { const x: any = SEED(); x.reports = [(seed as any).reports[0]]; return x; })() });
+  await call(d.deps, { action: 'tick', dry: true });
+  assertEquals(d.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 0); assertEquals(d.db.rows('reports')[0].last_sent, null);
 });

@@ -18,8 +18,9 @@
        state.want: a choice said in the ask that hangs on an earlier answer (the product's edit) — picked when its step comes, if allowed
        state.loading: the step in front waits on a list (the products searched, the makers) — the page draws the card again when
        that list lands, so the matches show without a second press (CI 26 Nov)
-       the step's box (a word, a number, a product's search): while the member is in it, every draw of the card goes around that same
-       box — its text, caret, selection and focus stay whatever draws the page again (stepBox — CI 30 Nov)
+       a redraw while the member types in a step's box (whoever draws the card again): what was typed is the state's (state.draft),
+       and the new box takes the old one's focus and caret right after the draw (keepBox, CI 30 Nov) — the host puts the card in
+       the page in the task that built it (IBPages.render, the header assistant's list); a new box in a step calls keepBox too
    The popup it opens: { form, values } (block 28's open_form, under the same rights as by hand) · { draft } (the designer's «كامبين
    جديدة») · { trash: product } (the products page's own «مسح» confirmation) · { productEdit: { product: { items, sheet? }, what } } (the products page's own
    popup — price · publish · draft · brand · maker — or its page by a link). */
@@ -969,42 +970,38 @@
     const cancel = opt.cancel && st.phase !== 'opened' ? h('button', { type: 'button', class: 'sc-edit sc-cancel', 'data-cf-cancel': '', onClick: () => opt.cancel() }, 'إلغاء') : null;
     return h('div', { class: 'mk-msg-req sc-card cf-card', 'data-cf': st.id, 'data-cf-step': s ? s.key : st.phase }, h('div', { class: 'sc-head' }, U.Icon(def.icon || 'plus', 'sm'), h('b', null, def.title), cancel), out);
   }
-  // The step's box (a word, a number, a product's search). The page around the card is drawn again for reasons that are not the
-  // member's — the settings' links read saying «ib:marketing», the chats landing, who else is on the assistant, a list the step waits
-  // on — and each of those builds the card anew. While the member is in the box it is NOT built again: the same element goes into the
-  // new card with what is typed in it, its caret and its selection (st.draft stays on the same state), and it takes the focus back
-  // right after the host's render, in the same task — a key never meets a box that is gone. (CI 30 Nov, PR 84: «عمليات» typed while
-  // the links landed went nowhere and the step answered «اكتب حاجة»; by hand, the box lost its focus a moment after its step came.)
-  // A box the member is not in is built again as before and never takes the focus from where he is (the chat's own box).
-  //   o: { value, enter() — Enter in the box, attrs — the step's own (its placeholder, inputmode, dir) }
-  const BOXES = new WeakMap(); // a flow's state → { key, el, enter, seen: the draft the box shows, sel, back: its focus is on its way back }
-  function stepBox(st, s, h, o) {
-    const doc = root.document; const was = BOXES.get(st);
-    // «in the box»: it has the focus — or had it at a draw of this same task, whose give-back has not run yet (two draws in a row)
-    if (was && was.key === s.key && doc && (doc.activeElement === was.el || was.back)) {
-      const el = was.el; was.enter = o.enter; // Enter runs this draw's step (its lists, its redraw) — not the one the box was made in
-      // the steps changed the draft themselves (a product added, a search trimmed): the box shows it; what the member typed is left alone
-      if ((st.draft || '') !== was.seen) { el.value = o.value; was.seen = st.draft || ''; was.sel = null; }
-      if (doc.activeElement === el || !was.sel) was.sel = [el.selectionStart, el.selectionEnd, el.selectionDirection || 'none'];
-      if (!was.back) { was.back = true; queueMicrotask(() => boxBack(was, doc, false)); } // the host puts the new card in the page in this same task (IBPages.render, the header's aiDraw)
-      return el; // going into the new card takes it out of the page for a moment: its focus comes back in boxBack
-    }
-    const rec = { key: s.key, enter: o.enter, seen: st.draft || '', sel: null, back: false, el: null };
-    rec.el = h('input', Object.assign({ id: 'cf-in', class: 'input cf-in', type: 'text', value: o.value, 'aria-label': s.q, 'data-cf-in': s.key,
-      onInput: (e) => { st.draft = e.target.value; rec.seen = st.draft; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); rec.enter(); } } }, o.attrs || {}));
-    BOXES.set(st, rec); return rec.el;
-  }
-  function boxBack(rec, doc, late) {
-    const el = rec.el;
-    if (!el.isConnected && !late && typeof requestAnimationFrame === 'function') { requestAnimationFrame(() => boxBack(rec, doc, true)); return; } // a host that puts the card in a frame later
-    rec.back = false; if (!el.isConnected) return; // its step is not in the card any more
-    const a = doc.activeElement; if (a === el || (a && a !== doc.body && a !== doc.documentElement)) return; // only while the focus is free
-    el.focus({ preventScroll: true }); try { el.setSelectionRange(rec.sel[0], rec.sel[1], rec.sel[2]); } catch (e) { /* not a text box */ }
-  }
   // the box takes the focus when its step comes (or after the member's own press in the card) — never on a redraw of the page,
   // which would take it from the chat's own box while the member types there
   const focusSoon = (id) => { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.focus(); }); };
   const focusOnce = (st, key, id) => { if (st.fk === key) return; st.fk = key; focusSoon(id); };
+  // a redraw from elsewhere while the member types in the box — a list of the settings landing, the live line, the team's presence:
+  // whoever draws the card again builds a new box, and the one being typed in leaves the page with the focus (the keys after it
+  // landed nowhere). The flow's box that has the focus hands it, with its caret, to the one drawn in its place — right after that
+  // draw, in the same task (both hosts put the card in the page as they build it: IBPages.render, the header assistant's list), so
+  // no key comes in between. CI 30 Nov, «ضيف دور مخصص»: the settings' links landed 50 ms after the card and drew the page again
+  // between the focus and the text of the role's name — «التالي» found the box empty («اكتب حاجة»). Only this flow's own box, and
+  // only while the focus is still free: never taken from another field (the chat's own box, a popup).
+  const OWNER = new WeakMap(); // a box → its flow's state
+  const LAST = new WeakMap(); // a flow's state → { el: its box drawn last, owed: the focus to hand to it { key, sel } }
+  function keepBox(st, inp) {
+    if (typeof document === 'undefined' || typeof queueMicrotask !== 'function') return;
+    const rec = LAST.get(st) || {}; LAST.set(st, rec); OWNER.set(inp, st); rec.el = inp;
+    const a = document.activeElement;
+    if (a && a !== inp && OWNER.get(a) === st) { // typed in right now
+      let sel = null; try { sel = [a.selectionStart, a.selectionEnd, a.selectionDirection || 'none']; } catch (e) { sel = null; }
+      rec.owed = { key: a.getAttribute('data-cf-in'), sel };
+    }
+    if (!rec.owed || rec.queued) return; // one hand-over for the draws of this task: to the box drawn last
+    rec.queued = true;
+    queueMicrotask(() => {
+      rec.queued = false; const owed = rec.owed; rec.owed = null; const el = rec.el;
+      if (!owed || !el || !el.isConnected) return; // that card was not put in the page
+      const now = document.activeElement;
+      if (now !== el) { if (now && now !== document.body && now !== document.documentElement) return; el.focus({ preventScroll: true }); }
+      // the caret where it was (a selection too: typing over it replaces the same text) — in the same step's box only
+      if (owed.sel && owed.sel[0] != null && owed.key === el.getAttribute('data-cf-in')) { try { el.setSelectionRange(owed.sel[0], owed.sel[1], owed.sel[2]); } catch (e) { /* not a text box */ } }
+    });
+  }
   // a maker said in the ask, among the member's makers: the same name, else the one name that holds it, else the one that sounds like
   // it — the system engine's own reading (IBBrain.skel: «انتيكاما» = «Antekama», Safwat 30 Nov «عايز احساب انتيكاما»); none or two = null
   // (the step asks, with the list to pick from)
@@ -1042,11 +1039,12 @@
     }
     if (s.kind === 'product') return productAsk(st, s, L, redraw, h, U, Q, err);
     if (s.kind === 'products') return productsAsk(st, s, L, redraw, h, U, Q, err);
-    // a word or a number: a box and «التالي» (Enter too); the box is not built again while the member is in it (stepBox)
+    // a word or a number: a box and «التالي» (Enter too); the box is not redrawn while typed in
     const id = 'cf-in'; const go = () => { const e = answer(st, s.key, st.draft, L); if (e) { st.err = e; st.fk = ''; } redraw(); }; // a refused one: the box again
-    const inp = stepBox(st, s, h, { value: st.draft || '', enter: go, attrs: { inputmode: s.kind === 'number' || s.digits || s.phone ? 'decimal' : undefined, dir: s.email || s.phone ? 'ltr' : undefined,
-      placeholder: s.hint || (s.kind === 'number' ? 'مثلًا 1500' : '') } });
-    focusOnce(st, s.key, id);
+    const inp = h('input', { id, class: 'input cf-in', type: 'text', inputmode: s.kind === 'number' || s.digits || s.phone ? 'decimal' : undefined, dir: s.email || s.phone ? 'ltr' : undefined,
+      placeholder: s.hint || (s.kind === 'number' ? 'مثلًا 1500' : ''), value: st.draft || '', 'aria-label': s.q, 'data-cf-in': s.key,
+      onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); } } });
+    focusOnce(st, s.key, id); keepBox(st, inp);
     return h('div', null, Q, h('div', { class: 'cf-row' }, inp, s.unit ? h('span', { class: 'help' }, s.unit) : null,
       U.Button({ size: 'sm', type: 'primary', label: 'التالي', attrs: { 'data-cf-next': s.key }, onClick: go }), skipBtn), err, note);
   }
@@ -1054,8 +1052,9 @@
   function productAsk(st, s, L, redraw, h, U, Q, err) {
     const q = st.q || ''; const found = q ? (L.products ? L.products(q) : []) : []; st.loading = !!q && found === null;
     const search = () => { st.q = String(st.draft || '').trim(); st.draft = st.q; st.fk = ''; redraw(); };
-    const inp = stepBox(st, s, h, { value: st.draft || q, enter: search, attrs: { placeholder: 'اسم المنتج أو الـ SKU' } });
-    focusOnce(st, s.key, 'cf-in');
+    const inp = h('input', { id: 'cf-in', class: 'input cf-in', type: 'text', placeholder: 'اسم المنتج أو الـ SKU', value: st.draft || q, 'aria-label': s.q, 'data-cf-in': s.key,
+      onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); search(); } } });
+    focusOnce(st, s.key, 'cf-in'); keepBox(st, inp);
     const res = !q ? null : found === null ? h('p', { class: 'help cf-wait', 'data-cf-loading': '' }, worm(), h('span', null, 'بنحمّل المنتجات — النتيجة هتظهر هنا لوحدها أول ما تخلص.'))
       : !found.length ? h('p', { class: 'help', 'data-cf-none': '' }, 'مالقيتش منتج بالاسم ده — جرّب جزء من الاسم أو الـ SKU.')
         : h('div', { class: 'sc-opts' }, found.slice(0, 8).map((p) => h('button', { type: 'button', class: 'sc-opt', 'data-cf-product': String(p.id), onClick: () => { answer(st, s.key, Object.assign({}, p, { sku: p.sku || '' })); redraw(); } }, h('b', null, p.name), p.sku ? h('small', { dir: 'ltr' }, p.sku) : null)));
@@ -1072,8 +1071,10 @@
     const full = () => !!s.max && picked.length >= s.max; // a step with a cap (the prices' search: every product is a search of the plan)
     const take = (p) => { if (!has(p) && !full()) picked.push(Object.assign({}, p, { sku: p.sku || '' })); st.q = ''; st.draft = ''; st.fk = ''; };
     let q = st.q || ''; let found = q ? (L.products ? L.products(q) : []) : [];
-    // Enter while the products still load: added when they land, when it is one product (else its matches to pick from)
-    if (st.pendAdd && found !== null) { const one = oneOf(st.pendAdd, found); st.pendAdd = ''; if (one) { take(one); q = ''; found = []; } }
+    // Enter while the products still load: added when they land, when it is one product (else its matches to pick from) — what the
+    // member typed on in the box since that Enter stays in it (only the text that was added leaves it)
+    if (st.pendAdd && found !== null) { const pend = st.pendAdd; const typed = st.draft; const one = oneOf(pend, found); st.pendAdd = '';
+      if (one) { take(one); if (typed !== pend) st.draft = typed; q = ''; found = []; } }
     st.loading = !!q && found === null;
     const add = (p) => { take(p); redraw(); };
     const search = () => {
@@ -1083,9 +1084,10 @@
       if (L0 === null) st.pendAdd = t;
       st.q = t; st.draft = t; st.fk = ''; redraw();
     };
-    const sheet = !!st.sheetOpen && s.sheet !== false; // the sheet's panel in the search's place: its box is not in the card
-    const inp = sheet ? null : stepBox(st, s, h, { value: st.draft || q, enter: search, attrs: { placeholder: 'اسم المنتج أو الـ SKU — Enter يضيفه' } });
+    const inp = h('input', { id: 'cf-in', class: 'input cf-in', type: 'text', placeholder: 'اسم المنتج أو الـ SKU — Enter يضيفه', value: st.draft || q, 'aria-label': s.q, 'data-cf-in': s.key,
+      onInput: (e) => { st.draft = e.target.value; }, onKeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); search(); } } });
     if (!st.sheetOpen) focusOnce(st, s.key, 'cf-in');
+    keepBox(st, inp);
     const cards = picked.length ? h('div', { class: 'cf-picked', 'data-cf-picked': String(picked.length) }, picked.map((p) => h('div', { class: 'cf-pcard', 'data-cf-pcard': String(p.id) }, thumb(h, p.img),
       h('span', { class: 'cf-pname' }, h('b', null, p.name), p.sku ? h('small', { dir: 'ltr' }, p.sku) : null),
       h('button', { type: 'button', class: 'cf-px', 'aria-label': 'شيل ' + p.name, title: 'شيل', 'data-cf-unpick': String(p.id), onClick: () => { st.picked = picked.filter((x) => String(x.id) !== String(p.id)); redraw(); } }, '×')))) : null;
@@ -1097,8 +1099,8 @@
       onClick: () => { answer(st, s.key, { items: picked.slice() }); st.picked = null; redraw(); } });
     const sheetBtn = s.sheet === false ? null : U.Button({ size: 'sm', icon: 'upload', label: st.sheetOpen ? 'رجوع للبحث' : 'أو ارفع شيت', attrs: { 'data-cf-sheet': '' }, onClick: () => { st.sheetOpen = !st.sheetOpen; st.sheetErr = ''; redraw(); } });
     const capped = full() ? h('p', { class: 'help', 'data-cf-max': String(s.max) }, 'دول ' + s.max + ' منتجات — أقصى عدد في المرة. شيل واحد بـ × لو عايز تبدّله.') : null;
-    return h('div', null, Q, cards, capped, sheet ? sheetPanel(st, s, L, redraw, h, U) : [h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search })), res],
-      err, h('div', { class: 'cf-row cf-acts' }, sheet ? null : next, sheetBtn));
+    return h('div', null, Q, cards, capped, st.sheetOpen && s.sheet !== false ? sheetPanel(st, s, L, redraw, h, U) : [h('div', { class: 'cf-row' }, inp, U.Button({ size: 'sm', type: 'primary', icon: 'search', label: 'دوّر', attrs: { 'data-cf-search': '' }, onClick: search })), res],
+      err, h('div', { class: 'cf-row cf-acts' }, st.sheetOpen && s.sheet !== false ? null : next, sheetBtn));
   }
   // the sheet: its kind first (the template follows it), «نزّل القالب», then the file — checked against the template and its rows matched
   function sheetPanel(st, s, L, redraw, h, U) {

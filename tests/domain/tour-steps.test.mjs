@@ -10,7 +10,9 @@ const TS = loadUmd(new URL('../../app/js/pages/tour-steps.js', import.meta.url))
 
 test('every «إزاي…» guide has a live tour, and the three of the teacher', () => {
   const ids = TS.ids();
-  for (const id of Object.keys(HT.GUIDES)) assert.ok(ids.includes(id), 'a tour for ' + id);
+  // (1 Dec phase 5: the three general settings guides are their sections' tours now — «أضيف عطلة» · «أعدّل إعدادات المخزن» · «أمسح قاعدة عربون» …)
+  const GENERAL = ['add.setting', 'edit.setting', 'delete.setting'];
+  for (const id of Object.keys(HT.GUIDES)) assert.equal(ids.includes(id), !GENERAL.includes(id), 'a tour for ' + id);
   for (const id of ['approve.withdraw', 'reject.withdraw', 'report']) assert.ok(ids.includes(id), id);
   for (const id of ids) { assert.ok(TS.titleOf(id).startsWith('إزاي'), id + ' has a title'); assert.ok(TS.textsOf(id).length >= 2, id + ' has steps'); }
 });
@@ -37,9 +39,9 @@ test('each tour ends on a screen the member fills (no tour presses or saves for 
 // to the very end (Safwat 29 Nov — «تكمل معايا في التوتريال للاخر خالص … ف تعديل المنتج محتاج زود خطوة ابحث عن المنتج المطلوب بال sku و
 // نفس الكلام ف حساب المبتكرين ازود خطوة اختر المبتكر … تعديل مجموعة منتجات او حذف مجموعة منتجات او نقل مجموعة منتجات للمسودة»;
 // docs/superpowers/plans/2026-11-30-teacher-to-the-end.md)
-const kinds = (id) => TS.get(id).steps.map((s) => (s.form ? 'form' : s.type ? 'type' : s.pick ? 'pick' : s.end ? 'end' : 'press'));
+const kinds = (id) => TS.get(id).steps.map((s) => (s.form ? 'form' : s.type ? 'type' : s.pick ? 'pick' : s.look ? 'look' : s.end ? 'end' : 'press'));
 test('to the very end: a popup is walked to its button (a form step), not left at «كمّل من هنا» — only two screens with nothing to walk stay so', () => {
-  assert.deepEqual(TS.ids().filter((id) => kinds(id).includes('end')).sort(), ['edit.ai', 'report']);
+  assert.deepEqual(TS.ids().filter((id) => kinds(id).includes('end')).sort(), ['edit.teammate', 'report']); // a member's ⋮ menu is his to pick from; the AI's sources are walked card by card now
   for (const id of ['add.product', 'add.maker', 'add.money', 'add.member', 'delete.product', 'add.category', 'add.hr']) assert.ok(kinds(id).includes('form'), id + ' walks its popup');
   // the products: the studio to «ارفع على الموقع» (the photos, then the sheet — drafts on the site)
   const up = TS.textsOf('add.product').join(' | ');
@@ -75,4 +77,51 @@ test('the bulk bar\'s tours: rows ticked (or the filtered list), the bar\'s acti
   assert.equal(TS.detect('ازاي انشر مجموعة منتجات'), 'bulk.publish');
   assert.equal(TS.detect('إزاي أعدّل مجموعة منتجات مرة واحدة'), 'bulk.edit');
   assert.equal(TS.detect('ازاى امسح منتج'), 'delete.product'); // one product stays the one-product tour
+});
+
+// Safwat 1 Dec — phase 5 (docs/superpowers/plans/2026-12-01-dec1-requests.md): the teacher explains every section of the settings page,
+// his settings suggestions split as the page is; the settings are the admin's, the quick actions everyone's
+const PAGE = [['الشركة والفريق', ['general', 'team', 'hr', 'docs', 'brand']], ['الربط والأدوات', ['integrations', 'ai', 'quick']], ['التشغيل', ['makers', 'inventory', 'notifications', 'lists', 'payments']], ['الأمان والبيانات', ['security', 'activity', 'data']]]; // block 17's GROUPS (the e2e reads the page itself)
+test('the settings map = the settings page\'s tabs and cards in order; every section has a tour, every tour its title, steps and place', () => {
+  const map = TS.settingsMap();
+  assert.deepEqual(map.map((g) => [g.group, g.sections.map((s) => s.id)]), PAGE);
+  const all = map.flatMap((g) => g.sections.flatMap((s) => s.tours));
+  assert.equal(all.length, 38); assert.equal(new Set(all).size, 38);
+  for (const g of map) for (const s of g.sections) { assert.ok(s.tours.length >= 1, s.name);
+    for (const id of s.tours) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= (s.id === 'quick' ? 3 : 5), id + ' walks from the side menu');
+      assert.match(TS.textsOf(id)[0], /افتح «الإعدادات» من القايمة|اضغط «إجراءات سريعة» فوق/, id); } }
+  // each section's own page is what its tours open
+  for (const g of map) for (const s of g.sections.filter((x) => x.id !== 'quick')) for (const id of s.tours) assert.ok(TS.textsOf(id).some((t) => t === 'اضغط «تفاصيل» على «' + s.name + '».'), id + ' opens «' + s.name + '»');
+  assert.equal(TS.ids().includes('add.ai'), true); assert.equal(all.includes('add.ai'), false); // a new assistant is the AI page's, not a setting
+});
+test('who may: the settings are the admin\'s, the quick actions and the rest of the system everyone\'s', () => {
+  const set = (me) => { globalThis.IBDirectory = { me: () => me }; };
+  const all = TS.settingsMap().flatMap((g) => g.sections.flatMap((s) => s.tours)); const quick = ['add.quick', 'edit.quick', 'delete.quick'];
+  for (const id of all) assert.equal(TS.needOf(id), quick.includes(id) ? '' : 'admin', id);
+  assert.equal(TS.needOf('add.product'), ''); assert.equal(TS.needOf('add.ai'), '');
+  set({ role_id: 'ops', status: 'active' });
+  assert.deepEqual(all.filter((id) => TS.may(id)), quick); assert.equal(TS.may('add.product'), true);
+  assert.equal(TS.placeOf('add.quick').sec, ''); assert.equal(TS.placeOf('add.quick').label, 'إجراءات سريعة'); // his place: the header's button
+  set({ role_id: 'admin', status: 'active' });
+  assert.deepEqual(all.filter((id) => !TS.may(id)), []);
+  assert.deepEqual([TS.placeOf('edit.role').sec, TS.placeOf('edit.role').sub, TS.placeOf('edit.role').label], ['team', 'roles', 'الإعدادات › الفريق والصلاحيات']);
+  assert.deepEqual([TS.placeOf('wipe.data').sec, TS.placeOf('wipe.data').sub], ['data', 'danger']);
+  assert.deepEqual([TS.placeOf('add.quick').sec, TS.placeOf('set.hr').sub], ['quick', '']);
+  assert.equal(TS.placeOf('add.product'), null);
+  set(null); assert.equal(TS.may('set.hr'), false);
+  delete globalThis.IBDirectory;
+});
+test('a settings word in «إزاي…» finds its section\'s tour (the general guides\' words too)', () => {
+  const cases = { 'إزاي أضيف عطلة': 'add.holiday', 'ازاي اغير يوم الصرف': 'set.hr', 'إزاي أمسح قاعدة العربون': 'delete.deposit', 'ازاي اضيف قاعدة عربون': 'add.deposit', 'إزاي أشغّل السحب التلقائي': 'set.inventory',
+    'ازاي اغير بداية الاسبوع': 'set.general', 'إزاي أغيّر اللوجو': 'set.brand', 'ازاي اشوف سجل النشاط': 'set.activity', 'إزاي أظبط قفل الدخول': 'set.security', 'ازاي اصدر البيانات': 'set.data',
+    'إزاي أمسح كل حاجة': 'wipe.data', 'ازاي اضيف نوع اجازة': 'add.leave', 'إزاي أرفع ورقة رسمية': 'add.doc', 'ازاي اضيف قاعدة للمساعد': 'add.kb', 'إزاي أغيّر مصادر الذكاء': 'edit.ai',
+    'ازاي اعدل صلاحيات الموظف': 'edit.teammate', 'إزاي أظبط ساعات الهدوء': 'set.quiet', 'ازاي اعدل كشف الحساب': 'set.payments', 'إزاي أعدّل قواعد التأخير': 'set.makers',
+    // the others stay theirs
+    'إزاي أضيف تنبيه': 'add.alert', 'إزاي أعدّل دور': 'edit.role', 'ازاي اربط منصة': 'add.integration', 'إزاي أضيف مساعد': 'add.ai', 'إزاي أسجّل عربون': 'add.money', 'ازاي اطلب اجازة': 'add.hr', 'إزاي أطلع تقرير': 'report' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
+});
+test('a card step is a «look»: explained by the name the screen gives it, never pressed for the member', () => {
+  for (const id of ['set.general', 'set.hr', 'set.brand', 'set.makers', 'set.inventory', 'set.payments', 'set.security', 'set.activity', 'set.data', 'wipe.data', 'edit.ai']) {
+    const looks = TS.get(id).steps.filter((s) => s.look); assert.ok(looks.length >= 2, id); for (const s of looks) assert.match(s.text, /^كارت «[^»]+»: /, id); }
+  assert.match(TS.textsOf('wipe.data').join(' | '), /كارت «امسح كل حاجة»/);
 });

@@ -12,16 +12,25 @@
   const state = { tab: null, want: null };
   const say = (r, ok) => { const k = K(); if (r && r.ok) { if (ok) k.toast(ok); } else k.toast((r && r.message) || 'ماتحفظش — جرّب تاني', 'error'); };
   const t12 = (hhmm) => (K() && K().t12 ? K().t12(hhmm) : hhmm);
-  const TIMES = (() => { const out = []; for (let i = 0; i < 48; i++) { const hh = String(Math.floor(i / 2)).padStart(2, '0'); out.push(hh + ':' + (i % 2 ? '30' : '00')); } return out; })();
+  // the send time (Safwat 1 Dec [#13] — the dec1 plan's phase 3): «لحظي» or «في ميعاد» — one component (IBSendTime) wherever a time is picked
+  const SEND = () => window.IBSendTime;
+  const isNow = (r) => { const c = C(); return c.isInstant ? c.isInstant(r) : false; };
+  const whenText = (r) => (isNow(r) ? 'لحظي' : t12(r.at));
+  const NOW_HELP = 'بيظهر في الجرس أول ما الحاجة تحصل — المحرك بيلف كل 15 دقيقة، في أي ساعة. الإيميل والواتساب بيستنوا لآخر ساعات الهدوء.';
   const roleList = () => { const s = ST(); const r = s && s.roles ? s.roles() : []; return (Array.isArray(r) ? r : []).filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name || x.id })); };
   const roleName = (id) => (roleList().find((r) => r.id === id) || { name: id }).name;
   const lists = () => (ST() && ST().notifLists ? ST().notifLists() : {});
   const showText = (r) => { const c = C(); const s = (c.SHOWS.find(([k]) => k === r.show) || [, ''])[1]; return r.show === 'fixed' ? s + ' · ' + (r.hours >= 168 ? 'أسبوع' : r.hours + ' ساعة') : r.hours ? s + ' · بعد ' + r.hours + ' ساعات' : s; };
-  const repeatText = (r) => { const c = C(); const s = (c.REPEATS.find(([k]) => k === r.repeat) || [, ''])[1]; return r.repeat === 'days' ? s + ' (' + (r.days || []).join('، ') + ')' : s; };
+  const repeatText = (r) => { const c = C(); const s = c.repeatLabel ? c.repeatLabel(r.repeat) : (c.REPEATS.find(([k]) => k === r.repeat) || [, ''])[1]; return r.repeat === 'days' ? s + ' (' + (r.days || []).join('، ') + ')' : s; };
   const pathOne = (r) => { const c = C(); const e = c.el(r.element); const t = c.typeOf(r.element, r.type); const s = c.stateOf(r.element, r.type, r.state, lists());
     return [e ? e.label : r.element, t ? t.label : r.type, s ? s.label : r.state].join(' › ') + (r.sub ? ' · ' + r.sub : ''); };
   // with its extra elements (0162): each on its own after «+»
   const pathText = (r) => [pathOne(r)].concat((Array.isArray(r.conds) ? r.conds : []).map(pathOne)).join(' + ');
+  // «الذكاء الاصطناعي» (Safwat 1 Dec — his drawing, docs/superpowers/plans/2026-12-02-ai-alerts.md): the assistant an alert comes from —
+  // «معلومات» each state its assistant's by his role, «تحديث» the general manager's; his name as the assistants' page says it
+  const ownerOf = (x) => { const c = C(); return c && c.ownerOf ? c.ownerOf(x.element, x.type, x.state) : null; };
+  const ownerRow = (id) => { const M = window.IBMarketing; return M && M.agentOf ? M.agentOf(id) : null; };
+  const ownerName = (id) => { const a = ownerRow(id); const c = C(); return (a && a.name) || (c && c.ownerName ? c.ownerName(id) : '') || id; };
 
   // ---------- the section names (add / rename)
   function nameForm(title, value, onSave) {
@@ -67,17 +76,21 @@
   // the assistants' alerts live in the assistants' main section only (Safwat 25 Nov — «كل تنبيهات المساعدين بتيجي جوه المساعدين بس»):
   // there the element is «الذكاء الاصطناعي» and nothing else; anywhere else every element but it (a rule saved before keeps its own)
   const AGENTS_MAIN = /مساعد/;
-  const isAgentsMain = (m) => !!m && (AGENTS_MAIN.test(m.name || '') || m.subs.some((x) => x.rules.some((r) => r.element === 'ai')));
+  // … by its name, or by a rule saved on the assistants' element in it (one that only reads as theirs until 0197 moves it — `was` —
+  // does not make «السيستم» an assistants' section)
+  const isAgentsMain = (m) => !!m && (AGENTS_MAIN.test(m.name || '') || m.subs.some((x) => x.rules.some((r) => r.element === 'ai' && !(Array.isArray(r.was) && r.was[0] !== 'ai'))));
   const mainOfSub = (sub) => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return t ? t.mains.find((m) => m.subs.some((x) => x.id === sub.id)) || null : null; };
   function elementsFor(sub, keep) {
     const c = C(); const agents = isAgentsMain(mainOfSub(sub));
-    return c.ELEMENTS.filter((e) => (agents ? e.id === 'ai' : e.id !== 'ai') || (keep && e.id === keep)).map((e) => ({ value: e.id, label: e.label }));
+    return c.alertElements().filter((e) => (agents ? e.id === 'ai' : e.id !== 'ai') || (keep && e.id === keep)).map((e) => ({ value: e.id, label: e.label })); // a report's own element («العملاء») is not an alert's
   }
   // `o.pre` (the developer's chat — docs/superpowers/plans/2026-11-29-settings-chat.md): a new rule with its element › type › state and its
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
   function ruleForm(sub, rule, redraw, o) {
     const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
-    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    // what is typed in «في ميعاد» stays between the form's redraws, right or wrong; `atErr` = what is wrong with it (the save waits)
+    const tdraft = {}; let atErr = null;
     if (pre && elementsFor(sub).some((x) => x.value === pre.element) && c.typeOf(pre.element, pre.type) && c.stateOf(pre.element, pre.type, pre.state, L)) {
       Object.assign(f, { element: pre.element, type: pre.type, state: pre.state }); const s0 = c.stateOf(f.element, f.type, f.state, L);
       f.name = String(pre.name || '').trim().slice(0, 80) || (s0 ? s0.label : ''); f.param = s0 && s0.param ? s0.param.def : null;
@@ -90,7 +103,8 @@
     if (pre && f.state) reShow();
     // an extra element (Safwat 24 Nov — «إمكانية لإضافة أكتر من عنصر في التنبيه الواحد»): the same three lists, × takes it off
     const condRow = (x, i) => {
-      const ts = (c.el(x.element) || { types: [] }).types; const ss = x.element && x.type ? c.statesOf(x.element, x.type, L) : []; const s2 = c.stateOf(x.element, x.type, x.state, L); const n = i + 2;
+      // (an old type stays for the element that is saved on it)
+      const ts = c.alertTypes(x.element, x.type); const ss = x.element && x.type ? c.statesOf(x.element, x.type, L) : []; const s2 = c.stateOf(x.element, x.type, x.state, L); const n = i + 2;
       return h('div', { class: 'nr-cond', 'data-nr-cond': String(i) },
         h('div', { class: 'nr-cond-h' }, h('span', { class: 'nr-cond-n' }, 'العنصر ' + n), h('button', { type: 'button', class: 'nr-cond-x', 'aria-label': 'شيل العنصر ' + n, title: 'شيل العنصر ' + n, 'data-nr-cond-x': String(i), onClick: () => { f.conds.splice(i, 1); reShow(); draw(); } }, '×')),
         h('div', { class: 'row cols3' },
@@ -100,7 +114,12 @@
         s2 && s2.param ? U().TextInput({ id: 'nr-param-' + n, label: s2.param.label, inputmode: 'numeric', dir: 'ltr', value: x.param == null ? String(s2.param.def) : String(x.param), onInput: (v) => { x.param = v === '' ? null : Number(String(v).replace(/[^\d.]/g, '')); } }) : null);
     };
     let err = ''; const body = h('div', { class: 'nr-form', 'data-nr-form': '' });
-    const types = () => { const e = c.el(f.element); return e ? e.types : []; };
+    // without a report's own data type («الحسابات › مبيعات»); a type of the first division his drawing does not hold (`old` — Safwat 1 Dec)
+    // only for the rule saved on it
+    const types = () => c.alertTypes(f.element, rule && rule.element === f.element ? rule.type : null);
+    // «الذكاء الاصطناعي»: the assistant the alert comes from (his drawing — «معلومات» by each assistant's role, «تحديث» through the general manager)
+    const ownerLine = (x) => { const id = ownerOf(x); if (!id) return null; const a = ownerRow(id);
+      return h('p', { class: 'nr-owner', 'data-nr-owner': id }, U().Icon((a && a.icon) || 'sparkle', 'sm'), h('span', null, 'التنبيه ده بييجي من «' + ownerName(id) + '» — علامته في الجرس، وشاته من بوب أب التنبيه.')); };
     const states = () => (f.element && f.type ? c.statesOf(f.element, f.type, L) : []);
     const curState = () => c.stateOf(f.element, f.type, f.state, L);
     // a numbered step with its icon (the page's redesign — Safwat 24 Nov «أحسن شكل UI و UX … منظم مع التركيز في التفاصيل»)
@@ -111,6 +130,9 @@
     const draw = () => {
       const st = curState(); step = 0;
       const many = f.conds.length > 0;
+      // a report with a fixed time («تقرير», a summary of the day) has «في ميعاد» only
+      const fixed = c.fixedTime ? c.fixedTime(f) : false; if (fixed) f.instant = false;
+      const now = f.instant === true;
       body.replaceChildren(
         sec(['bell', 'تفاصيل التنبيه', 'إيه اللي يتابعه'],
           U().TextInput({ id: 'nr-name', label: 'اسم التنبيه', required: true, value: f.name, maxlength: 80, onInput: (v) => { f.name = v; } }),
@@ -120,6 +142,7 @@
             U().Select({ id: 'nr-state', label: 'الوضع', required: true, disabled: !f.type, value: f.state || null, options: states().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.state = v; const s2 = c.stateOf(f.element, f.type, v, L); f.param = s2 && s2.param ? s2.param.def : null;
               reShow(); draw(); } }))),
           st && st.param ? U().TextInput({ id: 'nr-param', label: st.param.label, inputmode: 'numeric', dir: 'ltr', value: f.param == null ? String(st.param.def) : String(f.param), onInput: (v) => { f.param = v === '' ? null : Number(String(v).replace(/[^\d.]/g, '')); } }) : null,
+          st ? ownerLine(f) : null,
           f.conds.map(condRow),
           h('div', { class: 'nr-cond-add' }, U().Button({ size: 'sm', icon: 'plus', label: 'عنصر تاني', disabled: !st || f.conds.length >= (c.CONDS_MAX || 5), attrs: { 'data-nr-cond-add': '' }, onClick: () => { f.conds.push({ element: '', type: '', state: '', sub: null, param: null }); draw(); } }),
             f.conds.length >= (c.CONDS_MAX || 5) ? h('span', { class: 't-small muted' }, 'لحد ' + (c.CONDS_MAX || 5) + ' عناصر زيادة') : null),
@@ -133,11 +156,19 @@
             h('div', { class: 'nr-lv-pick', role: 'radiogroup', 'aria-label': 'أهمية التنبيه' }, c.LEVELS.map(([k, l]) => h('button', { type: 'button', role: 'radio', class: 'nr-lv-opt lv-' + k + (levelNow() === k ? ' on' : ''), 'aria-checked': String(levelNow() === k), 'data-nr-level-pick': k, title: LV_TEXT[k],
               onClick: () => { f.level = k; if (!rule && c.showOf) Object.assign(f, c.showOf(k, c.kindOf(f))); draw(); } }, h('b', null, l), h('span', null, LV_TEXT[k])))),
             h('span', { class: 't-small muted' }, f.level ? 'اخترتها إنت' : 'تلقائي من الوضع' + (many ? ' (أعلى أهمية بين العناصر)' : ''))) : null,
-          st ? h('p', { class: 't-small help', style: 'margin:0' }, f.mode === 'report' ? 'بيتجمع كل اللي في العناصر دي في تقرير واحد يتجدد بالتكرار.' : st.kind === 'event' ? 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.' : st.kind === 'due' ? 'بيتبعت مرة لما الميعاد يقرب.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.') : null),
+          st ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-how': '' }, f.mode === 'report' ? 'بيتجمع كل اللي في العناصر دي في تقرير واحد يتجدد بالتكرار.'
+            : st.kind === 'event' ? (now ? 'بيتبعت أول ما الحدث يحصل — في أي وقت.' : 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.')
+            : st.kind === 'due' ? (now ? 'بيتبعت مرة أول ما الميعاد يقرب.' : 'بيتبعت مرة لما الميعاد يقرب.')
+            : now ? 'بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.') : null),
         sec(['clock', 'وقت الإرسال', 'إمتى بيشتغل'],
-          h('div', { class: 'row cols2' },
-            U().Select({ id: 'nr-at', label: 'الوقت', value: f.at, options: TIMES.map((x) => ({ value: x, label: t12(x) })), search: false, onChange: (v) => { f.at = v; } }),
-            U().Select({ id: 'nr-repeat', label: 'التكرار', value: f.repeat, options: c.REPEATS.map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.repeat = v; draw(); } })),
+          h('div', { class: 'row cols2 nr-when' },
+            SEND().field({ id: 'nr-at', label: 'الوقت', value: { instant: now, at: f.at }, draft: tdraft, instant: !fixed, touched: !!atErr, helpNow: NOW_HELP,
+              note: 'ده تقرير بميعاد ثابت — بيتبعت «في ميعاد» بس، مفيش «لحظي».',
+              onChange: (v) => { const was = f.instant === true; f.instant = v.instant; if (v.at) f.at = v.at; atErr = v.error;
+                if (was !== v.instant) { draw(); const b = body.querySelector('[data-st-mode].on'); if (b) b.focus(); } } }),
+            // the list as it is; a repeat the list does not hold (a saved «كل N دقيقة») keeps its own line
+            U().Select({ id: 'nr-repeat', label: 'التكرار', value: f.repeat, options: c.REPEATS.map(([k, l]) => ({ value: k, label: l })).concat(c.REPEATS.some(([k]) => k === f.repeat) || !c.repeatLabel || !c.repeatLabel(f.repeat) ? [] : [{ value: f.repeat, label: c.repeatLabel(f.repeat) }]),
+              onChange: (v) => { f.repeat = v; draw(); } })),
           f.repeat === 'days' ? h('div', { class: 'nr-days', role: 'group', 'aria-label': 'أيام الشهر' }, Array.from({ length: 31 }, (_, i) => i + 1).map((d) => h('button', { type: 'button', class: 'chip' + (f.days.includes(d) ? ' on' : ''), 'aria-pressed': String(f.days.includes(d)),
             onClick: () => { f.days = f.days.includes(d) ? f.days.filter((x) => x !== d) : f.days.concat(d).sort((a, b) => a - b); draw(); } }, String(d)))) : null),
         sec(['eye', 'تفاصيل الظهور', 'يفضل في الجرس لحد إمتى'],
@@ -177,6 +208,7 @@
     };
     draw();
     const m = U().Modal({ title: rule ? 'تعديل التنبيه' : 'إضافة تنبيه — ' + sub.name, body: [body], footer: [U().Button({ label: 'إلغاء', onClick: () => m.close() }), U().Button({ type: 'primary', label: 'حفظ', attrs: { 'data-nr-save': '' }, onClick: async () => {
+      if (f.instant !== true && atErr) { err = atErr; draw(); return; } // what is typed is not a time: the line says the right form
       const r = await ST().notifRuleSave(f); if (r.ok) { m.close(); K().toast('اتحفظ التنبيه'); redraw(); } else { err = r.message || 'ماتحفظش'; draw(); } } })] });
     m.el.classList.add('nr-modal');
     return m;
@@ -208,8 +240,9 @@
       h('div', { class: 'nr-rule-main' },
         h('div', { class: 'nr-rule-top' }, h('span', { class: 'nr-lv lv-' + lv, title: 'الأهمية' }, LV_NAME[lv] || lv), h('b', { class: 'nr-name' }, r.name),
           r.mode === 'report' ? h('span', { class: 'nr-mode-tag', 'data-nr-mode': 'report' }, 'تقرير') : null, r.active === false ? h('span', { class: 'nr-off-tag' }, 'متوقف') : null),
-        h('div', { class: 'nr-path' }, parts.map((x, i) => [i ? h('span', { class: 'nr-plus' }, ' + ') : null, h('span', { class: 'nr-part' }, pathOne(x))]).flat()),
-        h('div', { class: 'nr-meta' }, meta('clock', t12(r.at) + ' · ' + repeatText(r)), meta('eye', showText(r)),
+        h('div', { class: 'nr-path' }, parts.map((x, i) => [i ? h('span', { class: 'nr-plus' }, ' + ') : null, h('span', { class: 'nr-part' }, pathOne(x))]).flat(),
+          ownerOf(r) ? h('span', { class: 'nr-from', 'data-nr-from': ownerOf(r) }, 'من «' + ownerName(ownerOf(r)) + '»') : null),
+        h('div', { class: 'nr-meta' }, meta('clock', whenText(r) + ' · ' + repeatText(r), { 'data-nr-when': isNow(r) ? 'now' : r.at }), meta('eye', showText(r)),
           h('span', { class: 'nr-m nr-chs', title: (r.channels || ['bell']).map((k) => CH_NAME[k] || k).join('، ') }, (r.channels || ['bell']).map((k) => U().Icon(CH_ICON[k] || 'bell', 'sm')), h('span', null, (r.channels || ['bell']).map((k) => CH_NAME[k] || k).join(' · ')))),
         roleChips(r, redraw)),
       h('div', { class: 'nr-rule-side' }, K().Switch({ id: 'nr-on-' + r.id, label: r.active === false ? 'متوقف' : 'شغّال', checked: r.active !== false, onChange: async (v) => { const x = await ST().notifRuleSave(Object.assign({}, r, { active: v })); say(x); redraw(); } })),
@@ -266,6 +299,31 @@
   // the outbound channels as a whole (Safwat 24 Nov: «الايميل ممكن تشغلوا و الواتساب … يبقا واقف علي تشغيل ال API»): settings «notif».channels
   // — a rule that names e-mail / WhatsApp sends only while its switch here is on; the admin's, saved at once
   const gates = () => { const n = ST() && ST().section ? ST().section('notif') : {}; const c = n && n.channels && typeof n.channels === 'object' ? n.channels : {}; return { email: c.email === true, whatsapp: c.whatsapp === true }; };
+  // the quiet hours (Safwat 1 Dec [#13] — «الواتساب والإيميل يستنوا لآخر ساعات الهدوء», the bell shows at once): settings «notif».quiet
+  // { days, hours: 'من 11:00 م إلى 9:00 ص' } as the engine reads them (notif-engine.js quietNow) — the admin's, under the channels
+  const QUIET_DAYS = ['الجمعة', 'الجمعة والسبت', 'لا يوجد'];
+  const quietOf = () => { const n = ST() && ST().section ? ST().section('notif') : {}; const q = n && n.quiet && typeof n.quiet === 'object' ? n.quiet : {}; const S = SEND();
+    const m = /من\s+(\d{1,2}:\d{2}\s*[صم])\s+إلى\s+(\d{1,2}:\d{2}\s*[صم])/.exec(String(q.hours || ''));
+    return { q, days: QUIET_DAYS.includes(q.days) ? q.days : 'الجمعة', from: (m && S.fromAr(m[1])) || '23:00', to: (m && S.fromAr(m[2])) || '09:00' }; };
+  const quietText = (x) => 'من ' + SEND().toAr(x.from) + ' إلى ' + SEND().toAr(x.to) + (x.days === 'لا يوجد' ? '' : ' · ' + x.days + ' اليوم كله');
+  function quietForm(redraw) {
+    const cur = quietOf(); const f = { days: cur.days, from: cur.from, to: cur.to }; const d1 = {}; const d2 = {}; let e1 = null; let e2 = null; let err = '';
+    const body = h('div', { class: 'nr-form', 'data-nr-quiet-form': '' });
+    const draw = () => body.replaceChildren(
+      h('p', { class: 't-small help', style: 'margin:0' }, 'في الساعات والأيام دي الإيميل والواتساب بيستنوا ويتبعتوا أول ما تخلص — التنبيهات جوه السيستم (الجرس) بتظهر على طول.'),
+      h('div', { class: 'row cols2' },
+        SEND().field({ id: 'nq-from', label: 'من', value: { at: f.from }, draft: d1, instant: false, touched: !!e1, onChange: (v) => { if (v.at) f.from = v.at; e1 = v.error; } }),
+        SEND().field({ id: 'nq-to', label: 'إلى', value: { at: f.to }, draft: d2, instant: false, touched: !!e2, onChange: (v) => { if (v.at) f.to = v.at; e2 = v.error; } })),
+      U().Select({ id: 'nq-days', label: 'أيام الراحة (اليوم كله)', value: f.days, options: QUIET_DAYS.map((x) => ({ value: x, label: x })), search: false, onChange: (v) => { f.days = v; } }),
+      ...(err ? [h('p', { class: 'ferr t-small', role: 'alert' }, err)] : []));
+    draw();
+    const m = U().Modal({ title: 'ساعات الهدوء', body: [body], footer: [U().Button({ label: 'إلغاء', onClick: () => m.close() }), U().Button({ type: 'primary', label: 'حفظ', attrs: { 'data-nq-save': '' }, onClick: async () => {
+      if (e1 || e2) { err = e1 || e2; draw(); return; }
+      if (f.from === f.to) { err = 'بداية ساعات الهدوء ونهايتها نفس الميعاد — غيّر واحد منهم.'; draw(); return; }
+      const r = await ST().save('notif', { quiet: Object.assign({}, cur.q, { days: f.days, hours: 'من ' + SEND().toAr(f.from) + ' إلى ' + SEND().toAr(f.to) }) });
+      if (r && r.ok) { m.close(); K().toast('اتحفظت ساعات الهدوء'); redraw(true); } else { err = (r && r.message) || 'ماتحفظش — جرّب تاني'; draw(); } } })] });
+    m.el.classList.add('nr-modal'); return m;
+  }
   function channelsBox(redraw) {
     const g = gates(); const n = ST().section('notif') || {};
     const flip = async (k, v) => { const r = await ST().save('notif', { channels: Object.assign({}, g, { [k]: !!v }) }); say(r, v ? 'اتشغّل' : 'اتقفل'); redraw(true); };
@@ -276,7 +334,10 @@
       h('div', { class: 'nr-block-h' }, h('b', null, 'إرسال برّه الجرس'), h('span', null, 'التنبيه اللي عليه «إيميل» أو «واتساب» بيتبعت للمستلمين كمان — رسالة واحدة لكل عضو في كل مرة التنبيه يشتغل.')),
       h('div', { class: 'nr-ch-row' },
         tile('email', 'mail', 'الإيميل', 'من إيميل التنبيهات (Resend) لإيميل العضو', 'nr-out-email'),
-        tile('whatsapp', 'whatsapp', 'الواتساب', 'واقف لحد تشغيل الـ API — من واتساب 1 بالقالب «' + (typeof n.whatsappTemplate === 'string' && n.whatsappTemplate ? n.whatsappTemplate : 'ibtekr_alert') + '»', 'nr-out-wa')));
+        tile('whatsapp', 'whatsapp', 'الواتساب', 'واقف لحد تشغيل الـ API — من واتساب 1 بالقالب «' + (typeof n.whatsappTemplate === 'string' && n.whatsappTemplate ? n.whatsappTemplate : 'ibtekr_alert') + '»', 'nr-out-wa')),
+      h('div', { class: 'nr-quiet', 'data-nr-quiet': '' }, h('span', { class: 'nr-ch-ico' }, U().Icon('clock', 'sm')),
+        h('div', { class: 'nr-ch-t' }, h('b', null, 'ساعات الهدوء'), h('span', { 'data-nr-quiet-text': '' }, quietText(quietOf()) + ' — الإيميل والواتساب بيستنوا لآخرها، والجرس بيظهر على طول.')),
+        U().Button({ size: 'sm', label: 'تعديل', attrs: { 'data-nr-quiet-edit': '' }, onClick: () => quietForm(redraw) })));
   }
   // the numbers on top: the sections, the alerts on, off and critical
   function summary(tree) {
@@ -302,7 +363,9 @@
       h('div', { class: 'nr-tree', 'data-nr-tree': '', 'data-set-instant': '' }, tree.mains.length ? [mainTabs(tree.mains, active.id, redraw), mainBox(active, at, tree.mains, redraw)]
         : h('div', { class: 'nr-empty' }, U().Icon('bell', 'sm'), h('span', null, 'مفيش أقسام — «+ قسم رئيسي» يضيف واحد.')))],
       [U().Button({ type: 'primary', icon: 'plus', label: 'قسم رئيسي', attrs: { 'data-nr-add-main': '' }, onClick: () => nameForm('قسم رئيسي جديد', '', (nm) => ST().notifSectionSave({ name: nm }).then((r) => { if (r.ok) { state.want = nm; redraw(); } return r; })) })],
-      { th: false })];
+      { th: false }),
+      // the saved reports (0195 — Safwat 1 Dec, dec1-requests 4.1): a smart one goes to the bell at its time like an alert, so its list is here
+      window.IBReports && window.IBReports.settingsSection ? window.IBReports.settingsSection(() => R()) : null].filter(Boolean);
   }
   const ready = () => !!(ST() && ST().notifTreeNow && ST().notifTreeNow());
   window.IBNotifSettings = { RULE_ICONS, render, ready, ruleForm, ruleDel, ruleToggle, locate, elementsFor, pathText, isAgentsMain };

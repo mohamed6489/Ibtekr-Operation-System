@@ -5,9 +5,10 @@
 // old ones by the rule's «تفاصيل الظهور». The bell draws the sections from notif_sections. The channels: a rule that names e-mail /
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
-import { catalogue as CAT, hidePlan, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import { catalogue as CAT, hidePlan, nowOf, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
-import { delayRules, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
+import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
+import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -147,6 +148,11 @@ async function logSince(db: Db, actions: string[], since: string): Promise<Json[
   return rows(await db.from('activity_log').select('id, at, actor, action, entity, entity_id, new_value').in('action', actions).gte('at', since).order('at', { ascending: true }).limit(500));
 }
 const textOf = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
+// the orders' own status log since a time (order_events — a row per changed column, written by the tables' triggers alone: no page and
+// no member writes it, so an alert may be decided on it — unlike the activity log)
+async function eventsSince(db: Db, kinds: string[], since: string): Promise<Json[]> {
+  return rows(await db.from('order_events').select('id, at, order_id, item_id, kind, old_value, new_value').in('kind', kinds).gte('at', since).order('at', { ascending: true }).limit(1000));
+}
 
 // ---------------------------------------------------------------- the entities of a rule
 
@@ -241,6 +247,13 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'team.update': {
       // Safwat 29 Nov (his second drawing — docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1): the attendance only; the
       // requests a member files are «طلبات الفريق › النوع» (tickets.kind)
+      // … and the members' own changes (Safwat 2 Dec: إضافة · حذف · تعديل · وقف · تنشيط عضو) from the engine's own log of its looks at the
+      // team (sync_state «team_changes» — index.ts teamChangeLog), since this rule's last run
+      if (TEAM_KINDS.includes(st)) {
+        const lg = await db.from('sync_state').select('value').eq('key', TEAM_LOG).maybeSingle();
+        return (teamEventsOf(lg?.data?.value ?? null, st, since) as Json[]).map((e) => ({ id: 'tm:' + st + ':' + String(e.id) + ':' + String(e.at), name: String(e.name), state: (TEAM_STATE as Record<string, string>)[st], line: String(e.name) + ' — ' + (TEAM_WORD as Record<string, string>)[st],
+          entity: 'hr-team', users: about(w, e.id), group: { g: 'member', id: String(e.id), name: String(e.name) } as Group }));
+      }
       if (st !== 'clock_in' && st !== 'clock_out') return [];
       const col = st === 'clock_in' ? 'in_at' : 'out_at';
       return rows(await db.from('hr_attendance').select('id, member_id, in_at, out_at').gte(col, since).limit(300))
@@ -405,20 +418,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         .filter(Boolean) as Ent[];
     }
     // ---- the messages
-    // the bell's redesign decision 5: a customer rated an order or a conversation P stars (2) or less — the rating's numbers only
-    case 'messages.ratings': {
-      const lim = P ?? 2;
-      const [o, c] = await Promise.all([
-        db.from('customer_ratings').select('id, order_id, sat, manners, at').gte('at', since).limit(300),
-        db.from('cs_team_ratings').select('id, customer_id, conversation_id, sat, manners, at').gte('at', since).limit(300),
-      ]);
-      const low = (x: Json) => Math.min(Number(x.sat) || 5, Number(x.manners) || 5) <= lim;
-      const ords = rows(o).filter(low); const nums = ords.length ? new Map(rows(await db.from('orders').select('id, number, customer_name').in('id', ords.map((x) => x.order_id)).limit(300)).map((x) => [String(x.id), x])) : new Map();
-      return ords.map((x) => { const ord = nums.get(String(x.order_id)) as Json | undefined; const nm = String(ord?.customer_name ?? 'عميل').trim();
-        return { id: 'rt:o:' + x.id, name: nm, ref: ord ? ref(ord) : '', state: 'تقييم واطي', line: nm + ' قيّم الأوردر ' + Number(x.sat) + '/5 رضا · ' + Number(x.manners) + '/5 أخلاق', entity: ord ? 'orders/' + String(ord.number ?? ord.id) : 'orders' } as Ent; })
-        .concat(rows(c).filter(low).map((x) => ({ id: 'rt:c:' + x.id, name: 'عميل', state: 'تقييم واطي', line: 'تقييم محادثة ' + Number(x.sat) + '/5 رضا · ' + Number(x.manners) + '/5 أخلاق', entity: x.conversation_id ? 'cs/' + String(x.conversation_id) : 'cs-inbox',
-          ...(x.conversation_id ? { group: { g: 'customer', id: String(x.conversation_id), name: 'عميل' } as Group } : {}) })));
-    }
+    // «الرسايل › تقييم العملاء» is gone (Safwat 2 Dec: «شيل تقييم العملاء من التقارير و التنبيهات») — a rule saved on it reads nothing
     case 'messages.customers': case 'messages.vendors': case 'messages.comments': {
       const seg = ty; const sla = Number((w.settings.cs ?? {}).sla_late_min) || 60;
       // a conversation with an assignee reaches him and the members who see all the conversations (cs.view F)
@@ -436,17 +436,50 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         .map(({ c, min }) => ({ id: 'cw:' + c.id, name: who(c), state: st === 'waiting' ? 'مستني ردنا' : 'متأخر عن الرد', line: who(c) + ' مستني ردنا من ' + min + ' دقيقة · ' + String(c.platform), entity: 'cs/' + c.id, ...scope(c), group: { g: 'customer', id: String(c.id), name: who(c) } } as Ent));
     }
     // ---- the assistants (their notes reach the members who see that assistant — ai_agents.perm)
-    case 'ai.buyer': case 'ai.designer': case 'ai.dev': case 'ai.any':
+    // Safwat 1 Dec (his drawing — 2026-12-02-ai-alerts.md): «معلومات» = each state the alert of the assistant it belongs to (the
+    // designer's trends · the media buyer's campaigns, competitors' ads and pixel · the developer's faults, WordPress, API, storage
+    // and speed) and «تحديث» = what the general manager says changed in the assistants' own setup (ai-changes.js writes his notes)
+    case 'ai.info': case 'ai.update': case 'ai.buyer': case 'ai.designer': case 'ai.any':
     case 'ai.manager': case 'ai.stock': case 'ai.cs': case 'ai.makers': case 'ai.accountant': case 'ai.hr': case 'ai.content': { // the bell's redesign decision 4
       const agents = rows(await db.from('ai_agents').select('id, name, perm').limit(100)); const agentPerm = (id: string) => { const a = agents.find((x) => x.id === id); return a && typeof a.perm === 'string' ? a.perm : 'marketing.view'; };
-      const agentName = (id: string) => { const a = agents.find((x) => x.id === id); return a ? String(a.name) : id; };
+      const agentName = (id: string) => { const a = agents.find((x) => x.id === id); return a ? String(a.name) : CAT.ownerName(id) || id; };
+      const G = (id: string): Group => ({ g: 'agent', id, name: agentName(id) }); // the assistant the alert comes from
       const seers = (perm: string) => w.members.filter((m) => permOf(m, w.roles, perm) !== 'N').map((m) => String(m.id)); // who sees that assistant
       const mkt = seers('marketing.view');
       const notes = async (agent: string | null, test: (n: Json) => boolean): Promise<Ent[]> => {
         let q = db.from('ai_agent_notes').select('id, agent, kind, title, body, ref, link, created_at').gte('created_at', since); if (agent) q = q.eq('agent', agent);
         return rows(await q.limit(300)).filter(test).map((n) => ({ id: 'note:' + n.id, name: agentName(String(n.agent)), state: String(n.kind), line: String(n.title), entity: n.link ? String(n.link) : 'ai-' + String(n.agent), users: seers(agentPerm(String(n.agent))),
-          group: { g: 'agent', id: String(n.agent), name: agentName(String(n.agent)) } as Group }));
+          group: G(String(n.agent)) }));
       };
+      // «آخر التريندات» (0175 — the trends from free sources): a batch of new trends since the last run — what each source brought
+      // (YouTube · Google's searches · Instagram …) and the first title; the popup opens the batch (alert-popup.js)
+      const trends = async (agent: string): Promise<Ent[]> => {
+        const tr = rows(await db.from('mkt_trends').select('id, batch, title, platform, found_at').gte('found_at', since).limit(300)); if (!tr.length) return [];
+        const batches = new Map<string, Json[]>(); for (const t of tr) { const k = String(t.batch ?? t.id); const l = batches.get(k) ?? []; l.push(t); batches.set(k, l); }
+        return [...batches.entries()].map(([k, l]) => ({ id: 'tr:' + k, name: 'آخر التريندات', state: 'تريندات جديدة', line: trendLine(l), entity: 'ai-' + agent, users: mkt, group: G(agent) }));
+      };
+      if (ty === 'update') { // the general manager's notes of a change (ref «upd:<rule|skill|agent>:<add|delete|edit>:…»)
+        const m = /^(rule|skill|agent)_(add|delete|edit)$/.exec(st); if (!m) return [];
+        const head = 'upd:' + m[1] + ':' + m[2] + ':'; return notes('manager', (n) => String(n.ref ?? '').startsWith(head));
+      }
+      if (ty === 'info') {
+        if (st === 'trends') return trends('designer');
+        if (st === 'pixel') return notes('buyer', (n) => /^pixel:/.test(String(n.ref)));
+        if (st === 'campaigns') return (await notes('buyer', (n) => /^(daily|rule):/.test(String(n.ref)))).concat(rows(await db.from('mkt_suggestions').select('id, platform, kind, campaign_name, title, status, created_at').gte('created_at', since).limit(200))
+          .map((s) => ({ id: 'sg:' + s.id, name: String(s.campaign_name ?? 'حملة'), state: String(s.kind), line: String(s.title ?? s.kind) + ' — ' + String(s.campaign_name ?? ''), entity: 'ai-buyer', users: mkt, group: G('buyer') })));
+        // the competitors' ads the system stored since the last run (mkt_rival_ads — 0191; before it the table is not there = nothing)
+        if (st === 'rival_ads') return rivalAds(rows(await db.from('mkt_rival_ads').select('id, page_name, title, found_at').gte('found_at', since).limit(500))).map((e) => ({ ...e, users: mkt, group: G('buyer') }));
+        if (st === 'wp') return notes('dev', (n) => /^dev:wp:/.test(String(n.ref)));
+        if (st === 'speed') return notes('dev', (n) => /^dev:speed:/.test(String(n.ref)));
+        if (st === 'api') return notes('dev', (n) => /^dev:/.test(String(n.ref)) && !/^dev:(wp|speed):/.test(String(n.ref)));
+        // a fault since the rule's last run (Safwat 28 Nov: «يعرفني انو حصل حتي لو اتحل او مانت تهنيجة») — each source once per run
+        if (st === 'faults') return (await faultsSince(db, w, since, ctx.nowMs)).map((e) => ({ ...e, group: G('dev') }));
+        // the project's space against the plan (Safwat 28 Nov — the Free plan: 500 MB of database, 1 GB of files)
+        if (st === 'storage') { const u = await db.rpc('storage_usage'); if (u.error || !isObj(u.data)) return [];
+          return storageFull(u.data, (w.settings.system ?? {}).storage, P ?? 80).map((e) => ({ ...e, group: G('dev') })); }
+        return [];
+      }
+      // ---- the first division's types (the rules saved on them)
       // the bell's redesign decision 4: a built-in assistant's own type — its team's daily summary, the work late at its team, its rules
       if (CAT.AGENTS.some(([id]: [string, string]) => id === ty)) {
         const R = String; const want = st === 'summary' ? (n: Json) => /^team:/.test(R(n.ref)) : st === 'late' ? (n: Json) => /^(late|cs-late):/.test(R(n.ref)) : (n: Json) => /^rule:/.test(R(n.ref));
@@ -454,19 +487,8 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       }
       // the assistants the admin added (the built-in ones have their own types)
       if (ty === 'any') return notes(null, (n) => !['buyer', 'designer', 'dev'].concat(CAT.AGENTS.map(([id]: [string, string]) => id)).includes(String(n.agent)));
-      if (ty === 'dev') return notes('dev', (n) => st === 'wp' ? /^dev:wp:/.test(String(n.ref)) : st === 'speed' ? /^dev:speed:/.test(String(n.ref)) : /^dev:/.test(String(n.ref)) && !/^dev:(wp|speed):/.test(String(n.ref)));
-      if (ty === 'buyer' && st === 'pixel') return notes('buyer', (n) => /^pixel:/.test(String(n.ref)));
-      if (ty === 'buyer' && st === 'campaigns') return (await notes('buyer', (n) => /^(daily|rule):/.test(String(n.ref)))).concat(rows(await db.from('mkt_suggestions').select('id, platform, kind, campaign_name, title, status, created_at').gte('created_at', since).limit(200))
-        .map((s) => ({ id: 'sg:' + s.id, name: String(s.campaign_name ?? 'حملة'), state: String(s.kind), line: String(s.title ?? s.kind) + ' — ' + String(s.campaign_name ?? ''), entity: 'ai-buyer', users: mkt })));
       if (ty === 'buyer' && st === 'post') return rows(await db.from('mkt_posts').select('id, name, platform, kind, published_at').gte('published_at', since).limit(200))
         .map((p) => ({ id: 'post:' + p.id, name: String(p.name ?? 'بوست'), state: 'اتنشر', line: 'اتنشر ' + String(p.kind ?? 'بوست') + ' على ' + String(p.platform) + ' — ' + String(p.name ?? '').slice(0, 60), entity: 'marketing-log', users: mkt }));
-      // «آخر التريندات» (the designer's, and the media buyer's from 0175): a batch of new trends since the last run — what each source
-      // brought (YouTube · Google's searches · Instagram …) and the first title; the popup opens the batch (alert-popup.js)
-      if ((ty === 'designer' || ty === 'buyer') && st === 'trends') {
-        const tr = rows(await db.from('mkt_trends').select('id, batch, title, platform, found_at').gte('found_at', since).limit(300)); if (!tr.length) return [];
-        const batches = new Map<string, Json[]>(); for (const t of tr) { const k = String(t.batch ?? t.id); const l = batches.get(k) ?? []; l.push(t); batches.set(k, l); }
-        return [...batches.entries()].map(([k, l]) => ({ id: 'tr:' + k, name: 'آخر التريندات', state: 'تريندات جديدة', line: trendLine(l), entity: 'ai-' + ty, users: mkt }));
-      }
       if (ty === 'designer' && st === 'campaign') return rows(await db.from('mkt_campaigns').select('id, name, created_at, archived_at').gte('created_at', since).is('archived_at', null).limit(200))
         .map((c) => ({ id: 'camp:' + c.id, name: String(c.name ?? 'كامبين'), state: 'كامبين جديدة', line: 'كامبين جديدة: ' + String(c.name ?? '').slice(0, 80), entity: 'marketing', users: mkt }));
       return [];
@@ -482,24 +504,45 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
           return { id: 'mk:' + st + ':' + vid, name: n, state: DELAY_WORD[st], line: n + ' · ' + s.size + ' أوردر ' + (st === 'late' ? 'متأخر' : 'قابل للتأخير') + ' · ' + (pcs.get(vid) ?? 0) + ' قطعة', entity: 'makers',
             group: ven(v, vid), n: s.size, pcs: pcs.get(vid) ?? 0, st, nums: [...(nos.get(vid) ?? [])].slice(0, NUMS_MAX) }; });
       }
-      const acts = st === 'confirmed' ? ['order.confirm'] : ['order.cancel', 'order.status'];
-      let L = await logSince(db, acts, since);
-      if (st === 'cancelled') L = L.filter((l) => l.action === 'order.cancel' || /ملغي/.test(textOf(l.new_value)));
-      if (st === 'confirmed') L = L.filter((l) => /مؤكد/.test(textOf(l.new_value)));
-      if (!L.length) return [];
-      const ids = [...new Set(L.map((l) => Number(l.entity_id)).filter((n) => Number.isFinite(n)))];
-      const its = ids.length ? rows(await db.from('order_items').select('order_id, vendor_id, sub_order_id, qty').in('order_id', ids).limit(3000)) : [];
+      // «أوردرات مؤكدة جديدة» / «أوردرات ملغية» (Safwat 2 Dec: «اي اوردر يتحول من غير مؤكد لمؤكد بعربون او مؤكد بدون عربون تعتبر اوردرات
+      // مؤكدة جديدة … تسمع في التنبيهات بتاعة متابعة المبتكرين في مؤكدة») — read from the orders' own status log. They were read from the
+      // activity log's «order.confirm» row, which names no order (so nothing was ever raised) and which a member's page writes.
+      const E = await eventsSince(db, st === 'confirmed' ? ['confirm'] : ['status', 'item_status'], since);
+      // per order: the move's event (the latest in the window) and, for products cancelled one by one, their lines (null = the whole order)
+      const hit = new Map<string, { ev: number; items: Set<string> | null }>();
+      for (const e of E) {
+        const was = String(e.old_value ?? ''), now = String(e.new_value ?? ''); const oid = String(e.order_id);
+        if (st === 'confirmed') {
+          // into «مؤكد بعربون» / «مؤكد بدون عربون» from anything that is not confirmed; out of it again in the same window = nothing to say
+          if (isConfirmed(now) && !isConfirmed(was)) hit.set(oid, { ev: Number(e.id), items: null }); else if (!isConfirmed(now)) hit.delete(oid);
+          continue;
+        }
+        if (now !== 'ملغي' || was === 'ملغي') continue;
+        const h = hit.get(oid);
+        if (e.kind === 'status') hit.set(oid, { ev: Number(e.id), items: null });
+        else if (!h) hit.set(oid, { ev: Number(e.id), items: new Set([String(e.item_id)]) });
+        else { h.ev = Math.max(h.ev, Number(e.id)); if (h.items) h.items.add(String(e.item_id)); }
+      }
+      if (!hit.size) return [];
+      const ids = [...hit.keys()].map(Number).filter((n) => Number.isFinite(n));
+      // what the orders are now: still confirmed (not cancelled since) / still cancelled; never a deleted order or an imported old one
+      const O = new Map(rows(await db.from('orders').select('id, number, status, confirm, deleted_at, placed_at').in('id', ids).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(1000)).map((o) => [String(o.id), o]));
+      const its = ids.length ? rows(await db.from('order_items').select('id, order_id, vendor_id, sub_order_id, qty, status').in('order_id', ids).eq('removed', false).limit(5000)) : [];
       const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
       // the maker's sub-order number on the site (the card's number to copy), else the order's
       const sids = [...new Set(its.map((x) => x.sub_order_id).filter((x) => x != null))];
       const subNo = new Map(sids.length ? rows(await db.from('sub_orders').select('id, woo_order_id').in('id', sids).limit(3000)).map((x) => [String(x.id), x.woo_order_id == null ? '' : String(x.woo_order_id)]) : []);
-      const out: Ent[] = []; const seen = new Set<string>();
-      for (const l of L) for (const it of its.filter((x) => String(x.order_id) === String(l.entity_id))) {
-        const k = l.id + ':' + it.vendor_id; if (!it.vendor_id || seen.has(k)) continue; seen.add(k); const n = vs.get(String(it.vendor_id)) ?? 'مبتكر';
-        const mine = its.filter((x) => String(x.order_id) === String(l.entity_id) && String(x.vendor_id) === String(it.vendor_id));
-        const no = (it.sub_order_id != null && subNo.get(String(it.sub_order_id))) || String(l.entity_id ?? '');
-        out.push({ id: 'mk:' + st + ':' + k, name: n, ref: 'IB-' + String(l.entity_id), state: st === 'confirmed' ? 'أوردر مؤكد' : 'أوردر ملغي', line: n + ' · ' + (st === 'confirmed' ? 'اتأكد' : 'اتلغى') + ' أوردر IB-' + String(l.entity_id), entity: 'orders/' + String(l.entity_id),
-          group: { g: 'vendor', id: String(it.vendor_id), name: n }, n: 1, pcs: pcsOf(mine), nums: no ? [no] : [] });
+      const out: Ent[] = [];
+      for (const [oid, h] of hit) {
+        const o = O.get(oid); if (!o) continue;
+        if (st === 'confirmed' ? !isConfirmed(o.confirm) || String(o.status) === 'ملغي' : h.items === null && String(o.status) !== 'ملغي') continue;
+        const mine = its.filter((x) => String(x.order_id) === oid && x.vendor_id && (st === 'confirmed' ? String(x.status) !== 'ملغي' : h.items === null || (h.items.has(String(x.id)) && String(x.status) === 'ملغي')));
+        for (const vid of [...new Set(mine.map((x) => String(x.vendor_id)))]) {
+          const L = mine.filter((x) => String(x.vendor_id) === vid); const n = vs.get(vid) ?? 'مبتكر';
+          const so = L.find((x) => x.sub_order_id != null && subNo.get(String(x.sub_order_id))); const no = (so && subNo.get(String(so.sub_order_id))) || String(o.number ?? o.id);
+          out.push({ id: 'mk:' + st + ':' + h.ev + ':' + vid, name: n, ref: ref(o), state: st === 'confirmed' ? 'أوردر مؤكد' : 'أوردر ملغي', line: n + ' · ' + (st === 'confirmed' ? 'اتأكد' : 'اتلغى') + ' أوردر ' + ref(o), entity: 'orders/' + String(o.number ?? o.id),
+            group: { g: 'vendor', id: vid, name: n }, n: 1, pcs: pcsOf(L), nums: no ? [no] : [] });
+        }
       }
       return out;
     }
@@ -589,13 +632,6 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       if (last.length === 3 && last.every((x) => String(x.result) === 'error')) out.push({ id: 'link:woo', name: 'الموقع', state: 'وقف', line: 'مزامنة الموقع فشلت 3 مرات ورا بعض في آخر ساعة', entity: 'settings-integrations' });
       return out;
     }
-    // ---- a fault since the rule's last run (Safwat 28 Nov: «يعرفني انو حصل حتي لو اتحل او مانت تهنيجة») — each source once per run
-    case 'faults.fault': return faultsSince(db, w, since, ctx.nowMs);
-    // ---- the project's space against the plan (Safwat 28 Nov — the Free plan: 500 MB of database, 1 GB of files)
-    case 'storage.space': {
-      const u = await db.rpc('storage_usage'); if (u.error || !isObj(u.data)) return [];
-      return storageFull(u.data, (w.settings.system ?? {}).storage, P ?? 80);
-    }
   }
   return [];
 }
@@ -663,6 +699,13 @@ export function waFaults(states: Json[], chans: Json[], nowMs: number): Ent[] {
   }
   return out;
 }
+// ---- the competitors' ads stored since the last run: one alert a page and day — how many, and the first one's title (names only)
+export function rivalAds(list: Json[]): Ent[] {
+  const by = new Map<string, Json[]>(); for (const a of list) { const k = String(a.page_name ?? '').trim(); if (!k) continue; const l = by.get(k) ?? []; l.push(a); by.set(k, l); }
+  return [...by.entries()].map(([name, l]) => { const first = l.slice().sort((x, y) => (String(x.found_at) < String(y.found_at) ? -1 : 1))[0]; const t = String((l.find((x) => x.title) ?? {}).title ?? '').slice(0, 60);
+    return { id: 'rad:' + String(first.id) + ':' + String(first.found_at ?? '').slice(0, 10), name: name.slice(0, 80), state: 'إعلانات جديدة', n: l.length,
+      line: (l.length === 1 ? 'إعلان جديد' : l.length === 2 ? 'إعلانين جداد' : l.length + ' إعلانات جديدة') + ' عند «' + name.slice(0, 60) + '»' + (t ? ' — ' + t : ''), entity: 'ai-buyer' } as Ent; });
+}
 // ---- the space: the database and the files each against its limit (settings «system».storage { db_mb, files_mb } — the Free plan's by default)
 export const STORAGE_LIMITS = { db_mb: 500, files_mb: 1024 };
 export function storageFull(u: Json, set: unknown, pct: number): Ent[] {
@@ -696,14 +739,20 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 
 // ---------------------------------------------------------------- the tick of the rules
 
-export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean } } = {}): Promise<Json> {
+// opts.quiet (Safwat 1 Dec [#13]): the quiet hours — the bell's rows are written, no e-mail / WhatsApp goes out (`held` counts what
+// waited); opts.heldSince: the first tick after them sends what was written since with its own
+export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level').limit(500); // 0165: the level the admin picked
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant').limit(500); // 0194: «لحظي»
+  if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level').limit(500); // before 0194; 0165: the level the admin picked
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds').limit(500); // before 0165
   if (rl.error) rl = await db.from('notif_rules').select(COLS).limit(500); // before 0162 (one element, «فردي»)
   if (rl.error) return { skipped: 'no_rules' }; // before 0157
-  const rules = rows(rl); if (!rules.length) return { rules: 0 };
+  // a rule saved before a drawing reads as its moved ids (the faults and the storage are «الذكاء الاصطناعي › معلومات» — 0197 moves the
+  // saved rows; until it runs they work the same)
+  // a rule on a type taken out of the system (the catalogue's GONE — «تقييم العملاء», Safwat 2 Dec) is not run at all
+  const rules = rows(rl).filter((r) => CAT.standing(r)).map((r) => CAT.movedRule(r) as Json); if (!rules.length) return { rules: 0 };
   const w = await world(db);
   const sum = { rules: rules.length, ran: 0, written: 0, replaced: 0, hidden: 0, failed: 0 };
   const ids = rules.map((r) => r.id);
@@ -715,7 +764,7 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   for (const rule of rules) {
     try {
       const mine = shown.filter((a) => a.rule_id === rule.id);
-      const due = runsNow(rule, ctx.cairo);
+      const due = runsNow(rule, ctx.cairo, ctx.nowMs);
       const since = rule.last_run ?? new Date(Math.max(Date.parse(rule.updated_at ?? ctx.now), ctx.nowMs - 20 * 60_000)).toISOString();
       const parts: Json[] = CAT.partsOf(rule); // the rule's own element + its extra ones (0162 — Safwat 24 Nov)
       const lineOf = (p: Json) => (p.element === 'daily' ? (e: Ent, m: Json) => dailyLine(e, m, w) : undefined);
@@ -734,8 +783,8 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
         const raw = due || needState ? await entities(db, w, ctx, p, since) : null;
         const ents = raw ? raw.map((e) => (p.part ? { ...e, id: partKey(p.part, e.id) } : e)) : null;
         if (due && ents) {
-          const existing = rows(await db.from('alerts').select('id, entity_id, user_id, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000));
-          const plan = writePlan({ rule: p, ents, existing, members: w.members, roles: w.roles, now: ctx.now, lineFor: lineOf(p) });
+          const existing = rows(await db.from('alerts').select('id, entity_id, user_id, at, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000));
+          const plan = writePlan({ rule: p, ents, existing, members: w.members, roles: w.roles, now: ctx.now, lineFor: lineOf(p), clock: nowOf(ctx.cairo, ctx.nowMs) });
           inserts.push(...plan.inserts); retired.push(...plan.retire); sum.replaced += plan.retire.length;
         }
         const inState = kind === 'state' && ents ? new Set(ents.map((e) => e.id)) : null;
@@ -749,12 +798,21 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   hides.push(...orphans.map((a) => ({ id: a.id, hide_at: ctx.now })));
   hides.push(...retired.map((id) => ({ id, hide_at: ctx.now })));
   sum.written = inserts.length; sum.hidden = hides.length;
-  // the outbound channels (e-mail / WhatsApp): the messages of this tick's new rows, sent by the caller (index.ts) — never stored
-  const outbound = outboundPlan({ rules, inserts, gates: opts.gates || {} });
-  if (opts.dry) return { ...sum, out: outbound.length, preview: inserts.slice(0, 50).map((a) => ({ title: a.title, to: a.user_id, rule: a.rule_id })) };
+  // the outbound channels (e-mail / WhatsApp): the messages of this tick's new rows, sent by the caller (index.ts) — never stored.
+  // In the quiet hours none goes out — the rows wait in the bell —, and the first tick after them sends the ones written since
+  // (still showing) in the same message per member and rule as its own
+  let waited: Json[] = [];
+  const outIds = rules.filter((r) => r.active !== false && (Array.isArray(r.channels) ? r.channels : []).some((c: string) => c === 'email' || c === 'whatsapp')).map((r) => r.id);
+  if (!opts.quiet && opts.heldSince && outIds.length) {
+    waited = rows(await db.from('alerts').select('rule_id, user_id, title, body, at, hide_at').in('rule_id', outIds).gte('at', opts.heldSince).order('at', { ascending: true }).limit(5000)) // this tick's own rows are not written yet
+      .filter((a) => !a.hide_at || String(a.hide_at) > ctx.now);
+  }
+  const planned = outboundPlan({ rules, inserts: waited.concat(inserts), gates: opts.gates || {} });
+  const outbound = opts.quiet ? [] : planned; const held = opts.quiet ? planned.length : 0;
+  if (opts.dry) return { ...sum, out: outbound.length, ...(held ? { held } : {}), preview: inserts.slice(0, 50).map((a) => ({ title: a.title, to: a.user_id, rule: a.rule_id })) };
   for (let i = 0; i < inserts.length; i += 500) { const { error } = await db.from('alerts').insert(inserts.slice(i, i + 500)); if (error) throw new Error('db alerts ' + (error.code ?? '')); }
   const byTime = new Map<string, number[]>(); for (const h of hides) { const l = byTime.get(h.hide_at) ?? []; l.push(h.id); byTime.set(h.hide_at, l); }
   for (const [at, list] of byTime) for (let i = 0; i < list.length; i += 500) await db.from('alerts').update({ hide_at: at }).in('id', list.slice(i, i + 500));
   if (ranIds.length) await db.from('notif_rules').update({ last_run: ctx.now }).in('id', ranIds);
-  return { ...sum, outbound };
+  return { ...sum, outbound, ...(held ? { held } : {}) };
 }

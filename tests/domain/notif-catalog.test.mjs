@@ -31,7 +31,7 @@ test('the catalogue: every element has types and states; a state\'s kind; a `dyn
 // docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1)
 test('«أعضاء الفريق» = the attendance; «طلبات الفريق» = «النوع» (a new request of each kind) and «تحديث» — his second drawing', () => {
   const lb = (e) => J(C.el(e).types.map((t) => [t.label, t.states.map((x) => x.label)]));
-  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']], ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف']]]);
+  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']], ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']]]); // + the members' own changes (Safwat 2 Dec)
   assert.deepEqual(lb('tickets'), [['النوع', ['طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب خاص', 'طلب وقت إضافي']],
     ['تحديث', ['موافقة', 'تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل', 'طلبات متأخرة', 'طلبات جديدة', 'رفض']]]);
   assert.deepEqual(J(C.el('tickets').types.find((t) => t.id === 'kind').states.map((s) => s.id)), J(C.KIND_STATES));
@@ -153,4 +153,212 @@ test('metaOf: a maker\'s alert carries its state key, its numbers (digits) and i
   assert.equal(m.sk, 'withdraw_wait'); assert.deepEqual(m.nums, ['77']); assert.ok(!/0101234/.test(JSON.stringify(m)), JSON.stringify(m)); assert.ok(m.sm.startsWith('900 ج.م'));
   const o = E.metaOf({ element: 'orders', type: 'confirm', state: 'غير مؤكد' }, { id: 'o:1', name: 'x' });
   assert.equal(o.sk, undefined); // the state key is the makers' card's only
+});
+
+// Safwat 1 Dec [#13, #14] (docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 3 — 0194): the send time — «لحظي» or «في ميعاد»
+const RULE = { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', at: '09:00', repeat: '24h', days: [], show: 'until_state', hours: 0, roles: ['cs'], channels: ['bell'], template: '' };
+test('the send time\'s checks: a time that is none says the right form; «لحظي» needs no time; a fixed-time report is never «لحظي»; the repeat never under 15 minutes', () => {
+  const HINT = 'اكتب الميعاد صح: الساعة من 1 لـ 12 والدقيقة من 00 لـ 59 وبعدها ص أو م — زي 9:05 ص';
+  assert.equal(C.TIME_HINT, HINT);
+  for (const at of ['', null, '9:00', '24:00', '09:60', '9:00 ص', 'now']) assert.equal(C.ruleError({ ...RULE, at }), HINT, String(at));
+  for (const at of ['00:00', '09:05', '12:30', '23:59']) assert.equal(C.ruleError({ ...RULE, at }), null, at);
+  assert.equal(C.ruleError({ ...RULE, instant: true }), null);
+  assert.equal(C.ruleError({ ...RULE, instant: true, at: '' }), null, '«لحظي» has no time to check');
+  // the reports with a fixed time
+  const FIXED = 'التقرير ده بميعاد ثابت — اختار «في ميعاد» واكتب الساعة';
+  assert.equal(C.ruleError({ ...RULE, instant: true, mode: 'report' }), FIXED);
+  assert.equal(C.ruleError({ ...RULE, element: 'daily', type: 'summary', state: 'day', instant: true }), FIXED);
+  assert.equal(C.ruleError({ ...RULE, element: 'accounts', type: 'summary', state: 'day', instant: true }), FIXED);
+  assert.equal(C.ruleError({ ...RULE, element: 'ai', type: 'cs', state: 'summary', instant: true }), FIXED);
+  assert.equal(C.ruleError({ ...RULE, instant: true, conds: [{ element: 'daily', type: 'summary', state: 'day' }] }), FIXED, 'a summary as an extra element');
+  assert.equal(C.ruleError({ ...RULE, element: 'daily', type: 'summary', state: 'day' }), null, '«في ميعاد» is its way');
+  // the repeat: the list, «كل N دقيقة» from 15 minutes to 30 days
+  assert.equal(C.REPEAT_MIN, 15);
+  assert.equal(C.ruleError({ ...RULE, repeat: '15m' }), null); assert.equal(C.ruleError({ ...RULE, repeat: '43200m' }), null);
+  assert.equal(C.ruleError({ ...RULE, repeat: '14m' }), 'أقل تكرار مسموح 15 دقيقة'); assert.equal(C.ruleError({ ...RULE, repeat: '1m' }), 'أقل تكرار مسموح 15 دقيقة');
+  assert.equal(C.ruleError({ ...RULE, repeat: '43201m' }), 'أكبر تكرار مسموح 30 يوم');
+  for (const r of ['', 'hourly', '15', '0m', '015m', 'm', null]) assert.equal(C.ruleError({ ...RULE, repeat: r }), 'اختار التكرار', String(r));
+  assert.deepEqual(C.REPEATS.map(([k]) => C.repeatMinutes(k)), [null, 1440, 2880, 10080, 43200, 1440], 'every choice of the list is over the floor');
+  assert.deepEqual([C.repeatLabel('24h'), C.repeatLabel('30m'), C.repeatLabel('nope')], ['كل 24 ساعة', 'كل 30 دقيقة', '']);
+});
+
+test('the fixed-time reports are the catalogue\'s `timed` states — the same list the database refuses «لحظي» on (0194 notif_state_timed)', () => {
+  const timed = []; for (const e of C.ELEMENTS) for (const t of e.types) for (const s of t.states) if (s.timed) timed.push(e.id + '.' + t.id + '.' + s.id);
+  assert.deepEqual(timed, ['daily.summary.day', 'accounts.summary.day'].concat(C.AGENTS.map(([id]) => 'ai.' + id + '.summary')));
+  // the SQL's own rule, read from the migration: (daily, summary, day) · (accounts, summary, day) · (ai, *, summary)
+  const sql = readFileSync(new URL('../../supabase/migrations/0194_notif_send_time.sql', import.meta.url), 'utf8');
+  const sqlTimed = (e, t, s) => (e === 'daily' && t === 'summary' && s === 'day') || (e === 'accounts' && t === 'summary' && s === 'day') || (e === 'ai' && s === 'summary');
+  assert.match(sql, /p_element = 'daily' and p_type = 'summary' and p_state = 'day'/); assert.match(sql, /p_element = 'accounts' and p_type = 'summary' and p_state = 'day'/); assert.match(sql, /p_element = 'ai' and p_state = 'summary'/);
+  for (const e of C.ELEMENTS) for (const t of e.types) for (const s of t.states) assert.equal(sqlTimed(e.id, t.id, s.id), !!s.timed, e.id + '.' + t.id + '.' + s.id);
+  assert.equal(C.fixedTime({ element: 'orders', type: 'update', state: 'new' }), false); assert.equal(C.fixedTime({ element: 'orders', type: 'update', state: 'new', mode: 'report' }), true);
+  assert.equal(C.isInstant({ element: 'orders', type: 'update', state: 'new', instant: true }), true);
+  assert.equal(C.isInstant({ element: 'daily', type: 'summary', state: 'day', instant: true }), false, 'a summary saved «لحظي» somehow still runs at its time');
+});
+
+test('the timing with «لحظي»: every tick at any hour (on its days for «أيام محددة»); «كل N دقيقة» from its time, N minutes after the last run; a state\'s renewal by the gap since its own last alert', () => {
+  const at = (iso, min, day) => ({ day: day || iso.slice(0, 10), min, ms: Date.parse(iso) });
+  const ev = { element: 'orders', type: 'update', state: 'new', at: '09:00', repeat: '24h', instant: true };
+  assert.equal(C.runs(ev, at('2026-12-01T00:10:00Z', 130), null), true, '02:10 — long before 9:00');
+  assert.equal(C.runs({ ...ev, instant: false }, at('2026-12-01T00:10:00Z', 130), null), false);
+  assert.equal(C.runs({ ...ev, repeat: 'days', days: [15] }, at('2026-12-01T00:10:00Z', 130), null), false, 'not one of its days');
+  assert.equal(C.runs({ ...ev, repeat: 'days', days: [1] }, at('2026-12-01T00:10:00Z', 130), null), true);
+  const st = { element: 'orders', type: 'confirm', state: 'غير مؤكد', at: '09:00', repeat: '24h', instant: true };
+  assert.equal(C.runs(st, at('2026-12-01T00:10:00Z', 130), '2026-12-01T00:00:00Z'), true, 'an instant state rule looks at every tick');
+  // «كل N دقيقة» (not instant): from its time, then N minutes after its last run — a minute's slack for the tick
+  const ev30 = { element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '30m' };
+  assert.equal(C.runs(ev30, at('2026-12-01T06:00:00Z', 8 * 60), null), false, 'before its time');
+  assert.equal(C.runs(ev30, at('2026-12-01T07:00:00Z', 9 * 60), null), true);
+  assert.equal(C.runs(ev30, at('2026-12-01T07:15:02Z', 9 * 60 + 15), '2026-12-01T07:00:03Z'), false, '15 minutes after: not yet');
+  assert.equal(C.runs(ev30, at('2026-12-01T07:30:01Z', 9 * 60 + 30), '2026-12-01T07:00:03Z'), true, 'the tick lands a second short of 30 minutes: it counts');
+  // the renewal of one thing's alert under «لحظي»
+  const now = at('2026-12-02T10:00:00Z', 12 * 60);
+  assert.equal(C.gapPassed(st, '2026-12-01T10:00:20Z', now), true, '24 hours, the tick a few seconds short');
+  assert.equal(C.gapPassed(st, '2026-12-01T12:00:00Z', now), false);
+  assert.equal(C.gapPassed({ ...st, repeat: 'once' }, '2026-01-01T00:00:00Z', now), false, '«غير متكرر»: one alert a thing');
+  assert.equal(C.gapPassed({ ...st, repeat: '48h' }, '2026-11-30T10:00:00Z', now), true); assert.equal(C.gapPassed({ ...st, repeat: 'weekly' }, '2026-11-26T10:00:00Z', now), false);
+  assert.equal(C.gapPassed({ ...st, repeat: 'days', days: [2] }, '2026-12-01T21:00:00Z', now), true, 'one of its days, the last alert yesterday');
+  assert.equal(C.gapPassed({ ...st, repeat: 'days', days: [2] }, '2026-12-02T01:00:00Z', now), false, 'already told today');
+  assert.equal(C.gapPassed({ ...st, repeat: 'days', days: [5] }, '2026-11-01T00:00:00Z', now), false, 'not one of its days');
+  assert.equal(C.gapPassed(st, 'nope', now), false); assert.equal(C.gapPassed(st, '2026-12-01T00:00:00Z', { day: '2026-12-02', min: 0 }), false, 'no clock, no renewal');
+});
+
+test('writePlan under «لحظي»: a new thing at once; the same thing not again before its gap; renewed after it; a thing back in the state at once; «غير متكرر» never renewed; an event / a timed rule as before', () => {
+  const rule = { id: 'r1', section_id: 's1', name: 'غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['cs'], instant: true };
+  const members = [M('u1', 'cs')]; const ents = [{ id: 'o:1', name: 'IB-1', ref: 'IB-1', state: 'غير مؤكد', line: 'x', entity: 'orders/1' }];
+  const now = '2026-12-02T10:00:00.000Z'; const clock = { day: '2026-12-02', min: 720, ms: Date.parse(now) };
+  const plan = (existing, r = rule) => E.writePlan({ rule: r, ents, existing, members, roles, now, clock });
+  assert.equal(plan([]).inserts.length, 1, 'no alert yet: told at once');
+  const shown = (at) => [{ id: 1, entity_id: 'o:1', user_id: 'u1', at, hide_at: null }];
+  assert.deepEqual([plan(shown('2026-12-02T06:00:00.000Z')).inserts.length, plan(shown('2026-12-02T06:00:00.000Z')).retire], [0, []], 'told four hours ago: nothing');
+  const renew = plan(shown('2026-12-01T09:59:30.000Z')); assert.deepEqual([renew.inserts.length, renew.retire], [1, [1]], '24 hours on: renewed, the old row leaves');
+  // it left the state an hour ago (hidden by «حتى تغيير الوضع») and is back: at once
+  const back = plan([{ id: 1, entity_id: 'o:1', user_id: 'u1', at: '2026-12-02T06:00:00.000Z', hide_at: '2026-12-02T09:00:00.000Z' }]);
+  assert.deepEqual([back.inserts.length, back.retire], [1, []]);
+  // a rule that hides by time («مدة محددة»): hidden is not «left the state» — the gap decides
+  const fixed = { ...rule, show: 'fixed', hours: 12 };
+  assert.equal(plan([{ id: 1, entity_id: 'o:1', user_id: 'u1', at: '2026-12-01T20:00:00.000Z', hide_at: '2026-12-02T08:00:00.000Z' }], fixed).inserts.length, 0);
+  assert.equal(plan([{ id: 1, entity_id: 'o:1', user_id: 'u1', at: '2026-12-01T08:00:00.000Z', hide_at: '2026-12-01T20:00:00.000Z' }], fixed).inserts.length, 1);
+  // «غير متكرر»: while it shows, never again; the last of several rows is the one that counts
+  assert.equal(plan(shown('2026-11-01T00:00:00.000Z'), { ...rule, repeat: 'once' }).inserts.length, 0);
+  assert.equal(plan([{ id: 1, entity_id: 'o:1', user_id: 'u1', at: '2026-11-20T00:00:00.000Z', hide_at: '2026-11-21T00:00:00.000Z' }, { id: 2, entity_id: 'o:1', user_id: 'u1', at: '2026-12-02T08:00:00.000Z', hide_at: null }]).inserts.length, 0);
+  // not instant: every run renews, as it always did
+  assert.equal(plan(shown('2026-12-02T06:00:00.000Z'), { ...rule, instant: false }).inserts.length, 1);
+  // an event never twice, instant or not
+  const ev = { ...rule, type: 'update', state: 'new' };
+  assert.equal(E.writePlan({ rule: ev, ents, existing: shown('2026-11-01T00:00:00.000Z'), members, roles, now, clock }).inserts.length, 0);
+});
+
+test('the quiet hours: the hours to the minute across midnight, the rest days whole, none when the two ends are the same', () => {
+  const q = { days: 'الجمعة', hours: 'من 11:00 م إلى 9:00 ص' };
+  assert.deepEqual(J(E.quietSpan(q)), { days: [5], from: 23 * 60, to: 9 * 60 });
+  const on = (quiet, day, time) => E.quietNow(quiet, { day, time });
+  assert.equal(on(q, '2026-12-01', '22:59'), false); assert.equal(on(q, '2026-12-01', '23:00'), true); assert.equal(on(q, '2026-12-02', '08:59'), true); assert.equal(on(q, '2026-12-02', '09:00'), false);
+  assert.equal(on(q, '2026-12-04', '14:00'), true, 'Friday whole'); assert.equal(on(q, '2026-12-05', '14:00'), false);
+  assert.equal(on({ days: 'الجمعة والسبت', hours: q.hours }, '2026-12-05', '14:00'), true); assert.equal(on({ days: 'لا يوجد', hours: q.hours }, '2026-12-04', '14:00'), false);
+  const m = { days: 'لا يوجد', hours: 'من 11:30 م إلى 8:15 ص' };
+  assert.equal(on(m, '2026-12-01', '23:29'), false); assert.equal(on(m, '2026-12-01', '23:30'), true); assert.equal(on(m, '2026-12-02', '08:14'), true); assert.equal(on(m, '2026-12-02', '08:15'), false);
+  assert.equal(on({ days: 'لا يوجد', hours: 'من 1:00 م إلى 3:00 م' }, '2026-12-01', '14:00'), true); assert.equal(on({ days: 'لا يوجد', hours: 'من 12:00 ص إلى 12:00 ص' }, '2026-12-01', '00:00'), false);
+  assert.deepEqual(J(E.quietSpan(null)), { days: [5], from: 23 * 60, to: 9 * 60 }, 'no setting: the default');
+});
+
+// ---- Safwat 1 Dec (dec1-requests 4.2 / 4.3): what is a report only — never an alert
+// Safwat 1 Dec — «ضيف الذكاء الاصطناعي كعنصر في التنبيهات بالتقسيمة المرفوعة و وزع تنبيهات المعلومات على مساعدين الذكاء الاصطناعي بحسب دور
+// كل واحد فيهم … و كل تنبيهات التحديث تبقى عند المدير العام» (docs/superpowers/plans/2026-12-02-ai-alerts.md)
+test('«الذكاء الاصطناعي» on the drawing: «معلومات» each state the alert of one assistant, «تحديث» the general manager\'s; the old types only for the rules saved on them', () => {
+  // a new alert picks from the drawing's two types, in its order
+  assert.deepEqual(C.alertTypes('ai').map((t) => [t.id, t.label]), [['info', 'معلومات'], ['update', 'تحديث']]);
+  assert.deepEqual(C.statesOf('ai', 'info', {}).map((x) => [x.id, x.label, x.agent]), [['trends', 'آخر التريندات', 'designer'], ['rival_ads', 'إعلانات المنافسين', 'buyer'], ['faults', 'أعطال النظام', 'dev'],
+    ['pixel', 'حالة البيكسل', 'buyer'], ['wp', 'تحديثات ووردبريس', 'dev'], ['campaigns', 'أداء الحملات الإعلانية', 'buyer'], ['api', 'مشاكل API', 'dev'], ['storage', 'مساحة التخزين', 'dev'], ['speed', 'كفاءة النظام', 'dev']]);
+  assert.deepEqual(C.statesOf('ai', 'update', {}).map((x) => [x.id, x.label]), [['rule_add', 'إضافة قاعدة'], ['rule_delete', 'حذف قاعدة'], ['rule_edit', 'تعديل قاعدة'], ['skill_add', 'إضافة سكيل'], ['skill_delete', 'حذف سكيل'],
+    ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد']]);
+  assert.ok(C.statesOf('ai', 'update', {}).every((x) => x.agent === 'manager' && x.kind === 'event'));
+  // who each comes from
+  assert.equal(C.ownerOf('ai', 'info', 'trends'), 'designer'); assert.equal(C.ownerOf('ai', 'info', 'rival_ads'), 'buyer'); assert.equal(C.ownerOf('ai', 'info', 'storage'), 'dev');
+  assert.equal(C.ownerOf('ai', 'update', 'agent_delete'), 'manager'); assert.equal(C.ownerOf('ai', 'stock', 'late'), 'stock'); assert.equal(C.ownerOf('ai', 'buyer', 'post'), 'buyer');
+  assert.equal(C.ownerOf('ai', 'any', 'notes'), null); assert.equal(C.ownerOf('orders', 'delay', 'late'), null);
+  assert.equal(C.ownerName('dev'), 'المبرمج الذكي'); assert.equal(C.ownerName('manager'), 'المدير العام'); assert.equal(C.ownerName('nobody'), '');
+  // the storage is a state (its limit a parameter), the rest events; the faults and the storage critical as they were
+  assert.equal(C.kindOf({ element: 'ai', type: 'info', state: 'storage' }), 'state'); assert.equal(C.stateOf('ai', 'info', 'storage', {}).param.def, 80);
+  assert.equal(C.kindOf({ element: 'ai', type: 'info', state: 'faults' }), 'event'); assert.equal(C.levelOf({ element: 'ai', type: 'info', state: 'faults' }), 'critical'); assert.equal(C.levelOf({ element: 'ai', type: 'info', state: 'storage' }), 'critical');
+  assert.equal(C.levelOf({ element: 'ai', type: 'update', state: 'rule_add' }), 'info'); assert.equal(C.fixedTime({ element: 'ai', type: 'update', state: 'rule_add' }), false);
+  // «الأعطال» and «مساحة التخزين» are no elements of their own any more
+  assert.equal(C.el('faults'), null); assert.equal(C.el('storage'), null); assert.equal(C.alertElements().some((e) => e.id === 'faults' || e.id === 'storage'), false);
+  // the first division's types his drawing does not hold: in the catalogue (their rules work, their reports read), offered to the rule saved on them only
+  const old = C.el('ai').types.filter((t) => t.old).map((t) => t.id);
+  assert.deepEqual(old, ['buyer', 'designer'].concat(C.AGENTS.map(([id]) => id), ['any']));
+  assert.deepEqual(C.statesOf('ai', 'buyer', {}).map((x) => x.id), ['post']); assert.deepEqual(C.statesOf('ai', 'designer', {}).map((x) => x.id), ['campaign']); assert.equal(C.typeOf('ai', 'dev'), null);
+  assert.deepEqual(C.alertTypes('ai', 'stock').map((t) => t.id), ['info', 'update', 'stock']); assert.deepEqual(C.alertTypes('ai', 'nothing').map((t) => t.id), ['info', 'update']);
+  const RULE = { name: 'تنبيه', element: 'ai', type: 'stock', state: 'late', at: '09:00', repeat: '24h', show: 'until_read', hours: 6, roles: ['admin'], channels: ['bell'] };
+  assert.equal(C.ruleError(RULE, {}), null, 'a rule saved on an old type still saves'); assert.equal(C.ruleError({ ...RULE, type: 'info', state: 'trends' }, {}), null);
+  assert.equal(C.ruleError({ ...RULE, type: 'dev', state: 'wp' }, {}), 'اختار نوع التنبيه', 'an id that moved is not a type any more');
+});
+
+test('moved (1 Dec): the assistants\' first division, the faults and the storage on the drawing — the same moves as the database\'s (0197 notif_rule_moved)', () => {
+  const M = [[['ai', 'designer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'campaigns'], ['ai', 'info', 'campaigns']], [['ai', 'buyer', 'pixel'], ['ai', 'info', 'pixel']],
+    [['ai', 'dev', 'wp'], ['ai', 'info', 'wp']], [['ai', 'dev', 'api'], ['ai', 'info', 'api']], [['ai', 'dev', 'speed'], ['ai', 'info', 'speed']], [['faults', 'fault', 'found'], ['ai', 'info', 'faults']], [['storage', 'space', 'full'], ['ai', 'info', 'storage']],
+    // what stays
+    [['ai', 'buyer', 'post'], ['ai', 'buyer', 'post']], [['ai', 'designer', 'campaign'], ['ai', 'designer', 'campaign']], [['ai', 'stock', 'summary'], ['ai', 'stock', 'summary']], [['ai', 'any', 'notes'], ['ai', 'any', 'notes']],
+    [['ai', 'info', 'faults'], ['ai', 'info', 'faults']], [['system', 'links', 'down'], ['system', 'links', 'down']]];
+  for (const [from, to] of M) { assert.deepEqual(J(C.moved(...from)), to, from.join('.')); assert.ok(C.stateOf(...to, {}), 'in the catalogue: ' + to.join('.')); }
+  // the database's own function says the same of each (the SQL's branches read here)
+  const sql = readFileSync(new URL('../../supabase/migrations/0197_ai_alerts_drawing.sql', import.meta.url), 'utf8');
+  const fn = sql.slice(sql.indexOf('create or replace function public.notif_rule_moved'), sql.indexOf('revoke execute on function public.notif_rule_moved'));
+  const sqlMoved = (e, t, s) => {
+    if (e === 'tickets' && t === 'type') return ['tickets', 'update', s];
+    if (e === 'tickets' && ['leave', 'advance', 'rest', 'special', 'ot'].includes(t) && s === 'new') return ['tickets', 'kind', t];
+    if (e === 'tickets' && ['customer', 'vendor', 'leave', 'advance', 'rest', 'special', 'ot'].includes(t)) return ['tickets', 'update', s];
+    if (e === 'team' && t === 'update' && /^req_(leave|advance|rest|special|ot)$/.test(s)) return ['tickets', 'kind', s.slice(4)];
+    if (e === 'ai' && ['designer', 'buyer'].includes(t) && s === 'trends') return ['ai', 'info', 'trends'];
+    if (e === 'ai' && t === 'buyer' && ['campaigns', 'pixel'].includes(s)) return ['ai', 'info', s];
+    if (e === 'ai' && t === 'dev' && ['wp', 'api', 'speed'].includes(s)) return ['ai', 'info', s];
+    if (e === 'faults' && t === 'fault') return ['ai', 'info', 'faults'];
+    if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
+    return [e, t, s];
+  };
+  for (const line of ["when e = 'ai' and t in ('designer', 'buyer') and s = 'trends' then array['ai', 'info', 'trends']", "when e = 'ai' and t = 'buyer' and s in ('campaigns', 'pixel') then array['ai', 'info', s]",
+    "when e = 'ai' and t = 'dev' and s in ('wp', 'api', 'speed') then array['ai', 'info', s]", "when e = 'faults' and t = 'fault' then array['ai', 'info', 'faults']", "when e = 'storage' and t = 'space' then array['ai', 'info', 'storage']",
+    "when e = 'tickets' and t = 'type' then array['tickets', 'update', s]"]) assert.ok(fn.includes(line), line);
+  for (const [from] of M) assert.deepEqual(J(C.moved(...from)), sqlMoved(...from));
+  for (const e of C.ELEMENTS) for (const t of e.types) for (const st of t.states) assert.deepEqual(J(C.moved(e.id, t.id, st.id)), [e.id, t.id, st.id], 'an id of today never moves: ' + e.id + '.' + t.id + '.' + st.id);
+  // a rule saved before the drawing, with its extra elements — read as today's
+  const r = C.movedRule({ id: 'r1', name: 'وجود عطل', element: 'faults', type: 'fault', state: 'found', conds: [{ element: 'storage', type: 'space', state: 'full', param: 90 }, { element: 'orders', type: 'delay', state: 'late' }] });
+  assert.deepEqual([r.element, r.type, r.state, r.name, r.id], ['ai', 'info', 'faults', 'وجود عطل', 'r1']); assert.deepEqual(J(r.was), ['faults', 'fault', 'found'], 'the ids it is still saved on'); assert.deepEqual(J(r.conds), [{ element: 'ai', type: 'info', state: 'storage', param: 90 }, { element: 'orders', type: 'delay', state: 'late' }]);
+  const same = { element: 'orders', type: 'delay', state: 'late', conds: [] }; assert.equal(C.movedRule(same), same, 'a rule on today\'s ids is the same object');
+  const onlyCond = C.movedRule({ element: 'orders', type: 'delay', state: 'late', conds: [{ element: 'ai', type: 'dev', state: 'wp' }] }); assert.equal(onlyCond.was, undefined); assert.deepEqual(J(onlyCond.conds), [{ element: 'ai', type: 'info', state: 'wp' }]);
+  assert.equal(C.movedRule(null), null);
+});
+
+test('a report-only entry («العملاء», «الحسابات › مبيعات») shows in the reports and is out of the alerts\' forms; ruleError refuses it', () => {
+  const customers = C.ELEMENTS.find((e) => e.id === 'customers');
+  assert.deepEqual([customers.label, customers.perm, customers.report], ['العملاء', 'cs.view', true]);
+  // Safwat 2 Dec (his drawing): «كل العملاء» and the eleven data types (tests/domain/customer-filters.test.mjs compares them with the filters')
+  assert.deepEqual(customers.types.map((t) => t.id), ['list', 'chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm']);
+  assert.deepEqual([customers.types[0].label, customers.types[0].states.map((s) => s.id)], ['كل العملاء', ['all']]);
+  const sales = C.ELEMENTS.find((e) => e.id === 'accounts').types.find((t) => t.id === 'sales');
+  assert.equal(sales.label, 'مبيعات'); assert.equal(sales.report, true);
+  assert.deepEqual(sales.states.map((s) => [s.id, s.label]), [['completed', 'مكتمل'], ['refunded', 'مرتجع'], ['cancelled', 'ملغي'], ['failed', 'فشل'], ['on_hold', 'معلق'], ['in_progress', 'تحت التنفيذ'], ['placed', 'أوردرات الفترة']]);
+  assert.equal(C.reportOnly('customers'), true); assert.equal(C.reportOnly('accounts', 'sales'), true); assert.equal(C.reportOnly('accounts'), false); assert.equal(C.reportOnly('orders', 'status'), false);
+  assert.equal(C.alertElements().some((e) => e.id === 'customers'), false); assert.equal(C.alertElements().some((e) => e.id === 'accounts'), true);
+  assert.equal(C.alertTypes('accounts').some((t) => t.id === 'sales'), false); assert.equal(C.alertTypes('accounts').length, C.ELEMENTS.find((e) => e.id === 'accounts').types.length - 1);
+  assert.deepEqual(C.alertTypes('customers'), []);
+  const base = { name: 'تنبيه', section: 's1', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], channels: ['bell'] };
+  assert.match(String(C.ruleError(Object.assign({}, base, { element: 'customers', type: 'list', state: 'all' }))), /للتقارير بس/);
+  assert.match(String(C.ruleError(Object.assign({}, base, { element: 'accounts', type: 'sales', state: 'completed' }))), /للتقارير بس/);
+});
+
+// Safwat 2 Dec (docs/superpowers/plans/2026-12-02-reports-catalogue.md): «شيل مساعدين الذكاء الاصطناعي من دروب داون نوع البيانات في
+// التقارير» and «شيل تقييم العملاء من التقارير و التنبيهات»
+test('a report\'s data types: «الذكاء الاصطناعي» = معلومات and تحديث only (an assistant\'s own type stays for a report already on it); «تقييم العملاء» is in neither list', () => {
+  assert.deepEqual(J(C.reportTypes('ai').map((t) => t.label)), J(['معلومات', 'تحديث']));
+  assert.deepEqual(J(C.reportTypes('ai', 'stock').map((t) => t.id)), J(['info', 'update', 'stock']), 'the one a saved report is on is kept');
+  assert.deepEqual(J(C.alertTypes('ai').map((t) => t.id)), J(['info', 'update']));
+  assert.deepEqual(J(C.el('messages').types.map((t) => t.label)), J(['رسايل العملاء', 'رسايل المبتكرين', 'السوشيال ميديا']));
+  assert.equal(C.typeOf('messages', 'ratings'), null); assert.deepEqual(J(C.GONE), J(['messages.ratings']));
+  assert.equal(C.gone('messages', 'ratings'), true); assert.equal(C.gone('messages', 'customers'), false);
+  // a rule saved on the removed type is no rule; one that only carries it as an extra element is not either (0198 takes it out)
+  assert.equal(C.standing({ element: 'messages', type: 'ratings', state: 'low' }), false);
+  assert.equal(C.standing({ element: 'messages', type: 'customers', state: 'new', conds: [{ element: 'messages', type: 'ratings', state: 'low' }] }), false);
+  assert.equal(C.standing({ element: 'messages', type: 'customers', state: 'new', conds: [] }), true);
+  // every other element's report types are its own types
+  for (const e of C.ELEMENTS.filter((x) => x.id !== 'ai')) assert.deepEqual(J(C.reportTypes(e.id).map((t) => t.id)), J(e.types.map((t) => t.id)), e.id);
 });

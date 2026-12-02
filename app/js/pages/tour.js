@@ -15,6 +15,8 @@
        «التالي» refused stays on its step);
      — type: a box to type in (a search): passed once it holds what he typed and he left it (or Enter), or «التالي» in the card;
      — pick: rows to tick (the bulk bar's): «التالي (N)» once one is ticked — or o.ready();
+     — look: a card of the page explained (the settings' sections — 2026-12-01-dec1-requests.md phase 5): the member reads it, changes what
+       he wants in it, and «التالي» moves on — a press inside it does not;
      — form: the popup in front (or o.box()): its empty fields one by one («اكتب …» / «اختار …» — «التالي» leaves one empty), a field the
        save refused first, then its main button; passed when the popup is gone after that press (or o.done()); a popup closed by
        «إلغاء» takes the tour back to what opens it;
@@ -104,7 +106,7 @@
     tip = document.createElement('div'); tip.className = 'ibt-tip'; tip.setAttribute('role', 'dialog'); tip.setAttribute('aria-live', 'polite'); tip.setAttribute('aria-label', 'المعلم الذكي — شرح لايف'); tip.setAttribute('data-tour-tip', '');
     document.body.append(hole, tip);
   }
-  const kindOf = (s) => (s.form ? 'form' : s.type ? 'type' : s.pick ? 'pick' : s.end ? 'end' : 'press');
+  const kindOf = (s) => (s.form ? 'form' : s.type ? 'type' : s.pick ? 'pick' : s.look ? 'look' : s.end ? 'end' : 'press');
   const resolve = (s) => { let x = null; try { x = s.find ? s.find() : null; } catch (e) { x = null; } if (!x) return null; const el = x.el || x; return visible(el) ? { el, via: !!x.via, label: x.label || '' } : null; };
   // the step's thing now: a form's field / button, a pick's first unticked row (else the first), else its find()
   function thing(s) {
@@ -122,7 +124,7 @@
   // «التالي» in the card: a box left as it is, a field left empty, the rows ticked
   function nextShown(s) {
     if (run.done) return false;
-    if (s.type) return true;
+    if (s.type || s.look) return true;
     if (s.pick) return run.picked > 0 || !!call(s.ready);
     if (s.form) return !!(run.f && run.f.field && !run.f.bad);
     return false;
@@ -133,7 +135,7 @@
     const waiting = !done && (run.waitAt > 0 || !!run.saving);
     const hint = done ? '' : waiting ? (s.waitText || 'استنى لحد ما يخلص — وبعدها هنكمّل') : run.via ? (run.viaLabel ? 'اضغط «' + run.viaLabel + '» الأول' : 'اضغط على اللي عليه العلامة الأول')
       : lost ? (s.lost || (s.form ? 'لسه مستني البوب أب يفتح — لو قفلته افتحه تاني وهكمّل معاك.' : 'لسه مش ظاهر قدامي — لو الصفحة بتحمّل استنى ثواني، ولو مش موجود عندك يبقى محتاج صلاحية.'))
-        : (s.hint || (s.end ? 'كمّل من هنا — أنا مش هضغط حاجة بدالك' : s.type ? 'اكتب وبعدين دوس Enter — أو «التالي» لو مش محتاج' : s.pick ? 'علّم اللي عايزه — وبعدين «التالي»' : s.form ? 'إنت اللي بتكتب وتضغط — أنا بس بوريك' : 'اضغط على اللي عليه العلامة'));
+        : (s.hint || (s.end ? 'كمّل من هنا — أنا مش هضغط حاجة بدالك' : s.look ? 'غيّر اللي محتاجه هنا بنفسك — وبعدين «التالي»' : s.type ? 'اكتب وبعدين دوس Enter — أو «التالي» لو مش محتاج' : s.pick ? 'علّم اللي عايزه — وبعدين «التالي»' : s.form ? 'إنت اللي بتكتب وتضغط — أنا بس بوريك' : 'اضغط على اللي عليه العلامة'));
     const line = !done && s.form ? formLine(run.f) : !done && s.pick && run.picked ? 'محدد ' + run.picked : '';
     // the last screen (a popup, a page) is the member's to fill: the card gets small and out of its way (mini)
     tip.className = 'ibt-tip' + (done ? ' ibt-done' : '') + (lost ? ' ibt-lost' : '') + (waiting ? ' ibt-wait' : '') + (s.end && !done ? ' ibt-mini' : '');
@@ -223,7 +225,7 @@
   }
   // back to the nearest step before this one whose thing is on the screen (a popup closed by «إلغاء» → its ⋮ or its button)
   function backToShown() {
-    for (let j = run.i - 1; j >= 0; j -= 1) { const t = run.g.steps[j]; if (skipped(t) || t.form || t.type || t.pick) continue; if (resolve(t)) { go(j); return true; } }
+    for (let j = run.i - 1; j >= 0; j -= 1) { const t = run.g.steps[j]; if (skipped(t) || t.form || t.type || t.pick || t.look) continue; if (resolve(t)) { go(j); return true; } }
     return false;
   }
   // a thing out of the screen is scrolled to the middle the first time it's the one (the member's own scrolling after that is his)
@@ -244,7 +246,7 @@
   function next() {
     if (!run || run.done) return; const s = run.g.steps[run.i];
     if (s.form) { const f = run.f; if (f && f.field) { run.passed.add(keyOfField(f.field)); if (deepActive() === f.field && f.field.blur) f.field.blur(); run.drawn = ''; } return; }
-    if (s.type || s.pick) advance();
+    if (s.type || s.pick || s.look) advance();
   }
   // the member's own press on the ringed thing: the step is done, the next one comes (a door — «المزيد», ⋮ — keeps the step)
   // (the composed path: the orders page lives in a shadow root — a press there reaches the document as its host)
@@ -268,10 +270,10 @@
       return;
     }
     const x = run.el ? { el: run.el, via: run.via } : null;
-    if (!(s.type || s.pick) && onEl(path, s, x)) { if (run.via && run.el && path.includes(run.el)) return; pressed(i, x); return; }
+    if (!(s.type || s.pick || s.look) && onEl(path, s, x)) { if (run.via && run.el && path.includes(run.el)) return; pressed(i, x); return; }
     // the member ran ahead: a later step's thing (a search left as it is and the row's ⋮ pressed) — the tour follows him there
     for (let j = i + 1; j < Math.min(run.g.steps.length, i + 4); j += 1) {
-      const t = run.g.steps[j]; if (t.form || t.end) break; if (t.type || t.pick || skipped(t)) continue;
+      const t = run.g.steps[j]; if (t.form || t.end) break; if (t.type || t.pick || t.look || skipped(t)) continue;
       const y = resolve(t); if (!onEl(path, t, y)) continue;
       if (y && y.via && path.includes(y.el)) { go(j); return; } // its door: the step itself is next
       go(j); pressed(j, y); return;
@@ -289,6 +291,8 @@
   }
   function start(id, o) {
     const S = w.IBTourSteps; const g = S && S.get ? S.get(id) : null; if (!g || !g.steps || !g.steps.length) return false;
+    // a tour the member has no right to do (the settings are the admin's — phase 5): nothing starts; whoever stepped aside for it comes back
+    if (S.may && !S.may(id)) { if (o && o.onEnd) { try { o.onEnd(false); } catch (e) { /* the caller's */ } } return false; }
     stop(false); if (!hole) mount();
     run = { id, g, i: 0, el: null, via: false, done: false, lostAt: 0, drawn: '', o: o || {}, waitAt: 0, pressAt: 0, enterAt: 0, f: null, picked: 0, since: Date.now(), passed: new Set(), badAt: new Map(), typed0: '' };
     go(0);

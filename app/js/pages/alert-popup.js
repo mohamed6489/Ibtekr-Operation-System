@@ -7,7 +7,12 @@
        to the customer, the assistant's chat, the maker's order …), and a page only by «روح لصفحة …» (the member's own click).
        a = the alert (the adapter's row) or a maker's group ({ vendorLate, vendorId, kind, title, sub, chips }); x = { av, card, lv, lvWord,
        when, avEl(item), lateRows(vendor, kind), lateShare(vendor, kind), openVendor(id), showOrders(q), labelOf(hash), go(hash), report }.
-   Nothing here writes but through the pages' own adapters (IBCS.send, OrdersApp.aiUpdate / patchSub, IBMarketing.agentAsk). */
+   Nothing here writes but through the pages' own adapters (IBCS.send, OrdersApp.aiUpdate / patchLine, IBMarketing.agentAsk).
+   The makers' popup reviewed (Safwat 2 Dec — «راجع تصميم بوب اب تنبيهات المبتكرين … احترافي و منظم … منسقة و سهلة التعامل»;
+   docs/superpowers/plans/2026-11-28-alert-popup.md decisions 7–10): the head and the alert's card are one block (the owner's mark a
+   fixed 44px circle — a maker's photo used to show at its own size), a maker's late orders are cards by sub-order with each product's
+   picture and its status to change in place, a delay says itself by a word and an icon, and a product's status is saved on its own
+   line (a sub-order of several products used to save every change on its first one). */
 (function () {
   'use strict';
   const U = () => window.IBUI; const h = (...a) => U().h(...a); const I = (n) => U().Icon(n, 'sm');
@@ -18,6 +23,26 @@
   const kv = (rows) => h('dl', { class: 'ap-kv' }, ...rows.filter(Boolean).flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
   const chip = (t, tone) => h('span', { class: 'ap-chip ' + (tone || '') }, t);
   const DL = { late: ['متأخر', 'err'], risk: ['قابل للتأخير', 'warn'], ok: ['غير متأخر', 'ok'] };
+  // a delay never by its colour alone: its word and its icon (decision 9)
+  const DL_ICON = { late: 'alert', risk: 'clock', ok: 'checkCircle' };
+  const dlChip = (d) => h('span', { class: 'ap-chip dl ' + DL[d][1], 'data-ap-dl': d }, I(DL_ICON[d]), DL[d][0]);
+  const may = () => !!(window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.status') === 'F');
+  // a product's status, changed in place: saved on that product's own line (OrdersApp.patchLine by its order_items id — patchSub finds a
+  // sub-order's FIRST line, so the second product's change used to land on the first; decision 10); refused = the list goes back
+  const ssSelect = (row, prodName) => { const O = OA(); const list = O && O.subStatuses ? O.subStatuses() : []; const opts = list.includes(row.ss) || !row.ss ? list : [row.ss].concat(list);
+    const s = h('select', { class: 'ap-sel', id: 'ap-ss-' + row.n, 'aria-label': 'حالة المنتج — ' + (prodName || row.prod || ''), 'data-ap-ss': String(row.n) },
+      (row.ss ? [] : [h('option', { value: '', selected: true }, '— حالة المنتج —')]).concat(opts.map((v) => h('option', { value: v, selected: v === row.ss }, v))));
+    s.addEventListener('change', () => { const v = s.value; if (!v) return;
+      const r = O.patchLine ? O.patchLine(row.n, { ss: v }) : O.patchSub(row.sid || row.n, { ss: v });
+      if (r == null) { s.value = row.ss || ''; toast('ماقدرناش نغيّر حالة المنتج — الأوردر مش في صفحة الأوردرات أو في الأرشيف', 'error'); return; }
+      row.ss = v; toast('حالة المنتج اتحفظت', 'success'); });
+    return s; };
+  const picOf = (sku) => { const O = OA(); const u = O && O.thumb ? O.thumb(sku) : ''; return h('span', { class: 'ap-pic' }, u ? h('img', { src: u, alt: '', loading: 'lazy' }) : I('package')); };
+  const moneyOf = (v) => n0(v) + ' ج.م';
+  // a product's row: its picture, its name with the quantity, the price and the SKU, and its status (a list for who may change it)
+  const prodLine = (s, can) => h('div', { class: 'ap-line', 'data-ap-line': s.n }, picOf(s.sku),
+    h('div', { class: 'ap-lt' }, h('b', { title: s.prod || '' }, s.prod || '—'), h('small', null, 'الكمية ' + s.qty + (s.tot != null ? ' · ' + moneyOf(s.tot) : '')), s.sku ? h('small', { class: 'ap-sku', dir: 'ltr' }, s.sku) : null),
+    h('div', { class: 'ap-ls' }, h('span', { class: 'ap-ls-l', 'aria-hidden': 'true' }, 'حالة المنتج'), can ? ssSelect(s) : h('span', { class: 'ap-ss' }, s.ss || '—')));
   const digits = (p) => String(p || '').replace(/\D/g, '');
   const waOf = (p) => { const d = digits(p); return d.length >= 10 && !/•|\*/.test(String(p)) ? 'https://wa.me/' + (d.startsWith('0') ? '2' + d : d) : null; };
   const copy = (t, said) => { try { navigator.clipboard.writeText(String(t)).then(() => toast(said || 'اتنسخ', 'success'), () => toast('مقدرتش أنسخ — حدّده وانسخه', 'error')); } catch (e) { toast('مقدرتش أنسخ', 'error'); } };
@@ -45,7 +70,7 @@
     const stack = []; let m = null;
     const title = String(a.title || (a.vendorLate ? a.vendorLate : 'تنبيه'));
     const lv = LV[x.lv] || null;
-    const head = () => h('div', { class: 'ap-head' }, x.avEl ? x.avEl(Object.assign({ tone: 'neutral', icon: 'bell' }, x)) : null,
+    const head = () => h('div', { class: 'ap-head', 'data-ap-head': '' }, x.avEl ? x.avEl(Object.assign({ tone: 'neutral', icon: 'bell' }, x)) : null,
       h('span', { class: 'ap-ht' }, h('b', null, title), x.when ? h('small', null, x.when) : null), lv ? h('span', { class: 'ap-lv ' + lv[1] }, x.lvWord || lv[0]) : null);
     const back = () => h('button', { type: 'button', class: 'ap-back', 'data-ap-back': '', onClick: () => { stack.pop(); draw(); } }, I('chevR'), 'رجوع للتنبيه');
     const push = (name, fn) => { stack.push({ name, fn }); draw(); };
@@ -71,10 +96,9 @@
       if (o.st && !stList.includes(o.st)) stList.unshift(o.st);
       const stSel = sel('ap-st', o.stc || o.st, stList.includes(o.stc) ? stList : stList, (v, s) => { const r = O.aiUpdate({ id: o.id, status: v }); if (r !== true) { s.value = o.stc || o.st; } });
       const cfSel = sel('ap-cf', o.cf, O.confirms ? O.confirms() : [o.cf], (v, s) => { const r = O.aiUpdate({ id: o.id, confirm: v }); if (r !== true) s.value = o.cf; });
-      const ssList = O.subStatuses ? O.subStatuses() : [];
       // Safwat 28 Nov («نحط صور المنتجات في تفاصيل الاوردرات و نراجع ان التصميم معمول بشكل منظم و احترافي»): the order's head with its
       // states, the money in one strip, the customer and the order side by side, and the products by sub-order — each with its picture
-      const money = (v) => n0(v) + ' ج.م';
+      const money = moneyOf;
       const subsN = new Set(o.subs.map((s) => s.sid || s.vendor || '')).size;
       const strip = h('div', { class: 'ap-money', 'data-ap-money': '' }, [['الإجمالي', money(o.tot)], ['العربون', money(o.dep)], ['المتبقي', money(Math.max(0, (o.tot || 0) - (o.dep || 0))), 'hi'],
         ['الأوردرات الفرعية', String(subsN)]].map(([k, v, c]) => h('div', { class: 'ap-m' + (c ? ' ' + c : '') }, h('span', null, k), h('b', null, v))));
@@ -83,19 +107,15 @@
         o.addr || o.city ? field('العنوان', [o.city, o.addr].filter(Boolean).join(' — ')) : null);
       const ord = h('div', { class: 'ap-card' }, h('h4', null, I('package'), 'الأوردر'), field('حالة الأوردر', stSel), field('التأكيد', cfSel),
         field('التاريخ', (o.date || '—') + ' · عمره ' + o.age + ' يوم'), can ? null : h('p', { class: 'ap-note', 'data-ap-arch': o.arch ? '' : null }, o.arch ? 'الأوردر ده في الأرشيف — عشان تعمل أي إجراء طلّعه من الأرشيف (من تاب «الأرشيف» في صفحة الأوردرات).' : 'التعديل محتاج صلاحية تعديل حالة الأوردرات.'));
-      const pic = (s) => { const u = O.thumb ? O.thumb(s.sku) : ''; return h('span', { class: 'ap-pic' }, u ? h('img', { src: u, alt: '', loading: 'lazy' }) : I('package')); };
-      const line = (s) => h('div', { class: 'ap-line', 'data-ap-line': s.n }, pic(s),
-        h('div', { class: 'ap-lt' }, h('b', null, s.prod || '—'), h('small', null, 'الكمية ' + s.qty + (s.tot != null ? ' · ' + money(s.tot) : '')), s.sku ? h('small', { class: 'ap-sku', dir: 'ltr' }, s.sku) : null),
-        h('div', { class: 'ap-ls' }, s.open && can ? sel('ap-ss-' + s.n, s.ss, ssList.includes(s.ss) || !s.ss ? ssList : [s.ss].concat(ssList), (v) => { O.patchSub(s.sid || s.n, { ss: v }); toast('حالة المنتج اتحفظت', 'success'); })
-          : h('span', { class: 'ap-ss' }, s.ss || '—')));
+      const line = (s) => prodLine(s, s.open && can);
       const groups = []; o.subs.forEach((s) => { const k = String(s.sid || s.vendor || ''); let g = groups.find((x) => x.k === k); if (!g) groups.push(g = { k, sid: s.sid, vendor: s.vendor, rows: [] }); g.rows.push(s); });
-      const worst = (rows) => { const open = rows.filter((s) => s.open); if (!open.length) return chip('مقفول', ''); const d = open.some((s) => s.delivery === 'late') ? 'late' : open.some((s) => s.delivery === 'risk') ? 'risk' : 'ok'; return chip(DL[d][0], DL[d][1]); };
+      const worst = (rows) => { const open = rows.filter((s) => s.open); if (!open.length) return chip('مقفول', ''); const d = open.some((s) => s.delivery === 'late') ? 'late' : open.some((s) => s.delivery === 'risk') ? 'risk' : 'ok'; return dlChip(d); };
       const lines = h('div', { class: 'ap-groups' }, groups.map((g) => h('div', { class: 'ap-grp', 'data-ap-sub': g.sid || '' },
-        h('div', { class: 'ap-gh' }, g.sid ? h('b', { dir: 'ltr' }, '#' + g.sid) : null, h('span', null, g.vendor || '—'), h('span', { class: 'grow' }), worst(g.rows)),
+        h('div', { class: 'ap-gh' }, g.sid ? h('b', { dir: 'ltr' }, '#' + g.sid) : null, h('span', { class: 'ap-gv' }, g.vendor || '—'), h('span', { class: 'ap-gn' }, g.rows.length > 1 ? g.rows.length + ' منتجات' : ''), h('span', { class: 'grow' }), worst(g.rows)),
         ...g.rows.map(line))));
       return [back(),
         h('div', { class: 'ap-ohead' }, h('div', { class: 'ap-ot' }, h('b', null, 'الأوردر ', h('bdi', { dir: 'ltr' }, 'IB-' + o.id)), h('span', null, o.name || '')),
-          h('div', { class: 'ap-pills' }, chip(o.stc || o.st || '—', 'st'), chip(o.cf || '—', o.cf === 'غير مؤكد' ? 'warn' : ''), o.delivery && o.delivery !== 'ok' ? chip(DL[o.delivery][0], DL[o.delivery][1]) : null)),
+          h('div', { class: 'ap-pills' }, chip(o.stc || o.st || '—', 'st'), chip(o.cf || '—', o.cf === 'غير مؤكد' ? 'warn' : ''), o.delivery && o.delivery !== 'ok' ? dlChip(o.delivery) : null)),
         strip,
         h('div', { class: 'ap-two' }, cust, ord),
         sec('المنتجات (' + o.subs.length + ')', lines),
@@ -189,7 +209,10 @@
         const q = inp.value.trim(); const Mk = window.IBMarketing; if (!q) return;
         if (!Mk || !Mk.agentAsk) { push('page', pageView('ai-' + agent, 'شات المساعد هيتفتح في صفحته.')); return; }
         box.append(h('span', { class: 'ap-bub me' }, q)); inp.value = ''; ask.disabled = true;
-        if (!chatId && window.IBAlerts && window.IBAlerts.noteChat) chatId = await window.IBAlerts.noteChat(noteId);
+        // an alert that is no note of the assistant's (a fault, the storage, the trends …) starts a new chat with what the member wrote
+        // — the alert's own line is the system's data: it stays on the screen and is never added to his message (an outside brain
+        // gets the member's words and the data kinds he shares — system-brain's rule)
+        if (!chatId && noteId != null && window.IBAlerts && window.IBAlerts.noteChat) chatId = await window.IBAlerts.noteChat(noteId);
         const r = await Mk.agentAsk(agent, chatId, q); ask.disabled = false;
         if (r && r.ok && r.chat) chatId = r.chat.id;
         const last = r && r.ok && Array.isArray(r.turns) ? r.turns.filter((t) => t.role !== 'user').pop() : null;
@@ -200,22 +223,46 @@
       return [back(), sec('شات المساعد', box, inp, h('div', null, ask)), null];
     };
 
+    const fmtDay = (d) => { const D0 = window.IbtekrDomain; return D0 && D0.formatDateNumeric ? D0.formatDateNumeric(d) : d; };
     // ---- the first view: the alert itself and what it is about
     const mainView = () => {
       const body = []; const acts = [];
       const card = x.card && window.IBNtfCard ? window.IBNtfCard.el(Object.assign({}, x.card, { onNum: (id) => push('order', orderView(id)) })) : null;
       const txt = String(a.body || a.sub || '').trim(); const cardOk = card && card.textContent.trim();
-      if (cardOk || txt) body.push(sec('التنبيه', cardOk ? card : h('p', { class: 'ap-p' }, txt)));
+      // the assistant the alert comes from (Safwat 1 Dec — «معلومات» by each assistant's role, «تحديث» through the general manager — 2026-12-02-ai-alerts.md)
+      const Mk0 = window.IBMarketing; const owner = a.meta && a.meta.g === 'agent' && /^[a-z0-9_]{1,40}$/.test(String(a.meta.gid || '')) ? String(a.meta.gid) : null;
+      const ownerRow = owner && Mk0 && Mk0.agentOf ? Mk0.agentOf(owner) : null; const ownerName = owner ? String((ownerRow && ownerRow.name) || a.meta.gname || '').replace(/[<>]/g, '').slice(0, 60) : '';
+      // the alert itself, one block (decision 7): whose it is (the mark, the name, when, the level), who it comes from when an assistant
+      // sent it, then its card (the rule's template) or its words. A maker's name is in the head already: his card starts at his phone.
+      if (card) { const nm = card.querySelector('[data-ntf-name]'); if (nm && nm.textContent.trim() === title.trim()) nm.hidden = true; }
+      body.push(h('section', { class: 'ap-alert', 'data-ap-alert': '', 'aria-label': 'التنبيه' }, head(),
+        ownerName ? h('span', { class: 'ap-from', 'data-ap-from': owner }, I('sparkle'), 'التنبيه — من «' + ownerName + '»') : null,
+        cardOk ? h('div', { class: 'ap-card-in' }, card) : txt ? h('p', { class: 'ap-p' }, txt) : null));
       const oid = orderOf(a.entity); const cv = convOf(a.entity); const nt = noteOf(a); const tb = trendOf(a);
       if (a.vendorLate) {
-        const rows = x.lateRows ? x.lateRows(a.vendorLate, a.kind || 'all') : [];
-        body.push(sec('أوردراته المتأخرة والقابلة للتأخير (' + rows.length + ')', rows.length ? h('div', { class: 'scroll-x' }, h('table', { class: 'tbl ap-tbl', 'data-ap-late': '' },
-          h('thead', null, h('tr', null, ['الأوردر', 'التأخير', 'المنتج', 'حالة المنتج', 'عمر الأوردر'].map((t) => h('th', null, t)))),
-          h('tbody', null, rows.map((r) => h('tr', null, h('td', null, h('button', { type: 'button', class: 'ap-lnk', 'data-ap-order': r.id, onClick: () => push('order', orderView(r.id)) }, 'IB-' + r.id)),
-            h('td', null, chip(DL[r.state][0], DL[r.state][1])), h('td', null, r.prod + ' × ' + r.qty), h('td', null, r.ss || '—'), h('td', null, r.age + ' يوم')))))) : h('p', { class: 'ap-note' }, 'مفيش أوردرات متأخرة له دلوقتي.')));
+        // his late and about-to-be orders, a card for each sub-order (decision 8): its number (opens the order inside the popup), the
+        // customer, the order's age and the delay; under it each product with its picture and its status — changed right here by
+        // whoever may change an order's status
+        const rows = x.lateRows ? x.lateRows(a.vendorLate, a.kind || 'all') : []; const can = may();
+        const groups = []; rows.forEach((r) => { const k = r.id + '|' + (r.sid || ''); let g = groups.find((y) => y.k === k); if (!g) groups.push(g = { k, id: r.id, sid: r.sid, name: r.name, age: r.age, rows: [] }); g.rows.push(r); });
+        const worst = (L) => (L.some((r) => r.state === 'late') ? 'late' : 'risk');
+        const lateN = groups.filter((g) => worst(g.rows) === 'late').length; const riskN = groups.length - lateN;
+        const said = [lateN ? lateN + ' متأخر' : '', riskN ? riskN + ' قابل للتأخير' : ''].filter(Boolean).join(' · ');
+        body.push(sec('أوردراته المتأخرة والقابلة للتأخير (' + groups.length + ')' + (said && groups.length > 1 ? ' — ' + said : ''), groups.length ? h('div', { class: 'ap-groups', 'data-ap-late': String(groups.length) },
+          groups.map((g) => h('div', { class: 'ap-grp ' + worst(g.rows), 'data-ap-late-order': g.id, 'data-ap-sub': g.sid || '' },
+            h('div', { class: 'ap-gh' },
+              h('button', { type: 'button', class: 'ap-lnk', 'data-ap-order': g.id, title: 'تفاصيل الأوردر', onClick: () => push('order', orderView(g.id)) }, h('bdi', { dir: 'ltr' }, '#' + (g.sid || g.id))),
+              g.sid && String(g.sid) !== String(g.id) ? h('span', { class: 'ap-gv' }, h('bdi', { dir: 'ltr' }, 'IB-' + g.id)) : null,
+              g.name ? h('span', { class: 'ap-gv ap-gc', title: g.name }, g.name) : null, h('span', { class: 'grow' }),
+              h('span', { class: 'ap-gn' }, 'عمره ' + g.age + ' يوم'), dlChip(worst(g.rows))),
+            ...g.rows.map((r) => prodLine(r, can))))) : h('p', { class: 'ap-note' }, 'مفيش أوردرات متأخرة له دلوقتي.')));
         if (x.lateShare) acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة مع المبتكر', disabled: !rows.length, attrs: { 'data-ap-act': 'share' }, onClick: () => x.lateShare(a.vendorLate, a.kind || 'all') }));
         if (a.vendorId && x.openVendor) acts.push(U().Button({ label: 'افتح ملف المبتكر', attrs: { 'data-ap-act': 'maker' }, onClick: () => push('page', () => [back(), h('div', { class: 'ap-go' }, h('b', null, 'ملف ' + a.vendorLate), h('span', null, 'ملف المبتكر بيتفتح فوق الصفحة اللي إنت فيها.'),
           h('div', null, U().Button({ type: 'primary', label: 'افتح الملف', attrs: { 'data-ap-goto': '' }, onClick: () => { m.close(); x.openVendor(a.vendorId); } }))), null]) }));
+      } else if (a.meta && a.meta.smart) { // a saved report sent at its time (Safwat 1 Dec — dec1-requests 4.1): the same report, on the period it was sent for
+        const mt = a.meta; const range = mt.from && mt.to ? { from: mt.from, to: mt.to } : null; const RP = window.IBReports;
+        body.push(sec('التقرير', h('p', { class: 'ap-note', 'data-ap-smart': String(mt.smart) }, range ? 'عن الفترة ' + fmtDay(mt.from) + ' – ' + fmtDay(mt.to) + ' — بيتحسب من بيانات السيستم دلوقتي بصلاحياتك.' : 'عن كل الفترات — بيتحسب من بيانات السيستم دلوقتي بصلاحياتك.')));
+        acts.push(U().Button({ type: 'primary', label: 'افتح التقرير', attrs: { 'data-ap-act': 'smart' }, onClick: () => { if (RP && RP.openById) RP.openById(String(mt.smart), range); } }));
       } else if (a.meta && a.meta.report && window.IBAlertReport && window.IBAlertReport.table) {
         body.push(window.IBAlertReport.table(a, (row) => { const o = orderOf(row.e); if (o) { push('order', orderView(o)); return; } const c = convOf(row.e); if (c) { push('reply', replyView(c)); return; } if (row.e) push('page', pageView(row.e)); }));
         acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة / تحميل', attrs: { 'data-ap-act': 'share' }, onClick: () => window.IBAlertReport.share(a) }));
@@ -248,12 +295,18 @@
       } else if (a.entity && /^[a-z][a-z0-9/_-]{1,60}$/i.test(a.entity)) {
         acts.push(U().Button({ type: 'primary', label: 'افتح ' + ((x.labelOf && x.labelOf(a.entity)) || 'الصفحة'), attrs: { 'data-ap-act': 'page' }, onClick: () => push('page', pageView(a.entity)) }));
       }
+      // an assistant's alert that is no note of his (a fault, the storage, a campaign's suggestion, the competitors' ads): his chat from
+      // here too — for a member who has that assistant
+      const reg = Mk0 && Mk0.agentsNow ? Mk0.agentsNow() : null; const hasOwner = !!owner && (!reg || reg.some((g) => g.id === owner && !g.archived));
+      if (hasOwner && !acts.some((b) => b && b.getAttribute && b.getAttribute('data-ap-act') === 'chat'))
+        acts.push(U().Button({ type: acts.length ? 'default' : 'primary', icon: 'sparkle', label: 'كمّل مع المساعد', attrs: { 'data-ap-act': 'chat', 'data-ap-agent': owner }, onClick: () => push('chat', chatView(null, owner)) }));
       return [...body, acts.length ? acts : null];
     };
     function draw() {
       const top = stack.length ? stack[stack.length - 1].fn() : mainView();
       const actions = top.pop(); const close = U().Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() });
-      m.setBody(h('div', { class: 'ap-body', 'data-ap-view': stack.length ? stack[stack.length - 1].name : 'main' }, head(), ...top.filter(Boolean)));
+      // the first view carries the head inside the alert's own block; a view opened from it keeps the head above «رجوع للتنبيه»
+      m.setBody(h('div', { class: 'ap-body', 'data-ap-view': stack.length ? stack[stack.length - 1].name : 'main' }, stack.length ? head() : null, ...top.filter(Boolean)));
       m.setFooter(...[].concat(actions || [], close));
     }
     m = U().Modal({ title: 'التنبيه', body: [], footer: [] });

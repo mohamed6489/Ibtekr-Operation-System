@@ -28,12 +28,13 @@
   async function loadTree(cl) {
     try {
       const [s, r0] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, element, type, active, roles, template, icon, icon_img').limit(1000)]);
+        cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template, icon, icon_img').limit(1000)]);
       // before 0186 (the alert's uploaded icon) the rules without it; before 0179 (the alert's own icon) without that
-      const rI = r0.error ? await cl.from('notif_rules').select('id, section_id, element, type, active, roles, template, icon').limit(1000) : r0;
-      const r = rI.error ? await cl.from('notif_rules').select('id, section_id, element, type, active, roles, template').limit(1000) : rI;
+      const rI = r0.error ? await cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template, icon').limit(1000) : r0;
+      const r = rI.error ? await cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template').limit(1000) : rI;
       if (s.error || r.error) { tree = null; return; }
-      const all = s.data || []; const rules = r.data || [];
+      // a rule saved before a drawing reads as its moved ids (0179 / 0197 — the catalogue's own moves)
+      const NC = window.IBNotifCatalog; const all = s.data || []; const rules = (r.data || []).filter((y) => !NC || !NC.standing || NC.standing(y)).map((y) => (NC && NC.movedRule ? NC.movedRule(y) : y)); // a rule on a type taken out (GONE) is no rule
       // the bell by role (Safwat 24 Nov — «تقسم التنبيهات على دور بالشكل الجديد والأقسام الفرعية تبقى جاهزة حتى لو فيها صفر»): a sub-section
       // carries the roles its working rules go to; treeSections shows a member the ones of his roles (primary + extra), the admin all
       const rolesOf = (id) => [...new Set(rules.filter((y) => y.section_id === id && y.active !== false).flatMap((y) => (Array.isArray(y.roles) ? y.roles : [])))];
@@ -41,7 +42,7 @@
       // اعدادات التنبيهات»): an alert shows only under the sub-section of its rule, a working rule that is still there
       const subIds = new Set(all.filter((x) => x.parent_id).map((x) => x.id));
       ruleSec = new Map(rules.filter((y) => y.active !== false && subIds.has(y.section_id)).map((y) => [y.id, y.section_id]));
-      ruleTpl = new Map(rules.map((y) => [y.id, { element: y.element, type: y.type, template: y.template, icon: y.icon || null, iconImg: typeof y.icon_img === 'string' && /^data:image\/(png|webp|jpeg);base64,/.test(y.icon_img) ? y.icon_img : null }])); // the card is drawn from the rule's template (decision 17), its mark from the rule's icon (0179) or its uploaded one (0186)
+      ruleTpl = new Map(rules.map((y) => [y.id, { element: y.element, type: y.type, state: y.state, template: y.template, icon: y.icon || null, iconImg: typeof y.icon_img === 'string' && /^data:image\/(png|webp|jpeg);base64,/.test(y.icon_img) ? y.icon_img : null }])); // the card is drawn from the rule's template (decision 17), its mark from the rule's icon (0179) or its uploaded one (0186)
       tree = { mains: all.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
         subs: all.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, roles: rolesOf(x.id), elements: [...new Set(rules.filter((y) => y.section_id === x.id).map((y) => y.element))] })) })) };
     } catch (e) { tree = null; }
@@ -267,7 +268,11 @@
       return v && (v.logoUrl || photo) ? { img: v.logoUrl || null, photo, letter: firstLetter(m.gname), tone: 'vendor' } : { letter: firstLetter(m.gname), tone: 'vendor' }; }
     if (m.g === 'member') return { letter: firstLetter(m.gname), tone: 'member' };
     if (m.g === 'customer') return { letter: firstLetter(m.gname), tone: 'customer' };
-    if (m.g === 'agent') { const M = window.IBMarketing; const r = M && M.agentOf ? M.agentOf(m.gid) : null; return { icon: (r && r.icon) || AGENT_ICON[m.gid] || 'sparkle', tone: 'agent' }; }
+    if (a.kind === 'report:smart') return { icon: 'sheet', tone: lvOf(a) }; // a saved report sent at its time (0195)
+    // the assistant the alert comes from (Safwat 1 Dec — «معلومات» by each assistant's role, «تحديث» through the general manager): the
+    // one the engine named, else its rule's state's own (an alert written before the engine named it)
+    const NC = window.IBNotifCatalog; const from = m.g === 'agent' ? m.gid : own && NC && NC.ownerOf ? NC.ownerOf(own.element, own.type, own.state) : null;
+    if (from) { const M = window.IBMarketing; const r = M && M.agentOf ? M.agentOf(from) : null; return { icon: (r && r.icon) || AGENT_ICON[from] || 'sparkle', tone: 'agent' }; }
     return { icon: EL_ICON[elOf(a)] || 'bell', tone: lvOf(a) };
   }
   // readF (Safwat 24 Nov — «شيل خانة غير مقروء و مقروء … و حط مع زرار الاحدث و الاقدم معاه مقروء او غير مقروء»): 'unread' | 'read' | anything = all
@@ -320,15 +325,22 @@
     const mineSub = (x) => admin || has.has(x.id) || (x.roles || []).some((r) => myRoles.includes(r));
     // every main section and sub-section of the settings, no more and no less (Safwat 25 Nov — «لا أزيد ولا أقل»): the admin all of them, even
     // an empty main; a member his roles' (0163)
+    // a saved report sent at its time (0195 — Safwat 1 Dec, dec1-requests 4.1) is no rule's alert: any member makes one for himself, so
+    // it has its own section — there only for a member a report reached
+    const smart = items.filter((a) => a.kind === 'report:smart' && !a.ruleId).map((a) => ({ a }));
+    const smartSec = () => { const shown = smart.filter(keep); const unread = smart.filter((p) => !p.a.read);
+      return { id: 'n:smart', label: 'التقارير الذكية', icon: 'file', unit: 'تقرير', received: unread.length, critical: 0, ids: smart.map((p) => p.a.id), all: () => markMany(smart.map((p) => p.a.id)), allLabel: 'تعليم القسم كمقروء',
+        empty: 'مفيش تقارير هنا دلوقتي.', tabs: [['all', 'الكل', ord(shown.map(asItem))]], tree: true }; };
     return tree.mains.map((m) => ({ m, subs: m.subs.filter(mineSub) })).filter((x) => admin || x.subs.length).map(({ m, subs }) => {
       const subIds = new Set(m.subs.map((x) => x.id));
       const mine = placed.filter((p) => subIds.has(p.sub));
       const shown = mine.filter(keep); const all = ord(atoms(shown)); const unreadAll = mine.filter((p) => !p.a.read);
       const tabs = [['all', 'الكل', all]].concat(subs.map((x) => ['s:' + x.id, x.name, ord(atoms(shown.filter((p) => p.sub === x.id)))]));
       const critical = unreadAll.filter((p) => lvOf(p.a) === 'critical').length;
-      return { id: 'n:' + m.id, label: m.name, icon: m.icon || 'bell', unit: 'تنبيه', received: unreadAll.length, critical, all: () => markMany(mine.map((p) => p.a.id)), allLabel: 'تعليم القسم كمقروء',
+      // `ids` = the section's alerts, so the bell marks every section read in one write («تعليم الكل كمقروء» — Safwat 2 Dec, bell-redesign decision 21)
+      return { id: 'n:' + m.id, label: m.name, icon: m.icon || 'bell', unit: 'تنبيه', received: unreadAll.length, critical, ids: mine.map((p) => p.a.id), all: () => markMany(mine.map((p) => p.a.id)), allLabel: 'تعليم القسم كمقروء',
         empty: 'مفيش تنبيهات هنا دلوقتي.', tabs, tree: true };
-    });
+    }).concat(smart.length ? [smartSec()] : []);
   }
   async function markMany(ids) {
     const open = items ? items.filter((a) => ids.includes(a.id) && !a.read) : [];

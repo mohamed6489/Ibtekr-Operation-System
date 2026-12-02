@@ -81,7 +81,7 @@ test('decision 40: an expense / an account move opens the accounts page\'s own �
   await openLink(page); // decision 41: the popup opens from the link under the answer
   const ex = page.locator('.modal[role=dialog]', { hasText: 'سحب مصروفات' }).last();
   await expect(ex.locator('#f-amount')).toHaveValue('1500');
-  await expect(ex).toContainText('المصروفات');
+  await expect(ex.locator('#f-cat')).toContainText('المصاريف'); // the kind «المصروفات» by the name it shows by (Safwat 2 Dec)
   await ex.getByRole('button', { name: 'إلغاء' }).click();
   expect(mock.accWrites.length).toBe(0);
   // a deposit on the actual account: «إيداع في الحساب» filled; «حفظ» writes it through IBAccounts

@@ -115,7 +115,12 @@ test('segments: a two-step segment (rules → matching customers) is saved; its 
   await P.locator('[data-seg-new]').click();
   const f = page.locator('.modal');
   await f.locator('#name').fill('اشتروا مرة');
-  await f.locator('#minOrders').fill('1');
+  // Safwat 1 Dec (dec1-requests 4.2): a segment's conditions are the customers' shared filters; Safwat 2 Dec (his drawing of the
+  // customers): eleven of them — «عدد الأوردرات» typed «أكبر من» / «أصغر من»
+  for (const name of ['القنوات', 'تقييم العميل', 'الحالة', 'إجمالي الشراء', 'عدد الأوردرات', 'التقييم', 'تقييم الفريق', 'آخر أوردر', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد'])
+    await expect(f.locator('[data-sg-filters]').getByText(name, { exact: true }).first()).toBeVisible();
+  await expect(f.locator('[data-sg-last]')).toHaveCount(0); // «تاريخ آخر أوردر» is one of the shared conditions now
+  await f.locator('#sg-orders-gt').fill('0'); await f.locator('#sg-orders-lt').fill('2');
   await expect(f.locator('#sg-count')).toContainText('هيطلع');
   await f.getByRole('button', { name: 'التالي — العملاء' }).click();
   await expect(f.locator('[data-seg-step2]')).toBeVisible();
@@ -124,7 +129,7 @@ test('segments: a two-step segment (rules → matching customers) is saved; its 
   await f.getByRole('button', { name: /أنشئ الشريحة/ }).click();
   await expect(P).toContainText('اشتروا مرة');
   const seg = mock.cs.segments.find((g) => g.name === 'اشتروا مرة');
-  expect(seg).toMatchObject({ min_orders: 1, remove_ids: [] });
+  expect(seg).toMatchObject({ filters: { orders: ['gt:0', 'lt:2'] }, min_orders: null, remove_ids: [] });
   await expect(P.locator('[data-seg-back]')).toBeVisible(); // opened on the new segment
   await expect(P.locator('table tbody tr').first()).toBeVisible();
   await P.locator('[data-seg-back]').click();

@@ -26,15 +26,38 @@ test('decision 4 — every element of the alerts is in «تفاصيل التقر
   const pop = page.locator('[data-rq]'); await expect(pop).toBeVisible();
   await pop.locator('#rq-el-0').click();
   const els = await page.getByRole('option').allTextContents();
-  for (const e of ['التقارير اليومية', 'عهدة التشغيل', 'أعضاء الفريق', 'الأوردرات الرئيسية', 'الأوردرات الفرعية', 'المنتجات', 'الحسابات', 'طلبات الفريق', 'الرسايل', 'الذكاء الاصطناعي', 'المبتكرين', 'المخزن', 'السيستم', 'الأعطال', 'مساحة التخزين'])
+  for (const e of ['التقارير اليومية', 'عهدة التشغيل', 'أعضاء الفريق', 'الأوردرات الرئيسية', 'الأوردرات الفرعية', 'المنتجات', 'الحسابات', 'طلبات الفريق', 'الرسايل', 'الذكاء الاصطناعي', 'المبتكرين', 'المخزن', 'السيستم'])
     expect(els, e).toContain(e);
+  // Safwat 1 Dec (0197 — docs/superpowers/plans/2026-12-02-ai-alerts.md): «الأعطال» and «مساحة التخزين» are «الذكاء الاصطناعي › معلومات» now
+  expect(els).not.toContain('الأعطال'); expect(els).not.toContain('مساحة التخزين');
+  await page.getByRole('option', { name: 'الذكاء الاصطناعي', exact: true }).click();
+  // Safwat 2 Dec («شيل مساعدين الذكاء الاصطناعي من دروب داون نوع البيانات في التقارير»): the two types of his drawing only — no assistant's own
+  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['معلومات', 'تحديث']);
+  await page.getByRole('option', { name: 'معلومات', exact: true }).click();
+  await pop.locator('#rq-st-0').click();
+  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['آخر التريندات', 'إعلانات المنافسين', 'أعطال النظام', 'حالة البيكسل', 'تحديثات ووردبريس', 'أداء الحملات الإعلانية', 'مشاكل API', 'مساحة التخزين', 'كفاءة النظام']);
+  await page.keyboard.press('Escape');
+  await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'تحديث', exact: true }).click();
+  await pop.locator('#rq-st-0').click();
+  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['إضافة قاعدة', 'حذف قاعدة', 'تعديل قاعدة', 'إضافة سكيل', 'حذف سكيل', 'تعديل سكيل', 'إضافة مساعد', 'تعديل مساعد', 'حذف مساعد']);
+  await page.keyboard.press('Escape');
+  await pop.locator('#rq-el-0').click();
   await page.getByRole('option', { name: 'الأوردرات الرئيسية', exact: true }).click();
-  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['حالة التأكيد', 'حالة الأوردر', 'حالة التأخير', 'تحديث', 'الشحن']);
+  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['حالة التأكيد', 'حالة الأوردر', 'حالة التأخير', 'القيم', 'تحديث', 'الشحن']); // «القيم»: a report's type only (2 Dec)
   await page.getByRole('option', { name: 'تحديث' }).click();
   await pop.locator('#rq-st-0').click(); await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['أوردر جديد', 'تعديل أوردر', 'حذف أوردر']);
   await page.keyboard.press('Escape');
+  // Safwat 2 Dec: «الرسايل» without «تقييم العملاء»; «أعضاء الفريق › تحديث» with the members' own changes
+  await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'الرسايل', exact: true }).click();
+  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['رسايل العملاء', 'رسايل المبتكرين', 'السوشيال ميديا']);
+  await page.keyboard.press('Escape');
+  await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'أعضاء الفريق', exact: true }).click();
+  await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'تحديث', exact: true }).click();
+  await pop.locator('#rq-st-0').click();
+  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']);
+  await page.keyboard.press('Escape');
   await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'الحسابات', exact: true }).click();
-  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['مصروفات', 'مرتبات', 'اشتراكات', 'إعلانات', 'حسابات المبتكرين', 'الحساب الفعلي', 'الحركة المالية']);
+  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['مصاريف', 'مرتبات', 'اشتراكات', 'إعلانات', 'حسابات المبتكرين', 'الحساب الفعلي', 'الحركة المالية', 'مبيعات']); // «مبيعات»: phase 4.3 (a report only)
 });
 
 test('decision 4 — a state read from the server first («المنتجات › تحديث › حذف منتج» from the activity log), «بنحمّل…» meanwhile', async ({ page }) => {

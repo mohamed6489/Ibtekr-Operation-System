@@ -39,3 +39,18 @@ test('the mixed template puts the ID first and marks «مطلوب» for new rows
   assert.equal(cols[0].key, '_id'); assert.equal(cols[0].required, false); assert.equal(cols[1].required, true);
   assert.match(cols[2].hint, /أكتر من واحد/);
 });
+
+// Safwat 2 Dec («المصاريف» for the expense kind «المصروفات»): a list cell's other word — a sheet exported or filled with the older word
+// still reads as the option it names; the option itself comes first, and a word that is neither stays an error
+test('an enum cell reads by its option or by another word for it (f.alias)', () => {
+  const KF = [X.ID_FIELD, { key: 'name', label: 'الاسم', required: true }, { key: 'kind', label: 'النوع', type: 'enum', options: ['المرتبات', 'المصاريف'], alias: { 'المصروفات': 'المصاريف' } }];
+  const go = (v) => X.validate([['', 'صف', v]], { 0: '_id', 1: 'name', 2: 'kind' }, KF, { mode: 'mixed', canAdd: true, key: 'name', existing: [], byId: () => null })[0];
+  assert.equal(go('المصاريف').data.kind, 'المصاريف');
+  assert.equal(go('المصروفات').data.kind, 'المصاريف', 'the older word names the same option');
+  assert.equal(go('مصروفات').data.kind, 'المصاريف', 'read as the sheet reads any word — without «ال»');
+  assert.equal(go('مشتريات').status, 'error', 'a word that is neither is still refused');
+  assert.equal(go('المرتبات').data.kind, 'المرتبات');
+  // a row with an ID: the older word in the cell is the value it already has — no change
+  const [same] = X.validate([['e1', '', 'المصروفات']], { 0: '_id', 1: 'name', 2: 'kind' }, KF, { mode: 'mixed', canAdd: true, key: 'name', existing: [], byId: () => ({ name: 'صف', kind: 'المصاريف' }) });
+  assert.equal(same.status, 'same');
+});

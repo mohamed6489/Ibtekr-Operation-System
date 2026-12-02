@@ -84,28 +84,27 @@ test('a role: «ضيف دور مخصص» — the name checked, the base — then
   await expect(rp.getByRole('tab', { name: 'الصلاحيات', selected: true })).toBeVisible(); await expect(rp.locator('[data-rp-level="employee"]')).toBeVisible();
 });
 
-// CI 30 Nov (PR 84, run 46490585711 — the test above answered «اكتب حاجة»): the steps start the settings' links read, and its ads' state
-// says «ib:marketing» — the page is drawn again a moment after the card shows. A fill is two moves (the box takes the focus, then the
-// text goes to whoever has it): the redraw between them left the text with nobody; by hand the box simply lost its focus. The read is
-// held here so it lands exactly there — mid-word, then between a fill's own two moves.
-test('a role\'s name typed as the settings\' links land: the card is drawn again around the same box — its focus, its text and its selection stay', async ({ page }) => {
+// CI 30 Nov (PR 84): the role's name was gone at «التالي» («اكتب حاجة»). The settings' links land some 50 ms after the card and their
+// ads' state draws the page again («ib:marketing») — a new box each time, and the one typed in left the page with the focus; a fill
+// is a focus + select and then its text by a second message, so a redraw between the two left the text with no box. Whoever draws
+// the card again while the member types in a step's box: the box drawn in its place takes its focus and its caret at once (IBChatFlow
+// keepBox), what was typed stays — and a field that is not the step's keeps its own
+test('a step\'s box keeps its focus, its caret and what was typed through a redraw of the page — and takes the focus from no other field', async ({ page }) => {
   await openAi(page, 'المبرمج');
-  let land; const gate = new Promise((r) => { land = r; }); let held = 0;
-  await page.route('**/functions/v1/mkt-ads', async (route) => { if ((route.request().postDataJSON() || {}).action === 'status') { held += 1; await gate; } await route.fallback(); });
   await send(page, 'ضيف دور مخصص');
-  const card = pg(page).locator('[data-cf="roleAdd"]'); const box = card.locator('[data-cf-in]');
-  const old = () => card.evaluate((el) => { el.dataset.e2e = 'old'; }); const drawn = () => expect(pg(page).locator('[data-cf="roleAdd"][data-e2e="old"]')).toHaveCount(0);
-  await expect(card).toContainText('اسم الدور الجديد؟'); await expect(box).toBeFocused(); await expect.poll(() => held).toBeGreaterThan(0);
-  await page.keyboard.type('عمل'); await box.evaluate((el) => { el.dataset.e2e = 'his'; }); await old(); // the member is mid-word…
-  const read = page.waitForResponse((r) => /\/functions\/v1\/mkt-ads$/.test(r.url())); land(); await read; await drawn(); // …the read lands: the page is drawn again
-  await expect(box).toHaveAttribute('data-e2e', 'his'); await expect(box).toBeFocused(); // around the same box, still his
-  await page.keyboard.type('يات'); await expect(box).toHaveValue('عمليات'); // the rest of the word goes on at the caret
-  await card.locator('[data-cf-next]').click(); await expect(card).toContainText('فيه دور بالاسم ده');
-  // a fill's own two moves with a redraw between them: the selection is still there for the text to replace
-  await box.evaluate((el) => { el.select(); el.focus(); }); await old();
-  await page.evaluate(() => document.dispatchEvent(new CustomEvent('ib:marketing'))); await drawn();
-  await page.keyboard.insertText('المخزن'); await expect(box).toHaveValue('المخزن');
-  await card.locator('[data-cf-next]').click(); await expect(card.locator('[data-cf-done="name"]')).toContainText('المخزن');
+  const card = pg(page).locator('[data-cf="roleAdd"]'); const box = card.locator('[data-cf-in]'); await expect(card).toContainText('اسم الدور الجديد؟');
+  const redraw = () => page.evaluate(() => { document.dispatchEvent(new CustomEvent('ib:marketing')); }); // the page drawn again, as when a list lands
+  await expect(box).toBeFocused(); await redraw(); await expect(box).toBeFocused(); // its step came: the focus is its box's — before a redraw and after it
+  // typed across a redraw: nothing lost, and the caret where it was (not at the end)
+  await page.keyboard.type('المخن'); await box.evaluate((el) => el.setSelectionRange(4, 4)); await redraw(); await page.keyboard.type('ز');
+  await expect(box).toHaveValue('المخزن'); await expect(box).toBeFocused();
+  // what a fill does — all of it selected, then the text — with the redraw in between (the CI failure itself): typed over it, not lost
+  await box.selectText(); await redraw(); await page.keyboard.insertText('عمليات');
+  await expect(box).toHaveValue('عمليات'); await card.locator('[data-cf-next]').click(); await expect(card).toContainText('فيه دور بالاسم ده');
+  // never taken from another field: the member in the chat's own box stays there, and the step's box keeps what it had
+  const ask = pg(page).locator('#mk-ask'); await ask.click(); await page.keyboard.type('لحظة'); await redraw(); await page.keyboard.type(' واحدة');
+  await expect(ask).toBeFocused(); await expect(ask).toHaveValue('لحظة واحدة'); await expect(box).toHaveValue('عمليات');
+  expect(asks().length).toBe(0); expect(mock.roles.some((r) => r.name === 'المخزن')).toBe(false); // typed only: nothing asked of a model, no role made
 });
 
 test('a role\'s permissions: «عدّل صلاحيات دور عمليات» — its level asked, then «إعدادات الدور» on that level\'s matrix', async ({ page }) => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-// Safwat 2 Dec (0201 acc_subscriptions): a subscription's own state on the «الاشتراكات» tab — stopped, held until a day, deleted; the
+// Safwat 2 Dec (0202 acc_subscriptions): a subscription's own state on the «الاشتراكات» tab — stopped, held until a day, deleted; the
 // renewal cycle and a year's cost. IBSubs is pure (app/js/pages/subs-state.js).
 const src = readFileSync(new URL('../../app/js/pages/subs-state.js', import.meta.url), 'utf8');
 const ctx = { window: {} }; runInNewContext(src, ctx); const S = ctx.window.IBSubs;

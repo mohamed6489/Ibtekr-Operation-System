@@ -1,4 +1,4 @@
-// IBSubs — a subscription's own state on the accounts' «الاشتراكات» tab (Safwat 2 Dec — 0201 acc_subscriptions): active, stopped
+// IBSubs — a subscription's own state on the accounts' «الاشتراكات» tab (Safwat 2 Dec — 0202 acc_subscriptions): active, stopped
 // («متوقف»), held until a day («معلّق»), deleted; its renewal cycle and what a year of it costs. Pure: the page passes the rows.
 // The same rule as the server's alerts (notify `accounts.subs` skips what `quiet` says here).
 (function () {
@@ -16,7 +16,7 @@
   const HOLDS = Object.freeze([['m1', 'شهر', 1], ['m2', 'شهرين', 2], ['m3', '3 شهور', 3], ['m6', '6 شهور', 6], ['y1', 'سنة', 12]]);
   const holdUntil = (preset, today) => { const p = HOLDS.find((x) => x[0] === preset); return p ? addMonths(today, p[2]) : ''; };
   const holdOk = (until, today) => ISO.test(String(until || '')) && until > today && until <= addMonths(today, 36);
-  // the renewal cycles (null = auto: «شهري» in the note → a month, else a year — what the page did before 0201)
+  // the renewal cycles (null = auto: «شهري» in the note → a month, else a year — what the page did before 0202)
   const CYCLES = Object.freeze([['month', 'شهري', 1], ['quarter', 'كل 3 شهور', 3], ['year', 'سنوي', 12]]);
   const cycleOf = (row, note) => (row && CYCLES.some((c) => c[0] === row.cycle) ? row.cycle : /شهري/.test(String(note || '')) ? 'month' : 'year');
   const cycleName = (c) => (CYCLES.find((x) => x[0] === c) || [, 'سنوي'])[1];

@@ -1,7 +1,7 @@
--- Tests for 0201 (Safwat 2 Dec — the subscriptions page: stop, hold for a month / two / a year, delete, the renewal cycle): the state of
+-- Tests for 0202 (Safwat 2 Dec — the subscriptions page: stop, hold for a month / two / a year, delete, the renewal cycle): the state of
 -- a subscription by its name; read with accounts.view, written only through acc_subs_set / acc_subs_rename with accounts.add F; a hold
 -- needs a day after today and within 3 years; the patch's keys only; a rename moves the row (a row under the new name wins).
--- Depends on 0001 … 0201. One transaction, rolled back; NOTICE 'rls_acc_subscriptions: ok' only if every case passed.
+-- Depends on 0001 … 0202. One transaction, rolled back; NOTICE 'rls_acc_subscriptions: ok' only if every case passed.
 
 begin;
 

@@ -339,8 +339,6 @@
     'messages.customers.*': (s, st) => convRows(s, 'customers', st),
     'messages.vendors.*': (s, st) => convRows(s, 'vendors', st),
     'messages.comments.*': (s, st) => convRows(s, 'comments', st),
-    'messages.ratings.low': (s) => { const L = sortDay(arr(s.ratings).filter((x) => Math.min(Number(x.sat) || 5, Number(x.manners) || 5) <= 2), (x) => x.at);
-      return { title: 'تقييمات العملاء الواطية (2 أو أقل)', headers: ['التقييم على', 'الرضا', 'الأخلاق', 'اليوم'], dates: L.map((x) => day(x.at)), rows: L.map((x) => [x.order_id != null ? 'أوردر #' + x.order_id : 'محادثة', n0(x.sat), n0(x.manners), fmt(x.at)]) }; },
     'ai.info.campaigns': (s) => { const n = noteRows(s, 'buyer', /^(daily|rule):/, ''); const L = sortDay(arr(s.suggestions), (x) => x.created_at);
       const rows = n.rows.concat(L.map((x) => [(s.agentName && s.agentName('buyer')) || 'الميديا باير', 'اقتراح', String(x.title || x.kind || '') + (x.campaign_name ? ' — ' + x.campaign_name : ''), fmt(x.created_at)]));
       return { title: 'أداء الحملات الإعلانية — تنبيهات واقتراحات الميديا باير', headers: n.headers, rows, dates: n.dates.concat(L.map((x) => day(x.created_at))) }; },
@@ -405,7 +403,7 @@
     return { title: 'التنبيهات اللي وصلتك', headers: ['التنبيه', 'التفاصيل', 'الوقت'], dates: L.map((a) => day(a.at)), rows: L.map((a) => [String(a.title || '').slice(0, 120), String(a.body || '').slice(0, 160), fmt(a.at)]) }; };
   // the reads a part needs beyond the pages (IBAgentDetails.gatherFor — each under the member's own rights)
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
-    'products.update': ['log'], 'makers.update': ['log'], 'messages.ratings': ['ratings'], 'ai.info.campaigns': ['mkt'], 'ai.buyer.post': ['mkt'], 'ai.info.trends': ['mkt'],
+    'products.update': ['log'], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.buyer.post': ['mkt'], 'ai.info.trends': ['mkt'],
     'ai.info.rival_ads': ['rival'], 'ai.designer.campaign': ['mkt'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
     'accounts.sales': ['sales'], 'customers.list': ['customers'] };
   // a part whose rows are read for a period (the sales): the report reads them again when its period changes

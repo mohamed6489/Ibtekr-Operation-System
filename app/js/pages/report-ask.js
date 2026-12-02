@@ -174,7 +174,7 @@
   const blank = () => ({ element: '', type: '', states: [], items: [] });
   function formState(pre) {
     const c = C(); const A = AR(); const L = lists();
-    const okEl = (e) => !!e && permOf(e.perm) !== 'N' && A && e.types.some((t) => c.statesOf(e.id, t.id, L).some((s) => A.reportable(e.id, t.id, s.id)));
+    const okEl = (e) => !!e && permOf(e.perm) !== 'N' && A && (c.reportTypes ? c.reportTypes(e.id) : e.types).some((t) => c.statesOf(e.id, t.id, L).some((s) => A.reportable(e.id, t.id, s.id)));
     const parts = arr(pre && pre.parts).filter((p) => p.element && c && okEl(c.el(p.element)));
     const CF = w.IBCustomerFilters; const filt = (p) => (p.element === 'customers' && CF ? { filters: CF.clean(p.filters) } : {});
     return { parts: parts.length ? parts.map((p) => Object.assign({ element: p.element, type: p.type || '', states: arr(p.states).slice(), items: arr(p.items).slice() }, filt(p))) : [blank()],
@@ -188,8 +188,10 @@
     f && f.period ? { period: Object.assign({}, f.period) } : {});
   function fields(f, redraw, o) {
     const u = U(); const c = C(); const A = AR(); const k = K(); const { h, Button } = u; const L = lists(); const opt = o || {}; const CF = w.IBCustomerFilters;
-    const okEl = (e) => permOf(e.perm) !== 'N' && e.types.some((t) => c.statesOf(e.id, t.id, L).some((s) => A.reportable(e.id, t.id, s.id)));
-    const typesOf = (eid) => { const e = c.el(eid); return e ? e.types.filter((t) => c.statesOf(eid, t.id, L).some((s) => A.reportable(eid, t.id, s.id))) : []; };
+    // the data types of a report: the catalogue's own list for reports (no assistant's type of the first division — Safwat 2 Dec), the
+    // one a part is already on kept (`keep`)
+    const typesOf = (eid, keep) => (c.reportTypes ? c.reportTypes(eid, keep) : (c.el(eid) || { types: [] }).types).filter((t) => c.statesOf(eid, t.id, L).some((s) => A.reportable(eid, t.id, s.id)));
+    const okEl = (e) => permOf(e.perm) !== 'N' && typesOf(e.id).length > 0;
     const statesOf = (eid, tid) => (eid && tid ? c.statesOf(eid, tid, L).filter((s) => A.reportable(eid, tid, s.id)) : []);
     const sel = (id, label, options, value, on) => u.Select({ id, label, options, value: value || '', placeholder: 'اختار', onChange: on });
     // an element with one data type (and a type with one state) needs no pick: «العملاء › قايمة العملاء › كل العملاء»
@@ -199,7 +201,7 @@
       return h('div', { class: 'rq-part', 'data-rq-part': String(i) },
         h('div', { class: 'row cols3' },
           sel('rq-el-' + i, f.parts.length > 1 ? 'العنصر ' + (i + 1) : 'العنصر', c.ELEMENTS.filter(okEl).map((e) => ({ value: e.id, label: e.label })), p.element, (v) => { p.element = v; p.type = ''; p.states = []; p.items = []; delete p.filters; only(p); redraw(); }),
-          sel('rq-ty-' + i, 'نوع البيانات', typesOf(p.element).map((t) => ({ value: t.id, label: t.label })), p.type, (v) => { p.type = v; p.states = []; only(p); redraw(); }),
+          sel('rq-ty-' + i, 'نوع البيانات', typesOf(p.element, p.type).map((t) => ({ value: t.id, label: t.label })), p.type, (v) => { p.type = v; p.states = []; only(p); redraw(); }),
           k.MultiPick({ id: 'rq-st-' + i, label: 'الوضع', field: true, placeholder: p.type ? 'اختار وضع أو أكتر' : 'اختار نوع البيانات الأول', options: statesOf(p.element, p.type).map((s) => [s.id, s.label]), value: p.states, onChange: (v) => { p.states = v; if (typeof opt.onPick === 'function') opt.onPick(); } })),
         kind ? h('div', { class: 'rq-items' }, k.MultiPick({ id: 'rq-it-' + i, label: LIST_NAME[kind], field: true, search: true, placeholder: 'كل ' + LIST_NAME[kind] + (items.length ? ' (' + items.length + ')' : ''), options: items.map((x) => [x, x]), value: p.items,
           help: 'من غير اختيار = كلهم — دوس عشان تختار أسامي معيّنة', onChange: (v) => { p.items = v; } })) : null,

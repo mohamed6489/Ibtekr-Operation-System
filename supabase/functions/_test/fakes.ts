@@ -414,6 +414,8 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
     }) },
     rows: (t: string): any[] => clone(tables[t]),
     row: (t: string, id: unknown, key = 'id'): any => clone(tables[t].find((r) => same(r[key], id)) ?? null),
+    // a test's own hand taking a row out (what an admin's delete did between two runs) — the functions themselves never delete
+    drop: (t: string, id: unknown, key = 'id'): void => { tables[t] = tables[t].filter((r) => !same(r[key], id)); },
     writes: (t?: string): any[] => calls.slice(seeded).filter((c) => ['insert', 'upsert', 'update'].includes(c.op) && (!t || c.table === t)),
   };
 }

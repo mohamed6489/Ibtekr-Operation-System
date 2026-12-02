@@ -7,6 +7,7 @@
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
 import { catalogue as CAT, hidePlan, nowOf, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
+import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
 import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
 
 // deno-lint-ignore no-explicit-any
@@ -246,6 +247,13 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'team.update': {
       // Safwat 29 Nov (his second drawing — docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1): the attendance only; the
       // requests a member files are «طلبات الفريق › النوع» (tickets.kind)
+      // … and the members' own changes (Safwat 2 Dec: إضافة · حذف · تعديل · وقف · تنشيط عضو) from the engine's own log of its looks at the
+      // team (sync_state «team_changes» — index.ts teamChangeLog), since this rule's last run
+      if (TEAM_KINDS.includes(st)) {
+        const lg = await db.from('sync_state').select('value').eq('key', TEAM_LOG).maybeSingle();
+        return (teamEventsOf(lg?.data?.value ?? null, st, since) as Json[]).map((e) => ({ id: 'tm:' + st + ':' + String(e.id) + ':' + String(e.at), name: String(e.name), state: (TEAM_STATE as Record<string, string>)[st], line: String(e.name) + ' — ' + (TEAM_WORD as Record<string, string>)[st],
+          entity: 'hr-team', users: about(w, e.id), group: { g: 'member', id: String(e.id), name: String(e.name) } as Group }));
+      }
       if (st !== 'clock_in' && st !== 'clock_out') return [];
       const col = st === 'clock_in' ? 'in_at' : 'out_at';
       return rows(await db.from('hr_attendance').select('id, member_id, in_at, out_at').gte(col, since).limit(300))
@@ -410,20 +418,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         .filter(Boolean) as Ent[];
     }
     // ---- the messages
-    // the bell's redesign decision 5: a customer rated an order or a conversation P stars (2) or less — the rating's numbers only
-    case 'messages.ratings': {
-      const lim = P ?? 2;
-      const [o, c] = await Promise.all([
-        db.from('customer_ratings').select('id, order_id, sat, manners, at').gte('at', since).limit(300),
-        db.from('cs_team_ratings').select('id, customer_id, conversation_id, sat, manners, at').gte('at', since).limit(300),
-      ]);
-      const low = (x: Json) => Math.min(Number(x.sat) || 5, Number(x.manners) || 5) <= lim;
-      const ords = rows(o).filter(low); const nums = ords.length ? new Map(rows(await db.from('orders').select('id, number, customer_name').in('id', ords.map((x) => x.order_id)).limit(300)).map((x) => [String(x.id), x])) : new Map();
-      return ords.map((x) => { const ord = nums.get(String(x.order_id)) as Json | undefined; const nm = String(ord?.customer_name ?? 'عميل').trim();
-        return { id: 'rt:o:' + x.id, name: nm, ref: ord ? ref(ord) : '', state: 'تقييم واطي', line: nm + ' قيّم الأوردر ' + Number(x.sat) + '/5 رضا · ' + Number(x.manners) + '/5 أخلاق', entity: ord ? 'orders/' + String(ord.number ?? ord.id) : 'orders' } as Ent; })
-        .concat(rows(c).filter(low).map((x) => ({ id: 'rt:c:' + x.id, name: 'عميل', state: 'تقييم واطي', line: 'تقييم محادثة ' + Number(x.sat) + '/5 رضا · ' + Number(x.manners) + '/5 أخلاق', entity: x.conversation_id ? 'cs/' + String(x.conversation_id) : 'cs-inbox',
-          ...(x.conversation_id ? { group: { g: 'customer', id: String(x.conversation_id), name: 'عميل' } as Group } : {}) })));
-    }
+    // «الرسايل › تقييم العملاء» is gone (Safwat 2 Dec: «شيل تقييم العملاء من التقارير و التنبيهات») — a rule saved on it reads nothing
     case 'messages.customers': case 'messages.vendors': case 'messages.comments': {
       const seg = ty; const sla = Number((w.settings.cs ?? {}).sla_late_min) || 60;
       // a conversation with an assignee reaches him and the members who see all the conversations (cs.view F)
@@ -756,7 +751,8 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   if (rl.error) return { skipped: 'no_rules' }; // before 0157
   // a rule saved before a drawing reads as its moved ids (the faults and the storage are «الذكاء الاصطناعي › معلومات» — 0197 moves the
   // saved rows; until it runs they work the same)
-  const rules = rows(rl).map((r) => CAT.movedRule(r) as Json); if (!rules.length) return { rules: 0 };
+  // a rule on a type taken out of the system (the catalogue's GONE — «تقييم العملاء», Safwat 2 Dec) is not run at all
+  const rules = rows(rl).filter((r) => CAT.standing(r)).map((r) => CAT.movedRule(r) as Json); if (!rules.length) return { rules: 0 };
   const w = await world(db);
   const sum = { rules: rules.length, ran: 0, written: 0, replaced: 0, hidden: 0, failed: 0 };
   const ids = rules.map((r) => r.id);

@@ -78,10 +78,14 @@
   mgo.addEventListener('click', async () => {
     const chosen = held ? pick.querySelector('input[name="wc-num"]:checked') : null;
     const token = held || $('wc-token').value.trim();
-    const waba = chosen ? chosen.dataset.waba : $('wc-waba').value.trim(), phone = chosen ? chosen.value : $('wc-phone').value.trim();
+    const waba = chosen ? chosen.dataset.waba : $('wc-waba').value.replace(/\s+/g, ''), phone = chosen ? chosen.value : $('wc-phone').value.replace(/\s+/g, '');
     $('wc-token').value = '';
     if (token.length < 40) { held = null; bad('الزق التوكن كامل.'); return; }
-    if ((waba && !/^\d{5,30}$/.test(waba)) || (phone && !/^\d{5,30}$/.test(phone))) { held = null; bad('الـ Messaging account ID والـ Phone number ID أرقام بس — أو سيبهم فاضيين.'); return; }
+    if ((waba && !/^\d{5,30}$/.test(waba)) || (phone && !/^\d{5,30}$/.test(phone))) {
+      // the browser may auto-fill these (a saved login next to a password field): open «متقدّم» on the bad one
+      held = null; $('wc-adv').open = true; const f = waba && !/^\d{5,30}$/.test(waba) ? $('wc-waba') : $('wc-phone'); try { f.focus(); } catch (e) { /* */ }
+      bad('في «متقدّم» تحت مكتوب حاجة مش أرقام — امسح الخانتين وسيبهم فاضيين، والزق التوكن تاني.'); return;
+    }
     mgo.disabled = true; say('بنربط بالتوكن… ثواني.', false);
     try {
       const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_token', token, waba_id: waba || undefined, phone_id: phone || undefined } });

@@ -83,6 +83,13 @@ export function businessIdsOf(json) {
   }
   return [...out];
 }
+// debug_token's scopes as names → how many ids each names (a System User token on «all assets» names none) — for the log
+export function scopeShapeOf(json) {
+  const d = isObj(json) && isObj(json.data) ? json.data : {}; const out = {};
+  for (const g of Array.isArray(d.granular_scopes) ? d.granular_scopes : []) if (isObj(g) && /^[a-z_]{3,60}$/.test(str(g.scope))) out[str(g.scope)] = Array.isArray(g.target_ids) ? g.target_ids.length : 'all';
+  for (const sc of Array.isArray(d.scopes) ? d.scopes : []) if (/^[a-z_]{3,60}$/.test(str(sc)) && !(sc in out)) out[str(sc)] = 'scope';
+  return { scopes: out, type: /^[A-Z_]{3,20}$/.test(str(d.type)) ? d.type : null };
+}
 // debug_token says the token itself is dead (expired, revoked, another app's): false; anything else (no data): null — unknown
 export const tokenValidOf = (json) => { const d = isObj(json) && isObj(json.data) ? json.data : null; return d && typeof d.is_valid === 'boolean' ? d.is_valid : null; };
 // the ids of a Graph list ({ data: [{ id }] }), digits only

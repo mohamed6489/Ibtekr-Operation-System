@@ -92,7 +92,12 @@
       mgo.disabled = false;
       if (!error && out && out.result === 'choose' && Array.isArray(out.numbers) && out.numbers.length && !held) { held = token; drawPick(out.numbers); say('التوكن واصل لأكتر من رقم — اختار الرقم ودوس «اربط الرقم ده».', false); return; }
       held = null; pick.hidden = true; mgo.textContent = 'اربط بالتوكن';
-      if (error || !out || !out.linked) { bad(tokenWhy(await bodyOf(error))); return; }
+      if (error || !out || !out.linked) {
+        const b = await bodyOf(error);
+        // a System User token on «all assets» names no WABA: the WABA id alone, the number is still found by itself
+        if (b && b.error === 'no_account' && !waba) { $('wc-adv').open = true; try { $('wc-waba').focus(); } catch (e) { /* */ } bad('Meta مارجّعتش حساب الواتساب من التوكن ده. في «متقدّم» تحت اكتب «Messaging account ID (WABA)» بس — من Business Settings ← Accounts ← WhatsApp accounts ← «Ibtekr Club Customer Service» (الرقم تحت الاسم) — وسيب Phone number ID فاضي، والزق التوكن تاني.'); return; }
+        bad(tokenWhy(b)); return;
+      }
       manual.hidden = true; mmsg.hidden = true;
       show('اتربط واتساب ' + (out.number && out.number.display ? out.number.display : '') + ' ✓', 'ابعت رسالة من موبايل تاني للرقم ده، وهتظهر في صندوق الرسايل وترد عليها من السيستم.' + syncText(out.sync), false);
     } catch (e) { held = null; pick.hidden = true; mgo.disabled = false; mgo.textContent = 'اربط بالتوكن'; bad('في مشكلة في الاتصال — جرّب تاني.'); }

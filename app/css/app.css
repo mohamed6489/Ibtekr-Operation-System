@@ -2501,6 +2501,15 @@ img.ib-worm.ib-ldr-img.spin{animation:ib-ldr-spin var(--ldr-speed,1.7s) linear i
 .ib-crash p{margin:0;font-size:13px;line-height:20px;color:var(--color-text-secondary,#5b6660)}
 .ib-crash-err{margin:0;max-height:140px;overflow:auto;padding:8px 10px;border-radius:8px;background:var(--color-bg-sunken,#f6f1e7);font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;text-align:left;user-select:text}
 .ib-crash-acts{display:flex;gap:8px;flex-wrap:wrap}
+/* «دخلنا يوم جديد» (the owner 2 Dec — js/pages/day-turn.js, docs/superpowers/plans/2026-12-02-day-turn.md): a small card on <body>
+   under the top bar when Cairo's day turned while the page was open — above the page, under any popup, menu or the assistant's
+   panel (the bottom's middle is the toasts' and the running pill's). The script measures the top bar for its place (top, left) and
+   its room (--day-w, the page's own column); the values here hold where there is no top bar. */
+.ib-day{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:25;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px;width:max-content;max-width:calc(var(--day-w,100vw) - 32px);padding:10px 14px;border-radius:12px;background:var(--color-bg-container,#fff);border:1px solid var(--color-brand-default,#005642);box-shadow:var(--shadow-popover,0 8px 24px rgba(0,0,0,.18));font-family:inherit;direction:rtl;text-align:start}
+.ib-day-txt{display:flex;flex-direction:column;min-width:0}
+.ib-day-txt b{font-size:14px;line-height:22px;color:var(--color-text-primary,#1f2a24)}
+.ib-day-txt span{font-size:13px;line-height:20px;color:var(--color-text-secondary,#5b6660)}
+.ib-day-acts{display:flex;gap:8px;flex:none}
 /* ش38 (the owner 17 Nov — «شيل الاسهم بتاعة الزيادة و النقصان من الخانة»): no browser arrows on any number box in the system */
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}

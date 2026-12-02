@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday, hrAt } from './hr-mock.mjs';
+import { addDays, addMonths, weekday as dow } from './cairo.mjs';
 
 // «ملفي» on IBHR (phase 10 T7): the member's own rows from the server — this month's hours and overtime, the requests (and cancelling
 // one), the performance by quarter, the achievements, the payslip of a paid month (hr_my_slips — the sheet's status, never its total),
@@ -10,10 +11,9 @@ import { hrToday, hrAt } from './hr-mock.mjs';
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
 const ADMIN_ID = '00000000-0000-4000-8000-000000000001'; const OPS_ID = '00000000-0000-4000-8000-000000000002'; const M03 = '00000000-0000-4000-8000-000000000003';
 const T = hrToday(); const MK = T.slice(0, 7) + '-01';
-const dow = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay(); const restDay = dow(T) === 5 || dow(T) === 6;
-const prevMonth = (mk) => { const d = new Date(mk + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 10); };
+const restDay = dow(T) === 5 || dow(T) === 6;
+const prevMonth = (mk) => addMonths(mk, -1) + '-01';
 const PM = prevMonth(MK);
-const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const monLabel = (iso) => AR[Number(iso.slice(5, 7)) - 1] + ' ' + iso.slice(0, 4);
 const LINE = { name: 'سارة أحمد', salary: 12000, holdback: 1500, paid: 10500, ot_minutes: 0, ot_pay: 0, rest_days: 0, rest_pay: 0, unpaid_days: 0, unpaid_cut: 0, allowances: 500, deductions: 0, advance: 0, quarter_bonus: 0, net: 11000 };

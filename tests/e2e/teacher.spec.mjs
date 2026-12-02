@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // «المعلم الذكي» (Safwat 28 Nov — docs/superpowers/plans/2026-11-28-teacher.md): «لو سالتو ازاي اضيف منتج بدل ما يطلع بوباب يعمل هايلايت علي
 // السيستم نفسوا و لما ادوس علي الزرار اللي عمل عندوا هيلايت يعملي هيلايت علي الزرار اللي بعدوا» · «المعلم الذكي في الذكاء الصطناعي او
@@ -204,7 +205,7 @@ test('add.money field by field to «خلصنا ✓»: «اختار / اكتب «
     const tag = await el.evaluate((c) => (c.matches('button.select') ? 'select' : c.tagName));
     if (tag === 'select') { await el.click(); await page.waitForTimeout(200); const o = page.locator('[role=listbox] [role="option"]:not([aria-selected="true"]):visible').first(); if (await o.count()) await o.click(); else await page.keyboard.press('Escape'); }
     else if (/المبلغ/.test(s.line)) { await el.fill('250'); await el.press('Tab'); }
-    else if (tag === 'INPUT' || tag === 'TEXTAREA') { const v = await el.inputValue(); if (v) await el.evaluate((c) => c.blur()); else { await el.fill(/dd\/mm|yyyy/.test(await el.getAttribute('placeholder') || '') ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date()) : 'إيجار'); await el.press('Tab'); } }
+    else if (tag === 'INPUT' || tag === 'TEXTAREA') { const v = await el.inputValue(); if (v) await el.evaluate((c) => c.blur()); else { await el.fill(/dd\/mm|yyyy/.test(await el.getAttribute('placeholder') || '') ? cairoDay().split('-').reverse().join('/') : 'إيجار'); await el.press('Tab'); } }
     else await tip(page).locator('[data-tour-next]').click();
     await page.waitForTimeout(250);
   }

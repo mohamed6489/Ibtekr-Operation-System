@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, installLiveConfig, LIVE, LIVE_MISSING, DEV_PW } from './supabase-mock.mjs';
+import { addDays, cairoAt, cairoDayOf, cairoStamp } from './cairo.mjs';
 // The dashboard on the signed-in member (phase 1): role frame, customization saved per user on the server, «آخر نشاط» from
 // the server log, server alerts in the bell («النظام») and in «محتاج منك دلوقتي» with a per-user read state, sign-out wipes
 // the page's memory. Dev users of tools/seed-dev-users.sql; mocked by default,
@@ -36,8 +37,10 @@ async function signIn(page, id, pw, { remember = true } = {}) {
   await page.waitForFunction(() => !window.IBCS || ['ready', 'error'].includes(window.IBCS.state())); // phase 6: the bell's «رسايل» group counts once the CS data is in
 }
 const card = (page, id) => page.locator(`[data-card="${id}"]`);
-// an activity_log row as the server keeps it (seeded into mock.activityRows before sign-in); `daysBack` days ago at hh:mm local time
-const at = (daysBack, hh, mm) => { const d = new Date(); d.setDate(d.getDate() - daysBack); d.setHours(hh, mm, 0, 0); return d; };
+// an activity_log row as the server keeps it (seeded into mock.activityRows before sign-in); `daysBack` days ago at hh:mm on the page's
+// clock — Cairo's (the config's timezoneId)
+const hm = (hh, mm) => String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+const at = (daysBack, hh, mm) => new Date(cairoStamp(-daysBack, hm(hh, mm)));
 const row = (id, when, actor, action, value) => ({ id, at: when.toISOString(), actor, action, new_value: value });
 const customizeButton = (page) => page.getByRole('button', { name: 'تخصيص التقارير', exact: true });
 // the dialog's switch for a card: <button role="switch" aria-label="…"> (K.Switch); the ↑/↓ buttons only contain the label
@@ -198,9 +201,9 @@ test('a server-log update does not redraw the dashboard under an open menu', asy
 test('the activity card lists the newest 5 server rows: today, yesterday, then DD/MM', async ({ page }) => {
   mockOnly();
   const yesterday = at(1, 9, 5);
-  mock.activityRows.push(row(901, new Date(2026, 0, 1, 10, 0), OPS_ID, 'auth.signout', 'يدوي'), row(902, new Date(2026, 0, 2, 10, 0), OPS_ID, 'auth.signout', 'يدوي'),
-    row(903, new Date(2026, 0, 3, 10, 0), OPS_ID, 'auth.signoutAll', 'سارة أحمد'), row(904, new Date(2026, 0, 4, 10, 0), OPS_ID, 'auth.signin', 'سارة أحمد'),
-    row(905, new Date(2026, 0, 5, 8, 7), OPS_ID, 'auth.password.set', 'reset'), row(906, yesterday, ADMIN_ID, 'auth.2fa', null));
+  mock.activityRows.push(row(901, new Date(cairoAt('2026-01-01', '10:00')), OPS_ID, 'auth.signout', 'يدوي'), row(902, new Date(cairoAt('2026-01-02', '10:00')), OPS_ID, 'auth.signout', 'يدوي'),
+    row(903, new Date(cairoAt('2026-01-03', '10:00')), OPS_ID, 'auth.signoutAll', 'سارة أحمد'), row(904, new Date(cairoAt('2026-01-04', '10:00')), OPS_ID, 'auth.signin', 'سارة أحمد'),
+    row(905, new Date(cairoAt('2026-01-05', '08:07')), OPS_ID, 'auth.password.set', 'reset'), row(906, yesterday, ADMIN_ID, 'auth.2fa', null));
   await signIn(page, ADMIN.id, ADMIN.pw);
   const rows = card(page, 'activity').locator('.da-row');
   await expect(rows.first()).toContainText(/^صفوت كمال · اليوم \d\d:\d\d/);
@@ -307,19 +310,17 @@ test('an alert that arrives later redraws «محتاج منك دلوقتي», no
 
 // «النهارده» of the dashboard is the real date the orders' ages count to (IBOrders.today), never the prototype's K.TODAY: the
 // greeting, the default range, the report's order dates (today − ageDays) and the 30-day confirmation window. The browser
-// clock is fixed at the moment the mock dated its orders, in UTC like the mock's 10:00Z placed_at (no midnight in between).
+// clock is fixed at the moment the mock dated its orders; its zone is Cairo's (the config), where the mock counts its days too.
 test.describe('the dashboard on the real clock', () => {
-  test.use({ timezoneId: 'UTC' });
   test('greeting, default range, report dates and the 30-day confirmation window count from today', async ({ page }) => {
     mockOnly();
     const now = Date.now();
     await page.clock.setFixedTime(now);
-    const ago = (d) => { const t = new Date(now - d * 864e5); t.setUTCHours(10, 0, 0, 0); return t.toISOString(); };
+    const today = cairoDayOf(now); const ago = (d) => cairoAt(addDays(today, -d)); // d days back on Cairo's calendar, at its noon
     const order = (id) => mock.orders.find((o) => o.id === id);
     order(180686).placed_at = ago(31); // «مؤكد بدون عربون»: out of the last 30 days
     order(180656).placed_at = ago(29); // «في انتظار الرد»: the window's first day (K.TODAY would put it on 2026-10-20 − 29: out)
     await signIn(page, ADMIN.id, ADMIN.pw);
-    const today = new Date(now).toISOString().slice(0, 10);
     expect(await page.evaluate(() => window.IBOrders.today())).toBe(today);
     const label = await page.evaluate((t) => window.IBKit.dayName(t) + ' ' + window.IBKit.dlabel(t), today);
     await expect(page.locator('.dash-hi')).toContainText(label);
@@ -327,8 +328,8 @@ test.describe('the dashboard on the real clock', () => {
       .toEqual([today, today, { from: today.slice(0, 8) + '01', to: today, preset: 'thisMonth' }]); // the meeting of 23 Nov [#4]: «هذا الشهر» (was «اليوم»)
     // each order lands on its own placed date (today − its real age)
     const on = (id) => page.evaluate((id) => { const d = window.OrdersApp.get(id).date; return [d, window.IBDashData.report({ from: d, to: d }).rows.map((r) => r.id)]; }, id);
-    expect(await on('181668')).toEqual([ago(6).slice(0, 10), ['181668']]);
-    expect(await on('180656')).toEqual([ago(29).slice(0, 10), ['180656']]);
+    expect(await on('181668')).toEqual([addDays(today, -6), ['181668']]);
+    expect(await on('180656')).toEqual([addDays(today, -29), ['180656']]);
     // phase 5.5 decision 6 (owner 31 Oct): the confirmation card follows the dashboard's period — «today» holds none of them; the last 30 days hold
     // 181668 (6 days) and 180656 (29 days), not 180686 (31 days)
     await page.getByRole('button', { name: 'اختيار الفترة' }).click(); await page.getByRole('radio', { name: 'اليوم', exact: true }).click(); await page.getByRole('button', { name: 'تحديث', exact: true }).click();

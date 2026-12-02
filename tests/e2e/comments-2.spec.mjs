@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, SITE } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 // The owner's comments on «نسخة التعليقات» — batch 2 (docs/superpowers/plans/2026-11-15-comments.md): one case a comment (or a small
 // group on the same screen), named by the comment's number there. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
@@ -462,7 +463,6 @@ test('comment 12 — no «افتح في صفحة التقارير» on any page\
 });
 
 // ---- comment 14: «مقارنة بفترة سابقة» works on every period filter ----
-const cairoDay = (n = 0) => { const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); const d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const dmy = (iso) => iso.split('-').reverse().join('/');
 const expense = (id, on, amount, category) => ({ id, on_date: on, direction: 'withdraw', category, beneficiary: 'مستفيد ' + id, beneficiary_other: true, amount, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null,
   created_by: '00000000-0000-4000-8000-000000000001', created_by_name: 'صفوت كمال', created_at: on + 'T10:00:00Z', voided_at: null });

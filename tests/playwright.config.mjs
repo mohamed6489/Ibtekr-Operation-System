@@ -12,6 +12,8 @@ export default defineConfig({
   testDir: 'e2e',
   reporter: 'list',
   webServer: { command: 'npm run serve', url: baseURL, reuseExistingServer: true, env: serverEnv },
-  use: { baseURL, locale: 'ar-EG' },
+  // the page's zone is the team's: IBOrders.today() and every local date of the page go by the browser's clock, and the app counts
+  // its days in Cairo — on a runner in UTC the page was a day behind itself from 22:00Z to midnight (e2e/cairo.mjs)
+  use: { baseURL, locale: 'ar-EG', timezoneId: 'Africa/Cairo' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions } }],
 });

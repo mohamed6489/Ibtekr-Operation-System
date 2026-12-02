@@ -49,7 +49,7 @@
     if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
     // Safwat 2 Dec (his second drawing — 0202 moved the saved rules the same way): a post published is the general manager's «تحديث»
     if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
-    // Safwat 2 Dec («شيل من نوع تنبيه حالة التصنيع "اوردرات مؤكدة جديدة"» — 0203): a newly confirmed order is the sub-orders' «مؤكد جديد»
+    // Safwat 2 Dec («شيل من نوع تنبيه حالة التصنيع "اوردرات مؤكدة جديدة"» — 0204): a newly confirmed order is the sub-orders' «مؤكد جديد»
     if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
     return [e, t, s];
   }

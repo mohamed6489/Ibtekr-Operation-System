@@ -216,6 +216,37 @@ test('T4 — decision 2: the permissions in three levels — a role opens its le
   await expect.poll(() => (mock.st.writes || []).filter((w) => w.op === 'level').map((w) => w.level)).toEqual(['viewer']);
 });
 
+// 2 Dec (Safwat: the ops manager could not change an order's status while the matrix showed ✓): the matrix shows each level's own group
+// (the settings adapter dropped level_perms, so every level showed the employee's and a click wrote it back), and quick clicks are
+// written one after another — the last write carries every click
+test('the matrix reads each level\'s own group, and three quick clicks on the manager level all reach the server', async ({ page }) => {
+  const ops = mock.st.roles.find((r) => r.id === 'ops');
+  ops.level_perms = { manager: { ...ops.permissions, 'orders.view': 'N', 'orders.status': 'N', 'orders.edit': 'N' } };
+  const empBefore = { ...ops.permissions };
+  await page.evaluate(() => window.IBSettings.load());
+  await go(page, 'settings-team');
+  const body = page.locator('#pg-settings');
+  await body.getByRole('tab', { name: 'الأدوار والصلاحيات' }).click();
+  await body.locator('[data-role-chip="عمليات"]').click();
+  await body.locator('[data-role-levels="عمليات"] [data-role-level="manager"]').click();
+  const orders = body.locator('[data-perm-matrix] .mx-group').filter({ hasText: 'الأوردرات' }).first();
+  if (!(await orders.locator('.pm-seg').count())) await orders.locator('.acc-t').click();
+  const cell = (name, o) => orders.locator('button.pm[aria-label^="' + name + ' — عمليات: ' + o + '"]');
+  // the stored manager group, not the employee's: «غير مسموح» is the current choice of the three orders rows
+  for (const name of ['عرض', 'تعديل الحالة والتأكيد', 'تعديل وحذف الأوردر']) await expect(cell(name, 'غير مسموح')).toHaveAttribute('aria-checked', 'true');
+  // three clicks without waiting for the server: the second while the first is out, the third once the first came back (live, 2 Dec:
+  // the first's answer redrew the matrix from the server before the second was written, and the third sent the second back to «غير مسموح»)
+  mock.st.slowLevel = [300, 1500, 300, 300];
+  await cell('عرض', 'مسموح').click(); await page.waitForTimeout(150);
+  await cell('تعديل الحالة والتأكيد', 'مسموح').click(); await page.waitForTimeout(650);
+  await cell('تعديل وحذف الأوردر', 'مسموح').click();
+  await expect.poll(() => ['orders.view', 'orders.status', 'orders.edit'].map((k) => (ops.level_perms.manager || {})[k]), { timeout: 15000 }).toEqual(['F', 'F', 'F']);
+  expect(ops.permissions).toEqual(empBefore); // the employee group untouched
+  for (const name of ['عرض', 'تعديل الحالة والتأكيد', 'تعديل وحذف الأوردر']) await expect(cell(name, 'مسموح')).toHaveAttribute('aria-checked', 'true');
+  await page.waitForTimeout(800);
+  expect(['orders.view', 'orders.status', 'orders.edit'].map((k) => ops.level_perms.manager[k])).toEqual(['F', 'F', 'F']);
+});
+
 // the owner 15 Nov: «قدام كل عضو الدور والمستوى …» — then the same day «شيل قنوات خدمة العملاء و المدير المسؤول و الصلاحيات المخصصة»
 test('the members: the role, the extra roles, then the level in their columns — the admin has no level; no «المدير المسؤول» / «قنوات خدمة العملاء» / «صلاحيات مخصصة» columns (⋮ keeps the channels and the permissions)', async ({ page }) => {
   await go(page, 'settings-team');

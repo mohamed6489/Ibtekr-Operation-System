@@ -1,4 +1,4 @@
--- 0203 — «المبتكرين › الأوردرات الفرعية» (Safwat 2 Dec — his drawing: «ضيف في تنبيهات المبتكرين نوع التنبيه الاوردرات الفرعية و في الوضع
+-- 0204 — «المبتكرين › الأوردرات الفرعية» (Safwat 2 Dec — his drawing: «ضيف في تنبيهات المبتكرين نوع التنبيه الاوردرات الفرعية و في الوضع
 -- كل حالات الاوردرات الفرعية، و المؤكدة» and «شغل تنبيه متابعة المبتكرين للاوردرات المؤكده صح و شيل من نوع تنبيه حالة التصنيع "اوردرات
 -- مؤكدة جديدة"»; docs/superpowers/plans/2026-12-02-maker-subs.md):
 --   * the new type is the catalogue's (مؤكد جديد · قيد التنفيذ · كل حالات الأوردرات الفرعية) and the engine's (notify — order_events);
@@ -6,7 +6,7 @@
 --   * «حالة التصنيع › أوردرات مؤكدة جديدة» (makers.making.confirmed) is gone from the catalogue: a rule saved on it moves to
 --     «الأوردرات الفرعية › مؤكد جديد» (makers.subs.confirmed — the order confirmed, or a maker's product moved into «مؤكد»), its alerts
 --     take the new kind first (0179's notif_rules_move), and a rule still on the old default name takes the new one.
--- Depends on 0202 (notif_rule_moved holds every move before it). Re-runnable.
+-- Depends on 0203 (0202's notif_rule_moved holds every move before it). Re-runnable.
 
 -- the moved id (= IBNotifCatalog.moved): 0202's + the confirmed orders
 create or replace function public.notif_rule_moved(e text, t text, s text) returns text[]

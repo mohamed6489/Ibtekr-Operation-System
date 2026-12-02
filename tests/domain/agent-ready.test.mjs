@@ -236,18 +236,28 @@ test('«العملاء»: every customer with a column per filter — the shared
   globalThis.IbtekrCS = loadUmd(new URL('../../app/js/blocks/19-cs-domain.js', import.meta.url));
   globalThis.IBCustomerFilters = loadUmd(new URL('../../app/js/pages/customer-filters.js', import.meta.url));
   const customers = [
-    { name: 'عميل أ', phone: '01000000001', address: 'شارع', mood: 'سعيد', orders: 12, total: 15400, channels: ['whatsapp'], createdFrom: 'orders', province: 'القاهرة', lastOrderDays: 3, conversations: 2 },
+    { name: 'عميل أ', phone: '01000000001', address: 'شارع', mood: 'سعيد', orders: 12, total: 15400, channels: ['whatsapp'], createdFrom: 'orders', province: 'القاهرة', lastOrderDays: 3, conversations: 2,
+      ratingCount: 2, ratingSat: 5, ratingManners: 4, lastActive: '2026-11-30T09:00:00Z', payments: ['card', 'cod'], confirms: ['deposit'] },
     { name: 'عميل ب', phone: '01000000002', mood: 'متضايق', orders: 2, total: 1800, refused: 1, channels: ['messenger'], createdFrom: 'orders', province: '—', lastOrderDays: 40, conversations: 1 },
     { name: 'عميل ج', phone: '01000000003', orders: 0, total: 0, channels: ['tiktok'], createdFrom: 'manual', conversations: 1 }];
-  const all = R.rowsOfPart(P('customers', 'list', 'all'), { customers });
-  assert.deepEqual(all.headers, ['العميل', 'تقييم العميل', 'التقييم', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'القنوات', 'المحافظة', 'آخر أوردر']);
-  assert.deepEqual(all.rows, [['عميل أ', 'جيد', 5, 'VIP', 12, 15400, 'واتساب، الموقع', 'القاهرة', 'من 3 يوم'], ['عميل ب', 'غير جيد', 4, 'عميل متكرر', 2, 1800, 'ماسنجر، الموقع', '—', 'من 40 يوم'],
-    ['عميل ج', 'متوسط', '—', 'استفسار', 0, 0, 'تيك توك', '—', '—']], 'the biggest buyer first');
+  const all = R.rowsOfPart(P('customers', 'list', 'all'), { customers, today: '2026-12-02' });
+  // Safwat 2 Dec (his drawing): every piece of the drawing a column — the team's rating, the last activity, the payment and the confirmation too
+  assert.deepEqual(all.headers, ['العميل', 'القنوات', 'تقييم العميل', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم', 'تقييم الفريق', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد', 'المحافظة']);
+  assert.deepEqual(all.rows, [['عميل أ', 'واتساب، الموقع', 'جيد', 'VIP', 12, 15400, 'من 3 يوم', 5, 4.5, '2026-11-30', 'فيزا، نقدًا عند الاستلام', 'بعربون', 'القاهرة'],
+    ['عميل ب', 'فيسبوك، الموقع', 'غير جيد', 'عميل متكرر', 2, 1800, 'من 40 يوم', 4, '—', '—', '—', '—', '—'],
+    ['عميل ج', 'تيك توك', 'متوسط', 'استفسار', 0, 0, '—', '—', '—', '—', '—', '—', '—']], 'the biggest buyer first');
   assert.deepEqual([all.sum, all.unit, all.dates], [[5], 'عميل', undefined], 'a list of now: no day per row, so no period');
   assert.equal(JSON.stringify(all).includes('0100000000'), false, 'no phone'); assert.equal(JSON.stringify(all).includes('شارع'), false, 'no address');
-  const vip = R.rowsOfPart(P('customers', 'list', 'all'), { customers, custFilters: { stages: ['VIP'], total: ['5000'] } });
-  assert.deepEqual(ids(vip), ['عميل أ']); assert.equal(vip.title, 'العملاء — الحالة: VIP · إجمالي الشراء: أكتر من 5,000 ج.م');
-  assert.deepEqual(ids(R.rowsOfPart(P('customers', 'list', 'all'), { customers, custFilters: { chans: ['site'], orders: ['', '5'] } })), ['عميل ب']);
+  const vip = R.rowsOfPart(P('customers', 'list', 'all'), { customers, custFilters: { stages: ['VIP'], total: ['gt:5000'] } });
+  assert.deepEqual(ids(vip), ['عميل أ']); assert.equal(vip.title, 'العملاء — الحالة: VIP · إجمالي الشراء: أكبر من 5,000 ج.م');
+  assert.deepEqual(ids(R.rowsOfPart(P('customers', 'list', 'all'), { customers, custFilters: { chans: ['site'], orders: ['lt:6'] } })), ['عميل ب']);
+  assert.deepEqual(ids(R.rowsOfPart(P('customers', 'list', 'all'), { customers, today: '2026-12-02', custFilters: { last_order: ['before:30'] } })), ['عميل ب']);
+  assert.deepEqual(ids(R.rowsOfPart(P('customers', 'list', 'all'), { customers, custFilters: { pay: ['card'], confirm: ['deposit'] } })), ['عميل أ']);
+  // a data type of the drawing read on its own (one state): the same list narrowed by it; every state of the catalogue is a report
+  assert.deepEqual(ids(R.rowsOfPart(P('customers', 'total', 'gt:1000'), { customers })), ['عميل أ', 'عميل ب']); assert.deepEqual(ids(R.rowsOfPart(P('customers', 'chans', 'tiktok'), { customers })), ['عميل ج']);
+  for (const t of globalThis.IBCustomerFilters.TYPES) for (const [st] of t.states) assert.equal(R.reportable('customers', t.id, st), true, t.id + '.' + st);
+  assert.equal(R.reportable('customers', 'total', 'gt:1000'), true); assert.deepEqual(R.needsOf(P('customers', 'pay', 'card')), ['customers']);
+  assert.equal(R.partLabel(P('customers', 'total', 'gt:1000'), {}), 'العملاء › إجمالي الشراء › أكبر من 1,000 ج.م');
   assert.deepEqual(R.needsOf(P('customers', 'list', 'all')), ['customers'], 'read through the member\'s own rights when the page has not loaded them');
 });
 

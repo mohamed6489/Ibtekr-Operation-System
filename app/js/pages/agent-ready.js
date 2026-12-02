@@ -365,15 +365,18 @@
   // Safwat 1 Dec [#2, #3] (docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 4):
   // «العملاء» — the customer-service page's customers (no phone, no address), narrowed by the part's filters (IBCustomerFilters — the
   // same six as the customers' table and a segment's conditions); a list of «now», no period
-  const CUST_HEAD = ['العميل', 'تقييم العميل', 'التقييم', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'القنوات', 'المحافظة', 'آخر أوردر'];
-  const CHAN_NAME = { whatsapp: 'واتساب', messenger: 'ماسنجر', instagram: 'إنستجرام', tiktok: 'تيك توك', facebook: 'فيسبوك', site: 'الموقع' };
+  // Safwat 2 Dec (his drawing — 2026-12-02-customers-element.md): every piece of the drawing is a column — the team's rating, the last
+  // activity, the payment methods and the confirmations of his orders too (the last two read with 0199 — «—» before it)
+  const CUST_HEAD = ['العميل', 'القنوات', 'تقييم العميل', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم', 'تقييم الفريق', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد', 'المحافظة'];
   function customersFull(s) {
-    const F = w.IBCustomerFilters; const f = s.custFilters || null;
-    const L = arr(s.customers).filter((cu) => !F || !f || F.match(cu, f)).sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
+    const F = w.IBCustomerFilters; const f = s.custFilters || null; const t = day(s.today);
+    const L = arr(s.customers).filter((cu) => !F || !f || F.match(cu, f, t)).sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
     const said = F && f ? F.describe(f) : [];
+    const list = (l, name) => arr(l).map(name).join('، ') || '—'; const num = (v) => (v == null ? '—' : Number(v));
     return { title: 'العملاء' + (said.length ? ' — ' + said.join(' · ') : ''), headers: CUST_HEAD, sum: [5], unit: 'عميل',
-      rows: L.map((cu) => [cu.name || '', F ? F.moodLabel(F.moodOf(cu)) : cu.mood || '', F && F.starsOf(cu) ? Number(F.starsOf(cu)) : '—', F ? F.stageOf(cu) : '', n0(cu.orders), n0(cu.total),
-        (F ? F.chansOf(cu) : arr(cu.channels)).map((c) => CHAN_NAME[c] || c).join('، ') || '—', cu.province && cu.province !== '—' ? cu.province : '—', cu.lastOrderDays == null ? '—' : 'من ' + cu.lastOrderDays + ' يوم']) };
+      rows: L.map((cu) => [cu.name || '', F ? list(F.chansOf(cu), F.chanLabel) : list(cu.channels, (c) => c), F ? F.moodLabel(F.moodOf(cu)) : cu.mood || '', F ? F.stageOf(cu) : '', n0(cu.orders), n0(cu.total),
+        cu.lastOrderDays == null ? '—' : 'من ' + cu.lastOrderDays + ' يوم', F ? num(F.rateOf(cu)) : '—', F ? num(F.teamOf(cu)) : '—', cu.lastActive ? fmt(cu.lastActive) : '—',
+        F ? list(F.paysOf(cu), F.payLabel) : '—', F ? list(F.confirmsOf(cu), F.confirmLabel) : '—', cu.province && cu.province !== '—' ? cu.province : '—']) };
   }
   // «الحسابات › مبيعات» — the sales of the period by the order's status, by the accounts page's own function (IbtekrDomain.liveSeed on
   // accounts_sales, 0193 — s.salesSeed is its answer for the report's period): a row per state with the orders, the sales, Ibtekr's
@@ -394,6 +397,9 @@
   function trendRows(s) { const L = sortDay(arr(s.trends), (t) => t.found_at);
     return { title: 'آخر التريندات', headers: ['التريند', 'المصدر', 'اتلقى يوم'], dates: L.map((t) => day(t.found_at)), rows: L.map((t) => [String(t.title || '').slice(0, 120), t.platform || '', fmt(t.found_at)]) }; }
   READERS['customers.list.all'] = customersFull;
+  // a customers' data type read on its own (a report reads the customers' parts together — IBReportAsk.partsOf; this is one state alone)
+  for (const k of ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'])
+    READERS['customers.' + k + '.*'] = (s, st) => customersFull(Object.assign({}, s, { custFilters: { [k]: [st] } }));
   READERS['accounts.sales.*'] = salesRows;
   for (const id of BUILT_AGENTS) for (const st of Object.keys(AGENT_ST)) READERS['ai.' + id + '.' + st] = (s) => noteRows(s, id, AGENT_ST[st], ((s.agentName && s.agentName(id)) || id) + ' — ' + { summary: 'ملخص الفريق اليومي', late: 'الشغل المتأخر عند الفريق', rules: 'قواعد المساعد' }[st]);
   for (const k of Object.keys(NOTE_OF)) READERS[k] = READERS[k] || ((s) => noteRows(s, NOTE_OF[k][0], NOTE_OF[k][1], 'تنبيهات ' + ((s.agentName && s.agentName(NOTE_OF[k][0])) || NOTE_OF[k][0])));
@@ -406,6 +412,7 @@
     'products.update': ['log'], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.buyer.post': ['mkt'], 'ai.info.trends': ['mkt'],
     'ai.info.rival_ads': ['rival'], 'ai.designer.campaign': ['mkt'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
     'accounts.sales': ['sales'], 'customers.list': ['customers'] };
+  ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].forEach((k) => { NEEDS['customers.' + k] = ['customers']; });
   // a part whose rows are read for a period (the sales): the report reads them again when its period changes
   const RANGED = ['accounts.sales'];
   const rangedOf = (p) => !!p && RANGED.includes(p.element + '.' + p.type);
@@ -428,7 +435,9 @@
   function partLabel(p, L) {
     const c = C(); if (!c) return [p.element, p.type, p.state].join(' › ');
     const e = c.el(p.element); const t = c.typeOf(p.element, p.type); const s = c.stateOf(p.element, p.type, p.state, L || lists());
-    return [(e && e.label) || p.element, (t && t.label) || p.type, (s && s.label) || p.state].join(' › ');
+    // a customers' typed state says what was typed with it («أكبر من 1,000 ج.م»)
+    const F = w.IBCustomerFilters; const typed = p.element === 'customers' && F && F.stateLabel ? F.stateLabel(p.type, p.state) : '';
+    return [(e && e.label) || p.element, (t && t.label) || p.type, typed || (s && s.label) || p.state].join(' › ');
   }
   function requestPre(item, L) {
     const parts = arr(item && item.parts);

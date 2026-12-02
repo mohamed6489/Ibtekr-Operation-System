@@ -120,8 +120,22 @@
       { id: 'comments', label: 'السوشيال ميديا', states: [S('new', 'تعليقات جديدة', { kind: 'event' }), S('late', 'تعليقات متأخرة', { kind: 'state' })] }] },
     // Safwat 1 Dec [#2] (4.2): «العملاء» — a report's element only (`report: true`): the customers of the customer-service page, narrowed
     // by its own filters (IBCustomerFilters — the same ones as the customers' table and a segment's conditions)
+    // Safwat 2 Dec (his drawing of the element — docs/superpowers/plans/2026-12-02-customers-element.md): eleven data types, each its own
+    // part of a report (العنصر «العملاء» › نوع البيانات › الوضع); the parts of one report narrow the same customers together. The ids and
+    // the names are IBCustomerFilters.TYPES' own (a test compares them); a typed state carries what was typed («gt:1000», «before:30»)
     { id: 'customers', label: 'العملاء', perm: 'cs.view', report: true, types: [
-      { id: 'list', label: 'قايمة العملاء', kind: 'state', states: [S('all', 'كل العملاء')] }] },
+      { id: 'list', label: 'كل العملاء', kind: 'state', states: [S('all', 'كل العملاء')] },
+      { id: 'chans', label: 'القنوات', kind: 'state', states: [S('x', 'إكس'), S('snapchat', 'سناب شات'), S('facebook', 'فيسبوك'), S('instagram', 'إنستجرام'), S('tiktok', 'تيك توك'), S('google', 'جوجل'), S('organic', 'أورجانيك'), S('whatsapp', 'واتساب'), S('site', 'الموقع')] },
+      { id: 'moods', label: 'تقييم العميل', dyn: 'mood', kind: 'state', states: [S('سعيد', 'جيد'), S('متوسط', 'متوسط'), S('متضايق', 'غير جيد')] },
+      { id: 'stages', label: 'حالة العميل', kind: 'state', states: [S('استفسار', 'استفسار'), S('مهتم', 'مهتم'), S('عميل', 'عميل'), S('عميل متكرر', 'عميل متكرر'), S('VIP', 'VIP')] },
+      { id: 'total', label: 'إجمالي الشراء', kind: 'state', typed: 'num', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
+      { id: 'orders', label: 'عدد الأوردرات', kind: 'state', typed: 'num', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
+      { id: 'stars', label: 'التقييم التلقائي', kind: 'state', states: [S('1-3', 'من 1 إلى 3'), S('3-4', 'من 3 إلى 4'), S('4-5', 'من 4 إلى 5')] },
+      { id: 'team', label: 'تقييم الفريق', kind: 'state', states: [S('1-3', 'من 1 إلى 3'), S('3-4', 'من 3 إلى 4'), S('4-5', 'من 4 إلى 5')] },
+      { id: 'last_order', label: 'آخر أوردر', kind: 'state', typed: 'days', states: [S('before', 'عدد الأيام قبل'), S('within', 'خلال مدة محددة')] },
+      { id: 'last_active', label: 'آخر نشاط', kind: 'state', typed: 'days', states: [S('before', 'عدد الأيام قبل'), S('within', 'خلال مدة محددة')] },
+      { id: 'pay', label: 'طريقة الدفع', kind: 'state', states: [S('cod', 'نقدًا عند الاستلام'), S('card', 'فيزا'), S('souhoola', 'سهولة (تسهيل نقدي)'), S('installments', 'تقسيط بنكي'), S('wallet', 'محفظة إلكترونية')] },
+      { id: 'confirm', label: 'حالة التأكيد', kind: 'state', states: [S('deposit', 'بعربون'), S('nodeposit', 'بدون عربون')] }] },
     // perm null: each assistant's alert names the members who see that assistant (ai_agents.perm) — notify/rules.ts
     { id: 'ai', label: 'الذكاء الاصطناعي', perm: null, types: [
       // his drawing's order. `agent` = the assistant the alert comes from (its mark in the bell, its chat from the alert's popup)

@@ -113,6 +113,13 @@
       manualRating: r.override_stars == null ? null : Number(r.override_stars), ratingReason: r.override_reason || '',
       orderList: (Array.isArray(r.order_list) ? r.order_list : []).map((o) => orderTuple(o, now)), channels: [], notes: [], ratings: [] };
   }
+  // 0199 (Safwat 2 Dec — his drawing of the customers' element): what a customer's orders say of him — how he paid, how they were
+  // confirmed and where they came from — by cs_customers_more() (it needs orders.view). Before the migration (or when the read fails)
+  // the three stay unknown (undefined): the columns show «—» and «الموقع» is «he came from an order», as it was
+  const strs = (v) => (Array.isArray(v) ? v.map(String) : []);
+  const moreOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { if (r && r.id) m.set(r.id, r); }); return m; };
+  const withMore = (cu, m) => { if (!m) return cu; const r = m.get(cu.id) || {}; cu.payments = strs(r.payments); cu.confirms = strs(r.confirms); cu.sources = strs(r.sources); return cu; };
+  const readMore = (cl) => Promise.resolve(cl.rpc('cs_customers_more')).catch(() => null);
   const toNote = (r) => ({ id: r.id, customerId: r.customer_id, author: nameOf(r.author), time: timeLabel(ms(r.at)), at: r.at || '', text: r.text || '' });
   const toRating = (r) => ({ id: r.id, customerId: r.customer_id, chat: r.conversation_id || null, order: '', at: (r.at || '').slice(0, 10), by: nameOf(r.by_user), sat: num(r.sat), manners: num(r.manners), note: r.note || '' });
   function toMessage(r) {
@@ -164,6 +171,22 @@
   // the shared filters as the column keeps them: the filters in force only (an empty one is not written)
   const segFilterCols = (s) => { const f = segFilters(s && s.filters); const out = {}; Object.keys(f).forEach((k) => { if (Array.isArray(f[k]) && f[k].length) out[k] = f[k]; }); return out; };
   const noColumn = (e) => !!e && (e.code === '42703' || e.code === 'PGRST204' || /filters/.test(String(e.message || '')));
+  // before 0199 the column's check knows only the shapes kept before the drawing of 2 Dec. The same conditions are written in those
+  // shapes when they say the same thing — «تقييم العميل», «الحالة», the stars one by one, the channels it knew (ماسنجر for فيسبوك),
+  // «عدد الأوردرات» (more than 1 = from 2, less than 6 = to 5) and «إجمالي الشراء أكبر من» — and read back as the new ones
+  // (IBCustomerFilters.clean); a condition they cannot say (the payment, the confirmation, the days, «أصغر من» on the money …) → null
+  function legacyFilters(fl) {
+    const OLD_CHAN = { facebook: 'messenger', whatsapp: 'whatsapp', instagram: 'instagram', tiktok: 'tiktok', site: 'site' }; const out = {};
+    const op = (l, o) => { const x = l.find((v) => String(v).indexOf(o + ':') === 0); return x == null ? '' : String(x).slice(o.length + 1); };
+    for (const k of Object.keys(fl || {})) { const v = Array.isArray(fl[k]) ? fl[k] : [];
+      if (k === 'moods' || k === 'stages') out[k] = v;
+      else if (k === 'stars') { if (v.some((x) => !/^[1-5]$/.test(String(x)))) return null; out[k] = v; }
+      else if (k === 'chans') { if (v.some((x) => !OLD_CHAN[x])) return null; out[k] = v.map((x) => OLD_CHAN[x]); }
+      else if (k === 'orders') { const gt = op(v, 'gt'); const lt = op(v, 'lt'); if (lt !== '' && Number(lt) < 1) return null; out[k] = [gt === '' ? '' : String(Number(gt) + 1), lt === '' ? '' : String(Number(lt) - 1)]; }
+      else if (k === 'total') { const gt = op(v, 'gt'); if (op(v, 'lt') !== '' || gt === '') return null; out[k] = [gt]; }
+      else return null; }
+    return out;
+  }
   const readSegments = async (cl) => { const r = await cl.from('cs_segments').select(SEG_COLS_F).order('name'); return r.error && noColumn(r.error) ? cl.from('cs_segments').select(SEG_COLS).order('name') : r; };
   function toCampaign(r, segs, chans, now) {
     const stats = r.stats && typeof r.stats === 'object' ? r.stats : {}; const seg = (segs || []).find((s) => s.id === r.segment_id); const ch = chans && chans[r.channel];
@@ -224,7 +247,7 @@
     st = 'loading'; emit();
     try {
       const sinceIso = new Date(Date.now() - DAYS_BACK * 864e5).toISOString();
-      const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow] = await Promise.all([
+      const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows] = await Promise.all([
         cl.rpc('cs_customers_list'),
         pages(() => cl.from('cs_conversations').select(CONV_COLS).or('status.neq.اتحلت,updated_at.gte.' + sinceIso).order('updated_at', { ascending: false }), g),
         readSegments(cl),
@@ -234,6 +257,7 @@
         pages(() => cl.from('cs_team_ratings').select(RATING_COLS).order('at', { ascending: false }), g),
         cl.from('settings').select('data').eq('section', 'cs').maybeSingle(),
         cl.from('cs_templates').select(TPL_COLS).order('name'), cl.from('cs_quick_replies').select(QUICK_COLS).order('key'), cl.from('cs_auto_rules').select(RULE_COLS).order('created_at'), cl.rpc('cs_auto_settings'),
+        readMore(cl),
       ]);
       const bad = [cu, segRows, campRows, chanRows].find((r) => r.error); if (bad) throw bad.error;
       stale(g);
@@ -242,7 +266,8 @@
       await fetchPosts(convRows.map(postIdOf), g); stale(g);
       const now = Date.now(); const byConv = new Map();
       msgRows.forEach((m) => { if (!byConv.has(m.conversation_id)) byConv.set(m.conversation_id, []); byConv.get(m.conversation_id).push(m); });
-      const customers = (cu.data || []).filter((r) => !r.merged_into).map((r) => toCustomer(r, now));
+      const more = moreOf(moreRows);
+      const customers = (cu.data || []).filter((r) => !r.merged_into).map((r) => withMore(toCustomer(r, now), more));
       const convs = convRows.map((r) => toConv(r, byConv.get(r.id) || [], now));
       attach(customers, notes, ratings, convs);
       const segments = (segRows.data || []).map(toSegment);
@@ -372,10 +397,10 @@
 
   // ---------- customers ----------
   async function reloadCustomers() {
-    const cl = c(); const { data: rows, error } = await cl.rpc('cs_customers_list');
+    const cl = c(); const [{ data: rows, error }, moreRows] = await Promise.all([cl.rpc('cs_customers_list'), readMore(cl)]);
     if (error) throw error;
-    const now = Date.now(); const old = new Map(data.customers.map((x) => [x.id, x]));
-    const list = (rows || []).filter((r) => !r.merged_into).map((r) => { const cu = toCustomer(r, now); const o = old.get(cu.id); if (o) { cu.notes = o.notes; cu.ratings = o.ratings; cu.channels = o.channels; } return cu; });
+    const now = Date.now(); const old = new Map(data.customers.map((x) => [x.id, x])); const more = moreOf(moreRows);
+    const list = (rows || []).filter((r) => !r.merged_into).map((r) => { const cu = withMore(toCustomer(r, now), more); const o = old.get(cu.id); if (o) { cu.notes = o.notes; cu.ratings = o.ratings; cu.channels = o.channels; if (!more) { cu.payments = o.payments; cu.confirms = o.confirms; cu.sources = o.sources; } } return cu; });
     data.customers = list;
   }
   // a lead by hand ({ name, phone?, city?, ig?, source?, … }) → the row (created_from manual) then the list again (the phone comes back as the rule shows it)
@@ -487,6 +512,11 @@
       const write = (c2, sel) => (seg.id ? cl.from('cs_segments').update(c2).eq('id', seg.id) : cl.from('cs_segments').insert(c2)).select(sel);
       let res = await write(Object.assign({}, cols, { filters: fl }), SEG_COLS_F);
       // before 0195 the column is not there: a segment with none of the shared filters is saved as before, one with them says so
+      // … and before 0199 the column's check refuses the shapes of the drawing of 2 Dec: the conditions it knew are written as it knew
+      // them (legacyFilters), the new ones (the payment, the confirmation, the days …) say so
+      if (res.error && res.error.code === '23514') { const old = legacyFilters(fl);
+        if (!old) return { ok: false, reason: 'invalid', message: 'شروط العملاء الجديدة (طريقة الدفع، حالة التأكيد، آخر أوردر / نشاط، «أصغر من» …) محتاجة تحديث قاعدة البيانات (0199) — كلّم المبرمج' };
+        res = await write(Object.assign({}, cols, { filters: old }), SEG_COLS_F); }
       if (res.error && noColumn(res.error)) { if (Object.keys(fl).length) return { ok: false, reason: 'invalid', message: 'الفلاتر الجديدة محتاجة تحديث قاعدة البيانات (0195) — كلّم المبرمج' }; res = await write(cols, SEG_COLS); }
       const { data: rows, error } = res;
       if (error) return fail(error);
@@ -1061,5 +1091,5 @@
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,
     channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
-    toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
+    toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, legacyFilters, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
 })();

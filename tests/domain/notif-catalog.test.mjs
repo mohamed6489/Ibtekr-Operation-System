@@ -331,7 +331,9 @@ test('moved (1 Dec): the assistants\' first division, the faults and the storage
 test('a report-only entry («العملاء», «الحسابات › مبيعات») shows in the reports and is out of the alerts\' forms; ruleError refuses it', () => {
   const customers = C.ELEMENTS.find((e) => e.id === 'customers');
   assert.deepEqual([customers.label, customers.perm, customers.report], ['العملاء', 'cs.view', true]);
-  assert.deepEqual(customers.types.map((t) => [t.id, t.label, t.states.map((s) => s.id)]), [['list', 'قايمة العملاء', ['all']]]);
+  // Safwat 2 Dec (his drawing): «كل العملاء» and the eleven data types (tests/domain/customer-filters.test.mjs compares them with the filters')
+  assert.deepEqual(customers.types.map((t) => t.id), ['list', 'chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm']);
+  assert.deepEqual([customers.types[0].label, customers.types[0].states.map((s) => s.id)], ['كل العملاء', ['all']]);
   const sales = C.ELEMENTS.find((e) => e.id === 'accounts').types.find((t) => t.id === 'sales');
   assert.equal(sales.label, 'مبيعات'); assert.equal(sales.report, true);
   assert.deepEqual(sales.states.map((s) => [s.id, s.label]), [['completed', 'مكتمل'], ['refunded', 'مرتجع'], ['cancelled', 'ملغي'], ['failed', 'فشل'], ['on_hold', 'معلق'], ['in_progress', 'تحت التنفيذ'], ['placed', 'أوردرات الفترة']]);

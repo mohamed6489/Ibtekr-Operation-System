@@ -46,9 +46,12 @@ test('HR «نظرة عامة» (the owner 12 Nov — the day\'s cards moved here
   await expect(modal(page)).toHaveCount(0);
   await expect(kpi(P, 'أنهوا الدوام')).toBeHidden();
   await expect(kpi(P, 'حاضرين دلوقتي')).toBeVisible();
-  // «الإجازات الجاية»'s section comes before the number cards (the blocks as the kit reads them)
+  // «الإجازات الجاية»'s section leads the page's sections (the blocks as the kit reads them). 2 Dec («التقارير المختصرة» —
+  // docs/superpowers/plans/2026-12-02-short-reports.md): the number cards stay in their zone, first in the tab whatever the list says —
+  // the section put over them in the list is the first block under the zone
   const firstIsLeaves = () => page.evaluate(() => { const root = document.querySelector('#pg-hr .panel'); const items = window.IBKit.panelItems(root); const kids = [...root.children];
-    const at = (id) => kids.indexOf((items.find((x) => x.id === id) || {}).blk); return at('الإجازات الجاية (#)') >= 0 && at('الإجازات الجاية (#)') < at('حاضرين دلوقتي'); });
+    const at = (id) => kids.indexOf((items.find((x) => x.id === id) || {}).blk); const zone = kids.findIndex((k) => k.matches('[data-sr-zone]')); const leaves = at('الإجازات الجاية (#)');
+    return zone >= 0 && root.querySelector(':scope > [data-sr-zone] .kpi[aria-label="حاضرين دلوقتي"]') !== null && leaves > zone && leaves < at('مين في الدوام دلوقتي (#)') && leaves < at('مستني قرار (#)'); });
   await expect.poll(firstIsLeaves).toBe(true);
   await expect.poll(() => mock.prefs.filter((x) => x.key === 'panel.prefs').map((x) => x.user_id)).toEqual([ADMIN_ID]);
   expect(panelPref()).toEqual({ 'hr:overview': { order: ['الإجازات الجاية (#)'].concat(ITEMS.slice(0, -1)), hidden: ['أنهوا الدوام'] } });
@@ -104,7 +107,8 @@ test('my saved choice from the server applies on sign-in, per page and tab: make
 
 // Safwat 2 Dec — «التقارير المختصرة مش ظاهرة في المبيعات جوه الحسابات» (docs/superpowers/plans/2026-12-02-panel-order.md): a saved order
 // put the listed blocks at the end of the tab, so the unlisted «أوردرات الفترة» table came out above the cards and the status table
-const salesShape = (page) => page.evaluate(() => [...document.querySelectorAll('#panel > *')].filter((el) => !el.hidden).map((el) => (el.classList.contains('cards') ? 'cards'
+// (2 Dec — «التقارير المختصرة»: the cards are the zone of the short reports, first in the tab)
+const salesShape = (page) => page.evaluate(() => [...document.querySelectorAll('#panel > *')].filter((el) => !el.hidden).map((el) => (el.matches('[data-sr-zone]') && el.querySelector('[data-sr-grid] > .cards') ? 'cards'
   : el.hasAttribute('data-sales-status-table') ? 'status' : el.hasAttribute('data-sales-orders') ? 'orders' : el.classList.contains('source') ? 'source' : el.hasAttribute('data-rep') || el.hasAttribute('data-rep-zone') ? 'report' : 'other')));
 const SALES_CARDS = ['مكتملة', 'تحت التنفيذ (دلوقتي)', 'معلق (دلوقتي)', 'مرتجع', 'ملغي', 'فشل', 'إجمالي الفترة'];
 test('«الحسابات › المبيعات»: a saved choice keeps the cards above «أوردرات الفترة» (a choice saved before the table was listed), the table is a block of the popup — moved and hidden like the others', async ({ page }) => {
@@ -122,14 +126,15 @@ test('«الحسابات › المبيعات»: a saved choice keeps the cards 
   await expect(row(page, 'أوردرات الفترة')).toContainText('جدول');
   await expect(modal(page).locator('[data-pn-item]')).toHaveCount(9);
   await expect(modal(page).locator('[data-pn-item]').last()).toHaveAttribute('data-pn-item', 'أوردرات الفترة'); // not in the saved order: after what he ordered
-  // moved to the top by the keyboard and saved: it leads the tab; the cards and the status table follow in their order
+  // moved to the top by the keyboard and saved: it leads the tab's blocks — right under the short reports, which stay first (2 Dec) — and
+  // the status table follows
   for (let i = 0; i < 8; i += 1) {
     await row(page, 'أوردرات الفترة').locator('[data-grip]').focus();
     await page.keyboard.press('ArrowUp');
     await expect(modal(page).locator('[data-pn-item]').nth(7 - i)).toHaveAttribute('data-pn-item', 'أوردرات الفترة');
   }
   await modal(page).getByRole('button', { name: 'حفظ', exact: true }).click();
-  await expect.poll(() => salesShape(page)).toEqual(['orders', 'cards', 'status', 'source']);
+  await expect.poll(() => salesShape(page)).toEqual(['cards', 'orders', 'status', 'source']);
   await expect.poll(() => ((panelPref() || {})['accounts:sales'] || {}).order).toEqual(['أوردرات الفترة', ...SALES_CARDS, 'تفاصيل المبيعات حسب حالة الأوردر']);
   // hidden like any block, and back with «رجوع للافتراضي» (the page's own order, every card)
   await page.locator('[data-pn-custom="accounts:sales"]').click();
@@ -163,7 +168,9 @@ test('a saved order moves the listed blocks among their own places only: what th
         el('div', '', { 'data-z': 'fixed2' }, [txt('p', '', 'بلوك تاني في مكانه')]),
         el('p', 'source', { 'data-z': 'src2' }, [txt('span', '', 'المصدر')]));
       document.body.append(root); return root; };
-    const read = (root) => [...root.children].map((c) => c.getAttribute('data-z') + (c.classList.contains('cards') ? '[' + [...c.children].map((x) => x.getAttribute('data-z')).join(',') + ']' : ''));
+    // (2 Dec: the row of cards is read where it is — in the short reports' zone, «zone[cards[…]]»)
+    const one = (c) => c.getAttribute('data-z') + (c.classList.contains('cards') ? '[' + [...c.children].map((x) => x.getAttribute('data-z')).join(',') + ']' : '');
+    const read = (root) => [...root.children].map((c) => (c.matches('[data-sr-zone]') ? 'zone[' + [...c.querySelectorAll('[data-sr-grid] > :not([data-sr-ui])')].map(one).join(',') + ']' : one(c)));
     const shown = (prefs) => { K.panelWrite('zz:order', prefs); const root = draw(); K.applyPanelPrefs('zz:order', root); const first = read(root); K.applyPanelPrefs('zz:order', root); return { first, again: read(root) }; };
     const out = { ids: K.panelItems(draw()).map((x) => x.id) };
     out.plain = shown(null); // nothing saved: nothing moves
@@ -173,12 +180,14 @@ test('a saved order moves the listed blocks among their own places only: what th
     K.panelWrite('zz:order', null); document.getElementById('zz-root').remove(); return out;
   });
   expect(order.ids).toEqual(['رقم أول', 'رقم تاني', 'جدول أول', 'جدول تاني']);
-  const PAGE = ['bar', 'cards[k1,k2]', 'fixed1', 't1', 'src1', 't2', 'fixed2', 'src2'];
+  // 2 Dec («التقارير المختصرة»): the row of cards goes into the zone under the toolbar — nothing else moves on a page with nothing saved
+  const PAGE = ['bar', 'zone[cards[k1,k2]]', 'fixed1', 't1', 'src1', 't2', 'fixed2', 'src2'];
   expect(order.plain.first).toEqual(PAGE);
-  // the three listed blocks trade their three places (the 2nd, 4th and 6th child); the toolbar and the two fixed blocks keep theirs
-  expect(order.saved.first).toEqual(['bar', 't2', 'fixed1', 'cards[k2,k1]', 't1', 'fixed2', 'src1', 'src2']);
-  expect(order.one.first).toEqual(['bar', 't1', 'fixed1', 'cards[k1,k2]', 't2', 'fixed2', 'src1', 'src2']);
-  expect(order.gone.first).toEqual(['bar', 't2', 'fixed1', 'cards[k1,k2]', 't1', 'fixed2', 'src1', 'src2']);
+  // the three listed blocks trade their three places (the 2nd, 4th and 6th child) and the cards, wherever the order put them, go up into
+  // the zone (in the order saved); the toolbar and the two fixed blocks keep theirs
+  expect(order.saved.first).toEqual(['bar', 'zone[cards[k2,k1]]', 't2', 'fixed1', 't1', 'fixed2', 'src1', 'src2']);
+  expect(order.one.first).toEqual(['bar', 'zone[cards[k1,k2]]', 't1', 'fixed1', 't2', 'fixed2', 'src1', 'src2']);
+  expect(order.gone.first).toEqual(['bar', 'zone[cards[k1,k2]]', 't2', 'fixed1', 't1', 'fixed2', 'src1', 'src2']);
   // applied again on the same page (a page calls it after each render, some twice): nothing moves a second time
   for (const k of ['plain', 'saved', 'one', 'gone']) expect(order[k].again).toEqual(order[k].first);
 });

@@ -104,10 +104,15 @@ export function parseWaWebhook(body) {
   for (const e of body.entry) {
     if (!isObj(e)) continue;
     const id = str(e.id); const events = []; let phoneId = null;
+    // the phone number id of each event's own change (2026-12-02-wa-vendors.md decision 5: two numbers may share a WABA, and one entry
+    // may then carry changes of both)
+    const tags = []; let changePhone = null;
     for (const ch of Array.isArray(e.changes) ? e.changes : []) {
+      while (tags.length < events.length) tags.push(changePhone);
+      changePhone = null;
       if (!isObj(ch) || !isObj(ch.value)) continue;
       const v = ch.value; const field = str(ch.field);
-      if (isObj(v.metadata) && /^\d{5,30}$/.test(str(v.metadata.phone_number_id))) phoneId = str(v.metadata.phone_number_id);
+      if (isObj(v.metadata) && /^\d{5,30}$/.test(str(v.metadata.phone_number_id))) { phoneId = str(v.metadata.phone_number_id); changePhone = phoneId; }
       if (field === 'messages') {
         const names = new Map((Array.isArray(v.contacts) ? v.contacts : []).filter(isObj).map((c) => [digits(c.wa_id), clean(isObj(c.profile) ? c.profile.name : '', 120) || null]));
         for (const m of Array.isArray(v.messages) ? v.messages : []) {
@@ -154,7 +159,12 @@ export function parseWaWebhook(body) {
         }
       } else events.push({ type: 'other', field: field.replace(/[^a-z_]/g, '').slice(0, 30) || 'other' });
     }
-    entries.push({ id, phoneId, events });
+    while (tags.length < events.length) tags.push(changePhone);
+    // one number (the usual case): the entry as it always was; two numbers: an entry each, in the order they came (an event of a change
+    // with no number — an account-level field — goes with the first)
+    const phones = [...new Set(tags.filter(Boolean))];
+    if (phones.length <= 1) { entries.push({ id, phoneId, events }); continue; }
+    for (const p of phones) entries.push({ id, phoneId: p, events: events.filter((_, i) => tags[i] === p || (!tags[i] && p === phones[0])) });
   }
   return { object: 'whatsapp_business_account', entries };
 }

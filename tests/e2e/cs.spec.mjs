@@ -532,9 +532,15 @@ test('2 Dec (#3441128): the System User token alone — several numbers → the 
   await page.goto('/wa-connect.html');
   await page.locator('#wc-manual > summary').click();
   await expect(page.locator('#wc-manual')).toContainText('#3441128');
+  // a short paste: the answer is right under the button (not only at the top of the card)
+  await page.locator('#wc-token').fill('EAAT123');
+  await page.locator('#wc-manual-go').click();
+  await expect(page.locator('#wc-mmsg')).toBeVisible();
+  await expect(page.locator('#wc-mmsg')).toContainText('الزق التوكن كامل');
   await page.locator('#wc-token').fill('EAAT' + 'y'.repeat(60));
   await page.locator('#wc-manual-go').click();
   await expect(page.locator('#wc-pick input[type=radio]')).toHaveCount(2);
+  await expect(page.locator('#wc-mmsg')).toContainText('اختار الرقم');
   await expect(page.locator('#wc-token')).toHaveValue(''); // cleared right after the first call
   expect(mock.waCloud.linked).toBe(false);
   await page.locator('#wc-pick label', { hasText: '+20 10 40353675' }).click();

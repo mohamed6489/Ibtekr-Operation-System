@@ -49,7 +49,7 @@ const dlg = (page, text) => page.locator('.modal[role=dialog]', { hasText: text 
 
 test('[#12] the card counts the sub-orders by maker and the pieces beside them (181668: two makers, 2 + 1 pieces)', async ({ page }) => {
   await openOrders(page);
-  await expect(card(page, '181668').locator('[data-subn]').first()).toHaveText('2 أوردر فرعي · 3 قطع');
+  await expect(card(page, '181668').locator('[data-subn]').first()).toHaveText('2 أوردر فرعي · 3 ق'); // Safwat 2 Dec: «ق» on the card
 });
 
 test('[#15] «تم الشحن للمخزن» by a ride: the app and the amount on the maker as «مواصلات» from the account picked, then the shipment', async ({ page }) => {

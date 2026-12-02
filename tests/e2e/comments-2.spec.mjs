@@ -675,18 +675,24 @@ test('comments 17–19 — «سجل المخزون»: no «الخطوة الجا
   const r1 = table.locator('tbody tr', { hasText: 'Cushion' }); const r2 = table.locator('tbody tr', { hasText: 'قطعة من غير منتج' });
   await expect(r1.locator('.thumb img')).toHaveAttribute('src', photo);
   await expect(r2.locator('.thumb img')).toHaveCount(0);
-  // 19: the product's page on the site — a new tab, never this one
-  const link = r1.locator('a[data-inv-site]');
-  await expect(link).toHaveText('افتح على الموقع');
-  await expect(link).toHaveAttribute('href', SITE + '/product/cushion/');
-  await expect(link).toHaveAttribute('target', '_blank');
-  await expect(link).toHaveAttribute('rel', /noopener/);
-  await expect(r2.locator('a[data-inv-site]')).toHaveCount(0);
+  // 19, then Safwat 2 Dec (2026-12-02-inv-product.md): the product's own page in the system — its «رجوع» back to the inventory log
+  const link = r1.locator('a[data-inv-prod]');
+  await expect(link).toHaveText('افتح صفحة المنتج'); await expect(r1.locator('a[data-inv-site]')).toHaveCount(0);
+  await expect(r2.locator('a[data-inv-prod], a[data-inv-site]')).toHaveCount(0);
+  const pid = mock.products.find((p) => p.sku === 'IBTA4040PAHC000013' && p.lang !== 'ar').id;
   // chat ش11 (16 Nov): the SKU starts on the right, under the name
   const sku = r1.locator('.prod small[dir="ltr"]');
   expect(await sku.evaluate((x) => getComputedStyle(x).textAlign)).toBe('right');
   const [nb, sb] = await Promise.all([r1.locator('.prod b').first().boundingBox(), sku.boundingBox()]);
   expect(Math.abs((nb.x + nb.width) - (sb.x + sb.width))).toBeLessThan(4);
+  await expect(link).toHaveAttribute('href', '#products-edit-' + pid);
+  await link.click();
+  await expect(page).toHaveURL(new RegExp('#products-edit-' + pid + '$'));
+  const back = page.locator('[data-pe-back]'); await expect(back).toHaveText('→ رجوع لسجل المخزن'); await expect(back).toHaveAttribute('data-pe-back', 'inventory-now');
+  await back.click(); await expect(page).toHaveURL(/#inventory-now$/);
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  // the same product opened from the products page: back to the products' log as before
+  await go(page, 'products-edit-' + pid); await expect(page.locator('[data-pe-back]')).toHaveText('→ رجوع للسجل');
 });
 
 test('comment 20 — the campaign\'s file / link chips are green pills with beige content (the icon, the name and the ×)', async ({ page }) => {

@@ -2282,8 +2282,8 @@
     const headers = [LB.head(), 'الاشتراك', 'المستفيد', 'تاريخ التجديد', 'الحالة', 'آخر دفعة (ج.م)', 'تاريخ آخر دفعة', 'التكلفة السنوية (ج.م)', 'دورة التجديد', 'التنبيه قبل الانتهاء', 'ملاحظة', ''];
     const rows = rows0.map((x) => { const lp = lastPay(x.name) || {}; return [LB.box(x.name, x.name), x.name, lp.beneficiaryName || '—', num(D.formatDateNumeric(x.ends)), stateTag(x), num(D.formatMoney(x.amount || 0)), lp.date ? num(D.formatDateNumeric(lp.date)) : '—',
       x.st.kind === 'paused' ? h('span', { class: 't-small help' }, '— متوقف') : num(D.formatMoney(yearly(x))), S ? S.cycleName(subCycle(x)) : '—', x.st.kind === 'active' ? (x.alerts || []).map(AL).join(' · ') || '—' : '—', x.note || '—',
-      // «جدّد» and the ⋮ in one cell (the table is wide already)
-      h('div', { class: 'row-actions', style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end' }, may && x.st.kind !== 'paused' ? Button({ type: x.due ? 'primary' : 'text', size: 'sm', label: 'جدّد', attrs: { 'data-renew': x.name, 'aria-label': 'جدّد اشتراك ' + x.name }, onClick: () => renewSub(x) }) : null, SubActions(x))]; });
+      // Safwat 2 Dec: «جدّد» lives in the ⋮ only (no button beside it)
+      SubActions(x)]; });
     const payH = ['التاريخ', 'الاشتراك', 'المستفيد', 'المبلغ (ج.م)', 'ينتهي في', 'المصدر'];
     const payRows = inPer.map((e) => [num(D.formatDateNumeric(e.date)), e.subName || '—', e.beneficiaryName || '—', num(D.formatMoney(e.amount || 0)), e.subEnds ? num(D.formatDateNumeric(e.subEnds)) : '—', 'تسجيل يدوي']);
     const det = (title, list) => () => ({ title, sub: 'كل الاشتراكات · مش متأثرة بالفترة', headers: ['الاشتراك', 'تاريخ التجديد', 'الحالة', 'آخر دفعة'], rows: list.map((x) => [x.name, D.formatDateNumeric(x.ends), stWord(x), D.formatMoney(x.amount || 0)]), source: 'المصدر: سجل الاشتراكات (المصروفات المتسجلة في السيستم)' });

@@ -808,7 +808,9 @@
       const rl1 = rl0.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds').order('sort', { ascending: true }).limit(1000) : rl0;
       const rl2 = rl1.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, sort').order('sort', { ascending: true }).limit(1000) : rl1;
       if (sc.error || rl2.error) { ntree = null; return null; }
-      const S = sc.data || []; const Rr = (rl2.data || []).map((r) => Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true }));
+      // a rule saved before a drawing reads as its moved ids (the faults and the storage are «الذكاء الاصطناعي › معلومات» — 0197 moves the saved rows)
+      const NC = window.IBNotifCatalog; const mv = (r) => (NC && NC.movedRule ? NC.movedRule(r) : r);
+      const S = sc.data || []; const Rr = (rl2.data || []).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true })));
       ntree = { mains: S.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
         subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })) };
       return ntree;

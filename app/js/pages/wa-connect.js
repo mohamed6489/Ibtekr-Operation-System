@@ -55,7 +55,10 @@
   // open the token is held in this closure only, and dropped after the pick (or a reload).
   const manual = $('wc-manual'), pick = $('wc-pick'), mgo = $('wc-manual-go');
   let held = null; // the token while the admin picks a number — never in the page, never stored
-  const bad = (msg) => { text.textContent = msg; text.classList.add('err'); };
+  // the answer shows right under the button too (the card's top line can be off screen with the section open — 2 Dec: «مبيظهرش حاجة»)
+  const mmsg = $('wc-mmsg');
+  const say = (msg, isBad) => { text.textContent = msg; text.classList.toggle('err', !!isBad); mmsg.textContent = msg; mmsg.hidden = !msg; mmsg.classList.toggle('err', !!isBad); try { mmsg.scrollIntoView({ block: 'nearest' }); } catch (e) { /* */ } };
+  const bad = (msg) => say(msg, true);
   const tokenWhy = (b) => (b && b.error === 'bad_token' ? 'Meta بتقول التوكن ده مش شغّال (انتهى أو اتلغى أو من تطبيق تاني) — اعمل Generate تاني.'
     : b && b.error === 'no_account' ? 'التوكن مش واصل لأي حساب WhatsApp — من System users ← Assign assets ← WhatsApp accounts ادّي الـ System User الحساب بـ Full control، واعمل التوكن تاني بصلاحية whatsapp_business_management.'
     : b && b.error === 'no_number' ? 'مالقيناش الرقم في الحساب ده — راجع الرقمين في «متقدّم» أو سيبهم فاضيين.'
@@ -79,14 +82,14 @@
     $('wc-token').value = '';
     if (token.length < 40) { held = null; bad('الزق التوكن كامل.'); return; }
     if ((waba && !/^\d{5,30}$/.test(waba)) || (phone && !/^\d{5,30}$/.test(phone))) { held = null; bad('الـ Messaging account ID والـ Phone number ID أرقام بس — أو سيبهم فاضيين.'); return; }
-    mgo.disabled = true; text.classList.remove('err'); text.textContent = 'بنربط بالتوكن…';
+    mgo.disabled = true; say('بنربط بالتوكن… ثواني.', false);
     try {
       const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_token', token, waba_id: waba || undefined, phone_id: phone || undefined } });
       mgo.disabled = false;
-      if (!error && out && out.result === 'choose' && Array.isArray(out.numbers) && out.numbers.length && !held) { held = token; drawPick(out.numbers); text.textContent = 'اختار الرقم.'; return; }
+      if (!error && out && out.result === 'choose' && Array.isArray(out.numbers) && out.numbers.length && !held) { held = token; drawPick(out.numbers); say('التوكن واصل لأكتر من رقم — اختار الرقم ودوس «اربط الرقم ده».', false); return; }
       held = null; pick.hidden = true; mgo.textContent = 'اربط بالتوكن';
       if (error || !out || !out.linked) { bad(tokenWhy(await bodyOf(error))); return; }
-      manual.hidden = true;
+      manual.hidden = true; mmsg.hidden = true;
       show('اتربط واتساب ' + (out.number && out.number.display ? out.number.display : '') + ' ✓', 'ابعت رسالة من موبايل تاني للرقم ده، وهتظهر في صندوق الرسايل وترد عليها من السيستم.' + syncText(out.sync), false);
     } catch (e) { held = null; pick.hidden = true; mgo.disabled = false; mgo.textContent = 'اربط بالتوكن'; bad('في مشكلة في الاتصال — جرّب تاني.'); }
   });

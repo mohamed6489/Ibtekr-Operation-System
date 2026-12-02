@@ -85,7 +85,7 @@ test('a phone: the header, the account sheet, the floating action, the period pi
   // set the keyboard and read in one step — the viewport handler can clear m-kb between two calls
   expect(await page.evaluate(() => { document.documentElement.style.setProperty('--m-vv-h', '420px'); document.documentElement.classList.add('m-kb'); return [Math.round(document.querySelector('.ai-panel').getBoundingClientRect().height), getComputedStyle(document.querySelector('.bottom-nav')).display]; })).toEqual([420, 'none']);
   await page.evaluate(() => { document.documentElement.classList.remove('m-kb'); window.dispatchEvent(new Event('resize')); });
-  await page.tap('.ai-panel .ai-head .icon-btn'); await expect(page.locator('.ai-panel')).toBeHidden();
+  await page.tap('.ai-panel .ai-head .icon-btn[aria-label="إغلاق"]'); await expect(page.locator('.ai-panel')).toBeHidden();
   // no page scrolls sideways with all of this on
   for (const pg of ['dashboard', 'orders', 'makers', 'accounts', 'inventory', 'products', 'cs', 'tickets', 'reports', 'hr', 'settings', 'profile']) { await go(page, pg);
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth - innerWidth, document.body.scrollWidth - document.body.clientWidth)), pg).toBeLessThanOrEqual(0); }
@@ -102,7 +102,7 @@ test('a tablet: the same header; the number cards fill their rows; the assistant
     for (const gap of gaps) expect(gap, pg + ': a last line of cards that does not reach the end').toBeLessThanOrEqual(2); }
   await go(page, 'dashboard'); await page.tap('.ai-btn'); await page.waitForTimeout(400);
   const box = await page.locator('.ai-panel').boundingBox(); expect(box.width).toBeLessThanOrEqual(420); expect(box.y + box.height).toBeLessThan(1180); await expect(page.locator('.ai-panel [data-ai-mic]')).toBeVisible();
-  await page.tap('.ai-panel .ai-head .icon-btn'); await expect(page.locator('[data-m-fab]')).toBeHidden();
+  await page.tap('.ai-panel .ai-head .icon-btn[aria-label="إغلاق"]'); await expect(page.locator('[data-m-fab]')).toBeHidden();
   await done(ctx);
 });
 
@@ -120,7 +120,7 @@ test('a desktop with a mouse: the account menu redrawn, the assistant\'s microph
   await page.locator('.ai-btn').click(); const mic = page.locator('.ai-panel [data-ai-mic]'); await expect(mic).toBeVisible(); expect((await page.locator('.ai-panel').boundingBox()).width).toBeLessThanOrEqual(420);
   await page.evaluate(() => { window.SpeechRecognition = class { start() { window.__sr = this; } stop() {} }; }); await mic.click(); await expect(mic).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => { window.__sr.onresult({ results: [Object.assign([{ transcript: 'افتح الأوردرات' }], { isFinal: true })] }); }); await expect(page.locator('.ai-panel .ai-input')).toHaveValue('افتح الأوردرات');
-  await page.locator('.ai-panel .ai-head .icon-btn').click(); await expect(mic).toHaveAttribute('data-ai-mic', 'off'); // closing the panel stops the listening
+  await page.locator('.ai-panel .ai-head .icon-btn[aria-label="إغلاق"]').click(); await expect(mic).toHaveAttribute('data-ai-mic', 'off'); // closing the panel stops the listening
   // «حسابات المبتكرين»: no «ترتيب» list in the bar over the table (the table has its own); the other two controls are there
   await go(page, 'makers'); await page.locator('main:not([hidden]) .tab', { hasText: 'حسابات المبتكرين' }).click(); await page.waitForTimeout(600);
   const bar = await page.evaluate(() => [...document.querySelectorAll('#vpanel > .toolbar .sort-btn, #vpanel > .toolbar .btn')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()));

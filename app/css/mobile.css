@@ -785,3 +785,13 @@
   .sr-zone .sr-grid [data-sr-item]:only-child{flex-basis:100%}
   .scrim.sr-side>.modal,.scrim.sr-side>.modal.wide,.scrim.sr-side>.modal.mid,.scrim.sr-side>.modal.xl{width:100%;border-inline-end:0}
 }
+
+/* ---------- 46. The header assistant's tabs (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-ai-tabs.md) ----------
+   a touch target for every tab on touch and on a phone; the phone's sheet is the whole screen already: no «كبّر بالعرض» there */
+@media (pointer:coarse),(max-width:767px){
+  .ai-panel .ai-tab{min-height:44px;padding-inline:14px}
+}
+@media (max-width:767px){
+  .ai-panel .ai-head .ai-wide{display:none}
+  .ai-panel .ai-tabs{padding-inline:var(--m-s4)}
+}

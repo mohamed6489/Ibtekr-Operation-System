@@ -1,4 +1,4 @@
--- 0208 — Safwat 2 Dec on the subscriptions table («بدل آخر دفعة خليها إجمالي الدفعات و بالدولار … السعر يبقى في عمود لوحده و بالدولار …
+-- 0209 — Safwat 2 Dec on the subscriptions table («بدل آخر دفعة خليها إجمالي الدفعات و بالدولار … السعر يبقى في عمود لوحده و بالدولار …
 -- في حالة تغيير الباقة أو السعر … يتم تطبيق ده على الجديد فقط … نوع الاشتراك في عمود لوحده … و عمود الملاحظة يبقى لملحوظات أنا هكتبها»;
 -- his answers: dollars and pounds both · the total of every payment · from the next renewal · the plan its own column · the kinds a list
 -- in «القوائم والحالات» · the old notes split once · the yearly cost in both):
@@ -68,7 +68,7 @@ begin
   if v_has_cycle and not public.acc_sub_cycle_ok(v_cycle) then raise exception 'invalid: cycle' using errcode = '22023'; end if;
   if p_patch ? 'deleted' and jsonb_typeof(p_patch->'deleted') <> 'boolean' then raise exception 'invalid: deleted' using errcode = '22023'; end if;
   v_del := (p_patch->>'deleted')::boolean;
-  -- 0208: the price in dollars of the next renewal (null clears it), the plan and the kind (null or '' clears them)
+  -- 0209: the price in dollars of the next renewal (null clears it), the plan and the kind (null or '' clears them)
   if p_patch ? 'price_usd' and p_patch->'price_usd' <> 'null'::jsonb then
     if jsonb_typeof(p_patch->'price_usd') <> 'number' then raise exception 'invalid: price_usd' using errcode = '22023'; end if;
     v_usd := round((p_patch->>'price_usd')::numeric, 2);

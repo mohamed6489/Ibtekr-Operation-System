@@ -1169,7 +1169,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (Object.keys(p).some((k) => !['status', 'hold_until', 'cycle', 'deleted', 'price_usd', 'plan', 'kind', 'prior_usd', 'ends', 'note'].includes(k))) return bad('patch');
         if ('ends' in p && p.ends != null && !/^\d{4}-\d{2}-\d{2}$/.test(p.ends)) return bad('ends');
         if ('prior_usd' in p && p.prior_usd != null && !(typeof p.prior_usd === 'number' && p.prior_usd >= 0)) return bad('prior_usd');
-        if ('price_usd' in p && p.price_usd != null && !(typeof p.price_usd === 'number' && p.price_usd >= 0 && p.price_usd <= 1e6)) return bad('price_usd'); // 0208
+        if ('price_usd' in p && p.price_usd != null && !(typeof p.price_usd === 'number' && p.price_usd >= 0 && p.price_usd <= 1e6)) return bad('price_usd'); // 0209
         if (['plan', 'kind'].some((k) => p[k] != null && (typeof p[k] !== 'string' || /[<>]/.test(p[k]) || p[k].trim().length > (k === 'plan' ? 80 : 40)))) return bad('terms');
         if (p.status && !['active', 'paused', 'hold'].includes(p.status)) return bad('status');
         if (p.status === 'hold' && !(typeof p.hold_until === 'string' && p.hold_until > today)) return bad('hold_until');

@@ -975,13 +975,16 @@
                   onClick: () => { ntfState.readF = v; draw(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } }, Icon(ic, 'sm'), h('span', null, t), v === cur[0] ? h('span', { class: 'ck', 'aria-hidden': 'true' }, Icon('check', 'sm')) : null)));
               const shut = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', away, true); };
               const away = (e) => { if (!box.contains(e.target)) shut(); };
-              // «تعليم الكل كمقروء» under the three (Safwat 2 Dec — «ضيفلي تعديل الكل كمقروء»; bell-redesign decision 21): every unread alert
-              // of the member's bell — all his sections, in one write; the section's own «تعليم القسم كمقروء» stays in the foot
-              const unreadN = total(secs); const allIds = secs.reduce((a, s) => a.concat(s.ids || []), []);
-              menu.append(h('div', { class: 'sep', role: 'separator' }), h('button', { type: 'button', class: 'opt act', role: 'menuitem', 'data-read-all': String(unreadN), disabled: unreadN ? null : true,
-                title: unreadN ? 'كل تنبيهات الجرس في كل الأقسام' : 'مفيش تنبيهات غير مقروءة',
+              // «تعليم الكل كمقروء» under the three (Safwat 2 Dec — bell-redesign decisions 21 and 22: «طبقها فقط علي القسم اللي واقف فيه»):
+              // the unread of where the member stands — «الكل» = the whole main section, a sub-section tab = that sub-section only; one write.
+              // The foot's «تعليم القسم كمقروء» is gone (it did the same).
+              const tabNow = sec.tabs.find((t) => t[0] === ntfState.tab) || sec.tabs[0]; const onSub = tabNow[0] !== 'all';
+              const allIds = (sec.unreadBy && sec.unreadBy[tabNow[0]]) || []; const unreadN = allIds.length;
+              const where = onSub ? '«' + sec.label + ' › ' + tabNow[1] + '»' : '«' + sec.label + '»';
+              menu.append(h('div', { class: 'sep', role: 'separator' }), h('button', { type: 'button', class: 'opt act', role: 'menuitem', 'data-read-all': String(unreadN), 'data-read-scope': tabNow[0], disabled: unreadN ? null : true,
+                title: unreadN ? 'كل غير المقروء في ' + where : 'مفيش تنبيهات غير مقروءة في ' + where,
                 onClick: async () => { if (!unreadN) return; shut(); const A = window.IBAlerts; const r = A && A.markMany ? await A.markMany(allIds) : { ok: false };
-                  if (r && r.ok) K.toast('اتعلّم ' + unreadN + ' تنبيه كمقروء', 'success'); else K.toast('معرفناش نعلّم التنبيهات كمقروءة — جرّب تاني', 'error');
+                  if (r && r.ok) K.toast('اتعلّم ' + unreadN + ' تنبيه في ' + where + ' كمقروء', 'success'); else K.toast('معرفناش نعلّم التنبيهات كمقروءة — جرّب تاني', 'error');
                   draw(); refresh(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } },
                 Icon('checkCircle', 'sm'), h('span', null, 'تعليم الكل كمقروء'), unreadN ? h('span', { class: 'n' }, num(String(unreadN))) : null));
               const btn = h('button', { type: 'button', id: 'ntf-read', class: 'icon-btn sm ntf-sortbtn' + (ntfState.readF ? ' on' : ''), 'data-read': ntfState.readF || 'all', title: 'اختار: الكل · غير مقروء · مقروء',
@@ -995,7 +998,7 @@
               box.append(btn, menu); return box; })())
             : h('div', { class: 'ntf-head' }, h('h3', { class: 't-h5' }, sec.label), h('span', { class: 'cnt' }, num(String(sec.received != null ? sec.received : sec.tabs[0][2].length)), ' ' + sec.unit, sec.received != null && sec.tabs[0][2].length > sec.received ? h('span', { class: 'fyi-c' }, ' · ', num(String(sec.tabs[0][2].length - sec.received)), ' للعلم') : null), h('span', { class: 'sp' }), Button({ type: 'text', size: 'sm', label: sec.allLabel, onClick: () => { close(); sec.all(); } })),
           tabs, list,
-          h('div', { class: 'ntf-foot' }, h('span', null, '↑↓ للتنقل · Enter يفتح · Esc يقفل'), Button({ type: 'text', size: 'sm', label: 'تعليم القسم كمقروء', onClick: () => { if (sec.tree) { sec.all(); return; } ntfState.read = (ntfState.read || {}); items.forEach((it) => { ntfState.read[it.key] = true; }); } })));
+          h('div', { class: 'ntf-foot' }, h('span', null, '↑↓ للتنقل · Enter يفتح · Esc يقفل'), sec.tree ? null : Button({ type: 'text', size: 'sm', label: 'تعليم القسم كمقروء', onClick: () => { ntfState.read = (ntfState.read || {}); items.forEach((it) => { ntfState.read[it.key] = true; }); } })));
         // the sub-section chips keep their place when one is pressed (Safwat 24 Nov — «تبطل تتنقل لاول الكاروسيل لوحدها»): the strip's
         // scroll comes back after the redraw (same section), and the picked chip is brought into view without moving the page
         const was = el.querySelector('.ntf-chiptabs'); const keepX = was && el.dataset.sec === sec.id ? was.scrollLeft : null;
@@ -1866,7 +1869,7 @@
   function openForm(kind, direction, existing, readOnly, preset) {
     const f = { amount: existing ? String(existing.amount) : '', date: existing ? existing.date : TODAY, direction, category: existing ? existing.category : '', beneficiary: '', otherName: '', type: existing ? existing.type : '', vendor: existing ? existing.vendor : '', account: existing ? existing.account : '',
       subName: existing && existing.subName ? existing.subName : '', subEnds: existing && existing.subEnds ? existing.subEnds : '', subAlerts: existing && existing.subAlerts ? existing.subAlerts.slice() : ['month', 'week', 'day'], subNote: existing && existing.subNote ? existing.subNote : '',
-      // 0208 (Safwat 2 Dec): the payment's price in dollars and plan, and the subscription's kind (its own row — acc_subscriptions)
+      // 0209 (Safwat 2 Dec): the payment's price in dollars and plan, and the subscription's kind (its own row — acc_subscriptions)
       subUsd: existing && existing.subUsd != null ? String(existing.subUsd) : '', subPlan: existing && existing.subPlan ? existing.subPlan : '', subKind: '', subCycle: '', subUsdOptional: !!existing && existing.subUsd == null,
       platform: existing && existing.platform ? existing.platform : '', details: existing && existing.details ? existing.details : '', note: existing && existing.note ? existing.note : '',
       staffKind: existing && existing.staffKind ? existing.staffKind : 'staff', source: existing && existing.source ? existing.source : '', reason: existing && existing.reason ? existing.reason : '',
@@ -1985,7 +1988,7 @@
       if (after != null && !f.warned) { f.warned = true; errs = { _warn: 'رصيد «' + money + '» هيبقى ' + D.formatMoney(after) + ' ج.م (بالسالب) بعد الحركة دي. لو الرصيد الحقيقي لسه ماتسجّلش، اضغط «احفظ برضه».' }; redraw(); return; }
       if (asVendorMove()) adapter.add('vendorMoves', res.value);
       else if (existing) adapter.update(kind, existing.id, res.value); else adapter.add(kind, res.value);
-      // 0208: a new payment is the subscription's terms now (its price, plan, kind — the next renewal starts from them); an edit of the
+      // 0209: a new payment is the subscription's terms now (its price, plan, kind — the next renewal starts from them); an edit of the
       // latest one too, an edit of an older one never
       if (kind === 'expenses' && direction !== 'deposit' && f.category === SUBS_CAT && res.value.subName) {
         const latest = subsAll().find((e) => e.subName.toLowerCase() === res.value.subName.toLowerCase());
@@ -2073,10 +2076,10 @@
       out.push(h('div', { class: 'form-sec' }, h('h3', { class: 't-label' }, 'بيانات الاشتراك'), h('p', { class: 't-small help' }, 'الاشتراك مش بيتربط بمبتكر — بيتربط بالخدمة نفسها وميعاد انتهائها.')));
       out.push(U.Select({ id: 'f-subname', label: 'اشتراك إيه', required: true, options: withNew(list, '+ إضافة اشتراك جديد'), value: f.subName, error: errs.subName, placeholder: 'اختار الاشتراك',
         onChange: (v) => { if (v === NEW_VAL) { addToList('إضافة اشتراك جديد', 'اسم الاشتراك', list, (x) => list.some((n) => n.toLowerCase() === x.toLowerCase()), (nv) => { f.subName = nv; redraw(); }, 'subs'); return; }
-          // 0208: a subscription picked brings its terms (the price, plan and kind of its next renewal) into the empty boxes
+          // 0209: a subscription picked brings its terms (the price, plan and kind of its next renewal) into the empty boxes
           f.subName = v; const t = subTermsOf(v); if (!f.subKind) f.subKind = t.kind; if (!f.subPlan) f.subPlan = t.plan; if (f.subUsd === '' && t.usd != null) f.subUsd = String(t.usd); redraw(); } }));
       out.push(subKindSelect(f, errs, redraw));
-      // 0208 («ضفلنا في الاشتراكات إني أعمل اشتراك مدى الحياة»): the cycle here too — «مدى الحياة» has no end and no alert
+      // 0209 («ضفلنا في الاشتراكات إني أعمل اشتراك مدى الحياة»): the cycle here too — «مدى الحياة» has no end and no alert
       const SBx = SB(); const cyc = SBx ? SBx.CYCLES.map(([v, l]) => ({ value: v, label: l })).concat([{ value: 'life', label: 'مدى الحياة' }]) : [];
       if (SBx && f.subCycle && !cyc.some((o) => o.value === f.subCycle)) cyc.push({ value: f.subCycle, label: SBx.cycleName(f.subCycle) });
       if (SBx) out.push(U.Select({ id: 'f-subcycle', label: 'دورة التجديد', options: cyc, value: f.subCycle || '1y', search: false, onChange: (v) => { f.subCycle = v; redraw(); } }));
@@ -2138,7 +2141,7 @@
   // phase 4.1: the latest withdraw of each subscription (a renewal is a new expense with a later end) — acc_expenses only
   const subsAll = () => { const last = new Map(); store.expenses.filter((e) => e.category === SUBS_CAT && e.direction !== 'deposit' && e.subEnds && e.subName).forEach((e) => {
     const k = e.subName.toLowerCase(); const o = last.get(k); if (!o || e.subEnds > o.subEnds) last.set(k, e); });
-    // 0208 (Safwat 2 Dec — «حط بقية الاشتراكات اللي مش موجودة حتى اللي مكتوب عليه expire»): a subscription with no payment here — its
+    // 0209 (Safwat 2 Dec — «حط بقية الاشتراكات اللي مش موجودة حتى اللي مكتوب عليه expire»): a subscription with no payment here — its
     // own row (acc_subscriptions) with its shown name, and its renewal day once it is written
     const A = ACC(); (A && A.subs ? A.subs() : []).forEach((r) => { if (!r.name || last.has(r.key)) return;
       last.set(r.key, { id: null, virtual: true, subName: r.name, subEnds: r.ends || '', subAlerts: ['month', 'week', 'day'], subNote: '', amount: 0, subUsd: null, subPlan: '' }); });
@@ -2152,7 +2155,7 @@
   const subState = (name) => (SB() ? SB().stateOf(subRow(name), TODAY) : { kind: 'active', until: '', deleted: false });
   const subCycle = (x) => (SB() ? SB().cycleOf(subRow(x.name), x.note) : 'year');
   const subsLive = () => subsAll().filter((e) => !subState(e.subName).deleted);
-  // ---- 0208 (Safwat 2 Dec — «إجمالي الدفعات و بالدولار … السعر يبقى في عمود لوحده و بالدولار … في حالة تغيير الباقة أو السعر … يتم
+  // ---- 0209 (Safwat 2 Dec — «إجمالي الدفعات و بالدولار … السعر يبقى في عمود لوحده و بالدولار … في حالة تغيير الباقة أو السعر … يتم
   // تطبيق ده على الجديد فقط … نوع الاشتراك في عمود لوحده … و عمود الملاحظة يبقى لملحوظات أنا هكتبها»): the subscription's terms of its
   // next renewal (acc_subscriptions price_usd / plan / kind — else the latest payment's), each payment keeping its own price and plan
   const subTermsOf = (name) => { const r = subRow(name) || {}; const last = subsAll().find((e) => e.subName.toLowerCase() === String(name || '').toLowerCase()) || {};
@@ -2161,7 +2164,7 @@
   // the dollars of every payment (all of them, not the page's period) and how many have none written
   const subUsdTotal = (name) => { const ps = subPays(name); const known = ps.filter((e) => e.subUsd != null); const prior = Number((subRow(name) || {}).prior_usd) || 0;
     return { sum: D.round2(prior + known.reduce((n, e) => n + (Number(e.subUsd) || 0), 0)), prior, count: ps.length, missing: ps.length - known.length }; };
-  // the member's note — the subscription's own (0208), else the one an older payment carried
+  // the member's note — the subscription's own (0209), else the one an older payment carried
   const subNoteOf = (x) => { const r = subRow(x.name); return r && r.note != null ? r.note : x.note || ''; };
   const subKinds = () => { const S0 = window.IBSettings; return S0 && S0.listOf ? S0.listOf('subKinds') : ['Plugin', 'Software', 'Hosting', 'Web Service', 'دومين']; };
   // «النوع» — the kinds' list of «القوائم والحالات» (and the one this subscription has, if it was taken off), «+ نوع جديد» adds one
@@ -2247,8 +2250,8 @@
       subsMay() ? Button({ size: 'sm', type: 'text', label: 'رجّعه', attrs: { 'data-sub-restore': e.subName }, onClick: () => { m.close(); restoreSubs([e.subName]); } }) : '—']) }) : U.EmptyState('مفيش اشتراكات محذوفة', '')] });
   }
   // «تعديل»: the name (its payments renamed and its state moved), the renewal day, the cycle, the alerts (the latest payment), and the
-  // subscription's own terms (0208 — the kind, the price and plan of the next renewal, the dollars paid before the system, the note).
-  // A subscription with no payment here (0208) keeps its renewal day on its own row, and has no alert before one is paid.
+  // subscription's own terms (0209 — the kind, the price and plan of the next renewal, the dollars paid before the system, the note).
+  // A subscription with no payment here (0209) keeps its renewal day on its own row, and has no alert before one is paid.
   function editSub(x) {
     const S = SB(); const e0 = subsAll().find((e) => e.subName === x.name); if (!e0) return;
     const pays = subPays(x.name); const virt = !!e0.virtual;
@@ -2257,7 +2260,7 @@
     window.IBKit.form({ title: 'تعديل اشتراك ' + x.name, values: Object.assign({ name: x.name, ends: e0.subEnds || '', a: (e0.subAlerts || []).slice(), note: note0, subKind: T.kind, plan: T.plan, usd: T.usd != null ? String(T.usd) : '', prior: prior0 != null ? String(prior0) : '' }, S ? cycleInit(subCycle(x)) : { c: '1y', cn: '1', cu: 'y' }), submitLabel: 'احفظ',
       fields: (f, e, set) => [window.IBKit.field.text('name', 'اسم الاشتراك', f, e, set, { required: true, maxlength: 60 }),
         f.c === 'life' ? null : window.IBKit.field.date('ends', 'تاريخ التجديد', f, e, set, { required: !virt }),
-        // 0208: the kind, and the price and plan of the next renewal — the payments made keep theirs
+        // 0209: the kind, and the price and plan of the next renewal — the payments made keep theirs
         subKindSelect(f, e, () => set('subKind', f.subKind, true)),
         h('div', { class: 'row cols2' }, window.IBKit.field.text('usd', 'السعر بالدولار ($)', f, e, set, { inputmode: 'decimal', maxlength: 12 }), window.IBKit.field.text('plan', 'الباقة', f, e, set, { maxlength: 80 })),
         U.InlineNote({ children: 'السعر والباقة الجداد بيتطبّقوا من التجديد الجاي — الدفعات اللي فاتت بتفضل بسعرها وباقتها.' }),
@@ -2303,7 +2306,7 @@
   const plusYear = (iso) => { const [y, m, d] = iso.split('-').map(Number); const t = new Date(Date.UTC(y + 1, m - 1, d)); return t.toISOString().slice(0, 10); };
   function renewSub(x) {
     const base = x.ends >= TODAY ? x.ends : TODAY; const S = SB();
-    // 0208: the renewal at the subscription's price now (a new price = the pounds left empty — they are what the card pays that day)
+    // 0209: the renewal at the subscription's price now (a new price = the pounds left empty — they are what the card pays that day)
     const T = subTermsOf(x.name); const same = T.usd != null && x.usd != null && Number(T.usd) === Number(x.usd);
     openForm('expenses', 'withdraw', null, false, { category: SUBS_CAT, subName: x.name, amount: x.amount && (same || T.usd == null) ? String(x.amount) : '', subEnds: S ? S.nextEnd(base, subCycle(x)) : plusYear(base), subAlerts: (x.alerts || []).slice(), subNote: '',
       subUsd: T.usd != null ? String(T.usd) : '', subPlan: T.plan, subKind: T.kind });
@@ -2313,7 +2316,7 @@
   const subTone = (x) => (x.life ? 'goldlight' : !x.ends ? 'neutral' : x.expired ? 'error' : x.due ? 'orange' : 'success');
   const goSubs = () => { state.tab = 'subscriptions'; try { history.replaceState(null, '', '#subscriptions'); } catch (e) { /* sandboxed */ } render(); window.scrollTo(0, 0); };
   // the rows with their state: a stopped or held one is never «محتاج تجديد»
-  // 0208: a subscription with no renewal day yet comes last («من غير تاريخ تجديد»), and a lifetime one is never due
+  // 0209: a subscription with no renewal day yet comes last («من غير تاريخ تجديد»), and a lifetime one is never due
   const subsRows = () => { const all = subsLive();
     const undated = all.filter((e) => !e.subEnds).map((e) => ({ name: e.subName, ends: '', amount: 0, usd: null, plan: '', note: '', alerts: [], daysLeft: null, expired: false, due: false, alert: null, label: '' }));
     return D.subsDue(all.filter((e) => e.subEnds), TODAY).concat(undated).map((x) => { const s = subState(x.name); const life = SB() ? SB().isLife(subCycle(x)) : false;
@@ -2361,7 +2364,7 @@
     const lastPay = (name) => pays.find((e) => e.subName === name);
     // a year of it (IBSubs.yearly): a payment for several years ahead is its share (Safwat's sheet, 1 Dec), else by the renewal cycle
     const yearly = (x) => (S ? S.yearly(x.amount, subCycle(x), x.note) : Number(x.amount) || 0);
-    // 0208 (Safwat 2 Dec): a year of it in dollars from its price now × the cycle, and in pounds at the rate of its last payment
+    // 0209 (Safwat 2 Dec): a year of it in dollars from its price now × the cycle, and in pounds at the rate of its last payment
     // (its pounds ÷ its dollars); no dollars written = the pounds as before
     const yearUsd = (x) => { const t = subTermsOf(x.name); return t.usd != null && S ? S.yearly(t.usd, subCycle(x), x.note) : null; };
     // a subscription with no payment of its own here takes the rate of all the payments in dollars (their pounds ÷ their dollars)
@@ -2378,7 +2381,7 @@
       { id: 'del', label: 'حذف', icon: 'trash', danger: true, run: (ids, done) => deleteSubs(ids, () => done()) }] : [
       { id: 'xlsx', label: 'تصدير إكسل', icon: 'download', run: (ids, done) => { window.IBKit.xlsxExport('ibtekr-subscriptions-' + TODAY + '.xlsx', 'الاشتراكات', [flatH].concat(rows0.filter((x) => ids.includes(x.name)).map(flat))); done(); } }] });
     const stWord = (x) => (x.st.kind === 'paused' ? 'متوقف' : x.st.kind === 'hold' ? 'معلّق لحد ' + D.formatDateNumeric(x.st.until) : subWord(x));
-    // 0208 (Safwat 2 Dec): النوع · الباقة · السعر $ · الدورة · التجديد · الحالة after the beneficiary, then the dollars of every payment,
+    // 0209 (Safwat 2 Dec): النوع · الباقة · السعر $ · الدورة · التجديد · الحالة after the beneficiary, then the dollars of every payment,
     // the last payment's day, the yearly cost ($ and ج.م), the alerts and the member's own note
     const usdCell = (v) => (v == null ? '—' : num(D.formatMoney(v)));
     const totCell = (x) => { const t = subUsdTotal(x.name); return t.count === t.missing && !t.prior ? '—' : h('span', { title: t.count + ' دفعة هنا' + (t.prior ? ' + ' + D.formatMoney(t.prior) + ' $ اتدفعوا قبل السيستم' : '') + (t.missing ? ' — ' + t.missing + ' منهم من غير سعر بالدولار' : '') }, num(D.formatMoney(t.sum)), t.missing ? h('span', { class: 't-small help' }, ' +' + t.missing) : null); };

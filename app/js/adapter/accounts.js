@@ -104,7 +104,7 @@
       return { on_date: v.date, direction: v.direction || 'withdraw', category: v.category, beneficiary: v.beneficiaryName || null, beneficiary_other: !!v.beneficiaryIsOther, amount: v.amount,
         note: v.note || null, sub_name: sub ? v.subName || null : null, sub_is_other: false, sub_ends: sub ? v.subEnds || null : null,
         sub_alerts: sub ? (v.subAlerts || []).slice() : [], sub_note: sub ? v.subNote || null : null,
-        // 0208: the payment's own price in dollars and plan (what this renewal was — a later change never rewrites it)
+        // 0209: the payment's own price in dollars and plan (what this renewal was — a later change never rewrites it)
         sub_usd: sub && v.subUsd != null && v.subUsd !== '' && Number.isFinite(Number(v.subUsd)) ? Number(v.subUsd) : null, sub_plan: sub ? v.subPlan || null : null,
         details: !dep && v.details ? v.details : null, staff_kind: !dep && v.category === PAY && v.beneficiaryIsOther && v.staffKind ? v.staffKind : null, reason: dep ? v.reason || null : null,
         account: v.account || null };
@@ -321,9 +321,9 @@
 
   // ---------- 0203 (Safwat 2 Dec): a subscription's own state — stop, hold until a day, delete, the renewal cycle ----------
   // the rows: { key (the name lower, trimmed), status: active | paused | hold, hold_until, cycle, deleted_at } — no row = active.
-  // subsSet(names, patch) — patch { status?, hold_until?, cycle?, deleted?, price_usd?, plan?, kind?, prior_usd?, ends?, note? (0208) } on each name (accounts.add F — acc_subs_set); the page sees
+  // subsSet(names, patch) — patch { status?, hold_until?, cycle?, deleted?, price_usd?, plan?, kind?, prior_usd?, ends?, note? (0209) } on each name (accounts.add F — acc_subs_set); the page sees
   // it at once and a refusal puts it back. subsRename(from, to) moves a renamed subscription's row. → { ok, n } | { ok: false, reason }
-  // 0208: and the terms of its next renewal — price_usd (dollars), plan, kind (null = not set: the page falls back on the latest payment)
+  // 0209: and the terms of its next renewal — price_usd (dollars), plan, kind (null = not set: the page falls back on the latest payment)
   const toSub = (r) => ({ key: String(r.name_key || ''), status: r.status || 'active', hold_until: r.hold_until ? day(r.hold_until) : null, cycle: r.cycle || null, deleted_at: r.deleted_at || null,
     price_usd: r.price_usd == null ? null : num(r.price_usd), plan: r.plan || null, kind: r.kind || null,
     // and a subscription with no payment here: its shown name, its renewal day; the dollars paid before the system; the member's note

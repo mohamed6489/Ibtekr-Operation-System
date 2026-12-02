@@ -107,7 +107,7 @@ test('a subscription needs its name, end date and alerts; it is stored with them
   await pick(page, 'f-subname', 'Canva');
   const ends = cairoDay(5); const d = ends.split('-').reverse().join('/');
   await modal(page).locator('#f-subends').fill(d); await modal(page).locator('#f-subends').press('Tab');
-  // 0208 (Safwat 2 Dec): a new payment asks its price in dollars; the plan and the kind are its terms too
+  // 0209 (Safwat 2 Dec): a new payment asks its price in dollars; the plan and the kind are its terms too
   await saveForm(page);
   await expect(modal(page)).toContainText('اكتب السعر بالدولار');
   expect(mock.accWrites).toEqual([]);
@@ -143,7 +143,7 @@ test('a subscription paid several years ahead: its yearly cost is the payment ov
   const row = (name) => main(page).locator('.subs-tbl tbody tr', { hasText: name }).locator('td');
   const cells = async (name) => (await row(name).allTextContents()).map((t) => t.replace(/[٬,]/g, '').trim());
   const club = await cells('ibtekr.club'); const com = await cells('ibtekr.com'); const host = await cells('Hostinger'); const gpt = await cells('chat GPT');
-  // 0208: the selection box first — the cycle the 7th cell, a year's cost the 12th (dollars over pounds; no dollars written = the pounds)
+  // 0209: the selection box first — the cycle the 7th cell, a year's cost the 12th (dollars over pounds; no dollars written = the pounds)
   expect(club[11]).toBe('1078.88 ج.م'); // a year — the payment's tenth
   expect(com[11]).toBe('1834.09 ج.م');
   expect(host[11]).toBe('615.00 $33175.50 ج.م'); expect(host[5]).toBe('615.00'); // the dollars, then the pounds at the last payment's rate
@@ -227,10 +227,10 @@ test('subscriptions (0203): hold two months from ⋮, stop and resume several by
   await expect(rowOf('Notion')).toHaveCount(0);
 });
 
-// 0208 (Safwat 2 Dec — «في حالة تغيير الباقة أو السعر لو غلي في أي اشتراك يتم تطبيق ده على الجديد فقط»): ⋮ «تعديل» changes the price,
+// 0209 (Safwat 2 Dec — «في حالة تغيير الباقة أو السعر لو غلي في أي اشتراك يتم تطبيق ده على الجديد فقط»): ⋮ «تعديل» changes the price,
 // plan and kind of the next renewal (acc_subscriptions) — the payments made keep theirs, the total of every payment in dollars is theirs,
 // «جدّد» starts from the new price (the pounds left empty — what the card pays that day)
-test('subscriptions (0208): a new price or plan from «تعديل» is for the next renewal only; the dollars of every payment add up', async ({ page }) => {
+test('subscriptions (0209): a new price or plan from «تعديل» is for the next renewal only; the dollars of every payment add up', async ({ page }) => {
   const day = (n) => cairoDay(n);
   const pay = (id, amount, usd, on, ends) => ({ id, on_date: on, direction: 'withdraw', category: 'الاشتراكات', beneficiary: 'Fibo Search', beneficiary_other: false, amount, note: null, sub_name: 'Fibo Search', sub_is_other: false,
     sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: null, sub_usd: usd, sub_plan: 'Starter Plan', details: null, staff_kind: null, reason: null, account: null, created_by: null, created_at: on + 'T10:00:00Z', voided_at: null });
@@ -257,10 +257,10 @@ test('subscriptions (0208): a new price or plan from «تعديل» is for the n
   await expect(modal(page).locator('#f-amount')).toHaveValue('');
 });
 
-// 0208 (Safwat 2 Dec — «حط بقية الاشتراكات اللي مش موجودة حتى اللي مكتوب عليه expire» · «ضفلنا إني أعمل اشتراك مدى الحياة»): a subscription
+// 0209 (Safwat 2 Dec — «حط بقية الاشتراكات اللي مش موجودة حتى اللي مكتوب عليه expire» · «ضفلنا إني أعمل اشتراك مدى الحياة»): a subscription
 // with no payment here (its own row — shown name, price, the dollars paid before the system) has no renewal day until one is written
 // from «تعديل»; a lifetime one is never renewed nor due; a new payment can be «مدى الحياة» (no end asked)
-test('subscriptions (0208): one with no payment here, its day written from «تعديل»; a lifetime one; a lifetime payment added', async ({ page }) => {
+test('subscriptions (0209): one with no payment here, its day written from «تعديل»; a lifetime one; a lifetime payment added', async ({ page }) => {
   const row = (name_key, x) => Object.assign({ name_key, status: 'active', hold_until: null, cycle: null, deleted_at: null, price_usd: null, plan: null, kind: null, name: null, ends: null, prior_usd: null, note: null }, x);
   mock.accSubs.push(row('dokan pro (marketplace)', { name: 'Dokan Pro (Marketplace)', kind: 'Plugin', price_usd: 249, prior_usd: 498, note: 'Starter Plan', cycle: '1y' }),
     row('woodmart', { name: 'Woodmart', kind: 'Plugin', price_usd: 29, prior_usd: 29, cycle: 'life', note: 'Theme & updates' }));
@@ -544,7 +544,7 @@ test('subscriptions: «جدّد» opens a new expense a year on; the sales show 
   await main(page).locator('[data-sub-menu="Canva"]').click(); await page.getByRole('menuitem', { name: 'جدّد', exact: true }).click();
   await expect(modal(page)).toBeVisible();
   await expect(modal(page).locator('#f-subends')).toHaveValue([ends.slice(8, 10), ends.slice(5, 7), Number(ends.slice(0, 4)) + 1].join('/'));
-  await expect(modal(page).locator('#f-subusd')).toHaveValue('15'); // 0208: the renewal at its price now
+  await expect(modal(page).locator('#f-subusd')).toHaveValue('15'); // 0209: the renewal at its price now
   await expect(modal(page).locator('#f-amount')).toHaveValue('450');
   await modal(page).getByRole('button', { name: 'إلغاء' }).click();
   await tab(page, 'المبيعات').click();

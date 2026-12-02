@@ -263,7 +263,7 @@ test('settings-lists-2: the departments\' groups, «حالة العميل» rena
   await page.locator('[data-reason-add="csTags"]').click();
   await modal(page).locator('input').first().fill('VIP'); await modal(page).getByRole('button', { name: 'إضافة' }).click();
   await expect.poll(() => lists().csTags || []).toContain('VIP');
-  // 0208 (Safwat 2 Dec): the subscriptions' kinds — a free list under «الحسابات», read by the subscriptions' popups
+  // 0209 (Safwat 2 Dec): the subscriptions' kinds — a free list under «الحسابات», read by the subscriptions' popups
   await expect(nav.locator('[data-list-group="accounts"] [data-list-tab]')).toHaveText([/أنواع المصروفات/, /أنواع الاشتراكات/]);
   await nav.locator('[data-list-tab="subKinds"]').click();
   await expect(page.locator('[data-list-kind]')).toHaveAttribute('data-list-kind', 'free');

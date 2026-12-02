@@ -86,7 +86,7 @@ test('subscriptions: validateSubscription wants the name, the end and an alert; 
   assert.deepEqual(Object.keys(D.validateSubscription({ subName: '', subEnds: '', subAlerts: [] }).errors).sort(), ['subAlerts', 'subEnds', 'subName']);
   const ok = D.validateSubscription({ subName: 'Canva', subEnds: '2026-11-01', subAlerts: ['week', 'bogus'] });
   assert.deepEqual(plain(ok), { errors: {}, value: { subName: 'Canva', subEnds: '2026-11-01', subAlerts: ['week'], subNote: '', subUsd: null, subPlan: '', beneficiaryName: 'Canva', beneficiaryIsOther: false } });
-  // 0208 (Safwat 2 Dec): the payment's own price in dollars and plan — asked on a new one, a number with 2 decimals at most
+  // 0209 (Safwat 2 Dec): the payment's own price in dollars and plan — asked on a new one, a number with 2 decimals at most
   const usd = D.validateSubscription({ subName: 'WP Rocket', subEnds: '2026-11-01', subAlerts: ['week'], subUsd: ' 59.5 ', subPlan: ' Single ', usdRequired: true });
   assert.deepEqual(plain([usd.errors, usd.value.subUsd, usd.value.subPlan]), [{}, 59.5, 'Single']);
   assert.equal(D.validateSubscription({ subName: 'x', subEnds: '2026-11-01', subAlerts: ['week'], subUsd: '', usdRequired: true }).errors.subUsd, 'اكتب السعر بالدولار');

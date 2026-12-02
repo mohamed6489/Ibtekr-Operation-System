@@ -481,7 +481,7 @@
   const EXTRA_DEF = { stop: ['تأخير متكرر', 'جودة', 'عدم رد', 'طلب المبتكر'], shipping: ['بوسطة', 'أرامكس', 'مندوب إبتكر'],
     csTags: ['منتظر الأوردر', 'استبدال', 'استرجاع', 'تعديل', 'مستعجل', 'غير مؤكد', 'متابعة', 'في انتظار عربون'],
     invRemove: ['طلعت أوردر ونسيت أسجلها', 'حصلها تلف من التخزين', 'حصلها تلف من الشحن'],
-    // 0208 (Safwat 2 Dec): the subscriptions' kinds — «النوع» in the subscriptions table and its popups
+    // 0209 (Safwat 2 Dec): the subscriptions' kinds — «النوع» in the subscriptions table and its popups
     subKinds: ['Plugin', 'Software', 'Hosting', 'Web Service', 'دومين'] };
   // the products' materials (English · Arabic) — the studio's dropdowns; nothing saved = the page's own list (IbtekrFlow.MATERIALS)
   const MAT_MAX = 60; const MAT_LEN = 40;

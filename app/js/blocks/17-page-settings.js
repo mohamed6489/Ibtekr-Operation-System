@@ -2944,7 +2944,7 @@
     // settings-lists-2 (Safwat 28 Nov — 2026-11-28-settings-lists-2.md decision 1): the free lists of the customers and the hub
     csTags: { title: 'تاجز العملاء', one: 'تاج', other: false, sub: 'التاجز الجاهزة في ملف العميل («+ تاج») وفي فلتر العملاء — التاج اللي اتشال بيفضل على العملاء اللي عليهم' },
     invRemove: { title: 'أسباب «شيل من المخزن»', one: 'سبب', other: true, sub: 'بتظهر في «شيل من المخزن» في الجرد — «أخرى» بتفتح خانة نص إجبارية' },
-    // 0208 (Safwat 2 Dec): the subscriptions' kinds — the «النوع» column and its popups in «الحسابات › الاشتراكات»
+    // 0209 (Safwat 2 Dec): the subscriptions' kinds — the «النوع» column and its popups in «الحسابات › الاشتراكات»
     subKinds: { title: 'أنواع الاشتراكات', one: 'نوع', other: false, sub: 'بتظهر في «النوع» في جدول الاشتراكات وبوب أب الإضافة والتعديل — النوع اللي اتشال بيفضل على الاشتراكات اللي عليه' } };
   const REASON_LISTS = { cancel: SAVED_LISTS.cancel.title, returns: SAVED_LISTS.returns.title };
   function reasonsSec(k) {

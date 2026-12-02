@@ -3497,9 +3497,10 @@
   // and `detach` gives the place back.
   let hostAsked = false;
   window.IBAgentHost = {
-    /** [{ id, name, icon }] — null while the list loads (asked once; «ib:ai-agents» says when it landed). */
-    list: () => { const L = aiList();
-      if (!L && !hostAsked && MK() && MK().agents) { hostAsked = true; MK().agents(false).then(() => { hostAsked = false; document.dispatchEvent(new CustomEvent('ib:ai-agents')); }, () => { hostAsked = false; }); }
+    /** [{ id, name, icon }] — null while the list loads. `ask` (the popup opened): asks for it once; «ib:ai-agents» says when it landed —
+        drawing the strip never asks (the panel is built before anyone signs in, and stays after a sign-out). */
+    list: (ask) => { const L = aiList();
+      if (ask && !L && !hostAsked && MK() && MK().agents) { hostAsked = true; MK().agents(false).then(() => { hostAsked = false; document.dispatchEvent(new CustomEvent('ib:ai-agents')); }, () => { hostAsked = false; }); }
       return L ? L.map((x) => ({ id: x.id, name: x.name, icon: x.icon || agIcon(x.id) })) : null; },
     chat: (a) => agentChat(a),
     bind: (o) => { POP.show = o && o.show; POP.release = o && o.release; POP.tour = o && o.tour; },

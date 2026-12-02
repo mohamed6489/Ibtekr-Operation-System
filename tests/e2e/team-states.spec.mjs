@@ -41,7 +41,7 @@ test('«إجراءات ذكية» › تقرير: «أعضاء الفريق» ح
   await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']);
   await page.keyboard.press('Escape');
   await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'تحديث' }).click();
-  await pop.locator('#rq-st-0').click(); await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']); // Safwat 2 Dec: the members' own changes
+  await pop.locator('#rq-st-0').click(); await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو', 'تغيير صلاحيات']); // Safwat 2 Dec: the members' own changes
   await page.keyboard.press('Escape');
   await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'طلبات الفريق' }).click();
   await pop.locator('#rq-ty-0').click();

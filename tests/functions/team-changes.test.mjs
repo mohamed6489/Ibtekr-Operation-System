@@ -54,7 +54,7 @@ test('the catalogue\'s «أعضاء الفريق › تحديث» holds the five
   const src = readFileSync(new URL('../../app/js/pages/notif-catalog.js', import.meta.url), 'utf8');
   const w = {}; new Function('window', 'self', 'globalThis', 'module', src)(w, w, w, undefined);
   const C = w.IBNotifCatalog; const st = C.statesOf('team', 'update', {}).map((s) => [s.id, s.label]);
-  assert.deepEqual(st, [['clock_in', 'تسجيل الحضور'], ['clock_out', 'تسجيل الانصراف'], ...KINDS.map((k) => [k, KIND_STATE[k]])]);
+  assert.deepEqual(st, [['clock_in', 'تسجيل الحضور'], ['clock_out', 'تسجيل الانصراف'], ...KINDS.map((k) => [k, KIND_STATE[k]]), ['perms', 'تغيير صلاحيات']]); // the last one the database's own alert (2026-12-02-direct-alerts.md)
   assert.deepEqual(KINDS.map((k) => KIND_STATE[k]), ['إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']);
   for (const k of KINDS) assert.equal(C.kindOf({ element: 'team', type: 'update', state: k }), 'event');
 });

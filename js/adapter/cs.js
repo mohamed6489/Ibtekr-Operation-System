@@ -2,7 +2,7 @@
 // member the phone), the conversations and their messages (cs_conversations / cs_messages, the open ones and the last 90 days),
 // the segments, the campaigns (drafts / schedules in 6.1), the channels (Messenger / Instagram through the Edge Function cs-channel
 // from 6.2 — the link by the admin, the sending of an `out` row, the comment actions; WhatsApp in 6.4) and the settings row «cs». Everything is handed to block 20 in the v2 prototype's shapes, on IBCS.data (one object, same arrays — the page holds it):
-//   customers  { id, name, phone (masked without sensitive.customer_phone), ig, city, province, address, address2, mood, tags,
+//   customers  { id, name, phone (masked without sensitive.customer_phone), ig, city, province, provinceName (its name in woo_states), address, address2, mood, tags,
 //                consent, autoConsent, source, createdFrom, blocked, since (ISO), orders, total, lastOrderAt, lastOrderDays, refused,
 //                returned, openComplaints, lateOpen, conversations, lastActive (ISO), ratingSat, ratingManners, ratingCount,
 //                manualRating, ratingReason, orderList [[id, 'Processing'|'Completed'|'Cancelled', text, 'Late'|'AtRisk'|'OnTime'|null]],
@@ -105,7 +105,7 @@
     return [String(o.id), kind, num(o.total).toLocaleString('en-US') + ' ج.م' + (when ? ' · ' + when.getDate() + ' ' + AR_MON[when.getMonth()] : ''), flag];
   }
   function toCustomer(r, now) {
-    return { id: r.id, name: r.name || '', phone: r.phone || '', ig: r.ig || '', city: r.city || '', province: r.province || '', address: r.address || '', address2: r.address2 || '',
+    return { id: r.id, name: r.name || '', phone: r.phone || '', ig: r.ig || '', city: r.city || '', province: r.province || '', provinceName: provinceName(r.province), address: r.address || '', address2: r.address2 || '',
       mood: r.mood || null, tags: Array.isArray(r.tags) ? r.tags.slice() : [], consent: r.consent !== false, autoConsent: r.auto_consent !== false, source: r.source || '', createdFrom: r.created_from || 'manual',
       blocked: !!r.blocked_at, since: r.created_at || '', orders: num(r.orders), total: num(r.total), lastOrderAt: r.last_order_at || null, lastOrderDays: daysSince(r.last_order_at, now),
       refused: num(r.refused), returned: num(r.returned), openComplaints: num(r.open_complaints), lateOpen: num(r.late_open), conversations: num(r.conversations), lastActive: r.last_active_at || r.created_at || '',
@@ -120,6 +120,13 @@
   const moreOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { if (r && r.id) m.set(r.id, r); }); return m; };
   const withMore = (cu, m) => { if (!m) return cu; const r = m.get(cu.id) || {}; cu.payments = strs(r.payments); cu.confirms = strs(r.confirms); cu.sources = strs(r.sources); return cu; };
   const readMore = (cl) => Promise.resolve(cl.rpc('cs_customers_more')).catch(() => null);
+  // Safwat 2 Dec (the customer's address in the register): cs_customers.province is the governorate as the website kept it — its
+  // code (EG-01) on most rows — so its name is read from woo_states (0010: any signed-in member reads it; the names the orders page
+  // shows). A code the list has no name for, a name typed by hand and an unreadable list all show as they are
+  let states = new Map();
+  const statesOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { const k = String((r && r.code) || '').trim(); const n = String((r && r.name) || '').trim(); if (k && n) m.set(k, n); }); return m; };
+  const readStates = (cl) => Promise.resolve(cl.from('woo_states').select('code, name')).catch(() => null);
+  const provinceName = (p) => { const k = String(p || '').trim(); return states.get(k) || k; };
   const toNote = (r) => ({ id: r.id, customerId: r.customer_id, author: nameOf(r.author), time: timeLabel(ms(r.at)), at: r.at || '', text: r.text || '' });
   const toRating = (r) => ({ id: r.id, customerId: r.customer_id, chat: r.conversation_id || null, order: '', at: (r.at || '').slice(0, 10), by: nameOf(r.by_user), sat: num(r.sat), manners: num(r.manners), note: r.note || '' });
   function toMessage(r) {
@@ -247,7 +254,7 @@
     st = 'loading'; emit();
     try {
       const sinceIso = new Date(Date.now() - DAYS_BACK * 864e5).toISOString();
-      const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows] = await Promise.all([
+      const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows, stateRows] = await Promise.all([
         cl.rpc('cs_customers_list'),
         pages(() => cl.from('cs_conversations').select(CONV_COLS).or('status.neq.اتحلت,updated_at.gte.' + sinceIso).order('updated_at', { ascending: false }), g),
         readSegments(cl),
@@ -257,7 +264,7 @@
         pages(() => cl.from('cs_team_ratings').select(RATING_COLS).order('at', { ascending: false }), g),
         cl.from('settings').select('data').eq('section', 'cs').maybeSingle(),
         cl.from('cs_templates').select(TPL_COLS).order('name'), cl.from('cs_quick_replies').select(QUICK_COLS).order('key'), cl.from('cs_auto_rules').select(RULE_COLS).order('created_at'), cl.rpc('cs_auto_settings'),
-        readMore(cl),
+        readMore(cl), readStates(cl),
       ]);
       const bad = [cu, segRows, campRows, chanRows].find((r) => r.error); if (bad) throw bad.error;
       stale(g);
@@ -266,7 +273,7 @@
       await fetchPosts(convRows.map(postIdOf), g); stale(g);
       const now = Date.now(); const byConv = new Map();
       msgRows.forEach((m) => { if (!byConv.has(m.conversation_id)) byConv.set(m.conversation_id, []); byConv.get(m.conversation_id).push(m); });
-      const more = moreOf(moreRows);
+      const more = moreOf(moreRows); const named = statesOf(stateRows); if (named) states = named; // unreadable: the last list stays
       const customers = (cu.data || []).filter((r) => !r.merged_into).map((r) => withMore(toCustomer(r, now), more));
       const convs = convRows.map((r) => toConv(r, byConv.get(r.id) || [], now));
       attach(customers, notes, ratings, convs);
@@ -285,7 +292,7 @@
     } catch (e) { if (e && e.message === 'stale') return; st = 'error'; }
     emit();
   }
-  function clear() { gen += 1; unsubscribe(); posts.clear(); data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; data.settings = Object.assign({}, DEFAULT_SETTINGS); data.templates = []; data.quick = []; data.rules = []; data.auto = Object.assign({}, DEFAULT_AUTO); rawCs = {}; st = 'idle'; }
+  function clear() { gen += 1; unsubscribe(); posts.clear(); data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; data.settings = Object.assign({}, DEFAULT_SETTINGS); data.templates = []; data.quick = []; data.rules = []; data.auto = Object.assign({}, DEFAULT_AUTO); rawCs = {}; states = new Map(); st = 'idle'; }
 
   // ---------- lookups ----------
   const customer = (id) => data.customers.find((x) => x.id === id) || null;
@@ -1091,5 +1098,5 @@
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,
     channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
-    toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, legacyFilters, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
+    toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, legacyFilters, provinceName, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
 })();

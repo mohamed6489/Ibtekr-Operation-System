@@ -676,7 +676,11 @@
   const link = (label, run) => Button({ type: 'text', size: 'sm', label, onClick: run });
   function OrderRow(o) { return h('div', { class: 'ord' }, h('div', { class: 'r' }, link(o[0], () => openOrder(o[0])), K.Tag(o[1] === 'Completed' ? 'success' : o[1] === 'Cancelled' ? 'neutral' : 'brand', o[1] === 'Completed' ? 'مكتمل' : o[1] === 'Cancelled' ? 'ملغي' : 'قيد التنفيذ')), h('div', { class: 'r t-small' }, h('span', null, o[2]), o[3] ? U.DelayBadge(o[3] === 'AtRisk' ? 'risk' : o[3] === 'Late' ? 'late' : 'ok') : null)); }
   function openOrder(id) { const OA = window.OrdersApp; if (OA && OA.get && OA.get(id)) OA.details(id); else { location.hash = 'orders'; K.toast('الأوردر ' + id + ' بيتفتح من صفحة الأوردرات'); } }
-  const cityOf = (cu) => cu.city || cu.province || '—';
+  // Safwat 2 Dec (the customer's address in the register): the governorate is kept as the website's code (EG-01) on most rows —
+  // its name (IBCS reads woo_states) is what shows; the stored value is what a filter matches and what «تعديل» edits
+  const provName = (v) => { const a = A(); return (a && a.provinceName ? a.provinceName(v) : '') || String(v || ''); };
+  const provOf = (cu) => cu.provinceName || provName(cu.province);
+  const cityOf = (cu) => cu.city || provOf(cu) || '—';
   // phase 8 decision 11 (docs/superpowers/plans/2026-11-05-phase-8-tickets.md): a ticket from the conversation — «مشكلة عميل» with the
   // customer, the conversation and its open order (else the latest), «مشكلة مبتكر» for a maker's chat, «تعليق داخلي» for a comment;
   // the tickets of the customer / the conversation / the maker in the side panel (what IBTickets lets the member see)
@@ -773,7 +777,6 @@
   // ======================= customers (CRM) =======================
   // the meeting of 23 Nov [#1]: the filter of «عملاء إبتكر» = its columns — the five number choices on «الأوردرات» / «إجمالي الشراء» /
   // «تقييم الفريق», a period on «آخر أوردر» / «آخر نشاط», the stars on «التقييم» (choices); the name and the phone = the search
-  const RLc = () => window.IBTableRules;
   // Safwat 1 Dec [#5, #6, #7] (dec1-requests 4.2): the customers' shared filters are IBCustomerFilters', the same ones under the same
   // names as a report's customers and a segment's conditions. Safwat 2 Dec (his drawing of the customers — 2026-12-02-customers-element.md):
   // eleven of them, every column of the table its own — القنوات (with where his orders came from) · تقييم العميل · الحالة · عدد الأوردرات
@@ -809,7 +812,7 @@
     const ch = (key, label, patch, reset) => chips.push({ key, label, count: n(patch), remove: () => { reset(); f.page = 1; R(); } });
     if (f.q) ch('q', 'بحث: ' + f.q, { q: f.q }, () => { f.q = ''; });
     if (f.rating) ch('rating', 'التقييم: ' + f.rating + ' نجوم وأكتر', { rating: f.rating }, () => { f.rating = ''; });
-    (f.provs || []).forEach((v) => ch('prov:' + v, 'المحافظة: ' + v, { provs: [v] }, () => { f.provs = f.provs.filter((x) => x !== v); }));
+    (f.provs || []).forEach((v) => ch('prov:' + v, 'المحافظة: ' + provName(v), { provs: [v] }, () => { f.provs = f.provs.filter((x) => x !== v); }));
     // the shared ones in the table's order: a chip per choice picked, one chip for a typed filter («إجمالي الشراء: أكبر من 5,000 ج.م»)
     const F0 = CFx(); const ORDER = F0 ? F0.groups().map((g) => g.key) : [];
     ORDER.forEach((k) => { const l = f[k] || []; if (!l.length) return;
@@ -826,7 +829,7 @@
     const provs = [...new Set(S.customers.map((x) => x.province).filter((x) => x && x !== '—'))];
     // the shared ones in the table's order (القنوات · تقييم العميل · الحالة · عدد الأوردرات · إجمالي الشراء · آخر أوردر · التقييم · تقييم الفريق ·
     // آخر نشاط · طريقة الدفع · حالة التأكيد); a segment's picker adds its audience criteria (المحافظة, «عندهم مشكلة»)
-    const groups = SH.concat(seg ? (provs.length ? [{ key: 'provs', label: 'المحافظة', options: provs.map((p) => [p, p]) }] : []).concat([{ key: 'problems', label: 'أخرى', options: [['1', 'عندهم مشكلة بس']] }]) : []);
+    const groups = SH.concat(seg ? (provs.length ? [{ key: 'provs', label: 'المحافظة', options: provs.map((p) => [p, provName(p)]) }] : []).concat([{ key: 'problems', label: 'أخرى', options: [['1', 'عندهم مشكلة بس']] }]) : []);
     const raw = (d) => (F0 ? F0.fromMenu(d) : {});
     const toF = (d) => { const o = F0 ? F0.clean(raw(d)) : {}; if (seg) { o.provs = (d.provs || []).slice(); o.problems = (d.problems || []).length > 0; o.rating = ''; } return o; };
     const value = F0 ? F0.toMenu(sharedOf(f)) : {}; if (seg) { value.provs = f.provs || []; value.problems = f.problems ? ['1'] : []; }
@@ -961,7 +964,7 @@
         st.cust.picked.clear(); K.toast(made ? 'اتعملت شريحة «' + g.name + '» فيها ' + n + ' عميل' : n ? 'اتضاف ' + n + ' عميل لـ «' + g.name + '»' : 'كلهم في الشريحة أصلاً', 'success'); R(); } });
   }
   function saveAsSegment(ids) {
-    const L = segs(); const desc = [filterDesc(st.cust), (st.cust.moods || []).length ? 'الحالة: ' + st.cust.moods.join(' أو ') : '', (st.cust.provs || []).length ? 'المحافظة: ' + st.cust.provs.join('، ') : ''].filter(Boolean).join(' · ');
+    const L = segs(); const desc = [filterDesc(st.cust), (st.cust.moods || []).length ? 'الحالة: ' + st.cust.moods.join(' أو ') : '', (st.cust.provs || []).length ? 'المحافظة: ' + st.cust.provs.map(provName).join('، ') : ''].filter(Boolean).join(' · ');
     K.form({ title: 'حفظ ' + ids.length + ' عميل كشريحة جديدة', values: { name: '' },
       note: U.InlineNote({ children: 'شريحة يدوية: فيها العملاء دول بس' + (desc ? ' (اخترتهم بـ ' + desc + ')' : '') + ' — من غير قواعد، فمش هتتغير لوحدها. تقدر تضيف أو تشيل عملاء أو تحط قواعد بعدين من «شرايح العملاء».' }),
       fields: (ff, e, set) => [K.field.text('name', 'اسم الشريحة', ff, e, set, { required: true, placeholder: 'مثلاً: عملاء معرض ديسمبر' })],
@@ -1050,7 +1053,7 @@
     return h('span', { class: 'plats' }, cu.channels.map((p) => chanBtn(cu, p)), more.map((k) => h('span', { class: 'chan-site', 'data-chan': k, title: k === 'site' ? 'جه من أوردر على الموقع' : 'ليه أوردر جاي من ' + F0.chanLabel(k) }, F0 ? F0.chanLabel(k) : 'الموقع'))); };
   const factsOf = (cu, k) => { const F0 = CFx(); return !F0 ? [] : k === 'pay' ? F0.paysOf(cu).map(F0.payLabel) : F0.confirmsOf(cu).map(F0.confirmLabel); };
   const factsCell = (cu, k) => { const l = factsOf(cu, k); return l.length ? h('span', { class: 'cust-facts', ['data-cust-' + k]: (k === 'pay' ? CFx().paysOf(cu) : CFx().confirmsOf(cu)).join(' ') }, l.join('، ')) : h('span', { class: 't-small help', ['data-cust-' + k]: '' }, '—'); };
-  const addrOf = (cu) => [cu.address, cu.city, cu.province].map((x) => String(x || '').trim()).filter((x, i, a) => x && x !== '—' && a.indexOf(x) === i && !(i > 0 && String(a[0]).includes(x))).join('، ');
+  const addrOf = (cu) => [cu.address, cu.city, provOf(cu)].map((x) => String(x || '').trim()).filter((x, i, a) => x && x !== '—' && a.indexOf(x) === i && !(i > 0 && String(a[0]).includes(x))).join('، ');
   const addrCell = (cu) => { const a = addrOf(cu); return a ? h('span', { class: 'cust-addr', 'data-cust-addr': '', title: a, dir: 'auto' }, a) : h('span', { class: 't-small help', 'data-cust-addr': '' }, '—'); };
   const CUST_SHEET_HEAD = ['العميل', 'الموبايل', 'القنوات', 'تقييم العميل', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'طريقة الدفع', 'حالة التأكيد', 'المدينة', 'العنوان'];
   const custSheetRow = (cu) => { const F0 = CFx(); return [cu.name, cu.phone || '', F0 ? F0.chansOf(cu).map(F0.chanLabel).join('، ') : '', moodL(cu), stageOf(cu), cu.orders, cu.total || 0, factsOf(cu, 'pay').join('، '), factsOf(cu, 'confirm').join('، '), cityOf(cu), addrOf(cu)]; };
@@ -1097,7 +1100,7 @@
         sec('التقييم', reply ? link('تعديل التقييم', () => { d.close(); editRating(cu); }) : null, h('div', { class: 'row cols2' }, h('div', { 'data-profile-stars': '' }, h('span', { class: 't-label' }, 'التقييم (النجوم — بيتحسب لوحده)'), h('div', { class: 'row-f' }, r ? Stars(r.stars) : '—', h('b', null, r ? r.value + ' من 5 · ' + (r.manual ? 'معدّل يدوي (' + cu.ratingReason + ')' : 'محسوب تلقائي') : 'مفيش أوردرات')), auto ? K.Kv(auto.parts.map((p) => [p.label, p.count + (p.delta ? ' (' + p.delta + ')' : '')])) : null),
           h('div', { 'data-profile-mood': '' }, h('span', { class: 't-label' }, 'تقييم العميل'), h('div', { class: 'row-f' }, moodPick(cu)), h('p', { class: 't-small' }, 'الموظف بيحددها من تعامله مع العميل: ' + MOODS.map(([m_]) => LBC('mood', m_)).join(' / ') + '.')))),
         teamSec(cu),
-        sec('بيانات التواصل والعناوين', manage ? link('تعديل', () => { d.close(); editContact(cu); }) : null, [U.InfoRow({ label: 'الموبايل / واتساب', value: cu.phone || '—', copy: can().phone && !!cu.phone, onCopy: (v) => copy(v, 'الرقم') }), cu.ig ? U.InfoRow({ label: 'إنستجرام', value: cu.ig, copy: true, onCopy: (v) => copy(v, 'الحساب') }) : null, U.InfoRow({ label: 'المحافظة / المدينة', value: [cu.province, cu.city].filter(Boolean).join(' · ') || '—' }), U.InfoRow({ label: 'العنوان الأساسي', value: cu.address || '—' }), cu.address2 ? U.InfoRow({ label: 'عنوان تاني', value: cu.address2 }) : null]),
+        sec('بيانات التواصل والعناوين', manage ? link('تعديل', () => { d.close(); editContact(cu); }) : null, [U.InfoRow({ label: 'الموبايل / واتساب', value: cu.phone || '—', copy: can().phone && !!cu.phone, onCopy: (v) => copy(v, 'الرقم') }), cu.ig ? U.InfoRow({ label: 'إنستجرام', value: cu.ig, copy: true, onCopy: (v) => copy(v, 'الحساب') }) : null, U.InfoRow({ label: 'المحافظة / المدينة', value: [provOf(cu), cu.city].filter(Boolean).join(' · ') || '—' }), U.InfoRow({ label: 'العنوان الأساسي', value: cu.address || '—' }), cu.address2 ? U.InfoRow({ label: 'عنوان تاني', value: cu.address2 }) : null]),
         sec('الموافقات', null, K.Switch({ id: 'pf-mk', label: 'رسايل التسويق والعروض', help: 'بيتشال تلقائي لو كتب «إيقاف»', checked: cu.consent, disabled: !manage, onChange: (v) => A().updateCustomer(cu.id, { consent: v }).then((rr) => { if (done(rr)) draw(); }) }), K.Switch({ id: 'pf-auto', label: 'الرد الآلي', help: 'تأكيد وشحن وتأخير الأوردرات (لما يتفعّل)', checked: cu.autoConsent, disabled: !manage, onChange: (v) => A().updateCustomer(cu.id, { autoConsent: v }).then((rr) => { if (done(rr)) draw(); }) })),
         sec('ملاحظات الفريق', reply ? link('+ ملاحظة', () => K.form({ title: 'ملاحظة على ' + cu.name, values: { t: '' }, fields: (f, e, set) => [K.field.area('t', 'الملاحظة', f, e, set, { required: true })], validate: (f) => K.req(f, ['t']), submit: async (f) => { const rr = await A().addNote(cu.id, f.t); if (done(rr)) draw(); } })) : null, cu.notes.length ? cu.notes.map((n) => U.TimelineMessage({ author: n.author, time: n.time, text: n.text })) : h('div', { class: 't-small' }, 'مفيش ملاحظات')),
         cu.source ? sec('جه منين', null, h('div', { class: 'r t-small' }, Icon('megaphone', 'sm'), cu.source)) : null]

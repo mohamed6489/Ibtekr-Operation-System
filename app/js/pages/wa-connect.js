@@ -49,25 +49,56 @@
       text.classList.add('err');
     }, { config_id: start.sdk.config_id, response_type: 'code', override_default_response_type: true, extras: start.sdk.extras });
   });
-  // the manual link (the App Review test number): the three values from Meta's API Setup → cs-whatsapp connect_token; the token
-  // field is cleared right after the call, whatever its answer
-  const manual = $('wc-manual');
-  $('wc-manual-go').addEventListener('click', async () => {
-    const waba = $('wc-waba').value.trim(), phone = $('wc-phone').value.trim(), token = $('wc-token').value.trim();
-    if (!/^\d{5,30}$/.test(waba) || !/^\d{5,30}$/.test(phone) || token.length < 40) { text.textContent = 'اكتب الـ Messaging account ID والـ Phone number ID (أرقام) والتوكن كامل.'; text.classList.add('err'); return; }
-    $('wc-manual-go').disabled = true;
+  // the token link (2 Dec — a number in the app's own business portfolio, which Embedded Signup refuses: #3441128): a System User
+  // token alone → cs-whatsapp connect_token finds the WABA and the number; several numbers → the admin picks one here and the same
+  // token goes once more with that number. The field is cleared right after the first call, whatever its answer; while a choice is
+  // open the token is held in this closure only, and dropped after the pick (or a reload).
+  const manual = $('wc-manual'), pick = $('wc-pick'), mgo = $('wc-manual-go');
+  let held = null; // the token while the admin picks a number — never in the page, never stored
+  const bad = (msg) => { text.textContent = msg; text.classList.add('err'); };
+  const tokenWhy = (b) => (b && b.error === 'bad_token' ? 'Meta بتقول التوكن ده مش شغّال (انتهى أو اتلغى أو من تطبيق تاني) — اعمل Generate تاني.'
+    : b && b.error === 'no_account' ? 'التوكن مش واصل لأي حساب WhatsApp — من System users ← Assign assets ← WhatsApp accounts ادّي الـ System User الحساب بـ Full control، واعمل التوكن تاني بصلاحية whatsapp_business_management.'
+    : b && b.error === 'no_number' ? 'مالقيناش الرقم في الحساب ده — راجع الرقمين في «متقدّم» أو سيبهم فاضيين.'
+    : b && b.field === 'token' ? 'التوكن مش كامل — انسخه تاني كله.' : b && b.field ? 'الخانة «' + b.field + '» مش مظبوطة (أرقام بس، أو سيبها فاضية).' : why(b));
+  const syncText = (s) => (!s ? '' : s.history === 'requested' ? ' المحادثات القديمة (آخر 6 شهور) وجهات الاتصال اتطلبوا من Meta، وممكن ياخدوا شوية وقت.'
+    : ' Meta رفضت طلب المحادثات القديمة (' + s.history + ') — غالبًا عدّت الـ 24 ساعة من ربط الرقم بالتطبيق؛ الرسايل الجديدة شغّالة عادي، وتقدر تطلبه تاني من «خدمة العملاء › القنوات».');
+  const drawPick = (numbers) => {
+    pick.replaceChildren();
+    const head = document.createElement('p'); head.className = 'hint'; head.textContent = 'التوكن واصل لأكتر من رقم — اختار رقم خدمة العملاء:'; pick.appendChild(head);
+    numbers.forEach((n, i) => {
+      const lab = document.createElement('label'); const r = document.createElement('input'); r.type = 'radio'; r.name = 'wc-num'; r.value = String(n.id); r.dataset.waba = String(n.waba_id || ''); r.checked = i === 0;
+      const t = document.createElement('span'); t.dir = 'ltr'; t.textContent = (n.display || n.id) + (n.name ? ' · ' + n.name : '') + (n.biz_app ? ' · WhatsApp Business app' : '');
+      lab.append(r, t); pick.appendChild(lab);
+    });
+    pick.hidden = false; mgo.textContent = 'اربط الرقم ده';
+  };
+  mgo.addEventListener('click', async () => {
+    const chosen = held ? pick.querySelector('input[name="wc-num"]:checked') : null;
+    const token = held || $('wc-token').value.trim();
+    const waba = chosen ? chosen.dataset.waba : $('wc-waba').value.trim(), phone = chosen ? chosen.value : $('wc-phone').value.trim();
+    $('wc-token').value = '';
+    if (token.length < 40) { held = null; bad('الزق التوكن كامل.'); return; }
+    if ((waba && !/^\d{5,30}$/.test(waba)) || (phone && !/^\d{5,30}$/.test(phone))) { held = null; bad('الـ Messaging account ID والـ Phone number ID أرقام بس — أو سيبهم فاضيين.'); return; }
+    mgo.disabled = true; text.classList.remove('err'); text.textContent = 'بنربط بالتوكن…';
     try {
-      const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_token', waba_id: waba, phone_id: phone, token } });
-      $('wc-token').value = '';
-      if (error || !out || !out.linked) { $('wc-manual-go').disabled = false; const b = await bodyOf(error); text.textContent = b && b.error === 'no_number' ? 'الـ Phone number ID ده مش تبع الحساب ده — راجع الرقمين.' : b && b.field ? 'الخانة «' + b.field + '» مش مظبوطة.' : why(b); text.classList.add('err'); return; }
+      const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_token', token, waba_id: waba || undefined, phone_id: phone || undefined } });
+      mgo.disabled = false;
+      if (!error && out && out.result === 'choose' && Array.isArray(out.numbers) && out.numbers.length && !held) { held = token; drawPick(out.numbers); text.textContent = 'اختار الرقم.'; return; }
+      held = null; pick.hidden = true; mgo.textContent = 'اربط بالتوكن';
+      if (error || !out || !out.linked) { bad(tokenWhy(await bodyOf(error))); return; }
       manual.hidden = true;
-      show('اتربط الرقم ' + (out.number && out.number.display ? out.number.display : '') + ' ✓', 'ابعت رسالة من موبايلك للرقم ده، وهتظهر في صندوق الرسايل وترد عليها من السيستم.', false);
-    } catch (e) { $('wc-token').value = ''; $('wc-manual-go').disabled = false; text.textContent = 'في مشكلة في الاتصال — جرّب تاني.'; text.classList.add('err'); }
+      show('اتربط واتساب ' + (out.number && out.number.display ? out.number.display : '') + ' ✓', 'ابعت رسالة من موبايل تاني للرقم ده، وهتظهر في صندوق الرسايل وترد عليها من السيستم.' + syncText(out.sync), false);
+    } catch (e) { held = null; pick.hidden = true; mgo.disabled = false; mgo.textContent = 'اربط بالتوكن'; bad('في مشكلة في الاتصال — جرّب تاني.'); }
   });
   cl.auth.getSession().then(async ({ data }) => {
     if (!data || !data.session) { show('سجّل دخولك الأول', 'افتح السيستم وسجّل دخولك كأدمن، وبعدها افتح الربط من «القنوات».', true); return; }
     const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_start' } });
-    if (error || !out || !out.sdk || !out.state) { show('مش جاهز للربط', why(await bodyOf(error)), true); return; }
+    if (error || !out || !out.sdk || !out.state) {
+      const b = await bodyOf(error);
+      show('مش جاهز للربط', why(b), true);
+      if (!(b && b.error === 'unauthorized')) manual.hidden = false; // the token link needs no Embedded Signup configuration
+      return;
+    }
     start = { state: String(out.state), sdk: out.sdk, at: Date.now() };
     manual.hidden = false;
     window.fbAsyncInit = function () {

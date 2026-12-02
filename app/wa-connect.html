@@ -16,7 +16,11 @@
   #wc-manual summary { cursor: pointer; font-weight: 600; }
   #wc-manual .hint { font-size: 13px; }
   #wc-manual label { display: block; font-size: 13px; margin: 8px 0; }
-  #wc-manual input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border: 1px solid #cfd6de; border-radius: 8px; font: inherit; }
+  #wc-manual ol.hint { font-size: 13px; }
+  #wc-adv { margin: 8px 0; }
+  #wc-pick label { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid #cfd6de; border-radius: 8px; cursor: pointer; }
+  #wc-pick input { display: inline; width: auto; margin: 0; }
+  #wc-manual input:not([type=radio]) { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border: 1px solid #cfd6de; border-radius: 8px; font: inherit; }
 </style>
 </head><body>
 <!-- phase 6 decision 26: WhatsApp 1 on Meta's Cloud API — Embedded Signup runs through Meta's JavaScript SDK (FB.login with the
@@ -33,12 +37,23 @@
   <button type="button" id="wc-go" hidden disabled>ابدأ الربط</button>
   <a id="wc-back" href="index.html#settings-integrations" hidden>ارجع للإعدادات</a>
   <details id="wc-manual" hidden>
-    <summary>ربط يدوي برقم من صفحة API Setup (الرقم التجريبي)</summary>
-    <p class="hint">من Meta ← WhatsApp ← API Setup: انسخ الـ Messaging account ID والـ Phone number ID، ودوس Generate access token وانسخه. التوكن بيتحفظ في الخزنة المشفرة على السيرفر ومابيظهرش تاني.</p>
-    <label>Messaging account ID (WABA)<input id="wc-waba" inputmode="numeric" autocomplete="off" dir="ltr"></label>
-    <label>Phone number ID<input id="wc-phone" inputmode="numeric" autocomplete="off" dir="ltr"></label>
+    <summary>ربط بتوكن System User</summary>
+    <p class="hint">لو Meta قالت «This WhatsApp Business account is in the business portfolio of the app…» (#3441128) — الرقم في نفس الـ Business Portfolio بتاع التطبيق، فالربط بيبقى بالتوكن:</p>
+    <ol class="hint">
+      <li>Business Settings ← Users ← <b>System users</b> ← اختار الـ System User.</li>
+      <li>Assign assets ← Apps: التطبيق · WhatsApp accounts: حساب الرسايل بـ <b>Full control</b>.</li>
+      <li><b>Generate new token</b> ← التطبيق ← المدة <b>Never</b> ← الصلاحيات <code dir="ltr">whatsapp_business_messaging</code> و<code dir="ltr">whatsapp_business_management</code> و<code dir="ltr">business_management</code>.</li>
+      <li>الزق التوكن هنا بس — السيستم بيلاقي الحساب والرقم لوحده، وبيطلب المحادثات القديمة وجهات الاتصال.</li>
+    </ol>
     <label>Access token<input id="wc-token" type="password" autocomplete="off" dir="ltr"></label>
-    <button type="button" id="wc-manual-go">اربط الرقم ده</button>
+    <div id="wc-pick" hidden></div>
+    <details id="wc-adv">
+      <summary class="hint">متقدّم — رقم بعينه (الرقم التجريبي من API Setup)</summary>
+      <label>Messaging account ID (WABA)<input id="wc-waba" inputmode="numeric" autocomplete="off" dir="ltr"></label>
+      <label>Phone number ID<input id="wc-phone" inputmode="numeric" autocomplete="off" dir="ltr"></label>
+    </details>
+    <button type="button" id="wc-manual-go">اربط بالتوكن</button>
+    <p class="hint">التوكن بيتحفظ في الخزنة المشفرة على السيرفر بس، ومابيظهرش تاني.</p>
   </details>
 </div>
 <script src="config.js"></script><script src="js/vendor/supabase.js"></script><script src="js/adapter/supabase-client.js"></script>

@@ -1464,6 +1464,24 @@ E2E_OPS_PW=IbtekrDev-2026 E2E_VIEWER_PW=IbtekrDev-2026 npm run e2e
 
 **الأمان:** التوكن في Vault (`cs_meta_wa`) بس؛ الـ webhook بالتوقيع والحساب المربوط بس؛ مافيش نص ولا رقم ولا توكن في `cs_channel_events` أو `activity_log`.
 
+**الربط بتوكن System User (2 ديسمبر — رقم في نفس الـ Business Portfolio بتاع التطبيق؛ الخطة `docs/superpowers/plans/2026-12-02-wa1-system-user.md`):**
+Embedded Signup مابيربطش حساب WhatsApp جوه الـ Portfolio صاحب التطبيق نفسه، فالربط بيبقى بتوكن دايم من غير أي أرقام تعريف:
+1. **Business Settings ← Users ← System users** ← System User (أو Add) ← **Assign assets**: التطبيق (Full control) + **WhatsApp accounts** ← حساب الرسايل ← **Full control / Everything**.
+2. **Generate new token** ← التطبيق نفسه ← المدة **Never** ← الصلاحيات `whatsapp_business_messaging` و`whatsapp_business_management` و`business_management` → انسخه (Meta بتعرضه مرة واحدة؛ ضاع = Generate تاني). **مايتبعتش في الشات.**
+3. السيستم: **الإعدادات ← الربط بالمنصات ← واتساب ← ربط** (`wa-connect.html`) ← «ربط بتوكن System User» ← الزق التوكن بس ← «اربط بالتوكن». `cs-whatsapp` `connect_token`: الحساب من `debug_token` (صلاحيات WhatsApp، وإلا حسابات الـ Portfolio `owned_` / `client_whatsapp_business_accounts` — قراية بس) ← الأرقام ← الرقم الوحيد أو الوحيد على تطبيق WhatsApp Business (أكتر من رقم = الصفحة بتسألك تختار) ← `subscribed_apps` ← Vault ← `wa1` «متصل» (`meta.manual = true`، `meta.biz_app`) ← لرقم على التطبيق: طلب جهات الاتصال ثم المحادثات القديمة. «متقدّم» (الـ WABA والـ Phone number ID بالإيد) للرقم التجريبي بس.
+4. **المحادثات القديمة:** Meta بتقبل الطلب **في خلال 24 ساعة من ربط الرقم بالتطبيق** بس — بعدها بترفض والكود بيتقال في الصفحة وبيتسجل في `cs_channels.wa1.meta.history.error` (الرسايل الجديدة شغّالة عادي)؛ «اطلب المحادثات القديمة تاني» في «خدمة العملاء › القنوات» شغّال للربط ده كمان.
+
+**أخطاء Embedded Signup اللي اتشافت (1–2 ديسمبر) وحلّها:**
+| الكود | معناه | الحل |
+|---|---|---|
+| `#3441073` | الرقم مربوط بصندوق Meta Business Suite / صفحة فيسبوك | Meta بتشيله من الصفحة وبتفصله عن تطبيق الموبايل — كمّل، وبعدها افتح تطبيق WhatsApp Business تاني على نفس الرقم |
+| `#3441106` | Automatic Events شغّالة («Auto-created lists») | اقفلها من تطبيق WhatsApp Business (Business tools) وكمّل |
+| `#3441128` | حساب WhatsApp في نفس الـ Business Portfolio بتاع التطبيق — Embedded Signup مش هيرجّع كود أبدًا | الربط بتوكن System User (فوق) — الرقم بيبان Connected في WhatsApp Manager من غير ما يتربط بالسيستم لحد التوكن |
+
+**التحقق:** `select status, number, meta->>'manual', meta->>'biz_app', meta->'history', meta->'contacts' from cs_channels where id = 'wa1';` = `connected` و`true` / `true` والطلب `request_id` أو `error`؛ كارت واتساب في «الربط بالمنصات» = «واتساب 1 متصل · الرقم»؛ رسالة من موبايل تاني تظهر في الصندوق والرد يوصل من نفس الرقم وتطبيق الموبايل لسه شغّال. شريط «Missing valid payment method» في WhatsApp Manager مابيوقفش الردود جوه نافذة الـ 24 ساعة — القوالب والحملات برّه النافذة محتاجة طريقة دفع.
+
+**النشر:** `cs-whatsapp` بس (`deploy-functions.yml`، input `function = cs-whatsapp`) والواجهة بالدمج — مافيش migration ولا أسرار جديدة.
+
 #### 2.7.19 المخزون — مخزن إبتكر المؤقت (المرحلة 7، 4 نوفمبر)
 
 الخطة `docs/superpowers/plans/2026-11-04-phase-7-inventory.md`، ودفترها `.superpowers/sdd/2026-11-04-phase-7-inventory/progress.md`.

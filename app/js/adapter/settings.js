@@ -518,7 +518,8 @@
   STATUS_KINDS.retCond = ['سليم', 'تغليف متضرر', 'عيب بسيط', 'ناقص', 'تالف'];
   STATUS_KINDS.maker = ['active', 'leave', 'inactive'];
   STATUS_KINDS.post = ['مجدول', 'اتنشر', 'فشل', 'اتحذف', 'متوقف'];
-  const SHOWN_DEF = { priority: { urgent: 'عاجل', high: 'عالي', normal: 'عادي', low: 'منخفض' },
+  // Safwat 2 Dec: the expense kind «المصروفات» shows as «المصاريف» — «المصروفات» is the whole section (salaries, expenses, subscriptions, ads)
+  const SHOWN_DEF = { expense: { 'المصروفات': 'المصاريف' }, priority: { urgent: 'عاجل', high: 'عالي', normal: 'عادي', low: 'منخفض' },
     ticket: { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' },
     ticketType: { customer: 'مشكلة عميل', vendor: 'مشكلة مبتكر', internal: 'تعليق داخلي' },
     retCond: { 'تغليف متضرر': 'التغليف متضرر', 'عيب بسيط': 'فيه عيب بسيط', 'ناقص': 'ناقص قطع / مش كامل' },
@@ -586,7 +587,7 @@
     const out = {}; if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
     for (const kind of Object.keys(STATUS_KINDS)) {
       const m = v[kind]; if (!m || typeof m !== 'object' || Array.isArray(m)) continue; const k2 = {};
-      for (const s of valuesOf(kind, src)) { const t = typeof m[s] === 'string' ? m[s].replace(/\s+/g, ' ').trim() : ''; if (t && t !== s && t !== (SHOWN_DEF[kind] || {})[s] && t.length <= LABEL_MAX && !/[<>]/.test(t)) k2[s] = t; }
+      for (const s of valuesOf(kind, src)) { const t = typeof m[s] === 'string' ? m[s].replace(/\s+/g, ' ').trim() : ''; if (t && t !== ((SHOWN_DEF[kind] || {})[s] || s) && t.length <= LABEL_MAX && !/[<>]/.test(t)) k2[s] = t; }
       if (Object.keys(k2).length) out[kind] = k2;
     }
     return out;

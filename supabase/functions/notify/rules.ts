@@ -436,17 +436,50 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         .map(({ c, min }) => ({ id: 'cw:' + c.id, name: who(c), state: st === 'waiting' ? 'مستني ردنا' : 'متأخر عن الرد', line: who(c) + ' مستني ردنا من ' + min + ' دقيقة · ' + String(c.platform), entity: 'cs/' + c.id, ...scope(c), group: { g: 'customer', id: String(c.id), name: who(c) } } as Ent));
     }
     // ---- the assistants (their notes reach the members who see that assistant — ai_agents.perm)
-    case 'ai.buyer': case 'ai.designer': case 'ai.dev': case 'ai.any':
+    // Safwat 1 Dec (his drawing — 2026-12-02-ai-alerts.md): «معلومات» = each state the alert of the assistant it belongs to (the
+    // designer's trends · the media buyer's campaigns, competitors' ads and pixel · the developer's faults, WordPress, API, storage
+    // and speed) and «تحديث» = what the general manager says changed in the assistants' own setup (ai-changes.js writes his notes)
+    case 'ai.info': case 'ai.update': case 'ai.buyer': case 'ai.designer': case 'ai.any':
     case 'ai.manager': case 'ai.stock': case 'ai.cs': case 'ai.makers': case 'ai.accountant': case 'ai.hr': case 'ai.content': { // the bell's redesign decision 4
       const agents = rows(await db.from('ai_agents').select('id, name, perm').limit(100)); const agentPerm = (id: string) => { const a = agents.find((x) => x.id === id); return a && typeof a.perm === 'string' ? a.perm : 'marketing.view'; };
-      const agentName = (id: string) => { const a = agents.find((x) => x.id === id); return a ? String(a.name) : id; };
+      const agentName = (id: string) => { const a = agents.find((x) => x.id === id); return a ? String(a.name) : CAT.ownerName(id) || id; };
+      const G = (id: string): Group => ({ g: 'agent', id, name: agentName(id) }); // the assistant the alert comes from
       const seers = (perm: string) => w.members.filter((m) => permOf(m, w.roles, perm) !== 'N').map((m) => String(m.id)); // who sees that assistant
       const mkt = seers('marketing.view');
       const notes = async (agent: string | null, test: (n: Json) => boolean): Promise<Ent[]> => {
         let q = db.from('ai_agent_notes').select('id, agent, kind, title, body, ref, link, created_at').gte('created_at', since); if (agent) q = q.eq('agent', agent);
         return rows(await q.limit(300)).filter(test).map((n) => ({ id: 'note:' + n.id, name: agentName(String(n.agent)), state: String(n.kind), line: String(n.title), entity: n.link ? String(n.link) : 'ai-' + String(n.agent), users: seers(agentPerm(String(n.agent))),
-          group: { g: 'agent', id: String(n.agent), name: agentName(String(n.agent)) } as Group }));
+          group: G(String(n.agent)) }));
       };
+      // «آخر التريندات» (0175 — the trends from free sources): a batch of new trends since the last run — what each source brought
+      // (YouTube · Google's searches · Instagram …) and the first title; the popup opens the batch (alert-popup.js)
+      const trends = async (agent: string): Promise<Ent[]> => {
+        const tr = rows(await db.from('mkt_trends').select('id, batch, title, platform, found_at').gte('found_at', since).limit(300)); if (!tr.length) return [];
+        const batches = new Map<string, Json[]>(); for (const t of tr) { const k = String(t.batch ?? t.id); const l = batches.get(k) ?? []; l.push(t); batches.set(k, l); }
+        return [...batches.entries()].map(([k, l]) => ({ id: 'tr:' + k, name: 'آخر التريندات', state: 'تريندات جديدة', line: trendLine(l), entity: 'ai-' + agent, users: mkt, group: G(agent) }));
+      };
+      if (ty === 'update') { // the general manager's notes of a change (ref «upd:<rule|skill|agent>:<add|delete|edit>:…»)
+        const m = /^(rule|skill|agent)_(add|delete|edit)$/.exec(st); if (!m) return [];
+        const head = 'upd:' + m[1] + ':' + m[2] + ':'; return notes('manager', (n) => String(n.ref ?? '').startsWith(head));
+      }
+      if (ty === 'info') {
+        if (st === 'trends') return trends('designer');
+        if (st === 'pixel') return notes('buyer', (n) => /^pixel:/.test(String(n.ref)));
+        if (st === 'campaigns') return (await notes('buyer', (n) => /^(daily|rule):/.test(String(n.ref)))).concat(rows(await db.from('mkt_suggestions').select('id, platform, kind, campaign_name, title, status, created_at').gte('created_at', since).limit(200))
+          .map((s) => ({ id: 'sg:' + s.id, name: String(s.campaign_name ?? 'حملة'), state: String(s.kind), line: String(s.title ?? s.kind) + ' — ' + String(s.campaign_name ?? ''), entity: 'ai-buyer', users: mkt, group: G('buyer') })));
+        // the competitors' ads the system stored since the last run (mkt_rival_ads — 0191; before it the table is not there = nothing)
+        if (st === 'rival_ads') return rivalAds(rows(await db.from('mkt_rival_ads').select('id, page_name, title, found_at').gte('found_at', since).limit(500))).map((e) => ({ ...e, users: mkt, group: G('buyer') }));
+        if (st === 'wp') return notes('dev', (n) => /^dev:wp:/.test(String(n.ref)));
+        if (st === 'speed') return notes('dev', (n) => /^dev:speed:/.test(String(n.ref)));
+        if (st === 'api') return notes('dev', (n) => /^dev:/.test(String(n.ref)) && !/^dev:(wp|speed):/.test(String(n.ref)));
+        // a fault since the rule's last run (Safwat 28 Nov: «يعرفني انو حصل حتي لو اتحل او مانت تهنيجة») — each source once per run
+        if (st === 'faults') return (await faultsSince(db, w, since, ctx.nowMs)).map((e) => ({ ...e, group: G('dev') }));
+        // the project's space against the plan (Safwat 28 Nov — the Free plan: 500 MB of database, 1 GB of files)
+        if (st === 'storage') { const u = await db.rpc('storage_usage'); if (u.error || !isObj(u.data)) return [];
+          return storageFull(u.data, (w.settings.system ?? {}).storage, P ?? 80).map((e) => ({ ...e, group: G('dev') })); }
+        return [];
+      }
+      // ---- the first division's types (the rules saved on them)
       // the bell's redesign decision 4: a built-in assistant's own type — its team's daily summary, the work late at its team, its rules
       if (CAT.AGENTS.some(([id]: [string, string]) => id === ty)) {
         const R = String; const want = st === 'summary' ? (n: Json) => /^team:/.test(R(n.ref)) : st === 'late' ? (n: Json) => /^(late|cs-late):/.test(R(n.ref)) : (n: Json) => /^rule:/.test(R(n.ref));
@@ -454,19 +487,8 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       }
       // the assistants the admin added (the built-in ones have their own types)
       if (ty === 'any') return notes(null, (n) => !['buyer', 'designer', 'dev'].concat(CAT.AGENTS.map(([id]: [string, string]) => id)).includes(String(n.agent)));
-      if (ty === 'dev') return notes('dev', (n) => st === 'wp' ? /^dev:wp:/.test(String(n.ref)) : st === 'speed' ? /^dev:speed:/.test(String(n.ref)) : /^dev:/.test(String(n.ref)) && !/^dev:(wp|speed):/.test(String(n.ref)));
-      if (ty === 'buyer' && st === 'pixel') return notes('buyer', (n) => /^pixel:/.test(String(n.ref)));
-      if (ty === 'buyer' && st === 'campaigns') return (await notes('buyer', (n) => /^(daily|rule):/.test(String(n.ref)))).concat(rows(await db.from('mkt_suggestions').select('id, platform, kind, campaign_name, title, status, created_at').gte('created_at', since).limit(200))
-        .map((s) => ({ id: 'sg:' + s.id, name: String(s.campaign_name ?? 'حملة'), state: String(s.kind), line: String(s.title ?? s.kind) + ' — ' + String(s.campaign_name ?? ''), entity: 'ai-buyer', users: mkt })));
       if (ty === 'buyer' && st === 'post') return rows(await db.from('mkt_posts').select('id, name, platform, kind, published_at').gte('published_at', since).limit(200))
         .map((p) => ({ id: 'post:' + p.id, name: String(p.name ?? 'بوست'), state: 'اتنشر', line: 'اتنشر ' + String(p.kind ?? 'بوست') + ' على ' + String(p.platform) + ' — ' + String(p.name ?? '').slice(0, 60), entity: 'marketing-log', users: mkt }));
-      // «آخر التريندات» (the designer's, and the media buyer's from 0175): a batch of new trends since the last run — what each source
-      // brought (YouTube · Google's searches · Instagram …) and the first title; the popup opens the batch (alert-popup.js)
-      if ((ty === 'designer' || ty === 'buyer') && st === 'trends') {
-        const tr = rows(await db.from('mkt_trends').select('id, batch, title, platform, found_at').gte('found_at', since).limit(300)); if (!tr.length) return [];
-        const batches = new Map<string, Json[]>(); for (const t of tr) { const k = String(t.batch ?? t.id); const l = batches.get(k) ?? []; l.push(t); batches.set(k, l); }
-        return [...batches.entries()].map(([k, l]) => ({ id: 'tr:' + k, name: 'آخر التريندات', state: 'تريندات جديدة', line: trendLine(l), entity: 'ai-' + ty, users: mkt }));
-      }
       if (ty === 'designer' && st === 'campaign') return rows(await db.from('mkt_campaigns').select('id, name, created_at, archived_at').gte('created_at', since).is('archived_at', null).limit(200))
         .map((c) => ({ id: 'camp:' + c.id, name: String(c.name ?? 'كامبين'), state: 'كامبين جديدة', line: 'كامبين جديدة: ' + String(c.name ?? '').slice(0, 80), entity: 'marketing', users: mkt }));
       return [];
@@ -589,13 +611,6 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       if (last.length === 3 && last.every((x) => String(x.result) === 'error')) out.push({ id: 'link:woo', name: 'الموقع', state: 'وقف', line: 'مزامنة الموقع فشلت 3 مرات ورا بعض في آخر ساعة', entity: 'settings-integrations' });
       return out;
     }
-    // ---- a fault since the rule's last run (Safwat 28 Nov: «يعرفني انو حصل حتي لو اتحل او مانت تهنيجة») — each source once per run
-    case 'faults.fault': return faultsSince(db, w, since, ctx.nowMs);
-    // ---- the project's space against the plan (Safwat 28 Nov — the Free plan: 500 MB of database, 1 GB of files)
-    case 'storage.space': {
-      const u = await db.rpc('storage_usage'); if (u.error || !isObj(u.data)) return [];
-      return storageFull(u.data, (w.settings.system ?? {}).storage, P ?? 80);
-    }
   }
   return [];
 }
@@ -663,6 +678,13 @@ export function waFaults(states: Json[], chans: Json[], nowMs: number): Ent[] {
   }
   return out;
 }
+// ---- the competitors' ads stored since the last run: one alert a page and day — how many, and the first one's title (names only)
+export function rivalAds(list: Json[]): Ent[] {
+  const by = new Map<string, Json[]>(); for (const a of list) { const k = String(a.page_name ?? '').trim(); if (!k) continue; const l = by.get(k) ?? []; l.push(a); by.set(k, l); }
+  return [...by.entries()].map(([name, l]) => { const first = l.slice().sort((x, y) => (String(x.found_at) < String(y.found_at) ? -1 : 1))[0]; const t = String((l.find((x) => x.title) ?? {}).title ?? '').slice(0, 60);
+    return { id: 'rad:' + String(first.id) + ':' + String(first.found_at ?? '').slice(0, 10), name: name.slice(0, 80), state: 'إعلانات جديدة', n: l.length,
+      line: (l.length === 1 ? 'إعلان جديد' : l.length === 2 ? 'إعلانين جداد' : l.length + ' إعلانات جديدة') + ' عند «' + name.slice(0, 60) + '»' + (t ? ' — ' + t : ''), entity: 'ai-buyer' } as Ent; });
+}
 // ---- the space: the database and the files each against its limit (settings «system».storage { db_mb, files_mb } — the Free plan's by default)
 export const STORAGE_LIMITS = { db_mb: 500, files_mb: 1024 };
 export function storageFull(u: Json, set: unknown, pct: number): Ent[] {
@@ -706,7 +728,9 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds').limit(500); // before 0165
   if (rl.error) rl = await db.from('notif_rules').select(COLS).limit(500); // before 0162 (one element, «فردي»)
   if (rl.error) return { skipped: 'no_rules' }; // before 0157
-  const rules = rows(rl); if (!rules.length) return { rules: 0 };
+  // a rule saved before a drawing reads as its moved ids (the faults and the storage are «الذكاء الاصطناعي › معلومات» — 0197 moves the
+  // saved rows; until it runs they work the same)
+  const rules = rows(rl).map((r) => CAT.movedRule(r) as Json); if (!rules.length) return { rules: 0 };
   const w = await world(db);
   const sum = { rules: rules.length, ran: 0, written: 0, replaced: 0, hidden: 0, failed: 0 };
   const ids = rules.map((r) => r.id);

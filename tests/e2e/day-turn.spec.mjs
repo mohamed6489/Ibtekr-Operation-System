@@ -77,6 +77,24 @@ test('only over the signed-in app: midnight passes on the sign-in screen without
   await page.evaluate(() => { document.getElementById('root').hidden = false; }); await expect(card).toBeVisible();
 });
 
+// CI 2 Dec («the card on a tablet» failed in one of the commit's two runs — no card after the jump): the first-paint cover stays in
+// the page 400 ms after it is told to go (loader.js bootDone); the member was in sooner than that, the look after the jump came with
+// the cover still there, and the card waited for the next look, 30 s on. Here that order on purpose, whatever the machine's speed:
+// the cover's removal is held until the test lets it go.
+test('the first-paint cover still in the page when the look comes (a sign-in quicker than its fade): the card comes as the cover goes — not a look later', async ({ page }) => {
+  await page.addInitScript(() => {
+    const rm = Node.prototype.removeChild; let held = null;
+    Node.prototype.removeChild = function (n) { if (n && n.id === 'ib-boot' && held !== false) { held = () => rm.call(this, n); return n; } return rm.call(this, n); };
+    window.__coverOff = () => { const go = held; held = false; if (go) go(); return !!go; };
+  });
+  await openBefore(page, 30); await signIn(page);
+  const card = page.locator('[data-day-turn]'); const covered = () => page.evaluate(() => !!document.getElementById('ib-boot'));
+  await page.clock.fastForward('01:00'); // 00:00:30 — the look, and the cover's own timer (held)
+  expect(await covered()).toBe(true); await expect(card).toHaveCount(0); // the app is in, the cover not yet out of the page: no card under it
+  expect(await page.evaluate(() => window.__coverOff())).toBe(true); expect(await covered()).toBe(false);
+  await expect(card).toBeVisible({ timeout: 2000 }); // with the cover's going, not at the next look
+});
+
 test('a page that does not cross midnight shows nothing — hours on, the same day', async ({ page }) => {
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message)); mock = await installSupabaseMock(page);
   await page.clock.install({ time: new Date(midnight(Date.now()) + 60 * 1000) }); // 00:01 of Cairo's today

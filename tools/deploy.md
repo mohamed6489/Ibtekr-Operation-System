@@ -3023,10 +3023,19 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
 3. **RLS على الحي:** workflow `rls-live` بـ `rls_db_tune`.
 - مساحة الجدول بتتعاد استخدامها (مش بتتشال من الملف — `VACUUM FULL` على `cron` مش متاح لينا)، فالداتابيز مابتكبرش تاني بسببه.
 
-#### 2.7.186 التقرير المتشارك — صاحبه يعدّله طول ما «مين يشوفه» من حقه (`0202` — `docs/superpowers/plans/2026-12-02-report-edit-scope.md`)
+#### 2.7.186 «الذكاء الاصطناعي» على رسمة صفوت التانية — أداء المنشورات و«نشر / تعديل / حذف بوست» والأقسام بأسامي المساعدين (`0201` — `docs/superpowers/plans/2026-12-02-ai-alerts-2.md`)
+1. **انشر `notify`** (الكتالوج بنسخته والمحرّك واللقطة): من غيره «نشر بوست» القديم بيتقري زي ما هو والجديد مالوش مصدر.
+2. **طبّق `0202_ai_alerts_posts.sql`** (بعد `0201`): بينقل «نشر بوست» بتاع الميديا باير لـ «تحديث › نشر بوست» تحت «المدير العام» للأدمن، وبيضيف «تعديل بوست» و«حذف بوست» هناك و«أداء المنشورات (السوشيال ميديا)» تحت الميديا باير للأدمن و«ميديا باير»، وبيسمّي الأقسام الفرعية بأسامي المساعدين بترتيب صفحة «الذكاء الاصطناعي». مفيش مسح.
+3. **اتأكد:**
+   - `select d.name, d.sort, string_agg(r.type||'.'||r.state, ', ' order by r.sort) from notif_sections d left join notif_rules r on r.section_id = d.id and r.element = 'ai' where d.parent_id = (select id from notif_sections where parent_id is null and name = 'مساعدين الذكاء الاصطناعي') group by d.id order by d.sort;` ← «المدير العام» أول قسم وفيه الـ 12 «تحديث»، «الميديا باير الذكي» فيه `info.posts`، و«باقي المساعدين» آخر قسم.
+   - `select count(*) from notif_rules where element = 'ai' and type = 'buyer';` ← 0.
+   - بعد أول لفّتين لـ `notify`: `select value ? 'posts' from sync_state where key = 'ai_snapshot';` ← true.
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_ai_alerts_posts`.
+
+#### 2.7.187 التقرير المتشارك — صاحبه يعدّله طول ما «مين يشوفه» من حقه (`0203` — `docs/superpowers/plans/2026-12-02-report-edit-scope.md`)
 صاحب التقرير المحفوظ كان يقدر يغيّر اسمه وعناصره وميعاده حتى لو الأدمن شاركه مع «الشركة كلها» (أو مع فريق هو مش مديره) — والقاعدة «الموظف: ليا بس». دلوقتي التعديل والمسح للأدمن، ولصاحبه طول ما «مين يشوفه» اللي على التقرير حاجة هو يقدر يدّيها.
 1. **ادمج الـ PR** — الواجهة بتتنشر لوحدها. قبل الخطوة 2 الصفحة شغّالة زي الأول (والثغرة لسه موجودة: السيرفر القديم بيقول «يعدّل» لصاحب التقرير دايمًا).
-2. **طبّق `0202_report_edit_scope.sql`** (بعد `0195`) — دوال بس، مفيش جدول ولا صف بيتغيّر: `report_can_edit(uuid, text, text)` بدل `report_can_edit(uuid)` (بتتشال)، و`reports_list` / `report_save` / `report_delete` عليها. مالوش علاقة بأي migration تاني (`0200` و`0201` — قبلهم أو بعدهم).
+2. **طبّق `0203_report_edit_scope.sql`** (بعد `0195`) — **اتطبّق على الحي 2 ديسمبر** (قبل الترقيم الجديد، فهو في سجل الـ migrations على الحي باسم `0202_report_edit_scope`؛ إعادة تطبيقه مابتغيّرش حاجة) — دوال بس، مفيش جدول ولا صف بيتغيّر: `report_can_edit(uuid, text, text)` بدل `report_can_edit(uuid)` (بتتشال)، و`reports_list` / `report_save` / `report_delete` عليها. مالوش علاقة بأي migration تاني (`0200` و`0201` و`0202_ai_alerts_posts` — قبلهم أو بعدهم).
 3. **اتأكد على الحي** (قراية بس):
    - `select to_regprocedure('public.report_can_edit(uuid)') is null as old_gone, to_regprocedure('public.report_can_edit(uuid, text, text)') is not null as new_there;` (الاتنين `true`).
    - التقارير المتشاركة اللي صاحبها مش أدمن — اللي فيهم صاحبه مش مدير الفريق (أو النطاق «company») بقوا عند الأدمن: `select r.id, r.scope, r.role_id, p.name as owner, p.role_id as owner_role, p.level from reports r join profiles p on p.id = r.created_by where r.scope <> 'me' and p.role_id <> 'admin';`
@@ -3034,7 +3043,7 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
 - **الرجوع:** الأدمن يدّي التقرير «لـ ‹فلان› بس» (أو فريقه لو هو مديره) فيرجع لصاحبه.
 - **مفيش Edge Function** ولا إعداد.
 
-#### 2.7.187 Esc والـ Tab للطبقة اللي فوق بس — بوب أب فوق ملف المبتكر مايقفلش الملف معاه (`docs/superpowers/plans/2026-12-02-layer-keys.md` — مافيش migration)
+#### 2.7.188 Esc والـ Tab للطبقة اللي فوق بس — بوب أب فوق ملف المبتكر مايقفلش الملف معاه (`docs/superpowers/plans/2026-12-02-layer-keys.md` — مافيش migration)
 Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتكر، الطلب، ملف العضو، ملف العميل) كان بيقفل البوب أب والدرج مع بعض. دلوقتي ضغطة = طبقة واحدة، والتركيز بيتحرك جوه الطبقة اللي فوق.
 1. **ادمج الـ PR** — الواجهة بتتنشر لوحدها. مفيش migration ولا Edge Function.
 2. **اتأكد على الحي:** «المبتكرين» ← افتح ملف مبتكر ← «تعديل» على أي كارت ← Esc: البوب أب يتقفل والملف يفضل مفتوح (والعنوان `#makers/<id>`)؛ Esc تاني يقفل الملف. ونفس الحاجة في درج طلب من «طلبات الفريق»؛ وقايمة أوردرات (مثلًا أوردرات مبتكر متأخرة) ← اضغط على أوردر ← Esc: بوب أب الأوردر يتقفل والقايمة تفضل.

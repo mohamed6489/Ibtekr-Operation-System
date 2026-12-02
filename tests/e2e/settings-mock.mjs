@@ -131,10 +131,11 @@ export function settingsRoute(c) {
       S.writes.push({ table: 'quick_actions', op: 'order', ids: (body.p_ids || []).slice() }); return json(204, null);
     }
     // 0195 (Safwat 1 Dec [#17]): the saved reports — who sees one: its maker, the admin, the company, the role's members (and its manager);
-    // who may give which «مين يشوفه»: the admin any, a role's manager his role, anyone «ليا بس»; edit / delete: its maker and the admin
+    // who may give which «مين يشوفه»: the admin any, a role's manager his role, anyone «ليا بس»; edit / delete: the admin, and its maker
+    // while he may give the «مين يشوفه» it has (0205 — a report shared beyond that is the admin's to manage)
     const rSee = (r) => active && (r.created_by === u.id || admin || r.scope === 'company' || (r.scope === 'role' && (qRoles().includes(r.role_id) || qMgr(r.role_id))));
-    const rEdit = (r) => active && (r.created_by === u.id || admin);
     const rScope = (scope, rid) => active && (scope === 'me' ? true : scope === 'company' ? admin : scope === 'role' ? !!rid && S.roles.some((r) => r.id === rid && !r.hidden) && qMgr(rid) : false);
+    const rEdit = (r) => active && (admin || (r.created_by === u.id && rScope(r.scope, r.role_id || null)));
     const specOk = (sp) => !!sp && Array.isArray(sp.parts) && sp.parts.length >= 1 && sp.parts.length <= 6 && sp.parts.every((x) => x && /^[a-z][a-z0-9_]{0,23}$/.test(x.element || '') && /^[a-z][a-z0-9_]{0,23}$/.test(x.type || '') && Array.isArray(x.states) && x.states.length >= 1);
     const sendOk = (sd) => sd == null || (/^([01]\d|2[0-3]):[0-5]\d$/.test(sd.at || '') && ['daily', 'weekly', 'monthly'].includes(sd.repeat) && typeof sd.period === 'string' && (sd.repeat === 'daily' || (Array.isArray(sd.days) && sd.days.length >= 1)));
     if (name === 'reports_list') return json(200, S.reports.filter(rSee).map((r) => ({ id: r.id, name: r.name, spec: r.spec, shape: r.shape, scope: r.scope, role_id: r.role_id || null, home: r.home, send: r.send || null, last_sent: r.last_sent || null,
@@ -153,7 +154,7 @@ export function settingsRoute(c) {
       const one = (x) => JSON.parse(JSON.stringify(x));
       const rec = { name: nm, spec: one(p.spec), shape: p.shape, scope, role_id: rid, home: p.home, send: p.send ? one(p.send) : null, updated_at: now };
       if (p.id) { const r = S.reports.find((x) => x.id === p.id); if (!r || !rEdit(r)) return refuse(404, 'P0002', 'not found');
-        if ((scope !== r.scope || (rid || '') !== (r.role_id || '')) && !rScope(scope, rid)) return refuse(403, '42501', 'not allowed: scope');
+        if (!rScope(scope, rid)) return refuse(403, '42501', 'not allowed: scope');
         if (JSON.stringify(rec.send) !== JSON.stringify(r.send || null)) r.last_sent = null; Object.assign(r, rec);
         S.writes.push({ table: 'reports', op: 'save', id: r.id, scope }); logRow('report.save', 'report', r.id, null, { scope, shape: p.shape, sent: !!p.send }); return json(200, r.id); }
       if (!rScope(scope, rid)) return refuse(403, '42501', 'not allowed: scope');

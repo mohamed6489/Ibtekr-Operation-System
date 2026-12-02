@@ -51,7 +51,9 @@ export async function walk(page, id, o) {
   // out after «تعديل مبتكر»): a file's close writes its page's own address (the maker's: replaceState('#makers')), and closed after
   // the move it took the address back — on a busy machine the Escape (input) is handled ahead of the hashchange still waiting, so
   // the router read «#makers» and the dashboard never came. Closed first, the move's address is the last one written.
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  // One press closes one layer (2026-12-02-layer-keys — a popup over a file no longer takes the file with it): pressed until nothing
+  // of the kit's is open, twice at least (the orders page's own popups are not the kit's).
+  for (let k = 0; k < 6 && (k < 2 || (await page.locator('.scrim').count())); k += 1) await page.keyboard.press('Escape');
   await page.evaluate(() => { document.querySelectorAll('.scrim').forEach((s) => s.remove()); const o = document.getElementById('orders'); const d = o && o.shadowRoot && o.shadowRoot.querySelector('#cdlg'); if (d && d.parentElement) d.parentElement.remove(); });
   // (a URL already on #dashboard while another page shows — a replaceState — gets its hashchange by hand)
   await page.evaluate(() => { if (location.hash === '#dashboard') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = 'dashboard'; });

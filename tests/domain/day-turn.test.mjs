@@ -6,11 +6,12 @@ import { readFileSync } from 'node:fs'; import vm from 'node:vm';
 // real browser (under the top bar, on a phone, the reload itself) is tests/e2e/day-turn.spec.mjs.
 const src = readFileSync(new URL('../../app/js/pages/day-turn.js', import.meta.url), 'utf8');
 const MIN = 60000;
-// screen: the screen's width, the top bar's box ({ left, right, bottom } — none: a page without one) and how wide the card comes out
+// screen: the screen's width, the top bar's box ({ left, right, bottom } — none: a page without one), how wide the card comes out,
+// and whether the first-paint cover is still in the page when the script loads (cover: true — as index.html has it)
 function page(start, screen) {
   let now = Date.parse(start); const timers = []; const onBody = []; const heard = { window: {}, document: {} };
-  const root = { hidden: false }; let boot = null; let reloads = 0; let watcher = null;
-  const sc = Object.assign({ width: 1280, bar: null, card: 600 }, screen);
+  const sc = Object.assign({ width: 1280, bar: null, card: 600, cover: false }, screen);
+  const root = { hidden: false }; let boot = sc.cover ? { isConnected: true } : null; let reloads = 0; const watchers = [];
   const node = (tag) => ({ tag, attrs: {}, kids: [], text: '', isConnected: false, on: {}, style: { setProperty(k, v) { this[k] = v; } }, get offsetWidth() { return sc.card; },
     setAttribute(k, v) { this.attrs[k] = v; }, append(...k) { this.kids.push(...k); }, addEventListener(t, f) { this.on[t] = f; },
     remove() { this.isConnected = false; const i = onBody.indexOf(this); if (i >= 0) onBody.splice(i, 1); },
@@ -21,11 +22,14 @@ function page(start, screen) {
     querySelector: (q) => (q === '.topbar' && sc.bar ? { getBoundingClientRect: () => ({ left: sc.bar.left, right: sc.bar.right, bottom: sc.bar.bottom, width: sc.bar.right - sc.bar.left }) } : null),
     addEventListener(t, f) { heard.document[t] = f; }, body: { appendChild(n) { n.isConnected = true; onBody.push(n); } } };
   const window = { get innerWidth() { return sc.width; }, addEventListener(t, f) { heard.window[t] = f; }, location: { reload() { reloads += 1; } },
-    MutationObserver: class { constructor(f) { watcher = f; } observe(el, o) { this.el = el; this.o = o; } } };
+    MutationObserver: class { constructor(f) { this.f = f; } observe(el, o) { watchers.push({ on: this, el, o }); } disconnect() { for (let i = watchers.length - 1; i >= 0; i--) if (watchers[i].on === this) watchers.splice(i, 1); } } };
+  const tell = (el) => watchers.filter((x) => x.el === el).forEach((x) => x.on.f()); // what changed on a watched thing reaches its watchers
   const ctx = vm.createContext({ window, document, Date: Clock, Intl, setInterval: (f, ms) => { timers.push({ f, ms }); return timers.length; } });
   vm.runInContext(src, ctx);
   return { T: window.IBDayTurn, root, onBody, timers, heard, screen: sc, pass: (ms) => { now += ms; },
-    cover: (on) => { boot = on ? {} : null; }, reloads: () => reloads, watch: () => watcher(), card: () => onBody[0] || null };
+    // the cover put on the page / taken off it (loader.js removes it from <body>); watch(): #root's `hidden` changed
+    cover: (on) => { if (on) boot = { isConnected: true }; else { if (boot) boot.isConnected = false; boot = null; tell(document.body); } }, bodyChanged: () => tell(document.body),
+    watching: (what) => watchers.filter((x) => x.el === (what === 'body' ? document.body : root)).length, reloads: () => reloads, watch: () => tell(root), card: () => onBody[0] || null };
 }
 
 test('Cairo\'s day of a moment: midnight there is 22:00Z in winter and 21:00Z in summer', () => {
@@ -70,6 +74,17 @@ test('only over the signed-in app: not on the sign-in screen, not under the firs
   p.root.hidden = false; p.watch(); assert.equal(p.T.shown(), true, 'the member signs in: the app\'s day is yesterday\'s, the card comes with it');
   p.root.hidden = true; p.watch(); assert.equal(p.T.shown(), false, 'signed out: the card goes with the app');
   p.root.hidden = false; p.cover(true); assert.equal(p.T.check(), 'hide'); p.cover(false); assert.equal(p.T.check(), 'show');
+});
+
+test('the first-paint cover still in the page when the look comes (a sign-in quicker than its 400 ms): no card under it — the card comes as the cover goes, not a look later', () => {
+  const p = page('2026-12-15T21:59:45Z', { cover: true }); assert.equal(p.watching('body'), 1); // 23:59:45 in Cairo, the cover on
+  p.pass(30000); p.timers[0].f(); assert.equal(p.T.shown(), false, 'the look found the app still covered');
+  p.bodyChanged(); assert.equal(p.T.shown(), false, 'something else was added to the page: the cover is still there');
+  p.cover(false); assert.equal(p.T.shown(), true, 'the cover is taken off: the card is there at once'); assert.equal(p.onBody.length, 1);
+  assert.equal(p.watching('body'), 0, 'and the page is not watched for it any more'); assert.equal(p.watching('root'), 1);
+  // a page that loads without the cover watches nothing of the sort; and the cover going before midnight draws nothing
+  assert.equal(page('2026-12-15T12:00:00Z').watching('body'), 0);
+  const early = page('2026-12-15T12:00:00Z', { cover: true }); early.cover(false); assert.equal(early.T.shown(), false); assert.equal(early.watching('body'), 0);
 });
 
 test('the tab comes back after a night (the lid closed): the first look shows the card; a hidden tab is looked at when it shows', () => {

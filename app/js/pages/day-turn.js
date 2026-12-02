@@ -7,7 +7,8 @@
    When Cairo's day is no longer the one this page opened on, a small card under the top bar says so: «اعمل رفريش» reloads the page
    on the same address, «بعدين» puts the card away for 30 minutes. It is drawn over the signed-in app only (never over the sign-in
    screen or the first-paint cover), takes no focus and blocks nothing. Looked at every 30 s, when the tab comes back, and when the
-   app shows or goes. The day is the machine's clock read in Africa/Cairo — the reading block 28 makes. */
+   app shows or goes or its first-paint cover is taken off. The day is the machine's clock read in Africa/Cairo — the reading
+   block 28 makes. */
 (function () {
   'use strict';
   const EVERY_MS = 30 * 1000; const LATER_MS = 30 * 60 * 1000;
@@ -58,7 +59,13 @@
   window.addEventListener('focus', () => { check(); });
   window.addEventListener('pageshow', () => { check(); });
   window.addEventListener('resize', () => { place(); });
-  // the app shows (a sign-in) or goes (a sign-out, the expired view): the card follows it at once
-  try { const root = document.getElementById('root'); if (root && window.MutationObserver) new window.MutationObserver(() => { check(); }).observe(root, { attributes: true, attributeFilter: ['hidden'] }); } catch (e) { /* the 30 s look still runs */ }
+  // the app shows (a sign-in) or goes (a sign-out, the expired view): the card follows it at once. So does the first-paint cover's
+  // going — it stays in the page 400 ms after it is told to go (loader.js bootDone), and a look that came in those 400 ms found the
+  // app still covered: without this the card waited for the next look, 30 s on (CI 2 Dec — a sign-in quicker than the cover's fade).
+  try {
+    const root = document.getElementById('root'); const boot = document.getElementById('ib-boot');
+    if (root && window.MutationObserver) new window.MutationObserver(() => { check(); }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
+    if (boot && window.MutationObserver) { const gone = new window.MutationObserver(() => { if (!boot.isConnected) { gone.disconnect(); check(); } }); gone.observe(document.body, { childList: true }); }
+  } catch (e) { /* the 30 s look still runs */ }
   window.IBDayTurn = { check, dayOf, want, opened: () => opened, shown: () => !!(card && card.isConnected), EVERY_MS, LATER_MS };
 })();

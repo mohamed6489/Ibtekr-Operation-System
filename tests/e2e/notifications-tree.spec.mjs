@@ -135,9 +135,10 @@ test('Safwat 28 Nov — «+ تنبيه» outlined under the filled «+ قسم ف
   const add = tree.locator('[data-nr-add]').first(); const sub = tree.locator('[data-nr-add-sub]').first();
   await expect(add).toBeVisible();
   const bg = (l) => l.evaluate((e) => getComputedStyle(e).backgroundColor);
-  expect(await bg(add)).toBe('rgba(0, 0, 0, 0)');
-  expect(await bg(sub)).not.toBe('rgba(0, 0, 0, 0)');
-  expect(await add.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('solid');
+  // polled: the tree may be drawn again (the settings landing) while a style is read — a node taken off the page has no computed style («»)
+  await expect.poll(() => bg(add)).toBe('rgba(0, 0, 0, 0)');
+  await expect.poll(() => bg(sub)).toMatch(/^rgba?\((?!0, 0, 0, 0\))/);
+  await expect.poll(() => add.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('solid');
   await tree.locator('[data-nr-tab]', { hasText: 'مساعدين الذكاء الاصطناعي' }).click();
   await tree.locator('[data-nr-add="' + S9 + '"]').click();
   const form = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });

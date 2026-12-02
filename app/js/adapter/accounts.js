@@ -56,7 +56,7 @@
   const day = (v) => (typeof v === 'string' ? v.slice(0, 10) : '');
 
   let st = 'idle';
-  const data = { expenses: [], vendorMoves: [], accountMoves: [], balances: [], withdrawals: [], lists: [], settlements: [] };
+  const data = { expenses: [], vendorMoves: [], accountMoves: [], balances: [], withdrawals: [], lists: [], settlements: [], subs: [] };
   const salesCache = new Map(); // 'from|to' → rows | 'loading' | 'error'
   const ordersCache = new Map(); // 'from|to|group' → the orders of that sales group | 'loading' | 'error' (0193)
   const emit = (detail) => quiet(() => document.dispatchEvent(new CustomEvent('ib:accounts', { detail: detail || {} })));
@@ -137,7 +137,9 @@
       // the meeting of 23 Nov [#29]: the ads' daily spend (0153 acc_ad_spend — the last 400 days); before the migration, or refused, none
       const adFrom = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10); const adTo = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
       let adRead = Promise.resolve([]); try { if (cl.rpc) adRead = Promise.resolve(cl.rpc('acc_ad_spend', { p_from: adFrom, p_to: adTo })).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []); } catch (e) { adRead = Promise.resolve([]); }
-      const res = await Promise.all(reads); const ads = await adRead;
+      // 0203 (Safwat 2 Dec): each subscription's own state (stopped / held / deleted / cycle); before the migration none (all active)
+      const subRead = Promise.resolve(cl.from('acc_subscriptions').select('name_key, status, hold_until, cycle, deleted_at').range(0, 999)).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : null), () => null);
+      const res = await Promise.all(reads); const ads = await adRead; const subRows = await subRead;
       const bad = res.find((r) => r.error); if (bad) throw bad.error;
       Object.keys(KINDS).forEach((kind, i) => { data[kind] = (res[i].data || []).map(TO[kind]); });
       data.expenses = data.expenses.concat(ads.map(toAdSpend).filter(Boolean));
@@ -145,6 +147,7 @@
       data.lists = (res[5].data || []).map((r) => ({ list: r.list, name: r.name }));
       data.withdrawals = (res[4].data || []).map((r) => ({ id: r.id, store: r.woo_vendor_id, vendorId: r.vendor_id, amount: num(r.amount), charge: num(r.charge), receivable: num(r.receivable), status: r.status, method: r.method || '', internal: r.internal === true, at: r.requested_at || '', syncedAt: r.synced_at }));
       data.settlements = (res[6].data || []).map(toSettlement);
+      if (subRows) data.subs = subRows.map(toSub);
       if (soft) refreshSales(); else { salesCache.clear(); ordersCache.clear(); }
       st = 'ready';
     } catch (e) { if (soft) return; st = 'error'; }
@@ -314,6 +317,40 @@
   }
   const dropLedger = (from, to) => { ledgers.delete(from + '|' + to); };
 
+  // ---------- 0203 (Safwat 2 Dec): a subscription's own state — stop, hold until a day, delete, the renewal cycle ----------
+  // the rows: { key (the name lower, trimmed), status: active | paused | hold, hold_until, cycle, deleted_at } — no row = active.
+  // subsSet(names, patch) — patch { status?, hold_until?, cycle?, deleted? } on each name (accounts.add F — acc_subs_set); the page sees
+  // it at once and a refusal puts it back. subsRename(from, to) moves a renamed subscription's row. → { ok, n } | { ok: false, reason }
+  const toSub = (r) => ({ key: String(r.name_key || ''), status: r.status || 'active', hold_until: r.hold_until ? day(r.hold_until) : null, cycle: r.cycle || null, deleted_at: r.deleted_at || null });
+  const subKey = (n) => String(n == null ? '' : n).trim().toLowerCase();
+  const subOf = (name) => data.subs.find((r) => r.key === subKey(name)) || null;
+  async function subsSet(names, patch) {
+    const cl = c(); const keys = [...new Set((Array.isArray(names) ? names : [names]).map(subKey).filter((k) => k && k.length <= 80))].slice(0, 200);
+    if (!cl || !keys.length || !patch || typeof patch !== 'object') return { ok: false, reason: 'invalid' };
+    if (!can().add) return { ok: false, reason: 'forbidden' };
+    const was = data.subs.map((r) => ({ ...r }));
+    const next = (r) => {
+      const o = { ...r };
+      if (patch.status) { o.status = patch.status; o.hold_until = patch.status === 'hold' ? patch.hold_until || null : null; }
+      if ('cycle' in patch) o.cycle = patch.cycle || null;
+      if ('deleted' in patch) o.deleted_at = patch.deleted ? o.deleted_at || new Date().toISOString() : null;
+      return o;
+    };
+    keys.forEach((k) => { const i = data.subs.findIndex((r) => r.key === k); if (i >= 0) data.subs[i] = next(data.subs[i]); else data.subs.push(next({ key: k, status: 'active', hold_until: null, cycle: null, deleted_at: null })); });
+    emit({ subs: keys });
+    try {
+      const { data: n, error } = await cl.rpc('acc_subs_set', { p_names: keys, p_patch: patch });
+      if (error) { data.subs = was; emit({ subs: keys }); const code = String(error.code || ''); return { ok: false, reason: code === 'PGRST202' || code === '42883' ? 'not_ready' : reasonOf(error) }; }
+      return { ok: true, n: Number(n) || keys.length };
+    } catch (e) { data.subs = was; emit({ subs: keys }); return { ok: false, reason: 'network' }; }
+  }
+  async function subsRename(from, to) {
+    const cl = c(); const f = subKey(from), t = subKey(to); if (!cl || !f || !t || f === t) return { ok: true };
+    const r = subOf(f); if (!r) return { ok: true };
+    if (!data.subs.some((x) => x.key === t)) { r.key = t; emit({ subs: [t] }); } else { data.subs = data.subs.filter((x) => x !== r); emit({ subs: [t] }); }
+    try { const { error } = await cl.rpc('acc_subs_rename', { p_from: f, p_to: t }); return error ? { ok: false, reason: reasonOf(error) } : { ok: true }; } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+
   // ---------- phase 4.1: the lists and the approval of a Dokan request ----------
   const lists = (key) => data.lists.filter((r) => r.list === key).map((r) => r.name);
   async function addListItem(key, name) {
@@ -417,5 +454,5 @@
 
   window.IBAccounts = { load, clear, state: () => st, rows: (kind) => data[kind].slice(), balances: () => data.balances.slice(), withdrawals: () => data.withdrawals.slice(),
     settlements: () => data.settlements.slice(), carryOf, createWithdraw,
-    add, update, remove, sales, salesFailed, salesOrders, salesOrdersFailed, refreshSales, statement, ledgerOf, loadLedger, dropLedger, lists, addListItem, approveWithdraw, rejectWithdraw, refreshWithdrawals, refreshing: () => refreshingNow, can, canEdit, toExpense, toVendorMove, toAccountMove, toSettlement, toColumns, KINDS };
+    add, update, remove, sales, salesFailed, salesOrders, salesOrdersFailed, refreshSales, statement, ledgerOf, loadLedger, dropLedger, lists, addListItem, subs: () => data.subs.map((r) => ({ ...r })), subOf, subsSet, subsRename, approveWithdraw, rejectWithdraw, refreshWithdrawals, refreshing: () => refreshingNow, can, canEdit, toExpense, toVendorMove, toAccountMove, toSettlement, toColumns, KINDS };
 })();

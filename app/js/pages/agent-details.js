@@ -132,7 +132,11 @@
     const L = w.IBCS && w.IBCS.data && Array.isArray(w.IBCS.data.customers) ? w.IBCS.data.customers : [];
     return L.map((cu) => ({ name: cu.name, mood: cu.mood, orders: cu.orders, total: cu.total, channels: Array.isArray(cu.channels) ? cu.channels.slice() : [], createdFrom: cu.createdFrom,
       orderList: Array.isArray(cu.orderList) ? cu.orderList.map(() => 1) : [], manualRating: cu.manualRating, refused: cu.refused, returned: cu.returned, openComplaints: cu.openComplaints,
-      lateOpen: cu.lateOpen, conversations: cu.conversations, province: cu.province, lastOrderDays: cu.lastOrderDays }));
+      lateOpen: cu.lateOpen, conversations: cu.conversations, province: cu.provinceName || cu.province, lastOrderDays: cu.lastOrderDays,
+      // Safwat 2 Dec (his drawing of the customers' element): the days of his last order and activity, the team's rating, and what his
+      // orders say of him (kinds only — how he paid, how they were confirmed, where they came from; unknown before 0199)
+      lastOrderAt: cu.lastOrderAt || null, lastActive: cu.lastActive || '', ratingSat: cu.ratingSat, ratingManners: cu.ratingManners, ratingCount: cu.ratingCount,
+      ...(Array.isArray(cu.payments) ? { payments: cu.payments.slice() } : {}), ...(Array.isArray(cu.confirms) ? { confirms: cu.confirms.slice() } : {}), ...(Array.isArray(cu.sources) ? { sources: cu.sources.slice() } : {}) }));
   }
   // the accounts page's own sales of a period (IBAccounts.sales — accounts_sales, cached per range): a Promise of its rows ([] when
   // the member may not see the accounts or the read failed)
@@ -157,9 +161,6 @@
     removedLines: async (cl, s) => { const r = await cl.from('order_items').select('id, order_id, vendor_id, name, sku, qty, updated_at').eq('removed', true).order('updated_at', { ascending: false }).limit(1000); if (!r.error) s.removedLines = r.data || []; },
     log: async (cl, s) => { const A = (root || {}).IBAgentReady; const acts = A && A.LOG_ACTS ? A.LOG_ACTS : []; if (!acts.length) return;
       const r = await cl.from('activity_log').select('id, at, actor, action, entity, entity_id, new_value').in('action', acts).order('at', { ascending: false }).limit(LIMIT); if (!r.error) s.log = r.data || []; },
-    ratings: async (cl, s) => { const [o, c] = await Promise.all([cl.from('customer_ratings').select('id, order_id, sat, manners, at').order('at', { ascending: false }).limit(1000),
-      cl.from('cs_team_ratings').select('id, conversation_id, sat, manners, at').order('at', { ascending: false }).limit(1000)]);
-      s.ratings = (o.error ? [] : o.data || []).concat(c.error ? [] : (c.data || []).map((x) => Object.assign({}, x, { order_id: null }))); },
     mkt: async (cl, s) => { const [sg, ps, tr, cp] = await Promise.all([cl.from('mkt_suggestions').select('id, platform, kind, campaign_name, title, status, created_at').order('created_at', { ascending: false }).limit(500),
       cl.from('mkt_posts').select('id, name, platform, kind, published_at').not('published_at', 'is', null).order('published_at', { ascending: false }).limit(500),
       cl.from('mkt_trends').select('id, title, platform, found_at').order('found_at', { ascending: false }).limit(500),

@@ -984,6 +984,21 @@ export async function installSupabaseMock(page, opts = {}) {
         });
         return json(200, out);
       }
+      // cs_customers_more (0199 — Safwat 2 Dec, his drawing of the customers): per customer what his orders say of him — the payment
+      // kinds, the confirmations and the sources (order_pay_kind / order_source_kind), kinds only; cs.view N → 42501, without orders.view
+      // nothing. `mock.csMoreOff` = before the migration (the function is not there)
+      if (method === 'POST' && path === '/rest/v1/rpc/cs_customers_more') {
+        if (mock.csMoreOff) return json(404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.cs_customers_more without parameters in the schema cache' });
+        if (hasPerm(u, 'cs.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'cs.view is needed' });
+        if (hasPerm(u, 'orders.view') === 'N') return json(200, []);
+        const payKind = (m) => { const x = String(m || '').toLowerCase().trim(); return !x ? null : x === 'cod' ? 'cod' : x.includes('souhoola') ? 'souhoola' : x.includes('installment') ? 'installments' : x.includes('-uig-') || x.includes('wallet') ? 'wallet' : x.startsWith('paymob') || x.includes('card') || x.includes('migs') ? 'card' : 'other'; };
+        const srcKind = (o) => { const x = String(o.utm_source || '').toLowerCase().replace(/\+/g, ' '); const t = String(o.attr_type || '').toLowerCase(); const pf = String(o.ad_platform || '').toLowerCase();
+          return t === 'organic' ? 'organic' : x.includes('tiktok') || pf === 'tiktok' ? 'tiktok' : x.includes('snap') ? 'snapchat' : ['x', 'twitter', 't.co', 'x.com'].includes(x) || x.includes('twitter') ? 'x' : x.includes('whatsapp') || x.startsWith('wa.me') ? 'whatsapp'
+            : (x === 'ig' || x.includes('instagram')) && !x.includes('facebook') ? 'instagram' : x.includes('facebook') || /^(fb|meta)([^a-z]|$)/.test(x) || pf === 'meta' ? 'facebook' : x.includes('google') || pf === 'google' ? 'google' : 'site'; };
+        const uniq = (l) => [...new Set(l.filter(Boolean))].sort();
+        return json(200, mock.cs.customers.filter((c) => !c.merged_into && c.phone).map((c) => { const os = mock.orders.filter((o) => !o.deleted_at && normPhone(o.customer_phone) === c.phone); if (!os.length) return null;
+          return { id: c.id, payments: uniq(os.map((o) => payKind(o.payment_method))), confirms: uniq(os.map((o) => (o.confirm === 'مؤكد بعربون' ? 'deposit' : o.confirm === 'مؤكد بدون عربون' ? 'nodeposit' : null))), sources: uniq(os.map(srcKind)) }; }).filter(Boolean));
+      }
       // cs_campaign_schedule (0042, decision 23): cs.manage; a draft / paused campaign; the queued recipients = the picked customers who
       // agreed, are not blocked / merged and have a phone; the campaign «مجدولة» at p_at with its size
       if (method === 'POST' && path === '/rest/v1/rpc/cs_campaign_schedule') {

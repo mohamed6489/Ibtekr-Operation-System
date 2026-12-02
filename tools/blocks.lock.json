@@ -53,7 +53,7 @@
   },
   "14-kit.js": {
     "prototype": "2a924af8c731555a02958f802f051efe4ef180be78d65a0f3340b342a064e432",
-    "current": "482cdae28b45f4f9f97ee72533f9dad6d966e53abcf94e63bd7f4cfa10b3d785"
+    "current": "16613a1432c42bb4876a03cea7e7085ef907a47d0f4150a118a5dd7dcd8053f2"
   },
   "15-page-hr.js": {
     "prototype": "ee600dbb6d1a699847ee0528e7454c3bc857f4801989b1cf85cdba72aa135d76",
@@ -73,11 +73,11 @@
   },
   "19-cs-domain.js": {
     "prototype": "5316d08c265ce14e7ed3340ddd6547f4f665dddc07dd3d76bf3868c8ad1f5192",
-    "current": "aeebe2498d58669ed6fcbb53a8b7a6acf96e5e14a30d81d1370ecf88a4a5b23d"
+    "current": "41cd5abf14d6c62d108c3954f8244ec005feb9c36bbeca4adc8f701c2aab24c3"
   },
   "20-page-cs.js": {
     "prototype": "07edfb71ffed3920bba96b1602645c9224249cc9a0ce63e07b4d4fe58295118b",
-    "current": "567943e614d054fc7e8d37d095a74ccc3b18aa537565f11db5f7cc72ece6ff6d"
+    "current": "22c98ca547b804edbe4678bb5266ca67ed22f3e256e25d4450cc94361e1c1e69"
   },
   "21-shell.js": {
     "prototype": "da3316ca93e76c490b7a58d4f817bdc7852887e007200bb438efa591045a05f9",

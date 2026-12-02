@@ -288,6 +288,11 @@
 
   // ---- Modal ----
   let modalRoot = null;
+  // The keys are the top layer's alone (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-layer-keys.md): a popup or a drawer with
+  // another one opened over it leaves Esc and the focus trap to that one. One press closes one layer — a drawer answered every Esc
+  // itself, so Esc on a popup over the maker's file closed the file too — and Shift+Tab moves inside the top one (a covered layer
+  // pulled the focus to itself first, and the popup then put it on its last button).
+  const onTop = (scrim) => { const all = document.querySelectorAll('.scrim'); return all[all.length - 1] === scrim; };
   // canClose (comments decision 34): asked when the member leaves by ×, Esc or a click outside — false keeps the popup (the caller
   // shows why); api.close() from the caller's own buttons always closes.
   function Modal({ title, body, footer, onClose, share, canClose }) {
@@ -301,8 +306,9 @@
     const scrim = h('div', { class: 'scrim' }, dialog);
     scrim.addEventListener('mousedown', (e) => { if (e.target === scrim) leave(); });
     const keys = (e) => {
-      // Esc is the top popup's alone: one under another popup stays (its own question, if it has one, is not asked twice)
-      if (e.key === 'Escape' && !openClose) { const all = document.querySelectorAll('.scrim'); if (all[all.length - 1] !== scrim) return; e.preventDefault(); leave(); }
+      // Esc and Tab are the top popup's alone: one under another layer stays (its own question, if it has one, is not asked twice)
+      if ((e.key !== 'Escape' && e.key !== 'Tab') || !onTop(scrim)) return;
+      if (e.key === 'Escape' && !openClose) { e.preventDefault(); leave(); }
       if (e.key === 'Tab') { const f = [...dialog.querySelectorAll('button:not([disabled]),input,[tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null); if (!f.length) return; const i = f.indexOf(document.activeElement);
         if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } }
     };
@@ -494,7 +500,8 @@
     const btn = Button({ type: 'primary', label: 'إرسال', icon: 'send', disabled, onClick: send });
     return h('div', { class: 'reply' }, ta, h('div', { class: 'row' }, btn, h('span', { class: 't-small hint' }, IconButton({ icon: 'attach', label: 'إضافة مرفق (غير متاح في النموذج)', attrs: { disabled: true } }), 'Enter للإرسال · Shift+Enter سطر جديد')));
   }
-  // Drawer: side sheet (role=dialog) with focus trap, Esc, scrim; same plumbing as Modal
+  // Drawer: side sheet (role=dialog) with focus trap, Esc, scrim; same plumbing as Modal — the keys are its own only while nothing
+  // is opened over it (onTop)
   function Drawer({ label, onClose }) {
     const prev = document.activeElement;
     const close = () => { scrim.remove(); document.removeEventListener('keydown', keys, true); if (prev && prev.focus) prev.focus(); onClose && onClose(); };
@@ -502,6 +509,7 @@
     const scrim = h('div', { class: 'scrim drawer-scrim' }, panel);
     scrim.addEventListener('mousedown', (e) => { if (e.target === scrim) close(); });
     const keys = (e) => {
+      if ((e.key !== 'Escape' && e.key !== 'Tab') || !onTop(scrim)) return;
       if (e.key === 'Escape' && !openClose) { e.preventDefault(); close(); }
       if (e.key === 'Tab') { const f = [...panel.querySelectorAll('button:not([disabled]),input,textarea,[tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null); if (!f.length) return; const i = f.indexOf(document.activeElement);
         if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } }

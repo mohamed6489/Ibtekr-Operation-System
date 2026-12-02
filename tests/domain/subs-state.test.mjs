@@ -74,3 +74,14 @@ test('a year of it: paid several years ahead = its share; monthly × 12; every 3
   assert.equal(S.yearly(2000, '2y', ''), 1000);
   assert.equal(S.yearly(33175.5, 'year', 'سنوي'), 33175.5);
 });
+
+test('0208: the lifetime cycle — «مدى الحياة», no next end, no yearly cost, quiet', () => {
+
+  assert.equal(S.normCycle('life'), 'life'); assert.equal(S.cycleOk('life'), true);
+  assert.equal(S.cycleName('life'), 'مدى الحياة');
+  assert.equal(S.nextEnd('2026-12-02', 'life'), '');
+  assert.equal(S.yearly(399, 'life', ''), 0);
+  assert.equal(S.cycleOf({ cycle: 'life' }, 'شهري'), 'life');
+  assert.equal(S.quiet({ status: 'active', cycle: 'life' }, '2026-12-02'), true);
+  assert.equal(S.quiet({ status: 'active', cycle: '1y' }, '2026-12-02'), false);
+});

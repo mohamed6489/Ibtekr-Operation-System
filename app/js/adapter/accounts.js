@@ -140,7 +140,7 @@
       const adFrom = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10); const adTo = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
       let adRead = Promise.resolve([]); try { if (cl.rpc) adRead = Promise.resolve(cl.rpc('acc_ad_spend', { p_from: adFrom, p_to: adTo })).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []); } catch (e) { adRead = Promise.resolve([]); }
       // 0203 (Safwat 2 Dec): each subscription's own state (stopped / held / deleted / cycle); before the migration none (all active)
-      const subRead = Promise.resolve(cl.from('acc_subscriptions').select('name_key, status, hold_until, cycle, deleted_at, price_usd, plan, kind').range(0, 999)).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : null), () => null);
+      const subRead = Promise.resolve(cl.from('acc_subscriptions').select('name_key, status, hold_until, cycle, deleted_at, price_usd, plan, kind, name, ends, prior_usd, note').range(0, 999)).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : null), () => null);
       const res = await Promise.all(reads); const ads = await adRead; const subRows = await subRead;
       const bad = res.find((r) => r.error); if (bad) throw bad.error;
       Object.keys(KINDS).forEach((kind, i) => { data[kind] = (res[i].data || []).map(TO[kind]); });
@@ -321,11 +321,13 @@
 
   // ---------- 0203 (Safwat 2 Dec): a subscription's own state — stop, hold until a day, delete, the renewal cycle ----------
   // the rows: { key (the name lower, trimmed), status: active | paused | hold, hold_until, cycle, deleted_at } — no row = active.
-  // subsSet(names, patch) — patch { status?, hold_until?, cycle?, deleted?, price_usd?, plan?, kind? (0208) } on each name (accounts.add F — acc_subs_set); the page sees
+  // subsSet(names, patch) — patch { status?, hold_until?, cycle?, deleted?, price_usd?, plan?, kind?, prior_usd?, ends?, note? (0208) } on each name (accounts.add F — acc_subs_set); the page sees
   // it at once and a refusal puts it back. subsRename(from, to) moves a renamed subscription's row. → { ok, n } | { ok: false, reason }
   // 0208: and the terms of its next renewal — price_usd (dollars), plan, kind (null = not set: the page falls back on the latest payment)
   const toSub = (r) => ({ key: String(r.name_key || ''), status: r.status || 'active', hold_until: r.hold_until ? day(r.hold_until) : null, cycle: r.cycle || null, deleted_at: r.deleted_at || null,
-    price_usd: r.price_usd == null ? null : num(r.price_usd), plan: r.plan || null, kind: r.kind || null });
+    price_usd: r.price_usd == null ? null : num(r.price_usd), plan: r.plan || null, kind: r.kind || null,
+    // and a subscription with no payment here: its shown name, its renewal day; the dollars paid before the system; the member's note
+    name: r.name || null, ends: r.ends ? day(r.ends) : null, prior_usd: r.prior_usd == null ? null : num(r.prior_usd), note: r.note || null });
   const subKey = (n) => String(n == null ? '' : n).trim().toLowerCase();
   const subOf = (name) => data.subs.find((r) => r.key === subKey(name)) || null;
   async function subsSet(names, patch) {
@@ -341,9 +343,12 @@
       if ('price_usd' in patch) o.price_usd = patch.price_usd == null ? null : Number(patch.price_usd);
       if ('plan' in patch) o.plan = patch.plan || null;
       if ('kind' in patch) o.kind = patch.kind || null;
+      if ('prior_usd' in patch) o.prior_usd = patch.prior_usd == null ? null : Number(patch.prior_usd);
+      if ('ends' in patch) o.ends = patch.ends || null;
+      if ('note' in patch) o.note = patch.note || null;
       return o;
     };
-    keys.forEach((k) => { const i = data.subs.findIndex((r) => r.key === k); if (i >= 0) data.subs[i] = next(data.subs[i]); else data.subs.push(next({ key: k, status: 'active', hold_until: null, cycle: null, deleted_at: null, price_usd: null, plan: null, kind: null })); });
+    keys.forEach((k) => { const i = data.subs.findIndex((r) => r.key === k); if (i >= 0) data.subs[i] = next(data.subs[i]); else data.subs.push(next({ key: k, name: (Array.isArray(names) ? names : [names]).map((n) => String(n == null ? '' : n).replace(/\s+/g, ' ').trim()).find((n) => n.toLowerCase() === k) || null, status: 'active', hold_until: null, cycle: null, deleted_at: null, price_usd: null, plan: null, kind: null, ends: null, prior_usd: null, note: null })); });
     emit({ subs: keys });
     try {
       const { data: n, error } = await cl.rpc('acc_subs_set', { p_names: keys, p_patch: patch });
@@ -354,7 +359,7 @@
   async function subsRename(from, to) {
     const cl = c(); const f = subKey(from), t = subKey(to); if (!cl || !f || !t || f === t) return { ok: true };
     const r = subOf(f); if (!r) return { ok: true };
-    if (!data.subs.some((x) => x.key === t)) { r.key = t; emit({ subs: [t] }); } else { data.subs = data.subs.filter((x) => x !== r); emit({ subs: [t] }); }
+    if (!data.subs.some((x) => x.key === t)) { r.key = t; r.name = String(to).replace(/\s+/g, ' ').trim() || null; emit({ subs: [t] }); } else { data.subs = data.subs.filter((x) => x !== r); emit({ subs: [t] }); }
     try { const { error } = await cl.rpc('acc_subs_rename', { p_from: f, p_to: t }); return error ? { ok: false, reason: reasonOf(error) } : { ok: true }; } catch (e) { return { ok: false, reason: 'network' }; }
   }
 

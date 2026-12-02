@@ -257,6 +257,42 @@ test('subscriptions (0208): a new price or plan from «تعديل» is for the n
   await expect(modal(page).locator('#f-amount')).toHaveValue('');
 });
 
+// 0208 (Safwat 2 Dec — «حط بقية الاشتراكات اللي مش موجودة حتى اللي مكتوب عليه expire» · «ضفلنا إني أعمل اشتراك مدى الحياة»): a subscription
+// with no payment here (its own row — shown name, price, the dollars paid before the system) has no renewal day until one is written
+// from «تعديل»; a lifetime one is never renewed nor due; a new payment can be «مدى الحياة» (no end asked)
+test('subscriptions (0208): one with no payment here, its day written from «تعديل»; a lifetime one; a lifetime payment added', async ({ page }) => {
+  const row = (name_key, x) => Object.assign({ name_key, status: 'active', hold_until: null, cycle: null, deleted_at: null, price_usd: null, plan: null, kind: null, name: null, ends: null, prior_usd: null, note: null }, x);
+  mock.accSubs.push(row('dokan pro (marketplace)', { name: 'Dokan Pro (Marketplace)', kind: 'Plugin', price_usd: 249, prior_usd: 498, note: 'Starter Plan', cycle: '1y' }),
+    row('woodmart', { name: 'Woodmart', kind: 'Plugin', price_usd: 29, prior_usd: 29, cycle: 'life', note: 'Theme & updates' }));
+  await openAccounts(page);
+  await tab(page, 'الاشتراكات').click();
+  const cells = async (name) => (await main(page).locator('.subs-tbl tbody tr').filter({ has: page.locator('[data-sub-menu="' + name + '"]') }).locator('td').allTextContents()).map((t) => t.replace(/[٬,]/g, '').trim());
+  let d = await cells('Dokan Pro (Marketplace)');
+  expect([d[3], d[5], d[6], d[7], d[8], d[9], d[13]]).toEqual(['Plugin', '249.00', 'سنوي', '—', 'من غير تاريخ تجديد', '498.00', 'Starter Plan']);
+  const w = await cells('Woodmart');
+  expect([w[6], w[7], w[8], w[9], w[11]]).toEqual(['مدى الحياة', '—', 'مدى الحياة', '29.00', '— مدى الحياة']);
+  await main(page).locator('[data-sub-menu="Woodmart"]').click();
+  await expect(page.getByRole('menuitem', { name: 'جدّد', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // «تعديل» the one with no payment: its renewal day on its own row
+  await main(page).locator('[data-sub-menu="Dokan Pro (Marketplace)"]').click(); await page.getByRole('menuitem', { name: 'تعديل', exact: true }).click();
+  const ends = cairoDay(40); await modal(page).locator('#ends').fill(ends.split('-').reverse().join('/')); await modal(page).locator('#ends').press('Tab');
+  await modal(page).getByRole('button', { name: 'احفظ' }).click();
+  await expect.poll(() => (mock.accSubs.find((x) => x.name_key === 'dokan pro (marketplace)') || {}).ends).toBe(ends);
+  await expect.poll(async () => (await cells('Dokan Pro (Marketplace)'))[8]).toMatch(/باقي (39|40) يوم/);
+  // a lifetime payment: no end, no alert asked; its cycle written with its terms
+  await main(page).locator('[data-sub-add]').click(); await expect(modal(page)).toBeVisible();
+  await modal(page).locator('#f-amount').fill('21481.84');
+  await pick(page, 'f-subname', 'Canva');
+  await pick(page, 'f-subcycle', 'مدى الحياة');
+  await expect(modal(page).locator('#f-subends')).toHaveCount(0);
+  await modal(page).locator('#f-subusd').fill('399');
+  await saveForm(page);
+  await expect(modal(page)).toBeHidden();
+  await expect.poll(() => mock.acc.acc_expenses.find((x) => x.sub_name === 'Canva') || null).toMatchObject({ sub_usd: 399, sub_ends: cairoDay(0) });
+  await expect.poll(() => (mock.accSubs.find((x) => x.name_key === 'canva') || {}).cycle).toBe('life');
+});
+
 test('makers: Dokan balance, the open Dokan request, a deposit recorded here lowers the net; the brief and the Dokan statement read-only', async ({ page }) => {
   await openAccounts(page);
   await page.evaluate(() => window.IBReportBlocks.periodSet('makers-acc', { from: '2020-01-01', to: '2030-12-31' })); // Safwat 24 Nov: the tab's period — every date here

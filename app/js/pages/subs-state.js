@@ -27,11 +27,15 @@
     if (!m) return null; const n = Number(m[1]); const u = UNITS.find((x) => x[0] === m[2]);
     return n <= u[2] ? { n, u: m[2] } : null;
   }
-  const normCycle = (c) => { const p = cycleParts(c); return p ? p.n + p.u : null; };
-  const cycleOk = (c) => !!cycleParts(c);
+  // 0208 (Safwat 2 Dec — «ضفلنا في الاشتراكات إني أعمل اشتراك مدى الحياة»): 'life' — no renewal, no alert, out of the yearly cost
+  const LIFE = 'life';
+  const isLife = (c) => c === LIFE;
+  const normCycle = (c) => { if (isLife(c)) return LIFE; const p = cycleParts(c); return p ? p.n + p.u : null; };
+  const cycleOk = (c) => isLife(c) || !!cycleParts(c);
   const cycleOf = (row, note) => (row && normCycle(row.cycle)) || (/شهري/.test(String(note || '')) ? '1m' : '1y');
   const WORDS = { d: ['يوم', 'يومين', 'أيام'], w: ['أسبوعي', 'أسبوعين', 'أسابيع', 'أسبوع'], m: ['شهري', 'شهرين', 'شهور', 'شهر'], y: ['سنوي', 'سنتين', 'سنين', 'سنة'] };
   function cycleName(c) {
+    if (isLife(c)) return 'مدى الحياة';
     const p = cycleParts(c); if (!p) return 'سنوي';
     const pre = CYCLES.find((x) => x[0] === p.n + p.u); if (pre) return pre[1];
     const w = WORDS[p.u];
@@ -41,12 +45,14 @@
   }
   function addDays(iso, n) { if (!ISO.test(String(iso || ''))) return ''; const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
   function nextEnd(ends, cycle) {
+    if (isLife(cycle)) return '';
     const p = cycleParts(cycle) || { n: 1, u: 'y' };
     return p.u === 'd' ? addDays(ends, p.n) : p.u === 'w' ? addDays(ends, 7 * p.n) : addMonths(ends, p.u === 'y' ? 12 * p.n : p.n);
   }
   // a year of it: a payment for several years ahead («مدفوع 10 سنين» in the note — Safwat's sheet, 1 Dec) is its share; else by the cycle
   function paidYears(note) { const m = /مدفوع\s*([0-9٠-٩]{1,2})\s*سن/.exec(String(note || '')); const n = m ? Number(m[1].replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))) : 0; return n >= 2 ? n : 1; }
   function yearly(amount, cycle, note) {
+    if (isLife(cycle)) return 0;
     const a = Number(amount) || 0; const n = paidYears(note);
     if (n > 1) return Math.round((a / n) * 100) / 100;
     const p = cycleParts(cycle) || { n: 1, u: 'y' };
@@ -60,8 +66,8 @@
     if (r.status === 'hold' && r.hold_until && r.hold_until > today) return { kind: 'hold', until: r.hold_until, deleted };
     return { kind: 'active', until: '', deleted };
   }
-  const quiet = (row, today) => { const s = stateOf(row, today); return s.deleted || s.kind !== 'active'; }; // no alert, not «محتاجة تجديد»
+  const quiet = (row, today) => { const s = stateOf(row, today); return s.deleted || s.kind !== 'active' || isLife(row && row.cycle); }; // no alert, not «محتاجة تجديد»
   const STATE_NAMES = { active: 'نشط', paused: 'متوقف', hold: 'معلّق' };
-  const api = { keyOf, addMonths, addDays, HOLDS, holdUntil, holdOk, UNITS, CYCLES, cycleParts, normCycle, cycleOk, cycleOf, cycleName, nextEnd, paidYears, yearly, stateOf, quiet, STATE_NAMES };
+  const api = { keyOf, addMonths, addDays, HOLDS, holdUntil, holdOk, UNITS, CYCLES, LIFE, isLife, cycleParts, normCycle, cycleOk, cycleOf, cycleName, nextEnd, paidYears, yearly, stateOf, quiet, STATE_NAMES };
   if (typeof window !== 'undefined') window.IBSubs = api;
 })();

@@ -3082,7 +3082,7 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 صفوت 2 ديسمبر: «إجمالي الدفعات و بالدولار … السعر في عمود لوحده … تغيير الباقة أو السعر على الجديد فقط … النوع في عمود لوحده … الملاحظة لملحوظاتي».
 1. **طبّق `0208_sub_terms.sql` قبل الدمج** (أعمدة `acc_expenses.sub_usd` / `sub_plan` و`acc_subscriptions.price_usd` / `plan` / `kind`، و`acc_subs_set` بالشروط، و`settings_public` بـ `subKinds`) — الصفحة بعد الدمج بتقرا `sub_usd` / `sub_plan` بالاسم، فمن غيره «الحسابات» كلها بتقع.
 2. **ادمج الـ PR.** مفيش Edge Function اتغيّرت.
-3. **نقل الملاحظات القديمة (مرة واحدة — بعد موافقة صفوت على الجدول):** لكل اشتراك `acc_subs_set` (أو `update acc_subscriptions` كـ postgres) بالنوع والباقة والسعر والدورة، و`update acc_expenses set sub_usd = …, sub_plan = …, sub_note = null where id = …` على دفعته.
+3. **نقل الملاحظات القديمة وبقية الشيت (مرة واحدة — بعد موافقة صفوت):** الـ 10 اللي مش في السيستم صفوف `acc_subscriptions` بـ `name` و`kind` و`price_usd` و`prior_usd` (= «Payment cycles» × السعر) و`note` والـ Lifetime دورتهم `life`، وللـ 11 اللي ليهم دفعات `prior_usd` = (الدورات − 1) × السعر؛ لكل اشتراك `acc_subs_set` (أو `update acc_subscriptions` كـ postgres) بالنوع والباقة والسعر والدورة، و`update acc_expenses set sub_usd = …, sub_plan = …, sub_note = null where id = …` على دفعته.
 4. **اتأكد:** «الحسابات › الاشتراكات» — أعمدة النوع / الباقة / السعر ($) / إجمالي الدفعات ($)، و«تعديل» بالسعر الجديد بيغيّر `acc_subscriptions.price_usd` بس (`select sub_usd from acc_expenses where sub_name = …` زي ما هو).
 5. **RLS على الحي:** workflow `rls-live` بـ `rls_acc_subscriptions` و`rls_settings_lists_all`.
 

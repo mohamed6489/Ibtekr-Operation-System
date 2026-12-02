@@ -754,3 +754,12 @@
   .so-pick .pop-anchor{flex:1 1 100%;min-width:0}
   .so-pick .select{width:100%}
 }
+
+/* ---------- 44. «دخلنا يوم جديد» (the owner 2 Dec — docs/superpowers/plans/2026-12-02-day-turn.md) ----------
+   On a phone the card takes the screen's width and its two buttons share the line under its words. (Its place under the top bar
+   is measured by js/pages/day-turn.js on every screen — the bar is 56px high up to 1023px.) */
+@media (max-width:767px){
+  .ib-day{width:calc(var(--day-w,100vw) - 24px);max-width:none;justify-content:flex-start}
+  .ib-day-acts{flex:1 1 100%}
+  .ib-day-acts .btn{flex:1 1 0}
+}

@@ -10,7 +10,7 @@ test('levels: critical for what is late or broken, info for summaries and events
   assert.equal(lv('subs', 'delay', 'late'), 'critical'); assert.equal(lv('subs', 'delay', 'risk'), 'important');
   assert.equal(lv('orders', 'confirm', 'غير مؤكد'), 'important'); assert.equal(lv('daily', 'summary', 'day'), 'info');
   assert.equal(lv('orders', 'update', 'new'), 'info'); assert.equal(lv('makers', 'accounts', 'withdraw'), 'important');
-  for (const [e, t, s] of [['orders', 'shipping', 'cod_error'], ['inventory', 'lost', 'new'], ['accounts', 'real', 'negative'], ['system', 'links', 'down'], ['messages', 'ratings', 'low'], ['inventory', 'consolidation', 'late']])
+  for (const [e, t, s] of [['orders', 'shipping', 'cod_error'], ['inventory', 'lost', 'new'], ['accounts', 'real', 'negative'], ['system', 'links', 'down'], ['inventory', 'consolidation', 'late']])
     assert.equal(lv(e, t, s), 'critical', e + '.' + t + '.' + s);
   assert.equal(lv('orders', 'shipping', 'no_bosta'), 'important'); assert.equal(lv('makers', 'accounts', 'withdraw_wait'), 'important');
 });

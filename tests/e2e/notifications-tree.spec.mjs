@@ -190,7 +190,7 @@ test('Safwat 29 Nov — his second drawing in the alert form: «طلبات ال�
   await f2.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']);
   await page.getByRole('option', { name: 'التقييم الشهري' }).click();
   await f2.locator('#nr-type').click(); await page.getByRole('option', { name: 'تحديث' }).click();
-  await f2.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف']);
+  await f2.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']); // + the members' own changes (Safwat 2 Dec)
 });
 
 

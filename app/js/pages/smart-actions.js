@@ -108,8 +108,11 @@
   function partName(p) {
     const one = p.states.length === 1 ? REPORT_NAMES[p.element + '.' + p.type + '.' + p.states[0]] : '';
     const c = C(); const L = lists();
-    const st = (s) => { const x = c && c.stateOf ? c.stateOf(p.element, p.type, s, L) : null; return (x && x.label) || s; };
+    // a customers' typed state says what was typed with it («أكبر من 1,000 ج.م» — IBCustomerFilters.stateLabel)
+    const CF = w.IBCustomerFilters;
+    const st = (s) => { if (p.element === 'customers' && CF && CF.stateLabel) return CF.stateLabel(p.type, s); const x = c && c.stateOf ? c.stateOf(p.element, p.type, s, L) : null; return (x && x.label) || s; };
     let name = one;
+    if (!name && p.element === 'customers') name = p.type === 'list' ? 'كل العملاء' : 'عملاء — ' + ((CF && CF.TYPE_LABEL && CF.TYPE_LABEL[p.type]) || p.type) + ': ' + p.states.map(st).join(' / ');
     if (!name && p.element === 'orders' && (p.type === 'confirm' || p.type === 'status')) name = 'أوردرات ' + p.states.map(st).join(' / ');
     if (!name) { const e = c && c.el ? c.el(p.element) : null; name = ((e && e.label) || p.element) + ' — ' + p.states.map(st).join('، '); }
     return p.items.length ? name + ' — ' + p.items.slice(0, 2).join('، ') + (p.items.length > 2 ? '…' : '') : name;

@@ -31,3 +31,18 @@ for (const [name, re] of GROUPS) {
     expect(mock.unhandled).toEqual([]);
   });
 }
+// The walk's own move between two tours (CI 1 Dec — «the makers…» timed out waiting for the dashboard): what the last tour left open
+// is closed before the move. Here every hashchange reaches the page 300 ms late — the order a busy machine gives, the Escape (input)
+// handled ahead of it: closed after the move, the maker's file wrote «#makers» back and the router never read «#dashboard».
+test('between two tours: what the last one left open is closed before the move to the dashboard — a hashchange handled late still lands on it', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.addInitScript(() => {
+    window.addEventListener('hashchange', (e) => { if (!e.isTrusted) return; e.stopImmediatePropagation(); setTimeout(() => window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: e.oldURL, newURL: e.newURL })), 300); }, true);
+  });
+  const mock = await setup(page); await signIn(page);
+  expect(await walk(page, 'edit.maker')).toBe('ok');
+  // «تعديل مبتكر» ends in the maker's file: still open, the address the file's
+  await expect(page.locator('.drawer')).toBeVisible(); expect(await page.evaluate(() => location.hash)).toMatch(/^#makers\/./);
+  expect(await walk(page, 'delete.maker')).toBe('ok');
+  expect(mock.unhandled).toEqual([]);
+});

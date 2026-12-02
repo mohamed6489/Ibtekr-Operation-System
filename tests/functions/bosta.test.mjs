@@ -176,3 +176,15 @@ test('Bosta\'s delivery reads the team\'s address once it is set here, not the s
   const site = deliveryOf(base, [], NAMES).body.dropOffAddress;
   assert.equal(site.firstLine, 'العنوان القديم في الجيزة'); assert.equal(site.districtId, 'old');
 });
+
+// Safwat 2 Dec («تحصيل بوسطة ماتحدثش» on old delivered orders): a shipment Bosta finished can't be edited — its cash is left and no alert;
+// the page / server list (BOSTA_DONE) = bosta_state_done() in 0207
+test('a finished shipment (delivered / back / lost …, any letter case) is left — the same words as bosta_state_done() in 0207', async () => {
+  const { BOSTA_DONE, bostaDone } = await import('../../supabase/functions/_shared/bosta.js');
+  assert.equal(bostaDone('Delivered'), true); assert.equal(bostaDone(' returned to business '), true); assert.equal(bostaDone('Lost'), true);
+  assert.equal(bostaDone('Pickup requested'), false); assert.equal(bostaDone('Out for delivery'), false); assert.equal(bostaDone(null), false);
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync(new URL('../../supabase/migrations/0207_bosta_done.sql', import.meta.url), 'utf8');
+  const inSql = /in \(([^)]*)\)/.exec(sql.slice(sql.indexOf('function public.bosta_state_done')))[1].match(/'([^']+)'/g).map((x) => x.slice(1, -1));
+  assert.deepEqual(inSql, [...BOSTA_DONE]);
+});

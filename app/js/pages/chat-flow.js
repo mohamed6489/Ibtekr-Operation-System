@@ -76,7 +76,7 @@
   // the ad accounts before the pages (an «إعلانات ميتا» is not the Facebook page)
   const PLATFORMS = [['metaads', 'ads', /(اعلانات|ادز|ads) ?(ميتا|فيسبوك|meta|facebook)|(ميتا|meta|فيسبوك|facebook) ?(ادز|ads|اعلانات)/], ['googleads', 'ads', /(اعلانات|ادز|ads) ?(جوجل|google)|(جوجل|google) ?(ادز|ads|اعلانات)/],
     ['tiktokads', 'ads', /(اعلانات|ادز|ads) ?(تيك ?توك|tiktok)|(تيك ?توك|tiktok) ?(ادز|ads|اعلانات)/],
-    ['wa', 'social', /واتساب|واتس اب|whatsapp/], ['instagram', 'social', /انستجرام|انستا|instagram/], ['messenger', 'social', /ماسنجر|messenger|فيسبوك|facebook|ميتا|(^|\s)meta(\s|$)/],
+    ['wa2', 'social', /(واتساب|واتس اب|whatsapp) ?(ال)?(مبتكرين|مبتكر|makers?|vendors?|2)/], ['wa', 'social', /واتساب|واتس اب|whatsapp/], // «واتساب المبتكرين» before WhatsApp 1 (2026-12-02-wa-vendors.md) ['instagram', 'social', /انستجرام|انستا|instagram/], ['messenger', 'social', /ماسنجر|messenger|فيسبوك|facebook|ميتا|(^|\s)meta(\s|$)/],
     ['woo', 'site', /ووكومرس|ووكوميرس|woocommerce|(^|\s)woo(\s|$)/], ['bosta', 'site', /بوسطه|bosta/], ['airtable', 'site', /airtable|اير ?تيبل/], ['sheets', 'site', /جوجل شيت|google sheet|(^|\s)sheets(\s|$)|شيتس/],
     ['paymob', 'site', /باي ?موب|paymob/], ['n8n', 'site', /(^|\s)n8n(\s|$)/], ['resend', 'site', /resend|ريسند|ري سيند/], ['youtube', 'site', /يوتيوب|youtube/], ['serpapi', 'site', /serp ?api|سيرب/],
     ['github', 'site', /github|جيت ?هب/], ['shopify', 'site', /شوبيفاي|shopify/],

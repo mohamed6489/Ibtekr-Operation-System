@@ -112,7 +112,8 @@
     const chState = (id, pk) => { const c = ch(id); if (pausedTill(raw.paused, pk, now)) return 'paused'; if (!c) return 'unlinked'; return c.status === 'connected' ? 'on' : c.status === 'error' ? 'err' : 'unlinked'; };
     const metaParts = [P('Messenger', 'Graph API', 'رسايل الصفحة والتعليقات', 'الاتجاهين', { state: chState('messenger', 'meta') }), P('Instagram', 'Graph API', 'الرسايل والتعليقات', 'الاتجاهين', { state: chState('instagram', 'meta') }),
       P('النشر', 'Graph API', 'البوستات والريلز وأرقامها', 'الاتجاهين', { state: chState('messenger', 'meta') }), P('WhatsApp Cloud API', 'API', 'واتساب العملاء — نفس الرقم على الموبايل', 'الاتجاهين', { state: chState('wa1', 'wa1') }),
-      P('واتساب المبتكرين', 'جسر QR', 'مخفي لحد ما تفتحه', '—', { state: chState('wa2', 'wa2') === 'on' ? 'on' : 'idle' }),
+      // 2026-12-02-wa-vendors.md (0201): the makers' WhatsApp Business number on the Cloud API, like WhatsApp 1 — paused under «wa2»
+      P('واتساب المبتكرين', 'WhatsApp Cloud API', 'محادثات المبتكرين — نفس الرقم على الموبايل', 'الاتجاهين', { state: chState('wa2', 'wa2') === 'unlinked' ? 'idle' : chState('wa2', 'wa2') }),
       // 2026-11-30-wa-orders.md decision 7: the orders' number on the same bridge (Google Cloud) — a new order's message, no Meta template
       P('واتساب الأوردرات', 'جسر QR', 'رسالة لكل أوردر جديد — رقم منفصل', 'الاتجاهين', { state: chState('wa3', 'wa3') === 'unlinked' ? 'idle' : chState('wa3', 'wa3') })];
     sys.push({ id: 'meta', glyph: 'meta', name: 'ميتا وواتساب', now: 'الصفحة وواتساب 1', job: 'الرسايل والتعليقات والنشر وواتساب العملاء', imp: 3, state: groupState(metaParts.slice(0, 4), null), pauseKeys: ['meta', 'wa1'], link: 'social',

@@ -45,7 +45,7 @@ test('secretPublic shows a secret as its tail only; probesOf names a safe read o
   assert.equal(probesOf('higgsfield', { key: 'x' }), null); assert.equal(probesOf('mcp_x', { url: 'https://m' }), null);
   assert.equal(probesOf('gemini', { key: 'k' })[0].headers['x-goog-api-key'], 'k');
   assert.deepEqual([401, 403, 404, 429, 500, 400, 200].map(probeCode), ['unauthorized', 'unauthorized', 'not_found', 'rate', 'provider', 'refused', 'ok']);
-  assert.equal(CARDS.length, 28); // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
+  assert.equal(CARDS.length, 29); // + «واتساب المبتكرين» (wa2 — 2 Dec, 2026-12-02-wa-vendors.md) // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
   assert.ok(CARDS.every((c) => !c.secret || nameOk(c.secret)));
   // fal.ai: its pricing read with «Key …» — no spend — and what it says
   const fal = probesOf('fal', { key: 'key-id:key-secret' })[0];

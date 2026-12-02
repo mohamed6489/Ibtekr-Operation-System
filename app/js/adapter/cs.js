@@ -592,11 +592,14 @@
   // ---------- the Meta channel (phase 6.2): Edge Function cs-channel — the link (the admin), the sending, the comment actions ----------
   const FN = 'cs-channel';
   const META = ['messenger', 'instagram'];
-  // decision 26 (0043): WhatsApp 1 on Meta's Cloud API — its own Edge Function, cs-whatsapp
+  // decision 26 (0043): WhatsApp 1 on Meta's Cloud API — its own Edge Function, cs-whatsapp; «واتساب المبتكرين» (wa2 — 0201,
+  // docs/superpowers/plans/2026-12-02-wa-vendors.md) on the same function, its own number
   const WA_FN = 'cs-whatsapp';
-  const waCloud = () => !!data.channels.wa1 && data.channels.wa1.kind === 'meta';
-  const metaChannel = (v) => !!v && (META.includes(v.channel) || (v.channel === 'wa1' && waCloud()));
-  const fnOf = (channel) => (channel === 'wa1' ? WA_FN : FN);
+  const WA_CLOUD = ['wa1', 'wa2'];
+  const waCloud = (id) => { const ch = data.channels[id || 'wa1']; return !!ch && ch.kind === 'meta'; };
+  const metaChannel = (v) => !!v && (META.includes(v.channel) || (WA_CLOUD.includes(v.channel) && waCloud(v.channel)));
+  const fnOf = (channel) => (WA_CLOUD.includes(channel) ? WA_FN : FN);
+  const waArgs = (id) => (id === 'wa2' ? { channel: 'wa2' } : {}); // WhatsApp 1 is cs-whatsapp's default
   const metaConnected = (v) => { const ch = data.channels[v.channel]; return !!ch && ch.status === 'connected'; };
   async function invoke(body, fn) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
@@ -758,7 +761,7 @@
   // the admin: the Facebook dialog's url (the page sends the browser there; Meta comes back to app/meta-callback.html)
   async function connectStart(id) {
     if (!can().admin) return { ok: false, reason: 'forbidden' };
-    const r = id === 'wa1' ? await invoke({ action: 'connect_start' }, WA_FN) : await invoke({ action: 'connect_start', channel: META.includes(id) ? id : 'messenger' });
+    const r = WA_CLOUD.includes(id) ? await invoke(Object.assign({ action: 'connect_start' }, waArgs(id)), WA_FN) : await invoke({ action: 'connect_start', channel: META.includes(id) ? id : 'messenger' });
     if (!r.ok) return r;
     const url = typeof r.body.url === 'string' && /^https:\/\/www\.facebook\.com\//.test(r.body.url) ? r.body.url : null;
     if (!url) return { ok: false, reason: 'network' };
@@ -771,8 +774,9 @@
     if (/^wa_/.test(String(state || ''))) { // decision 26: the WhatsApp sign-in
       const w = await invoke({ action: 'connect_callback', code: String(code || ''), state: String(state) }, WA_FN); if (!w.ok) return w;
       if (w.body.channel) toMetaChannel(w.body.channel);
-      log('cs.channel.link', 'linked · whatsapp', 'cs_channel', 'wa1'); emit({ channels: true });
-      return { ok: true, result: 'ok', linked: !!w.body.linked, whatsapp: true, number: w.body.number || null, sync: w.body.sync || null };
+      const id = w.body.channel_id === 'wa2' ? 'wa2' : 'wa1'; // the number the sign-in was started for
+      log('cs.channel.link', 'linked · whatsapp', 'cs_channel', id); emit({ channels: true });
+      return { ok: true, result: 'ok', linked: !!w.body.linked, whatsapp: true, channel: id, number: w.body.number || null, sync: w.body.sync || null };
     }
     const r = await invoke({ action: 'connect_callback', code: String(code || ''), state: String(state || '') });
     if (!r.ok) return r;
@@ -782,19 +786,22 @@
   }
   // WhatsApp 1 on the Cloud API: its state (+ the configuration, the number on the Business app and the history's progress for the admin)
   const toHistory = (x) => (x && typeof x === 'object' ? { requestedAt: x.requested_at || null, progress: Number.isFinite(Number(x.progress)) ? Number(x.progress) : null, phase: Number.isFinite(Number(x.phase)) ? Number(x.phase) : null, done: x.done === true, error: typeof x.error === 'string' ? x.error : null } : null);
+  const toNumber = (n) => (n && typeof n === 'object' ? { display: n.display || null, name: n.name || null, bizApp: n.biz_app === true ? true : n.biz_app === false ? false : null } : null);
   async function waCloudStatus() {
     const r = await invoke({ action: 'status' }, WA_FN); if (!r.ok) return r;
     const b = r.body; if (b.channel) toMetaChannel(b.channel);
-    const n = b.number && typeof b.number === 'object' ? b.number : null;
+    const v = b.wa2 && typeof b.wa2 === 'object' ? b.wa2 : null; if (v && v.channel) toMetaChannel(v.channel); // «واتساب المبتكرين» (0201)
     emit({ channels: true });
     return { ok: true, linked: !!b.linked, configured: b.configured !== false, configId: b.config_id === true, verifyConfigured: b.verify_configured !== false, webhookUrl: typeof b.webhook_url === 'string' ? b.webhook_url : null,
-      number: n ? { display: n.display || null, name: n.name || null, bizApp: n.biz_app === true ? true : n.biz_app === false ? false : null } : null, history: toHistory(b.channel && b.channel.history), contacts: toHistory(b.channel && b.channel.contacts) };
+      number: toNumber(b.number), history: toHistory(b.channel && b.channel.history), contacts: toHistory(b.channel && b.channel.contacts),
+      wa2: v ? { linked: !!v.linked, number: toNumber(v.number), history: toHistory(v.channel && v.channel.history) } : null };
   }
-  async function waSync(type) {
+  async function waSync(type, id) {
     if (!can().admin) return { ok: false, reason: 'forbidden' };
     if (type !== 'history' && type !== 'contacts') return { ok: false, reason: 'invalid' };
-    const r = await invoke({ action: 'sync', type }, WA_FN); if (!r.ok) return r;
-    log('cs.channel.sync', type, 'cs_channel', 'wa1'); return { ok: true };
+    const ch = id === 'wa2' ? 'wa2' : 'wa1';
+    const r = await invoke(Object.assign({ action: 'sync', type }, waArgs(ch)), WA_FN); if (!r.ok) return r;
+    log('cs.channel.sync', type, 'cs_channel', ch); return { ok: true };
   }
   async function connectPick(pageId) {
     const r = await invoke({ action: 'connect_pick', page_id: String(pageId || '') });
@@ -804,10 +811,10 @@
   }
   async function disconnect(id) {
     if (!can().admin) return { ok: false, reason: 'forbidden' };
-    if (id === 'wa1') {
-      const w = await invoke({ action: 'disconnect' }, WA_FN); if (!w.ok) return w;
+    if (WA_CLOUD.includes(id)) {
+      const w = await invoke(Object.assign({ action: 'disconnect' }, waArgs(id)), WA_FN); if (!w.ok) return w;
       if (w.body.channel) toMetaChannel(w.body.channel);
-      log('cs.channel.link', 'unlinked', 'cs_channel', 'wa1'); emit({ channels: true }); return { ok: true, linked: false };
+      log('cs.channel.link', 'unlinked', 'cs_channel', id); emit({ channels: true }); return { ok: true, linked: false };
     }
     const r = await invoke({ action: 'disconnect' });
     if (!r.ok) return r;

@@ -31,9 +31,12 @@
   };
   // decision 26: a state «wa_…» is the WhatsApp sign-in (Embedded Signup) → cs-whatsapp
   const waWhy = (b) => (b && b.error === 'no_account' ? 'Meta مارجّعتش حساب WhatsApp Business — في شاشة الربط اختار «ربط حساب WhatsApp Business موجود» وكمّل لحد ما الموبايل يأكد.'
-    : b && b.error === 'no_number' ? 'الحساب اتربط بس من غير رقم — كمّل الخطوة اللي بتأكد بالموبايل وجرّب تاني.' : why(b));
-  const waLinked = (out) => show('اتربط واتساب ' + (out.number && out.number.display ? out.number.display : '') + ' ✓',
-    'الرسايل الجديدة وردودك من الموبايل بقت توصل صندوق الرسايل. ' + (out.sync && out.sync.history === 'requested' ? 'المحادثات القديمة (آخر 6 شهور) بتتسحب دلوقتي — لو الموبايل سألك «مشاركة سجل المحادثات» وافق، وممكن تاخد شوية وقت.' : 'سحب المحادثات القديمة ماتطلبش — اطلبه من تاب «القنوات» في خلال 24 ساعة.'), false);
+    : b && b.error === 'no_number' ? 'الحساب اتربط بس من غير رقم — كمّل الخطوة اللي بتأكد بالموبايل وجرّب تاني.'
+    : b && b.error === 'same_number' ? 'الرقم ده مربوط خلاص على ' + (b.channel === 'wa2' ? '«واتساب المبتكرين»' : 'واتساب 1 (العملاء)') + ' — كل رقم بيتربط على قناة واحدة. اختار الرقم التاني في شاشة Meta.' : why(b));
+  // «واتساب المبتكرين» (wa2 — 2026-12-02-wa-vendors.md): the same sign-in for the makers' number, its own words
+  const waLinked = (out) => { const mk = out.channel_id === 'wa2';
+    show('اتربط ' + (mk ? 'واتساب المبتكرين ' : 'واتساب ') + (out.number && out.number.display ? out.number.display : '') + ' ✓',
+      (mk ? 'رسايل المبتكرين المتسجلين في السيستم وردودك من الموبايل بقت توصل «المبتكرين» في صندوق الرسايل. ' : 'الرسايل الجديدة وردودك من الموبايل بقت توصل صندوق الرسايل. ') + (out.sync && out.sync.history === 'requested' ? 'المحادثات القديمة (آخر 6 شهور) بتتسحب دلوقتي — لو الموبايل سألك «مشاركة سجل المحادثات» وافق، وممكن تاخد شوية وقت.' : 'سحب المحادثات القديمة ماتطلبش — اطلبه من تاب «القنوات» في خلال 24 ساعة.'), false); };
   const wa = String(state).indexOf('wa_') === 0;
   cl.auth.getSession().then(async ({ data }) => {
     if (!data || !data.session) { show('سجّل دخولك الأول', 'افتح السيستم وسجّل دخولك كأدمن، وبعدها اربط ' + (wa ? 'واتساب' : 'فيسبوك') + ' تاني من «القنوات».', true); return; }

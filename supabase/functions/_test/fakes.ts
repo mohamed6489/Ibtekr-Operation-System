@@ -287,6 +287,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       if (kind === 'contains') return Array.isArray(row[col]) && (value as unknown[]).every((v) => (row[col] as unknown[]).some((x) => same(x, v))); // B4: an array column holds every value
       if (kind === 'like') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 's').test(String(row[col]));
       if (kind === 'ilike') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 'is').test(String(row[col]));
+      if (kind === 'or') return (value as any[]).some((f) => matches(row, [f])); // PostgREST «or=(a.gte.x,b.eq.y)»
       throw new Error(`fakeDb: unsupported filter ${kind}`);
     });
   }
@@ -365,6 +366,9 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       ilike(col: string, v: unknown) { q.filters.push(['ilike', col, v]); return b; },
       like(col: string, v: unknown) { q.filters.push(['like', col, v]); return b; },
       contains(col: string, v: unknown[]) { q.filters.push(['contains', col, v]); return b; },
+      // «a.gte.2026-…,b.is.null»: each part «column.operator.value» (the value may hold dots — an ISO time)
+      or(expr: string) { q.filters.push(['or', null, String(expr).split(',').map((p) => { const m = /^([a-z_]+)\.([a-z]+)\.(.*)$/.exec(p.trim()); if (!m) throw new Error(`fakeDb: unsupported or part ${p}`);
+        return [m[2], m[1], m[2] === 'is' && m[3] === 'null' ? null : m[3]]; })]); return b; },
       limit(n: number) { q.range = [0, n - 1]; return b; },
       not(col: string, op: string, v: unknown) { if (op === 'is' && v === null) { q.filters.push(['not.null', col, null]); return b; } if (op !== 'in') throw new Error(`fakeDb: unsupported not.${op}`); q.filters.push(['not.in', col, v]); return b; },
       range(a: number, z: number) { q.range = [a, z]; return b; },

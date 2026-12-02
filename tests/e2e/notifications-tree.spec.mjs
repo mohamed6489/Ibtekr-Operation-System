@@ -317,6 +317,87 @@ test('the bell\'s redesign: a maker\'s card — logo, phone, states, numbers to 
   await expect.poll(() => [601, 603].every((id) => mock.alertReads.some((r) => r.alert_id === id))).toBe(true);
 });
 
+// Safwat 2 Dec — «راجع تصميم بوب اب تنبيهات المبتكرين و اتاكد انها مصممة بشكل احترافي و منظم … منسقة و سهلة التعامل» (alert-popup
+// decisions 7–10): the head and the alert's card are one block and the maker's mark is a fixed circle whatever his photo's size (it
+// took the whole popup); his late orders are cards by sub-order — the number opens the order inside the popup, each product with its
+// picture and its status to change in place; a delay says itself by a word and an icon; a product's status is saved on ITS line (a
+// sub-order of two products used to save the second one's change on the first)
+test('the makers\' alert popup reviewed: one alert block with a 44px mark, his late orders as cards by sub-order, each product\'s status saved on its own line — here and in the order\'s view', async ({ page }) => {
+  // his photo on the site at 600×600
+  await page.route(ART_LOGO, (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#888"/></svg>' }));
+  const ART = 'a0000000-0000-4000-8000-000000000001';
+  const vm = (st, pcs, nums) => ({ lv: st === 'late' ? 'critical' : 'important', g: 'vendor', gid: ART, gname: 'Art Craft', n: nums.length, pcs, st, sk: st, nums, v: { n: 'Art Craft', s: st === 'late' ? 'متأخر' : 'قابل للتأخير' } });
+  mock.orderItems.find((i) => i.id === 5004).removed = false; // the second product of his order 180686 is on the order
+  mock.alerts = [
+    { id: 701, at: iso(10), kind: 'rule:makers.making', title: 'أوردر فرعي متأخر', body: 'x', role_id: null, user_id: ADMIN_ID, entity: 'makers', entity_id: 'mk:late:a', read_at: null, rule_id: 'r1', section_id: S1, hide_at: null, meta: vm('late', 5, ['9101']) },
+    { id: 703, at: iso(30), kind: 'rule:makers.making', title: 'أوردر فرعي متأخر', body: 'x', role_id: null, user_id: ADMIN_ID, entity: 'makers', entity_id: 'x1|mk:risk:a', read_at: null, rule_id: 'r1', section_id: S1, hide_at: null, meta: vm('risk', 3, ['180686']) }];
+  mock.alertReads = [];
+  await signIn(page, 'orders');
+  await expect.poll(() => page.evaluate(() => !!(window.OrdersApp && window.OrdersApp.get && window.OrdersApp.get('180686')))).toBe(true);
+  await page.locator('.notif-btn').click();
+  await page.locator('.menu.notif .ntf-item').first().locator('.txt>b').click();
+  const pop = page.locator('.modal[data-alert-popup]'); await expect(pop).toBeVisible();
+  // one block: the mark, his name, when, the level — then his card from the phone on (his name is in the head already)
+  const alertBox = pop.locator('[data-ap-alert]'); await expect(alertBox).toHaveCount(1);
+  await expect(alertBox.locator('.ap-head b')).toHaveText('Art Craft'); await expect(alertBox.locator('.ap-lv')).toHaveText('حرج');
+  const mark = alertBox.locator('.ap-head .av'); await expect(mark).toHaveCount(1);
+  await expect(mark.locator('img')).toHaveCount(1);
+  await expect.poll(async () => { const b = await mark.boundingBox(); const i = await mark.locator('img').boundingBox(); return [Math.round(b.width), Math.round(b.height), i.width <= 44.5 && i.height <= 44.5]; }).toEqual([44, 44, true]);
+  await expect(alertBox.locator('[data-ntf-name]')).toBeHidden();
+  await expect(alertBox.locator('[data-ntf-phone]')).toHaveText('01000000003'); await expect(alertBox.locator('[data-ntf-copy]')).toBeVisible(); await expect(alertBox.locator('[data-ntf-wa]')).toHaveAttribute('href', 'https://wa.me/201000000003');
+  await expect(alertBox.locator('[data-ntf-state]')).toHaveText(['1 متأخر', '1 قابل للتأخير']); await expect(alertBox.locator('[data-ntf-num]')).toHaveText(['#9101', '#180686']);
+  await expect(pop.locator('.ap-sec', { hasText: 'التنبيه' }).filter({ hasNotText: 'أوردراته' })).toHaveCount(0); // no second «التنبيه» head under the popup's own
+  // his late orders: one card for the sub-order, its two products each with a picture and its status
+  const late = pop.locator('[data-ap-late]'); await expect(late).toHaveAttribute('data-ap-late', '1');
+  const grp = late.locator('[data-ap-late-order="180686"]'); await expect(grp).toHaveCount(1);
+  await expect(grp.locator('.ap-gh')).toContainText('#180686'); await expect(grp.locator('.ap-gh')).toContainText('هدير عميل'); await expect(grp.locator('.ap-gh')).toContainText(/عمره \d+ يوم/);
+  const dl = grp.locator('.ap-gh [data-ap-dl]'); await expect(dl).toHaveText(/متأخر|قابل للتأخير/); await expect(dl.locator('svg')).toHaveCount(1); // the word and an icon — never the colour alone
+  await expect(grp.locator('.ap-line')).toHaveCount(2); await expect(grp.locator('.ap-line .ap-pic')).toHaveCount(2);
+  await expect(grp.locator('.ap-line b')).toHaveText(['Cushion', 'Cushion Cover']);
+  await expect(grp.locator('.ap-ls-l')).toHaveText(['حالة المنتج', 'حالة المنتج']);
+  const first = grp.locator('[data-ap-ss="5003"]'); const second = grp.locator('[data-ap-ss="5004"]');
+  await expect(first).toHaveAttribute('aria-label', 'حالة المنتج — Cushion'); await expect(second).toHaveAttribute('aria-label', 'حالة المنتج — Cushion Cover');
+  await expect(second).toHaveValue(''); // no status yet: said as it is, not as the list's first choice
+  // the second product's status: saved on the second product
+  await second.selectOption('قيد التنفيذ');
+  await expect(page.locator('.toast', { hasText: 'حالة المنتج اتحفظت' }).first()).toBeVisible();
+  await expect.poll(() => mock.orderItems.filter((i) => i.order_id === 180686).map((i) => [i.id, i.status || ''])).toEqual([[5003, ''], [5004, 'قيد التنفيذ']]);
+  // the number opens the order inside the popup: the same lines, the same rule
+  await grp.locator('[data-ap-order="180686"]').click();
+  await expect(pop.locator('[data-ap-view="order"]')).toBeVisible(); await expect(pop.locator('.ap-head .av')).toHaveCount(1); // the head stays above «رجوع للتنبيه»
+  await expect(pop.locator('[data-ap-ss="5004"]')).toHaveValue('قيد التنفيذ'); await expect(pop.locator('[data-ap-ss="5003"]')).toHaveValue('');
+  await expect(pop.locator('.ap-gh', { hasText: '#180686' })).toContainText('2 منتجات');
+  await pop.locator('[data-ap-ss="5003"]').selectOption('مؤكد');
+  await expect.poll(() => mock.orderItems.filter((i) => i.order_id === 180686).map((i) => [i.id, i.status || ''])).toEqual([[5003, 'مؤكد'], [5004, 'قيد التنفيذ']]);
+  await pop.locator('[data-ap-back]').click(); await expect(pop.locator('[data-ap-view="main"]')).toBeVisible();
+  await expect(pop.locator('[data-ap-act="share"]')).toBeEnabled(); await expect(pop.locator('[data-ap-act="maker"]')).toHaveCount(1);
+});
+
+// the same popup on a phone: nothing off the screen, the status lists a finger wide
+test('the makers\' alert popup on a phone (390): the alert block, the cards and the status lists fit — nothing off the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.route(ART_LOGO, (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#888"/></svg>' }));
+  const ART = 'a0000000-0000-4000-8000-000000000001';
+  const vm = (st, pcs, nums) => ({ lv: st === 'late' ? 'critical' : 'important', g: 'vendor', gid: ART, gname: 'Art Craft', n: nums.length, pcs, st, sk: st, nums, v: { n: 'Art Craft', s: st === 'late' ? 'متأخر' : 'قابل للتأخير' } });
+  mock.orderItems.find((i) => i.id === 5004).removed = false;
+  mock.alerts = [
+    { id: 701, at: iso(10), kind: 'rule:makers.making', title: 'أوردر فرعي متأخر', body: 'x', role_id: null, user_id: ADMIN_ID, entity: 'makers', entity_id: 'mk:late:a', read_at: null, rule_id: 'r1', section_id: S1, hide_at: null, meta: vm('late', 5, ['9101', '9102', '9103', '9104']) },
+    { id: 703, at: iso(30), kind: 'rule:makers.making', title: 'أوردر فرعي متأخر', body: 'x', role_id: null, user_id: ADMIN_ID, entity: 'makers', entity_id: 'x1|mk:risk:a', read_at: null, rule_id: 'r1', section_id: S1, hide_at: null, meta: vm('risk', 3, ['180686']) }];
+  mock.alertReads = [];
+  await signIn(page, 'orders');
+  await expect.poll(() => page.evaluate(() => !!(window.OrdersApp && window.OrdersApp.get && window.OrdersApp.get('180686')))).toBe(true);
+  await page.locator('.notif-btn').click();
+  await page.locator('.menu.notif .ntf-item').first().locator('.txt>b').click();
+  const pop = page.locator('.modal[data-alert-popup]'); await expect(pop).toBeVisible();
+  const fits = () => pop.evaluate((m) => { const W = window.innerWidth; const out = []; m.querySelectorAll('.ap-alert, .ap-head, .ap-card-in, .ntf-nums, .ntf-num, .ap-grp, .ap-gh, .ap-line, .ap-sel, .modal-f button').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && (r.left < -0.5 || r.right > W + 0.5)) out.push(el.className); }); return out; });
+  expect(await fits()).toEqual([]);
+  const mark = await pop.locator('.ap-head .av').boundingBox(); expect([Math.round(mark.width), Math.round(mark.height)]).toEqual([44, 44]);
+  const selBox = await pop.locator('[data-ap-ss="5004"]').boundingBox(); expect(selBox.height).toBeGreaterThanOrEqual(36);
+  const line = await pop.locator('.ap-line').first().boundingBox(); expect(selBox.width).toBeGreaterThan(line.width * 0.7); // the status takes its own row on a phone
+  await pop.locator('[data-ap-order="180686"]').click(); await expect(pop.locator('[data-ap-view="order"]')).toBeVisible();
+  expect(await fits()).toEqual([]);
+});
+
 test('the rule\'s roles: green labels with ×, and «+» adds one — saved at once', async ({ page }) => {
   await signIn(page, 'settings-notifications');
   const rule = page.locator('[data-nr-rule="r1"]'); const roles = rule.locator('[data-nr-roles-of="r1"]');

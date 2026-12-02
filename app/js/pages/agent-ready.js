@@ -6,7 +6,8 @@
      IBAgentReady.reportable(element, type, state) → a list exists
      IBAgentReady.rowsOfPart(part, src)            → pure: { title, headers, rows } | null
      IBAgentReady.partLabel(part, lists)           → «الأوردرات › حالة التأخير › متأخر»
-     IBAgentReady.requestPre(item, lists)          → { title, details } for the request popup */
+     IBAgentReady.requestPre(item, lists)          → { title, details } for the request popup
+     IBAgentReady.numType / numPair / numJoin / numText / numClean → a number typed with a state («القيم» — أكبر من / أصغر من) */
 (function (root, factory) {
   const api = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -37,6 +38,31 @@
   const DELAY_NAME = { late: 'متأخر', risk: 'قابل للتأخير', ok: 'في الميعاد' };
   const infoOf = (s, id) => (s.orderOf ? s.orderOf(id) : null) || {};
   const ORDER_FULL = ['رقم الأوردر', 'العميل', 'المحافظة', 'الحالة', 'التأكيد', 'تاريخ الأوردر', 'تاريخ التأكيد', 'عمره (يوم)', 'المبتكرين', 'أوردرات فرعية', 'القطع', 'التأخير', 'العربون', 'الإجمالي'];
+  // ---- a number typed with a state, outside the customers (Safwat 2 Dec — «القيم» of «الأوردرات الرئيسية»: «أكبر من» / «أصغر من» like the
+  // customers' «إجمالي الشراء»; docs/superpowers/plans/2026-12-02-orders-value.md). The catalogue's type says `typed: 'num'`; a kept state
+  // is 'gt:1000' / 'lt:5000', and the two of one part are read together ('gt:1000&lt:5000' = between them — neither bound counts)
+  const NUM_OPS = [['gt', 'أكبر من'], ['lt', 'أصغر من']];
+  const NUM_RE = /^\d{1,9}(\.\d{1,2})?$/;
+  /** What was typed as a number: Arabic digits and separators read — '' when empty, null when it is no number. */
+  const numClean = (v) => { const d = String(v == null ? '' : v).replace(/[٠-٩]/g, (x) => String(x.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (x) => String(x.charCodeAt(0) - 0x06F0)).replace(/[,،٬\s]/g, '').replace(/٫/g, '.').trim();
+    return d === '' ? '' : NUM_RE.test(d) ? String(Number(d)) : null; };
+  const numType = (element, type) => { const c = C(); const t = element && element !== 'customers' && c && c.typeOf ? c.typeOf(element, type) : null; return t && t.typed === 'num' ? t : null; };
+  /** 'gt:1000' · 'lt:5000' · 'gt:1000&lt:5000' (or a list of them) → { gt, lt }: the numbers typed, null for a bound not given. */
+  function numPair(state) {
+    const out = { gt: null, lt: null };
+    [].concat(state == null ? [] : state).forEach((s0) => String(s0).split('&').forEach((x) => { const i = x.indexOf(':'); if (i < 1) return; const op = x.slice(0, i); const d = numClean(x.slice(i + 1)); if ((op === 'gt' || op === 'lt') && d) out[op] = Number(d); }));
+    return out;
+  }
+  /** The states of one part as they are read: one state for its two bounds ('' when no number is typed). */
+  const numJoin = (states) => { const p = numPair(arr(states)); return [p.gt != null ? 'gt:' + p.gt : '', p.lt != null ? 'lt:' + p.lt : ''].filter(Boolean).join('&'); };
+  const numOk = (state) => { const p = numPair(state); return (v) => { const n = Number(v) || 0; return (p.gt == null || n > p.gt) && (p.lt == null || n < p.lt); }; };
+  /** «أكبر من 1,000 ج.م وأصغر من 5,000 ج.م» — the state's own name when no number is typed with it. */
+  function numText(state, unit) {
+    const s = String(state == null ? '' : state); const p = numPair(s); const u = unit ? ' ' + unit : '';
+    const nf = (n) => { try { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); } catch (e) { return String(n); } };
+    const said = [p.gt != null ? 'أكبر من ' + nf(p.gt) + u : '', p.lt != null ? 'أصغر من ' + nf(p.lt) + u : ''].filter(Boolean);
+    if (said.length) return said.join(' و'); const op = NUM_OPS.find((x) => x[0] === s.split(':')[0]); return op ? op[1] : s;
+  }
   function ordersFull(s, L, title) {
     const list = L.slice().sort((a, b) => (Number(b.ageDays) || 0) - (Number(a.ageDays) || 0));
     return { title, headers: ORDER_FULL, sum: [12, 13], dates: list.map((o) => day(infoOf(s, o.id).date)),
@@ -266,6 +292,8 @@
     'orders.delay.ok': (s) => ordersFull(s, openOrders(s).filter((o) => o.delivery !== 'late' && o.delivery !== 'risk'), 'الأوردرات المفتوحة غير المتأخرة'),
     'orders.confirm.*': (s, st) => ordersFull(s, openOrders(s).filter((o) => (st === 'غير مؤكد' ? !confirmed(o.confirm) : String(o.confirm || '') === st)), 'أوردرات مفتوحة — ' + st),
     'orders.status.*': (s, st) => ordersFull(s, arr(s.orders).filter((o) => o.status === st), 'أوردرات «' + st + '»'),
+    // «القيم» (Safwat 2 Dec): the orders whose total is over / under the number typed — both bounds = between them
+    'orders.value.*': (s, st) => ordersFull(s, arr(s.orders).filter((o) => numOk(st)(o.total)), 'أوردرات قيمتها ' + numText(st, 'ج.م')),
     'orders.update.new': (s) => ordersFull(s, arr(s.orders), 'الأوردرات الجديدة (بيوم الأوردر)'),
     'orders.update.edit': (s) => orderEdits(s, false),
     'orders.update.delete': (s) => { const L = sortDay(arr(s.deletedOrders), (o) => o.deleted_at);
@@ -436,7 +464,8 @@
     const c = C(); if (!c) return [p.element, p.type, p.state].join(' › ');
     const e = c.el(p.element); const t = c.typeOf(p.element, p.type); const s = c.stateOf(p.element, p.type, p.state, L || lists());
     // a customers' typed state says what was typed with it («أكبر من 1,000 ج.م»)
-    const F = w.IBCustomerFilters; const typed = p.element === 'customers' && F && F.stateLabel ? F.stateLabel(p.type, p.state) : '';
+    const F = w.IBCustomerFilters; const nt = numType(p.element, p.type); // …and a typed number of another element too («أكبر من 2,000 ج.م»)
+    const typed = p.element === 'customers' && F && F.stateLabel ? F.stateLabel(p.type, p.state) : nt ? numText(p.state, nt.unit) : '';
     return [(e && e.label) || p.element, (t && t.label) || p.type, typed || (s && s.label) || p.state].join(' › ');
   }
   function requestPre(item, L) {
@@ -445,5 +474,5 @@
   }
 
   const LOG_ACTS = [...new Set(Object.values(LOG_ACTIONS).flatMap((m) => Object.values(m).flat()))];
-  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, rangedOf, LOG_ACTS, _test: { READERS } });
+  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, rangedOf, LOG_ACTS, NUM_OPS, numType, numClean, numPair, numJoin, numText, _test: { READERS } });
 });

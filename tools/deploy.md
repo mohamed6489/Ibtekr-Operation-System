@@ -2990,10 +2990,25 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
 3. **RLS على الحي:** workflow `rls-live` بـ `rls_trends_designer`.
 - التنبيه بس: التريندات نفسها (`mkt_trends`)، تاب الديزاينر، و«آخر التريندات» في شات أي مساعد زي ما هم؛ والأدمن لسه يقدر يضيف تنبيه لأي دور من «الإعدادات › التنبيهات».
 
-#### 2.7.185 التقرير المتشارك — صاحبه يعدّله طول ما «مين يشوفه» من حقه (`0202` — `docs/superpowers/plans/2026-12-02-report-edit-scope.md`)
+#### 2.7.185 تخفيف الداتابيز من غير ما نلمس الداتا (`0201` — صفوت 2 ديسمبر: «عايزين نعمل optimize لل database من غير ما نضيع الداتا المهمة»)
+اتقرا على الحي 2 ديسمبر: الداتابيز 128 MB، منهم 38 MB سجل المهام المجدولة (`cron.job_run_details` — 48,794 صف، ~6,000 في اليوم من المهام اللي كل دقيقة). Migration بس — مفيش كود ولا نشر دوال، وبيتطبّق قبل الدمج أو بعده.
+1. **طبّق `0201_db_tune.sql`** (بعد `0200`):
+   - مهمة كل ساعة `cron-log-trim`: بتمسح من سجل المهام المجدولة **التشغيلات اللي نجحت** وعدّى عليها يومين بس — التشغيلة الفاشلة بتفضل 7 أيام زي ما هي (`data_cleanup` 0132)، فـ «وجود عطل» وفحص المبرمج (`dev_cron_health` — الفاشل بس في آخر ساعة / 24 ساعة) بيقروا نفس اللي كانوا بيقروه. **مفيش أي صف بيانات بيتمسح** (أوردرات، حسابات، مبتكرين، منتجات، عملاء، موظفين، طلبات، `activity_log`).
+   - فهرسين ناقصين: `products (sku)` (الصور واللينكات بالـ SKU — كانت بتقرا الجدول كله، 0.78 ث في المتوسط) و`woo_sync_log (result, at)` (الأعطال وفحص المبرمج).
+   - 7 سياسات RLS كانت بتشغّل `auth.uid()` وفحوص الموارد البشرية مع كل صف (`auth_rls_initplan` في الـ Advisor) — نفس الشروط بالظبط، كل فحص مرة واحدة في الاستعلام.
+   - الجداول الستة (`orders` / `order_items` / `sub_orders` / `alerts` / `cs_conversations` / `cs_messages`) بتخرج من publication `supabase_realtime` — كل واحد فيهم بيبعت تغييره بالـ broadcast (`0038` cs-inbox، `0104` sync) والشاشات بتتحدّث منه، فمفيش داعي Realtime يفك الـ WAL بتاعهم.
+2. **اتأكد:**
+   - `select jobname, schedule from cron.job where jobname = 'cron-log-trim';` ← `43 * * * *`.
+   - `select indexname from pg_indexes where indexname in ('products_sku_idx', 'woo_sync_log_result_at_idx');` ← الاتنين.
+   - `select tablename from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public';` ← من غير الستة.
+   - بعد ساعة: `select count(*) from cron.job_run_details where status = 'succeeded' and end_time < now() - interval '2 days';` ← 0.
+3. **RLS على الحي:** workflow `rls-live` بـ `rls_db_tune`.
+- مساحة الجدول بتتعاد استخدامها (مش بتتشال من الملف — `VACUUM FULL` على `cron` مش متاح لينا)، فالداتابيز مابتكبرش تاني بسببه.
+
+#### 2.7.186 التقرير المتشارك — صاحبه يعدّله طول ما «مين يشوفه» من حقه (`0202` — `docs/superpowers/plans/2026-12-02-report-edit-scope.md`)
 صاحب التقرير المحفوظ كان يقدر يغيّر اسمه وعناصره وميعاده حتى لو الأدمن شاركه مع «الشركة كلها» (أو مع فريق هو مش مديره) — والقاعدة «الموظف: ليا بس». دلوقتي التعديل والمسح للأدمن، ولصاحبه طول ما «مين يشوفه» اللي على التقرير حاجة هو يقدر يدّيها.
 1. **ادمج الـ PR** — الواجهة بتتنشر لوحدها. قبل الخطوة 2 الصفحة شغّالة زي الأول (والثغرة لسه موجودة: السيرفر القديم بيقول «يعدّل» لصاحب التقرير دايمًا).
-2. **طبّق `0202_report_edit_scope.sql`** (بعد `0195`) — دوال بس، مفيش جدول ولا صف بيتغيّر: `report_can_edit(uuid, text, text)` بدل `report_can_edit(uuid)` (بتتشال)، و`reports_list` / `report_save` / `report_delete` عليها. مالوش علاقة بأي migration تاني (`0200`، و`0201` لو اتدمج — قبله أو بعده).
+2. **طبّق `0202_report_edit_scope.sql`** (بعد `0195`) — دوال بس، مفيش جدول ولا صف بيتغيّر: `report_can_edit(uuid, text, text)` بدل `report_can_edit(uuid)` (بتتشال)، و`reports_list` / `report_save` / `report_delete` عليها. مالوش علاقة بأي migration تاني (`0200` و`0201` — قبلهم أو بعدهم).
 3. **اتأكد على الحي** (قراية بس):
    - `select to_regprocedure('public.report_can_edit(uuid)') is null as old_gone, to_regprocedure('public.report_can_edit(uuid, text, text)') is not null as new_there;` (الاتنين `true`).
    - التقارير المتشاركة اللي صاحبها مش أدمن — اللي فيهم صاحبه مش مدير الفريق (أو النطاق «company») بقوا عند الأدمن: `select r.id, r.scope, r.role_id, p.name as owner, p.role_id as owner_role, p.level from reports r join profiles p on p.id = r.created_by where r.scope <> 'me' and p.role_id <> 'admin';`
@@ -3001,7 +3016,7 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
 - **الرجوع:** الأدمن يدّي التقرير «لـ ‹فلان› بس» (أو فريقه لو هو مديره) فيرجع لصاحبه.
 - **مفيش Edge Function** ولا إعداد.
 
-#### 2.7.186 Esc والـ Tab للطبقة اللي فوق بس — بوب أب فوق ملف المبتكر مايقفلش الملف معاه (`docs/superpowers/plans/2026-12-02-layer-keys.md` — مافيش migration)
+#### 2.7.187 Esc والـ Tab للطبقة اللي فوق بس — بوب أب فوق ملف المبتكر مايقفلش الملف معاه (`docs/superpowers/plans/2026-12-02-layer-keys.md` — مافيش migration)
 Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتكر، الطلب، ملف العضو، ملف العميل) كان بيقفل البوب أب والدرج مع بعض. دلوقتي ضغطة = طبقة واحدة، والتركيز بيتحرك جوه الطبقة اللي فوق.
 1. **ادمج الـ PR** — الواجهة بتتنشر لوحدها. مفيش migration ولا Edge Function.
 2. **اتأكد على الحي:** «المبتكرين» ← افتح ملف مبتكر ← «تعديل» على أي كارت ← Esc: البوب أب يتقفل والملف يفضل مفتوح (والعنوان `#makers/<id>`)؛ Esc تاني يقفل الملف. ونفس الحاجة في درج طلب من «طلبات الفريق»؛ وقايمة أوردرات (مثلًا أوردرات مبتكر متأخرة) ← اضغط على أوردر ← Esc: بوب أب الأوردر يتقفل والقايمة تفضل.

@@ -262,6 +262,21 @@ test('0199 — what a customer\'s orders say of him (cs_customers_more: the paym
   assert.equal(old.S.state(), 'ready'); eq([old.S.customer(C1).payments, old.S.customer(C1).confirms, old.S.customer(C1).sources], [undefined, undefined, undefined]);
 });
 
+test('the governorate\'s name (Safwat 2 Dec — the address in the register): a code of the website (EG-01) reads by its name in woo_states; a code with no name, a name typed by hand and an unreadable list show as they are', async () => {
+  const rows = [{ ...CUST[0], province: 'EG-01' }, { ...CUST[1], province: 'EG-14' }];
+  const { S, stub } = load({ responses: { 'rpc:cs_customers_list': ok(rows), woo_states: ok([{ code: 'EG-01', name: 'Cairo' }, { code: 'EG-02', name: '' }, { code: '', name: 'x' }]) } });
+  await S.load();
+  eq(opsOf(stub.calls, 'woo_states').map((c) => [c.op, c.args]), [['select', ['code, name']]]); // the list alone, nothing of a customer
+  eq([S.customer(C1).province, S.customer(C1).provinceName], ['EG-01', 'Cairo']); // the stored code stays what a filter and «تعديل» read
+  eq([S.customer(C2).province, S.customer(C2).provinceName], ['EG-14', 'EG-14']);
+  eq([S.provinceName('EG-01'), S.provinceName('EG-02'), S.provinceName('القاهرة'), S.provinceName(null)], ['Cairo', 'EG-02', 'القاهرة', '']);
+  // the list refused or down: the customers still load, the code shows
+  const down = load({ responses: { 'rpc:cs_customers_list': ok(rows), woo_states: { data: null, error: { code: '42501', message: 'permission denied' } } } }); await down.S.load();
+  assert.equal(down.S.state(), 'ready'); assert.equal(down.S.customer(C1).provinceName, 'EG-01');
+  // a name kept by hand (no code) is itself
+  const hand = load(); await hand.S.load(); assert.equal(hand.S.customer(C1).provinceName, 'القاهرة'); assert.equal(hand.S.customer(C2).provinceName, '');
+});
+
 test('a segment before 0199: the conditions the column\'s check knew are written in the shapes it knew; a condition of the drawing says the migration is needed', async () => {
   const refuse = { data: null, error: { code: '23514', message: 'new row for relation "cs_segments" violates check constraint "cs_segments_filters_check"' } };
   const { S, stub } = load({ win: { IBCustomerFilters: { compact: (v) => v || {} } }, responses: { cs_segments: (q) => { const w = q.find((c) => c.op === 'insert'); if (!w) return ok([SEG]);

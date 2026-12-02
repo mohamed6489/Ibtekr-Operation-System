@@ -137,3 +137,45 @@ test('rowsOf: the customers\' parts of a report are read together as one — the
   assert.deepEqual(RA.inTotal(s, [0, 1, 2]), [0, 1]); assert.deepEqual(RA.inTotal(s, [2]), [2], 'alone, a «دلوقتي» row is its own total');
   assert.equal(s.ranged, true); assert.equal(s.main, 2);
 });
+
+// Safwat 2 Dec («ممكن تضيف لعنصر "الاوردرات الرئيسية" في نوع البيانات "القيم" و في الوضع "اكبر من ، اصغر من" زي اجمالي الشراء للعملاء في
+// التقارير» — docs/superpowers/plans/2026-12-02-orders-value.md): a number typed with the state, kept as 'gt:1000' / 'lt:5000'
+const VAL = { orders: [{ id: 1, customer: 'أ', status: 'جاري التنفيذ', total: 900 }, { id: 2, customer: 'ب', status: 'معلّق', total: 1000 }, { id: 3, customer: 'ج', status: 'جاري التنفيذ', total: 2500 }, { id: 4, customer: 'د', status: 'مكتمل', total: 7000 }], orderOf: () => ({}) };
+const vpart = (states) => ({ parts: [{ element: 'orders', type: 'value', states, items: [] }] });
+const nums = (x) => x.r.rows.map((r) => r[0]);
+
+test('«القيم» of the main orders: «أكبر من» / «أصغر من» the number typed — neither bound counts', () => {
+  const C = globalThis.IBNotifCatalog; const t = C.typeOf('orders', 'value');
+  assert.deepEqual([t.label, t.typed, t.unit, t.report, t.states.map((s) => s.label)], ['القيم', 'num', 'ج.م', true, ['أكبر من', 'أصغر من']]);
+  assert.ok(C.reportTypes('orders').some((x) => x.id === 'value')); assert.ok(!C.alertTypes('orders').some((x) => x.id === 'value'), 'a report\'s data type only — never an alert');
+  assert.deepEqual(nums(RA.rowsOf(vpart(['gt:1000']), VAL)[0]).sort(), ['#3', '#4'], 'an order of exactly 1,000 is not over it');
+  assert.deepEqual(nums(RA.rowsOf(vpart(['lt:1000']), VAL)[0]), ['#1']);
+  assert.deepEqual(nums(RA.rowsOf(vpart(['gt:6999.99']), VAL)[0]), ['#4']);
+});
+
+test('«القيم»: the two bounds of one part are read together — between them, one table', () => {
+  const x = RA.rowsOf(vpart(['gt:1000', 'lt:7000']), VAL); assert.equal(x.length, 1);
+  assert.deepEqual(nums(x[0]), ['#3']);
+  assert.equal(x[0].label, 'الأوردرات الرئيسية › القيم › أكبر من 1,000 ج.م وأصغر من 7,000 ج.م'); assert.equal(x[0].r.title, 'أوردرات قيمتها أكبر من 1,000 ج.م وأصغر من 7,000 ج.م');
+  assert.deepEqual(RA.partsOf(vpart(['lt:7000', 'gt:1000'])), [{ element: 'orders', type: 'value', states: ['gt:1000&lt:7000'], items: [] }], 'whatever the order they were kept in');
+  // beside another data type of the same element: its own part, as before
+  const two = RA.partsOf({ parts: [{ element: 'orders', type: 'value', states: ['gt:2000'], items: [] }, { element: 'orders', type: 'status', states: ['معلّق', 'مكتمل'], items: [] }] });
+  assert.deepEqual(two.map((p) => [p.type, p.states]), [['value', ['gt:2000']], ['status', ['معلّق', 'مكتمل']]]);
+  // the money columns and each row's day come through like any orders' report
+  assert.deepEqual(x[0].r.sum, [12, 13]); assert.equal(x[0].r.headers[13], 'الإجمالي');
+});
+
+test('«القيم»: the picked makers narrow it like the other orders\' reports; a state with no number keeps every order', () => {
+  const src = { orders: [{ id: 1, total: 3000, vendors: ['Art Craft'] }, { id: 2, total: 4000, vendors: ['Glody'] }, { id: 3, total: 100, vendors: ['Glody'] }], orderOf: () => ({}) };
+  assert.deepEqual(nums(RA.rowsOf({ parts: [{ element: 'orders', type: 'value', states: ['gt:2000'], items: ['Glody'] }] }, src)[0]), ['#2']);
+  assert.deepEqual(nums(RA.rowsOf(vpart(['gt']), src)[0]).sort(), ['#1', '#2', '#3']);
+});
+
+test('preOf: «القيم» said with its number — Arabic digits and separators read; without a number the form asks', () => {
+  assert.deepEqual(RA.preOf('تقرير الأوردرات اللي قيمتها أكبر من 2000').parts, [{ element: 'orders', type: 'value', states: ['gt:2000'], items: [] }]);
+  assert.deepEqual(RA.preOf('تقرير الاوردرات اللي إجماليها أقل من ٥٬٠٠٠ وأكتر من 1,500.50').parts, [{ element: 'orders', type: 'value', states: ['gt:1500.5', 'lt:5000'], items: [] }]);
+  assert.deepEqual(RA.preOf('تقرير بالأوردرات اللي مبلغها فوق 3000.').parts[0].states, ['gt:3000']);
+  assert.deepEqual(RA.preOf('تقرير الأوردرات اللي قيمتها عالية').parts, [{ element: 'orders', type: '', states: [], items: [] }]);
+  assert.deepEqual(RA.preOf('تقرير الأوردرات المتأخرة').parts, [{ element: 'orders', type: 'delay', states: ['late'], items: [] }], 'the others as they were');
+});
+

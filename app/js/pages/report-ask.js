@@ -40,6 +40,14 @@
     if (/عملاء|عميل|customers?/.test(t) && !/رسايل|رسائل|محادث/.test(t)) { const F = w.IBCustomerFilters; return { parts: F && F.toParts ? F.toParts(F.fromText(text)) : [{ element: 'customers', type: 'list', states: ['all'], items: [] }] }; }
     if (/مبيعات|sales/.test(t)) { const st = SALES_SAID.filter(([, re]) => re.test(t)).map(([k]) => k); return { parts: [{ element: 'accounts', type: 'sales', states: st.length ? st : ['completed'], items: [] }] }; }
     const e = (PRE_EL.find(([, re]) => re.test(t)) || [])[0]; if (!e) return { parts: [] };
+    // «القيم» said with its number (Safwat 2 Dec — «الأوردرات اللي قيمتها أكبر من 2000»): the value part with what was said
+    if (e === 'orders' && /قيم|اجمالي|مبلغ/.test(t) && AR() && AR().numClean && AR().reportable('orders', 'value', 'gt')) {
+      const raw = String(text == null ? '' : text).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي'); const NUM = '([\\d٠-٩۰-۹][\\d٠-٩۰-۹.,٬٫]*)';
+      const said = (re) => { const m = new RegExp('(?:' + re + ')\\s*(?:من)?\\s*' + NUM).exec(raw); return m ? AR().numClean(m[1].replace(/[.,٬٫]+$/, '')) || '' : ''; };
+      const gt = said('اكبر|اكتر|اعلي|فوق'); const lt = said('اصغر|اقل|تحت');
+      const states = [gt ? 'gt:' + gt : '', lt ? 'lt:' + lt : ''].filter(Boolean);
+      if (states.length) return { parts: [{ element: 'orders', type: 'value', states, items: [] }] };
+    }
     const st = /متاخر|late/.test(t) ? 'late' : /قابل/.test(t) ? 'risk' : '';
     const type = { orders: 'delay', subs: 'delay', makers: 'making' }[e] || '';
     const ok = st && type && AR() && AR().reportable(e, type, st);
@@ -80,12 +88,17 @@
   }
 
   // a customers' state says what was typed with it («أكبر من 1,000 ج.م», «خلال آخر 30 يومًا» — IBCustomerFilters.stateLabel)
+  // …and a typed number of another element («القيم» of the main orders — IBAgentReady.numText): «أكبر من 2,000 ج.م»
+  const numType = (p) => { const A0 = AR(); return p && A0 && A0.numType ? A0.numType(p.element, p.type) : null; };
   const stateName = (p, st) => { const CF = w.IBCustomerFilters; if (p.element === 'customers' && CF && CF.stateLabel) return CF.stateLabel(p.type, st);
+    const nt = numType(p); if (nt) return AR().numText(st, nt.unit);
     const c = C(); const L = lists(); const x = c && c.stateOf ? c.stateOf(p.element, p.type, st, L) : null; return (x && x.label) || st; };
   const partLabel = (p) => { const c = C(); const e = c && c.el ? c.el(p.element) : null; const t = c && c.typeOf ? c.typeOf(p.element, p.type) : null;
     // the customers read as one part («كل العملاء» with the filters their parts make): «العملاء» alone when it is narrowed
     if (p.element === 'customers' && p.type === 'list') return ((e && e.label) || 'العملاء') + (p.filters && Object.keys(p.filters).length ? '' : ' › كل العملاء');
-    return [(e && e.label) || p.element, (t && t.label) || p.type, arr(p.states).map((x) => stateName(p, x)).join('، ')].join(' › '); };
+    // a typed number's part says its bounds together, with what is typed beside them in the form («أكبر من 1,000 ج.م وأصغر من 3,000 ج.م»)
+    const nt = numType(p); const nj = nt ? AR().numJoin((p.vals ? numSpec(p) : p).states) : '';
+    return [(e && e.label) || p.element, (t && t.label) || p.type, nj ? AR().numText(nj, nt.unit) : arr(p.states).map((x) => stateName(p, x)).join('، ')].join(' › '); };
   function lists() { const S = w.IBSettings; try { return S && S.notifLists ? S.notifLists() : {}; } catch (e) { return {}; } }
   // the report's period (Safwat 29 Nov — «ف بوب اب تفاصيل التقرير - يضيف الفترة - اللي هو الفلتر بتاع التاريخ»; decision 5): the system's
   // own presets (block 28 PRESETS) — a preset moves with the days (a kept smart action reads «هذا الشهر» as this month), a picked range stays
@@ -115,6 +128,8 @@
       }
     }
     if (cust) { const fl = CF.compact(CF.fromParts(arr(spec.parts))); if (Object.keys(fl).length) cust.filters = fl; }
+    // a typed number's two bounds are read as one state: «أكبر من» and «أصغر من» of one part = between them (IBAgentReady.numJoin)
+    out.forEach((p) => { if (numType(p)) { const j = AR().numJoin(p.states); if (j) p.states = [j]; } });
     return out;
   }
   /** Each element's rows: its states' rows together (one row once), from the sources its items keep. */
@@ -180,6 +195,34 @@
   }
   // the popup's part — its own popup and the «إضافة طلب ذكي» popup draw it (2026-11-28-smart-actions.md)
   const blank = () => ({ element: '', type: '', states: [], items: [] });
+  // ---- a typed number's part («القيم» — Safwat 2 Dec, 2026-12-02-orders-value.md): in the form its states are the ones picked («أكبر
+  // من» / «أصغر من») and what was typed beside each is in `vals`; it is kept as 'gt:1000' / 'lt:5000'
+  const NUM_IDS = ['gt', 'lt']; const numName = (op) => { const A0 = AR(); const x = arr(A0 && A0.NUM_OPS).find((o) => o[0] === op); return x ? x[1] : op; };
+  function numOpen(p) {
+    const pr = AR().numPair(arr(p.states)); const had = p.vals && typeof p.vals === 'object' ? p.vals : {}; const ops = []; const vals = {};
+    arr(p.states).forEach((s0) => String(s0).split('&').forEach((x) => { const op = x.split(':')[0]; if (!NUM_IDS.includes(op) || ops.includes(op)) return; ops.push(op); vals[op] = pr[op] != null ? String(pr[op]) : had[op] == null ? '' : String(had[op]); }));
+    return { element: p.element, type: p.type, states: ops, vals, items: arr(p.items).slice() };
+  }
+  function numSpec(p) {
+    const A0 = AR(); const states = arr(p.states).filter((op) => NUM_IDS.includes(op)).map((op) => { const d = A0.numClean((p.vals || {})[op]); return d ? op + ':' + d : ''; }).filter(Boolean);
+    return { element: p.element, type: p.type, states, items: arr(p.items).slice() };
+  }
+  function numError(p) {
+    const nt = numType(p); if (!nt) return ''; const A0 = AR(); const got = {};
+    for (const op of arr(p.states)) { const d = A0.numClean((p.vals || {})[op]);
+      if (d === '') return '«' + nt.label + '»: اكتب الرقم بتاع «' + numName(op) + '»'; if (d === null) return '«' + nt.label + '»: اكتب المبلغ أرقام بس (زي 2500)'; got[op] = Number(d); }
+    return got.gt != null && got.lt != null && got.gt >= got.lt ? '«' + nt.label + '»: «أكبر من» لازم يكون أقل من «أصغر من»' : '';
+  }
+  /** The inputs of a typed number's part, for the states picked in «الوضع». */
+  function numFields(p, idp, onInput) {
+    const u = U(); const nt = numType(p); const ops = arr(p.states).filter((op) => NUM_IDS.includes(op)); if (!u || !nt || !ops.length) return null; const h = u.h; p.vals = p.vals || {};
+    return h('div', { class: 'cf-part row cols2', 'data-rq-num': p.element + '.' + p.type }, ops.map((op) => {
+      const label = nt.label + ' — ' + numName(op);
+      const el = h('input', { id: idp + '-' + op, class: 'input', type: 'text', inputmode: 'decimal', dir: 'ltr', autocomplete: 'off', placeholder: 'اكتب الرقم', 'aria-label': label, value: p.vals[op] == null ? '' : String(p.vals[op]) });
+      el.addEventListener('input', () => { p.vals[op] = el.value.trim(); if (typeof onInput === 'function') onInput(); });
+      return h('label', { class: 'field cf-num' }, h('span', { class: 'flabel' }, label), h('span', { class: 'cf-two' }, el, nt.unit ? h('span', { class: 't-small help', 'aria-hidden': 'true' }, nt.unit) : null));
+    }));
+  }
   function formState(pre) {
     const c = C(); const A = AR(); const L = lists();
     const okEl = (e) => !!e && permOf(e.perm) !== 'N' && A && (c.reportTypes ? c.reportTypes(e.id) : e.types).some((t) => c.statesOf(e.id, t.id, L).some((s) => A.reportable(e.id, t.id, s.id)));
@@ -188,15 +231,15 @@
     // typed one with what was typed beside its states (IBCustomerFilters.partOpen)
     const CF = w.IBCustomerFilters;
     const open = (p) => (p.element === 'customers' && CF && CF.partOpen ? (!p.type ? [{ element: 'customers', type: '', states: [], items: [] }] : (p.type === 'list' ? CF.toParts(CF.fromParts([p])) : [p]).map(CF.partOpen))
-      : [{ element: p.element, type: p.type || '', states: arr(p.states).slice(), items: arr(p.items).slice() }]);
+      : numType(p) ? [numOpen(p)] : [{ element: p.element, type: p.type || '', states: arr(p.states).slice(), items: arr(p.items).slice() }]);
     return { parts: parts.length ? parts.flatMap(open).slice(0, 6) : [blank()],
       period: pre && pre.period && pre.period.preset !== 'max' ? Object.assign({}, pre.period) : null };
   }
   const check = (f) => { if (arr(f && f.parts).some((p) => !p.element || !p.type || !arr(p.states).length)) return 'اختار العنصر ونوع البيانات ووضع واحد على الأقل في كل صف';
-    const CF = w.IBCustomerFilters; for (const p of arr(f && f.parts)) { const e = p.element === 'customers' && CF && CF.partError ? CF.partError(p) : ''; if (e) return e; } return ''; };
+    const CF = w.IBCustomerFilters; for (const p of arr(f && f.parts)) { const e = p.element === 'customers' && CF && CF.partError ? CF.partError(p) : numError(p); if (e) return e; } return ''; };
   // a customers' part is kept as it reads: its type and its states, a typed state with what was typed («gt:1000» — IBCustomerFilters.partSpec)
   const specOf = (f) => { const CF = w.IBCustomerFilters;
-    return Object.assign({ parts: arr(f && f.parts).map((p) => (p.element === 'customers' && CF && CF.partSpec ? CF.partSpec(p) : { element: p.element, type: p.type, states: arr(p.states).slice(), items: arr(p.items).slice() })) },
+    return Object.assign({ parts: arr(f && f.parts).map((p) => (p.element === 'customers' && CF && CF.partSpec ? CF.partSpec(p) : numType(p) ? numSpec(p) : { element: p.element, type: p.type, states: arr(p.states).slice(), items: arr(p.items).slice() })) },
       f && f.period ? { period: Object.assign({}, f.period) } : {}); };
   function fields(f, redraw, o) {
     const u = U(); const c = C(); const A = AR(); const k = K(); const { h, Button } = u; const L = lists(); const opt = o || {}; const CF = w.IBCustomerFilters;
@@ -213,7 +256,8 @@
       // «العملاء» (Safwat 2 Dec — his drawing): a typed state («أكبر من», «عدد الأيام قبل», «خلال مدة محددة») takes what is typed for it
       // right under the row, drawn in place as the states are ticked (the pick stays open)
       const typed = h('div', { class: 'rq-cust', 'data-rq-cust': String(i) });
-      const drawTyped = () => { const x = p.element === 'customers' && CF && CF.partFields ? CF.partFields(p, drawTyped, 'rq-cf-' + i, opt.onPick) : null; typed.replaceChildren(...(x ? [x] : [])); typed.hidden = !x; };
+      // …and a typed number of another element («القيم» of the main orders): the same inputs
+      const drawTyped = () => { const x = p.element === 'customers' && CF && CF.partFields ? CF.partFields(p, drawTyped, 'rq-cf-' + i, opt.onPick) : numType(p) ? numFields(p, 'rq-nv-' + i, opt.onPick) : null; typed.replaceChildren(...(x ? [x] : [])); typed.hidden = !x; };
       drawTyped();
       return h('div', { class: 'rq-part', 'data-rq-part': String(i) },
         h('div', { class: 'row cols3' },

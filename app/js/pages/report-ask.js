@@ -71,7 +71,9 @@
     } else if (kind === 'cats') {
       s.products = arr(src.products).filter((p) => arr(p.cats).some((c) => pick.some((x) => c === x || c.indexOf(x + ' › ') === 0)));
     } else if (kind === 'kinds') {
-      s.expenses = arr(src.expenses).filter((e) => has.has(String(e.category || '')));
+      // the list names each kind as it shows (itemsOf — «المصاريف» for the kind «المصروفات», Safwat 2 Dec): a row matches by that name or its own
+      const S = w.IBSettings; const shown = (k) => (S && S.statusLabel ? S.statusLabel('expense', k) || k : k);
+      s.expenses = arr(src.expenses).filter((e) => has.has(String(e.category || '')) || has.has(String(shown(e.category || ''))));
     }
     return s;
   }

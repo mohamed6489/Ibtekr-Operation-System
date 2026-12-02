@@ -33,6 +33,10 @@
     }
   }
   window.Buffer = Buf; window.process = window.process || { env: {} };
+  // the tests' clock (tests/e2e/clock.mjs — moved by whole weeks off a month's first and last days) is for the tests alone: this copy
+  // runs on the real day (its made-up data follows today), and its stand-in page has no browser context to carry a moved clock —
+  // without this line the copy stopped at its first request on days 1–9 and 22–31 (2 Dec)
+  window.__ibClockShift = { ms: 0, RealDate: Date };
 
   // --- a session kept by an earlier open means nothing to a stand-in that starts again: forget it (boot.js signs in)
   try { [localStorage, sessionStorage].forEach(function (st) { Object.keys(st).filter(function (k) { return /^sb-.*-auth-token/.test(k); }).forEach(function (k) { st.removeItem(k); }); }); } catch (e) { /* storage blocked */ }

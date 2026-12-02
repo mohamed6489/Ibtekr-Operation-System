@@ -3031,3 +3031,9 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
    - `select count(*) from notif_rules where element = 'ai' and type = 'buyer';` ← 0.
    - بعد أول لفّتين لـ `notify`: `select value ? 'posts' from sync_state where key = 'ai_snapshot';` ← true.
 4. **RLS على الحي:** workflow `rls-live` بـ `rls_ai_alerts_posts`.
+
+#### 2.7.187 «المبتكرين › الأوردرات الفرعية» — مؤكد جديد · قيد التنفيذ · كل الحالات، و«أوردرات مؤكدة جديدة» اتنقلت (`0202` — `docs/superpowers/plans/2026-12-02-maker-subs.md`)
+1. **انشر `notify`** (الكتالوج بنسخته والمحرّك): من غيره القاعدة اللي هتتنقل مالهاش مصدر.
+2. **طبّق `0203_maker_subs.sql`** (بعد `0202`): بينقل القواعد المحفوظة على «حالة التصنيع › أوردرات مؤكدة جديدة» لـ «الأوردرات الفرعية › مؤكد جديد» بتنبيهاتها. مفيش مسح.
+3. **اتأكد:** `select name, element, type, state from notif_rules where element = 'makers' and state = 'confirmed';` ← كلها `makers · subs · confirmed`.
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_maker_subs`.

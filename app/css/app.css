@@ -1819,6 +1819,8 @@ tr.dragging{background:var(--color-bg-tint)}
 .rep-form .rq-cust{padding-top:8px;border-top:1px dashed var(--color-border-subtle)}
 .rep-extras{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 4px}
 .dash-cust .dc-row .rep-row-acts{flex:none;order:8;display:inline-flex;gap:4px;align-items:center}
+/* his own report shared beyond what he may give (0205): said where «تعديل» was */
+.dash-cust .dc-row .rep-held{white-space:nowrap;cursor:help}
 .rep-pick{display:flex;flex-direction:column;gap:10px}
 .rep-pick-q{display:flex;align-items:center;gap:8px}
 .rep-pick-q input{flex:1;min-width:0;border:0;background:transparent;font:inherit}

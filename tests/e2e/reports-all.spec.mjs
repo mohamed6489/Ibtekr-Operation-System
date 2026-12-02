@@ -35,11 +35,11 @@ test('decision 4 — every element of the alerts is in «تفاصيل التقر
   await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['معلومات', 'تحديث']);
   await page.getByRole('option', { name: 'معلومات', exact: true }).click();
   await pop.locator('#rq-st-0').click();
-  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['آخر التريندات', 'إعلانات المنافسين', 'أعطال النظام', 'حالة البيكسل', 'تحديثات ووردبريس', 'أداء الحملات الإعلانية', 'مشاكل API', 'مساحة التخزين', 'كفاءة النظام']);
+  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['آخر التريندات', 'إعلانات المنافسين', 'أعطال النظام', 'حالة البيكسل', 'تحديثات ووردبريس', 'أداء الحملات الإعلانية', 'مشاكل API', 'مساحة التخزين', 'كفاءة النظام', 'أداء المنشورات (السوشيال ميديا)']);
   await page.keyboard.press('Escape');
   await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'تحديث', exact: true }).click();
   await pop.locator('#rq-st-0').click();
-  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['إضافة قاعدة', 'حذف قاعدة', 'تعديل قاعدة', 'إضافة سكيل', 'حذف سكيل', 'تعديل سكيل', 'إضافة مساعد', 'تعديل مساعد', 'حذف مساعد']);
+  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['إضافة قاعدة', 'حذف قاعدة', 'تعديل قاعدة', 'إضافة سكيل', 'حذف سكيل', 'تعديل سكيل', 'إضافة مساعد', 'تعديل مساعد', 'حذف مساعد', 'نشر بوست', 'تعديل بوست', 'حذف بوست']); // his second drawing (2 Dec)
   await page.keyboard.press('Escape');
   await pop.locator('#rq-el-0').click();
   await page.getByRole('option', { name: 'الأوردرات الرئيسية', exact: true }).click();

@@ -162,7 +162,7 @@
     log: async (cl, s) => { const A = (root || {}).IBAgentReady; const acts = A && A.LOG_ACTS ? A.LOG_ACTS : []; if (!acts.length) return;
       const r = await cl.from('activity_log').select('id, at, actor, action, entity, entity_id, new_value').in('action', acts).order('at', { ascending: false }).limit(LIMIT); if (!r.error) s.log = r.data || []; },
     mkt: async (cl, s) => { const [sg, ps, tr, cp] = await Promise.all([cl.from('mkt_suggestions').select('id, platform, kind, campaign_name, title, status, created_at').order('created_at', { ascending: false }).limit(500),
-      cl.from('mkt_posts').select('id, name, platform, kind, published_at').not('published_at', 'is', null).order('published_at', { ascending: false }).limit(500),
+      cl.from('mkt_posts').select('id, name, platform, kind, src, published_at, deleted_at, views, reach, likes, comments, shares, eng').not('published_at', 'is', null).order('published_at', { ascending: false }).limit(500),
       cl.from('mkt_trends').select('id, title, platform, found_at').order('found_at', { ascending: false }).limit(500),
       cl.from('mkt_campaigns').select('id, name, created_at, archived_at').order('created_at', { ascending: false }).limit(500)]);
       s.suggestions = sg.error ? [] : sg.data || []; s.posts = ps.error ? [] : ps.data || []; s.trends = tr.error ? [] : tr.data || []; s.campaigns = cp.error ? [] : cp.data || []; },

@@ -153,7 +153,26 @@ test('«الذكاء الاصطناعي» on the drawing: every state of «مع�
   assert.deepEqual(C.moved('faults', 'fault', 'found'), ['ai', 'info', 'faults']); assert.deepEqual(C.moved('ai', 'buyer', 'trends'), ['ai', 'info', 'trends']);
   assert.equal(R.reportable('faults', 'fault', 'found'), false); assert.equal(R.reportable('ai', 'dev', 'wp'), false);
   // what his drawing does not hold reads as it did
-  assert.equal(R.reportable('ai', 'buyer', 'post'), true); assert.equal(R.reportable('ai', 'stock', 'summary'), true); assert.equal(R.reportable('ai', 'any', 'notes'), true);
+  assert.equal(R.reportable('ai', 'stock', 'summary'), true); assert.equal(R.reportable('ai', 'any', 'notes'), true);
+  // his second drawing (2 Dec): the media buyer's «نشر بوست» is the manager's «تحديث › نشر بوست» (a saved part reads through moved())
+  assert.equal(R.reportable('ai', 'buyer', 'post'), false); assert.deepEqual(C.moved('ai', 'buyer', 'post'), ['ai', 'update', 'post_publish']);
+  assert.deepEqual(R.needsOf(P('ai', 'update', 'post_publish')), ['mkt']); assert.deepEqual(R.needsOf(P('ai', 'info', 'posts')), ['mkt']);
+});
+test('his second drawing (2 Dec): «نشر بوست» = the posts published · «أداء المنشورات» = each post and its numbers · «تعديل / حذف بوست» = the manager\'s notes', () => {
+  const s = { today: '2026-12-02', agentName: (id) => ({ manager: 'المدير العام' })[id] || '',
+    posts: [{ id: 1, name: 'بوست الشموع', platform: 'فيسبوك', kind: 'بوست', src: 'system', published_at: '2026-12-01T10:00:00Z', views: 1200, reach: 1000, likes: 40, comments: 5, shares: 5, eng: 50 },
+      { id: 2, name: null, platform: 'انستجرام', kind: 'ريل', src: 'platform', published_at: '2026-12-02T08:00:00Z', views: 500, reach: 0, likes: 10, comments: 0, shares: 0, eng: 0 },
+      { id: 3, name: 'اتحذف', platform: 'فيسبوك', kind: 'بوست', src: 'system', published_at: '2026-11-30T08:00:00Z', deleted_at: '2026-12-01T08:00:00Z', views: 9 }],
+    notes: [{ agent: 'manager', kind: 'update', ref: 'upd:post:edit:abc:20261202091500', title: 'اتعدّل بوست «بوست الشموع» على فيسبوك', at: '2026-12-02T09:15:00Z' },
+      { agent: 'manager', kind: 'update', ref: 'upd:post:delete:def:20261201091500', title: 'اتحذف بوست «اتحذف» على فيسبوك', at: '2026-12-01T09:15:00Z' }] };
+  const r = (t, st) => R.rowsOfPart(P('ai', t, st), s);
+  const pub = r('update', 'post_publish'); assert.equal(pub.title, 'البوستات اللي اتنشرت');
+  assert.deepEqual(pub.rows.map((x) => x[0] + '|' + x[3]), ['ريل|من المنصة مباشرة', 'بوست الشموع|من السيستم'], 'the newest first, the deleted one out');
+  const perf = r('info', 'posts'); assert.deepEqual(perf.headers.slice(4), ['المشاهدات', 'الوصول', 'التفاعل', 'نسبة التفاعل']);
+  assert.deepEqual(perf.rows.map((x) => x.slice(4)), [[500, 0, 10, '2.0%'], [1200, 1000, 50, '5.0%']]); assert.deepEqual(perf.dates, ['2026-12-02', '2026-12-01']);
+  assert.deepEqual(r('update', 'post_edit').rows.map((x) => x[2]), ['اتعدّل بوست «بوست الشموع» على فيسبوك']);
+  assert.deepEqual(r('update', 'post_delete').rows.map((x) => x[2]), ['اتحذف بوست «اتحذف» على فيسبوك']);
+  assert.equal(JSON.stringify(perf).includes('caption'), false);
 });
 test('0178 «المبتكرين › حالة المتابعة»: the makers on a label now, «any» = every label — the newest first, each row its day, no note', () => {
   const s = Object.assign({}, src, { makers: [{ name: 'Art Craft', label: 'deposit', labelName: 'عربون', at: '2026-11-20T10:00:00Z' }, { name: 'Glody', label: 'late', labelName: 'عنده تأخير', at: '2026-11-24T10:00:00Z' },

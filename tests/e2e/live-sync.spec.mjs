@@ -136,7 +136,7 @@ test('accounts: an expense a teammate recorded a moment ago is not recorded agai
     await main(page).getByRole('button', { name: 'إضافة مصروفات', exact: true }).click();
     await page.locator('[role=menu] [role=menuitem], [role=menu] .opt', { hasText: 'سحب' }).first().click();
     await modal(page).locator('#f-amount').fill('1250');
-    await modal(page).locator('#f-cat').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'المصروفات' }).first().click();
+    await modal(page).locator('#f-cat').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'المصاريف' }).first().click();
     await modal(page).locator('#f-ben').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'آخر' }).first().click();
     await modal(page).locator('#f-other').fill('مطبعة النيل'); await modal(page).locator('#f-details').fill('ورق طباعة تاني');
     await modal(page).locator('#f-macc').click(); await page.locator('[role=listbox] [role=option]', { hasText: 'حساب البنك' }).first().click(); // 0143

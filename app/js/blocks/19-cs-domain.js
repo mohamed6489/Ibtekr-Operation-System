@@ -106,7 +106,7 @@
     if (inList(seg.remove, cu.id)) return false;
     if (inList(seg.add, cu.id)) return true;
     if (!hasRules(seg)) return false;
-    if (filtersOn(seg) && !CF().match(cu, seg.filters)) return false;
+    if (filtersOn(seg) && !CF().match(cu, seg.filters, today)) return false; // the days of «آخر أوردر» / «آخر نشاط» count from `today`
     if (Array.isArray(seg.moods) && seg.moods.length && seg.moods.indexOf(moodOfCu(cu)) < 0) return false;
     if (!lastOrderOk(cu, seg, today)) return false;
     if (seg.minTotal != null && seg.minTotal !== '' && !((cu.total || 0) >= Number(seg.minTotal))) return false;
@@ -125,7 +125,7 @@
     RATE_KEYS.forEach(([k, l]) => { const r = rangeOf(seg, k); if (!(okStar(r[0]) && okStar(r[1]))) e[k] = 'من 1 لـ 5'; else if (r[0] > r[1]) e[k] = '«من» لازم تكون أقل من أو تساوي «لحد»'; });
     if (seg.last === 'range') { if (!seg.lastFrom && !seg.lastTo) e.last = 'اختار تاريخ «من» أو «لحد»'; else if (seg.lastFrom && seg.lastTo && seg.lastFrom > seg.lastTo) e.last = '«من» لازم يكون قبل «لحد»'; }
     const any = hasRules(seg) || (Array.isArray(seg.add) && seg.add.length);
-    if (!any && !e.name && !e.filters) e.rules = 'حط شرط واحد على الأقل (تقييم العميل أو الحالة أو عدد الأوردرات أو إجمالي الشراء أو القنوات أو آخر أوردر أو تقييم) أو ضيف عملاء بالإيد';
+    if (!any && !e.name && !e.filters) e.rules = 'حط شرط واحد على الأقل من شروط العملاء (القنوات، تقييم العميل، الحالة، إجمالي الشراء، عدد الأوردرات، التقييم، آخر أوردر، طريقة الدفع …) أو ضيف عملاء بالإيد';
     return e;
   }
   function segmentLabel(seg) {

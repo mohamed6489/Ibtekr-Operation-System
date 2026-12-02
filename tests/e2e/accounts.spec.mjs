@@ -68,7 +68,7 @@ test('an expense is written to acc_expenses and logged (kind, amount, date only)
   await openAccounts(page);
   await add(page, 'إضافة مصروفات', 'سحب');
   await modal(page).locator('#f-amount').fill('1250');
-  await pick(page, 'f-cat', 'المصروفات');
+  await pick(page, 'f-cat', 'المصاريف'); // Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف» — the value written stays «المصروفات»
   await pick(page, 'f-ben', 'آخر');
   await modal(page).locator('#f-other').fill('مطبعة النيل');
   await saveForm(page);
@@ -649,7 +649,7 @@ test('0143: an expense names its account and makes one linked account move; a ma
   // an expense without its account is refused; with it, the account move follows (beneficiary = the payee), after the overdraft warning
   await add(page, 'إضافة مصروفات', 'سحب');
   await modal(page).locator('#f-amount').fill('300');
-  await pick(page, 'f-cat', 'المصروفات');
+  await pick(page, 'f-cat', 'المصاريف'); // Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف» — the value written stays «المصروفات»
   await pick(page, 'f-ben', 'آخر');
   await modal(page).locator('#f-other').fill('مكتبة سمير');
   await modal(page).locator('#f-details').fill('ورق');

@@ -57,6 +57,13 @@ test('treeSections: the settings\' tree as the bell\'s groups and filters, nothi
   assert.equal(A.treeSections(() => true, 'new', 'unread')[0].tabs[0][2].length, 0);
   assert.equal(A.treeSections(() => true, 'new', 'read')[0].tabs[0][2].length, 1);
   assert.equal(A.treeSections(() => true, 'new', 'read')[1].tabs[0][2].length, 0);
+  // «تعليم الكل كمقروء» (Safwat 2 Dec — bell-redesign decision 21): every section carries its alerts' ids (read or not, whatever the
+  // read filter shows), so the bell marks them all in one write — the rule-less and the stopped rule's alerts are in none
+  assert.deepEqual(plain(S.map((x) => x.ids)), [[11], [12], []]);
+  assert.deepEqual(plain(A.treeSections(() => true, 'new', 'unread').map((x) => x.ids)), [[11], [12], []]);
+  const r = await A.markMany(S.reduce((a, x) => a.concat(x.ids), []));
+  assert.equal(r.ok, true);
+  assert.deepEqual(plain(A.treeSections(() => true, 'new').map((x) => x.received)), [0, 0, 0]);
 });
 
 test('markRead inserts and updates the cache first', async () => {

@@ -221,7 +221,9 @@ test('the payroll: the lines (live / snapshotted), the steps, «مدفوع» fro
   const { H, stub, logs } = load({ responses: { 'rpc:hr_payroll_calc': ok([LINE]), hr_payroll_lines: ok([{ ...LINE, month: '2026-10-01' }]), 'rpc:hr_payroll_step': ok('معتمد'), 'rpc:hr_payroll_pay': ok(9487.5) }, accounts: { load: () => { reloaded += 1; return Promise.resolve(); } } });
   await H.load();
   const live = await H.sheetLines('2026-11');
-  eq(live.lines[0], { member: 'M03', memberUid: C, name: 'محمد علي', salary: 9600, holdback: 1000, paid: 8600, otMin: 45, otPay: 37.5, rest: 1, restPay: 800, unpaidDays: 0, unpaidCut: 0, allow: 200, ded: 150, advance: 0, quarterBonus: 0, net: 9487.5, missingScores: 0, leaveDays: 0, leavePay: 0, transfer: null });
+  // Dec 1 phase 6: each line carries what the «البونص» cell shows and the cells set by hand (November is inside the quarter: its bonus is paid with December)
+  eq(live.lines[0], { member: 'M03', memberUid: C, name: 'محمد علي', salary: 9600, holdback: 1000, paid: 8600, otMin: 45, otPay: 37.5, rest: 1, restPay: 800, unpaidDays: 0, unpaidCut: 0, allow: 200, ded: 150, advance: 0, quarterBonus: 0, net: 9487.5, missingScores: 0, leaveDays: 0, leavePay: 0, transfer: null,
+    payout: false, paidWith: '2026-12', monthBonus: 0, bonusBy: 'none', edited: [], canEdit: true });
   assert(rpcs(stub).some((x) => x[0] === 'hr_payroll_calc' && x[1].p_month === '2026-11-01'), 'a sheet under review is live');
   await H.sheetLines('2026-10');
   assert(opsOf(stub.calls, 'hr_payroll_lines').some((c) => c.op === 'eq' && c.args[1] === '2026-10-01'), 'a paid sheet reads its snapshot');
@@ -541,7 +543,7 @@ test('the HR rebuild (0083): «تحويل المرتبات» / one member\'s pay
   // the member paid early keeps the line they were paid on; the other is live
   const r = await H.sheetLines('2026-11');
   eq(r.lines.map((l) => [l.member, l.net, !!l.transfer]), [['M03', 8000, true], ['M02', 10500, false]]);
-  eq(H.sheetTotals(r.lines), { members: 2, salaries: 19100, bonus: 0, overtime: 0, extras: 0, cuts: 500, net: 18500, paidAlready: 8000, toTransfer: 10500, left: 1 });
+  eq(H.sheetTotals(r.lines), { members: 2, salaries: 19100, bonus: 0, bonusInNet: 0, overtime: 0, extras: 0, cuts: 500, net: 18500, paidAlready: 8000, toTransfer: 10500, left: 1 });
   // the pay day 28 (the default): the 5th is early → a reason is a must, checked before any call
   eq(H.payDayOf('2026-11'), '2026-11-28'); eq(H.payDayOf('2026-02'), '2026-02-28');
   eq(await H.payMember('2026-11', 'M02', 'حساب البنك', '  '), { ok: false, reason: 'invalid', field: 'reason', message: 'اكتب السبب' });
@@ -563,6 +565,75 @@ test('the HR rebuild (0083): «تحويل المرتبات» / one member\'s pay
   const paid = load({ responses: { 'rpc:hr_pay_member': { data: null, error: { code: '22023', message: 'invalid: paid' } } } });
   await paid.H.load();
   eq(await paid.H.payMember('2026-10', 'M02', 'حساب البنك', 'x'), { ok: false, reason: 'invalid', field: 'paid', message: 'المرتب ده اتحوّل قبل كده' });
+});
+
+// Dec 1 phase 6 (Safwat [comment 1], 0196 — docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 6)
+test('the salaries\' marks: the month\'s bonus beside each line (the quarter\'s payout in its last month), the cells set by hand; before the migration the bonus comes from the month\'s evaluation', async () => {
+  const LINE = (id, name, more) => ({ member_id: id, name, salary: 12000, holdback: 1500, paid: 10500, ot_minutes: 0, ot_pay: 0, rest_days: 0, rest_pay: 0, unpaid_days: 0, unpaid_cut: 0, allowances: 500, deductions: 0, advance: 0, quarter_bonus: 0, net: 11000, missing_scores: 0, ...more });
+  const MARKS = [{ member_id: B, bonus: 900, bonus_by: 'hand', edited: ['bonus', 'overtime', 'nope'] }, { member_id: C, bonus: 1125, bonus_by: 'eval', edited: [] }];
+  const { H, stub } = load({ responses: { 'rpc:hr_payroll_calc': (a) => ok([LINE(B, 'سارة أحمد', a.p_month === '2026-12-01' ? { quarter_bonus: 2025, net: 13025, missing_scores: 1 } : {}), LINE(C, 'محمد علي')]),
+    'rpc:hr_payroll_marks': ok(MARKS), hr_payroll: ok([]), hr_payroll_edits: ok([{ id: 41 }]) } });
+  await H.load();
+  eq(H.data.payEdits, 41, 'the newest edit: the table reads its lines again when it moves');
+  assert(opsOf(stub.calls, 'hr_payroll_edits').some((c) => c.op === 'order' && c.args[0] === 'id'));
+  eq([H.isPayout('2026-11'), H.isPayout('2026-12'), H.isPayout('2026-03'), H.isPayout('2026-06'), H.isPayout('2026-09'), H.isPayout('2026-01')], [false, true, true, true, true, false], 'the quarter\'s last month pays the bonus');
+  eq([H.payoutMonth('2026-10'), H.payoutMonth('2026-11'), H.payoutMonth('2026-12'), H.payoutMonth('2026-01'), H.payoutMonth('2026-04')], ['2026-12', '2026-12', '2026-12', '2026-03', '2026-06']);
+  eq([H.PAY_FIELDS, H.PAY_GENERAL], [['salary', 'bonus', 'overtime', 'extras', 'deductions', 'advance'], ['salary', 'extras']], 'the numbers that have a field in the member\'s file');
+  // inside the quarter: the month's own bonus — never in the net (quarterBonus stays 0)
+  const nov = await H.sheetLines('2026-11');
+  eq(nov.lines.map((l) => [l.member, l.monthBonus, l.bonusBy, l.edited, l.payout, l.paidWith, l.quarterBonus, l.net, l.canEdit]),
+    [['M02', 900, 'hand', ['bonus', 'overtime'], false, '2026-12', 0, 11000, true], ['M03', 1125, 'eval', [], false, '2026-12', 0, 11000, true]]);
+  assert(rpcs(stub).some((x) => x[0] === 'hr_payroll_marks' && x[1].p_month === '2026-11-01'));
+  eq([H.sheetTotals(nov.lines).bonus, H.sheetTotals(nov.lines).bonusInNet, H.sheetTotals(nov.lines).net], [2025, 0, 22000], 'the column\'s total is the months\' bonus; none of it is in the net');
+  // the quarter's last month: the payout is the cell (and in the net)
+  const dec = await H.sheetLines('2026-12');
+  eq(dec.lines.map((l) => [l.member, l.monthBonus, l.payout, l.quarterBonus, l.net, l.missingScores]), [['M02', 2025, true, 2025, 13025, 1], ['M03', 0, true, 0, 11000, 0]]);
+  eq([H.sheetTotals(dec.lines).bonus, H.sheetTotals(dec.lines).bonusInNet], [2025, 2025]);
+  // a member without sensitive.salaries: the marks are refused, and the lines with them
+  const refused = load({ responses: { 'rpc:hr_payroll_marks': { data: null, error: { code: '42501', message: 'not allowed' } } } });
+  await refused.H.load(); eq(await refused.H.payrollMarks('2026-11'), { ok: false, reason: 'forbidden', field: null, message: 'مفيش صلاحية للإجراء ده' });
+  // before the migration (no function, no table): the lines still read — the month's bonus from its evaluation, nothing set by hand, no edit offered
+  const EV = [{ member_id: B, month: '2026-11-01', attendance: 5, performance: 5, communication: 5, total: 5, pct: 100, rated_by: A, rated_at: '2026-11-04T08:00:00Z' }];
+  const old = load({ responses: { 'rpc:hr_payroll_calc': ok([LINE(B, 'سارة أحمد'), LINE(C, 'محمد علي')]), hr_payroll: ok([]), 'rpc:hr_evaluations_list': ok(EV),
+    'rpc:hr_payroll_marks': { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.hr_payroll_marks' } }, hr_payroll_edits: { data: null, error: { code: '42P01', message: 'relation does not exist' } },
+    'rpc:hr_payroll_edit': { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.hr_payroll_edit' } } } });
+  eq((await old.H.load()).ok, true, 'the rest of HR still loads'); eq(old.H.data.payEdits, 0);
+  const o = await old.H.sheetLines('2026-11');
+  eq(o.lines.map((l) => [l.member, l.monthBonus, l.bonusBy, l.edited, l.canEdit]), [['M02', old.H.evalBonus('M02', '2026-11'), 'eval', [], false], ['M03', 0, 'none', [], false]]);
+  assert(o.lines[0].monthBonus > 0);
+  eq(await old.H.payrollEdit('M02', '2026-11', { overtime: 50 }, 'month'), { ok: false, reason: 'missing', field: null, message: 'محتاجة تحديث قاعدة البيانات (0196)' });
+});
+
+test('«تعديل الأرقام»: hr_payroll_edit with the numbers changed and the scope; the bad input stops here; the server\'s refusals in Arabic; nothing is logged from the page', async () => {
+  let calls = 0;
+  const { H, stub, logs } = load({ responses: { 'rpc:hr_payroll_edit': (a) => { calls += 1; return ok(Object.keys(a.p_values).map((k) => ({ field: k, old: 0, new: a.p_values[k], scope: a.p_scope === 'general' && ['salary', 'extras'].includes(k) ? 'general' : 'month' }))); },
+    hr_payroll_edits: () => ok([{ id: 40 + calls }]) } });
+  await H.load(); eq(H.data.payEdits, 40);
+  // the member, the month, the changed numbers (rounded to piasters), a null = back to the computation; a key that is not one of the six never goes
+  eq(await H.payrollEdit('M02', '2026-11', { overtime: 350.456, advance: '200', bonus: null, net: 5 }, 'month'), { ok: true, changes: [{ field: 'bonus', old: 0, new: null, scope: 'month' }, { field: 'overtime', old: 0, new: 350.46, scope: 'month' }, { field: 'advance', old: 0, new: 200, scope: 'month' }] });
+  eq(rpcs(stub).find((x) => x[0] === 'hr_payroll_edit'), ['hr_payroll_edit', { p_month: '2026-11-01', p_member: B, p_values: { bonus: null, overtime: 350.46, advance: 200 }, p_scope: 'month' }]);
+  eq(H.data.payEdits, 41, 'the rows are read again: the newest edit moved');
+  // «عام»: the scope goes as it is — the server keeps it for the numbers that have a field in the member's file
+  eq((await H.payrollEdit('M02', '2026-11', { salary: 11000, overtime: 10 }, 'general')).changes.map((x) => [x.field, x.scope]), [['salary', 'general'], ['overtime', 'month']]);
+  eq(rpcs(stub).filter((x) => x[0] === 'hr_payroll_edit')[1][1].p_scope, 'general');
+  eq((await H.payrollEdit('M02', '2026-11', { salary: 1 }, 'anything')) && rpcs(stub).filter((x) => x[0] === 'hr_payroll_edit')[2][1].p_scope, 'month', 'any other scope is the month');
+  // the bad input never reaches the server
+  const before = calls;
+  eq(await H.payrollEdit('M02', '2026-11', { overtime: -1 }, 'month'), { ok: false, reason: 'invalid', field: 'amount', message: 'اكتب المبلغ' });
+  eq(await H.payrollEdit('M02', '2026-11', { overtime: 'abc' }, 'month'), { ok: false, reason: 'invalid', field: 'amount', message: 'اكتب المبلغ' });
+  eq(await H.payrollEdit('M02', '2026-11', { overtime: '' }, 'month'), { ok: false, reason: 'invalid', field: 'amount', message: 'اكتب المبلغ' });
+  eq(await H.payrollEdit('M02', '2026-11', { salary: 10000001 }, 'month'), { ok: false, reason: 'invalid', field: 'amount', message: 'اكتب المبلغ' });
+  eq((await H.payrollEdit('M02', '2026-11', {}, 'month')).reason, 'invalid'); eq((await H.payrollEdit('M02', '2026-11', { net: 5 }, 'month')).reason, 'invalid');
+  eq((await H.payrollEdit('M99', '2026-11', { overtime: 5 }, 'month')).reason, 'invalid', 'an unknown member');
+  eq(calls, before);
+  eq(logs.length, 0, 'the server writes the log row itself — the old and the new value and who');
+  // a salary already transferred, an approved sheet, no permission
+  const refuse = async (error) => { const x = load({ responses: { 'rpc:hr_payroll_edit': { data: null, error } } }); await x.H.load(); return x.H.payrollEdit('M02', '2026-11', { overtime: 5 }, 'month'); };
+  eq(await refuse({ code: '22023', message: 'member paid' }), { ok: false, reason: 'paid', field: null, message: 'المرتب اتحوّل — مفيش تعديل' });
+  eq(await refuse({ code: '22023', message: 'sheet locked' }), { ok: false, reason: 'locked', field: null, message: 'كشف الشهر ده معتمد — مفيش تعديل' });
+  eq(await refuse({ code: '42501', message: 'not allowed' }), { ok: false, reason: 'forbidden', field: null, message: 'مفيش صلاحية للإجراء ده' });
+  eq((await refuse({ code: 'P0002', message: 'not found' })).reason, 'notfound');
+  eq((await refuse({ code: '22023', message: 'invalid: overtime' })).message, 'راجع البيانات');
 });
 
 test('the HR rebuild (0083): the evaluations by month from hr_evaluations_list, «قيّم» through hr_evaluate (1–5), the quarter from its rated months, the month\'s tasks', async () => {

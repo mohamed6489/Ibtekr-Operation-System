@@ -239,8 +239,12 @@
     }
     // 0143: «الحساب» on an expense / a maker move (optional in a sheet — a row with it makes its linked account move)
     const withAcc = (res, d) => { if (filled(d.account)) { const e = D.validateMoneyAccount(d.account, false); if (e) res.errors.account = e; else res.value.account = d.account; } return res; };
-    const expRow = (e) => ({ _id: String(e.id), date: e.date, amount: e.amount, category: e.category, direction: e.direction === 'deposit' ? 'إيداع' : 'سحب', beneficiary: e.beneficiaryName || '', account: e.account || '' });
-    const expJudge = (d) => withAcc(D.validateExpense({ amount: String(d.amount), date: D.formatDateNumeric(d.date), category: d.category, direction: d.direction === 'إيداع' ? 'deposit' : 'withdraw', beneficiary: d.beneficiary ? D.OTHER : '', otherName: d.beneficiary || '' }), d);
+    // «النوع» in the sheet = the kind's shown name, as on the page (Safwat 2 Dec: «المصاريف» for the kind «المصروفات»); a row is read back by
+    // that name, and by the kind's own word too (expAlias — a sheet exported before, or filled with the older word)
+    const expIn = (s) => D.CATEGORIES.find((c) => expLabel(c) === s) || s;
+    const expAlias = () => { const a = {}; D.CATEGORIES.forEach((c) => { const l = expLabel(c); if (l !== c) a[c] = l; }); return a; };
+    const expRow = (e) => ({ _id: String(e.id), date: e.date, amount: e.amount, category: expLabel(e.category), direction: e.direction === 'deposit' ? 'إيداع' : 'سحب', beneficiary: e.beneficiaryName || '', account: e.account || '' });
+    const expJudge = (d) => withAcc(D.validateExpense({ amount: String(d.amount), date: D.formatDateNumeric(d.date), category: expIn(d.category), direction: d.direction === 'إيداع' ? 'deposit' : 'withdraw', beneficiary: d.beneficiary ? D.OTHER : '', otherName: d.beneficiary || '' }), d);
     const expSheet = accSheet('expenses', expRow, expJudge, (v, d) => { const p = {}; ['date', 'amount', 'category', 'direction', 'account'].forEach((k) => { if (filled(d[k])) p[k] = v[k]; }); if (filled(d.beneficiary)) { p.beneficiaryName = v.beneficiaryName; p.beneficiaryIsOther = v.beneficiaryIsOther; } return p; });
     const mvRow = (m) => ({ _id: String(m.id), date: m.date, vendor: m.vendor, type: m.type, typeName: m.type === 'أخرى' ? m.typeName : '', direction: m.direction === 'deposit' ? 'إيداع' : 'سحب', amount: m.amount, account: m.account || '' });
     const mvSheet = accSheet('vendorMoves', mvRow, (d) => withAcc(D.validateVendorMovement(mvIn(d)), d), (v, d) => { const p = {}; ['date', 'type', 'typeName', 'direction', 'amount', 'account'].forEach((k) => { if (filled(d[k])) p[k] = v[k]; }); if (filled(d.vendor)) { p.vendor = v.vendor; p.vendorId = undefined; } return p; });
@@ -303,8 +307,8 @@
           if (d.contractExpires) vstore.setContract(v.id, Object.assign({}, v.contract, { expires: d.contractExpires }), vstore.actor());
           if (filled(d.rate)) vstore.setRate(v.id, d.rate, null, vstore.actor());
           return vOut(await vWritten(v.id)); }) },
-      { id: 'expenses', label: 'الحسابات (المصروفات)', ids: true, canAdd: true, dateKey: 'date', filter: { key: 'category', label: 'النوع', options: () => D.CATEGORIES.slice() }, note: 'الصف من غير ID = مصروف جديد، وبالـ ID = تعديل الخانات المكتوبة بس (تفاصيل المصروف والاشتراك بتفضل). الإلغاء من صفحة الحسابات.',
-        fields: () => [{ key: 'date', label: 'التاريخ', en: 'Date', type: 'date', required: true }, { key: 'amount', label: 'المبلغ (ج.م)', en: 'Amount (EGP)', type: 'number', required: true }, { key: 'category', label: 'النوع', en: 'Category', type: 'enum', options: D.CATEGORIES.slice(), required: true }, { key: 'direction', label: 'إيداع / سحب', en: 'Direction', type: 'enum', options: ['سحب', 'إيداع'] }, { key: 'beneficiary', label: 'المستفيد', en: 'Beneficiary' }, { key: 'account', label: 'الحساب', en: 'Account', type: 'enum', options: D.ACCOUNTS.slice() }],
+      { id: 'expenses', label: 'الحسابات (المصروفات)', ids: true, canAdd: true, dateKey: 'date', filter: { key: 'category', label: 'النوع', options: () => D.CATEGORIES.map(expLabel) }, note: 'الصف من غير ID = مصروف جديد، وبالـ ID = تعديل الخانات المكتوبة بس (تفاصيل المصروف والاشتراك بتفضل). الإلغاء من صفحة الحسابات.',
+        fields: () => [{ key: 'date', label: 'التاريخ', en: 'Date', type: 'date', required: true }, { key: 'amount', label: 'المبلغ (ج.م)', en: 'Amount (EGP)', type: 'number', required: true }, { key: 'category', label: 'النوع', en: 'Category', type: 'enum', options: D.CATEGORIES.map(expLabel), alias: expAlias(), required: true }, { key: 'direction', label: 'إيداع / سحب', en: 'Direction', type: 'enum', options: ['سحب', 'إيداع'] }, { key: 'beneficiary', label: 'المستفيد', en: 'Beneficiary' }, { key: 'account', label: 'الحساب', en: 'Account', type: 'enum', options: D.ACCOUNTS.slice() }],
         presets: { accountant: ['date', 'amount', 'category', 'direction', 'beneficiary', 'account'] },
         rows: () => store.expenses.filter((e) => !e.auto).map(expRow), byId: expSheet.byId, /* [#29]: the platforms' spend is not a sheet row */ check: expSheet.check, apply: expSheet.apply },
       { id: 'vendorMoves', label: 'حركات المبتكرين (عربون / مواصلات / أخرى)', ids: true, canAdd: true, dateKey: 'date', filter: { key: 'type', label: 'النوع', options: () => D.VENDOR_TYPES.slice() }, note: 'الصف من غير ID = حركة جديدة على حساب المبتكر، وبالـ ID = تعديلها — الحركة اللي اتصفّت في تسوية مابتتعدّلش.',
@@ -628,7 +632,7 @@
     const O = window.IbtekrOps; const H = window.IBHR; if (!O || !O.payrollDue || !H || H.state() !== 'ready' || !H.can().salaries) return null;
     const c = accCfg(); const t = H.today(); const base = O.payrollDue(t, { payDay: c.payDay, lead: c.lead, status: 'مسودة' }); const mk = base.month; const sh = H.data.sheets[mk];
     const status = sh ? sh.status : 'لسه ما اتفتحش'; const due = Object.assign({}, base, { show: base.show && status !== 'مدفوع' });
-    const key = mk + '|' + status + '|' + H.data.requests.length + ':' + H.data.overtime.length + ':' + H.data.adjustments.length + ':' + H.data.team.length;
+    const key = mk + '|' + status + '|' + H.data.requests.length + ':' + H.data.overtime.length + ':' + H.data.adjustments.length + ':' + H.data.team.length + ':' + (H.data.payEdits || 0); // Dec 1 phase 6: a number set by hand («تعديل الأرقام») reads the lines again
     if (sh && due.show && payLines.key !== key && payLines.want !== key) { payLines.want = key; H.sheetLines(mk).then((r) => { if (payLines.want !== key) return; payLines.key = key; payLines.lines = r.ok ? r.lines : []; document.dispatchEvent(new CustomEvent('ib:notify')); }); }
     const lines = payLines.key === key ? payLines.lines : []; const net = Math.round(lines.reduce((n, l) => n + (Number(l.net) || 0), 0) * 100) / 100;
     return { due, lines, net, status, month: mk, ready: !sh || payLines.key === key };
@@ -971,12 +975,21 @@
                   onClick: () => { ntfState.readF = v; draw(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } }, Icon(ic, 'sm'), h('span', null, t), v === cur[0] ? h('span', { class: 'ck', 'aria-hidden': 'true' }, Icon('check', 'sm')) : null)));
               const shut = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', away, true); };
               const away = (e) => { if (!box.contains(e.target)) shut(); };
+              // «تعليم الكل كمقروء» under the three (Safwat 2 Dec — «ضيفلي تعديل الكل كمقروء»; bell-redesign decision 21): every unread alert
+              // of the member's bell — all his sections, in one write; the section's own «تعليم القسم كمقروء» stays in the foot
+              const unreadN = total(secs); const allIds = secs.reduce((a, s) => a.concat(s.ids || []), []);
+              menu.append(h('div', { class: 'sep', role: 'separator' }), h('button', { type: 'button', class: 'opt act', role: 'menuitem', 'data-read-all': String(unreadN), disabled: unreadN ? null : true,
+                title: unreadN ? 'كل تنبيهات الجرس في كل الأقسام' : 'مفيش تنبيهات غير مقروءة',
+                onClick: async () => { if (!unreadN) return; shut(); const A = window.IBAlerts; const r = A && A.markMany ? await A.markMany(allIds) : { ok: false };
+                  if (r && r.ok) K.toast('اتعلّم ' + unreadN + ' تنبيه كمقروء', 'success'); else K.toast('معرفناش نعلّم التنبيهات كمقروءة — جرّب تاني', 'error');
+                  draw(); refresh(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } },
+                Icon('checkCircle', 'sm'), h('span', null, 'تعليم الكل كمقروء'), unreadN ? h('span', { class: 'n' }, num(String(unreadN))) : null));
               const btn = h('button', { type: 'button', id: 'ntf-read', class: 'icon-btn sm ntf-sortbtn' + (ntfState.readF ? ' on' : ''), 'data-read': ntfState.readF || 'all', title: 'اختار: الكل · غير مقروء · مقروء',
                 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'ntf-readmenu', 'aria-label': 'عرض: ' + (ntfState.readF === 'unread' ? 'غير المقروء' : ntfState.readF === 'read' ? 'المقروء' : 'الكل'),
                 onClick: () => { if (!menu.hidden) { shut(); return; } menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); document.addEventListener('mousedown', away, true);
                   const o = menu.querySelector('[aria-checked=true]'); if (o) o.focus(); } },
                 Icon(cur[2], 'sm'), h('span', null, cur[1]), Icon('chevD', 'sm'));
-              menu.addEventListener('keydown', (e) => { const os = [...menu.querySelectorAll('.opt')]; const i = os.indexOf(document.activeElement);
+              menu.addEventListener('keydown', (e) => { const os = [...menu.querySelectorAll('.opt:not([disabled])')]; const i = os.indexOf(document.activeElement);
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); os[(i + (e.key === 'ArrowDown' ? 1 : os.length - 1)) % os.length].focus(); }
                 if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); btn.focus(); } });
               box.append(btn, menu); return box; })())
@@ -999,28 +1012,35 @@
   }
 
   // ---------- vendor late / at-risk orders popup — Figma: Modal / Vendor late orders 259:390 ----------
-  // a maker's late / about-to-be lines (his aliases too), the late first then the oldest — his popup and the alert's popup (alert-popup.js)
+  // a maker's late / about-to-be lines (his aliases too), the late first then the oldest — his popup and the alert's popup (alert-popup.js).
+  // A line once whatever name of his it was read under — by its own number: keyed by the sub-order, a sub-order of several late
+  // products showed (and shared with him) its first one only (Safwat 2 Dec — alert-popup decision 10)
   function vendorLateRows(vendor, kind) {
     const v = vstore.findByName ? vstore.findByName(vendor) : null;
     const seen = new Set(); const rows = [];
-    for (const n of [vendor].concat(v ? [v.name].concat(v.aliases || []) : [])) for (const r of (OA().lateOrders ? OA().lateOrders(n, kind) : [])) { const k = r.id + '|' + r.sid; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
+    for (const n of [vendor].concat(v ? [v.name].concat(v.aliases || []) : [])) for (const r of (OA().lateOrders ? OA().lateOrders(n, kind) : [])) { const k = r.id + '|' + r.sid + '|' + r.n; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
     return rows.sort((a, b) => (a.state === b.state ? 0 : a.state === 'late' ? -1 : 1) || b.age - a.age);
   }
+  // the rows are products: his ORDERS in them (a sub-order once, late when one of its products is)
+  function vendorLateCount(rows) {
+    const by = new Map(); rows.forEach((r) => { const k = r.id + '|' + r.sid; by.set(k, by.get(k) === 'late' || r.state === 'late' ? 'late' : 'risk'); });
+    const late = [...by.values()].filter((x) => x === 'late').length; return { n: by.size, late, risk: by.size - late, ids: [...new Map(rows.map((r) => [r.id + '|' + r.sid, r])).values()] };
+  }
   function vendorLateSpec(vendor, kind) {
-    const v = vstore.findByName ? vstore.findByName(vendor) : null; const rows = vendorLateRows(vendor, kind);
+    const v = vstore.findByName ? vstore.findByName(vendor) : null; const rows = vendorLateRows(vendor, kind); const cnt = vendorLateCount(rows);
     const title = (kind === 'all' ? 'أوردرات متأخرة وقابلة للتأخير — ' : kind === 'risk' ? 'أوردرات قابلة للتأخير — ' : 'أوردرات متأخرة — ') + vendor;
-    return { title, name: title, sub: rows.length + ' أوردر', phone: v && v.phone, email: v && v.email, text: title + ' — ' + rows.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
+    return { title, name: title, sub: cnt.n + ' أوردر', phone: v && v.phone, email: v && v.email, text: title + ' — ' + cnt.ids.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
       headers: ['رقم الأوردر'].concat(kind === 'all' ? ['التأخير'] : [], ['العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'تاريخ تبليغ المبتكر', 'عمر الأوردر']),
       rows: rows.map((r) => ['IB-' + r.id].concat(kind === 'all' ? [r.state === 'late' ? 'متأخر' : 'قابل للتأخير'] : [], [r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, r.ss || '—', r.exp ? D.formatDateNumeric(r.exp) : '—', r.age + ' يوم'])),
-      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + rows.length + ' أوردر' }) };
+      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + cnt.n + ' أوردر' }) };
   }
   // a page's name for a link (the side menu's own, else the hash)
   function pageLabelOf(hash) { const k = String(hash || '').split(/[-/]/)[0]; const n = NAV.find((x) => x[2] === k); return n ? n[1] : k === 'settings' ? 'الإعدادات' : k === 'ai' ? 'الذكاء الاصطناعي' : 'الصفحة'; }
   function openVendorLate(vendor, kind) {
     const v = vstore.findByName ? vstore.findByName(vendor) : null;
     // kind: 'risk' | 'late' | 'all' (both — owner 22 Oct, from the «قابلة للتأخير / متأخرة» details rows); aliases too
-    const rows = vendorLateRows(vendor, kind);
-    const lateN = rows.filter((r) => r.state === 'late').length, riskN = rows.length - lateN;
+    const rows = vendorLateRows(vendor, kind); const cnt = vendorLateCount(rows);
+    const lateN = cnt.late, riskN = cnt.risk;
     const oldest = rows.length ? Math.max(...rows.map((r) => r.age)) : 0;
     const title = (kind === 'all' ? 'أوردرات متأخرة وقابلة للتأخير — ' : kind === 'risk' ? 'أوردرات قابلة للتأخير — ' : 'أوردرات متأخرة — ') + vendor;
     let m = null;
@@ -1034,15 +1054,15 @@
         h('td', { 'data-l': 'حالة المنتج' }, r.ss || '— اختر الحالة —'),
         h('td', { 'data-l': 'تاريخ تبليغ المبتكر' }, r.exp ? D.formatDateNumeric(r.exp) : 'أضف تاريخ الإبلاغ'),
         h('td', { 'data-l': 'عمر الأوردر' }, r.age + ' يوم')))));
-    const subText = String(rows.length) + (kind === 'all' ? ' أوردر — ' + lateN + ' متأخر · ' + riskN + ' قابل للتأخير' : kind === 'risk' ? ' أوردر قابل للتأخير' : ' أوردر متأخر') + (oldest ? ' · أقدمها ' + oldest + ' يوم' : '');
+    const subText = String(cnt.n) + (kind === 'all' ? ' أوردر — ' + lateN + ' متأخر · ' + riskN + ' قابل للتأخير' : kind === 'risk' ? ' أوردر قابل للتأخير' : ' أوردر متأخر') + (oldest ? ' · أقدمها ' + oldest + ' يوم' : '');
     const sub = h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, subText + (v && v.phone ? ' · الموبايل ' + v.phone : ''));
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, sub, h('div', { style: 'overflow-x:auto' }, table));
     // «مشاركة» (comments decision 30): the one share popup — the table as an Excel / PDF file by WhatsApp / e-mail / download
     const shareSpec = () => ({ title, name: title, sub: subText, phone: v && v.phone, email: v && v.email,
-      text: title + ' — ' + rows.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
+      text: title + ' — ' + cnt.ids.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
       headers: ['رقم الأوردر'].concat(kind === 'all' ? ['التأخير'] : [], ['العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'تاريخ تبليغ المبتكر', 'عمر الأوردر']),
       rows: rows.map((r) => ['IB-' + r.id].concat(kind === 'all' ? [r.state === 'late' ? 'متأخر' : 'قابل للتأخير'] : [], [r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, r.ss || '—', r.exp ? D.formatDateNumeric(r.exp) : '—', r.age + ' يوم'])),
-      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + rows.length + ' أوردر' }) });
+      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + cnt.n + ' أوردر' }) });
     m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
     m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.vlate = kind;
   }
@@ -1062,14 +1082,14 @@
     const orders = (window.OrdersApp && window.OrdersApp.vendors) ? window.OrdersApp.vendors() : [];
     return { vendors: names.concat(orders.filter((n) => !seen.has(n.toLowerCase()))), today: TODAY, pages: NAV.filter((n) => !barred(n[2])).map((n) => ({ id: n[2], label: n[1] })) };
   };
-  const AI_ASK = { amount: 'المبلغ كام؟', category: 'النوع إيه؟ (المرتبات، المصروفات، الاشتراكات، الإعلانات)', vendor: 'أنهي مبتكر؟' };
+  const AI_ASK = { amount: 'المبلغ كام؟', category: 'النوع إيه؟ (المرتبات، المصاريف، الاشتراكات، الإعلانات)', vendor: 'أنهي مبتكر؟' };
   const KIND_OF = { addExpense: 'expenses', addVendorMove: 'vendorMoves', addAccountMove: 'accountMoves' };
   const TAB_OF = { expenses: 'expenses', vendorMoves: 'vendors', accountMoves: 'actual' };
   function aiSay(text) { ai.msgs.push({ role: 'ai', text }); aiDraw(); }
   function aiSummary(cmd) {
     const dirWord = cmd.direction === 'deposit' ? 'إيداع' : 'سحب';
     const rows = [['العملية', dirWord + (cmd.type === 'addExpense' ? ' مصروفات' : cmd.type === 'addVendorMove' ? ' للمبتكر' : ' في حساب')], ['المبلغ (ج.م)', num(D.formatMoney(Number(cmd.amount)))]];
-    if (cmd.type === 'addExpense') { rows.push(['النوع', cmd.category]); if (cmd.beneficiary) rows.push(['المستفيد', cmd.beneficiary === D.OTHER ? cmd.otherName : cmd.beneficiary]); }
+    if (cmd.type === 'addExpense') { rows.push(['النوع', expLabel(cmd.category)]); if (cmd.beneficiary) rows.push(['المستفيد', cmd.beneficiary === D.OTHER ? cmd.otherName : cmd.beneficiary]); }
     if (cmd.type === 'addVendorMove') rows.push(['المبتكر', cmd.vendor], ['النوع', cmd.vendorType]);
     if (cmd.type === 'addAccountMove') rows.push(['نوع الحساب', cmd.account]);
     rows.push(['التاريخ', ['اليوم — ', num(D.formatDateNumeric(TODAY))]]);
@@ -1166,7 +1186,10 @@
       open_form: (i) => aiOpenForm(String(i.form || ''), i.values && typeof i.values === 'object' ? i.values : {}),
       // ش45 decisions 3 and 4 (the owner 17 Nov — «الايه اي اللي في الهيدر ده المدير»): a question for the developer / designer / media
       // buyer opens that assistant's chat with the question sent; a content ask opens «كامبين جديدة» filled — nothing saved or generated
-      ask_agent: (i) => { const api = window.IBPages.all().marketing && window.IBPages.all().marketing.api; if (!api || !api.askAgent || !api.askAgent(String(i.agent || ''), String(i.question || ''))) throw new Error('المساعدين مش متاحين ليك'); return 'asked ' + i.agent; }, // 0120: askAgent itself opens «الذكاء الاصطناعي» on the assistant
+      // Safwat 2 Dec (2026-12-02-ai-tabs.md — «لو كلمت المدير العام على تاسك يوديني جوه البوب أب للمساعد المسؤول»): asked from the open
+      // popup, the assistant's tab shows inside it (`pop`) and he says who sent the request — the member stays on his page
+      ask_agent: (i) => { const api = window.IBPages.all().marketing && window.IBPages.all().marketing.api; const inPop = !!(window.IBAiTabs && aiPanel && !aiPanel.hidden);
+        if (!api || !api.askAgent || !api.askAgent(String(i.agent || ''), String(i.question || ''), inPop ? { pop: true, from: 'المدير العام' } : undefined)) throw new Error('المساعدين مش متاحين ليك'); return 'asked ' + i.agent; }, // 0120: askAgent itself opens «الذكاء الاصطناعي» on the assistant
       open_campaign: (i) => { const api = window.IBPages.all().marketing && window.IBPages.all().marketing.api; if (!api || !api.openDraft || !api.openDraft(i)) throw new Error('الكامبين مش متاحة ليك'); if (state.page !== 'marketing') go('marketing'); return 'campaign opened'; },
       propose_entry: (i) => {
         const base = { direction: i.direction, amount: String(i.amount) };
@@ -1389,6 +1412,7 @@
   function aiRun(text, o) {
     const t = text.trim(); if (!t || ai.busy) return;
     for (const m of ai.msgs) if (m.flow && m.flow.phase !== 'opened') m.flowOff = true; // a new message ends the steps not finished
+    if (window.IBAiTabs) window.IBAiTabs.talked('manager'); // 2 Dec: the popup opens on the last assistant talked to — the manager here
     ai.msgs.push({ role: 'user', text: t });
     if (o && o.brain) { aiChat(t, o.brain); return; }
     const at = ai.msgs.length; const sys = () => ai.msgs.slice(at).forEach((m) => { if (m.role === 'ai') m.sys = true; });
@@ -1434,7 +1458,9 @@
   function aiLocal(t) {
     if (ai.pending) {
       if (/^(الغي|إلغاء|الغاء|لا|cancel)/i.test(C.norm(t))) { ai.pending = null; aiSay('تمام، لغيت الأمر.'); return; }
-      const filled = C.fillMissing(ai.pending, t, aiCtx());
+      // the kind's own word as the fixed commands know it (Safwat 2 Dec: the kind shows as «المصاريف»)
+      const said = ai.pending.missing.includes('category') ? String(t).replace(/^\s*(ال)?(مصاريف|مصروفات)\s*$/, 'مصروفات') : t;
+      const filled = C.fillMissing(ai.pending, said, aiCtx());
       if (filled.missing.length < ai.pending.missing.length) { ai.pending = null; aiExec(filled); return; }
       const fresh = C.parseCommand(t, aiCtx());
       if (fresh.type !== 'unknown') { ai.pending = null; aiExec(fresh); return; }
@@ -1451,6 +1477,7 @@
   }
   function aiDraw() {
     if (!aiList) return;
+    if (window.IBAiTabs && !window.IBAiTabs.isManager()) { aiList.replaceChildren(); return; } // 2 Dec: an assistant's tab shows its own chat — the manager's is drawn again on his tab
     aiList.replaceChildren(...ai.msgs.map((m) => {
       const kids = [h('p', { class: 'ai-text' }, m.live && !m.text ? 'بفكّر…' : m.welcome ? aiWelcome() : m.text)];
       // where the answer came from: the system itself, or the outside model the member agreed to
@@ -1578,7 +1605,8 @@
     const show = open === undefined ? aiPanel.hidden : open;
     if (show && aiPanel.hidden) aiPlace(); // opened again → the medium size under the button
     aiPanel.hidden = !show; aiBtn.setAttribute('aria-expanded', String(show));
-    if (show) { aiDraw(); aiInput.focus(); } else aiBtn.focus();
+    const T = window.IBAiTabs; // 2 Dec: the assistants' tabs (ai-tabs.js) — the tab he was on last, its chat and its size
+    if (show) { aiDraw(); aiInput.focus(); if (T) T.opened(); } else { if (T) T.closed(); aiBtn.focus(); }
   }
   function AiButton() {
     aiBtn = h('button', { type: 'button', class: 'ai-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': 'مساعد AI', title: 'مساعد AI — نفّذ أوامرك' }, Icon('sparkle', 'sm'), h('span', null, 'AI'));
@@ -1607,6 +1635,9 @@
       (aiNoteEl = h('p', { class: 'ai-note t-small' }, 'السيستم بيرد من بياناته الأول — ولو محتاج مخ خارجي بيستخدمه وتحت الرد بيقولك. أي تسجيل بيطلب تأكيدك الأول.')));
     aiPanel.hidden = true;
     aiPanel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); aiToggle(false); } });
+    aiList.id = 'ai-mgr-list';
+    // Safwat 2 Dec (2026-12-02-ai-tabs.md): a tab for every smart assistant the member may use, under the head — IBAiTabs (not a block)
+    if (window.IBAiTabs) window.IBAiTabs.mount(aiPanel, { head: aiPanel.querySelector('.ai-head'), drawManager: aiDraw, place: aiPlace, close: () => aiToggle(false), focusManager: () => aiInput.focus(), busy: () => ai.busy || !!aiInput.value, tour: aiTour });
     return aiPanel;
   }
 
@@ -2326,7 +2357,9 @@
     const card = TableCard({ title: soTitle(g) + ' (' + (list ? L.length : '…') + ')', count: '', cols: false, pre: pick, th: { noun: ['أوردر', 'الأوردرات'], count: [L.length, L.length], when, total: 'المبيعات ' + D.formatMoney(T.sales) + ' ج.م' }, body });
     card.setAttribute('data-so-group', g);
     const stTh = card.querySelectorAll('thead th')[5]; if (stTh) stTh.setAttribute('data-af-all', every.join('|')); // the status filter lists every status of the system (the kit's autoFilter)
-    return h('div', { 'data-sales-orders': '' }, window.IBKit.withColumns(card, 'tbl:sales-orders', 'أوردرات الفترة'),
+    // a block of «تخصيص التقارير» like the tab's other tables (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-panel-order.md): one
+    // name whatever the choice inside it, so it is ordered and hidden with the cards and the reports put on the tab
+    return h('div', { 'data-sales-orders': '', 'data-pn-id': 'أوردرات الفترة', 'data-pn-label': 'أوردرات الفترة', 'data-pn-kind': 'جدول' }, window.IBKit.withColumns(card, 'tbl:sales-orders', 'أوردرات الفترة'),
       extra > 0.5 ? h('p', { class: 'source', 'data-so-extra': '' }, num('كارت «ملغي» فيه كمان ' + D.formatMoney(extra) + ' ج.م منتجات اتلغت من أوردرات لسه شغّالة — مش في الجدول ده (الجدول بالأوردرات الملغية نفسها).')) : null);
   }
   // Safwat 1 Dec [#9, #10] (docs/superpowers/plans/2026-12-01-dec1-requests.md 2.1 / 2.2 — 0193): the groups each on its own — مكتملة ·
@@ -2935,7 +2968,7 @@
       h('div', { class: 'cards five' },
         tile('المبيعات (مكتمل)', D.formatMoney(rep.salesTotal), num(rep.orders + ' أوردر اكتمل في الفترة'), 'sales'),
         tile('حصة إبتكر', D.formatMoney(rep.share), num('من المبيعات المكتملة ' + Math.round(rep.sharePct * 100) + '%'), 'sales'),
-        tile('إجمالي المصروفات', D.formatMoney(rep.expensesTotal), 'المرتبات والمصروفات والاشتراكات والإعلانات', 'expenses'),
+        tile('إجمالي المصروفات', D.formatMoney(rep.expensesTotal), D.BASE_CATEGORIES.map(expLabel).join(' و'), 'expenses'),
         tile('الصافي', D.formatMoney(rep.net), 'حصة إبتكر − المصروفات', 'acc-reports', rep.net < 0 ? 'negative' : rep.net > 0 ? 'positive' : 'off'),
         tile('الحساب الفعلي — الآن', D.formatMoney(rep.actual), 'مجموع الحسابات', 'actual'),
         tile('مستحقات المبتكرين — الآن', D.formatMoney(Math.round(due * 100) / 100), num(vs.filter((v) => Number(v.balance) > 0).length + ' مبتكر ليه رصيد'), 'vendors')),
@@ -2980,7 +3013,7 @@
       h('div', { class: 'cards' },
         U.KpiTile({ label: 'الحساب الفعلي', value: money(rep.actual), unit: 'ج.م', compare: 'off', note: ['بنك + بوسطة + باي موب + محفظة · الرصيد المحتمل ', num(money(rep.potential))], details: () => adet('actual') }),
         U.KpiTile({ label: 'حصة إبتكر من المبيعات', value: money(rep.share), unit: 'ج.م', compare: 'off', note: ['من مبيعات مكتملة ', num(money(rep.salesTotal)), ' · متوسط عمولة ', num(Math.round(rep.sharePct * 1000) / 10 + '%')], details: () => adet('share') }),
-        U.KpiTile({ label: 'إجمالي المصروفات', value: money(rep.expensesTotal), unit: 'ج.م', compare: 'off', note: PER + ' · المرتبات · المصروفات · الاشتراكات · الإعلانات', details: () => adet('exp') }),
+        U.KpiTile({ label: 'إجمالي المصروفات', value: money(rep.expensesTotal), unit: 'ج.م', compare: 'off', note: PER + ' · ' + D.BASE_CATEGORIES.map(expLabel).join(' · '), details: () => adet('exp') }),
         null), // the meeting of 23 Nov [#36]: «صافي الفترة (حصة إبتكر − المصروفات)» and «المواصلات» left the accounts report
       h('div', { class: 'charts' },
         U.ChartCard({ title: 'المصروفات حسب الفئة', subtitle: PER + ' · ' + money(rep.expensesTotal) + ' ج.م', footnote: 'نفس أرقام تاب «المصروفات» في الحسابات', body: barList(rep.expenseRows.map(([l, v, p]) => [expLabel(l), v, money(v) + ' (' + D.formatPct(p) + ')']), { fmt: money }) }),

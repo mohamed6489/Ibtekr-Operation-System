@@ -6,7 +6,8 @@
      IBAgentReady.reportable(element, type, state) → a list exists
      IBAgentReady.rowsOfPart(part, src)            → pure: { title, headers, rows } | null
      IBAgentReady.partLabel(part, lists)           → «الأوردرات › حالة التأخير › متأخر»
-     IBAgentReady.requestPre(item, lists)          → { title, details } for the request popup */
+     IBAgentReady.requestPre(item, lists)          → { title, details } for the request popup
+     IBAgentReady.numType / numPair / numJoin / numText / numClean → a number typed with a state («القيم» — أكبر من / أصغر من) */
 (function (root, factory) {
   const api = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -37,6 +38,31 @@
   const DELAY_NAME = { late: 'متأخر', risk: 'قابل للتأخير', ok: 'في الميعاد' };
   const infoOf = (s, id) => (s.orderOf ? s.orderOf(id) : null) || {};
   const ORDER_FULL = ['رقم الأوردر', 'العميل', 'المحافظة', 'الحالة', 'التأكيد', 'تاريخ الأوردر', 'تاريخ التأكيد', 'عمره (يوم)', 'المبتكرين', 'أوردرات فرعية', 'القطع', 'التأخير', 'العربون', 'الإجمالي'];
+  // ---- a number typed with a state, outside the customers (Safwat 2 Dec — «القيم» of «الأوردرات الرئيسية»: «أكبر من» / «أصغر من» like the
+  // customers' «إجمالي الشراء»; docs/superpowers/plans/2026-12-02-orders-value.md). The catalogue's type says `typed: 'num'`; a kept state
+  // is 'gt:1000' / 'lt:5000', and the two of one part are read together ('gt:1000&lt:5000' = between them — neither bound counts)
+  const NUM_OPS = [['gt', 'أكبر من'], ['lt', 'أصغر من']];
+  const NUM_RE = /^\d{1,9}(\.\d{1,2})?$/;
+  /** What was typed as a number: Arabic digits and separators read — '' when empty, null when it is no number. */
+  const numClean = (v) => { const d = String(v == null ? '' : v).replace(/[٠-٩]/g, (x) => String(x.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (x) => String(x.charCodeAt(0) - 0x06F0)).replace(/[,،٬\s]/g, '').replace(/٫/g, '.').trim();
+    return d === '' ? '' : NUM_RE.test(d) ? String(Number(d)) : null; };
+  const numType = (element, type) => { const c = C(); const t = element && element !== 'customers' && c && c.typeOf ? c.typeOf(element, type) : null; return t && t.typed === 'num' ? t : null; };
+  /** 'gt:1000' · 'lt:5000' · 'gt:1000&lt:5000' (or a list of them) → { gt, lt }: the numbers typed, null for a bound not given. */
+  function numPair(state) {
+    const out = { gt: null, lt: null };
+    [].concat(state == null ? [] : state).forEach((s0) => String(s0).split('&').forEach((x) => { const i = x.indexOf(':'); if (i < 1) return; const op = x.slice(0, i); const d = numClean(x.slice(i + 1)); if ((op === 'gt' || op === 'lt') && d) out[op] = Number(d); }));
+    return out;
+  }
+  /** The states of one part as they are read: one state for its two bounds ('' when no number is typed). */
+  const numJoin = (states) => { const p = numPair(arr(states)); return [p.gt != null ? 'gt:' + p.gt : '', p.lt != null ? 'lt:' + p.lt : ''].filter(Boolean).join('&'); };
+  const numOk = (state) => { const p = numPair(state); return (v) => { const n = Number(v) || 0; return (p.gt == null || n > p.gt) && (p.lt == null || n < p.lt); }; };
+  /** «أكبر من 1,000 ج.م وأصغر من 5,000 ج.م» — the state's own name when no number is typed with it. */
+  function numText(state, unit) {
+    const s = String(state == null ? '' : state); const p = numPair(s); const u = unit ? ' ' + unit : '';
+    const nf = (n) => { try { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); } catch (e) { return String(n); } };
+    const said = [p.gt != null ? 'أكبر من ' + nf(p.gt) + u : '', p.lt != null ? 'أصغر من ' + nf(p.lt) + u : ''].filter(Boolean);
+    if (said.length) return said.join(' و'); const op = NUM_OPS.find((x) => x[0] === s.split(':')[0]); return op ? op[1] : s;
+  }
   function ordersFull(s, L, title) {
     const list = L.slice().sort((a, b) => (Number(b.ageDays) || 0) - (Number(a.ageDays) || 0));
     return { title, headers: ORDER_FULL, sum: [12, 13], dates: list.map((o) => day(infoOf(s, o.id).date)),
@@ -142,13 +168,15 @@
   // التنبيهات», his drawings of each element; docs/superpowers/plans/2026-11-29-alerts-reports.md decision 4): what the member's pages hold,
   // a few reads more under his own rights (needsOf → IBAgentDetails.gatherFor), and for a state no page holds the alerts of it he got
   const CUSTODY = 'أوبريشن'; // = notify/rules.ts CUSTODY (0141 — the operations' custody account)
-  const BASE_EXP = ['المرتبات', 'الاشتراكات', 'الإعلانات']; // «مصروفات» = any expense kind but these (the added kinds too)
+  const BASE_EXP = ['المرتبات', 'الاشتراكات', 'الإعلانات']; // «مصاريف» = any expense kind but these (the added kinds too)
+  // an expense kind by the name it shows by (Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف» — «المصروفات» is the whole section)
+  const kindL = (k) => (!k ? '' : w.IBSettings && w.IBSettings.statusLabel ? w.IBSettings.statusLabel('expense', k) : k === 'المصروفات' ? 'المصاريف' : k);
   const DIR = { deposit: 'إيداع', withdraw: 'سحب' };
   const by = (x) => x.createdBy || '—';
   const sortDay = (L, f) => L.slice().sort((a, b) => (String(f(a)) < String(f(b)) ? 1 : String(f(a)) > String(f(b)) ? -1 : 0));
   const expRows = (s, title, ok, extra) => { const L = sortDay(arr(s.expenses).filter((e) => !e.voided && ok(e)), (e) => e.date);
     const head = ['اليوم', 'النوع', 'المبلغ', 'المستفيد', 'الحساب', 'بواسطة'].concat(extra ? extra.head : []);
-    return { title, headers: head, sum: [2], dates: L.map((e) => day(e.date)), rows: L.map((e) => [fmt(e.date), e.category || '', n0(e.amount), e.platform || e.beneficiaryName || e.source || '—', e.account || '—', by(e)].concat(extra ? extra.row(e) : [])) }; };
+    return { title, headers: head, sum: [2], dates: L.map((e) => day(e.date)), rows: L.map((e) => [fmt(e.date), kindL(e.category), n0(e.amount), e.platform || e.beneficiaryName || e.source || '—', e.account || '—', by(e)].concat(extra ? extra.row(e) : [])) }; };
   const accMoves = (s, title, ok) => { const L = sortDay(arr(s.accountMoves).filter(ok), (m) => m.date);
     return { title, headers: ['اليوم', 'الحساب', 'الحركة', 'المبلغ', 'المستفيد', 'بواسطة'], sum: [3], dates: L.map((m) => day(m.date)), rows: L.map((m) => [fmt(m.date), m.account || '', DIR[m.direction] || '', n0(m.amount), m.beneficiary || '—', by(m)]) }; };
   const balances = (s) => { const b = new Map(); for (const m of arr(s.accountMoves)) b.set(m.account, (b.get(m.account) || 0) + (m.direction === 'deposit' ? 1 : -1) * (Number(m.amount) || 0)); return b; };
@@ -223,9 +251,13 @@
       rows: L.map((c) => [c.handle || '—', c.platform || '', c.status || '', n0(c.unread), n0(c.waiting), c.assignee || '—', fmt(c.lastAt)]) };
   }
   // an assistant's notes (the bell's «المساعدين» — what the member sees of each one), by the engine's own ref patterns
+  // «الذكاء الاصطناعي › معلومات / تحديث» (Safwat 1 Dec — 2026-12-02-ai-alerts.md): each state the notes of the assistant it belongs to;
+  // «تحديث» = the general manager's notes of a change (ref «upd:<rule|skill|agent>:<add|delete|edit>:…» — notify's ai-changes.js)
   const NOTE_OF = {
-    'ai.dev.wp': ['dev', /^dev:wp:/], 'ai.dev.speed': ['dev', /^dev:speed:/], 'ai.dev.api': ['dev', /^dev:(?!wp:|speed:)/], 'ai.buyer.pixel': ['buyer', /^pixel:/], 'ai.buyer.campaigns': ['buyer', /^(daily|rule):/],
+    'ai.info.wp': ['dev', /^dev:wp:/], 'ai.info.speed': ['dev', /^dev:speed:/], 'ai.info.api': ['dev', /^dev:(?!wp:|speed:)/], 'ai.info.pixel': ['buyer', /^pixel:/], 'ai.info.campaigns': ['buyer', /^(daily|rule):/],
   };
+  const UPDATE_ST = ['rule_add', 'rule_delete', 'rule_edit', 'skill_add', 'skill_delete', 'skill_edit', 'agent_add', 'agent_edit', 'agent_delete', 'post_edit', 'post_delete'];
+  const UPDATE_WORD = { rule: 'القواعد', skill: 'السكيلز', agent: 'المساعدين', post: 'البوستات', add: 'اللي اتضاف', delete: 'اللي اتمسح', edit: 'اللي اتعدّل' };
   const KIND_NAME = { problem: 'مشكلة', idea: 'فكرة', update: 'تحديث', report: 'تقرير', alert: 'تنبيه' };
   function noteRows(s, agent, re, title) {
     const L = arr(s.notes).filter((n) => (!agent || n.agent === agent) && (!re || re.test(String(n.ref || ''))));
@@ -260,6 +292,8 @@
     'orders.delay.ok': (s) => ordersFull(s, openOrders(s).filter((o) => o.delivery !== 'late' && o.delivery !== 'risk'), 'الأوردرات المفتوحة غير المتأخرة'),
     'orders.confirm.*': (s, st) => ordersFull(s, openOrders(s).filter((o) => (st === 'غير مؤكد' ? !confirmed(o.confirm) : String(o.confirm || '') === st)), 'أوردرات مفتوحة — ' + st),
     'orders.status.*': (s, st) => ordersFull(s, arr(s.orders).filter((o) => o.status === st), 'أوردرات «' + st + '»'),
+    // «القيم» (Safwat 2 Dec): the orders whose total is over / under the number typed — both bounds = between them
+    'orders.value.*': (s, st) => ordersFull(s, arr(s.orders).filter((o) => numOk(st)(o.total)), 'أوردرات قيمتها ' + numText(st, 'ج.م')),
     'orders.update.new': (s) => ordersFull(s, arr(s.orders), 'الأوردرات الجديدة (بيوم الأوردر)'),
     'orders.update.edit': (s) => orderEdits(s, false),
     'orders.update.delete': (s) => { const L = sortDay(arr(s.deletedOrders), (o) => o.deleted_at);
@@ -292,7 +326,7 @@
     'products.stock.left1': (s) => prodRows(s, 'منتجات باقي منها 1', (p) => p.stock === 1),
     'products.stock.left3': (s) => prodRows(s, 'منتجات باقي منها 3 أو أقل', (p) => p.stock != null && p.stock > 0 && p.stock <= 3),
     'products.update.*': (s, st) => logRows(s, 'products.update', st, 'تحديثات المنتجات', false),
-    'accounts.expenses.*': (s, st) => expRows(s, (st === 'deposit' ? 'إيداعات' : 'سحوبات') + ' المصروفات', (e) => e.direction === st && !BASE_EXP.includes(e.category)),
+    'accounts.expenses.*': (s, st) => expRows(s, (st === 'deposit' ? 'إيداعات' : 'سحوبات') + ' المصاريف', (e) => e.direction === st && !BASE_EXP.includes(e.category)),
     'accounts.payroll.withdraw': (s) => expRows(s, 'المرتبات', (e) => e.direction === 'withdraw' && e.category === 'المرتبات'),
     'accounts.payroll.due': (s) => { const d = s.payDay || ''; const left = d ? Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(day(s.today) + 'T00:00:00Z')) / 86400000) : null;
       return { title: 'يوم صرف المرتبات', headers: ['الشهر', 'يوم الصرف', 'فاضل (يوم)'], rows: d ? [[d.slice(0, 7), fmt(d), left]] : [] }; },
@@ -333,15 +367,23 @@
     'messages.customers.*': (s, st) => convRows(s, 'customers', st),
     'messages.vendors.*': (s, st) => convRows(s, 'vendors', st),
     'messages.comments.*': (s, st) => convRows(s, 'comments', st),
-    'messages.ratings.low': (s) => { const L = sortDay(arr(s.ratings).filter((x) => Math.min(Number(x.sat) || 5, Number(x.manners) || 5) <= 2), (x) => x.at);
-      return { title: 'تقييمات العملاء الواطية (2 أو أقل)', headers: ['التقييم على', 'الرضا', 'الأخلاق', 'اليوم'], dates: L.map((x) => day(x.at)), rows: L.map((x) => [x.order_id != null ? 'أوردر #' + x.order_id : 'محادثة', n0(x.sat), n0(x.manners), fmt(x.at)]) }; },
-    'ai.buyer.campaigns': (s) => { const n = noteRows(s, 'buyer', /^(daily|rule):/, ''); const L = sortDay(arr(s.suggestions), (x) => x.created_at);
+    'ai.info.campaigns': (s) => { const n = noteRows(s, 'buyer', /^(daily|rule):/, ''); const L = sortDay(arr(s.suggestions), (x) => x.created_at);
       const rows = n.rows.concat(L.map((x) => [(s.agentName && s.agentName('buyer')) || 'الميديا باير', 'اقتراح', String(x.title || x.kind || '') + (x.campaign_name ? ' — ' + x.campaign_name : ''), fmt(x.created_at)]));
-      return { title: 'أداء الحملات — تنبيهات واقتراحات الميديا باير', headers: n.headers, rows, dates: n.dates.concat(L.map((x) => day(x.created_at))) }; },
-    'ai.buyer.post': (s) => { const L = sortDay(arr(s.posts), (p) => p.published_at);
-      return { title: 'البوستات اللي اتنشرت', headers: ['البوست', 'المنصة', 'النوع', 'اتنشر يوم'], dates: L.map((p) => day(p.published_at)), rows: L.map((p) => [String(p.name || 'بوست').slice(0, 80), p.platform || '', p.kind || '', fmt(p.published_at)]) }; },
-    'ai.buyer.trends': (s) => trendRows(s),
-    'ai.designer.trends': (s) => trendRows(s),
+      return { title: 'أداء الحملات الإعلانية — تنبيهات واقتراحات الميديا باير', headers: n.headers, rows, dates: n.dates.concat(L.map((x) => day(x.created_at))) }; },
+    // the competitors' ads the system stored (mkt_rival_ads — 0191): the page, the ad's title and when it began — its link opens it in Meta's library
+    'ai.info.rival_ads': (s) => { const L = sortDay(arr(s.rivalAds), (x) => x.found_at);
+      return { title: 'إعلانات المنافسين', headers: ['المنافس', 'الإعلان', 'بدأ يوم', 'اتلقى يوم'], dates: L.map((x) => day(x.found_at)),
+        rows: L.map((x) => [String(x.page_name || '').slice(0, 80), String(x.title || '—').slice(0, 120), x.started_on ? fmt(x.started_on) : '—', fmt(x.found_at)]) }; },
+    // Safwat 2 Dec (his second drawing): «تحديث › نشر بوست» = the posts published (was the media buyer's «نشر بوست» — moved())
+    'ai.update.post_publish': (s) => { const L = sortDay(arr(s.posts).filter((p) => p.published_at && !p.deleted_at), (p) => p.published_at);
+      return { title: 'البوستات اللي اتنشرت', headers: ['البوست', 'المنصة', 'النوع', 'المصدر', 'اتنشر يوم'], dates: L.map((p) => day(p.published_at)),
+        rows: L.map((p) => [String(p.name || p.kind || 'بوست').slice(0, 80), p.platform || '', p.kind || '', p.src === 'platform' ? 'من المنصة مباشرة' : 'من السيستم', fmt(p.published_at)]) }; },
+    // «معلومات › أداء المنشورات (السوشيال ميديا)»: each post published and its numbers (mkt_posts — the stats sync's), the newest first
+    'ai.info.posts': (s) => { const L = sortDay(arr(s.posts).filter((p) => p.published_at && !p.deleted_at), (p) => p.published_at); const n = (x) => Math.round(Number(x) || 0);
+      const rate = (p) => { const base = n(p.reach) || n(p.views); const e = n(p.eng) || n(p.likes) + n(p.comments) + n(p.shares); return base > 0 ? ((e / base) * 100).toFixed(1) + '%' : '—'; };
+      return { title: 'أداء المنشورات (السوشيال ميديا)', headers: ['البوست', 'المنصة', 'النوع', 'اتنشر يوم', 'المشاهدات', 'الوصول', 'التفاعل', 'نسبة التفاعل'], dates: L.map((p) => day(p.published_at)),
+        rows: L.map((p) => [String(p.name || p.kind || 'بوست').slice(0, 80), p.platform || '', p.kind || '', fmt(p.published_at), n(p.views), n(p.reach), n(p.eng) || n(p.likes) + n(p.comments) + n(p.shares), rate(p)]) }; },
+    'ai.info.trends': (s) => trendRows(s),
     'ai.designer.campaign': (s) => { const L = sortDay(arr(s.campaigns).filter((c) => !c.archived_at), (c) => c.created_at);
       return { title: 'الكامبينات اللي اتبنت', headers: ['الكامبين', 'اتعملت يوم'], dates: L.map((c) => day(c.created_at)), rows: L.map((c) => [String(c.name || 'كامبين').slice(0, 80), fmt(c.created_at)]) }; },
     'ai.any.notes': (s) => { const own = ['buyer', 'designer', 'dev'].concat(BUILT_AGENTS); const n = noteRows(s, null, null, 'تنبيهات باقي المساعدين');
@@ -352,21 +394,24 @@
       return { title: 'قطع اتعلّمت مفقودة', headers: ['المنتج', 'SKU', 'المبتكر', 'الأوردر الفرعي', 'من يوم'], dates: L.map((l) => day(l.since)), rows: L.map((l) => [l.name || '', l.sku || '', l.vendor || '—', l.sub || '—', fmt(l.since)]) }; },
     'system.links.down': (s) => { const L = arr(s.links).filter((x) => x.down);
       return { title: 'ربط منصات واقف', headers: ['المنصة', 'الحالة', 'آخر فحص'], dates: L.map((x) => day(x.at)), rows: L.map((x) => [x.name, x.why || 'واقف', x.at ? fmt(x.at) : '—']) }; },
-    'faults.fault.found': (s) => { const L = sortDay(arr(s.faults), (x) => x.at);
-      return { title: 'الأعطال', headers: ['المصدر', 'التفاصيل', 'اليوم'], dates: L.map((x) => day(x.at)), rows: L.map((x) => [x.source, x.what || '—', fmt(x.at)]) }; },
+    'ai.info.faults': (s) => { const L = sortDay(arr(s.faults), (x) => x.at);
+      return { title: 'أعطال النظام', headers: ['المصدر', 'التفاصيل', 'اليوم'], dates: L.map((x) => day(x.at)), rows: L.map((x) => [x.source, x.what || '—', fmt(x.at)]) }; },
   };
   // Safwat 1 Dec [#2, #3] (docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 4):
   // «العملاء» — the customer-service page's customers (no phone, no address), narrowed by the part's filters (IBCustomerFilters — the
   // same six as the customers' table and a segment's conditions); a list of «now», no period
-  const CUST_HEAD = ['العميل', 'تقييم العميل', 'التقييم', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'القنوات', 'المحافظة', 'آخر أوردر'];
-  const CHAN_NAME = { whatsapp: 'واتساب', messenger: 'ماسنجر', instagram: 'إنستجرام', tiktok: 'تيك توك', facebook: 'فيسبوك', site: 'الموقع' };
+  // Safwat 2 Dec (his drawing — 2026-12-02-customers-element.md): every piece of the drawing is a column — the team's rating, the last
+  // activity, the payment methods and the confirmations of his orders too (the last two read with 0199 — «—» before it)
+  const CUST_HEAD = ['العميل', 'القنوات', 'تقييم العميل', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم', 'تقييم الفريق', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد', 'المحافظة'];
   function customersFull(s) {
-    const F = w.IBCustomerFilters; const f = s.custFilters || null;
-    const L = arr(s.customers).filter((cu) => !F || !f || F.match(cu, f)).sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
+    const F = w.IBCustomerFilters; const f = s.custFilters || null; const t = day(s.today);
+    const L = arr(s.customers).filter((cu) => !F || !f || F.match(cu, f, t)).sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
     const said = F && f ? F.describe(f) : [];
+    const list = (l, name) => arr(l).map(name).join('، ') || '—'; const num = (v) => (v == null ? '—' : Number(v));
     return { title: 'العملاء' + (said.length ? ' — ' + said.join(' · ') : ''), headers: CUST_HEAD, sum: [5], unit: 'عميل',
-      rows: L.map((cu) => [cu.name || '', F ? F.moodLabel(F.moodOf(cu)) : cu.mood || '', F && F.starsOf(cu) ? Number(F.starsOf(cu)) : '—', F ? F.stageOf(cu) : '', n0(cu.orders), n0(cu.total),
-        (F ? F.chansOf(cu) : arr(cu.channels)).map((c) => CHAN_NAME[c] || c).join('، ') || '—', cu.province && cu.province !== '—' ? cu.province : '—', cu.lastOrderDays == null ? '—' : 'من ' + cu.lastOrderDays + ' يوم']) };
+      rows: L.map((cu) => [cu.name || '', F ? list(F.chansOf(cu), F.chanLabel) : list(cu.channels, (c) => c), F ? F.moodLabel(F.moodOf(cu)) : cu.mood || '', F ? F.stageOf(cu) : '', n0(cu.orders), n0(cu.total),
+        cu.lastOrderDays == null ? '—' : 'من ' + cu.lastOrderDays + ' يوم', F ? num(F.rateOf(cu)) : '—', F ? num(F.teamOf(cu)) : '—', cu.lastActive ? fmt(cu.lastActive) : '—',
+        F ? list(F.paysOf(cu), F.payLabel) : '—', F ? list(F.confirmsOf(cu), F.confirmLabel) : '—', cu.province && cu.province !== '—' ? cu.province : '—']) };
   }
   // «الحسابات › مبيعات» — the sales of the period by the order's status, by the accounts page's own function (IbtekrDomain.liveSeed on
   // accounts_sales, 0193 — s.salesSeed is its answer for the report's period): a row per state with the orders, the sales, Ibtekr's
@@ -387,17 +432,22 @@
   function trendRows(s) { const L = sortDay(arr(s.trends), (t) => t.found_at);
     return { title: 'آخر التريندات', headers: ['التريند', 'المصدر', 'اتلقى يوم'], dates: L.map((t) => day(t.found_at)), rows: L.map((t) => [String(t.title || '').slice(0, 120), t.platform || '', fmt(t.found_at)]) }; }
   READERS['customers.list.all'] = customersFull;
+  // a customers' data type read on its own (a report reads the customers' parts together — IBReportAsk.partsOf; this is one state alone)
+  for (const k of ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'])
+    READERS['customers.' + k + '.*'] = (s, st) => customersFull(Object.assign({}, s, { custFilters: { [k]: [st] } }));
   READERS['accounts.sales.*'] = salesRows;
   for (const id of BUILT_AGENTS) for (const st of Object.keys(AGENT_ST)) READERS['ai.' + id + '.' + st] = (s) => noteRows(s, id, AGENT_ST[st], ((s.agentName && s.agentName(id)) || id) + ' — ' + { summary: 'ملخص الفريق اليومي', late: 'الشغل المتأخر عند الفريق', rules: 'قواعد المساعد' }[st]);
   for (const k of Object.keys(NOTE_OF)) READERS[k] = READERS[k] || ((s) => noteRows(s, NOTE_OF[k][0], NOTE_OF[k][1], 'تنبيهات ' + ((s.agentName && s.agentName(NOTE_OF[k][0])) || NOTE_OF[k][0])));
+  for (const st of UPDATE_ST) { const [what, op] = st.split('_'); READERS['ai.update.' + st] = (s) => noteRows(s, 'manager', new RegExp('^upd:' + what + ':' + op + ':'), UPDATE_WORD[what] + ' — ' + UPDATE_WORD[op]); }
   // a state no page holds (storage, …): the alerts of it the member got (the bell's own rows — IBAlerts), the newest first
   const fromAlerts = (p) => (s) => { const L = arr(s.alertsOf ? s.alertsOf(p.element, p.type, p.state) : []);
     return { title: 'التنبيهات اللي وصلتك', headers: ['التنبيه', 'التفاصيل', 'الوقت'], dates: L.map((a) => day(a.at)), rows: L.map((a) => [String(a.title || '').slice(0, 120), String(a.body || '').slice(0, 160), fmt(a.at)]) }; };
   // the reads a part needs beyond the pages (IBAgentDetails.gatherFor — each under the member's own rights)
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
-    'products.update': ['log'], 'makers.update': ['log'], 'messages.ratings': ['ratings'], 'ai.buyer.campaigns': ['mkt'], 'ai.buyer.post': ['mkt'], 'ai.buyer.trends': ['mkt'],
-    'ai.designer.trends': ['mkt'], 'ai.designer.campaign': ['mkt'], 'system.links': ['links'], 'faults.fault': ['faults'],
+    'products.update': ['log'], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],
+    'ai.info.rival_ads': ['rival'], 'ai.designer.campaign': ['mkt'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
     'accounts.sales': ['sales'], 'customers.list': ['customers'] };
+  ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].forEach((k) => { NEEDS['customers.' + k] = ['customers']; });
   // a part whose rows are read for a period (the sales): the report reads them again when its period changes
   const RANGED = ['accounts.sales'];
   const rangedOf = (p) => !!p && RANGED.includes(p.element + '.' + p.type);
@@ -420,7 +470,10 @@
   function partLabel(p, L) {
     const c = C(); if (!c) return [p.element, p.type, p.state].join(' › ');
     const e = c.el(p.element); const t = c.typeOf(p.element, p.type); const s = c.stateOf(p.element, p.type, p.state, L || lists());
-    return [(e && e.label) || p.element, (t && t.label) || p.type, (s && s.label) || p.state].join(' › ');
+    // a customers' typed state says what was typed with it («أكبر من 1,000 ج.م»)
+    const F = w.IBCustomerFilters; const nt = numType(p.element, p.type); // …and a typed number of another element too («أكبر من 2,000 ج.م»)
+    const typed = p.element === 'customers' && F && F.stateLabel ? F.stateLabel(p.type, p.state) : nt ? numText(p.state, nt.unit) : '';
+    return [(e && e.label) || p.element, (t && t.label) || p.type, typed || (s && s.label) || p.state].join(' › ');
   }
   function requestPre(item, L) {
     const parts = arr(item && item.parts);
@@ -428,5 +481,5 @@
   }
 
   const LOG_ACTS = [...new Set(Object.values(LOG_ACTIONS).flatMap((m) => Object.values(m).flat()))];
-  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, rangedOf, LOG_ACTS, _test: { READERS } });
+  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, rangedOf, LOG_ACTS, NUM_OPS, numType, numClean, numPair, numJoin, numText, _test: { READERS } });
 });

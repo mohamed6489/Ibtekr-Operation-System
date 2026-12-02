@@ -88,7 +88,7 @@
         if (wh && f.method === 'bosta') out.push(K().field.text('amount', 'مبلغ البيك أب (ج.م)', f, e, set, { required: true, inputmode: 'decimal' }));
         if (money(f)) out.push(K().field.select('account', 'من حساب', accounts(), f, e, set, { required: true }));
         const why = wh && (f.method === 'bosta' || f.method === 'ride') ? 'القيمة بتتخصم من المبتكر كـ«مواصلات».'
-          : !wh && f.method === 'ride' && f.payer === 'company' ? 'بتتسجل مصروف «المصروفات» — مواصلات الأوردر.'
+          : !wh && f.method === 'ride' && f.payer === 'company' ? 'بتتسجل مصروف «' + (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('expense', 'المصروفات') : 'المصاريف') + '» — مواصلات الأوردر.'
             : !wh && f.method === 'ride' && f.payer === 'customer' ? 'بتتسجل على الأوردر في السيستم بس كمصاريف شحن على العميل — الأوردر على الموقع مابيتغيّرش.'
               : !wh && f.method === 'bosta' ? 'بيتسجل بس — البوليصة بزرار «اطبع البوليصة».' : null;
         if (why) out.push(U().h('p', { class: 't-small help', style: 'margin:0', 'data-ship-why': '' }, why));

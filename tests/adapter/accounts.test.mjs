@@ -27,8 +27,8 @@ test('load: the three ledgers without the voided rows (named columns), the Dokan
   const { A, stub, events } = load();
   await A.load();
   assert.equal(A.state(), 'ready');
-  assert.deepEqual(opsOf(stub.calls, 'acc_expenses').slice(0, 2), [{ op: 'select', args: ['id, on_date, direction, category, beneficiary, beneficiary_other, amount, note, sub_name, sub_is_other, sub_ends, sub_alerts, sub_note, details, staff_kind, reason, account, created_by, created_at'] }, { op: 'is', args: ['voided_at', null] }]);
-  assert.deepEqual(plain(A.rows('expenses')), [{ id: 7, date: '2026-10-20', direction: 'withdraw', category: 'الاشتراكات', beneficiaryName: 'Canva', beneficiaryIsOther: true, amount: 450, note: '', subName: 'Canva', subIsOther: false, subEnds: '2026-11-20', subAlerts: ['week'], subNote: 'سنوي', details: '', staffKind: '', reason: '', account: '', platform: '', source: '', createdById: ME, createdBy: 'صفوت كمال', createdAt: '2026-10-20T08:00:00Z' }]);
+  assert.deepEqual(opsOf(stub.calls, 'acc_expenses').slice(0, 2), [{ op: 'select', args: ['id, on_date, direction, category, beneficiary, beneficiary_other, amount, note, sub_name, sub_is_other, sub_ends, sub_alerts, sub_note, sub_usd, sub_plan, details, staff_kind, reason, account, created_by, created_at'] }, { op: 'is', args: ['voided_at', null] }]);
+  assert.deepEqual(plain(A.rows('expenses')), [{ id: 7, date: '2026-10-20', direction: 'withdraw', category: 'الاشتراكات', beneficiaryName: 'Canva', beneficiaryIsOther: true, amount: 450, note: '', subName: 'Canva', subIsOther: false, subEnds: '2026-11-20', subAlerts: ['week'], subNote: 'سنوي', subUsd: null, subPlan: '', details: '', staffKind: '', reason: '', account: '', platform: '', source: '', createdById: ME, createdBy: 'صفوت كمال', createdAt: '2026-10-20T08:00:00Z' }]);
   assert.deepEqual(plain(A.rows('vendorMoves'))[0], { id: 3, date: '2026-10-21', direction: 'withdraw', type: 'عربون', typeName: 'عربون', vendorId: V1, vendor: 'Art Craft', amount: 700, note: '', account: '', createdById: 'u2', createdBy: 'منى حسن', createdAt: '2026-10-21T08:00:00Z', settledBy: null, settledAt: '' });
   // 0078: the settlements (the server's) and the carry of each maker's latest one
   assert.deepEqual(opsOf(stub.calls, 'acc_vendor_settlements')[0], { op: 'select', args: ['id, withdraw_id, vendor_id, amount, moves_net, carry_in, consumed, carry_out, cash, moves, source, approved_by, settled_on, created_at'] });
@@ -53,7 +53,7 @@ test('add: the value → the table columns with .select; a subscription keeps it
   const r = await A.add('expenses', { date: '2026-10-22', direction: 'withdraw', category: 'المصروفات', beneficiaryName: 'مطبعة', beneficiaryIsOther: true, amount: 100, subName: 'x', subEnds: '2026-12-01', subAlerts: ['day'] });
   assert.equal(r.ok, true);
   const ins = opsOf(stub.calls, 'acc_expenses').find((c) => c.op === 'insert').args[0];
-  assert.deepEqual(ins, { on_date: '2026-10-22', direction: 'withdraw', category: 'المصروفات', beneficiary: 'مطبعة', beneficiary_other: true, amount: 100, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, details: null, staff_kind: null, reason: null, account: null });
+  assert.deepEqual(ins, { on_date: '2026-10-22', direction: 'withdraw', category: 'المصروفات', beneficiary: 'مطبعة', beneficiary_other: true, amount: 100, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, sub_usd: null, sub_plan: null, details: null, staff_kind: null, reason: null, account: null });
   assert.deepEqual(logs.at(-1).slice(0, 2), ['accounts.expense', 'المصروفات · سحب · 100 · 2026-10-22']);
   assert.ok(!JSON.stringify(logs).includes('مطبعة'));
   await A.add('expenses', { date: '2026-10-23', direction: 'withdraw', category: 'المرتبات', beneficiaryName: 'x', amount: 9000 });
@@ -141,7 +141,7 @@ test('phase 4.1: the fields per type → columns (deposit: reason, no sub fields
   const { A, stub } = load({ responses: { acc_list_items: (q) => (q.some((c) => c.op === 'insert') ? { data: null, error: { code: '23505' } } : ok([{ list: 'subs', name: 'Notion' }, { list: 'ads', name: 'سناب شات' }])) } });
   await A.load();
   assert.deepEqual(plain(A.toColumns('expenses', { date: '2026-10-22', direction: 'deposit', category: 'الاشتراكات', beneficiaryName: 'Canva', beneficiaryIsOther: true, amount: 120, reason: 'إلغاء اشتراك', subName: 'Canva', subEnds: '2026-12-01', subAlerts: ['day'] })),
-    { on_date: '2026-10-22', direction: 'deposit', category: 'الاشتراكات', beneficiary: 'Canva', beneficiary_other: true, amount: 120, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, details: null, staff_kind: null, reason: 'إلغاء اشتراك', account: null });
+    { on_date: '2026-10-22', direction: 'deposit', category: 'الاشتراكات', beneficiary: 'Canva', beneficiary_other: true, amount: 120, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, sub_usd: null, sub_plan: null, details: null, staff_kind: null, reason: 'إلغاء اشتراك', account: null });
   assert.equal(A.toColumns('expenses', { date: '2026-10-22', direction: 'withdraw', category: 'المرتبات', beneficiaryName: 'سامح', beneficiaryIsOther: true, staffKind: 'freelance', amount: 9 }).staff_kind, 'freelance');
   assert.equal(A.toColumns('expenses', { date: '2026-10-22', direction: 'withdraw', category: 'المرتبات', beneficiaryName: 'منى', beneficiaryIsOther: false, staffKind: 'staff', amount: 9 }).staff_kind, null, 'a team member: no staff_kind');
   assert.equal(A.toColumns('expenses', { date: '2026-10-22', direction: 'withdraw', category: 'الإعلانات', beneficiaryName: 'تيك توك', details: 'حملة', amount: 9 }).details, 'حملة');

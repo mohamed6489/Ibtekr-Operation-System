@@ -3078,3 +3078,11 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **اتأكد:** `select count(*) from orders where bosta_cod_error is not null and bosta_state_done(bosta_state);` ← 0، وتنبيهات «تحصيل بوسطة مااتحدثش» القديمة بتختفي من الجرس في اللفّة الجاية.
 4. **RLS على الحي:** workflow `rls-live` بـ `rls_bosta_done`.
 
+#### 2.7.193 الاشتراكات بالدولار — السعر والنوع والباقة وإجمالي الدفعات (`0208` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7، متابعة)
+صفوت 2 ديسمبر: «إجمالي الدفعات و بالدولار … السعر في عمود لوحده … تغيير الباقة أو السعر على الجديد فقط … النوع في عمود لوحده … الملاحظة لملحوظاتي».
+1. **طبّق `0208_sub_terms.sql` قبل الدمج** (أعمدة `acc_expenses.sub_usd` / `sub_plan` و`acc_subscriptions.price_usd` / `plan` / `kind`، و`acc_subs_set` بالشروط، و`settings_public` بـ `subKinds`) — الصفحة بعد الدمج بتقرا `sub_usd` / `sub_plan` بالاسم، فمن غيره «الحسابات» كلها بتقع.
+2. **ادمج الـ PR.** مفيش Edge Function اتغيّرت.
+3. **نقل الملاحظات القديمة (مرة واحدة — بعد موافقة صفوت على الجدول):** لكل اشتراك `acc_subs_set` (أو `update acc_subscriptions` كـ postgres) بالنوع والباقة والسعر والدورة، و`update acc_expenses set sub_usd = …, sub_plan = …, sub_note = null where id = …` على دفعته.
+4. **اتأكد:** «الحسابات › الاشتراكات» — أعمدة النوع / الباقة / السعر ($) / إجمالي الدفعات ($)، و«تعديل» بالسعر الجديد بيغيّر `acc_subscriptions.price_usd` بس (`select sub_usd from acc_expenses where sub_name = …` زي ما هو).
+5. **RLS على الحي:** workflow `rls-live` بـ `rls_acc_subscriptions` و`rls_settings_lists_all`.
+

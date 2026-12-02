@@ -107,10 +107,18 @@ test('a subscription needs its name, end date and alerts; it is stored with them
   await pick(page, 'f-subname', 'Canva');
   const ends = cairoDay(5); const d = ends.split('-').reverse().join('/');
   await modal(page).locator('#f-subends').fill(d); await modal(page).locator('#f-subends').press('Tab');
+  // 0208 (Safwat 2 Dec): a new payment asks its price in dollars; the plan and the kind are its terms too
+  await saveForm(page);
+  await expect(modal(page)).toContainText('اكتب السعر بالدولار');
+  expect(mock.accWrites).toEqual([]);
+  await modal(page).locator('#f-subusd').fill('15');
+  await modal(page).locator('#f-subplan').fill('Pro');
+  await pick(page, 'f-subkind', 'Software');
   await saveForm(page);
   await expect(modal(page)).toBeHidden();
   await expect.poll(() => mock.accWrites.length).toBe(1);
-  expect(mock.accWrites[0]).toMatchObject({ table: 'acc_expenses', category: 'الاشتراكات', sub_name: 'Canva', sub_is_other: false, sub_alerts: ['month', 'week', 'day'] });
+  expect(mock.accWrites[0]).toMatchObject({ table: 'acc_expenses', category: 'الاشتراكات', sub_name: 'Canva', sub_is_other: false, sub_alerts: ['month', 'week', 'day'], sub_usd: 15, sub_plan: 'Pro' });
+  await expect.poll(() => mock.subsCalls.find((c) => c.p_patch && 'price_usd' in c.p_patch)).toMatchObject({ p_names: ['canva'], p_patch: { price_usd: 15, plan: 'Pro', kind: 'Software' } });
   await expect(main(page).locator('[data-subs-summary]')).toContainText('اشتراكات نشطة'); // phase 5.5: a summary in «المصروفات», the table in its own tab
   // the owner 13 Nov: the link's words at the right and its arrow after them at the left
   await expect(main(page).locator('[data-go-subs]')).toBeVisible(); // 0143: the ledgers are read again after the save (the linked account move)
@@ -118,27 +126,32 @@ test('a subscription needs its name, end date and alerts; it is stored with them
   await main(page).locator('[data-go-subs]').click();
   await expect(main(page).locator('.subs-tbl')).toContainText('Canva');
   await expect(main(page).locator('.subs-tbl')).toContainText(/باقي [45] يوم/);
+  // النوع · الباقة · السعر $ after the beneficiary; the dollars of every payment
+  const c = (await main(page).locator('.subs-tbl tbody tr', { hasText: 'Canva' }).locator('td').allTextContents()).map((t) => t.replace(/[٬,]/g, '').trim());
+  expect([c[3], c[4], c[5], c[9]]).toEqual(['Software', 'Pro', '15.00', '15.00']);
 });
 
 // Safwat 1 Dec (docs/superpowers/plans/2026-12-01-accounts-sheet.md decision 6): his sheet's two domains are paid years ahead — the payment is
 // all the years' price, and a year's cost is its share (10,788.80 for ten years = 1,078.88 a year), not the whole payment
 test('a subscription paid several years ahead: its yearly cost is the payment over its years; a yearly one its payment, a monthly one twelve', async ({ page }) => {
-  const sub = (id, name, amount, ends, note) => ({ id, on_date: '2024-01-04', direction: 'withdraw', category: 'الاشتراكات', beneficiary: name, beneficiary_other: false, amount, note: null, sub_name: name, sub_is_other: false,
-    sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: note, details: null, staff_kind: null, reason: null, account: null, created_by: null, created_at: '2026-12-01T10:00:00Z', voided_at: null });
+  const sub = (id, name, amount, ends, note, usd) => ({ id, on_date: '2024-01-04', direction: 'withdraw', category: 'الاشتراكات', beneficiary: name, beneficiary_other: false, amount, note: null, sub_name: name, sub_is_other: false,
+    sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: note, sub_usd: usd == null ? null : usd, sub_plan: null, details: null, staff_kind: null, reason: null, account: null, created_by: null, created_at: '2026-12-01T10:00:00Z', voided_at: null });
   mock.acc.acc_expenses.push(sub(70, 'ibtekr.club', 10788.8, '2034-01-04', 'دومين · مدفوع 10 سنين · 20 USD في السنة'), sub(71, 'ibtekr.com', 9170.45, '2029-05-12', 'دومين · مدفوع ٥ سنين'),
-    sub(72, 'Hostinger', 33175.5, '2027-07-06', 'سنوي · Hosting · 615 USD'), sub(73, 'chat GPT', 1000, '2027-01-01', 'شهري · 19 USD'));
+    sub(72, 'Hostinger', 33175.5, '2027-07-06', 'سنوي · Hosting · 615 USD', 615), sub(73, 'chat GPT', 1000, '2027-01-01', 'شهري · 19 USD'));
   await openAccounts(page);
   await tab(page, 'الاشتراكات').click();
   const row = (name) => main(page).locator('.subs-tbl tbody tr', { hasText: name }).locator('td');
   const cells = async (name) => (await row(name).allTextContents()).map((t) => t.replace(/[٬,]/g, '').trim());
   const club = await cells('ibtekr.club'); const com = await cells('ibtekr.com'); const host = await cells('Hostinger'); const gpt = await cells('chat GPT');
-  // 0203: the selection box first — the last payment the 6th cell, a year's cost the 8th
-  expect([club[5], club[7]]).toEqual(['10788.80', '1078.88']); // the last payment — the ten years; a year — its tenth
-  expect([com[5], com[7]]).toEqual(['9170.45', '1834.09']);
-  expect([host[5], host[7]]).toEqual(['33175.50', '33175.50']);
-  expect([gpt[5], gpt[7]]).toEqual(['1000.00', '12000.00']);
-  expect(gpt[8]).toBe('شهري'); expect(host[8]).toBe('سنوي'); // the cycle read from the note when none was picked
-  await expect(main(page).locator('.kpi', { hasText: 'التكلفة السنوية المتوقعة' })).toContainText(/48[٬,]?088\.47/); // 1,078.88 + 1,834.09 + 33,175.50 + 12,000
+  // 0208: the selection box first — the cycle the 7th cell, a year's cost the 12th (dollars over pounds; no dollars written = the pounds)
+  expect(club[11]).toBe('1078.88 ج.م'); // a year — the payment's tenth
+  expect(com[11]).toBe('1834.09 ج.م');
+  expect(host[11]).toBe('615.00 $33175.50 ج.م'); expect(host[5]).toBe('615.00'); // the dollars, then the pounds at the last payment's rate
+  expect(gpt[11]).toBe('12000.00 ج.م');
+  expect(gpt[6]).toBe('شهري'); expect(host[6]).toBe('سنوي'); // the cycle read from the note when none was picked
+  // the yearly cost in dollars, the pounds under it: 1,078.88 + 1,834.09 + 33,175.50 + 12,000
+  await expect(main(page).locator('.kpi', { hasText: 'التكلفة السنوية المتوقعة' })).toContainText('615.00');
+  await expect(main(page).locator('.kpi', { hasText: 'التكلفة السنوية المتوقعة' })).toContainText(/48[٬,]?088\.47/);
 });
 
 // Safwat 2 Dec (0203 — «اختيار متعدد و bulk edit … أوقف الاشتراك أو أحذفه من الـ 3 نقط … هولد لمدة شهرين أو شهر أو سنة … إضافة وتعديل
@@ -212,6 +225,36 @@ test('subscriptions (0203): hold two months from ⋮, stop and resume several by
   await modal(page).getByRole('button', { name: 'احذف' }).click();
   await expect.poll(() => mock.acc.acc_expenses.filter((x) => x.sub_name === 'Notion').map((x) => !!x.voided_at)).toEqual([true, true]);
   await expect(rowOf('Notion')).toHaveCount(0);
+});
+
+// 0208 (Safwat 2 Dec — «في حالة تغيير الباقة أو السعر لو غلي في أي اشتراك يتم تطبيق ده على الجديد فقط»): ⋮ «تعديل» changes the price,
+// plan and kind of the next renewal (acc_subscriptions) — the payments made keep theirs, the total of every payment in dollars is theirs,
+// «جدّد» starts from the new price (the pounds left empty — what the card pays that day)
+test('subscriptions (0208): a new price or plan from «تعديل» is for the next renewal only; the dollars of every payment add up', async ({ page }) => {
+  const day = (n) => cairoDay(n);
+  const pay = (id, amount, usd, on, ends) => ({ id, on_date: on, direction: 'withdraw', category: 'الاشتراكات', beneficiary: 'Fibo Search', beneficiary_other: false, amount, note: null, sub_name: 'Fibo Search', sub_is_other: false,
+    sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: null, sub_usd: usd, sub_plan: 'Starter Plan', details: null, staff_kind: null, reason: null, account: null, created_by: null, created_at: on + 'T10:00:00Z', voided_at: null });
+  mock.acc.acc_expenses.push(pay(90, 2400, 50, day(-400), day(-35)), pay(91, 2697.2, 50, day(-35), day(330)));
+  await openAccounts(page);
+  await tab(page, 'الاشتراكات').click();
+  const cells = async () => (await main(page).locator('.subs-tbl tbody tr', { hasText: 'Fibo Search' }).locator('td').allTextContents()).map((t) => t.replace(/[٬,]/g, '').trim());
+  let c = await cells();
+  expect([c[4], c[5], c[9]]).toEqual(['Starter Plan', '50.00', '100.00']); // the plan and price of the last payment; both payments' dollars
+  await main(page).locator('[data-sub-menu="Fibo Search"]').click(); await page.getByRole('menuitem', { name: 'تعديل', exact: true }).click();
+  await expect(modal(page)).toContainText('من التجديد الجاي');
+  await modal(page).locator('#usd').fill('60');
+  await modal(page).locator('#plan').fill('Pro Plan');
+  await pick(page, 'f-subkind', 'Plugin');
+  await modal(page).getByRole('button', { name: 'احفظ' }).click();
+  await expect.poll(() => mock.accSubs.find((x) => x.name_key === 'fibo search') || null).toMatchObject({ price_usd: 60, plan: 'Pro Plan', kind: 'Plugin' });
+  expect(mock.acc.acc_expenses.filter((x) => x.sub_name === 'Fibo Search').map((x) => [x.sub_usd, x.sub_plan])).toEqual([[50, 'Starter Plan'], [50, 'Starter Plan']]);
+  await expect.poll(async () => { const x = await cells(); return [x[3], x[4], x[5], x[9]]; }).toEqual(['Plugin', 'Pro Plan', '60.00', '100.00']);
+  c = await cells(); expect(c[11]).toBe('60.00 $3236.64 ج.م'); // a year at the new price, the pounds at the last payment's rate (2,697.20 ÷ 50)
+  // «جدّد» from the new price: the pounds empty, the dollars and the plan the subscription's now
+  await main(page).locator('[data-sub-menu="Fibo Search"]').click(); await page.getByRole('menuitem', { name: 'جدّد', exact: true }).click();
+  await expect(modal(page).locator('#f-subusd')).toHaveValue('60');
+  await expect(modal(page).locator('#f-subplan')).toHaveValue('Pro Plan');
+  await expect(modal(page).locator('#f-amount')).toHaveValue('');
 });
 
 test('makers: Dokan balance, the open Dokan request, a deposit recorded here lowers the net; the brief and the Dokan statement read-only', async ({ page }) => {
@@ -456,6 +499,7 @@ test('subscriptions: «جدّد» opens a new expense a year on; the sales show 
   await pick(page, 'f-subname', 'Canva');
   const ends = cairoDay(5); const d = ends.split('-').reverse().join('/');
   await modal(page).locator('#f-subends').fill(d); await modal(page).locator('#f-subends').press('Tab');
+  await modal(page).locator('#f-subusd').fill('15');
   await saveForm(page);
   await expect(modal(page)).toBeHidden();
   await tab(page, 'الاشتراكات').click();
@@ -464,6 +508,8 @@ test('subscriptions: «جدّد» opens a new expense a year on; the sales show 
   await main(page).locator('[data-sub-menu="Canva"]').click(); await page.getByRole('menuitem', { name: 'جدّد', exact: true }).click();
   await expect(modal(page)).toBeVisible();
   await expect(modal(page).locator('#f-subends')).toHaveValue([ends.slice(8, 10), ends.slice(5, 7), Number(ends.slice(0, 4)) + 1].join('/'));
+  await expect(modal(page).locator('#f-subusd')).toHaveValue('15'); // 0208: the renewal at its price now
+  await expect(modal(page).locator('#f-amount')).toHaveValue('450');
   await modal(page).getByRole('button', { name: 'إلغاء' }).click();
   await tab(page, 'المبيعات').click();
   await expect(main(page).locator('table thead').first()).toContainText('حصة المبتكرين (ج.م)');

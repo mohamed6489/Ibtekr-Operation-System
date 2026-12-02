@@ -1,7 +1,7 @@
--- Tests for 0203 (Safwat 2 Dec — the subscriptions page: stop, hold for a month / two / a year, delete, the renewal cycle — any length from 0206): the state of
+-- Tests for 0203 (Safwat 2 Dec — the subscriptions page: stop, hold for a month / two / a year, delete, the renewal cycle — any length from 0206; its price in dollars, plan and kind from 0208): the state of
 -- a subscription by its name; read with accounts.view, written only through acc_subs_set / acc_subs_rename with accounts.add F; a hold
 -- needs a day after today and within 3 years; the patch's keys only; a rename moves the row (a row under the new name wins).
--- Depends on 0001 … 0206. One transaction, rolled back; NOTICE 'rls_acc_subscriptions: ok' only if every case passed.
+-- Depends on 0001 … 0208. One transaction, rolled back; NOTICE 'rls_acc_subscriptions: ok' only if every case passed.
 
 begin;
 
@@ -52,11 +52,27 @@ do $$ declare n int; d date := (now() at time zone 'Africa/Cairo')::date; r reco
   begin perform public.acc_subs_set(array['n8n'], '{"cycle":"0d"}'); raise exception 'case 0 days refused failed'; exception when invalid_parameter_value then null; end;
   begin perform public.acc_subs_set(array['n8n'], '{"cycle":"11y"}'); raise exception 'case 11 years refused failed'; exception when invalid_parameter_value then null; end;
   if (select cycle from public.acc_subscriptions where name_key = 'n8n') <> '6m' then raise exception 'case a refused cycle kept the stored one failed'; end if;
+  -- 0208: the terms of the next renewal — the price in dollars, the plan and the kind; a key left out keeps them, null / '' clears
+  perform public.acc_subs_set(array['n8n'], '{"price_usd":258,"plan":"Business","kind":"Web Service"}');
+  if (select (price_usd, plan, kind, cycle) from public.acc_subscriptions where name_key = 'n8n') is distinct from (258.00::numeric(12,2), 'Business'::text, 'Web Service'::text, '6m'::text) then raise exception 'case the terms written with the cycle kept failed'; end if;
+  perform public.acc_subs_set(array['n8n'], '{"status":"paused"}');
+  if (select price_usd from public.acc_subscriptions where name_key = 'n8n') <> 258 then raise exception 'case a state change keeps the price failed'; end if;
+  perform public.acc_subs_set(array['n8n'], '{"price_usd":null,"plan":""}');
+  if (select (price_usd, plan, kind) from public.acc_subscriptions where name_key = 'n8n') is distinct from (null::numeric(12,2), null::text, 'Web Service'::text) then raise exception 'case the price and plan cleared, the kind kept failed'; end if;
+  begin perform public.acc_subs_set(array['n8n'], '{"price_usd":"12"}'); raise exception 'case a price as text refused failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.acc_subs_set(array['n8n'], '{"price_usd":-1}'); raise exception 'case a negative price refused failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.acc_subs_set(array['n8n'], '{"kind":"<b>x</b>"}'); raise exception 'case a kind with < > refused failed'; exception when invalid_parameter_value then null; end;
+  perform public.acc_subs_set(array['n8n'], '{"status":"active"}');
   -- a rename moves the row; a row under the new name wins
   if not public.acc_subs_rename('Figma', 'Figma Pro') then raise exception 'case rename moved failed'; end if;
   if not exists (select 1 from public.acc_subscriptions where name_key = 'figma pro' and cycle = 'month') or exists (select 1 from public.acc_subscriptions where name_key = 'figma') then raise exception 'case rename keeps the state failed'; end if;
   if public.acc_subs_rename('n8n', 'figma pro') then raise exception 'case rename onto an existing one failed'; end if;
   if exists (select 1 from public.acc_subscriptions where name_key = 'n8n') or (select cycle from public.acc_subscriptions where name_key = 'figma pro') <> 'month' then raise exception 'case the existing row wins failed'; end if;
+  -- 0208: each payment keeps its own price in dollars and plan
+  insert into public.acc_expenses (on_date, direction, category, beneficiary, amount, sub_name, sub_ends, sub_alerts, sub_usd, sub_plan)
+  values (d, 'withdraw', 'الاشتراكات', 'figma', 9600, 'figma', d + 365, array['month'], 192, 'Professional');
+  if not exists (select 1 from public.acc_expenses where sub_name = 'figma' and sub_usd = 192 and sub_plan = 'Professional') then raise exception 'case a payment keeps its dollars and plan failed'; end if;
+  begin insert into public.acc_expenses (on_date, direction, category, beneficiary, amount, sub_name, sub_ends, sub_alerts, sub_usd) values (d, 'withdraw', 'الاشتراكات', 'x', 1, 'x', d + 1, array['month'], -5); raise exception 'case a negative payment price refused failed'; exception when check_violation then null; end;
   -- no direct write
   begin insert into public.acc_subscriptions (name_key) values ('direct'); raise exception 'case no direct insert failed'; exception when insufficient_privilege then null; end;
   begin update public.acc_subscriptions set status = 'paused'; raise exception 'case no direct update failed'; exception when insufficient_privilege then null; end;

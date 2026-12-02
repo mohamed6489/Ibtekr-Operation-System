@@ -1166,17 +1166,21 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         const p = b.p_patch || {}; const today = cairoDayOf();
         if (!Array.isArray(b.p_names) || !b.p_names.length) return bad('names');
-        if (Object.keys(p).some((k) => !['status', 'hold_until', 'cycle', 'deleted'].includes(k))) return bad('patch');
+        if (Object.keys(p).some((k) => !['status', 'hold_until', 'cycle', 'deleted', 'price_usd', 'plan', 'kind'].includes(k))) return bad('patch');
+        if ('price_usd' in p && p.price_usd != null && !(typeof p.price_usd === 'number' && p.price_usd >= 0 && p.price_usd <= 1e6)) return bad('price_usd'); // 0208
+        if (['plan', 'kind'].some((k) => p[k] != null && (typeof p[k] !== 'string' || /[<>]/.test(p[k]) || p[k].trim().length > (k === 'plan' ? 80 : 40)))) return bad('terms');
         if (p.status && !['active', 'paused', 'hold'].includes(p.status)) return bad('status');
         if (p.status === 'hold' && !(typeof p.hold_until === 'string' && p.hold_until > today)) return bad('hold_until');
         if (p.status !== 'hold' && 'hold_until' in p) return bad('hold_until');
         if ('cycle' in p && p.cycle != null && !['month', 'quarter', 'year'].includes(p.cycle) && !(/^[1-9][0-9]{0,3}[dwmy]$/.test(p.cycle) && Number(p.cycle.slice(0, -1)) <= ({ d: 1095, w: 156, m: 36, y: 10 })[p.cycle.slice(-1)])) return bad('cycle'); // 0206
         for (const n of b.p_names) {
           const k = key(n); if (!k) return bad('names');
-          let r = mock.accSubs.find((x) => x.name_key === k); if (!r) { r = { name_key: k, status: 'active', hold_until: null, cycle: null, deleted_at: null }; mock.accSubs.push(r); }
+          let r = mock.accSubs.find((x) => x.name_key === k); if (!r) { r = { name_key: k, status: 'active', hold_until: null, cycle: null, deleted_at: null, price_usd: null, plan: null, kind: null }; mock.accSubs.push(r); }
           if (p.status) { r.status = p.status; r.hold_until = p.status === 'hold' ? p.hold_until : null; }
           if ('cycle' in p) r.cycle = p.cycle || null;
           if ('deleted' in p) r.deleted_at = p.deleted ? r.deleted_at || new Date().toISOString() : null;
+          if ('price_usd' in p) r.price_usd = p.price_usd == null ? null : Math.round(p.price_usd * 100) / 100;
+          ['plan', 'kind'].forEach((k2) => { if (k2 in p) r[k2] = p[k2] && p[k2].trim() ? p[k2].trim() : null; });
         }
         return json(200, b.p_names.length);
       }

@@ -1018,9 +1018,9 @@ Deno.test('a smart report: at its time it reaches the bell of whoever it shows f
   assertEquals(d.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 0); assertEquals(d.db.rows('reports')[0].last_sent, null);
 });
 
-// 0201 (Safwat 2 Dec — «أوقف الاشتراك … هولد لمدة شهر أو شهرين أو سنة … أحذفه»): a subscription stopped, held until a day still to come
+// 0202 (Safwat 2 Dec — «أوقف الاشتراك … هولد لمدة شهر أو شهرين أو سنة … أحذفه»): a subscription stopped, held until a day still to come
 // or deleted on the accounts' page has no «قرب يتجدد» alert; a hold whose day passed has; one already renewed (a later payment) has none
-Deno.test('subscriptions due (0201): stopped, held and deleted ones are quiet; a hold that ended alerts again; a renewed one is quiet', async () => {
+Deno.test('subscriptions due (0202): stopped, held and deleted ones are quiet; a hold that ended alerts again; a renewed one is quiet', async () => {
   const pay = (id: number, name: string, ends: string) => ({ id, on_date: '2026-01-01', direction: 'withdraw', category: 'الاشتراكات', amount: 100, sub_name: name, sub_ends: ends, voided_at: null, created_at: '2026-01-01T00:00:00Z' });
   const s = withRules([rule('r-subs-due', { name: 'اشتراك قرب يتجدد', element: 'accounts', type: 'subs', state: 'due', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'], param: 3 })], (seed) => {
     seed.acc_expenses = [pay(1, 'Canva', '2026-11-10'), pay(2, 'Figma', '2026-11-10'), pay(3, 'Notion', '2026-11-09'), pay(4, 'Zoom', '2026-11-10'),

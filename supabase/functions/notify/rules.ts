@@ -337,7 +337,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       }
       if (st === 'due' && ty === 'subs') {
         const subs = rows(await db.from('acc_expenses').select('id, sub_name, sub_ends').eq('category', 'الاشتراكات').is('voided_at', null).lte('sub_ends', addDays(today, P ?? 3)).gte('sub_ends', today).limit(LIMIT));
-        // 0201 (Safwat 2 Dec): a subscription stopped, held or deleted on the accounts' page has no alert; one already renewed (a later
+        // 0202 (Safwat 2 Dec): a subscription stopped, held or deleted on the accounts' page has no alert; one already renewed (a later
         // payment ends after this one) neither
         const quiet = await subsQuiet(db, today);
         const names = [...new Set(subs.map((s) => String(s.sub_name ?? '')).filter(Boolean))];
@@ -643,7 +643,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
   }
   return [];
 }
-// ---- 0201 (Safwat 2 Dec): the subscriptions the accounts' page stopped, held (until a day still to come) or deleted — their names, lower
+// ---- 0202 (Safwat 2 Dec): the subscriptions the accounts' page stopped, held (until a day still to come) or deleted — their names, lower
 // and trimmed (acc_subscriptions.name_key); before the migration none
 export const subKey = (n: unknown) => String(n ?? '').trim().toLowerCase();
 export async function subsQuiet(db: Db, today: string): Promise<Set<string>> {

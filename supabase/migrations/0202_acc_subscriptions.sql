@@ -1,4 +1,4 @@
--- 0201 — Safwat 2 Dec («عايز اظبط صفحة الاشتراكات انه يبقي فيه اختيار متعدد و … bulk edit، وأقدر أوقف الاشتراك أو أحذفه من
+-- 0202 — Safwat 2 Dec («عايز اظبط صفحة الاشتراكات انه يبقي فيه اختيار متعدد و … bulk edit، وأقدر أوقف الاشتراك أو أحذفه من
 -- الـ 3 نقط … أو أقول إنه هولد لمدة شهرين أو شهر أو سنة — أتحكم بشكل كامل في الاشتراكات»):
 -- a subscription is still its payments (acc_expenses, category «الاشتراكات», grouped by sub_name — the latest one carries the renewal
 -- date), and its own state now lives here, one row per subscription by its name (lower, trimmed):

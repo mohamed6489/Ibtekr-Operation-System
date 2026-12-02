@@ -176,7 +176,7 @@ async function ruleRead(deps: Deps, ctx: Ctx): Promise<RuleRead | null> {
     got(deps.db.from('cs_conversations').select('id, seg, status, waiting_since').eq('status', 'مستنية ردنا').limit(LIMIT)),
     got(deps.db.from('dokan_withdrawals').select('id, status').eq('status', 'pending').limit(LIMIT)),
     got(deps.db.from('acc_expenses').select('id, sub_name, sub_ends, voided_at').eq('category', 'الاشتراكات').is('voided_at', null).gte('sub_ends', ctx.cairo.day).limit(LIMIT))
-      .then(async (l) => { if (!l) return l; const q = await subsQuiet(deps.db, ctx.cairo.day); return l.filter((x) => !q.has(subKey(x.sub_name))); }), // 0201: stopped / held / deleted ones count in no rule
+      .then(async (l) => { if (!l) return l; const q = await subsQuiet(deps.db, ctx.cairo.day); return l.filter((x) => !q.has(subKey(x.sub_name))); }), // 0202: stopped / held / deleted ones count in no rule
     got(deps.db.from('hr_requests').select('id, status').in('status', ['جديد', 'قيد المراجعة']).limit(LIMIT)),
     got(deps.db.from('hr_overtime').select('id, status').eq('status', 'مستني').limit(LIMIT)),
     got(deps.db.from('mkt_suggestions').select('id, status').eq('status', 'pending').limit(LIMIT)),

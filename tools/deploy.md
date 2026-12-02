@@ -1464,6 +1464,24 @@ E2E_OPS_PW=IbtekrDev-2026 E2E_VIEWER_PW=IbtekrDev-2026 npm run e2e
 
 **الأمان:** التوكن في Vault (`cs_meta_wa`) بس؛ الـ webhook بالتوقيع والحساب المربوط بس؛ مافيش نص ولا رقم ولا توكن في `cs_channel_events` أو `activity_log`.
 
+**الربط بتوكن System User (2 ديسمبر — رقم في نفس الـ Business Portfolio بتاع التطبيق؛ الخطة `docs/superpowers/plans/2026-12-02-wa1-system-user.md`):**
+Embedded Signup مابيربطش حساب WhatsApp جوه الـ Portfolio صاحب التطبيق نفسه، فالربط بيبقى بتوكن دايم من غير أي أرقام تعريف:
+1. **Business Settings ← Users ← System users** ← System User (أو Add) ← **Assign assets**: التطبيق (Full control) + **WhatsApp accounts** ← حساب الرسايل ← **Full control / Everything**.
+2. **Generate new token** ← التطبيق نفسه ← المدة **Never** ← الصلاحيات `whatsapp_business_messaging` و`whatsapp_business_management` و`business_management` → انسخه (Meta بتعرضه مرة واحدة؛ ضاع = Generate تاني). **مايتبعتش في الشات.**
+3. السيستم: **الإعدادات ← الربط بالمنصات ← واتساب ← ربط** (`wa-connect.html`) ← «ربط بتوكن System User» ← الزق التوكن بس ← «اربط بالتوكن». `cs-whatsapp` `connect_token`: الحساب من `debug_token` (صلاحيات WhatsApp، وإلا حسابات الـ Portfolio `owned_` / `client_whatsapp_business_accounts` — قراية بس) ← الأرقام ← الرقم الوحيد أو الوحيد على تطبيق WhatsApp Business (أكتر من رقم = الصفحة بتسألك تختار) ← `subscribed_apps` ← Vault ← `wa1` «متصل» (`meta.manual = true`، `meta.biz_app`) ← لرقم على التطبيق: طلب جهات الاتصال ثم المحادثات القديمة. «متقدّم» (الـ WABA والـ Phone number ID بالإيد) للرقم التجريبي بس.
+4. **المحادثات القديمة:** Meta بتقبل الطلب **في خلال 24 ساعة من ربط الرقم بالتطبيق** بس — بعدها بترفض والكود بيتقال في الصفحة وبيتسجل في `cs_channels.wa1.meta.history.error` (الرسايل الجديدة شغّالة عادي)؛ «اطلب المحادثات القديمة تاني» في «خدمة العملاء › القنوات» شغّال للربط ده كمان.
+
+**أخطاء Embedded Signup اللي اتشافت (1–2 ديسمبر) وحلّها:**
+| الكود | معناه | الحل |
+|---|---|---|
+| `#3441073` | الرقم مربوط بصندوق Meta Business Suite / صفحة فيسبوك | Meta بتشيله من الصفحة وبتفصله عن تطبيق الموبايل — كمّل، وبعدها افتح تطبيق WhatsApp Business تاني على نفس الرقم |
+| `#3441106` | Automatic Events شغّالة («Auto-created lists») | اقفلها من تطبيق WhatsApp Business (Business tools) وكمّل |
+| `#3441128` | حساب WhatsApp في نفس الـ Business Portfolio بتاع التطبيق — Embedded Signup مش هيرجّع كود أبدًا | الربط بتوكن System User (فوق) — الرقم بيبان Connected في WhatsApp Manager من غير ما يتربط بالسيستم لحد التوكن |
+
+**التحقق:** `select status, number, meta->>'manual', meta->>'biz_app', meta->'history', meta->'contacts' from cs_channels where id = 'wa1';` = `connected` و`true` / `true` والطلب `request_id` أو `error`؛ كارت واتساب في «الربط بالمنصات» = «واتساب 1 متصل · الرقم»؛ رسالة من موبايل تاني تظهر في الصندوق والرد يوصل من نفس الرقم وتطبيق الموبايل لسه شغّال. شريط «Missing valid payment method» في WhatsApp Manager مابيوقفش الردود جوه نافذة الـ 24 ساعة — القوالب والحملات برّه النافذة محتاجة طريقة دفع.
+
+**النشر:** `cs-whatsapp` بس (`deploy-functions.yml`، input `function = cs-whatsapp`) والواجهة بالدمج — مافيش migration ولا أسرار جديدة.
+
 #### 2.7.19 المخزون — مخزن إبتكر المؤقت (المرحلة 7، 4 نوفمبر)
 
 الخطة `docs/superpowers/plans/2026-11-04-phase-7-inventory.md`، ودفترها `.superpowers/sdd/2026-11-04-phase-7-inventory/progress.md`.
@@ -2990,11 +3008,25 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
 3. **RLS على الحي:** workflow `rls-live` بـ `rls_trends_designer`.
 - التنبيه بس: التريندات نفسها (`mkt_trends`)، تاب الديزاينر، و«آخر التريندات» في شات أي مساعد زي ما هم؛ والأدمن لسه يقدر يضيف تنبيه لأي دور من «الإعدادات › التنبيهات».
 
-#### 2.7.185 إدارة الاشتراكات — تحديد جماعي، إيقاف، تعليق لمدة، حذف، دورة التجديد (`0201` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7)
+#### 2.7.185 تخفيف الداتابيز من غير ما نلمس الداتا (`0201` — صفوت 2 ديسمبر: «عايزين نعمل optimize لل database من غير ما نضيع الداتا المهمة»)
+اتقرا على الحي 2 ديسمبر: الداتابيز 128 MB، منهم 38 MB سجل المهام المجدولة (`cron.job_run_details` — 48,794 صف، ~6,000 في اليوم من المهام اللي كل دقيقة). Migration بس — مفيش كود ولا نشر دوال، وبيتطبّق قبل الدمج أو بعده.
+1. **طبّق `0201_db_tune.sql`** (بعد `0200`):
+   - مهمة كل ساعة `cron-log-trim`: بتمسح من سجل المهام المجدولة **التشغيلات اللي نجحت** وعدّى عليها يومين بس — التشغيلة الفاشلة بتفضل 7 أيام زي ما هي (`data_cleanup` 0132)، فـ «وجود عطل» وفحص المبرمج (`dev_cron_health` — الفاشل بس في آخر ساعة / 24 ساعة) بيقروا نفس اللي كانوا بيقروه. **مفيش أي صف بيانات بيتمسح** (أوردرات، حسابات، مبتكرين، منتجات، عملاء، موظفين، طلبات، `activity_log`).
+   - فهرسين ناقصين: `products (sku)` (الصور واللينكات بالـ SKU — كانت بتقرا الجدول كله، 0.78 ث في المتوسط) و`woo_sync_log (result, at)` (الأعطال وفحص المبرمج).
+   - 7 سياسات RLS كانت بتشغّل `auth.uid()` وفحوص الموارد البشرية مع كل صف (`auth_rls_initplan` في الـ Advisor) — نفس الشروط بالظبط، كل فحص مرة واحدة في الاستعلام.
+   - الجداول الستة (`orders` / `order_items` / `sub_orders` / `alerts` / `cs_conversations` / `cs_messages`) بتخرج من publication `supabase_realtime` — كل واحد فيهم بيبعت تغييره بالـ broadcast (`0038` cs-inbox، `0104` sync) والشاشات بتتحدّث منه، فمفيش داعي Realtime يفك الـ WAL بتاعهم.
+2. **اتأكد:**
+   - `select jobname, schedule from cron.job where jobname = 'cron-log-trim';` ← `43 * * * *`.
+   - `select indexname from pg_indexes where indexname in ('products_sku_idx', 'woo_sync_log_result_at_idx');` ← الاتنين.
+   - `select tablename from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public';` ← من غير الستة.
+   - بعد ساعة: `select count(*) from cron.job_run_details where status = 'succeeded' and end_time < now() - interval '2 days';` ← 0.
+3. **RLS على الحي:** workflow `rls-live` بـ `rls_db_tune`.
+- مساحة الجدول بتتعاد استخدامها (مش بتتشال من الملف — `VACUUM FULL` على `cron` مش متاح لينا)، فالداتابيز مابتكبرش تاني بسببه.
+
+#### 2.7.186 إدارة الاشتراكات — تحديد جماعي، إيقاف، تعليق لمدة، حذف، دورة التجديد (`0202` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7)
 صفوت 2 ديسمبر: «اتحكم بشكل كامل في الاشتراكات». الحالة في جدول `acc_subscriptions` (الدفعات زي ما هي في `acc_expenses`).
-1. **طبّق `0201_acc_subscriptions.sql`** قبل الدمج (الجدول بـ RLS وgrants، `acc_subs_set` / `acc_subs_rename`، و`data_wipe_map` وإشارة المزامنة اللحظية). الواجهة من غيره بتشتغل زي الأول وأزرار الحالة بتقول «لسه مش متفعّلة على السيرفر».
+1. **طبّق `0202_acc_subscriptions.sql`** بعد `0201` وقبل الدمج (الجدول بـ RLS وgrants، `acc_subs_set` / `acc_subs_rename`، و`data_wipe_map` وإشارة المزامنة اللحظية). الواجهة من غيره بتشتغل زي الأول وأزرار الحالة بتقول «لسه مش متفعّلة على السيرفر».
 2. **انشر `notify`** (تنبيه «اشتراك قرب يتجدد» وأرقام المحاسب بيسيبوا المتوقف والمعلّق والمحذوف والمتجدد) — بعد الـ migration.
 3. **ادمج الـ PR** (تاب «الحسابات › الاشتراكات»).
 4. **اتأكد:** على اشتراك «⋮ › تعليق مؤقت › شهر» ← `select name_key, status, hold_until from acc_subscriptions;` صف بيومه، والصف في التاب «معلّق لحد …»؛ «تفعيل» يرجّعه.
 5. **RLS على الحي:** workflow `rls-live` بـ `rls_acc_subscriptions`.
-

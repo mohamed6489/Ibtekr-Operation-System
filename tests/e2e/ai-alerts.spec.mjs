@@ -59,7 +59,7 @@ test('the alert form in the assistants\' section: «معلومات» and «تح�
   await form.locator('#nr-el').click(); await expect(options(page)).toHaveText(['الذكاء الاصطناعي']); await options(page).first().click();
   await form.locator('#nr-type').click(); await expect(options(page)).toHaveText(['معلومات', 'تحديث']); await page.getByRole('option', { name: 'معلومات' }).click();
   await form.locator('#nr-state').click();
-  await expect(options(page)).toHaveText(['آخر التريندات', 'إعلانات المنافسين', 'أعطال النظام', 'حالة البيكسل', 'تحديثات ووردبريس', 'أداء الحملات الإعلانية', 'مشاكل API', 'مساحة التخزين', 'كفاءة النظام', 'أداء المنشورات (السوشيال ميديا)']);
+  await expect(options(page)).toHaveText(['آخر التريندات', 'إعلانات المنافسين', 'أعطال النظام', 'حالة البيكسل', 'تحديثات ووردبريس', 'أداء الحملات الإعلانية', 'مشاكل API', 'مساحة التخزين', 'كفاءة النظام', 'أداء المنشورات (السوشيال ميديا)', 'إيقاف حملة تلقائي']);
   await page.getByRole('option', { name: 'مساحة التخزين' }).click();
   await expect(form.locator('#nr-param')).toHaveValue('80'); // the storage's limit, as it was
   await expect(form.locator('[data-nr-owner="dev"]')).toContainText('بييجي من «المبرمج الذكي»');

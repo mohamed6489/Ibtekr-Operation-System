@@ -35,7 +35,7 @@ test('decision 4 — every element of the alerts is in «تفاصيل التقر
   await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['معلومات', 'تحديث']);
   await page.getByRole('option', { name: 'معلومات', exact: true }).click();
   await pop.locator('#rq-st-0').click();
-  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['آخر التريندات', 'إعلانات المنافسين', 'أعطال النظام', 'حالة البيكسل', 'تحديثات ووردبريس', 'أداء الحملات الإعلانية', 'مشاكل API', 'مساحة التخزين', 'كفاءة النظام', 'أداء المنشورات (السوشيال ميديا)']);
+  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['آخر التريندات', 'إعلانات المنافسين', 'أعطال النظام', 'حالة البيكسل', 'تحديثات ووردبريس', 'أداء الحملات الإعلانية', 'مشاكل API', 'مساحة التخزين', 'كفاءة النظام', 'أداء المنشورات (السوشيال ميديا)', 'إيقاف حملة تلقائي']);
   await page.keyboard.press('Escape');
   await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'تحديث', exact: true }).click();
   await pop.locator('#rq-st-0').click();
@@ -54,7 +54,7 @@ test('decision 4 — every element of the alerts is in «تفاصيل التقر
   await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'أعضاء الفريق', exact: true }).click();
   await pop.locator('#rq-ty-0').click(); await page.getByRole('option', { name: 'تحديث', exact: true }).click();
   await pop.locator('#rq-st-0').click();
-  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']);
+  await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو', 'تغيير صلاحيات']);
   await page.keyboard.press('Escape');
   await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'الحسابات', exact: true }).click();
   await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['مصاريف', 'مرتبات', 'اشتراكات', 'إعلانات', 'حسابات المبتكرين', 'الحساب الفعلي', 'الحركة المالية', 'مبيعات']); // «مبيعات»: phase 4.3 (a report only)

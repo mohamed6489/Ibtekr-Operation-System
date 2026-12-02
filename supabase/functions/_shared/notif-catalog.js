@@ -77,7 +77,10 @@
       // keeps them from its own look at the team (_shared/team-changes.js), never from the activity log
       { id: 'update', label: 'تحديث', states: [S('clock_in', 'تسجيل الحضور', { kind: 'event' }), S('clock_out', 'تسجيل الانصراف', { kind: 'event' }),
         S('member_add', 'إضافة عضو', { kind: 'event' }), S('member_delete', 'حذف عضو', { kind: 'event', level: 'important' }), S('member_edit', 'تعديل عضو', { kind: 'event' }),
-        S('member_suspend', 'وقف عضو', { kind: 'event', level: 'important' }), S('member_activate', 'تنشيط عضو', { kind: 'event' })] }] },
+        S('member_suspend', 'وقف عضو', { kind: 'event', level: 'important' }), S('member_activate', 'تنشيط عضو', { kind: 'event' }),
+        // Safwat 2 Dec (2026-12-02-direct-alerts.md): a role's or a member's permissions changed — the database's own alert (perm_change_alert)
+        // takes this rule (alerts_rule_pick, 0210); the engine has nothing to look for
+        S('perms', 'تغيير صلاحيات', { kind: 'event', level: 'important' })] }] },
     { id: 'orders', label: 'الأوردرات الرئيسية', perm: 'orders.view', types: [
       { id: 'confirm', label: 'حالة التأكيد', dyn: 'confirm', kind: 'state', states: [S('مؤكد بعربون', 'مؤكد بعربون'), S('غير مؤكد', 'غير مؤكد')] },
       { id: 'status', label: 'حالة الأوردر', dyn: 'order', kind: 'state', states: [S('جاري التنفيذ', 'جاري التنفيذ'), S('معلّق', 'معلّق'), S('جاهز للشحن', 'جاهز للشحن')] },
@@ -99,7 +102,9 @@
       // the meeting's text («العمليات والشحن — مرتجع يحتاج فحص»): a return in the stock waiting for its inspection
       { id: 'returns', label: 'المرتجعات', kind: 'state', states: [S('wait', 'مرتجع يحتاج فحص')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('trash', 'حذف منتج'), S('batch', 'إضافة دفعة منتجات'), S('draft', 'تحويل لمسودة'), S('edit', 'تعديل بيانات'), S('move', 'نقل منتجات'),
-        S('cat_add', 'إضافة قسم جديد'), S('cat_delete', 'حذف قسم'), S('cat_edit', 'تعديل قسم')] }] },
+        S('cat_add', 'إضافة قسم جديد'), S('cat_delete', 'حذف قسم'), S('cat_edit', 'تعديل قسم'),
+        // a piece held from the warehouse for a new order (the automatic pull — woo-write autoPullNewOrders; 0210 gives it this rule)
+        S('pulled', 'سحب تلقائي من المخزن')] }] },
     { id: 'accounts', label: 'الحسابات', perm: 'accounts.view', types: [
       // Safwat 2 Dec: «مصاريف» — the kind; «المصروفات» is the whole section (these four types of it)
       { id: 'expenses', label: 'مصاريف', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب')] },
@@ -116,6 +121,10 @@
         S('on_hold', 'معلق'), S('in_progress', 'تحت التنفيذ'), S('placed', 'أوردرات الفترة')] }] },
     // Safwat 29 Nov (his second drawing — decision 1): «النوع» (a new request of each kind) and «تحديث» in his order; the rules saved
     // on the first one (`type` · each kind › new / late) moved to these ids in 0179
+    // Safwat 2 Dec (2026-12-02-direct-alerts.md — «ضيفهم للكتالوج»): the member's own notices the database writes to him alone (his
+    // manager's note, an action on his evaluation, his bank account changed) — each takes its rule here (0210), seen by him only
+    { id: 'mine', label: 'إشعاراتي', perm: null, types: [
+      { id: 'personal', label: 'إشعارات شخصية', kind: 'event', states: [S('note', 'ملاحظة من المدير'), S('eval', 'إجراء على تقييمي'), S('bank', 'تغيير الحساب البنكي', { level: 'important' })] }] },
     { id: 'tickets', label: 'طلبات الفريق', perm: 'tickets.view', types: [
       { id: 'kind', label: 'النوع', kind: 'event', states: KIND_STATES.map((k) => S(k, REQ_KINDS.find((x) => x[0] === k)[1], { level: 'important' })) },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('approve', 'موافقة'), S('edit', 'تعديل طلب'), S('in_progress', 'جاري العمل'), S('waiting', 'في انتظار الرد'), S('resolved', 'تم الحل'),
@@ -152,7 +161,9 @@
         S('campaigns', 'أداء الحملات الإعلانية', { agent: 'buyer' }), S('api', 'مشاكل API', { agent: 'dev' }),
         S('storage', 'مساحة التخزين', { agent: 'dev', kind: 'state', level: 'critical', param: { key: 'pct', label: 'لما توصل كام %', def: 80 } }), S('speed', 'كفاءة النظام', { agent: 'dev' }),
         // Safwat 2 Dec (his second drawing — docs/superpowers/plans/2026-12-02-ai-alerts-2.md): the page's posts and their numbers (mkt_posts)
-        S('posts', 'أداء المنشورات (السوشيال ميديا)', { agent: 'buyer' })] },
+        S('posts', 'أداء المنشورات (السوشيال ميديا)', { agent: 'buyer' }),
+        // the media buyer stopped a campaign by himself (the rule «autoStopMode = auto» — mkt-ads; 0210 gives its alert this rule)
+        S('auto_stop', 'إيقاف حملة تلقائي', { agent: 'buyer', level: 'important' })] },
       // «كل تنبيهات التحديث تبقى عند المدير العام يعني تيجي من خلاله»: what changed in the assistants' own setup — a rule (a written one
       // or one that runs by itself), a skill, an assistant — and (his second drawing, 2 Dec) a post published, edited or deleted
       { id: 'update', label: 'تحديث', kind: 'event', states: [['rule_add', 'إضافة قاعدة'], ['rule_delete', 'حذف قاعدة'], ['rule_edit', 'تعديل قاعدة'], ['skill_add', 'إضافة سكيل'], ['skill_delete', 'حذف سكيل'],

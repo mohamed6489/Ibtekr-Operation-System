@@ -2,7 +2,7 @@
 -- assistants only — Safwat 25 Nov): «الفريق» holds the requests' two rules in one sub-section «طلبات الفريق» after its own tabs and no main
 -- section «طلبات الفريق» is left, the ads / design / code sub-sections back under «مساعدين الذكاء الاصطناعي» before «باقي المساعدين» and
 -- no «التسويق» left, no «ai» rule outside the assistants, no alert without a rule still showing; each role's sub-sections in their order.
--- Depends on 0001 … 0202. One transaction, rolled back; NOTICE 'rls_bell_by_role: ok' only if every case passed.
+-- Depends on 0001 … 0210 (0210: «الصلاحيات» under «الفريق»). One transaction, rolled back; NOTICE 'rls_bell_by_role: ok' only if every case passed.
 begin;
 do $$
 declare team uuid; req uuid; mkt uuid;
@@ -11,7 +11,7 @@ begin
   select id into team from public.notif_sections where parent_id is null and name = 'الفريق';
   select id into req from public.notif_sections where parent_id = team and name = 'طلبات الفريق';
   if req is null then raise exception 'case «الفريق › طلبات الفريق» failed'; end if;
-  if (select array_agg(name order by sort) from public.notif_sections where parent_id = team) is distinct from array['الحضور والانصراف', 'التقييم', 'طلبات الفريق'] then raise exception 'case «الفريق» tabs in order failed'; end if;
+  if (select array_agg(name order by sort) from public.notif_sections where parent_id = team) is distinct from array['الحضور والانصراف', 'التقييم', 'طلبات الفريق', 'الصلاحيات'] then raise exception 'case «الفريق» tabs in order failed'; end if;
   if (select array_agg(r.state order by r.sort) from public.notif_rules r where r.section_id = req and r.element = 'tickets') is distinct from array['new', 'late'] then raise exception 'case both requests rules under it failed'; end if;
   if exists (select 1 from public.notif_sections s join public.notif_sections m on m.id = s.parent_id where m.name = 'الفريق' and s.name = 'الطلبات') then raise exception 'case «الفريق › الطلبات» (0157) gone failed'; end if;
   if exists (select 1 from public.notif_sections where parent_id is null and name = 'التسويق') then raise exception 'case no main section «التسويق» failed'; end if;

@@ -879,7 +879,7 @@ Deno.test('Safwat 2 Dec: an order moved into «مؤكد بعربون» / «مؤ�
       ev(6, 2205, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:55:00Z'),                        // an order imported from before the system
       ev(7, 2206, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:56:00Z'),                        // deleted since
       ev(8, 2201, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T06:00:00Z'),                        // before the rule's last look
-      ev(9, 2204, 'غير مؤكد', 'مؤكد', '2026-11-08T07:57:00Z', { kind: 'item_status', item_id: 3206 })]; // 0203: his product moved into «مؤكد» — «مؤكد جديد» too
+      ev(9, 2204, 'غير مؤكد', 'مؤكد', '2026-11-08T07:57:00Z', { kind: 'item_status', item_id: 3206 })]; // 0204: his product moved into «مؤكد» — «مؤكد جديد» too
     // the activity log says nothing useful: the page's row names no order — and a member's own row must not raise an alert
     seed.activity_log = [{ id: 71, at: '2026-11-08T07:58:00Z', actor: CS, action: 'order.confirm', entity: null, entity_id: null, new_value: 'IB-2203 · مؤكد بعربون' },
       { id: 72, at: '2026-11-08T07:58:30Z', actor: CS, action: 'order.confirm', entity: 'orders', entity_id: '2204', new_value: 'IB-2204 · مؤكد بعربون' }];
@@ -887,7 +887,7 @@ Deno.test('Safwat 2 Dec: an order moved into «مؤكد بعربون» / «مؤ�
   await cron(s.deps);
   const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-conf');
   const got = A.map((a: any) => [a.meta.name ?? a.meta.gn ?? '', a.meta.pcs, [...(a.meta.nums || [])].join(',')].join(' | ')).sort();
-  // 0203 (Safwat 2 Dec — «شيل من نوع تنبيه حالة التصنيع "اوردرات مؤكدة جديدة"»): the rule saved on «حالة التصنيع › أوردرات مؤكدة جديدة»
+  // 0204 (Safwat 2 Dec — «شيل من نوع تنبيه حالة التصنيع "اوردرات مؤكدة جديدة"»): the rule saved on «حالة التصنيع › أوردرات مؤكدة جديدة»
   // reads as «الأوردرات الفرعية › مؤكد جديد» — the order confirmed, or a maker's product moved into «مؤكد»; one alert a maker and order
   assertEquals(A.length, 4, JSON.stringify(A.map((a: any) => [a.entity_id, a.title])));
   assertEquals(A.map((a: any) => String(a.entity_id)).sort(), ['mks:confirmed:2201:' + VENDOR, 'mks:confirmed:2202:' + VENDOR, 'mks:confirmed:2202:' + V2, 'mks:confirmed:2204:' + VENDOR].sort());
@@ -905,7 +905,7 @@ Deno.test('Safwat 2 Dec: an order moved into «مؤكد بعربون» / «مؤ�
 
 // Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): «المبتكرين › الأوردرات الفرعية» — «قيد التنفيذ» and «كل حالات
 // الأوردرات الفرعية» from the products' own status log
-Deno.test('«الأوردرات الفرعية» (0203): a maker\'s product moved into «قيد التنفيذ» tells its maker; «كل الحالات» tells any move — one alert a maker and order; a move undone or no longer so says nothing', async () => {
+Deno.test('«الأوردرات الفرعية» (0204): a maker\'s product moved into «قيد التنفيذ» tells its maker; «كل الحالات» tells any move — one alert a maker and order; a move undone or no longer so says nothing', async () => {
   const LAST = '2026-11-08T07:45:00.000Z'; const R = (id: string, state: string) => rule(id, { name: state, element: 'makers', type: 'subs', state, roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: LAST });
   const s = withRules([R('r-ip', 'in_progress'), R('r-any', 'any')], (seed) => {
     const V = seed.vendors[0].id;
@@ -1082,4 +1082,19 @@ Deno.test('a smart report: at its time it reaches the bell of whoever it shows f
   const d = setup({ seed: (() => { const x: any = SEED(); x.reports = [(seed as any).reports[0]]; return x; })() });
   await call(d.deps, { action: 'tick', dry: true });
   assertEquals(d.db.rows('alerts').filter((x: any) => x.kind === 'report:smart').length, 0); assertEquals(d.db.rows('reports')[0].last_sent, null);
+});
+
+// 0203 (Safwat 2 Dec — «أوقف الاشتراك … هولد لمدة شهر أو شهرين أو سنة … أحذفه»): a subscription stopped, held until a day still to come
+// or deleted on the accounts' page has no «قرب يتجدد» alert; a hold whose day passed has; one already renewed (a later payment) has none
+Deno.test('subscriptions due (0203): stopped, held and deleted ones are quiet; a hold that ended alerts again; a renewed one is quiet', async () => {
+  const pay = (id: number, name: string, ends: string) => ({ id, on_date: '2026-01-01', direction: 'withdraw', category: 'الاشتراكات', amount: 100, sub_name: name, sub_ends: ends, voided_at: null, created_at: '2026-01-01T00:00:00Z' });
+  const s = withRules([rule('r-subs-due', { name: 'اشتراك قرب يتجدد', element: 'accounts', type: 'subs', state: 'due', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'], param: 3 })], (seed) => {
+    seed.acc_expenses = [pay(1, 'Canva', '2026-11-10'), pay(2, 'Figma', '2026-11-10'), pay(3, 'Notion', '2026-11-09'), pay(4, 'Zoom', '2026-11-10'),
+      pay(5, 'n8n', '2026-11-10'), pay(6, 'n8n', '2027-11-10'), pay(7, 'Old', '2026-11-10')];
+    seed.acc_subscriptions = [{ name_key: 'figma', status: 'paused', hold_until: null, deleted_at: null }, { name_key: 'notion', status: 'hold', hold_until: '2026-12-08', deleted_at: null },
+      { name_key: 'zoom', status: 'hold', hold_until: '2026-11-07', deleted_at: null }, { name_key: 'old', status: 'active', hold_until: null, deleted_at: '2026-11-01T00:00:00Z' }];
+  });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const ids = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-subs-due').map((a: any) => a.entity_id).sort();
+  assertEquals(ids, ['sub:Canva:2026-11-10', 'sub:Zoom:2026-11-10']);
 });

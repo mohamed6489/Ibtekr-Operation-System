@@ -1,8 +1,8 @@
--- Tests for 0203 (Safwat 2 Dec — «المبتكرين › الأوردرات الفرعية», and «أوردرات مؤكدة جديدة» out of «حالة التصنيع»):
+-- Tests for 0204 (Safwat 2 Dec — «المبتكرين › الأوردرات الفرعية», and «أوردرات مؤكدة جديدة» out of «حالة التصنيع»):
 --   * notif_rule_moved = IBNotifCatalog.moved: makers.making.confirmed → makers.subs.confirmed (and every move before it);
 --   * a rule saved on the old id moves with its alerts (their kind first — the tidy trigger keeps them in the bell); the old default
 --     name takes the new word, an admin's own name stays; the other «حالة التصنيع» states stay; nothing changes the second time.
--- Depends on 0001 … 0203. One transaction, rolled back; NOTICE 'rls_maker_subs: ok' only if every case passed.
+-- Depends on 0001 … 0204. One transaction, rolled back; NOTICE 'rls_maker_subs: ok' only if every case passed.
 begin;
 insert into auth.users (id, email, phone) values ('00000000-0000-4000-8000-000000202a01', 'ms-adm.dev@ibtekr.local', '0100202a01');
 insert into public.profiles (id, name, email, phone, role_id, status) values ('00000000-0000-4000-8000-000000202a01', 'أدمن المبتكرين', 'ms-adm.dev@ibtekr.local', '0100202a01', 'admin', 'active');

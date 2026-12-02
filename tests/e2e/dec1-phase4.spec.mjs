@@ -12,7 +12,9 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // Mock only (made-up members and customers).
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local'; const ACC = 'accounts.dev@ibtekr.local';
 const ADMIN_ID = '00000000-0000-4000-8000-000000000001'; const OPS_ID = '00000000-0000-4000-8000-000000000002';
-const FILTERS = ['تقييم العميل', 'التقييم', 'الحالة', 'القنوات', 'عدد الأوردرات', 'إجمالي الشراء']; // the six, under the same names in the three places
+// the customers' filters, under the same names in the table, its «فلتر» and a segment (Safwat 2 Dec — his drawing: eleven of them)
+const FILTERS = ['القنوات', 'تقييم العميل', 'الحالة', 'عدد الأوردرات', 'إجمالي الشراء', 'آخر أوردر', 'التقييم', 'تقييم الفريق', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد'];
+const CUST = (type, states) => ({ element: 'customers', type, states, items: [] });
 const RID = (n) => 'fa000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const SPEC = (element, type, states, more) => ({ parts: [{ element, type, states, items: [], ...(more || {}) }] });
 const REP = (n, x) => ({ id: RID(900 + n), shape: 'table', scope: 'me', role_id: null, home: 'reports:orders', send: null, last_sent: null, created_by: ADMIN_ID, created_at: '2026-11-20T08:00:00Z', updated_at: '2026-11-20T08:00:00Z', ...x });
@@ -116,12 +118,13 @@ test('4.4 + 4.2 + 4.1 — «من المساعد»: the words become the report (
   // words it cannot read: said, nothing built
   await f.locator('#rep-words').fill('حاجة كده'); await f.locator('[data-rep-build]').click(); await expect(f).toContainText('مافهمتش التقرير من الكلام ده');
   await f.locator('#rep-words').fill('العملاء اللي اشتروا أكتر من 1000 جنيه من واتساب'); await f.locator('[data-rep-build]').click();
-  // the form filled for him to review: the customers' element, its six filters with what he said
-  await expect(f).toContainText('المساعد بنى التقرير من كلامك'); await expect(f.locator('#rq-el-0')).toContainText('العملاء');
-  const cf = f.locator('[data-rq-cust="0"]'); await expect(cf).toBeVisible();
-  for (const name of FILTERS) await expect(cf.getByText(name, { exact: true }).first()).toBeVisible();
-  await expect(cf.locator('#rq-cf-0-total-0')).toHaveValue('1000'); await expect(cf.locator('[data-cf-total="1000"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(cf.locator('#rq-cf-0-chans')).toContainText('واتساب');
+  // the form filled for him to review — his drawing of 2 Dec: a part of «العملاء» for each condition said (العنصر › نوع البيانات › الوضع),
+  // a typed state with what was said beside it
+  await expect(f).toContainText('المساعد بنى التقرير من كلامك'); await expect(f.locator('[data-rq-part]')).toHaveCount(2);
+  await expect(f.locator('#rq-el-0')).toContainText('العملاء'); await expect(f.locator('#rq-ty-0')).toContainText('القنوات'); await expect(f.locator('#rq-st-0')).toContainText('واتساب');
+  await expect(f.locator('#rq-el-1')).toContainText('العملاء'); await expect(f.locator('#rq-ty-1')).toContainText('إجمالي الشراء'); await expect(f.locator('#rq-st-1')).toContainText('أكبر من');
+  await expect(f.locator('#rq-cf-1-gt')).toHaveValue('1000'); await expect(f.locator('[data-rq-cust="0"]')).toBeHidden(); // a list of choices takes nothing typed
+  await expect(f.locator('[data-rq-cust-note]')).toContainText('بتتطبق مع بعض على نفس العملاء');
   await f.locator('#rep-name').fill('عملاء واتساب المهمين');
   await expect(f.locator('[data-rep-shape="table"]')).toHaveAttribute('aria-checked', 'true');
   // the same report sent at its time too: Saturdays and Tuesdays 10:30 pm, about last week
@@ -139,7 +142,7 @@ test('4.4 + 4.2 + 4.1 — «من المساعد»: the words become the report (
   await expect(page.locator('.toast', { hasText: 'اتحفظ التقرير — هتلاقيه في «التقارير › تقارير خدمة العملاء»' })).toBeVisible();
   expect(saved()).toHaveLength(1);
   expect(saved()[0]).toMatchObject({ name: 'عملاء واتساب المهمين', shape: 'table', scope: 'me', home: 'reports:cs', send: { at: '22:30', repeat: 'weekly', days: [1, 4], period: 'lastWeek' },
-    spec: SPEC('customers', 'list', ['all'], { filters: { chans: ['whatsapp'], total: ['1000'] } }) });
+    spec: { parts: [CUST('chans', ['whatsapp']), CUST('total', ['gt:1000'])] } });
   const id = saved()[0].id;
   await custom(page).getByRole('button', { name: 'إلغاء' }).click();
   // made from the orders tab's popup: there for its maker (his own prefs) …
@@ -270,39 +273,67 @@ test('4.5 — an employee: «ليا بس» is the only choice; the team\'s repor
   await expect(R(page).locator('[data-rep="' + RID(905) + '"]')).toHaveCount(0);
 });
 
-test('4.2 — the customers\' table: a column for each of the six filters («الحالة» added) and the same six under the same names in «فلتر» — «عدد الأوردرات» typed from–to, «إجمالي الشراء» three choices or any number; the picks show as chips', async ({ page }) => {
+test('4.2 — the customers\' table: a column for each filter of the drawing and the same ones under the same names in «فلتر» — the numbers typed «أكبر من» / «أصغر من», the days beside a period; the picks show as chips', async ({ page }) => {
   await install(page);
   await signIn(page, 'cs-customers');
   const P = page.locator('#pg-cs'); const rows = P.locator('table tbody tr'); await expect(rows).toHaveCount(5);
-  const heads = await P.locator('table thead th').allInnerTexts(); for (const name of FILTERS) expect(heads).toContain(name);
+  const heads = await P.locator('table thead th').allInnerTexts(); for (const name of FILTERS.concat(['العنوان'])) expect(heads).toContain(name);
   await expect(rows.filter({ hasText: 'سلوى زيتوني' }).locator('[data-cust-stage]')).toHaveText('عميل'); await expect(rows.filter({ hasText: 'يوسف حامد' }).locator('[data-cust-stage]')).toHaveText('استفسار');
-  await expect(rows.filter({ hasText: 'سلوى زيتوني' })).toContainText('الموقع'); // came from an order: «الموقع» is one of his channels
+  await expect(rows.filter({ hasText: 'سلوى زيتوني' })).toContainText('الموقع'); // an order with no source known: «الموقع» is one of his channels
+  // Safwat 2 Dec: how he paid and how his orders were confirmed (0199 — what his orders say), and his address
+  await expect(rows.filter({ hasText: 'سلوى زيتوني' }).locator('[data-cust-pay]')).toHaveText('نقدًا عند الاستلام'); await expect(rows.filter({ hasText: 'يوسف حامد' }).locator('[data-cust-pay]')).toHaveText('—');
+  await expect(rows.filter({ hasText: 'سلوى زيتوني' }).locator('[data-cust-confirm]')).toHaveCount(1); await expect(rows.filter({ hasText: 'سلوى زيتوني' }).locator('[data-cust-addr]')).toHaveCount(1);
+  // the governorate in his address by its name (the website keeps its code — EG-01); a code the list has no name for shows as it is
+  await expect(rows.filter({ hasText: 'سلوى زيتوني' }).locator('[data-cust-addr]')).toHaveText('شارع عباس العقاد، مدينة نصر، القاهرة');
+  await expect(P.locator('table tbody [data-cust-addr]', { hasText: 'EG-14' })).toHaveCount(1); await expect(P.locator('table tbody [data-cust-addr]', { hasText: 'EG-01' })).toHaveCount(0);
   await P.locator('[data-fm-btn="cust"]').click(); const menu = page.locator('[data-fm-menu="cust"]'); await expect(menu).toBeVisible();
-  const tabs = await menu.locator('[data-fm-tab]').allInnerTexts(); for (const name of FILTERS) expect(tabs.some((t) => t.replace(/\s*\d+$/, '').trim() === name)).toBe(true);
-  // «إجمالي الشراء»: more than 0 · 1,000 · 5,000 — or any number typed
+  const tabs = (await menu.locator('[data-fm-tab]').allInnerTexts()).map((t) => t.replace(/\s*\d+$/, '').trim()); expect(tabs).toEqual(FILTERS);
+  // «إجمالي الشراء»: «أكبر من» / «أصغر من» a number typed — never equal
   await menu.locator('[data-fm-tab="total"]').click();
-  await expect(menu.locator('[data-fm^="total:"]')).toHaveText(['أكتر من 0', 'أكتر من 1,000', 'أكتر من 5,000']);
-  await menu.locator('[data-fm="total:1000"]').click(); await expect(menu.locator('[data-fm-apply]')).toContainText('اعرض 2'); // 3,541 and 1,002
-  await menu.locator('[data-fm-min="total"]').fill('3000'); await expect(menu.locator('[data-fm-apply]')).toContainText('اعرض 1');
-  await menu.locator('[data-fm-min="total"]').fill('1002'); await expect(menu.locator('[data-fm-apply]')).toContainText('اعرض 1'); // more than — never equal
-  // «عدد الأوردرات»: typed from–to
+  await expect(menu.locator('[data-fm-key="total"] .fm-rf .t-small')).toHaveText(['أكبر من', 'أصغر من']); await expect(menu.locator('[data-fm^="total:"]')).toHaveCount(0);
+  await menu.locator('[data-fm-span="total:0"]').fill('1000'); await expect(menu.locator('[data-fm-apply]')).toContainText('اعرض 2'); // 3,541 and 1,002
+  await menu.locator('[data-fm-span="total:1"]').fill('3000'); await expect(menu.locator('[data-fm-apply]')).toContainText('اعرض 1'); // between them
+  await menu.locator('[data-fm-span="total:1"]').fill(''); await menu.locator('[data-fm-span="total:0"]').fill('1002'); await expect(menu.locator('[data-fm-apply]')).toContainText('اعرض 1'); // more than — never equal
+  // «عدد الأوردرات»: the same two
   await menu.locator('[data-fm-tab="orders"]').click();
-  await expect(menu.locator('[data-fm-span="orders:0"]')).toBeVisible(); await expect(menu.locator('[data-fm^="orders:"]')).toHaveCount(0); // no five choices here: Safwat's own exception
-  await menu.locator('[data-fm-span="orders:0"]').fill('1'); await menu.locator('[data-fm-span="orders:1"]').fill('3');
-  await menu.locator('[data-fm-tab="chans"]').click(); await expect(menu.locator('[data-fm^="chans:"]')).toHaveText(['واتساب', 'ماسنجر', 'إنستجرام', 'تيك توك', 'الموقع']);
+  await expect(menu.locator('[data-fm-key="orders"] .fm-rf .t-small')).toHaveText(['أكبر من', 'أصغر من']); await expect(menu.locator('[data-fm^="orders:"]')).toHaveCount(0); // no five choices here: Safwat's own exception
+  await menu.locator('[data-fm-span="orders:0"]').fill('0'); await menu.locator('[data-fm-span="orders:1"]').fill('4');
+  await menu.locator('[data-fm-tab="chans"]').click(); await expect(menu.locator('[data-fm^="chans:"]')).toHaveText(['إكس', 'سناب شات', 'فيسبوك', 'إنستجرام', 'تيك توك', 'جوجل', 'أورجانيك', 'واتساب', 'الموقع']);
   await menu.locator('[data-fm-tab="stages"]').click(); await expect(menu.locator('[data-fm^="stages:"]')).toHaveText(['استفسار', 'مهتم', 'عميل', 'عميل متكرر', 'VIP']);
   await menu.locator('[data-fm-tab="moods"]').click(); await expect(menu.locator('[data-fm^="moods:"]')).toHaveText(['جيد', 'متوسط', 'غير جيد']);
-  await menu.locator('[data-fm-tab="stars"]').click(); await expect(menu.locator('[data-fm^="stars:"]')).toHaveText(['5 نجوم', '4 نجوم', '3 نجوم', 'نجمتين', 'نجمة']);
+  await menu.locator('[data-fm-tab="stars"]').click(); await expect(menu.locator('[data-fm^="stars:"]')).toHaveText(['من 1 إلى 3', 'من 3 إلى 4', 'من 4 إلى 5']);
+  await menu.locator('[data-fm-tab="team"]').click(); await expect(menu.locator('[data-fm^="team:"]')).toHaveText(['من 1 إلى 3', 'من 3 إلى 4', 'من 4 إلى 5']);
+  await menu.locator('[data-fm-tab="pay"]').click(); await expect(menu.locator('[data-fm^="pay:"]')).toHaveText(['نقدًا عند الاستلام', 'فيزا', 'سهولة (تسهيل نقدي)', 'تقسيط بنكي', 'محفظة إلكترونية']);
+  await menu.locator('[data-fm-tab="confirm"]').click(); await expect(menu.locator('[data-fm^="confirm:"]')).toHaveText(['بعربون', 'بدون عربون']);
+  // «آخر أوردر» / «آخر نشاط»: «عدد الأيام قبل» typed, and a period from–to
+  await menu.locator('[data-fm-tab="last_order"]').click();
+  await expect(menu.locator('[data-fm-days="last_order"]')).toBeVisible(); await expect(menu.locator('[data-fm-key="last_order"]')).toContainText('عدد الأيام قبل'); await expect(menu.locator('[data-fm-key="last_order"]')).toContainText('خلال مدة محددة');
+  await expect(menu.locator('[data-fm-range="last_order:0"]')).toBeVisible(); await expect(menu.locator('[data-fm-range="last_order:1"]')).toBeVisible();
   await menu.locator('[data-fm-apply]').dispatchEvent('click');
   await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('سلوى زيتوني');
-  await expect(P.locator('.af-chip .af-t')).toHaveText(['عدد الأوردرات: من 1 لـ 3', 'إجمالي الشراء: أكتر من 1,002 ج.م']);
+  await expect(P.locator('.af-chip .af-t')).toHaveText(['عدد الأوردرات: أكبر من 0 وأصغر من 4', 'إجمالي الشراء: أكبر من 1,002 ج.م']);
   // a chip off: its filter alone goes
   await P.locator('.af-chip', { hasText: 'إجمالي الشراء' }).click(); await expect(rows).toHaveCount(4);
+  // the payment method: everyone who paid cash on delivery; «فيزا» nobody here
+  await P.locator('[data-fm-btn="cust"]').click(); await page.locator('[data-fm-menu="cust"] [data-fm-tab="pay"]').click();
+  await page.locator('[data-fm-menu="cust"] [data-fm="pay:card"]').click(); await expect(page.locator('[data-fm-menu="cust"] [data-fm-apply]')).toContainText('اعرض 0');
+  await page.locator('[data-fm-menu="cust"] [data-fm="pay:card"]').click(); await page.locator('[data-fm-menu="cust"] [data-fm="pay:cod"]').click();
+  await page.locator('[data-fm-menu="cust"] [data-fm-apply]').dispatchEvent('click');
+  await expect(P.locator('.af-chip .af-t')).toHaveText(['عدد الأوردرات: أكبر من 0 وأصغر من 4', 'طريقة الدفع: نقدًا عند الاستلام']); await expect(rows).toHaveCount(4);
   // a wrong number is told and never filters
   await P.locator('[data-fm-btn="cust"]').click(); await page.locator('[data-fm-menu="cust"] [data-fm-tab="orders"]').click();
   await page.locator('[data-fm-menu="cust"] [data-fm-span="orders:0"]').fill('5'); await page.locator('[data-fm-menu="cust"] [data-fm-span="orders:1"]').fill('2');
   await page.locator('[data-fm-menu="cust"] [data-fm-apply]').dispatchEvent('click');
-  await expect(page.locator('.toast', { hasText: '«من» لازم يكون أقل من أو يساوي «لحد»' })).toBeVisible();
+  await expect(page.locator('.toast', { hasText: '«أكبر من» لازم يكون أقل من «أصغر من»' })).toBeVisible();
+});
+
+test('before 0199 (the orders\' facts are not read yet): the register still opens — «طريقة الدفع» and «حالة التأكيد» show «—», an order is «الموقع» as it was', async ({ page }) => {
+  await install(page); mock.csMoreOff = true;
+  await signIn(page, 'cs-customers');
+  const P = page.locator('#pg-cs'); const rows = P.locator('table tbody tr'); await expect(rows).toHaveCount(5);
+  const row = rows.filter({ hasText: 'سلوى زيتوني' });
+  await expect(row.locator('[data-cust-pay]')).toHaveText('—'); await expect(row.locator('[data-cust-confirm]')).toHaveText('—'); await expect(row).toContainText('الموقع');
+  expect(await page.evaluate(() => window.IBCS.data.customers.every((c) => c.payments === undefined && c.sources === undefined))).toBe(true);
 });
 
 test('4.3 — «مبيعات» in the accounts element: the states together, a row each with the orders, the sales, Ibtekr\'s share and the makers\' — the accounts page\'s own numbers; «تحت التنفيذ (دلوقتي)» beside the period\'s total, never in it', async ({ page }) => {
@@ -397,8 +428,9 @@ test('on a phone (390): the one popup, the report\'s form with its time, the car
   const fits = async (loc) => { const b = await loc.boundingBox(); expect(b, 'on the screen').not.toBeNull(); expect(b.x).toBeGreaterThanOrEqual(-1); expect(b.x + b.width).toBeLessThanOrEqual(391); };
   const noSideScroll = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await signIn(page, 'reports-orders');
-  // the number card joins the tab's own row of cards (a row that is swiped on a phone); the table under them
-  const card = R(page).locator('#rpanel .cards [data-rep="' + RID(901) + '"]'); await expect(card).toBeAttached(); await fits(R(page).locator('#rpanel .cards').first());
+  // the number card joins the tab's own row of cards (a row that is swiped on a phone); the table under them. 2 Dec («التقارير المختصرة»): the
+  // row is in the short reports' zone — its box is the zone's line (the row itself has none: display contents)
+  const card = R(page).locator('#rpanel .cards [data-rep="' + RID(901) + '"]'); await expect(card).toBeAttached(); await fits(R(page).locator('#rpanel [data-sr-grid]').first());
   await card.scrollIntoViewIfNeeded(); await expect(card).toBeVisible(); await fits(card);
   const tblCard = R(page).locator('#rpanel [data-rep="' + RID(902) + '"]'); await tblCard.scrollIntoViewIfNeeded(); await fits(tblCard); await noSideScroll();
   await R(page).locator('[data-pn-custom]').scrollIntoViewIfNeeded(); await R(page).locator('[data-pn-custom]').click();
@@ -407,8 +439,11 @@ test('on a phone (390): the one popup, the report\'s form with its time, the car
   const row = m.locator('.dc-row[data-pn-item="rep:' + RID(902) + '"]'); await row.scrollIntoViewIfNeeded(); await fits(row); await fits(row.locator('[role=switch]')); await fits(row.locator('[data-rep-edit]'));
   await m.locator('[data-rep-new]').scrollIntoViewIfNeeded(); await m.locator('[data-rep-new]').click();
   const f = form(page); await expect(f).toBeVisible(); await fits(f);
-  await pick(page, '#rq-el-0', 'العملاء'); // one data type, one state: picked by themselves
-  for (const id of ['#rep-name', '#rq-el-0', '#rq-cf-0-orders-0', '#rq-cf-0-total-0', '[data-cf-total="5000"]', '[data-rep-shape="table"]', '#rep-scope']) { await f.locator(id).scrollIntoViewIfNeeded(); await fits(f.locator(id)); }
+  // «العملاء › آخر أوردر»: its two typed states — the days typed and the period's list — fit under the row
+  await pick(page, '#rq-el-0', 'العملاء'); await pick(page, '#rq-ty-0', 'آخر أوردر');
+  await f.locator('#rq-st-0').click(); for (const op of ['before', 'within']) await page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt="' + op + '"]').click();
+  await page.locator('[data-mp-menu="rq-st-0"] [data-mp-done]').click();
+  for (const id of ['#rep-name', '#rq-el-0', '#rq-ty-0', '#rq-st-0', '#rq-cf-0-before', '#rq-cf-0-within', '[data-rep-shape="table"]', '#rep-scope']) { await f.locator(id).scrollIntoViewIfNeeded(); await fits(f.locator(id)); }
   await f.locator('#rep-smart').scrollIntoViewIfNeeded(); await f.locator('#rep-smart').click();
   await pick(page, '#rep-repeat', 'كل شهر'); await expect(f.locator('[data-rep-day]')).toHaveCount(28);
   for (const id of ['#rep-at-h', '#rep-at-m', '#rep-repeat', '#rep-period', '[data-rep-day="1"]', '[data-rep-day="28"]', '[data-rep-save]']) { await f.locator(id).scrollIntoViewIfNeeded(); await fits(f.locator(id)); }
@@ -431,10 +466,13 @@ test('4.2 [#2] — a customers\' report asked of the assistant: it builds it wit
   await expect(last()).toContainText('املا التفاصيل من اللينك ده'); await last().locator('[data-ai-rep-ask]').click();
   // built from the words: the customers' element with its filters — his to review
   const pop = page.locator('[data-rq]'); await expect(pop.locator('#rq-el-0')).toContainText('العملاء');
-  await expect(pop.locator('#rq-cf-0-total-0')).toHaveValue('1000'); await expect(pop.locator('[data-cf-total="1000"]')).toHaveAttribute('aria-pressed', 'true');
-  for (const name of FILTERS) await expect(pop.locator('[data-rq-cust="0"]').getByText(name, { exact: true }).first()).toBeVisible();
+  await expect(pop.locator('#rq-ty-0')).toContainText('إجمالي الشراء'); await expect(pop.locator('#rq-st-0')).toContainText('أكبر من'); await expect(pop.locator('#rq-cf-0-gt')).toHaveValue('1000');
+  // «نوع البيانات» is the drawing's own list
+  await pop.locator('#rq-ty-0').click();
+  await expect(page.getByRole('option')).toHaveText(['كل العملاء', 'القنوات', 'تقييم العميل', 'حالة العميل', 'إجمالي الشراء', 'عدد الأوردرات', 'التقييم التلقائي', 'تقييم الفريق', 'آخر أوردر', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد']);
+  await page.keyboard.press('Escape');
   await pop.locator('[data-rq-send]').click();
-  await expect(panel.locator('.ai-msg.user').last()).toContainText('إجمالي الشراء: أكتر من 1,000 ج.م');
+  await expect(panel.locator('.ai-msg.user').last()).toContainText('العملاء › إجمالي الشراء › أكبر من 1,000 ج.م');
   // shown: the two customers who bought more than 1,000 — nothing saved yet
   await expect(last()).toContainText('البيانات جاهزة في اللينك ده'); await last().locator('[data-ai-rep-open]').click();
   const rep = page.locator('[data-rq-report]'); await expect(rep.locator('[data-rq-tbl] tbody tr')).toHaveCount(2);
@@ -443,12 +481,12 @@ test('4.2 [#2] — a customers\' report asked of the assistant: it builds it wit
   expect(saved()).toEqual([]);
   // «احفظ التقرير»: his approval — the form with what was built; saved on «حفظ التقرير» only
   await rep.locator('[data-rq-keep]').click();
-  const f = form(page); await expect(f).toBeVisible(); await expect(f.locator('#rq-el-0')).toContainText('العملاء'); await expect(f.locator('#rq-cf-0-total-0')).toHaveValue('1000');
-  await expect(f.locator('#rep-name')).toHaveValue('العملاء — إجمالي الشراء: أكتر من 1,000 ج.م');
+  const f = form(page); await expect(f).toBeVisible(); await expect(f.locator('#rq-el-0')).toContainText('العملاء'); await expect(f.locator('#rq-ty-0')).toContainText('إجمالي الشراء'); await expect(f.locator('#rq-cf-0-gt')).toHaveValue('1000');
+  await expect(f.locator('#rep-name')).toHaveValue('العملاء — إجمالي الشراء: أكبر من 1,000 ج.م');
   expect(saved()).toEqual([]);
   await f.locator('[data-rep-save]').click();
   await expect(page.locator('.toast', { hasText: 'اتحفظ التقرير — هتلاقيه في «التقارير › تقارير خدمة العملاء»' })).toBeVisible();
   expect(saved()).toHaveLength(1);
-  expect(saved()[0]).toMatchObject({ name: 'العملاء — إجمالي الشراء: أكتر من 1,000 ج.م', shape: 'table', scope: 'me', home: 'reports:cs', send: null, spec: SPEC('customers', 'list', ['all'], { filters: { total: ['1000'] } }) });
+  expect(saved()[0]).toMatchObject({ name: 'العملاء — إجمالي الشراء: أكبر من 1,000 ج.م', shape: 'table', scope: 'me', home: 'reports:cs', send: null, spec: { parts: [CUST('total', ['gt:1000'])] } });
   expect(mock.aiCalls.filter((c) => c.action === 'assistant').length, 'no model').toBe(0);
 });

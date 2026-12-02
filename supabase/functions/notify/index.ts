@@ -38,6 +38,8 @@ import { OTHER_PROVIDERS, otherNews } from '../_shared/ai-routing.js';
 import { CLEANUP_LIMIT, chunks, cleanupDue, cleanupIds, cleanupWork } from '../_shared/cleanup.js';
 import { evaluate, factsOf, statusOf } from '../_shared/agent-rules.js';
 import { ORDER_CLOSED, countFacts, singleOf } from '../_shared/agent-facts.js';
+import { SNAP_KEY, diff as aiDiff, notesOf as aiNotesOf, snapshotOf as aiSnapshotOf } from '../_shared/ai-changes.js';
+import { TEAM_LOG, TEAM_SNAP, diff as teamDiff, logWith as teamLogWith, snapshotOf as teamSnapshotOf } from '../_shared/team-changes.js';
 import { sendReports } from './reports.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -131,6 +133,9 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   const quietOn = quietNow(ctx.notif.quiet, ctx.cairo);
   const heldRow = await deps.db.from('sync_state').select('value').eq('key', 'notify_held').maybeSingle();
   const heldSince = isObj(heldRow?.data?.value) && typeof heldRow.data.value.since === 'string' ? String(heldRow.data.value.since) : null;
+  // «أعضاء الفريق › تحديث» (Safwat 2 Dec): what changed in the team since the last look goes in the engine's own log first — the rules
+  // below read it, so an instant rule tells a member added, edited, suspended … on this same tick (a dry run writes nothing)
+  const members = opts.dry ? null : await teamChangeLog(deps, ctx).catch((e) => { console.error('notify team changes: ' + quiet(e)); return null; });
   const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { ...opts, gates: gatesOf(ctx.notif), quiet: quietOn, heldSince });
   if (opts.dry) return json(200, { result: 'dry', at: ctx.now, ...rules });
   if (quietOn && Number(rules.held) > 0 && !heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: { since: ctx.now }, updated_at: ctx.now }, { onConflict: 'key' });
@@ -145,8 +150,9 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   const dev = await devCheckNotes(deps, ctx).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
   const clean = await autoCleanup(deps, ctx).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; }); // the owner 18 Nov: the clean-up every 48 hours (0132)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
+  const aiChanges = await aiChangeNotes(deps, ctx).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(smart ? { smart } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }
@@ -210,6 +216,55 @@ async function agentRuleNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
   const snap = factsOf(r.ai, live, r.facts, { single: r.single }, ctx.now) as Json;
   try { await deps.db.from('ai_agent_state').upsert({ id: true, facts: snap, at: ctx.now }, { onConflict: 'id' }); } catch { /* not there yet */ }
   return { notes: n, cleared, unread: keep.length };
+}
+// Safwat 1 Dec («كل تنبيهات التحديث تبقى عند المدير العام يعني تيجي من خلاله» — 2026-12-02-ai-alerts.md): what changed in the assistants'
+// own setup since the last look — a rule (written, or one that runs by itself), a skill or an assistant added, edited or deleted —
+// is a note of «المدير العام» each; the rules «الذكاء الاصطناعي › تحديث» make them the bell's rows on the next tick. The look compares a
+// snapshot (sync_state «ai_snapshot» — names and hashes, never a text) with what the tables hold now; the first look keeps it and
+// says nothing, and a table that did not answer is not compared at all.
+async function aiChangeNotes(deps: Deps, ctx: Ctx): Promise<Json | null> {
+  const got = async (q: PromiseLike<{ data: unknown; error: unknown }>): Promise<Json[] | null> => { try { const r = await q; return r.error || !Array.isArray(r.data) ? null : r.data as Json[]; } catch { return null; } };
+  // the posts of the last 30 days (created, published or changed — Safwat 2 Dec: «نشر / تعديل / حذف بوست» through the general manager);
+  // a read that failed = the posts are left out of this look (their notes wait for the next one)
+  const month = new Date(ctx.nowMs - 30 * 864e5).toISOString();
+  const [agents, kb, st, posts] = await Promise.all([
+    got(deps.db.from('ai_agents').select('id, name, icon, perm, sees, role, about, intro, instructions, suggestions, access, archived_at').limit(200)),
+    got(deps.db.from('ai_agent_kb').select('id, kind, section, title, body, agents, def_key, sort').order('kind', { ascending: true }).order('sort', { ascending: true }).order('id', { ascending: true }).limit(1000)),
+    got(deps.db.from('settings').select('section, data').in('section', ['ai', 'store'])),
+    got(deps.db.from('mkt_posts').select('id, name, caption, tags, images, kind, platform, day, time, status, src, published_at, deleted_at')
+      .or('created_at.gte.' + month + ',updated_at.gte.' + month + ',published_at.gte.' + month + ',deleted_at.gte.' + month).order('id', { ascending: true }).limit(800)),
+  ]);
+  if (!agents || !agents.length || !kb || !st) return null; // before 0120 / 0185, or a read that failed
+  const sec: Record<string, Json> = {}; for (const r of st) sec[String(r.section)] = isObj(r.data) ? r.data : {};
+  const cur = aiSnapshotOf({ agents, kb, ai: sec.ai ?? {}, single: singleOf(sec.store) as boolean, posts, now: ctx.now }) as Json | null; if (!cur) return null;
+  const kept = await deps.db.from('sync_state').select('value').eq('key', SNAP_KEY).maybeSingle();
+  if (kept?.error) return null; // the last look is not known: nothing is compared, nothing is replaced
+  const events = aiDiff(isObj(kept?.data?.value) ? kept.data.value : null, cur) as Json[];
+  let n = 0;
+  for (const x of aiNotesOf(events, ctx.now) as Json[]) {
+    const { error } = await deps.db.rpc('ai_agent_note_add', { p_agent: x.agent, p_kind: x.kind, p_title: x.title, p_body: x.body, p_ref: x.ref, p_link: x.link });
+    if (!error) n++;
+  }
+  // the posts not read this time: the last look's posts stay as they were, so their changes are told on the next look that reads them
+  const prevSnap = isObj(kept?.data?.value) ? kept.data.value : null;
+  if (!posts && prevSnap && isObj(prevSnap.posts)) { cur.posts = prevSnap.posts; cur.t = prevSnap.t ?? null; }
+  await deps.db.from('sync_state').upsert({ key: SNAP_KEY, value: cur, updated_at: ctx.now }, { onConflict: 'key' });
+  return { changes: events.length, notes: n };
+}
+// Safwat 2 Dec («ناقص في الوضع اضافة عضو و حذف عضو و تعديل عضو و وقف عضو و تنشيط عضو» — 2026-12-02-reports-catalogue.md): the members as
+// they are now against the look before (sync_state «team_snapshot» — a name, a status and a fingerprint each, never a phone or an
+// e-mail); what changed is added to a short log (sync_state «team_changes») the rules «أعضاء الفريق › تحديث» read. The first look
+// keeps the snapshot and says nothing; a team that could not be read is not compared at all (nobody is «deleted» by a failed read).
+async function teamChangeLog(deps: Deps, ctx: Ctx): Promise<Json | null> {
+  const r = await deps.db.from('profiles').select('id, name, email, phone, role_id, title, manager_id, status, custom_perms, extra_roles, level').limit(2000);
+  if (r?.error || !Array.isArray(r?.data) || !r.data.length) return null;
+  const cur = teamSnapshotOf(r.data) as Json | null; if (!cur) return null;
+  const [kept, log] = await Promise.all([deps.db.from('sync_state').select('value').eq('key', TEAM_SNAP).maybeSingle(), deps.db.from('sync_state').select('value').eq('key', TEAM_LOG).maybeSingle()]);
+  if (kept?.error || log?.error) return null; // the last look is not known: nothing is compared, nothing is replaced
+  const events = teamDiff(isObj(kept?.data?.value) ? kept.data.value : null, cur) as Json[];
+  if (events.length) await deps.db.from('sync_state').upsert({ key: TEAM_LOG, value: teamLogWith(isObj(log?.data?.value) ? log.data.value : null, events, ctx.now), updated_at: ctx.now }, { onConflict: 'key' });
+  await deps.db.from('sync_state').upsert({ key: TEAM_SNAP, value: cur, updated_at: ctx.now }, { onConflict: 'key' });
+  return { changes: events.length };
 }
 // the admin's card: the same numbers and rules as they stand this moment (nothing written)
 async function rulesStatus(deps: Deps): Promise<Response> {

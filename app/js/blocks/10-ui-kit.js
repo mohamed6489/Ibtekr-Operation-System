@@ -157,7 +157,11 @@
     const menu = h('div', { class: 'menu' + (end ? ' end' : ''), role, 'data-popover-root': '' });
     for (const o of options) {
       const sel = o.value === value;
-      menu.append(h('button', { type: 'button', class: 'opt' + (o.danger ? ' danger' : ''), role: role === 'menu' ? 'menuitem' : 'option', 'aria-selected': role === 'menu' ? false : String(sel), onClick: () => onSelect(o.value) }, o.icon ? Icon(o.icon, 'sm') : null, o.label));
+      // Dec 1 phase 6 (Safwat — «الإجراء يظهر مقفول ومكتوب جنبه …»): a locked item shows with its reason beside it and does nothing when
+      // pressed (aria-disabled — it stays reachable by the keyboard, so the reason is read); `hint` alone is a second line under the label
+      menu.append(h('button', { type: 'button', class: 'opt' + (o.danger ? ' danger' : '') + (o.locked ? ' locked' : ''), role: role === 'menu' ? 'menuitem' : 'option', 'aria-selected': role === 'menu' ? false : String(sel),
+        'aria-disabled': o.locked ? 'true' : null, 'data-opt-locked': o.locked ? '' : null, onClick: (e) => { if (o.locked) { e.preventDefault(); e.stopPropagation(); return; } onSelect(o.value); } },
+        o.icon ? Icon(o.locked ? 'lock' : o.icon, 'sm') : null, o.hint ? h('span', { class: 'opt-main' }, h('span', { class: 'opt-label' }, o.label), h('small', { class: 'opt-hint' }, o.hint)) : o.label));
     }
     menuKeys(menu);
     return menu;

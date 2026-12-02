@@ -95,8 +95,14 @@ test('in the chat: «إزاي أضيف عطلة» starts its tour and its card h
   await expect(page.locator('[data-tour-tip]')).toHaveCount(0);
   await expect(page.locator('[data-set-wrap="hr"]')).toBeVisible(); await expect(page).toHaveURL(/#settings-hr$/);
   const spot = page.locator('[data-tch-spot="add.holiday"]'); await expect(spot).toBeVisible(); await expect(spot).toContainText('هنا');
-  const box = await spot.boundingBox(); const btn = await page.locator('[data-hs-holiday]').boundingBox();
-  expect(Math.abs(box.x + box.width / 2 - (btn.x + btn.width / 2))).toBeLessThan(4); expect(Math.abs(box.y + box.height / 2 - (btn.y + btn.height / 2))).toBeLessThan(4);
+  // the mark sits on the button — looked at until the page has come to rest: the button is brought into the screen by a smooth scroll
+  // and the mark follows it with a 150ms ease (.tch-spot), so two boxes read one after the other while the page was still moving
+  // were 5–68px apart (the full run of 2 Dec; 8 of 120 on a busy machine)
+  await expect(async () => {
+    const [dx, dy] = await page.evaluate(() => { const mid = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      const a = mid('[data-tch-spot="add.holiday"]'); const b = mid('[data-hs-holiday]'); return [Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])]; });
+    expect(dx).toBeLessThan(4); expect(dy).toBeLessThan(4);
+  }).toPass({ timeout: 5000 });
   await expect(page.locator('.scrim')).toHaveCount(0); // nothing pressed: no popup
   await expect(page.locator('[data-hs-holiday]')).toBeInViewport(); // far down the page: brought into the screen
   await page.waitForTimeout(450); await page.locator('[data-hs-holiday]').click(); // his own press
@@ -132,6 +138,8 @@ test('a member who is not the admin: his list holds the quick actions only and s
   await page.evaluate(() => window.IBTeacher.unmark());
   // the header's «المدير العام»
   await page.evaluate(() => { location.hash = 'dashboard'; }); await page.locator('.ai-btn').click(); const panel = page.locator('.ai-panel'); await expect(panel).toBeVisible();
+  // the popup opens on the last assistant talked to — the teacher here (2026-12-02-ai-tabs.md decision 3): the manager's own tab
+  await panel.locator('[data-ai-tabs] [data-ai-tab="manager"]').click(); await expect(panel).toHaveAttribute('data-ai-tab', 'manager');
   await panel.locator('textarea, input[type="text"]').first().fill('إزاي أعدّل دور'); await panel.locator('textarea, input[type="text"]').first().press('Enter'); await expect(panel.locator('[data-tch-card="edit.role"][data-tch-need="admin"]')).toBeVisible();
   await expect(panel).toBeVisible(); await expect(panel).toContainText('ده من الإعدادات — والإعدادات بيعدّلها الأدمن بس:');
   expect(await page.evaluate(() => window.IBTour.running())).toBe(null);

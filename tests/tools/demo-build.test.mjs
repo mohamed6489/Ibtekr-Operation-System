@@ -42,3 +42,18 @@ test('an Artifact takes every file: valid UTF-8 without a raw control character 
   }
   assert.ok(read('js/vendor/supabase.js').includes('\\x1f')); // the same string, written as its escape
 });
+
+// 2 Dec: the tests' clock (tests/e2e/clock.mjs) moves the stand-in by whole weeks off a month's first and last days, and tells the page
+// through its browser context — the copy's stand-in page has none, so the copy stopped at its first request on days 1–9 and 22–31.
+// The shim switches the move off before the stand-in loads: the copy runs on the real day.
+test('the copy runs on the real day: the tests\' moved clock is off before the stand-in loads, whatever the day of the month', async () => {
+  const { default: vm } = await import('node:vm');
+  const off = /window\.__ibClockShift\s*=[^;]+;/.exec(read('demo/shim.js')); assert.ok(off, 'the shim sets the clock\'s move itself');
+  const src = read('demo/tests/e2e/clock.js').replace(/^export /gm, '') + '\n;globalThis.__out = { SHIFT_MS, browserShift };';
+  class Day2 extends Date { static now() { return Date.UTC(2026, 11, 2, 10); } } // 2 Dec: a day the tests move by two weeks
+  const run = (pre) => { const ctx = vm.createContext({ process: { env: {} }, Intl, Date: Day2, Math, Number, Reflect, Proxy }); ctx.window = ctx; if (pre) vm.runInContext(pre, ctx); vm.runInContext(src, ctx); return ctx; };
+  const moved = run(''); assert.equal(moved.__out.SHIFT_MS, 14 * 86400000, 'the tests themselves move the 2nd by two weeks');
+  await assert.rejects(() => moved.__out.browserShift({}), 'and ask the page for its context — which the copy has not');
+  const copy = run(off[0]); assert.equal(copy.__out.SHIFT_MS, 0); assert.equal(copy.Date, Day2, 'the page\'s Date is left as it is');
+  await copy.__out.browserShift({}); // nothing asked of the page
+});

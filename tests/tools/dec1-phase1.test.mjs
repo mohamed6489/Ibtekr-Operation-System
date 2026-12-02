@@ -33,11 +33,16 @@ test('1.2: no string of the pages, the adapters or the server functions says «�
 
 test('1.3: «تقييم العميل» — no string says «حالة العميل» / «عملاء متضايقين» / «التقييم والحالة»; the old words stay only as the saved values and what people say', () => {
   const all = strings();
-  const named = all.filter(([f, s]) => /حالة العميل|عملاء متضايقين|متضايق أولاً|التقييم والحالة|العملاء الزعلانين/.test(s)).map(([f, s]) => f + ': ' + s.slice(0, 60));
+  // Safwat 2 Dec (his drawing of the customers' element): «حالة العميل» is now the name of the customer's STAGE (استفسار … VIP) in a
+  // report — that one label alone, in the catalogue's two copies and the shared filters; the mood never carries it
+  const STAGE_NAME = new Set(['pages/notif-catalog.js', '_shared/notif-catalog.js', 'pages/customer-filters.js']);
+  const named = all.filter(([f, s]) => /حالة العميل|عملاء متضايقين|متضايق أولاً|التقييم والحالة|العملاء الزعلانين/.test(s) && !(s === 'حالة العميل' && STAGE_NAME.has(f))).map(([f, s]) => f + ': ' + s.slice(0, 60));
   assert.deepEqual(named, []);
+  for (const f of ['app/js/pages/notif-catalog.js', 'supabase/functions/_shared/notif-catalog.js']) assert.match(read(f), /\{ id: 'stages', label: 'حالة العميل'/, f + ': the stage\'s type');
   // the saved values: only where the value itself is meant (the lists of values, the default shown names, the words people say, a comparison)
   // pages/customer-filters.js (phase 4.2): the one list of the filter's values, the words people say and the default shown names
-  const VALUE_FILES = new Set(['adapter/cs.js', 'adapter/settings.js', 'blocks/17-page-settings.js', 'blocks/20-page-cs.js', 'pages/system-brain.js', 'pages/customer-filters.js']);
+  // pages/notif-catalog.js + its server copy (2 Dec): the states of «العملاء › تقييم العميل» are the saved values, shown by their names
+  const VALUE_FILES = new Set(['adapter/cs.js', 'adapter/settings.js', 'blocks/17-page-settings.js', 'blocks/20-page-cs.js', 'pages/system-brain.js', 'pages/customer-filters.js', 'pages/notif-catalog.js', '_shared/notif-catalog.js']);
   const raw = all.filter(([f, s]) => (s === 'سعيد' || s === 'متضايق') && !VALUE_FILES.has(f)).map(([f, s]) => f + ': ' + s);
   assert.deepEqual(raw, []);
   assert.match(read('app/js/pages/customer-filters.js'), /S\.statusLabel\('mood', v\)/, 'the shared filters show the name through the settings too');

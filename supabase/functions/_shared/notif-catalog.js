@@ -12,7 +12,12 @@
      request of each kind (KIND_STATES — the requests «أعضاء الفريق › تحديث» had), «تحديث» = موافقة · تعديل طلب · جاري العمل · في انتظار
      الرد · تم الحل · طلبات متأخرة · طلبات جديدة · رفض; a request's kind = reqKindOf (REQ_KINDS — its problems too), the same on the page
      (IBAgentReady) and in the engine (notify/rules.ts).
-   · `perm` = what a recipient needs to see it (a role chosen in the rule gets it only for its members who have it). */
+   · `perm` = what a recipient needs to see it (a role chosen in the rule gets it only for its members who have it).
+   · «الذكاء الاصطناعي» (Safwat 1 Dec — his drawing, docs/superpowers/plans/2026-12-02-ai-alerts.md): «معلومات» — each state the alert of
+     one assistant by his role (`agent`: the designer's trends · the media buyer's campaigns, competitors' ads and pixel · the
+     developer's faults, WordPress, API, storage and speed) — and «تحديث», all through «المدير العام» (a rule, a skill or an assistant
+     added, edited or deleted). «الأعطال» and «مساحة التخزين» were elements of their own: they are states of «معلومات» now (moved()).
+     A type of the first division that his drawing does not hold stays for the rules saved on it (`old` — not offered for a new alert). */
 (function (root) {
   'use strict';
   const S = (id, label, extra) => Object.assign({ id, label }, extra || {});
@@ -36,6 +41,14 @@
     if (e === 'tickets' && KIND_STATES.includes(t) && s === 'new') return ['tickets', 'kind', t];
     if (e === 'tickets' && (KIND_STATES.includes(t) || t === 'customer' || t === 'vendor')) return ['tickets', 'update', s];
     if (e === 'team' && t === 'update' && /^req_(leave|advance|rest|special|ot)$/.test(s)) return ['tickets', 'kind', s.slice(4)];
+    // Safwat 1 Dec (0197 moved the saved rules the same way): the assistants' «معلومات», the faults and the storage
+    if (e === 'ai' && (t === 'designer' || t === 'buyer') && s === 'trends') return ['ai', 'info', 'trends'];
+    if (e === 'ai' && t === 'buyer' && (s === 'campaigns' || s === 'pixel')) return ['ai', 'info', s];
+    if (e === 'ai' && t === 'dev' && (s === 'wp' || s === 'api' || s === 'speed')) return ['ai', 'info', s];
+    if (e === 'faults' && t === 'fault') return ['ai', 'info', 'faults'];
+    if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
+    // Safwat 2 Dec (his second drawing — 0202 moved the saved rules the same way): a post published is the general manager's «تحديث»
+    if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
     return [e, t, s];
   }
   function reqKindOf(type, hr, leaveTypes, title) {
@@ -58,11 +71,19 @@
       { id: 'status', label: 'حالة', states: [S('eval_due', 'التقييم الشهري', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 2 } }), S('no_in', 'لم يسجل حضور', { kind: 'state', param: { key: 'late_min', label: 'بعد ميعاده بكام دقيقة', def: 60 } }),
         S('ot_start', 'بدء وقت إضافي', { kind: 'event' }), S('no_out', 'لم يسجل انصراف', { kind: 'state' })] },
       // decision 1 (his second drawing): the attendance only — the requests are «طلبات الفريق › النوع»
-      { id: 'update', label: 'تحديث', states: [S('clock_in', 'تسجيل الحضور', { kind: 'event' }), S('clock_out', 'تسجيل الانصراف', { kind: 'event' })] }] },
+      // … and the members' own changes (Safwat 2 Dec: «ناقص في الوضع اضافة عضو و حذف عضو و تعديل عضو و وقف عضو و تنشيط عضو») — the engine
+      // keeps them from its own look at the team (_shared/team-changes.js), never from the activity log
+      { id: 'update', label: 'تحديث', states: [S('clock_in', 'تسجيل الحضور', { kind: 'event' }), S('clock_out', 'تسجيل الانصراف', { kind: 'event' }),
+        S('member_add', 'إضافة عضو', { kind: 'event' }), S('member_delete', 'حذف عضو', { kind: 'event', level: 'important' }), S('member_edit', 'تعديل عضو', { kind: 'event' }),
+        S('member_suspend', 'وقف عضو', { kind: 'event', level: 'important' }), S('member_activate', 'تنشيط عضو', { kind: 'event' })] }] },
     { id: 'orders', label: 'الأوردرات الرئيسية', perm: 'orders.view', types: [
       { id: 'confirm', label: 'حالة التأكيد', dyn: 'confirm', kind: 'state', states: [S('مؤكد بعربون', 'مؤكد بعربون'), S('غير مؤكد', 'غير مؤكد')] },
       { id: 'status', label: 'حالة الأوردر', dyn: 'order', kind: 'state', states: [S('جاري التنفيذ', 'جاري التنفيذ'), S('معلّق', 'معلّق'), S('جاهز للشحن', 'جاهز للشحن')] },
       { id: 'delay', label: 'حالة التأخير', kind: 'state', states: [S('late', 'متأخر', { level: 'critical' }), S('ok', 'غير متأخر', { level: 'info' }), S('risk', 'قابل للتأخير')] },
+      // Safwat 2 Dec («القيم» … «اكبر من ، اصغر من» زي اجمالي الشراء للعملاء في التقارير — docs/superpowers/plans/2026-12-02-orders-value.md):
+      // a report's data type only (`report: true` — never an alert): the orders whose total is over / under the number typed with
+      // the state («gt:1000» · «lt:5000» — the two of one part = between them; IBAgentReady.numPair)
+      { id: 'value', label: 'القيم', kind: 'state', report: true, typed: 'num', unit: 'ج.م', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('new', 'أوردر جديد'), S('edit', 'تعديل أوردر'), S('delete', 'حذف أوردر')] },
       // the bell's redesign (Safwat 24 Nov — docs/superpowers/plans/2026-11-24-bell-redesign.md decision 5)
       { id: 'shipping', label: 'الشحن', kind: 'state', states: [S('no_bosta', 'جاهز للشحن ومااتبعتش لبوسطة', { param: { key: 'days', label: 'بعد كام يوم', def: 1 } }),
@@ -78,7 +99,8 @@
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('trash', 'حذف منتج'), S('batch', 'إضافة دفعة منتجات'), S('draft', 'تحويل لمسودة'), S('edit', 'تعديل بيانات'), S('move', 'نقل منتجات'),
         S('cat_add', 'إضافة قسم جديد'), S('cat_delete', 'حذف قسم'), S('cat_edit', 'تعديل قسم')] }] },
     { id: 'accounts', label: 'الحسابات', perm: 'accounts.view', types: [
-      { id: 'expenses', label: 'مصروفات', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب')] },
+      // Safwat 2 Dec: «مصاريف» — the kind; «المصروفات» is the whole section (these four types of it)
+      { id: 'expenses', label: 'مصاريف', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب')] },
       { id: 'payroll', label: 'مرتبات', states: [S('withdraw', 'سحب', { kind: 'event' }), S('due', 'قبل يوم الصرف', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 2 } })] },
       { id: 'subs', label: 'اشتراكات', states: [S('withdraw', 'سحب', { kind: 'event' }), S('due', 'قبل التجديد', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 3 } })] },
       { id: 'ads', label: 'إعلانات', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب')] },
@@ -99,25 +121,48 @@
     { id: 'messages', label: 'الرسايل', perm: 'cs.view', types: [
       { id: 'customers', label: 'رسايل العملاء', states: [S('new', 'رسايل جديدة', { kind: 'event', level: 'important' }), S('waiting', 'في انتظار الرد', { kind: 'state' }), S('late', 'رسايل متأخرة', { kind: 'state', level: 'critical' })] },
       { id: 'vendors', label: 'رسايل المبتكرين', states: [S('new', 'رسايل جديدة', { kind: 'event', level: 'important' }), S('late', 'رسايل متأخرة', { kind: 'state', level: 'critical' })] },
-      { id: 'comments', label: 'السوشيال ميديا', states: [S('new', 'تعليقات جديدة', { kind: 'event' }), S('late', 'تعليقات متأخرة', { kind: 'state' })] },
-      { id: 'ratings', label: 'تقييم العملاء', kind: 'event', states: [S('low', 'تقييم عميل واطي', { level: 'critical', param: { key: 'stars', label: 'لحد كام نجمة', def: 2 } })] }] },
+      // «تقييم العملاء» (ratings › تقييم عميل واطي) is gone from the alerts and the reports (Safwat 2 Dec: «شيل تقييم العملاء من التقارير و
+      // التنبيهات») — GONE below: a rule saved on it is read by no one until 0198 deletes it
+      { id: 'comments', label: 'السوشيال ميديا', states: [S('new', 'تعليقات جديدة', { kind: 'event' }), S('late', 'تعليقات متأخرة', { kind: 'state' })] }] },
     // Safwat 1 Dec [#2] (4.2): «العملاء» — a report's element only (`report: true`): the customers of the customer-service page, narrowed
     // by its own filters (IBCustomerFilters — the same ones as the customers' table and a segment's conditions)
+    // Safwat 2 Dec (his drawing of the element — docs/superpowers/plans/2026-12-02-customers-element.md): eleven data types, each its own
+    // part of a report (العنصر «العملاء» › نوع البيانات › الوضع); the parts of one report narrow the same customers together. The ids and
+    // the names are IBCustomerFilters.TYPES' own (a test compares them); a typed state carries what was typed («gt:1000», «before:30»)
     { id: 'customers', label: 'العملاء', perm: 'cs.view', report: true, types: [
-      { id: 'list', label: 'قايمة العملاء', kind: 'state', states: [S('all', 'كل العملاء')] }] },
+      { id: 'list', label: 'كل العملاء', kind: 'state', states: [S('all', 'كل العملاء')] },
+      { id: 'chans', label: 'القنوات', kind: 'state', states: [S('x', 'إكس'), S('snapchat', 'سناب شات'), S('facebook', 'فيسبوك'), S('instagram', 'إنستجرام'), S('tiktok', 'تيك توك'), S('google', 'جوجل'), S('organic', 'أورجانيك'), S('whatsapp', 'واتساب'), S('site', 'الموقع')] },
+      { id: 'moods', label: 'تقييم العميل', dyn: 'mood', kind: 'state', states: [S('سعيد', 'جيد'), S('متوسط', 'متوسط'), S('متضايق', 'غير جيد')] },
+      { id: 'stages', label: 'حالة العميل', kind: 'state', states: [S('استفسار', 'استفسار'), S('مهتم', 'مهتم'), S('عميل', 'عميل'), S('عميل متكرر', 'عميل متكرر'), S('VIP', 'VIP')] },
+      { id: 'total', label: 'إجمالي الشراء', kind: 'state', typed: 'num', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
+      { id: 'orders', label: 'عدد الأوردرات', kind: 'state', typed: 'num', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
+      { id: 'stars', label: 'التقييم التلقائي', kind: 'state', states: [S('1-3', 'من 1 إلى 3'), S('3-4', 'من 3 إلى 4'), S('4-5', 'من 4 إلى 5')] },
+      { id: 'team', label: 'تقييم الفريق', kind: 'state', states: [S('1-3', 'من 1 إلى 3'), S('3-4', 'من 3 إلى 4'), S('4-5', 'من 4 إلى 5')] },
+      { id: 'last_order', label: 'آخر أوردر', kind: 'state', typed: 'days', states: [S('before', 'عدد الأيام قبل'), S('within', 'خلال مدة محددة')] },
+      { id: 'last_active', label: 'آخر نشاط', kind: 'state', typed: 'days', states: [S('before', 'عدد الأيام قبل'), S('within', 'خلال مدة محددة')] },
+      { id: 'pay', label: 'طريقة الدفع', kind: 'state', states: [S('cod', 'نقدًا عند الاستلام'), S('card', 'فيزا'), S('souhoola', 'سهولة (تسهيل نقدي)'), S('installments', 'تقسيط بنكي'), S('wallet', 'محفظة إلكترونية')] },
+      { id: 'confirm', label: 'حالة التأكيد', kind: 'state', states: [S('deposit', 'بعربون'), S('nodeposit', 'بدون عربون')] }] },
     // perm null: each assistant's alert names the members who see that assistant (ai_agents.perm) — notify/rules.ts
     { id: 'ai', label: 'الذكاء الاصطناعي', perm: null, types: [
-      // the trends from free sources (Safwat 28 Nov — «في الجرس تنبيهات الترندات بتيجي في المساعدين»): the media buyer's too
-      { id: 'buyer', label: 'الميديا باير', kind: 'event', states: [S('campaigns', 'أداء الحملات'), S('pixel', 'حالة البيكسل'), S('post', 'نشر بوست'), S('trends', 'آخر التريندات')] },
-      { id: 'designer', label: 'الديزاينر', kind: 'event', states: [S('trends', 'آخر التريندات'), S('campaign', 'بناء حملة')] },
-      { id: 'dev', label: 'المبرمج', kind: 'event', states: [S('wp', 'تحديثات ووردبريس'), S('api', 'مشاكل API'), S('speed', 'كفاءة أداء النظام')] },
-      // the meeting's text: «لكل مساعد ذكاء اصطناعي التنبيهات اللي تناسب دوره بنفس الطريقة» — whatever the other assistants (the
-      // operations', the customer service's, the makers', the accountant, HR's, the content's and the admin's own) tell their team —
-      // their daily summary, what is late, their own rules — reaches the members who see that assistant
+      // his drawing's order. `agent` = the assistant the alert comes from (its mark in the bell, its chat from the alert's popup)
+      { id: 'info', label: 'معلومات', kind: 'event', states: [S('trends', 'آخر التريندات', { agent: 'designer' }), S('rival_ads', 'إعلانات المنافسين', { agent: 'buyer' }),
+        S('faults', 'أعطال النظام', { agent: 'dev', level: 'critical' }), S('pixel', 'حالة البيكسل', { agent: 'buyer' }), S('wp', 'تحديثات ووردبريس', { agent: 'dev' }),
+        S('campaigns', 'أداء الحملات الإعلانية', { agent: 'buyer' }), S('api', 'مشاكل API', { agent: 'dev' }),
+        S('storage', 'مساحة التخزين', { agent: 'dev', kind: 'state', level: 'critical', param: { key: 'pct', label: 'لما توصل كام %', def: 80 } }), S('speed', 'كفاءة النظام', { agent: 'dev' }),
+        // Safwat 2 Dec (his second drawing — docs/superpowers/plans/2026-12-02-ai-alerts-2.md): the page's posts and their numbers (mkt_posts)
+        S('posts', 'أداء المنشورات (السوشيال ميديا)', { agent: 'buyer' })] },
+      // «كل تنبيهات التحديث تبقى عند المدير العام يعني تيجي من خلاله»: what changed in the assistants' own setup — a rule (a written one
+      // or one that runs by itself), a skill, an assistant — and (his second drawing, 2 Dec) a post published, edited or deleted
+      { id: 'update', label: 'تحديث', kind: 'event', states: [['rule_add', 'إضافة قاعدة'], ['rule_delete', 'حذف قاعدة'], ['rule_edit', 'تعديل قاعدة'], ['skill_add', 'إضافة سكيل'], ['skill_delete', 'حذف سكيل'],
+        ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد'],
+        ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']].map(([id, label]) => S(id, label, { agent: 'manager' })) },
+      // ---- the first division's types his drawing does not hold (`old`): the rules saved on them work as they did (the media buyer's
+      // «نشر بوست» is the manager's «تحديث › نشر بوست» now — moved())
+      { id: 'designer', label: 'الديزاينر', kind: 'event', old: true, states: [S('campaign', 'بناء حملة')] },
       // the bell's redesign decision 4: each built-in assistant its own type — its team's daily summary (ref «team:»), the work late at
       // its team (« late:» / «cs-late:»), and its own rules («rule:»); «باقي المساعدين» = the assistants the admin added
-      ...AGENTS.map(([id, label]) => ({ id, label, kind: 'event', states: [S('summary', 'ملخص الفريق اليومي', { level: 'info', timed: true }), S('late', 'الشغل المتأخر عند الفريق', { level: 'important' }), S('rules', 'قواعد المساعد', { level: 'important' })] })),
-      { id: 'any', label: 'باقي المساعدين', kind: 'event', states: [S('notes', 'تنبيهات المساعد')] }] },
+      ...AGENTS.map(([id, label]) => ({ id, label, kind: 'event', old: true, states: [S('summary', 'ملخص الفريق اليومي', { level: 'info', timed: true }), S('late', 'الشغل المتأخر عند الفريق', { level: 'important' }), S('rules', 'قواعد المساعد', { level: 'important' })] })),
+      { id: 'any', label: 'باقي المساعدين', kind: 'event', old: true, states: [S('notes', 'تنبيهات المساعد')] }] },
     { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', types: [
       { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('confirmed', 'أوردرات مؤكدة جديدة', { kind: 'event' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
       { id: 'accounts', label: 'حسابات المبتكر', kind: 'event', states: [S('withdraw', 'طلب سحب', { level: 'important' }), S('settle', 'تقفيل الحسابات'),
@@ -132,14 +177,6 @@
       { id: 'lost', label: 'المفقودات', kind: 'event', states: [S('new', 'قطعة اتعلّمت مفقود', { level: 'critical' })] }] },
     { id: 'system', label: 'السيستم', perm: 'settings.view', types: [
       { id: 'links', label: 'الربط بالمنصات', kind: 'state', states: [S('down', 'ربط منصة وقف', { level: 'critical' })] }] },
-    // Safwat 28 Nov — each its own element: «لو في مشكلة او اي خطأ حصل يعرفني انو حصل حتي لو اتحل» (an event — told once, even if it
-    // is gone by the next tick) and «لو المساحة دي قربت تتملي يبعت تنبيه» (the Supabase project's database and files against the plan's
-    // limits — the system lives there; Hostinger only serves the page's own files). perm null: the rule's roles (the admin's and the
-    // developer's by default — 0173)
-    { id: 'faults', label: 'الأعطال', perm: null, types: [
-      { id: 'fault', label: 'الأعطال', kind: 'event', states: [S('found', 'وجود عطل', { level: 'critical' })] }] },
-    { id: 'storage', label: 'مساحة التخزين', perm: null, types: [
-      { id: 'space', label: 'المساحة', kind: 'state', states: [S('full', 'التخزين امتلأ', { level: 'critical', param: { key: 'pct', label: 'لما توصل كام %', def: 80 } })] }] },
   ];
   const REPEATS = [['once', 'غير متكرر'], ['24h', 'كل 24 ساعة'], ['48h', 'كل 48 ساعة'], ['weekly', 'أسبوعيًا'], ['monthly', 'شهريًا'], ['days', 'أيام محددة من الشهر']];
   // the send time (Safwat 1 Dec [#13, #14] — docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 3): `instant` = «لحظي» — the alert is
@@ -182,9 +219,35 @@
   }
   const stateOf = (eid, tid, sid, lists) => statesOf(eid, tid, lists).find((s) => s.id === sid) || null;
   // a report's own element or data type (Safwat 1 Dec — «العملاء», «الحسابات › مبيعات»): in the reports, never in an alert's form
+  // a type taken out of the system: a rule (or a report's part) saved on it is no rule at all — not listed, not run, not offered
+  const GONE = Object.freeze(['messages.ratings']);
+  const gone = (eid, tid) => GONE.includes(String(eid || '') + '.' + String(tid || ''));
+  /** A saved rule that still stands: neither its own type nor one of its extra elements' was taken out. */
+  const standing = (r) => !!r && !gone(r.element, r.type) && !(Array.isArray(r.conds) ? r.conds : []).some((x) => x && gone(x.element, x.type));
+  // the data types a report is made of (Safwat 2 Dec: «شيل مساعدين الذكاء الاصطناعي من دروب داون نوع البيانات في التقارير»): not the first
+  // division's types (`old` — each assistant by its name) unless a saved report is already on one (`keep`)
+  const reportTypes = (eid, keep) => { const e = el(eid); return e ? e.types.filter((t) => !t.old || t.id === keep) : []; };
   const reportOnly = (eid, tid) => { const e = el(eid); if (!e) return false; if (e.report) return true; const t = tid == null ? null : typeOf(eid, tid); return !!(t && t.report); };
   const alertElements = () => ELEMENTS.filter((e) => !e.report);
-  const alertTypes = (eid) => { const e = el(eid); return e && !e.report ? e.types.filter((t) => !t.report) : []; };
+  // `keep`: the type a saved rule is on — an `old` one is offered to that rule alone
+  const alertTypes = (eid, keep) => { const e = el(eid); return e && !e.report ? e.types.filter((t) => !t.report && (!t.old || t.id === keep)) : []; };
+  // the assistant an alert comes from: its state's own (`agent`), else its type when the type is an assistant's (the old division)
+  const OWNER_NAMES = { designer: 'الديزاينر الذكي', buyer: 'الميديا باير الذكي', dev: 'المبرمج الذكي' };
+  const OWNER_TYPES = ['buyer', 'designer', 'dev'].concat(AGENTS.map(([id]) => id));
+  function ownerOf(eid, tid, sid) {
+    if (eid !== 'ai') return null; const t = typeOf(eid, tid); const s = t ? t.states.find((x) => x.id === sid) : null;
+    return (s && s.agent) || (OWNER_TYPES.includes(tid) ? tid : null);
+  }
+  const ownerName = (id) => OWNER_NAMES[id] || (AGENTS.find(([k]) => k === id) || [, ''])[1] || '';
+  // a rule (and its extra elements) on the ids of today — a rule saved before a drawing reads as its moved ids until 0179 / 0197 move it;
+  // `was` = the ids it is still saved on (its section is the one of that element: «السيستم» does not turn into an assistants' section
+  // because the faults' rule in it reads as «الذكاء الاصطناعي» for a while)
+  function movedRule(r) {
+    if (!r || typeof r !== 'object') return r;
+    const one = (x) => { const [e, t, s] = moved(x.element, x.type, x.state); return e === x.element && t === x.type && s === x.state ? x : Object.assign({}, x, { element: e, type: t, state: s }); };
+    const own = one(r); const out = own === r ? r : Object.assign(own, { was: [r.element, r.type, r.state] }); const cs = Array.isArray(r.conds) ? r.conds.map(one) : null;
+    return cs && cs.some((c, i) => c !== r.conds[i]) ? Object.assign({}, out, { conds: cs }) : out;
+  }
   const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
   // what is wrong with a rule (an Arabic line) or null — the same on the page and the server (notif_rule_save checks the shape again)
   function ruleError(r, lists) {
@@ -405,7 +468,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

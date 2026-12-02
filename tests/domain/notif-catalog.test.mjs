@@ -31,7 +31,7 @@ test('the catalogue: every element has types and states; a state\'s kind; a `dyn
 // docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1)
 test('«أعضاء الفريق» = the attendance; «طلبات الفريق» = «النوع» (a new request of each kind) and «تحديث» — his second drawing', () => {
   const lb = (e) => J(C.el(e).types.map((t) => [t.label, t.states.map((x) => x.label)]));
-  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']], ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف']]]);
+  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']], ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']]]); // + the members' own changes (Safwat 2 Dec)
   assert.deepEqual(lb('tickets'), [['النوع', ['طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب خاص', 'طلب وقت إضافي']],
     ['تحديث', ['موافقة', 'تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل', 'طلبات متأخرة', 'طلبات جديدة', 'رفض']]]);
   assert.deepEqual(J(C.el('tickets').types.find((t) => t.id === 'kind').states.map((s) => s.id)), J(C.KIND_STATES));
@@ -262,10 +262,81 @@ test('the quiet hours: the hours to the minute across midnight, the rest days wh
 });
 
 // ---- Safwat 1 Dec (dec1-requests 4.2 / 4.3): what is a report only — never an alert
+// Safwat 1 Dec — «ضيف الذكاء الاصطناعي كعنصر في التنبيهات بالتقسيمة المرفوعة و وزع تنبيهات المعلومات على مساعدين الذكاء الاصطناعي بحسب دور
+// كل واحد فيهم … و كل تنبيهات التحديث تبقى عند المدير العام» (docs/superpowers/plans/2026-12-02-ai-alerts.md)
+test('«الذكاء الاصطناعي» on the drawing: «معلومات» each state the alert of one assistant, «تحديث» the general manager\'s; the old types only for the rules saved on them', () => {
+  // a new alert picks from the drawing's two types, in its order
+  assert.deepEqual(C.alertTypes('ai').map((t) => [t.id, t.label]), [['info', 'معلومات'], ['update', 'تحديث']]);
+  assert.deepEqual(C.statesOf('ai', 'info', {}).map((x) => [x.id, x.label, x.agent]), [['trends', 'آخر التريندات', 'designer'], ['rival_ads', 'إعلانات المنافسين', 'buyer'], ['faults', 'أعطال النظام', 'dev'],
+    ['pixel', 'حالة البيكسل', 'buyer'], ['wp', 'تحديثات ووردبريس', 'dev'], ['campaigns', 'أداء الحملات الإعلانية', 'buyer'], ['api', 'مشاكل API', 'dev'], ['storage', 'مساحة التخزين', 'dev'], ['speed', 'كفاءة النظام', 'dev'],
+    ['posts', 'أداء المنشورات (السوشيال ميديا)', 'buyer']]); // his second drawing (2 Dec)
+  assert.deepEqual(C.statesOf('ai', 'update', {}).map((x) => [x.id, x.label]), [['rule_add', 'إضافة قاعدة'], ['rule_delete', 'حذف قاعدة'], ['rule_edit', 'تعديل قاعدة'], ['skill_add', 'إضافة سكيل'], ['skill_delete', 'حذف سكيل'],
+    ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد'], ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']]);
+  assert.ok(C.statesOf('ai', 'update', {}).every((x) => x.agent === 'manager' && x.kind === 'event'));
+  // who each comes from
+  assert.equal(C.ownerOf('ai', 'info', 'trends'), 'designer'); assert.equal(C.ownerOf('ai', 'info', 'rival_ads'), 'buyer'); assert.equal(C.ownerOf('ai', 'info', 'storage'), 'dev');
+  assert.equal(C.ownerOf('ai', 'update', 'agent_delete'), 'manager'); assert.equal(C.ownerOf('ai', 'stock', 'late'), 'stock'); assert.equal(C.ownerOf('ai', 'update', 'post_publish'), 'manager'); assert.equal(C.ownerOf('ai', 'info', 'posts'), 'buyer');
+  assert.equal(C.ownerOf('ai', 'any', 'notes'), null); assert.equal(C.ownerOf('orders', 'delay', 'late'), null);
+  assert.equal(C.ownerName('dev'), 'المبرمج الذكي'); assert.equal(C.ownerName('manager'), 'المدير العام'); assert.equal(C.ownerName('nobody'), '');
+  // the storage is a state (its limit a parameter), the rest events; the faults and the storage critical as they were
+  assert.equal(C.kindOf({ element: 'ai', type: 'info', state: 'storage' }), 'state'); assert.equal(C.stateOf('ai', 'info', 'storage', {}).param.def, 80);
+  assert.equal(C.kindOf({ element: 'ai', type: 'info', state: 'faults' }), 'event'); assert.equal(C.levelOf({ element: 'ai', type: 'info', state: 'faults' }), 'critical'); assert.equal(C.levelOf({ element: 'ai', type: 'info', state: 'storage' }), 'critical');
+  assert.equal(C.levelOf({ element: 'ai', type: 'update', state: 'rule_add' }), 'info'); assert.equal(C.fixedTime({ element: 'ai', type: 'update', state: 'rule_add' }), false);
+  // «الأعطال» and «مساحة التخزين» are no elements of their own any more
+  assert.equal(C.el('faults'), null); assert.equal(C.el('storage'), null); assert.equal(C.alertElements().some((e) => e.id === 'faults' || e.id === 'storage'), false);
+  // the first division's types his drawing does not hold: in the catalogue (their rules work, their reports read), offered to the rule saved on them only
+  const old = C.el('ai').types.filter((t) => t.old).map((t) => t.id);
+  assert.deepEqual(old, ['designer'].concat(C.AGENTS.map(([id]) => id), ['any'])); // the media buyer's «نشر بوست» is the manager's «تحديث» now (2 Dec)
+  assert.equal(C.typeOf('ai', 'buyer'), null); assert.deepEqual(C.statesOf('ai', 'designer', {}).map((x) => x.id), ['campaign']); assert.equal(C.typeOf('ai', 'dev'), null);
+  assert.deepEqual(C.alertTypes('ai', 'stock').map((t) => t.id), ['info', 'update', 'stock']); assert.deepEqual(C.alertTypes('ai', 'nothing').map((t) => t.id), ['info', 'update']);
+  const RULE = { name: 'تنبيه', element: 'ai', type: 'stock', state: 'late', at: '09:00', repeat: '24h', show: 'until_read', hours: 6, roles: ['admin'], channels: ['bell'] };
+  assert.equal(C.ruleError(RULE, {}), null, 'a rule saved on an old type still saves'); assert.equal(C.ruleError({ ...RULE, type: 'info', state: 'trends' }, {}), null);
+  assert.equal(C.ruleError({ ...RULE, type: 'dev', state: 'wp' }, {}), 'اختار نوع التنبيه', 'an id that moved is not a type any more');
+});
+
+test('moved (1–2 Dec): the assistants\' first division, the faults, the storage and the post on the drawings — the same moves as the database\'s (0202 notif_rule_moved)', () => {
+  const M = [[['ai', 'designer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'campaigns'], ['ai', 'info', 'campaigns']], [['ai', 'buyer', 'pixel'], ['ai', 'info', 'pixel']],
+    [['ai', 'dev', 'wp'], ['ai', 'info', 'wp']], [['ai', 'dev', 'api'], ['ai', 'info', 'api']], [['ai', 'dev', 'speed'], ['ai', 'info', 'speed']], [['faults', 'fault', 'found'], ['ai', 'info', 'faults']], [['storage', 'space', 'full'], ['ai', 'info', 'storage']],
+    [['ai', 'buyer', 'post'], ['ai', 'update', 'post_publish']], // his second drawing (2 Dec)
+    // what stays
+ [['ai', 'designer', 'campaign'], ['ai', 'designer', 'campaign']], [['ai', 'stock', 'summary'], ['ai', 'stock', 'summary']], [['ai', 'any', 'notes'], ['ai', 'any', 'notes']],
+    [['ai', 'info', 'faults'], ['ai', 'info', 'faults']], [['system', 'links', 'down'], ['system', 'links', 'down']]];
+  for (const [from, to] of M) { assert.deepEqual(J(C.moved(...from)), to, from.join('.')); assert.ok(C.stateOf(...to, {}), 'in the catalogue: ' + to.join('.')); }
+  // the database's own function says the same of each (the SQL's branches read here)
+  const sql = readFileSync(new URL('../../supabase/migrations/0202_ai_alerts_posts.sql', import.meta.url), 'utf8'); // the newest definition
+  const fn = sql.slice(sql.indexOf('create or replace function public.notif_rule_moved'), sql.indexOf('revoke execute on function public.notif_rule_moved'));
+  const sqlMoved = (e, t, s) => {
+    if (e === 'tickets' && t === 'type') return ['tickets', 'update', s];
+    if (e === 'tickets' && ['leave', 'advance', 'rest', 'special', 'ot'].includes(t) && s === 'new') return ['tickets', 'kind', t];
+    if (e === 'tickets' && ['customer', 'vendor', 'leave', 'advance', 'rest', 'special', 'ot'].includes(t)) return ['tickets', 'update', s];
+    if (e === 'team' && t === 'update' && /^req_(leave|advance|rest|special|ot)$/.test(s)) return ['tickets', 'kind', s.slice(4)];
+    if (e === 'ai' && ['designer', 'buyer'].includes(t) && s === 'trends') return ['ai', 'info', 'trends'];
+    if (e === 'ai' && t === 'buyer' && ['campaigns', 'pixel'].includes(s)) return ['ai', 'info', s];
+    if (e === 'ai' && t === 'dev' && ['wp', 'api', 'speed'].includes(s)) return ['ai', 'info', s];
+    if (e === 'faults' && t === 'fault') return ['ai', 'info', 'faults'];
+    if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
+    if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
+    return [e, t, s];
+  };
+  for (const line of ["when e = 'ai' and t in ('designer', 'buyer') and s = 'trends' then array['ai', 'info', 'trends']", "when e = 'ai' and t = 'buyer' and s in ('campaigns', 'pixel') then array['ai', 'info', s]",
+    "when e = 'ai' and t = 'dev' and s in ('wp', 'api', 'speed') then array['ai', 'info', s]", "when e = 'faults' and t = 'fault' then array['ai', 'info', 'faults']", "when e = 'storage' and t = 'space' then array['ai', 'info', 'storage']",
+    "when e = 'tickets' and t = 'type' then array['tickets', 'update', s]", "when e = 'ai' and t = 'buyer' and s = 'post' then array['ai', 'update', 'post_publish']"]) assert.ok(fn.includes(line), line);
+  for (const [from] of M) assert.deepEqual(J(C.moved(...from)), sqlMoved(...from));
+  for (const e of C.ELEMENTS) for (const t of e.types) for (const st of t.states) assert.deepEqual(J(C.moved(e.id, t.id, st.id)), [e.id, t.id, st.id], 'an id of today never moves: ' + e.id + '.' + t.id + '.' + st.id);
+  // a rule saved before the drawing, with its extra elements — read as today's
+  const r = C.movedRule({ id: 'r1', name: 'وجود عطل', element: 'faults', type: 'fault', state: 'found', conds: [{ element: 'storage', type: 'space', state: 'full', param: 90 }, { element: 'orders', type: 'delay', state: 'late' }] });
+  assert.deepEqual([r.element, r.type, r.state, r.name, r.id], ['ai', 'info', 'faults', 'وجود عطل', 'r1']); assert.deepEqual(J(r.was), ['faults', 'fault', 'found'], 'the ids it is still saved on'); assert.deepEqual(J(r.conds), [{ element: 'ai', type: 'info', state: 'storage', param: 90 }, { element: 'orders', type: 'delay', state: 'late' }]);
+  const same = { element: 'orders', type: 'delay', state: 'late', conds: [] }; assert.equal(C.movedRule(same), same, 'a rule on today\'s ids is the same object');
+  const onlyCond = C.movedRule({ element: 'orders', type: 'delay', state: 'late', conds: [{ element: 'ai', type: 'dev', state: 'wp' }] }); assert.equal(onlyCond.was, undefined); assert.deepEqual(J(onlyCond.conds), [{ element: 'ai', type: 'info', state: 'wp' }]);
+  assert.equal(C.movedRule(null), null);
+});
+
 test('a report-only entry («العملاء», «الحسابات › مبيعات») shows in the reports and is out of the alerts\' forms; ruleError refuses it', () => {
   const customers = C.ELEMENTS.find((e) => e.id === 'customers');
   assert.deepEqual([customers.label, customers.perm, customers.report], ['العملاء', 'cs.view', true]);
-  assert.deepEqual(customers.types.map((t) => [t.id, t.label, t.states.map((s) => s.id)]), [['list', 'قايمة العملاء', ['all']]]);
+  // Safwat 2 Dec (his drawing): «كل العملاء» and the eleven data types (tests/domain/customer-filters.test.mjs compares them with the filters')
+  assert.deepEqual(customers.types.map((t) => t.id), ['list', 'chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm']);
+  assert.deepEqual([customers.types[0].label, customers.types[0].states.map((s) => s.id)], ['كل العملاء', ['all']]);
   const sales = C.ELEMENTS.find((e) => e.id === 'accounts').types.find((t) => t.id === 'sales');
   assert.equal(sales.label, 'مبيعات'); assert.equal(sales.report, true);
   assert.deepEqual(sales.states.map((s) => [s.id, s.label]), [['completed', 'مكتمل'], ['refunded', 'مرتجع'], ['cancelled', 'ملغي'], ['failed', 'فشل'], ['on_hold', 'معلق'], ['in_progress', 'تحت التنفيذ'], ['placed', 'أوردرات الفترة']]);
@@ -276,4 +347,21 @@ test('a report-only entry («العملاء», «الحسابات › مبيعا
   const base = { name: 'تنبيه', section: 's1', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], channels: ['bell'] };
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'customers', type: 'list', state: 'all' }))), /للتقارير بس/);
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'accounts', type: 'sales', state: 'completed' }))), /للتقارير بس/);
+});
+
+// Safwat 2 Dec (docs/superpowers/plans/2026-12-02-reports-catalogue.md): «شيل مساعدين الذكاء الاصطناعي من دروب داون نوع البيانات في
+// التقارير» and «شيل تقييم العملاء من التقارير و التنبيهات»
+test('a report\'s data types: «الذكاء الاصطناعي» = معلومات and تحديث only (an assistant\'s own type stays for a report already on it); «تقييم العملاء» is in neither list', () => {
+  assert.deepEqual(J(C.reportTypes('ai').map((t) => t.label)), J(['معلومات', 'تحديث']));
+  assert.deepEqual(J(C.reportTypes('ai', 'stock').map((t) => t.id)), J(['info', 'update', 'stock']), 'the one a saved report is on is kept');
+  assert.deepEqual(J(C.alertTypes('ai').map((t) => t.id)), J(['info', 'update']));
+  assert.deepEqual(J(C.el('messages').types.map((t) => t.label)), J(['رسايل العملاء', 'رسايل المبتكرين', 'السوشيال ميديا']));
+  assert.equal(C.typeOf('messages', 'ratings'), null); assert.deepEqual(J(C.GONE), J(['messages.ratings']));
+  assert.equal(C.gone('messages', 'ratings'), true); assert.equal(C.gone('messages', 'customers'), false);
+  // a rule saved on the removed type is no rule; one that only carries it as an extra element is not either (0198 takes it out)
+  assert.equal(C.standing({ element: 'messages', type: 'ratings', state: 'low' }), false);
+  assert.equal(C.standing({ element: 'messages', type: 'customers', state: 'new', conds: [{ element: 'messages', type: 'ratings', state: 'low' }] }), false);
+  assert.equal(C.standing({ element: 'messages', type: 'customers', state: 'new', conds: [] }), true);
+  // every other element's report types are its own types
+  for (const e of C.ELEMENTS.filter((x) => x.id !== 'ai')) assert.deepEqual(J(C.reportTypes(e.id).map((t) => t.id)), J(e.types.map((t) => t.id)), e.id);
 });

@@ -1857,6 +1857,18 @@ tr.dragging{background:var(--color-bg-tint)}
 .cf-total{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .cf-total .cf-any{flex:0 1 260px}
 @media (max-width:599px){.cf-total .cf-any{flex:1 1 100%}}
+/* the customers' drawing of 2 Dec (2026-12-02-customers-element.md): a typed state's inputs under a report's row, the days and the
+   period of «آخر أوردر» / «آخر نشاط» in a segment's conditions, and the days beside the period in the kit's «فلتر» */
+.cf-part{margin-top:10px;align-items:start}
+.cf-num .cf-two .input{flex:1}
+.cf-within{display:flex;flex-direction:column;gap:8px}
+.cf-days{display:flex;flex-direction:column;gap:8px}
+.cf-days>.cf-two{flex-wrap:wrap}
+.cf-days>.cf-two .input{flex:0 1 120px}
+.rq-cust[hidden]{display:none}
+.rq-cust-note{margin:8px 0 0}
+.fm-menu .fm-with-days .fm-days,.fm-menu .fm-with-days .fm-cap,.fm-menu .fm-range>.fm-help{grid-column:1/-1}
+.fm-menu .fm-with-days .fm-cap{color:var(--color-text-secondary);margin:4px 0 0}
 /* the tab's search = the kit's .input (36px) with the search icon */
 .fm-menu .fm-q{width:auto;margin:10px 12px 6px;color:var(--color-text-secondary)}
 .fm-menu .fm-list{max-height:260px;overflow:auto;padding:0 4px}
@@ -1897,6 +1909,29 @@ tr.tq-hide{display:none}
 .hr-in-list .hr-in:last-child{border-bottom:0}
 /* the HR rebuild (12 Nov): the totals under «تحويل المرتبات», the evaluator's view of the month's tasks */
 .hr-transfer-sum{margin-top:12px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md,8px);background:var(--color-bg-subtle,transparent)}
+/* Dec 1 phase 6 (Safwat [comment 1] — the salaries table): the «البونص» cell — its number over what it is; a cell set by hand carries a
+   gold dot; «تعديل الأرقام» — the line under a field set by hand, and the question «للشهر ده بس ولا عام للموظف؟» as two boxes */
+.hr-bonus{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1.35;vertical-align:middle}
+.hr-bonus::after{content:attr(data-note);font-size:11px;font-weight:400;color:var(--color-text-secondary);white-space:nowrap}
+.hr-bonus.in::after{color:var(--color-success-text)}
+.hr-hand{display:inline-flex;align-items:center;gap:5px}
+.hr-hand>i{width:6px;height:6px;border-radius:50%;background:var(--color-text-gold);flex:none}
+.hr-edit-hand{color:var(--color-text-gold)}
+.hr-edit-hand .linkish{background:none;border:0;padding:0;font:inherit;color:var(--color-brand-default);text-decoration:underline;cursor:pointer;min-height:24px}
+.hr-scope-list{list-style:none;margin:0 0 12px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md,8px);background:var(--color-bg-tint,transparent);display:grid;gap:6px}
+.hr-scope-list li{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.hr-scope-opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hr-scope-opt{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:start;padding:14px;min-height:44px;border:1px solid var(--color-border-default);border-radius:var(--radius-md,8px);background:var(--color-bg-container);cursor:pointer;font:inherit}
+.hr-scope-opt:hover,.hr-scope-opt:focus-visible{border-color:var(--color-brand-default);background:var(--color-bg-hover)}
+.hr-scope-opt b{color:var(--color-brand-default);font-size:15px}
+.hr-scope-opt small{color:var(--color-text-secondary);font-size:13px;line-height:1.6}
+@media (max-width:560px){.hr-scope-opts{grid-template-columns:1fr}}
+/* … and the kit's locked menu item (blocks 10 / 14): its reason beside the label, nothing on a press */
+.menu .opt.locked{height:auto;min-height:40px;padding-block:6px;color:var(--color-text-secondary);cursor:not-allowed}
+.menu .opt.locked:hover,.menu .opt.locked:focus-visible{background:transparent}
+.menu .opt .opt-main{display:inline-flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;min-width:0;line-height:1.5}
+.menu .opt .opt-hint{font-size:12px;color:var(--color-text-secondary);white-space:nowrap}
+.menu .opt.locked .opt-hint{color:var(--color-error-text)}
 /* comments 15 Nov decision 79: the evaluation popup — the member in a head box, the three parts as three boxes, the month's tasks, the score strip */
 .modal.ev-modal{width:min(760px, calc(100vw - 32px))}
 .ev-who{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container);flex-wrap:wrap}
@@ -2478,6 +2513,15 @@ img.ib-worm.ib-ldr-img.spin{animation:ib-ldr-spin var(--ldr-speed,1.7s) linear i
 .ib-crash p{margin:0;font-size:13px;line-height:20px;color:var(--color-text-secondary,#5b6660)}
 .ib-crash-err{margin:0;max-height:140px;overflow:auto;padding:8px 10px;border-radius:8px;background:var(--color-bg-sunken,#f6f1e7);font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;text-align:left;user-select:text}
 .ib-crash-acts{display:flex;gap:8px;flex-wrap:wrap}
+/* «دخلنا يوم جديد» (the owner 2 Dec — js/pages/day-turn.js, docs/superpowers/plans/2026-12-02-day-turn.md): a small card on <body>
+   under the top bar when Cairo's day turned while the page was open — above the page, under any popup, menu or the assistant's
+   panel (the bottom's middle is the toasts' and the running pill's). The script measures the top bar for its place (top, left) and
+   its room (--day-w, the page's own column); the values here hold where there is no top bar. */
+.ib-day{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:25;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px;width:max-content;max-width:calc(var(--day-w,100vw) - 32px);padding:10px 14px;border-radius:12px;background:var(--color-bg-container,#fff);border:1px solid var(--color-brand-default,#005642);box-shadow:var(--shadow-popover,0 8px 24px rgba(0,0,0,.18));font-family:inherit;direction:rtl;text-align:start}
+.ib-day-txt{display:flex;flex-direction:column;min-width:0}
+.ib-day-txt b{font-size:14px;line-height:22px;color:var(--color-text-primary,#1f2a24)}
+.ib-day-txt span{font-size:13px;line-height:20px;color:var(--color-text-secondary,#5b6660)}
+.ib-day-acts{display:flex;gap:8px;flex:none}
 /* ش38 (the owner 17 Nov — «شيل الاسهم بتاعة الزيادة و النقصان من الخانة»): no browser arrows on any number box in the system */
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -2714,6 +2758,14 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .menu.notif .ntf-readmenu .opt[aria-checked=true]{font-weight:600;color:var(--color-brand-default)}
 .menu.notif .ntf-readmenu .opt[aria-checked=true] svg{color:var(--color-brand-default)}
 .menu.notif .ntf-readmenu .opt .ck{margin-inline-start:auto;display:inline-flex}
+/* «تعليم الكل كمقروء» under the three (Safwat 2 Dec — bell-redesign decision 21): an action, not a choice — a line above it, green, its count at the end */
+.menu.notif .ntf-readmenu .sep{height:1px;margin:6px 4px;background:var(--color-border-subtle)}
+.menu.notif .ntf-readmenu .opt.act{color:var(--color-brand-default);font-weight:600;white-space:nowrap}
+.menu.notif .ntf-readmenu .opt.act svg{color:var(--color-brand-default)}
+.menu.notif .ntf-readmenu .opt.act .n{margin-inline-start:auto;min-width:22px;padding:0 6px;border-radius:999px;background:var(--color-brand-subtle-bg);font-size:12px;font-weight:600;line-height:20px;text-align:center}
+.menu.notif .ntf-readmenu .opt.act[disabled]{color:var(--color-text-secondary);font-weight:400;cursor:default}
+.menu.notif .ntf-readmenu .opt.act[disabled] svg{color:var(--color-text-secondary)}
+.menu.notif .ntf-readmenu .opt.act[disabled]:hover{background:transparent}
 /* the bell's colours (Safwat 25 Nov — «الكروت خلفيتها بيج فاتح و قايمة الاقسام الرئيسية خلفيتها خضرا و الكلام بيج و خلي التنبيهات بدل
    بيضة بيج فاتح و ليها شادو بستروك خفيف يفصل كل تنبيه عن التاني»): the cards light beige (the new one too — no white) with a shadow and a
    light stroke between them (the variables above); the main sections' menu green with beige words like the side menu — the picked one
@@ -2797,23 +2849,54 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 /* Safwat 28 Nov — one popup for every alert (alert-popup.js): its head, its sections with green heads, the views inside it */
 .modal.ap-modal{width:min(780px,100%)}
 .ap-body{display:flex;flex-direction:column;gap:12px;min-width:0}
-.ap-head{display:flex;align-items:center;gap:10px}
-.ap-head .av{flex:none}
+.ap-head{display:flex;align-items:center;gap:12px;min-width:0}
+/* the owner's mark: a fixed circle (Safwat 2 Dec — a maker's photo showed at its own size and took the whole popup; alert-popup decision 7).
+   The bell's own marks, at the popup's size */
+.ap-head .av{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;overflow:hidden;font-weight:700;font-size:17px;background:var(--color-bg-container);color:var(--color-text-secondary)}
+.ap-head .av img{width:100%;height:100%;object-fit:cover;display:block}
+.ap-head .av.img{background:var(--color-bg-base);border:1px solid var(--color-border-subtle)}
+.ap-head .av.letter{background:var(--color-brand-default);color:var(--color-bg-base)}
+.ap-head .av.letter.vendor,.ap-head .av.agent{background:var(--color-bg-tint);color:var(--color-brand-default)}
+.ap-head .av.letter.customer,.ap-head .av.orange{background:var(--color-orange-bg);color:var(--color-orange-text)}
+.ap-head .av.critical,.ap-head .av.error{background:var(--color-error-bg);color:var(--color-error-text)}
+.ap-head .av.important,.ap-head .av.warning{background:var(--color-warning-bg);color:var(--color-warning-base)}
+/* the alert itself, one block: whose it is, who sent it, its card or its words */
+.ap-alert{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);box-shadow:var(--shadow-card);min-width:0}
+.ap-from{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;padding:2px 10px;border-radius:999px;background:var(--color-bg-tint);color:var(--color-brand-default);font-size:12.5px;font-weight:600}
+.ap-card-in{padding-top:12px;border-top:1px solid var(--color-border-subtle);min-width:0}
+.ap-card-in .ntf-cust{margin:0;gap:10px}
+.ap-card-in .ntf-line.ph{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ap-card-in .ntf-ph{gap:6px;font-size:14px;color:var(--color-text-primary);font-weight:600}
+.ap-card-in .ntf-ph .icon-btn{width:32px;height:32px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-elevated,#fff)}
+.ap-card-in .ntf-ph .icon-btn.ntf-wa{color:var(--color-success-text)}
+.ap-card-in .ntf-chips{gap:8px}
+.ap-card-in .ntf-chip{height:28px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;line-height:28px;display:inline-flex;align-items:center;gap:4px}
+.ap-card-in .ntf-chip.warning{background:var(--color-orange-bg);color:var(--color-orange-text)} /* «قابل للتأخير» in the system's own delay colour */
+.ap-card-in .ntf-nums{gap:8px}
+.ap-card-in .ntf-num{height:30px;font-size:13px}
+.ap-card-in .ntf-mlabel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media (pointer:coarse){.ap-card-in .ntf-ph .icon-btn{width:44px;height:44px}.ap-card-in .ntf-num{height:36px}}
 .ap-ht{flex:1;min-width:0;display:flex;flex-direction:column}
 .ap-ht b{font-size:15px;line-height:1.4}
 .ap-ht small{color:var(--color-text-secondary);font-size:12px}
 .ap-lv{font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 9px;white-space:nowrap}
-.ap-lv.c{background:#fbe4e1;color:#b3261e}.ap-lv.i{background:#fdf0d3;color:#8a5a00}.ap-lv.n{background:var(--color-bg-tint);color:var(--color-text-secondary)}
+.ap-lv.c{background:var(--color-error-bg);color:var(--color-error-text)}.ap-lv.i{background:var(--color-orange-bg);color:var(--color-orange-text)}.ap-lv.n{background:var(--color-bg-tint);color:var(--color-text-secondary)}
 .ap-sec{border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);overflow:hidden;min-width:0}
 .ap-sec>h3{margin:0;font-size:13px;padding:7px 12px;background:var(--color-brand-default);color:var(--color-text-on-brand);font-weight:700}
 .ap-in{padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .ap-kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:13px;align-items:center}
 .ap-kv dt{color:var(--color-text-secondary)}.ap-kv dd{margin:0;font-weight:600;min-width:0}
 .ap-chip{display:inline-block;border-radius:999px;padding:0 9px;font-size:12px;font-weight:600;background:var(--color-bg-tint)}
-.ap-chip.err{background:#fbe4e1;color:#b3261e}.ap-chip.warn{background:#fdf0d3;color:#8a5a00}.ap-chip.ok{background:#e1f1e5;color:#1f6b3a}
+.ap-chip.err{background:var(--color-error-bg);color:var(--color-error-text)}.ap-chip.warn{background:var(--color-orange-bg);color:var(--color-orange-text)}.ap-chip.ok{background:var(--color-success-bg);color:var(--color-success-text)}
+/* a delay: its word and its icon, the system's delay colours (late red · about to be orange · on time green) */
+.ap-chip.dl{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px;border:1px solid transparent;white-space:nowrap}
+.ap-chip.dl.err{border-color:var(--color-error-border)}.ap-chip.dl.warn{border-color:var(--color-orange-border)}.ap-chip.dl.ok{border-color:var(--color-success-border)}
+.ap-chip.dl svg{width:14px;height:14px;flex:none}
 .ap-ph{display:inline-flex;gap:6px;align-items:center}
 .ap-mini{background:var(--color-bg-tint);border:0;border-radius:6px;padding:0 7px;font:inherit;font-size:11.5px;cursor:pointer;color:var(--color-brand-default);font-weight:700;text-decoration:none}
-.ap-sel{font:inherit;font-size:13px;border:1px solid var(--color-border-default);border-radius:8px;padding:3px 8px;background:var(--color-bg-elevated);max-width:100%}
+.ap-sel{font:inherit;font-size:13px;height:36px;border:1px solid var(--color-border-default);border-radius:8px;padding:3px 8px;background:var(--color-bg-elevated);max-width:100%;cursor:pointer}
+.ap-sel:hover:not(:disabled){border-color:var(--color-brand-default)}.ap-sel:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:1px}.ap-sel:disabled{cursor:default;opacity:.75}
+@media (pointer:coarse){.ap-sel{height:44px;font-size:16px}}
 .ap-req{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);font-size:13px;font-weight:600} /* a request's state on the alert's first screen (2026-11-28-hr-requests.md decision 3) */
 .ap-back{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;background:none;border:1px solid var(--color-brand-default);color:var(--color-brand-default);border-radius:8px;padding:2px 10px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
 .ap-back:hover{background:var(--color-bg-hover)}
@@ -2846,13 +2929,19 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ap-f .ap-sel{width:100%}
 .ap-groups{display:flex;flex-direction:column;gap:10px}
 .ap-grp{border:1px solid var(--color-border-subtle);border-radius:10px;overflow:hidden;background:var(--color-bg-elevated,#fff)}
-.ap-gh{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--color-brand-subtle-bg);font-size:13px}.ap-gh b{color:var(--color-brand-default)}.ap-gh .grow{flex:1}
+.ap-gh{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;min-height:40px;padding:6px 12px;background:var(--color-brand-subtle-bg);font-size:13px}.ap-gh b{color:var(--color-brand-default)}.ap-gh .grow{flex:1}
+.ap-gh .ap-lnk{font-size:14px;text-decoration:none;display:inline-flex;align-items:center;min-height:28px}.ap-gh .ap-lnk:hover,.ap-gh .ap-lnk:focus-visible{text-decoration:underline}
+.ap-gv{color:var(--color-text-primary);min-width:0}.ap-gc{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ap-gn{color:var(--color-text-secondary);font-size:12px;white-space:nowrap}.ap-gn:empty{display:none}
+/* a maker's late orders: the late ones marked on their edge (the word and the icon say it too) */
+.ap-grp.late{border-inline-start:3px solid var(--color-error-base)}.ap-grp.risk{border-inline-start:3px solid var(--color-orange-base)}
 .ap-line{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(150px,200px);gap:12px;align-items:center;padding:10px 12px}.ap-line+.ap-line{border-top:1px solid var(--color-border-subtle)}
 .ap-pic{width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--color-bg-tint);display:grid;place-items:center;color:var(--color-text-secondary);border:1px solid var(--color-border-subtle)}
 .ap-pic img{width:100%;height:100%;object-fit:cover;display:block}
 .ap-lt{display:flex;flex-direction:column;gap:2px;min-width:0}.ap-lt b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ap-lt small{font-size:12px;color:var(--color-text-secondary)}
 .ap-lt .ap-sku{font-size:11px;text-align:end;align-self:flex-start;opacity:.85}
-.ap-ls .ap-sel{width:100%}.ap-ss{font-size:12.5px;font-weight:600}
+.ap-ls{display:flex;flex-direction:column;gap:2px;min-width:0}.ap-ls-l{font-size:11.5px;color:var(--color-text-secondary)}
+.ap-ls .ap-sel{width:100%}.ap-ss{font-size:13px;font-weight:600}
 @media (max-width:640px){.ap-money{grid-template-columns:repeat(2,minmax(0,1fr))}.ap-m:nth-child(3){border-inline-start:0}.ap-m:nth-child(n+3){border-top:1px solid var(--color-border-subtle)}
   .ap-two{grid-template-columns:1fr}.ap-line{grid-template-columns:48px minmax(0,1fr)}.ap-pic{width:48px;height:48px}.ap-ls{grid-column:1/-1}}
 
@@ -2998,3 +3087,70 @@ select.ap-sel{min-height:32px}
 .st-colon{font-weight:600;color:var(--color-text-secondary)}
 .st-note{font-style:normal}
 .st-compact{gap:2px}.st-compact .st-time{flex-wrap:nowrap}
+
+/* ---------- «التقارير المختصرة» — the zone of a page's short reports (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-short-reports.md) ----------
+   One titled zone at the top of a page holds its short reports (IBShortReports — app/js/pages/short-reports.js): the page's own card rows
+   come in whole and lay their cards on the zone's grid (display: contents), four across at most; a row's first card starts the next line
+   (data-sr-start). Narrower than 1024px the cards flow by themselves — mobile.css. */
+.sr-zone{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sr-head{position:relative;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.sr-title{margin:0;color:var(--color-brand-default);font-weight:900}
+.sr-n{color:var(--color-text-secondary)}
+.sr-hint{margin-inline-start:auto;color:var(--color-text-secondary)}
+.sr-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sr-grid{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:stretch;min-width:0}
+.sr-zone .sr-grid>.cards:not([hidden]){display:contents}
+.sr-zone [data-sr-item]{position:relative;min-width:0}
+.sr-zone [data-sr-start]{grid-column-start:1}
+/* a report whose details open (its own «التفاصيل») answers the pointer */
+.sr-zone .sr-open{cursor:pointer;transition:box-shadow .15s ease-out}
+.sr-zone .sr-open:hover{box-shadow:var(--shadow-popover)}
+/* the grips: the zone's own layer over the cards — a small bar on each card's top padding (never over its title), shown under the
+   pointer, on focus and on touch screens. Nothing is added inside a page's card. */
+.sr-grips{position:absolute;inset:0;pointer-events:none;z-index:3}
+.sr-grip{position:absolute;transform:translateX(-50%);width:32px;height:12px;min-height:0;display:grid;place-items:center;padding:0;border:0;border-radius:999px;background:var(--color-bg-container);color:var(--color-text-secondary);cursor:grab;opacity:0;transition:opacity .15s ease-out;touch-action:none;pointer-events:auto}
+.sr-grip .ic{width:12px;height:12px;transform:rotate(90deg)}
+.sr-grip.on,.sr-grip:hover,.sr-grip:focus-visible{opacity:1}
+.sr-grip:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:1px}
+.sr-grip:active{cursor:grabbing}
+.sr-grip[hidden],.sr-zone.sr-sorting .sr-grip{display:none}
+@media (hover:none){.sr-grip{opacity:.75}.sr-hint{display:none}}
+@media (pointer:coarse){.sr-grip::after{content:'';position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}}
+/* the drag: the card follows the pointer, a green bar shows where it lands, a dashed line under the rows takes it to a row of its own */
+.sr-zone.sr-sorting{user-select:none;-webkit-user-select:none}
+.sr-zone .sr-drag{z-index:5;opacity:.94;box-shadow:var(--shadow-popover);cursor:grabbing;transition:none}
+.sr-mark{position:absolute;width:3px;border-radius:2px;background:var(--color-brand-default);pointer-events:none;z-index:4}
+.sr-new{grid-column:1/-1;order:9999;min-height:56px;display:grid;place-items:center;border:2px dashed var(--color-border-default);border-radius:var(--radius-md);color:var(--color-text-secondary);font-size:13px}
+.sr-new.on{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg);color:var(--color-brand-default)}
+.sr-new[hidden],.sr-mark[hidden]{display:none}
+/* a saved chart as a short report: one cell like the cards — its first four bars, a lower line; the side sheet has it all */
+.sr-zone .sr-grid>.chart-card{gap:12px}
+.sr-zone .sr-grid>.chart-card .chart-head h2{font-size:14px;line-height:20px}
+.sr-zone .sr-grid>.chart-card .bars>.bar-row:nth-child(n+5){display:none}
+.sr-zone .sr-grid>.chart-card .bar-row{flex-wrap:wrap;gap:4px 8px}
+.sr-zone .sr-grid>.chart-card .bar-row-label{flex:1 1 0;order:0;white-space:normal;overflow:visible}
+.sr-zone .sr-grid>.chart-card .bar-row-val{order:1;flex:0 1 auto;min-width:0}
+.sr-zone .sr-grid>.chart-card .bar-row .bar{order:2;flex:1 1 100%}
+.sr-zone .sr-grid>.chart-card .rep-line{height:96px}
+/* the details in a side sheet (a click on a short report): the popup's own content, on the side like the system's drawers */
+.scrim.sr-side{place-items:stretch start;align-items:stretch;padding:0}
+.scrim.sr-side>.modal,.scrim.sr-side>.modal.wide,.scrim.sr-side>.modal.mid,.scrim.sr-side>.modal.xl{width:min(720px,100%);max-width:100%;height:100%;max-height:none;border-radius:0;border-inline-end:1px solid var(--color-border-subtle)}
+.scrim.sr-side>.modal>.modal-b{flex:1 1 auto;min-height:0}
+@media (prefers-reduced-motion:no-preference){.scrim.sr-side>.modal{animation:sr-in .18s ease-out}@keyframes sr-in{from{opacity:.4;transform:translateX(24px)}to{opacity:1;transform:none}}}
+@media (prefers-reduced-motion:reduce){.sr-zone .sr-open,.sr-grip{transition:none}}
+
+/* ---- the header assistant's tabs (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-ai-tabs.md): a tab per smart assistant under the popup's
+   head — «المدير العام» (everyone's) then the member's assistants. An assistant's tab shows the page's own chat in `.ai-host` (marketing.css
+   styles it there) and the manager's parts step aside; «كبّر بالعرض» (`.ai-panel.wide`) is the popup at the page's layout. ---- */
+.ai-tabs{flex:none;display:flex;align-items:center;gap:6px;padding:8px 12px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-container)}
+.ai-tabs::-webkit-scrollbar{display:none}
+.ai-tab{flex:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;font-size:13px;font-weight:500;line-height:20px;white-space:nowrap;cursor:pointer}
+.ai-tab:hover{background:var(--color-bg-hover)}
+.ai-tab[aria-selected=true]{background:var(--color-brand-subtle-bg);border-color:var(--color-brand-default);color:var(--color-brand-default);font-weight:700}
+.ai-tab:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:1px}
+.ai-tab .ic{flex:none}
+.ai-panel .ai-head .ai-wide{color:var(--color-brand-default)}
+.ai-host{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;container-type:inline-size;container-name:aihost}
+.ai-host[hidden]{display:none}
+.ai-panel:not([data-ai-tab="manager"])>:is(.ai-list,.ai-chips,.ai-form,.ai-note){display:none}
+.ai-panel.wide{max-width:calc(100vw - 16px);max-height:calc(100vh - 16px)}

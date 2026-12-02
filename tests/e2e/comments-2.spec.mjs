@@ -495,8 +495,8 @@ test('comment 14 — the accounts page: the comparison period\'s own «من» / 
   await expect(row('المرتبات').locator('.pcmp-v.was')).toContainText('8,000.00');
   await expect(row('المرتبات').locator('[data-cmp-tone]')).toHaveAttribute('data-cmp-tone', 'negative'); // an expense that grew is bad news
   await expect(row('المرتبات').locator('.pill')).toContainText('+13%');
-  await expect(row('المصروفات').locator('[data-cmp-tone]')).toHaveAttribute('data-cmp-tone', 'positive');
-  await expect(row('المصروفات').locator('.pill')).toContainText('−28%');
+  await expect(row('المصاريف').locator('[data-cmp-tone]')).toHaveAttribute('data-cmp-tone', 'positive'); // the kind «المصروفات» shows as «المصاريف» (Safwat 2 Dec)
+  await expect(row('المصاريف').locator('.pill')).toContainText('−28%');
   await expect(row('إجمالي المصروفات').locator('.pcmp-v.cur')).toContainText('10,800.00');
   await expect(row('إجمالي المصروفات').locator('.pcmp-v.was')).toContainText('10,500.00');
   // right under the period filter, before the tab's own cards
@@ -519,7 +519,7 @@ test('comment 14 — the accounts page: the comparison period\'s own «من» / 
   await update.click();
   await expect(card.locator('[data-cmp-per="was"]')).toHaveAttribute('data-range', cairoDay(-40) + '|' + cairoDay(-31));
   await expect(row('المرتبات').locator('.pcmp-v.was')).toContainText('8,000.00'); // day −33 is inside the typed period
-  await expect(row('المصروفات').locator('.pcmp-v.was')).toContainText('2,500.00');
+  await expect(row('المصاريف').locator('.pcmp-v.was')).toContainText('2,500.00');
   // chat ش10 (16 Nov): the comparison period picked from the calendars — «فترة المقارنة» above them (or a click in its field)
   await main.locator('.date-field').first().click();
   await expect(dp.locator('[data-rp-mode]')).toHaveAttribute('data-rp-mode', 'main');

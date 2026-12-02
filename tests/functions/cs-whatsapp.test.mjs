@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { phoneOfWaId, waIdOfPhone, waAuthUrl, EXTRAS, wabaIdsOf, phonesOf, textOf, parseWaWebhook, textBody, sentIdOf, syncBody, STATE_PREFIX } from '../../supabase/functions/_shared/cs-whatsapp.js';
+import { phoneOfWaId, waIdOfPhone, waAuthUrl, EXTRAS, wabaIdsOf, phonesOf, textOf, parseWaWebhook, textBody, sentIdOf, syncBody, STATE_PREFIX, businessIdsOf, tokenValidOf, idsOf, pickNumber, waPath } from '../../supabase/functions/_shared/cs-whatsapp.js';
 // WhatsApp 1 on the Cloud API by coexistence (phase 6, decision 26): the pure part of cs-whatsapp.
 
 const WABA = '1029384756'; const PHONE = '5566778899';
@@ -93,4 +93,22 @@ test('mediaBody: an image with its caption, a PDF as a document with its filenam
   assert.deepEqual(mediaOf({ type: 'image', image: { id: '1234567890', mime_type: 'image/jpeg', sha256: 'x' } }), { media_id: '1234567890', mime: 'image/jpeg', kind: 'image' });
   assert.deepEqual(mediaOf({ type: 'document', document: { id: '99999', mime_type: 'application/pdf', filename: 'a.pdf' } }), { media_id: '99999', mime: 'application/pdf', kind: 'document' });
   assert.equal(mediaOf({ type: 'text', text: { body: 'x' } }), null); assert.equal(mediaOf({ type: 'image', image: { id: 'bad id' } }), null);
+});
+
+test('the System User link (2 Dec): the portfolios of a token, a dead token, a list of ids, the number picked without asking', () => {
+  const dbg = { data: { is_valid: true, granular_scopes: [{ scope: 'business_management', target_ids: ['7788990011', 'x'] }, { scope: 'whatsapp_business_management', target_ids: [WABA] }] } };
+  assert.deepEqual(businessIdsOf(dbg), ['7788990011']);
+  assert.deepEqual(businessIdsOf({}), []);
+  assert.equal(tokenValidOf(dbg), true);
+  assert.equal(tokenValidOf({ data: { is_valid: false } }), false);
+  assert.equal(tokenValidOf({}), null);
+  assert.deepEqual(idsOf({ data: [{ id: WABA }, { id: 'abc' }, null] }), [WABA]);
+  assert.ok(waPath.businessWabas('7788990011', 'owned').includes('/7788990011/owned_whatsapp_business_accounts?'));
+  assert.ok(waPath.businessWabas('7788990011', 'client').includes('/client_whatsapp_business_accounts?'));
+  const n = (id, biz) => ({ waba: WABA, phone: { id, biz_app: biz } });
+  assert.equal(pickNumber([n('1', false)], null).phone.id, '1', 'the only number');
+  assert.equal(pickNumber([n('1', false), n('2', true)], null).phone.id, '2', 'the only one on the Business app');
+  assert.equal(pickNumber([n('1', true), n('2', true)], null), null, 'the admin chooses');
+  assert.equal(pickNumber([n('1', true), n('2', true)], '1').phone.id, '1');
+  assert.equal(pickNumber([n('1', true)], '9'), null);
 });

@@ -987,6 +987,21 @@ export async function installSupabaseMock(page, opts = {}) {
         });
         return json(200, out);
       }
+      // cs_customers_more (0199 — Safwat 2 Dec, his drawing of the customers): per customer what his orders say of him — the payment
+      // kinds, the confirmations and the sources (order_pay_kind / order_source_kind), kinds only; cs.view N → 42501, without orders.view
+      // nothing. `mock.csMoreOff` = before the migration (the function is not there)
+      if (method === 'POST' && path === '/rest/v1/rpc/cs_customers_more') {
+        if (mock.csMoreOff) return json(404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.cs_customers_more without parameters in the schema cache' });
+        if (hasPerm(u, 'cs.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'cs.view is needed' });
+        if (hasPerm(u, 'orders.view') === 'N') return json(200, []);
+        const payKind = (m) => { const x = String(m || '').toLowerCase().trim(); return !x ? null : x === 'cod' ? 'cod' : x.includes('souhoola') ? 'souhoola' : x.includes('installment') ? 'installments' : x.includes('-uig-') || x.includes('wallet') ? 'wallet' : x.startsWith('paymob') || x.includes('card') || x.includes('migs') ? 'card' : 'other'; };
+        const srcKind = (o) => { const x = String(o.utm_source || '').toLowerCase().replace(/\+/g, ' '); const t = String(o.attr_type || '').toLowerCase(); const pf = String(o.ad_platform || '').toLowerCase();
+          return t === 'organic' ? 'organic' : x.includes('tiktok') || pf === 'tiktok' ? 'tiktok' : x.includes('snap') ? 'snapchat' : ['x', 'twitter', 't.co', 'x.com'].includes(x) || x.includes('twitter') ? 'x' : x.includes('whatsapp') || x.startsWith('wa.me') ? 'whatsapp'
+            : (x === 'ig' || x.includes('instagram')) && !x.includes('facebook') ? 'instagram' : x.includes('facebook') || /^(fb|meta)([^a-z]|$)/.test(x) || pf === 'meta' ? 'facebook' : x.includes('google') || pf === 'google' ? 'google' : 'site'; };
+        const uniq = (l) => [...new Set(l.filter(Boolean))].sort();
+        return json(200, mock.cs.customers.filter((c) => !c.merged_into && c.phone).map((c) => { const os = mock.orders.filter((o) => !o.deleted_at && normPhone(o.customer_phone) === c.phone); if (!os.length) return null;
+          return { id: c.id, payments: uniq(os.map((o) => payKind(o.payment_method))), confirms: uniq(os.map((o) => (o.confirm === 'مؤكد بعربون' ? 'deposit' : o.confirm === 'مؤكد بدون عربون' ? 'nodeposit' : null))), sources: uniq(os.map(srcKind)) }; }).filter(Boolean));
+      }
       // cs_campaign_schedule (0042, decision 23): cs.manage; a draft / paused campaign; the queued recipients = the picked customers who
       // agreed, are not blocked / merged and have a phone; the campaign «مجدولة» at p_at with its size
       if (method === 'POST' && path === '/rest/v1/rpc/cs_campaign_schedule') {
@@ -1625,7 +1640,7 @@ export async function installSupabaseMock(page, opts = {}) {
         };
         // RLS activity_log_select (0006, 0046): an active user's own rows; every row with settings.view — but the HR ones (entity 'hr')
         // with hr.view F too
-        if (t === 'activity_log') return answer(mock.activityRows.filter((r) => ((viewPerm(u) !== 'N' && (r.entity !== 'hr' || hasPerm(u, 'hr.view') === 'F')) || (u.status === 'active' && r.actor === u.id)) && f.match(r)));
+        if (t === 'activity_log') return answer(mock.activityRows.filter((r) => ((viewPerm(u) !== 'N' && (r.entity !== 'hr' || hasPerm(u, 'hr.view') === 'F') && (r.entity !== 'hr_pay' || hasPerm(u, 'sensitive.salaries') === 'F') /* 0196: the salaries' edits */) || (u.status === 'active' && r.actor === u.id)) && f.match(r)));
         // RLS alerts_select (0002): an active user sees the alerts addressed to them or to their role
         const visible = (a) => u.status === 'active' && (a.user_id === u.id || a.role_id === u.role_id);
         if (t === 'alerts') return answer(mock.alerts.filter((a) => visible(a) && f.match(a)));
@@ -1916,6 +1931,7 @@ export async function installSupabaseMock(page, opts = {}) {
       if (method === 'POST' && path === '/rest/v1/rpc/log_activity') {
         if (mock.activityDelayMs) await new Promise((r) => setTimeout(r, mock.activityDelayMs));
         const b = body(); mock.activity.push({ ...b, aal: aal() });
+        if (/^hr\.payroll\.edit/.test(String(b.action || ''))) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "activity_log"' }); // 0196: only hr_payroll_edit writes that row
         activityId += 1; mock.activityRows.push({ id: activityId, at: new Date().toISOString(), actor: u.id, action: b.action, entity: b.entity ?? null, entity_id: b.entity_id ?? null, new_value: b.new_value ?? null }); // actor / at / id: the server's (0002 trigger)
         return empty(204).catch(() => {}); // the page may be gone after a long delay
       }
@@ -2326,11 +2342,20 @@ export async function installSupabaseMock(page, opts = {}) {
       if (action === 'status') { if (!canView) return json(401, { error: 'unauthorized' }); return json(200, { result: 'ok', linked: W.linked, channel: chan(), ...(isAdmin(u) ? { configured: W.configured, config_id: W.configId, verify_configured: true, webhook_url: 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-whatsapp', redirect: 'https://operation-system.ibtekr.club/meta-callback.html', ...(W.linked ? { number: { display: W.number, name: 'Ibtekr', biz_app: true } } : {}) } : {}) }); }
       if (['connect_start', 'connect_callback', 'connect_token', 'sync', 'disconnect'].includes(action) && !isAdmin(u)) return json(401, { error: 'unauthorized' });
       if (action === 'connect_token') {
-        if (!/^\d{5,30}$/.test(String(b.waba_id || '')) || !/^\d{5,30}$/.test(String(b.phone_id || ''))) return json(400, { error: 'bad_request', field: 'waba_id' });
+        // like cs-whatsapp (2 Dec): the token alone finds the numbers (W.tokenNumbers — default the App Review test number); the ids
+        // typed by hand pick one; several → choose; a number on the WhatsApp Business app gets the syncs asked for
         if (String(b.token || '').length < 40) return json(400, { error: 'bad_request', field: 'token' });
-        W.linked = true; W.number = '+1 555 161 0811'; W.last = { manual: true, waba_id: b.waba_id, phone_id: b.phone_id, token_len: String(b.token).length };
-        Object.assign(c1, { kind: 'meta', status: 'connected', number: W.number, since: now, meta: { waba_id: b.waba_id, phone_id: b.phone_id, manual: true }, updated_at: now });
-        return json(200, { result: 'ok', linked: true, manual: true, number: { display: W.number, name: 'Test Number' }, channel: chan() });
+        if ((b.waba_id && !/^\d{5,30}$/.test(String(b.waba_id))) || (b.phone_id && !/^\d{5,30}$/.test(String(b.phone_id)))) return json(400, { error: 'bad_request', field: b.waba_id && !/^\d{5,30}$/.test(String(b.waba_id)) ? 'waba_id' : 'phone_id' });
+        const nums = W.tokenNumbers || (b.phone_id ? [{ id: String(b.phone_id), waba_id: String(b.waba_id || ''), display: '+1 555 161 0811', name: 'Test Number', biz_app: false }] : []);
+        if (!nums.length) return json(400, { error: 'no_account' });
+        const picked = b.phone_id ? nums.find((n) => n.id === String(b.phone_id)) : nums.length === 1 ? nums[0] : nums.filter((n) => n.biz_app).length === 1 ? nums.find((n) => n.biz_app) : null;
+        if (!picked && b.phone_id) return json(400, { error: 'no_number' });
+        if (!picked) return json(200, { result: 'choose', numbers: nums });
+        W.linked = true; W.number = picked.display; W.last = { manual: true, waba_id: picked.waba_id, phone_id: picked.id, token_len: String(b.token).length };
+        W.calls = W.calls || []; W.calls.push('connect_token');
+        const sync = picked.biz_app ? { contacts: 'requested', history: W.historyRefused || 'requested' } : null;
+        Object.assign(c1, { kind: 'meta', status: 'connected', number: W.number, since: now, meta: { waba_id: picked.waba_id, phone_id: picked.id, manual: true, biz_app: picked.biz_app }, updated_at: now });
+        return json(200, { result: 'ok', linked: true, manual: true, number: { display: W.number, name: picked.name, biz_app: picked.biz_app }, sync, channel: chan() });
       }
       if (action === 'connect_start') {
         if (!W.configured || !W.configId) return json(503, { error: 'not_configured', configured: W.configured, config_id: W.configId });

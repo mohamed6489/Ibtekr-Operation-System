@@ -1621,7 +1621,7 @@ export async function installSupabaseMock(page, opts = {}) {
         };
         // RLS activity_log_select (0006, 0046): an active user's own rows; every row with settings.view — but the HR ones (entity 'hr')
         // with hr.view F too
-        if (t === 'activity_log') return answer(mock.activityRows.filter((r) => ((viewPerm(u) !== 'N' && (r.entity !== 'hr' || hasPerm(u, 'hr.view') === 'F')) || (u.status === 'active' && r.actor === u.id)) && f.match(r)));
+        if (t === 'activity_log') return answer(mock.activityRows.filter((r) => ((viewPerm(u) !== 'N' && (r.entity !== 'hr' || hasPerm(u, 'hr.view') === 'F') && (r.entity !== 'hr_pay' || hasPerm(u, 'sensitive.salaries') === 'F') /* 0196: the salaries' edits */) || (u.status === 'active' && r.actor === u.id)) && f.match(r)));
         // RLS alerts_select (0002): an active user sees the alerts addressed to them or to their role
         const visible = (a) => u.status === 'active' && (a.user_id === u.id || a.role_id === u.role_id);
         if (t === 'alerts') return answer(mock.alerts.filter((a) => visible(a) && f.match(a)));
@@ -1912,6 +1912,7 @@ export async function installSupabaseMock(page, opts = {}) {
       if (method === 'POST' && path === '/rest/v1/rpc/log_activity') {
         if (mock.activityDelayMs) await new Promise((r) => setTimeout(r, mock.activityDelayMs));
         const b = body(); mock.activity.push({ ...b, aal: aal() });
+        if (/^hr\.payroll\.edit/.test(String(b.action || ''))) return json(403, { code: '42501', message: 'new row violates row-level security policy for table "activity_log"' }); // 0196: only hr_payroll_edit writes that row
         activityId += 1; mock.activityRows.push({ id: activityId, at: new Date().toISOString(), actor: u.id, action: b.action, entity: b.entity ?? null, entity_id: b.entity_id ?? null, new_value: b.new_value ?? null }); // actor / at / id: the server's (0002 trigger)
         return empty(204).catch(() => {}); // the page may be gone after a long delay
       }

@@ -59,7 +59,7 @@ test('the alert form in the assistants\' section: «معلومات» and «تح�
   await form.locator('#nr-el').click(); await expect(options(page)).toHaveText(['الذكاء الاصطناعي']); await options(page).first().click();
   await form.locator('#nr-type').click(); await expect(options(page)).toHaveText(['معلومات', 'تحديث']); await page.getByRole('option', { name: 'معلومات' }).click();
   await form.locator('#nr-state').click();
-  await expect(options(page)).toHaveText(['آخر التريندات', 'إعلانات المنافسين', 'أعطال النظام', 'حالة البيكسل', 'تحديثات ووردبريس', 'أداء الحملات الإعلانية', 'مشاكل API', 'مساحة التخزين', 'كفاءة النظام']);
+  await expect(options(page)).toHaveText(['آخر التريندات', 'إعلانات المنافسين', 'أعطال النظام', 'حالة البيكسل', 'تحديثات ووردبريس', 'أداء الحملات الإعلانية', 'مشاكل API', 'مساحة التخزين', 'كفاءة النظام', 'أداء المنشورات (السوشيال ميديا)']);
   await page.getByRole('option', { name: 'مساحة التخزين' }).click();
   await expect(form.locator('#nr-param')).toHaveValue('80'); // the storage's limit, as it was
   await expect(form.locator('[data-nr-owner="dev"]')).toContainText('بييجي من «المبرمج الذكي»');
@@ -71,7 +71,7 @@ test('the alert form in the assistants\' section: «معلومات» and «تح�
   await form.locator('#nr-type').click(); await page.getByRole('option', { name: 'تحديث' }).click();
   await expect(form.locator('[data-nr-owner]')).toHaveCount(0); // no state yet
   await form.locator('#nr-state').click();
-  await expect(options(page)).toHaveText(['إضافة قاعدة', 'حذف قاعدة', 'تعديل قاعدة', 'إضافة سكيل', 'حذف سكيل', 'تعديل سكيل', 'إضافة مساعد', 'تعديل مساعد', 'حذف مساعد']);
+  await expect(options(page)).toHaveText(['إضافة قاعدة', 'حذف قاعدة', 'تعديل قاعدة', 'إضافة سكيل', 'حذف سكيل', 'تعديل سكيل', 'إضافة مساعد', 'تعديل مساعد', 'حذف مساعد', 'نشر بوست', 'تعديل بوست', 'حذف بوست']);
   await page.getByRole('option', { name: 'حذف قاعدة' }).click();
   await expect(form.locator('[data-nr-owner="manager"]')).toContainText('بييجي من «المدير العام»');
   await form.locator('#nr-name').fill('قاعدة اتمسحت');

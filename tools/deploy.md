@@ -3022,3 +3022,12 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
    - بعد ساعة: `select count(*) from cron.job_run_details where status = 'succeeded' and end_time < now() - interval '2 days';` ← 0.
 3. **RLS على الحي:** workflow `rls-live` بـ `rls_db_tune`.
 - مساحة الجدول بتتعاد استخدامها (مش بتتشال من الملف — `VACUUM FULL` على `cron` مش متاح لينا)، فالداتابيز مابتكبرش تاني بسببه.
+
+#### 2.7.186 «الذكاء الاصطناعي» على رسمة صفوت التانية — أداء المنشورات و«نشر / تعديل / حذف بوست» والأقسام بأسامي المساعدين (`0201` — `docs/superpowers/plans/2026-12-02-ai-alerts-2.md`)
+1. **انشر `notify`** (الكتالوج بنسخته والمحرّك واللقطة): من غيره «نشر بوست» القديم بيتقري زي ما هو والجديد مالوش مصدر.
+2. **طبّق `0202_ai_alerts_posts.sql`** (بعد `0201`): بينقل «نشر بوست» بتاع الميديا باير لـ «تحديث › نشر بوست» تحت «المدير العام» للأدمن، وبيضيف «تعديل بوست» و«حذف بوست» هناك و«أداء المنشورات (السوشيال ميديا)» تحت الميديا باير للأدمن و«ميديا باير»، وبيسمّي الأقسام الفرعية بأسامي المساعدين بترتيب صفحة «الذكاء الاصطناعي». مفيش مسح.
+3. **اتأكد:**
+   - `select d.name, d.sort, string_agg(r.type||'.'||r.state, ', ' order by r.sort) from notif_sections d left join notif_rules r on r.section_id = d.id and r.element = 'ai' where d.parent_id = (select id from notif_sections where parent_id is null and name = 'مساعدين الذكاء الاصطناعي') group by d.id order by d.sort;` ← «المدير العام» أول قسم وفيه الـ 12 «تحديث»، «الميديا باير الذكي» فيه `info.posts`، و«باقي المساعدين» آخر قسم.
+   - `select count(*) from notif_rules where element = 'ai' and type = 'buyer';` ← 0.
+   - بعد أول لفّتين لـ `notify`: `select value ? 'posts' from sync_state where key = 'ai_snapshot';` ← true.
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_ai_alerts_posts`.

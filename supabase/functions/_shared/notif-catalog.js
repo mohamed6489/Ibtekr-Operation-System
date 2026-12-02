@@ -47,6 +47,8 @@
     if (e === 'ai' && t === 'dev' && (s === 'wp' || s === 'api' || s === 'speed')) return ['ai', 'info', s];
     if (e === 'faults' && t === 'fault') return ['ai', 'info', 'faults'];
     if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
+    // Safwat 2 Dec (his second drawing — 0202 moved the saved rules the same way): a post published is the general manager's «تحديث»
+    if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
     return [e, t, s];
   }
   function reqKindOf(type, hr, leaveTypes, title) {
@@ -146,13 +148,16 @@
       { id: 'info', label: 'معلومات', kind: 'event', states: [S('trends', 'آخر التريندات', { agent: 'designer' }), S('rival_ads', 'إعلانات المنافسين', { agent: 'buyer' }),
         S('faults', 'أعطال النظام', { agent: 'dev', level: 'critical' }), S('pixel', 'حالة البيكسل', { agent: 'buyer' }), S('wp', 'تحديثات ووردبريس', { agent: 'dev' }),
         S('campaigns', 'أداء الحملات الإعلانية', { agent: 'buyer' }), S('api', 'مشاكل API', { agent: 'dev' }),
-        S('storage', 'مساحة التخزين', { agent: 'dev', kind: 'state', level: 'critical', param: { key: 'pct', label: 'لما توصل كام %', def: 80 } }), S('speed', 'كفاءة النظام', { agent: 'dev' })] },
+        S('storage', 'مساحة التخزين', { agent: 'dev', kind: 'state', level: 'critical', param: { key: 'pct', label: 'لما توصل كام %', def: 80 } }), S('speed', 'كفاءة النظام', { agent: 'dev' }),
+        // Safwat 2 Dec (his second drawing — docs/superpowers/plans/2026-12-02-ai-alerts-2.md): the page's posts and their numbers (mkt_posts)
+        S('posts', 'أداء المنشورات (السوشيال ميديا)', { agent: 'buyer' })] },
       // «كل تنبيهات التحديث تبقى عند المدير العام يعني تيجي من خلاله»: what changed in the assistants' own setup — a rule (a written one
-      // or one that runs by itself), a skill, an assistant
+      // or one that runs by itself), a skill, an assistant — and (his second drawing, 2 Dec) a post published, edited or deleted
       { id: 'update', label: 'تحديث', kind: 'event', states: [['rule_add', 'إضافة قاعدة'], ['rule_delete', 'حذف قاعدة'], ['rule_edit', 'تعديل قاعدة'], ['skill_add', 'إضافة سكيل'], ['skill_delete', 'حذف سكيل'],
-        ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد']].map(([id, label]) => S(id, label, { agent: 'manager' })) },
-      // ---- the first division's types his drawing does not hold (`old`): the rules saved on them work as they did
-      { id: 'buyer', label: 'الميديا باير', kind: 'event', old: true, states: [S('post', 'نشر بوست')] },
+        ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد'],
+        ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']].map(([id, label]) => S(id, label, { agent: 'manager' })) },
+      // ---- the first division's types his drawing does not hold (`old`): the rules saved on them work as they did (the media buyer's
+      // «نشر بوست» is the manager's «تحديث › نشر بوست» now — moved())
       { id: 'designer', label: 'الديزاينر', kind: 'event', old: true, states: [S('campaign', 'بناء حملة')] },
       // the bell's redesign decision 4: each built-in assistant its own type — its team's daily summary (ref «team:»), the work late at
       // its team (« late:» / «cs-late:»), and its own rules («rule:»); «باقي المساعدين» = the assistants the admin added

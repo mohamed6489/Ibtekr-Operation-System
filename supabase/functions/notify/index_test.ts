@@ -697,6 +697,47 @@ Deno.test('«تحديث» (0197): a rule, a skill or an assistant added, edited 
   await at('2026-11-08T08:45:00.000Z'); assertEquals(s.db.rows('alerts').length, 4, 'each change is told once'); assertEquals(upds().length, 5);
 });
 
+// Safwat 2 Dec (his second drawing — docs/superpowers/plans/2026-12-02-ai-alerts-2.md): «تحديث › نشر / تعديل / حذف بوست» through the
+// general manager (the media buyer's old «نشر بوست» reads as «نشر بوست» now) and «معلومات › أداء المنشورات» the media buyer's daily digest
+Deno.test('posts (0202): a post published, edited or deleted since the last look is the general manager\'s note and his rules\' alert on the next tick; the old «نشر بوست» reads the same; «أداء المنشورات» once a day by the media buyer', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z'; const R = (id: string, type: string, state: string, x: any = {}) => rule(id, { name: state, element: 'ai', type, state, at: '00:00', show: 'until_read', hours: 2, roles: ['admin'], last_run: LAST, ...x });
+  const seed: any = SEED();
+  seed.notif_sections = [{ id: SEC_MAIN, parent_id: null, name: 'مساعدين الذكاء الاصطناعي', sort: 0 }, { id: SEC_SUB, parent_id: SEC_MAIN, name: 'المدير العام', sort: 0 }];
+  seed.notif_rules = [R('r-pub', 'update', 'post_publish'), R('r-ed', 'update', 'post_edit'), R('r-del', 'update', 'post_delete'), R('r-old', 'buyer', 'post'), R('r-perf', 'info', 'posts')];
+  seed.alerts = []; seed.alert_reads = []; seed.ai_agents = AI_AGENTS(); seed.ai_agent_notes = []; seed.sync_state = []; seed.ai_agent_kb = []; seed.settings.push({ section: 'ai', data: {} });
+  const P = (id: number, x: any) => ({ id, campaign_id: null, piece: null, kind: 'بوست', name: 'بوست ' + id, caption: 'كابشن سري', caption_orig: '', tags: '', images: [], platform: 'فيسبوك', day: '2026-11-08', time: '10:00', how: 'publish',
+    status: 'مجدول', was_live: false, src: 'system', published_at: null, deleted_at: null, created_at: '2026-11-07T10:00:00Z', updated_at: '2026-11-07T10:00:00Z', views: 0, reach: 0, likes: 0, comments: 0, shares: 0, eng: 0, attempts: 0, ...x });
+  seed.mkt_posts = [P(1, {}), P(2, { status: 'اتنشر', published_at: '2026-11-07T11:00:00Z', views: 1200, reach: 1000, eng: 50 }), P(3, { status: 'اتنشر', published_at: '2026-11-07T12:00:00Z', views: 300, reach: 0, likes: 6, comments: 2, shares: 2 })];
+  const s = setup({ seed }); let nid = 100; const rpc = s.deps.db.rpc.bind(s.deps.db);
+  (s.deps.db as any).rpc = (name: string, a: any) => {
+    if (name === 'ai_agent_note_add') { const row = { id: ++nid, agent: a.p_agent, kind: a.p_kind, title: a.p_title, body: a.p_body, ref: a.p_ref, link: a.p_link, created_at: clock };
+      return s.db.from('ai_agent_notes').insert(row).then(() => ({ data: row.id, error: null })); }
+    if (name === 'ai_agent_note_clear' || name === 'ai_agent_bankless') return Promise.resolve({ data: 0, error: null });
+    return rpc(name, a);
+  };
+  let clock = NOW; const at = (t: string) => { clock = t; return cron({ ...s.deps, now: () => t }); };
+  // the first look: the snapshot keeps the posts (never the caption); the digest tells the two posts of the week
+  const r1 = await at(NOW); assertEquals(r1.res.status, 200, JSON.stringify(r1.body)); assertEquals(r1.body.ai, { changes: 0, notes: 0 });
+  const snap = s.db.rows('sync_state').find((x: any) => x.key === 'ai_snapshot'); assertEquals(Object.keys(snap.value.posts).sort(), ['1', '2', '3']); assertFalse(JSON.stringify(snap.value).includes('كابشن سري'));
+  const perf = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-perf');
+  assertEquals(perf.map((a: any) => [a.entity_id, a.entity, a.meta.g, a.meta.gid]), [['posts:2026-11-08', 'marketing-publog', 'agent', 'buyer']]);
+  assertEquals(perf[0].body, 'منشورين آخر 7 أيام · 1,500 مشاهدة · 60 تفاعل · نسبة التفاعل 4.6%');
+  // one is published, one edited, one deleted
+  await s.db.from('mkt_posts').update({ status: 'اتنشر', published_at: '2026-11-08T08:05:00Z', updated_at: '2026-11-08T08:05:00Z' }).eq('id', 1);
+  await s.db.from('mkt_posts').update({ caption: 'كابشن تاني', updated_at: '2026-11-08T08:06:00Z' }).eq('id', 2);
+  await s.db.from('mkt_posts').update({ status: 'اتحذف', deleted_at: '2026-11-08T08:07:00Z', updated_at: '2026-11-08T08:07:00Z' }).eq('id', 3);
+  const r2 = await at('2026-11-08T08:15:00.000Z'); assertEquals(r2.body.ai, { changes: 3, notes: 3 });
+  const N = s.db.rows('ai_agent_notes').filter((n: any) => String(n.ref).startsWith('upd:post:'));
+  assertEquals(N.map((n: any) => String(n.ref).split(':').slice(0, 3).join(':')).sort(), ['upd:post:delete', 'upd:post:edit', 'upd:post:publish']);
+  assert(N.every((n: any) => n.agent === 'manager' && n.link === 'marketing-publog')); assertFalse(JSON.stringify(N).includes('كابشن'));
+  // the next tick: each rule its note — the old «نشر بوست» (ai.buyer.post) reads as «تحديث › نشر بوست»
+  await at('2026-11-08T08:30:00.000Z');
+  const A = s.db.rows('alerts'); const by = (id: string) => A.filter((a: any) => a.rule_id === id);
+  assertEquals([by('r-pub').length, by('r-old').length, by('r-ed').length, by('r-del').length, by('r-perf').length], [1, 1, 1, 1, 1], 'the digest once a day');
+  assertEquals(by('r-old')[0].kind, 'rule:ai.update'); assertEquals(by('r-pub')[0].body, 'اتنشر بوست «بوست 1» على فيسبوك');
+  assert(['r-pub', 'r-ed', 'r-del'].every((id) => by(id)[0].meta.gid === 'manager' && by(id)[0].entity === 'marketing-publog'));
+});
+
 Deno.test('0178 «حالة المتابعة» (Safwat 29 Nov): a label put on a maker since the last run → the maker\'s card «بواسطة ‹العضو›»; «any» takes every label, a key its own; a cleared label and an older one are no alert; the note never in the alert', async () => {
   const LAST = '2026-11-08T07:45:00.000Z';
   const s = withRules([

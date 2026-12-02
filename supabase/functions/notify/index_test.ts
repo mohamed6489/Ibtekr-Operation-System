@@ -877,6 +877,37 @@ Deno.test('«أوردرات ملغية» for a maker from the same log: an order
   assertEquals(A.find((a: any) => String(a.entity_id) === 'mk:cancelled:14:' + V2).meta.nums.join(','), '2302');
 });
 
+// Safwat 2 Dec — «أعضاء الفريق › تحديث»: «ناقص في الوضع اضافة عضو و حذف عضو و تعديل عضو و وقف عضو و تنشيط عضو»; and «شيل تقييم
+// العملاء من التقارير و التنبيهات» (docs/superpowers/plans/2026-12-02-reports-catalogue.md)
+Deno.test('Safwat 2 Dec — a member added, edited, suspended, activated or deleted reaches its rule from the engine\'s own look at the team (the first look says nothing, nothing twice); a rule on «تقييم العملاء» is not run', async () => {
+  const KINDS = ['member_add', 'member_delete', 'member_edit', 'member_suspend', 'member_activate'];
+  const NEW = '00000000-0000-4000-8000-0000000000c9';
+  const rules = KINDS.map((st) => rule('r-' + st, { name: st, element: 'team', type: 'update', state: st, roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' }));
+  rules.push(rule('r-rate', { name: 'تقييم عميل واطي', element: 'messages', type: 'ratings', state: 'low', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' }));
+  const s = withRules(rules);
+  const of = (st: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-' + st);
+  await cron(s.deps); // the first look: it is kept, and says nothing
+  assertEquals(s.db.rows('alerts').length, 0, JSON.stringify(s.db.rows('alerts').map((a: any) => a.title)));
+  const snap = s.db.rows('sync_state').find((x: any) => x.key === 'team_snapshot');
+  assert(snap, 'the look is kept'); assertFalse(/0100000000|x\.test/.test(JSON.stringify(snap.value)), 'a name, a status and a fingerprint — no phone, no e-mail');
+  // the team changes: one added, one edited, one suspended, one activated, one deleted
+  await s.db.from('profiles').insert({ id: NEW, name: 'ريم', email: 'reem@x.test', phone: '01000000009', role_id: 'cs', status: 'active' });
+  await s.db.from('profiles').update({ title: 'مشرف تشغيل' }).eq('id', OPS);
+  await s.db.from('profiles').update({ status: 'suspended' }).eq('id', CS);
+  await s.db.from('profiles').update({ status: 'active' }).eq('id', VF);
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(KINDS.map((k) => of(k).length), [1, 0, 1, 1, 1], JSON.stringify(s.db.rows('alerts').map((a: any) => [a.rule_id, a.title])));
+  assertEquals(of('member_add')[0].meta.g, 'member'); assert(/ريم/.test(JSON.stringify(of('member_add')[0])), 'the member by his name');
+  assert(/علي/.test(JSON.stringify(of('member_edit')[0]))); assert(/سارة/.test(JSON.stringify(of('member_suspend')[0]))); assert(/نور/.test(JSON.stringify(of('member_activate')[0])));
+  for (const a of s.db.rows('alerts')) assertFalse(/0100000000|x\.test/.test(JSON.stringify(a)), 'no phone and no e-mail in an alert');
+  // the next tick: the member is deleted — and nothing of the tick before is told again
+  s.db.drop('profiles', NEW);
+  await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
+  assertEquals(KINDS.map((k) => of(k).length), [1, 1, 1, 1, 1]);
+  assert(/ريم/.test(JSON.stringify(of('member_delete')[0])), 'the deleted member by the name he had');
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-rate').length, 0, 'a rule on a type taken out of the system is not run');
+});
+
 Deno.test('«لحظي» on an event: told on the first tick after it happens at any hour — «في ميعاد» keeps it for its time; a report with a fixed time ignores «لحظي»', async () => {
   const s = withRules([rule('r-ev', { name: 'أوردر جديد', element: 'orders', type: 'update', state: 'new', roles: ['admin'], instant: true, show: 'until_read', hours: 2, last_run: '2026-11-07T22:00:00.000Z' }),
     rule('r-ev-at', { name: 'أوردر جديد الصبح', element: 'orders', type: 'update', state: 'new', roles: ['admin'], show: 'until_read', hours: 2, last_run: '2026-11-07T22:00:00.000Z' }),

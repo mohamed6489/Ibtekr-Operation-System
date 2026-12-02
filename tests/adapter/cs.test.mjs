@@ -34,7 +34,7 @@ const SEG = { id: G1, name: 'VIP راضيين', min_total: '5000.00', min_orders
 const CAMP = { id: 'f0000000-0000-4000-8000-000000000001', name: 'عرض أكتوبر', segment_id: G1, channel: 'wa1', body: 'خصم 10%', image_path: null, discount_code: 'OCT10', scheduled_at: null, cap_per_day: 300, min_delay_s: 20, status: 'مسودة', size: 12, stats: { sent: 3, read: 1 }, created_by: ME, created_at: '2026-10-21T00:00:00Z', updated_at: iso(DAY) };
 const CHANS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected', number: null, cap_per_day: 300, since: null, last_message_at: null, updated_at: null }, { id: 'messenger', name: 'ماسنجر', audience: 'customers', kind: 'meta', status: 'disconnected', number: null, cap_per_day: 1000, since: null, last_message_at: null, updated_at: null }];
 const BASE_PERMS = { 'cs.view': 'F', 'cs.reply': 'F', 'cs.manage': 'F', 'sensitive.customer_phone': 'F', 'orders.view': 'F' };
-function load({ responses = {}, perms = BASE_PERMS, admin = false, channelThrows = false } = {}) {
+function load({ responses = {}, perms = BASE_PERMS, admin = false, channelThrows = false, win = {} } = {}) {
   const stub = stubClient({ channelThrows, responses: { 'rpc:cs_customers_list': ok(CUST), cs_conversations: ok(CONVS), cs_messages: ok(MSGS), cs_segments: ok([SEG]), cs_campaigns: ok([CAMP]), cs_channels: ok(CHANS),
     cs_customer_notes: ok([{ id: 1, customer_id: C1, text: 'بتحب التغليف كهدية', author: SARA, at: iso(2 * 3600e3) }]), cs_team_ratings: ok([{ id: 1, customer_id: C1, conversation_id: K2, sat: 4, manners: 3, note: null, by_user: ME, at: iso(5 * DAY) }]),
     settings: ok({ data: { routing: 'manual', sla_warn: 5, sla_late: 20 } }), ...responses } });
@@ -44,6 +44,7 @@ function load({ responses = {}, perms = BASE_PERMS, admin = false, channelThrows
     IBActivity: { log: (action, detail, meta) => { logs.push([action, detail, meta]); return Promise.resolve(); } },
     IBVendors: { store: { get: (id) => (id === V1 ? { id: V1, name: 'Art Craft' } : null) } },
     IbtekrCS: { normPhone: (v) => String(v).replace(/\D/g, ''), validateRatingOverride: (s, r) => (!(s >= 1 && s <= 5) ? 'اختار تقييم' : !r ? 'اكتب السبب' : null), validateTeamRating: (r) => (r && r.sat >= 1 && r.sat <= 5 && r.manners >= 1 && r.manners <= 5 ? {} : { sat: 'x' }), validateSegment: (s, names) => (!String(s.name || '').trim() ? { name: 'اكتب اسم الشريحة' } : names.includes(s.name) ? { name: 'الاسم موجود' } : {}) } };
+  Object.assign(window, win); // a page's own piece a test needs beside the adapter (IBCustomerFilters …)
   runInNewContext(src, { window, document: { dispatchEvent(e) { events.push(e.type); } }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }, Promise, Date, Number, String, Array, Object, JSON, Map, Set, Math, setTimeout, clearTimeout, Intl, Error });
   return { S: window.IBCS, stub, events, logs };
 }
@@ -247,6 +248,47 @@ test('segments: save (insert / update with the rules\' columns, validated by Ibt
   const del = load({ responses: { cs_segments: (q) => (q.some((c) => c.op === 'delete') ? ok([{ id: G1 }]) : ok([SEG])) } }); await del.S.load();
   eq(await del.S.deleteSegment(G1), { ok: true }); eq(del.S.data.segments, []); assert.equal(del.S.data.campaigns[0].segId, null);
   eq(opsOf(del.stub.calls, 'cs_segments').filter((c) => c.op === 'delete' || c.op === 'eq').slice(-2), [{ op: 'delete', args: [] }, { op: 'eq', args: ['id', G1] }]);
+});
+
+test('0199 — what a customer\'s orders say of him (cs_customers_more: the payment kinds, the confirmations, the sources) is hung on him; before the migration the three stay unknown', async () => {
+  const { S, stub } = load({ responses: { 'rpc:cs_customers_more': ok([{ id: C1, payments: ['card', 'cod'], confirms: ['deposit'], sources: ['facebook', 'site'] }]) } });
+  await S.load();
+  eq([S.customer(C1).payments, S.customer(C1).confirms, S.customer(C1).sources], [['card', 'cod'], ['deposit'], ['facebook', 'site']]);
+  eq([S.customer(C2).payments, S.customer(C2).confirms, S.customer(C2).sources], [[], [], []], 'a customer with no order has none');
+  assert.ok(stub.calls.some((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_more'));
+  assert.ok(!JSON.stringify(stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_more')).includes('010'), 'nothing of a customer is sent to it');
+  // before 0199 the function is not there: the page loads as it did and the three are not known (never «he paid nothing»)
+  const old = load({ responses: { 'rpc:cs_customers_more': { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } } }); await old.S.load();
+  assert.equal(old.S.state(), 'ready'); eq([old.S.customer(C1).payments, old.S.customer(C1).confirms, old.S.customer(C1).sources], [undefined, undefined, undefined]);
+});
+
+test('the governorate\'s name (Safwat 2 Dec — the address in the register): a code of the website (EG-01) reads by its name in woo_states; a code with no name, a name typed by hand and an unreadable list show as they are', async () => {
+  const rows = [{ ...CUST[0], province: 'EG-01' }, { ...CUST[1], province: 'EG-14' }];
+  const { S, stub } = load({ responses: { 'rpc:cs_customers_list': ok(rows), woo_states: ok([{ code: 'EG-01', name: 'Cairo' }, { code: 'EG-02', name: '' }, { code: '', name: 'x' }]) } });
+  await S.load();
+  eq(opsOf(stub.calls, 'woo_states').map((c) => [c.op, c.args]), [['select', ['code, name']]]); // the list alone, nothing of a customer
+  eq([S.customer(C1).province, S.customer(C1).provinceName], ['EG-01', 'Cairo']); // the stored code stays what a filter and «تعديل» read
+  eq([S.customer(C2).province, S.customer(C2).provinceName], ['EG-14', 'EG-14']);
+  eq([S.provinceName('EG-01'), S.provinceName('EG-02'), S.provinceName('القاهرة'), S.provinceName(null)], ['Cairo', 'EG-02', 'القاهرة', '']);
+  // the list refused or down: the customers still load, the code shows
+  const down = load({ responses: { 'rpc:cs_customers_list': ok(rows), woo_states: { data: null, error: { code: '42501', message: 'permission denied' } } } }); await down.S.load();
+  assert.equal(down.S.state(), 'ready'); assert.equal(down.S.customer(C1).provinceName, 'EG-01');
+  // a name kept by hand (no code) is itself
+  const hand = load(); await hand.S.load(); assert.equal(hand.S.customer(C1).provinceName, 'القاهرة'); assert.equal(hand.S.customer(C2).provinceName, '');
+});
+
+test('a segment before 0199: the conditions the column\'s check knew are written in the shapes it knew; a condition of the drawing says the migration is needed', async () => {
+  const refuse = { data: null, error: { code: '23514', message: 'new row for relation "cs_segments" violates check constraint "cs_segments_filters_check"' } };
+  const { S, stub } = load({ win: { IBCustomerFilters: { compact: (v) => v || {} } }, responses: { cs_segments: (q) => { const w = q.find((c) => c.op === 'insert'); if (!w) return ok([SEG]);
+    return /"(gt|lt|before|within):|facebook|"pay"|"[1-5]-[1-5]"/.test(JSON.stringify(w.args[0].filters || {})) ? refuse : ok([{ ...SEG, id: 'g3', ...w.args[0] }]); } } });
+  await S.load();
+  const r = await S.saveSegment({ name: 'قبل التحديث', filters: { orders: ['gt:1', 'lt:6'], total: ['gt:1000'], chans: ['facebook', 'site'], stars: ['5'], moods: ['سعيد'] }, add: [], remove: [] });
+  assert.equal(r.ok, true); eq(inserted(stub, 'cs_segments').at(-1).filters, { orders: ['2', '5'], total: ['1000'], chans: ['messenger', 'site'], stars: ['5'], moods: ['سعيد'] });
+  const bad = await S.saveSegment({ name: 'شرط جديد', filters: { pay: ['card'] }, add: [], remove: [] });
+  eq([bad.ok, bad.reason], [false, 'invalid']); assert.match(bad.message, /0199/);
+  // what the old shapes cannot say
+  for (const f of [{ total: ['gt:10', 'lt:90'] }, { total: ['lt:90'] }, { stars: ['1-3'] }, { chans: ['google'] }, { last_order: ['before:30'] }, { team: ['4-5'] }, { confirm: ['deposit'] }, { orders: ['lt:0'] }]) eq(S.legacyFilters(f), null, JSON.stringify(f));
+  eq(S.legacyFilters({ orders: ['lt:1'] }), { orders: ['', '0'] }); eq(S.legacyFilters({ orders: ['gt:0'] }), { orders: ['1', ''] }); eq(S.legacyFilters({ stages: ['VIP'] }), { stages: ['VIP'] }); eq(S.legacyFilters({}), {});
 });
 
 test('campaigns: a draft / a schedule (never another status from here), setCampaignStatus, delete; invalid without a name, a channel or a schedule time', async () => {

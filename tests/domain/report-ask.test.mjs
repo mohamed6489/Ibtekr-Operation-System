@@ -93,21 +93,43 @@ test('rowsOf carries each row\'s day and the money columns through the states to
 test('preOf: a customers\' report carries the conditions said; «مبيعات» the states said (none said = «مكتمل»)', () => {
   globalThis.IbtekrCS = loadUmd(new URL('../../app/js/blocks/19-cs-domain.js', import.meta.url));
   globalThis.IBCustomerFilters = loadUmd(new URL('../../app/js/pages/customer-filters.js', import.meta.url));
-  const cu = RA.preOf('تقرير عن العملاء VIP اللي اشتروا أكتر من 5000 جنيه').parts[0];
-  assert.deepEqual([cu.element, cu.type, cu.states], ['customers', 'list', ['all']]); assert.deepEqual([cu.filters.stages, cu.filters.total], [['VIP'], ['5000']]);
+  // Safwat 2 Dec (his drawing): each condition said is its own part — العنصر «العملاء» › نوع البيانات › الوضع
+  assert.deepEqual(RA.preOf('تقرير عن العملاء VIP اللي اشتروا أكتر من 5000 جنيه').parts, [{ element: 'customers', type: 'stages', states: ['VIP'], items: [] }, { element: 'customers', type: 'total', states: ['gt:5000'], items: [] }]);
+  assert.deepEqual(RA.preOf('تقرير كل العملاء').parts, [{ element: 'customers', type: 'list', states: ['all'], items: [] }], 'nothing said = «كل العملاء»');
   assert.equal(RA.preOf('تقرير رسايل العملاء المتأخرة').parts[0].element, 'messages', 'the customers\' messages stay the messages\' element');
   assert.deepEqual(RA.preOf('تقرير مبيعات المكتمل والمرتجع').parts, [{ element: 'accounts', type: 'sales', states: ['completed', 'refunded'], items: [] }]);
   assert.deepEqual(RA.preOf('تقرير مبيعات').parts[0].states, ['completed']);
 });
 
-test('rowsOf: the customers\' part takes its filters and says them; partsOf keeps them; the totals leave the «دلوقتي» rows beside', () => {
-  const customers = [{ name: 'عميل أ', mood: 'سعيد', orders: 12, total: 15400, channels: ['whatsapp'], createdFrom: 'orders' }, { name: 'عميل ب', orders: 1, total: 900, channels: [], createdFrom: 'orders' }];
+test('rowsOf: the customers\' parts of a report are read together as one — their filters said; a part kept before the drawing reads the same; the totals leave the «دلوقتي» rows beside', () => {
+  const customers = [{ name: 'عميل أ', mood: 'سعيد', orders: 12, total: 15400, channels: ['whatsapp'], createdFrom: 'orders' }, { name: 'عميل ب', orders: 1, total: 900, channels: [], createdFrom: 'orders' },
+    { name: 'عميل ج', orders: 3, total: 4000, channels: ['messenger'], createdFrom: 'orders', payments: ['card'], confirms: ['deposit'], sources: ['facebook'] }];
+  // a part kept before the drawing: «كل العملاء» with its filters together
   const spec = { parts: [{ element: 'customers', type: 'list', states: ['all'], items: [], filters: { total: ['1000'], junk: ['x'] } }] };
-  assert.deepEqual(RA.partsOf(spec)[0].filters, { total: ['1000'] }, 'the known filters in force only');
+  assert.deepEqual(RA.partsOf(spec), [{ element: 'customers', type: 'list', states: ['all'], items: [], filters: { total: ['gt:1000'] } }], 'the known filters in force only, in the drawing\'s shape');
   assert.equal('filters' in RA.partsOf({ parts: [{ element: 'customers', type: 'list', states: ['all'], filters: { moods: [] } }] })[0], false, 'none in force = no filters');
   assert.equal('filters' in RA.partsOf({ parts: [{ element: 'orders', type: 'status', states: ['معلّق'], filters: { total: ['5'] } }] })[0], false, 'the customers\' element only');
   const out = RA.rowsOf(spec, { customers });
-  assert.equal(out.length, 1); assert.deepEqual(out[0].r.rows.map((r) => r[0]), ['عميل أ']); assert.deepEqual(out[0].items, ['إجمالي الشراء: أكتر من 1,000 ج.م']);
+  assert.equal(out.length, 1); assert.deepEqual(out[0].r.rows.map((r) => r[0]), ['عميل أ', 'عميل ج']); assert.deepEqual(out[0].items, ['إجمالي الشراء: أكبر من 1,000 ج.م']);
+  // the drawing: each data type its own part — the parts of one report narrow the same customers together (one table), another element between them stays its own
+  const drawn = { parts: [{ element: 'customers', type: 'chans', states: ['facebook', 'whatsapp'], items: [] }, { element: 'orders', type: 'delay', states: ['late'], items: [] },
+    { element: 'customers', type: 'total', states: ['gt:1000', 'lt:5000'], items: [] }, { element: 'customers', type: 'pay', states: ['card'], items: [] }] };
+  assert.deepEqual(RA.partsOf(drawn).map((p) => [p.element, p.type, p.states]), [['customers', 'list', ['all']], ['orders', 'delay', ['late']]]);
+  assert.deepEqual(RA.partsOf(drawn)[0].filters, { chans: ['facebook', 'whatsapp'], total: ['gt:1000', 'lt:5000'], pay: ['card'] });
+  const two = RA.rowsOf(drawn, { customers, orders: [] });
+  assert.equal(two.length, 2); assert.deepEqual(two[0].r.rows.map((r) => r[0]), ['عميل ج']); assert.equal(two[0].label, 'العملاء'); assert.equal(two[0].key, 'customers.list');
+  assert.deepEqual(two[0].items, ['القنوات: فيسبوك أو واتساب', 'إجمالي الشراء: أكبر من 1,000 ج.م وأصغر من 5,000 ج.م', 'طريقة الدفع: فيزا']);
+  assert.equal(RA.rowsOf({ parts: [{ element: 'customers', type: 'list', states: ['all'], items: [] }] }, { customers })[0].label, 'العملاء › كل العملاء');
+  // the member's message line and the form: the typed states say what was typed; the form opens each part with what was typed beside its states
+  assert.equal(RA.summary(drawn), 'تقرير: العملاء › القنوات › فيسبوك، واتساب + الأوردرات الرئيسية › حالة التأخير › متأخر + العملاء › إجمالي الشراء › أكبر من 1,000 ج.م، أصغر من 5,000 ج.م + العملاء › طريقة الدفع › فيزا');
+  const f = RA.formState(drawn);
+  assert.deepEqual(f.parts.map((p) => [p.element, p.type, p.states, p.vals || null]), [['customers', 'chans', ['facebook', 'whatsapp'], null], ['orders', 'delay', ['late'], null], ['customers', 'total', ['gt', 'lt'], { gt: '1000', lt: '5000' }], ['customers', 'pay', ['card'], null]]);
+  assert.equal(RA.check(f), ''); assert.deepEqual(RA.specOf(f).parts, drawn.parts, 'kept as it was picked');
+  f.parts[2].vals.lt = ''; assert.match(RA.check(f), /إجمالي الشراء.*«أصغر من»/);
+  f.parts[2].vals.lt = '500'; assert.match(RA.check(f), /«أكبر من» لازم يكون أقل من «أصغر من»/);
+  // a part kept before the drawing opens in the form as the drawing's parts
+  assert.deepEqual(RA.formState(spec).parts.map((p) => [p.type, p.states, p.vals]), [['total', ['gt'], { gt: '1000' }]]);
+  assert.deepEqual(RA.formState({ parts: [{ element: 'customers', type: 'list', states: ['all'], items: [] }] }).parts.map((p) => [p.type, p.states]), [['list', ['all']]]);
   // the sales: three states together — the period's two are the total, «تحت التنفيذ (دلوقتي)» is beside it
   const salesSeed = { sales: [{ group: 'completed', orders: 4, sales: 9000, share: 1800 }, { group: 'refunded', orders: 1, sales: 500, share: 100 }, { group: 'in_progress', orders: 6, sales: 12000, share: 2400 }], placed: { orders: 9, sales: 14000, share: 2800 } };
   const s = RA.rowsOf({ parts: [{ element: 'accounts', type: 'sales', states: ['completed', 'refunded', 'in_progress'], items: [] }] }, { salesSeed })[0].r;

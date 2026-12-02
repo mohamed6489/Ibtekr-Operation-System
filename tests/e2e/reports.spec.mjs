@@ -169,8 +169,9 @@ test('the stock, customer-service and tickets tabs: the hub\'s pieces, the open 
   await expect(kpi(page, 'طلبات الفترة')).toContainText('3');
   await expect(R(page).locator('table.rp-tk tbody tr')).toHaveCount(2);
   await expect(R(page).locator('table.rp-tk')).toContainText('عاجل');
-  // the v2's order: cards, charts, then the table — though the table's title is also a card's («تذاكر مفتوحة»)
-  expect(await R(page).locator('#rpanel > *:not([hidden])').evaluateAll((l) => l.map((e) => (e.classList.contains('cards') ? 'cards' : e.classList.contains('charts') ? 'charts' : e.classList.contains('source') ? 'source' : 'table')))).toEqual(['cards', 'charts', 'table', 'source']);
+  // the v2's order: cards, charts, then the table — though the table's title is also a card's («تذاكر مفتوحة»). 2 Dec: the cards are the
+  // short reports' zone, first in the tab (docs/superpowers/plans/2026-12-02-short-reports.md)
+  expect(await R(page).locator('#rpanel > *:not([hidden])').evaluateAll((l) => l.map((e) => (e.matches('[data-sr-zone]') && e.querySelector('[data-sr-grid] > .cards') ? 'cards' : e.classList.contains('charts') ? 'charts' : e.classList.contains('source') ? 'source' : 'table')))).toEqual(['cards', 'charts', 'table', 'source']);
 });
 
 test('«تقارير المنتجات» = the products page\'s own reports (products_report + the mirror), one source', async ({ page }) => {

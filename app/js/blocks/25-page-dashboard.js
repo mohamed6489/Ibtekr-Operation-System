@@ -195,7 +195,11 @@
     const owner = K.ME; const L = DD.layout(K.member(owner).role, prefsOf(owner)); const RP = window.IBReports;
     // saved per user on the server (IBPrefs → user_prefs, owner-only RLS); a refused write keeps the change on this device
     const synced = (r) => { if (!r.ok) K.toast('اتطبّق دلوقتي بس — معرفناش نحفظه على السيرفر، جرّب تاني', 'error'); };
-    const zone = repZone(); const reps = zone && K.panelList ? K.panelList(RKEY, zone) : []; let m = null;
+    // «التقارير المختصرة» (short-reports decision 5): the zone's root holds the dashboard's own tiles too — the popup lists the reports
+    // he put here only; the tiles keep their place before them in what is saved, each in the order he arranged it in the zone
+    const zone = repZone(); const listed = zone && K.panelList ? K.panelList(RKEY, zone) : []; const isRep = (c) => /^(rep|tab):/.test(c.id);
+    const reps = listed.filter(isRep); const SR = window.IBShortReports; const own = listed.filter((c) => !isRep(c)).map((c) => c.id);
+    const ownIds = () => (SR && SR.sequence && SR.read ? SR.sequence(own, SR.read(RKEY).order) : own); let m = null;
     const ctx = { close: () => { if (m) m.close(); }, done: () => render(), reopen: () => setTimeout(customize, 120) };
     const shownNums = (l) => l.filter((c) => c.kind === 'رقم' && !c.hidden).length;
     m = K.form({ title: 'تخصيص التقارير', wide: true, values: { list: L.map((c) => ({ id: c.id, label: c.label, locked: c.locked, hidden: c.hidden })), reps },
@@ -216,7 +220,7 @@
       validate: (f) => (shownNums(f.reps) > (K.PANEL_KPI_MAX || 8) ? { reps: 'لحد ' + (K.PANEL_KPI_MAX || 8) + ' كروت أرقام بس — شيل واحد الأول' } : {}),
       extraFooter: (f, mm) => h('span', { class: 'rp-del' }, Button({ type: 'text', label: 'رجوع للافتراضي', onClick: () => { delete K.store.dashPrefs[owner]; if (window.IBPrefs) window.IBPrefs.remove('dashboard').then(synced); if (K.panelWrite) K.panelWrite(RKEY, null); K.toast('رجعت اللوحة للافتراضي'); mm.close(); render(); } })),
       submitLabel: 'حفظ', submit: (f) => { K.store.dashPrefs = K.store.dashPrefs || {}; K.store.dashPrefs[owner] = { order: f.list.map((c) => c.id), hidden: f.list.filter((c) => c.hidden).map((c) => c.id) }; if (window.IBPrefs) window.IBPrefs.set('dashboard', K.store.dashPrefs[owner]).then(synced);
-        if (f.reps.length && K.panelWrite) K.panelWrite(RKEY, { order: f.reps.map((c) => c.id), hidden: f.reps.filter((c) => c.hidden).map((c) => c.id) });
+        if (f.reps.length && K.panelWrite) K.panelWrite(RKEY, { order: ownIds().concat(f.reps.map((c) => c.id)), hidden: f.reps.filter((c) => c.hidden).map((c) => c.id) }, f.reps.map((c) => c.id));
         K.logEvent('dashboard.customize', f.list.filter((c) => !c.hidden).length + ' كارت'); K.toast('اتحفظ تخصيص التقارير', 'success'); render(); } });
   }
 
@@ -240,9 +244,9 @@
     try { if (st.error) throw new Error('sim'); S = snapshot(); st.last = S; }
     catch (e) { out.push(U.InlineNote({ kind: 'error', children: 'معرفناش نحدّث البيانات — بنعرض آخر بيانات اتحدثت الساعة ' + st.updated + '.' }), Button({ label: 'إعادة المحاولة', onClick: () => { st.error = false; refresh(); } })); S = st.last; if (!S) return out; }
     const prefsOwner = st.viewAs || K.ME; const L = DD.layout(r, prefsOf(prefsOwner)).filter((c) => !c.hidden);
-    const grid = h('div', { class: 'dash-grid' }); const ids = [];
+    const grid = h('div', { class: 'dash-grid' }); const ids = []; let kpisEl = null;
     L.forEach((c) => {
-      if (c.id === 'kpis') { const tiles = DD.kpisFor(r).filter((k) => !(DD.MONEY_KPIS.includes(k) && !S.money) && !(single() && MAKER_KPIS.includes(k))); out.push(h('div', { class: 'dash-kpis', role: 'region', 'aria-label': 'المؤشرات', style: '--n:' + Math.max(3, tiles.length) }, DD.kpisFor(r).map((k) => { if ((DD.MONEY_KPIS.includes(k) && !S.money) || (single() && MAKER_KPIS.includes(k))) return null; const p = kpi(k, S); return p ? U.KpiTile(p) : null; }).filter(Boolean))); return; }
+      if (c.id === 'kpis') { const tiles = DD.kpisFor(r).filter((k) => !(DD.MONEY_KPIS.includes(k) && !S.money) && !(single() && MAKER_KPIS.includes(k))); kpisEl = h('div', { class: 'dash-kpis cards', role: 'region', 'aria-label': 'المؤشرات', style: '--n:' + Math.max(3, tiles.length) }, DD.kpisFor(r).map((k) => { if ((DD.MONEY_KPIS.includes(k) && !S.money) || (single() && MAKER_KPIS.includes(k))) return null; const p = kpi(k, S); return p ? U.KpiTile(p) : null; }).filter(Boolean)); return; }
       if (['money', 'expByType', 'statements'].includes(c.id) && !S.money) return;
       if (['vendors', 'statements'].includes(c.id) && single()) return; // single-seller mode (2026-11-17-stores-single.md decision 3): no makers' cards
       if (CARDS[c.id]) ids.push(c.id);
@@ -250,9 +254,13 @@
     DD.packRows(ids).forEach(([id, span]) => { const el = CARDS[id](S); el.style.setProperty('--span', span); grid.append(el); });
     // the reports the member put on his dashboard (IBReports — «+ تقرير مخصص» / «إضافة تقرير موجود»), on the dashboard's own period;
     // his own choice only: never while he looks at another member's dashboard
-    const zone = st.viewAs ? null : h('div', { class: 'dash-reports', 'data-dash-reports': '', 'data-pn-quiet': '' });
-    if (zone && K.applyPanelPrefs) K.applyPanelPrefs(RKEY, zone);
-    out.push(grid, zone, h('p', { class: 't-small dash-src' }, 'المصادر: الأوردرات (Airtable) · الحسابات (شيت Monthly Performance) · المبتكرين · الموارد البشرية · خدمة العملاء · المخزن — الأرقام بتتحدّث كل 5 دقايق · كل كارت قابل للضغط'));
+    // «التقارير المختصرة» (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-short-reports.md decision 5): the tiles and those reports
+    // share one root, so the kit gathers the short ones (the tiles, a report as a number or a chart) in the zone at its top — the
+    // cards' grid under it, his tables and the rest after. Another member's dashboard: the same zone, nothing to arrange.
+    const zone = h('div', { class: 'dash-reports', 'data-dash-reports': '', 'data-pn-quiet': '' }, kpisEl, grid); const SRV = window.IBShortReports;
+    if (st.viewAs) { if (SRV && SRV.mount && K.panelItems) SRV.mount(RKEY, zone, K.panelItems(zone), { fixed: true }); }
+    else if (K.applyPanelPrefs) K.applyPanelPrefs(RKEY, zone);
+    out.push(zone, h('p', { class: 't-small dash-src' }, 'المصادر: الأوردرات (Airtable) · الحسابات (شيت Monthly Performance) · المبتكرين · الموارد البشرية · خدمة العملاء · المخزن — الأرقام بتتحدّث كل 5 دقايق · كل كارت قابل للضغط'));
     return out;
   }
   // the server log changed (IBActivity.refresh): redraw «آخر نشاط», unless an overlay is open (the 5-minute refresh's guard; the AI

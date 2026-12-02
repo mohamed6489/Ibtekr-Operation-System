@@ -2989,3 +2989,18 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
    - `select count(*) from notif_rules where element = 'ai' and type = 'info' and state in ('campaigns', 'pixel', 'rival_ads') and 'media_buyer' = any (roles);` ← 3 (باقي تنبيهات الميديا باير زي ما هي).
 3. **RLS على الحي:** workflow `rls-live` بـ `rls_trends_designer`.
 - التنبيه بس: التريندات نفسها (`mkt_trends`)، تاب الديزاينر، و«آخر التريندات» في شات أي مساعد زي ما هم؛ والأدمن لسه يقدر يضيف تنبيه لأي دور من «الإعدادات › التنبيهات».
+
+#### 2.7.185 تخفيف الداتابيز من غير ما نلمس الداتا (`0201` — صفوت 2 ديسمبر: «عايزين نعمل optimize لل database من غير ما نضيع الداتا المهمة»)
+اتقرا على الحي 2 ديسمبر: الداتابيز 128 MB، منهم 38 MB سجل المهام المجدولة (`cron.job_run_details` — 48,794 صف، ~6,000 في اليوم من المهام اللي كل دقيقة). Migration بس — مفيش كود ولا نشر دوال، وبيتطبّق قبل الدمج أو بعده.
+1. **طبّق `0201_db_tune.sql`** (بعد `0200`):
+   - مهمة كل ساعة `cron-log-trim`: بتمسح من سجل المهام المجدولة **التشغيلات اللي نجحت** وعدّى عليها يومين بس — التشغيلة الفاشلة بتفضل 7 أيام زي ما هي (`data_cleanup` 0132)، فـ «وجود عطل» وفحص المبرمج (`dev_cron_health` — الفاشل بس في آخر ساعة / 24 ساعة) بيقروا نفس اللي كانوا بيقروه. **مفيش أي صف بيانات بيتمسح** (أوردرات، حسابات، مبتكرين، منتجات، عملاء، موظفين، طلبات، `activity_log`).
+   - فهرسين ناقصين: `products (sku)` (الصور واللينكات بالـ SKU — كانت بتقرا الجدول كله، 0.78 ث في المتوسط) و`woo_sync_log (result, at)` (الأعطال وفحص المبرمج).
+   - 7 سياسات RLS كانت بتشغّل `auth.uid()` وفحوص الموارد البشرية مع كل صف (`auth_rls_initplan` في الـ Advisor) — نفس الشروط بالظبط، كل فحص مرة واحدة في الاستعلام.
+   - الجداول الستة (`orders` / `order_items` / `sub_orders` / `alerts` / `cs_conversations` / `cs_messages`) بتخرج من publication `supabase_realtime` — كل واحد فيهم بيبعت تغييره بالـ broadcast (`0038` cs-inbox، `0104` sync) والشاشات بتتحدّث منه، فمفيش داعي Realtime يفك الـ WAL بتاعهم.
+2. **اتأكد:**
+   - `select jobname, schedule from cron.job where jobname = 'cron-log-trim';` ← `43 * * * *`.
+   - `select indexname from pg_indexes where indexname in ('products_sku_idx', 'woo_sync_log_result_at_idx');` ← الاتنين.
+   - `select tablename from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public';` ← من غير الستة.
+   - بعد ساعة: `select count(*) from cron.job_run_details where status = 'succeeded' and end_time < now() - interval '2 days';` ← 0.
+3. **RLS على الحي:** workflow `rls-live` بـ `rls_db_tune`.
+- مساحة الجدول بتتعاد استخدامها (مش بتتشال من الملف — `VACUUM FULL` على `cron` مش متاح لينا)، فالداتابيز مابتكبرش تاني بسببه.

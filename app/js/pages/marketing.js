@@ -2096,7 +2096,8 @@
     // يجاوب»): his «إزاي…» = the live tutorial on the screen; any other assistant hands it to him («روح للمعلم الذكي» — he answers at once)
     const TS = window.IBTourSteps; const tt = TS && window.IBTour && window.IBTeacher ? TS.detect(q) : '';
     if (isTeacher(a)) {
-      if (tt && tt !== 'menu') { await agLocalTurn(a, q, 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', { tour: tt }); window.IBTour.start(tt); return true; }
+      // phase 5 (2026-12-01-dec1-requests.md): a settings tour is the admin's — a member who may not do it gets «محتاج الأدمن», nothing starts
+      if (tt && tt !== 'menu') { const TC = window.IBTeacher; await agLocalTurn(a, q, TC.lead ? TC.lead(tt) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', { tour: tt }); if (!TC.may || TC.may(tt)) window.IBTour.start(tt); return true; }
       await agLocalTurn(a, q, tt === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار وأنا أوريهالك على الشاشة خطوة بخطوة:' : AG_INTRO[TEACHER], { tour: 'menu' }); return true;
     }
     if (tt) { await agLocalTurn(a, q, 'ده شغل المعلم الذكي — بيشرحهالك على الشاشة نفسها خطوة بخطوة. هبعتله سؤالك:', { handoff: { agent: TEACHER, question: q } }); return true; }
@@ -2209,7 +2210,7 @@
       members: () => { const SP = setPage(); return SP && SP.chatMembers ? SP.chatMembers() : []; },
       alertTree: () => { const S0 = window.IBSettings; if (!S0 || !S0.notifTreeNow) return { mains: [] }; const t = S0.notifTreeNow(); if (t) return t; if (treeRead) return { mains: [] }; alertTreeLoad(); return null; },
       alertEls: (sub) => { const NS = window.IBNotifSettings; const loc = NS && NS.locate ? NS.locate(sub) : null; return loc && loc.sub && NS.elementsFor ? NS.elementsFor(loc.sub).map((x) => [x.value, x.label, '']) : []; },
-      alertTypes: (el) => { const C = window.IBNotifCatalog; const e = C && C.el ? C.el(el) : null; return e ? e.types.map((t) => [t.id, t.label, '']) : []; },
+      alertTypes: (el) => { const C = window.IBNotifCatalog; return C && C.alertTypes ? C.alertTypes(el).map((t) => [t.id, t.label, '']) : []; },
       alertStates: (el, type) => { const C = window.IBNotifCatalog; const S0 = window.IBSettings; return C && C.statesOf && el && type ? C.statesOf(el, type, S0 && S0.notifLists ? S0.notifLists() : {}).map((x) => [x.id, x.label, '']) : []; },
       // phase 2 (decisions 8–10): the settings page's own lists — «القوائم والحالات», the AI, the quick actions (null while they load)
       lists: () => { const SP = setPage(); return SP && SP.chatLists ? SP.chatLists() : []; },
@@ -2614,7 +2615,7 @@
   // decision 2: the teacher's card (start it again, the written steps) or his list — a pick starts its tour
   function teacherEl(a, id) {
     const TC = window.IBTeacher; if (!TC) return null;
-    return id === 'menu' ? TC.menu((tid) => { agLocalTurn(a, window.IBTourSteps.titleOf(tid), 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', { tour: tid }); window.IBTour.start(tid); }) : TC.card(id);
+    return id === 'menu' ? TC.menu((tid) => { agLocalTurn(a, window.IBTourSteps.titleOf(tid), TC.lead ? TC.lead(tid) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', { tour: tid }); if (!TC.may || TC.may(tid)) window.IBTour.start(tid); }) : TC.card(id);
   }
   function htEl(a, id) {
     const HT = window.IBHowTo; if (!HT) return null;

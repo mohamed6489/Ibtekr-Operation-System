@@ -46,8 +46,13 @@ export function recipients(rule, members, roles) {
 // existing: the rule's alerts [{ id, entity_id, user_id, hide_at }]. A «state» rule renews its alert per (entity, member) — the old
 // one leaves the bell (`retire` — hidden now, never deleted) and a new one comes with the green dot: the renewal is the repeat; an
 // «event» / a «due» one never writes the same (entity, member) twice. The admin sees every entity of his rules (`users` narrows the rest).
-export function writePlan({ rule, ents, existing, members, roles, now, lineFor }) {
+// «لحظي» (Safwat 1 Dec [#13] — `rule.instant`, the rule then runs every tick): a «state» rule writes a thing's alert the tick it enters
+// the state and renews it only when the repeat's gap has passed since that thing's last alert (`existing` rows carry `at`; `clock` =
+// the tick's Cairo { day, min, ms }) — a thing that left the state and is back (its alert hidden by «حتى تغيير الوضع») is told at once.
+export function writePlan({ rule, ents, existing, members, roles, now, lineFor, clock }) {
   const kind = C.kindOf(rule); const to = recipients(rule, members, roles); const elPerm = (C.el(rule.element) || {}).perm || null;
+  const inst = kind === 'state' && C.isInstant(rule); const nowMs = Date.parse(now);
+  const tick = clock && clock.ms != null ? clock : { day: String(now).slice(0, 10), min: 0, ms: nowMs };
   const had = new Map(); for (const a of existing || []) { const k = a.entity_id + '|' + a.user_id; const l = had.get(k) || []; l.push(a); had.set(k, l); }
   const inserts = []; const retire = [];
   const hide = rule.show === 'fixed' ? new Date(Date.parse(now) + Number(rule.hours) * H).toISOString() : null;
@@ -64,6 +69,12 @@ export function writePlan({ rule, ents, existing, members, roles, now, lineFor }
       if (e.perm && RANK[permOf(m, roles, e.perm[0])] < RANK[e.perm[1] || 'P']) continue;
       const k = e.id + '|' + m.id; const prev = had.get(k);
       if (prev && kind !== 'state') continue;
+      if (prev && inst) {
+        const last = prev.reduce((a, b) => (String(a.at || '') >= String(b.at || '') ? a : b));
+        const gone = !!last.hide_at && Date.parse(last.hide_at) <= nowMs; // its alert left the bell
+        const back = gone && rule.show === 'until_state' && C.levelOf(rule) !== 'info'; // hidden because the thing left the state — it is back
+        if (!back && !C.gapPassed(rule, last.at, tick)) continue;
+      }
       if (prev) retire.push(...prev.filter((a) => !a.hide_at).map((a) => a.id));
       const line = typeof lineFor === 'function' ? lineFor(e, m) : e.line;
       if (line === null) continue; // nothing for this member (a daily summary with nothing he can see)
@@ -152,10 +163,28 @@ export function hidePlan({ rule, alerts, inState, reads, now }) {
   return out;
 }
 
-// Cairo's day and minute of the day from { day, time: 'HH:MM' }
-export const nowOf = (cairo) => ({ day: cairo.day, min: Number(String(cairo.time).slice(0, 2)) * 60 + Number(String(cairo.time).slice(3, 5)) });
-// does the rule run on this tick (its time, its repeat — catalogue.runs) and is it on
-export const runsNow = (rule, cairo) => rule && rule.active !== false && C.runs(rule, nowOf(cairo), rule.last_run || null);
+// Cairo's day and minute of the day from { day, time: 'HH:MM' } (+ the tick's own instant `ms` — the gaps counted in minutes)
+export const nowOf = (cairo, nowMs) => ({ day: cairo.day, min: Number(String(cairo.time).slice(0, 2)) * 60 + Number(String(cairo.time).slice(3, 5)), ...(nowMs == null ? {} : { ms: Number(nowMs) }) });
+// does the rule run on this tick (its time or «لحظي», its repeat — catalogue.runs) and is it on
+export const runsNow = (rule, cairo, nowMs) => rule && rule.active !== false && C.runs(rule, nowOf(cairo, nowMs), rule.last_run || null);
+
+// the quiet hours (Safwat 1 Dec [#13] — «الواتساب والإيميل يستنوا لآخر ساعات الهدوء»; the bell's rows are written all the same):
+// settings «notif».quiet = { days: 'الجمعة' | 'الجمعة والسبت' | 'لا يوجد', hours: 'من 11:00 م إلى 9:00 ص' } — the rest days whole, and
+// the hours each day, to the minute. cairo = { day: 'YYYY-MM-DD', time: 'HH:MM' }
+const AR_TIME = /(\d{1,2}):(\d{2})\s*(ص|م)/g;
+export function quietSpan(quiet) {
+  const q = quiet && typeof quiet === 'object' ? quiet : {};
+  const days = q.days === 'الجمعة والسبت' ? [5, 6] : q.days === 'لا يوجد' ? [] : [5];
+  const t = [...String(q.hours == null ? '' : q.hours).matchAll(AR_TIME)].map((m) => { const h = Number(m[1]) % 12 + (m[3] === 'م' ? 12 : 0); return Number(m[1]) >= 1 && Number(m[1]) <= 12 && Number(m[2]) <= 59 ? h * 60 + Number(m[2]) : null; });
+  const ok = t.length >= 2 && t[0] != null && t[1] != null;
+  return { days, from: ok ? t[0] : 23 * 60, to: ok ? t[1] : 9 * 60 };
+}
+export function quietNow(quiet, cairo) {
+  const s = quietSpan(quiet); const dow = new Date(Date.parse(String(cairo.day) + 'T00:00:00Z')).getUTCDay();
+  if (s.days.includes(dow)) return true;
+  const min = Number(String(cairo.time).slice(0, 2)) * 60 + Number(String(cairo.time).slice(3, 5));
+  return s.from === s.to ? false : s.from > s.to ? (min >= s.from || min < s.to) : (min >= s.from && min < s.to);
+}
 
 // the outbound channels (Safwat 24 Nov: «الايميل ممكن تشغلوا و الواتساب … يبقا واقف علي تشغيل ال API»): a rule that names e-mail or
 // WhatsApp sends — besides its bell rows — one message per member and rule this tick (its new rows in it), and only while the admin's

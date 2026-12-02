@@ -24,13 +24,14 @@ export function settingsState(opts = {}, roles) {
     sessions: copy(opts.sessions || [{ id: 'b0000000-0000-4000-8000-000000000001', created_at: '2026-11-01T08:00:00Z', refreshed_at: '2026-11-07T09:00:00Z', user_agent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130.0 Safari/537.36', ip: '41.1.1.1', aal: 'aal1', current: true },
       { id: 'b0000000-0000-4000-8000-000000000002', created_at: '2026-11-05T08:00:00Z', refreshed_at: '2026-11-06T09:00:00Z', user_agent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1', ip: '41.1.1.2', aal: 'aal1', current: false }]),
     quick: copy(opts.quickActions || []), // 0098: { id, name, link, icon, scope, role_id, owner, active, sort }
+    reports: copy(opts.reports || []), // 0195: { id, name, spec, shape, scope, role_id, home, send, last_sent, created_by, created_at }
     notifyRuns: [], calls: [], writes: [], probeOk: opts.probeOk !== false, seq: 0,
   };
 }
 
 export function settingsRoute(c) {
   const { method, path, url, hd, u, hasPerm, isAdmin, json, mock } = c; const S = mock.st; if (!S) return null;
-  const rpc = /^\/rest\/v1\/rpc\/(data_wipe|team_wipe|quick_actions_list|quick_action_save|quick_action_delete|quick_action_order|role_level_perms_set|member_level_set|role_perms_set|role_create|role_update|role_delete|role_manager_set|member_manager_set|member_can_edit|member_info_set|member_job_set|member_role_set|member_roles_set|member_perms_set|member_status_set|my_sessions|my_session_revoke|settings_public)$/.exec(path);
+  const rpc = /^\/rest\/v1\/rpc\/(data_wipe|team_wipe|quick_actions_list|quick_action_save|quick_action_delete|quick_action_order|reports_list|report_save|report_delete|role_level_perms_set|member_level_set|role_perms_set|role_create|role_update|role_delete|role_manager_set|member_manager_set|member_can_edit|member_info_set|member_job_set|member_role_set|member_roles_set|member_perms_set|member_status_set|my_sessions|my_session_revoke|settings_public)$/.exec(path);
   const fn = method === 'POST' && (path === '/functions/v1/settings-admin' || path === '/functions/v1/notify' || (path === '/functions/v1/team-admin' && (c.body() || {}).action === 'files_wipe')
     || (path === '/functions/v1/ai-content' && (c.body() || {}).action === 'brains'));
   const docs = path === '/rest/v1/company_docs'; const sto = /^\/storage\/v1\/object\/(sign\/)?(company-docs|settings)(?:\/(.+))?$/.exec(path); // no path = a remove with { prefixes } in the body
@@ -128,6 +129,40 @@ export function settingsRoute(c) {
     if (name === 'quick_action_order') {
       (body.p_ids || []).forEach((id, i) => { const q = S.quick.find((x) => x.id === id); if (q && qEdit(q.scope, q.role_id, q.owner)) q.sort = i; });
       S.writes.push({ table: 'quick_actions', op: 'order', ids: (body.p_ids || []).slice() }); return json(204, null);
+    }
+    // 0195 (Safwat 1 Dec [#17]): the saved reports — who sees one: its maker, the admin, the company, the role's members (and its manager);
+    // who may give which «مين يشوفه»: the admin any, a role's manager his role, anyone «ليا بس»; edit / delete: its maker and the admin
+    const rSee = (r) => active && (r.created_by === u.id || admin || r.scope === 'company' || (r.scope === 'role' && (qRoles().includes(r.role_id) || qMgr(r.role_id))));
+    const rEdit = (r) => active && (r.created_by === u.id || admin);
+    const rScope = (scope, rid) => active && (scope === 'me' ? true : scope === 'company' ? admin : scope === 'role' ? !!rid && S.roles.some((r) => r.id === rid && !r.hidden) && qMgr(rid) : false);
+    const specOk = (sp) => !!sp && Array.isArray(sp.parts) && sp.parts.length >= 1 && sp.parts.length <= 6 && sp.parts.every((x) => x && /^[a-z][a-z0-9_]{0,23}$/.test(x.element || '') && /^[a-z][a-z0-9_]{0,23}$/.test(x.type || '') && Array.isArray(x.states) && x.states.length >= 1);
+    const sendOk = (sd) => sd == null || (/^([01]\d|2[0-3]):[0-5]\d$/.test(sd.at || '') && ['daily', 'weekly', 'monthly'].includes(sd.repeat) && typeof sd.period === 'string' && (sd.repeat === 'daily' || (Array.isArray(sd.days) && sd.days.length >= 1)));
+    if (name === 'reports_list') return json(200, S.reports.filter(rSee).map((r) => ({ id: r.id, name: r.name, spec: r.spec, shape: r.shape, scope: r.scope, role_id: r.role_id || null, home: r.home, send: r.send || null, last_sent: r.last_sent || null,
+      created_by: r.created_by, owner_name: (mock.profiles.find((x) => x.id === r.created_by) || { name: '' }).name, created_at: r.created_at || now, updated_at: r.updated_at || now, can_edit: rEdit(r),
+      mine: r.created_by === u.id || r.scope === 'company' || (r.scope === 'role' && qRoles().includes(r.role_id)) })));
+    if (name === 'report_save') {
+      const p = body.p || {}; const nm = String(p.name || '').trim(); const scope = p.scope || 'me'; const rid = scope === 'role' ? p.role || null : null;
+      if (!active) return refuse(403, '42501', 'not allowed');
+      if (!nm || nm.length > 80 || /[<>\u0000-\u001f]/.test(nm)) return refuse(400, '22023', 'invalid: name');
+      if (!['number', 'chart', 'table'].includes(p.shape)) return refuse(400, '22023', 'invalid: shape');
+      if (!['company', 'role', 'me'].includes(scope)) return refuse(400, '22023', 'invalid: scope');
+      if (scope === 'role' && (!rid || !S.roles.some((r) => r.id === rid && !r.hidden))) return refuse(400, '22023', 'invalid: role');
+      if (!/^[a-z][a-z0-9:_-]{1,40}$/.test(p.home || '')) return refuse(400, '22023', 'invalid: home');
+      if (!specOk(p.spec)) return refuse(400, '22023', 'invalid: spec');
+      if (!sendOk(p.send)) return refuse(400, '22023', 'invalid: send');
+      const one = (x) => JSON.parse(JSON.stringify(x));
+      const rec = { name: nm, spec: one(p.spec), shape: p.shape, scope, role_id: rid, home: p.home, send: p.send ? one(p.send) : null, updated_at: now };
+      if (p.id) { const r = S.reports.find((x) => x.id === p.id); if (!r || !rEdit(r)) return refuse(404, 'P0002', 'not found');
+        if ((scope !== r.scope || (rid || '') !== (r.role_id || '')) && !rScope(scope, rid)) return refuse(403, '42501', 'not allowed: scope');
+        if (JSON.stringify(rec.send) !== JSON.stringify(r.send || null)) r.last_sent = null; Object.assign(r, rec);
+        S.writes.push({ table: 'reports', op: 'save', id: r.id, scope }); logRow('report.save', 'report', r.id, null, { scope, shape: p.shape, sent: !!p.send }); return json(200, r.id); }
+      if (!rScope(scope, rid)) return refuse(403, '42501', 'not allowed: scope');
+      const id = 'fa000000-0000-4000-8000-' + String(++S.seq).padStart(12, '0'); S.reports.push({ id, created_by: u.id, created_at: now, last_sent: null, ...rec });
+      S.writes.push({ table: 'reports', op: 'add', id, scope }); logRow('report.add', 'report', id, null, { scope, shape: p.shape, sent: !!p.send }); return json(200, id);
+    }
+    if (name === 'report_delete') {
+      const r = S.reports.find((x) => x.id === body.p_id); if (!r || !rEdit(r)) return refuse(404, 'P0002', 'not found');
+      S.reports = S.reports.filter((x) => x.id !== r.id); S.writes.push({ table: 'reports', op: 'delete', id: r.id }); logRow('report.delete', 'report', r.id, { scope: r.scope }, null); return json(204, null);
     }
     // 0111 (the owner 16 Nov): the admin or the member's direct manager edits the member's data and access — a manager never on an
     // admin, never himself, and nothing above his own (the effective permission after the change, as member_perms_set judges it)
@@ -328,7 +363,7 @@ export function settingsRoute(c) {
   // ---------------------------------------------------------------- activity_log with the page's filters (RLS as 0006 / 0046)
   if (act) {
     const canAll = hasPerm(u, 'settings.view') !== 'N';
-    let rows = mock.activityRows.filter((r) => ((canAll && (r.entity !== 'hr' || hasPerm(u, 'hr.view') === 'F')) || (active && r.actor === u.id)));
+    let rows = mock.activityRows.filter((r) => ((canAll && (r.entity !== 'hr' || hasPerm(u, 'hr.view') === 'F') && (r.entity !== 'hr_pay' || hasPerm(u, 'sensitive.salaries') === 'F') /* 0196: the salaries' edits */) || (active && r.actor === u.id)));
     for (const [k, v] of url.searchParams) {
       if (['select', 'order', 'limit', 'offset'].includes(k)) continue;
       if (v.startsWith('eq.')) rows = rows.filter((r) => String(r[k]) === v.slice(3));

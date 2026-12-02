@@ -239,8 +239,12 @@
     }
     // 0143: «الحساب» on an expense / a maker move (optional in a sheet — a row with it makes its linked account move)
     const withAcc = (res, d) => { if (filled(d.account)) { const e = D.validateMoneyAccount(d.account, false); if (e) res.errors.account = e; else res.value.account = d.account; } return res; };
-    const expRow = (e) => ({ _id: String(e.id), date: e.date, amount: e.amount, category: e.category, direction: e.direction === 'deposit' ? 'إيداع' : 'سحب', beneficiary: e.beneficiaryName || '', account: e.account || '' });
-    const expJudge = (d) => withAcc(D.validateExpense({ amount: String(d.amount), date: D.formatDateNumeric(d.date), category: d.category, direction: d.direction === 'إيداع' ? 'deposit' : 'withdraw', beneficiary: d.beneficiary ? D.OTHER : '', otherName: d.beneficiary || '' }), d);
+    // «النوع» in the sheet = the kind's shown name, as on the page (Safwat 2 Dec: «المصاريف» for the kind «المصروفات»); a row is read back by
+    // that name, and by the kind's own word too (expAlias — a sheet exported before, or filled with the older word)
+    const expIn = (s) => D.CATEGORIES.find((c) => expLabel(c) === s) || s;
+    const expAlias = () => { const a = {}; D.CATEGORIES.forEach((c) => { const l = expLabel(c); if (l !== c) a[c] = l; }); return a; };
+    const expRow = (e) => ({ _id: String(e.id), date: e.date, amount: e.amount, category: expLabel(e.category), direction: e.direction === 'deposit' ? 'إيداع' : 'سحب', beneficiary: e.beneficiaryName || '', account: e.account || '' });
+    const expJudge = (d) => withAcc(D.validateExpense({ amount: String(d.amount), date: D.formatDateNumeric(d.date), category: expIn(d.category), direction: d.direction === 'إيداع' ? 'deposit' : 'withdraw', beneficiary: d.beneficiary ? D.OTHER : '', otherName: d.beneficiary || '' }), d);
     const expSheet = accSheet('expenses', expRow, expJudge, (v, d) => { const p = {}; ['date', 'amount', 'category', 'direction', 'account'].forEach((k) => { if (filled(d[k])) p[k] = v[k]; }); if (filled(d.beneficiary)) { p.beneficiaryName = v.beneficiaryName; p.beneficiaryIsOther = v.beneficiaryIsOther; } return p; });
     const mvRow = (m) => ({ _id: String(m.id), date: m.date, vendor: m.vendor, type: m.type, typeName: m.type === 'أخرى' ? m.typeName : '', direction: m.direction === 'deposit' ? 'إيداع' : 'سحب', amount: m.amount, account: m.account || '' });
     const mvSheet = accSheet('vendorMoves', mvRow, (d) => withAcc(D.validateVendorMovement(mvIn(d)), d), (v, d) => { const p = {}; ['date', 'type', 'typeName', 'direction', 'amount', 'account'].forEach((k) => { if (filled(d[k])) p[k] = v[k]; }); if (filled(d.vendor)) { p.vendor = v.vendor; p.vendorId = undefined; } return p; });
@@ -303,8 +307,8 @@
           if (d.contractExpires) vstore.setContract(v.id, Object.assign({}, v.contract, { expires: d.contractExpires }), vstore.actor());
           if (filled(d.rate)) vstore.setRate(v.id, d.rate, null, vstore.actor());
           return vOut(await vWritten(v.id)); }) },
-      { id: 'expenses', label: 'الحسابات (المصروفات)', ids: true, canAdd: true, dateKey: 'date', filter: { key: 'category', label: 'النوع', options: () => D.CATEGORIES.slice() }, note: 'الصف من غير ID = مصروف جديد، وبالـ ID = تعديل الخانات المكتوبة بس (تفاصيل المصروف والاشتراك بتفضل). الإلغاء من صفحة الحسابات.',
-        fields: () => [{ key: 'date', label: 'التاريخ', en: 'Date', type: 'date', required: true }, { key: 'amount', label: 'المبلغ (ج.م)', en: 'Amount (EGP)', type: 'number', required: true }, { key: 'category', label: 'النوع', en: 'Category', type: 'enum', options: D.CATEGORIES.slice(), required: true }, { key: 'direction', label: 'إيداع / سحب', en: 'Direction', type: 'enum', options: ['سحب', 'إيداع'] }, { key: 'beneficiary', label: 'المستفيد', en: 'Beneficiary' }, { key: 'account', label: 'الحساب', en: 'Account', type: 'enum', options: D.ACCOUNTS.slice() }],
+      { id: 'expenses', label: 'الحسابات (المصروفات)', ids: true, canAdd: true, dateKey: 'date', filter: { key: 'category', label: 'النوع', options: () => D.CATEGORIES.map(expLabel) }, note: 'الصف من غير ID = مصروف جديد، وبالـ ID = تعديل الخانات المكتوبة بس (تفاصيل المصروف والاشتراك بتفضل). الإلغاء من صفحة الحسابات.',
+        fields: () => [{ key: 'date', label: 'التاريخ', en: 'Date', type: 'date', required: true }, { key: 'amount', label: 'المبلغ (ج.م)', en: 'Amount (EGP)', type: 'number', required: true }, { key: 'category', label: 'النوع', en: 'Category', type: 'enum', options: D.CATEGORIES.map(expLabel), alias: expAlias(), required: true }, { key: 'direction', label: 'إيداع / سحب', en: 'Direction', type: 'enum', options: ['سحب', 'إيداع'] }, { key: 'beneficiary', label: 'المستفيد', en: 'Beneficiary' }, { key: 'account', label: 'الحساب', en: 'Account', type: 'enum', options: D.ACCOUNTS.slice() }],
         presets: { accountant: ['date', 'amount', 'category', 'direction', 'beneficiary', 'account'] },
         rows: () => store.expenses.filter((e) => !e.auto).map(expRow), byId: expSheet.byId, /* [#29]: the platforms' spend is not a sheet row */ check: expSheet.check, apply: expSheet.apply },
       { id: 'vendorMoves', label: 'حركات المبتكرين (عربون / مواصلات / أخرى)', ids: true, canAdd: true, dateKey: 'date', filter: { key: 'type', label: 'النوع', options: () => D.VENDOR_TYPES.slice() }, note: 'الصف من غير ID = حركة جديدة على حساب المبتكر، وبالـ ID = تعديلها — الحركة اللي اتصفّت في تسوية مابتتعدّلش.',
@@ -628,7 +632,7 @@
     const O = window.IbtekrOps; const H = window.IBHR; if (!O || !O.payrollDue || !H || H.state() !== 'ready' || !H.can().salaries) return null;
     const c = accCfg(); const t = H.today(); const base = O.payrollDue(t, { payDay: c.payDay, lead: c.lead, status: 'مسودة' }); const mk = base.month; const sh = H.data.sheets[mk];
     const status = sh ? sh.status : 'لسه ما اتفتحش'; const due = Object.assign({}, base, { show: base.show && status !== 'مدفوع' });
-    const key = mk + '|' + status + '|' + H.data.requests.length + ':' + H.data.overtime.length + ':' + H.data.adjustments.length + ':' + H.data.team.length;
+    const key = mk + '|' + status + '|' + H.data.requests.length + ':' + H.data.overtime.length + ':' + H.data.adjustments.length + ':' + H.data.team.length + ':' + (H.data.payEdits || 0); // Dec 1 phase 6: a number set by hand («تعديل الأرقام») reads the lines again
     if (sh && due.show && payLines.key !== key && payLines.want !== key) { payLines.want = key; H.sheetLines(mk).then((r) => { if (payLines.want !== key) return; payLines.key = key; payLines.lines = r.ok ? r.lines : []; document.dispatchEvent(new CustomEvent('ib:notify')); }); }
     const lines = payLines.key === key ? payLines.lines : []; const net = Math.round(lines.reduce((n, l) => n + (Number(l.net) || 0), 0) * 100) / 100;
     return { due, lines, net, status, month: mk, ready: !sh || payLines.key === key };
@@ -971,12 +975,21 @@
                   onClick: () => { ntfState.readF = v; draw(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } }, Icon(ic, 'sm'), h('span', null, t), v === cur[0] ? h('span', { class: 'ck', 'aria-hidden': 'true' }, Icon('check', 'sm')) : null)));
               const shut = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', away, true); };
               const away = (e) => { if (!box.contains(e.target)) shut(); };
+              // «تعليم الكل كمقروء» under the three (Safwat 2 Dec — «ضيفلي تعديل الكل كمقروء»; bell-redesign decision 21): every unread alert
+              // of the member's bell — all his sections, in one write; the section's own «تعليم القسم كمقروء» stays in the foot
+              const unreadN = total(secs); const allIds = secs.reduce((a, s) => a.concat(s.ids || []), []);
+              menu.append(h('div', { class: 'sep', role: 'separator' }), h('button', { type: 'button', class: 'opt act', role: 'menuitem', 'data-read-all': String(unreadN), disabled: unreadN ? null : true,
+                title: unreadN ? 'كل تنبيهات الجرس في كل الأقسام' : 'مفيش تنبيهات غير مقروءة',
+                onClick: async () => { if (!unreadN) return; shut(); const A = window.IBAlerts; const r = A && A.markMany ? await A.markMany(allIds) : { ok: false };
+                  if (r && r.ok) K.toast('اتعلّم ' + unreadN + ' تنبيه كمقروء', 'success'); else K.toast('معرفناش نعلّم التنبيهات كمقروءة — جرّب تاني', 'error');
+                  draw(); refresh(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } },
+                Icon('checkCircle', 'sm'), h('span', null, 'تعليم الكل كمقروء'), unreadN ? h('span', { class: 'n' }, num(String(unreadN))) : null));
               const btn = h('button', { type: 'button', id: 'ntf-read', class: 'icon-btn sm ntf-sortbtn' + (ntfState.readF ? ' on' : ''), 'data-read': ntfState.readF || 'all', title: 'اختار: الكل · غير مقروء · مقروء',
                 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'ntf-readmenu', 'aria-label': 'عرض: ' + (ntfState.readF === 'unread' ? 'غير المقروء' : ntfState.readF === 'read' ? 'المقروء' : 'الكل'),
                 onClick: () => { if (!menu.hidden) { shut(); return; } menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); document.addEventListener('mousedown', away, true);
                   const o = menu.querySelector('[aria-checked=true]'); if (o) o.focus(); } },
                 Icon(cur[2], 'sm'), h('span', null, cur[1]), Icon('chevD', 'sm'));
-              menu.addEventListener('keydown', (e) => { const os = [...menu.querySelectorAll('.opt')]; const i = os.indexOf(document.activeElement);
+              menu.addEventListener('keydown', (e) => { const os = [...menu.querySelectorAll('.opt:not([disabled])')]; const i = os.indexOf(document.activeElement);
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); os[(i + (e.key === 'ArrowDown' ? 1 : os.length - 1)) % os.length].focus(); }
                 if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); btn.focus(); } });
               box.append(btn, menu); return box; })())
@@ -999,28 +1012,35 @@
   }
 
   // ---------- vendor late / at-risk orders popup — Figma: Modal / Vendor late orders 259:390 ----------
-  // a maker's late / about-to-be lines (his aliases too), the late first then the oldest — his popup and the alert's popup (alert-popup.js)
+  // a maker's late / about-to-be lines (his aliases too), the late first then the oldest — his popup and the alert's popup (alert-popup.js).
+  // A line once whatever name of his it was read under — by its own number: keyed by the sub-order, a sub-order of several late
+  // products showed (and shared with him) its first one only (Safwat 2 Dec — alert-popup decision 10)
   function vendorLateRows(vendor, kind) {
     const v = vstore.findByName ? vstore.findByName(vendor) : null;
     const seen = new Set(); const rows = [];
-    for (const n of [vendor].concat(v ? [v.name].concat(v.aliases || []) : [])) for (const r of (OA().lateOrders ? OA().lateOrders(n, kind) : [])) { const k = r.id + '|' + r.sid; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
+    for (const n of [vendor].concat(v ? [v.name].concat(v.aliases || []) : [])) for (const r of (OA().lateOrders ? OA().lateOrders(n, kind) : [])) { const k = r.id + '|' + r.sid + '|' + r.n; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
     return rows.sort((a, b) => (a.state === b.state ? 0 : a.state === 'late' ? -1 : 1) || b.age - a.age);
   }
+  // the rows are products: his ORDERS in them (a sub-order once, late when one of its products is)
+  function vendorLateCount(rows) {
+    const by = new Map(); rows.forEach((r) => { const k = r.id + '|' + r.sid; by.set(k, by.get(k) === 'late' || r.state === 'late' ? 'late' : 'risk'); });
+    const late = [...by.values()].filter((x) => x === 'late').length; return { n: by.size, late, risk: by.size - late, ids: [...new Map(rows.map((r) => [r.id + '|' + r.sid, r])).values()] };
+  }
   function vendorLateSpec(vendor, kind) {
-    const v = vstore.findByName ? vstore.findByName(vendor) : null; const rows = vendorLateRows(vendor, kind);
+    const v = vstore.findByName ? vstore.findByName(vendor) : null; const rows = vendorLateRows(vendor, kind); const cnt = vendorLateCount(rows);
     const title = (kind === 'all' ? 'أوردرات متأخرة وقابلة للتأخير — ' : kind === 'risk' ? 'أوردرات قابلة للتأخير — ' : 'أوردرات متأخرة — ') + vendor;
-    return { title, name: title, sub: rows.length + ' أوردر', phone: v && v.phone, email: v && v.email, text: title + ' — ' + rows.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
+    return { title, name: title, sub: cnt.n + ' أوردر', phone: v && v.phone, email: v && v.email, text: title + ' — ' + cnt.ids.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
       headers: ['رقم الأوردر'].concat(kind === 'all' ? ['التأخير'] : [], ['العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'تاريخ تبليغ المبتكر', 'عمر الأوردر']),
       rows: rows.map((r) => ['IB-' + r.id].concat(kind === 'all' ? [r.state === 'late' ? 'متأخر' : 'قابل للتأخير'] : [], [r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, r.ss || '—', r.exp ? D.formatDateNumeric(r.exp) : '—', r.age + ' يوم'])),
-      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + rows.length + ' أوردر' }) };
+      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + cnt.n + ' أوردر' }) };
   }
   // a page's name for a link (the side menu's own, else the hash)
   function pageLabelOf(hash) { const k = String(hash || '').split(/[-/]/)[0]; const n = NAV.find((x) => x[2] === k); return n ? n[1] : k === 'settings' ? 'الإعدادات' : k === 'ai' ? 'الذكاء الاصطناعي' : 'الصفحة'; }
   function openVendorLate(vendor, kind) {
     const v = vstore.findByName ? vstore.findByName(vendor) : null;
     // kind: 'risk' | 'late' | 'all' (both — owner 22 Oct, from the «قابلة للتأخير / متأخرة» details rows); aliases too
-    const rows = vendorLateRows(vendor, kind);
-    const lateN = rows.filter((r) => r.state === 'late').length, riskN = rows.length - lateN;
+    const rows = vendorLateRows(vendor, kind); const cnt = vendorLateCount(rows);
+    const lateN = cnt.late, riskN = cnt.risk;
     const oldest = rows.length ? Math.max(...rows.map((r) => r.age)) : 0;
     const title = (kind === 'all' ? 'أوردرات متأخرة وقابلة للتأخير — ' : kind === 'risk' ? 'أوردرات قابلة للتأخير — ' : 'أوردرات متأخرة — ') + vendor;
     let m = null;
@@ -1034,15 +1054,15 @@
         h('td', { 'data-l': 'حالة المنتج' }, r.ss || '— اختر الحالة —'),
         h('td', { 'data-l': 'تاريخ تبليغ المبتكر' }, r.exp ? D.formatDateNumeric(r.exp) : 'أضف تاريخ الإبلاغ'),
         h('td', { 'data-l': 'عمر الأوردر' }, r.age + ' يوم')))));
-    const subText = String(rows.length) + (kind === 'all' ? ' أوردر — ' + lateN + ' متأخر · ' + riskN + ' قابل للتأخير' : kind === 'risk' ? ' أوردر قابل للتأخير' : ' أوردر متأخر') + (oldest ? ' · أقدمها ' + oldest + ' يوم' : '');
+    const subText = String(cnt.n) + (kind === 'all' ? ' أوردر — ' + lateN + ' متأخر · ' + riskN + ' قابل للتأخير' : kind === 'risk' ? ' أوردر قابل للتأخير' : ' أوردر متأخر') + (oldest ? ' · أقدمها ' + oldest + ' يوم' : '');
     const sub = h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, subText + (v && v.phone ? ' · الموبايل ' + v.phone : ''));
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, sub, h('div', { style: 'overflow-x:auto' }, table));
     // «مشاركة» (comments decision 30): the one share popup — the table as an Excel / PDF file by WhatsApp / e-mail / download
     const shareSpec = () => ({ title, name: title, sub: subText, phone: v && v.phone, email: v && v.email,
-      text: title + ' — ' + rows.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
+      text: title + ' — ' + cnt.ids.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
       headers: ['رقم الأوردر'].concat(kind === 'all' ? ['التأخير'] : [], ['العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'تاريخ تبليغ المبتكر', 'عمر الأوردر']),
       rows: rows.map((r) => ['IB-' + r.id].concat(kind === 'all' ? [r.state === 'late' ? 'متأخر' : 'قابل للتأخير'] : [], [r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, r.ss || '—', r.exp ? D.formatDateNumeric(r.exp) : '—', r.age + ' يوم'])),
-      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + rows.length + ' أوردر' }) });
+      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + cnt.n + ' أوردر' }) });
     m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
     m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.vlate = kind;
   }
@@ -1062,14 +1082,14 @@
     const orders = (window.OrdersApp && window.OrdersApp.vendors) ? window.OrdersApp.vendors() : [];
     return { vendors: names.concat(orders.filter((n) => !seen.has(n.toLowerCase()))), today: TODAY, pages: NAV.filter((n) => !barred(n[2])).map((n) => ({ id: n[2], label: n[1] })) };
   };
-  const AI_ASK = { amount: 'المبلغ كام؟', category: 'النوع إيه؟ (المرتبات، المصروفات، الاشتراكات، الإعلانات)', vendor: 'أنهي مبتكر؟' };
+  const AI_ASK = { amount: 'المبلغ كام؟', category: 'النوع إيه؟ (المرتبات، المصاريف، الاشتراكات، الإعلانات)', vendor: 'أنهي مبتكر؟' };
   const KIND_OF = { addExpense: 'expenses', addVendorMove: 'vendorMoves', addAccountMove: 'accountMoves' };
   const TAB_OF = { expenses: 'expenses', vendorMoves: 'vendors', accountMoves: 'actual' };
   function aiSay(text) { ai.msgs.push({ role: 'ai', text }); aiDraw(); }
   function aiSummary(cmd) {
     const dirWord = cmd.direction === 'deposit' ? 'إيداع' : 'سحب';
     const rows = [['العملية', dirWord + (cmd.type === 'addExpense' ? ' مصروفات' : cmd.type === 'addVendorMove' ? ' للمبتكر' : ' في حساب')], ['المبلغ (ج.م)', num(D.formatMoney(Number(cmd.amount)))]];
-    if (cmd.type === 'addExpense') { rows.push(['النوع', cmd.category]); if (cmd.beneficiary) rows.push(['المستفيد', cmd.beneficiary === D.OTHER ? cmd.otherName : cmd.beneficiary]); }
+    if (cmd.type === 'addExpense') { rows.push(['النوع', expLabel(cmd.category)]); if (cmd.beneficiary) rows.push(['المستفيد', cmd.beneficiary === D.OTHER ? cmd.otherName : cmd.beneficiary]); }
     if (cmd.type === 'addVendorMove') rows.push(['المبتكر', cmd.vendor], ['النوع', cmd.vendorType]);
     if (cmd.type === 'addAccountMove') rows.push(['نوع الحساب', cmd.account]);
     rows.push(['التاريخ', ['اليوم — ', num(D.formatDateNumeric(TODAY))]]);
@@ -1398,7 +1418,7 @@
     // «المعلم الذكي» (2026-11-28-teacher.md decision 2 — Safwat 28 Nov: «لما اسالوا ازاي اضيف او احذف او اعدل يبتدي التوتريال اللايف»): a «إزاي…»
     // here = the live tutorial on the screen (IBTour) — the panel steps aside for it — and his card in the chat; one he doesn't know = the list
     const tt = window.IBTourSteps && window.IBTour && window.IBTeacher ? window.IBTourSteps.detect(t) : '';
-    if (tt) { ai.msgs.push({ role: 'ai', text: tt === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار وأنا أوريهالك على الشاشة خطوة بخطوة:' : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: tt }); sys(); aiDraw(); if (tt !== 'menu') aiTour(tt); return; }
+    if (tt) { const TC = window.IBTeacher; ai.msgs.push({ role: 'ai', text: tt === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار وأنا أوريهالك على الشاشة خطوة بخطوة:' : TC.lead ? TC.lead(tt) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: tt }); sys(); aiDraw(); if (tt !== 'menu') aiTour(tt); return; } // 1 Dec phase 5: lead() — «محتاج الأدمن» for a settings tour that is not the member's
     const ht = window.IBHowTo ? window.IBHowTo.detect(t) : '';
     if (ht) { ai.msgs.push({ role: 'ai', text: ht === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار من دول وأوريك الخطوات بصور من السيستم:' : window.IBHowTo.GUIDES[ht].title + ' — خطوة خطوة بصور من السيستم:', howto: ht }); sys(); aiDraw(); return; }
     // ask-popups decision 1 (2026-11-28-ask-popups.md — Safwat 28 Nov): a report asked = «املا التفاصيل من اللينك ده» and its popup (IBReportAsk),
@@ -1434,7 +1454,9 @@
   function aiLocal(t) {
     if (ai.pending) {
       if (/^(الغي|إلغاء|الغاء|لا|cancel)/i.test(C.norm(t))) { ai.pending = null; aiSay('تمام، لغيت الأمر.'); return; }
-      const filled = C.fillMissing(ai.pending, t, aiCtx());
+      // the kind's own word as the fixed commands know it (Safwat 2 Dec: the kind shows as «المصاريف»)
+      const said = ai.pending.missing.includes('category') ? String(t).replace(/^\s*(ال)?(مصاريف|مصروفات)\s*$/, 'مصروفات') : t;
+      const filled = C.fillMissing(ai.pending, said, aiCtx());
       if (filled.missing.length < ai.pending.missing.length) { ai.pending = null; aiExec(filled); return; }
       const fresh = C.parseCommand(t, aiCtx());
       if (fresh.type !== 'unknown') { ai.pending = null; aiExec(fresh); return; }
@@ -1456,8 +1478,8 @@
       // where the answer came from: the system itself, or the outside model the member agreed to
       if (m.role === 'ai' && !m.welcome && !m.live && (m.sys || m.via)) kids.unshift(h('span', { class: 'ai-src' + (m.sys ? ' sys' : ''), 'data-ai-src': m.sys ? 'system' : 'brain' }, m.sys ? 'من السيستم' : ['الرد من ', h('bdi', null, m.via)]));
       if (m.tour && window.IBTeacher) { const TC = window.IBTeacher; // decision 2: his card (start it again, the written steps) or the list to pick from
-        kids.push(m.tour === 'menu' ? TC.menu((id) => { ai.msgs.push({ role: 'user', text: window.IBTourSteps.titleOf(id) }); ai.msgs.push({ role: 'ai', sys: true, text: 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: id }); aiDraw(); aiTour(id); })
-          : TC.card(m.tour, { start: (id) => aiTour(id) })); }
+        kids.push(m.tour === 'menu' ? TC.menu((id) => { ai.msgs.push({ role: 'user', text: window.IBTourSteps.titleOf(id) }); ai.msgs.push({ role: 'ai', sys: true, text: TC.lead ? TC.lead(id) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: id }); aiDraw(); aiTour(id); })
+          : TC.card(m.tour, { start: (id) => aiTour(id), open: (id) => { if (aiPanel && !aiPanel.hidden && window.matchMedia('(max-width: 767px)').matches) aiToggle(false); TC.openPlace(id); } })); } // phase 5: «افتح المكان في الإعدادات» (a phone's full-page panel steps aside)
       if (m.howto && window.IBHowTo) { const HT = window.IBHowTo;
         kids.push(m.howto === 'menu' ? HT.menu((gid) => { ai.msgs.push({ role: 'user', text: HT.GUIDES[gid].title }); ai.msgs.push({ role: 'ai', sys: true, text: HT.GUIDES[gid].title + ' — خطوة خطوة بصور من السيستم:', howto: gid }); aiDraw(); }) : HT.card(m.howto)); }
       if ((m.repAsk || m.rep) && window.IBReportAsk) { const RA = window.IBReportAsk;
@@ -1570,6 +1592,7 @@
   }
   // decision 2: the tour runs on the page — the panel steps aside while it runs (on a phone it covers the page) and is there again after
   function aiTour(id) {
+    if (window.IBTeacher && window.IBTeacher.may && !window.IBTeacher.may(id)) return; // phase 5: not the member's to do — his card says so, the panel stays
     const wasOpen = aiPanel && !aiPanel.hidden; if (wasOpen) aiToggle(false);
     window.IBTour.start(id, { onEnd: () => { if (wasOpen && aiPanel && aiPanel.hidden && !document.querySelector('.scrim')) aiToggle(true); } });
   }
@@ -2325,7 +2348,9 @@
     const card = TableCard({ title: soTitle(g) + ' (' + (list ? L.length : '…') + ')', count: '', cols: false, pre: pick, th: { noun: ['أوردر', 'الأوردرات'], count: [L.length, L.length], when, total: 'المبيعات ' + D.formatMoney(T.sales) + ' ج.م' }, body });
     card.setAttribute('data-so-group', g);
     const stTh = card.querySelectorAll('thead th')[5]; if (stTh) stTh.setAttribute('data-af-all', every.join('|')); // the status filter lists every status of the system (the kit's autoFilter)
-    return h('div', { 'data-sales-orders': '' }, window.IBKit.withColumns(card, 'tbl:sales-orders', 'أوردرات الفترة'),
+    // a block of «تخصيص التقارير» like the tab's other tables (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-panel-order.md): one
+    // name whatever the choice inside it, so it is ordered and hidden with the cards and the reports put on the tab
+    return h('div', { 'data-sales-orders': '', 'data-pn-id': 'أوردرات الفترة', 'data-pn-label': 'أوردرات الفترة', 'data-pn-kind': 'جدول' }, window.IBKit.withColumns(card, 'tbl:sales-orders', 'أوردرات الفترة'),
       extra > 0.5 ? h('p', { class: 'source', 'data-so-extra': '' }, num('كارت «ملغي» فيه كمان ' + D.formatMoney(extra) + ' ج.م منتجات اتلغت من أوردرات لسه شغّالة — مش في الجدول ده (الجدول بالأوردرات الملغية نفسها).')) : null);
   }
   // Safwat 1 Dec [#9, #10] (docs/superpowers/plans/2026-12-01-dec1-requests.md 2.1 / 2.2 — 0193): the groups each on its own — مكتملة ·
@@ -2781,12 +2806,12 @@
           h('p', { class: 'source', style: 'margin:0;padding:0 16px 16px' }, 'المستحق = مجموع أرصدة المبتكرين الموجبة على Dokan (قراءة بس). لما طلب سحب يتوافق عليه على Dokan، الرصيد بينزل لوحده مع المزامنة.'));
       })(),
       TableCard({ title: 'الرصيد المتوقع', body: U.Table({ headers: ['البند', 'المبلغ (ج.م)', 'النسبة من المتوقع'],
-        rows: [['الرصيد الفعلي', num(D.formatMoney(P.actual)), num(D.formatPct(P.shares.actual))], ['حصة إبتكر من الأوردرات قيد التنفيذ', num(D.formatMoney(P.inProgress)), num(D.formatPct(P.shares.inProgress))], ['العرابين المدفوعة للمبتكرين', num(D.formatMoney(P.deposits)), num(D.formatPct(P.shares.deposits))]],
+        rows: [['الرصيد الفعلي', num(D.formatMoney(P.actual)), num(D.formatPct(P.shares.actual))], ['حصة إبتكر من الأوردرات تحت التنفيذ', num(D.formatMoney(P.inProgress)), num(D.formatPct(P.shares.inProgress))], ['العرابين المدفوعة للمبتكرين', num(D.formatMoney(P.deposits)), num(D.formatPct(P.shares.deposits))]],
         totalRow: ['الرصيد المتوقع', num(D.formatMoney(P.total)), num('100.0%')] }) }),
       TableCard({ title: 'سجل الحساب التفصيلي', count: '', th: { noun: ['حركة', 'الحركات'], when: D.rangeLabel(state.range.from, state.range.to), total: outside ? outside + ' خارج الفترة' : '' }, body: moves.length === 0 ? U.EmptyState('لسه مفيش حركات مسجّلة', 'اضغط «إضافة مبلغ» وسجّل أول إيداع أو سحب، وهيظهر هنا.') :
         U.Table({ headers: ['التاريخ', 'نوع الحساب', 'العملية', 'المستفيد', 'المبلغ (ج.م)', ''], rows: moves.map((m) => [num(D.formatDateNumeric(m.date)), m.account, m.direction === 'deposit' ? 'إيداع' : 'سحب', benOf(m),
           h('span', { class: m.direction === 'deposit' ? 'pos' : 'neg' }, num((m.direction === 'deposit' ? '+' : '-') + D.formatMoney(m.amount))), RowActions('accountMoves', m, (r) => deleteRec('accountMoves', r))]) }) }),
-      sourceNote('المصدر: حركات الحساب الفعلي المتسجلة في السيستم (الرصيد الافتتاحي صفر لحد الاستيراد) · الرصيد المتوقع = الرصيد الفعلي + حصة إبتكر من الأوردرات قيد التنفيذ + العرابين المدفوعة للمبتكرين'),
+      sourceNote('المصدر: حركات الحساب الفعلي المتسجلة في السيستم (الرصيد الافتتاحي صفر لحد الاستيراد) · الرصيد المتوقع = الرصيد الفعلي + حصة إبتكر من الأوردرات تحت التنفيذ + العرابين المدفوعة للمبتكرين'),
     ];
   }
 
@@ -2934,7 +2959,7 @@
       h('div', { class: 'cards five' },
         tile('المبيعات (مكتمل)', D.formatMoney(rep.salesTotal), num(rep.orders + ' أوردر اكتمل في الفترة'), 'sales'),
         tile('حصة إبتكر', D.formatMoney(rep.share), num('من المبيعات المكتملة ' + Math.round(rep.sharePct * 100) + '%'), 'sales'),
-        tile('إجمالي المصروفات', D.formatMoney(rep.expensesTotal), 'المرتبات والمصروفات والاشتراكات والإعلانات', 'expenses'),
+        tile('إجمالي المصروفات', D.formatMoney(rep.expensesTotal), D.BASE_CATEGORIES.map(expLabel).join(' و'), 'expenses'),
         tile('الصافي', D.formatMoney(rep.net), 'حصة إبتكر − المصروفات', 'acc-reports', rep.net < 0 ? 'negative' : rep.net > 0 ? 'positive' : 'off'),
         tile('الحساب الفعلي — الآن', D.formatMoney(rep.actual), 'مجموع الحسابات', 'actual'),
         tile('مستحقات المبتكرين — الآن', D.formatMoney(Math.round(due * 100) / 100), num(vs.filter((v) => Number(v.balance) > 0).length + ' مبتكر ليه رصيد'), 'vendors')),
@@ -2979,7 +3004,7 @@
       h('div', { class: 'cards' },
         U.KpiTile({ label: 'الحساب الفعلي', value: money(rep.actual), unit: 'ج.م', compare: 'off', note: ['بنك + بوسطة + باي موب + محفظة · الرصيد المحتمل ', num(money(rep.potential))], details: () => adet('actual') }),
         U.KpiTile({ label: 'حصة إبتكر من المبيعات', value: money(rep.share), unit: 'ج.م', compare: 'off', note: ['من مبيعات مكتملة ', num(money(rep.salesTotal)), ' · متوسط عمولة ', num(Math.round(rep.sharePct * 1000) / 10 + '%')], details: () => adet('share') }),
-        U.KpiTile({ label: 'إجمالي المصروفات', value: money(rep.expensesTotal), unit: 'ج.م', compare: 'off', note: PER + ' · المرتبات · المصروفات · الاشتراكات · الإعلانات', details: () => adet('exp') }),
+        U.KpiTile({ label: 'إجمالي المصروفات', value: money(rep.expensesTotal), unit: 'ج.م', compare: 'off', note: PER + ' · ' + D.BASE_CATEGORIES.map(expLabel).join(' · '), details: () => adet('exp') }),
         null), // the meeting of 23 Nov [#36]: «صافي الفترة (حصة إبتكر − المصروفات)» and «المواصلات» left the accounts report
       h('div', { class: 'charts' },
         U.ChartCard({ title: 'المصروفات حسب الفئة', subtitle: PER + ' · ' + money(rep.expensesTotal) + ' ج.م', footnote: 'نفس أرقام تاب «المصروفات» في الحسابات', body: barList(rep.expenseRows.map(([l, v, p]) => [expLabel(l), v, money(v) + ' (' + D.formatPct(p) + ')']), { fmt: money }) }),
@@ -3189,7 +3214,7 @@
   }
   // «تقارير التذاكر»: IBTickets (0045) — the tickets of the range by their creation day in Cairo + the v2's cards the member picks
   // (decision 8: up to 8, saved per member in user_prefs tickets.kpis); «عاجل» is the «urgent» priority
-  const TK_KPI_MAX = 8, TK_KPI_DEF = ['open', 'urgent', 'overdue', 'avg', 'total', 'resolved', 'reopened', 'toprole'], TK_KPI_PREF = 'tickets.kpis';
+  const TK_KPI_DEF = ['open', 'urgent', 'overdue', 'avg', 'total', 'resolved', 'reopened', 'toprole'], TK_KPI_PREF = 'tickets.kpis';
   const TK_KPI = [
     { id: 'open', group: 'الحالة دلوقتي', label: 'طلبات مفتوحة', hint: 'مفتوح + جاري العمل + بانتظار الرد', calc: (c) => ({ value: String(c.d.open.length), unit: 'طلب', note: 'كل الطلبات اللي لسه شغالة', details: () => ticketDetails('open') }) },
     { id: 'urgent', group: 'الحالة دلوقتي', label: 'طلبات عاجلة', hint: 'مفتوحة وأولويتها عاجل', calc: (c) => { const l = c.d.open.filter((t) => t.priority === 'urgent'); return { value: String(l.length), unit: 'طلب', compare: l.length ? 'negative' : 'off', delta: l.length ? { text: 'عاجل', caption: 'مفتوحة وأولويتها عاجل' } : null, note: 'مفتوحة وأولويتها عاجل', details: () => ({ title: 'طلبات عاجلة — ' + l.length, sub: 'مفتوحة وأولويتها عاجل · اضغط على أي طلب تفتحه', headers: c.tHead, rows: l.map(c.tRow), onRow: (i) => openTicket(l[i].id), empty: 'مفيش طلبات عاجلة مفتوحة.' }) }; } },
@@ -3204,7 +3229,6 @@
     { id: 'toptype', group: 'التوزيع', label: 'أكتر نوع', hint: 'عميل / مبتكر / داخلي', calc: (c) => ({ value: c.rep.byType[0] ? c.rep.byType[0].label : '—', note: c.rep.byType[0] ? c.rep.byType[0].count + ' طلب في الفترة' : 'مفيش طلبات في الفترة' }) },
     { id: 'topreason', group: 'التوزيع', label: 'أكتر سبب', hint: 'السبب اللي بيتكرر أكتر', calc: (c) => { const m = {}; c.per.forEach((t) => { if (t.reason) m[t.reason] = (m[t.reason] || 0) + 1; }); const top = Object.entries(m).sort((a, b) => b[1] - a[1])[0]; return { value: top ? top[0] : '—', note: top ? top[1] + ' طلب في الفترة' : 'مفيش أسباب مسجلة' }; } },
   ];
-  const tkKpiPicked = () => { const p = window.IBPrefs && window.IBPrefs.get(TK_KPI_PREF); const l = Array.isArray(p) ? p.filter((x) => TK_KPI.some((k) => k.id === x)) : []; return l.length ? l.slice(0, TK_KPI_MAX) : TK_KPI_DEF.slice(); };
   const tkPeriod = () => { const rr = state.rrange; return tstore.all().filter((t) => { const d = cairoDayOf(t.createdAt); return d >= rr.from && d <= rr.to; }); };
   // 2026-11-28-hr-requests.md decision 2 (Safwat 28 Nov — «في حالة طلبات الاجازة او السلفة او الراحة بتبقا الحالات مفتوح و مرفوض و مقبول»):
   // a team request that carries an HR request / an overtime shows that request's state (IBReqState), any other its own
@@ -3216,22 +3240,6 @@
     const tRow = (t) => [num(t.id), t.title, typeLabel(t.type), U.PriorityTag(t.priority), tkSt(t), tkWho(t)];
     return { rr: state.rrange, all, per, rep, sm: TK.summary(all, TODAY), d: TK.summaryDetails(all, TODAY), tHead, tRow };
   }
-  // the card picker (the v2's KpiPickerModal): up to 8, each choice beside its value now; saved per member
-  function tkKpiPicker(done) {
-    const per = tkPeriod(); const ctx = tkKpiCtx(tkRepOf(per), per); const pv = {}; TK_KPI.forEach((k) => { try { const v = k.calc(ctx); pv[k.id] = (v.value || '') + (v.unit ? ' ' + v.unit : ''); } catch (e) { /* no preview */ } });
-    const sel = tkKpiPicked(); let m = null;
-    const draw = () => { const full = sel.length >= TK_KPI_MAX; const groups = [...new Set(TK_KPI.map((k) => k.group))];
-      m.setBody(h('div', { class: 'kpi-pick', 'data-kpi-pick': 'tickets' },
-        h('p', { class: 't-small help', style: 'margin:0' }, 'اختار لحد ' + TK_KPI_MAX + ' كروت — بتتعرض على سطرين بالترتيب اللي بتختاره. ', h('b', { 'data-kpi-count': String(sel.length) }, 'مختار ' + sel.length + ' من ' + TK_KPI_MAX)),
-        groups.map((g) => h('fieldset', { class: 'blk' }, h('legend', null, g), h('div', { class: 'kpi-pick-grid' }, TK_KPI.filter((k) => k.group === g).map((k) => { const on = sel.includes(k.id); const dis = !on && full;
-          return h('button', { type: 'button', role: 'checkbox', class: 'kpi-opt' + (on ? ' on' : ''), 'aria-checked': String(on), 'data-kpi': k.id, disabled: dis || null, onClick: () => { const i = sel.indexOf(k.id); if (i > -1) sel.splice(i, 1); else if (sel.length < TK_KPI_MAX) sel.push(k.id); draw(); } },
-            h('span', { class: 'mchk', 'aria-hidden': 'true' }, on ? Icon('check', 'sm') : null), h('span', { class: 'kpi-opt-t' }, h('b', null, k.label, on ? h('small', { class: 'kpi-ord' }, ' #' + (sel.indexOf(k.id) + 1)) : null), h('span', { class: 't-small help' }, k.hint)), h('span', { class: 'kpi-opt-v' }, pv[k.id] || '')); }))))));
-    };
-    m = U.Modal({ title: 'تخصيص تقارير الطلبات', body: [], footer: [] }); m.el.classList.add('wide');
-    m.setFooter(Button({ type: 'text', label: 'رجوع للافتراضي', attrs: { 'data-kpi-reset': '' }, onClick: () => { sel.splice(0, sel.length, ...TK_KPI_DEF); draw(); } }), h('span', { class: 'grow' }), Button({ label: 'إلغاء', onClick: () => m.close() }),
-      Button({ type: 'primary', label: 'احفظ', attrs: { 'data-kpi-save': '' }, onClick: () => { if (!sel.length) { window.IBKit.toast('اختار كارت واحد على الأقل', 'error'); return; } if (window.IBPrefs) window.IBPrefs.set(TK_KPI_PREF, sel.slice()); m.close(); window.IBKit.toast('اتحفظ — ' + sel.length + ' كروت', 'success'); if (done) done(); } }));
-    draw();
-  }
   function TicketsReportView() {
     const T = TA(); if (T && T.state() !== 'ready' && !tstore.all().length) { rExport = null; return [U.InlineNote({ children: T.state() === 'error' ? 'مقدرناش نحمّل الطلبات — حدّث الصفحة.' : 'بنحمّل الطلبات…' })]; }
     const per = tkPeriod(); const rep = tkRepOf(per); const byId = new Map(per.map((t) => [t.id, t]));
@@ -3239,9 +3247,13 @@
     const rows = rep.rows.map((x) => [h('span', { dir: 'ltr', class: 't-small' }, x.id), x.title, x.type, U.PriorityTag((byId.get(x.id) || {}).priority), U.TicketStatus(x.status), x.role]);
     rExport = { label: 'طلبات مفتوحة', headers: rowsH, rows: rep.rows.map((x) => [x.id, x.title, x.type, x.priority, TK.label(TK.STATUSES, x.status), x.role]) };
     const maxT = Math.max(1, ...rep.byType.map((x) => x.count)), maxR = Math.max(1, ...rep.byRole.map((x) => x.count));
-    const ctx = tkKpiCtx(rep, per); const picked = tkKpiPicked();
+    const ctx = tkKpiCtx(rep, per);
+    // Safwat 1 Dec [#18] (dec1-requests 4.6): no squares picker — every card of the list is here, and «تخصيص التقارير» (the one drag
+    // list) shows / hides / orders them (8 number cards at most); a card outside the default eight starts hidden (data-pn-off)
+    const tile = (k) => { let v = null; try { v = k.calc(ctx); } catch (e) { v = null; } if (!v) return null; const el = U.KpiTile(Object.assign({ compare: 'off' }, v, { label: k.label }));
+      el.setAttribute('data-pn-id', 'kpi:' + k.id); if (!TK_KPI_DEF.includes(k.id)) el.setAttribute('data-pn-off', ''); return el; };
     return [
-      h('div', { class: 'cards four', 'data-rgroup': 'kpis', 'data-tk-kpis': String(picked.length) }, picked.map((id) => { const k = TK_KPI.find((x) => x.id === id); let v = null; try { v = k && k.calc(ctx); } catch (e) { v = null; } return v ? U.KpiTile(Object.assign({ compare: 'off' }, v, { label: k.label })) : null; }).filter(Boolean)),
+      h('div', { class: 'cards four', 'data-rgroup': 'kpis', 'data-tk-kpis': String(TK_KPI.length) }, TK_KPI.map(tile).filter(Boolean)),
       h('div', { class: 'charts', 'data-rgroup': 'charts' },
         U.ChartCard({ title: 'الطلبات حسب النوع', subtitle: 'الطلبات اللي اتعملت في الفترة', footnote: 'عميل · مبتكر · داخلي', body: rep.byType.length ? h('div', { class: 'bars' }, rep.byType.map((x, i) => U.BarRow({ tone: i === 0 ? 'brand' : i === 1 ? 'gold' : 'neutral', label: x.label, value: String(x.count), pct: x.count / maxT }))) : U.EmptyState('مفيش طلبات', 'مفيش طلبات اتعملت في الفترة دي.') }),
         U.ChartCard({ title: 'الطلبات حسب الدور', subtitle: 'الدور المسؤول', footnote: 'من «طلبات الفريق»', body: rep.byRole.length ? h('div', { class: 'bars' }, rep.byRole.map((x, i) => U.BarRow({ tone: i === 0 ? 'brand' : i === 1 ? 'gold' : 'neutral', label: x.label, value: String(x.count), pct: x.count / maxR }))) : U.EmptyState('مفيش طلبات', 'مفيش طلبات اتعملت في الفترة دي.') })),
@@ -3270,70 +3282,60 @@
     const body = RVIEWS[state.rtab]();
     const exp = rCanExport();
     const noteEl = note ? U.InlineNote({ kind: note.kind, children: note.text, action: IconButton({ icon: 'close', label: 'إخفاء', onClick: () => { noteEl.remove(); } }) }) : null;
-    const kpiCustom = state.rtab === 'tickets' ? () => tkKpiPicker(renderReports) : state.rtab === 'products' ? () => { const api = (window.IBPages.all().products || {}).api; if (rpProdCtx && api && api.kpiPicker) api.kpiPicker(rpProdCtx, renderReports); else window.IBKit.toast('استنى التقارير تتحسب الأول', 'error'); } : null;
+    // Safwat 1 Dec [#18, #19] (dec1-requests 4.6): ONE «تخصيص التقارير» per tab — the kit's popup (the drag list: the cards and the reports
+    // together, «+ تقرير مخصص», «إضافة تقرير موجود»); the tab's choice is the member's own (user_prefs panel.prefs «reports:<tab>»)
+    const pnKey = 'reports:' + state.rtab;
+    const customBtn = soon ? null : window.IBKit.PanelButton(pnKey, tab.label, () => document.querySelector('#reports #rpanel'), renderReports);
+    if (customBtn) customBtn.setAttribute('data-rp-custom', '');
     main.replaceChildren(...[
       h('div', { class: 'page-head row' },
         h('div', { class: 'title-block' }, h('h1', { class: 't-h3' }, 'التقارير'), U.FreshnessNote(freshness())),
         h('div', { class: 'actions' }, soon ? null : snap ? h('span', { class: 't-small help', 'data-snapshot': '' }, snap) : DateRangeField('reports'),
           exp && reportSheets().length ? window.IBDataActions.Menu(reportSheets(), () => ({ vendors: 'vendors', accounts: 'expenses' }[state.rtab] || 'orders')) : null,
-          kpiCustom ? Button({ label: 'تخصيص التقارير', icon: 'sliders', attrs: { 'data-kpi-custom': state.rtab, 'aria-label': 'تخصيص التقارير — كروت الأرقام' }, onClick: kpiCustom }) : null,
-          soon ? null : Button({ label: 'تخصيص التقارير', icon: 'sliders', attrs: { 'data-rp-custom': '' }, onClick: () => customizeReports() }))),
+          customBtn)),
       tabs,
       noteEl,
       soon || snap || state.rtab === 'campaigns' ? null : CompareCard('reports', CMP[state.rtab]), // comments decision 14 (the campaigns tab compares in its own cards)
       h('div', { id: 'rpanel', role: 'tabpanel', 'aria-labelledby': 'tab-' + state.rtab, style: 'display:flex;flex-direction:column;gap:24px;min-width:0' }, body)].filter(Boolean));
-    applyReportPrefs(main.querySelector('#rpanel'));
+    if (!soon) window.IBKit.applyPanelPrefs(pnKey, main.querySelector('#rpanel'));
     window.IBKit.sweepColumns(main);
+    // a block of a tab shown in another page («إضافة تقرير موجود»): its rows landed — that page draws again
+    if (state.page !== 'reports') { try { document.dispatchEvent(new Event('ib:reports-data')); } catch (e) { /* no document */ } }
     window.scrollTo(0, sc);
     if (focusTab) { const t = main.querySelector('[role=tab][aria-selected=true]'); if (t) t.focus(); focusTab = false; }
   }
 
-  // ---------- «تخصيص التقارير» (the v2's — like «تخصيص اللوحة»): per tab, which reports show and their order. Decision 8: saved per
-  // member in user_prefs reports.prefs = { <tab>: { order: [titles], hidden: [titles] } } (never written at sign-in) ----------
+  // ---------- «تخصيص التقارير»: the kit's one popup (Safwat 1 Dec [#18, #19] — dec1-requests 4.6). What a member kept before it — the
+  // tab's old list (user_prefs reports.prefs = { <tab>: { order, hidden } }, ids «رقم · العنوان» / «رسم · …» / «جدول · …») and a cards
+  // picker's picks (tickets.kpis / products.kpis) — is the popup's start for him (IBKit.panelSeed) until he saves in it ----------
   const RP_PREF = 'reports.prefs';
   const rpAll = () => { const p = window.IBPrefs && window.IBPrefs.get(RP_PREF); return p && typeof p === 'object' && !Array.isArray(p) ? p : {}; };
-  const rpPrefs = (tab) => { const x = rpAll()[tab]; return x && Array.isArray(x.order) && Array.isArray(x.hidden) ? x : { order: [], hidden: [] }; };
-  const rpSave = (tab, val) => { const all = Object.assign({}, rpAll()); if (val) all[tab] = val; else delete all[tab]; if (window.IBPrefs) window.IBPrefs.set(RP_PREF, all); };
-  function reportItems(panel) {
-    const out = [];
-    [...panel.children].forEach((blk) => {
-      if (blk.classList.contains('source') || blk.classList.contains('rp-allhidden') || blk.classList.contains('note')) return;
-      // the id carries the kind: a card and a table may share a title («تذاكر مفتوحة», «منتجات نفد مخزونها») — one must not move or hide the other
-      if (blk.classList.contains('cards') || blk.classList.contains('charts')) [...blk.children].forEach((c) => { const l = (c.querySelector('.kpi-label,.chart-head h2') || {}).textContent; const kind = c.classList.contains('kpi') ? 'رقم' : 'رسم'; if (l) out.push({ id: kind + ' · ' + l.trim(), label: l.trim(), kind, el: c, blk }); });
-      else { const l = (blk.querySelector('.table-title h2,.sec-h h2') || {}).textContent; if (l) out.push({ id: 'جدول · ' + l.trim().split(' — ')[0], label: l.trim(), kind: 'جدول', el: blk, blk }); }
-    });
-    return out;
-  }
-  function applyReportPrefs(panel) {
-    if (!panel) return; const p = rpPrefs(state.rtab); const items = reportItems(panel); if (!items.length) return;
-    const idx = (id) => { const i = p.order.indexOf(id); return i < 0 ? 1000 + items.findIndex((x) => x.id === id) : i; };
-    const blocks = [...new Set(items.map((x) => x.blk))];
-    blocks.forEach((b) => { items.filter((x) => x.blk === b && x.el !== b).sort((a, c) => idx(a.id) - idx(c.id)).forEach((x) => b.append(x.el)); });
-    const src = panel.querySelector(':scope > .source'); const minIdx = (b) => Math.min(...items.filter((x) => x.blk === b).map((x) => idx(x.id)));
-    blocks.sort((a, b) => minIdx(a) - minIdx(b)).forEach((b) => panel.append(b)); if (src) panel.append(src);
-    items.forEach((x) => { x.el.hidden = p.hidden.includes(x.id); });
-    blocks.forEach((b) => { const kids = items.filter((x) => x.blk === b && x.el !== b); if (kids.length) b.hidden = kids.every((x) => x.el.hidden); });
-    if (!items.some((x) => !x.el.hidden)) { const e = U.EmptyState('كل التقارير في التاب ده مخفية', 'افتح «تخصيص التقارير» واختار اللي يظهر.'); e.classList.add('rp-allhidden'); panel.prepend(e); }
-  }
-  function customizeReports() {
-    const tab = state.rtab; const panel = document.querySelector('#reports #rpanel'); if (!panel) return; const p = rpPrefs(tab);
-    const all = reportItems(panel); if (!all.length) { window.IBKit.toast('مفيش تقارير تتخصص في التاب ده لسه', 'error'); return; }
-    const idx = (id) => { const i = p.order.indexOf(id); return i < 0 ? 1000 + all.findIndex((x) => x.id === id) : i; };
-    const tabL = (REPORT_TABS.find((t) => t.id === tab) || {}).label;
-    const list = all.slice().sort((a, b) => idx(a.id) - idx(b.id)).map((x) => ({ id: x.id, label: x.label, kind: x.kind, hidden: p.hidden.includes(x.id) }));
-    const KK = window.IBKit;
-    KK.form({ title: 'تخصيص التقارير — ' + tabL, wide: true, values: { list },
-      note: U.InlineNote({ children: 'اختار التقارير اللي تظهر في «' + tabL + '» ورتّبها بالسحب من المسكة اللي جنب الاسم. التخصيص بيتحفظ ليك انت بس، ولكل تاب لوحده.' }),
-      fields: (f, e, set) => { const wrap = h('div', { class: 'dash-cust', role: 'list' }, f.list.map((c, i) => h('div', { class: 'dc-row', role: 'listitem', 'data-rp-item': c.id },
-        KK.Grip(c.label),
-        h('span', { class: 'dc-l' }, h('b', null, c.label), h('small', { class: 't-small help' }, c.kind)),
-        KK.Switch({ id: 'rpc-' + i, label: c.label, checked: !c.hidden, onChange: (v) => { c.hidden = !v; set('list', f.list.slice(), true); } }))));
-        KK.sortableRows(wrap, 'data-rp-item', (ids) => set('list', ids.map((id) => f.list.find((x) => x.id === id)).filter(Boolean), true)); // the grips listen right away (phase 10 decision 22)
-        return [wrap, e.list ? U.InlineNote({ kind: 'error', children: e.list }) : null]; },
-      validate: (f) => (f.list.some((c) => !c.hidden) ? {} : { list: 'سيب تقرير واحد على الأقل ظاهر' }),
-      extraFooter: (f, m) => h('span', { class: 'rp-del' }, Button({ type: 'text', label: 'رجوع للافتراضي', attrs: { 'data-rp-reset': '' }, onClick: () => { rpSave(tab, null); KK.toast('رجعت التقارير للافتراضي'); m.close(); renderReports(); } })),
-      submitLabel: 'حفظ', submit: (f) => { rpSave(tab, { order: f.list.map((c) => c.id), hidden: f.list.filter((c) => c.hidden).map((c) => c.id) }); KK.logEvent('reports.customize', tabL + ' · ' + f.list.filter((c) => !c.hidden).length + ' تقرير'); KK.toast('اتحفظ تخصيص التقارير', 'success'); renderReports(); } });
-  }
+  const KPI_PICKS = { tickets: TK_KPI_PREF, products: 'products.kpis' };
+  const rpSeed = (tab) => (items) => {
+    const x = rpAll()[tab]; const old = x && Array.isArray(x.order) && Array.isArray(x.hidden) ? x : null;
+    const pk = KPI_PICKS[tab] && window.IBPrefs ? window.IBPrefs.get(KPI_PICKS[tab]) : null; const picks = Array.isArray(pk) && pk.length ? pk.map(String) : null;
+    if (!old && !picks) return null;
+    const legacy = (it) => (it.kind === 'رقم' ? 'رقم · ' + it.label : it.kind === 'رسم' ? 'رسم · ' + it.label : 'جدول · ' + String(it.label).split(' — ')[0]);
+    const oi = (it) => { const i = old ? old.order.indexOf(legacy(it)) : -1; return i < 0 ? 1000 : i; };
+    const pi = (it) => { const m = /^kpi:(.+)$/.exec(it.id); const i = m && picks ? picks.indexOf(m[1]) : -1; return i < 0 ? 999 : i; };
+    const isKpi = (it) => /^kpi:/.test(it.id);
+    return { order: items.slice().sort((a, b) => (oi(a) - oi(b)) || (pi(a) - pi(b))).map((it) => it.id),
+      hidden: items.filter((it) => (old && old.hidden.includes(legacy(it))) || (isKpi(it) && (picks ? pi(it) === 999 : it.off))).map((it) => it.id) };
+  };
+  REPORT_TABS.forEach((t) => { if (window.IBKit && window.IBKit.panelSeed) window.IBKit.panelSeed('reports:' + t.id, rpSeed(t.id)); });
+  if (window.IBKit && window.IBKit.panelSeed) window.IBKit.panelSeed('products:reports', rpSeed('products')); // the products page's own reports tab: the same cards
+  // «إضافة تقرير موجود» (IBReports.pickExisting): a tab's own blocks — computed by the tab's own view, for the period of the page they
+  // are put in (the view reads state.rrange: it is that period while the view runs, and the tab's own again after)
+  window.IBReportTabs = {
+    list: () => reportTabs().filter((t) => !t.soon).map((t) => ({ id: t.id, label: t.label })),
+    blocks: (tab, range) => {
+      if (!reportTabs().some((t) => t.id === tab && !t.soon) || !RVIEWS[tab]) return [];
+      const keep = { rr: state.rrange, ex: rExport, pc: rpProdCtx }; let body = [];
+      try { if (range && range.from && range.to && !SNAP_TABS[tab]) state.rrange = Object.assign({}, state.rrange, { from: range.from, to: range.to, preset: range.preset || 'custom' }); body = RVIEWS[tab]() || []; }
+      catch (e) { body = []; } finally { state.rrange = keep.rr; rExport = keep.ex; rpProdCtx = keep.pc; }
+      const box = h('div', null, [].concat(body).filter((x) => x && x.nodeType === 1));
+      return window.IBKit.panelItems(box).map((x) => ({ id: x.id, label: x.label, kind: x.kind, el: x.el }));
+    } };
 
   // ---------- Team tickets «تذاكر الفريق» (Figma page 180:4669: تذاكر الفريق — Desktop 1440; Modal / New ticket; Drawer / Ticket; Resolve; Reopen) ----------
   // Phase 8 (docs/superpowers/plans/2026-11-05-phase-8-tickets.md, decision 6): the v2 page on real data — the tickets come from
@@ -5012,7 +5014,7 @@
         const orders = st.orders.slice().sort((a, b) => a.ageDays - b.ageDays).slice(0, 8);
         const vtone = pf.verdict === 'محتاج متابعة' ? 'warning' : '';
         body = h('div', { class: 'drawer-b' },
-          section('حالات التأخير — الأوردرات قيد التنفيذ', h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, 'من تبليغ المبتكر · مدة التصنيع'),
+          section('حالات التأخير — الأوردرات تحت التنفيذ', h('span', { class: 't-small', style: 'color:var(--color-text-secondary)' }, 'من تبليغ المبتكر · مدة التصنيع'),
             h('div', { class: 'cards delay-cards' },
               tileOpen(U.KpiTile({ label: 'قابل للتأخير', value: String(dc.risk), unit: 'أوردر', compare: 'off', note: [U.DelayBadge('risk'), ' آخر 3 أيام من مدة التصنيع'] }), v, 'risk', st.orders),
               tileOpen(U.KpiTile({ label: 'متأخر', value: String(dc.late), unit: 'أوردر', compare: 'off', note: [U.DelayBadge('late'), ' عدّى 11 يوم'] }), v, 'late', st.orders),
@@ -5020,7 +5022,7 @@
           h('div', { class: 'cards', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' },
             tileOpen(U.KpiTile({ label: 'إجمالي الأوردرات', value: String(cnt.total), unit: 'أوردر', compare: 'off', note: ['بقيمة ', num(D.formatMoney(st.orders.reduce((x, o) => x + o.total, 0))), ' ج.م'] }), v, 'all', st.orders),
             tileOpen(U.KpiTile({ label: 'مكتمل', value: String(cnt.completed), unit: 'أوردر', compare: 'off', note: 'نسبة الإكمال ' + pf.completionPct + '%' }), v, 'completed', st.orders),
-            tileOpen(U.KpiTile({ label: 'قيد التنفيذ', value: String(cnt.inProgress), unit: 'أوردر', compare: 'off', note: 'متوسط عمرها ' + pf.avgOpenAge + ' يوم' }), v, 'inProgress', st.orders),
+            tileOpen(U.KpiTile({ label: 'تحت التنفيذ', value: String(cnt.inProgress), unit: 'أوردر', compare: 'off', note: 'متوسط عمرها ' + pf.avgOpenAge + ' يوم' }), v, 'inProgress', st.orders),
             // Safwat 1 Dec [#9]: «ملغي» · «مرتجع» · «فشل» each on its own (they were one tile)
             tileOpen(U.KpiTile({ label: 'ملغي', value: String(cnt.cancelled), unit: 'أوردر', compare: 'off', note: 'نسبة الإلغاء والمرتجع ' + pf.cancelPct + '%' }), v, 'cancelled', st.orders),
             tileOpen(U.KpiTile({ label: 'مرتجع', value: String(cnt.refunded), unit: 'أوردر', compare: 'off', note: 'أوردرات اترجعت (استرجاع)' }), v, 'refunded', st.orders),
@@ -5045,14 +5047,14 @@
         const kindRows = (kind) => VD.ordersByKind(st.orders, kind).map((o) => [num('IB-' + o.id), o.customer, o.status, U.DelayBadge(o.delivery), D.formatMoney(o.sales || 0), D.formatMoney(o.share || 0)]);
         const openKind = (kind) => (i) => { const l = VD.ordersByKind(st.orders, kind); if (OA() && OA().details) OA().details(l[i].id, 'info'); };
         const adt = (k) => { const base = { phone: v.phone, email: v.email, headers: ['رقم الأوردر', 'العميل', 'الحالة', 'التسليم', 'مبيعاته', 'حصته'], source: 'الأوردرات — نسبة الموقع على كل سطر وقت الأوردر' };
-          if (k === 'pend') return Object.assign(base, { title: v.name + ' هيستحق بعد التنفيذ — ' + D.formatMoney(st.pending) + ' ج.م', sub: 'حقه من الأوردرات اللي قيد التنفيذ دلوقتي', summary: [{ label: 'أوردرات مفتوحة', value: String(bs.p[0]) }, { label: 'مبيعاتها', value: D.formatMoney(st.pendingSales) + ' ج.م' }, { label: 'حصته منها', value: D.formatMoney(st.pending) + ' ج.م' }], rows: kindRows('inProgress'), onRow: openKind('inProgress'), empty: 'مفيش أوردرات قيد التنفيذ للمبتكر ده.' });
+          if (k === 'pend') return Object.assign(base, { title: v.name + ' هيستحق بعد التنفيذ — ' + D.formatMoney(st.pending) + ' ج.م', sub: 'حقه من الأوردرات اللي تحت التنفيذ دلوقتي', summary: [{ label: 'أوردرات مفتوحة', value: String(bs.p[0]) }, { label: 'مبيعاتها', value: D.formatMoney(st.pendingSales) + ' ج.م' }, { label: 'حصته منها', value: D.formatMoney(st.pending) + ' ج.م' }], rows: kindRows('inProgress'), onRow: openKind('inProgress'), empty: 'مفيش أوردرات قيد التنفيذ للمبتكر ده.' });
           return Object.assign(base, { title: 'مستحقات ' + v.name + ' (من تاريخ الانضمام) — ' + D.formatMoney(st.balance) + ' ج.م', sub: 'الرصيد الافتتاحي + حقه من الأوردرات المكتملة · الافتتاحي والعرابين والمواصلات بيتضافوا من مرحلة الحسابات', summary: [{ label: 'الرصيد الافتتاحي', value: D.formatMoney(st.openingBalance) + ' ج.م' }, { label: 'حقه من المكتملة', value: D.formatMoney(st.earned) + ' ج.م' }, { label: 'أوردرات مكتملة', value: String(bs.c[0]) }], rows: kindRows('completed'), onRow: openKind('completed'), empty: 'مفيش أوردرات مكتملة للمبتكر ده.' }); };
-        const tmap = { c: 'مكتمل', p: 'قيد التنفيذ', r: 'مرتجع', x: 'ملغي', f: 'فشل' }; // Safwat 1 Dec [#9]: each on its own
+        const tmap = { c: 'مكتمل', p: 'تحت التنفيذ', r: 'مرتجع', x: 'ملغي', f: 'فشل' }; // Safwat 1 Dec [#9]: each on its own; «تحت التنفيذ» = the group's one name (4.3)
         body = h('div', { class: 'drawer-b' },
           h('div', { class: 'cards', style: 'grid-template-columns:repeat(2,minmax(0,1fr))' },
             U.KpiTile({ label: 'رصيده عندنا', value: D.formatMoney(st.balance), unit: 'ج.م', compare: st.balance > 0 ? 'positive' : st.balance < 0 ? 'negative' : 'off', delta: { text: st.balance > 0 ? 'له' : st.balance < 0 ? 'عليه' : 'متصفّي', caption: 'مستحقاته من تاريخ الانضمام' }, note: ['الافتتاحي ', num(D.formatMoney(st.openingBalance)), ' + حقه من المكتملة · الافتتاحي من مرحلة 4'], details: () => adt('bal') }),
             U.KpiTile({ label: 'حقه من المكتملة', value: D.formatMoney(st.earned), unit: 'ج.م', compare: 'off', note: ['من ', num(String(bs.c[0])), ' أوردر مكتمل بمبيعات ', num(D.formatMoney(st.sales)), ' ج.م'], details: () => adt('bal') }),
-            U.KpiTile({ label: 'هيستحق بعد التنفيذ', value: D.formatMoney(st.pending), unit: 'ج.م', compare: 'off', note: 'حقه من الأوردرات اللي قيد التنفيذ', details: () => adt('pend') }),
+            U.KpiTile({ label: 'هيستحق بعد التنفيذ', value: D.formatMoney(st.pending), unit: 'ج.م', compare: 'off', note: 'حقه من الأوردرات اللي تحت التنفيذ', details: () => adt('pend') }),
             canRate ? U.KpiTile({ label: 'حصة إبتكر من المكتملة', value: D.formatMoney(st.ibtekrShare), unit: 'ج.م', compare: 'off', note: 'نسبة الموقع على كل سطر وقت الأوردر' }) : null,
             U.KpiTile({ label: 'العربون', value: '—', compare: 'off', note: 'من مرحلة الحسابات' }),
             U.KpiTile({ label: 'المواصلات', value: '—', compare: 'off', note: 'من مرحلة الحسابات' })),

@@ -57,6 +57,13 @@ test('treeSections: the settings\' tree as the bell\'s groups and filters, nothi
   assert.equal(A.treeSections(() => true, 'new', 'unread')[0].tabs[0][2].length, 0);
   assert.equal(A.treeSections(() => true, 'new', 'read')[0].tabs[0][2].length, 1);
   assert.equal(A.treeSections(() => true, 'new', 'read')[1].tabs[0][2].length, 0);
+  // «تعليم الكل كمقروء» (Safwat 2 Dec — bell-redesign decision 21): every section carries its alerts' ids (read or not, whatever the
+  // read filter shows), so the bell marks them all in one write — the rule-less and the stopped rule's alerts are in none
+  assert.deepEqual(plain(S.map((x) => x.ids)), [[11], [12], []]);
+  assert.deepEqual(plain(A.treeSections(() => true, 'new', 'unread').map((x) => x.ids)), [[11], [12], []]);
+  const r = await A.markMany(S.reduce((a, x) => a.concat(x.ids), []));
+  assert.equal(r.ok, true);
+  assert.deepEqual(plain(A.treeSections(() => true, 'new').map((x) => x.received)), [0, 0, 0]);
 });
 
 test('markRead inserts and updates the cache first', async () => {
@@ -345,4 +352,29 @@ test('treeSections: any rule\'s template draws its alert\'s card from meta.v; no
   const L = A.treeSections(() => true, 'new')[0].tabs[0][2];
   assert.deepEqual(plain(L[0].card.lines), [[{ kind: 'chip', text: 'لم يسجل حضور' }], [{ kind: 'text', text: 'سارة — كلّمه' }]]);
   assert.deepEqual(plain(L[1].card.lines), [[{ kind: 'details', text: 'x' }]], 'no template: the card of its line — every alert a card (Safwat 25 Nov — «خلي التصميم لكل التنبيهات يكون احترافي و منظم»)');
+});
+
+// Safwat 1 Dec (0195 — dec1-requests 4.1): a saved report sent at its time is no rule's alert — it has its own section in the bell
+test('treeSections: «التقارير الذكية» for the member a report reached — the report\'s id and days handed to the click; no section without one', async () => {
+  const R1 = { id: 11, at: '2026-12-01T08:00:00Z', kind: 'rule:orders.confirm', title: 'أوردر غير مؤكد — IB-1', body: 'x', entity: 'orders/1', entity_id: 'o:1', rule_id: 'r1', section_id: 's1', hide_at: null };
+  const S1 = { id: 21, at: '2026-12-01T07:30:00Z', kind: 'report:smart', title: 'معلّق كل يوم', body: 'تقرير ذكي · عن أمس', entity: null, entity_id: 'smart:fa000000-0000-4000-8000-000000000001:2026-12-01T09:30', rule_id: null, section_id: null, hide_at: null,
+    meta: { lv: 'normal', smart: 'fa000000-0000-4000-8000-000000000001', period: 'yesterday', from: '2026-11-30', to: '2026-11-30' } };
+  const S2 = { ...S1, id: 22, at: '2026-11-30T07:30:00Z', entity_id: 'smart:fa000000-0000-4000-8000-000000000001:2026-11-30T09:30', meta: { ...S1.meta, from: '2026-11-29', to: '2026-11-29' } };
+  const tree = { notif_sections: { data: [{ id: 'm1', parent_id: null, name: 'خدمة العملاء', sort: 0 }, { id: 's1', parent_id: 'm1', name: 'غير مؤكدة', sort: 0 }], error: null },
+    notif_rules: { data: [{ id: 'r1', section_id: 's1', element: 'orders', active: true }], error: null } };
+  const { A } = load({ responses: { alerts: { data: [R1, S1, S2], error: null }, alert_reads: { data: [{ alert_id: 22 }], error: null }, ...tree } });
+  await A.load();
+  let opened = null; const S = A.treeSections((a, x) => { opened = { a, x }; return true; }, 'new');
+  assert.deepEqual(plain(S.map((x) => [x.id, x.label, x.unit, x.received, x.tabs.map((t) => t[1] + ':' + t[2].length)])), [['n:m1', 'خدمة العملاء', 'تنبيه', 1, ['الكل:1', 'غير مؤكدة:1']], ['n:smart', 'التقارير الذكية', 'تقرير', 1, ['الكل:2']]]);
+  const rows = S[1].tabs[0][2];
+  assert.deepEqual(plain(rows.map((r) => [r.title, r.sub, r.fresh, r.lv, r.av])), [['معلّق كل يوم', 'تقرير ذكي · عن أمس', true, 'normal', { icon: 'sheet', tone: 'normal' }], ['معلّق كل يوم', 'تقرير ذكي · عن أمس', false, 'normal', { icon: 'sheet', tone: 'normal' }]], 'the unread first');
+  rows[0].run();
+  assert.deepEqual(plain([opened.a.kind, opened.a.meta.smart, opened.a.meta.from, opened.a.meta.to]), ['report:smart', 'fa000000-0000-4000-8000-000000000001', '2026-11-30', '2026-11-30']);
+  // the click marked it read; the read filter beside the sort holds for the section too
+  assert.equal(A.treeSections(() => true, 'new')[1].received, 0);
+  assert.equal(A.treeSections(() => true, 'new', 'unread')[1].tabs[0][2].length, 0); assert.equal(A.treeSections(() => true, 'new', 'read')[1].tabs[0][2].length, 2);
+  // a member no report reached has no such section
+  const none = load({ responses: { alerts: { data: [R1], error: null }, alert_reads: { data: [], error: null }, ...tree } });
+  await none.A.load();
+  assert.deepEqual(none.A.treeSections(() => true, 'new').map((x) => x.id), ['n:m1']);
 });

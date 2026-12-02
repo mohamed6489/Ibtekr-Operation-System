@@ -246,7 +246,7 @@
         return { type: 'addExpense', direction: 'withdraw', amount, category: 'المصروفات', beneficiary: '', otherName: '', details, missing: [] }; } }
     // add / edit: the system's own popup, filled — before the old commands read a page or a filter in the same words
     if (!['addExpense', 'addVendorMove', 'addAccountMove'].includes(cmd.type)) { const fa = formAsk(t, raw, nm, c.pages); if (fa) return fa; }
-    if (cmd.type === 'addExpense' && !cmd.category && /(^|\s)(ال)?مصروفات(\s|$)/.test(t)) { cmd.category = 'المصروفات'; cmd.missing = (cmd.missing || []).filter((k) => k !== 'category'); } // «سحب مصروفات 1500»: the general kind
+    if (cmd.type === 'addExpense' && !cmd.category && /(^|\s)(ال)?(مصروفات|مصاريف)(\s|$)/.test(t)) { cmd.category = 'المصروفات'; cmd.missing = (cmd.missing || []).filter((k) => k !== 'category'); } // «سحب مصروفات 1500»: the general kind
     // a filter is the whole request only: words it does not account for («حساب فلان وعدد …») mean more was asked than it does
     if (cmd.type === 'ordersFilter' && !cmd.filter.q && extra(said, cmd, vendors) > 1) return { type: 'unknown' };
     const open = OPEN.test(' ' + t + ' ');

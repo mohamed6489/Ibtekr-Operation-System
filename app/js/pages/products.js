@@ -1288,8 +1288,10 @@
   // The best sellers and the categories come from our orders in the range (products_report, 0022 — not «ملغي» / «استرجاع» / «فشل»);
   // out of stock from the mirror (product level: the variations are not mirrored). The range is the reports page's (block 28).
   // phase 5.5 decision 5 (owner 1 Nov): «تخصيص التقارير» — the member picks up to 8 cards from the list; shown on two rows (4 + 4); saved per member (user_prefs products.kpis)
-  const KPI_MAX = 8, KPI_DEF = ['sold', 'distinct', 'out', 'topcat'], KPI_PREF = 'products.kpis';
-  const kpiPicked = () => { const p = window.IBPrefs && window.IBPrefs.get(KPI_PREF); return Array.isArray(p) && p.length ? p.filter((x) => KPIS.some((k) => k.id === x)) : KPI_DEF.slice(); };
+  // Safwat 1 Dec [#18] (dec1-requests 4.6): the squares picker is gone — every card of the list is drawn (the ones outside these four
+  // start hidden) and «تخصيص التقارير», the one drag list, shows / hides / orders them (8 number cards at most). What a member picked
+  // before (user_prefs products.kpis) is that list's start for him (block 28's seed)
+  const KPI_DEF = ['sold', 'distinct', 'out', 'topcat'];
   const sumBy = (l, key, val) => { const m = {}; l.forEach((x) => { m[x[key]] = (m[x[key]] || 0) + (Number(x[val]) || 0); }); return Object.entries(m).sort((x, y) => y[1] - x[1]); };
   const KPIS = [
     { id: 'sold', group: 'المبيعات في الفترة', label: 'قطع اتباعت', hint: 'عدد القطع في الفترة (من غير الملغي والمسترجع)', calc: (c) => ({ value: K.n0(c.rep.qty), unit: 'قطعة', note: 'من ' + K.n0(c.rep.orders) + ' أوردر في الفترة · من غير الملغي والمسترجع', details: c.rep.top.length ? () => ({ title: 'قطع اتباعت — ' + K.n0(c.rep.qty), sub: 'أعلى 20 منتج في الفترة', headers: c.topH, rows: c.topRowsTxt }) : null }) },
@@ -1307,21 +1309,6 @@
     { id: 'never', group: 'الكتالوج', label: 'ما اتباعتش ولا مرة', hint: 'منتجات مرات شرائها صفر', calc: (c) => { const l = c.prods.filter((p) => !p.sales); return { value: K.n0(l.length), unit: 'منتج', note: 'فرصة للتسويق أو المراجعة', details: l.length ? () => ({ title: 'ما اتباعتش ولا مرة — ' + l.length, sub: 'من كتالوج ووكومرس', headers: ['المنتج', 'SKU', 'المبتكر', 'الحالة'], rows: l.map((p) => [nameOf(p), p.sku, p.vendor || '—', p.status || '—']) }) : null }; } },
     { id: 'bestever', group: 'الكتالوج', label: 'الأكثر مبيعًا على الإطلاق', hint: 'بعدد مرات الشراء من البداية', calc: (c) => { const l = c.prods.slice().sort((x, y) => y.sales - x.sales); return { value: l[0] ? nameOf(l[0]) : '—', note: l[0] ? K.n0(l[0].sales) + ' مرة شراء' : '' }; } },
   ];
-  function kpiPicker(ctx, done) {
-    const cur = kpiPicked(); const sel = cur.slice(); const pv = {}; KPIS.forEach((k) => { try { const v = k.calc(ctx); pv[k.id] = (typeof v.value === 'string' ? v.value : String(v.value)) + (v.unit ? ' ' + v.unit : ''); } catch (e) { /* no preview */ } });
-    let m = null;
-    const draw = () => { const full = sel.length >= KPI_MAX; const groups = [...new Set(KPIS.map((k) => k.group))];
-      m.setBody(h('div', { class: 'kpi-pick', 'data-kpi-pick': '' },
-        h('p', { class: 't-small help', style: 'margin:0' }, 'اختار لحد ' + KPI_MAX + ' كروت — بتتعرض على سطرين بالترتيب اللي بتختاره. ', h('b', { 'data-kpi-count': String(sel.length) }, 'مختار ' + sel.length + ' من ' + KPI_MAX)),
-        groups.map((g) => h('fieldset', { class: 'blk' }, h('legend', null, g), h('div', { class: 'kpi-pick-grid' }, KPIS.filter((k) => k.group === g).map((k) => { const on = sel.includes(k.id); const dis = !on && full;
-          return h('button', { type: 'button', role: 'checkbox', class: 'kpi-opt' + (on ? ' on' : ''), 'aria-checked': String(on), 'data-kpi': k.id, disabled: dis || null, onClick: () => { const i = sel.indexOf(k.id); if (i > -1) sel.splice(i, 1); else if (sel.length < KPI_MAX) sel.push(k.id); draw(); } },
-            h('span', { class: 'mchk', 'aria-hidden': 'true' }, on ? Icon('check', 'sm') : null), h('span', { class: 'kpi-opt-t' }, h('b', null, k.label, on ? h('small', { class: 'kpi-ord' }, ' #' + (sel.indexOf(k.id) + 1)) : null), h('span', { class: 't-small help' }, k.hint)), h('span', { class: 'kpi-opt-v' }, pv[k.id] || '')); }))))));
-    };
-    m = U.Modal({ title: 'تخصيص تقارير المنتجات', body: [], footer: [] }); m.el.classList.add('wide');
-    m.setFooter(Button({ type: 'text', label: 'رجوع للافتراضي', attrs: { 'data-kpi-reset': '' }, onClick: () => { sel.splice(0, sel.length, ...KPI_DEF); draw(); } }), h('span', { class: 'grow' }), Button({ label: 'إلغاء', onClick: () => m.close() }),
-      Button({ type: 'primary', label: 'احفظ', attrs: { 'data-kpi-save': '' }, onClick: () => { if (!sel.length) { K.toast('اختار كارت واحد على الأقل', 'error'); return; } if (window.IBPrefs) window.IBPrefs.set(KPI_PREF, sel.slice()); m.close(); K.toast('اتحفظ — ' + sel.length + ' كروت', 'success'); done(); } }));
-    draw();
-  }
   // phase 9 (docs/superpowers/plans/2026-11-05-phase-9-reports.md, decision 7): the reports page's «تقارير المنتجات» tab draws these same
   // blocks — one source. reportBody(redraw) → { blocks, ctx (the KPI picker's, once the report is in), exp (the CSV of the best sellers) };
   // redraw = what «جرّب تاني» redraws (this page's R, or the reports page)
@@ -1382,11 +1369,11 @@
     const byStatus = [...out.reduce((m, p) => m.set(p.status, (m.get(p.status) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
     const maxC = catTop.length ? catTop[0].sold || 1 : 1;
     const kpiCtx = { rep, out, low, cats, pct, prods: all(), topH, outH, topRowsTxt: rep.top.map((x, i) => [K.n0(i + 1), x.name, x.sku, x.vendor, K.n0(x.qty), K.n0(x.orders), money(x.revenue), '']), outRowsTxt: out.map((p) => [nameOf(p), p.sku || '—', p.vendor || '—', p.status, K.n0(p.invQty), K.n0(p.sales)]) };
-    const picked = kpiPicked();
     const exp = { label: 'المنتجات الأكثر مبيعًا', headers: topH.slice(0, 7), rows: rep.top.map((x, i) => [i + 1, x.name, x.sku, x.vendor, x.qty, x.orders, x.revenue]) };
     return { ctx: kpiCtx, exp, blocks: [
-      h('div', { class: 'cards', 'data-rgroup': 'kpis', 'data-prod-kpis': String(picked.length) }, picked.map((id) => { const k = KPIS.find((x) => x.id === id); let v; try { v = k.calc(kpiCtx); } catch (e) { v = { value: '—' }; }
-        return U.KpiTile({ label: k.label, value: typeof v.value === 'string' ? v.value : String(v.value), unit: v.unit, compare: 'off', note: v.note, details: v.details || null }); })),
+      h('div', { class: 'cards', 'data-rgroup': 'kpis', 'data-prod-kpis': String(KPIS.length) }, KPIS.map((k) => { let v; try { v = k.calc(kpiCtx); } catch (e) { v = { value: '—' }; }
+        const el = U.KpiTile({ label: k.label, value: typeof v.value === 'string' ? v.value : String(v.value), unit: v.unit, compare: 'off', note: v.note, details: v.details || null });
+        el.setAttribute('data-pn-id', 'kpi:' + k.id); if (!KPI_DEF.includes(k.id)) el.setAttribute('data-pn-off', ''); return el; })),
       Card('المنتجات الأكثر مبيعًا — أعلى 20', '', rep.top.length ? U.Table({ cls: 'dt rp-top', headers: topH, rows: topRows }) : K.Empty('مفيش مبيعات في الفترة دي', 'غيّر الفترة من فوق.'), null, null, { when: per, noun: ['منتج', 'المنتجات'] }),
       h('div', { class: 'charts', 'data-rgroup': 'charts' },
         U.ChartCard({ title: 'الأقسام الأكثر مبيعًا', subtitle: 'القطع المباعة · أعلى 10', footnote: 'المنتج اللي في أكتر من قسم بيتحسب في كل قسم · الأقسام اللي ليها نفس الاسم اتجمعت', body: catTop.length ? h('div', { class: 'bars' }, catTop.slice(0, 10).map((c, i) => U.BarRow({ tone: i === 0 ? 'brand' : i < 3 ? 'gold' : 'neutral', label: c.name, value: K.n0(c.sold), pct: c.sold / maxC }))) : K.Empty('مفيش مبيعات', 'غيّر الفترة من فوق.') }),
@@ -1450,9 +1437,9 @@
       h('p', { class: 'source t-small help' }, 'المصدر: سجل النشاط — أرقام المنتجات وأسماء الحقول بس · ' + (per ? 'حركات الفترة المختارة' : 'آخر 200 حركة — اختار فترة من فوق لحركات أقدم') + ' (الأدمن بيشوف الكل، والباقي حركاتهم).')].filter(Boolean);
   }
   function reportsView() {
-    const RB = window.IBReportBlocks; const rg = RB ? RB.get() : null;
+    const RB = window.IBReportBlocks;
     const body = reportBody(R);
-    const bar = h('div', { class: 'toolbar pr-rep-bar' }, RB ? RB.range() : null, Button({ size: 'sm', icon: 'sliders', label: 'تخصيص التقارير', attrs: { 'data-prod-kpi-custom': '' }, disabled: !(rg && rg.from), onClick: () => { if (body.ctx) kpiPicker(body.ctx, R); else K.toast('استنى التقارير تتحسب الأول', 'error'); } }), h('span', { class: 't-small help grow' }, 'الأكثر مبيعًا والأقسام من أوردراتنا في الفترة (من غير الملغي والمسترجع والفاشل) · المخزون من كتالوج ووكومرس دلوقتي.'));
+    const bar = h('div', { class: 'toolbar pr-rep-bar' }, RB ? RB.range() : null, h('span', { class: 't-small help grow' }, 'الأكثر مبيعًا والأقسام من أوردراتنا في الفترة (من غير الملغي والمسترجع والفاشل) · المخزون من كتالوج ووكومرس دلوقتي.'));
     return [bar, RB && RB.compare ? RB.compare('products') : null].concat(body.blocks); // comments decision 14: the comparison card under the period
   }
   // the reports page's tab (phase 9): the same blocks once the mirror is in; the picker is this page's (user_prefs products.kpis)
@@ -1476,9 +1463,9 @@
     if (st.view === 'flow' && window.IBFlowView) return window.IBFlowView.view(K.PageHead('المنتجات', null, null));
     if (st.view === 'tool-content' && window.IBContentView) return window.IBContentView.view();
     if (st.view === 'tool-images' && window.IBImagesView) return window.IBImagesView.view();
-    // «تخصيص اللوحة» (phase 10 decision 22, as in the v5 prototype): the log, the additions and the trash; the reports tab has its own
-    const custom = st.view !== 'reports'; const pkey = 'products:' + st.view;
-    const head = K.PageHead('المنتجات', 'عدّل المنتجات اللي على الموقع. البيانات والصور متخزنة على ووكومرس.', [custom && K.PanelButton ? K.PanelButton(pkey, 'المنتجات — ' + (st.view === 'add' ? 'الإضافة' : st.view === 'cats' ? 'الأقسام' : st.view === 'overview' ? 'نظرة عامة' : st.view === 'log' ? 'سجل الحركة' : st.view === 'trash' ? 'المحذوفات' : 'السجل'), () => document.querySelector('#pg-products .panel'), R) : null, Button({ type: 'brand', label: '+ دفعة منتجات جديدة', onClick: startStudio })]);
+    // «تخصيص التقارير» (phase 10 decision 22; Safwat 1 Dec [#18, #19]: ONE button on every tab — the reports tab too, its cards in the same list)
+    const custom = true; const pkey = 'products:' + st.view;
+    const head = K.PageHead('المنتجات', 'عدّل المنتجات اللي على الموقع. البيانات والصور متخزنة على ووكومرس.', [custom && K.PanelButton ? K.PanelButton(pkey, 'المنتجات — ' + (st.view === 'add' ? 'الإضافة' : st.view === 'cats' ? 'الأقسام' : st.view === 'overview' ? 'نظرة عامة' : st.view === 'log' ? 'سجل الحركة' : st.view === 'trash' ? 'المحذوفات' : st.view === 'reports' ? 'التقارير' : 'السجل'), () => document.querySelector('#pg-products .panel'), R) : null, Button({ type: 'brand', label: '+ دفعة منتجات جديدة', onClick: startStudio })]);
     head.firstChild.append(fresh());
     let body;
     if (P.state() === 'error') body = [K.Empty('مقدرناش نحمّل المنتجات', 'في مشكلة في الاتصال.', Button({ size: 'sm', label: 'جرّب تاني', onClick: () => P.load() }))];
@@ -1494,5 +1481,5 @@
   // a deep link opened before the sign-in finished: draw again once the permissions are known
   document.addEventListener('ib:directory', () => { if (window.IBPages.current === 'products') R(); });
 
-  window.IBPages.register('products', { title: 'المنتجات', hash: (hs) => route(hs), defaultHash, view, canLeave: (proceed) => leaveGuard(proceed), api: { st, go, planCategories: openPlan, ensure: () => { if (PR()) PR().ensure(); }, ready: () => !!PR() && PR().state() === 'ready', makerItems, openRecords, openEdit: (id) => go('products-edit-' + id), copyLinks, reportBlocks, kpiPicker, editWhy, bulkPrice, makerPrice, makerMove, toDraft, publish, toTrash, moveBrand, moveVendor, changeCat, bulkStock, thumb: (p) => Thumb(p.img) } });
+  window.IBPages.register('products', { title: 'المنتجات', hash: (hs) => route(hs), defaultHash, view, canLeave: (proceed) => leaveGuard(proceed), api: { st, go, planCategories: openPlan, ensure: () => { if (PR()) PR().ensure(); }, ready: () => !!PR() && PR().state() === 'ready', makerItems, openRecords, openEdit: (id) => go('products-edit-' + id), copyLinks, reportBlocks, editWhy, bulkPrice, makerPrice, makerMove, toDraft, publish, toTrash, moveBrand, moveVendor, changeCat, bulkStock, thumb: (p) => Thumb(p.img) } });
 })();

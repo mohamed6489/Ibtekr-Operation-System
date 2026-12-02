@@ -108,8 +108,11 @@
   function partName(p) {
     const one = p.states.length === 1 ? REPORT_NAMES[p.element + '.' + p.type + '.' + p.states[0]] : '';
     const c = C(); const L = lists();
-    const st = (s) => { const x = c && c.stateOf ? c.stateOf(p.element, p.type, s, L) : null; return (x && x.label) || s; };
+    // a customers' typed state says what was typed with it («أكبر من 1,000 ج.م» — IBCustomerFilters.stateLabel)
+    const CF = w.IBCustomerFilters;
+    const st = (s) => { if (p.element === 'customers' && CF && CF.stateLabel) return CF.stateLabel(p.type, s); const x = c && c.stateOf ? c.stateOf(p.element, p.type, s, L) : null; return (x && x.label) || s; };
     let name = one;
+    if (!name && p.element === 'customers') name = p.type === 'list' ? 'كل العملاء' : 'عملاء — ' + ((CF && CF.TYPE_LABEL && CF.TYPE_LABEL[p.type]) || p.type) + ': ' + p.states.map(st).join(' / ');
     if (!name && p.element === 'orders' && (p.type === 'confirm' || p.type === 'status')) name = 'أوردرات ' + p.states.map(st).join(' / ');
     if (!name) { const e = c && c.el ? c.el(p.element) : null; name = ((e && e.label) || p.element) + ' — ' + p.states.map(st).join('، '); }
     return p.items.length ? name + ' — ' + p.items.slice(0, 2).join('، ') + (p.items.length > 2 ? '…' : '') : name;
@@ -149,6 +152,14 @@
 
   // ---- the browser
   const U = () => w.IBUI;
+  // the member's saved reports (0195 — Safwat 1 Dec, dec1-requests 4.1): the five he made or that are shared with him, opened in full
+  const SAVED_MAX = 5;
+  function savedList() { const D = w.IBReportDefs; if (!D || !D.mine) return []; try { if (D.ensure && !D.ensure()) return []; return D.mine().slice().sort((a, b) => later(str(a.createdAt), str(b.createdAt))).slice(0, SAVED_MAX); } catch (e) { return []; } }
+  function savedRows(h, Icon, run) {
+    const L = savedList(); const R = w.IBReports; if (!L.length || !R || !R.openSaved) return [];
+    return [h('div', { class: 'smart-sep', role: 'separator' }), h('div', { class: 'opt-group t-small' }, 'تقاريري المحفوظة')].concat(L.map((d) =>
+      h('button', { type: 'button', class: 'opt', role: 'menuitem', 'data-smart-saved': d.id, onClick: run(() => R.openSaved(d.id)) }, Icon(d.send ? 'bell' : 'chart', 'sm'), h('span', { class: 'smart-l' }, cut(str(d.name), 60)))));
+  }
   /** The header's button and its menu — the five (`items()` when it opens), «إضافة طلب ذكي», «طلب بشري» (when `human`). */
   function menu(agentId, o) {
     const u = U(); if (!u || !u.popover) return null; const { h, Icon } = u; const opt = o || {};
@@ -161,6 +172,7 @@
         h('div', { class: 'opt-group t-small' }, 'الأكتر طلبًا'),
         ...(list.length ? list.map((it) => h('button', { type: 'button', class: 'opt', role: 'menuitem', 'data-smart-item': keyOf(it), onClick: run(() => opt.run(it)) }, Icon(iconOf(it), 'sm'), h('span', { class: 'smart-l' }, labelOf(it))))
           : [h('p', { class: 't-small help smart-empty' }, 'اللي بتطلبه أكتر هيظهر هنا.')]),
+        ...savedRows(h, Icon, run),
         h('div', { class: 'smart-sep', role: 'separator' }),
         h('button', { type: 'button', class: 'opt opt-general', role: 'menuitem', 'data-smart-add': agentId, onClick: run(() => opt.add()) }, Icon('sparkle', 'sm'), 'إضافة طلب ذكي'),
         typeof opt.human === 'function' ? h('button', { type: 'button', class: 'opt opt-general', role: 'menuitem', 'data-smart-human': agentId, onClick: run(() => opt.human()) }, Icon('users', 'sm'), 'طلب بشري') : null);
@@ -201,5 +213,5 @@
     if (m && m.el) { m.el.classList.add('wide'); m.el.setAttribute('data-smart', ''); }
     return m;
   }
-  return Object.freeze({ DEFAULTS, defaultsOf, fromFlow, canon, keyOf, labelOf, iconOf, top, record, menu, open });
+  return Object.freeze({ DEFAULTS, defaultsOf, fromFlow, canon, keyOf, labelOf, iconOf, top, record, menu, open, savedList });
 });

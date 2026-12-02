@@ -3,7 +3,10 @@
 -- * youtube / serpapi are secret names; any other new name is still refused
 -- * app_secret_env: a paused YouTube or SerpApi card lists its key in __unset (the Supabase secret of the same name does not stand in)
 -- * mkt_trends takes YouTube's videos and Google Trends' searches; a made-up platform or kind is refused
--- * the media buyer has «آخر التريندات» once, beside its other rules (when the sections are there)
+-- * «آخر التريندات» as an alert: 0175 gave the media buyer a rule of its own beside its other rules, 0197 moved it to the drawing's
+--   id (ai › info › trends, the designer's alert) and 0200 took it away again — Safwat 2 Dec «خليه عند الديزاينر»
+--   (docs/superpowers/plans/2026-12-02-ai-alerts.md decision 15; rls_trends_designer.sql has its cases): none on ai › buyer › trends,
+--   none in the media buyer's sub-section, its other rules still there (when the sections are there)
 
 begin;
 
@@ -44,12 +47,17 @@ do $$ declare v_batch uuid := gen_random_uuid(); begin
   exception when check_violation then null; end;
 end $$;
 
-do $$ begin
-  if exists (select 1 from public.notif_sections) and exists (select 1 from public.notif_rules where element = 'ai' and type = 'buyer') then
-    if (select count(*) from public.notif_rules where element = 'ai' and type = 'buyer' and state = 'trends') <> 1 then raise exception 'case the media buyer has «آخر التريندات» once failed'; end if;
-    if (select section_id from public.notif_rules where element = 'ai' and type = 'buyer' and state = 'trends')
-       is distinct from (select section_id from public.notif_rules where element = 'ai' and type = 'buyer' and state <> 'trends' order by created_at limit 1) then
-      raise exception 'case it sits beside the media buyer''s other rules failed';
+do $$ declare v_sec uuid; begin
+  if exists (select 1 from public.notif_sections) then
+    if exists (select 1 from public.notif_rules where element = 'ai' and type = 'buyer' and state = 'trends') then raise exception 'case no rule stays on the old id failed'; end if;
+    -- the media buyer's sub-section = where its other rules are (its «معلومات» of 0197, else what is left of its first division)
+    select section_id into v_sec from public.notif_rules
+      where element = 'ai' and ((type = 'info' and state in ('campaigns', 'pixel')) or type = 'buyer') and section_id is not null order by created_at limit 1;
+    if v_sec is not null and exists (select 1 from public.notif_rules where element = 'ai' and type = 'info' and state = 'trends' and section_id = v_sec) then
+      raise exception 'case the media buyer has no «آخر التريندات» of its own any more (0200) failed';
+    end if;
+    if exists (select 1 from public.notif_rules where element = 'ai' and state = 'trends' and 'media_buyer' = any (roles)) then
+      raise exception 'case no trends rule goes to the media buyer''s team (0200) failed';
     end if;
   end if;
 end $$;

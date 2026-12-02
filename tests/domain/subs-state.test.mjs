@@ -75,7 +75,7 @@ test('a year of it: paid several years ahead = its share; monthly × 12; every 3
   assert.equal(S.yearly(33175.5, 'year', 'سنوي'), 33175.5);
 });
 
-test('0208: the lifetime cycle — «مدى الحياة», no next end, no yearly cost, quiet', () => {
+test('0209: the lifetime cycle — «مدى الحياة», no next end, no yearly cost, quiet', () => {
 
   assert.equal(S.normCycle('life'), 'life'); assert.equal(S.cycleOk('life'), true);
   assert.equal(S.cycleName('life'), 'مدى الحياة');

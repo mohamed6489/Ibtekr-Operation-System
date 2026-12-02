@@ -697,7 +697,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
 // and trimmed (acc_subscriptions.name_key); before the migration none
 export const subKey = (n: unknown) => String(n ?? '').trim().toLowerCase();
 export async function subsQuiet(db: Db, today: string): Promise<Set<string>> {
-  // 0208: a lifetime one («مدى الحياة») is never renewed either
+  // 0209: a lifetime one («مدى الحياة») is never renewed either
   const r = await db.from('acc_subscriptions').select('name_key, status, hold_until, deleted_at, cycle').limit(1000);
   return new Set(rows(r).filter((x) => x.deleted_at || x.status === 'paused' || x.cycle === 'life' || (x.status === 'hold' && String(x.hold_until ?? '').slice(0, 10) > today)).map((x) => String(x.name_key)));
 }

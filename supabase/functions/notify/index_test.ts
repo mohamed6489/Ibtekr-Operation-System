@@ -1086,14 +1086,14 @@ Deno.test('a smart report: at its time it reaches the bell of whoever it shows f
 
 // 0203 (Safwat 2 Dec — «أوقف الاشتراك … هولد لمدة شهر أو شهرين أو سنة … أحذفه»): a subscription stopped, held until a day still to come
 // or deleted on the accounts' page has no «قرب يتجدد» alert; a hold whose day passed has; one already renewed (a later payment) has none
-Deno.test('subscriptions due (0203): stopped, held, deleted and lifetime (0208) ones are quiet; a hold that ended alerts again; a renewed one is quiet', async () => {
+Deno.test('subscriptions due (0203): stopped, held, deleted and lifetime (0209) ones are quiet; a hold that ended alerts again; a renewed one is quiet', async () => {
   const pay = (id: number, name: string, ends: string) => ({ id, on_date: '2026-01-01', direction: 'withdraw', category: 'الاشتراكات', amount: 100, sub_name: name, sub_ends: ends, voided_at: null, created_at: '2026-01-01T00:00:00Z' });
   const s = withRules([rule('r-subs-due', { name: 'اشتراك قرب يتجدد', element: 'accounts', type: 'subs', state: 'due', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'], param: 3 })], (seed) => {
     seed.acc_expenses = [pay(1, 'Canva', '2026-11-10'), pay(2, 'Figma', '2026-11-10'), pay(3, 'Notion', '2026-11-09'), pay(4, 'Zoom', '2026-11-10'),
       pay(5, 'n8n', '2026-11-10'), pay(6, 'n8n', '2027-11-10'), pay(7, 'Old', '2026-11-10'), pay(8, 'Woodmart', '2026-11-10')];
     seed.acc_subscriptions = [{ name_key: 'figma', status: 'paused', hold_until: null, deleted_at: null }, { name_key: 'notion', status: 'hold', hold_until: '2026-12-08', deleted_at: null },
       { name_key: 'zoom', status: 'hold', hold_until: '2026-11-07', deleted_at: null }, { name_key: 'old', status: 'active', hold_until: null, deleted_at: '2026-11-01T00:00:00Z' },
-      { name_key: 'woodmart', status: 'active', hold_until: null, deleted_at: null, cycle: 'life' }]; // 0208: a lifetime one is never renewed
+      { name_key: 'woodmart', status: 'active', hold_until: null, deleted_at: null, cycle: 'life' }]; // 0209: a lifetime one is never renewed
   });
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
   const ids = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-subs-due').map((a: any) => a.entity_id).sort();

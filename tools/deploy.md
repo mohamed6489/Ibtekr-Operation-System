@@ -3078,9 +3078,15 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **اتأكد:** `select count(*) from orders where bosta_cod_error is not null and bosta_state_done(bosta_state);` ← 0، وتنبيهات «تحصيل بوسطة مااتحدثش» القديمة بتختفي من الجرس في اللفّة الجاية.
 4. **RLS على الحي:** workflow `rls-live` بـ `rls_bosta_done`.
 
-#### 2.7.193 الاشتراكات بالدولار — السعر والنوع والباقة وإجمالي الدفعات (`0208` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7، متابعة)
+#### 2.7.193 قراية جداول «الرد الآلي» بـ policy واحدة (`0208` — صفوت 2 ديسمبر: «ادمج الـ policies التلاتة في واحدة»)
+`cs_templates` / `cs_quick_replies` / `cs_auto_rules` كان عليهم policy قراية (`cs.view ≠ N`) وpolicy كتابة «for all» (`cs.manage = F`)، فكل قراية بتشغّل الاتنين (Supabase advisor «multiple_permissive_policies»). دلوقتي policy قراية واحدة (`cs.view ≠ N` أو `cs.manage = F` — نفس اللي كان بيقرا) وتلاتة للكتابة (insert / update / delete بـ `cs.manage = F`). مين بيقرا ويكتب إيه ماتغيّرش.
+1. **طبّق `0208_cs_policies_one_read.sql`** (بعد `0201`؛ مالوش دعوة بـ `0202` … `0207`). **اتطبّق على الحي 2 ديسمبر باسم `0206_cs_policies_one_read`** قبل ما `0206` / `0207` بتوع main يتاخدوا — مايتطبّقش تاني (بيعيد نفس الـ policies لو اتشغّل، re-runnable).
+2. **اتأكد:** `select tablename, cmd, count(*) from pg_policies where tablename in ('cs_templates','cs_quick_replies','cs_auto_rules') group by 1, 2;` ← كل جدول SELECT · INSERT · UPDATE · DELETE واحدة واحدة، ومفيش ALL؛ والـ advisor مابقاش فيه «multiple_permissive_policies».
+3. **RLS على الحي:** workflow `rls-live` بـ `rls_cs_policies_one_read` و`rls_cs_autoreply`.
+
+#### 2.7.194 الاشتراكات بالدولار — السعر والنوع والباقة وإجمالي الدفعات (`0209` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7، متابعة)
 صفوت 2 ديسمبر: «إجمالي الدفعات و بالدولار … السعر في عمود لوحده … تغيير الباقة أو السعر على الجديد فقط … النوع في عمود لوحده … الملاحظة لملحوظاتي».
-1. **طبّق `0208_sub_terms.sql` قبل الدمج** (أعمدة `acc_expenses.sub_usd` / `sub_plan` و`acc_subscriptions.price_usd` / `plan` / `kind`، و`acc_subs_set` بالشروط، و`settings_public` بـ `subKinds`) — الصفحة بعد الدمج بتقرا `sub_usd` / `sub_plan` بالاسم، فمن غيره «الحسابات» كلها بتقع.
+1. **طبّق `0209_sub_terms.sql` قبل الدمج** (اتطبّق على الحي 2 ديسمبر باسم `0208_sub_terms` قبل ما `0208` بتاع main يتاخد — مايتطبّقش تاني، re-runnable) (أعمدة `acc_expenses.sub_usd` / `sub_plan` و`acc_subscriptions.price_usd` / `plan` / `kind`، و`acc_subs_set` بالشروط، و`settings_public` بـ `subKinds`) — الصفحة بعد الدمج بتقرا `sub_usd` / `sub_plan` بالاسم، فمن غيره «الحسابات» كلها بتقع.
 2. **ادمج الـ PR.** مفيش Edge Function اتغيّرت.
 3. **نقل الملاحظات القديمة وبقية الشيت (مرة واحدة — بعد موافقة صفوت):** الـ 10 اللي مش في السيستم صفوف `acc_subscriptions` بـ `name` و`kind` و`price_usd` و`prior_usd` (= «Payment cycles» × السعر) و`note` والـ Lifetime دورتهم `life`، وللـ 11 اللي ليهم دفعات `prior_usd` = (الدورات − 1) × السعر؛ لكل اشتراك `acc_subs_set` (أو `update acc_subscriptions` كـ postgres) بالنوع والباقة والسعر والدورة، و`update acc_expenses set sub_usd = …, sub_plan = …, sub_note = null where id = …` على دفعته.
 4. **اتأكد:** «الحسابات › الاشتراكات» — أعمدة النوع / الباقة / السعر ($) / إجمالي الدفعات ($)، و«تعديل» بالسعر الجديد بيغيّر `acc_subscriptions.price_usd` بس (`select sub_usd from acc_expenses where sub_name = …` زي ما هو).

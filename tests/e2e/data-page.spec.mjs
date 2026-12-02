@@ -21,7 +21,7 @@ test('decision 1: «القوائم والحالات» — the lists in a side me
   const nav = page.locator('[data-lists-nav]');
   // settings-lists-2 (Safwat 28 Nov): the groups by department, in the side menu's order — «القائمة الجانبية» in «شكل السيستم» (the owner 17 Nov)
   await expect(nav.locator('.lst-gt')).toHaveText(['الأوردرات', 'المبتكرين', 'المنتجات', 'المخزن', 'خدمة العملاء', 'طلبات الفريق', 'الحسابات', 'التسويق', 'شكل السيستم']);
-  await expect(nav.getByRole('tab')).toHaveCount(28); // 0208: + «أنواع الاشتراكات»
+  await expect(nav.getByRole('tab')).toHaveCount(28); // 0209: + «أنواع الاشتراكات»
   await expect(nav.getByRole('tab', { name: /أسباب الإلغاء/ }).locator('.lst-n')).toBeVisible();
   await nav.getByRole('tab', { name: /شركات الشحن/ }).click();
   await expect(nav.getByRole('tab', { name: /شركات الشحن/ })).toHaveAttribute('aria-selected', 'true');

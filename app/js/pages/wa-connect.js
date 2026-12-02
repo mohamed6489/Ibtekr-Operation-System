@@ -73,6 +73,9 @@
     if (!data || !data.session) { show('سجّل دخولك الأول', 'افتح السيستم وسجّل دخولك كأدمن، وبعدها افتح الربط من «القنوات».', true); return; }
     const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_start', channel } });
     if (error || !out || !out.sdk || !out.state) { show('مش جاهز للربط', why(await bodyOf(error)), true); return; }
+    // the makers' number: the server must say the sign-in is wa2's — a cs-whatsapp from before 0201 ignores `channel` and would link
+    // the number as WhatsApp 1 (the customers'), so nothing starts until the function is the new one (tools/deploy.md §2.7.184)
+    if (channel === 'wa2' && out.channel !== 'wa2') { show('مش جاهز للربط', 'السيرفر لسه على نسخة قديمة مابتعرفش «واتساب المبتكرين» — لازم cs-whatsapp يتنشر الأول (tools/deploy.md §2.7.184). مفيش حاجة اتربطت.', true); return; }
     start = { state: String(out.state), sdk: out.sdk, at: Date.now() };
     manual.hidden = false;
     window.fbAsyncInit = function () {

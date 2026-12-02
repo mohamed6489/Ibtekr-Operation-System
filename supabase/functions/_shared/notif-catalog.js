@@ -49,6 +49,8 @@
     if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
     // Safwat 2 Dec (his second drawing — 0202 moved the saved rules the same way): a post published is the general manager's «تحديث»
     if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
+    // Safwat 2 Dec («شيل من نوع تنبيه حالة التصنيع "اوردرات مؤكدة جديدة"» — 0204): a newly confirmed order is the sub-orders' «مؤكد جديد»
+    if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
     return [e, t, s];
   }
   function reqKindOf(type, hr, leaveTypes, title) {
@@ -164,7 +166,11 @@
       ...AGENTS.map(([id, label]) => ({ id, label, kind: 'event', old: true, states: [S('summary', 'ملخص الفريق اليومي', { level: 'info', timed: true }), S('late', 'الشغل المتأخر عند الفريق', { level: 'important' }), S('rules', 'قواعد المساعد', { level: 'important' })] })),
       { id: 'any', label: 'باقي المساعدين', kind: 'event', old: true, states: [S('notes', 'تنبيهات المساعد')] }] },
     { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', types: [
-      { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('confirmed', 'أوردرات مؤكدة جديدة', { kind: 'event' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
+      { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
+      // Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's sub-order — «مؤكد جديد» (the order confirmed,
+      // or his products' status «حالة المنتج» moved into «مؤكد» — «حالة التصنيع › أوردرات مؤكدة جديدة» moved here), «قيد التنفيذ», or any
+      // status at all; one alert a maker and order, from the orders' own status log
+      { id: 'subs', label: 'الأوردرات الفرعية', kind: 'event', states: [S('confirmed', 'مؤكد جديد'), S('in_progress', 'قيد التنفيذ'), S('any', 'كل حالات الأوردرات الفرعية')] },
       { id: 'accounts', label: 'حسابات المبتكر', kind: 'event', states: [S('withdraw', 'طلب سحب', { level: 'important' }), S('settle', 'تقفيل الحسابات'),
         S('withdraw_wait', 'طلب سحب مستني', { kind: 'state', param: { key: 'days', label: 'بقاله أكتر من كام يوم', def: 2 } })] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('add', 'إضافة مبتكر'), S('delete', 'حذف مبتكر'), S('edit', 'تعديل بيانات'), S('brand', 'إضافة براند'), S('move', 'نقل منتجات'), S('status', 'حالة المبتكر')] },

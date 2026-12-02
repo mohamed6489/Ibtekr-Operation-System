@@ -975,12 +975,21 @@
                   onClick: () => { ntfState.readF = v; draw(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } }, Icon(ic, 'sm'), h('span', null, t), v === cur[0] ? h('span', { class: 'ck', 'aria-hidden': 'true' }, Icon('check', 'sm')) : null)));
               const shut = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', away, true); };
               const away = (e) => { if (!box.contains(e.target)) shut(); };
+              // «تعليم الكل كمقروء» under the three (Safwat 2 Dec — «ضيفلي تعديل الكل كمقروء»; bell-redesign decision 21): every unread alert
+              // of the member's bell — all his sections, in one write; the section's own «تعليم القسم كمقروء» stays in the foot
+              const unreadN = total(secs); const allIds = secs.reduce((a, s) => a.concat(s.ids || []), []);
+              menu.append(h('div', { class: 'sep', role: 'separator' }), h('button', { type: 'button', class: 'opt act', role: 'menuitem', 'data-read-all': String(unreadN), disabled: unreadN ? null : true,
+                title: unreadN ? 'كل تنبيهات الجرس في كل الأقسام' : 'مفيش تنبيهات غير مقروءة',
+                onClick: async () => { if (!unreadN) return; shut(); const A = window.IBAlerts; const r = A && A.markMany ? await A.markMany(allIds) : { ok: false };
+                  if (r && r.ok) K.toast('اتعلّم ' + unreadN + ' تنبيه كمقروء', 'success'); else K.toast('معرفناش نعلّم التنبيهات كمقروءة — جرّب تاني', 'error');
+                  draw(); refresh(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } },
+                Icon('checkCircle', 'sm'), h('span', null, 'تعليم الكل كمقروء'), unreadN ? h('span', { class: 'n' }, num(String(unreadN))) : null));
               const btn = h('button', { type: 'button', id: 'ntf-read', class: 'icon-btn sm ntf-sortbtn' + (ntfState.readF ? ' on' : ''), 'data-read': ntfState.readF || 'all', title: 'اختار: الكل · غير مقروء · مقروء',
                 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'ntf-readmenu', 'aria-label': 'عرض: ' + (ntfState.readF === 'unread' ? 'غير المقروء' : ntfState.readF === 'read' ? 'المقروء' : 'الكل'),
                 onClick: () => { if (!menu.hidden) { shut(); return; } menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); document.addEventListener('mousedown', away, true);
                   const o = menu.querySelector('[aria-checked=true]'); if (o) o.focus(); } },
                 Icon(cur[2], 'sm'), h('span', null, cur[1]), Icon('chevD', 'sm'));
-              menu.addEventListener('keydown', (e) => { const os = [...menu.querySelectorAll('.opt')]; const i = os.indexOf(document.activeElement);
+              menu.addEventListener('keydown', (e) => { const os = [...menu.querySelectorAll('.opt:not([disabled])')]; const i = os.indexOf(document.activeElement);
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); os[(i + (e.key === 'ArrowDown' ? 1 : os.length - 1)) % os.length].focus(); }
                 if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); btn.focus(); } });
               box.append(btn, menu); return box; })())

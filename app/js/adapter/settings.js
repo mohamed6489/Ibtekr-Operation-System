@@ -811,7 +811,9 @@
       if (sc.error || rl2.error) { ntree = null; return null; }
       // a rule saved before a drawing reads as its moved ids (the faults and the storage are «الذكاء الاصطناعي › معلومات» — 0197 moves the saved rows)
       const NC = window.IBNotifCatalog; const mv = (r) => (NC && NC.movedRule ? NC.movedRule(r) : r);
-      const S = sc.data || []; const Rr = (rl2.data || []).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true })));
+      // a rule on a type taken out of the system (IBNotifCatalog.GONE — «تقييم العملاء», Safwat 2 Dec) is no rule: not listed (0198 deletes it)
+      const stands = (r) => !NC || !NC.standing || NC.standing(r);
+      const S = sc.data || []; const Rr = (rl2.data || []).filter(stands).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true })));
       ntree = { mains: S.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
         subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })) };
       return ntree;
@@ -851,7 +853,9 @@
     const sl = (k) => quiet(() => statusList(k)) || [];
     // 0178: the makers' follow-up labels as [key, name] (the catalogue's «حالة المتابعة» — its states follow the list)
     const VS = window.IBVendors && window.IBVendors.store; const ml = quiet(() => (VS && VS.labels ? VS.labels().map((l) => [l.id, l.name]) : [])) || [];
-    return { order: sl('order'), confirm: sl('confirm'), sub: sl('sub'), makerLabel: ml };
+    // the customers' «تقييم العميل» as [value, shown name] (Safwat 2 Dec — a report's customers by it: the names the admin gave them)
+    const mood = ['سعيد', 'متوسط', 'متضايق'].map((v) => [v, quiet(() => statusLabel('mood', v)) || v]);
+    return { order: sl('order'), confirm: sl('confirm'), sub: sl('sub'), makerLabel: ml, mood };
   }
   window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
     save, setRolePerms, createRole, updateRole, deleteRole, setMemberRole, setMemberRoles, setMemberPerms, setMemberStatus, sessions, revokeSession, deviceOf,

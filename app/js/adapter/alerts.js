@@ -34,7 +34,7 @@
       const r = rI.error ? await cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template').limit(1000) : rI;
       if (s.error || r.error) { tree = null; return; }
       // a rule saved before a drawing reads as its moved ids (0179 / 0197 — the catalogue's own moves)
-      const NC = window.IBNotifCatalog; const all = s.data || []; const rules = (r.data || []).map((y) => (NC && NC.movedRule ? NC.movedRule(y) : y));
+      const NC = window.IBNotifCatalog; const all = s.data || []; const rules = (r.data || []).filter((y) => !NC || !NC.standing || NC.standing(y)).map((y) => (NC && NC.movedRule ? NC.movedRule(y) : y)); // a rule on a type taken out (GONE) is no rule
       // the bell by role (Safwat 24 Nov — «تقسم التنبيهات على دور بالشكل الجديد والأقسام الفرعية تبقى جاهزة حتى لو فيها صفر»): a sub-section
       // carries the roles its working rules go to; treeSections shows a member the ones of his roles (primary + extra), the admin all
       const rolesOf = (id) => [...new Set(rules.filter((y) => y.section_id === id && y.active !== false).flatMap((y) => (Array.isArray(y.roles) ? y.roles : [])))];

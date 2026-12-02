@@ -2929,14 +2929,34 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ap-card h4{margin:0 0 2px;font-size:13px;color:var(--color-brand-default);display:flex;align-items:center;gap:6px}
 .ap-f{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px;align-items:center;font-size:13px}.ap-f>span{color:var(--color-text-secondary)}.ap-f>div{font-weight:600;min-width:0;overflow-wrap:anywhere}
 .ap-f .ap-sel{width:100%}
-.ap-groups{display:flex;flex-direction:column;gap:10px}
-.ap-grp{border:1px solid var(--color-border-subtle);border-radius:10px;overflow:hidden;background:var(--color-bg-elevated,#fff)}
-.ap-gh{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;min-height:40px;padding:6px 12px;background:var(--color-brand-subtle-bg);font-size:13px}.ap-gh b{color:var(--color-brand-default)}.ap-gh .grow{flex:1}
-.ap-gh .ap-lnk{font-size:14px;text-decoration:none;display:inline-flex;align-items:center;min-height:28px}.ap-gh .ap-lnk:hover,.ap-gh .ap-lnk:focus-visible{text-decoration:underline}
-.ap-gv{color:var(--color-text-primary);min-width:0}.ap-gc{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ap-gn{color:var(--color-text-secondary);font-size:12px;white-space:nowrap}.ap-gn:empty{display:none}
-/* a maker's late orders: the late ones marked on their edge (the word and the icon say it too) */
-.ap-grp.late{border-inline-start:3px solid var(--color-error-base)}.ap-grp.risk{border-inline-start:3px solid var(--color-orange-base)}
+.ap-groups{display:flex;flex-direction:column;gap:14px}
+/* Safwat 2 Dec (2026-12-02-sub-card.md): a sub-order card — the head (its number, whose it is, its age and delay), its products, and its
+   foot with the orders page's own «تاريخ تبليغ المبتكر» and «ملاحظة»; a late / about-to-be one marked on its edge (the word and the icon too) */
+.ap-sc{border:1px solid var(--color-border-subtle);border-radius:12px;overflow:hidden;background:var(--color-bg-base);box-shadow:var(--shadow-card)}
+.ap-sc.late{border-inline-start:4px solid var(--color-error-base)}.ap-sc.risk{border-inline-start:4px solid var(--color-orange-base)}
+.ap-sc-h{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:10px 14px;background:var(--color-brand-subtle-bg);border-bottom:1px solid var(--color-border-subtle)}
+.ap-sc-id{display:flex;flex-direction:column;gap:0;min-width:0}
+.ap-sc-k{font-size:11.5px;color:var(--color-text-secondary);line-height:1.4}
+.ap-sc-id .ap-lnk,.ap-sc-n{font-size:16px;font-weight:700;color:var(--color-brand-default);text-decoration:none;display:inline-flex;align-items:center;min-height:28px}
+.ap-sc-id .ap-lnk:hover,.ap-sc-id .ap-lnk:focus-visible{text-decoration:underline}
+.ap-sc-who{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;font-size:13px;padding-inline-start:16px;border-inline-start:1px solid var(--color-border-default)}
+.ap-sc-who:empty{display:none}
+.ap-sc-o{font-size:12px;color:var(--color-text-secondary)}
+.ap-sc-c{display:inline-flex;align-items:center;gap:6px;font-weight:600;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ap-sc-c svg{width:14px;height:14px;flex:none;color:var(--color-text-secondary)}
+.ap-sc-tags{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ap-chip.age{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);color:var(--color-text-primary);white-space:nowrap}.ap-chip.age svg{width:14px;height:14px;flex:none}
+.ap-sc-lines{padding:2px 14px 4px}
+.ap-sc-lh{font-size:11.5px;font-weight:600;color:var(--color-text-secondary);padding:8px 0 2px}
+.ap-sc .ap-line{padding:10px 0}
+.ap-lfacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ap-fact{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;background:var(--color-bg-tint);font-size:12px;color:var(--color-text-secondary);white-space:nowrap}.ap-fact b{color:var(--color-text-primary);font-weight:600}
+.ap-sc-f{display:grid;grid-template-columns:minmax(200px,240px) minmax(0,1fr);gap:12px 16px;align-items:start;padding:12px 14px 14px;background:var(--color-bg-container);border-top:1px solid var(--color-border-subtle)}
+.ap-sc-fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ap-sc-fld .field{margin:0}
+.ap-sc-l{font-size:13px;font-weight:600;color:var(--color-text-primary)}
+.ap-sc-note{width:100%;min-height:64px;resize:vertical;font:inherit}
+.ap-sc-act{display:flex;justify-content:flex-end}
+.ap-sc-ro{display:flex;flex-direction:column;gap:2px;font-size:13px}.ap-sc-ro>span{font-size:12px;color:var(--color-text-secondary)}.ap-sc-ro>b{font-weight:600;overflow-wrap:anywhere}
 .ap-line{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(150px,200px);gap:12px;align-items:center;padding:10px 12px}.ap-line+.ap-line{border-top:1px solid var(--color-border-subtle)}
 .ap-pic{width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--color-bg-tint);display:grid;place-items:center;color:var(--color-text-secondary);border:1px solid var(--color-border-subtle)}
 .ap-pic img{width:100%;height:100%;object-fit:cover;display:block}
@@ -2945,7 +2965,8 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ap-ls{display:flex;flex-direction:column;gap:2px;min-width:0}.ap-ls-l{font-size:11.5px;color:var(--color-text-secondary)}
 .ap-ls .ap-sel{width:100%}.ap-ss{font-size:13px;font-weight:600}
 @media (max-width:640px){.ap-money{grid-template-columns:repeat(2,minmax(0,1fr))}.ap-m:nth-child(3){border-inline-start:0}.ap-m:nth-child(n+3){border-top:1px solid var(--color-border-subtle)}
-  .ap-two{grid-template-columns:1fr}.ap-line{grid-template-columns:48px minmax(0,1fr)}.ap-pic{width:48px;height:48px}.ap-ls{grid-column:1/-1}}
+  .ap-two{grid-template-columns:1fr}.ap-line{grid-template-columns:48px minmax(0,1fr)}.ap-pic{width:48px;height:48px}.ap-ls{grid-column:1/-1}
+  .ap-sc-who{flex-basis:100%;order:3;padding-inline-start:0;border-inline-start:0}.ap-sc-tags{margin-inline-start:auto}.ap-sc-f{grid-template-columns:1fr}}
 
 /* «إزاي…» — the ready answer in the assistants' chats and the header one (2026-11-28-faults-howto.md, phase B): numbered steps, the
    system's screen under each (a click opens it big), and the guides as chips when the «how» names none */

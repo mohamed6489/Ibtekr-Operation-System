@@ -268,6 +268,9 @@
     const st = { name: def ? def.name : '', named: !!def, shape: def ? def.shape : 'table', scope: scVal(def), smart: !!(def && def.send), mode: opt.mode || 'form', words: '', err: '', busy: false,
       send: Object.assign({ at: '09:00', repeat: 'daily', days: [], period: 'yesterday' }, def && def.send ? def.send : {}), tdraft: {}, atErr: null };
     if (def && !sc.some((x) => x.value === st.scope)) sc.unshift({ value: st.scope, label: D0.scopeLabel(def) }); // an edit keeps what it had
+    // another member's report (the admin's edit): «ليا بس» stays its maker's — said by his name, as the lists say it
+    const others = !!def && !!D0.own && !D0.own(def);
+    if (others) { const i = sc.findIndex((x) => x.value === 'me'); if (i >= 0) sc[i] = { value: 'me', label: D0.scopeLabel(Object.assign({}, def, { scope: 'me' })) }; }
     let m = null; const box = h('div', { class: 'rep-form', 'data-rep-form': '' });
     const seg = (name, items, cur, pick, attr) => h('div', { class: 'st-seg', role: 'radiogroup', 'aria-label': name }, items.map(([v, l]) => h('button', { type: 'button', role: 'radio', class: 'st-opt' + (cur === v ? ' on' : ''), 'aria-checked': String(cur === v), [attr]: v, onClick: () => pick(v) }, l)));
     const build = () => { const pre = RA().preOf(st.words); const got = RA().formState(pre); if (!arr(pre.parts).length || !got.parts[0].element) { st.err = 'مافهمتش التقرير من الكلام ده — اكتب العنصر (أوردرات، مبتكرين، عملاء، مبيعات …) واللي عايزه منه، أو املاه من الفورم.'; draw(); return; }
@@ -301,7 +304,9 @@
         h('div', { class: 'row cols2 rep-how' },
           h('div', { class: 'field' }, h('span', { class: 'flabel', id: 'rep-shape-l' }, 'الشكل'), seg('الشكل', SHAPES, st.shape, (v) => { st.shape = v; draw(); }, 'data-rep-shape'),
             h('span', { class: 'help' }, st.shape === 'number' ? 'كارت رقم عادي — بيتحسب ضمن حد الـ 8 كروت.' : st.shape === 'chart' ? 'أعمدة، أو خط لما التقرير بيعرض تغيّر مع الوقت.' : 'جدول بالصفوف وإجمالي أعمدة الفلوس.')),
-          u.Select({ id: 'rep-scope', label: 'مين يشوفه', options: sc, value: st.scope, search: false, onChange: (v) => { st.scope = v; }, help: sc.length === 1 ? 'التقرير ليك انت بس.' : 'اللي متشارك معاهم يقدروا يخفوه من عندهم بس — التعديل والمسح ليك وللأدمن.' })),
+          u.Select({ id: 'rep-scope', label: 'مين يشوفه', options: sc, value: st.scope, search: false, onChange: (v) => { st.scope = v; }, help: sc.length === 1 ? 'التقرير ليك انت بس.'
+            : others ? 'ده تقرير ' + (def.ownerName || 'عضو تاني') + ': لو شاركته أوسع من اللي يقدر يشاركه هو، تعديله ومسحه بيبقوا عندك انت (الأدمن) بس.'
+              : 'اللي متشارك معاهم يقدروا يخفوه من عندهم بس — التعديل والمسح ليك وللأدمن.' })),
         h('p', { class: 't-small help rep-period-note' }, 'مفيش فترة للتقرير: هو مربوط بفلتر الفترة بتاع الصفحة اللي ظاهر فيها.'),
         k.Switch({ id: 'rep-smart', label: 'ابعته كمان في ميعاد (تقرير ذكي)', help: 'نفس التقرير بيتبعت في الجرس في ميعاده، بفترته.', checked: st.smart, onChange: (v) => { st.smart = v; draw(); } }),
         sendBox, st.err ? u.InlineNote({ kind: 'error', children: st.err }) : null].filter(Boolean));
@@ -369,14 +374,19 @@
       u.Button({ size: 'sm', type: 'brand', icon: 'plus', label: 'تقرير مخصص', attrs: { 'data-rep-new': '' }, onClick: () => { if (c.close) c.close(); openForm({ key, onSaved: after }); } }),
       u.Button({ size: 'sm', icon: 'plus', label: 'إضافة تقرير موجود', attrs: { 'data-rep-existing': '' }, onClick: () => { if (c.close) c.close(); pickExisting(key, after); } }));
   }
-  /** A report row's own actions in the customization list: edit (its maker and the admin), and off this page for what he put here. */
+  /** A report row's own actions in the customization list: edit (the admin, and its maker while he may give its «مين يشوفه» — 0202;
+   *  his own report shared beyond that says so in the button's place), and off this page for what he put here. */
   function rowActions(key, id, ctx) {
     const u = U(); const D0 = Defs(); const c = ctx || {}; if (!u || !D0) return null; const out = [];
     const after = () => { if (c.done) c.done(); if (c.reopen) c.reopen(); };
-    if (String(id).indexOf('rep:') === 0) { const d = D0.get(String(id).slice(4)); if (d && d.canEdit) out.push(u.Button({ size: 'sm', type: 'text', icon: 'edit', label: 'تعديل', attrs: { 'data-rep-edit': d.id }, onClick: () => { if (c.close) c.close(); openForm({ key, def: d, onSaved: after }); } })); }
+    if (String(id).indexOf('rep:') === 0) { const d = D0.get(String(id).slice(4));
+      if (d && d.canEdit) out.push(u.Button({ size: 'sm', type: 'text', icon: 'edit', label: 'تعديل', attrs: { 'data-rep-edit': d.id }, onClick: () => { if (c.close) c.close(); openForm({ key, def: d, onSaved: after }); } }));
+      else if (d && D0.beyond && D0.beyond(d)) out.push(u.h('small', { class: 't-small help rep-held', 'data-rep-held': d.id, title: heldWhy(d) }, 'تعديله عند الأدمن')); }
     if (D0.placed(key).includes(String(id))) out.push(u.Button({ size: 'sm', type: 'text', label: 'شيله من الصفحة', attrs: { 'data-rep-unplace': String(id) }, onClick: () => { D0.unplace(key, String(id)); if (c.close) c.close(); after(); } }));
     return out.length ? u.h('span', { class: 'rep-row-acts' }, out) : null;
   }
+  // his own report, shared beyond what he may give (the admin shared it wider, or he manages that team no more — 0202)
+  const heldWhy = (d) => 'التقرير ده متشارك مع «' + Defs().scopeLabel(d) + '» — أوسع من اللي تقدر تشاركه، فتعديله ومسحه عند الأدمن.';
   // ---- a saved report opened from a list (the settings, «إجراءات ذكية»): a smart one on its own days counted from today, a custom
   // one on every day — the popup's own period filter changes it
   const today = () => { const A = w.IBActivity; const iso = new Date().toISOString(); return A && A.cairoDay ? A.cairoDay(iso) : iso.slice(0, 10); };
@@ -385,7 +395,8 @@
   /** What a saved report is, in a line: «ذكي — كل يوم الساعة 9:05 ص · عن أمس» or «مخصص — في «التقارير › الأوردرات»». */
   function kindLine(def) { const S = w.IBReportSend; const t = def && def.send && S && S.text ? S.text(def.send) : ''; return t ? 'ذكي — ' + t : 'مخصص — في ' + whereOf(def.home); }
   /** «التقارير المحفوظة» (الإعدادات › التنبيهات): every report the member reads — the admin everyone's, to manage them — with open,
-   *  edit and delete (its maker and the admin), and «+ تقرير». */
+   *  edit and delete (whoever may change it — the server's `can_edit`: the admin, and its maker while he may give its «مين يشوفه»),
+   *  and «+ تقرير». */
   function settingsSection(redraw) {
     const u = U(); const k = K(); const D0 = Defs(); if (!u || !k || !k.Section || !D0 || !RA()) return null; const { h } = u;
     const after = () => { if (typeof redraw === 'function') redraw(); };

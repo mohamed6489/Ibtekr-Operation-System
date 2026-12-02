@@ -75,6 +75,28 @@ test('remove: through report_delete; what he placed of it in his pages goes with
   eq([(await no.D.remove(R1)).reason, no.D.all().length], ['notfound', 2]);
 });
 
+test('0202 — an edit and a delete: the admin, and its maker while he may give its «مين يشوفه» — `own` / `beyond` follow the server\'s can_edit; a write refused as «not his to change» reads the list again', async () => {
+  const R3 = 'fa000000-0000-4000-8000-000000000003';
+  const row = (id, by, scope, can) => ({ id, name: 'تقرير', spec: SPEC, shape: 'table', scope, role_id: scope === 'role' ? 'ops' : null, home: 'reports:orders', send: null, last_sent: null, created_by: by, owner_name: 'x', created_at: '2026-12-01T08:00:00Z', updated_at: '2026-12-01T08:00:00Z', can_edit: can, mine: true });
+  const { D, stub } = load({ me: EMP, responses: { 'rpc:reports_list': ok([row(R1, 'u-emp', 'me', true), row(R2, 'u-emp', 'company', false), row(R3, 'u-lead', 'role', false)]) } }); await D.load();
+  eq([D.own(D.get(R1)), D.beyond(D.get(R1))], [true, false], 'his own, his to change');
+  eq([D.own(D.get(R2)), D.beyond(D.get(R2))], [true, true], 'his own, shared with the company by the admin: the admin\'s to change');
+  eq([D.own(D.get(R3)), D.beyond(D.get(R3))], [false, false], 'another member\'s report was never his');
+  eq([D.own(null), D.beyond(null), load({ me: null }).D.beyond(row(R1, 'u-emp', 'me', false))], [false, false, false]);
+  // the admin shared R1 wider while its form was open here: the save is refused — and the list is read again, so «تعديل» goes
+  const lists = () => rpcs(stub).filter((c) => c[0] === 'reports_list').length; const before = lists();
+  stub.responses['rpc:reports_list'] = ok([row(R1, 'u-emp', 'company', false), row(R2, 'u-emp', 'company', false)]);
+  stub.responses['rpc:report_save'] = { data: null, error: { code: 'P0002', message: 'not found' } };
+  const r = await D.save({ id: R1, name: 'اتعدّل', spec: SPEC, scope: 'me' });
+  eq([r.ok, r.reason, r.message], [false, 'notfound', 'التقرير مش موجود، أو تعديله ومسحه مش من حقك']);
+  assert.equal(lists(), before + 1, 'read again after the refusal'); eq([D.get(R1).scope, D.get(R1).canEdit, D.beyond(D.get(R1)), D.get(R3)], ['company', false, true, null]);
+  stub.responses['rpc:report_delete'] = { data: null, error: { code: 'P0002', message: 'not found' } };
+  eq([(await D.remove(R1)).reason, lists(), D.all().length], ['notfound', before + 2, 2], 'a refused delete too — and nothing is dropped from the list');
+  // a refusal of another kind changes nothing in the list: it is not read again
+  stub.responses['rpc:report_save'] = { data: null, error: { code: '42501', message: 'not allowed: scope' } };
+  eq([(await D.save({ id: R1, name: 'x', spec: SPEC, scope: 'company' })).reason, lists()], ['scope', before + 2]);
+});
+
 test('«إضافة تقرير موجود»: what the member put in a page himself — his own prefs, a saved report or a reports tab\'s block, once, up to 40', () => {
   const { D, store, events } = load();
   eq(D.placed('dashboard'), []);

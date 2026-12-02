@@ -3032,23 +3032,25 @@
     const S0 = SETT(); const L = S0 && S0.lists ? S0.lists() : { labels: {}, expenseKinds: [] }; const admin = isAdminMe();
     const base = (S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.expense) || []; const added = (L.expenseKinds || []).slice(); const labels = L.labels || {}; const cur = labels.expense || {};
     const max = (S0 && S0.KINDS_MAX) || 20; const kmax = (S0 && S0.KIND_MAX) || 30;
+    // the name a kind shows by: the admin's, else its default one (Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف»), else the value
+    const baseOf = (v) => (DEF_SHOWN.expense || {})[v] || v; const shownOf = (v) => cur[v] || baseOf(v);
     const saveWith = async (patch, what) => { const r = await S0.saveLists(patch); if (!r.ok) return fail(r, 'الحفظ'); LOGV('settings.lists.expense', what); K.toast('اتحفظ', 'success'); R(); document.dispatchEvent(new Event('ib:settings')); };
-    const withLabel = (v, shown) => { const next = JSON.parse(JSON.stringify(labels)); next.expense = Object.assign({}, next.expense); if (shown && shown !== v) next.expense[v] = shown; else delete next.expense[v]; return next; };
+    const withLabel = (v, shown) => { const next = JSON.parse(JSON.stringify(labels)); next.expense = Object.assign({}, next.expense); if (shown && shown !== baseOf(v)) next.expense[v] = shown; else delete next.expense[v]; return next; };
     const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
     const rename = (v, shown, pre) => K.form({ title: 'تغيير اسم «' + shown + '»', values: { v: pre || shown }, note: base.includes(v) ? U.InlineNote({ children: 'الاسم اللي بيظهر في الصفحات بس — النوع جوه السيستم والتقارير زي ما هو.' }) : null,
       fields: (f, e, set) => [K.field.text('v', 'الاسم اللي بيظهر', f, e, set, { required: true, maxlength: 40 })],
       validate: (f) => { const e = K.req(f, ['v']); if (!e.v && /[<>]/.test(f.v)) e.v = 'من غير < أو >'; return e; }, submitLabel: 'حفظ', submit: (f) => saveWith({ labels: withLabel(v, clean(f.v)) }, 'label') });
-    const addKind = (pre) => K.form({ title: 'نوع مصروف جديد', values: { v: (pre && pre.name) || '' }, note: U.InlineNote({ children: 'النوع الجديد بيتسجل زي «المصروفات»: التفاصيل إجبارية.' }),
+    const addKind = (pre) => K.form({ title: 'نوع مصروف جديد', values: { v: (pre && pre.name) || '' }, note: U.InlineNote({ children: 'النوع الجديد بيتسجل زي «' + shownOf('المصروفات') + '»: التفاصيل إجبارية.' }),
       fields: (f, e, set) => [K.field.text('v', 'اسم النوع', f, e, set, { required: true, maxlength: kmax })],
       validate: (f) => { const e = K.req(f, ['v']); const t = clean(f.v); if (!e.v) { if (t.length < 2) e.v = 'حرفين على الأقل'; else if (/[<>]/.test(t)) e.v = 'من غير < أو >'; else if (base.includes(t) || added.includes(t)) e.v = 'النوع ده موجود'; } return e; },
       submitLabel: 'إضافة', submit: (f) => saveWith({ expenseKinds: added.concat([clean(f.v)]) }, 'add = ' + (added.length + 1)) });
     const removeKind = (v) => K.confirm({ title: 'حذف «' + (cur[v] || v) + '»', text: 'مش هيظهر في بوب أب «إضافة مصروف»؛ المصروفات اللي اتسجلت بيه بتفضل باسمها وبتتحسب في الإجماليات.', okType: 'danger', okLabel: 'حذف',
       onOk: () => saveWith({ expenseKinds: added.filter((x) => x !== v), labels: withLabel(v, '') }, 'remove = ' + (added.length - 1)) });
-    LACT.expenses = { items: () => base.map((v) => [v, false]).concat(added.map((v) => [v, true])).map(([v, own]) => ({ v, label: cur[v] || v, hint: own ? 'مضاف' : 'أساسي', acts: ['rename', cur[v] ? 'revert' : null, own ? 'del' : null].filter(Boolean) })),
-      add: (x) => (added.length >= max ? 'وصلت لـ ' + max + ' نوع مضاف' : addKind(x) && ''), rename: (v, x) => rename(v, cur[v] || v, x && x.name),
-      revert: (v) => revertAsk(cur[v] || v, v, () => saveWith({ labels: withLabel(v, '') }, 'label')), del: (v) => (added.includes(v) ? removeKind(v) && '' : 'النوع الأساسي مابيتمسحش') };
-    const row = (v, own) => [h('span', { 'data-expense-kind': v }, v), h('b', { 'data-expense-label': v }, cur[v] || v), own ? K.Tag('gold', 'مضاف') : K.Tag('neutral', 'أساسي'), admin ? K.RowMenu([
-      { label: 'تغيير الاسم', icon: 'sliders', run: () => rename(v, cur[v] || v) },
+    LACT.expenses = { items: () => base.map((v) => [v, false]).concat(added.map((v) => [v, true])).map(([v, own]) => ({ v, label: shownOf(v), hint: own ? 'مضاف' : 'أساسي', acts: ['rename', cur[v] ? 'revert' : null, own ? 'del' : null].filter(Boolean) })),
+      add: (x) => (added.length >= max ? 'وصلت لـ ' + max + ' نوع مضاف' : addKind(x) && ''), rename: (v, x) => rename(v, shownOf(v), x && x.name),
+      revert: (v) => revertAsk(shownOf(v), baseOf(v), () => saveWith({ labels: withLabel(v, '') }, 'label')), del: (v) => (added.includes(v) ? removeKind(v) && '' : 'النوع الأساسي مابيتمسحش') };
+    const row = (v, own) => [h('span', { 'data-expense-kind': v }, v), h('b', { 'data-expense-label': v }, shownOf(v)), own ? K.Tag('gold', 'مضاف') : K.Tag('neutral', 'أساسي'), admin ? K.RowMenu([
+      { label: 'تغيير الاسم', icon: 'sliders', run: () => rename(v, shownOf(v)) },
       cur[v] ? { label: 'رجّع الاسم الأصلي', icon: 'refresh', run: () => saveWith({ labels: withLabel(v, '') }, 'label') } : null,
       own ? { label: 'حذف', icon: 'close', danger: true, run: () => removeKind(v) } : null].filter(Boolean)) : null].filter((c) => c !== null);
     const headers = ['النوع في السيستم', 'الاسم اللي بيظهر', ''].concat(admin ? [''] : []);
@@ -3075,7 +3077,8 @@
     post: ['حالات البوست', 'حالة البوست في «سجل النشر» و«الخطة الإعلانية»'] };
   const DEF_SHOWN = { ticket: { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' }, ticketType: { customer: 'مشكلة عميل', vendor: 'مشكلة مبتكر', internal: 'تعليق داخلي' },
     retCond: { 'تغليف متضرر': 'التغليف متضرر', 'عيب بسيط': 'فيه عيب بسيط', 'ناقص': 'ناقص قطع / مش كامل' }, maker: { active: 'نشط', leave: 'في إجازة', inactive: 'غير نشط' },
-    mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' } }; // dec1-requests 1.3 [#4]: «تقييم العميل» shows جيد / متوسط / غير جيد (= IBSettings' SHOWN_DEF)
+    mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' }, // dec1-requests 1.3 [#4]: «تقييم العميل» shows جيد / متوسط / غير جيد (= IBSettings' SHOWN_DEF)
+    expense: { 'المصروفات': 'المصاريف' } }; // Safwat 2 Dec: the kind inside «المصروفات» shows as «المصاريف» (= IBSettings' SHOWN_DEF)
   function labelSec(kind) {
     const S0 = SETT(); const L = S0 && S0.lists ? S0.lists() : { labels: {} }; const labels = L.labels || {}; const cur = labels[kind] || {}; const admin = isAdminMe();
     const values = (S0 && S0.STATUS_KINDS && S0.STATUS_KINDS[kind]) || []; const base = (v) => (DEF_SHOWN[kind] || {})[v] || v;

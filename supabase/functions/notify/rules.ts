@@ -550,6 +550,50 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       }
       return out;
     }
+    // «المبتكرين › الأوردرات الفرعية» (Safwat 2 Dec — his drawing, docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's products in an
+    // order whose status («حالة المنتج» — order_items.status) moved since the last run — into «مؤكد», into «قيد التنفيذ», or to any status
+    // («كل حالات الأوردرات الفرعية») — from the orders' own status log (order_events — never the activity log). «مؤكد جديد» is also the
+    // order itself confirmed («مؤكد بعربون» / «مؤكد بدون عربون» from anything else — «حالة التصنيع › أوردرات مؤكدة جديدة» moved here, 0202):
+    // each of its makers. A move back where it started in the window, or a line / an order no longer so now, says nothing; one alert a
+    // maker and order (his card), its id the order's and the maker's for «مؤكد جديد» (told once however it came)
+    case 'makers.subs': {
+      const want = st === 'confirmed' ? 'مؤكد' : st === 'in_progress' ? 'قيد التنفيذ' : null; if (st !== 'any' && !want) return [];
+      const E = await eventsSince(db, st === 'confirmed' ? ['item_status', 'confirm'] : ['item_status'], since);
+      const first = new Map<string, string>(); const last = new Map<string, Json>(); const conf = new Map<string, number>();
+      for (const e of E) {
+        if (e.kind === 'confirm') { const was = String(e.old_value ?? ''), now = String(e.new_value ?? ''); const oid = String(e.order_id);
+          if (isConfirmed(now) && !isConfirmed(was)) conf.set(oid, Number(e.id)); else if (!isConfirmed(now)) conf.delete(oid); continue; }
+        if (e.item_id == null) continue; const k = String(e.item_id); if (!first.has(k)) first.set(k, String(e.old_value ?? '')); last.set(k, e);
+      }
+      const moved = [...last.entries()].filter(([k, e]) => { const now = String(e.new_value ?? ''); return now !== first.get(k) && (!want || now === want); });
+      if (!moved.length && !conf.size) return [];
+      const ev = new Map(moved.map(([k, e]) => [k, e]));
+      const lineIds = moved.map(([k]) => Number(k)).filter((n) => Number.isFinite(n)); const confIds = [...conf.keys()].map(Number).filter((n) => Number.isFinite(n));
+      const its: Json[] = [
+        ...(lineIds.length ? rows(await db.from('order_items').select('id, order_id, vendor_id, sub_order_id, qty, status').in('id', lineIds).eq('removed', false).limit(5000)) : [])
+          .filter((x) => String(x.status) === String((ev.get(String(x.id)) ?? {}).new_value ?? '')).map((x): Json => ({ ...x, ev: Number((ev.get(String(x.id)) ?? {}).id) || 0 })),
+        ...(confIds.length ? rows(await db.from('order_items').select('id, order_id, vendor_id, sub_order_id, qty, status').in('order_id', confIds).eq('removed', false).limit(5000)) : [])
+          .filter((x) => String(x.status) !== 'ملغي' && !ev.has(String(x.id))).map((x): Json => ({ ...x, ev: conf.get(String(x.order_id)) ?? 0, byOrder: true }))].filter((x) => x.vendor_id);
+      if (!its.length) return [];
+      const oids = [...new Set(its.map((x) => Number(x.order_id)))];
+      const O = new Map(rows(await db.from('orders').select('id, number, status, confirm, deleted_at, placed_at').in('id', oids).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(1000)).map((o) => [String(o.id), o]));
+      const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
+      const sids = [...new Set(its.map((x) => x.sub_order_id).filter((x) => x != null))];
+      const subNo = new Map(sids.length ? rows(await db.from('sub_orders').select('id, woo_order_id').in('id', sids).limit(3000)).map((x) => [String(x.id), x.woo_order_id == null ? '' : String(x.woo_order_id)]) : []);
+      const by = new Map<string, Json[]>();
+      for (const x of its) { const o = O.get(String(x.order_id)); if (!o) continue;
+        if (x.byOrder && (!isConfirmed(o.confirm) || String(o.status) === 'ملغي')) continue; // the order not confirmed any more / cancelled since
+        const k = String(x.order_id) + '|' + String(x.vendor_id); const L = by.get(k) ?? []; L.push(x); by.set(k, L); }
+      const word = st === 'confirmed' ? 'مؤكد جديد' : st === 'in_progress' ? 'قيد التنفيذ' : '';
+      return [...by.entries()].map(([k, L]) => { const [oid, vid] = k.split('|'); const o = O.get(oid) as Json; const n = vs.get(vid) ?? 'مبتكر';
+        const e = Math.max(...L.map((x) => Number(x.ev) || 0)); const sts = [...new Set(L.filter((x) => !x.byOrder).map((x) => String(x.status)))]; const byOrder = L.some((x) => x.byOrder);
+        const so = L.find((x) => x.sub_order_id != null && subNo.get(String(x.sub_order_id))); const no = (so && subNo.get(String(so.sub_order_id))) || String(o.number ?? o.id);
+        const what = st === 'confirmed' ? (byOrder ? 'اتأكد أوردر ' + ref(o) : (L.length === 1 ? 'منتج' : L.length + ' منتجات') + ' بقى «مؤكد» في أوردر ' + ref(o))
+          : (L.length === 1 ? 'منتج' : L.length + ' منتجات') + ' بقى «' + sts.join('» / «') + '» في أوردر ' + ref(o);
+        return { id: st === 'confirmed' ? 'mks:confirmed:' + oid + ':' + vid : 'mks:' + st + ':' + e + ':' + vid, name: n, ref: ref(o), state: word || sts.join(' · '), line: n + ' · ' + what,
+          entity: 'orders/' + String(o.number ?? o.id), group: { g: 'vendor', id: vid, name: n }, n: 1, pcs: pcsOf(L), nums: no ? [no] : [],
+          sm: st === 'confirmed' ? (byOrder ? 'أوردر اتأكد' : 'بقى «مؤكد»') : 'بقى «' + sts.join('» / «') + '»' } as Ent; });
+    }
     case 'makers.accounts': {
       const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
       if (st === 'withdraw') return rows(await db.from('dokan_withdrawals').select('id, vendor_id, amount, status, requested_at, synced_at').eq('status', 'pending').gte('synced_at', since).limit(200))

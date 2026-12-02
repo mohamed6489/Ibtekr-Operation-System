@@ -283,6 +283,9 @@ test('4.2 — the customers\' table: a column for each filter of the drawing and
   // Safwat 2 Dec: how he paid and how his orders were confirmed (0199 — what his orders say), and his address
   await expect(rows.filter({ hasText: 'سلوى زيتوني' }).locator('[data-cust-pay]')).toHaveText('نقدًا عند الاستلام'); await expect(rows.filter({ hasText: 'يوسف حامد' }).locator('[data-cust-pay]')).toHaveText('—');
   await expect(rows.filter({ hasText: 'سلوى زيتوني' }).locator('[data-cust-confirm]')).toHaveCount(1); await expect(rows.filter({ hasText: 'سلوى زيتوني' }).locator('[data-cust-addr]')).toHaveCount(1);
+  // the governorate in his address by its name (the website keeps its code — EG-01); a code the list has no name for shows as it is
+  await expect(rows.filter({ hasText: 'سلوى زيتوني' }).locator('[data-cust-addr]')).toHaveText('شارع عباس العقاد، مدينة نصر، القاهرة');
+  await expect(P.locator('table tbody [data-cust-addr]', { hasText: 'EG-14' })).toHaveCount(1); await expect(P.locator('table tbody [data-cust-addr]', { hasText: 'EG-01' })).toHaveCount(0);
   await P.locator('[data-fm-btn="cust"]').click(); const menu = page.locator('[data-fm-menu="cust"]'); await expect(menu).toBeVisible();
   const tabs = (await menu.locator('[data-fm-tab]').allInnerTexts()).map((t) => t.replace(/\s*\d+$/, '').trim()); expect(tabs).toEqual(FILTERS);
   // «إجمالي الشراء»: «أكبر من» / «أصغر من» a number typed — never equal

@@ -132,7 +132,7 @@
     const L = w.IBCS && w.IBCS.data && Array.isArray(w.IBCS.data.customers) ? w.IBCS.data.customers : [];
     return L.map((cu) => ({ name: cu.name, mood: cu.mood, orders: cu.orders, total: cu.total, channels: Array.isArray(cu.channels) ? cu.channels.slice() : [], createdFrom: cu.createdFrom,
       orderList: Array.isArray(cu.orderList) ? cu.orderList.map(() => 1) : [], manualRating: cu.manualRating, refused: cu.refused, returned: cu.returned, openComplaints: cu.openComplaints,
-      lateOpen: cu.lateOpen, conversations: cu.conversations, province: cu.province, lastOrderDays: cu.lastOrderDays,
+      lateOpen: cu.lateOpen, conversations: cu.conversations, province: cu.provinceName || cu.province, lastOrderDays: cu.lastOrderDays,
       // Safwat 2 Dec (his drawing of the customers' element): the days of his last order and activity, the team's rating, and what his
       // orders say of him (kinds only — how he paid, how they were confirmed, where they came from; unknown before 0199)
       lastOrderAt: cu.lastOrderAt || null, lastActive: cu.lastActive || '', ratingSat: cu.ratingSat, ratingManners: cu.ratingManners, ratingCount: cu.ratingCount,

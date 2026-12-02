@@ -46,10 +46,14 @@ async function fillRinged(page) {
 export async function walk(page, id, o) {
   // a settings tour that ended on «حفظ» leaves its change unsaved — dropped first, as the member would («تجاهل التغييرات»)
   await page.evaluate(() => { const d = document.querySelector('[data-set-discard]'); if (d) d.click(); });
-  // (a URL already on #dashboard while another page shows — a replaceState — gets its hashchange by hand)
-  await page.evaluate(() => { if (location.hash === '#dashboard') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = 'dashboard'; });
+  // what the last tour left open is closed before the move to the dashboard, as the member would (CI 1 Dec — the wait below timed
+  // out after «تعديل مبتكر»): a file's close writes its page's own address (the maker's: replaceState('#makers')), and closed after
+  // the move it took the address back — on a busy machine the Escape (input) is handled ahead of the hashchange still waiting, so
+  // the router read «#makers» and the dashboard never came. Closed first, the move's address is the last one written.
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
   await page.evaluate(() => { document.querySelectorAll('.scrim').forEach((s) => s.remove()); const o = document.getElementById('orders'); const d = o && o.shadowRoot && o.shadowRoot.querySelector('#cdlg'); if (d && d.parentElement) d.parentElement.remove(); });
+  // (a URL already on #dashboard while another page shows — a replaceState — gets its hashchange by hand)
+  await page.evaluate(() => { if (location.hash === '#dashboard') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = 'dashboard'; });
   // the next tour starts once the dashboard is the page (CI 29 Nov — «step 2 of 6: nothing on the screen»)
   await page.waitForFunction(() => window.IBPages && window.IBPages.current === 'dashboard', null, { timeout: 5000 });
   const ok = await page.evaluate((x) => window.IBTour.start(x), id); if (!ok) return 'no tour';

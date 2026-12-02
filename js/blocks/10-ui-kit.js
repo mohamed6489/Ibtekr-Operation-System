@@ -436,16 +436,23 @@
   function DetailsModal(details, tile) {
     const DT = window.IbtekrDetails; const s = DT.normalize(details, tile || {}); let m = null;
     const sum = s.summary.length ? h('div', { class: 'dt-sum' }, s.summary.map((x) => h('div', { class: 'dt-chip' }, h('span', { class: 't-small' }, x.label), h('b', null, num(String(x.value)))))) : null;
-    const table = s.headers.length ? (s.rows.length ? h('div', { style: 'overflow-x:auto' }, h('table', { class: 'vlo-table dt-table' },
-      h('thead', null, h('tr', null, s.headers.map((x) => h('th', { scope: 'col' }, x)))),
-      h('tbody', null, s.rows.map((r, i) => { const tr = h('tr', s.onRow ? { class: 'dt-click', tabindex: '0', role: 'button' } : null, r.map((c, j) => h('td', { 'data-l': s.headers[j] || '', class: ((typeof c === 'string' && (c.length <= 16 || !/\s/.test(c))) || typeof c === 'number') ? 'nw' : null }, typeof c === 'string' || typeof c === 'number' ? num(String(c)) : c)));
-        if (s.onRow) { const go = () => { if (!s.keep) m.close(); s.onRow(i); }; /* the meeting of 23 Nov [#7]: `keep` = the row opens a popup over this one (the list stays under it) */ tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); } return tr; }).concat(s.total ? [h('tr', { class: 'dt-total' }, s.total.map((c, j) => h('td', { 'data-l': j ? s.headers[j] || '' : '', class: c === '' ? 'dt-empty' : null }, typeof c === 'string' || typeof c === 'number' ? num(String(c)) : c)))] : [])))) : EmptyState('مفيش بيانات', s.empty)) : null;
+    // the rows `idx` (their own indexes — a row's click stays the page's) and a total row; th carry their column (data-col) for the columns' tools
+    const tableOf = (idx, total) => h('div', { style: 'overflow-x:auto' }, h('table', { class: 'vlo-table dt-table' },
+      h('thead', null, h('tr', null, s.headers.map((x, j) => h('th', { scope: 'col', 'data-col': String(j) }, x)))),
+      h('tbody', null, idx.map((i) => { const r = s.rows[i]; const tr = h('tr', s.onRow ? { class: 'dt-click', tabindex: '0', role: 'button' } : null, r.map((c, j) => h('td', { 'data-l': s.headers[j] || '', class: ((typeof c === 'string' && (c.length <= 16 || !/\s/.test(c))) || typeof c === 'number') ? 'nw' : null }, typeof c === 'string' || typeof c === 'number' ? num(String(c)) : c)));
+        if (s.onRow) { const go = () => { if (!s.keep) m.close(); s.onRow(i); }; /* the meeting of 23 Nov [#7]: `keep` = the row opens a popup over this one (the list stays under it) */ tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }); } return tr; }).concat(total ? [h('tr', { class: 'dt-total' }, total.map((c, j) => h('td', { 'data-l': j ? s.headers[j] || '' : '', class: c === '' ? 'dt-empty' : null }, typeof c === 'string' || typeof c === 'number' ? num(String(c)) : c)))] : []))));
+    // Safwat 2 Dec («اي تفاصيل تقرير مختصر يبقا في البوباب فلتر و بحث و تحكم في ظهور الاعمدة» — 2026-12-02-details-tools.md): the
+    // table under its search / filter / columns (IBDetailsTools — not a block), and «مشاركة» takes what is shown
+    const TT = window.IBDetailsTools; const tools = s.headers.length && s.rows.length && TT ? TT.mount(s, { key: tile && tile.label || s.title, table: tableOf }) : null;
+    const table = s.headers.length ? (s.rows.length ? (tools ? tools.el : tableOf(s.rows.map((r, i) => i), s.total)) : EmptyState('مفيش بيانات', s.empty)) : null;
     const body = h('div', { class: 'dt-body', style: 'display:flex;flex-direction:column;gap:12px' }, s.sub ? h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, num(s.sub)) : null, sum, table,
       s.note ? InlineNote({ children: s.note }) : null, s.source ? h('p', { class: 't-small dt-source', style: 'margin:0;color:var(--color-text-secondary)' }, 'المصدر: ' + s.source) : null);
     // comments decision 30: the popup's own report goes to the share popup as it is — the numbers, the table, its total, the note
     const cell = (c) => (typeof c === 'number' ? c : shTxt(c));
+    const shownSpec = () => { if (!tools) return { headers: s.headers.map(shTxt), rows: s.rows.map((r) => r.map(cell)), total: s.total ? s.total.map(cell) : undefined };
+      const v = tools.shown(); return { headers: v.cols.map((j) => shTxt(s.headers[j])), rows: v.idx.map((i) => v.cols.map((j) => cell(s.rows[i][j]))), total: v.total ? v.cols.map((j) => cell(v.total[j])) : undefined }; };
     const share = ShareButton({ get: () => ({ title: s.title, phone: s.phone, email: s.email, spec: { title: s.title, name: s.title, sub: shTxt(s.sub), text: details.shareText ? String(details.shareText) : undefined,
-      summary: s.summary.map((x) => ({ label: shTxt(x.label), value: shTxt(x.value) })), headers: s.headers.map(shTxt), rows: s.rows.map((r) => r.map(cell)), total: s.total ? s.total.map(cell) : undefined,
+      summary: s.summary.map((x) => ({ label: shTxt(x.label), value: shTxt(x.value) })), ...shownSpec(),
       note: [shTxt(s.note), s.source ? 'المصدر: ' + shTxt(s.source) : ''].filter(Boolean).join(' · ') } }) });
     m = Modal({ title: s.title, body, share: false, footer: [share].concat(s.actions.map((a) => Button({ label: a.label, onClick: () => { m.close(); a.onClick(); } })), [Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })]) });
     m.el.dataset.details = tile && tile.label || s.title; m.el.dataset.share = '1'; if (s.headers.length >= 4) m.el.classList.add('wide'); else if (s.headers.length) m.el.classList.add('mid');

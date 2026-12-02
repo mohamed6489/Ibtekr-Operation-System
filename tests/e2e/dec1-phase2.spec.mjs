@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   mock = await installSupabaseMock(page, {});
   const order = (o) => ({ ...mock.orders[0], bosta_tracking: null, bosta_state: null, bosta_delivery: null, bosta_cod: null, customer_state: null, customer_city: null, customer_address: null, customer_note: null, confirm: 'مؤكد بدون عربون', status_at: null, raw: { id: o.id }, number: String(o.id), woo_updated_at: o.placed_at, synced_at: o.placed_at, created_at: o.placed_at, updated_at: o.placed_at, ...o });
   const line = (o) => ({ ...mock.orderItems[0], sub_order_id: null, product_id: null, qty: 1, status: 'تم الشحن للعميل', comment: null, commission_fee: 0, removed: false, raw: { id: o.id }, ...o });
-  // the days are picked so «هذا الشهر» holds them whatever the day of the run (the e2e clock sits on days 10–21): 2–6 days ago is
+  // the days are picked so «هذا الشهر» holds them whatever the day of the run (the e2e clock sits on days 11–21): 2–6 days ago is
   // this month, 25 days ago is last month
   mock.orders.push(
     // completed 3 days ago by the site's completion date (placed 40 days ago — its own day plays no part), with shipping, a discount and a coupon

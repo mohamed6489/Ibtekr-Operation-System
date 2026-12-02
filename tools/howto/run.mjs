@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, existsSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { RECIPES, NAV, TAB } from './recipes.mjs';
-// the shots are taken on the tests' clock (moved by whole weeks into days 10–21 of the month): on a month's first days «هذا الشهر» is a
+// the shots are taken on the tests' clock (moved by whole weeks into days 11–21 of the month): on a month's first days «هذا الشهر» is a
 // day or two long and holds no row to edit or delete. The copy itself stays on the real day (tools/demo/shim.js) — only this page is moved.
 import { SHIFT_MS } from '../../tests/e2e/clock.mjs';
 const [root, out, ...only] = process.argv.slice(2); mkdirSync(out, { recursive: true });

@@ -348,7 +348,7 @@ npm run serve      # الواجهة على http://localhost:4173
 npm run demo       # «نسخة التعليقات»: نسخة للـ Artifact على الباك إند التجريبي → dist/demo (الملحوظة فوق)
 npm test           # اختبارات node:test
 npm run e2e        # Playwright على Supabase متقلّد (mock)؛ E2E_SUPABASE_LIVE=1 + E2E_* للمشروع الحقيقي
-                   # الساعة في الـ e2e المتقلّد متحرّكة بأسابيع كاملة لأيام 10–21 من الشهر (tests/e2e/clock.mjs — «هذا الشهر» أول الشهر يوم واحد)
+                   # الساعة في الـ e2e المتقلّد متحرّكة بأسابيع كاملة لأيام 11–21 من الشهر (tests/e2e/clock.mjs — «هذا الشهر» أول الشهر يوم واحد، وأقدم صف فيه عمره 10 أيام)
                    # الأيام في الـ e2e بتوقيت القاهرة في أي ساعة: صفحة الاختبار timezoneId = Africa/Cairo، وأي «النهارده / من N يوم / الساعة كذا»
                    # في الـ mock أو الـ spec من tests/e2e/cairo.mjs (cairoDay · cairoDayOf · cairoAt · cairoStamp · addDays) — مش toISOString().slice(0, 10)
                    # ولا setUTCHours ولا +2 ثابتة ولا توقيت الجهاز (tests/tools/e2e-days.test.mjs بيمسكها)

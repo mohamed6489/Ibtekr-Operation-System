@@ -33,6 +33,7 @@ const COLUMNS: Record<string, string[]> = {
   vendor_bank: ['vendor_id', 'method', 'bank_name', 'holder', 'iban', 'wallet', 'updated_by', 'updated_at', 'account_number', 'account_type', 'bank_address', 'routing_number', 'swift'],
   vendor_labels: ['id', 'name', 'sort', 'created_by', 'created_at'], // 0178 «حالة المتابعة»
   activity_log: ['id', 'at', 'actor', 'action', 'entity', 'entity_id', 'old_value', 'new_value'],
+  order_events: ['id', 'at', 'order_id', 'item_id', 'actor', 'source', 'kind', 'old_value', 'new_value', 'detail'], // 0007: the orders' own status log (the tables' triggers write it)
   products: ['id', 'sku', 'name', 'image_url', 'vendor_id', 'price', 'status', 'raw', 'updated_at', 'permalink',
     // 0021 (phase 5): the mirror columns
     'lang', 'translation_ids', 'type', 'regular_price', 'sale_price', 'stock_quantity', 'stock_status', 'manage_stock', 'backorders',

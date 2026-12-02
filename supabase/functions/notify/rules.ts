@@ -7,7 +7,7 @@
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
 import { catalogue as CAT, hidePlan, nowOf, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
-import { delayRules, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
+import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -147,6 +147,11 @@ async function logSince(db: Db, actions: string[], since: string): Promise<Json[
   return rows(await db.from('activity_log').select('id, at, actor, action, entity, entity_id, new_value').in('action', actions).gte('at', since).order('at', { ascending: true }).limit(500));
 }
 const textOf = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
+// the orders' own status log since a time (order_events — a row per changed column, written by the tables' triggers alone: no page and
+// no member writes it, so an alert may be decided on it — unlike the activity log)
+async function eventsSince(db: Db, kinds: string[], since: string): Promise<Json[]> {
+  return rows(await db.from('order_events').select('id, at, order_id, item_id, kind, old_value, new_value').in('kind', kinds).gte('at', since).order('at', { ascending: true }).limit(1000));
+}
 
 // ---------------------------------------------------------------- the entities of a rule
 
@@ -504,24 +509,45 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
           return { id: 'mk:' + st + ':' + vid, name: n, state: DELAY_WORD[st], line: n + ' · ' + s.size + ' أوردر ' + (st === 'late' ? 'متأخر' : 'قابل للتأخير') + ' · ' + (pcs.get(vid) ?? 0) + ' قطعة', entity: 'makers',
             group: ven(v, vid), n: s.size, pcs: pcs.get(vid) ?? 0, st, nums: [...(nos.get(vid) ?? [])].slice(0, NUMS_MAX) }; });
       }
-      const acts = st === 'confirmed' ? ['order.confirm'] : ['order.cancel', 'order.status'];
-      let L = await logSince(db, acts, since);
-      if (st === 'cancelled') L = L.filter((l) => l.action === 'order.cancel' || /ملغي/.test(textOf(l.new_value)));
-      if (st === 'confirmed') L = L.filter((l) => /مؤكد/.test(textOf(l.new_value)));
-      if (!L.length) return [];
-      const ids = [...new Set(L.map((l) => Number(l.entity_id)).filter((n) => Number.isFinite(n)))];
-      const its = ids.length ? rows(await db.from('order_items').select('order_id, vendor_id, sub_order_id, qty').in('order_id', ids).limit(3000)) : [];
+      // «أوردرات مؤكدة جديدة» / «أوردرات ملغية» (Safwat 2 Dec: «اي اوردر يتحول من غير مؤكد لمؤكد بعربون او مؤكد بدون عربون تعتبر اوردرات
+      // مؤكدة جديدة … تسمع في التنبيهات بتاعة متابعة المبتكرين في مؤكدة») — read from the orders' own status log. They were read from the
+      // activity log's «order.confirm» row, which names no order (so nothing was ever raised) and which a member's page writes.
+      const E = await eventsSince(db, st === 'confirmed' ? ['confirm'] : ['status', 'item_status'], since);
+      // per order: the move's event (the latest in the window) and, for products cancelled one by one, their lines (null = the whole order)
+      const hit = new Map<string, { ev: number; items: Set<string> | null }>();
+      for (const e of E) {
+        const was = String(e.old_value ?? ''), now = String(e.new_value ?? ''); const oid = String(e.order_id);
+        if (st === 'confirmed') {
+          // into «مؤكد بعربون» / «مؤكد بدون عربون» from anything that is not confirmed; out of it again in the same window = nothing to say
+          if (isConfirmed(now) && !isConfirmed(was)) hit.set(oid, { ev: Number(e.id), items: null }); else if (!isConfirmed(now)) hit.delete(oid);
+          continue;
+        }
+        if (now !== 'ملغي' || was === 'ملغي') continue;
+        const h = hit.get(oid);
+        if (e.kind === 'status') hit.set(oid, { ev: Number(e.id), items: null });
+        else if (!h) hit.set(oid, { ev: Number(e.id), items: new Set([String(e.item_id)]) });
+        else { h.ev = Math.max(h.ev, Number(e.id)); if (h.items) h.items.add(String(e.item_id)); }
+      }
+      if (!hit.size) return [];
+      const ids = [...hit.keys()].map(Number).filter((n) => Number.isFinite(n));
+      // what the orders are now: still confirmed (not cancelled since) / still cancelled; never a deleted order or an imported old one
+      const O = new Map(rows(await db.from('orders').select('id, number, status, confirm, deleted_at, placed_at').in('id', ids).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(1000)).map((o) => [String(o.id), o]));
+      const its = ids.length ? rows(await db.from('order_items').select('id, order_id, vendor_id, sub_order_id, qty, status').in('order_id', ids).eq('removed', false).limit(5000)) : [];
       const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
       // the maker's sub-order number on the site (the card's number to copy), else the order's
       const sids = [...new Set(its.map((x) => x.sub_order_id).filter((x) => x != null))];
       const subNo = new Map(sids.length ? rows(await db.from('sub_orders').select('id, woo_order_id').in('id', sids).limit(3000)).map((x) => [String(x.id), x.woo_order_id == null ? '' : String(x.woo_order_id)]) : []);
-      const out: Ent[] = []; const seen = new Set<string>();
-      for (const l of L) for (const it of its.filter((x) => String(x.order_id) === String(l.entity_id))) {
-        const k = l.id + ':' + it.vendor_id; if (!it.vendor_id || seen.has(k)) continue; seen.add(k); const n = vs.get(String(it.vendor_id)) ?? 'مبتكر';
-        const mine = its.filter((x) => String(x.order_id) === String(l.entity_id) && String(x.vendor_id) === String(it.vendor_id));
-        const no = (it.sub_order_id != null && subNo.get(String(it.sub_order_id))) || String(l.entity_id ?? '');
-        out.push({ id: 'mk:' + st + ':' + k, name: n, ref: 'IB-' + String(l.entity_id), state: st === 'confirmed' ? 'أوردر مؤكد' : 'أوردر ملغي', line: n + ' · ' + (st === 'confirmed' ? 'اتأكد' : 'اتلغى') + ' أوردر IB-' + String(l.entity_id), entity: 'orders/' + String(l.entity_id),
-          group: { g: 'vendor', id: String(it.vendor_id), name: n }, n: 1, pcs: pcsOf(mine), nums: no ? [no] : [] });
+      const out: Ent[] = [];
+      for (const [oid, h] of hit) {
+        const o = O.get(oid); if (!o) continue;
+        if (st === 'confirmed' ? !isConfirmed(o.confirm) || String(o.status) === 'ملغي' : h.items === null && String(o.status) !== 'ملغي') continue;
+        const mine = its.filter((x) => String(x.order_id) === oid && x.vendor_id && (st === 'confirmed' ? String(x.status) !== 'ملغي' : h.items === null || (h.items.has(String(x.id)) && String(x.status) === 'ملغي')));
+        for (const vid of [...new Set(mine.map((x) => String(x.vendor_id)))]) {
+          const L = mine.filter((x) => String(x.vendor_id) === vid); const n = vs.get(vid) ?? 'مبتكر';
+          const so = L.find((x) => x.sub_order_id != null && subNo.get(String(x.sub_order_id))); const no = (so && subNo.get(String(so.sub_order_id))) || String(o.number ?? o.id);
+          out.push({ id: 'mk:' + st + ':' + h.ev + ':' + vid, name: n, ref: ref(o), state: st === 'confirmed' ? 'أوردر مؤكد' : 'أوردر ملغي', line: n + ' · ' + (st === 'confirmed' ? 'اتأكد' : 'اتلغى') + ' أوردر ' + ref(o), entity: 'orders/' + String(o.number ?? o.id),
+            group: { g: 'vendor', id: vid, name: n }, n: 1, pcs: pcsOf(L), nums: no ? [no] : [] });
+        }
       }
       return out;
     }

@@ -2,7 +2,7 @@
 -- assistants only — Safwat 25 Nov): «الفريق» holds the requests' two rules in one sub-section «طلبات الفريق» after its own tabs and no main
 -- section «طلبات الفريق» is left, the ads / design / code sub-sections back under «مساعدين الذكاء الاصطناعي» before «باقي المساعدين» and
 -- no «التسويق» left, no «ai» rule outside the assistants, no alert without a rule still showing; each role's sub-sections in their order.
--- Depends on 0001 … 0167. One transaction, rolled back; NOTICE 'rls_bell_by_role: ok' only if every case passed.
+-- Depends on 0001 … 0202. One transaction, rolled back; NOTICE 'rls_bell_by_role: ok' only if every case passed.
 begin;
 do $$
 declare team uuid; req uuid; mkt uuid;
@@ -16,7 +16,8 @@ begin
   if exists (select 1 from public.notif_sections s join public.notif_sections m on m.id = s.parent_id where m.name = 'الفريق' and s.name = 'الطلبات') then raise exception 'case «الفريق › الطلبات» (0157) gone failed'; end if;
   if exists (select 1 from public.notif_sections where parent_id is null and name = 'التسويق') then raise exception 'case no main section «التسويق» failed'; end if;
   select id into mkt from public.notif_sections where parent_id is null and name = 'مساعدين الذكاء الاصطناعي';
-  if (select array_agg(name order by sort) from public.notif_sections where parent_id = mkt and name in ('الإعلانات', 'التصميم', 'البرمجة', 'باقي المساعدين')) is distinct from array['الإعلانات', 'التصميم', 'البرمجة', 'باقي المساعدين'] then raise exception 'case the ads / design / code sub-sections under the assistants failed'; end if;
+  -- (0202: on their assistants' names — «الإعلانات» → «الميديا باير الذكي» …)
+  if (select array_agg(name order by sort) from public.notif_sections where parent_id = mkt and name in ('الميديا باير الذكي', 'الديزاينر الذكي', 'المبرمج الذكي', 'باقي المساعدين')) is distinct from array['الميديا باير الذكي', 'الديزاينر الذكي', 'المبرمج الذكي', 'باقي المساعدين'] then raise exception 'case the ads / design / code sub-sections under the assistants failed'; end if;
   if exists (select 1 from public.notif_rules r join public.notif_sections s on s.id = r.section_id where r.element = 'ai' and s.parent_id <> mkt) then raise exception 'case no «ai» rule outside the assistants failed'; end if;
   if exists (select 1 from public.alerts where rule_id is null and (hide_at is null or hide_at > now())) then raise exception 'case no rule-less alert showing failed'; end if;
   if (select array_agg(s.name order by s.sort) from public.notif_sections s join public.notif_sections m on m.id = s.parent_id where m.parent_id is null and m.name = 'خدمة العملاء') is distinct from array['غير مؤكدة', 'في انتظار الرد', 'أوردر متأخر', 'تقييم واطي'] then raise exception 'case the CS order failed'; end if;

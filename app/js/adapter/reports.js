@@ -9,7 +9,7 @@
 //   IBReportDefs.get(id)
 //   IBReportDefs.save(def)        → { ok, id } | { ok: false, reason, message } — report_save (the server checks who may give which «مين يشوفه»)
 //   IBReportDefs.remove(id)       → { ok } | { ok: false, … } — report_delete
-//                                 An edit and a delete (0202 — docs/superpowers/plans/2026-12-02-report-edit-scope.md): the admin, and its maker
+//                                 An edit and a delete (0203 — docs/superpowers/plans/2026-12-02-report-edit-scope.md): the admin, and its maker
 //                                 while he may give the «مين يشوفه» it has — the server's `can_edit` on each row (`canEdit`). A report shared
 //                                 beyond that is the admin's to manage; a refused write reads the list again.
 //   IBReportDefs.own(def)         the signed-in member made it
@@ -76,7 +76,7 @@
     : 'فريق ' + ((quiet(() => (window.IBDirectory && window.IBDirectory.roles ? window.IBDirectory.roles() : [])) || []).find((r) => r.id === d.roleId) || { name: d.roleId || '' }).name);
 
   // a write the server refused as «not his to change»: the report went, or it is shared wider than it was — the list is read again
-  // so the screen stops offering what the server refuses (0202)
+  // so the screen stops offering what the server refuses (0203)
   async function refused(err) { const f = fail(err); if (f.reason === 'notfound') { try { await load({ quiet: true, force: true }); } catch (e) { /* the refusal is what he is told */ } } return f; }
   const own = (d) => { const m = me(); return !!d && !!m && d.createdBy === m.id; };
   const beyond = (d) => own(d) && !d.canEdit;

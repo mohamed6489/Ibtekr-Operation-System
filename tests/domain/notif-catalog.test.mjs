@@ -268,13 +268,14 @@ test('«الذكاء الاصطناعي» on the drawing: «معلومات» eac
   // a new alert picks from the drawing's two types, in its order
   assert.deepEqual(C.alertTypes('ai').map((t) => [t.id, t.label]), [['info', 'معلومات'], ['update', 'تحديث']]);
   assert.deepEqual(C.statesOf('ai', 'info', {}).map((x) => [x.id, x.label, x.agent]), [['trends', 'آخر التريندات', 'designer'], ['rival_ads', 'إعلانات المنافسين', 'buyer'], ['faults', 'أعطال النظام', 'dev'],
-    ['pixel', 'حالة البيكسل', 'buyer'], ['wp', 'تحديثات ووردبريس', 'dev'], ['campaigns', 'أداء الحملات الإعلانية', 'buyer'], ['api', 'مشاكل API', 'dev'], ['storage', 'مساحة التخزين', 'dev'], ['speed', 'كفاءة النظام', 'dev']]);
+    ['pixel', 'حالة البيكسل', 'buyer'], ['wp', 'تحديثات ووردبريس', 'dev'], ['campaigns', 'أداء الحملات الإعلانية', 'buyer'], ['api', 'مشاكل API', 'dev'], ['storage', 'مساحة التخزين', 'dev'], ['speed', 'كفاءة النظام', 'dev'],
+    ['posts', 'أداء المنشورات (السوشيال ميديا)', 'buyer']]); // his second drawing (2 Dec)
   assert.deepEqual(C.statesOf('ai', 'update', {}).map((x) => [x.id, x.label]), [['rule_add', 'إضافة قاعدة'], ['rule_delete', 'حذف قاعدة'], ['rule_edit', 'تعديل قاعدة'], ['skill_add', 'إضافة سكيل'], ['skill_delete', 'حذف سكيل'],
-    ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد']]);
+    ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد'], ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']]);
   assert.ok(C.statesOf('ai', 'update', {}).every((x) => x.agent === 'manager' && x.kind === 'event'));
   // who each comes from
   assert.equal(C.ownerOf('ai', 'info', 'trends'), 'designer'); assert.equal(C.ownerOf('ai', 'info', 'rival_ads'), 'buyer'); assert.equal(C.ownerOf('ai', 'info', 'storage'), 'dev');
-  assert.equal(C.ownerOf('ai', 'update', 'agent_delete'), 'manager'); assert.equal(C.ownerOf('ai', 'stock', 'late'), 'stock'); assert.equal(C.ownerOf('ai', 'buyer', 'post'), 'buyer');
+  assert.equal(C.ownerOf('ai', 'update', 'agent_delete'), 'manager'); assert.equal(C.ownerOf('ai', 'stock', 'late'), 'stock'); assert.equal(C.ownerOf('ai', 'update', 'post_publish'), 'manager'); assert.equal(C.ownerOf('ai', 'info', 'posts'), 'buyer');
   assert.equal(C.ownerOf('ai', 'any', 'notes'), null); assert.equal(C.ownerOf('orders', 'delay', 'late'), null);
   assert.equal(C.ownerName('dev'), 'المبرمج الذكي'); assert.equal(C.ownerName('manager'), 'المدير العام'); assert.equal(C.ownerName('nobody'), '');
   // the storage is a state (its limit a parameter), the rest events; the faults and the storage critical as they were
@@ -285,23 +286,24 @@ test('«الذكاء الاصطناعي» on the drawing: «معلومات» eac
   assert.equal(C.el('faults'), null); assert.equal(C.el('storage'), null); assert.equal(C.alertElements().some((e) => e.id === 'faults' || e.id === 'storage'), false);
   // the first division's types his drawing does not hold: in the catalogue (their rules work, their reports read), offered to the rule saved on them only
   const old = C.el('ai').types.filter((t) => t.old).map((t) => t.id);
-  assert.deepEqual(old, ['buyer', 'designer'].concat(C.AGENTS.map(([id]) => id), ['any']));
-  assert.deepEqual(C.statesOf('ai', 'buyer', {}).map((x) => x.id), ['post']); assert.deepEqual(C.statesOf('ai', 'designer', {}).map((x) => x.id), ['campaign']); assert.equal(C.typeOf('ai', 'dev'), null);
+  assert.deepEqual(old, ['designer'].concat(C.AGENTS.map(([id]) => id), ['any'])); // the media buyer's «نشر بوست» is the manager's «تحديث» now (2 Dec)
+  assert.equal(C.typeOf('ai', 'buyer'), null); assert.deepEqual(C.statesOf('ai', 'designer', {}).map((x) => x.id), ['campaign']); assert.equal(C.typeOf('ai', 'dev'), null);
   assert.deepEqual(C.alertTypes('ai', 'stock').map((t) => t.id), ['info', 'update', 'stock']); assert.deepEqual(C.alertTypes('ai', 'nothing').map((t) => t.id), ['info', 'update']);
   const RULE = { name: 'تنبيه', element: 'ai', type: 'stock', state: 'late', at: '09:00', repeat: '24h', show: 'until_read', hours: 6, roles: ['admin'], channels: ['bell'] };
   assert.equal(C.ruleError(RULE, {}), null, 'a rule saved on an old type still saves'); assert.equal(C.ruleError({ ...RULE, type: 'info', state: 'trends' }, {}), null);
   assert.equal(C.ruleError({ ...RULE, type: 'dev', state: 'wp' }, {}), 'اختار نوع التنبيه', 'an id that moved is not a type any more');
 });
 
-test('moved (1 Dec): the assistants\' first division, the faults and the storage on the drawing — the same moves as the database\'s (0197 notif_rule_moved)', () => {
+test('moved (1–2 Dec): the assistants\' first division, the faults, the storage and the post on the drawings — the same moves as the database\'s (0202 notif_rule_moved)', () => {
   const M = [[['ai', 'designer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'campaigns'], ['ai', 'info', 'campaigns']], [['ai', 'buyer', 'pixel'], ['ai', 'info', 'pixel']],
     [['ai', 'dev', 'wp'], ['ai', 'info', 'wp']], [['ai', 'dev', 'api'], ['ai', 'info', 'api']], [['ai', 'dev', 'speed'], ['ai', 'info', 'speed']], [['faults', 'fault', 'found'], ['ai', 'info', 'faults']], [['storage', 'space', 'full'], ['ai', 'info', 'storage']],
+    [['ai', 'buyer', 'post'], ['ai', 'update', 'post_publish']], // his second drawing (2 Dec)
     // what stays
-    [['ai', 'buyer', 'post'], ['ai', 'buyer', 'post']], [['ai', 'designer', 'campaign'], ['ai', 'designer', 'campaign']], [['ai', 'stock', 'summary'], ['ai', 'stock', 'summary']], [['ai', 'any', 'notes'], ['ai', 'any', 'notes']],
+ [['ai', 'designer', 'campaign'], ['ai', 'designer', 'campaign']], [['ai', 'stock', 'summary'], ['ai', 'stock', 'summary']], [['ai', 'any', 'notes'], ['ai', 'any', 'notes']],
     [['ai', 'info', 'faults'], ['ai', 'info', 'faults']], [['system', 'links', 'down'], ['system', 'links', 'down']]];
   for (const [from, to] of M) { assert.deepEqual(J(C.moved(...from)), to, from.join('.')); assert.ok(C.stateOf(...to, {}), 'in the catalogue: ' + to.join('.')); }
   // the database's own function says the same of each (the SQL's branches read here)
-  const sql = readFileSync(new URL('../../supabase/migrations/0197_ai_alerts_drawing.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../supabase/migrations/0202_ai_alerts_posts.sql', import.meta.url), 'utf8'); // the newest definition
   const fn = sql.slice(sql.indexOf('create or replace function public.notif_rule_moved'), sql.indexOf('revoke execute on function public.notif_rule_moved'));
   const sqlMoved = (e, t, s) => {
     if (e === 'tickets' && t === 'type') return ['tickets', 'update', s];
@@ -313,11 +315,12 @@ test('moved (1 Dec): the assistants\' first division, the faults and the storage
     if (e === 'ai' && t === 'dev' && ['wp', 'api', 'speed'].includes(s)) return ['ai', 'info', s];
     if (e === 'faults' && t === 'fault') return ['ai', 'info', 'faults'];
     if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
+    if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
     return [e, t, s];
   };
   for (const line of ["when e = 'ai' and t in ('designer', 'buyer') and s = 'trends' then array['ai', 'info', 'trends']", "when e = 'ai' and t = 'buyer' and s in ('campaigns', 'pixel') then array['ai', 'info', s]",
     "when e = 'ai' and t = 'dev' and s in ('wp', 'api', 'speed') then array['ai', 'info', s]", "when e = 'faults' and t = 'fault' then array['ai', 'info', 'faults']", "when e = 'storage' and t = 'space' then array['ai', 'info', 'storage']",
-    "when e = 'tickets' and t = 'type' then array['tickets', 'update', s]"]) assert.ok(fn.includes(line), line);
+    "when e = 'tickets' and t = 'type' then array['tickets', 'update', s]", "when e = 'ai' and t = 'buyer' and s = 'post' then array['ai', 'update', 'post_publish']"]) assert.ok(fn.includes(line), line);
   for (const [from] of M) assert.deepEqual(J(C.moved(...from)), sqlMoved(...from));
   for (const e of C.ELEMENTS) for (const t of e.types) for (const st of t.states) assert.deepEqual(J(C.moved(e.id, t.id, st.id)), [e.id, t.id, st.id], 'an id of today never moves: ' + e.id + '.' + t.id + '.' + st.id);
   // a rule saved before the drawing, with its extra elements — read as today's

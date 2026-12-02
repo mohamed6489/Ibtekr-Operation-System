@@ -132,7 +132,7 @@ export function settingsRoute(c) {
     }
     // 0195 (Safwat 1 Dec [#17]): the saved reports — who sees one: its maker, the admin, the company, the role's members (and its manager);
     // who may give which «مين يشوفه»: the admin any, a role's manager his role, anyone «ليا بس»; edit / delete: the admin, and its maker
-    // while he may give the «مين يشوفه» it has (0202 — a report shared beyond that is the admin's to manage)
+    // while he may give the «مين يشوفه» it has (0203 — a report shared beyond that is the admin's to manage)
     const rSee = (r) => active && (r.created_by === u.id || admin || r.scope === 'company' || (r.scope === 'role' && (qRoles().includes(r.role_id) || qMgr(r.role_id))));
     const rScope = (scope, rid) => active && (scope === 'me' ? true : scope === 'company' ? admin : scope === 'role' ? !!rid && S.roles.some((r) => r.id === rid && !r.hidden) && qMgr(rid) : false);
     const rEdit = (r) => active && (admin || (r.created_by === u.id && rScope(r.scope, r.role_id || null)));

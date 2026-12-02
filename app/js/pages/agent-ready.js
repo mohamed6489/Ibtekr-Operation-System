@@ -256,8 +256,8 @@
   const NOTE_OF = {
     'ai.info.wp': ['dev', /^dev:wp:/], 'ai.info.speed': ['dev', /^dev:speed:/], 'ai.info.api': ['dev', /^dev:(?!wp:|speed:)/], 'ai.info.pixel': ['buyer', /^pixel:/], 'ai.info.campaigns': ['buyer', /^(daily|rule):/],
   };
-  const UPDATE_ST = ['rule_add', 'rule_delete', 'rule_edit', 'skill_add', 'skill_delete', 'skill_edit', 'agent_add', 'agent_edit', 'agent_delete'];
-  const UPDATE_WORD = { rule: 'القواعد', skill: 'السكيلز', agent: 'المساعدين', add: 'اللي اتضاف', delete: 'اللي اتمسح', edit: 'اللي اتعدّل' };
+  const UPDATE_ST = ['rule_add', 'rule_delete', 'rule_edit', 'skill_add', 'skill_delete', 'skill_edit', 'agent_add', 'agent_edit', 'agent_delete', 'post_edit', 'post_delete'];
+  const UPDATE_WORD = { rule: 'القواعد', skill: 'السكيلز', agent: 'المساعدين', post: 'البوستات', add: 'اللي اتضاف', delete: 'اللي اتمسح', edit: 'اللي اتعدّل' };
   const KIND_NAME = { problem: 'مشكلة', idea: 'فكرة', update: 'تحديث', report: 'تقرير', alert: 'تنبيه' };
   function noteRows(s, agent, re, title) {
     const L = arr(s.notes).filter((n) => (!agent || n.agent === agent) && (!re || re.test(String(n.ref || ''))));
@@ -374,8 +374,15 @@
     'ai.info.rival_ads': (s) => { const L = sortDay(arr(s.rivalAds), (x) => x.found_at);
       return { title: 'إعلانات المنافسين', headers: ['المنافس', 'الإعلان', 'بدأ يوم', 'اتلقى يوم'], dates: L.map((x) => day(x.found_at)),
         rows: L.map((x) => [String(x.page_name || '').slice(0, 80), String(x.title || '—').slice(0, 120), x.started_on ? fmt(x.started_on) : '—', fmt(x.found_at)]) }; },
-    'ai.buyer.post': (s) => { const L = sortDay(arr(s.posts), (p) => p.published_at);
-      return { title: 'البوستات اللي اتنشرت', headers: ['البوست', 'المنصة', 'النوع', 'اتنشر يوم'], dates: L.map((p) => day(p.published_at)), rows: L.map((p) => [String(p.name || 'بوست').slice(0, 80), p.platform || '', p.kind || '', fmt(p.published_at)]) }; },
+    // Safwat 2 Dec (his second drawing): «تحديث › نشر بوست» = the posts published (was the media buyer's «نشر بوست» — moved())
+    'ai.update.post_publish': (s) => { const L = sortDay(arr(s.posts).filter((p) => p.published_at && !p.deleted_at), (p) => p.published_at);
+      return { title: 'البوستات اللي اتنشرت', headers: ['البوست', 'المنصة', 'النوع', 'المصدر', 'اتنشر يوم'], dates: L.map((p) => day(p.published_at)),
+        rows: L.map((p) => [String(p.name || p.kind || 'بوست').slice(0, 80), p.platform || '', p.kind || '', p.src === 'platform' ? 'من المنصة مباشرة' : 'من السيستم', fmt(p.published_at)]) }; },
+    // «معلومات › أداء المنشورات (السوشيال ميديا)»: each post published and its numbers (mkt_posts — the stats sync's), the newest first
+    'ai.info.posts': (s) => { const L = sortDay(arr(s.posts).filter((p) => p.published_at && !p.deleted_at), (p) => p.published_at); const n = (x) => Math.round(Number(x) || 0);
+      const rate = (p) => { const base = n(p.reach) || n(p.views); const e = n(p.eng) || n(p.likes) + n(p.comments) + n(p.shares); return base > 0 ? ((e / base) * 100).toFixed(1) + '%' : '—'; };
+      return { title: 'أداء المنشورات (السوشيال ميديا)', headers: ['البوست', 'المنصة', 'النوع', 'اتنشر يوم', 'المشاهدات', 'الوصول', 'التفاعل', 'نسبة التفاعل'], dates: L.map((p) => day(p.published_at)),
+        rows: L.map((p) => [String(p.name || p.kind || 'بوست').slice(0, 80), p.platform || '', p.kind || '', fmt(p.published_at), n(p.views), n(p.reach), n(p.eng) || n(p.likes) + n(p.comments) + n(p.shares), rate(p)]) }; },
     'ai.info.trends': (s) => trendRows(s),
     'ai.designer.campaign': (s) => { const L = sortDay(arr(s.campaigns).filter((c) => !c.archived_at), (c) => c.created_at);
       return { title: 'الكامبينات اللي اتبنت', headers: ['الكامبين', 'اتعملت يوم'], dates: L.map((c) => day(c.created_at)), rows: L.map((c) => [String(c.name || 'كامبين').slice(0, 80), fmt(c.created_at)]) }; },
@@ -437,7 +444,7 @@
     return { title: 'التنبيهات اللي وصلتك', headers: ['التنبيه', 'التفاصيل', 'الوقت'], dates: L.map((a) => day(a.at)), rows: L.map((a) => [String(a.title || '').slice(0, 120), String(a.body || '').slice(0, 160), fmt(a.at)]) }; };
   // the reads a part needs beyond the pages (IBAgentDetails.gatherFor — each under the member's own rights)
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
-    'products.update': ['log'], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.buyer.post': ['mkt'], 'ai.info.trends': ['mkt'],
+    'products.update': ['log'], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],
     'ai.info.rival_ads': ['rival'], 'ai.designer.campaign': ['mkt'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
     'accounts.sales': ['sales'], 'customers.list': ['customers'] };
   ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].forEach((k) => { NEEDS['customers.' + k] = ['customers']; });

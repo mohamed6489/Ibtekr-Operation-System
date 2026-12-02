@@ -458,12 +458,18 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         const batches = new Map<string, Json[]>(); for (const t of tr) { const k = String(t.batch ?? t.id); const l = batches.get(k) ?? []; l.push(t); batches.set(k, l); }
         return [...batches.entries()].map(([k, l]) => ({ id: 'tr:' + k, name: 'آخر التريندات', state: 'تريندات جديدة', line: trendLine(l), entity: 'ai-' + agent, users: mkt, group: G(agent) }));
       };
-      if (ty === 'update') { // the general manager's notes of a change (ref «upd:<rule|skill|agent>:<add|delete|edit>:…»)
-        const m = /^(rule|skill|agent)_(add|delete|edit)$/.exec(st); if (!m) return [];
+      if (ty === 'update') { // the general manager's notes of a change (ref «upd:<rule|skill|agent|post>:<add|delete|edit|publish>:…»)
+        const m = /^(rule|skill|agent|post)_(add|delete|edit|publish)$/.exec(st); if (!m) return [];
         const head = 'upd:' + m[1] + ':' + m[2] + ':'; return notes('manager', (n) => String(n.ref ?? '').startsWith(head));
       }
       if (ty === 'info') {
         if (st === 'trends') return trends('designer');
+        // «أداء المنشورات (السوشيال ميديا)» (Safwat 2 Dec — his second drawing): one digest a day of the page's posts of the last 7 days
+        // with their numbers (mkt_posts — the system's and the platform's own), to the media buyer
+        if (st === 'posts') { const day = ctx.cairo.day; const from = new Date(ctx.nowMs - 7 * 864e5).toISOString();
+          const ps = rows(await db.from('mkt_posts').select('id, views, reach, likes, comments, shares, eng').eq('status', 'اتنشر').gte('published_at', from).limit(500));
+          const d = postsDigest(ps); if (!d) return [];
+          return [{ id: 'posts:' + day, name: 'أداء المنشورات', state: 'أداء المنشورات', line: d, entity: 'marketing-publog', users: mkt, group: G('buyer') }]; }
         if (st === 'pixel') return notes('buyer', (n) => /^pixel:/.test(String(n.ref)));
         if (st === 'campaigns') return (await notes('buyer', (n) => /^(daily|rule):/.test(String(n.ref)))).concat(rows(await db.from('mkt_suggestions').select('id, platform, kind, campaign_name, title, status, created_at').gte('created_at', since).limit(200))
           .map((s) => ({ id: 'sg:' + s.id, name: String(s.campaign_name ?? 'حملة'), state: String(s.kind), line: String(s.title ?? s.kind) + ' — ' + String(s.campaign_name ?? ''), entity: 'ai-buyer', users: mkt, group: G('buyer') })));
@@ -487,8 +493,6 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       }
       // the assistants the admin added (the built-in ones have their own types)
       if (ty === 'any') return notes(null, (n) => !['buyer', 'designer', 'dev'].concat(CAT.AGENTS.map(([id]: [string, string]) => id)).includes(String(n.agent)));
-      if (ty === 'buyer' && st === 'post') return rows(await db.from('mkt_posts').select('id, name, platform, kind, published_at').gte('published_at', since).limit(200))
-        .map((p) => ({ id: 'post:' + p.id, name: String(p.name ?? 'بوست'), state: 'اتنشر', line: 'اتنشر ' + String(p.kind ?? 'بوست') + ' على ' + String(p.platform) + ' — ' + String(p.name ?? '').slice(0, 60), entity: 'marketing-log', users: mkt }));
       if (ty === 'designer' && st === 'campaign') return rows(await db.from('mkt_campaigns').select('id, name, created_at, archived_at').gte('created_at', since).is('archived_at', null).limit(200))
         .map((c) => ({ id: 'camp:' + c.id, name: String(c.name ?? 'كامبين'), state: 'كامبين جديدة', line: 'كامبين جديدة: ' + String(c.name ?? '').slice(0, 80), entity: 'marketing', users: mkt }));
       return [];
@@ -705,6 +709,15 @@ export function rivalAds(list: Json[]): Ent[] {
   return [...by.entries()].map(([name, l]) => { const first = l.slice().sort((x, y) => (String(x.found_at) < String(y.found_at) ? -1 : 1))[0]; const t = String((l.find((x) => x.title) ?? {}).title ?? '').slice(0, 60);
     return { id: 'rad:' + String(first.id) + ':' + String(first.found_at ?? '').slice(0, 10), name: name.slice(0, 80), state: 'إعلانات جديدة', n: l.length,
       line: (l.length === 1 ? 'إعلان جديد' : l.length === 2 ? 'إعلانين جداد' : l.length + ' إعلانات جديدة') + ' عند «' + name.slice(0, 60) + '»' + (t ? ' — ' + t : ''), entity: 'ai-buyer' } as Ent; });
+}
+// ---- «أداء المنشورات (السوشيال ميديا)»: the page's posts of the last 7 days in one line — how many, their views, interaction and its
+// rate (numbers only — no caption, no link); nothing published = no alert
+export function postsDigest(list: Json[]): string | null {
+  if (!list.length) return null; const v = (p: Json, k: string) => Number(p[k]) || 0; const sum = (f: (p: Json) => number) => list.reduce((a, p) => a + f(p), 0);
+  // each post its own interaction (eng, else its likes + comments + shares) over its own reach (else its views) — as the report reads it
+  const views = sum((p) => v(p, 'views')); const eng = sum((p) => v(p, 'eng') || v(p, 'likes') + v(p, 'comments') + v(p, 'shares')); const base = sum((p) => v(p, 'reach') || v(p, 'views'));
+  const n = list.length; const fmt = (x: number) => Math.round(x).toLocaleString('en-US');
+  return (n === 1 ? 'منشور واحد' : n === 2 ? 'منشورين' : n + ' منشورات') + ' آخر 7 أيام · ' + fmt(views) + ' مشاهدة · ' + fmt(eng) + ' تفاعل' + (base > 0 ? ' · نسبة التفاعل ' + ((eng / base) * 100).toFixed(1) + '%' : '');
 }
 // ---- the space: the database and the files each against its limit (settings «system».storage { db_mb, files_mb } — the Free plan's by default)
 export const STORAGE_LIMITS = { db_mb: 500, files_mb: 1024 };

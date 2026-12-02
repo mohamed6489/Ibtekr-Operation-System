@@ -2337,11 +2337,20 @@ export async function installSupabaseMock(page, opts = {}) {
       if (action === 'status') { if (!canView) return json(401, { error: 'unauthorized' }); return json(200, { result: 'ok', linked: W.linked, channel: chan(), ...(isAdmin(u) ? { configured: W.configured, config_id: W.configId, verify_configured: true, webhook_url: 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-whatsapp', redirect: 'https://operation-system.ibtekr.club/meta-callback.html', ...(W.linked ? { number: { display: W.number, name: 'Ibtekr', biz_app: true } } : {}) } : {}) }); }
       if (['connect_start', 'connect_callback', 'connect_token', 'sync', 'disconnect'].includes(action) && !isAdmin(u)) return json(401, { error: 'unauthorized' });
       if (action === 'connect_token') {
-        if (!/^\d{5,30}$/.test(String(b.waba_id || '')) || !/^\d{5,30}$/.test(String(b.phone_id || ''))) return json(400, { error: 'bad_request', field: 'waba_id' });
+        // like cs-whatsapp (2 Dec): the token alone finds the numbers (W.tokenNumbers — default the App Review test number); the ids
+        // typed by hand pick one; several → choose; a number on the WhatsApp Business app gets the syncs asked for
         if (String(b.token || '').length < 40) return json(400, { error: 'bad_request', field: 'token' });
-        W.linked = true; W.number = '+1 555 161 0811'; W.last = { manual: true, waba_id: b.waba_id, phone_id: b.phone_id, token_len: String(b.token).length };
-        Object.assign(c1, { kind: 'meta', status: 'connected', number: W.number, since: now, meta: { waba_id: b.waba_id, phone_id: b.phone_id, manual: true }, updated_at: now });
-        return json(200, { result: 'ok', linked: true, manual: true, number: { display: W.number, name: 'Test Number' }, channel: chan() });
+        if ((b.waba_id && !/^\d{5,30}$/.test(String(b.waba_id))) || (b.phone_id && !/^\d{5,30}$/.test(String(b.phone_id)))) return json(400, { error: 'bad_request', field: b.waba_id && !/^\d{5,30}$/.test(String(b.waba_id)) ? 'waba_id' : 'phone_id' });
+        const nums = W.tokenNumbers || (b.phone_id ? [{ id: String(b.phone_id), waba_id: String(b.waba_id || ''), display: '+1 555 161 0811', name: 'Test Number', biz_app: false }] : []);
+        if (!nums.length) return json(400, { error: 'no_account' });
+        const picked = b.phone_id ? nums.find((n) => n.id === String(b.phone_id)) : nums.length === 1 ? nums[0] : nums.filter((n) => n.biz_app).length === 1 ? nums.find((n) => n.biz_app) : null;
+        if (!picked && b.phone_id) return json(400, { error: 'no_number' });
+        if (!picked) return json(200, { result: 'choose', numbers: nums });
+        W.linked = true; W.number = picked.display; W.last = { manual: true, waba_id: picked.waba_id, phone_id: picked.id, token_len: String(b.token).length };
+        W.calls = W.calls || []; W.calls.push('connect_token');
+        const sync = picked.biz_app ? { contacts: 'requested', history: W.historyRefused || 'requested' } : null;
+        Object.assign(c1, { kind: 'meta', status: 'connected', number: W.number, since: now, meta: { waba_id: picked.waba_id, phone_id: picked.id, manual: true, biz_app: picked.biz_app }, updated_at: now });
+        return json(200, { result: 'ok', linked: true, manual: true, number: { display: W.number, name: picked.name, biz_app: picked.biz_app }, sync, channel: chan() });
       }
       if (action === 'connect_start') {
         if (!W.configured || !W.configId) return json(503, { error: 'not_configured', configured: W.configured, config_id: W.configId });

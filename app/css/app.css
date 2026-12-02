@@ -2758,6 +2758,14 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .menu.notif .ntf-readmenu .opt[aria-checked=true]{font-weight:600;color:var(--color-brand-default)}
 .menu.notif .ntf-readmenu .opt[aria-checked=true] svg{color:var(--color-brand-default)}
 .menu.notif .ntf-readmenu .opt .ck{margin-inline-start:auto;display:inline-flex}
+/* «تعليم الكل كمقروء» under the three (Safwat 2 Dec — bell-redesign decision 21): an action, not a choice — a line above it, green, its count at the end */
+.menu.notif .ntf-readmenu .sep{height:1px;margin:6px 4px;background:var(--color-border-subtle)}
+.menu.notif .ntf-readmenu .opt.act{color:var(--color-brand-default);font-weight:600;white-space:nowrap}
+.menu.notif .ntf-readmenu .opt.act svg{color:var(--color-brand-default)}
+.menu.notif .ntf-readmenu .opt.act .n{margin-inline-start:auto;min-width:22px;padding:0 6px;border-radius:999px;background:var(--color-brand-subtle-bg);font-size:12px;font-weight:600;line-height:20px;text-align:center}
+.menu.notif .ntf-readmenu .opt.act[disabled]{color:var(--color-text-secondary);font-weight:400;cursor:default}
+.menu.notif .ntf-readmenu .opt.act[disabled] svg{color:var(--color-text-secondary)}
+.menu.notif .ntf-readmenu .opt.act[disabled]:hover{background:transparent}
 /* the bell's colours (Safwat 25 Nov — «الكروت خلفيتها بيج فاتح و قايمة الاقسام الرئيسية خلفيتها خضرا و الكلام بيج و خلي التنبيهات بدل
    بيضة بيج فاتح و ليها شادو بستروك خفيف يفصل كل تنبيه عن التاني»): the cards light beige (the new one too — no white) with a shadow and a
    light stroke between them (the variables above); the main sections' menu green with beige words like the side menu — the picked one

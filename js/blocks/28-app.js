@@ -975,12 +975,21 @@
                   onClick: () => { ntfState.readF = v; draw(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } }, Icon(ic, 'sm'), h('span', null, t), v === cur[0] ? h('span', { class: 'ck', 'aria-hidden': 'true' }, Icon('check', 'sm')) : null)));
               const shut = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', away, true); };
               const away = (e) => { if (!box.contains(e.target)) shut(); };
+              // «تعليم الكل كمقروء» under the three (Safwat 2 Dec — «ضيفلي تعديل الكل كمقروء»; bell-redesign decision 21): every unread alert
+              // of the member's bell — all his sections, in one write; the section's own «تعليم القسم كمقروء» stays in the foot
+              const unreadN = total(secs); const allIds = secs.reduce((a, s) => a.concat(s.ids || []), []);
+              menu.append(h('div', { class: 'sep', role: 'separator' }), h('button', { type: 'button', class: 'opt act', role: 'menuitem', 'data-read-all': String(unreadN), disabled: unreadN ? null : true,
+                title: unreadN ? 'كل تنبيهات الجرس في كل الأقسام' : 'مفيش تنبيهات غير مقروءة',
+                onClick: async () => { if (!unreadN) return; shut(); const A = window.IBAlerts; const r = A && A.markMany ? await A.markMany(allIds) : { ok: false };
+                  if (r && r.ok) K.toast('اتعلّم ' + unreadN + ' تنبيه كمقروء', 'success'); else K.toast('معرفناش نعلّم التنبيهات كمقروءة — جرّب تاني', 'error');
+                  draw(); refresh(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } },
+                Icon('checkCircle', 'sm'), h('span', null, 'تعليم الكل كمقروء'), unreadN ? h('span', { class: 'n' }, num(String(unreadN))) : null));
               const btn = h('button', { type: 'button', id: 'ntf-read', class: 'icon-btn sm ntf-sortbtn' + (ntfState.readF ? ' on' : ''), 'data-read': ntfState.readF || 'all', title: 'اختار: الكل · غير مقروء · مقروء',
                 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'ntf-readmenu', 'aria-label': 'عرض: ' + (ntfState.readF === 'unread' ? 'غير المقروء' : ntfState.readF === 'read' ? 'المقروء' : 'الكل'),
                 onClick: () => { if (!menu.hidden) { shut(); return; } menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); document.addEventListener('mousedown', away, true);
                   const o = menu.querySelector('[aria-checked=true]'); if (o) o.focus(); } },
                 Icon(cur[2], 'sm'), h('span', null, cur[1]), Icon('chevD', 'sm'));
-              menu.addEventListener('keydown', (e) => { const os = [...menu.querySelectorAll('.opt')]; const i = os.indexOf(document.activeElement);
+              menu.addEventListener('keydown', (e) => { const os = [...menu.querySelectorAll('.opt:not([disabled])')]; const i = os.indexOf(document.activeElement);
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); os[(i + (e.key === 'ArrowDown' ? 1 : os.length - 1)) % os.length].focus(); }
                 if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(); btn.focus(); } });
               box.append(btn, menu); return box; })())
@@ -1003,28 +1012,35 @@
   }
 
   // ---------- vendor late / at-risk orders popup — Figma: Modal / Vendor late orders 259:390 ----------
-  // a maker's late / about-to-be lines (his aliases too), the late first then the oldest — his popup and the alert's popup (alert-popup.js)
+  // a maker's late / about-to-be lines (his aliases too), the late first then the oldest — his popup and the alert's popup (alert-popup.js).
+  // A line once whatever name of his it was read under — by its own number: keyed by the sub-order, a sub-order of several late
+  // products showed (and shared with him) its first one only (Safwat 2 Dec — alert-popup decision 10)
   function vendorLateRows(vendor, kind) {
     const v = vstore.findByName ? vstore.findByName(vendor) : null;
     const seen = new Set(); const rows = [];
-    for (const n of [vendor].concat(v ? [v.name].concat(v.aliases || []) : [])) for (const r of (OA().lateOrders ? OA().lateOrders(n, kind) : [])) { const k = r.id + '|' + r.sid; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
+    for (const n of [vendor].concat(v ? [v.name].concat(v.aliases || []) : [])) for (const r of (OA().lateOrders ? OA().lateOrders(n, kind) : [])) { const k = r.id + '|' + r.sid + '|' + r.n; if (!seen.has(k)) { seen.add(k); rows.push(r); } }
     return rows.sort((a, b) => (a.state === b.state ? 0 : a.state === 'late' ? -1 : 1) || b.age - a.age);
   }
+  // the rows are products: his ORDERS in them (a sub-order once, late when one of its products is)
+  function vendorLateCount(rows) {
+    const by = new Map(); rows.forEach((r) => { const k = r.id + '|' + r.sid; by.set(k, by.get(k) === 'late' || r.state === 'late' ? 'late' : 'risk'); });
+    const late = [...by.values()].filter((x) => x === 'late').length; return { n: by.size, late, risk: by.size - late, ids: [...new Map(rows.map((r) => [r.id + '|' + r.sid, r])).values()] };
+  }
   function vendorLateSpec(vendor, kind) {
-    const v = vstore.findByName ? vstore.findByName(vendor) : null; const rows = vendorLateRows(vendor, kind);
+    const v = vstore.findByName ? vstore.findByName(vendor) : null; const rows = vendorLateRows(vendor, kind); const cnt = vendorLateCount(rows);
     const title = (kind === 'all' ? 'أوردرات متأخرة وقابلة للتأخير — ' : kind === 'risk' ? 'أوردرات قابلة للتأخير — ' : 'أوردرات متأخرة — ') + vendor;
-    return { title, name: title, sub: rows.length + ' أوردر', phone: v && v.phone, email: v && v.email, text: title + ' — ' + rows.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
+    return { title, name: title, sub: cnt.n + ' أوردر', phone: v && v.phone, email: v && v.email, text: title + ' — ' + cnt.ids.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
       headers: ['رقم الأوردر'].concat(kind === 'all' ? ['التأخير'] : [], ['العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'تاريخ تبليغ المبتكر', 'عمر الأوردر']),
       rows: rows.map((r) => ['IB-' + r.id].concat(kind === 'all' ? [r.state === 'late' ? 'متأخر' : 'قابل للتأخير'] : [], [r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, r.ss || '—', r.exp ? D.formatDateNumeric(r.exp) : '—', r.age + ' يوم'])),
-      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + rows.length + ' أوردر' }) };
+      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + cnt.n + ' أوردر' }) };
   }
   // a page's name for a link (the side menu's own, else the hash)
   function pageLabelOf(hash) { const k = String(hash || '').split(/[-/]/)[0]; const n = NAV.find((x) => x[2] === k); return n ? n[1] : k === 'settings' ? 'الإعدادات' : k === 'ai' ? 'الذكاء الاصطناعي' : 'الصفحة'; }
   function openVendorLate(vendor, kind) {
     const v = vstore.findByName ? vstore.findByName(vendor) : null;
     // kind: 'risk' | 'late' | 'all' (both — owner 22 Oct, from the «قابلة للتأخير / متأخرة» details rows); aliases too
-    const rows = vendorLateRows(vendor, kind);
-    const lateN = rows.filter((r) => r.state === 'late').length, riskN = rows.length - lateN;
+    const rows = vendorLateRows(vendor, kind); const cnt = vendorLateCount(rows);
+    const lateN = cnt.late, riskN = cnt.risk;
     const oldest = rows.length ? Math.max(...rows.map((r) => r.age)) : 0;
     const title = (kind === 'all' ? 'أوردرات متأخرة وقابلة للتأخير — ' : kind === 'risk' ? 'أوردرات قابلة للتأخير — ' : 'أوردرات متأخرة — ') + vendor;
     let m = null;
@@ -1038,15 +1054,15 @@
         h('td', { 'data-l': 'حالة المنتج' }, r.ss || '— اختر الحالة —'),
         h('td', { 'data-l': 'تاريخ تبليغ المبتكر' }, r.exp ? D.formatDateNumeric(r.exp) : 'أضف تاريخ الإبلاغ'),
         h('td', { 'data-l': 'عمر الأوردر' }, r.age + ' يوم')))));
-    const subText = String(rows.length) + (kind === 'all' ? ' أوردر — ' + lateN + ' متأخر · ' + riskN + ' قابل للتأخير' : kind === 'risk' ? ' أوردر قابل للتأخير' : ' أوردر متأخر') + (oldest ? ' · أقدمها ' + oldest + ' يوم' : '');
+    const subText = String(cnt.n) + (kind === 'all' ? ' أوردر — ' + lateN + ' متأخر · ' + riskN + ' قابل للتأخير' : kind === 'risk' ? ' أوردر قابل للتأخير' : ' أوردر متأخر') + (oldest ? ' · أقدمها ' + oldest + ' يوم' : '');
     const sub = h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, subText + (v && v.phone ? ' · الموبايل ' + v.phone : ''));
     const body = h('div', { style: 'display:flex;flex-direction:column;gap:12px' }, sub, h('div', { style: 'overflow-x:auto' }, table));
     // «مشاركة» (comments decision 30): the one share popup — the table as an Excel / PDF file by WhatsApp / e-mail / download
     const shareSpec = () => ({ title, name: title, sub: subText, phone: v && v.phone, email: v && v.email,
-      text: title + ' — ' + rows.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
+      text: title + ' — ' + cnt.ids.map((r) => 'IB-' + r.id + ' (' + r.age + ' يوم)').join('، '),
       headers: ['رقم الأوردر'].concat(kind === 'all' ? ['التأخير'] : [], ['العميل', 'المنتج', 'SKU', 'الكمية', 'حالة المنتج', 'تاريخ تبليغ المبتكر', 'عمر الأوردر']),
       rows: rows.map((r) => ['IB-' + r.id].concat(kind === 'all' ? [r.state === 'late' ? 'متأخر' : 'قابل للتأخير'] : [], [r.name, { text: r.prod, img: OA().thumb(r.sku) || '' }, r.sku || '—', r.qty, r.ss || '—', r.exp ? D.formatDateNumeric(r.exp) : '—', r.age + ' يوم'])),
-      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + rows.length + ' أوردر' }) });
+      onDone: (x) => log.append({ action: 'vendor.notify', actor: ACTOR, newValue: vendor + ' · ' + ({ whatsapp: 'واتساب', email: 'إيميل', download: 'تحميل' }[x.via] || x.via) + ' · ' + cnt.n + ' أوردر' }) });
     m = U.Modal({ title, body, share: false, footer: [Button({ type: 'primary', icon: 'share', label: 'مشاركة', disabled: !rows.length, attrs: { 'data-share': '' }, onClick: () => window.IBShare.open(shareSpec()) }), Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })] });
     m.el.classList.add('wide'); m.el.dataset.share = '1'; m.el.dataset.vlate = kind;
   }

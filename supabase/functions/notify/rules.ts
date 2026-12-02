@@ -6,6 +6,7 @@
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
 import { catalogue as CAT, hidePlan, nowOf, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import { bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
 import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
@@ -651,9 +652,10 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         return r.O.filter((o) => String(o.status) === 'جاهز للشحن' && !o.bosta_tracking && String(o.updated_at ?? o.placed_at) <= limit)
           .map((o) => ({ id: 'nb:' + o.id, name: String(o.customer_name ?? '').trim(), ref: ref(o), state: 'مااتبعتش لبوسطة', line: 'جاهز للشحن ومااتبعتش لبوسطة · عمره ' + ageOf(o, today) + ' يوم', entity: 'orders/' + String(o.number ?? o.id) }));
       }
-      // the COD bosta refused to change (0144) — any order, open or not
-      return rows(await db.from('orders').select('id, number, customer_name, bosta_tracking, bosta_cod_error').not('bosta_cod_error', 'is', null).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300))
-        .map((o) => ({ id: 'cod:' + o.id, name: String(o.customer_name ?? '').trim(), ref: ref(o), state: 'التحصيل مااتحدثش', line: 'بوسطة رفضت تعديل التحصيل · ' + String(o.bosta_tracking ?? ''), entity: 'orders/' + String(o.number ?? o.id) }));
+      // the COD bosta refused to change (0144) — any order, open or not; a shipment Bosta finished (delivered / back …) can't change any
+      // more, so no alert for it (Safwat 2 Dec — bostaDone)
+      return rows(await db.from('orders').select('id, number, customer_name, bosta_tracking, bosta_state, bosta_cod_error').not('bosta_cod_error', 'is', null).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300))
+        .filter((o) => !bostaDone(o.bosta_state)).map((o) => ({ id: 'cod:' + o.id, name: String(o.customer_name ?? '').trim(), ref: ref(o), state: 'التحصيل مااتحدثش', line: 'بوسطة رفضت تعديل التحصيل · ' + String(o.bosta_tracking ?? ''), entity: 'orders/' + String(o.number ?? o.id) }));
     }
     case 'inventory.consolidation': {
       const inv = rows(await db.from('settings').select('data').eq('section', 'inventory').limit(1))[0]; const days = P ?? (Number(isObj(inv?.data) ? inv.data.consolidationAlert : null) || 5);

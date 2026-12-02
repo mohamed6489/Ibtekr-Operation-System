@@ -1170,7 +1170,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (p.status && !['active', 'paused', 'hold'].includes(p.status)) return bad('status');
         if (p.status === 'hold' && !(typeof p.hold_until === 'string' && p.hold_until > today)) return bad('hold_until');
         if (p.status !== 'hold' && 'hold_until' in p) return bad('hold_until');
-        if ('cycle' in p && p.cycle != null && !['month', 'quarter', 'year'].includes(p.cycle)) return bad('cycle');
+        if ('cycle' in p && p.cycle != null && !['month', 'quarter', 'year'].includes(p.cycle) && !(/^[1-9][0-9]{0,3}[dwmy]$/.test(p.cycle) && Number(p.cycle.slice(0, -1)) <= ({ d: 1095, w: 156, m: 36, y: 10 })[p.cycle.slice(-1)])) return bad('cycle'); // 0206
         for (const n of b.p_names) {
           const k = key(n); if (!k) return bad('names');
           let r = mock.accSubs.find((x) => x.name_key === k); if (!r) { r = { name_key: k, status: 'active', hold_until: null, cycle: null, deleted_at: null }; mock.accSubs.push(r); }

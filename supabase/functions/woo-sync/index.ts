@@ -164,7 +164,7 @@ import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
-import { BOSTA_API, BOSTA_MAX, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf } from '../_shared/bosta.js';
+import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
@@ -2490,7 +2490,7 @@ async function bostaCod(run: Run, args: Json, fetchFn: typeof fetch) {
   const digest = await keyDigest(run, key); const bad = await getState(run.db, BOSTA_BAD_KEY);
   if (run.kind === 'cron' && bad.digest === digest && Date.parse(run.now()) - Date.parse(String(bad.at ?? '')) < BOSTA_RETRY_MS) return json(200, { action: 'bosta_cod', result: 'skipped', reason: 'bad_key' });
   const only = Array.isArray(args.ids) ? args.ids.map((x: unknown) => wooId(x)).filter((x: number | null): x is number => x !== null).slice(0, BOSTA_MAX) : null;
-  let q = run.db.from('orders').select('id, customer_name, customer_state, customer_address, payment_method, total, deposit, customer_note, customer_phone, bosta_delivery, bosta_district, address_set_at, raw').eq('bosta_cod_due', true).is('deleted_at', null);
+  let q = run.db.from('orders').select('id, customer_name, customer_state, customer_address, payment_method, total, deposit, customer_note, customer_phone, bosta_delivery, bosta_state, bosta_district, address_set_at, raw').eq('bosta_cod_due', true).is('deleted_at', null);
   if (only) q = q.in('id', only.length ? only : [0]);
   const { data: rows, error } = await q.limit(20);
   if (error) throw new Error(`orders read failed (${error.code ?? 'error'})`);
@@ -2504,9 +2504,11 @@ async function bostaCod(run: Run, args: Json, fetchFn: typeof fetch) {
   const results: Json[] = []; let badKey = false; let unsure = false; let reached = false; // reached = Bosta took the key and answered
   let keyOk: boolean | null = null; // the key by a neutral read, asked once a run when an edit comes back 401 / 403
   const checkKey = async () => { try { const p = await bostaLocations(fetchFn, key); return p.error === 'bad_key' ? false : p.error ? null : true; } catch { return null; } };
+  let done = 0; // Safwat 2 Dec: a shipment Bosta finished (delivered / back / lost …) — its cash can't change: left, no refusal, no alert
   for (const o of list) {
     const id = Number(o.id);
     const set = (patch: Json) => run.db.from('orders').update(patch).eq('id', id);
+    if (bostaDone(o.bosta_state)) { await set({ bosta_cod_due: false, bosta_cod_error: null }); results.push({ id, result: 'skipped', reason: 'done' }); done++; continue; }
     const items = ((lines ?? []) as Json[]).filter((l) => Number(l.order_id) === id && l.removed !== true).map((l) => ({ name: l.name, qty: l.qty_set ?? l.qty, amount: l.total_set ?? l.total }));
     const d = deliveryOf({ id, customer_name: o.customer_name, state: o.customer_state, address: o.customer_address, payment_method: o.payment_method, total: o.total, deposit: o.deposit, customer_note: o.customer_note, phone: o.customer_phone, district: o.bosta_district, address_set: !!o.address_set_at, raw: o.raw }, items, names) as Json;
     if (d.error) { await set({ bosta_cod_due: false, bosta_cod_error: d.error }); results.push({ id, result: 'error', reason: d.error }); counts.refused++; continue; }
@@ -2526,7 +2528,7 @@ async function bostaCod(run: Run, args: Json, fetchFn: typeof fetch) {
   if (badKey) await setState(run.db, BOSTA_BAD_KEY, { digest, at: run.now() });
   else if (bad.digest && (counts.updated || reached)) await setState(run.db, BOSTA_BAD_KEY, {}); // the key got through: Bosta answered it
   await logSync(run.db, { kind: 'push', direction: 'out', entity: 'order', entity_id: null, action: 'bosta_cod', result: why || (counts.refused && !counts.updated) ? 'error' : 'ok', detail: { ...counts, ids, ...(why ? { reason: why } : {}) } });
-  return json(200, { action: 'bosta_cod', result: why ? 'error' : 'ok', ...(why ? { reason: why } : {}), counts, results });
+  return json(200, { action: 'bosta_cod', result: why ? 'error' : 'ok', ...(why ? { reason: why } : {}), counts, ...(done ? { done } : {}), results });
 }
 
 // bosta_zones — Bosta's governorates and their areas, the plugin's own list (GET cities/getAllDistricts for Egypt; the plugin asks it

@@ -133,7 +133,7 @@
     if (!st.panel) return; st.open = true;
     const me = meId(); if (me !== st.uid) { st.uid = me; st.read = false; st.want = MANAGER; st.wide = false; } // another member signed in on this page: nothing of the one before
     if (!st.read) { st.read = true; const kept = prefGet(); if (kept) st.want = kept; }
-    const H = HOST(); const listed = H && H.list ? H.list() : null; // (asks for the list when it is not there yet)
+    const H = HOST(); const listed = H && H.list ? H.list(true) : null; // (asks for the list when it is not there yet — only here, a member signed in)
     st.tab = pick(st.want, tabsOf(listed), pageNow()); st.late = !listed && st.want !== MANAGER && pageNow() !== 'ai';
     drawWide(); place(); apply(); focusBody();
   }

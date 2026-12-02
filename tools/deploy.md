@@ -3046,7 +3046,25 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
 3. **اتأكد:** `select name, element, type, state from notif_rules where element = 'makers' and state = 'confirmed';` ← كلها `makers · subs · confirmed`.
 4. **RLS على الحي:** workflow `rls-live` بـ `rls_maker_subs`.
 
-#### 2.7.189 قراية جداول «الرد الآلي» بـ policy واحدة (`0206` — صفوت 2 ديسمبر: «ادمج الـ policies التلاتة في واحدة»)
+#### 2.7.189 التقرير المتشارك — صاحبه يعدّله طول ما «مين يشوفه» من حقه (`0205` — `docs/superpowers/plans/2026-12-02-report-edit-scope.md`)
+صاحب التقرير المحفوظ كان يقدر يغيّر اسمه وعناصره وميعاده حتى لو الأدمن شاركه مع «الشركة كلها» (أو مع فريق هو مش مديره) — والقاعدة «الموظف: ليا بس». دلوقتي التعديل والمسح للأدمن، ولصاحبه طول ما «مين يشوفه» اللي على التقرير حاجة هو يقدر يدّيها.
+1. **ادمج الـ PR** — الواجهة بتتنشر لوحدها. قبل الخطوة 2 الصفحة شغّالة زي الأول (والثغرة لسه موجودة: السيرفر القديم بيقول «يعدّل» لصاحب التقرير دايمًا).
+2. **طبّق `0205_report_edit_scope.sql`** (بعد `0195`) — **اتطبّق على الحي 2 ديسمبر** (قبل الترقيم الجديد، فهو في سجل الـ migrations على الحي باسم `0202_report_edit_scope`؛ إعادة تطبيقه مابتغيّرش حاجة) — دوال بس، مفيش جدول ولا صف بيتغيّر: `report_can_edit(uuid, text, text)` بدل `report_can_edit(uuid)` (بتتشال)، و`reports_list` / `report_save` / `report_delete` عليها. مالوش علاقة بأي migration تاني (`0200` و`0201` و`0202_ai_alerts_posts` و`0203_acc_subscriptions` و`0204_maker_subs` — قبلهم أو بعدهم).
+3. **اتأكد على الحي** (قراية بس):
+   - `select to_regprocedure('public.report_can_edit(uuid)') is null as old_gone, to_regprocedure('public.report_can_edit(uuid, text, text)') is not null as new_there;` (الاتنين `true`).
+   - التقارير المتشاركة اللي صاحبها مش أدمن — اللي فيهم صاحبه مش مدير الفريق (أو النطاق «company») بقوا عند الأدمن: `select r.id, r.scope, r.role_id, p.name as owner, p.role_id as owner_role, p.level from reports r join profiles p on p.id = r.created_by where r.scope <> 'me' and p.role_id <> 'admin';`
+   - من الصفحة: الأدمن ← «الإعدادات › التنبيهات › التقارير المحفوظة» ← «تعديل» على تقرير عضو ← «مين يشوفه» بيقول «لـ ‹فلان› بس» (مش «ليا بس»)؛ ولو اتشارك مع «الشركة كلها»: العضو يلاقي مكان «تعديل» في «تخصيص التقارير» سطر «تعديله عند الأدمن».
+- **الرجوع:** الأدمن يدّي التقرير «لـ ‹فلان› بس» (أو فريقه لو هو مديره) فيرجع لصاحبه.
+- **مفيش Edge Function** ولا إعداد.
+
+#### 2.7.190 Esc والـ Tab للطبقة اللي فوق بس — بوب أب فوق ملف المبتكر مايقفلش الملف معاه (`docs/superpowers/plans/2026-12-02-layer-keys.md` — مافيش migration)
+Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتكر، الطلب، ملف العضو، ملف العميل) كان بيقفل البوب أب والدرج مع بعض. دلوقتي ضغطة = طبقة واحدة، والتركيز بيتحرك جوه الطبقة اللي فوق.
+1. **ادمج الـ PR** — الواجهة بتتنشر لوحدها. مفيش migration ولا Edge Function.
+2. **اتأكد على الحي:** «المبتكرين» ← افتح ملف مبتكر ← «تعديل» على أي كارت ← Esc: البوب أب يتقفل والملف يفضل مفتوح (والعنوان `#makers/<id>`)؛ Esc تاني يقفل الملف. ونفس الحاجة في درج طلب من «طلبات الفريق»؛ وقايمة أوردرات (مثلًا أوردرات مبتكر متأخرة) ← اضغط على أوردر ← Esc: بوب أب الأوردر يتقفل والقايمة تفضل.
+- القوايم جوه الدرج (دروب داون، «المزيد») زي الأول: Esc بيقفل القايمة بس.
+- **اللي لسه فاتح نسخة قديمة من الصفحة** بيشوف التعديل بعد أول رفريش.
+
+#### 2.7.191 قراية جداول «الرد الآلي» بـ policy واحدة (`0206` — صفوت 2 ديسمبر: «ادمج الـ policies التلاتة في واحدة»)
 `cs_templates` / `cs_quick_replies` / `cs_auto_rules` كان عليهم policy قراية (`cs.view ≠ N`) وpolicy كتابة «for all» (`cs.manage = F`)، فكل قراية بتشغّل الاتنين (Supabase advisor «multiple_permissive_policies»). دلوقتي policy قراية واحدة (`cs.view ≠ N` أو `cs.manage = F` — نفس اللي كان بيقرا) وتلاتة للكتابة (insert / update / delete بـ `cs.manage = F`). مين بيقرا ويكتب إيه ماتغيّرش.
 1. **طبّق `0206_cs_policies_one_read.sql`** (بعد `0201`؛ مالوش دعوة بـ `0202` … `0205`).
 2. **اتأكد:** `select tablename, cmd, count(*) from pg_policies where tablename in ('cs_templates','cs_quick_replies','cs_auto_rules') group by 1, 2;` ← كل جدول SELECT · INSERT · UPDATE · DELETE واحدة واحدة، ومفيش ALL؛ والـ advisor مابقاش فيه «multiple_permissive_policies».

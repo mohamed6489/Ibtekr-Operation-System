@@ -8,7 +8,12 @@
 //   IBReportDefs.mine()           the ones that show in his pages by default (his own, the company's, his roles')
 //   IBReportDefs.get(id)
 //   IBReportDefs.save(def)        → { ok, id } | { ok: false, reason, message } — report_save (the server checks who may give which «مين يشوفه»)
-//   IBReportDefs.remove(id)       → { ok } | { ok: false, … } — report_delete (its maker and the admin only)
+//   IBReportDefs.remove(id)       → { ok } | { ok: false, … } — report_delete
+//                                 An edit and a delete (0205 — docs/superpowers/plans/2026-12-02-report-edit-scope.md): the admin, and its maker
+//                                 while he may give the «مين يشوفه» it has — the server's `can_edit` on each row (`canEdit`). A report shared
+//                                 beyond that is the admin's to manage; a refused write reads the list again.
+//   IBReportDefs.own(def)         the signed-in member made it
+//   IBReportDefs.beyond(def)      … and it is not his to change (shared beyond what he may give)
 //   IBReportDefs.scopes()         the «مين يشوفه» choices the signed-in member may give: [{ value: 'company' | 'role:<id>' | 'me', label }]
 //   IBReportDefs.placed(key) / place(key, ref) / unplace(key, ref)
 //                                 «إضافة تقرير موجود»: what the member put in a page himself — per member in user_prefs «reports.placed»
@@ -22,7 +27,7 @@
   const isAdmin = () => { const m = me(); return !!m && m.role_id === 'admin' && m.status === 'active'; };
   const emit = (detail) => quiet(() => document.dispatchEvent(new CustomEvent('ib:reports', { detail: detail || {} })));
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  const MESSAGES = { forbidden: 'مفيش صلاحية للإجراء ده', scope: 'مش من صلاحيتك تشارك التقرير بالشكل ده — اختار «ليا بس» أو فريقك', notfound: 'التقرير مش موجود أو مش من حقك تعدّله',
+  const MESSAGES = { forbidden: 'مفيش صلاحية للإجراء ده', scope: 'مش من صلاحيتك تشارك التقرير بالشكل ده — اختار «ليا بس» أو فريقك', notfound: 'التقرير مش موجود، أو تعديله ومسحه مش من حقك',
     network: 'تعذّر الاتصال — جرّب تاني', invalid: 'بيانات التقرير مش مقبولة', server: 'حصلت مشكلة — جرّب تاني', missing: 'التقارير المحفوظة محتاجة تحديث قاعدة البيانات (0195) — كلّم المبرمج',
     name: 'اسم التقرير: من حرف لـ 80 من غير < >', spec: 'اختار العنصر ونوع البيانات ووضع واحد على الأقل', send: 'ميعاد الإرسال مش مظبوط', role: 'اختار الفريق', 'too': 'وصلت لأقصى عدد تقارير (100) — امسح تقرير قديم الأول' };
   const reasonOf = (err) => { const code = String((err && err.code) || ''); const msg = String((err && err.message) || '');
@@ -70,6 +75,11 @@
   const scopeLabel = (d) => (!d ? '' : d.scope === 'company' ? 'الشركة كلها' : d.scope === 'me' ? (d.createdBy && me() && d.createdBy === me().id ? 'ليا بس' : 'لـ ' + (d.ownerName || 'صاحبه') + ' بس')
     : 'فريق ' + ((quiet(() => (window.IBDirectory && window.IBDirectory.roles ? window.IBDirectory.roles() : [])) || []).find((r) => r.id === d.roleId) || { name: d.roleId || '' }).name);
 
+  // a write the server refused as «not his to change»: the report went, or it is shared wider than it was — the list is read again
+  // so the screen stops offering what the server refuses (0205)
+  async function refused(err) { const f = fail(err); if (f.reason === 'notfound') { try { await load({ quiet: true, force: true }); } catch (e) { /* the refusal is what he is told */ } } return f; }
+  const own = (d) => { const m = me(); return !!d && !!m && d.createdBy === m.id; };
+  const beyond = (d) => own(d) && !d.canEdit;
   async function save(def) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network', message: MESSAGES.network };
     const d = def || {}; const name = String(d.name || '').trim();
@@ -78,7 +88,7 @@
     if (d.id) { if (!UUID.test(String(d.id))) return { ok: false, reason: 'invalid', message: MESSAGES.invalid }; p.id = d.id; }
     try {
       const { data, error } = await cl.rpc('report_save', { p });
-      if (error) return fail(error);
+      if (error) return refused(error);
       await load({ quiet: true, force: true });
       return { ok: true, id: String(data || d.id || '') };
     } catch (e) { return { ok: false, reason: 'network', message: MESSAGES.network }; }
@@ -87,7 +97,7 @@
     const cl = c(); if (!cl || !UUID.test(String(id))) return { ok: false, reason: 'network', message: MESSAGES.network };
     try {
       const { error } = await cl.rpc('report_delete', { p_id: id });
-      if (error) return fail(error);
+      if (error) return refused(error);
       rows = rows.filter((r) => r.id !== id); emit({ removed: id });
       // what the member placed of it goes with it (his own prefs)
       const all0 = placedAll(); let changed = false; Object.keys(all0).forEach((k) => { const l = all0[k].filter((x) => x !== 'rep:' + id); if (l.length !== all0[k].length) { changed = true; if (l.length) all0[k] = l; else delete all0[k]; } });
@@ -108,5 +118,5 @@
   // the open screens read the reports again when one changes (0195: the «settings» group's signal)
   quiet(() => { const hook = () => { const L = window.IBLive; if (L && L.on && !hook.done) { hook.done = true; L.on('settings', () => (st === 'ready' ? load({ quiet: true, force: true }) : null)); } }; hook(); document.addEventListener('ib:directory', hook); });
 
-  window.IBReportDefs = { load, ensure, state: () => st, all, mine, get, save, remove, clear, scopes, scopeLabel, placed, place, unplace, MESSAGES, isAdmin };
+  window.IBReportDefs = { load, ensure, state: () => st, all, mine, get, save, remove, clear, scopes, scopeLabel, own, beyond, placed, place, unplace, MESSAGES, isAdmin };
 })();

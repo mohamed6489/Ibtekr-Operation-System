@@ -138,6 +138,8 @@ test('a member who is not the admin: his list holds the quick actions only and s
   await page.evaluate(() => window.IBTeacher.unmark());
   // the header's «المدير العام»
   await page.evaluate(() => { location.hash = 'dashboard'; }); await page.locator('.ai-btn').click(); const panel = page.locator('.ai-panel'); await expect(panel).toBeVisible();
+  // the popup opens on the last assistant talked to — the teacher here (2026-12-02-ai-tabs.md decision 3): the manager's own tab
+  await panel.locator('[data-ai-tabs] [data-ai-tab="manager"]').click(); await expect(panel).toHaveAttribute('data-ai-tab', 'manager');
   await panel.locator('textarea, input[type="text"]').first().fill('إزاي أعدّل دور'); await panel.locator('textarea, input[type="text"]').first().press('Enter'); await expect(panel.locator('[data-tch-card="edit.role"][data-tch-need="admin"]')).toBeVisible();
   await expect(panel).toBeVisible(); await expect(panel).toContainText('ده من الإعدادات — والإعدادات بيعدّلها الأدمن بس:');
   expect(await page.evaluate(() => window.IBTour.running())).toBe(null);

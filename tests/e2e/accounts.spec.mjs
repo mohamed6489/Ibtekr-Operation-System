@@ -183,8 +183,20 @@ test('subscriptions (0203): hold two months from ⋮, stop and resume several by
   await modal(page).getByRole('radio', { name: 'شهري' }).click();
   await modal(page).getByRole('button', { name: 'احفظ' }).click();
   await expect.poll(() => mock.acc.acc_expenses.find((x) => x.id === 81).sub_name).toBe('Figma Pro');
-  await expect.poll(() => mock.accSubs.find((x) => x.name_key === 'figma pro') || null).toMatchObject({ status: 'hold', cycle: 'month' });
+  await expect.poll(() => mock.accSubs.find((x) => x.name_key === 'figma pro') || null).toMatchObject({ status: 'hold', cycle: '1m' });
   await expect(rowOf('Figma Pro')).toContainText('شهري');
+  // Safwat 2 Dec («أقدر أحدد المدة اللي أنا عايزها»): ⋮ → «دورة التجديد» → «مدة مخصصة» — every 45 days; a count over the limit is refused
+  await menu('Figma Pro', 'دورة التجديد');
+  await modal(page).getByRole('radio', { name: 'كل 6 شهور' }).waitFor();
+  await modal(page).getByRole('radio', { name: 'مدة مخصصة' }).click();
+  await modal(page).locator('[data-sub-custom] #cn').fill('2000');
+  await pick(page, 'cu', 'يوم');
+  await modal(page).getByRole('button', { name: 'احفظ' }).click();
+  await expect(modal(page)).toContainText('اكتب رقم من 1 لحد 1095');
+  await modal(page).locator('[data-sub-custom] #cn').fill('45');
+  await modal(page).getByRole('button', { name: 'احفظ' }).click();
+  await expect.poll(() => mock.accSubs.find((x) => x.name_key === 'figma pro').cycle).toBe('45d');
+  await expect(rowOf('Figma Pro')).toContainText('كل 45 يوم');
   // ⋮ → «حذف» keeping the payments: off the tab, in «المحذوفة», back with «رجّعه»
   await menu('Canva', 'حذف');
   await modal(page).getByRole('button', { name: 'احذف' }).click();

@@ -3969,3 +3969,19 @@ Deno.test('legacy_import (meeting 23 Nov phase 9): the site\'s orders before STA
   assertEquals((await call(deps, { action: 'legacy_import', dry: true }, { jwt: 'jwt-ops' })).res.status, 401);
   assertEquals((await call(deps, { action: 'legacy_import', dry: true }, { jwt: 'jwt-admin' })).res.status, 200);
 });
+
+// Safwat 2 Dec («تحصيل بوسطة ماتحدثش» on 9 old orders, all delivered or back on Bosta): a finished shipment can't be edited — bosta_cod
+// leaves it (no PUT), clears its marks and counts it apart; an open one beside it still gets its edit
+Deno.test('bosta_cod: a shipment Bosta finished (Delivered) is left with its marks cleared and no call; the open one is edited', async () => {
+  const KEY = 'bk_' + 'd'.repeat(30);
+  const { db, woo, deps } = setup({ seed: { orders: [bostaOrder(621, { bosta_state: 'Delivered', bosta_cod_error: 'cod can\'t be updated' }), bostaOrder(622, { bosta_state: 'Pickup requested' })],
+    order_items: [{ order_id: 622, name: 'Lamp', qty: 1, total: 1200, removed: false }], woo_states: [{ code: 'EG-25', name: 'Giza' }] },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) },
+    routes: { 'PUT /api/v2/deliveries/business/d622': { status: 200, body: { success: true } } } });
+  const { res, body } = await call(deps, { action: 'bosta_cod' });
+  assertEquals(res.status, 200);
+  assertEquals([body.result, body.counts, body.done], ['ok', { updated: 1, refused: 0, kept: 0 }, 1]);
+  assertEquals(woo.calls.filter((c) => c.method === 'PUT').map((c) => c.path), ['/api/v2/deliveries/business/d622'], 'no edit sent for the delivered one');
+  assertEquals([db.row('orders', 621).bosta_cod_due, db.row('orders', 621).bosta_cod_error], [false, null]);
+  assertEquals(db.row('orders', 621).bosta_cod, 1200, 'its cash on our side is left as it was');
+});

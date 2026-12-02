@@ -1,7 +1,7 @@
--- Tests for 0203 (Safwat 2 Dec — the subscriptions page: stop, hold for a month / two / a year, delete, the renewal cycle): the state of
+-- Tests for 0203 (Safwat 2 Dec — the subscriptions page: stop, hold for a month / two / a year, delete, the renewal cycle — any length from 0206): the state of
 -- a subscription by its name; read with accounts.view, written only through acc_subs_set / acc_subs_rename with accounts.add F; a hold
 -- needs a day after today and within 3 years; the patch's keys only; a rename moves the row (a row under the new name wins).
--- Depends on 0001 … 0203. One transaction, rolled back; NOTICE 'rls_acc_subscriptions: ok' only if every case passed.
+-- Depends on 0001 … 0206. One transaction, rolled back; NOTICE 'rls_acc_subscriptions: ok' only if every case passed.
 
 begin;
 
@@ -44,6 +44,14 @@ do $$ declare n int; d date := (now() at time zone 'Africa/Cairo')::date; r reco
   begin perform public.acc_subs_set(array['figma'], '{"cycle":"week"}'); raise exception 'case an unknown cycle refused failed'; exception when invalid_parameter_value then null; end;
   begin perform public.acc_subs_set(array[]::text[], '{"status":"paused"}'); raise exception 'case no names refused failed'; exception when invalid_parameter_value then null; end;
   begin perform public.acc_subs_set(array['   '], '{"status":"paused"}'); raise exception 'case a blank name refused failed'; exception when invalid_parameter_value then null; end;
+  -- 0206: any length — N days / weeks / months / years within the limits; the first words still accepted
+  perform public.acc_subs_set(array['n8n'], '{"cycle":"45d"}');
+  if (select cycle from public.acc_subscriptions where name_key = 'n8n') <> '45d' then raise exception 'case a custom cycle (45 days) failed'; end if;
+  perform public.acc_subs_set(array['n8n'], '{"cycle":"6m"}');
+  begin perform public.acc_subs_set(array['n8n'], '{"cycle":"37m"}'); raise exception 'case 37 months refused failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.acc_subs_set(array['n8n'], '{"cycle":"0d"}'); raise exception 'case 0 days refused failed'; exception when invalid_parameter_value then null; end;
+  begin perform public.acc_subs_set(array['n8n'], '{"cycle":"11y"}'); raise exception 'case 11 years refused failed'; exception when invalid_parameter_value then null; end;
+  if (select cycle from public.acc_subscriptions where name_key = 'n8n') <> '6m' then raise exception 'case a refused cycle kept the stored one failed'; end if;
   -- a rename moves the row; a row under the new name wins
   if not public.acc_subs_rename('Figma', 'Figma Pro') then raise exception 'case rename moved failed'; end if;
   if not exists (select 1 from public.acc_subscriptions where name_key = 'figma pro' and cycle = 'month') or exists (select 1 from public.acc_subscriptions where name_key = 'figma') then raise exception 'case rename keeps the state failed'; end if;

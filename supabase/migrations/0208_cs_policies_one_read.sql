@@ -1,4 +1,4 @@
--- 0206_cs_policies_one_read — the auto-reply tables read through one policy (Safwat 2 Dec: «ادمج الـ policies التلاتة في واحدة»;
+-- 0208_cs_policies_one_read — the auto-reply tables read through one policy (Safwat 2 Dec: «ادمج الـ policies التلاتة في واحدة»;
 -- the Supabase advisor «multiple_permissive_policies»). cs_templates / cs_quick_replies / cs_auto_rules had a read policy (cs.view ≠ N)
 -- and a «for all» write policy (cs.manage = F), so every read ran both. Now:
 --   * one SELECT policy: cs.view ≠ N or cs.manage = F — exactly who could read before (either policy let a row through);

@@ -1,6 +1,6 @@
--- Tests for 0206_cs_policies_one_read: each of cs_templates / cs_quick_replies / cs_auto_rules has ONE policy per action (the advisor's
+-- Tests for 0208_cs_policies_one_read: each of cs_templates / cs_quick_replies / cs_auto_rules has ONE policy per action (the advisor's
 -- «multiple permissive policies» gone), the read keeps «cs.view ≠ N or cs.manage = F» and the writes cs.manage = F. Who does what is
--- rls_cs_autoreply.sql's (it runs on these policies). Depends on 0001 … 0206. One transaction, rolled back; NOTICE only if all passed.
+-- rls_cs_autoreply.sql's (it runs on these policies). Depends on 0001 … 0208. One transaction, rolled back; NOTICE only if all passed.
 
 begin;
 

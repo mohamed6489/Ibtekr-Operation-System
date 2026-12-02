@@ -3064,8 +3064,22 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 - القوايم جوه الدرج (دروب داون، «المزيد») زي الأول: Esc بيقفل القايمة بس.
 - **اللي لسه فاتح نسخة قديمة من الصفحة** بيشوف التعديل بعد أول رفريش.
 
-#### 2.7.191 قراية جداول «الرد الآلي» بـ policy واحدة (`0206` — صفوت 2 ديسمبر: «ادمج الـ policies التلاتة في واحدة»)
+#### 2.7.191 دورة تجديد الاشتراك بأي مدة (`0206` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7، متابعة)
+صفوت 2 ديسمبر: «أقدر أحدد المدة اللي أنا عايزها». الدورة = عدد + وحدة (`45d` · `2w` · `6m` · `2y`).
+1. **طبّق `0206_sub_cycle_custom.sql`** قبل الدمج (`acc_sub_cycle_ok` والـ check على `acc_subscriptions.cycle` و`acc_subs_set`) — من غيره «مدة مخصصة» و«كل 6 شهور» بيترفضوا من السيرفر.
+2. **ادمج الـ PR** (بوب أب «دورة التجديد» و«تعديل» في «الحسابات › الاشتراكات»). مفيش Edge Function اتغيّرت.
+3. **اتأكد:** «⋮ › دورة التجديد › مدة مخصصة» كل 45 يوم ← `select name_key, cycle from acc_subscriptions;` = `45d`، والعمود «كل 45 يوم».
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_acc_subscriptions`.
+
+#### 2.7.192 «تحصيل بوسطة مااتحدثش» مابيطلعش لشحنة بوسطة خلّصتها (`0207` — صفوت 2 ديسمبر)
+صفوت: «دي السيستم باعتها ممكن تشرحهالي … حاسس إن مفيش مشكلة أصلًا» ثم «اه اعمله». 9 أوردرات قديمة اتسلّمت أو رجعت على بوسطة اتعلّموا يوم ما `0144` اشتغل (19 نوفمبر) — العربون غيّر التحصيل وبوسطة بترفض أي تعديل على شحنة خلصت.
+1. **انشر `notify` و`woo-sync`** (التنبيه بيسيب الشحنة اللي خلصت — `bostaDone` في `_shared/bosta.js`؛ و`bosta_cod` مابيبعتلهاش تعديل وبيشيل علامتها — `done` في الرد).
+2. **طبّق `0207_bosta_done.sql`** (`bosta_state_done()` في تريجر `orders_bosta_cod_due`، وبيمسح العلامات القديمة على الشحنات اللي خلصت).
+3. **اتأكد:** `select count(*) from orders where bosta_cod_error is not null and bosta_state_done(bosta_state);` ← 0، وتنبيهات «تحصيل بوسطة مااتحدثش» القديمة بتختفي من الجرس في اللفّة الجاية.
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_bosta_done`.
+
+#### 2.7.193 قراية جداول «الرد الآلي» بـ policy واحدة (`0208` — صفوت 2 ديسمبر: «ادمج الـ policies التلاتة في واحدة»)
 `cs_templates` / `cs_quick_replies` / `cs_auto_rules` كان عليهم policy قراية (`cs.view ≠ N`) وpolicy كتابة «for all» (`cs.manage = F`)، فكل قراية بتشغّل الاتنين (Supabase advisor «multiple_permissive_policies»). دلوقتي policy قراية واحدة (`cs.view ≠ N` أو `cs.manage = F` — نفس اللي كان بيقرا) وتلاتة للكتابة (insert / update / delete بـ `cs.manage = F`). مين بيقرا ويكتب إيه ماتغيّرش.
-1. **طبّق `0206_cs_policies_one_read.sql`** (بعد `0201`؛ مالوش دعوة بـ `0202` … `0205`).
+1. **طبّق `0208_cs_policies_one_read.sql`** (بعد `0201`؛ مالوش دعوة بـ `0202` … `0207`). **اتطبّق على الحي 2 ديسمبر باسم `0206_cs_policies_one_read`** قبل ما `0206` / `0207` بتوع main يتاخدوا — مايتطبّقش تاني (بيعيد نفس الـ policies لو اتشغّل، re-runnable).
 2. **اتأكد:** `select tablename, cmd, count(*) from pg_policies where tablename in ('cs_templates','cs_quick_replies','cs_auto_rules') group by 1, 2;` ← كل جدول SELECT · INSERT · UPDATE · DELETE واحدة واحدة، ومفيش ALL؛ والـ advisor مابقاش فيه «multiple_permissive_policies».
 3. **RLS على الحي:** workflow `rls-live` بـ `rls_cs_policies_one_read` و`rls_cs_autoreply`.

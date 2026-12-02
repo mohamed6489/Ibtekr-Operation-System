@@ -78,6 +78,10 @@
       { id: 'confirm', label: 'حالة التأكيد', dyn: 'confirm', kind: 'state', states: [S('مؤكد بعربون', 'مؤكد بعربون'), S('غير مؤكد', 'غير مؤكد')] },
       { id: 'status', label: 'حالة الأوردر', dyn: 'order', kind: 'state', states: [S('جاري التنفيذ', 'جاري التنفيذ'), S('معلّق', 'معلّق'), S('جاهز للشحن', 'جاهز للشحن')] },
       { id: 'delay', label: 'حالة التأخير', kind: 'state', states: [S('late', 'متأخر', { level: 'critical' }), S('ok', 'غير متأخر', { level: 'info' }), S('risk', 'قابل للتأخير')] },
+      // Safwat 2 Dec («القيم» … «اكبر من ، اصغر من» زي اجمالي الشراء للعملاء في التقارير — docs/superpowers/plans/2026-12-02-orders-value.md):
+      // a report's data type only (`report: true` — never an alert): the orders whose total is over / under the number typed with
+      // the state («gt:1000» · «lt:5000» — the two of one part = between them; IBAgentReady.numPair)
+      { id: 'value', label: 'القيم', kind: 'state', report: true, typed: 'num', unit: 'ج.م', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('new', 'أوردر جديد'), S('edit', 'تعديل أوردر'), S('delete', 'حذف أوردر')] },
       // the bell's redesign (Safwat 24 Nov — docs/superpowers/plans/2026-11-24-bell-redesign.md decision 5)
       { id: 'shipping', label: 'الشحن', kind: 'state', states: [S('no_bosta', 'جاهز للشحن ومااتبعتش لبوسطة', { param: { key: 'days', label: 'بعد كام يوم', def: 1 } }),

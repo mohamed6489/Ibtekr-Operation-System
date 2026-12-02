@@ -274,3 +274,28 @@ test('«الحسابات › مبيعات»: a row per state from the accounts p
   assert.deepEqual(R.rowsOfPart(P('accounts', 'sales', 'completed'), {}).rows, [], 'before the period\'s answer arrives: no row');
   assert.deepEqual(R.needsOf(P('accounts', 'sales', 'failed')), ['sales']);
 });
+
+// Safwat 2 Dec — «القيم» of the main orders (docs/superpowers/plans/2026-12-02-orders-value.md): a number typed with a state
+test('a typed number: its type by the catalogue, what was typed read (Arabic digits, separators), the two bounds joined and said', () => {
+  assert.equal(R.numType('orders', 'value').label, 'القيم'); assert.equal(R.numType('orders', 'status'), null);
+  assert.equal(R.numType('customers', 'total'), null, 'the customers\' typed filters are their own (IBCustomerFilters)'); assert.equal(R.numType('', ''), null);
+  assert.deepEqual([R.numClean('٢٬٥٠٠'), R.numClean(' 1,500.50 '), R.numClean(''), R.numClean('abc'), R.numClean('12.345'), R.numClean('-5')], ['2500', '1500.5', '', null, null, null]);
+  assert.deepEqual(R.numPair('gt:1000'), { gt: 1000, lt: null }); assert.deepEqual(R.numPair(['lt:5000', 'gt:١٠٠٠']), { gt: 1000, lt: 5000 }); assert.deepEqual(R.numPair('gt:1000&lt:5000'), { gt: 1000, lt: 5000 });
+  assert.deepEqual(R.numPair('gt'), { gt: null, lt: null }); assert.deepEqual(R.numPair('gt:x'), { gt: null, lt: null }); assert.deepEqual(R.numPair(null), { gt: null, lt: null }); assert.deepEqual(R.numPair('eq:5'), { gt: null, lt: null });
+  assert.equal(R.numJoin(['lt:5000', 'gt:1000']), 'gt:1000&lt:5000'); assert.equal(R.numJoin(['gt:0']), 'gt:0'); assert.equal(R.numJoin(['gt', 'lt']), '');
+  assert.equal(R.numText('gt:1000', 'ج.م'), 'أكبر من 1,000 ج.م'); assert.equal(R.numText('gt:1000&lt:5000.5', 'ج.م'), 'أكبر من 1,000 ج.م وأصغر من 5,000.5 ج.م');
+  assert.equal(R.numText('lt:20'), 'أصغر من 20'); assert.equal(R.numText('gt'), 'أكبر من'); assert.equal(R.numText('lt'), 'أصغر من');
+  assert.deepEqual(R.NUM_OPS, [['gt', 'أكبر من'], ['lt', 'أصغر من']]);
+});
+
+test('«الأوردرات الرئيسية › القيم»: the orders over / under the number typed, with the orders\' own columns', () => {
+  const s2 = { orders: [{ id: 1, customer: 'أ', total: 900 }, { id: 2, customer: 'ب', total: 1000 }, { id: 3, customer: 'ج', total: 2500 }], orderOf: () => ({}) };
+  assert.equal(R.reportable('orders', 'value', 'gt'), true); assert.equal(R.reportable('orders', 'value', 'lt'), true);
+  const over = R.rowsOfPart({ element: 'orders', type: 'value', state: 'gt:1000' }, s2);
+  assert.equal(over.title, 'أوردرات قيمتها أكبر من 1,000 ج.م'); assert.deepEqual(over.rows.map((r) => r[0]), ['#3']); assert.equal(over.headers[0], 'رقم الأوردر'); assert.deepEqual(over.sum, [12, 13]);
+  assert.deepEqual(R.rowsOfPart({ element: 'orders', type: 'value', state: 'lt:1000' }, s2).rows.map((r) => r[0]), ['#1']);
+  assert.deepEqual(R.rowsOfPart({ element: 'orders', type: 'value', state: 'gt:900&lt:2500' }, s2).rows.map((r) => r[0]), ['#2']);
+  assert.equal(R.partLabel({ element: 'orders', type: 'value', state: 'gt:2000' }), 'الأوردرات الرئيسية › القيم › أكبر من 2,000 ج.م');
+  assert.deepEqual(R.needsOf({ element: 'orders', type: 'value', state: 'gt:1' }), [], 'read from the orders on the pages — nothing more to load');
+});
+

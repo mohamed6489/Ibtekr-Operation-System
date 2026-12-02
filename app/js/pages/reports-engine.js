@@ -256,7 +256,9 @@
   // «+ عنصر تاني») — until the member types a name of his own
   const autoName = (f) => { const p = arr(f.parts)[0]; if (!p || !p.element) return ''; const l = RA().partLabel(p).split(' › '); const sts = (l[2] || '').split('، ').filter(Boolean);
     // «العملاء» (his drawing, 2 Dec): the first data type picked names it («العملاء — القنوات: فيسبوك»)
-    const CF = w.IBCustomerFilters; const said = p.element === 'customers' && CF && CF.partSpec && p.type && p.type !== 'list' ? CF.describe(CF.fromParts([CF.partSpec(p)]))[0] || '' : '';
+    // …and a typed number names it the same way («الأوردرات الرئيسية — القيم: أكبر من 1,000 ج.م» — IBAgentReady.numType)
+    const CF = w.IBCustomerFilters; const A0 = w.IBAgentReady; const nt = A0 && A0.numType ? A0.numType(p.element, p.type) : null;
+    const said = p.element === 'customers' && CF && CF.partSpec && p.type && p.type !== 'list' ? CF.describe(CF.fromParts([CF.partSpec(p)]))[0] || '' : nt && l[2] ? l[1] + ': ' + l[2] : '';
     const states = sts.length === 1 ? sts[0] : sts.length === 2 ? sts[0] + ' و' + sts[1] : sts.length ? sts[0] + ' و' + (sts.length - 1) + ' غيره' : '';
     const more = arr(f.parts).length - 1;
     return (l[0] + (said ? ' — ' + said : states && !(p.element === 'customers') ? ' — ' + states : '') + (more === 1 ? ' + عنصر تاني' : more > 1 ? ' + ' + more + ' عناصر' : '')).slice(0, 80); };

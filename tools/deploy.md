@@ -3045,3 +3045,11 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
 2. **طبّق `0204_maker_subs.sql`** (بعد `0203`): بينقل القواعد المحفوظة على «حالة التصنيع › أوردرات مؤكدة جديدة» لـ «الأوردرات الفرعية › مؤكد جديد» بتنبيهاتها. مفيش مسح.
 3. **اتأكد:** `select name, element, type, state from notif_rules where element = 'makers' and state = 'confirmed';` ← كلها `makers · subs · confirmed`.
 4. **RLS على الحي:** workflow `rls-live` بـ `rls_maker_subs`.
+
+#### 2.7.189 دورة تجديد الاشتراك بأي مدة (`0205` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7، متابعة)
+صفوت 2 ديسمبر: «أقدر أحدد المدة اللي أنا عايزها». الدورة = عدد + وحدة (`45d` · `2w` · `6m` · `2y`).
+1. **طبّق `0205_sub_cycle_custom.sql`** قبل الدمج (`acc_sub_cycle_ok` والـ check على `acc_subscriptions.cycle` و`acc_subs_set`) — من غيره «مدة مخصصة» و«كل 6 شهور» بيترفضوا من السيرفر.
+2. **ادمج الـ PR** (بوب أب «دورة التجديد» و«تعديل» في «الحسابات › الاشتراكات»). مفيش Edge Function اتغيّرت.
+3. **اتأكد:** «⋮ › دورة التجديد › مدة مخصصة» كل 45 يوم ← `select name_key, cycle from acc_subscriptions;` = `45d`، والعمود «كل 45 يوم».
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_acc_subscriptions`.
+

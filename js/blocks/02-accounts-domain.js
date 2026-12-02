@@ -159,7 +159,7 @@
     else if (!ends) errors.subEnds = 'التاريخ لازم يكون يوم/شهر/سنة';
     const alerts = (input.subAlerts || []).filter((k) => SUB_ALERTS.some((a) => a[0] === k));
     if (!alerts.length) errors.subAlerts = 'اختار تنبيه واحد على الأقل';
-    // 0208 (Safwat 2 Dec): the payment's own price in dollars and plan — the price asked on a new one (input.usdRequired)
+    // 0209 (Safwat 2 Dec): the payment's own price in dollars and plan — the price asked on a new one (input.usdRequired)
     const usdRaw = input.subUsd == null ? '' : String(input.subUsd).trim().replace(/[,٬]/g, '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
     let usd = null;
     if (usdRaw) { const n = Number(usdRaw); if (!/^\d+(\.\d{1,2})?$/.test(usdRaw) || !(n >= 0 && n <= 1000000)) errors.subUsd = 'اكتب السعر بالدولار (رقم)'; else usd = round2(n); }

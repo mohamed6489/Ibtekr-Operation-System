@@ -27,7 +27,7 @@
     if (!m) return null; const n = Number(m[1]); const u = UNITS.find((x) => x[0] === m[2]);
     return n <= u[2] ? { n, u: m[2] } : null;
   }
-  // 0208 (Safwat 2 Dec — «ضفلنا في الاشتراكات إني أعمل اشتراك مدى الحياة»): 'life' — no renewal, no alert, out of the yearly cost
+  // 0209 (Safwat 2 Dec — «ضفلنا في الاشتراكات إني أعمل اشتراك مدى الحياة»): 'life' — no renewal, no alert, out of the yearly cost
   const LIFE = 'life';
   const isLife = (c) => c === LIFE;
   const normCycle = (c) => { if (isLife(c)) return LIFE; const p = cycleParts(c); return p ? p.n + p.u : null; };

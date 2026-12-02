@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday } from './hr-mock.mjs';
+import { addDays, weekday } from './cairo.mjs';
 
 // Safwat 28 Nov (docs/superpowers/plans/2026-11-28-hr-requests.md decisions 2 and 3): «في حالة طلبات الاجازة او السلفة او الراحة بتبقا الحالات
 // مفتوح و مرفوض و مقبول و المفروض اي طلب يحصل علي السيستم بناء علي الادورار يجي في التنبيهات و يبقا فيه موافقة او رفض» · «و هنا المفروض يبان
@@ -20,8 +21,7 @@ async function signIn(page, email) {
 }
 const switchTo = async (page, email) => { await Promise.all([page.waitForEvent('load'), page.evaluate(() => { window.IBAuth.signOut('local'); })]); await signIn(page, email); };
 const modal = (page, title) => page.locator('.modal[role=dialog]', { hasText: title }).last();
-const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const workday = (n) => { let d = addDays(hrToday(), n); while ([5, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay())) d = addDays(d, 1); return d; }; // not a Friday / Saturday
+const workday = (n) => { let d = addDays(hrToday(), n); while ([5, 6].includes(weekday(d))) d = addDays(d, 1); return d; }; // not a Friday / Saturday
 // a leave filed by the signed-in member (the HR page's own write — its team request opens for the direct manager's role)
 async function fileLeave(page, day, note) {
   const r = await page.evaluate(([d, n]) => window.IBHR.request({ type: 'إجازة عارضة', from: d, to: d, note: n }), [day, note || '']);

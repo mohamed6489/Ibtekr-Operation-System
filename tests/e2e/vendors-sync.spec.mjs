@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, ART_PARTS, ART_ADDRESS, ART_SOCIAL, ART_LOGO, IMG } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // Phase 3.3 (decisions 5 / 6): the store data synced with Dokan on the makers page — the drawer shows the synced fields (the site's
 // logo, the owner's name, the address from its parts, the social links, the last sync, the fields waiting for the site, «موقوف على
@@ -12,8 +13,7 @@ const V1 = 'a0000000-0000-4000-8000-000000000001'; const V2 = 'a0000000-0000-400
 const T0 = '2026-10-22T00:00:00Z';
 const EVIL = '"><img src=x onerror="window.__xss=1">';
 const PNG = Buffer.from(IMG.curtain.split(',')[1], 'base64'); // a 1×1 PNG for the logo route
-const ymd = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-const TODAY = ymd(new Date());
+const TODAY = cairoDay();
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the writes / pushes it recorded)');

@@ -18,6 +18,7 @@
   #wc-manual label { display: block; font-size: 13px; margin: 8px 0; }
   #wc-manual ol.hint { font-size: 13px; }
   #wc-adv { margin: 8px 0; }
+  #wc-mmsg { font-weight: 600; margin: 8px 0 0; }
   #wc-pick label { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid #cfd6de; border-radius: 8px; cursor: pointer; }
   #wc-pick input { display: inline; width: auto; margin: 0; }
   #wc-manual input:not([type=radio]) { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border: 1px solid #cfd6de; border-radius: 8px; font: inherit; }
@@ -45,17 +46,18 @@
       <li><b>Generate new token</b> ← التطبيق ← المدة <b>Never</b> ← الصلاحيات <code dir="ltr">whatsapp_business_messaging</code> و<code dir="ltr">whatsapp_business_management</code> و<code dir="ltr">business_management</code>.</li>
       <li>الزق التوكن هنا بس — السيستم بيلاقي الحساب والرقم لوحده، وبيطلب المحادثات القديمة وجهات الاتصال.</li>
     </ol>
-    <label>Access token<input id="wc-token" type="password" autocomplete="off" dir="ltr"></label>
+    <label>Access token<input id="wc-token" name="wa-system-token" type="password" autocomplete="new-password" dir="ltr"></label>
     <div id="wc-pick" hidden></div>
     <details id="wc-adv">
       <summary class="hint">متقدّم — رقم بعينه (الرقم التجريبي من API Setup)</summary>
-      <label>Messaging account ID (WABA)<input id="wc-waba" inputmode="numeric" autocomplete="off" dir="ltr"></label>
-      <label>Phone number ID<input id="wc-phone" inputmode="numeric" autocomplete="off" dir="ltr"></label>
+      <label>Messaging account ID (WABA)<input id="wc-waba" name="wa-waba-id" inputmode="numeric" autocomplete="off" dir="ltr"></label>
+      <label>Phone number ID<input id="wc-phone" name="wa-phone-id" inputmode="numeric" autocomplete="off" dir="ltr"></label>
     </details>
     <button type="button" id="wc-manual-go">اربط بالتوكن</button>
+    <p id="wc-mmsg" class="hint" role="status" aria-live="polite" hidden></p>
     <p class="hint">التوكن بيتحفظ في الخزنة المشفرة على السيرفر بس، ومابيظهرش تاني.</p>
   </details>
 </div>
 <script src="config.js"></script><script src="js/vendor/supabase.js"></script><script src="js/adapter/supabase-client.js"></script>
-<script src="js/pages/wa-connect.js"></script>
+<script src="js/pages/wa-connect.js?v=20261202d"></script>
 </body></html>

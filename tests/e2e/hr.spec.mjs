@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday, hrAt } from './hr-mock.mjs';
+import { addDays, cairoClock, cairoDayOf, weekday as dow } from './cairo.mjs';
 
 // «الموارد البشرية» on real data (phase 10 T5, docs/superpowers/plans/2026-11-05-phase-10-hr.md): the v5 page (block 15) on IBHR (0046) —
 // the team and today from the server's rows (Cairo days), the attendance log with the fix of a missing end, the requests and the
@@ -11,14 +12,12 @@ const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
 const OPS_ID = '00000000-0000-4000-8000-000000000002'; const M03 = '00000000-0000-4000-8000-000000000003';
 const ACC_ID = '00000000-0000-4000-8000-000000000004'; const VF_ID = '00000000-0000-4000-8000-000000000005';
 const T = hrToday(); const MK = T.slice(0, 7) + '-01';
-const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const dow = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay();
 const workday = (from, step) => { let d = addDays(from, step); while (dow(d) === 5 || dow(d) === 6) d = addDays(d, step); return d; };
 const W1 = workday(T, -1); const NEXT = workday(addDays(T, 6), 1);
 const AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const monLabel = (iso) => AR[Number(iso.slice(5, 7)) - 1] + ' ' + iso.slice(0, 4);
 const dmy = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
-const cairoMin = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((x) => [x.type, x.value])); return Number(p.hour) * 60 + Number(p.minute); };
+const cairoMin = () => cairoClock().min;
 const SEED = {
   hrMembers: [{ member_id: OPS_ID, hire_date: '2024-05-12' }, { member_id: M03 }, { member_id: ACC_ID }, { member_id: VF_ID, shift_start: '10:00', shift_end: '18:00' }],
   hrPay: [{ member_id: OPS_ID, salary: 12000, holdback: 1500, allowances: 500 }, { member_id: ACC_ID, salary: 9600, holdback: 1000, allowances: 0 }],
@@ -420,7 +419,7 @@ test('owner batch 14 Nov decision 13 — the evaluation ⋮: a low month offers 
   await expect(f).toBeHidden();
   const notes = calls('hr_member_note_add');
   expect(notes.map((c) => [c.p_member, c.p_kind, c.p_period])).toEqual([[ACC_ID, 'warning', MK.slice(0, 7)], [ACC_ID, 'meeting', MK.slice(0, 7)]]);
-  expect(notes[1].p_due.slice(0, 10) <= addDays(T, 2)).toBe(true);
+  expect(cairoDayOf(notes[1].p_due) <= addDays(T, 2)).toBe(true);
   // the request: to the member's role with the time only (no rating, no agenda); the bell to the member
   const tk = mock.tickets.find((x) => x.title.startsWith('ميتنج فردي — منى حسن'));
   expect(tk && tk.assignee_role).toBe('الحسابات');

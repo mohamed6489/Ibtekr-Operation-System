@@ -73,4 +73,4 @@
 
 ## النشر
 
-الدمج بس — الواجهة بتتنشر لوحدها (`tools/deploy.md` §2.7.189). مفيش migration ولا Edge Function.
+الدمج بس — الواجهة بتتنشر لوحدها (`tools/deploy.md` §2.7.190). مفيش migration ولا Edge Function.

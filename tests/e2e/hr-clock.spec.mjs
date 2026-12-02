@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday } from './hr-mock.mjs';
+import { cairoDayOf, weekday as dow } from './cairo.mjs';
 
 // The header clock on the server (phase 10 T6, decision 10 — known issue 1): «ابدأ الدوام» = hr_clock_in, the timer counts from the
 // server's start, so a reload (or another device) shows the same open shift; «إنهاء الدوام» = hr_clock_out; at 8 hours the member
 // picks «إنهاء الدوام» (the end at the 8-hour mark) or «ابدأ وقت إضافي», and ending overtime asks what was worked on (the server
 // records it past 8 hours for the direct manager). Mock only.
 const OPS = 'ops.dev@ibtekr.local'; const OPS_ID = '00000000-0000-4000-8000-000000000002';
-const T = hrToday(); const dow = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay(); const restDay = dow(T) === 5 || dow(T) === 6;
-const cairoDay = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+const T = hrToday(); const restDay = dow(T) === 5 || dow(T) === 6;
 const restOf = (iso) => dow(iso) === 5 || dow(iso) === 6;
 // a shift that began 8 hours ago is yesterday's between 00:00 and 08:10 Cairo: once it ends, today has none and the clock offers
 // «ابدأ الدوام» again; decision 37: the header shows «ابدأ الدوام» alone after an end (no «خلص الدوام»)
@@ -53,7 +53,7 @@ test('«ابدأ الدوام» writes the shift on the server; a reload shows t
 
 test('at 8 hours: «ابدأ وقت إضافي», then ending it asks what was worked on → hr_clock_out with the note, the overtime recorded for the manager', async ({ page }) => {
   const inAt = Date.now() - 485 * 60000;
-  await start(page, { hrAttendance: [{ member_id: OPS_ID, day: cairoDay(inAt), in_at: new Date(inAt).toISOString(), out_at: null, source: 'clock' }] });
+  await start(page, { hrAttendance: [{ member_id: OPS_ID, day: cairoDayOf(inAt), in_at: new Date(inAt).toISOString(), out_at: null, source: 'clock' }] });
   const ask = modal(page, 'اكتمال ساعات العمل');
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'ابدأ وقت إضافي' }).click();
@@ -68,21 +68,21 @@ test('at 8 hours: «ابدأ وقت إضافي», then ending it asks what was w
   await expect(f).toContainText('اكتب اشتغلت على إيه'); // the note is required
   await f.locator('#note').fill('جهزت أوردرات شحنة أرامكس');
   await f.getByRole('button', { name: 'إنهاء الدوام وإرسال للتأكيد' }).click();
-  await endedFor(page, cairoDay(inAt));
+  await endedFor(page, cairoDayOf(inAt));
   expect(calls('hr_clock_out').map((c) => c.p_ot_note)).toEqual(['جهزت أوردرات شحنة أرامكس']);
   const ot = mock.hr.overtime;
   expect(ot.length).toBe(1);
   // the overtime's kind follows the shift's own day (a rest day worked = rest_day)
-  expect(ot[0]).toMatchObject({ member_id: OPS_ID, status: 'مستني', kind: restOf(cairoDay(inAt)) ? 'rest_day' : 'hours' });
-  if (!restOf(cairoDay(inAt))) expect(ot[0].minutes).toBeGreaterThanOrEqual(5);
+  expect(ot[0]).toMatchObject({ member_id: OPS_ID, status: 'مستني', kind: restOf(cairoDayOf(inAt)) ? 'rest_day' : 'hours' });
+  if (!restOf(cairoDayOf(inAt))) expect(ot[0].minutes).toBeGreaterThanOrEqual(5);
 });
 
 test('at 8 hours: «إنهاء الدوام» ends the shift at the 8-hour mark (no overtime)', async ({ page }) => {
   const inAt = Date.now() - 490 * 60000;
-  await start(page, { hrAttendance: [{ member_id: OPS_ID, day: cairoDay(inAt), in_at: new Date(inAt).toISOString(), out_at: null, source: 'clock' }] });
+  await start(page, { hrAttendance: [{ member_id: OPS_ID, day: cairoDayOf(inAt), in_at: new Date(inAt).toISOString(), out_at: null, source: 'clock' }] });
   const ask = modal(page, 'اكتمال ساعات العمل');
   await ask.getByRole('button', { name: 'إنهاء الدوام' }).click();
-  await endedFor(page, cairoDay(inAt));
+  await endedFor(page, cairoDayOf(inAt));
   const c = calls('hr_clock_out')[0];
   expect(c.p_ot_note).toBeNull();
   expect(Math.round((Date.parse(c.p_at) - inAt) / 60000)).toBe(480);
@@ -101,7 +101,7 @@ test('«عن بُعد» from the server: an approved «شغل عن بُعد» co
 // phase 13 decision 24 (0068 — «يطلع زرار بدء الدوام من الأول … وكل مرة يتحسب عدد ساعات العمل» + «مع المرونة مفيش تأخير»): after «إنهاء الدوام»
 // the clock shows the day's hours AND «ابدأ الدوام» again; a second start is another session of the day, and the hours are summed
 test('decision 24: «ابدأ الدوام» again after «إنهاء الدوام» — a second session the same day, the hours summed', async ({ page }) => {
-  const inAt = Date.now() - 125 * 60000; const outAt = Date.now() - 65 * 60000; const day = cairoDay(inAt);
+  const inAt = Date.now() - 125 * 60000; const outAt = Date.now() - 65 * 60000; const day = cairoDayOf(inAt);
   test.skip(day !== T, 'the first session must be today in Cairo (the run is within an hour of midnight)');
   await start(page, { hrAttendance: [{ member_id: OPS_ID, day, in_at: new Date(inAt).toISOString(), out_at: new Date(outAt).toISOString(), source: 'clock' }] });
   await endedFor(page); // decision 37: no «خلص الدوام · 1:00» in the header — only «ابدأ الدوام»
@@ -120,7 +120,7 @@ test('decision 24: «ابدأ الدوام» again after «إنهاء الدوا
 });
 
 test('decision 24: a second session that brings the day past 8 hours asks the 8-hour question; the overtime is only the part past 8 hours of the day', async ({ page }) => {
-  const day = cairoDay(Date.now() - 9 * 3600000);
+  const day = cairoDayOf(Date.now() - 9 * 3600000);
   const first = { member_id: OPS_ID, day, in_at: new Date(Date.now() - 9 * 3600000).toISOString(), out_at: new Date(Date.now() - 4 * 3600000).toISOString(), source: 'clock' }; // 5 hours
   const second = { member_id: OPS_ID, day, in_at: new Date(Date.now() - 190 * 60000).toISOString(), out_at: null, source: 'clock' }; // 3:10 → the day at 8:10
   await start(page, { hrAttendance: [first, second] });
@@ -149,7 +149,7 @@ test('decision 24: a second session that brings the day past 8 hours asks the 8-
 // الموافقة», «الموافقة للمدير المباشر», «إضافة وقت إضافي» = start overtime now): the request ticket in «تذاكر الفريق», the admins' bell,
 // nothing paid before the decision, and the decision inside the ticket closes it
 test('decision 25: «إضافة وقت إضافي» in «ملفي › ساعات العمل» opens the request ticket + the admins\' bell; the overtime goes in the ticket, unpaid', async ({ page }) => {
-  const inAt = Date.now() - 125 * 60000; const day = cairoDay(inAt);
+  const inAt = Date.now() - 125 * 60000; const day = cairoDayOf(inAt);
   test.skip(day !== T || restDay, 'a working day that began today in Cairo');
   await start(page, { hrAttendance: [{ member_id: OPS_ID, day, in_at: new Date(inAt).toISOString(), out_at: null, source: 'clock' }] });
   await page.evaluate(() => { location.hash = 'profile-hours'; });
@@ -179,7 +179,7 @@ test('decision 25: «إضافة وقت إضافي» in «ملفي › ساعات
 });
 
 test('decision 25: the direct manager / admin decides inside the ticket — «وافق على الوقت الإضافي» with fewer minutes adds it and closes the ticket', async ({ page }) => {
-  const day = cairoDay(Date.now() - 3 * 86400000);
+  const day = cairoDayOf(Date.now() - 3 * 86400000);
   const tickets = [{ id: 7, type: 'internal', title: 'وقت إضافي — سارة أحمد · ' + day.slice(8, 10) + '/' + day.slice(5, 7), description: 'طلب إضافة وقت إضافي لـ سارة أحمد', priority: 'normal',
     assignee_role: 'مدير النظام', created_by: OPS_ID, created_by_name: 'سارة أحمد', created_by_role: 'اللوجستيك والشحن' }];
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -205,7 +205,7 @@ test('decision 25: the direct manager / admin decides inside the ticket — «و
 // phase 13 decision 32 (0070 — «في حالة العمل في الإجازات الرسمية أو العطلة بيتحسب كوقت إضافي يحتاج لموافقة من الأدمن»): a rest day /
 // holiday worked is decided by an admin only — the direct manager sees the request without the buttons, the admin approves it in the ticket
 test('decision 32: a rest day worked — the direct manager cannot approve it, the admin can (in the ticket)', async ({ page }) => {
-  const day = cairoDay(Date.now() - 4 * 86400000); const at = new Date(Date.now() - 4 * 86400000).toISOString();
+  const day = cairoDayOf(Date.now() - 4 * 86400000); const at = new Date(Date.now() - 4 * 86400000).toISOString();
   const tickets = [{ id: 8, type: 'internal', title: 'يوم راحة/عطلة — منى حسن · ' + day.slice(8, 10) + '/' + day.slice(5, 7), description: 'طلب إضافة يوم راحة/عطلة اشتغله لـ منى حسن', priority: 'normal',
     assignee_role: 'مدير النظام', created_by: '00000000-0000-4000-8000-000000000004', created_by_name: 'منى حسن', created_by_role: 'الحسابات' }];
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));

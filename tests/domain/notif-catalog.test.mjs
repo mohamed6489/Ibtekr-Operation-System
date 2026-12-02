@@ -298,12 +298,13 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
   const M = [[['ai', 'designer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'trends'], ['ai', 'info', 'trends']], [['ai', 'buyer', 'campaigns'], ['ai', 'info', 'campaigns']], [['ai', 'buyer', 'pixel'], ['ai', 'info', 'pixel']],
     [['ai', 'dev', 'wp'], ['ai', 'info', 'wp']], [['ai', 'dev', 'api'], ['ai', 'info', 'api']], [['ai', 'dev', 'speed'], ['ai', 'info', 'speed']], [['faults', 'fault', 'found'], ['ai', 'info', 'faults']], [['storage', 'space', 'full'], ['ai', 'info', 'storage']],
     [['ai', 'buyer', 'post'], ['ai', 'update', 'post_publish']], // his second drawing (2 Dec)
+    [['makers', 'making', 'confirmed'], ['makers', 'subs', 'confirmed']], // 0202: «مؤكد جديد» of the makers' sub-orders
     // what stays
  [['ai', 'designer', 'campaign'], ['ai', 'designer', 'campaign']], [['ai', 'stock', 'summary'], ['ai', 'stock', 'summary']], [['ai', 'any', 'notes'], ['ai', 'any', 'notes']],
     [['ai', 'info', 'faults'], ['ai', 'info', 'faults']], [['system', 'links', 'down'], ['system', 'links', 'down']]];
   for (const [from, to] of M) { assert.deepEqual(J(C.moved(...from)), to, from.join('.')); assert.ok(C.stateOf(...to, {}), 'in the catalogue: ' + to.join('.')); }
   // the database's own function says the same of each (the SQL's branches read here)
-  const sql = readFileSync(new URL('../../supabase/migrations/0202_ai_alerts_posts.sql', import.meta.url), 'utf8'); // the newest definition
+  const sql = readFileSync(new URL('../../supabase/migrations/0204_maker_subs.sql', import.meta.url), 'utf8'); // the newest definition
   const fn = sql.slice(sql.indexOf('create or replace function public.notif_rule_moved'), sql.indexOf('revoke execute on function public.notif_rule_moved'));
   const sqlMoved = (e, t, s) => {
     if (e === 'tickets' && t === 'type') return ['tickets', 'update', s];
@@ -316,11 +317,13 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
     if (e === 'faults' && t === 'fault') return ['ai', 'info', 'faults'];
     if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
     if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
+    if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
     return [e, t, s];
   };
   for (const line of ["when e = 'ai' and t in ('designer', 'buyer') and s = 'trends' then array['ai', 'info', 'trends']", "when e = 'ai' and t = 'buyer' and s in ('campaigns', 'pixel') then array['ai', 'info', s]",
     "when e = 'ai' and t = 'dev' and s in ('wp', 'api', 'speed') then array['ai', 'info', s]", "when e = 'faults' and t = 'fault' then array['ai', 'info', 'faults']", "when e = 'storage' and t = 'space' then array['ai', 'info', 'storage']",
-    "when e = 'tickets' and t = 'type' then array['tickets', 'update', s]", "when e = 'ai' and t = 'buyer' and s = 'post' then array['ai', 'update', 'post_publish']"]) assert.ok(fn.includes(line), line);
+    "when e = 'tickets' and t = 'type' then array['tickets', 'update', s]", "when e = 'ai' and t = 'buyer' and s = 'post' then array['ai', 'update', 'post_publish']",
+    "when e = 'makers' and t = 'making' and s = 'confirmed' then array['makers', 'subs', 'confirmed']"]) assert.ok(fn.includes(line), line);
   for (const [from] of M) assert.deepEqual(J(C.moved(...from)), sqlMoved(...from));
   for (const e of C.ELEMENTS) for (const t of e.types) for (const st of t.states) assert.deepEqual(J(C.moved(e.id, t.id, st.id)), [e.id, t.id, st.id], 'an id of today never moves: ' + e.id + '.' + t.id + '.' + st.id);
   // a rule saved before the drawing, with its extra elements — read as today's
@@ -364,4 +367,14 @@ test('a report\'s data types: «الذكاء الاصطناعي» = معلوما
   assert.equal(C.standing({ element: 'messages', type: 'customers', state: 'new', conds: [] }), true);
   // every other element's report types are its own types
   for (const e of C.ELEMENTS.filter((x) => x.id !== 'ai')) assert.deepEqual(J(C.reportTypes(e.id).map((t) => t.id)), J(e.types.map((t) => t.id)), e.id);
+});
+
+// Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): «المبتكرين › الأوردرات الفرعية»; «أوردرات مؤكدة جديدة» out of «حالة التصنيع»
+test('«المبتكرين › الأوردرات الفرعية»: مؤكد جديد · قيد التنفيذ · كل الحالات — events; «حالة التصنيع» without «أوردرات مؤكدة جديدة»', () => {
+  assert.deepEqual(C.statesOf('makers', 'subs', {}).map((x) => [x.id, x.label]), [['confirmed', 'مؤكد جديد'], ['in_progress', 'قيد التنفيذ'], ['any', 'كل حالات الأوردرات الفرعية']]);
+  assert.equal(C.typeOf('makers', 'subs').label, 'الأوردرات الفرعية'); assert.equal(C.kindOf({ element: 'makers', type: 'subs', state: 'any' }), 'event');
+  assert.ok(C.alertTypes('makers').some((t) => t.id === 'subs'));
+  assert.deepEqual(C.statesOf('makers', 'making', {}).map((x) => x.id), ['late', 'risk', 'cancelled']);
+  const r = C.movedRule({ id: 'dc', name: 'أوردر مؤكد جديد للمبتكر', element: 'makers', type: 'making', state: 'confirmed', conds: [] });
+  assert.deepEqual([r.element, r.type, r.state, r.name], ['makers', 'subs', 'confirmed', 'أوردر مؤكد جديد للمبتكر']);
 });

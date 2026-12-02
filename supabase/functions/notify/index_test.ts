@@ -879,7 +879,7 @@ Deno.test('Safwat 2 Dec: an order moved into «مؤكد بعربون» / «مؤ�
       ev(6, 2205, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:55:00Z'),                        // an order imported from before the system
       ev(7, 2206, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:56:00Z'),                        // deleted since
       ev(8, 2201, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T06:00:00Z'),                        // before the rule's last look
-      ev(9, 2204, 'غير مؤكد', 'مؤكد', '2026-11-08T07:57:00Z', { kind: 'item_status', item_id: 3206 })]; // a product's status is not the order's confirmation
+      ev(9, 2204, 'غير مؤكد', 'مؤكد', '2026-11-08T07:57:00Z', { kind: 'item_status', item_id: 3206 })]; // 0204: his product moved into «مؤكد» — «مؤكد جديد» too
     // the activity log says nothing useful: the page's row names no order — and a member's own row must not raise an alert
     seed.activity_log = [{ id: 71, at: '2026-11-08T07:58:00Z', actor: CS, action: 'order.confirm', entity: null, entity_id: null, new_value: 'IB-2203 · مؤكد بعربون' },
       { id: 72, at: '2026-11-08T07:58:30Z', actor: CS, action: 'order.confirm', entity: 'orders', entity_id: '2204', new_value: 'IB-2204 · مؤكد بعربون' }];
@@ -887,16 +887,41 @@ Deno.test('Safwat 2 Dec: an order moved into «مؤكد بعربون» / «مؤ�
   await cron(s.deps);
   const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-conf');
   const got = A.map((a: any) => [a.meta.name ?? a.meta.gn ?? '', a.meta.pcs, [...(a.meta.nums || [])].join(',')].join(' | ')).sort();
-  assertEquals(A.length, 3, JSON.stringify(A.map((a: any) => [a.entity_id, a.title])));
-  assertEquals(A.map((a: any) => String(a.entity_id)).sort(), ['mk:confirmed:1:' + VENDOR, 'mk:confirmed:2:' + VENDOR, 'mk:confirmed:2:' + V2].sort());
+  // 0204 (Safwat 2 Dec — «شيل من نوع تنبيه حالة التصنيع "اوردرات مؤكدة جديدة"»): the rule saved on «حالة التصنيع › أوردرات مؤكدة جديدة»
+  // reads as «الأوردرات الفرعية › مؤكد جديد» — the order confirmed, or a maker's product moved into «مؤكد»; one alert a maker and order
+  assertEquals(A.length, 4, JSON.stringify(A.map((a: any) => [a.entity_id, a.title])));
+  assertEquals(A.map((a: any) => String(a.entity_id)).sort(), ['mks:confirmed:2201:' + VENDOR, 'mks:confirmed:2202:' + VENDOR, 'mks:confirmed:2202:' + V2, 'mks:confirmed:2204:' + VENDOR].sort());
+  assert(A.every((a: any) => a.kind === 'rule:makers.subs'));
   const of = (id: string) => A.find((a: any) => String(a.entity_id) === id);
-  assertEquals([of('mk:confirmed:1:' + VENDOR).meta.g, of('mk:confirmed:1:' + VENDOR).meta.pcs, [...of('mk:confirmed:1:' + VENDOR).meta.nums]], ['vendor', 2, ['2201']]);
-  assertEquals([of('mk:confirmed:2:' + V2).meta.pcs, [...of('mk:confirmed:2:' + V2).meta.nums]], [3, ['9202']], 'his live pieces (the cancelled product apart) and his sub-order\'s number on the site');
-  assertEquals([...of('mk:confirmed:2:' + VENDOR).meta.nums], ['2202'], 'no sub-order of his own: the order\'s number');
-  assert(got.length === 3); for (const a of A) assertFalse(/0109|0108/.test(JSON.stringify(a)), 'no phone in an alert');
+  assertEquals([of('mks:confirmed:2201:' + VENDOR).meta.g, of('mks:confirmed:2201:' + VENDOR).meta.pcs, [...of('mks:confirmed:2201:' + VENDOR).meta.nums]], ['vendor', 2, ['2201']]);
+  assertEquals([of('mks:confirmed:2202:' + V2).meta.pcs, [...of('mks:confirmed:2202:' + V2).meta.nums]], [3, ['9202']], 'his live pieces (the cancelled product apart) and his sub-order\'s number on the site');
+  assertEquals([...of('mks:confirmed:2202:' + VENDOR).meta.nums], ['2202'], 'no sub-order of his own: the order\'s number');
+  assert(/منتج بقى «مؤكد» في أوردر IB-2204/.test(String(of('mks:confirmed:2204:' + VENDOR).body)), of('mks:confirmed:2204:' + VENDOR).body);
+  assert(got.length === 4); for (const a of A) assertFalse(/0109|0108/.test(JSON.stringify(a)), 'no phone in an alert');
   // the next tick: the same events are behind the rule's last look — nothing is told twice
   await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
-  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-conf').length, 3);
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-conf').length, 4);
+});
+
+// Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): «المبتكرين › الأوردرات الفرعية» — «قيد التنفيذ» and «كل حالات
+// الأوردرات الفرعية» from the products' own status log
+Deno.test('«الأوردرات الفرعية» (0204): a maker\'s product moved into «قيد التنفيذ» tells its maker; «كل الحالات» tells any move — one alert a maker and order; a move undone or no longer so says nothing', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z'; const R = (id: string, state: string) => rule(id, { name: state, element: 'makers', type: 'subs', state, roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: LAST });
+  const s = withRules([R('r-ip', 'in_progress'), R('r-any', 'any')], (seed) => {
+    const V = seed.vendors[0].id;
+    seed.orders.push({ id: 2301, number: '2301', customer_name: 'عميل', status: 'جاري التنفيذ', woo_status: 'processing', confirm: 'مؤكد بعربون', confirm_at: '2026-11-08', placed_at: '2026-11-07T09:00:00Z', created_at: '2026-11-07T09:00:00Z' });
+    const it = (id: number, status: string) => ({ id, order_id: 2301, sub_order_id: null, vendor_id: V, name: 'منتج', qty: 1, status, pulled: false, removed: false });
+    seed.order_items.push(it(3301, 'قيد التنفيذ'), it(3302, 'قيد التنفيذ'), it(3303, 'جاهز للشحن من المبتكر للعميل'), it(3304, 'مؤكد'));
+    const ev = (id: number, item: number, was: string, now: string, at: string) => ({ id, at, order_id: 2301, item_id: item, actor: ADMIN, source: 'user', kind: 'item_status', old_value: was, new_value: now });
+    seed.order_events = [ev(11, 3301, 'مؤكد', 'قيد التنفيذ', '2026-11-08T07:50:00Z'), ev(12, 3302, 'مؤكد', 'قيد التنفيذ', '2026-11-08T07:51:00Z'),
+      ev(13, 3303, 'قيد التنفيذ', 'جاهز للشحن من المبتكر للعميل', '2026-11-08T07:52:00Z'),
+      ev(14, 3304, 'مؤكد', 'قيد التنفيذ', '2026-11-08T07:53:00Z'), ev(15, 3304, 'قيد التنفيذ', 'مؤكد', '2026-11-08T07:54:00Z')]; // undone in the window
+  });
+  await cron(s.deps);
+  const A = (id: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === id);
+  assertEquals(A('r-ip').length, 1); assert(/2 منتجات بقى «قيد التنفيذ» في أوردر IB-2301/.test(String(A('r-ip')[0].body)), A('r-ip')[0].body); assertEquals(A('r-ip')[0].meta.pcs, 2);
+  assertEquals(A('r-any').length, 1); assert(/3 منتجات بقى «قيد التنفيذ» \/ «جاهز للشحن من المبتكر للعميل»/.test(String(A('r-any')[0].body)), A('r-any')[0].body);
+  assertEquals(A('r-any')[0].meta.g, 'vendor');
 });
 
 Deno.test('«أوردرات ملغية» for a maker from the same log: an order turned «ملغي» tells each of its makers; a product cancelled alone tells its maker only', async () => {

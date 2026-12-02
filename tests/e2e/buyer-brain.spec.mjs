@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { addDays, cairoDay } from './cairo.mjs';
 
 // Safwat 24 Nov — the media buyer's brain (docs/superpowers/plans/2026-11-24-buyer-brain.md): its chat answers «أحسن كامبين» /
 // «أحسن كريتيف» / «أوقف إيه» from the page's own Meta numbers with no model; «حلّل المنافس» writes the competitor's brief with its
 // sources; the admin's «أرقام الإعلانات بتتبعت مع كل رسالة» in the buyer's settings tab. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
-const cairo = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
-const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const cairo = () => cairoDay();
+const addD = addDays;
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'the mocked Supabase only'); pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));

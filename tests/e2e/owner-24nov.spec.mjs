@@ -87,7 +87,20 @@ test('(3) the order card: «الأوردرات الفرعية» and «إجمال
   });
   expect(gap).not.toBeNull();
   expect(gap.fits, JSON.stringify(gap)).toBe(true);
-  expect(gap.gap).toBeGreaterThanOrEqual(8);
+  expect(gap.gap).toBeGreaterThanOrEqual(6); // the head's gap (6 on a wide screen since 2 Dec)
+  // Safwat 2 Dec (2026-12-02-order-card-subs.md): one width on every card — the fields after it line up card to card — with «ق» for the
+  // pieces, and the longest count still fits in it
+  const cols = await page.evaluate(() => {
+    const root = document.getElementById('orders').shadowRoot; const out = [];
+    for (const n of root.querySelectorAll('.oh [data-subn]')) { const f = n.closest('.fld'); const nx = f.nextElementSibling; out.push([Math.round(f.getBoundingClientRect().width), Math.round(nx.getBoundingClientRect().right), n.textContent]); }
+    const probe = root.querySelector('.oh [data-subn]'); const was = probe.textContent; probe.textContent = '9 أوردرات فرعية · 99 ق'; const fits = probe.scrollWidth <= probe.clientWidth + 1; probe.textContent = was;
+    return { out, fits };
+  });
+  expect(cols.out.length).toBeGreaterThan(1);
+  const spread = (k) => Math.max(...cols.out.map((x) => x[k])) - Math.min(...cols.out.map((x) => x[k]));
+  expect(spread(0)).toBe(0); expect(spread(1), JSON.stringify(cols.out)).toBeLessThanOrEqual(1);
+  expect(cols.out.every((x) => / ق$/.test(x[2]) && !/قطع/.test(x[2]))).toBe(true);
+  expect(cols.fits).toBe(true);
 });
 
 test('(4) every table\'s total row: green with our gold text (desktop and the mobile cards)', async ({ page }) => {

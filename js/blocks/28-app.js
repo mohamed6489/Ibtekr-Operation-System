@@ -2151,11 +2151,23 @@
   }
   const pauseSubs = (names) => subsWrite(names, { status: 'paused' }, 'اتوقف ' + namesTxt(names) + ' — مفيش تنبيه تجديد ومش محسوب في التكلفة السنوية.', { status: 'active' });
   const resumeSubs = (names) => subsWrite(names, { status: 'active' }, 'رجع ' + namesTxt(names) + ' نشط.');
+  // Safwat 2 Dec («تبقى مرنة أكتر وأقدر أحدد المدة اللي أنا عايزها»): the cycle = the presets or «مدة مخصصة» — every N days / weeks /
+  // months / years (IBSubs.UNITS and their limits); one set of fields for «دورة التجديد» and «تعديل»
+  const cycleInit = (code) => { const S = SB(); const p = S.cycleParts(code) || { n: 1, u: 'y' }; const c = p.n + p.u;
+    return S.CYCLES.some((x) => x[0] === c) ? { c, cn: String(p.n), cu: p.u } : { c: 'custom', cn: String(p.n), cu: p.u }; };
+  const cycleFrom = (f) => (f.c === 'custom' ? String(f.cn || '').trim() + f.cu : f.c);
+  const cycleError = (f, er) => { const S = SB(); if (f.c !== 'custom') return er; const u = S.UNITS.find((x) => x[0] === f.cu);
+    if (!/^[1-9][0-9]{0,3}$/.test(String(f.cn || '').trim()) || !S.cycleOk(cycleFrom(f))) er.cn = 'اكتب رقم من 1 لحد ' + (u ? u[2] : 10); return er; };
+  const cycleFields = (f, e, set, name, label) => { const S = SB();
+    return [window.IBKit.Radios({ label, name, value: f.c, options: S.CYCLES.map(([v, l]) => ({ value: v, label: l })).concat({ value: 'custom', label: 'مدة مخصصة' }), onChange: (v) => set('c', v, true) }),
+      f.c === 'custom' ? h('div', { class: 'row cols2', 'data-sub-custom': '' }, window.IBKit.field.text('cn', 'كل', f, e, set, { required: true, inputmode: 'numeric', maxlength: 4 }),
+        window.IBKit.field.select('cu', 'المدة', S.UNITS.map(([v, l]) => ({ value: v, label: l })), f, e, set, { search: false })) : null]; };
   function cycleSubs(names, after) {
     const S = SB(); if (!S) return;
-    window.IBKit.form({ title: 'دورة التجديد — ' + namesTxt(names), values: { c: names.length === 1 ? subCycle({ name: names[0], note: (subsAll().find((e) => e.subName === names[0]) || {}).subNote }) : 'year' }, submitLabel: 'احفظ',
-      fields: (f, e, set) => [window.IBKit.Radios({ label: 'بيتجدد', name: 'sub-cycle', value: f.c, options: S.CYCLES.map(([v, l]) => ({ value: v, label: l })), onChange: (v) => set('c', v, true) })],
-      submit: (f) => { subsWrite(names, { cycle: f.c }, 'دورة التجديد بقت «' + S.cycleName(f.c) + '» لـ ' + namesTxt(names) + '.'); if (after) after(); } });
+    window.IBKit.form({ title: 'دورة التجديد — ' + namesTxt(names), values: cycleInit(names.length === 1 ? subCycle({ name: names[0], note: (subsAll().find((e) => e.subName === names[0]) || {}).subNote }) : '1y'), submitLabel: 'احفظ',
+      fields: (f, e, set) => cycleFields(f, e, set, 'sub-cycle', 'بيتجدد'),
+      validate: (f) => cycleError(f, {}),
+      submit: (f) => { const c = cycleFrom(f); subsWrite(names, { cycle: c }, 'دورة التجديد بقت «' + S.cycleName(c) + '» لـ ' + namesTxt(names) + '.'); if (after) after(); } });
   }
   // the alerts before the end live on the latest payment (sub_alerts) — each one the member may edit
   function alertsSubs(names, after) {
@@ -2189,21 +2201,21 @@
     const S = SB(); const e0 = subsAll().find((e) => e.subName === x.name); if (!e0) return;
     const pays = subPays(x.name);
     if (!canEditRec(e0)) { setNote({ kind: 'error', text: 'مش من صلاحياتك تعدّل دفعات الاشتراك ده.' }); render(); return; }
-    window.IBKit.form({ title: 'تعديل اشتراك ' + x.name, values: { name: x.name, ends: e0.subEnds, c: subCycle(x), a: (e0.subAlerts || []).slice(), note: e0.subNote || '' }, submitLabel: 'احفظ',
+    window.IBKit.form({ title: 'تعديل اشتراك ' + x.name, values: Object.assign({ name: x.name, ends: e0.subEnds, a: (e0.subAlerts || []).slice(), note: e0.subNote || '' }, S ? cycleInit(subCycle(x)) : { c: '1y', cn: '1', cu: 'y' }), submitLabel: 'احفظ',
       fields: (f, e, set) => [window.IBKit.field.text('name', 'اسم الاشتراك', f, e, set, { required: true, maxlength: 60 }), window.IBKit.field.date('ends', 'تاريخ التجديد', f, e, set, { required: true }),
-        S ? window.IBKit.Radios({ label: 'دورة التجديد', name: 'sub-ecycle', value: f.c, options: S.CYCLES.map(([v, l]) => ({ value: v, label: l })), onChange: (v) => set('c', v, true) }) : null,
+        ...(S ? cycleFields(f, e, set, 'sub-ecycle', 'دورة التجديد') : []),
         h('div', { class: 'checks' }, ...D.SUB_ALERTS.map(([k, l]) => window.IBKit.Checkbox({ label: 'نبّهني ' + l, checked: f.a.includes(k), onChange: (v) => set('a', v ? f.a.concat(k) : f.a.filter((y) => y !== k), true) }))),
         window.IBKit.field.area('note', 'ملاحظة', f, e, set, { maxlength: 300 })],
       validate: (f) => { const er = {}; const nm = String(f.name || '').trim();
         if (!nm || nm.length > 60 || /[<>]/.test(nm)) er.name = 'اكتب اسم الاشتراك (لحد 60 حرف)';
         else if (nm.toLowerCase() !== x.name.toLowerCase() && subsAll().some((y) => y.subName.toLowerCase() === nm.toLowerCase())) er.name = 'فيه اشتراك بالاسم ده';
         else if (nm !== x.name && pays.some((p) => !canEditRec(p))) er.name = 'تغيير الاسم بيعدّل كل دفعاته — فيه دفعات مش من صلاحياتك';
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.ends || ''))) er.ends = 'اختار تاريخ التجديد'; return er; },
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.ends || ''))) er.ends = 'اختار تاريخ التجديد'; return S ? cycleError(f, er) : er; },
       submit: (f) => {
         const nm = String(f.name).trim(); const alerts = D.SUB_ALERTS.map((a) => a[0]).filter((k) => f.a.includes(k));
         adapter.update('expenses', e0.id, { ...e0, subName: nm, subEnds: f.ends, subAlerts: alerts, subNote: String(f.note || '').trim() });
         if (nm !== x.name) { pays.filter((p) => p.id !== e0.id).forEach((p) => adapter.update('expenses', p.id, { ...p, subName: nm })); const A = ACC(); if (A && A.subsRename) A.subsRename(x.name, nm); }
-        if (S && f.c !== subCycle(x)) { const A = ACC(); if (A && A.subsSet) A.subsSet([nm], { cycle: f.c }); }
+        if (S && cycleFrom(f) !== subCycle(x)) { const A = ACC(); if (A && A.subsSet) A.subsSet([nm], { cycle: cycleFrom(f) }); }
         window.IBKit.logEvent('accounts.subs.edit', nm); setNote({ kind: 'success', text: 'اتحفظ اشتراك ' + nm + '.' }); render();
       } });
   }

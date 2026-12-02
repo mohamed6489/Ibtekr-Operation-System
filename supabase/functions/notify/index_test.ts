@@ -817,6 +817,66 @@ Deno.test('«لحظي»: an instant rule writes before any time of day while «�
   assertEquals(of('r-now').filter((a: any) => a.entity_id === 'o:1002' && !a.hide_at).map((a: any) => a.at), ['2026-11-09T02:15:00.000Z']);
 });
 
+// Safwat 2 Dec — «المفروض اي اوردر يتحول من غير مؤكد لمؤكد بعربون او مؤكد بدون عربون تعتبر اوردرات مؤكدة جديدة و بناء عليه المفروض تسمع
+// في التنبيهات بتاعة متابعة المبتكرين في مؤكدة». The rule read the activity log's «order.confirm» row — which names no order (the page
+// writes its text only) and which a member writes — so it never raised anything; it reads the orders' own status log now.
+Deno.test('Safwat 2 Dec: an order moved into «مؤكد بعربون» / «مؤكد بدون عربون» is a newly confirmed order for each of its makers — from the orders\' status log, not the activity log; one moved back in the same window, a move between the two confirmed words, an old imported order and a deleted one raise nothing', async () => {
+  const V2 = '00000000-0000-4000-8000-0000000000b2';
+  const s = withRules([rule('r-conf', { name: 'أوردر مؤكد جديد للمبتكر', element: 'makers', type: 'making', state: 'confirmed', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' })], (seed) => {
+    const V = seed.vendors[0].id; seed.vendors.push({ id: V2, woo_vendor_id: 8, name: 'خشب وفن', phone: '01088888888', status: 'active' });
+    const ord = (id: number, confirm: string, x: any = {}) => ({ id, number: String(id), customer_name: 'عميل', status: 'جاري التنفيذ', woo_status: 'processing', confirm, confirm_at: '2026-11-08', placed_at: '2026-11-07T09:00:00Z', created_at: '2026-11-07T09:00:00Z', ...x });
+    seed.orders.push(ord(2201, 'مؤكد بعربون'), ord(2202, 'مؤكد بدون عربون'), ord(2203, 'في انتظار الرد'), ord(2204, 'مؤكد بدون عربون'), ord(2205, 'مؤكد بعربون', { placed_at: '2026-05-01T09:00:00Z' }), ord(2206, 'مؤكد بعربون', { deleted_at: '2026-11-08T07:55:00Z' }));
+    seed.sub_orders = (seed.sub_orders || []).concat([{ id: 'sc1', order_id: 2202, vendor_id: V2, woo_order_id: 9202, woo_status: 'processing' }]);
+    const it = (id: number, order: number, vendor: string, x: any = {}) => ({ id, order_id: order, sub_order_id: null, vendor_id: vendor, name: 'منتج', qty: 1, status: 'مؤكد', pulled: false, removed: false, ...x });
+    seed.order_items.push(it(3201, 2201, V, { qty: 2 }), it(3202, 2202, V), it(3203, 2202, V2, { sub_order_id: 'sc1', qty: 3 }), it(3204, 2202, V2, { sub_order_id: 'sc1', status: 'ملغي' }), it(3205, 2203, V), it(3206, 2204, V), it(3207, 2205, V), it(3208, 2206, V));
+    const ev = (id: number, order: number, was: string, now: string, at: string, x: any = {}) => ({ id, at, order_id: order, item_id: null, actor: ADMIN, source: 'user', kind: 'confirm', old_value: was, new_value: now, ...x });
+    seed.order_events = [
+      ev(1, 2201, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:50:00Z'),                       // newly confirmed
+      ev(2, 2202, 'في انتظار الرد', 'مؤكد بدون عربون', '2026-11-08T07:51:00Z'),              // newly confirmed — two makers
+      ev(3, 2203, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:52:00Z'), ev(4, 2203, 'مؤكد بعربون', 'في انتظار الرد', '2026-11-08T07:53:00Z'), // … and back: nothing
+      ev(5, 2204, 'مؤكد بعربون', 'مؤكد بدون عربون', '2026-11-08T07:54:00Z'),                  // it was confirmed already
+      ev(6, 2205, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:55:00Z'),                        // an order imported from before the system
+      ev(7, 2206, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T07:56:00Z'),                        // deleted since
+      ev(8, 2201, 'غير مؤكد', 'مؤكد بعربون', '2026-11-08T06:00:00Z'),                        // before the rule's last look
+      ev(9, 2204, 'غير مؤكد', 'مؤكد', '2026-11-08T07:57:00Z', { kind: 'item_status', item_id: 3206 })]; // a product's status is not the order's confirmation
+    // the activity log says nothing useful: the page's row names no order — and a member's own row must not raise an alert
+    seed.activity_log = [{ id: 71, at: '2026-11-08T07:58:00Z', actor: CS, action: 'order.confirm', entity: null, entity_id: null, new_value: 'IB-2203 · مؤكد بعربون' },
+      { id: 72, at: '2026-11-08T07:58:30Z', actor: CS, action: 'order.confirm', entity: 'orders', entity_id: '2204', new_value: 'IB-2204 · مؤكد بعربون' }];
+  });
+  await cron(s.deps);
+  const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-conf');
+  const got = A.map((a: any) => [a.meta.name ?? a.meta.gn ?? '', a.meta.pcs, [...(a.meta.nums || [])].join(',')].join(' | ')).sort();
+  assertEquals(A.length, 3, JSON.stringify(A.map((a: any) => [a.entity_id, a.title])));
+  assertEquals(A.map((a: any) => String(a.entity_id)).sort(), ['mk:confirmed:1:' + VENDOR, 'mk:confirmed:2:' + VENDOR, 'mk:confirmed:2:' + V2].sort());
+  const of = (id: string) => A.find((a: any) => String(a.entity_id) === id);
+  assertEquals([of('mk:confirmed:1:' + VENDOR).meta.g, of('mk:confirmed:1:' + VENDOR).meta.pcs, [...of('mk:confirmed:1:' + VENDOR).meta.nums]], ['vendor', 2, ['2201']]);
+  assertEquals([of('mk:confirmed:2:' + V2).meta.pcs, [...of('mk:confirmed:2:' + V2).meta.nums]], [3, ['9202']], 'his live pieces (the cancelled product apart) and his sub-order\'s number on the site');
+  assertEquals([...of('mk:confirmed:2:' + VENDOR).meta.nums], ['2202'], 'no sub-order of his own: the order\'s number');
+  assert(got.length === 3); for (const a of A) assertFalse(/0109|0108/.test(JSON.stringify(a)), 'no phone in an alert');
+  // the next tick: the same events are behind the rule's last look — nothing is told twice
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-conf').length, 3);
+});
+
+Deno.test('«أوردرات ملغية» for a maker from the same log: an order turned «ملغي» tells each of its makers; a product cancelled alone tells its maker only', async () => {
+  const V2 = '00000000-0000-4000-8000-0000000000b2';
+  const s = withRules([rule('r-can', { name: 'أوردر ملغي للمبتكر', element: 'makers', type: 'making', state: 'cancelled', roles: ['admin'], instant: true, show: 'until_read', hours: 24, last_run: '2026-11-08T07:45:00.000Z' })], (seed) => {
+    const V = seed.vendors[0].id; seed.vendors.push({ id: V2, woo_vendor_id: 8, name: 'خشب وفن', phone: '01088888888', status: 'active' });
+    const ord = (id: number, status: string) => ({ id, number: String(id), customer_name: 'عميل', status, woo_status: 'processing', confirm: 'مؤكد بعربون', placed_at: '2026-11-07T09:00:00Z', created_at: '2026-11-07T09:00:00Z' });
+    seed.orders.push(ord(2301, 'ملغي'), ord(2302, 'جاري التنفيذ'));
+    const it = (id: number, order: number, vendor: string, status: string) => ({ id, order_id: order, sub_order_id: null, vendor_id: vendor, name: 'منتج', qty: 1, status, pulled: false, removed: false });
+    seed.order_items.push(it(3301, 2301, V, 'ملغي'), it(3302, 2301, V2, 'ملغي'), it(3303, 2302, V, 'قيد التنفيذ'), it(3304, 2302, V2, 'ملغي'));
+    const ev = (id: number, order: number, kind: string, item: number | null, was: string, now: string) => ({ id, at: '2026-11-08T07:50:00Z', order_id: order, item_id: item, actor: ADMIN, source: 'user', kind, old_value: was, new_value: now });
+    seed.order_events = [ev(11, 2301, 'status', null, 'جاري التنفيذ', 'ملغي'), ev(12, 2301, 'item_status', 3301, 'قيد التنفيذ', 'ملغي'), ev(13, 2301, 'item_status', 3302, 'مؤكد', 'ملغي'),
+      ev(14, 2302, 'item_status', 3304, 'مؤكد', 'ملغي'), ev(15, 2302, 'item_status', 3303, 'مؤكد', 'قيد التنفيذ')];
+  });
+  await cron(s.deps);
+  const A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-can');
+  // 2301 (the whole order): its two makers; 2302: the maker of the cancelled product only — the other's product moved on, it was not cancelled
+  assertEquals(A.map((a: any) => String(a.entity_id)).sort(), ['mk:cancelled:13:' + VENDOR, 'mk:cancelled:13:' + V2, 'mk:cancelled:14:' + V2].sort());
+  assertEquals(A.find((a: any) => String(a.entity_id) === 'mk:cancelled:14:' + V2).meta.nums.join(','), '2302');
+});
+
 Deno.test('«لحظي» on an event: told on the first tick after it happens at any hour — «في ميعاد» keeps it for its time; a report with a fixed time ignores «لحظي»', async () => {
   const s = withRules([rule('r-ev', { name: 'أوردر جديد', element: 'orders', type: 'update', state: 'new', roles: ['admin'], instant: true, show: 'until_read', hours: 2, last_run: '2026-11-07T22:00:00.000Z' }),
     rule('r-ev-at', { name: 'أوردر جديد الصبح', element: 'orders', type: 'update', state: 'new', roles: ['admin'], show: 'until_read', hours: 2, last_run: '2026-11-07T22:00:00.000Z' }),

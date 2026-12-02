@@ -1,5 +1,7 @@
 -- 0198 (Safwat 2 Dec — «شيل تقييم العملاء من التقارير و التنبيهات»): the rules saved on «الرسايل › تقييم العملاء» go, and the bell's rows
 -- they wrote leave the bell (hidden — 0164); a rule that carries it as an extra element loses that element only; the rest is untouched.
+-- One transaction, rolled back; NOTICE 'rls_reports_catalogue: ok' only if every case passed. Live-safe: made-up sections, rules and
+-- bell rows — all rolled back (on live the migration's own delete runs inside the transaction too, and is rolled back with it).
 begin;
 do $$
 declare v_sub uuid; v_main uuid; r1 uuid; r2 uuid; r3 uuid; v_user uuid;
@@ -26,4 +28,7 @@ begin
   if not exists (select 1 from public.notif_rules where id = r3) or not exists (select 1 from public.alerts where entity_id = 'c:1' and rule_id = r3 and hide_at is null) then raise exception '0198: another rule or its bell row was touched'; end if;
   if exists (select 1 from public.notif_rules where element = 'messages' and type = 'ratings') then raise exception '0198: a rating rule is left'; end if;
 end $$;
+
+-- the live runner (tools/rls-live.sh) counts a file as passed by this notice
+do $$ begin raise notice 'rls_reports_catalogue: ok'; end $$;
 rollback;

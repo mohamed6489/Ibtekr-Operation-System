@@ -975,13 +975,16 @@
                   onClick: () => { ntfState.readF = v; draw(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } }, Icon(ic, 'sm'), h('span', null, t), v === cur[0] ? h('span', { class: 'ck', 'aria-hidden': 'true' }, Icon('check', 'sm')) : null)));
               const shut = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', away, true); };
               const away = (e) => { if (!box.contains(e.target)) shut(); };
-              // «تعليم الكل كمقروء» under the three (Safwat 2 Dec — «ضيفلي تعديل الكل كمقروء»; bell-redesign decision 21): every unread alert
-              // of the member's bell — all his sections, in one write; the section's own «تعليم القسم كمقروء» stays in the foot
-              const unreadN = total(secs); const allIds = secs.reduce((a, s) => a.concat(s.ids || []), []);
-              menu.append(h('div', { class: 'sep', role: 'separator' }), h('button', { type: 'button', class: 'opt act', role: 'menuitem', 'data-read-all': String(unreadN), disabled: unreadN ? null : true,
-                title: unreadN ? 'كل تنبيهات الجرس في كل الأقسام' : 'مفيش تنبيهات غير مقروءة',
+              // «تعليم الكل كمقروء» under the three (Safwat 2 Dec — bell-redesign decisions 21 and 22: «طبقها فقط علي القسم اللي واقف فيه»):
+              // the unread of where the member stands — «الكل» = the whole main section, a sub-section tab = that sub-section only; one write.
+              // The foot's «تعليم القسم كمقروء» is gone (it did the same).
+              const tabNow = sec.tabs.find((t) => t[0] === ntfState.tab) || sec.tabs[0]; const onSub = tabNow[0] !== 'all';
+              const allIds = (sec.unreadBy && sec.unreadBy[tabNow[0]]) || []; const unreadN = allIds.length;
+              const where = onSub ? '«' + sec.label + ' › ' + tabNow[1] + '»' : '«' + sec.label + '»';
+              menu.append(h('div', { class: 'sep', role: 'separator' }), h('button', { type: 'button', class: 'opt act', role: 'menuitem', 'data-read-all': String(unreadN), 'data-read-scope': tabNow[0], disabled: unreadN ? null : true,
+                title: unreadN ? 'كل غير المقروء في ' + where : 'مفيش تنبيهات غير مقروءة في ' + where,
                 onClick: async () => { if (!unreadN) return; shut(); const A = window.IBAlerts; const r = A && A.markMany ? await A.markMany(allIds) : { ok: false };
-                  if (r && r.ok) K.toast('اتعلّم ' + unreadN + ' تنبيه كمقروء', 'success'); else K.toast('معرفناش نعلّم التنبيهات كمقروءة — جرّب تاني', 'error');
+                  if (r && r.ok) K.toast('اتعلّم ' + unreadN + ' تنبيه في ' + where + ' كمقروء', 'success'); else K.toast('معرفناش نعلّم التنبيهات كمقروءة — جرّب تاني', 'error');
                   draw(); refresh(); const x = el.querySelector('#ntf-read'); if (x) x.focus(); } },
                 Icon('checkCircle', 'sm'), h('span', null, 'تعليم الكل كمقروء'), unreadN ? h('span', { class: 'n' }, num(String(unreadN))) : null));
               const btn = h('button', { type: 'button', id: 'ntf-read', class: 'icon-btn sm ntf-sortbtn' + (ntfState.readF ? ' on' : ''), 'data-read': ntfState.readF || 'all', title: 'اختار: الكل · غير مقروء · مقروء',
@@ -995,7 +998,7 @@
               box.append(btn, menu); return box; })())
             : h('div', { class: 'ntf-head' }, h('h3', { class: 't-h5' }, sec.label), h('span', { class: 'cnt' }, num(String(sec.received != null ? sec.received : sec.tabs[0][2].length)), ' ' + sec.unit, sec.received != null && sec.tabs[0][2].length > sec.received ? h('span', { class: 'fyi-c' }, ' · ', num(String(sec.tabs[0][2].length - sec.received)), ' للعلم') : null), h('span', { class: 'sp' }), Button({ type: 'text', size: 'sm', label: sec.allLabel, onClick: () => { close(); sec.all(); } })),
           tabs, list,
-          h('div', { class: 'ntf-foot' }, h('span', null, '↑↓ للتنقل · Enter يفتح · Esc يقفل'), Button({ type: 'text', size: 'sm', label: 'تعليم القسم كمقروء', onClick: () => { if (sec.tree) { sec.all(); return; } ntfState.read = (ntfState.read || {}); items.forEach((it) => { ntfState.read[it.key] = true; }); } })));
+          h('div', { class: 'ntf-foot' }, h('span', null, '↑↓ للتنقل · Enter يفتح · Esc يقفل'), sec.tree ? null : Button({ type: 'text', size: 'sm', label: 'تعليم القسم كمقروء', onClick: () => { ntfState.read = (ntfState.read || {}); items.forEach((it) => { ntfState.read[it.key] = true; }); } })));
         // the sub-section chips keep their place when one is pressed (Safwat 24 Nov — «تبطل تتنقل لاول الكاروسيل لوحدها»): the strip's
         // scroll comes back after the redraw (same section), and the picked chip is brought into view without moving the page
         const was = el.querySelector('.ntf-chiptabs'); const keepX = was && el.dataset.sec === sec.id ? was.scrollLeft : null;

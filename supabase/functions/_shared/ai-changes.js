@@ -6,6 +6,9 @@
 // «المدير العام» (kind «update», ref «upd:<rule|skill|agent>:<add|delete|edit>:…»), and the rules «الذكاء الاصطناعي › تحديث» read them
 // (notify/rules.ts). The first look keeps the snapshot and says nothing. Everything here is read by the engine with the service key
 // from tables only the admin's own functions write — never from the activity log (a member writes there).
+// Safwat 2 Dec (his second drawing — 2026-12-02-ai-alerts-2.md): the page's posts too (mkt_posts — written by the publisher, the stats
+// sync and the members' own RPCs): a post published, edited or deleted is the general manager's note «upd:post:<publish|edit|delete>:…».
+// A post is kept as its name, kind, platform, status and a hash of what a member sees of it — never its caption.
 import { rulesOf, sentence } from './agent-rules.js';
 
 export const SNAP_KEY = 'ai_snapshot';
@@ -31,9 +34,14 @@ export const AGENT_FIELDS = [['name', 'الاسم'], ['icon', 'الأيقونة'
   ['instructions', 'التعليمات'], ['suggestions', 'الاقتراحات'], ['access', 'صلاحية الطلبات الذكية']];
 export const SET_FIELDS = { brain: 'المخ الخارجي', sources: 'المصادر', keep: 'مدة تخزين المحادثات' };
 const KB_KINDS = [['rules', 'rule'], ['skills', 'skill']];
+// a post's state words (mkt_posts.status) and what a member edits on it (the stats are not an edit)
+export const POST_LIVE = 'اتنشر'; export const POST_GONE = 'اتحذف';
+export const POST_FIELDS = ['name', 'caption', 'tags', 'images', 'kind', 'platform', 'day', 'time'];
+export const POST_LINK = 'marketing-publog';
 
 /** The snapshot of now. src = { agents: ai_agents rows, kb: ai_agent_kb rows, ai: the «ai» settings row's data, single: a seller without
- *  makers }; null when the assistants or the rules could not be read (nothing is compared then — a table not read is not «deleted»). */
+ *  makers, posts: mkt_posts rows of the recent weeks (null = not read — the posts are left out), now: the look's time (ISO) };
+ *  null when the assistants or the rules could not be read (nothing is compared then — a table not read is not «deleted»). */
 export function snapshotOf(src) {
   if (!src || !Array.isArray(src.agents) || !src.agents.length || !Array.isArray(src.kb)) return null;
   const ai = isObj(src.ai) ? src.ai : {}; const set = isObj(ai.agents) ? ai.agents : {};
@@ -58,17 +66,31 @@ export function snapshotOf(src) {
       kb[kind][n > 1 ? base + '#' + n : base] = { t: clip(k.title, 80), s: clip(k.section, 60), a: arr(k.agents).map(String).sort(), h: hash(stable([k.section, k.title, k.body, arr(k.agents).map(String).sort()])) };
     }
   }
-  return { v: SNAP_V, m: src.single ? 1 : 0, agents, kb, auto };
+  const snap = { v: SNAP_V, m: src.single ? 1 : 0, agents, kb, auto };
+  if (Array.isArray(src.posts)) {
+    const posts = {};
+    for (const x of src.posts) {
+      const id = String((x && x.id) || ''); if (!id) continue;
+      posts[id] = { n: clip(x.name, 60), k: clip(x.kind, 20), p: clip(x.platform, 20), s: x.deleted_at ? POST_GONE : clip(x.status, 20), o: x.src === 'platform' ? 1 : 0,
+        pa: x.published_at ? String(x.published_at) : null, h: hash(stable(POST_FIELDS.map((k) => (x[k] === undefined ? null : x[k])))) };
+    }
+    snap.posts = posts; snap.t = src.now ? String(src.now) : null;
+  }
+  return snap;
 }
+// a post's words in a note: «بوست «اسم القطعة»» on its platform — the piece's name (never the caption), else its kind
+const postName = (x) => (x.n ? (x.k || 'بوست') + ' «' + x.n + '»' : (x.k || 'بوست')) + (x.p ? ' على ' + x.p : '');
+const postFrom = (x) => (x.o ? ' — من المنصة مباشرة' : '');
 
 const nameOf = (snap, id) => (snap && snap.agents && snap.agents[id] ? snap.agents[id].n : '') || id;
 const forWho = (snap, ids) => (ids && ids.length ? (ids.length === 1 ? 'للمساعد: ' : 'للمساعدين: ') + ids.map((id) => nameOf(snap, id)).join('، ') : 'لكل المساعدين');
 
-/** What differs between two snapshots → [{ what: 'rule' | 'skill' | 'agent', op: 'add' | 'delete' | 'edit', key, title, body }].
+/** What differs between two snapshots → [{ what: 'rule' | 'skill' | 'agent' | 'post', op: 'add' | 'delete' | 'edit' | 'publish', key, title,
+ *  body, link? }].
  *  Nothing when either is missing or of another version (the first look, a new shape). */
 export function diff(prev, cur) {
   if (!prev || !cur || prev.v !== SNAP_V || cur.v !== SNAP_V) return [];
-  const out = []; const push = (what, op, key, title, body) => out.push({ what, op, key: String(key), title: clip(title, 118), body: clip(body, 600) });
+  const out = []; const push = (what, op, key, title, body, link) => out.push({ what, op, key: String(key), title: clip(title, 118), body: clip(body, 600), ...(link ? { link } : {}) });
   // ---- the assistants
   const pa = isObj(prev.agents) ? prev.agents : {}; const ca = isObj(cur.agents) ? cur.agents : {};
   for (const id of Object.keys(ca)) {
@@ -108,6 +130,18 @@ export function diff(prev, cur) {
     }
     for (const k of Object.keys(P)) if (!R[k]) push('rule', 'delete', 'auto/' + id + '/' + k, 'قاعدة تلقائية اتمسحت ' + who + ': ' + P[k].t, 'اتمسحت القاعدة «' + P[k].t + '» ' + who + '.');
   }
+  // ---- the posts: both looks read them (the first look with posts says nothing). A post that left the window is not «deleted»; a new
+  // row counts as published only when it was published after the last look (the platform's own posts come in with their old date)
+  if (isObj(prev.posts) && isObj(cur.posts)) {
+    const pp = prev.posts; const cp = cur.posts; const since = prev.t ? Date.parse(prev.t) : NaN;
+    for (const id of Object.keys(cp)) {
+      const c = cp[id]; const p = pp[id]; const live = c.s === POST_LIVE;
+      if (!p) { if (live && c.pa && Number.isFinite(since) && Date.parse(c.pa) > since) push('post', 'publish', id, 'اتنشر ' + postName(c), 'اتنشر ' + postName(c) + postFrom(c) + '.', POST_LINK); continue; }
+      if (p.s !== POST_LIVE && live) push('post', 'publish', id, 'اتنشر ' + postName(c), 'اتنشر ' + postName(c) + postFrom(c) + '.', POST_LINK);
+      else if (p.s !== POST_GONE && c.s === POST_GONE) push('post', 'delete', id, 'اتحذف ' + postName(p), 'اتحذف ' + postName(p) + (p.s === POST_LIVE ? ' من على المنصة' : ' من الجدول') + '.', POST_LINK);
+      else if (c.s !== POST_GONE && p.h !== c.h) push('post', 'edit', id, 'اتعدّل ' + postName(c), 'اتعدّل ' + postName(c) + (live ? ' (منشور)' : ' (لسه مااتنشرش)') + postFrom(c) + '.', POST_LINK);
+    }
+  }
   return out;
 }
 
@@ -116,13 +150,13 @@ export function diff(prev, cur) {
 export function notesOf(events, stamp) {
   const at = String(stamp || '').replace(/[^0-9]/g, '').slice(0, 14) || '0'; const groups = new Map();
   for (const e of arr(events)) { const k = e.what + ':' + e.op; const l = groups.get(k) || []; l.push(e); groups.set(k, l); }
-  const WORD = { rule: ['قاعدة', 'قواعد'], skill: ['سكيل', 'سكيلز'], agent: ['مساعد', 'مساعدين'] }; const DID = { add: 'اتضافوا', edit: 'اتعدّلوا', delete: 'اتمسحوا' };
+  const WORD = { rule: ['قاعدة', 'قواعد'], skill: ['سكيل', 'سكيلز'], agent: ['مساعد', 'مساعدين'], post: ['بوست', 'بوستات'] }; const DID = { add: 'اتضافوا', edit: 'اتعدّلوا', delete: 'اتمسحوا', publish: 'اتنشروا' };
   const notes = [];
   for (const [k, l] of groups) {
     const [what, op] = k.split(':'); const head = 'upd:' + what + ':' + op + ':';
-    if (l.length <= GROUP_MAX) { for (const e of l) notes.push({ agent: MANAGER, kind: 'update', ref: (head + hash(e.key) + ':' + at).slice(0, 120), link: null, title: e.title, body: e.body }); continue; }
+    if (l.length <= GROUP_MAX) { for (const e of l) notes.push({ agent: MANAGER, kind: 'update', ref: (head + hash(e.key) + ':' + at).slice(0, 120), link: e.link || null, title: e.title, body: e.body }); continue; }
     const names = l.slice(0, GROUP_MAX).map((e) => e.title.replace(/^[^:]*:\s*/, '')).filter(Boolean);
-    notes.push({ agent: MANAGER, kind: 'update', ref: (head + 'many:' + at).slice(0, 120), link: null, title: clip(l.length + ' ' + WORD[what][1] + ' ' + DID[op], 118),
+    notes.push({ agent: MANAGER, kind: 'update', ref: (head + 'many:' + at).slice(0, 120), link: l[0].link || null, title: clip(l.length + ' ' + WORD[what][1] + ' ' + DID[op], 118),
       body: clip(l.length + ' ' + WORD[what][1] + ' ' + DID[op] + ' مرة واحدة — منهم: ' + names.join(' · ') + (l.length > names.length ? ' و' + (l.length - names.length) + ' غيرهم' : '') + '.', 600) });
   }
   return notes;

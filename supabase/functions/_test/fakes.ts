@@ -122,7 +122,7 @@ const COLUMNS: Record<string, string[]> = {
   hr_pay: ['member_id', 'salary', 'holdback', 'allowances', 'updated_by', 'updated_at'],
   hr_payroll: ['month', 'status', 'opened_at', 'reviewed_by', 'reviewed_at', 'approved_by', 'approved_at', 'paid_by', 'paid_at', 'paid_account', 'total'],
   inv_consolidations: ['id', 'order_id', 'zone', 'status', 'carrier', 'since', 'created_by', 'created_at', 'closed_at', 'closed_by'],
-  acc_subscriptions: ['name_key', 'status', 'hold_until', 'cycle', 'deleted_at', 'updated_by', 'updated_at'], // 0202
+  acc_subscriptions: ['name_key', 'status', 'hold_until', 'cycle', 'deleted_at', 'updated_by', 'updated_at'], // 0203
   acc_expenses: ['id', 'on_date', 'direction', 'category', 'beneficiary', 'beneficiary_other', 'amount', 'note', 'sub_name', 'sub_is_other', 'sub_ends', 'sub_alerts', 'sub_note', 'created_by', 'created_at', 'updated_by', 'updated_at', 'voided_by', 'voided_at', 'details', 'staff_kind', 'reason'],
   company_docs: ['id', 'name', 'type', 'doc_no', 'issued', 'expires', 'path', 'size', 'mime', 'notes', 'created_by', 'created_at', 'updated_at'],
   // 0002: the settings rows (ai-content reads the section «ai» — phase 5.3 decision 8)
@@ -288,6 +288,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       if (kind === 'contains') return Array.isArray(row[col]) && (value as unknown[]).every((v) => (row[col] as unknown[]).some((x) => same(x, v))); // B4: an array column holds every value
       if (kind === 'like') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 's').test(String(row[col]));
       if (kind === 'ilike') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 'is').test(String(row[col]));
+      if (kind === 'or') return (value as any[]).some((f) => matches(row, [f])); // PostgREST «or=(a.gte.x,b.eq.y)»
       throw new Error(`fakeDb: unsupported filter ${kind}`);
     });
   }
@@ -366,6 +367,9 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       ilike(col: string, v: unknown) { q.filters.push(['ilike', col, v]); return b; },
       like(col: string, v: unknown) { q.filters.push(['like', col, v]); return b; },
       contains(col: string, v: unknown[]) { q.filters.push(['contains', col, v]); return b; },
+      // «a.gte.2026-…,b.is.null»: each part «column.operator.value» (the value may hold dots — an ISO time)
+      or(expr: string) { q.filters.push(['or', null, String(expr).split(',').map((p) => { const m = /^([a-z_]+)\.([a-z]+)\.(.*)$/.exec(p.trim()); if (!m) throw new Error(`fakeDb: unsupported or part ${p}`);
+        return [m[2], m[1], m[2] === 'is' && m[3] === 'null' ? null : m[3]]; })]); return b; },
       limit(n: number) { q.range = [0, n - 1]; return b; },
       not(col: string, op: string, v: unknown) { if (op === 'is' && v === null) { q.filters.push(['not.null', col, null]); return b; } if (op !== 'in') throw new Error(`fakeDb: unsupported not.${op}`); q.filters.push(['not.in', col, v]); return b; },
       range(a: number, z: number) { q.range = [a, z]; return b; },

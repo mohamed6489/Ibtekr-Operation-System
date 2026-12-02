@@ -104,3 +104,33 @@ test('the notes: the general manager\'s, kind «update», a ref of their own eac
   const bad = notesOf(diff(s0, snapshotOf(SRC({ kb: SRC().kb.concat([K('rules', 'عنوان <b>x</b>')]) }))), '2026-12-02T09:15:00.000Z');
   assert.equal(/[<>]/.test(bad[0].title + bad[0].body), false);
 });
+
+// Safwat 2 Dec (his second drawing — docs/superpowers/plans/2026-12-02-ai-alerts-2.md): «نشر / تعديل / حذف بوست» through the general manager
+const PO = (id, o) => ({ id, name: 'بوست ' + id, caption: 'كابشن سري ' + id, tags: '#إبتكر', images: ['a.jpg'], kind: 'بوست', platform: 'فيسبوك', day: '2026-12-02', time: '10:00', status: 'مجدول', src: 'system', published_at: null, deleted_at: null, ...o });
+test('the posts: published (a status change, or a new row published after the last look) · edited (what a member sees) · deleted — never the caption; the first look with posts says nothing', () => {
+  const T0 = '2026-12-02T09:00:00.000Z';
+  const s0 = snapshotOf(SRC({ posts: [PO(1), PO(2, { status: 'اتنشر', published_at: '2026-12-01T10:00:00Z' }), PO(3, { status: 'اتنشر', published_at: '2026-12-01T11:00:00Z' })], now: T0 }));
+  assert.equal(JSON.stringify(s0).includes('كابشن سري'), false, 'the caption is a hash only'); assert.equal(s0.t, T0);
+  assert.deepEqual(diff(snapshotOf(SRC()), s0), [], 'the look before had no posts = nothing told');
+  const s1 = snapshotOf(SRC({ now: '2026-12-02T09:15:00.000Z', posts: [
+    PO(1, { status: 'اتنشر', published_at: '2026-12-02T09:05:00Z' }), // published
+    PO(2, { status: 'اتنشر', published_at: '2026-12-01T10:00:00Z', caption: 'كابشن جديد' }), // edited
+    PO(3, { status: 'اتحذف', published_at: '2026-12-01T11:00:00Z', deleted_at: '2026-12-02T09:10:00Z' }), // deleted
+    PO(4, { status: 'اتنشر', src: 'platform', name: null, kind: 'ريل', platform: 'انستجرام', published_at: '2026-12-02T09:12:00Z' }), // the platform's own, after the last look
+    PO(5, { status: 'اتنشر', src: 'platform', published_at: '2026-11-20T09:00:00Z' }), // an old one coming into the window — not «published now»
+    PO(6, { status: 'اتنشر', published_at: '2026-12-01T10:00:00Z', views: 999 })] })); // a new row … but its numbers only later
+  const ev = diff(s0, s1);
+  assert.deepEqual(names(ev), ['post:publish:اتنشر بوست «بوست 1» على فيسبوك', 'post:edit:اتعدّل بوست «بوست 2» على فيسبوك', 'post:delete:اتحذف بوست «بوست 3» على فيسبوك', 'post:publish:اتنشر ريل على انستجرام']);
+  assert.match(ev[3].body, /من المنصة مباشرة/); assert.match(ev[2].body, /من على المنصة/);
+  const N = notesOf(ev, '2026-12-02T09:15:00.000Z');
+  assert.ok(N.every((n) => n.agent === MANAGER && n.kind === 'update' && n.link === 'marketing-publog'));
+  assert.deepEqual(N.map((n) => n.ref.split(':').slice(0, 3).join(':')), ['upd:post:publish', 'upd:post:publish', 'upd:post:edit', 'upd:post:delete']);
+  assert.equal(JSON.stringify(N).includes('كابشن'), false);
+  // the numbers changing is no edit; a post gone from the window is no delete
+  assert.deepEqual(diff(s1, snapshotOf(SRC({ now: '2026-12-02T09:30:00.000Z', posts: [PO(1, { status: 'اتنشر', published_at: '2026-12-02T09:05:00Z', views: 50, eng: 3 })] }))), []);
+  // many of a kind in one look = one note that counts them
+  const many = Array.from({ length: GROUP_MAX + 1 }, (_, i) => PO(100 + i));
+  const pubAll = snapshotOf(SRC({ now: '2026-12-02T10:00:00.000Z', posts: many.map((p) => ({ ...p, status: 'اتنشر', published_at: '2026-12-02T09:59:00Z' })) }));
+  const M = notesOf(diff(snapshotOf(SRC({ now: T0, posts: many })), pubAll), '2026-12-02T10:00:00.000Z');
+  assert.equal(M.length, 1); assert.equal(M[0].title, (GROUP_MAX + 1) + ' بوستات اتنشروا'); assert.equal(M[0].link, 'marketing-publog');
+});

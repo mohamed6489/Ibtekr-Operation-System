@@ -49,8 +49,14 @@
   const MK = () => window.IBMarketing;
   const can = () => (MK() ? MK().can() : { view: false, create: false, publish: false });
   // 0120: the assistants live on their own page «الذكاء الاصطناعي» (registered below) — R draws whichever of the two is open
-  const here = () => ['marketing', 'ai'].includes(window.IBPages.current);
-  const R = () => window.IBPages.render(window.IBPages.current === 'ai' ? 'ai' : 'marketing');
+  // Safwat 2 Dec (docs/superpowers/plans/2026-12-02-ai-tabs.md — «حطلي تاب لكل المساعدين الأذكياء» in the header's popup): an assistant's
+  // chat is also drawn inside the header's popup (IBAiTabs gives the host its redraw). ONE chat is on the screen at a time: the popup hosts
+  // it only while the member is on another page than «الذكاء الاصطناعي» (there the page itself is the chat), and R draws the host then.
+  const POP = { on: false, agent: null, draw: null, show: null };
+  const here = () => POP.on || ['marketing', 'ai'].includes(window.IBPages.current);
+  const R = () => { const cur = window.IBPages.current;
+    if (POP.on && typeof POP.draw === 'function') { POP.draw(); if (cur === 'marketing') window.IBPages.render('marketing'); return; }
+    window.IBPages.render(cur === 'ai' ? 'ai' : 'marketing'); };
   const IMGM = () => (window.IBImages && Array.isArray(window.IBImages.MODELS) ? window.IBImages.MODELS : []);
   const Tag = K.Tag;
   const chip = (label, on, onClick, attrs) => h('button', Object.assign({ type: 'button', class: 'chip', 'aria-pressed': String(!!on), onClick }, attrs || {}), label);
@@ -1756,13 +1762,17 @@
     const list = (MK() && MK().agentsNow && MK().agentsNow()) || null;
     if (!isTeacher(a) && (list ? !list.some((x) => x.id === a && !x.archived) : !(['buyer', 'designer', 'dev'].includes(a) && can().view))) return false; // the teacher: everyone's
     const text = String(q || '').trim().slice(0, 1000);
+    // 2 Dec: asked from the header's popup (its manager, or an assistant hosted in it) = the other assistant's tab inside the popup — the
+    // member stays on his page («يوديني جوه البوب أب للمساعد المسؤول»); on «الذكاء الاصطناعي» itself, and from anywhere else, its page as before
+    const inPop = (opt.pop || POP.on) && typeof POP.show === 'function' && window.IBPages.current !== 'ai';
+    const goTo = (x) => { if (!(inPop && POP.show(x))) goAi(x); }; // (his assistants not read yet in the popup: its page, as before)
     BY.aiTab = a; AG.active[a] = null; AG.side = false;
     if (opt.send === false || !text) {
-      AG.draft[a] = text; goAi(a);
+      AG.draft[a] = text; goTo(a);
       setTimeout(() => { const el = document.getElementById('mk-ask'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 80);
       return true;
     }
-    AG.draft[a] = ''; AG.greet['new-' + a] = { text: opt.known ? knownLine(opt.from || '') : greetLine(opt.from || ''), at: new Date().toISOString() }; goAi(a);
+    AG.draft[a] = ''; AG.greet['new-' + a] = { text: opt.known ? knownLine(opt.from || '') : greetLine(opt.from || ''), at: new Date().toISOString() }; goTo(a);
     setTimeout(() => { if (opt.run) agRunHanded(a, text, opt.run); else agSend(a, text); }, 0);
     return true;
   }
@@ -1972,6 +1982,7 @@
   const wizBusy = (W) => !!(W && window.IBStudioChat && window.IBStudioChat.busy(W));
   async function agSend(a, txt) {
     const q = String(txt || '').trim(); const files = (AG.files[a] || []).slice(); if (!q && !files.length) return;
+    if (window.IBAiTabs && window.IBAiTabs.talked) window.IBAiTabs.talked(a); // 2 Dec: the header's popup opens on the last assistant talked to — from here too
     if (AG.reading) { K.toast('استنى الملفات تخلص قراية', 'info'); return; }
     if (AG.sw[a]) { K.toast('اختار الأول: نكمّل اللي كنا فيه ولا نبتدي في الجديد', 'info'); return; }
     AG.draft[a] = ''; AG.files[a] = [];
@@ -2097,7 +2108,7 @@
     const TS = window.IBTourSteps; const tt = TS && window.IBTour && window.IBTeacher ? TS.detect(q) : '';
     if (isTeacher(a)) {
       // phase 5 (2026-12-01-dec1-requests.md): a settings tour is the admin's — a member who may not do it gets «محتاج الأدمن», nothing starts
-      if (tt && tt !== 'menu') { const TC = window.IBTeacher; await agLocalTurn(a, q, TC.lead ? TC.lead(tt) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', { tour: tt }); if (!TC.may || TC.may(tt)) window.IBTour.start(tt); return true; }
+      if (tt && tt !== 'menu') { const TC = window.IBTeacher; await agLocalTurn(a, q, TC.lead ? TC.lead(tt) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', { tour: tt }); if (!TC.may || TC.may(tt)) tourStart(tt); return true; }
       await agLocalTurn(a, q, tt === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار وأنا أوريهالك على الشاشة خطوة بخطوة:' : AG_INTRO[TEACHER], { tour: 'menu' }); return true;
     }
     if (tt) { await agLocalTurn(a, q, 'ده شغل المعلم الذكي — بيشرحهالك على الشاشة نفسها خطوة بخطوة. هبعتله سؤالك:', { handoff: { agent: TEACHER, question: q } }); return true; }
@@ -2615,8 +2626,11 @@
   // decision 2: the teacher's card (start it again, the written steps) or his list — a pick starts its tour
   function teacherEl(a, id) {
     const TC = window.IBTeacher; if (!TC) return null;
-    return id === 'menu' ? TC.menu((tid) => { agLocalTurn(a, window.IBTourSteps.titleOf(tid), TC.lead ? TC.lead(tid) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', { tour: tid }); if (!TC.may || TC.may(tid)) window.IBTour.start(tid); }) : TC.card(id);
+    return id === 'menu' ? TC.menu((tid) => { agLocalTurn(a, window.IBTourSteps.titleOf(tid), TC.lead ? TC.lead(tid) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', { tour: tid }); if (!TC.may || TC.may(tid)) tourStart(tid); }) : TC.card(id);
   }
+  // the teacher in the header's popup (2 Dec): the popup steps aside while his tour runs on the page and is there again after — the header's own
+  // way (block 28 aiTour, handed over by IBAiTabs); on «الذكاء الاصطناعي» the tour starts as before
+  const tourStart = (id) => (POP.on && typeof POP.tour === 'function' ? POP.tour(id) : window.IBTour.start(id));
   function htEl(a, id) {
     const HT = window.IBHowTo; if (!HT) return null;
     return id === 'menu' ? HT.menu((gid) => agLocalTurn(a, HT.GUIDES[gid].title, HT.GUIDES[gid].title + ' — خطوة خطوة بصور من السيستم:', { howto: gid })) : HT.card(id);
@@ -2816,7 +2830,7 @@
   const agGrow = (x) => { if (!x) return; x.style.height = 'auto'; x.style.height = Math.min(x.scrollHeight, 132) + 'px'; };
   function agentChat(a) {
     agLoad(a, false);
-    if (window.IBPresence && window.IBPresence.setAgent) window.IBPresence.setAgent(window.IBPages.current === 'ai' ? a : null); // 2026-11-28-agents-queue.md
+    if (window.IBPresence && window.IBPresence.setAgent) window.IBPresence.setAgent(window.IBPages.current === 'ai' || POP.on ? a : null); // 2026-11-28-agents-queue.md (the popup's host counts — 2 Dec)
     const A = AGENTS[a]; const cfg = agCfg(a); const chats = AG.chats[a]; const cid = AG.active[a] || null; const key = cid || 'new-' + a;
     const turns = AG.turns[key] || []; const intro = (cfg && cfg.intro) || agIntro(a);
     const sugg = (cfg && cfg.suggestions && cfg.suggestions.length ? cfg.suggestions : agSugg(a));
@@ -2895,7 +2909,8 @@
     requestAnimationFrame(() => {
       const el = document.querySelector('[data-mk-agent="' + a + '"] .mk-chat'); if (!el) return;
       agGrow(document.getElementById('mk-ask'));
-      if (toEnd) { el.scrollTop = el.scrollHeight; AG.atBottom[a] = true; AG.pos[a] = el.scrollTop; } else el.scrollTop = AG.pos[a] || 0; // a second redraw in the same frame lands where the first put it
+      if (fresh && POP.on) { el.scrollTop = 0; AG.atBottom[a] = true; AG.pos[a] = 0; } // the popup's small box: a new chat starts at its welcome line, not under it
+      else if (toEnd) { el.scrollTop = el.scrollHeight; AG.atBottom[a] = true; AG.pos[a] = el.scrollTop; } else el.scrollTop = AG.pos[a] || 0; // a second redraw in the same frame lands where the first put it
       el.querySelectorAll('img').forEach((im) => { if (!im.complete) im.addEventListener('load', () => { if (AG.atBottom[a] !== false) el.scrollTop = el.scrollHeight; }, { once: true }); });
     });
     const inp = h('textarea', { class: 'mk-ask-in', id: 'mk-ask', rows: '1', placeholder: a === 'buyer' ? 'اسأل الميديا باير عن أرقامك…' : 'اكتب رسالة ' + A.to + '…', 'aria-label': 'رسالة ' + A.to, maxlength: '1000',
@@ -2907,9 +2922,10 @@
     if (document.activeElement && document.activeElement.id === 'mk-ask') queueMicrotask(() => { const x = document.getElementById('mk-ask'); if (x && document.activeElement !== x) { x.focus(); const n = x.value.length; quietSel(x, n); } });
     const head = h('div', { class: 'mk-agent-head' }, agMark(a, 'lg'), h('div', { class: 'mk-agent-title' }, h('b', null, A.name), h('small', { class: 'help' }, AG_SUB[a] || (agReg(a) || {}).about || '')),
       h('div', { class: 'mk-agent-tools' },
-        h('button', { type: 'button', class: 'btn btn-default sm mk-agent-toggle', 'data-mk-chats-toggle': AG.side ? 'on' : 'off', 'aria-expanded': AG.side ? 'true' : 'false', onClick: () => { AG.side = !AG.side; R(); } }, Icon('msg', 'sm'), 'الشاتات' + (chats && chats.length ? ' (' + K.n0(chats.length) + ')' : '')),
-        usersBtn(a), isAdmin() && !isTeacher(a) ? Button({ size: 'sm', icon: 'gear', label: 'الإعدادات', attrs: { 'data-mk-agent-cfg': a }, onClick: () => agSettings(a) }) : null, isTeacher(a) ? null : smartBtn(a),
-        Button({ size: 'sm', icon: AG.full ? 'shrink' : 'expand', label: AG.full ? 'صغّر' : 'كبّر', attrs: { 'data-mk-agent-full': AG.full ? 'on' : 'off', 'aria-pressed': AG.full ? 'true' : 'false' }, onClick: () => { AG.full = !AG.full; R(); } })));
+        h('button', { type: 'button', class: 'btn btn-default sm mk-agent-toggle', 'data-mk-chats-toggle': AG.side ? 'on' : 'off', 'aria-expanded': AG.side ? 'true' : 'false', title: 'شاتاتك مع ' + A.name, onClick: () => { AG.side = !AG.side; R(); } }, Icon('msg', 'sm'), 'الشاتات' + (chats && chats.length ? ' (' + K.n0(chats.length) + ')' : '')),
+        usersBtn(a), isAdmin() && !isTeacher(a) ? Button({ size: 'sm', icon: 'gear', label: 'الإعدادات', attrs: { 'data-mk-agent-cfg': a, title: 'إعدادات ' + A.name }, onClick: () => agSettings(a) }) : null, isTeacher(a) ? null : smartBtn(a),
+        // in the header's popup the popup's own «كبّر بالعرض» widens it (IBAiTabs) — one control there
+        POP.on ? null : Button({ size: 'sm', icon: AG.full ? 'shrink' : 'expand', label: AG.full ? 'صغّر' : 'كبّر', attrs: { 'data-mk-agent-full': AG.full ? 'on' : 'off', 'aria-pressed': AG.full ? 'true' : 'false' }, onClick: () => { AG.full = !AG.full; R(); } })));
     const main = h('section', { class: 'mk-agent-main' }, head, msgs, fresh ? null : chips,
       h('div', { class: 'mk-compose', onDragover: (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }, onDrop: (e) => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); agAddFiles(a, e.dataTransfer.files); } } },
         agQueueList(a), agFileChips(a),
@@ -2922,7 +2938,7 @@
         h('small', { class: 'help mk-ask-hint' }, 'Enter بيبعت · Shift + Enter سطر جديد · + ملف · 🎙 كلام' + (a === 'buyer' ? ' · مفيش أي تنفيذ من الشات' : ''))));
     // on a phone the history is a drawer over the chat: the veil behind it closes it
     const veil = AG.side ? h('button', { type: 'button', class: 'mk-agent-veil', 'aria-label': 'اقفل الشاتات', onClick: () => { AG.side = false; R(); } }) : null;
-    return h('div', { class: 'mk-agent card' + (AG.full ? ' mk-agent-full' : ''), 'data-mk-agent': a }, side, veil, main);
+    return h('div', { class: 'mk-agent card' + (AG.full && !POP.on ? ' mk-agent-full' : ''), 'data-mk-agent': a }, side, veil, main);
   }
   // 0082 (the owner 12 Nov — «زرار تقديم طلب… بوب أب فيه تقديم طلب جديد للديزاينر البشري أو للميديا باير البشري… بنفس طريقة بوب أب
   // طلبات الفريق… ولما يتعمل يتسجل هنا في صفحة الديزاينر أو المبرمج ونقول مين مقدم الطلب… ويبقى مربوط بصفحة طلبات الفريق»): a request
@@ -3412,6 +3428,8 @@
       onOk: async () => { const r = await MK().agentArchive(x.id, true); if (!r.ok) { K.toast(r.message, 'error'); return; } K.toast('اتأرشف', 'success'); BY.aiTab = null; goAi(null); } });
   }
   function aiView() {
+    // 2 Dec: the member came to the page while the header's popup hosted a chat — the page is the chat now (one on the screen)
+    if (POP.on && window.IBPages.current === 'ai' && typeof POP.release === 'function') POP.release();
     const MKa = MK(); if (!MKa) return [K.PageHead('الذكاء الاصطناعي', null, []), K.Empty('مش متاح دلوقتي', 'جرّب تعمل رفريش.')];
     const L = aiList();
     if (!L) { if (!aiAsked) { aiAsked = true; MKa.agents(false).then((r) => { aiAsked = false; if (!r.ok) K.toast(r.message, 'error'); if (window.IBPages.current === 'ai') R(); }); } return [K.PageHead('الذكاء الاصطناعي', null, []), K.Empty('بنحمّل…', 'لحظة واحدة')]; }
@@ -3473,16 +3491,37 @@
   document.addEventListener('ib:tickets', () => { if (window.IBPages.current !== 'marketing' || st.view !== 'hub' || !BY.reqs) return; if (document.querySelector('.scrim')) return; R(); }); // 0082: the requests are team requests
   document.addEventListener('ib:marketing', () => { if (window.IBPages.current !== 'marketing' || st.view !== 'hub') return; if (document.querySelector('.scrim')) return; R(); });
 
+  // ---- the header popup's host (IBAiTabs — Safwat 2 Dec, docs/superpowers/plans/2026-12-02-ai-tabs.md): the member's assistants as this
+  // page lists them (ai_agents_list — by his role and level, every one for the admin; the teacher for everyone) and the SAME chat drawn
+  // into the popup. `attach` makes the popup the chat's place — the page's own copy is emptied (it is drawn again when he comes to it) —
+  // and `detach` gives the place back.
+  let hostAsked = false;
+  window.IBAgentHost = {
+    /** [{ id, name, icon }] — null while the list loads. `ask` (the popup opened): asks for it once; «ib:ai-agents» says when it landed —
+        drawing the strip never asks (the panel is built before anyone signs in, and stays after a sign-out). */
+    list: (ask) => { const L = aiList();
+      if (ask && !L && !hostAsked && MK() && MK().agents) { hostAsked = true; MK().agents(false).then(() => { hostAsked = false; document.dispatchEvent(new CustomEvent('ib:ai-agents')); }, () => { hostAsked = false; }); }
+      return L ? L.map((x) => ({ id: x.id, name: x.name, icon: x.icon || agIcon(x.id) })) : null; },
+    chat: (a) => agentChat(a),
+    bind: (o) => { POP.show = o && o.show; POP.release = o && o.release; POP.tour = o && o.tour; },
+    attach: (a, draw) => { POP.on = true; POP.agent = a; POP.draw = draw; BY.aiTab = a;
+      const pg = document.getElementById('pg-ai'); if (pg && window.IBPages.current !== 'ai') pg.replaceChildren();
+      if (MK() && MK().state && MK().state() === 'idle' && MK().ensure) MK().ensure(); },
+    detach: () => { if (!POP.on) return; POP.on = false; POP.agent = null; POP.draw = null; AG.side = false;
+      const PZ = window.IBPresence; if (PZ && PZ.setAgent && window.IBPages.current !== 'ai') PZ.setAgent(null); },
+    hosting: () => (POP.on ? POP.agent : null),
+    goPage: (a) => goAi(a),
+  };
   window.IBAdsLinkUI = { popup: linkPopup, unlink: unlinkAsk }; // owner batch 2 decision 12: the settings page opens them
   // 0120: «الذكاء الاصطناعي» — #ai / #ai-<assistant>; the old #marketing-ai lands here too
   window.IBPages.register('ai', { title: 'الذكاء الاصطناعي', hash: (hs) => { const m = /^(?:ai|marketing-ai)(?:-([a-z][a-z0-9_]{1,30}))?$/.exec(hs); if (!m) return false; if (m[1] && hs.startsWith('ai')) BY.aiTab = m[1]; if (window.IBPages.current !== 'ai' && MK() && MK().state && MK().state() === 'idle') MK().ensure(); return true; },
     defaultHash: () => 'ai' + (BY.aiTab ? '-' + BY.aiTab : ''), view: aiView, api: { goAi, agentForm } });
-  document.addEventListener('ib:marketing', () => { if (window.IBPages.current === 'ai' && !document.querySelector('.scrim')) R(); });
+  document.addEventListener('ib:marketing', () => { if ((window.IBPages.current === 'ai' || POP.on) && !document.querySelector('.scrim')) R(); });
   // 2026-11-28-agents-queue.md: who has the assistant open follows the team (the button beside ⚙️) — drawn again when that changes;
   // leaving the page takes the member off it
   let usersSig = '';
-  document.addEventListener('ib:presence', () => { const PZ = window.IBPresence; if (window.IBPages.current !== 'ai' || !PZ || !PZ.agentPeers || !BY.aiTab) return;
+  document.addEventListener('ib:presence', () => { const PZ = window.IBPresence; if ((window.IBPages.current !== 'ai' && !POP.on) || !PZ || !PZ.agentPeers || !BY.aiTab) return;
     const sig = JSON.stringify(PZ.agentPeers(BY.aiTab)); if (sig === usersSig) return; usersSig = sig; if (!document.querySelector('.scrim')) R(); });
-  window.addEventListener('hashchange', () => setTimeout(() => { const PZ = window.IBPresence; if (PZ && PZ.setAgent && window.IBPages.current !== 'ai') PZ.setAgent(null); }, 0));
+  window.addEventListener('hashchange', () => setTimeout(() => { const PZ = window.IBPresence; if (PZ && PZ.setAgent && window.IBPages.current !== 'ai' && !POP.on) PZ.setAgent(null); }, 0)); // (the popup's host keeps him on it — 2 Dec)
   window.IBPages.register('marketing', { title: 'التسويق', hash: (hs) => route(hs), defaultHash, view, api: { st, camp, go, openCampaign, reportBlocks, askAgent, openDraft } });
 })();

@@ -1186,7 +1186,10 @@
       open_form: (i) => aiOpenForm(String(i.form || ''), i.values && typeof i.values === 'object' ? i.values : {}),
       // ش45 decisions 3 and 4 (the owner 17 Nov — «الايه اي اللي في الهيدر ده المدير»): a question for the developer / designer / media
       // buyer opens that assistant's chat with the question sent; a content ask opens «كامبين جديدة» filled — nothing saved or generated
-      ask_agent: (i) => { const api = window.IBPages.all().marketing && window.IBPages.all().marketing.api; if (!api || !api.askAgent || !api.askAgent(String(i.agent || ''), String(i.question || ''))) throw new Error('المساعدين مش متاحين ليك'); return 'asked ' + i.agent; }, // 0120: askAgent itself opens «الذكاء الاصطناعي» on the assistant
+      // Safwat 2 Dec (2026-12-02-ai-tabs.md — «لو كلمت المدير العام على تاسك يوديني جوه البوب أب للمساعد المسؤول»): asked from the open
+      // popup, the assistant's tab shows inside it (`pop`) and he says who sent the request — the member stays on his page
+      ask_agent: (i) => { const api = window.IBPages.all().marketing && window.IBPages.all().marketing.api; const inPop = !!(window.IBAiTabs && aiPanel && !aiPanel.hidden);
+        if (!api || !api.askAgent || !api.askAgent(String(i.agent || ''), String(i.question || ''), inPop ? { pop: true, from: 'المدير العام' } : undefined)) throw new Error('المساعدين مش متاحين ليك'); return 'asked ' + i.agent; }, // 0120: askAgent itself opens «الذكاء الاصطناعي» on the assistant
       open_campaign: (i) => { const api = window.IBPages.all().marketing && window.IBPages.all().marketing.api; if (!api || !api.openDraft || !api.openDraft(i)) throw new Error('الكامبين مش متاحة ليك'); if (state.page !== 'marketing') go('marketing'); return 'campaign opened'; },
       propose_entry: (i) => {
         const base = { direction: i.direction, amount: String(i.amount) };
@@ -1409,6 +1412,7 @@
   function aiRun(text, o) {
     const t = text.trim(); if (!t || ai.busy) return;
     for (const m of ai.msgs) if (m.flow && m.flow.phase !== 'opened') m.flowOff = true; // a new message ends the steps not finished
+    if (window.IBAiTabs) window.IBAiTabs.talked('manager'); // 2 Dec: the popup opens on the last assistant talked to — the manager here
     ai.msgs.push({ role: 'user', text: t });
     if (o && o.brain) { aiChat(t, o.brain); return; }
     const at = ai.msgs.length; const sys = () => ai.msgs.slice(at).forEach((m) => { if (m.role === 'ai') m.sys = true; });
@@ -1473,6 +1477,7 @@
   }
   function aiDraw() {
     if (!aiList) return;
+    if (window.IBAiTabs && !window.IBAiTabs.isManager()) { aiList.replaceChildren(); return; } // 2 Dec: an assistant's tab shows its own chat — the manager's is drawn again on his tab
     aiList.replaceChildren(...ai.msgs.map((m) => {
       const kids = [h('p', { class: 'ai-text' }, m.live && !m.text ? 'بفكّر…' : m.welcome ? aiWelcome() : m.text)];
       // where the answer came from: the system itself, or the outside model the member agreed to
@@ -1600,7 +1605,8 @@
     const show = open === undefined ? aiPanel.hidden : open;
     if (show && aiPanel.hidden) aiPlace(); // opened again → the medium size under the button
     aiPanel.hidden = !show; aiBtn.setAttribute('aria-expanded', String(show));
-    if (show) { aiDraw(); aiInput.focus(); } else aiBtn.focus();
+    const T = window.IBAiTabs; // 2 Dec: the assistants' tabs (ai-tabs.js) — the tab he was on last, its chat and its size
+    if (show) { aiDraw(); aiInput.focus(); if (T) T.opened(); } else { if (T) T.closed(); aiBtn.focus(); }
   }
   function AiButton() {
     aiBtn = h('button', { type: 'button', class: 'ai-btn', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': 'مساعد AI', title: 'مساعد AI — نفّذ أوامرك' }, Icon('sparkle', 'sm'), h('span', null, 'AI'));
@@ -1629,6 +1635,9 @@
       (aiNoteEl = h('p', { class: 'ai-note t-small' }, 'السيستم بيرد من بياناته الأول — ولو محتاج مخ خارجي بيستخدمه وتحت الرد بيقولك. أي تسجيل بيطلب تأكيدك الأول.')));
     aiPanel.hidden = true;
     aiPanel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); aiToggle(false); } });
+    aiList.id = 'ai-mgr-list';
+    // Safwat 2 Dec (2026-12-02-ai-tabs.md): a tab for every smart assistant the member may use, under the head — IBAiTabs (not a block)
+    if (window.IBAiTabs) window.IBAiTabs.mount(aiPanel, { head: aiPanel.querySelector('.ai-head'), drawManager: aiDraw, place: aiPlace, close: () => aiToggle(false), focusManager: () => aiInput.focus(), busy: () => ai.busy || !!aiInput.value, tour: aiTour });
     return aiPanel;
   }
 

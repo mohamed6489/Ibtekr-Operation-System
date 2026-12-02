@@ -3140,3 +3140,19 @@ select.ap-sel{min-height:32px}
 .scrim.sr-side>.modal>.modal-b{flex:1 1 auto;min-height:0}
 @media (prefers-reduced-motion:no-preference){.scrim.sr-side>.modal{animation:sr-in .18s ease-out}@keyframes sr-in{from{opacity:.4;transform:translateX(24px)}to{opacity:1;transform:none}}}
 @media (prefers-reduced-motion:reduce){.sr-zone .sr-open,.sr-grip{transition:none}}
+
+/* ---- the header assistant's tabs (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-ai-tabs.md): a tab per smart assistant under the popup's
+   head — «المدير العام» (everyone's) then the member's assistants. An assistant's tab shows the page's own chat in `.ai-host` (marketing.css
+   styles it there) and the manager's parts step aside; «كبّر بالعرض» (`.ai-panel.wide`) is the popup at the page's layout. ---- */
+.ai-tabs{flex:none;display:flex;align-items:center;gap:6px;padding:8px 12px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-container)}
+.ai-tabs::-webkit-scrollbar{display:none}
+.ai-tab{flex:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;font-size:13px;font-weight:500;line-height:20px;white-space:nowrap;cursor:pointer}
+.ai-tab:hover{background:var(--color-bg-hover)}
+.ai-tab[aria-selected=true]{background:var(--color-brand-subtle-bg);border-color:var(--color-brand-default);color:var(--color-brand-default);font-weight:700}
+.ai-tab:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:1px}
+.ai-tab .ic{flex:none}
+.ai-panel .ai-head .ai-wide{color:var(--color-brand-default)}
+.ai-host{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;container-type:inline-size;container-name:aihost}
+.ai-host[hidden]{display:none}
+.ai-panel:not([data-ai-tab="manager"])>:is(.ai-list,.ai-chips,.ai-form,.ai-note){display:none}
+.ai-panel.wide{max-width:calc(100vw - 16px);max-height:calc(100vh - 16px)}

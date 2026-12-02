@@ -75,34 +75,45 @@ test('the bell = the settings\' tree: its groups and filters, nothing more (a ru
 });
 
 
-// Safwat 2 Dec — «ضيفلي تعديل الكل كمقروء» (bell-redesign decision 21): under the three choices of the read list, one action marks every
-// unread alert of the member's bell — all his sections — in one write; the section's own «تعليم القسم كمقروء» stays in the foot
-test('«تعليم الكل كمقروء» in the read list: every section\'s unread alerts are marked in one write — the badge goes, the rows sit as read; nothing unread = the action is off', async ({ page }) => {
-  // a second section with its own unread alert, and a hidden one that is in no list
+// Safwat 2 Dec — «ضيفلي تعديل الكل كمقروء» (bell-redesign decision 21), then «طبقها فقط علي القسم اللي واقف فيه» (decision 22): under the
+// three choices of the read list, one action marks the unread of where the member stands — «الكل» = the whole main section, a sub-section's
+// tab = that sub-section only — in one write; the foot's «تعليم القسم كمقروء» is gone (it did the same)
+test('«تعليم الكل كمقروء» in the read list: the tab the member is on — a sub-section alone, «الكل» its main section; other sections untouched; nothing unread = the action is off', async ({ page }) => {
+  // a second sub-section under «خدمة العملاء» with its own unread alert, and another main section's unread one
+  const S1B = '00000000-0000-4000-8000-0000000005a3';
+  mock.notif.sections.push({ icon: null, id: S1B, parent_id: M1, name: 'في انتظار الرد', sort: 1 });
+  mock.notif.rules.push({ sub: null, param: null, days: [], channels: ['bell'], template: null, active: true, sort: 0, instant: false, id: 'r3', section_id: S1B, name: 'في انتظار الرد', element: 'orders', type: 'confirm', state: 'في انتظار الرد', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'] });
+  mock.alerts.push({ id: 506, at: iso(8), kind: 'rule:orders.confirm', title: 'في انتظار الرد — IB-180660', body: 'في انتظار الرد', role_id: null, user_id: ADMIN_ID, entity: 'orders/180660', entity_id: 'o:6', read_at: null, rule_id: 'r3', section_id: S1B, hide_at: null });
   mock.alerts.push({ id: 505, at: iso(12), kind: 'rule:team.status', title: 'لم يسجل انصراف — منة', body: 'آخر حضور 9:02 ص', role_id: null, user_id: ADMIN_ID, entity: 'hr', entity_id: 't:1', read_at: null, rule_id: 'r2', section_id: S2, hide_at: null });
   await signIn(page, 'dashboard');
-  await expect(page.locator('.notif-badge')).toHaveText('2'); // 501 and 505 (502 is read, 503 has no rule, 504 is hidden)
+  await expect(page.locator('.notif-badge')).toHaveText('3'); // 501, 506 and 505 (502 is read, 503 has no rule, 504 is hidden)
   await page.locator('.notif-btn').click();
-  const bell = page.locator('.menu.notif');
+  const bell = page.locator('.menu.notif'); const all = bell.locator('#ntf-readmenu [data-read-all]');
+  await expect(bell.locator('.ntf-foot')).not.toContainText('تعليم القسم كمقروء'); // the foot's button is gone
+  // on a sub-section's tab: that sub-section only
+  await bell.locator('.tab', { hasText: 'غير مؤكدة' }).click();
   await bell.locator('#ntf-read').click();
-  const all = bell.locator('#ntf-readmenu [data-read-all]');
-  await expect(all).toHaveText(/تعليم الكل كمقروء\s*2/); await expect(all).toBeEnabled(); await expect(all).toHaveAttribute('role', 'menuitem');
+  await expect(all).toHaveText(/تعليم الكل كمقروء\s*1/); await expect(all).toBeEnabled(); await expect(all).toHaveAttribute('role', 'menuitem');
+  await expect(all).toHaveAttribute('title', 'كل غير المقروء في «خدمة العملاء › غير مؤكدة»');
   await expect(bell.locator('#ntf-readmenu [role=separator]')).toHaveCount(1);
-  // the keyboard reaches it after the three
-  await page.keyboard.press('ArrowUp'); await expect(all).toBeFocused();
-  const before = mock.alertReads.length;
+  await page.keyboard.press('ArrowUp'); await expect(all).toBeFocused(); // the keyboard reaches it after the three
   await page.keyboard.press('Enter');
-  await expect(page.locator('.toast', { hasText: 'اتعلّم 2 تنبيه كمقروء' })).toBeVisible();
-  await expect(page.locator('.notif-badge')).toBeHidden();
-  await expect.poll(() => mock.alertReads.filter((r) => r.user_id === ADMIN_ID).map((r) => r.alert_id).sort()).toEqual(expect.arrayContaining([501, 502, 505]));
-  expect(mock.alertReads.length - before).toBeGreaterThanOrEqual(2);
-  // the bell stays open on the same section: its rows are read now (no green dot), nothing is «محتاج تتصرف»
-  await expect(bell.locator('.ntf-item')).toHaveCount(2); await expect(bell.locator('.ntf-item .ntf-dot')).toHaveCount(0);
-  await expect(bell.locator('.ntf-head .cnt')).toHaveText('كله مقروء');
-  await expect(bell.locator('.ntf-nav-item .cnt')).toHaveText(['0', '0']);
-  // nothing left unread: the action is off and says so
+  await expect(page.locator('.toast', { hasText: 'اتعلّم 1 تنبيه في «خدمة العملاء › غير مؤكدة» كمقروء' })).toBeVisible();
+  await expect(page.locator('.notif-badge')).toHaveText('2');
+  await expect.poll(() => mock.alertReads.filter((r) => r.user_id === ADMIN_ID).map((r) => r.alert_id).sort()).toEqual([501, 502]);
+  // «الكل»: the main section — the other sub-section's one, not «الفريق»'s
+  await bell.locator('.tab', { hasText: 'الكل' }).click();
   await bell.locator('#ntf-read').click();
-  await expect(all).toBeDisabled(); await expect(all).toHaveAttribute('title', 'مفيش تنبيهات غير مقروءة'); await expect(all).toHaveText('تعليم الكل كمقروء');
+  await expect(all).toHaveText(/تعليم الكل كمقروء\s*1/); await expect(all).toHaveAttribute('title', 'كل غير المقروء في «خدمة العملاء»');
+  await all.click();
+  await expect(page.locator('.toast', { hasText: 'اتعلّم 1 تنبيه في «خدمة العملاء» كمقروء' })).toBeVisible();
+  await expect(page.locator('.notif-badge')).toHaveText('1');
+  await expect.poll(() => mock.alertReads.filter((r) => r.user_id === ADMIN_ID).map((r) => r.alert_id).sort()).toEqual([501, 502, 506]);
+  await expect(bell.locator('.ntf-item .ntf-dot')).toHaveCount(0); await expect(bell.locator('.ntf-head .cnt')).toHaveText('كله مقروء');
+  await expect(bell.locator('.ntf-nav-item .cnt')).toHaveText(['0', '1']);
+  // nothing left unread here: the action is off and says so
+  await bell.locator('#ntf-read').click();
+  await expect(all).toBeDisabled(); await expect(all).toHaveAttribute('title', 'مفيش تنبيهات غير مقروءة في «خدمة العملاء»'); await expect(all).toHaveText('تعليم الكل كمقروء');
 });
 
 test('«الإعدادات › التنبيهات»: a main section, a sub-section and an alert by Safwat\'s form → the bell shows the new group and filter at once', async ({ page }) => {

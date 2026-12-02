@@ -1867,7 +1867,7 @@
     const f = { amount: existing ? String(existing.amount) : '', date: existing ? existing.date : TODAY, direction, category: existing ? existing.category : '', beneficiary: '', otherName: '', type: existing ? existing.type : '', vendor: existing ? existing.vendor : '', account: existing ? existing.account : '',
       subName: existing && existing.subName ? existing.subName : '', subEnds: existing && existing.subEnds ? existing.subEnds : '', subAlerts: existing && existing.subAlerts ? existing.subAlerts.slice() : ['month', 'week', 'day'], subNote: existing && existing.subNote ? existing.subNote : '',
       // 0208 (Safwat 2 Dec): the payment's price in dollars and plan, and the subscription's kind (its own row — acc_subscriptions)
-      subUsd: existing && existing.subUsd != null ? String(existing.subUsd) : '', subPlan: existing && existing.subPlan ? existing.subPlan : '', subKind: '', subUsdOptional: !!existing && existing.subUsd == null,
+      subUsd: existing && existing.subUsd != null ? String(existing.subUsd) : '', subPlan: existing && existing.subPlan ? existing.subPlan : '', subKind: '', subCycle: '', subUsdOptional: !!existing && existing.subUsd == null,
       platform: existing && existing.platform ? existing.platform : '', details: existing && existing.details ? existing.details : '', note: existing && existing.note ? existing.note : '',
       staffKind: existing && existing.staffKind ? existing.staffKind : 'staff', source: existing && existing.source ? existing.source : '', reason: existing && existing.reason ? existing.reason : '',
       // 0143 (the owner 19 Nov): the money account of an expense / a maker's withdraw, and the account move's beneficiary
@@ -1877,6 +1877,7 @@
     if (existing && kind === 'vendorMoves' && existing.type === 'أخرى') f.otherName = existing.typeName;
     if (preset) Object.assign(f, preset);
     if (kind === 'expenses' && f.subName && !f.subKind) f.subKind = subTermsOf(f.subName).kind;
+    if (kind === 'expenses' && !f.subCycle) f.subCycle = f.subName ? subCycle({ name: f.subName, note: f.subNote }) : '1y';
     let errs = {}; let modal = null;
     const dirWord = direction === 'deposit' ? 'إيداع' : 'سحب';
     const titles = { expenses: dirWord + ' مصروفات', vendorMoves: direction === 'deposit' ? 'إيداع خارجي للمبتكر' : 'سحب من رصيد المبتكر', accountMoves: direction === 'deposit' ? 'إيداع في الحساب' : 'سحب من الحساب' };
@@ -1974,7 +1975,7 @@
       if (kind === 'expenses') {
         const cres = D.validateExpenseCategory(Object.assign({}, f, { direction }));
         Object.assign(res.errors, cres.errors); if (!Object.keys(cres.errors).length) Object.assign(res.value, cres.value);
-        if (direction !== 'deposit' && f.category === SUBS_CAT) { const sres = D.validateSubscription(Object.assign({}, f, { usdRequired: !f.subUsdOptional })); Object.assign(res.errors, sres.errors); if (!Object.keys(sres.errors).length) Object.assign(res.value, sres.value); }
+        if (direction !== 'deposit' && f.category === SUBS_CAT) { const sres = D.validateSubscription(Object.assign({}, f, { usdRequired: !f.subUsdOptional }, f.subCycle === 'life' ? { subEnds: f.date, subAlerts: f.subAlerts.length ? f.subAlerts : ['day'] } : {})); Object.assign(res.errors, sres.errors); if (!Object.keys(sres.errors).length) Object.assign(res.value, sres.value); }
       }
       if (Object.keys(res.errors).length) { errs = res.errors; redraw(); return; }
       // the owner 19 Nov: an account going below zero saves with a warning (a second «احفظ برضه»)
@@ -1988,7 +1989,8 @@
       // latest one too, an edit of an older one never
       if (kind === 'expenses' && direction !== 'deposit' && f.category === SUBS_CAT && res.value.subName) {
         const latest = subsAll().find((e) => e.subName.toLowerCase() === res.value.subName.toLowerCase());
-        if (!existing || (latest && latest.id === existing.id)) subTermsSet(res.value.subName, { price_usd: res.value.subUsd, plan: res.value.subPlan || null, kind: String(f.subKind || '').trim() || null });
+        if (!existing || (latest && latest.id === existing.id)) subTermsSet(res.value.subName, Object.assign({ price_usd: res.value.subUsd, plan: res.value.subPlan || null, kind: String(f.subKind || '').trim() || null },
+          f.subCycle && f.subCycle !== subCycle({ name: res.value.subName, note: '' }) ? { cycle: f.subCycle } : {}));
       }
       if (kind === 'expenses' && direction !== 'deposit' && f.category === PAY_CAT && res.value.beneficiaryIsOther && res.value.staffKind === 'staff') {
         window.IBKit.notify({ title: 'ضيف «' + res.value.beneficiaryName + '» في الموارد البشرية — اتصرفله مرتب وهو لسه مش في الفريق', link: '#hr-team' });
@@ -2074,9 +2076,14 @@
           // 0208: a subscription picked brings its terms (the price, plan and kind of its next renewal) into the empty boxes
           f.subName = v; const t = subTermsOf(v); if (!f.subKind) f.subKind = t.kind; if (!f.subPlan) f.subPlan = t.plan; if (f.subUsd === '' && t.usd != null) f.subUsd = String(t.usd); redraw(); } }));
       out.push(subKindSelect(f, errs, redraw));
+      // 0208 («ضفلنا في الاشتراكات إني أعمل اشتراك مدى الحياة»): the cycle here too — «مدى الحياة» has no end and no alert
+      const SBx = SB(); const cyc = SBx ? SBx.CYCLES.map(([v, l]) => ({ value: v, label: l })).concat([{ value: 'life', label: 'مدى الحياة' }]) : [];
+      if (SBx && f.subCycle && !cyc.some((o) => o.value === f.subCycle)) cyc.push({ value: f.subCycle, label: SBx.cycleName(f.subCycle) });
+      if (SBx) out.push(U.Select({ id: 'f-subcycle', label: 'دورة التجديد', options: cyc, value: f.subCycle || '1y', search: false, onChange: (v) => { f.subCycle = v; redraw(); } }));
       out.push(h('div', { class: 'row cols2' }, txt('f-subusd', 'subUsd', 'السعر بالدولار ($)', { required: !f.subUsdOptional, inputmode: 'decimal', maxlength: 12, placeholder: 'مثلًا 59', suffix: '$', help: 'سعر الدورة دي بالدولار — المبلغ اللي فوق هو اللي اتخصم بالجنيه' }),
         txt('f-subplan', 'subPlan', 'الباقة', { maxlength: 80, placeholder: 'اختياري — مثلًا Business / Starter Plan' })));
       const chips = alertChips(f, errs);
+      if (f.subCycle === 'life') { out.push(area('f-subnote', 'subNote', 'ملاحظة', { placeholder: 'ملاحظاتك — رقم الفاتورة، الكارت اللي بيتخصم منه…' })); return out; }
       out.push(U.DateField({ id: 'f-subends', label: 'تاريخ الانتهاء', required: true, value: f.subEnds || null, error: errs.subEnds, today: TODAY,
         onChange: (iso, e) => { const had = !!errs.subEnds; if (!e) f.subEnds = iso || ''; errs.subEnds = e || undefined; if (had !== !!e) redraw(); else chips.__sync(); } }));
       out.push(chips);
@@ -2130,7 +2137,12 @@
   const benefOptsFor = () => SEED.vendors.map((v) => ({ value: v.name, label: v.name })).concat([{ value: D.OTHER, label: D.OTHER }]);
   // phase 4.1: the latest withdraw of each subscription (a renewal is a new expense with a later end) — acc_expenses only
   const subsAll = () => { const last = new Map(); store.expenses.filter((e) => e.category === SUBS_CAT && e.direction !== 'deposit' && e.subEnds && e.subName).forEach((e) => {
-    const k = e.subName.toLowerCase(); const o = last.get(k); if (!o || e.subEnds > o.subEnds) last.set(k, e); }); return [...last.values()]; };
+    const k = e.subName.toLowerCase(); const o = last.get(k); if (!o || e.subEnds > o.subEnds) last.set(k, e); });
+    // 0208 (Safwat 2 Dec — «حط بقية الاشتراكات اللي مش موجودة حتى اللي مكتوب عليه expire»): a subscription with no payment here — its
+    // own row (acc_subscriptions) with its shown name, and its renewal day once it is written
+    const A = ACC(); (A && A.subs ? A.subs() : []).forEach((r) => { if (!r.name || last.has(r.key)) return;
+      last.set(r.key, { id: null, virtual: true, subName: r.name, subEnds: r.ends || '', subAlerts: ['month', 'week', 'day'], subNote: '', amount: 0, subUsd: null, subPlan: '' }); });
+    return [...last.values()]; };
   // ---- 0203 (Safwat 2 Dec — «اختيار متعدد و bulk edit … أوقف الاشتراك أو أحذفه من الـ 3 نقط … هولد لمدة شهرين أو شهر أو سنة … أتحكم
   // بشكل كامل»): each subscription's own state (IBAccounts.subs — acc_subscriptions): «متوقف» (no renewal, no alert, out of the yearly
   // cost), «معلّق» until a day (no alert while held), deleted (off this tab; its payments stay in the expenses unless voided too), and its
@@ -2147,8 +2159,10 @@
     return { usd: r.price_usd != null ? r.price_usd : last.subUsd != null ? last.subUsd : null, plan: r.plan || last.subPlan || '', kind: r.kind || '' }; };
   const subTermsSet = (name, patch) => { const A = ACC(); if (A && A.subsSet) A.subsSet([name], patch).then((r) => { if (!r.ok) { setNote({ kind: 'error', text: 'الدفعة اتسجّلت بس سعر / باقة / نوع الاشتراك ماتحفظوش — ' + (SUB_WHY[r.reason] || SUB_WHY.network) }); render(); } }); };
   // the dollars of every payment (all of them, not the page's period) and how many have none written
-  const subUsdTotal = (name) => { const ps = subPays(name); const known = ps.filter((e) => e.subUsd != null);
-    return { sum: D.round2(known.reduce((n, e) => n + (Number(e.subUsd) || 0), 0)), count: ps.length, missing: ps.length - known.length }; };
+  const subUsdTotal = (name) => { const ps = subPays(name); const known = ps.filter((e) => e.subUsd != null); const prior = Number((subRow(name) || {}).prior_usd) || 0;
+    return { sum: D.round2(prior + known.reduce((n, e) => n + (Number(e.subUsd) || 0), 0)), prior, count: ps.length, missing: ps.length - known.length }; };
+  // the member's note — the subscription's own (0208), else the one an older payment carried
+  const subNoteOf = (x) => { const r = subRow(x.name); return r && r.note != null ? r.note : x.note || ''; };
   const subKinds = () => { const S0 = window.IBSettings; return S0 && S0.listOf ? S0.listOf('subKinds') : ['Plugin', 'Software', 'Hosting', 'Web Service', 'دومين']; };
   // «النوع» — the kinds' list of «القوائم والحالات» (and the one this subscription has, if it was taken off), «+ نوع جديد» adds one
   function subKindSelect(f, errs, redraw) {
@@ -2189,13 +2203,13 @@
   const resumeSubs = (names) => subsWrite(names, { status: 'active' }, 'رجع ' + namesTxt(names) + ' نشط.');
   // Safwat 2 Dec («تبقى مرنة أكتر وأقدر أحدد المدة اللي أنا عايزها»): the cycle = the presets or «مدة مخصصة» — every N days / weeks /
   // months / years (IBSubs.UNITS and their limits); one set of fields for «دورة التجديد» and «تعديل»
-  const cycleInit = (code) => { const S = SB(); const p = S.cycleParts(code) || { n: 1, u: 'y' }; const c = p.n + p.u;
+  const cycleInit = (code) => { const S = SB(); if (S.isLife && S.isLife(code)) return { c: 'life', cn: '1', cu: 'y' }; const p = S.cycleParts(code) || { n: 1, u: 'y' }; const c = p.n + p.u;
     return S.CYCLES.some((x) => x[0] === c) ? { c, cn: String(p.n), cu: p.u } : { c: 'custom', cn: String(p.n), cu: p.u }; };
   const cycleFrom = (f) => (f.c === 'custom' ? String(f.cn || '').trim() + f.cu : f.c);
   const cycleError = (f, er) => { const S = SB(); if (f.c !== 'custom') return er; const u = S.UNITS.find((x) => x[0] === f.cu);
     if (!/^[1-9][0-9]{0,3}$/.test(String(f.cn || '').trim()) || !S.cycleOk(cycleFrom(f))) er.cn = 'اكتب رقم من 1 لحد ' + (u ? u[2] : 10); return er; };
   const cycleFields = (f, e, set, name, label) => { const S = SB();
-    return [window.IBKit.Radios({ label, name, value: f.c, options: S.CYCLES.map(([v, l]) => ({ value: v, label: l })).concat({ value: 'custom', label: 'مدة مخصصة' }), onChange: (v) => set('c', v, true) }),
+    return [window.IBKit.Radios({ label, name, value: f.c, options: S.CYCLES.map(([v, l]) => ({ value: v, label: l })).concat({ value: 'custom', label: 'مدة مخصصة' }, { value: 'life', label: 'مدى الحياة' }), onChange: (v) => set('c', v, true) }),
       f.c === 'custom' ? h('div', { class: 'row cols2', 'data-sub-custom': '' }, window.IBKit.field.text('cn', 'كل', f, e, set, { required: true, inputmode: 'numeric', maxlength: 4 }),
         window.IBKit.field.select('cu', 'المدة', S.UNITS.map(([v, l]) => ({ value: v, label: l })), f, e, set, { search: false })) : null]; };
   function cycleSubs(names, after) {
@@ -2229,37 +2243,50 @@
   function restoreSubs(names) { subsWrite(names, { deleted: false }, 'رجع ' + namesTxt(names) + ' للاشتراكات.'); }
   function goneSubs() {
     const list = subsGone();
-    const m = U.Modal({ title: 'الاشتراكات المحذوفة (' + list.length + ')', body: [list.length ? U.Table({ cls: 'subs-gone-tbl', headers: ['الاشتراك', 'تاريخ التجديد', 'آخر دفعة (ج.م)', ''], rows: list.map((e) => [e.subName, num(D.formatDateNumeric(e.subEnds)), num(D.formatMoney(e.amount || 0)),
+    const m = U.Modal({ title: 'الاشتراكات المحذوفة (' + list.length + ')', body: [list.length ? U.Table({ cls: 'subs-gone-tbl', headers: ['الاشتراك', 'تاريخ التجديد', 'آخر دفعة (ج.م)', ''], rows: list.map((e) => [e.subName, e.subEnds ? num(D.formatDateNumeric(e.subEnds)) : '—', num(D.formatMoney(e.amount || 0)),
       subsMay() ? Button({ size: 'sm', type: 'text', label: 'رجّعه', attrs: { 'data-sub-restore': e.subName }, onClick: () => { m.close(); restoreSubs([e.subName]); } }) : '—']) }) : U.EmptyState('مفيش اشتراكات محذوفة', '')] });
   }
-  // «تعديل»: the name (its payments renamed and its state moved), the renewal day, the cycle, the alerts and the note (the latest payment)
+  // «تعديل»: the name (its payments renamed and its state moved), the renewal day, the cycle, the alerts (the latest payment), and the
+  // subscription's own terms (0208 — the kind, the price and plan of the next renewal, the dollars paid before the system, the note).
+  // A subscription with no payment here (0208) keeps its renewal day on its own row, and has no alert before one is paid.
   function editSub(x) {
     const S = SB(); const e0 = subsAll().find((e) => e.subName === x.name); if (!e0) return;
-    const pays = subPays(x.name);
-    if (!canEditRec(e0)) { setNote({ kind: 'error', text: 'مش من صلاحياتك تعدّل دفعات الاشتراك ده.' }); render(); return; }
-    const T = subTermsOf(x.name);
-    window.IBKit.form({ title: 'تعديل اشتراك ' + x.name, values: Object.assign({ name: x.name, ends: e0.subEnds, a: (e0.subAlerts || []).slice(), note: e0.subNote || '', subKind: T.kind, plan: T.plan, usd: T.usd != null ? String(T.usd) : '' }, S ? cycleInit(subCycle(x)) : { c: '1y', cn: '1', cu: 'y' }), submitLabel: 'احفظ',
-      fields: (f, e, set) => [window.IBKit.field.text('name', 'اسم الاشتراك', f, e, set, { required: true, maxlength: 60 }), window.IBKit.field.date('ends', 'تاريخ التجديد', f, e, set, { required: true }),
+    const pays = subPays(x.name); const virt = !!e0.virtual;
+    if (virt ? !subsMay() : !canEditRec(e0)) { setNote({ kind: 'error', text: 'مش من صلاحياتك تعدّل الاشتراك ده.' }); render(); return; }
+    const T = subTermsOf(x.name); const R0 = subRow(x.name) || {}; const prior0 = R0.prior_usd != null ? R0.prior_usd : null; const note0 = subNoteOf(x);
+    window.IBKit.form({ title: 'تعديل اشتراك ' + x.name, values: Object.assign({ name: x.name, ends: e0.subEnds || '', a: (e0.subAlerts || []).slice(), note: note0, subKind: T.kind, plan: T.plan, usd: T.usd != null ? String(T.usd) : '', prior: prior0 != null ? String(prior0) : '' }, S ? cycleInit(subCycle(x)) : { c: '1y', cn: '1', cu: 'y' }), submitLabel: 'احفظ',
+      fields: (f, e, set) => [window.IBKit.field.text('name', 'اسم الاشتراك', f, e, set, { required: true, maxlength: 60 }),
+        f.c === 'life' ? null : window.IBKit.field.date('ends', 'تاريخ التجديد', f, e, set, { required: !virt }),
         // 0208: the kind, and the price and plan of the next renewal — the payments made keep theirs
         subKindSelect(f, e, () => set('subKind', f.subKind, true)),
         h('div', { class: 'row cols2' }, window.IBKit.field.text('usd', 'السعر بالدولار ($)', f, e, set, { inputmode: 'decimal', maxlength: 12 }), window.IBKit.field.text('plan', 'الباقة', f, e, set, { maxlength: 80 })),
         U.InlineNote({ children: 'السعر والباقة الجداد بيتطبّقوا من التجديد الجاي — الدفعات اللي فاتت بتفضل بسعرها وباقتها.' }),
+        window.IBKit.field.text('prior', 'اتدفع قبل السيستم ($)', f, e, set, { inputmode: 'decimal', maxlength: 12, help: 'الدفعات اللي قبل ما الاشتراك يتسجّل هنا — بتدخل في «إجمالي الدفعات»' }),
         ...(S ? cycleFields(f, e, set, 'sub-ecycle', 'دورة التجديد') : []),
-        h('div', { class: 'checks' }, ...D.SUB_ALERTS.map(([k, l]) => window.IBKit.Checkbox({ label: 'نبّهني ' + l, checked: f.a.includes(k), onChange: (v) => set('a', v ? f.a.concat(k) : f.a.filter((y) => y !== k), true) }))),
-        window.IBKit.field.area('note', 'ملاحظة', f, e, set, { maxlength: 300 })],
+        virt || f.c === 'life' ? null : h('div', { class: 'checks' }, ...D.SUB_ALERTS.map(([k, l]) => window.IBKit.Checkbox({ label: 'نبّهني ' + l, checked: f.a.includes(k), onChange: (v) => set('a', v ? f.a.concat(k) : f.a.filter((y) => y !== k), true) }))),
+        window.IBKit.field.area('note', 'ملاحظة', f, e, set, { maxlength: 500 })],
       validate: (f) => { const er = {}; const nm = String(f.name || '').trim();
         if (!nm || nm.length > 60 || /[<>]/.test(nm)) er.name = 'اكتب اسم الاشتراك (لحد 60 حرف)';
         else if (nm.toLowerCase() !== x.name.toLowerCase() && subsAll().some((y) => y.subName.toLowerCase() === nm.toLowerCase())) er.name = 'فيه اشتراك بالاسم ده';
         else if (nm !== x.name && pays.some((p) => !canEditRec(p))) er.name = 'تغيير الاسم بيعدّل كل دفعاته — فيه دفعات مش من صلاحياتك';
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(f.ends || ''))) er.ends = 'اختار تاريخ التجديد';
-        const u = String(f.usd || '').trim(); if (u && (!/^\d+(\.\d{1,2})?$/.test(u) || Number(u) > 1000000)) er.usd = 'اكتب السعر بالدولار (رقم)';
+        if (f.c !== 'life' && (f.ends || !virt) && !/^\d{4}-\d{2}-\d{2}$/.test(String(f.ends || ''))) er.ends = 'اختار تاريخ التجديد';
+        const money = (k) => { const u = String(f[k] || '').trim(); if (u && (!/^\d+(\.\d{1,2})?$/.test(u) || Number(u) > 10000000)) er[k] = 'اكتب المبلغ بالدولار (رقم)'; };
+        money('usd'); money('prior');
         if (/[<>]/.test(String(f.plan || ''))) er.plan = 'من غير < >'; return S ? cycleError(f, er) : er; },
-      submit: (f) => {
-        const nm = String(f.name).trim(); const alerts = D.SUB_ALERTS.map((a) => a[0]).filter((k) => f.a.includes(k));
-        adapter.update('expenses', e0.id, { ...e0, subName: nm, subEnds: f.ends, subAlerts: alerts, subNote: String(f.note || '').trim() });
-        if (nm !== x.name) { pays.filter((p) => p.id !== e0.id).forEach((p) => adapter.update('expenses', p.id, { ...p, subName: nm })); const A = ACC(); if (A && A.subsRename) A.subsRename(x.name, nm); }
-        const terms = {}; const u = String(f.usd || '').trim(); const usd = u ? Number(u) : null; const plan = String(f.plan || '').replace(/\s+/g, ' ').trim(); const kd = String(f.subKind || '').trim();
+      submit: async (f) => {
+        const A = ACC(); const nm = String(f.name).replace(/\s+/g, ' ').trim(); const alerts = D.SUB_ALERTS.map((a) => a[0]).filter((k) => f.a.includes(k));
+        const ends = f.c === 'life' ? '' : String(f.ends || '');
+        if (!virt) {
+          adapter.update('expenses', e0.id, { ...e0, subName: nm, subEnds: ends || e0.subEnds, subAlerts: alerts.length ? alerts : e0.subAlerts });
+          if (nm !== x.name) pays.filter((p) => p.id !== e0.id).forEach((p) => adapter.update('expenses', p.id, { ...p, subName: nm }));
+        }
+        // the row moves to the new name first, then its terms are written on it (one after the other — never two rows)
+        if (nm !== x.name && A && A.subsRename) await A.subsRename(x.name, nm);
+        const terms = {}; const num$ = (k) => { const u = String(f[k] || '').trim(); return u ? Number(u) : null; };
+        const usd = num$('usd'); const prior = num$('prior'); const plan = String(f.plan || '').replace(/\s+/g, ' ').trim(); const kd = String(f.subKind || '').trim(); const note = String(f.note || '').trim();
         if (usd !== T.usd) terms.price_usd = usd; if (plan !== T.plan) terms.plan = plan || null; if (kd !== T.kind) terms.kind = kd || null;
+        if (prior !== prior0) terms.prior_usd = prior; if (note !== note0) terms.note = note || null;
+        if (virt && (ends || null) !== (R0.ends || null)) terms.ends = ends || null;
         if (S && cycleFrom(f) !== subCycle(x)) terms.cycle = cycleFrom(f);
         if (Object.keys(terms).length) subTermsSet(nm, terms);
         window.IBKit.logEvent('accounts.subs.edit', nm); setNote({ kind: 'success', text: 'اتحفظ اشتراك ' + nm + '.' }); render();
@@ -2282,14 +2309,19 @@
       subUsd: T.usd != null ? String(T.usd) : '', subPlan: T.plan, subKind: T.kind });
   }
   // الاشتراكات (phase 5.5 decision 4, owner 1 Nov): في «المصروفات» ملخص بس، والتفاصيل كلها في تاب «الاشتراكات» لوحدها (زي «المبيعات»)
-  const subWord = (x) => (x.expired ? 'انتهى من ' + Math.abs(x.daysLeft) + ' يوم' : x.daysLeft === 0 ? 'بينتهي النهاردة' : 'باقي ' + x.daysLeft + ' يوم');
-  const subTone = (x) => (x.expired ? 'error' : x.due ? 'orange' : 'success');
+  const subWord = (x) => (x.life ? 'مدى الحياة' : !x.ends ? 'من غير تاريخ تجديد' : x.expired ? 'انتهى من ' + Math.abs(x.daysLeft) + ' يوم' : x.daysLeft === 0 ? 'بينتهي النهاردة' : 'باقي ' + x.daysLeft + ' يوم');
+  const subTone = (x) => (x.life ? 'goldlight' : !x.ends ? 'neutral' : x.expired ? 'error' : x.due ? 'orange' : 'success');
   const goSubs = () => { state.tab = 'subscriptions'; try { history.replaceState(null, '', '#subscriptions'); } catch (e) { /* sandboxed */ } render(); window.scrollTo(0, 0); };
   // the rows with their state: a stopped or held one is never «محتاج تجديد»
-  const subsRows = () => D.subsDue(subsLive(), TODAY).map((x) => { const s = subState(x.name); return s.kind === 'active' ? { ...x, st: s } : { ...x, st: s, due: false, alert: null, label: '' }; });
+  // 0208: a subscription with no renewal day yet comes last («من غير تاريخ تجديد»), and a lifetime one is never due
+  const subsRows = () => { const all = subsLive();
+    const undated = all.filter((e) => !e.subEnds).map((e) => ({ name: e.subName, ends: '', amount: 0, usd: null, plan: '', note: '', alerts: [], daysLeft: null, expired: false, due: false, alert: null, label: '' }));
+    return D.subsDue(all.filter((e) => e.subEnds), TODAY).concat(undated).map((x) => { const s = subState(x.name); const life = SB() ? SB().isLife(subCycle(x)) : false;
+      const y = { ...x, virtual: !subPays(x.name).length, life, undated: !x.ends };
+      return s.kind === 'active' && !life && x.ends ? { ...y, st: s } : { ...y, st: s, due: false, expired: life ? false : y.expired, alert: null, label: '' }; }); };
   function subsSection() {
     const rows0 = subsRows(); if (!rows0.length) return null;
-    const live = rows0.filter((x) => x.st.kind === 'active'); const due = live.filter((x) => x.due); const next = live.filter((x) => !x.expired).sort((p, q) => (p.ends < q.ends ? -1 : 1))[0];
+    const live = rows0.filter((x) => x.st.kind === 'active'); const due = live.filter((x) => x.due); const next = live.filter((x) => !x.expired && x.ends && !x.life).sort((p, q) => (p.ends < q.ends ? -1 : 1))[0];
     const last = rows0.filter((x) => x.st.kind !== 'paused').reduce((n, x) => n + (Number(x.amount) || 0), 0);
     return h('section', { class: 'card subs-sum', 'data-subs-summary': '' },
       h('div', { class: 'subs-sum-h' }, h('div', null, h('h2', { class: 't-h5' }, 'الاشتراكات'), h('div', { class: 't-small help' }, 'كل الاشتراكات · مش متأثرة بفترة الصفحة')),
@@ -2306,7 +2338,7 @@
   function SubActions(x) {
     const wrap = h('div', { class: 'pop-anchor', 'data-popover-root': '' }); const s = x.st; const may = subsMay();
     const trig = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'إجراءات اشتراك ' + x.name, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-sub-menu': x.name }, Icon('more'));
-    const opts = [{ value: 'pays', label: 'دفعات الاشتراك' }].concat(may ? [s.kind !== 'paused' ? { value: 'renew', label: 'جدّد' } : null, { value: 'edit', label: 'تعديل' },
+    const opts = [{ value: 'pays', label: 'دفعات الاشتراك' }].concat(may ? [s.kind !== 'paused' && !x.life ? { value: 'renew', label: 'جدّد' } : null, { value: 'edit', label: 'تعديل' },
       s.kind === 'active' ? { value: 'hold', label: 'تعليق مؤقت' } : null, s.kind === 'active' ? { value: 'pause', label: 'إيقاف الاشتراك' } : null,
       s.kind !== 'active' ? { value: 'resume', label: s.kind === 'hold' ? 'إنهاء التعليق' : 'تفعيل الاشتراك' } : null, { value: 'cycle', label: 'دورة التجديد' }, { value: 'del', label: 'حذف', danger: true }] : []).filter(Boolean);
     const pop = U.popover(wrap, trig, (close) => U.DropdownMenu({ role: 'menu', end: true, options: opts, onSelect: (v) => { close(); const n = [x.name];
@@ -2332,7 +2364,9 @@
     // 0208 (Safwat 2 Dec): a year of it in dollars from its price now × the cycle, and in pounds at the rate of its last payment
     // (its pounds ÷ its dollars); no dollars written = the pounds as before
     const yearUsd = (x) => { const t = subTermsOf(x.name); return t.usd != null && S ? S.yearly(t.usd, subCycle(x), x.note) : null; };
-    const yearEgp = (x) => { const u = yearUsd(x); return u != null && x.usd > 0 && Number(x.amount) > 0 ? D.round2(u * Number(x.amount) / x.usd) : yearly(x); };
+    // a subscription with no payment of its own here takes the rate of all the payments in dollars (their pounds ÷ their dollars)
+    const both = pays.filter((e) => e.subUsd > 0 && Number(e.amount) > 0); const RATE = both.length ? both.reduce((n, e) => n + Number(e.amount), 0) / both.reduce((n, e) => n + Number(e.subUsd), 0) : 0;
+    const yearEgp = (x) => { if (x.life) return 0; const u = yearUsd(x); return u != null && x.usd > 0 && Number(x.amount) > 0 ? D.round2(u * Number(x.amount) / x.usd) : u != null && x.virtual && RATE ? D.round2(u * RATE) : yearly(x); };
     const may = subsMay(); const names = rows0.map((x) => x.name);
     const LB = window.IBKit.Bulk({ key: 'subs', ids: names, noun: 'اشتراك', render, actions: may ? [
       { id: 'hold', label: 'تعليق مؤقت', icon: 'clock', run: (ids, done) => holdSubs(ids, () => done()) },
@@ -2347,22 +2381,22 @@
     // 0208 (Safwat 2 Dec): النوع · الباقة · السعر $ · الدورة · التجديد · الحالة after the beneficiary, then the dollars of every payment,
     // the last payment's day, the yearly cost ($ and ج.م), the alerts and the member's own note
     const usdCell = (v) => (v == null ? '—' : num(D.formatMoney(v)));
-    const totCell = (x) => { const t = subUsdTotal(x.name); return t.count === t.missing ? '—' : h('span', { title: t.count + ' دفعة' + (t.missing ? ' — ' + t.missing + ' منهم من غير سعر بالدولار' : '') }, num(D.formatMoney(t.sum)), t.missing ? h('span', { class: 't-small help' }, ' +' + t.missing) : null); };
-    const yearCell = (x) => { if (x.st.kind === 'paused') return h('span', { class: 't-small help' }, '— متوقف'); const u = yearUsd(x);
+    const totCell = (x) => { const t = subUsdTotal(x.name); return t.count === t.missing && !t.prior ? '—' : h('span', { title: t.count + ' دفعة هنا' + (t.prior ? ' + ' + D.formatMoney(t.prior) + ' $ اتدفعوا قبل السيستم' : '') + (t.missing ? ' — ' + t.missing + ' منهم من غير سعر بالدولار' : '') }, num(D.formatMoney(t.sum)), t.missing ? h('span', { class: 't-small help' }, ' +' + t.missing) : null); };
+    const yearCell = (x) => { if (x.st.kind === 'paused') return h('span', { class: 't-small help' }, '— متوقف'); if (x.life) return h('span', { class: 't-small help' }, '— مدى الحياة'); const u = yearUsd(x);
       return u == null ? num(D.formatMoney(yearEgp(x)) + ' ج.م') : h('span', null, num(D.formatMoney(u) + ' $'), h('span', { class: 't-small help', style: 'display:block' }, num(D.formatMoney(yearEgp(x)) + ' ج.م'))); };
     const flatH = ['الاشتراك', 'المستفيد', 'النوع', 'الباقة', 'السعر ($)', 'دورة التجديد', 'تاريخ التجديد', 'الحالة', 'إجمالي الدفعات ($)', 'تاريخ آخر دفعة', 'التكلفة السنوية ($)', 'التكلفة السنوية (ج.م)', 'ملاحظة'];
     const flat = (x) => { const lp = lastPay(x.name) || {}; const t = subTermsOf(x.name); const u = yearUsd(x);
-      return [x.name, lp.beneficiaryName || '', t.kind, t.plan, t.usd == null ? '' : t.usd, S ? S.cycleName(subCycle(x)) : '', x.ends, stWord(x), subUsdTotal(x.name).sum, lp.date || '', u == null ? '' : u, yearEgp(x), x.note || '']; };
+      return [x.name, lp.beneficiaryName || '', t.kind, t.plan, t.usd == null ? '' : t.usd, S ? S.cycleName(subCycle(x)) : '', x.ends || '', stWord(x), subUsdTotal(x.name).sum, lp.date || '', u == null ? '' : u, x.life ? 0 : yearEgp(x), subNoteOf(x)]; };
     const headers = [LB.head(), 'الاشتراك', 'المستفيد', 'النوع', 'الباقة', 'السعر ($)', 'دورة التجديد', 'تاريخ التجديد', 'الحالة', 'إجمالي الدفعات ($)', 'تاريخ آخر دفعة', 'التكلفة السنوية', 'التنبيه قبل الانتهاء', 'ملاحظة', ''];
     const rows = rows0.map((x) => { const lp = lastPay(x.name) || {}; const t = subTermsOf(x.name);
-      return [LB.box(x.name, x.name), x.name, lp.beneficiaryName || '—', t.kind || '—', t.plan || '—', usdCell(t.usd), S ? S.cycleName(subCycle(x)) : '—', num(D.formatDateNumeric(x.ends)), stateTag(x),
-        totCell(x), lp.date ? num(D.formatDateNumeric(lp.date)) : '—', yearCell(x), x.st.kind === 'active' ? (x.alerts || []).map(AL).join(' · ') || '—' : '—', x.note || '—',
+      return [LB.box(x.name, x.name), x.name, lp.beneficiaryName || '—', t.kind || '—', t.plan || '—', usdCell(t.usd), S ? S.cycleName(subCycle(x)) : '—', x.ends && !x.life ? num(D.formatDateNumeric(x.ends)) : '—', stateTag(x),
+        totCell(x), lp.date ? num(D.formatDateNumeric(lp.date)) : '—', yearCell(x), x.st.kind === 'active' && !x.life && !x.virtual ? (x.alerts || []).map(AL).join(' · ') || '—' : '—', subNoteOf(x) || '—',
         // Safwat 2 Dec: «جدّد» lives in the ⋮ only (no button beside it)
         SubActions(x)]; });
     const payH = ['التاريخ', 'الاشتراك', 'المستفيد', 'السعر ($)', 'المبلغ (ج.م)', 'الباقة', 'ينتهي في', 'المصدر'];
     const payRows = inPer.map((e) => [num(D.formatDateNumeric(e.date)), e.subName || '—', e.beneficiaryName || '—', usdCell(e.subUsd), num(D.formatMoney(e.amount || 0)), e.subPlan || '—', e.subEnds ? num(D.formatDateNumeric(e.subEnds)) : '—', 'تسجيل يدوي']);
     const perUsd = D.round2(inPer.reduce((n, e) => n + (Number(e.subUsd) || 0), 0));
-    const det = (title, list) => () => ({ title, sub: 'كل الاشتراكات · مش متأثرة بالفترة', headers: ['الاشتراك', 'تاريخ التجديد', 'الحالة', 'آخر دفعة'], rows: list.map((x) => [x.name, D.formatDateNumeric(x.ends), stWord(x), D.formatMoney(x.amount || 0)]), source: 'المصدر: سجل الاشتراكات (المصروفات المتسجلة في السيستم)' });
+    const det = (title, list) => () => ({ title, sub: 'كل الاشتراكات · مش متأثرة بالفترة', headers: ['الاشتراك', 'تاريخ التجديد', 'الحالة', 'آخر دفعة'], rows: list.map((x) => [x.name, x.ends ? D.formatDateNumeric(x.ends) : '—', stWord(x), D.formatMoney(x.amount || 0)]), source: 'المصدر: سجل الاشتراكات (المصروفات المتسجلة في السيستم)' });
     const addBtn = may ? Button({ size: 'sm', type: 'primary', icon: 'plus', label: 'إضافة اشتراك', attrs: { 'data-sub-add': '' }, onClick: () => openForm('expenses', 'withdraw', null, false, { category: SUBS_CAT }) }) : null;
     const goneBtn = gone.length ? Button({ size: 'sm', type: 'text', label: 'المحذوفة (' + gone.length + ')', attrs: { 'data-subs-gone': '' }, onClick: goneSubs }) : null;
     const others = [paused.length ? paused.length + ' متوقف' : '', held.length ? held.length + ' معلّق' : ''].filter(Boolean).join(' · ');

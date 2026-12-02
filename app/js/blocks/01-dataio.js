@@ -50,7 +50,10 @@
     switch (f.type) {
       case 'number': { const n = Number(latin(v).replace(/[,\s]/g, '').replace(/٫/g, '.')); return Number.isFinite(n) ? { v: n } : { e: f.label + ' لازم يكون رقم' }; }
       case 'date': { const d = isoOf(v); return d ? { v: d } : { e: 'التاريخ «' + v + '» غلط — اكتبه كده 25/10/2026' }; }
-      case 'enum': { const hit = (f.options || []).find((o) => norm(o) === norm(v)); return hit ? { v: hit } : { e: f.label + ' «' + v + '» مش في القائمة', s: suggest(v, f.options) }; }
+      // f.alias { another word for an option: the option } (Safwat 2 Dec — the expense kind shows as «المصاريف»; a sheet filled or exported with its
+      // older word «المصروفات» still reads): the option itself first, then the word's option
+      case 'enum': { const pick = (x) => (f.options || []).find((o) => norm(o) === norm(x)); const ak = f.alias ? Object.keys(f.alias).find((k) => norm(k) === norm(v)) : undefined;
+        const hit = pick(v) || (ak !== undefined ? pick(f.alias[ak]) : undefined); return hit ? { v: hit } : { e: f.label + ' «' + v + '» مش في القائمة', s: suggest(v, f.options) }; }
       // several values from a list, split by «،» or «,» (decision 3 — a maker's main categories)
       case 'list': { const out = []; for (const w of v.split(/[،,]/).map((x) => x.trim()).filter(Boolean)) { const hit = (f.options || []).find((o) => norm(o) === norm(w)); if (!hit) return { e: f.label + ' «' + w + '» مش في القائمة', s: suggest(w, f.options) }; if (!out.includes(hit)) out.push(hit); } return { v: out.join('، ') }; }
       case 'phone': { const p = latin(v).replace(/[\s-]/g, ''); return /^01\d{9}$/.test(p) ? { v: p } : { e: f.label + ' لازم 11 رقم يبدأ بـ 01' }; }

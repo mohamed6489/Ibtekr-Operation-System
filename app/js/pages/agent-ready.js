@@ -142,13 +142,15 @@
   // التنبيهات», his drawings of each element; docs/superpowers/plans/2026-11-29-alerts-reports.md decision 4): what the member's pages hold,
   // a few reads more under his own rights (needsOf → IBAgentDetails.gatherFor), and for a state no page holds the alerts of it he got
   const CUSTODY = 'أوبريشن'; // = notify/rules.ts CUSTODY (0141 — the operations' custody account)
-  const BASE_EXP = ['المرتبات', 'الاشتراكات', 'الإعلانات']; // «مصروفات» = any expense kind but these (the added kinds too)
+  const BASE_EXP = ['المرتبات', 'الاشتراكات', 'الإعلانات']; // «مصاريف» = any expense kind but these (the added kinds too)
+  // an expense kind by the name it shows by (Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف» — «المصروفات» is the whole section)
+  const kindL = (k) => (!k ? '' : w.IBSettings && w.IBSettings.statusLabel ? w.IBSettings.statusLabel('expense', k) : k === 'المصروفات' ? 'المصاريف' : k);
   const DIR = { deposit: 'إيداع', withdraw: 'سحب' };
   const by = (x) => x.createdBy || '—';
   const sortDay = (L, f) => L.slice().sort((a, b) => (String(f(a)) < String(f(b)) ? 1 : String(f(a)) > String(f(b)) ? -1 : 0));
   const expRows = (s, title, ok, extra) => { const L = sortDay(arr(s.expenses).filter((e) => !e.voided && ok(e)), (e) => e.date);
     const head = ['اليوم', 'النوع', 'المبلغ', 'المستفيد', 'الحساب', 'بواسطة'].concat(extra ? extra.head : []);
-    return { title, headers: head, sum: [2], dates: L.map((e) => day(e.date)), rows: L.map((e) => [fmt(e.date), e.category || '', n0(e.amount), e.platform || e.beneficiaryName || e.source || '—', e.account || '—', by(e)].concat(extra ? extra.row(e) : [])) }; };
+    return { title, headers: head, sum: [2], dates: L.map((e) => day(e.date)), rows: L.map((e) => [fmt(e.date), kindL(e.category), n0(e.amount), e.platform || e.beneficiaryName || e.source || '—', e.account || '—', by(e)].concat(extra ? extra.row(e) : [])) }; };
   const accMoves = (s, title, ok) => { const L = sortDay(arr(s.accountMoves).filter(ok), (m) => m.date);
     return { title, headers: ['اليوم', 'الحساب', 'الحركة', 'المبلغ', 'المستفيد', 'بواسطة'], sum: [3], dates: L.map((m) => day(m.date)), rows: L.map((m) => [fmt(m.date), m.account || '', DIR[m.direction] || '', n0(m.amount), m.beneficiary || '—', by(m)]) }; };
   const balances = (s) => { const b = new Map(); for (const m of arr(s.accountMoves)) b.set(m.account, (b.get(m.account) || 0) + (m.direction === 'deposit' ? 1 : -1) * (Number(m.amount) || 0)); return b; };
@@ -296,7 +298,7 @@
     'products.stock.left1': (s) => prodRows(s, 'منتجات باقي منها 1', (p) => p.stock === 1),
     'products.stock.left3': (s) => prodRows(s, 'منتجات باقي منها 3 أو أقل', (p) => p.stock != null && p.stock > 0 && p.stock <= 3),
     'products.update.*': (s, st) => logRows(s, 'products.update', st, 'تحديثات المنتجات', false),
-    'accounts.expenses.*': (s, st) => expRows(s, (st === 'deposit' ? 'إيداعات' : 'سحوبات') + ' المصروفات', (e) => e.direction === st && !BASE_EXP.includes(e.category)),
+    'accounts.expenses.*': (s, st) => expRows(s, (st === 'deposit' ? 'إيداعات' : 'سحوبات') + ' المصاريف', (e) => e.direction === st && !BASE_EXP.includes(e.category)),
     'accounts.payroll.withdraw': (s) => expRows(s, 'المرتبات', (e) => e.direction === 'withdraw' && e.category === 'المرتبات'),
     'accounts.payroll.due': (s) => { const d = s.payDay || ''; const left = d ? Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(day(s.today) + 'T00:00:00Z')) / 86400000) : null;
       return { title: 'يوم صرف المرتبات', headers: ['الشهر', 'يوم الصرف', 'فاضل (يوم)'], rows: d ? [[d.slice(0, 7), fmt(d), left]] : [] }; },

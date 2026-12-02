@@ -76,7 +76,9 @@ test('the accounts, the custody and the makers\' money: each type\'s deposits / 
     balances: [{ vendorId: 'v1', balance: 1200 }, { vendorId: 'v2', balance: null }],
     withdrawals: [{ id: 9, vendorId: 'v1', amount: 700, status: 'approved', at: '2026-11-20T10:00:00Z' }, { id: 10, vendorId: 'v2', amount: 300, status: 'pending', at: '2026-11-28T10:00:00Z' }] };
   const r = (e, t, st) => R.rowsOfPart(P(e, t, st), s);
-  assert.deepEqual(r('accounts', 'expenses', 'withdraw').rows, [['2026-11-20', 'المصروفات', 300, 'مكتبة', 'الخزنة', 'كريم']]); // not the salaries / ads, not a voided one
+  // Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف» («المصروفات» is the whole section) — the row and the report's title
+  assert.deepEqual(r('accounts', 'expenses', 'withdraw').rows, [['2026-11-20', 'المصاريف', 300, 'مكتبة', 'الخزنة', 'كريم']]); // not the salaries / ads, not a voided one
+  assert.equal(r('accounts', 'expenses', 'withdraw').title, 'سحوبات المصاريف'); assert.equal(r('accounts', 'expenses', 'deposit').title, 'إيداعات المصاريف');
   assert.deepEqual(r('accounts', 'expenses', 'deposit').rows.map((x) => x[1]), ['نقل']); // an added kind is an expense too
   assert.deepEqual(r('accounts', 'payroll', 'withdraw').rows.map((x) => x[2]), [9000]); assert.deepEqual(r('accounts', 'ads', 'withdraw').rows.map((x) => x[3]), ['Meta Ads']);
   assert.deepEqual(r('accounts', 'expenses', 'withdraw').sum, [2]); assert.deepEqual(r('accounts', 'expenses', 'withdraw').dates, ['2026-11-20']);

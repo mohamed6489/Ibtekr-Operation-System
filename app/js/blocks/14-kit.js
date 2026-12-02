@@ -666,7 +666,11 @@
   // it; with nothing chosen yet the number cards past the eighth start hidden too (the meeting of 23 Nov [#33, #44])
   const panelHides = (p, items) => { const plain = !p.order.length && !p.hidden.length; const nums = items.filter((x) => x.kind === 'رقم' && !x.off).map((x) => x.id);
     return (x) => (plain ? x.off || nums.indexOf(x.id) >= PANEL_KPI_MAX : p.hidden.includes(x.id) || (x.off && !p.order.includes(x.id))); };
-  const panelWrite = (key, v) => { const cur = panelAll(); if (!v && !(key in cur)) return; // nothing kept for it: nothing to clear
+  const panelWrite = (key, v, ordered) => {
+    // the short reports' own arrangement (IBShortReports — short-reports decision 6): a sequence saved here is theirs too (the reports
+    // the popup let him order — `ordered`, else all it lists — take it among themselves), and «رجوع للافتراضي» clears it
+    const SR = window.IBShortReports; if (SR) { try { if (v && Array.isArray(v.order) && v.order.length) SR.sync(key, Array.isArray(ordered) ? ordered : v.order); else SR.forget(key); } catch (e) { /* the zone keeps its own */ } }
+    const cur = panelAll(); if (!v && !(key in cur)) return; // nothing kept for it: nothing to clear
     const next = Object.assign({}, cur); if (v) next[key] = v; else delete next[key]; (store.panelPrefs = store.panelPrefs || {})[ME] = next; if (window.IBPrefs) window.IBPrefs.set(PANEL_PREF, next); };
   // the block's id is its title without a trailing period « — 1 نوفمبر …», with each month name and number in it as a placeholder
   // («طلبات مستنية (3)» = «طلبات مستنية (#)», «كشف نوفمبر 2026» = «كشف ‹شهر› #»), so a choice outlives the counts and the months
@@ -680,7 +684,9 @@
     const add = (l, kind, el, blk) => { const label = String(el.dataset.pnLabel || l || '').replace(/\s+/g, ' ').trim(); let id = el.dataset.pnId || panelId(label); if (!id) return;
       if (!el.dataset.pnId) { seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += ' #' + seen[id]; }
       out.push({ id, label, kind: el.dataset.pnKind || kind, el, blk, off: el.hasAttribute('data-pn-off') }); };
-    [...root.children].forEach((blk) => {
+    // «التقارير المختصرة» (IBShortReports — short-reports decision 2) is seen through: the rows it holds are the page's own blocks still
+    const kids = []; [...root.children].forEach((c) => { const g = c.hasAttribute('data-sr-zone') ? c.querySelector(':scope > [data-sr-grid]') : null; if (g) kids.push(...[...g.children].filter((x) => !x.hasAttribute('data-sr-ui'))); else if (!c.hasAttribute('data-sr-zone')) kids.push(c); });
+    kids.forEach((blk) => {
       if (PANEL_SKIP.some((c) => blk.classList.contains(c))) return;
       if (blk.classList.contains('cards') || blk.classList.contains('charts')) {
         [...blk.children].forEach((c) => { const l = c.dataset.pnLabel || (c.querySelector('.kpi-label, .chart-head h2, .cat-top .t-h5, .table-title h2, [data-details]') || {}).textContent;
@@ -692,8 +698,13 @@
     });
     return out;
   }
-  function applyPanelPrefs(key, root) {
+  function applyPanelPrefs(key, root, opt) {
     if (!root) return;
+    // «التقارير المختصرة» (Safwat 2 Dec — docs/superpowers/plans/2026-12-02-short-reports.md): the page's short reports sit in one
+    // zone at its top (IBShortReports, app/js/pages/short-reports.js). The rows it took go back in the root first — the reports below
+    // are drawn into the page's own rows and the blocks are read from the root — and the zone is built again when all is placed.
+    const SR = window.IBShortReports; if (SR && SR.unwrap) { try { SR.unwrap(root); } catch (e) { /* the page's own rows stay */ } }
+    const zoneUp = (items) => { if (SR && SR.mount) { try { SR.mount(key, root, items, opt); } catch (e) { /* the page's own rows stay */ } } };
     // the page's saved reports (its own and the ones put here — IBReports, app/js/pages/reports-engine.js) are drawn into it first, so
     // they are blocks like the others: hidden, ordered and counted in the 8 number cards by the same choice
     if (window.IBReports && window.IBReports.mount) { try { window.IBReports.mount(key, root, { redraw: panelDone[key] }); } catch (e) { /* the page's own blocks stay */ } }
@@ -725,10 +736,15 @@
     blocks.forEach((b) => { const kids = items.filter((x) => x.blk === b && x.el !== b); if (kids.length) hide(b, kids.every((x) => x.el.hidden)); });
     const old = root.querySelector(':scope > .pn-allhidden'); if (old) old.remove();
     if (!items.some((x) => !x.el.hidden) && !root.hasAttribute('data-pn-quiet')) { const e = Empty('كل تقارير الصفحة مخفية', 'افتح «تخصيص التقارير» واختار اللي يظهر.'); e.classList.add('pn-allhidden'); root.prepend(e); }
+    zoneUp(items);
   }
+  // the list shows the short reports as the member arranged them in their zone (IBShortReports — short-reports decision 6): the ones he
+  // placed there take that sequence among themselves, in the places they hold in the list
+  const panelArranged = (key, L) => { const SR = window.IBShortReports; if (!SR || !SR.read || !SR.merged) return L; let o = []; try { o = SR.read(key).order; } catch (e) { o = []; }
+    if (!o.length) return L; const at = {}; L.forEach((c, i) => { at[c.id] = i; }); return SR.merged(L.map((c) => c.id), o.filter((id) => id in at)).map((id) => L[at[id]]); };
   // a page with its own popup (the dashboard) lists a zone's blocks with the same choice and saves it in the same place
   const panelList = (key, root) => { const all = panelItems(root); const p = panelPrefs(key, all); const idx = (id) => { const i = p.order.indexOf(id); return i < 0 ? 1000 + all.findIndex((x) => x.id === id) : i; };
-    const hides = panelHides(p, all); return all.slice().sort((a, b) => idx(a.id) - idx(b.id)).map((x) => ({ id: x.id, label: x.label, kind: x.kind, hidden: hides(x) })); };
+    const hides = panelHides(p, all); return panelArranged(key, all.slice().sort((a, b) => idx(a.id) - idx(b.id)).map((x) => ({ id: x.id, label: x.label, kind: x.kind, hidden: hides(x) }))); };
   function customizePanel(key, label, rootArg, done) {
     const root = typeof rootArg === 'function' ? rootArg() : rootArg;
     if (!root) { toast('مفيش لوحة في الصفحة دي'); return; }
@@ -736,14 +752,14 @@
     if (!all.length) { toast('مفيش بلوكات تتخصص في الصفحة دي'); return; }
     const idx = (id) => { const i = p.order.indexOf(id); return i < 0 ? 1000 + all.findIndex((x) => x.id === id) : i; };
     const hides = panelHides(p, all); const nums = all.filter((x) => x.kind === 'رقم').map((x) => x.id);
-    const list = all.slice().sort((a, b) => idx(a.id) - idx(b.id)).map((x) => ({ id: x.id, label: x.label, kind: x.kind, hidden: hides(x) }));
+    const list = panelArranged(key, all.slice().sort((a, b) => idx(a.id) - idx(b.id)).map((x) => ({ id: x.id, label: x.label, kind: x.kind, hidden: hides(x) })));
     const shownNums = (l) => l.filter((c) => c.kind === 'رقم' && !c.hidden).length;
     // «+ تقرير مخصص» and «إضافة تقرير موجود» inside the popup [#19], and a saved report's own row actions (edit — its maker and the admin;
     // off this page — what he put here himself): the popup closes for them and opens again on the page drawn again
     const RP = window.IBReports; let m = null;
     const ctx = { close: () => { if (m) m.close(); }, done: () => { if (done) done(); }, reopen: () => setTimeout(() => customizePanel(key, label, rootArg, done), 80) };
     m = form({ title: 'تخصيص التقارير — ' + label, wide: true, values: { list },
-      note: U.InlineNote({ children: 'اختار اللي يظهر في «' + label + '» ورتّبه بالسحب من المسكة اللي جنب الاسم — كروت الأرقام لحد ' + PANEL_KPI_MAX + ' (شيل كارت عشان تضيف غيره من أرقام الصفحة دي). التخصيص بيتحفظ ليك انت بس، ولكل صفحة/تاب لوحده.' }),
+      note: U.InlineNote({ children: 'اختار اللي يظهر في «' + label + '» ورتّبه بالسحب من المسكة اللي جنب الاسم — كروت الأرقام لحد ' + PANEL_KPI_MAX + ' (شيل كارت عشان تضيف غيره من أرقام الصفحة دي). التخصيص بيتحفظ ليك انت بس، ولكل صفحة/تاب لوحده. والكروت نفسها بتترتّب كمان بالسحب من مكانها في «التقارير المختصرة» أول الصفحة (4 في الصف، ولحد 3 صفوف).' }),
       fields: (f, e, set) => { const full = shownNums(f.list) >= PANEL_KPI_MAX; const cnt = nums.length ? h('p', { class: 't-small help', style: 'margin:0', 'data-pn-kpis': String(shownNums(f.list)) }, 'كروت الأرقام الظاهرة: ' + shownNums(f.list) + ' من ' + PANEL_KPI_MAX + (nums.length > shownNums(f.list) ? ' · تقدر تضيف ' + (nums.length - shownNums(f.list)) + ' من أرقام الصفحة' : '')) : null;
         const wrap = h('div', { class: 'dash-cust', role: 'list' }, f.list.map((c, i) => h('div', { class: 'dc-row', role: 'listitem', 'data-pn-item': c.id },
         Grip(c.label),

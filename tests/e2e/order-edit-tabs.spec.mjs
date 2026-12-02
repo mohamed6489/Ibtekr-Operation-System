@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // The order edit in tabs + «حالة المنتج» and «ملغي» + «+ إضافة منتج» (docs/superpowers/plans/2026-11-14-order-edit-tabs.md, the owner
 // 14 Nov). Mock only: the cases assert the writes the mock recorded (subStatuses / lineAdds / patches) and its copy of 0094's
@@ -30,7 +31,7 @@ const openMenu = async (page, key) => { await sr(page, `[data-more="${key}"]`).f
 const editOrder = async (page, id) => { await openMenu(page, 'o:' + id); await sr(page, '#mpop [data-ma="edit"]').click(); };
 
 test('decisions 3 and 4: ⋮ of a product — «تعديل الحالة على الموقع», no «مسح الأوردر الفرعي» / «تعديل الكمية»; its «تعديل» has no customer data, «حالة المنتج», and «الحالة على الموقع» (several makers only) — «ملغي» there cancels its products', async ({ page }) => {
-  Object.assign(mock.orders.find((o) => o.id === 181668), { confirm: 'مؤكد بدون عربون', confirm_at: new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10) }); // confirmed 30 days ago: late (the owner 15 Nov — from the confirmation)
+  Object.assign(mock.orders.find((o) => o.id === 181668), { confirm: 'مؤكد بدون عربون', confirm_at: cairoDay(-30) }); // confirmed 30 days ago: late (the owner 15 Nov — from the confirmation)
   await openOrders(page);
   const badge = card(page, '181668').locator('select[data-ss="5001"]').locator('xpath=ancestor::div[contains(@class,"row")][1]').locator('.badge');
   await expect(badge).toHaveText('متأخر');

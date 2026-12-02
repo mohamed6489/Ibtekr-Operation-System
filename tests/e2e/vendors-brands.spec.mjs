@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, BRAND, NEW_BRAND, TRANSFER_SINCE, TRANSFER_RETURN } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // The brands of phase 3.2 (decisions 3–7) on the mocked Supabase: the drawer's «البراندات» section for each role, adding / editing a
 // brand (the writes in order, the events, the table and the list's grey line), the special rate (accounts-only column, the share
@@ -10,8 +11,7 @@ const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local'; cons
 const V1 = 'a0000000-0000-4000-8000-000000000001'; const V2 = 'a0000000-0000-4000-8000-000000000002'; const V3 = 'a0000000-0000-4000-8000-000000000003'; // Art Craft, Antikiano, Bian eg (inactive)
 const B1 = BRAND(1), B2 = BRAND(2); // the automatic brands of Art Craft and Antikiano
 const EVIL = '"><img src=x onerror="window.__xss=1">';
-const ymd = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-const TODAY = ymd(new Date()); const daysAgo = (n) => ymd(new Date(Date.now() - n * 86400000));
+const TODAY = cairoDay(); const daysAgo = (n) => cairoDay(-n);
 const dmy = (iso) => iso.split('-').reverse().join('/'); // D.formatDateNumeric
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {

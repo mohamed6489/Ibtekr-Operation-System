@@ -255,7 +255,11 @@ Deno.test('connect_token: the WABA from the portfolio when the WhatsApp scopes n
   assert(graph.calls.some((x: any) => x.path === BIZ + '/owned_whatsapp_business_accounts'));
   // a dead token; a token that reaches no WhatsApp account
   assertEquals((await call(setup({ routes: { 'GET debug_token': { body: { data: { is_valid: false } } } } }).deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin')).body.error, 'bad_token');
-  assertEquals((await call(setup({ routes: { 'GET debug_token': { body: { data: { is_valid: true, granular_scopes: [] } } } } }).deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin')).body.error, 'no_account');
+  const none = setup({ routes: { 'GET debug_token': { body: { data: { is_valid: true, type: 'SYSTEM_USER', granular_scopes: [{ scope: 'whatsapp_business_management' }] } } } } });
+  assertEquals((await call(none.deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin')).body.error, 'no_account');
+  const ev = none.db.rows('cs_channel_events').at(-1);
+  assertEquals([ev.error, ev.summary.type, ev.summary.scopes.whatsapp_business_management], ['no_waba_scope', 'SYSTEM_USER', 'all']);
+  assert(!JSON.stringify(ev).includes(TOKEN));
   // a number off the WhatsApp Business app among others on it: the only coexistence one is picked without asking
   const one = setup({ routes: { ...routes, ['GET ' + WABA + '/phone_numbers']: { body: { data: [{ id: OTHER, display_phone_number: '+1 555', is_on_biz_app: false }, { id: PHONE_ID, display_phone_number: '+20 10 40353675', is_on_biz_app: true }] } }, ['POST ' + PHONE_ID + '/smb_app_data']: { body: { request_id: 'r' } } } });
   const auto = await call(one.deps, { action: 'connect_token', token: TOKEN }, 'jwt-admin');

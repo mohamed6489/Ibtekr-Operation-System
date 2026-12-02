@@ -1,4 +1,4 @@
--- 0204 — the saved reports (0195): a shared report is its maker's to change only while he may still give that «مين يشوفه»
+-- 0205 — the saved reports (0195): a shared report is its maker's to change only while he may still give that «مين يشوفه»
 -- (docs/superpowers/plans/2026-12-02-report-edit-scope.md).
 --
 -- 0195 let the member who made a report edit and delete it whoever it was shown to, and asked «may he give this "مين يشوفه"?»

@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, XSS_NAME, IBAN, CONTRACT_PATH, CONTRACT_BYTES, CONTRACT_EXPIRES, SUPABASE_URL } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
-// the page reads the real clock (IBVendors.today, local date); the browser runs on this machine
-const ymd = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-const TODAY = ymd(new Date());
+// the page reads the real clock (IBVendors.today, its local date — Cairo's: the config's timezoneId)
+const TODAY = cairoDay();
 const dmy = (iso) => iso.split('-').reverse().join('/'); // D.formatDateNumeric
 // The vendors page (block 28) on the sync's vendors table (phase 3 Task B): the list and the drawer from IBVendors, every edit
 // written through its write-through store (a refused write puts the old value back and says why), the rates and the bank behind

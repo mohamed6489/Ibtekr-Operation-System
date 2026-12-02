@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoStamp } from './cairo.mjs';
 // The orders archive (0182 — docs/superpowers/plans/2026-11-30-orders-archive.md, Safwat 30 Nov): two tabs on the orders page
 // («الأوردرات الحالية» / «الأرشيف»), orders go in and come out by the bulk bar only, a status the archive does not take blocks the
 // whole move with a popup naming them, an archived order is read-only (its card, its popup, the adapter) until taken out, and a
 // search finds it tagged «في الأرشيف». Mock only (the seed below + mock.archiveCalls / mock.patches); E2E_SUPABASE_LIVE=1 skips.
 const ADMIN = 'admin.dev@ibtekr.local'; const ACCOUNTS = 'accounts.dev@ibtekr.local'; // accounts: orders.status N
 let mock = null; let pageErrors = [];
-const ago = (d) => { const t = new Date(Date.now() - d * 864e5); t.setUTCHours(10, 0, 0, 0); return t.toISOString(); };
+const ago = (d) => cairoStamp(-d); // d days ago on Cairo's calendar, at its noon
 test.beforeEach(async ({ page }) => {
   test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the writes it recorded)');
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));

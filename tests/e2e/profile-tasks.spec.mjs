@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday } from './hr-mock.mjs';
+import { addDays } from './cairo.mjs';
 
 // «ملفي › مهامي» on the server (phase 10 decision 25, 0048 hr_tasks): the member's today with «من امبارح», a task the admin put on them
 // («من …», no «حذف»), «ضيف مهمة» with Enter (the field keeps its focus), a status with its reason, the checkbox to «خلصت», «حذف», the
@@ -10,7 +11,6 @@ import { hrToday } from './hr-mock.mjs';
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
 const ADMIN_ID = '00000000-0000-4000-8000-000000000001'; const OPS_ID = '00000000-0000-4000-8000-000000000002'; const ACC_ID = '00000000-0000-4000-8000-000000000004';
 const T = hrToday();
-const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const at = (h) => new Date(Date.now() - h * 3600000).toISOString();
 const SEED = {
   hrMembers: [{ member_id: OPS_ID }, { member_id: ACC_ID }],

@@ -20,6 +20,7 @@
 // Spec files call installSupabaseMock(page) unless E2E_SUPABASE_LIVE=1: then installLiveConfig(page) points the app at the
 // staging project in E2E_SUPABASE_URL / E2E_SUPABASE_ANON_KEY (never at whatever app/config.js holds), or skips without them.
 import { browserShift } from './clock.mjs'; // the e2e clock moved off a month's first and last days (1 Dec) — first, before the other mocks
+import { cairoDay, cairoDayOf, cairoMonth, cairoStamp, isDay } from './cairo.mjs'; // the days are Cairo's, as the app's and the server's — never the UTC day of an instant
 import { buildStudio, matchWooBrand, sheetCsvUrl, wooBrandIds } from '../../supabase/functions/_shared/woo-studio.js';
 import { parseWrite, parseStudio, parsePrompts, parseExtract, cleanWrite, cleanStudio, cleanPrompts, cleanExtract, shotPromptRows, aiSettings } from '../../supabase/functions/_shared/ai-content.js';
 import { parseGenerate, parseEdit, parseCreate, imageSettings, creditsFor, usdOf, studioPathOk, studioGenPath, studioEditPath, toolPath, renameInState, flowShotPrompt, MODEL_IDS } from '../../supabase/functions/_shared/ai-images.js';
@@ -62,8 +63,8 @@ const ACC_NAMES = ['حساب البنك', 'حساب بوسطة', 'حساب با�
 
 const ADMIN = '00000000-0000-4000-8000-000000000001';
 const T0 = '2026-10-22T00:00:00Z';
-const ymd = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-export const CONTRACT_EXPIRES = ymd(new Date(Date.now() + 20 * 86400000)); // within 30 days of the clock: the «expiring» branch
+// the days below are worked out again for every install (freshDays): a worker lives longer than a day lasts
+export let CONTRACT_EXPIRES = cairoDay(20); // within 30 days of the clock: the «expiring» branch
 export const USERS = [
   { id: ADMIN, member_code: 'M01', name: 'صفوت كمال', email: 'admin.dev@ibtekr.local', phone: '01000000001', role_id: 'admin', title: 'المؤسس والمدير العام', dept: 'الإدارة', manager_id: null, status: 'active', twofa: false, custom_perms: {}, created_at: T0 },
   { id: '00000000-0000-4000-8000-000000000002', member_code: 'M02', name: 'سارة أحمد', email: 'ops.dev@ibtekr.local', phone: '01000000002', role_id: 'ops', title: 'مديرة العمليات', dept: 'العمليات', manager_id: ADMIN, status: 'active', twofa: false, custom_perms: {}, created_at: T0 },
@@ -207,7 +208,8 @@ export const BRAND = (n) => 'd0000000-0000-4000-8000-00000000000' + n; // the au
 export const NEW_BRAND = (n) => 'e0000000-0000-4000-8000-' + String(n).padStart(12, '0'); // the n-th brand inserted on this install (by the popup or the trigger)
 // phase 3.2 (decision 7): with installSupabaseMock(page, { transfer: true }) Antikiano's brand is with Bian eg from 8 days ago,
 // temporarily (back in 30 days) — order 181668 (6 days ago) falls after that date, 180656 (10 days ago) before it
-export const TRANSFER_SINCE = ymd(new Date(Date.now() - 8 * 86400000)); export const TRANSFER_RETURN = ymd(new Date(Date.now() + 30 * 86400000));
+export let TRANSFER_SINCE = cairoDay(-8); export let TRANSFER_RETURN = cairoDay(30);
+const freshDays = () => { CONTRACT_EXPIRES = cairoDay(20); TRANSFER_SINCE = cairoDay(-8); TRANSFER_RETURN = cairoDay(30); };
 // status_map after 0009 (system status ↔ WooCommerce slug): 0007's «تم RTC» row (id 6) became «فشل» = failed, from_woo, sort 10
 const STATUS_MAP = [['قيد الانتظار', 'pending', 'both'], ['جاري التنفيذ', 'processing', 'both'], ['معلّق', 'on-hold', 'both'], ['جاهز للشحن', 'ready-shipping', 'both'], ['قيد الشحن', 'in-shipping', 'both'],
   ['فشل', 'failed', 'from_woo', 10], ['مكتمل', 'completed', 'both'], ['استرجاع', 'refunded', 'both'], ['ملغي', 'cancelled', 'both']].map(([system_status, woo_status, direction, sort], i) => ({ id: i + 1, system_status, woo_status, direction, sort: sort || i + 1, base: null }));
@@ -215,7 +217,7 @@ const CONFIRMS = ['مؤكد بعربون', 'مؤكد بدون عربون', 'غي
 // order_items.status check list (0007): block 29's 11 sub-statuses or ''
 const ITEM_STATUSES = ['', 'غير مؤكد', 'مؤكد', 'قيد التنفيذ', 'جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المخزن للعميل', 'جاهز للشحن من المبتكر للمخزن', 'تم الشحن للمخزن', 'وصل المخزن', 'تم الشحن للعميل', 'مرتجع للمخزن', 'مرتجع للمبتكر', 'ملغي']; // 'ملغي': 0094
 function ordersSeed(opts = {}) {
-  const ago = (d) => { const t = new Date(Date.now() - d * 864e5); t.setUTCHours(10, 0, 0, 0); return t.toISOString(); };
+  const ago = (d) => cairoStamp(-d); // d days ago on Cairo's calendar, at its noon: the order's age is d at any hour
   const vendor = (n, woo, name, status = 'active', more = {}) => ({ id: VND(n), woo_vendor_id: woo, name, aliases: [], phone: null, email: null, status, commission_pct: null, raw: { id: woo, shop_url: SITE + '/store/' + name.toLowerCase().replace(/\s+/g, '-') + '/' }, created_at: T0, updated_at: T0,
     legal_name: null, category: null, main_categories: [], alt_phone: null, address: null, instagram: null, store_url: null, lead_days: 7, deposit_policy: null, notes: null, joined_at: '2026-03-01', contract: null, opening_balance: 0,
     contact_name: null, address_parts: null, social: null, logo_url: null, banner_url: null, woo_payment_methods: null, woo_snapshot: null, push_pending: null, woo_synced_at: null, photo_path: null, ...more }); // 0014 (phase 3.3)
@@ -261,7 +263,7 @@ function ordersSeed(opts = {}) {
     wooBrands: [{ id: 3, name: 'Art Craft', slug: 'art-craft', parent_id: null, updated_at: T0 }, { id: 4, name: 'Antikiano', slug: 'antikiano', parent_id: null, updated_at: T0 }],
     orders: [
       order({ id: 181668, bosta_tracking: '70123456', bosta_state: 'Pickup requested', bosta_delivery: 'dlv181668', bosta_cod: 3541, customer_name: 'سلوى زيتوني', customer_phone: '01200007052', customer_state: 'EG-01', customer_city: 'مدينة نصر', customer_address: 'شارع عباس العقاد', status: 'جاري التنفيذ', woo_status: 'processing', total: 3541, customer_note: 'اتصلوا قبل التوصيل\nالدور التالت\nالشقة 12', placed_at: ago(6) }),
-      order({ id: 180686, customer_name: 'هدير عميل', customer_phone: '01000007030', status: 'جاري التنفيذ', woo_status: 'processing', confirm: 'مؤكد بدون عربون', confirm_at: ago(5).slice(0, 10), total: 1002, placed_at: ago(8) }),
+      order({ id: 180686, customer_name: 'هدير عميل', customer_phone: '01000007030', status: 'جاري التنفيذ', woo_status: 'processing', confirm: 'مؤكد بدون عربون', confirm_at: cairoDay(-5), total: 1002, placed_at: ago(8) }),
       order({ id: 180656, customer_name: XSS_NAME, customer_phone: '01000007016', customer_state: 'EG-14', customer_address: 'ش التحرير', status: 'معلّق', woo_status: 'on-hold', confirm: 'في انتظار الرد', total: 899, note: 'هتأكد الأسبوع الجاي', placed_at: ago(10) }),
       order({ id: 150001, customer_name: 'أوردر قديم', customer_phone: '01000000000', status: 'مكتمل', woo_status: 'completed', total: 500, placed_at: ago(400) }),
     ],
@@ -342,6 +344,7 @@ const claims = (token) => { try { return JSON.parse(Buffer.from(token.split('.')
 
 export async function installSupabaseMock(page, opts = {}) {
   await browserShift(page); // the page's Date on the worker's moved clock (clock.mjs)
+  freshDays();
   const issued = new Set(); const refresh = new Map(); let n = 0;
   // logoutScopes: the ?scope= of each /logout; afterLogout: each request that reached the origin after the first logout, as
   // 'METHOD /path' (so a failing check names it);
@@ -404,9 +407,9 @@ export async function installSupabaseMock(page, opts = {}) {
   // five channels disconnected; csWrites: each insert / update / delete a member sent as { table, op, ...columns } (never the phone).
   const CS_C = (n) => 'c0000000-0000-4000-8000-' + String(n).padStart(12, '0'); const CS_K = (n) => 'd1000000-0000-4000-8000-' + String(n).padStart(12, '0');
   const csAgo = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
-  // a time «أمس» at any hour: yesterday's noon (local, as the page labels it) minus minutes — an offset from now alone lands on today
+  // a time «أمس» at any hour: yesterday's noon (Cairo's, as the page labels it) minus minutes — an offset from now alone lands on today
   // late in the evening (the closed vendors' conversation read «12:20 ص» at 23:40 UTC, 6 Nov)
-  const csYday = (minutes) => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(12, 0, 0, 0); return new Date(d.getTime() - minutes * 60000).toISOString(); };
+  const csYday = (minutes) => new Date(Date.parse(cairoStamp(-1)) - minutes * 60000).toISOString();
   mock.cs = {
     customers: mock.orders.map((o) => ({ phone: normPhone(o.customer_phone), name: o.customer_name, city: o.customer_city || null, address: o.customer_address || null, province: o.customer_state || null }))
       .filter((c, i, a) => c.phone && a.findIndex((x) => x.phone === c.phone) === i)
@@ -477,13 +480,13 @@ export async function installSupabaseMock(page, opts = {}) {
     if (!name || name.length > 80 || mock.brands.some((b) => b.origin_vendor_id === v.id || b.store_vendor_id === v.id) || mock.brands.some((b) => nameKey(b.name) === nameKey(name))) return;
     brandSeq += 1; const m = /[A-Za-z]/.exec(name); const id = NEW_BRAND(brandSeq);
     mock.brands.push({ id, name, code: m ? m[0].toUpperCase() : 'X', aliases: v.aliases ?? [], store_vendor_id: v.woo_vendor_id != null ? v.id : null, origin_vendor_id: v.id, created_by: 'system', created_at: now, updated_at: now });
-    ownerSeq += 1; mock.brandOwners.push({ id: ownerSeq, brand_id: id, vendor_id: v.id, since: v.joined_at || now.slice(0, 10), return_on: null, reason: null, set_by: 'system', created_at: now });
+    ownerSeq += 1; mock.brandOwners.push({ id: ownerSeq, brand_id: id, vendor_id: v.id, since: v.joined_at || now.slice(0, 10) /* the trigger's current_date: the database's (UTC) day — the page always sends joined_at */, return_on: null, reason: null, set_by: 'system', created_at: now });
   };
   // vendorLogins / vault: the 0012 table and vault.secrets (ordersSeed()); rpcs: each vendor_login_set_password / vendor_login_reveal call
   // as { fn, vendor_id, by, result } — never the password; vaultDown: both RPCs answer 0A000 (a Postgres without Vault).
   let vendorSeq = 0; let rateSeq = 3;
   // the after-insert trigger of vendor_rates: vendors.commission_pct = the rate effective today
-  const effectiveRate = (vid) => { const today = new Date().toISOString().slice(0, 10); const v = mock.vendors.find((x) => x.id === vid); if (!v) return; const cur = mock.vendorRates.filter((r) => r.vendor_id === vid && r.since <= today).sort((a, b) => (a.since < b.since ? -1 : 1)).pop(); v.commission_pct = cur ? cur.rate : null; };
+  const effectiveRate = (vid) => { const today = cairoDay(); const v = mock.vendors.find((x) => x.id === vid); if (!v) return; const cur = mock.vendorRates.filter((r) => r.vendor_id === vid && r.since <= today).sort((a, b) => (a.since < b.since ? -1 : 1)).pop(); v.commission_pct = cur ? cur.rate : null; };
   let activityId = mock.activityRows.length; let catRateSeq = mock.vendorCategoryRates.length;
   const profileOf = (id) => mock.profiles.find((x) => x.id === id) || null;
   const userJson = (u) => authUser(u, mock.factors.filter((x) => x.user_id === u.id).map(({ user_id, ...x }) => ({ ...x })));
@@ -670,7 +673,7 @@ export async function installSupabaseMock(page, opts = {}) {
               if (!mock.inv.inv_lots.some((l) => l.id === r.lot_id)) return refuse(409, '23503', 'inv_moves_lot_id_fkey');
               rec = { label: null, reason: null, ref: null, note: null, ...r, id: mock.inv.inv_moves.reduce((n, m) => Math.max(n, m.id), 0) + 1, by: u.id, at: now };
             } else if (t === 'inv_lots') rec = { product_id: null, vendor_id: null, order_id: null, item_id: null, ref: null, loc: null, cost: 0, condition: null, condition_note: null, note: null, ...r, closed_at: null, created_by: u.id, created_at: now };
-            else if (t === 'inv_consolidations') { if (rows.some((x) => x.order_id === r.order_id && x.status === 'open')) return refuse(409, '23505', 'inv_consolidations_open_idx'); rec = { zone: 'T', ...r, status: 'open', carrier: null, since: now.slice(0, 10), created_by: u.id, created_at: now }; }
+            else if (t === 'inv_consolidations') { if (rows.some((x) => x.order_id === r.order_id && x.status === 'open')) return refuse(409, '23505', 'inv_consolidations_open_idx'); rec = { zone: 'T', ...r, status: 'open', carrier: null, since: cairoDay(), created_by: u.id, created_at: now }; }
             else if (t === 'inv_consolidation_items') { const c = mock.inv.inv_consolidations.find((x) => x.id === r.consolidation_id); const it = mock.orderItems.find((x) => String(x.id) === String(r.item_id)); if (!c || c.status !== 'open' || !it || Number(it.order_id) !== Number(c.order_id)) return rls(); rec = { ...r }; }
             else if (t === 'inv_counts') rec = { note: null, ...r, id: rows.reduce((n, x) => Math.max(n, x.id), 0) + 1, status: 'open', started_by: u.id, started_at: now, approved_by: null, approved_at: null, paused_at: null, paused_by: null };
             else if (t === 'inv_count_lines') { if ((mock.inv.inv_counts.find((x) => x.id === r.count_id) || {}).paused_at) return refuse(403, '42501', 'the count is paused'); rec = { counted: null, note: null, ...r, system: onHand(r.lot_id) }; }
@@ -738,7 +741,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const b = body(); const now = new Date().toISOString(); const roles = tkRoles(u);
         const who = { name: u.name, role: roles[0] || (ROLES.find((r) => r.id === u.role_id) || {}).name || 'عضو' };
         const ev = (tk, kind, text, oldV, newV, files) => { mock.ticketEvents.push({ id: mock.ticketEvents.reduce((m, e) => Math.max(m, e.id), 0) + 1, ticket_id: tk.id, kind, at: now, actor: u.id, actor_name: who.name, actor_role: who.role, text, old_value: oldV ?? null, new_value: newV ?? null, attachments: files || [] }); tk.last_update = now; };
-        const day = (v) => { if (v == null || String(v).trim() === '') return null; const x = String(v).trim(); const d = new Date(x + 'T00:00:00Z'); return /^\d{4}-\d{2}-\d{2}$/.test(x) && Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === x ? x : undefined; };
+        const day = (v) => { if (v == null || String(v).trim() === '') return null; const x = String(v).trim(); return isDay(x) ? x : undefined; };
         const filesOf = (a) => { if (a == null) return []; if (!Array.isArray(a) || a.length > 10) return undefined; const out = [];
           for (const f of a) { if (!f || typeof f.path !== 'string' || !new RegExp('^' + u.id + '/[A-Za-z0-9][A-Za-z0-9._-]{0,159}$').test(f.path)) return undefined; if (out.some((x) => x.path === f.path)) continue;
             const obj = mock.ticketObjects.get(f.path); const type = String(obj ? obj.type : f.type || '').split(';')[0]; const size = obj ? obj.size : Number(f.size);
@@ -1189,7 +1192,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!(Number(b.p_amount) > 0)) return bad('amount');
         if (!['فقد المنتج', 'تلف المنتج في المخزن', 'أخرى'].includes(b.p_reason)) return bad('reason');
         if (b.p_reason === 'أخرى' && !String(b.p_note || '').trim()) return bad('note');
-        const day = new Date().toISOString().slice(0, 10); let move = null;
+        const day = cairoDay(); let move = null;
         if (b.p_kind === 'deposit') { accSeq += 1; move = accSeq; mock.acc.acc_vendor_moves.push({ id: move, vendor_id: lot.vendor_id, on_date: day, direction: 'deposit', kind: 'أخرى', kind_name: 'تعويض فقد' + (lot.order_id ? ' — IB-' + lot.order_id : ''), amount: Number(b.p_amount), note: b.p_reason, account: null, created_by: u.id, created_at: new Date().toISOString(), updated_by: null, updated_at: null, voided_by: null, voided_at: null, settled_by: null, settled_at: null }); }
         const id = mock.badDebts.length + 1;
         mock.badDebts.push({ id, lot_id: b.p_lot, vendor_id: lot.vendor_id, kind: b.p_kind, amount: Number(b.p_amount), reason: b.p_reason, note: String(b.p_note || '').trim() || null, on_date: day, vendor_move_id: move, created_by: u.id, created_at: new Date().toISOString() });
@@ -1203,15 +1206,16 @@ export async function installSupabaseMock(page, opts = {}) {
       }
       // accounts_sales (0019, 0184, 0193 — Safwat 1 Dec [#9, #10]): the groups each on its own — completed / refunded / cancelled / failed by
       // the day the order MOVED to its status (the mock: status_at — set when a write here changes the status, as the system's log does —
-      // else the site's completion date, else its last-modified date, else the order's day; the mock uses the UTC date), in_progress /
+      // else the site's completion date, else its last-modified date, else the order's day — each as a Cairo date, like the server), in_progress /
       // on_hold = now whatever the range, placed = the orders placed in the range. A product «ملغي» counts in «cancelled» on its order's
       // day whatever its order's status (the totals' orders stay by the order's own status). accounts_sales_orders: the orders of one group.
       if (method === 'POST' && (path === '/rest/v1/rpc/accounts_sales' || path === '/rest/v1/rpc/accounts_sales_orders')) {
         const b = body(); if (hasPerm(u, 'accounts.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'accounts.view is needed' });
         if (!b.p_from || !b.p_to || b.p_to < b.p_from) return json(400, { code: '22023', details: null, hint: null, message: 'bad range' });
         const grp = (st) => ({ 'مكتمل': 'completed', 'استرجاع': 'refunded', 'ملغي': 'cancelled', 'فشل': 'failed', 'معلّق': 'on_hold' }[st] || (['جاري التنفيذ', 'جاهز للشحن', 'قيد الشحن'].includes(st) ? 'in_progress' : null));
-        const NOW = ['in_progress', 'on_hold']; const day = (x) => String(x || '').slice(0, 10); const inR = (d) => d >= b.p_from && d <= b.p_to;
-        const moved = (o) => (o.status_at ? [day(o.status_at), 'log'] : o.status === 'مكتمل' && o.raw && o.raw.date_completed_gmt ? [day(o.raw.date_completed_gmt), 'site_completed'] : o.woo_updated_at ? [day(o.woo_updated_at), 'site_modified'] : [day(o.placed_at), 'placed']);
+        const NOW = ['in_progress', 'on_hold']; const day = (x) => (x ? cairoDayOf(x) : ''); const inR = (d) => d >= b.p_from && d <= b.p_to;
+        const gmtDay = (s) => cairoDayOf(String(s).slice(0, 19) + 'Z'); // the site's GMT text («2026-11-24T10:20:30») is a moment of UTC (site_gmt)
+        const moved = (o) => (o.status_at ? [day(o.status_at), 'log'] : o.status === 'مكتمل' && o.raw && o.raw.date_completed_gmt ? [gmtDay(o.raw.date_completed_gmt), 'site_completed'] : o.woo_updated_at ? [day(o.woo_updated_at), 'site_modified'] : [day(o.placed_at), 'placed']);
         const rates = isAdmin(u) || hasPerm(u, 'sensitive.commission') === 'F'; // the agreement stays with its key (security review)
         const shareOf = (i, d) => { const rate = i.commission_rate != null ? Number(i.commission_rate) : !rates ? 0 : Number((mock.vendorRates.filter((r) => r.vendor_id === i.vendor_id && r.since <= d).sort((a, c) => (a.since < c.since ? 1 : -1))[0] || {}).rate || 0); return (Number(i.total) || 0) * rate / 100 + (Number(i.commission_fee) || 0); };
         const itemsOf = (o) => mock.orderItems.filter((x) => Number(x.order_id) === Number(o.id) && !x.removed);
@@ -1291,14 +1295,14 @@ export async function installSupabaseMock(page, opts = {}) {
       }
       // ai_month_credits (0025): this Cairo month's image credits of the rows the member reads (RLS: own rows, the admin's all)
       if (method === 'POST' && path === '/rest/v1/rpc/ai_month_credits') {
-        const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
-        const inMonth = (x) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date(x.created_at)) === month;
+        const month = cairoMonth();
+        const inMonth = (x) => cairoDayOf(x.created_at).slice(0, 7) === month;
         return json(200, mock.aiRuns.filter((x) => x.action === 'image' && (isAdmin(u) || x.created_by === u.id) && inMonth(x)).reduce((t, x) => t + (Number(x.credits) || 0), 0));
       }
       // ai_month_cost (0024): this Cairo month's cost of the rows the member reads (RLS: own rows, the admin's all)
       if (method === 'POST' && path === '/rest/v1/rpc/ai_month_cost') {
-        const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
-        const inMonth = (x) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date(x.created_at)) === month;
+        const month = cairoMonth();
+        const inMonth = (x) => cairoDayOf(x.created_at).slice(0, 7) === month;
         return json(200, Math.round(mock.aiRuns.filter((x) => (isAdmin(u) || x.created_by === u.id) && inMonth(x)).reduce((t, x) => t + (Number(x.cost_usd) || 0), 0) * 1e6) / 1e6);
       }
       // settings (0002): read with settings.view <> N; team / integrations / security written with settings.team = F, every other
@@ -1357,7 +1361,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (hasPerm(u, 'products.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'products.view is needed' });
         if (!b.p_from || !b.p_to || b.p_to < b.p_from) return json(400, { code: '22023', details: null, hint: null, message: 'bad range' });
         if (mock.reportFail) return json(500, { code: 'XX000', details: null, hint: null, message: 'boom' });
-        const sold = mock.orders.filter((o) => { const d = String(o.placed_at || '').slice(0, 10); return d >= b.p_from && d <= b.p_to && !['ملغي', 'استرجاع', 'فشل'].includes(o.status); });
+        const sold = mock.orders.filter((o) => { const d = o.placed_at ? cairoDayOf(o.placed_at) : ''; return d >= b.p_from && d <= b.p_to && !['ملغي', 'استرجاع', 'فشل'].includes(o.status); });
         const prod = (id) => mock.products.find((p) => Number(p.id) === Number(id));
         const lines = sold.flatMap((o) => mock.orderItems.filter((i) => Number(i.order_id) === Number(o.id) && !i.removed)).map((i) => {
           const p = i.product_id != null ? prod(i.product_id) : null; const en = p && p.lang === 'ar' && p.translation_ids ? Number(p.translation_ids.en) : null;
@@ -1564,7 +1568,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!['fixed', 'category_based'].includes(type) || rate == null || !(rate >= 0 && rate <= 65) || (flat != null && !(flat >= 0)) || !Array.isArray(cats)) return refuse(400, '22023', 'bad commission');
         if (cats.some((c) => !c || !Number.isInteger(c.id) || c.id <= 0 || (c.rate != null && !(c.rate >= 0 && c.rate <= 65)) || (c.flat != null && !(c.flat >= 0)))) return refuse(400, '22023', 'bad category item');
         if (!mock.vendors.some((x) => x.id === vid)) return refuse(400, 'P0002', 'vendor not found');
-        const d = new Date(); const since = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); const now = d.toISOString();
+        const since = cairoDay(); const now = new Date().toISOString(); // v_today: today in Cairo (0015 / 0016)
         const row = mock.vendorRates.find((x) => x.vendor_id === vid && x.since === since);
         if (row) Object.assign(row, { rate, flat, set_by: u.name, commission_type: type }); else { rateSeq += 1; mock.vendorRates.push({ id: rateSeq, vendor_id: vid, rate, flat, since, set_by: u.name, created_at: now, commission_type: type }); }
         for (const c of cats) {
@@ -1585,8 +1589,8 @@ export async function installSupabaseMock(page, opts = {}) {
         if (flat != null && !(flat >= 0)) return refuse(400, '22023', 'the flat fee must be 0 or more');
         if (cat && !(Number.isInteger(cid) && cid > 0)) return refuse(400, '22023', 'the category id must be a positive integer');
         if (!mock.vendors.some((x) => x.id === vid)) return refuse(400, 'P0002', 'vendor not found');
-        const d = new Date(); const since = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
-        const list = cat ? mock.vendorCategoryRates : mock.vendorRates; const now = d.toISOString();
+        const since = cairoDay(); // v_today: today in Cairo (0015)
+        const list = cat ? mock.vendorCategoryRates : mock.vendorRates; const now = new Date().toISOString();
         const row = list.find((x) => x.vendor_id === vid && x.since === since && (!cat || Number(x.woo_category_id) === cid));
         if (row) Object.assign(row, { rate, flat, set_by: u.name });
         else if (cat) { catRateSeq += 1; list.push({ id: catRateSeq, vendor_id: vid, woo_category_id: cid, rate, flat, since, set_by: u.name, created_at: now }); }
@@ -2233,6 +2237,7 @@ export async function installSupabaseMock(page, opts = {}) {
           const type = row.batch_type === 'Variable' ? 'Variable' : 'Simple';
           let batch = row.batch_id ? mock.studioBatches.find((x) => x.id === row.batch_id && !x.archived_at) : null;
           const brand = mock.brands.find((x) => x.id === row.brand_id) || null; const vendor = mock.vendors.find((x) => x.id === row.vendor_id) || null;
+          // the title's day is the server's own (ai-images: deps.now().slice(0, 10) — UTC's, like the page's own batch titles), not a day of the calendar the rows are counted on
           if (!batch) { mock.studioSeq += 1; batch = { id: '0b6f2f5e-1d2c-4a8b-9e3f-' + String(mock.studioSeq).padStart(12, '0'), title: (row.label || row.folder || (brand && brand.name) || 'Magnific') + ' — ' + type + ' · ' + new Date().toISOString().slice(0, 10), brand_id: brand ? brand.id : null, vendor_id: vendor ? vendor.id : null, type, state: {}, step: 2, status: 'draft', result: null, created_by: u.id, updated_at: new Date().toISOString(), archived_at: null }; mock.studioBatches.unshift(batch); mock.studioWrites.push({ op: 'import', id: batch.id }); }
           const items = Array.isArray(row.items) ? row.items : []; const firstOf = new Set(items.map((it) => (Array.isArray(it.images) ? it.images[0] : null)));
           const paths = (row.urls || []).map((link, i) => { if (Array.isArray(row.paths) && typeof row.paths[i] === 'string') return row.paths[i]; let ok = false; try { const x = new URL(link); ok = x.protocol === 'https:' && x.hostname === 'pikaso.cdnpk.net'; } catch (e) { ok = false; } if (!ok) return null; const k = batch.id + '/row' + (i + 1) + '-' + (firstOf.has(i) ? 'main' : 'ref') + '-' + stamp + '.png'; mock.studioObjects.set(k, { type: 'image/png', size: PNG_1PX.length, by: 'import' }); return k; });
@@ -2329,8 +2334,8 @@ export async function installSupabaseMock(page, opts = {}) {
       const base = { id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'image', source, label, product_id: productId, batch_id: batchId, item_index: itemIndex, model, credits: 0, cost_usd: 0, output: null };
       // the cap (0025 ai_image_run_start): this Cairo month's image credits + the planned ones over settings «ai».image_monthly_credits
       const cfg = imageSettings((mock.settings.find((x) => x.section === 'ai') || {}).data, {});
-      const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date());
-      const spent = mock.aiRuns.filter((x) => x.action === 'image' && new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date(x.created_at)) === month).reduce((t, x) => t + (Number(x.credits) || 0), 0);
+      const month = cairoMonth();
+      const spent = mock.aiRuns.filter((x) => x.action === 'image' && cairoDayOf(x.created_at).slice(0, 7) === month).reduce((t, x) => t + (Number(x.credits) || 0), 0);
       if ((cfg.monthlyCredits != null && spent + planned > cfg.monthlyCredits) || mock.imgFail === 'ai_cap') { mock.aiRuns.push({ ...base, status: 'cap', error: 'ai_cap' }); return json(402, { error: 'ai_cap' }); }
       const fail = mock.imgFail;
       if (fail === 'not_configured' || fail === 'busy' || fail === 'ai_error') { mock.aiRuns.push({ ...base, status: 'error', error: fail, credits: fail === 'busy' ? planned : 0, cost_usd: fail === 'busy' ? usdOf(planned) : 0 }); return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : 502, fail === 'not_configured' ? { error: fail, configured: false } : { error: fail }); }
@@ -2371,7 +2376,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (String(b.token || '').length < 40) return json(400, { error: 'bad_request', field: 'token' });
         if ((b.waba_id && !/^\d{5,30}$/.test(String(b.waba_id))) || (b.phone_id && !/^\d{5,30}$/.test(String(b.phone_id)))) return json(400, { error: 'bad_request', field: b.waba_id && !/^\d{5,30}$/.test(String(b.waba_id)) ? 'waba_id' : 'phone_id' });
         const nums = W.tokenNumbers || (b.phone_id ? [{ id: String(b.phone_id), waba_id: String(b.waba_id || ''), display: '+1 555 161 0811', name: 'Test Number', biz_app: false }] : []);
-        if (!nums.length) return json(400, { error: 'no_account' });
+        if (!nums.length || (W.noScope && !b.waba_id)) return json(400, { error: 'no_account' });
         const picked = b.phone_id ? nums.find((n) => n.id === String(b.phone_id)) : nums.length === 1 ? nums[0] : nums.filter((n) => n.biz_app).length === 1 ? nums.find((n) => n.biz_app) : null;
         if (!picked && b.phone_id) return json(400, { error: 'no_number' });
         if (!picked) return json(200, { result: 'choose', numbers: nums });
@@ -2968,7 +2973,7 @@ export async function installSupabaseMock(page, opts = {}) {
         w.status = 'approved'; w.synced_at = new Date().toISOString();
         // Dokan lowers the maker's balance; 0078: the maker's open moves settle against the request (acc_settle_withdrawal's rule)
         const balRow = mock.acc.dokan_balances.find((x) => x.vendor_id === w.vendor_id); if (balRow && balRow.balance != null) balRow.balance = Math.round((Number(balRow.balance) - Number(w.amount)) * 100) / 100;
-        const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        const day = cairoDay();
         const open = mock.acc.acc_vendor_moves.filter((m) => m.vendor_id === w.vendor_id && !m.voided_at && m.settled_by == null && String(m.on_date) <= day);
         const net = open.reduce((x, m) => x + (m.direction === 'withdraw' ? Number(m.amount) : -Number(m.amount)), 0);
         const last = mock.acc.acc_vendor_settlements.filter((x) => x.vendor_id === w.vendor_id).sort((a, c) => a.id - c.id).pop(); const cin = last ? Number(last.carry_out) : 0;

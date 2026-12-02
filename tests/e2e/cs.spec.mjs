@@ -532,9 +532,22 @@ test('2 Dec (#3441128): the System User token alone — several numbers → the 
   await page.goto('/wa-connect.html');
   await page.locator('#wc-manual > summary').click();
   await expect(page.locator('#wc-manual')).toContainText('#3441128');
+  // a short paste: the answer is right under the button (not only at the top of the card)
+  await page.locator('#wc-token').fill('EAAT123');
+  await page.locator('#wc-manual-go').click();
+  await expect(page.locator('#wc-mmsg')).toBeVisible();
+  await expect(page.locator('#wc-mmsg')).toContainText('الزق التوكن كامل');
+  // something not digits in «متقدّم» (a browser auto-fill): it opens on the field and says to clear it
+  await page.locator('#wc-adv > summary').click(); await page.locator('#wc-waba').fill('admin@x'); await page.locator('#wc-adv > summary').click();
+  await page.locator('#wc-token').fill('EAAT' + 'y'.repeat(60));
+  await page.locator('#wc-manual-go').click();
+  await expect(page.locator('#wc-mmsg')).toContainText('امسح الخانتين');
+  await expect(page.locator('#wc-waba')).toBeVisible();
+  await page.locator('#wc-waba').fill('');
   await page.locator('#wc-token').fill('EAAT' + 'y'.repeat(60));
   await page.locator('#wc-manual-go').click();
   await expect(page.locator('#wc-pick input[type=radio]')).toHaveCount(2);
+  await expect(page.locator('#wc-mmsg')).toContainText('اختار الرقم');
   await expect(page.locator('#wc-token')).toHaveValue(''); // cleared right after the first call
   expect(mock.waCloud.linked).toBe(false);
   await page.locator('#wc-pick label', { hasText: '+20 10 40353675' }).click();
@@ -542,6 +555,18 @@ test('2 Dec (#3441128): the System User token alone — several numbers → the 
   await expect(page.locator('#wc-title')).toContainText('اتربط واتساب +20 10 40353675');
   await expect(page.locator('#wc-text')).toContainText('المحادثات القديمة (آخر 6 شهور) وجهات الاتصال اتطلبوا');
   expect(mock.waCloud.last).toMatchObject({ manual: true, phone_id: '1111122222', token_len: 64 });
+  // a System User token on «all assets»: no WABA in it → «متقدّم» opens on the WABA id; the WABA alone links
+  mock.waCloud = { configured: true, configId: true, linked: false, calls: [], noScope: true, tokenNumbers: [{ id: '1111122222', waba_id: '772702332337903', display: '+20 10 40353675', name: 'Ibtekr', biz_app: true }] };
+  await page.goto('/wa-connect.html');
+  await page.locator('#wc-manual > summary').click();
+  await page.locator('#wc-token').fill('EAAT' + 'w'.repeat(60));
+  await page.locator('#wc-manual-go').click();
+  await expect(page.locator('#wc-mmsg')).toContainText('Messaging account ID (WABA)');
+  await expect(page.locator('#wc-waba')).toBeFocused();
+  await page.locator('#wc-waba').fill('772702332337903');
+  await page.locator('#wc-token').fill('EAAT' + 'w'.repeat(60));
+  await page.locator('#wc-manual-go').click();
+  await expect(page.locator('#wc-title')).toContainText('اتربط واتساب +20 10 40353675');
   // past Meta's 24 hours: the refusal is said, the link stands
   mock.waCloud = { configured: true, configId: true, linked: false, calls: [], historyRefused: 'graph_2593107', tokenNumbers: [{ id: '1111122222', waba_id: '772702332337903', display: '+20 10 40353675', name: 'Ibtekr', biz_app: true }] };
   await page.goto('/wa-connect.html');

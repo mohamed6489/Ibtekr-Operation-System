@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 
-// 0204 (docs/superpowers/plans/2026-12-02-report-edit-scope.md): a shared report is its maker's to change only while he may still
+// 0205 (docs/superpowers/plans/2026-12-02-report-edit-scope.md): a shared report is its maker's to change only while he may still
 // give that «مين يشوفه» — the admin shared an employee's report with the company, or a team's report outlived its maker's managing
 // the team. Its maker then reads it like the others (and may hide it for himself); «تعديل» is gone and the row says whose it is;
 // the server refuses the write whatever the page asks. Mock only (made-up members).

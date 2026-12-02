@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, TEST_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // Phase 13 T4 (decision 10): the maker portal — its own page portal.html on the Edge Function portal (the mock's portal-mock.mjs on the
 // mock's rows). Antikiano (VND 2) has a temporary password (TEST_PW) and must change it on the first sign-in; Bian eg (VND 3) has a
@@ -26,9 +27,9 @@ async function portalLogin(page, user, pw) {
 test('the sign-in: a wrong password, an unknown user and an inactive maker all read the same; the first sign-in forces a new password (the rules live), then the maker sees his own view — KPIs, his lines with the delay rule, his account, his data with the bank masked; the bank request opens one ticket for the accounts; logout', async ({ page }) => {
   // the line's delay counts from its order's confirmation against the making days (the owner 15 Nov — the notify date only with the
   // start point «تاريخ تبليغ المبتكر») — Macrame Feathers' order confirmed 6 days ago, his «مدة التجهيز» 7 → the last 3 days = «قابل للتأخير»
-  const confirmed = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+  const confirmed = cairoDay(-6);
   Object.assign(mock.orders.find((o) => o.id === 180656), { confirm: 'مؤكد بدون عربون', confirm_at: confirmed });
-  mock.orderItems.find((x) => x.id === 5005).expected_at = new Date(Date.now() - 1 * 864e5).toISOString().slice(0, 10); // told yesterday: not the start
+  mock.orderItems.find((x) => x.id === 5005).expected_at = cairoDay(-1); // told yesterday: not the start
   await page.goto('/portal.html');
   await expect(card(page)).toContainText('دخول المبتكر');
   await portalLogin(page, 'antikiano', 'Wrong1234');

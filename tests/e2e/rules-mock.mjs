@@ -6,9 +6,8 @@
 // that member reads in full.
 import { countFacts, singleOf as storeSingle } from '../../supabase/functions/_shared/agent-facts.js';
 import { evaluate, factsOf, statusOf } from '../../supabase/functions/_shared/agent-rules.js';
+import { cairoDayOf } from './cairo.mjs';
 
-const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
-const cairoDay = (d) => fmt.format(d);
 const dataOf = (mock, section) => ((mock.settings || []).find((x) => x.section === section) || {}).data || {};
 const liveAgents = (mock) => ((mock.mkt && mock.mkt.aiAgents) || []).filter((a) => !a.archived_at);
 const singleOf = (mock) => storeSingle(dataOf(mock, 'store'));
@@ -26,7 +25,7 @@ export function ruleFacts(mock, at = new Date()) {
     withdrawals: acc && acc.dokan_withdrawals ? acc.dokan_withdrawals : null, subs: acc && acc.acc_expenses ? acc.acc_expenses : [],
     hrRequests: hr && hr.requests ? hr.requests : null, overtime: hr && hr.overtime ? hr.overtime : null,
     suggestions: H.suggestions || [], adStats: H.adStats || [], posts: H.posts || [], checks: H.siteChecks || [],
-  }, cairoDay(at), at.getTime());
+  }, cairoDayOf(at), at.getTime());
 }
 
 /** The check itself: the notes of the rules that hold are written (one a rule, the same row while it holds — unread again

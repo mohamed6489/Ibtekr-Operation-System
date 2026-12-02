@@ -1239,7 +1239,10 @@
     return K.Section('ملخص يومي تلقائي لكل دور', [
       U.Table({ cls: 'mini-table', headers: ['الدور', 'مفعّل', 'بيشمل', 'الساعة', ''], rows: live().map(([r, ci]) => { const keys = NR.roleDigestKeys(K.store.alertRoles, C.perms, ci); const on = K.store.roleDigests[r] !== false;
         return [h('b', null, 'الملخص اليومي — ' + r), h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(on), 'aria-label': 'الملخص اليومي — ' + r, onClick: () => { K.store.roleDigests[r] = !on; K.toast((!on ? 'اتفعّل' : 'اتقفل') + ' ملخص ' + r); R(); } }, h('i')), keys.length + ' تنبيهات',
-          h('div', { class: 'inline-sel' }, U.Select({ id: 'rd-at-' + ci, label: '', options: O.NOTIF_TIMES.map((x) => ({ value: x, label: x })), value: at[r] || O.NOTIF_DEFAULT_AT, onChange: (v) => { at[r] = v; K.toast('اتحفظ'); R(); } })),
+          // the send time's one component (Safwat 1 Dec [#13]): the hour and the minute typed, ص / م picked — kept as it was written
+          window.IBSendTime ? window.IBSendTime.field({ id: 'rd-at-' + ci, value: { at: window.IBSendTime.fromAr(at[r] || O.NOTIF_DEFAULT_AT) || '00:00' }, draft: ((st.rdDraft = st.rdDraft || {})[r] = st.rdDraft[r] || {}), instant: false, compact: true,
+            onChange: (v) => { if (v.at) at[r] = window.IBSendTime.toAr(v.at); } })
+            : h('div', { class: 'inline-sel' }, U.Select({ id: 'rd-at-' + ci, label: '', options: O.NOTIF_TIMES.map((x) => ({ value: x, label: x })), value: at[r] || O.NOTIF_DEFAULT_AT, onChange: (v) => { at[r] = v; K.toast('اتحفظ'); R(); } })),
           K.RowMenu([{ label: 'معاينة', icon: 'eye', run: () => N && N.openDigest({ name: 'الملخص اليومي — ' + r, keys, to: [r], every: 'يوميًا', at: at[r] || O.NOTIF_DEFAULT_AT }) }])]; }) })],
       null, { sub: 'بيتجمّع لوحده من التنبيهات اللي الدور «يستلمها» في «حسب الدور» — مش محتاج تعمله بإيدك · غيّر الساعة أو اقفله من هنا' });
   }
@@ -1270,7 +1273,7 @@
     const N = window.IBNotif; const src = N ? N.sources() : []; const secs = [...new Set(src.map((x) => x.section))];
     const people = O.NOTIF_TEAMS.filter((t) => t !== O.VENDOR_RECIPIENT).concat(K.team().map((m) => m.name));
     K.form({ title: d ? 'تعديل تقرير مهام' : 'تقرير مهام جديد', wide: true, values: d ? { name: d.name, keys: d.keys.slice(), to: d.to.slice(), every: d.every, at: d.at, ch: d.ch, days: (d.days || [16, 'last']).slice() } : { name: '', keys: [], to: [], every: 'يوميًا', at: O.NOTIF_DEFAULT_AT, ch: 'داخل السيستم', days: [16, 'last'] },
-      validate: (f) => { const e = K.req(f, ['name']); if (!f.keys.length) e.keys = 'اختار تنبيه واحد على الأقل'; if (!f.to.length) e.to = 'اختار مستلم واحد على الأقل'; if (f.every === 'أيام محددة من الشهر' && !f.days.length) e.days = 'اختار يوم واحد على الأقل'; return e; },
+      validate: (f) => { const e = K.req(f, ['name']); if (!f.keys.length) e.keys = 'اختار تنبيه واحد على الأقل'; if (!f.to.length) e.to = 'اختار مستلم واحد على الأقل'; if (f.every === 'أيام محددة من الشهر' && !f.days.length) e.days = 'اختار يوم واحد على الأقل'; if (f.atErr) e.at = f.atErr; return e; },
       fields: (f, e, set) => {
         const r = O.digest(src, f.keys);
         const group = (id, label, opts, help) => h('div', { class: 'field' + (e[id] ? ' has-err' : '') }, h('span', { class: 'flabel', id: id + '-l' }, label, h('span', { class: 'req', 'aria-hidden': 'true' }, ' *')), opts, e[id] ? h('div', { class: 'err-msg', role: 'alert' }, e[id]) : h('div', { class: 'help' }, help));
@@ -1278,7 +1281,7 @@
           group('keys', 'التنبيهات اللي يجمعها', h('div', { class: 'dg-src', id: 'keys', role: 'group', 'aria-labelledby': 'keys-l' }, secs.map((sec) => h('div', { class: 'dg-sec' }, h('b', { class: 't-label' }, sec), h('div', { class: 'cb-group' }, src.filter((x) => x.section === sec).map((x) => K.Checkbox({ label: x.label + ' (' + x.items.length + ')', checked: f.keys.includes(x.key), onChange: (v) => set('keys', v ? f.keys.concat(x.key) : f.keys.filter((k) => k !== x.key), true) })))))),
             'لو دلوقتي: ' + r.total + ' مهمة — ' + (r.groups.filter((g) => g.count).map((g) => g.label + ' ' + g.count).join(' · ') || 'مفيش')),
           group('to', 'المستلم', h('div', { class: 'cb-group', id: 'to', role: 'group', 'aria-labelledby': 'to-l' }, people.map((t) => K.Checkbox({ label: t, checked: f.to.includes(t), onChange: (v) => set('to', v ? f.to.concat(t) : f.to.filter((x) => x !== t), true) }))), 'قسم أو موظف أو أكتر'),
-          K.two(K.field.select('every', 'بيتبعت', DG_EVERY, f, e, set), K.field.select('at', 'الساعة', O.NOTIF_TIMES.slice(), f, e, set, { help: 'افتراضي 12:00 ص' })), f.every === 'أيام محددة من الشهر' ? daysGroup(f, e, set) : null,
+          K.two(K.field.select('every', 'بيتبعت', DG_EVERY, f, e, set), sendAt('dg-at', 'الساعة', f)), f.every === 'أيام محددة من الشهر' ? daysGroup(f, e, set) : null, // a report: «في ميعاد» only (Safwat 1 Dec [#13])
           K.field.select('ch', 'القنوات', ['داخل السيستم', 'داخل السيستم + إيميل', 'داخل السيستم + واتساب', 'داخل السيستم + واتساب + إيميل'], f, e, set)];
       },
       submitLabel: d ? 'حفظ' : 'إنشاء التقرير',
@@ -1700,6 +1703,14 @@
   function cancelInvite(m) { K.confirm({ title: 'إلغاء الدعوة', text: 'اللينك اللي اتبعت لـ ' + m.email + ' هيبطل.', okType: 'danger', okLabel: 'إلغاء الدعوة', onOk: () => { S.members.splice(S.members.indexOf(m), 1); LOGV('settings.invite.cancel', m.email); R(); } }); }
   function customPerms(m) { const all = C.perms.flatMap(([g, rows]) => rows.map(([n]) => [g, n])); K.form({ title: 'صلاحيات مخصصة — ' + m.name, values: {}, note: U.InlineNote({ children: 'الدور الحالي: ' + m.role + '. التجاوز بيتطبق على العضو ده بس.' }), fields: (f, e, set) => all.map(([g, n], i) => U.Select({ id: 'cp-' + i, label: g + ' › ' + n, options: [{ value: '', label: 'حسب الدور' }, { value: 'allow', label: 'سماح' }, { value: 'deny', label: 'منع' }], value: f['p' + i] || '', onChange: (v) => set('p' + i, v, true) })), submitLabel: 'حفظ', submit: (f) => { m.override = Object.values(f).filter(Boolean).length || null; LOGV('settings.member.override', m.name + ' · ' + (m.override || 0) + ' تجاوز'); K.toast('اتحفظت صلاحيات ' + m.name, 'success'); R(); } }); }
   function customRole() { const NR = window.IbtekrNotifRoles; K.form({ title: 'دور مخصص', values: { base: liveNames().includes('مشاهد') ? 'مشاهد' : liveNames()[1] }, fields: (f, e, set) => [K.field.text('name', 'اسم الدور', f, e, set, { required: true }), K.field.text('desc', 'الوصف', f, e, set, { help: 'بيظهر عند الدعوة' }), K.field.select('base', 'ابدأ من صلاحيات وتنبيهات', liveNames().slice(1), f, e, set, { help: 'بينسخ صلاحيات الدور وتنبيهاته — تقدر تعدّلهم بعدين من الدور نفسه' })], validate: (f) => { const e = K.req(f, ['name']); if (allNames().includes(String(f.name).trim())) e.name = 'الاسم ده موجود'; return e; }, submitLabel: 'إنشاء الدور', submit: (f) => { const bi = allNames().indexOf(f.base); C.custom = (C.custom || []).concat(f.name.trim()); const ni = allNames().length - 1; C.perms.forEach(([, rows]) => rows.forEach((r) => { r[1] = r[1].padEnd(ni, 'N').slice(0, ni) + (r[1][bi] || 'N'); })); if (NR) Object.assign(K.store.alertRoles, NR.matrixCopyCol(K.store.alertRoles, bi, ni)); C.roleInfo = Object.assign(C.roleInfo || {}, { [f.name.trim()]: (f.desc || '').trim() }); LOGV('settings.role.create', f.name); K.toast('اتعمل دور ' + f.name, 'success'); R(); document.dispatchEvent(new Event('ib:notify')); } }); }
+  // the send time's one component (Safwat 1 Dec [#13] — docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 3 — IBSendTime): a daily
+  // summary is a report with a fixed time — «في ميعاد» only, the hour and the minute typed and ص / م picked; the value stays in the
+  // form it was always written («9:00 ص»)
+  function sendAt(id, label, f) {
+    const T = window.IBSendTime; if (!T) return K.field.select('at', label, O.NOTIF_TIMES, f, {}, (k, v) => { f[k] = v; });
+    return T.field({ id, label, value: { at: T.fromAr(f.at) || '00:00' }, draft: (f.atDraft = f.atDraft || {}), instant: false, touched: !!f.atErr,
+      onChange: (v) => { if (v.at) f.at = T.toAr(v.at); f.atErr = v.error; } });
+  }
   // owner 22 Oct: click a role → one popup with its data, permissions, alerts and permanent delete
   const PLV = [{ value: 'F', label: 'مسموح' }, { value: 'P', label: 'عرض بس' }, { value: 'N', label: 'غير مسموح' }];
   // `o.tab` (the developer's chat — 2026-11-29-settings-chat.md): the tab it opens on; the permissions are the level the matrix shows (st.plevel)
@@ -1723,7 +1734,7 @@
     const alerts = (f, e, set) => { if (!NR) return []; const dp = draftPerms(f); const groups = [...new Set(NR.SOURCES.map((x) => x.section))]; const rec = NR.SOURCES.filter((x) => NR.canSee(dp, x, ci) && f.a[x.key] === 'R').length;
       return [note('«يستلم» = في الجرس ويتحسب في الرقم ويوصله على القنوات · «يشوف بس» = باهت «للعلم» · «لا» = مايظهرش. التنبيه اللي بياناته مقفولة في الصلاحيات بيبان «مالوش صلاحية».'),
         h('div', { class: 'rp-list' }, groups.map((g) => h('div', { class: 'rp-group' }, h('b', { class: 't-label' }, g), NR.SOURCES.filter((x) => x.section === g).map((src) => h('div', { class: 'ma-row' }, h('span', null, src.label), NR.canSee(dp, src, ci) ? U.Select({ id: 'rp-a-' + src.key.replace('.', '-'), label: '', options: [{ value: 'R', label: 'يستلم' }, { value: 'S', label: 'يشوف بس' }].concat(isAdmin ? [] : [{ value: 'N', label: 'لا' }]), value: isAdmin && f.a[src.key] === 'N' ? 'S' : f.a[src.key], onChange: (v) => { f.a[src.key] = v; set('tab', 'alerts', true); } }) : h('span', { class: 't-small help' }, '— مالوش صلاحية')))))),
-        h('div', { class: 'rd-block' }, K.Switch({ id: 'rp-dg', label: 'الملخص اليومي للدور', help: 'بيجمع الـ ' + rec + ' تنبيهات اللي الدور بيستلمها في رسالة واحدة', checked: f.digest, onChange: (v) => set('digest', v, true) }), f.digest ? K.field.select('at', 'ساعة الإرسال', O.NOTIF_TIMES, f, e, set) : null)]; };
+        h('div', { class: 'rd-block' }, K.Switch({ id: 'rp-dg', label: 'الملخص اليومي للدور', help: 'بيجمع الـ ' + rec + ' تنبيهات اللي الدور بيستلمها في رسالة واحدة', checked: f.digest, onChange: (v) => set('digest', v, true) }), f.digest ? sendAt('rp-at', 'ساعة الإرسال', f) : null)]; };
     const changedSens = (f) => C.perms.flatMap(([g, rows]) => rows.filter(([n, v, sens]) => sens && (v[ci] || 'N') !== f.p[pk(g, n)]).map(([n]) => n));
     const apply = (f, m) => {
       const nm = String(f.name).trim(); let changes = 0;
@@ -1738,7 +1749,9 @@
       note: (f) => h('div', { class: 'rp-head' }, K.Tag(isAdmin ? 'brand' : custom ? 'gold' : 'info', isAdmin ? 'دور النظام' : custom ? 'دور مخصص' : 'دور جاهز'), h('span', { class: 't-small help' }, members().length + ' أعضاء · ' + Object.values(f.p).filter((c) => c === 'F').length + ' صلاحية كاملة')),
       fields: (f, e, set) => [tabs(f, set)].concat(f.tab === 'info' ? info(f, e, set) : f.tab === 'perms' ? perms(f, e, set) : alerts(f, e, set)),
       extraFooter: isAdmin ? null : (f, m) => h('span', { class: 'rp-del' }, Button({ type: 'danger', label: 'حذف الدور', onClick: () => deleteRole(name, ci, m) })),
-      validate: (f) => { const e = K.req(f, ['name']); const nm = String(f.name || '').trim(); if (!isAdmin && nm !== name && allNames().includes(nm)) e.name = 'الاسم ده موجود'; if (Object.keys(e).length) f.tab = 'info'; return e; },
+      validate: (f) => { const e = K.req(f, ['name']); const nm = String(f.name || '').trim(); if (!isAdmin && nm !== name && allNames().includes(nm)) e.name = 'الاسم ده موجود'; if (Object.keys(e).length) f.tab = 'info';
+        else if (f.digest && f.atErr) { e.at = f.atErr; f.tab = 'alerts'; } // the summary's time typed wrong: the line under it says the right form
+        return e; },
       submitLabel: 'حفظ', submit: (f, m) => { const sens = changedSens(f); if (sens.length && !isAdmin) { K.confirm({ title: 'تغيير صلاحية حساسة', text: '«' + sens.join('، ') + '» لدور «' + name + '». التغيير هيتسجل في سجل النشاط ويتبعت تنبيه للأدمن.', okLabel: 'تأكيد التغيير', onOk: () => apply(f, m) }); return false; } apply(f, m); return false; } });
   }
   function deleteRole(name, ci, parent) {
@@ -2651,6 +2664,8 @@
     '@favicon': ['brand', 'أيقونة المتصفح بتترفع من «الهوية البصرية»'], '@fontUp': ['brand', 'الخط بيترفع من «الهوية البصرية › الخطوط» — ملف من جهازك'],
     '@evalRules': ['hr', 'قواعد التقييم والبونص في «الموارد البشرية» — البنود وأوزانها لكل دور، وبتتحفظ بـ «حفظ» الصفحة'], '@sessions': ['security', 'الجلسات النشطة واحدة واحدة في «الأمان»'] };
   function openSection(sec, sub) { if (!SECTIONS.some((q) => q[0] === sec)) return; st.sec = sec; st.integ = null; if (sec === 'data' && sub) st.dtab = sub;
+    // 1 Dec phase 5 (the teacher's «افتح المكان في الإعدادات»): the section's own tab too — the team's, the platforms', the AI's, a list
+    if (sub && sec === 'team') st.teamSub = sub; if (sub && sec === 'integrations') st.itab = sub; if (sub && sec === 'ai') st.aiTab = sub; if (sub && sec === 'lists') st.list = sub;
     if (window.IBPages.current === 'settings') { try { history.replaceState(null, '', '#settings-' + sec); } catch (e) { /* */ } R(); window.scrollTo(0, 0); } else location.hash = '#settings-' + sec; }
   function wipeOpen() { const m = U.Modal({ title: 'امسح كل حاجة', body: [U.InlineNote({ kind: 'error', children: 'دي «منطقة الخطر»: بيانات السيستم كلها بتتمسح ومابترجعش — بنفس خطوات الصفحة (الجملة وبعدها الأقسام).' }), wipeAllCard()] }); m.el.setAttribute('data-wipe-modal', ''); return ''; }
   // the chat's last step (decision 14): the setting's popup, the page's own popup or confirmation, or { page } for a link (marketing.js)
@@ -3017,23 +3032,25 @@
     const S0 = SETT(); const L = S0 && S0.lists ? S0.lists() : { labels: {}, expenseKinds: [] }; const admin = isAdminMe();
     const base = (S0 && S0.STATUS_KINDS && S0.STATUS_KINDS.expense) || []; const added = (L.expenseKinds || []).slice(); const labels = L.labels || {}; const cur = labels.expense || {};
     const max = (S0 && S0.KINDS_MAX) || 20; const kmax = (S0 && S0.KIND_MAX) || 30;
+    // the name a kind shows by: the admin's, else its default one (Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف»), else the value
+    const baseOf = (v) => (DEF_SHOWN.expense || {})[v] || v; const shownOf = (v) => cur[v] || baseOf(v);
     const saveWith = async (patch, what) => { const r = await S0.saveLists(patch); if (!r.ok) return fail(r, 'الحفظ'); LOGV('settings.lists.expense', what); K.toast('اتحفظ', 'success'); R(); document.dispatchEvent(new Event('ib:settings')); };
-    const withLabel = (v, shown) => { const next = JSON.parse(JSON.stringify(labels)); next.expense = Object.assign({}, next.expense); if (shown && shown !== v) next.expense[v] = shown; else delete next.expense[v]; return next; };
+    const withLabel = (v, shown) => { const next = JSON.parse(JSON.stringify(labels)); next.expense = Object.assign({}, next.expense); if (shown && shown !== baseOf(v)) next.expense[v] = shown; else delete next.expense[v]; return next; };
     const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
     const rename = (v, shown, pre) => K.form({ title: 'تغيير اسم «' + shown + '»', values: { v: pre || shown }, note: base.includes(v) ? U.InlineNote({ children: 'الاسم اللي بيظهر في الصفحات بس — النوع جوه السيستم والتقارير زي ما هو.' }) : null,
       fields: (f, e, set) => [K.field.text('v', 'الاسم اللي بيظهر', f, e, set, { required: true, maxlength: 40 })],
       validate: (f) => { const e = K.req(f, ['v']); if (!e.v && /[<>]/.test(f.v)) e.v = 'من غير < أو >'; return e; }, submitLabel: 'حفظ', submit: (f) => saveWith({ labels: withLabel(v, clean(f.v)) }, 'label') });
-    const addKind = (pre) => K.form({ title: 'نوع مصروف جديد', values: { v: (pre && pre.name) || '' }, note: U.InlineNote({ children: 'النوع الجديد بيتسجل زي «المصروفات»: التفاصيل إجبارية.' }),
+    const addKind = (pre) => K.form({ title: 'نوع مصروف جديد', values: { v: (pre && pre.name) || '' }, note: U.InlineNote({ children: 'النوع الجديد بيتسجل زي «' + shownOf('المصروفات') + '»: التفاصيل إجبارية.' }),
       fields: (f, e, set) => [K.field.text('v', 'اسم النوع', f, e, set, { required: true, maxlength: kmax })],
       validate: (f) => { const e = K.req(f, ['v']); const t = clean(f.v); if (!e.v) { if (t.length < 2) e.v = 'حرفين على الأقل'; else if (/[<>]/.test(t)) e.v = 'من غير < أو >'; else if (base.includes(t) || added.includes(t)) e.v = 'النوع ده موجود'; } return e; },
       submitLabel: 'إضافة', submit: (f) => saveWith({ expenseKinds: added.concat([clean(f.v)]) }, 'add = ' + (added.length + 1)) });
     const removeKind = (v) => K.confirm({ title: 'حذف «' + (cur[v] || v) + '»', text: 'مش هيظهر في بوب أب «إضافة مصروف»؛ المصروفات اللي اتسجلت بيه بتفضل باسمها وبتتحسب في الإجماليات.', okType: 'danger', okLabel: 'حذف',
       onOk: () => saveWith({ expenseKinds: added.filter((x) => x !== v), labels: withLabel(v, '') }, 'remove = ' + (added.length - 1)) });
-    LACT.expenses = { items: () => base.map((v) => [v, false]).concat(added.map((v) => [v, true])).map(([v, own]) => ({ v, label: cur[v] || v, hint: own ? 'مضاف' : 'أساسي', acts: ['rename', cur[v] ? 'revert' : null, own ? 'del' : null].filter(Boolean) })),
-      add: (x) => (added.length >= max ? 'وصلت لـ ' + max + ' نوع مضاف' : addKind(x) && ''), rename: (v, x) => rename(v, cur[v] || v, x && x.name),
-      revert: (v) => revertAsk(cur[v] || v, v, () => saveWith({ labels: withLabel(v, '') }, 'label')), del: (v) => (added.includes(v) ? removeKind(v) && '' : 'النوع الأساسي مابيتمسحش') };
-    const row = (v, own) => [h('span', { 'data-expense-kind': v }, v), h('b', { 'data-expense-label': v }, cur[v] || v), own ? K.Tag('gold', 'مضاف') : K.Tag('neutral', 'أساسي'), admin ? K.RowMenu([
-      { label: 'تغيير الاسم', icon: 'sliders', run: () => rename(v, cur[v] || v) },
+    LACT.expenses = { items: () => base.map((v) => [v, false]).concat(added.map((v) => [v, true])).map(([v, own]) => ({ v, label: shownOf(v), hint: own ? 'مضاف' : 'أساسي', acts: ['rename', cur[v] ? 'revert' : null, own ? 'del' : null].filter(Boolean) })),
+      add: (x) => (added.length >= max ? 'وصلت لـ ' + max + ' نوع مضاف' : addKind(x) && ''), rename: (v, x) => rename(v, shownOf(v), x && x.name),
+      revert: (v) => revertAsk(shownOf(v), baseOf(v), () => saveWith({ labels: withLabel(v, '') }, 'label')), del: (v) => (added.includes(v) ? removeKind(v) && '' : 'النوع الأساسي مابيتمسحش') };
+    const row = (v, own) => [h('span', { 'data-expense-kind': v }, v), h('b', { 'data-expense-label': v }, shownOf(v)), own ? K.Tag('gold', 'مضاف') : K.Tag('neutral', 'أساسي'), admin ? K.RowMenu([
+      { label: 'تغيير الاسم', icon: 'sliders', run: () => rename(v, shownOf(v)) },
       cur[v] ? { label: 'رجّع الاسم الأصلي', icon: 'refresh', run: () => saveWith({ labels: withLabel(v, '') }, 'label') } : null,
       own ? { label: 'حذف', icon: 'close', danger: true, run: () => removeKind(v) } : null].filter(Boolean)) : null].filter((c) => c !== null);
     const headers = ['النوع في السيستم', 'الاسم اللي بيظهر', ''].concat(admin ? [''] : []);
@@ -3060,7 +3077,8 @@
     post: ['حالات البوست', 'حالة البوست في «سجل النشر» و«الخطة الإعلانية»'] };
   const DEF_SHOWN = { ticket: { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' }, ticketType: { customer: 'مشكلة عميل', vendor: 'مشكلة مبتكر', internal: 'تعليق داخلي' },
     retCond: { 'تغليف متضرر': 'التغليف متضرر', 'عيب بسيط': 'فيه عيب بسيط', 'ناقص': 'ناقص قطع / مش كامل' }, maker: { active: 'نشط', leave: 'في إجازة', inactive: 'غير نشط' },
-    mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' } }; // dec1-requests 1.3 [#4]: «تقييم العميل» shows جيد / متوسط / غير جيد (= IBSettings' SHOWN_DEF)
+    mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' }, // dec1-requests 1.3 [#4]: «تقييم العميل» shows جيد / متوسط / غير جيد (= IBSettings' SHOWN_DEF)
+    expense: { 'المصروفات': 'المصاريف' } }; // Safwat 2 Dec: the kind inside «المصروفات» shows as «المصاريف» (= IBSettings' SHOWN_DEF)
   function labelSec(kind) {
     const S0 = SETT(); const L = S0 && S0.lists ? S0.lists() : { labels: {} }; const labels = L.labels || {}; const cur = labels[kind] || {}; const admin = isAdminMe();
     const values = (S0 && S0.STATUS_KINDS && S0.STATUS_KINDS[kind]) || []; const base = (v) => (DEF_SHOWN[kind] || {})[v] || v;

@@ -73,10 +73,11 @@
       }
       if (cmd.what === 'expenses' || all) {
         const L = d.expenses().filter((e) => e.direction !== 'deposit' && inP(e.date)); const tot = L.reduce((n, e) => n + (Number(e.amount) || 0), 0); const by = {}; L.forEach((e) => { by[e.category] = (by[e.category] || 0) + (Number(e.amount) || 0); });
-        const kinds = Object.entries(by).map(([k, v]) => k + ' ' + money(v)).join(tx('، ', ', '));
+        const kindL = (k) => (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('expense', k) : k); // the kind «المصروفات» shows as «المصاريف» (Safwat 2 Dec)
+        const kinds = Object.entries(by).map(([k, v]) => kindL(k) + ' ' + money(v)).join(tx('، ', ', '));
         lines.push(tx('المصروفات ' + money(tot) + ' في ' + L.length + ' حركة', 'Expenses ' + money(tot) + ' in ' + plural(L.length, 'entry', 'entries')) + (kinds ? ' (' + kinds + ')' : ''));
         chips.push([tx('المصروفات', 'Expenses'), money(tot)], [tx('عدد الحركات', 'Entries'), L.length]);
-        if (L.length) tables.push({ title: tx('المصروفات', 'Expenses'), headers: [tx('التاريخ', 'Date'), tx('النوع', 'Type'), tx('المستفيد', 'Beneficiary'), tx('المبلغ', 'Amount')], rows: L.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 40).map((e) => [d.dateLong(e.date), e.category, e.beneficiary || '', num(e.amount)]) });
+        if (L.length) tables.push({ title: tx('المصروفات', 'Expenses'), headers: [tx('التاريخ', 'Date'), tx('النوع', 'Type'), tx('المستفيد', 'Beneficiary'), tx('المبلغ', 'Amount')], rows: L.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 40).map((e) => [d.dateLong(e.date), kindL(e.category), e.beneficiary || '', num(e.amount)]) });
       }
     }
     return out();

@@ -163,7 +163,7 @@
     const L = LG.rows == null ? null : LG.rows.filter((x) => !RB || !RB.logIn || RB.logIn('hr', x.at)); const stamp = (iso) => { const d = new Date(iso); if (isNaN(d)) return '—'; const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); return K.dshort(day) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Cairo' }); }; // Cairo's day and time
     const body = L == null ? K.Empty('بيحمّل…', 'لحظة واحدة') : !L.length ? (per ? K.Empty('مفيش حركات في الفترة دي', 'غيّر الفترة من فوق الجدول، أو اضغط «كل الفترات».') : K.Empty('لسه مفيش حركات', 'أي حضور أو طلب أو قرار أو تعديل في الموارد البشرية بيتسجل هنا.'))
       : U.Table({ cls: 'hr-log', headers: ['الوقت', 'الحركة', 'النوع', 'على', 'بواسطة', 'التفاصيل'], rows: L.map((x) => [K.Num(stamp(x.at)), x.label, x.group, x.on || '—', x.by, x.detail ? K.Num(x.detail) : '—']) });
-    return [RB && RB.logPeriod ? RB.logPeriod('hr') : null, K.Section('سجل الحركات', [body, note('الحضور والانصراف، الطلبات وقراراتها، الوقت الإضافي، الأعضاء، المرتبات، التقييم، المهام والإعدادات — ' + (per ? 'حركات الفترة المختارة' : 'آخر 300 حركة (اختار فترة من فوق لحركات أقدم)') + '. التفاصيل أكواد وشهور وأرقام بس (من غير مبالغ ولا نصوص).')], [Button({ size: 'sm', label: LG.busy ? 'بيحدّث…' : 'تحديث', icon: 'refresh', disabled: LG.busy, attrs: { 'data-hr-log-refresh': '' }, onClick: () => logLoad(true) })], { noun: ['حركة', 'الحركات'] })].filter(Boolean);
+    return [RB && RB.logPeriod ? RB.logPeriod('hr') : null, K.Section('سجل الحركات', [body, note('الحضور والانصراف، الطلبات وقراراتها، الوقت الإضافي، الأعضاء، المرتبات، التقييم، المهام والإعدادات — ' + (per ? 'حركات الفترة المختارة' : 'آخر 300 حركة (اختار فترة من فوق لحركات أقدم)') + '. التفاصيل أكواد وشهور وأرقام بس (من غير مبالغ ولا نصوص)' + (can().salaries ? ' — ما عدا «عدّل أرقام المرتب»: بالقيمة القديمة والجديدة لكل رقم، وبيشوفها صاحب صلاحية المرتبات بس.' : '.') /* Dec 1 phase 6: the salaries' edits are logged with their values */)], [Button({ size: 'sm', label: LG.busy ? 'بيحدّث…' : 'تحديث', icon: 'refresh', disabled: LG.busy, attrs: { 'data-hr-log-refresh': '' }, onClick: () => logLoad(true) })], { noun: ['حركة', 'الحركات'] })].filter(Boolean);
   }
   // the owner 15 Nov (2026-11-15-comments.md decision 8 — «خليني لما ادوس علي العضو يفتحلي بياناته في سايد بار زي السايد بار بتاع المبتكر و
   // يبقي فيه زر افتح ملف العضو»): a member's name opens a drawer over the page — their data in boxes like the maker's drawer (the same
@@ -322,6 +322,22 @@
   // advances, the net; «تحويل المرتبات» pays everyone not paid yet in one step; ⋮ per member: the salary alone (early = a reason), an
   // advance (all of it off this month), the overtime fixed, a bonus / a cut, the payslip. The money is sensitive.salaries' (the admin).
   const cutsOf = (p) => p.ded + p.advance + p.unpaidCut; const otOf = (p) => p.otPay + p.restPay; const extraOf = (p) => p.allow + p.leavePay;
+  // Dec 1 phase 6 (Safwat [comment 1] — docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 6): the «البونص» cell is a number for
+  // every member with what it is under it — the quarter's payout in its last month (in the net), the month's own bonus in the others
+  // (out of the net; paid with the quarter's last month) — and an empty «الأوفر تايم» / «إضافات» / «خصومات وسلف» is 0, never «—»; a
+  // cell set by hand from «تعديل الأرقام» carries a mark
+  const zero = () => K.Num('0'); const amt = (v, neg) => (v ? K.Num((neg ? '− ' : '') + K.money(v)) : zero());
+  const handSet = (p, ks) => (p.edited || []).some((k) => ks.includes(k));
+  const handMark = (node, on, k) => (on ? h('span', { class: 'hr-hand', 'data-hr-hand': k, title: 'متعدّل بالإيد من «تعديل الأرقام»' }, node, h('i', { 'aria-hidden': 'true' })) : node);
+  const monthsWord = (n) => (n === 1 ? 'شهر' : n === 2 ? 'شهرين' : n + ' شهور');
+  const bonusOf = (p) => (p.monthBonus != null ? p.monthBonus : p.quarterBonus) || 0;
+  function payBonusCell(p) {
+    const hand = handSet(p, ['bonus']);
+    const why = p.payout ? (hand ? 'بونص الربع · متعدّل بالإيد' : p.missingScores > 0 ? 'بونص الربع · ناقص تقييم ' + monthsWord(p.missingScores) + (p.holdback ? ' · محجوز ' + K.n0(p.holdback * 3) : '') : 'بونص الربع · جوه الصافي')
+      : hand ? 'متعدّل بالإيد · برّه الصافي' : p.bonusBy === 'eval' ? 'بتقييم الشهر · برّه الصافي' : p.holdback ? 'محجوز ' + K.n0(p.holdback) + ' · مستني التقييم' : 'برّه الصافي';
+    // the note is drawn by the CSS from data-note — the cell's own text stays its number (the kit's filter, total and export read the cells' text)
+    return h('span', { class: 'hr-bonus' + (p.payout ? ' in' : ''), 'data-hr-bonus': p.payout ? 'payout' : 'month', 'data-hr-month-bonus': p.payout ? null : '', 'data-hr-bonus-by': hand ? 'hand' : p.payout ? 'quarter' : p.bonusBy || 'none', 'data-note': why, title: why }, amt(bonusOf(p)));
+  }
   // comments 15 Nov decision 77 (the owner — «المرتبات و التقيمات تبقي الشهر لوحده و السنة لوحدها اقدر اختار شهر و سنة — و كمان اقدر اعمل
   // مقارنة»): a month is picked by two lists — «الشهر» and «السنة» (no month after this one; the years go back to the oldest sheet
   // or evaluation, last year at least) — a quarter by «الربع» and «السنة»; «مقارنة» opens a second pair (the month / quarter right
@@ -352,7 +368,7 @@
   // a month's payroll as comparison lines (null while its lines load, false when they could not be read)
   function payCmpLines(mk) {
     const L = linesOf(mk); if (L.status === 'loading') return null; if (L.status === 'error') return false; const T = H().sheetTotals(L.lines);
-    return [CLn('الصافي', T.net, 'money'), CLn('المرتبات', T.salaries, 'money'), CLn('البونص', T.bonus, 'money'), CLn('الأوفر تايم', T.overtime, 'money'), CLn('الإضافات', T.extras, 'money'), CLn('الخصومات والسُلف', T.cuts, 'money'), CLn('أعضاء بمرتب', T.members, 'count', null, 'عضو')];
+    return [CLn('الصافي', T.net, 'money'), CLn('المرتبات', T.salaries, 'money'), CLn('البونص', T.bonus, 'money'), CLn('الأوفر تايم', T.overtime, 'money'), CLn('الإضافات', T.extras, 'money'), CLn('الخصومات والسلف', T.cuts, 'money'), CLn('أعضاء بمرتب', T.members, 'count', null, 'عضو')];
   }
   const avg1 = (l) => (l.length ? Math.round(l.reduce((n, x) => n + x, 0) / l.length * 10) / 10 : 0);
   // a month's / a quarter's evaluations of the team as comparison lines
@@ -373,11 +389,16 @@
     const cmp = st.sheetCmpOn ? cmpCard('hr-pay', { cur: monRange(mk), was: monRange(cmk), names: [monLabel(mk), monLabel(cmk)], lines: (r) => payCmpLines(r.from.slice(0, 7)), note: 'الأرقام من كشف كل شهر: اللي اتحوّل للشهر المدفوع، والمحسوب لحد دلوقتي للشهر المفتوح.' }) : null;
     const L = linesOf(mk); const lines = L.lines; const T = H().sheetTotals(lines); const payDay = H().payDayOf(mk);
     const status = (p) => (p.transfer ? K.Tag('success', 'اتحوّل' + (p.transfer.early ? ' (مبكر)' : '')) : done ? K.Tag('success', 'اتحوّل') : K.Tag('neutral', 'لسه'));
+    // Dec 1 phase 6: «تعديل الأرقام» under «مكافأة / خصم» — once the salary went out (the member's own transfer, or the month's) it shows
+    // locked with why beside it; the server refuses it as well (0196). Before the migration the action is not offered
+    const gone = (p) => !!p.transfer || done; const sealed = !!sh && sh.status === 'معتمد';
+    const editItem = (p) => (p.canEdit === false ? null : gone(p) || sealed ? { label: 'تعديل الأرقام', icon: 'edit', locked: true, hint: gone(p) ? 'المرتب اتحوّل — مفيش تعديل' : 'كشف الشهر معتمد — مفيش تعديل', run: () => {} }
+      : { label: 'تعديل الأرقام', icon: 'edit', run: () => editNumbers(p, mk) });
     const menu = (p) => { const open = !p.transfer && !done && !ahead; return K.RowMenu([open ? { label: 'تحويل المرتب', icon: 'send', run: () => payOne(p, mk) } : null, { label: 'تحويل سلفة', icon: 'briefcase', run: () => giveAdvance(M(p.member)) },
-      open ? { label: 'تصحيح الأوفر تايم', icon: 'clock', run: () => fixOt(p, mk) } : null, { label: 'مكافأة / خصم', icon: 'plus', run: () => addAdjustment(mk, p.member) },
+      open ? { label: 'تصحيح الأوفر تايم', icon: 'clock', run: () => fixOt(p, mk) } : null, { label: 'مكافأة / خصم', icon: 'plus', run: () => addAdjustment(mk, p.member) }, editItem(p),
       { label: 'القسيمة', icon: 'file', run: () => payslipModal(p, mk) }].filter(Boolean), 'إجراءات ' + (p.name || (M(p.member) || {}).name || '')); };
     const cards = h('div', { class: 'cards', 'data-hr-pay-cards': '' }, K.Stat(done ? 'اتحوّل' : 'هيتحوّل', K.money(done ? T.net : T.toTransfer), 'ج.م', done ? 'من ' + ((sh && sh.paidAccount) || '—') : T.left + ' من ' + T.members + ' عضو لسه'),
-      K.Stat('المرتبات', K.money(T.salaries), 'ج.م', 'المصروف كل شهر'), K.Stat('الأوفر تايم', K.money(T.overtime), 'ج.م', 'المتأكد + أيام الراحة ×2'), K.Stat('الخصومات والسُلف', K.money(T.cuts), 'ج.م', 'بتتخصم من الصافي'));
+      K.Stat('المرتبات', K.money(T.salaries), 'ج.م', 'المصروف كل شهر'), K.Stat('الأوفر تايم', K.money(T.overtime), 'ج.م', 'المتأكد + أيام الراحة ×2'), K.Stat('الخصومات والسلف', K.money(T.cuts), 'ج.م', 'بتتخصم من الصافي'));
     const transferBtn = Button({ type: 'primary', label: done ? 'المرتبات اتحوّلت' : 'تحويل المرتبات', icon: 'send', disabled: done || ahead || L.status !== 'ok' || !T.left, attrs: { 'data-hr-transfer': '' }, onClick: () => transferAll(mk, lines) });
     // ش31: a salaries viewer outside HR (the accounts — 0115) sees only their own profile in the directory, so the names come from the
     // active team's list (hr_task_people — names and codes only) and every active member is on the sheet
@@ -385,23 +406,26 @@
     const pool = (H() && H().everyone ? H().everyone() : []).filter((m) => m.status === 'active').map((m) => ({ id: m.id, name: m.name }));
     people.forEach((x) => { if (x.code && !pool.some((m) => m.id === x.uid || m.id === x.code)) pool.push({ id: x.code, uid: x.uid, name: x.name }); });
     const onSheet = new Set(lines.flatMap((p) => [p.member, p.memberUid])); const noPay = L.status === 'ok' ? pool.filter((m) => !onSheet.has(m.id) && !(m.uid && onSheet.has(m.uid))) : [];
-    const table = lines.length || noPay.length ? U.Table({ cls: 'hr-pay', headers: ['العضو', 'المرتب', 'البونص', 'الأوفر تايم', 'إضافات', 'خصومات وسُلف', 'الصافي', 'التحويل', ''],
-      rows: lines.map((p) => [mcell(p.member, p.name || pname(p.member)), K.Num(K.money(p.paid)), p.quarterBonus ? K.Num(K.money(p.quarterBonus)) : H().evalBonus(p.member, mk) != null ? h('small', { class: 'help', 'data-hr-month-bonus': '', title: 'بونص تقييم الشهر — بيتصرف مع تالت شهر في الربع' }, 'الشهر ده ', K.Num(K.money(H().evalBonus(p.member, mk)))) : '—', /* 0155 */ otOf(p) ? K.Num(K.money(otOf(p))) : '—', extraOf(p) ? K.Num(K.money(extraOf(p))) : '—',
-        cutsOf(p) ? K.Num('− ' + K.money(cutsOf(p))) : '—', h('b', null, K.Num(K.money(p.net))), status(p), menu(p)])
+    const table = lines.length || noPay.length ? U.Table({ cls: 'hr-pay', headers: ['العضو', 'المرتب', 'البونص', 'الأوفر تايم', 'إضافات', 'خصومات وسلف', 'الصافي', 'التحويل', ''],
+      rows: lines.map((p) => [mcell(p.member, p.name || pname(p.member)), handMark(K.Num(K.money(p.paid)), handSet(p, ['salary']), 'salary'), payBonusCell(p), /* 0155 · Dec 1 phase 6 */ handMark(amt(otOf(p)), handSet(p, ['overtime']), 'overtime'), handMark(amt(extraOf(p)), handSet(p, ['extras']), 'extras'),
+        handMark(amt(cutsOf(p), true), handSet(p, ['deductions', 'advance']), 'cuts'), h('b', null, K.Num(K.money(p.net))), status(p), menu(p)])
       // ش30 (the owner 16 Nov — «حط كل الفريق حتي الادمنز و المالك و كله كله»): every active member I see is on the sheet — the ones with
       // no salary set (an admin, the owner) on a row of their own: «مالوش مرتب» and «حدد المرتب» from their job card
-      .concat(noPay.map((m) => [mcell(m.id, m.name), '—', '—', '—', '—', '—', h('b', null, '—'), K.Tag('neutral', 'مالوش مرتب'),
+      .concat(noPay.map((m) => [mcell(m.id, m.name), '—', zero(), zero(), zero(), zero(), h('b', null, '—'), K.Tag('neutral', 'مالوش مرتب'),
         K.RowMenu([{ label: 'حدد المرتب', icon: 'edit', run: () => { location.hash = 'member-' + m.id; } }, { label: 'مكافأة / خصم', icon: 'plus', run: () => addAdjustment(mk, m.id) }], 'إجراءات ' + m.name)])),
-      totalRow: ['الإجمالي', K.Num(K.money(T.salaries)), K.Num(K.money(T.bonus)), K.Num(K.money(T.overtime)), K.Num(K.money(T.extras)), K.Num('− ' + K.money(T.cuts)), h('b', null, K.Num(K.money(T.net))), '', ''] })
+      totalRow: ['الإجمالي', K.Num(K.money(T.salaries)), amt(T.bonus), amt(T.overtime), amt(T.extras), amt(T.cuts, true), h('b', null, K.Num(K.money(T.net))), '', ''] })
       : L.status === 'loading' ? K.Empty('بيتحسب…', 'لحظة واحدة') : K.Empty('مفيش أعضاء بمرتب', 'المرتب بيتسجل من «إضافة عضو» أو ملف العضو.');
     return [h('div', { class: 'toolbar hr-mpick', 'data-hr-month-pick': mk }, pick, h('span', { class: 't-small help' }, 'يوم الصرف ' + K.dshort(payDay)), h('span', { class: 'grow' }), Button({ label: 'مكافأة / خصم', icon: 'plus', attrs: { 'data-hr-adjust': '' }, onClick: () => addAdjustment(mk) }), transferBtn),
       cards, cmp, K.Section('مرتبات ' + monLabel(mk), [ahead ? h('div', { 'data-hr-ahead': '' }, U.InlineNote({ children: monLabel(mk) + ' لسه مابدأش — تقدر تضيف مكافأة أو خصم على الشهر ده، والتحويل بيتفتح لما الشهر يبدأ.' })) : null, L.status === 'error' ? U.InlineNote({ kind: 'error', children: 'تعذّر حساب المرتبات — جرّب تاني.' }) : null, table,
-        note('الصافي = المرتب الشهري (من غير البونص المحجوز) + الأوفر تايم المتأكد + أيام الراحة ×2 + الإضافات − الخصومات والسُلف وأيام الإجازة بدون أجر. البونص بيتصرف مع آخر شهر في الربع: محجوز كل شهر تقييمه ' + (S.hrSettings.bonusMin || 3) + ' من 5 أو أكتر كامل، والشهر اللي تقييمه أقل أو ماتقيّمش = صفر. السُلفة بتتخصم كلها من مرتب الشهر. ' + (mk.slice(5) === '12' && S.hrSettings.leaveYearEnd !== 'carry' ? 'ديسمبر: رصيد الإجازات الباقي بيتصرف مع المرتب (في «إضافات»).' : ''))], null, { when: monLabel(mk), noun: ['عضو', 'الأعضاء'], total: done ? 'اتحوّلت' : T.paidAlready ? 'اتحوّل لـ ' + (T.members - T.left) + ' بدري' : '' })];
+        h('div', { 'data-hr-pay-note': '' }, note('الصافي = المرتب (من غير المحجوز للبونص) + الأوفر تايم المتأكد وأيام الراحة ×2 + الإضافات − الخصومات والسلف وأيام الإجازة بدون أجر. '
+          + (H().isPayout && H().isPayout(mk) ? monLabel(mk) + ' شهر صرف البونص: بونص الربع داخل في الصافي.' : 'البونص برّه الصافي الشهر ده — بيتصرف مع مرتب ' + monLabel(H().payoutMonth ? H().payoutMonth(mk) : mk) + '.')
+          + ' شهر الصرف = آخر شهر في كل ربع (مارس · يونيو · سبتمبر · ديسمبر)، وبيتصرف فيه بونص شهور الربع التلاتة: كل شهر بنسبة تقييمه من المحجوز، والشهر اللي ماتقيّمش = صفر. السلفة بتتخصم كلها من مرتب الشهر. الرقم اللي عليه علامة اتكتب بالإيد من «تعديل الأرقام». '
+          + (mk.slice(5) === '12' && S.hrSettings.leaveYearEnd !== 'carry' ? 'ديسمبر: رصيد الإجازات الباقي بيتصرف مع المرتب (في «إضافات»).' : '')))], null, { when: monLabel(mk), noun: ['عضو', 'الأعضاء'], total: done ? 'اتحوّلت' : T.paidAlready ? 'اتحوّل لـ ' + (T.members - T.left) + ' بدري' : '' })];
   }
   // the month's lines (live from the server until paid; a member paid already keeps the line they were paid on) — fetched once per state
   function linesOf(mk) {
     const sh = S.sheets[mk]; const paid = S.paid[mk] || {};
-    const key = mk + '|' + (sh ? sh.status : '-') + '|' + Object.keys(paid).sort().join(',') + '|' + (H().state() === 'ready' ? S.requests.length + ':' + S.overtime.length + ':' + S.adjustments.length + ':' + S.otAdjust.length + ':' + Object.keys(S.evals).length : '');
+    const key = mk + '|' + (sh ? sh.status : '-') + '|' + Object.keys(paid).sort().join(',') + '|' + (H().state() === 'ready' ? S.requests.length + ':' + S.overtime.length + ':' + S.adjustments.length + ':' + S.otAdjust.length + ':' + Object.keys(S.evals).length + ':' + (S.payEdits || 0) /* Dec 1 phase 6: a number edited by hand */ : '');
     const c = st.lines[mk];
     if (c && c.key === key) return c;
     st.lines[mk] = { key, status: 'loading', lines: c ? c.lines : [] };
@@ -416,10 +440,11 @@
     const sum = (label, v, strong) => h('div', { class: 'slip-row' + (strong ? ' total' : '') }, h('span', null, label), h('b', { class: 'num' }, v));
     K.form({ title: 'تحويل المرتبات — ' + monLabel(mk), values: { account: H().ACCOUNTS[0] }, wide: true,
       note: early ? U.InlineNote({ kind: 'warning', children: 'النهارده قبل يوم الصرف (' + K.dshort(H().payDayOf(mk)) + ').' }) : null,
-      fields: (f, e, set) => [U.Table({ cls: 'hr-transfer', headers: ['العضو', 'المرتب', 'البونص', 'الأوفر تايم', 'إضافات', 'خصومات وسُلف', 'الصافي'],
-        rows: left.map((p) => [p.name, K.Num(K.money(p.paid)), p.quarterBonus ? K.Num(K.money(p.quarterBonus)) : '—', otOf(p) ? K.Num(K.money(otOf(p))) : '—', extraOf(p) ? K.Num(K.money(extraOf(p))) : '—', cutsOf(p) ? K.Num('− ' + K.money(cutsOf(p))) : '—', h('b', null, K.Num(K.money(Math.max(0, p.net))))]) }),
+      fields: (f, e, set) => [U.Table({ cls: 'hr-transfer', headers: ['العضو', 'المرتب', 'البونص', 'الأوفر تايم', 'إضافات', 'خصومات وسلف', 'الصافي'],
+        /* Dec 1 phase 6: what goes out now — the bonus here is the one in the net (the quarter's, in its last month; 0 in the others) */
+        rows: left.map((p) => [p.name, K.Num(K.money(p.paid)), amt(p.quarterBonus), amt(otOf(p)), amt(extraOf(p)), amt(cutsOf(p), true), h('b', null, K.Num(K.money(Math.max(0, p.net))))]) }),
         h('div', { class: 'slip hr-transfer-sum', 'data-hr-transfer-sum': '' }, sum('إجمالي المرتبات', K.money(left.reduce((n, p) => n + p.paid, 0))), sum('إجمالي البونص', K.money(left.reduce((n, p) => n + p.quarterBonus, 0))),
-          sum('إجمالي الأوفر تايم', K.money(left.reduce((n, p) => n + otOf(p), 0))), sum('إجمالي الإضافات', K.money(left.reduce((n, p) => n + extraOf(p), 0))), sum('إجمالي الخصومات والسُلف', '− ' + K.money(left.reduce((n, p) => n + cutsOf(p), 0))),
+          sum('إجمالي الأوفر تايم', K.money(left.reduce((n, p) => n + otOf(p), 0))), sum('إجمالي الإضافات', K.money(left.reduce((n, p) => n + extraOf(p), 0))), sum('إجمالي الخصومات والسلف', '− ' + K.money(left.reduce((n, p) => n + cutsOf(p), 0))),
           T.paidAlready ? sum('اتحوّل قبل كده (' + (T.members - T.left) + ')', K.money(T.paidAlready)) : null, sum('الإجمالي اللي هيتحوّل', K.money(T.toTransfer) + ' ج.م', true)),
         accountField(f, e, set), note('هيتسجل مصروف «المرتبات» لكل عضو بصافيه في الحسابات، وسحب واحد بالإجمالي من الحساب ده. وبعدها المرتبات بتتقفل والقسايم بتظهر في «ملفي».')],
       validate: (f) => K.req(f, ['account']), submitLabel: 'حوّل ' + K.money(T.toTransfer) + ' ج.م',
@@ -448,6 +473,53 @@
       validate: (f) => { const e = K.req(f, ['reason']); const n = (Number(f.hours) || 0) * 60 + (Number(f.minutes) || 0); if (!(n > 0) || n > 6000) e.minutes = 'اكتب المدة (لحد 100 ساعة)'; else if (f.dir === 'sub' && n > p.otMin) e.minutes = 'أكتر من الأوفر تايم المحسوب (' + K.hm(p.otMin) + ')'; return e; },
       submitLabel: 'سجّل التصحيح', submit: (f, md) => busy(md, () => H().otAdjust(p.member, mk, (f.dir === 'sub' ? -1 : 1) * ((Number(f.hours) || 0) * 60 + (Number(f.minutes) || 0)), f.reason), () => K.toast('اتسجل التصحيح', 'success')) });
   }
+  // «تعديل الأرقام» (Dec 1 phase 6 — Safwat: «إجراء جديد يعدّل أي رقم في الصف … عند الحفظ يسأل: التعديل ده للشهر ده بس ولا عام للموظف؟»، 0196):
+  // the row's six numbers by hand. A number changed is its cell's value for the month (not computed again) and the net is the cells'
+  // sum; «عام للموظف» writes the member's file too for the numbers that have a field there (H().PAY_GENERAL — the salary and the fixed
+  // allowances), the others stay the month's — with only those changed the question is not asked. A cell set by hand goes back to the
+  // computation with «رجّع المحسوب». The server logs every edit (old → new and who) and refuses a salary already transferred.
+  const EDIT_FIELDS = [['salary', 'المرتب'], ['bonus', 'البونص'], ['overtime', 'الأوفر تايم'], ['extras', 'الإضافات'], ['deductions', 'الخصومات'], ['advance', 'السلف']];
+  const FILE_FIELD = { salary: 'المرتب', extras: 'البدلات الثابتة' };
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const cellOf = (p, k) => r2(k === 'salary' ? p.paid : k === 'bonus' ? bonusOf(p) : k === 'overtime' ? otOf(p) : k === 'extras' ? extraOf(p) : k === 'deductions' ? p.ded + p.unpaidCut : p.advance);
+  const typedNum = (v) => { const t = String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[,٬\s]/g, '').replace('٫', '.'); return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN; };
+  function editNumbers(p, mk) {
+    const general = (H().PAY_GENERAL || ['salary', 'extras']); const m = M(p.member) || {}; const hand = new Set(p.edited || []);
+    const cur = {}; const values = { reset: {} }; EDIT_FIELDS.forEach(([k]) => { cur[k] = cellOf(p, k); values[k] = String(cur[k]); });
+    const changes = (f) => { const out = {}; EDIT_FIELDS.forEach(([k]) => { if (f.reset[k]) { out[k] = null; return; } const n = typedNum(f[k]); if (!isNaN(n) && n !== cur[k]) out[k] = n; }); return out; };
+    const helps = { salary: 'اللي بيتصرف من المرتب' + (p.holdback ? ' — من غير ' + K.money(p.holdback) + ' محجوزين للبونص' : ''),
+      bonus: p.payout ? 'بونص الربع كله — داخل في صافي ' + monLabel(mk) : 'بونص ' + monLabel(mk) + ' — برّه الصافي، بيتصرف مع مرتب ' + monLabel(p.paidWith || mk),
+      overtime: 'الأوفر تايم وأيام الراحة مع بعض', extras: 'البدلات الثابتة' + (m.allow ? ' (' + K.money(m.allow) + ')' : '') + ' + مكافآت الشهر' + (p.leavePay ? ' + رصيد الإجازات' : ''),
+      deductions: 'خصومات الشهر' + (p.unpaidCut ? ' + الإجازة بدون أجر' : ''), advance: 'اللي بيتخصم الشهر ده بس — الباقي مابيترحّلش لوحده' };
+    const fld = ([k, label], f, e, set, draw) => { const back = !!f.reset[k];
+      const handLine = hand.has(k) ? h('span', { class: 'hr-edit-hand', 'data-hr-edit-hand': k }, back ? ' — هيرجع للمحسوب · ' : ' — متعدّل بالإيد · ', h('button', { type: 'button', class: 'linkish', 'data-hr-edit-reset': k, onClick: () => { f.reset[k] = !back; draw(); } }, back ? 'سيبه زي ما هو' : 'رجّع المحسوب')) : null;
+      return h('div', { 'data-hr-edit-field': k, 'data-hr-edit-scope-of': general.includes(k) ? 'general' : 'month' }, K.field.text('pe-' + k, label, { ['pe-' + k]: f[k] }, { ['pe-' + k]: e[k] }, (id, v) => set(k, v), { inputmode: 'decimal', suffix: 'ج.م', disabled: back, help: h('span', null, helps[k], handLine) })); };
+    const save = (md, ch, scope) => busy(md, () => H().payrollEdit(p.member, mk, ch, scope), (r) => { const g = (r.changes || []).some((x) => x.scope === 'general');
+      K.toast((r.changes || []).length ? 'اتعدّلت أرقام ' + p.name + (g ? ' — وملف الموظف اتحدّث' : ' — لمرتب ' + monLabel(mk) + ' بس') : 'مفيش رقم اتغيّر', 'success'); });
+    K.form({ title: 'تعديل الأرقام — ' + p.name + ' — ' + monLabel(mk), values, wide: true,
+      note: h('div', { 'data-hr-edit': p.member }, U.InlineNote({ children: 'أي رقم تغيّره هنا بيبقى هو رقم خانته في مرتب ' + monLabel(mk) + ' ومابيتحسبش تاني، والصافي بيتحسب من الخانات. المرتب والبدلات الثابتة ليهم خانة في ملف الموظف — لو غيّرتهم هتتسأل: للشهر ده بس ولا عام.' })),
+      fields: (f, e, set, draw) => [K.two(fld(EDIT_FIELDS[0], f, e, set, draw), fld(EDIT_FIELDS[1], f, e, set, draw)), K.two(fld(EDIT_FIELDS[2], f, e, set, draw), fld(EDIT_FIELDS[3], f, e, set, draw)), K.two(fld(EDIT_FIELDS[4], f, e, set, draw), fld(EDIT_FIELDS[5], f, e, set, draw))],
+      validate: (f) => { const e = {}; EDIT_FIELDS.forEach(([k]) => { if (f.reset[k]) return; const n = typedNum(f[k]); if (isNaN(n)) e[k] = 'اكتب رقم صحيح (صفر أو أكتر)'; else if (n > 10000000) e[k] = 'الرقم أكبر من المسموح'; }); return e; },
+      submitLabel: 'حفظ',
+      submit: (f, md) => { const ch = changes(f); const keys = Object.keys(ch); if (!keys.length) { K.toast('مفيش رقم اتغيّر'); return false; }
+        if (!keys.some((k) => general.includes(k) && ch[k] !== null)) return save(md, ch, 'month'); // nothing here has a field in the member's file: the month's alone
+        askScope(p, mk, ch, cur, (scope) => save(md, ch, scope)); return false; } });
+  }
+  // «التعديل ده للشهر ده بس ولا عام للموظف؟» — asked on save when a number that has a field in the member's file changed
+  function askScope(p, mk, ch, cur, pick) {
+    const general = (H().PAY_GENERAL || ['salary', 'extras']); const names = {}; EDIT_FIELDS.forEach(([k, l]) => { names[k] = l; });
+    const keys = Object.keys(ch); const gen = keys.filter((k) => general.includes(k) && ch[k] !== null); const rest = keys.filter((k) => !gen.includes(k));
+    // the old number, the arrow, the new one — each number its own run, so the line reads from the right: old ← new
+    const line = (k) => h('li', { 'data-hr-scope-line': k }, h('span', null, names[k]), h('b', null, K.Num(K.money(cur[k])), ' ← ', ch[k] === null ? 'المحسوب' : K.Num(K.money(ch[k]))));
+    const opt = (scope, title, text) => h('button', { type: 'button', class: 'hr-scope-opt', 'data-hr-scope': scope, onClick: () => { md.close(); pick(scope); } }, h('b', null, title), h('small', null, text));
+    const md = U.Modal({ title: 'التعديل ده للشهر ده بس ولا عام للموظف؟', body: [h('div', { class: 'hr-scope', 'data-hr-edit-scope': '' }, h('ul', { class: 'hr-scope-list' }, keys.map(line)),
+      h('div', { class: 'hr-scope-opts' },
+        opt('month', 'للشهر ده بس', 'مرتب ' + monLabel(mk) + ' بس — ملف ' + p.name + ' زي ما هو، والشهور التانية ماتتأثرش.'),
+        opt('general', 'عام للموظف', gen.map((k) => FILE_FIELD[k] || names[k]).join(' و') + (gen.length > 1 ? ' هيتعدّلوا' : ' هيتعدّل') + ' في ملف ' + p.name + ' كمان — على ' + monLabel(mk) + ' وكل شهر لسه ما اتحوّلش.'
+          + (rest.length ? ' ' + rest.map((k) => names[k]).join(' و') + ': للشهر ده بس (' + (rest.length > 1 ? 'ملهمش' : 'مالوش') + ' خانة في ملف الموظف).' : ''))))],
+      footer: [Button({ label: 'رجوع', onClick: () => md.close() })] });
+    md.el.classList.add('hr-scope-modal'); return md;
+  }
   // decision 78: is the member's pay of that month out already (his own transfer, or the whole sheet closed), and the first month after it that is not
   const paidIn = (mk, code) => { const sh = S.sheets[mk]; return !!(sh && (sh.status === 'مدفوع' || sh.status === 'معتمد')) || !!(code && (S.paid[mk] || {})[code]); };
   const openAfter = (mk, code) => { let k = addMonths(mk, 1); for (let i = 0; i < 24 && paidIn(k, code); i += 1) k = addMonths(k, 1); return k; };
@@ -467,10 +539,13 @@
     const st0 = status ? 'حالة الكشف: ' + status : p.transfer || (S.sheets[mk] || {}).status === 'مدفوع' ? 'اتحوّل' : 'لسه ما اتحوّلش';
     const line = (k, v, neg) => h('div', { class: 'slip-row' }, h('span', null, k), h('b', { class: 'num' + (neg ? ' neg' : '') }, (neg && v ? '−' : '') + K.money(v)));
     const plus = adj.filter((a) => a.amount > 0).reduce((s, a) => s + a.amount, 0);
+    const minus = adj.filter((a) => a.amount < 0).reduce((s, a) => s - a.amount, 0); const off = (a, b) => Math.abs(a - b) > 0.005;
+    const extraHand = plus > p.allow + 0.005; const dedHand = off(minus, p.ded);
     const md = U.Modal({ title: 'قسيمة مرتب ' + monLabel(mk), share: true, body: [h('div', { class: 'slip' }, h('div', { class: 'slip-h' }, window.IBLogo.Logo({ tone: 'color', width: 120 }), h('div', null, h('b', null, p.name), h('div', { class: 't-small' }, (m.title || '') + (m.role ? ' · ' + m.role : '')))),
       line('المرتب', p.salary), p.holdback ? line('البونص المحجوز (بيتصرف آخر الربع)', p.holdback, true) : null, p.otPay ? line('أوفر تايم ' + K.hm(p.otMin), p.otPay) : null, p.restPay ? line('أيام راحة ×2 (' + p.rest + ')', p.restPay) : null,
-      p.allow - plus > 0 ? line('البدلات', p.allow - plus) : null, ...adj.filter((a) => a.amount > 0).map((a) => line(a.label, a.amount)), p.leavePay ? line('رصيد الإجازات (' + p.leaveDays + ' يوم)', p.leavePay) : null,
-      ...adj.filter((a) => a.amount < 0).map((a) => line(a.label, -a.amount, true)), p.advance ? line('سُلفة', p.advance, true) : null, p.unpaidCut ? line('إجازة بدون أجر (' + p.unpaidDays + ' يوم)', p.unpaidCut, true) : null, p.quarterBonus ? line('البونص (الربع)', p.quarterBonus) : null,
+      /* Dec 1 phase 6: a cell set by hand («تعديل الأرقام») no longer equals its bonus / deduction lines — it shows as one line then, so the slip always adds up to its net */
+      ...(extraHand ? [p.allow ? line('الإضافات', p.allow) : null] : [p.allow - plus > 0 ? line('البدلات', p.allow - plus) : null, ...adj.filter((a) => a.amount > 0).map((a) => line(a.label, a.amount))]), p.leavePay ? line('رصيد الإجازات (' + p.leaveDays + ' يوم)', p.leavePay) : null,
+      ...(dedHand ? [p.ded ? line('الخصومات', p.ded, true) : null] : adj.filter((a) => a.amount < 0).map((a) => line(a.label, -a.amount, true))), p.advance ? line('سلفة', p.advance, true) : null, p.unpaidCut ? line('إجازة بدون أجر (' + p.unpaidDays + ' يوم)', p.unpaidCut, true) : null, p.quarterBonus ? line('البونص (الربع)', p.quarterBonus) : null,
       h('div', { class: 'slip-row total' }, h('span', null, 'الصافي'), h('b', { class: 'num' }, K.money(p.net) + ' ج.م')), h('div', { class: 't-small help' }, 'سعر اليوم ' + K.money(r.daily) + ' · سعر الساعة ' + K.money(r.hourly) + ' · ' + st0))],
       footer: [Button({ label: 'إغلاق', onClick: () => md.close() })] });
   }

@@ -2,7 +2,7 @@
 // member the phone), the conversations and their messages (cs_conversations / cs_messages, the open ones and the last 90 days),
 // the segments, the campaigns (drafts / schedules in 6.1), the channels (Messenger / Instagram through the Edge Function cs-channel
 // from 6.2 — the link by the admin, the sending of an `out` row, the comment actions; WhatsApp in 6.4) and the settings row «cs». Everything is handed to block 20 in the v2 prototype's shapes, on IBCS.data (one object, same arrays — the page holds it):
-//   customers  { id, name, phone (masked without sensitive.customer_phone), ig, city, province, address, address2, mood, tags,
+//   customers  { id, name, phone (masked without sensitive.customer_phone), ig, city, province, provinceName (its name in woo_states), address, address2, mood, tags,
 //                consent, autoConsent, source, createdFrom, blocked, since (ISO), orders, total, lastOrderAt, lastOrderDays, refused,
 //                returned, openComplaints, lateOpen, conversations, lastActive (ISO), ratingSat, ratingManners, ratingCount,
 //                manualRating, ratingReason, orderList [[id, 'Processing'|'Completed'|'Cancelled', text, 'Late'|'AtRisk'|'OnTime'|null]],
@@ -27,6 +27,10 @@
   const CONV_COLS = 'id, seg, platform, channel, customer_id, vendor_id, handle, external_id, status, assignee, outcome, tags, last_in_at, last_out_at, waiting_since, unread, snoozed_until, closed_at, closed_by, created_by, created_at, updated_at';
   const MSG_COLS = 'id, conversation_id, kind, text, author, delivery, meta, created_at';
   const SEG_COLS = 'id, name, min_total, min_orders, moods, last_kind, last_from, last_to, ranges, include_unrated, add_ids, remove_ids, created_by, created_at, updated_at';
+  // 0195 (Safwat 1 Dec [#5]): a segment's conditions = the customers' shared filters (cs_segments.filters); before the migration the
+  // column is not there — the read and the write fall back to the columns above
+  const SEG_COLS_F = SEG_COLS + ', filters';
+  const segFilters = (v) => { const F = window.IBCustomerFilters; return F && F.compact ? F.compact(v) : {}; }; // the filters in force only ({} = none)
   const CAMP_COLS = 'id, name, segment_id, channel, body, image_path, discount_code, scheduled_at, cap_per_day, min_delay_s, status, size, stats, created_by, created_at, updated_at, template_id'; // template_id: 0063 (phase 13 T1 — the Meta template a wa1 campaign sends)
   const CHAN_COLS = 'id, name, audience, kind, status, number, cap_per_day, since, last_message_at, updated_at';
   const NOTE_COLS = 'id, customer_id, text, author, at';
@@ -101,7 +105,7 @@
     return [String(o.id), kind, num(o.total).toLocaleString('en-US') + ' ج.م' + (when ? ' · ' + when.getDate() + ' ' + AR_MON[when.getMonth()] : ''), flag];
   }
   function toCustomer(r, now) {
-    return { id: r.id, name: r.name || '', phone: r.phone || '', ig: r.ig || '', city: r.city || '', province: r.province || '', address: r.address || '', address2: r.address2 || '',
+    return { id: r.id, name: r.name || '', phone: r.phone || '', ig: r.ig || '', city: r.city || '', province: r.province || '', provinceName: provinceName(r.province), address: r.address || '', address2: r.address2 || '',
       mood: r.mood || null, tags: Array.isArray(r.tags) ? r.tags.slice() : [], consent: r.consent !== false, autoConsent: r.auto_consent !== false, source: r.source || '', createdFrom: r.created_from || 'manual',
       blocked: !!r.blocked_at, since: r.created_at || '', orders: num(r.orders), total: num(r.total), lastOrderAt: r.last_order_at || null, lastOrderDays: daysSince(r.last_order_at, now),
       refused: num(r.refused), returned: num(r.returned), openComplaints: num(r.open_complaints), lateOpen: num(r.late_open), conversations: num(r.conversations), lastActive: r.last_active_at || r.created_at || '',
@@ -109,6 +113,20 @@
       manualRating: r.override_stars == null ? null : Number(r.override_stars), ratingReason: r.override_reason || '',
       orderList: (Array.isArray(r.order_list) ? r.order_list : []).map((o) => orderTuple(o, now)), channels: [], notes: [], ratings: [] };
   }
+  // 0199 (Safwat 2 Dec — his drawing of the customers' element): what a customer's orders say of him — how he paid, how they were
+  // confirmed and where they came from — by cs_customers_more() (it needs orders.view). Before the migration (or when the read fails)
+  // the three stay unknown (undefined): the columns show «—» and «الموقع» is «he came from an order», as it was
+  const strs = (v) => (Array.isArray(v) ? v.map(String) : []);
+  const moreOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { if (r && r.id) m.set(r.id, r); }); return m; };
+  const withMore = (cu, m) => { if (!m) return cu; const r = m.get(cu.id) || {}; cu.payments = strs(r.payments); cu.confirms = strs(r.confirms); cu.sources = strs(r.sources); return cu; };
+  const readMore = (cl) => Promise.resolve(cl.rpc('cs_customers_more')).catch(() => null);
+  // Safwat 2 Dec (the customer's address in the register): cs_customers.province is the governorate as the website kept it — its
+  // code (EG-01) on most rows — so its name is read from woo_states (0010: any signed-in member reads it; the names the orders page
+  // shows). A code the list has no name for, a name typed by hand and an unreadable list all show as they are
+  let states = new Map();
+  const statesOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { const k = String((r && r.code) || '').trim(); const n = String((r && r.name) || '').trim(); if (k && n) m.set(k, n); }); return m; };
+  const readStates = (cl) => Promise.resolve(cl.from('woo_states').select('code, name')).catch(() => null);
+  const provinceName = (p) => { const k = String(p || '').trim(); return states.get(k) || k; };
   const toNote = (r) => ({ id: r.id, customerId: r.customer_id, author: nameOf(r.author), time: timeLabel(ms(r.at)), at: r.at || '', text: r.text || '' });
   const toRating = (r) => ({ id: r.id, customerId: r.customer_id, chat: r.conversation_id || null, order: '', at: (r.at || '').slice(0, 10), by: nameOf(r.by_user), sat: num(r.sat), manners: num(r.manners), note: r.note || '' });
   function toMessage(r) {
@@ -152,11 +170,31 @@
   }
   const toSegment = (r) => ({ id: r.id, name: r.name || '', minTotal: r.min_total == null ? '' : Number(r.min_total), minOrders: r.min_orders == null ? '' : Number(r.min_orders), moods: Array.isArray(r.moods) ? r.moods.slice() : [],
     last: r.last_kind || '', lastFrom: r.last_from || '', lastTo: r.last_to || '', ranges: r.ranges && typeof r.ranges === 'object' ? r.ranges : {}, includeUnrated: !!r.include_unrated,
-    add: Array.isArray(r.add_ids) ? r.add_ids.slice() : [], remove: Array.isArray(r.remove_ids) ? r.remove_ids.slice() : [] });
+    add: Array.isArray(r.add_ids) ? r.add_ids.slice() : [], remove: Array.isArray(r.remove_ids) ? r.remove_ids.slice() : [], filters: segFilters(r.filters) });
   const numOrNull = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   const segColumns = (s) => ({ name: String(s.name || '').trim(), min_total: numOrNull(s.minTotal), min_orders: numOrNull(s.minOrders), moods: Array.isArray(s.moods) ? s.moods.filter((m) => MOODS.includes(m)) : [],
     last_kind: s.last || null, last_from: s.last === 'range' && s.lastFrom ? s.lastFrom : null, last_to: s.last === 'range' && s.lastTo ? s.lastTo : null, ranges: s.ranges && typeof s.ranges === 'object' ? s.ranges : {},
     include_unrated: !!s.includeUnrated, add_ids: Array.isArray(s.add) ? s.add : [], remove_ids: Array.isArray(s.remove) ? s.remove : [] });
+  // the shared filters as the column keeps them: the filters in force only (an empty one is not written)
+  const segFilterCols = (s) => { const f = segFilters(s && s.filters); const out = {}; Object.keys(f).forEach((k) => { if (Array.isArray(f[k]) && f[k].length) out[k] = f[k]; }); return out; };
+  const noColumn = (e) => !!e && (e.code === '42703' || e.code === 'PGRST204' || /filters/.test(String(e.message || '')));
+  // before 0199 the column's check knows only the shapes kept before the drawing of 2 Dec. The same conditions are written in those
+  // shapes when they say the same thing — «تقييم العميل», «الحالة», the stars one by one, the channels it knew (ماسنجر for فيسبوك),
+  // «عدد الأوردرات» (more than 1 = from 2, less than 6 = to 5) and «إجمالي الشراء أكبر من» — and read back as the new ones
+  // (IBCustomerFilters.clean); a condition they cannot say (the payment, the confirmation, the days, «أصغر من» on the money …) → null
+  function legacyFilters(fl) {
+    const OLD_CHAN = { facebook: 'messenger', whatsapp: 'whatsapp', instagram: 'instagram', tiktok: 'tiktok', site: 'site' }; const out = {};
+    const op = (l, o) => { const x = l.find((v) => String(v).indexOf(o + ':') === 0); return x == null ? '' : String(x).slice(o.length + 1); };
+    for (const k of Object.keys(fl || {})) { const v = Array.isArray(fl[k]) ? fl[k] : [];
+      if (k === 'moods' || k === 'stages') out[k] = v;
+      else if (k === 'stars') { if (v.some((x) => !/^[1-5]$/.test(String(x)))) return null; out[k] = v; }
+      else if (k === 'chans') { if (v.some((x) => !OLD_CHAN[x])) return null; out[k] = v.map((x) => OLD_CHAN[x]); }
+      else if (k === 'orders') { const gt = op(v, 'gt'); const lt = op(v, 'lt'); if (lt !== '' && Number(lt) < 1) return null; out[k] = [gt === '' ? '' : String(Number(gt) + 1), lt === '' ? '' : String(Number(lt) - 1)]; }
+      else if (k === 'total') { const gt = op(v, 'gt'); if (op(v, 'lt') !== '' || gt === '') return null; out[k] = [gt]; }
+      else return null; }
+    return out;
+  }
+  const readSegments = async (cl) => { const r = await cl.from('cs_segments').select(SEG_COLS_F).order('name'); return r.error && noColumn(r.error) ? cl.from('cs_segments').select(SEG_COLS).order('name') : r; };
   function toCampaign(r, segs, chans, now) {
     const stats = r.stats && typeof r.stats === 'object' ? r.stats : {}; const seg = (segs || []).find((s) => s.id === r.segment_id); const ch = chans && chans[r.channel];
     const when = ms(r.scheduled_at);
@@ -216,16 +254,17 @@
     st = 'loading'; emit();
     try {
       const sinceIso = new Date(Date.now() - DAYS_BACK * 864e5).toISOString();
-      const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow] = await Promise.all([
+      const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows, stateRows] = await Promise.all([
         cl.rpc('cs_customers_list'),
         pages(() => cl.from('cs_conversations').select(CONV_COLS).or('status.neq.اتحلت,updated_at.gte.' + sinceIso).order('updated_at', { ascending: false }), g),
-        cl.from('cs_segments').select(SEG_COLS).order('name'),
+        readSegments(cl),
         cl.from('cs_campaigns').select(CAMP_COLS).order('created_at', { ascending: false }),
         cl.from('cs_channels').select(CHAN_COLS),
         pages(() => cl.from('cs_customer_notes').select(NOTE_COLS).order('at', { ascending: false }), g),
         pages(() => cl.from('cs_team_ratings').select(RATING_COLS).order('at', { ascending: false }), g),
         cl.from('settings').select('data').eq('section', 'cs').maybeSingle(),
         cl.from('cs_templates').select(TPL_COLS).order('name'), cl.from('cs_quick_replies').select(QUICK_COLS).order('key'), cl.from('cs_auto_rules').select(RULE_COLS).order('created_at'), cl.rpc('cs_auto_settings'),
+        readMore(cl), readStates(cl),
       ]);
       const bad = [cu, segRows, campRows, chanRows].find((r) => r.error); if (bad) throw bad.error;
       stale(g);
@@ -234,7 +273,8 @@
       await fetchPosts(convRows.map(postIdOf), g); stale(g);
       const now = Date.now(); const byConv = new Map();
       msgRows.forEach((m) => { if (!byConv.has(m.conversation_id)) byConv.set(m.conversation_id, []); byConv.get(m.conversation_id).push(m); });
-      const customers = (cu.data || []).filter((r) => !r.merged_into).map((r) => toCustomer(r, now));
+      const more = moreOf(moreRows); const named = statesOf(stateRows); if (named) states = named; // unreadable: the last list stays
+      const customers = (cu.data || []).filter((r) => !r.merged_into).map((r) => withMore(toCustomer(r, now), more));
       const convs = convRows.map((r) => toConv(r, byConv.get(r.id) || [], now));
       attach(customers, notes, ratings, convs);
       const segments = (segRows.data || []).map(toSegment);
@@ -252,7 +292,7 @@
     } catch (e) { if (e && e.message === 'stale') return; st = 'error'; }
     emit();
   }
-  function clear() { gen += 1; unsubscribe(); posts.clear(); data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; data.settings = Object.assign({}, DEFAULT_SETTINGS); data.templates = []; data.quick = []; data.rules = []; data.auto = Object.assign({}, DEFAULT_AUTO); rawCs = {}; st = 'idle'; }
+  function clear() { gen += 1; unsubscribe(); posts.clear(); data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; data.settings = Object.assign({}, DEFAULT_SETTINGS); data.templates = []; data.quick = []; data.rules = []; data.auto = Object.assign({}, DEFAULT_AUTO); rawCs = {}; states = new Map(); st = 'idle'; }
 
   // ---------- lookups ----------
   const customer = (id) => data.customers.find((x) => x.id === id) || null;
@@ -364,10 +404,10 @@
 
   // ---------- customers ----------
   async function reloadCustomers() {
-    const cl = c(); const { data: rows, error } = await cl.rpc('cs_customers_list');
+    const cl = c(); const [{ data: rows, error }, moreRows] = await Promise.all([cl.rpc('cs_customers_list'), readMore(cl)]);
     if (error) throw error;
-    const now = Date.now(); const old = new Map(data.customers.map((x) => [x.id, x]));
-    const list = (rows || []).filter((r) => !r.merged_into).map((r) => { const cu = toCustomer(r, now); const o = old.get(cu.id); if (o) { cu.notes = o.notes; cu.ratings = o.ratings; cu.channels = o.channels; } return cu; });
+    const now = Date.now(); const old = new Map(data.customers.map((x) => [x.id, x])); const more = moreOf(moreRows);
+    const list = (rows || []).filter((r) => !r.merged_into).map((r) => { const cu = withMore(toCustomer(r, now), more); const o = old.get(cu.id); if (o) { cu.notes = o.notes; cu.ratings = o.ratings; cu.channels = o.channels; if (!more) { cu.payments = o.payments; cu.confirms = o.confirms; cu.sources = o.sources; } } return cu; });
     data.customers = list;
   }
   // a lead by hand ({ name, phone?, city?, ig?, source?, … }) → the row (created_from manual) then the list again (the phone comes back as the rule shows it)
@@ -474,10 +514,18 @@
     const CS = window.IbtekrCS; const names = data.segments.filter((s) => s.id !== seg.id).map((s) => s.name);
     const errs = CS && CS.validateSegment ? CS.validateSegment(seg, names) : (!String(seg.name || '').trim() ? { name: 'اكتب اسم الشريحة' } : {});
     if (Object.keys(errs).length) return { ok: false, reason: 'invalid', errors: errs };
-    const cols = segColumns(seg);
+    const cols = segColumns(seg); const fl = segFilterCols(seg);
     try {
-      const q = seg.id ? cl.from('cs_segments').update(cols).eq('id', seg.id) : cl.from('cs_segments').insert(cols);
-      const { data: rows, error } = await q.select(SEG_COLS);
+      const write = (c2, sel) => (seg.id ? cl.from('cs_segments').update(c2).eq('id', seg.id) : cl.from('cs_segments').insert(c2)).select(sel);
+      let res = await write(Object.assign({}, cols, { filters: fl }), SEG_COLS_F);
+      // before 0195 the column is not there: a segment with none of the shared filters is saved as before, one with them says so
+      // … and before 0199 the column's check refuses the shapes of the drawing of 2 Dec: the conditions it knew are written as it knew
+      // them (legacyFilters), the new ones (the payment, the confirmation, the days …) say so
+      if (res.error && res.error.code === '23514') { const old = legacyFilters(fl);
+        if (!old) return { ok: false, reason: 'invalid', message: 'شروط العملاء الجديدة (طريقة الدفع، حالة التأكيد، آخر أوردر / نشاط، «أصغر من» …) محتاجة تحديث قاعدة البيانات (0199) — كلّم المبرمج' };
+        res = await write(Object.assign({}, cols, { filters: old }), SEG_COLS_F); }
+      if (res.error && noColumn(res.error)) { if (Object.keys(fl).length) return { ok: false, reason: 'invalid', message: 'الفلاتر الجديدة محتاجة تحديث قاعدة البيانات (0195) — كلّم المبرمج' }; res = await write(cols, SEG_COLS); }
+      const { data: rows, error } = res;
       if (error) return fail(error);
       if (!rows || !rows.length) return { ok: false, reason: 'forbidden' };
       const s = toSegment(rows[0]); const i = data.segments.findIndex((x) => x.id === s.id); if (i >= 0) data.segments[i] = s; else data.segments.push(s);
@@ -1050,5 +1098,5 @@
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,
     channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
-    toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
+    toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, legacyFilters, provinceName, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
 })();

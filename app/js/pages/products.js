@@ -1091,7 +1091,10 @@
   function editView() {
     const id = st.editId; const C = can(); const rec = byId(id);
     st.hadRec = !!rec;
-    const back = Button({ type: 'text', size: 'sm', label: '→ رجوع للسجل', onClick: () => leaveGuard(() => go('products-records')) });
+    // Safwat 2 Dec (2026-12-02-inv-product.md): opened from another page's log (the inventory's) = «رجوع» goes back there
+    const bk = st.back && st.back.id === st.editId ? st.back : null;
+    const back = Button({ type: 'text', size: 'sm', label: '→ ' + (bk ? bk.label : 'رجوع للسجل'), attrs: { 'data-pe-back': bk ? bk.hash : 'products-records' },
+      onClick: () => leaveGuard(() => { if (bk) { st.back = null; location.hash = bk.hash; } else go('products-records'); }) });
     if (!st.live || st.liveFor !== id) {
       if (!st.loadingLive && !st.liveErr) fetchLive(id);
       return [back, st.liveErr ? K.Empty('مقدرناش نفتح المنتج', st.liveErr, Button({ size: 'sm', label: 'جرّب تاني', onClick: () => { st.liveErr = ''; R(); } })) : U.InlineNote({ children: 'بنجيب المنتج من الموقع…' })];
@@ -1481,5 +1484,5 @@
   // a deep link opened before the sign-in finished: draw again once the permissions are known
   document.addEventListener('ib:directory', () => { if (window.IBPages.current === 'products') R(); });
 
-  window.IBPages.register('products', { title: 'المنتجات', hash: (hs) => route(hs), defaultHash, view, canLeave: (proceed) => leaveGuard(proceed), api: { st, go, planCategories: openPlan, ensure: () => { if (PR()) PR().ensure(); }, ready: () => !!PR() && PR().state() === 'ready', makerItems, openRecords, openEdit: (id) => go('products-edit-' + id), copyLinks, reportBlocks, editWhy, bulkPrice, makerPrice, makerMove, toDraft, publish, toTrash, moveBrand, moveVendor, changeCat, bulkStock, thumb: (p) => Thumb(p.img) } });
+  window.IBPages.register('products', { title: 'المنتجات', hash: (hs) => route(hs), defaultHash, view, canLeave: (proceed) => leaveGuard(proceed), api: { st, go, /* the page a product was opened from (its «رجوع») */ backFrom: (id, hash, label) => { st.back = /^[a-z0-9-]{1,60}$/.test(String(hash)) ? { id: Number(id), hash: String(hash), label: String(label || 'رجوع') } : null; }, planCategories: openPlan, ensure: () => { if (PR()) PR().ensure(); }, ready: () => !!PR() && PR().state() === 'ready', makerItems, openRecords, openEdit: (id) => go('products-edit-' + id), copyLinks, reportBlocks, editWhy, bulkPrice, makerPrice, makerMove, toDraft, publish, toTrash, moveBrand, moveVendor, changeCat, bulkStock, thumb: (p) => Thumb(p.img) } });
 })();

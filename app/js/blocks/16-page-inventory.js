@@ -85,8 +85,15 @@
   const Thumb = (sku, name, big) => { const src = imgOf(sku) || imgOf(skuOfName(name)); return src ? h('span', { class: 'thumb' }, h('img', { src, alt: name || '', loading: 'lazy' })) : h('span', { class: 'thumb', role: 'img', 'aria-label': 'مفيش صورة' }, Icon('box', big ? undefined : 'sm')); };
   // comments decision 19 (the owner — «لو المنتج ليه لينك على الويبسايت حطه هنا … مكتوب عليه افتح على الموقع»): the product's page on the site
   // under its name, in a new tab, on every row whose product has one
+  // Safwat 2 Dec («بدل ما تحط زرار الموقع تفتح صفحة المنتج و بدل رجوع لسجل المنتجات يبقا رجوع لسجل المخزن» — 2026-12-02-inv-product.md):
+  // the row's link: the product's page in the system for whoever sees the products (its «رجوع» comes back here); the site's page only for
+  // the others (the piece's details popup keeps the site's)
+  const prodPage = (sku, name) => { const m = siteOf(sku); const D0 = window.IBDirectory; const P = window.IBPages && window.IBPages.all ? window.IBPages.all().products : null;
+    if (m.id == null || !P || !P.api || !(D0 && D0.perm && D0.perm('products.view') !== 'N')) return null;
+    return h('a', { class: 'inv-site', href: '#products-edit-' + m.id, 'data-inv-prod': sku, 'aria-label': 'افتح صفحة ' + (name || 'المنتج'),
+      onClick: (e) => { e.preventDefault(); if (P.api.backFrom) P.api.backFrom(m.id, location.hash.slice(1) || 'inventory', 'رجوع لسجل المخزن'); location.hash = 'products-edit-' + m.id; } }, 'افتح صفحة المنتج', Icon('chevL', 'sm')); };
   const siteLink = (sku, name) => { const u = siteOf(sku).link; return /^https:\/\//.test(u) ? h('a', { class: 'inv-site', href: u, target: '_blank', rel: 'noopener noreferrer', 'data-inv-site': sku, 'aria-label': 'افتح ' + (name || 'المنتج') + ' على الموقع' }, 'افتح على الموقع', Icon('external', 'sm')) : null; };
-  const prodCell = (s) => h('div', { class: 'prod' }, Thumb(s.sku, s.name), h('span', null, h('b', null, s.name), h('small', { dir: 'ltr' }, s.sku), siteLink(s.sku, s.name)));
+  const prodCell = (s) => h('div', { class: 'prod' }, Thumb(s.sku, s.name), h('span', null, h('b', null, s.name), h('small', { dir: 'ltr' }, s.sku), prodPage(s.sku, s.name) || siteLink(s.sku, s.name)));
 
   // ---------- فلتر مقفول + ترتيب + الاختيارات كشيبس (owner 1 Nov — نفس طريقة الأوردرات) ----------
   // B6 (the owner, 11 Nov): three fixed places — no shelves, no «+ مكان»; the place is optional on receive (by default the reason's)

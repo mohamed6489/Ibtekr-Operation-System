@@ -185,6 +185,7 @@ export const CARDS = Object.freeze([
   { id: 'woo', kind: 'site', name: 'WooCommerce', secret: 'woo', used: true },
   { id: 'airtable', kind: 'site', name: 'Airtable', secret: 'airtable', used: false },
   { id: 'wa', kind: 'social', name: 'WhatsApp Business', secret: null, used: true },
+  { id: 'wa2', kind: 'social', name: 'واتساب المبتكرين', secret: null, used: true }, // 2026-12-02-wa-vendors.md: the makers' WhatsApp Business number on Meta (0201)
   { id: 'messenger', kind: 'social', name: 'Meta (فيسبوك + ماسنجر)', secret: null, used: true },
   { id: 'instagram', kind: 'social', name: 'Instagram', secret: null, used: true },
   { id: 'tiktok', kind: 'social', name: 'TikTok', secret: null, used: false },

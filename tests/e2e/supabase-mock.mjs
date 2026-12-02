@@ -432,7 +432,7 @@ export async function installSupabaseMock(page, opts = {}) {
       { id: CS_K(21), conversation_id: CS_K(2), kind: 'out', text: 'إمتى تقدروا تسلّموا الأوردر الفرعي؟', author: ADMIN, external_id: null, delivery: 'read', meta: {}, created_at: csYday(40) }],
     segments: [{ id: CS_K(31), name: 'VIP راضيين', min_total: 1000, min_orders: null, moods: [], last_kind: null, last_from: null, last_to: null, ranges: { sat: [4, 5] }, include_unrated: false, add_ids: [], remove_ids: [], created_by: ADMIN, created_at: T0, updated_at: null }],
     campaigns: [{ id: CS_K(41), name: 'عرض العملاء المتكررين — أكتوبر', segment_id: CS_K(31), channel: 'wa1', body: 'خصم 10% بالكود {كود_الخصم}', image_path: null, discount_code: 'OCT10', scheduled_at: null, cap_per_day: 300, min_delay_s: 20, test_phone: null, status: 'مسودة', size: 2, stats: {}, created_by: ADMIN, created_at: T0, updated_at: null }],
-    channels: [['wa1', 'واتساب 1 · العملاء', 'customers', 'meta', 300], ['wa2', 'واتساب 2 · المبتكرين', 'vendors', 'qr', 150], ['wa3', 'واتساب الأوردرات', 'customers', 'qr', 100], ['messenger', 'ماسنجر', 'customers', 'meta', 1000], ['instagram', 'إنستجرام', 'customers', 'meta', 1000], ['tiktok', 'تيك توك', 'customers', 'none', 0]]
+    channels: [['wa1', 'واتساب 1 · العملاء', 'customers', 'meta', 300], ['wa2', 'واتساب المبتكرين', 'vendors', 'meta', 150] /* 0201: the makers' number on the Cloud API */, ['wa3', 'واتساب الأوردرات', 'customers', 'qr', 100], ['messenger', 'ماسنجر', 'customers', 'meta', 1000], ['instagram', 'إنستجرام', 'customers', 'meta', 1000], ['tiktok', 'تيك توك', 'customers', 'none', 0]]
       .map(([id, name, audience, kind, cap_per_day]) => ({ id, name, audience, kind, status: 'disconnected', number: null, cap_per_day, since: null, last_message_at: null, meta: {}, updated_at: null })),
   };
   // 0058 (phase 6.5): one template with a quick key, one quick reply, one rule on it (off), an empty run log
@@ -2326,44 +2326,58 @@ export async function installSupabaseMock(page, opts = {}) {
     // cs-whatsapp (decision 26): WhatsApp 1 on the Cloud API — status (cs.view; the admin: the configuration, the number, the
     // history's progress), connect_start (the admin → an Embedded Signup url with a «wa_» state), connect_callback (the state once →
     // linked + the syncs asked for), sync, disconnect, send (cs.reply: the queued wa1 row → sent + a wamid; «ارفض» → 502 graph_131047).
+    // «واتساب المبتكرين» (wa2 — 0201, 2026-12-02-wa-vendors.md): the same actions with { channel: 'wa2' } on its own link
+    // (mock.waCloud2), status answers it in `wa2`, and a send / media follow the conversation's channel.
     if (method === 'POST' && path === '/functions/v1/cs-whatsapp') {
       const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
       if (!u) return json(401, { error: 'unauthorized' });
-      const W = mock.waCloud || (mock.waCloud = { configured: true, configId: true, linked: false, number: null, calls: [] });
-      W.calls.push(action);
+      const W1 = mock.waCloud || (mock.waCloud = { configured: true, configId: true, linked: false, number: null, calls: [] });
+      const W2 = mock.waCloud2 || (mock.waCloud2 = { linked: false, number: null, calls: [] });
+      W1.calls.push(action);
+      const asked = b.channel === undefined || b.channel === null ? 'wa1' : b.channel === 'wa1' || b.channel === 'wa2' ? b.channel : null;
+      if (['connect_start', 'connect_token', 'sync', 'disconnect'].includes(action) && !asked) return json(400, { error: 'bad_request', field: 'channel' });
+      if (asked === 'wa2') W2.calls.push(action);
+      const W = asked === 'wa2' ? W2 : W1;
       const canView = isAdmin(u) || hasPerm(u, 'cs.view') !== 'N'; const canReply = isAdmin(u) || hasPerm(u, 'cs.reply') === 'F';
-      const now = new Date().toISOString(); const c1 = mock.cs.channels.find((c) => c.id === 'wa1');
-      const chan = () => ({ id: 'wa1', name: c1.name, status: c1.status, number: c1.number, since: c1.since, last_message_at: c1.last_message_at, history: c1.meta && c1.meta.history ? c1.meta.history : null, contacts: null });
-      if (action === 'status') { if (!canView) return json(401, { error: 'unauthorized' }); return json(200, { result: 'ok', linked: W.linked, channel: chan(), ...(isAdmin(u) ? { configured: W.configured, config_id: W.configId, verify_configured: true, webhook_url: 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-whatsapp', redirect: 'https://operation-system.ibtekr.club/meta-callback.html', ...(W.linked ? { number: { display: W.number, name: 'Ibtekr', biz_app: true } } : {}) } : {}) }); }
+      const now = new Date().toISOString(); const row = (id) => mock.cs.channels.find((c) => c.id === id); const c1 = row(asked === 'wa2' ? 'wa2' : 'wa1');
+      const chanOf = (id) => { const c = row(id); return { id, name: c.name, status: c.status, number: c.number, since: c.since, last_message_at: c.last_message_at, history: c.meta && c.meta.history ? c.meta.history : null, contacts: null }; };
+      const chan = () => chanOf(c1.id);
+      if (action === 'status') { if (!canView) return json(401, { error: 'unauthorized' }); return json(200, { result: 'ok', linked: W1.linked, channel: chanOf('wa1'), ...(isAdmin(u) ? { configured: W1.configured, config_id: W1.configId, verify_configured: true, webhook_url: 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-whatsapp', redirect: 'https://operation-system.ibtekr.club/meta-callback.html', ...(W1.linked ? { number: { display: W1.number, name: 'Ibtekr', biz_app: true } } : {}) } : {}),
+        wa2: { linked: W2.linked, channel: chanOf('wa2'), ...(isAdmin(u) && W2.linked ? { number: { display: W2.number, name: 'Ibtekr Makers', biz_app: true } } : {}) } }); }
       if (['connect_start', 'connect_callback', 'connect_token', 'sync', 'disconnect'].includes(action) && !isAdmin(u)) return json(401, { error: 'unauthorized' });
       if (action === 'connect_token') {
         if (!/^\d{5,30}$/.test(String(b.waba_id || '')) || !/^\d{5,30}$/.test(String(b.phone_id || ''))) return json(400, { error: 'bad_request', field: 'waba_id' });
         if (String(b.token || '').length < 40) return json(400, { error: 'bad_request', field: 'token' });
         W.linked = true; W.number = '+1 555 161 0811'; W.last = { manual: true, waba_id: b.waba_id, phone_id: b.phone_id, token_len: String(b.token).length };
         Object.assign(c1, { kind: 'meta', status: 'connected', number: W.number, since: now, meta: { waba_id: b.waba_id, phone_id: b.phone_id, manual: true }, updated_at: now });
-        return json(200, { result: 'ok', linked: true, manual: true, number: { display: W.number, name: 'Test Number' }, channel: chan() });
+        return json(200, { result: 'ok', linked: true, manual: true, ...(asked === 'wa2' ? { channel_id: 'wa2' } : {}), number: { display: W.number, name: 'Test Number' }, channel: chan() });
       }
       if (action === 'connect_start') {
-        if (!W.configured || !W.configId) return json(503, { error: 'not_configured', configured: W.configured, config_id: W.configId });
-        const state = 'wa_' + Math.random().toString(36).slice(2).padEnd(41, 'x'); mock.oauthStates.push({ state, used: false, at: Date.now(), kind: 'wa' });
-        return json(200, { result: 'ok', state, url: 'https://www.facebook.com/v25.0/dialog/oauth?client_id=1234567890&config_id=5550001112&response_type=code&override_default_response_type=true&state=' + state, sdk: { app_id: '1234567890', config_id: '5550001112', version: 'v25.0', extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3', version: 'v4' } } });
+        if (!W1.configured || !W1.configId) return json(503, { error: 'not_configured', configured: W1.configured, config_id: W1.configId });
+        // mock.waCloudOld: a cs-whatsapp from before 0201 — it ignores `channel` (the sign-in would be WhatsApp 1's) and never names one
+        const forCh = mock.waCloudOld ? 'wa1' : asked;
+        const state = 'wa_' + Math.random().toString(36).slice(2).padEnd(41, 'x'); mock.oauthStates.push({ state, used: false, at: Date.now(), kind: 'wa', channel: forCh });
+        return json(200, { result: 'ok', state, ...(forCh === 'wa2' ? { channel: 'wa2' } : {}), url: 'https://www.facebook.com/v25.0/dialog/oauth?client_id=1234567890&config_id=5550001112&response_type=code&override_default_response_type=true&state=' + state, sdk: { app_id: '1234567890', config_id: '5550001112', version: 'v25.0', extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3', version: 'v4' } } });
       }
       if (action === 'connect_callback') {
-        W.last = { sdk: b.sdk, code: b.code, waba_id: b.waba_id, phone_id: b.phone_id };
         const st = mock.oauthStates.find((x) => x.state === b.state && x.kind === 'wa'); if (!st || st.used) return json(400, { error: 'bad_request', field: 'state' }); st.used = true;
+        const ch = st.channel === 'wa2' ? 'wa2' : 'wa1'; const L = ch === 'wa2' ? W2 : W1; const c = row(ch);
+        L.last = { sdk: b.sdk, code: b.code, waba_id: b.waba_id, phone_id: b.phone_id };
         if (String(b.code || '').startsWith('bad')) return json(400, { error: 'no_account' });
-        W.linked = true; W.number = '+20 100 000 0001';
-        Object.assign(c1, { kind: 'meta', status: 'connected', number: W.number, since: now, meta: { waba_id: '1029384756', phone_id: '5566778899', history: { requested_at: now } }, updated_at: now });
-        return json(200, { result: 'ok', linked: true, number: { display: W.number, name: 'Ibtekr' }, sync: { contacts: 'requested', history: 'requested' }, channel: chan() });
+        if (String(b.code || '').startsWith('same')) return json(409, { error: 'same_number', channel: ch === 'wa2' ? 'wa1' : 'wa2' });
+        L.linked = true; L.number = ch === 'wa2' ? '+20 100 000 0002' : '+20 100 000 0001';
+        Object.assign(c, { kind: 'meta', status: 'connected', number: L.number, since: now, meta: { waba_id: '1029384756', phone_id: ch === 'wa2' ? '5566778800' : '5566778899', history: { requested_at: now } }, updated_at: now });
+        return json(200, { result: 'ok', linked: true, ...(ch === 'wa2' ? { channel_id: 'wa2' } : {}), number: { display: L.number, name: ch === 'wa2' ? 'Ibtekr Makers' : 'Ibtekr' }, sync: { contacts: 'requested', history: 'requested' }, channel: chanOf(ch) });
       }
-      if (action === 'sync') { if (!W.linked) return json(503, { error: 'not_linked' }); return json(200, { result: 'ok', type: b.type }); }
+      if (action === 'sync') { if (!W.linked) return json(503, { error: 'not_linked' }); W.synced = b.type; return json(200, { result: 'ok', type: b.type }); }
       if (action === 'disconnect') { W.linked = false; W.number = null; Object.assign(c1, { status: 'disconnected', number: null, since: null, meta: {}, updated_at: now }); return json(200, { result: 'ok', linked: false, channel: chan() }); }
       // phase 13 T3: a customer's WhatsApp media fetched from Meta once (the mock: signed at once), or our own attachment signed
       if (action === 'media_url') {
         if (!canView) return json(401, { error: 'unauthorized' });
         const m = mock.cs.messages.find((x) => x.id === b.message_id); if (!m) return json(404, { error: 'not_found' });
         const meta = m.meta || {}; if (meta.media && meta.media.path) { n += 1; return json(200, { result: 'ok', url: '/object/sign/cs-media/' + meta.media.path + '?token=cm-' + n, type: meta.media.type }); }
-        if (!meta.media_id) return json(409, { error: 'no_media' }); if (!W.linked) return json(503, { error: 'not_linked' });
+        const mv = mock.cs.conversations.find((x) => x.id === m.conversation_id); const LM = mv && mv.channel === 'wa2' ? W2 : W1;
+        if (!meta.media_id) return json(409, { error: 'no_media' }); if (!LM.linked) return json(503, { error: 'not_linked' });
         const key = 'inbound/' + m.id + '.jpg'; mock.csMedia.set(key, { type: 'image/jpeg', size: 1, by: null }); m.meta = { ...meta, media_path: key }; n += 1;
         return json(200, { result: 'ok', url: '/object/sign/cs-media/' + key + '?token=cm-' + n, type: meta.mime || 'image/jpeg' });
       }
@@ -2371,7 +2385,10 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!canReply) return json(401, { error: 'unauthorized' });
         const m = mock.cs.messages.find((x) => x.id === b.message_id); if (!m) return json(404, { error: 'not_found' });
         if (m.kind !== 'out' || m.delivery !== 'queued') return json(409, { error: 'not_queued', delivery: m.delivery });
-        if (!W.linked) return json(503, { error: 'not_linked' });
+        const sv = mock.cs.conversations.find((x) => x.id === m.conversation_id); const LS = sv && sv.channel === 'wa2' ? W2 : W1;
+        if (sv && !['wa1', 'wa2'].includes(sv.channel)) return json(400, { error: 'bad_request', field: 'channel' });
+        if (!LS.linked) return json(503, { error: 'not_linked' });
+        LS.sent = (LS.sent || []).concat(m.id);
         if (String(m.text).includes('ارفض')) { m.delivery = 'failed'; m.meta = { ...(m.meta || {}), error: 'graph_131047' }; return json(502, { error: 'graph_131047', status: 400, delivery: 'failed' }); }
         m.delivery = 'sent'; m.external_id = 'wamid.' + Math.random().toString(36).slice(2, 10); return json(200, { result: 'ok', delivery: 'sent', external_id: m.external_id });
       }

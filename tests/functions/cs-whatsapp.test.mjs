@@ -94,3 +94,13 @@ test('mediaBody: an image with its caption, a PDF as a document with its filenam
   assert.deepEqual(mediaOf({ type: 'document', document: { id: '99999', mime_type: 'application/pdf', filename: 'a.pdf' } }), { media_id: '99999', mime: 'application/pdf', kind: 'document' });
   assert.equal(mediaOf({ type: 'text', text: { body: 'x' } }), null); assert.equal(mediaOf({ type: 'image', image: { id: 'bad id' } }), null);
 });
+
+test('«واتساب المبتكرين» (2026-12-02-wa-vendors.md decision 5): one entry carrying two numbers of one WABA splits into an entry per number, in order; one number stays one entry', () => {
+  const PHONE2 = '5566778800';
+  const ch = (field, value, phone) => ({ field, value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '2010', phone_number_id: phone }, ...value } });
+  const m = (from, id) => ({ from, id, timestamp: '1762250000', type: 'text', text: { body: 'x' } });
+  const two = parseWaWebhook({ object: 'whatsapp_business_account', entry: [{ id: WABA, changes: [ch('messages', { messages: [m('201012345678', 'wamid.A')] }, PHONE), ch('messages', { messages: [m('201011112222', 'wamid.B'), m('201011112222', 'wamid.C')] }, PHONE2), { field: 'account_update', value: { event: 'x' } }, ch('messages', { messages: [m('201012345678', 'wamid.D')] }, PHONE)] }] });
+  assert.deepEqual(two.entries.map((e) => [e.id, e.phoneId, e.events.map((x) => x.id || x.field)]), [[WABA, PHONE, ['wamid.A', 'account_update', 'wamid.D']], [WABA, PHONE2, ['wamid.B', 'wamid.C']]]);
+  const one = parseWaWebhook({ object: 'whatsapp_business_account', entry: [{ id: WABA, changes: [ch('messages', { messages: [m('201012345678', 'wamid.A')] }, PHONE2), { field: 'account_update', value: {} }] }] });
+  assert.deepEqual(one.entries.map((e) => [e.phoneId, e.events.length]), [[PHONE2, 2]]);
+});

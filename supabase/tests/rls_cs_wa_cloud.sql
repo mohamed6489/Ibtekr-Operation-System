@@ -13,12 +13,12 @@ insert into public.profiles (id, name, email, phone, role_id, status, custom_per
 
 do $$ begin
   if (select kind from public.cs_channels where id = 'wa1') is distinct from 'meta' then raise exception 'case wa1 is a Meta channel failed'; end if;
-  if (select kind from public.cs_channels where id = 'wa2') is distinct from 'qr' then raise exception 'case wa2 stays on the QR bridge failed'; end if;
+  -- (0201 moves wa2 — «واتساب المبتكرين» — to the Cloud API too: rls_wa_vendors)
   insert into public.cs_oauth_states (state, verifier, channel, created_by) values
     ('wa_0123456789abcdefghijklmnopqrstuvwxyzABCD', 'verifier-verifier-verifier-verifier-verifier-00', 'wa1', '00000000-0000-4000-8000-000000000097');
   begin
-    insert into public.cs_oauth_states (state, verifier, channel, created_by) values ('wa_0123456789abcdefghijklmnopqrstuvwxyzABCE', 'verifier-verifier-verifier-verifier-verifier-00', 'wa2', '00000000-0000-4000-8000-000000000097');
-    raise exception 'case a sign-in state for wa2 is refused failed';
+    insert into public.cs_oauth_states (state, verifier, channel, created_by) values ('wa_0123456789abcdefghijklmnopqrstuvwxyzABCE', 'verifier-verifier-verifier-verifier-verifier-00', 'wa3', '00000000-0000-4000-8000-000000000097');
+    raise exception 'case a sign-in state for the orders'' QR number (wa3) is refused failed';
   exception when check_violation then null;
   end;
 end $$;

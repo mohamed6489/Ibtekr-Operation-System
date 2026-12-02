@@ -14,10 +14,15 @@
   const bodyOf = async (error) => { try { return error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { return null; } };
   const why = (b) => (b && b.error === 'no_account' ? 'Meta مارجّعتش حساب WhatsApp Business — اختار «Connect your existing WhatsApp Business app» وكمّل لحد ما الموبايل يأكد.'
     : b && b.error === 'no_number' ? 'الحساب اتربط بس من غير رقم — كمّل خطوة التأكيد من الموبايل وجرّب تاني.'
+    : b && b.error === 'same_number' ? 'الرقم ده مربوط خلاص على القناة التانية — كل رقم بيتربط على قناة واحدة. اختار الرقم التاني في شاشة Meta.'
     : b && b.field === 'state' ? 'انتهت صلاحية الربط (10 دقايق) — افتح الصفحة تاني.'
     : b && b.error === 'unauthorized' ? 'الأدمن بس يقدر يربط القنوات.' : b && b.error === 'not_configured' ? 'ربط واتساب لسه مش متظبط على السيرفر (META_WA_CONFIG_ID ناقص).'
     : b && /^graph_/.test(String(b.error || '')) ? 'Meta رفضت الربط (' + b.error + ') — جرّب تاني.' : 'الربط ماكملش — جرّب تاني.');
   let start = null; const info = { waba: null, phone: null, cancel: null, error: null };
+  // «واتساب المبتكرين» (2026-12-02-wa-vendors.md): ?channel=wa2 links the makers' number the same way; WhatsApp 1 otherwise
+  const channel = new URLSearchParams(location.search).get('channel') === 'wa2' ? 'wa2' : 'wa1';
+  const label = channel === 'wa2' ? 'واتساب المبتكرين' : 'واتساب';
+  if (channel === 'wa2') { title.textContent = 'ربط واتساب المبتكرين'; document.title = 'ربط واتساب المبتكرين — نظام إبتكر'; }
   // the session info: Meta's popup posts { type: 'WA_EMBEDDED_SIGNUP', event, data } to this window (facebook.com origins only)
   window.addEventListener('message', (e) => {
     if (!/^https:\/\/([a-z0-9-]+\.)*facebook\.com$/.test(String(e.origin || ''))) return;
@@ -29,12 +34,12 @@
     else if (d.event === 'ERROR') info.error = String(x.error_message || 'error').slice(0, 200);
   });
   const finish = async (code) => {
-    title.textContent = 'بنربط واتساب…'; text.textContent = 'لحظة واحدة.'; go.hidden = true; steps.hidden = true;
+    title.textContent = 'بنربط ' + label + '…'; text.textContent = 'لحظة واحدة.'; go.hidden = true; steps.hidden = true;
     await new Promise((r) => setTimeout(r, 1200)); // the session info usually lands right after the code
     try {
       const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_callback', code, state: start.state, sdk: true, waba_id: info.waba || undefined, phone_id: info.phone || undefined } });
       if (error || !out || !out.linked) { show('الربط ماكملش', why(await bodyOf(error)), true); return; }
-      show('اتربط واتساب ' + (out.number && out.number.display ? out.number.display : '') + ' ✓', 'الرسايل الجديدة وردودك من الموبايل بقت توصل صندوق الرسايل. ' + (out.sync && out.sync.history === 'requested' ? 'المحادثات القديمة (آخر 6 شهور) بتتسحب دلوقتي، وممكن تاخد شوية وقت.' : 'سحب المحادثات القديمة ماتطلبش — اطلبه من تاب «القنوات» في خلال 24 ساعة.'), false);
+      show('اتربط ' + label + ' ' + (out.number && out.number.display ? out.number.display : '') + ' ✓', (channel === 'wa2' ? 'رسايل المبتكرين المتسجلين في السيستم وردودك من الموبايل بقت توصل «المبتكرين» في صندوق الرسايل. ' : 'الرسايل الجديدة وردودك من الموبايل بقت توصل صندوق الرسايل. ') + (out.sync && out.sync.history === 'requested' ? 'المحادثات القديمة (آخر 6 شهور) بتتسحب دلوقتي، وممكن تاخد شوية وقت.' : 'سحب المحادثات القديمة ماتطلبش — اطلبه من تاب «القنوات» في خلال 24 ساعة.'), false);
     } catch (e) { show('الربط ماكملش', 'في مشكلة في الاتصال — جرّب تاني.', true); }
   };
   go.addEventListener('click', () => {
@@ -57,7 +62,7 @@
     if (!/^\d{5,30}$/.test(waba) || !/^\d{5,30}$/.test(phone) || token.length < 40) { text.textContent = 'اكتب الـ Messaging account ID والـ Phone number ID (أرقام) والتوكن كامل.'; text.classList.add('err'); return; }
     $('wc-manual-go').disabled = true;
     try {
-      const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_token', waba_id: waba, phone_id: phone, token } });
+      const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_token', waba_id: waba, phone_id: phone, token, channel } });
       $('wc-token').value = '';
       if (error || !out || !out.linked) { $('wc-manual-go').disabled = false; const b = await bodyOf(error); text.textContent = b && b.error === 'no_number' ? 'الـ Phone number ID ده مش تبع الحساب ده — راجع الرقمين.' : b && b.field ? 'الخانة «' + b.field + '» مش مظبوطة.' : why(b); text.classList.add('err'); return; }
       manual.hidden = true;
@@ -66,8 +71,11 @@
   });
   cl.auth.getSession().then(async ({ data }) => {
     if (!data || !data.session) { show('سجّل دخولك الأول', 'افتح السيستم وسجّل دخولك كأدمن، وبعدها افتح الربط من «القنوات».', true); return; }
-    const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_start' } });
+    const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_start', channel } });
     if (error || !out || !out.sdk || !out.state) { show('مش جاهز للربط', why(await bodyOf(error)), true); return; }
+    // the makers' number: the server must say the sign-in is wa2's — a cs-whatsapp from before 0201 ignores `channel` and would link
+    // the number as WhatsApp 1 (the customers'), so nothing starts until the function is the new one (tools/deploy.md §2.7.184)
+    if (channel === 'wa2' && out.channel !== 'wa2') { show('مش جاهز للربط', 'السيرفر لسه على نسخة قديمة مابتعرفش «واتساب المبتكرين» — لازم cs-whatsapp يتنشر الأول (tools/deploy.md §2.7.184). مفيش حاجة اتربطت.', true); return; }
     start = { state: String(out.state), sdk: out.sdk, at: Date.now() };
     manual.hidden = false;
     window.fbAsyncInit = function () {

@@ -127,7 +127,9 @@ test('«الإعدادات › التنبيهات»: a main section, a sub-secti
   await expect(page.locator('.menu.notif .tab')).toHaveText([/الكل \(0\)/, /العهدة \(0\)/]); // 0163 (the bell by role): the sub-section ready at zero
 });
 
-test('Safwat 28 Nov — «+ تنبيه» outlined under the filled «+ قسم فرعي»; «الأعطال › وجود عطل» and «مساحة التخزين › التخزين امتلأ» (80% by default) in the form', async ({ page }) => {
+test('Safwat 28 Nov — «+ تنبيه» outlined under the filled «+ قسم فرعي»; the faults and the storage (80% by default) in the form — the developer\'s «معلومات» in the assistants\' section since 1 Dec (0197)', async ({ page }) => {
+  const M9 = '00000000-0000-4000-8000-0000000005e1'; const S9 = '00000000-0000-4000-8000-0000000005e2';
+  mock.notif.sections.push({ id: M9, parent_id: null, name: 'مساعدين الذكاء الاصطناعي', icon: null, sort: 9 }, { id: S9, parent_id: M9, name: 'البرمجة', icon: null, sort: 0 });
   await signIn(page, 'settings-notifications');
   const tree = page.locator('[data-nr-tree]');
   const add = tree.locator('[data-nr-add]').first(); const sub = tree.locator('[data-nr-add-sub]').first();
@@ -136,14 +138,14 @@ test('Safwat 28 Nov — «+ تنبيه» outlined under the filled «+ قسم ف
   expect(await bg(add)).toBe('rgba(0, 0, 0, 0)');
   expect(await bg(sub)).not.toBe('rgba(0, 0, 0, 0)');
   expect(await add.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('solid');
-  await add.click();
+  await tree.locator('[data-nr-tab]', { hasText: 'مساعدين الذكاء الاصطناعي' }).click();
+  await tree.locator('[data-nr-add="' + S9 + '"]').click();
   const form = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
-  await form.locator('#nr-el').click(); await page.getByRole('option', { name: 'الأعطال' }).click();
-  await form.locator('#nr-type').click(); await page.getByRole('option', { name: 'الأعطال' }).click();
-  await form.locator('#nr-state').click(); await expect(page.getByRole('option', { name: 'وجود عطل' })).toHaveCount(1); await page.getByRole('option', { name: 'وجود عطل' }).click();
-  await form.locator('#nr-el').click(); await page.getByRole('option', { name: 'مساحة التخزين' }).click();
-  await form.locator('#nr-type').click(); await page.getByRole('option', { name: 'المساحة' }).click();
-  await form.locator('#nr-state').click(); await page.getByRole('option', { name: 'التخزين امتلأ' }).click();
+  await form.locator('#nr-el').click(); await page.getByRole('option', { name: 'الذكاء الاصطناعي' }).click();
+  await form.locator('#nr-type').click(); await page.getByRole('option', { name: 'معلومات' }).click();
+  await form.locator('#nr-state').click(); await expect(page.getByRole('option', { name: 'أعطال النظام' })).toHaveCount(1); await page.getByRole('option', { name: 'أعطال النظام' }).click();
+  await expect(form.locator('#nr-param')).toHaveCount(0);
+  await form.locator('#nr-state').click(); await page.getByRole('option', { name: 'مساحة التخزين' }).click();
   await expect(form.locator('#nr-param')).toHaveValue('80');
 });
 

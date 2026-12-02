@@ -12,7 +12,12 @@
      request of each kind (KIND_STATES — the requests «أعضاء الفريق › تحديث» had), «تحديث» = موافقة · تعديل طلب · جاري العمل · في انتظار
      الرد · تم الحل · طلبات متأخرة · طلبات جديدة · رفض; a request's kind = reqKindOf (REQ_KINDS — its problems too), the same on the page
      (IBAgentReady) and in the engine (notify/rules.ts).
-   · `perm` = what a recipient needs to see it (a role chosen in the rule gets it only for its members who have it). */
+   · `perm` = what a recipient needs to see it (a role chosen in the rule gets it only for its members who have it).
+   · «الذكاء الاصطناعي» (Safwat 1 Dec — his drawing, docs/superpowers/plans/2026-12-02-ai-alerts.md): «معلومات» — each state the alert of
+     one assistant by his role (`agent`: the designer's trends · the media buyer's campaigns, competitors' ads and pixel · the
+     developer's faults, WordPress, API, storage and speed) — and «تحديث», all through «المدير العام» (a rule, a skill or an assistant
+     added, edited or deleted). «الأعطال» and «مساحة التخزين» were elements of their own: they are states of «معلومات» now (moved()).
+     A type of the first division that his drawing does not hold stays for the rules saved on it (`old` — not offered for a new alert). */
 (function (root) {
   'use strict';
   const S = (id, label, extra) => Object.assign({ id, label }, extra || {});
@@ -36,6 +41,12 @@
     if (e === 'tickets' && KIND_STATES.includes(t) && s === 'new') return ['tickets', 'kind', t];
     if (e === 'tickets' && (KIND_STATES.includes(t) || t === 'customer' || t === 'vendor')) return ['tickets', 'update', s];
     if (e === 'team' && t === 'update' && /^req_(leave|advance|rest|special|ot)$/.test(s)) return ['tickets', 'kind', s.slice(4)];
+    // Safwat 1 Dec (0197 moved the saved rules the same way): the assistants' «معلومات», the faults and the storage
+    if (e === 'ai' && (t === 'designer' || t === 'buyer') && s === 'trends') return ['ai', 'info', 'trends'];
+    if (e === 'ai' && t === 'buyer' && (s === 'campaigns' || s === 'pixel')) return ['ai', 'info', s];
+    if (e === 'ai' && t === 'dev' && (s === 'wp' || s === 'api' || s === 'speed')) return ['ai', 'info', s];
+    if (e === 'faults' && t === 'fault') return ['ai', 'info', 'faults'];
+    if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
     return [e, t, s];
   }
   function reqKindOf(type, hr, leaveTypes, title) {
@@ -107,17 +118,22 @@
       { id: 'list', label: 'قايمة العملاء', kind: 'state', states: [S('all', 'كل العملاء')] }] },
     // perm null: each assistant's alert names the members who see that assistant (ai_agents.perm) — notify/rules.ts
     { id: 'ai', label: 'الذكاء الاصطناعي', perm: null, types: [
-      // the trends from free sources (Safwat 28 Nov — «في الجرس تنبيهات الترندات بتيجي في المساعدين»): the media buyer's too
-      { id: 'buyer', label: 'الميديا باير', kind: 'event', states: [S('campaigns', 'أداء الحملات'), S('pixel', 'حالة البيكسل'), S('post', 'نشر بوست'), S('trends', 'آخر التريندات')] },
-      { id: 'designer', label: 'الديزاينر', kind: 'event', states: [S('trends', 'آخر التريندات'), S('campaign', 'بناء حملة')] },
-      { id: 'dev', label: 'المبرمج', kind: 'event', states: [S('wp', 'تحديثات ووردبريس'), S('api', 'مشاكل API'), S('speed', 'كفاءة أداء النظام')] },
-      // the meeting's text: «لكل مساعد ذكاء اصطناعي التنبيهات اللي تناسب دوره بنفس الطريقة» — whatever the other assistants (the
-      // operations', the customer service's, the makers', the accountant, HR's, the content's and the admin's own) tell their team —
-      // their daily summary, what is late, their own rules — reaches the members who see that assistant
+      // his drawing's order. `agent` = the assistant the alert comes from (its mark in the bell, its chat from the alert's popup)
+      { id: 'info', label: 'معلومات', kind: 'event', states: [S('trends', 'آخر التريندات', { agent: 'designer' }), S('rival_ads', 'إعلانات المنافسين', { agent: 'buyer' }),
+        S('faults', 'أعطال النظام', { agent: 'dev', level: 'critical' }), S('pixel', 'حالة البيكسل', { agent: 'buyer' }), S('wp', 'تحديثات ووردبريس', { agent: 'dev' }),
+        S('campaigns', 'أداء الحملات الإعلانية', { agent: 'buyer' }), S('api', 'مشاكل API', { agent: 'dev' }),
+        S('storage', 'مساحة التخزين', { agent: 'dev', kind: 'state', level: 'critical', param: { key: 'pct', label: 'لما توصل كام %', def: 80 } }), S('speed', 'كفاءة النظام', { agent: 'dev' })] },
+      // «كل تنبيهات التحديث تبقى عند المدير العام يعني تيجي من خلاله»: what changed in the assistants' own setup — a rule (a written one
+      // or one that runs by itself), a skill, an assistant
+      { id: 'update', label: 'تحديث', kind: 'event', states: [['rule_add', 'إضافة قاعدة'], ['rule_delete', 'حذف قاعدة'], ['rule_edit', 'تعديل قاعدة'], ['skill_add', 'إضافة سكيل'], ['skill_delete', 'حذف سكيل'],
+        ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد']].map(([id, label]) => S(id, label, { agent: 'manager' })) },
+      // ---- the first division's types his drawing does not hold (`old`): the rules saved on them work as they did
+      { id: 'buyer', label: 'الميديا باير', kind: 'event', old: true, states: [S('post', 'نشر بوست')] },
+      { id: 'designer', label: 'الديزاينر', kind: 'event', old: true, states: [S('campaign', 'بناء حملة')] },
       // the bell's redesign decision 4: each built-in assistant its own type — its team's daily summary (ref «team:»), the work late at
       // its team (« late:» / «cs-late:»), and its own rules («rule:»); «باقي المساعدين» = the assistants the admin added
-      ...AGENTS.map(([id, label]) => ({ id, label, kind: 'event', states: [S('summary', 'ملخص الفريق اليومي', { level: 'info', timed: true }), S('late', 'الشغل المتأخر عند الفريق', { level: 'important' }), S('rules', 'قواعد المساعد', { level: 'important' })] })),
-      { id: 'any', label: 'باقي المساعدين', kind: 'event', states: [S('notes', 'تنبيهات المساعد')] }] },
+      ...AGENTS.map(([id, label]) => ({ id, label, kind: 'event', old: true, states: [S('summary', 'ملخص الفريق اليومي', { level: 'info', timed: true }), S('late', 'الشغل المتأخر عند الفريق', { level: 'important' }), S('rules', 'قواعد المساعد', { level: 'important' })] })),
+      { id: 'any', label: 'باقي المساعدين', kind: 'event', old: true, states: [S('notes', 'تنبيهات المساعد')] }] },
     { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', types: [
       { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('confirmed', 'أوردرات مؤكدة جديدة', { kind: 'event' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
       { id: 'accounts', label: 'حسابات المبتكر', kind: 'event', states: [S('withdraw', 'طلب سحب', { level: 'important' }), S('settle', 'تقفيل الحسابات'),
@@ -132,14 +148,6 @@
       { id: 'lost', label: 'المفقودات', kind: 'event', states: [S('new', 'قطعة اتعلّمت مفقود', { level: 'critical' })] }] },
     { id: 'system', label: 'السيستم', perm: 'settings.view', types: [
       { id: 'links', label: 'الربط بالمنصات', kind: 'state', states: [S('down', 'ربط منصة وقف', { level: 'critical' })] }] },
-    // Safwat 28 Nov — each its own element: «لو في مشكلة او اي خطأ حصل يعرفني انو حصل حتي لو اتحل» (an event — told once, even if it
-    // is gone by the next tick) and «لو المساحة دي قربت تتملي يبعت تنبيه» (the Supabase project's database and files against the plan's
-    // limits — the system lives there; Hostinger only serves the page's own files). perm null: the rule's roles (the admin's and the
-    // developer's by default — 0173)
-    { id: 'faults', label: 'الأعطال', perm: null, types: [
-      { id: 'fault', label: 'الأعطال', kind: 'event', states: [S('found', 'وجود عطل', { level: 'critical' })] }] },
-    { id: 'storage', label: 'مساحة التخزين', perm: null, types: [
-      { id: 'space', label: 'المساحة', kind: 'state', states: [S('full', 'التخزين امتلأ', { level: 'critical', param: { key: 'pct', label: 'لما توصل كام %', def: 80 } })] }] },
   ];
   const REPEATS = [['once', 'غير متكرر'], ['24h', 'كل 24 ساعة'], ['48h', 'كل 48 ساعة'], ['weekly', 'أسبوعيًا'], ['monthly', 'شهريًا'], ['days', 'أيام محددة من الشهر']];
   // the send time (Safwat 1 Dec [#13, #14] — docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 3): `instant` = «لحظي» — the alert is
@@ -184,7 +192,25 @@
   // a report's own element or data type (Safwat 1 Dec — «العملاء», «الحسابات › مبيعات»): in the reports, never in an alert's form
   const reportOnly = (eid, tid) => { const e = el(eid); if (!e) return false; if (e.report) return true; const t = tid == null ? null : typeOf(eid, tid); return !!(t && t.report); };
   const alertElements = () => ELEMENTS.filter((e) => !e.report);
-  const alertTypes = (eid) => { const e = el(eid); return e && !e.report ? e.types.filter((t) => !t.report) : []; };
+  // `keep`: the type a saved rule is on — an `old` one is offered to that rule alone
+  const alertTypes = (eid, keep) => { const e = el(eid); return e && !e.report ? e.types.filter((t) => !t.report && (!t.old || t.id === keep)) : []; };
+  // the assistant an alert comes from: its state's own (`agent`), else its type when the type is an assistant's (the old division)
+  const OWNER_NAMES = { designer: 'الديزاينر الذكي', buyer: 'الميديا باير الذكي', dev: 'المبرمج الذكي' };
+  const OWNER_TYPES = ['buyer', 'designer', 'dev'].concat(AGENTS.map(([id]) => id));
+  function ownerOf(eid, tid, sid) {
+    if (eid !== 'ai') return null; const t = typeOf(eid, tid); const s = t ? t.states.find((x) => x.id === sid) : null;
+    return (s && s.agent) || (OWNER_TYPES.includes(tid) ? tid : null);
+  }
+  const ownerName = (id) => OWNER_NAMES[id] || (AGENTS.find(([k]) => k === id) || [, ''])[1] || '';
+  // a rule (and its extra elements) on the ids of today — a rule saved before a drawing reads as its moved ids until 0179 / 0197 move it;
+  // `was` = the ids it is still saved on (its section is the one of that element: «السيستم» does not turn into an assistants' section
+  // because the faults' rule in it reads as «الذكاء الاصطناعي» for a while)
+  function movedRule(r) {
+    if (!r || typeof r !== 'object') return r;
+    const one = (x) => { const [e, t, s] = moved(x.element, x.type, x.state); return e === x.element && t === x.type && s === x.state ? x : Object.assign({}, x, { element: e, type: t, state: s }); };
+    const own = one(r); const out = own === r ? r : Object.assign(own, { was: [r.element, r.type, r.state] }); const cs = Array.isArray(r.conds) ? r.conds.map(one) : null;
+    return cs && cs.some((c, i) => c !== r.conds[i]) ? Object.assign({}, out, { conds: cs }) : out;
+  }
   const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
   // what is wrong with a rule (an Arabic line) or null — the same on the page and the server (notif_rule_save checks the shape again)
   function ruleError(r, lists) {
@@ -405,7 +431,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

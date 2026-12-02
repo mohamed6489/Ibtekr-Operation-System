@@ -292,7 +292,10 @@
   // another one opened over it leaves Esc and the focus trap to that one. One press closes one layer — a drawer answered every Esc
   // itself, so Esc on a popup over the maker's file closed the file too — and Shift+Tab moves inside the top one (a covered layer
   // pulled the focus to itself first, and the popup then put it on its last button).
-  const onTop = (scrim) => { const all = document.querySelectorAll('.scrim'); return all[all.length - 1] === scrim; };
+  // The orders page's own popups live in their own root, above every layer of the kit (block 29 — z 70 over the kit's 50): with one
+  // open nothing of the kit's is on top — Esc on an order's popup over a list or a file closes that popup alone.
+  const ordersPopup = () => { const o = document.getElementById('orders'); const r = o && !o.hidden && o.shadowRoot; return !!(r && r.querySelector('#cscrim,#uscrim')); };
+  const onTop = (scrim) => { if (ordersPopup()) return false; const all = document.querySelectorAll('.scrim'); return all[all.length - 1] === scrim; };
   // canClose (comments decision 34): asked when the member leaves by ×, Esc or a click outside — false keeps the popup (the caller
   // shows why); api.close() from the caller's own buttons always closes.
   function Modal({ title, body, footer, onClose, share, canClose }) {

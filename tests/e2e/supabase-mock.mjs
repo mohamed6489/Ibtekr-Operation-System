@@ -2342,7 +2342,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (String(b.token || '').length < 40) return json(400, { error: 'bad_request', field: 'token' });
         if ((b.waba_id && !/^\d{5,30}$/.test(String(b.waba_id))) || (b.phone_id && !/^\d{5,30}$/.test(String(b.phone_id)))) return json(400, { error: 'bad_request', field: b.waba_id && !/^\d{5,30}$/.test(String(b.waba_id)) ? 'waba_id' : 'phone_id' });
         const nums = W.tokenNumbers || (b.phone_id ? [{ id: String(b.phone_id), waba_id: String(b.waba_id || ''), display: '+1 555 161 0811', name: 'Test Number', biz_app: false }] : []);
-        if (!nums.length) return json(400, { error: 'no_account' });
+        if (!nums.length || (W.noScope && !b.waba_id)) return json(400, { error: 'no_account' });
         const picked = b.phone_id ? nums.find((n) => n.id === String(b.phone_id)) : nums.length === 1 ? nums[0] : nums.filter((n) => n.biz_app).length === 1 ? nums.find((n) => n.biz_app) : null;
         if (!picked && b.phone_id) return json(400, { error: 'no_number' });
         if (!picked) return json(200, { result: 'choose', numbers: nums });

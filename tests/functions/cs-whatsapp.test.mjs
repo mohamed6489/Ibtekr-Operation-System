@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { phoneOfWaId, waIdOfPhone, waAuthUrl, EXTRAS, wabaIdsOf, phonesOf, textOf, parseWaWebhook, textBody, sentIdOf, syncBody, STATE_PREFIX, businessIdsOf, tokenValidOf, idsOf, pickNumber, waPath } from '../../supabase/functions/_shared/cs-whatsapp.js';
+import { phoneOfWaId, waIdOfPhone, waAuthUrl, EXTRAS, wabaIdsOf, phonesOf, textOf, parseWaWebhook, textBody, sentIdOf, syncBody, STATE_PREFIX, businessIdsOf, tokenValidOf, idsOf, pickNumber, waPath, scopeShapeOf } from '../../supabase/functions/_shared/cs-whatsapp.js';
 // WhatsApp 1 on the Cloud API by coexistence (phase 6, decision 26): the pure part of cs-whatsapp.
 
 const WABA = '1029384756'; const PHONE = '5566778899';
@@ -111,4 +111,10 @@ test('the System User link (2 Dec): the portfolios of a token, a dead token, a l
   assert.equal(pickNumber([n('1', true), n('2', true)], null), null, 'the admin chooses');
   assert.equal(pickNumber([n('1', true), n('2', true)], '1').phone.id, '1');
   assert.equal(pickNumber([n('1', true)], '9'), null);
+});
+
+test('the shape of a token\'s scopes for the log: names and id counts only', () => {
+  assert.deepEqual(scopeShapeOf({ data: { type: 'SYSTEM_USER', scopes: ['whatsapp_business_messaging', 'ads_read'], granular_scopes: [{ scope: 'whatsapp_business_messaging' }, { scope: 'business_management', target_ids: ['1234567'] }] } }),
+    { scopes: { whatsapp_business_messaging: 'all', business_management: 1, ads_read: 'scope' }, type: 'SYSTEM_USER' });
+  assert.deepEqual(scopeShapeOf({}), { scopes: {}, type: null });
 });

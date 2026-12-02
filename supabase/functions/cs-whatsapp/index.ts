@@ -39,7 +39,7 @@
 // Secrets: META_APP_ID, META_APP_SECRET, META_VERIFY_TOKEN (shared with cs-channel), META_WA_CONFIG_ID (the Embedded Signup
 // configuration); the owner sets them. Nothing here logs a token, a phone or a message's text.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { EXTRAS, STATE_PREFIX, WA_GRAPH, WA_GRAPH_VERSION, businessIdsOf, graphErrorCode, idsOf, mediaBody, parseWaWebhook, phoneOfWaId, phonesOf, pickNumber, sentIdOf, syncBody, textBody, tokenValidOf, waAuthUrl, waIdOfPhone, wabaIdsOf, waPath } from '../_shared/cs-whatsapp.js';
+import { EXTRAS, STATE_PREFIX, WA_GRAPH, WA_GRAPH_VERSION, businessIdsOf, graphErrorCode, scopeShapeOf, idsOf, mediaBody, parseWaWebhook, phoneOfWaId, phonesOf, pickNumber, sentIdOf, syncBody, textBody, tokenValidOf, waAuthUrl, waIdOfPhone, wabaIdsOf, waPath } from '../_shared/cs-whatsapp.js';
 import { CLAIM_MS, cairoDayStart, isOptOut } from '../_shared/cs-wa.js';
 import { DAY, inHours, settingsOf, templateBody } from '../_shared/cs-auto.js';
 import { DONE_STATUSES, REPLY_WINDOW_DAYS, SAMPLE_VARS, TICK_BUDGET_MS, campaignParams, campaignPreview, campaignStats, nextStatus, perTick, recipientAfter, templateOk } from '../_shared/cs-campaign.js';
@@ -417,6 +417,8 @@ async function wabasOfToken(deps: Deps, token: string): Promise<string[] | 'bad_
   if (tokenValidOf(dbg) === false) return 'bad_token';
   const direct = wabaIdsOf(dbg);
   if (direct.length) return direct;
+  // what the token said, for the next look (scope names and id counts only — never the token, never an id)
+  await logEvent(deps, { object: 'whatsapp', entry_id: 'connect_token', status: 'ignored', error: 'no_waba_scope', summary: scopeShapeOf(dbg) });
   const out = new Set<string>();
   for (const biz of businessIdsOf(dbg).slice(0, 5)) {
     for (const kind of ['owned', 'client']) {

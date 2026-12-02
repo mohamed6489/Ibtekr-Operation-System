@@ -57,7 +57,9 @@
 
   const data = { sections: {}, roles: [], loaded: false, public: null };
   let loading = null; let pub = null;
-  const toRole = (r) => ({ id: r.id, name: r.name, description: r.description || '', isSystem: !!r.is_system, permissions: r.permissions && typeof r.permissions === 'object' ? r.permissions : {}, sort: Number(r.sort) || 0, hidden: !!r.hidden });
+  const toRole = (r) => ({ id: r.id, name: r.name, description: r.description || '', isSystem: !!r.is_system, permissions: r.permissions && typeof r.permissions === 'object' ? r.permissions : {},
+    // 0096: the manager / viewer groups — dropped before 2 Dec, so the matrix showed the employee group on every level and wrote it back
+    level_perms: r.level_perms && typeof r.level_perms === 'object' ? r.level_perms : {}, sort: Number(r.sort) || 0, hidden: !!r.hidden });
 
   // ---------- loading ----------
   async function load() {

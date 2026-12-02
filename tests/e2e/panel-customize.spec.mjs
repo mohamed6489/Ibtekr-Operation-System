@@ -102,6 +102,87 @@ test('my saved choice from the server applies on sign-in, per page and tab: make
   await expect(page.locator('#panel .cards > [hidden]')).toHaveCount(0);
 });
 
+// Safwat 2 Dec — «التقارير المختصرة مش ظاهرة في المبيعات جوه الحسابات» (docs/superpowers/plans/2026-12-02-panel-order.md): a saved order
+// put the listed blocks at the end of the tab, so the unlisted «أوردرات الفترة» table came out above the cards and the status table
+const salesShape = (page) => page.evaluate(() => [...document.querySelectorAll('#panel > *')].filter((el) => !el.hidden).map((el) => (el.classList.contains('cards') ? 'cards'
+  : el.hasAttribute('data-sales-status-table') ? 'status' : el.hasAttribute('data-sales-orders') ? 'orders' : el.classList.contains('source') ? 'source' : el.hasAttribute('data-rep') || el.hasAttribute('data-rep-zone') ? 'report' : 'other')));
+const SALES_CARDS = ['مكتملة', 'تحت التنفيذ (دلوقتي)', 'معلق (دلوقتي)', 'مرتجع', 'ملغي', 'فشل', 'إجمالي الفترة'];
+test('«الحسابات › المبيعات»: a saved choice keeps the cards above «أوردرات الفترة» (a choice saved before the table was listed), the table is a block of the popup — moved and hidden like the others', async ({ page }) => {
+  // his choice as it was saved on the live system: the seven cards and the status table in order, the table of the orders not in it
+  mock.prefs.push({ user_id: ADMIN_ID, key: 'panel.prefs', data: { 'accounts:sales': { order: [...SALES_CARDS, 'تفاصيل المبيعات حسب حالة الأوردر'], hidden: ['ملغي', 'فشل'] } } });
+  await open(page, ADMIN, 'sales');
+  await expect(page.locator('#panel [data-sales-orders]')).toBeVisible();
+  await expect.poll(() => salesShape(page)).toEqual(['cards', 'status', 'orders', 'source']); // the page's own order: nothing above the cards
+  const card = (t) => page.locator('#panel .cards > [data-sales-card]', { hasText: t }).first();
+  await expect(card('مكتملة')).toBeVisible(); await expect(card('ملغي')).toBeHidden(); await expect(card('إجمالي الفترة')).toBeVisible();
+  // the table of the orders is listed («جدول»), under its one name whatever the choice inside it
+  await page.locator('#panel #so-group').click(); await page.getByRole('option', { name: 'مكتملة', exact: true }).click();
+  await expect(page.locator('#panel [data-sales-orders] [data-so-group="completed"]')).toBeVisible();
+  await page.locator('[data-pn-custom="accounts:sales"]').click();
+  await expect(row(page, 'أوردرات الفترة')).toContainText('جدول');
+  await expect(modal(page).locator('[data-pn-item]')).toHaveCount(9);
+  await expect(modal(page).locator('[data-pn-item]').last()).toHaveAttribute('data-pn-item', 'أوردرات الفترة'); // not in the saved order: after what he ordered
+  // moved to the top by the keyboard and saved: it leads the tab; the cards and the status table follow in their order
+  for (let i = 0; i < 8; i += 1) {
+    await row(page, 'أوردرات الفترة').locator('[data-grip]').focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(modal(page).locator('[data-pn-item]').nth(7 - i)).toHaveAttribute('data-pn-item', 'أوردرات الفترة');
+  }
+  await modal(page).getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect.poll(() => salesShape(page)).toEqual(['orders', 'cards', 'status', 'source']);
+  await expect.poll(() => ((panelPref() || {})['accounts:sales'] || {}).order).toEqual(['أوردرات الفترة', ...SALES_CARDS, 'تفاصيل المبيعات حسب حالة الأوردر']);
+  // hidden like any block, and back with «رجوع للافتراضي» (the page's own order, every card)
+  await page.locator('[data-pn-custom="accounts:sales"]').click();
+  await row(page, 'أوردرات الفترة').getByRole('switch').click();
+  await modal(page).getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(page.locator('#panel [data-sales-orders]')).toBeHidden();
+  await expect.poll(() => salesShape(page)).toEqual(['cards', 'status', 'source']);
+  await page.locator('[data-pn-custom="accounts:sales"]').click();
+  await modal(page).locator('[data-pn-reset]').click();
+  await expect.poll(() => salesShape(page)).toEqual(['cards', 'status', 'orders', 'source']);
+  await expect(card('ملغي')).toBeVisible();
+  expect((panelPref() || {})['accounts:sales']).toBeUndefined();
+});
+
+test('a saved order moves the listed blocks among their own places only: what the popup does not list stays where the page drew it, the source notes end the page', async ({ page }) => {
+  await open(page, ADMIN, 'sales');
+  await expect(page.locator('[data-pn-custom="accounts:sales"]')).toBeVisible();
+  const order = await page.evaluate(() => {
+    const K = window.IBKit; const el = (tag, cls, attrs, kids) => { const e = document.createElement(tag); if (cls) e.className = cls; Object.entries(attrs || {}).forEach(([k, v]) => e.setAttribute(k, v)); (kids || []).forEach((c) => e.append(c)); return e; };
+    const txt = (tag, cls, t) => { const e = el(tag, cls); e.textContent = t; return e; };
+    const kpi = (z, t) => el('div', 'kpi', { 'data-z': z }, [txt('span', 'kpi-label', t)]);
+    const table = (z, t) => el('section', 'card table-card', { 'data-z': z }, [el('div', 'table-title', null, [txt('h2', '', t)])]);
+    // a page's tab as it draws itself each time: a toolbar, the cards, a block it keeps in its place, a table and its note, a second table, a second fixed block, the note
+    const draw = () => { const old = document.getElementById('zz-root'); if (old) old.remove(); const root = el('div', '', { id: 'zz-root' });
+      root.append(el('div', 'toolbar', { 'data-z': 'bar' }, [txt('span', '', 'شريط')]),
+        el('div', 'cards', { 'data-z': 'cards' }, [kpi('k1', 'رقم أول'), kpi('k2', 'رقم تاني')]),
+        el('div', '', { 'data-z': 'fixed1' }, [txt('p', '', 'بلوك الصفحة ماسكاه في مكانه')]),
+        table('t1', 'جدول أول'),
+        el('p', 'source', { 'data-z': 'src1' }, [txt('span', '', 'المصدر')]),
+        table('t2', 'جدول تاني'),
+        el('div', '', { 'data-z': 'fixed2' }, [txt('p', '', 'بلوك تاني في مكانه')]),
+        el('p', 'source', { 'data-z': 'src2' }, [txt('span', '', 'المصدر')]));
+      document.body.append(root); return root; };
+    const read = (root) => [...root.children].map((c) => c.getAttribute('data-z') + (c.classList.contains('cards') ? '[' + [...c.children].map((x) => x.getAttribute('data-z')).join(',') + ']' : ''));
+    const shown = (prefs) => { K.panelWrite('zz:order', prefs); const root = draw(); K.applyPanelPrefs('zz:order', root); const first = read(root); K.applyPanelPrefs('zz:order', root); return { first, again: read(root) }; };
+    const out = { ids: K.panelItems(draw()).map((x) => x.id) };
+    out.plain = shown(null); // nothing saved: nothing moves
+    out.saved = shown({ order: ['جدول تاني', 'رقم تاني', 'رقم أول', 'جدول أول'], hidden: [] });
+    out.one = shown({ order: ['جدول أول'], hidden: [] }); // what is not in the order follows in the page's own order
+    out.gone = shown({ order: ['بلوك اتشال من الصفحة', 'جدول تاني'], hidden: ['جدول أول'] }); // a name the page no longer has; a hidden block keeps its place
+    K.panelWrite('zz:order', null); document.getElementById('zz-root').remove(); return out;
+  });
+  expect(order.ids).toEqual(['رقم أول', 'رقم تاني', 'جدول أول', 'جدول تاني']);
+  const PAGE = ['bar', 'cards[k1,k2]', 'fixed1', 't1', 'src1', 't2', 'fixed2', 'src2'];
+  expect(order.plain.first).toEqual(PAGE);
+  // the three listed blocks trade their three places (the 2nd, 4th and 6th child); the toolbar and the two fixed blocks keep theirs
+  expect(order.saved.first).toEqual(['bar', 't2', 'fixed1', 'cards[k2,k1]', 't1', 'fixed2', 'src1', 'src2']);
+  expect(order.one.first).toEqual(['bar', 't1', 'fixed1', 'cards[k1,k2]', 't2', 'fixed2', 'src1', 'src2']);
+  expect(order.gone.first).toEqual(['bar', 't2', 'fixed1', 'cards[k1,k2]', 't1', 'fixed2', 'src1', 'src2']);
+  // applied again on the same page (a page calls it after each render, some twice): nothing moves a second time
+  for (const k of ['plain', 'saved', 'one', 'gone']) expect(order[k].again).toEqual(order[k].first);
+});
+
 test('the choice is mine: another member signs in to the default page', async ({ page }) => {
   mock.prefs.push({ user_id: ADMIN_ID, key: 'panel.prefs', data: { makers: { order: [], hidden: ['مبتكرين نشطين'] } } });
   await open(page, OPS, 'makers');

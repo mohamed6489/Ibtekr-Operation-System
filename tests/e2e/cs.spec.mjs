@@ -151,6 +151,27 @@ test('6.3 hidden (decision 24): without settings «cs».live the last wizard ste
   await expect(P.locator('[data-chan-settings="messenger"]')).toBeVisible();
 });
 
+// the link page never starts the makers' sign-in on a cs-whatsapp from before 0201: that function ignores `channel`, and the number
+// would be linked as WhatsApp 1 (the customers') — the page waits for the server to name wa2
+test('«واتساب المبتكرين»: on a cs-whatsapp from before 0201 the link page says the server is old and starts nothing', async ({ page }) => {
+  mock.waCloudOld = true;
+  await signIn(page, ADMIN, '#cs-channels');
+  let sdk = 0;
+  await page.route('https://connect.facebook.net/**', (r) => { sdk += 1; return r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.FB = { init: function () {}, login: function () {} };' }); });
+  await page.goto('/wa-connect.html?channel=wa2');
+  await expect(page.locator('#wc-title')).toHaveText('مش جاهز للربط');
+  await expect(page.locator('#wc-text')).toContainText('cs-whatsapp يتنشر الأول');
+  await expect(page.locator('#wc-go')).toBeHidden();
+  await expect(page.locator('#wc-manual')).toBeHidden(); // the manual link would go to WhatsApp 1 too
+  expect(sdk).toBe(0); // Meta's SDK is not even loaded
+  expect(mock.waCloud.calls).not.toContain('connect_callback');
+  expect([mock.waCloud.linked, mock.waCloud2.linked]).toEqual([false, false]);
+  // WhatsApp 1's own page is not held back by it
+  await page.goto('/wa-connect.html');
+  await expect(page.locator('#wc-title')).not.toHaveText('مش جاهز للربط');
+  await expect.poll(() => sdk).toBe(1);
+});
+
 // docs/superpowers/plans/2026-12-02-wa-vendors.md (0201): «واتساب المبتكرين» is a WhatsApp Business number on Meta like WhatsApp 1 — no
 // QR even with the old switch on; «ربط» in the settings opens wa-connect.html for wa2, the number is linked on its own (WhatsApp 1 untouched),
 // the admin sees its number and asks for its history again, and a reply on a maker's conversation goes out through cs-whatsapp

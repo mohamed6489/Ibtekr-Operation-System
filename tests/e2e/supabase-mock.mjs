@@ -2354,8 +2354,10 @@ export async function installSupabaseMock(page, opts = {}) {
       }
       if (action === 'connect_start') {
         if (!W1.configured || !W1.configId) return json(503, { error: 'not_configured', configured: W1.configured, config_id: W1.configId });
-        const state = 'wa_' + Math.random().toString(36).slice(2).padEnd(41, 'x'); mock.oauthStates.push({ state, used: false, at: Date.now(), kind: 'wa', channel: asked });
-        return json(200, { result: 'ok', state, ...(asked === 'wa2' ? { channel: 'wa2' } : {}), url: 'https://www.facebook.com/v25.0/dialog/oauth?client_id=1234567890&config_id=5550001112&response_type=code&override_default_response_type=true&state=' + state, sdk: { app_id: '1234567890', config_id: '5550001112', version: 'v25.0', extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3', version: 'v4' } } });
+        // mock.waCloudOld: a cs-whatsapp from before 0201 — it ignores `channel` (the sign-in would be WhatsApp 1's) and never names one
+        const forCh = mock.waCloudOld ? 'wa1' : asked;
+        const state = 'wa_' + Math.random().toString(36).slice(2).padEnd(41, 'x'); mock.oauthStates.push({ state, used: false, at: Date.now(), kind: 'wa', channel: forCh });
+        return json(200, { result: 'ok', state, ...(forCh === 'wa2' ? { channel: 'wa2' } : {}), url: 'https://www.facebook.com/v25.0/dialog/oauth?client_id=1234567890&config_id=5550001112&response_type=code&override_default_response_type=true&state=' + state, sdk: { app_id: '1234567890', config_id: '5550001112', version: 'v25.0', extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3', version: 'v4' } } });
       }
       if (action === 'connect_callback') {
         const st = mock.oauthStates.find((x) => x.state === b.state && x.kind === 'wa'); if (!st || st.used) return json(400, { error: 'bad_request', field: 'state' }); st.used = true;

@@ -1164,7 +1164,7 @@ export async function installSupabaseMock(page, opts = {}) {
           if (mock.accSubs.some((x) => x.name_key === t)) { mock.accSubs = mock.accSubs.filter((x) => x !== r); return json(200, false); }
           r.name_key = t; return json(200, true);
         }
-        const p = b.p_patch || {}; const today = cairoDay(0);
+        const p = b.p_patch || {}; const today = cairoDayOf();
         if (!Array.isArray(b.p_names) || !b.p_names.length) return bad('names');
         if (Object.keys(p).some((k) => !['status', 'hold_until', 'cycle', 'deleted'].includes(k))) return bad('patch');
         if (p.status && !['active', 'paused', 'hold'].includes(p.status)) return bad('status');

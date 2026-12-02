@@ -349,7 +349,8 @@ test('the maker step: a category rate on a «fixed» maker keeps his general rat
   await expect(m.locator('#flRate')).toHaveValue('45'); // what it takes today: the general rate
   await m.locator('#flRate').fill('30'); await m.getByRole('button', { name: 'احفظ النسبة' }).click();
   await expect(page.locator('[data-fl-cat-rates] [data-cat="22"]')).toHaveText('هدايا30%');
-  expect(mock.vendorWrites.filter((x) => x.table === 'vendor_commission').at(-1)).toMatchObject({ type: 'category_based', rate: 45, flat: 10, categories: [{ id: 22, rate: 30, flat: 10 }] });
+  // the screen shows the new rate as the save leaves (the store writes through): the request reaches the server a moment later
+  await expect.poll(() => mock.vendorWrites.filter((x) => x.table === 'vendor_commission').at(-1)).toMatchObject({ type: 'category_based', rate: 45, flat: 10, categories: [{ id: 22, rate: 30, flat: 10 }] });
   await expect(page.locator('[data-fl-rate]')).toHaveText('45%');
 });
 test('the maker step for ops (products.add without sensitive.commission): the rate hidden, no «تعديل النسبة»', async ({ page }) => {

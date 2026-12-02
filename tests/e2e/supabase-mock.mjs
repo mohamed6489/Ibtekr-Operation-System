@@ -1164,13 +1164,13 @@ export async function installSupabaseMock(page, opts = {}) {
           if (mock.accSubs.some((x) => x.name_key === t)) { mock.accSubs = mock.accSubs.filter((x) => x !== r); return json(200, false); }
           r.name_key = t; return json(200, true);
         }
-        const p = b.p_patch || {}; const today = cairoDay();
+        const p = b.p_patch || {}; const today = cairoDayOf();
         if (!Array.isArray(b.p_names) || !b.p_names.length) return bad('names');
         if (Object.keys(p).some((k) => !['status', 'hold_until', 'cycle', 'deleted'].includes(k))) return bad('patch');
         if (p.status && !['active', 'paused', 'hold'].includes(p.status)) return bad('status');
         if (p.status === 'hold' && !(typeof p.hold_until === 'string' && p.hold_until > today)) return bad('hold_until');
         if (p.status !== 'hold' && 'hold_until' in p) return bad('hold_until');
-        if ('cycle' in p && p.cycle != null && !['month', 'quarter', 'year'].includes(p.cycle) && !(/^[1-9][0-9]{0,3}[dwmy]$/.test(p.cycle) && Number(p.cycle.slice(0, -1)) <= ({ d: 1095, w: 156, m: 36, y: 10 })[p.cycle.slice(-1)])) return bad('cycle'); // 0205
+        if ('cycle' in p && p.cycle != null && !['month', 'quarter', 'year'].includes(p.cycle) && !(/^[1-9][0-9]{0,3}[dwmy]$/.test(p.cycle) && Number(p.cycle.slice(0, -1)) <= ({ d: 1095, w: 156, m: 36, y: 10 })[p.cycle.slice(-1)])) return bad('cycle'); // 0206
         for (const n of b.p_names) {
           const k = key(n); if (!k) return bad('names');
           let r = mock.accSubs.find((x) => x.name_key === k); if (!r) { r = { name_key: k, status: 'active', hold_until: null, cycle: null, deleted_at: null }; mock.accSubs.push(r); }

@@ -1,4 +1,4 @@
--- 0205 — Safwat 2 Dec («ممكن تزود الحاجات دي عشان تبقى مرنة أكتر وأقدر أحدد المدة اللي أنا عايزها», on the «دورة التجديد» popup):
+-- 0206 — Safwat 2 Dec («ممكن تزود الحاجات دي عشان تبقى مرنة أكتر وأقدر أحدد المدة اللي أنا عايزها», on the «دورة التجديد» popup):
 -- a subscription's renewal cycle is any count of days / weeks / months / years, not three words only. The value is N + a unit letter —
 -- '1m' monthly · '3m' · '6m' · '1y' yearly · '45d' · '2w' · '2y' — up to 1095 days / 156 weeks / 36 months / 10 years (IBSubs.UNITS in
 -- app/js/pages/subs-state.js); the first words (month / quarter / year — 0203) are still accepted, nothing stored is rewritten.

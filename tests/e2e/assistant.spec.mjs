@@ -425,20 +425,25 @@ test('plan_categories: the tree under a category of the site; a member without �
 
 // ش45 decisions 3 and 4 (the owner 17 Nov — «الايه اي اللي في الهيدر ده المدير»): a programming question goes to the developer's chat
 // (the marketing assistants open on it and the question is sent there); a content ask opens «كامبين جديدة» filled — nothing generated
-test('ش45 → Safwat 25 Nov: the header\'s assistant hands a programming question to the developer — «الذكاء الاصطناعي» opens on «المبرمج الذكي», it greets the member by name and the request is sent at once', async ({ page }) => {
+// Safwat 2 Dec (docs/superpowers/plans/2026-12-02-ai-tabs.md — «لو كلمت المدير العام على تاسك يوديني جوه البوب أب للمساعد المسؤول»): the
+// handoff opens the assistant's tab inside the header's popup — the member stays on his page (it was «الذكاء الاصطناعي» opening on it)
+test('ش45 → Safwat 25 Nov → 2 Dec: the header\'s assistant hands a programming question to the developer — his tab opens inside the popup, he greets the member by name (from «المدير العام») and the request is sent at once', async ({ page }) => {
   mock.aiAnswer = (action) => (action === 'assistant' ? { text: 'حوّلت سؤالك للمبرمج.', actions: [{ name: 'ask_agent', input: { agent: 'dev', question: 'ليه الموقع بطيء على الموبايل؟' } }] } : null);
   mock.mkt.aiAgents.find((a) => a.id === 'dev').access = { ops: ['employee'] }; // 0185: the developer is opened to ops' employees here
   await signIn(page, OPS);
   await page.getByRole('button', { name: 'مساعد AI' }).click();
   await ask(page, 'ليه الموقع بطيء على الموبايل؟');
-  await expect(panel(page).locator('.ai-msg.ai').last().locator('.ai-text')).toHaveText('حوّلت سؤالك للمبرمج.');
-  await expect(page.locator('#pg-ai')).toBeVisible();
-  await expect(page.locator('#pg-ai').getByRole('tab', { name: /المبرمج/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel(page).getByRole('tab', { name: 'المبرمج الذكي', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#pg-ai')).toBeHidden();
   // the developer greets the member by name and the request is already sent — one call on a new chat
-  await expect(page.locator('[data-mk-greet="dev"]')).toHaveText(/^أهلا يا \S+، عينيا حاضر — وصلني طلبك وهبدأ فيه على طول\.$/);
-  await expect(page.locator('#mk-ask')).toHaveValue('');
+  const host = panel(page).locator('[data-ai-host]');
+  await expect(host.locator('[data-mk-greet="dev"]')).toHaveText(/^أهلا يا \S+، عينيا حاضر — «المدير العام» بعتلي طلبك وهبدأ فيه على طول\.$/);
+  await expect(host.locator('#mk-ask')).toHaveValue('');
   await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'agent').map((c) => [c.agent, c.chat]), { timeout: 10000 }).toEqual([['dev', null]]);
-  await expect(page.locator('#pg-ai')).toContainText('سؤالك: ليه الموقع بطيء على الموبايل؟');
+  await expect(host).toContainText('سؤالك: ليه الموقع بطيء على الموبايل؟');
+  // the manager's own answer is on his tab
+  await panel(page).getByRole('tab', { name: 'المدير العام', exact: true }).click();
+  await expect(panel(page).locator('.ai-msg.ai').last().locator('.ai-text')).toHaveText('حوّلت سؤالك للمبرمج.');
 });
 
 test('ش45: a content ask opens «كامبين جديدة» filled from the header (the goal, the idea, the counts) — nothing saved or generated', async ({ page }) => {

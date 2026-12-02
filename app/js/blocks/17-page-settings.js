@@ -1875,7 +1875,12 @@
   function LOGV(action, detail) { K.logEvent(action, String(detail == null ? '' : detail).replace(/[A-Za-z0-9_.-]{24,}/g, '…').slice(0, 300)); afterLog(action); }
 
   // ---------- the roles and the matrix (decision 12) ----------
-  function hydrateRoles() {
+  // 2 Dec (the ops manager could not change an order's status while the matrix showed ✓): the matrix → the server one write at a time.
+  // A click while a write is out marks the matrix dirty and the loop runs again; the server's copy (each write's load fires ib:settings)
+  // does not overwrite the matrix until no click waits — before this, two quick clicks raced and the second sent a stale group back.
+  let rolesSync = null; let rolesAgain = false;
+  function hydrateRoles(force) {
+    if (!force && (rolesSync || rolesAgain)) return;
     const roles = SETT().roles(); if (!roles.length) return;
     const sys = SYSTEM_ORDER.map((id) => roles.find((r) => r.id === id) || { id, name: SYSTEM_NAMES[id], hidden: false, permissions: {}, description: '' });
     const custom = roles.filter((r) => !SYSTEM_ORDER.includes(r.id)).sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id));
@@ -1890,8 +1895,16 @@
     C.perms.splice(0, C.perms.length, ...C.permsBy[st.plevel] || C.permsBy.employee);
   }
   // the matrix → the server: every live role whose levels or words differ (the admin never)
-  async function syncRoles() {
-    const S0 = SETT(); if (!S0 || !isAdminMe()) return;
+  function syncRoles() {
+    if (rolesSync) { rolesAgain = true; return rolesSync; }
+    rolesSync = (async () => { let touched = false;
+      try { do { rolesAgain = false; if (await syncRolesOnce()) touched = true; } while (rolesAgain); }
+      finally { rolesSync = null; rolesAgain = false; }
+      if (touched) { hydrateRoles(true); if (window.IBPages.current === 'settings') R(); } })();
+    return rolesSync;
+  }
+  async function syncRolesOnce() {
+    const S0 = SETT(); if (!S0 || !isAdminMe()) return false;
     const all = allNames(); let touched = false;
     for (let ci = 0; ci < all.length; ci++) {
       const id = roleIdAt(ci); const r = serverRole(id); if (!r || id === 'admin' || (C.removed || []).includes(all[ci])) continue;
@@ -1903,7 +1916,7 @@
       const desc = (C.roleInfo || {})[all[ci]]; const nm = all[ci];
       if ((desc != null && desc !== (r.description || '')) || nm !== r.name) { const x = await S0.updateRole(id, { name: id === 'admin' ? null : nm, desc: desc || '' }); if (!x.ok) fail(x, 'حفظ الدور'); touched = true; }
     }
-    if (touched) { hydrateRoles(); if (window.IBPages.current === 'settings') R(); }
+    return touched;
   }
   // 0081 (the owner 12 Nov — «دور أساسي + أدوار إضافية»): beside the main role, the member's extra roles; their permissions add up
   // (the highest wins) and the team requests of every role reach them
@@ -1961,7 +1974,7 @@
     K.form({ title: 'دور مخصص', values: { name: String(p0.name || '').slice(0, 40), desc: String(p0.desc || '').slice(0, 120), base: base0 },
       fields: (f, e, set) => [K.field.text('name', 'اسم الدور', f, e, set, { required: true }), K.field.text('desc', 'الوصف', f, e, set, { help: 'بيظهر عند الدعوة واختيار الدور' }), K.field.select('base', 'ابدأ من صلاحيات', liveNames().filter((r) => r !== 'أدمن'), f, e, set, { required: true, help: 'نسخة من صلاحيات الدور ده وتنبيهاته — تعدّلها بعدين' })],
       validate: (f) => { const e = K.req(f, ['name', 'base']); if (allNames().includes(String(f.name || '').trim())) e.name = 'الاسم ده موجود'; return e; }, submitLabel: 'إنشاء الدور',
-      submit: async (f, md) => { const r = await SETT().createRole({ name: f.name, desc: f.desc, base: roleIdOf(f.base) || 'viewer' }); if (!r.ok) return fail(r, 'إنشاء الدور'); md.close(); hydrateRoles(); K.logEvent('settings.role.create', f.name); K.toast('اتعمل دور «' + f.name.trim() + '»', 'success'); R();
+      submit: async (f, md) => { const r = await SETT().createRole({ name: f.name, desc: f.desc, base: roleIdOf(f.base) || 'viewer' }); if (!r.ok) return fail(r, 'إنشاء الدور'); md.close(); hydrateRoles(true); K.logEvent('settings.role.create', f.name); K.toast('اتعمل دور «' + f.name.trim() + '»', 'success'); R();
         if (typeof p0.then === 'function') p0.then(f.name.trim()); } });
   }
   function deleteRole(name, ci, parent) {
@@ -1971,7 +1984,7 @@
       note: U.InlineNote({ kind: 'warning', children: 'الدور هيختفي من مصفوفة الصلاحيات والتنبيهات.' + (mem.length ? ' عليه ' + mem.length + ' أعضاء — هيتنقلوا للدور اللي تختاره.' : '') }),
       fields: (f, e, set) => [mem.length ? K.field.select('to', 'الدور الجديد للأعضاء (' + mem.length + ')', others, f, e, set, { required: true }) : null, h('div', { class: 'field' + (e.ok ? ' has-err' : '') }, K.Checkbox({ label: 'فاهم إن حذف الدور نهائي', checked: f.ok, onChange: (v) => set('ok', v, true) }), e.ok ? h('div', { class: 'err-msg t-small', role: 'alert' }, e.ok) : null)],
       validate: (f) => { const e = {}; if (mem.length && !f.to) e.to = 'اختار الدور'; if (!f.ok) e.ok = 'علّم على التأكيد عشان تحذف'; return e; },
-      submit: async (f, md) => { const r = await SETT().deleteRole(id, mem.length ? { '*': roleIdOf(f.to) } : {}); if (!r.ok) return fail(r, 'حذف الدور'); md.close(); if (parent) parent.close(); hydrateRoles(); if (window.IBDirectory && window.IBDirectory.refresh) window.IBDirectory.refresh().catch(() => {}); K.toast('اتحذف دور ' + name, 'success'); R(); document.dispatchEvent(new Event('ib:notify')); } });
+      submit: async (f, md) => { const r = await SETT().deleteRole(id, mem.length ? { '*': roleIdOf(f.to) } : {}); if (!r.ok) return fail(r, 'حذف الدور'); md.close(); if (parent) parent.close(); hydrateRoles(true); if (window.IBDirectory && window.IBDirectory.refresh) window.IBDirectory.refresh().catch(() => {}); K.toast('اتحذف دور ' + name, 'success'); R(); document.dispatchEvent(new Event('ib:notify')); } });
   }
 
   // ---------- the notifications row (decision 16): the v6 shapes in one row «notif» ----------

@@ -395,6 +395,7 @@ export async function installSupabaseMock(page, opts = {}) {
   // ({ vendor_id, by, result, reason?, id?, amount? }); withdraw_approve settles the maker's open moves like acc_settle_withdrawal.
   mock.acc = { acc_expenses: [], acc_vendor_moves: [], acc_account_moves: [], acc_list_items: [], dokan_balances: (opts.dokanBalances || []).map((x) => ({ ...x })), dokan_withdrawals: (opts.dokanWithdrawals || []).map((x) => ({ ...x })),
     acc_vendor_settlements: (opts.settlements || []).map((x) => ({ ...x })) };
+  mock.accSubs = (opts.accSubs || []).map((x) => ({ ...x })); mock.subsCalls = []; // 0203 (Safwat 2 Dec): a subscription's state — acc_subs_set / acc_subs_rename (accounts.add F)
   mock.badDebts = (opts.badDebts || []).map((x) => ({ ...x })); // 0154 (the meeting 23 Nov #39): «ديون معدومة» — written by acc_bad_debt_add only
   mock.approvals = []; mock.withdrawCreates = []; mock.rejects = []; // rejects: each woo-sync withdraw_reject ({ id, by, note, result, reason? }) — the owner 18 Nov
   mock.shareMails = []; mock.shareMailDown = false; // share-mail (the owner 16 Nov): each mail { to, subject, kind, size, by }; shareMailDown = Resend not set (503)
@@ -1148,6 +1149,34 @@ export async function installSupabaseMock(page, opts = {}) {
         return ['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'].includes(c) || (Array.isArray(li.expenseKinds) && li.expenseKinds.includes(c)); }
       // 0154 (the meeting of 23 Nov #39 — «فقد»): «ديون معدومة» for accounts.view ≠ N; the decision through acc_bad_debt_add (accounts.add F),
       // once per lost lot — a deposit also writes the maker's «إيداع» (acc_vendor_moves, kind «أخرى»)
+      if (method === 'GET' && path === '/rest/v1/acc_subscriptions') return json(200, hasPerm(u, 'accounts.view') === 'N' ? [] : mock.accSubs.map((x) => ({ ...x })));
+      if (path === '/rest/v1/acc_subscriptions') return json(403, { code: '42501', details: null, hint: null, message: 'permission denied for table acc_subscriptions' });
+      if (method === 'POST' && (path === '/rest/v1/rpc/acc_subs_set' || path === '/rest/v1/rpc/acc_subs_rename')) {
+        const b = body(); const bad = (m) => json(400, { code: '22023', details: null, hint: null, message: 'invalid: ' + m });
+        if (hasPerm(u, 'accounts.add') !== 'F') return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
+        const key = (n) => String(n == null ? '' : n).trim().toLowerCase();
+        mock.subsCalls.push({ rpc: path.split('/').pop(), ...b });
+        if (path.endsWith('acc_subs_rename')) {
+          const f = key(b.p_from), t = key(b.p_to); const r = mock.accSubs.find((x) => x.name_key === f); if (!r || f === t) return json(200, false);
+          if (mock.accSubs.some((x) => x.name_key === t)) { mock.accSubs = mock.accSubs.filter((x) => x !== r); return json(200, false); }
+          r.name_key = t; return json(200, true);
+        }
+        const p = b.p_patch || {}; const today = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
+        if (!Array.isArray(b.p_names) || !b.p_names.length) return bad('names');
+        if (Object.keys(p).some((k) => !['status', 'hold_until', 'cycle', 'deleted'].includes(k))) return bad('patch');
+        if (p.status && !['active', 'paused', 'hold'].includes(p.status)) return bad('status');
+        if (p.status === 'hold' && !(typeof p.hold_until === 'string' && p.hold_until > today)) return bad('hold_until');
+        if (p.status !== 'hold' && 'hold_until' in p) return bad('hold_until');
+        if ('cycle' in p && p.cycle != null && !['month', 'quarter', 'year'].includes(p.cycle)) return bad('cycle');
+        for (const n of b.p_names) {
+          const k = key(n); if (!k) return bad('names');
+          let r = mock.accSubs.find((x) => x.name_key === k); if (!r) { r = { name_key: k, status: 'active', hold_until: null, cycle: null, deleted_at: null }; mock.accSubs.push(r); }
+          if (p.status) { r.status = p.status; r.hold_until = p.status === 'hold' ? p.hold_until : null; }
+          if ('cycle' in p) r.cycle = p.cycle || null;
+          if ('deleted' in p) r.deleted_at = p.deleted ? r.deleted_at || new Date().toISOString() : null;
+        }
+        return json(200, b.p_names.length);
+      }
       if (method === 'GET' && path === '/rest/v1/acc_bad_debts') return json(200, hasPerm(u, 'accounts.view') === 'N' ? [] : mock.badDebts.slice().reverse().map((x) => ({ ...x })));
       if (path === '/rest/v1/acc_bad_debts') return json(403, { code: '42501', details: null, hint: null, message: 'permission denied for table acc_bad_debts' });
       if (method === 'POST' && path === '/rest/v1/rpc/acc_bad_debt_add') {

@@ -3045,3 +3045,9 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
 2. **طبّق `0204_maker_subs.sql`** (بعد `0203`): بينقل القواعد المحفوظة على «حالة التصنيع › أوردرات مؤكدة جديدة» لـ «الأوردرات الفرعية › مؤكد جديد» بتنبيهاتها. مفيش مسح.
 3. **اتأكد:** `select name, element, type, state from notif_rules where element = 'makers' and state = 'confirmed';` ← كلها `makers · subs · confirmed`.
 4. **RLS على الحي:** workflow `rls-live` بـ `rls_maker_subs`.
+
+#### 2.7.189 قراية جداول «الرد الآلي» بـ policy واحدة (`0206` — صفوت 2 ديسمبر: «ادمج الـ policies التلاتة في واحدة»)
+`cs_templates` / `cs_quick_replies` / `cs_auto_rules` كان عليهم policy قراية (`cs.view ≠ N`) وpolicy كتابة «for all» (`cs.manage = F`)، فكل قراية بتشغّل الاتنين (Supabase advisor «multiple_permissive_policies»). دلوقتي policy قراية واحدة (`cs.view ≠ N` أو `cs.manage = F` — نفس اللي كان بيقرا) وتلاتة للكتابة (insert / update / delete بـ `cs.manage = F`). مين بيقرا ويكتب إيه ماتغيّرش.
+1. **طبّق `0206_cs_policies_one_read.sql`** (بعد `0201`؛ مالوش دعوة بـ `0202` … `0205`).
+2. **اتأكد:** `select tablename, cmd, count(*) from pg_policies where tablename in ('cs_templates','cs_quick_replies','cs_auto_rules') group by 1, 2;` ← كل جدول SELECT · INSERT · UPDATE · DELETE واحدة واحدة، ومفيش ALL؛ والـ advisor مابقاش فيه «multiple_permissive_policies».
+3. **RLS على الحي:** workflow `rls-live` بـ `rls_cs_policies_one_read` و`rls_cs_autoreply`.

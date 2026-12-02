@@ -131,11 +131,71 @@ test('a subscription paid several years ahead: its yearly cost is the payment ov
   const row = (name) => main(page).locator('.subs-tbl tbody tr', { hasText: name }).locator('td');
   const cells = async (name) => (await row(name).allTextContents()).map((t) => t.replace(/[٬,]/g, '').trim());
   const club = await cells('ibtekr.club'); const com = await cells('ibtekr.com'); const host = await cells('Hostinger'); const gpt = await cells('chat GPT');
-  expect([club[4], club[6]]).toEqual(['10788.80', '1078.88']); // the last payment — the ten years; a year — its tenth
-  expect([com[4], com[6]]).toEqual(['9170.45', '1834.09']);
-  expect([host[4], host[6]]).toEqual(['33175.50', '33175.50']);
-  expect([gpt[4], gpt[6]]).toEqual(['1000.00', '12000.00']);
+  // 0201: the selection box first — the last payment the 6th cell, a year's cost the 8th
+  expect([club[5], club[7]]).toEqual(['10788.80', '1078.88']); // the last payment — the ten years; a year — its tenth
+  expect([com[5], com[7]]).toEqual(['9170.45', '1834.09']);
+  expect([host[5], host[7]]).toEqual(['33175.50', '33175.50']);
+  expect([gpt[5], gpt[7]]).toEqual(['1000.00', '12000.00']);
+  expect(gpt[8]).toBe('شهري'); expect(host[8]).toBe('سنوي'); // the cycle read from the note when none was picked
   await expect(main(page).locator('.kpi', { hasText: 'التكلفة السنوية المتوقعة' })).toContainText(/48[٬,]?088\.47/); // 1,078.88 + 1,834.09 + 33,175.50 + 12,000
+});
+
+// Safwat 2 Dec (0201 — «اختيار متعدد و bulk edit … أوقف الاشتراك أو أحذفه من الـ 3 نقط … هولد لمدة شهرين أو شهر أو سنة … إضافة وتعديل
+// وحذف»): each row's ⋮ and the selection bar — hold for a time, stop, back to active, the renewal cycle, edit (a rename moves its payments
+// and its state), delete (its payments kept or voided too) and «المحذوفة» to bring one back
+test('subscriptions (0201): hold two months from ⋮, stop and resume several by the selection, edit with a rename, delete and bring back', async ({ page }) => {
+  const day = (n) => new Date(Date.now() + 2 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const sub = (id, name, amount, ends) => ({ id, on_date: day(-30), direction: 'withdraw', category: 'الاشتراكات', beneficiary: name, beneficiary_other: false, amount, note: null, sub_name: name, sub_is_other: false,
+    sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: 'سنوي', details: null, staff_kind: null, reason: null, account: null, created_by: null, created_at: day(-30) + 'T10:00:00Z', voided_at: null });
+  mock.acc.acc_expenses.push(sub(80, 'Canva', 1200, day(20)), sub(81, 'Figma', 9000, day(100)), sub(82, 'Notion', 600, day(200)), sub(83, 'Notion', 500, day(-165)));
+  await openAccounts(page);
+  await tab(page, 'الاشتراكات').click();
+  const rowOf = (name) => main(page).locator('.subs-tbl tbody tr').filter({ has: page.locator('[data-sub-menu="' + name + '"]') });
+  const menu = async (name, item) => { await main(page).locator('[data-sub-menu="' + name + '"]').click(); await page.getByRole('menuitem', { name: item, exact: true }).click(); };
+  await expect(main(page).locator('[data-sub-add]')).toBeVisible();
+  // ⋮ → «تعليق مؤقت» → «شهرين»
+  await menu('Figma', 'تعليق مؤقت');
+  await modal(page).getByRole('radio', { name: /^شهرين/ }).click();
+  await modal(page).getByRole('button', { name: 'علّق' }).click();
+  await expect.poll(() => (mock.accSubs.find((x) => x.name_key === 'figma') || {}).status).toBe('hold');
+  const until = mock.accSubs.find((x) => x.name_key === 'figma').hold_until;
+  expect(until > day(58) && until < day(63)).toBe(true);
+  await expect(rowOf('Figma').locator('[data-sub-state="hold"]')).toContainText('معلّق لحد');
+  // the selection: stop two, then one back
+  await main(page).locator('[data-bulk-box="Canva"]').click(); await main(page).locator('[data-bulk-box="Notion"]').click();
+  await expect(main(page).locator('[data-bulk="subs"]')).toContainText('محدد 2');
+  await main(page).locator('[data-bulk-act="pause"]').click();
+  await expect.poll(() => ['canva', 'notion'].map((k) => (mock.accSubs.find((x) => x.name_key === k) || {}).status)).toEqual(['paused', 'paused']);
+  await expect(rowOf('Canva').locator('[data-sub-state="paused"]')).toHaveText('متوقف');
+  await expect(main(page).locator('.kpi', { hasText: 'اشتراكات نشطة' })).toContainText('2 متوقف · 1 معلّق');
+  await expect(rowOf('Canva').locator('[data-renew]')).toHaveCount(0); // a stopped one is not renewed — «تفعيل» first
+  await main(page).locator('[data-bulk-box="Canva"]').click();
+  await main(page).locator('[data-bulk-act="resume"]').click();
+  await expect.poll(() => mock.accSubs.find((x) => x.name_key === 'canva').status).toBe('active');
+  await expect(rowOf('Canva').locator('[data-sub-state="active"]')).toBeVisible();
+  // ⋮ → «تعديل»: a new name and a monthly cycle — its payments renamed, its state moved
+  await menu('Figma', 'تعديل');
+  await modal(page).locator('#name').fill('Figma Pro');
+  await modal(page).getByRole('radio', { name: 'شهري' }).click();
+  await modal(page).getByRole('button', { name: 'احفظ' }).click();
+  await expect.poll(() => mock.acc.acc_expenses.find((x) => x.id === 81).sub_name).toBe('Figma Pro');
+  await expect.poll(() => mock.accSubs.find((x) => x.name_key === 'figma pro') || null).toMatchObject({ status: 'hold', cycle: 'month' });
+  await expect(rowOf('Figma Pro')).toContainText('شهري');
+  // ⋮ → «حذف» keeping the payments: off the tab, in «المحذوفة», back with «رجّعه»
+  await menu('Canva', 'حذف');
+  await modal(page).getByRole('button', { name: 'احذف' }).click();
+  await expect(rowOf('Canva')).toHaveCount(0);
+  expect(mock.acc.acc_expenses.find((x) => x.id === 80).voided_at).toBeNull();
+  await main(page).locator('[data-subs-gone]').click();
+  await modal(page).locator('[data-sub-restore="Canva"]').click();
+  await expect(rowOf('Canva')).toHaveCount(1);
+  // the selection → «حذف» with its payments voided too
+  await main(page).locator('[data-bulk-box="Notion"]').click();
+  await main(page).locator('[data-bulk-act="del"]').click();
+  await modal(page).getByRole('checkbox', { name: /والغي دفعاته من المصروفات كمان \(2 دفعة/ }).click();
+  await modal(page).getByRole('button', { name: 'احذف' }).click();
+  await expect.poll(() => mock.acc.acc_expenses.filter((x) => x.sub_name === 'Notion').map((x) => !!x.voided_at)).toEqual([true, true]);
+  await expect(rowOf('Notion')).toHaveCount(0);
 });
 
 test('makers: Dokan balance, the open Dokan request, a deposit recorded here lowers the net; the brief and the Dokan statement read-only', async ({ page }) => {

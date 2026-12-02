@@ -2989,3 +2989,12 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
    - `select count(*) from notif_rules where element = 'ai' and type = 'info' and state in ('campaigns', 'pixel', 'rival_ads') and 'media_buyer' = any (roles);` ← 3 (باقي تنبيهات الميديا باير زي ما هي).
 3. **RLS على الحي:** workflow `rls-live` بـ `rls_trends_designer`.
 - التنبيه بس: التريندات نفسها (`mkt_trends`)، تاب الديزاينر، و«آخر التريندات» في شات أي مساعد زي ما هم؛ والأدمن لسه يقدر يضيف تنبيه لأي دور من «الإعدادات › التنبيهات».
+
+#### 2.7.185 إدارة الاشتراكات — تحديد جماعي، إيقاف، تعليق لمدة، حذف، دورة التجديد (`0201` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7)
+صفوت 2 ديسمبر: «اتحكم بشكل كامل في الاشتراكات». الحالة في جدول `acc_subscriptions` (الدفعات زي ما هي في `acc_expenses`).
+1. **طبّق `0201_acc_subscriptions.sql`** قبل الدمج (الجدول بـ RLS وgrants، `acc_subs_set` / `acc_subs_rename`، و`data_wipe_map` وإشارة المزامنة اللحظية). الواجهة من غيره بتشتغل زي الأول وأزرار الحالة بتقول «لسه مش متفعّلة على السيرفر».
+2. **انشر `notify`** (تنبيه «اشتراك قرب يتجدد» وأرقام المحاسب بيسيبوا المتوقف والمعلّق والمحذوف والمتجدد) — بعد الـ migration.
+3. **ادمج الـ PR** (تاب «الحسابات › الاشتراكات»).
+4. **اتأكد:** على اشتراك «⋮ › تعليق مؤقت › شهر» ← `select name_key, status, hold_until from acc_subscriptions;` صف بيومه، والصف في التاب «معلّق لحد …»؛ «تفعيل» يرجّعه.
+5. **RLS على الحي:** workflow `rls-live` بـ `rls_acc_subscriptions`.
+

@@ -27,6 +27,9 @@ async function signIn(page, email) {
 }
 const pick = async (page, label, files) => { const fc = page.waitForEvent('filechooser'); await page.getByRole('button', { name: label }).click(); (await fc).setFiles(files); };
 const next = (page, label) => page.locator('.wiz-foot').getByRole('button', { name: label }).click();
+// «رجوع» moves the wizard through the address (goStep → the page's hash): each press waits for the step it led to before the next
+// one — three presses in a row on a busy machine used to land two on the same step (the next press read the step not moved yet)
+const back = async (page) => { const was = page.url(); await page.locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click(); await expect(page).not.toHaveURL(was); };
 
 test('studio Simple: brand + batch rate → CSV (columns by name) + images by row → a new color → prices (decision 16) → slots → categories → serials reserved, one studio_upload a product as drafts → the report and the saved work', async ({ page }) => {
   await signIn(page, OPS);
@@ -96,7 +99,7 @@ test('studio: the type changes after the sheet was read → the colors and sizes
   await expect(page.locator('#pg-products .st-table tbody tr').first()).not.toContainText('BK');
   await pick(page, /اختار صور المنتجات/, [{ name: '1-1.png', mimeType: 'image/png', buffer: PNG }]);
   await expect(page.locator('#pg-products')).toContainText('1 من 1');
-  await page.locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
+  await back(page);
   await page.getByRole('radio', { name: /^Variable/ }).click();
   await page.getByRole('button', { name: 'المقاس' }).click();
   await next(page, 'التالي: الاستلام');
@@ -104,9 +107,9 @@ test('studio: the type changes after the sheet was read → the colors and sizes
   await next(page, 'التالي: البيانات و SKU');
   await next(page, 'التالي: المتغيرات');
   await expect(page.locator('#pg-products .row-sub')).toHaveCount(4); // 2 colors × 2 sizes
-  await page.locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
-  await page.locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
-  await page.locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
+  await back(page);
+  await back(page);
+  await back(page);
   await page.getByRole('radio', { name: /^Simple/ }).click(); // back to Simple: the first of each again
   await next(page, 'التالي: الاستلام');
   await expect(page.locator('#pg-products .st-table tbody tr').first()).toContainText('BE');

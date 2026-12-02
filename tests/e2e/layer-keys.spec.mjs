@@ -108,3 +108,29 @@ test('the focus stays in the top layer and moves as the keys say: Shift+Tab goes
     await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); expect(await open(page)).toEqual([]);
   }
 });
+
+// The orders page's own popups live in their own root (block 29), above every layer of the kit: an order opened from a list's row
+// (the list stays under it — DetailsModal({ keep })) or over a file.
+const orderPopup = (page) => page.locator('#orders #cscrim #cdlg');
+const orderOpen = (page) => page.evaluate(() => { const o = document.getElementById('orders'); return !!(o && o.shadowRoot && o.shadowRoot.querySelector('#cscrim')); });
+test('an order\'s popup over a list or a file (the orders page\'s own popup): Esc closes it alone — the list or the file under it stays, and the next Esc is theirs; Shift+Tab moves inside it', async ({ page }) => {
+  await signIn(page);
+  const id = await page.waitForFunction(() => { const O = window.OrdersApp; return O && O.get && ['181668', '180686'].find((k) => O.get(k)); }).then((x) => x.jsonValue());
+  for (const under of ['modal:قايمة الأوردرات', 'drawer:ملف']) {
+    await page.evaluate(() => { window.__closed = []; });
+    await layers(page, [under]); const name = under.split(':')[1];
+    expect(await page.evaluate((x) => window.OrdersApp.peek(x), id)).toBe(true);
+    await expect(orderPopup(page)).toBeVisible();
+    // the focus is the order's popup's: Shift+Tab from its second control goes to its first (not to its last, not under it)
+    const moved = await page.evaluate(() => { const R = document.getElementById('orders').shadowRoot; const w = R.querySelector('#cscrim');
+      const f = [...w.querySelectorAll('button,select,input,textarea,a[href]:not([tabindex="-1"]),[tabindex="0"]')].filter((x) => x.offsetParent !== null && !x.disabled);
+      window.__of = f; f[1].focus(); return f.length; });
+    expect(moved).toBeGreaterThanOrEqual(3);
+    await page.keyboard.press('Shift+Tab');
+    expect(await page.evaluate(() => { const R = document.getElementById('orders').shadowRoot; return window.__of.indexOf(R.activeElement); }), 'Shift+Tab over ' + under).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(orderPopup(page)).toHaveCount(0); expect(await orderOpen(page)).toBe(false);
+    expect(await open(page), 'what was under the order\'s popup stays (' + under + ')').toEqual([name]); expect(await closed(page)).toEqual([]);
+    await page.keyboard.press('Escape'); expect(await open(page)).toEqual([]); expect(await closed(page)).toEqual([name]);
+  }
+});

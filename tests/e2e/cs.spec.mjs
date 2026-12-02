@@ -146,22 +146,56 @@ test('6.3 hidden (decision 24): without settings «cs».live the last wizard ste
   await expect(P.locator('[data-wz-next][data-soon]')).toBeDisabled();
   await expect(P.locator('[data-wz-next] .soon')).toHaveText('soon');
   await P.getByRole('tab', { name: 'القنوات' }).click();
-  await expect(P.locator('[data-chan-connect="wa2"][data-soon]')).toBeDisabled();
+  await expect(P.locator('[data-chan-settings="wa2"]')).toBeVisible(); // 0201: the makers' number links on Meta from the settings — no QR
   await expect(P.locator('[data-chan-settings="wa1"]')).toBeVisible(); // decision 26: WhatsApp 1 is on Meta, not the hidden QR — linked from the settings
   await expect(P.locator('[data-chan-settings="messenger"]')).toBeVisible();
 });
 
-test('6.4 (decisions 21–22, live): «ربط» واتساب 2 shows the bridge\'s QR to the admin, closes once the number is linked', async ({ page }) => {
-  mock.settings.push({ section: 'cs', data: { live: { wa: true, campaigns: true } } });
-  let polls = 0;
-  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'qr', qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h1v1H0z"/></svg>' } }, calls: [], script: (W) => { polls += 1; if (polls >= 3) { W.states.wa2 = { status: 'connected', phone: '01000000002' }; mock.cs.channels.find((c) => c.id === 'wa2').status = 'connected'; } } };
+// docs/superpowers/plans/2026-12-02-wa-vendors.md (0201): «واتساب المبتكرين» is a WhatsApp Business number on Meta like WhatsApp 1 — no
+// QR even with the old switch on; «ربط» in the settings opens wa-connect.html for wa2, the number is linked on its own (WhatsApp 1 untouched),
+// the admin sees its number and asks for its history again, and a reply on a maker's conversation goes out through cs-whatsapp
+test('«واتساب المبتكرين» on Meta: linked from the settings on wa-connect.html for wa2 (WhatsApp 1 untouched), its admin rows, a reply to a maker through cs-whatsapp', async ({ page }) => {
+  mock.settings.push({ section: 'cs', data: { live: { wa: true, campaigns: false } } }); // the old QR switch on: still no QR for the makers
   await signIn(page, ADMIN, '#cs-channels');
   const P = pg(page);
-  await P.locator('[data-chan-connect="wa2"]').click();
-  await expect(page.locator('.modal [data-wa-qr="wa2"] img.wa-qr-img')).toBeVisible();
-  await expect(page.locator('.modal [data-wa-qr="wa2"]')).toContainText('الأجهزة المرتبطة');
-  await expect(page.locator('.modal')).toHaveCount(0, { timeout: 15000 }); // linked → the window closes by itself
-  expect(mock.wa.calls.filter((x) => x === 'wa_status').length).toBeGreaterThanOrEqual(3);
+  const card = P.locator('[data-channel="wa2"]');
+  await expect(card).toContainText('واتساب المبتكرين'); await expect(card).toContainText('ربط رسمي من Meta');
+  await expect(P.locator('[data-chan-settings="wa2"]')).toHaveText('الربط من الإعدادات');
+  await expect(P.locator('[data-chan-connect="wa2"]')).toHaveCount(0);
+  await expect(P.locator('[data-live-switch="wa"]')).toHaveCount(0); // the QR switch of WhatsApp 2 is gone
+  await expect(P.locator('[data-wa2-setup]')).toContainText('الرقم المربوط'); // the admin's rows, like WhatsApp 1's — no number yet
+  await expect(P.locator('[data-wa-sync="history-wa2"]')).toHaveCount(0);
+  await page.route('https://connect.facebook.net/**', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: "window.FB = { init: function (o) { window.__fbInit = o; }, login: function (cb, o) { window.__fbLogin = o; cb({ authResponse: { code: 'code-123456' } }); } }; setTimeout(function () { window.fbAsyncInit && window.fbAsyncInit(); }, 0);" }));
+  await fromSettings(page, 'data-integ-connect', 'wa2');
+  await expect(page).toHaveURL(/wa-connect\.html\?channel=wa2$/);
+  await expect(page.locator('#wc-title')).toHaveText('ربط واتساب المبتكرين');
+  await expect(page.locator('#wc-go')).toBeEnabled();
+  await page.locator('#wc-go').click();
+  await expect(page.locator('#wc-title')).toContainText('اتربط واتساب المبتكرين +20 100 000 0002', { timeout: 10000 });
+  await expect(page.locator('#wc-text')).toContainText('رسايل المبتكرين المتسجلين');
+  expect(mock.waCloud2.calls).toEqual(expect.arrayContaining(['connect_start']));
+  expect(mock.waCloud2.linked).toBe(true);
+  expect(mock.waCloud.linked).toBe(false); // WhatsApp 1 untouched
+  expect(mock.cs.channels.find((c) => c.id === 'wa1').status).toBe('disconnected');
+  // the settings card says so; the channels tab shows its number and asks for its history again
+  await page.goto('/index.html#settings-integrations');
+  await page.locator('#pg-settings [role=tab]', { hasText: 'وسائل التواصل' }).click();
+  const sc = page.locator('#pg-settings [data-integ="wa2"]');
+  await expect(sc).toContainText('واتساب المبتكرين متصل · +20 100 000 0002');
+  await expect(page.locator('#pg-settings [data-integ="wa"]')).toContainText('غير متصل');
+  await page.evaluate(() => { location.hash = 'cs-channels'; });
+  await expect(P.locator('[data-channel="wa2"]')).toContainText('متصلة');
+  await expect(P.locator('[data-wa2-setup]')).toContainText('+20 100 000 0002');
+  await expect(P.locator('[data-wa2-setup]')).toContainText('اتطلبت');
+  await P.locator('[data-wa-sync="history-wa2"]').click();
+  await expect.poll(() => mock.waCloud2.synced).toBe('history');
+  // a reply on the maker's conversation: queued, then sent by cs-whatsapp from the makers' number
+  const conv = mock.cs.conversations.find((c) => c.channel === 'wa2'); conv.external_id = '01000000012'; conv.status = 'مستنية ردنا'; conv.last_in_at = new Date().toISOString();
+  const r = await page.evaluate(async (id) => { await window.IBCS.load(); return window.IBCS.send(id, 'تمام يا فنان'); }, conv.id);
+  expect(r.ok).toBe(true);
+  const m = mock.cs.messages.find((x) => x.text === 'تمام يا فنان');
+  expect([m.delivery, /^wamid\./.test(m.external_id)]).toEqual(['sent', true]);
+  expect(mock.waCloud2.sent).toContain(m.id);
 });
 
 test('campaigns: the wizard saves a draft, then a scheduled campaign with a segment made from the picked customers', async ({ page }) => {
@@ -205,7 +239,7 @@ test('channels (all disconnected; WhatsApp waits for the last stage; the admin s
   const P = pg(page);
   await expect(P.locator('[data-channel]')).toHaveCount(6); // + «واتساب الأوردرات» (0180)
   await expect(P.locator('[data-channel="wa1"]')).toContainText('غير متصلة');
-  await expect(P.locator('[data-chan-connect="wa2"]')).toContainText('soon'); // decision 24: WhatsApp 2 (QR) hidden until the owner opens it
+  await expect(P.locator('[data-chan-settings="wa2"]')).toHaveText('الربط من الإعدادات'); // 0201: the makers' number links on Meta like WhatsApp 1
   await expect(P.locator('[data-chan-settings="wa1"]')).toHaveText('الربط من الإعدادات'); // decision 26: WhatsApp 1 links through Meta — from the settings (batch 2 decision 12)
   await expect(P.locator('[data-wa-setup]')).toContainText('META_WA_CONFIG_ID موجود ✓');
   await expect(P.locator('[data-wa-setup]')).toContainText('https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-whatsapp');
@@ -531,7 +565,7 @@ test('phase 13 T1: a campaign on WhatsApp 1 (on Meta) is an approved Meta templa
   await page.locator('.modal').getByRole('button', { name: 'تشغيل' }).click();
   await expect(P.locator('[data-live-switch="campaigns"]')).toHaveAttribute('aria-pressed', 'true');
   expect(mock.settings.find((s) => s.section === 'cs').data.live).toMatchObject({ campaigns: true, wa: false });
-  await expect(P.locator('[data-chan-connect="wa2"][data-soon]')).toBeDisabled(); // the QR switch stays off
+  await expect(P.locator('[data-live-switch="wa"]')).toHaveCount(0); // the QR switch of WhatsApp 2 is gone (0201 — the makers' number on Meta)
   // the wizard on wa1 (kind meta in the mock)
   await go(page, 'campaigns');
   await P.getByRole('button', { name: 'حملة جديدة' }).click();
@@ -635,7 +669,7 @@ test('the orders\' number: «واتساب الأوردرات» links by QR right
   const P = pg(page);
   const card = P.locator('[data-channel="wa3"]');
   await expect(card).toContainText('واتساب الأوردرات'); await expect(card).toContainText('رسالة لكل أوردر جديد');
-  await expect(P.locator('[data-chan-connect="wa2"][data-soon]')).toBeDisabled(); // WhatsApp 2 keeps its switch
+  await expect(P.locator('[data-chan-settings="wa2"]')).toBeVisible(); // the makers' number links on Meta (0201)
   await expect(P.locator('[data-chan-connect="wa3"][data-soon]')).toHaveCount(0);
   await P.locator('[data-chan-connect="wa3"]').click();
   await expect(page.locator('.modal [data-wa-qr="wa3"] img.wa-qr-img')).toBeVisible();

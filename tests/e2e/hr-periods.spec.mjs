@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday, hrAt } from './hr-mock.mjs';
+import { addDays, addMonths, monthEnd, weekday as dow } from './cairo.mjs';
 
 // comments 15 Nov decisions 75–77 (docs/superpowers/plans/2026-11-15-comments.md) — the owner on «الموارد البشرية»:
 //   75 «عايز ابدل الفلتر ده يبقي الفلتر الكبير بتاع التاريخ اللي في اغلب السيستم» — the attendance log's month list is the system's period picker;
@@ -12,9 +13,6 @@ const ADMIN = 'admin.dev@ibtekr.local';
 const OPS_ID = '00000000-0000-4000-8000-000000000002'; const M03 = '00000000-0000-4000-8000-000000000003';
 const ACC_ID = '00000000-0000-4000-8000-000000000004'; const VF_ID = '00000000-0000-4000-8000-000000000005';
 const T = hrToday(); const MK = T.slice(0, 7);
-const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const addMonths = (mk, n) => { const d = new Date(mk + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
-const dow = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay();
 const workday = (from, step) => { let d = addDays(from, step); while (dow(d) === 5 || dow(d) === 6) d = addDays(d, step); return d; };
 const AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const monLabel = (mk) => AR[Number(mk.slice(5, 7)) - 1] + ' ' + mk.slice(0, 4);
@@ -93,7 +91,7 @@ test('comment 76 — «تقويم الفريق» by a period: two weeks from the
   await P(page).getByRole('tab', { name: 'تقويم الفريق' }).click();
   const field = P(page).locator('[data-hr-cal-period]'); const days = P(page).locator('.tcal2 .tc-head [data-hr-cal-day]');
   // the meeting of 23 Nov [#4]: the calendar opens on this month (was two weeks from the week's start)
-  const mEnd = (() => { const y = +T.slice(0, 4), m = +T.slice(5, 7); return T.slice(0, 8) + String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0'); })();
+  const mEnd = monthEnd(T);
   const N = Number(mEnd.slice(8, 10));
   await expect(days).toHaveCount(N);
   await expect(P(page).locator('[data-hr-cal-days]')).toHaveAttribute('data-hr-cal-days', String(N));

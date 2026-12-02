@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // The teacher's tours walked as a member would (tests/e2e/teacher-tours.spec.mjs and dec1-phase5.spec.mjs): each step's thing is on the
 // screen and doing it brings the next — presses, a field the tour rings filled, rows ticked, a card looked at («التالي»). Nothing here
@@ -34,7 +35,7 @@ async function fillRinged(page) {
   if ((info.tag === 'INPUT' || info.tag === 'TEXTAREA') && (await el.evaluate((c) => !!String(c.value || '').trim()))) { await el.evaluate((c) => c.blur()); await page.waitForTimeout(120); return 'left'; }
   if (info.tag !== 'INPUT' && info.tag !== 'TEXTAREA') { if (process.env.TOUR_DEBUG) console.log('odd field', JSON.stringify(info)); await page.evaluate(() => window.IBTour._test.next()); return 'skip-odd'; }
   const L = info.lab + ' ' + info.ph;
-  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
+  const day = cairoDay().split('-').reverse().join('/');
   const v = info.type === 'email' || /إيميل|الايميل|email/i.test(L) ? 'tour.test@example.test' : info.type === 'tel' || /موبايل|تليفون|هاتف|واتساب|رقم التواصل/.test(L) ? '01012345678'
     : info.type === 'password' ? 'Tour-Pass-2026!' : info.type === 'url' || /لينك|رابط|url/i.test(L) ? 'https://example.test/x' : /dd\/mm|yyyy/.test(info.ph) ? day
       : /نسبة|%/.test(L) ? '20' : /أيام|يوم|المدة|مدة/.test(L) ? '7' : info.type === 'number' || /numeric|decimal/.test(info.mode) || /مبلغ|سعر|كمية|الكمية|عدد|أيام|المدة|الرصيد|رسوم/.test(L) ? '150'
@@ -107,7 +108,7 @@ export async function walk(page, id, o) {
 export async function setup(page, more) {
   // the things a tour walks through: a pending withdrawal, an expense, a campaign, a piece in the hub
   const V1 = 'a0000000-0000-4000-8000-000000000001'; const L1 = 'b7000000-0000-4000-8000-000000000001';
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const day = cairoDay();
   const mock = await installSupabaseMock(page, { tickets: [{ id: 1, type: 'internal', title: 'طلب', description: '', priority: 'normal', assignee_role: 'مدير النظام', status: 'open' }],
     dokanBalances: [{ vendor_id: V1, woo_vendor_id: 2376, balance: 2500, earning: 9000, sales: 11000, orders: 12, synced_at: '2026-10-27T10:00:00Z' }],
     dokanWithdrawals: [{ id: 501, woo_vendor_id: 2376, vendor_id: V1, amount: 1200, charge: 0, receivable: 1200, status: 'pending', method: 'bank', requested_at: '2026-10-25 12:00:00', synced_at: '2026-10-27T10:00:00Z' }],

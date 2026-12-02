@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // The meeting of 23 Nov — phase 6, the inventory and the products (docs/superpowers/plans/2026-11-23-meeting.md): the SKU fills the
 // product and its maker in «استلام في المخزن» (the count's «+ قطعة» too) and another maker asks first [#38]; «فقد» — a lost return on the
@@ -101,8 +102,8 @@ test('[#39] the orders page: a product set «مرتجع للمخزن» and «ف�
 });
 
 test('[#39] the maker\'s «مفقودات» tab and column: «فقد» → «حوّلها لحساب المبتكر» (his «إيداع» — مفقود محسوب) · «حوّلها مفقودات» with «أخرى» (مفقود غير محسوب); the accounts\' «مفقودات» lists both, out of the expenses', async ({ page }) => {
-  mock.inv.inv_lots.push({ id: LOST, reason: 'مرتجع', status: 'مفقود', sku: 'IBTA4040PAHC000013', name: 'Cushion', vendor_id: V1, order_id: 181668, item_id: 5001, ref: '#181669', loc: null, mode: 'أمانة', cost: 300, condition: null, condition_note: null, note: 'العميل رجّعه', since: new Date().toISOString().slice(0, 10), closed_at: null, created_by: null, created_at: new Date().toISOString(), product_id: null },
-    { id: RET, reason: 'مرتجع', status: 'مفقود', sku: 'IBTAMCTOWM200X10014', name: 'Macrame Curtain', vendor_id: V1, order_id: 180686, item_id: 5003, ref: '#180686', loc: null, mode: 'أمانة', cost: 150, condition: null, condition_note: null, note: null, since: new Date().toISOString().slice(0, 10), closed_at: null, created_by: null, created_at: new Date().toISOString(), product_id: null });
+  mock.inv.inv_lots.push({ id: LOST, reason: 'مرتجع', status: 'مفقود', sku: 'IBTA4040PAHC000013', name: 'Cushion', vendor_id: V1, order_id: 181668, item_id: 5001, ref: '#181669', loc: null, mode: 'أمانة', cost: 300, condition: null, condition_note: null, note: 'العميل رجّعه', since: cairoDay(), closed_at: null, created_by: null, created_at: new Date().toISOString(), product_id: null },
+    { id: RET, reason: 'مرتجع', status: 'مفقود', sku: 'IBTAMCTOWM200X10014', name: 'Macrame Curtain', vendor_id: V1, order_id: 180686, item_id: 5003, ref: '#180686', loc: null, mode: 'أمانة', cost: 150, condition: null, condition_note: null, note: null, since: cairoDay(), closed_at: null, created_by: null, created_at: new Date().toISOString(), product_id: null });
   await signIn(page);
   // the makers' accounts: «مفقودات» = 450, shown only — out of the net
   await page.locator('.sidebar .nav-item[data-page="accounts"]').click();
@@ -149,7 +150,7 @@ test('[#39] the maker\'s «مفقودات» tab and column: «فقد» → «ح�
 });
 
 test('[#39] the hub\'s «فحص مرتجع»: «فقد» takes the piece out of the hub (an «out» move «فقد») and the lot is «مفقود» at the value written', async ({ page }) => {
-  mock.inv.inv_lots.push({ id: RET, reason: 'مرتجع', status: 'بانتظار الفحص', sku: 'IBTA4040PAHC000013', name: 'Cushion', vendor_id: V1, order_id: 181668, item_id: 5001, ref: '#181669', loc: 'R', mode: 'أمانة', cost: 335, condition: null, condition_note: null, note: 'مرتجع', since: new Date().toISOString().slice(0, 10), closed_at: null, created_by: null, created_at: new Date().toISOString(), product_id: null });
+  mock.inv.inv_lots.push({ id: RET, reason: 'مرتجع', status: 'بانتظار الفحص', sku: 'IBTA4040PAHC000013', name: 'Cushion', vendor_id: V1, order_id: 181668, item_id: 5001, ref: '#181669', loc: 'R', mode: 'أمانة', cost: 335, condition: null, condition_note: null, note: 'مرتجع', since: cairoDay(), closed_at: null, created_by: null, created_at: new Date().toISOString(), product_id: null });
   mock.inv.inv_moves.push({ id: 9154, lot_id: RET, type: 'in', qty: 1, label: 'دخول — مرتجع', reason: 'مرتجع', ref: null, note: null, by: null, at: new Date().toISOString() });
   await signIn(page);
   await page.evaluate(() => { location.hash = 'inventory-now'; });

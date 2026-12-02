@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday } from './hr-mock.mjs';
+import { addDays } from './cairo.mjs';
 
 // Phase 13 decision 44 (0073 — owner 10 Nov: «طلب وقت إضافي» in the account menu → a popup to add the overtime and send a request the
 // admin and the approvers decide): the day (last 31), from / to, what was worked on → hr_overtime_request; a «مستني» row with its ticket;
 // the same time twice is refused with the server's message. Mock only.
 const OPS = 'ops.dev@ibtekr.local'; const OPS_ID = '00000000-0000-4000-8000-000000000002';
-const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const dmy = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
 let mock = null; let pageErrors = [];
 test.beforeEach(() => { test.skip(LIVE, 'asserts on the mocked Supabase'); });

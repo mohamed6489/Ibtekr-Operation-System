@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { hrToday } from './hr-mock.mjs';
+import { addMonths as addMonthsOf } from './cairo.mjs';
 
 // Dec 1 phase 6 (Safwat [comment 1] — docs/superpowers/plans/2026-12-01-dec1-requests.md المرحلة 6, 0196): the salaries table.
 // «البونص» is a number for every member (the quarter's payout in its last month — in the net; the month's own bonus in the others — out
@@ -14,7 +15,7 @@ import { hrToday } from './hr-mock.mjs';
 // the same whatever the day it runs on. SHOTS=1 writes the phase's screenshots.
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
 const OPS_ID = '00000000-0000-4000-8000-000000000002'; const ACC_ID = '00000000-0000-4000-8000-000000000004'; const M03 = '00000000-0000-4000-8000-000000000003';
-const addMonths = (iso, n) => { const d = new Date(iso.slice(0, 7) + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+const addMonths = (iso, n) => addMonthsOf(iso, n) + '-01'; // the first day of the month n months away (cairo.mjs: calendar arithmetic)
 const T = hrToday(); const Q0 = addMonths(T, -((Number(T.slice(5, 7)) - 1) % 3) - 3); // the first month of the quarter before this one
 const JAN = Q0; const FEB = addMonths(Q0, 1); const MAR = addMonths(Q0, 2); // M1 · M2 (inside the quarter) · M3 (the quarter's last month — the payout)
 const AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];

@@ -343,6 +343,10 @@ npm run demo       # «نسخة التعليقات»: نسخة للـ Artifact �
 npm test           # اختبارات node:test
 npm run e2e        # Playwright على Supabase متقلّد (mock)؛ E2E_SUPABASE_LIVE=1 + E2E_* للمشروع الحقيقي
                    # الساعة في الـ e2e المتقلّد متحرّكة بأسابيع كاملة لأيام 10–21 من الشهر (tests/e2e/clock.mjs — «هذا الشهر» أول الشهر يوم واحد)
+                   # الأيام في الـ e2e بتوقيت القاهرة في أي ساعة: صفحة الاختبار timezoneId = Africa/Cairo، وأي «النهارده / من N يوم / الساعة كذا»
+                   # في الـ mock أو الـ spec من tests/e2e/cairo.mjs (cairoDay · cairoDayOf · cairoAt · cairoStamp · addDays) — مش toISOString().slice(0, 10)
+                   # ولا setUTCHours ولا +2 ثابتة ولا توقيت الجهاز (tests/tools/e2e-days.test.mjs بيمسكها)
+E2E_NOW=2026-11-30T23:30:00Z npm run e2e   # التشغيلة تبدأ من اللحظة دي بدل ساعة الجهاز (إعادة إنتاج فشل ساعة أو تاريخ معيّن — clock.mjs)
 npm run db:test    # الـ migrations والـ RLS tests على Postgres محلي (DATABASE_URL)
 npm run lock       # بعد أي تعديل معتمد في الكتل
 npm run deno:check # type check لـ Edge Functions (Deno 2؛ في الـ sandbox السحابي: DENO_CERT=/root/.ccr/ca-bundle.crt)

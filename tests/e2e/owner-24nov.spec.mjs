@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // Safwat's three notes of 24 Nov: (1) «المتأخرين» on the makers' overview — the maker opens his late and at-risk orders; (2) «حسابات
 // المبتكرين» has a period like the reports (the moves, the requests and the lost pieces dated in it; Dokan's balance and the net now;
@@ -7,7 +8,7 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // into «إجمالي القيمة». Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
 const V1 = 'a0000000-0000-4000-8000-000000000001'; const V2 = 'a0000000-0000-4000-8000-000000000002';
-const ymd = (d) => d.toISOString().slice(0, 10); const NOW = new Date(); const THIS = ymd(NOW); const OLD = ymd(new Date(NOW.getTime() - 70 * 864e5));
+const THIS = cairoDay(); const OLD = cairoDay(-70); // today and 70 days back, on Cairo's calendar like the page's «هذا الشهر»
 const mv = (id, vendor_id, on_date, direction, kind, amount) => ({ id, vendor_id, on_date, direction, kind, kind_name: null, amount, note: null, created_by: null, created_at: on_date + 'T09:00:00Z', voided_at: null, settled_by: null, settled_at: null });
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {

@@ -457,8 +457,8 @@ test('0113 — a new request takes people (a group): «أعضاء في الطل�
   await page.locator('[data-mp-menu="t-members"] [data-mp-opt="' + OPS_ID + '"]').click();
   await page.locator('[data-mp-menu="t-members"] [data-mp-done]').click();
   await m.getByRole('button', { name: 'إنشاء الطلب' }).click();
-  const w = mock.ticketWrites.find((x) => x.fn === 'ticket_create');
-  expect(w.members).toEqual([OPS_ID]);
+  // the click sends the request; it reaches the server a moment later on a busy machine
+  await expect.poll(() => (mock.ticketWrites.find((x) => x.fn === 'ticket_create') || {}).members).toEqual([OPS_ID]);
   expect(mock.tickets.at(-1).members).toEqual([OPS_ID]);
   await expect(drawer(page).locator('[data-tk-member="' + OPS_ID + '"]')).toContainText('سارة أحمد');
   await expect(drawer(page).locator('[data-tk-people]')).toHaveCSS('display', 'flex'); // the row «في الطلب» keeps its own layout (1 Dec)

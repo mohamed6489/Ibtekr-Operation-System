@@ -350,10 +350,10 @@ test('the makers\' alert popup reviewed: one alert block with a 44px mark, his l
   // his late orders: one card for the sub-order, its two products each with a picture and its status
   const late = pop.locator('[data-ap-late]'); await expect(late).toHaveAttribute('data-ap-late', '1');
   const grp = late.locator('[data-ap-late-order="180686"]'); await expect(grp).toHaveCount(1);
-  await expect(grp.locator('.ap-gh')).toContainText('#180686'); await expect(grp.locator('.ap-gh')).toContainText('هدير عميل'); await expect(grp.locator('.ap-gh')).toContainText(/عمره \d+ يوم/);
-  const dl = grp.locator('.ap-gh [data-ap-dl]'); await expect(dl).toHaveText(/متأخر|قابل للتأخير/); await expect(dl.locator('svg')).toHaveCount(1); // the word and an icon — never the colour alone
+  await expect(grp.locator('.ap-sc-h')).toContainText('#180686'); await expect(grp.locator('.ap-sc-h')).toContainText('هدير عميل'); await expect(grp.locator('.ap-sc-h')).toContainText(/عمره \d+ يوم/);
+  const dl = grp.locator('.ap-sc-h [data-ap-dl]'); await expect(dl).toHaveText(/متأخر|قابل للتأخير/); await expect(dl.locator('svg')).toHaveCount(1); // the word and an icon — never the colour alone
   await expect(grp.locator('.ap-line')).toHaveCount(2); await expect(grp.locator('.ap-line .ap-pic')).toHaveCount(2);
-  await expect(grp.locator('.ap-line b')).toHaveText(['Cushion', 'Cushion Cover']);
+  await expect(grp.locator('.ap-line .ap-lt > b')).toHaveText(['Cushion', 'Cushion Cover']); await expect(grp.locator('.ap-line .ap-fact').first()).toHaveText(/^الكمية \d+$/);
   await expect(grp.locator('.ap-ls-l')).toHaveText(['حالة المنتج', 'حالة المنتج']);
   const first = grp.locator('[data-ap-ss="5003"]'); const second = grp.locator('[data-ap-ss="5004"]');
   await expect(first).toHaveAttribute('aria-label', 'حالة المنتج — Cushion'); await expect(second).toHaveAttribute('aria-label', 'حالة المنتج — Cushion Cover');
@@ -362,11 +362,22 @@ test('the makers\' alert popup reviewed: one alert block with a 44px mark, his l
   await second.selectOption('قيد التنفيذ');
   await expect(page.locator('.toast', { hasText: 'حالة المنتج اتحفظت' }).first()).toBeVisible();
   await expect.poll(() => mock.orderItems.filter((i) => i.order_id === 180686).map((i) => [i.id, i.status || ''])).toEqual([[5003, ''], [5004, 'قيد التنفيذ']]);
+  // Safwat 2 Dec (2026-12-02-sub-card.md): the card's foot — the orders page's own «تاريخ تبليغ المبتكر» and «ملاحظة», for the whole sub-order
+  const foot = grp.locator('[data-ap-sc-foot]'); await expect(foot).toHaveCount(1);
+  await expect(foot).toContainText('تاريخ تبليغ المبتكر'); await expect(foot).toContainText('ملاحظة');
+  const exp = foot.locator('input[id^="ap-exp-"]'); await exp.fill('25/11/2026'); await exp.press('Tab');
+  await expect(page.locator('.toast', { hasText: 'تاريخ تبليغ المبتكر اتحفظ' }).first()).toBeVisible();
+  await expect.poll(() => mock.orderItems.filter((i) => i.order_id === 180686).map((i) => String(i.expected_at || '').slice(0, 10))).toEqual(['2026-11-25', '2026-11-25']);
+  const note = foot.locator('textarea.ap-sc-note'); const save = foot.locator('[data-ap-cm-save]');
+  await expect(save).toBeDisabled(); await note.fill('المبتكر قال هيسلّم الخميس'); await expect(save).toBeEnabled(); await save.click();
+  await expect(page.locator('.toast', { hasText: 'الملاحظة اتحفظت' }).first()).toBeVisible(); await expect(save).toBeDisabled();
+  await expect.poll(() => mock.orderItems.filter((i) => i.order_id === 180686).map((i) => i.comment || '')).toEqual(['المبتكر قال هيسلّم الخميس', 'المبتكر قال هيسلّم الخميس']);
   // the number opens the order inside the popup: the same lines, the same rule
   await grp.locator('[data-ap-order="180686"]').click();
   await expect(pop.locator('[data-ap-view="order"]')).toBeVisible(); await expect(pop.locator('.ap-head .av')).toHaveCount(1); // the head stays above «رجوع للتنبيه»
   await expect(pop.locator('[data-ap-ss="5004"]')).toHaveValue('قيد التنفيذ'); await expect(pop.locator('[data-ap-ss="5003"]')).toHaveValue('');
-  await expect(pop.locator('.ap-gh', { hasText: '#180686' })).toContainText('2 منتجات');
+  const oc = pop.locator('[data-ap-view="order"] .ap-sc', { hasText: '#180686' }); await expect(oc).toContainText('2 منتجات');
+  await expect(oc.locator('textarea.ap-sc-note')).toHaveValue('المبتكر قال هيسلّم الخميس'); // the same card, the same note
   await pop.locator('[data-ap-ss="5003"]').selectOption('مؤكد');
   await expect.poll(() => mock.orderItems.filter((i) => i.order_id === 180686).map((i) => [i.id, i.status || ''])).toEqual([[5003, 'مؤكد'], [5004, 'قيد التنفيذ']]);
   await pop.locator('[data-ap-back]').click(); await expect(pop.locator('[data-ap-view="main"]')).toBeVisible();
@@ -389,7 +400,7 @@ test('the makers\' alert popup on a phone (390): the alert block, the cards and 
   await page.locator('.notif-btn').click();
   await page.locator('.menu.notif .ntf-item').first().locator('.txt>b').click();
   const pop = page.locator('.modal[data-alert-popup]'); await expect(pop).toBeVisible();
-  const fits = () => pop.evaluate((m) => { const W = window.innerWidth; const out = []; m.querySelectorAll('.ap-alert, .ap-head, .ap-card-in, .ntf-nums, .ntf-num, .ap-grp, .ap-gh, .ap-line, .ap-sel, .modal-f button').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && (r.left < -0.5 || r.right > W + 0.5)) out.push(el.className); }); return out; });
+  const fits = () => pop.evaluate((m) => { const W = window.innerWidth; const out = []; m.querySelectorAll('.ap-alert, .ap-head, .ap-card-in, .ntf-nums, .ntf-num, .ap-sc, .ap-sc-h, .ap-sc-f, .ap-sc-note, .ap-line, .ap-sel, .modal-f button').forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && (r.left < -0.5 || r.right > W + 0.5)) out.push(el.className); }); return out; });
   expect(await fits()).toEqual([]);
   const mark = await pop.locator('.ap-head .av').boundingBox(); expect([Math.round(mark.width), Math.round(mark.height)]).toEqual([44, 44]);
   const selBox = await pop.locator('[data-ap-ss="5004"]').boundingBox(); expect(selBox.height).toBeGreaterThanOrEqual(36);
@@ -461,7 +472,7 @@ test('Safwat 28 Nov — any alert opens one popup in the middle: an order\'s det
   await expect(ap.locator('[data-ap-money]')).toContainText('المتبقي');
   const lines = ap.locator('[data-ap-line]'); const n = await lines.count(); expect(n).toBeGreaterThan(0);
   await expect(ap.locator('.ap-line .ap-pic')).toHaveCount(n);
-  expect(await ap.locator('.ap-grp').count()).toBeGreaterThan(0);
+  expect(await ap.locator('.ap-sc').count()).toBeGreaterThan(0);
   const srcs = await ap.locator('.ap-pic img').evaluateAll((els) => els.map((e) => e.getAttribute('src')));
   expect(srcs.every((s) => /^(https:|data:image\/)/.test(s))).toBe(true);
   // editable: the confirm status — the order page's own confirmation, then its write

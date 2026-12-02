@@ -41,8 +41,46 @@
   const moneyOf = (v) => n0(v) + ' ج.م';
   // a product's row: its picture, its name with the quantity, the price and the SKU, and its status (a list for who may change it)
   const prodLine = (s, can) => h('div', { class: 'ap-line', 'data-ap-line': s.n }, picOf(s.sku),
-    h('div', { class: 'ap-lt' }, h('b', { title: s.prod || '' }, s.prod || '—'), h('small', null, 'الكمية ' + s.qty + (s.tot != null ? ' · ' + moneyOf(s.tot) : '')), s.sku ? h('small', { class: 'ap-sku', dir: 'ltr' }, s.sku) : null),
+    h('div', { class: 'ap-lt' }, h('b', { title: s.prod || '' }, s.prod || '—'), s.sku ? h('small', { class: 'ap-sku', dir: 'ltr' }, s.sku) : null,
+      h('span', { class: 'ap-lfacts' }, h('span', { class: 'ap-fact' }, 'الكمية ', h('b', null, String(s.qty))), s.tot != null ? h('span', { class: 'ap-fact' }, h('b', null, moneyOf(s.tot))) : null)),
     h('div', { class: 'ap-ls' }, h('span', { class: 'ap-ls-l', 'aria-hidden': 'true' }, 'حالة المنتج'), can ? ssSelect(s) : h('span', { class: 'ap-ss' }, s.ss || '—')));
+  // Safwat 2 Dec (2026-12-02-sub-card.md): a maker's sub-order card — its head (the sub-order's number, the order, the customer, its age and
+  // delay), its products, and at its foot the orders page's own two fields for the whole sub-order: «تاريخ تبليغ المبتكر» and «ملاحظة»
+  // (OrdersApp.patchLine on each of its products — exp / cm, the same writes as the page's)
+  const mayEdit = () => { const D0 = window.IBDirectory; return !!(D0 && D0.perm && (D0.perm('orders.edit') === 'F' || D0.perm('orders.edit') === 'P' || D0.perm('orders.status') === 'F')); };
+  const subFoot = (g) => {
+    const O = OA(); const o = O && O.get ? O.get(g.id) : null; const ns = g.rows.map((r) => String(r.n));
+    const lines = o ? o.subs.filter((x) => ns.includes(String(x.n))) : []; const can = !!o && !o.arch && mayEdit();
+    const same = (k) => { const v = lines.map((x) => x[k] || ''); return v.every((y) => y === v[0]) ? v[0] : v.find(Boolean) || ''; };
+    const patchAll = (f) => { let ok = lines.length > 0; lines.forEach((x) => { const r = O.patchLine ? O.patchLine(x.n, f) : null; if (r == null) ok = false; else Object.assign(x, f); }); return ok; };
+    const uid = String(g.sid || g.id).replace(/\W/g, '');
+    const exp = same('exp'); const cm = same('cm');
+    const date = can && U().DateField ? U().DateField({ id: 'ap-exp-' + uid, label: 'تاريخ تبليغ المبتكر', value: exp || '', today: new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), onChange: (iso, err) => {
+      if (err) { toast(err, 'error'); return; }
+      if (!iso || iso === same('exp')) return;
+      if (patchAll({ exp: iso })) toast('تاريخ تبليغ المبتكر اتحفظ', 'success'); else toast('ماقدرناش نحفظ التاريخ — الأوردر مش في صفحة الأوردرات أو في الأرشيف', 'error'); } })
+      : h('div', { class: 'ap-sc-ro' }, h('span', null, 'تاريخ تبليغ المبتكر'), h('b', { dir: 'ltr' }, exp ? fmtDay(exp) : '—'));
+    let note = null;
+    if (can) {
+      const ta = h('textarea', { class: 'textarea ap-sc-note', id: 'ap-cm-' + uid, rows: 2, maxlength: 500, placeholder: 'اكتب ملاحظة على الأوردر الفرعي…', 'aria-label': 'ملاحظة على الأوردر الفرعي #' + (g.sid || g.id) });
+      ta.value = cm || '';
+      const save = U().Button({ size: 'sm', type: 'primary', label: 'حفظ الملاحظة', disabled: true, attrs: { 'data-ap-cm-save': uid } });
+      ta.addEventListener('input', () => { save.disabled = ta.value.trim() === (same('cm') || '').trim(); });
+      save.addEventListener('click', () => { const v = ta.value.trim(); if (patchAll({ cm: v })) { save.disabled = true; toast(v ? 'الملاحظة اتحفظت' : 'الملاحظة اتشالت', 'success'); } else toast('ماقدرناش نحفظ الملاحظة — الأوردر مش في صفحة الأوردرات أو في الأرشيف', 'error'); });
+      note = h('div', { class: 'ap-sc-fld' }, h('label', { class: 'ap-sc-l', for: 'ap-cm-' + uid }, 'ملاحظة'), ta, h('div', { class: 'ap-sc-act' }, save));
+    } else note = h('div', { class: 'ap-sc-ro' }, h('span', null, 'ملاحظة'), h('b', null, cm || '—'));
+    return h('footer', { class: 'ap-sc-f', 'data-ap-sc-foot': uid }, h('div', { class: 'ap-sc-fld ap-sc-date' }, date), note);
+  };
+  // the card itself — the same in a maker's late orders and in the order's own view: o.num (the number — a link or plain), o.who (the
+  // order / the customer or the maker), o.tags (age, delay), o.line (a product's row)
+  const subCard = (g, o) => h('article', Object.assign({ class: 'ap-sc' + (o.tone ? ' ' + o.tone : ''), 'data-ap-sub': g.sid || '' }, o.attrs || {}),
+    h('header', { class: 'ap-sc-h' },
+      h('div', { class: 'ap-sc-id' }, h('span', { class: 'ap-sc-k' }, g.sid ? 'الأوردر الفرعي' : 'الأوردر'), o.num),
+      h('div', { class: 'ap-sc-who' }, (o.who || []).filter(Boolean)),
+      h('div', { class: 'ap-sc-tags' }, (o.tags || []).filter(Boolean))),
+    h('div', { class: 'ap-sc-lines' }, h('div', { class: 'ap-sc-lh' }, g.rows.length > 1 ? g.rows.length + ' منتجات' : 'المنتج'), g.rows.map(o.line)),
+    subFoot(g));
+  const fmtDay = (d) => { const D0 = window.IbtekrDomain; return D0 && D0.formatDateNumeric ? D0.formatDateNumeric(d) : d; };
   const digits = (p) => String(p || '').replace(/\D/g, '');
   const waOf = (p) => { const d = digits(p); return d.length >= 10 && !/•|\*/.test(String(p)) ? 'https://wa.me/' + (d.startsWith('0') ? '2' + d : d) : null; };
   const copy = (t, said) => { try { navigator.clipboard.writeText(String(t)).then(() => toast(said || 'اتنسخ', 'success'), () => toast('مقدرتش أنسخ — حدّده وانسخه', 'error')); } catch (e) { toast('مقدرتش أنسخ', 'error'); } };
@@ -110,9 +148,9 @@
       const line = (s) => prodLine(s, s.open && can);
       const groups = []; o.subs.forEach((s) => { const k = String(s.sid || s.vendor || ''); let g = groups.find((x) => x.k === k); if (!g) groups.push(g = { k, sid: s.sid, vendor: s.vendor, rows: [] }); g.rows.push(s); });
       const worst = (rows) => { const open = rows.filter((s) => s.open); if (!open.length) return chip('مقفول', ''); const d = open.some((s) => s.delivery === 'late') ? 'late' : open.some((s) => s.delivery === 'risk') ? 'risk' : 'ok'; return dlChip(d); };
-      const lines = h('div', { class: 'ap-groups' }, groups.map((g) => h('div', { class: 'ap-grp', 'data-ap-sub': g.sid || '' },
-        h('div', { class: 'ap-gh' }, g.sid ? h('b', { dir: 'ltr' }, '#' + g.sid) : null, h('span', { class: 'ap-gv' }, g.vendor || '—'), h('span', { class: 'ap-gn' }, g.rows.length > 1 ? g.rows.length + ' منتجات' : ''), h('span', { class: 'grow' }), worst(g.rows)),
-        ...g.rows.map(line))));
+      const lines = h('div', { class: 'ap-groups' }, groups.map((g) => subCard(Object.assign({ id: o.id }, g), {
+        num: h('b', { class: 'ap-sc-n' }, h('bdi', { dir: 'ltr' }, '#' + (g.sid || o.id))),
+        who: [h('span', { class: 'ap-sc-c', title: g.vendor || '' }, I('package'), g.vendor || '—')], tags: [worst(g.rows)], line })));
       return [back(),
         h('div', { class: 'ap-ohead' }, h('div', { class: 'ap-ot' }, h('b', null, 'الأوردر ', h('bdi', { dir: 'ltr' }, 'IB-' + o.id)), h('span', null, o.name || '')),
           h('div', { class: 'ap-pills' }, chip(o.stc || o.st || '—', 'st'), chip(o.cf || '—', o.cf === 'غير مؤكد' ? 'warn' : ''), o.delivery && o.delivery !== 'ok' ? dlChip(o.delivery) : null)),
@@ -223,7 +261,6 @@
       return [back(), sec('شات المساعد', box, inp, h('div', null, ask)), null];
     };
 
-    const fmtDay = (d) => { const D0 = window.IbtekrDomain; return D0 && D0.formatDateNumeric ? D0.formatDateNumeric(d) : d; };
     // ---- the first view: the alert itself and what it is about
     const mainView = () => {
       const body = []; const acts = [];
@@ -249,13 +286,12 @@
         const lateN = groups.filter((g) => worst(g.rows) === 'late').length; const riskN = groups.length - lateN;
         const said = [lateN ? lateN + ' متأخر' : '', riskN ? riskN + ' قابل للتأخير' : ''].filter(Boolean).join(' · ');
         body.push(sec('أوردراته المتأخرة والقابلة للتأخير (' + groups.length + ')' + (said && groups.length > 1 ? ' — ' + said : ''), groups.length ? h('div', { class: 'ap-groups', 'data-ap-late': String(groups.length) },
-          groups.map((g) => h('div', { class: 'ap-grp ' + worst(g.rows), 'data-ap-late-order': g.id, 'data-ap-sub': g.sid || '' },
-            h('div', { class: 'ap-gh' },
-              h('button', { type: 'button', class: 'ap-lnk', 'data-ap-order': g.id, title: 'تفاصيل الأوردر', onClick: () => push('order', orderView(g.id)) }, h('bdi', { dir: 'ltr' }, '#' + (g.sid || g.id))),
-              g.sid && String(g.sid) !== String(g.id) ? h('span', { class: 'ap-gv' }, h('bdi', { dir: 'ltr' }, 'IB-' + g.id)) : null,
-              g.name ? h('span', { class: 'ap-gv ap-gc', title: g.name }, g.name) : null, h('span', { class: 'grow' }),
-              h('span', { class: 'ap-gn' }, 'عمره ' + g.age + ' يوم'), dlChip(worst(g.rows))),
-            ...g.rows.map((r) => prodLine(r, can))))) : h('p', { class: 'ap-note' }, 'مفيش أوردرات متأخرة له دلوقتي.')));
+          groups.map((g) => subCard(g, { tone: worst(g.rows), attrs: { 'data-ap-late-order': g.id },
+            num: h('button', { type: 'button', class: 'ap-lnk', 'data-ap-order': g.id, title: 'تفاصيل الأوردر', onClick: () => push('order', orderView(g.id)) }, h('bdi', { dir: 'ltr' }, '#' + (g.sid || g.id))),
+            who: [g.sid && String(g.sid) !== String(g.id) ? h('span', { class: 'ap-sc-o' }, 'من الأوردر ', h('bdi', { dir: 'ltr' }, 'IB-' + g.id)) : null,
+              g.name ? h('span', { class: 'ap-sc-c', title: g.name }, I('users'), g.name) : null],
+            tags: [h('span', { class: 'ap-chip age' }, I('clock'), 'عمره ' + g.age + ' يوم'), dlChip(worst(g.rows))],
+            line: (r) => prodLine(r, can) }))) : h('p', { class: 'ap-note' }, 'مفيش أوردرات متأخرة له دلوقتي.')));
         if (x.lateShare) acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة مع المبتكر', disabled: !rows.length, attrs: { 'data-ap-act': 'share' }, onClick: () => x.lateShare(a.vendorLate, a.kind || 'all') }));
         if (a.vendorId && x.openVendor) acts.push(U().Button({ label: 'افتح ملف المبتكر', attrs: { 'data-ap-act': 'maker' }, onClick: () => push('page', () => [back(), h('div', { class: 'ap-go' }, h('b', null, 'ملف ' + a.vendorLate), h('span', null, 'ملف المبتكر بيتفتح فوق الصفحة اللي إنت فيها.'),
           h('div', null, U().Button({ type: 'primary', label: 'افتح الملف', attrs: { 'data-ap-goto': '' }, onClick: () => { m.close(); x.openVendor(a.vendorId); } }))), null]) }));

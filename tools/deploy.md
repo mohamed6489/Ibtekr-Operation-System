@@ -3031,3 +3031,11 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
    - `select count(*) from notif_rules where element = 'ai' and type = 'buyer';` ← 0.
    - بعد أول لفّتين لـ `notify`: `select value ? 'posts' from sync_state where key = 'ai_snapshot';` ← true.
 4. **RLS على الحي:** workflow `rls-live` بـ `rls_ai_alerts_posts`.
+
+#### 2.7.187 إدارة الاشتراكات — تحديد جماعي، إيقاف، تعليق لمدة، حذف، دورة التجديد (`0203` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7)
+صفوت 2 ديسمبر: «اتحكم بشكل كامل في الاشتراكات». الحالة في جدول `acc_subscriptions` (الدفعات زي ما هي في `acc_expenses`).
+1. **طبّق `0203_acc_subscriptions.sql`** بعد `0202` وقبل الدمج (الجدول بـ RLS وgrants، `acc_subs_set` / `acc_subs_rename`، و`data_wipe_map` وإشارة المزامنة اللحظية). الواجهة من غيره بتشتغل زي الأول وأزرار الحالة بتقول «لسه مش متفعّلة على السيرفر».
+2. **انشر `notify`** (تنبيه «اشتراك قرب يتجدد» وأرقام المحاسب بيسيبوا المتوقف والمعلّق والمحذوف والمتجدد) — بعد الـ migration.
+3. **ادمج الـ PR** (تاب «الحسابات › الاشتراكات»).
+4. **اتأكد:** على اشتراك «⋮ › تعليق مؤقت › شهر» ← `select name_key, status, hold_until from acc_subscriptions;` صف بيومه، والصف في التاب «معلّق لحد …»؛ «تفعيل» يرجّعه.
+5. **RLS على الحي:** workflow `rls-live` بـ `rls_acc_subscriptions`.

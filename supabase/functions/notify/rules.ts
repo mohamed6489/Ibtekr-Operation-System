@@ -337,8 +337,16 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       }
       if (st === 'due' && ty === 'subs') {
         const subs = rows(await db.from('acc_expenses').select('id, sub_name, sub_ends').eq('category', 'الاشتراكات').is('voided_at', null).lte('sub_ends', addDays(today, P ?? 3)).gte('sub_ends', today).limit(LIMIT));
+        // 0203 (Safwat 2 Dec): a subscription stopped, held or deleted on the accounts' page has no alert; one already renewed (a later
+        // payment ends after this one) neither
+        const quiet = await subsQuiet(db, today);
+        const names = [...new Set(subs.map((s) => String(s.sub_name ?? '')).filter(Boolean))];
+        const latest = new Map<string, string>();
+        if (names.length) for (const a of rows(await db.from('acc_expenses').select('sub_name, sub_ends').eq('category', 'الاشتراكات').is('voided_at', null).in('sub_name', names).limit(LIMIT))) {
+          const k = subKey(a.sub_name); const e = String(a.sub_ends ?? '').slice(0, 10); if (e > (latest.get(k) ?? '')) latest.set(k, e); }
         const seen = new Set<string>(); const out: Ent[] = [];
         for (const s of subs.sort((a, b) => String(b.sub_ends).localeCompare(String(a.sub_ends)))) { const n = String(s.sub_name ?? 'اشتراك'); if (seen.has(n)) continue; seen.add(n);
+          if (quiet.has(subKey(n)) || (latest.get(subKey(n)) ?? '') > String(s.sub_ends).slice(0, 10)) continue;
           out.push({ id: 'sub:' + n + ':' + String(s.sub_ends).slice(0, 10), name: n, ref: String(s.sub_ends).slice(0, 10), state: 'قرب يتجدد', line: 'اشتراك ' + n + ' بيتجدد يوم ' + String(s.sub_ends).slice(0, 10), entity: 'accounts' }); }
         return out;
       }
@@ -638,6 +646,13 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     }
   }
   return [];
+}
+// ---- 0203 (Safwat 2 Dec): the subscriptions the accounts' page stopped, held (until a day still to come) or deleted — their names, lower
+// and trimmed (acc_subscriptions.name_key); before the migration none
+export const subKey = (n: unknown) => String(n ?? '').trim().toLowerCase();
+export async function subsQuiet(db: Db, today: string): Promise<Set<string>> {
+  const r = await db.from('acc_subscriptions').select('name_key, status, hold_until, deleted_at').limit(1000);
+  return new Set(rows(r).filter((x) => x.deleted_at || x.status === 'paused' || (x.status === 'hold' && String(x.hold_until ?? '').slice(0, 10) > today)).map((x) => String(x.name_key)));
 }
 // ---- the faults: the screen's errors (app.crash — the members it happened to, never its text), the site's sync, Bosta, the scheduled
 // jobs, a message our channels could not send, an AI call that failed and a QR WhatsApp number down — counts and names only.

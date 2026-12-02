@@ -145,7 +145,7 @@ test('a subscription paid several years ahead: its yearly cost is the payment ov
 // وحذف»): each row's ⋮ and the selection bar — hold for a time, stop, back to active, the renewal cycle, edit (a rename moves its payments
 // and its state), delete (its payments kept or voided too) and «المحذوفة» to bring one back
 test('subscriptions (0203): hold two months from ⋮, stop and resume several by the selection, edit with a rename, delete and bring back', async ({ page }) => {
-  const day = (n) => new Date(Date.now() + 2 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const day = (n) => cairoDay(n); // Cairo's calendar (tests/tools/e2e-days.test.mjs)
   const sub = (id, name, amount, ends) => ({ id, on_date: day(-30), direction: 'withdraw', category: 'الاشتراكات', beneficiary: name, beneficiary_other: false, amount, note: null, sub_name: name, sub_is_other: false,
     sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: 'سنوي', details: null, staff_kind: null, reason: null, account: null, created_by: null, created_at: day(-30) + 'T10:00:00Z', voided_at: null });
   mock.acc.acc_expenses.push(sub(80, 'Canva', 1200, day(20)), sub(81, 'Figma', 9000, day(100)), sub(82, 'Notion', 600, day(200)), sub(83, 'Notion', 500, day(-165)));

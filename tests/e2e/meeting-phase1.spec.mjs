@@ -32,6 +32,8 @@ const url = (page, hash) => expect(page).toHaveURL(new RegExp('#' + hash + '$'))
 // periods open on «هذا الشهر» with their dates [#4, #5], no filter on by default [#6] and the team requests' tabs on the one tabs component.
 
 test('[#1, Q2] the orders filter builder lists the fields a member filters on: a number = five choices, a date = a period, the makers = فردي / جماعي', async ({ page }) => {
+  // a quick filter of the member's own on an inner field (one he saved before the builder hid it — Safwat 2 Dec: the quick filters are the team's)
+  mock.prefs.push({ user_id: '00000000-0000-4000-8000-000000000001', key: 'orders.filters', data: [{ id: 'm-live', name: 'شغّالة', fb: { op: 'and', items: [{ f: 'live', op: 'eq', v: 'أيوه' }] } }] });
   await signIn(page);
   await at(page, 'orders'); await expect(page.locator('#orders')).toBeVisible();
   await page.locator('#orders #fbtn').click();
@@ -48,7 +50,7 @@ test('[#1, Q2] the orders filter builder lists the fields a member filters on: a
   await page.locator('#fbpop select.fld').last().selectOption('mk');
   await expect(page.locator('#fbpop select.val').last().locator('option')).toHaveText(['— اختار —', 'فردي (مبتكر واحد)', 'جماعي (أكتر من مبتكر)']);
   // a quick filter still works on its inner fields, and shows its own condition
-  await page.locator('#fbpop [data-qf="one"]').click();
+  await page.locator('#fbpop [data-qf="m-live"]').click();
   await page.locator('#orders #fbtn').click();
   await expect(page.locator('#fbpop select.fld option[value="live"]')).toHaveCount(1);
 });

@@ -537,6 +537,13 @@ test('2 Dec (#3441128): the System User token alone — several numbers → the 
   await page.locator('#wc-manual-go').click();
   await expect(page.locator('#wc-mmsg')).toBeVisible();
   await expect(page.locator('#wc-mmsg')).toContainText('الزق التوكن كامل');
+  // something not digits in «متقدّم» (a browser auto-fill): it opens on the field and says to clear it
+  await page.locator('#wc-adv > summary').click(); await page.locator('#wc-waba').fill('admin@x'); await page.locator('#wc-adv > summary').click();
+  await page.locator('#wc-token').fill('EAAT' + 'y'.repeat(60));
+  await page.locator('#wc-manual-go').click();
+  await expect(page.locator('#wc-mmsg')).toContainText('امسح الخانتين');
+  await expect(page.locator('#wc-waba')).toBeVisible();
+  await page.locator('#wc-waba').fill('');
   await page.locator('#wc-token').fill('EAAT' + 'y'.repeat(60));
   await page.locator('#wc-manual-go').click();
   await expect(page.locator('#wc-pick input[type=radio]')).toHaveCount(2);

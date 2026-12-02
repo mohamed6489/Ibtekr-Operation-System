@@ -136,7 +136,10 @@ test('[#39] the maker\'s «مفقودات» tab and column: «فقد» → «ح�
   await d.getByRole('button', { name: 'سجّل' }).click();
   await expect.poll(() => mock.badDebts.length).toBe(2);
   expect(mock.badDebts[1]).toMatchObject({ lot_id: RET, kind: 'writeoff', amount: 120, reason: 'أخرى', note: 'اتسرق من العربية', vendor_move_id: null });
-  await page.keyboard.press('Escape');
+  // the popup goes with its save; Esc then closes his file — one layer a press (2026-12-02-layer-keys: an Esc that came while the
+  // popup was still closing used to close the file under it too)
+  await expect(d).toHaveCount(0);
+  await page.keyboard.press('Escape'); await expect(page.locator('.drawer')).toHaveCount(0);
   // the accounts' «مفقودات»: both, with the totals; not an expense
   await page.locator('#main').getByRole('tab', { name: 'مفقودات' }).click();
   const cards = page.locator('#main [data-bad-cards] .kpi');

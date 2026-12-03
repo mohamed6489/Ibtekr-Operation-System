@@ -481,3 +481,29 @@ test('6.5 the sending settings: the admin merges «auto» into the row and keeps
   const run = await S.autoTick(true); eq([run.ok, run.result, run.events], [true, 'dry', 2]); eq(logs.at(-1).slice(0, 2), ['cs.auto.tick', 'dry']);
   eq(stub.calls.filter((c) => c.op === 'invoke').map((c) => c.args), [['cs-auto', { body: { action: 'status' } }], ['cs-auto', { body: { action: 'tick', dry: true } }]]);
 });
+
+test('Safwat 2 Dec — the customers\' two lists are read a page at a time (the API stops a function\'s answer at 1000 rows); a chat customer without a name shows his phone', async () => {
+  const { S, stub } = load();
+  const many = Array.from({ length: 1716 }, (_, i) => ({ id: 'c' + String(i).padStart(5, '0'), phone: '0100' + String(i).padStart(7, '0'), name: i === 1715 ? 'عميل واتساب' : 'عميل ' + i, tags: [], order_list: [], orders: 0, total: 0 }));
+  const asked = [];
+  const real = stub.client.rpc;
+  stub.client.rpc = (fn, args) => {
+    if (fn !== 'cs_customers_list' && fn !== 'cs_customers_more') return real(fn, args);
+    const q = { o: null, r: null };
+    q.order = (col) => { q.o = col; return q; };
+    q.range = (a, b) => { q.r = [a, b]; asked.push([fn, a, b, q.o]); return q; };
+    q.then = (ok, ko) => Promise.resolve(fn === 'cs_customers_list' ? { data: many.slice(q.r[0], q.r[1] + 1), error: null } : { data: many.slice(q.r[0], q.r[1] + 1).map((x) => ({ id: x.id, payments: ['cod'], confirms: [], sources: [] })), error: null }).then(ok, ko);
+    return q;
+  };
+  await S.load();
+  assert.equal(S.state(), 'ready');
+  assert.equal(S.data.customers.length, 1716, 'every customer, past the first 1000');
+  eq(asked.filter((a) => a[0] === 'cs_customers_list'), [['cs_customers_list', 0, 999, 'id'], ['cs_customers_list', 1000, 1999, 'id']]);
+  eq(S.data.customers.at(-1).payments, ['cod'], 'cs_customers_more is paged too');
+  const last = S.data.customers.at(-1);
+  assert.equal(S.shownName(last), last.phone, 'the made-up name shows the phone');
+  assert.equal(S.shownName({ name: 'Eman', phone: '010' }), 'Eman');
+  assert.equal(S.shownName({ name: 'عميل ماسنجر', phone: '', ig: 'noha' }), '@noha');
+  assert.equal(S.shownName({ name: 'عميل إنستجرام', phone: null }), 'عميل إنستجرام');
+  assert.equal(S.shownName(null), 'عميل');
+});

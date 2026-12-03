@@ -86,7 +86,7 @@ test('the settings map = the settings page\'s tabs and cards in order; every sec
   const map = TS.settingsMap();
   assert.deepEqual(map.map((g) => [g.group, g.sections.map((s) => s.id)]), PAGE);
   const all = map.flatMap((g) => g.sections.flatMap((s) => s.tours));
-  assert.equal(all.length, 38); assert.equal(new Set(all).size, 38);
+  assert.equal(all.length, 39); assert.equal(new Set(all).size, 39); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات»)
   for (const g of map) for (const s of g.sections) { assert.ok(s.tours.length >= 1, s.name);
     for (const id of s.tours) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= (s.id === 'quick' ? 3 : 5), id + ' walks from the side menu');
       assert.match(TS.textsOf(id)[0], /افتح «الإعدادات» من القايمة|اضغط «إجراءات سريعة» فوق/, id); } }
@@ -115,7 +115,7 @@ test('a settings word in «إزاي…» finds its section\'s tour (the general 
   const cases = { 'إزاي أضيف عطلة': 'add.holiday', 'ازاي اغير يوم الصرف': 'set.hr', 'إزاي أمسح قاعدة العربون': 'delete.deposit', 'ازاي اضيف قاعدة عربون': 'add.deposit', 'إزاي أشغّل السحب التلقائي': 'set.inventory',
     'ازاي اغير بداية الاسبوع': 'set.general', 'إزاي أغيّر اللوجو': 'set.brand', 'ازاي اشوف سجل النشاط': 'set.activity', 'إزاي أظبط قفل الدخول': 'set.security', 'ازاي اصدر البيانات': 'set.data',
     'إزاي أمسح كل حاجة': 'wipe.data', 'ازاي اضيف نوع اجازة': 'add.leave', 'إزاي أرفع ورقة رسمية': 'add.doc', 'ازاي اضيف قاعدة للمساعد': 'add.kb', 'إزاي أغيّر مصادر الذكاء': 'edit.ai',
-    'ازاي اعدل صلاحيات الموظف': 'edit.teammate', 'إزاي أظبط ساعات الهدوء': 'set.quiet', 'ازاي اعدل كشف الحساب': 'set.payments', 'إزاي أعدّل قواعد التأخير': 'set.makers',
+    'ازاي اعدل صلاحيات الموظف': 'edit.teammate', 'إزاي أظبط ساعات الهدوء': 'set.quiet', 'إزاي أرتّب أقسام الجرس': 'set.bell', 'ازاي اغير ترتيب التنبيهات': 'set.bell', 'فين واجهة التنبيهات ازاي': 'set.bell', 'ازاي اعدل كشف الحساب': 'set.payments', 'إزاي أعدّل قواعد التأخير': 'set.makers',
     // the others stay theirs
     'إزاي أضيف تنبيه': 'add.alert', 'إزاي أعدّل دور': 'edit.role', 'ازاي اربط منصة': 'add.integration', 'إزاي أضيف مساعد': 'add.ai', 'إزاي أسجّل عربون': 'add.money', 'ازاي اطلب اجازة': 'add.hr', 'إزاي أطلع تقرير': 'report' };
   for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);

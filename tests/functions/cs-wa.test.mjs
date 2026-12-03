@@ -55,7 +55,7 @@ test('the bridge secret: constant-time, never a short one', () => {
 // 2026-11-30-wa-orders.md decisions 1, 3 and 5: the orders' number (wa3) on the bridge — a customers' channel, one automatic message a
 // call, none older than 12 hours; down_since = when a linked number left «connected»
 test('the orders\' number: a customers\' channel the bridge may report on', () => {
-  assert.deepEqual(CHANNELS, ['wa1', 'wa2', 'wa3']); assert.equal(SEG_OF.wa3, 'customers'); assert.equal(SEG_OF.wa2, 'vendors'); assert.deepEqual(PACED, ['wa3']);
+  assert.deepEqual(CHANNELS, ['wa1', 'wa2', 'wa3']); assert.equal(SEG_OF.wa3, 'customers'); assert.equal(SEG_OF.wa2, 'vendors'); assert.deepEqual(PACED, ['wa2', 'wa3']);
   assert.equal(parseInbound({ channel: 'wa3', jid: '201012345678@s.whatsapp.net', id: 'ABCD1234', text: 'تمام' }).phone, '01012345678');
   assert.equal(parseState({ channel: 'wa3', status: 'connected', phone: '201012345678' }).phone, '01012345678');
   assert.equal(parseInbound({ channel: 'wa9', jid: '201012345678@s.whatsapp.net', id: 'ABCD1234', text: 'x' }), null);
@@ -72,8 +72,10 @@ test('the outbox: on the orders\' number one automatic message a call, the team\
   ];
   const p = outboxPlan(rows, { channel: 'wa3', nowMs: now });
   assert.deepEqual(p.take.map((m) => m.id), ['a2', 'o1']); assert.deepEqual(p.stale.map((m) => m.id), ['a1']);
+  // WhatsApp 2 (0213 — the makers get their alerts on it): paced the same — one automatic message a call, none older than 12 hours
   const q = outboxPlan(rows, { channel: 'wa2', nowMs: now });
-  assert.deepEqual(q.take.map((m) => m.id), ['a1', 'a2', 'o1', 'a3'], 'WhatsApp 2 as before: everything queued, no age limit'); assert.deepEqual(q.stale, []);
+  assert.deepEqual(q.take.map((m) => m.id), ['a2', 'o1'], 'WhatsApp 2: one automatic message a call, the team\'s replies all'); assert.deepEqual(q.stale.map((m) => m.id), ['a1']);
+  assert.deepEqual(outboxPlan(rows, { channel: 'wa1', nowMs: now }).take.map((m) => m.id), ['a1', 'a2', 'o1', 'a3'], 'a number not paced: everything queued, no age limit');
   assert.equal(STALE_AUTO_MS, 12 * 3600 * 1000);
   assert.deepEqual(outboxPlan(null, { channel: 'wa3', nowMs: now }), { take: [], stale: [] });
   // held all night for the hours (or a day for the cap), let go this morning: fresh from the moment it was queued

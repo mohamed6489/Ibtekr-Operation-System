@@ -855,6 +855,14 @@ div.nr-tog{cursor:default}
 .nr-var{font:inherit;font-size:12px;line-height:22px;padding:0 8px;border:1px solid var(--color-border-subtle);border-radius:6px;background:var(--color-bg-tint);color:var(--color-text-primary);cursor:pointer;direction:rtl}
 .nr-var:hover{border-color:var(--color-brand-default);background:var(--color-bg-hover)}
 .nr-var:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:1px}
+/* «المبتكرين» في المستلم (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-maker-recipients.md): the alert's own maker under the roles,
+   apart from them by a line; his own message under the template with how it reaches him (a sample, the lines as they go) */
+.nr-makers{display:flex;flex-direction:column;gap:4px;margin-top:4px;padding-top:10px;border-top:1px dashed var(--color-border-subtle)}
+.nr-makers.on .t-small{color:var(--color-text-primary)}
+.nr-mtpl{display:flex;flex-direction:column;gap:8px;margin-top:6px;padding-top:12px;border-top:1px dashed var(--color-border-subtle)}
+.nr-mprev{display:flex;flex-direction:column;gap:4px}
+.nr-mprev-t{margin:0;padding:10px 12px;border-radius:8px;border:1px solid var(--color-border-subtle);background:var(--color-bg-base,#fff7ef);white-space:pre-line;font-size:13px;line-height:1.7;color:var(--color-text-primary)}
+.nr-role.nr-role-mk{background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);border:1px solid var(--color-brand-default)}
 /* the side */
 .nr-side{display:flex;flex-direction:column;gap:12px;min-width:0;padding:4px;margin:-4px}
 .nr-side-card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:12px;box-shadow:var(--shadow-card)}

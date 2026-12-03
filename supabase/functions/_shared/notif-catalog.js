@@ -93,7 +93,9 @@
       // the bell's redesign (Safwat 24 Nov — docs/superpowers/plans/2026-11-24-bell-redesign.md decision 5)
       { id: 'shipping', label: 'الشحن', kind: 'state', states: [S('no_bosta', 'جاهز للشحن ومااتبعتش لبوسطة', { param: { key: 'days', label: 'بعد كام يوم', def: 1 } }),
         S('cod_error', 'تحصيل بوسطة مااتحدثش', { level: 'critical' })] }] },
-    { id: 'subs', label: 'الأوردرات الفرعية', perm: 'orders.view', types: [
+    // `maker` (Safwat 3 Dec — «المبتكرين» في المستلم, docs/superpowers/plans/2026-12-03-maker-recipients.md): an alert about one maker —
+    // its sub-order, his money move, a piece of his lost, the element «المبتكرين» — can go to that maker himself (makerOwned)
+    { id: 'subs', label: 'الأوردرات الفرعية', perm: 'orders.view', maker: true, types: [
       { id: 'status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'state', states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('جاهز للشحن من المبتكر للمخزن', 'جاهز للشحن من المبتكر للمخزن')] },
       { id: 'delay', label: 'حالة التأخير', kind: 'state', states: [S('late', 'متأخر', { level: 'critical' }), S('ok', 'غير متأخر', { level: 'info' }), S('risk', 'قابل للتأخير')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('new', 'أوردر فرعي جديد'), S('edit', 'تعديل أوردر فرعي'), S('delete', 'حذف أوردر فرعي')] }] },
@@ -111,7 +113,7 @@
       { id: 'payroll', label: 'مرتبات', states: [S('withdraw', 'سحب', { kind: 'event' }), S('due', 'قبل يوم الصرف', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 2 } })] },
       { id: 'subs', label: 'اشتراكات', states: [S('withdraw', 'سحب', { kind: 'event' }), S('due', 'قبل التجديد', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 3 } })] },
       { id: 'ads', label: 'إعلانات', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب')] },
-      { id: 'makers', label: 'حسابات المبتكرين', states: [S('deposit', 'إيداع', { kind: 'event' }), S('withdraw', 'سحب', { kind: 'event' }), S('close_due', 'قبل تقفيل الحسابات', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 2 } })] },
+      { id: 'makers', label: 'حسابات المبتكرين', states: [S('deposit', 'إيداع', { kind: 'event', maker: true }), S('withdraw', 'سحب', { kind: 'event', maker: true }), S('close_due', 'قبل تقفيل الحسابات', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 2 } })] },
       { id: 'real', label: 'الحساب الفعلي', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب'), S('negative', 'حساب بالسالب', { kind: 'state', level: 'critical' })] },
       // the meeting's text: «الحركة المالية ملخص الاجراءات» — the day's deposits and withdrawals in one line
       { id: 'summary', label: 'الحركة المالية', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info', timed: true })] },
@@ -171,7 +173,7 @@
         ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']].map(([id, label]) => S(id, label, { agent: 'manager' })) }] },
       // (the first division's types his drawing does not hold — «بناء حملة», each built-in assistant's «ملخص الفريق اليومي» / «الشغل
       // المتأخر عند الفريق» / «قواعد المساعد» and «باقي المساعدين» — are gone: Safwat 3 Dec «امسحها» — OLD_AI / GONE below, 0211)
-    { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', types: [
+    { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', maker: true, types: [
       { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
       // Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's sub-order — «مؤكد جديد» (the order confirmed,
       // or his products' status «حالة المنتج» moved into «مؤكد» — «حالة التصنيع › أوردرات مؤكدة جديدة» moved here), «قيد التنفيذ», or any
@@ -179,14 +181,16 @@
       { id: 'subs', label: 'الأوردرات الفرعية', kind: 'event', states: [S('confirmed', 'مؤكد جديد'), S('in_progress', 'قيد التنفيذ'), S('any', 'كل حالات الأوردرات الفرعية')] },
       { id: 'accounts', label: 'حسابات المبتكر', kind: 'event', states: [S('withdraw', 'طلب سحب', { level: 'important' }), S('settle', 'تقفيل الحسابات'),
         S('withdraw_wait', 'طلب سحب مستني', { kind: 'state', param: { key: 'days', label: 'بقاله أكتر من كام يوم', def: 2 } })] },
-      { id: 'update', label: 'تحديث', kind: 'event', states: [S('add', 'إضافة مبتكر'), S('delete', 'حذف مبتكر'), S('edit', 'تعديل بيانات'), S('brand', 'إضافة براند'), S('move', 'نقل منتجات'), S('status', 'حالة المبتكر')] },
+      // the team's own work on his record (who changed what) and the follow-up labels («البوابة مابتعرضهاش» — 0178) are the team's: never
+      // a message to the maker (0213 — «المبتكرين» في المستلم)
+      { id: 'update', label: 'تحديث', kind: 'event', maker: false, states: [S('add', 'إضافة مبتكر'), S('delete', 'حذف مبتكر'), S('edit', 'تعديل بيانات'), S('brand', 'إضافة براند'), S('move', 'نقل منتجات'), S('status', 'حالة المبتكر')] },
       // Safwat 29 Nov (0178 — docs/superpowers/plans/2026-11-29-maker-labels.md): a follow-up label put on a maker — any, or one of the list
-      { id: 'label', label: 'حالة المتابعة', dyn: 'makerLabel', kind: 'event', any: 'أي حالة متابعة', states: [S('any', 'أي حالة متابعة'), S('late', 'عنده تأخير'), S('deposit', 'عربون'),
+      { id: 'label', label: 'حالة المتابعة', dyn: 'makerLabel', kind: 'event', maker: false, any: 'أي حالة متابعة', states: [S('any', 'أي حالة متابعة'), S('late', 'عنده تأخير'), S('deposit', 'عربون'),
         S('lost', 'منتج مفقود'), S('exchange', 'استبدال'), S('waybill', 'إصدار بوليصة'), S('new_products', 'منتجات جديدة'), S('price', 'تغيير سعر')] }] },
     // the bell's redesign decision 5: the stock's own alerts and the admin's links
     { id: 'inventory', label: 'المخزن', perm: 'inventory.view', types: [
       { id: 'consolidation', label: 'التجميع', kind: 'state', states: [S('late', 'تجميع أوردر عدّى مدته', { level: 'critical', param: { key: 'days', label: 'بعد كام يوم', def: 5 } })] },
-      { id: 'lost', label: 'المفقودات', kind: 'event', states: [S('new', 'قطعة اتعلّمت مفقود', { level: 'critical' })] }] },
+      { id: 'lost', label: 'المفقودات', kind: 'event', maker: true, states: [S('new', 'قطعة اتعلّمت مفقود', { level: 'critical' })] }] },
     { id: 'system', label: 'السيستم', perm: 'settings.view', types: [
       { id: 'links', label: 'الربط بالمنصات', kind: 'state', states: [S('down', 'ربط منصة وقف', { level: 'critical' })] }] },
   ];
@@ -302,9 +306,15 @@
     if (r.repeat === 'days' && r.instant === true) return '«لحظي» مالوش أيام — اختار «ميعاد ويوم محدد»';
     if (r.repeat === 'days' && !(Array.isArray(r.days) && r.days.length && r.days.every((d) => Number.isInteger(d) && d >= 1 && d <= DAY_MAX))) return 'اختار أيام الشهر (من 1 لـ ' + DAY_MAX + ')';
     if (!SHOWS.some(([k]) => k === r.show)) return 'اختار مدة الظهور'; if (!SHOW_HOURS[r.show].includes(Number(r.hours))) return 'اختار المدة';
-    if (!Array.isArray(r.roles) || !r.roles.length) return 'اختار المستلم (دور واحد على الأقل)';
+    // «المبتكرين» (Safwat 3 Dec): the alert's own maker — for an alert about one maker in «فردي» only; the roles may then be none
+    const mk = r.makers === true;
+    if (mk && !makersFit(r)) return '«المبتكرين» للتنبيهات اللي عن مبتكر بس (فردي)';
+    if ((!Array.isArray(r.roles) || !r.roles.length) && !mk) return makersFit(r) ? 'اختار المستلم (دور واحد على الأقل أو المبتكرين)' : 'اختار المستلم (دور واحد على الأقل)';
+    const mt = String(r.maker_tpl == null ? '' : r.maker_tpl); if (mt.length > MAKER_MSG_MAX || /[<>]/.test(mt)) return 'رسالة المبتكر لحد ' + MAKER_MSG_MAX + ' حرف من غير < >';
+    if (mk && makerForeign(mt)) return 'رسالة المبتكر بمتغيرات المبتكر بس — {' + makerForeign(mt) + '} مش منهم';
     if (r.audience != null && !AUDIENCES.some(([k]) => k === r.audience)) return 'اختار المستوى (الكل · مدير · موظف)';
     if (!Array.isArray(r.channels) || !r.channels.length || r.channels.some((c) => !CHANNELS.some(([k]) => k === c))) return 'اختار قناة الإرسال';
+    if (mk && !r.channels.some((c) => c === 'whatsapp' || c === 'email')) return 'المبتكر بيوصله على الواتساب أو الإيميل بس — اختار واحد منهم';
     const tpl = String(r.template == null ? '' : r.template); if (tpl.length > 500 || /[<>]/.test(tpl)) return 'قالب الرسالة لحد 500 حرف من غير < >';
     if (r.mode != null && !MODES.some(([k]) => k === r.mode)) return 'اختار طريقة التنبيه (فردي / تقرير)';
     const cs = r.conds == null ? [] : r.conds; if (!Array.isArray(cs) || cs.length > CONDS_MAX) return 'لحد ' + CONDS_MAX + ' عناصر زيادة في التنبيه';
@@ -411,6 +421,32 @@
   const varsOf = (r) => (isOrderRule(r) ? VARS : isMakerRule(r) ? MAKER_VARS : BASE_VARS);
   /** The template the card is drawn from: the admin's, else the order card for an order rule, the maker's card for a maker rule, else the entity's line. */
   const templateOf = (r) => (r && typeof r.template === 'string' && r.template.trim() ? r.template : isOrderRule(r) ? ORDER_TPL : isMakerRule(r) ? MAKER_TPL : '{التفاصيل}');
+  // «المبتكرين» في المستلم (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-maker-recipients.md): a state whose alert is about one maker
+  // (the engine's `group: { g: 'vendor' }`) — `maker` on the state, else on its type, else on its element (the element «المبتكرين», «الأوردرات
+  // الفرعية», a maker's money move, a piece of his lost). A rule in «فردي» with such a part can send that maker his own message (makersFit)
+  function makerOwned(eid, tid, sid) {
+    const e = el(eid); if (!e) return false; const t = typeOf(eid, tid); const s = t ? t.states.find((x) => x.id === sid) : null;
+    const pick = [s, t, e].find((x) => x && typeof x.maker === 'boolean'); return pick ? pick.maker : false;
+  }
+  const makersFit = (r) => !!r && (r.mode || 'single') !== 'report' && partsOf(r).some((p) => makerOwned(p.element, p.type, p.state));
+  // the maker's own message: his variables only — never a customer's name, phone or address (like the makers' portal); a part whose
+  // variables all came out empty goes with its words (cardLines). MAKER_MSG = the message when the admin wrote none
+  const MAKER_MSG_VARS = ['المبتكر', 'الوضع', 'الأوردرات_الفرعية', 'القطع', 'الملخص', 'أرقام_الأوردرات'];
+  const MAKER_MSG = 'أهلًا {المبتكر}\n{الوضع} · {الأوردرات_الفرعية} أوردر فرعي · {القطع} · {الملخص}\nأرقام الأوردرات: {أرقام_الأوردرات}';
+  const MAKER_MSG_MAX = 600;
+  /** The maker's message about an entity: { title: the rule's name, body: its lines (« · » between the parts) } — empty when it is no maker's. */
+  function makerText(rule, ent) {
+    const g = ent && ent.group && ent.group.g === 'vendor' && ent.group.id != null ? ent.group : null; if (!g) return { title: '', body: '' };
+    const mv = makerVars({ g: 'vendor', gname: g.name, n: ent.n, pcs: ent.pcs, st: ent.st, sm: ent.sm, nums: ent.nums, v: { n: ent.name, s: ent.state } }, '');
+    const v = {}; for (const k of MAKER_MSG_VARS) v[k] = mv[k] || ''; // nothing else is ever filled: a customer's variable stays empty
+    const tpl = rule && typeof rule.maker_tpl === 'string' && rule.maker_tpl.trim() ? rule.maker_tpl : MAKER_MSG;
+    const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, 900);
+    return { title: String(rule && rule.name ? rule.name : '').slice(0, 120), body };
+  }
+  /** The form's sample of the maker's message (Art Craft, three sub-orders). */
+  const makerSample = (rule, stateLabel) => makerText(rule, { name: 'Art Craft', state: String(stateLabel || 'الوضع'), group: { g: 'vendor', id: 'sample', name: 'Art Craft' }, n: 3, pcs: 5, nums: ['4512', '4520', '4533'] }).body;
+  /** A maker's message that names a variable of someone else's ({العميل} …) — the first such name, else null. */
+  const makerForeign = (tpl) => { for (const m of String(tpl == null ? '' : tpl).matchAll(/\{([^{}\n]{1,40})\}/g)) if (!MAKER_MSG_VARS.includes(m[1])) return m[1]; return null; };
   /** The template's lines as the card draws them: [[{ kind, text, items? }]] — the empty ones left out; a makers part has its rows. */
   function cardLines(tpl, v) {
     const out = [];
@@ -509,7 +545,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

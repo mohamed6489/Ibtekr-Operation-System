@@ -144,6 +144,34 @@ export function metaOf(rule, e) {
   return m;
 }
 
+// «المبتكرين» في المستلم (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-maker-recipients.md): a rule with `makers` sends the alert's own
+// maker (the entity's group — g 'vendor') his own message (catalogue.makerText — his variables only, never a customer's) on each of the
+// rule's outbound channels that is open now (`channels` — WhatsApp = WhatsApp 2, the makers' number; e-mail = his e-mail); the bell is
+// the team's. As the bell: an event / a due date once per thing (and channel), a state each time the rule runs — and «لحظي» when the
+// repeat's gap passed since his last message about it. Called for a part that runs now. sent: the rule's messages to makers before
+// [{ entity_id, vendor_id, ch, at }] (notif_ext_out). → [{ rule_id, entity_id, vendor_id, ch, title, body, at }] — no phone, no address
+export const MAKER_CHANNELS = ['whatsapp', 'email'];
+export function makerPlan({ rule, ents, sent, now, clock, channels }) {
+  if (!rule || rule.makers !== true || (rule.mode || 'single') === 'report' || !C.makerOwned(rule.element, rule.type, rule.state)) return [];
+  const chs = (channels || []).filter((ch) => MAKER_CHANNELS.includes(ch) && (rule.channels || []).includes(ch)); if (!chs.length) return [];
+  const kind = C.kindOf(rule); const inst = kind === 'state' && C.isInstant(rule); const nowMs = Date.parse(now);
+  const tick = clock && clock.ms != null ? clock : { day: String(now).slice(0, 10), min: 0, ms: nowMs };
+  const last = new Map();
+  for (const x of sent || []) { const k = x.entity_id + '|' + x.vendor_id + '|' + x.ch; const p = last.get(k); if (!p || String(x.at) > String(p)) last.set(k, String(x.at)); }
+  const out = [];
+  for (const e of ents || []) {
+    const g = e && e.group; if (!g || g.g !== 'vendor' || g.id == null || g.id === '') continue;
+    const msg = C.makerText(rule, e); if (!msg.body) continue;
+    for (const ch of chs) {
+      const prev = last.get(e.id + '|' + g.id + '|' + ch);
+      if (prev && kind !== 'state') continue;
+      if (prev && inst && !C.gapPassed(rule, prev, tick)) continue;
+      out.push({ rule_id: rule.id, entity_id: String(e.id), vendor_id: String(g.id), ch, title: msg.title, body: msg.body, at: now });
+    }
+  }
+  return out;
+}
+
 // when the rule's alerts leave the bell: alerts [{ id, entity_id, user_id, at, hide_at }] still showing (hide_at null); inState =
 // the entity ids in the state now (a «state» rule — null when not read this tick: nothing hides by it); reads: alert id → read_at.
 // «حتى تغيير الوضع» on an event / a due date = «حتى التحوّل لمقروء». An inactive rule hides all its alerts now.

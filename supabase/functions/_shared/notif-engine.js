@@ -34,11 +34,11 @@ export function permOf(member, roles, key) {
 }
 export const rolesOf = (member) => [member.role_id].concat(Array.isArray(member.extra_roles) ? member.extra_roles : []).filter(Boolean);
 
-// the members a rule writes to: active, in one of its roles, and the element's page not closed to them
+// the members a rule writes to: active, in one of its roles at the level it asks for (Safwat 3 Dec — «مدير او موظف او الكل»:
+// IBNotifCatalog.reaches, «الإدارة» always), and the element's page not closed to them
 export function recipients(rule, members, roles) {
   const el = C.el(rule.element); const perm = el ? el.perm : null;
-  const want = new Set(Array.isArray(rule.roles) ? rule.roles : []);
-  return (members || []).filter((m) => m && m.status === 'active' && rolesOf(m).some((r) => want.has(r)) && permOf(m, roles, perm) !== 'N');
+  return (members || []).filter((m) => m && m.status === 'active' && C.reaches(rule, m) && permOf(m, roles, perm) !== 'N');
 }
 
 // the rows to write for a rule that runs now. ents: [{ id, name, ref, state, line, entity, users?, perm? }] — `users` narrows the

@@ -15,8 +15,16 @@
   // the send time (Safwat 1 Dec [#13] — the dec1 plan's phase 3): «لحظي» or «في ميعاد» — one component (IBSendTime) wherever a time is picked
   const SEND = () => window.IBSendTime;
   const isNow = (r) => { const c = C(); return c.isInstant ? c.isInstant(r) : false; };
-  const whenText = (r) => (isNow(r) ? 'لحظي' : t12(r.at));
+  // the card's time (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): «لحظي · التكرار» · «9:00 ص · التكرار» · «9:00 ص · يوم
+  // 1، 15 كل شهر» (the days are its repeat)
+  const whenOf = (r) => { const c = C(); return c.whenOf ? c.whenOf(r) : isNow(r) ? 'now' : 'time'; };
+  const whenText = (r) => { const w = whenOf(r); return w === 'day' ? t12(r.at) + ' · يوم ' + (r.days || []).join('، ') + ' كل شهر' : (w === 'now' ? 'لحظي' : t12(r.at)) + ' · ' + repeatText(r); };
   const NOW_HELP = 'بيظهر في الجرس أول ما الحاجة تحصل — المحرك بيلف كل 15 دقيقة، في أي ساعة. الإيميل والواتساب بيستنوا لآخر ساعات الهدوء.';
+  // who in the roles (Safwat 3 Dec — «خليني اختار المستوي مدير او موظف او الكل»): IBNotifCatalog.reaches
+  const AUD_HELP = { all: 'كل أعضاء الأدوار دي — المديرين والموظفين والمشاهدين.',
+    manager: 'المديرين بس — اللي مستواهم «مدير» في دورهم الأساسي. والإدارة بيوصلها دايمًا لو هي في المستلم.',
+    employee: 'الموظفين بس — اللي مستواهم «موظف» في دورهم الأساسي، أو الدور ده إضافي عندهم. والإدارة بيوصلها دايمًا لو هي في المستلم.' };
+  const AUD_TAG = { manager: 'للمديرين بس', employee: 'للموظفين بس' };
   const roleList = () => { const s = ST(); const r = s && s.roles ? s.roles() : []; return (Array.isArray(r) ? r : []).filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name || x.id })); };
   const roleName = (id) => (roleList().find((r) => r.id === id) || { name: id }).name;
   const lists = () => (ST() && ST().notifLists ? ST().notifLists() : {});
@@ -88,7 +96,7 @@
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
   function ruleForm(sub, rule, redraw, o) {
     const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
-    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all' }, rule ? JSON.parse(JSON.stringify(rule)) : {});
     // what is typed in «في ميعاد» stays between the form's redraws, right or wrong; `atErr` = what is wrong with it (the save waits)
     const tdraft = {}; let atErr = null;
     if (pre && elementsFor(sub).some((x) => x.value === pre.element) && c.typeOf(pre.element, pre.type) && c.stateOf(pre.element, pre.type, pre.state, L)) {
@@ -127,12 +135,20 @@
     const sec = (head, ...kids) => { const [icon, title, note] = Array.isArray(head) ? head : [null, head, null]; step++;
       return h('div', { class: 'nr-sec' }, h('div', { class: 'nr-sec-h' }, h('span', { class: 'nr-step' }, String(step)), icon ? U().Icon(icon, 'sm') : null, h('b', null, title), note ? h('span', { class: 'nr-sec-note' }, note) : null), ...kids); };
     const LV_TEXT = { critical: 'أول حاجة في الجرس', important: 'بعد الحرج', normal: 'بعد المهم', info: 'آخر حاجة — بيختفي بعد يوم بالكتير' };
+    // «وقت الإرسال» picked: «لحظي» / «ميعاد محدد» leave the days of the month (their repeat back to «كل 24 ساعة»), «ميعاد ويوم محدد» is
+    // the repeat «days» with its days (1–29 kept)
+    const setWhen = (v) => {
+      if (v === 'day') { f.instant = false; f.repeat = 'days'; f.days = (Array.isArray(f.days) ? f.days : []).filter((d) => Number.isInteger(d) && d >= 1 && d <= (c.DAY_MAX || 29)); }
+      else { f.instant = v === 'now'; if (f.repeat === 'days') f.repeat = '24h'; }
+      draw(); const b = body.querySelector('#nr-when'); if (b) b.focus();
+    };
     const draw = () => {
       const st = curState(); step = 0;
       const many = f.conds.length > 0;
       // a report with a fixed time («تقرير», a summary of the day) has «في ميعاد» only
       const fixed = c.fixedTime ? c.fixedTime(f) : false; if (fixed) f.instant = false;
       const now = f.instant === true;
+      const when = whenOf(f); const aud = c.AUDIENCES && c.AUDIENCES.some(([k]) => k === f.audience) ? f.audience : 'all';
       body.replaceChildren(
         sec(['bell', 'تفاصيل التنبيه', 'إيه اللي يتابعه'],
           U().TextInput({ id: 'nr-name', label: 'اسم التنبيه', required: true, value: f.name, maxlength: 80, onInput: (v) => { f.name = v; } }),
@@ -140,6 +156,8 @@
             U().Select({ id: 'nr-el', label: 'العنصر', required: true, value: f.element || null, options: elementsFor(sub, rule ? rule.element : null), onChange: (v) => { f.element = v; f.type = ''; f.state = ''; f.sub = null; f.param = null; draw(); } }),
             U().Select({ id: 'nr-type', label: 'نوع التنبيه', required: true, disabled: !f.element, value: f.type || null, options: types().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.type = v; f.state = ''; f.sub = null; f.param = null; draw(); } }),
             U().Select({ id: 'nr-state', label: 'الوضع', required: true, disabled: !f.type, value: f.state || null, options: states().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.state = v; const s2 = c.stateOf(f.element, f.type, v, L); f.param = s2 && s2.param ? s2.param.def : null;
+              // a state with days of its own (the monthly evaluation — day 28) starts a new rule on «ميعاد ويوم محدد» on them
+              if (!rule && s2 && Array.isArray(s2.days) && s2.days.length) { f.instant = false; f.repeat = 'days'; f.days = s2.days.slice(); }
               reShow(); draw(); } }))),
           st && st.param ? U().TextInput({ id: 'nr-param', label: st.param.label, inputmode: 'numeric', dir: 'ltr', value: f.param == null ? String(st.param.def) : String(f.param), onInput: (v) => { f.param = v === '' ? null : Number(String(v).replace(/[^\d.]/g, '')); } }) : null,
           st ? ownerLine(f) : null,
@@ -157,20 +175,27 @@
               onClick: () => { f.level = k; if (!rule && c.showOf) Object.assign(f, c.showOf(k, c.kindOf(f))); draw(); } }, h('b', null, l), h('span', null, LV_TEXT[k])))),
             h('span', { class: 't-small muted' }, f.level ? 'اخترتها إنت' : 'تلقائي من الوضع' + (many ? ' (أعلى أهمية بين العناصر)' : ''))) : null,
           st ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-how': '' }, f.mode === 'report' ? 'بيتجمع كل اللي في العناصر دي في تقرير واحد يتجدد بالتكرار.'
-            : st.kind === 'event' ? (now ? 'بيتبعت أول ما الحدث يحصل — في أي وقت.' : 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.')
+            : st.kind === 'event' ? (now ? 'بيتبعت أول ما الحدث يحصل — في أي وقت.' : when === 'day' ? 'بيتبعت مع كل حدث جديد من الوقت ده في الأيام اللي اخترتها.' : 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.')
             : st.kind === 'due' ? (now ? 'بيتبعت مرة أول ما الميعاد يقرب.' : 'بيتبعت مرة لما الميعاد يقرب.')
-            : now ? 'بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.') : null),
+            : now ? 'بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.' : when === 'day' ? 'بيتبعت لكل حاجة في الوضع ده في الأيام اللي اخترتها، طول ما هي فيه.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.') : null),
+        // «وقت الإرسال» and «مرات التكرار» one under the other (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): the time
+        // as one list — «لحظي» (as it happens) · «ميعاد محدد» (the hour) · «ميعاد ويوم محدد» (the hour and days of the month, 1–29, every
+        // month); a report with a fixed time has no «لحظي»
         sec(['clock', 'وقت الإرسال', 'إمتى بيشتغل'],
-          h('div', { class: 'row cols2 nr-when' },
-            SEND().field({ id: 'nr-at', label: 'الوقت', value: { instant: now, at: f.at }, draft: tdraft, instant: !fixed, touched: !!atErr, helpNow: NOW_HELP,
-              note: 'ده تقرير بميعاد ثابت — بيتبعت «في ميعاد» بس، مفيش «لحظي».',
-              onChange: (v) => { const was = f.instant === true; f.instant = v.instant; if (v.at) f.at = v.at; atErr = v.error;
-                if (was !== v.instant) { draw(); const b = body.querySelector('[data-st-mode].on'); if (b) b.focus(); } } }),
-            // the list as it is; a repeat the list does not hold (a saved «كل N دقيقة») keeps its own line
-            U().Select({ id: 'nr-repeat', label: 'التكرار', value: f.repeat, options: c.REPEATS.map(([k, l]) => ({ value: k, label: l })).concat(c.REPEATS.some(([k]) => k === f.repeat) || !c.repeatLabel || !c.repeatLabel(f.repeat) ? [] : [{ value: f.repeat, label: c.repeatLabel(f.repeat) }]),
+          h('div', { class: 'nr-when', 'data-nr-when-pick': when },
+            U().Select({ id: 'nr-when', label: 'وقت الإرسال', value: when, search: false, options: (c.WHENS || []).filter(([k]) => k !== 'now' || !fixed).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => setWhen(v) }),
+            fixed ? h('div', { class: 'help', 'data-nr-fixed': '' }, 'ده تقرير بميعاد ثابت — مفيش «لحظي».') : null,
+            when === 'now' ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-now': '' }, NOW_HELP)
+              : SEND().field({ id: 'nr-at', label: 'الساعة', value: { instant: false, at: f.at }, draft: tdraft, instant: false, modes: false, touched: !!atErr, onChange: (v) => { if (v.at) f.at = v.at; atErr = v.error; } }),
+            when === 'day' ? h('div', { class: 'nr-days-box' }, h('span', { class: 't-label', id: 'nr-days-l' }, 'أيام الشهر'),
+              h('div', { class: 'nr-days', role: 'group', 'aria-labelledby': 'nr-days-l', 'data-nr-days': '' }, Array.from({ length: c.DAY_MAX || 29 }, (_, i) => i + 1).map((d) => h('button', { type: 'button', class: 'chip' + (f.days.includes(d) ? ' on' : ''), 'aria-pressed': String(f.days.includes(d)), 'data-nr-day': String(d),
+                onClick: () => { f.days = f.days.includes(d) ? f.days.filter((x) => x !== d) : f.days.concat(d).sort((a, b) => a - b); draw(); const b = body.querySelector('[data-nr-day="' + d + '"]'); if (b) b.focus(); } }, String(d)))),
+              h('small', { class: 'help' }, 'من 1 لـ ' + (c.DAY_MAX || 29) + ' عشان اليوم يبقى موجود في كل الشهور — بيتبعت في كل يوم منهم في ميعاده كل شهر.')) : null)),
+        sec(['refresh', 'مرات التكرار', 'كل قد إيه يتجدد'],
+          when === 'day' ? h('p', { class: 'nr-repeat-day', 'data-nr-repeat-day': '' }, U().Icon('calendar', 'sm'), h('span', null, 'كل شهر — في الأيام اللي اخترتها فوق.'))
+            // the list without the days of the month (they are «ميعاد ويوم محدد» now); a repeat it does not hold (a saved «كل N دقيقة») keeps its own line
+            : U().Select({ id: 'nr-repeat', label: 'التكرار', value: f.repeat, search: false, options: c.REPEATS.filter(([k]) => k !== 'days').map(([k, l]) => ({ value: k, label: l })).concat(c.REPEATS.some(([k]) => k === f.repeat) || !c.repeatLabel || !c.repeatLabel(f.repeat) ? [] : [{ value: f.repeat, label: c.repeatLabel(f.repeat) }]),
               onChange: (v) => { f.repeat = v; draw(); } })),
-          f.repeat === 'days' ? h('div', { class: 'nr-days', role: 'group', 'aria-label': 'أيام الشهر' }, Array.from({ length: 31 }, (_, i) => i + 1).map((d) => h('button', { type: 'button', class: 'chip' + (f.days.includes(d) ? ' on' : ''), 'aria-pressed': String(f.days.includes(d)),
-            onClick: () => { f.days = f.days.includes(d) ? f.days.filter((x) => x !== d) : f.days.concat(d).sort((a, b) => a - b); draw(); } }, String(d)))) : null),
         sec(['eye', 'تفاصيل الظهور', 'يفضل في الجرس لحد إمتى'],
           K().Radios({ name: 'nr-show', label: 'الظهور', value: f.show, options: c.SHOWS.map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.show = v; f.hours = c.SHOW_HOURS[v][0]; draw(); } }),
           U().Select({ id: 'nr-hours', label: f.show === 'fixed' ? 'المدة' : 'يختفي', value: String(f.hours), options: c.SHOW_HOURS[f.show].map((n) => ({ value: String(n), label: f.show === 'fixed' ? (n >= 168 ? 'أسبوع' : n + ' ساعة') : n ? 'بعد ' + n + ' ساعات' : 'في نفس الوقت' })), onChange: (v) => { f.hours = Number(v); } })),
@@ -180,7 +205,11 @@
             return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول من فوق)') : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); })),
           h('div', { class: 't-label', style: 'margin-top:8px' }, 'المستلم'),
           h('div', { class: 'nr-checks', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
-          h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.')),
+          h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),
+          // «المستوى» after the roles (Safwat 3 Dec): «الكل» · «مدير» · «موظف» — «الكل» for every alert until the admin picks
+          h('div', { class: 'nr-aud', 'data-nr-audience': aud },
+            K().Radios({ name: 'nr-aud', label: 'المستوى', value: aud, options: (c.AUDIENCES || [['all', 'الكل']]).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.audience = v; draw(); const b = body.querySelector('[data-nr-audience] [role=radio][aria-checked="true"]'); if (b) b.focus(); } }),
+            h('p', { class: 't-small help', style: 'margin:0', 'data-nr-aud-help': '' }, AUD_HELP[aud]))),
         sec(['msg', 'قالب الرسالة', 'اختياري'],
           // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
           // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons
@@ -226,7 +255,9 @@
     add.addEventListener('click', pop.toggle); wrap.append(add);
     return h('div', { class: 'nr-roles', 'data-nr-roles-of': r.id }, (r.roles || []).map((x) => h('span', { class: 'nr-role' }, roleName(x),
       h('button', { type: 'button', class: 'x', 'aria-label': 'شيل ' + roleName(x), title: (r.roles || []).length < 2 ? 'لازم دور واحد على الأقل' : 'شيل ' + roleName(x), disabled: (r.roles || []).length < 2,
-        onClick: () => save((r.roles || []).filter((y) => y !== x)) }, '×'))), wrap);
+        onClick: () => save((r.roles || []).filter((y) => y !== x)) }, '×'))), wrap,
+      // the level when it is not everyone (Safwat 3 Dec)
+      AUD_TAG[r.audience] ? h('span', { class: 'nr-aud-tag', 'data-nr-aud': r.audience }, AUD_TAG[r.audience]) : null);
   }
   // the rule's card: its level on the edge and as a badge, the name, each element a chip («+» between them), the time / repeat / visibility /
   // channels as small icon lines, «تقرير» when it is one, the roles, the switch and ⋮
@@ -242,7 +273,7 @@
           r.mode === 'report' ? h('span', { class: 'nr-mode-tag', 'data-nr-mode': 'report' }, 'تقرير') : null, r.active === false ? h('span', { class: 'nr-off-tag' }, 'متوقف') : null),
         h('div', { class: 'nr-path' }, parts.map((x, i) => [i ? h('span', { class: 'nr-plus' }, ' + ') : null, h('span', { class: 'nr-part' }, pathOne(x))]).flat(),
           ownerOf(r) ? h('span', { class: 'nr-from', 'data-nr-from': ownerOf(r) }, 'من «' + ownerName(ownerOf(r)) + '»') : null),
-        h('div', { class: 'nr-meta' }, meta('clock', whenText(r) + ' · ' + repeatText(r), { 'data-nr-when': isNow(r) ? 'now' : r.at }), meta('eye', showText(r)),
+        h('div', { class: 'nr-meta' }, meta('clock', whenText(r), { 'data-nr-when': isNow(r) ? 'now' : r.at }), meta('eye', showText(r)),
           h('span', { class: 'nr-m nr-chs', title: (r.channels || ['bell']).map((k) => CH_NAME[k] || k).join('، ') }, (r.channels || ['bell']).map((k) => U().Icon(CH_ICON[k] || 'bell', 'sm')), h('span', null, (r.channels || ['bell']).map((k) => CH_NAME[k] || k).join(' · ')))),
         roleChips(r, redraw)),
       h('div', { class: 'nr-rule-side' }, K().Switch({ id: 'nr-on-' + r.id, label: r.active === false ? 'متوقف' : 'شغّال', checked: r.active !== false, onChange: async (v) => { const x = await ST().notifRuleSave(Object.assign({}, r, { active: v })); say(x); redraw(); } })),

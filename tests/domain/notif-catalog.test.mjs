@@ -66,7 +66,13 @@ test('ruleError: the form\'s checks in Arabic (the server checks the shape again
   assert.equal(C.ruleError({ ...ok, name: '' }), 'اكتب اسم التنبيه');
   assert.equal(C.ruleError({ ...ok, element: 'nope' }), 'اختار العنصر');
   assert.equal(C.ruleError({ ...ok, state: 'x' }), 'اختار الوضع');
-  assert.equal(C.ruleError({ ...ok, repeat: 'days', days: [] }), 'اختار أيام الشهر');
+  assert.equal(C.ruleError({ ...ok, repeat: 'days', days: [] }), 'اختار أيام الشهر (من 1 لـ 29)');
+  // Safwat 3 Dec (2026-12-03-alert-timing.md): the days 1–29 (in every month), «لحظي» without days, the level in its list
+  assert.equal(C.ruleError({ ...ok, repeat: 'days', days: [1, 29] }), null);
+  assert.equal(C.ruleError({ ...ok, repeat: 'days', days: [30] }), 'اختار أيام الشهر (من 1 لـ 29)');
+  assert.equal(C.ruleError({ ...ok, instant: true, repeat: 'days', days: [5] }), '«لحظي» مالوش أيام — اختار «ميعاد ويوم محدد»');
+  assert.equal(C.ruleError({ ...ok, audience: 'manager' }), null); assert.equal(C.ruleError({ ...ok, audience: 'employee' }), null);
+  assert.equal(C.ruleError({ ...ok, audience: 'boss' }), 'اختار المستوى (الكل · مدير · موظف)');
   assert.equal(C.ruleError({ ...ok, show: 'fixed', hours: 5 }), 'اختار المدة');
   assert.equal(C.ruleError({ ...ok, roles: [] }), 'اختار المستلم (دور واحد على الأقل)');
   assert.equal(C.ruleError({ ...ok, template: '<b>' }), 'قالب الرسالة لحد 500 حرف من غير < >');
@@ -165,7 +171,7 @@ test('the send time\'s checks: a time that is none says the right form; «لحظ
   assert.equal(C.ruleError({ ...RULE, instant: true }), null);
   assert.equal(C.ruleError({ ...RULE, instant: true, at: '' }), null, '«لحظي» has no time to check');
   // the reports with a fixed time
-  const FIXED = 'التقرير ده بميعاد ثابت — اختار «في ميعاد» واكتب الساعة';
+  const FIXED = 'التقرير ده بميعاد ثابت — اختار «ميعاد محدد» أو «ميعاد ويوم محدد» واكتب الساعة';
   assert.equal(C.ruleError({ ...RULE, instant: true, mode: 'report' }), FIXED);
   assert.equal(C.ruleError({ ...RULE, element: 'daily', type: 'summary', state: 'day', instant: true }), FIXED);
   assert.equal(C.ruleError({ ...RULE, element: 'accounts', type: 'summary', state: 'day', instant: true }), FIXED);
@@ -385,4 +391,29 @@ test('«المبتكرين › الأوردرات الفرعية»: مؤكد ج�
   assert.deepEqual(C.statesOf('makers', 'making', {}).map((x) => x.id), ['late', 'risk', 'cancelled']);
   const r = C.movedRule({ id: 'dc', name: 'أوردر مؤكد جديد للمبتكر', element: 'makers', type: 'making', state: 'confirmed', conds: [] });
   assert.deepEqual([r.element, r.type, r.state, r.name], ['makers', 'subs', 'confirmed', 'أوردر مؤكد جديد للمبتكر']);
+});
+
+// Safwat 3 Dec («خلي وقت الارسال دروب داون من ٣ اختيارات … بعد ماختار الادوار … المستوي مدير او موظف او الكل» — 2026-12-03-alert-timing.md)
+test('the send time as one list: a rule opens on its own choice — «لحظي» · «ميعاد محدد» · «ميعاد ويوم محدد» (a fixed-time report never «لحظي»)', () => {
+  assert.deepEqual(J(C.WHENS), [['now', 'لحظي'], ['time', 'ميعاد محدد'], ['day', 'ميعاد ويوم محدد']]);
+  assert.equal(C.DAY_MAX, 29);
+  const r = { element: 'orders', type: 'update', state: 'new', at: '09:00', repeat: '24h', days: [] };
+  assert.equal(C.whenOf({ ...r, instant: true }), 'now');
+  assert.equal(C.whenOf(r), 'time'); assert.equal(C.whenOf({ ...r, repeat: 'monthly' }), 'time');
+  assert.equal(C.whenOf({ ...r, repeat: 'days', days: [1, 15] }), 'day');
+  assert.equal(C.whenOf({ element: 'daily', type: 'summary', state: 'day', at: '09:00', repeat: '24h', instant: true }), 'time', 'the summary of the day has a fixed time');
+  // the monthly evaluation has no «قبلها بكام يوم» any more
+  assert.equal(C.stateOf('team', 'status', 'eval_due').param, undefined);
+});
+test('the recipients\' level: «الكل» · «مدير» (his level in his main role) · «موظف» (or an extra role); «الإدارة» always when it is one of them', () => {
+  assert.deepEqual(J(C.AUDIENCES), [['all', 'الكل'], ['manager', 'مدير'], ['employee', 'موظف']]);
+  const rule = (audience) => ({ roles: ['ops', 'admin'], audience });
+  const mgr = { role_id: 'ops', level: 'manager' }; const emp = { role_id: 'ops', level: 'employee' }; const viewer = { role_id: 'ops', level: 'viewer' };
+  const extra = { role_id: 'cs', level: 'manager', extra_roles: ['ops'] }; const other = { role_id: 'cs', level: 'manager' }; const admin = { role_id: 'admin', level: 'employee' };
+  assert.deepEqual([mgr, emp, viewer, extra, other, admin].map((m) => C.reaches(rule('all'), m)), [true, true, true, true, false, true], 'everyone in the roles');
+  assert.deepEqual([mgr, emp, viewer, extra, other, admin].map((m) => C.reaches(rule('manager'), m)), [true, false, false, false, false, true], 'the managers (an extra role is «موظف»), the admin always');
+  assert.deepEqual([mgr, emp, viewer, extra, other, admin].map((m) => C.reaches(rule('employee'), m)), [false, true, false, true, false, true], 'the employees and the extra roles, the admin always');
+  assert.equal(C.reaches({ roles: ['ops'] }, emp), true, 'no level = everyone (the rules saved before 0212)');
+  assert.equal(C.reaches({ roles: ['ops'], audience: 'manager' }, admin), false, 'the admin only when «الإدارة» is one of the roles');
+  assert.equal(C.reaches({ roles: ['ops'], audience: 'manager' }, { role_id: 'ops' }), false, 'no level on the member = «موظف»');
 });

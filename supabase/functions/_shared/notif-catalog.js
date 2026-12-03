@@ -70,7 +70,7 @@
     { id: 'custody', label: 'عهدة التشغيل', perm: 'accounts.view', types: [
       { id: 'balance', label: 'الرصيد', states: [S('deposit', 'إيداع', { kind: 'event' }), S('withdraw', 'سحب', { kind: 'event' }), S('low', 'العهدة قربت تخلص', { kind: 'state', level: 'critical', param: { key: 'floor', label: 'أقل من (ج.م)', def: 200 } })] }] },
     { id: 'team', label: 'أعضاء الفريق', perm: 'hr.view', types: [
-      { id: 'status', label: 'حالة', states: [S('eval_due', 'التقييم الشهري', { kind: 'due', param: { key: 'days', label: 'قبلها بكام يوم', def: 2 } }), S('no_in', 'لم يسجل حضور', { kind: 'state', param: { key: 'late_min', label: 'بعد ميعاده بكام دقيقة', def: 60 } }),
+      { id: 'status', label: 'حالة', states: [S('eval_due', 'التقييم الشهري', { kind: 'due', days: [28] }), S('no_in', 'لم يسجل حضور', { kind: 'state', param: { key: 'late_min', label: 'بعد ميعاده بكام دقيقة', def: 60 } }),
         S('ot_start', 'بدء وقت إضافي', { kind: 'event' }), S('no_out', 'لم يسجل انصراف', { kind: 'state' })] },
       // decision 1 (his second drawing): the attendance only — the requests are «طلبات الفريق › النوع»
       // … and the members' own changes (Safwat 2 Dec: «ناقص في الوضع اضافة عضو و حذف عضو و تعديل عضو و وقف عضو و تنشيط عضو») — the engine
@@ -203,6 +203,28 @@
   function repeatMinutes(repeat) { const r = String(repeat == null ? '' : repeat); if (r === 'once') return null; if (REPEAT_MINUTES[r]) return REPEAT_MINUTES[r]; const m = EVERY_M.exec(r); return m ? Number(m[1]) : NaN; }
   const repeatLabel = (repeat) => { const hit = REPEATS.find(([k]) => k === repeat); if (hit) return hit[1]; const m = EVERY_M.exec(String(repeat == null ? '' : repeat)); return m ? 'كل ' + m[1] + ' دقيقة' : ''; };
   const TIME_HINT = 'اكتب الميعاد صح: الساعة من 1 لـ 12 والدقيقة من 00 لـ 59 وبعدها ص أو م — زي 9:05 ص';
+  // the send time as one list (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): «لحظي» (`instant`) · «ميعاد محدد» (the
+  // time) · «ميعاد ويوم محدد» (the time and days of the month — `repeat = 'days'` — from 1 to DAY_MAX, so the day is there every month;
+  // sent on each of them at its time, every month). Nothing new is kept: a rule opens on its own (`whenOf`)
+  const WHENS = [['now', 'لحظي'], ['time', 'ميعاد محدد'], ['day', 'ميعاد ويوم محدد']];
+  const DAY_MAX = 29;
+  const whenOf = (r) => (!r ? 'time' : isInstant(r) ? 'now' : r.repeat === 'days' ? 'day' : 'time');
+  // who in the rule's roles receives it (Safwat 3 Dec — «خليني اختار المستوي مدير او موظف او الكل»): «الكل» every member of them ·
+  // «مدير» a member whose level in his main role is «مدير» · «موظف» one whose level there is «موظف», or who has the role among his extra
+  // ones (an extra role counts as «موظف» — 0096); «الإدارة» always, when it is one of the rule's roles. The engine (recipients) and the bell
+  // (0163 — the sections a member sees) ask this one
+  const AUDIENCES = [['all', 'الكل'], ['manager', 'مدير'], ['employee', 'موظف']];
+  function reaches(rule, member) {
+    if (!rule || !member) return false;
+    const want = Array.isArray(rule.roles) ? rule.roles : []; const extra = Array.isArray(member.extra_roles) ? member.extra_roles : [];
+    const main = want.includes(member.role_id); const asExtra = extra.some((x) => want.includes(x));
+    if (member.role_id === 'admin' && main) return true;
+    const lv = member.level === 'manager' || member.level === 'viewer' ? member.level : 'employee';
+    const a = rule.audience === 'manager' || rule.audience === 'employee' ? rule.audience : 'all';
+    if (a === 'manager') return main && lv === 'manager';
+    if (a === 'employee') return (main && lv === 'employee') || asExtra;
+    return main || asExtra;
+  }
   const SHOWS = [['fixed', 'مدة محددة'], ['until_state', 'حتى تغيير الوضع'], ['until_read', 'حتى التحوّل لمقروء']];
   const SHOW_HOURS = { fixed: [12, 24, 48, 72, 168], until_state: [0, 4, 6], until_read: [2, 4, 6] };
   const CHANNELS = [['bell', 'الجرس'], ['email', 'إيميل'], ['whatsapp', 'واتساب']];
@@ -272,14 +294,16 @@
     const name = String(r.name == null ? '' : r.name).trim(); if (!name) return 'اكتب اسم التنبيه'; if (name.length > 80 || /[<>]/.test(name)) return 'اسم التنبيه لحد 80 حرف من غير < >';
     if (!el(r.element)) return 'اختار العنصر'; if (!typeOf(r.element, r.type)) return 'اختار نوع التنبيه'; if (!stateOf(r.element, r.type, r.state, lists)) return 'اختار الوضع';
     if (reportOnly(r.element, r.type)) return 'ده للتقارير بس — مالوش تنبيه';
-    if (r.instant === true && fixedTime(r)) return 'التقرير ده بميعاد ثابت — اختار «في ميعاد» واكتب الساعة';
+    if (r.instant === true && fixedTime(r)) return 'التقرير ده بميعاد ثابت — اختار «ميعاد محدد» أو «ميعاد ويوم محدد» واكتب الساعة';
     if (r.instant !== true && !HHMM.test(String(r.at || ''))) return TIME_HINT;
     const gap = repeatMinutes(r.repeat); if (Number.isNaN(gap)) return 'اختار التكرار';
     if (gap != null && gap < REPEAT_MIN) return 'أقل تكرار مسموح ' + REPEAT_MIN + ' دقيقة';
     if (gap != null && gap > REPEAT_MAX) return 'أكبر تكرار مسموح 30 يوم';
-    if (r.repeat === 'days' && !(Array.isArray(r.days) && r.days.length && r.days.every((d) => Number.isInteger(d) && d >= 1 && d <= 31))) return 'اختار أيام الشهر';
+    if (r.repeat === 'days' && r.instant === true) return '«لحظي» مالوش أيام — اختار «ميعاد ويوم محدد»';
+    if (r.repeat === 'days' && !(Array.isArray(r.days) && r.days.length && r.days.every((d) => Number.isInteger(d) && d >= 1 && d <= DAY_MAX))) return 'اختار أيام الشهر (من 1 لـ ' + DAY_MAX + ')';
     if (!SHOWS.some(([k]) => k === r.show)) return 'اختار مدة الظهور'; if (!SHOW_HOURS[r.show].includes(Number(r.hours))) return 'اختار المدة';
     if (!Array.isArray(r.roles) || !r.roles.length) return 'اختار المستلم (دور واحد على الأقل)';
+    if (r.audience != null && !AUDIENCES.some(([k]) => k === r.audience)) return 'اختار المستوى (الكل · مدير · موظف)';
     if (!Array.isArray(r.channels) || !r.channels.length || r.channels.some((c) => !CHANNELS.some(([k]) => k === c))) return 'اختار قناة الإرسال';
     const tpl = String(r.template == null ? '' : r.template); if (tpl.length > 500 || /[<>]/.test(tpl)) return 'قالب الرسالة لحد 500 حرف من غير < >';
     if (r.mode != null && !MODES.some(([k]) => k === r.mode)) return 'اختار طريقة التنبيه (فردي / تقرير)';
@@ -485,7 +509,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

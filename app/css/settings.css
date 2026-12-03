@@ -680,8 +680,15 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 /* the quiet hours under the channels (Safwat 1 Dec [#13]): what they are now and «تعديل» */
 .nr-quiet{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
 .nr-quiet .btn{flex:none}
-.nr-when{align-items:flex-start}
-@media (max-width:767px){.nr-when{align-items:stretch}.nr-quiet{flex-wrap:wrap}}
+/* «وقت الإرسال» (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): the list of three, the hour under it, the days of
+   the month under that — «مرات التكرار» its own section under it; and the recipients' level after the roles */
+.nr-when{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.nr-when>.field{max-width:360px}
+.nr-days-box{display:flex;flex-direction:column;gap:6px}
+.nr-repeat-day{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--color-text-secondary)}
+.nr-aud{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.nr-aud-tag{padding:0 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:20px;background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default)}
+@media (max-width:767px){.nr-when>.field{max-width:none}.nr-quiet{flex-wrap:wrap}}
 .nr-tree{display:flex;flex-direction:column;gap:14px}
 /* the main sections as tabs, one shown at a time (Safwat 24 Nov — «في تابس اسهل من تحت بعضها») */
 .nr-tabs{margin-bottom:-4px}.nr-tabs .tab{white-space:nowrap}

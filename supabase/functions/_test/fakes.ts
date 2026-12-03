@@ -107,7 +107,7 @@ const COLUMNS: Record<string, string[]> = {
   notif_sections: ['id', 'parent_id', 'name', 'icon', 'sort', 'created_at'], // 0157
   reports: ['id', 'name', 'spec', 'shape', 'scope', 'role_id', 'home', 'send', 'last_sent', 'created_by', 'created_at', 'updated_at'], // 0195 (the saved reports)
   notif_rules: ['id', 'section_id', 'name', 'element', 'type', 'state', 'sub', 'param', 'at', 'repeat', 'days', 'show', 'hours', 'roles', 'channels', 'template', 'active', 'sort', 'last_run', 'created_by', 'created_at', 'updated_at', 'mode', 'conds', 'level', 'instant', 'audience', 'makers', 'maker_tpl'], // 0157, 0162, 0165, 0194, 0212, 0213
-  notif_ext_out: ['id', 'rule_id', 'entity_id', 'vendor_id', 'ch', 'title', 'body', 'at', 'sent_at', 'result'], // 0213: the alert's own maker's messages
+  notif_ext_out: ['id', 'rule_id', 'entity_id', 'vendor_id', 'ch', 'title', 'body', 'at', 'sent_at', 'result', 'channel'], // 0213: the alert's own maker's messages (0214: the number)
   // 0006 + 0056 (phase 11): the read marks and the notifications engine's memory
   alert_reads: ['alert_id', 'user_id', 'read_at'],
   alert_state: ['source_key', 'entity_id', 'target', 'first_at', 'last_sent_at', 'sent_count', 'escalated_at', 'resolved_at', 'channel_log'],
@@ -202,10 +202,10 @@ const NOT_NULL: Record<string, string[]> = {
 const CHECK: Record<string, Record<string, unknown[]>> = {
   mkt_trends: { kind: ['image', 'video', 'search'] }, // 0109 + 0175 (a Google Trends search)
   cs_customers: { created_from: ['orders', 'manual', 'import', 'channel'] }, cs_contacts: { platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'] },
-  cs_conversations: { seg: ['customers', 'vendors', 'comments'], platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'], channel: ['wa1', 'wa2', 'wa3', 'messenger', 'instagram', 'tiktok', 'facebook'], status: ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'] },
+  cs_conversations: { seg: ['customers', 'vendors', 'comments'], platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'], channel: ['wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7', 'messenger', 'instagram', 'tiktok', 'facebook'], status: ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'] },
   cs_messages: { kind: ['in', 'out', 'note', 'auto', 'event'], delivery: [null, 'queued', 'sent', 'delivered', 'read', 'failed'] }, // external_id ≤ 1000 (0037)
   cs_auto_runs: { result: ['sent', 'held', 'skipped', 'failed', 'ticket', 'assigned', 'tagged'] }, cs_carts: { status: ['normal', 'completed', 'lost'] }, cs_auto_rules: { event: ['status', 'sub', 'first', 'afterhours', 'cart', 'transfer'], action: ['send', 'ticket', 'assign', 'tag'] },
-  cs_channels: { status: ['disconnected', 'connected', 'error'] }, cs_oauth_states: { channel: ['messenger', 'instagram', 'wa1', 'ads_tiktok', 'ads_google'] }, cs_channel_events: { status: ['ok', 'ignored', 'error'] },
+  cs_channels: { status: ['disconnected', 'connected', 'error'] }, cs_oauth_states: { channel: ['messenger', 'instagram', 'ads_tiktok', 'ads_google', 'wa1', 'wa2', 'wa4', 'wa5', 'wa6', 'wa7'] }, cs_channel_events: { status: ['ok', 'ignored', 'error'] },
   vendors: { status: ['active', 'leave', 'inactive'] },
   woo_webhook_events: { status: ['ok', 'ignored', 'duplicate', 'error'] },
   woo_sync_log: { kind: ['webhook', 'sync', 'push', 'manual', 'cron'], direction: [null, 'in', 'out'], result: ['ok', 'error', 'conflict', 'skipped'] },

@@ -88,23 +88,31 @@ async function conversation(deps: Deps, row: Json): Promise<{ id: string; status
   if (error || !isObj(made)) fail('cs_conversations', error);
   return { id: String(made.id), status: 'جديدة', fresh: true };
 }
-// decision 26 (0043): a channel on Meta's Cloud API (wa1) is cs-whatsapp's — the QR bridge neither feeds it nor sends from it
+// decision 26 (0043): a channel on Meta's Cloud API (wa1) is cs-whatsapp's — the QR bridge neither feeds it nor sends from it; since
+// 0214 the makers' wa2 too while it is linked on Meta (Safwat 3 Dec «أختار وقت الربط»)
 async function onCloud(deps: Deps, channel: string): Promise<boolean> {
   const { data } = await deps.db.from('cs_channels').select('kind').eq('id', channel).maybeSingle();
   return isObj(data) && data.kind === 'meta';
+}
+// the role of a number's conversations (0214): its own audience in cs_channels (the admin changes it — the old ones move with it),
+// the bridge's default when the row says nothing
+async function audienceOf(deps: Deps, channel: string): Promise<'customers' | 'vendors'> {
+  const { data } = await deps.db.from('cs_channels').select('audience').eq('id', channel).maybeSingle();
+  const a = isObj(data) ? data.audience : null;
+  return a === 'vendors' || a === 'customers' ? a : SEG_OF[channel as keyof typeof SEG_OF] === 'vendors' ? 'vendors' : 'customers';
 }
 async function onInbound(deps: Deps, b: Json) {
   const ev = parseInbound(b); if (!ev) return json(400, { error: 'bad_request' });
   if (await onCloud(deps, ev.channel)) return json(200, { result: 'ignored', reason: 'cloud_channel' });
   const at = ev.at != null ? iso(ev.at) : deps.now();
   let conv: { id: string; status: string; fresh: boolean }; let customerId: string | null = null;
-  if (SEG_OF[ev.channel as keyof typeof SEG_OF] === 'customers') { // wa1 by QR, wa3 the orders' number
+  if (ev.channel === 'wa3' || (await audienceOf(deps, ev.channel)) === 'customers') { // a customers' number by QR, wa3 the orders' number
     customerId = await customerByPhone(deps, ev.phone, ev.fromMe ? null : ev.name);
     conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ev.phone, handle: null });
-  } else {
+  } else { // the makers' number: the maker by the number, else the number's own thread (0214 — Safwat «تظهر برقمه»)
     const vendorId = await vendorByPhone(deps, ev.phone);
-    if (!vendorId) return json(200, { result: 'ignored', reason: 'unknown_vendor' });
-    conv = await conversation(deps, { seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: vendorId, external_id: ev.phone, handle: null });
+    conv = await conversation(deps, { seg: 'vendors', platform: 'whatsapp', channel: ev.channel, vendor_id: vendorId, external_id: ev.phone, handle: vendorId || ev.fromMe ? null : ev.name });
+    if (vendorId) await deps.db.from('cs_conversations').update({ vendor_id: vendorId }).eq('id', conv.id).is('vendor_id', null); // registered since: the thread takes its maker
   }
   if (ev.fromMe) { // sent from the phone itself, or the echo of our own send: our claimed row with that text takes the id
     const { data: mine } = await deps.db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').eq('text', ev.text).is('external_id', null).not('claimed_at', 'is', null).limit(1);

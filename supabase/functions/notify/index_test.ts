@@ -1155,6 +1155,54 @@ Deno.test('0213 «المبتكرين»: WhatsApp 2 is a QR number — the makers
   assertEquals(s.db.rows('cs_messages').length, 3);
 });
 
+// 0214 — WhatsApp numbers on Meta, any count (Safwat 3 Dec «أختار وقت الربط»): the makers' number linked on Meta sends the alert's
+// message at once by its own link — text inside the 24-hour window after his last message, the approved template outside it (its one
+// variable the message); his conversation on another makers' number on Meta goes out there; each number its own daily cap
+const LINKS: Record<string, string> = { meta_wa_wa2: JSON.stringify({ token: 'wa-token-2', waba_id: '2', phone_id: '777' }), meta_wa_wa4: JSON.stringify({ token: 'wa-token-4', waba_id: '2', phone_id: '444' }) };
+const metaSetup = (chans: any[], more: (seed: any) => void = () => {}, links: Record<string, string> = LINKS) => withRules([mkRule({ active: true })], (seed) => {
+  seed.settings[0].data.channels = { email: false, whatsapp: true }; seed.cs_channels = chans; mkWait(seed); more(seed);
+}, { cs_secret_get: ({ p_name }: any) => links[p_name] ?? null });
+
+Deno.test('0214: the makers\' number on Meta — the alert\'s message goes out at once by its own link: the template outside the 24-hour window, text inside; the row sent, the number kept on the message', async () => {
+  const s = metaSetup([{ id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected' }]);
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(s.graph.length, 1);
+  assertEquals([s.graph[0].url, s.graph[0].headers.authorization], ['https://graph.facebook.com/v25.0/777/messages', 'Bearer wa-token-2']);
+  assertEquals(s.graph[0].body, { messaging_product: 'whatsapp', recipient_type: 'individual', to: '201099999999', type: 'template',
+    template: { name: 'ibtekr_alert', language: { code: 'ar' }, components: [{ type: 'body', parameters: [{ type: 'text', text: 'أهلًا آرت كرافت طلب سحب مستني · 900 ج.م · مستني من 3 يوم' }] }] } });
+  const conv = s.db.rows('cs_conversations'); assertEquals(conv.map((c: any) => [c.channel, c.seg, c.vendor_id, c.external_id]), [['wa2', 'vendors', VENDOR, '01099999999']]);
+  const msg = s.db.rows('cs_messages');
+  assertEquals(msg.map((m: any) => [m.kind, m.delivery, m.external_id, m.meta.mode, m.meta.tpl, m.meta.notif]), [['auto', 'sent', 'wamid.1', 'template', 'ibtekr_alert', 'r-mk']]);
+  assertEquals(s.db.rows('notif_ext_out').map((x: any) => [x.result, x.channel]), [['sent', 'wa2']]);
+  assertEquals(r.body.notif.outside, { queued: 0, sent: 1, failed: 0, no_contact: 0, not_linked: 0, off: 0, stale: 0, capped: 0 });
+  // he answered an hour ago on another makers' number on Meta (wa4): the next message goes out there, as text, by wa4's own link
+  const C4 = '00000000-0000-4000-8000-0000000000c4';
+  const t = metaSetup([{ id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'qr', status: 'connected' }, { id: 'wa4', name: 'واتساب 4 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected', cap_per_day: 150 }], (seed) => {
+    seed.cs_conversations = [{ id: C4, seg: 'vendors', platform: 'whatsapp', channel: 'wa4', vendor_id: seed.vendors[0].id, external_id: '01099999999', status: 'اتحلت', tags: [], unread: 0, last_in_at: '2026-11-08T07:00:00.000Z', updated_at: '2026-11-08T07:00:00.000Z' }];
+  });
+  await cron(t.deps);
+  assertEquals(t.graph.map((g: any) => [g.url, g.headers.authorization, g.body.type, g.body.text?.body]), [['https://graph.facebook.com/v25.0/444/messages', 'Bearer wa-token-4', 'text', 'أهلًا آرت كرافت\nطلب سحب مستني · 900 ج.م · مستني من 3 يوم']]);
+  assertEquals(t.db.rows('cs_messages').map((m: any) => [m.conversation_id, m.delivery, m.meta.mode]), [[C4, 'sent', 'text']]);
+  assertEquals([t.db.row('cs_conversations', C4).status, t.db.rows('cs_conversations').length], ['مستنية العميل', 1], 'his closed conversation opens again, no new one on WhatsApp 2');
+  assertEquals(t.db.rows('notif_ext_out').map((x: any) => [x.result, x.channel]), [['sent', 'wa4']]);
+});
+
+Deno.test('0214: a makers\' number on Meta without its link (paused or unlinked) → not_linked, the row failed; each number its own daily cap — what went out on it today counts', async () => {
+  const s = metaSetup([{ id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected' }], () => {}, {});
+  const r = await cron(s.deps);
+  assertEquals([s.graph.length, r.body.notif.outside.not_linked], [0, 1]);
+  assertEquals(s.db.rows('cs_messages').map((m: any) => [m.delivery, m.meta.error]), [['failed', 'not_linked']]);
+  assertEquals(s.db.rows('notif_ext_out').map((x: any) => [x.result, x.channel]), [['not_linked', 'wa2']]);
+  // wa4's own cap (1): one sent on it earlier today → the next waits for tomorrow; wa2's sends do not count on wa4
+  const c = metaSetup([{ id: 'wa2', name: 'واتساب 2', audience: 'vendors', kind: 'qr', status: 'disconnected' }, { id: 'wa4', name: 'واتساب 4', audience: 'vendors', kind: 'meta', status: 'connected', cap_per_day: 1 }], (seed) => {
+    seed.notif_ext_out = [{ id: 1, rule_id: 'r-mk', entity_id: 'old', vendor_id: seed.vendors[0].id, ch: 'whatsapp', title: '', body: 'قبل كده', at: '2026-11-08T06:00:00.000Z', sent_at: '2026-11-08T06:00:00.000Z', result: 'sent', channel: 'wa4' },
+      { id: 2, rule_id: 'r-mk', entity_id: 'other', vendor_id: seed.vendors[0].id, ch: 'whatsapp', title: '', body: 'على 2', at: '2026-11-08T06:00:00.000Z', sent_at: '2026-11-08T06:00:00.000Z', result: 'queued', channel: 'wa2' }];
+  });
+  const cr = await cron(c.deps);
+  assertEquals([c.graph.length, cr.body.notif.outside.capped], [0, 1]);
+  assertEquals(c.db.rows('notif_ext_out').map((x: any) => [x.result, x.sent_at]), [['sent', '2026-11-08T06:00:00.000Z'], ['queued', '2026-11-08T06:00:00.000Z'], [null, null]], 'kept for tomorrow');
+});
+
 // ---------------------------------------------------------------- the saved reports sent at their time (0195 — Safwat 1 Dec, dec1-requests 4.1)
 
 Deno.test('a smart report: at its time it reaches the bell of whoever it shows for — the maker, the team or the company — once a send; before its time, on another day or after a change made past today\'s time it waits', async () => {

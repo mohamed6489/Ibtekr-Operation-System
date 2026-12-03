@@ -1040,6 +1040,47 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         return json(200, cu.id);
       }
+      // 0214 — the admin's WhatsApp numbers: add (the next free wa4 … on Meta, its role and name), set (its role and name — the old
+      // conversations move with the role: a makers' thread by its number when no maker has it; a customers' one to the customer of the
+      // number, else a new «عميل واتساب»), remove (an extra number never linked, with no conversation); mock.csWrites keeps each
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/cs_wa_number_(add|set|remove)$/.test(path)) {
+        const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
+        const fn = path.slice('/rest/v1/rpc/cs_wa_number_'.length); const nowS = new Date().toISOString();
+        const isWa = (id) => /^wa[1-9][0-9]?$/.test(String(id || '')); const defName = (id, a) => 'واتساب ' + String(id).slice(2) + ' · ' + (a === 'vendors' ? 'المبتكرين' : 'العملاء');
+        const nameOk = (n) => n == null || n === '' || (String(n).trim().length >= 2 && String(n).trim().length <= 60 && !/[<>]/.test(n));
+        if (fn === 'add') {
+          if (!['customers', 'vendors'].includes(b.p_audience)) return refuse(400, '22023', 'invalid: audience'); if (!nameOk(b.p_name)) return refuse(400, '22023', 'invalid: name');
+          const top = mock.cs.channels.filter((c) => isWa(c.id)).map((c) => Number(c.id.slice(2))).reduce((a, x) => Math.max(a, x), 3); if (top >= 99) return refuse(400, '22023', 'invalid: too many'); // cs_wa_number_add's words
+          const id = 'wa' + (top + 1); mock.cs.channels.push({ id, name: (b.p_name && String(b.p_name).trim()) || defName(id, b.p_audience), audience: b.p_audience, kind: 'meta', status: 'disconnected', number: null, cap_per_day: b.p_audience === 'vendors' ? 150 : 250, since: null, last_message_at: null, meta: {}, updated_at: nowS });
+          mock.csWrites.push({ table: 'cs_channels', op: 'number_add', id, audience: b.p_audience }); return json(200, id);
+        }
+        const ch = mock.cs.channels.find((c) => c.id === b.p_channel && isWa(c.id)); if (!ch) return refuse(400, '22023', 'invalid: channel');
+        if (fn === 'set') {
+          if (!['customers', 'vendors'].includes(b.p_audience)) return refuse(400, '22023', 'invalid: audience'); if (ch.id === 'wa3' && b.p_audience !== 'customers') return refuse(400, '22023', 'invalid: orders'); if (!nameOk(b.p_name)) return refuse(400, '22023', 'invalid: name');
+          const was = ch.audience; let moved = 0, kept = 0, matched = 0;
+          const norm = (x) => { const d = String(x || '').replace(/\D/g, ''); return /^20\d{10}$/.test(d) ? '0' + d.slice(2) : d; };
+          if (was !== b.p_audience) mock.cs.conversations.filter((v) => v.channel === ch.id && v.seg === was).forEach((v) => { // like the SQL: the thread's number, else its person's
+            if (b.p_audience === 'vendors') {
+              const cu0 = mock.cs.customers.find((x) => x.id === v.customer_id); const ph = norm(v.external_id || (cu0 && cu0.phone));
+              const vd = /^\d{6,15}$/.test(ph) ? mock.vendors.find((x) => norm(x.phone) === ph || (x.alt_phone && norm(x.alt_phone) === ph)) : null;
+              if (!vd && !v.external_id) { kept++; return; } if (vd) matched++; Object.assign(v, { seg: 'vendors', customer_id: null, vendor_id: vd ? vd.id : null }); moved++; return;
+            }
+            const vd0 = mock.vendors.find((x) => x.id === v.vendor_id); const ph = norm(v.external_id || (vd0 && vd0.phone));
+            if (!/^\d{6,15}$/.test(ph)) { kept++; return; }
+            let cu = mock.cs.customers.find((x) => norm(x.phone) === ph);
+            if (cu) matched++; else { csSeq += 1; cu = { id: 'c1000000-0000-4000-8000-' + String(csSeq).padStart(12, '0'), phone: ph, name: 'عميل واتساب', created_from: 'channel', source: 'واتساب', tags: [], consent: true, auto_consent: true, merged_into: null, created_by: null, created_at: nowS, updated_at: null }; mock.cs.customers.push(cu); }
+            Object.assign(v, { seg: 'customers', vendor_id: null, customer_id: cu.merged_into || cu.id }); moved++;
+          });
+          const was0 = ch.name === defName(ch.id, was);
+          ch.audience = b.p_audience; ch.name = (b.p_name && String(b.p_name).trim()) || (was0 ? defName(ch.id, b.p_audience) : ch.name); ch.updated_at = nowS;
+          mock.csWrites.push({ table: 'cs_channels', op: 'number_set', id: ch.id, audience: b.p_audience, moved, kept }); return json(200, { channel: ch.id, audience: ch.audience, name: ch.name, moved, kept, matched });
+        }
+        if (['wa1', 'wa2', 'wa3'].includes(ch.id)) return refuse(400, '22023', 'invalid: fixed');
+        if (ch.status === 'connected' || (ch.meta && ch.meta.phone_id)) return refuse(400, '22023', 'invalid: linked');
+        if (mock.cs.conversations.some((v) => v.channel === ch.id)) return refuse(409, '23503', 'has_conversations');
+        mock.cs.channels.splice(mock.cs.channels.indexOf(ch), 1); mock.csWrites.push({ table: 'cs_channels', op: 'number_remove', id: ch.id }); return json(200, null);
+      }
       if (method === 'POST' && path === '/rest/v1/rpc/cs_merge_customers') {
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
         if (hasPerm(u, 'cs.manage') !== 'F') return refuse(403, '42501', 'cs.manage = F is required to merge customers');
@@ -2376,8 +2417,36 @@ export async function installSupabaseMock(page, opts = {}) {
       const canView = isAdmin(u) || hasPerm(u, 'cs.view') !== 'N'; const canReply = isAdmin(u) || hasPerm(u, 'cs.reply') === 'F';
       const now = new Date().toISOString(); const c1 = mock.cs.channels.find((c) => c.id === 'wa1');
       const chan = () => ({ id: 'wa1', name: c1.name, status: c1.status, number: c1.number, since: c1.since, last_message_at: c1.last_message_at, history: c1.meta && c1.meta.history ? c1.meta.history : null, contacts: null });
-      if (action === 'status') { if (!canView) return json(401, { error: 'unauthorized' }); return json(200, { result: 'ok', linked: W.linked, channel: chan(), ...(isAdmin(u) ? { configured: W.configured, config_id: W.configId, verify_configured: true, webhook_url: 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-whatsapp', redirect: 'https://operation-system.ibtekr.club/meta-callback.html', ...(W.linked ? { number: { display: W.number, name: 'Ibtekr', biz_app: true } } : {}) } : {}) }); }
+      // 0214: any WhatsApp number by `channel` (none = WhatsApp 1, as before) — WhatsApp 1's link stays in W; another number's on its row
+      const isWaId = (id) => /^wa[1-9][0-9]?$/.test(String(id || ''));
+      const cid = b.channel == null ? 'wa1' : String(b.channel); const cx = mock.cs.channels.find((c) => c.id === cid);
+      const shapeOf = (c) => ({ id: c.id, name: c.name, audience: c.audience, kind: c.kind, status: c.status, number: c.number, since: c.since, last_message_at: c.last_message_at, history: c.meta && c.meta.history ? c.meta.history : null, contacts: null });
+      const linkedOf = (c) => (c.id === 'wa1' ? !!W.linked : c.kind === 'meta' && c.status === 'connected' && !!(c.meta && c.meta.phone_id));
+      const numbers = () => mock.cs.channels.filter((c) => isWaId(c.id)).sort((a, z) => Number(a.id.slice(2)) - Number(z.id.slice(2))).map((c) => ({ ...shapeOf(c), linked: linkedOf(c), ...(isAdmin(u) && linkedOf(c) ? { meta_number: { display: c.id === 'wa1' ? W.number : c.number, name: 'Ibtekr', waba_id: '1' } } : {}) }));
+      const takenBy = (phoneId, except) => mock.cs.channels.find((c) => c.id !== except && isWaId(c.id) && c.meta && String(c.meta.phone_id || '') === String(phoneId) && (c.id !== 'wa1' || W.linked));
+      if (action === 'status') { if (!canView) return json(401, { error: 'unauthorized' }); return json(200, { result: 'ok', linked: W.linked, channel: chan(), numbers: numbers(), ...(isAdmin(u) ? { configured: W.configured, config_id: W.configId, verify_configured: true, webhook_url: 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-whatsapp', redirect: 'https://operation-system.ibtekr.club/meta-callback.html', ...(W.linked ? { number: { display: W.number, name: 'Ibtekr', biz_app: true } } : {}) } : {}) }); }
       if (['connect_start', 'connect_callback', 'connect_token', 'sync', 'disconnect'].includes(action) && !isAdmin(u)) return json(401, { error: 'unauthorized' });
+      if (['connect_start', 'connect_token', 'sync', 'disconnect'].includes(action) && (!isWaId(cid) || cid === 'wa3' || !cx)) return json(400, { error: 'bad_request', field: 'channel' });
+      if (['connect_start', 'connect_token'].includes(action) && cx && cx.kind === 'qr' && cx.status === 'connected') return json(409, { error: 'qr_linked' });
+      // another number than WhatsApp 1: its link on its own row (WhatsApp 1 keeps the paths below, as before 0214)
+      if (cid !== 'wa1' && action === 'connect_token') {
+        if (String(b.token || '').length < 40) return json(400, { error: 'bad_request', field: 'token' });
+        const nums = W.tokenNumbers || [{ id: '7000000' + cid.slice(2), waba_id: '772702332337903', display: '+20 10 0000000' + cid.slice(2), name: 'Number ' + cid.slice(2), biz_app: true }];
+        const taken = new Map(nums.map((x) => [x.id, takenBy(x.id, cid)]).filter((x) => x[1]));
+        const free = nums.filter((x) => !taken.has(x.id));
+        const picked = b.phone_id ? nums.find((x) => x.id === String(b.phone_id)) : free.length === 1 ? free[0] : null;
+        if (!picked) return json(200, { result: 'choose', numbers: nums.map((x) => ({ ...x, taken: taken.has(x.id) ? { channel: taken.get(x.id).id, name: taken.get(x.id).name } : null })) });
+        if (taken.has(picked.id)) return json(409, { error: 'number_taken', channel: taken.get(picked.id).id, name: taken.get(picked.id).name });
+        Object.assign(cx, { kind: 'meta', status: 'connected', number: picked.display, since: now, meta: { waba_id: picked.waba_id, phone_id: picked.id, manual: true }, updated_at: now });
+        W.last = { manual: true, channel: cid, phone_id: picked.id, token_len: String(b.token).length };
+        return json(200, { result: 'ok', linked: true, manual: true, channel_id: cid, number: { display: picked.display, name: picked.name, biz_app: picked.biz_app }, sync: picked.biz_app ? { contacts: 'requested', history: 'requested' } : null, channel: shapeOf(cx) });
+      }
+      if (cid !== 'wa1' && action === 'disconnect') {
+        if (cx.kind !== 'meta') return json(409, { error: 'not_meta' });
+        Object.assign(cx, { kind: cid === 'wa2' ? 'qr' : 'meta', status: 'disconnected', number: null, since: null, meta: {}, updated_at: now });
+        return json(200, { result: 'ok', linked: false, channel_id: cid, channel: shapeOf(cx) });
+      }
+      if (cid !== 'wa1' && action === 'sync') { if (!linkedOf(cx)) return json(503, { error: 'not_linked' }); return json(200, { result: 'ok', type: b.type, channel: cid }); }
       if (action === 'connect_token') {
         // like cs-whatsapp (2 Dec): the token alone finds the numbers (W.tokenNumbers — default the App Review test number); the ids
         // typed by hand pick one; several → choose; a number on the WhatsApp Business app gets the syncs asked for
@@ -2396,13 +2465,18 @@ export async function installSupabaseMock(page, opts = {}) {
       }
       if (action === 'connect_start') {
         if (!W.configured || !W.configId) return json(503, { error: 'not_configured', configured: W.configured, config_id: W.configId });
-        const state = 'wa_' + Math.random().toString(36).slice(2).padEnd(41, 'x'); mock.oauthStates.push({ state, used: false, at: Date.now(), kind: 'wa' });
+        const state = 'wa_' + Math.random().toString(36).slice(2).padEnd(41, 'x'); mock.oauthStates.push({ state, used: false, at: Date.now(), kind: 'wa', channel: cid });
         return json(200, { result: 'ok', state, url: 'https://www.facebook.com/v25.0/dialog/oauth?client_id=1234567890&config_id=5550001112&response_type=code&override_default_response_type=true&state=' + state, sdk: { app_id: '1234567890', config_id: '5550001112', version: 'v25.0', extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3', version: 'v4' } } });
       }
       if (action === 'connect_callback') {
         W.last = { sdk: b.sdk, code: b.code, waba_id: b.waba_id, phone_id: b.phone_id };
         const st = mock.oauthStates.find((x) => x.state === b.state && x.kind === 'wa'); if (!st || st.used) return json(400, { error: 'bad_request', field: 'state' }); st.used = true;
         if (String(b.code || '').startsWith('bad')) return json(400, { error: 'no_account' });
+        if (st.channel && st.channel !== 'wa1') { // 0214: the number the state was made for
+          const c = mock.cs.channels.find((x) => x.id === st.channel); if (!c) return json(400, { error: 'bad_request', field: 'state' });
+          Object.assign(c, { kind: 'meta', status: 'connected', number: '+20 100 000 000' + st.channel.slice(2), since: now, meta: { waba_id: '1029384756', phone_id: '55667788' + st.channel.slice(2) }, updated_at: now });
+          return json(200, { result: 'ok', linked: true, channel_id: c.id, number: { display: c.number, name: 'Ibtekr' }, sync: { contacts: 'requested', history: 'requested' }, channel: shapeOf(c) });
+        }
         W.linked = true; W.number = '+20 100 000 0001';
         Object.assign(c1, { kind: 'meta', status: 'connected', number: W.number, since: now, meta: { waba_id: '1029384756', phone_id: '5566778899', history: { requested_at: now } }, updated_at: now });
         return json(200, { result: 'ok', linked: true, number: { display: W.number, name: 'Ibtekr' }, sync: { contacts: 'requested', history: 'requested' }, channel: chan() });
@@ -2422,7 +2496,8 @@ export async function installSupabaseMock(page, opts = {}) {
         if (!canReply) return json(401, { error: 'unauthorized' });
         const m = mock.cs.messages.find((x) => x.id === b.message_id); if (!m) return json(404, { error: 'not_found' });
         if (m.kind !== 'out' || m.delivery !== 'queued') return json(409, { error: 'not_queued', delivery: m.delivery });
-        if (!W.linked) return json(503, { error: 'not_linked' });
+        const mc = mock.cs.conversations.find((x) => x.id === m.conversation_id); const mch = mc && mc.channel !== 'wa1' ? mock.cs.channels.find((x) => x.id === mc.channel) : null;
+        if (mch ? !linkedOf(mch) : !W.linked) return json(503, { error: 'not_linked' });
         if (String(m.text).includes('ارفض')) { m.delivery = 'failed'; m.meta = { ...(m.meta || {}), error: 'graph_131047' }; return json(502, { error: 'graph_131047', status: 400, delivery: 'failed' }); }
         m.delivery = 'sent'; m.external_id = 'wamid.' + Math.random().toString(36).slice(2, 10); return json(200, { result: 'ok', delivery: 'sent', external_id: m.external_id });
       }

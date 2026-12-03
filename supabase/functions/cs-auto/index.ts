@@ -41,7 +41,8 @@ async function status(deps: Deps): Promise<Response> {
   const { data: rules } = await deps.db.from('cs_auto_rules').select('id, enabled').limit(500);
   const list = Array.isArray(rules) ? rules : [];
   return json(200, { result: 'ok', live: settings.live, hours: settings.hours, daily: settings.daily, last: isObj(last) ? last.value ?? null : null, rules: { total: list.length, enabled: list.filter((r: Json) => r.enabled).length },
-    channels: { wa1: !!links.wa, page: !!links.page } });
+    // wa1 / page as before; numbers = every WhatsApp number on Meta with its link (0214) — ids only
+    channels: { wa1: !!links.wa.wa1, page: !!links.page }, numbers: Object.keys(links.wa) });
 }
 
 export async function handler(req: Request, deps: Deps): Promise<Response> {

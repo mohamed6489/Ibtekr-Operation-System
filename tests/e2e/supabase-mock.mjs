@@ -1051,7 +1051,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const nameOk = (n) => n == null || n === '' || (String(n).trim().length >= 2 && String(n).trim().length <= 60 && !/[<>]/.test(n));
         if (fn === 'add') {
           if (!['customers', 'vendors'].includes(b.p_audience)) return refuse(400, '22023', 'invalid: audience'); if (!nameOk(b.p_name)) return refuse(400, '22023', 'invalid: name');
-          const top = mock.cs.channels.filter((c) => isWa(c.id)).map((c) => Number(c.id.slice(2))).reduce((a, x) => Math.max(a, x), 3); if (top >= 99) return refuse(400, '22023', 'invalid: full');
+          const top = mock.cs.channels.filter((c) => isWa(c.id)).map((c) => Number(c.id.slice(2))).reduce((a, x) => Math.max(a, x), 3); if (top >= 99) return refuse(400, '22023', 'invalid: too many'); // cs_wa_number_add's words
           const id = 'wa' + (top + 1); mock.cs.channels.push({ id, name: (b.p_name && String(b.p_name).trim()) || defName(id, b.p_audience), audience: b.p_audience, kind: 'meta', status: 'disconnected', number: null, cap_per_day: b.p_audience === 'vendors' ? 150 : 250, since: null, last_message_at: null, meta: {}, updated_at: nowS });
           mock.csWrites.push({ table: 'cs_channels', op: 'number_add', id, audience: b.p_audience }); return json(200, id);
         }

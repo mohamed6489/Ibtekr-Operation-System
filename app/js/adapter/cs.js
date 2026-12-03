@@ -823,7 +823,7 @@
   }
   // 0214 — the admin's numbers (cs_wa_number_add / _set / _remove): a number on Meta added with its role and name; its role and name
   // changed (the old conversations move with the role — moved / kept back); an extra number never linked and with no conversation removed
-  const NUM_ERR = { 'invalid: audience': 'audience', 'invalid: name': 'name', 'invalid: orders': 'audience', 'invalid: fixed': 'channel', 'invalid: linked': 'linked', 'invalid: channel': 'channel', 'invalid: full': 'full' };
+  const NUM_ERR = { 'invalid: audience': 'audience', 'invalid: name': 'name', 'invalid: orders': 'audience', 'invalid: fixed': 'channel', 'invalid: linked': 'linked', 'invalid: channel': 'channel', 'invalid: too many': 'full' }; // the SQL's words (0214)
   const numFail = (error) => { const m = String((error && error.message) || ''); const k = Object.keys(NUM_ERR).find((x) => m.includes(x));
     const field = k ? NUM_ERR[k] : null; const code = error && error.code;
     return { ok: false, reason: code === '42501' ? 'forbidden' : code === '23503' ? 'has_conversations' : field ? 'invalid' : 'network', field,

@@ -671,7 +671,6 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .nr-channels{padding:14px 16px;margin:0 0 16px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
 .nr-ch-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .nr-ch{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
-.nr-ch.on{border-color:var(--color-success-border)}
 .nr-ch-ico{inline-size:32px;block-size:32px;border-radius:50%;display:grid;place-items:center;background:var(--color-bg-tint);color:var(--color-brand-default);flex:none}
 .nr-ch-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .nr-ch-t span{font-size:12px;color:var(--color-text-secondary)}
@@ -730,7 +729,8 @@ div.nr-tog{cursor:default}
    يركز علي المعلومات بسهولة») and 3 Dec («شيل الاستروك الاخضر من كل الاماكن اللي حطتها في الصفحة خلي بس اول ٤ كروت هما اللي فيهم استروك
    اخضر» — docs/superpowers/plans/2026-12-02-alert-frames.md): the four numbers framed like a number card of «التقارير المختصرة» (.card.kpi —
    a 2px green frame and the card's shadow); every other box inside the page — the two channels, the quiet hours, a main section and its
-   sub-sections, the outbound box, a rule (it keeps its level on its edge) — its own border and the card's shadow only */
+   sub-sections, the outbound box, a rule (it keeps its level on its edge) — its own border and the card's shadow only; a channel that is on
+   keeps its light border too (its «شغّال» and its switch say it) */
 .nr-stat{border:2px solid var(--color-brand-default);box-shadow:var(--shadow-card)}
 .nr-ch,.nr-quiet,.nr-main,.nr-sub,.nr-channels,.nr-rule{box-shadow:var(--shadow-card)}
 .nr-form{display:flex;flex-direction:column;gap:14px}

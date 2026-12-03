@@ -26,11 +26,11 @@ const SEED = (o: { live?: boolean; lastIn?: string | null; tick?: string | null 
     { id: 177703, number: '177703', customer_name: 'هدى', customer_phone: '01099999999', status: 'جاهز للشحن', payment_method: 'cod', total: 300, placed_at: '2026-11-07T07:40:00Z', updated_at: '2026-11-08T07:50:00Z' }],
   ...(o.tick ? { sync_state: [{ key: 'cs-auto', value: { at: o.tick } }] } : {}),
 });
-function setup(o: { seed?: any; now?: string; wa?: boolean; graphStatus?: number } = {}) {
+function setup(o: { seed?: any; now?: string; wa?: boolean; graphStatus?: number; links?: Record<string, string> } = {}) {
   const graph: any[] = [];
   const db = fakeDb(o.seed ?? SEED(), { rpc: {
     sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok',
-    cs_secret_get: ({ p_name }: any) => (o.wa !== false && p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null),
+    cs_secret_get: ({ p_name }: any) => o.links?.[p_name] ?? (o.wa !== false && p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null),
   } });
   const fetchFn = async (url: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(String(init.body)) : null; const headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
@@ -172,6 +172,37 @@ Deno.test('inbound: the first message on a new conversation gets the welcome at 
   await onInbound(deps, { conversationId: CONV, customerId: CUST, channel: 'wa1', fresh: false }); assertEquals(graph.length, 2, 'once a night');
   const off = setup({ seed: { ...SEED({ live: false }), cs_auto_rules: seed.cs_auto_rules } });
   await onInbound(off.deps, { conversationId: CONV, customerId: CUST, channel: 'wa1', fresh: true }); assertEquals(off.graph.length, 0); assertEquals(off.db.rows('cs_auto_runs').length, 0);
+});
+
+// 0214 — WhatsApp numbers on Meta, any count (Safwat 3 Dec): a customers' number added on Meta sends the customer's message by its own
+// link (the rule's «القناة» reads it by its name); a makers' number never answers a customer's rule nor the welcome; each number its cap
+Deno.test('0214: the customer\'s conversation on a customers\' number on Meta (wa4) goes out by wa4\'s link; its own daily cap; a makers\' number gets no welcome', async () => {
+  const LINK4 = { meta_wa_wa4: JSON.stringify({ token: 'wa-token-4', waba_id: '1', phone_id: '444' }) };
+  const chans = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'meta', status: 'disconnected' }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected' },
+    { id: 'wa4', name: 'واتساب 4 · العملاء', audience: 'customers', kind: 'meta', status: 'connected', cap_per_day: 1 }];
+  const seed = SEED(); seed.cs_channels = chans; seed.cs_conversations[0].channel = 'wa4'; seed.cs_auto_rules[0].conds = [['القناة', '=', 'واتساب 4']];
+  const { db, deps, graph } = setup({ seed, links: LINK4 });
+  const { body } = await cron(deps);
+  assertEquals([body.events, body.sent], [1, 1], JSON.stringify(body));
+  assertEquals([graph[0].url, graph[0].headers.authorization, graph[0].body.type], ['https://graph.facebook.com/v25.0/444/messages', 'Bearer wa-token-4', 'text']);
+  assertEquals(db.rows('cs_auto_runs').map((r: any) => [r.entity, r.result, r.code]), [['order:177702', 'sent', 'wa4:text']]);
+  // wa4's cap is 1 (its own row — the settings' daily are wa1 / wa2 / wa3's): the next message there waits for tomorrow
+  const capped = SEED(); capped.cs_channels = chans; capped.cs_conversations[0].channel = 'wa4'; capped.cs_auto_rules[0].conds = [];
+  capped.cs_auto_runs = [{ rule_id: RULE, entity: 'order:1', result: 'sent', code: 'wa4:text', at: '2026-11-08T06:00:00.000Z' }];
+  const c = setup({ seed: capped, links: LINK4 }); const cb = (await cron(c.deps)).body;
+  assertEquals([cb.held, cb.sent, c.graph.length], [1, 0, 0], JSON.stringify(cb));
+  // a customer with no conversation: a new one on the customers' linked number (wa4 — wa1 is not linked)
+  const fresh = SEED(); fresh.cs_channels = chans; fresh.cs_conversations = []; fresh.cs_auto_rules[0].conds = [];
+  const f = setup({ seed: fresh, links: LINK4 }); await cron(f.deps);
+  assertEquals(f.db.rows('cs_conversations').map((x: any) => [x.channel, x.seg, x.customer_id, x.external_id]), [['wa4', 'customers', CUST, '01012345678']]);
+  assertEquals(f.graph.map((g: any) => [g.url, g.body.type]), [['https://graph.facebook.com/v25.0/444/messages', 'template']], 'no message from him yet: the approved template');
+  // the welcome: a message on the makers' number (wa2) answers nothing; on wa4 it does
+  const w = SEED(); w.cs_channels = chans; w.cs_conversations[0].channel = 'wa4';
+  w.cs_auto_rules = [{ id: RULE, name: 'ترحيب', event: 'first', action: 'send', template_id: TPL, enabled: true, runs: 0 }]; w.cs_templates[0].body = 'أهلاً {اسم_العميل}!';
+  const ws = setup({ seed: w, links: LINK4 });
+  await onInbound(ws.deps, { conversationId: CONV, customerId: CUST, channel: 'wa2', fresh: true }); assertEquals(ws.graph.length, 0, 'the makers\' number: no welcome');
+  await onInbound(ws.deps, { conversationId: CONV, customerId: CUST, channel: 'wa4', fresh: true });
+  assertEquals(ws.graph.map((g: any) => g.url), ['https://graph.facebook.com/v25.0/444/messages']);
 });
 
 Deno.test('no answer in 24 hours: a ticket for خدمة العملاء as the server, once', async () => {

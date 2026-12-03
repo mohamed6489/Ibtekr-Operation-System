@@ -300,7 +300,7 @@ export function settingsRoute(c) {
       const links = {}; for (const n of [...new Set([...SECRET_NAMES, ...Object.keys(mt).filter((x) => nameOk(x))])]) { const v = st0(n); if (!v && !mt[n]) continue; links[n] = { ready: !!secretPublic(n, v, mt[n]).ready }; }
       const since = typeof body.since === 'string' ? body.since : new Date(Date.now() - 86400000).toISOString();
       const events = mock.activityRows.filter((r) => r.at >= since).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 1000).map((r) => ({ id: r.id, at: r.at, action: r.action }));
-      const chans = (mock.cs && Array.isArray(mock.cs.channels) ? mock.cs.channels : []).map((x) => ({ id: x.id, status: x.status, kind: x.kind || null }));
+      const chans = (mock.cs && Array.isArray(mock.cs.channels) ? mock.cs.channels : []).map((x) => ({ id: x.id, status: x.status, kind: x.kind || null, audience: x.audience || null, name: x.name || null })); // 0214: each number's role and name
       const ai = (mock.settings.find((x) => x.section === 'ai') || {}).data || {};
       return json(200, { links, ads: { meta: { configured: false, error: null }, tiktok: { configured: false, error: null }, google: { configured: false, error: null } }, bridge: { linked: false }, channels: chans, checks: (mock.mkt && mock.mkt.siteChecks) || [],
         events, sync: [], paused: integ.paused && typeof integ.paused === 'object' ? integ.paused : {}, providers: ai.providers && typeof ai.providers === 'object' ? ai.providers : {}, now });

@@ -802,10 +802,11 @@
   async function notifTree(force) {
     const cl = c(); if (!cl) return null; if (ntree && !force) return ntree;
     try {
-      // WhatsApp 2 (the makers' number, by QR): is it linked — the form tells the admin when the makers' WhatsApp waits on it (0213)
+      // the makers' WhatsApp (WhatsApp 2 by QR or on Meta, or another makers' number on Meta — 0214): is one linked — the form tells the
+      // admin when the makers' WhatsApp waits on it (0213); `wa2` keeps its name: 'connected' when any makers' number is linked
       const [sc, rlM, w2] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
         cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl').order('sort', { ascending: true }).limit(1000),
-        can().admin ? cl.from('cs_channels').select('id, status').eq('id', 'wa2').limit(1) : Promise.resolve(null)]); // the form is the admin's
+        can().admin ? cl.from('cs_channels').select('id, audience, status').limit(100) : Promise.resolve(null)]); // the form is the admin's
       // before 0213 («المبتكرين» في المستلم — Safwat 3 Dec) the rule without the alert's own maker
       const rlN = rlM.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience').order('sort', { ascending: true }).limit(1000) : rlM;
       // before 0212 (the recipients' level — Safwat 3 Dec) the rule without it: everyone in its roles
@@ -824,7 +825,8 @@
       // a rule on a type taken out of the system (IBNotifCatalog.GONE — «تقييم العملاء», Safwat 2 Dec) is no rule: not listed (0198 deletes it)
       const stands = (r) => !NC || !NC.standing || NC.standing(r);
       const S = sc.data || []; const Rr = (rl2.data || []).filter(stands).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true, audience: ['manager', 'employee'].includes(r.audience) ? r.audience : 'all', makers: r.makers === true, maker_tpl: typeof r.maker_tpl === 'string' ? r.maker_tpl : '' })));
-      const wa2 = !w2 || w2.error || !Array.isArray(w2.data) || !w2.data[0] ? null : String(w2.data[0].status || ''); // null = not read (no cs.view)
+      const mk = !w2 || w2.error || !Array.isArray(w2.data) ? null : w2.data.filter((x) => /^wa[1-9][0-9]?$/.test(String(x.id)) && x.id !== 'wa3' && (x.audience === 'vendors' || (x.id === 'wa2' && !x.audience)));
+      const wa2 = !mk || !mk.length ? (mk ? 'disconnected' : null) : mk.some((x) => x.status === 'connected') ? 'connected' : String(mk[0].status || ''); // null = not read (no cs.view)
       ntree = { mains: S.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
         subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })), wa2 };
       return ntree;

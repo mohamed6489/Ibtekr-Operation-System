@@ -3,11 +3,14 @@
 // with the configuration cs-whatsapp hands it (connect_start: the public app id + config id, the extras, a state «wa_…» kept ten
 // minutes). The SDK's code — and the session info Meta posts to this window (the WABA and phone number ids, a hint only) — go to
 // cs-whatsapp connect_callback { sdk: true }, which exchanges the code on the server and links the number. Nothing is stored or
-// logged here; the admin only (the server checks).
+// logged here; the admin only (the server checks). 0214 (Safwat 3 Dec — any count of WhatsApp numbers): `?ch=wa4` links that number
+// (every call carries `channel`; none = WhatsApp 1, as before), and the number already on another of ours is refused (number_taken).
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
+  const ch = (() => { try { const v = new URLSearchParams(location.search).get('ch'); return /^wa[1-9][0-9]?$/.test(String(v || '')) && v !== 'wa3' ? v : 'wa1'; } catch (e) { return 'wa1'; } })();
   const title = $('wc-title'), text = $('wc-text'), go = $('wc-go'), back = $('wc-back'), steps = $('wc-steps');
+  if (ch !== 'wa1') title.textContent = 'ربط واتساب ' + ch.slice(2); // the number the settings' card asked for
   const show = (t, msg, bad) => { title.textContent = t; text.textContent = msg; text.classList.toggle('err', !!bad); back.hidden = false; go.hidden = true; steps.hidden = true; };
   const cl = window.IBSupabase && window.IBSupabase.client;
   if (!cl) { show('السيستم مش متوصّل', 'الإعدادات ناقصة في config.js.', true); return; }
@@ -16,6 +19,8 @@
     : b && b.error === 'no_number' ? 'الحساب اتربط بس من غير رقم — كمّل خطوة التأكيد من الموبايل وجرّب تاني.'
     : b && b.field === 'state' ? 'انتهت صلاحية الربط (10 دقايق) — افتح الصفحة تاني.'
     : b && b.error === 'unauthorized' ? 'الأدمن بس يقدر يربط القنوات.' : b && b.error === 'not_configured' ? 'ربط واتساب لسه مش متظبط على السيرفر (META_WA_CONFIG_ID ناقص).'
+    : b && b.error === 'number_taken' ? 'الرقم ده مربوط قبل كده على «' + String(b.name || b.channel || 'رقم تاني') + '» — الغي ربطه هناك الأول أو اختار رقم تاني.'
+    : b && b.error === 'qr_linked' ? 'الرقم ده مربوط بالـ QR دلوقتي — افصله من «خدمة العملاء › القنوات» الأول.'
     : b && /^graph_/.test(String(b.error || '')) ? 'Meta رفضت الربط (' + b.error + ') — جرّب تاني.' : 'الربط ماكملش — جرّب تاني.');
   let start = null; const info = { waba: null, phone: null, cancel: null, error: null };
   // the session info: Meta's popup posts { type: 'WA_EMBEDDED_SIGNUP', event, data } to this window (facebook.com origins only)
@@ -32,7 +37,7 @@
     title.textContent = 'بنربط واتساب…'; text.textContent = 'لحظة واحدة.'; go.hidden = true; steps.hidden = true;
     await new Promise((r) => setTimeout(r, 1200)); // the session info usually lands right after the code
     try {
-      const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_callback', code, state: start.state, sdk: true, waba_id: info.waba || undefined, phone_id: info.phone || undefined } });
+      const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_callback', code, state: start.state, sdk: true, channel: ch, waba_id: info.waba || undefined, phone_id: info.phone || undefined } });
       if (error || !out || !out.linked) { show('الربط ماكملش', why(await bodyOf(error)), true); return; }
       show('اتربط واتساب ' + (out.number && out.number.display ? out.number.display : '') + ' ✓', 'الرسايل الجديدة وردودك من الموبايل بقت توصل صندوق الرسايل. ' + (out.sync && out.sync.history === 'requested' ? 'المحادثات القديمة (آخر 6 شهور) بتتسحب دلوقتي، وممكن تاخد شوية وقت.' : 'سحب المحادثات القديمة ماتطلبش — اطلبه من تاب «القنوات» في خلال 24 ساعة.'), false);
     } catch (e) { show('الربط ماكملش', 'في مشكلة في الاتصال — جرّب تاني.', true); }
@@ -67,12 +72,14 @@
     : ' Meta رفضت طلب المحادثات القديمة (' + s.history + ') — غالبًا عدّت الـ 24 ساعة من ربط الرقم بالتطبيق؛ الرسايل الجديدة شغّالة عادي، وتقدر تطلبه تاني من «خدمة العملاء › القنوات».');
   const drawPick = (numbers) => {
     pick.replaceChildren();
-    const head = document.createElement('p'); head.className = 'hint'; head.textContent = 'التوكن واصل لأكتر من رقم — اختار رقم خدمة العملاء:'; pick.appendChild(head);
+    const head = document.createElement('p'); head.className = 'hint'; head.textContent = 'التوكن واصل لأكتر من رقم — اختار الرقم اللي هيتربط هنا:'; pick.appendChild(head);
     numbers.forEach((n, i) => {
       const lab = document.createElement('label'); const r = document.createElement('input'); r.type = 'radio'; r.name = 'wc-num'; r.value = String(n.id); r.dataset.waba = String(n.waba_id || ''); r.checked = i === 0;
-      const t = document.createElement('span'); t.dir = 'ltr'; t.textContent = (n.display || n.id) + (n.name ? ' · ' + n.name : '') + (n.biz_app ? ' · WhatsApp Business app' : '');
+      const t = document.createElement('span'); t.dir = 'ltr'; t.textContent = (n.display || n.id) + (n.name ? ' · ' + n.name : '') + (n.biz_app ? ' · WhatsApp Business app' : '') + (n.taken ? ' — مربوط على «' + String(n.taken.name || n.taken.channel) + '»' : '');
+      if (n.taken) { r.disabled = true; r.checked = false; }
       lab.append(r, t); pick.appendChild(lab);
     });
+    const first = pick.querySelector('input[name="wc-num"]:not(:disabled)'); if (first && !pick.querySelector('input[name="wc-num"]:checked')) first.checked = true;
     pick.hidden = false; mgo.textContent = 'اربط الرقم ده';
   };
   mgo.addEventListener('click', async () => {
@@ -88,7 +95,7 @@
     }
     mgo.disabled = true; say('بنربط بالتوكن… ثواني.', false);
     try {
-      const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_token', token, waba_id: waba || undefined, phone_id: phone || undefined } });
+      const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_token', token, channel: ch, waba_id: waba || undefined, phone_id: phone || undefined } });
       mgo.disabled = false;
       if (!error && out && out.result === 'choose' && Array.isArray(out.numbers) && out.numbers.length && !held) { held = token; drawPick(out.numbers); say('التوكن واصل لأكتر من رقم — اختار الرقم ودوس «اربط الرقم ده».', false); return; }
       held = null; pick.hidden = true; mgo.textContent = 'اربط بالتوكن';
@@ -104,7 +111,7 @@
   });
   cl.auth.getSession().then(async ({ data }) => {
     if (!data || !data.session) { show('سجّل دخولك الأول', 'افتح السيستم وسجّل دخولك كأدمن، وبعدها افتح الربط من «القنوات».', true); return; }
-    const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_start' } });
+    const { data: out, error } = await cl.functions.invoke('cs-whatsapp', { body: { action: 'connect_start', channel: ch } });
     if (error || !out || !out.sdk || !out.state) {
       const b = await bodyOf(error);
       show('مش جاهز للربط', why(b), true);

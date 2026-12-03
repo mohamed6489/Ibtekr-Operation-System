@@ -31,9 +31,9 @@ begin
     raise exception 'case no campaign on the orders'' number failed';
   exception when check_violation then null;
   end;
-  -- an unknown channel is still refused
+  -- an unknown channel is still refused (0214: the WhatsApp numbers by their shape wa1 … wa99 — wa100 is none)
   begin
-    insert into public.cs_conversations (seg, platform, channel, external_id, status) values ('customers', 'whatsapp', 'wa9', '010', 'جديدة');
+    insert into public.cs_conversations (seg, platform, channel, external_id, status) values ('customers', 'whatsapp', 'wa100', '010', 'جديدة');
     raise exception 'case an unknown channel refused failed';
   exception when check_violation then null;
   end;

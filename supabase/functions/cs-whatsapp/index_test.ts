@@ -32,8 +32,9 @@ function fakeGraph(routes: Record<string, Route> = {}) {
 function setup({ seed = {}, env = WA_ENV, vault = {} as Record<string, string | null>, routes = {} as Record<string, Route>, rpc: extraRpc = {} as Record<string, (args: any) => unknown> } = {}) {
   const rpc = {
     ...extraRpc,
-    cs_secret_get: ({ p_name }: any) => { if (p_name !== 'meta_wa') throw new Error('unknown secret'); return vault.meta_wa ?? null; },
-    cs_secret_set: ({ p_name, p_value }: any) => { if (p_name !== 'meta_wa') throw new Error('unknown secret'); if (p_value === null) delete vault.meta_wa; else vault.meta_wa = p_value; return null; },
+    // 0214: each number its own secret — meta_wa (wa1), meta_wa_<channel> (another)
+    cs_secret_get: ({ p_name }: any) => { if (!/^meta_wa(_wa\d{1,2})?$/.test(p_name)) throw new Error('unknown secret'); return vault[p_name] ?? null; },
+    cs_secret_set: ({ p_name, p_value }: any) => { if (!/^meta_wa(_wa\d{1,2})?$/.test(p_name)) throw new Error('unknown secret'); if (p_value === null) delete vault[p_name]; else vault[p_name] = p_value; return null; },
   };
   const db = fakeDb({ cs_channels: CHANNELS, ...seed }, { rpc });
   const userDb = (jwt: string) => { const m = MEMBERS[jwt]; return fakeDb({}, { rpc: m ? { has_perm: ({ key }: any) => (key === 'cs.view' ? m.view ?? 'N' : key === 'cs.reply' ? m.reply ?? 'N' : 'N'), is_admin: () => m.admin ?? false } : {} }); };
@@ -407,4 +408,88 @@ Deno.test('send with meta.media: the member\'s file in cs-media goes out as an i
   assertEquals((await call(deps, { action: 'media_url', message_id: '00000000-0000-4000-8000-00000000e0f8' })).res.status, 409, 'an inbound row with a foreign media_path is not signed');
   assertEquals((await call(deps, { action: 'media_url', message_id: '00000000-0000-4000-8000-00000000e0f9' })).res.status, 409, 'media_id on a member row is ignored');
   assertEquals(base.db.row('cs_messages', '00000000-0000-4000-8000-00000000e0f8').meta.media_path, U.admin + '/secret.pdf', 'nothing rewritten');
+});
+
+// ---------------------------------------------------------------- 0214: WhatsApp numbers on Meta, any count, each for the customers or the makers
+// (Safwat 3 Dec — «أي عدد» · «أختار وقت الربط» · «تظهر برقمه»; docs/superpowers/plans/2026-12-03-wa-numbers.md)
+const PHONE2 = '5566778800'; const PHONE4 = '5566778844'; const MAKER = '00000000-0000-4000-8000-0000000000f1';
+const MANY = [...CHANNELS, { id: 'wa3', name: 'واتساب الأوردرات', audience: 'customers', kind: 'qr' }, { id: 'wa4', name: 'واتساب 4 · العملاء', audience: 'customers', kind: 'meta' }];
+const tokenRoutes = (numbers: any[], seen: any[] = []) => ({
+  'GET debug_token': { body: { data: { is_valid: true, scopes: ['whatsapp_business_management', 'whatsapp_business_messaging'], granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: [WABA] }] } } },
+  [`GET ${WABA}/phone_numbers`]: { body: { data: numbers } },
+  [`POST ${WABA}/subscribed_apps`]: { body: { success: true } },
+  [`DELETE ${WABA}/subscribed_apps`]: (c: any) => { seen.push(c); return { body: { success: true } }; },
+  [`POST ${PHONE_ID}/smb_app_data`]: { body: { request_id: 'r1' } }, [`POST ${PHONE2}/smb_app_data`]: { body: { request_id: 'r2' } }, [`POST ${PHONE4}/smb_app_data`]: { body: { request_id: 'r4' } },
+});
+const num = (id: string, display: string, biz = false) => ({ id, display_phone_number: display, verified_name: 'Ibtekr ' + id.slice(-2), is_on_biz_app: biz, platform_type: 'CLOUD_API' });
+const waTo = (field: string, value: any, phoneId: string) => ({ object: 'whatsapp_business_account', entry: [{ id: WABA, changes: [{ field, value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '20100000000', phone_number_id: phoneId }, ...value } }] }] });
+
+Deno.test('0214: another number links on its own channel (its own secret), a number already linked elsewhere is never picked by itself, and the webhook routes each message to its number', async () => {
+  const seen: any[] = [];
+  const s = setup({ vault: linked(), seed: { cs_channels: MANY.map((c) => (c.id === 'wa1' ? { ...c, status: 'connected', meta: { waba_id: WABA, phone_id: PHONE_ID } } : c)) }, routes: tokenRoutes([num(PHONE_ID, '+20 100 000 0001', true), num(PHONE4, '+20 100 000 0044', true)], seen) });
+  // the token reaches wa1's number and a new one: the new one is picked by itself (wa1's is taken)
+  const r = await call(s.deps, { action: 'connect_token', channel: 'wa4', token: TOKEN }, 'jwt-admin');
+  assertEquals([r.res.status, r.body.linked, r.body.channel_id], [200, true, 'wa4']);
+  assertEquals(JSON.parse(s.vault.meta_wa_wa4!).phone_id, PHONE4);
+  assertEquals(JSON.parse(s.vault.meta_wa!).phone_id, PHONE_ID, 'WhatsApp 1 untouched');
+  assertEquals([s.db.row('cs_channels', 'wa4').status, s.db.row('cs_channels', 'wa4').kind, s.db.row('cs_channels', 'wa4').meta.phone_id], ['connected', 'meta', PHONE4]);
+  // wa1's number on another channel: refused
+  const again = await call(s.deps, { action: 'connect_token', channel: 'wa4', token: TOKEN, phone_id: PHONE_ID }, 'jwt-admin');
+  assertEquals([again.res.status, again.body.error, again.body.channel], [409, 'number_taken', 'wa1']);
+  // the webhook: each message to its number
+  await deliver(s.deps, waTo('messages', { messages: [msg('201012345678', 'wamid.W4', 'على رقم 4')] }, PHONE4));
+  await deliver(s.deps, waTo('messages', { messages: [msg('201012345679', 'wamid.W1', 'على رقم 1')] }, PHONE_ID));
+  await deliver(s.deps, waTo('messages', { messages: [msg('201012345670', 'wamid.WX', 'رقم مش عندنا')] }, '5566770000'));
+  assertEquals(s.db.rows('cs_conversations').map((c: any) => [c.channel, c.seg, c.external_id]).sort(), [['wa1', 'customers', '01012345679'], ['wa4', 'customers', '01012345678']]);
+  assertEquals(s.db.rows('cs_messages').map((m: any) => m.external_id).sort(), ['wamid.W1', 'wamid.W4']);
+  // the reply from wa4 goes out from wa4's number, with wa4's token
+  const conv4 = s.db.rows('cs_conversations').find((c: any) => c.channel === 'wa4');
+  await s.db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000004a1', conversation_id: conv4.id, kind: 'out', text: 'أهلًا', author: U.reply, delivery: 'queued', meta: {} });
+  const routes2 = { [`POST ${PHONE4}/messages`]: { body: { messages: [{ id: 'wamid.OUT4' }] } } };
+  const sent = await call({ ...s.deps, fetch: fakeGraph(routes2).fetch }, { action: 'send', message_id: '00000000-0000-4000-8000-0000000004a1' });
+  assertEquals([sent.res.status, sent.body.external_id], [200, 'wamid.OUT4']);
+  // unlinking wa4 keeps the app on the WABA wa1 still uses
+  const off = await call(s.deps, { action: 'disconnect', channel: 'wa4' }, 'jwt-admin');
+  assertEquals([off.res.status, s.db.row('cs_channels', 'wa4').status, s.vault.meta_wa_wa4, seen.length], [200, 'disconnected', undefined, 0]);
+  assertEquals(JSON.parse(s.vault.meta_wa!).phone_id, PHONE_ID);
+});
+
+Deno.test('0214: the makers\' number on Meta — wa2 links here (kind meta), a maker writes by his number, an unknown number shows by its number and takes its maker once registered; unlink → back to the QR kind', async () => {
+  const seen: any[] = [];
+  const s = setup({ seed: { cs_channels: MANY, vendors: [{ id: MAKER, woo_vendor_id: 7, name: 'آرت كرافت', phone: '01099990001', raw: {} }] }, routes: tokenRoutes([num(PHONE2, '+20 100 000 0022', true)], seen) });
+  const r = await call(s.deps, { action: 'connect_token', channel: 'wa2', token: TOKEN }, 'jwt-admin');
+  assertEquals([r.res.status, r.body.channel_id, s.db.row('cs_channels', 'wa2').kind, s.db.row('cs_channels', 'wa2').status], [200, 'wa2', 'meta', 'connected']);
+  assertEquals(JSON.parse(s.vault.meta_wa_wa2!).phone_id, PHONE2);
+  // the maker by his number; an unknown number by its own (profile name as the handle); no customer made for either
+  await deliver(s.deps, waTo('messages', { messages: [msg('201099990001', 'wamid.M1', 'الأوردر جاهز')] }, PHONE2));
+  await deliver(s.deps, waTo('messages', { contacts: [{ wa_id: '201099990002', profile: { name: 'ورشة جديدة' } }], messages: [msg('201099990002', 'wamid.M2', 'عايز أبيع عندكم')] }, PHONE2));
+  const convs = s.db.rows('cs_conversations');
+  assertEquals(convs.map((c: any) => [c.channel, c.seg, c.vendor_id, c.customer_id ?? null, c.handle ?? null]), [['wa2', 'vendors', MAKER, null, null], ['wa2', 'vendors', null, null, 'ورشة جديدة']]);
+  assertEquals(s.db.rows('cs_customers').length, 0);
+  // the unknown one registered as a maker since: the next message links the thread to him
+  await s.db.from('vendors').insert({ id: '00000000-0000-4000-8000-0000000000f2', woo_vendor_id: 8, name: 'ورشة جديدة', phone: '01099990002', raw: {} });
+  await deliver(s.deps, waTo('messages', { messages: [msg('201099990002', 'wamid.M3', 'اتسجلت')] }, PHONE2));
+  assertEquals(s.db.rows('cs_conversations').find((c: any) => c.external_id === '01099990002').vendor_id, '00000000-0000-4000-8000-0000000000f2');
+  // the team's reply to the maker goes out from wa2's number
+  const mk = s.db.rows('cs_conversations').find((c: any) => c.vendor_id === MAKER);
+  await s.db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000002a1', conversation_id: mk.id, kind: 'out', text: 'تمام', author: U.reply, delivery: 'queued', meta: {} });
+  const sent = await call({ ...s.deps, fetch: fakeGraph({ [`POST ${PHONE2}/messages`]: { body: { messages: [{ id: 'wamid.OUT2' }] } } }).fetch }, { action: 'send', message_id: '00000000-0000-4000-8000-0000000002a1' });
+  assertEquals([sent.res.status, sent.body.external_id], [200, 'wamid.OUT2']);
+  // unlink: back to the QR kind, the secret gone, the app off the WABA (no other number of ours on it)
+  const off = await call(s.deps, { action: 'disconnect', channel: 'wa2' }, 'jwt-admin');
+  assertEquals([off.res.status, s.db.row('cs_channels', 'wa2').kind, s.db.row('cs_channels', 'wa2').status, s.vault.meta_wa_wa2, seen.length], [200, 'qr', 'disconnected', undefined, 1]);
+});
+
+Deno.test('0214: the link\'s door — the orders\' number never, a number on the QR bridge unlinked there first, a member never; status lists every number', async () => {
+  const s = setup({ vault: linked(), seed: { cs_channels: MANY.map((c) => (c.id === 'wa2' ? { ...c, status: 'connected' } : c.id === 'wa1' ? { ...c, status: 'connected', meta: { waba_id: WABA, phone_id: PHONE_ID } } : c)) }, routes: { [`GET ${PHONE_ID}`]: { body: num(PHONE_ID, '+20 100 000 0001', true) } } });
+  assertEquals((await call(s.deps, { action: 'connect_start', channel: 'wa3' }, 'jwt-admin')).body, { error: 'bad_request', field: 'channel' });
+  assertEquals((await call(s.deps, { action: 'connect_token', channel: 'wa9', token: TOKEN }, 'jwt-admin')).body, { error: 'bad_request', field: 'channel' });
+  const qr = await call(s.deps, { action: 'connect_start', channel: 'wa2' }, 'jwt-admin');
+  assertEquals([qr.res.status, qr.body.error], [409, 'qr_linked']);
+  assertEquals((await call(s.deps, { action: 'connect_start', channel: 'wa4' }, 'jwt-reply')).res.status, 401);
+  const st = await call(s.deps, { action: 'status' }, 'jwt-admin');
+  assertEquals(st.body.numbers.map((n: any) => [n.id, n.audience, n.kind, n.linked]), [['wa1', 'customers', 'meta', true], ['wa2', 'vendors', 'qr', false], ['wa3', 'customers', 'qr', false], ['wa4', 'customers', 'meta', false]]);
+  assertEquals([st.body.linked, st.body.numbers[0].meta_number.biz_app, st.body.number.display], [true, true, '+20 100 000 0001']);
+  const member = await call(s.deps, { action: 'status' }, 'jwt-reply');
+  assertEquals([member.body.numbers.length, member.body.numbers[0].meta_number], [4, undefined]);
 });

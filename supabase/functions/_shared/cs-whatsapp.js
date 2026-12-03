@@ -129,6 +129,7 @@ const kindOf = (m) => (MEDIA[str(m.type)] ? str(m.type) : str(m.type) || 'unknow
 
 // ---------------------------------------------------------------- the webhook → events
 // { object: 'whatsapp_business_account', entry: [{ id: <WABA id>, changes: [{ field, value }] }] } → { entries: [{ id, phoneId, events }] }
+// (phoneId: the entry's first number; each event carries its own change's number too — several numbers can share one WABA, 0214)
 // events: in (a customer's message) · echo (a reply sent from the phone) · status (sent / delivered / read / failed of ours) ·
 // history (a past message, in or out, with its original time) · history_meta (phase / progress / an error code) · contact · other
 export function parseWaWebhook(body) {
@@ -140,7 +141,9 @@ export function parseWaWebhook(body) {
     for (const ch of Array.isArray(e.changes) ? e.changes : []) {
       if (!isObj(ch) || !isObj(ch.value)) continue;
       const v = ch.value; const field = str(ch.field);
-      if (isObj(v.metadata) && /^\d{5,30}$/.test(str(v.metadata.phone_number_id))) phoneId = str(v.metadata.phone_number_id);
+      const own = isObj(v.metadata) && /^\d{5,30}$/.test(str(v.metadata.phone_number_id)) ? str(v.metadata.phone_number_id) : null;
+      if (own && !phoneId) phoneId = own;
+      const start = events.length;
       if (field === 'messages') {
         const names = new Map((Array.isArray(v.contacts) ? v.contacts : []).filter(isObj).map((c) => [digits(c.wa_id), clean(isObj(c.profile) ? c.profile.name : '', 120) || null]));
         for (const m of Array.isArray(v.messages) ? v.messages : []) {
@@ -186,6 +189,8 @@ export function parseWaWebhook(body) {
           if (waId) events.push({ type: 'contact', waId, name, action: clean(s.action, 20) || 'add' });
         }
       } else events.push({ type: 'other', field: field.replace(/[^a-z_]/g, '').slice(0, 30) || 'other' });
+      // 0214 (several WhatsApp numbers): each event knows the number it came to — its own change's phone_number_id
+      for (let k = start; k < events.length; k++) events[k].phoneId = own;
     }
     entries.push({ id, phoneId, events });
   }

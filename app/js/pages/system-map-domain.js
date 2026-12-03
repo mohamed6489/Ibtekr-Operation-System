@@ -98,7 +98,7 @@
       stops: 'توليد الصور (الرفع اليدوي شغّال)', parts: imgParts,
       alts: [['magnific', 'Magnific'], ['openai', 'OpenAI gpt-image'], ['gemini', 'Gemini Nano Banana']].map(([k, n]) => ({ id: k, name: n, sub: imgUse(k) === 'on' ? 'مربوط' : 'مش مربوط', linked: imgUse(k) === 'on' })), cur: imgCur });
     // ---- the video and the voice
-    const vidParts = [P('Higgsfield', 'MCP', 'فيديوهات الكامبينات', 'الاتجاهين', { key: 'higgsfield', state: keyState(raw, 'higgsfield') }),
+    const vidParts = [P('Higgsfield', 'API Key', 'مقاطع فيديو الكامبينات', 'الاتجاهين', { key: 'higgsfield', state: keyState(raw, 'higgsfield') }),
       P('Veo (Gemini)', 'API', 'بديل للفيديو', 'الاتجاهين', { key: 'gemini', state: keyState(raw, 'gemini') }),
       P('fal.ai', 'API', 'مقاطع الكامبين من موديلات كتير (Kling · Seedance · Veo · Grok)', 'الاتجاهين', { key: 'fal', state: keyState(raw, 'fal') }), // video tools phase B
       P('Runway', 'API', 'مقاطع الكامبين بموديلات Runway وغيرها بكريدته', 'الاتجاهين', { key: 'runway', state: keyState(raw, 'runway') }), // video tools phase D

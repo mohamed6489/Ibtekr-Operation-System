@@ -25,3 +25,9 @@ test('capOf = the server\'s creditCap: a whole number ≥ 0 under ai.video_credi
 test('parse: empty = no cap, digits (Arabic too, commas and spaces dropped) up to MAX, anything else refused', () => {
   assert.deepEqual(['', '  ', '500', '٥٠٠', '2,000', ' 1 000 ', '0', String(C.MAX), String(C.MAX + 1), '-5', '1.5', 'abc'].map(C.parse), [null, null, 500, 500, 2000, 1000, 0, C.MAX, false, false, false, false]);
 });
+
+test('phase F: Higgsfield\'s own cap in dollars (video_usd) — two decimals at most, empty = none', () => {
+  assert.deepEqual(J(C.USD_TOOLS), [['higgsfield', 'Higgsfield']]);
+  assert.deepEqual([C.usdOf({ video_usd: { higgsfield: 25 } }, 'higgsfield'), C.usdOf({ video_usd: { higgsfield: 12.5 } }, 'higgsfield'), C.usdOf({}, 'higgsfield'), C.usdOf({ video_usd: { higgsfield: -1 } }, 'higgsfield')], [25, 12.5, null, null]);
+  assert.deepEqual(['', ' ', '25', '12.5', '٣٠', '$40', '9.99', '1.234', 'x', '100001'].map(C.parseUsd), [null, null, 25, 12.5, 30, 40, 9.99, false, false, false]);
+});

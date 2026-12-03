@@ -2371,8 +2371,8 @@
   // «رجّع الاسم الأصلي» from the chat: its confirmation (the row's menu does it at once)
   const revertAsk = (shown, orig, run) => K.confirm({ title: 'ترجّع «' + shown + '» لاسمه الأصلي؟', text: 'هيرجع يظهر «' + orig + '» في الصفحات والفلاتر.', okLabel: 'رجّع الاسم', onOk: run });
   // what each list takes: «+ إضافة» (add), a removal (del) — the fixed ones are renamed only, the side menu has its own acts
-  const LIST_ADD = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses']; // 0178: maker = a follow-up label
-  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
+  const LIST_ADD = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds']; // 0178: maker = a follow-up label
+  const LIST_DEL = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds'];
   const setReady = () => { const S0 = SETT(); if (S0 && S0.data && S0.data.loaded) return true; if (S0 && S0.ensure) S0.ensure().then(listsLanded, listsLanded); return false; };
   function chatLists() {
     if (!isAdminMe()) return []; if (!setReady()) return null;
@@ -2943,7 +2943,9 @@
     shipping: { title: 'شركات الشحن', one: 'شركة', other: false, sub: 'بتظهر في «شحن كامل من المخزن» وفي «التنبيهات › التوصيل»' },
     // settings-lists-2 (Safwat 28 Nov — 2026-11-28-settings-lists-2.md decision 1): the free lists of the customers and the hub
     csTags: { title: 'تاجز العملاء', one: 'تاج', other: false, sub: 'التاجز الجاهزة في ملف العميل («+ تاج») وفي فلتر العملاء — التاج اللي اتشال بيفضل على العملاء اللي عليهم' },
-    invRemove: { title: 'أسباب «شيل من المخزن»', one: 'سبب', other: true, sub: 'بتظهر في «شيل من المخزن» في الجرد — «أخرى» بتفتح خانة نص إجبارية' } };
+    invRemove: { title: 'أسباب «شيل من المخزن»', one: 'سبب', other: true, sub: 'بتظهر في «شيل من المخزن» في الجرد — «أخرى» بتفتح خانة نص إجبارية' },
+    // 0209 (Safwat 2 Dec): the subscriptions' kinds — the «النوع» column and its popups in «الحسابات › الاشتراكات»
+    subKinds: { title: 'أنواع الاشتراكات', one: 'نوع', other: false, sub: 'بتظهر في «النوع» في جدول الاشتراكات وبوب أب الإضافة والتعديل — النوع اللي اتشال بيفضل على الاشتراكات اللي عليه' } };
   const REASON_LISTS = { cancel: SAVED_LISTS.cancel.title, returns: SAVED_LISTS.returns.title };
   function reasonsSec(k) {
     const S0 = SETT(); const L = S0 && S0.lists ? S0.lists() : { cancel: [], returns: [] }; const items = L[k] || []; const def = SAVED_LISTS[k];
@@ -2954,7 +2956,7 @@
       validate: (f) => { const e = K.req(f, ['v']); const t = String(f.v || '').trim(); if (!e.v && t !== v && items.includes(t)) e.v = 'موجودة في القايمة'; return e; }, submitLabel: v ? 'حفظ' : 'إضافة',
       submit: (f) => { const t = f.v.trim(); const next = editable(); if (v) next[next.indexOf(v)] = t; else next.push(t); saveWith(next); } });
     const delAsk = (x) => { if (editable().length < 2) return K.toast('لازم يفضل ' + def.one + ' واحد على الأقل', 'error'); K.confirm({ title: 'حذف «' + x + '»', text: 'مش هيظهر في البوب أبات الجديدة؛ اللي اتسجل بيه قبل كده بيفضل زي ما هو.', okType: 'danger', okLabel: 'حذف', onOk: () => saveWith(editable().filter((y) => y !== x)) }); };
-    const addTitle = def.one === 'شركة' ? 'شركة شحن جديدة' : 'سبب جديد';
+    const addTitle = def.one === 'شركة' ? 'شركة شحن جديدة' : def.one === 'نوع' ? 'نوع جديد' : 'سبب جديد';
     LACT[k] = { items: () => items.map((x) => ({ v: x, label: x, hint: fixed(x) ? 'ثابت — بيفتح خانة نص' : '', acts: fixed(x) ? [] : ['rename', 'del'] })),
       add: (x) => nameField(addTitle, '', def.one, x && x.name), rename: (v, x) => nameField('تعديل ' + def.one, v, def.one, x && x.name), del: (v) => delAsk(v) };
     // phase 13 decision 55 (owner 11 Nov — «خلي ترتيب الأعمدة زي ما قلتلك»): the order by dragging the six-dot grip like «تخصيص اللوحة»
@@ -3258,7 +3260,7 @@
       admin ? [Button({ label: '+ إضافة فئة', attrs: { 'data-maker-cat-add': '' }, onClick: () => form(null) })] : null,
       { th: false, sub: 'أقسام الموقع الرئيسية — «الفئة الأساسية» في ملف المبتكر، وبتتعدّل كمان من «المنتجات › الأقسام»' });
   }
-  const FREE_L = ['cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses', 'order', 'confirm', 'sub', 'menu'];
+  const FREE_L = ['cancel', 'returns', 'shipping', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds', 'order', 'confirm', 'sub', 'menu'];
   function listCount(id) { const S0 = SETT(); const LL = (S0 && S0.lists ? S0.lists() : {}) || {}; const L = C.otherLists; try {
     if (id === 'order') { askStatuses(); return statusRows ? statusRows.length : null; }
     if (id === 'confirm' || id === 'sub') return S0 && S0.statusList ? S0.statusList(id).length : null;
@@ -3283,11 +3285,11 @@
       { id: 'lot', label: 'حالات القطعة' }, { id: 'lotReason', label: 'أسباب دخول المخزن' }, { id: 'retCond', label: 'نتيجة فحص المرتجع' }, { id: 'invRemove', label: 'أسباب «شيل من المخزن»' },
       { id: 'mood', label: 'تقييم العميل' }, { id: 'conv', label: 'حالات المحادثة' }, { id: 'csTags', label: 'تاجز العملاء' },
       { id: 'ticket', label: 'حالات الطلب' }, { id: 'ticketType', label: 'أنواع الطلب' }, { id: 'priorities', label: 'الأولويات' }, { id: 'tkCustomer', label: 'أسباب مشكلة العميل' }, { id: 'tkVendor', label: 'أسباب مشكلة المبتكر' }, { id: 'tkOutcome', label: 'نتيجة إقفال الطلب' },
-      { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'post', label: 'حالات البوست' }, { id: 'menu', label: 'القائمة الجانبية' }];
+      { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'subKinds', label: 'أنواع الاشتراكات' }, { id: 'post', label: 'حالات البوست' }, { id: 'menu', label: 'القائمة الجانبية' }];
   const GROUPS_L = [['orders', 'الأوردرات', 'box', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping']], ['makers', 'المبتكرين', 'users', ['maker', 'stop', 'categories']],
       ['products', 'المنتجات', 'package', ['styles', 'materials']], ['inventory', 'المخزن', 'tag', ['lot', 'lotReason', 'retCond', 'invRemove']],
       ['cs', 'خدمة العملاء', 'headset', ['mood', 'conv', 'csTags']], ['tickets', 'طلبات الفريق', 'ticket', ['ticket', 'ticketType', 'priorities', 'tkCustomer', 'tkVendor', 'tkOutcome']],
-      ['accounts', 'الحسابات', 'wallet', ['expenses']], ['marketing', 'التسويق', 'megaphone', ['post']], ['system', 'شكل السيستم', 'gear', ['menu']]];
+      ['accounts', 'الحسابات', 'wallet', ['expenses', 'subKinds']], ['marketing', 'التسويق', 'megaphone', ['post']], ['system', 'شكل السيستم', 'gear', ['menu']]];
   const gName = (g) => { const S0 = SETT(); return S0 && S0.groupName ? S0.groupName(g[0], g[1]) : g[1]; };
   const renameGroup = (g, pre) => { const S0 = SETT(); const LL = (S0 && S0.lists ? S0.lists() : {}) || {};
     return K.form({ title: 'تغيير اسم «' + gName(g) + '»', values: { v: pre || gName(g) }, note: U.InlineNote({ children: 'اسم المجموعة هنا في «القوائم والحالات» بس — القوايم اللي جواها زي ما هي.' }),

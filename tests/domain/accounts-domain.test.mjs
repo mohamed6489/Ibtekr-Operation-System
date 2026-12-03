@@ -85,7 +85,14 @@ test('0078 validateVendorMovement: «سحب» by its kind; «إيداع» = a co
 test('subscriptions: validateSubscription wants the name, the end and an alert; subsDue sorts by days left and fires the nearest alert', () => {
   assert.deepEqual(Object.keys(D.validateSubscription({ subName: '', subEnds: '', subAlerts: [] }).errors).sort(), ['subAlerts', 'subEnds', 'subName']);
   const ok = D.validateSubscription({ subName: 'Canva', subEnds: '2026-11-01', subAlerts: ['week', 'bogus'] });
-  assert.deepEqual(plain(ok), { errors: {}, value: { subName: 'Canva', subEnds: '2026-11-01', subAlerts: ['week'], subNote: '', beneficiaryName: 'Canva', beneficiaryIsOther: false } });
+  assert.deepEqual(plain(ok), { errors: {}, value: { subName: 'Canva', subEnds: '2026-11-01', subAlerts: ['week'], subNote: '', subUsd: null, subPlan: '', beneficiaryName: 'Canva', beneficiaryIsOther: false } });
+  // 0209 (Safwat 2 Dec): the payment's own price in dollars and plan — asked on a new one, a number with 2 decimals at most
+  const usd = D.validateSubscription({ subName: 'WP Rocket', subEnds: '2026-11-01', subAlerts: ['week'], subUsd: ' 59.5 ', subPlan: ' Single ', usdRequired: true });
+  assert.deepEqual(plain([usd.errors, usd.value.subUsd, usd.value.subPlan]), [{}, 59.5, 'Single']);
+  assert.equal(D.validateSubscription({ subName: 'x', subEnds: '2026-11-01', subAlerts: ['week'], subUsd: '', usdRequired: true }).errors.subUsd, 'اكتب السعر بالدولار');
+  assert.equal(D.validateSubscription({ subName: 'x', subEnds: '2026-11-01', subAlerts: ['week'], subUsd: '12$' }).errors.subUsd, 'اكتب السعر بالدولار (رقم)');
+  assert.equal(D.validateSubscription({ subName: 'x', subEnds: '2026-11-01', subAlerts: ['week'], subUsd: '١٥' }).value.subUsd, 15);
+  assert.equal(D.subsDue([{ subName: 'A', subEnds: '2026-11-25', subAlerts: ['month'], subUsd: 20, subPlan: 'Pro' }], '2026-10-27')[0].usd, 20);
   const due = D.subsDue([{ subName: 'A', subEnds: '2026-11-25', subAlerts: ['month'] }, { subName: 'B', subEnds: '2026-10-30', subAlerts: ['week', 'day'] }], '2026-10-27');
   assert.deepEqual(plain(due.map((x) => [x.name, x.daysLeft, x.due, x.alert])), [['B', 3, true, 'week'], ['A', 29, true, 'month']]);
 });

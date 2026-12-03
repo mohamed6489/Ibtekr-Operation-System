@@ -159,14 +159,19 @@
     else if (!ends) errors.subEnds = 'التاريخ لازم يكون يوم/شهر/سنة';
     const alerts = (input.subAlerts || []).filter((k) => SUB_ALERTS.some((a) => a[0] === k));
     if (!alerts.length) errors.subAlerts = 'اختار تنبيه واحد على الأقل';
-    return { errors, value: { subName: name, subEnds: ends, subAlerts: alerts, subNote: sanitizeText(input.subNote, 500), beneficiaryName: name, beneficiaryIsOther: false } };
+    // 0209 (Safwat 2 Dec): the payment's own price in dollars and plan — the price asked on a new one (input.usdRequired)
+    const usdRaw = input.subUsd == null ? '' : String(input.subUsd).trim().replace(/[,٬]/g, '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    let usd = null;
+    if (usdRaw) { const n = Number(usdRaw); if (!/^\d+(\.\d{1,2})?$/.test(usdRaw) || !(n >= 0 && n <= 1000000)) errors.subUsd = 'اكتب السعر بالدولار (رقم)'; else usd = round2(n); }
+    else if (input.usdRequired) errors.subUsd = 'اكتب السعر بالدولار';
+    return { errors, value: { subName: name, subEnds: ends, subAlerts: alerts, subNote: sanitizeText(input.subNote, 500), subUsd: usd, subPlan: sanitizeText(input.subPlan, 80), beneficiaryName: name, beneficiaryIsOther: false } };
   }
   // اللي قرب ينتهي: بترجّع لكل اشتراك الأيام الباقية وأقرب تنبيه مستحق (أو null لو لسه بدري)
   function subsDue(subs, today) {
     return (subs || []).filter((x) => x.subEnds).map((x) => {
       const left = daysBetweenIso(today, x.subEnds);
       const fired = (x.subAlerts || []).map((k) => ({ k, d: subAlertDays(k) })).filter((a) => left <= a.d).sort((a, b) => a.d - b.d)[0] || null;
-      return { name: x.subName, ends: x.subEnds, amount: x.amount, note: x.subNote || '', alerts: x.subAlerts || [], daysLeft: left, expired: left < 0, due: !!fired, alert: fired ? fired.k : null, label: fired ? (SUB_ALERTS.find((a) => a[0] === fired.k) || [, ''])[1] : '' };
+      return { name: x.subName, ends: x.subEnds, amount: x.amount, usd: x.subUsd == null ? null : x.subUsd, plan: x.subPlan || '', note: x.subNote || '', alerts: x.subAlerts || [], daysLeft: left, expired: left < 0, due: !!fired, alert: fired ? fired.k : null, label: fired ? (SUB_ALERTS.find((a) => a[0] === fired.k) || [, ''])[1] : '' };
     }).sort((a, b) => a.daysLeft - b.daysLeft);
   }
   const daysBetweenIso = (a, b) => Math.round((isoToUtc(b) - isoToUtc(a)) / 86400000);

@@ -155,7 +155,7 @@
   // the groups and their lists = the settings page's GROUPS_L (block 17 — a test compares them): a list said → its group
   const LIST_GROUPS = [['orders', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping']], ['makers', ['maker', 'stop', 'categories']], ['products', ['styles', 'materials']],
     ['inventory', ['lot', 'lotReason', 'retCond', 'invRemove']], ['cs', ['mood', 'conv', 'csTags']], ['tickets', ['ticket', 'ticketType', 'priorities', 'tkCustomer', 'tkVendor', 'tkOutcome']],
-    ['accounts', ['expenses']], ['marketing', ['post']], ['system', ['menu']]];
+    ['accounts', ['expenses', 'subKinds']], ['marketing', ['post']], ['system', ['menu']]];
   const groupOfList = (id) => (LIST_GROUPS.find(([, ls]) => ls.includes(id)) || [''])[0];
   // the lists as the settings page reads them (L.lists → [{ id, name, lists: [{ id, label, count, add, del, fixed }] }], L.listItems(id) →
   // [{ v, label, hint, acts }] — null while they load)
@@ -622,14 +622,14 @@
     ['lot', /حال(ه|ات) (ال)?قطع(ه)?(\s|$)/], ['lotReason', /(سبب|اسباب) (ال)?دخول/], ['retCond', /(نتيجه|نتايج|نتائج) (ال)?فحص/], ['invRemove', /(سبب|اسباب) (ال)?شيل/],
     ['mood', /(حال(ه|ات)|تقييم(ات)?) (ال)?(عميل|عملاء)(\s|$)/], ['conv', /حال(ه|ات) (ال)?محادث(ه|ات)/], ['csTags', /(^|\s)(ال)?تاج(ز|ات)?(\s|$)/],
     ['ticket', /حال(ه|ات) (ال)?طلب(ات)?(\s|$)/], ['ticketType', /(نوع|انواع) (ال)?طلب(ات)?(\s|$)/], ['priorities', /(^|\s)(ال)?اولوي(ه|ات)(\s|$)/],
-    ['expenses', /(نوع|انواع) (ال)?مصروف(ات)?/], ['post', /حال(ه|ات) (ال)?بوست(ات)?/], ['menu', /(القايمه|القائمه|قايمه|قائمه) (ال)?جانبيه|(^|\s)(ال)?(منيو|menu)(\s|$)/]];
+    ['expenses', /(نوع|انواع) (ال)?مصروف(ات)?/], ['subKinds', /(نوع|انواع) (ال)?اشتراك(ات)?/], ['post', /حال(ه|ات) (ال)?بوست(ات)?/], ['menu', /(القايمه|القائمه|قايمه|قائمه) (ال)?جانبيه|(^|\s)(ال)?(منيو|menu)(\s|$)/]];
   const L_VERB = /\s(اخفي|اخفيها|اخفيه|خبي|اخفاء|اظهر|اظهرها|ظهر|اظهار|رجع|رجعها|رجعه|ايقون(ه|ة)|icon|hide|show)\s/;
   const L_W = /^(ل|لل|ال)?(قايمه|قائمه|قوايم|قوائم|حاله|حالات|سبب|اسباب|جديد|جديده|اسم|اسمها|اسمه|اسمهم|بتاع|بتاعه|بتاعت|عنصر|نوع|انواع|بند|كمان|الاصلي|اصلي|مكانها|ايقونه|ايقونتها|ايقونته|اخفي|اخفيها|اخفيه|خبي|اظهر|اظهرها|ظهر|رجع|رجعها|رجعه|عملاء|lists?|list)$/;
   const lKnown = (w) => L_W.test(w) || isVerb(w) || S_ADD.test(pad(w)) || S_EDIT.test(pad(w)) || S_DEL.test(pad(w));
   const unL = (x) => String(x || '').replace(/^لل(?=\S{2})/, 'ال'); // «للعملاء» = «العملاء» (a single «ل» may be the name's own letter: «لينين»)
   // the lists that take «+ إضافة» / a removal = block 17's LIST_ADD / LIST_DEL (a test compares them): «ضيف» on any other list is not this
-  const LIST_ADDS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses']; // 0178: maker = a follow-up label
-  const LIST_DELS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses'];
+  const LIST_ADDS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'styles', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds']; // 0178: maker = a follow-up label
+  const LIST_DELS = ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'maker', 'stop', 'categories', 'materials', 'invRemove', 'csTags', 'expenses', 'subKinds'];
   function listAsk(raw, t, p) {
     if (/(تريند|اعلان|منافس)/.test(t)) return null; // the trends' and the ads' tags: the AI's own settings, not a list
     const hit = LIST_SAID.find(([, re]) => re.test(t)) || null;

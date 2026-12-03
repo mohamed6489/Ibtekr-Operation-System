@@ -44,7 +44,7 @@
 (function () {
   'use strict';
   const KINDS = {
-    expenses: { table: 'acc_expenses', cols: 'id, on_date, direction, category, beneficiary, beneficiary_other, amount, note, sub_name, sub_is_other, sub_ends, sub_alerts, sub_note, details, staff_kind, reason, account, created_by, created_at', log: 'accounts.expense' },
+    expenses: { table: 'acc_expenses', cols: 'id, on_date, direction, category, beneficiary, beneficiary_other, amount, note, sub_name, sub_is_other, sub_ends, sub_alerts, sub_note, sub_usd, sub_plan, details, staff_kind, reason, account, created_by, created_at', log: 'accounts.expense' },
     vendorMoves: { table: 'acc_vendor_moves', cols: 'id, vendor_id, on_date, direction, kind, kind_name, amount, note, account, created_by, created_at, settled_by, settled_at', log: 'accounts.vendor_move' },
     accountMoves: { table: 'acc_account_moves', cols: 'id, account, on_date, direction, amount, note, beneficiary_kind, beneficiary, vendor_id, member_id, expense_id, vendor_move_id, pair_id, withdraw_id, created_by, created_at', log: 'accounts.account_move' },
   };
@@ -72,7 +72,7 @@
   // ---------- rows → the prototype's shapes (pure but for the two name lookups) ----------
   const toExpense = (r) => ({ id: r.id, date: day(r.on_date), direction: r.direction, category: r.category, beneficiaryName: r.beneficiary || '', beneficiaryIsOther: !!r.beneficiary_other,
     amount: num(r.amount), note: r.note || '', subName: r.sub_name || '', subIsOther: !!r.sub_is_other, subEnds: r.sub_ends ? day(r.sub_ends) : '', subAlerts: Array.isArray(r.sub_alerts) ? r.sub_alerts.slice() : [],
-    subNote: r.sub_note || '', details: r.details || '', staffKind: r.staff_kind || '', reason: r.reason || '', account: r.account || '',
+    subNote: r.sub_note || '', subUsd: r.sub_usd == null ? null : num(r.sub_usd), subPlan: r.sub_plan || '', details: r.details || '', staffKind: r.staff_kind || '', reason: r.reason || '', account: r.account || '',
     platform: r.category === ADS && r.direction !== 'deposit' ? r.beneficiary || '' : '', source: r.direction === 'deposit' ? r.beneficiary || '' : '',
     createdById: r.created_by || null, createdBy: nameOf(r.created_by), createdAt: r.created_at || '' });
   const toVendorMove = (r) => ({ id: r.id, date: day(r.on_date), direction: r.direction, type: r.kind, typeName: r.kind === 'أخرى' ? (r.kind_name || '') : r.kind, vendorId: r.vendor_id, vendor: vendorName(r.vendor_id),
@@ -93,7 +93,7 @@
   // auto = the platform): never edited, voided or exported back — update / remove refuse it
   const AD_NAMES = { meta: 'Meta Ads', tiktok: 'TikTok Ads', google: 'Google Ads' };
   const toAdSpend = (r) => { const d = day(r && r.day); const a = num(r && r.spend); const p = String((r && r.platform) || ''); if (!d || !(a > 0) || !AD_NAMES[p]) return null;
-    return { id: 'ads:' + p + ':' + d, auto: p, date: d, direction: 'withdraw', category: ADS, beneficiaryName: AD_NAMES[p], beneficiaryIsOther: true, amount: a, note: '', subName: '', subIsOther: false, subEnds: '', subAlerts: [], subNote: '',
+    return { id: 'ads:' + p + ':' + d, auto: p, date: d, direction: 'withdraw', category: ADS, beneficiaryName: AD_NAMES[p], beneficiaryIsOther: true, amount: a, note: '', subName: '', subIsOther: false, subEnds: '', subAlerts: [], subNote: '', subUsd: null, subPlan: '',
       details: 'صرف ' + AD_NAMES[p] + ' — تلقائي', staffKind: '', reason: '', account: '', platform: AD_NAMES[p], source: '', createdById: null, createdBy: 'تلقائي من ' + AD_NAMES[p], createdAt: d }; };
   const isAuto = (id) => typeof id === 'string' && id.indexOf('ads:') === 0;
 
@@ -104,6 +104,8 @@
       return { on_date: v.date, direction: v.direction || 'withdraw', category: v.category, beneficiary: v.beneficiaryName || null, beneficiary_other: !!v.beneficiaryIsOther, amount: v.amount,
         note: v.note || null, sub_name: sub ? v.subName || null : null, sub_is_other: false, sub_ends: sub ? v.subEnds || null : null,
         sub_alerts: sub ? (v.subAlerts || []).slice() : [], sub_note: sub ? v.subNote || null : null,
+        // 0209: the payment's own price in dollars and plan (what this renewal was — a later change never rewrites it)
+        sub_usd: sub && v.subUsd != null && v.subUsd !== '' && Number.isFinite(Number(v.subUsd)) ? Number(v.subUsd) : null, sub_plan: sub ? v.subPlan || null : null,
         details: !dep && v.details ? v.details : null, staff_kind: !dep && v.category === PAY && v.beneficiaryIsOther && v.staffKind ? v.staffKind : null, reason: dep ? v.reason || null : null,
         account: v.account || null };
     }
@@ -138,7 +140,7 @@
       const adFrom = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10); const adTo = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
       let adRead = Promise.resolve([]); try { if (cl.rpc) adRead = Promise.resolve(cl.rpc('acc_ad_spend', { p_from: adFrom, p_to: adTo })).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : []), () => []); } catch (e) { adRead = Promise.resolve([]); }
       // 0203 (Safwat 2 Dec): each subscription's own state (stopped / held / deleted / cycle); before the migration none (all active)
-      const subRead = Promise.resolve(cl.from('acc_subscriptions').select('name_key, status, hold_until, cycle, deleted_at').range(0, 999)).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : null), () => null);
+      const subRead = Promise.resolve(cl.from('acc_subscriptions').select('name_key, status, hold_until, cycle, deleted_at, price_usd, plan, kind, name, ends, prior_usd, note').range(0, 999)).then((r) => (r && !r.error && Array.isArray(r.data) ? r.data : null), () => null);
       const res = await Promise.all(reads); const ads = await adRead; const subRows = await subRead;
       const bad = res.find((r) => r.error); if (bad) throw bad.error;
       Object.keys(KINDS).forEach((kind, i) => { data[kind] = (res[i].data || []).map(TO[kind]); });
@@ -319,9 +321,13 @@
 
   // ---------- 0203 (Safwat 2 Dec): a subscription's own state — stop, hold until a day, delete, the renewal cycle ----------
   // the rows: { key (the name lower, trimmed), status: active | paused | hold, hold_until, cycle, deleted_at } — no row = active.
-  // subsSet(names, patch) — patch { status?, hold_until?, cycle?, deleted? } on each name (accounts.add F — acc_subs_set); the page sees
+  // subsSet(names, patch) — patch { status?, hold_until?, cycle?, deleted?, price_usd?, plan?, kind?, prior_usd?, ends?, note? (0209) } on each name (accounts.add F — acc_subs_set); the page sees
   // it at once and a refusal puts it back. subsRename(from, to) moves a renamed subscription's row. → { ok, n } | { ok: false, reason }
-  const toSub = (r) => ({ key: String(r.name_key || ''), status: r.status || 'active', hold_until: r.hold_until ? day(r.hold_until) : null, cycle: r.cycle || null, deleted_at: r.deleted_at || null });
+  // 0209: and the terms of its next renewal — price_usd (dollars), plan, kind (null = not set: the page falls back on the latest payment)
+  const toSub = (r) => ({ key: String(r.name_key || ''), status: r.status || 'active', hold_until: r.hold_until ? day(r.hold_until) : null, cycle: r.cycle || null, deleted_at: r.deleted_at || null,
+    price_usd: r.price_usd == null ? null : num(r.price_usd), plan: r.plan || null, kind: r.kind || null,
+    // and a subscription with no payment here: its shown name, its renewal day; the dollars paid before the system; the member's note
+    name: r.name || null, ends: r.ends ? day(r.ends) : null, prior_usd: r.prior_usd == null ? null : num(r.prior_usd), note: r.note || null });
   const subKey = (n) => String(n == null ? '' : n).trim().toLowerCase();
   const subOf = (name) => data.subs.find((r) => r.key === subKey(name)) || null;
   async function subsSet(names, patch) {
@@ -334,9 +340,15 @@
       if (patch.status) { o.status = patch.status; o.hold_until = patch.status === 'hold' ? patch.hold_until || null : null; }
       if ('cycle' in patch) o.cycle = patch.cycle || null;
       if ('deleted' in patch) o.deleted_at = patch.deleted ? o.deleted_at || new Date().toISOString() : null;
+      if ('price_usd' in patch) o.price_usd = patch.price_usd == null ? null : Number(patch.price_usd);
+      if ('plan' in patch) o.plan = patch.plan || null;
+      if ('kind' in patch) o.kind = patch.kind || null;
+      if ('prior_usd' in patch) o.prior_usd = patch.prior_usd == null ? null : Number(patch.prior_usd);
+      if ('ends' in patch) o.ends = patch.ends || null;
+      if ('note' in patch) o.note = patch.note || null;
       return o;
     };
-    keys.forEach((k) => { const i = data.subs.findIndex((r) => r.key === k); if (i >= 0) data.subs[i] = next(data.subs[i]); else data.subs.push(next({ key: k, status: 'active', hold_until: null, cycle: null, deleted_at: null })); });
+    keys.forEach((k) => { const i = data.subs.findIndex((r) => r.key === k); if (i >= 0) data.subs[i] = next(data.subs[i]); else data.subs.push(next({ key: k, name: (Array.isArray(names) ? names : [names]).map((n) => String(n == null ? '' : n).replace(/\s+/g, ' ').trim()).find((n) => n.toLowerCase() === k) || null, status: 'active', hold_until: null, cycle: null, deleted_at: null, price_usd: null, plan: null, kind: null, ends: null, prior_usd: null, note: null })); });
     emit({ subs: keys });
     try {
       const { data: n, error } = await cl.rpc('acc_subs_set', { p_names: keys, p_patch: patch });
@@ -347,7 +359,7 @@
   async function subsRename(from, to) {
     const cl = c(); const f = subKey(from), t = subKey(to); if (!cl || !f || !t || f === t) return { ok: true };
     const r = subOf(f); if (!r) return { ok: true };
-    if (!data.subs.some((x) => x.key === t)) { r.key = t; emit({ subs: [t] }); } else { data.subs = data.subs.filter((x) => x !== r); emit({ subs: [t] }); }
+    if (!data.subs.some((x) => x.key === t)) { r.key = t; r.name = String(to).replace(/\s+/g, ' ').trim() || null; emit({ subs: [t] }); } else { data.subs = data.subs.filter((x) => x !== r); emit({ subs: [t] }); }
     try { const { error } = await cl.rpc('acc_subs_rename', { p_from: f, p_to: t }); return error ? { ok: false, reason: reasonOf(error) } : { ok: true }; } catch (e) { return { ok: false, reason: 'network' }; }
   }
 

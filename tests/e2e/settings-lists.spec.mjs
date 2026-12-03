@@ -263,6 +263,15 @@ test('settings-lists-2: the departments\' groups, «حالة العميل» rena
   await page.locator('[data-reason-add="csTags"]').click();
   await modal(page).locator('input').first().fill('VIP'); await modal(page).getByRole('button', { name: 'إضافة' }).click();
   await expect.poll(() => lists().csTags || []).toContain('VIP');
+  // 0209 (Safwat 2 Dec): the subscriptions' kinds — a free list under «الحسابات», read by the subscriptions' popups
+  await expect(nav.locator('[data-list-group="accounts"] [data-list-tab]')).toHaveText([/أنواع المصروفات/, /أنواع الاشتراكات/]);
+  await nav.locator('[data-list-tab="subKinds"]').click();
+  await expect(page.locator('[data-list-kind]')).toHaveAttribute('data-list-kind', 'free');
+  await expect(page.locator('#root')).toContainText('Web Service');
+  await page.locator('[data-reason-add="subKinds"]').click();
+  await modal(page).locator('input').first().fill('AI Tool'); await modal(page).getByRole('button', { name: 'إضافة' }).click();
+  await expect.poll(() => lists().subKinds || []).toEqual(['Plugin', 'Software', 'Hosting', 'Web Service', 'دومين', 'AI Tool']);
+  await expect.poll(() => page.evaluate(() => window.IBSettings.listOf('subKinds').at(-1))).toBe('AI Tool');
   // the materials: English · Arabic
   await nav.locator('[data-list-tab="materials"]').click();
   await page.locator('[data-material-add]').click();

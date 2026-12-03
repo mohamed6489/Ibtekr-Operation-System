@@ -3129,3 +3129,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **اتأكد:** `select id, audience, kind, status from cs_channels where id ~ '^wa' order by id;` ← `wa1` meta connected و`wa2` / `wa3` qr؛ واللفّة الجاية لـ `notify` و`cs-auto` ok؛ ورسالة جديدة على واتساب 1 لسه بتوصل الصندوق (الـ webhook بيوزّع بـ `phone_number_id`).
 4. **RLS على الحي:** workflow `rls-live` بـ `rls_wa_numbers rls_cs_wa_cloud rls_wa_orders` (مش `rls_data_wipe`).
 5. **رقم جديد (صفوت):** «الإعدادات › الربط بالمنصات › وسائل التواصل» → «+ رقم واتساب» (العملاء / المبتكرين والاسم) → «ربط» → `wa-connect.html?ch=wa4` (Embedded Signup، أو التوكن بتاع System User لرقم في نفس الـ Business Portfolio) — والرقم المربوط على قناة تانية مايتربطش (`number_taken`). **رقم المبتكرين (`wa2`)**: «ربط» بيسأل «على Meta (رسمي)» ولا «بالـ QR» (§2.7.198 خطوة 5 للـ QR)؛ على Meta المبتكر اللي ماكلمكش في 24 ساعة بيوصله قالب `ibtekr_alert` (لازم يبقى معتمد على حساب الرقم ده، وبفلوس على الرسالة)، و«إلغاء الربط» بيرجّعه QR. «تعديل» = الدور والاسم (المحادثات القديمة بتتنقل معاه)، و«حذف الرقم» للإضافي اللي مااتربطش ومالوش محادثات.
+
+#### 2.7.200 «نص التنبيه» و«رسالة المبتكر» بالذكاء الاصطناعي (صفوت 3 ديسمبر — مافيش migration، `docs/superpowers/plans/2026-12-03-alert-ai-text.md`)
+1. **انشر `ai-content`** (action `alert` جديد — الأدمن بس، أمر خفيف `alert`). الصفحة بتتنشر مع `main`.
+2. **اتأكد:** فورم أي تنبيه › «قالب الرسالة» › «اكتب بالذكاء الاصطناعي» → بوب أب التعليمات → الخانة اتملت بمتغيرات القاعدة بس (من غير حفظ لوحده)؛
+   و`select action, source, label, status from ai_runs where source = 'template' order by created_at desc limit 3;` ← `assistant` · `template` ·
+   «alert · team» · `ok` (من غير المسودة ولا النص).

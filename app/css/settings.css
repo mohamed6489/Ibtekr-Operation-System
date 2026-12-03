@@ -851,6 +851,8 @@ div.nr-tog{cursor:default}
 .nr-tpl-def{position:absolute;inset-inline-end:0;top:0;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 4px;border:0;border-radius:6px;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--color-brand-default);cursor:pointer}
 .nr-tpl-def:hover{text-decoration:underline}
 .nr-tpl-def:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:1px}
+/* «اكتب بالذكاء الاصطناعي» under «نص التنبيه» / «رسالة المبتكر» (Safwat 3 Dec — 2026-12-03-alert-ai-text.md) */
+.nr-ai-row{display:flex;justify-content:flex-start;margin-top:6px}
 .nr-modal .nr-vars{gap:6px}
 .nr-var{font:inherit;font-size:12px;line-height:22px;padding:0 8px;border:1px solid var(--color-border-subtle);border-radius:6px;background:var(--color-bg-tint);color:var(--color-text-primary);cursor:pointer;direction:rtl}
 .nr-var:hover{border-color:var(--color-brand-default);background:var(--color-bg-hover)}

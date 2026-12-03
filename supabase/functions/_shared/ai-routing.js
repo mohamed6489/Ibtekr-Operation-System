@@ -46,7 +46,7 @@ export const KNOWN_MODELS = Object.freeze(['claude-fable-5-2', 'claude-mythos-5-
  *   heavy — several steps with tools, reading screenshots into a sheet, numbers that decide money
  */
 export const COMMANDS = Object.freeze({
-  filter: { tier: 'light' }, rewrite: { tier: 'light' }, translate: { tier: 'light' }, kb: { tier: 'light' },
+  filter: { tier: 'light' }, rewrite: { tier: 'light' }, translate: { tier: 'light' }, kb: { tier: 'light' }, alert: { tier: 'light' },
   write: { tier: 'mid' }, studio: { tier: 'mid' }, prompts: { tier: 'mid' }, marketing: { tier: 'mid' }, scenes: { tier: 'mid' }, agent: { tier: 'mid' },
   assistant: { tier: 'heavy' }, extract: { tier: 'heavy' }, buyer: { tier: 'heavy' }, research: { tier: 'heavy', min: 'mid' },
 });

@@ -1342,7 +1342,7 @@ test('rival ads — SerpApi not linked: the answer says so and the admin\'s link
 
 // «أسعار المنافسين» (2026-12-01-price-scan.md — Safwat 28 Nov: «مساعد التشغيل عايزك تضيفله جوجل لينس بحيث لو اديته منتجات يدوّر على
 // تسعيرها … و يجيب اسعار المنافسين بجوجل لينس و يحطهم في شيت»): the ops assistant picks the products in the chat (the same step as «تعديل
-// منتج» — no sheet, 10 at most), the server reads Google Lens through SerpApi (mkt-publish price_scan — no model), the answer's lines and a
+// منتج» — 10 at most, a sheet of SKUs only), the server reads Google Lens through SerpApi (mkt-publish price_scan — no model), the answer's lines and a
 // block a product with the competitors' rows; «مشاركة (شيت)», «دوّر تاني»; a photo attached with «سعّر ده»; another assistant hands it over
 test('price scan — «أسعار المنافسين» in the ops assistant\'s chat: the products picked in the chat, Lens read by the server (no model), ours beside the pound\'s lowest / highest / average, the sheet, «دوّر تاني»', async ({ page }) => {
   await start(page);
@@ -1353,7 +1353,7 @@ test('price scan — «أسعار المنافسين» in the ops assistant\'s c
   const flow = P.locator('[data-mk-flow="priceScan"]');
   await expect(flow).toBeVisible();
   await expect(P.locator('.mk-msg.ai').filter({ hasText: 'اختار المنتجات، وأدوّر على صورة كل واحد بجوجل لينس' })).toHaveCount(1);
-  await expect(flow.locator('[data-cf-sheet]')).toHaveCount(0); // a search, not an edit: no sheet
+  await expect(flow.locator('[data-cf-sheet]')).toContainText('أو ارفع شيت'); // a sheet of SKUs (the next test) — a search, not an edit
   await flow.locator('#cf-in').fill('Cushion'); await flow.locator('#cf-in').press('Enter');
   await expect(flow.locator('[data-cf-pcard="9001"]')).toBeVisible();
   await flow.locator('#cf-in').fill('Macrame Curtain'); await flow.locator('#cf-in').press('Enter');
@@ -1401,6 +1401,30 @@ test('price scan — «أسعار المنافسين» in the ops assistant\'s c
   await P.locator('#mk-ask').fill('عدّل سعر المنتج Cushion'); await P.locator('#mk-ask').press('Enter');
   await expect(P.locator('[data-mk-flow="productEdit"]')).toBeVisible();
   expect(mock.mkt.calls.filter((c) => c.action === 'price_scan').length).toBe(before);
+});
+
+// Safwat 3 Dec («خلي في الرد في البحث عن سعر منافس امكانية اني ارفع اكتر من منتج او ارفع شيت»): SKUs pasted together (a sheet's
+// column) and a sheet of SKUs — «قايمة منتجات» alone, the edit sheets are not a search's — to the step's cap of 10
+const paste = (loc, text) => loc.evaluate((el, t) => { el.focus(); const dt = new DataTransfer(); dt.setData('text/plain', t); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
+test('price scan — several at once: SKUs pasted together and a sheet of SKUs (the list alone), what was not found said, one search for all of them', async ({ page }) => {
+  await start(page);
+  await openAi(page, ADMIN, 'التشغيل الذكي');
+  const P = pg(page);
+  await P.locator('.mk-agent-chips .chip', { hasText: 'أسعار المنافسين' }).click();
+  const flow = P.locator('[data-mk-flow="priceScan"]'); await expect(flow).toBeVisible();
+  await paste(flow.locator('#cf-in'), 'IBTA4040PAHC000013\nIBTAMCTOWM200X10014\nNOPE-1');
+  await expect(flow.locator('[data-cf-picked]')).toHaveAttribute('data-cf-picked', '2');
+  await expect(flow.locator('[data-cf-missing="1"]')).toContainText('NOPE-1');
+  await flow.locator('[data-cf-sheet]').click();
+  await expect(flow.locator('[data-cf-sheet-kind]')).toHaveCount(0); await expect(flow.locator('[data-cf-sheet-one="list"]')).toBeVisible();
+  await flow.locator('[data-cf-sheet-file]').setInputFiles({ name: 'skus.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU\nIBTB0CSW6RFTM\nIBTA4040PAHC000013\n') });
+  await expect(flow.locator('[data-cf-picked]')).toHaveAttribute('data-cf-picked', '3');
+  await expect(flow.locator('[data-cf-many="1"]')).toContainText('اتضاف 1 منتج من الشيت · منتج كان متضاف قبل كده');
+  await flow.locator('[data-cf-next="product"]').click();
+  expect(mock.mkt.calls.some((c) => c.action === 'price_scan')).toBe(false); // nothing searched before the member's press
+  await flow.locator('[data-cf-open="priceScan"]').click();
+  await expect(P.locator('[data-ps-card]')).toBeVisible();
+  expect(mock.mkt.calls.filter((c) => c.action === 'price_scan').pop().ids).toEqual([9001, 9002, 9003]);
 });
 
 test('price scan — asked of another assistant it is handed to the ops assistant, who starts at once with the product said; SerpApi not linked says so with the admin\'s link; a photo attached with «سعّر ده» is searched and never kept', async ({ page }) => {

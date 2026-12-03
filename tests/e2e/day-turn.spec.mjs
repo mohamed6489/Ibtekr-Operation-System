@@ -11,7 +11,7 @@ const ADMIN = 'admin.dev@ibtekr.local';
 const CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
 const cairoDay = (ms) => DAY.format(new Date(ms));
-// the moment Cairo's day of `ms` began (the e2e clock runs on days 10–21 of a month: no change of the zone's clock inside them)
+// the moment Cairo's day of `ms` began (the e2e clock runs on days 11–21 of a month: no change of the zone's clock inside them)
 const midnight = (ms) => { const [h, m, s] = CLOCK.format(new Date(ms)).split(':').map(Number); return ms - ((h * 60 + m) * 60 + s) * 1000 - (ms % 1000); };
 let mock = null; let pageErrors = [];
 // the page opens `before` seconds ahead of that midnight — the last minutes of yesterday on its own clock, which then runs on.

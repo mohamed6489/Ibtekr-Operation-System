@@ -5,9 +5,14 @@
 export function notifState(opts) {
   if (!opts.notifTree) return null;
   const t = opts.notifTree === true ? {} : opts.notifTree;
-  return { sections: (t.sections || []).map((x) => ({ icon: null, ...x })), rules: (t.rules || []).map((x) => ({ sub: null, param: null, days: [], channels: ['bell'], template: null, active: true, sort: 0, instant: false, ...x })), alerts: t.alerts || [], seq: 1 };
+  return { sections: (t.sections || []).map((x) => ({ icon: null, ...x })), rules: (t.rules || []).map((x) => ({ sub: null, param: null, days: [], channels: ['bell'], template: null, active: true, sort: 0, instant: false, audience: 'all', ...x })), alerts: t.alerts || [], seq: 1 };
 }
 const COLS = ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at', 'rule_id', 'section_id', 'hide_at', 'meta']; // 0161 meta (the bell's redesign)
+// 0212 (Safwat 3 Dec — the recipients' level): notif_rule_reaches / IBNotifCatalog.reaches — «الكل» every member of the roles, «مدير» the
+// main role's managers, «موظف» its employees and the role as an extra one; «الإدارة» always when it is among the roles
+const reaches = (r, m) => { const want = r.roles || []; const main = want.includes(m.role_id); const asExtra = (m.extra_roles || []).some((x) => want.includes(x));
+  if (m.role_id === 'admin' && main) return true; const lv = m.level === 'manager' || m.level === 'viewer' ? m.level : 'employee';
+  if (r.audience === 'manager') return main && lv === 'manager'; if (r.audience === 'employee') return (main && lv === 'employee') || asExtra; return main || asExtra; };
 export function notifRoute(c) {
   const { method, path, url, u, isAdmin, json, mock } = c; const N = mock.notif;
   // without the opt-in the tables are missing, as on a project before 0157 (the old bell and settings tabs then)
@@ -38,9 +43,9 @@ export function notifRoute(c) {
   const hideOf = (test) => { const at = new Date().toISOString(); (mock.alerts || []).forEach((a) => { if ((!a.hide_at || a.hide_at > at) && test(a)) a.hide_at = at; }); };
   const tidy = (r) => {
     const kinds = ['rule:' + r.element + '.' + r.type].concat((Array.isArray(r.conds) ? r.conds : []).map((x) => 'rule:' + x.element + '.' + x.type));
-    const roleOf = (uid) => { const m = (mock.profiles || []).find((x) => x.id === uid); return m ? [m.role_id].concat(m.extra_roles || []) : null; };
+    const who = (uid) => (mock.profiles || []).find((x) => x.id === uid) || null;
     hideOf((a) => a.rule_id === r.id && (r.active === false || (a.kind !== 'rule:report' && a.kind !== kinds[(/^x(\d)\|/.exec(String(a.entity_id)) || [0, 0])[1] * 1])
-      || (a.user_id && roleOf(a.user_id) && !roleOf(a.user_id).some((x) => (r.roles || []).includes(x)))));
+      || (a.user_id && who(a.user_id) && !reaches(r, who(a.user_id)))));
   };
   if (name === 'notif_section_save') {
     const nm = String(p.name || '').trim(); if (!nm || nm.length > 40 || /[<>]/.test(nm)) return refuse(400, '22023', 'invalid: name');
@@ -62,10 +67,15 @@ export function notifRoute(c) {
     const rm = /^([1-9]\d{0,4})m$/.exec(String(p.repeat == null ? '24h' : p.repeat));
     if (p.repeat != null && !['once', '24h', '48h', 'weekly', 'monthly', 'days'].includes(p.repeat) && !(rm && Number(rm[1]) >= 15 && Number(rm[1]) <= 43200)) return refuse(400, '22023', 'invalid: rule');
     const timed = (x) => !!x && ((x.element === 'daily' && x.type === 'summary' && x.state === 'day') || (x.element === 'accounts' && x.type === 'summary' && x.state === 'day') || (x.element === 'ai' && x.state === 'summary'));
-    const old = p.id ? N.rules.find((x) => x.id === p.id) : null; const next = { ...(old || {}), ...p };
+    // 0212: the level — 'all' · 'manager' · 'employee' ('' = 'all'); the days of the month 1–29; «لحظي» has no days
+    if (p.audience === '') p.audience = 'all';
+    if (p.audience != null && !['all', 'manager', 'employee'].includes(p.audience)) return refuse(400, '22023', 'invalid: rule');
+    const old = p.id ? N.rules.find((x) => x.id === p.id) : null; const next = { audience: 'all', ...(old || {}), ...p };
+    if (next.repeat === 'days' && !(Array.isArray(next.days) && next.days.every((d) => Number.isInteger(d) && d >= 1 && d <= 29))) return refuse(400, '22023', 'invalid: rule');
+    if (next.instant === true && next.repeat === 'days') return refuse(400, '22023', 'invalid: rule');
     if (next.instant === true && (next.mode === 'report' || timed(next) || (Array.isArray(next.conds) ? next.conds : []).some(timed))) return refuse(400, '22023', 'invalid: rule');
     if (p.id) { const r = N.rules.find((x) => x.id === p.id); if (!r) return refuse(404, 'P0002', 'not found'); Object.assign(r, p); tidy(r); return json(200, r.id); }
-    const r = { ...p, id: id(), sort: N.rules.filter((x) => x.section_id === p.section_id).length }; N.rules.push(r); return json(200, r.id);
+    const r = { audience: 'all', ...p, id: id(), sort: N.rules.filter((x) => x.section_id === p.section_id).length }; N.rules.push(r); return json(200, r.id);
   }
   if (name === 'notif_rule_delete') { hideOf((a) => a.rule_id === b.p_id); N.rules = N.rules.filter((r) => r.id !== b.p_id); return json(200, null); }
   return null;

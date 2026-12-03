@@ -6,7 +6,8 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // ص / م picked; a wrong value says the right form and nothing is saved. A report with a fixed time (a summary of the day, «تقرير»)
 // has «في ميعاد» only. «التكرار» stays a list, never under 15 minutes. The saved times («9:00 ص») open as «في ميعاد» with the same
 // time. The same component wherever a send time is picked: a role's daily summary, «ميعاد ملخصي اليومي» in «ملفي», the quiet hours.
-// Mock only.
+// Safwat 3 Dec (docs/superpowers/plans/2026-12-03-alert-timing.md): in the alert form «وقت الإرسال» is one list — «لحظي» · «ميعاد محدد» ·
+// «ميعاد ويوم محدد» (the hour and days of the month 1–29) — and «مرات التكرار» its own section under it. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
 const M1 = '00000000-0000-4000-8000-0000000007a1'; const S1 = '00000000-0000-4000-8000-0000000007a2'; const S2 = '00000000-0000-4000-8000-0000000007a3';
 const RULE = (x) => ({ section_id: S1, repeat: '24h', show: 'until_state', hours: 0, roles: ['cs'], channels: ['bell'], mode: 'single', conds: [], ...x });
@@ -44,24 +45,34 @@ async function edit(page, id) {
   await expect(form).toBeVisible();
   return form;
 }
-const mode = (form, k) => form.locator('[data-send-time="nr-at"] [data-st-mode="' + k + '"]');
+// «وقت الإرسال»: the list's choice by its name (the form draws again and the list keeps the focus)
+async function when(page, form, label) {
+  await form.locator('#nr-when').click();
+  await page.getByRole('option', { name: label, exact: true }).click();
+  await expect(form.locator('#nr-when')).toContainText(label);
+}
+async function whenOptions(page, form) { await form.locator('#nr-when').click(); const t = await page.getByRole('option').allTextContents(); await page.keyboard.press('Escape'); return t.map((x) => x.trim()); }
 const saved = (id) => mock.notif.rules.find((r) => r.id === id);
 
-test('3.1 «تعديل التنبيه»: «الوقت» = «لحظي» or «في ميعاد» with the hour and the minute typed and ص / م picked — a saved «9:00 ص» opens as «في ميعاد» at the same time; a wrong value says the right form and saves nothing', async ({ page }) => {
+test('3.1 «تعديل التنبيه»: «وقت الإرسال» = «لحظي» · «ميعاد محدد» · «ميعاد ويوم محدد» — a saved «9:00 ص» opens as «ميعاد محدد» at the same time, the hour and the minute typed and ص / م picked; a wrong value says the right form and saves nothing', async ({ page }) => {
   await signIn(page, 'settings-notifications');
   // the cards say when: a time, on the system's clock
   await expect(rule(page, 'r1').locator('[data-nr-when]')).toHaveAttribute('data-nr-when', '09:00');
   await expect(rule(page, 'r1').locator('[data-nr-when]')).toContainText('9:00 ص · كل 24 ساعة');
   const form = await edit(page, 'r1');
-  // no list of hours: two choices, «في ميعاد» on with the saved time in its three parts
+  // no list of hours: «وقت الإرسال» one list of three, «ميعاد محدد» on with the saved time in its three parts (no «لحظي / في ميعاد» buttons)
   await expect(form.locator('#nr-at')).toHaveCount(0);
-  await expect(form.locator('[data-send-time="nr-at"] [data-st-mode]')).toHaveText(['لحظي', 'في ميعاد']);
-  await expect(mode(form, 'at')).toHaveAttribute('aria-checked', 'true'); await expect(mode(form, 'now')).toHaveAttribute('aria-checked', 'false');
+  await expect(form.locator('#nr-when')).toContainText('ميعاد محدد');
+  expect(await whenOptions(page, form)).toEqual(['لحظي', 'ميعاد محدد', 'ميعاد ويوم محدد']);
+  await expect(form.locator('[data-st-mode]')).toHaveCount(0);
   await expect(form.locator('#nr-at-h')).toHaveValue('9'); await expect(form.locator('#nr-at-m')).toHaveValue('00');
   await expect(form.locator('[data-st-ap="ص"]')).toHaveAttribute('aria-checked', 'true');
-  // «التكرار» is the list it was
+  // «مرات التكرار» its own section under «وقت الإرسال» (not beside it), the list without the days of the month
+  const secOf = (t) => form.locator('.nr-sec', { has: page.locator('.nr-sec-h b', { hasText: t }) });
+  const [a, b] = [await secOf('وقت الإرسال').boundingBox(), await secOf('مرات التكرار').boundingBox()];
+  expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1); expect(Math.abs(a.width - b.width)).toBeLessThan(2);
   await form.locator('#nr-repeat').click();
-  await expect(page.getByRole('option')).toHaveText(['غير متكرر', 'كل 24 ساعة', 'كل 48 ساعة', 'أسبوعيًا', 'شهريًا', 'أيام محددة من الشهر']);
+  await expect(page.getByRole('option')).toHaveText(['غير متكرر', 'كل 24 ساعة', 'كل 48 ساعة', 'أسبوعيًا', 'شهريًا']);
   await page.keyboard.press('Escape');
   // a wrong hour: the line under the fields says the right form, as it is typed; «حفظ» saves nothing and says it again
   await form.locator('#nr-at-h').fill('13');
@@ -98,45 +109,45 @@ test('3.1 «تعديل التنبيه»: «الوقت» = «لحظي» or «في
   expect(saved('r1').at).toBe('12:30');
 });
 
-test('3.1 «لحظي»: the time fields go, the lines say «أول ما الحاجة تحصل» and that e-mail and WhatsApp wait for the quiet hours; saved as instant with its old time kept; back to «في ميعاد» brings the time back', async ({ page }) => {
+test('3.1 «لحظي»: the time fields go, the lines say «أول ما الحاجة تحصل» and that e-mail and WhatsApp wait for the quiet hours; saved as instant with its old time kept; back to «ميعاد محدد» brings the time back', async ({ page }) => {
   await signIn(page, 'settings-notifications');
   const form = await edit(page, 'r2');
   await expect(form.locator('[data-nr-how]')).toHaveText('بيتبعت مع كل حدث جديد من الوقت ده كل يوم.');
-  await mode(form, 'now').click();
-  await expect(mode(form, 'now')).toHaveAttribute('aria-checked', 'true');
+  await when(page, form, 'لحظي');
   await expect(form.locator('[data-st-time]')).toHaveCount(0);
-  await expect(form.locator('[data-st-hint]')).toContainText('أول ما الحاجة تحصل');
-  await expect(form.locator('[data-st-hint]')).toContainText('الإيميل والواتساب بيستنوا لآخر ساعات الهدوء');
+  await expect(form.locator('[data-nr-now]')).toContainText('أول ما الحاجة تحصل');
+  await expect(form.locator('[data-nr-now]')).toContainText('الإيميل والواتساب بيستنوا لآخر ساعات الهدوء');
   await expect(form.locator('[data-nr-how]')).toHaveText('بيتبعت أول ما الحدث يحصل — في أي وقت.');
-  await expect(mode(form, 'now')).toBeFocused(); // the form drew again and the choice kept the focus
+  await expect(form.locator('#nr-when')).toBeFocused(); // the form drew again and the list kept the focus
   await form.locator('[data-nr-save]').click(); await expect(form).toHaveCount(0);
   expect([saved('r2').instant, saved('r2').at]).toEqual([true, '00:00']);
   await expect(rule(page, 'r2').locator('[data-nr-when]')).toHaveAttribute('data-nr-when', 'now');
   await expect(rule(page, 'r2').locator('[data-nr-when]')).toContainText('لحظي · كل 24 ساعة');
   // a state's alert says how «لحظي» and the repeat go together
   const st = await edit(page, 'r1');
-  await mode(st, 'now').click();
+  await when(page, st, 'لحظي');
   await expect(st.locator('[data-nr-how]')).toHaveText('بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.');
-  // back to «في ميعاد»: the time it had
-  await mode(st, 'at').click();
+  // back to «ميعاد محدد»: the time it had
+  await when(page, st, 'ميعاد محدد');
   await expect(st.locator('#nr-at-h')).toHaveValue('9'); await expect(st.locator('#nr-at-m')).toHaveValue('00');
   await st.getByRole('button', { name: 'إلغاء', exact: true }).click();
   expect(saved('r1').instant).not.toBe(true);
 });
 
-test('3.1 a report with a fixed time has «في ميعاد» only: the day\'s summary, and any alert turned «تقرير» — «لحظي» is not offered and never saved; the server refuses it too', async ({ page }) => {
+test('3.1 a report with a fixed time has no «لحظي»: the day\'s summary, and any alert turned «تقرير» — «لحظي» is not offered and never saved; the server refuses it too', async ({ page }) => {
   await signIn(page, 'settings-notifications');
   await expect(rule(page, 'r3')).toBeVisible(); // the tree may draw again as the settings land — the row's own menu click scrolls to it
   const form = await edit(page, 'r3');
-  await expect(form.locator('[data-send-time="nr-at"] [data-st-mode]')).toHaveText(['في ميعاد']);
-  await expect(form.locator('[data-st-note]')).toHaveText('ده تقرير بميعاد ثابت — بيتبعت «في ميعاد» بس، مفيش «لحظي».');
+  expect(await whenOptions(page, form)).toEqual(['ميعاد محدد', 'ميعاد ويوم محدد']);
+  await expect(form.locator('[data-nr-fixed]')).toHaveText('ده تقرير بميعاد ثابت — مفيش «لحظي».');
   await expect(form.locator('#nr-at-h')).toHaveValue('9'); await expect(form.locator('#nr-at-m')).toHaveValue('30'); await expect(form.locator('[data-st-ap="م"]')).toHaveAttribute('aria-checked', 'true');
   await form.getByRole('button', { name: 'إلغاء', exact: true }).click();
   // an instant alert turned «تقرير»: «لحظي» goes and the report is saved «في ميعاد»
   const f2 = await edit(page, 'r2');
-  await mode(f2, 'now').click();
+  await when(page, f2, 'لحظي');
   await f2.locator('[data-nr-mode-pick="report"]').click();
-  await expect(f2.locator('[data-send-time="nr-at"] [data-st-mode]')).toHaveText(['في ميعاد']);
+  await expect(f2.locator('#nr-when')).toContainText('ميعاد محدد');
+  expect(await whenOptions(page, f2)).toEqual(['ميعاد محدد', 'ميعاد ويوم محدد']);
   await expect(f2.locator('#nr-at-h')).toHaveValue('12');
   await f2.locator('[data-nr-save]').click(); await expect(f2).toHaveCount(0);
   expect([saved('r2').mode, saved('r2').instant]).toEqual(['report', false]);
@@ -146,14 +157,14 @@ test('3.1 a report with a fixed time has «في ميعاد» only: the day\'s su
     const say = async (x) => { const r = await window.IBSettings.notifRuleSave({ ...base, ...x }); return r.ok ? 'ok' : r.message; };
     return [await say({ instant: true, mode: 'report' }), await say({ element: 'daily', type: 'summary', state: 'day', instant: true }), await say({ repeat: '10m' }), await say({ at: '9:00 ص' }), await say({ repeat: '15m', name: 'كل ربع ساعة' })];
   }, S1);
-  expect(out).toEqual(['التقرير ده بميعاد ثابت — اختار «في ميعاد» واكتب الساعة', 'التقرير ده بميعاد ثابت — اختار «في ميعاد» واكتب الساعة', 'أقل تكرار مسموح 15 دقيقة',
+  expect(out).toEqual(['التقرير ده بميعاد ثابت — اختار «ميعاد محدد» أو «ميعاد ويوم محدد» واكتب الساعة', 'التقرير ده بميعاد ثابت — اختار «ميعاد محدد» أو «ميعاد ويوم محدد» واكتب الساعة', 'أقل تكرار مسموح 15 دقيقة',
     'اكتب الميعاد صح: الساعة من 1 لـ 12 والدقيقة من 00 لـ 59 وبعدها ص أو م — زي 9:05 ص', 'ok']);
   expect(mock.notif.rules.filter((r) => r.name === 'تجربة')).toEqual([]);
   // a saved «كل N دقيقة» keeps its own line on the card and in the list
   await expect(rule(page, 'r4').locator('[data-nr-when]')).toContainText('10:00 ص · كل 30 دقيقة');
   const f4 = await edit(page, 'r4');
   await f4.locator('#nr-repeat').click();
-  await expect(page.getByRole('option')).toHaveText(['غير متكرر', 'كل 24 ساعة', 'كل 48 ساعة', 'أسبوعيًا', 'شهريًا', 'أيام محددة من الشهر', 'كل 30 دقيقة']);
+  await expect(page.getByRole('option')).toHaveText(['غير متكرر', 'كل 24 ساعة', 'كل 48 ساعة', 'أسبوعيًا', 'شهريًا', 'كل 30 دقيقة']);
 });
 
 test('3.1 the quiet hours under the channels: what they are, and «تعديل» with the same typed time — e-mail and WhatsApp wait for their end, the bell shows at once', async ({ page }) => {
@@ -203,7 +214,7 @@ test('3.1 the same component wherever a send time is picked: a role\'s daily sum
   await expect(mine).toHaveAttribute('data-st-value', '19:15');
 });
 
-test('3.1 on a phone (390): the send time fits the form — the two choices, the hour and the minute and ص / م on one line, nothing wider than the popup', async ({ page }) => {
+test('3.1 on a phone (390): the send time fits the form — the hour and the minute and ص / م on one line, nothing wider than the popup', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'settings-notifications');
   await expect(rule(page, 'r1')).toBeVisible();
@@ -215,6 +226,6 @@ test('3.1 on a phone (390): the send time fits the form — the two choices, the
     return { out, oneLine: Math.abs(t.top - a.top) < 12 || (a.top >= t.top && a.bottom <= t.bottom + 1), font: parseFloat(getComputedStyle(hInp).fontSize), scroll: m.scrollWidth <= m.clientWidth + 1 }; });
   expect(fit.out).toBe(0); expect(fit.oneLine).toBe(true); expect(fit.scroll).toBe(true);
   expect(fit.font).toBeGreaterThanOrEqual(16); // a typed field on a phone: no zoom on focus
-  await mode(form, 'now').click();
+  await when(page, form, 'لحظي');
   await expect(form.locator('[data-st-time]')).toHaveCount(0);
 });

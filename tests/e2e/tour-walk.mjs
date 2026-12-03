@@ -44,6 +44,9 @@ async function fillRinged(page) {
   if (process.env.TOUR_DEBUG) console.log('typed', JSON.stringify(info), '→', await page.evaluate(() => { const e = window.IBTour._test.el(); return e ? (e.id || e.tagName) + '=' + (e.value || '') + ' focus=' + (document.activeElement && document.activeElement.id) : 'none'; }));
   return 'typed';
 }
+// the step's thing pressed as the member would — gone between the read and the press (CI 3 Dec, PR #157: the settings page drew itself
+// again once its data landed and the tour looked for its thing anew, `el()` null) = nothing pressed: the walk reads the step again
+const press = (page) => page.evaluate(() => { const el = window.IBTour._test.el(); if (!el || !el.isConnected) return false; el.scrollIntoView({ block: 'center' }); el.click(); return true; });
 export async function walk(page, id, o) {
   // a settings tour that ended on «حفظ» leaves its change unsaved — dropped first, as the member would («تجاهل التغييرات»)
   await page.evaluate(() => { const d = document.querySelector('[data-set-discard]'); if (d) d.click(); });
@@ -91,7 +94,7 @@ export async function walk(page, id, o) {
       // one row (a bulk price is one maker's products); two for «في انتظار المراجعة» (the first may be there already)
       if (st.next && st.picked >= (id === 'bulk.pending' ? 2 : 1)) { await page.evaluate(() => window.IBTour._test.next()); await page.waitForTimeout(300); continue; }
       if (st.next && st.picked >= 1 && !(await page.evaluate(() => { const el = window.IBTour._test.el(); return !!el && el.getAttribute('aria-checked') !== 'true'; }))) { await page.evaluate(() => window.IBTour._test.next()); await page.waitForTimeout(300); continue; }
-      await page.evaluate(() => { const el = window.IBTour._test.el(); el.scrollIntoView({ block: 'center' }); el.click(); }); await page.waitForTimeout(300); continue;
+      if (!(await press(page))) { await page.waitForTimeout(200); continue; } await page.waitForTimeout(300); continue;
     }
     // a wizard's «التالي» / «متابعة» the page keeps shut until the member's own work (the campaign's pictures): the walk ends at it
     if (await page.evaluate(() => { const el = window.IBTour._test.el(); return !!(el && el.disabled && el.matches && el.matches('.cp-next, [data-flow-next]')); })) return done();
@@ -102,7 +105,7 @@ export async function walk(page, id, o) {
       lastLine = st.line; await fillRinged(page); continue;
     }
     if (st.kind === 'form' && st.primary && st.last && !/«(التالي|متابعة)/.test(st.line)) return done(); // the tour's own save — the member's
-    await page.evaluate(() => { const el = window.IBTour._test.el(); el.scrollIntoView({ block: 'center' }); el.click(); });
+    if (!(await press(page))) { await page.waitForTimeout(200); continue; }
     await page.waitForTimeout(450);
   }
   await page.evaluate(() => window.IBTour.stop()); return 'too many steps';

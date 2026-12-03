@@ -209,8 +209,10 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // ---- the team
     case 'team.status': {
       if (st === 'eval_due') {
+        // Safwat 3 Dec («شيل من تنبيه التقييم الشهري "قبلها بكام يوم"» — 2026-12-03-alert-timing.md decision 4): no gate of its own, the
+        // rule's time says when (its days of the month); one alert a month (a due date is never written twice for the same thing)
         const end = monthEnd(today); const left = daysBetween(today, end);
-        return left <= (P ?? 2) ? [{ id: 'eval:' + today.slice(0, 7), name: 'التقييم الشهري', ref: today.slice(0, 7), line: left === 0 ? 'جه وقت تقييم الشهر' : 'فاضل ' + left + ' يوم على تقييم الشهر', entity: 'hr-evals' }] : [];
+        return [{ id: 'eval:' + today.slice(0, 7), name: 'التقييم الشهري', ref: today.slice(0, 7), line: left === 0 ? 'جه وقت تقييم الشهر' : 'فاضل ' + left + ' يوم على تقييم الشهر', entity: 'hr-evals' }];
       }
       if (st === 'no_out') {
         const hr = w.settings.hr ?? {}; const to = /^\d{2}:\d{2}$/.test(String(hr.workTo)) ? String(hr.workTo) : '17:00';
@@ -448,8 +450,9 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // Safwat 1 Dec (his drawing — 2026-12-02-ai-alerts.md): «معلومات» = each state the alert of the assistant it belongs to (the
     // designer's trends · the media buyer's campaigns, competitors' ads and pixel · the developer's faults, WordPress, API, storage
     // and speed) and «تحديث» = what the general manager says changed in the assistants' own setup (ai-changes.js writes his notes)
-    case 'ai.info': case 'ai.update': case 'ai.buyer': case 'ai.designer': case 'ai.any':
-    case 'ai.manager': case 'ai.stock': case 'ai.cs': case 'ai.makers': case 'ai.accountant': case 'ai.hr': case 'ai.content': { // the bell's redesign decision 4
+    // (the first division's types — each built-in assistant's own, the designer's «بناء حملة», «باقي المساعدين» — are gone: Safwat 3 Dec
+    // «امسحها»; a rule saved on one is no rule — CAT.standing — and 0211 deletes it)
+    case 'ai.info': case 'ai.update': {
       const agents = rows(await db.from('ai_agents').select('id, name, perm').limit(100)); const agentPerm = (id: string) => { const a = agents.find((x) => x.id === id); return a && typeof a.perm === 'string' ? a.perm : 'marketing.view'; };
       const agentName = (id: string) => { const a = agents.find((x) => x.id === id); return a ? String(a.name) : CAT.ownerName(id) || id; };
       const G = (id: string): Group => ({ g: 'agent', id, name: agentName(id) }); // the assistant the alert comes from
@@ -494,16 +497,6 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
           return storageFull(u.data, (w.settings.system ?? {}).storage, P ?? 80).map((e) => ({ ...e, group: G('dev') })); }
         return [];
       }
-      // ---- the first division's types (the rules saved on them)
-      // the bell's redesign decision 4: a built-in assistant's own type — its team's daily summary, the work late at its team, its rules
-      if (CAT.AGENTS.some(([id]: [string, string]) => id === ty)) {
-        const R = String; const want = st === 'summary' ? (n: Json) => /^team:/.test(R(n.ref)) : st === 'late' ? (n: Json) => /^(late|cs-late):/.test(R(n.ref)) : (n: Json) => /^rule:/.test(R(n.ref));
-        return notes(ty, want);
-      }
-      // the assistants the admin added (the built-in ones have their own types)
-      if (ty === 'any') return notes(null, (n) => !['buyer', 'designer', 'dev'].concat(CAT.AGENTS.map(([id]: [string, string]) => id)).includes(String(n.agent)));
-      if (ty === 'designer' && st === 'campaign') return rows(await db.from('mkt_campaigns').select('id, name, created_at, archived_at').gte('created_at', since).is('archived_at', null).limit(200))
-        .map((c) => ({ id: 'camp:' + c.id, name: String(c.name ?? 'كامبين'), state: 'كامبين جديدة', line: 'كامبين جديدة: ' + String(c.name ?? '').slice(0, 80), entity: 'marketing', users: mkt }));
       return [];
     }
     // ---- the makers
@@ -819,7 +812,8 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant').limit(500); // 0194: «لحظي»
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience').limit(500); // 0212: the recipients' level
+  if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant').limit(500); // before 0212 (everyone in the roles); 0194: «لحظي»
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level').limit(500); // before 0194; 0165: the level the admin picked
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds').limit(500); // before 0165
   if (rl.error) rl = await db.from('notif_rules').select(COLS).limit(500); // before 0162 (one element, «فردي»)
@@ -843,6 +837,7 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
       const since = rule.last_run ?? new Date(Math.max(Date.parse(rule.updated_at ?? ctx.now), ctx.nowMs - 20 * 60_000)).toISOString();
       const parts: Json[] = CAT.partsOf(rule); // the rule's own element + its extra ones (0162 — Safwat 24 Nov)
       const lineOf = (p: Json) => (p.element === 'daily' ? (e: Ent, m: Json) => dailyLine(e, m, w) : undefined);
+      let allDue = true; let found = false; // every part a «due» one, and whether one of them found something due
       if (rule.mode === 'report') {
         // «تقرير»: one alert per member and run with all the parts' things; the run renews it (the old one leaves the bell)
         if (due && rule.active !== false) {
@@ -854,10 +849,12 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
       } else for (const p of parts) {
         // «فردي»: each part as its own rule (its kind, its entities); an extra part's entity ids carry «x<part>|»
         const kind = CAT.kindOf(p); const its = mine.filter((a) => partOfKey(a.entity_id) === p.part);
+        if (kind !== 'due') allDue = false;
         const needState = rule.active !== false && kind === 'state' && (due || (rule.show === 'until_state' && its.length > 0));
         const raw = due || needState ? await entities(db, w, ctx, p, since) : null;
         const ents = raw ? raw.map((e) => (p.part ? { ...e, id: partKey(p.part, e.id) } : e)) : null;
         if (due && ents) {
+          if (ents.length) found = true;
           const existing = rows(await db.from('alerts').select('id, entity_id, user_id, at, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000));
           const plan = writePlan({ rule: p, ents, existing, members: w.members, roles: w.roles, now: ctx.now, lineFor: lineOf(p), clock: nowOf(ctx.cairo, ctx.nowMs) });
           inserts.push(...plan.inserts); retired.push(...plan.retire); sum.replaced += plan.retire.length;
@@ -865,7 +862,9 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
         const inState = kind === 'state' && ents ? new Set(ents.map((e) => e.id)) : null;
         hides.push(...hidePlan({ rule: p, alerts: its.filter((a) => !retired.includes(a.id)), inState, reads, now: ctx.now }));
       }
-      if (due && rule.mode !== 'report') { ranIds.push(rule.id); sum.ran++; }
+      // a «due» rule (a date that comes near) counts as run — its `last_run` — only when something was due: «شهريًا» is the first tick of
+      // the month that finds it, not the 1st at its time (the three monthly rules never wrote an alert — Safwat 3 Dec, the plan's decision 5)
+      if (due && rule.mode !== 'report' && (found || !allDue)) { ranIds.push(rule.id); sum.ran++; }
     } catch (e) { sum.failed++; console.error('notify rule ' + String(rule.id).slice(0, 8) + ': ' + String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 120)); }
   }
   // the alerts of a rule the admin deleted keep their sub-section and lose the rule: they leave the bell

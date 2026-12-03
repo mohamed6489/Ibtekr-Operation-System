@@ -73,7 +73,9 @@
   };
   // the card itself — the same in a maker's late orders and in the order's own view: o.num (the number — a link or plain), o.who (the
   // order / the customer or the maker), o.tags (age, delay), o.line (a product's row)
-  const subCard = (g, o) => h('article', Object.assign({ class: 'ap-sc' + (o.tone ? ' ' + o.tone : ''), 'data-ap-sub': g.sid || '' }, o.attrs || {}),
+  // the tone is `tone-late` / `tone-risk` (Safwat 3 Dec — «مش كلهم شبه بعض»): a bare `late` met the page-wide `.late` (an inline red
+  // word) and turned the late cards into a row of three — head, products and foot side by side
+  const subCard = (g, o) => h('article', Object.assign({ class: 'ap-sc' + (o.tone ? ' tone-' + o.tone : ''), 'data-ap-sub': g.sid || '', 'data-ap-tone': o.tone || null }, o.attrs || {}),
     h('header', { class: 'ap-sc-h' },
       h('div', { class: 'ap-sc-id' }, h('span', { class: 'ap-sc-k' }, g.sid ? 'الأوردر الفرعي' : 'الأوردر'), o.num),
       h('div', { class: 'ap-sc-who' }, (o.who || []).filter(Boolean)),

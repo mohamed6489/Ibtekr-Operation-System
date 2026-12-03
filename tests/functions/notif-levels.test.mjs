@@ -26,10 +26,9 @@ test('showOf: the level\'s «تفاصيل الظهور» — every value a rule 
   }
 });
 
-test('every built-in assistant has its own type with the three states', () => {
-  const ai = C.el('ai').types.map((t) => t.id);
-  for (const [id] of C.AGENTS) assert.ok(ai.includes(id), id);
-  assert.deepEqual(C.typeOf('ai', 'stock').states.map((s) => s.id), ['summary', 'late', 'rules']);
+test('the built-in assistants\' own types are gone (Safwat 3 Dec «امسحها» — 0211): «الذكاء الاصطناعي» = معلومات · تحديث', () => {
+  assert.deepEqual(C.el('ai').types.map((t) => t.id), ['info', 'update']);
+  for (const [id] of C.AGENTS) { assert.equal(C.typeOf('ai', id), null, id); assert.equal(C.gone('ai', id), true, id); }
 });
 
 test('metaOf: the level, who it is about and the counts — and nothing else', () => {

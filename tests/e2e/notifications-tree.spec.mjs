@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW, ART_LOGO, IMG } from './supabase-mock.mjs';
+import { cairoDay } from './cairo.mjs';
 
 // The notifications' new structure (Safwat 24 Nov — docs/superpowers/plans/2026-11-24-notifications.md, 0157): «الإعدادات › التنبيهات»
 // is the tree the bell shows — the admin adds a main section, a sub-section under it and an alert (element › type › state, time, repeat,
@@ -232,7 +233,7 @@ test('Safwat 29 Nov — his second drawing in the alert form: «طلبات ال�
   await f2.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']);
   await page.getByRole('option', { name: 'التقييم الشهري' }).click();
   await f2.locator('#nr-type').click(); await page.getByRole('option', { name: 'تحديث' }).click();
-  await f2.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']); // + the members' own changes (Safwat 2 Dec)
+  await f2.locator('#nr-state').click(); await expect(page.getByRole('option')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو', 'تغيير صلاحيات']); // + the members' own changes (Safwat 2 Dec)
 });
 
 
@@ -393,6 +394,36 @@ test('the makers\' alert popup reviewed: one alert block with a 44px mark, his l
   await expect.poll(() => mock.orderItems.filter((i) => i.order_id === 180686).map((i) => [i.id, i.status || ''])).toEqual([[5003, 'مؤكد'], [5004, 'قيد التنفيذ']]);
   await pop.locator('[data-ap-back]').click(); await expect(pop.locator('[data-ap-view="main"]')).toBeVisible();
   await expect(pop.locator('[data-ap-act="share"]')).toBeEnabled(); await expect(pop.locator('[data-ap-act="maker"]')).toHaveCount(1);
+});
+
+// Safwat 3 Dec («مش كلهم شبه بعض»): a late sub-order's card is the same stacked card as an about-to-be one — its head on top, its products
+// under it, its foot last, each the card's width. Its tone was the class `late`, and the page-wide `.late` (an inline red word) made it a
+// row of three (head, products and foot side by side, «حالة المنتج» over the SKU)
+test('the makers\' alert popup: a late sub-order\'s card stacks like any other — head, products, foot, each the card\'s width', async ({ page }) => {
+  await page.route(ART_LOGO, (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#888"/></svg>' }));
+  const ART = 'a0000000-0000-4000-8000-000000000001';
+  mock.orders.find((o) => o.id === 180686).confirm_at = cairoDay(-10); // confirmed 10 days ago: past the 7 days of making — late
+  mock.orderItems.find((i) => i.id === 5004).removed = false;
+  mock.alerts = [{ id: 701, at: iso(10), kind: 'rule:makers.making', title: 'أوردر فرعي متأخر', body: 'x', role_id: null, user_id: ADMIN_ID, entity: 'makers', entity_id: 'mk:late:a', read_at: null, rule_id: 'r1', section_id: S1, hide_at: null,
+    meta: { lv: 'critical', g: 'vendor', gid: ART, gname: 'Art Craft', n: 1, pcs: 3, st: 'late', sk: 'late', nums: ['180686'], v: { n: 'Art Craft', s: 'متأخر' } } }];
+  mock.alertReads = [];
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, 'orders');
+  await expect.poll(() => page.evaluate(() => !!(window.OrdersApp && window.OrdersApp.get && window.OrdersApp.get('180686')))).toBe(true);
+  await page.locator('.notif-btn').click();
+  await page.locator('.menu.notif .ntf-item').first().locator('.txt>b').click();
+  const pop = page.locator('.modal[data-alert-popup]'); await expect(pop).toBeVisible();
+  const grp = pop.locator('[data-ap-late-order="180686"]'); await expect(grp).toHaveCount(1);
+  await expect(grp).toHaveAttribute('data-ap-tone', 'late');
+  await expect(grp.locator('.ap-sc-h [data-ap-dl]')).toHaveText(/متأخر/);
+  const shape = await grp.evaluate((c) => { const r = (q) => c.querySelector(q).getBoundingClientRect(); const cs = getComputedStyle(c); const card = c.getBoundingClientRect();
+    const hd = r('.ap-sc-h'); const ln = r('.ap-sc-lines'); const ft = r('.ap-sc-f');
+    return { bare: c.classList.contains('late'), dir: cs.display + ' ' + cs.flexDirection, stacked: hd.bottom <= ln.top + 1 && ln.bottom <= ft.top + 1,
+      wide: [hd, ln, ft].every((x) => Math.abs(x.width - (card.width - 5)) <= 2), color: getComputedStyle(c.querySelector('.ap-sc-f')).color !== getComputedStyle(c.querySelector('[data-ap-dl]')).color }; });
+  expect(shape).toEqual({ bare: false, dir: 'flex column', stacked: true, wide: true, color: true });
+  // the product's status sits beside the product, never over its SKU
+  const over = await grp.locator('.ap-line').first().evaluate((l) => { const a = l.querySelector('.ap-sku').getBoundingClientRect(); const b = l.querySelector('.ap-ls').getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; });
+  expect(over).toBe(false);
 });
 
 // the same popup on a phone: nothing off the screen, the status lists a finger wide

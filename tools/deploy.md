@@ -2829,7 +2829,8 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
    - `updated` / `refused` بأرقام ← المفتاح سليم: `select id, bosta_cod, bosta_cod_due, bosta_cod_error from orders where id in (…)` بيقول كل أوردر اتعدّل تحصيله ولا بوسطة رفضته وليه.
 
 #### 2.7.170 «آخر إعلانات المنافسين» — الميديا باير بيقراها من مكتبة إعلانات ميتا (`docs/superpowers/plans/2026-12-01-rival-ads.md` — `0191`)
-> **لو بيتطبّق بعد `0196` (المرتبات — §2.7.176):** الـ migration ده بيعيد تعريف `data_wipe_map()` بقايمة أقدم — شغّل بلوك `data_wipe_map()` بتاع `0196` تاني بعده.
+> **لو بيتطبّق بعد `0196` (المرتبات — §2.7.176):** الـ migration ده بيعيد تعريف `data_wipe_map()` بقايمة أقدم — شغّل بلوك `data_wipe_map()` بتاع آخر migration عرّفها (`0203` لحد دلوقتي) تاني بعده.
+> **اتعمل على الحي 3 ديسمبر:** `0191` و`0192` في migration واحد `0191_rival_ads_0192_price_scans` (بعد `0210`): الجدولين و`serp_use_claim` / `serp_use_refund` و`data_cleanup` زي `0192`، و`data_wipe_map()` زي `0203` — بروفة محلية بنفس ترتيب الحي عدّت كل `db-test`، والحي اتشيّك (بصمة `data_wipe_map` = `0203` وفيها الجدولين و`acc_subscriptions` و`hr_payroll_edits`)، و`rls-live` `rls_rival_ads` و`rls_price_scans` ✓. `mkt-publish` كان منشور من دمج #101 (`3b7a3c24`) وملفاته مااتغيّرتش بعدها — مفيش نشر. فاضل الخطوة 5: مفتاح SerpApi في «الربط بالمنصات» (مش في Vault `app_serpapi` وقت التطبيق).
 الميديا باير بيرد على «آخر إعلانات المنافسين» / «إعلانات ‹منافس›» بنفسه (من غير موديل): `mkt-publish` `rival_ads` بيقرا مكتبة إعلانات ميتا عن طريق SerpApi (`engine=meta_ad_library` — قراية بس) بمفتاح SerpApi اللي في «الربط بالمنصات» (نفس مفتاح التريندات — §2.7.149)، والإعلانات في `mkt_rival_ads`. **بالطلب بس** — مفيش cron.
 1. **طبّق `0191_rival_ads.sql`** (الجدول بـ RLS وgrants، و`data_wipe_map` و`data_cleanup` بالجدول الجديد).
 2. **انشر `mkt-publish`** (قبل الواجهة أو معاها — من غير الـ migration بيرد 503 `not_ready`). **ومن `0192` (§2.7.171):** حدّ بحثات اليوم بيتحجز بـ `serp_use_claim` اللي في `0192`، فنسخة `mkt-publish` اللي بعد `0192` محتاجة الـ migrationين مع بعض — `0191` لوحده = 503 `not_ready` لأول بحث.
@@ -2843,7 +2844,8 @@ Meta مابتبعتش webhook رسايل إنستجرام والتطبيق في 
 - **الباقة:** المجاني 250 بحث في الشهر لكل اللي على المفتاح (تريندات جوجل ≈ 60 + الإعلانات 186 بالكتير). لو صفوت كبّر الباقة: `ADS_DAY_MAX` في `_shared/mkt-rival-ads.js` (واختباره) ثم نشر `mkt-publish`.
 
 #### 2.7.171 «أسعار المنافسين» — التشغيل الذكي بيدوّر بجوجل لينس ويطلّع شيت (`docs/superpowers/plans/2026-12-01-price-scan.md` — `0192`)
-> **لو بيتطبّق بعد `0196` (المرتبات — §2.7.176):** الـ migration ده بيعيد تعريف `data_wipe_map()` بقايمة أقدم — شغّل بلوك `data_wipe_map()` بتاع `0196` تاني بعده.
+> **لو بيتطبّق بعد `0196` (المرتبات — §2.7.176):** الـ migration ده بيعيد تعريف `data_wipe_map()` بقايمة أقدم — شغّل بلوك `data_wipe_map()` بتاع آخر migration عرّفها (`0203` لحد دلوقتي) تاني بعده.
+> **اتعمل على الحي 3 ديسمبر مع `0191`** — شوف §2.7.170.
 «التشغيل الذكي» بيرد على «أسعار المنافسين» / «سعّرلي المنتج …» / «جوجل لينس» بنفسه (من غير موديل): العضو بيختار المنتجات في الشات، و`mkt-publish` `price_scan` بيدّي صورة كل منتج لجوجل لينس عن طريق SerpApi (`engine=google_lens` — قراية بس) بمفتاح SerpApi اللي في «الربط بالمنصات»، وآخر قراية لكل منتج في `price_scans`. **بالطلب بس** — مفيش cron.
 1. **طبّق `0192_price_scans.sql`** (الجدول بـ RLS وgrants، و`data_wipe_map` و`data_cleanup` بالجدول الجديد، و**`serp_use_claim` / `serp_use_refund`** — حجز حدّ بحثات SerpApi اليومي في جملة واحدة تحت قفل الصف، `service_role` بس، للأسعار ولإعلانات المنافسين) — بعد `0191`.
 2. **انشر `mkt-publish`** (من غير الـ migration بيرد 503 `not_ready`).
@@ -3092,3 +3094,20 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **اتأكد:** «الحسابات › الاشتراكات» — أعمدة النوع / الباقة / السعر ($) / إجمالي الدفعات ($)، و«تعديل» بالسعر الجديد بيغيّر `acc_subscriptions.price_usd` بس (`select sub_usd from acc_expenses where sub_name = …` زي ما هو).
 5. **RLS على الحي:** workflow `rls-live` بـ `rls_acc_subscriptions` و`rls_settings_lists_all`.
 
+#### 2.7.195 التنبيهات اللي السيستم بيكتبها من غير قاعدة — في الكتالوج (`0210` — `docs/superpowers/plans/2026-12-02-direct-alerts.md`)
+1. **انشر `notify`** (الكتالوج بنسخته — الأوضاع الجديدة).
+2. **طبّق `0210_direct_alerts.sql`** (بعد `0204`؛ مالوش دعوة بـ `0205` … `0209`): `alerts_rule_of` + تريجر `alerts_rule_pick` + القواعد الافتراضية (`notif_direct_rules`).
+3. **اتأكد:** `select element||'.'||type||'.'||state, name from notif_rules where (element, type, state) in (('team','update','perms'), ('products','update','pulled'), ('ai','info','auto_stop'), ('mine','personal','note'), ('mine','personal','eval'), ('mine','personal','bank'));` ← 6؛ و`select tgname from pg_trigger where tgname = 'alerts_rule_pick';`.
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_direct_alerts rls_bell_by_role`.
+
+#### 2.7.196 تنبيهات الذكاء الاصطناعي القديمة اتشالت (`0211` — صفوت 3 ديسمبر «امسحها»، `docs/superpowers/plans/2026-12-02-ai-alerts-2.md` القرار 5)
+1. **انشر `notify`** (الكتالوج بنسخته: الأنواع القديمة في `GONE`، والمحرّك مابيقراش قاعدة عليها). الصفحة بتتنشر مع `main` — من ساعتها القواعد دي مش ظاهرة في الإعدادات ولا الجرس، حتى قبل الـ migration.
+2. **طبّق `0211_ai_old_gone.sql`** (بعد `0210`؛ مالوش دعوة بـ `0209`): `notif_ai_old_gone()` بتمسح القواعد اللي على نوع قديم (ملخص الفريق اليومي · الشغل المتأخر عند الفريق · قواعد المساعد · بناء حملة · تنبيهات «باقي المساعدين») وأي عنصر زيادة عليه، وتنبيهاتهم بتخرج من الجرس (`notif_rules_tidy_delete` — مابتتمسحش)، والأقسام الفرعية اللي فضيت (على الحي: التشغيل الذكي · خدمة العملاء الذكية · خدمة المبتكرين الذكية · المحاسب الذكي · الموارد البشرية الذكية · المحتوى الذكي · باقي المساعدين). قبله على الحي: 21 قاعدة و14 تنبيه ظاهر.
+3. **اتأكد:** `select count(*) from notif_rules where element = 'ai' and (notif_rule_moved(element, type, state))[2] not in ('info', 'update');` ← 0؛ و`select s.name from notif_sections s join notif_sections m on m.id = s.parent_id where m.name = 'مساعدين الذكاء الاصطناعي' order by s.sort;` ← المدير العام · الميديا باير الذكي · الديزاينر الذكي · المبرمج الذكي؛ و`select public.notif_ai_old_gone();` ← 0.
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_ai_old_gone rls_bell_by_role rls_ai_alerts rls_bell_redesign rls_notif_rules`.
+
+#### 2.7.197 وقت إرسال التنبيه بتلات اختيارات + مستوى المستلم (`0212` — صفوت 3 ديسمبر، `docs/superpowers/plans/2026-12-03-alert-timing.md`)
+1. **انشر `notify`** (بيقرا `notif_rules.audience` لو موجود — وإلا كل أعضاء الأدوار زي قبل؛ «التقييم الشهري» من غير «قبلها بكام يوم»؛ و«ميعاد بيقرب» بيتحسب اشتغل لما يلاقي حاجة بس). الصفحة بتتنشر مع `main` (القايمة والأيام والمستوى بيبانوا، والمستوى بيتحفظ بعد الـ migration بس).
+2. **طبّق `0212_alert_timing.sql`** (بعد `0211`): عمود `audience` (`'all'` لكل القواعد الموجودة) وقيوده، أيام الشهر 1–29 و«لحظي» من غير أيام، `notif_rule_save` بالمستوى، `notif_rule_reaches` وتريجر `notif_rules_tidy` بالمستوى (تنبيه العضو اللي المستوى الجديد مابيوصلوش بيخرج من الجرس)، و`notif_eval_days()` — قاعدة «جه وقت التقييم» (شهريًا 9:00 ص وقبلها بيومين) بقت «ميعاد ويوم محدد» يوم 28 الساعة 9:00 ص — و`last_run` اتمسح للقواعد الشهرية («المرتبات» · «الاشتراكات» · «تقفيل حسابات المبتكرين») اللي ماكتبتش تنبيه في آخر 31 يوم.
+3. **اتأكد:** `select count(*) from notif_rules where audience <> 'all';` ← 0؛ و`select repeat, days, at, param from notif_rules where element = 'team' and type = 'status' and state = 'eval_due';` ← `days` · `{28}` · `09:00` · فاضي؛ و`select public.notif_eval_days();` ← 0؛ و`select count(*) from notif_rules where repeat = 'days' and not (days <@ array[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29]);` ← 0.
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_alert_timing rls_notif_rule_tidy rls_notif_rules rls_notif_send_time rls_bell_by_role`.

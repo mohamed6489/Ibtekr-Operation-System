@@ -19,9 +19,16 @@ test.beforeEach(async ({ page }) => { test.skip(LIVE, 'asserts on the mocked Sup
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); if (mock) expect(mock.unhandled).toEqual([]); });
 async function open(page, hash, opts, before) {
   mock = await installSupabaseMock(page, opts || {}); if (before) before(mock);
+  await page.addInitScript(() => { window.__srDraws = 0; document.addEventListener('ib:accounts', () => { window.__srDraws += 1; }); });
   await page.goto('/'); await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);
   await page.getByRole('button', { name: 'دخول', exact: true }).click(); await expect(page.locator('#root')).toBeVisible();
   if (hash) await page.evaluate((x) => { location.hash = x; }, hash);
+  await settled(page);
+}
+// the tab is drawn again as each of its reads lands (ib:accounts — the period's sales, its orders …): act once they stopped, or a drag
+// holds a card the next drawing replaced (its box reads null)
+async function settled(page) {
+  await expect(zone(page)).toBeVisible(); let last = -1; await expect.poll(async () => { const n = await page.evaluate(() => window.__srDraws); const same = n === last; last = n; return same; }, { intervals: [400] }).toBe(true);
 }
 const zone = (page) => page.locator('main:not([hidden]) [data-sr-zone]');
 const item = (page, id) => zone(page).locator('[data-sr-item="' + id + '"]');

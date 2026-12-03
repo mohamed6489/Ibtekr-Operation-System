@@ -152,8 +152,8 @@ test('«الذكاء الاصطناعي» on the drawing: every state of «مع�
   // the first division's ids: the catalogue moves them (IBReportAsk.partsOf / the smart actions read a saved part through it)
   assert.deepEqual(C.moved('faults', 'fault', 'found'), ['ai', 'info', 'faults']); assert.deepEqual(C.moved('ai', 'buyer', 'trends'), ['ai', 'info', 'trends']);
   assert.equal(R.reportable('faults', 'fault', 'found'), false); assert.equal(R.reportable('ai', 'dev', 'wp'), false);
-  // what his drawing does not hold reads as it did
-  assert.equal(R.reportable('ai', 'stock', 'summary'), true); assert.equal(R.reportable('ai', 'any', 'notes'), true);
+  // what his drawing does not hold is gone (Safwat 3 Dec «امسحها» — 0211): no report reads it any more
+  assert.equal(R.reportable('ai', 'stock', 'summary'), false); assert.equal(R.reportable('ai', 'any', 'notes'), false); assert.equal(R.reportable('ai', 'designer', 'campaign'), false);
   // his second drawing (2 Dec): the media buyer's «نشر بوست» is the manager's «تحديث › نشر بوست» (a saved part reads through moved())
   assert.equal(R.reportable('ai', 'buyer', 'post'), false); assert.deepEqual(C.moved('ai', 'buyer', 'post'), ['ai', 'update', 'post_publish']);
   assert.deepEqual(R.needsOf(P('ai', 'update', 'post_publish')), ['mkt']); assert.deepEqual(R.needsOf(P('ai', 'info', 'posts')), ['mkt']);

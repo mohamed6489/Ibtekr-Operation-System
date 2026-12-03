@@ -780,7 +780,6 @@ div.nr-tog{cursor:default}
 .nr-icons .help{margin:0}
 @media (pointer:coarse){.nr-icon-opt{min-width:44px;height:44px}}
 .nr-lv.lv-normal{background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);border-color:var(--color-brand-default)}
-.modal.nr-modal{inline-size:min(760px,calc(100vw - 32px));max-inline-size:none}
 @media (max-width:767px){
   .nr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .nr-mode-cards{grid-template-columns:1fr}
@@ -790,7 +789,6 @@ div.nr-tog{cursor:default}
   .nr-rule>.pop-anchor{position:absolute;inset-inline-end:6px;bottom:8px}
   .nr-rule-main{grid-column:1/-1}
   .nr-form .row.cols3,.nr-form .row.cols2{grid-template-columns:1fr}
-  .nr-sec-note{display:none}
   .nr-sub-h{flex-wrap:nowrap}.nr-sub-h b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nr-sub-h .nr-count{white-space:nowrap}
 }
 
@@ -816,6 +814,77 @@ div.nr-tog{cursor:default}
 /* «الذكاء الاصطناعي»: the assistant the alert comes from (Safwat 1 Dec — 2026-12-02-ai-alerts.md) */
 .nr-owner{display:flex;align-items:center;gap:8px;margin:0;padding:8px 12px;border-radius:var(--radius-md,8px);background:var(--color-brand-subtle-bg);color:var(--color-text-primary);font-size:13px;line-height:1.6}
 .nr-owner .ic{flex:none;color:var(--color-brand-default)}
+
+/* the alert's form (Safwat 3 Dec — «عيد تصميم بواباب اضافة تنبيه بشكل منظم و احترافي», 2026-12-03-alert-form.md): numbered section cards
+   on the popup's light layout — the icon and title with what the section is for under them, a line under the head, the fields two side by
+   side from 768px —; beside them from 1100px a side that stays in sight (the alert as the bell will show it, the summary, how it is sent),
+   under them on a phone; a refused save says why beside «حفظ». Tokens only; nothing hidden on a phone */
+.modal.nr-modal{inline-size:min(1080px,calc(100vw - 32px));max-inline-size:none}
+.modal.nr-modal .modal-b{background:var(--color-bg-layout)}
+.nr-modal .nr-form{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.nr-f-main{display:flex;flex-direction:column;gap:14px;min-width:0}
+.nr-modal .nr-sec{gap:0;padding:0;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:12px;box-shadow:var(--shadow-card)}
+.nr-modal .nr-sec-h{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-bottom:1px solid var(--color-border-subtle);color:inherit}
+.nr-modal .nr-step{inline-size:26px;block-size:26px;font-size:13px}
+.nr-sec-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.nr-sec-tt{display:flex;align-items:center;gap:6px;color:var(--color-brand-default);line-height:26px}
+.nr-sec-tt b{font-size:15px}
+.nr-modal .nr-sec-note{margin:0;font-size:12.5px;line-height:1.5;color:var(--color-text-secondary)}
+.nr-sec-b{display:flex;flex-direction:column;gap:14px;padding:16px;min-width:0}
+.nr-sec-wait{margin:0;font-size:12.5px;color:var(--color-text-secondary)}
+.nr-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}
+.nr-grid2>.field{max-width:none}
+.nr-fld{display:flex;flex-direction:column;gap:8px}
+.nr-modal .nr-checks.nr-ch-grid{display:flex;flex-wrap:wrap;gap:8px}
+.nr-modal .nr-checks.nr-role-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px}
+.nr-modal .nr-ch-grid>*{flex:0 0 auto;min-height:40px;padding:0 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
+.nr-modal .nr-cond-add{flex-wrap:wrap}
+.nr-modal .nr-when{gap:12px}
+/* «يفضل ظاهر» and «المستوى»: the choices as cards side by side */
+.nr-opts .radios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.nr-opts .radios .radio{min-height:40px;padding:8px 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
+.nr-opts .radios .radio:hover{background:var(--color-bg-hover)}
+.nr-opts .radios .radio[aria-checked=true]{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg,#efe3cb);box-shadow:inset 0 0 0 1px var(--color-brand-default)}
+.nr-modal .nr-aud{margin-top:0;gap:8px}
+/* the template: «حط القالب الأساسي» beside its label, the variables as chips that go where the caret is */
+.nr-tpl{position:relative}
+.nr-tpl-def{position:absolute;inset-inline-end:0;top:0;display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 4px;border:0;border-radius:6px;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--color-brand-default);cursor:pointer}
+.nr-tpl-def:hover{text-decoration:underline}
+.nr-tpl-def:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:1px}
+.nr-modal .nr-vars{gap:6px}
+.nr-var{font:inherit;font-size:12px;line-height:22px;padding:0 8px;border:1px solid var(--color-border-subtle);border-radius:6px;background:var(--color-bg-tint);color:var(--color-text-primary);cursor:pointer;direction:rtl}
+.nr-var:hover{border-color:var(--color-brand-default);background:var(--color-bg-hover)}
+.nr-var:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:1px}
+/* the side */
+.nr-side{display:flex;flex-direction:column;gap:12px;min-width:0;padding:4px;margin:-4px}
+.nr-side-card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:12px;box-shadow:var(--shadow-card)}
+.nr-side-h{display:flex;align-items:center;gap:6px;color:var(--color-brand-default)}
+.nr-side-h b{font-size:14px}
+.nr-side .nr-card-prev{margin:0}
+.nr-side .nr-card-prev>.sub{display:none}
+.nr-side-empty{margin:0;font-size:12.5px;line-height:1.6;color:var(--color-text-secondary)}
+.nr-sum{margin:0;display:flex;flex-direction:column}
+.nr-sum-row{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:5px 0;border-top:1px dashed var(--color-border-subtle)}
+.nr-sum-row:first-child{border-top:0;padding-top:0}
+.nr-sum-row dt{font-size:12px;line-height:20px;color:var(--color-text-secondary)}
+.nr-sum-row dd{margin:0;font-size:12.5px;line-height:20px;font-weight:600;overflow-wrap:anywhere}
+.nr-sum-row.miss dd{font-weight:400;color:var(--color-text-secondary)}
+.nr-how{display:flex;align-items:flex-start;gap:6px;margin:0;padding:8px 10px;border-radius:8px;background:var(--color-brand-subtle-bg,#efe3cb);font-size:12.5px;line-height:1.6}
+.nr-how .ic{flex:none;margin-top:3px;color:var(--color-brand-default)}
+.nr-foot-err{display:flex;align-items:center;gap:6px;margin:0;margin-inline-end:auto;align-self:center;min-width:0;padding:6px 10px;border-radius:8px;background:var(--color-error-bg);color:var(--color-error-text);font-weight:600}
+.nr-foot-err .ic{flex:none}
+@media (min-width:1100px){
+  .nr-modal .nr-form{grid-template-columns:minmax(0,1fr) 320px}
+  .nr-side{position:sticky;top:0;max-height:calc(80vh - 182px);overflow-y:auto;scrollbar-width:thin}
+}
+@media (max-width:767px){
+  .nr-grid2,.nr-modal .nr-checks.nr-ch-grid,.nr-opts .radios{grid-template-columns:1fr}
+  .nr-modal .nr-checks.nr-role-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .nr-modal .nr-sec-h{padding:12px}.nr-sec-b{padding:12px}
+  .nr-modal .modal-f{flex-wrap:wrap;height:auto;min-height:64px;padding-block:12px}
+  .nr-foot-err{flex:1 1 100%;margin-inline-end:0}
+}
+@media (pointer:coarse){.nr-opts .radios .radio,.nr-modal .nr-ch-grid>*{min-height:44px}.nr-var{line-height:32px}.nr-tpl-def{height:32px}.nr-tpl>.field>label{min-height:32px;display:flex;align-items:center}}
 .nr-from{margin-inline-start:8px;padding:1px 8px;border-radius:999px;background:var(--color-brand-subtle-bg);color:var(--color-brand-default);font-size:12px;font-weight:600;white-space:nowrap}
 /* Safwat 28 Nov: «+ تنبيه» outlined under the filled «+ قسم فرعي» — the two buttons do not fight */
 .nr-sub-h [data-nr-add].btn{background:transparent;border:1px solid var(--color-brand-default);color:var(--color-brand-default)}

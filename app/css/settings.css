@@ -727,13 +727,12 @@ div.nr-tog{cursor:default}
 .nr-chs svg+svg{margin-inline-start:-2px}
 .nr-rule-side .sw-row{padding:0;border:0;gap:8px;flex:none}
 /* Safwat 2 Dec («تدي الاقسام اللي جوه الديف الكبيرة في صفحة التنبيهات شادوس … شوف على سبيل المثال اول اربع كروت إطار بحيث المستخدم
-   يركز علي المعلومات بسهولة» — docs/superpowers/plans/2026-12-02-alert-frames.md): every box inside the page framed like a number card of
-   «التقارير المختصرة» (.card.kpi — a 2px green frame and the card's shadow): the four numbers, the two channels and the quiet hours, a
-   main section and its sub-sections; the outbound box and a rule take the shadow (a rule keeps its level on its edge) */
-.nr-stat,.nr-ch,.nr-quiet,.nr-main,.nr-sub{border:2px solid var(--color-brand-default);box-shadow:var(--shadow-card)}
-.nr-channels{box-shadow:var(--shadow-card)}
-.nr-rule{box-shadow:var(--shadow-card)}
-.nr-sub-h{border-radius:8px 8px 0 0}
+   يركز علي المعلومات بسهولة») and 3 Dec («شيل الاستروك الاخضر من كل الاماكن اللي حطتها في الصفحة خلي بس اول ٤ كروت هما اللي فيهم استروك
+   اخضر» — docs/superpowers/plans/2026-12-02-alert-frames.md): the four numbers framed like a number card of «التقارير المختصرة» (.card.kpi —
+   a 2px green frame and the card's shadow); every other box inside the page — the two channels, the quiet hours, a main section and its
+   sub-sections, the outbound box, a rule (it keeps its level on its edge) — its own border and the card's shadow only */
+.nr-stat{border:2px solid var(--color-brand-default);box-shadow:var(--shadow-card)}
+.nr-ch,.nr-quiet,.nr-main,.nr-sub,.nr-channels,.nr-rule{box-shadow:var(--shadow-card)}
 .nr-form{display:flex;flex-direction:column;gap:14px}
 .nr-sec{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
 .nr-sec-h{display:flex;align-items:center;gap:8px;color:var(--color-brand-default)}

@@ -98,7 +98,7 @@
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
   function ruleForm(sub, rule, redraw, o) {
     const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
-    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all' }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all', makers: false, maker_tpl: '' }, rule ? JSON.parse(JSON.stringify(rule)) : {});
     // what is typed in «في ميعاد» stays between the form's redraws, right or wrong; `atErr` = what is wrong with it (the save waits)
     const tdraft = {}; let atErr = null;
     if (pre && elementsFor(sub).some((x) => x.value === pre.element) && c.typeOf(pre.element, pre.type) && c.stateOf(pre.element, pre.type, pre.state, L)) {
@@ -155,15 +155,25 @@
     // the card in the side follows what is typed (the name, the template) without drawing the form again — the field keeps its caret
     const livePrev = () => { const pv = body.querySelector('[data-nr-card-prev]'); const st = curState(); if (pv && window.IBNtfCard) pv.replaceWith(window.IBNtfCard.preview(f, st ? st.label : ''));
       const d = body.querySelector('[data-nr-tpl-default]'); if (d && (f.template || '').trim()) d.remove(); };
-    // a variable put where the caret is in «نص التنبيه» (the chips under it) — the 500 letters kept
-    const putVar = (x) => { const ta = body.querySelector('#nr-tpl'); if (!ta) return; const v = '{' + x + '}';
+    // the maker's message as it will reach him (Safwat 3 Dec — «المبتكرين» في المستلم): a sample maker, his variables only
+    const mkPrev = () => { const p = body.querySelector('[data-nr-maker-prev] .nr-mprev-t'); const st = curState(); if (p) p.textContent = c.makerSample(f, st ? st.label : '');
+      const d = body.querySelector('[data-nr-mtpl-default]'); if (d && (f.maker_tpl || '').trim()) d.remove(); };
+    // a variable put where the caret is in «نص التنبيه» (the chips under it) — the 500 letters kept; or in «رسالة المبتكر» (its 600)
+    const putVar = (x, maker) => { const ta = body.querySelector(maker ? '#nr-mtpl' : '#nr-tpl'); if (!ta) return; const v = '{' + x + '}'; const max = maker ? (c.MAKER_MSG_MAX || 600) : 500;
       const s = ta.selectionStart == null ? ta.value.length : ta.selectionStart; const e = ta.selectionEnd == null ? s : ta.selectionEnd;
-      if (ta.value.length - (e - s) + v.length > 500) { K().toast('نص التنبيه وصل لآخره (500 حرف)', 'error'); return; }
-      ta.focus(); ta.setRangeText(v, s, e, 'end'); f.template = ta.value; livePrev(); };
+      if (ta.value.length - (e - s) + v.length > max) { K().toast((maker ? 'رسالة المبتكر' : 'نص التنبيه') + ' وصل لآخره (' + max + ' حرف)', 'error'); return; }
+      ta.focus(); ta.setRangeText(v, s, e, 'end'); if (maker) { f.maker_tpl = ta.value; mkPrev(); } else { f.template = ta.value; livePrev(); } };
     const howText = (st, now, when) => (f.mode === 'report' ? 'بيتجمع كل اللي في العناصر دي في تقرير واحد يتجدد بالتكرار.'
       : st.kind === 'event' ? (now ? 'بيتبعت أول ما الحدث يحصل — في أي وقت.' : when === 'day' ? 'بيتبعت مع كل حدث جديد من الوقت ده في الأيام اللي اخترتها.' : 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.')
       : st.kind === 'due' ? (now ? 'بيتبعت مرة أول ما الميعاد يقرب.' : 'بيتبعت مرة لما الميعاد يقرب.')
       : now ? 'بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.' : when === 'day' ? 'بيتبعت لكل حاجة في الوضع ده في الأيام اللي اخترتها، طول ما هي فيه.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.');
+    // «المبتكرين» (Safwat 3 Dec): the alert's own maker — on the channels open to him (WhatsApp 2, his e-mail), never the bell
+    const MK_CH = { whatsapp: 'الواتساب (واتساب 2)', email: 'إيميله' };
+    // his WhatsApp waits on WhatsApp 2 being linked only — not the team's WhatsApp switch (that one waits on Meta's API); the tree read
+    // its state (null when unread: nothing said). His e-mail on the e-mail switch, as the team's
+    const wa2Off = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return !!(t && typeof t.wa2 === 'string' && t.wa2 !== 'connected'); };
+    const mkHow = () => { const L = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => MK_CH[k] + (k === 'whatsapp' ? (wa2Off() ? ' — واتساب 2 مش مربوط لسه' : '') : !gates()[k] ? ' — مقفول دلوقتي' : ''));
+      return L.length ? 'المبتكر صاحب الحدث بتوصله رسالته على ' + L.join(' و') + ' — والجرس للفريق بس.' : 'اختار الواتساب أو الإيميل عشان المبتكر يوصله حاجة — الجرس للفريق بس.'; };
     // the side: the alert as the bell will show it (its name and template as they are typed), every choice in a line, and how it is sent
     const side = (st, now, when, aud) => {
       const lv = levelNow(); const lvName = c.LEVELS ? (c.LEVELS.find(([k]) => k === lv) || [, ''])[1] : '';
@@ -171,13 +181,15 @@
       const time = when === 'day' && !(f.days || []).length ? t12(f.at) + ' · اختار أيام الشهر' : whenText(f);
       const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['mode', 'الطريقة', (f.mode || 'single') === 'report' ? 'تقرير' : 'فردي'],
         ['level', 'الأهمية', st ? lvName + (f.level ? '' : ' (تلقائي)') : ''], ['when', 'الإرسال', time], ['show', 'الظهور', showText(f)],
-        ['channels', 'القنوات', chans.join(' · ')], ['roles', 'المستلم', f.roles.length ? f.roles.map(roleName).join('، ') + (AUD_TAG[aud] ? ' — ' + AUD_TAG[aud] : '') : '']];
+        ['channels', 'القنوات', chans.join(' · ')],
+        ['roles', 'المستلم', [f.roles.length ? f.roles.map(roleName).join('، ') + (AUD_TAG[aud] ? ' — ' + AUD_TAG[aud] : '') : '', f.makers ? 'المبتكرين (صاحب الحدث)' : ''].filter(Boolean).join(' + ')]];
       return h('aside', { class: 'nr-side', 'aria-label': 'شكل التنبيه وملخصه' },
         h('div', { class: 'nr-side-card', 'data-nr-side-prev': '' }, h('div', { class: 'nr-side-h' }, U().Icon('bell', 'sm'), h('b', null, 'شكله في الجرس')),
           window.IBNtfCard && f.element ? window.IBNtfCard.preview(f, st ? st.label : '') : h('p', { class: 'nr-side-empty' }, 'اختار العنصر ونوع التنبيه والوضع — وهتشوف هنا الكارت زي ما هيظهر في الجرس.')),
         h('div', { class: 'nr-side-card', 'data-nr-summary': '' }, h('div', { class: 'nr-side-h' }, U().Icon('checkCircle', 'sm'), h('b', null, 'ملخص التنبيه')),
           h('dl', { class: 'nr-sum' }, rows.map(([k, l, v]) => h('div', { class: 'nr-sum-row' + (v ? '' : ' miss'), 'data-nr-sum': k }, h('dt', null, l), h('dd', null, v || 'لسه')))),
-          st ? h('p', { class: 'nr-how' }, U().Icon('zap', 'sm'), h('span', { 'data-nr-how': '' }, howText(st, now, when))) : null));
+          st ? h('p', { class: 'nr-how' }, U().Icon('zap', 'sm'), h('span', { 'data-nr-how': '' }, howText(st, now, when))) : null,
+          f.makers ? h('p', { class: 'nr-how' }, U().Icon('send', 'sm'), h('span', { 'data-nr-mk-how': '' }, mkHow())) : null));
     };
     // a refused save says why beside «حفظ» (the footer stays in sight wherever the form is scrolled)
     let m = null;
@@ -190,6 +202,8 @@
       const fixed = c.fixedTime ? c.fixedTime(f) : false; if (fixed) f.instant = false;
       const now = f.instant === true;
       const when = whenOf(f); const aud = c.AUDIENCES && c.AUDIENCES.some(([k]) => k === f.audience) ? f.audience : 'all';
+      // «المبتكرين» for an alert about one maker in «فردي» only (makersFit) — off the moment it stops being one
+      const fitMk = !!(c.makersFit && c.makersFit(f)); if (!fitMk && f.makers) f.makers = false;
       body.replaceChildren(
         h('div', { class: 'nr-f-main' },
           sec('what', 'bell', 'تفاصيل التنبيه', 'اسمه وإيه اللي بيتابعه في السيستم',
@@ -247,12 +261,19 @@
                 return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول)') : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); }))),
             h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
               h('div', { class: 'nr-checks nr-role-grid', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
-              h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.')),
+              h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),
+              // «المبتكرين» (Safwat 3 Dec): the maker the alert is about — not every maker; picking it checks WhatsApp and the bell (his
+              // choice, he takes them off as he likes); the maker never gets the bell
+              fitMk ? h('div', { class: 'nr-makers' + (f.makers ? ' on' : ''), 'data-nr-makers': f.makers ? 'on' : 'off' },
+                K().Checkbox({ label: 'المبتكرين — المبتكر صاحب الحدث بس', checked: f.makers === true, onChange: (v) => { f.makers = v;
+                  if (v) ['bell', 'whatsapp'].forEach((k) => { if (!f.channels.includes(k)) f.channels = f.channels.concat(k); });
+                  draw(); const b = body.querySelector('[data-nr-makers] [role=checkbox]'); if (b) b.focus(); } }),
+                h('p', { class: 't-small help', style: 'margin:0', 'data-nr-makers-help': '' }, 'بتوصله رسالته هو (تحت في «قالب الرسالة») على القنوات المتاحة عنده بس: الواتساب من واتساب 2 (رقم المبتكرين) والإيميل على إيميله — عمرها ما تتبعتله على الجرس.')) : null),
             // «المستوى» after the roles (Safwat 3 Dec): «الكل» · «مدير» · «موظف» — «الكل» for every alert until the admin picks
             h('div', { class: 'nr-aud nr-opts', 'data-nr-audience': aud },
               K().Radios({ name: 'nr-aud', label: 'المستوى', value: aud, options: (c.AUDIENCES || [['all', 'الكل']]).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.audience = v; draw(); const b = body.querySelector('[data-nr-audience] [role=radio][aria-checked="true"]'); if (b) b.focus(); } }),
               h('p', { class: 't-small help', style: 'margin:0', 'data-nr-aud-help': '' }, AUD_HELP[aud]))),
-          sec('msg', 'msg', 'قالب الرسالة', 'اختياري — أيقونة التنبيه والنص اللي في الكارت',
+          sec('msg', 'msg', 'قالب الرسالة', 'اختياري — أيقونة التنبيه والنص اللي في الكارت' + (f.makers ? '، ورسالة المبتكر' : ''),
             // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
             // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons
             // and one of the admin's own (0186 — «ارفع ايقونة من عندي»): «ارفع أيقونة» after the kit's, the picture picked as a tile of its own
@@ -274,7 +295,17 @@
                 onInput: (v) => { f.template = v; livePrev(); } }),
               !(f.template || '').trim() && f.element ? h('button', { type: 'button', class: 'nr-tpl-def', 'data-nr-tpl-default': '', onClick: () => { f.template = c.templateOf(f); draw(); } }, U().Icon('edit', 'sm'), h('span', null, 'حط القالب الأساسي')) : null),
             h('div', { class: 'nr-vars t-small', 'data-nr-vars': '' }, h('span', null, 'متغيرات — اضغط على واحد يتحط في النص:'),
-              c.varsOf(f).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-var': x, title: 'حط {' + x + '} في النص', onClick: () => putVar(x) }, '{' + x + '}'))))),
+              c.varsOf(f).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-var': x, title: 'حط {' + x + '} في النص', onClick: () => putVar(x) }, '{' + x + '}'))),
+            // the maker's own message (Safwat 3 Dec): his variables only — never a customer's — and how it reaches him
+            f.makers ? h('div', { class: 'nr-mtpl', 'data-nr-maker-msg': '' },
+              h('div', { class: 'nr-tpl' },
+                U().Textarea({ id: 'nr-mtpl', label: 'رسالة المبتكر', value: f.maker_tpl || '', maxlength: c.MAKER_MSG_MAX || 600, rows: 4, placeholder: 'فاضي = الرسالة الأساسية — سطر لكل سطر، و « · » بين الأجزاء',
+                  onInput: (v) => { f.maker_tpl = v; mkPrev(); } }),
+                !(f.maker_tpl || '').trim() ? h('button', { type: 'button', class: 'nr-tpl-def', 'data-nr-mtpl-default': '', onClick: () => { f.maker_tpl = c.MAKER_MSG; draw(); } }, U().Icon('edit', 'sm'), h('span', null, 'حط الرسالة الأساسية')) : null),
+              h('div', { class: 'nr-vars t-small', 'data-nr-mvars': '' }, h('span', null, 'متغيرات المبتكر — اضغط على واحد يتحط في الرسالة:'),
+                (c.MAKER_MSG_VARS || []).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-mvar': x, title: 'حط {' + x + '} في الرسالة', onClick: () => putVar(x, true) }, '{' + x + '}'))),
+              h('div', { class: 'nr-mprev', 'data-nr-maker-prev': '' }, h('span', { class: 't-label' }, 'هتوصله كده'), h('p', { class: 'nr-mprev-t' }, c.makerSample(f, st ? st.label : ''))),
+              h('small', { class: 'help' }, 'من غير أي بيانات عميل — اسمه وحالته وأرقام أوردراته بس.')) : null)),
         side(st, now, when, aud));
       syncErr();
     };
@@ -296,9 +327,12 @@
     const add = h('button', { type: 'button', class: 'nr-role-add', 'aria-label': 'إضافة دور', title: 'إضافة دور', 'aria-haspopup': 'menu', 'aria-expanded': 'false', disabled: !left.length }, U().Icon('plus', 'sm'));
     const pop = U().popover(wrap, add, (close) => U().DropdownMenu({ role: 'menu', end: true, options: left.map((x) => ({ value: x.id, label: x.name })), onSelect: (id) => { close(); save((r.roles || []).concat(id)); } }));
     add.addEventListener('click', pop.toggle); wrap.append(add);
+    // a rule to the alert's own maker (0213) may go without a role: its last role comes off too; «المبتكرين» a label of its own
+    const one = (r.roles || []).length < 2 && r.makers !== true;
     return h('div', { class: 'nr-roles', 'data-nr-roles-of': r.id }, (r.roles || []).map((x) => h('span', { class: 'nr-role' }, roleName(x),
-      h('button', { type: 'button', class: 'x', 'aria-label': 'شيل ' + roleName(x), title: (r.roles || []).length < 2 ? 'لازم دور واحد على الأقل' : 'شيل ' + roleName(x), disabled: (r.roles || []).length < 2,
-        onClick: () => save((r.roles || []).filter((y) => y !== x)) }, '×'))), wrap,
+      h('button', { type: 'button', class: 'x', 'aria-label': 'شيل ' + roleName(x), title: one ? 'لازم دور واحد على الأقل' : 'شيل ' + roleName(x), disabled: one,
+        onClick: () => save((r.roles || []).filter((y) => y !== x)) }, '×'))),
+      r.makers === true ? h('span', { class: 'nr-role nr-role-mk', 'data-nr-makers-of': r.id, title: 'المبتكر صاحب الحدث — على الواتساب أو الإيميل بس' }, 'المبتكرين') : null, wrap,
       // the level when it is not everyone (Safwat 3 Dec)
       AUD_TAG[r.audience] ? h('span', { class: 'nr-aud-tag', 'data-nr-aud': r.audience }, AUD_TAG[r.audience]) : null);
   }

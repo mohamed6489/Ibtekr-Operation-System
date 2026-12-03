@@ -1903,7 +1903,7 @@
         if (kind === 'expenses') { rows.push(['النوع', expLabel(existing.category)]);
           if (existing.category === SUBS_CAT && existing.direction !== 'deposit') rows.push(['الاشتراك', existing.subName || '—'], ['تاريخ الانتهاء', existing.subEnds ? num(D.formatDateNumeric(existing.subEnds)) : '—'],
             ['التنبيه قبل الانتهاء', (existing.subAlerts || []).map((k) => (D.SUB_ALERTS.find((a) => a[0] === k) || [, k])[1]).join(' · ') || '—'],
-            ['السعر ($)', existing.subUsd != null ? num(D.formatMoney(existing.subUsd)) : '—'], ['الباقة', existing.subPlan || '—'], ['ملاحظة', existing.subNote || '—']);
+            ['السعر ($)', existing.subUsd != null ? num(D.formatMoney(existing.subUsd)) : '—'], ['الباقة', existing.subPlan ? h('bdi', null, existing.subPlan) : '—'], ['ملاحظة', existing.subNote || '—']);
           else if (existing.direction === 'deposit') rows.push(['مصدر المبلغ', existing.beneficiaryName || '—'], ['سبب الإيداع', existing.reason || '—'], ['ملاحظات', existing.note || '—']);
           else if (existing.category === ADS_CAT) rows.push(['المنصة', existing.platform || '—'], ['تفاصيل', existing.details || '—'], ['ملاحظات', existing.note || '—']);
           else if (existing.category === PAY_CAT) rows.push(['المستفيد', existing.beneficiaryName || '—'], ['نوع التعاقد', existing.staffKind === 'freelance' ? 'فريلانس' : 'موظف'], ['ملاحظات', existing.note || '—']);
@@ -2370,7 +2370,47 @@
     // a subscription with no payment of its own here takes the rate of all the payments in dollars (their pounds ÷ their dollars)
     const both = pays.filter((e) => e.subUsd > 0 && Number(e.amount) > 0); const RATE = both.length ? both.reduce((n, e) => n + Number(e.amount), 0) / both.reduce((n, e) => n + Number(e.subUsd), 0) : 0;
     const yearEgp = (x) => { if (x.life) return 0; const u = yearUsd(x); return u != null && x.usd > 0 && Number(x.amount) > 0 ? D.round2(u * Number(x.amount) / x.usd) : u != null && x.virtual && RATE ? D.round2(u * RATE) : yearly(x); };
-    const may = subsMay(); const names = rows0.map((x) => x.name);
+    // Safwat 3 Dec («ظبط فلاتر الاشتراك بشكل منطقي و منظم» — 2026-12-01-accounts-sheet.md decision 7, the table's filter): the table's
+    // own «فلتر» and «ترتيب» (own-filter — the kit's automatic one listed every «باقي N يوم» as a status). The groups in this order:
+    // الحالة in words (IBSubs.ROW_STATES — all seven, a choice no row has too) · تاريخ التجديد (a period) · النوع (the kinds' list, then
+    // a kind no longer on it, then «من غير نوع») · دورة التجديد (the cycles on the rows, the shortest first) · الباقة · السعر ($) (the
+    // numbers' five choices) · تاريخ آخر دفعة (a period). The order «حسب الحالة» by default (IBSubs.byState). The cards and the note
+    // above stay on every subscription.
+    const RLs = window.IBTableRules; const NONE = '__none'; const SF = state.subsF || {};
+    const kindOpts = () => { const list = subKinds(); const have = rows0.map((x) => subTermsOf(x.name).kind);
+      return list.map((k) => [k, k]).concat([...new Set(have.filter((k) => k && !list.includes(k)))].sort((a, b) => a.localeCompare(b, 'ar')).map((k) => [k, k]))
+        .concat(have.some((k) => !k) ? [[NONE, 'من غير نوع']] : []); };
+    const cycleOpts = () => [...new Set(rows0.map((x) => subCycle(x)))].sort((a, b) => (S ? S.cycleDays(a) - S.cycleDays(b) : 0)).map((c) => [c, S ? S.cycleName(c) : c]);
+    const planOpts = () => { const have = rows0.map((x) => subTermsOf(x.name).plan);
+      return [...new Set(have.filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((p) => [p, p]).concat(have.some((p) => !p) ? [[NONE, 'من غير باقة']] : []); };
+    const SG = [{ key: 'state', label: 'الحالة', options: (S ? S.ROW_STATES : []).map((o) => o.slice()) }, { key: 'ends', label: 'تاريخ التجديد', range: true, options: [] },
+      { key: 'kind', label: 'النوع', options: kindOpts() }, { key: 'cycle', label: 'دورة التجديد', options: cycleOpts() }, { key: 'plan', label: 'الباقة', options: planOpts() },
+      { key: 'usd', label: 'السعر ($)', num: true, options: RLs ? RLs.NUM_OPTS.map((o) => o.slice()) : [] }, { key: 'paid', label: 'تاريخ آخر دفعة', range: true, options: [] }];
+    const picked = (f, k) => (f[k] || []).length > 0;
+    const sPass = (f) => (x) => { const t = subTermsOf(x.name);
+      return (!picked(f, 'state') || f.state.includes(S ? S.rowState(x) : 'ok')) && (!picked(f, 'kind') || f.kind.includes(t.kind || NONE))
+        && (!picked(f, 'cycle') || f.cycle.includes(subCycle(x))) && (!picked(f, 'plan') || f.plan.includes(t.plan || NONE))
+        && (!RLs || (RLs.numPass(t.usd == null ? null : Number(t.usd), f.usd) && RLs.datePass(S ? S.renewDay(x) : x.ends || '', f.ends) && RLs.datePass((lastPay(x.name) || {}).date || '', f.paid))); };
+    // the order: by state (the ones needing renewal on top, the stopped last), the soonest / the latest renewal, a year of it (in pounds —
+    // the stopped last), every payment's dollars, the last payment, the name; a row with no day goes last
+    const SORTS = [['', 'حسب الحالة (المحتاج تجديد الأول)'], ['soon', 'الأقرب تجديدًا الأول'], ['far', 'الأبعد تجديدًا الأول'], ['year', 'التكلفة السنوية: الأعلى الأول'],
+      ['total', 'إجمالي الدفعات: الأعلى الأول'], ['last', 'آخر دفعة: الأحدث الأول'], ['name', 'الاسم: أ ← ي']];
+    const sortKey = SORTS.some((o) => o[0] === state.subsSort) ? state.subsSort : '';
+    const yrOf = (x) => (x.st.kind === 'paused' ? -1 : x.life ? 0 : yearEgp(x));
+    const paidDay = (x) => (lastPay(x.name) || {}).date || '';
+    const CMP = { '': (a, b) => (S ? S.byState(a, b) : 0), soon: (a, b) => (S ? S.bySoon(a, b) : 0), far: (a, b) => (S ? S.byFar(a, b) : 0), year: (a, b) => yrOf(b) - yrOf(a),
+      total: (a, b) => subUsdTotal(b.name).sum - subUsdTotal(a.name).sum, last: (a, b) => { const p = paidDay(a), q = paidDay(b); return p && q ? (p < q ? 1 : p > q ? -1 : 0) : p ? -1 : q ? 1 : 0; },
+      name: (a, b) => String(a.name).localeCompare(String(b.name), 'ar') };
+    const shown = rows0.filter(sPass(SF)).map((x, i) => [x, i]).sort((p, q) => CMP[sortKey](p[0], q[0]) || p[1] - q[1]).map((p) => p[0]);
+    const fDay = (d) => (d ? D.formatDateNumeric(d) : '');
+    const sChips = []; SG.forEach((g) => { const v0 = SF[g.key] || [];
+      if (g.range) { if (v0[0] || v0[1]) sChips.push({ key: g.key, label: g.label + ': ' + (v0[0] && v0[1] ? fDay(v0[0]) + ' – ' + fDay(v0[1]) : v0[0] ? 'من ' + fDay(v0[0]) : 'لحد ' + fDay(v0[1])), count: rows0.filter(sPass({ [g.key]: v0 })).length, remove: () => { state.subsF = Object.assign({}, SF, { [g.key]: [] }); render(); } }); return; }
+      v0.forEach((v) => sChips.push({ key: g.key + ':' + v, label: g.label + ': ' + (g.options.find((o) => o[0] === v) || [, v])[1], count: rows0.filter(sPass({ [g.key]: [v] })).length,
+        remove: () => { state.subsF = Object.assign({}, SF, { [g.key]: v0.filter((y) => y !== v) }); render(); } })); });
+    const subsAF = window.IBKit.ActiveFilters({ id: 'subs', chips: sChips, total: shown.length, noun: 'اشتراك', onClear: () => { state.subsF = {}; render(); } });
+    const subsFM = rows0.length ? window.IBKit.FilterMenu({ id: 'subs', label: 'فلتر الاشتراكات', noun: 'اشتراك', groups: SG, value: SF, count: (d) => rows0.filter(sPass(d)).length, onApply: (d) => { state.subsF = d; render(); } }) : null;
+    const subsSM = rows0.length ? window.IBKit.SortMenu({ id: 'subs', label: 'ترتيب الاشتراكات', options: SORTS, value: sortKey, onChange: (v) => { state.subsSort = v; render(); } }) : null;
+    const may = subsMay(); const names = shown.map((x) => x.name);
     const LB = window.IBKit.Bulk({ key: 'subs', ids: names, noun: 'اشتراك', render, actions: may ? [
       { id: 'hold', label: 'تعليق مؤقت', icon: 'clock', run: (ids, done) => holdSubs(ids, () => done()) },
       { id: 'pause', label: 'إيقاف', run: (ids, done) => { pauseSubs(ids); done(); } },
@@ -2391,13 +2431,13 @@
     const flat = (x) => { const lp = lastPay(x.name) || {}; const t = subTermsOf(x.name); const u = yearUsd(x);
       return [x.name, lp.beneficiaryName || '', t.kind, t.plan, t.usd == null ? '' : t.usd, S ? S.cycleName(subCycle(x)) : '', x.ends || '', stWord(x), subUsdTotal(x.name).sum, lp.date || '', u == null ? '' : u, x.life ? 0 : yearEgp(x), subNoteOf(x)]; };
     const headers = [LB.head(), 'الاشتراك', 'المستفيد', 'النوع', 'الباقة', 'السعر ($)', 'دورة التجديد', 'تاريخ التجديد', 'الحالة', 'إجمالي الدفعات ($)', 'تاريخ آخر دفعة', 'التكلفة السنوية', 'التنبيه قبل الانتهاء', 'ملاحظة', ''];
-    const rows = rows0.map((x) => { const lp = lastPay(x.name) || {}; const t = subTermsOf(x.name);
-      return [LB.box(x.name, x.name), x.name, lp.beneficiaryName || '—', t.kind || '—', t.plan || '—', usdCell(t.usd), S ? S.cycleName(subCycle(x)) : '—', x.ends && !x.life ? num(D.formatDateNumeric(x.ends)) : '—', stateTag(x),
+    const rows = shown.map((x) => { const lp = lastPay(x.name) || {}; const t = subTermsOf(x.name);
+      return [LB.box(x.name, x.name), x.name, lp.beneficiaryName || '—', t.kind || '—', t.plan ? h('bdi', null, t.plan) : '—', usdCell(t.usd), S ? S.cycleName(subCycle(x)) : '—', x.ends && !x.life ? num(D.formatDateNumeric(x.ends)) : '—', stateTag(x),
         totCell(x), lp.date ? num(D.formatDateNumeric(lp.date)) : '—', yearCell(x), x.st.kind === 'active' && !x.life && !x.virtual ? (x.alerts || []).map(AL).join(' · ') || '—' : '—', subNoteOf(x) || '—',
         // Safwat 2 Dec: «جدّد» lives in the ⋮ only (no button beside it)
         SubActions(x)]; });
     const payH = ['التاريخ', 'الاشتراك', 'المستفيد', 'السعر ($)', 'المبلغ (ج.م)', 'الباقة', 'ينتهي في', 'المصدر'];
-    const payRows = inPer.map((e) => [num(D.formatDateNumeric(e.date)), e.subName || '—', e.beneficiaryName || '—', usdCell(e.subUsd), num(D.formatMoney(e.amount || 0)), e.subPlan || '—', e.subEnds ? num(D.formatDateNumeric(e.subEnds)) : '—', 'تسجيل يدوي']);
+    const payRows = inPer.map((e) => [num(D.formatDateNumeric(e.date)), e.subName || '—', e.beneficiaryName || '—', usdCell(e.subUsd), num(D.formatMoney(e.amount || 0)), e.subPlan ? h('bdi', null, e.subPlan) : '—', e.subEnds ? num(D.formatDateNumeric(e.subEnds)) : '—', 'تسجيل يدوي']);
     const perUsd = D.round2(inPer.reduce((n, e) => n + (Number(e.subUsd) || 0), 0));
     const det = (title, list) => () => ({ title, sub: 'كل الاشتراكات · مش متأثرة بالفترة', headers: ['الاشتراك', 'تاريخ التجديد', 'الحالة', 'آخر دفعة'], rows: list.map((x) => [x.name, x.ends ? D.formatDateNumeric(x.ends) : '—', stWord(x), D.formatMoney(x.amount || 0)]), source: 'المصدر: سجل الاشتراكات (المصروفات المتسجلة في السيستم)' });
     const addBtn = may ? Button({ size: 'sm', type: 'primary', icon: 'plus', label: 'إضافة اشتراك', attrs: { 'data-sub-add': '' }, onClick: () => openForm('expenses', 'withdraw', null, false, { category: SUBS_CAT }) }) : null;
@@ -2412,9 +2452,11 @@
         U.KpiTile({ label: 'مدفوع في الفترة', value: D.formatMoney(perSum), unit: 'ج.م', compare: 'off', note: per + ' · ' + inPer.length + ' دفعة' })),
       due.length ? U.InlineNote({ kind: due.some((x) => x.expired) ? 'error' : 'warning', children: ['اشتراكات محتاجة تجديد: ' + due.map((x) => x.name + ' (' + subWord(x) + ')').join(' · ')],
         action: Button({ type: 'text', size: 'sm', label: 'جدّد ' + due[0].name, attrs: { 'data-renew-first': '' }, onClick: () => renewSub(due[0]) }) }) : null,
-      TableCard({ title: 'الاشتراكات ومواعيد تجديدها', count: rows0.length + ' اشتراك' + (due.length ? ' · ' + due.length + ' محتاج تجديد' : '') + (others ? ' · ' + others : '') + ' · كل الاشتراكات، مش متأثرة بفترة الصفحة',
-        action: addBtn || goneBtn ? h('div', { class: 'row-actions' }, goneBtn, addBtn) : null, pre: LB.bar(),
-        body: rows0.length ? U.Table({ cls: 'subs-tbl', headers, rows }) : U.EmptyState('مفيش اشتراكات', 'اضغط «إضافة اشتراك» وسجّل أول اشتراك وميعاد تجديده.') }),
+      TableCard({ title: 'الاشتراكات ومواعيد تجديدها', cls: 'own-filter', th: { noun: ['اشتراك', 'الاشتراكات'], count: [shown.length, rows0.length] },
+        count: rows0.length + ' اشتراك' + (due.length ? ' · ' + due.length + ' محتاج تجديد' : '') + (others ? ' · ' + others : '') + ' · كل الاشتراكات، مش متأثرة بفترة الصفحة',
+        action: subsFM || addBtn || goneBtn ? h('div', { class: 'row-actions' }, subsFM, subsSM, goneBtn, addBtn) : null, pre: [subsAF, LB.bar()].filter(Boolean),
+        body: !rows0.length ? U.EmptyState('مفيش اشتراكات', 'اضغط «إضافة اشتراك» وسجّل أول اشتراك وميعاد تجديده.')
+          : shown.length ? U.Table({ cls: 'subs-tbl', headers, rows }) : U.EmptyState('مفيش اشتراكات بالفلتر ده', 'شيل اختيار من الفلتر أو اضغط «مسح الكل».') }),
       TableCard({ title: 'دفعات الاشتراكات في الفترة', count: per + ' · ' + inPer.length + ' دفعة · ' + D.formatMoney(perSum) + ' ج.م',
         body: inPer.length ? U.Table({ cls: 'subs-pay-tbl', headers: payH, rows: payRows, totalRow: ['الإجمالي', '', '', num(D.formatMoney(perUsd)), num(D.formatMoney(perSum)), '', '', inPer.length + ' دفعة'] }) : U.EmptyState('مفيش دفعات في الفترة دي', 'غيّر الفترة من فوق.') }),
       sourceNote('المصدر: سجل الاشتراكات (المصروفات المتسجلة في السيستم) · «جدّد» بتسجّل دفعة جديدة في المصروفات وبتحدّث ميعاد التجديد · المتوقف والمعلّق مالهمش تنبيه · التنبيه بيوصل على الجرس.')].filter(Boolean);

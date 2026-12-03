@@ -40,7 +40,7 @@ test('every settings suggestion: its steps are the screen\'s — each thing it r
   const mock = await setup(page); await signIn(page);
   const only = process.env.TOUR_IDS ? process.env.TOUR_IDS.split(',') : null;
   const ids = (await settingsIds(page)).filter((id) => !only || only.includes(id));
-  if (!only) expect(ids.length).toBe(38);
+  if (!only) expect(ids.length).toBe(39); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec)
   const res = {};
   for (const id of ids) res[id] = await walk(page, id, { names: true });
   expect(Object.entries(res).filter(([, v]) => v !== 'ok'), JSON.stringify(res, null, 1)).toEqual([]);

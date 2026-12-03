@@ -477,10 +477,12 @@
   // The status itself (the value in the database, status_map, the reports) never changes; statusLabel(kind, value) is what the pages show.
   // settings-lists-2 decision 1: the free lists added and deleted at will — the customers' ready tags (`csTags`), the reasons a piece
   // leaves the hub (`invRemove`, «أخرى» last); the products' materials are pairs (`materials` — cleanMaterials)
-  const EXTRA_KEYS = ['stop', 'shipping', 'csTags', 'invRemove']; const OTHER_KEYS = ['cancel', 'returns', 'stop', 'invRemove'];
+  const EXTRA_KEYS = ['stop', 'shipping', 'csTags', 'invRemove', 'subKinds']; const OTHER_KEYS = ['cancel', 'returns', 'stop', 'invRemove'];
   const EXTRA_DEF = { stop: ['تأخير متكرر', 'جودة', 'عدم رد', 'طلب المبتكر'], shipping: ['بوسطة', 'أرامكس', 'مندوب إبتكر'],
     csTags: ['منتظر الأوردر', 'استبدال', 'استرجاع', 'تعديل', 'مستعجل', 'غير مؤكد', 'متابعة', 'في انتظار عربون'],
-    invRemove: ['طلعت أوردر ونسيت أسجلها', 'حصلها تلف من التخزين', 'حصلها تلف من الشحن'] };
+    invRemove: ['طلعت أوردر ونسيت أسجلها', 'حصلها تلف من التخزين', 'حصلها تلف من الشحن'],
+    // 0209 (Safwat 2 Dec): the subscriptions' kinds — «النوع» in the subscriptions table and its popups
+    subKinds: ['Plugin', 'Software', 'Hosting', 'Web Service', 'دومين'] };
   // the products' materials (English · Arabic) — the studio's dropdowns; nothing saved = the page's own list (IbtekrFlow.MATERIALS)
   const MAT_MAX = 60; const MAT_LEN = 40;
   const cleanMaterials = (v, strict) => {

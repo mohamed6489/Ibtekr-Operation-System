@@ -151,7 +151,7 @@ test('lists(): the public slice first, then the row, else block 12\'s defaults �
   // owner batch 14 Nov (decisions 4 and 8): + the makers' stop reasons, the shipping companies and the shown status names
   // settings-lists-2 (28 Nov): + the customers' ready tags, the hub's remove reasons («أخرى» last), the materials (none saved = null) and the groups' names
   const X = { stop: ['تأخير متكرر', 'جودة', 'عدم رد', 'طلب المبتكر', 'أخرى'], shipping: ['بوسطة', 'أرامكس', 'مندوب إبتكر'], expenseKinds: [], labels: {},
-    csTags: ['منتظر الأوردر', 'استبدال', 'استرجاع', 'تعديل', 'مستعجل', 'غير مؤكد', 'متابعة', 'في انتظار عربون'], invRemove: ['طلعت أوردر ونسيت أسجلها', 'حصلها تلف من التخزين', 'حصلها تلف من الشحن', 'أخرى'], materials: null, groups: {} };
+    csTags: ['منتظر الأوردر', 'استبدال', 'استرجاع', 'تعديل', 'مستعجل', 'غير مؤكد', 'متابعة', 'في انتظار عربون'], invRemove: ['طلعت أوردر ونسيت أسجلها', 'حصلها تلف من التخزين', 'حصلها تلف من الشحن', 'أخرى'], subKinds: ['Plugin', 'Software', 'Hosting', 'Web Service', 'دومين'], materials: null, groups: {} };
   const r0 = load(); await r0.S.load();
   eq(r0.S.lists(), { cancel: ['أخرى'], returns: ['أخرى'], ...X });
   // the row «lists» (the admin's page): cleaned, «أخرى» moved last

@@ -3086,6 +3086,14 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. **اتأكد:** `select tablename, cmd, count(*) from pg_policies where tablename in ('cs_templates','cs_quick_replies','cs_auto_rules') group by 1, 2;` ← كل جدول SELECT · INSERT · UPDATE · DELETE واحدة واحدة، ومفيش ALL؛ والـ advisor مابقاش فيه «multiple_permissive_policies».
 3. **RLS على الحي:** workflow `rls-live` بـ `rls_cs_policies_one_read` و`rls_cs_autoreply`.
 
+#### 2.7.194 الاشتراكات بالدولار — السعر والنوع والباقة وإجمالي الدفعات (`0209` — `docs/superpowers/plans/2026-12-01-accounts-sheet.md` القرار 7، متابعة)
+صفوت 2 ديسمبر: «إجمالي الدفعات و بالدولار … السعر في عمود لوحده … تغيير الباقة أو السعر على الجديد فقط … النوع في عمود لوحده … الملاحظة لملحوظاتي».
+1. **طبّق `0209_sub_terms.sql` قبل الدمج** (اتطبّق على الحي 2 ديسمبر باسم `0208_sub_terms` قبل ما `0208` بتاع main يتاخد — مايتطبّقش تاني، re-runnable) (أعمدة `acc_expenses.sub_usd` / `sub_plan` و`acc_subscriptions.price_usd` / `plan` / `kind`، و`acc_subs_set` بالشروط، و`settings_public` بـ `subKinds`) — الصفحة بعد الدمج بتقرا `sub_usd` / `sub_plan` بالاسم، فمن غيره «الحسابات» كلها بتقع.
+2. **ادمج الـ PR.** مفيش Edge Function اتغيّرت.
+3. **نقل الملاحظات القديمة وبقية الشيت (مرة واحدة — بعد موافقة صفوت):** الـ 10 اللي مش في السيستم صفوف `acc_subscriptions` بـ `name` و`kind` و`price_usd` و`prior_usd` (= «Payment cycles» × السعر) و`note` والـ Lifetime دورتهم `life`، وللـ 11 اللي ليهم دفعات `prior_usd` = (الدورات − 1) × السعر؛ لكل اشتراك `acc_subs_set` (أو `update acc_subscriptions` كـ postgres) بالنوع والباقة والسعر والدورة، و`update acc_expenses set sub_usd = …, sub_plan = …, sub_note = null where id = …` على دفعته.
+4. **اتأكد:** «الحسابات › الاشتراكات» — أعمدة النوع / الباقة / السعر ($) / إجمالي الدفعات ($)، و«تعديل» بالسعر الجديد بيغيّر `acc_subscriptions.price_usd` بس (`select sub_usd from acc_expenses where sub_name = …` زي ما هو).
+5. **RLS على الحي:** workflow `rls-live` بـ `rls_acc_subscriptions` و`rls_settings_lists_all`.
+
 #### 2.7.195 التنبيهات اللي السيستم بيكتبها من غير قاعدة — في الكتالوج (`0210` — `docs/superpowers/plans/2026-12-02-direct-alerts.md`)
 1. **انشر `notify`** (الكتالوج بنسخته — الأوضاع الجديدة).
 2. **طبّق `0210_direct_alerts.sql`** (بعد `0204`؛ مالوش دعوة بـ `0205` … `0209`): `alerts_rule_of` + تريجر `alerts_rule_pick` + القواعد الافتراضية (`notif_direct_rules`).

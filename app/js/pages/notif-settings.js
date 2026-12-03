@@ -9,7 +9,9 @@
   const h = (...a) => U().h(...a);
   // the main sections as tabs, one shown at a time (Safwat 24 Nov — «في تابس اسهل من تحت بعضها»); `tab` = the open one, `want` = a new
   // main section's name to open once it is read back
-  const state = { tab: null, want: null };
+  // `view` (Safwat 3 Dec): «تفاصيل التنبيهات» (the tree and its alerts) or «واجهة التنبيهات» (the bell's order); `face` = the main section
+  // whose sub-sections the face shows; `kb` = the row whose six dots a key was pressed on (its save gives them the focus back)
+  const state = { tab: null, want: null, view: 'details', face: null, kb: null };
   const say = (r, ok) => { const k = K(); if (r && r.ok) { if (ok) k.toast(ok); } else k.toast((r && r.message) || 'ماتحفظش — جرّب تاني', 'error'); };
   const t12 = (hhmm) => (K() && K().t12 ? K().t12(hhmm) : hhmm);
   // the send time (Safwat 1 Dec [#13] — the dec1 plan's phase 3): «لحظي» or «في ميعاد» — one component (IBSendTime) wherever a time is picked
@@ -379,6 +381,64 @@
       tile('bell', tree.mains.length + ' / ' + subs, 'قسم رئيسي / فرعي'), tile('checkCircle', on.length, 'تنبيه شغّال', 'ok'),
       tile('alert', on.filter((r) => levelOfRule(r) === 'critical').length, 'حرج', 'crit'), tile('clock', all.length - on.length, 'متوقف', 'off'));
   }
+  // «واجهة التنبيهات» (Safwat 3 Dec — «تقسم التنبيهات لاتنين تاب تفاصيل التنبيهات و واجهة التنبيهات و خلي اي حد من الادارة يقدر يتحكم في
+  // ترتيب اقسام الاشعارات الرئيسية و الفرعية في ترتيب الظهور في الدروب داون بتاع الهيدر»): the bell's order — the main sections, and the
+  // sub-sections of the one picked — each dragged by its grip (or ↑ ↓ on it) and saved at once (notif_section_order — الإدارة); beside
+  // them the bell as it will show, «الكل» always first. The settings' tabs follow the same order (one `sort`).
+  const VIEWS = [['details', 'تفاصيل التنبيهات'], ['face', 'واجهة التنبيهات']];
+  const activeN = (list) => list.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0);
+  function faceView(tree, redraw) {
+    const admin = !!(ST().can && ST().can().admin);
+    // the picked main section is kept by its id — moved up or down, it stays the picked one
+    const mains = tree.mains; let at = mains.findIndex((m) => m.id === state.face); if (at < 0) at = 0; const cur = mains[at] || null; state.face = cur ? cur.id : null;
+    // the page draws itself at once (IBPages.render): the thing in the member's hand gets the focus back right after it — before the next key
+    const refocus = (sel) => { const el = document.querySelector(sel); if (el) el.focus(); };
+    const q = (v) => (window.CSS && CSS.escape ? CSS.escape(v) : v);
+    // a new order saved: drawn again from the tree read back (nwrite) and, moved by a key, the same six dots keep the focus (↑ ↓ go on —
+    // the kit moves the row before the save, which takes the focus off them); a refusal draws the old order again
+    const save = (list, attr) => async (ids) => {
+      const kb = state.kb && state.kb.attr === attr ? state.kb.id : null; state.kb = null;
+      if (ids.join(',') === list.map((x) => x.id).join(',')) return;
+      say(await ST().notifSectionOrder(ids), 'اتحفظ ترتيب الجرس'); redraw(true);
+      if (kb) refocus('[' + attr + '="' + q(kb) + '"] [data-grip]');
+    };
+    const keys = (el, attr) => {
+      el.addEventListener('keydown', (e) => { const g = e.target && e.target.closest ? e.target.closest('[data-grip]') : null; const r = g ? g.closest('[' + attr + ']') : null;
+        state.kb = r ? { attr, id: r.getAttribute(attr) } : null; }, true);
+      el.addEventListener('pointerdown', () => { state.kb = null; }, true);
+    };
+    const row = (attr, x, kids, o) => h('div', { class: 'nf-row' + (o && o.on ? ' on' : ''), role: 'listitem', [attr]: x.id },
+      admin ? K().Grip(x.name) : null, ...kids);
+    const counts = (n, subs) => h('span', { class: 'nf-n' }, (subs != null ? subs + ' فرعي · ' : '') + n + ' تنبيه');
+    const mainList = h('div', { class: 'nf-list', 'data-nf-mains': '', role: 'list', 'aria-label': 'ترتيب الأقسام الرئيسية في الجرس' },
+      mains.map((m, i) => row('data-nf-main', m, [h('button', { type: 'button', class: 'nf-pick', 'aria-pressed': String(i === at), 'data-nf-pick': m.id, title: 'اعرض أقسامه الفرعية',
+        onClick: () => { state.face = m.id; redraw(true); refocus('[data-nf-pick="' + q(m.id) + '"]'); } }, h('span', { class: 'nf-i' }, U().Icon(m.icon || 'bell', 'sm')), h('b', null, m.name), counts(activeN(m.subs), m.subs.length))], { on: i === at })));
+    const subList = cur ? h('div', { class: 'nf-list', 'data-nf-subs': cur.id, role: 'list', 'aria-label': 'ترتيب الأقسام الفرعية — ' + cur.name },
+      h('div', { class: 'nf-row fixed', role: 'listitem', 'data-nf-all': '' }, admin ? h('span', { class: 'nf-lock', title: 'دايمًا الأول' }, U().Icon('lock', 'sm')) : null,
+        h('div', { class: 'nf-pick static' }, h('b', null, 'الكل'), h('span', { class: 'nf-n' }, 'دايمًا الأول — كل تنبيهات القسم'))),
+      cur.subs.map((x) => row('data-nf-sub', x, [h('div', { class: 'nf-pick static' }, h('b', null, x.name), counts(activeN([x])))])),
+      cur.subs.length ? null : h('div', { class: 'nr-empty' }, U().Icon('bell', 'sm'), h('span', null, 'مفيش أقسام فرعية هنا — بتتضاف من «تفاصيل التنبيهات».'))) : null;
+    // the bell as it will show: the green list of main sections, and the picked one's «الكل» and sub-sections in their order
+    const preview = cur ? h('div', { class: 'nf-pv', 'data-nf-preview': '', role: 'img', 'aria-label': 'شكل الجرس بالترتيب ده: ' + mains.map((m) => m.name).join('، ') },
+      h('div', { class: 'nf-pv-b' },
+        h('div', { class: 'nf-pv-nav' }, h('b', { class: 'nf-pv-ttl' }, 'الإشعارات'),
+          mains.map((m, i) => h('span', { class: 'nf-pv-m' + (i === at ? ' on' : ''), 'data-nf-pv-main': m.id }, U().Icon(m.icon || 'bell', 'sm'), h('span', null, m.name)))),
+        h('div', { class: 'nf-pv-main' },
+          h('div', { class: 'nf-pv-tabs' }, [h('span', { class: 'nf-pv-t on' }, 'الكل')].concat(cur.subs.map((x) => h('span', { class: 'nf-pv-t', 'data-nf-pv-sub': x.id }, x.name)))),
+          h('div', { class: 'nf-pv-cards', 'aria-hidden': 'true' }, [0, 1, 2].map(() => h('span', { class: 'nf-pv-c' }, h('i'), h('i'))))))) : null;
+    if (admin) {
+      keys(mainList, 'data-nf-main'); K().sortableRows(mainList, 'data-nf-main', save(mains, 'data-nf-main'));
+      if (subList && cur) { keys(subList, 'data-nf-sub'); K().sortableRows(subList, 'data-nf-sub', save(cur.subs, 'data-nf-sub')); }
+    }
+    return h('div', { class: 'nf-face', 'data-nf-face': '' },
+      h('p', { class: 'nr-intro' }, U().Icon('bell', 'sm'), h('span', null, admin ? 'ده ترتيب أقسام الجرس في الهيدر — اسحب من النقط الست (أو ↑ ↓ عليها) والترتيب بيتحفظ على طول. كل عضو بيشوف أقسامه بس، بنفس الترتيب.'
+        : 'ده ترتيب أقسام الجرس في الهيدر — بيتغيّر من الإدارة بس.')),
+      mains.length ? h('div', { class: 'nf-grid' },
+        h('div', { class: 'nf-col' }, h('div', { class: 'nr-block-h' }, h('b', null, 'الأقسام الرئيسية'), h('span', null, 'اختار قسم عشان ترتّب أقسامه الفرعية')), mainList),
+        h('div', { class: 'nf-col' }, h('div', { class: 'nr-block-h' }, h('b', null, 'الأقسام الفرعية' + (cur ? ' — ' + cur.name : '')), h('span', null, 'بنفس الترتيب في تابات الجرس')), subList),
+        h('div', { class: 'nf-col nf-col-pv' }, h('div', { class: 'nr-block-h' }, h('b', null, 'شكلها في الجرس'), h('span', null, 'معاينة — قبل أي تنبيه')), preview))
+        : h('div', { class: 'nr-empty' }, U().Icon('bell', 'sm'), h('span', null, 'مفيش أقسام لسه — بتتضاف من «تفاصيل التنبيهات».')));
+  }
   // redraw(true) = the same tree drawn again; redraw() = read it again from the server first
   function render(R) {
     const tree = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null;
@@ -387,7 +447,11 @@
     // the open tab: a main section just added, else the one picked, else the first
     const wanted = state.want ? tree.mains.find((m) => m.name === state.want) : null; if (wanted) { state.tab = wanted.id; state.want = null; }
     let at = tree.mains.findIndex((m) => m.id === state.tab); if (at < 0) at = 0; const active = tree.mains[at];
-    return [K().Section('أقسام التنبيهات', [
+    // two tabs (Safwat 3 Dec): «تفاصيل التنبيهات» — the tree as it was — and «واجهة التنبيهات» — the bell's order
+    const views = K().MainTabs({ items: VIEWS.map(([id, label]) => ({ id: 'nf-' + id, label })), active: 'nf-' + state.view, label: 'التنبيهات', onChange: (id) => { state.view = id.slice(3); R(); } });
+    views.setAttribute('data-nf-views', ''); views.querySelectorAll('[role=tab]').forEach((b, k) => b.setAttribute('data-nf-view', VIEWS[k][0]));
+    if (state.view === 'face') return [views, K().Section('واجهة التنبيهات', [faceView(tree, redraw)], null, { th: false })];
+    return [views, K().Section('أقسام التنبيهات', [
       h('p', { class: 'nr-intro' }, U().Icon('bell', 'sm'), h('span', null, 'الجرس بيتعرض بنفس التقسيمة دي بالظبط: كل قسم رئيسي مجموعة، وأقسامه الفرعية فلاتر، وتحت كل فرعي تنبيهاته.')),
       summary(tree),
       channelsBox(redraw),

@@ -132,10 +132,18 @@
       return h('p', { class: 'nr-owner', 'data-nr-owner': id }, U().Icon((a && a.icon) || 'sparkle', 'sm'), h('span', null, 'التنبيه ده بييجي من «' + ownerName(id) + '» — علامته في الجرس، وشاته من بوب أب التنبيه.')); };
     const states = () => (f.element && f.type ? c.statesOf(f.element, f.type, L) : []);
     const curState = () => c.stateOf(f.element, f.type, f.state, L);
-    // a numbered step with its icon (the page's redesign — Safwat 24 Nov «أحسن شكل UI و UX … منظم مع التركيز في التفاصيل»)
+    // the form (Safwat 3 Dec — «عيد تصميم بواباب اضافة تنبيه بشكل منظم و احترافي», docs/superpowers/plans/2026-12-03-alert-form.md): the
+    // sections one under the other, each a numbered card — its icon and title, the line that says what it is for under them, then its
+    // fields (two side by side from 768px, one under the other on a phone; no field label repeats its section's title); beside them from
+    // 1100px a side that stays in sight while the sections scroll — the alert as the bell will show it, and a summary of every choice with
+    // how it is sent — under the sections on a phone. The ids and data-* the page, the teacher and the tests read stay as they were.
     let step = 0;
-    const sec = (head, ...kids) => { const [icon, title, note] = Array.isArray(head) ? head : [null, head, null]; step++;
-      return h('div', { class: 'nr-sec' }, h('div', { class: 'nr-sec-h' }, h('span', { class: 'nr-step' }, String(step)), icon ? U().Icon(icon, 'sm') : null, h('b', null, title), note ? h('span', { class: 'nr-sec-note' }, note) : null), ...kids); };
+    const sec = (key, icon, title, note, ...kids) => { step++; const tid = 'nr-sec-' + key;
+      return h('section', { class: 'nr-sec', 'data-nr-sec': key, 'aria-labelledby': tid },
+        h('div', { class: 'nr-sec-h' }, h('span', { class: 'nr-step', 'aria-hidden': 'true' }, String(step)),
+          h('div', { class: 'nr-sec-t' }, h('span', { class: 'nr-sec-tt' }, icon ? U().Icon(icon, 'sm') : null, h('b', { id: tid }, title)),
+            note ? h('span', { class: 'nr-sec-note' }, note) : null)),
+        h('div', { class: 'nr-sec-b' }, ...kids)); };
     const LV_TEXT = { critical: 'أول حاجة في الجرس', important: 'بعد الحرج', normal: 'بعد المهم', info: 'آخر حاجة — بيختفي بعد يوم بالكتير' };
     // «وقت الإرسال» picked: «لحظي» / «ميعاد محدد» leave the days of the month (their repeat back to «كل 24 ساعة»), «ميعاد ويوم محدد» is
     // the repeat «days» with its days (1–29 kept)
@@ -144,6 +152,37 @@
       else { f.instant = v === 'now'; if (f.repeat === 'days') f.repeat = '24h'; }
       draw(); const b = body.querySelector('#nr-when'); if (b) b.focus();
     };
+    // the card in the side follows what is typed (the name, the template) without drawing the form again — the field keeps its caret
+    const livePrev = () => { const pv = body.querySelector('[data-nr-card-prev]'); const st = curState(); if (pv && window.IBNtfCard) pv.replaceWith(window.IBNtfCard.preview(f, st ? st.label : ''));
+      const d = body.querySelector('[data-nr-tpl-default]'); if (d && (f.template || '').trim()) d.remove(); };
+    // a variable put where the caret is in «نص التنبيه» (the chips under it) — the 500 letters kept
+    const putVar = (x) => { const ta = body.querySelector('#nr-tpl'); if (!ta) return; const v = '{' + x + '}';
+      const s = ta.selectionStart == null ? ta.value.length : ta.selectionStart; const e = ta.selectionEnd == null ? s : ta.selectionEnd;
+      if (ta.value.length - (e - s) + v.length > 500) { K().toast('نص التنبيه وصل لآخره (500 حرف)', 'error'); return; }
+      ta.focus(); ta.setRangeText(v, s, e, 'end'); f.template = ta.value; livePrev(); };
+    const howText = (st, now, when) => (f.mode === 'report' ? 'بيتجمع كل اللي في العناصر دي في تقرير واحد يتجدد بالتكرار.'
+      : st.kind === 'event' ? (now ? 'بيتبعت أول ما الحدث يحصل — في أي وقت.' : when === 'day' ? 'بيتبعت مع كل حدث جديد من الوقت ده في الأيام اللي اخترتها.' : 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.')
+      : st.kind === 'due' ? (now ? 'بيتبعت مرة أول ما الميعاد يقرب.' : 'بيتبعت مرة لما الميعاد يقرب.')
+      : now ? 'بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.' : when === 'day' ? 'بيتبعت لكل حاجة في الوضع ده في الأيام اللي اخترتها، طول ما هي فيه.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.');
+    // the side: the alert as the bell will show it (its name and template as they are typed), every choice in a line, and how it is sent
+    const side = (st, now, when, aud) => {
+      const lv = levelNow(); const lvName = c.LEVELS ? (c.LEVELS.find(([k]) => k === lv) || [, ''])[1] : '';
+      const chans = c.CHANNELS.filter(([k]) => f.channels.includes(k)).map(([k, l]) => l + (k !== 'bell' && !gates()[k] ? ' (مقفول)' : ''));
+      const time = when === 'day' && !(f.days || []).length ? t12(f.at) + ' · اختار أيام الشهر' : whenText(f);
+      const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['mode', 'الطريقة', (f.mode || 'single') === 'report' ? 'تقرير' : 'فردي'],
+        ['level', 'الأهمية', st ? lvName + (f.level ? '' : ' (تلقائي)') : ''], ['when', 'الإرسال', time], ['show', 'الظهور', showText(f)],
+        ['channels', 'القنوات', chans.join(' · ')], ['roles', 'المستلم', f.roles.length ? f.roles.map(roleName).join('، ') + (AUD_TAG[aud] ? ' — ' + AUD_TAG[aud] : '') : '']];
+      return h('aside', { class: 'nr-side', 'aria-label': 'شكل التنبيه وملخصه' },
+        h('div', { class: 'nr-side-card', 'data-nr-side-prev': '' }, h('div', { class: 'nr-side-h' }, U().Icon('bell', 'sm'), h('b', null, 'شكله في الجرس')),
+          window.IBNtfCard && f.element ? window.IBNtfCard.preview(f, st ? st.label : '') : h('p', { class: 'nr-side-empty' }, 'اختار العنصر ونوع التنبيه والوضع — وهتشوف هنا الكارت زي ما هيظهر في الجرس.')),
+        h('div', { class: 'nr-side-card', 'data-nr-summary': '' }, h('div', { class: 'nr-side-h' }, U().Icon('checkCircle', 'sm'), h('b', null, 'ملخص التنبيه')),
+          h('dl', { class: 'nr-sum' }, rows.map(([k, l, v]) => h('div', { class: 'nr-sum-row' + (v ? '' : ' miss'), 'data-nr-sum': k }, h('dt', null, l), h('dd', null, v || 'لسه')))),
+          st ? h('p', { class: 'nr-how' }, U().Icon('zap', 'sm'), h('span', { 'data-nr-how': '' }, howText(st, now, when))) : null));
+    };
+    // a refused save says why beside «حفظ» (the footer stays in sight wherever the form is scrolled)
+    let m = null;
+    const syncErr = () => { const foot = m && m.el ? m.el.querySelector('.modal-f') : null; if (!foot) return; const cur = foot.querySelector('.nr-foot-err');
+      if (cur) cur.remove(); if (err) foot.prepend(h('p', { class: 'ferr t-small nr-foot-err', role: 'alert' }, U().Icon('alert', 'sm'), h('span', null, err))); };
     const draw = () => {
       const st = curState(); step = 0;
       const many = f.conds.length > 0;
@@ -152,95 +191,97 @@
       const now = f.instant === true;
       const when = whenOf(f); const aud = c.AUDIENCES && c.AUDIENCES.some(([k]) => k === f.audience) ? f.audience : 'all';
       body.replaceChildren(
-        sec(['bell', 'تفاصيل التنبيه', 'إيه اللي يتابعه'],
-          U().TextInput({ id: 'nr-name', label: 'اسم التنبيه', required: true, value: f.name, maxlength: 80, onInput: (v) => { f.name = v; } }),
-          h('div', { class: 'nr-cond first' + (many ? '' : ' solo') }, many ? h('div', { class: 'nr-cond-h' }, h('span', { class: 'nr-cond-n' }, 'العنصر 1')) : null, h('div', { class: 'row cols3' },
-            U().Select({ id: 'nr-el', label: 'العنصر', required: true, value: f.element || null, options: elementsFor(sub, rule ? rule.element : null), onChange: (v) => { f.element = v; f.type = ''; f.state = ''; f.sub = null; f.param = null; draw(); } }),
-            U().Select({ id: 'nr-type', label: 'نوع التنبيه', required: true, disabled: !f.element, value: f.type || null, options: types().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.type = v; f.state = ''; f.sub = null; f.param = null; draw(); } }),
-            U().Select({ id: 'nr-state', label: 'الوضع', required: true, disabled: !f.type, value: f.state || null, options: states().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.state = v; const s2 = c.stateOf(f.element, f.type, v, L); f.param = s2 && s2.param ? s2.param.def : null;
-              // a state with days of its own (the monthly evaluation — day 28) starts a new rule on «ميعاد ويوم محدد» on them
-              if (!rule && s2 && Array.isArray(s2.days) && s2.days.length) { f.instant = false; f.repeat = 'days'; f.days = s2.days.slice(); }
-              reShow(); draw(); } }))),
-          st && st.param ? U().TextInput({ id: 'nr-param', label: st.param.label, inputmode: 'numeric', dir: 'ltr', value: f.param == null ? String(st.param.def) : String(f.param), onInput: (v) => { f.param = v === '' ? null : Number(String(v).replace(/[^\d.]/g, '')); } }) : null,
-          st ? ownerLine(f) : null,
-          f.conds.map(condRow),
-          h('div', { class: 'nr-cond-add' }, U().Button({ size: 'sm', icon: 'plus', label: 'عنصر تاني', disabled: !st || f.conds.length >= (c.CONDS_MAX || 5), attrs: { 'data-nr-cond-add': '' }, onClick: () => { f.conds.push({ element: '', type: '', state: '', sub: null, param: null }); draw(); } }),
-            f.conds.length >= (c.CONDS_MAX || 5) ? h('span', { class: 't-small muted' }, 'لحد ' + (c.CONDS_MAX || 5) + ' عناصر زيادة') : null),
-          // «طريقة التنبيه» — two cards to pick from (فردي / تقرير), each saying what lands in the bell
-          c.MODES ? h('div', { class: 'nr-modes', role: 'radiogroup', 'aria-label': 'طريقة التنبيه', 'data-nr-modes': '' }, h('span', { class: 't-label' }, 'طريقة التنبيه'),
-            h('div', { class: 'nr-mode-cards' }, [['single', 'bell', 'فردي', 'تنبيه لكل حاجة لوحدها — من كل عنصر'], ['report', 'sheet', 'تقرير', 'تنبيه واحد بجدول فيه كل الحاجات من كل العناصر']].map(([k, ic, l, d]) =>
-              h('button', { type: 'button', role: 'radio', class: 'nr-mode-card' + ((f.mode || 'single') === k ? ' on' : ''), 'aria-checked': String((f.mode || 'single') === k), 'data-nr-mode-pick': k, onClick: () => { f.mode = k; draw(); } },
-                U().Icon(ic, 'sm'), h('b', null, l), h('span', null, d))))) : null,
-          // «أهمية التنبيه» — four to pick from, highest first (the bell's order); «تلقائي» = the state's own
-          st && c.LEVELS ? h('div', { class: 'nr-level-row', 'data-nr-level': levelNow() }, h('span', { class: 't-label' }, 'أهمية التنبيه'),
-            h('div', { class: 'nr-lv-pick', role: 'radiogroup', 'aria-label': 'أهمية التنبيه' }, c.LEVELS.map(([k, l]) => h('button', { type: 'button', role: 'radio', class: 'nr-lv-opt lv-' + k + (levelNow() === k ? ' on' : ''), 'aria-checked': String(levelNow() === k), 'data-nr-level-pick': k, title: LV_TEXT[k],
-              onClick: () => { f.level = k; if (!rule && c.showOf) Object.assign(f, c.showOf(k, c.kindOf(f))); draw(); } }, h('b', null, l), h('span', null, LV_TEXT[k])))),
-            h('span', { class: 't-small muted' }, f.level ? 'اخترتها إنت' : 'تلقائي من الوضع' + (many ? ' (أعلى أهمية بين العناصر)' : ''))) : null,
-          st ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-how': '' }, f.mode === 'report' ? 'بيتجمع كل اللي في العناصر دي في تقرير واحد يتجدد بالتكرار.'
-            : st.kind === 'event' ? (now ? 'بيتبعت أول ما الحدث يحصل — في أي وقت.' : when === 'day' ? 'بيتبعت مع كل حدث جديد من الوقت ده في الأيام اللي اخترتها.' : 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.')
-            : st.kind === 'due' ? (now ? 'بيتبعت مرة أول ما الميعاد يقرب.' : 'بيتبعت مرة لما الميعاد يقرب.')
-            : now ? 'بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.' : when === 'day' ? 'بيتبعت لكل حاجة في الوضع ده في الأيام اللي اخترتها، طول ما هي فيه.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.') : null),
-        // «وقت الإرسال» and «مرات التكرار» one under the other (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): the time
-        // as one list — «لحظي» (as it happens) · «ميعاد محدد» (the hour) · «ميعاد ويوم محدد» (the hour and days of the month, 1–29, every
-        // month); a report with a fixed time has no «لحظي»
-        sec(['clock', 'وقت الإرسال', 'إمتى بيشتغل'],
-          h('div', { class: 'nr-when', 'data-nr-when-pick': when },
-            U().Select({ id: 'nr-when', label: 'وقت الإرسال', value: when, search: false, options: (c.WHENS || []).filter(([k]) => k !== 'now' || !fixed).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => setWhen(v) }),
-            fixed ? h('div', { class: 'help', 'data-nr-fixed': '' }, 'ده تقرير بميعاد ثابت — مفيش «لحظي».') : null,
-            when === 'now' ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-now': '' }, NOW_HELP)
-              : SEND().field({ id: 'nr-at', label: 'الساعة', value: { instant: false, at: f.at }, draft: tdraft, instant: false, modes: false, touched: !!atErr, onChange: (v) => { if (v.at) f.at = v.at; atErr = v.error; } }),
-            when === 'day' ? h('div', { class: 'nr-days-box' }, h('span', { class: 't-label', id: 'nr-days-l' }, 'أيام الشهر'),
-              h('div', { class: 'nr-days', role: 'group', 'aria-labelledby': 'nr-days-l', 'data-nr-days': '' }, Array.from({ length: c.DAY_MAX || 29 }, (_, i) => i + 1).map((d) => h('button', { type: 'button', class: 'chip' + (f.days.includes(d) ? ' on' : ''), 'aria-pressed': String(f.days.includes(d)), 'data-nr-day': String(d),
-                onClick: () => { f.days = f.days.includes(d) ? f.days.filter((x) => x !== d) : f.days.concat(d).sort((a, b) => a - b); draw(); const b = body.querySelector('[data-nr-day="' + d + '"]'); if (b) b.focus(); } }, String(d)))),
-              h('small', { class: 'help' }, 'من 1 لـ ' + (c.DAY_MAX || 29) + ' عشان اليوم يبقى موجود في كل الشهور — بيتبعت في كل يوم منهم في ميعاده كل شهر.')) : null)),
-        sec(['refresh', 'مرات التكرار', 'كل قد إيه يتجدد'],
-          when === 'day' ? h('p', { class: 'nr-repeat-day', 'data-nr-repeat-day': '' }, U().Icon('calendar', 'sm'), h('span', null, 'كل شهر — في الأيام اللي اخترتها فوق.'))
-            // the list without the days of the month (they are «ميعاد ويوم محدد» now); a repeat it does not hold (a saved «كل N دقيقة») keeps its own line
-            : U().Select({ id: 'nr-repeat', label: 'التكرار', value: f.repeat, search: false, options: c.REPEATS.filter(([k]) => k !== 'days').map(([k, l]) => ({ value: k, label: l })).concat(c.REPEATS.some(([k]) => k === f.repeat) || !c.repeatLabel || !c.repeatLabel(f.repeat) ? [] : [{ value: f.repeat, label: c.repeatLabel(f.repeat) }]),
-              onChange: (v) => { f.repeat = v; draw(); } })),
-        sec(['eye', 'تفاصيل الظهور', 'يفضل في الجرس لحد إمتى'],
-          K().Radios({ name: 'nr-show', label: 'الظهور', value: f.show, options: c.SHOWS.map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.show = v; f.hours = c.SHOW_HOURS[v][0]; draw(); } }),
-          U().Select({ id: 'nr-hours', label: f.show === 'fixed' ? 'المدة' : 'يختفي', value: String(f.hours), options: c.SHOW_HOURS[f.show].map((n) => ({ value: String(n), label: f.show === 'fixed' ? (n >= 168 ? 'أسبوع' : n + ' ساعة') : n ? 'بعد ' + n + ' ساعات' : 'في نفس الوقت' })), onChange: (v) => { f.hours = Number(v); } })),
-        sec(['send', 'تفاصيل الإرسال', 'لمين وعلى أنهي قناة'],
-          h('div', { class: 'nr-checks', 'data-nr-channels': '' }, c.CHANNELS.map(([k, l]) => { const live = c.LIVE_CHANNELS.includes(k);
-            const off = k !== 'bell' && !gates()[k]; // the channel is off (settings «notif».channels): the rule keeps it, nothing is sent
-            return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول)') : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); })),
-          h('div', { class: 't-label', style: 'margin-top:8px' }, 'المستلم'),
-          h('div', { class: 'nr-checks', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
-          h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),
-          // «المستوى» after the roles (Safwat 3 Dec): «الكل» · «مدير» · «موظف» — «الكل» for every alert until the admin picks
-          h('div', { class: 'nr-aud', 'data-nr-audience': aud },
-            K().Radios({ name: 'nr-aud', label: 'المستوى', value: aud, options: (c.AUDIENCES || [['all', 'الكل']]).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.audience = v; draw(); const b = body.querySelector('[data-nr-audience] [role=radio][aria-checked="true"]'); if (b) b.focus(); } }),
-            h('p', { class: 't-small help', style: 'margin:0', 'data-nr-aud-help': '' }, AUD_HELP[aud]))),
-        sec(['msg', 'قالب الرسالة', 'اختياري'],
-          // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
-          // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons
-          // and one of the admin's own (0186 — «ارفع ايقونة من عندي»): «ارفع أيقونة» after the kit's, the picture picked as a tile of its own
-          h('div', { class: 'nr-icons', 'data-nr-icons': f.icon_img ? 'img' : f.icon || '' }, h('span', { class: 't-label' }, 'أيقونة التنبيه'),
-            h('div', { class: 'nr-icon-pick', role: 'radiogroup', 'aria-label': 'أيقونة التنبيه' },
-              h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt auto' + (!f.icon && !f.icon_img ? ' on' : ''), 'aria-checked': String(!f.icon && !f.icon_img), 'data-nr-icon-pick': '', title: 'تلقائي — صاحب التنبيه أو أيقونة العنصر', onClick: () => { f.icon = null; f.icon_img = null; draw(); } }, 'تلقائي'),
-              RULE_ICONS.map(([k, l]) => h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt' + (f.icon === k && !f.icon_img ? ' on' : ''), 'aria-checked': String(f.icon === k && !f.icon_img), 'aria-label': l, title: l, 'data-nr-icon-pick': k, onClick: () => { f.icon = k; f.icon_img = null; draw(); } }, U().Icon(k, 'sm'))),
-              f.icon_img ? h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt img on', 'aria-checked': 'true', 'aria-label': 'الأيقونة اللي رفعتها', title: 'الأيقونة اللي رفعتها', 'data-nr-icon-img': '' }, h('img', { src: f.icon_img, alt: '' })) : null,
-              h('label', { class: 'nr-icon-opt up', title: 'ارفع أيقونة من عندك — PNG أو JPG أو WebP', 'data-nr-icon-upload': '' }, U().Icon('upload', 'sm'), h('span', null, f.icon_img ? 'غيّرها' : 'ارفع أيقونة'),
-                h('input', { type: 'file', class: 'sr-file', accept: 'image/png,image/jpeg,image/webp', 'data-nr-icon-file': '', 'aria-label': 'ارفع أيقونة', onChange: async (e) => {
-                  const file = e.target.files && e.target.files[0]; e.target.value = ''; const r = await iconFrom(file);
-                  if (r.data) { f.icon_img = r.data; f.icon = null; err = ''; draw(); } else if (r.error) { K().toast(r.error, 'error'); } } }))),
-            h('small', { class: 'help' }, 'الأيقونة اللي بترفعها بتتصغّر لـ 64×64 وبتظهر في الجرس مكان علامة التنبيه.')),
-          // the template is the alert's card in the bell (Safwat 25 Nov — «خليه قوالب التنبيهات ذكية بنفس الشكل اللي ظاهر عشان المستخدم لو
-          // عايز يعدل يقدر يعدل» · «قوالب الرسايل كلها تشتغل بنفس الطريقة»): a line per line, « · » between the parts, the card shown under
-          // it as it is typed (a sample alert of this element)
-          U().Textarea({ id: 'nr-tpl', label: 'نص التنبيه', value: f.template || '', maxlength: 500, rows: 4, placeholder: 'سطر لكل سطر في الكارت، و « · » بين الأجزاء — فاضي = ' + (c.isOrderRule(f) ? 'كارت الأوردر الأساسي' : '{التفاصيل}'),
-            onInput: (v) => { f.template = v; const pv = document.querySelector('[data-nr-card-prev]'); if (pv && window.IBNtfCard) pv.replaceWith(window.IBNtfCard.preview(f, curState() ? curState().label : '')); } }),
-          window.IBNtfCard && f.element ? window.IBNtfCard.preview(f, curState() ? curState().label : '') : null,
-          !(f.template || '').trim() && f.element ? h('button', { type: 'button', class: 'btn sm', 'data-nr-tpl-default': '', onClick: () => { f.template = c.templateOf(f); draw(); } }, 'حط القالب الأساسي') : null,
-          h('div', { class: 'nr-vars t-small', 'data-nr-vars': '' }, 'متغيرات: ', c.varsOf(f).map((x) => h('code', null, '{' + x + '}')))),
-        // no error = nothing (replaceChildren writes a null as the word «null» — Safwat 29 Nov, under the template)
-        ...(err ? [h('p', { class: 'ferr t-small', role: 'alert' }, err)] : []));
+        h('div', { class: 'nr-f-main' },
+          sec('what', 'bell', 'تفاصيل التنبيه', 'اسمه وإيه اللي بيتابعه في السيستم',
+            U().TextInput({ id: 'nr-name', label: 'اسم التنبيه', required: true, value: f.name, maxlength: 80, onInput: (v) => { f.name = v; livePrev(); } }),
+            h('div', { class: 'nr-cond first' + (many ? '' : ' solo') }, many ? h('div', { class: 'nr-cond-h' }, h('span', { class: 'nr-cond-n' }, 'العنصر 1')) : null, h('div', { class: 'row cols3' },
+              U().Select({ id: 'nr-el', label: 'العنصر', required: true, value: f.element || null, options: elementsFor(sub, rule ? rule.element : null), onChange: (v) => { f.element = v; f.type = ''; f.state = ''; f.sub = null; f.param = null; draw(); } }),
+              U().Select({ id: 'nr-type', label: 'نوع التنبيه', required: true, disabled: !f.element, value: f.type || null, options: types().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.type = v; f.state = ''; f.sub = null; f.param = null; draw(); } }),
+              U().Select({ id: 'nr-state', label: 'الوضع', required: true, disabled: !f.type, value: f.state || null, options: states().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.state = v; const s2 = c.stateOf(f.element, f.type, v, L); f.param = s2 && s2.param ? s2.param.def : null;
+                // a state with days of its own (the monthly evaluation — day 28) starts a new rule on «ميعاد ويوم محدد» on them
+                if (!rule && s2 && Array.isArray(s2.days) && s2.days.length) { f.instant = false; f.repeat = 'days'; f.days = s2.days.slice(); }
+                reShow(); draw(); } }))),
+            st && st.param ? h('div', { class: 'nr-grid2' }, U().TextInput({ id: 'nr-param', label: st.param.label, inputmode: 'numeric', dir: 'ltr', value: f.param == null ? String(st.param.def) : String(f.param), onInput: (v) => { f.param = v === '' ? null : Number(String(v).replace(/[^\d.]/g, '')); } })) : null,
+            st ? ownerLine(f) : null,
+            f.conds.map(condRow),
+            h('div', { class: 'nr-cond-add' }, U().Button({ size: 'sm', icon: 'plus', label: 'عنصر تاني', disabled: !st || f.conds.length >= (c.CONDS_MAX || 5), attrs: { 'data-nr-cond-add': '' }, onClick: () => { f.conds.push({ element: '', type: '', state: '', sub: null, param: null }); draw(); } }),
+              h('span', { class: 't-small muted' }, f.conds.length >= (c.CONDS_MAX || 5) ? 'لحد ' + (c.CONDS_MAX || 5) + ' عناصر زيادة' : 'تنبيه واحد يتابع أكتر من حاجة'))),
+          // «طريقة التنبيه» — two cards to pick from (فردي / تقرير), each saying what lands in the bell; «أهمية التنبيه» — four, highest first
+          // (the bell's order); «تلقائي» = the state's own
+          sec('kind', 'sliders', 'الطريقة والأهمية', 'تنبيه لكل حاجة ولا تقرير — ومكانه في الجرس',
+            c.MODES ? h('div', { class: 'nr-modes', role: 'radiogroup', 'aria-label': 'طريقة التنبيه', 'data-nr-modes': '' }, h('span', { class: 't-label' }, 'طريقة التنبيه'),
+              h('div', { class: 'nr-mode-cards' }, [['single', 'bell', 'فردي', 'تنبيه لكل حاجة لوحدها — من كل عنصر'], ['report', 'sheet', 'تقرير', 'تنبيه واحد بجدول فيه كل الحاجات من كل العناصر']].map(([k, ic, l, d]) =>
+                h('button', { type: 'button', role: 'radio', class: 'nr-mode-card' + ((f.mode || 'single') === k ? ' on' : ''), 'aria-checked': String((f.mode || 'single') === k), 'data-nr-mode-pick': k, onClick: () => { f.mode = k; draw(); } },
+                  U().Icon(ic, 'sm'), h('b', null, l), h('span', null, d))))) : null,
+            st && c.LEVELS ? h('div', { class: 'nr-level-row', 'data-nr-level': levelNow() }, h('span', { class: 't-label' }, 'أهمية التنبيه'),
+              h('div', { class: 'nr-lv-pick', role: 'radiogroup', 'aria-label': 'أهمية التنبيه' }, c.LEVELS.map(([k, l]) => h('button', { type: 'button', role: 'radio', class: 'nr-lv-opt lv-' + k + (levelNow() === k ? ' on' : ''), 'aria-checked': String(levelNow() === k), 'data-nr-level-pick': k, title: LV_TEXT[k],
+                onClick: () => { f.level = k; if (!rule && c.showOf) Object.assign(f, c.showOf(k, c.kindOf(f))); draw(); } }, h('b', null, l), h('span', null, LV_TEXT[k])))),
+              h('span', { class: 't-small muted' }, f.level ? 'اخترتها إنت' : 'تلقائي من الوضع' + (many ? ' (أعلى أهمية بين العناصر)' : '')))
+              : h('p', { class: 'nr-sec-wait' }, 'الأهمية بتظهر لما تختار الوضع.')),
+          // «وقت الإرسال» and «مرات التكرار» one under the other (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): the time
+          // as one list — «لحظي» (as it happens) · «ميعاد محدد» (the hour) · «ميعاد ويوم محدد» (the hour and days of the month, 1–29, every
+          // month); a report with a fixed time has no «لحظي»
+          sec('when', 'clock', 'وقت الإرسال', 'لحظي، أو ساعة محددة كل يوم أو في أيام من الشهر',
+            h('div', { class: 'nr-when', 'data-nr-when-pick': when },
+              h('div', { class: 'nr-grid2' },
+                U().Select({ id: 'nr-when', label: 'نوع الميعاد', value: when, search: false, options: (c.WHENS || []).filter(([k]) => k !== 'now' || !fixed).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => setWhen(v) }),
+                when === 'now' ? null : SEND().field({ id: 'nr-at', label: 'الساعة', value: { instant: false, at: f.at }, draft: tdraft, instant: false, modes: false, touched: !!atErr, onChange: (v) => { if (v.at) f.at = v.at; atErr = v.error; } })),
+              fixed ? h('div', { class: 'help', 'data-nr-fixed': '' }, 'ده تقرير بميعاد ثابت — مفيش «لحظي».') : null,
+              when === 'now' ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-now': '' }, NOW_HELP) : null,
+              when === 'day' ? h('div', { class: 'nr-days-box' }, h('span', { class: 't-label', id: 'nr-days-l' }, 'أيام الشهر'),
+                h('div', { class: 'nr-days', role: 'group', 'aria-labelledby': 'nr-days-l', 'data-nr-days': '' }, Array.from({ length: c.DAY_MAX || 29 }, (_, i) => i + 1).map((d) => h('button', { type: 'button', class: 'chip' + (f.days.includes(d) ? ' on' : ''), 'aria-pressed': String(f.days.includes(d)), 'data-nr-day': String(d),
+                  onClick: () => { f.days = f.days.includes(d) ? f.days.filter((x) => x !== d) : f.days.concat(d).sort((a, b) => a - b); draw(); const b = body.querySelector('[data-nr-day="' + d + '"]'); if (b) b.focus(); } }, String(d)))),
+                h('small', { class: 'help' }, 'من 1 لـ ' + (c.DAY_MAX || 29) + ' عشان اليوم يبقى موجود في كل الشهور — بيتبعت في كل يوم منهم في ميعاده كل شهر.')) : null)),
+          sec('repeat', 'refresh', 'مرات التكرار', 'كل قد إيه التنبيه يتجدد',
+            when === 'day' ? h('p', { class: 'nr-repeat-day', 'data-nr-repeat-day': '' }, U().Icon('calendar', 'sm'), h('span', null, 'كل شهر — في الأيام اللي اخترتها فوق.'))
+              // the list without the days of the month (they are «ميعاد ويوم محدد» now); a repeat it does not hold (a saved «كل N دقيقة») keeps its own line
+              : h('div', { class: 'nr-grid2' }, U().Select({ id: 'nr-repeat', label: 'يتكرر', value: f.repeat, search: false, options: c.REPEATS.filter(([k]) => k !== 'days').map(([k, l]) => ({ value: k, label: l })).concat(c.REPEATS.some(([k]) => k === f.repeat) || !c.repeatLabel || !c.repeatLabel(f.repeat) ? [] : [{ value: f.repeat, label: c.repeatLabel(f.repeat) }]),
+                onChange: (v) => { f.repeat = v; draw(); } }))),
+          sec('show', 'eye', 'تفاصيل الظهور', 'يفضل في الجرس لحد إمتى',
+            h('div', { class: 'nr-opts' }, K().Radios({ name: 'nr-show', label: 'يفضل ظاهر', value: f.show, options: c.SHOWS.map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.show = v; f.hours = c.SHOW_HOURS[v][0]; draw(); } })),
+            h('div', { class: 'nr-grid2' }, U().Select({ id: 'nr-hours', label: f.show === 'fixed' ? 'المدة' : 'يختفي', value: String(f.hours), options: c.SHOW_HOURS[f.show].map((n) => ({ value: String(n), label: f.show === 'fixed' ? (n >= 168 ? 'أسبوع' : n + ' ساعة') : n ? 'بعد ' + n + ' ساعات' : 'في نفس الوقت' })), onChange: (v) => { f.hours = Number(v); draw(); } }))),
+          sec('send', 'send', 'تفاصيل الإرسال', 'على أنهي قناة، ولمين، وأنهي مستوى',
+            h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'القنوات'),
+              h('div', { class: 'nr-checks nr-ch-grid', 'data-nr-channels': '' }, c.CHANNELS.map(([k, l]) => { const live = c.LIVE_CHANNELS.includes(k);
+                const off = k !== 'bell' && !gates()[k]; // the channel is off (settings «notif».channels): the rule keeps it, nothing is sent
+                return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول)') : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); }))),
+            h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
+              h('div', { class: 'nr-checks nr-role-grid', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
+              h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.')),
+            // «المستوى» after the roles (Safwat 3 Dec): «الكل» · «مدير» · «موظف» — «الكل» for every alert until the admin picks
+            h('div', { class: 'nr-aud nr-opts', 'data-nr-audience': aud },
+              K().Radios({ name: 'nr-aud', label: 'المستوى', value: aud, options: (c.AUDIENCES || [['all', 'الكل']]).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.audience = v; draw(); const b = body.querySelector('[data-nr-audience] [role=radio][aria-checked="true"]'); if (b) b.focus(); } }),
+              h('p', { class: 't-small help', style: 'margin:0', 'data-nr-aud-help': '' }, AUD_HELP[aud]))),
+          sec('msg', 'msg', 'قالب الرسالة', 'اختياري — أيقونة التنبيه والنص اللي في الكارت',
+            // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
+            // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons
+            // and one of the admin's own (0186 — «ارفع ايقونة من عندي»): «ارفع أيقونة» after the kit's, the picture picked as a tile of its own
+            h('div', { class: 'nr-icons', 'data-nr-icons': f.icon_img ? 'img' : f.icon || '' }, h('span', { class: 't-label' }, 'أيقونة التنبيه'),
+              h('div', { class: 'nr-icon-pick', role: 'radiogroup', 'aria-label': 'أيقونة التنبيه' },
+                h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt auto' + (!f.icon && !f.icon_img ? ' on' : ''), 'aria-checked': String(!f.icon && !f.icon_img), 'data-nr-icon-pick': '', title: 'تلقائي — صاحب التنبيه أو أيقونة العنصر', onClick: () => { f.icon = null; f.icon_img = null; draw(); } }, 'تلقائي'),
+                RULE_ICONS.map(([k, l]) => h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt' + (f.icon === k && !f.icon_img ? ' on' : ''), 'aria-checked': String(f.icon === k && !f.icon_img), 'aria-label': l, title: l, 'data-nr-icon-pick': k, onClick: () => { f.icon = k; f.icon_img = null; draw(); } }, U().Icon(k, 'sm'))),
+                f.icon_img ? h('button', { type: 'button', role: 'radio', class: 'nr-icon-opt img on', 'aria-checked': 'true', 'aria-label': 'الأيقونة اللي رفعتها', title: 'الأيقونة اللي رفعتها', 'data-nr-icon-img': '' }, h('img', { src: f.icon_img, alt: '' })) : null,
+                h('label', { class: 'nr-icon-opt up', title: 'ارفع أيقونة من عندك — PNG أو JPG أو WebP', 'data-nr-icon-upload': '' }, U().Icon('upload', 'sm'), h('span', null, f.icon_img ? 'غيّرها' : 'ارفع أيقونة'),
+                  h('input', { type: 'file', class: 'sr-file', accept: 'image/png,image/jpeg,image/webp', 'data-nr-icon-file': '', 'aria-label': 'ارفع أيقونة', onChange: async (e) => {
+                    const file = e.target.files && e.target.files[0]; e.target.value = ''; const r = await iconFrom(file);
+                    if (r.data) { f.icon_img = r.data; f.icon = null; err = ''; draw(); } else if (r.error) { K().toast(r.error, 'error'); } } }))),
+              h('small', { class: 'help' }, 'الأيقونة اللي بترفعها بتتصغّر لـ 64×64 وبتظهر في الجرس مكان علامة التنبيه.')),
+            // the template is the alert's card in the bell (Safwat 25 Nov — «خليه قوالب التنبيهات ذكية بنفس الشكل اللي ظاهر عشان المستخدم لو
+            // عايز يعدل يقدر يعدل» · «قوالب الرسايل كلها تشتغل بنفس الطريقة»): a line per line, « · » between the parts — the card in the side
+            // as it is typed (a sample alert of this element); «حط القالب الأساسي» beside its label, the variables under it put where the caret is
+            h('div', { class: 'nr-tpl' },
+              U().Textarea({ id: 'nr-tpl', label: 'نص التنبيه', value: f.template || '', maxlength: 500, rows: 4, placeholder: 'سطر لكل سطر في الكارت، و « · » بين الأجزاء — فاضي = ' + (c.isOrderRule(f) ? 'كارت الأوردر الأساسي' : '{التفاصيل}'),
+                onInput: (v) => { f.template = v; livePrev(); } }),
+              !(f.template || '').trim() && f.element ? h('button', { type: 'button', class: 'nr-tpl-def', 'data-nr-tpl-default': '', onClick: () => { f.template = c.templateOf(f); draw(); } }, U().Icon('edit', 'sm'), h('span', null, 'حط القالب الأساسي')) : null),
+            h('div', { class: 'nr-vars t-small', 'data-nr-vars': '' }, h('span', null, 'متغيرات — اضغط على واحد يتحط في النص:'),
+              c.varsOf(f).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-var': x, title: 'حط {' + x + '} في النص', onClick: () => putVar(x) }, '{' + x + '}'))))),
+        side(st, now, when, aud));
+      syncErr();
     };
     draw();
-    const m = U().Modal({ title: rule ? 'تعديل التنبيه' : 'إضافة تنبيه — ' + sub.name, body: [body], footer: [U().Button({ label: 'إلغاء', onClick: () => m.close() }), U().Button({ type: 'primary', label: 'حفظ', attrs: { 'data-nr-save': '' }, onClick: async () => {
-      if (f.instant !== true && atErr) { err = atErr; draw(); return; } // what is typed is not a time: the line says the right form
-      const r = await ST().notifRuleSave(f); if (r.ok) { m.close(); K().toast('اتحفظ التنبيه'); redraw(); } else { err = r.message || 'ماتحفظش'; draw(); } } })] });
+    m = U().Modal({ title: rule ? 'تعديل التنبيه' : 'إضافة تنبيه — ' + sub.name, body: [body], footer: [U().Button({ label: 'إلغاء', onClick: () => m.close() }), U().Button({ type: 'primary', label: 'حفظ', attrs: { 'data-nr-save': '' }, onClick: async () => {
+      if (f.instant !== true && atErr) { err = atErr; syncErr(); return; } // what is typed is not a time: the line says the right form
+      const r = await ST().notifRuleSave(f); if (r.ok) { m.close(); K().toast('اتحفظ التنبيه'); redraw(); } else { err = r.message || 'ماتحفظش'; syncErr(); } } })] });
     m.el.classList.add('nr-modal');
     return m;
   }

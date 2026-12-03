@@ -56,7 +56,7 @@ test('«المبتكرين» under the roles: picking it checks WhatsApp and the
   await expect(mk.locator('[role=checkbox]')).toBeFocused(); // the keyboard stays where it was
   // the summary and how it reaches him: WhatsApp 2 (not linked here), never the bell
   await expect(sum(form, 'roles')).toHaveText('خدمة العملاء + المبتكرين (صاحب الحدث)');
-  await expect(form.locator('[data-nr-mk-how]')).toHaveText('المبتكر صاحب الحدث بتوصله رسالته على الواتساب (واتساب 2) — واتساب 2 مش مربوط لسه — والجرس للفريق بس.');
+  await expect(form.locator('[data-nr-mk-how]')).toHaveText('المبتكر صاحب الحدث بتوصله رسالته على الواتساب (رقم المبتكرين) — مفيش رقم واتساب للمبتكرين مربوط لسه — والجرس للفريق بس.');
   // his message: a sample maker as it will reach him; his variables only — a customer's is not offered
   const msg = form.locator('[data-nr-maker-msg]');
   await expect(msg.locator('[data-nr-maker-prev] .nr-mprev-t')).toHaveText(/^أهلًا Art Craft\nأوردرات متأخرة · 3 أوردر فرعي · 5 قطع\nأرقام الأوردرات: 4512، 4520، 4533$/);
@@ -113,16 +113,16 @@ test('his WhatsApp waits on WhatsApp 2 being linked only — not the team\'s Wha
   await signIn(page);
   let form = await edit(page, 'mk1');
   await form.locator('[data-nr-makers] [role=checkbox]').click();
-  await expect(form.locator('[data-nr-mk-how]')).toHaveText('المبتكر صاحب الحدث بتوصله رسالته على الواتساب (واتساب 2) — واتساب 2 مش مربوط لسه — والجرس للفريق بس.');
+  await expect(form.locator('[data-nr-mk-how]')).toHaveText('المبتكر صاحب الحدث بتوصله رسالته على الواتساب (رقم المبتكرين) — مفيش رقم واتساب للمبتكرين مربوط لسه — والجرس للفريق بس.');
   await box(form, 'إيميل').click();
-  await expect(form.locator('[data-nr-mk-how]')).toHaveText('المبتكر صاحب الحدث بتوصله رسالته على الواتساب (واتساب 2) — واتساب 2 مش مربوط لسه وإيميله — مقفول دلوقتي — والجرس للفريق بس.');
+  await expect(form.locator('[data-nr-mk-how]')).toHaveText('المبتكر صاحب الحدث بتوصله رسالته على الواتساب (رقم المبتكرين) — مفيش رقم واتساب للمبتكرين مربوط لسه وإيميله — مقفول دلوقتي — والجرس للفريق بس.');
   await form.getByRole('button', { name: 'إلغاء', exact: true }).click();
   // WhatsApp 2 linked: nothing waits on WhatsApp — the team's WhatsApp switch still off
   mock.cs.channels.find((c) => c.id === 'wa2').status = 'connected';
   await page.evaluate(() => window.IBSettings.notifTree(true));
   form = await edit(page, 'mk1');
   await form.locator('[data-nr-makers] [role=checkbox]').click();
-  await expect(form.locator('[data-nr-mk-how]')).toHaveText('المبتكر صاحب الحدث بتوصله رسالته على الواتساب (واتساب 2) — والجرس للفريق بس.');
+  await expect(form.locator('[data-nr-mk-how]')).toHaveText('المبتكر صاحب الحدث بتوصله رسالته على الواتساب (رقم المبتكرين) — والجرس للفريق بس.');
 });
 
 test('«المبتكرين» on an alert about a maker in «فردي» only — not on an order\'s alert, gone in «تقرير»', async ({ page }) => {

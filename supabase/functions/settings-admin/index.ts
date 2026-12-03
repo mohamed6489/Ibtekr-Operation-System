@@ -194,7 +194,7 @@ async function mapView(deps: Deps, who: { id: string }, args: Json) {
   const nowMs = Date.parse(deps.now()); const sinceRaw = typeof args.since === 'string' ? Date.parse(args.since) : NaN;
   const since = new Date(Number.isFinite(sinceRaw) && sinceRaw > nowMs - 2 * 86400000 && sinceRaw <= nowMs ? sinceRaw : nowMs - 86400000).toISOString();
   const [chs, checks, ev, sync, ai] = await Promise.all([
-    deps.db.from('cs_channels').select('id, status, kind'),
+    deps.db.from('cs_channels').select('id, status, kind, audience, name'), // 0214: each WhatsApp number's role and name (no phone, no secret)
     deps.db.from('site_checks').select('kind, data, checked_at').in('kind', ['wp_updates', 'pagespeed', 'pixel']),
     deps.db.from('activity_log').select('id, at, action').gte('at', since).order('at', { ascending: false }).limit(1000),
     deps.db.from('woo_sync_log').select('result, at').eq('direction', 'in').gte('at', new Date(nowMs - 3600000).toISOString()).order('at', { ascending: false }).limit(3),

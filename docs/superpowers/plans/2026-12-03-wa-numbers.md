@@ -46,7 +46,9 @@
 7. **الرسالة التلقائية وتنبيه المبتكر على رقم Meta:** نص جوه الـ 24 ساعة من آخر رسالة منه، وبرّها **قالب Meta معتمد** — الرد الآلي بقالب
    القاعدة (`wa_template` — زي واتساب 1 دلوقتي)، وتنبيه المبتكر بقالب تنبيهات السيستم (`ibtekr_alert`، الرسالة متغيّره الوحيد) — وده
    بفلوس على الرسالة (اختيار صفوت وقت الربط)، والقالب لازم يبقى معتمد على حساب الرقم ده. على QR زي ما هو (الجسر بالراحة). الحد اليومي
-   لكل رقم: `settings.cs.auto.daily` للتلاتة القديمة، و`cap_per_day` بتاع الرقم للجداد — ورسايل تنبيهات المبتكرين بتتعدّ معاه.
+   لكل رقم: `settings.cs.auto.daily` للتلاتة القديمة، و`cap_per_day` بتاع الرقم للجداد — ورسايل تنبيهات المبتكرين بتتعدّ معاه
+   (`notif_ext_out.channel` = الرقم اللي الرسالة طلعت عليه). الكود واحد للاتنين: `makerSend` / `makerNumbers` في `cs-auto-run.ts`
+   (`notify` بيناديهم)، والرد الآلي بـ `numbersOf` / `linksOf` (لينك لكل رقم Meta).
 8. **الصفحة:**
    - «الإعدادات › الربط بالمنصات › وسائل التواصل»: كارت لكل رقم واتساب (دوره · Meta / QR · حالته · الرقم) بـ «ربط» (رقم المبتكرين
      غير المربوط بيسأل Meta ولا QR)، «إلغاء الربط»، «تعديل» (الدور والاسم — بيقول عدد المحادثات اللي هتتنقل)، «إيقاف مؤقت»، و«حذف الرقم»
@@ -55,7 +57,13 @@
      على قنوات تانية.
    - «خدمة العملاء › القنوات»: كارت لكل رقم، والكومبوزر بتحذير الـ 24 ساعة على أي رقم Meta، و«المبتكرين» فيها محادثات الأرقام اللي من
      غير مبتكر برقمها.
-   - الكتل اللي اتعدّلت: 17 (كروت الأرقام في الربط) و20 (القنوات والكومبوزر و«رسالة جديدة» وقنوات الحملة). `npm run lock`.
+   - الكتل اللي اتعدّلت: 17 (كروت الأرقام في الربط — `waNumberCards` وأكشنزها، و«تعديل» على كارت واتساب 1) و20 (`qrConnect` في الـ api
+     — «ربط» بالـ QR من كارت الإعدادات؛ القنوات والكومبوزر و«رسالة جديدة» وقنوات الحملة من `IBCS.CAMPAIGN_CHANNELS`، والمحادثة من غير
+     مبتكر برقمها). `npm run lock`.
+   - «العقل الذكي» (`systemsOf` في `system-map-domain.js`): رقم المبتكرين بـ «Cloud API» أو «جسر QR» زي ما اتربط ودوره من صفه، وجزء لكل رقم
+     اتضاف (`wa4` …) بدوره وحالته من `cs_channels` (`settings-admin` `map` بيقرا `audience` / `name`)، وإيقاف «ميتا وواتساب» بيوقف كل رقم Meta بمفتاحه.
+   - الـ adapter: `IBCS.waNumberAdd` / `waNumberSet` / `waNumberRemove`، و`connectStart` / `disconnect` / `waSync` بالقناة، و`waCloudStatus`
+     بيرجّع `numbers`؛ وفورم التنبيه بيقول «رقم المبتكرين» (`notifTree().wa2` = أي رقم مبتكرين مربوط).
 
 ## الملفات
 
@@ -63,15 +71,15 @@
 - `supabase/functions/_shared/wa-numbers.js` (القواعد الصافية — القنوات، السر، رقم الدور، الاسم الافتراضي)
 - `supabase/functions/cs-whatsapp` (أي رقم: الربط والفصل والإرسال والـ webhook والميديا والمزامنة)، `_shared/cs-whatsapp.js`
   (`phoneId` على كل حدث)، `cs-wa` (الدور من القناة، والرقم المجهول على رقم المبتكرين)، `_shared/cs-auto.js` / `cs-auto-run.ts` (الإرسال
-  من أي رقم Meta، الدور والحد اليومي لكل رقم)، `notify` (رقم المبتكرين على Meta أو QR).
+  من أي رقم Meta، الدور والحد اليومي لكل رقم)، `notify` (رقم المبتكرين على Meta أو QR)، `settings-admin` (`map` — الدور والاسم لـ «العقل الذكي»).
 - الصفحة: `app/js/adapter/cs.js` · `app/js/adapter/settings.js` · `app/js/blocks/17-page-settings.js` · `app/js/blocks/20-page-cs.js` ·
-  `app/wa-connect.html` / `app/js/pages/wa-connect.js` · `app/js/pages/notif-settings.js`.
+  `app/wa-connect.html` / `app/js/pages/wa-connect.js` · `app/js/pages/notif-settings.js` · `app/js/pages/system-map-domain.js`.
 
 ## الاختبارات
 
-`tests/functions/wa-numbers.test.mjs` · `tests/functions/cs-auto.test.mjs` · Deno `cs-whatsapp` / `cs-wa` / `cs-auto` / `notify` ·
+`tests/functions/wa-numbers.test.mjs` · `tests/domain/system-map.test.mjs` · `tests/functions/cs-auto.test.mjs` · Deno `cs-whatsapp` / `cs-wa` / `cs-auto` / `notify` ·
 `supabase/tests/rls_wa_numbers.sql` · `tests/e2e/wa-numbers.spec.mjs`.
 
 ## النشر
 
-`tools/deploy.md` §2.7.199: `0214` ثم `cs-whatsapp` و`cs-wa` و`cs-auto` و`notify`. الـ webhook بتاع التطبيق واحد لكل الأرقام (نفس اللينك).
+`tools/deploy.md` §2.7.199: `0214` ثم `cs-whatsapp` و`cs-wa` و`cs-auto` و`notify` و`settings-admin`. الـ webhook بتاع التطبيق واحد لكل الأرقام (نفس اللينك).

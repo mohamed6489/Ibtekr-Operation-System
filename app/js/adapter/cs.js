@@ -567,7 +567,7 @@
   async function saveCampaign(k) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     const cols = campColumns(k); if (!cols.name || cols.name.length > 120) return { ok: false, reason: 'invalid', field: 'name' };
-    if (!['wa1', 'wa2', 'messenger', 'instagram'].includes(cols.channel)) return { ok: false, reason: 'invalid', field: 'channel' };
+    if (!CAMPAIGN_CHANNELS.includes(cols.channel)) return { ok: false, reason: 'invalid', field: 'channel' };
     if (cols.status === 'مجدولة' && !cols.scheduled_at) return { ok: false, reason: 'invalid', field: 'scheduledAt' };
     try {
       const q = k.id ? cl.from('cs_campaigns').update(cols).eq('id', k.id) : cl.from('cs_campaigns').insert(cols);
@@ -609,11 +609,13 @@
   // ---------- the Meta channel (phase 6.2): Edge Function cs-channel — the link (the admin), the sending, the comment actions ----------
   const FN = 'cs-channel';
   const META = ['messenger', 'instagram'];
-  // decision 26 (0043): WhatsApp 1 on Meta's Cloud API — its own Edge Function, cs-whatsapp
+  // decision 26 (0043): WhatsApp 1 on Meta's Cloud API — its own Edge Function, cs-whatsapp; 0214 (Safwat 3 Dec — any count, each for the
+  // customers or the makers — docs/superpowers/plans/2026-12-03-wa-numbers.md): any WhatsApp number on Meta (wa1 … wa99), by its channel
   const WA_FN = 'cs-whatsapp';
-  const waCloud = () => !!data.channels.wa1 && data.channels.wa1.kind === 'meta';
-  const metaChannel = (v) => !!v && (META.includes(v.channel) || (v.channel === 'wa1' && waCloud()));
-  const fnOf = (channel) => (channel === 'wa1' ? WA_FN : FN);
+  const isWaId = (id) => /^wa[1-9][0-9]?$/.test(String(id || ''));
+  const waCloud = (id) => { const ch = data.channels[id || 'wa1']; return !!ch && ch.kind === 'meta'; };
+  const metaChannel = (v) => !!v && (META.includes(v.channel) || (isWaId(v.channel) && waCloud(v.channel)));
+  const fnOf = (channel) => (isWaId(channel) ? WA_FN : FN);
   const metaConnected = (v) => { const ch = data.channels[v.channel]; return !!ch && ch.status === 'connected'; };
   async function invoke(body, fn) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
@@ -775,7 +777,7 @@
   // the admin: the Facebook dialog's url (the page sends the browser there; Meta comes back to app/meta-callback.html)
   async function connectStart(id) {
     if (!can().admin) return { ok: false, reason: 'forbidden' };
-    const r = id === 'wa1' ? await invoke({ action: 'connect_start' }, WA_FN) : await invoke({ action: 'connect_start', channel: META.includes(id) ? id : 'messenger' });
+    const r = isWaId(id) ? await invoke({ action: 'connect_start', channel: id }, WA_FN) : await invoke({ action: 'connect_start', channel: META.includes(id) ? id : 'messenger' });
     if (!r.ok) return r;
     const url = typeof r.body.url === 'string' && /^https:\/\/www\.facebook\.com\//.test(r.body.url) ? r.body.url : null;
     if (!url) return { ok: false, reason: 'network' };
@@ -787,9 +789,9 @@
   async function connectCallback(code, state) {
     if (/^wa_/.test(String(state || ''))) { // decision 26: the WhatsApp sign-in
       const w = await invoke({ action: 'connect_callback', code: String(code || ''), state: String(state) }, WA_FN); if (!w.ok) return w;
-      if (w.body.channel) toMetaChannel(w.body.channel);
-      log('cs.channel.link', 'linked · whatsapp', 'cs_channel', 'wa1'); emit({ channels: true });
-      return { ok: true, result: 'ok', linked: !!w.body.linked, whatsapp: true, number: w.body.number || null, sync: w.body.sync || null };
+      if (w.body.channel) toMetaChannel(w.body.channel); const chId = isWaId(w.body.channel_id) ? w.body.channel_id : 'wa1';
+      log('cs.channel.link', 'linked · whatsapp', 'cs_channel', chId); emit({ channels: true });
+      return { ok: true, result: 'ok', linked: !!w.body.linked, whatsapp: true, channel: chId, number: w.body.number || null, sync: w.body.sync || null };
     }
     const r = await invoke({ action: 'connect_callback', code: String(code || ''), state: String(state || '') });
     if (!r.ok) return r;
@@ -799,20 +801,59 @@
   }
   // WhatsApp 1 on the Cloud API: its state (+ the configuration, the number on the Business app and the history's progress for the admin)
   const toHistory = (x) => (x && typeof x === 'object' ? { requestedAt: x.requested_at || null, progress: Number.isFinite(Number(x.progress)) ? Number(x.progress) : null, phase: Number.isFinite(Number(x.phase)) ? Number(x.phase) : null, done: x.done === true, error: typeof x.error === 'string' ? x.error : null } : null);
+  const toNumber = (n) => { const m = n.meta_number && typeof n.meta_number === 'object' ? n.meta_number : null;
+    return { id: String(n.id), name: String(n.name || n.id), aud: n.audience === 'vendors' ? 'vendors' : 'customers', kind: n.kind || 'none', status: n.status || 'disconnected', number: n.number || '', linked: n.linked === true,
+      meta: m ? { display: m.display || null, name: m.name || null, bizApp: m.biz_app === true ? true : m.biz_app === false ? false : null } : null, error: n.number_error || null, history: toHistory(n.history), contacts: toHistory(n.contacts) }; };
   async function waCloudStatus() {
     const r = await invoke({ action: 'status' }, WA_FN); if (!r.ok) return r;
     const b = r.body; if (b.channel) toMetaChannel(b.channel);
     const n = b.number && typeof b.number === 'object' ? b.number : null;
+    const numbers = (Array.isArray(b.numbers) ? b.numbers : []).filter((x) => x && isWaId(x.id)).map(toNumber); // 0214: every WhatsApp number
+    numbers.forEach((x) => { const ch = data.channels[x.id]; if (!ch) return; const was = ch.status; ch.status = x.status || ch.status; if (x.number) ch.number = x.number; if (was !== ch.status) ch.last = ch.status === 'connected' ? '' : 'مش مربوط'; }); // its state and number — «since» stays
     emit({ channels: true });
     return { ok: true, linked: !!b.linked, configured: b.configured !== false, configId: b.config_id === true, verifyConfigured: b.verify_configured !== false, webhookUrl: typeof b.webhook_url === 'string' ? b.webhook_url : null,
-      number: n ? { display: n.display || null, name: n.name || null, bizApp: n.biz_app === true ? true : n.biz_app === false ? false : null } : null, history: toHistory(b.channel && b.channel.history), contacts: toHistory(b.channel && b.channel.contacts) };
+      number: n ? { display: n.display || null, name: n.name || null, bizApp: n.biz_app === true ? true : n.biz_app === false ? false : null } : null, history: toHistory(b.channel && b.channel.history), contacts: toHistory(b.channel && b.channel.contacts), numbers };
   }
-  async function waSync(type) {
+  async function waSync(type, channel) {
     if (!can().admin) return { ok: false, reason: 'forbidden' };
     if (type !== 'history' && type !== 'contacts') return { ok: false, reason: 'invalid' };
-    const r = await invoke({ action: 'sync', type }, WA_FN); if (!r.ok) return r;
-    log('cs.channel.sync', type, 'cs_channel', 'wa1'); return { ok: true };
+    const ch = isWaId(channel) ? channel : 'wa1';
+    const r = await invoke({ action: 'sync', type, channel: ch }, WA_FN); if (!r.ok) return r;
+    log('cs.channel.sync', type, 'cs_channel', ch); return { ok: true };
   }
+  // 0214 — the admin's numbers (cs_wa_number_add / _set / _remove): a number on Meta added with its role and name; its role and name
+  // changed (the old conversations move with the role — moved / kept back); an extra number never linked and with no conversation removed
+  const NUM_ERR = { 'invalid: audience': 'audience', 'invalid: name': 'name', 'invalid: orders': 'audience', 'invalid: fixed': 'channel', 'invalid: linked': 'linked', 'invalid: channel': 'channel', 'invalid: full': 'full' };
+  const numFail = (error) => { const m = String((error && error.message) || ''); const k = Object.keys(NUM_ERR).find((x) => m.includes(x));
+    const field = k ? NUM_ERR[k] : null; const code = error && error.code;
+    return { ok: false, reason: code === '42501' ? 'forbidden' : code === '23503' ? 'has_conversations' : field ? 'invalid' : 'network', field,
+      message: code === '42501' ? 'الأدمن بس' : code === '23503' ? 'الرقم ده عليه محادثات — مايتمسحش (غيّر دوره أو سيبه)' : field === 'linked' ? 'الرقم مربوط — الغي ربطه الأول' : field === 'audience' ? (m.includes('orders') ? 'رقم الأوردرات للعملاء دايمًا' : 'اختار العملاء أو المبتكرين') : field === 'name' ? 'الاسم من 2 لـ 60 حرف من غير < >' : field === 'full' ? 'وصلت لآخر رقم (99)' : field === 'channel' ? 'الرقم ده مايتعدّلش من هنا' : 'حصلت مشكلة — جرّب تاني' }; };
+  async function reloadChannels() { const cl = c(); if (!cl) return; try { const { data: rowsC } = await cl.from('cs_channels').select(CHAN_COLS); const now = Date.now(); const next = {}; (rowsC || []).forEach((r) => { next[r.id] = toChannel(r, now); }); Object.keys(data.channels).forEach((k) => delete data.channels[k]); Object.assign(data.channels, next); emit({ channels: true }); } catch (e) { /* the cards keep their last state */ } }
+  async function waNumberAdd({ audience, name } = {}) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
+    if (audience !== 'customers' && audience !== 'vendors') return { ok: false, reason: 'invalid', field: 'audience', message: 'اختار العملاء أو المبتكرين' };
+    const nm = String(name || '').trim(); if (nm && (nm.length < 2 || nm.length > 60 || /[<>]/.test(nm))) return { ok: false, reason: 'invalid', field: 'name', message: 'الاسم من 2 لـ 60 حرف من غير < >' };
+    try { const { data: id, error } = await cl.rpc('cs_wa_number_add', { p_audience: audience, p_name: nm || null }); if (error) return numFail(error); await reloadChannels(); return { ok: true, id: String(id) }; }
+    catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  async function waNumberSet(channel, { audience, name } = {}) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
+    if (!isWaId(channel)) return { ok: false, reason: 'invalid', field: 'channel' };
+    if (audience !== 'customers' && audience !== 'vendors') return { ok: false, reason: 'invalid', field: 'audience', message: 'اختار العملاء أو المبتكرين' };
+    const nm = String(name || '').trim(); if (nm && (nm.length < 2 || nm.length > 60 || /[<>]/.test(nm))) return { ok: false, reason: 'invalid', field: 'name', message: 'الاسم من 2 لـ 60 حرف من غير < >' };
+    try { const { data: out, error } = await cl.rpc('cs_wa_number_set', { p_channel: channel, p_audience: audience, p_name: nm || null }); if (error) return numFail(error);
+      await reloadChannels(); if (out && Number(out.moved) > 0) await load(); // the conversations that moved show on their new side
+      return { ok: true, moved: Number(out && out.moved) || 0, kept: Number(out && out.kept) || 0, matched: Number(out && out.matched) || 0 }; }
+    catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  async function waNumberRemove(channel) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
+    if (!isWaId(channel)) return { ok: false, reason: 'invalid', field: 'channel' };
+    try { const { error } = await cl.rpc('cs_wa_number_remove', { p_channel: channel }); if (error) return numFail(error); delete data.channels[channel]; emit({ channels: true }); return { ok: true }; }
+    catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // the numbers campaigns go out on (decision 6 — campaigns stay on WhatsApp 1; Messenger / Instagram inside the window)
+  const CAMPAIGN_CHANNELS = ['wa1', 'wa2', 'messenger', 'instagram'];
   async function connectPick(pageId) {
     const r = await invoke({ action: 'connect_pick', page_id: String(pageId || '') });
     if (!r.ok) return r;
@@ -821,10 +862,10 @@
   }
   async function disconnect(id) {
     if (!can().admin) return { ok: false, reason: 'forbidden' };
-    if (id === 'wa1') {
-      const w = await invoke({ action: 'disconnect' }, WA_FN); if (!w.ok) return w;
-      if (w.body.channel) toMetaChannel(w.body.channel);
-      log('cs.channel.link', 'unlinked', 'cs_channel', 'wa1'); emit({ channels: true }); return { ok: true, linked: false };
+    if (isWaId(id)) { // any WhatsApp number on Meta (0214); the makers' number goes back to QR so its next link chooses again
+      const w = await invoke({ action: 'disconnect', channel: id }, WA_FN); if (!w.ok) return w;
+      if (w.body.channel) toMetaChannel(w.body.channel); await reloadChannels();
+      log('cs.channel.link', 'unlinked', 'cs_channel', id); emit({ channels: true }); return { ok: true, linked: false };
     }
     const r = await invoke({ action: 'disconnect' });
     if (!r.ok) return r;
@@ -1114,6 +1155,6 @@
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,
-    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
+    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, waNumberAdd, waNumberSet, waNumberRemove, isWaId, CAMPAIGN_CHANNELS, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
     toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, legacyFilters, provinceName, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
 })();

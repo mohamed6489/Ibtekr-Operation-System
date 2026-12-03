@@ -151,8 +151,8 @@ test('«الإعدادات › التنبيهات»: a main section, a sub-secti
   await form.locator('#nr-type').click(); await page.getByRole('option', { name: 'الرصيد' }).click();
   await form.locator('#nr-state').click(); await page.getByRole('option', { name: 'العهدة قربت تخلص' }).click();
   await expect(form.locator('#nr-param')).toHaveValue('200'); // the state's number (the floor) with its default
-  // e-mail and WhatsApp pickable (Safwat 24 Nov); their switches above the tree are off here, and the label says so
-  await expect(form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'إيميل' })).toContainText('مقفول من فوق');
+  // e-mail and WhatsApp pickable (Safwat 24 Nov); their channels are off here (settings «notif».channels), and the label says so
+  await expect(form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'إيميل' })).toContainText('(مقفول)');
   await expect(form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'واتساب' })).toContainText('واقف لحد تشغيل الـ API');
   await form.locator('[data-nr-channels] [role=checkbox]', { hasText: 'إيميل' }).click();
   await form.locator('[data-nr-roles] [role=checkbox]', { hasText: 'حسابات' }).click();
@@ -253,12 +253,20 @@ test('an alert switched off and deleted from the settings; a sub-section renamed
   await expect(sub).toContainText('مستني تأكيد');
 });
 
-test('«إرسال برّه الجرس»: the admin\'s e-mail / WhatsApp switches above the tree save settings «notif».channels at once (Safwat 24 Nov — WhatsApp waits for its API)', async ({ page }) => {
+// Safwat 3 Dec («شيل القسم ده من صفحة تفاصيل التنبيهات و اعمل تاب تالتة سميها وقت الهدوء» — 2026-12-03-quiet-tab.md): the box
+// «إرسال برّه الجرس» (the e-mail / WhatsApp switches and the quiet hours) is out of «تفاصيل التنبيهات»; the channels stay as they are
+// saved in «notif».channels (nothing written), and the alert form still says which one is off
+test('«إرسال برّه الجرس» is out of «تفاصيل التنبيهات»: no switches and no quiet line on the page; the saved channels are not touched', async ({ page }) => {
   await signIn(page, 'settings-notifications');
-  const box = page.locator('[data-nr-out]');
-  await expect(box).toContainText('واقف لحد تشغيل الـ API');
-  await box.locator('#nr-out-email').click();
-  await expect.poll(() => page.evaluate(() => window.IBSettings.section('notif').channels)).toEqual({ email: true, whatsapp: false });
+  await expect(page.locator('[data-nr-tree]')).toBeVisible();
+  await expect(page.locator('[data-nr-out], #nr-out-email, #nr-out-whatsapp, [data-nr-quiet], [data-nr-quiet-edit]')).toHaveCount(0);
+  await expect(page.locator('#pg-settings')).not.toContainText('إرسال برّه الجرس');
+  const before = mock.settings.filter((x) => x.section === 'notif').map((x) => JSON.stringify(x.data));
+  expect(await page.evaluate(() => (window.IBSettings.section('notif') || {}).channels || null)).toBeFalsy(); // off as a whole here
+  await page.locator('[data-nf-views] [data-nf-view="quiet"]').click();
+  await page.locator('[data-nf-views] [data-nf-view="details"]').click();
+  await expect(page.locator('[data-nr-tree]')).toBeVisible();
+  expect(mock.settings.filter((x) => x.section === 'notif').map((x) => JSON.stringify(x.data))).toEqual(before); // the tabs write nothing
 });
 
 // the bell's redesign (Safwat 24 Nov — docs/superpowers/plans/2026-11-24-bell-redesign.md): a maker's delay alerts are one card that

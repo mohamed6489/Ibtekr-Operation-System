@@ -11,7 +11,7 @@
   // main section's name to open once it is read back
   // `view` (Safwat 3 Dec): «تفاصيل التنبيهات» (the tree and its alerts) or «واجهة التنبيهات» (the bell's order); `face` = the main section
   // whose sub-sections the face shows; `kb` = the row whose six dots a key was pressed on (its save gives them the focus back)
-  const state = { tab: null, want: null, view: 'details', face: null, kb: null };
+  const state = { tab: null, want: null, view: 'details', face: null, kb: null, quiet: null };
   const say = (r, ok) => { const k = K(); if (r && r.ok) { if (ok) k.toast(ok); } else k.toast((r && r.message) || 'ماتحفظش — جرّب تاني', 'error'); };
   const t12 = (hhmm) => (K() && K().t12 ? K().t12(hhmm) : hhmm);
   // the send time (Safwat 1 Dec [#13] — the dec1 plan's phase 3): «لحظي» or «في ميعاد» — one component (IBSendTime) wherever a time is picked
@@ -21,7 +21,7 @@
   // 1، 15 كل شهر» (the days are its repeat)
   const whenOf = (r) => { const c = C(); return c.whenOf ? c.whenOf(r) : isNow(r) ? 'now' : 'time'; };
   const whenText = (r) => { const w = whenOf(r); return w === 'day' ? t12(r.at) + ' · يوم ' + (r.days || []).join('، ') + ' كل شهر' : (w === 'now' ? 'لحظي' : t12(r.at)) + ' · ' + repeatText(r); };
-  const NOW_HELP = 'بيظهر في الجرس أول ما الحاجة تحصل — المحرك بيلف كل 15 دقيقة، في أي ساعة. الإيميل والواتساب بيستنوا لآخر ساعات الهدوء.';
+  const NOW_HELP = 'بيظهر في الجرس أول ما الحاجة تحصل — المحرك بيلف كل 15 دقيقة، في أي ساعة. الإيميل والواتساب بيستنوا لآخر وقت الهدوء.';
   // who in the roles (Safwat 3 Dec — «خليني اختار المستوي مدير او موظف او الكل»): IBNotifCatalog.reaches
   const AUD_HELP = { all: 'كل أعضاء الأدوار دي — المديرين والموظفين والمشاهدين.',
     manager: 'المديرين بس — اللي مستواهم «مدير» في دورهم الأساسي. والإدارة بيوصلها دايمًا لو هي في المستلم.',
@@ -203,8 +203,8 @@
           U().Select({ id: 'nr-hours', label: f.show === 'fixed' ? 'المدة' : 'يختفي', value: String(f.hours), options: c.SHOW_HOURS[f.show].map((n) => ({ value: String(n), label: f.show === 'fixed' ? (n >= 168 ? 'أسبوع' : n + ' ساعة') : n ? 'بعد ' + n + ' ساعات' : 'في نفس الوقت' })), onChange: (v) => { f.hours = Number(v); } })),
         sec(['send', 'تفاصيل الإرسال', 'لمين وعلى أنهي قناة'],
           h('div', { class: 'nr-checks', 'data-nr-channels': '' }, c.CHANNELS.map(([k, l]) => { const live = c.LIVE_CHANNELS.includes(k);
-            const off = k !== 'bell' && !gates()[k]; // the channel's switch above the tree is off: the rule keeps it, nothing is sent
-            return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول من فوق)') : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); })),
+            const off = k !== 'bell' && !gates()[k]; // the channel is off (settings «notif».channels): the rule keeps it, nothing is sent
+            return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول)') : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); })),
           h('div', { class: 't-label', style: 'margin-top:8px' }, 'المستلم'),
           h('div', { class: 'nr-checks', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
           h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),
@@ -330,47 +330,46 @@
     return t;
   }
   // the outbound channels as a whole (Safwat 24 Nov: «الايميل ممكن تشغلوا و الواتساب … يبقا واقف علي تشغيل ال API»): settings «notif».channels
-  // — a rule that names e-mail / WhatsApp sends only while its switch here is on; the admin's, saved at once
+  // — a rule that names e-mail / WhatsApp sends only while its channel is on (e-mail on, WhatsApp off until its API). Their switches left the
+  // page with «إرسال برّه الجرس» (Safwat 3 Dec): each alert picks its channels in its own form, and the rule's form says a channel that is off
   const gates = () => { const n = ST() && ST().section ? ST().section('notif') : {}; const c = n && n.channels && typeof n.channels === 'object' ? n.channels : {}; return { email: c.email === true, whatsapp: c.whatsapp === true }; };
-  // the quiet hours (Safwat 1 Dec [#13] — «الواتساب والإيميل يستنوا لآخر ساعات الهدوء», the bell shows at once): settings «notif».quiet
-  // { days, hours: 'من 11:00 م إلى 9:00 ص' } as the engine reads them (notif-engine.js quietNow) — the admin's, under the channels
+  // the quiet time (Safwat 1 Dec [#13] — «الواتساب والإيميل يستنوا لآخر ساعات الهدوء», the bell shows at once): settings «notif».quiet
+  // { days, hours: 'من 11:00 م إلى 9:00 ص' } as the engine reads them (notif-engine.js quietNow) — the admin's
   const QUIET_DAYS = ['الجمعة', 'الجمعة والسبت', 'لا يوجد'];
   const quietOf = () => { const n = ST() && ST().section ? ST().section('notif') : {}; const q = n && n.quiet && typeof n.quiet === 'object' ? n.quiet : {}; const S = SEND();
     const m = /من\s+(\d{1,2}:\d{2}\s*[صم])\s+إلى\s+(\d{1,2}:\d{2}\s*[صم])/.exec(String(q.hours || ''));
     return { q, days: QUIET_DAYS.includes(q.days) ? q.days : 'الجمعة', from: (m && S.fromAr(m[1])) || '23:00', to: (m && S.fromAr(m[2])) || '09:00' }; };
   const quietText = (x) => 'من ' + SEND().toAr(x.from) + ' إلى ' + SEND().toAr(x.to) + (x.days === 'لا يوجد' ? '' : ' · ' + x.days + ' اليوم كله');
-  function quietForm(redraw) {
-    const cur = quietOf(); const f = { days: cur.days, from: cur.from, to: cur.to }; const d1 = {}; const d2 = {}; let e1 = null; let e2 = null; let err = '';
-    const body = h('div', { class: 'nr-form', 'data-nr-quiet-form': '' });
-    const draw = () => body.replaceChildren(
-      h('p', { class: 't-small help', style: 'margin:0' }, 'في الساعات والأيام دي الإيميل والواتساب بيستنوا ويتبعتوا أول ما تخلص — التنبيهات جوه السيستم (الجرس) بتظهر على طول.'),
-      h('div', { class: 'row cols2' },
-        SEND().field({ id: 'nq-from', label: 'من', value: { at: f.from }, draft: d1, instant: false, touched: !!e1, onChange: (v) => { if (v.at) f.from = v.at; e1 = v.error; } }),
-        SEND().field({ id: 'nq-to', label: 'إلى', value: { at: f.to }, draft: d2, instant: false, touched: !!e2, onChange: (v) => { if (v.at) f.to = v.at; e2 = v.error; } })),
-      U().Select({ id: 'nq-days', label: 'أيام الراحة (اليوم كله)', value: f.days, options: QUIET_DAYS.map((x) => ({ value: x, label: x })), search: false, onChange: (v) => { f.days = v; } }),
-      ...(err ? [h('p', { class: 'ferr t-small', role: 'alert' }, err)] : []));
-    draw();
-    const m = U().Modal({ title: 'ساعات الهدوء', body: [body], footer: [U().Button({ label: 'إلغاء', onClick: () => m.close() }), U().Button({ type: 'primary', label: 'حفظ', attrs: { 'data-nq-save': '' }, onClick: async () => {
-      if (e1 || e2) { err = e1 || e2; draw(); return; }
-      if (f.from === f.to) { err = 'بداية ساعات الهدوء ونهايتها نفس الميعاد — غيّر واحد منهم.'; draw(); return; }
+  // «وقت الهدوء» — its own tab (Safwat 3 Dec: «شيل القسم ده من صفحة تفاصيل التنبيهات و اعمل تاب تالتة سميها وقت الهدوء و انفقل وقت الهدوء
+  // هناك»): the hours and the rest days in which the e-mail and the WhatsApp wait for their end — the bell shows at once. The form is on the
+  // tab itself; what is typed stays across the page's own draws (state.quiet) till «حفظ», which is on only once something changed.
+  function quietView(R) {
+    const admin = !!(ST().can && ST().can().admin); const cur = quietOf();
+    const f = state.quiet || (state.quiet = { from: cur.from, to: cur.to, days: cur.days, d1: {}, d2: {}, e1: null, e2: null, err: '' });
+    const dirty = () => f.from !== cur.from || f.to !== cur.to || f.days !== cur.days || !!f.e1 || !!f.e2;
+    let saveBtn = null; const sync = () => { if (saveBtn && !saveBtn.hasAttribute('data-nq-busy')) saveBtn.disabled = !dirty(); }; // typing draws nothing
+    const save = async () => {
+      if (f.e1 || f.e2) { f.err = f.e1 || f.e2; R(); return; }
+      if (f.from === f.to) { f.err = 'بداية وقت الهدوء ونهايته نفس الميعاد — غيّر واحد منهم.'; R(); return; }
+      saveBtn.disabled = true; saveBtn.setAttribute('data-nq-busy', '');
       const r = await ST().save('notif', { quiet: Object.assign({}, cur.q, { days: f.days, hours: 'من ' + SEND().toAr(f.from) + ' إلى ' + SEND().toAr(f.to) }) });
-      if (r && r.ok) { m.close(); K().toast('اتحفظت ساعات الهدوء'); redraw(true); } else { err = (r && r.message) || 'ماتحفظش — جرّب تاني'; draw(); } } })] });
-    m.el.classList.add('nr-modal'); return m;
-  }
-  function channelsBox(redraw) {
-    const g = gates(); const n = ST().section('notif') || {};
-    const flip = async (k, v) => { const r = await ST().save('notif', { channels: Object.assign({}, g, { [k]: !!v }) }); say(r, v ? 'اتشغّل' : 'اتقفل'); redraw(true); };
-    const tile = (k, icon, name, help, id) => h('div', { class: 'nr-ch' + (g[k] ? ' on' : '') }, h('span', { class: 'nr-ch-ico' }, U().Icon(icon, 'sm')),
-      h('div', { class: 'nr-ch-t' }, h('b', null, name), h('span', null, help)),
-      h('span', { class: 'nr-ch-st' }, g[k] ? 'شغّال' : 'مقفول'), K().Switch({ id, label: name, checked: g[k], onChange: (v) => flip(k, v) }));
-    return h('div', { class: 'nr-channels', 'data-nr-out': '' },
-      h('div', { class: 'nr-block-h' }, h('b', null, 'إرسال برّه الجرس'), h('span', null, 'التنبيه اللي عليه «إيميل» أو «واتساب» بيتبعت للمستلمين كمان — رسالة واحدة لكل عضو في كل مرة التنبيه يشتغل.')),
-      h('div', { class: 'nr-ch-row' },
-        tile('email', 'mail', 'الإيميل', 'من إيميل التنبيهات (Resend) لإيميل العضو', 'nr-out-email'),
-        tile('whatsapp', 'whatsapp', 'الواتساب', 'واقف لحد تشغيل الـ API — من واتساب 1 بالقالب «' + (typeof n.whatsappTemplate === 'string' && n.whatsappTemplate ? n.whatsappTemplate : 'ibtekr_alert') + '»', 'nr-out-wa')),
-      h('div', { class: 'nr-quiet', 'data-nr-quiet': '' }, h('span', { class: 'nr-ch-ico' }, U().Icon('clock', 'sm')),
-        h('div', { class: 'nr-ch-t' }, h('b', null, 'ساعات الهدوء'), h('span', { 'data-nr-quiet-text': '' }, quietText(quietOf()) + ' — الإيميل والواتساب بيستنوا لآخرها، والجرس بيظهر على طول.')),
-        U().Button({ size: 'sm', label: 'تعديل', attrs: { 'data-nr-quiet-edit': '' }, onClick: () => quietForm(redraw) })));
+      if (r && r.ok) { state.quiet = null; K().toast('اتحفظ وقت الهدوء'); } else f.err = (r && r.message) || 'ماتحفظش — جرّب تاني';
+      R();
+    };
+    const fields = admin ? h('div', { class: 'nr-form', 'data-nq-form': '' },
+      h('div', { class: 'row cols2', 'data-nq-times': '' },
+        SEND().field({ id: 'nq-from', label: 'من', value: { at: f.from }, draft: f.d1, instant: false, touched: !!f.e1, onChange: (v) => { if (v.at) f.from = v.at; f.e1 = v.error || null; sync(); } }),
+        SEND().field({ id: 'nq-to', label: 'إلى', value: { at: f.to }, draft: f.d2, instant: false, touched: !!f.e2, onChange: (v) => { if (v.at) f.to = v.at; f.e2 = v.error || null; sync(); } })),
+      U().Select({ id: 'nq-days', label: 'أيام الراحة (اليوم كله)', value: f.days, options: QUIET_DAYS.map((x) => ({ value: x, label: x })), search: false, onChange: (v) => { f.days = v; sync(); } }),
+      ...(f.err ? [h('p', { class: 'ferr t-small', role: 'alert' }, f.err)] : [])) : h('p', { class: 't-small help', style: 'margin:0' }, 'بيتغيّر من الإدارة بس.');
+    if (admin) saveBtn = U().Button({ type: 'primary', label: 'حفظ', disabled: !dirty(), attrs: { 'data-nq-save': '' }, onClick: save });
+    // data-set-instant: the tab has its own «حفظ» — typing here is not an unsaved change of the settings page (no save bar)
+    return h('div', { class: 'nr-quiet-tab', 'data-set-instant': '' },
+      h('p', { class: 'nr-intro' }, U().Icon('clock', 'sm'), h('span', null, 'في وقت الهدوء الإيميل والواتساب بيستنوا ويتبعتوا أول ما يخلص — التنبيهات جوه السيستم (الجرس) بتظهر على طول.')),
+      h('div', { class: 'nr-quiet-box', 'data-nr-quiet': '' },
+        h('div', { class: 'nr-quiet-h' }, h('span', { class: 'nr-ch-ico' }, U().Icon('clock', 'sm')),
+          h('div', { class: 'nr-ch-t' }, h('b', null, 'الوقت والأيام'), h('span', { 'data-nr-quiet-text': '' }, 'دلوقتي: ' + quietText(cur)))),
+        fields, saveBtn ? h('div', { class: 'nr-quiet-acts' }, saveBtn) : null));
   }
   // the numbers on top: the sections, the alerts on, off and critical
   function summary(tree) {
@@ -385,7 +384,8 @@
   // ترتيب اقسام الاشعارات الرئيسية و الفرعية في ترتيب الظهور في الدروب داون بتاع الهيدر»): the bell's order — the main sections, and the
   // sub-sections of the one picked — each dragged by its grip (or ↑ ↓ on it) and saved at once (notif_section_order — الإدارة); beside
   // them the bell as it will show, «الكل» always first. The settings' tabs follow the same order (one `sort`).
-  const VIEWS = [['details', 'تفاصيل التنبيهات'], ['face', 'واجهة التنبيهات']];
+  // «وقت الهدوء» the third (Safwat 3 Dec)
+  const VIEWS = [['details', 'تفاصيل التنبيهات'], ['face', 'واجهة التنبيهات'], ['quiet', 'وقت الهدوء']];
   const activeN = (list) => list.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0);
   function faceView(tree, redraw) {
     const admin = !!(ST().can && ST().can().admin);
@@ -447,14 +447,15 @@
     // the open tab: a main section just added, else the one picked, else the first
     const wanted = state.want ? tree.mains.find((m) => m.name === state.want) : null; if (wanted) { state.tab = wanted.id; state.want = null; }
     let at = tree.mains.findIndex((m) => m.id === state.tab); if (at < 0) at = 0; const active = tree.mains[at];
-    // two tabs (Safwat 3 Dec): «تفاصيل التنبيهات» — the tree as it was — and «واجهة التنبيهات» — the bell's order
+    // three tabs (Safwat 3 Dec): «تفاصيل التنبيهات» — the tree as it was —, «واجهة التنبيهات» — the bell's order — and «وقت الهدوء»
     const views = K().MainTabs({ items: VIEWS.map(([id, label]) => ({ id: 'nf-' + id, label })), active: 'nf-' + state.view, label: 'التنبيهات', onChange: (id) => { state.view = id.slice(3); R(); } });
     views.setAttribute('data-nf-views', ''); views.querySelectorAll('[role=tab]').forEach((b, k) => b.setAttribute('data-nf-view', VIEWS[k][0]));
     if (state.view === 'face') return [views, K().Section('واجهة التنبيهات', [faceView(tree, redraw)], null, { th: false })];
+    if (state.view === 'quiet') return [views, K().Section('وقت الهدوء', [quietView(R)], null, { th: false })];
+    // «إرسال برّه الجرس» is no longer above the tree (Safwat 3 Dec): the quiet time has its own tab, each alert its channels
     return [views, K().Section('أقسام التنبيهات', [
       h('p', { class: 'nr-intro' }, U().Icon('bell', 'sm'), h('span', null, 'الجرس بيتعرض بنفس التقسيمة دي بالظبط: كل قسم رئيسي مجموعة، وأقسامه الفرعية فلاتر، وتحت كل فرعي تنبيهاته.')),
       summary(tree),
-      channelsBox(redraw),
       h('div', { class: 'nr-tree', 'data-nr-tree': '', 'data-set-instant': '' }, tree.mains.length ? [mainTabs(tree.mains, active.id, redraw), mainBox(active, at, tree.mains, redraw)]
         : h('div', { class: 'nr-empty' }, U().Icon('bell', 'sm'), h('span', null, 'مفيش أقسام — «+ قسم رئيسي» يضيف واحد.')))],
       [U().Button({ type: 'primary', icon: 'plus', label: 'قسم رئيسي', attrs: { 'data-nr-add-main': '' }, onClick: () => nameForm('قسم رئيسي جديد', '', (nm) => ST().notifSectionSave({ name: nm }).then((r) => { if (r.ok) { state.want = nm; redraw(); } return r; })) })],

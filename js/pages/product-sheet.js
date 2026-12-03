@@ -3,9 +3,12 @@
    sheet is checked against that kind's template (the owner's sheets' own column names — flow-domain.js HEAD_SIMPLE), every row is matched
    to its product by the SKU, and a review shows each change («من» → «إلى») before anything is written — through IBProducts (the site's
    own rules: products_batch for the prices / the status and the categories, product_save one by one for the data and the images).
-     IBProductSheet.KINDS                       → [[id, label, hint]]
-     IBProductSheet.TEMPLATES[kind]             → the template's columns (SKU first)
+     IBProductSheet.KINDS                       → [[id, label, hint]] — the sheets that change the products
+     IBProductSheet.LIST                        → [id, label, hint] of «قايمة منتجات» (Safwat 3 Dec): a column of SKUs that only picks the
+                                                  products — the price scan, the delete and the edit's own pick; any other column is left
+     IBProductSheet.TEMPLATES[kind]             → the template's columns (SKU first; «قايمة منتجات» = SKU alone)
      IBProductSheet.check(kind, rows)           → pure: { error } | { cols: { key: index }, rows: [[…cells]] } — the header row against the template
+     IBProductSheet.skus(checked)               → pure: «قايمة منتجات»'s SKUs in their order, each once (any case)
      IBProductSheet.plan(kind, checked, products, cats) → pure: { items: [{ id, sku, name, img, change, from, ar? }], missing: [sku], bad: [{ sku, why }] }
      IBProductSheet.template(kind)              → the template as an Excel file (browser)
      IBProductSheet.read(file)                  → Promise of the rows (browser — IbtekrProducts.parseXlsx / parseCsv)
@@ -21,6 +24,9 @@
   const str = (v) => String(v == null ? '' : v).trim();
   const KINDS = [['prices', 'الأسعار', 'السعر قبل الخصم وسعر البيع'], ['images', 'الصور', 'لينكات صور المنتج من الموقع بالترتيب'],
     ['data', 'البيانات', 'الاسم والوصف المختصر بالعربي والإنجليزي'], ['state', 'الحالة والقسم', 'منشور / مسودة والأقسام']];
+  // «قايمة منتجات» (Safwat 3 Dec — «امكانية اني ارفع اكتر من منتج او ارفع شيت … يرفع شيت او يضيف اكتر من sku»): the SKUs alone, no change
+  const LIST = Object.freeze(['list', 'قايمة منتجات', 'عمود SKU — المنتجات اللي فيه بتتحدد، وأي عمود تاني بيتساب']);
+  const labelOf = (kind) => (kind === LIST[0] ? LIST : KINDS.find((x) => x[0] === kind) || [0, ''])[1];
   // each kind's columns: [key, the template's name, other names it is read by] — the owner's sheets' own names (flow-domain.js)
   const COLS = {
     prices: [['regular', 'Regular Price'], ['sale', 'Sale Price']],
@@ -28,11 +34,11 @@
     data: [['nameEn', 'Product Name EN'], ['nameAr', 'Product Name AR'], ['shortEn', 'Short Description EN'], ['shortAr', 'Short Description AR']],
     state: [['status', 'Status', ['الحالة']], ['cats', 'Product Category', ['الأقسام', 'القسم']]],
   };
-  const TEMPLATES = Object.fromEntries(Object.keys(COLS).map((k) => [k, ['SKU'].concat(COLS[k].map((c) => c[1]))]));
+  const TEMPLATES = Object.fromEntries(Object.keys(COLS).map((k) => [k, ['SKU'].concat(COLS[k].map((c) => c[1]))]).concat([[LIST[0], ['SKU']]]));
   const key = (s) => str(s).toLowerCase().replace(/\s+/g, '');
   /** The header row against the kind's template: SKU and one of its columns at least; a column it does not have refuses the sheet. */
   function check(kind, rows) {
-    const cols = COLS[kind]; if (!cols) return { error: 'اختار الشيت ده بتاع إيه' };
+    const cols = kind === LIST[0] ? [] : COLS[kind]; if (!cols) return { error: 'اختار الشيت ده بتاع إيه' };
     const R = arr(rows).filter((r) => arr(r).some((c) => str(c)));
     if (!R.length) return { error: 'الشيت فاضي' };
     const head = arr(R[0]).map(str); const at = {}; const extra = [];
@@ -43,9 +49,17 @@
       if (c) at[c[0]] = i; else extra.push(hd);
     });
     if (at.sku == null) return { error: 'الشيت لازم يبقى فيه عمود SKU — نزّل القالب واملاه' };
-    if (extra.length) return { error: 'الأعمدة دي مش في قالب «' + KINDS.find((x) => x[0] === kind)[1] + '»: ' + extra.slice(0, 4).join('، ') + ' — نزّل القالب واملاه' };
-    if (Object.keys(at).length < 2) return { error: 'الشيت مافيهوش ولا عمود من قالب «' + KINDS.find((x) => x[0] === kind)[1] + '»' };
+    if (kind === LIST[0]) return { cols: { sku: at.sku }, rows: R.slice(1, 1001) }; // a list: SKU alone — the site's own export goes as it is
+    if (extra.length) return { error: 'الأعمدة دي مش في قالب «' + labelOf(kind) + '»: ' + extra.slice(0, 4).join('، ') + ' — نزّل القالب واملاه' };
+    if (Object.keys(at).length < 2) return { error: 'الشيت مافيهوش ولا عمود من قالب «' + labelOf(kind) + '»' };
     return { cols: at, rows: R.slice(1, 1001) };
+  }
+  /** «قايمة منتجات»: the SKUs of the checked sheet in their order, each once (any case) — matched to the products by whoever picks them. */
+  function skus(checked) {
+    if (!checked || !checked.cols || checked.cols.sku == null) return [];
+    const seen = new Set(); const out = [];
+    for (const r of arr(checked.rows)) { const s0 = str(arr(r)[checked.cols.sku]); const k0 = s0.toLowerCase(); if (!s0 || seen.has(k0)) continue; seen.add(k0); out.push(s0); }
+    return out;
   }
   const num = (v) => { const t = str(v).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[,٬\s]/g, ''); if (!t) return null; const n = Number(t); return Number.isFinite(n) && n >= 0 && n <= 10000000 ? Math.round(n * 100) / 100 : NaN; };
   // a link to one of the site's uploads (the server checks its host again — woo-sync product_save)
@@ -112,7 +126,7 @@
 
   // ---- the browser
   const U = () => w.IBUI; const K = () => w.IBKit; const PR = () => w.IBProducts;
-  function template(kind) { const k = K(); if (!k || !k.xlsxExport || !TEMPLATES[kind]) return null; return k.xlsxExport('قالب تعديل المنتجات — ' + KINDS.find((x) => x[0] === kind)[1] + '.xlsx', KINDS.find((x) => x[0] === kind)[1], [TEMPLATES[kind]]); }
+  function template(kind) { const k = K(); if (!k || !k.xlsxExport || !TEMPLATES[kind]) return null; return k.xlsxExport((kind === LIST[0] ? 'قالب ' : 'قالب تعديل المنتجات — ') + labelOf(kind) + '.xlsx', labelOf(kind), [TEMPLATES[kind]]); }
   async function read(file) {
     const P = w.IbtekrProducts; if (!P) throw new Error('no parser');
     return /\.xlsx$/i.test(file.name) ? P.parseXlsx(new Uint8Array(await file.arrayBuffer())) : P.parseCsv(await file.text());
@@ -120,7 +134,7 @@
   /** The review: each product and its change, the SKUs not found and the rows refused; «طبّق على N منتج» writes. o: { onDone(result) } */
   function review(kind, p, o) {
     const u = U(); const k = K(); if (!u || !u.Modal) return null; const { h, Button } = u; const opt = o || {}; const cats = PR() && PR().categories ? PR().categories() : [];
-    const label = (KINDS.find((x) => x[0] === kind) || [0, ''])[1]; let busy = false; let m = null;
+    const label = labelOf(kind); let busy = false; let m = null;
     const box = h('div', { 'data-psheet-review': kind },
       h('p', { class: 't-small help', style: 'margin:0 0 10px' }, 'ده اللي هيتغيّر على الموقع من شيت «' + label + '» — مفيش حاجة بتتكتب لحد ما تدوس «طبّق».'),
       p.items.length ? h('div', { class: 'scroll-x' }, h('table', { class: 'tbl-v2 psheet-tbl', 'data-psheet-tbl': '' },
@@ -158,5 +172,5 @@
     if (m && m.el) m.el.classList.add('wide');
     return m;
   }
-  return Object.freeze({ KINDS, TEMPLATES, check, plan, changeText, template, read, review });
+  return Object.freeze({ KINDS, LIST, TEMPLATES, check, skus, plan, changeText, template, read, review });
 });

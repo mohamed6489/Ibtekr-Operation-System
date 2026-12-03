@@ -119,7 +119,7 @@
   const strs = (v) => (Array.isArray(v) ? v.map(String) : []);
   const moreOf = (res) => { if (!res || res.error || !Array.isArray(res.data)) return null; const m = new Map(); res.data.forEach((r) => { if (r && r.id) m.set(r.id, r); }); return m; };
   const withMore = (cu, m) => { if (!m) return cu; const r = m.get(cu.id) || {}; cu.payments = strs(r.payments); cu.confirms = strs(r.confirms); cu.sources = strs(r.sources); return cu; };
-  const readMore = (cl) => Promise.resolve(cl.rpc('cs_customers_more')).catch(() => null);
+  const readMore = (cl) => rpcPages(cl, 'cs_customers_more').catch(() => null);
   // Safwat 2 Dec (the customer's address in the register): cs_customers.province is the governorate as the website kept it — its
   // code (EG-01) on most rows — so its name is read from woo_states (0010: any signed-in member reads it; the names the orders page
   // shows). A code the list has no name for, a name typed by hand and an unreadable list all show as they are
@@ -227,6 +227,18 @@
     }
     return rows;
   }
+  // the customers' two lists (cs_customers_list / cs_customers_more) a page at a time: the API stops a function's answer at 1000
+  // rows (Safwat 2 Dec — 1716 customers: the ones past the first 1000, the newest WhatsApp ones among them, showed as «عميل»)
+  async function rpcPages(cl, fn) {
+    const rows = [];
+    for (let from = 0; ; from += PAGE) {
+      const res = await cl.rpc(fn).order('id').range(from, from + PAGE - 1);
+      if (!res || res.error) return { data: null, error: res ? res.error : { message: 'no answer' } };
+      const d = Array.isArray(res.data) ? res.data : []; rows.push(...d);
+      if (d.length < PAGE) break;
+    }
+    return { data: rows, error: null };
+  }
   async function inChunks(table, cols, col, ids, g, order) {
     const out = [];
     for (let i = 0; i < ids.length; i += CHUNK) {
@@ -255,7 +267,7 @@
     try {
       const sinceIso = new Date(Date.now() - DAYS_BACK * 864e5).toISOString();
       const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows, stateRows] = await Promise.all([
-        cl.rpc('cs_customers_list'),
+        rpcPages(cl, 'cs_customers_list'),
         pages(() => cl.from('cs_conversations').select(CONV_COLS).or('status.neq.اتحلت,updated_at.gte.' + sinceIso).order('updated_at', { ascending: false }), g),
         readSegments(cl),
         cl.from('cs_campaigns').select(CAMP_COLS).order('created_at', { ascending: false }),
@@ -296,6 +308,11 @@
 
   // ---------- lookups ----------
   const customer = (id) => data.customers.find((x) => x.id === id) || null;
+  // the name a customer shows by (Safwat 2 Dec — «لو مش متسجل يظهر رقمه بدل كلمة عميل»): the one made for a chat customer whose
+  // profile gave no name («عميل واتساب» / «عميل ماسنجر» / «عميل إنستجرام» — cs-whatsapp / cs-channel DEFAULT_NAME) shows his phone
+  // (masked as the list hands it without sensitive.customer_phone), else his Instagram, else the word; the stored name stays as it is
+  const PLACEHOLDER_NAMES = ['عميل', 'عميل واتساب', 'عميل ماسنجر', 'عميل إنستجرام'];
+  const shownName = (cu) => { if (!cu) return 'عميل'; const n = String(cu.name || '').trim(); if (n && !PLACEHOLDER_NAMES.includes(n)) return n; return cu.phone || (cu.ig ? '@' + String(cu.ig).replace(/^@/, '') : '') || n || 'عميل'; };
   const conv = (id) => data.convs.find((x) => x.id === id) || null;
   const log = (action, detail, entity, id) => { const L = window.IBActivity; if (L && L.log) quiet(() => L.log(action, detail, { entity, entity_id: id })); };
 
@@ -404,7 +421,7 @@
 
   // ---------- customers ----------
   async function reloadCustomers() {
-    const cl = c(); const [{ data: rows, error }, moreRows] = await Promise.all([cl.rpc('cs_customers_list'), readMore(cl)]);
+    const cl = c(); const [{ data: rows, error }, moreRows] = await Promise.all([rpcPages(cl, 'cs_customers_list'), readMore(cl)]);
     if (error) throw error;
     const now = Date.now(); const old = new Map(data.customers.map((x) => [x.id, x])); const more = moreOf(moreRows);
     const list = (rows || []).filter((r) => !r.merged_into).map((r) => { const cu = withMore(toCustomer(r, now), more); const o = old.get(cu.id); if (o) { cu.notes = o.notes; cu.ratings = o.ratings; cu.channels = o.channels; if (!more) { cu.payments = o.payments; cu.confirms = o.confirms; cu.sources = o.sources; } } return cu; });
@@ -1091,7 +1108,7 @@
   // the composer's «/» answers: the quick replies + the templates with a key (block 19's quickReplies over them)
   const quickList = () => data.quick.map((q) => ({ key: q.key, label: q.label, text: q.text, kind: 'quick' })).concat(data.templates.filter((t) => t.key).map((t) => ({ key: t.key, label: t.name, text: t.body, kind: 'template', id: t.id })));
 
-  window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, conv, withDays, timeLabel, clock,
+  window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, shownName, PLACEHOLDER_NAMES, conv, withDays, timeLabel, clock,
     send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
     addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge,
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,

@@ -28,9 +28,11 @@
   async function loadTree(cl) {
     try {
       const [s, r0] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template, icon, icon_img').limit(1000)]);
-      // before 0186 (the alert's uploaded icon) the rules without it; before 0179 (the alert's own icon) without that
-      const rI = r0.error ? await cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template, icon').limit(1000) : r0;
+        cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template, icon, icon_img, audience').limit(1000)]);
+      // before 0212 (the recipients' level) the rules without it — everyone in their roles; before 0186 (the alert's uploaded icon) without
+      // that; before 0179 (the alert's own icon) without that
+      const rA = r0.error ? await cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template, icon, icon_img').limit(1000) : r0;
+      const rI = rA.error ? await cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template, icon').limit(1000) : rA;
       const r = rI.error ? await cl.from('notif_rules').select('id, section_id, element, type, state, active, roles, template').limit(1000) : rI;
       if (s.error || r.error) { tree = null; return; }
       // a rule saved before a drawing reads as its moved ids (0179 / 0197 — the catalogue's own moves)
@@ -38,13 +40,15 @@
       // the bell by role (Safwat 24 Nov — «تقسم التنبيهات على دور بالشكل الجديد والأقسام الفرعية تبقى جاهزة حتى لو فيها صفر»): a sub-section
       // carries the roles its working rules go to; treeSections shows a member the ones of his roles (primary + extra), the admin all
       const rolesOf = (id) => [...new Set(rules.filter((y) => y.section_id === id && y.active !== false).flatMap((y) => (Array.isArray(y.roles) ? y.roles : [])))];
+      // … and at the level each rule asks for (Safwat 3 Dec — «مدير او موظف او الكل»: IBNotifCatalog.reaches): its working rules' roles and level
+      const targetsOf = (id) => rules.filter((y) => y.section_id === id && y.active !== false).map((y) => ({ roles: Array.isArray(y.roles) ? y.roles : [], audience: y.audience || 'all' }));
       // the bell is the settings and nothing else (Safwat 25 Nov — «مش عايز اشوف في كل تاب … الا نفس العناصر و الاقسام الموجودة في
       // اعدادات التنبيهات»): an alert shows only under the sub-section of its rule, a working rule that is still there
       const subIds = new Set(all.filter((x) => x.parent_id).map((x) => x.id));
       ruleSec = new Map(rules.filter((y) => y.active !== false && subIds.has(y.section_id)).map((y) => [y.id, y.section_id]));
       ruleTpl = new Map(rules.map((y) => [y.id, { element: y.element, type: y.type, state: y.state, template: y.template, icon: y.icon || null, iconImg: typeof y.icon_img === 'string' && /^data:image\/(png|webp|jpeg);base64,/.test(y.icon_img) ? y.icon_img : null }])); // the card is drawn from the rule's template (decision 17), its mark from the rule's icon (0179) or its uploaded one (0186)
       tree = { mains: all.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
-        subs: all.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, roles: rolesOf(x.id), elements: [...new Set(rules.filter((y) => y.section_id === x.id).map((y) => y.element))] })) })) };
+        subs: all.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, roles: rolesOf(x.id), targets: targetsOf(x.id), elements: [...new Set(rules.filter((y) => y.section_id === x.id).map((y) => y.element))] })) })) };
     } catch (e) { tree = null; }
   }
   async function load() {
@@ -322,7 +326,8 @@
     const myRoles = me ? [me.role_id].concat(Array.isArray(me.extra_roles) ? me.extra_roles : []).filter(Boolean) : null;
     const admin = !me || me.role_id === 'admin';
     const has = new Set(placed.map((p) => p.sub).filter(Boolean));
-    const mineSub = (x) => admin || has.has(x.id) || (x.roles || []).some((r) => myRoles.includes(r));
+    const NCr = window.IBNotifCatalog && window.IBNotifCatalog.reaches;
+    const mineSub = (x) => admin || has.has(x.id) || (NCr && Array.isArray(x.targets) ? x.targets.some((t) => NCr(t, me)) : (x.roles || []).some((r) => myRoles.includes(r)));
     // every main section and sub-section of the settings, no more and no less (Safwat 25 Nov — «لا أزيد ولا أقل»): the admin all of them, even
     // an empty main; a member his roles' (0163)
     // a saved report sent at its time (0195 — Safwat 1 Dec, dec1-requests 4.1) is no rule's alert: any member makes one for himself, so

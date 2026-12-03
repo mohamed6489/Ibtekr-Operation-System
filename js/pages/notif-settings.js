@@ -9,14 +9,24 @@
   const h = (...a) => U().h(...a);
   // the main sections as tabs, one shown at a time (Safwat 24 Nov — «في تابس اسهل من تحت بعضها»); `tab` = the open one, `want` = a new
   // main section's name to open once it is read back
-  const state = { tab: null, want: null };
+  // `view` (Safwat 3 Dec): «تفاصيل التنبيهات» (the tree and its alerts) or «واجهة التنبيهات» (the bell's order); `face` = the main section
+  // whose sub-sections the face shows; `kb` = the row whose six dots a key was pressed on (its save gives them the focus back)
+  const state = { tab: null, want: null, view: 'details', face: null, kb: null };
   const say = (r, ok) => { const k = K(); if (r && r.ok) { if (ok) k.toast(ok); } else k.toast((r && r.message) || 'ماتحفظش — جرّب تاني', 'error'); };
   const t12 = (hhmm) => (K() && K().t12 ? K().t12(hhmm) : hhmm);
   // the send time (Safwat 1 Dec [#13] — the dec1 plan's phase 3): «لحظي» or «في ميعاد» — one component (IBSendTime) wherever a time is picked
   const SEND = () => window.IBSendTime;
   const isNow = (r) => { const c = C(); return c.isInstant ? c.isInstant(r) : false; };
-  const whenText = (r) => (isNow(r) ? 'لحظي' : t12(r.at));
+  // the card's time (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): «لحظي · التكرار» · «9:00 ص · التكرار» · «9:00 ص · يوم
+  // 1، 15 كل شهر» (the days are its repeat)
+  const whenOf = (r) => { const c = C(); return c.whenOf ? c.whenOf(r) : isNow(r) ? 'now' : 'time'; };
+  const whenText = (r) => { const w = whenOf(r); return w === 'day' ? t12(r.at) + ' · يوم ' + (r.days || []).join('، ') + ' كل شهر' : (w === 'now' ? 'لحظي' : t12(r.at)) + ' · ' + repeatText(r); };
   const NOW_HELP = 'بيظهر في الجرس أول ما الحاجة تحصل — المحرك بيلف كل 15 دقيقة، في أي ساعة. الإيميل والواتساب بيستنوا لآخر ساعات الهدوء.';
+  // who in the roles (Safwat 3 Dec — «خليني اختار المستوي مدير او موظف او الكل»): IBNotifCatalog.reaches
+  const AUD_HELP = { all: 'كل أعضاء الأدوار دي — المديرين والموظفين والمشاهدين.',
+    manager: 'المديرين بس — اللي مستواهم «مدير» في دورهم الأساسي. والإدارة بيوصلها دايمًا لو هي في المستلم.',
+    employee: 'الموظفين بس — اللي مستواهم «موظف» في دورهم الأساسي، أو الدور ده إضافي عندهم. والإدارة بيوصلها دايمًا لو هي في المستلم.' };
+  const AUD_TAG = { manager: 'للمديرين بس', employee: 'للموظفين بس' };
   const roleList = () => { const s = ST(); const r = s && s.roles ? s.roles() : []; return (Array.isArray(r) ? r : []).filter((x) => !x.hidden).map((x) => ({ id: x.id, name: x.name || x.id })); };
   const roleName = (id) => (roleList().find((r) => r.id === id) || { name: id }).name;
   const lists = () => (ST() && ST().notifLists ? ST().notifLists() : {});
@@ -88,7 +98,7 @@
   // name said in the chat's steps — the time, the visibility, the recipients and the template are this popup's, as by hand
   function ruleForm(sub, rule, redraw, o) {
     const c = C(); const L = lists(); const pre = !rule && o && o.pre ? o.pre : null;
-    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null }, rule ? JSON.parse(JSON.stringify(rule)) : {});
+    const f = Object.assign({ section_id: sub.id, name: '', element: '', type: '', state: '', sub: null, param: null, at: '09:00', instant: false, repeat: '24h', days: [], show: 'until_state', hours: 0, roles: [], channels: ['bell'], template: '', active: true, mode: 'single', conds: [], level: null, icon: null, icon_img: null, audience: 'all' }, rule ? JSON.parse(JSON.stringify(rule)) : {});
     // what is typed in «في ميعاد» stays between the form's redraws, right or wrong; `atErr` = what is wrong with it (the save waits)
     const tdraft = {}; let atErr = null;
     if (pre && elementsFor(sub).some((x) => x.value === pre.element) && c.typeOf(pre.element, pre.type) && c.stateOf(pre.element, pre.type, pre.state, L)) {
@@ -127,12 +137,20 @@
     const sec = (head, ...kids) => { const [icon, title, note] = Array.isArray(head) ? head : [null, head, null]; step++;
       return h('div', { class: 'nr-sec' }, h('div', { class: 'nr-sec-h' }, h('span', { class: 'nr-step' }, String(step)), icon ? U().Icon(icon, 'sm') : null, h('b', null, title), note ? h('span', { class: 'nr-sec-note' }, note) : null), ...kids); };
     const LV_TEXT = { critical: 'أول حاجة في الجرس', important: 'بعد الحرج', normal: 'بعد المهم', info: 'آخر حاجة — بيختفي بعد يوم بالكتير' };
+    // «وقت الإرسال» picked: «لحظي» / «ميعاد محدد» leave the days of the month (their repeat back to «كل 24 ساعة»), «ميعاد ويوم محدد» is
+    // the repeat «days» with its days (1–29 kept)
+    const setWhen = (v) => {
+      if (v === 'day') { f.instant = false; f.repeat = 'days'; f.days = (Array.isArray(f.days) ? f.days : []).filter((d) => Number.isInteger(d) && d >= 1 && d <= (c.DAY_MAX || 29)); }
+      else { f.instant = v === 'now'; if (f.repeat === 'days') f.repeat = '24h'; }
+      draw(); const b = body.querySelector('#nr-when'); if (b) b.focus();
+    };
     const draw = () => {
       const st = curState(); step = 0;
       const many = f.conds.length > 0;
       // a report with a fixed time («تقرير», a summary of the day) has «في ميعاد» only
       const fixed = c.fixedTime ? c.fixedTime(f) : false; if (fixed) f.instant = false;
       const now = f.instant === true;
+      const when = whenOf(f); const aud = c.AUDIENCES && c.AUDIENCES.some(([k]) => k === f.audience) ? f.audience : 'all';
       body.replaceChildren(
         sec(['bell', 'تفاصيل التنبيه', 'إيه اللي يتابعه'],
           U().TextInput({ id: 'nr-name', label: 'اسم التنبيه', required: true, value: f.name, maxlength: 80, onInput: (v) => { f.name = v; } }),
@@ -140,6 +158,8 @@
             U().Select({ id: 'nr-el', label: 'العنصر', required: true, value: f.element || null, options: elementsFor(sub, rule ? rule.element : null), onChange: (v) => { f.element = v; f.type = ''; f.state = ''; f.sub = null; f.param = null; draw(); } }),
             U().Select({ id: 'nr-type', label: 'نوع التنبيه', required: true, disabled: !f.element, value: f.type || null, options: types().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.type = v; f.state = ''; f.sub = null; f.param = null; draw(); } }),
             U().Select({ id: 'nr-state', label: 'الوضع', required: true, disabled: !f.type, value: f.state || null, options: states().map((x) => ({ value: x.id, label: x.label })), onChange: (v) => { f.state = v; const s2 = c.stateOf(f.element, f.type, v, L); f.param = s2 && s2.param ? s2.param.def : null;
+              // a state with days of its own (the monthly evaluation — day 28) starts a new rule on «ميعاد ويوم محدد» on them
+              if (!rule && s2 && Array.isArray(s2.days) && s2.days.length) { f.instant = false; f.repeat = 'days'; f.days = s2.days.slice(); }
               reShow(); draw(); } }))),
           st && st.param ? U().TextInput({ id: 'nr-param', label: st.param.label, inputmode: 'numeric', dir: 'ltr', value: f.param == null ? String(st.param.def) : String(f.param), onInput: (v) => { f.param = v === '' ? null : Number(String(v).replace(/[^\d.]/g, '')); } }) : null,
           st ? ownerLine(f) : null,
@@ -157,20 +177,27 @@
               onClick: () => { f.level = k; if (!rule && c.showOf) Object.assign(f, c.showOf(k, c.kindOf(f))); draw(); } }, h('b', null, l), h('span', null, LV_TEXT[k])))),
             h('span', { class: 't-small muted' }, f.level ? 'اخترتها إنت' : 'تلقائي من الوضع' + (many ? ' (أعلى أهمية بين العناصر)' : ''))) : null,
           st ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-how': '' }, f.mode === 'report' ? 'بيتجمع كل اللي في العناصر دي في تقرير واحد يتجدد بالتكرار.'
-            : st.kind === 'event' ? (now ? 'بيتبعت أول ما الحدث يحصل — في أي وقت.' : 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.')
+            : st.kind === 'event' ? (now ? 'بيتبعت أول ما الحدث يحصل — في أي وقت.' : when === 'day' ? 'بيتبعت مع كل حدث جديد من الوقت ده في الأيام اللي اخترتها.' : 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.')
             : st.kind === 'due' ? (now ? 'بيتبعت مرة أول ما الميعاد يقرب.' : 'بيتبعت مرة لما الميعاد يقرب.')
-            : now ? 'بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.') : null),
+            : now ? 'بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.' : when === 'day' ? 'بيتبعت لكل حاجة في الوضع ده في الأيام اللي اخترتها، طول ما هي فيه.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.') : null),
+        // «وقت الإرسال» and «مرات التكرار» one under the other (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): the time
+        // as one list — «لحظي» (as it happens) · «ميعاد محدد» (the hour) · «ميعاد ويوم محدد» (the hour and days of the month, 1–29, every
+        // month); a report with a fixed time has no «لحظي»
         sec(['clock', 'وقت الإرسال', 'إمتى بيشتغل'],
-          h('div', { class: 'row cols2 nr-when' },
-            SEND().field({ id: 'nr-at', label: 'الوقت', value: { instant: now, at: f.at }, draft: tdraft, instant: !fixed, touched: !!atErr, helpNow: NOW_HELP,
-              note: 'ده تقرير بميعاد ثابت — بيتبعت «في ميعاد» بس، مفيش «لحظي».',
-              onChange: (v) => { const was = f.instant === true; f.instant = v.instant; if (v.at) f.at = v.at; atErr = v.error;
-                if (was !== v.instant) { draw(); const b = body.querySelector('[data-st-mode].on'); if (b) b.focus(); } } }),
-            // the list as it is; a repeat the list does not hold (a saved «كل N دقيقة») keeps its own line
-            U().Select({ id: 'nr-repeat', label: 'التكرار', value: f.repeat, options: c.REPEATS.map(([k, l]) => ({ value: k, label: l })).concat(c.REPEATS.some(([k]) => k === f.repeat) || !c.repeatLabel || !c.repeatLabel(f.repeat) ? [] : [{ value: f.repeat, label: c.repeatLabel(f.repeat) }]),
+          h('div', { class: 'nr-when', 'data-nr-when-pick': when },
+            U().Select({ id: 'nr-when', label: 'وقت الإرسال', value: when, search: false, options: (c.WHENS || []).filter(([k]) => k !== 'now' || !fixed).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => setWhen(v) }),
+            fixed ? h('div', { class: 'help', 'data-nr-fixed': '' }, 'ده تقرير بميعاد ثابت — مفيش «لحظي».') : null,
+            when === 'now' ? h('p', { class: 't-small help', style: 'margin:0', 'data-nr-now': '' }, NOW_HELP)
+              : SEND().field({ id: 'nr-at', label: 'الساعة', value: { instant: false, at: f.at }, draft: tdraft, instant: false, modes: false, touched: !!atErr, onChange: (v) => { if (v.at) f.at = v.at; atErr = v.error; } }),
+            when === 'day' ? h('div', { class: 'nr-days-box' }, h('span', { class: 't-label', id: 'nr-days-l' }, 'أيام الشهر'),
+              h('div', { class: 'nr-days', role: 'group', 'aria-labelledby': 'nr-days-l', 'data-nr-days': '' }, Array.from({ length: c.DAY_MAX || 29 }, (_, i) => i + 1).map((d) => h('button', { type: 'button', class: 'chip' + (f.days.includes(d) ? ' on' : ''), 'aria-pressed': String(f.days.includes(d)), 'data-nr-day': String(d),
+                onClick: () => { f.days = f.days.includes(d) ? f.days.filter((x) => x !== d) : f.days.concat(d).sort((a, b) => a - b); draw(); const b = body.querySelector('[data-nr-day="' + d + '"]'); if (b) b.focus(); } }, String(d)))),
+              h('small', { class: 'help' }, 'من 1 لـ ' + (c.DAY_MAX || 29) + ' عشان اليوم يبقى موجود في كل الشهور — بيتبعت في كل يوم منهم في ميعاده كل شهر.')) : null)),
+        sec(['refresh', 'مرات التكرار', 'كل قد إيه يتجدد'],
+          when === 'day' ? h('p', { class: 'nr-repeat-day', 'data-nr-repeat-day': '' }, U().Icon('calendar', 'sm'), h('span', null, 'كل شهر — في الأيام اللي اخترتها فوق.'))
+            // the list without the days of the month (they are «ميعاد ويوم محدد» now); a repeat it does not hold (a saved «كل N دقيقة») keeps its own line
+            : U().Select({ id: 'nr-repeat', label: 'التكرار', value: f.repeat, search: false, options: c.REPEATS.filter(([k]) => k !== 'days').map(([k, l]) => ({ value: k, label: l })).concat(c.REPEATS.some(([k]) => k === f.repeat) || !c.repeatLabel || !c.repeatLabel(f.repeat) ? [] : [{ value: f.repeat, label: c.repeatLabel(f.repeat) }]),
               onChange: (v) => { f.repeat = v; draw(); } })),
-          f.repeat === 'days' ? h('div', { class: 'nr-days', role: 'group', 'aria-label': 'أيام الشهر' }, Array.from({ length: 31 }, (_, i) => i + 1).map((d) => h('button', { type: 'button', class: 'chip' + (f.days.includes(d) ? ' on' : ''), 'aria-pressed': String(f.days.includes(d)),
-            onClick: () => { f.days = f.days.includes(d) ? f.days.filter((x) => x !== d) : f.days.concat(d).sort((a, b) => a - b); draw(); } }, String(d)))) : null),
         sec(['eye', 'تفاصيل الظهور', 'يفضل في الجرس لحد إمتى'],
           K().Radios({ name: 'nr-show', label: 'الظهور', value: f.show, options: c.SHOWS.map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.show = v; f.hours = c.SHOW_HOURS[v][0]; draw(); } }),
           U().Select({ id: 'nr-hours', label: f.show === 'fixed' ? 'المدة' : 'يختفي', value: String(f.hours), options: c.SHOW_HOURS[f.show].map((n) => ({ value: String(n), label: f.show === 'fixed' ? (n >= 168 ? 'أسبوع' : n + ' ساعة') : n ? 'بعد ' + n + ' ساعات' : 'في نفس الوقت' })), onChange: (v) => { f.hours = Number(v); } })),
@@ -180,7 +207,11 @@
             return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول من فوق)') : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); })),
           h('div', { class: 't-label', style: 'margin-top:8px' }, 'المستلم'),
           h('div', { class: 'nr-checks', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
-          h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.')),
+          h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),
+          // «المستوى» after the roles (Safwat 3 Dec): «الكل» · «مدير» · «موظف» — «الكل» for every alert until the admin picks
+          h('div', { class: 'nr-aud', 'data-nr-audience': aud },
+            K().Radios({ name: 'nr-aud', label: 'المستوى', value: aud, options: (c.AUDIENCES || [['all', 'الكل']]).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.audience = v; draw(); const b = body.querySelector('[data-nr-audience] [role=radio][aria-checked="true"]'); if (b) b.focus(); } }),
+            h('p', { class: 't-small help', style: 'margin:0', 'data-nr-aud-help': '' }, AUD_HELP[aud]))),
         sec(['msg', 'قالب الرسالة', 'اختياري'],
           // the alert's own icon in the bell (0179 — Safwat 29 Nov «اقدر اغير الايقونة في المتغيرات» → «أيقونة التنبيه نفسه»): «تلقائي» =
           // who it is about (the maker's logo, the customer's letter) or its element's icon, else one of the kit's icons
@@ -226,7 +257,9 @@
     add.addEventListener('click', pop.toggle); wrap.append(add);
     return h('div', { class: 'nr-roles', 'data-nr-roles-of': r.id }, (r.roles || []).map((x) => h('span', { class: 'nr-role' }, roleName(x),
       h('button', { type: 'button', class: 'x', 'aria-label': 'شيل ' + roleName(x), title: (r.roles || []).length < 2 ? 'لازم دور واحد على الأقل' : 'شيل ' + roleName(x), disabled: (r.roles || []).length < 2,
-        onClick: () => save((r.roles || []).filter((y) => y !== x)) }, '×'))), wrap);
+        onClick: () => save((r.roles || []).filter((y) => y !== x)) }, '×'))), wrap,
+      // the level when it is not everyone (Safwat 3 Dec)
+      AUD_TAG[r.audience] ? h('span', { class: 'nr-aud-tag', 'data-nr-aud': r.audience }, AUD_TAG[r.audience]) : null);
   }
   // the rule's card: its level on the edge and as a badge, the name, each element a chip («+» between them), the time / repeat / visibility /
   // channels as small icon lines, «تقرير» when it is one, the roles, the switch and ⋮
@@ -242,7 +275,7 @@
           r.mode === 'report' ? h('span', { class: 'nr-mode-tag', 'data-nr-mode': 'report' }, 'تقرير') : null, r.active === false ? h('span', { class: 'nr-off-tag' }, 'متوقف') : null),
         h('div', { class: 'nr-path' }, parts.map((x, i) => [i ? h('span', { class: 'nr-plus' }, ' + ') : null, h('span', { class: 'nr-part' }, pathOne(x))]).flat(),
           ownerOf(r) ? h('span', { class: 'nr-from', 'data-nr-from': ownerOf(r) }, 'من «' + ownerName(ownerOf(r)) + '»') : null),
-        h('div', { class: 'nr-meta' }, meta('clock', whenText(r) + ' · ' + repeatText(r), { 'data-nr-when': isNow(r) ? 'now' : r.at }), meta('eye', showText(r)),
+        h('div', { class: 'nr-meta' }, meta('clock', whenText(r), { 'data-nr-when': isNow(r) ? 'now' : r.at }), meta('eye', showText(r)),
           h('span', { class: 'nr-m nr-chs', title: (r.channels || ['bell']).map((k) => CH_NAME[k] || k).join('، ') }, (r.channels || ['bell']).map((k) => U().Icon(CH_ICON[k] || 'bell', 'sm')), h('span', null, (r.channels || ['bell']).map((k) => CH_NAME[k] || k).join(' · ')))),
         roleChips(r, redraw)),
       h('div', { class: 'nr-rule-side' }, K().Switch({ id: 'nr-on-' + r.id, label: r.active === false ? 'متوقف' : 'شغّال', checked: r.active !== false, onChange: async (v) => { const x = await ST().notifRuleSave(Object.assign({}, r, { active: v })); say(x); redraw(); } })),
@@ -348,6 +381,64 @@
       tile('bell', tree.mains.length + ' / ' + subs, 'قسم رئيسي / فرعي'), tile('checkCircle', on.length, 'تنبيه شغّال', 'ok'),
       tile('alert', on.filter((r) => levelOfRule(r) === 'critical').length, 'حرج', 'crit'), tile('clock', all.length - on.length, 'متوقف', 'off'));
   }
+  // «واجهة التنبيهات» (Safwat 3 Dec — «تقسم التنبيهات لاتنين تاب تفاصيل التنبيهات و واجهة التنبيهات و خلي اي حد من الادارة يقدر يتحكم في
+  // ترتيب اقسام الاشعارات الرئيسية و الفرعية في ترتيب الظهور في الدروب داون بتاع الهيدر»): the bell's order — the main sections, and the
+  // sub-sections of the one picked — each dragged by its grip (or ↑ ↓ on it) and saved at once (notif_section_order — الإدارة); beside
+  // them the bell as it will show, «الكل» always first. The settings' tabs follow the same order (one `sort`).
+  const VIEWS = [['details', 'تفاصيل التنبيهات'], ['face', 'واجهة التنبيهات']];
+  const activeN = (list) => list.reduce((x, y) => x + y.rules.filter((r) => r.active !== false).length, 0);
+  function faceView(tree, redraw) {
+    const admin = !!(ST().can && ST().can().admin);
+    // the picked main section is kept by its id — moved up or down, it stays the picked one
+    const mains = tree.mains; let at = mains.findIndex((m) => m.id === state.face); if (at < 0) at = 0; const cur = mains[at] || null; state.face = cur ? cur.id : null;
+    // the page draws itself at once (IBPages.render): the thing in the member's hand gets the focus back right after it — before the next key
+    const refocus = (sel) => { const el = document.querySelector(sel); if (el) el.focus(); };
+    const q = (v) => (window.CSS && CSS.escape ? CSS.escape(v) : v);
+    // a new order saved: drawn again from the tree read back (nwrite) and, moved by a key, the same six dots keep the focus (↑ ↓ go on —
+    // the kit moves the row before the save, which takes the focus off them); a refusal draws the old order again
+    const save = (list, attr) => async (ids) => {
+      const kb = state.kb && state.kb.attr === attr ? state.kb.id : null; state.kb = null;
+      if (ids.join(',') === list.map((x) => x.id).join(',')) return;
+      say(await ST().notifSectionOrder(ids), 'اتحفظ ترتيب الجرس'); redraw(true);
+      if (kb) refocus('[' + attr + '="' + q(kb) + '"] [data-grip]');
+    };
+    const keys = (el, attr) => {
+      el.addEventListener('keydown', (e) => { const g = e.target && e.target.closest ? e.target.closest('[data-grip]') : null; const r = g ? g.closest('[' + attr + ']') : null;
+        state.kb = r ? { attr, id: r.getAttribute(attr) } : null; }, true);
+      el.addEventListener('pointerdown', () => { state.kb = null; }, true);
+    };
+    const row = (attr, x, kids, o) => h('div', { class: 'nf-row' + (o && o.on ? ' on' : ''), role: 'listitem', [attr]: x.id },
+      admin ? K().Grip(x.name) : null, ...kids);
+    const counts = (n, subs) => h('span', { class: 'nf-n' }, (subs != null ? subs + ' فرعي · ' : '') + n + ' تنبيه');
+    const mainList = h('div', { class: 'nf-list', 'data-nf-mains': '', role: 'list', 'aria-label': 'ترتيب الأقسام الرئيسية في الجرس' },
+      mains.map((m, i) => row('data-nf-main', m, [h('button', { type: 'button', class: 'nf-pick', 'aria-pressed': String(i === at), 'data-nf-pick': m.id, title: 'اعرض أقسامه الفرعية',
+        onClick: () => { state.face = m.id; redraw(true); refocus('[data-nf-pick="' + q(m.id) + '"]'); } }, h('span', { class: 'nf-i' }, U().Icon(m.icon || 'bell', 'sm')), h('b', null, m.name), counts(activeN(m.subs), m.subs.length))], { on: i === at })));
+    const subList = cur ? h('div', { class: 'nf-list', 'data-nf-subs': cur.id, role: 'list', 'aria-label': 'ترتيب الأقسام الفرعية — ' + cur.name },
+      h('div', { class: 'nf-row fixed', role: 'listitem', 'data-nf-all': '' }, admin ? h('span', { class: 'nf-lock', title: 'دايمًا الأول' }, U().Icon('lock', 'sm')) : null,
+        h('div', { class: 'nf-pick static' }, h('b', null, 'الكل'), h('span', { class: 'nf-n' }, 'دايمًا الأول — كل تنبيهات القسم'))),
+      cur.subs.map((x) => row('data-nf-sub', x, [h('div', { class: 'nf-pick static' }, h('b', null, x.name), counts(activeN([x])))])),
+      cur.subs.length ? null : h('div', { class: 'nr-empty' }, U().Icon('bell', 'sm'), h('span', null, 'مفيش أقسام فرعية هنا — بتتضاف من «تفاصيل التنبيهات».'))) : null;
+    // the bell as it will show: the green list of main sections, and the picked one's «الكل» and sub-sections in their order
+    const preview = cur ? h('div', { class: 'nf-pv', 'data-nf-preview': '', role: 'img', 'aria-label': 'شكل الجرس بالترتيب ده: ' + mains.map((m) => m.name).join('، ') },
+      h('div', { class: 'nf-pv-b' },
+        h('div', { class: 'nf-pv-nav' }, h('b', { class: 'nf-pv-ttl' }, 'الإشعارات'),
+          mains.map((m, i) => h('span', { class: 'nf-pv-m' + (i === at ? ' on' : ''), 'data-nf-pv-main': m.id }, U().Icon(m.icon || 'bell', 'sm'), h('span', null, m.name)))),
+        h('div', { class: 'nf-pv-main' },
+          h('div', { class: 'nf-pv-tabs' }, [h('span', { class: 'nf-pv-t on' }, 'الكل')].concat(cur.subs.map((x) => h('span', { class: 'nf-pv-t', 'data-nf-pv-sub': x.id }, x.name)))),
+          h('div', { class: 'nf-pv-cards', 'aria-hidden': 'true' }, [0, 1, 2].map(() => h('span', { class: 'nf-pv-c' }, h('i'), h('i'))))))) : null;
+    if (admin) {
+      keys(mainList, 'data-nf-main'); K().sortableRows(mainList, 'data-nf-main', save(mains, 'data-nf-main'));
+      if (subList && cur) { keys(subList, 'data-nf-sub'); K().sortableRows(subList, 'data-nf-sub', save(cur.subs, 'data-nf-sub')); }
+    }
+    return h('div', { class: 'nf-face', 'data-nf-face': '' },
+      h('p', { class: 'nr-intro' }, U().Icon('bell', 'sm'), h('span', null, admin ? 'ده ترتيب أقسام الجرس في الهيدر — اسحب من النقط الست (أو ↑ ↓ عليها) والترتيب بيتحفظ على طول. كل عضو بيشوف أقسامه بس، بنفس الترتيب.'
+        : 'ده ترتيب أقسام الجرس في الهيدر — بيتغيّر من الإدارة بس.')),
+      mains.length ? h('div', { class: 'nf-grid' },
+        h('div', { class: 'nf-col' }, h('div', { class: 'nr-block-h' }, h('b', null, 'الأقسام الرئيسية'), h('span', null, 'اختار قسم عشان ترتّب أقسامه الفرعية')), mainList),
+        h('div', { class: 'nf-col' }, h('div', { class: 'nr-block-h' }, h('b', null, 'الأقسام الفرعية' + (cur ? ' — ' + cur.name : '')), h('span', null, 'بنفس الترتيب في تابات الجرس')), subList),
+        h('div', { class: 'nf-col nf-col-pv' }, h('div', { class: 'nr-block-h' }, h('b', null, 'شكلها في الجرس'), h('span', null, 'معاينة — قبل أي تنبيه')), preview))
+        : h('div', { class: 'nr-empty' }, U().Icon('bell', 'sm'), h('span', null, 'مفيش أقسام لسه — بتتضاف من «تفاصيل التنبيهات».')));
+  }
   // redraw(true) = the same tree drawn again; redraw() = read it again from the server first
   function render(R) {
     const tree = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null;
@@ -356,7 +447,11 @@
     // the open tab: a main section just added, else the one picked, else the first
     const wanted = state.want ? tree.mains.find((m) => m.name === state.want) : null; if (wanted) { state.tab = wanted.id; state.want = null; }
     let at = tree.mains.findIndex((m) => m.id === state.tab); if (at < 0) at = 0; const active = tree.mains[at];
-    return [K().Section('أقسام التنبيهات', [
+    // two tabs (Safwat 3 Dec): «تفاصيل التنبيهات» — the tree as it was — and «واجهة التنبيهات» — the bell's order
+    const views = K().MainTabs({ items: VIEWS.map(([id, label]) => ({ id: 'nf-' + id, label })), active: 'nf-' + state.view, label: 'التنبيهات', onChange: (id) => { state.view = id.slice(3); R(); } });
+    views.setAttribute('data-nf-views', ''); views.querySelectorAll('[role=tab]').forEach((b, k) => b.setAttribute('data-nf-view', VIEWS[k][0]));
+    if (state.view === 'face') return [views, K().Section('واجهة التنبيهات', [faceView(tree, redraw)], null, { th: false })];
+    return [views, K().Section('أقسام التنبيهات', [
       h('p', { class: 'nr-intro' }, U().Icon('bell', 'sm'), h('span', null, 'الجرس بيتعرض بنفس التقسيمة دي بالظبط: كل قسم رئيسي مجموعة، وأقسامه الفرعية فلاتر، وتحت كل فرعي تنبيهاته.')),
       summary(tree),
       channelsBox(redraw),

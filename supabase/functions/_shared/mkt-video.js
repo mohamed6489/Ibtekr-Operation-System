@@ -141,7 +141,7 @@ export const videoPath = (campaignId, piece, part, stamp, ext) => `${campaignId}
 export const videoPathOk = (campaignId, path) => typeof path === 'string' && new RegExp('^' + campaignId + '/vid-V[0-9]{1,2}-[a-z0-9]{1,8}-[A-Za-z0-9_-]{1,40}\\.(mp4|mp3|m4a|wav)$', 'i').test(path);
 export const MEDIA_EXT = { 'video/mp4': 'mp4', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav' };
 
-/** The video actions' bodies → { req } | { error, field }. action: clip { scene } | voice { voice, text } | music { type } | assemble | poll | upload { path, role }. */
+/** The video actions' bodies → { req } | { error, field }. action: clip { scene } | voice { voice, text } | music { type } | assemble | poll | upload { path, role } | cancel { job }. */
 export function parseVideo(action, b) {
   if (!isObj(b)) return bad('body');
   const campaignId = typeof b.campaign_id === 'string' && UUID.test(b.campaign_id) ? b.campaign_id.toLowerCase() : null; if (!campaignId) return bad('campaign_id');
@@ -155,11 +155,14 @@ export function parseVideo(action, b) {
   else if (action === 'quote') { // the cost of the clips before «ولّد» (video tools decision 5): the scenes asked, else all of them
     if (b.scenes != null && !(Array.isArray(b.scenes) && b.scenes.length <= MAX_SCENES && b.scenes.every((k) => Number.isInteger(k) && k >= 0 && k < MAX_SCENES))) return bad('scenes');
     req.scenes = Array.isArray(b.scenes) ? [...new Set(b.scenes)] : null; }
+  else if (action === 'cancel') { if (!(Number.isInteger(b.job) && b.job > 0)) return bad('job'); req.job = b.job; } // video tools phase F: a queued Higgsfield clip
   else if (action !== 'assemble' && action !== 'poll') return bad('action');
   return { req };
 }
+// a Higgsfield clip's request body and key (video tools phase F) stay with the server: the page reads the job's state, not them
+const pageData = (d) => { if (!isObj(d)) return {}; const o = { ...d }; delete o.hf_body; delete o.hf_idem; delete o.run; return o; };
 /** A job row as the page reads it (no link). */
-export const jobView = (r) => (isObj(r) ? { id: Number(r.id), kind: r.kind, scene: r.scene == null ? null : Number(r.scene), status: r.status, ref: r.creation_ref || null, path: r.path || null, bytes: r.bytes == null ? null : Number(r.bytes), error: r.error || null, data: isObj(r.data) ? r.data : {}, createdAt: r.created_at || null, doneAt: r.done_at || null } : null);
+export const jobView = (r) => (isObj(r) ? { id: Number(r.id), kind: r.kind, scene: r.scene == null ? null : Number(r.scene), status: r.status, ref: r.creation_ref || null, path: r.path || null, bytes: r.bytes == null ? null : Number(r.bytes), error: r.error || null, data: pageData(r.data), createdAt: r.created_at || null, doneAt: r.done_at || null } : null);
 
 // ---- the scenes written by Claude (decision 59, ai-content marketing task «scenes»)
 const STR = () => ({ type: 'string' });

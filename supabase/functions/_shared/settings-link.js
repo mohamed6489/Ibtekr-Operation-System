@@ -19,7 +19,10 @@ export const SECRET_FIELDS = Object.freeze({
   openai: { key: { ...KEY, re: /^sk-[A-Za-z0-9_-]{20,200}$/ } },
   gemini: { key: { ...KEY, re: /^[A-Za-z0-9_-]{20,120}$/ } },
   elevenlabs: { key: { ...KEY, re: /^[A-Za-z0-9_-]{20,120}$/ } },
-  higgsfield: { key: { ...KEY, re: /^[A-Za-z0-9_-]{8,200}$/ }, secret: { ...KEY, optional: true, re: /^[A-Za-z0-9_-]{8,200}$/ } },
+  // Higgsfield (video tools phase F — Safwat 3 Dec: «عايز ابدل mcp ب api»): its API key in one field, pasted as-is from
+  // open.higgsfield.ai (console.higgsfield.ai's «<id>:<secret>» is the same field) — sent as «Authorization: Key <the key>»; the
+  // scheme word pasted along with it is dropped (drop), no space inside
+  higgsfield: { key: { ...KEY, re: /^[!-~]{8,400}$/, drop: /^Key\s+/i } },
   magnific_api: { key: { ...KEY, re: /^[A-Za-z0-9_-]{16,200}$/ } },
   resend: { key: { ...KEY, re: /^re_[A-Za-z0-9_-]{10,120}$/ }, from: { kind: 'email', optional: true } },
   airtable: { key: { ...KEY, re: /^pat[A-Za-z0-9._-]{10,200}$/ }, base: { kind: 'id', optional: true, re: /^app[A-Za-z0-9]{10,20}$/ } },
@@ -76,6 +79,7 @@ export function parseSecret(name, body, current) {
     if (v === null) v = '';
     if (typeof v !== 'string') return { error: 'invalid', field: k };
     v = v.trim();
+    if (f.drop) v = v.replace(f.drop, '').trim(); // a word the field's owner adds itself (Higgsfield's «Key »)
     if (f.kind === 'url') v = v.replace(/\/+$/, '');
     norm[k] = v;
   }
@@ -153,6 +157,11 @@ export function probesOf(name, link, ctx) {
     case 'youtube': return [{ id: 'regions', method: 'GET', url: 'https://www.googleapis.com/youtube/v3/i18nRegions?part=snippet&hl=ar', headers: { 'x-goog-api-key': L.key }, ok: acct((b) => (Array.isArray(b?.items) ? 'YouTube Data API شغّال' : 'ok')) }];
     case 'serpapi': return [{ id: 'account', method: 'GET', url: 'https://serpapi.com/account.json?api_key=' + encodeURIComponent(L.key), headers: {},
       ok: acct((b) => [b?.plan_name, b?.plan_searches_left != null ? b.plan_searches_left + ' بحث فاضل الشهر ده' : ''].filter(Boolean).join(' · ')) }];
+    // Higgsfield (phase F): its own estimate of the setup's example clip (Seedance 2.5, 5 s, 720p, 16:9 — no spend): the key works, the
+    // model is on the account and its price is there
+    case 'higgsfield': return [{ id: 'estimate', method: 'POST', url: 'https://api.higgsfield.ai/estimate/bytedance/seedance-2.5/text-to-video', headers: { Authorization: 'Key ' + L.key, 'Content-Type': 'application/json' },
+      body: { prompt: 'A cinematic scene at sunset', duration: 5, resolution: '720p', aspect_ratio: '16:9' },
+      ok: acct((b) => (Number.isFinite(Number(b?.usd)) ? 'Seedance 2.5 · مقطع 5 ث 720p: $' + Number(b.usd) : 'Higgsfield شغّال')) }];
     // fal.ai: its pricing read (Platform APIs — any key, no spend) for one of the clips' models: the key works and the price is there
     case 'fal': return [{ id: 'pricing', method: 'GET', url: 'https://api.fal.ai/v1/models/pricing?endpoint_id=fal-ai/veo3.1/fast/image-to-video', headers: { Authorization: 'Key ' + L.key },
       ok: acct((b) => { const p = Array.isArray(b?.prices) ? b.prices[0] : null; return p && typeof p.unit_price === 'number' ? 'Veo 3.1 Fast: $' + p.unit_price + ' / ' + String(p.unit ?? '') : 'fal.ai شغّال'; }) }];
@@ -171,7 +180,7 @@ export function probesOf(name, link, ctx) {
           return { account: safeText(packs.length ? 'باقي ' + left + ' Unit في ' + packs.length + ' باقة شغّالة على Kling' : 'Kling شغّال — مفيش باقة Units شغّالة دلوقتي') };
         } }];
     }
-    default: return null; // higgsfield / sheets / paymob / n8n / mcp_* / custom_*: saved untested
+    default: return null; // sheets / paymob / n8n / mcp_* / custom_*: saved untested
   }
 }
 export const RESEND_FROM_DEFAULT = 'alerts@ibtekr.club';

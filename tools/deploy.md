@@ -3083,3 +3083,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **طبّق `0208_cs_policies_one_read.sql`** (بعد `0201`؛ مالوش دعوة بـ `0202` … `0207`). **اتطبّق على الحي 2 ديسمبر باسم `0206_cs_policies_one_read`** قبل ما `0206` / `0207` بتوع main يتاخدوا — مايتطبّقش تاني (بيعيد نفس الـ policies لو اتشغّل، re-runnable).
 2. **اتأكد:** `select tablename, cmd, count(*) from pg_policies where tablename in ('cs_templates','cs_quick_replies','cs_auto_rules') group by 1, 2;` ← كل جدول SELECT · INSERT · UPDATE · DELETE واحدة واحدة، ومفيش ALL؛ والـ advisor مابقاش فيه «multiple_permissive_policies».
 3. **RLS على الحي:** workflow `rls-live` بـ `rls_cs_policies_one_read` و`rls_cs_autoreply`.
+
+#### 2.7.195 التنبيهات اللي السيستم بيكتبها من غير قاعدة — في الكتالوج (`0210` — `docs/superpowers/plans/2026-12-02-direct-alerts.md`)
+1. **انشر `notify`** (الكتالوج بنسخته — الأوضاع الجديدة).
+2. **طبّق `0210_direct_alerts.sql`** (بعد `0204`؛ مالوش دعوة بـ `0205` … `0209`): `alerts_rule_of` + تريجر `alerts_rule_pick` + القواعد الافتراضية (`notif_direct_rules`).
+3. **اتأكد:** `select element||'.'||type||'.'||state, name from notif_rules where (element, type, state) in (('team','update','perms'), ('products','update','pulled'), ('ai','info','auto_stop'), ('mine','personal','note'), ('mine','personal','eval'), ('mine','personal','bank'));` ← 6؛ و`select tgname from pg_trigger where tgname = 'alerts_rule_pick';`.
+4. **RLS على الحي:** workflow `rls-live` بـ `rls_direct_alerts rls_bell_by_role`.

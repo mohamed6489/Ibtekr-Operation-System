@@ -1,7 +1,8 @@
 // The e2e clock (1 Dec — every branch red on the 1st): «هذا الشهر», the default period of the reports, the dashboard, the logs and
 // the payroll, is one day long on the 1st of a month, while the mock seeds its rows days back (orders 3 days old, a campaign's week,
-// last month's payroll). So the tests run on a clock moved by whole weeks — the weekday kept — into days 10–21 of the month; days
-// 10–21 are never moved. The Node side (this worker: the mock and the specs) is moved here, once per process; the page's Date by
+// last month's payroll — the oldest row counted in it 10 days old). So the tests run on a clock moved by whole weeks — the weekday
+// kept — into days 11–21 of the month; days 11–21 are never moved (2 Dec: day 10 was in the window, and on it the 10-day-old order
+// fell in last month — the run of 23:06 in Cairo on the 2nd, started an hour later on the 3rd and moved a week on, to the 10th). The Node side (this worker: the mock and the specs) is moved here, once per process; the page's Date by
 // browserShift(page) (installSupabaseMock calls it) — the same number of days on both sides, so every relative window holds.
 // Playwright's own clock (page.clock.install / setFixedTime) takes the worker's Date.now(), so it is on the moved clock too.
 // Live runs (E2E_SUPABASE_LIVE=1) are never moved: a real server keeps the real time.
@@ -22,10 +23,10 @@
 const DAY = 86400000; const HOUR = 3600000;
 const FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
 const cairo = (ms) => { const p = Object.fromEntries(FMT.formatToParts(new Date(ms)).map((x) => [x.type, Number(x.value)])); return { day: p.day, hour: p.hour }; };
-/** The move for a moment: 0 on days 10–21 (Cairo), else whole weeks into them. */
+/** The move for a moment: 0 on days 11–21 (Cairo), else whole weeks into them. */
 export function shiftFor(ms) {
   const d = cairo(ms).day;
-  if (d < 10) return 7 * Math.ceil((10 - d) / 7) * DAY;
+  if (d < 11) return 7 * Math.ceil((11 - d) / 7) * DAY;
   if (d > 21) return -7 * Math.ceil((d - 21) / 7) * DAY;
   return 0;
 }

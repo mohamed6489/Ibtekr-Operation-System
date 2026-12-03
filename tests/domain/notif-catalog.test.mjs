@@ -31,7 +31,7 @@ test('the catalogue: every element has types and states; a state\'s kind; a `dyn
 // docs/superpowers/plans/2026-11-29-alerts-reports.md decision 1)
 test('«أعضاء الفريق» = the attendance; «طلبات الفريق» = «النوع» (a new request of each kind) and «تحديث» — his second drawing', () => {
   const lb = (e) => J(C.el(e).types.map((t) => [t.label, t.states.map((x) => x.label)]));
-  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']], ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو']]]); // + the members' own changes (Safwat 2 Dec)
+  assert.deepEqual(lb('team'), [['حالة', ['التقييم الشهري', 'لم يسجل حضور', 'بدء وقت إضافي', 'لم يسجل انصراف']], ['تحديث', ['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو', 'تغيير صلاحيات']]]); // + the members' own changes (Safwat 2 Dec)
   assert.deepEqual(lb('tickets'), [['النوع', ['طلب إجازة', 'طلب سلفة', 'طلب فترة راحة', 'طلب خاص', 'طلب وقت إضافي']],
     ['تحديث', ['موافقة', 'تعديل طلب', 'جاري العمل', 'في انتظار الرد', 'تم الحل', 'طلبات متأخرة', 'طلبات جديدة', 'رفض']]]);
   assert.deepEqual(J(C.el('tickets').types.find((t) => t.id === 'kind').states.map((s) => s.id)), J(C.KIND_STATES));
@@ -269,7 +269,7 @@ test('«الذكاء الاصطناعي» on the drawing: «معلومات» eac
   assert.deepEqual(C.alertTypes('ai').map((t) => [t.id, t.label]), [['info', 'معلومات'], ['update', 'تحديث']]);
   assert.deepEqual(C.statesOf('ai', 'info', {}).map((x) => [x.id, x.label, x.agent]), [['trends', 'آخر التريندات', 'designer'], ['rival_ads', 'إعلانات المنافسين', 'buyer'], ['faults', 'أعطال النظام', 'dev'],
     ['pixel', 'حالة البيكسل', 'buyer'], ['wp', 'تحديثات ووردبريس', 'dev'], ['campaigns', 'أداء الحملات الإعلانية', 'buyer'], ['api', 'مشاكل API', 'dev'], ['storage', 'مساحة التخزين', 'dev'], ['speed', 'كفاءة النظام', 'dev'],
-    ['posts', 'أداء المنشورات (السوشيال ميديا)', 'buyer']]); // his second drawing (2 Dec)
+    ['posts', 'أداء المنشورات (السوشيال ميديا)', 'buyer'], ['auto_stop', 'إيقاف حملة تلقائي', 'buyer']]); // his second drawing (2 Dec); the media buyer's own stop (2026-12-02-direct-alerts.md)
   assert.deepEqual(C.statesOf('ai', 'update', {}).map((x) => [x.id, x.label]), [['rule_add', 'إضافة قاعدة'], ['rule_delete', 'حذف قاعدة'], ['rule_edit', 'تعديل قاعدة'], ['skill_add', 'إضافة سكيل'], ['skill_delete', 'حذف سكيل'],
     ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد'], ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']]);
   assert.ok(C.statesOf('ai', 'update', {}).every((x) => x.agent === 'manager' && x.kind === 'event'));

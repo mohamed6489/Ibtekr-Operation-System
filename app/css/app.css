@@ -2932,8 +2932,8 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ap-groups{display:flex;flex-direction:column;gap:14px}
 /* Safwat 2 Dec (2026-12-02-sub-card.md): a sub-order card — the head (its number, whose it is, its age and delay), its products, and its
    foot with the orders page's own «تاريخ تبليغ المبتكر» and «ملاحظة»; a late / about-to-be one marked on its edge (the word and the icon too) */
-.ap-sc{border:1px solid var(--color-border-subtle);border-radius:12px;overflow:hidden;background:var(--color-bg-base);box-shadow:var(--shadow-card)}
-.ap-sc.late{border-inline-start:4px solid var(--color-error-base)}.ap-sc.risk{border-inline-start:4px solid var(--color-orange-base)}
+.ap-sc{display:flex;flex-direction:column;border:1px solid var(--color-border-subtle);border-radius:12px;overflow:hidden;background:var(--color-bg-base);box-shadow:var(--shadow-card);color:var(--color-text-primary);font-weight:400}
+.ap-sc.tone-late{border-inline-start:4px solid var(--color-error-base)}.ap-sc.tone-risk{border-inline-start:4px solid var(--color-orange-base)}
 .ap-sc-h{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:10px 14px;background:var(--color-brand-subtle-bg);border-bottom:1px solid var(--color-border-subtle)}
 .ap-sc-id{display:flex;flex-direction:column;gap:0;min-width:0}
 .ap-sc-k{font-size:11.5px;color:var(--color-text-secondary);line-height:1.4}
@@ -2961,7 +2961,7 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 .ap-pic{width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--color-bg-tint);display:grid;place-items:center;color:var(--color-text-secondary);border:1px solid var(--color-border-subtle)}
 .ap-pic img{width:100%;height:100%;object-fit:cover;display:block}
 .ap-lt{display:flex;flex-direction:column;gap:2px;min-width:0}.ap-lt b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ap-lt small{font-size:12px;color:var(--color-text-secondary)}
-.ap-lt .ap-sku{font-size:11px;text-align:end;align-self:flex-start;opacity:.85}
+.ap-lt .ap-sku{font-size:11px;text-align:end;align-self:flex-start;opacity:.85;max-width:100%;overflow-wrap:anywhere}
 .ap-ls{display:flex;flex-direction:column;gap:2px;min-width:0}.ap-ls-l{font-size:11.5px;color:var(--color-text-secondary)}
 .ap-ls .ap-sel{width:100%}.ap-ss{font-size:13px;font-weight:600}
 @media (max-width:640px){.ap-money{grid-template-columns:repeat(2,minmax(0,1fr))}.ap-m:nth-child(3){border-inline-start:0}.ap-m:nth-child(n+3){border-top:1px solid var(--color-border-subtle)}

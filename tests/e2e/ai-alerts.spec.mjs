@@ -158,9 +158,9 @@ test('«تحديث» in the bell: the general manager\'s note — its popup open
 // Safwat 2 Dec («شوف على سبيل المثال اول اربع كروت إطار بحيث المستخدم يركز علي المعلومات بسهولة») and 3 Dec («شيل الاستروك الاخضر من كل
 // الاماكن اللي حطتها في الصفحة خلي بس اول ٤ كروت هما اللي فيهم استروك اخضر» — 2026-12-02-alert-frames.md): the four numbers of
 // «الإعدادات › التنبيهات» framed like a number card of «التقارير المختصرة» (a 2px green frame and the card's shadow); every other box its
-// own 1px border — never the green frame — and the card's shadow; a channel that is on keeps its light border too (its «شغّال» and its
-// switch say it)
-test('the notifications page: the four numbers framed like the number cards; the channels (on or off), the quiet hours, a main section and its sub-sections without the green frame, with the card shadow', async ({ page }) => {
+// own 1px border — never the green frame — and the card's shadow. Safwat 3 Dec (2026-12-03-quiet-tab.md): the channels' box left the
+// page and the quiet time has its own tab — its box the same way
+test('the notifications page: the four numbers framed like the number cards; a main section, its sub-sections and the quiet time\'s box without the green frame, with the card shadow', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1200 });
   await signIn(page, 'settings-notifications'); await expect(page.locator('.nr-stat').first()).toBeVisible();
   const lookOf = (e) => { const c = getComputedStyle(e); return [c.borderTopWidth, c.borderTopColor, c.boxShadow !== 'none'].join(' | '); };
@@ -169,12 +169,11 @@ test('the notifications page: the four numbers framed like the number cards; the
   const stats = page.locator('.nr-stat'); await expect(stats).toHaveCount(4);
   for (const st of await stats.all()) expect(await st.evaluate(lookOf)).toBe(kpi);
   const green = kpi.split(' | ')[1];
-  for (const sel of ['.nr-ch', '.nr-quiet', '.nr-main', '.nr-sub']) { const [w, c, sh] = (await look(sel)).split(' | '); expect([w, c === green, sh], sel).toEqual(['1px', false, 'true']); }
+  for (const sel of ['.nr-main', '.nr-sub']) { const [w, c, sh] = (await look(sel)).split(' | '); expect([w, c === green, sh], sel).toEqual(['1px', false, 'true']); }
   expect(await page.locator('.nr-rule').first().evaluate((e) => getComputedStyle(e).boxShadow !== 'none')).toBe(true);
-  expect(await page.locator('.nr-channels').first().evaluate((e) => getComputedStyle(e).boxShadow !== 'none')).toBe(true);
-  // the e-mail on: its card's border is the one the channel that is off has — no light green any more
-  await expect(page.locator('.nr-ch.on')).toHaveCount(0);
-  await page.locator('#nr-out-email').click();
-  const on = page.locator('.nr-ch.on'); await expect(on).toHaveCount(1); await expect(on).toContainText('شغّال');
-  expect(await on.evaluate(lookOf)).toBe(await page.locator('.nr-ch:not(.on)').first().evaluate(lookOf));
+  await expect(page.locator('.nr-ch, .nr-channels')).toHaveCount(0); // the channels' box is gone
+  await page.locator('[data-nf-views] [data-nf-view="quiet"]').click();
+  await expect(page.locator('.nr-quiet-box')).toBeVisible();
+  const [w, c, sh] = (await look('.nr-quiet-box')).split(' | ');
+  expect([w, c === green, sh]).toEqual(['1px', false, 'true']);
 });

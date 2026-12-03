@@ -668,18 +668,15 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .nr-stat.off .nr-stat-ico{background:var(--color-bg-disabled);color:var(--color-text-secondary)}
 .nr-block-h{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
 .nr-block-h span{font-size:12px;color:var(--color-text-secondary)}
-.nr-channels{padding:14px 16px;margin:0 0 16px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
-.nr-ch-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.nr-ch{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
+/* «وقت الهدوء» — its own tab (Safwat 3 Dec; the box «إرسال برّه الجرس» above the tree is gone): what it is now, the hours and the rest
+   days on the tab itself, «حفظ» at its end */
+.nr-quiet-box{display:flex;flex-direction:column;gap:14px;max-width:760px;padding:16px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
+.nr-quiet-h{display:flex;align-items:center;gap:10px}
 .nr-ch-ico{inline-size:32px;block-size:32px;border-radius:50%;display:grid;place-items:center;background:var(--color-bg-tint);color:var(--color-brand-default);flex:none}
 .nr-ch-t{flex:1;min-width:0;display:flex;flex-direction:column}
 .nr-ch-t span{font-size:12px;color:var(--color-text-secondary)}
-.nr-ch-st{font-size:12px;font-weight:600;color:var(--color-text-secondary)}
-.nr-ch.on .nr-ch-st{color:var(--color-success-text)}
-.nr-ch .sw-row{padding:0;border:0;flex:none}.nr-ch .sw-row .sw-txt,.nr-ch .sw-row>span:not(.sw){display:none}
-/* the quiet hours under the channels (Safwat 1 Dec [#13]): what they are now and «تعديل» */
-.nr-quiet{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
-.nr-quiet .btn{flex:none}
+.nr-quiet-box .nr-form>.field,.nr-quiet-box .nr-form>.select{max-width:360px}
+.nr-quiet-acts{display:flex;justify-content:flex-end}
 /* «وقت الإرسال» (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-alert-timing.md): the list of three, the hour under it, the days of
    the month under that — «مرات التكرار» its own section under it; and the recipients' level after the roles */
 .nr-when{display:flex;flex-direction:column;gap:10px;align-items:stretch}
@@ -688,7 +685,7 @@ button.dx-stat{cursor:pointer}button.dx-stat:hover{background:var(--color-bg-hov
 .nr-repeat-day{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:var(--color-text-secondary)}
 .nr-aud{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .nr-aud-tag{padding:0 8px;border-radius:999px;font-size:11px;font-weight:700;line-height:20px;background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default)}
-@media (max-width:767px){.nr-when>.field{max-width:none}.nr-quiet{flex-wrap:wrap}}
+@media (max-width:767px){.nr-when>.field{max-width:none}.nr-quiet-box .nr-form>.field,.nr-quiet-box .nr-form>.select{max-width:none}.nr-quiet-acts .btn{flex:1}}
 .nr-tree{display:flex;flex-direction:column;gap:14px}
 /* the main sections as tabs, one shown at a time (Safwat 24 Nov — «في تابس اسهل من تحت بعضها») */
 .nr-tabs{margin-bottom:-4px}.nr-tabs .tab{white-space:nowrap}
@@ -735,11 +732,10 @@ div.nr-tog{cursor:default}
 /* Safwat 2 Dec («تدي الاقسام اللي جوه الديف الكبيرة في صفحة التنبيهات شادوس … شوف على سبيل المثال اول اربع كروت إطار بحيث المستخدم
    يركز علي المعلومات بسهولة») and 3 Dec («شيل الاستروك الاخضر من كل الاماكن اللي حطتها في الصفحة خلي بس اول ٤ كروت هما اللي فيهم استروك
    اخضر» — docs/superpowers/plans/2026-12-02-alert-frames.md): the four numbers framed like a number card of «التقارير المختصرة» (.card.kpi —
-   a 2px green frame and the card's shadow); every other box inside the page — the two channels, the quiet hours, a main section and its
-   sub-sections, the outbound box, a rule (it keeps its level on its edge) — its own border and the card's shadow only; a channel that is on
-   keeps its light border too (its «شغّال» and its switch say it) */
+   a 2px green frame and the card's shadow); every other box inside the page — the quiet time, a main section and its sub-sections, a
+   rule (it keeps its level on its edge) — its own border and the card's shadow only */
 .nr-stat{border:2px solid var(--color-brand-default);box-shadow:var(--shadow-card)}
-.nr-ch,.nr-quiet,.nr-main,.nr-sub,.nr-channels,.nr-rule{box-shadow:var(--shadow-card)}
+.nr-quiet-box,.nr-main,.nr-sub,.nr-rule{box-shadow:var(--shadow-card)}
 .nr-form{display:flex;flex-direction:column;gap:14px}
 .nr-sec{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-container)}
 .nr-sec-h{display:flex;align-items:center;gap:8px;color:var(--color-brand-default)}
@@ -787,7 +783,7 @@ div.nr-tog{cursor:default}
 .modal.nr-modal{inline-size:min(760px,calc(100vw - 32px));max-inline-size:none}
 @media (max-width:767px){
   .nr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .nr-ch-row,.nr-mode-cards{grid-template-columns:1fr}
+  .nr-mode-cards{grid-template-columns:1fr}
   .nr-main-h,.nr-subs{padding-inline:12px}
   .nr-rule{grid-template-columns:minmax(0,1fr) auto;padding:12px}
   .nr-rule-side{grid-row:1;grid-column:2;align-self:start}

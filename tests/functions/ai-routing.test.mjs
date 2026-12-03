@@ -13,7 +13,7 @@ test('the levels: one current model each, known, priced the same in ai-content; 
   assert.deepEqual(TIER_MODEL, { light: 'claude-haiku-5-5', mid: 'claude-sonnet-5-5', heavy: 'claude-opus-5-5' });
   for (const t of TIERS) { assert.ok(KNOWN_MODELS.includes(TIER_MODEL[t])); assert.deepEqual(PRICES[TIER_MODEL[t]].slice(0, 2), TIER_USD[t], t + ' priced the same'); }
   for (const m of MODELS) assert.ok(Object.values(TIER_MODEL).includes(m), 'the one-model choices are routed models too');
-  assert.equal(COMMAND_KEYS.length, 14);
+  assert.equal(COMMAND_KEYS.length, 15); // + «نص التنبيه» (alert — Safwat 3 Dec)
   for (const k of COMMAND_KEYS) { assert.ok(TIERS.includes(COMMANDS[k].tier), k); if (COMMANDS[k].min) assert.ok(TIERS.indexOf(COMMANDS[k].tier) >= TIERS.indexOf(COMMANDS[k].min), k + ': the recommendation is not under the lowest'); }
   assert.ok(TIER_USD.light[0] < TIER_USD.mid[0] && TIER_USD.mid[0] < TIER_USD.heavy[0], 'light is the cheapest, heavy the dearest');
 });

@@ -1126,3 +1126,29 @@ Deno.test('0150 an assistant\'s own company and model (agents.<id>.brain): used 
   const bad = await run({ provider: 'openai', model: 'gpt-nope' }, {}); assertEquals([bad.status, bad.texts.length, bad.claude.length > 0], [200, 0, true]);
   const gone = await run(B, {}, {}); assertEquals([gone.status, gone.texts.length, gone.claude.length > 0], [200, 0, true]);
 });
+
+// Safwat 3 Dec («حطلي امكانية كتابة نص التنبيه بالذكاء الاصطناعي» — docs/superpowers/plans/2026-12-03-alert-ai-text.md): «اكتب بالذكاء
+// الاصطناعي» beside «نص التنبيه» / «رسالة المبتكر» in the alert form
+Deno.test('alert (an alert\'s text with the AI): the admin only; the light model; the rule\'s own variables from the catalogue — another {…} in the answer goes; the maker\'s message carries his own only; ai_runs assistant / template; the draft never in the row', async () => {
+  const ORDER = { name: 'أوردر متأخر', element: 'orders', type: 'delay', state: 'late' };
+  const MAKER = { name: 'أوردرات المبتكر المتأخرة', element: 'makers', type: 'making', state: 'late' };
+  const { deps, db, asked } = setup({ replies: [msg({ text: '{العميل} · {الرقم}\n{السر} اتأخر · {المتابعة}' }, { model: 'claude-haiku-5-5' }), msg({ text: 'أهلاً {المبتكر} · {العميل} {التليفون}' }, { model: 'claude-haiku-5-5' })] });
+  for (const jwt of ['jwt-add', 'jwt-edit', 'jwt-view', null]) assertEquals((await call(deps, { action: 'alert', rule: ORDER }, jwt)).res.status, 401, String(jwt));
+  assertEquals((await call(deps, { action: 'alert', rule: { ...ORDER, type: 'x' } }, 'jwt-admin')).body, { error: 'bad_request', field: 'rule' });
+  assertEquals((await call(deps, { action: 'alert', target: 'maker', rule: ORDER }, 'jwt-admin')).body, { error: 'bad_request', field: 'target' }, 'an order alert has no maker\'s message');
+  assertEquals((await call(deps, { action: 'alert', rule: ORDER, notes: 5 }, 'jwt-admin')).body, { error: 'bad_request', field: 'notes' }); // text only (a long one is cut to 500 — memberNotes)
+  assertEquals(asked.length, 0, 'nothing asked of the AI for a refused body');
+  const r = await call(deps, { action: 'alert', rule: ORDER, draft: 'الأوردر {الرقم} اتأخر يا جماعة', notes: 'خليه قصير' }, 'jwt-admin');
+  assertEquals(r.res.status, 200);
+  assertEquals(r.body.text, '{العميل} · {الرقم}\nاتأخر · {المتابعة}', 'an unknown variable goes');
+  assertEquals(asked[0].model, 'claude-haiku-5-5', 'the light model (COMMANDS.alert)');
+  const user = asked[0].messages[0].content[0].text;
+  assert(user.includes('{حالة_الأوردر}') && user.includes('<draft>\nالأوردر {الرقم} اتأخر يا جماعة\n</draft>') && user.includes('خليه قصير'));
+  const row = db.rows('ai_runs').at(-1);
+  assertEquals([row.action, row.source, row.label, row.status], ['assistant', 'template', 'alert · team', 'ok']);
+  assertFalse(JSON.stringify(db.rows('ai_runs')).includes('اتأخر يا جماعة'), 'the draft never in the row');
+  const m = await call(deps, { action: 'alert', target: 'maker', rule: MAKER }, 'jwt-admin');
+  assertEquals(m.body.text, 'أهلاً {المبتكر}', 'the maker\'s message never carries a customer or a phone');
+  assert(asked[1].system[0].text.includes('maker himself') && !asked[1].messages[0].content[0].text.includes('{التليفون}'));
+  assertEquals(db.rows('ai_runs').at(-1).label, 'alert · maker');
+});

@@ -57,6 +57,7 @@ import { LEGACY_AGENTS, agentBase, dataBlock, kbFor, seesOf } from '../_shared/a
 import { sourcesBlock, sourcesOf } from '../_shared/agent-sources.js';
 import { OPEN as TEAM_OPEN, teamBlock, teamSummary } from '../_shared/agent-team.js';
 import { cleanKbRewrite, kbRewriteRequest, parseKbRewrite } from '../_shared/agent-kb.js';
+import { alertWriteRequest, cleanAlertWrite, parseAlertWrite } from '../_shared/alert-write.js';
 import { AGENT_HISTORY, REQ_RULE, agentHistory, agentRequest, agentTitle, buyerRequest, campaignTarget, cleanAgent, cleanBuyer, cleanMarketing, marketingRequest, parseAgent, parseBuyer, parseMarketing, STOPS_KEY, stoppedIn, templateNotes } from '../_shared/marketing.js';
 import { SUGGEST_DAYS, buyerRules, windowOf } from '../_shared/mkt-ads.js';
 import { cleanScenes, scenesRequest } from '../_shared/mkt-video.js';
@@ -78,7 +79,7 @@ export type Deps = {
   text?: (provider: string, params: Json) => Promise<Json>; // phase 11: OpenAI / Gemini (the Claude dep stays the Claude path)
 };
 
-const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'brains', 'competitor_brief'];
+const ACTIONS = ['write', 'studio', 'prompts', 'marketing', 'buyer', 'assistant', 'agent', 'extract', 'trends', 'kb', 'alert', 'brains', 'competitor_brief'];
 const STUDIO_BUCKET = 'studio';
 const THROTTLE = 60; // calls of one member in THROTTLE_MINUTES (the studio fills a batch one item at a time)
 const THROTTLE_MINUTES = 10;
@@ -381,6 +382,18 @@ async function kbRewrite(deps: Deps, uid: string, args: Json) {
   const cfg = await configOf(deps, 'assistant', 'kb');
   return await runAi(deps, { created_by: uid, action: 'marketing', source: 'agent', label: 'kb · ' + parsed.req.kind }, cfg, kbRewriteRequest(parsed.req, { model: cfg.model, effort: cfg.effort }),
     (answer) => cleanKbRewrite(answer) ?? { title: '', text: '' });
+}
+
+// ---------------------------------------------------------------- «اكتب بالذكاء الاصطناعي» for an alert's text (Safwat 3 Dec — «حطلي امكانية
+// كتابة نص التنبيه بالذكاء الاصطناعي»; the admin only — the default of authorize): the team's card or the maker's own message (0213) in the
+// rule's own variables; the answer fills the form's box, nothing is saved here. ai_runs assistant / template, label «alert · <target>»;
+// the draft and the answer never go to a log.
+async function alertWrite(deps: Deps, uid: string, args: Json) {
+  const parsed = parseAlertWrite(args);
+  if ('error' in parsed) return json(400, parsed);
+  const cfg = await configOf(deps, 'assistant', 'alert');
+  return await runAi(deps, { created_by: uid, action: 'assistant', source: 'template', label: 'alert · ' + parsed.req.target }, cfg,
+    alertWriteRequest(parsed.req, { model: cfg.model, effort: cfg.effort }), (answer) => cleanAlertWrite(answer, parsed.req) ?? { text: '' });
 }
 
 // ---------------------------------------------------------------- marketing (phase 9.5.1, decision 10)
@@ -1024,7 +1037,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (!ACTIONS.includes(action)) return json(400, { error: 'unknown_action' });
   try {
     return action === 'write' ? await write(deps, uid, args) : action === 'prompts' ? await prompts(deps, uid, args) : action === 'marketing' ? await marketing(deps, uid, args) : action === 'buyer' ? await buyer(deps, uid, args) : action === 'agent' ? await agent(deps, uid, args, jwtOf(req), req.signal)
-      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : await studio(deps, uid, args);
+      : action === 'brains' ? await brains(deps, uid, jwtOf(req)) : action === 'assistant' ? await assistant(deps, uid, args, jwtOf(req)) : action === 'extract' ? await extract(deps, uid, args) : action === 'trends' ? await trends(deps, uid, args) : action === 'competitor_brief' ? await competitorBrief(deps, uid, args) : action === 'kb' ? await kbRewrite(deps, uid, args) : action === 'alert' ? await alertWrite(deps, uid, args) : await studio(deps, uid, args);
   } catch (e) {
     console.error('ai-content failed', e instanceof Error ? e.name : typeof e);
     return json(500, { error: 'failed' });

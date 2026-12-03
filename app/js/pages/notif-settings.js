@@ -163,6 +163,32 @@
       const s = ta.selectionStart == null ? ta.value.length : ta.selectionStart; const e = ta.selectionEnd == null ? s : ta.selectionEnd;
       if (ta.value.length - (e - s) + v.length > max) { K().toast((maker ? 'رسالة المبتكر' : 'نص التنبيه') + ' وصل لآخره (' + max + ' حرف)', 'error'); return; }
       ta.focus(); ta.setRangeText(v, s, e, 'end'); if (maker) { f.maker_tpl = ta.value; mkPrev(); } else { f.template = ta.value; livePrev(); } };
+    // «اكتب بالذكاء الاصطناعي» (Safwat 3 Dec — «حطلي امكانية كتابة نص التنبيه بالذكاء الاصطناعي»; 2026-12-03-alert-ai-text.md): the
+    // instructions popup first (IBAIAsk), then ai-content «alert» writes the box from the rule — a draft in it is rewritten, an empty one
+    // written from scratch — in the rule's own variables (the maker's message: his only). It fills the box; «حفظ» is the admin's
+    let aiBusy = null;
+    const AI_WHY = { forbidden: 'الأدمن بس', ai_cap: 'وصلتوا لسقف الذكاء الاصطناعي الشهري — زوّده من «الإعدادات › الذكاء الاصطناعي»',
+      not_configured: 'الذكاء الاصطناعي مش مربوط — اربطه من «الإعدادات › الربط بالمنصات»', busy: 'طلبات كتير ورا بعض — استنى دقيقة وجرّب تاني',
+      invalid: 'اختار العنصر والنوع والوضع صح الأول', empty: 'الذكاء الاصطناعي مارجّعش نص — جرّب تاني أو اكتب تعليمات أوضح' };
+    const aiWrite = async (maker) => {
+      if (aiBusy || !window.IBAI || !window.IBAI.alertText || !window.IBAIAsk) return;
+      if (!f.element || !f.type || !f.state) { K().toast('اختار العنصر والنوع والوضع الأول', 'error'); return; }
+      const draft = String((maker ? f.maker_tpl : f.template) || '').trim();
+      const a = await window.IBAIAsk({ title: maker ? 'رسالة المبتكر بالذكاء الاصطناعي' : 'نص التنبيه بالذكاء الاصطناعي',
+        intro: draft ? 'نسخة أوضح من الكلام اللي في الخانة بنفس المتغيرات — وبتراجعها قبل «حفظ».' : 'نص من الأول من اسم التنبيه ووضعه بمتغيراته — وبتراجعه قبل «حفظ».',
+        placeholder: maker ? 'مثال: خليها ودودة وقصيرة واذكر أرقام أوردراته' : 'مثال: اسم العميل في الأول والتأخير في سطر لوحده' });
+      if (!a || !body.isConnected) return;
+      aiBusy = maker ? 'maker' : 'team'; draw();
+      const r = await window.IBAI.alertText({ target: aiBusy, rule: { name: f.name, element: f.element, type: f.type, state: f.state, mode: f.mode, conds: f.conds }, draft, notes: a.notes });
+      aiBusy = null; if (!body.isConnected) return; // the form was closed meanwhile — nothing to fill
+      if (!r.ok) { draw(); K().toast(AI_WHY[r.reason] || 'حصلت مشكلة — جرّب تاني', 'error'); return; }
+      if (maker) f.maker_tpl = r.text.slice(0, c.MAKER_MSG_MAX || 600); else f.template = r.text.slice(0, 500);
+      draw(); K().toast('اتكتب بالذكاء الاصطناعي — راجعه ودوس «حفظ»', 'success');
+      const ta = body.querySelector(maker ? '#nr-mtpl' : '#nr-tpl'); if (ta) ta.focus();
+    };
+    const aiBtn = (maker) => { const busy = aiBusy === (maker ? 'maker' : 'team'); const has = !!String((maker ? f.maker_tpl : f.template) || '').trim();
+      return h('div', { class: 'nr-ai-row' }, U().Button({ size: 'sm', icon: 'sparkle', label: busy ? 'بيكتب…' : has ? 'أعد الكتابة بالذكاء الاصطناعي' : 'اكتب بالذكاء الاصطناعي',
+        disabled: !!aiBusy, attrs: { 'data-nr-ai': maker ? 'maker' : 'team', 'aria-busy': busy ? 'true' : 'false' }, onClick: () => aiWrite(maker) })); };
     const howText = (st, now, when) => (f.mode === 'report' ? 'بيتجمع كل اللي في العناصر دي في تقرير واحد يتجدد بالتكرار.'
       : st.kind === 'event' ? (now ? 'بيتبعت أول ما الحدث يحصل — في أي وقت.' : when === 'day' ? 'بيتبعت مع كل حدث جديد من الوقت ده في الأيام اللي اخترتها.' : 'بيتبعت مع كل حدث جديد من الوقت ده كل يوم.')
       : st.kind === 'due' ? (now ? 'بيتبعت مرة أول ما الميعاد يقرب.' : 'بيتبعت مرة لما الميعاد يقرب.')
@@ -294,6 +320,7 @@
               U().Textarea({ id: 'nr-tpl', label: 'نص التنبيه', value: f.template || '', maxlength: 500, rows: 4, placeholder: 'سطر لكل سطر في الكارت، و « · » بين الأجزاء — فاضي = ' + (c.isOrderRule(f) ? 'كارت الأوردر الأساسي' : '{التفاصيل}'),
                 onInput: (v) => { f.template = v; livePrev(); } }),
               !(f.template || '').trim() && f.element ? h('button', { type: 'button', class: 'nr-tpl-def', 'data-nr-tpl-default': '', onClick: () => { f.template = c.templateOf(f); draw(); } }, U().Icon('edit', 'sm'), h('span', null, 'حط القالب الأساسي')) : null),
+            f.element ? aiBtn(false) : null,
             h('div', { class: 'nr-vars t-small', 'data-nr-vars': '' }, h('span', null, 'متغيرات — اضغط على واحد يتحط في النص:'),
               c.varsOf(f).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-var': x, title: 'حط {' + x + '} في النص', onClick: () => putVar(x) }, '{' + x + '}'))),
             // the maker's own message (Safwat 3 Dec): his variables only — never a customer's — and how it reaches him
@@ -302,6 +329,7 @@
                 U().Textarea({ id: 'nr-mtpl', label: 'رسالة المبتكر', value: f.maker_tpl || '', maxlength: c.MAKER_MSG_MAX || 600, rows: 4, placeholder: 'فاضي = الرسالة الأساسية — سطر لكل سطر، و « · » بين الأجزاء',
                   onInput: (v) => { f.maker_tpl = v; mkPrev(); } }),
                 !(f.maker_tpl || '').trim() ? h('button', { type: 'button', class: 'nr-tpl-def', 'data-nr-mtpl-default': '', onClick: () => { f.maker_tpl = c.MAKER_MSG; draw(); } }, U().Icon('edit', 'sm'), h('span', null, 'حط الرسالة الأساسية')) : null),
+              aiBtn(true),
               h('div', { class: 'nr-vars t-small', 'data-nr-mvars': '' }, h('span', null, 'متغيرات المبتكر — اضغط على واحد يتحط في الرسالة:'),
                 (c.MAKER_MSG_VARS || []).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-mvar': x, title: 'حط {' + x + '} في الرسالة', onClick: () => putVar(x, true) }, '{' + x + '}'))),
               h('div', { class: 'nr-mprev', 'data-nr-maker-prev': '' }, h('span', { class: 't-label' }, 'هتوصله كده'), h('p', { class: 'nr-mprev-t' }, c.makerSample(f, st ? st.label : ''))),

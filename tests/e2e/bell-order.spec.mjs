@@ -51,7 +51,7 @@ const bellLabels = (page) => page.evaluate(() => (window.IBNotifRoles && window.
 test('two tabs: «تفاصيل التنبيهات» first (the tree as it was), «واجهة التنبيهات» the bell\'s order — a main section dragged by its six dots is saved at once and the bell follows', async ({ page }) => {
   await open(page);
   const views = page.locator('[data-nf-views] [role="tab"]');
-  await expect(views).toHaveText(['تفاصيل التنبيهات', 'واجهة التنبيهات']);
+  await expect(views).toHaveText(['تفاصيل التنبيهات', 'واجهة التنبيهات', 'وقت الهدوء']); // the third (Safwat 3 Dec — 2026-12-03-quiet-tab.md)
   await expect(views.first()).toHaveAttribute('aria-selected', 'true');
   await toFace(page);
   await expect(page.locator('[data-nr-tree]')).toHaveCount(0);

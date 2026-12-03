@@ -168,14 +168,9 @@
       // or one that runs by itself), a skill, an assistant — and (his second drawing, 2 Dec) a post published, edited or deleted
       { id: 'update', label: 'تحديث', kind: 'event', states: [['rule_add', 'إضافة قاعدة'], ['rule_delete', 'حذف قاعدة'], ['rule_edit', 'تعديل قاعدة'], ['skill_add', 'إضافة سكيل'], ['skill_delete', 'حذف سكيل'],
         ['skill_edit', 'تعديل سكيل'], ['agent_add', 'إضافة مساعد'], ['agent_edit', 'تعديل مساعد'], ['agent_delete', 'حذف مساعد'],
-        ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']].map(([id, label]) => S(id, label, { agent: 'manager' })) },
-      // ---- the first division's types his drawing does not hold (`old`): the rules saved on them work as they did (the media buyer's
-      // «نشر بوست» is the manager's «تحديث › نشر بوست» now — moved())
-      { id: 'designer', label: 'الديزاينر', kind: 'event', old: true, states: [S('campaign', 'بناء حملة')] },
-      // the bell's redesign decision 4: each built-in assistant its own type — its team's daily summary (ref «team:»), the work late at
-      // its team (« late:» / «cs-late:»), and its own rules («rule:»); «باقي المساعدين» = the assistants the admin added
-      ...AGENTS.map(([id, label]) => ({ id, label, kind: 'event', old: true, states: [S('summary', 'ملخص الفريق اليومي', { level: 'info', timed: true }), S('late', 'الشغل المتأخر عند الفريق', { level: 'important' }), S('rules', 'قواعد المساعد', { level: 'important' })] })),
-      { id: 'any', label: 'باقي المساعدين', kind: 'event', old: true, states: [S('notes', 'تنبيهات المساعد')] }] },
+        ['post_publish', 'نشر بوست'], ['post_edit', 'تعديل بوست'], ['post_delete', 'حذف بوست']].map(([id, label]) => S(id, label, { agent: 'manager' })) }] },
+      // (the first division's types his drawing does not hold — «بناء حملة», each built-in assistant's «ملخص الفريق اليومي» / «الشغل
+      // المتأخر عند الفريق» / «قواعد المساعد» and «باقي المساعدين» — are gone: Safwat 3 Dec «امسحها» — OLD_AI / GONE below, 0211)
     { id: 'makers', label: 'المبتكرين', perm: 'vendors.view', types: [
       { id: 'making', label: 'حالة التصنيع', states: [S('late', 'أوردرات متأخرة', { kind: 'state', level: 'critical' }), S('risk', 'أوردرات قابلة للتأخير', { kind: 'state' }), S('cancelled', 'أوردرات ملغية', { kind: 'event' })] },
       // Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): a maker's sub-order — «مؤكد جديد» (the order confirmed,
@@ -237,10 +232,16 @@
   const stateOf = (eid, tid, sid, lists) => statesOf(eid, tid, lists).find((s) => s.id === sid) || null;
   // a report's own element or data type (Safwat 1 Dec — «العملاء», «الحسابات › مبيعات»): in the reports, never in an alert's form
   // a type taken out of the system: a rule (or a report's part) saved on it is no rule at all — not listed, not run, not offered
-  const GONE = Object.freeze(['messages.ratings']);
+  // Safwat 3 Dec («تنبيهات الذكاء الاصطناعي القديمة اللي مش في رسمتك … امسحها»): the first division's assistants' types — the
+  // designer's «بناء حملة», each built-in assistant's own type (its team's daily summary, the work late at its team, its own rules) and
+  // «باقي المساعدين»; 0211 deletes the rules saved on them (notif_ai_old_gone)
+  const OLD_AI = Object.freeze(['designer'].concat(AGENTS.map(([id]) => id), ['any']));
+  const GONE = Object.freeze(['messages.ratings'].concat(OLD_AI.map((t) => 'ai.' + t)));
   const gone = (eid, tid) => GONE.includes(String(eid || '') + '.' + String(tid || ''));
+  // by the id the rule reads as today (moved): «الديزاينر › التريندات» of the first division is «معلومات › آخر التريندات», not gone
+  const goneMoved = (x) => { const [e, t] = moved(x.element, x.type, x.state); return gone(e, t); };
   /** A saved rule that still stands: neither its own type nor one of its extra elements' was taken out. */
-  const standing = (r) => !!r && !gone(r.element, r.type) && !(Array.isArray(r.conds) ? r.conds : []).some((x) => x && gone(x.element, x.type));
+  const standing = (r) => !!r && !goneMoved(r) && !(Array.isArray(r.conds) ? r.conds : []).some((x) => x && goneMoved(x));
   // the data types a report is made of (Safwat 2 Dec: «شيل مساعدين الذكاء الاصطناعي من دروب داون نوع البيانات في التقارير»): not the first
   // division's types (`old` — each assistant by its name) unless a saved report is already on one (`keep`)
   const reportTypes = (eid, keep) => { const e = el(eid); return e ? e.types.filter((t) => !t.old || t.id === keep) : []; };
@@ -248,12 +249,11 @@
   const alertElements = () => ELEMENTS.filter((e) => !e.report);
   // `keep`: the type a saved rule is on — an `old` one is offered to that rule alone
   const alertTypes = (eid, keep) => { const e = el(eid); return e && !e.report ? e.types.filter((t) => !t.report && (!t.old || t.id === keep)) : []; };
-  // the assistant an alert comes from: its state's own (`agent`), else its type when the type is an assistant's (the old division)
+  // the assistant an alert comes from: its state's own (`agent`) — the old division's types, each an assistant's, are gone (0211)
   const OWNER_NAMES = { designer: 'الديزاينر الذكي', buyer: 'الميديا باير الذكي', dev: 'المبرمج الذكي' };
-  const OWNER_TYPES = ['buyer', 'designer', 'dev'].concat(AGENTS.map(([id]) => id));
   function ownerOf(eid, tid, sid) {
     if (eid !== 'ai') return null; const t = typeOf(eid, tid); const s = t ? t.states.find((x) => x.id === sid) : null;
-    return (s && s.agent) || (OWNER_TYPES.includes(tid) ? tid : null);
+    return (s && s.agent) || null;
   }
   const ownerName = (id) => OWNER_NAMES[id] || (AGENTS.find(([k]) => k === id) || [, ''])[1] || '';
   // a rule (and its extra elements) on the ids of today — a rule saved before a drawing reads as its moved ids until 0179 / 0197 move it;
@@ -485,7 +485,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

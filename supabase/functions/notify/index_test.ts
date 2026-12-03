@@ -182,11 +182,28 @@ Deno.test('rules (security review): a member with the element\'s page partly (hr
   assertEquals(to('r-pay').map((x: string) => x.split('|')[0]), [ADMIN], 'the accounts member without sensitive.salaries gets no payroll reminder');
 });
 
-Deno.test('rules (security review): an assistant\'s note reaches only the members who see that assistant — no element page lets the rest in (the operations assistant\'s own type — the bell\'s redesign)', async () => {
-  const s = withRules([rule('r-ai', { name: 'تنبيهات المساعدين', element: 'ai', type: 'stock', state: 'summary', at: '00:00', show: 'until_read', hours: 6, roles: ['admin', 'cs', 'ops'], last_run: '2026-11-08T07:00:00.000Z' })],
-    (seed) => { seed.ai_agents = [{ id: 'stock', name: 'التشغيل الذكي', perm: 'inventory.view' }]; seed.ai_agent_notes = [{ id: 7, agent: 'stock', kind: 'report', title: 'ملخص التشغيل', body: '', ref: 'team:x', created_at: '2026-11-08T07:30:00.000Z' }]; });
+Deno.test('rules (security review): an assistant\'s note reaches only the members who see that assistant — no element page lets the rest in («معلومات › تحديثات ووردبريس» from the developer\'s notes)', async () => {
+  const s = withRules([rule('r-ai', { name: 'تحديثات ووردبريس', element: 'ai', type: 'info', state: 'wp', at: '00:00', show: 'until_read', hours: 6, roles: ['admin', 'cs', 'ops'], last_run: '2026-11-08T07:00:00.000Z' })],
+    (seed) => { seed.ai_agents = [{ id: 'dev', name: 'المبرمج الذكي', perm: 'inventory.view' }]; seed.ai_agent_notes = [{ id: 7, agent: 'dev', kind: 'update', title: 'تحديث ووردبريس', body: '', ref: 'dev:wp:core', created_at: '2026-11-08T07:30:00.000Z' }]; });
   await cron(s.deps);
-  assertEquals(s.db.rows('alerts').map((a: any) => a.user_id).sort(), [ADMIN, OPS].sort(), 'cs has no inventory.view: no note');
+  assertEquals(s.db.rows('alerts').map((a: any) => a.user_id).sort(), [ADMIN, OPS].sort(), 'cs does not see that assistant (no inventory.view here): no note');
+});
+
+// Safwat 3 Dec «امسحها»: the first division's types his drawing does not hold are gone — a rule still saved on one (before 0211 deletes it)
+// is no rule: nothing is read for it and it is not run (its last run stays), whatever notes there are
+Deno.test('rules: a rule saved on an old assistants\' type (a team\'s daily summary · the work late · «باقي المساعدين» · «بناء حملة») writes nothing and is not run', async () => {
+  const L = '2026-11-08T07:00:00.000Z'; const R = (id: string, type: string, state: string) => rule(id, { name: id, element: 'ai', type, state, at: '00:00', show: 'until_read', hours: 6, roles: ['admin', 'ops'], last_run: L });
+  const s = withRules([R('r-sum', 'stock', 'summary'), R('r-late', 'cs', 'late'), R('r-any', 'any', 'notes'), R('r-camp', 'designer', 'campaign'), R('r-wp', 'info', 'wp')],
+    (seed) => { seed.ai_agents = [{ id: 'stock', name: 'التشغيل الذكي', perm: 'inventory.view' }, { id: 'cs', name: 'خدمة العملاء الذكية', perm: 'inventory.view' }, { id: 'dev', name: 'المبرمج الذكي', perm: 'inventory.view' }];
+      seed.ai_agent_notes = [{ id: 7, agent: 'stock', kind: 'report', title: 'ملخص التشغيل', body: '', ref: 'team:x', created_at: '2026-11-08T07:30:00.000Z' },
+        { id: 8, agent: 'cs', kind: 'problem', title: 'محادثة متأخرة', body: '', ref: 'cs-late:x', created_at: '2026-11-08T07:30:00.000Z' },
+        { id: 9, agent: 'dev', kind: 'update', title: 'تحديث ووردبريس', body: '', ref: 'dev:wp:core', created_at: '2026-11-08T07:30:00.000Z' }];
+      seed.mkt_campaigns = [{ id: 'c1', name: 'كامبين', created_at: '2026-11-08T07:30:00.000Z', archived_at: null }]; });
+  await cron(s.deps);
+  const A = s.db.rows('alerts'); const by = (id: string) => A.filter((a: any) => a.rule_id === id).length;
+  assertEquals([by('r-sum'), by('r-late'), by('r-any'), by('r-camp'), by('r-wp')], [0, 0, 0, 0, 2], 'the old types are no rules; «معلومات» still reads its notes');
+  const R2 = s.db.rows('notif_rules'); const last = (id: string) => R2.find((r: any) => r.id === id).last_run;
+  assertEquals([last('r-sum'), last('r-late'), last('r-any'), last('r-camp')], [L, L, L, L], 'an old type\'s rule is not run');
 });
 
 Deno.test('rules: before 0157 (no rules table) the tick still runs the rest and says so', async () => {

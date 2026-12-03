@@ -76,7 +76,8 @@
     S('افتح تاب «' + group + '».', () => one('[data-set-jump-to="' + group + '"]'), { skip: () => setOpen(sec) || !!one('[data-set-edit="' + sec + '"]'), prefer: 'below' }),
     S('اضغط «تفاصيل» على «' + label + '».', () => one('[data-set-edit="' + sec + '"]'), { skip: () => setOpen(sec) })];
   const INTEG = SET('integrations', 'الربط والأدوات', 'الربط بالمنصات'); const TEAM = SET('team', 'الشركة والفريق', 'الفريق والصلاحيات').concat([TAB('الأدوار والصلاحيات')]);
-  const NOTIF = SET('notifications', 'التشغيل', 'التنبيهات');
+  // «التنبيهات» has two tabs (Safwat 3 Dec): the alerts' tours work in «تفاصيل التنبيهات», the bell's order in «واجهة التنبيهات»
+  const NOTIF0 = SET('notifications', 'التشغيل', 'التنبيهات'); const NOTIF = NOTIF0.concat([TAB('تفاصيل التنبيهات')]);
   const NR_MENU = '[data-nr-rule] button[aria-label="إجراءات"]';
   // phase 2 (2026-11-29-settings-chat.md): «القوائم والحالات», «تعليمات الذكاء الاصطناعي», the quick actions
   const LISTS = SET('lists', 'التشغيل', 'القوائم والحالات'); const AISET = SET('ai', 'الربط والأدوات', 'تعليمات الذكاء الاصطناعي');
@@ -387,6 +388,11 @@
       CARD('السحب من المخزن', 'مفتاح «السحب التلقائي» — الأوردر الجديد بياخد من المخزن لوحده.'),
       CARD('التنبيهات', 'بعد كام يوم ينبّه على تأخير التجميع وقطعة التصوير والمرتجع.'),
       CARD('المرتجع', '«المرتجع السليم بعد الفحص (الافتراضي)».'), setSave()]) },
+    // «واجهة التنبيهات» (Safwat 3 Dec): the bell's order — the main sections, a picked one's sub-sections, and the bell as it will show
+    'set.bell': { title: 'إزاي أرتّب أقسام الجرس (واجهة التنبيهات)', done: 'كده عرفت مكانها ✓ — والترتيب بيتحفظ مع كل سحبة.', steps: NOTIF0.concat([TAB('واجهة التنبيهات'),
+      LOOK('«الأقسام الرئيسية»: اسحب أي قسم من النقط الست (أو ↑ ↓ عليها) — الترتيب بيتحفظ على طول وبيبان في الجرس عند الفريق كله.', inSet('[data-nf-mains]')),
+      LOOK('اضغط على قسم عشان ترتّب «الأقسام الفرعية» بتاعته بنفس الطريقة — «الكل» دايمًا الأول.', inSet('[data-nf-subs]')),
+      LOOK('«شكلها في الجرس»: المعاينة بتتغيّر مع كل ترتيب.', inSet('[data-nf-preview]'))]) },
     'set.quiet': { title: 'إزاي أظبط ساعات الهدوء (الإيميل والواتساب)', done: 'ساعات الهدوء اتحفظت ✓', steps: NOTIF.concat([
       S('اضغط «تعديل» جنب ساعات الهدوء — الجرس بيفضل شغّال، والإيميل والواتساب بيستنوا لآخرها.', inSet('[data-nr-quiet-edit]')),
       FORM('اختار من الساعة كام لكام — هقولك كل خانة — واضغط زرار الحفظ.')]) },
@@ -419,7 +425,7 @@
     ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration']],
       ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
     ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
-      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']]]],
+      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']]]],
     ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
   // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
@@ -449,7 +455,7 @@
     ['set.makers', /قواعد (ال)?تاخير|مده (ال)?تصنيع|(ال)?خصم (ال)?وهمي|اعدادات (ال)?مبتكرين/],
     ['set.brand', /(ال)?هويه (ال)?بصريه|(^|\s)(ال)?لوجو(\s|$)|الوان (ال)?(موقع|سيستم|براند)|(^|\s)(ال)?خطوط(\s|$)|favicon|شاشه (ال)?تحميل/],
     ['set.hr', /يوم (ال)?صرف|ايام (ال)?شغل|ساعات (ال)?عمل|مدير(ي)? (ال)?(دور|ادوار)|قواعد (ال)?تقييم|اعدادات (ال)?موارد/],
-    ['set.general', /بدايه (ال)?اسبوع|(تنسيق|نظام) (ال)?(وقت|تاريخ)|(اسم|بيانات) (ال)?شركه|(ال)?اعدادات (ال)?عامه/], ['set.quiet', /ساعات (ال)?هدوء/],
+    ['set.general', /بدايه (ال)?اسبوع|(تنسيق|نظام) (ال)?(وقت|تاريخ)|(اسم|بيانات) (ال)?شركه|(ال)?اعدادات (ال)?عامه/], ['set.quiet', /ساعات (ال)?هدوء/], ['set.bell', /(ترتيب|ارتب|رتب) (ال)?(اقسام )?(ال)?(جرس|اشعارات|تنبيهات)|واجهه (ال)?(تنبيهات|اشعارات|جرس)/],
     ['edit.teammate', /(دور|مستوي|صلاحيات) (ال)?(عضو|موظف)|صلاحيات مخصصه/],
     ['add.kb', /(اضيف|ضيف|اضف|اعمل|اكتب) (قاعده|سكيل)|(قاعده|سكيل) (جديده? )?(ل|لل)(ال)?مساعد/],
     ['set.aiRules', /(تعليمات|قواعد) (ال)?(صور|فيديو|محتوي)|قواعد (ال)?لقطات|اسلوب (ال)?كتابه/],

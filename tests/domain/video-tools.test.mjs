@@ -18,11 +18,12 @@ test('the page\'s file and the server\'s are the same, byte for byte', () => {
 });
 
 test('the tools in the menu\'s order (decisions 2 and 14): Magnific\'s Space and API, Higgsfield, Veo, fal.ai (phase B), Runway (phase D), Kling (phase E) — each with its unit, its account and what it does', () => {
-  assert.deepEqual(J(V.TOOLS.map((t) => [t.id, t.unit, t.link])), [['space', 'free', 'magnific'], ['magnific', 'credits', 'magnific'], ['higgsfield', 'credits', 'higgsfield'], ['veo', 'usd', 'gemini'], ['fal', 'usd', 'fal'], ['runway', 'credits', 'runway'], ['kling', 'credits', 'kling']]);
+  assert.deepEqual(J(V.TOOLS.map((t) => [t.id, t.unit, t.link])), [['space', 'free', 'magnific'], ['magnific', 'credits', 'magnific'], ['higgsfield', 'usd', 'higgsfield'], ['veo', 'usd', 'gemini'], ['fal', 'usd', 'fal'], ['runway', 'credits', 'runway'], ['kling', 'credits', 'kling']]);
   assert.deepEqual(J(V.TOOLS.map((t) => t.does)), [{ clips: true, voice: false, music: false }, { clips: true, voice: true, music: true }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }, { clips: true, voice: false, music: false }]);
   for (const t of V.TOOLS) for (const m of t.models) assert.ok(m.note && m.note.length > 10, t.id + ' ' + m.id + ': what it is best at (decision 9)');
-  // no model id is in two catalogs (the clip lengths are looked up by the id alone)
-  const ids = V.TOOLS.filter((t) => t.id !== 'space').flatMap((t) => t.models.map((m) => m.id)); assert.equal(new Set(ids).size, ids.length);
+  // an id on two tools' catalogs has the same clip lengths on both (the clip lengths are looked up by the id alone — clipOf)
+  const seen = new Map(); for (const t of V.TOOLS.filter((x) => x.id !== 'space')) for (const m of t.models) { const was = seen.get(m.id); if (was) assert.deepEqual(J(m.clip), J(was), m.id + ' on ' + t.id); else seen.set(m.id, m.clip); }
+  for (const t of V.TOOLS) { const ids = t.models.map((m) => m.id); assert.equal(new Set(ids).size, ids.length, t.id + ': no id twice'); }
 });
 
 test('Magnific\'s models are its catalog\'s (mkt-video VIDEO_MODELS) and the page\'s clip lengths (W.CLIP); the Space is free', () => {
@@ -39,20 +40,22 @@ test('Magnific\'s models are its catalog\'s (mkt-video VIDEO_MODELS) and the pag
 });
 
 test('Higgsfield\'s and Veo\'s models are the settings\' providers\' (VIDEO_PROVIDERS), Veo\'s rate is its USD a second', () => {
-  assert.deepEqual(J(V.tool('higgsfield').models.map((m) => m.id).sort()), [...VIDEO_PROVIDERS.higgsfield.models].sort());
+  // phase F: an old campaign's settings provider picks among a few of Higgsfield's (MiniMax H3 first — its default), the campaign's own tool among all
+  for (const id of VIDEO_PROVIDERS.higgsfield.models) assert.ok(V.has('higgsfield', id), id);
+  assert.equal(VIDEO_PROVIDERS.higgsfield.models[0], V.tool('higgsfield').def);
   assert.deepEqual(J(V.tool('veo').models.map((m) => m.id)), [...VIDEO_PROVIDERS.veo.models]);
   for (const m of V.tool('veo').models) assert.equal(m.rate, VEO_USD_PER_SECOND[m.id]);
-  for (const m of V.tool('higgsfield').models) assert.equal(m.rate, null, 'Higgsfield quotes its own credits');
+  for (const m of V.tool('higgsfield').models) assert.equal(m.rate, null, 'Higgsfield quotes its own price');
 });
 
 test('a clip\'s seconds as the model takes them: Veo 4 / 6 / 8 (the server\'s veoSeconds), Kling 5 / 10, the others within their range', () => {
   const veoSeconds = (s) => (s <= 5 ? 4 : s <= 7 ? 6 : 8); // providers/veo.ts
   for (let d = 1; d <= 12; d++) assert.equal(V.clipSeconds('veo', 'veo-3.1-generate-preview', d), veoSeconds(d), 'veo ' + d);
   assert.deepEqual([3, 7, 8, 12].map((d) => V.clipSeconds('magnific', 'kling-2.5', d)), [5, 5, 10, 10]);
-  assert.deepEqual([2, 20, 40].map((d) => V.clipSeconds('higgsfield', 'seedance_2_5', d)), [4, 20, 30]);
-  assert.deepEqual([5, 14, 20].map((d) => V.clipSeconds('higgsfield', 'marketing_studio_video', d)), [12, 14, 15]);
+  assert.deepEqual([2, 20, 40].map((d) => V.clipSeconds('higgsfield', 'bytedance/seedance-2.5/image-to-video', d)), [4, 20, 30]);
+  assert.deepEqual([3, 7, 8, 12].map((d) => V.clipSeconds('higgsfield', 'minimax/hailuo-2.3/standard/image-to-video', d)), [6, 6, 6, 10]);
   assert.equal(V.clipSeconds('veo', 'unknown-model', 5), 4, 'an unknown model = the tool\'s first');
-  assert.deepEqual(J(V.clipOf('kling3_0')), { min: 3, max: 15 }); assert.equal(V.clipOf('nope'), null);
+  assert.deepEqual(J(V.clipOf('kling-video/v3.0/pro/image-to-video')), { min: 3, max: 15 }); assert.equal(V.clipOf('nope'), null);
   assert.equal(V.audio('magnific', 'kling-2.5'), false); assert.equal(V.audio('veo', 'veo-3.1-fast-generate-preview'), true);
 });
 
@@ -62,7 +65,7 @@ test('the cost before «ولّد» (decision 5): Magnific credits, Veo USD, the 
   assert.deepEqual(J(V.estimate('veo', 'veo-3.1-generate-preview', [5, 7, 9])), { unit: 'usd', amount: 7.2 }, '4 + 6 + 8 s × $0.40');
   assert.deepEqual(J(V.estimate('veo', 'veo-3.1-fast-generate-preview', [8])), { unit: 'usd', amount: 1.2 });
   assert.deepEqual(J(V.estimate('space', 'seedance-2.5', [10, 10])), { unit: 'free', amount: 0 });
-  assert.deepEqual(J(V.estimate('higgsfield', 'kling3_0', [5])), { unit: 'credits', amount: null });
+  assert.deepEqual(J(V.estimate('higgsfield', 'kling-video/v3.0/pro/image-to-video', [5])), { unit: 'usd', amount: null });
   assert.deepEqual(J(V.estimate('nope', 'x', [5])), { unit: 'none', amount: null });
   assert.equal(V.unitText('usd', 7.2), '$7.2'); assert.equal(V.unitText('credits', 75), '75 كريدت'); assert.equal(V.unitText('free', 0), 'من غير كريدت');
 });
@@ -97,7 +100,7 @@ test('fal.ai\'s models: their fal endpoint ids, clip lengths, sound and USD a se
   assert.deepEqual(J(V.estimate('fal', 'fal-ai/veo3.1/lite/image-to-video', [5], { audio: false })), { unit: 'usd', amount: 0.12 }, '5 s = Veo\'s 4 s clip × $0.03');
   assert.equal(V.estimate('fal', 'xai/grok-imagine-video/image-to-video', [10], { audio: false }).amount, 0.7);
   assert.equal(V.rateOf('fal', 'fal-ai/veo3.1/image-to-video', false), 0.2); assert.equal(V.rateOf('fal', 'fal-ai/veo3.1/image-to-video', true), 0.4);
-  assert.equal(V.rateOf('higgsfield', 'kling3_0', true), null, 'Higgsfield quotes itself');
+  assert.equal(V.rateOf('higgsfield', 'kling-video/v3.0/pro/image-to-video', true), null, 'Higgsfield quotes itself');
   // the clip lengths by the id alone (the page's clip range on any tool's model) and the linked tools
   assert.deepEqual(J(V.clipOf('fal-ai/kling-video/v2.5-turbo/pro/image-to-video')), { fixed: [5, 10] });
   assert.deepEqual(J(V.linkedTools(['fal']).map((x) => x.id)), ['fal']);
@@ -160,4 +163,81 @@ test('Kling\'s models: their API ids, clip lengths, sound and Units a second as 
   // the word in the cost text; the other credits tools keep «كريدت»
   assert.equal(V.unitText('credits', 5, t.word), '5 Unit'); assert.equal(V.unitText('credits', 5), '5 كريدت');
   assert.deepEqual(J(V.linkedTools(['kling']).map((x) => x.id)), ['kling']);
+});
+
+// video tools phase F (Safwat 3 Dec — «عايز ابدل mcp ب api» · «حطلي موديلات الفيديوهات بس»): every video workflow of Higgsfield's API as
+// its page on docs.higgsfield.ai lists it (read 3 Dec — the facts in docs/superpowers/reference/higgsfield-video-models.json)
+const HF_REF = JSON.parse(readFileSync(new URL('../../docs/superpowers/reference/higgsfield-video-models.json', import.meta.url), 'utf8')).models;
+test('Higgsfield (phase F): the 67 video workflows of the API — 28 from a frame, 25 from words, 14 from a source video — by company, MiniMax H3 «من صورة» by default', () => {
+  const t = V.tool('higgsfield'); const M = t.models;
+  assert.equal(M.length, 67); assert.deepEqual(J(M.map((m) => m.id).sort()), HF_REF.map((r) => r.id).sort(), 'the docs\' video workflows, no more and no less');
+  const by = (k) => M.filter((m) => m.kind === k).length; assert.deepEqual([by('image'), by('text'), by('video')], [28, 25, 14]);
+  assert.equal(t.unit, 'usd'); assert.equal(t.cap, 'usd'); assert.equal(V.model('higgsfield', 'nope').id, 'minimax/h3/image-to-video', 'the default (Safwat\'s pick)');
+  assert.deepEqual(J(V.companies('higgsfield').map((c) => c.id)), ['minimax', 'bytedance', 'kling', 'alibaba', 'xai', 'lightricks', 'pixverse', 'higgsfield']);
+  assert.deepEqual(J(V.companies('fal')), [], 'the other tools keep one list');
+  assert.equal(V.label(V.model('higgsfield', 'minimax/h3/image-to-video')), 'MiniMax H3 — من صورة');
+  assert.equal(V.label(V.model('higgsfield', 'kling-video/o3/image-reference')), 'Kling O3 — بصور مرجعية (من كلام)');
+  assert.equal(V.label(V.model('higgsfield', 'bytedance/seedance-2.5/video-edit')), 'Seedance 2.5 — تعديل فيديو (من فيديو)');
+  for (const m of M) assert.ok(m.note && m.note.length > 10 && m.co && m.way, m.id);
+});
+test('Higgsfield (phase F): each model\'s input = its page\'s schema — the frame, the source video, the seconds, the qualities, the shapes, the sound switch', () => {
+  for (const m of V.tool('higgsfield').models) {
+    const r = HF_REF.find((x) => x.id === m.id); const F = r.fields; const S = m.hf;
+    // the frame's field and the source video's are fields of the page; a model that needs them = the page requires them (or says so)
+    if (S.img) assert.ok(F.includes(S.img), m.id + ' ' + S.img);
+    if (S.vid) assert.ok(F.includes(S.vid), m.id + ' ' + S.vid);
+    if (S.refs) assert.ok(F.includes(S.refs), m.id + ' ' + S.refs);
+    for (const f of r.required) if (f !== 'prompt' && f !== 'duration' && f !== 'preset_id') assert.ok(f === S.img || f === S.vid, m.id + ' requires ' + f);
+    if (r.required.includes('preset_id')) assert.equal(S.preset, true, m.id + ' needs a style');
+    // the seconds: the page's enum, or its range — none sent for a model that takes them from its source video
+    const d = r.duration;
+    if (m.clip.source) assert.equal(d, null, m.id + ' takes no duration');
+    else if (d && d.enum) assert.deepEqual(J(m.clip), { fixed: d.enum }, m.id);
+    else if (d) assert.deepEqual(J(m.clip), { min: d.minimum, max: d.maximum }, m.id);
+    // the qualities and the shapes as the page lists them (the order may differ)
+    if (r.resolution) assert.deepEqual([...S.res].sort(), [...r.resolution].sort(), m.id + ' qualities'); else assert.equal(S.res, null, m.id);
+    if (S.ar) assert.deepEqual([...S.ar].sort(), [...r.aspect_ratio].sort(), m.id + ' shapes');
+    // the sound: its switch is a field of the page, and a model with none is silent (Grok Imagine always has its own)
+    assert.ok([null, 'generate_audio', 'sound', 'keep'].includes(S.snd), m.id + ' ' + S.snd);
+    if (S.snd === 'generate_audio') assert.ok(F.includes('generate_audio'), m.id);
+    if (S.snd === 'sound') assert.ok(F.includes('sound'), m.id);
+    if (S.snd === 'keep') assert.ok(F.includes('keep_original_sound'), m.id);
+    if (!S.snd) assert.ok(!F.includes('generate_audio') && !F.includes('sound'), m.id + ' has a sound switch');
+    assert.equal(m.audio, !!S.snd || m.id.startsWith('xai/'), m.id + ' sound');
+  }
+});
+test('Higgsfield (phase F): the quality is 720p unless picked (or the model\'s only one), the shape the campaign\'s nearest — «auto» when the clip follows the frame', () => {
+  assert.equal(V.quality('higgsfield', 'bytedance/seedance-2.5/image-to-video'), '720p');
+  assert.equal(V.quality('higgsfield', 'bytedance/seedance-2.5/image-to-video', '1080p'), '1080p');
+  assert.equal(V.quality('higgsfield', 'bytedance/seedance-2.5/image-to-video', '4k'), '720p', 'a quality the model has not = 720p');
+  assert.equal(V.quality('higgsfield', 'minimax/h3/image-to-video', '720p'), '2K', 'MiniMax H3 is 2K only');
+  assert.equal(V.quality('higgsfield', 'kling-video/v3.0/pro/image-to-video', '720p'), null, 'its endpoint fixes it');
+  assert.equal(V.shape('higgsfield', 'minimax/h3/text-to-video', '9:16', false), '9:16');
+  assert.equal(V.shape('higgsfield', 'minimax/h3/reference-to-video', '9:16', true), 'auto');
+  assert.equal(V.shape('higgsfield', 'alibaba/wan-3.0/image-to-video', '4:5', true), 'adaptive');
+  assert.equal(V.shape('higgsfield', 'kling-video/v2.6/pro/image-to-video', '4:5', true), '1:1', '4:5 is nearest 1:1 of 16:9 · 9:16 · 1:1');
+  assert.equal(V.shape('higgsfield', 'bytedance/seedance-2.5/text-to-video', '4:5', false), '3:4');
+  assert.equal(V.shape('higgsfield', 'bytedance/seedance-2.5/image-to-video', '9:16', true), null, 'it follows the frame');
+});
+test('the build step\'s seconds of one scene follow any tool\'s model (phase F — W.clipOpts, with the catalog on the page)', () => {
+  const P = {}; P.globalThis = P; P.window = P; runInNewContext(readFileSync(page, 'utf8'), P);
+  runInNewContext(readFileSync(new URL('../../app/js/pages/marketing-domain.js', import.meta.url), 'utf8'), P); const WP = P.IbtekrCampWiz;
+  assert.deepEqual(J(WP.clipOpts('kling-video/v2.6/pro/image-to-video', 30)), [5, 10]);
+  assert.deepEqual(J(WP.clipOpts('wan/v2.6/image-to-video', 12)), [5, 10]);
+  assert.deepEqual(J(WP.clipOpts('seedance-2.5', 8)), [4, 5, 6, 7, 8]);
+});
+
+test('Higgsfield (phase F): a campaign\'s model id from before — the page\'s Magnific ids and the MCP era\'s — read as its API model (canon); unknown = the default, other tools untouched', () => {
+  const t = V.tool('higgsfield');
+  Object.values(t.old).forEach((id) => assert.ok(V.has('higgsfield', id), id + ' is a catalog id'));
+  assert.equal(V.canon('higgsfield', 'kling3_0'), 'kling-video/v3.0/std/image-to-video');
+  assert.equal(V.canon('higgsfield', 'seedance-2.5'), 'bytedance/seedance-2.5/image-to-video');
+  assert.equal(V.canon('higgsfield', 'minimax/h3/image-to-video'), 'minimax/h3/image-to-video');
+  assert.equal(V.canon('higgsfield', 'nope'), null);
+  assert.equal(V.canon('higgsfield', 'constructor'), null); // never an inherited key
+  assert.equal(V.model('higgsfield', 'kling3_0').id, 'kling-video/v3.0/std/image-to-video');
+  assert.equal(V.model('higgsfield', 'nope').id, 'minimax/h3/image-to-video');
+  assert.equal(V.has('higgsfield', 'kling3_0'), false); // has() stays the catalog's own ids
+  assert.equal(V.canon('veo', 'kling3_0'), null);
+  assert.equal(V.canon('magnific', 'seedance-2.5'), 'seedance-2.5');
 });

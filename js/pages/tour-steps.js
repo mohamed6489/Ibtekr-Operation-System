@@ -76,7 +76,8 @@
     S('افتح تاب «' + group + '».', () => one('[data-set-jump-to="' + group + '"]'), { skip: () => setOpen(sec) || !!one('[data-set-edit="' + sec + '"]'), prefer: 'below' }),
     S('اضغط «تفاصيل» على «' + label + '».', () => one('[data-set-edit="' + sec + '"]'), { skip: () => setOpen(sec) })];
   const INTEG = SET('integrations', 'الربط والأدوات', 'الربط بالمنصات'); const TEAM = SET('team', 'الشركة والفريق', 'الفريق والصلاحيات').concat([TAB('الأدوار والصلاحيات')]);
-  // «التنبيهات» has two tabs (Safwat 3 Dec): the alerts' tours work in «تفاصيل التنبيهات», the bell's order in «واجهة التنبيهات»
+  // «التنبيهات» has three tabs (Safwat 3 Dec): the alerts' tours work in «تفاصيل التنبيهات», the bell's order in «واجهة التنبيهات», the
+  // quiet time in «وقت الهدوء»
   const NOTIF0 = SET('notifications', 'التشغيل', 'التنبيهات'); const NOTIF = NOTIF0.concat([TAB('تفاصيل التنبيهات')]);
   const NR_MENU = '[data-nr-rule] button[aria-label="إجراءات"]';
   // phase 2 (2026-11-29-settings-chat.md): «القوائم والحالات», «تعليمات الذكاء الاصطناعي», the quick actions
@@ -189,6 +190,8 @@
   // (the page marks «تغييرات مش محفوظة» — [data-set-dirty] — until its save lands; nothing changed = nothing to save)
   const setDirty = () => !!one('[data-set-dirty]');
   const setSave = (text) => S(text || 'اضغط «حفظ» فوق — من غيره التغيير مش هيتحفظ.', () => one('[data-set-save]'), { skip: () => !setDirty(), wait: () => !setDirty(), waitText: 'بنحفظ…', prefer: 'below' });
+  // «وقت الهدوء»'s own «حفظ»: on once something changed, and while it saves
+  const quietDirty = () => { const b = one('#pg-settings [data-nq-save]'); return !!b && (!b.disabled || b.hasAttribute('data-nq-busy')); };
 
   const TOURS = {
     // المنتجات
@@ -393,9 +396,11 @@
       LOOK('«الأقسام الرئيسية»: اسحب أي قسم من النقط الست (أو ↑ ↓ عليها) — الترتيب بيتحفظ على طول وبيبان في الجرس عند الفريق كله.', inSet('[data-nf-mains]')),
       LOOK('اضغط على قسم عشان ترتّب «الأقسام الفرعية» بتاعته بنفس الطريقة — «الكل» دايمًا الأول.', inSet('[data-nf-subs]')),
       LOOK('«شكلها في الجرس»: المعاينة بتتغيّر مع كل ترتيب.', inSet('[data-nf-preview]'))]) },
-    'set.quiet': { title: 'إزاي أظبط ساعات الهدوء (الإيميل والواتساب)', done: 'ساعات الهدوء اتحفظت ✓', steps: NOTIF.concat([
-      S('اضغط «تعديل» جنب ساعات الهدوء — الجرس بيفضل شغّال، والإيميل والواتساب بيستنوا لآخرها.', inSet('[data-nr-quiet-edit]')),
-      FORM('اختار من الساعة كام لكام — هقولك كل خانة — واضغط زرار الحفظ.')]) },
+    // «وقت الهدوء» — its own tab (Safwat 3 Dec): the hours and the rest days on the tab itself, and its «حفظ» (on once something changed)
+    'set.quiet': { title: 'إزاي أظبط وقت الهدوء (الإيميل والواتساب)', done: 'وقت الهدوء اتحفظ ✓', steps: NOTIF0.concat([TAB('وقت الهدوء'),
+      LOOK('«من» و«إلى»: في الوقت ده الإيميل والواتساب بيستنوا لآخره — الجرس بيفضل يظهر على طول.', inSet('[data-nq-times]')),
+      LOOK('«أيام الراحة»: الأيام اللي بيستنوا فيها اليوم كله.', inSet('#nq-days')),
+      S('اضغط «حفظ» — من غيره التغيير مش هيتحفظ.', inSet('[data-nq-save]'), { skip: () => !quietDirty(), wait: () => !quietDirty(), waitText: 'بنحفظ…', prefer: 'below' })]) },
     'set.payments': { title: 'إزاي أعدّل إعدادات الحسابات والدفع (الحسابات، التحويل، كشف الحساب)', done: 'اتحفظ ✓', steps: PAYSET.concat([
       CARD('حسابات الشركة', 'الحسابات اللي الفلوس بتتحرك منها — من «+ حساب».'),
       CARD('تحويل مستحقات المبتكرين', '«يُحوَّل بعد حالة» و«الحد الأدنى للتحويل» و«دورية التحويل — أيام في الشهر» وطريقة التحويل.'),
@@ -455,7 +460,7 @@
     ['set.makers', /قواعد (ال)?تاخير|مده (ال)?تصنيع|(ال)?خصم (ال)?وهمي|اعدادات (ال)?مبتكرين/],
     ['set.brand', /(ال)?هويه (ال)?بصريه|(^|\s)(ال)?لوجو(\s|$)|الوان (ال)?(موقع|سيستم|براند)|(^|\s)(ال)?خطوط(\s|$)|favicon|شاشه (ال)?تحميل/],
     ['set.hr', /يوم (ال)?صرف|ايام (ال)?شغل|ساعات (ال)?عمل|مدير(ي)? (ال)?(دور|ادوار)|قواعد (ال)?تقييم|اعدادات (ال)?موارد/],
-    ['set.general', /بدايه (ال)?اسبوع|(تنسيق|نظام) (ال)?(وقت|تاريخ)|(اسم|بيانات) (ال)?شركه|(ال)?اعدادات (ال)?عامه/], ['set.quiet', /ساعات (ال)?هدوء/], ['set.bell', /(ترتيب|ارتب|رتب) (ال)?(اقسام )?(ال)?(جرس|اشعارات|تنبيهات)|واجهه (ال)?(تنبيهات|اشعارات|جرس)/],
+    ['set.general', /بدايه (ال)?اسبوع|(تنسيق|نظام) (ال)?(وقت|تاريخ)|(اسم|بيانات) (ال)?شركه|(ال)?اعدادات (ال)?عامه/], ['set.quiet', /(ساعات|وقت) (ال)?هدوء/], ['set.bell', /(ترتيب|ارتب|رتب) (ال)?(اقسام )?(ال)?(جرس|اشعارات|تنبيهات)|واجهه (ال)?(تنبيهات|اشعارات|جرس)/],
     ['edit.teammate', /(دور|مستوي|صلاحيات) (ال)?(عضو|موظف)|صلاحيات مخصصه/],
     ['add.kb', /(اضيف|ضيف|اضف|اعمل|اكتب) (قاعده|سكيل)|(قاعده|سكيل) (جديده? )?(ل|لل)(ال)?مساعد/],
     ['set.aiRules', /(تعليمات|قواعد) (ال)?(صور|فيديو|محتوي)|قواعد (ال)?لقطات|اسلوب (ال)?كتابه/],

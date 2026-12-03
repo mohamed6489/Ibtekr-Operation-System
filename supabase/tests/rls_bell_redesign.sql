@@ -1,6 +1,6 @@
 -- Tests for 0161 (the bell's redesign — docs/superpowers/plans/2026-11-24-bell-redesign.md): a member reads `meta` on his own alerts
 -- and no one else's; the rules' «تفاصيل الظهور» follow their level; the new alerts and the assistants' sub-sections are there with
--- their roles. Depends on 0001 … 0161 (and 0172 — the sub-orders' rules out). One transaction, rolled back; NOTICE 'rls_bell_redesign: ok' only if every case passed.
+-- their roles. Depends on 0001 … 0161 (and 0172 — the sub-orders' rules out; 0211 — the assistants' own types out). One transaction, rolled back; NOTICE 'rls_bell_redesign: ok' only if every case passed.
 -- Live-safe: made-up members and alerts.
 
 begin;
@@ -24,8 +24,8 @@ do $$ begin
   if exists (select 1 from public.notif_rules where element = 'makers' and type = 'accounts' and state = 'withdraw' and (show, hours) is distinct from ('until_read', 6)) then raise exception 'case an important event stays till read + 6 failed'; end if;
   if (select count(*) from public.notif_rules where element = 'orders' and type = 'shipping') < 3 then raise exception 'case the shipping alerts failed'; end if;
   if not exists (select 1 from public.notif_rules where element = 'system' and type = 'links' and roles = array['admin']) then raise exception 'case the links alert is the admin''s failed'; end if;
-  if not exists (select 1 from public.notif_rules where element = 'ai' and type = 'stock' and state = 'late' and roles @> array['admin', 'ops']) then raise exception 'case the operations assistant''s alerts reach its team failed'; end if;
-  if (select count(distinct type) from public.notif_rules where element = 'ai' and type in ('manager', 'stock', 'cs', 'makers', 'accountant', 'hr', 'content')) <> 7 then raise exception 'case a sub-section per assistant failed'; end if;
+  -- 0211 (Safwat 3 Dec «امسحها»): each built-in assistant's own type 0161 added is out — its rules with it
+  if exists (select 1 from public.notif_rules where element = 'ai' and type in ('manager', 'stock', 'cs', 'makers', 'accountant', 'hr', 'content')) then raise exception 'case 0211 the assistants'' own types out failed'; end if;
 end $$;
 
 set local role authenticated;

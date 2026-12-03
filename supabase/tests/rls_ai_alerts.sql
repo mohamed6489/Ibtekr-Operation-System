@@ -6,7 +6,7 @@
 --     media buyer's;
 --   * notif_rules_move + notif_ai_home on rules saved the old way: the ids move, the alerts take the new kind and follow the rule to
 --     its sub-section, a default name takes the drawing's word and the admin's own name stays, an old type his drawing does not hold
---     stays where it is; nothing changes the second time; members cannot run either.
+--     stays where it is (0211 deletes those — rls_ai_old_gone.sql); nothing changes the second time; members cannot run either.
 -- Depends on 0001 … 0202 (0202: the media buyer's «نشر بوست» is the manager's «تحديث › نشر بوست», three post rules more, and the
 -- sub-sections on the assistants' names — rls_ai_alerts_posts.sql). One transaction, rolled back; NOTICE 'rls_ai_alerts: ok' only if every case passed.
 
@@ -63,9 +63,9 @@ begin
     then raise exception 'case the update rules'' settings failed'; end if;
   if (select roles from public.notif_rules where section_id = s_buy and state = 'rival_ads') <> array['admin', 'media_buyer'] then raise exception 'case the competitors'' ads rule failed'; end if;
   if (select name from public.notif_rules where section_id = s_buy and state = 'campaigns') <> 'أداء الحملات الإعلانية' then raise exception 'case the campaigns'' word failed'; end if;
-  -- the first division's alerts his drawing does not hold work as they did
-  if not exists (select 1 from public.notif_rules where element = 'ai' and type = 'designer' and state = 'campaign') or not exists (select 1 from public.notif_rules where element = 'ai' and type = 'stock' and state = 'summary')
-     or not exists (select 1 from public.notif_rules where element = 'ai' and type = 'any' and state = 'notes') then raise exception 'case the old types stay failed'; end if;
+  -- the first division's alerts his drawing does not hold are gone (Safwat 3 Dec «امسحها» — 0211)
+  if exists (select 1 from public.notif_rules where element = 'ai' and type = 'designer' and state = 'campaign') or exists (select 1 from public.notif_rules where element = 'ai' and type = 'stock' and state = 'summary')
+     or exists (select 1 from public.notif_rules where element = 'ai' and type = 'any' and state = 'notes') then raise exception 'case 0211 the old types gone failed'; end if;
 end $$;
 
 -- a member cannot run it

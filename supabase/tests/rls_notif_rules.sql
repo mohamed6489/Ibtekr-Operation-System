@@ -15,7 +15,8 @@ insert into public.profiles (id, name, email, phone, role_id, status) values
 
 do $$ begin
   if (select count(*) from public.notif_sections where parent_id is null) < 8 then raise exception 'case the seed''s main sections failed'; end if;
-  if not exists (select 1 from public.notif_sections s join public.notif_sections m on m.id = s.parent_id where m.name = 'مساعدين الذكاء الاصطناعي' and s.name = 'باقي المساعدين') then raise exception 'case the assistants'' sub-sections failed'; end if;
+  -- (0157 seeded «باقي المساعدين» too — 0211 took it out with the old types; 0202 named the others after their assistants)
+  if not exists (select 1 from public.notif_sections s join public.notif_sections m on m.id = s.parent_id where m.name = 'مساعدين الذكاء الاصطناعي' and s.name = 'المبرمج الذكي') then raise exception 'case the assistants'' sub-sections failed'; end if;
   if (select count(*) from public.notif_rules) < 30 then raise exception 'case the seed''s rules failed'; end if;
   if exists (select 1 from public.notif_rules r join public.notif_sections s on s.id = r.section_id where s.parent_id is null) then raise exception 'case rules under sub-sections only failed'; end if;
 end $$;

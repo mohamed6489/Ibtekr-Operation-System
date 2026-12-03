@@ -448,8 +448,9 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     // Safwat 1 Dec (his drawing — 2026-12-02-ai-alerts.md): «معلومات» = each state the alert of the assistant it belongs to (the
     // designer's trends · the media buyer's campaigns, competitors' ads and pixel · the developer's faults, WordPress, API, storage
     // and speed) and «تحديث» = what the general manager says changed in the assistants' own setup (ai-changes.js writes his notes)
-    case 'ai.info': case 'ai.update': case 'ai.buyer': case 'ai.designer': case 'ai.any':
-    case 'ai.manager': case 'ai.stock': case 'ai.cs': case 'ai.makers': case 'ai.accountant': case 'ai.hr': case 'ai.content': { // the bell's redesign decision 4
+    // (the first division's types — each built-in assistant's own, the designer's «بناء حملة», «باقي المساعدين» — are gone: Safwat 3 Dec
+    // «امسحها»; a rule saved on one is no rule — CAT.standing — and 0211 deletes it)
+    case 'ai.info': case 'ai.update': {
       const agents = rows(await db.from('ai_agents').select('id, name, perm').limit(100)); const agentPerm = (id: string) => { const a = agents.find((x) => x.id === id); return a && typeof a.perm === 'string' ? a.perm : 'marketing.view'; };
       const agentName = (id: string) => { const a = agents.find((x) => x.id === id); return a ? String(a.name) : CAT.ownerName(id) || id; };
       const G = (id: string): Group => ({ g: 'agent', id, name: agentName(id) }); // the assistant the alert comes from
@@ -494,16 +495,6 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
           return storageFull(u.data, (w.settings.system ?? {}).storage, P ?? 80).map((e) => ({ ...e, group: G('dev') })); }
         return [];
       }
-      // ---- the first division's types (the rules saved on them)
-      // the bell's redesign decision 4: a built-in assistant's own type — its team's daily summary, the work late at its team, its rules
-      if (CAT.AGENTS.some(([id]: [string, string]) => id === ty)) {
-        const R = String; const want = st === 'summary' ? (n: Json) => /^team:/.test(R(n.ref)) : st === 'late' ? (n: Json) => /^(late|cs-late):/.test(R(n.ref)) : (n: Json) => /^rule:/.test(R(n.ref));
-        return notes(ty, want);
-      }
-      // the assistants the admin added (the built-in ones have their own types)
-      if (ty === 'any') return notes(null, (n) => !['buyer', 'designer', 'dev'].concat(CAT.AGENTS.map(([id]: [string, string]) => id)).includes(String(n.agent)));
-      if (ty === 'designer' && st === 'campaign') return rows(await db.from('mkt_campaigns').select('id, name, created_at, archived_at').gte('created_at', since).is('archived_at', null).limit(200))
-        .map((c) => ({ id: 'camp:' + c.id, name: String(c.name ?? 'كامبين'), state: 'كامبين جديدة', line: 'كامبين جديدة: ' + String(c.name ?? '').slice(0, 80), entity: 'marketing', users: mkt }));
       return [];
     }
     // ---- the makers

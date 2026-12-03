@@ -263,8 +263,6 @@
     const L = arr(s.notes).filter((n) => (!agent || n.agent === agent) && (!re || re.test(String(n.ref || ''))));
     return { title, headers: ['المساعد', 'النوع', 'التنبيه', 'اليوم'], dates: L.map((n) => day(n.at)), rows: L.map((n) => [(s.agentName && s.agentName(n.agent)) || n.agent || '', KIND_NAME[n.kind] || n.kind || '', String(n.title || '').slice(0, 120), fmt(n.at)]) };
   }
-  const BUILT_AGENTS = ['manager', 'stock', 'cs', 'makers', 'accountant', 'hr', 'content'];
-  const AGENT_ST = { summary: /^team:/, late: /^(late|cs-late):/, rules: /^rule:/ };
   const DAILY_HEAD = ['البند', 'العدد'];
   function dailySummary(s) {
     const open = openOrders(s); const n = (L) => L.length;
@@ -388,10 +386,6 @@
       return { title: 'أداء المنشورات (السوشيال ميديا)', headers: ['البوست', 'المنصة', 'النوع', 'اتنشر يوم', 'المشاهدات', 'الوصول', 'التفاعل', 'نسبة التفاعل'], dates: L.map((p) => day(p.published_at)),
         rows: L.map((p) => [String(p.name || p.kind || 'بوست').slice(0, 80), p.platform || '', p.kind || '', fmt(p.published_at), n(p.views), n(p.reach), n(p.eng) || n(p.likes) + n(p.comments) + n(p.shares), rate(p)]) }; },
     'ai.info.trends': (s) => trendRows(s),
-    'ai.designer.campaign': (s) => { const L = sortDay(arr(s.campaigns).filter((c) => !c.archived_at), (c) => c.created_at);
-      return { title: 'الكامبينات اللي اتبنت', headers: ['الكامبين', 'اتعملت يوم'], dates: L.map((c) => day(c.created_at)), rows: L.map((c) => [String(c.name || 'كامبين').slice(0, 80), fmt(c.created_at)]) }; },
-    'ai.any.notes': (s) => { const own = ['buyer', 'designer', 'dev'].concat(BUILT_AGENTS); const n = noteRows(s, null, null, 'تنبيهات باقي المساعدين');
-      const keep = arr(s.notes).map((x, i) => (own.includes(x.agent) ? -1 : i)).filter((i) => i >= 0); return { title: n.title, headers: n.headers, rows: keep.map((i) => n.rows[i]), dates: keep.map((i) => n.dates[i]) }; },
     'inventory.consolidation.late': (s) => { const lim = Number(s.consDays) || 5; const L = arr(s.consolidations).filter((c) => c.since && Math.round((Date.parse(day(s.today) + 'T00:00:00Z') - Date.parse(day(c.since) + 'T00:00:00Z')) / 86400000) >= lim);
       return { title: 'تجميع أوردرات عدّى مدته (' + lim + ' أيام أو أكتر)', headers: ['رقم الأوردر', 'العميل', 'المنطقة', 'من يوم', 'القطع'], dates: L.map((c) => day(c.since)), rows: L.map((c) => ['#' + c.order, c.customer || '', c.zone || '—', fmt(c.since), arr(c.subs).length]) }; },
     'inventory.lost.new': (s) => { const L = sortDay(arr(s.stock).filter((l) => l.status === 'مفقود'), (l) => l.since);
@@ -440,7 +434,6 @@
   for (const k of ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'])
     READERS['customers.' + k + '.*'] = (s, st) => customersFull(Object.assign({}, s, { custFilters: { [k]: [st] } }));
   READERS['accounts.sales.*'] = salesRows;
-  for (const id of BUILT_AGENTS) for (const st of Object.keys(AGENT_ST)) READERS['ai.' + id + '.' + st] = (s) => noteRows(s, id, AGENT_ST[st], ((s.agentName && s.agentName(id)) || id) + ' — ' + { summary: 'ملخص الفريق اليومي', late: 'الشغل المتأخر عند الفريق', rules: 'قواعد المساعد' }[st]);
   for (const k of Object.keys(NOTE_OF)) READERS[k] = READERS[k] || ((s) => noteRows(s, NOTE_OF[k][0], NOTE_OF[k][1], 'تنبيهات ' + ((s.agentName && s.agentName(NOTE_OF[k][0])) || NOTE_OF[k][0])));
   for (const st of UPDATE_ST) { const [what, op] = st.split('_'); READERS['ai.update.' + st] = (s) => noteRows(s, 'manager', new RegExp('^upd:' + what + ':' + op + ':'), UPDATE_WORD[what] + ' — ' + UPDATE_WORD[op]); }
   // a state no page holds (storage, …): the alerts of it the member got (the bell's own rows — IBAlerts), the newest first
@@ -451,7 +444,7 @@
   // the reads a part needs beyond the pages (IBAgentDetails.gatherFor — each under the member's own rights)
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
     'products.update': ['log'], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],
-    'ai.info.rival_ads': ['rival'], 'ai.designer.campaign': ['mkt'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
+    'ai.info.rival_ads': ['rival'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
     'accounts.sales': ['sales'], 'customers.list': ['customers'] };
   ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].forEach((k) => { NEEDS['customers.' + k] = ['customers']; });
   // a part whose rows are read for a period (the sales): the report reads them again when its period changes

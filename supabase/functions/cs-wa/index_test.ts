@@ -74,12 +74,19 @@ Deno.test('inbound on wa1: a new customer by phone + the conversation + the mess
   assert(db.rows('cs_messages').some((m: any) => m.kind === 'event' && m.meta.opt_out));
 });
 
-Deno.test('inbound on wa2: a maker by phone (or alt phone); an unknown number is ignored; an echo of our claimed send takes its id', async () => {
+Deno.test('inbound on wa2: a maker by phone (or alt phone); an unknown number shows by its number (0214) and takes its maker once registered; an echo of our claimed send takes its id', async () => {
   const V = '00000000-0000-4000-8000-0000000000e1';
   const { db, deps } = setup({ vendors: [{ id: V, name: 'مبتكر', phone: '+20 101 234 5678', alt_phone: null, aliases: [], status: 'active' }] });
-  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '201099999999@s.whatsapp.net', id: '3EB0BBB1', text: 'x' })).body.reason, 'unknown_vendor');
+  // Safwat 3 Dec «تظهر برقمه»: an unknown number on the makers' number is a thread by its number (its WhatsApp name), no customer made
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '201099999999@s.whatsapp.net', id: '3EB0BBB1', text: 'x', name: 'ورشة' })).body.kind, 'in');
+  const u = db.rows('cs_conversations').find((c: any) => c.external_id === '01099999999');
+  assertEquals([u.seg, u.vendor_id, u.customer_id ?? null, u.handle, u.channel], ['vendors', null, null, 'ورشة', 'wa2']);
+  assertEquals(db.rows('cs_customers').length, 0);
+  await db.from('vendors').insert({ id: '00000000-0000-4000-8000-0000000000e2', name: 'ورشة', phone: '01099999999', alt_phone: null, aliases: [], status: 'active' });
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '201099999999@s.whatsapp.net', id: '3EB0BBB0', text: 'اتسجلت' });
+  assertEquals(db.row('cs_conversations', u.id).vendor_id, '00000000-0000-4000-8000-0000000000e2');
   await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0BBB2', text: 'الأوردر جاهز' });
-  const v = db.rows('cs_conversations')[0];
+  const v = db.rows('cs_conversations').find((c: any) => c.vendor_id === V);
   assertEquals([v.seg, v.vendor_id, v.channel], ['vendors', V, 'wa2']);
   await db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000000f1', conversation_id: v.id, kind: 'out', text: 'تمام شكرًا', author: ADMIN, delivery: 'queued', external_id: null, claimed_at: NOW, meta: {}, created_at: NOW });
   assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0BBB3', fromMe: true, text: 'تمام شكرًا' })).body.kind, 'own');
@@ -204,4 +211,15 @@ Deno.test('down_since: a linked number that drops keeps the start of the outage;
   await bridge(deps, { action: 'state', channel: 'wa3', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' });
   await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' });
   assertEquals([db.row('cs_wa_state', 'wa3', 'channel').logout_at, db.row('cs_wa_state', 'wa3', 'channel').down_since], [null, null], 'linked again: both cleared');
+});
+
+Deno.test('0214: a number\'s role is its own — wa2 turned the customers\' makes customers; wa1 turned the makers\' keeps a maker\'s thread', async () => {
+  const { db, deps } = setup({ cs_channels: CHANNELS.map((c) => (c.id === 'wa2' ? { ...c, audience: 'customers' } : c.id === 'wa1' ? { ...c, audience: 'vendors' } : c)),
+    vendors: [{ id: '00000000-0000-4000-8000-0000000000e3', name: 'مبتكر', phone: '01012345678', alt_phone: null, aliases: [], status: 'active' }] });
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '201055550000@s.whatsapp.net', id: '3EB0CCC1', text: 'عايز أطلب' });
+  const c2 = db.rows('cs_conversations').find((c: any) => c.channel === 'wa2');
+  assert(c2.seg === 'customers' && c2.customer_id && !c2.vendor_id, 'a customers\' number makes a customer');
+  await bridge(deps, { action: 'inbound', channel: 'wa1', jid: '201012345678@s.whatsapp.net', id: '3EB0CCC2', text: 'جاهز' });
+  const c1 = db.rows('cs_conversations').find((c: any) => c.channel === 'wa1');
+  assertEquals([c1.seg, c1.vendor_id], ['vendors', '00000000-0000-4000-8000-0000000000e3']);
 });

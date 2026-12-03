@@ -1,7 +1,12 @@
-// cs-whatsapp: WhatsApp 1 (the customers) on Meta's WhatsApp Cloud API by coexistence — phase 6, decision 26 of
+// cs-whatsapp: the WhatsApp numbers on Meta's WhatsApp Cloud API by coexistence — phase 6, decision 26 of
 // docs/superpowers/plans/2026-11-02-phase-6-customer-service.md (the owner, 4 Nov: his WhatsApp Business number, with its chats,
-// in the system). The number stays on the WhatsApp Business app on the phone; this function receives what Meta sends for it and
-// sends the members' replies from it. Deployed with verify_jwt false; it authenticates each request itself:
+// in the system), and since 0214 any count of them, each for the customers or the makers (Safwat 3 Dec — «أي عدد» · «أختار وقت
+// الربط» · «تظهر برقمه» · «تتنقل معاه»; docs/superpowers/plans/2026-12-03-wa-numbers.md): every action takes `channel` (wa1 when
+// none — the old calls stay as they were), each number has its own Vault secret (meta_wa for wa1, meta_wa_<channel> after), the
+// webhook routes each event to its number by phone_number_id, a makers' number writes to the maker by the number (an unknown
+// number = its own thread, by its number), and the makers' wa2 may be linked here instead of the QR bridge (its kind turns «meta»,
+// back to «qr» on unlink). The number stays on the WhatsApp Business app on the phone; this function receives what Meta sends for
+// it and sends the members' replies from it. Deployed with verify_jwt false; it authenticates each request itself:
 //   GET  ?hub.mode=subscribe&hub.verify_token=…&hub.challenge=…   Meta's webhook verification (META_VERIFY_TOKEN).
 //   POST with X-Hub-Signature-256 and no Authorization              a delivery of the WhatsApp product (object whatsapp_business_account;
 //        HMAC-SHA256 with META_APP_SECRET, constant time) — only the linked account's entries (its WABA id), nothing before a link:
@@ -40,7 +45,8 @@
 // configuration); the owner sets them. Nothing here logs a token, a phone or a message's text.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { EXTRAS, STATE_PREFIX, WA_GRAPH, WA_GRAPH_VERSION, businessIdsOf, graphErrorCode, scopeShapeOf, idsOf, mediaBody, parseWaWebhook, phoneOfWaId, phonesOf, pickNumber, sentIdOf, syncBody, textBody, tokenValidOf, waAuthUrl, waIdOfPhone, wabaIdsOf, waPath } from '../_shared/cs-whatsapp.js';
-import { CLAIM_MS, cairoDayStart, isOptOut } from '../_shared/cs-wa.js';
+import { CLAIM_MS, cairoDayStart, isOptOut, normPhone } from '../_shared/cs-wa.js';
+import { ORDERS, audienceOf, isWa, secretName, waRows } from '../_shared/wa-numbers.js';
 import { DAY, inHours, settingsOf, templateBody } from '../_shared/cs-auto.js';
 import { DONE_STATUSES, REPLY_WINDOW_DAYS, SAMPLE_VARS, TICK_BUDGET_MS, campaignParams, campaignPreview, campaignStats, nextStatus, perTick, recipientAfter, templateOk } from '../_shared/cs-campaign.js';
 import { inboundSafe } from '../_shared/cs-auto-run.ts';
@@ -110,14 +116,36 @@ async function graph(deps: Deps, method: 'GET' | 'POST' | 'DELETE', url: string,
 const graphFail = (e: unknown) => { if (e instanceof GraphError) return json(502, { error: e.code, status: e.status }); throw e; };
 
 type Link = { token: string; waba_id: string; phone_id: string; display: string | null; name: string | null; linked_by?: string; linked_at?: string };
-async function linkOf(deps: Deps): Promise<Link | null> {
-  const { data, error } = await deps.db.rpc('cs_secret_get', { p_name: 'meta_wa' });
+// each number its own secret (0214): meta_wa for wa1, meta_wa_<channel> for another — a paused number reads as none (0099)
+async function linkOf(deps: Deps, channel = 'wa1'): Promise<Link | null> {
+  const name = secretName(channel); if (!name) return null;
+  const { data, error } = await deps.db.rpc('cs_secret_get', { p_name: name });
   if (error || typeof data !== 'string' || !data) return null;
   try { const j = JSON.parse(data); return isObj(j) && typeof j.token === 'string' && typeof j.waba_id === 'string' && typeof j.phone_id === 'string' ? j as Link : null; } catch { return null; }
 }
-async function linkSet(deps: Deps, v: Link | null) {
-  const { error } = await deps.db.rpc('cs_secret_set', { p_name: 'meta_wa', p_value: v === null ? null : JSON.stringify(v) });
+async function linkSet(deps: Deps, channel: string, v: Link | null) {
+  const name = secretName(channel); if (!name) throw new Error('vault: channel');
+  const { error } = await deps.db.rpc('cs_secret_set', { p_name: name, p_value: v === null ? null : JSON.stringify(v) });
   if (error) throw new Error('vault: ' + (error.code ?? 'error'));
+}
+// the WhatsApp numbers (cs_channels wa1 … wa99): their role (audience), kind (meta / qr), state and the ids Meta gave (meta)
+type Chan = { id: string; name: string; audience: string; kind: string; status: string; number: string | null; since: string | null; last_message_at: string | null; meta: Json };
+const CHAN_COLS = 'id, name, audience, kind, status, number, since, last_message_at, meta';
+const toChan = (r: Json): Chan => ({ ...r, meta: isObj(r.meta) ? r.meta : {} } as Chan);
+async function chanOf(deps: Deps, id: unknown): Promise<Chan | null> {
+  if (!isWa(id)) return null;
+  const { data } = await deps.db.from('cs_channels').select(CHAN_COLS).eq('id', id).maybeSingle();
+  return isObj(data) ? toChan(data) : null;
+}
+async function waChans(deps: Deps): Promise<Chan[]> {
+  const { data } = await deps.db.from('cs_channels').select(CHAN_COLS);
+  return waRows(Array.isArray(data) ? data : []).map(toChan);
+}
+// the number an action is for: `channel` (a WhatsApp number that may be on Meta — not the orders' QR number), wa1 when none
+async function targetOf(deps: Deps, args: Json): Promise<Chan | 'bad'> {
+  const id = args.channel === undefined || args.channel === null || args.channel === '' ? 'wa1' : args.channel;
+  const ch = await chanOf(deps, id);
+  return !ch || ch.id === ORDERS ? 'bad' : ch;
 }
 
 // ---------------------------------------------------------------- auth of a member
@@ -149,13 +177,13 @@ async function logActivity(deps: Deps, who: Who, action: string, entityId: strin
 async function logEvent(deps: Deps, row: Json) {
   try { await deps.db.from('cs_channel_events').insert({ received_at: deps.now(), ...row }); } catch { console.error('cs_channel_events insert failed'); }
 }
-async function channelMeta(deps: Deps): Promise<Json> {
-  const { data } = await deps.db.from('cs_channels').select('meta').eq('id', 'wa1').maybeSingle();
+async function channelMeta(deps: Deps, channel: string): Promise<Json> {
+  const { data } = await deps.db.from('cs_channels').select('meta').eq('id', channel).maybeSingle();
   return isObj(data) && isObj(data.meta) ? data.meta : {};
 }
-async function patchMeta(deps: Deps, patch: Json) {
-  const meta = { ...(await channelMeta(deps)), ...patch };
-  await deps.db.from('cs_channels').update({ meta, updated_at: deps.now() }).eq('id', 'wa1');
+async function patchMeta(deps: Deps, channel: string, patch: Json) {
+  const meta = { ...(await channelMeta(deps, channel)), ...patch };
+  await deps.db.from('cs_channels').update({ meta, updated_at: deps.now() }).eq('id', channel);
 }
 
 // ---------------------------------------------------------------- the webhook → our rows
@@ -175,12 +203,32 @@ async function customerOf(deps: Deps, phone: string, name: string | null): Promi
   if (c.error && c.error.code !== '23505') throw new Error('cs_contacts: ' + c.error.code);
   return String(made.id);
 }
-async function conversationOf(deps: Deps, phone: string, customerId: string, init: { status: string; at?: string } = { status: 'جديدة' }): Promise<{ id: string; status: string; fresh: boolean }> {
-  const { data: found } = await deps.db.from('cs_conversations').select('id, status').eq('channel', 'wa1').eq('external_id', phone).maybeSingle();
-  if (isObj(found)) return { id: String(found.id), status: String(found.status), fresh: false };
-  const row = { seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: customerId, external_id: phone, handle: null, status: init.status, created_by: null, created_at: deps.now(), updated_at: init.at ?? deps.now() };
+// the maker of a number (his phone or his second one; an archived maker only when no other has it) — null: nobody we know
+async function vendorByPhone(deps: Deps, phone: string): Promise<string | null> {
+  const { data } = await deps.db.from('vendors').select('id, phone, alt_phone, archived_at');
+  const list = (Array.isArray(data) ? data : []).filter((v: Json) => normPhone(v.phone) === phone || (v.alt_phone && normPhone(v.alt_phone) === phone));
+  const v = list.find((x: Json) => !x.archived_at) ?? list[0];
+  return v ? String(v.id) : null;
+}
+// who a number's thread is with: a customers' number → the customer (made when missing); a makers' number → the maker by the number,
+// or nobody (decision 3 of 0214 — «تظهر برقمه»: the thread shows by its number, with the WhatsApp profile name when Meta gives one)
+type Party = { seg: 'customers'; customerId: string } | { seg: 'vendors'; vendorId: string | null; handle: string | null };
+async function partyOf(deps: Deps, ch: Chan, phone: string, name: string | null): Promise<Party> {
+  if (audienceOf(ch) === 'vendors') return { seg: 'vendors', vendorId: await vendorByPhone(deps, phone), handle: name ? String(name).slice(0, 120) : null };
+  return { seg: 'customers', customerId: await customerOf(deps, phone, name) };
+}
+async function conversationOf(deps: Deps, ch: Chan, phone: string, party: Party, init: { status: string; at?: string } = { status: 'جديدة' }): Promise<{ id: string; status: string; fresh: boolean }> {
+  const { data: found } = await deps.db.from('cs_conversations').select('id, status, vendor_id, handle').eq('channel', ch.id).eq('external_id', phone).maybeSingle();
+  if (isObj(found)) {
+    // a makers' thread by its number gets its maker once one is registered with that number, and its profile name once known
+    if (party.seg === 'vendors' && !found.vendor_id && party.vendorId) await deps.db.from('cs_conversations').update({ vendor_id: party.vendorId }).eq('id', found.id);
+    else if (party.seg === 'vendors' && !found.vendor_id && !found.handle && party.handle) await deps.db.from('cs_conversations').update({ handle: party.handle }).eq('id', found.id);
+    return { id: String(found.id), status: String(found.status), fresh: false };
+  }
+  const who = party.seg === 'customers' ? { seg: 'customers', customer_id: party.customerId, handle: null } : { seg: 'vendors', vendor_id: party.vendorId, handle: party.vendorId ? null : party.handle };
+  const row = { ...who, platform: 'whatsapp', channel: ch.id, external_id: phone, status: init.status, created_by: null, created_at: deps.now(), updated_at: init.at ?? deps.now() };
   const { data: made, error } = await deps.db.from('cs_conversations').insert(row).select('id, status').single();
-  if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, status').eq('channel', 'wa1').eq('external_id', phone).maybeSingle(); if (isObj(again)) return { id: String(again.id), status: String(again.status), fresh: false }; }
+  if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, status').eq('channel', ch.id).eq('external_id', phone).maybeSingle(); if (isObj(again)) return { id: String(again.id), status: String(again.status), fresh: false }; }
   if (error || !isObj(made)) throw new Error('cs_conversations: ' + (error?.code ?? 'insert'));
   return { id: String(made.id), status: init.status, fresh: true };
 }
@@ -195,14 +243,16 @@ async function put(deps: Deps, row: Json): Promise<boolean> {
   throw new Error('cs_messages: ' + (error.code ?? 'insert'));
 }
 
-async function onIn(deps: Deps, ev: Json, s: Summary) {
+async function onIn(deps: Deps, ch: Chan, ev: Json, s: Summary) {
   const phone = phoneOfWaId(ev.waId); if (!phone) { bump(s, 'ignored:bad_phone'); return; }
-  const customerId = await customerOf(deps, phone, ev.name);
-  const conv = await conversationOf(deps, phone, customerId);
+  const party = await partyOf(deps, ch, phone, ev.name);
+  const conv = await conversationOf(deps, ch, phone, party);
   if (!(await put(deps, { conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.id, delivery: null, meta: { kind: ev.kind, reply_to: ev.replyTo, at: ev.at, ...(isObj(ev.media) ? { media_id: ev.media.media_id, mime: ev.media.mime } : {}) }, created_at: iso(ev.at, deps) }))) { bump(s, 'duplicates'); return; }
   const next = conv.fresh ? 'جديدة' : 'مستنية ردنا';
   if (next !== conv.status) await setStatus(deps, conv.id, next);
-  await inboundSafe(deps, { conversationId: conv.id, customerId, channel: 'wa1', fresh: conv.fresh }); // phase 6.5: the first-message / after-hours rules
+  if (party.seg !== 'customers') { bump(s, 'messages'); return; } // a makers' number: no customers' rules, no campaigns
+  const customerId = party.customerId;
+  await inboundSafe(deps, { conversationId: conv.id, customerId, channel: ch.id, fresh: conv.fresh }); // phase 6.5: the first-message / after-hours rules
   if (isOptOut(ev.text)) { // «إيقاف»: no more campaigns for this customer
     await deps.db.from('cs_customers').update({ consent: false }).eq('id', customerId);
     await deps.db.from('cs_campaign_recipients').update({ status: 'opted_out', at: deps.now() }).eq('customer_id', customerId).eq('status', 'queued');
@@ -214,10 +264,9 @@ async function onIn(deps: Deps, ev: Json, s: Summary) {
   }
   bump(s, 'messages');
 }
-async function onEcho(deps: Deps, ev: Json, s: Summary) {
+async function onEcho(deps: Deps, ch: Chan, ev: Json, s: Summary) {
   const phone = phoneOfWaId(ev.waId); if (!phone) { bump(s, 'ignored:bad_phone'); return; }
-  const customerId = await customerOf(deps, phone, null);
-  const conv = await conversationOf(deps, phone, customerId, { status: 'مستنية العميل' });
+  const conv = await conversationOf(deps, ch, phone, await partyOf(deps, ch, phone, null), { status: 'مستنية العميل' });
   if (!(await put(deps, { conversation_id: conv.id, kind: 'out', text: ev.text, author: null, external_id: ev.id, delivery: 'sent', meta: { echo: true, kind: ev.kind, at: ev.at }, created_at: iso(ev.at, deps) }))) { bump(s, 'ignored'); return; }
   if (!conv.fresh && conv.status !== 'مستنية العميل' && conv.status !== 'اتحلت') await setStatus(deps, conv.id, 'مستنية العميل');
   bump(s, 'echoes');
@@ -249,21 +298,24 @@ async function campaignFigures(deps: Deps, campaignId: string) {
   const next = nextStatus(stats); if (next) await deps.db.from('cs_campaigns').update({ status: next }).eq('id', campaignId).eq('status', 'شغالة');
   return stats;
 }
-async function onContact(deps: Deps, ev: Json, s: Summary) {
+async function onContact(deps: Deps, ch: Chan, ev: Json, s: Summary) {
   const phone = phoneOfWaId(ev.waId);
   if (!phone || !ev.name || ev.action === 'remove') { bump(s, 'ignored:contact'); return; }
+  if (audienceOf(ch) === 'vendors') { // a makers' number: the phone's contact names a thread with no maker yet (never a maker)
+    const { data } = await deps.db.from('cs_conversations').update({ handle: String(ev.name).slice(0, 120) }).eq('channel', ch.id).eq('external_id', phone).is('vendor_id', null).select('id');
+    bump(s, Array.isArray(data) && data.length ? 'contacts_named' : 'contacts'); return;
+  }
   const { data } = await deps.db.from('cs_customers').update({ name: ev.name }).eq('phone', phone).eq('name', DEFAULT_NAME).select('id');
   bump(s, Array.isArray(data) && data.length ? 'contacts_named' : 'contacts');
 }
 // the history of one delivery, grouped by thread: the customer + conversation once (a new one closed, at its first message's time),
 // then the messages not kept yet in batches (a race with a redelivery falls back to one by one)
-async function onHistory(deps: Deps, events: Json[], s: Summary) {
+async function onHistory(deps: Deps, ch: Chan, events: Json[], s: Summary) {
   const byPhone = new Map<string, Json[]>();
   for (const ev of events) { const p = phoneOfWaId(ev.waId); if (!p) { bump(s, 'ignored:bad_phone'); continue; } if (!byPhone.has(p)) byPhone.set(p, []); byPhone.get(p)!.push(ev); }
   for (const [phone, list] of byPhone) {
     list.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
-    const customerId = await customerOf(deps, phone, null);
-    const conv = await conversationOf(deps, phone, customerId, { status: 'اتحلت', at: iso(list[0].at, deps) });
+    const conv = await conversationOf(deps, ch, phone, await partyOf(deps, ch, phone, null), { status: 'اتحلت', at: iso(list[0].at, deps) });
     for (let i = 0; i < list.length; i += BATCH) {
       const chunk = list.slice(i, i + BATCH);
       const { data: had } = await deps.db.from('cs_messages').select('external_id').in('external_id', chunk.map((e) => e.id));
@@ -278,10 +330,10 @@ async function onHistory(deps: Deps, events: Json[], s: Summary) {
     }
   }
 }
-async function onHistoryMeta(deps: Deps, ev: Json, s: Summary) {
-  const cur = await channelMeta(deps); const h = isObj(cur.history) ? cur.history : {};
+async function onHistoryMeta(deps: Deps, ch: Chan, ev: Json, s: Summary) {
+  const cur = await channelMeta(deps, ch.id); const h = isObj(cur.history) ? cur.history : {};
   const next = ev.error ? { ...h, error: ev.error, at: deps.now() } : { ...h, phase: ev.phase, progress: ev.progress, at: deps.now(), ...(ev.phase === 2 && ev.progress === 100 ? { done: true } : {}) };
-  await deps.db.from('cs_channels').update({ meta: { ...cur, history: next }, updated_at: deps.now() }).eq('id', 'wa1');
+  await deps.db.from('cs_channels').update({ meta: { ...cur, history: next }, updated_at: deps.now() }).eq('id', ch.id);
   bump(s, ev.error ? 'history_declined' : 'history_chunks');
 }
 
@@ -294,25 +346,33 @@ async function webhook(req: Request, deps: Deps): Promise<Response> {
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { await logEvent(deps, { object: 'whatsapp', status: 'error', error: 'bad_json' }); return json(200, { status: 'ignored' }); }
   const parsed = parseWaWebhook(body);
   if (!parsed) { await logEvent(deps, { object: 'whatsapp', status: 'ignored', error: 'unknown_object' }); return json(200, { status: 'ignored' }); }
-  const link = await linkOf(deps);
-  if (!link) { await logEvent(deps, { object: 'whatsapp', status: 'ignored', error: 'not_linked', summary: { entries: parsed.entries.length } }); return json(200, { status: 'ignored' }); }
+  // the linked numbers on Meta (their secrets are the truth: a paused or unlinked number reads as none — nothing written for it)
+  const live: { ch: Chan; link: Link }[] = [];
+  for (const c of (await waChans(deps)).filter((x) => x.kind === 'meta')) { const l = await linkOf(deps, c.id); if (l) live.push({ ch: c, link: l }); }
+  if (!live.length) { await logEvent(deps, { object: 'whatsapp', status: 'ignored', error: 'not_linked', summary: { entries: parsed.entries.length } }); return json(200, { status: 'ignored' }); }
   let failed = false;
   for (const entry of parsed.entries) {
     const s: Summary = {}; let error: string | null = null;
-    if (entry.id !== link.waba_id || (entry.phoneId && entry.phoneId !== link.phone_id)) { await logEvent(deps, { object: 'whatsapp', entry_id: entry.id.slice(0, 80), status: 'ignored', error: 'other_account', summary: { events: entry.events.length } }); continue; }
-    const history: Json[] = [];
+    const here = live.filter((x) => x.link.waba_id === entry.id);
+    if (!here.length) { await logEvent(deps, { object: 'whatsapp', entry_id: entry.id.slice(0, 80), status: 'ignored', error: 'other_account', summary: { events: entry.events.length } }); continue; }
+    // each event to its number (its change's phone_number_id; an event with none goes to the account's only linked number)
+    const route = (pid: unknown) => (typeof pid === 'string' && pid ? here.find((x) => x.link.phone_id === pid) : here.length === 1 ? here[0] : null) ?? null;
+    if (entry.events.length && entry.events.every((ev: Json) => !route(ev.phoneId ?? entry.phoneId))) { await logEvent(deps, { object: 'whatsapp', entry_id: entry.id.slice(0, 80), status: 'ignored', error: 'other_account', summary: { events: entry.events.length } }); continue; }
+    const history = new Map<string, { ch: Chan; list: Json[] }>();
     for (const ev of entry.events) {
+      const to = route((ev as Json).phoneId ?? entry.phoneId);
+      if (!to) { bump(s, 'ignored:other_number'); continue; }
       try {
-        if (ev.type === 'in') await onIn(deps, ev, s);
-        else if (ev.type === 'echo') await onEcho(deps, ev, s);
+        if (ev.type === 'in') await onIn(deps, to.ch, ev, s);
+        else if (ev.type === 'echo') await onEcho(deps, to.ch, ev, s);
         else if (ev.type === 'status') await onStatus(deps, ev, s);
-        else if (ev.type === 'history') history.push(ev);
-        else if (ev.type === 'history_meta') await onHistoryMeta(deps, ev, s);
-        else if (ev.type === 'contact') await onContact(deps, ev, s);
+        else if (ev.type === 'history') { if (!history.has(to.ch.id)) history.set(to.ch.id, { ch: to.ch, list: [] }); history.get(to.ch.id)!.list.push(ev); }
+        else if (ev.type === 'history_meta') await onHistoryMeta(deps, to.ch, ev, s);
+        else if (ev.type === 'contact') await onContact(deps, to.ch, ev, s);
         else bump(s, 'ignored:' + String(ev.field ?? 'other').replace(/[^a-z_]/g, '').slice(0, 30));
       } catch (e) { failed = true; bump(s, 'errors'); error = errText(e); console.error('cs-whatsapp webhook: ' + error); }
     }
-    if (history.length) { try { await onHistory(deps, history, s); } catch (e) { failed = true; bump(s, 'errors'); error = errText(e); console.error('cs-whatsapp history: ' + error); } }
+    for (const h of history.values()) { try { await onHistory(deps, h.ch, h.list, s); } catch (e) { failed = true; bump(s, 'errors'); error = errText(e); console.error('cs-whatsapp history: ' + error); } }
     const handled = Object.keys(s).some((k) => !k.startsWith('ignored') && !['duplicates', 'errors'].includes(k));
     await logEvent(deps, { object: 'whatsapp', entry_id: entry.id.slice(0, 80), status: error ? 'error' : handled ? 'ok' : 'ignored', error, summary: s });
   }
@@ -320,41 +380,65 @@ async function webhook(req: Request, deps: Deps): Promise<Response> {
 }
 
 // ---------------------------------------------------------------- the members' actions
-async function channelOf(deps: Deps) {
-  const { data } = await deps.db.from('cs_channels').select('id, name, status, number, since, last_message_at, meta').eq('id', 'wa1').maybeSingle();
-  if (!isObj(data)) return null;
-  const m = isObj(data.meta) ? data.meta : {};
-  return { id: 'wa1', name: data.name, status: data.status, number: data.number ?? null, since: data.since ?? null, last_message_at: data.last_message_at ?? null, history: isObj(m.history) ? m.history : null, contacts: isObj(m.contacts) ? m.contacts : null };
-}
+const chanShape = (c: Chan) => ({ id: c.id, name: c.name, audience: c.audience, kind: c.kind, status: c.status, number: c.number ?? null, since: c.since ?? null, last_message_at: c.last_message_at ?? null,
+  history: isObj(c.meta.history) ? c.meta.history : null, contacts: isObj(c.meta.contacts) ? c.meta.contacts : null });
+async function channelOf(deps: Deps, id = 'wa1') { const c = await chanOf(deps, id); return c ? chanShape(c) : null; }
+// the numbers' state (cs.view): every WhatsApp number with its role, kind, state and whether its Meta link is there; the admin also
+// the app's configuration and each linked number on Meta (still on the Business app? its display and verified name). `channel` /
+// `linked` / `number` stay WhatsApp 1's, as before 0214.
 async function status(deps: Deps, who: Who) {
   if (!who.view) return json(401, { error: 'unauthorized' });
-  const link = await linkOf(deps);
-  const out: Json = { result: 'ok', linked: !!link, channel: await channelOf(deps) };
+  const chans = await waChans(deps); const links = new Map<string, Link | null>();
+  for (const c of chans) links.set(c.id, c.kind === 'meta' ? await linkOf(deps, c.id) : null);
+  const numbers: Json[] = chans.map((c) => ({ ...chanShape(c), linked: !!links.get(c.id) }));
+  const wa1 = chans.find((c) => c.id === 'wa1');
+  const out: Json = { result: 'ok', linked: !!links.get('wa1'), channel: wa1 ? chanShape(wa1) : null, numbers };
   if (who.admin) {
     out.configured = !!appOf(deps.env); out.config_id = !!configOf(deps.env); out.verify_configured = !!(deps.env.META_VERIFY_TOKEN ?? '').trim(); out.webhook_url = webhookUrl(deps.env); out.redirect = redirectUri(deps.env);
-    if (link) {
-      out.number = { display: link.display, name: link.name, waba_id: link.waba_id };
-      try { const p = phonesOf({ data: [await graph(deps, 'GET', waPath.phone(link.phone_id), { token: link.token })] })[0]; out.number.biz_app = p?.biz_app ?? null; out.number.platform = p?.platform ?? null; } catch (e) { out.number_error = e instanceof GraphError ? e.code : 'error'; }
+    for (const n of numbers) {
+      const link = links.get(String(n.id)); if (!link) continue;
+      n.meta_number = { display: link.display, name: link.name, waba_id: link.waba_id };
+      try { const p = phonesOf({ data: [await graph(deps, 'GET', waPath.phone(link.phone_id), { token: link.token })] })[0]; n.meta_number.biz_app = p?.biz_app ?? null; n.meta_number.platform = p?.platform ?? null; } catch (e) { n.number_error = e instanceof GraphError ? e.code : 'error'; }
+      if (n.id === 'wa1') { out.number = n.meta_number; if (n.number_error) out.number_error = n.number_error; }
     }
   }
   return json(200, out);
 }
-async function connectStart(deps: Deps, who: Who) {
+async function connectStart(deps: Deps, who: Who, args: Json) {
   if (!who.admin) return json(401, { error: 'unauthorized' });
+  const ch = await targetOf(deps, args); if (ch === 'bad') return json(400, { error: 'bad_request', field: 'channel' });
+  if (ch.kind === 'qr' && ch.status === 'connected') return json(409, { error: 'qr_linked' }); // the makers' number on the bridge: unlink it there first
   const app = appOf(deps.env); const config = configOf(deps.env);
   if (!app || !config) return json(503, { error: 'not_configured', configured: !!app, config_id: !!config });
   const state = STATE_PREFIX + randomText();
-  const { error } = await deps.db.from('cs_oauth_states').insert({ state, verifier: randomText(48), channel: 'wa1', created_by: who.uid, created_at: deps.now() });
+  const { error } = await deps.db.from('cs_oauth_states').insert({ state, verifier: randomText(48), channel: ch.id, created_by: who.uid, created_at: deps.now() });
   if (error) return json(500, { error: 'failed' });
   // the sign-in runs through Meta's JavaScript SDK on app/wa-connect.html (FB.login with the configuration — the plain dialog url
   // answers 500 for Embedded Signup, seen live 4 Nov); the url stays for reference. app id and config id are public (Meta puts both
   // in its own landing page url), nothing secret leaves here.
-  return json(200, { result: 'ok', state, url: waAuthUrl(app.id, redirectUri(deps.env), state, config), sdk: { app_id: app.id, config_id: config, version: WA_GRAPH_VERSION, extras: EXTRAS } });
+  return json(200, { result: 'ok', state, channel: ch.id, url: waAuthUrl(app.id, redirectUri(deps.env), state, config), sdk: { app_id: app.id, config_id: config, version: WA_GRAPH_VERSION, extras: EXTRAS } });
 }
-async function requestSync(deps: Deps, link: Link, type: 'history' | 'contacts') {
+async function requestSync(deps: Deps, channel: string, link: Link, type: 'history' | 'contacts') {
   const key = type === 'history' ? 'history' : 'contacts';
-  try { const r = await graph(deps, 'POST', waPath.sync(link.phone_id), { token: link.token, body: syncBody(type) }); await patchMeta(deps, { [key]: { requested_at: deps.now(), request_id: typeof r.request_id === 'string' ? r.request_id.slice(0, 80) : null } }); return { ok: true }; }
-  catch (e) { const code = e instanceof GraphError ? e.code : 'error'; await patchMeta(deps, { [key]: { requested_at: deps.now(), error: code } }); return { ok: false, code }; }
+  try { const r = await graph(deps, 'POST', waPath.sync(link.phone_id), { token: link.token, body: syncBody(type) }); await patchMeta(deps, channel, { [key]: { requested_at: deps.now(), request_id: typeof r.request_id === 'string' ? r.request_id.slice(0, 80) : null } }); return { ok: true }; }
+  catch (e) { const code = e instanceof GraphError ? e.code : 'error'; await patchMeta(deps, channel, { [key]: { requested_at: deps.now(), error: code } }); return { ok: false, code }; }
+}
+// a number Meta gave is linked to one of our numbers only (0214): the other channel it already sits on, else null
+async function takenBy(deps: Deps, phoneId: string, except: string): Promise<Chan | null> {
+  return (await waChans(deps)).find((c) => c.id !== except && c.kind === 'meta' && c.status !== 'disconnected' && String(c.meta.phone_id ?? '') === phoneId) ?? null;
+}
+// the app stays subscribed to a WhatsApp account (WABA) while another of our numbers is linked on it
+async function wabaShared(deps: Deps, wabaId: string, except: string): Promise<boolean> {
+  return (await waChans(deps)).some((c) => c.id !== except && c.kind === 'meta' && c.status !== 'disconnected' && String(c.meta.waba_id ?? '') === wabaId);
+}
+// the link written for a number (Embedded Signup or a token): the old WABA unsubscribed when no other number needs it, the secret,
+// the row (kind «meta» — the makers' wa2 leaves the QR bridge while linked here — connected, the number, the ids)
+async function saveLink(deps: Deps, ch: Chan, link: Link, meta: Json) {
+  const before = await linkOf(deps, ch.id);
+  if (before && before.waba_id !== link.waba_id && !(await wabaShared(deps, before.waba_id, ch.id))) { try { await graph(deps, 'DELETE', waPath.subscribe(before.waba_id), { token: before.token }); } catch { /* the old token may be gone */ } }
+  await linkSet(deps, ch.id, link);
+  const now = deps.now();
+  await deps.db.from('cs_channels').update({ kind: 'meta', status: 'connected', number: link.display, since: now, meta, updated_at: now }).eq('id', ch.id);
 }
 async function connectCallback(deps: Deps, who: Who, args: Json) {
   if (!who.admin) return json(401, { error: 'unauthorized' });
@@ -364,9 +448,10 @@ async function connectCallback(deps: Deps, who: Who, args: Json) {
   if (!code) return json(400, { error: 'bad_request', field: 'code' });
   if (!state) return json(400, { error: 'bad_request', field: 'state' });
   const { data: found } = await deps.db.from('cs_oauth_states').select('state, channel, created_at, used_at').eq('state', state).maybeSingle();
-  const row = isObj(found) && found.channel === 'wa1' ? { createdAt: String(found.created_at ?? ''), used: !!found.used_at } : null;
+  const row = isObj(found) && isWa(found.channel) ? { createdAt: String(found.created_at ?? ''), used: !!found.used_at, channel: String(found.channel) } : null;
   if (row && !row.used) await deps.db.from('cs_oauth_states').update({ used_at: deps.now() }).eq('state', state);
   if (!row || row.used || Date.parse(deps.now()) - Date.parse(row.createdAt) > STATE_MINUTES * 60_000) return json(400, { error: 'bad_request', field: 'state' });
+  const ch = await chanOf(deps, row.channel); if (!ch || ch.id === ORDERS) return json(400, { error: 'bad_request', field: 'state' });
   let link: Link;
   try {
     // a code from the JavaScript SDK (FB.login) is exchanged without a redirect_uri; one from the dialog with ours
@@ -387,19 +472,16 @@ async function connectCallback(deps: Deps, who: Who, args: Json) {
       if (p) { picked = { waba, phone: p }; break; }
     }
     if (!picked) return json(400, { error: 'no_number' });
+    const other = await takenBy(deps, picked.phone.id, ch.id); if (other) return json(409, { error: 'number_taken', channel: other.id, name: other.name });
     await graph(deps, 'POST', waPath.subscribe(picked.waba), { token });
     link = { token, waba_id: picked.waba, phone_id: picked.phone.id, display: picked.phone.display, name: picked.phone.name, linked_by: who.uid, linked_at: deps.now() };
   } catch (e) { return graphFail(e); }
-  const before = await linkOf(deps);
-  if (before && before.waba_id !== link.waba_id) { try { await graph(deps, 'DELETE', waPath.subscribe(before.waba_id), { token: before.token }); } catch { /* the old token may be gone */ } }
-  await linkSet(deps, link);
-  const now = deps.now();
-  await deps.db.from('cs_channels').update({ kind: 'meta', status: 'connected', number: link.display, since: now, meta: { waba_id: link.waba_id, phone_id: link.phone_id, name: link.name }, updated_at: now }).eq('id', 'wa1');
+  await saveLink(deps, ch, link, { waba_id: link.waba_id, phone_id: link.phone_id, name: link.name });
   // Meta shares the contacts and the history once, within 24 hours of the link: asked for now (contacts first, as Meta documents)
-  const contacts = await requestSync(deps, link, 'contacts');
-  const history = await requestSync(deps, link, 'history');
-  await logActivity(deps, who, 'cs.channel.connect', 'wa1', link.name ?? 'whatsapp');
-  return json(200, { result: 'ok', linked: true, number: { display: link.display, name: link.name }, sync: { contacts: contacts.ok ? 'requested' : contacts.code, history: history.ok ? 'requested' : history.code }, channel: await channelOf(deps) });
+  const contacts = await requestSync(deps, ch.id, link, 'contacts');
+  const history = await requestSync(deps, ch.id, link, 'history');
+  await logActivity(deps, who, 'cs.channel.connect', ch.id, link.name ?? 'whatsapp');
+  return json(200, { result: 'ok', linked: true, channel_id: ch.id, number: { display: link.display, name: link.name }, sync: { contacts: contacts.ok ? 'requested' : contacts.code, history: history.ok ? 'requested' : history.code }, channel: await channelOf(deps, ch.id) });
 }
 // the admin links a number by hand with a token (2 Dec — the owner's coexistence number sits in the business portfolio of the app
 // itself, so Embedded Signup refuses it: #3441128; a System User token with the WABA assigned is Meta's way for that). The token
@@ -429,6 +511,8 @@ async function wabasOfToken(deps: Deps, token: string): Promise<string[] | 'bad_
 }
 async function connectToken(deps: Deps, who: Who, args: Json) {
   if (!who.admin) return json(401, { error: 'unauthorized' });
+  const ch = await targetOf(deps, args); if (ch === 'bad') return json(400, { error: 'bad_request', field: 'channel' });
+  if (ch.kind === 'qr' && ch.status === 'connected') return json(409, { error: 'qr_linked' });
   const token = typeof args.token === 'string' && /^[A-Za-z0-9_-]{40,1024}$/.test(args.token.trim()) ? args.token.trim() : null;
   const waba = optId(args.waba_id); const phoneId = optId(args.phone_id);
   if (!token) return json(400, { error: 'bad_request', field: 'token' });
@@ -445,45 +529,50 @@ async function connectToken(deps: Deps, who: Who, args: Json) {
       catch (e) { if (waba) throw e; } // a WABA named by hand must be readable; one found on the token that is not is skipped
     }
     if (!numbers.length) return json(400, { error: 'no_number' });
-    const picked = pickNumber(numbers, phoneId || null);
+    // a number already linked to another of our numbers is never picked by itself (0214); the admin's choice names where it sits
+    const taken = new Map<string, Chan>(); for (const n of numbers) { const t = await takenBy(deps, n.phone.id, ch.id); if (t) taken.set(n.phone.id, t); }
+    const free = numbers.filter((n) => !taken.has(n.phone.id));
+    const picked = phoneId ? pickNumber(numbers, phoneId) : pickNumber(free, null);
     if (!picked && phoneId) return json(400, { error: 'no_number' });
-    if (!picked) return json(200, { result: 'choose', numbers: numbers.map((n) => ({ id: n.phone.id, waba_id: n.waba, display: n.phone.display, name: n.phone.name, biz_app: n.phone.biz_app })) });
+    if (!picked) return json(200, { result: 'choose', numbers: numbers.map((n) => ({ id: n.phone.id, waba_id: n.waba, display: n.phone.display, name: n.phone.name, biz_app: n.phone.biz_app, taken: taken.has(n.phone.id) ? { channel: taken.get(n.phone.id)!.id, name: taken.get(n.phone.id)!.name } : null })) });
+    const other = taken.get(picked.phone.id); if (other) return json(409, { error: 'number_taken', channel: other.id, name: other.name });
     await graph(deps, 'POST', waPath.subscribe(picked.waba), { token });
     bizApp = picked.phone.biz_app;
     link = { token, waba_id: picked.waba, phone_id: picked.phone.id, display: picked.phone.display, name: picked.phone.name, linked_by: who.uid, linked_at: deps.now() };
   } catch (e) { return graphFail(e); }
-  const before = await linkOf(deps);
-  if (before && before.waba_id !== link.waba_id) { try { await graph(deps, 'DELETE', waPath.subscribe(before.waba_id), { token: before.token }); } catch { /* the old token may be gone */ } }
-  await linkSet(deps, link);
-  const now = deps.now();
-  await deps.db.from('cs_channels').update({ kind: 'meta', status: 'connected', number: link.display, since: now, meta: { waba_id: link.waba_id, phone_id: link.phone_id, name: link.name, manual: true, biz_app: bizApp }, updated_at: now }).eq('id', 'wa1');
+  await saveLink(deps, ch, link, { waba_id: link.waba_id, phone_id: link.phone_id, name: link.name, manual: true, biz_app: bizApp });
   // a coexistence number: the contacts then the history, as connectCallback (a test number off the app has neither)
   let syncOut: Json | null = null;
   if (bizApp) {
-    const contacts = await requestSync(deps, link, 'contacts');
-    const history = await requestSync(deps, link, 'history');
+    const contacts = await requestSync(deps, ch.id, link, 'contacts');
+    const history = await requestSync(deps, ch.id, link, 'history');
     syncOut = { contacts: contacts.ok ? 'requested' : contacts.code, history: history.ok ? 'requested' : history.code };
   }
-  await logActivity(deps, who, 'cs.channel.connect', 'wa1', 'manual · ' + (link.name ?? 'whatsapp') + (syncOut ? ' · sync ' + syncOut.contacts + '/' + syncOut.history : ''));
-  return json(200, { result: 'ok', linked: true, manual: true, number: { display: link.display, name: link.name, biz_app: bizApp }, sync: syncOut, channel: await channelOf(deps) });
+  await logActivity(deps, who, 'cs.channel.connect', ch.id, 'manual · ' + (link.name ?? 'whatsapp') + (syncOut ? ' · sync ' + syncOut.contacts + '/' + syncOut.history : ''));
+  return json(200, { result: 'ok', linked: true, manual: true, channel_id: ch.id, number: { display: link.display, name: link.name, biz_app: bizApp }, sync: syncOut, channel: await channelOf(deps, ch.id) });
 }
 async function sync(deps: Deps, who: Who, args: Json) {
   if (!who.admin) return json(401, { error: 'unauthorized' });
   const type = args.type === 'history' ? 'history' : args.type === 'contacts' ? 'contacts' : null;
   if (!type) return json(400, { error: 'bad_request', field: 'type' });
-  const link = await linkOf(deps); if (!link) return json(503, { error: 'not_linked' });
-  const r = await requestSync(deps, link, type);
-  await logActivity(deps, who, 'cs.channel.sync', 'wa1', type + (r.ok ? '' : ' · ' + r.code));
+  const ch = await targetOf(deps, args); if (ch === 'bad') return json(400, { error: 'bad_request', field: 'channel' });
+  const link = await linkOf(deps, ch.id); if (!link) return json(503, { error: 'not_linked' });
+  const r = await requestSync(deps, ch.id, link, type);
+  await logActivity(deps, who, 'cs.channel.sync', ch.id, type + (r.ok ? '' : ' · ' + r.code));
   return r.ok ? json(200, { result: 'ok', type }) : json(502, { error: r.code, type });
 }
-async function disconnect(deps: Deps, who: Who) {
+// a number unlinked: the app's subscription to its WABA goes only when no other of our numbers is linked there; the makers' wa2 goes
+// back to the QR bridge's kind (the next link chooses again — Safwat «أختار وقت الربط»)
+async function disconnect(deps: Deps, who: Who, args: Json) {
   if (!who.admin) return json(401, { error: 'unauthorized' });
-  const link = await linkOf(deps);
-  if (link) { try { await graph(deps, 'DELETE', waPath.subscribe(link.waba_id), { token: link.token }); } catch { /* best effort */ } }
-  await linkSet(deps, null);
-  await deps.db.from('cs_channels').update({ status: 'disconnected', number: null, since: null, meta: {}, updated_at: deps.now() }).eq('id', 'wa1');
-  await logActivity(deps, who, 'cs.channel.disconnect', 'wa1', link ? link.name ?? 'whatsapp' : null);
-  return json(200, { result: 'ok', linked: false, channel: await channelOf(deps) });
+  const ch = await targetOf(deps, args); if (ch === 'bad') return json(400, { error: 'bad_request', field: 'channel' });
+  if (ch.kind !== 'meta') return json(409, { error: 'not_meta' });
+  const link = await linkOf(deps, ch.id);
+  if (link && !(await wabaShared(deps, link.waba_id, ch.id))) { try { await graph(deps, 'DELETE', waPath.subscribe(link.waba_id), { token: link.token }); } catch { /* best effort */ } }
+  await linkSet(deps, ch.id, null);
+  await deps.db.from('cs_channels').update({ status: 'disconnected', number: null, since: null, meta: {}, ...(ch.id === 'wa2' ? { kind: 'qr' } : {}), updated_at: deps.now() }).eq('id', ch.id);
+  await logActivity(deps, who, 'cs.channel.disconnect', ch.id, link ? link.name ?? 'whatsapp' : null);
+  return json(200, { result: 'ok', linked: false, channel_id: ch.id, channel: await channelOf(deps, ch.id) });
 }
 async function send(deps: Deps, who: Who, args: Json) {
   if (!who.reply) return json(401, { error: 'unauthorized' });
@@ -493,14 +582,16 @@ async function send(deps: Deps, who: Who, args: Json) {
   if (!isObj(m)) return json(404, { error: 'not_found' });
   if (m.kind !== 'out' || m.delivery !== 'queued') return json(409, { error: 'not_queued', delivery: m.delivery ?? null });
   if (!who.admin && m.author && m.author !== who.uid) return json(401, { error: 'unauthorized' });
-  const { data: v } = await deps.db.from('cs_conversations').select('id, channel, external_id, customer_id, assignee').eq('id', m.conversation_id).maybeSingle();
+  const { data: v } = await deps.db.from('cs_conversations').select('id, channel, external_id, customer_id, vendor_id, assignee').eq('id', m.conversation_id).maybeSingle();
   if (!isObj(v) || !canSee(who, v)) return json(404, { error: 'not_found' });
-  if (v.channel !== 'wa1') return json(400, { error: 'bad_request', field: 'channel' });
+  const ch = await chanOf(deps, v.channel); // any WhatsApp number on Meta (0214), the customers' or the makers'
+  if (!ch || ch.kind !== 'meta') return json(400, { error: 'bad_request', field: 'channel' });
   let phone = v.external_id ? String(v.external_id) : null;
   if (!phone && v.customer_id) { const { data: cu } = await deps.db.from('cs_customers').select('phone').eq('id', v.customer_id).maybeSingle(); phone = isObj(cu) && cu.phone ? String(cu.phone) : null; }
+  if (!phone && v.vendor_id) { const { data: vd } = await deps.db.from('vendors').select('phone').eq('id', v.vendor_id).maybeSingle(); phone = isObj(vd) && vd.phone ? normPhone(vd.phone) : null; }
   const waId = phone ? waIdOfPhone(phone) : null;
   if (!waId) return json(409, { error: 'no_phone' });
-  const link = await linkOf(deps); if (!link) return json(503, { error: 'not_linked' });
+  const link = await linkOf(deps, ch.id); if (!link) return json(503, { error: 'not_linked' });
   const meta = isObj(m.meta) ? m.meta : {};
   // phase 13 T3: an attachment of the member (cs-media/<their uid>/…) goes out by a signed link; the caption is the row's text unless it is the placeholder
   let body: Json = textBody(waId, String(m.text));
@@ -514,7 +605,7 @@ async function send(deps: Deps, who: Who, args: Json) {
     const wamid = sentIdOf(await graph(deps, 'POST', waPath.send(link.phone_id), { token: link.token, body }));
     const { error } = await deps.db.from('cs_messages').update({ delivery: 'sent', external_id: wamid }).eq('id', m.id);
     if (error) throw new Error('cs_messages: ' + (error.code ?? 'update'));
-    await logActivity(deps, who, 'cs.channel.send', String(v.id), 'whatsapp');
+    await logActivity(deps, who, 'cs.channel.send', String(v.id), 'whatsapp' + (ch.id === 'wa1' ? '' : ' · ' + ch.id));
     return json(200, { result: 'ok', delivery: 'sent', external_id: wamid });
   } catch (e) {
     if (!(e instanceof GraphError)) throw e;
@@ -569,7 +660,7 @@ async function mediaUrl(deps: Deps, who: Who, args: Json) {
   if (ownPath) return await sign(ownPath);
   const mediaId = m.kind === 'in' && typeof meta.media_id === 'string' && /^\d{5,40}$/.test(meta.media_id) ? meta.media_id : null;
   if (!mediaId) return json(409, { error: 'no_media' });
-  const link = await linkOf(deps); if (!link) return json(503, { error: 'not_linked' });
+  const link = isWa(v.channel) ? await linkOf(deps, String(v.channel)) : null; if (!link) return json(503, { error: 'not_linked' });
   try {
     const info = await graph(deps, 'GET', WA_GRAPH + '/' + mediaId, { token: link.token });
     const url = typeof info.url === 'string' && /^https:\/\//.test(info.url) ? info.url : null; if (!url) throw new GraphError('graph_no_media');
@@ -604,7 +695,8 @@ async function campaignTarget(deps: Deps, k: Json, tpl: Json, r: Json): Promise<
 async function sendCampaignOne(deps: Deps, link: Link, k: Json, tpl: Json, r: Json, lang: string, t: Target): Promise<'sent' | 'failed'> {
   const now = deps.now(); const { cu, phone, waId, params } = t;
   const fail = async (code: string) => { await deps.db.from('cs_campaign_recipients').update({ status: 'failed', error: code, at: now, claimed_at: null }).eq('id', r.id); return 'failed' as const; };
-  const conv = await conversationOf(deps, phone, String(cu.id), { status: 'مستنية العميل' });
+  const wa1 = await chanOf(deps, 'wa1'); if (!wa1) throw new Error('cs_channels: wa1');
+  const conv = await conversationOf(deps, wa1, phone, { seg: 'customers', customerId: String(cu.id) }, { status: 'مستنية العميل' });
   const { data: made, error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'out', text: campaignPreview(tpl, { name: cu.name, code: k.discount_code }), author: null, delivery: 'queued', meta: { campaign_id: k.id, recipient_id: r.id, tpl: tpl.wa_template }, created_at: now }).select('id').single();
   if (error || !isObj(made)) throw new Error('cs_messages: ' + (error?.code ?? 'insert'));
   try {
@@ -622,10 +714,11 @@ export async function campaignTick(deps: Deps): Promise<Json> {
   const startMs = Date.parse(deps.now()); const s: Summary = {};
   const cfg = await csSettings(deps);
   if (!cfg.live.campaigns) return { result: 'ok', skipped: 'off' };
-  const { data: ch } = await deps.db.from('cs_channels').select('kind, status').eq('id', 'wa1').maybeSingle();
+  const { data: ch } = await deps.db.from('cs_channels').select('kind, status, audience').eq('id', 'wa1').maybeSingle();
   if (!isObj(ch) || ch.kind !== 'meta') return { result: 'ok', skipped: 'bridge' }; // a QR number: cs-wa's campaign_next sends
   if (ch.status !== 'connected') return { result: 'ok', skipped: 'disconnected' };
-  const link = await linkOf(deps); if (!link) return { result: 'ok', skipped: 'not_linked' };
+  if (ch.audience && ch.audience !== 'customers') return { result: 'ok', skipped: 'audience' }; // 0214: WhatsApp 1 turned the makers' — no campaigns from it
+  const link = await linkOf(deps, 'wa1'); if (!link) return { result: 'ok', skipped: 'not_linked' };
   const now = deps.now(); const nowMs = Date.parse(now);
   await deps.db.from('cs_campaigns').update({ status: 'شغالة' }).eq('channel', 'wa1').eq('status', 'مجدولة').lte('scheduled_at', now);
   if (!inHours(cfg.auto, nowMs)) return { result: 'ok', skipped: 'hours' };
@@ -667,7 +760,7 @@ async function campaignTest(deps: Deps, who: Who, args: Json) {
   const tpl = await campaignTemplate(deps, args.template_id); if (!tpl) return json(400, { error: 'bad_request', field: 'template_id' });
   const waId = typeof args.phone === 'string' ? waIdOfPhone(args.phone) : null; if (!waId) return json(400, { error: 'bad_request', field: 'phone' });
   const code = typeof args.code === 'string' && args.code.trim() ? args.code.trim().slice(0, 40) : SAMPLE_VARS['كود_الخصم'];
-  const link = await linkOf(deps); if (!link) return json(503, { error: 'not_linked' });
+  const link = await linkOf(deps, 'wa1'); if (!link) return json(503, { error: 'not_linked' });
   const { params, missing } = campaignParams(tpl, { name: SAMPLE_VARS['اسم_العميل'], code });
   if (missing.length) return json(400, { error: 'bad_request', field: 'wa_vars' });
   const cfg = await csSettings(deps);
@@ -711,11 +804,11 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'campaign_test') return await campaignTest(deps, who, args);
     if (action === 'media_url') return await mediaUrl(deps, who, args);
     if (action === 'campaign_tick') return who.admin ? json(200, await campaignTick(deps)) : json(401, { error: 'unauthorized' });
-    if (action === 'connect_start') return await connectStart(deps, who);
+    if (action === 'connect_start') return await connectStart(deps, who, args);
     if (action === 'connect_callback') return await connectCallback(deps, who, args);
     if (action === 'connect_token') return await connectToken(deps, who, args);
     if (action === 'sync') return await sync(deps, who, args);
-    if (action === 'disconnect') return await disconnect(deps, who);
+    if (action === 'disconnect') return await disconnect(deps, who, args);
     return await send(deps, who, args);
   } catch (e) {
     console.error('cs-whatsapp ' + action + ': ' + errText(e));

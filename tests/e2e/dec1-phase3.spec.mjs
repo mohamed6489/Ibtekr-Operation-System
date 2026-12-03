@@ -116,7 +116,7 @@ test('3.1 «لحظي»: the time fields go, the lines say «أول ما الحا
   await when(page, form, 'لحظي');
   await expect(form.locator('[data-st-time]')).toHaveCount(0);
   await expect(form.locator('[data-nr-now]')).toContainText('أول ما الحاجة تحصل');
-  await expect(form.locator('[data-nr-now]')).toContainText('الإيميل والواتساب بيستنوا لآخر ساعات الهدوء');
+  await expect(form.locator('[data-nr-now]')).toContainText('الإيميل والواتساب بيستنوا لآخر وقت الهدوء');
   await expect(form.locator('[data-nr-how]')).toHaveText('بيتبعت أول ما الحدث يحصل — في أي وقت.');
   await expect(form.locator('#nr-when')).toBeFocused(); // the form drew again and the list kept the focus
   await form.locator('[data-nr-save]').click(); await expect(form).toHaveCount(0);
@@ -167,23 +167,42 @@ test('3.1 a report with a fixed time has no «لحظي»: the day\'s summary, an
   await expect(page.getByRole('option')).toHaveText(['غير متكرر', 'كل 24 ساعة', 'كل 48 ساعة', 'أسبوعيًا', 'شهريًا', 'كل 30 دقيقة']);
 });
 
-test('3.1 the quiet hours under the channels: what they are, and «تعديل» with the same typed time — e-mail and WhatsApp wait for their end, the bell shows at once', async ({ page }) => {
+// Safwat 3 Dec (2026-12-03-quiet-tab.md): the quiet time on its own tab «وقت الهدوء» — the same typed time, the rest days, and its «حفظ»
+// (on once something changed); e-mail and WhatsApp wait for its end, the bell shows at once
+test('3.1 «وقت الهدوء» its own tab: what it is now, the same typed time and the rest days, «حفظ» once something changed — a wrong hour says the right form', async ({ page }) => {
   await signIn(page, 'settings-notifications');
-  const line = page.locator('[data-nr-quiet]');
-  await expect(line.locator('[data-nr-quiet-text]')).toHaveText('من 11:00 م إلى 9:00 ص · الجمعة اليوم كله — الإيميل والواتساب بيستنوا لآخرها، والجرس بيظهر على طول.');
-  await line.locator('[data-nr-quiet-edit]').click();
-  const form = page.locator('.modal[role=dialog]', { hasText: 'ساعات الهدوء' });
-  await expect(form.locator('[data-send-time="nq-from"] [data-st-mode]')).toHaveText(['في ميعاد']);
-  await expect(form.locator('#nq-from-h')).toHaveValue('11'); await expect(form.locator('#nq-to-h')).toHaveValue('9');
-  await form.locator('#nq-to-h').fill('0');
-  await form.locator('[data-nq-save]').click();
-  await expect(form.locator('.ferr')).toHaveText('الساعة لازم تكون رقم من 1 لـ 12 — الصيغة الصح زي 9:05 ص');
-  await form.locator('#nq-to-h').fill('8'); await form.locator('#nq-to-m').fill('30');
-  await form.locator('#nq-days').click(); await page.getByRole('option', { name: 'الجمعة والسبت' }).click();
-  await form.locator('[data-nq-save]').click(); await expect(form).toHaveCount(0);
-  await expect(line.locator('[data-nr-quiet-text]')).toContainText('من 11:00 م إلى 8:30 ص · الجمعة والسبت اليوم كله');
+  await page.locator('[data-nf-views] [data-nf-view="quiet"]').click();
+  await expect(page.locator('[data-nf-views] [data-nf-view="quiet"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-nr-tree]')).toHaveCount(0); // the tree stays on «تفاصيل التنبيهات»
+  const box = page.locator('[data-nr-quiet]');
+  await expect(page.locator('#pg-settings .nr-quiet-tab .nr-intro')).toContainText('الإيميل والواتساب بيستنوا ويتبعتوا أول ما يخلص');
+  await expect(box.locator('[data-nr-quiet-text]')).toHaveText('دلوقتي: من 11:00 م إلى 9:00 ص · الجمعة اليوم كله');
+  await expect(box.locator('[data-send-time="nq-from"] [data-st-mode]')).toHaveText(['في ميعاد']);
+  await expect(box.locator('#nq-from-h')).toHaveValue('11'); await expect(box.locator('#nq-to-h')).toHaveValue('9');
+  const save = box.locator('[data-nq-save]');
+  await expect(save).toBeDisabled(); // nothing changed yet
+  await box.locator('#nq-to-h').fill('0');
+  await expect(save).toBeEnabled();
+  // its own «حفظ»: typing here is no unsaved change of the settings page — no save bar, no «تغييرات مش محفوظة»
+  await expect(page.locator('#pg-settings .save-bar')).toHaveCount(0); await expect(page.locator('[data-set-dirty]')).toBeHidden();
+  await save.click();
+  await expect(box.locator('.ferr')).toHaveText('الساعة لازم تكون رقم من 1 لـ 12 — الصيغة الصح زي 9:05 ص');
+  expect(mock.settings.find((x) => x.section === 'notif')).toBeFalsy(); // nothing saved
+  await box.locator('#nq-to-h').fill('8'); await box.locator('#nq-to-m').fill('30');
+  await expect(box.locator('#nq-to-m')).toBeFocused(); // the tab keeps the field it is typed in
+  await box.locator('#nq-days').click(); await page.getByRole('option', { name: 'الجمعة والسبت' }).click();
+  await expect(page.locator('#pg-settings .save-bar')).toHaveCount(0);
+  await save.click();
+  await expect(box.locator('[data-nr-quiet-text]')).toHaveText('دلوقتي: من 11:00 م إلى 8:30 ص · الجمعة والسبت اليوم كله');
+  await expect(box.locator('.ferr')).toHaveCount(0);
+  await expect(save).toBeDisabled(); // saved: nothing to save again
   const q = mock.settings.find((x) => x.section === 'notif').data.quiet;
   expect([q.hours, q.days]).toEqual(['من 11:00 م إلى 8:30 ص', 'الجمعة والسبت']);
+  // the same start and end: refused before the server
+  await box.locator('#nq-to-h').fill('11'); await box.locator('#nq-to-m').fill('00'); await box.locator('[data-send-time="nq-to"] [data-st-ap="م"]').click();
+  await save.click();
+  await expect(box.locator('.ferr')).toHaveText('بداية وقت الهدوء ونهايته نفس الميعاد — غيّر واحد منهم.');
+  expect(mock.settings.find((x) => x.section === 'notif').data.quiet.hours).toBe('من 11:00 م إلى 8:30 ص');
 });
 
 test('3.1 the same component wherever a send time is picked: a role\'s daily summary («في ميعاد» only) and «ميعاد ملخصي اليومي» in «ملفي» («زي ميعاد الدور» or a typed time)', async ({ page }) => {

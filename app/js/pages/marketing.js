@@ -2248,13 +2248,19 @@
       makers: () => { const Vs = window.IBVendors; if (Vs && Vs.state && Vs.state() === 'idle') Vs.load(); return Vs && Vs.store && Vs.store.all ? Vs.store.all().map((v) => v.name).sort((x, y) => x.localeCompare(y, 'ar')) : []; },
       products: (q) => { const PR = window.IBProducts; if (!PR || !PR.list) return []; if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; }
         const N = window.IBChatFlow.norm; const n = N(q); const sk = String(q).trim().toLowerCase(); // a record: its English name and its Arabic one (the mirror's two languages)
-        // live / priced: what its edit offers (the bulk price popup takes a simple product with a price and a maker — else its page)
-        return PR.list().filter((p) => N(p.nameEn).includes(n) || N(p.nameAr).includes(n) || (sk && String(p.sku || '').toLowerCase().includes(sk))).slice(0, 8)
-          .map((p) => ({ id: p.id, name: p.nameEn || p.nameAr || p.sku, sku: p.sku || '', img: p.img || '', type: p.type || '', live: p.wooStatus === 'publish', priced: p.type !== 'Variable' && !!p.sale && p.vendorId != null, maker: p.vendorId == null ? '' : String(p.vendorId) })); },
+        return PR.list().filter((p) => N(p.nameEn).includes(n) || N(p.nameAr).includes(n) || (sk && String(p.sku || '').toLowerCase().includes(sk))).slice(0, 8).map(flowProduct); },
+      // several SKUs at once (Safwat 3 Dec — pasted together or a sheet of SKUs): each SKU's product exactly (any case), in their order
+      productsBySku: (skus) => { const PR = window.IBProducts; if (!PR || !PR.list) return skus.map(() => null); if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; }
+        const by = new Map(); PR.list().forEach((p) => { const k = String(p.sku || '').trim().toLowerCase(); if (k && !by.has(k)) by.set(k, p); });
+        return skus.map((x) => { const p = by.get(String(x).trim().toLowerCase()); return p ? flowProduct(p) : null; }); },
       // «ارفع شيت» (IBProductSheet): every product record and the categories the sheet's rows are matched to — null while they load
       productRecords: () => { const PR = window.IBProducts; if (!PR || !PR.list) return null; if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; } return PR.list(); },
       productCats: () => { const PR = window.IBProducts; return PR && PR.categories ? PR.categories() : []; } };
   }
+  // a product record as the products step holds it — live / priced: what its edit offers (the bulk price popup takes a simple product
+  // with a price and a maker — else its page)
+  const flowProduct = (p) => ({ id: p.id, name: p.nameEn || p.nameAr || p.sku, sku: p.sku || '', img: p.img || '', type: p.type || '', live: p.wooStatus === 'publish',
+    priced: p.type !== 'Variable' && !!p.sale && p.vendorId != null, maker: p.vendorId == null ? '' : String(p.vendorId) });
   // what the words are read against: the expense kinds, and for the admin the roles' and the members' names (a role or a member said —
   // «عدّل صلاحيات دور العمليات», «غيّر دور أحمد» — 2026-11-29-settings-chat.md)
   function flowCtx() {
@@ -2340,9 +2346,12 @@
       if (spec.quick) return quickOpen(spec.quick);
       if (spec.form) { if (!window.IBAiAction) return 'مش قادر أفتحه دلوقتي'; window.IBAiAction('open_form', { form: spec.form, values: spec.values || {} }); return ''; }
       if (spec.draft) { if (!can().create) return 'الكامبين دي مش متاحة ليك'; draftPopup(spec.draft); return ''; }
+      // the products to the trash — one or several (Safwat 3 Dec): the products page's own confirmation says how many («مسح N منتجات؟»)
       if (spec.trash) { const P = window.IBPages && window.IBPages.all ? window.IBPages.all().products : null; const PR = window.IBProducts;
-        const rec = PR && PR.list ? PR.list().find((x) => String(x.id) === String(spec.trash.id)) : null;
-        if (!P || !P.api || !P.api.toTrash || !rec) return 'المنتج ده مش ظاهر عندي دلوقتي — دوّر عليه تاني'; P.api.toTrash([rec]); return ''; }
+        const want = Array.isArray(spec.trash.items) ? spec.trash.items : [spec.trash]; const all = PR && PR.list ? PR.list() : [];
+        const recs = want.map((p) => all.find((x) => String(x.id) === String(p.id))).filter(Boolean);
+        if (!P || !P.api || !P.api.toTrash || !recs.length || recs.length !== want.length) return want.length > 1 ? 'منتج من دول مش ظاهر عندي دلوقتي — دوّر عليهم تاني' : 'المنتج ده مش ظاهر عندي دلوقتي — دوّر عليه تاني';
+        P.api.toTrash(recs); return ''; }
       // one product's edit: the products page's own popup for it (its confirmation / «انقل» / «حفظ» is the member's), or its page by a link
       // the products' edit (one or several — Safwat 29 Nov): the products page's own popup for them (its confirmation / «انقل» / «حفظ» is the
       // member's), one product's page by a link, or a sheet's review (IBProductSheet — «طبّق» writes)
@@ -2368,7 +2377,7 @@
     if (!(await agLocalTurn(a, q, def.intro || 'تمام — هسألك كام سؤال، وفي الآخر أفتحلك ' + def.popup + ' متملّي والتأكيد منك.'))) return;
     AG.flow[keyOf(a)] = F.create(fl.id, fl.pre); R();
     // a list its steps search (the products) starts loading now, while the member types — not on the first «دوّر»
-    const PR = window.IBProducts; if (def.steps.some((s) => s.kind === 'product' || s.kind === 'products') && PR && PR.ensure) PR.ensure();
+    const PR = window.IBProducts; if (def.steps.some((s) => s.kind === 'products') && PR && PR.ensure) PR.ensure();
     settingsWarm(fl.id); // the settings' lists too (the platforms' state, the roles, the alerts' tree)
   }
   // a step waiting on a list (the products searched, the makers — IBChatFlow's state.loading) is drawn again when that list lands: the
@@ -2393,7 +2402,7 @@
   window.IBChatFlowHost = {
     detect: (t) => { const F = window.IBChatFlow; if (!F) return null; const fl = F.detect(t, flowCtx()); if (!fl) return null; const def = F.FLOWS[fl.id];
       return { id: fl.id, pre: fl.pre, may: flowMay(fl.id), title: def.title, popup: def.popup }; },
-    start: (fl) => { const F = window.IBChatFlow; const PR = window.IBProducts; if (F.FLOWS[fl.id].steps.some((x) => x.kind === 'product') && PR && PR.ensure) PR.ensure(); settingsWarm(fl.id); return F.create(fl.id, fl.pre); },
+    start: (fl) => { const F = window.IBChatFlow; const PR = window.IBProducts; if (F.FLOWS[fl.id].steps.some((x) => x.kind === 'products') && PR && PR.ensure) PR.ensure(); settingsWarm(fl.id); return F.create(fl.id, fl.pre); },
     card: (st, o) => window.IBChatFlow.card(st, { redraw: o.redraw, lists: flowLists(), open: flowOpen, cancel: o.cancel }),
     onLand: (fn) => { hostLanders.add(fn); return () => hostLanders.delete(fn); },
     // the ask popups, phase B: the header's assistant runs a request pick the same way (the flow's state comes back for its card)

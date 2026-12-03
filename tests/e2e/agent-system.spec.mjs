@@ -252,7 +252,7 @@ test('chat-flows phase 4 — «ضيف مصروف»: the popup\'s questions one a
   await expect(pg(page).locator('[data-cf]')).toHaveCount(0); await expect(lastAns(page)).toContainText('الأرقام اللي براقبها دلوقتي');
 });
 
-test('chat-flows phase 4 — «امسح منتج»: a new message mid-steps asks first; the product by its name, then the products page\'s own confirmation over the chat', async ({ page }) => {
+test('chat-flows phase 4 — «امسح منتج»: a new message mid-steps asks first; the product by its name (added when the products land), then the products page\'s own confirmation over the chat', async ({ page }) => {
   await openAi(page, 'التشغيل');
   // the products start loading with the steps; held here so the one «دوّر» meets them still on their way (CI 26 Nov: a press that came
   // before the list waited on another press)
@@ -266,13 +266,51 @@ test('chat-flows phase 4 — «امسح منتج»: a new message mid-steps asks
   await pg(page).locator('#mk-ask').fill('');
   await card.locator('[data-cf-in]').fill('Cushion'); await card.locator('[data-cf-search]').click();
   await expect(card.locator('[data-cf-loading]')).toContainText('بنحمّل المنتجات'); await expect(card.locator('[data-cf-in]')).toBeFocused();
-  land(); // the list lands: its matches show by themselves — no second press — and the box keeps the focus
-  await expect(card.locator('[data-cf-product="9001"]')).toBeVisible(); await expect(card.locator('[data-cf-loading]')).toHaveCount(0);
+  land(); // the list lands: its one match is added by itself — no second press — and the box keeps the focus (several products: Safwat 3 Dec)
+  await expect(card.locator('[data-cf-pcard="9001"]')).toContainText('Cushion'); await expect(card.locator('[data-cf-loading]')).toHaveCount(0);
   await expect(card.locator('[data-cf-in]')).toBeFocused();
-  await card.locator('[data-cf-product="9001"]').click(); await expect(card.locator('[data-cf-done="product"]')).toContainText('Cushion');
+  await card.locator('[data-cf-next="product"]').click(); await expect(card.locator('[data-cf-done="product"]')).toContainText('Cushion');
   await card.locator('[data-cf-open="trash"]').click();
   await expect(page.locator('.modal')).toContainText('مسح المنتج؟'); // the page's own confirmation — nothing sent before its button
   expect(mock.products.find((x) => x.id === 9001).status).not.toBe('trash');
+});
+
+// a paste (a sheet's column copied): the box's own paste event with the clipboard's text
+const paste = (loc, text) => loc.evaluate((el, t) => { el.focus(); const dt = new DataTransfer(); dt.setData('text/plain', t); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
+// Safwat 3 Dec («نفس الكلام في اجراءات حذف او تعديل لأي بيانات للمنتج بحيث المستخدم يقدر يرفع شيت او يضيف اكتر من sku»)
+test('«امسح منتج» — several at once: SKUs pasted from a sheet\'s column or typed with commas, a sheet of SKUs («قايمة منتجات» alone), what was not found said; the page\'s own confirmation for all of them', async ({ page }) => {
+  mock.pushEnabled = true;
+  await openAi(page, 'التشغيل');
+  await send(page, 'امسح منتج');
+  const card = pg(page).locator('[data-cf="trash"]'); await expect(card).toBeVisible(); const box = card.locator('[data-cf-in]');
+  // a column pasted (its «SKU» header too): every SKU added at once, the one the site does not hold said, the box as it was
+  await paste(box, 'SKU\nIBTA4040PAHC000013\nIBTB0CSW6RFTM\nNOPE-404\n');
+  await expect(card.locator('[data-cf-pcard]')).toHaveCount(2);
+  await expect(card.locator('[data-cf-many="2"]')).toContainText('اتضاف 2 منتجات');
+  await expect(card.locator('[data-cf-missing="1"]')).toContainText('NOPE-404'); await expect(card.locator('[data-cf-missing]')).toContainText('اكتب SKU المنتج نفسه');
+  await expect(box).toHaveValue(''); await expect(box).toBeFocused();
+  // typed with a comma: the same — one picked already is said, never twice
+  await box.fill('ibta4040pahc000013, IBTK20035BBLM000003214'); await box.press('Enter');
+  await expect(card.locator('[data-cf-pcard]')).toHaveCount(3); await expect(box).toHaveValue('');
+  await expect(card.locator('[data-cf-many="1"]')).toContainText('اتضاف 1 منتج · منتج كان متضاف قبل كده');
+  // a sheet: the list of SKUs alone (a delete changes nothing else) — its template, then the file; any other column left
+  await card.locator('[data-cf-sheet]').click();
+  await expect(card.locator('[data-cf-sheet-kind]')).toHaveCount(0); await expect(card.locator('[data-cf-sheet-one="list"]')).toContainText('عمود SKU');
+  await expect(card.locator('[data-cf-sheet-tpl="list"]')).toBeVisible();
+  await card.locator('[data-cf-sheet-file]').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from('Name,SKU\nCurtain,IBTAMCTOWM200X10014\nMirror,IBTK20035BBLM000003214\n') });
+  await expect(card.locator('[data-cf-sheet-panel]')).toHaveCount(0); // back to the search with its products picked
+  await expect(card.locator('[data-cf-pcard]')).toHaveCount(4); await expect(card.locator('[data-cf-many="1"]')).toContainText('اتضاف 1 منتج من الشيت · منتج كان متضاف قبل كده');
+  await card.locator('[data-cf-unpick="9004"]').click(); await expect(card.locator('[data-cf-next="product"]')).toHaveText('التالي (3 منتجات)');
+  await card.locator('[data-cf-next="product"]').click();
+  await expect(card.locator('[data-cf-done="product"]')).toContainText('3 منتجات: Cushion، Macrame Feathers، Macrame Curtain');
+  await card.locator('[data-cf-open="trash"]').click();
+  const m = page.locator('.modal[role=dialog]', { hasText: 'مسح 3 منتجات؟' }); await expect(m).toBeVisible(); // the page's own, with their names
+  await expect(m).toContainText('Macrame Curtain');
+  expect(mock.products.filter((x) => [9001, 9002, 9003].includes(x.id)).some((x) => x.status === 'trash')).toBe(false); // nothing before its button
+  await m.getByRole('button', { name: 'انقل للمهملات' }).click(); await expect(m).toHaveCount(0);
+  await expect.poll(() => (mock.productWrites || []).filter((w) => w.action === 'products_trash').flatMap((w) => w.ids).sort()).toEqual([9001, 9002, 9003]);
+  expect(mock.products.find((x) => x.id === 9004).status).not.toBe('trash'); // the one taken off stays
+  expect(asks().length).toBe(0); // the system's own steps — no model
 });
 
 test('chat-flows — «كمّل اللي كنا فيه» gives the chat box its focus back only while the focus is free: a field the member moved to before that frame keeps it and what is typed in it (CI 1604, 28 Nov)', async ({ page }) => {
@@ -460,6 +498,22 @@ test('«تعديل منتج» — several products (Enter / a pick adds, × take
   await page.locator('[data-psheet-apply]').click(); await expect(rev).toHaveCount(0);
   const w = (mock.productWrites || []).slice(before); expect(w.map((x) => x.action)).toEqual(['products_batch']);
   expect(w[0].update).toEqual([{ id: 9001, regular_price: '700', sale_price: '650' }]);
+});
+test('«تعديل منتج» — a sheet of SKUs («قايمة منتجات», first of the kinds) picks the products, then the edit is asked as for picked ones', async ({ page }) => {
+  await openAi(page, 'التشغيل');
+  await send(page, 'عدل منتج');
+  const card = pg(page).locator('[data-cf="productEdit"]'); await expect(card).toBeVisible();
+  await card.locator('[data-cf-sheet]').click();
+  await expect(card.locator('[data-cf-sheet-kind]')).toHaveCount(5); await expect(card.locator('[data-cf-sheet-kind]').first()).toContainText('قايمة منتجات');
+  await card.locator('[data-cf-sheet-kind="list"]').click(); await expect(card).toContainText('عمود واحد: SKU');
+  await card.locator('[data-cf-sheet-file]').setInputFiles({ name: 'mine.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Regular Price\nIBTA4040PAHC000013,1\nIBTB0CSW6RFTM,\n') });
+  await expect(card.locator('[data-cf-pcard]')).toHaveCount(2); await expect(card.locator('[data-cf-many="2"]')).toContainText('اتضاف 2 منتجات من الشيت');
+  await card.locator('[data-cf-next="product"]').click();
+  await expect(card.locator('[data-cf-done="product"]')).toContainText('2 منتجات: Cushion، Macrame Feathers');
+  await expect(card.locator('[data-cf-opt="publish"]')).toBeVisible(); // its edits asked — nothing of the sheet's other columns written
+  await card.locator('[data-cf-opt="publish"]').click(); await card.locator('[data-cf-open="productEdit"]').click();
+  await expect(page.locator('.modal')).toBeVisible(); await page.keyboard.press('Escape');
+  expect((mock.productWrites || []).length).toBe(0); expect(asks().length).toBe(0);
 });
 // a redraw keeps what the member types in a step's box (IBChatFlow keepBox — CI 30 Nov): the products landing draws the card again and
 // adds the SKU Enter was pressed on while they loaded — only that text leaves the box; what was typed on since stays, with the focus

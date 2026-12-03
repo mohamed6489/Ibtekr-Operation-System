@@ -21,6 +21,18 @@ test('the templates: SKU first, then the owner\'s sheets\' own column names for 
   assert.deepEqual(J(PS.TEMPLATES.state), ['SKU', 'Status', 'Product Category']);
 });
 
+// «قايمة منتجات» (Safwat 3 Dec — «امكانية اني ارفع اكتر من منتج او ارفع شيت … يرفع شيت او يضيف اكتر من sku»): a column of SKUs that only
+// picks the products (the price scan, the delete, the edit's own pick) — not one of the sheets that change them
+test('the list of products: SKU alone, any other column left (the site\'s own export goes as it is); its SKUs in order, each once', () => {
+  assert.deepEqual(J(PS.LIST), ['list', 'قايمة منتجات', 'عمود SKU — المنتجات اللي فيه بتتحدد، وأي عمود تاني بيتساب']);
+  assert.ok(!PS.KINDS.some((k) => k[0] === 'list')); assert.deepEqual(J(PS.TEMPLATES.list), ['SKU']);
+  const c = PS.check('list', [['Name', 'sku', 'Regular Price'], ['Vase', 'IBTKB0999-RE', '1'], ['', '', ''], ['Lamp', 'ibtkb1000', ''], ['x', 'IBTKB0999-re', ''], ['y', '', '']]);
+  assert.deepEqual(J(c.cols), { sku: 1 }); assert.equal(c.rows.length, 4);
+  assert.deepEqual(J(PS.skus(c)), ['IBTKB0999-RE', 'ibtkb1000']); // the empty row and the cell out, the SKU said twice once (any case)
+  assert.match(PS.check('list', [['Name'], ['Vase']]).error, /عمود SKU/); assert.match(PS.check('list', []).error, /فاضي/);
+  assert.deepEqual(J(PS.skus(PS.check('list', [['SKU']]))), []); assert.deepEqual(J(PS.skus(null)), []);
+});
+
 test('check: the header against the kind\'s template — case and spaces aside; no SKU, a column of another kind, or nothing of this one refuse it', () => {
   const ok = PS.check('prices', [['sku', 'regular price', 'SALE PRICE'], ['IBTKB1000', '900', '750']]);
   assert.deepEqual(J(ok.cols), { sku: 0, regular: 1, sale: 2 }); assert.equal(ok.rows.length, 1);

@@ -293,6 +293,70 @@ test('subscriptions (0209): one with no payment here, its day written from «ت�
   await expect.poll(() => (mock.accSubs.find((x) => x.name_key === 'canva') || {}).cycle).toBe('life');
 });
 
+// Safwat 3 Dec («ظبط فلاتر الاشتراك بشكل منطقي و منظم» — 2026-12-01-accounts-sheet.md decision 7, the table's filter): the table's own
+// «فلتر» — the state in words (never «باقي N يوم»), the renewal day, the kind, the cycle, the plan, the price, the last payment — and its
+// «ترتيب», by state first (the ones needing renewal on top, the stopped last); the kit's automatic filter is gone from this table
+test('subscriptions: the filter by state in words, kind, cycle, plan, price and two days; the order by state puts the stopped last', async ({ page }) => {
+  const day = (n) => cairoDay(n);
+  const sub = (id, name, ends, usd, plan) => ({ id, on_date: day(-30), direction: 'withdraw', category: 'الاشتراكات', beneficiary: name, beneficiary_other: false, amount: 1000, note: null, sub_name: name, sub_is_other: false,
+    sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: null, sub_usd: usd, sub_plan: plan || null, details: null, staff_kind: null, reason: null, account: null, created_by: null, created_at: day(-30) + 'T10:00:00Z', voided_at: null });
+  mock.acc.acc_expenses.push(sub(90, 'Figma', day(200), 170, 'Pro'), sub(91, 'Slack', day(300), 15), sub(92, 'Canva', day(20), 22), sub(93, 'Notion', day(-10), null));
+  const row = (name_key, x) => Object.assign({ name_key, status: 'active', hold_until: null, cycle: null, deleted_at: null, price_usd: null, plan: null, kind: null, name: null, ends: null, prior_usd: null, note: null }, x);
+  mock.accSubs.push(row('slack', { status: 'paused', kind: 'Software' }), row('figma', { kind: 'Software', cycle: '1y' }), row('canva', { kind: 'Web Service', cycle: '1m' }));
+  await openAccounts(page);
+  await tab(page, 'الاشتراكات').click();
+  const card = main(page).locator('.table-card', { has: page.locator('.subs-tbl') });
+  const names = () => main(page).locator('.subs-tbl tbody tr [data-sub-menu]').evaluateAll((els) => els.map((e) => e.getAttribute('data-sub-menu')));
+  // the order «حسب الحالة»: انتهى · قرب يتجدد · ساري · متوقف
+  await expect.poll(names).toEqual(['Notion', 'Canva', 'Figma', 'Slack']);
+  await expect(card.locator('[data-sm-btn="subs"]')).toContainText('حسب الحالة');
+  await expect(card.locator('[data-fm-btn^="auto"], [data-sm-btn^="auto"]')).toHaveCount(0);
+  await expect(card.locator('[data-th-sub]')).toContainText('4 من 4 اشتراك');
+  // the groups in their order; the state's seven words in theirs
+  const open = async () => { await card.locator('[data-fm-btn="subs"]').click(); await expect(page.locator('[data-fm-menu="subs"]')).toBeVisible(); return page.locator('[data-fm-menu="subs"]'); };
+  let menu = await open();
+  await expect(menu.locator('[data-fm-tab] .fm-tl')).toHaveText(['الحالة', 'تاريخ التجديد', 'النوع', 'دورة التجديد', 'الباقة', 'السعر ($)', 'تاريخ آخر دفعة']);
+  await expect(menu.locator('[data-fm-key="state"] .opt')).toHaveText(['ساري', 'قرب يتجدد', 'انتهى', 'من غير تاريخ تجديد', 'مدى الحياة', 'معلّق', 'متوقف']);
+  await menu.locator('[data-fm="state:paused"]').click(); await menu.locator('[data-fm="state:expired"]').click();
+  await expect(menu.locator('[data-fm-apply]')).toHaveText('اعرض 2 اشتراك');
+  await menu.locator('[data-fm-apply]').click();
+  await expect.poll(names).toEqual(['Notion', 'Slack']);
+  await expect(card.locator('[data-af="subs"] [data-af-chip]')).toHaveCount(2);
+  await expect(card.locator('[data-af="subs"]')).toContainText('الحالة: متوقف'); await expect(card.locator('[data-af="subs"]')).toContainText('الحالة: انتهى');
+  await expect(card.locator('[data-th-sub]')).toContainText('2 من 4 اشتراك');
+  await card.locator('[data-af="subs"] [data-af-clear]').click();
+  await expect.poll(names).toEqual(['Notion', 'Canva', 'Figma', 'Slack']);
+  // the kind: the list's kinds, then «من غير نوع»; the cycles on the rows, the shortest first; the plans, then «من غير باقة»
+  menu = await open();
+  await menu.locator('[data-fm-tab="kind"]').click();
+  await expect(menu.locator('[data-fm-key="kind"] .opt')).toHaveText(['Plugin', 'Software', 'Hosting', 'Web Service', 'دومين', 'من غير نوع']);
+  await menu.locator('[data-fm-tab="cycle"]').click();
+  await expect(menu.locator('[data-fm-key="cycle"] .opt')).toHaveText(['شهري', 'سنوي']);
+  await menu.locator('[data-fm-tab="plan"]').click();
+  await expect(menu.locator('[data-fm-key="plan"] .opt')).toHaveText(['Pro', 'من غير باقة']);
+  await menu.locator('[data-fm-tab="kind"]').click(); await menu.locator('[data-fm="kind:Software"]').click();
+  await menu.locator('[data-fm-apply]').click();
+  await expect.poll(names).toEqual(['Figma', 'Slack']);
+  await card.locator('[data-af="subs"] [data-af-clear]').click();
+  // the price: «لا يوجد» = no dollars written; the renewal day: a period
+  menu = await open();
+  await menu.locator('[data-fm-tab="usd"]').click(); await menu.locator('[data-fm="usd:none"]').click();
+  await menu.locator('[data-fm-apply]').click();
+  await expect.poll(names).toEqual(['Notion']);
+  await card.locator('[data-af="subs"] [data-af-clear]').click();
+  menu = await open();
+  await menu.locator('[data-fm-tab="ends"]').click();
+  await menu.locator('[data-fm-range="ends:0"]').fill(day(0)); await menu.locator('[data-fm-range="ends:1"]').fill(day(60));
+  await menu.locator('[data-fm-apply]').click();
+  await expect.poll(names).toEqual(['Canva']);
+  await card.locator('[data-af="subs"] [data-af-clear]').click();
+  // «ترتيب»: the name, then the latest renewal first (no day last)
+  await card.locator('[data-sm-btn="subs"]').click(); await page.getByRole('option', { name: 'الاسم: أ ← ي' }).click();
+  await expect.poll(names).toEqual(['Canva', 'Figma', 'Notion', 'Slack']);
+  await card.locator('[data-sm-btn="subs"]').click(); await page.getByRole('option', { name: 'الأبعد تجديدًا الأول' }).click();
+  await expect.poll(names).toEqual(['Slack', 'Figma', 'Canva', 'Notion']);
+});
+
 test('makers: Dokan balance, the open Dokan request, a deposit recorded here lowers the net; the brief and the Dokan statement read-only', async ({ page }) => {
   await openAccounts(page);
   await page.evaluate(() => window.IBReportBlocks.periodSet('makers-acc', { from: '2020-01-01', to: '2030-12-31' })); // Safwat 24 Nov: the tab's period — every date here

@@ -85,3 +85,33 @@ test('0209: the lifetime cycle — «مدى الحياة», no next end, no year
   assert.equal(S.quiet({ status: 'active', cycle: 'life' }, '2026-12-02'), true);
   assert.equal(S.quiet({ status: 'active', cycle: '1y' }, '2026-12-02'), false);
 });
+
+// Safwat 3 Dec («ظبط فلاتر الاشتراك بشكل منطقي و منظم»): the table's filter is one word per row, not «باقي N يوم»; its order by state
+// puts the ones needing renewal on top and the stopped last; a row with no renewal day goes last in either direction
+test('the table\'s filter and order: the row\'s state in words, the cycles shortest first, by state then the soonest renewal', () => {
+  const row = (kind, x) => Object.assign({ st: { kind }, life: false, ends: '', expired: false, due: false }, x);
+  assert.deepEqual(plain(S.ROW_STATES.map((o) => o[0])), ['ok', 'due', 'expired', 'undated', 'life', 'hold', 'paused']);
+  assert.deepEqual(plain(S.ROW_STATES.map((o) => o[1])), ['ساري', 'قرب يتجدد', 'انتهى', 'من غير تاريخ تجديد', 'مدى الحياة', 'معلّق', 'متوقف']);
+  assert.equal(S.rowState(row('active', { ends: '2027-01-01' })), 'ok');
+  assert.equal(S.rowState(row('active', { ends: '2026-12-10', due: true })), 'due');
+  assert.equal(S.rowState(row('active', { ends: '2026-06-29', expired: true })), 'expired');
+  assert.equal(S.rowState(row('active', {})), 'undated');
+  assert.equal(S.rowState(row('active', { life: true, ends: '2026-12-03' })), 'life');
+  // stopped / held win over the days (an expired one that was stopped is «متوقف»)
+  assert.equal(S.rowState(row('paused', { ends: '2025-05-28', expired: true })), 'paused');
+  assert.equal(S.rowState(row('hold', { ends: '2027-01-01' })), 'hold');
+  // the cycles' choices: monthly … yearly … years … lifetime; none = a year
+  const cyc = ['life', '10y', '1y', '6m', '1m', '5y', '5m', '2w', '45d'];
+  assert.deepEqual(plain(cyc.slice().sort((a, b) => S.cycleDays(a) - S.cycleDays(b))), ['2w', '1m', '45d', '5m', '6m', '1y', '5y', '10y', 'life']);
+  assert.equal(S.cycleDays(null), 365); assert.equal(S.cycleDays('month'), 30);
+  // the order «حسب الحالة»: انتهى · قرب يتجدد · ساري · من غير تاريخ · مدى الحياة · معلّق · متوقف, each by the soonest renewal
+  const rows = [row('paused', { name: 'capcut', ends: '2026-05-14', expired: true }), row('active', { name: 'Hostinger', ends: '2028-06-30' }),
+    row('active', { name: 'WPML', ends: '2026-06-29', expired: true }), row('active', { name: 'Woodmart', life: true, ends: '2026-12-01' }),
+    row('active', { name: 'figma', ends: '2027-02-11' }), row('active', { name: 'perfmatters', ends: '2027-01-06', due: true }),
+    row('active', { name: 'Dokan' }), row('hold', { name: 'Canva', ends: '2027-03-01' }), row('active', { name: 'WP Rocket', ends: '2026-10-30', expired: true })];
+  assert.deepEqual(rows.slice().sort(S.byState).map((x) => x.name), ['WPML', 'WP Rocket', 'perfmatters', 'figma', 'Hostinger', 'Dokan', 'Woodmart', 'Canva', 'capcut']);
+  // the soonest / the latest renewal: a lifetime one or one with no day last either way
+  assert.deepEqual(rows.slice().sort(S.bySoon).map((x) => x.name).slice(-2), ['Woodmart', 'Dokan']);
+  assert.deepEqual(rows.slice().sort(S.byFar).map((x) => x.name), ['Hostinger', 'Canva', 'figma', 'perfmatters', 'WP Rocket', 'WPML', 'capcut', 'Woodmart', 'Dokan']);
+  assert.equal(S.renewDay({ life: true, ends: '2026-12-01' }), ''); assert.equal(S.renewDay({ ends: '2027-01-01' }), '2027-01-01');
+});

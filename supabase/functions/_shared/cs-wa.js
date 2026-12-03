@@ -15,8 +15,10 @@ export const STATES = ['offline', 'qr', 'connecting', 'connected', 'logged_out']
 export const MAX_TEXT = 4000;
 export const CLAIM_MS = 2 * 60 * 1000; // an outgoing message / recipient handed to the bridge is its own for two minutes
 // decision 3: on the orders' number the bridge gets one automatic message a call (it checks the number, «types», then waits 20–45 s);
-// an automatic one left waiting longer than STALE_AUTO_MS (the bridge was down) never goes out — no «we got your order» two days late
-export const PACED = ['wa3'];
+// an automatic one left waiting longer than STALE_AUTO_MS (the bridge was down) never goes out — no «we got your order» two days late.
+// WhatsApp 2 (the makers' number) the same since the alerts send the makers their own (0213 — «المبتكرين» في المستلم, Safwat 3 Dec): a
+// team's reply never waits behind a row of automatic alerts, and an alert the bridge could not send for 12 hours stays unsent
+export const PACED = ['wa2', 'wa3'];
 export const STALE_AUTO_MS = 12 * 60 * 60 * 1000;
 /** the queued rows of a channel → { take: the rows to hand the bridge now, stale: the automatic rows too old to send } (rows in
  *  their queue order: { id, kind, created_at, claimed_at, meta }; a row the bridge claimed less than CLAIM_MS ago is still its own;

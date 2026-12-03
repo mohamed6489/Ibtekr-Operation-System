@@ -5,7 +5,7 @@
 // old ones by the rule's «تفاصيل الظهور». The bell draws the sections from notif_sections. The channels: a rule that names e-mail /
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
-import { catalogue as CAT, hidePlan, nowOf, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import { catalogue as CAT, hidePlan, makerPlan, nowOf, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import { bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
@@ -367,6 +367,9 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
       return rows(await db.from('acc_vendor_moves').select('id, vendor_id, direction, kind, kind_name, amount, created_at').eq('direction', st).is('voided_at', null).gte('created_at', since).limit(300))
         .map((x) => ({ id: 'vmove:' + x.id, name: vs.get(String(x.vendor_id)) ?? 'مبتكر', state: st === 'deposit' ? 'إيداع' : 'سحب', line: (vs.get(String(x.vendor_id)) ?? 'مبتكر') + ' · ' + String(x.kind_name ?? x.kind) + ' ' + money(Number(x.amount)), entity: 'accounts-makers',
+          // the amount for his own message (0213 — «المبتكرين» في المستلم): the fixed kind word (عربون · مواصلات) and the money — never the
+          // team's own title of a correction
+          sm: (st === 'withdraw' && (x.kind === 'عربون' || x.kind === 'مواصلات') ? x.kind + ' ' : '') + money(Number(x.amount)),
           group: { g: 'vendor', id: String(x.vendor_id), name: vs.get(String(x.vendor_id)) ?? 'مبتكر' } as Group }));
     }
     case 'accounts.real': {
@@ -809,10 +812,13 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 
 // opts.quiet (Safwat 1 Dec [#13]): the quiet hours — the bell's rows are written, no e-mail / WhatsApp goes out (`held` counts what
 // waited); opts.heldSince: the first tick after them sends what was written since with its own
-export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null } = {}): Promise<Json> {
+// opts.outside (0213 — «المبتكرين» في المستلم, Safwat 3 Dec): the channels open to the makers now (e-mail · WhatsApp — WhatsApp 2 linked);
+// the alert's own maker's messages come back as `ext` (index.ts keeps them in notif_ext_out and sends them — after the quiet hours)
+export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[] } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience').limit(500); // 0212: the recipients' level
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl').limit(500); // 0213: the alert's own maker
+  if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience').limit(500); // before 0213; 0212: the recipients' level
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant').limit(500); // before 0212 (everyone in the roles); 0194: «لحظي»
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level').limit(500); // before 0194; 0165: the level the admin picked
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds').limit(500); // before 0165
@@ -829,7 +835,7 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   const reads = new Map<string, string>();
   const shownIds = shown.map((a) => a.id);
   for (let i = 0; i < shownIds.length; i += 500) for (const r of rows(await db.from('alert_reads').select('alert_id, read_at').in('alert_id', shownIds.slice(i, i + 500)))) reads.set(String(r.alert_id), String(r.read_at));
-  const inserts: Json[] = []; const retired: number[] = []; const hides: Json[] = []; const ranIds: string[] = [];
+  const inserts: Json[] = []; const retired: number[] = []; const hides: Json[] = []; const ranIds: string[] = []; const ext: Json[] = [];
   for (const rule of rules) {
     try {
       const mine = shown.filter((a) => a.rule_id === rule.id);
@@ -858,6 +864,13 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
           const existing = rows(await db.from('alerts').select('id, entity_id, user_id, at, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000));
           const plan = writePlan({ rule: p, ents, existing, members: w.members, roles: w.roles, now: ctx.now, lineFor: lineOf(p), clock: nowOf(ctx.cairo, ctx.nowMs) });
           inserts.push(...plan.inserts); retired.push(...plan.retire); sum.replaced += plan.retire.length;
+          // the alert's own maker (0213): his message on the channels open to him — never the bell; his messages before keep it once
+          // per thing (an event) or by the repeat (a state)
+          if (rule.makers === true && (opts.outside ?? []).length && CAT.makerOwned(p.element, p.type, p.state)) {
+            const ids = ents.map((e) => e.id).slice(0, 500);
+            const sent = ids.length ? rows(await db.from('notif_ext_out').select('entity_id, vendor_id, ch, at').eq('rule_id', rule.id).in('entity_id', ids).limit(20_000)) : [];
+            ext.push(...makerPlan({ rule: p, ents, sent, now: ctx.now, clock: nowOf(ctx.cairo, ctx.nowMs), channels: opts.outside ?? [] }));
+          }
         }
         const inState = kind === 'state' && ents ? new Set(ents.map((e) => e.id)) : null;
         hides.push(...hidePlan({ rule: p, alerts: its.filter((a) => !retired.includes(a.id)), inState, reads, now: ctx.now }));
@@ -883,10 +896,10 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
   }
   const planned = outboundPlan({ rules, inserts: waited.concat(inserts), gates: opts.gates || {} });
   const outbound = opts.quiet ? [] : planned; const held = opts.quiet ? planned.length : 0;
-  if (opts.dry) return { ...sum, out: outbound.length, ...(held ? { held } : {}), preview: inserts.slice(0, 50).map((a) => ({ title: a.title, to: a.user_id, rule: a.rule_id })) };
+  if (opts.dry) return { ...sum, out: outbound.length, ...(held ? { held } : {}), ...(ext.length ? { ext: ext.length } : {}), preview: inserts.slice(0, 50).map((a) => ({ title: a.title, to: a.user_id, rule: a.rule_id })) };
   for (let i = 0; i < inserts.length; i += 500) { const { error } = await db.from('alerts').insert(inserts.slice(i, i + 500)); if (error) throw new Error('db alerts ' + (error.code ?? '')); }
   const byTime = new Map<string, number[]>(); for (const h of hides) { const l = byTime.get(h.hide_at) ?? []; l.push(h.id); byTime.set(h.hide_at, l); }
   for (const [at, list] of byTime) for (let i = 0; i < list.length; i += 500) await db.from('alerts').update({ hide_at: at }).in('id', list.slice(i, i + 500));
   if (ranIds.length) await db.from('notif_rules').update({ last_run: ctx.now }).in('id', ranIds);
-  return { ...sum, outbound, ...(held ? { held } : {}) };
+  return { ...sum, outbound, ext, ...(held ? { held } : {}) };
 }

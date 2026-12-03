@@ -18,7 +18,9 @@ insert into public.alerts (kind, title, user_id, entity_id, meta) values
 do $$ begin
   -- 0172: the sub-orders' rules are out (the element stays in the catalogue); a maker's waiting withdrawal is the state that stays
   if (select show from public.notif_rules where element = 'makers' and type = 'accounts' and state = 'withdraw_wait' limit 1) is distinct from 'until_state' then raise exception 'case a state stays till it changes failed'; end if;
-  if exists (select 1 from public.notif_rules where element = 'subs') then raise exception 'case 0172 the sub-orders rules are out failed'; end if;
+  -- (the seeded ones — created_by null; a rule the admin adds on the element later is his: 0172 keeps the element in the catalogue, and the
+  -- live project has two since 2 Dec)
+  if exists (select 1 from public.notif_rules where element = 'subs' and created_by is null) then raise exception 'case 0172 the sub-orders rules are out failed'; end if;
   if exists (select 1 from public.notif_rules where element = 'daily' and type = 'summary' and (show, hours) is distinct from ('until_read', 2)) then raise exception 'case the daily summary is info failed'; end if;
   if exists (select 1 from public.notif_rules where element = 'makers' and type = 'making' and state = 'confirmed' and (show, hours) is distinct from ('until_read', 2)) then raise exception 'case an info event goes 2 hours after read failed'; end if;
   if exists (select 1 from public.notif_rules where element = 'makers' and type = 'accounts' and state = 'withdraw' and (show, hours) is distinct from ('until_read', 6)) then raise exception 'case an important event stays till read + 6 failed'; end if;

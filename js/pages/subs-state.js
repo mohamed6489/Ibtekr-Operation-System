@@ -68,6 +68,27 @@
   }
   const quiet = (row, today) => { const s = stateOf(row, today); return s.deleted || s.kind !== 'active' || isLife(row && row.cycle); }; // no alert, not «محتاجة تجديد»
   const STATE_NAMES = { active: 'نشط', paused: 'متوقف', hold: 'معلّق' };
-  const api = { keyOf, addMonths, addDays, HOLDS, holdUntil, holdOk, UNITS, CYCLES, LIFE, isLife, cycleParts, normCycle, cycleOk, cycleOf, cycleName, nextEnd, paidYears, yearly, stateOf, quiet, STATE_NAMES };
+  // the table's filter and order (Safwat 3 Dec — «ظبط فلاتر الاشتراك بشكل منطقي و منظم»): one word per row in place of «باقي N يوم»
+  // (the kit's automatic filter listed every row's days as a status). A row is the page's subsRows one: { st: { kind }, life, ends,
+  // expired, due }. ROW_STATES = the filter's choices in their order; URGENCY = the order «حسب الحالة» (the ones needing renewal on top,
+  // the stopped last)
+  const ROW_STATES = Object.freeze([['ok', 'ساري'], ['due', 'قرب يتجدد'], ['expired', 'انتهى'], ['undated', 'من غير تاريخ تجديد'], ['life', 'مدى الحياة'], ['hold', 'معلّق'], ['paused', 'متوقف']]);
+  const URGENCY = Object.freeze(['expired', 'due', 'ok', 'undated', 'life', 'hold', 'paused']);
+  function rowState(x) {
+    const r = x || {}; const k = r.st && r.st.kind;
+    if (k === 'paused' || k === 'hold') return k;
+    if (r.life) return 'life';
+    if (!r.ends) return 'undated';
+    return r.expired ? 'expired' : r.due ? 'due' : 'ok';
+  }
+  // a cycle's length in days — the cycles' choices from the shortest (monthly) to lifetime; none = a year
+  function cycleDays(c) { if (isLife(c)) return Infinity; const p = cycleParts(c) || { n: 1, u: 'y' }; return p.n * (p.u === 'd' ? 1 : p.u === 'w' ? 7 : p.u === 'm' ? 30 : 365); }
+  // the renewal day of a row (a lifetime one has none); a row with no day goes last whichever the direction
+  const renewDay = (x) => (x && !x.life && x.ends) || '';
+  const byDay = (dir) => (a, b) => { const x = renewDay(a), y = renewDay(b); return x && y ? (x < y ? -dir : x > y ? dir : 0) : x ? -1 : y ? 1 : 0; };
+  const bySoon = byDay(1); const byFar = byDay(-1);
+  const byState = (a, b) => URGENCY.indexOf(rowState(a)) - URGENCY.indexOf(rowState(b)) || bySoon(a, b);
+  const api = { keyOf, addMonths, addDays, HOLDS, holdUntil, holdOk, UNITS, CYCLES, LIFE, isLife, cycleParts, normCycle, cycleOk, cycleOf, cycleName, nextEnd, paidYears, yearly, stateOf, quiet, STATE_NAMES,
+    ROW_STATES, URGENCY, rowState, cycleDays, renewDay, bySoon, byFar, byState };
   if (typeof window !== 'undefined') window.IBSubs = api;
 })();

@@ -8,6 +8,8 @@
        o = { id, label, value: { instant, at }, draft, instant: true | false | { label }, help, note, onChange(v) }
        · instant false = «في ميعاد» only (o.note says why); { label } = the first choice under another name («زي ميعاد الدور»)
        · compact (with instant false): the time alone — no choice above it, the line under it only when it is wrong (a table's cell)
+       · modes false (with instant false): no choice above it, the line under it as always (the alert form — its own «وقت الإرسال» list
+         says «ميعاد محدد» / «ميعاد ويوم محدد» above)
        · draft: an object the caller keeps between its own redraws — what is typed stays, right or wrong (filled from value.at)
        · onChange(v): v = { instant, at: 'HH:MM' | null, error: null | string } — at null while what is typed is not a time
      IBSendTime.parts('HH:MM') → { h: '9', m: '05', ap: 'ص' }      IBSendTime.join(h, m, ap) → 'HH:MM' | null
@@ -67,7 +69,7 @@
       const hint = h('div', { class: err ? 'err-msg' : 'help', id: id + '-hint', role: err ? 'alert' : false, 'data-st-hint': '' }, err || (instant ? (o.helpNow || o.help || '') : (o.help || 'اكتب الساعة من 1 لـ 12 والدقيقة من 00 لـ 59 واختار ص أو م.')));
       [modes, ap].forEach(arrows);
       const bare = !!o.compact && !first;
-      wrap.replaceChildren(...[o.label ? h('span', { class: 'flabel', id: id + '-l' }, o.label) : null, bare ? null : modes, time, bare && !err ? h('div', { class: 'help', id: id + '-hint', 'data-st-hint': '', hidden: true }) : hint,
+      wrap.replaceChildren(...[o.label ? h('span', { class: 'flabel', id: id + '-l' }, o.label) : null, bare || (o.modes === false && !first) ? null : modes, time, bare && !err ? h('div', { class: 'help', id: id + '-hint', 'data-st-hint': '', hidden: true }) : hint,
         !first && o.note ? h('div', { class: 'help st-note', 'data-st-note': '' }, o.note) : null].filter(Boolean));
       wrap.classList.toggle('st-compact', bare);
       wrap.setAttribute('data-st-value', instant ? 'now' : (join(d.h, d.m, d.ap) || ''));

@@ -1126,3 +1126,43 @@ Deno.test('orders › shipping › cod_error: a refusal on a shipment Bosta fini
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
   assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cod').map((a: any) => a.entity_id), ['cod:703']);
 });
+
+// Safwat 3 Dec (2026-12-03-alert-timing.md): «التقييم الشهري» has no «قبلها بكام يوم» — the rule's days of the month say when; a «due»
+// rule counts as run only when something was due (the monthly ones ran on the 1st with nothing due and never alerted); the recipients'
+// level («الكل» · «مدير» · «موظف», «الإدارة» always)
+Deno.test('alert timing (0212): the monthly evaluation on its day of the month, without a number before it; one alert a month', async () => {
+  const s = withRules([rule('r-eval', { name: 'جه وقت التقييم', element: 'team', type: 'status', state: 'eval_due', at: '09:00', repeat: 'days', days: [28], show: 'until_read', hours: 6, roles: ['admin'] })]);
+  await cron(s.deps); assertEquals(s.db.rows('alerts').length, 0, 'the 8th is not one of its days');
+  const on28 = { ...s.deps, now: () => '2026-11-28T07:30:00.000Z' }; // 9:30 Cairo
+  const r = await cron(on28); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const A = s.db.rows('alerts'); assertEquals(A.map((a: any) => [a.user_id, a.entity_id]), [[ADMIN, 'eval:2026-11']]);
+  assert(A[0].body.includes('فاضل 2 يوم على تقييم الشهر'), A[0].body);
+  assertEquals(s.db.rows('notif_rules')[0].last_run, '2026-11-28T07:30:00.000Z');
+  // a number saved before 0212 changes nothing: no gate
+  await s.db.from('notif_rules').update({ param: 1, last_run: null }).eq('id', 'r-eval');
+  await cron({ ...s.deps, now: () => '2026-11-28T08:00:00.000Z' }); assertEquals(s.db.rows('alerts').length, 1, 'the month\'s alert is not written twice');
+});
+
+Deno.test('alert timing (0212): a «due» rule that finds nothing due is looked at again — it counts as run the day something comes', async () => {
+  const s = withRules([rule('r-subs-due', { name: 'اشتراك قرب يتجدد', element: 'accounts', type: 'subs', state: 'due', at: '09:00', repeat: 'monthly', show: 'fixed', hours: 24, roles: ['admin'], param: 3 })],
+    (seed) => { seed.acc_expenses = [{ id: 'e1', on_date: '2026-01-01', direction: 'withdraw', category: 'الاشتراكات', amount: 100, sub_name: 'Canva', sub_ends: '2026-11-20', voided_at: null, created_at: '2026-01-01T00:00:00Z' }]; });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals([s.db.rows('alerts').length, s.db.rows('notif_rules')[0].last_run], [0, null], 'the 8th: nothing due within 3 days, the month not spent');
+  await cron({ ...s.deps, now: () => '2026-11-17T07:15:00.000Z' }); // 3 days before
+  assertEquals(s.db.rows('alerts').map((a: any) => a.entity_id), ['sub:Canva:2026-11-20']);
+  assertEquals(s.db.rows('notif_rules')[0].last_run, '2026-11-17T07:15:00.000Z');
+  await cron({ ...s.deps, now: () => '2026-11-18T07:15:00.000Z' }); assertEquals(s.db.rows('alerts').length, 1, 'the month spent now: not again');
+});
+
+Deno.test('alert timing (0212): the recipients\' level — «مدير» the role\'s managers, «موظف» its employees, «الإدارة» always', async () => {
+  const BOSS = '00000000-0000-4000-8000-0000000000b1';
+  const s = withRules([rule('r-mgr', { name: 'غير مؤكد للمديرين', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin', 'cs'], audience: 'manager' }),
+    rule('r-emp', { name: 'غير مؤكد للموظفين', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['cs'], audience: 'employee' }),
+    rule('r-all', { name: 'غير مؤكد للكل', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin', 'cs'] })],
+    (seed) => { seed.profiles.push({ id: BOSS, name: 'مدير خدمة العملاء', email: 'boss@x.test', phone: null, role_id: 'cs', level: 'manager', status: 'active' }); });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const to = (rid: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === rid).map((a: any) => a.user_id).sort();
+  assertEquals(to('r-mgr'), [ADMIN, BOSS].sort(), 'the admin and the cs manager — not the cs employee');
+  assertEquals(to('r-emp'), [CS], 'the cs employee (no level saved = employee) — not the manager');
+  assertEquals(to('r-all'), [ADMIN, CS, BOSS].sort(), 'no level saved = everyone in the roles');
+});

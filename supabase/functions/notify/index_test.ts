@@ -1036,6 +1036,125 @@ Deno.test('the quiet hours (Safwat 1 Dec): the bell\'s row is written at once, t
   assertEquals(g.mails.length, 0, 'nothing to say about an order already confirmed');
 });
 
+// ---------------------------------------------------------------- the alert's own maker (0213 — «المبتكرين» في المستلم, Safwat 3 Dec)
+// «المقصود بيها المبتكر صاحب الحدث مش كل المبتكرين» · «عمرها ما تتبعتلو علي الجرس … بتروح بس للقنوات المتاحة عند المستلمين»
+const WA2 = { id: 'wa2', name: 'واتساب 2 — المبتكرين', audience: 'vendors', kind: 'qr', status: 'connected' };
+const mkWait = (seed: any) => { seed.dokan_withdrawals = [{ id: 1, woo_vendor_id: 7, vendor_id: seed.vendors[0].id, amount: 900, status: 'pending', requested_at: '2026-11-05T08:00:00Z', synced_at: '2026-11-05T08:00:00Z' }]; };
+const mkRule = (x: any = {}) => rule('r-mk', { name: 'طلب سحب مستني', element: 'makers', type: 'accounts', state: 'withdraw_wait', param: 2, at: '00:00', roles: [], makers: true, channels: ['bell', 'whatsapp'], ...x });
+const mkSetup = (x: any = {}, more: (seed: any) => void = () => {}) => withRules([mkRule(x)], (seed) => { seed.settings[0].data.channels = { email: false, whatsapp: true }; seed.cs_channels = [{ ...WA2 }]; mkWait(seed); more(seed); });
+
+Deno.test('0213 «المبتكرين»: the alert\'s own maker gets his message on WhatsApp 2 — queued on his conversation (made by his phone) for the bridge; never the bell, never a customer\'s data; once a run', async () => {
+  const s = mkSetup();
+  const d = await call(s.deps, { action: 'tick', dry: true }); assertEquals(d.body.ext, 1, 'the dry tick counts his message');
+  assertEquals(s.db.rows('notif_ext_out').length, 0, 'a dry tick writes nothing');
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-mk').length, 0, 'no bell: the rule has no role, and the maker never has one');
+  const out = s.db.rows('notif_ext_out');
+  assertEquals(out.map((x: any) => [x.rule_id, x.vendor_id, x.ch, x.result]), [['r-mk', VENDOR, 'whatsapp', 'queued']]);
+  assert(out[0].sent_at, 'claimed when sent');
+  const conv = s.db.rows('cs_conversations');
+  assertEquals(conv.map((c: any) => [c.channel, c.seg, c.platform, c.vendor_id, c.external_id, c.status]), [['wa2', 'vendors', 'whatsapp', VENDOR, '01099999999', 'مستنية العميل']]);
+  const msg = s.db.rows('cs_messages');
+  assertEquals(msg.map((m: any) => [m.conversation_id, m.kind, m.delivery, m.author, m.meta.notif]), [[conv[0].id, 'auto', 'queued', null, 'r-mk']]);
+  assertEquals(msg[0].text, 'أهلًا آرت كرافت\nطلب سحب مستني · 900 ج.م · مستني من 3 يوم');
+  assertFalse(/منى|هدى|0109/.test(JSON.stringify(out) + msg[0].text), 'no customer, no phone');
+  assertEquals([s.graph.length, s.mails.length], [0, 0], 'WhatsApp 2 is the bridge\'s — no Meta call, no e-mail');
+  assertEquals(r.body.notif.planned, 1);
+  assertEquals(r.body.notif.outside, { queued: 1, sent: 0, failed: 0, no_contact: 0, not_linked: 0, off: 0, stale: 0, capped: 0 });
+  // the same day: the rule ran already — nothing again
+  await cron({ ...s.deps, now: () => '2026-11-08T09:00:00.000Z' });
+  assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [1, 1]);
+  // the rule with a role too: the team's bell as before, the maker on his WhatsApp
+  const t = mkSetup({ roles: ['admin'] });
+  await cron(t.deps);
+  assertEquals(t.db.rows('alerts').filter((a: any) => a.rule_id === 'r-mk').map((a: any) => a.user_id), [ADMIN]);
+  assertEquals(t.db.rows('cs_messages').length, 1);
+});
+
+Deno.test('0213 «المبتكرين»: closed channels plan nothing — WhatsApp 2 not linked, the makers off, «تقرير»; the team\'s WhatsApp switch is not his; e-mail goes to his address; his closed conversation opens again', async () => {
+  // «انا اقدر اختار كده كده الواتساب»: the team's WhatsApp switch waits on Meta's API — his number is WhatsApp 2, linked = open
+  const sw = mkSetup({}, (seed) => { seed.settings[0].data.channels = { email: false, whatsapp: false }; });
+  await cron(sw.deps);
+  assertEquals(sw.db.rows('cs_messages').length, 1, 'the team\'s WhatsApp switch off: his message still goes on WhatsApp 2');
+  for (const [label, more, x] of [
+    ['WhatsApp 2 not linked', (seed: any) => { seed.cs_channels[0].status = 'disconnected'; }, {}],
+    ['no WhatsApp 2 row', (seed: any) => { seed.cs_channels = []; }, {}],
+    ['the makers off', () => {}, { makers: false, roles: ['admin'] }],
+    ['«تقرير»', () => {}, { mode: 'report', roles: ['admin'] }],
+  ] as [string, (seed: any) => void, any][]) {
+    const s = mkSetup(x, more);
+    const r = await cron(s.deps); assertEquals(r.res.status, 200, label);
+    assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [0, 0], label);
+  }
+  // e-mail: his own address, his message — the switch on, the rule naming it
+  const e = mkSetup({ channels: ['bell', 'email'] }, (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; seed.vendors[0].email = 'maker@x.test'; });
+  await cron(e.deps);
+  assertEquals(e.mails.map((m: any) => [m.body.to[0], m.body.subject]), [['maker@x.test', 'طلب سحب مستني']]);
+  assertEquals(e.db.rows('notif_ext_out').map((x: any) => [x.ch, x.result]), [['email', 'sent']]);
+  // no e-mail on his record: no contact — nothing sent, counted
+  const n = mkSetup({ channels: ['bell', 'email'] }, (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; });
+  const nr = await cron(n.deps);
+  assertEquals([n.mails.length, n.db.rows('notif_ext_out')[0].result, nr.body.notif.outside.no_contact], [0, 'no_contact', 1]);
+  // his conversation on WhatsApp 2 was closed («اتحلت»): it opens again and takes the message (the bridge skips a closed one)
+  const c = mkSetup({}, (seed) => { seed.cs_conversations = [{ id: '00000000-0000-4000-8000-0000000000c9', seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: seed.vendors[0].id, external_id: '01099999999', status: 'اتحلت', tags: [], unread: 0, updated_at: '2026-11-01T00:00:00Z' }]; });
+  await cron(c.deps);
+  assertEquals(c.db.rows('cs_conversations').map((x: any) => [x.id, x.status]), [['00000000-0000-4000-8000-0000000000c9', 'مستنية العميل']]);
+  assertEquals(c.db.rows('cs_messages').map((m: any) => m.conversation_id), ['00000000-0000-4000-8000-0000000000c9']);
+  // a maker with no phone and no conversation: no contact
+  const p = mkSetup({}, (seed) => { seed.vendors[0].phone = null; });
+  await cron(p.deps);
+  assertEquals([p.db.rows('notif_ext_out')[0].result, p.db.rows('cs_messages').length, p.db.rows('cs_conversations').length], ['no_contact', 0, 0]);
+});
+
+Deno.test('0213 «المبتكرين»: an event reaches him once — a re-read never twice; the quiet hours keep his message till 9:00; a message waiting three days is dropped', async () => {
+  // a deposit on his account («لحظي»): his message once, even when the rule reads the same move again
+  const ev = withRules([rule('r-dep', { name: 'إيداع لمبتكر', element: 'accounts', type: 'makers', state: 'deposit', roles: [], makers: true, channels: ['bell', 'whatsapp'], instant: true, last_run: '2026-11-08T07:00:00.000Z' })], (seed) => {
+    seed.settings[0].data.channels = { email: false, whatsapp: true }; seed.cs_channels = [{ ...WA2 }];
+    seed.acc_vendor_moves = [{ id: '00000000-0000-4000-8000-0000000000d1', vendor_id: seed.vendors[0].id, on_date: '2026-11-08', direction: 'deposit', kind: 'أخرى', kind_name: 'تصحيح غلطة الشهر اللي فات', amount: 300, created_at: '2026-11-08T07:30:00Z', voided_at: null }];
+  });
+  await cron(ev.deps);
+  const first = ev.db.rows('cs_messages');
+  assertEquals(first.map((m: any) => m.text), ['أهلًا آرت كرافت\nإيداع · 300 ج.م']);
+  assertFalse(first[0].text.includes('غلطة'), 'the team\'s own title of a correction never reaches him');
+  await ev.db.from('notif_rules').update({ last_run: '2026-11-08T07:00:00.000Z' }).eq('id', 'r-dep'); // the same move read again
+  await cron({ ...ev.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals([ev.db.rows('notif_ext_out').length, ev.db.rows('cs_messages').length], [1, 1], 'told once');
+  // the quiet hours: his message is kept at 02:00 and sent at 09:00, once
+  const q = mkSetup();
+  const night = await cron({ ...q.deps, now: () => '2026-11-08T00:00:00.000Z' });
+  assertEquals(night.res.status, 200);
+  assertEquals(q.db.rows('notif_ext_out').map((x: any) => [x.sent_at, x.result]), [[null, null]], 'kept, not sent');
+  assertEquals(q.db.rows('cs_messages').length, 0);
+  await cron({ ...q.deps, now: () => '2026-11-08T07:00:00.000Z' });
+  assertEquals(q.db.rows('notif_ext_out').map((x: any) => x.result), ['queued']);
+  assertEquals(q.db.rows('cs_messages').length, 1);
+  await cron({ ...q.deps, now: () => '2026-11-08T07:15:00.000Z' });
+  assertEquals(q.db.rows('cs_messages').length, 1, 'not sent again');
+  // a message that waited past three days (the channel was closed): dropped — news that late helps nobody
+  const old = mkSetup({ active: false }, (seed) => { seed.notif_ext_out = [{ id: 1, rule_id: 'r-mk', entity_id: 'x', vendor_id: seed.vendors[0].id, ch: 'whatsapp', title: 'قديم', body: 'أهلًا', at: '2026-11-04T08:00:00.000Z', sent_at: null, result: null }]; });
+  const or = await cron(old.deps);
+  assertEquals([old.db.rows('notif_ext_out')[0].result, old.db.rows('cs_messages').length, or.body.notif.outside.stale], ['stale', 0, 1]);
+});
+
+Deno.test('0213 «المبتكرين»: WhatsApp 2 is a QR number — the makers\' messages share its daily cap with the auto-replies; the rest waits for tomorrow, an e-mail never waits behind them', async () => {
+  const V = (seed: any) => seed.vendors[0].id;
+  const s = mkSetup({ active: false }, (seed) => {
+    seed.settings[0].data.channels = { email: true, whatsapp: false }; seed.vendors[0].email = 'maker@x.test';
+    seed.settings.push({ section: 'cs', data: { auto: { daily: { wa2: 2 } } } });
+    seed.cs_auto_runs = [{ id: 1, rule_id: null, entity: 'sub:1', result: 'sent', code: 'wa2:sub', at: '2026-11-08T06:00:00.000Z' }, { id: 2, rule_id: null, entity: 'o:1', result: 'sent', code: 'wa1:status', at: '2026-11-08T06:00:00.000Z' }];
+    seed.notif_ext_out = [1, 2, 3].map((i) => ({ id: i, rule_id: 'r-mk', entity_id: 'e' + i, vendor_id: V(seed), ch: 'whatsapp', title: 'تنبيه', body: 'أهلًا ' + i, at: '2026-11-08T07:0' + i + ':00.000Z', sent_at: null, result: null }))
+      .concat([{ id: 4, rule_id: 'r-mk', entity_id: 'e4', vendor_id: V(seed), ch: 'email', title: 'تنبيه', body: 'أهلًا 4', at: '2026-11-08T07:09:00.000Z', sent_at: null, result: null }]);
+  });
+  // the cap is 2 and cs-auto sent one on WhatsApp 2 today: one more goes, two wait; the e-mail goes
+  const r = await cron(s.deps);
+  assertEquals(s.db.rows('notif_ext_out').map((x: any) => [x.id, x.result]), [[1, 'queued'], [2, null], [3, null], [4, 'sent']]);
+  assertEquals([s.db.rows('cs_messages').length, s.mails.length, r.body.notif.outside.capped], [1, 1, 2]);
+  // the next day: the two left go (the cap is the day's)
+  await cron({ ...s.deps, now: () => '2026-11-09T08:00:00.000Z' });
+  assertEquals(s.db.rows('notif_ext_out').map((x: any) => x.result), ['queued', 'queued', 'queued', 'sent']);
+  assertEquals(s.db.rows('cs_messages').length, 3);
+});
+
 // ---------------------------------------------------------------- the saved reports sent at their time (0195 — Safwat 1 Dec, dec1-requests 4.1)
 
 Deno.test('a smart report: at its time it reaches the bell of whoever it shows for — the maker, the team or the company — once a send; before its time, on another day or after a change made past today\'s time it waits', async () => {

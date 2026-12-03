@@ -800,8 +800,12 @@
   async function notifTree(force) {
     const cl = c(); if (!cl) return null; if (ntree && !force) return ntree;
     try {
-      const [sc, rlN] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
-        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience').order('sort', { ascending: true }).limit(1000)]);
+      // WhatsApp 2 (the makers' number, by QR): is it linked — the form tells the admin when the makers' WhatsApp waits on it (0213)
+      const [sc, rlM, w2] = await Promise.all([cl.from('notif_sections').select('id, parent_id, name, icon, sort').order('sort', { ascending: true }).limit(500),
+        cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience, makers, maker_tpl').order('sort', { ascending: true }).limit(1000),
+        can().admin ? cl.from('cs_channels').select('id, status').eq('id', 'wa2').limit(1) : Promise.resolve(null)]); // the form is the admin's
+      // before 0213 («المبتكرين» في المستلم — Safwat 3 Dec) the rule without the alert's own maker
+      const rlN = rlM.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img, audience').order('sort', { ascending: true }).limit(1000) : rlM;
       // before 0212 (the recipients' level — Safwat 3 Dec) the rule without it: everyone in its roles
       const rlA = rlN.error ? await cl.from('notif_rules').select('id, section_id, name, element, type, state, sub, param, at, instant, repeat, days, show, hours, roles, channels, template, active, sort, mode, conds, level, icon, icon_img').order('sort', { ascending: true }).limit(1000) : rlN;
       // before 0194 (the send time's «لحظي») the rule without it — «في ميعاد» at its time
@@ -817,9 +821,10 @@
       const NC = window.IBNotifCatalog; const mv = (r) => (NC && NC.movedRule ? NC.movedRule(r) : r);
       // a rule on a type taken out of the system (IBNotifCatalog.GONE — «تقييم العملاء», Safwat 2 Dec) is no rule: not listed (0198 deletes it)
       const stands = (r) => !NC || !NC.standing || NC.standing(r);
-      const S = sc.data || []; const Rr = (rl2.data || []).filter(stands).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true, audience: ['manager', 'employee'].includes(r.audience) ? r.audience : 'all' })));
+      const S = sc.data || []; const Rr = (rl2.data || []).filter(stands).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true, audience: ['manager', 'employee'].includes(r.audience) ? r.audience : 'all', makers: r.makers === true, maker_tpl: typeof r.maker_tpl === 'string' ? r.maker_tpl : '' })));
+      const wa2 = !w2 || w2.error || !Array.isArray(w2.data) || !w2.data[0] ? null : String(w2.data[0].status || ''); // null = not read (no cs.view)
       ntree = { mains: S.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
-        subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })) };
+        subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })), wa2 };
       return ntree;
     } catch (e) { ntree = null; return null; }
   }
@@ -844,6 +849,9 @@
       ...(['critical', 'important', 'normal', 'info'].includes(rule.level) ? { level: rule.level } : {}),
       // who in the roles (0212 — Safwat 3 Dec «مدير او موظف او الكل»): a rule read before 0212 (no `audience` on it) sends nothing — the row keeps «الكل»
       ...(rule.audience !== undefined ? { audience: ['manager', 'employee'].includes(rule.audience) ? rule.audience : 'all' } : {}),
+      // the alert's own maker (0213 — Safwat 3 Dec «المبتكر صاحب الحدث مش كل المبتكرين») and his own message; a rule read before 0213
+      // (no `makers` on it) leaves the row as it is
+      ...(rule.makers !== undefined ? { makers: rule.makers === true && (!C || !C.makersFit || C.makersFit(rule)), maker_tpl: String(rule.maker_tpl || '').trim() } : {}),
       // the alert's own icon in the bell (0179 — Safwat 29 Nov «أيقونة التنبيه نفسه»): a kit icon's name, null = the usual one; a rule read
       // before 0179 (no `icon` on it) leaves the saved one as it is
       ...(rule.icon !== undefined ? { icon: ICON_RE.test(String(rule.icon || '')) ? rule.icon : null } : {}),

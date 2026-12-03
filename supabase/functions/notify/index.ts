@@ -29,7 +29,8 @@ import { WA_GRAPH } from '../_shared/cs-whatsapp.js';
 import { graphErrorCode } from '../_shared/cs-channel.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules, subsQuiet, subKey } from './rules.ts';
-import { quietNow } from '../_shared/notif-engine.js';
+import { MAKER_CHANNELS, quietNow } from '../_shared/notif-engine.js';
+import { cairoClock, digits as phoneKey, settingsOf as autoSettingsOf } from '../_shared/cs-auto.js'; // a maker's phone as the bridge keys his conversation (cs_customers.phone's form); WhatsApp 2's daily cap
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders count in no assistant's rule
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
@@ -122,6 +123,92 @@ async function sendOut(deps: Deps, ctx: Ctx, out: Json[]): Promise<Json> {
   return counts;
 }
 
+// ---------------------------------------------------------------- the people outside the team (0213 — «المبتكرين» في المستلم)
+
+// Safwat 3 Dec («المقصود بيها المبتكر صاحب الحدث مش كل المبتكرين» · «عمرها ما تتبعتلو علي الجرس … بتروح بس للقنوات المتاحة عند
+// المستلمين» · «انا اقدر اختار كده كده الواتساب»): the alert's own maker gets his own message on the channels open to him — e-mail while
+// its switch is on; WhatsApp while WhatsApp 2 (the makers' number, by QR) is linked — the team's WhatsApp switch waits on Meta's API
+// (Safwat 24 Nov), not his number; never the bell. A channel closed now plans nothing (an old event never floods him later).
+async function outsideChannels(deps: Deps, gates: { email: boolean; whatsapp: boolean }): Promise<string[]> {
+  const out: string[] = []; if (gates.email) out.push('email');
+  const { data } = await deps.db.from('cs_channels').select('status').eq('id', 'wa2').maybeSingle(); if (isObj(data) && data.status === 'connected') out.push('whatsapp');
+  return out;
+}
+// the messages the rules planned this tick: kept first (notif_ext_out — the engine's memory and the quiet hours' wait), sent after
+async function keepOutside(deps: Deps, ext: Json[]): Promise<number> {
+  let n = 0;
+  for (let i = 0; i < ext.length; i += 200) {
+    const part = ext.slice(i, i + 200).map((x) => ({ rule_id: x.rule_id, entity_id: x.entity_id, vendor_id: x.vendor_id, ch: x.ch, title: String(x.title ?? '').slice(0, 150), body: String(x.body).slice(0, 1000), at: x.at }));
+    const { error } = await deps.db.from('notif_ext_out').insert(part); if (error) throw new Error('db notif_ext_out ' + (error.code ?? '')); n += part.length;
+  }
+  return n;
+}
+// the maker's conversation on WhatsApp 2: his, else a new one by his phone (the bridge's own key — cs-wa conversation / cs-auto-run
+// vendorTarget); a closed one opens again — the bridge's outbox skips «اتحلت»
+async function makerConv(deps: Deps, v: Json): Promise<string | null> {
+  const phone = v.phone ? String(phoneKey(v.phone)) : '';
+  const { data: found } = await deps.db.from('cs_conversations').select('id, status').eq('channel', 'wa2').eq('vendor_id', v.id).order('updated_at', { ascending: false }).limit(1);
+  let c: Json | null = Array.isArray(found) && isObj(found[0]) ? found[0] : null;
+  if (!c) {
+    if (!/^\d{6,15}$/.test(phone)) return null;
+    const made = await deps.db.from('cs_conversations').insert({ seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: v.id, external_id: phone, status: 'مستنية العميل', created_by: null, created_at: deps.now(), updated_at: deps.now() }).select('id, status').single();
+    if (made.error?.code === '23505') { const again = await deps.db.from('cs_conversations').select('id, status').eq('channel', 'wa2').eq('external_id', phone).maybeSingle(); c = isObj(again.data) ? again.data : null; } // the bridge made it meanwhile
+    else c = isObj(made.data) ? made.data : null;
+    if (!c) return null;
+  }
+  if (c.status === 'اتحلت') await deps.db.from('cs_conversations').update({ status: 'مستنية العميل' }).eq('id', c.id);
+  return String(c.id);
+}
+// the message on WhatsApp 2: an automatic row queued on the maker's conversation — the bridge sends it (one at a time, «typing…» first)
+// and the team sees it in «خدمة العملاء › رسايل المبتكرين», his answer under it
+async function makerWa(deps: Deps, v: Json, text: string, ruleId: string): Promise<string> {
+  const conv = await makerConv(deps, v); if (!conv) return 'no_contact';
+  const { error } = await deps.db.from('cs_messages').insert({ conversation_id: conv, kind: 'auto', text, author: null, delivery: 'queued', meta: { auto: true, notif: ruleId, mode: 'text' }, created_at: deps.now() });
+  return error ? 'failed' : 'queued';
+}
+// WhatsApp 2 is a QR number (it can be banned): the makers' messages share its daily cap with the auto-replies (settings «cs».auto.daily.wa2
+// — 150 by default): the ones queued since Cairo's midnight + cs-auto's sends on it today
+async function waUsedToday(deps: Deps, nowMs: number): Promise<number> {
+  const c = cairoClock(nowMs); const [y, m, d] = c.day.split('-').map(Number); const start = new Date(Date.UTC(y, m - 1, d) - c.offset).toISOString();
+  const [mine, auto] = await Promise.all([
+    deps.db.from('notif_ext_out').select('id').eq('ch', 'whatsapp').eq('result', 'queued').gte('sent_at', start).limit(5000),
+    deps.db.from('cs_auto_runs').select('code').eq('result', 'sent').gte('at', start).limit(5000),
+  ]);
+  return rows(mine).length + rows(auto).filter((r) => String(r.code ?? '').startsWith('wa2:')).length;
+}
+// the waiting messages (none in the quiet hours — the caller): each claimed first (sent_at — two ticks never send one twice), then sent
+// on its channel if that channel is still open; older than OUTSIDE_STALE_H = never (a message days late helps nobody); WhatsApp over its
+// daily cap waits for tomorrow (`capped`) → counts only. Each channel read apart, so a capped WhatsApp never holds an e-mail back
+export const OUTSIDE_STALE_H = 72; const OUTSIDE_TICK = 60;
+async function sendOutside(deps: Deps, ctx: Ctx, open: string[]): Promise<Json> {
+  const counts: Json = { queued: 0, sent: 0, failed: 0, no_contact: 0, not_linked: 0, off: 0, stale: 0, capped: 0 };
+  const waitOf = async (ch: string) => rows(await deps.db.from('notif_ext_out').select('id, ch, at').eq('ch', ch).is('sent_at', null).order('at', { ascending: true }).limit(OUTSIDE_TICK));
+  const [mails, was] = await Promise.all([waitOf('email'), waitOf('whatsapp')]);
+  const staleBefore = ctx.nowMs - OUTSIDE_STALE_H * H;
+  const live = (x: Json) => Date.parse(String(x.at)) >= staleBefore;
+  let waLeft = open.includes('whatsapp') && was.some(live)
+    ? Math.max(0, autoSettingsOf(isObj(ctx.settings.cs) ? ctx.settings.cs.auto : null).daily.wa2 - await waUsedToday(deps, ctx.nowMs)) : Infinity;
+  const waTake = was.filter((x) => { if (!open.includes('whatsapp') || !live(x)) return true; if (waLeft <= 0) return false; waLeft--; return true; });
+  counts.capped = was.length - waTake.length;
+  const wait = mails.concat(waTake);
+  if (!wait.length) return counts;
+  const got = rows(await deps.db.from('notif_ext_out').update({ sent_at: ctx.now }).in('id', wait.map((x) => x.id)).is('sent_at', null).select('id, rule_id, vendor_id, ch, title, body, at'));
+  if (!got.length) return counts;
+  const V = new Map(rows(await deps.db.from('vendors').select('id, phone, email, archived_at').in('id', [...new Set(got.map((x) => String(x.vendor_id)))])).map((v) => [String(v.id), v]));
+  const env = got.some((x) => x.ch === 'email') ? await vaultEnv(deps.db, deps.env) : deps.env;
+  const signature = isObj(ctx.notif.quiet) && typeof ctx.notif.quiet.signature === 'string' && ctx.notif.quiet.signature.trim() ? ctx.notif.quiet.signature : '';
+  for (const x of got) {
+    const v = V.get(String(x.vendor_id));
+    const res = Date.parse(String(x.at)) < ctx.nowMs - OUTSIDE_STALE_H * H ? 'stale' : !open.includes(String(x.ch)) || !MAKER_CHANNELS.includes(String(x.ch)) ? 'off'
+      : !v || v.archived_at ? 'no_contact'
+      : x.ch === 'email' ? await sendEmail(deps, env, String(v.email ?? ''), String(x.title || ''), String(x.body), signature)
+      : await makerWa(deps, v, String(x.body), String(x.rule_id)).catch(() => 'failed');
+    await deps.db.from('notif_ext_out').update({ result: res }).eq('id', x.id);
+    counts[res] = (counts[res] ?? 0) + 1;
+  }
+  return counts;
+}
+
 // ---------------------------------------------------------------- the tick
 
 export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Response> {
@@ -136,13 +223,18 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   // «أعضاء الفريق › تحديث» (Safwat 2 Dec): what changed in the team since the last look goes in the engine's own log first — the rules
   // below read it, so an instant rule tells a member added, edited, suspended … on this same tick (a dry run writes nothing)
   const members = opts.dry ? null : await teamChangeLog(deps, ctx).catch((e) => { console.error('notify team changes: ' + quiet(e)); return null; });
-  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { ...opts, gates: gatesOf(ctx.notif), quiet: quietOn, heldSince });
+  const gates = gatesOf(ctx.notif); const outside = await outsideChannels(deps, gates).catch(() => [] as string[]); // 0213: the makers' channels open now
+  const rules = await runRules(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo }, { ...opts, gates, quiet: quietOn, heldSince, outside });
   if (opts.dry) return json(200, { result: 'dry', at: ctx.now, ...rules });
   if (quietOn && Number(rules.held) > 0 && !heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: { since: ctx.now }, updated_at: ctx.now }, { onConflict: 'key' });
   if (!quietOn && heldSince) await deps.db.from('sync_state').upsert({ key: 'notify_held', value: {}, updated_at: ctx.now }, { onConflict: 'key' });
   // the outbound channels: the rules' messages of this tick (e-mail / WhatsApp, each behind its switch) — counts kept, never a text
   const outbound = Array.isArray(rules.outbound) ? rules.outbound : []; delete rules.outbound;
   if (outbound.length) rules.sent = await sendOut(deps, ctx, outbound).catch((e) => { console.error('notify send: ' + quiet(e)); return { failed: outbound.length }; });
+  // the alert's own maker (0213): this tick's messages kept, then the waiting ones sent — after the quiet hours, as the team's
+  const ext = Array.isArray(rules.ext) ? rules.ext : []; delete rules.ext;
+  if (ext.length) rules.planned = await keepOutside(deps, ext).catch((e) => { console.error('notify outside: ' + quiet(e)); return 0; });
+  if (!quietOn) { const out = await sendOutside(deps, ctx, outside).catch((e) => { console.error('notify outside send: ' + quiet(e)); return null; }); if (out && Object.values(out).some((n) => Number(n) > 0)) rules.outside = out; }
   // the saved reports that are «ذكي» too (0195 — Safwat 1 Dec, dec1-requests 4.1): each reaches its people's bell at its time
   const smart = await sendReports(deps.db, { now: ctx.now, nowMs: ctx.nowMs, cairo: ctx.cairo, week: (ctx.settings.general ?? {}).week }).catch((e) => { console.error('notify reports: ' + quiet(e)); return null; });
   const team = await teamAgentNotes(deps, ctx); // decision 10: each team's assistant — its daily summary and what is late

@@ -88,12 +88,16 @@ do $$ declare n int; d date := (now() at time zone 'Africa/Cairo')::date; r reco
   -- no direct write
   begin insert into public.acc_subscriptions (name_key) values ('direct'); raise exception 'case no direct insert failed'; exception when insufficient_privilege then null; end;
   begin update public.acc_subscriptions set status = 'paused'; raise exception 'case no direct update failed'; exception when insufficient_privilege then null; end;
+  -- live-safe (rls-live, 3 Dec): the live project has its own subscriptions, so the viewer is held to what the writer sees
+  perform set_config('rls.subs_seen', (select count(*) from public.acc_subscriptions)::text, true);
 end $$;
 
 -- accounts.view without accounts.add: reads, never writes
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000201a02","role":"authenticated"}';
 do $$ begin
-  if (select count(*) from public.acc_subscriptions) <> 3 then raise exception 'case the viewer reads failed'; end if;
+  if (select count(*) from public.acc_subscriptions) <> current_setting('rls.subs_seen')::int
+     or (select count(*) from public.acc_subscriptions where name_key in ('figma pro', 'dokan pro (marketplace)', 'wp all import pro')) <> 3
+  then raise exception 'case the viewer reads failed'; end if;
   begin perform public.acc_subs_set(array['figma pro'], '{"status":"paused"}'); raise exception 'case the viewer cannot write failed'; exception when insufficient_privilege then null; end;
   begin perform public.acc_subs_rename('figma pro', 'x'); raise exception 'case the viewer cannot rename failed'; exception when insufficient_privilege then null; end;
 end $$;

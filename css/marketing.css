@@ -120,6 +120,40 @@
 .cw-nrow>.ic { flex:none;margin-top:2px;color:var(--color-brand-default) }
 .cw-nrow b { color:var(--color-text-primary);font-weight:600 }
 .cw-note-at { white-space:nowrap }
+/* decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات … مربوط او مش مربوط»): every video tool a card — its name, how it bills and its
+   models, its account's state as a chip (green «مربوط» · orange «موقوف مؤقتًا» · grey «مش مربوط»); the picked one framed in green with
+   a check; one not linked dashed and quieter, still pressable (it says where it is linked) */
+.cw-tools { display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;min-width:0 }
+.cw-tool { display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;text-align:start;cursor:pointer }
+.cw-tool:hover { border-color:var(--color-brand-default);background:var(--color-bg-hover) }
+.cw-tool:focus-visible { outline:2px solid var(--color-brand-default);outline-offset:2px }
+.cw-tool.on { border:2px solid var(--color-brand-default);padding:9px 11px;background:var(--color-brand-subtle-bg) }
+.cw-tool.st-off,.cw-tool.st-paused { border-style:dashed;background:transparent }
+.cw-tool.st-off .cw-tool-h b,.cw-tool.st-off .cw-tool-s { color:var(--color-text-secondary) }
+.cw-tool.st-loading { cursor:progress }
+.cw-tool-h { display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0 }
+.cw-tool-h b { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:22px }
+.cw-tool-h .ic { flex:none;color:var(--color-brand-default) }
+.cw-tool-s { font-size:12px;line-height:18px;color:var(--color-text-secondary) }
+.cw-lnk { display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:999px;font-size:12px;line-height:20px;font-weight:600;white-space:nowrap;background:var(--color-bg-container);color:var(--color-text-secondary) }
+.cw-lnk>i { flex:none;width:7px;height:7px;border-radius:50%;background:currentColor }
+.cw-lnk.st-on { background:var(--color-success-bg);color:var(--color-success-text) }
+.cw-lnk.st-paused { background:var(--color-orange-bg);color:var(--color-orange-text) }
+.cw-lnk[role=button] { cursor:pointer;text-decoration:underline;text-underline-offset:2px }
+.cw-lnk[role=button]:focus-visible { outline:2px solid var(--color-brand-default);outline-offset:1px }
+.cw-hlp { white-space:nowrap }
+.cw-notes-t { margin:0 0 2px;font-size:12px;line-height:20px;font-weight:700;color:var(--color-text-primary) }
+.cw-nrow>span { min-width:0 }
+/* decision 35: the build step's Magnific bar — its head with the account's state at the end, the three steps numbered in a row (one
+   under the other on a phone) */
+.cw-box { gap:12px }
+.cw-box-h { display:flex;align-items:flex-start;justify-content:space-between;gap:12px }
+.cw-box .cw-grp-ic { background:var(--color-bg-base) }
+.cw-steps3 { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none }
+.cw-s3 { display:flex;align-items:flex-start;gap:8px;min-width:0;padding:8px 10px;border-radius:var(--radius-md);background:var(--color-bg-base) }
+.cw-s3-n { flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--color-brand-default);color:var(--color-bg-base);font-size:12px;font-weight:700 }
+.cw-s3 b { display:block;font-size:13px;line-height:20px }
+.cw-s3 small { display:block;font-size:12px;line-height:18px;color:var(--color-text-secondary) }
 /* the build step's video tool card (a beige .fl-mg box): its head's disc and its lines' box on the page's lighter cream */
 .cw-vt { gap:12px }
 .cw-vt .cw-grp-ic,.cw-vt .cw-notes { background:var(--color-bg-base) }

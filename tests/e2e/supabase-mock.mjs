@@ -2168,7 +2168,7 @@ export async function installSupabaseMock(page, opts = {}) {
       const u = tokenUser(); const b = body(); const action = typeof b.action === 'string' ? b.action : '';
       if (!u) return json(401, { error: 'unauthorized' });
       const add = isAdmin(u) || hasPerm(u, 'products.add') === 'F'; const edit = isAdmin(u) || hasPerm(u, 'products.edit') === 'F';
-      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow'].includes(action)) return json(400, { error: 'unknown_action' });
+      if (!['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow'].includes(action)) return json(400, { error: 'unknown_action' });
       if (action.startsWith('bridge_')) {
         // decision 11: the system as the Magnific site's MCP client — the mock keeps the account's state in mock.magnific and answers
         // like the server: status (the tool's members; the admin sees the account), link (the admin → an https sign-in url with a state),
@@ -2177,6 +2177,11 @@ export async function installSupabaseMock(page, opts = {}) {
         // uploads / sources / imported, matched by lineage → family → name, into the products' empty slots through an image_imports row)
         const M = mock.magnific; mock.bridgeCalls.push({ by: u.email, action, body: { ...b, action: undefined } });
         const PROJECT = 'f3b8e918-1fac-49a7-9196-8d22ca637a8e';
+        // video tools ز2 (decision 47): the account's plan and credits as the MCP's account_balance says them (the admin; a read) —
+        // mock.magnific.balance = { plan, credits } or 'fail' (502)
+        if (action === 'bridge_balance') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); if (!M.linked) return json(503, { error: 'not_linked' }); if (M.balance === 'fail') return json(502, { error: 'ai_error' });
+          const B = M.balance || { plan: { name: 'Premium+', tier: 'premium_plus', paid: true, unlimited: true }, credits: { available: 12000, total: 20000, spent: 8000 } };
+          return json(200, { result: 'ok', at: new Date().toISOString(), plan: B.plan, credits: B.credits }); }
         if (action === 'bridge_status') { if (!(add || edit || hasPerm(u, 'marketing.create') === 'F')) return json(401, { error: 'unauthorized' }); /* the campaign's Magnific bar asks too (comments decision 52) */ return json(200, { result: 'ok', linked: !!M.linked, project: PROJECT, ...(isAdmin(u) ? { account: M.linked ? M.account : null, configured: !!M.configured, redirect: 'https://operation-system.ibtekr.club/magnific-callback.html' } : {}) }); }
         if (action === 'bridge_link') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); if (!M.configured) return json(503, { error: 'not_configured', configured: false }); const state = 'st' + Math.random().toString(36).slice(2).padEnd(41, 'x'); mock.oauthStates.push({ state, used: false, at: Date.now() }); return json(200, { result: 'ok', url: 'https://auth.mock/realms/mcp/auth?client_id=client-1&state=' + state + '&code_challenge=c&redirect_uri=' + encodeURIComponent('https://operation-system.ibtekr.club/magnific-callback.html') }); }
         if (action === 'bridge_callback') { if (!isAdmin(u)) return json(401, { error: 'unauthorized' }); const st = mock.oauthStates.find((x) => x.state === b.state); if (!/^[A-Za-z0-9._~-]{8,2048}$/.test(String(b.code || ''))) return json(400, { error: 'bad_request', field: 'code' }); if (!st || st.used) return json(400, { error: 'bad_request', field: 'state' }); st.used = true; if (String(b.code).startsWith('bad')) return json(400, { error: 'refused', status: 400, detail: 'invalid_grant' }); M.linked = true; M.account = M.account || 'owner@ibtekr.club'; return json(200, { result: 'ok', linked: true, account: M.account }); }

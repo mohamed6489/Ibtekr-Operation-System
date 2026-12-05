@@ -62,4 +62,4 @@
 
 ## النشر
 
-`tools/deploy.md` §2.7.208 — `notify` الأول ثم `0218`. و§2.7.209 — `0219` **قبل** الدمج ثم `woo-sync` و`woo-webhook`.
+`tools/deploy.md` §2.7.208 — `notify` الأول ثم `0218`. و§2.7.210 — `0219` **قبل** الدمج ثم `woo-sync` و`woo-webhook`.

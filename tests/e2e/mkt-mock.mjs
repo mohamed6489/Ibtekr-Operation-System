@@ -1109,7 +1109,9 @@ function mktVideo(c, b, campaign) {
   // the video tools (phase A) as ai-images answers them: the linked accounts and their tools, each credits tool's month on its cap
   const T = H.videoTools || {}; const linked = () => (Array.isArray(T.linked) ? T.linked : H.bridge ? ['magnific'] : []);
   const caps = () => { if (!H.vcaps) { H.vcaps = { higgsfield: { cap: null, used: 0 }, magnific: { cap: null, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 }, ...JSON.parse(JSON.stringify(T.caps || {})) }; H.vcaps.higgsfield.unit = 'usd'; } return H.vcaps; }; // Higgsfield's in dollars (phase F)
-  if (action === 'tools') { const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: T.legacy || 'magnific', paused: T.paused || {} }); // decision 34: paused { link: until }
+  // ز2 (decision 46): the settings' default for new campaigns — settings «ai».video read against the catalog, as the server says it
+  const def = VT.defaultOf((((mock.settings || []).find((x) => x.section === 'ai') || {}).data || {}).video);
+  if (action === 'tools') { const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: def ? def.tool : T.legacy || 'magnific', def, paused: T.paused || {} }); // decision 34: paused { link: until }
     return H.toolsHeld ? new Promise((ok) => H.toolsWait.push(() => ok(ans()))) : ans(); } // held: answered by mktToolsGo
   if (action === 'presets') return linked().includes('higgsfield') ? json(200, { result: 'ok', presets: H.hfPresets }) : json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' }); // Genjutsu's styles (phase F)
   const p = parseVideo(action, b); if ('error' in p) return json(400, p);
@@ -1117,7 +1119,8 @@ function mktVideo(c, b, campaign) {
   const piece = (camp.state.pieces || []).find((x) => x && x.id === p.req.piece && x.kind === 'فيديو'); if (!piece) return json(400, { error: 'bad_request', field: 'piece' });
   // the campaign's tool and model as the server picks them (campaignTool): its own, else the old campaign's settings provider
   const vm = (camp.state.w && camp.state.w.media && camp.state.w.media.video) || {};
-  const tool0 = VT.tool(vm.tool) ? vm.tool : (T.legacy || 'magnific'); const model0 = VT.canon(tool0, piece.model) || VT.model(tool0, '').id;
+  const tool0 = VT.tool(vm.tool) ? vm.tool : def ? def.tool : (T.legacy || 'magnific');
+  const model0 = VT.canon(tool0, piece.model) || (!VT.tool(vm.tool) && def ? (VT.toolWays(tool0).includes('image') ? VT.modelFor(tool0, 'image', def.model) || def.model : def.model) : VT.model(tool0, '').id); // campaignTool: the default's model
   const scenes0 = Array.isArray(piece.scenes) ? piece.scenes : [];
   // phase ز (decisions 37 and 38): a scene's own way, tool and model when they stand, else the campaign's — the server's scenePick
   const pickOf = (k) => { const sp = (scenes0[k] || {}).pick; if (sp && VT.tool(sp.tool)) { const mid = VT.canon(sp.tool, String(sp.model || '')); if (mid && VT.supports(sp.tool, mid, sp.way)) return { tool: sp.tool, model: mid, way: sp.way }; }

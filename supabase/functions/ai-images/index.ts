@@ -48,7 +48,8 @@
 //              site's project → { result: 'ok', shared, skipped }.
 //   'bridge_*' (decision 11: the system itself as the Magnific site's MCP client — providers/magnific-mcp.ts; the OAuth client and
 //              the linked account's tokens in Vault through 0029's magnific_secret_get / set): bridge_status (the tool's members:
-//              linked?; the admin also the account, configured, redirect), bridge_link (the admin → the sign-in url; the PKCE state
+//              linked?; the admin also the account, configured, redirect), bridge_balance (the admin — the account's plan and credits from
+//              its MCP's account_balance, a read: ز2 decision 47), bridge_link (the admin → the sign-in url; the PKCE state
 //              kept ten minutes in magnific_oauth_states), bridge_callback { code, state } (the admin, from app/magnific-callback.html
 //              → the tokens into Vault), bridge_unlink (the admin), bridge_upload { batch_id, indexes? } (products.add: the batch's
 //              product photos up to the project now — creations_upload_image with the product's name — image_shares rows sent /
@@ -108,7 +109,7 @@ export type Deps = {
     upload: (bytes: Uint8Array) => Promise<string>; cancel: (id: string) => Promise<'canceled' | 'started' | 'not_found'>; presets: () => Promise<{ id: string; name: string }[]> };
 };
 
-const ACTIONS = ['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
+const ACTIONS = ['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
   'video_clip', 'video_voice', 'video_music', 'video_upload', 'video_assemble', 'video_poll', // 9.5.5 (decisions 57–64)
   'video_tools', 'video_quote', // the campaign's video tool (2026-11-30-video-tools.md, phase A)
   'video_cancel', 'video_presets']; // phase F: a queued Higgsfield clip cancelled for real · Genjutsu Restyle's styles
@@ -937,6 +938,21 @@ async function bridgeStatus(deps: Deps, who: Who) {
   if (who.admin) { out.account = tokens?.account ?? null; out.configured = !!(await clientOf(deps)); out.redirect = redirectUri(deps.env); }
   return json(200, out);
 }
+// ز2 (decision 47 — the admin's «اختبار الربط» for the Space and Magnific's credits): the linked account's plan and credits as Magnific says
+// them (its MCP's account_balance — a read, no spend): the plan's name and tier, whether Unlimited is on, the plan's credits available
+async function bridgeBalance(deps: Deps, who: Who) {
+  if (!who.admin) return json(401, { error: 'unauthorized' });
+  if (!deps.bridge) return json(503, { error: 'not_configured', configured: false });
+  try {
+    const token = await accessToken(deps);
+    const d = await deps.bridge.callTool(token, 'account_balance', {}) as Json;
+    const plan: Json = isObj(d) && isObj(d.plan) ? d.plan : {}; const cr: Json = isObj(d) && isObj(d.credits) ? d.credits : {};
+    const num = (v: unknown) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+    const txt = (v: unknown) => (typeof v === 'string' && v.trim() ? v.replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 60) : null);
+    return json(200, { result: 'ok', at: deps.now(), plan: { name: txt(plan.productName), tier: txt(plan.tier), paid: plan.isPaidPlan === true, unlimited: plan.isUnlimitedMode === true },
+      credits: { available: num(cr.available), total: num(cr.totalPlan), spent: num(cr.spent) } });
+  } catch (e) { return bridgeFail(e); }
+}
 // the sign-in link for the admin: a state + PKCE verifier kept ten minutes (service_role's table), the provider's authorization URL
 async function bridgeLink(deps: Deps, who: Who) {
   if (!who.admin) return json(401, { error: 'unauthorized' });
@@ -1446,6 +1462,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'import') return await importSet(deps, who, args);
     if (action === 'share') return await share(deps, who, args);
     if (action === 'bridge_status') return await bridgeStatus(deps, who);
+    if (action === 'bridge_balance') return await bridgeBalance(deps, who);
     if (action === 'bridge_link') return await bridgeLink(deps, who);
     if (action === 'bridge_callback') return await bridgeCallback(deps, who, args);
     if (action === 'bridge_unlink') return await bridgeUnlink(deps, who);
@@ -1554,13 +1571,18 @@ const firstId = (data: Json, what: string) => { const ids = queuedIds(data); if 
 // or paused answers 503 not_configured, the Space's clips are made on Magnific itself («هات النتائج»)
 const VT = (globalThis as any).IBVideoTools;
 type VPick = { tool: string; model: string; own: boolean };
+// ز2 (decision 46): a campaign with no tool of its own takes the admin's default tool (settings «ai».video — IBVideoTools.defaultOf)
+// before the old settings provider; its model then one that makes «من صورة» when the tool does (such a campaign's scenes have frames)
+const videoDefault = (cfg: ImgCfg): Json | null => VT.defaultOf(isObj(cfg.ai) ? (cfg.ai as Json).video : null);
 function campaignTool(cfg: ImgCfg, w: Json, p: Json): VPick {
   const vt: Json = isObj(w.media) && isObj(w.media.video) ? w.media.video : {};
   const own = typeof vt.tool === 'string' && VT.tool(vt.tool) ? vt.tool as string : null;
-  const vd = videoPick(cfg.ai); const tool: string = own ?? VT.fromProvider(vd.provider);
+  const def = own ? null : videoDefault(cfg);
+  const vd = videoPick(cfg.ai); const tool: string = own ?? (def ? String(def.tool) : VT.fromProvider(vd.provider));
   const pm = typeof p.model === 'string' ? p.model : '';
   const known: string | null = VT.canon(tool, pm); // its own id, or one from before phase F read as its API model (Higgsfield's old map)
   if (known) return { tool, model: known, own: !!own };
+  if (def) return { tool, model: VT.toolWays(tool).includes('image') ? (VT.modelFor(tool, 'image', String(def.model)) ?? String(def.model)) : String(def.model), own: false };
   if (!own && tool === 'veo' && VT.has('veo', String(vd.model))) return { tool, model: String(vd.model), own: false };
   return { tool, model: VT.model(tool, '').id, own: !!own };
 }
@@ -1826,7 +1848,10 @@ async function videoTools(deps: Deps, who: Who) {
   for (const t of ['magnific', 'runway', 'kling']) { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: t }); caps[t] = { cap: creditCap(cfg, t), used: Number(data) || 0 }; }
   // phase F: Higgsfield's month against its own cap, in dollars (its runs hold cents)
   { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield'); caps.higgsfield = { cap: cap == null ? null : cap / 100, used: (Number(data) || 0) / 100, unit: 'usd' }; }
-  return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: VT.fromProvider(videoPick(cfg.ai).provider), paused: await pausedLinks(deps) });
+  // ز2 (decision 46): the admin's default for new campaigns — the tool a campaign with no tool of its own takes (`legacy`), and the whole
+  // default (`def`: the way, the tool, the model, the size, the sound) a new campaign starts with
+  const def = videoDefault(cfg);
+  return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: def ? def.tool : VT.fromProvider(videoPick(cfg.ai).provider), def, paused: await pausedLinks(deps) });
 }
 // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات … مربوط او مش مربوط»): the video platforms the admin paused for a while, each with
 // the moment it comes back (settings «integrations».paused — names and times only); a paused one is not linked meanwhile (app_secret_env)

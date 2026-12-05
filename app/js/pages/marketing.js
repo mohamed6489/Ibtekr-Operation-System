@@ -146,7 +146,7 @@
   const TABS = [['overview', 'نظرة عامة'], ['create', 'إنشاء'], ['publog', 'سجل النشر'], ['calendar', 'الخطة الإعلانية'], ['templates', 'قوالب التصميم'], ['reports', 'التقارير']]; // 0120: «مساعدين الذكاء الاصطناعي» moved to its own page «الذكاء الاصطناعي»
   const CSTEPS = ['تفاصيل الكامبين', 'البناء', 'المراجعة', 'النشر والتحميل'];
   const st = { tab: 'overview', view: 'hub', step: 1 }; // the v6 prototype (owner 11 Nov): the page opens on «نظرة عامة»
-  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false });
+  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false });
   const camp = blankCamp();
   const M = { plq: '', tplk: 'all', tplq: '', plat: 'all' }; // the tabs' filters; plat = the header's ad platform (the v6 prototype)
 
@@ -345,6 +345,7 @@
   // ---------- the campaign (v5 v3, owner 1 Nov 20:21): تفاصيل الكامبين → البناء → المراجعة → النشر ----------
   function campaign() {
     vtLoad(); // the campaign's video tools, read as the wizard opens (video tools phase A) and again a minute later (decision 32)
+    vtDefault(); // a new campaign takes the settings' default when the list is already here (decision 46)
     const body = ({ 1: w1, 2: w2, 3: w3, 4: c5 })[st.step]();
     const ph = K.PageHead('كامبين جديدة', null, [Wallet(), GenAll(), Button({ type: 'text', label: 'اخرج', onClick: () => go('marketing-create') }),
       Button({ label: 'احفظ كمسودة', attrs: { 'data-mk-draft': '' }, disabled: !can().create, onClick: async () => { if (!(await ensureCampaign())) return; persist(0); await MK().flush(camp.id); K.toast('اتحفظت كمسودة', 'success'); go('marketing-create'); } })]);
@@ -536,6 +537,7 @@
     try { const r = await MK().videoTools();
       if (r.ok) { const had = !!VTS.r; changed = !had || JSON.stringify(VTS.r) !== JSON.stringify(r); VTS.r = r; VTS.at = Date.now(); VTS.failAt = 0;
         if (had && changed) { camp.mgAsked = false; camp.mgLinked = null; } } else VTS.failAt = Date.now(); } finally { VTS.busy = false; } // a link changed: the Magnific bar asks its own again (decision 35)
+    if (vtDefault()) changed = true;
     if (changed) vtRedraw();
     return VTS.r;
   }
@@ -561,6 +563,17 @@
     R();
   }
   const vmedia = () => camp.w.media.video;
+  // video tools decision 46 (Safwat 5 Dec): a new campaign not saved yet whose member picked no tool starts with the settings' default
+  // («الذكاء الاصطناعي › الفيديو» — the server says it as `def`, read against the catalog) as soon as the list is here, once — its size and
+  // its sound only while still the factory's. A campaign already saved, or one whose member picked a tool, keeps its own.
+  function vtDefault() {
+    const V = VTL(); const d = VTS.r && VTS.r.def; if (!V || !d || camp.id || camp.defd || !V.tool(d.tool)) return false;
+    camp.defd = true; const m = vmedia(); if (m.tool) return false;
+    m.way = d.way; vtSync(d.tool, d.model);
+    if (!m.size || m.size === '9:16') m.size = d.size;
+    if (!m.voice) m.voice = d.voice;
+    return true;
+  }
   // the campaign's tool: its own while linked (and making the campaign's way — phase ز), else what the server would use (an old
   // campaign's settings provider) when linked, else the first linked one that makes the way
   function vtool() {

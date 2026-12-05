@@ -113,26 +113,28 @@ async function offPut(deps: Deps, name: string, on: boolean) {
 }
 
 // the one cheap read (or two for WooCommerce) that proves a key works; never a write, never the URL with a key in an error
-type Probe = { ok: boolean; at: string; latency_ms: number; account?: string; error?: string; step?: string; tools?: string[] };
+type Probe = { ok: boolean; at: string; latency_ms: number; account?: string; error?: string; step?: string; tools?: string[]; models?: string[] };
 async function callerEmail(deps: Deps, id: string): Promise<string | null> {
   try { const { data } = await deps.db.from('profiles').select('email').eq('id', id).maybeSingle(); return typeof data?.email === 'string' ? data.email : null; } catch { return null; }
 }
 async function runProbes(deps: Deps, name: string, link: Json, ctx: { email?: string | null } = {}): Promise<Probe | null> {
   if (name.startsWith('mcp_')) return await mcpProbe(deps, link);
-  const probes = probesOf(name, link, ctx) as Array<{ id: string; method: string; url: string; headers: Record<string, string>; body?: unknown; ok: (s: number, b: unknown) => { account: string } | null }> | null;
+  // a probe marked `opt` (video tools ز2 decision 47 — fal.ai's balance) never fails the test: its `fail` line is said instead; `models`
+  // (Gemini's Veo models) are kept with the test
+  const probes = probesOf(name, link, ctx) as Array<{ id: string; method: string; url: string; headers: Record<string, string>; body?: unknown; opt?: boolean; fail?: string; ok: (s: number, b: unknown) => { account: string; models?: string[] } | null }> | null;
   if (!probes) return null;
-  const started = Date.now(); const accounts: string[] = [];
+  const started = Date.now(); const accounts: string[] = []; const models: string[] = [];
   for (const p of probes) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), PROBE_MS);
     let res: Response;
-    try { res = await deps.fetch(p.url, { method: p.method, headers: p.headers, signal: ctl.signal, ...(p.body !== undefined ? { body: JSON.stringify(p.body) } : {}) }); } catch (e) { clearTimeout(t); return { ok: false, at: deps.now(), latency_ms: Date.now() - started, error: (e as Error)?.name === 'AbortError' ? 'timeout' : 'network', step: p.id }; }
+    try { res = await deps.fetch(p.url, { method: p.method, headers: p.headers, signal: ctl.signal, ...(p.body !== undefined ? { body: JSON.stringify(p.body) } : {}) }); } catch (e) { clearTimeout(t); if (p.opt) { if (p.fail) accounts.push(p.fail); continue; } return { ok: false, at: deps.now(), latency_ms: Date.now() - started, error: (e as Error)?.name === 'AbortError' ? 'timeout' : 'network', step: p.id }; }
     clearTimeout(t);
     let body: unknown = null; try { body = await res.json(); } catch { body = null; }
     const got = p.ok(res.status, body);
-    if (!got) return { ok: false, at: deps.now(), latency_ms: Date.now() - started, error: probeCode(res.status), step: p.id };
-    accounts.push(got.account);
+    if (!got) { if (p.opt) { if (p.fail) accounts.push(p.fail); continue; } return { ok: false, at: deps.now(), latency_ms: Date.now() - started, error: probeCode(res.status), step: p.id }; }
+    accounts.push(got.account); if (Array.isArray(got.models)) models.push(...got.models.filter((x) => typeof x === 'string'));
   }
-  return { ok: true, at: deps.now(), latency_ms: Date.now() - started, account: accounts.filter(Boolean).join(' · ') };
+  return { ok: true, at: deps.now(), latency_ms: Date.now() - started, account: accounts.filter(Boolean).join(' · '), ...(models.length ? { models: models.slice(0, 20) } : {}) };
 }
 
 // an MCP server: initialize + tools/list → the tools it offers (their names kept in the test for the page's MCP section)

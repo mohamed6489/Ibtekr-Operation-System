@@ -107,7 +107,7 @@
   // 0215: a team's thread shows its member (else its number, with its WhatsApp name)
   const whoName = (c) => (c.seg === 'team' ? (c.member ? (A() && A().memberName ? A().memberName(c.member) : '') || 'عضو' : (c.handle ? c.handle + ' · ' : '') + (c.externalId || '—'))
     : c.who ? (c.seg === 'vendors' ? (V(c.who) || { name: 'مبتكر' }).name : cuName(C(c.who))) : c.seg === 'vendors' && c.externalId ? (c.handle ? c.handle + ' · ' : '') + c.externalId
-    : c.seg === 'customers' && isWA(c) && c.externalId ? (c.handle ? c.handle + ' · ' : '') + extShown(c.externalId) : c.handle || '—'); // 0218: a customers' WhatsApp thread by its number (no customer yet)
+    : c.seg === 'customers' && isWA(c) && c.externalId ? (c.handle ? c.handle + ' · ' : '') + extShown(c.externalId) : c.handle || '—'); // 0220: a customers' WhatsApp thread by its number (no customer yet)
   // the number of a customers' thread shows whole to sensitive.customer_phone only — its last three digits to the rest
   function extShown(x) { const v = String(x || ''); return can().phone || !/^\d{6,}$/.test(v) ? v : '•••• ' + v.slice(-3); }
   function isWA(c) { return c.platform === 'whatsapp'; }
@@ -676,7 +676,7 @@
     const isVendorChan = (id) => !!(S.channels[id] && S.channels[id].aud === 'vendors');
     const isTeamChan = (id) => !!(S.channels[id] && S.channels[id].aud === 'team');
     const team = () => ((window.IBDirectory && window.IBDirectory.members && window.IBDirectory.members()) || []).filter((m) => m.status !== 'suspended').map((m) => ({ id: m.uid, name: m.name, phone: '' }));
-    // 0218 (Safwat 5 Dec — «ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي»; docs/superpowers/plans/2026-12-05-wa-any-number.md
+    // 0220 (Safwat 5 Dec — «ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي»; docs/superpowers/plans/2026-12-05-wa-any-number.md
     // decision 3): from a number linked by QR the member picks who from the list or types any WhatsApp number — never both
     const byQr = (id) => isWaCh(id) && !!S.channels[id] && S.channels[id].kind === 'qr';
     const typed = (f) => (byQr(f.from) ? String(f.num == null ? '' : f.num).trim() : '');

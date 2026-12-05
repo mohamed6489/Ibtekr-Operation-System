@@ -410,7 +410,7 @@
   const setConvTags = (convId, tags) => patchConv(convId, { tags: Array.isArray(tags) ? tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 20) : [] }, 'cs.tags', String((tags || []).length));
   const snooze = (convId, untilIso) => patchConv(convId, { status: 'مؤجلة', snoozed_until: untilIso || null }, 'cs.status', 'مؤجلة');
   const setUnread = (convId, n) => patchConv(convId, { unread: Math.max(0, num(n)) }, null);
-  // «رسالة جديدة» to any WhatsApp number (0218 — Safwat 5 Dec «ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي»;
+  // «رسالة جديدة» to any WhatsApp number (0220 — Safwat 5 Dec «ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي»;
   // docs/superpowers/plans/2026-12-05-wa-any-number.md): the thread of a phone the member types, on a number linked by QR — the
   // server finds whose number it is (the maker / the customer / the member, else the number's own thread — no customer is made
   // here) and gives the thread the person's own reply lands in. Nothing is sent here.

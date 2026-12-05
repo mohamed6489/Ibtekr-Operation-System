@@ -1047,7 +1047,7 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         return json(200, cu.id);
       }
-      // cs_conv_open_number (0218 — «رسالة جديدة» to any WhatsApp number): cs.reply = F on a number linked by QR (the team's — the
+      // cs_conv_open_number (0220 — «رسالة جديدة» to any WhatsApp number): cs.reply = F on a number linked by QR (the team's — the
       // admin's); the number's thread (channel × the number), else whose number it is on that side — the maker / the customer / the
       // member (nobody's: the number's own thread) — a hand-opened thread of his takes the number; mock.csWrites keeps each
       if (method === 'POST' && path === '/rest/v1/rpc/cs_conv_open_number') {

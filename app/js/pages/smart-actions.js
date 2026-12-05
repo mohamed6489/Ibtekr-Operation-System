@@ -30,7 +30,7 @@
   /** Each assistant's own five, by its work — the member's own most used come before them. */
   const DEFAULTS = {
     manager: [rp('orders', 'delay', 'late'), rp('makers', 'making', 'late'), rq('add', 'product'), rq('add', 'maker'), rp('tickets', 'update', 'late')],
-    stock: [rq('add', 'product'), rq('add', 'maker'), rp('makers', 'making', 'late'), rp('orders', 'delay', 'late'), rp('products', 'returns', 'wait')],
+    stock: [rq('add', 'product'), rq('add', 'maker'), rp('makers', 'making', 'late'), rp('orders', 'delay', 'late'), rp('products', 'update', 'wait')],
     cs: [rp('messages', 'customers', 'waiting'), rp('messages', 'customers', 'late'), rq('add', 'customer'), rq('edit', 'order'), rp('orders', 'delay', 'late')],
     makers: [rp('makers', 'making', 'late'), rp('makers', 'making', 'risk'), rq('add', 'maker'), rq('edit', 'maker'), rp('makers', 'accounts', 'withdraw_wait')],
     accountant: [rq('add', 'money', 'expense'), rq('add', 'money', 'makerMove'), rp('makers', 'accounts', 'withdraw_wait'), rp('accounts', 'subs', 'due'), rq('edit', 'money')],
@@ -43,7 +43,7 @@
   };
   // an assistant the admin added: its five from the data it reads (ai_agents.sees)
   const BY_SEES = { orders: rp('orders', 'delay', 'late'), vendors: rp('makers', 'making', 'late'), customers: rp('messages', 'customers', 'waiting'), tickets: rp('tickets', 'update', 'late'),
-    inventory: rp('products', 'returns', 'wait'), expenses: rp('accounts', 'subs', 'due'), hr: rp('tickets', 'kind', 'leave') };
+    inventory: rp('products', 'update', 'wait'), expenses: rp('accounts', 'subs', 'due'), hr: rp('tickets', 'kind', 'leave') };
   const defaultsOf = (agent, sees) => (DEFAULTS[agent] || arr(sees).map((k) => BY_SEES[k]).filter(Boolean)).slice(0, 5);
   // a chat flow said in words is that request («ضيف مصروف» = إضافة مصروف)
   const FLOW_ITEM = { expense: rq('add', 'money', 'expense'), makerMove: rq('add', 'money', 'makerMove'), post: rq('add', 'design'), maker: rq('add', 'maker'),
@@ -97,7 +97,7 @@
   // a report's short name: the common ones by name, the rest «‹العنصر› — ‹الوضع›»
   const REPORT_NAMES = { 'orders.delay.late': 'أوردرات متأخرة', 'orders.delay.risk': 'أوردرات قابلة للتأخير', 'orders.delay.ok': 'أوردرات مفتوحة مش متأخرة', 'subs.delay.late': 'أوردرات فرعية متأخرة',
     'makers.making.late': 'مبتكرين متأخرين', 'makers.making.risk': 'مبتكرين قابلين للتأخير', 'makers.accounts.withdraw_wait': 'طلبات سحب مستنية',
-    'products.returns.wait': 'مرتجعات مستنية الفحص', 'products.stock.out': 'منتجات نفدت', 'products.stock.left1': 'منتجات باقي منها 1', 'products.stock.left3': 'منتجات باقي منها 3 أو أقل',
+    'products.update.wait': 'مرتجعات مستنية الفحص', 'products.stock.out': 'منتجات نفدت', 'products.stock.left1': 'منتجات باقي منها 1', 'products.stock.left3': 'منتجات باقي منها 3 أو أقل',
     'tickets.update.new': 'طلبات الفريق الجديدة', 'tickets.update.late': 'طلبات الفريق المتأخرة', 'messages.customers.waiting': 'رسايل عملاء مستنية رد', 'messages.customers.late': 'رسايل عملاء متأخرة',
     'accounts.subs.due': 'اشتراكات قرب ميعادها', 'tickets.kind.leave': 'طلبات الإجازة', 'tickets.kind.advance': 'طلبات السلفة', 'tickets.kind.rest': 'طلبات فترة الراحة', 'tickets.kind.ot': 'طلبات الوقت الإضافي',
     // the team's states (Safwat 29 Nov — his drawings of «أعضاء الفريق» / «طلبات الفريق»)

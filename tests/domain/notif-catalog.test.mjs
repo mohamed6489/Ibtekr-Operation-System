@@ -312,13 +312,14 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
     [['ai', 'dev', 'wp'], ['ai', 'info', 'wp']], [['ai', 'dev', 'api'], ['ai', 'info', 'api']], [['ai', 'dev', 'speed'], ['ai', 'info', 'speed']], [['faults', 'fault', 'found'], ['ai', 'info', 'faults']], [['storage', 'space', 'full'], ['ai', 'info', 'storage']],
     [['ai', 'buyer', 'post'], ['ai', 'update', 'post_publish']], // his second drawing (2 Dec)
     [['makers', 'making', 'confirmed'], ['makers', 'subs', 'confirmed']], // 0202: «مؤكد جديد» of the makers' sub-orders
+    [['products', 'returns', 'wait'], ['products', 'update', 'wait']], // 0218: «المرتجعات» is gone — its one state is «تحديث»'s
     // what stays
     [['ai', 'info', 'faults'], ['ai', 'info', 'faults']], [['system', 'links', 'down'], ['system', 'links', 'down']]];
   // the old types (Safwat 3 Dec «امسحها»): they move nowhere — they are gone, not in the catalogue, and no rule on them stands
   for (const x of [['ai', 'designer', 'campaign'], ['ai', 'stock', 'summary'], ['ai', 'any', 'notes']]) { assert.deepEqual(J(C.moved(...x)), x); assert.equal(C.stateOf(...x, {}), null); }
   for (const [from, to] of M) { assert.deepEqual(J(C.moved(...from)), to, from.join('.')); assert.ok(C.stateOf(...to, {}), 'in the catalogue: ' + to.join('.')); }
   // the database's own function says the same of each (the SQL's branches read here)
-  const sql = readFileSync(new URL('../../supabase/migrations/0204_maker_subs.sql', import.meta.url), 'utf8'); // the newest definition
+  const sql = readFileSync(new URL('../../supabase/migrations/0218_products_types.sql', import.meta.url), 'utf8'); // the newest definition
   const fn = sql.slice(sql.indexOf('create or replace function public.notif_rule_moved'), sql.indexOf('revoke execute on function public.notif_rule_moved'));
   const sqlMoved = (e, t, s) => {
     if (e === 'tickets' && t === 'type') return ['tickets', 'update', s];
@@ -332,12 +333,14 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
     if (e === 'storage' && t === 'space') return ['ai', 'info', 'storage'];
     if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
     if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
+    if (e === 'products' && t === 'returns' && s === 'wait') return ['products', 'update', 'wait'];
     return [e, t, s];
   };
   for (const line of ["when e = 'ai' and t in ('designer', 'buyer') and s = 'trends' then array['ai', 'info', 'trends']", "when e = 'ai' and t = 'buyer' and s in ('campaigns', 'pixel') then array['ai', 'info', s]",
     "when e = 'ai' and t = 'dev' and s in ('wp', 'api', 'speed') then array['ai', 'info', s]", "when e = 'faults' and t = 'fault' then array['ai', 'info', 'faults']", "when e = 'storage' and t = 'space' then array['ai', 'info', 'storage']",
     "when e = 'tickets' and t = 'type' then array['tickets', 'update', s]", "when e = 'ai' and t = 'buyer' and s = 'post' then array['ai', 'update', 'post_publish']",
-    "when e = 'makers' and t = 'making' and s = 'confirmed' then array['makers', 'subs', 'confirmed']"]) assert.ok(fn.includes(line), line);
+    "when e = 'makers' and t = 'making' and s = 'confirmed' then array['makers', 'subs', 'confirmed']",
+    "when e = 'products' and t = 'returns' and s = 'wait' then array['products', 'update', 'wait']"]) assert.ok(fn.includes(line), line);
   for (const [from] of M) assert.deepEqual(J(C.moved(...from)), sqlMoved(...from));
   for (const e of C.ELEMENTS) for (const t of e.types) for (const st of t.states) assert.deepEqual(J(C.moved(e.id, t.id, st.id)), [e.id, t.id, st.id], 'an id of today never moves: ' + e.id + '.' + t.id + '.' + st.id);
   // a rule saved before the drawing, with its extra elements — read as today's
@@ -419,4 +422,21 @@ test('the recipients\' level: «الكل» · «مدير» (his level in his mai
   assert.equal(C.reaches({ roles: ['ops'] }, emp), true, 'no level = everyone (the rules saved before 0212)');
   assert.equal(C.reaches({ roles: ['ops'], audience: 'manager' }, admin), false, 'the admin only when «الإدارة» is one of the roles');
   assert.equal(C.reaches({ roles: ['ops'], audience: 'manager' }, { role_id: 'ops' }), false, 'no level on the member = «موظف»');
+});
+
+// Safwat 5 Dec («بدل … من "حالة المنتج" الي "الكمية المتوفرة" و الغي قسم "مرتجعات" و انقل وضع "مرتجع يحتاج لفحص" جوه تحديث» — 0218)
+test('«المنتجات»: «تحديث» then «الكمية المتوفرة» — «المرتجعات» is gone, a return waiting for its inspection is a state of «تحديث»', () => {
+  assert.deepEqual(C.el('products').types.map((t) => [t.id, t.label]), [['update', 'تحديث'], ['stock', 'الكمية المتوفرة']]);
+  assert.equal(C.typeOf('products', 'returns'), null, 'no «المرتجعات» any more');
+  assert.equal(C.stateOf('products', 'update', 'wait', {}).label, 'مرتجع يحتاج فحص');
+  // still a state (it stays till the return is inspected) inside an «event» type: its level and its show are a state's
+  const rule = { element: 'products', type: 'update', state: 'wait' };
+  assert.equal(C.kindOf(rule), 'state'); assert.equal(C.kindOf({ element: 'products', type: 'update', state: 'trash' }), 'event');
+  assert.equal(C.levelOf(rule), 'important', 'a state\'s level — the update events are «للمعرفة»'); assert.equal(C.levelOf({ element: 'products', type: 'update', state: 'trash' }), 'info');
+  assert.deepEqual(J(C.showOf(C.levelOf(rule), C.kindOf(rule))), { show: 'until_state', hours: 0 });
+  // a rule (or a report part) saved on the old id reads as the new one
+  const r = C.movedRule({ id: 'r9', name: 'مرتجع يحتاج فحص', element: 'products', type: 'returns', state: 'wait', show: 'until_state', hours: 0 });
+  assert.deepEqual([r.element, r.type, r.state, r.name, r.show], ['products', 'update', 'wait', 'مرتجع يحتاج فحص', 'until_state']);
+  assert.equal(C.standing(r), true, 'the moved rule still stands');
+  assert.deepEqual(C.statesOf('products', 'stock', {}).map((x) => x.id), ['out', 'left1', 'left3'], 'the quantity\'s states stay');
 });

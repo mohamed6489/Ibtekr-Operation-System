@@ -178,11 +178,11 @@ test('0216: «ربط» on any number asks Meta or QR — QR turns the number to 
   await expect(page.locator('.toast.show')).toContainText('اتربط', { timeout: 15000 });
 });
 
-// 0218 (Safwat 5 Dec — «عايز امكانية اني ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي» · «ازاي ابعت لشخص مش مبتكر رسالة جديدة
+// 0220 (Safwat 5 Dec — «عايز امكانية اني ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي» · «ازاي ابعت لشخص مش مبتكر رسالة جديدة
 // من المبتكرين»; docs/superpowers/plans/2026-12-05-wa-any-number.md): «رسالة جديدة» from a number linked by QR takes any WhatsApp
 // number the member types — the number's own thread (the one the person's reply lands in), a maker's number his own thread; a Meta
 // number has no such field
-test('0218: «رسالة جديدة» from a QR number — a typed number opens its own thread and the message goes out; a maker\'s number takes his thread; never both a pick and a number', async ({ page }) => {
+test('0220: «رسالة جديدة» from a QR number — a typed number opens its own thread and the message goes out; a maker\'s number takes his thread; never both a pick and a number', async ({ page }) => {
   mock.cs.channels.find((c) => c.id === 'wa2').status = 'connected';
   await signIn(page);
   await page.evaluate(() => { location.hash = 'cs-inbox'; });

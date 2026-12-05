@@ -2676,8 +2676,10 @@ export async function installSupabaseMock(page, opts = {}) {
       // (else a stock line in the rule's own variables); mock.aiFail applies; one ai_runs row (assistant / template) without the draft
       if (action === 'alert') {
         if (!u || !isAdmin(u)) return json(401, { error: 'unauthorized' });
-        const parsed = parseAlertWrite(b); if (parsed.error) return json(400, parsed);
-        mock.aiCalls.push({ action, by: u.email, target: parsed.req.target, element: parsed.req.rule.element, type: parsed.req.rule.type, state: parsed.req.rule.state, draft: parsed.req.draft, notes: parsed.req.notes });
+        // the system's variables the admin added (settings «notif_vars» — 2026-12-05-alert-vars.md), read on the server like ai-content does
+        const nv = ((mock.settings || []).find((x) => x.section === 'notif_vars') || {}).data || {};
+        const parsed = parseAlertWrite(b, Array.isArray(nv.vars) ? nv.vars : []); if (parsed.error) return json(400, parsed);
+        mock.aiCalls.push({ action, by: u.email, target: parsed.req.target, element: parsed.req.rule.element, type: parsed.req.rule.type, state: parsed.req.rule.state, draft: parsed.req.draft, notes: parsed.req.notes, vars: parsed.req.vars, more: parsed.req.more });
         const fail = mock.aiFail;
         if (fail) return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : fail === 'ai_cap' ? 402 : 502, { error: fail });
         const a = typeof mock.aiAnswer === 'function' ? mock.aiAnswer('alert', parsed.req) : null;

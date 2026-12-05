@@ -202,7 +202,7 @@ const NOT_NULL: Record<string, string[]> = {
 const CHECK: Record<string, Record<string, unknown[]>> = {
   mkt_trends: { kind: ['image', 'video', 'search'] }, // 0109 + 0175 (a Google Trends search)
   cs_customers: { created_from: ['orders', 'manual', 'import', 'channel'] }, cs_contacts: { platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'] },
-  cs_conversations: { seg: ['customers', 'vendors', 'comments', 'team'], platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'], channel: ['wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7', 'messenger', 'instagram', 'tiktok', 'facebook'], status: ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'] },
+  cs_conversations: { seg: ['customers', 'vendors', 'comments', 'team'], platform: ['whatsapp', 'messenger', 'instagram', 'tiktok', 'facebook'], channel: ['wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7', 'wa12', 'messenger', 'instagram', 'tiktok', 'facebook'], status: ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'] },
   cs_messages: { kind: ['in', 'out', 'note', 'auto', 'event'], delivery: [null, 'queued', 'sent', 'delivered', 'read', 'failed'] }, // external_id ≤ 1000 (0037)
   cs_auto_runs: { result: ['sent', 'held', 'skipped', 'failed', 'ticket', 'assigned', 'tagged'] }, cs_carts: { status: ['normal', 'completed', 'lost'] }, cs_auto_rules: { event: ['status', 'sub', 'first', 'afterhours', 'cart', 'transfer'], action: ['send', 'ticket', 'assign', 'tag'] },
   cs_channels: { status: ['disconnected', 'connected', 'error'] }, cs_oauth_states: { channel: ['messenger', 'instagram', 'ads_tiktok', 'ads_google', 'wa1', 'wa2', 'wa3', 'wa4', 'wa5', 'wa6', 'wa7'] }, cs_channel_events: { status: ['ok', 'ignored', 'error'] },

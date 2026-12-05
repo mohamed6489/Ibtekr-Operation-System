@@ -1,6 +1,6 @@
-// wa-bridge — the pure part (phase 6.4 decisions 21–22, and the orders' number of 2026-11-30-wa-orders.md): a Baileys message → the
-// body cs-wa takes, the receipt statuses, the API client (fetch injected), the channels and the pacing of the loops. No Baileys import
-// here, so node --test runs it anywhere.
+// wa-bridge — the pure part (phase 6.4 decisions 21–22; any number since 0216): a Baileys message → the body cs-wa takes, the
+// receipt statuses, the API client (fetch injected), the numbers to run and the pacing of the loops. No Baileys import here, so
+// node --test runs it anywhere.
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const unwrap = (m) => { // ephemeral / view-once / edited wrappers → the inner message
@@ -57,11 +57,35 @@ export function api({ url, secret, fetch: f = fetch, timeoutMs = 20000 }) {
     } finally { clearTimeout(t); }
   };
 }
-// the channels this bridge may run: WhatsApp 1 / 2 (the orders' number wa3 is gone — 0215, Safwat 5 Dec «شيل رقم الاوردرات»: an old
-// WA_CHANNELS that names it runs the rest)
-export const CHANNELS = ['wa1', 'wa2'];
-export const CAMPAIGN_CHANNELS = ['wa1', 'wa2'];
-export const channelsOf = (env) => String(env || 'wa1,wa2').split(',').map((s) => s.trim()).filter((c, i, a) => CHANNELS.includes(c) && a.indexOf(c) === i);
+// the numbers this bridge runs (0216 — Safwat 5 Dec «Meta أو QR — يسأل وقت الربط»): the server's list — every WhatsApp number whose
+// kind is «qr», asked every minute («channels»); a number turned to QR joins, one turned to Meta or removed leaves. WA_CHANNELS only
+// when cs-wa is older than 0216 (it answers «channels» with 400). The orders' number wa3 is gone (0215)
+export const MAX_NUMBERS = 30;
+const isNumberId = (id) => typeof id === 'string' && /^wa[1-9][0-9]?$/.test(id);
+export const channelsOf = (env) => String(env || 'wa1,wa2').split(',').map((s) => s.trim()).filter((c, i, a) => isNumberId(c) && a.indexOf(c) === i).slice(0, MAX_NUMBERS);
+/** cs-wa's «channels» answer → the numbers to run (unique, by their shape, at most MAX_NUMBERS), or null when it is no such answer */
+export function numbersOf(answer) {
+  if (!answer || !Array.isArray(answer.channels)) return null;
+  return answer.channels.filter((c, i, a) => isNumberId(c) && a.indexOf(c) === i).slice(0, MAX_NUMBERS);
+}
+/** the sessions to start and to end: the server's list against the running ones */
+export function plan(running, wanted) {
+  const have = new Set(running); const want = new Set(wanted);
+  return { start: [...want].filter((c) => !have.has(c)), stop: [...have].filter((c) => !want.has(c)) };
+}
+/** the session folders of the numbers that left the list (the security review of phase B): one never linked goes at once; a linked
+ *  one only when the next read misses it too — a list the server got wrong once never wipes a phone's session — and a number back
+ *  on the list keeps its folder. `misses`: channel → reads that missed it; `ended`: [{ channel, linked }] of this read */
+export function sweep(misses, wanted, ended = []) {
+  const next = new Map(misses); const want = new Set(wanted); const remove = [];
+  for (const e of ended) next.set(e.channel, e.linked ? 1 : 2);
+  for (const [ch, n] of [...next]) {
+    if (want.has(ch)) next.delete(ch);
+    else if (n >= 2) { remove.push(ch); next.delete(ch); }
+    else next.set(ch, n + 1);
+  }
+  return { remove, misses: next };
+}
 // decision 3 (the number's safety): an automatic message shows «typing…» 2–4 s first, then 20–45 s pass before the next automatic one
 const within = (lo, hi, rand) => Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, Number(rand) || 0)));
 export const typingMs = (rand = Math.random()) => within(2000, 4000, rand);

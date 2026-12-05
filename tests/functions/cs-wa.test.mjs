@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, CHANNELS, SEG_OF, PACED, STALE_AUTO_MS, outboxPlan, downSince } from '../../supabase/functions/_shared/cs-wa.js';
+import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, outboxPlan, downSince } from '../../supabase/functions/_shared/cs-wa.js';
 // WhatsApp by QR (phase 6.4) and the campaigns' sending (6.3): the pure part of cs-wa.
 
 test('the phone of a WhatsApp id and back (Egypt local ↔ international); groups / broadcasts are not people', () => {
@@ -18,7 +18,7 @@ test('the bridge bodies are checked: an inbound message (text or media label), a
   const ev = parseInbound({ channel: 'wa1', jid: '201012345678@s.whatsapp.net', id: '3EB0ABC123', fromMe: false, name: 'نهى', text: '  بكام؟ ', at: 1762000000 });
   assert.deepEqual([ev.phone, ev.text, ev.at, ev.fromMe, ev.name], ['01012345678', 'بكام؟', 1762000000000, false, 'نهى']);
   assert.equal(parseInbound({ channel: 'wa1', jid: '201012345678@s.whatsapp.net', id: '3EB0ABC124', kind: 'image', text: '' }).text, '[صورة]');
-  assert.equal(parseInbound({ channel: 'wa9', jid: '201012345678@s.whatsapp.net', id: '3EB0ABC125' }), null, 'a channel the bridge does not serve');
+  assert.equal(parseInbound({ channel: 'messenger', jid: '201012345678@s.whatsapp.net', id: '3EB0ABC125' }), null, 'not a WhatsApp number (any number by its shape since 0216 — the row is cs-wa\'s)');
   assert.equal(parseInbound({ channel: 'wa1', jid: '120363@g.us', id: '3EB0ABC126' }), null);
   assert.equal(parseInbound({ channel: 'wa1', jid: '201012345678@s.whatsapp.net', id: 'x y' }), null);
   const s = parseState({ channel: 'wa2', status: 'qr', qr_svg: '<svg viewBox="0 0 10 10"><path d="M0 0h1v1H0z"/></svg>' });
@@ -52,16 +52,20 @@ test('the bridge secret: constant-time, never a short one', () => {
   assert.ok(sameSecret(s, s)); assert.ok(!sameSecret(s + 'y', s)); assert.ok(!sameSecret('', s)); assert.ok(!sameSecret('short', 'short'));
 });
 
-// 0215 (Safwat 5 Dec «شيل رقم الاوردرات»): the orders' number (wa3) is off the bridge — WhatsApp 1 / 2 only, each number's kind its own
-// row's; a paced number (WhatsApp 2) one automatic message a call, none older than 12 hours; down_since = when a linked number left «connected»
-test('the bridge\'s numbers: WhatsApp 1 / 2 — the orders\' number gone', () => {
-  assert.deepEqual(CHANNELS, ['wa1', 'wa2']); assert.equal(SEG_OF.wa2, 'vendors'); assert.equal(SEG_OF.wa1, 'customers'); assert.deepEqual(PACED, ['wa2']);
-  assert.equal(parseInbound({ channel: 'wa3', jid: '201012345678@s.whatsapp.net', id: 'ABCD1234', text: 'تمام' }), null, 'the orders\' number is gone');
-  assert.equal(parseState({ channel: 'wa3', status: 'connected', phone: '201012345678' }), null);
+// 0216 (Safwat 5 Dec «Meta أو QR — يسأل وقت الربط»): any WhatsApp number may sit on the bridge — the shape here, the row (kind «qr»)
+// in cs-wa; every number on it paced (one automatic message a call, none older than 12 hours); down_since = when a linked number left
+// «connected»
+test('the bridge\'s numbers: any WhatsApp number by its shape (wa1 … wa99), the row checked by cs-wa', () => {
+  assert.ok(isBridgeId('wa1') && isBridgeId('wa2') && isBridgeId('wa5') && isBridgeId('wa99'));
+  assert.ok(!isBridgeId('wa0') && !isBridgeId('wa100') && !isBridgeId('messenger') && !isBridgeId('') && !isBridgeId(null));
+  assert.equal(SEG_OF.wa2, 'vendors'); assert.equal(SEG_OF.wa1, 'customers');
+  assert.equal(parseInbound({ channel: 'wa7', jid: '201012345678@s.whatsapp.net', id: 'ABCD1234', text: 'تمام' }).channel, 'wa7');
+  assert.equal(parseInbound({ channel: 'tiktok', jid: '201012345678@s.whatsapp.net', id: 'ABCD1234', text: 'تمام' }), null);
+  assert.equal(parseState({ channel: 'wa100', status: 'connected', phone: '201012345678' }), null);
   assert.equal(parseState({ channel: 'wa2', status: 'connected', phone: '201012345678' }).phone, '01012345678');
 });
 
-test('the outbox: on a paced number one automatic message a call, the team\'s replies all, none older than 12 hours; a claimed one waits', () => {
+test('the outbox: on any number of the bridge one automatic message a call, the team\'s replies all, none older than 12 hours; a claimed one waits', () => {
   const now = Date.parse('2026-11-30T12:00:00Z'); const at = (minAgo) => new Date(now - minAgo * 60000).toISOString();
   const rows = [
     { id: 'a1', kind: 'auto', created_at: at(13 * 60), claimed_at: null }, // the bridge was down 13 hours: never sent
@@ -70,15 +74,14 @@ test('the outbox: on a paced number one automatic message a call, the team\'s re
     { id: 'a3', kind: 'auto', created_at: at(10), claimed_at: null },
     { id: 'a4', kind: 'auto', created_at: at(5), claimed_at: at(1) }, // handed out a minute ago
   ];
-  // WhatsApp 2 (0213 — the makers get their alerts on it; 0215 — the team's too when it is the team's): one automatic message a call
-  const q = outboxPlan(rows, { channel: 'wa2', nowMs: now });
-  assert.deepEqual(q.take.map((m) => m.id), ['a2', 'o1'], 'WhatsApp 2: one automatic message a call, the team\'s replies all'); assert.deepEqual(q.stale.map((m) => m.id), ['a1']);
-  assert.deepEqual(outboxPlan(rows, { channel: 'wa1', nowMs: now }).take.map((m) => m.id), ['a1', 'a2', 'o1', 'a3'], 'a number not paced: everything queued, no age limit');
+  // any number on the bridge (0216 — the makers' alerts (0213), the team's (0215), the auto-reply's): one automatic message a call
+  const q = outboxPlan(rows, { nowMs: now });
+  assert.deepEqual(q.take.map((m) => m.id), ['a2', 'o1'], 'one automatic message a call, the team\'s replies all'); assert.deepEqual(q.stale.map((m) => m.id), ['a1']);
   assert.equal(STALE_AUTO_MS, 12 * 3600 * 1000);
-  assert.deepEqual(outboxPlan(null, { channel: 'wa2', nowMs: now }), { take: [], stale: [] });
+  assert.deepEqual(outboxPlan(null, { nowMs: now }), { take: [], stale: [] });
   // held all night for the hours (or a day for the cap), let go this morning: fresh from the moment it was queued
   const held = [{ id: 'h1', kind: 'auto', created_at: at(20 * 60), claimed_at: null, meta: { auto: true, queued_at: at(2) } }];
-  assert.deepEqual(outboxPlan(held, { channel: 'wa2', nowMs: now }).take.map((m) => m.id), ['h1']);
+  assert.deepEqual(outboxPlan(held, { nowMs: now }).take.map((m) => m.id), ['h1']);
 });
 
 test('down_since: set when a linked number leaves «connected», kept while down, cleared when it is back', () => {

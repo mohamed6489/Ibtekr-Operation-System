@@ -1,7 +1,9 @@
-// cs-wa (phase 6.3 + 6.4, decisions 21–24): the door of the wa-bridge service (WhatsApp 1 / 2 by QR) and of the campaigns' sending.
-// Each number's kind is its own row's (0215 — the customers', the makers' or the team's — docs/superpowers/plans/2026-12-05-wa-three-kinds.md).
+// cs-wa (phase 6.3 + 6.4, decisions 21–24): the door of the wa-bridge service (the WhatsApp numbers by QR) and of the campaigns' sending.
+// Each number's kind is its own row's (0215 — the customers', the makers' or the team's — docs/superpowers/plans/2026-12-05-wa-three-kinds.md),
+// and any number may sit on the bridge (0216 — its cs_channels.kind «qr»; every call names a number the row says is there).
 //
 // * The bridge (X-Bridge-Secret = WA_BRIDGE_SECRET, constant time; it never holds a service key):
+//     channels        the numbers it runs a session for: every WhatsApp number whose kind is «qr» (it asks every minute)
 //     state           its state per channel (qr + the QR as SVG / connecting / connected / logged_out / offline) → cs_wa_state +
 //                     cs_channels; the answer carries the admin's command (logout) once; down_since = when a linked number left
 //                     «connected» (the bell's faults — decision 5 of 2026-11-30-wa-orders.md)
@@ -20,7 +22,7 @@
 // * The admin (member JWT): wa_status (the states + the QR) and wa_logout { channel }.
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { CHANNELS, CLAIM_MS, SEG_OF, campaignText, cairoDayStart, downSince, isOptOut, jidOfPhone, normPhone, outboxPlan, paceOk, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
+import { CLAIM_MS, SEG_OF, campaignText, cairoDayStart, downSince, isBridgeId, isOptOut, jidOfPhone, normPhone, outboxPlan, paceOk, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -28,7 +30,7 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; userDb?: (jwt: string) => Db; userId?: (jwt: string) => Promise<string | null> };
 
-const BRIDGE = ['state', 'inbound', 'receipt', 'outbox', 'sent', 'campaign_next', 'campaign_result'];
+const BRIDGE = ['channels', 'state', 'inbound', 'receipt', 'outbox', 'sent', 'campaign_next', 'campaign_result'];
 const ADMIN = ['wa_status', 'wa_logout'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -44,19 +46,42 @@ async function live(deps: Deps): Promise<{ wa: boolean; campaigns: boolean }> {
   return { wa: l.wa === true, campaigns: l.campaigns === true };
 }
 
+// ---------------------------------------------------------------- the numbers (0216)
+
+// a number the bridge names: its row (kind, audience) when it is a WhatsApp number in cs_channels, else null — a number removed (or the
+// orders' wa3, 0215) is refused. A number on Meta's Cloud API (kind «meta» — decision 26, 0043; any number since 0214) is
+// cs-whatsapp's: the bridge neither feeds it nor sends from it, and its session there is logged out
+type NumberRow = { id: string; kind: string; audience: string | null };
+async function numberRow(deps: Deps, channel: unknown): Promise<NumberRow | null> {
+  if (!isBridgeId(channel)) return null;
+  const { data } = await deps.db.from('cs_channels').select('id, kind, audience').eq('id', channel).maybeSingle();
+  return isObj(data) ? { id: String(data.id), kind: String(data.kind), audience: data.audience ?? null } : null;
+}
+// the numbers the bridge runs: every WhatsApp number whose kind is «qr» (a number turned to Meta, or removed, leaves the list — the
+// bridge ends its session; one turned to QR joins it in a minute)
+async function onChannels(deps: Deps) {
+  const { data, error } = await deps.db.from('cs_channels').select('id, kind').eq('kind', 'qr');
+  // a read that failed is no list (the security review of phase B): an empty answer would end every number the bridge runs
+  if (error || !Array.isArray(data)) return json(503, { error: 'unavailable' });
+  const ids = data.map((r: Json) => String(r.id)).filter((id: string) => isBridgeId(id)).sort((a: string, b: string) => Number(a.slice(2)) - Number(b.slice(2)));
+  return json(200, { result: 'ok', channels: ids });
+}
+
 // ---------------------------------------------------------------- state
 
 async function onState(deps: Deps, b: Json) {
   const s = parseState(b); if (!s) return json(400, { error: 'bad_request' });
+  const num = await numberRow(deps, s.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
   const { data: before } = await deps.db.from('cs_wa_state').select('status, command, down_since').eq('channel', s.channel).maybeSingle();
   const command = isObj(before) && before.command ? String(before.command) : null; const was0 = isObj(before) ? String(before.status) : 'offline';
   const row: Json = { status: s.status, qr_svg: s.qr_svg, command: null, updated_at: deps.now(),
     down_since: downSince({ was: was0, before: isObj(before) ? before.down_since ?? null : null, status: s.status, nowIso: deps.now() }) };
   if (s.status === 'connected' && was0 !== 'connected') row.logout_at = null; // linked again: the admin's last unlink is over
   if (s.status === 'connected') row.phone = s.phone; else if (s.status === 'logged_out') row.phone = null;
-  const { error } = await deps.db.from('cs_wa_state').update(row).eq('channel', s.channel);
+  // a number turned to QR has its row from cs_wa_number_kind (0216); one the bridge reaches first gets it here
+  const { error } = isObj(before) ? await deps.db.from('cs_wa_state').update(row).eq('channel', s.channel) : await deps.db.from('cs_wa_state').insert({ channel: s.channel, ...row });
   if (error) fail('cs_wa_state', error);
-  if (await onCloud(deps, s.channel)) return json(200, { result: 'ok', command: command ?? 'logout' }); // decision 26: wa1 is on the Cloud API — the bridge's session goes
+  if (num.kind === 'meta') return json(200, { result: 'ok', command: command ?? 'logout' }); // decision 26: a number on the Cloud API — the bridge's session goes
   const was = isObj(before) ? String(before.status) : 'offline';
   const chan = s.status === 'connected' ? 'connected' : s.status === 'offline' && was === 'connected' ? 'error' : 'disconnected';
   const patch: Json = { status: chan, updated_at: deps.now() };
@@ -97,12 +122,6 @@ async function conversation(deps: Deps, row: Json): Promise<{ id: string; status
   if (error || !isObj(made)) fail('cs_conversations', error);
   return { id: String(made.id), status: 'جديدة', fresh: true };
 }
-// decision 26 (0043): a channel on Meta's Cloud API (wa1) is cs-whatsapp's — the QR bridge neither feeds it nor sends from it; since
-// 0214 the makers' wa2 too while it is linked on Meta (Safwat 3 Dec «أختار وقت الربط»)
-async function onCloud(deps: Deps, channel: string): Promise<boolean> {
-  const { data } = await deps.db.from('cs_channels').select('kind').eq('id', channel).maybeSingle();
-  return isObj(data) && data.kind === 'meta';
-}
 // the kind of a number's conversations (0214 / 0215): its own audience in cs_channels (the admin changes it — the old ones move with it),
 // the bridge's default when the row says nothing
 async function audienceOf(deps: Deps, channel: string): Promise<'customers' | 'vendors' | 'team'> {
@@ -112,7 +131,8 @@ async function audienceOf(deps: Deps, channel: string): Promise<'customers' | 'v
 }
 async function onInbound(deps: Deps, b: Json) {
   const ev = parseInbound(b); if (!ev) return json(400, { error: 'bad_request' });
-  if (await onCloud(deps, ev.channel)) return json(200, { result: 'ignored', reason: 'cloud_channel' });
+  const num = await numberRow(deps, ev.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
+  if (num.kind === 'meta') return json(200, { result: 'ignored', reason: 'cloud_channel' });
   const at = ev.at != null ? iso(ev.at) : deps.now();
   let conv: { id: string; status: string; fresh: boolean }; let customerId: string | null = null;
   const aud = await audienceOf(deps, ev.channel);
@@ -158,7 +178,7 @@ async function onInbound(deps: Deps, b: Json) {
 async function onReceipt(deps: Deps, b: Json) {
   const ids = Array.isArray(b.ids) ? b.ids.filter((x: unknown) => typeof x === 'string' && /^[A-Za-z0-9_.:-]{4,200}$/.test(x)).slice(0, 100) : [];
   const to = b.status === 'read' ? 'read' : b.status === 'delivered' ? 'delivered' : null;
-  if (!ids.length || !to || !CHANNELS.includes(b.channel)) return json(400, { error: 'bad_request' });
+  if (!ids.length || !to || !(await numberRow(deps, b.channel))) return json(400, { error: 'bad_request' });
   const from = to === 'read' ? ['sent', 'delivered'] : ['sent'];
   await deps.db.from('cs_messages').update({ delivery: to }).in('external_id', ids).eq('kind', 'out').in('delivery', from);
   await deps.db.from('cs_campaign_recipients').update({ status: to }).in('wa_id', ids).in('status', from);
@@ -172,8 +192,8 @@ async function phoneOfConv(deps: Deps, c: Json): Promise<string | null> {
   return null;
 }
 async function onOutbox(deps: Deps, b: Json) {
-  if (!CHANNELS.includes(b.channel)) return json(400, { error: 'bad_request' });
-  if (await onCloud(deps, b.channel)) return json(200, { result: 'ok', items: [] });
+  const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request' });
+  if (num.kind === 'meta') return json(200, { result: 'ok', items: [] });
   // a number writes to the threads of its own kind only (0215 — the security review): a thread left on a number whose kind changed
   // stays unsent
   const aud = await audienceOf(deps, b.channel);
@@ -181,7 +201,7 @@ async function onOutbox(deps: Deps, b: Json) {
   const byId = new Map((Array.isArray(convs) ? convs : []).map((c: Json) => [String(c.id), c]));
   if (!byId.size) return json(200, { result: 'ok', items: [] });
   const { data: rows } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at, claimed_at').in('kind', ['out', 'auto']).eq('delivery', 'queued').in('conversation_id', [...byId.keys()]).order('created_at').limit(20);
-  const plan = outboxPlan(Array.isArray(rows) ? rows : [], { channel: b.channel, nowMs: ms(deps.now())! });
+  const plan = outboxPlan(Array.isArray(rows) ? rows : [], { nowMs: ms(deps.now())! });
   for (const m of plan.stale) await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'stale' } }).eq('id', m.id);
   const items: Json[] = [];
   for (const m of plan.take) {
@@ -205,7 +225,7 @@ async function onSent(deps: Deps, b: Json) {
 // ---------------------------------------------------------------- campaigns
 
 async function onCampaignNext(deps: Deps, b: Json) {
-  if (!CHANNELS.includes(b.channel)) return json(400, { error: 'bad_request' });
+  if (!(await numberRow(deps, b.channel))) return json(400, { error: 'bad_request' });
   if (!(await live(deps)).campaigns) return json(200, { result: 'ok', items: [], reason: 'not_live' });
   if ((await audienceOf(deps, b.channel)) !== 'customers') return json(200, { result: 'ok', items: [], reason: 'audience' }); // 0215: a campaign goes on a customers' number only
   const now = deps.now(); const nowMs = ms(now)!;
@@ -266,7 +286,8 @@ async function onAdmin(deps: Deps, uid: string, action: string, b: Json) {
     const { data } = await deps.db.from('cs_wa_state').select('channel, status, qr_svg, phone, updated_at');
     return json(200, { result: 'ok', live: await live(deps), states: (Array.isArray(data) ? data : []).map((r: Json) => ({ channel: r.channel, status: r.status, qr_svg: r.status === 'qr' ? r.qr_svg : null, phone: r.phone, updated_at: r.updated_at })) });
   }
-  if (!CHANNELS.includes(b.channel)) return json(400, { error: 'bad_request', field: 'channel' });
+  const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
+  if (num.kind !== 'qr') return json(409, { error: 'not_qr' }); // a number on Meta is unlinked there (cs-whatsapp)
   // logout_at (0180): the outage this unlink starts is no fault — kept on the server's own row, never trusted from activity_log
   await deps.db.from('cs_wa_state').update({ command: 'logout', logout_at: deps.now(), updated_at: deps.now() }).eq('channel', b.channel);
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: uid, action: 'cs.wa.logout', entity: 'cs_channel', entity_id: b.channel, new_value: null }); } catch { /* never blocks */ }
@@ -286,6 +307,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (secret != null) {
       if (!sameSecret(secret, (deps.env.WA_BRIDGE_SECRET ?? '').trim())) return json(401, { error: 'unauthorized' });
       if (!BRIDGE.includes(action)) return json(400, { error: 'unknown_action' });
+      if (action === 'channels') return await onChannels(deps);
       if (action === 'state') return await onState(deps, b);
       if (action === 'inbound') return await onInbound(deps, b);
       if (action === 'receipt') return await onReceipt(deps, b);

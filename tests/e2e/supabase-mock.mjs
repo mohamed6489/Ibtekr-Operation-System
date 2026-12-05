@@ -1050,7 +1050,7 @@ export async function installSupabaseMock(page, opts = {}) {
       // 0214 — the admin's WhatsApp numbers: add (the next free wa4 … on Meta, its role and name), set (its role and name — the old
       // conversations move with the role: a makers' thread by its number when no maker has it; a customers' one to the customer of the
       // number, else a new «عميل واتساب»), remove (an extra number never linked, with no conversation); mock.csWrites keeps each
-      if (method === 'POST' && /^\/rest\/v1\/rpc\/cs_wa_number_(add|set|remove)$/.test(path)) {
+      if (method === 'POST' && /^\/rest\/v1\/rpc\/cs_wa_number_(add|set|kind|remove)$/.test(path)) {
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
         if (!isAdmin(u)) return refuse(403, '42501', 'admin only');
         const fn = path.slice('/rest/v1/rpc/cs_wa_number_'.length); const nowS = new Date().toISOString();
@@ -1089,8 +1089,17 @@ export async function installSupabaseMock(page, opts = {}) {
           ch.audience = b.p_audience; ch.name = (b.p_name && String(b.p_name).trim()) || (was0 ? defName(ch.id, b.p_audience) : ch.name); ch.updated_at = nowS;
           mock.csWrites.push({ table: 'cs_channels', op: 'number_set', id: ch.id, audience: b.p_audience, moved, kept }); return json(200, { channel: ch.id, audience: ch.audience, name: ch.name, moved, kept, matched });
         }
+        const qrLinked = !!(mock.wa && mock.wa.states && mock.wa.states[ch.id] && mock.wa.states[ch.id].phone); // 0216: a phone on its bridge session
+        if (fn === 'kind') { // 0216 cs_wa_number_kind: a number that is not linked turns to the QR bridge or back to Meta
+          if (!['meta', 'qr'].includes(b.p_kind)) return refuse(400, '22023', 'invalid: kind');
+          if (ch.kind === b.p_kind) return json(200, b.p_kind);
+          if (ch.status === 'connected' || (ch.meta && ch.meta.phone_id) || qrLinked) return refuse(400, '22023', 'invalid: linked');
+          Object.assign(ch, { kind: b.p_kind, status: 'disconnected', number: null, since: null, updated_at: nowS });
+          if (b.p_kind === 'qr') { const W = mock.wa || (mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' } }, calls: [], script: null }); if (!W.states[ch.id]) W.states[ch.id] = { status: 'offline' }; }
+          mock.csWrites.push({ table: 'cs_channels', op: 'number_kind', id: ch.id, kind: b.p_kind }); return json(200, b.p_kind);
+        }
         if (['wa1', 'wa2'].includes(ch.id)) return refuse(400, '22023', 'invalid: fixed');
-        if (ch.status === 'connected' || (ch.meta && ch.meta.phone_id)) return refuse(400, '22023', 'invalid: linked');
+        if (ch.status === 'connected' || (ch.meta && ch.meta.phone_id) || qrLinked) return refuse(400, '22023', 'invalid: linked');
         if (mock.cs.conversations.some((v) => v.channel === ch.id)) return refuse(409, '23503', 'has_conversations');
         mock.cs.channels.splice(mock.cs.channels.indexOf(ch), 1); mock.csWrites.push({ table: 'cs_channels', op: 'number_remove', id: ch.id }); return json(200, null);
       }

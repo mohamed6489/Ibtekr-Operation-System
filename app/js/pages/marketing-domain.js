@@ -52,7 +52,7 @@
     const out = []; const m = c.media;
     const keep = (id, mk) => out.push(old[id] && old[id].kind === mk().kind ? old[id] : Object.assign(mk(), { id }));
     const vids = VIDEO_SOON ? 0 : m.video.count;
-    for (let i = 1; i <= vids; i++) keep('V' + i, () => Object.assign(blank('فيديو'), { n: i, size: m.video.size, model: m.video.model, dur: m.video.dur, res: '1080p', sceneCount: 3, scenes: [], method: 'separate', music: { src: 'library', type: 'دافية هادية', file: '' }, voice: { mode: 'ai', voice: 'm-eg-1', text: '', file: '' }, clips: 0, assembled: false, video: null }));
+    for (let i = 1; i <= vids; i++) keep('V' + i, () => Object.assign(blank('فيديو'), { n: i, size: m.video.size, model: m.video.model, way: m.video.way || 'image', dur: m.video.dur, res: '1080p', sceneCount: 3, scenes: [], method: 'separate', music: { src: 'library', type: 'دافية هادية', file: '' }, voice: { mode: 'ai', voice: 'm-eg-1', text: '', file: '' }, clips: 0, assembled: false, video: null }));
     for (let i = 1; i <= m.post.count; i++) keep('P' + i, () => Object.assign(blank('بوست'), { n: i, size: m.post.size, model: m.post.model }));
     for (let i = 1; i <= m.carousel.count; i++) keep('C' + i, () => Object.assign(blank('كاروسيل'), { n: i, size: m.carousel.size, model: m.carousel.model, slides: Array.from({ length: m.carousel.slides }, (_, k) => Object.assign(blank('شريحة'), { n: k + 1 })) }));
     for (let i = 1; i <= c.extra.count; i++) keep('X' + i, () => Object.assign(blank('ملف إضافي'), { n: i, size: '1080x1080', model: c.extra.model }));
@@ -106,18 +106,22 @@
     const sc = p.scenes || [];
     return sc.length && !scenesPending(p) ? sc.reduce((x, y) => x + (Number(y.d) || 0), 0) : sceneDurOf(p) * planCount(p);
   }
-  // every scene the same seconds: the video's length follows (count × seconds). → '' | the reason it was refused
+  // a scene's own model (video tools phase ز — «طريقة المشهد»), else the piece's
+  const smodel = (p, s) => (s && s.pick && s.pick.model) || p.model;
+  // every scene the same seconds: the video's length follows (count × seconds; a scene of its own — phase ز — as its model takes them).
+  // → '' | the reason it was refused
   function setSceneDur(p, d) {
     const n = planCount(p); const opts = sceneSeconds(p.model, n);
     const v = clipSeconds(d, p.model);
     if (!opts.includes(v)) return opts.length ? 'مدة المشهد مع ' + n + ' مشاهد من ' + opts[0] + ' لـ ' + opts[opts.length - 1] + ' ثانية — الفيديو كله لحد ' + VIDEO_MAX + ' ثانية' : n + ' مشاهد أكتر من اللي الموديل ده يشيله في ' + VIDEO_MAX + ' ثانية — قلّل عدد المشاهد';
-    p.sceneDur = v; p.dur = v * n; if (!scenesPending(p)) (p.scenes || []).forEach((x) => { x.d = v; delete x.dh; });
+    p.sceneDur = v; p.dur = v * n;
+    if (!scenesPending(p) && (p.scenes || []).length) { p.scenes.forEach((x) => { x.d = x.pick && x.pick.model ? clipSeconds(v, x.pick.model) : v; delete x.dh; }); p.dur = p.scenes.reduce((t, x) => t + (Number(x.d) || 0), 0); }
     return '';
   }
   // one scene's own seconds (the member's — kept when the scenes are planned again): the video's length is the scenes' sum
   function setSceneD(p, k, d) {
     const sc = p.scenes || []; const s = sc[k]; if (!s) return 'المشهد مش موجود';
-    const v = clipSeconds(d, p.model); const total = sc.reduce((x, y, i) => x + (i === k ? v : Number(y.d) || 0), 0);
+    const v = clipSeconds(d, smodel(p, s)); const total = sc.reduce((x, y, i) => x + (i === k ? v : Number(y.d) || 0), 0);
     if (total > VIDEO_MAX) return 'الفيديو كله لحد ' + VIDEO_MAX + ' ثانية — قلّل مشهد تاني الأول';
     s.d = v; s.dh = true;
     if (!scenesPending(p)) { p.dur = total; p.sceneDur = sc.every((x) => Number(x.d) === v) ? v : null; }
@@ -153,8 +157,14 @@
   function spend(wallet, n) { if (wallet.cap != null && n > wallet.balance) return false; wallet.balance -= n; wallet.spent += n; return true; }
 
   // جاهزة للمراجعة = اتولّدت
+  // video tools phase ز (decisions 38 and 42): a scene is ready when what its way takes is there — its frame («من صورة» · «حركته على
+  // صورة المنتج»), its video (the three «من فيديو مرجعي»), its words («من وصف بس»); its own way (s.pick) else the piece's (p.way —
+  // the campaign's, an old piece's «من صورة»)
+  const SCENE_NEEDS = Object.freeze({ image: { img: 1 }, text: { idea: 1 }, edit: { src: 1 }, motion: { img: 1, src: 1 }, ref: { src: 1 } });
+  const sceneWay = (p, s) => (s && s.pick && SCENE_NEEDS[s.pick.way] ? s.pick.way : SCENE_NEEDS[p.way] ? p.way : 'image');
+  function sceneReady(p, s) { const n = SCENE_NEEDS[sceneWay(p, s)]; return (!n.img || !!s.img) && (!n.src || !!(s.src && s.src.path)) && (!n.idea || !!String(s.idea || '').trim()); }
   function built(p) {
-    if (p.kind === 'فيديو') return p.scenes.length > 0 && p.scenes.every((s) => !!s.img);
+    if (p.kind === 'فيديو') return p.scenes.length > 0 && p.scenes.every((s) => sceneReady(p, s));
     if (p.kind === 'كاروسيل') return !!p.img && p.slides.every((s) => !!s.img);
     return !!p.img;
   }
@@ -662,7 +672,7 @@
     return { q: named.slice(0, 80), days };
   }
 
-  const api = { PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
+  const api = { sceneWay, sceneReady, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
     adLibraryUrl, competitorPage, competitorRow, draftOf, trendEmbed,
     campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
     PUBLISHABLE, PUB_KINDS, MAX_IMAGES, PL_KEY, pubText, notReady, publishable, pubImages, isVideoPath, igFit, jpegSize, isJpeg, PUB_ERRORS, pubError, seenSt, engOf, postTotals, SRC_LABEL,

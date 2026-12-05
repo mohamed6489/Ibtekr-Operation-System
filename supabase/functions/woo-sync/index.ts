@@ -331,9 +331,9 @@ async function pullProducts(run: Run) {
   return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0) };
 }
 
-// «التفاصيل» of the products (0219 — Safwat 5 Dec): the mirror rows no pull wrote since 0219 (attrs null) read again by their ids,
+// «التفاصيل» of the products (0221 — Safwat 5 Dec): the mirror rows no pull wrote since 0221 (attrs null) read again by their ids,
 // ATTRS_BACKFILL a run (both languages, any status but the trash — GET only), so the colours / sizes / materials / styles come in by
-// themselves over the next runs; an id the site no longer returns is marked read ({}) so it is not asked again. Before 0219 (no column)
+// themselves over the next runs; an id the site no longer returns is marked read ({}) so it is not asked again. Before 0221 (no column)
 // it asks nothing; the site not answering stops it there (nothing marked, the pull not failed — the next run asks again). → how many
 // rows it read.
 const ATTRS_BACKFILL = 300;

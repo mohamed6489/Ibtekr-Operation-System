@@ -319,7 +319,7 @@ test('«الأوردرات الرئيسية › القيم»: the orders over / 
 });
 
 
-// Safwat 5 Dec («المنتجات › التفاصيل» — 2026-12-05-products-types.md phase B, 0219): a detail kept with the values picked under it
+// Safwat 5 Dec («المنتجات › التفاصيل» — 2026-12-05-products-types.md phase B, 0221): a detail kept with the values picked under it
 // ('price:1000..3000' — both bounds count; 'colors:Black|Beige' — any of them); the details of one part read together (AND), a column each
 test('«المنتجات › التفاصيل»: the details parsed, joined (the catalogue\'s order) and said; the products that pass all of them, a column per detail', () => {
   assert.equal(R.detType('products', 'details').label, 'التفاصيل'); assert.equal(R.detType('products', 'stock'), null); assert.equal(R.numType('products', 'details'), null);

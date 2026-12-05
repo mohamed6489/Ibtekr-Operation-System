@@ -4,7 +4,7 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // «المنتجات» in the reports (Safwat 5 Dec — docs/superpowers/plans/2026-12-05-products-types.md): three data types — «التفاصيل» ·
 // «تحديث» · «الكمية المتوفرة» («المرتجعات» gone: «مرتجع يحتاج فحص» is a state of «تحديث»). «التفاصيل» is a report's type only: under
 // each detail picked its values — the price / weight «من / لحد», the site's colours / sizes / materials / styles (the mirror's attrs —
-// 0219; the Arabic translation's names where it has one); kept as 'price:1000..1300' / 'colors:بيج', read together (AND).
+// 0221; the Arabic translation's names where it has one); kept as 'price:1000..1300' / 'colors:بيج', read together (AND).
 // The mock's products: every price 1,200 (sale); colours — Cushion «بيج» (its Arabic translation), Curtain White / Beige, mirror Gold.
 const ADMIN = 'admin.dev@ibtekr.local';
 let mock = null; let pageErrors = [];
@@ -90,7 +90,7 @@ test('the alert\'s form: «المنتجات» offers «تحديث» (with «مر
   expect(r.wait).toBe('مرتجع يحتاج فحص'); expect(r.refused).toBe(true); expect(r.moved).toEqual(['products', 'update', 'wait']);
 });
 
-test('before 0219 (no attrs column): the products load as before — the details read without the site\'s values', async ({ page }) => {
+test('before 0221 (no attrs column): the products load as before — the details read without the site\'s values', async ({ page }) => {
   mock.noAttrs = true;
   await signIn(page, 'products');
   await page.waitForFunction(() => window.IBProducts && window.IBProducts.state() === 'ready');

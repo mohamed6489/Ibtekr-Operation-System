@@ -180,7 +180,7 @@ test('preOf: «القيم» said with its number — Arabic digits and separator
 });
 
 
-// Safwat 5 Dec («لو سعر يخلي المستخدم يحط حد ادني و حد اقصي و لو استيل يجبلو الاستيالت الموجودة» — 0219): the form keeps the details picked
+// Safwat 5 Dec («لو سعر يخلي المستخدم يحط حد ادني و حد اقصي و لو استيل يجبلو الاستيالت الموجودة» — 0221): the form keeps the details picked
 // and what is under each in `vals`; kept as one state a detail; read together as one state; an error before it is kept
 test('«المنتجات › التفاصيل» in the form: opened and kept with the values under each detail, checked, read together, named', () => {
   const spec = { parts: [{ element: 'products', type: 'details', states: ['price:1000..3000', 'colors:أسود|بيج', 'size'], items: [] }] };

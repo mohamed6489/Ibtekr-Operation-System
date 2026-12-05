@@ -18,8 +18,8 @@
   const BATCH = 25; // the owner (28 Oct): bulk writes go 25 products a request, one request after the other, with progress
   const COLS = 'id, sku, name, image_url, vendor_id, price, status, permalink, lang, translation_ids, type, regular_price, sale_price, stock_quantity, stock_status, manage_stock, backorders, low_stock_amount, total_sales, category_ids, brand_ids, image_count, weight, featured, desc_filled, short_desc_filled, woo_modified_at, trashed_at';
   const AR_COLS = 'id, name, translation_ids';
-  // 0219 (Safwat 5 Dec — «المنتجات › التفاصيل» in the reports): the product's own attributes on the site (colours · sizes · materials ·
-  // styles). Before 0219 is live the columns before it — the column's own error turns it off for the session
+  // 0221 (Safwat 5 Dec — «المنتجات › التفاصيل» in the reports): the product's own attributes on the site (colours · sizes · materials ·
+  // styles). Before 0221 is live the columns before it — the column's own error turns it off for the session
   let attrsOk = true;
   const colsOf = (base) => (attrsOk ? base + ', attrs' : base);
   const missingAttrs = (e) => !!e && (String(e.code || '') === '42703' || /\battrs\b/.test(String(e.message || '')));
@@ -63,7 +63,7 @@
       stock: r.manage_stock ? num(r.stock_quantity) : null, manageStock: !!r.manage_stock, onDemand: onDemandOf(r), alert: num(r.low_stock_amount), stockStatus: r.stock_status || '',
       sales: num(r.total_sales) || 0, weight: r.weight || '', descFilled: !!r.desc_filled, shortDescFilled: !!r.short_desc_filled, featured: !!r.featured,
       permalink: r.permalink || '', trashedAt: r.trashed_at || '', modified: r.woo_modified_at || '', lang: r.lang || '',
-      attrs: attrsOfRow(r, ar), // 0219
+      attrs: attrsOfRow(r, ar), // 0221
     };
   }
   const isRecord = (r) => r.lang !== 'ar' || !enOf(r) || !rows.has(enOf(r));

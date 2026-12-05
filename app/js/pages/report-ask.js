@@ -90,7 +90,7 @@
   // a customers' state says what was typed with it («أكبر من 1,000 ج.م», «خلال آخر 30 يومًا» — IBCustomerFilters.stateLabel)
   // …and a typed number of another element («القيم» of the main orders — IBAgentReady.numText): «أكبر من 2,000 ج.م»
   const numType = (p) => { const A0 = AR(); return p && A0 && A0.numType ? A0.numType(p.element, p.type) : null; };
-  // …and «المنتجات › التفاصيل» (Safwat 5 Dec — 0219): a detail with the values picked under it («السعر من 1,000 لحد 3,000 ج.م»)
+  // …and «المنتجات › التفاصيل» (Safwat 5 Dec — 0221): a detail with the values picked under it («السعر من 1,000 لحد 3,000 ج.م»)
   const detType = (p) => { const A0 = AR(); return p && A0 && A0.detType ? A0.detType(p.element, p.type) : null; };
   const stateName = (p, st) => { const CF = w.IBCustomerFilters; if (p.element === 'customers' && CF && CF.stateLabel) return CF.stateLabel(p.type, st);
     const nt = numType(p); if (nt) return AR().numText(st, nt.unit); if (detType(p)) return AR().detText(st);

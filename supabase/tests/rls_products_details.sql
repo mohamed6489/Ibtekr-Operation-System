@@ -1,9 +1,9 @@
--- Tests for 0219 (Safwat 5 Dec — «المنتجات › التفاصيل» in the reports; docs/superpowers/plans/2026-12-05-products-types.md phase B):
+-- Tests for 0221 (Safwat 5 Dec — «المنتجات › التفاصيل» in the reports; docs/superpowers/plans/2026-12-05-products-types.md phase B):
 --   * products.attrs — null (not read yet) or an object up to 20,000 characters; an array / a string / a bigger object refused (23514);
 --   * a member reads it with the rest of the mirror (the table's select grant) and never writes it;
 --   * report_spec_ok — a state up to 400 characters (a detail with the values picked under it: 'price:1000..3000', 'colors:Black|Beige'),
 --     still nothing past 400, no < > and no control characters.
--- Depends on 0001 … 0219. One transaction, rolled back; NOTICE 'rls_products_details: ok' only if every case passed. Live-safe: made-up
+-- Depends on 0001 … 0221. One transaction, rolled back; NOTICE 'rls_products_details: ok' only if every case passed. Live-safe: made-up
 -- products with negative ids, all rolled back.
 begin;
 insert into public.products (id, sku, name, price) values (-21901, 'PD-1', 'منتج التفاصيل 1', 1200), (-21902, 'PD-2', 'منتج التفاصيل 2', 800);

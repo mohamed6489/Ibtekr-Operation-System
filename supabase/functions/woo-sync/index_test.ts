@@ -601,7 +601,7 @@ Deno.test('all → states, then vendors, then orders, then products (one request
   assertEquals(Object.keys(body.counts), ['states', 'categories', 'vendors', 'orders', 'products']);
   assertEquals(body.counts.states, { states: 1, skipped: 0, failed: 0 });
   assertEquals(body.counts.categories, { categories: 1, skipped: 0, failed: 0, brands: 0, pages: 1, done: true }); // brands: 404 (no route) = none
-  assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 1, ar_done: true, trash: 1, attrs: 0 }); // attrs: 0219's backfill (none left)
+  assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 1, ar_done: true, trash: 1, attrs: 0 }); // attrs: 0221's backfill (none left)
   assertEquals(db.rows('woo_sync_log').map((r: any) => [r.entity, r.result]), [['states', 'ok'], ['categories', 'ok'], ['vendors', 'ok'], ['orders', 'ok'], ['products', 'ok']]);
 });
 
@@ -653,10 +653,10 @@ Deno.test('products { full: true }: every product of both languages by id, page 
   assertEquals(db.row('sync_state', 'products', 'key').value.cursor, '2026-10-01T00:00:00Z');
 });
 
-// Safwat 5 Dec (0219 — «المنتجات › التفاصيل» in the reports): the product's own attributes on the site go to the mirror (attrs — the
-// colours / sizes / materials / styles by their names, read only); the rows no pull wrote since 0219 (attrs null) are read again by their
+// Safwat 5 Dec (0221 — «المنتجات › التفاصيل» in the reports): the product's own attributes on the site go to the mirror (attrs — the
+// colours / sizes / materials / styles by their names, read only); the rows no pull wrote since 0221 (attrs null) are read again by their
 // ids, 300 a run, both languages; an id the site no longer returns is marked read ({}) so it is not asked again
-Deno.test('0219: products.attrs — the colours, sizes, materials and styles by slug or name; the backfill reads the unread rows by their ids (lang all, status any), a gone id marked read', async () => {
+Deno.test('0221: products.attrs — the colours, sizes, materials and styles by slug or name; the backfill reads the unread rows by their ids (lang all, status any), a gone id marked read', async () => {
   const attrs = [{ id: 3, name: 'Color', slug: 'pa_color', options: ['Black', 'Beige', 'Black'] }, { id: 4, name: 'Size', options: ['40×180 cm'] },
     { id: 5, name: 'الخامة', options: ['خشب <b>زان</b>'] }, { id: 6, name: 'Product Brand', slug: 'pa_brand', options: ['Art Craft'] }, { id: 7, name: 'Style', slug: 'pa_style', options: ['Bohemian'] }];
   const routes = { 'GET wc/v3/products': (c: any) => (c.query.include ? page([wooProduct(801, 44, { attributes: attrs }), wooProduct(802, 44, { attributes: [] })])

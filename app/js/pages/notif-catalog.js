@@ -101,9 +101,15 @@
       { id: 'status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'state', states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('جاهز للشحن من المبتكر للمخزن', 'جاهز للشحن من المبتكر للمخزن')] },
       { id: 'delay', label: 'حالة التأخير', kind: 'state', states: [S('late', 'متأخر', { level: 'critical' }), S('ok', 'غير متأخر', { level: 'info' }), S('risk', 'قابل للتأخير')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('new', 'أوردر فرعي جديد'), S('edit', 'تعديل أوردر فرعي'), S('delete', 'حذف أوردر فرعي')] }] },
-    // Safwat 5 Dec («المنتج يبقا ليه تلات انواع بيانات "تفصيل ، تحديث ، كمية"»): «تحديث» then «الكمية المتوفرة»; «المرتجعات» is no type any
-    // more — its one state is an update of the products (0218 moved the saved rule)
+    // Safwat 5 Dec («المنتج يبقا ليه تلات انواع بيانات "تفصيل ، تحديث ، كمية"»): «التفاصيل» · «تحديث» · «الكمية المتوفرة»; «المرتجعات» is no
+    // type any more — its one state is an update of the products (0218 moved the saved rule)
     { id: 'products', label: 'المنتجات', perm: 'products.view', types: [
+      // the product's details — for the reports only (`report: true`: the alert form never offers it). A state is a detail; in the report
+      // form each takes its values under it — price / weight «من / لحد», the sizes / colours / materials / styles the site's products have
+      // (none picked = all) — kept in the state ('price:1000..3000' · 'colors:Black|Beige'; IBAgentReady.detParse), the details of one
+      // part read together (AND). The site's attributes: products.attrs (0221)
+      { id: 'details', label: 'التفاصيل', kind: 'state', report: true, typed: 'det',
+        states: [S('price', 'السعر'), S('size', 'المقاس'), S('colors', 'الألوان'), S('material', 'الخامة'), S('weight', 'الوزن'), S('style', 'الستايل')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('trash', 'حذف منتج'), S('batch', 'إضافة دفعة منتجات'), S('draft', 'تحويل لمسودة'), S('edit', 'تعديل بيانات'), S('move', 'نقل منتجات'),
         S('cat_add', 'إضافة قسم جديد'), S('cat_delete', 'حذف قسم'), S('cat_edit', 'تعديل قسم'),
         // a piece held from the warehouse for a new order (the automatic pull — woo-write autoPullNewOrders; 0210 gives it this rule)

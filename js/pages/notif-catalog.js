@@ -51,6 +51,8 @@
     if (e === 'ai' && t === 'buyer' && s === 'post') return ['ai', 'update', 'post_publish'];
     // Safwat 2 Dec («شيل من نوع تنبيه حالة التصنيع "اوردرات مؤكدة جديدة"» — 0204): a newly confirmed order is the sub-orders' «مؤكد جديد»
     if (e === 'makers' && t === 'making' && s === 'confirmed') return ['makers', 'subs', 'confirmed'];
+    // Safwat 5 Dec («الغي قسم "مرتجعات" و انقل وضع "مرتجع يحتاج لفحص" جوه تحديث» — 0218): a return waiting for its inspection is «تحديث»'s
+    if (e === 'products' && t === 'returns' && s === 'wait') return ['products', 'update', 'wait'];
     return [e, t, s];
   }
   function reqKindOf(type, hr, leaveTypes, title) {
@@ -99,14 +101,18 @@
       { id: 'status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'state', states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('جاهز للشحن من المبتكر للمخزن', 'جاهز للشحن من المبتكر للمخزن')] },
       { id: 'delay', label: 'حالة التأخير', kind: 'state', states: [S('late', 'متأخر', { level: 'critical' }), S('ok', 'غير متأخر', { level: 'info' }), S('risk', 'قابل للتأخير')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('new', 'أوردر فرعي جديد'), S('edit', 'تعديل أوردر فرعي'), S('delete', 'حذف أوردر فرعي')] }] },
+    // Safwat 5 Dec («المنتج يبقا ليه تلات انواع بيانات "تفصيل ، تحديث ، كمية"»): «تحديث» then «الكمية المتوفرة»; «المرتجعات» is no type any
+    // more — its one state is an update of the products (0218 moved the saved rule)
     { id: 'products', label: 'المنتجات', perm: 'products.view', types: [
-      { id: 'stock', label: 'حالة المنتج', kind: 'state', states: [S('out', 'الكمية نفدت'), S('left1', 'باقي 1 في المخزون'), S('left3', 'باقي 3 في المخزون')] },
-      // the meeting's text («العمليات والشحن — مرتجع يحتاج فحص»): a return in the stock waiting for its inspection
-      { id: 'returns', label: 'المرتجعات', kind: 'state', states: [S('wait', 'مرتجع يحتاج فحص')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('trash', 'حذف منتج'), S('batch', 'إضافة دفعة منتجات'), S('draft', 'تحويل لمسودة'), S('edit', 'تعديل بيانات'), S('move', 'نقل منتجات'),
         S('cat_add', 'إضافة قسم جديد'), S('cat_delete', 'حذف قسم'), S('cat_edit', 'تعديل قسم'),
         // a piece held from the warehouse for a new order (the automatic pull — woo-write autoPullNewOrders; 0210 gives it this rule)
-        S('pulled', 'سحب تلقائي من المخزن')] }] },
+        S('pulled', 'سحب تلقائي من المخزن'),
+        // the meeting's text («العمليات والشحن — مرتجع يحتاج فحص»): a return in the stock waiting for its inspection — a state in «تحديث»
+        // (Safwat 5 Dec): it stays till the return is inspected
+        S('wait', 'مرتجع يحتاج فحص', { kind: 'state' })] },
+      // Safwat 5 Dec («بدل … من "حالة المنتج" الي "الكمية المتوفرة"»): the quantity left on the site — the id «stock» stays
+      { id: 'stock', label: 'الكمية المتوفرة', kind: 'state', states: [S('out', 'الكمية نفدت'), S('left1', 'باقي 1 في المخزون'), S('left3', 'باقي 3 في المخزون')] }] },
     { id: 'accounts', label: 'الحسابات', perm: 'accounts.view', types: [
       // Safwat 2 Dec: «مصاريف» — the kind; «المصروفات» is the whole section (these four types of it)
       { id: 'expenses', label: 'مصاريف', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب')] },

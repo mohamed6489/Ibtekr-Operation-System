@@ -60,8 +60,10 @@ async function numberRow(deps: Deps, channel: unknown): Promise<NumberRow | null
 // the numbers the bridge runs: every WhatsApp number whose kind is «qr» (a number turned to Meta, or removed, leaves the list — the
 // bridge ends its session; one turned to QR joins it in a minute)
 async function onChannels(deps: Deps) {
-  const { data } = await deps.db.from('cs_channels').select('id, kind').eq('kind', 'qr');
-  const ids = (Array.isArray(data) ? data : []).map((r: Json) => String(r.id)).filter((id: string) => isBridgeId(id)).sort((a: string, b: string) => Number(a.slice(2)) - Number(b.slice(2)));
+  const { data, error } = await deps.db.from('cs_channels').select('id, kind').eq('kind', 'qr');
+  // a read that failed is no list (the security review of phase B): an empty answer would end every number the bridge runs
+  if (error || !Array.isArray(data)) return json(503, { error: 'unavailable' });
+  const ids = data.map((r: Json) => String(r.id)).filter((id: string) => isBridgeId(id)).sort((a: string, b: string) => Number(a.slice(2)) - Number(b.slice(2)));
   return json(200, { result: 'ok', channels: ids });
 }
 

@@ -73,6 +73,19 @@ export function plan(running, wanted) {
   const have = new Set(running); const want = new Set(wanted);
   return { start: [...want].filter((c) => !have.has(c)), stop: [...have].filter((c) => !want.has(c)) };
 }
+/** the session folders of the numbers that left the list (the security review of phase B): one never linked goes at once; a linked
+ *  one only when the next read misses it too — a list the server got wrong once never wipes a phone's session — and a number back
+ *  on the list keeps its folder. `misses`: channel → reads that missed it; `ended`: [{ channel, linked }] of this read */
+export function sweep(misses, wanted, ended = []) {
+  const next = new Map(misses); const want = new Set(wanted); const remove = [];
+  for (const e of ended) next.set(e.channel, e.linked ? 1 : 2);
+  for (const [ch, n] of [...next]) {
+    if (want.has(ch)) next.delete(ch);
+    else if (n >= 2) { remove.push(ch); next.delete(ch); }
+    else next.set(ch, n + 1);
+  }
+  return { remove, misses: next };
+}
 // decision 3 (the number's safety): an automatic message shows «typing…» 2–4 s first, then 20–45 s pass before the next automatic one
 const within = (lo, hi, rand) => Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, Number(rand) || 0)));
 export const typingMs = (rand = Math.random()) => within(2000, 4000, rand);

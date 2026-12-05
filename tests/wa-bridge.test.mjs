@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, MAX_NUMBERS, typingMs, autoGapMs } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs } from '../services/wa-bridge/src/logic.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -54,6 +54,15 @@ test('the numbers a bridge runs (the server\'s list), and the pacing of the auto
   assert.equal(numbersOf({ channels: Array.from({ length: 40 }, (_, i) => 'wa' + (i + 1)) }).length, MAX_NUMBERS);
   assert.deepEqual(plan(['wa2', 'wa4'], ['wa2', 'wa5']), { start: ['wa5'], stop: ['wa4'] });
   assert.deepEqual(plan([], ['wa2']), { start: ['wa2'], stop: [] }); assert.deepEqual(plan(['wa2'], []), { start: [], stop: ['wa2'] });
+  // a number that left the list (the security review of phase B): never linked → its folder goes at once; linked → only when the
+  // next read misses it too (a list the server got wrong once never wipes a phone's session); back on the list → its folder stays
+  const s1 = sweep(new Map(), ['wa2'], [{ channel: 'wa4', linked: false }, { channel: 'wa5', linked: true }]);
+  assert.deepEqual([s1.remove, [...s1.misses]], [['wa4'], [['wa5', 2]]]);
+  const s2 = sweep(s1.misses, ['wa2'], []);
+  assert.deepEqual([s2.remove, s2.misses.size], [['wa5'], 0], 'two reads in a row miss it: its folder goes');
+  const s3 = sweep(s1.misses, ['wa2', 'wa5'], []);
+  assert.deepEqual([s3.remove, s3.misses.size], [[], 0], 'back on the list: its folder is kept');
+  assert.deepEqual(sweep(new Map(), [], []).remove, []);
   // the fallback for an older cs-wa: WA_CHANNELS by the numbers' shape
   assert.deepEqual(channelsOf('wa2'), ['wa2']); assert.deepEqual(channelsOf(undefined), ['wa1', 'wa2']); assert.deepEqual(channelsOf(' wa2 , wa9,wa2, sms'), ['wa2', 'wa9']);
   assert.equal(typingMs(0), 2000); assert.equal(typingMs(1), 4000); assert.equal(typingMs(9), 4000); assert.equal(typingMs(-1), 2000);

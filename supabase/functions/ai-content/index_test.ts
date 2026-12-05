@@ -1152,3 +1152,20 @@ Deno.test('alert (an alert\'s text with the AI): the admin only; the light model
   assert(asked[1].system[0].text.includes('maker himself') && !asked[1].messages[0].content[0].text.includes('{التليفون}'));
   assertEquals(db.rows('ai_runs').at(-1).label, 'alert · maker');
 });
+
+// the system's variables (Safwat 3 Dec — «يقترحه وأوافق», docs/superpowers/plans/2026-12-05-alert-vars.md): the added ones read from the
+// settings row «notif_vars» here — never from the page; the others that fit go as «more»; the answer keeps a «more» one and asks for it,
+// and names data no variable holds in `needs` — never in the text
+Deno.test('alert: the variables the admin added come from settings «notif_vars» (not the page); a not-added one used or proposed is asked; data with no variable is asked, never written', async () => {
+  const ORDER = { name: 'أوردر مستني التأكيد', element: 'orders', type: 'confirm', state: 'غير مؤكد' };
+  const reply = { text: '{العميل} · {إجمالي_الأوردر}\nالدفع: {طريقة_الدفع} · {كود_الخصم}', propose: [{ name: 'كود الخصم', why: 'الكود اللي العميل دخله' }] };
+  const { deps, asked } = setup({ seed: { settings: [{ section: 'notif_vars', data: { vars: ['إجمالي_الأوردر', 'سر'] } }] }, replies: [msg(reply, { model: 'claude-haiku-5-5' })] });
+  const r = await call(deps, { action: 'alert', rule: ORDER, vars: ['طريقة_الدفع'], more: [] }, 'jwt-admin');
+  assertEquals(r.res.status, 200);
+  assertEquals(r.body.text, '{العميل} · {إجمالي_الأوردر}\nالدفع: {طريقة_الدفع}', 'a not-added system variable stays, data with no variable never');
+  assertEquals(r.body.needs, [{ key: 'طريقة_الدفع', known: true, mean: 'طريقة الدفع (نقدًا عند الاستلام، فيزا …)', inText: true }, { key: 'كود_الخصم', known: false, why: 'الكود اللي العميل دخله' }]);
+  const user = asked[0].messages[0].content[0].text; const vars = user.split('<variables>')[1].split('</variables>')[0]; const more = user.split('<more_variables>')[1].split('</more_variables>')[0];
+  assert(vars.includes('{إجمالي_الأوردر}') && !vars.includes('{طريقة_الدفع}') && !vars.includes('{سر}'), 'the added one from the settings — the page\'s «vars» ignored, a stranger never');
+  assert(more.includes('{طريقة_الدفع}') && !more.includes('{إجمالي_الأوردر}'));
+  assertEquals(asked[0].output_config.format.schema.required, ['text', 'propose']);
+});

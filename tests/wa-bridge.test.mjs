@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, LID_MAX } from '../services/wa-bridge/src/logic.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -100,4 +100,33 @@ test('a number waiting for its scan keeps its QR: the heartbeat says again what 
   const inChannel = main.slice(main.indexOf('function startChannel'), main.indexOf('async function endChannel'));
   assert.equal((inChannel.match(/report\(channel/g) || []).length, 1, 'only «say» calls report inside a number');
   assert.match(inChannel, /beatOf\(st\.open, st\.last/); assert.match(inChannel, /if \(u\.qr\) \{ st\.fails = 0;/); assert.match(inChannel, /sleep\(retryMs\(st\.fails\)\)/);
+});
+
+// 5 Dec — the first linked number: what the other phone wrote never reached the inbox. WhatsApp addresses many chats by a hidden id
+// («…@lid»); the bridge kept phone ids only and dropped the rest
+test('a chat by a hidden id finds its phone: from the message itself, then from what was learned', () => {
+  const lids = new Map();
+  const inn = { key: { remoteJid: '99887766554433@lid', senderPn: '201012345678@s.whatsapp.net', id: '3EB0B2', fromMe: false }, pushName: 'نهى', messageTimestamp: 1762000000, message: { conversation: 'أهلا' } };
+  assert.deepEqual(inboundOf('wa2', inn, lids), { action: 'inbound', channel: 'wa2', jid: '201012345678@s.whatsapp.net', id: '3EB0B2', fromMe: false, name: 'نهى', kind: 'text', text: 'أهلا', at: 1762000000 });
+  assert.equal(lids.get('99887766554433@lid'), '201012345678@s.whatsapp.net', 'learned');
+  // what our own phone writes in that chat afterwards: the phone that was learned — never our own number
+  const mine = { key: { remoteJid: '99887766554433@lid', senderPn: '201099999999@s.whatsapp.net', id: '3EB0B3', fromMe: true }, message: { conversation: 'رد' } };
+  assert.equal(inboundOf('wa2', mine, lids).jid, '201012345678@s.whatsapp.net');
+  assert.equal(inboundOf('wa2', mine, new Map()), null, 'no phone known yet: skipped, not guessed');
+  // a device suffix on either id is the same person
+  assert.equal(peerOf({ remoteJid: '99887766554433:7@lid', senderPn: '201012345678:3@s.whatsapp.net' }, new Map()), '201012345678@s.whatsapp.net');
+  assert.equal(peerOf({ remoteJid: '99887766554433:7@lid', fromMe: true }, lids), '201012345678@s.whatsapp.net');
+  // a hidden id with no phone beside it, a phone that is no phone, a group: nothing
+  assert.equal(peerOf({ remoteJid: '11223344@lid' }, lids), null);
+  assert.equal(peerOf({ remoteJid: '11223344@lid', senderPn: 'evil@g.us' }, lids), null);
+  assert.equal(peerOf({ remoteJid: '1203630@g.us' }, lids), null); assert.equal(peerOf(null, lids), null);
+  assert.equal(peerOf({ remoteJid: '201012345678@s.whatsapp.net' }, null), '201012345678@s.whatsapp.net', 'a phone id is taken as it is');
+  // WhatsApp's own «this id is this phone» notice is learned too; rubbish is not; the map never grows past its cap
+  assert.equal(learnLid(lids, '555666777@lid', '201055555555@s.whatsapp.net'), true);
+  assert.equal(peerOf({ remoteJid: '555666777@lid', fromMe: true }, lids), '201055555555@s.whatsapp.net');
+  assert.equal(learnLid(lids, 'x@lid', '201055555555@s.whatsapp.net'), false); assert.equal(learnLid(lids, '555@lid', 'nope'), false); assert.equal(learnLid(null, '55566@lid', '201055555555@s.whatsapp.net'), false);
+  const full = new Map(); for (let i = 0; i < LID_MAX + 5; i++) learnLid(full, String(1000000 + i) + '@lid', '201012345678@s.whatsapp.net');
+  assert.equal(full.size, LID_MAX); assert.equal(full.has('1000000@lid'), false, 'the oldest went');
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /inboundOf\(channel, wm, lids\)/); assert.match(main, /chats\.phoneNumberShare/);
 });

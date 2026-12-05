@@ -29,11 +29,34 @@ export function contentOf(message) {
   if (m.protocolMessage || m.reactionMessage || m.senderKeyDistributionMessage) return null; // not a message a person reads
   return { kind: 'other', text: '' };
 }
+// WhatsApp addresses many 1:1 chats by a hidden id («…@lid») instead of the phone (5 Dec — the first linked number: what the other
+// phone wrote never reached the inbox, the bridge kept phone ids only). A person's message in such a chat carries the phone beside it
+// (key.senderPn); it is kept per chat, so what our own phone writes there afterwards finds its phone too. No phone known → skipped.
+const userOf = (j, server) => { const m = new RegExp('^(\\d{5,20})(?::\\d+)?@' + server + '$').exec(typeof j === 'string' ? j : ''); return m ? m[1] + '@' + server.replace(/\\/g, '') : null; };
+const pnOf = (j) => userOf(j, 's\\.whatsapp\\.net');
+const lidOf = (j) => userOf(j, 'lid');
+export const LID_MAX = 5000;
+/** keep «this hidden id is this phone» (the oldest goes when the map is full) */
+export function learnLid(lids, lid, pn) {
+  const l = lidOf(lid); const p = pnOf(pn);
+  if (!lids || !l || !p) return false;
+  if (!lids.has(l) && lids.size >= LID_MAX) lids.delete(lids.keys().next().value);
+  lids.set(l, p); return true;
+}
+/** the phone id of a message's 1:1 chat, or null (a group, a broadcast, a hidden id whose phone is not known yet) */
+export function peerOf(key, lids) {
+  if (!isObj(key)) return null;
+  const jid = String(key.remoteJid ?? '');
+  if (/@s\.whatsapp\.net$/.test(jid)) return jid;
+  const lid = lidOf(jid); if (!lid) return null;
+  if (key.fromMe !== true && pnOf(key.senderPn)) { learnLid(lids, lid, key.senderPn); return pnOf(key.senderPn); }
+  return (lids && lids.get(lid)) || null;
+}
 // a Baileys WAMessage → the cs-wa «inbound» body, or null (groups, broadcasts, status, protocol messages)
-export function inboundOf(channel, wm) {
+export function inboundOf(channel, wm, lids) {
   if (!isObj(wm) || !isObj(wm.key)) return null;
-  const jid = String(wm.key.remoteJid ?? '');
-  if (!/@s\.whatsapp\.net$/.test(jid)) return null;
+  const jid = peerOf(wm.key, lids);
+  if (!jid) return null;
   const c = contentOf(wm.message); if (!c) return null;
   const ts = Number(typeof wm.messageTimestamp === 'object' && wm.messageTimestamp ? wm.messageTimestamp.low ?? wm.messageTimestamp : wm.messageTimestamp);
   return { action: 'inbound', channel, jid, id: String(wm.key.id ?? ''), fromMe: wm.key.fromMe === true, name: wm.key.fromMe ? null : (wm.pushName || null), kind: c.kind, text: c.text, at: Number.isFinite(ts) && ts > 0 ? ts : null };

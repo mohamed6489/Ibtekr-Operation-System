@@ -1047,6 +1047,38 @@ export async function installSupabaseMock(page, opts = {}) {
         }
         return json(200, cu.id);
       }
+      // cs_conv_open_number (0220 — «رسالة جديدة» to any WhatsApp number): cs.reply = F on a number linked by QR (the team's — the
+      // admin's); the number's thread (channel × the number), else whose number it is on that side — the maker / the customer / the
+      // member (nobody's: the number's own thread) — a hand-opened thread of his takes the number; mock.csWrites keeps each
+      if (method === 'POST' && path === '/rest/v1/rpc/cs_conv_open_number') {
+        const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (!(isAdmin(u) || hasPerm(u, 'cs.reply') === 'F')) return refuse(403, '42501', 'forbidden');
+        const chRow = /^wa[1-9][0-9]?$/.test(String(b.p_channel || '')) ? mock.cs.channels.find((x) => x.id === b.p_channel) : null;
+        if (!chRow) return refuse(400, 'P0002', 'not found');
+        if (chRow.kind !== 'qr' || !['customers', 'vendors', 'team'].includes(chRow.audience)) return refuse(400, '22023', 'invalid: channel');
+        if (chRow.audience === 'team' && !isAdmin(u)) return refuse(403, '42501', 'forbidden');
+        const ph = normPhone(b.p_phone); if (!/^(01[0125]\d{8}|[1-9]\d{7,14})$/.test(ph)) return refuse(400, '22023', 'invalid: phone');
+        const view = isAdmin(u) ? 'F' : hasPerm(u, 'cs.view'); const nowS = new Date().toISOString(); const L = mock.cs.conversations;
+        const had = L.find((x) => x.channel === chRow.id && x.external_id === ph);
+        if (had) {
+          if (had.seg !== chRow.audience) return refuse(400, '22023', 'invalid: channel');
+          if (chRow.audience !== 'team' && view !== 'F' && had.assignee !== u.id) return refuse(400, '22023', 'invalid: assigned');
+          if (had.status === 'اتحلت') { had.status = 'مستنية العميل'; had.closed_at = null; had.closed_by = null; had.updated_at = nowS; }
+          return json(200, had.id);
+        }
+        if (L.filter((x) => x.created_by === u.id && x.external_id && Date.parse(x.created_at) > Date.now() - 864e5).length >= 50) return refuse(400, '22023', 'invalid: limit');
+        let vendorId = null; let customerId = null; let memberId = null;
+        if (chRow.audience === 'vendors') { const v = mock.vendors.find((x) => normPhone(x.phone) === ph || (x.alt_phone && normPhone(x.alt_phone) === ph)); vendorId = v ? v.id : null; }
+        else if (chRow.audience === 'team') { const m = mock.profiles.find((x) => x.phone && normPhone(x.phone) === ph); memberId = m ? m.id : null; }
+        else {
+          const cu = mock.cs.customers.find((x) => x.phone === ph); customerId = cu ? cu.merged_into || cu.id : null; // nobody's: the number's own thread — no customer is made
+        }
+        const mine = L.filter((x) => x.channel === chRow.id && x.seg === chRow.audience && !x.external_id && ((vendorId && x.vendor_id === vendorId) || (memberId && x.member_id === memberId) || (customerId && x.customer_id === customerId)) && (chRow.audience === 'team' || view === 'F' || x.assignee === u.id)).sort((a, z) => (a.created_at < z.created_at ? 1 : -1))[0];
+        if (mine) { mine.external_id = ph; if (mine.status === 'اتحلت') { mine.status = 'مستنية العميل'; mine.closed_at = null; mine.closed_by = null; } mine.updated_at = nowS; mock.csWrites.push({ table: 'cs_conversations', op: 'open_number', id: mine.id, channel: chRow.id, external_id: ph, took: true }); return json(200, mine.id); }
+        csSeq += 1; const rec = { id: 'cc000000-0000-4000-8000-' + String(csSeq).padStart(12, '0'), seg: chRow.audience, platform: 'whatsapp', channel: chRow.id, customer_id: customerId, vendor_id: vendorId, member_id: memberId, handle: null, external_id: ph, status: 'مستنية العميل', assignee: u.id, outcome: null, tags: [], last_in_at: null, last_out_at: null, waiting_since: null, unread: 0, snoozed_until: null, closed_at: null, closed_by: null, created_by: u.id, created_at: nowS, updated_at: nowS };
+        L.push(rec); mock.csWrites.push({ table: 'cs_conversations', op: 'open_number', id: rec.id, channel: chRow.id, external_id: ph, seg: rec.seg, vendor_id: vendorId, customer_id: customerId, member_id: memberId });
+        return json(200, rec.id);
+      }
       // 0214 — the admin's WhatsApp numbers: add (the next free wa4 … on Meta, its role and name), set (its role and name — the old
       // conversations move with the role: a makers' thread by its number when no maker has it; a customers' one to the customer of the
       // number, else a new «عميل واتساب»), remove (an extra number never linked, with no conversation); mock.csWrites keeps each
@@ -2424,8 +2456,17 @@ export async function installSupabaseMock(page, opts = {}) {
       const W = mock.wa || (mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' } }, calls: [], script: null }); // the bridge's numbers (the orders' wa3 is gone — 0215)
       W.calls.push(b.action);
       const row = mock.settings.find((r) => r.section === 'cs'); const lv = row && row.data && row.data.live ? row.data.live : {};
-      if (b.action === 'wa_status') { if (typeof W.script === 'function') W.script(W); return json(200, { result: 'ok', live: { wa: lv.wa === true, campaigns: lv.campaigns === true }, states: Object.entries(W.states).map(([channel, x]) => ({ channel, status: x.status, qr_svg: x.status === 'qr' ? x.qr_svg || null : null, phone: x.phone || null, updated_at: new Date().toISOString() })) }); }
+      if (b.action === 'wa_status') { if (typeof W.script === 'function') W.script(W); return json(200, { result: 'ok', live: { wa: lv.wa === true, campaigns: lv.campaigns === true }, states: Object.entries(W.states).map(([channel, x]) => ({ channel, status: x.status, qr_svg: x.status === 'qr' ? x.qr_svg || null : null, phone: x.phone || null, updated_at: new Date().toISOString(), history: x.history || null })) }); }
       if (b.action === 'wa_logout') { W.logout = b.channel; return json(200, { result: 'ok' }); }
+      // 0219: the ask for a QR number's old conversations — 7 / 30 / 90 days, one at a time; the number is told to unlink
+      if (b.action === 'wa_history') {
+        const x = W.states[b.channel]; const chRow = mock.cs.channels.find((c) => c.id === b.channel);
+        if (!chRow) return json(400, { error: 'bad_request', field: 'channel' }); if (chRow.kind !== 'qr') return json(409, { error: 'not_qr' });
+        if (![7, 30, 90].includes(Number(b.days))) return json(400, { error: 'bad_request', field: 'days' });
+        if (!x) return json(409, { error: 'no_bridge' }); if (x.history && ['asked', 'loading'].includes(x.history.state)) return json(409, { error: 'busy' });
+        x.history = { days: Number(b.days), state: 'asked', count: 0, chats: 0 }; W.logout = b.channel; W.history = { channel: b.channel, days: Number(b.days) };
+        return json(200, { result: 'ok', days: Number(b.days) });
+      }
       return json(400, { error: 'unknown_action' });
     }
     // cs-whatsapp (decision 26): WhatsApp 1 on the Cloud API — status (cs.view; the admin: the configuration, the number, the

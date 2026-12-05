@@ -76,6 +76,21 @@ function withRules(rules: any[], more: (s: any) => void = () => {}, rpc?: Record
   return setup({ seed, rpc });
 }
 
+// the system's variables (Safwat 3 Dec — «يقترحه وأوافق», docs/superpowers/plans/2026-12-05-alert-vars.md): an order rule's template naming
+// them → the values in the body and only those in alerts.meta.x (the total, the payment's word, the governorate's name, the day) — never a phone
+Deno.test('rules: an order rule whose template names system variables writes their values in the body and meta.x (only the named ones, no phone, no address)', async () => {
+  const s = withRules([rule('r-vars', { name: 'مستني التأكيد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'],
+    template: '{العميل} · {إجمالي_الأوردر}\nالدفع: {طريقة_الدفع} · {المحافظة} · {التاريخ}' })], (seed) => {
+    Object.assign(seed.orders[1], { total: 1250, deposit: 200, payment_method: 'cod', customer_state: 'EG-01', attr_type: 'utm', utm_source: 'ig', customer_phone: '01055555555', customer_address: 'شارع 9' });
+    seed.woo_states = [{ code: 'EG-01', name: 'القاهرة' }];
+  });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const a = s.db.rows('alerts').find((x: any) => x.rule_id === 'r-vars');
+  assertEquals(a.body, 'هدى · 1,250 ج.م\nالدفع: نقدًا عند الاستلام · القاهرة · 08/11/2026');
+  assertEquals(a.meta.x, { 'إجمالي_الأوردر': '1,250 ج.م', 'طريقة_الدفع': 'نقدًا عند الاستلام', 'المحافظة': 'القاهرة', 'التاريخ': '08/11/2026' }, 'only the named ones (no source, no deposit)');
+  assertFalse(/0105555|شارع/.test(JSON.stringify(a)), 'no phone, no address');
+});
+
 Deno.test('rules: a «state» rule (an unconfirmed order) → a row per member of its roles who sees orders, under its sub-section; renewed by its repeat; hidden once the order leaves the state', async () => {
   const s = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', template: '{الرقم} لسه ما اتأكدش — {التفاصيل}' })]);
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));

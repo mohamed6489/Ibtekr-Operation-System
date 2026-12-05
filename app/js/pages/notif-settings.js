@@ -167,6 +167,10 @@
     // instructions popup first (IBAIAsk), then ai-content «alert» writes the box from the rule — a draft in it is rewritten, an empty one
     // written from scratch — in the rule's own variables (the maker's message: his only). It fills the box; «حفظ» is the admin's
     let aiBusy = null;
+    // the system's variables (Safwat 3 Dec — «يقترحه وأوافق», 2026-12-05-alert-vars.md): the ones the admin added (settings «notif_vars»)
+    // show under «نص التنبيه» like the card's; `needs` = what the AI asked for its text (a system variable to add, data with no variable)
+    const on = () => (ST() && ST().notifVarsOn ? ST().notifVarsOn() : []);
+    let needs = [];
     const AI_WHY = { forbidden: 'الأدمن بس', ai_cap: 'وصلتوا لسقف الذكاء الاصطناعي الشهري — زوّده من «الإعدادات › الذكاء الاصطناعي»',
       not_configured: 'الذكاء الاصطناعي مش مربوط — اربطه من «الإعدادات › الربط بالمنصات»', busy: 'طلبات كتير ورا بعض — استنى دقيقة وجرّب تاني',
       invalid: 'اختار العنصر والنوع والوضع صح الأول', empty: 'الذكاء الاصطناعي مارجّعش نص — جرّب تاني أو اكتب تعليمات أوضح' };
@@ -182,9 +186,55 @@
       const r = await window.IBAI.alertText({ target: aiBusy, rule: { name: f.name, element: f.element, type: f.type, state: f.state, mode: f.mode, conds: f.conds }, draft, notes: a.notes });
       aiBusy = null; if (!body.isConnected) return; // the form was closed meanwhile — nothing to fill
       if (!r.ok) { draw(); K().toast(AI_WHY[r.reason] || 'حصلت مشكلة — جرّب تاني', 'error'); return; }
-      if (maker) f.maker_tpl = r.text.slice(0, c.MAKER_MSG_MAX || 600); else f.template = r.text.slice(0, 500);
-      draw(); K().toast('اتكتب بالذكاء الاصطناعي — راجعه ودوس «حفظ»', 'success');
+      if (maker) f.maker_tpl = r.text.slice(0, c.MAKER_MSG_MAX || 600); else { f.template = r.text.slice(0, 500); needs = Array.isArray(r.needs) ? r.needs.slice() : []; }
+      draw(); K().toast(!maker && needs.length ? 'اتكتب بالذكاء الاصطناعي — محتاج موافقتك على متغيرات تحت الخانة' : 'اتكتب بالذكاء الاصطناعي — راجعه ودوس «حفظ»', 'success');
       const ta = body.querySelector(maker ? '#nr-mtpl' : '#nr-tpl'); if (ta) ta.focus();
+    };
+    // a variable added to the system (the whole team's alerts that fit it); `put` = where the caret was in «نص التنبيه» (the menu), or at
+    // the text's end (an ask the text does not hold yet)
+    const addVars = async (keys, put) => {
+      const ta0 = body.querySelector('#nr-tpl'); const at = ta0 ? [ta0.selectionStart, ta0.selectionEnd] : null;
+      const r = await ST().notifVarsAdd(keys); if (!body.isConnected) return;
+      if (!r.ok) { K().toast(r.message || 'ماتضافش — جرّب تاني', 'error'); return; }
+      needs = needs.filter((n) => !keys.includes(n.key));
+      if (put === 'end') { const v = '{' + keys[0] + '}'; const t = String(f.template || '').trim(); const next = t ? t + ' · ' + v : v; if (next.length <= 500) f.template = next; }
+      draw();
+      if (put === 'caret') { const ta = body.querySelector('#nr-tpl'); if (ta && at && at[0] != null) { try { ta.setSelectionRange(at[0], at[1]); } catch (e) { /* the caret stays at the end */ } } putVar(keys[0]); }
+      K().toast('{' + keys[0] + '} اتضاف للسيستم — بقى ظاهر في كل التنبيهات اللي بيصلح لها', 'success');
+    };
+    // a variable taken out of the text (an ask the admin said no to): a part left with its words only (its label — «الإجمالي:») goes with
+    // it, a part with another variable keeps that one; the parts' separators tidy
+    const dropVar = (key) => {
+      const v = '{' + key + '}'; const hasVar = (p) => /\{[^{}\n]{1,40}\}/.test(p);
+      const part = (p) => { if (!p.includes(v)) return p; const rest = p.split(v).join('').replace(/\s+/g, ' ').trim(); return hasVar(rest) ? rest : ''; };
+      f.template = String(f.template || '').split('\n').map((L) => L.split(' · ').map(part).filter((p) => p.trim()).join(' · ')).filter((L) => L.trim()).join('\n');
+      needs = needs.filter((n) => n.key !== key); draw();
+    };
+    // data no variable holds: a request to «البرمجة» (the team's current name — else «الإدارة»), its title and line filled, over the form
+    const askDev = (n) => {
+      const App = window.IbtekrApp; if (!App || !App.newTicket) { K().toast('مش قادر أفتح الطلب دلوقتي', 'error'); return; }
+      const T = window.IBTickets; const team = (T && T.rolesOf ? T.rolesOf('developer')[0] : '') || (window.IbtekrTickets && window.IbtekrTickets.ADMIN_ROLE) || '';
+      const description = ['التنبيه «' + (String(f.name || '').trim() || '—') + '» محتاج متغير {' + n.key + '}.', n.why ? 'هيعرض: ' + n.why : '', 'اتطلب من «اكتب بالذكاء الاصطناعي» في فورم التنبيه — لما يتضاف للسيستم يبقى ضمن المتغيرات تحت «نص التنبيه».'].filter(Boolean).join('\n');
+      try { App.newTicket({ type: 'internal', title: ('متغير جديد للتنبيهات: {' + n.key + '}').slice(0, 80), description, assigneeRole: team }); n.asked = true; draw(); }
+      catch (e) { K().toast(e && e.message ? e.message : 'مش قادر أفتح الطلب دلوقتي', 'error'); }
+    };
+    const needsCard = () => (!needs.length ? null : h('div', { class: 'nr-needs', 'data-nr-needs': '', role: 'region', 'aria-label': 'متغيرات محتاجة موافقتك' },
+      h('div', { class: 'nr-needs-h' }, U().Icon('sparkle', 'sm'), h('b', null, 'محتاج موافقتك'), h('span', null, 'الذكاء الاصطناعي محتاج متغيرات مش في السيستم لسه')),
+      needs.map((n) => h('div', { class: 'nr-need' + (n.known ? ' known' : ''), 'data-nr-need': n.key },
+        h('div', { class: 'nr-need-t' }, h('code', null, '{' + n.key + '}'), h('span', null, n.known ? (n.mean || 'من بيانات السيستم') + ' — بياناته موجودة' : (n.why || 'بيانات مش في السيستم') + ' — محتاج المبرمج يضيفه')),
+        h('div', { class: 'nr-need-a' },
+          n.known ? U().Button({ size: 'sm', type: 'primary', icon: 'plus', label: n.inText ? 'ضيفه للسيستم' : 'ضيفه وحطه في النص', attrs: { 'data-nr-need-add': n.key }, onClick: () => addVars([n.key], n.inText ? null : 'end') })
+            : n.asked ? h('span', { class: 'nr-need-done', 'data-nr-need-asked': n.key }, U().Icon('check', 'sm'), 'اتفتح طلب للمبرمج')
+            : U().Button({ size: 'sm', type: 'primary', icon: 'send', label: 'اطلب من المبرمج', attrs: { 'data-nr-need-dev': n.key }, onClick: () => askDev(n) }),
+          n.known && n.inText ? U().Button({ size: 'sm', label: 'شيله من النص', attrs: { 'data-nr-need-drop': n.key }, onClick: () => dropVar(n.key) })
+            : U().Button({ size: 'sm', label: 'تجاهل', attrs: { 'data-nr-need-skip': n.key }, onClick: () => { needs = needs.filter((x) => x.key !== n.key); draw(); } }))))));
+    // «+ متغير من السيستم»: the catalogue's variables that fit this alert and are not added yet — a pick adds it and puts it at the caret
+    const varAdd = () => {
+      const left = (c.extrasFor ? c.extrasFor(f) : []).filter((x) => !on().includes(x.key)); if (!left.length) return null;
+      const wrap = h('span', { class: 'pop-anchor', 'data-popover-root': '' });
+      const btn = h('button', { type: 'button', class: 'nr-var nr-var-add', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-nr-var-add': '', title: 'متغيرات بياناتها في السيستم ولسه ماتضافتش' }, U().Icon('plus', 'sm'), h('span', null, 'متغير من السيستم'));
+      const pop = U().popover(wrap, btn, (close) => U().DropdownMenu({ role: 'menu', options: left.map((x) => ({ value: x.key, label: '{' + x.key + '} — ' + x.mean })), onSelect: (k) => { close(); addVars([k], 'caret'); } }));
+      btn.addEventListener('click', pop.toggle); wrap.append(btn); return wrap;
     };
     const aiBtn = (maker) => { const busy = aiBusy === (maker ? 'maker' : 'team'); const has = !!String((maker ? f.maker_tpl : f.template) || '').trim();
       return h('div', { class: 'nr-ai-row' }, U().Button({ size: 'sm', icon: 'sparkle', label: busy ? 'بيكتب…' : has ? 'أعد الكتابة بالذكاء الاصطناعي' : 'اكتب بالذكاء الاصطناعي',
@@ -324,8 +374,11 @@
                 onInput: (v) => { f.template = v; livePrev(); } }),
               !(f.template || '').trim() && f.element ? h('button', { type: 'button', class: 'nr-tpl-def', 'data-nr-tpl-default': '', onClick: () => { f.template = c.templateOf(f); draw(); } }, U().Icon('edit', 'sm'), h('span', null, 'حط القالب الأساسي')) : null),
             f.element ? aiBtn(false) : null,
+            f.element ? needsCard() : null,
             h('div', { class: 'nr-vars t-small', 'data-nr-vars': '' }, h('span', null, 'متغيرات — اضغط على واحد يتحط في النص:'),
-              c.varsOf(f).map((x) => h('button', { type: 'button', class: 'nr-var', 'data-nr-var': x, title: 'حط {' + x + '} في النص', onClick: () => putVar(x) }, '{' + x + '}'))),
+              c.varsOf(f, on()).map((x) => { const ex = c.EXTRA_VARS ? c.EXTRA_VARS.find((v) => v.key === x) : null;
+                return h('button', { type: 'button', class: 'nr-var' + (ex ? ' sys' : ''), 'data-nr-var': x, title: ex ? ex.mean + ' — حط {' + x + '} في النص' : 'حط {' + x + '} في النص', onClick: () => putVar(x) }, '{' + x + '}'); }),
+              f.element ? varAdd() : null),
             // the maker's own message (Safwat 3 Dec): his variables only — never a customer's — and how it reaches him
             f.makers ? h('div', { class: 'nr-mtpl', 'data-nr-maker-msg': '' },
               h('div', { class: 'nr-tpl' },
@@ -343,8 +396,11 @@
     draw();
     m = U().Modal({ title: rule ? 'تعديل التنبيه' : 'إضافة تنبيه — ' + sub.name, body: [body], footer: [U().Button({ label: 'إلغاء', onClick: () => m.close() }), U().Button({ type: 'primary', label: 'حفظ', attrs: { 'data-nr-save': '' }, onClick: async () => {
       if (f.instant !== true && atErr) { err = atErr; syncErr(); return; } // what is typed is not a time: the line says the right form
+      const pend = c.tplPending ? c.tplPending(f, f.template, on()) : null; // 2026-12-05-alert-vars.md
+      if (pend) { err = pend.why === 'unfit' ? '{' + pend.key + '} مش للتنبيه ده — بيصلح لتنبيهات الأوردر بس' : '{' + pend.key + '} لسه مااتضافش للسيستم — دوس «ضيفه للسيستم» أو شيله من النص'; syncErr(); return; }
       const r = await ST().notifRuleSave(f); if (r.ok) { m.close(); K().toast('اتحفظ التنبيه'); redraw(); } else { err = r.message || 'ماتحفظش'; syncErr(); } } })] });
     m.el.classList.add('nr-modal');
+    if (ST() && ST().ensure && !(ST().data && ST().data.loaded)) ST().ensure().then(() => { if (body.isConnected) draw(); }).catch(() => {});
     return m;
   }
 

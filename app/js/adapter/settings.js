@@ -867,6 +867,17 @@
       conds: (Array.isArray(rule.conds) ? rule.conds : []).map((x) => ({ element: x.element, type: x.type, state: x.state, sub: x.sub || null, param: x.param == null || x.param === '' ? null : Number(x.param) })) } });
   }
   const notifRuleDelete = (id) => nwrite('notif_rule_delete', { p_id: id });
+  // the system's variables the admin added to the alerts (Safwat 3 Dec — «يقترحه وأوافق», 2026-12-05-alert-vars.md): one list in the
+  // settings row «notif_vars» (its own row — the notifications' save writes the «notif» row whole); the catalogue's EXTRA_KEYS only
+  const notifVarsOn = () => { const C = window.IBNotifCatalog; const L = section('notif_vars').vars;
+    return Array.isArray(L) ? L.filter((k) => !C || !C.EXTRA_KEYS || C.EXTRA_KEYS.includes(k)) : []; };
+  async function notifVarsAdd(keys) {
+    const C = window.IBNotifCatalog; if (!can().admin) return no('forbidden');
+    const add = (Array.isArray(keys) ? keys : [keys]).filter((k) => C && C.EXTRA_KEYS && C.EXTRA_KEYS.includes(k)); if (!add.length) return no('invalid');
+    const cur = notifVarsOn(); const next = cur.concat(add.filter((k) => !cur.includes(k)));
+    if (next.length === cur.length) return { ok: true, vars: cur };
+    const r = await save('notif_vars', { vars: next }); return r.ok ? { ok: true, vars: next } : r;
+  }
   // the system's own lists the catalogue's `dyn` states read (the orders' statuses, the confirmation's, the product lines'); the team
   // requests' kinds are the catalogue's own types (Safwat 29 Nov — REQ_KINDS)
   function notifLists() {
@@ -877,7 +888,7 @@
     const mood = ['سعيد', 'متوسط', 'متضايق'].map((v) => [v, quiet(() => statusLabel('mood', v)) || v]);
     return { order: sl('order'), confirm: sl('confirm'), sub: sl('sub'), makerLabel: ml, mood };
   }
-  window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
+  window.IBSettings = { listOf, materials, groupName, GROUP_IDS, notifTree, notifTreeNow, notifSectionSave, notifSectionDelete, notifSectionOrder, notifRuleSave, notifRuleDelete, notifVarsOn, notifVarsAdd, notifLists, textBrains, loadBrains, brainsReady, agentRules, MENU_ICONS, MENU_LOCKED, MENU_LABEL_MAX, cleanMenu, menuOf, menuNow, saveMenu, loginLocks, loginUnlock, load, ensure, loadPublic, clear, data, section, sections: () => Object.assign({}, data.sections), roles, liveRoles, public: () => data.public, can, PERMS, PERM_KEYS, lists, saveLists, statusLabel, STATUS_KINDS, setRoleLevelPerms, setMemberLevel, levelPermsOf, MEMBER_LEVELS: MLEVELS, quickList, quickSave, quickDelete, quickOrder, QUICK_SCOPES: Q_SCOPES, expenseKinds, statusList, addedStatuses, delayRules, fakeRule, saveFake, orderStatuses, orderStatusAdd, orderStatusSlug, orderStatusDelete, orderStatusOrder, ADDED_MAX, ADDED_LEN, weekStart, imageProvider, magnificOn, store, single, storeCaps, storeOf, STORE_PLATFORMS, STORE_READY, SINGLE_READY, STORE_CAPS, clock, dateFmt, KIND_MAX, KINDS_MAX,
     save, setRolePerms, createRole, updateRole, deleteRole, setMemberRole, setMemberRoles, setMemberPerms, setMemberStatus, sessions, revokeSession, deviceOf,
     links, setSecret, wooSet, testSecret, unlink, connections, notifyStatus, notifyTick, activity, pageOf, docs, addDoc, updateDoc, removeDoc, docUrl, uploadLogo, logoUrl, LOGO_SLOTS, uploadFont, removeFont, loadFont, fontList, FONT_MAX, FONTS_MAX, wipe, WIPE_SECTIONS, teamWipe, filesWipe };
 })();

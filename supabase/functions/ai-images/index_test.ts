@@ -1953,3 +1953,68 @@ Deno.test('Kling in the campaign (video tools E): linked by its key; its Units m
   const rows = A.db.rows('mkt_video_jobs');
   assertEquals([rows[0].status, typeof rows[0].path, rows[1].status, rows[1].error], ['done', 'string', 'failed', 'failed']);
 });
+
+// phase ز (Safwat 5 Dec — the way first, then the tool, then its model; each scene its own: decisions 37–39 and 42)
+Deno.test('phase ز: each scene its own way, tool and model — a Veo scene from its words alone sends no frame (Lite at $0.05 a second); a Higgsfield «من وصف بس» scene on a model whose frame is optional sends none; «حركته على صورة المنتج» needs the frame and the video; «مرجع لمقطع جديد» the video, the frame a reference; the quote a part a tool; a pick the model cannot make = the campaign\'s', async () => {
+  const SRC = CMP + '/src-abcdef123456.mp4'; const MP4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 1]);
+  const make = (picks: any[], o: { noImg?: number[]; src?: number[] } = {}) => {
+    const s: any = structuredClone(VID_SEED); const mv = s.mkt_campaigns[0].state.w.media.video; mv.tool = 'higgsfield'; mv.way = 'image';
+    const p = s.mkt_campaigns[0].state.pieces[0]; p.model = 'minimax/h3/image-to-video';
+    picks.forEach((x, i) => { if (x) p.scenes[i].pick = x; });
+    (o.noImg ?? []).forEach((i) => { delete p.scenes[i].img; }); (o.src ?? []).forEach((i) => { p.scenes[i].src = { path: SRC, name: 'رقصة' }; });
+    return s;
+  };
+  const mount = (sd: any) => {
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES, ['marketing/' + SRC]: MP4 }, env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789', GEMINI_API_KEY: 'g-x' } });
+    const reserves: number[] = [];
+    const usdStart = (d: any) => ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); reserves.push(args.p_reserve); const { data } = await d.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })(d.rpc.bind(d));
+    (x.deps.db as any).rpc = usdStart(x.deps.db);
+    const veo: any[] = []; const ests: any[] = []; const subs: any[] = []; const ups: number[] = [];
+    (x.deps as any).veo = { start: async (r: any) => { veo.push({ model: r.model, image: r.image ? r.image.bytes.length : null, seconds: r.seconds, prompt: r.prompt }); return 'models/veo/operations/op' + veo.length; }, poll: async () => ({ done: false }), download: async () => ({ bytes: new Uint8Array(4), mime: 'video/mp4' }) };
+    (x.deps as any).higgsfield = { estimate: async (model: string, input: any) => { ests.push({ model, input: structuredClone(input) }); return Math.round((input.duration ?? 5) * 0.06 * 100) / 100; },
+      submit: async (model: string, input: any) => { subs.push({ model, input: structuredClone(input) }); return 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158f' + subs.length; },
+      status: async () => ({ done: false, queued: true }), download: async () => ({ bytes: new Uint8Array(4), mime: 'video/mp4' }),
+      upload: async (b: Uint8Array) => { ups.push(b.length); return 'https://cdn.higgsfield.ai/up/' + ups.length; }, cancel: async () => 'canceled', presets: async () => [] };
+    return { ...x, F, veo, ests, subs, ups, reserves };
+  };
+  // scene 1 its own — Veo Lite from its words (no frame at all); scene 2 the campaign's — Higgsfield MiniMax H3 from its frame
+  const A = mount(make([{ way: 'text', tool: 'veo', model: 'veo-3.1-lite-generate-preview' }], { noImg: [0] }));
+  const q = await vcall(A.deps, 'video_quote');
+  assertEquals(q.body.parts.map((x: any) => [x.tool, x.unit, x.amount, x.seconds, x.scenes, x.models]),
+    [['veo', 'usd', 0.2, [4], [0], ['veo-3.1-lite-generate-preview']], ['higgsfield', 'usd', 0.3, [5], [1], ['minimax/h3/image-to-video']]], JSON.stringify(q.body));
+  assertEquals([q.body.tool, q.body.unit, q.body.amount], ['veo', 'usd', 0.2], 'the first part at the top (a page from before reads it)');
+  assertEquals(A.ests.map((x: any) => x.model), ['minimax/h3/image-to-video'], 'only the Higgsfield scene asked of Higgsfield');
+  const c0 = await vcall(A.deps, 'video_clip', { scene: 0 });
+  assertEquals([c0.res.status, c0.body.job.data.provider, A.veo[0].model, A.veo[0].image, A.veo[0].seconds], [200, 'veo', 'veo-3.1-lite-generate-preview', null, 4], JSON.stringify(c0.body));
+  assert(A.veo[0].prompt.includes('لقطة قريبة'), 'the scene\'s words are the clip');
+  assertEquals(A.reserves, [0.2], '4 s × $0.05 on the AI budget');
+  const c1 = await vcall(A.deps, 'video_clip', { scene: 1 });
+  assertEquals([c1.res.status, A.subs[0].model, A.subs[0].input.image_url], [200, 'minimax/h3/image-to-video', 'https://cdn.higgsfield.ai/up/1'], JSON.stringify(c1.body));
+  // a Higgsfield model whose frame is optional, «من وصف بس»: no frame sent though the scene has one (nothing uploaded)
+  const B = mount(make([{ way: 'text', tool: 'higgsfield', model: 'xai/grok-imagine-video/v1.5/reference-to-video' }]));
+  const b0 = await vcall(B.deps, 'video_clip', { scene: 0 });
+  assertEquals([b0.res.status, B.ups.length, 'image_url' in B.subs[0].input, B.subs[0].model], [200, 0, false, 'xai/grok-imagine-video/v1.5/reference-to-video'], JSON.stringify(B.subs[0]));
+  // the same model «من صورة»: the frame goes
+  const B2 = mount(make([{ way: 'image', tool: 'higgsfield', model: 'xai/grok-imagine-video/v1.5/reference-to-video' }]));
+  await vcall(B2.deps, 'video_clip', { scene: 0 }); assertEquals(B2.subs[0].input.image_url, 'https://cdn.higgsfield.ai/up/1');
+  // «حركته على صورة المنتج»: the frame and the video needed before anything is asked
+  const motion = { way: 'motion', tool: 'higgsfield', model: 'kling-video/v3/motion-control/pro' };
+  const M0 = mount(make([motion])); const m0 = await vcall(M0.deps, 'video_clip', { scene: 0 });
+  assertEquals([m0.res.status, m0.body.field, M0.ups.length, M0.subs.length], [400, 'source', 0, 0]);
+  const M1 = mount(make([motion], { noImg: [0], src: [0] })); const m1 = await vcall(M1.deps, 'video_clip', { scene: 0 });
+  assertEquals([m1.res.status, m1.body.field], [400, 'image']);
+  const M2 = mount(make([motion], { src: [0] })); const m2 = await vcall(M2.deps, 'video_clip', { scene: 0 });
+  assertEquals([m2.res.status, M2.subs[0].input.image_url, M2.subs[0].input.video_url], [200, 'https://cdn.higgsfield.ai/up/1', 'https://cdn.higgsfield.ai/up/2'], JSON.stringify(m2.body));
+  // «مرجع لمقطع جديد» on Seedance 2.5's reference endpoint (its «#video» row): sent to the endpoint itself, the video in video_urls, no frame
+  const R0 = mount(make([{ way: 'ref', tool: 'higgsfield', model: 'bytedance/seedance-2.5/reference-to-video#video' }], { noImg: [0], src: [0] }));
+  const r0 = await vcall(R0.deps, 'video_clip', { scene: 0 });
+  assertEquals([r0.res.status, R0.subs[0].model, R0.subs[0].input.video_urls, 'image_urls' in R0.subs[0].input, R0.ests[0].model], [200, 'bytedance/seedance-2.5/reference-to-video', ['https://cdn.higgsfield.ai/up/1'], false, 'bytedance/seedance-2.5/reference-to-video'], JSON.stringify(R0.subs[0]));
+  // a pick the model cannot make (MiniMax H3 «يعدّل الفيديو نفسه») = the campaign's: from the scene's frame on the campaign's model
+  const X = mount(make([{ way: 'edit', tool: 'higgsfield', model: 'minimax/h3/image-to-video' }]));
+  const x0 = await vcall(X.deps, 'video_clip', { scene: 0 });
+  assertEquals([x0.res.status, X.subs[0].model, X.subs[0].input.image_url], [200, 'minimax/h3/image-to-video', 'https://cdn.higgsfield.ai/up/1']);
+  // fal.ai makes no scene from words (yet): a pick fal «من وصف بس» is not a pick — the campaign's
+  const Y = mount(make([{ way: 'text', tool: 'fal', model: 'fal-ai/veo3.1/lite/image-to-video' }]));
+  const y0 = await vcall(Y.deps, 'video_clip', { scene: 0 });
+  assertEquals([y0.res.status, Y.subs[0].model], [200, 'minimax/h3/image-to-video']);
+});

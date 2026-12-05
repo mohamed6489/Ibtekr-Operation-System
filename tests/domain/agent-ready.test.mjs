@@ -318,3 +318,25 @@ test('«الأوردرات الرئيسية › القيم»: the orders over / 
   assert.deepEqual(R.needsOf({ element: 'orders', type: 'value', state: 'gt:1' }), [], 'read from the orders on the pages — nothing more to load');
 });
 
+
+// Safwat 5 Dec («المنتجات › التفاصيل» — 2026-12-05-products-types.md phase B, 0219): a detail kept with the values picked under it
+// ('price:1000..3000' — both bounds count; 'colors:Black|Beige' — any of them); the details of one part read together (AND), a column each
+test('«المنتجات › التفاصيل»: the details parsed, joined (the catalogue\'s order) and said; the products that pass all of them, a column per detail', () => {
+  assert.equal(R.detType('products', 'details').label, 'التفاصيل'); assert.equal(R.detType('products', 'stock'), null); assert.equal(R.numType('products', 'details'), null);
+  assert.deepEqual(R.detParse(['price:1000..3000', 'colors:Black|Beige|Black', 'size', 'weight:..٥', 'bogus:1']), { price: { from: 1000, to: 3000 }, colors: ['Black', 'Beige'], size: true, weight: { from: null, to: 5 } });
+  assert.deepEqual(R.detParse('price:..'), { price: true }, 'no bound = every price');
+  const st = R.detJoin(['colors:Black|Beige', 'price:1000..3000', 'size']);
+  assert.equal(st, 'price:1000..3000&size&colors:Black|Beige');
+  assert.equal(R.detText(st), 'السعر من 1,000 لحد 3,000 ج.م · المقاس · الألوان: Black، Beige');
+  assert.equal(R.detText('weight:2..'), 'الوزن من 2 كجم');
+  const products = [{ name: 'كرسي', sku: 'A1', cats: ['Home'], price: 1500, weight: '2.5', attrs: { colors: ['black'], size: ['40×180 cm'] }, vendorId: 1 },
+    { name: 'فازة', sku: 'A2', cats: [], price: 900, attrs: { colors: ['Black'] } }, { name: 'سجادة', sku: 'A3', price: 2000, attrs: { colors: ['أحمر'] } },
+    { name: 'من غير سعر', sku: 'A4', price: null, attrs: { colors: ['Black'] } }];
+  const r = R.rowsOfPart({ element: 'products', type: 'details', state: st }, { products, vendorName: () => 'مبتكر' });
+  assert.deepEqual(r.headers, ['المنتج', 'SKU', 'القسم', 'السعر', 'المقاس', 'الألوان', 'المبتكر']);
+  assert.deepEqual(r.rows, [['كرسي', 'A1', 'Home', 1500, '40×180 cm', 'black', 'مبتكر']], 'the price in range, a colour picked (any case); not the cheap one, the red one or the one with no price');
+  // a detail alone = every product with its column; the weight read from what the site keeps («2.5 kg»)
+  assert.deepEqual(R.rowsOfPart({ element: 'products', type: 'details', state: 'weight' }, { products: [{ name: 'x', sku: 'B', weight: '2.5 kg' }, { name: 'y', sku: 'C' }] }).rows, [['x', 'B', '', 2.5, '—'], ['y', 'C', '', '—', '—']]);
+  assert.equal(R.partLabel({ element: 'products', type: 'details', state: 'style:Bohemian' }), 'المنتجات › التفاصيل › الستايل: Bohemian');
+  for (const s of ['price', 'size', 'colors', 'material', 'weight', 'style']) assert.equal(R.reportable('products', 'details', s), true, s);
+});

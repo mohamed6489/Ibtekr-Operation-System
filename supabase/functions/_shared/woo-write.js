@@ -709,6 +709,24 @@ export function productCommission(p) {
 const intOrNull = (v) => { const n = num(v); return n === null ? null : Math.trunc(n); };
 const boolOrNull = (v) => (typeof v === 'boolean' ? v : null);
 const idsOf = (list) => (Array.isArray(list) ? [...new Set(list.filter(isObj).map((x) => wooId(x.id)).filter((x) => x !== null))] : null);
+// The product's own attributes on the site (Safwat 5 Dec — «التفاصيل» of the products in the reports; 2026-12-05-products-types.md
+// phase B, 0219): the colours, sizes, materials and styles it is offered in — the site's own names in the product's language, read
+// only, by the attribute's slug (pa_color …) or its name. {} = read, none of them; null (a row no pull wrote since 0219) = not read
+// yet — the delta pull's attrsBackfill reads those by their ids.
+export const ATTR_KEYS = [['colors', 'pa_color', /^colou?rs?$/i, ['اللون', 'الألوان', 'الالوان']], ['size', 'pa_size', /^sizes?$/i, ['المقاس', 'المقاسات']],
+  ['material', 'pa_material', /^materials?$/i, ['الخامة', 'الخامات']], ['style', 'pa_style', /^styles?$/i, ['الستايل', 'النمط']]];
+export const ATTR_MAX = 30; export const ATTR_LEN = 60;
+export function attrsOf(p) {
+  const out = {};
+  for (const a of (isObj(p) && Array.isArray(p.attributes) ? p.attributes : []).filter(isObj)) {
+    const slug = str(a.slug).toLowerCase(); const name = str(a.name);
+    const hit = ATTR_KEYS.find(([, sl, re, ar]) => slug === sl || re.test(name) || ar.includes(name)); if (!hit) continue;
+    const vals = (Array.isArray(a.options) ? a.options : []).map((o) => str(o).replace(/[\u0000-\u001f<>|&]/g, '').trim().slice(0, ATTR_LEN)).filter(Boolean);
+    if (vals.length) out[hit[0]] = [...new Set((out[hit[0]] || []).concat(vals))].slice(0, ATTR_MAX);
+  }
+  return out;
+}
+
 function productColumns(p) {
   const tr = isObj(p.translations)
     ? Object.fromEntries(Object.entries(p.translations).filter(([k]) => /^[a-z]{2}$/.test(k)).map(([k, v]) => [k, wooId(v)]).filter(([, v]) => v !== null))
@@ -721,6 +739,7 @@ function productColumns(p) {
     brand_ids: idsOf(p.brands), image_count: Array.isArray(p.images) ? p.images.filter(isObj).length : null, weight: orNull(p.weight), featured: boolOrNull(p.featured),
     desc_filled: typeof p.description === 'string' ? p.description.trim() !== '' : null,
     short_desc_filled: typeof p.short_description === 'string' ? p.short_description.trim() !== '' : null,
+    attrs: attrsOf(p), // 0219
   };
 }
 

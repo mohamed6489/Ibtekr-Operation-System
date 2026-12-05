@@ -63,6 +63,53 @@
     const said = [p.gt != null ? 'أكبر من ' + nf(p.gt) + u : '', p.lt != null ? 'أصغر من ' + nf(p.lt) + u : ''].filter(Boolean);
     if (said.length) return said.join(' و'); const op = NUM_OPS.find((x) => x[0] === s.split(':')[0]); return op ? op[1] : s;
   }
+  // ---- «المنتجات › التفاصيل» (Safwat 5 Dec — «في التقرير نطبق ده بشكل منظم»; 2026-12-05-products-types.md phase B): a detail with its
+  // values. The catalogue's type says `typed: 'det'`; a kept state is the detail alone ('price' — every product, its column shown) or with
+  // what was picked under it ('price:1000..3000' — from / to, either may be left out, both bounds count; 'colors:Black|Beige' — any of
+  // them). The details of one part are read together as one state joined by '&' (detJoin): a product shows when it passes all of them
+  const DET_KEYS = ['price', 'size', 'colors', 'material', 'weight', 'style'];
+  const DET_UNIT = { price: 'ج.م', weight: 'كجم' };
+  const DET_NAME = { price: 'السعر', size: 'المقاس', colors: 'الألوان', material: 'الخامة', weight: 'الوزن', style: 'الستايل' };
+  const DET_LEN = 400; // report_spec_ok (0219): a state up to 400 characters
+  const detType = (element, type) => { const c = C(); const t = element && c && c.typeOf ? c.typeOf(element, type) : null; return t && t.typed === 'det' ? t : null; };
+  const detVal = (v) => String(v == null ? '' : v).replace(/[<>|&\u0000-\u001f]/g, '').trim(); // a picked name inside the state
+  /** 'price:1000..3000&colors:Black|Beige&size' (or a list of states) → { price: { from: 1000, to: 3000 }, colors: ['Black', 'Beige'], size: true }. */
+  function detParse(state) {
+    const out = {};
+    [].concat(state == null ? [] : state).forEach((s0) => String(s0).split('&').forEach((x) => {
+      const i = x.indexOf(':'); const k = (i < 0 ? x : x.slice(0, i)).trim(); if (!DET_KEYS.includes(k)) return; const v = i < 0 ? '' : x.slice(i + 1);
+      if (DET_UNIT[k]) { const [a, b] = v.split('..'); const f0 = numClean(a); const t0 = numClean(b); const from = f0 ? Number(f0) : null; const to = t0 ? Number(t0) : null;
+        out[k] = from == null && to == null ? true : { from, to }; return; }
+      const L = [...new Set(v.split('|').map(detVal).filter(Boolean))]; out[k] = L.length ? L : true;
+    }));
+    return out;
+  }
+  /** One detail as it is kept: 'price' · 'price:1000..' · 'colors:Black|Beige'. */
+  const detState = (k, v) => (v === true || v == null ? k : DET_UNIT[k] ? k + ':' + (v.from == null ? '' : v.from) + '..' + (v.to == null ? '' : v.to) : k + ':' + arr(v).join('|'));
+  /** The states of one part as they are read: one state for all its details (DET_KEYS' order). */
+  const detJoin = (states) => { const p = detParse(arr(states)); return DET_KEYS.filter((k) => p[k]).map((k) => detState(k, p[k])).join('&'); };
+  /** «السعر من 1,000 لحد 3,000 ج.م · الألوان: Black، Beige · المقاس». */
+  function detText(state) {
+    const p = detParse(state); const nf = (n) => { try { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); } catch (e) { return String(n); } };
+    return DET_KEYS.filter((k) => p[k]).map((k) => { const v = p[k]; if (v === true) return DET_NAME[k];
+      if (DET_UNIT[k]) return DET_NAME[k] + [v.from != null ? ' من ' + nf(v.from) : '', v.to != null ? ' لحد ' + nf(v.to) : ''].join('') + ' ' + DET_UNIT[k];
+      return DET_NAME[k] + ': ' + v.join('، '); }).join(' · ');
+  }
+  const DET_HEAD = { price: 'السعر', size: 'المقاس', colors: 'الألوان', material: 'الخامة', weight: 'الوزن (كجم)', style: 'الستايل' };
+  const weightOf = (v) => { const d = numClean(String(v == null ? '' : v).replace(/[^\d.,٠-٩۰-۹٫]/g, '')); return d ? Number(d) : null; };
+  const priceOf = (x) => (x && x.price != null && Number.isFinite(Number(x.price)) ? Number(x.price) : null);
+  /** The products by their details: the ones that pass every detail's values, a column for each detail picked. */
+  function detRows(s, st) {
+    const p = detParse(st); const keys = DET_KEYS.filter((k) => p[k]); if (!keys.length) return null; const lc = (v) => String(v).trim().toLowerCase();
+    const numOf = (x, k) => (k === 'price' ? priceOf(x) : weightOf(x.weight));
+    const ok = (x) => keys.every((k) => { const want = p[k]; if (want === true) return true;
+      if (DET_UNIT[k]) { const n = numOf(x, k); return n != null && (want.from == null || n >= want.from) && (want.to == null || n <= want.to); }
+      const have = arr(x.attrs && x.attrs[k]).map(lc); return want.some((w0) => have.includes(lc(w0))); });
+    const cell = (x, k) => { if (DET_UNIT[k]) { const n = numOf(x, k); return n == null ? '—' : n; } return arr(x.attrs && x.attrs[k]).join('، ') || '—'; };
+    const L = arr(s.products).filter(ok);
+    return { title: 'تفاصيل المنتجات — ' + detText(st), headers: ['المنتج', 'SKU', 'القسم'].concat(keys.map((k) => DET_HEAD[k]), ['المبتكر']),
+      rows: L.map((x) => [x.name || '', x.sku || '', arr(x.cats).join('، ')].concat(keys.map((k) => cell(x, k)), [(s.vendorName && x.vendorId != null && s.vendorName(x.vendorId)) || '—'])) };
+  }
   function ordersFull(s, L, title) {
     const list = L.slice().sort((a, b) => (Number(b.ageDays) || 0) - (Number(a.ageDays) || 0));
     return { title, headers: ORDER_FULL, sum: [12, 13], dates: list.map((o) => day(infoOf(s, o.id).date)),
@@ -329,6 +376,7 @@
     'products.stock.left1': (s) => prodRows(s, 'منتجات باقي منها 1', (p) => p.stock === 1),
     'products.stock.left3': (s) => prodRows(s, 'منتجات باقي منها 3 أو أقل', (p) => p.stock != null && p.stock > 0 && p.stock <= 3),
     'products.update.*': (s, st) => logRows(s, 'products.update', st, 'تحديثات المنتجات', false),
+    'products.details.*': detRows, // Safwat 5 Dec — «التفاصيل» (0219)
     'accounts.expenses.*': (s, st) => expRows(s, (st === 'deposit' ? 'إيداعات' : 'سحوبات') + ' المصاريف', (e) => e.direction === st && !BASE_EXP.includes(e.category)),
     'accounts.payroll.withdraw': (s) => expRows(s, 'المرتبات', (e) => e.direction === 'withdraw' && e.category === 'المرتبات'),
     'accounts.payroll.due': (s) => { const d = s.payDay || ''; const left = d ? Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(day(s.today) + 'T00:00:00Z')) / 86400000) : null;
@@ -472,7 +520,7 @@
     const e = c.el(p.element); const t = c.typeOf(p.element, p.type); const s = c.stateOf(p.element, p.type, p.state, L || lists());
     // a customers' typed state says what was typed with it («أكبر من 1,000 ج.م»)
     const F = w.IBCustomerFilters; const nt = numType(p.element, p.type); // …and a typed number of another element too («أكبر من 2,000 ج.م»)
-    const typed = p.element === 'customers' && F && F.stateLabel ? F.stateLabel(p.type, p.state) : nt ? numText(p.state, nt.unit) : '';
+    const typed = p.element === 'customers' && F && F.stateLabel ? F.stateLabel(p.type, p.state) : nt ? numText(p.state, nt.unit) : detType(p.element, p.type) ? detText(p.state) : '';
     return [(e && e.label) || p.element, (t && t.label) || p.type, typed || (s && s.label) || p.state].join(' › ');
   }
   function requestPre(item, L) {
@@ -481,5 +529,6 @@
   }
 
   const LOG_ACTS = [...new Set(Object.values(LOG_ACTIONS).flatMap((m) => Object.values(m).flat()))];
-  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, rangedOf, LOG_ACTS, NUM_OPS, numType, numClean, numPair, numJoin, numText, _test: { READERS } });
+  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, rangedOf, LOG_ACTS, NUM_OPS, numType, numClean, numPair, numJoin, numText,
+    DET_KEYS, DET_UNIT, DET_NAME, DET_LEN, detType, detVal, detParse, detState, detJoin, detText, _test: { READERS } });
 });

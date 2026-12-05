@@ -179,3 +179,22 @@ test('preOf: «القيم» said with its number — Arabic digits and separator
   assert.deepEqual(RA.preOf('تقرير الأوردرات المتأخرة').parts, [{ element: 'orders', type: 'delay', states: ['late'], items: [] }], 'the others as they were');
 });
 
+
+// Safwat 5 Dec («لو سعر يخلي المستخدم يحط حد ادني و حد اقصي و لو استيل يجبلو الاستيالت الموجودة» — 0219): the form keeps the details picked
+// and what is under each in `vals`; kept as one state a detail; read together as one state; an error before it is kept
+test('«المنتجات › التفاصيل» in the form: opened and kept with the values under each detail, checked, read together, named', () => {
+  const spec = { parts: [{ element: 'products', type: 'details', states: ['price:1000..3000', 'colors:أسود|بيج', 'size'], items: [] }] };
+  const f = RA.formState(spec);
+  assert.deepEqual(f.parts[0], { element: 'products', type: 'details', states: ['price', 'size', 'colors'], vals: { price: { from: '1000', to: '3000' }, colors: ['أسود', 'بيج'] }, items: [] });
+  assert.deepEqual(RA.specOf(f).parts[0].states, ['price:1000..3000', 'size', 'colors:أسود|بيج'], 'kept the same way it came');
+  f.parts[0].vals.price = { from: '٥٠٠', to: '' }; f.parts[0].states.push('weight');
+  assert.deepEqual(RA.specOf(f).parts[0].states, ['price:500..', 'size', 'colors:أسود|بيج', 'weight'], 'Arabic digits read, one bound is enough, a detail with nothing under it = all');
+  assert.equal(RA.check(f), '');
+  f.parts[0].vals.price = { from: '3000', to: '1000' }; assert.equal(RA.check(f), '«السعر»: «من» لازم يكون أقل من «لحد» أو يساويه');
+  f.parts[0].vals.price = { from: 'كتير', to: '' }; assert.equal(RA.check(f), '«السعر»: اكتب أرقام بس (زي 2500)');
+  f.parts[0].vals.price = { from: '', to: '' }; f.parts[0].vals.colors = Array.from({ length: 60 }, (_, i) => 'لون رقم ' + i);
+  assert.equal(RA.check(f), '«الألوان»: اخترت قيم كتير — قلّلها', 'a state up to 400 characters (report_spec_ok)');
+  // read as one state (AND) — the reader's own rows
+  assert.deepEqual(RA.partsOf(spec)[0].states, ['price:1000..3000&size&colors:أسود|بيج']);
+  assert.equal(RA.summary(spec), 'تقرير: المنتجات › التفاصيل › السعر من 1,000 لحد 3,000 ج.م · المقاس · الألوان: أسود، بيج');
+});

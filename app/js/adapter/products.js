@@ -18,6 +18,16 @@
   const BATCH = 25; // the owner (28 Oct): bulk writes go 25 products a request, one request after the other, with progress
   const COLS = 'id, sku, name, image_url, vendor_id, price, status, permalink, lang, translation_ids, type, regular_price, sale_price, stock_quantity, stock_status, manage_stock, backorders, low_stock_amount, total_sales, category_ids, brand_ids, image_count, weight, featured, desc_filled, short_desc_filled, woo_modified_at, trashed_at';
   const AR_COLS = 'id, name, translation_ids';
+  // 0219 (Safwat 5 Dec — «المنتجات › التفاصيل» in the reports): the product's own attributes on the site (colours · sizes · materials ·
+  // styles). Before 0219 is live the columns before it — the column's own error turns it off for the session
+  let attrsOk = true;
+  const colsOf = (base) => (attrsOk ? base + ', attrs' : base);
+  const missingAttrs = (e) => !!e && (String(e.code || '') === '42703' || /\battrs\b/.test(String(e.message || '')));
+  const readAttrs = (base, run) => run(colsOf(base)).catch((e) => { if (!attrsOk || !missingAttrs(e)) throw e; attrsOk = false; return run(base); });
+  const ATTR_KEYS = ['colors', 'size', 'material', 'style'];
+  // a record's attributes: its Arabic translation's (the site's Arabic terms) where it has them, else its own
+  const attrsOfRow = (r, ar) => { const own = r && r.attrs && typeof r.attrs === 'object' ? r.attrs : {}; const tr = ar && ar.attrs && typeof ar.attrs === 'object' ? ar.attrs : {}; const out = {};
+    ATTR_KEYS.forEach((k) => { const v = Array.isArray(tr[k]) && tr[k].length ? tr[k] : Array.isArray(own[k]) ? own[k] : []; const L = v.map((x) => String(x)).filter(Boolean); if (L.length) out[k] = L; }); return out; };
   const STATUS = { publish: 'منشور', draft: 'مسودة', pending: 'في انتظار المراجعة', private: 'خاص', trash: 'المهملات' }; // «في انتظار المراجعة»: the owner's name for it (comments decisions 59 and 61)
   const c = () => (window.IBSupabase && window.IBSupabase.client) || null;
   const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
@@ -53,6 +63,7 @@
       stock: r.manage_stock ? num(r.stock_quantity) : null, manageStock: !!r.manage_stock, onDemand: onDemandOf(r), alert: num(r.low_stock_amount), stockStatus: r.stock_status || '',
       sales: num(r.total_sales) || 0, weight: r.weight || '', descFilled: !!r.desc_filled, shortDescFilled: !!r.short_desc_filled, featured: !!r.featured,
       permalink: r.permalink || '', trashedAt: r.trashed_at || '', modified: r.woo_modified_at || '', lang: r.lang || '',
+      attrs: attrsOfRow(r, ar), // 0219
     };
   }
   const isRecord = (r) => r.lang !== 'ar' || !enOf(r) || !rows.has(enOf(r));
@@ -81,8 +92,8 @@
     try {
       const canComm = perm('sensitive.commission') === 'F';
       const [main, ar, cs, bs, pc] = await Promise.all([
-        pages(() => cl.from('products').select(COLS).or('lang.is.null,lang.neq.ar').order('id', { ascending: true }), g),
-        pages(() => cl.from('products').select(AR_COLS).eq('lang', 'ar').order('id', { ascending: true }), g),
+        readAttrs(COLS, (cols) => pages(() => cl.from('products').select(cols).or('lang.is.null,lang.neq.ar').order('id', { ascending: true }), g)),
+        readAttrs(AR_COLS, (cols) => pages(() => cl.from('products').select(cols).eq('lang', 'ar').order('id', { ascending: true }), g)),
         // owner batch 14 Nov decision 9: the slug and the image (0088) — before 0088 is live the old columns still load the tab
         // comments decision 56: the site's order of a category among its siblings (0108) — before 0108 is live the columns before it
         // 0121 (the owner 17 Nov): each category's Arabic translation id — an Arabic-only product's terms map to their English category
@@ -100,7 +111,7 @@
       // an Arabic product with no English row is a record of its own: read its full row
       const lone = ar.filter((r) => { const en = enOf(r); return !en || !next.has(en); }).map((r) => Number(r.id));
       for (let i = 0; i < lone.length; i += 200) {
-        const { data, error } = await cl.from('products').select(COLS).in('id', lone.slice(i, i + 200));
+        const { data, error } = await cl.from('products').select(colsOf(COLS)).in('id', lone.slice(i, i + 200));
         if (error) throw error;
         (data || []).forEach((r) => next.set(Number(r.id), r));
       }
@@ -120,7 +131,7 @@
     const all = [...new Set(ids.flatMap((id) => { const r = rows.get(Number(id)); const ar = r ? arOf(r) : null; return ar ? [Number(id), ar] : [Number(id)]; }))];
     try {
       for (let i = 0; i < all.length; i += 200) {
-        const { data, error } = await cl.from('products').select(COLS).in('id', all.slice(i, i + 200));
+        const { data, error } = await cl.from('products').select(colsOf(COLS)).in('id', all.slice(i, i + 200));
         if (error) return;
         (data || []).forEach((r) => rows.set(Number(r.id), r));
       }
@@ -389,8 +400,12 @@
   }
   function clear() { prodLog = null; gen++; leadCache.clear(); st = 'idle'; rows = new Map(); cats = new Map(); brands = new Map(); comm = new Map(); repCache = new Map(); }
 
+  // the site's values of one attribute over the register (Safwat 5 Dec — «بيجيبلي الخامات اللي في الموقع و الالوان اللي في الموقع و
+  // المقاسات»): every name the products carry, once, sorted — the report form's picks under «التفاصيل»
+  const attrValues = (key) => { const seen = new Map(); list().forEach((p) => (p.attrs && Array.isArray(p.attrs[key]) ? p.attrs[key] : []).forEach((v) => { const k = String(v).trim().toLowerCase(); if (k && !seen.has(k)) seen.set(k, String(v).trim()); }));
+    return [...seen.values()].sort((a, b) => a.localeCompare(b, 'ar', { numeric: true })); };
   window.IBProducts = {
-    load, ensure, refresh, clear, state: () => st, list, trash, get, toRecord, can, rateOf, commissionOf, commissionParams, vendorPriceOf, STATUS, report, reportFailed, reportRetry, addImages, uploadImages, moveVendor,
+    load, ensure, refresh, clear, state: () => st, list, trash, get, toRecord, attrValues, can, rateOf, commissionOf, commissionParams, vendorPriceOf, STATUS, report, reportFailed, reportRetry, addImages, uploadImages, moveVendor,
     categoryEn,
     categories: () => [...cats.values()].map((x) => ({ id: Number(x.id), name: x.name, parentId: x.parent_id ? Number(x.parent_id) : null, path: catPath(x.id), slug: x.slug || '', image: /^https:\/\//.test(x.image_url || '') ? x.image_url : null, order: Number(x.menu_order) > 0 ? Number(x.menu_order) : 0, arId: Number(x.ar_id) > 0 ? Number(x.ar_id) : null })).sort((a, b) => a.path.localeCompare(b.path)),
     // comments decision 56: the categories can be ordered from the page (the mirror keeps the site's order); a parent's children in

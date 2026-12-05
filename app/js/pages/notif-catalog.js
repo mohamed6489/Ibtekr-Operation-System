@@ -350,7 +350,34 @@
   // a maker's alert (Safwat 25 Nov — the maker's card): his name, the pieces, a short line of the state (an amount, a wait) and the
   // sub-order numbers; his phone is {التليفون} — read on the page under the member's own rights, never in the alert
   const MAKER_ONLY = ['المبتكر', 'القطع', 'الملخص', 'أرقام_الأوردرات'];
-  const VAR_RE = /\{(الاسم|الرقم|الوضع|التفاصيل|العميل|التليفون|حالة_الأوردر|المتابعة|الأوردرات_الفرعية|المبتكرين|المبتكر_المتأخر|المبتكر_القابل_للتأخير|المبتكر|القطع|الملخص|أرقام_الأوردرات)\}/g;
+  // the system's own variables beyond the card's (Safwat 3 Dec — «لو احتاج يضيف متغيرات جديدة يالني و يضيفها»: «يقترحه وأوافق» —
+  // docs/superpowers/plans/2026-12-05-alert-vars.md): each one's data is in the system and the engine fills it (meta.x — notif-engine
+  // orderExtras / dayExtras), but it shows under «نص التنبيه» only once the admin added it (settings «notif_vars» — IBSettings.notifVarsOn);
+  // the AI proposes the ones an alert needs. `of`: 'order' = an order's alert (isOrderRule), 'all' = any alert. Never a phone or an address
+  // (the governorate by its name only), and the maker's own message has none of them (MAKER_MSG_VARS)
+  const EXTRA_VARS = Object.freeze([
+    { key: 'إجمالي_الأوردر', of: 'order', mean: 'إجمالي الأوردر بالجنيه', en: 'the order\'s total in EGP («1,250 ج.م»)', sample: '1,250 ج.م' },
+    { key: 'العربون', of: 'order', mean: 'العربون اللي اتدفع (فاضي لو مفيش)', en: 'the deposit paid in EGP — empty when none', sample: '200 ج.م' },
+    { key: 'المتبقي', of: 'order', mean: 'المتبقي على العميل (الإجمالي ناقص العربون)', en: 'what the customer still owes (the total less the deposit) in EGP', sample: '1,050 ج.م' },
+    { key: 'طريقة_الدفع', of: 'order', mean: 'طريقة الدفع (نقدًا عند الاستلام، فيزا …)', en: 'how the order is paid (cash on delivery, card …) in Arabic', sample: 'نقدًا عند الاستلام' },
+    { key: 'تاريخ_الأوردر', of: 'order', mean: 'يوم الأوردر', en: 'the day the order was placed (DD/MM/YYYY)', sample: '01/12/2026' },
+    { key: 'تاريخ_التأكيد', of: 'order', mean: 'يوم تأكيد الأوردر (فاضي لو لسه)', en: 'the day the order was confirmed (DD/MM/YYYY) — empty when not yet', sample: '02/12/2026' },
+    { key: 'عدد_القطع', of: 'order', mean: 'عدد القطع في الأوردر', en: 'the order\'s pieces in words («قطعتين», «5 قطع»)', sample: '4 قطع' },
+    { key: 'المنتجات', of: 'order', mean: 'المنتجات بأعدادها', en: 'the order\'s products with their counts («name × 2، …»)', sample: 'سلة راتان × 2، فازة فخار' },
+    { key: 'رقم_التتبع', of: 'order', mean: 'رقم تتبع بوسطة (فاضي لو لسه ماتبعتش)', en: 'the Bosta tracking number — empty when not sent to Bosta yet', sample: '7845120369' },
+    { key: 'مصدر_الأوردر', of: 'order', mean: 'الأوردر جه منين (فيسبوك، إنستجرام، جوجل، الموقع …)', en: 'where the order came from (Facebook, Instagram, Google, the site …) in Arabic', sample: 'فيسبوك' },
+    { key: 'المحافظة', of: 'order', mean: 'محافظة العميل (اسمها بس)', en: 'the customer\'s governorate — its name only', sample: 'القاهرة' },
+    { key: 'التاريخ', of: 'all', mean: 'يوم التنبيه', en: 'the alert\'s day (DD/MM/YYYY, Cairo)', sample: '05/12/2026' },
+  ]);
+  const EXTRA_KEYS = EXTRA_VARS.map((x) => x.key);
+  const VAR_RE = new RegExp('\\{(' + VARS.concat(MAKER_ONLY, EXTRA_KEYS).join('|') + ')\\}', 'g');
+  /** An alert's system variables (meta.x — the engine writes them; an entity's x): the registry's keys only, a short line each, no < >. */
+  function cleanExtras(x) {
+    const out = {}; if (!x || typeof x !== 'object') return out;
+    for (const k of EXTRA_KEYS) { const v = x[k]; if (typeof v !== 'string' && typeof v !== 'number') continue;
+      const s = String(v).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160); if (s) out[k] = s; }
+    return out;
+  }
   // the order alert's template when the admin wrote none — the card as it shows (0170 writes it on the order rules): the customer's
   // name and phone, the follow-up and the sub-orders, a row per maker (Safwat 25 Nov — «شيل حالة الاوردر الرئيسي»)
   const ORDER_TPL = '{العميل} · {التليفون}\n{المتابعة} · {الأوردرات_الفرعية} أوردر فرعي\n{المبتكرين}';
@@ -398,7 +425,7 @@
   function alertVars(meta, body, phone) {
     const m = meta || {}; const v = m.v && typeof m.v === 'object' ? m.v : null;
     return Object.assign({ 'الاسم': v ? String(v.n || '') : '', 'الرقم': v ? String(v.r || '') : '', 'الوضع': v ? String(v.s || '') : '', 'التفاصيل': v ? String(v.d || '') : String(body || '') },
-      orderVars(metaFacts(m), phone), m.g === 'vendor' ? makerVars(m, phone) : null);
+      cleanExtras(m.x), orderVars(metaFacts(m), phone), m.g === 'vendor' ? makerVars(m, phone) : null);
   }
   // the form's sample alert (its preview): an order's facts for an order rule, else a plain entity
   const SAMPLE_ORDER = { customer: 'منى أحمد', status: 'جاري التنفيذ', dl: 'late', subs: 2, late: ['Art Craft'], risk: ['sala'],
@@ -409,6 +436,7 @@
   function sampleVars(rule, stateLabel) {
     const order = isOrderRule(rule); const maker = isMakerRule(rule);
     return Object.assign({ 'الاسم': order ? 'منى أحمد' : maker ? 'Art Craft' : 'مثال', 'الرقم': 'IB-1001', 'الوضع': String(stateLabel || 'الوضع'), 'التفاصيل': 'تفاصيل التنبيه زي ما السيستم بيكتبها' },
+      Object.fromEntries(extrasFor(rule).map((x) => [x.key, x.sample])), // the system's variables the alert can carry (2026-12-05-alert-vars.md)
       orderVars(order ? SAMPLE_ORDER : null, order ? '01012345678' : ''),
       maker ? makerVars(SAMPLE_MAKER(rule.state, String(stateLabel || 'الوضع')), '01012345678') : null);
   }
@@ -418,7 +446,21 @@
   const isMakerRule = (r) => !!r && r.element === 'makers';
   const BASE_VARS = ['الاسم', 'الرقم', 'الوضع', 'التفاصيل'];
   const MAKER_VARS = BASE_VARS.concat(['المبتكر', 'التليفون', 'الأوردرات_الفرعية'], MAKER_ONLY.slice(1));
-  const varsOf = (r) => (isOrderRule(r) ? VARS : isMakerRule(r) ? MAKER_VARS : BASE_VARS);
+  // the system's variables an alert can carry (2026-12-05-alert-vars.md): an order's for an order rule, the day's for any
+  const extrasFor = (r) => EXTRA_VARS.filter((x) => x.of === 'all' || (x.of === 'order' && isOrderRule(r)));
+  /** The variables under «نص التنبيه»: the card's own, then the system's the admin added (`on` — settings «notif_vars») that fit the rule. */
+  const varsOf = (r, on) => {
+    const base = isOrderRule(r) ? VARS : isMakerRule(r) ? MAKER_VARS : BASE_VARS; if (!Array.isArray(on) || !on.length) return base;
+    const add = extrasFor(r).map((x) => x.key).filter((k) => on.includes(k)); return add.length ? base.concat(add) : base;
+  };
+  /** The system's variables a template names (each once, in its order). */
+  const tplExtras = (tpl) => { const out = []; for (const m of String(tpl == null ? '' : tpl).matchAll(VAR_RE)) if (EXTRA_KEYS.includes(m[1]) && !out.includes(m[1])) out.push(m[1]); return out; };
+  /** The first system variable in the template the rule cannot carry ('unfit') or the admin has not added yet ('off') — else null. */
+  function tplPending(r, tpl, on) {
+    const fit = extrasFor(r).map((x) => x.key); const L = Array.isArray(on) ? on : [];
+    for (const k of tplExtras(tpl)) { if (!fit.includes(k)) return { key: k, why: 'unfit' }; if (!L.includes(k)) return { key: k, why: 'off' }; }
+    return null;
+  }
   /** The template the card is drawn from: the admin's, else the order card for an order rule, the maker's card for a maker rule, else the entity's line. */
   const templateOf = (r) => (r && typeof r.template === 'string' && r.template.trim() ? r.template : isOrderRule(r) ? ORDER_TPL : isMakerRule(r) ? MAKER_TPL : '{التفاصيل}');
   // «المبتكرين» في المستلم (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-maker-recipients.md): a state whose alert is about one maker
@@ -466,6 +508,7 @@
   function render(rule, ent) {
     const o = ent && ent.o && typeof ent.o === 'object' ? ent.o : null;
     const v = Object.assign({ 'الاسم': ent && ent.name ? String(ent.name) : '', 'الرقم': ent && ent.ref ? String(ent.ref) : '', 'الوضع': ent && ent.state ? String(ent.state) : '', 'التفاصيل': ent && ent.line ? String(ent.line) : '' },
+      cleanExtras(ent && ent.x), // the system's variables (2026-12-05-alert-vars.md — the engine's x: the day's and an order's)
       orderVars(o ? Object.assign({ customer: ent && ent.group && ent.group.g === 'customer' ? ent.group.name : '' }, o) : null, ''),
       ent && ent.group && ent.group.g === 'vendor' ? makerVars({ g: 'vendor', gname: ent.group.name, n: ent.n, pcs: ent.pcs, st: ent.st, sm: ent.sm, nums: ent.nums, v: { n: ent.name, s: ent.state } }, '') : null);
     const tpl = String(rule && rule.template ? rule.template : '').trim();
@@ -545,7 +588,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

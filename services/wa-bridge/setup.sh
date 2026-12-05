@@ -2,8 +2,8 @@
 # wa-bridge — the one-time setup on a fresh Ubuntu server (Google Cloud e2-micro — docs/superpowers/plans/2026-11-30-wa-orders.md
 # decision 6, tools/deploy.md §2.7.158). From this folder:  sudo bash setup.sh
 #   1. Docker (+ compose) and a 1 GB swap file (the e2-micro has 1 GB of memory)
-#   2. the first time only: the bridge's secret is made on this server, .env is written (WA_CHANNELS=wa2,wa3 — the makers' number
-#      «واتساب 2», whose messages carry the makers' alerts (0213), and the orders' number) and the
+#   2. the first time only: the bridge's secret is made on this server, .env is written (WA_CHANNELS=wa2 — the makers' number
+#      «واتساب 2», whose messages carry the makers' alerts (0213); the orders' number wa3 is gone — 0215) and the
 #      secret is shown once: it goes to Supabase › Edge Functions › Secrets as WA_BRIDGE_SECRET — never in a chat or an email
 #   3. the bridge is built and started; Docker starts it again by itself after a restart of the server
 # Run it again any time (after copying a newer folder): .env and the linked number's session stay as they are.
@@ -32,7 +32,7 @@ if [ ! -f .env ]; then
   cat > .env <<EOF
 CS_WA_URL=${CS_WA_URL:-https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/cs-wa}
 WA_BRIDGE_SECRET=${NEW_SECRET}
-WA_CHANNELS=wa2,wa3
+WA_CHANNELS=wa2
 LOG_LEVEL=info
 EOF
   chmod 600 .env
@@ -40,7 +40,7 @@ EOF
 else
   echo "   .env kept as it is"
   # 0213: the makers' number (WhatsApp 2) carries the makers' alerts — an older .env may run the orders' number alone
-  grep -Eq '^WA_CHANNELS=.*wa2' .env || echo "   note: WA_CHANNELS has no wa2 — the makers' number (WhatsApp 2) will not run. To add it:  sudo sed -i 's/^WA_CHANNELS=.*/WA_CHANNELS=wa2,wa3/' .env  then run this again."
+  grep -Eq '^WA_CHANNELS=.*wa2' .env || echo "   note: WA_CHANNELS has no wa2 — the makers' number (WhatsApp 2) will not run. To add it:  sudo sed -i 's/^WA_CHANNELS=.*/WA_CHANNELS=wa2/' .env  then run this again."
 fi
 
 echo "== 3/3 the bridge"

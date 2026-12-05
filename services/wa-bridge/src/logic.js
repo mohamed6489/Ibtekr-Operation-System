@@ -57,9 +57,9 @@ export function api({ url, secret, fetch: f = fetch, timeoutMs = 20000 }) {
     } finally { clearTimeout(t); }
   };
 }
-// the channels this bridge may run: WhatsApp 1 / 2 and the orders' number (wa3 — docs/superpowers/plans/2026-11-30-wa-orders.md);
-// the campaigns never go out on the orders' number
-export const CHANNELS = ['wa1', 'wa2', 'wa3'];
+// the channels this bridge may run: WhatsApp 1 / 2 (the orders' number wa3 is gone — 0215, Safwat 5 Dec «شيل رقم الاوردرات»: an old
+// WA_CHANNELS that names it runs the rest)
+export const CHANNELS = ['wa1', 'wa2'];
 export const CAMPAIGN_CHANNELS = ['wa1', 'wa2'];
 export const channelsOf = (env) => String(env || 'wa1,wa2').split(',').map((s) => s.trim()).filter((c, i, a) => CHANNELS.includes(c) && a.indexOf(c) === i);
 // decision 3 (the number's safety): an automatic message shows «typing…» 2–4 s first, then 20–45 s pass before the next automatic one

@@ -8,7 +8,7 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const ch = (() => { try { const v = new URLSearchParams(location.search).get('ch'); return /^wa[1-9][0-9]?$/.test(String(v || '')) && v !== 'wa3' ? v : 'wa1'; } catch (e) { return 'wa1'; } })();
+  const ch = (() => { try { const v = new URLSearchParams(location.search).get('ch'); return /^wa[1-9][0-9]?$/.test(String(v || '')) ? v : 'wa1'; } catch (e) { return 'wa1'; } })();
   const title = $('wc-title'), text = $('wc-text'), go = $('wc-go'), back = $('wc-back'), steps = $('wc-steps');
   if (ch !== 'wa1') title.textContent = 'ربط واتساب ' + ch.slice(2); // the number the settings' card asked for
   const show = (t, msg, bad) => { title.textContent = t; text.textContent = msg; text.classList.toggle('err', !!bad); back.hidden = false; go.hidden = true; steps.hidden = true; };

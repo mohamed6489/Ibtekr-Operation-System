@@ -32,12 +32,12 @@ test('0214: a card per number after WhatsApp 1 — «+ رقم واتساب» add
   await signIn(page);
   await social(page);
   const S = page.locator('#pg-settings');
-  // the makers' number and the orders' number by their roles; WhatsApp 1 keeps its own card
+  // the makers' number by its kind; WhatsApp 1 keeps its own card; the orders' number is gone (0215)
   await expect(S.locator('[data-integ="wa"]')).toBeVisible();
   await expect(S.locator('[data-integ="wa:wa2"]')).toContainText('رقم المبتكرين');
   await expect(S.locator('[data-integ="wa:wa2"]')).toContainText('دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR');
-  await expect(S.locator('[data-integ="wa:wa3"]')).toContainText('رقم العملاء — رسالة لكل أوردر جديد');
-  await expect(S.locator('[data-wa-remove]')).toHaveCount(0); // the three numbers every project has never go
+  await expect(S.locator('[data-integ="wa:wa3"]')).toHaveCount(0);
+  await expect(S.locator('[data-wa-remove]')).toHaveCount(0); // WhatsApp 1 and 2 never go
   // «+ رقم واتساب»: the makers, a name
   await S.locator('[data-wa-add]').click();
   const f = page.locator('.modal').last();
@@ -101,10 +101,9 @@ test('0214: the makers\' number asks Meta or QR at link time (QR with the switch
   await expect(S.locator('[data-integ="wa:wa2"]')).toContainText('واتساب 2 · العملاء');
   await expect(S.locator('[data-integ="wa:wa2"]')).toContainText('رقم العملاء');
   expect(mock.cs.conversations.filter((v) => v.channel === 'wa2').every((v) => v.seg === 'customers')).toBe(true);
-  // the orders' number: its name only (no role choice)
-  await S.locator('[data-wa-edit="wa3"]').click();
-  await expect(page.locator('.modal').last()).toContainText('رقم الأوردرات للعملاء دايمًا');
-  await expect(page.locator('.modal').last().getByText('المبتكرين', { exact: true })).toHaveCount(0);
+  // 0215: three kinds — the team's among them
+  await S.locator('[data-wa-edit="wa2"]').click();
+  await expect(page.locator('.modal').last().getByText('الفريق', { exact: true })).toBeVisible();
   await page.locator('.modal').last().getByRole('button', { name: 'إلغاء' }).click();
   // an extra number never linked: «حذف الرقم»
   await S.locator('[data-wa-add]').click();

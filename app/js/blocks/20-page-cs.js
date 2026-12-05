@@ -24,8 +24,8 @@
   // ======================= data: IBCS.data (live) + the parts the page keeps for itself =======================
   // S.customers / convs / segments / campaigns / channels are the adapter's arrays (same objects — a write through IBCS updates them
   // and ib:cs re-renders); vendors are built from IBVendors + IBOrders; templates / quick / rules / auto are the adapter's too (phase 6.5).
-  const CHAN_USE = { wa1: 'الاستخدام: الشات + الحملات · العملاء', wa2: 'الاستخدام: شات المبتكرين', wa3: 'الاستخدام: رسالة لكل أوردر جديد (الرد الآلي) + ردود العملاء عليها — من غير حملات', messenger: 'الرسايل الخاصة + تعليقات بوستات فيسبوك', instagram: 'الـ DM + تعليقات البوستات والريلز', tiktok: 'الرسايل والتعليقات (حسب المتاح من تيك توك)' };
-  const CHAN_WHO = { wa3: 'رقم منفصل للأوردرات · ربط QR من الجسر على السيرفر (مش رسمي — tools/deploy.md §2.7.158)', wa1: 'رقم واتساب البيزنس · ربط رسمي من Meta (والموبايل شغال عادي)', wa2: 'رقم المبتكرين · على Meta (رسمي) أو بالـ QR — الاختيار وقت الربط', messenger: 'صفحة Ibtekr Club · ربط رسمي من Meta', instagram: '@ibtekr.club · ربط رسمي من Meta', tiktok: '@ibtekr.club · مفيش API رسايل عام' };
+  const CHAN_USE = { wa1: 'الاستخدام: الشات + الحملات · العملاء', wa2: 'الاستخدام: شات المبتكرين', messenger: 'الرسايل الخاصة + تعليقات بوستات فيسبوك', instagram: 'الـ DM + تعليقات البوستات والريلز', tiktok: 'الرسايل والتعليقات (حسب المتاح من تيك توك)' };
+  const CHAN_WHO = { wa1: 'رقم واتساب البيزنس · ربط رسمي من Meta (والموبايل شغال عادي)', wa2: 'رقم المبتكرين · على Meta (رسمي) أو بالـ QR — الاختيار وقت الربط', messenger: 'صفحة Ibtekr Club · ربط رسمي من Meta', instagram: '@ibtekr.club · ربط رسمي من Meta', tiktok: '@ibtekr.club · مفيش API رسايل عام' };
   const EMPTY = { customers: [], convs: [], segments: [], campaigns: [], channels: {}, settings: {} };
   const STATIC = { recipients: [], blocked: [] };
   const S = new Proxy(STATIC, {
@@ -88,7 +88,7 @@
     const pop = U.popover(wrap, btn, (close) => U.DropdownMenu({ options: opts, value: cur, onSelect: (v) => { close(); if (v !== cur) apply(v); } }));
     btn.addEventListener('click', (e) => { e.stopPropagation(); pop.toggle(e); }); wrap.append(btn); return wrap;
   }
-  const st = { tpl: { sub: 'customers', cat: '', q: '' }, meta: null, wa: null, panel: true, fTags: [], fState: ['open'], tab: 'inbox', seg: 'customers', plat: 'all', view: 'all-open', sort: 'oldest', q: '', fChannel: '', fAgent: '', sel: { customers: null, vendors: null, comments: null }, fPost: '', mode: 'reply', draft: '', mobileChat: false, panelSheet: null, panelSheetIn: false,
+  const st = { tpl: { sub: 'customers', cat: '', q: '' }, meta: null, wa: null, panel: true, fTags: [], fState: ['open'], tab: 'inbox', seg: 'customers', plat: 'all', view: 'all-open', sort: 'oldest', q: '', fChannel: '', fAgent: '', sel: { customers: null, vendors: null, comments: null, team: null }, fPost: '', mode: 'reply', draft: '', mobileChat: false, panelSheet: null, panelSheetIn: false,
     cust: { q: '', stage: '', tag: '', rating: '', prov: '', chan: '', problems: false, moods: [], provs: [], chans: [], sort: 'recent', seg: '', mode: 'filters', sheet: null, page: 1, picked: new Set() }, segs: { open: '', picked: new Set() }, wiz: null, campaign: null, recFilter: '' };
   const R = () => { if (window.IBPages.current === 'cs' || window.IBPages.current === 'autoreply') window.IBPages.render(window.IBPages.current); };
   // Safwat 29 Nov (docs/superpowers/plans/2026-11-29-cs-panel-sheet.md): under 1280px the customer's file has no room as a third column —
@@ -104,15 +104,21 @@
   ['(max-width:1279px)', '(max-width:1023px)'].forEach((q) => { const m = window.matchMedia ? window.matchMedia(q) : null; if (m && m.addEventListener) m.addEventListener('change', () => { if (!sheetOn()) st.panelSheet = null; if (window.IBPages && window.IBPages.current === 'cs' && st.tab === 'inbox') R(); }); });
   const conv = () => S.convs.find((c) => c.id === st.sel[st.seg]);
   // 0214 decision 3 («تظهر برقمه»): a number that is no maker's writing on a makers' number shows by its number (its WhatsApp name beside it)
-  const whoName = (c) => (c.who ? (c.seg === 'vendors' ? (V(c.who) || { name: 'مبتكر' }).name : cuName(C(c.who))) : c.seg === 'vendors' && c.externalId ? (c.handle ? c.handle + ' · ' : '') + c.externalId : c.handle || '—');
+  // 0215: a team's thread shows its member (else its number, with its WhatsApp name)
+  const whoName = (c) => (c.seg === 'team' ? (c.member ? (A() && A().memberName ? A().memberName(c.member) : '') || 'عضو' : (c.handle ? c.handle + ' · ' : '') + (c.externalId || '—'))
+    : c.who ? (c.seg === 'vendors' ? (V(c.who) || { name: 'مبتكر' }).name : cuName(C(c.who))) : c.seg === 'vendors' && c.externalId ? (c.handle ? c.handle + ' · ' : '') + c.externalId : c.handle || '—');
   const isWA = (c) => c.platform === 'whatsapp';
-  // 0214 (Safwat 3 Dec — any count of WhatsApp numbers, each for the customers or the makers): a WhatsApp channel by its shape, the
-  // numbers of a role, and the number «رسالة جديدة» / «افتح المحادثة» writes from (WhatsApp 1 / 2 when linked, else a linked one of the role)
+  // 0214 (Safwat 3 Dec — any count of WhatsApp numbers, each for the customers or the makers; the team's since 0215 — 5 Dec): a
+  // WhatsApp channel by its shape, the numbers of a kind, and the number «رسالة جديدة» / «افتح المحادثة» writes from (WhatsApp 1 / 2
+  // when linked, else a linked one of the kind)
   const isWaCh = (id) => /^wa[1-9][0-9]?$/.test(String(id || ''));
-  const waOf = (aud) => Object.keys(S.channels).filter((k) => isWaCh(k) && k !== 'wa3' && (S.channels[k].aud || 'customers') === aud).sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)));
-  const waHome = (aud) => { const all = waOf(aud); const home = aud === 'vendors' ? 'wa2' : 'wa1'; const on = all.filter((k) => S.channels[k].status === 'connected'); return on.includes(home) ? home : on[0] || (all.includes(home) ? home : all[0]) || home; };
-  const chanUse = (id, c) => (isWaCh(id) && id !== 'wa3' ? ((c.aud || 'customers') === 'vendors' ? 'الاستخدام: شات المبتكرين + رسايل تنبيهاتهم' : id === 'wa1' ? CHAN_USE.wa1 : 'الاستخدام: الشات + الرد الآلي · العملاء') : CHAN_USE[id] || '');
-  const chanWho = (id, c) => CHAN_WHO[id] || (isWaCh(id) ? 'رقم ' + ((c.aud || 'customers') === 'vendors' ? 'المبتكرين' : 'العملاء') + ' · ربط رسمي من Meta' : '');
+  const waOf = (aud) => Object.keys(S.channels).filter((k) => isWaCh(k) && (S.channels[k].aud || 'customers') === aud).sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)));
+  const waHome = (aud) => { const all = waOf(aud); const home = aud === 'vendors' ? 'wa2' : aud === 'team' ? '' : 'wa1'; const on = all.filter((k) => S.channels[k].status === 'connected'); return on.includes(home) ? home : on[0] || (all.includes(home) ? home : all[0]) || home; };
+  const AUD_W = { customers: 'العملاء', vendors: 'المبتكرين', team: 'الفريق' };
+  const chanUse = (id, c) => (isWaCh(id) ? ((c.aud || 'customers') === 'vendors' ? 'الاستخدام: شات المبتكرين + رسايل تنبيهاتهم' : c.aud === 'team' ? 'الاستخدام: تنبيهات الفريق على واتساب + ردود الأعضاء — محادثاته للأدمن بس' : id === 'wa1' ? CHAN_USE.wa1 : 'الاستخدام: الشات + الرد الآلي · العملاء') : CHAN_USE[id] || '');
+  const chanWho = (id, c) => CHAN_WHO[id] || (isWaCh(id) ? 'رقم ' + (AUD_W[c.aud] || AUD_W.customers) + ' · ربط رسمي من Meta' : '');
+  // 0215: the team's threads are the admin's only and none of the customer service's numbers (the reports, the overview, the auto-reply's)
+  const csConvs = () => S.convs.filter((c) => c.seg !== 'team');
   const chanKey = (c) => c.channel || (c.seg === 'vendors' ? 'wa2' : c.platform === 'whatsapp' ? 'wa1' : c.platform === 'facebook' ? 'messenger' : c.platform);
   const chanLabel = (c) => (isWaCh(c.channel) && S.channels[c.channel] ? S.channels[c.channel].name : c.seg === 'vendors' ? 'واتساب 2 · المبتكرين' : c.seg === 'comments' ? (c.platform === 'instagram' ? 'إنستجرام · @ibtekr.club' : c.platform === 'tiktok' ? 'تيك توك · @ibtekr.club' : 'فيسبوك · Ibtekr Club') : c.platform === 'whatsapp' ? 'واتساب 1 · العملاء' : PL[c.platform][0]);
   const chanOf = (c) => S.channels[chanKey(c)] || null;
@@ -321,7 +327,9 @@
   const waitingC = (c) => c.status === 'جديدة' || c.status === 'مستنية ردنا';
   function ListCol() {
     const segCount = (s) => S.convs.filter((c) => c.seg === s && (s === 'comments' ? waitingC(c) : c.status !== 'اتحلت')).length;
-    const segsEl = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'نوع المحادثات' }, [['customers', 'العملاء'], ['vendors', 'المبتكرين'], ['comments', 'التعليقات']].map(([id, l]) =>
+    const teamOn = can().admin && (waOf('team').length > 0 || S.convs.some((c) => c.seg === 'team')); // 0215: the team's numbers — the admin's
+    if (st.seg === 'team' && !teamOn) st.seg = 'customers';
+    const segsEl = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'نوع المحادثات' }, [['customers', 'العملاء'], ['vendors', 'المبتكرين'], ['comments', 'التعليقات']].concat(teamOn ? [['team', 'الفريق']] : []).map(([id, l]) =>
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.seg === id), class: 'seg-b', onClick: () => { st.seg = id; st.plat = 'all'; st.fPost = ''; st.draft = ''; st.mode = 'reply'; R(); } }, l, h('span', { class: 'cnt', 'data-seg-count': id, title: id === 'comments' ? 'تعليقات مستنية ردنا' : null }, String(segCount(id))))));
     const plats = platTabs(st.seg); // decision 2: the linked platforms and the ones with conversations here
     const counts = CS.unreadBy(S.convs.map((c) => ({ seg: c.seg, platform: c.platform, unread: c.seg === 'comments' ? (waitingC(c) ? 1 : 0) : c.unread || (waitingC(c) ? 1 : 0) })), st.seg);
@@ -329,7 +337,7 @@
     const ptabs = plats ? h('div', { class: 'ptabs', role: 'tablist', 'aria-label': 'المنصة' }, plats.map(([id, l], i) => h('button', { type: 'button', role: 'tab', class: 'ptab', 'aria-selected': String(st.plat === id), title: 'Alt+' + (i + 1), onClick: () => { st.plat = id; R(); } }, id !== 'all' ? Icon(PL[id][1], 'sm') : null, l, h('span', { class: 'cnt' }, String(counts[id] || 0)), id !== 'all' && disc(id) ? h('i', { class: 'dot-err', 'aria-label': 'المنصة مش مربوطة' }) : null))) : null;
     // decision 5 (Safwat — «عدل شكل البحث ده خليه بشكل احترافي و منظم»): one search box (the icon, the words, «مسح» while there are any),
     // «العرض» and «الترتيب» side by side under it, the post on the comments; the «⋮» of the channels went — the platform tabs are that filter
-    const q = h('input', { type: 'search', value: st.q, placeholder: st.seg === 'vendors' ? 'ابحث باسم المبتكر أو رقم الأوردر' : st.seg === 'comments' ? 'ابحث في التعليقات أو اسم الحساب' : 'ابحث بالاسم أو الرقم أو رقم الأوردر', 'aria-label': 'بحث في المحادثات', 'data-cs-q': '' });
+    const q = h('input', { type: 'search', value: st.q, placeholder: st.seg === 'vendors' ? 'ابحث باسم المبتكر أو رقم الأوردر' : st.seg === 'comments' ? 'ابحث في التعليقات أو اسم الحساب' : st.seg === 'team' ? 'ابحث باسم العضو أو رقمه' : 'ابحث بالاسم أو الرقم أو رقم الأوردر', 'aria-label': 'بحث في المحادثات', 'data-cs-q': '' });
     const qClear = IconButton({ icon: 'close', label: 'مسح البحث', attrs: { 'data-cs-q-clear': '' }, onClick: (e) => { if (e) e.preventDefault(); st.q = ''; q.value = ''; qClear.hidden = true; const l = document.querySelector('.cs-items'); if (l) l.replaceChildren(...items()); q.focus(); } });
     qClear.hidden = !st.q;
     q.addEventListener('input', () => { st.q = q.value; qClear.hidden = !q.value; const l = document.querySelector('.cs-items'); if (l) l.replaceChildren(...items()); });
@@ -483,7 +491,7 @@
       { label: 'نسخ رابط المحادثة', icon: 'link', run: () => copy(location.href.split('#')[0] + '#cs-inbox', 'رابط المحادثة') },
       cu ? { label: cu.blocked ? 'فك حظر الرقم' : 'حظر الرقم', danger: !cu.blocked, run: () => block(c) } : null], 'المزيد');
     const who = c.seg === 'vendors' ? V(c.who) : cu;
-    const head = h('div', { class: 'cs-ch' }, U.Avatar(whoName(c)), h('div', { class: 'who' }, h('b', null, whoName(c)), h('div', { class: 't-small sub' }, PlatIcon(c.platform), h('span', { class: 'sub-t' }, c.seg === 'comments' ? PL[c.platform][0] + ' · تعليق' : chanLabel(c).split(' · ')[0] + ' · ' + (who ? (who.phone || who.ig || '—') : '—')), c.seg === 'comments' ? null : h('span', { class: 'sub-st', 'data-head-status': '' }, statusPick(c, statusOf(c))))), // decision 3
+    const head = h('div', { class: 'cs-ch' }, U.Avatar(whoName(c)), h('div', { class: 'who' }, h('b', null, whoName(c)), h('div', { class: 't-small sub' }, PlatIcon(c.platform), h('span', { class: 'sub-t' }, c.seg === 'comments' ? PL[c.platform][0] + ' · تعليق' : chanLabel(c).split(' · ')[0] + ' · ' + (c.seg === 'team' ? c.externalId || '—' : who ? (who.phone || who.ig || '—') : '—')), c.seg === 'comments' ? null : h('span', { class: 'sub-st', 'data-head-status': '' }, statusPick(c, statusOf(c))))), // decision 3
       h('div', { class: 'acts' }, asg, c.status !== 'اتحلت' ? Button({ type: 'primary', size: 'sm', label: 'إنهاء المحادثة', disabled: !reply, attrs: { 'data-close-chat': '' }, onClick: () => closeChat(c) }) : Button({ size: 'sm', label: 'إعادة فتح', disabled: !reply, onClick: () => A().setStatus(c.id, 'مستنية ردنا').then((r) => { if (done(r, 'اتفتحت تاني')) R(); }) }), commentActs(c, reply), more, panelToggle(c)));
     const vLate = c.seg === 'vendors' && who && who.late ? who.subs.filter((s) => s[2] === 'Late').map((s) => s[0]).join('، ') : '';
     const bar = vLate ? h('div', { class: 'cs-bar err', role: 'status' }, Icon('alert', 'sm'), 'أوردر فرعي متأخر: ' + vLate)
@@ -536,10 +544,10 @@
     const slash = h('div', { class: 'cs-slash', id: 'cs-slash', role: 'listbox', 'aria-label': 'ردود سريعة', hidden: true });
     const drawSlash = () => { const q = note ? '' : ta.value; const list = q[0] === '/' && !/\s/.test(q) ? CS.quickReplies(A().quickList ? A().quickList() : [], q).slice(0, 8) : []; slash.hidden = !list.length; slash.replaceChildren(...list.map((x) => h('button', { type: 'button', class: 'cs-slash-it', role: 'option', 'data-slash': x.key, onClick: () => { st.draft = fillFor(c, x.text); R(); focusComposer(); } }, h('b', null, x.key), h('span', { class: 't-small' }, x.label)))); };
     setTimeout(drawSlash);
-    const tabs = h('div', { class: 'cmp-tabs', role: 'tablist' }, h('button', { type: 'button', role: 'tab', class: 'cmp-tab', 'aria-selected': String(!note), onClick: () => { st.mode = 'reply'; R(); focusComposer(); } }, c.seg === 'comments' ? 'رد عام على التعليق' : c.seg === 'vendors' ? 'رد على المبتكر' : 'رد على العميل'), h('button', { type: 'button', role: 'tab', class: 'cmp-tab note', 'aria-selected': String(note), onClick: () => { st.mode = 'note'; R(); focusComposer(); } }, 'ملاحظة داخلية'));
+    const tabs = h('div', { class: 'cmp-tabs', role: 'tablist' }, h('button', { type: 'button', role: 'tab', class: 'cmp-tab', 'aria-selected': String(!note), onClick: () => { st.mode = 'reply'; R(); focusComposer(); } }, c.seg === 'comments' ? 'رد عام على التعليق' : c.seg === 'vendors' ? 'رد على المبتكر' : c.seg === 'team' ? 'رد على العضو' : 'رد على العميل'), h('button', { type: 'button', role: 'tab', class: 'cmp-tab note', 'aria-selected': String(note), onClick: () => { st.mode = 'note'; R(); focusComposer(); } }, 'ملاحظة داخلية'));
     return h('div', { class: 'cmp' + (note ? ' is-note' : '') },
       h('div', { class: 'cmp-top' }, tabs, h('span', { class: 't-small from' }, 'هيتبعت من: ', PlatIcon(c.platform), h('b', null, chanLabel(c)))),
-      !note && !live ? h('div', { class: 'cs-bar warn sm', role: 'status', 'data-chan-off': '' }, 'القناة مش متصلة — الرد مش هيوصل للعميل دلوقتي. الملاحظات الداخلية شغالة، و' + (isWaCh(c.channel) && chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط «' + chanOf(c).name + '» من «الإعدادات › الربط بالمنصات».' : chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط ماسنجر/إنستجرام من تاب «القنوات».' : c.channel === 'wa3' ? 'الأدمن بيربط رقم الأوردرات بالـ QR من تاب «القنوات».' : 'الربط في مرحلة جاية.')) : null,
+      !note && !live ? h('div', { class: 'cs-bar warn sm', role: 'status', 'data-chan-off': '' }, 'القناة مش متصلة — الرد مش هيوصل للعميل دلوقتي. الملاحظات الداخلية شغالة، و' + (isWaCh(c.channel) && chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط «' + chanOf(c).name + '» من «الإعدادات › الربط بالمنصات».' : chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط ماسنجر/إنستجرام من تاب «القنوات».' : 'الربط في مرحلة جاية.')) : null,
       closed && live ? h('div', { class: 'cs-bar warn sm', role: 'status' }, 'عدّى 24 ساعة من آخر رسالة للعميل. الرسالة الحرة ممكن متوصلش أو تعرّض الرقم للحظر — ابعت قالب متابعة بدلها.') : null,
       h('div', { class: 'cmp-in' }, ta, slash),
       h('div', { class: 'cmp-bar' }, note ? [tool('at', 'ذكر @', () => { ta.value += (ta.value && !ta.value.endsWith(' ') ? ' ' : '') + '@'; ta.focus(); })]
@@ -660,19 +668,21 @@
   }
   // رسالة جديدة (6.1): بتفتح محادثة يدوية مع عميل أو مبتكر على قناة؛ القناة متصلة = الرسالة بتتبعت، مش متصلة = المحادثة بتتفتح والرسالة ملاحظة داخلية
   function newMessage(pre) {
-    const chans = Object.values(S.channels).filter((c) => c.kind !== 'none');
+    const chans = Object.values(S.channels).filter((c) => c.kind !== 'none' && (c.aud !== 'team' || can().admin)); // 0215: a team's number — the admin's
     if (!chans.length) { K.toast('القنوات لسه ما اتحمّلتش'); return; }
     const isVendorChan = (id) => !!(S.channels[id] && S.channels[id].aud === 'vendors');
+    const isTeamChan = (id) => !!(S.channels[id] && S.channels[id].aud === 'team');
+    const team = () => ((window.IBDirectory && window.IBDirectory.members && window.IBDirectory.members()) || []).filter((m) => m.status !== 'suspended').map((m) => ({ id: m.uid, name: m.name, phone: '' }));
     K.form({ title: 'رسالة جديدة', wide: true, values: Object.assign({ from: waHome('customers'), to: '', text: '' }, pre || {}),
-      fields: (f, e, set) => { const toVendors = isVendorChan(f.from); const list = toVendors ? S.vendors : S.customers; const ch = S.channels[f.from];
+      fields: (f, e, set) => { const toVendors = isVendorChan(f.from); const toTeam = isTeamChan(f.from); const list = toTeam ? team() : toVendors ? S.vendors : S.customers; const ch = S.channels[f.from];
         return [K.field.select('from', 'هتبعت من', chans.map((c) => ({ value: c.id, label: c.name + (c.status === 'connected' ? '' : ' · مش متصلة') })), f, e, (k, v) => set(k, v, true), { required: true }),
-          K.field.select('to', 'لمين', list.map((x) => ({ value: x.id, label: x.name + (x.phone ? ' · ' + x.phone : '') })), f, e, set, { required: true, placeholder: toVendors ? 'اختار المبتكر' : 'اختار العميل' }),
+          K.field.select('to', 'لمين', list.map((x) => ({ value: x.id, label: x.name + (x.phone ? ' · ' + x.phone : '') })), f, e, set, { required: true, placeholder: toTeam ? 'اختار العضو' : toVendors ? 'اختار المبتكر' : 'اختار العميل' }),
           K.field.area('text', 'الرسالة', f, e, set, { required: true }),
           ch && ch.status !== 'connected' ? U.InlineNote({ kind: 'warning', children: 'القناة دي مش متصلة — المحادثة هتتفتح والرسالة هتتحفظ كملاحظة داخلية لحد ما القناة تتربط.' }) : U.InlineNote({ kind: 'warning', children: 'لحماية الرقم: الرسالة الحرة متاحة بس لو العميل كلمنا آخر 24 ساعة.' })]; },
       validate: (f) => K.req(f, ['to', 'text']), submitLabel: 'إرسال',
-      submit: async (f) => { const seg = isVendorChan(f.from) ? 'vendors' : 'customers'; const platform = String(f.from).startsWith('wa') ? 'whatsapp' : f.from;
-        let c = S.convs.find((x) => x.seg === seg && x.who === f.to && x.platform === platform && x.status !== 'اتحلت');
-        if (!c) { const r = await A().open({ seg, platform, channel: f.from, customerId: seg === 'customers' ? f.to : null, vendorId: seg === 'vendors' ? f.to : null }); if (!done(r)) return; c = r.conv; }
+      submit: async (f) => { const seg = isTeamChan(f.from) ? 'team' : isVendorChan(f.from) ? 'vendors' : 'customers'; const platform = String(f.from).startsWith('wa') ? 'whatsapp' : f.from;
+        let c = S.convs.find((x) => x.seg === seg && (seg === 'team' ? x.member === f.to && x.channel === f.from : x.who === f.to) && x.platform === platform && x.status !== 'اتحلت');
+        if (!c) { const r = await A().open({ seg, platform, channel: f.from, customerId: seg === 'customers' ? f.to : null, vendorId: seg === 'vendors' ? f.to : null, memberId: seg === 'team' ? f.to : null }); if (!done(r)) return; c = r.conv; }
         const live = S.channels[f.from] && S.channels[f.from].status === 'connected';
         const r2 = live ? await A().send(c.id, f.text) : await A().note(c.id, f.text); if (!done(r2)) return;
         st.tab = 'inbox'; st.seg = seg; st.plat = 'all'; st.view = 'all'; st.sel[seg] = c.id; st.mobileChat = true; try { history.replaceState(null, '', '#cs-inbox'); } catch (e) { /* */ }
@@ -751,6 +761,14 @@
       TicketsSec(ticketsOf(cu, c), TKA() && TKA().can().manage ? link('+ طلب', () => ticketFrom(c, cu)) : null),
       cu.source ? psec('megaphone', 'جه منين', null, h('div', { class: 'r t-small' }, cu.source)) : null);
   }
+  // 0215 (Safwat 5 Dec — «تنبيهات + محادثات»): a team's thread — the member the number belongs to (else the number alone) and what it carries
+  function TeamPanel(c) {
+    const m = c.member && window.IBDirectory && window.IBDirectory.members ? (window.IBDirectory.members() || []).find((x) => x.uid === c.member) : null;
+    return h('aside', { class: 'cs-panel', 'aria-label': 'ملف العضو', 'data-team-panel': '' },
+      h('div', { class: 'pn-s pn-hero', 'data-pn-hero': '' }, h('div', { class: 'pn-who' }, U.Avatar(whoName(c)), h('div', null, h('b', null, whoName(c)), h('div', { class: 't-small' }, m ? 'عضو في الفريق' : 'رقم مش متسجّل على عضو')))),
+      psec('msg', 'الرقم', null, U.InfoRow({ label: chanLabel(c), value: c.externalId || '—', copy: !!c.externalId, onCopy: (x) => copy(x, 'الرقم') })),
+      psec('bell', 'تنبيهات الفريق', null, h('div', { class: 't-small' }, 'التنبيهات اللي عليها «واتساب» بتوصل للعضو من رقم الفريق وبتتحفظ هنا، وردّه بيظهر هنا — المحادثات دي للأدمن بس.'), m ? null : h('div', { class: 't-small help' }, 'الرقم ده هيتربط بالعضو لوحده أول ما رقمه يتسجّل في بياناته.')));
+  }
   function VendorPanel(v, c) {
     if (!v) return h('aside', { class: 'cs-panel' }, psec('users', 'المبتكر', null, h('div', { class: 't-small' }, 'المبتكر مش موجود في السجل.')));
     return h('aside', { class: 'cs-panel', 'aria-label': 'ملف المبتكر' },
@@ -778,7 +796,7 @@
   function Inbox() {
     const c = conv() || filtered()[0]; if (c && !conv()) st.sel[st.seg] = c.id;
     const sheet = sheetOn(); const open = sheet ? sheetOpen(c) : st.panel !== false; // decision 1: under 1280px the file is a sheet
-    const panel = !c ? null : c.seg === 'vendors' ? VendorPanel(V(c.who), c) : c.who && C(c.who) ? CustomerPanel(C(c.who), c) : h('aside', { class: 'cs-panel' }, h('div', { class: 'pn-s pn-hero', 'data-pn-hero': '' }, h('div', { class: 'pn-who' }, U.Avatar(c.handle || '؟'), h('div', null, h('b', null, c.handle || '—'), h('div', { class: 't-small' }, (c.seg === 'comments' ? 'كاتب تعليق' : 'حساب') + ' · مش مربوط بعميل')))), psec('users', 'الحساب', null, h('div', { class: 't-small' }, 'اربطه بعميل عندنا عشان تشوف أوردراته وأرقامه هنا.'), can().reply ? Button({ size: 'sm', label: 'ربط بعميل موجود', attrs: { 'data-link-customer': '' }, onClick: () => linkPopup(c) }) : null));
+    const panel = !c ? null : c.seg === 'vendors' ? VendorPanel(V(c.who), c) : c.seg === 'team' ? TeamPanel(c) : c.who && C(c.who) ? CustomerPanel(C(c.who), c) : h('aside', { class: 'cs-panel' }, h('div', { class: 'pn-s pn-hero', 'data-pn-hero': '' }, h('div', { class: 'pn-who' }, U.Avatar(c.handle || '؟'), h('div', null, h('b', null, c.handle || '—'), h('div', { class: 't-small' }, (c.seg === 'comments' ? 'كاتب تعليق' : 'حساب') + ' · مش مربوط بعميل')))), psec('users', 'الحساب', null, h('div', { class: 't-small' }, 'اربطه بعميل عندنا عشان تشوف أوردراته وأرقامه هنا.'), can().reply ? Button({ size: 'sm', label: 'ربط بعميل موجود', attrs: { 'data-link-customer': '' }, onClick: () => linkPopup(c) }) : null));
     if (open && panel && sheet) sheetDress(panel, c);
     // «no-panel» from 1280px only: under it cs.css's two-column rule for it beat the one-column layout of a tablet
     return h('div', { class: 'cs-inbox' + (st.mobileChat ? ' show-chat' : '') + (open || sheet ? '' : ' no-panel'), 'data-panel': open ? 'open' : 'closed', 'data-sheet': sheet ? (open ? 'open' : 'closed') : null }, ListCol(), ChatCol(c), open ? panel : null);
@@ -1154,7 +1172,7 @@
   function startWizard(pre) {
     const p0 = pre || {}; if (p0.fromIds) { p0.src = 'filters'; p0.picked = p0.fromIds.slice(); p0.pickDesc = p0.pickDesc || 'اتحددوا من صفحة العملاء'; delete p0.fromIds; }
     const d = new Date(Date.now() + 3 * 864e5);
-    st.wiz = Object.assign({ id: null, step: 0, chans: Object.keys(S.channels).filter((k) => S.channels[k].aud === 'customers' && S.channels[k].kind !== 'none' && k !== 'wa3').slice(0, 1), name: '', src: 'saved', segId: (segs()[0] || {}).id || '', picked: [], pickDesc: '', file: null, fileSave: 'campaign', ex: { complaint: true, late: true, recent: true }, text: '', code: '', when: 'schedule', date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), time: '7:00 م', delay: '20', cap: '200', batches: true, quiet: true, measure: 'أوردرات خلال 7 أيام من الرسالة', ok: false, errs: {} }, p0);
+    st.wiz = Object.assign({ id: null, step: 0, chans: Object.keys(S.channels).filter((k) => S.channels[k].aud === 'customers' && S.channels[k].kind !== 'none').slice(0, 1), name: '', src: 'saved', segId: (segs()[0] || {}).id || '', picked: [], pickDesc: '', file: null, fileSave: 'campaign', ex: { complaint: true, late: true, recent: true }, text: '', code: '', when: 'schedule', date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), time: '7:00 م', delay: '20', cap: '200', batches: true, quiet: true, measure: 'أوردرات خلال 7 أيام من الرسالة', ok: false, errs: {} }, p0);
     st.tab = 'campaigns'; st.campaign = null; try { history.replaceState(null, '', '#cs-campaigns'); } catch (e) { /* */ } R(); window.scrollTo(0, 0);
   }
   const chanPlat = (id) => (id.startsWith('wa') ? 'whatsapp' : id);
@@ -1185,7 +1203,7 @@
     const on = campChans(w);
     const toggle = (id, v) => { const L = on.slice(); const i = L.indexOf(id); if (v && i < 0) L.push(id); if (!v && i > -1) L.splice(i, 1); w.chans = L; delete w.errs.chans; R(); };
     return h('fieldset', { class: 'blk', 'data-camp-chans': '' }, h('legend', null, 'هتتبعت من (تقدر تختار أكتر من قناة)'),
-      Object.entries(S.channels).filter(([id, c]) => c.kind !== 'none' && id !== 'wa3' && (!A().CAMPAIGN_CHANNELS || A().CAMPAIGN_CHANNELS.includes(id))).map(([id, c]) => h('div', { class: 'chan-opt' + (c.status !== 'connected' ? ' off' : '') }, K.Checkbox({ label: c.name, checked: on.indexOf(id) > -1, onChange: (v) => toggle(id, v) }), h('div', { class: 't-small help' }, chanHint(id, c)))),
+      Object.entries(S.channels).filter(([id, c]) => c.kind !== 'none' && (!isWaCh(id) || (c.aud || 'customers') === 'customers') && (!A().CAMPAIGN_CHANNELS || A().CAMPAIGN_CHANNELS.includes(id))).map(([id, c]) => h('div', { class: 'chan-opt' + (c.status !== 'connected' ? ' off' : '') }, K.Checkbox({ label: c.name, checked: on.indexOf(id) > -1, onChange: (v) => toggle(id, v) }), h('div', { class: 't-small help' }, chanHint(id, c)))),
       w.errs.chans ? h('div', { class: 'err-msg', role: 'alert' }, w.errs.chans) : null,
       h('div', { class: 't-small help' }, 'لو العميل موجود على أكتر من قناة مختارة، بيستلم مرة واحدة بس — من أول قناة في الترتيب.'));
   }
@@ -1330,7 +1348,7 @@
     let timer = null; let m = null; const box = h('div', { class: 'wa-qr', 'data-wa-qr': id }, h('p', { class: 't-small help' }, 'بنجيب الـ QR من خدمة واتساب…'));
     const stop = () => { if (timer) clearTimeout(timer); timer = null; };
     const draw = (x) => {
-      if (!x) { box.replaceChildren(h('p', { class: 't-small help' }, 'خدمة واتساب لسه مش شغالة على السيرفر — اتأكد إن wa-bridge متشغلة (tools/deploy.md ' + (id === 'wa3' ? '§2.7.158' : '§2.7.17') + ').')); return; }
+      if (!x) { box.replaceChildren(h('p', { class: 't-small help' }, 'خدمة واتساب لسه مش شغالة على السيرفر — اتأكد إن wa-bridge متشغلة (tools/deploy.md ' + '§2.7.17' + ').')); return; }
       if (x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط' + (x.phone ? ' بالرقم ' + x.phone : ''), 'success'); R(); return; }
       if (x.status === 'qr' && x.qr) { box.replaceChildren(h('img', { class: 'wa-qr-img', alt: 'QR ربط ' + c.name, src: 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(x.qr))) }), h('ol', { class: 't-small help' }, h('li', null, 'افتح واتساب على الموبايل اللي عليه الرقم'), h('li', null, 'الإعدادات ← الأجهزة المرتبطة ← ربط جهاز'), h('li', null, 'امسح الـ QR ده — بيتجدد لوحده كل شوية'))); return; }
       box.replaceChildren(h('p', { class: 't-small help' }, x.status === 'connecting' ? 'بيتصل بواتساب…' : x.status === 'logged_out' ? 'الرقم اتفك — مستني QR جديد…' : 'خدمة واتساب مش متصلة دلوقتي — مستنيها تطلّع QR…'));
@@ -1406,7 +1424,7 @@
   const RB = () => window.IBReportBlocks || null;
   const inRange = (iso, rg) => { if (!iso) return false; const d = iso.slice(0, 10); return (!rg.from || d >= rg.from) && (!rg.to || d <= rg.to); };
   function perfData(rg) {
-    const convs = S.convs.filter((c) => inRange(c.createdAt, rg) || (c.closedAt && inRange(c.closedAt, rg)));
+    const convs = csConvs().filter((c) => inRange(c.createdAt, rg) || (c.closedAt && inRange(c.closedAt, rg)));
     const first = (c) => { const i = c.msgs.find((m) => m.t === 'in'); if (!i) return null; const o = c.msgs.find((m) => m.t === 'out' && m.at > i.at); return o ? (Date.parse(o.at) - Date.parse(i.at)) / 60000 : null; };
     const resolved = convs.filter((c) => c.status === 'اتحلت'); const firsts = convs.map(first).filter((x) => x != null);
     const solve = resolved.map((c) => (Date.parse(c.closedAt || c.updatedAt) - Date.parse(c.createdAt)) / 3600e3).filter((x) => Number.isFinite(x) && x >= 0);
@@ -1428,7 +1446,7 @@
     return [h('div', { class: 'cards five' }, K.Stat('متوسط أول رد', P.avgFirst == null ? '—' : fmtMin(P.avgFirst), '', 'الهدف ' + settings().slaLate + ' دقيقة', P.avgFirst != null && P.avgFirst <= settings().slaLate ? 'positive' : 'negative'), K.Stat('متوسط زمن الحل', P.avgSolve == null ? '—' : P.avgSolve.toFixed(1), 'ساعة', 'من أول رسالة لـ «اتحلت»'), K.Stat('محادثات اتحلت', K.n0(P.resolved.length), 'محادثة', 'من ' + K.n0(n) + ' في الفترة', 'positive'), K.Stat('رضا العملاء', '—', 'من 5', 'استبيان بعد قفل المحادثة — مع ربط القنوات'), K.Stat('محادثات المبتكرين', K.n0(P.vendors), 'محادثة', 'واتساب 2')),
       h('div', { class: 'grid3' }, K.Section('المحادثات حسب المنصة', bars(P.byPlat), null, { sub: K.n0(n) + ' محادثة' }),
         K.Section('نتايج المحادثات', bars(P.byOutcome), null, { sub: 'من نتيجة الإنهاء' }),
-        K.Section('الحالة دلوقتي', K.Kv([['مفتوحة', String(S.convs.filter((c) => c.status !== 'اتحلت').length)], ['مستنية ردنا', String(S.convs.filter((c) => c.status === 'مستنية ردنا' || c.status === 'جديدة').length)], ['متأخرة عن الرد', String(S.convs.filter((c) => CS.slaLevel(c.status, c.waiting) === 'late').length)], ['مؤجلة', String(S.convs.filter((c) => c.status === 'مؤجلة').length)]]), null, { sub: 'كل المحادثات المحمّلة' })),
+        K.Section('الحالة دلوقتي', K.Kv([['مفتوحة', String(csConvs().filter((c) => c.status !== 'اتحلت').length)], ['مستنية ردنا', String(csConvs().filter((c) => c.status === 'مستنية ردنا' || c.status === 'جديدة').length)], ['متأخرة عن الرد', String(S.convs.filter((c) => CS.slaLevel(c.status, c.waiting) === 'late').length)], ['مؤجلة', String(S.convs.filter((c) => c.status === 'مؤجلة').length)]]), null, { sub: 'كل المحادثات المحمّلة' })),
       K.Section('أداء الفريق', P.team.length ? U.Table({ headers: ['الموظف', 'محادثات', 'اتحلت', 'مفتوحة', 'أول رد', 'متأخرة عن الرد', ''], rows: P.team.map((t) => [t.name, K.Num(String(t.all)), K.Num(String(t.resolved)), K.Num(String(t.open)), K.Num(fmtMin(t.avgFirst)), K.Num(String(t.late)), agentMenu(t)]) }) : K.Empty('مفيش محادثات في الفترة', 'الأداء بيتحسب من المحادثات اللي اتعملت أو اتقفلت في الفترة.'), null, { sub: label }),
       h('p', { class: 't-small src-note' }, 'المصدر: سجل المحادثات في السيستم (المفتوحة + آخر 90 يوم) · رضا العملاء من استبيان بعد قفل المحادثة لما القنوات تتربط')];
   }
@@ -1438,17 +1456,17 @@
   const CONV_STATUSES = ['جديدة', 'مستنية ردنا', 'مستنية العميل', 'مؤجلة', 'اتحلت'];
   function Overview(rg) {
     const chOf = (c) => (c.seg === 'comments' ? 'تعليقات' : c.seg === 'vendors' ? 'واتساب 2 (المبتكرين)' : PL[c.platform] ? PL[c.platform][0] : c.platform || '—');
-    const msgs = []; S.convs.forEach((c) => (c.msgs || []).forEach((m) => { if (['in', 'out', 'auto'].includes(m.t) && inRange(m.at, rg)) msgs.push({ t: m.t, at: m.at, c }); }));
+    const msgs = []; csConvs().forEach((c) => (c.msgs || []).forEach((m) => { if (['in', 'out', 'auto'].includes(m.t) && inRange(m.at, rg)) msgs.push({ t: m.t, at: m.at, c }); }));
     const n = (t) => msgs.filter((x) => x.t === t).length;
-    const open = S.convs.filter((c) => c.status !== 'اتحلت'); const waiting = S.convs.filter((c) => c.status === 'مستنية ردنا' || c.status === 'جديدة');
-    const late = S.convs.filter((c) => CS.slaLevel(c.status, c.waiting) !== 'none').length;
+    const open = csConvs().filter((c) => c.status !== 'اتحلت'); const waiting = csConvs().filter((c) => c.status === 'مستنية ردنا' || c.status === 'جديدة');
+    const late = csConvs().filter((c) => CS.slaLevel(c.status, c.waiting) !== 'none').length;
     const byCh = new Map(); msgs.forEach((x) => { const k = chOf(x.c); const r = byCh.get(k) || { in: 0, out: 0, auto: 0, convs: new Set() }; r[x.t] += 1; r.convs.add(x.c.id); byCh.set(k, r); });
     const chRows = [...byCh.entries()].sort((a, b) => (b[1].in + b[1].out + b[1].auto) - (a[1].in + a[1].out + a[1].auto));
     const maxCh = chRows.length ? chRows[0][1].in + chRows[0][1].out + chRows[0][1].auto : 1;
     const days = []; { const end = new Date((rg.to || today()) + 'T12:00:00'); for (let i = 13; i >= 0; i -= 1) { const d = new Date(end.getTime() - i * 864e5); days.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); } }
     const perDay = days.map((d) => [d, msgs.filter((x) => x.at.slice(0, 10) === d && x.t === 'in').length, msgs.filter((x) => x.at.slice(0, 10) === d && x.t !== 'in').length]);
     const maxDay = Math.max(1, ...perDay.map((r) => r[1] + r[2]));
-    const stN = (k) => S.convs.filter((c) => c.status === k).length; const maxSt = Math.max(1, ...CONV_STATUSES.map(stN));
+    const stN = (k) => csConvs().filter((c) => c.status === k).length; const maxSt = Math.max(1, ...CONV_STATUSES.map(stN));
     const chans = Object.entries(S.channels || {});
     const CH_ST = { connected: ['success', 'متصلة'], error: ['error', 'فيها مشكلة'], disconnected: ['neutral', 'مش متصلة'] };
     return [
@@ -1459,7 +1477,7 @@
         K.Stat('محادثات مفتوحة', K.n0(open.length), 'محادثة', K.n0(waiting.length) + ' مستنية ردنا دلوقتي', 'off'),
         K.Stat('متأخرة عن الرد', K.n0(late), 'محادثة', 'عدّت الـ SLA (' + settings().slaLate + ' دقيقة)', late ? 'negative' : 'off')),
       h('div', { class: 'grid3' },
-        K.Section('المحادثات حسب الحالة', CONV_STATUSES.map((k) => U.BarRow({ tone: 'brand', label: LBC('conv', k), value: K.n0(stN(k)), pct: stN(k) / maxSt })), null, { sub: 'دلوقتي · ' + K.n0(S.convs.length) + ' محادثة' }),
+        K.Section('المحادثات حسب الحالة', CONV_STATUSES.map((k) => U.BarRow({ tone: 'brand', label: LBC('conv', k), value: K.n0(stN(k)), pct: stN(k) / maxSt })), null, { sub: 'دلوقتي · ' + K.n0(csConvs().length) + ' محادثة' }),
         K.Section('الترافيك حسب القناة', chRows.length ? chRows.map(([k, r]) => U.BarRow({ tone: 'brand', label: k, value: K.n0(r.in + r.out + r.auto) + ' رسالة · ' + K.n0(r.convs.size) + ' محادثة', pct: (r.in + r.out + r.auto) / maxCh })) : [h('div', { class: 't-small help' }, 'مفيش رسايل في الفترة دي')], null, { sub: 'آخر 30 يوم' }),
         K.Section('القنوات', chans.length ? K.Kv(chans.map(([, c]) => [c.name || '—', K.Tag((CH_ST[c.status] || CH_ST.disconnected)[0], (CH_ST[c.status] || CH_ST.disconnected)[1])])) : h('div', { class: 't-small help' }, 'مفيش قنوات'), null, { sub: 'حالة الربط' })),
       K.Section('الترافيك اليومي — آخر 14 يوم', h('div', { class: 'cs-days', 'data-cs-days': '' }, perDay.map(([d, i, o]) => U.BarRow({ tone: 'brand', label: d.slice(8) + '/' + d.slice(5, 7), value: K.n0(i) + ' وارد · ' + K.n0(o) + ' صادر', pct: (i + o) / maxDay }))), null, { sub: 'الوارد والصادر (الفريق + الآلي) كل يوم' }),
@@ -1543,7 +1561,7 @@
     K.form({ title: x ? 'تعديل رد سريع' : 'رد سريع جديد', values: x ? { key: x.key, label: x.label, text: x.text } : { key: '/', label: '', text: '' }, fields: (f, e, set) => [K.two(K.field.text('key', 'الاختصار', f, e, set, { required: true, help: 'يبدأ بـ / ومن غير مسافات' }), K.field.text('label', 'الوصف', f, e, set, { required: true })), K.field.area('text', 'النص', f, e, set, { required: true })],
       validate: (f) => (A().validateQuick ? A().validateQuick(f) : {}), submit: async (f) => { const r = await A().saveQuick(Object.assign({ key: f.key, label: f.label, text: f.text }, x ? { id: x.id } : {})); if (!r.ok) { K.toast(reasonText(r), 'error'); return; } K.toast('اتحفظ', 'success'); R(); } });
   }
-  const sendRows = () => { const a = S.auto || A().DEFAULT_AUTO; const hh = (n) => (n === 0 || n === 24 ? '12 ص' : n < 12 ? n + ' ص' : n === 12 ? '12 م' : (n - 12) + ' م'); return [['مواعيد الإرسال', hh(a.hours.from) + ' – ' + hh(a.hours.to) + ' (برّه الميعاد بيتأجل)'], ['فاصل بين الرسايل', 'عشوائي ' + a.delayMin + '–' + a.delayMax + ' ثانية'], ['حد أقصى يومي', 'واتساب 1: ' + a.daily.wa1 + ' · واتساب 2: ' + a.daily.wa2 + ' · واتساب الأوردرات: ' + (a.daily.wa3 || 100)], ['السلة المتروكة', 'بعد ' + a.cart.afterMin + ' دقيقة من أوردر وقف عند الدفع'], ['خارج مواعيد العمل', a.afterHoursText]]; };
+  const sendRows = () => { const a = S.auto || A().DEFAULT_AUTO; const hh = (n) => (n === 0 || n === 24 ? '12 ص' : n < 12 ? n + ' ص' : n === 12 ? '12 م' : (n - 12) + ' م'); return [['مواعيد الإرسال', hh(a.hours.from) + ' – ' + hh(a.hours.to) + ' (برّه الميعاد بيتأجل)'], ['فاصل بين الرسايل', 'عشوائي ' + a.delayMin + '–' + a.delayMax + ' ثانية'], ['حد أقصى يومي', 'واتساب 1: ' + a.daily.wa1 + ' · واتساب 2: ' + a.daily.wa2], ['السلة المتروكة', 'بعد ' + a.cart.afterMin + ' دقيقة من أوردر وقف عند الدفع'], ['خارج مواعيد العمل', a.afterHoursText]]; };
   function Automation() {
     const manage = can().manage; const admin = can().admin; const a = S.auto || A().DEFAULT_AUTO;
     const groupOf = (r) => r.group || ((S.templates.find((t) => t.id === r.tpl) || {}).lib === 'vendors' ? 'المبتكرين (واتساب 2)' : 'العملاء'); const groups = [...new Set(S.rules.map(groupOf))];
@@ -1561,15 +1579,14 @@
   }
   function editSend() {
     const a = S.auto || A().DEFAULT_AUTO;
-    K.form({ title: 'إعدادات الإرسال الآلي', values: { from: String(a.hours.from), to: String(a.hours.to), delayMin: String(a.delayMin), delayMax: String(a.delayMax), daily1: String(a.daily.wa1), daily2: String(a.daily.wa2), daily3: String(a.daily.wa3 || 100), cart: String(a.cart.afterMin), after: a.afterHoursText },
+    K.form({ title: 'إعدادات الإرسال الآلي', values: { from: String(a.hours.from), to: String(a.hours.to), delayMin: String(a.delayMin), delayMax: String(a.delayMax), daily1: String(a.daily.wa1), daily2: String(a.daily.wa2), cart: String(a.cart.afterMin), after: a.afterHoursText },
       fields: (f, e, set) => [K.two(K.field.text('from', 'من الساعة (0–23)', f, e, set, { inputmode: 'numeric', required: true }), K.field.text('to', 'لحد الساعة (1–24)', f, e, set, { inputmode: 'numeric', required: true })),
         K.two(K.field.text('delayMin', 'أقل فاصل بين الرسايل (ثانية)', f, e, set, { inputmode: 'numeric', help: 'أقل من 20 ثانية ممنوع' }), K.field.text('delayMax', 'أكبر فاصل (ثانية)', f, e, set, { inputmode: 'numeric' })),
         K.two(K.field.text('daily1', 'حد يومي — واتساب 1', f, e, set, { inputmode: 'numeric' }), K.field.text('daily2', 'حد يومي — واتساب 2', f, e, set, { inputmode: 'numeric' })),
-        K.field.text('daily3', 'حد يومي — واتساب الأوردرات', f, e, set, { inputmode: 'numeric', help: 'رقم الـ QR: الحد بيحميه من الحظر' }),
         K.field.text('cart', 'السلة المتروكة بعد (دقيقة)', f, e, set, { inputmode: 'numeric', help: 'أوردر وقف عند الدفع على الموقع ومحدش كمّل بعده' }),
         K.field.area('after', 'رد خارج مواعيد العمل', f, e, set, { required: true })],
-      validate: (f) => { const er = {}; const n = (k, lo, hi) => { const v = Number(f[k]); if (!Number.isFinite(v) || v < lo || v > hi) er[k] = 'رقم من ' + lo + ' لـ ' + hi; return v; }; const from = n('from', 0, 23); const to = n('to', 1, 24); if (!er.from && !er.to && from === to) er.to = 'لازم تختلف عن البداية'; const d = CS.validateDelay(Number(f.delayMin)); if (d) er.delayMin = d; const mx = n('delayMax', 20, 3600); if (!er.delayMax && mx < Number(f.delayMin)) er.delayMax = 'أكبر من أو يساوي الأقل'; n('daily1', 1, 100000); n('daily2', 1, 100000); n('daily3', 1, 100000); n('cart', 5, 10080); if (!String(f.after || '').trim()) er.after = 'اكتب الرد'; return er; },
-      submit: async (f) => { const r = await A().saveAutoSettings({ hours: { from: Number(f.from), to: Number(f.to) }, delayMin: Number(f.delayMin), delayMax: Number(f.delayMax), daily: { wa1: Number(f.daily1), wa2: Number(f.daily2), wa3: Number(f.daily3) }, cart: { afterMin: Number(f.cart) }, afterHoursText: f.after }); if (!r.ok) { K.toast(reasonText(r), 'error'); return; } K.toast('اتحفظت الإعدادات', 'success'); R(); } });
+      validate: (f) => { const er = {}; const n = (k, lo, hi) => { const v = Number(f[k]); if (!Number.isFinite(v) || v < lo || v > hi) er[k] = 'رقم من ' + lo + ' لـ ' + hi; return v; }; const from = n('from', 0, 23); const to = n('to', 1, 24); if (!er.from && !er.to && from === to) er.to = 'لازم تختلف عن البداية'; const d = CS.validateDelay(Number(f.delayMin)); if (d) er.delayMin = d; const mx = n('delayMax', 20, 3600); if (!er.delayMax && mx < Number(f.delayMin)) er.delayMax = 'أكبر من أو يساوي الأقل'; n('daily1', 1, 100000); n('daily2', 1, 100000); n('cart', 5, 10080); if (!String(f.after || '').trim()) er.after = 'اكتب الرد'; return er; },
+      submit: async (f) => { const r = await A().saveAutoSettings({ hours: { from: Number(f.from), to: Number(f.to) }, delayMin: Number(f.delayMin), delayMax: Number(f.delayMax), daily: { wa1: Number(f.daily1), wa2: Number(f.daily2) }, cart: { afterMin: Number(f.cart) }, afterHoursText: f.after }); if (!r.ok) { K.toast(reasonText(r), 'error'); return; } K.toast('اتحفظت الإعدادات', 'success'); R(); } });
   }
   async function ruleLog(r) {
     const runs = await A().ruleRuns(r.id, 30);
@@ -1604,7 +1621,7 @@
   const arSub = (id, cur) => (id === 'quick' ? 'quick' : id === 'rules' ? 'automation' : id === 'overview' ? 'ar-overview' : id === 'reports' ? 'ar-reports' : cur === 'vendors' ? 'vendors' : 'customers');
   // decision 65: «نظرة عامة» — the main switch, the rules on / off and how often they ran, the templates (Meta ones) and quick replies,
   // the automatic messages of the last 30 days, the busiest rules and templates and the sending settings
-  const autoMsgs = (rg) => { const out = []; S.convs.forEach((c) => (c.msgs || []).forEach((m) => { if (m.t === 'auto' && inRange(m.at, rg)) out.push({ m, c }); })); return out; };
+  const autoMsgs = (rg) => { const out = []; csConvs().forEach((c) => (c.msgs || []).forEach((m) => { if (m.t === 'auto' && inRange(m.at, rg)) out.push({ m, c }); })); return out; }; // 0215: the team's alerts are no auto-reply
   const arChan = (c) => (c.seg === 'vendors' ? 'واتساب 2 (المبتكرين)' : PL[c.platform] ? PL[c.platform][0] : c.platform || '—');
   function ArOverview() {
     const a = S.auto || {}; const rules = S.rules || []; const on = rules.filter((r) => r.on); const runs = rules.reduce((x, r) => x + (r.runs || 0), 0);
@@ -1621,7 +1638,7 @@
       h('div', { class: 'grid3' },
         K.Section('أكتر القواعد تنفيذًا', topRules.length ? topRules.map((r) => U.BarRow({ tone: r.on ? 'brand' : 'neutral', label: r.name + (r.on ? '' : ' (متوقفة)'), value: K.n0(r.runs || 0) + ' مرة', pct: (r.runs || 0) / maxR })) : [h('div', { class: 't-small help' }, 'مفيش قواعد لسه')], null, { sub: 'بعدد مرات التنفيذ' }),
         K.Section('أكتر القوالب استخدامًا', topT.length ? topT.map((t) => U.BarRow({ tone: 'brand', label: t.name, value: K.n0(t.used || 0) + ' مرة', pct: (t.used || 0) / maxT })) : [h('div', { class: 't-small help' }, 'مفيش قوالب لسه')], null, { sub: 'اتبعت كام مرة' }),
-        K.Section('إعدادات الإرسال', K.Kv([['المواعيد', hr(a.hours && a.hours.from) + ' – ' + hr(a.hours && a.hours.to) + ' (القاهرة)'], ['الفاصل بين الرسايل', (a.delayMin || 0) + '–' + (a.delayMax || 0) + ' ثانية'], ['الحد اليومي — واتساب 1', K.n0((a.daily && a.daily.wa1) || 0)], ['الحد اليومي — واتساب 2', K.n0((a.daily && a.daily.wa2) || 0)], ['الحد اليومي — واتساب الأوردرات', K.n0((a.daily && a.daily.wa3) || 100)], ['السلة المتروكة بعد', K.n0((a.cart && a.cart.afterMin) || 0) + ' دقيقة']]), null, { sub: 'من تاب القواعد' })),
+        K.Section('إعدادات الإرسال', K.Kv([['المواعيد', hr(a.hours && a.hours.from) + ' – ' + hr(a.hours && a.hours.to) + ' (القاهرة)'], ['الفاصل بين الرسايل', (a.delayMin || 0) + '–' + (a.delayMax || 0) + ' ثانية'], ['الحد اليومي — واتساب 1', K.n0((a.daily && a.daily.wa1) || 0)], ['الحد اليومي — واتساب 2', K.n0((a.daily && a.daily.wa2) || 0)], ['السلة المتروكة بعد', K.n0((a.cart && a.cart.afterMin) || 0) + ' دقيقة']]), null, { sub: 'من تاب القواعد' })),
       h('p', { class: 't-small src-note' }, 'المصدر: قواعد الرد الآلي وعدّاداتها على السيرفر، والقوالب، والرسايل الآلية في المحادثات المحمّلة (المفتوحة + آخر 90 يوم) — مافيش نص رسالة هنا.')];
   }
   // decision 65: «التقارير» — the automatic messages in the reports period: by day, by channel, by template, delivered / failed / waiting
@@ -1701,7 +1718,7 @@
     const go = (fn) => () => { if (window.IBPages.current !== 'cs') hooks.go('cs'); fn(); R(); };
     const open = (c) => go(() => { st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; });
     const chans = Object.entries(S.channels).filter(([, c]) => c.status === 'error').map(([id, c]) => ({ key: 'ch:' + id, title: c.name + ' فصلت', sub: 'الرسايل الجديدة مش بتوصل — اضغط لإعادة الربط', meta: 'الآن', tone: 'error', icon: 'alert', run: go(() => { st.tab = 'channels'; }) }));
-    const waiting = S.convs.filter((c) => CS.slaLevel(c.status, c.waiting) !== 'none').sort((a, b) => b.waiting - a.waiting).map((c) => { const cu = c.who && c.seg === 'customers' ? C(c.who) : null; return { own: c.assignee && c.assignee !== 'غير معيّنة' ? { member: c.assignee } : { role: 'خدمة العملاء' }, key: 'sla:' + c.id, title: whoName(c) + ' · ' + chanLabel(c).split(' · ')[0], sub: 'مستنية ردنا من ' + c.waiting + ' دقيقة' + (CS.slaLevel(c.status, c.waiting) === 'late' ? ' (عدّت الهدف ' + CS.SLA.late + ')' : '') + (cu && cu.orderList[0] && cu.orderList[0][3] && cu.orderList[0][3] !== 'OnTime' ? ' · عندها أوردر ' + cu.orderList[0][0] + ' ' + (cu.orderList[0][3] === 'Late' ? 'متأخر' : 'قابل للتأخير') : ''), meta: 'منذ ' + c.waiting + ' دقيقة', tone: CS.slaLevel(c.status, c.waiting) === 'late' ? 'orange' : 'warning', icon: 'msg', run: open(c) }; });
+    const waiting = csConvs().filter((c) => CS.slaLevel(c.status, c.waiting) !== 'none').sort((a, b) => b.waiting - a.waiting).map((c) => { const cu = c.who && c.seg === 'customers' ? C(c.who) : null; return { own: c.assignee && c.assignee !== 'غير معيّنة' ? { member: c.assignee } : { role: 'خدمة العملاء' }, key: 'sla:' + c.id, title: whoName(c) + ' · ' + chanLabel(c).split(' · ')[0], sub: 'مستنية ردنا من ' + c.waiting + ' دقيقة' + (CS.slaLevel(c.status, c.waiting) === 'late' ? ' (عدّت الهدف ' + CS.SLA.late + ')' : '') + (cu && cu.orderList[0] && cu.orderList[0][3] && cu.orderList[0][3] !== 'OnTime' ? ' · عندها أوردر ' + cu.orderList[0][0] + ' ' + (cu.orderList[0][3] === 'Late' ? 'متأخر' : 'قابل للتأخير') : ''), meta: 'منذ ' + c.waiting + ' دقيقة', tone: CS.slaLevel(c.status, c.waiting) === 'late' ? 'orange' : 'warning', icon: 'msg', run: open(c) }; });
     const mentions = S.convs.flatMap((c) => c.msgs.filter((m) => m.t === 'note' && /@/.test(m.text)).map((m) => ({ key: 'mn:' + m.id, title: m.author + ' ذكر ' + (m.text.match(/@\S+/) || [''])[0], sub: 'في محادثة «' + whoName(c) + '»: ' + m.text.replace(/@\S+\s?/, '').slice(0, 60), meta: m.time, tone: 'neutral', icon: 'at', run: open(c) })));
     const camps = S.campaigns.filter((k) => k.status === 'شغالة' || k.status === 'متوقفة').map((k) => ({ key: 'cp:' + k.id, title: 'حملة «' + k.name + '» ' + (k.status === 'شغالة' ? 'شغالة' : 'متوقفة'), sub: K.n0(k.sent) + ' اتبعتت · ' + k.replies + ' رد · ' + k.orders + ' أوردرات', meta: '', tone: k.status === 'شغالة' ? 'neutral' : 'error', icon: 'megaphone', run: go(() => { st.tab = 'campaigns'; st.campaign = k.id; }) }));
     const all = chans.concat(waiting, mentions, camps);

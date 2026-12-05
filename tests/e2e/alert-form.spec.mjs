@@ -145,3 +145,24 @@ test('a phone (390): one column — the sections, then the bell\'s card and the 
   expect(out).toEqual({ stacked: true, sameCol: true, oneEach: true, sw: 390, vw: 390, wide: 0 });
   await expect(form.locator('.nr-sec-note').first()).toBeVisible(); // the line under the title stays on a phone
 });
+
+// 0215 (Safwat 5 Dec — docs/superpowers/plans/2026-12-05-wa-three-kinds.md decision 3): the team's WhatsApp goes from a team's number only —
+// with WhatsApp's switch on and none of the team linked, the form says so by the channel and in its summary; a linked one says nothing
+const waOn = () => { const row = mock.settings.find((r) => r.section === 'notif'); if (row) row.data = { ...(row.data || {}), channels: { email: true, whatsapp: true } }; else mock.settings.push({ section: 'notif', data: { channels: { email: true, whatsapp: true } } }); };
+test('0215: the team\'s WhatsApp — no team number linked: «مفيش رقم واتساب للفريق مربوط» by the channel and in the summary', async ({ page }) => {
+  waOn();
+  await signIn(page);
+  const form = await edit(page);
+  const ch = form.locator('[data-nr-channels]');
+  await expect(ch).toContainText('واتساب (مفيش رقم واتساب للفريق مربوط)');
+  await ch.getByText(/^واتساب/).click();
+  await expect(sum(form, 'channels')).toContainText('مفيش رقم واتساب للفريق مربوط');
+});
+test('0215: the team\'s WhatsApp — a team\'s number linked: no word by the channel', async ({ page }) => {
+  waOn();
+  mock.cs.channels.push({ id: 'wa5', name: 'واتساب 5 · الفريق', audience: 'team', kind: 'meta', status: 'connected', number: null, cap_per_day: 250, since: null, last_message_at: null, meta: {}, updated_at: null });
+  await signIn(page);
+  const form = await edit(page);
+  await expect(form.locator('[data-nr-channels]')).toContainText('واتساب');
+  await expect(form.locator('[data-nr-channels]')).not.toContainText('مفيش رقم واتساب للفريق');
+});

@@ -296,9 +296,10 @@
     options: IMGM().map((x) => ({ value: x.id, label: x.name + ' · ' + K.n0(x.credits) + ' كريديت/صورة' })) });
   // 9.5.5: the video models of the catalog (on the linked Magnific account — the seconds an estimate, not the image wallet)
   const vmodelSel = (id, val, set) => U.Select({ id, label: 'الموديل', value: val, onChange: (v) => { set(v); persist(); R(); },
-    options: PD.VIDEO_MODELS.map((x) => ({ value: x.id, label: x.name + ' · ≈ ' + K.n0(W.videoRate(x.id)) + ' كريديت/ثانية (تقدير)' })) });
+    options: PD.VIDEO_MODELS.map((x) => ({ value: x.id, label: x.name })) }); // phase ح (decision 57): no rate of ours — Magnific prices a clip itself
   const VCAMS = ['ثابتة', 'زوم بطيء', 'تحريك يمين', 'تحريك شمال', 'ماكرو', 'من فوق', 'دوران'];
-  const vmdlName = (id) => { const V = window.IBVideoTools; if (V) for (const t of V.TOOLS) { const m = t.models.find((x) => x.id === id); if (m) return m.name; } return (PD.VIDEO_MODELS.find((x) => x.id === id) || { name: id }).name; };
+  // a model's name — any tool's, Magnific's live list too (phase ح), an old id by its catalog id
+  const vmdlName = (id) => { const V = window.IBVideoTools; if (V) for (const t of V.TOOLS) { const L = V.tool(t.id).models; const c = V.canon(t.id, id); const m = L.find((x) => x.id === id) || (c && L.find((x) => x.id === c)); if (m) return m.name; } return (PD.VIDEO_MODELS.find((x) => x.id === id) || { name: id }).name; };
 
   // ---------- «إعادة كتابة بالـ AI» in a field (decision 10: Claude, no credit) + «تراجع» ----------
   const KINDS = ['general', 'idea', 'caption', 'title', 'sub', 'badge', 'notes', 'desc'];
@@ -419,12 +420,30 @@
     if (vid) { p.assembled = false; p.video = null; }
     return true;
   }
+  // phase ح (decision 54 — «صور بداية + صورة نهاية»): a video scene's end frame — made from its start frame (the server puts it first in
+  // the references: the same product, place and light) into its own end- file, or uploaded; a new one makes the clips and the cut stale
+  function setEnd(p, k, path) {
+    const s = p.kind === 'فيديو' ? (p.scenes || [])[k] : null; if (!s) return false;
+    s.end = path; s.egen = (s.egen || 0) + 1; s.approved = false; p.approved = false; p.assembled = false; p.video = null; return true;
+  }
+  async function genEnd(p, k) {
+    const s = (p.scenes || [])[k]; if (!s) return false;
+    if (!s.img) { K.toast('المشهد ' + (k + 1) + ': ولّد أو ارفع صورة البداية الأول — صورة النهاية بتتعمل منها', 'error'); return false; }
+    const key = busyKey(p, k) + ':end'; if (camp.busy[key]) return false;
+    if (!(await ensureCampaign())) return false;
+    camp.busy[key] = true; persist(0); R();
+    const r = await MK().generate(camp.id, { piece: p.id, slide: k, end: true, model: W.DEFAULT_MODEL, size: W.videoImgSize(p.size) });
+    delete camp.busy[key];
+    if (!r.ok) { K.toast(r.message, 'error'); R(); return false; }
+    setEnd(p, k, r.path); persist(0); R(); return true;
+  }
   // comments decision 52 (the owner 15 Nov on the campaign — «عايز اضيف upload للصور عشان لو معايا صور»): a ready image of the member's as
   // the piece's own — it goes to the campaign's folder like a generated one (no credit), and the review / the publishing treat it the same
-  function upBtn(p, slide, label) {
+  // phase ح (decision 54): `end` = a video scene's end frame («صورة بداية + صورة نهاية»)
+  function upBtn(p, slide, label, end) {
     if (!can().create) return null;
-    const id = 'cw-up-' + p.id + (slide == null ? '' : slide < 0 ? '-cv' : '-' + slide); const key = busyKey(p, slide);
-    const inp = h('input', { type: 'file', class: 'sr-file', id, accept: 'image/png,image/jpeg,image/webp', 'data-cw-up': p.id + (slide == null ? '' : ':' + slide), onChange: async () => {
+    const id = 'cw-up-' + p.id + (slide == null ? '' : slide < 0 ? '-cv' : '-' + slide) + (end ? '-end' : ''); const key = busyKey(p, slide) + (end ? ':end' : '');
+    const inp = h('input', { type: 'file', class: 'sr-file', id, accept: 'image/png,image/jpeg,image/webp', 'data-cw-up': p.id + (slide == null ? '' : ':' + slide) + (end ? ':end' : ''), onChange: async () => {
       const f = inp.files[0]; inp.value = ''; if (!f || camp.busy[key]) return;
       if (!(await ensureCampaign())) return;
       const cid = camp.id; camp.busy[key] = 'up'; R();
@@ -433,8 +452,8 @@
       if (camp.id !== cid || !camp.pieces.includes(p)) return;
       delete camp.busy[key];
       if (!r.ok) { K.toast(r.message, 'error'); R(); return; }
-      if (!setImg(p, slide, r.path)) { R(); return; }
-      K.logEvent('mkt.campaign.image_upload', p.id + (slide == null ? '' : slide < 0 ? '·cover' : '·' + (slide + 1)));
+      if (!(end ? setEnd(p, slide, r.path) : setImg(p, slide, r.path))) { R(); return; }
+      K.logEvent('mkt.campaign.image_upload', p.id + (slide == null ? '' : slide < 0 ? '·cover' : '·' + (slide + 1)) + (end ? '·end' : ''));
       persist(0); R(); K.toast('اترفعت الصورة', 'success');
     } });
     return h('span', { class: 'cw-up' }, h('label', { class: 'btn btn-default sm' + (camp.busy[key] ? ' disabled' : ''), for: id, tabindex: '0', role: 'button', 'aria-disabled': camp.busy[key] ? 'true' : null, onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } } }, Icon('upload', 'sm'), h('span', null, label || 'ارفع صورة')), inp);
@@ -563,6 +582,8 @@
     R();
   }
   const vmedia = () => camp.w.media.video;
+  // Magnific's one call with every scene (its multi-shot) — the model's own flag in the catalog, the live list's too (phase ح decision 56)
+  const multishotOk = (model) => { const V = VTL(); if (!V) return model !== 'kling-2.5'; const id = V.canon('magnific', model); const m = id ? V.model('magnific', id) : null; return !!(m && m.mg && m.mg.multishot); };
   // video tools decision 46 (Safwat 5 Dec): a new campaign not saved yet whose member picked no tool starts with the settings' default
   // («الذكاء الاصطناعي › الفيديو» — the server says it as `def`, read against the catalog) as soon as the list is here, once — its size and
   // its sound only while still the factory's. A campaign already saved, or one whose member picked a tool, keeps its own.
@@ -599,15 +620,28 @@
     const tool = V ? vtool() : null;
     return tool ? { way: vway(tool), tool, model: vmodel(tool), own: false } : { way: vmedia().way || 'image', tool: null, model: p.model, own: false };
   }
-  // what a scene's way takes besides its words (IBVideoTools.NEEDS): its frame («من صورة» · «حركته على صورة المنتج»), a video (the three
-  // «من فيديو مرجعي»); «من وصف بس» nothing
-  const sneeds = (p, s) => { const V = VTL(); const w = spick(p, s).way; return (V && V.NEEDS[w]) || { img: true, src: false }; };
+  // what a scene's way takes besides its words (IBVideoTools.needsOf — the way's own and its model's, phase ح decision 54): its start
+  // frame, its end frame («صورة بداية + صورة نهاية»), its reference images («صور + برومت»), a video (the three «فيديو مرجعي»)
+  const sneeds = (p, s) => { const V = VTL(); if (!V) return { img: true, end: false, refs: false, src: false }; const x = spick(p, s); return x.tool ? V.needsOf(x.tool, x.model, x.way) : V.NEEDS[x.way] || V.NEEDS.image; };
+  // a scene's reference images as the server takes them (sceneRefs — decision 54): its own («الصور المرجعية»), else the video's files,
+  // else the campaign video's («فايلز أو لينكات»), else its frame
+  const isRef = (f) => !!f && (f.t === 'file' || f.t === 'product');
+  function srefs(p, s) {
+    const own = (s.refs || []).filter(isRef); if (own.length) return { from: 'own', list: own };
+    const pc = (p.use || []).filter(isRef); if (pc.length) return { from: 'piece', list: pc };
+    const md = (vmedia().use || []).filter(isRef); if (md.length) return { from: 'media', list: md };
+    return s.img ? { from: 'frame', list: [{ t: 'file', path: s.img }] } : { from: 'none', list: [] };
+  }
+  // a piece built (the domain's rule) with the campaign video's own files counted as references (phase ح)
+  const isBuilt = (p) => W.built(p, { refs: (vmedia().use || []).filter(isRef).length });
   // what a scene still lacks for its way (decision 42) — said under the build step's pieces (the review stays shut till it is there) and by
-  // «ولّد» before anything is asked: a linked tool for the way, its frame, its video, its words; null = ready
+  // «ولّد» before anything is asked: a linked tool for the way, its frame, its end frame, its references, its video, its words; null = ready
   function sceneMiss(p, s, k, inBuild) {
-    const V = VTL(); const x = spick(p, s); const nd = (V && V.NEEDS[x.way]) || { img: true, src: false }; const at = 'المشهد ' + (k + 1);
+    const V = VTL(); const x = spick(p, s); const nd = sneeds(p, s); const at = 'المشهد ' + (k + 1);
     if (V && VTS.r && (!x.tool || !V.supports(x.tool, x.model, x.way))) return at + ': مفيش أداة مربوطة بتعمل «' + V.WAYS[x.way] + '» — غيّر «طريقة المشهد»';
     if (nd.img && !s.img) return at + ' محتاج صورته الأول — «توليد صورة المشهد» أو «ارفع صورة المشهد»';
+    if (nd.end && !s.end) return at + ' محتاج صورة نهايته — «توليد صورة النهاية» أو «ارفع صورة النهاية»';
+    if (nd.refs) { const min = Math.max(1, V && x.tool ? V.refsMin(x.tool, x.model) : 1); if (srefs(p, s).list.length < min) return at + ' محتاج ' + (min > 1 ? K.n0(min) + ' صور مرجعية' : 'صورة مرجعية واحدة') + ' على الأقل — ضيفها في «الصور المرجعية» تحت المشهد' + (inBuild ? '' : ' في «البناء»'); }
     if (nd.src && !(s.src && s.src.path)) return at + ' محتاج ' + (SRC_L[x.way] || 'فيديو') + ' — ارفعه أو اختاره تحت المشهد' + (inBuild ? '' : ' في «البناء»');
     if (x.way === 'text' && !String(s.idea || '').trim()) return at + ' من وصفه بس — اكتب «فكرة المشهد» الأول';
     return null;
@@ -618,7 +652,9 @@
   // dollars as Higgsfield bills them (phase F): «$0.90» · «$100»
   const usdTxt = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return '$' + (Number.isInteger(v) ? String(v) : v.toFixed(2)); };
   // phase ز: what each way takes from a scene, said under the campaign's tool (decision 42)
-  const WAY_HELP = { image: 'كل مشهد من صورته (اتولّدت أو اترفعت) ووصفه', text: 'كل مشهد من وصفه بس — مفيش صورة', edit: 'كل مشهد بيعدّل فيديو بتختاره تحت المشهد بالكلام، وصورة المشهد مرجع لو موجودة',
+  // phase ح (decision 53 — Safwat 5 Dec: «صور + برومت · برومت فقط · صور بداية + صورة نهاية · فيديو مرجعي · صورة بداية فقط — كلهم + برومت»)
+  const WAY_HELP = { refimg: 'كل مشهد من صوره المرجعية («الصور المرجعية» تحت المشهد، وإلا صور الفيديو) ووصفه — من غير صورة بداية', firstlast: 'كل مشهد من صورة بدايته وصورة نهايته ووصفه — الموديل بيعمل الحركة بينهم',
+    image: 'كل مشهد من صورته (صورة البداية — اتولّدت أو اترفعت) ووصفه', text: 'كل مشهد من وصفه بس — مفيش صور', edit: 'كل مشهد بيعدّل فيديو بتختاره تحت المشهد بالكلام، وصورة المشهد مرجع لو موجودة',
     motion: 'صورة كل مشهد بتتحرك زي فيديو الحركة اللي بتختاره تحت المشهد', ref: 'كل مشهد مقطع جديد واخد الكاميرا والإحساس من فيديو مرجعي بتختاره تحت المشهد، وصورته مرجع لو موجودة' };
   // a tool whose models have companies = the company first, then its models with what each takes («من صورة · من كلام · من فيديو»);
   // the others one list as before
@@ -681,14 +717,14 @@
     return noteRow('link', { 'data-cw-vt-off': off.map((t) => t.id).join(' ') }, 'بتعمل «' + V.WAYS[way] + '» ومش مربوطة دلوقتي: ', ...off.map((t, i) => h('span', null, i ? ' · ' : '', h('bdi', null, t.short || t.name), ' ', stateChip(t.link))),
       isAdmin() ? h('span', null, ' — ', Button({ type: 'text', size: 'sm', label: 'افتح الربط بالمنصات', attrs: { 'data-cw-vt-link': '' }, onClick: () => toSettings('ai') })) : ' — الأدمن يربطها من الإعدادات');
   }
-  // the way (decisions 37 and 42): «من صورة + وصف» · «من وصف بس» · «من فيديو مرجعي», and for a video what is done with it; each option
-  // says the linked tools that make it
-  const WAY_TOP = [['image', 'من صورة + وصف'], ['text', 'من وصف بس'], ['video', 'من فيديو مرجعي']];
+  // the way (decisions 37 and 42 — phase ح decision 53: the catalog's IBVideoTools.WAY_TOP, Safwat's five in his order: «صور + برومت» ·
+  // «برومت بس» · «صورة بداية + صورة نهاية» · «فيديو مرجعي» · «صورة بداية بس»), and for a video what is done with it; each option says the
+  // linked tools that make it
   function wayFields(idp, way, set) {
-    const V = VTL(); const top = V.VIDEO_WAYS.includes(way) ? 'video' : way;
+    const V = VTL(); const top = V.topOf(way);
     const hintOf = (ws) => { const r = VTS.r; if (!r) return null; const L = V.TOOLS.filter((t) => r.tools.includes(t.id) && ws.some((w) => V.toolWays(t.id).includes(w))).map((t) => t.short || t.name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعملها لسه'; };
-    return [U.Select({ id: idp + '-way', label: 'طريقة الفيديو', value: top, search: false, options: WAY_TOP.map(([v, l]) => ({ value: v, label: l, hint: hintOf(v === 'video' ? V.VIDEO_WAYS : [v]) })),
-      onChange: (v) => set(v === 'video' ? (V.VIDEO_WAYS.includes(way) ? way : 'edit') : v) }),
+    return [U.Select({ id: idp + '-way', label: 'طريقة الفيديو', value: top, search: false, options: V.WAY_TOP.map((x) => ({ value: x.id, label: x.label, hint: hintOf(x.ways) })),
+      onChange: (v) => { const x = V.WAY_TOP.find((y) => y.id === v); if (x) set(x.ways.includes(way) ? way : x.ways[0]); } }),
     top === 'video' ? U.Select({ id: idp + '-vway', label: 'تعمل إيه بالفيديو؟', value: way, search: false, options: V.VIDEO_WAYS.map((w) => ({ value: w, label: V.WAYS[w], hint: hintOf([w]) })), onChange: (v) => set(v) }) : null];
   }
   // a way picked: the tool stays when it makes it (else the first linked one that does), and the model = that tool's for the way
@@ -709,8 +745,8 @@
   const helpersBox = () => { if (!VTS.r || !VTL()) return null; const rows = helperRows(); return rows.length ? h('div', { class: 'cw-notes cw-helpers', 'data-cw-helpers': '' }, h('p', { class: 'cw-notes-t' }, 'التعليق والموسيقى والتجميع'), ...rows) : null; };
   // the quality (Safwat: «720p افتراضي وتتغيّر»): the model's own list — one quality only = said in its line, no menu
   function qualitySelect(id, tool, md) {
-    const V = VTL(); const q = V.quality(tool, md.id, vmedia().quality); if (!q || !md.hf || md.hf.res.length < 2) return null;
-    return U.Select({ id, label: 'الجودة', value: q, search: false, options: md.hf.res.map((x) => ({ value: x, label: x === '720p' ? '720p (الافتراضي)' : x })), onChange: (v) => { vmedia().quality = v; persist(); R(); } });
+    const V = VTL(); const L = V.resOf(tool, md.id); const q = V.quality(tool, md.id, vmedia().quality); if (!q || L.length < 2) return null;
+    return U.Select({ id, label: 'الجودة', value: q, search: false, options: L.map((x) => ({ value: x, label: x === '720p' ? '720p (الافتراضي)' : x })), onChange: (v) => { vmedia().quality = v; persist(); R(); } });
   }
   async function vtPresets() {
     if (VTS.presets || VTS.presetsBusy || !MK() || !MK().videoPresets) return VTS.presets; VTS.presetsBusy = true;
@@ -770,7 +806,7 @@
     (camp.pieces || []).filter((x) => x.kind === 'فيديو').forEach((x) => {
       if (x.model === model && x.way === way) return; x.model = model; x.way = way;
       // Magnific's one call with every scene only while each is the account's credits from its frame (chainedOk on the server)
-      x.method = (tool === 'space' || tool === 'magnific') && way === 'image' && !(x.scenes || []).some((s) => s.pick) ? W.videoMethod(model, x.method) : 'separate';
+      x.method = (tool === 'space' || tool === 'magnific') && way === 'image' && multishotOk(model) && !(x.scenes || []).some((s) => s.pick) ? W.videoMethod(model, x.method) : 'separate';
       (x.scenes || []).forEach((s) => { if (!s.pick) s.d = V.clipSeconds(tool, model, s.d); });
       if ((x.scenes || []).length) x.dur = x.scenes.reduce((t, s) => t + (Number(s.d) || 0), 0);
       x.assembled = false; x.video = null; x.approved = false; });
@@ -878,7 +914,7 @@
     if (!V || !can().create || !MK() || !MK().videoTools) {
       const keepDur = (mdl) => { const mm = PD.VIDEO_MODELS.find((x) => x.id === mdl); if (mm && !mm.durations.includes(m.dur)) m.dur = mm.durations[0]; };
       const mm = PD.VIDEO_MODELS.find((x) => x.id === m.model) || PD.VIDEO_MODELS[0];
-      return [fgrid(null, vmodelSel('cw-md-video', m.model, (v) => { m.model = v; keepDur(v); })), mdNote(mm.id, mm.name, (mm.note || '') + ' — الكريدت تقدير تقريبي، والصرف الفعلي على حساب Magnific المربوط')];
+      return [fgrid(null, vmodelSel('cw-md-video', m.model, (v) => { m.model = v; keepDur(v); })), mdNote(mm.id, mm.name, (mm.note || '') + ' — السعر من Magnific نفسه قبل «ولّد»، على حساب Magnific المربوط')];
     }
     if (!VTS.r) return [h('p', { class: 't-small help', 'data-cw-vt1': 'loading', style: 'margin:0' }, 'بنقرا الأدوات المربوطة…')];
     const f = vtFields('cw-md', { modelId: 'cw-md-video' });
@@ -890,20 +926,24 @@
   // the estimate line of step 1: the video on its tool — Magnific's credits estimate, Veo's USD, the Space free, Higgsfield's own price
   // the review's head: a piece's clips on the campaign's tool, as the cost popup counts them (before the list arrives: Magnific's credits)
   // phase ز: a part a tool — each scene on its own way, tool and model, as the server prices them (video_quote)
+  // a tool's company as the page says its price («السعر من Magnific قبل «ولّد»») — the first word of its short name
+  const brandOf = (t) => String((t && (t.short || t.name)) || '').split(' ')[0];
+  // phase ح (decision 57): Magnific's credits are its own price (simulate_cost on the server) — said with «ولّد», never a rate of ours
   function vClipsCost(p) {
     const V = VTL(); const tool = V && VTS.r ? vtool() : null; const sc = p.scenes || [];
-    if (!tool) return '≈ ' + K.n0(W.cost('clips', p, IMGM())) + ' كريديت على Magnific';
+    if (!tool) return 'السعر من الأداة قبل «ولّد»';
     const rows = sc.length ? sc.map((s) => ({ x: spick(p, s), d: s.d })) : [{ x: spick(p, {}), d: p.dur }];
     const parts = new Map();
     rows.forEach(({ x, d }) => { if (!x.tool) return; const a = parts.get(x.tool) || { amount: 0, known: true }; const e = V.estimate(x.tool, x.model, [d], { audio: vvoice(x.tool, x.model) === 'native' }); if (e.amount == null) a.known = false; else a.amount += e.amount; parts.set(x.tool, a); });
     if (!parts.size) return '—';
-    return [...parts].map(([id, a]) => { const t = V.tool(id); const amt = !a.known ? null : t.unit === 'usd' ? Math.round(a.amount * 100) / 100 : Math.round(id === 'magnific' && p.method === 'chained' ? a.amount * 1.4 : a.amount);
-      return (amt != null && t.unit !== 'free' ? '≈ ' : '') + V.unitText(t.unit, amt, t.word) + (t.unit === 'credits' && amt != null ? ' على ' + t.short : t.unit === 'usd' && amt != null ? ' (' + t.short + ')' : ''); }).join(' + ');
+    return [...parts].map(([id, a]) => { const t = V.tool(id); const amt = !a.known ? null : t.unit === 'usd' ? Math.round(a.amount * 100) / 100 : Math.round(a.amount);
+      return (amt != null && t.unit !== 'free' ? '≈ ' : '') + V.unitText(t.unit, amt, t.word, brandOf(t)) + (t.unit === 'credits' && amt != null ? ' على ' + t.short : t.unit === 'usd' && amt != null ? ' (' + t.short + ')' : ''); }).join(' + ');
   }
   function vEstText(c) {
     const mv = c.media.video; const n = W.VIDEO_SOON ? 0 : Number(mv.count) || 0; if (!n) return '';
     const V = VTL(); const tool = V && VTS.r ? vtool() : null;
-    if (!tool || tool === 'magnific') { const e = tool ? Math.round((V.model(tool, vmodel(tool)).rate || 0) * n * (Number(mv.dur) || 0)) : W.estimateVideo(c); return e ? ' · والفيديو ≈ ' + K.n0(e) + ' كريديت على حساب Magnific المربوط (مش من رصيد الصور)' : ''; }
+    if (!tool) return '';
+    if (tool === 'magnific') return ' · والفيديو بكريدت حساب Magnific المربوط (مش من رصيد الصور) — السعر من Magnific نفسه قبل «ولّد»'; // phase ح (decision 57)
     const t = V.tool(tool); const md = V.model(tool, vmodel(tool)); const secs = n * (Number(mv.dur) || 0);
     if (t.unit === 'free') return ' · والفيديو من غير كريدت على ' + t.short;
     const rate = V.rateOf(tool, md.id, vvoice(tool, md.id) === 'native'); // fal.ai prices a silent clip lower (the campaign's sound)
@@ -923,12 +963,12 @@
       const names = [...new Set((x.models || [x.model]).map((id) => (V.model(x.tool, id) || { name: id }).name))];
       return h('div', { class: 'cw-vt-part', 'data-cw-vt-quote': x.tool }, vtRow('الأداة', t.name), vtRow('الموديل', names.join(' · ')),
         vtRow('المقاطع', K.n0(x.seconds.length) + ' مقطع · ' + x.seconds.join(' + ') + ' ث' + (parts.length > 1 && x.scenes ? ' (المشهد ' + x.scenes.map((k) => k + 1).join(' و') + ')' : '')),
-        vtRow('التكلفة التقريبية', V.unitText(x.unit, x.amount, t.word), { 'data-cw-vt-cost': x.amount == null ? '' : String(x.amount) }),
+        vtRow(x.tool === 'magnific' || x.tool === 'higgsfield' ? 'التكلفة (من ' + brandOf(t) + ')' : 'التكلفة التقريبية', V.unitText(x.unit, x.amount, t.word, brandOf(t)), { 'data-cw-vt-cost': x.amount == null ? '' : String(x.amount) }),
         x.cap != null ? vtRow('سقف الشهر', capText(x, t)) : null); });
     const one = parts.length === 1 ? parts[0] : null;
     const m = U.Modal({ title: 'قبل التوليد — فيديو ' + p.n, body: [...rows,
       over.length ? U.InlineNote({ kind: 'error', children: 'التوليد ده هيعدّي سقف ' + over.map((x) => (V.tool(x.tool) || { short: x.tool }).short).join(' و') + ' الشهري — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية.' }) : null,
-      h('p', { class: 't-small help', style: 'margin:0' }, !one ? 'كل أداة بتتحسب على حسابها وسقفها — الدولار على سقف الـ AI الشهري (وHiggsfield على سقفه لوحده)، والكريدت على حساب الأداة.' : one.tool === 'higgsfield' ? 'الرقم من Higgsfield نفسه — بالدولار من رصيد الـ API بتاعك، على سقف Higgsfield الشهري لوحده.' : one.unit === 'usd' ? 'بالدولار على سقف الـ AI الشهري — الرقم بسعر الثانية.' : one.unit === 'credits' ? 'الرقم تقدير — الصرف الفعلي على حساب ' + (V.tool(one.tool) || { short: one.tool }).short + ' نفسه.' : 'من غير كريدت.')].filter(Boolean), // the popup writes a null as the word «null»
+      h('p', { class: 't-small help', style: 'margin:0' }, !one ? 'كل أداة بتتحسب على حسابها وسقفها — الدولار على سقف الـ AI الشهري (وHiggsfield على سقفه لوحده)، والكريدت على حساب الأداة.' : one.tool === 'higgsfield' ? 'الرقم من Higgsfield نفسه — بالدولار من رصيد الـ API بتاعك، على سقف Higgsfield الشهري لوحده.' : one.tool === 'magnific' ? (one.amount == null ? 'Magnific بيقول السعر لما كل مشهد يبقى جاهز بطريقته — الصرف من كريدت حسابك على سقف Magnific الشهري.' : 'الرقم من Magnific نفسه (اللي هيتخصم من حسابك) — على سقف Magnific الشهري.') : one.unit === 'usd' ? 'بالدولار على سقف الـ AI الشهري — الرقم بسعر الثانية.' : one.unit === 'credits' ? 'الرقم تقدير — الصرف الفعلي على حساب ' + (V.tool(one.tool) || { short: one.tool }).short + ' نفسه.' : 'من غير كريدت.')].filter(Boolean), // the popup writes a null as the word «null»
     footer: [Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ label: 'أداة تانية', attrs: { 'data-cw-vt-other': '' }, onClick: () => { m.close(); vtPick(p); } }),
       Button({ type: 'primary', icon: 'sparkle', label: 'ولّد', disabled: !!over.length, attrs: { 'data-cw-vt-go': '' }, onClick: () => { m.close(); go(); } })] });
   }
@@ -949,7 +989,7 @@
   }
   const vmine = (p) => camp.vmine[p.id] || (camp.vmine[p.id] = new Set()); // the clips started on this page (blankCamp clears them)
   // Magnific's one call with every scene (its multi-shot): every scene the account's credits from its frame on the piece's model (chainedOk)
-  const chainedPage = (p) => p.method === 'chained' && (p.scenes || []).length > 0 && p.scenes.every((s) => { const x = spick(p, s); return x.tool === 'magnific' && x.way === 'image' && x.model === p.model; });
+  const chainedPage = (p) => p.method === 'chained' && multishotOk(p.model) && (p.scenes || []).length > 0 && p.scenes.every((s) => { const x = spick(p, s); return x.tool === 'magnific' && x.way === 'image' && x.model === (VTL() ? VTL().canon('magnific', p.model) || p.model : p.model); });
   async function vtGenClips(p) {
     if (!(await ensureCampaign())) return; const tool = await vtEnsure(); if (!tool) return;
     const V = VTL(); const sc = p.scenes || []; const picks = sc.map((s) => spick(p, s)); const chained = chainedPage(p);
@@ -1046,11 +1086,13 @@
     if (p.voice && !p.voice.text && r.voice) p.voice.text = r.voice;
     p.assembled = false; p.video = null; p.approved = false; persist(0); return true;
   }
-  const sceneCostAll = (p) => W.cost('scenes-img', Object.assign({}, p, { scenes: ((p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount)).filter((x) => !x.img && sneeds(p, x).img) }), IMGM()); // the frames the ways need (phase ز)
+  // the frames the scenes' ways need still (phase ز) — a start frame, and an end frame for «صورة بداية + صورة نهاية» (phase ح)
+  const framesTodo = (p, list) => list.filter((x) => !x.img && sneeds(p, x).img).concat(list.filter((x) => !x.end && sneeds(p, x).end));
+  const sceneCostAll = (p) => W.cost('scenes-img', Object.assign({}, p, { scenes: framesTodo(p, (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount)) }), IMGM());
   function pieceHead(p) {
     const cost = p.kind === 'كاروسيل' ? W.cost('carousel', p, IMGM()) : p.kind === 'فيديو' ? sceneCostAll(p) : W.cost('image', p, IMGM());
     return h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المقاس: ', szName(p.size)), h('span', null, 'الموديل: ', p.kind === 'فيديو' ? vmdlName(p.model) : mdlName(p.model)), h('span', null, 'هيصرف: ', K.Num(K.n0(cost) + ' كريديت'))),
-      W.built(p) ? Tag('success', 'اتولد') : Tag('neutral', 'لسه'), h('span', { class: 'grow' }), aiBtn('املأ بالـ AI', async () => { const a = await window.IBAIAsk({ title: 'املأ القطعة بالـ AI', intro: 'الحقول الفاضية بس — اللي مكتوب يفضل.' }); if (a && await aiFill(p, a.notes)) K.toast('اتملت الحقول الفاضية — راجعها', 'success'); }, { 'data-cw-fill': p.id }));
+      isBuilt(p) ? Tag('success', 'اتولد') : Tag('neutral', 'لسه'), h('span', { class: 'grow' }), aiBtn('املأ بالـ AI', async () => { const a = await window.IBAIAsk({ title: 'املأ القطعة بالـ AI', intro: 'الحقول الفاضية بس — اللي مكتوب يفضل.' }); if (a && await aiFill(p, a.notes)) K.toast('اتملت الحقول الفاضية — راجعها', 'success'); }, { 'data-cw-fill': p.id }));
   }
   function buildCard(p) {
     const anchor = { id: 'cw-' + p.id, 'data-cw-piece': p.id, tabindex: '-1' };
@@ -1067,6 +1109,17 @@
     return h('section', Object.assign({ class: 'card cw-piece' }, anchor), pieceHead(p), h('div', { class: 'cw-grid' }, media(pv(p.img, vcls(p), null, busy),
       costBtn(p.img ? 'ولّد تاني' : 'توليد الصورة', n, async () => { if (await genImage(p, null)) K.toast('اتولدت الصورة', 'success'); }, { 'data-cw-gen': p.id }, null, busy), upBtn(p, null, p.img ? 'ارفع صورة تانية' : 'ارفع صورة')),
       h('div', { class: 'cw-fields' }, ...fieldsFor(p, 'b-', { caption: p.kind === 'بوست' }))));
+  }
+  // «صور + برومت» (and beside a video when the model takes them — phase ح decision 54): the scene's own reference images, up to its
+  // model's count; none of its own = the video's files, else the campaign video's, else its frame (said under the box)
+  const REF_FROM = { piece: 'صور «صور أو لينكات للاستخدام» بتاعة الفيديو', media: 'صور «فايلز أو لينكات» بتاعة الكامبين', frame: 'صورة المشهد' };
+  function refsBox(p, s, k, x) {
+    const V = VTL(); if (!V || !x.tool || !V.takesRefs(x.tool, x.model, x.way)) return null;
+    if (!Array.isArray(s.refs)) s.refs = [];
+    const max = V.refsMax(x.tool, x.model); const r = srefs(p, s); const n = Math.min(r.list.length, max);
+    const help = r.from === 'own' ? 'بتتبعت ' + K.n0(n) + ' من ' + K.n0(max) + (r.list.length > max ? ' — الزيادة مش هتتبعت' : '') + ' · المنتج والمكان والستايل'
+      : r.from === 'none' ? 'لحد ' + K.n0(max) + ' صورة — المنتج والمكان والستايل' : 'لحد ' + K.n0(max) + ' صورة · لو فاضية هيستخدم ' + REF_FROM[r.from] + ' (' + K.n0(n) + ')';
+    return h('div', { class: 'cw-srefs', 'data-cw-refs': p.id + '-' + k + ':' + r.from }, Files('b-' + p.id + '-rf' + k, 'الصور المرجعية', s.refs, help));
   }
   // the video piece in the build step (the v6): the idea and the caption, the scenes count, «توليد المشاهد» by Claude, a key frame a scene
   function buildVideo(p, anchor) {
@@ -1086,14 +1139,21 @@
       Icon('sliders', 'sm'), h('span', { class: 'cw-sway-t' }, h('b', null, 'طريقة المشهد: '), (V ? V.WAYS[x.way] : '') + (x.tool && V ? ' · ' + (V.tool(x.tool).short || V.tool(x.tool).name) + ' · ' + vmdlName(x.model) : '')),
       x.own ? Tag('brand', 'للمشهد ده') : h('small', { class: 'help' }, '(زي الكامبين)'));
     const frameOf = (x) => (x.way === 'text' ? 'من وصفه بس — مش محتاج صورة' : V && V.NEEDS[x.way] && !V.NEEDS[x.way].img ? 'صورة مرجع (اختياري)' : null);
-    const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, pv(x.way === 'text' ? null : s.img, vcls(p), frameOf(x) || 'المشهد ' + (k + 1), camp.busy[busyKey(p, k)]), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
+    // phase ح (decision 54): «صورة بداية + صورة نهاية» = its two frames one under the other; the other ways their one box as before
+    const lastAt = (k) => camp.busy[busyKey(p, k) + ':end'];
+    const frames = (s, k, x) => (x.way === 'firstlast' ? h('div', { class: 'cw-frames', 'data-cw-frames': p.id + '-' + k }, pv(s.img, vcls(p), 'صورة البداية', camp.busy[busyKey(p, k)]), pv(s.end, vcls(p), 'صورة النهاية', lastAt(k)))
+      : pv(x.way === 'text' ? null : s.img, vcls(p), frameOf(x) || 'المشهد ' + (k + 1), camp.busy[busyKey(p, k)]));
+    const fl = (x) => x.way === 'firstlast';
+    const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, frames(s, k, x), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
       wayBtn(s, k, x),
-      txt('b-' + p.id + '-sc' + k, 'فكرة المشهد', s.idea, (v) => { const was = W.built(p); s.idea = v; if (W.built(p) !== was) queueMicrotask(redrawKeep); }, true, { piece: p.id, slide: k }),
+      txt('b-' + p.id + '-sc' + k, 'فكرة المشهد', s.idea, (v) => { const was = isBuilt(p); s.idea = v; if (isBuilt(p) !== was) queueMicrotask(redrawKeep); }, true, { piece: p.id, slide: k }),
       K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : 'ثابتة', options: VCAMS.map((x) => ({ value: x, label: x })), onChange: (v) => { s.cam = v; persist(); } }),
         U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); } })),
       nd.src ? srcRow(p, s, k) : null,
-      x.way === 'text' ? null : h('div', { class: 'acts-inline start' }, costBtn(s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]), upBtn(p, k, 'ارفع صورة المشهد'))))); };
-    const allN = sc.length ? W.cost('scenes-img', Object.assign({}, p, { scenes: sc.filter((x) => !x.img && sneeds(p, x).img) }), IMGM()) : 0; // the frames the scenes' ways need (phase ز)
+      refsBox(p, s, k, x),
+      x.way === 'text' ? null : h('div', { class: 'acts-inline start' }, costBtn(fl(x) ? (s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية') : s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة ' + (fl(x) ? 'بداية ' : '') + 'المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]), upBtn(p, k, fl(x) ? 'ارفع صورة البداية' : 'ارفع صورة المشهد')),
+      fl(x) ? h('div', { class: 'acts-inline start', 'data-cw-end-acts': p.id + '-' + k }, costBtn(s.end ? 'ولّد صورة النهاية تاني' : 'توليد صورة النهاية', W.cost('scene', p, IMGM()), async () => { if (await genEnd(p, k)) K.toast('اتولدت صورة نهاية المشهد ' + (k + 1), 'success'); }, { 'data-cw-end-gen': p.id + '-' + k }, null, lastAt(k)), upBtn(p, k, 'ارفع صورة النهاية', true)) : null))); };
+    const todo = framesTodo(p, sc); const allN = sc.length ? W.cost('scenes-img', Object.assign({}, p, { scenes: todo }), IMGM()) : 0; // the frames the scenes' ways need (phase ز — the end frames too: phase ح)
     return h('section', Object.assign({ class: 'card cw-piece cw-vid' }, anchor), pieceHead(p),
       h('div', { class: 'cw-grid' }, pv(sc[0] && sc[0].img, vcls(p), 'فيديو ' + K.n0(p.dur) + ' ث'), h('div', { class: 'cw-fields' }, txt('b-' + p.id + '-idea', 'فكرة الفيديو', p.idea, (v) => { p.idea = v; }, true, ctx), txt('b-' + p.id + '-cap', 'الكابشن المقترح', p.caption, (v) => { p.caption = v; }, true, ctx),
         Files('b-' + p.id + '-ref', 'مثال للمطابقة', p.ref, null, 'video'), Files('b-' + p.id + '-use', 'صور أو لينكات للاستخدام', p.use),
@@ -1102,12 +1162,12 @@
           h('div', { class: 'cw-total', 'data-cw-total': p.id }, h('span', { class: 't-label' }, 'مدة الفيديو'), h('b', null, K.n0(total) + ' ث'),
             pending ? h('small', { 'data-cw-replan': '' }, 'العدد اتغيّر — «وزّع المشاهد تاني»') : sc.length && !sc.every((x) => Number(x.d) === Number(sc[0].d)) ? h('small', null, 'المشاهد مددها مختلفة') : null)),
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'وزّع المشاهد تاني' : 'توليد المشاهد', async () => { const a = await window.IBAIAsk({ title: sc.length ? 'وزّع المشاهد تاني بالـ AI' : 'توليد المشاهد بالـ AI', intro: 'فكرة كل مشهد والكلام اللي على الشاشة وحركة الكاميرا' + (p.voice && p.voice.mode === 'ai' ? ' ونص الفويس.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتقسم الفيديو ' + K.n0(p.scenes.length) + ' مشاهد — ولّد صورة كل مشهد', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), allN ? costBtn('ولّد صور كل المشاهد', allN, async () => { for (let k = 0; k < sc.length; k++) { if (!sc[k].img && sneeds(p, sc[k]).img && !(await genImage(p, k))) return; } K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), allN ? costBtn('ولّد صور كل المشاهد', allN, async () => { for (let k = 0; k < sc.length; k++) { if (!sc[k].img && sneeds(p, sc[k]).img && !(await genImage(p, k))) return; } for (let k = 0; k < sc.length; k++) { if (!sc[k].end && sneeds(p, sc[k]).end && !(await genEnd(p, k))) return; } K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
   }
   // «ولّد الكل بالـ AI» (owner 2 Nov 00:25): every piece still missing — the empty texts first (no credit), then the images
   function genAllPlan(notes) {
     const ps = camp.pieces || []; let cost = 0; const jobs = []; let texts = 0;
-    ps.forEach((p) => { if (W.built(p)) return;
+    ps.forEach((p) => { if (isBuilt(p)) return;
       if (p.kind === 'فيديو') { const sc = (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!(p.scenes || []).length) { texts += 1; jobs.push(() => planScenes(p, notes)); } sc.forEach((x, k) => { if (!x.img && sneeds(p, x).img) { cost += W.cost('scene', p, IMGM()); jobs.push(() => genImage(p, k)); } }); return; }
       if (!p.idea) { texts += 1; jobs.push(() => aiFill(p, notes)); }
       if (p.kind === 'كاروسيل') { const miss = [p.img ? null : -1].concat(p.slides.map((s, k) => (s.img ? null : k))).filter((x) => x != null); cost += W.imgRate(IMGM(), p.model) * miss.length; miss.forEach((k) => jobs.push(() => genImage(p, k))); }
@@ -1127,14 +1187,14 @@
   // a frame), and the other pieces still to generate
   function buildMiss(ps) {
     let why = null;
-    for (const p of ps) { if (p.kind !== 'فيديو' || W.built(p)) continue; const sc = p.scenes || [];
+    for (const p of ps) { if (p.kind !== 'فيديو' || isBuilt(p)) continue; const sc = p.scenes || [];
       why = sc.length ? sc.map((s, k) => sceneMiss(p, s, k, true)).find(Boolean) : '«توليد المشاهد» الأول'; if (why) { why = 'فيديو ' + p.n + ' — ' + why; break; } }
-    const rest = ps.some((p) => p.kind !== 'فيديو' && !W.built(p));
+    const rest = ps.some((p) => p.kind !== 'فيديو' && !isBuilt(p));
     return h('span', { 'data-cw-miss': why ? 'scene' : 'pieces' }, why ? why + (rest ? '، وولّد باقي القطع' : '') + ' — عشان تكمّل للمراجعة.' : 'ولّد كل القطع عشان تكمّل للمراجعة.');
   }
   function w2() {
-    ensurePieces(); alignWays(); const ps = camp.pieces; const pr = W.progress(ps, W.built);
-    const jump = h('nav', { class: 'cw-jump', 'aria-label': 'القطع' }, ps.map((p) => h('a', { href: '#cw-' + p.id, class: 'chip' + (W.built(p) ? ' on' : ''), onClick: (e) => { e.preventDefault(); const el = document.getElementById('cw-' + p.id); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.focus({ preventScroll: true }); } } }, W.built(p) ? Icon('check', 'sm') : null, p.kind + ' ' + p.n)));
+    ensurePieces(); alignWays(); const ps = camp.pieces; const pr = W.progress(ps, isBuilt);
+    const jump = h('nav', { class: 'cw-jump', 'aria-label': 'القطع' }, ps.map((p) => h('a', { href: '#cw-' + p.id, class: 'chip' + (isBuilt(p) ? ' on' : ''), onClick: (e) => { e.preventDefault(); const el = document.getElementById('cw-' + p.id); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.focus({ preventScroll: true }); } } }, isBuilt(p) ? Icon('check', 'sm') : null, p.kind + ' ' + p.n)));
     return [h('div', { class: 'cw-bar card' }, h('span', { 'data-cw-built': pr.done + '/' + pr.total }, 'اتولد ', K.Num(pr.done + ' من ' + pr.total)), h('span', { class: 'grow' }), jump),
       videoToolCard(),
       magnificBar(),
@@ -1281,7 +1341,7 @@
       canCancel(j) ? Button({ size: 'sm', label: 'إلغاء', attrs: { 'data-cw-vcancel': String(j.id) }, onClick: () => vtCancel(p, j) }) : null))) : null;
     const final = J && J.final; const step = p.video ? 3 : ready ? 2 : 1; const busy = !!(J && J.open);
     const genClips = () => vtGenClips(p); // the campaign's tool, its cost and «ولّد» first (video tools decisions 1 and 5)
-    const chainedOk = p.model !== 'kling-2.5';
+    const chainedOk = multishotOk(p.model);
     // decision 35: the method is Magnific's API's (one call with every scene) — another tool makes each scene alone; the cut and the
     // mixes are on Magnific's account whatever the tool (its state known = said, not a press that fails)
     // phase ز: the method only while every scene is the account's credits from its frame (a scene of its own = each scene alone)
@@ -1291,12 +1351,12 @@
     return h('section', { class: 'card cw-piece cw-rev cw-vid' + (p.approved ? ' ok' : ''), 'data-cw-rev': p.id },
       h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'الفيديو رقم ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المدة: ', K.Num(K.n0(p.dur) + ' ث')), h('span', null, 'المقاس: ', p.size), h('span', null, 'الموديل: ', ownScenes ? 'لكل مشهد موديله' : vmdlName(p.model)), h('span', null, 'التكلفة: ', K.Num(vClipsCost(p)))),
         p.approved ? Tag('success', 'اتوافق') : p.video ? Tag('orange', 'مستني موافقتك') : null, Button({ type: 'brand', size: 'sm', icon: 'play', label: 'شاهد الفيديو المجمّع', disabled: !p.video, attrs: { 'data-cw-watch': p.id, title: p.video ? '' : 'جمّع المشاهد الأول' }, onClick: () => videoPlayer(p) }), h('span', { class: 'grow' }),
-        !methodOn ? null : h('div', { class: 'cw-method', role: 'radiogroup', 'aria-label': 'طريقة التوليد', 'data-cw-method': p.id }, h('span', { class: 't-small help' }, 'طريقة التوليد:'), W.METHODS.map(([id, l]) => { const on = (p.method || 'separate') === id; const n = W.cost('clips', Object.assign({}, p, { method: id }), IMGM()); return h('button', { type: 'button', role: 'radio', class: 'radio cw-rd', 'aria-checked': String(on), 'data-method': id, disabled: id === 'chained' && !chainedOk ? true : null, onClick: () => { if (on) return; p.method = id; dirty(); K.toast(l + ' — ≈ ' + K.n0(n) + ' كريديت'); R(); } }, h('i'), h('span', null, l, h('small', { class: 'help' }, ' · ≈ ' + K.n0(n)))); }))),
+        !methodOn ? null : h('div', { class: 'cw-method', role: 'radiogroup', 'aria-label': 'طريقة التوليد', 'data-cw-method': p.id }, h('span', { class: 't-small help' }, 'طريقة التوليد:'), W.METHODS.map(([id, l]) => { const on = (p.method || 'separate') === id; return h('button', { type: 'button', role: 'radio', class: 'radio cw-rd', 'aria-checked': String(on), 'data-method': id, disabled: id === 'chained' && !chainedOk ? true : null, onClick: () => { if (on) return; p.method = id; dirty(); K.toast(l + ' — السعر من Magnific قبل «ولّد»'); R(); } }, h('i'), h('span', null, l)); }))),
       h('p', { class: 't-small help', style: 'margin:0', 'data-cw-method-note': methodOn ? (p.method || 'separate') : vt }, !methodOn ? (ownScenes ? 'كل مشهد بيتولد لوحده بطريقته وأداته، وبعدين بيتجمعوا على Magnific.' : 'كل مشهد بيتولد لوحده ' + (vt && VTL() ? '(' + VTL().WAYS[vway(vt)] + ') ' : '') + 'بـ ' + vtName + '، وبعدين بيتجمعوا على Magnific.') : p.method === 'chained' ? 'نداء واحد بكل المشاهد (Seedance) — حركة متصلة من صورة أول مشهد.' : 'كل مشهد بيتولد لوحده من صورته، وبعدين بيتجمعوا.' + (chainedOk ? '' : ' Kling بيشتغل مشاهد منفصلة بس.')),
       timeline, av, helpersBox(), jobsList, J && J.error ? U.InlineNote({ kind: 'warning', children: J.error }) : null,
       h('div', { class: 'cw-gen' }, h('div', { class: 'cw-prog', role: 'progressbar', 'aria-label': 'تقدّم الفيديو ' + p.n, 'aria-valuemin': '0', 'aria-valuemax': '3', 'aria-valuenow': String(step - 1) }, h('i', { style: 'width:' + Math.round((step - 1) / 2 * 100) + '%' })), h('span', { class: 't-small help', 'data-cw-vstep': String(step) }, busy ? 'شغّال على ' + busyWhere(J) + '… (' + K.n0(J.open) + ')' : step === 2 && cutOff ? 'المشاهد جاهزة — التجميع على Magnific، ومش مربوط' : ['المشاهد لسه ما اتولدتش فيديو', 'المشاهد جاهزة — جمّعها', 'الفيديو جاهز'][step - 1]),
         busy ? Button({ size: 'sm', label: 'حدّث', attrs: { 'data-cw-vpoll': p.id }, onClick: () => vpoll(p, true) })
-          : step === 1 ? Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: 'توليد المشاهد', disabled: !can().create || !W.built(p), attrs: { 'data-cw-clips': p.id }, onClick: genClips })
+          : step === 1 ? Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: 'توليد المشاهد', disabled: !can().create || !isBuilt(p), attrs: { 'data-cw-clips': p.id }, onClick: genClips })
           : step === 2 ? (cutOff ? stateChip('magnific', { role: 'button', tabindex: '0', 'data-cw-assemble-off': p.id, onClick: () => linkOff('Magnific', 'magnific'), onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); linkOff('Magnific', 'magnific'); } } })
             : Button({ type: 'primary', size: 'sm', label: 'تجميع المشاهد', disabled: !can().create, attrs: { 'data-cw-assemble': p.id }, onClick: () => vrun(p, () => MK().videoAssemble(camp.id, p.id), 'بيتجمّع بالموسيقى والصوت على Magnific') }))
           : h('div', { class: 'acts-inline' }, p.approved ? Button({ size: 'sm', label: 'رجّع للتعديل', onClick: () => { p.approved = false; persist(0); R(); } }) : Button({ type: 'primary', size: 'sm', icon: 'check', label: 'موافقة', attrs: { 'data-cw-ok': 'فيديو ' + p.n }, onClick: () => { p.approved = true; persist(0); R(); } }),

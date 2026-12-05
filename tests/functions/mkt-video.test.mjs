@@ -114,3 +114,42 @@ test('the page\'s scene seconds are the server\'s: the same clip range a model, 
     for (let d = 0; d <= 40; d++) assert.equal(W.clipSeconds(d, m.id), clipSeconds(d, m.id), m.id + ' ' + d);
   }
 });
+
+// Video tools phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decisions 56–57 — Safwat 5 Dec: «صور + برومت · برومت فقط ·
+// صور بداية + صورة نهاية · فيديو مرجعي · صورة بداية فقط — كلهم + برومت»): one scene's video_generate arguments on Magnific by its way
+test('mgArgs: a scene by its way — the start (and end) frame as keyframes, the reference images typed and up to the model\'s count, a reference video first, words alone; never keyframes with references; 720p unless picked and never a quality the end frame is refused at; null when the way lacks what it needs', async () => {
+  const { mgArgs } = await import('../../supabase/functions/_shared/mkt-video.js');
+  const { loadUmd } = await import('../helpers/load-umd.mjs');
+  const V = loadUmd(new URL('../../app/js/pages/video-tools.js', import.meta.url));
+  const SD = V.model('magnific', 'bytedance-seedance-pro-2.5'); const KL = V.model('magnific', 'kling-25'); const MM = V.model('magnific', 'minimax-video-3_0-max');
+  const scene = { n: 1, d: 5, idea: 'المخدة على الكنبة', cam: 'زوم بطيء' }; const piece = { idea: 'ريل الشتا' }; const w = { idea: 'كولكشن الشتا' };
+  const at = (spec, way, keys, extra = {}) => mgArgs({ spec, way, size: '9:16', quality: undefined, scene, piece, w, notes: '', keys, folder: 'proj-1', ...extra });
+  const refs = Array.from({ length: 12 }, (_, i) => ({ type: i ? 'image' : 'product', url: 'cr-' + i }));
+  // «صورة بداية بس»: the start frame, no references
+  const a = at(SD, 'image', { start: 'cr-start', refs });
+  assert.deepEqual([a.slug, a.duration, a.aspectRatio, a.resolution, a.keyframes, a.references, a.withSoundEffects, a.noMusic, a.folderReference],
+    ['bytedance-seedance-pro-2.5', 5, '9:16', '720p', { start: { type: 'image', url: 'cr-start' } }, undefined, true, true, 'proj-1']);
+  assert.ok(a.prompt.includes('«المخدة على الكنبة»'));
+  // «صورة بداية + صورة نهاية»: both frames — Kling 2.5 refuses an end frame at 720p, so 1080p
+  const f = at(KL, 'firstlast', { start: 'cr-start', end: 'cr-end' });
+  assert.deepEqual([f.keyframes, f.resolution, f.duration, f.withSoundEffects], [{ start: { type: 'image', url: 'cr-start' }, end: { type: 'image', url: 'cr-end' } }, '1080p', 5, undefined]);
+  assert.equal(at(KL, 'image', { start: 'cr-start' }).resolution, '720p', 'its start frame alone at 720p');
+  assert.equal(at(KL, 'firstlast', { start: 'cr-start', end: 'cr-end' }, { quality: '1080p' }).resolution, '1080p');
+  // «صور + برومت»: the references by their own type (one the model has not = image), up to its count; no keyframes
+  const r = at(SD, 'refimg', { start: 'cr-start', refs });
+  assert.deepEqual([r.keyframes, r.references.length, r.references[0], r.references[1]], [undefined, 12, { type: 'product', url: 'cr-0' }, { type: 'image', url: 'cr-1' }]);
+  const mm = at(MM, 'refimg', { refs });
+  assert.deepEqual([mm.references.length, mm.references[0].type, mm.resolution, mm.withSoundEffects], [9, 'image', '768p', true], 'MiniMax: nine, no product type, its sound required');
+  // «برومت بس»: the words alone
+  const t = at(SD, 'text', { start: 'cr-start', refs });
+  assert.deepEqual([t.keyframes, t.references], [undefined, undefined]);
+  // «مرجع لمقطع جديد»: the video first, then the references
+  const v = at(SD, 'ref', { video: 'cr-vid', refs: refs.slice(0, 2) });
+  assert.deepEqual(v.references, [{ type: 'video', url: 'cr-vid' }, { type: 'product', url: 'cr-0' }, { type: 'image', url: 'cr-1' }]);
+  // what the way needs and has not got — and a way Magnific does not make (a video changed = video_modify, not this)
+  assert.deepEqual([at(SD, 'image', {}), at(SD, 'firstlast', { start: 'cr-start' }), at(SD, 'refimg', { start: 'cr-start' }), at(SD, 'ref', { refs }), at(KL, 'ref', { video: 'cr-vid' }),
+    at(SD, 'edit', { video: 'cr-vid' }), at(SD, 'motion', { start: 'cr-start', video: 'cr-vid' }), mgArgs({ spec: null, way: 'text', keys: {} })], [null, null, null, null, null, null, null, null]);
+  // the seconds the model takes; the ratio nearest the size (4:5 → 3:4; one it has not → 9:16)
+  assert.deepEqual([at(KL, 'image', { start: 's' }, { scene: { ...scene, d: 8 } }).duration, at(SD, 'image', { start: 's' }, { scene: { ...scene, d: 40 } }).duration], [10, 30]);
+  assert.deepEqual([at(SD, 'text', {}, { size: '4:5' }).aspectRatio, at(KL, 'text', {}, { size: '4:5' }).aspectRatio], ['3:4', '9:16']);
+});

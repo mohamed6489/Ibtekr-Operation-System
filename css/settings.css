@@ -865,6 +865,13 @@ div.nr-tog{cursor:default}
 .nr-mprev{display:flex;flex-direction:column;gap:4px}
 .nr-mprev-t{margin:0;padding:10px 12px;border-radius:8px;border:1px solid var(--color-border-subtle);background:var(--color-bg-base,#fff7ef);white-space:pre-line;font-size:13px;line-height:1.7;color:var(--color-text-primary)}
 .nr-role.nr-role-mk{background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);border:1px solid var(--color-brand-default)}
+/* «العملاء» (0217 — Safwat 3 Dec, docs/superpowers/plans/2026-12-05-customer-alerts.md): the order's own customer — his channels and who
+   gets it in place of the roles, his message alone in «رسالة العميل», the side shows it as it reaches him; on the tree a label of its own */
+.nr-cu-to{margin-top:0;padding:10px 12px;border:1px solid var(--color-border-subtle);border-top-style:solid;border-radius:8px;background:var(--color-bg-tint)}
+.nr-cu-to b{font-size:14px;color:var(--color-text-primary)}
+.nr-ctpl{display:flex;flex-direction:column;gap:8px}
+[data-nr-side-cu] .nr-mprev-t{min-height:72px}
+.nr-role.nr-role-cu{background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);border:1px solid var(--color-brand-default)}
 /* the side */
 .nr-side{display:flex;flex-direction:column;gap:12px;min-width:0;padding:4px;margin:-4px}
 .nr-side-card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:12px;box-shadow:var(--shadow-card)}
@@ -943,3 +950,21 @@ div.nr-tog{cursor:default}
 @media (max-width:1100px){.nf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nf-col-pv{grid-column:1/-1}}
 @media (max-width:767px){.nf-grid{grid-template-columns:1fr}.nf-col-pv{grid-column:auto}}
 @media (pointer:coarse){.nf-row .dc-grip,.nf-lock{width:44px;height:44px}.nf-pick{min-height:44px}}
+
+/* متغيرات التنبيه (صفوت 3 ديسمبر — «يقترحه وأوافق»، 2026-12-05-alert-vars.md): متغير من السيستم اتضاف = بإطار أخضر خفيف، و«+ متغير
+   من السيستم» بخط متقطع؛ وكارت «محتاج موافقتك» تحت «اكتب بالذكاء الاصطناعي» — سطر لكل متغير بمعناه وزرارينه */
+.nr-var.sys{border-color:color-mix(in srgb,var(--color-brand-default) 45%,var(--color-border-subtle));background:var(--color-bg-base,#fff7ef)}
+.nr-var-add{display:inline-flex;align-items:center;gap:4px;border-style:dashed;color:var(--color-brand-default);font-weight:600;background:transparent}
+.nr-var-add .ic{width:12px;height:12px}
+.nr-needs{margin-top:8px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base,#fff7ef);box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:8px}
+.nr-needs-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px;color:var(--color-text-primary)}
+.nr-needs-h b{font-size:13.5px}
+.nr-needs-h span{font-size:12.5px;color:var(--color-text-secondary)}
+.nr-need{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid var(--color-border-subtle)}
+.nr-need-t{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;min-width:0;flex:1 1 220px;font-size:13px;line-height:1.6;color:var(--color-text-primary)}
+.nr-need-t code{direction:rtl;font-family:inherit;font-size:12px;background:var(--color-bg-tint);padding:1px 6px;border-radius:4px;border:1px solid var(--color-border-subtle)}
+.nr-need.known .nr-need-t code{border-color:color-mix(in srgb,var(--color-brand-default) 45%,var(--color-border-subtle))}
+.nr-need-a{display:flex;flex-wrap:wrap;gap:6px}
+.nr-need-done{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:var(--color-brand-default)}
+@media (max-width:767px){.nr-need-a{width:100%}.nr-need-a>*{flex:1 1 auto}}
+@media (pointer:coarse){.nr-need-a .btn{min-height:44px}}

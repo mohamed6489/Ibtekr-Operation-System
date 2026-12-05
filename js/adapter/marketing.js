@@ -447,7 +447,9 @@
     const r = await invoke('ai-images', { action: 'video_tools' });
     if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
     const b = r.body || {}; const arr = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
-    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific' };
+    // decision 34 of the video tools plan: the platforms paused for a while and when each comes back (names and times only)
+    const paused = {}; if (b.paused && typeof b.paused === 'object' && !Array.isArray(b.paused)) Object.keys(b.paused).forEach((k) => { const v = b.paused[k]; if (/^[a-z0-9_]{2,30}$/.test(k) && typeof v === 'string' && Number.isFinite(Date.parse(v))) paused[k] = v; });
+    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific', paused };
   }
   async function videoQuote(cid, piece, scenes) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
@@ -456,7 +458,11 @@
     const r = await invoke('ai-images', Object.assign({ action: 'video_quote', campaign_id: cid, piece }, Array.isArray(scenes) ? { scenes: scenes.map(Number) } : {}));
     if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
     const b = r.body || {}; const n = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x));
-    return { ok: true, tool: String(b.tool || ''), model: String(b.model || ''), unit: String(b.unit || ''), amount: n(b.amount), seconds: Array.isArray(b.seconds) ? b.seconds.map(Number) : [], cap: n(b.cap), used: n(b.used) };
+    // phase ز: a part a tool (each scene on its own way, tool and model) — the page shows every part's cost before «ولّد»
+    const part = (x) => ({ tool: String(x.tool || ''), model: String(x.model || ''), models: Array.isArray(x.models) ? x.models.map(String) : [String(x.model || '')], unit: String(x.unit || ''), amount: n(x.amount),
+      seconds: Array.isArray(x.seconds) ? x.seconds.map(Number) : [], scenes: Array.isArray(x.scenes) ? x.scenes.map(Number) : null, cap: n(x.cap), used: n(x.used) });
+    const parts = Array.isArray(b.parts) ? b.parts.filter((x) => x && typeof x === 'object').map(part) : [];
+    return { ok: true, tool: String(b.tool || ''), model: String(b.model || ''), unit: String(b.unit || ''), amount: n(b.amount), seconds: Array.isArray(b.seconds) ? b.seconds.map(Number) : [], cap: n(b.cap), used: n(b.used), parts: parts.length ? parts : null };
   }
   const videoMusic = (cid, piece, type) => videoCall('video_music', cid, piece, { type }, 'music');
   const videoAssemble = (cid, piece) => videoCall('video_assemble', cid, piece, {}, 'assemble');

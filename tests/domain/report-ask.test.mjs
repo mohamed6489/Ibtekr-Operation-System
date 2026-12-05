@@ -44,7 +44,7 @@ test('rowsOf: several elements; the products by their categories (a sub-category
   const r = RA.rowsOf({ parts: [{ element: 'products', type: 'stock', states: ['out', 'left1'], items: ['Home'] }, { element: 'tickets', type: 'kind', states: ['leave', 'advance'], items: ['كريم'] }] }, S2);
   assert.deepEqual(r[0].r.rows.map((x) => x[0]), ['Cushion']);
   assert.deepEqual(r[1].r.rows.map((x) => x[0]), ['TKT-0002']); // the advance — opened by كريم
-  assert.match(RA.summary({ parts: [{ element: 'products', type: 'stock', states: ['out'], items: ['Home'] }] }), /^تقرير: المنتجات › حالة المنتج › الكمية نفدت — Home$/);
+  assert.match(RA.summary({ parts: [{ element: 'products', type: 'stock', states: ['out'], items: ['Home'] }] }), /^تقرير: المنتجات › الكمية المتوفرة › الكمية نفدت — Home$/);
 });
 // Safwat 29 Nov — «ف بوب اب تفاصيل التقرير - يضيف الفترة» (decision 5): the period picked goes with the report, a preset moves with the days
 test('the period of «تفاصيل التقرير»: kept in the spec, said in the line, a preset read on the day it opens', () => {

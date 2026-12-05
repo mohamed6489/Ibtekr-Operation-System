@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { mktToolsGo } from './mkt-mock.mjs';
 
 // «الذكاء الاصطناعي › الفيديو › الأدوات والافتراضي» (video tools ز2 — docs/superpowers/plans/2026-11-30-video-tools.md decisions 45–50;
 // Safwat 5 Dec: «كل حاجة ليها مكان ف الاعدادات متحطتش حاجات و خلاص» · «يبقي شغال فعلا مش شكل وهمي»): the campaigns' default (the way,
@@ -91,11 +92,14 @@ test('ز2 decisions 45–47: the video tab — the default saved with the row ke
 });
 
 test('ز2 decision 48: «مصادر الذكاء» — the video block says the campaigns\' default and opens the video tab; the settings chat offers no video provider', async ({ page }) => {
-  await start(page);
+  // the list held till the page is drawn (CI 5 Dec: it came after the drawing, and the line kept «بنقرا…» — no redraw handed by the line)
+  await start(page, { mktVideoToolsHeld: true });
   mock.settings.push({ section: 'ai', data: { video: { way: 'text', tool: 'veo', model: 'veo-3.1-fast-generate-preview', size: '9:16', voice: 'native' } } });
   await login(page);
   await page.evaluate(() => { location.hash = 'settings-ai'; });
   const block = page.locator('[data-prov="video"]');
+  await expect(block.locator('[data-prov-video]')).toContainText('بنقرا أدوات الفيديو');
+  mktToolsGo(mock.mkt);
   await expect(block).toHaveAttribute('data-prov-size', 'half');
   await expect(block.locator('[data-prov-video]')).toHaveAttribute('data-prov-video', 'veo');
   await expect(block).toContainText('Google Veo'); await expect(block).toContainText('Veo 3.1 Fast'); await expect(block).toContainText('مربوط');

@@ -25,13 +25,15 @@
   const ERR = { unauthorized: 'المفتاح مرفوض', not_found: 'مش لاقي الحاجة دي على الحساب', rate: 'طلبات كتير — جرّب كمان شوية', provider: 'الخدمة مابتردّش دلوقتي',
     refused: 'الطلب اترفض', network: 'مفيش اتصال بالخدمة', timeout: 'الخدمة اتأخرت في الرد', not_linked: 'الحساب مش مربوط', busy: 'Magnific مشغول — جرّب كمان شوية',
     mcp_error: 'Magnific رجّع خطأ', ai_error: 'Magnific رجّع خطأ', not_configured: 'الربط مش متظبط على السيرفر', forbidden: 'للأدمن بس', untested: 'مالوش اختبار' };
-  // drawn again only while the tab (or «مصادر الذكاء»'s video line) is on the screen, and never under a box being typed in (the caps)
+  // drawn again only while the tab (or «مصادر الذكاء»'s video line) is on the screen, and never under a box being typed in (the caps).
+  // «مصادر الذكاء» alone never handed its redraw (the tab does — view): the settings page's own then (block 17's R is the same render),
+  // else its line kept «بنقرا أدوات الفيديو…» after the list came (CI 5 Dec — the list came after the page was drawn)
   let waitT = null;
   const redraw = () => {
     if (waitT) { clearTimeout(waitT); waitT = null; }
-    if (typeof ST.redraw !== 'function' || !window.IBPages || window.IBPages.current !== 'settings' || !document.querySelector('[data-vs-default], [data-prov="video"]')) return;
+    if (!window.IBPages || window.IBPages.current !== 'settings' || !document.querySelector('[data-vs-default], [data-prov="video"]')) return;
     const a = document.activeElement; if (a && a.closest && a.closest('#pg-settings') && /^(INPUT|TEXTAREA)$/.test(a.tagName)) { waitT = setTimeout(redraw, 400); return; }
-    ST.redraw();
+    if (typeof ST.redraw === 'function') ST.redraw(); else window.IBPages.render('settings');
   };
 
   async function load(force) {
@@ -41,8 +43,12 @@
     let r = null; try { r = await M.videoTools(); } catch (e) { r = { ok: false, message: 'مقدرتش أقرا الأدوات المربوطة' }; }
     ST.busy = false; ST.at = Date.now();
     if (r && r.ok) { ST.r = r; ST.err = null; } else ST.err = (r && r.message) || 'مقدرتش أقرا الأدوات المربوطة';
+    // a first read that failed (a session not ready yet, the network) is asked again in a few seconds while the tab or the line is
+    // shown — not after the 30-second wait (CI 5 Dec: «مصادر الذكاء»'s line kept «بنقرا…»)
+    if (!ST.r && !retryT && document.querySelector('[data-vs-default], [data-prov="video"]')) retryT = setTimeout(() => { retryT = null; load(true); }, 3000);
     redraw();
   }
+  let retryT = null;
   // a platform linked / unlinked / paused: read again at once while the tab or «مصادر الذكاء»'s line is on the screen, else on the next drawing
   document.addEventListener('ib:settings-links', () => { if (document.querySelector('[data-vs-default], [data-prov="video"]')) load(true); else ST.at = 0; });
 

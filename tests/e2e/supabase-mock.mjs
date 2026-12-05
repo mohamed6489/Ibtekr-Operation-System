@@ -2456,8 +2456,17 @@ export async function installSupabaseMock(page, opts = {}) {
       const W = mock.wa || (mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' } }, calls: [], script: null }); // the bridge's numbers (the orders' wa3 is gone — 0215)
       W.calls.push(b.action);
       const row = mock.settings.find((r) => r.section === 'cs'); const lv = row && row.data && row.data.live ? row.data.live : {};
-      if (b.action === 'wa_status') { if (typeof W.script === 'function') W.script(W); return json(200, { result: 'ok', live: { wa: lv.wa === true, campaigns: lv.campaigns === true }, states: Object.entries(W.states).map(([channel, x]) => ({ channel, status: x.status, qr_svg: x.status === 'qr' ? x.qr_svg || null : null, phone: x.phone || null, updated_at: new Date().toISOString() })) }); }
+      if (b.action === 'wa_status') { if (typeof W.script === 'function') W.script(W); return json(200, { result: 'ok', live: { wa: lv.wa === true, campaigns: lv.campaigns === true }, states: Object.entries(W.states).map(([channel, x]) => ({ channel, status: x.status, qr_svg: x.status === 'qr' ? x.qr_svg || null : null, phone: x.phone || null, updated_at: new Date().toISOString(), history: x.history || null })) }); }
       if (b.action === 'wa_logout') { W.logout = b.channel; return json(200, { result: 'ok' }); }
+      // 0219: the ask for a QR number's old conversations — 7 / 30 / 90 days, one at a time; the number is told to unlink
+      if (b.action === 'wa_history') {
+        const x = W.states[b.channel]; const chRow = mock.cs.channels.find((c) => c.id === b.channel);
+        if (!chRow) return json(400, { error: 'bad_request', field: 'channel' }); if (chRow.kind !== 'qr') return json(409, { error: 'not_qr' });
+        if (![7, 30, 90].includes(Number(b.days))) return json(400, { error: 'bad_request', field: 'days' });
+        if (!x) return json(409, { error: 'no_bridge' }); if (x.history && ['asked', 'loading'].includes(x.history.state)) return json(409, { error: 'busy' });
+        x.history = { days: Number(b.days), state: 'asked', count: 0, chats: 0 }; W.logout = b.channel; W.history = { channel: b.channel, days: Number(b.days) };
+        return json(200, { result: 'ok', days: Number(b.days) });
+      }
       return json(400, { error: 'unknown_action' });
     }
     // cs-whatsapp (decision 26): WhatsApp 1 on the Cloud API — status (cs.view; the admin: the configuration, the number, the

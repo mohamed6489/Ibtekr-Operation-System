@@ -1356,18 +1356,24 @@
 
   // ======================= channels (in the page until the settings page — connecting comes with 6.2 / 6.4) =======================
   // 6.4 (قرار 21): ربط واتساب بالـ QR — الـ QR بتولّده خدمة wa-bridge وبيوصل للأدمن بس عبر cs-wa؛ الشاشة بتسأل كل 3 ثواني لحد ما يتربط
-  function waConnect(id, c) {
+  // again (0219 — Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»; docs/superpowers/plans/2026-12-05-wa-any-number.md decision 5): the
+  // number is linked and being unlinked for its old conversations — «connected» counts only after it left (the bridge takes the
+  // unlink within a minute), and the words say what is coming
+  function waConnect(id, c, again) {
     if (!can().admin) { K.toast('الأدمن بس يقدر يربط القنوات', 'error'); return; }
-    let timer = null; let m = null; const box = h('div', { class: 'wa-qr', 'data-wa-qr': id }, h('p', { class: 't-small help' }, 'بنجيب الـ QR من خدمة واتساب…'));
+    let timer = null; let m = null; let left = !again; const box = h('div', { class: 'wa-qr', 'data-wa-qr': id }, h('p', { class: 't-small help' }, again ? 'بنفصل الرقم عشان يتربط تاني — لحد دقيقة…' : 'بنجيب الـ QR من خدمة واتساب…'));
     const stop = () => { if (timer) clearTimeout(timer); timer = null; };
     const draw = (x) => {
+      if (again && x && x.status !== 'connected') left = true;
+      if (again && x && !left) { box.replaceChildren(h('p', { class: 't-small help' }, 'بنفصل الرقم عشان يتربط تاني — لحد دقيقة…')); return; }
+      if (again && x && x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط تاني — المحادثات القديمة بتتحمّل دلوقتي وبتظهر في الرسايل', 'success'); R(); return; }
       if (!x) { box.replaceChildren(h('p', { class: 't-small help' }, 'خدمة واتساب لسه مش شغالة على السيرفر — اتأكد إن wa-bridge متشغلة (tools/deploy.md ' + '§2.7.17' + ').')); return; }
       if (x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط' + (x.phone ? ' بالرقم ' + x.phone : ''), 'success'); R(); return; }
       if (x.status === 'qr' && x.qr) { box.replaceChildren(h('img', { class: 'wa-qr-img', alt: 'QR ربط ' + c.name, src: 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(x.qr))) }), h('ol', { class: 't-small help' }, h('li', null, 'افتح واتساب على الموبايل اللي عليه الرقم'), h('li', null, 'الإعدادات ← الأجهزة المرتبطة ← ربط جهاز'), h('li', null, 'امسح الـ QR ده — بيتجدد لوحده كل شوية'))); return; }
       box.replaceChildren(h('p', { class: 't-small help' }, x.status === 'connecting' ? 'بيتصل بواتساب…' : x.status === 'logged_out' ? 'الرقم اتفك — مستني QR جديد…' : 'خدمة واتساب مش متصلة دلوقتي — مستنيها تطلّع QR…'));
     };
     const poll = async () => { const r = await A().waStatus(); if (!m) return; draw(r && r.ok ? r.states[id] : null); if (timer !== false) timer = setTimeout(poll, 3000); };
-    m = U.Modal({ title: 'ربط ' + c.name, body: box, footer: [Button({ type: 'text', label: 'قفل', onClick: () => { stop(); timer = false; m.close(); } })], onClose: () => { stop(); timer = false; } });
+    m = U.Modal({ title: (again ? 'امسح الـ QR تاني — ' : 'ربط ') + c.name, body: box, footer: [Button({ type: 'text', label: 'قفل', onClick: () => { stop(); timer = false; m.close(); } })], onClose: () => { stop(); timer = false; } });
     poll();
   }
   function waDisconnect(id, c) {
@@ -1748,5 +1754,5 @@
     if (notify) try { document.dispatchEvent(new CustomEvent('ib:notify')); } catch (e) { /* the bell's badge counts «رسايل» */ } }
   document.addEventListener('ib:directory', () => R());
   window.IBPages.register('cs', { title: 'خدمة العملاء', hash: (hs) => { const m = /^cs(?:-(overview|inbox|customers|segments|campaigns|channels|performance|reports))?$/.exec(hs); if (!m) return false; st.tab = !m[1] || m[1] === 'performance' ? 'overview' : m[1]; st.panelSheet = null; return true; }, defaultHash: () => 'cs-' + st.tab, view,
-    api: { notifSection, state: st, data: S, /* 0214: «ربط» بالـ QR from the settings' number cards */ qrConnect: (id) => { const c = S.channels[id]; if (!c) return 'missing'; if (!live().wa) return 'off'; waConnect(id, c); return 'ok'; }, /* 0216: any number by QR waits on the QR switch */ qrLive: () => live().wa === true, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
+    api: { notifSection, state: st, data: S, /* 0214: «ربط» بالـ QR from the settings' number cards */ qrConnect: (id, again) => { const c = S.channels[id]; if (!c) return 'missing'; if (!live().wa) return 'off'; waConnect(id, c, again === true); return 'ok'; }, /* 0216: any number by QR waits on the QR switch */ qrLive: () => live().wa === true, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
 })();

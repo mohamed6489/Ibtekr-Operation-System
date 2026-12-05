@@ -13,6 +13,8 @@
 // are sent and reported («sent») — an automatic one (cs-wa gives one a call on a paced number) only to a number on WhatsApp, after
 // 2–4 s of «typing…», then 20–45 s before the next automatic one; the campaigns are sent one at a time as cs-wa's pacing allows
 // («campaign_next» / «campaign_result» — cs-wa answers them on a customers' number only).
+// The old conversations («history»): when the admin asks for them the answer to «state» says for how many days; the number is
+// unlinked by his «logout», scanned again, and what WhatsApp hands the newly linked device goes to cs-wa «history» in batches.
 // A «logout» command from the admin (in the answer to «state») unlinks the number — nothing else ever logs a number out. A number
 // that leaves the list (turned to Meta or removed — the server never lets a linked one go) ends its socket; its folder goes at once
 // when it was never linked, else when the next read misses it too (sweep); a list that was not read keeps all. Nothing of a
@@ -22,7 +24,7 @@ import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
-import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid } from './logic.js';
+import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH } from './logic.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
 const lib = B.useMultiFileAuthState ? B : B.default;
@@ -35,11 +37,14 @@ const DATA = process.env.WA_DATA || '/data';
 const FALLBACK = channelsOf(process.env.WA_CHANNELS); // a cs-wa older than 0216 has no «channels»
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// the answer to «state»: the admin's command (logout) and the days of old conversations he asked for (null: none wanted);
+// an answer that did not come says nothing (history: undefined — what was wanted stays)
 async function report(channel, status, extra = {}) {
   try {
     const out = await call('state', { channel, status, ...extra });
-    return out && out.command ? out.command : null;
-  } catch (e) { log.warn({ channel, status: e.status }, 'state not reported'); return null; }
+    const days = out ? Number(out.history) : 0;
+    return { command: out && out.command ? out.command : null, history: Number.isFinite(days) && days > 0 ? Math.min(days, 366) : null };
+  } catch (e) { log.warn({ channel, status: e.status }, 'state not reported'); return { command: null, history: undefined }; }
 }
 
 function startChannel(channel) {
@@ -49,7 +54,14 @@ function startChannel(channel) {
   const queue = inOrder();
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
   const seen = { in: 0, mine: 0, hidden: 0, refused: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
-  const say = (status, extra = {}) => { st.last = { status, extra }; return queue(() => report(channel, status, extra)); };
+  // the old conversations: wanted (days) as the server says with each state; armed once this run linked the device for them
+  const hist = { days: null, armed: false, busy: 0, linkedAt: 0, lastAt: 0, sent: 0 };
+  const say = async (status, extra = {}) => {
+    st.last = { status, extra };
+    const r = await queue(() => report(channel, status, extra));
+    if (r.history !== undefined) { if (r.history && !hist.days) { hist.armed = false; hist.sent = 0; } hist.days = r.history; }
+    return r.command;
+  };
 
   async function connect() {
     if (st.stopped) return;
@@ -63,8 +75,9 @@ function startChannel(channel) {
       if (st.stopped) return; // ended by the list: no report, no reconnect
       if (u.connection === 'connecting') await say('connecting');
       if (u.qr) { st.fails = 0; const svg = await QRCode.toString(u.qr, { type: 'svg', margin: 1 }); await say('qr', { qr_svg: svg }); } // WhatsApp was reached: the next QR comes 3 s after this one runs out
+      if (u.isNewLogin && hist.days) hist.armed = true; // the QR was scanned while the old conversations are wanted: they come next
       if (u.connection === 'open') {
-        st.open = true; st.fails = 0;
+        st.open = true; st.fails = 0; hist.linkedAt = Date.now(); hist.lastAt = 0;
         const cmd = await say('connected', { phone: phoneOfUser(sock.user && sock.user.id) });
         if (cmd === 'logout') await sock.logout().catch(() => {});
       }
@@ -96,6 +109,37 @@ function startChannel(channel) {
       }
     });
     sock.ev.on('lid-mapping.update', (x) => { if (x) learnLid(lids, x.lid, x.pn); }); // WhatsApp's own «this hidden id is this phone»
+    // what WhatsApp hands a newly linked device: the hidden ids' phones always; the messages only while the admin wants them
+    sock.ev.on('messaging-history.set', async (h) => {
+      if (!h) return;
+      for (const x of h.lidPnMappings || []) learnLid(lids, x.lid, x.pn);
+      if (!hist.days) return;
+      hist.busy += 1;
+      try {
+        const me = sock.user && sock.user.id; const names = namesOf(h.contacts);
+        const since = Math.floor(Date.now() / 1000) - hist.days * 86400;
+        let items = [];
+        const flush = async () => {
+          if (!items.length) return true;
+          const batch = items; items = [];
+          try { await call('history', { channel, items: batch }); hist.sent += batch.length; return true; }
+          catch (e) { if (e.status === 409) hist.days = null; log.warn({ channel, status: e.status }, 'history not taken'); return e.status !== 409; }
+        };
+        for (const wm of h.messages || []) {
+          let it = historyOf(channel, wm, lids, me, { names, since });
+          const lid = it ? null : hiddenOf(wm && wm.key);
+          if (lid && wm.message) {
+            const pn = await Promise.resolve().then(() => sock.signalRepository.lidMapping.getPNForLID(lid)).catch(() => null);
+            if (pn) learnLid(lids, lid, pn);
+            it = historyOf(channel, wm, lids, me, { names, since, hidden: true });
+          }
+          if (!it) continue;
+          items.push(it);
+          if (items.length >= HISTORY_BATCH && !(await flush())) break;
+        }
+        await flush();
+      } finally { hist.busy -= 1; hist.lastAt = Date.now(); }
+    });
     sock.ev.on('messages.update', async (updates) => {
       const by = { delivered: [], read: [] };
       for (const x of updates) { const r = x.update && x.update.status != null ? receiptOf(x.update.status) : null; if (r && x.key && x.key.fromMe && x.key.id) by[r].push(x.key.id); }
@@ -149,6 +193,11 @@ function startChannel(channel) {
       if (st.stopped || !st.sock) continue;
       const b = beatOf(st.open, st.last, st.open ? phoneOfUser(st.sock.user && st.sock.user.id) : null);
       const cmd = await say(b.status, b.extra);
+      // the old conversations are over: nothing came for a while after the device was linked for them
+      if (historyDone({ wanted: hist.days, armed: hist.armed, busy: hist.busy, linkedAt: st.open ? hist.linkedAt : 0, lastAt: hist.lastAt, now: Date.now() })) {
+        try { await call('history', { channel, items: [], done: true }); log.info({ channel, messages: hist.sent }, 'old conversations sent'); } catch (e) { log.warn({ channel, status: e.status }, 'history end not said'); }
+        hist.days = null; hist.armed = false;
+      }
       const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken)'); }
       if (cmd === 'logout' && st.open) await st.sock.logout().catch(() => {});
     }

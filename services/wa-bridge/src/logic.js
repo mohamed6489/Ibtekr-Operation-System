@@ -71,6 +71,37 @@ export function inboundOf(channel, wm, lids, me, { hidden = false } = {}) {
   const ts = Number(typeof wm.messageTimestamp === 'object' && wm.messageTimestamp ? wm.messageTimestamp.low ?? wm.messageTimestamp : wm.messageTimestamp);
   return { action: 'inbound', channel, jid, id: String(wm.key.id ?? ''), fromMe: wm.key.fromMe === true, name: wm.key.fromMe ? null : (wm.pushName || null), kind: c.kind, text: c.text, at: Number.isFinite(ts) && ts > 0 ? ts : null };
 }
+// The old conversations of a number (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): WhatsApp hands a newly linked device the
+// recent history once («messaging-history.set» — chats, their names, their messages). While the server wants it (the admin asked,
+// then scanned the QR again) each 1:1 message goes to cs-wa «history» in batches: the same shape as «inbound», at its own time,
+// by the chat's name; nothing older than the days asked for.
+export const HISTORY_BATCH = 100;
+/** the chats' names of one history delivery: phone id / hidden id → the name the phone shows (never a group's) */
+export function namesOf(contacts) {
+  const out = new Map();
+  for (const c of Array.isArray(contacts) ? contacts : []) {
+    if (!isObj(c)) continue;
+    const name = typeof c.name === 'string' ? c.name.trim().slice(0, 120) : '';
+    if (!name) continue;
+    for (const j of [c.id, c.lid, c.phoneNumber]) { const k = pnOf(j) || lidOf(j); if (k && !out.has(k)) out.set(k, name); }
+  }
+  return out;
+}
+/** one message of the history → an item of cs-wa «history», or null (a group, a protocol message, no time, older than `since` —
+ *  seconds). `hidden: true` keeps a hidden id whose phone nobody knows as the id's own thread, as «inbound» does */
+export function historyOf(channel, wm, lids, me, { names = null, since = 0, hidden = false } = {}) {
+  const b = inboundOf(channel, wm, lids, me, { hidden });
+  if (!b || !b.id || b.at == null || b.at < since) return null;
+  const chat = isObj(wm.key) ? lidOf(String(wm.key.remoteJid ?? '')) : null;
+  const name = names ? names.get(b.jid) || (chat ? names.get(chat) : null) || null : null;
+  return { jid: b.jid, id: b.id, fromMe: b.fromMe, name: name || b.name || null, kind: b.kind, text: b.text, at: b.at };
+}
+/** the history's end: the device was linked for this history, and nothing came for a while (3 minutes after the last delivery,
+ *  10 when none came at all) */
+export function historyDone({ wanted, armed, busy, linkedAt, lastAt, now }) {
+  if (!wanted || !armed || busy || !linkedAt) return false;
+  return lastAt ? now - lastAt > 180000 : now - linkedAt > 600000;
+}
 // Baileys' message status (2 server ack, 3 delivered, 4 read, 5 played) → ours
 export const receiptOf = (status) => (status >= 4 ? 'read' : status === 3 ? 'delivered' : null);
 // the linked number of the session (sock.user.id = '2010…:12@s.whatsapp.net')

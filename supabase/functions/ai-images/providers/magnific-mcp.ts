@@ -15,7 +15,8 @@ export type Bridge = {
   authUrl: (clientId: string, redirectUri: string, state: string, challenge: string) => Promise<string>;
   exchangeCode: (clientId: string, redirectUri: string, code: string, verifier: string) => Promise<Tokens>;
   refresh: (clientId: string, tokens: Tokens) => Promise<Tokens>;
-  callTool: (accessToken: string, name: string, args: Json) => Promise<unknown>;
+  // raw = the tool's whole result (structuredContent and its text as they came) — phase ح: a listing read whole (video_models_list)
+  callTool: (accessToken: string, name: string, args: Json, opts?: { raw?: boolean }) => Promise<unknown>;
 };
 export class BridgeError extends Error {
   kind: 'not_linked' | 'busy' | 'refused' | 'mcp_error';
@@ -135,7 +136,7 @@ export function magnificMcp(env: Record<string, string | undefined>, fetchFn: ty
       return t;
     },
     // initialize → initialized → tools/call, a fresh session each call (the volume is a few calls a batch)
-    callTool: async (accessToken, name, args) => {
+    callTool: async (accessToken, name, args, opts) => {
       const init = await rpc(accessToken, null, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: 'ibtekr-operation-system', version: '1' } } });
       await rpc(accessToken, init.session, { jsonrpc: '2.0', method: 'notifications/initialized' });
       const { answer } = await rpc(accessToken, init.session, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } });
@@ -145,7 +146,7 @@ export function magnificMcp(env: Record<string, string | undefined>, fetchFn: ty
         const said = (Array.isArray(result.content) ? result.content : []).filter((p: Json) => p && p.type === 'text' && typeof p.text === 'string').map((p: Json) => p.text).join(' ').trim();
         throw new BridgeError('mcp_error', null, describe(said || toolData(result) || result));
       }
-      return toolData(result);
+      return opts && opts.raw ? result : toolData(result);
     },
   };
 }

@@ -31,9 +31,12 @@ export function higgsfieldLinked(env: Record<string, string | undefined>): boole
 const keyOf = (env: Record<string, string | undefined>) => { const k = keyText(env.HIGGSFIELD_API_KEY); if (!KEY.test(k)) throw new ProviderError('not_configured'); return k; };
 const FALLBACK_PROMPT = 'cinematic product video, gentle natural motion';
 
+// phase ح (decision 55): the scene's way decides what goes where — its start frame (image), its end frame (end), its reference images
+// (refs), its video; every link https (Higgsfield's own after the upload, or ours for a price)
 export type HiggsfieldReq = {
   prompt: string; image: string | null; video: string | null; seconds: number; audio: boolean;
   quality: string | null; shape: string | null; preset: string | null;
+  way?: string; end?: string | null; refs?: string[];
 };
 const https = (u: unknown): u is string => typeof u === 'string' && /^https:\/\/[^\s]+$/.test(u);
 /** A clip's length as the model takes it: its fixed lengths (the nearest), else within its range. */
@@ -42,22 +45,31 @@ function secondsOf(clip: Json, d: number): number {
   if (Array.isArray(clip?.fixed)) return (clip.fixed as number[]).reduce((best, x) => (Math.abs(x - n) < Math.abs(best - n) ? x : best), clip.fixed[0]);
   return Math.max(Number(clip?.min) || 1, Math.min(Number(clip?.max) || 30, n));
 }
-/** The model's own input from its catalog entry (IBVideoTools — `hf`, read from its page) and the scene: only the fields its page
- *  lists, the frame and the source video by https links (Higgsfield's own, after the upload — or ours for a price). null = nothing is
- *  sent: no catalog entry, a frame or a source video the model needs and has not got, or a style it needs (Genjutsu Restyle). */
+/** The model's own input from its catalog entry (IBVideoTools — `hf`, read from its page) and the scene, for the scene's way (phase ح):
+ *  only the fields its page lists — the start frame for «صورة بداية بس» / «صورة بداية + صورة نهاية» / «ياخد حركته» (and a workflow
+ *  that cannot go without it), the end frame for «صورة بداية + صورة نهاية», the reference images (up to its page's limit) for «صور +
+ *  برومت» and beside a video, the video for «فيديو مرجعي» — all by https links (Higgsfield's own, after the upload — or ours for a
+ *  price). null = nothing is sent: no catalog entry, or something the way or the model needs and has not got (a style for Genjutsu
+ *  Restyle too). */
 export function higgsfieldInput(m: Json | null, r: HiggsfieldReq): Json | null {
   const S: Json | null = m && typeof m === 'object' && m.hf && typeof m.hf === 'object' ? m.hf : null;
   if (!S) return null;
+  const way = typeof r.way === 'string' ? r.way : 'image';
   const out: Json = { prompt: String(r.prompt ?? '').trim().slice(0, Number(S.pmax) || 2500) || FALLBACK_PROMPT };
-  if (S.img) {
+  if (S.img && way !== 'text' && way !== 'refimg') {
     if (https(r.image)) out[S.img] = S.img === 'image_urls' ? [r.image] : r.image;
-    else if (S.need) return null;
-  }
+    else if (S.need || way === 'image' || way === 'firstlast' || way === 'motion') return null;
+  } else if (way === 'image' || way === 'firstlast' || (way === 'motion' && !S.img)) return null; // a way whose frame the model has no field for
+  if (way === 'firstlast') { if (!S.end || !https(r.end)) return null; out[S.end] = r.end; }
+  const refs = (Array.isArray(r.refs) ? r.refs : []).filter(https).slice(0, Math.max(0, Number(S.rmax) || 0));
+  if (S.imgs && (way === 'refimg' || ((way === 'edit' || way === 'ref') && S.vid))) {
+    if (refs.length) out[S.imgs] = refs;
+    if (refs.length < Math.max(way === 'refimg' ? 1 : 0, Number(S.rmin) || 0)) return null; // «صور + برومت» = one at least
+  } else if (way === 'refimg') return null;
   if (S.vid) {
     if (!https(r.video)) return null;
     out[S.vid] = S.vid === 'video_urls' ? [r.video] : r.video;
-    if (S.refs && https(r.image)) out[S.refs] = [r.image]; // the scene's frame as a reference beside the source video
-  }
+  } else if (way === 'edit' || way === 'motion' || way === 'ref') return null;
   if (!(m!.clip && m!.clip.source)) out.duration = secondsOf(m!.clip, r.seconds); // a source-video model takes its length from the video
   if (Array.isArray(S.res) && S.res.length) out.resolution = S.res.includes(r.quality) ? r.quality : S.res.includes('720p') ? '720p' : S.res[0];
   if (Array.isArray(S.ar) && typeof r.shape === 'string' && S.ar.includes(r.shape)) out.aspect_ratio = r.shape;

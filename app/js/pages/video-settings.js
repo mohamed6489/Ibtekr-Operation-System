@@ -18,7 +18,9 @@
   'use strict';
   const ST = { r: null, at: 0, busy: false, err: null, d: null, dFor: null, test: {}, testing: {}, redraw: null };
   const V = () => window.IBVideoTools;
-  const WAY_TOP = [['image', 'من صورة + وصف'], ['text', 'من وصف بس'], ['video', 'من فيديو مرجعي']];
+  // the ways in Safwat's order (phase ح decision 53 — the catalog's IBVideoTools.WAY_TOP: «صور + برومت» · «برومت بس» · «صورة بداية + صورة
+  // نهاية» · «فيديو مرجعي» (three under it) · «صورة بداية بس»)
+  const WAY_TOP = () => V().WAY_TOP;
   // what each tool's «اختبار الربط» reads: the settings' key test by its link's name, or the Magnific bridge's plan and credits
   const SECRET_OF = { higgsfield: 'higgsfield', veo: 'gemini', fal: 'fal', runway: 'runway', kling: 'kling' };
   const BRIDGE = { space: true, magnific: true };
@@ -36,11 +38,13 @@
     if (typeof ST.redraw === 'function') ST.redraw(); else window.IBPages.render('settings');
   };
 
-  async function load(force) {
+  // `fresh` (the admin's «حدّث القايمة» — phase ح decision 56): Magnific's models read from Magnific now, not the day's kept list
+  async function load(force, fresh) {
     const M = window.IBMarketing; if (!M || !M.videoTools || ST.busy) return;
     if (!force && ST.at && Date.now() - ST.at < (ST.r ? 60000 : 30000)) return;
-    ST.busy = true;
-    let r = null; try { r = await M.videoTools(); } catch (e) { r = { ok: false, message: 'مقدرتش أقرا الأدوات المربوطة' }; }
+    ST.busy = true; if (fresh) { ST.fresh = true; redraw(); }
+    let r = null; try { r = await M.videoTools(fresh ? { fresh: true } : undefined); } catch (e) { r = { ok: false, message: 'مقدرتش أقرا الأدوات المربوطة' }; }
+    ST.fresh = false;
     ST.busy = false; ST.at = Date.now();
     if (r && r.ok) { ST.r = r; ST.err = null; } else ST.err = (r && r.message) || 'مقدرتش أقرا الأدوات المربوطة';
     // a first read that failed (a session not ready yet, the network) is asked again in a few seconds while the tab or the line is
@@ -97,10 +101,10 @@
     const body = [];
     if (!ST.r) body.push(h('p', { class: 't-small help', 'data-vs-def': 'loading', style: 'margin:0' }, ST.err || 'بنقرا الأدوات المربوطة…'));
     else {
-      const top = VT.VIDEO_WAYS.includes(d.way) ? 'video' : d.way;
+      const top = VT.topOf(d.way);
       const hintOf = (ws) => { const L = VT.TOOLS.filter((t) => linkState(t.link) === 'on' && ws.some((w) => VT.toolWays(t.id).includes(w))).map((t) => t.short || t.name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعملها لسه'; };
-      const wayRow = [U.Select({ id: 'vs-way', label: 'طريقة الفيديو', value: top, search: false, options: WAY_TOP.map(([v, l]) => ({ value: v, label: l, hint: hintOf(v === 'video' ? VT.VIDEO_WAYS : [v]) })),
-        onChange: (v) => setWay(v === 'video' ? (VT.VIDEO_WAYS.includes(d.way) ? d.way : 'edit') : v) }),
+      const wayRow = [U.Select({ id: 'vs-way', label: 'طريقة الفيديو', value: top, search: false, options: WAY_TOP().map((x) => ({ value: x.id, label: x.label, hint: hintOf(x.ways) })),
+        onChange: (v) => { const x = WAY_TOP().find((y) => y.id === v); if (x) setWay(x.ways.includes(d.way) ? d.way : x.ways[0]); } }),
       top === 'video' ? U.Select({ id: 'vs-vway', label: 'تعمل إيه بالفيديو؟', value: d.way, search: false, options: VT.VIDEO_WAYS.map((w) => ({ value: w, label: VT.WAYS[w], hint: hintOf([w]) })), onChange: (v) => setWay(v) }) : null];
       const ok = usable(d.tool, d.way);
       const tools = VT.TOOLS.map((t) => { const no = whyNot(t, d.way); return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || 'مربوط · ' + billOf(t) + ' · ' + n0(VT.modelsFor(t.id, d.way).length) + ' موديل' }; })
@@ -123,7 +127,7 @@
       else body.push(U.InlineNote({ kind: 'warning', children: 'مفيش أداة مربوطة بتعمل «' + VT.WAYS[d.way] + '» — اختار طريقة تانية أو اربط أداة بتعملها من «الربط بالمنصات».' }));
       const same = !!saved && JSON.stringify(saved) === JSON.stringify(Object.assign({}, d, { model: md ? md.id : d.model }));
       body.push(h('p', { class: 't-small help', 'data-vs-saved': saved ? (same ? 'same' : 'changed') : 'none', style: 'margin:0' },
-        !saved ? (nowTool() ? 'لسه مااتحفظش افتراضي — الكامبين الجديدة بتبدأ دلوقتي بـ ' + VT.tool(nowTool()).name + ' «من صورة».' : 'لسه مااتحفظش افتراضي — ومفيش أداة فيديو مربوطة دلوقتي.')
+        !saved ? (nowTool() ? 'لسه مااتحفظش افتراضي — الكامبين الجديدة بتبدأ دلوقتي بـ ' + VT.tool(nowTool()).name + ' «' + VT.WAYS.image + '».' : 'لسه مااتحفظش افتراضي — ومفيش أداة فيديو مربوطة دلوقتي.')
           : same ? 'ده الافتراضي المحفوظ — الكامبين الجديدة بتبدأ بيه، والعضو يغيّره في الكامبين، وكل مشهد ليه طريقته.' : 'فيه تغيير لسه مااتحفظش.'));
     }
     const save = async () => {
@@ -193,9 +197,13 @@
       const ways = VT.WAY_LIST.map((w) => [w, VT.modelsFor(t.id, w).length]).filter(([, n]) => n > 0).map(([w, n]) => VT.WAYS[w] + ' ' + n0(n));
       const act = s === 'on' ? Button({ size: 'sm', label: ST.testing[t.id] ? 'بنختبر…' : 'اختبار الربط', disabled: !!ST.testing[t.id] || !admin, attrs: { 'data-vs-test': t.id }, onClick: () => runTest(t) })
         : admin && s !== 'loading' ? Button({ size: 'sm', type: 'text', label: s === 'paused' ? 'افتح الربط' : 'اربطها', attrs: { 'data-vs-link': t.id }, onClick: openLinks }) : null;
+      // phase ح (decision 56): Magnific's models from Magnific itself (its list kept a day) — how many and when, and «حدّث القايمة» for the admin
+      const co = String(t.short || t.name).split(' ')[0]; // the company («Magnific»)
+      const lv = t.live && s === 'on' ? (ST.r.live && ST.r.live[t.live] ? 'قايمة الموديلات من ' + co + ' نفسه: ' + n0(VT.tool(t.id).models.length) + ' موديل · اتقرت ' + fmtWhen(ST.r.live[t.live].at) : 'قايمة الموديلات: الأربعة الأساسية لحد ما تتقري من ' + co) : null;
       return h('div', { class: 'vs-tool', 'data-vs-tool': t.id },
         h('div', { class: 'vs-tool-h' }, h('b', null, t.name), chip(t.link)),
         h('div', { class: 'vs-tool-m t-small' }, billOf(t) + ' · ' + (ways.join(' · ') || 'مفيش موديلات')),
+        lv ? h('div', { class: 'vs-tool-l t-small help', 'data-vs-live': t.id + ':' + (ST.r.live && ST.r.live[t.live] ? 'live' : 'base') }, lv, admin && t.id === 'magnific' ? Button({ type: 'text', size: 'sm', label: ST.fresh ? 'بنقرا…' : 'حدّث القايمة', disabled: !!ST.fresh, attrs: { 'data-vs-fresh': '' }, onClick: () => load(true, true) }) : null) : null,
         h('div', { class: 'vs-tool-c t-small help' }, monthLine(t)),
         h('div', { class: 'vs-tool-a' }, act),
         s === 'on' ? testLine(t, links) : null); });

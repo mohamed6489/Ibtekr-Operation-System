@@ -26,17 +26,21 @@ test('the tools in the menu\'s order (decisions 2 and 14): Magnific\'s Space and
   for (const t of V.TOOLS) { const ids = t.models.map((m) => m.id); assert.equal(new Set(ids).size, ids.length, t.id + ': no id twice'); }
 });
 
-test('Magnific\'s models are its catalog\'s (mkt-video VIDEO_MODELS) and the page\'s clip lengths (W.CLIP); the Space is free', () => {
+test('Magnific (phase ح): before its live list the four we had by Magnific\'s own slugs (mkt-video VIDEO_MODELS — the page\'s old ids read as them, W.CLIP); the Space free, the credits priced by Magnific itself', () => {
   for (const id of ['space', 'magnific']) {
-    const t = V.tool(id); assert.deepEqual(J(t.models.map((m) => m.id)), VIDEO_MODELS.map((m) => m.id));
+    const t = V.tool(id); assert.deepEqual(J(t.models.map((m) => m.id)), VIDEO_MODELS.map((m) => m.slug));
     for (const m of t.models) {
-      const cat = VIDEO_MODELS.find((x) => x.id === m.id);
+      const cat = VIDEO_MODELS.find((x) => x.slug === m.id);
       assert.deepEqual(J(m.clip), cat.fixed ? { fixed: cat.fixed } : { min: cat.min, max: cat.max }, m.id);
       assert.equal(m.audio, cat.audio, m.id + ' sound');
-      assert.deepEqual(J(m.clip), J(W.CLIP[m.id]), m.id + ' = the page\'s clip lengths');
-      assert.equal(m.rate, id === 'space' ? 0 : W.VIDEO_RATE[m.id], m.id + ' credits a second');
+      assert.deepEqual(J(m.clip), J(W.CLIP[cat.id]), m.id + ' = the page\'s clip lengths');
+      assert.equal(V.canon(id, cat.id), m.id, cat.id + ' (the page\'s id of before) = ' + m.id);
+      assert.equal(m.rate, id === 'space' ? 0 : null, m.id + (id === 'space' ? ' free' : ' priced by Magnific (simulate_cost)'));
     }
   }
+  assert.deepEqual(J(V.toolWays('space')), ['refimg', 'text', 'firstlast', 'image'], 'the Space: the ways its flow builds without a video (decision 58)');
+  assert.deepEqual(J(V.toolWays('magnific')), ['refimg', 'text', 'firstlast', 'ref', 'image']);
+  assert.equal(V.model('magnific', 'kling-2.5').mg.endNot[0], '720p', 'Kling 2.5\'s end frame is refused at 720p (its flags)');
 });
 
 test('Higgsfield\'s and Veo\'s models are the settings\' providers\' (VIDEO_PROVIDERS), Veo\'s rate is its USD a second', () => {
@@ -60,8 +64,7 @@ test('a clip\'s seconds as the model takes them: Veo 4 / 6 / 8 (the server\'s ve
 });
 
 test('the cost before «ولّد» (decision 5): Magnific credits, Veo USD, the Space free, Higgsfield null (it quotes itself)', () => {
-  assert.deepEqual(J(V.estimate('magnific', 'seedance-2.5', [5, 5, 5])), { unit: 'credits', amount: 75 });
-  assert.deepEqual(J(V.estimate('magnific', 'kling-2.5', [7])), { unit: 'credits', amount: 10 }, '7 s is a 5 s Kling clip');
+  assert.deepEqual(J(V.estimate('magnific', 'seedance-2.5', [5, 5, 5])), { unit: 'credits', amount: null }, 'Magnific prices each clip itself before «ولّد» (simulate_cost — phase ح decision 57)');
   assert.deepEqual(J(V.estimate('veo', 'veo-3.1-generate-preview', [5, 7, 9])), { unit: 'usd', amount: 7.2 }, '4 + 6 + 8 s × $0.40');
   assert.deepEqual(J(V.estimate('veo', 'veo-3.1-fast-generate-preview', [8])), { unit: 'usd', amount: 0.8 }, 'Fast $0.10 a second (decision 39)');
   assert.deepEqual(J(V.estimate('veo', 'veo-3.1-lite-generate-preview', [8])), { unit: 'usd', amount: 0.4 }, 'Lite $0.05 a second');
@@ -69,6 +72,7 @@ test('the cost before «ولّد» (decision 5): Magnific credits, Veo USD, the 
   assert.deepEqual(J(V.estimate('higgsfield', 'kling-video/v3.0/pro/image-to-video', [5])), { unit: 'usd', amount: null });
   assert.deepEqual(J(V.estimate('nope', 'x', [5])), { unit: 'none', amount: null });
   assert.equal(V.unitText('usd', 7.2), '$7.2'); assert.equal(V.unitText('credits', 75), '75 كريدت'); assert.equal(V.unitText('free', 0), 'من غير كريدت');
+  assert.equal(V.unitText('credits', null, null, 'Magnific'), 'السعر من Magnific قبل «ولّد»'); assert.equal(V.unitText('usd', null), 'السعر من الأداة قبل «ولّد»');
 });
 
 test('who does what the campaign\'s tool does not (decision 4), the linked tools, and an old campaign\'s tool', () => {
@@ -134,8 +138,8 @@ test('Runway\'s models: their ids, clip lengths, sound and credits a second as R
   // Veo 3.1 Fast and Kling 3.0: silent at the lower rate
   assert.deepEqual([V.estimate('runway', 'veo3.1_fast', [5], { audio: false }).amount, V.estimate('runway', 'veo3.1_fast', [5]).amount], [40, 60]);
   assert.deepEqual([V.estimate('runway', 'kling3.0_standard', [5, 5], { audio: false }).amount, V.estimate('runway', 'kling3.0_standard', [5, 5]).amount], [90, 130]);
-  // no model id is in two catalogs, Magnific's estimate stays the same (whole credits a clip)
-  assert.equal(V.estimate('magnific', 'seedance-2.5', [5, 5]).amount, 50);
+  // Magnific's clips are priced by Magnific itself (phase ح)
+  assert.equal(V.estimate('magnific', 'seedance-2.5', [5, 5]).amount, null);
   assert.deepEqual(J(V.linkedTools(['runway']).map((x) => x.id)), ['runway']);
 });
 
@@ -169,18 +173,19 @@ test('Kling\'s models: their API ids, clip lengths, sound and Units a second as 
 // video tools phase F (Safwat 3 Dec — «عايز ابدل mcp ب api» · «حطلي موديلات الفيديوهات بس»): every video workflow of Higgsfield's API as
 // its page on docs.higgsfield.ai lists it (read 3 Dec — the facts in docs/superpowers/reference/higgsfield-video-models.json)
 const HF_REF = JSON.parse(readFileSync(new URL('../../docs/superpowers/reference/higgsfield-video-models.json', import.meta.url), 'utf8')).models;
-test('Higgsfield (phase F): the 67 video workflows of the API — 28 from a frame, 25 from words, 14 from a source video, and 6 reference-to-video ones that take a video too (phase ز) — by company, MiniMax H3 «من صورة» by default', () => {
+test('Higgsfield (phase F): the 67 video workflows of the API as 74 rows — an endpoint that takes a video too is its own «مرجع لمقطع جديد» row (phase ز, Cinema Studio phase ح) — by company, MiniMax H3 «صورة بداية بس» by default', () => {
   const t = V.tool('higgsfield'); const M = t.models;
-  assert.equal(M.length, 73); assert.deepEqual(J([...new Set(M.map((m) => m.ep))].sort()), HF_REF.map((r) => r.id).sort(), 'the docs\' video workflows, no more and no less');
-  assert.equal(new Set(M.map((m) => m.id)).size, 73, 'a row id each — an endpoint taking a video too is its own row («#video»)');
+  assert.equal(M.length, 74); assert.deepEqual(J([...new Set(M.map((m) => m.ep))].sort()), HF_REF.map((r) => r.id).sort(), 'the docs\' video workflows, no more and no less');
+  assert.equal(new Set(M.map((m) => m.id)).size, 74, 'a row id each — an endpoint taking a video too is its own row («#video»)');
   for (const m of M) assert.equal(m.ep, m.id.split('#')[0], m.id);
-  const by = (k) => M.filter((m) => m.kind === k).length; assert.deepEqual([by('image'), by('text'), by('video')], [28, 25, 20]);
+  // phase ح: each way's models (decision 55)
+  assert.deepEqual(J(V.WAY_LIST.map((w) => V.modelsFor('higgsfield', w).length)), [12, 23, 14, 6, 5, 10, 23]);
   assert.equal(t.unit, 'usd'); assert.equal(t.cap, 'usd'); assert.equal(V.model('higgsfield', 'nope').id, 'minimax/h3/image-to-video', 'the default (Safwat\'s pick)');
   assert.deepEqual(J(V.companies('higgsfield').map((c) => c.id)), ['minimax', 'bytedance', 'kling', 'alibaba', 'xai', 'lightricks', 'pixverse', 'higgsfield']);
   assert.deepEqual(J(V.companies('fal')), [], 'the other tools keep one list');
   assert.equal(V.label(V.model('higgsfield', 'minimax/h3/image-to-video')), 'MiniMax H3 — من صورة');
-  assert.equal(V.label(V.model('higgsfield', 'kling-video/o3/image-reference')), 'Kling O3 — بصور مرجعية (من كلام)');
-  assert.equal(V.label(V.model('higgsfield', 'bytedance/seedance-2.5/video-edit')), 'Seedance 2.5 — تعديل فيديو (من فيديو)');
+  assert.equal(V.label(V.model('higgsfield', 'kling-video/o3/image-reference')), 'Kling O3 — بصور مرجعية', 'the menu is a way\'s models: what they take is the way itself');
+  assert.equal(V.label(V.model('higgsfield', 'bytedance/seedance-2.5/video-edit')), 'Seedance 2.5 — تعديل فيديو');
   for (const m of M) assert.ok(m.note && m.note.length > 10 && m.co && m.way, m.id);
 });
 test('Higgsfield (phase F): each model\'s input = its page\'s schema — the frame, the source video, the seconds, the qualities, the shapes, the sound switch', () => {
@@ -189,8 +194,15 @@ test('Higgsfield (phase F): each model\'s input = its page\'s schema — the fra
     // the frame's field and the source video's are fields of the page; a model that needs them = the page requires them (or says so)
     if (S.img) assert.ok(F.includes(S.img), m.id + ' ' + S.img);
     if (S.vid) assert.ok(F.includes(S.vid), m.id + ' ' + S.vid);
-    if (S.refs) assert.ok(F.includes(S.refs), m.id + ' ' + S.refs);
-    for (const f of r.required) if (f !== 'prompt' && f !== 'duration' && f !== 'preset_id') assert.ok(f === S.img || f === S.vid, m.id + ' requires ' + f);
+    if (S.end) assert.ok(F.includes(S.end), m.id + ' ' + S.end);
+    if (S.imgs) assert.ok(F.includes(S.imgs) && S.rmax > 0, m.id + ' ' + S.imgs);
+    for (const f of r.required) if (f !== 'prompt' && f !== 'duration' && f !== 'preset_id') assert.ok(f === S.img || f === S.vid || f === S.imgs, m.id + ' requires ' + f);
+    // phase ح (decision 55): a workflow from a start frame whose page takes an end frame says its field — and makes «صورة بداية + صورة نهاية»
+    const endField = ['end_image_url', 'last_image_url', 'last_frame_url'].find((f) => F.includes(f));
+    if (m.ways.includes('image') && !S.vid) assert.equal(S.end, endField || null, m.id + ' end frame');
+    assert.equal(m.ways.includes('firstlast'), !!S.end, m.id + ' «صورة بداية + صورة نهاية» = an end frame field');
+    // its reference images: image_urls when it makes «صور + برومت»
+    if (m.ways.includes('refimg')) assert.equal(S.imgs, 'image_urls', m.id + ' references');
     if (r.required.includes('preset_id')) assert.equal(S.preset, true, m.id + ' needs a style');
     // the seconds: the page's enum, or its range — none sent for a model that takes them from its source video
     const d = r.duration;
@@ -242,7 +254,7 @@ test('Higgsfield (phase F): a campaign\'s model id from before — the page\'s M
   assert.equal(V.model('higgsfield', 'nope').id, 'minimax/h3/image-to-video');
   assert.equal(V.has('higgsfield', 'kling3_0'), false); // has() stays the catalog's own ids
   assert.equal(V.canon('veo', 'kling3_0'), null);
-  assert.equal(V.canon('magnific', 'seedance-2.5'), 'seedance-2.5');
+  assert.equal(V.canon('magnific', 'seedance-2.5'), 'bytedance-seedance-pro-2.5', 'Magnific\'s page ids of before = its own slugs (phase ح)');
 });
 
 // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط … لو ضيفت اداة جديدة … تتضاف»): every
@@ -263,29 +275,41 @@ test('LINKS: every tool\'s and helper\'s account names its card in the settings,
 
 // phase ز (Safwat 5 Dec — «لو الموديل بيقبل صورة و برومت اعملي فلو ليه لو تيكست بس اعملي فلو ليه لو فيديو مرجعي اعملي فلو ليه»):
 // the way first (decision 37), «من فيديو مرجعي» three ways (decision 42), Veo from a frame or words alone (decision 39)
-test('the ways (phase ز): every model\'s ways, what a way takes from the scene, the tools that make each way', () => {
-  assert.deepEqual(J(V.WAY_LIST), ['image', 'text', 'edit', 'motion', 'ref']); assert.deepEqual(J(V.VIDEO_WAYS), ['edit', 'motion', 'ref']);
+test('the ways (phase ح — Safwat\'s order, decision 53): every model\'s ways, what a way takes from the scene, the tools that make each way', () => {
+  assert.deepEqual(J(V.WAY_LIST), ['refimg', 'text', 'firstlast', 'edit', 'motion', 'ref', 'image']); assert.deepEqual(J(V.VIDEO_WAYS), ['edit', 'motion', 'ref']);
+  assert.deepEqual(J(V.WAY_TOP.map((x) => [x.id, x.label, x.ways])), [['refimg', 'صور + برومت', ['refimg']], ['text', 'برومت بس', ['text']], ['firstlast', 'صورة بداية + صورة نهاية', ['firstlast']],
+    ['video', 'فيديو مرجعي', ['edit', 'motion', 'ref']], ['image', 'صورة بداية بس', ['image']]]);
+  assert.deepEqual([V.topOf('motion'), V.topOf('image')], ['video', 'image']);
   for (const w of V.WAY_LIST) assert.ok(V.WAYS[w] && V.NEEDS[w], w);
-  assert.deepEqual(J([V.NEEDS.image, V.NEEDS.text, V.NEEDS.edit, V.NEEDS.motion, V.NEEDS.ref]), [{ img: true, src: false }, { img: false, src: false }, { img: false, src: true }, { img: true, src: true }, { img: false, src: true }]);
+  assert.deepEqual(J(V.WAY_LIST.map((w) => V.NEEDS[w])), [{ img: false, end: false, refs: true, src: false }, { img: false, end: false, refs: false, src: false }, { img: true, end: true, refs: false, src: false },
+    { img: false, end: false, refs: false, src: true }, { img: true, end: false, refs: false, src: true }, { img: false, end: false, refs: false, src: true }, { img: true, end: false, refs: false, src: false }]);
   for (const t of V.TOOLS) for (const m of t.models) { const W = V.waysOf(t.id, m.id); assert.ok(W.length && W.every((w) => V.WAY_LIST.includes(w)), t.id + ' ' + m.id); }
-  assert.deepEqual(J(V.toolWays('higgsfield')), ['image', 'text', 'edit', 'motion', 'ref']);
-  assert.deepEqual(J(V.toolWays('veo')), ['image', 'text']);
-  for (const id of ['space', 'magnific', 'fal', 'runway', 'kling']) assert.deepEqual(J(V.toolWays(id)), ['image'], id + ' — from the scene\'s frame (its other ways come in later phases)');
-  // Higgsfield: a source video's kind is its way; no video = the frame needed («من صورة»), no frame field («من وصف بس»), or both
-  for (const m of V.tool('higgsfield').models) {
-    const W = V.waysOf('higgsfield', m.id);
-    if (m.hf.vid) assert.equal(W.length, 1, m.id); else if (!m.hf.img) assert.deepEqual(J(W), ['text'], m.id); else if (m.hf.need) assert.deepEqual(J(W), ['image'], m.id); else assert.ok(W.includes('image') && W.includes('text'), m.id);
-  }
+  assert.deepEqual(J(V.toolWays('higgsfield')), ['refimg', 'text', 'firstlast', 'edit', 'motion', 'ref', 'image']);
+  assert.deepEqual(J(V.toolWays('veo')), ['text', 'image']);
+  for (const id of ['fal', 'runway', 'kling']) assert.deepEqual(J(V.toolWays(id)), ['image'], id + ' — from the start frame (its other ways: phases ح2 / ح3)');
+  // Higgsfield (decision 55): a reference-to-video = «صور + برومت» (+ «برومت بس» when the model has no text-to-video of its own)
+  assert.deepEqual(J(V.waysOf('higgsfield', 'bytedance/seedance-2.5/reference-to-video')), ['refimg']);
+  assert.deepEqual(J(V.waysOf('higgsfield', 'kling-video/o3/image-reference')), ['refimg', 'text']);
+  assert.deepEqual(J(V.waysOf('higgsfield', 'xai/grok-imagine-video/v1.5/reference-to-video')), ['refimg', 'text', 'image'], 'Grok 1.5: its references, a start frame or its prompt alone');
+  assert.deepEqual(J(V.waysOf('higgsfield', 'bytedance/seedance-2.5/image-to-video')), ['firstlast', 'image'], 'it takes an end frame');
+  assert.deepEqual(J(V.waysOf('higgsfield', 'minimax/hailuo-2.3/standard/image-to-video')), ['image'], 'no end frame on its page');
+  assert.deepEqual(J(V.waysOf('higgsfield', 'kling-video/o3/first-last-frame')), ['firstlast', 'image']);
   assert.deepEqual(J(V.waysOf('higgsfield', 'bytedance/seedance-2.5/video-edit')), ['edit']);
   assert.deepEqual(J(V.waysOf('higgsfield', 'higgsfield/genjutsu/object-swap/v1.0')), ['edit'], 'the product swapped into the video = the video itself changed');
   assert.deepEqual(J(V.waysOf('higgsfield', 'kling-video/v3/motion-control/pro')), ['motion']);
   assert.deepEqual(J(V.waysOf('higgsfield', 'bytedance/seedance-2.5/reference-to-video#video')), ['ref']);
-  assert.deepEqual(J(V.waysOf('higgsfield', 'bytedance/seedance-2.5/reference-to-video')), ['image'], 'the same endpoint with images = from the frame');
-  assert.deepEqual(J(V.waysOf('higgsfield', 'xai/grok-imagine-video/v1.5/reference-to-video')), ['text', 'image']);
-  assert.deepEqual([V.modelsFor('higgsfield', 'edit').length, V.modelsFor('higgsfield', 'motion').length, V.modelsFor('higgsfield', 'ref').length], [6, 5, 9]);
+  assert.deepEqual(J(V.waysOf('higgsfield', 'higgsfield/cinema-studio/4.0#video')), ['ref'], 'Cinema Studio takes video references too');
   assert.deepEqual(J(V.companies('higgsfield', 'motion').map((c) => c.id)), ['kling', 'higgsfield']);
   assert.equal(V.endpoint(V.model('higgsfield', 'minimax/h3/reference-to-video#video')), 'minimax/h3/reference-to-video');
   assert.equal(V.endpoint(V.model('veo', 'veo-3.1-lite-generate-preview')), 'veo-3.1-lite-generate-preview');
+  // the reference images (decision 54): each model's limit as its page says; what a scene needs beyond its way
+  assert.deepEqual(['bytedance/seedance-2.5/reference-to-video', 'minimax/h3/reference-to-video', 'wan/v2.7/reference-to-video#video', 'kling-video/o3/video-reference', 'minimax/h3/image-to-video'].map((id) => [V.refsMin('higgsfield', id), V.refsMax('higgsfield', id)]),
+    [[1, 30], [1, 9], [0, 4], [0, 4], [0, 0]]);
+  assert.deepEqual([V.takesRefs('higgsfield', 'kling-video/o3/video-edit', 'edit'), V.takesRefs('higgsfield', 'kling-video/v3/motion-control/pro', 'motion'), V.takesRefs('higgsfield', 'minimax/h3/text-to-video', 'text')], [true, false, false]);
+  assert.deepEqual(J(V.needsOf('higgsfield', 'higgsfield/genjutsu/object-swap/v1.0', 'edit')), { img: true, end: false, refs: false, src: true }, 'the product to swap in = its frame');
+  assert.deepEqual(J(V.needsOf('higgsfield', 'bytedance/seedance-2.5/video-edit', 'edit')), { img: false, end: false, refs: false, src: true }, 'its references optional');
+  assert.deepEqual(J(V.needsOf('higgsfield', 'minimax/h3/reference-to-video', 'refimg')), { img: false, end: false, refs: true, src: false });
+  assert.deepEqual(J(V.needsOf('veo', 'veo-3.1-generate-preview', 'firstlast')), J(V.NEEDS.firstlast));
 });
 
 test('the ways (phase ز): a model for a way — the same model\'s workflow, its company\'s, the default, the first; the way of an old campaign', () => {
@@ -302,14 +326,17 @@ test('the ways (phase ز): a model for a way — the same model\'s workflow, its
   assert.equal(V.wayOf('higgsfield', 'minimax/h3/text-to-video'), 'text');
   assert.equal(V.wayOf('higgsfield', 'kling-video/v3/motion-control/pro', 'image'), 'motion');
   assert.equal(V.wayOf('veo', 'veo-3.1-generate-preview', 'text'), 'text');
-  assert.equal(V.wayOf('magnific', 'seedance-2.5', 'text'), 'image', 'Magnific from the frame only (phase ز4 brings its others)');
+  assert.equal(V.wayOf('magnific', 'seedance-2.5', 'text'), 'text', 'Magnific makes a scene from its prompt alone (phase ح)');
+  assert.equal(V.wayOf('higgsfield', 'minimax/h3/reference-to-video', 'image'), 'refimg', 'a ز1 campaign on a reference-to-video = its references now');
+  assert.equal(V.modelFor('higgsfield', 'firstlast', 'minimax/hailuo-2.3/standard/image-to-video'), 'minimax/h3/image-to-video', 'Hailuo takes no end frame: MiniMax\'s that does');
 });
 
 // video tools ز2 (decision 46): the admin's default for new campaigns read against the catalog — one rule for the server and the pages
 test('ز2: defaultOf reads the default for new campaigns against the catalog — a known tool, a way it makes, its model for the way, one of the four sizes, the sound only on a model with its own', () => {
   const plain = (x) => JSON.parse(JSON.stringify(x)); // the catalog runs in its own realm
   assert.deepEqual(plain(V.defaultOf({ way: 'text', tool: 'veo', model: 'veo-3.1-lite-generate-preview', size: '1:1', voice: 'native' })), { way: 'text', tool: 'veo', model: 'veo-3.1-lite-generate-preview', size: '1:1', voice: 'native' });
-  assert.deepEqual(plain(V.defaultOf({ way: 'text', tool: 'magnific', model: 'x', size: '3:2' })), { way: 'image', tool: 'magnific', model: 'seedance-2.5', size: '9:16', voice: 'eleven' }, 'a way the tool does not make = «من صورة»; an unknown model = its default; a size not of the four = 9:16');
+  assert.deepEqual(plain(V.defaultOf({ way: 'motion', tool: 'magnific', model: 'x', size: '3:2' })), { way: 'image', tool: 'magnific', model: 'bytedance-seedance-pro-2.5', size: '9:16', voice: 'eleven' }, 'a way the tool does not make = «صورة بداية بس»; an unknown model = its default; a size not of the four = 9:16');
+  assert.deepEqual(plain(V.defaultOf({ way: 'text', tool: 'magnific', model: 'kling-2.5' })).model, 'kling-25', 'a page id of before = its slug');
   assert.equal(V.defaultOf({ way: 'motion', tool: 'higgsfield', model: 'bytedance/seedance-2.5/image-to-video' }).model, V.modelFor('higgsfield', 'motion', 'bytedance/seedance-2.5/image-to-video'));
   assert.equal(V.defaultOf({ tool: 'veo', model: 'veo-3.1-generate-preview', voice: 'native' }).voice, V.audio('veo', 'veo-3.1-generate-preview') ? 'native' : 'eleven');
   for (const bad of [null, undefined, 'veo', [], {}, { tool: 'sora' }, { tool: 5 }]) assert.equal(V.defaultOf(bad), null);

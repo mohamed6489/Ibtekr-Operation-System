@@ -31,7 +31,8 @@ export function contentOf(message) {
 }
 // WhatsApp addresses many 1:1 chats by a hidden id («…@lid») instead of the phone (5 Dec — the first linked number: what the other
 // phone wrote never reached the inbox, the bridge kept phone ids only). A person's message in such a chat carries the phone beside it
-// (key.senderPn); it is kept per chat, so what our own phone writes there afterwards finds its phone too. No phone known → skipped.
+// (Baileys 7: key.remoteJidAlt); it is kept per chat, and WhatsApp's own map of hidden ids (lidMapping) is asked for the rest. No
+// phone known → skipped and counted.
 const userOf = (j, server) => { const m = new RegExp('^(\\d{5,20})(?::\\d+)?@' + server + '$').exec(typeof j === 'string' ? j : ''); return m ? m[1] + '@' + server.replace(/\\/g, '') : null; };
 const pnOf = (j) => userOf(j, 's\\.whatsapp\\.net');
 const lidOf = (j) => userOf(j, 'lid');
@@ -43,19 +44,24 @@ export function learnLid(lids, lid, pn) {
   if (!lids.has(l) && lids.size >= LID_MAX) lids.delete(lids.keys().next().value);
   lids.set(l, p); return true;
 }
-/** the phone id of a message's 1:1 chat, or null (a group, a broadcast, a hidden id whose phone is not known yet) */
-export function peerOf(key, lids) {
+/** the hidden id of a message's chat when it has one (so the caller can ask WhatsApp's own map for its phone), else null */
+export const hiddenOf = (key) => (isObj(key) ? lidOf(String(key.remoteJid ?? '')) : null);
+/** the phone id of a message's 1:1 chat, or null (a group, a broadcast, a hidden id whose phone is not known yet). The phone beside
+ *  a hidden id: Baileys 7 «remoteJidAlt» (the other side's phone, also on what our own phone wrote), Baileys 6 «senderPn» (the
+ *  sender's — so never on our own message). `me` = our own number: a chat is never with ourselves by mistake */
+export function peerOf(key, lids, me) {
   if (!isObj(key)) return null;
   const jid = String(key.remoteJid ?? '');
   if (/@s\.whatsapp\.net$/.test(jid)) return jid;
   const lid = lidOf(jid); if (!lid) return null;
-  if (key.fromMe !== true && pnOf(key.senderPn)) { learnLid(lids, lid, key.senderPn); return pnOf(key.senderPn); }
+  const alt = pnOf(key.remoteJidAlt) || (key.fromMe !== true ? pnOf(key.senderPn) : null);
+  if (alt && alt !== pnOf(me)) { learnLid(lids, lid, alt); return alt; }
   return (lids && lids.get(lid)) || null;
 }
 // a Baileys WAMessage → the cs-wa «inbound» body, or null (groups, broadcasts, status, protocol messages)
-export function inboundOf(channel, wm, lids) {
+export function inboundOf(channel, wm, lids, me) {
   if (!isObj(wm) || !isObj(wm.key)) return null;
-  const jid = peerOf(wm.key, lids);
+  const jid = peerOf(wm.key, lids, me);
   if (!jid) return null;
   const c = contentOf(wm.message); if (!c) return null;
   const ts = Number(typeof wm.messageTimestamp === 'object' && wm.messageTimestamp ? wm.messageTimestamp.low ?? wm.messageTimestamp : wm.messageTimestamp);

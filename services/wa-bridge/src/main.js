@@ -22,9 +22,9 @@ import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
-import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid } from './logic.js';
+import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf } from './logic.js';
 
-// Baileys 6 is CommonJS: its names sit on the namespace or on its default export, depending on the loader
+// Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
 const lib = B.useMultiFileAuthState ? B : B.default;
 const makeWASocket = typeof lib.default === 'function' ? lib.default : lib.makeWASocket;
 const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = lib;
@@ -48,7 +48,7 @@ function startChannel(channel) {
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
   const queue = inOrder();
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
-  let hidden = 0;
+  const seen = { in: 0, mine: 0, hidden: 0, refused: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
   const say = (status, extra = {}) => { st.last = { status, extra }; return queue(() => report(channel, status, extra)); };
 
   async function connect() {
@@ -56,7 +56,7 @@ function startChannel(channel) {
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
     const { state, saveCreds } = await useMultiFileAuthState(dir);
     const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-    const sock = makeWASocket({ version, auth: state, logger: quiet, printQRInTerminal: false, browser: Browsers.ubuntu('Ibtekr Ops'), markOnlineOnConnect: false, syncFullHistory: false });
+    const sock = makeWASocket({ version, auth: state, logger: quiet, browser: Browsers.ubuntu('Ibtekr Ops'), markOnlineOnConnect: false, syncFullHistory: false });
     st.sock = sock;
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', async (u) => {
@@ -82,13 +82,20 @@ function startChannel(channel) {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       if (type !== 'notify' && type !== 'append') return;
       for (const wm of messages) {
-        const body = inboundOf(channel, wm, lids);
-        if (!body && wm && wm.key && /@lid$/.test(String(wm.key.remoteJid || '')) && wm.message) { hidden += 1; log.info({ channel, hidden }, 'a chat by a hidden id with no phone known: skipped'); } // a count only — nothing of the message
+        const me = sock.user && sock.user.id;
+        let body = inboundOf(channel, wm, lids, me);
+        const lid = body ? null : hiddenOf(wm && wm.key);
+        if (lid && wm.message) { // a hidden id with no phone beside it: WhatsApp's own map (Baileys keeps it with the session)
+          const pn = await Promise.resolve().then(() => sock.signalRepository.lidMapping.getPNForLID(lid)).catch(() => null);
+          if (pn && learnLid(lids, lid, pn)) body = inboundOf(channel, wm, lids, me);
+          if (!body) seen.hidden += 1;
+        }
         if (!body || !body.id) continue;
-        try { await call('inbound', body); } catch (e) { log.warn({ channel, status: e.status }, 'inbound not taken'); }
+        try { await call('inbound', body); if (body.fromMe) seen.mine += 1; else seen.in += 1; }
+        catch (e) { seen.refused += 1; log.warn({ channel, status: e.status }, 'inbound not taken'); }
       }
     });
-    sock.ev.on('chats.phoneNumberShare', (x) => { if (x) learnLid(lids, x.lid, x.jid); });
+    sock.ev.on('lid-mapping.update', (x) => { if (x) learnLid(lids, x.lid, x.pn); }); // WhatsApp's own «this hidden id is this phone»
     sock.ev.on('messages.update', async (updates) => {
       const by = { delivered: [], read: [] };
       for (const x of updates) { const r = x.update && x.update.status != null ? receiptOf(x.update.status) : null; if (r && x.key && x.key.fromMe && x.key.id) by[r].push(x.key.id); }
@@ -142,6 +149,7 @@ function startChannel(channel) {
       if (st.stopped || !st.sock) continue;
       const b = beatOf(st.open, st.last, st.open ? phoneOfUser(st.sock.user && st.sock.user.id) : null);
       const cmd = await say(b.status, b.extra);
+      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · hidden id with no phone · not taken)'); }
       if (cmd === 'logout' && st.open) await st.sock.logout().catch(() => {});
     }
   }

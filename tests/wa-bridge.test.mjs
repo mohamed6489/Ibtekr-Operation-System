@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, LID_MAX } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, LID_MAX } from '../services/wa-bridge/src/logic.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -128,5 +128,26 @@ test('a chat by a hidden id finds its phone: from the message itself, then from 
   const full = new Map(); for (let i = 0; i < LID_MAX + 5; i++) learnLid(full, String(1000000 + i) + '@lid', '201012345678@s.whatsapp.net');
   assert.equal(full.size, LID_MAX); assert.equal(full.has('1000000@lid'), false, 'the oldest went');
   const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /inboundOf\(channel, wm, lids\)/); assert.match(main, /chats\.phoneNumberShare/);
+  assert.match(main, /inboundOf\(channel, wm, lids, me\)/); assert.match(main, /lid-mapping\.update/);
+});
+
+// Baileys 7 (5 Dec — a message from an outside number still did not arrive on Baileys 6): the other side's phone sits beside the
+// hidden id as «remoteJidAlt», on what our own phone wrote too; our own number is never taken for the chat's
+test('Baileys 7: the phone beside a hidden id is remoteJidAlt — incoming and from our own phone, never our own number', () => {
+  const me = '201099999999:4@s.whatsapp.net';
+  const lids = new Map();
+  const inn = { key: { remoteJid: '99887766554433@lid', remoteJidAlt: '201012345678@s.whatsapp.net', id: '3EB0C1', fromMe: false, addressingMode: 'lid' }, pushName: 'نهى', messageTimestamp: 1762000000, message: { conversation: 'أهلا' } };
+  assert.equal(inboundOf('wa2', inn, lids, me).jid, '201012345678@s.whatsapp.net');
+  const mine = { key: { remoteJid: '5550001112223@lid', remoteJidAlt: '201055555555@s.whatsapp.net', id: '3EB0C2', fromMe: true }, message: { conversation: 'رد من الموبايل' } };
+  assert.deepEqual([inboundOf('wa2', mine, lids, me).jid, inboundOf('wa2', mine, lids, me).fromMe], ['201055555555@s.whatsapp.net', true], 'what our own phone wrote: the other side by remoteJidAlt');
+  assert.equal(lids.get('5550001112223@lid'), '201055555555@s.whatsapp.net');
+  // our own number beside the hidden id is not the chat's phone: what was learned, else nothing
+  assert.equal(peerOf({ remoteJid: '7770001@lid', remoteJidAlt: '201099999999@s.whatsapp.net', fromMe: true }, new Map(), me), null);
+  assert.equal(peerOf({ remoteJid: '99887766554433@lid', remoteJidAlt: '201099999999@s.whatsapp.net', fromMe: true }, lids, me), '201012345678@s.whatsapp.net');
+  // the hidden id itself, for asking WhatsApp's own map: only of a hidden-id chat
+  assert.equal(hiddenOf({ remoteJid: '7770001:3@lid' }), '7770001@lid'); assert.equal(hiddenOf({ remoteJid: '201012345678@s.whatsapp.net' }), null); assert.equal(hiddenOf({ remoteJid: '1203@g.us' }), null); assert.equal(hiddenOf(null), null);
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /lidMapping\.getPNForLID\(lid\)/, 'a hidden id with no phone beside it asks the session\'s own map');
+  assert.doesNotMatch(main, /printQRInTerminal/);
+  assert.match(readFileSync(new URL('../services/wa-bridge/package.json', import.meta.url), 'utf8'), /"@whiskeysockets\/baileys": "7\./);
 });

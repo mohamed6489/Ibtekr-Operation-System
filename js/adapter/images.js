@@ -233,6 +233,16 @@
     if (!r.ok) return r;
     return { ok: true, linked: !!r.body.linked, account: typeof r.body.account === 'string' ? r.body.account : null, configured: r.body.configured !== false, redirect: typeof r.body.redirect === 'string' ? r.body.redirect : null, project: typeof r.body.project === 'string' ? r.body.project : null };
   }
+  // video tools ز2 (decision 47 — the settings' «اختبار الربط» for the Space and Magnific's credits): the linked account's plan and credits as
+  // Magnific says them (the admin; a read, no spend) → { ok, at, plan: { name, tier, paid, unlimited }, credits: { available, total, spent } }
+  async function bridgeBalance() {
+    if (!can().settings) return { ok: false, reason: 'forbidden' };
+    const r = await invoke({ action: 'bridge_balance' });
+    if (!r.ok) return r;
+    const b = r.body || {}; const p = b.plan && typeof b.plan === 'object' ? b.plan : {}; const c = b.credits && typeof b.credits === 'object' ? b.credits : {};
+    const num = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v)); const txt = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : null);
+    return { ok: true, at: typeof b.at === 'string' ? b.at : null, plan: { name: txt(p.name), tier: txt(p.tier), paid: p.paid === true, unlimited: p.unlimited === true }, credits: { available: num(c.available), total: num(c.total), spent: num(c.spent) } };
+  }
   // the admin: the sign-in link (the page sends the browser there; Magnific comes back to app/magnific-callback.html)
   async function bridgeLink() {
     if (!can().settings) return { ok: false, reason: 'forbidden' };
@@ -443,7 +453,7 @@
   }
 
   window.IBImages = {
-    can, generate, edit, create, probe, webp, frameOf, FRAME, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
+    can, generate, edit, create, probe, webp, frameOf, FRAME, reframe: toWebp, imports, importRun, share, shares, bridgeStatus, bridgeBalance, bridgeLink, bridgeCallback, bridgeUnlink, bridgeUpload, bridgeFetch, shotCategories, shotPrompts, promptsSync, bridgeFlow, imageUrl, download, remove, history, settings, saveSettings, monthCredits, photoOf, why,
     credits, usd, modelOf, estModel: () => (last && last.model) || DEFAULT_MODEL,
     MODELS, DEFAULT_MODEL, SIZES, SHAPES, EDIT_OPS, MAX_COUNT, CREDIT_USD, STUDIO_BUCKET, TOOL_BUCKET,
   };

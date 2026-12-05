@@ -22,7 +22,7 @@
 // * The admin (member JWT): wa_status (the states + the QR) and wa_logout { channel }.
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { CLAIM_MS, SEG_OF, campaignText, cairoDayStart, downSince, isBridgeId, isOptOut, jidOfPhone, normPhone, outboxPlan, paceOk, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
+import { CLAIM_MS, SEG_OF, campaignText, cairoDayStart, downSince, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, normPhone, outboxPlan, paceOk, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -117,6 +117,17 @@ async function memberByPhone(deps: Deps, phone: string): Promise<string | null> 
 async function conversation(deps: Deps, row: Json): Promise<{ id: string; status: string; fresh: boolean }> {
   const { data: found } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle();
   if (isObj(found)) return { id: String(found.id), status: String(found.status), fresh: false };
+  // a thread a member opened by hand has no external id yet: the person's first message takes that thread, not a second one
+  // (5 Dec — a maker's reply landed in a new thread beside the one it answered)
+  const party: [string, unknown] | null = row.vendor_id ? ['vendor_id', row.vendor_id] : row.member_id ? ['member_id', row.member_id] : row.customer_id ? ['customer_id', row.customer_id] : null;
+  if (party) {
+    const { data: open } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('seg', row.seg).eq(party[0], party[1]).is('external_id', null).order('created_at', { ascending: false }).limit(1);
+    const mine = Array.isArray(open) && isObj(open[0]) ? open[0] : null;
+    if (mine) {
+      const { error: e1 } = await deps.db.from('cs_conversations').update({ external_id: row.external_id }).eq('id', mine.id).is('external_id', null);
+      if (!e1) return { id: String(mine.id), status: String(mine.status), fresh: false };
+    }
+  }
   const { data: made, error } = await deps.db.from('cs_conversations').insert({ ...row, status: 'جديدة', created_by: null, created_at: deps.now(), updated_at: deps.now() }).select('id, status').single();
   if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle(); if (isObj(again)) return { id: String(again.id), status: String(again.status), fresh: false }; }
   if (error || !isObj(made)) fail('cs_conversations', error);
@@ -136,7 +147,11 @@ async function onInbound(deps: Deps, b: Json) {
   const at = ev.at != null ? iso(ev.at) : deps.now();
   let conv: { id: string; status: string; fresh: boolean }; let customerId: string | null = null;
   const aud = await audienceOf(deps, ev.channel);
-  if (aud === 'customers') { // a customers' number by QR
+  const who = ev.fromMe ? null : ev.name; // the person's WhatsApp name — all a hidden id shows of him
+  if (!ev.phone) { // a hidden id (no phone reaches a linked device): the id's own thread on the number's side — no customer, maker or member is guessed
+    conv = await conversation(deps, { seg: aud, platform: 'whatsapp', channel: ev.channel, external_id: ev.hidden, handle: who });
+    if (who) await deps.db.from('cs_conversations').update({ handle: who }).eq('id', conv.id).is('handle', null);
+  } else if (aud === 'customers') { // a customers' number by QR
     customerId = await customerByPhone(deps, ev.phone, ev.fromMe ? null : ev.name);
     conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ev.phone, handle: null });
   } else if (aud === 'team') { // a team's number (0215): the member by the number, else the number's own thread — the admin's to read
@@ -185,6 +200,7 @@ async function onReceipt(deps: Deps, b: Json) {
   return json(200, { result: 'ok' });
 }
 async function phoneOfConv(deps: Deps, c: Json): Promise<string | null> {
+  if (isHiddenExt(c.external_id)) return String(c.external_id); // a hidden id's thread answers to the id itself
   if (c.external_id && /^\d{6,15}$/.test(String(c.external_id))) return String(c.external_id);
   if (c.seg === 'vendors' && c.vendor_id) { const { data } = await deps.db.from('vendors').select('phone').eq('id', c.vendor_id).maybeSingle(); return isObj(data) && data.phone ? normPhone(data.phone) || null : null; }
   if (c.seg === 'team' && c.member_id) { const { data } = await deps.db.from('profiles').select('phone').eq('id', c.member_id).maybeSingle(); return isObj(data) && data.phone ? normPhone(data.phone) || null : null; }
@@ -206,7 +222,7 @@ async function onOutbox(deps: Deps, b: Json) {
   const items: Json[] = [];
   for (const m of plan.take) {
     const phone = await phoneOfConv(deps, byId.get(String(m.conversation_id)) ?? {});
-    const jid = phone ? jidOfPhone(phone) : null;
+    const jid = phone ? jidOfExternal(phone) : null;
     if (!jid) { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'no_phone' } }).eq('id', m.id); continue; }
     await deps.db.from('cs_messages').update({ claimed_at: deps.now() }).eq('id', m.id);
     items.push({ id: m.id, jid, text: m.text, ...(m.kind === 'auto' ? { auto: true } : {}) });

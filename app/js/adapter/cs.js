@@ -170,11 +170,15 @@
     return { last, waiting: status !== 'اتحلت' && since != null ? Math.max(0, Math.floor((N - since) / 60000)) : 0 };
   }
   // shown: the page's messages of the thread when the row comes alone (patchConv) — its times stay its comments'
+  // a WhatsApp chat by a hidden id (cs-wa keeps it as «lid:<digits>» — the person's phone never reaches a linked device): the page
+  // shows «رقم مخفي» beside his WhatsApp name, never the id
+  const HIDDEN_LABEL = 'رقم مخفي';
+  const hiddenExt = (v) => typeof v === 'string' && /^lid:\d{5,20}$/.test(v);
   function toConv(r, msgs, now, shown) {
     const N = now == null ? Date.now() : now; const ws = ms(r.waiting_since); const postId = postIdOf(r);
     const ct = r.seg === 'comments' ? commentTimes(msgs && msgs.length ? msgs : shown || [], r.status, N, ws) : null;
     const last = (ct && ct.last) || ms(r.updated_at) || ms(r.created_at);
-    return { id: r.id, seg: r.seg, platform: r.platform, channel: r.channel, who: r.seg === 'vendors' ? r.vendor_id : r.seg === 'team' ? null : r.customer_id, member: r.seg === 'team' ? r.member_id || null : null, handle: r.handle || null, externalId: r.external_id || null, postId, post: postId ? posts.get(postId) || null : null,
+    return { id: r.id, seg: r.seg, platform: r.platform, channel: r.channel, who: r.seg === 'vendors' ? r.vendor_id : r.seg === 'team' ? null : r.customer_id, member: r.seg === 'team' ? r.member_id || null : null, handle: r.handle || null, externalId: hiddenExt(r.external_id) ? HIDDEN_LABEL : r.external_id || null, hiddenId: hiddenExt(r.external_id), postId, post: postId ? posts.get(postId) || null : null,
       status: r.status, assigneeUid: r.assignee || null, assignee: r.assignee ? nameOf(r.assignee) : UNASSIGNED, outcome: r.outcome || null, tags: Array.isArray(r.tags) ? r.tags.slice() : [],
       lastIn: ms(r.last_in_at), lastOut: ms(r.last_out_at), waiting: ct ? ct.waiting : ws == null || r.status === 'اتحلت' ? 0 : Math.max(0, Math.floor((N - ws) / 60000)), unread: num(r.unread),
       snoozedUntil: r.snoozed_until || null, closedAt: r.closed_at || null, closedBy: r.closed_by || null, createdAt: r.created_at || '', updatedAt: r.updated_at || r.created_at || '',

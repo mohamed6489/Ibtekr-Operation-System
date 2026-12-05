@@ -22,7 +22,7 @@ import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
-import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf } from './logic.js';
+import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid } from './logic.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
 const lib = B.useMultiFileAuthState ? B : B.default;
@@ -88,7 +88,7 @@ function startChannel(channel) {
         if (lid && wm.message) { // a hidden id with no phone beside it: WhatsApp's own map (Baileys keeps it with the session)
           const pn = await Promise.resolve().then(() => sock.signalRepository.lidMapping.getPNForLID(lid)).catch(() => null);
           if (pn && learnLid(lids, lid, pn)) body = inboundOf(channel, wm, lids, me);
-          if (!body) seen.hidden += 1;
+          if (!body) { body = inboundOf(channel, wm, lids, me, { hidden: true }); if (body) seen.hidden += 1; } // no phone anywhere: the id's own thread
         }
         if (!body || !body.id) continue;
         try { await call('inbound', body); if (body.fromMe) seen.mine += 1; else seen.in += 1; }
@@ -112,7 +112,7 @@ function startChannel(channel) {
         const { items = [] } = await call('outbox', { channel });
         for (const m of items) {
           if (m.auto) { // an automatic message: a number on WhatsApp only, «typing…» first, then a pause before the next one
-            const [on] = await st.sock.onWhatsApp(m.jid).catch(() => [null]);
+            const [on] = isHiddenJid(m.jid) ? [{ exists: true }] : await st.sock.onWhatsApp(m.jid).catch(() => [null]); // a hidden id wrote to us: it is on WhatsApp
             if (!on || !on.exists) { await call('sent', { id: m.id, ok: false, error: 'not_on_whatsapp' }).catch(() => {}); continue; }
             await st.sock.sendPresenceUpdate('composing', m.jid).catch(() => {}); await sleep(typingMs()); await st.sock.sendPresenceUpdate('paused', m.jid).catch(() => {});
           }
@@ -149,7 +149,7 @@ function startChannel(channel) {
       if (st.stopped || !st.sock) continue;
       const b = beatOf(st.open, st.last, st.open ? phoneOfUser(st.sock.user && st.sock.user.id) : null);
       const cmd = await say(b.status, b.extra);
-      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · hidden id with no phone · not taken)'); }
+      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken)'); }
       if (cmd === 'logout' && st.open) await st.sock.logout().catch(() => {});
     }
   }

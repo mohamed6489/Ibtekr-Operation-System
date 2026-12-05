@@ -142,6 +142,11 @@ async function waChans(deps: Deps): Promise<Chan[]> {
   return waRows(Array.isArray(data) ? data : []).map(toChan);
 }
 // the number an action is for: `channel` (any WhatsApp number — the orders' number wa3 is gone, 0215), wa1 when none
+// a number linked by QR keeps a phone on its bridge session (cs_wa_state) until it is logged out — offline or not (0216)
+async function qrLinked(deps: Deps, id: string): Promise<boolean> {
+  const { data } = await deps.db.from('cs_wa_state').select('phone').eq('channel', id).maybeSingle();
+  return isObj(data) && !!data.phone;
+}
 async function targetOf(deps: Deps, args: Json): Promise<Chan | 'bad'> {
   const id = args.channel === undefined || args.channel === null || args.channel === '' ? 'wa1' : args.channel;
   const ch = await chanOf(deps, id);
@@ -426,7 +431,7 @@ async function status(deps: Deps, who: Who) {
 async function connectStart(deps: Deps, who: Who, args: Json) {
   if (!who.admin) return json(401, { error: 'unauthorized' });
   const ch = await targetOf(deps, args); if (ch === 'bad') return json(400, { error: 'bad_request', field: 'channel' });
-  if (ch.kind === 'qr' && ch.status === 'connected') return json(409, { error: 'qr_linked' }); // the makers' number on the bridge: unlink it there first
+  if (ch.kind === 'qr' && (ch.status === 'connected' || await qrLinked(deps, ch.id))) return json(409, { error: 'qr_linked' }); // a number linked by QR (even offline now — 0216): unlink it there first
   const app = appOf(deps.env); const config = configOf(deps.env);
   if (!app || !config) return json(503, { error: 'not_configured', configured: !!app, config_id: !!config });
   const state = STATE_PREFIX + randomText();
@@ -531,7 +536,7 @@ async function wabasOfToken(deps: Deps, token: string): Promise<string[] | 'bad_
 async function connectToken(deps: Deps, who: Who, args: Json) {
   if (!who.admin) return json(401, { error: 'unauthorized' });
   const ch = await targetOf(deps, args); if (ch === 'bad') return json(400, { error: 'bad_request', field: 'channel' });
-  if (ch.kind === 'qr' && ch.status === 'connected') return json(409, { error: 'qr_linked' });
+  if (ch.kind === 'qr' && (ch.status === 'connected' || await qrLinked(deps, ch.id))) return json(409, { error: 'qr_linked' });
   const token = typeof args.token === 'string' && /^[A-Za-z0-9_-]{40,1024}$/.test(args.token.trim()) ? args.token.trim() : null;
   const waba = optId(args.waba_id); const phoneId = optId(args.phone_id);
   if (!token) return json(400, { error: 'bad_request', field: 'token' });

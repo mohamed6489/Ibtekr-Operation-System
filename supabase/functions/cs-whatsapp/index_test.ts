@@ -488,6 +488,10 @@ Deno.test('0214 / 0215: the link\'s door — a number on the QR bridge unlinked 
   assertEquals((await call(s.deps, { action: 'connect_token', channel: 'wa9', token: TOKEN }, 'jwt-admin')).body, { error: 'bad_request', field: 'channel' });
   const qr = await call(s.deps, { action: 'connect_start', channel: 'wa2' }, 'jwt-admin');
   assertEquals([qr.res.status, qr.body.error], [409, 'qr_linked']);
+  // 0216: a number linked by QR but offline now (its bridge session keeps the phone) is unlinked there first too
+  await s.db.from('cs_wa_state').insert({ channel: 'wa3', status: 'offline', phone: '201000000003' });
+  assertEquals((await call(s.deps, { action: 'connect_start', channel: 'wa3' }, 'jwt-admin')).body.error, 'qr_linked');
+  assertEquals((await call(s.deps, { action: 'connect_token', channel: 'wa3', token: TOKEN }, 'jwt-admin')).body.error, 'qr_linked');
   assertEquals((await call(s.deps, { action: 'connect_start', channel: 'wa4' }, 'jwt-reply')).res.status, 401);
   const st = await call(s.deps, { action: 'status' }, 'jwt-admin');
   assertEquals(st.body.numbers.map((n: any) => [n.id, n.audience, n.kind, n.linked]), [['wa1', 'customers', 'meta', true], ['wa2', 'vendors', 'qr', false], ['wa3', 'customers', 'qr', false], ['wa4', 'customers', 'meta', false]]);

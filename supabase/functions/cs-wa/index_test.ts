@@ -251,3 +251,38 @@ Deno.test('0214: a number\'s role is its own — wa2 turned the customers\' make
   const c1 = db.rows('cs_conversations').find((c: any) => c.channel === 'wa1');
   assertEquals([c1.seg, c1.vendor_id], ['vendors', '00000000-0000-4000-8000-0000000000e3']);
 });
+
+Deno.test('phase B (the security review): «channels» answers 503 when its own read failed — never an empty list that would end the numbers the bridge runs', async () => {
+  const { deps } = setup();
+  deps.db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE }, { fail: (c: any) => (c.table === 'cs_channels' && c.op === 'select' ? { code: '57P01', message: 'down' } : null) });
+  const out = await bridge(deps, { action: 'channels' });
+  assertEquals([out.res.status, out.body], [503, { error: 'unavailable' }]);
+});
+
+Deno.test('0216: any number by QR — «channels» lists the numbers whose kind is «qr» (never one on Meta); a new one gets its bridge state row on its first state; its messages and queue work like WhatsApp 1 / 2', async () => {
+  const { db, deps } = setup({ cs_channels: [{ ...CHANNELS[0], kind: 'meta' }, CHANNELS[1], { id: 'wa12', name: 'واتساب 12 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected' }, { id: 'wa4', name: 'واتساب 4 · الفريق', audience: 'team', kind: 'qr', status: 'disconnected' }, { id: 'wa5', name: 'واتساب 5 · العملاء', audience: 'customers', kind: 'meta', status: 'connected' }] });
+  assertEquals((await bridge(deps, { action: 'channels' })).body, { result: 'ok', channels: ['wa2', 'wa4', 'wa12'] }, 'the QR numbers only, in their order');
+  // wa12 has no bridge state row yet: its first state makes it
+  assertEquals(db.row('cs_wa_state', 'wa12', 'channel'), null);
+  await bridge(deps, { action: 'state', channel: 'wa12', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' });
+  assertEquals(db.row('cs_wa_state', 'wa12', 'channel').status, 'qr');
+  await bridge(deps, { action: 'state', channel: 'wa12', status: 'connected', phone: '201000000012' });
+  assertEquals([db.row('cs_channels', 'wa12').status, db.row('cs_channels', 'wa12').number], ['connected', '01000000012']);
+  // a customer writes to it: his thread on wa12; a reply queued there goes out through the bridge
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa12', jid: JID, id: '3EB0Q12A', name: 'عميل', text: 'متاح؟' })).body, { result: 'ok', kind: 'in' });
+  const t = db.rows('cs_conversations').find((c: any) => c.channel === 'wa12');
+  assertEquals([t.seg, t.external_id], ['customers', '01012345678']);
+  await db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-000000000c12', conversation_id: t.id, kind: 'out', text: 'أيوه متاح', author: null, delivery: 'queued', meta: {}, created_at: NOW });
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa12' })).body.items, [{ id: '00000000-0000-4000-8000-000000000c12', jid: JID, text: 'أيوه متاح' }]);
+  // the admin's «فصل» on a QR number; a number on Meta is unlinked in cs-whatsapp, never here
+  assertEquals((await member(deps, { action: 'wa_logout', channel: 'wa12' }, 'jwt-admin')).res.status, 200);
+  assertEquals((await member(deps, { action: 'wa_logout', channel: 'wa5' }, 'jwt-admin')).res.status, 409);
+  // a number on Meta: its old bridge session is told to log out, nothing of it is fed
+  assertEquals((await bridge(deps, { action: 'state', channel: 'wa5', status: 'connected', phone: '201000000005' })).body.command, 'logout');
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa5', jid: JID, id: '3EB0Q05A', text: 'أهلا' })).body, { result: 'ignored', reason: 'cloud_channel' });
+  // a number that is not there (removed, or never added): refused
+  for (const a of [{ action: 'state', channel: 'wa9', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' }, { action: 'inbound', channel: 'wa9', jid: JID, id: '3EB0Q09A', text: 'x' }, { action: 'outbox', channel: 'wa9' }, { action: 'campaign_next', channel: 'wa9' }]) {
+    assertEquals((await bridge(deps, a)).res.status, 400, a.action);
+  }
+  assertEquals(db.row('cs_wa_state', 'wa9', 'channel'), null);
+});

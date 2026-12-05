@@ -2149,31 +2149,41 @@
         status: pu ? 'موقوف مؤقتًا' : on ? 'متصل' : 'غير متصل',
         desc: 'رقم ' + (WA_AUD[n.aud] || WA_AUD.customers) + ' · ' + (qr ? 'بالـ QR' : 'على Meta'),
         last: pu ? 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط' : on ? 'متصل' + (disp ? ' · ' + disp : '')
-          : qr && n.id === 'wa2' ? 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR' : 'دوس «ربط» واختار الرقم من حساب Meta',
+          : 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR', // 0216: any number asks at link time
         dir: '', secret: null, used: true, link: null, paused: pu };
     });
   }
   const waName = (ch) => { const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; return c ? c.name : ch; };
+  const QR_OFF = 'شغّل «ربط واتساب بالـ QR» الأول من «خدمة العملاء › القنوات › مفاتيح الإرسال»';
   function waQr(ch) {
     const cs = window.IBPages.all().cs; const r = cs && cs.api && cs.api.qrConnect ? cs.api.qrConnect(ch) : 'missing';
-    if (r === 'off') K.toast('شغّل «ربط واتساب بالـ QR» الأول من «خدمة العملاء › القنوات › مفاتيح الإرسال»', 'error');
+    if (r === 'off') K.toast(QR_OFF, 'error');
     else if (r !== 'ok') { K.toast('افتح «خدمة العملاء › القنوات» واربطه من هناك'); location.hash = '#cs-channels'; }
   }
+  // 0216 (Safwat 5 Dec «Meta أو QR — يسأل وقت الربط»): any number that is not linked — on Meta (the Embedded Signup turns its kind
+  // itself) or by QR (the number turns to the bridge first — cs_wa_number_kind — and the bridge shows its QR in a minute)
   function waLink(p) {
     const ch = p.waCh;
-    if (p.waKind === 'qr' && ch === 'wa2') { // decision 2: WhatsApp 2 — on Meta or by QR, chosen now (any other number: on Meta)
-      K.form({ title: 'ربط ' + p.name, values: { how: 'meta' },
-        note: U.InlineNote({ children: 'على Meta: رسمي والموبايل بيفضل شغّال — بس المبتكر اللي ماكلمكش في آخر 24 ساعة رسالته بتروح بقالب Meta معتمد وبفلوس على الرسالة. بالـ QR: نص في أي وقت من غير قالب، بس ربط مش رسمي (الإرسال الكتير ممكن يعرّض الرقم للحظر) ومحتاج الجسر شغّال على السيرفر.' }),
-        fields: (f, e, set) => [K.Radios({ label: 'هتربطه إزاي؟', name: 'wa-how', value: f.how, onChange: (v) => set('how', v), options: [{ value: 'meta', label: 'على Meta (رسمي)', hint: 'Embedded Signup أو توكن System User' }, { value: 'qr', label: 'بالـ QR', hint: 'من موبايل الرقم — الجسر على السيرفر' }] })],
-        submitLabel: 'كمّل', submit: (f) => { if (f.how === 'qr') waQr(ch); else location.assign('wa-connect.html?ch=' + ch); } });
-      return;
-    }
-    location.assign('wa-connect.html?ch=' + encodeURIComponent(ch));
+    K.form({ title: 'ربط ' + p.name, values: { how: p.waKind === 'qr' ? 'qr' : 'meta' },
+      note: U.InlineNote({ children: 'على Meta: رسمي والموبايل بيفضل شغّال — بس اللي ماكلمكش في آخر 24 ساعة رسالته بتروح بقالب Meta معتمد وبفلوس على الرسالة. بالـ QR: نص في أي وقت من غير قالب، بس ربط مش رسمي (الإرسال الكتير ممكن يعرّض الرقم للحظر) ومحتاج الجسر شغّال على السيرفر.' }),
+      fields: (f, e, set) => [K.Radios({ label: 'هتربطه إزاي؟', name: 'wa-how', value: f.how, onChange: (v) => set('how', v), options: [{ value: 'meta', label: 'على Meta (رسمي)', hint: 'Embedded Signup أو توكن System User' }, { value: 'qr', label: 'بالـ QR', hint: 'من موبايل الرقم — الجسر على السيرفر' }] })],
+      submitLabel: 'كمّل',
+      submit: async (f) => {
+        if (f.how !== 'qr') { location.assign('wa-connect.html?ch=' + encodeURIComponent(ch)); return; }
+        const cs = window.IBPages.all().cs;
+        if (cs && cs.api && cs.api.qrLive && !cs.api.qrLive()) { K.toast(QR_OFF, 'error'); return false; }
+        if (p.waKind !== 'qr') {
+          const A = csA(); const r = A && A.waNumberKind ? await A.waNumberKind(ch, 'qr') : { ok: false, message: 'خدمة العملاء مش جاهزة — جرّب تاني' };
+          if (!r.ok) { K.toast(r.message || 'تعذّر — جرّب تاني', 'error'); return false; }
+          LOGV('settings.wa.kind', ch + ' · qr'); loadLinks(true);
+        }
+        waQr(ch);
+      } });
   }
   function waUnlink(p) {
     const ch = p.waCh;
     if (p.waKind === 'qr') { K.confirm({ title: 'فصل ' + p.name + '؟', text: 'الرقم هيتفك من السيستم (زي «تسجيل الخروج» من الأجهزة المرتبطة) — الرسايل الجديدة مش هتوصل لحد ما تربطه تاني. المحادثات القديمة بتفضل.', okLabel: 'فصل', okType: 'danger', onOk: async () => { const r = await csA().waLogout(ch); if (!r.ok) { K.toast('تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتبعت أمر الفصل — بيتنفذ في خلال دقيقة', 'success'); loadLinks(true); } }); return; }
-    K.confirm({ title: 'إلغاء ربط ' + p.name + '؟', text: 'الرسايل الجديدة على الرقم ده مش هتوصل السيستم لحد ما تربطه تاني. الموبايل وتطبيق WhatsApp Business بيفضلوا شغالين، والمحادثات اللي في السيستم بتفضل.' + (ch === 'wa2' ? ' والربط الجاي بيسألك تاني: Meta ولا QR.' : ''), okLabel: 'إلغاء الربط', okType: 'danger',
+    K.confirm({ title: 'إلغاء ربط ' + p.name + '؟', text: 'الرسايل الجديدة على الرقم ده مش هتوصل السيستم لحد ما تربطه تاني. الموبايل وتطبيق WhatsApp Business بيفضلوا شغالين، والمحادثات اللي في السيستم بتفضل.' + ' والربط الجاي بيسألك تاني: Meta ولا QR.', okLabel: 'إلغاء الربط', okType: 'danger',
       onOk: async () => { const r = await csA().disconnect(ch); if (!r.ok) { K.toast(r.message || 'تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتلغى ربط ' + p.name, 'success'); loadLinks(true); } });
   }
   // the kind and the name (decision 4): the old conversations move with the kind — the answer says how many moved and stayed
@@ -2195,7 +2205,7 @@
   function waNumAdd() {
     const A = csA(); if (!A || !A.waNumberAdd) { K.toast('خدمة العملاء مش جاهزة — جرّب تاني', 'error'); return; }
     K.form({ title: 'إضافة رقم واتساب', values: { aud: 'customers', name: '' },
-      note: U.InlineNote({ children: 'الرقم الجديد بيتربط رسمي على Meta (رقم WhatsApp Business في حساب Meta بتاعك) — بعد الإضافة دوس «ربط».' }),
+      note: U.InlineNote({ children: 'بعد الإضافة دوس «ربط» واختار: على Meta (رسمي — رقم WhatsApp Business في حساب Meta بتاعك) ولا بالـ QR من موبايل الرقم.' }),
       fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-add-aud', required: true, value: f.aud, error: e.aud, onChange: (v) => set('aud', v), options: WA_KINDS }),
         K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · النوع»' })],
       validate: (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; return er; },

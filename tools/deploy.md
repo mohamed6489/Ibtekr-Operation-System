@@ -3150,3 +3150,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    - المقطع ده اتحسب على Higgsfield (اتعمل) ومابيتنزلش تاني لوحده.
    - يتضاف الاسم في سر `VIDEO_HOSTS` (Supabase › Edge Functions › Secrets — أسامي بفاصلة)، واللي بعده بيتنزل عادي.
    - لو الاختبار رفض المفتاح: الزقه تاني بشكل `id:secret` لو الكونسول إداك الاتنين.
+
+#### 2.7.201 «نص التنبيه» و«رسالة المبتكر» بالذكاء الاصطناعي (صفوت 3 ديسمبر — مافيش migration، `docs/superpowers/plans/2026-12-03-alert-ai-text.md`)
+1. **انشر `ai-content`** (action `alert` جديد — الأدمن بس، أمر خفيف `alert`). الصفحة بتتنشر مع `main`.
+2. **اتأكد:** فورم أي تنبيه › «قالب الرسالة» › «اكتب بالذكاء الاصطناعي» → بوب أب التعليمات → الخانة اتملت بمتغيرات القاعدة بس (من غير حفظ لوحده)؛
+   و`select action, source, label, status from ai_runs where source = 'template' order by created_at desc limit 3;` ← `assistant` · `template` ·
+   «alert · team» · `ok` (من غير المسودة ولا النص).

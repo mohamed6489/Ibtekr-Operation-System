@@ -33,9 +33,9 @@ test('the routing card: three levels with their prices, every command on its lev
   await expect(card).toContainText('أنهي موديل لأنهي أمر (Claude)');
   await expect(card.locator('[data-air-tiers]')).toContainText('Claude Haiku 5.5'); await expect(card.locator('[data-air-tiers]')).toContainText('$0.10 دخل · $0.50 خرج');
   await expect(card.locator('[data-air-tiers]')).toContainText('$2 دخل · $10 خرج'); await expect(card.locator('[data-air-tiers]')).toContainText('$4 دخل · $20 خرج');
-  await expect(card.locator('[data-air-cmd]')).toHaveCount(14);
+  await expect(card.locator('[data-air-cmd]')).toHaveCount(15); // + «نص التنبيه» (alert — Safwat 3 Dec)
   const tiers = await card.locator('[data-air-cmd]').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.getAttribute('data-air-cmd'), e.getAttribute('data-air-tier')])));
-  expect(tiers).toEqual({ filter: 'light', rewrite: 'light', translate: 'light', kb: 'light', write: 'mid', studio: 'mid', prompts: 'mid', marketing: 'mid', scenes: 'mid', agent: 'mid', assistant: 'heavy', extract: 'heavy', buyer: 'heavy', research: 'heavy' });
+  expect(tiers).toEqual({ filter: 'light', rewrite: 'light', translate: 'light', kb: 'light', alert: 'light', write: 'mid', studio: 'mid', prompts: 'mid', marketing: 'mid', scenes: 'mid', agent: 'mid', assistant: 'heavy', extract: 'heavy', buyer: 'heavy', research: 'heavy' });
   // the free chats are sized by the message: no level of their own until the admin gives one
   await expect(card.locator('[data-air-sized="true"]')).toHaveCount(2);
   await expect(card.locator('[data-air-cmd="assistant"]')).toContainText('حسب حجم الرسالة'); await expect(card.locator('[data-air-cmd="agent"]')).toContainText('الموديل الضعيف بيقرا الرسالة الأول');

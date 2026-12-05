@@ -51,6 +51,7 @@
     rewrite: { tier: 'light', label: 'إعادة الصياغة', why: 'اسم أو وصف أو كابشن موجود بيتكتب أحسن — نفس المعلومات.' },
     translate: { tier: 'light', label: 'الترجمة للإنجليزي', why: 'اسم المنتج ووصفه من العربي للإنجليزي.' },
     kb: { tier: 'light', label: 'إعادة كتابة قاعدة أو سكيل', why: 'ترتيب نص قاعدة في الإعدادات.' },
+    alert: { tier: 'light', label: 'نص التنبيه', why: 'نص كارت التنبيه أو رسالة المبتكر بمتغيرات التنبيه بس.' },
     write: { tier: 'mid', label: 'وصف المنتج و SEO', why: 'الاسم والوصف والعناوين بصوت البراند.' },
     studio: { tier: 'mid', label: 'بيانات المنتج في الاستوديو', why: 'الاسم والقسم واللون والخامة من الصورة والداتا.' },
     prompts: { tier: 'mid', label: 'برومبتات صور الفئة', why: 'برومبتات اللقطات لفئة منتجات جديدة.' },
@@ -67,8 +68,9 @@
   const WORK = [
     ['write', 'وصف المنتج', (r) => r.action === 'write'],
     ['studio', 'استوديو المنتجات', (r) => r.action === 'studio'],
-    ['assistant', 'المدير (الهيدر)', (r) => r.action === 'assistant' && r.source !== 'filter'],
+    ['assistant', 'المدير (الهيدر)', (r) => r.action === 'assistant' && r.source !== 'filter' && r.source !== 'template'],
     ['filter', 'فلتر الأوردرات', (r) => r.action === 'assistant' && r.source === 'filter'],
+    ['alert', 'نص التنبيه', (r) => r.action === 'assistant' && r.source === 'template'],
     ['marketing', 'كتابة التسويق', (r) => r.action === 'marketing' && ['campaign', 'post', 'template'].includes(r.source)],
     ['agent', 'شات المساعدين', (r) => r.action === 'marketing' && r.source === 'agent'],
     ['buyer', 'الميديا باير', (r) => r.action === 'marketing' && r.source === 'buyer'],

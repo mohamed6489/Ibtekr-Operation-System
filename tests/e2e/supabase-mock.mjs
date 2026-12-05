@@ -23,6 +23,7 @@ import { browserShift } from './clock.mjs'; // the e2e clock moved off a month's
 import { cairoDay, cairoDayOf, cairoMonth, cairoStamp, isDay } from './cairo.mjs'; // the days are Cairo's, as the app's and the server's — never the UTC day of an instant
 import { buildStudio, matchWooBrand, sheetCsvUrl, wooBrandIds } from '../../supabase/functions/_shared/woo-studio.js';
 import { parseWrite, parseStudio, parsePrompts, parseExtract, cleanWrite, cleanStudio, cleanPrompts, cleanExtract, shotPromptRows, aiSettings } from '../../supabase/functions/_shared/ai-content.js';
+import { parseAlertWrite, cleanAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
 import { parseGenerate, parseEdit, parseCreate, imageSettings, creditsFor, usdOf, studioPathOk, studioGenPath, studioEditPath, toolPath, renameInState, flowShotPrompt, MODEL_IDS } from '../../supabase/functions/_shared/ai-images.js';
 import { hrState, hrRoute } from './hr-mock.mjs'; // phase 10 (0046): the HR tables, RPCs, team-admin and the bucket hr-docs
 import { mktState, mktRoute } from './mkt-mock.mjs'; // phase 9.5.1 (0049): the marketing tables, RPCs, the bucket marketing and its AI actions
@@ -2648,6 +2649,20 @@ export async function installSupabaseMock(page, opts = {}) {
         const run = { ...base, status: 'ok', error: null, input_tokens: 3000, output_tokens: 400, cost_usd: 0.02, output: out };
         mock.aiRuns.push(run);
         return json(200, { result: 'ok', ...out, report, need: [], shared: Array.isArray(b.share) ? out.tools.filter((k) => b.share.includes(k)) : [], model: 'claude-opus-5-5', cost_usd: 0.02, run_id: run.id });
+      }
+      // Safwat 3 Dec («حطلي امكانية كتابة نص التنبيه بالذكاء الاصطناعي» — 2026-12-03-alert-ai-text.md): an alert's text — the admin only,
+      // the body and the answer by the server's own parseAlertWrite / cleanAlertWrite; the answer is mock.aiAnswer('alert', req) → { text }
+      // (else a stock line in the rule's own variables); mock.aiFail applies; one ai_runs row (assistant / template) without the draft
+      if (action === 'alert') {
+        if (!u || !isAdmin(u)) return json(401, { error: 'unauthorized' });
+        const parsed = parseAlertWrite(b); if (parsed.error) return json(400, parsed);
+        mock.aiCalls.push({ action, by: u.email, target: parsed.req.target, element: parsed.req.rule.element, type: parsed.req.rule.type, state: parsed.req.rule.state, draft: parsed.req.draft, notes: parsed.req.notes });
+        const fail = mock.aiFail;
+        if (fail) return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : fail === 'ai_cap' ? 402 : 502, { error: fail });
+        const a = typeof mock.aiAnswer === 'function' ? mock.aiAnswer('alert', parsed.req) : null;
+        const out = cleanAlertWrite(a && typeof a.text === 'string' ? a : { text: parsed.req.target === 'maker' ? 'أهلاً {المبتكر}\n{الوضع} · {الأوردرات_الفرعية} أوردر فرعي' : '{الاسم} · {الرقم}\n{الوضع}' }, parsed.req) || { text: '' };
+        mock.aiRuns.push({ id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'assistant', source: 'template', label: 'alert · ' + parsed.req.target, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 800, output_tokens: 60, cost_usd: 0.001, output: null });
+        return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.001, run_id: mock.aiRuns.length });
       }
       const may = u && (action === 'write' ? isAdmin(u) || hasPerm(u, 'products.add') === 'F' || hasPerm(u, 'products.edit') === 'F' : action === 'studio' || action === 'prompts' || action === 'extract' ? isAdmin(u) || hasPerm(u, 'products.add') === 'F' : isAdmin(u));
       if (!may) return json(401, { error: 'unauthorized' });

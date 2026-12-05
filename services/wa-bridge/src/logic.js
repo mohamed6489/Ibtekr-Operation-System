@@ -86,6 +86,23 @@ export function sweep(misses, wanted, ended = []) {
   }
   return { remove, misses: next };
 }
+// the state reports of one number (5 Dec — the QR kept vanishing from «ربط»: the heartbeat said «offline» every minute over a QR that
+// waited to be scanned, and a slow «connecting» could land after the QR that followed it)
+/** one call after the other, in the order asked */
+export function inOrder() {
+  let tail = Promise.resolve();
+  return (fn) => { const run = tail.then(fn); tail = run.catch(() => {}); return run; };
+}
+/** the heartbeat's report: a linked number says «connected» with its phone; one that is not linked says again what it said last
+ *  (the QR it shows, «connecting», «offline», «logged_out») — never «offline» over a QR that waits */
+export function beatOf(open, last, phone) {
+  if (open) return { status: 'connected', extra: { phone: phone ?? null } };
+  const was = last && typeof last.status === 'string' && last.status !== 'connected' ? last : null;
+  return was ? { status: was.status, extra: was.extra || {} } : { status: 'offline', extra: {} };
+}
+/** the pause before the next try: 3 s → 60 s while WhatsApp cannot be reached; a QR that came means it was reached (fails = 0 again),
+ *  so a QR nobody scanned in time is followed by a new one after 3 s, not after a minute */
+export const retryMs = (fails) => Math.min(60000, 3000 * 2 ** Math.min(5, Math.max(0, (Number(fails) || 1) - 1)));
 // decision 3 (the number's safety): an automatic message shows «typing…» 2–4 s first, then 20–45 s pass before the next automatic one
 const within = (lo, hi, rand) => Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, Number(rand) || 0)));
 export const typingMs = (rand = Math.random()) => within(2000, 4000, rand);

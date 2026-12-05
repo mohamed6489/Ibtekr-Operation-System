@@ -22,7 +22,7 @@ import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
-import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs } from './logic.js';
+import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs } from './logic.js';
 
 // Baileys 6 is CommonJS: its names sit on the namespace or on its default export, depending on the loader
 const lib = B.useMultiFileAuthState ? B : B.default;
@@ -44,7 +44,10 @@ async function report(channel, status, extra = {}) {
 
 function startChannel(channel) {
   const dir = path.join(DATA, channel);
-  const st = { sock: null, open: false, stopped: false, fails: 0 };
+  const st = { sock: null, open: false, stopped: false, fails: 0, last: null };
+  // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
+  const queue = inOrder();
+  const say = (status, extra = {}) => { st.last = { status, extra }; return queue(() => report(channel, status, extra)); };
 
   async function connect() {
     if (st.stopped) return;
@@ -56,22 +59,22 @@ function startChannel(channel) {
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', async (u) => {
       if (st.stopped) return; // ended by the list: no report, no reconnect
-      if (u.qr) { const svg = await QRCode.toString(u.qr, { type: 'svg', margin: 1 }); await report(channel, 'qr', { qr_svg: svg }); }
-      if (u.connection === 'connecting') await report(channel, 'connecting');
+      if (u.connection === 'connecting') await say('connecting');
+      if (u.qr) { st.fails = 0; const svg = await QRCode.toString(u.qr, { type: 'svg', margin: 1 }); await say('qr', { qr_svg: svg }); } // WhatsApp was reached: the next QR comes 3 s after this one runs out
       if (u.connection === 'open') {
         st.open = true; st.fails = 0;
-        const cmd = await report(channel, 'connected', { phone: phoneOfUser(sock.user && sock.user.id) });
+        const cmd = await say('connected', { phone: phoneOfUser(sock.user && sock.user.id) });
         if (cmd === 'logout') await sock.logout().catch(() => {});
       }
       if (u.connection === 'close') {
         st.open = false;
         const code = u.lastDisconnect && u.lastDisconnect.error && u.lastDisconnect.error.output ? u.lastDisconnect.error.output.statusCode : 0;
         if (code === DisconnectReason.loggedOut) {
-          await report(channel, 'logged_out');
+          await say('logged_out');
           await fs.rm(dir, { recursive: true, force: true }); // a fresh QR next time
-        } else await report(channel, 'offline');
+        } else await say('offline');
         // reconnect with a growing pause (3 s → 60 s) while WhatsApp cannot be reached
-        if (!st.stopped) { st.fails += 1; await sleep(Math.min(60000, 3000 * 2 ** Math.min(5, st.fails - 1))); connect().catch((e) => log.error({ channel, err: e.message }, 'reconnect failed')); }
+        if (!st.stopped) { st.fails += 1; await sleep(retryMs(st.fails)); connect().catch((e) => log.error({ channel, err: e.message }, 'reconnect failed')); }
       }
     });
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
@@ -127,12 +130,13 @@ function startChannel(channel) {
       await sleep(wait);
     }
   }
-  // a heartbeat: the state every minute (and the admin's logout, if one waits)
+  // a heartbeat: the state every minute (and the admin's logout, if one waits) — a number that is not linked says again what it said last
   async function heartbeat() {
     while (!st.stopped) {
       await sleep(60000);
       if (st.stopped || !st.sock) continue;
-      const cmd = await report(channel, st.open ? 'connected' : 'offline', st.open ? { phone: phoneOfUser(st.sock.user && st.sock.user.id) } : {});
+      const b = beatOf(st.open, st.last, st.open ? phoneOfUser(st.sock.user && st.sock.user.id) : null);
+      const cmd = await say(b.status, b.extra);
       if (cmd === 'logout' && st.open) await st.sock.logout().catch(() => {});
     }
   }

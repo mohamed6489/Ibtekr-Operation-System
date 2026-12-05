@@ -1,5 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs } from '../services/wa-bridge/src/logic.js';
+import { readFileSync } from 'node:fs';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs } from '../services/wa-bridge/src/logic.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -68,4 +69,35 @@ test('the numbers a bridge runs (the server\'s list), and the pacing of the auto
   assert.equal(typingMs(0), 2000); assert.equal(typingMs(1), 4000); assert.equal(typingMs(9), 4000); assert.equal(typingMs(-1), 2000);
   assert.equal(autoGapMs(0), 20000); assert.equal(autoGapMs(1), 45000); assert.equal(autoGapMs(0.5), 32500);
   for (let i = 0; i < 50; i++) { const g = autoGapMs(); assert.ok(g >= 20000 && g <= 45000); }
+});
+
+// 5 Dec — the QR kept vanishing from «ربط»: the heartbeat said «offline» every minute over a QR that waited to be scanned, a slow
+// «connecting» could land after the QR that followed it, and a QR nobody scanned was followed by a minute of nothing
+test('a number waiting for its scan keeps its QR: the heartbeat says again what was said last, the reports go in order', async () => {
+  const qr = { status: 'qr', extra: { qr_svg: '<svg/>' } };
+  assert.deepEqual(beatOf(false, qr, null), qr, 'the QR again — never «offline» over it');
+  assert.deepEqual(beatOf(false, { status: 'connecting', extra: {} }, null), { status: 'connecting', extra: {} });
+  assert.deepEqual(beatOf(false, { status: 'logged_out', extra: {} }, null), { status: 'logged_out', extra: {} });
+  assert.deepEqual(beatOf(false, null, null), { status: 'offline', extra: {} }, 'nothing said yet');
+  assert.deepEqual(beatOf(false, { status: 'connected', extra: { phone: '201000000001' } }, null), { status: 'offline', extra: {} }, 'a socket that is not open is never «connected»');
+  assert.deepEqual(beatOf(true, qr, '201000000001'), { status: 'connected', extra: { phone: '201000000001' } }, 'a linked number: connected, with its phone');
+  assert.deepEqual(beatOf(true, null, null), { status: 'connected', extra: { phone: null } });
+
+  // the reports of one number reach the server in the order they were made, however long each takes — and one that fails
+  // does not stop the next
+  const queue = inOrder(); const seen = [];
+  const slow = (name, ms, fail) => () => new Promise((res, rej) => setTimeout(() => { seen.push(name); fail ? rej(new Error(name)) : res(name); }, ms));
+  const a = queue(slow('connecting', 30)); const b = queue(slow('qr', 1)); const c = queue(slow('lost', 1, true)); const d = queue(slow('offline', 1));
+  assert.equal(await a, 'connecting'); assert.equal(await b, 'qr'); await assert.rejects(c, /lost/); assert.equal(await d, 'offline');
+  assert.deepEqual(seen, ['connecting', 'qr', 'lost', 'offline']);
+
+  // 3 s → 60 s while WhatsApp cannot be reached; after a QR (fails back to 0, then 1 at its end) the next one comes after 3 s
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 20].map(retryMs), [3000, 6000, 12000, 24000, 48000, 60000, 60000, 60000]);
+  assert.equal(retryMs(0), 3000); assert.equal(retryMs(undefined), 3000);
+
+  // the service itself: every report of a number goes through its queue, the heartbeat asks beatOf, a QR clears the count
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  const inChannel = main.slice(main.indexOf('function startChannel'), main.indexOf('async function endChannel'));
+  assert.equal((inChannel.match(/report\(channel/g) || []).length, 1, 'only «say» calls report inside a number');
+  assert.match(inChannel, /beatOf\(st\.open, st\.last/); assert.match(inChannel, /if \(u\.qr\) \{ st\.fails = 0;/); assert.match(inChannel, /sleep\(retryMs\(st\.fails\)\)/);
 });

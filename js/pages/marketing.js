@@ -593,7 +593,7 @@
   const stateText = (link) => STATE_W[linkState(link)] + (backAt(link) ? ' لحد ' + backAt(link) : '');
   const stateChip = (link, attrs) => h('span', Object.assign({ class: 'cw-lnk st-' + linkState(link), 'data-cw-link-state': linkState(link), title: stateText(link) }, attrs || {}), h('i', { 'aria-hidden': 'true' }), STATE_W[linkState(link)]);
   function linkOff(name, link) {
-    const s = linkState(link); const card = (VTL().LINKS || {})[link] || name; const where = '«الإعدادات › الربط بالمنصات › الذكاء الاصطناعي»';
+    const s = linkState(link); const card = ((VTL() && VTL().LINKS) || {})[link] || name; const where = '«الإعدادات › الربط بالمنصات › الذكاء الاصطناعي»';
     const text = s === 'paused' ? name + ' موقوف مؤقتًا — بيرجع لوحده في ميعاده، أو الأدمن يدوس «كمّل» على كارت «' + card + '» في ' + where + '.'
       : name + ' مش مربوط — ' + (isAdmin() ? 'اربطه من كارت «' + card + '» في ' + where : 'الأدمن يربطه من كارت «' + card + '» في ' + where) + '، وأول ما يتربط هيبان هنا «مربوط» من غير رفريش.';
     if (!isAdmin()) { K.toast(text, 'info'); return; }
@@ -612,7 +612,7 @@
   }
   // the helpers whatever the tool (decision 34): the voice-over, the music and the cut — who does each and its account's state
   function helperRows() {
-    const V = VTL(); const tool = vtool(); const t = tool ? V.tool(tool) : null;
+    const V = VTL(); if (!V) return []; const tool = vtool(); const t = tool ? V.tool(tool) : null;
     return ['voice', 'music', 'cut'].map((what) => {
       const own = t && V.does(tool, what) ? [{ id: tool, name: t.short || t.name, link: t.link }] : [];
       const list = own.concat((V.HELPERS[what] || []).filter((x) => !own.some((o) => o.link === x.link)));
@@ -620,7 +620,7 @@
         ...list.map((x, i) => h('span', { class: 'cw-hlp' }, i ? ' · ' : '', h('bdi', null, x.name), ' ', stateChip(x.link, linkState(x.link) === 'on' ? null : { role: 'button', tabindex: '0', onClick: () => linkOff(x.name, x.link), onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); linkOff(x.name, x.link); } } }))));
     });
   }
-  const helpersBox = () => { const rows = helperRows(); return rows.length ? h('div', { class: 'cw-notes cw-helpers', 'data-cw-helpers': '' }, h('p', { class: 'cw-notes-t' }, 'التعليق والموسيقى والتجميع'), ...rows) : null; };
+  const helpersBox = () => { if (!VTS.r || !VTL()) return null; const rows = helperRows(); return rows.length ? h('div', { class: 'cw-notes cw-helpers', 'data-cw-helpers': '' }, h('p', { class: 'cw-notes-t' }, 'التعليق والموسيقى والتجميع'), ...rows) : null; };
   // the quality (Safwat: «720p افتراضي وتتغيّر»): the model's own list — one quality only = said in its line, no menu
   function qualitySelect(id, tool, md) {
     const V = VTL(); const q = V.quality(tool, md.id, vmedia().quality); if (!q || !md.hf || md.hf.res.length < 2) return null;

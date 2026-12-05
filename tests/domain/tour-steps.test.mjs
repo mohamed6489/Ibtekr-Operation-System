@@ -86,7 +86,7 @@ test('the settings map = the settings page\'s tabs and cards in order; every sec
   const map = TS.settingsMap();
   assert.deepEqual(map.map((g) => [g.group, g.sections.map((s) => s.id)]), PAGE);
   const all = map.flatMap((g) => g.sections.flatMap((s) => s.tours));
-  assert.equal(all.length, 39); assert.equal(new Set(all).size, 39); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات»)
+  assert.equal(all.length, 40); assert.equal(new Set(all).size, 40); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2)
   for (const g of map) for (const s of g.sections) { assert.ok(s.tours.length >= 1, s.name);
     for (const id of s.tours) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= (s.id === 'quick' ? 3 : 5), id + ' walks from the side menu');
       assert.match(TS.textsOf(id)[0], /افتح «الإعدادات» من القايمة|اضغط «إجراءات سريعة» فوق/, id); } }
@@ -106,6 +106,7 @@ test('who may: the settings are the admin\'s, the quick actions and the rest of 
   assert.deepEqual(all.filter((id) => !TS.may(id)), []);
   assert.deepEqual([TS.placeOf('edit.role').sec, TS.placeOf('edit.role').sub, TS.placeOf('edit.role').label], ['team', 'roles', 'الإعدادات › الفريق والصلاحيات']);
   assert.deepEqual([TS.placeOf('wipe.data').sec, TS.placeOf('wipe.data').sub], ['data', 'danger']);
+  assert.deepEqual([TS.placeOf('set.video').sec, TS.placeOf('set.video').sub], ['ai', 'vid']); // ز2 decision 49: the video tab
   assert.deepEqual([TS.placeOf('add.quick').sec, TS.placeOf('set.hr').sub], ['quick', '']);
   assert.equal(TS.placeOf('add.product'), null);
   set(null); assert.equal(TS.may('set.hr'), false);
@@ -115,13 +116,13 @@ test('a settings word in «إزاي…» finds its section\'s tour (the general 
   const cases = { 'إزاي أضيف عطلة': 'add.holiday', 'ازاي اغير يوم الصرف': 'set.hr', 'إزاي أمسح قاعدة العربون': 'delete.deposit', 'ازاي اضيف قاعدة عربون': 'add.deposit', 'إزاي أشغّل السحب التلقائي': 'set.inventory',
     'ازاي اغير بداية الاسبوع': 'set.general', 'إزاي أغيّر اللوجو': 'set.brand', 'ازاي اشوف سجل النشاط': 'set.activity', 'إزاي أظبط قفل الدخول': 'set.security', 'ازاي اصدر البيانات': 'set.data',
     'إزاي أمسح كل حاجة': 'wipe.data', 'ازاي اضيف نوع اجازة': 'add.leave', 'إزاي أرفع ورقة رسمية': 'add.doc', 'ازاي اضيف قاعدة للمساعد': 'add.kb', 'إزاي أغيّر مصادر الذكاء': 'edit.ai',
-    'ازاي اعدل صلاحيات الموظف': 'edit.teammate', 'إزاي أظبط ساعات الهدوء': 'set.quiet', 'ازاي اغير وقت الهدوء': 'set.quiet', 'إزاي أرتّب أقسام الجرس': 'set.bell', 'ازاي اغير ترتيب التنبيهات': 'set.bell', 'فين واجهة التنبيهات ازاي': 'set.bell', 'ازاي اعدل كشف الحساب': 'set.payments', 'إزاي أعدّل قواعد التأخير': 'set.makers',
+    'ازاي اعدل صلاحيات الموظف': 'edit.teammate', 'إزاي أظبط ساعات الهدوء': 'set.quiet', 'ازاي اغير وقت الهدوء': 'set.quiet', 'إزاي أرتّب أقسام الجرس': 'set.bell', 'إزاي أظبط الفيديو': 'set.video', 'ازاي اختار اداة الفيديو الافتراضية': 'set.video', 'إزاي أغيّر سقف كريدت الفيديو': 'set.video', 'ازاي اعدل تعليمات الفيديو': 'set.aiRules', 'ازاي اغير ترتيب التنبيهات': 'set.bell', 'فين واجهة التنبيهات ازاي': 'set.bell', 'ازاي اعدل كشف الحساب': 'set.payments', 'إزاي أعدّل قواعد التأخير': 'set.makers',
     // the others stay theirs
     'إزاي أضيف تنبيه': 'add.alert', 'إزاي أعدّل دور': 'edit.role', 'ازاي اربط منصة': 'add.integration', 'إزاي أضيف مساعد': 'add.ai', 'إزاي أسجّل عربون': 'add.money', 'ازاي اطلب اجازة': 'add.hr', 'إزاي أطلع تقرير': 'report' };
   for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
 });
 test('a card step is a «look»: explained by the name the screen gives it, never pressed for the member', () => {
-  for (const id of ['set.general', 'set.hr', 'set.brand', 'set.makers', 'set.inventory', 'set.payments', 'set.security', 'set.activity', 'set.data', 'wipe.data', 'edit.ai']) {
+  for (const id of ['set.general', 'set.hr', 'set.brand', 'set.makers', 'set.inventory', 'set.payments', 'set.security', 'set.activity', 'set.data', 'wipe.data', 'edit.ai', 'set.video']) {
     const looks = TS.get(id).steps.filter((s) => s.look); assert.ok(looks.length >= 2, id); for (const s of looks) assert.match(s.text, /^كارت «[^»]+»: /, id); }
   assert.match(TS.textsOf('wipe.data').join(' | '), /كارت «امسح كل حاجة»/);
 });

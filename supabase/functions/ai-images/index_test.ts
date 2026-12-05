@@ -2018,3 +2018,38 @@ Deno.test('phase ز: each scene its own way, tool and model — a Veo scene from
   const y0 = await vcall(Y.deps, 'video_clip', { scene: 0 });
   assertEquals([y0.res.status, Y.subs[0].model], [200, 'minimax/h3/image-to-video']);
 });
+
+// ز2 (decisions 46 and 47): the admin's default for new campaigns — video_tools says it (`def`, read against the catalog, and its tool as
+// `legacy`), a campaign with no tool of its own takes its tool (its model then one «من صورة» — such a campaign's scenes have frames), and a
+// campaign's own tool stays its own; bridge_balance = the linked account's plan and credits from its MCP (the admin only, a read)
+Deno.test('ز2: the default for new campaigns in video_tools and campaignTool; bridge_balance reads the Magnific account\'s plan and credits', async () => {
+  const seedDef = (def: any, own?: string) => { const s: any = structuredClone(VID_SEED); s.settings = [{ section: 'ai', data: { video: def } }]; if (own) s.mkt_campaigns[0].state.w.media.video.tool = own; return s; };
+  const mount = (sd: any) => { const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES }, env: { GEMINI_API_KEY: 'g-x', HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+    const veo: any[] = []; (x.deps as any).veo = { start: async (r: any) => { veo.push({ model: r.model, image: !!r.image }); return 'models/veo/operations/op' + veo.length; }, poll: async () => ({ done: false }), download: async () => ({ bytes: new Uint8Array(1), mime: 'video/mp4' }) };
+    (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); const { data } = await x.deps.db.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })((x.deps.db as any).rpc);
+    return { ...x, F, veo }; };
+  // a default «من وصف بس» on Veo Lite, 1:1, the model's own sound — read against the catalog and said whole
+  const D = mount(seedDef({ way: 'text', tool: 'veo', model: 'veo-3.1-lite-generate-preview', size: '1:1', voice: 'native' }));
+  const t = await vcall(D.deps, 'video_tools');
+  assertEquals([t.body.legacy, t.body.def], ['veo', { way: 'text', tool: 'veo', model: 'veo-3.1-lite-generate-preview', size: '1:1', voice: 'native' }]);
+  // a campaign with no tool of its own (frames on its scenes): Veo — its model one that makes «من صورة» (Lite does), the frame sent
+  const c = await vcall(D.deps, 'video_clip', { scene: 0 });
+  assertEquals([c.res.status, c.body.job?.data?.provider, c.body.job?.data?.model, D.veo[0]], [200, 'veo', 'veo-3.1-lite-generate-preview', { model: 'veo-3.1-lite-generate-preview', image: true }], JSON.stringify(c.body));
+  // a campaign's own tool stays its own (Higgsfield here), whatever the default
+  const O = mount(seedDef({ way: 'text', tool: 'veo', model: 'veo-3.1-lite-generate-preview' }, 'higgsfield'));
+  (O.deps as any).higgsfield = { estimate: async () => 0.3, submit: async () => 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158f1', status: async () => ({ done: false, queued: true }), download: async () => ({ bytes: new Uint8Array(1), mime: 'video/mp4' }), upload: async () => 'https://cdn.higgsfield.ai/up/1', cancel: async () => 'canceled', presets: async () => [] };
+  assertEquals((await vcall(O.deps, 'video_quote')).body.tool, 'higgsfield');
+  // no default, or an unknown tool = as before (the settings provider — Magnific here) and no `def`
+  for (const def of [undefined, { tool: 'sora', model: 'x' }]) { const t2 = await vcall(mount(seedDef(def)).deps, 'video_tools'); assertEquals([t2.body.legacy, t2.body.def], ['magnific', null]); }
+  // bridge_balance: the admin only; the account's plan and its credits from account_balance (cleaned — names and numbers only)
+  const B = mount(seedDef(undefined));
+  B.F.tools.account_balance = () => ({ plan: { tier: 'premium_plus', productName: 'Premium+ <b>', isPaidPlan: true, isUnlimitedMode: true, unlimitedAppliesHere: true }, credits: { available: 1200, totalPlan: 45000, spent: 43800, hasExtraCredits: false, scope: 'user' } });
+  assertEquals((await call(B.deps, { action: 'bridge_balance' }, 'jwt-mkt')).res.status, 401);
+  const b = await call(B.deps, { action: 'bridge_balance' }, 'jwt-admin');
+  assertEquals([b.res.status, b.body.plan, b.body.credits], [200, { name: 'Premium+  b', tier: 'premium_plus', paid: true, unlimited: true }, { available: 1200, total: 45000, spent: 43800 }]);
+  assertEquals(B.F.bridge.calls.filter((x: any) => x.name === 'account_balance').map((x: any) => x.args), [{}], 'a read with no arguments');
+  // no linked account = 503 not_linked, nothing asked
+  const N = setup({ bridge: videoBridge().bridge, seed: seedDef(undefined) });
+  const nb = await call(N.deps, { action: 'bridge_balance' }, 'jwt-admin');
+  assertEquals([nb.res.status, nb.body.error], [503, 'not_linked']);
+});

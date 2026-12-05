@@ -2102,7 +2102,7 @@
   // owner batch 2 decision 11 (0099): pause an integration for a while — the settings row «integrations» { paused: { key: ISO until } };
   // the server treats it as not linked until then (app_secret_env / the channel secret getters)
   const PAUSE_KEY = { woo: 'woo', anthropic: 'anthropic', claude: 'anthropic', openai: 'openai', gemini: 'gemini', elevenlabs: 'elevenlabs', higgsfield: 'higgsfield', magnific: 'magnific', resend: 'resend', messenger: 'meta', instagram: 'meta', wa: 'wa1', metaads: 'ads_meta', googleads: 'ads_google', tiktokads: 'ads_tiktok', youtube: 'youtube', serpapi: 'serpapi', fal: 'fal', runway: 'runway', kling: 'kling' };
-  const pauseKeyOf = (p) => PAUSE_KEY[p.id] || (p.kind === 'ads' ? 'ads_tiktok' : null);
+  const pauseKeyOf = (p) => (p.waCh ? (p.waKind === 'meta' ? p.waCh : null) : PAUSE_KEY[p.id] || (p.kind === 'ads' ? 'ads_tiktok' : null)); // 0214: a number on Meta pauses by its channel
   const pausedMap = () => { const r = SETT() && SETT().section ? SETT().section('integrations') : null; return r && r.paused && typeof r.paused === 'object' ? r.paused : {}; };
   const pausedUntil = (key) => { const v = key ? pausedMap()[key] : null; const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) && t > Date.now() ? v : null; };
   const untilLabel = (iso) => { const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); };
@@ -2131,6 +2131,85 @@
   }
   async function linkBridge() { const I = imgA(); if (!I || !I.bridgeLink) return; const r = await I.bridgeLink(); if (!r.ok) { K.toast(r.reason === 'not_configured' ? 'تطبيق السيستم مش متسجّل عند Magnific' : 'حصلت مشكلة — جرّب تاني', 'error'); return; } location.assign(r.url); }
   function unlinkBridge() { K.confirm({ title: 'إلغاء ربط حساب Magnific؟', text: 'الرفع هيرجع للطابور لحد ما تربط حساب تاني.', okLabel: 'إلغاء الربط', okType: 'danger', onOk: async () => { const r = await imgA().bridgeUnlink(); if (!r.ok) { K.toast('تعذّر الفصل', 'error'); return; } K.toast('اتلغى ربط حساب Magnific', 'success'); loadLinks(true); } }); }
+  // 0214 (Safwat 3 Dec — «أي عدد» · «أختار وقت الربط» · «تتنقل معاه»; docs/superpowers/plans/2026-12-03-wa-numbers.md decision 8): a card
+  // per WhatsApp number after WhatsApp 1's — its role, Meta or QR, its state; «ربط» (the makers' number not linked asks Meta or QR),
+  // «إلغاء الربط», «تعديل» (the role and the name — the old conversations move with the role), «إيقاف مؤقت» (a number on Meta), «حذف
+  // الرقم» (an extra number never linked, with no conversation) — and «+ رقم واتساب» in the tab's head
+  const WA_AUD = { customers: 'العملاء', vendors: 'المبتكرين' };
+  const isExtraWa = (id) => /^wa([4-9]|[1-9][0-9])$/.test(String(id || ''));
+  function waNumberCards(wc, wa) {
+    const nums = wc && Array.isArray(wc.numbers) ? wc.numbers : [];
+    return nums.filter((n) => n.id !== 'wa1').map((n) => {
+      const qr = n.kind !== 'meta'; const q = wa && wa.states ? wa.states[n.id] : null;
+      const on = qr ? (q ? q.status === 'connected' : n.status === 'connected') : n.linked && n.status === 'connected';
+      const pu = qr ? null : pausedUntil(n.id); const disp = (n.meta && n.meta.display) || n.number || (q && q.phone) || '';
+      return { id: 'wa:' + n.id, waCh: n.id, waKind: qr ? 'qr' : 'meta', waAud: n.aud, kind: 'social', conn: qr ? 'QR' : 'Meta (رسمي)', name: n.name, short: n.name, letter: 'W',
+        status: pu ? 'موقوف مؤقتًا' : on ? 'متصل' : 'غير متصل',
+        desc: 'رقم ' + WA_AUD[n.aud] + (n.id === 'wa3' ? ' — رسالة لكل أوردر جديد' : '') + ' · ' + (qr ? 'بالـ QR' : 'على Meta'),
+        last: pu ? 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط' : on ? 'متصل' + (disp ? ' · ' + disp : '')
+          : qr ? (n.id === 'wa2' ? 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR' : 'بيتربط بمسح QR من موبايل الرقم') : 'دوس «ربط» واختار الرقم من حساب Meta',
+        dir: '', secret: null, used: true, link: null, paused: pu };
+    });
+  }
+  const waName = (ch) => { const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; return c ? c.name : ch; };
+  function waQr(ch) {
+    const cs = window.IBPages.all().cs; const r = cs && cs.api && cs.api.qrConnect ? cs.api.qrConnect(ch) : 'missing';
+    if (r === 'off') K.toast('شغّل «ربط واتساب بالـ QR» الأول من «خدمة العملاء › القنوات › مفاتيح الإرسال»', 'error');
+    else if (r !== 'ok') { K.toast('افتح «خدمة العملاء › القنوات» واربطه من هناك'); location.hash = '#cs-channels'; }
+  }
+  function waLink(p) {
+    const ch = p.waCh;
+    if (p.waKind === 'qr' && ch !== 'wa2') { waQr(ch); return; } // the orders' number: by QR always
+    if (p.waKind === 'qr' && ch === 'wa2') { // decision 2: the makers' number — on Meta or by QR, chosen now
+      K.form({ title: 'ربط ' + p.name, values: { how: 'meta' },
+        note: U.InlineNote({ children: 'على Meta: رسمي والموبايل بيفضل شغّال — بس المبتكر اللي ماكلمكش في آخر 24 ساعة رسالته بتروح بقالب Meta معتمد وبفلوس على الرسالة. بالـ QR: نص في أي وقت من غير قالب، بس ربط مش رسمي (الإرسال الكتير ممكن يعرّض الرقم للحظر) ومحتاج الجسر شغّال على السيرفر.' }),
+        fields: (f, e, set) => [K.Radios({ label: 'هتربطه إزاي؟', name: 'wa-how', value: f.how, onChange: (v) => set('how', v), options: [{ value: 'meta', label: 'على Meta (رسمي)', hint: 'Embedded Signup أو توكن System User' }, { value: 'qr', label: 'بالـ QR', hint: 'من موبايل الرقم — الجسر على السيرفر' }] })],
+        submitLabel: 'كمّل', submit: (f) => { if (f.how === 'qr') waQr(ch); else location.assign('wa-connect.html?ch=' + ch); } });
+      return;
+    }
+    location.assign('wa-connect.html?ch=' + encodeURIComponent(ch));
+  }
+  function waUnlink(p) {
+    const ch = p.waCh;
+    if (p.waKind === 'qr') { K.confirm({ title: 'فصل ' + p.name + '؟', text: 'الرقم هيتفك من السيستم (زي «تسجيل الخروج» من الأجهزة المرتبطة) — الرسايل الجديدة مش هتوصل لحد ما تربطه تاني. المحادثات القديمة بتفضل.', okLabel: 'فصل', okType: 'danger', onOk: async () => { const r = await csA().waLogout(ch); if (!r.ok) { K.toast('تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتبعت أمر الفصل — بيتنفذ في خلال دقيقة', 'success'); loadLinks(true); } }); return; }
+    K.confirm({ title: 'إلغاء ربط ' + p.name + '؟', text: 'الرسايل الجديدة على الرقم ده مش هتوصل السيستم لحد ما تربطه تاني. الموبايل وتطبيق WhatsApp Business بيفضلوا شغالين، والمحادثات اللي في السيستم بتفضل.' + (ch === 'wa2' ? ' والربط الجاي بيسألك تاني: Meta ولا QR.' : ''), okLabel: 'إلغاء الربط', okType: 'danger',
+      onOk: async () => { const r = await csA().disconnect(ch); if (!r.ok) { K.toast(r.message || 'تعذّر الفصل', 'error'); return; } LOGV('settings.integration.disconnect', p.name); K.toast('اتلغى ربط ' + p.name, 'success'); loadLinks(true); } });
+  }
+  // the role and the name (decision 4): the old conversations move with the role — the answer says how many moved and stayed
+  function waNumEdit(ch) {
+    const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; if (!c) { K.toast('الرقم مش موجود — اعمل «حدّث الحالة»', 'error'); return; }
+    const orders = ch === 'wa3';
+    const defName = 'واتساب ' + String(ch).slice(2) + ' · ' + WA_AUD[c.aud || 'customers']; // the default name follows the role (0214 cs_wa_default_name)
+    K.form({ title: 'تعديل ' + c.name, values: { aud: c.aud || 'customers', name: c.name === defName ? '' : c.name || '' },
+      note: U.InlineNote({ children: orders ? 'رقم الأوردرات للعملاء دايمًا — بيتغيّر اسمه بس.' : 'لو غيّرت الدور، المحادثات القديمة بتتنقل معاه: للمبتكرين = المبتكر صاحب الرقم (وإلا برقمه)، وللعملاء = العميل صاحب الرقم (وإلا عميل جديد برقمه).' }),
+      fields: (f, e, set) => [orders ? null : K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-aud', value: f.aud, error: e.aud, onChange: (v) => set('aud', v), options: [{ value: 'customers', label: 'العملاء', hint: 'شات العملاء + الرد الآلي' }, { value: 'vendors', label: 'المبتكرين', hint: 'شات المبتكرين + رسايل تنبيهاتهم' }] }),
+        K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · الدور» — بيظهر في خدمة العملاء' })],
+      validate: (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; return er; },
+      submitLabel: 'حفظ',
+      submit: async (f) => {
+        const r = await A.waNumberSet(ch, { audience: orders ? 'customers' : f.aud, name: f.name }); if (!r.ok) { K.toast(r.message || 'تعذّر الحفظ', 'error'); return false; }
+        LOGV('settings.wa.edit', ch + ' · ' + (orders ? 'customers' : f.aud));
+        K.toast((r.moved ? 'اتحفظ — اتنقلت ' + r.moved + ' محادثة' : 'اتحفظ') + (r.kept ? ' · ' + r.kept + ' محادثة اتفتحت باليد فضلت مكانها' : ''), 'success'); loadLinks(true);
+      } });
+  }
+  function waNumAdd() {
+    const A = csA(); if (!A || !A.waNumberAdd) { K.toast('خدمة العملاء مش جاهزة — جرّب تاني', 'error'); return; }
+    K.form({ title: 'إضافة رقم واتساب', values: { aud: 'customers', name: '' },
+      note: U.InlineNote({ children: 'الرقم الجديد بيتربط رسمي على Meta (رقم WhatsApp Business في حساب Meta بتاعك) — بعد الإضافة دوس «ربط».' }),
+      fields: (f, e, set) => [K.Radios({ label: 'الرقم ده لمين؟', name: 'wa-add-aud', required: true, value: f.aud, error: e.aud, onChange: (v) => set('aud', v), options: [{ value: 'customers', label: 'العملاء', hint: 'شات العملاء + الرد الآلي' }, { value: 'vendors', label: 'المبتكرين', hint: 'شات المبتكرين + رسايل تنبيهاتهم' }] }),
+        K.field.text('name', 'اسم الرقم', f, e, set, { help: 'فاضي = «واتساب N · الدور»' })],
+      validate: (f) => { const er = {}; const n = String(f.name || '').trim(); if (n && (n.length < 2 || n.length > 60 || /[<>]/.test(n))) er.name = 'الاسم من 2 لـ 60 حرف من غير < >'; return er; },
+      submitLabel: 'إضافة الرقم',
+      submit: async (f) => {
+        const r = await A.waNumberAdd({ audience: f.aud, name: f.name }); if (!r.ok) { K.toast(r.message || 'تعذّر الإضافة', 'error'); return false; }
+        LOGV('settings.wa.add', r.id + ' · ' + f.aud); await loadLinks(true);
+        K.confirm({ title: 'اتضاف ' + waName(r.id), text: 'تربطه دلوقتي على Meta؟', okLabel: 'ربط دلوقتي', onOk: () => location.assign('wa-connect.html?ch=' + r.id) });
+      } });
+  }
+  function waNumRemove(p) {
+    K.confirm({ title: 'حذف ' + p.name + '؟', text: 'الرقم بيتشال من السيستم (مااتربطش ومفيش عليه محادثات).', okLabel: 'حذف الرقم', okType: 'danger',
+      onOk: async () => { const r = await csA().waNumberRemove(p.waCh); if (!r.ok) { K.toast(r.message || 'تعذّر الحذف', 'error'); return; } LOGV('settings.wa.remove', p.waCh); K.toast('اتشال ' + p.name, 'success'); loadLinks(true); } });
+  }
   function buildIntegrations() {
     const cards = LINKS.cards.length ? LINKS.cards : [{ id: 'woo', kind: 'site', name: 'WooCommerce', secret: 'woo', used: true }];
     const c = LINKS.conns || {}; const cs = c.cs && !c.cs.down ? c.cs : null; const wa = c.wa && !c.wa.down ? c.wa : null; const ads = c.ads && !c.ads.down && c.ads.ads ? c.ads.ads : null; const mg = c.magnific && !c.magnific.down ? c.magnific : null; const nt = c.notify && !c.notify.down ? c.notify : null; const wc = c.waCloud && !c.waCloud.down ? c.waCloud : null;
@@ -2152,6 +2231,9 @@
     Object.keys(LINKS.links).forEach((n) => { if (!/^(mcp|custom)_/.test(n)) return; const l = LINKS.links[n]; const nm = (l.fields && l.fields.name) || n; list.push({ id: n, kind: 'ai', conn: n.startsWith('mcp_') ? 'MCP' : (l.fields && l.fields.conn) || 'API', name: nm, short: nm, letter: String(nm).charAt(0), status: l.ready ? 'متصل' : 'غير متصل', desc: (l.fields && l.fields.desc) || (n.startsWith('mcp_') ? 'سيرفر MCP — السيستم بيستعمل أدواته' : 'أداة مربوطة'), last: l.linked_at ? 'اتربط ' + ago(l.linked_at) : '', dir: '', secret: n, used: true, link: l, custom: true }); });
     // EasyOrders: listed as a store platform to come (no card on the server yet)
     if (!list.some((x) => x.id === 'easyorders') && !storeReady('easyorders')) list.push({ soon: true, id: 'easyorders', kind: 'site', conn: 'API', name: 'EasyOrders', short: 'EasyOrders', letter: 'E', status: 'قريبًا', desc: 'متجر EasyOrders — الأوردرات والمنتجات', last: 'الربط والمزامنة مع EasyOrders بيتجهّزوا — هيتفتحوا أول ما يخلصوا', dir: '', secret: null, used: false, link: null });
+    // 0214: a card per WhatsApp number after WhatsApp 1's (the cs-whatsapp status lists them; the QR state from the bridge)
+    const wIdx = list.findIndex((x) => x.id === 'wa'); const nums = waNumberCards(wc, wa);
+    if (nums.length) list.splice(wIdx >= 0 ? wIdx + 1 : list.length, 0, ...nums);
     C.integrations.splice(0, C.integrations.length, ...list);
   }
   // the read in flight is shared (the chat's steps wait on it — 2026-11-29-settings-chat.md), and «ib:settings-links» says it landed
@@ -2176,10 +2258,18 @@
       const out = [];
       if (p.soon) { out.push(h('button', { type: 'button', class: 'btn btn-sm', disabled: true, 'data-integ-soon': p.id }, 'قريبًا')); return out; } // a store platform not ready yet (the owner 17 Nov)
       if (p.id === 'woo') out.push(Button({ type: p.status === 'متصل' ? 'default' : 'primary', size: 'sm', label: p.status === 'متصل' ? 'الإعدادات' : 'ربط', attrs: { 'data-integ-open': p.id }, onClick: () => { st.integ = 'woo'; R(); window.scrollTo(0, 0); } }));
+      else if (p.waCh) { // 0214: a WhatsApp number after WhatsApp 1
+        const on = p.status === 'متصل' || !!p.paused;
+        out.push(on ? Button({ size: 'sm', type: 'text', label: 'إلغاء الربط', attrs: { 'data-wa-unlink': p.waCh }, onClick: () => waUnlink(p) })
+          : Button({ type: 'primary', size: 'sm', label: 'ربط', attrs: { 'data-wa-link': p.waCh }, onClick: () => waLink(p) }));
+        out.push(Button({ size: 'sm', type: 'text', label: 'تعديل', attrs: { 'data-wa-edit': p.waCh }, onClick: () => waNumEdit(p.waCh) }));
+        if (!on && isExtraWa(p.waCh)) out.push(Button({ size: 'sm', type: 'text', label: 'حذف الرقم', attrs: { 'data-wa-remove': p.waCh }, onClick: () => waNumRemove(p) }));
+      }
       else if (p.id === 'messenger' || p.id === 'instagram' || p.id === 'wa') { // decision 12: the channels link here
         const on = p.status === 'متصل' || !!p.paused;
         out.push(on ? Button({ size: 'sm', type: 'text', label: 'إلغاء الربط', attrs: { 'data-integ-unlink': p.id }, onClick: () => unlinkMeta(p) })
           : Button({ type: 'primary', size: 'sm', label: 'ربط', attrs: { 'data-integ-connect': p.id }, onClick: () => (p.id === 'wa' ? location.assign('wa-connect.html') : linkMeta(p)) }));
+        if (p.id === 'wa') out.push(Button({ size: 'sm', type: 'text', label: 'تعديل', attrs: { 'data-wa-edit': 'wa1' }, onClick: () => waNumEdit('wa1') })); // 0214: its role and name
       } else if (p.kind === 'social') out.push(K.Tag('neutral', 'مفيش ربط'));
       else if (p.kind === 'ads') { // decision 12: the ad accounts link here (the marketing page's own popup)
         const k = adsKeyOf(p); const on = p.status !== 'غير متصل';
@@ -2200,7 +2290,7 @@
       K.Section(tabLabel, h('div', { class: 'integ-grid' }, inTab.length ? inTab.map((p) => h('div', { class: 'card integ', 'data-integ': p.id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, p.letter), h('div', null, h('b', null, p.name), h('div', { class: 't-small help' }, p.desc)), K.Tag(tagFor(p.status), p.status)),
         p.conn ? h('div', { class: 'integ-conn' }, K.Tag('neutral', 'ربط: ' + p.conn), p.link && p.link.fields && Object.keys(p.link.fields).length ? K.Tag('neutral', Object.keys(p.link.fields).filter((k) => SECRETISH.includes(k)).map((k) => p.link.fields[k]).join(' · ')) : null) : null,
         h('div', { class: 't-small' }, p.last), h('div', { class: 'acts-inline start' }, actions(p)))) : K.Empty('مفيش منصات في التاب ده', '')),
-        [Button({ type: 'text', size: 'sm', label: 'حدّث الحالة', attrs: { 'data-integ-refresh': '' }, onClick: () => loadLinks(true) }), tab === 'ai' || tab === 'site' ? Button({ type: 'primary', size: 'sm', icon: 'plus', label: tab === 'ai' ? 'ربط أداة أو سيرفر MCP' : 'ربط منصة تانية', attrs: { 'data-integ-add': tab }, onClick: () => addIntegration(tab) }) : null].filter(Boolean), { sub: SUBS[tab] })];
+        [Button({ type: 'text', size: 'sm', label: 'حدّث الحالة', attrs: { 'data-integ-refresh': '' }, onClick: () => loadLinks(true) }), tab === 'social' ? Button({ type: 'primary', size: 'sm', icon: 'plus', label: 'رقم واتساب', attrs: { 'data-wa-add': '' }, onClick: waNumAdd }) : null, tab === 'ai' || tab === 'site' ? Button({ type: 'primary', size: 'sm', icon: 'plus', label: tab === 'ai' ? 'ربط أداة أو سيرفر MCP' : 'ربط منصة تانية', attrs: { 'data-integ-add': tab }, onClick: () => addIntegration(tab) }) : null].filter(Boolean), { sub: SUBS[tab] })];
   }
   function fieldInputs(secret, f, e, set, link) {
     return fieldsOfName(secret).map((k) => {
@@ -3343,7 +3433,7 @@
   function hydrateMakerRules() { const V = window.IBVendors; const all = V && V.store && V.store.all ? V.store.all() : []; const risk = Number(C.makers.risk) || 9, late = Number(C.makers.late) || 11; C.makerRules.splice(0, C.makerRules.length, ...all.filter((v) => v.status !== 'inactive').map((v) => [v.name, (v.leadDays || 7) + ' يوم', 'يوم ' + risk, 'يوم ' + late, v.leadDays && v.leadDays !== 7 ? 'مدخل يدويًا' : 'الافتراضي', '—'])); }
   function makers() { return makersV6(); } // owner batch 2 decision 17: no per-maker rules — a maker's making days live in his file
 
-  window.IBPages.register('settings', { title: 'الإعدادات', adminOnly: true, hash: (hs) => { const m = /^settings(?:-([a-z]+))?$/.exec(hs); if (!m) return false; const target = m[1] && SECTIONS.some((s) => s[0] === m[1]) ? m[1] : 'home'; if (st.dirty && target !== st.sec) { setTimeout(() => leave(() => { st.sec = target; st.integ = null; try { history.replaceState(null, '', target === 'home' ? '#settings' : '#settings-' + target); } catch (e) { /* */ } R(); window.scrollTo(0, 0); }), 0); return true; } st.sec = target; return true; }, defaultHash: () => (st.sec === 'home' ? 'settings' : 'settings-' + st.sec), view, canLeave: (go) => leave(go), api: { aiRules: () => (S.aiRules = S.aiRules || AI_DEF()), reload: () => { hydrated = false; if (SETT()) SETT().load().then(() => { hydrateAll(); R(); }); }, hydrate: hydrateAll, exportData: (id, o) => exportDialog(DG().group(id), o), importData: (id, mode, o) => { const g = DG().group(id); importWizard(g, mode || modesOf(g)[0], o); }, templates: (id, mode, o) => { const g = DG().group(id); templateDialog(g, mode || modesOf(g)[0], o); }, setIntegration, memberChans: (id) => { const m = K.store.members.find((x) => x.id === id); if (m) memberChans(m); }, openSocial: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'social'; R(); window.scrollTo(0, 0); }, openIntegrations: (tab) => { st.integ = null; st.itab = tab || 'site'; if (window.IBPages.current === 'settings' && st.sec === 'integrations') R(); else location.hash = '#settings-integrations'; }, openAgents: (a) => { st.aiTab = 'agents'; st.kbAgent = a || 'all'; if (window.IBPages.current === 'settings' && st.sec === 'ai') R(); else location.hash = '#settings-ai'; }, openWa: () => { st.sec = 'integrations'; st.integ = 'wa'; R(); window.scrollTo(0, 0); }, addWa: () => { st.sec = 'integrations'; st.integ = 'wa'; R(); waEdit(); }, makerRules: () => C.makerRules, integrations: () => C.integrations, activityLog: () => C.activity, backup: () => C.backup, perms: () => C.perms, roles: () => liveNames(), roleIndex, rolePopup: (r, o) => rolePopup(r, roleIndex(r), o), lists: listsMap, addListValue, removeListValue,
+  window.IBPages.register('settings', { title: 'الإعدادات', adminOnly: true, hash: (hs) => { const m = /^settings(?:-([a-z]+))?$/.exec(hs); if (!m) return false; const target = m[1] && SECTIONS.some((s) => s[0] === m[1]) ? m[1] : 'home'; if (st.dirty && target !== st.sec) { setTimeout(() => leave(() => { st.sec = target; st.integ = null; try { history.replaceState(null, '', target === 'home' ? '#settings' : '#settings-' + target); } catch (e) { /* */ } R(); window.scrollTo(0, 0); }), 0); return true; } st.sec = target; return true; }, defaultHash: () => (st.sec === 'home' ? 'settings' : 'settings-' + st.sec), view, canLeave: (go) => leave(go), api: { aiRules: () => (S.aiRules = S.aiRules || AI_DEF()), reload: () => { hydrated = false; if (SETT()) SETT().load().then(() => { hydrateAll(); R(); }); }, hydrate: hydrateAll, exportData: (id, o) => exportDialog(DG().group(id), o), importData: (id, mode, o) => { const g = DG().group(id); importWizard(g, mode || modesOf(g)[0], o); }, templates: (id, mode, o) => { const g = DG().group(id); templateDialog(g, mode || modesOf(g)[0], o); }, setIntegration, memberChans: (id) => { const m = K.store.members.find((x) => x.id === id); if (m) memberChans(m); }, openSocial: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'social'; R(); window.scrollTo(0, 0); }, openIntegrations: (tab) => { st.integ = null; st.itab = tab || 'site'; if (window.IBPages.current === 'settings' && st.sec === 'integrations') R(); else location.hash = '#settings-integrations'; }, openAgents: (a) => { st.aiTab = 'agents'; st.kbAgent = a || 'all'; if (window.IBPages.current === 'settings' && st.sec === 'ai') R(); else location.hash = '#settings-ai'; }, openWa: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'social'; R(); window.scrollTo(0, 0); }, addWa: () => { st.sec = 'integrations'; st.integ = null; st.itab = 'social'; R(); waNumAdd(); }, /* 0214: the numbers' cards in «وسائل التواصل» */ makerRules: () => C.makerRules, integrations: () => C.integrations, activityLog: () => C.activity, backup: () => C.backup, perms: () => C.perms, roles: () => liveNames(), roleIndex, rolePopup: (r, o) => rolePopup(r, roleIndex(r), o), lists: listsMap, addListValue, removeListValue,
     // the developer's chat (docs/superpowers/plans/2026-11-29-settings-chat.md decision 5): the lists it asks from and the popups it opens
     chatReady, chatIntegrations, chatRoles, chatMembers, integrationAct, roleAdd, roleOpen, roleDeleteOpen, memberAct, openWoo,
     // phase 2 (decisions 8–11): the lists, the AI

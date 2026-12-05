@@ -1,0 +1,86 @@
+// WhatsApp numbers on Meta, any count, each for the customers or the makers (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-wa-numbers.md):
+// the pure rules every sender shares — the channel shape, each number's Vault secret, the default name, the next id, the number the system
+// writes from (decision 6), the 24-hour window and each number's daily cap (decision 7).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  WA_RE, isWa, ORDERS, QR_OK, secretName, numberOf, defaultName, nextId, waRows, isMetaWa, isQrWa, audienceOf, numberFor, conversationFor, WINDOW_MS, windowOpen, capOf,
+} from '../../supabase/functions/_shared/wa-numbers.js';
+import { channelLabel } from '../../supabase/functions/_shared/cs-auto.js';
+
+const SQL = readFileSync(new URL('../../supabase/migrations/0214_wa_numbers.sql', import.meta.url), 'utf8');
+
+test('the channel shape: wa1 … wa99 (the migration\'s checks say the same)', () => {
+  for (const ok of ['wa1', 'wa2', 'wa3', 'wa4', 'wa10', 'wa99']) assert.ok(isWa(ok), ok);
+  for (const no of ['wa0', 'wa100', 'wa01', 'whatsapp', 'messenger', '', null, 4]) assert.equal(isWa(no), false, String(no));
+  assert.equal(WA_RE.source, '^wa[1-9][0-9]?$');
+  assert.ok(SQL.includes("'^wa[1-9][0-9]?$'"), 'the SQL checks use the same shape');
+  assert.equal(ORDERS, 'wa3'); assert.deepEqual(QR_OK, ['wa1', 'wa2', 'wa3']);
+  assert.equal(numberOf('wa12'), 12); assert.ok(Number.isNaN(numberOf('x')));
+});
+
+test('each Meta number its own Vault secret: WhatsApp 1 keeps «meta_wa», another «meta_wa_<channel>» — the names cs_secret_name_ok takes', () => {
+  assert.equal(secretName('wa1'), 'meta_wa');
+  assert.equal(secretName('wa2'), 'meta_wa_wa2'); assert.equal(secretName('wa17'), 'meta_wa_wa17');
+  assert.equal(secretName('messenger'), null); assert.equal(secretName('wa100'), null);
+  const re = /p_name ~ '(\^meta_wa_wa[^']+)'/.exec(SQL); assert.ok(re, 'the SQL name rule');
+  const sqlRe = new RegExp(re[1]);
+  for (const id of ['wa2', 'wa9', 'wa10', 'wa99']) assert.ok(sqlRe.test(secretName(id)), id);
+  assert.equal(sqlRe.test('meta_wa_wa1'), false, 'WhatsApp 1 is «meta_wa» only');
+});
+
+test('the default name and the next id follow the SQL (cs_wa_default_name / cs_wa_number_add)', () => {
+  assert.equal(defaultName('wa4', 'customers'), 'واتساب 4 · العملاء');
+  assert.equal(defaultName('wa5', 'vendors'), 'واتساب 5 · المبتكرين');
+  assert.ok(SQL.includes("'واتساب ' || substr(p_id, 3) || ' · '"), 'the SQL builds the same words');
+  assert.ok(SQL.includes("'المبتكرين'") && SQL.includes("'العملاء'"));
+  assert.equal(nextId(['wa1', 'wa2', 'wa3']), 'wa4');
+  assert.equal(nextId(['wa1', 'wa2', 'wa3', 'wa7', 'messenger']), 'wa8');
+  assert.equal(nextId([]), 'wa4', 'from wa4 always');
+  assert.equal(nextId(['wa99']), null, 'no room past wa99');
+});
+
+test('the WhatsApp rows in their number\'s order; Meta / QR; the role (Messenger / Instagram are the customers\')', () => {
+  const rows = [{ id: 'messenger', kind: 'meta' }, { id: 'wa10', kind: 'meta', audience: 'vendors' }, { id: 'wa2', kind: 'qr', audience: 'vendors' }, { id: 'wa1', kind: 'meta', audience: 'customers' }, null];
+  assert.deepEqual(waRows(rows).map((r) => r.id), ['wa1', 'wa2', 'wa10']);
+  assert.equal(isMetaWa(rows[1]), true); assert.equal(isMetaWa(rows[0]), false, 'Messenger is not a WhatsApp number');
+  assert.equal(isQrWa(rows[2]), true); assert.equal(isQrWa(rows[1]), false);
+  assert.equal(audienceOf({ audience: 'vendors' }), 'vendors'); assert.equal(audienceOf({}), 'customers'); assert.equal(audienceOf(null), 'customers');
+  assert.equal(channelLabel('wa1'), 'واتساب 1'); assert.equal(channelLabel('wa3'), 'واتساب الأوردرات'); assert.equal(channelLabel('wa12'), 'واتساب 12');
+});
+
+test('decision 6 — the number the system writes from: the role\'s home number (wa1 / wa2) when linked, else the first linked of the role, else the home one; never the orders\' number', () => {
+  const R = (id, audience, status = 'disconnected', kind = 'meta') => ({ id, audience, status, kind });
+  assert.equal(numberFor([R('wa1', 'customers', 'connected'), R('wa4', 'customers', 'connected')], 'customers'), 'wa1');
+  assert.equal(numberFor([R('wa1', 'customers'), R('wa4', 'customers', 'connected')], 'customers'), 'wa4', 'WhatsApp 1 off → the linked one');
+  assert.equal(numberFor([R('wa1', 'customers'), R('wa4', 'customers')], 'customers'), 'wa1', 'none linked → the home number (a row waits there)');
+  assert.equal(numberFor([R('wa3', 'customers', 'connected', 'qr')], 'customers'), null, 'the orders\' number is never the system\'s');
+  assert.equal(numberFor([R('wa1', 'vendors', 'connected'), R('wa2', 'customers', 'connected')], 'vendors'), 'wa1', 'by the number\'s own role (the admin changed it)');
+  assert.equal(numberFor([R('wa2', 'vendors', 'connected', 'qr'), R('wa5', 'vendors', 'connected')], 'vendors'), 'wa2');
+  assert.equal(numberFor([], 'vendors'), null);
+});
+
+test('decision 6 — a person\'s conversation: on a linked number of the role (the latest); none there while the role has a linked number → a new one there; nothing linked → his latest', () => {
+  const rows = [{ id: 'wa1', audience: 'customers', status: 'disconnected' }, { id: 'wa4', audience: 'customers', status: 'connected' }, { id: 'wa2', audience: 'vendors', status: 'connected' }, { id: 'wa3', audience: 'customers', status: 'connected' }];
+  const c = (id, channel, at) => ({ id, channel, updated_at: at });
+  assert.equal(conversationFor([c('a', 'wa1', '2026-12-02'), c('b', 'wa4', '2026-12-01')], rows, 'customers').id, 'b', 'the linked number first, even older');
+  assert.equal(conversationFor([c('a', 'wa1', '2026-12-02')], rows, 'customers'), null, 'his only one is on a number that is off while wa4 is on → a new one on wa4');
+  assert.equal(conversationFor([c('a', 'wa3', '2026-12-02'), c('m', 'messenger', '2026-12-03')], rows, 'customers'), null, 'the orders\' number and the page are not the role\'s numbers');
+  assert.equal(conversationFor([c('v', 'wa2', '2026-12-02'), c('w', 'wa4', '2026-12-03')], rows, 'vendors').id, 'v', 'a makers\' conversation on the makers\' number only');
+  const off = rows.map((r) => ({ ...r, status: 'disconnected' }));
+  assert.equal(conversationFor([c('a', 'wa1', '2026-12-01'), c('b', 'wa4', '2026-12-02')], off, 'customers').id, 'b', 'nothing linked: his latest (it waits there, like before)');
+  assert.equal(conversationFor([], rows, 'customers'), null);
+});
+
+test('decision 7 — the 24-hour window and each number\'s daily cap (the auto-reply settings for wa1 … wa3, the row\'s own after)', () => {
+  const now = Date.parse('2026-12-03T12:00:00Z');
+  assert.equal(windowOpen('2026-12-03T00:00:01Z', now), true);
+  assert.equal(windowOpen(new Date(now - WINDOW_MS).toISOString(), now), false);
+  assert.equal(windowOpen(null, now), false); assert.equal(windowOpen('x', now), false);
+  const daily = { wa1: 250, wa2: 150, wa3: 120 };
+  assert.equal(capOf(daily, { id: 'wa2', cap_per_day: 999 }), 150, 'the settings win for the three old numbers');
+  assert.equal(capOf(daily, { id: 'wa4', cap_per_day: 80 }), 80, 'a number added later: its own row');
+  assert.equal(capOf(daily, 'wa5'), 250, 'no row → 250 (Meta\'s first tier)');
+  assert.equal(capOf(null, { id: 'wa1' }), 250);
+});

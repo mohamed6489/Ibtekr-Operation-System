@@ -25,7 +25,7 @@
   // S.customers / convs / segments / campaigns / channels are the adapter's arrays (same objects — a write through IBCS updates them
   // and ib:cs re-renders); vendors are built from IBVendors + IBOrders; templates / quick / rules / auto are the adapter's too (phase 6.5).
   const CHAN_USE = { wa1: 'الاستخدام: الشات + الحملات · العملاء', wa2: 'الاستخدام: شات المبتكرين', wa3: 'الاستخدام: رسالة لكل أوردر جديد (الرد الآلي) + ردود العملاء عليها — من غير حملات', messenger: 'الرسايل الخاصة + تعليقات بوستات فيسبوك', instagram: 'الـ DM + تعليقات البوستات والريلز', tiktok: 'الرسايل والتعليقات (حسب المتاح من تيك توك)' };
-  const CHAN_WHO = { wa3: 'رقم منفصل للأوردرات · ربط QR من الجسر على السيرفر (مش رسمي — tools/deploy.md §2.7.158)', wa1: 'رقم واتساب البيزنس · ربط رسمي من Meta (والموبايل شغال عادي)', wa2: 'رقم المبتكرين · ربط QR (المرحلة الأخيرة)', messenger: 'صفحة Ibtekr Club · ربط رسمي من Meta', instagram: '@ibtekr.club · ربط رسمي من Meta', tiktok: '@ibtekr.club · مفيش API رسايل عام' };
+  const CHAN_WHO = { wa3: 'رقم منفصل للأوردرات · ربط QR من الجسر على السيرفر (مش رسمي — tools/deploy.md §2.7.158)', wa1: 'رقم واتساب البيزنس · ربط رسمي من Meta (والموبايل شغال عادي)', wa2: 'رقم المبتكرين · على Meta (رسمي) أو بالـ QR — الاختيار وقت الربط', messenger: 'صفحة Ibtekr Club · ربط رسمي من Meta', instagram: '@ibtekr.club · ربط رسمي من Meta', tiktok: '@ibtekr.club · مفيش API رسايل عام' };
   const EMPTY = { customers: [], convs: [], segments: [], campaigns: [], channels: {}, settings: {} };
   const STATIC = { recipients: [], blocked: [] };
   const S = new Proxy(STATIC, {
@@ -103,10 +103,18 @@
   // the layout changes at 1280 / 1024 (a window resized, a tablet turned): drawn again, so the column or the sheet follows
   ['(max-width:1279px)', '(max-width:1023px)'].forEach((q) => { const m = window.matchMedia ? window.matchMedia(q) : null; if (m && m.addEventListener) m.addEventListener('change', () => { if (!sheetOn()) st.panelSheet = null; if (window.IBPages && window.IBPages.current === 'cs' && st.tab === 'inbox') R(); }); });
   const conv = () => S.convs.find((c) => c.id === st.sel[st.seg]);
-  const whoName = (c) => (c.who ? (c.seg === 'vendors' ? (V(c.who) || { name: 'مبتكر' }).name : cuName(C(c.who))) : c.handle || '—');
+  // 0214 decision 3 («تظهر برقمه»): a number that is no maker's writing on a makers' number shows by its number (its WhatsApp name beside it)
+  const whoName = (c) => (c.who ? (c.seg === 'vendors' ? (V(c.who) || { name: 'مبتكر' }).name : cuName(C(c.who))) : c.seg === 'vendors' && c.externalId ? (c.handle ? c.handle + ' · ' : '') + c.externalId : c.handle || '—');
   const isWA = (c) => c.platform === 'whatsapp';
+  // 0214 (Safwat 3 Dec — any count of WhatsApp numbers, each for the customers or the makers): a WhatsApp channel by its shape, the
+  // numbers of a role, and the number «رسالة جديدة» / «افتح المحادثة» writes from (WhatsApp 1 / 2 when linked, else a linked one of the role)
+  const isWaCh = (id) => /^wa[1-9][0-9]?$/.test(String(id || ''));
+  const waOf = (aud) => Object.keys(S.channels).filter((k) => isWaCh(k) && k !== 'wa3' && (S.channels[k].aud || 'customers') === aud).sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)));
+  const waHome = (aud) => { const all = waOf(aud); const home = aud === 'vendors' ? 'wa2' : 'wa1'; const on = all.filter((k) => S.channels[k].status === 'connected'); return on.includes(home) ? home : on[0] || (all.includes(home) ? home : all[0]) || home; };
+  const chanUse = (id, c) => (isWaCh(id) && id !== 'wa3' ? ((c.aud || 'customers') === 'vendors' ? 'الاستخدام: شات المبتكرين + رسايل تنبيهاتهم' : id === 'wa1' ? CHAN_USE.wa1 : 'الاستخدام: الشات + الرد الآلي · العملاء') : CHAN_USE[id] || '');
+  const chanWho = (id, c) => CHAN_WHO[id] || (isWaCh(id) ? 'رقم ' + ((c.aud || 'customers') === 'vendors' ? 'المبتكرين' : 'العملاء') + ' · ربط رسمي من Meta' : '');
   const chanKey = (c) => c.channel || (c.seg === 'vendors' ? 'wa2' : c.platform === 'whatsapp' ? 'wa1' : c.platform === 'facebook' ? 'messenger' : c.platform);
-  const chanLabel = (c) => (c.seg === 'vendors' ? 'واتساب 2 · المبتكرين' : c.seg === 'comments' ? (c.platform === 'instagram' ? 'إنستجرام · @ibtekr.club' : c.platform === 'tiktok' ? 'تيك توك · @ibtekr.club' : 'فيسبوك · Ibtekr Club') : c.platform === 'whatsapp' ? 'واتساب 1 · العملاء' : PL[c.platform][0]);
+  const chanLabel = (c) => (isWaCh(c.channel) && S.channels[c.channel] ? S.channels[c.channel].name : c.seg === 'vendors' ? 'واتساب 2 · المبتكرين' : c.seg === 'comments' ? (c.platform === 'instagram' ? 'إنستجرام · @ibtekr.club' : c.platform === 'tiktok' ? 'تيك توك · @ibtekr.club' : 'فيسبوك · Ibtekr Club') : c.platform === 'whatsapp' ? 'واتساب 1 · العملاء' : PL[c.platform][0]);
   const chanOf = (c) => S.channels[chanKey(c)] || null;
   const connected = (c) => { const ch = chanOf(c); return !!ch && ch.status === 'connected'; };
   const ratingOf = (c) => (c.manualRating ? { value: c.manualRating, stars: c.manualRating, manual: true } : CS.customerRating(c));
@@ -134,7 +142,7 @@
   // its channel is linked, or when it already has conversations in this list (nothing gets hidden) — TikTok with neither is not a tab
   const PLATS = { customers: [['all', 'الكل'], ['whatsapp', 'واتساب'], ['messenger', 'ماسنجر'], ['instagram', 'إنستجرام'], ['tiktok', 'تيك توك']], comments: [['all', 'الكل'], ['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['tiktok', 'تيك توك']] };
   const platChan = (p) => (p === 'whatsapp' ? 'wa1' : p === 'facebook' ? 'messenger' : p);
-  const platLinked = (p) => { const ch = S.channels[platChan(p)]; return !!ch && ch.status === 'connected'; };
+  const platLinked = (p) => { if (p === 'whatsapp') return waOf('customers').some((k) => S.channels[k].status === 'connected'); const ch = S.channels[platChan(p)]; return !!ch && ch.status === 'connected'; };
   function platTabs(seg) { const all = PLATS[seg]; return all ? all.filter(([id]) => id === 'all' || platLinked(id) || S.convs.some((c) => c.seg === seg && c.platform === id)) : null; }
   function filtered() {
     if (st.plat !== 'all') { const pl = platTabs(st.seg); if (!pl || !pl.some(([id]) => id === st.plat)) st.plat = 'all'; } // its tab went (decision 2)
@@ -329,7 +337,7 @@
     const items = () => { const l = filtered(); return l.length ? l.map((c) => ConvItem(c, bulk)) : [K.Empty(st.view === 'mine' ? 'مفيش محادثات مستنية رد 🎉' : 'مفيش محادثات هنا', st.view === 'mine' ? 'كل محادثاتك اتردّ عليها. جرّب «غير معيّنة» أو «كل المحادثات» لو عايز تساعد زمايلك.' : S.convs.length ? 'غيّر العرض أو المنصة أو البحث.' : 'القنوات لسه ما اتربطتش — ابدأ محادثة من «رسالة جديدة».')]; };
     const lst = h('div', { class: 'cs-items', role: 'listbox', 'aria-label': 'المحادثات' }, items());
     lst.addEventListener('keydown', (e) => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault(); const b = [...lst.querySelectorAll('.cv')]; const i = b.indexOf(document.activeElement); const n = b[e.key === 'ArrowDown' ? Math.min(b.length - 1, i + 1) : Math.max(0, i - 1)]; if (n) n.focus(); });
-    const wa1 = S.channels.wa1; const disconnected = !!wa1 && wa1.status !== 'connected' && st.seg === 'customers' && (st.plat === 'all' || st.plat === 'whatsapp');
+    const wa1 = S.channels[waHome('customers')]; const disconnected = !!wa1 && !platLinked('whatsapp') && st.seg === 'customers' && (st.plat === 'all' || st.plat === 'whatsapp');
     return h('aside', { class: 'cs-list', 'aria-label': 'قائمة المحادثات' },
       h('div', { class: 'cs-lh' }, segsEl,
         h('div', { class: 'cs-find', 'data-cs-find': '' }, h('label', { class: 'search cs-search' }, Icon('search', 'sm'), q, qClear),
@@ -511,7 +519,7 @@
       footer: [Button({ label: 'مش دلوقتي', attrs: { 'data-assign-cancel': '' }, onClick: () => m.close() }), Button({ type: 'primary', label: 'تأكيد التحويل', attrs: { 'data-assign-ok': '' }, onClick: () => { m.close(); ok(); } })] });
   }
   function Composer(c) {
-    const wa = (isWA(c) && c.channel !== 'wa3') || c.seg === 'vendors' || (c.seg === 'customers' && (c.platform === 'messenger' || c.platform === 'instagram')); const closed = wa && !CS.windowOpen(c.lastIn, Date.now()) && st.mode === 'reply'; // the orders' number (QR): no window
+    const wa = (isWA(c) || c.seg === 'vendors') ? !!chanOf(c) && chanOf(c).kind === 'meta' : (c.seg === 'customers' && (c.platform === 'messenger' || c.platform === 'instagram')); const closed = wa && !CS.windowOpen(c.lastIn, Date.now()) && st.mode === 'reply'; // a QR number (the orders' one, the makers' by QR): no window — 0214
     const note = st.mode === 'note'; const reply = can().reply; const live = connected(c);
     const ta = h('textarea', { class: 'textarea', rows: 1, id: 'cs-ta', title: note ? 'Ctrl+Enter للحفظ' : 'Enter إرسال · Shift+Enter سطر جديد', 'aria-label': note ? 'ملاحظة داخلية' : 'الرد', placeholder: note ? 'اكتب ملاحظة للفريق… استخدم @ لذكر دور أو زميل' : c.seg === 'comments' ? 'رد عام — من غير بيانات شخصية' : 'اكتب ردك…', disabled: !reply });
     ta.value = st.draft;
@@ -531,7 +539,7 @@
     const tabs = h('div', { class: 'cmp-tabs', role: 'tablist' }, h('button', { type: 'button', role: 'tab', class: 'cmp-tab', 'aria-selected': String(!note), onClick: () => { st.mode = 'reply'; R(); focusComposer(); } }, c.seg === 'comments' ? 'رد عام على التعليق' : c.seg === 'vendors' ? 'رد على المبتكر' : 'رد على العميل'), h('button', { type: 'button', role: 'tab', class: 'cmp-tab note', 'aria-selected': String(note), onClick: () => { st.mode = 'note'; R(); focusComposer(); } }, 'ملاحظة داخلية'));
     return h('div', { class: 'cmp' + (note ? ' is-note' : '') },
       h('div', { class: 'cmp-top' }, tabs, h('span', { class: 't-small from' }, 'هيتبعت من: ', PlatIcon(c.platform), h('b', null, chanLabel(c)))),
-      !note && !live ? h('div', { class: 'cs-bar warn sm', role: 'status', 'data-chan-off': '' }, 'القناة مش متصلة — الرد مش هيوصل للعميل دلوقتي. الملاحظات الداخلية شغالة، و' + (c.channel === 'wa1' && chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط واتساب 1 من تاب «القنوات».' : chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط ماسنجر/إنستجرام من تاب «القنوات».' : c.channel === 'wa3' ? 'الأدمن بيربط رقم الأوردرات بالـ QR من تاب «القنوات».' : 'الربط في مرحلة جاية.')) : null,
+      !note && !live ? h('div', { class: 'cs-bar warn sm', role: 'status', 'data-chan-off': '' }, 'القناة مش متصلة — الرد مش هيوصل للعميل دلوقتي. الملاحظات الداخلية شغالة، و' + (isWaCh(c.channel) && chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط «' + chanOf(c).name + '» من «الإعدادات › الربط بالمنصات».' : chanOf(c) && chanOf(c).kind === 'meta' ? 'الأدمن بيربط ماسنجر/إنستجرام من تاب «القنوات».' : c.channel === 'wa3' ? 'الأدمن بيربط رقم الأوردرات بالـ QR من تاب «القنوات».' : 'الربط في مرحلة جاية.')) : null,
       closed && live ? h('div', { class: 'cs-bar warn sm', role: 'status' }, 'عدّى 24 ساعة من آخر رسالة للعميل. الرسالة الحرة ممكن متوصلش أو تعرّض الرقم للحظر — ابعت قالب متابعة بدلها.') : null,
       h('div', { class: 'cmp-in' }, ta, slash),
       h('div', { class: 'cmp-bar' }, note ? [tool('at', 'ذكر @', () => { ta.value += (ta.value && !ta.value.endsWith(' ') ? ' ' : '') + '@'; ta.focus(); })]
@@ -655,7 +663,7 @@
     const chans = Object.values(S.channels).filter((c) => c.kind !== 'none');
     if (!chans.length) { K.toast('القنوات لسه ما اتحمّلتش'); return; }
     const isVendorChan = (id) => !!(S.channels[id] && S.channels[id].aud === 'vendors');
-    K.form({ title: 'رسالة جديدة', wide: true, values: Object.assign({ from: 'wa1', to: '', text: '' }, pre || {}),
+    K.form({ title: 'رسالة جديدة', wide: true, values: Object.assign({ from: waHome('customers'), to: '', text: '' }, pre || {}),
       fields: (f, e, set) => { const toVendors = isVendorChan(f.from); const list = toVendors ? S.vendors : S.customers; const ch = S.channels[f.from];
         return [K.field.select('from', 'هتبعت من', chans.map((c) => ({ value: c.id, label: c.name + (c.status === 'connected' ? '' : ' · مش متصلة') })), f, e, (k, v) => set(k, v, true), { required: true }),
           K.field.select('to', 'لمين', list.map((x) => ({ value: x.id, label: x.name + (x.phone ? ' · ' + x.phone : '') })), f, e, set, { required: true, placeholder: toVendors ? 'اختار المبتكر' : 'اختار العميل' }),
@@ -1076,13 +1084,13 @@
   }
   function openChannel(cu, p) {
     const c = S.convs.filter((x) => x.seg === 'customers' && x.who === cu.id && x.platform === p).sort((a, b) => (a.status === 'اتحلت') - (b.status === 'اتحلت'))[0];
-    if (!c) { if (p === 'tiktok') { K.toast('مفيش محادثة مع ' + cu.name + ' على تيك توك — تيك توك مش بيسمح نبدأ رسالة من عندنا'); return; } newMessage({ from: p === 'whatsapp' ? 'wa1' : p, to: cu.id }); return; }
+    if (!c) { if (p === 'tiktok') { K.toast('مفيش محادثة مع ' + cu.name + ' على تيك توك — تيك توك مش بيسمح نبدأ رسالة من عندنا'); return; } newMessage({ from: p === 'whatsapp' ? waHome('customers') : p, to: cu.id }); return; }
     st.tab = 'inbox'; st.seg = 'customers'; st.plat = p; st.view = 'all'; st.fState = c.status === 'اتحلت' ? ['open', 'done'] : st.fState; st.fTags = []; st.q = ''; st.sel.customers = c.id; st.mobileChat = true;
     try { history.replaceState(null, '', '#cs-inbox'); } catch (e) { /* sandbox */ } R(); window.scrollTo(0, 0);
   }
   const chanBtn = (cu, p) => { const has = S.convs.some((x) => x.seg === 'customers' && x.who === cu.id && x.platform === p);
     return h('button', { type: 'button', class: 'chan-btn' + (has ? '' : ' no-conv'), 'data-chan': p, title: has ? 'افتح المحادثة على ' + PL[p][0] : 'مفيش محادثة على ' + PL[p][0] + ' — ابدأ رسالة', 'aria-label': (has ? 'افتح محادثة ' : 'ابدأ رسالة مع ') + cu.name + ' على ' + PL[p][0], onClick: (e) => { e.stopPropagation(); openChannel(cu, p); } }, PlatIcon(p)); };
-  function openConvFor(cu) { const c = S.convs.find((x) => x.seg === 'customers' && x.who === cu.id); if (!c) { newMessage({ from: 'wa1', to: cu.id }); return; } st.tab = 'inbox'; st.seg = 'customers'; st.plat = 'all'; st.view = 'all'; st.sel.customers = c.id; st.mobileChat = true; try { history.replaceState(null, '', '#cs-inbox'); } catch (e) { /* sandbox */ } R(); }
+  function openConvFor(cu) { const c = S.convs.find((x) => x.seg === 'customers' && x.who === cu.id); if (!c) { newMessage({ from: waHome('customers'), to: cu.id }); return; } st.tab = 'inbox'; st.seg = 'customers'; st.plat = 'all'; st.view = 'all'; st.sel.customers = c.id; st.mobileChat = true; try { history.replaceState(null, '', '#cs-inbox'); } catch (e) { /* sandbox */ } R(); }
   function teamSec(cu) {
     const t = teamOf(cu); const L = teamList(cu);
     return sec('تقييم الفريق للعميل', h('span', { class: 't-small help' }, 'بيتسجل لما الأوردر يبقى «مكتمل» أو عند إنهاء المحادثة'),
@@ -1177,7 +1185,7 @@
     const on = campChans(w);
     const toggle = (id, v) => { const L = on.slice(); const i = L.indexOf(id); if (v && i < 0) L.push(id); if (!v && i > -1) L.splice(i, 1); w.chans = L; delete w.errs.chans; R(); };
     return h('fieldset', { class: 'blk', 'data-camp-chans': '' }, h('legend', null, 'هتتبعت من (تقدر تختار أكتر من قناة)'),
-      Object.entries(S.channels).filter(([id, c]) => c.kind !== 'none' && id !== 'wa3').map(([id, c]) => h('div', { class: 'chan-opt' + (c.status !== 'connected' ? ' off' : '') }, K.Checkbox({ label: c.name, checked: on.indexOf(id) > -1, onChange: (v) => toggle(id, v) }), h('div', { class: 't-small help' }, chanHint(id, c)))),
+      Object.entries(S.channels).filter(([id, c]) => c.kind !== 'none' && id !== 'wa3' && (!A().CAMPAIGN_CHANNELS || A().CAMPAIGN_CHANNELS.includes(id))).map(([id, c]) => h('div', { class: 'chan-opt' + (c.status !== 'connected' ? ' off' : '') }, K.Checkbox({ label: c.name, checked: on.indexOf(id) > -1, onChange: (v) => toggle(id, v) }), h('div', { class: 't-small help' }, chanHint(id, c)))),
       w.errs.chans ? h('div', { class: 'err-msg', role: 'alert' }, w.errs.chans) : null,
       h('div', { class: 't-small help' }, 'لو العميل موجود على أكتر من قناة مختارة، بيستلم مرة واحدة بس — من أول قناة في الترتيب.'));
   }
@@ -1373,8 +1381,8 @@
     const waRows = !admin || !wa ? null : [['ربط واتساب على السيرفر', wa.configured && wa.configId ? 'META_WA_CONFIG_ID موجود ✓' : 'META_WA_CONFIG_ID ناقص ✗'], ['Callback URL (WhatsApp ← Configuration)', wa.webhookUrl || '—'], ['الرقم المربوط', wa.number ? (wa.number.display || '—') + (wa.number.name ? ' · ' + wa.number.name : '') : '—'], ['شغال على تطبيق WhatsApp Business', !wa.number ? '—' : wa.number.bizApp === true ? 'أيوه ✓ (الموبايل والسيستم مع بعض)' : wa.number.bizApp === false ? 'لأ ✗' : 'مقدرناش نقراه من Meta'], ['المحادثات القديمة (آخر 6 شهور)', histText]];
     return [U.InlineNote({ kind: anyMeta ? 'success' : undefined, children: anyMeta ? 'ماسنجر' + (ch.instagram && ch.instagram.status === 'connected' ? ' وإنستجرام' : '') + ' متصل' + (page ? ' بصفحة «' + page.name + '»' : '') + ' — الرسايل والتعليقات بتوصل الصندوق والردود بتتبعت من هنا. التطبيق في وضع التطوير: رسايل أعضاء التطبيق (Testers) بس لحد التحويل للحي. واتساب 1 (العملاء) بيتربط رسمي من Meta برقم الواتساب بيزنس، وواتساب 2 (المبتكرين) لسه soon.'
       : 'ربط ماسنجر وإنستجرام (Meta) وواتساب 1 من «الإعدادات › الربط بالمنصات» — الأدمن بيسجّل دخول فيسبوك ويختار صفحة Ibtekr Club، وبعدها الرسايل والتعليقات بتوصل الصندوق. واتساب 1 (العملاء) بيتربط رسمي من Meta برقم الواتساب بيزنس، وواتساب 2 (المبتكرين) لسه soon.' }),
-      h('div', { class: 'integ-grid three' }, Object.entries(ch).sort((x, y) => (y[0].startsWith('wa') ? 1 : 0) - (x[0].startsWith('wa') ? 1 : 0)).map(([id, c]) => h('div', { class: 'card integ', 'data-channel': id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, Icon(id.startsWith('wa') ? 'whatsapp' : id === 'messenger' ? 'facebook' : id, 'sm')), h('div', null, h('b', null, c.name), h('div', { class: 't-small help' }, c.number || CHAN_WHO[id] || '')), h('span', { class: 'acts-inline' }, K.Tag(c.aud === 'vendors' ? 'gold' : 'brand', c.aud === 'vendors' ? 'المبتكرين' : 'العملاء'), K.Tag(tone[c.status] || 'neutral', lbl[c.status] || c.status))),
-        h('div', { class: 't-small' }, c.last || ''), h('div', { class: 't-small help' }, CHAN_USE[id] || ''), c.cap ? h('div', { class: 't-small help' }, 'الحد اليومي: ' + K.n0(c.cap)) : null,
+      h('div', { class: 'integ-grid three' }, Object.entries(ch).sort((x, y) => (y[0].startsWith('wa') ? 1 : 0) - (x[0].startsWith('wa') ? 1 : 0)).map(([id, c]) => h('div', { class: 'card integ', 'data-channel': id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, Icon(id.startsWith('wa') ? 'whatsapp' : id === 'messenger' ? 'facebook' : id, 'sm')), h('div', null, h('b', null, c.name), h('div', { class: 't-small help' }, c.number || chanWho(id, c))), h('span', { class: 'acts-inline' }, K.Tag(c.aud === 'vendors' ? 'gold' : 'brand', c.aud === 'vendors' ? 'المبتكرين' : 'العملاء'), K.Tag(tone[c.status] || 'neutral', lbl[c.status] || c.status))),
+        h('div', { class: 't-small' }, c.last || ''), h('div', { class: 't-small help' }, chanUse(id, c)), c.cap ? h('div', { class: 't-small help' }, 'الحد اليومي: ' + K.n0(c.cap)) : null,
         h('div', { class: 't-small help' }, 'بيشتغل عليها: كل فريق خدمة العملاء (التخصيص من الإعدادات)'),
         c.status === 'connected' && c.since ? h('div', { class: 't-small help' }, 'متصلة من ' + A().timeLabel(Date.parse(c.since))) : null,
         h('div', { class: 'acts-inline start' }, c.kind === 'qr' && id === 'wa2' && !live().wa ? soonBtn('ربط', { 'data-chan-connect': id, 'data-soon': '' }) // the orders' number links now (2026-11-30-wa-orders.md decision 4)
@@ -1710,5 +1718,5 @@
     if (notify) try { document.dispatchEvent(new CustomEvent('ib:notify')); } catch (e) { /* the bell's badge counts «رسايل» */ } }
   document.addEventListener('ib:directory', () => R());
   window.IBPages.register('cs', { title: 'خدمة العملاء', hash: (hs) => { const m = /^cs(?:-(overview|inbox|customers|segments|campaigns|channels|performance|reports))?$/.exec(hs); if (!m) return false; st.tab = !m[1] || m[1] === 'performance' ? 'overview' : m[1]; st.panelSheet = null; return true; }, defaultHash: () => 'cs-' + st.tab, view,
-    api: { notifSection, state: st, data: S, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
+    api: { notifSection, state: st, data: S, /* 0214: «ربط» بالـ QR from the settings' number cards — the makers' number waits on the QR switch */ qrConnect: (id) => { const c = S.channels[id]; if (!c) return 'missing'; if (id === 'wa2' && !live().wa) return 'off'; waConnect(id, c); return 'ok'; }, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
 })();

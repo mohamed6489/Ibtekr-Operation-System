@@ -92,6 +92,6 @@
   - `tests/domain/video-caps.test.mjs` و`tests/functions/settings-link.test.mjs`.
   - Deno `ai-images`: المدخلات، الرفع، السعر، الحجز بالسنت، الإرسال تاني بنفس المفتاح، الإلغاء، والـ poll. وDeno `settings-admin`.
   - `tests/e2e/marketing-video.spec.mjs`: «video tools A» و«video tools F» ×2. و`tests/e2e/settings.spec.mjs`: «video tools F».
-- **التجربة الحقيقية** محتاجة مفتاح Higgsfield API من صفوت (open.higgsfield.ai › API Keys) ورصيد API بالدولار — النشر `tools/deploy.md` §2.7.199. **مااتجرّبش على مفتاح حقيقي** (المفتاح ماتحطش في الجلسة). أول مقطع حقيقي يتأكد فيه من حاجتين:
+- **التجربة الحقيقية** محتاجة مفتاح Higgsfield API من صفوت (open.higgsfield.ai › API Keys) ورصيد API بالدولار — النشر `tools/deploy.md` §2.7.200. **مااتجرّبش على مفتاح حقيقي** (المفتاح ماتحطش في الجلسة). أول مقطع حقيقي يتأكد فيه من حاجتين:
   - **host الفيديو بعد ما يخلص:** الكود بيقبل `higgsfield.ai` والـ CDN بتاعها و`*.cloudfront.net`. لو طلع host تاني المقطع بيفشل `host:<الاسم>` من غير صرف تاني، والاسم يتضاف في سر `VIDEO_HOSTS`.
   - **شكل المفتاح:** `id:secret` ولا مفتاح واحد — الخانة بتقبل الاتنين.

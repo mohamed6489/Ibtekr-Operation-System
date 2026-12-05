@@ -168,11 +168,11 @@
       : st.kind === 'due' ? (now ? 'بيتبعت مرة أول ما الميعاد يقرب.' : 'بيتبعت مرة لما الميعاد يقرب.')
       : now ? 'بيتبعت لكل حاجة أول ما تدخل الوضع ده، ويتجدد بالتكرار طول ما هي فيه.' : when === 'day' ? 'بيتبعت لكل حاجة في الوضع ده في الأيام اللي اخترتها، طول ما هي فيه.' : 'بيتبعت لكل حاجة في الوضع ده ويتجدد بالتكرار طول ما هي فيه.');
     // «المبتكرين» (Safwat 3 Dec): the alert's own maker — on the channels open to him (WhatsApp 2, his e-mail), never the bell
-    const MK_CH = { whatsapp: 'الواتساب (واتساب 2)', email: 'إيميله' };
+    const MK_CH = { whatsapp: 'الواتساب (رقم المبتكرين)', email: 'إيميله' }; // 0214: WhatsApp 2 or another makers' number, QR or Meta
     // his WhatsApp waits on WhatsApp 2 being linked only — not the team's WhatsApp switch (that one waits on Meta's API); the tree read
     // its state (null when unread: nothing said). His e-mail on the e-mail switch, as the team's
     const wa2Off = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return !!(t && typeof t.wa2 === 'string' && t.wa2 !== 'connected'); };
-    const mkHow = () => { const L = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => MK_CH[k] + (k === 'whatsapp' ? (wa2Off() ? ' — واتساب 2 مش مربوط لسه' : '') : !gates()[k] ? ' — مقفول دلوقتي' : ''));
+    const mkHow = () => { const L = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => MK_CH[k] + (k === 'whatsapp' ? (wa2Off() ? ' — مفيش رقم واتساب للمبتكرين مربوط لسه' : '') : !gates()[k] ? ' — مقفول دلوقتي' : ''));
       return L.length ? 'المبتكر صاحب الحدث بتوصله رسالته على ' + L.join(' و') + ' — والجرس للفريق بس.' : 'اختار الواتساب أو الإيميل عشان المبتكر يوصله حاجة — الجرس للفريق بس.'; };
     // the side: the alert as the bell will show it (its name and template as they are typed), every choice in a line, and how it is sent
     const side = (st, now, when, aud) => {
@@ -268,7 +268,7 @@
                 K().Checkbox({ label: 'المبتكرين — المبتكر صاحب الحدث بس', checked: f.makers === true, onChange: (v) => { f.makers = v;
                   if (v) ['bell', 'whatsapp'].forEach((k) => { if (!f.channels.includes(k)) f.channels = f.channels.concat(k); });
                   draw(); const b = body.querySelector('[data-nr-makers] [role=checkbox]'); if (b) b.focus(); } }),
-                h('p', { class: 't-small help', style: 'margin:0', 'data-nr-makers-help': '' }, 'بتوصله رسالته هو (تحت في «قالب الرسالة») على القنوات المتاحة عنده بس: الواتساب من واتساب 2 (رقم المبتكرين) والإيميل على إيميله — عمرها ما تتبعتله على الجرس.')) : null),
+                h('p', { class: 't-small help', style: 'margin:0', 'data-nr-makers-help': '' }, 'بتوصله رسالته هو (تحت في «قالب الرسالة») على القنوات المتاحة عنده بس: الواتساب من رقم المبتكرين (واتساب 2 أو أي رقم للمبتكرين — QR أو Meta) والإيميل على إيميله — عمرها ما تتبعتله على الجرس.')) : null),
             // «المستوى» after the roles (Safwat 3 Dec): «الكل» · «مدير» · «موظف» — «الكل» for every alert until the admin picks
             h('div', { class: 'nr-aud nr-opts', 'data-nr-audience': aud },
               K().Radios({ name: 'nr-aud', label: 'المستوى', value: aud, options: (c.AUDIENCES || [['all', 'الكل']]).map(([k, l]) => ({ value: k, label: l })), onChange: (v) => { f.audience = v; draw(); const b = body.querySelector('[data-nr-audience] [role=radio][aria-checked="true"]'); if (b) b.focus(); } }),

@@ -928,3 +928,7 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 .cw-vt-part + .cw-vt-part { margin-top:10px;padding-top:10px;border-top:1px solid var(--color-border-subtle) }
 /* the way a row, then the tool and its model a row (decision 37) */
 .cw-vt-rows { display:flex;flex-direction:column;gap:12px;min-width:0 }
+/* video tools phase ح (decision 54): «صورة بداية + صورة نهاية» — the scene's two frames one under the other in its image column, and
+   «الصور المرجعية» a box like the source video's */
+.cw-frames { display:grid;gap:8px;min-width:0 }
+.cw-srefs { margin-top:8px;padding:10px 12px;border:1px dashed var(--color-border-subtle);border-radius:var(--radius-md) }

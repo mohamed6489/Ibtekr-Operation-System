@@ -9,7 +9,7 @@
    تليفون صاحبها. الجسر بيدوّر على التليفون (`remoteJidAlt` وخريطة واتساب نفسها)، ولو مفيش بيبعت الرسالة بالرقم المخفي نفسه؛
    والسيرفر بيفتحلها محادثة لوحدها على جنب الرقم (`external_id = 'lid:<أرقام>'`، الاسم اسم واتساب، من غير عميل ولا مبتكر ولا عضو)
    والرد بيرجع لنفس الرقم المخفي. الصفحة بتعرض «رقم مخفي» بدل الأرقام (`IBCS` — `hiddenId`).
-2. **الإرسال لأي رقم = من رقم مربوط بالـ QR بس (`0218`):** RPC `cs_conv_open_number(channel, phone)` — `cs.reply = F` (رقم الفريق
+2. **الإرسال لأي رقم = من رقم مربوط بالـ QR بس (`0220`):** RPC `cs_conv_open_number(channel, phone)` — `cs.reply = F` (رقم الفريق
    للأدمن بس) — بيفتح محادثة الرقم المكتوب: نفس المحادثة اللي رسالة الشخص نفسه كانت هتفتحها (القناة × الرقم) فرده بييجي فيها.
    جنب الرقم بيحدد صاحبها: رقم المبتكرين = المبتكر بالرقم وإلا محادثة برقمها (0214)؛ رقم عملاء = العميل بالرقم وإلا محادثة برقمها **من غير
    عميل** (المراجعة الأمنية: إضافة عميل = `cs.manage` — أول رد من الشخص هو اللي بيعمله زي أي رسالة أولى، و`cs-wa` بيدّي المحادثة
@@ -43,10 +43,10 @@
 
 ## الاختبارات
 
-`supabase/tests/rls_cs_open_number.sql` · `supabase/tests/rls_wa_history.sql` · `tests/e2e/wa-numbers.spec.mjs` (0218 و0219) · `tests/wa-bridge.test.mjs` ·
+`supabase/tests/rls_cs_open_number.sql` · `supabase/tests/rls_wa_history.sql` · `tests/e2e/wa-numbers.spec.mjs` (0220 و0219) · `tests/wa-bridge.test.mjs` ·
 `tests/functions/cs-wa.test.mjs` · Deno `supabase/functions/cs-wa`.
 
 ## النشر
 
-`tools/deploy.md` §2.7.208: `0218` و`0219` (**قبل** `cs-wa` — بيقرا `cs_wa_state.history`) و`cs-wa` ثم الدمج (الصفحة)، والجسر `wa-bridge-6.tar.gz`. `cs-wa` اتنشر 5 ديسمبر من الفرع (مرتين — التانية بعميل المحادثة)، والجسر بيتحدّث على السيرفر بـ
+`tools/deploy.md` §2.7.209: `0219` و`0220` (**قبل** `cs-wa` — بيقرا `cs_wa_state.history`) و`cs-wa` ثم الدمج (الصفحة)، والجسر `wa-bridge-6.tar.gz`. `cs-wa` اتنشر 5 ديسمبر من الفرع (مرتين — التانية بعميل المحادثة)، والجسر بيتحدّث على السيرفر بـ
 `wa-bridge-5.tar.gz` (`sudo bash setup.sh`).

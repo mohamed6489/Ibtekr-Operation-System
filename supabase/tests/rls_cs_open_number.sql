@@ -1,10 +1,10 @@
--- Tests for 0218 (Safwat 5 Dec — docs/superpowers/plans/2026-12-05-wa-any-number.md): «رسالة جديدة» to any WhatsApp number.
+-- Tests for 0220 (Safwat 5 Dec — docs/superpowers/plans/2026-12-05-wa-any-number.md): «رسالة جديدة» to any WhatsApp number.
 --   * cs_conv_open_number is cs.reply = F's, on a number linked by QR only (never a Meta number), the team's number the admin's only;
 --   * the makers' number: the maker by the number (his hand-opened thread takes the number), else the number's own thread;
 --   * a customers' number: the customer by the number, else the number's own thread — no customer is made;
 --   * the same number again is the same thread (a resolved one opens again); a colleague's thread is not a «محادثاتي» member's;
 --   * a phone that is no phone is refused; at most 50 new numbers a member a day.
--- Depends on 0001 … 0218. One transaction, rolled back; NOTICE 'rls_cs_open_number: ok' only if every case passed. Live-safe: made-up
+-- Depends on 0001 … 0220. One transaction, rolled back; NOTICE 'rls_cs_open_number: ok' only if every case passed. Live-safe: made-up
 -- members, makers, customers, numbers and conversations.
 
 begin;

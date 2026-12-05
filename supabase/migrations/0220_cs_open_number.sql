@@ -1,4 +1,4 @@
--- 0218 — «رسالة جديدة» to any WhatsApp number from a number linked by QR (Safwat 5 Dec — «عايز امكانية اني ابعت لاي رقم مش شرط اللي
+-- 0220 — «رسالة جديدة» to any WhatsApp number from a number linked by QR (Safwat 5 Dec — «عايز امكانية اني ابعت لاي رقم مش شرط اللي
 -- مسجله بس زي الواتساب العادي» · «ازاي ابعت لشخص مش مبتكر رسالة جديدة من المبتكرين»;
 -- docs/superpowers/plans/2026-12-05-wa-any-number.md):
 -- * cs_conv_open_number(channel, phone): a member with cs.reply = F opens the thread of a phone he types on a QR number — the same

@@ -1492,3 +1492,24 @@ Deno.test('alert timing (0212): the recipients\' level — «مدير» the role
   assertEquals(to('r-emp'), [CS], 'the cs employee (no level saved = employee) — not the manager');
   assertEquals(to('r-all'), [ADMIN, CS, BOSS].sort(), 'no level saved = everyone in the roles');
 });
+
+// Safwat 5 Dec (0218 — «الغي قسم "مرتجعات" و انقل وضع "مرتجع يحتاج لفحص" جوه تحديث»): «تحديث › مرتجع يحتاج فحص» reads the returns
+// waiting for their inspection — a state (hidden once the return is inspected); a rule still saved on the old «المرتجعات» (before the
+// migration moves it) reads the same (CAT.movedRule) — the lot's own entity id either way, so a moved rule's alerts stay its own
+Deno.test('0218: «تحديث › مرتجع يحتاج فحص» — the returns waiting for their inspection, a state; a rule still on «المرتجعات» reads the same', async () => {
+  for (const type of ['update', 'returns']) {
+    const s = withRules([rule('r-ret', { name: 'مرتجع يحتاج فحص', element: 'products', type, state: 'wait', roles: ['admin'] })], (seed) => {
+      seed.inv_lots = [{ id: 'l7', reason: 'مرتجع', status: 'بانتظار الفحص', sku: 'IBT-7', name: 'كوباية', since: '2026-11-05', closed_at: null },
+        { id: 'l8', reason: 'مرتجع', status: 'متاح للبيع', sku: 'IBT-8', name: 'فازة', since: '2026-11-05', closed_at: null },
+        { id: 'l9', reason: 'تجميع أوردر', status: 'بانتظار الفحص', sku: 'IBT-9', name: 'سلة', since: '2026-11-05', closed_at: null }];
+    });
+    const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+    const A = s.db.rows('alerts');
+    assertEquals(A.map((a: any) => [a.user_id, a.entity_id, a.entity, a.kind, a.hide_at]), [[ADMIN, 'ret:l7', 'inventory', 'rule:products.update', null]], type + ': the waiting return only, under «تحديث»');
+    assert(/مرتجع كوباية مستني الفحص من 3 يوم/.test(A[0].body), A[0].body);
+    // inspected → hidden by «حتى تغيير الوضع» on the next tick (a state, not an event)
+    await s.db.from('inv_lots').update({ status: 'متاح للبيع' }).eq('id', 'l7');
+    await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+    assertEquals(s.db.rows('alerts').map((a: any) => a.hide_at), ['2026-11-08T08:15:00.000Z'], type + ': hidden once inspected');
+  }
+});

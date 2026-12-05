@@ -410,6 +410,29 @@
   const setConvTags = (convId, tags) => patchConv(convId, { tags: Array.isArray(tags) ? tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 20) : [] }, 'cs.tags', String((tags || []).length));
   const snooze = (convId, untilIso) => patchConv(convId, { status: 'مؤجلة', snoozed_until: untilIso || null }, 'cs.status', 'مؤجلة');
   const setUnread = (convId, n) => patchConv(convId, { unread: Math.max(0, num(n)) }, null);
+  // «رسالة جديدة» to any WhatsApp number (0218 — Safwat 5 Dec «ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي»;
+  // docs/superpowers/plans/2026-12-05-wa-any-number.md): the thread of a phone the member types, on a number linked by QR — the
+  // server finds whose number it is (the maker / the customer / the member, else the number's own thread) and gives the thread the
+  // person's own reply lands in. Nothing is sent here.
+  const typedPhone = (v) => { const d = String(v == null ? '' : v).replace(/[٠-٩]/g, (ch) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch))).replace(/[۰-۹]/g, (ch) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(ch))); const CS = window.IbtekrCS; return CS && CS.normPhone ? CS.normPhone(d) : d.replace(/\D/g, ''); };
+  const phoneOk = (v) => /^(01[0125]\d{8}|[1-9]\d{7,14})$/.test(typedPhone(v));
+  const OPEN_NUMBER_WHY = { 'invalid: phone': 'اكتب الرقم صح — موبايل مصري 01xxxxxxxxx أو رقم دولي بكود البلد', 'invalid: channel': 'الإرسال لرقم جديد من الأرقام المربوطة بالـ QR بس', 'invalid: assigned': 'الرقم ده له محادثة مع عضو تاني في الفريق', 'invalid: limit': 'وصلت لحد 50 رقم جديد في اليوم — ده لحماية الرقم من الحظر. كمّل بكرة' };
+  async function openNumber(channelId, phone) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    if (!can().reply) return { ok: false, reason: 'forbidden' };
+    const ch = data.channels[channelId];
+    if (!ch || ch.kind !== 'qr') return { ok: false, reason: 'invalid', field: 'channel', message: OPEN_NUMBER_WHY['invalid: channel'] };
+    if (ch.aud === 'team' && !can().admin) return { ok: false, reason: 'forbidden' };
+    if (!phoneOk(phone)) return { ok: false, reason: 'invalid', field: 'phone', message: OPEN_NUMBER_WHY['invalid: phone'] };
+    try {
+      const { data: id, error } = await cl.rpc('cs_conv_open_number', { p_channel: channelId, p_phone: typedPhone(phone) });
+      if (error) { const why = OPEN_NUMBER_WHY[String(error.message || '').trim()]; return why ? { ok: false, reason: 'invalid', message: why } : fail(error); }
+      const v = id ? await refreshConv(String(id)) : null; if (!v) return { ok: false, reason: 'forbidden' };
+      if (v.seg === 'customers' && v.who && !customer(v.who)) { try { await reloadCustomers(); } catch (e) { /* the thread is open; its customer shows with the next load */ } }
+      log('cs.open', v.seg + ' · ' + v.platform + ' · number', 'cs_conversation', v.id); emit({ conv: v.id });
+      return { ok: true, conv: conv(v.id) || v };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
   // close with an outcome; the customer's mood and the team's rating of the customer (cs_team_ratings) ride along
   async function close(convId, { outcome, mood, rating, note: text } = {}) {
     const v = conv(convId); if (!v) return { ok: false, reason: 'notfound' };
@@ -1185,7 +1208,7 @@
   const quickList = () => data.quick.map((q) => ({ key: q.key, label: q.label, text: q.text, kind: 'quick' })).concat(data.templates.filter((t) => t.key).map((t) => ({ key: t.key, label: t.name, text: t.body, kind: 'template', id: t.id })));
 
   window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, shownName, PLACEHOLDER_NAMES, conv, withDays, timeLabel, clock,
-    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
+    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, phoneOk, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
     addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge,
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,

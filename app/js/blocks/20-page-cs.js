@@ -673,16 +673,26 @@
     const isVendorChan = (id) => !!(S.channels[id] && S.channels[id].aud === 'vendors');
     const isTeamChan = (id) => !!(S.channels[id] && S.channels[id].aud === 'team');
     const team = () => ((window.IBDirectory && window.IBDirectory.members && window.IBDirectory.members()) || []).filter((m) => m.status !== 'suspended').map((m) => ({ id: m.uid, name: m.name, phone: '' }));
-    K.form({ title: 'رسالة جديدة', wide: true, values: Object.assign({ from: waHome('customers'), to: '', text: '' }, pre || {}),
+    // 0218 (Safwat 5 Dec — «ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي»; docs/superpowers/plans/2026-12-05-wa-any-number.md
+    // decision 3): from a number linked by QR the member picks who from the list or types any WhatsApp number — never both
+    const byQr = (id) => isWaCh(id) && !!S.channels[id] && S.channels[id].kind === 'qr';
+    const typed = (f) => (byQr(f.from) ? String(f.num == null ? '' : f.num).trim() : '');
+    K.form({ title: 'رسالة جديدة', wide: true, values: Object.assign({ from: waHome('customers'), to: '', num: '', text: '' }, pre || {}),
       fields: (f, e, set) => { const toVendors = isVendorChan(f.from); const toTeam = isTeamChan(f.from); const list = toTeam ? team() : toVendors ? S.vendors : S.customers; const ch = S.channels[f.from];
         return [K.field.select('from', 'هتبعت من', chans.map((c) => ({ value: c.id, label: c.name + (c.status === 'connected' ? '' : ' · مش متصلة') })), f, e, (k, v) => set(k, v, true), { required: true }),
-          K.field.select('to', 'لمين', list.map((x) => ({ value: x.id, label: x.name + (x.phone ? ' · ' + x.phone : '') })), f, e, set, { required: true, placeholder: toTeam ? 'اختار العضو' : toVendors ? 'اختار المبتكر' : 'اختار العميل' }),
+          K.field.select('to', 'لمين', list.map((x) => ({ value: x.id, label: x.name + (x.phone ? ' · ' + x.phone : '') })), f, e, set, { required: !byQr(f.from), placeholder: toTeam ? 'اختار العضو' : toVendors ? 'اختار المبتكر' : 'اختار العميل' }),
+          byQr(f.from) ? K.field.text('num', 'أو اكتب رقم واتساب', f, e, set, { placeholder: '01xxxxxxxxx أو رقم دولي بكود البلد', inputmode: 'tel', dir: 'ltr', maxlength: 24, help: 'أي رقم عليه واتساب — مش لازم يكون ' + (toTeam ? 'عضو' : toVendors ? 'مبتكر' : 'عميل') + ' متسجّل.' }) : null,
           K.field.area('text', 'الرسالة', f, e, set, { required: true }),
-          ch && ch.status !== 'connected' ? U.InlineNote({ kind: 'warning', children: 'القناة دي مش متصلة — المحادثة هتتفتح والرسالة هتتحفظ كملاحظة داخلية لحد ما القناة تتربط.' }) : U.InlineNote({ kind: 'warning', children: 'لحماية الرقم: الرسالة الحرة متاحة بس لو العميل كلمنا آخر 24 ساعة.' })]; },
-      validate: (f) => K.req(f, ['to', 'text']), submitLabel: 'إرسال',
-      submit: async (f) => { const seg = isTeamChan(f.from) ? 'team' : isVendorChan(f.from) ? 'vendors' : 'customers'; const platform = String(f.from).startsWith('wa') ? 'whatsapp' : f.from;
-        let c = S.convs.find((x) => x.seg === seg && (seg === 'team' ? x.member === f.to && x.channel === f.from : x.who === f.to) && x.platform === platform && x.status !== 'اتحلت');
-        if (!c) { const r = await A().open({ seg, platform, channel: f.from, customerId: seg === 'customers' ? f.to : null, vendorId: seg === 'vendors' ? f.to : null, memberId: seg === 'team' ? f.to : null }); if (!done(r)) return; c = r.conv; }
+          ch && ch.status !== 'connected' ? U.InlineNote({ kind: 'warning', children: 'القناة دي مش متصلة — المحادثة هتتفتح والرسالة هتتحفظ كملاحظة داخلية لحد ما القناة تتربط.' })
+            : byQr(f.from) ? U.InlineNote({ kind: 'warning', children: 'لحماية الرقم من الحظر: ابعت للّي مستني رسالتك بس — واتساب بيقفل الرقم اللي بيبعت لناس كتير ماكلموهوش قبل كده.' })
+            : U.InlineNote({ kind: 'warning', children: 'لحماية الرقم: الرسالة الحرة متاحة بس لو العميل كلمنا آخر 24 ساعة.' })]; },
+      validate: (f) => { const num = typed(f); const e = K.req(f, num ? ['text'] : ['to', 'text']);
+        if (num && f.to) e.num = 'اختار من القايمة أو اكتب رقم — مش الاتنين'; else if (num && !A().phoneOk(num)) e.num = 'اكتب الرقم صح — موبايل مصري 01xxxxxxxxx أو رقم دولي بكود البلد';
+        return e; }, submitLabel: 'إرسال',
+      submit: async (f) => { const seg = isTeamChan(f.from) ? 'team' : isVendorChan(f.from) ? 'vendors' : 'customers'; const platform = String(f.from).startsWith('wa') ? 'whatsapp' : f.from; const num = typed(f);
+        let c = num ? null : S.convs.find((x) => x.seg === seg && (seg === 'team' ? x.member === f.to && x.channel === f.from : x.who === f.to) && x.platform === platform && x.status !== 'اتحلت');
+        if (num) { const r = await A().openNumber(f.from, num); if (!done(r)) return; c = r.conv; } // the number's thread — the one the person's reply lands in
+        else if (!c) { const r = await A().open({ seg, platform, channel: f.from, customerId: seg === 'customers' ? f.to : null, vendorId: seg === 'vendors' ? f.to : null, memberId: seg === 'team' ? f.to : null }); if (!done(r)) return; c = r.conv; }
         const live = S.channels[f.from] && S.channels[f.from].status === 'connected';
         const r2 = live ? await A().send(c.id, f.text) : await A().note(c.id, f.text); if (!done(r2)) return;
         st.tab = 'inbox'; st.seg = seg; st.plat = 'all'; st.view = 'all'; st.sel[seg] = c.id; st.mobileChat = true; try { history.replaceState(null, '', '#cs-inbox'); } catch (e) { /* */ }

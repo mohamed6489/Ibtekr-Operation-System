@@ -5,6 +5,7 @@
 --   on a team number — member_id (the member by the number), else the number's own thread (external_id);
 -- * the team's conversations are the admin's only (decision 4): the alerts a member gets on WhatsApp are kept in his thread, and they
 --   carry what each member may see — the customer service team never reads them (cs_conv_visible and the conversations' policies);
+--   a thread opened by hand sits on a number of its own kind only (cs_conv_channel_ok — never a customers' thread on the team's number);
 -- * cs_wa_number_add / cs_wa_number_set take «team» — the old conversations move with the kind (to the team: the member by the number,
 --   else the number's own thread);
 -- * the orders' number (wa3) goes (decision 2): its row and its bridge state when nothing is on it, else it stays a plain customers'
@@ -46,13 +47,27 @@ $$;
 revoke execute on function public.cs_conv_visible(uuid) from public, anon;
 grant execute on function public.cs_conv_visible(uuid) to authenticated, service_role;
 
+-- a thread sits on a number of its own kind only (the security review of 0215: a customers' or makers' thread opened by hand on the
+-- team's number would write from it to anyone, and the makers' number the same): a WhatsApp number's threads are its audience's;
+-- Messenger, Instagram and the rest as before. On live every WhatsApp thread already matches its number (5 Dec)
+create or replace function public.cs_conv_channel_ok(p_seg text, p_channel text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case
+    when p_channel is null or p_channel !~ '^wa[1-9][0-9]?$' then true
+    else coalesce((select case c.audience when 'both' then p_seg in ('customers', 'vendors') else c.audience = p_seg end
+                     from public.cs_channels c where c.id = p_channel), false)
+  end
+$$;
+revoke execute on function public.cs_conv_channel_ok(text, text) from public, anon;
+grant execute on function public.cs_conv_channel_ok(text, text) to authenticated, service_role;
+
 drop policy if exists cs_conversations_select on public.cs_conversations;
 create policy cs_conversations_select on public.cs_conversations for select to authenticated
   using ((seg <> 'team' and ((select public.has_perm('cs.view')) = 'F' or ((select public.has_perm('cs.view')) = 'P' and assignee = (select auth.uid()))))
          or (seg = 'team' and (select public.is_admin())));
 drop policy if exists cs_conversations_insert on public.cs_conversations;
 create policy cs_conversations_insert on public.cs_conversations for insert to authenticated
-  with check ((select public.has_perm('cs.reply')) = 'F' and (seg <> 'team' or (select public.is_admin())));
+  with check ((select public.has_perm('cs.reply')) = 'F' and (seg <> 'team' or (select public.is_admin())) and public.cs_conv_channel_ok(seg, channel));
 drop policy if exists cs_conversations_update on public.cs_conversations;
 create policy cs_conversations_update on public.cs_conversations for update to authenticated
   using ((select public.has_perm('cs.reply')) = 'F' and public.cs_conv_visible(id)) with check (true);

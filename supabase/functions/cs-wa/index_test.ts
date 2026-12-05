@@ -202,6 +202,11 @@ Deno.test('0215: a team number by QR — a member writes by the phone on his pro
   await db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000000b9', conversation_id: t.id, kind: 'auto', text: 'طلب سلفة مستني قرارك', author: null, delivery: 'queued', meta: { auto: true, team: true }, created_at: NOW });
   assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa2' })).body.items, [{ id: '00000000-0000-4000-8000-0000000000b9', jid: JID, text: 'طلب سلفة مستني قرارك', auto: true }]);
   assertEquals((await bridge(deps, { action: 'campaign_next', channel: 'wa2' })).body, { result: 'ok', items: [], reason: 'audience' }, 'campaigns on a customers\' number only');
+  // the security review: a customers' thread left on the team's number (a kind change kept it) is never written from it
+  const { data: left } = await db.from('cs_conversations').insert({ seg: 'customers', platform: 'whatsapp', channel: 'wa2', external_id: '01055555555', status: 'مستنية العميل' }).select('id').single();
+  await db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000000ba', conversation_id: left.id, kind: 'out', text: 'عرض', author: null, delivery: 'queued', meta: {}, created_at: NOW });
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa2' })).body.items, [], 'nothing of another kind\'s thread');
+  assertEquals(db.row('cs_messages', '00000000-0000-4000-8000-0000000000ba').delivery, 'queued');
 });
 
 Deno.test('0215: the orders\' number is gone — the bridge\'s wa3 is refused (state, inbound, outbox, receipt)', async () => {

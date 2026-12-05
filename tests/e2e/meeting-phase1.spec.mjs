@@ -110,6 +110,11 @@ test('[#32] desktop: the checkbox column and the name after it stay fixed while 
   await page.locator('#vendors [role=tab]', { hasText: 'سجل المبتكرين' }).click();
   const t = page.locator('#vendors table.sticky-sel').first();
   await expect(t).toBeVisible();
-  const pos = await t.evaluate((x) => { const r = x.querySelector('tbody tr'); const c = (i) => getComputedStyle(r.children[i]); return [c(0).position, c(1).position, c(2).position, parseInt(c(1).insetInlineStart || c(1).right, 10) > 0]; });
-  expect(pos).toEqual(['sticky', 'sticky', 'static', true]);
+  // The makers page can draw itself again right after its first paint (a list landing from the server), and a table read between the
+  // locator's lookup and the read is one already taken out of the page — every computed style of it is ''. So: the same check,
+  // looked at until the page rests.
+  await expect(async () => {
+    const pos = await t.evaluate((x) => { const r = x.querySelector('tbody tr'); const c = (i) => getComputedStyle(r.children[i]); return [c(0).position, c(1).position, c(2).position, parseInt(c(1).insetInlineStart || c(1).right, 10) > 0]; });
+    expect(pos).toEqual(['sticky', 'sticky', 'static', true]);
+  }).toPass({ timeout: 5000 });
 });

@@ -645,7 +645,7 @@
         const s = error && error.context && error.context.status;
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
         const code = b && typeof b.error === 'string' ? b.error : '';
-        const reason = code === 'not_linked' || code === 'not_configured' ? code : code === 'not_queued' || code === 'no_comment' || code === 'no_thread' ? 'not_queued' : /^graph_/.test(code) ? 'refused'
+        const reason = code === 'not_linked' || code === 'not_configured' || code === 'wrong_number' ? code : code === 'not_queued' || code === 'no_comment' || code === 'no_thread' ? 'not_queued' : /^graph_/.test(code) ? 'refused'
           : s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'notfound' : 'network';
         return { ok: false, reason, code: code || null, field: b && b.field ? String(b.field) : null, delivery: b && b.delivery ? String(b.delivery) : null };
       }
@@ -653,6 +653,7 @@
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   const refusalText = (r) => (r.reason === 'not_linked' ? 'القناة مش مربوطة بالسيستم — الأدمن بيربطها من تاب «القنوات».' : r.reason === 'not_configured' ? 'تطبيق Meta لسه مش متظبط على السيرفر (الأسرار ناقصة).'
+    : r.reason === 'wrong_number' ? 'الرقم ده بقى لنوع تاني (عملاء / مبتكرين / فريق) — المحادثة دي مابتتبعتش منه.'
     : r.reason === 'refused' ? 'الرسالة اتحفظت بس Meta رفضتها (' + (r.code || 'graph') + ') — غالبًا عدّى 24 ساعة من آخر رسالة للعميل.' : r.reason === 'forbidden' ? 'مش مسموح — الصلاحية دي مش عندك' : 'حصلت مشكلة في الاتصال — جرّب تاني');
   // the queued row → the server sends it (a DM / a public reply on a comment / a private reply) and the local row follows its delivery
   async function deliverMeta(m, action) {

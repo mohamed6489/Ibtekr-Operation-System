@@ -174,7 +174,10 @@ async function phoneOfConv(deps: Deps, c: Json): Promise<string | null> {
 async function onOutbox(deps: Deps, b: Json) {
   if (!CHANNELS.includes(b.channel)) return json(400, { error: 'bad_request' });
   if (await onCloud(deps, b.channel)) return json(200, { result: 'ok', items: [] });
-  const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', b.channel).neq('status', 'اتحلت');
+  // a number writes to the threads of its own kind only (0215 — the security review): a thread left on a number whose kind changed
+  // stays unsent
+  const aud = await audienceOf(deps, b.channel);
+  const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', b.channel).eq('seg', aud).neq('status', 'اتحلت');
   const byId = new Map((Array.isArray(convs) ? convs : []).map((c: Json) => [String(c.id), c]));
   if (!byId.size) return json(200, { result: 'ok', items: [] });
   const { data: rows } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at, claimed_at').in('kind', ['out', 'auto']).eq('delivery', 'queued').in('conversation_id', [...byId.keys()]).order('created_at').limit(20);

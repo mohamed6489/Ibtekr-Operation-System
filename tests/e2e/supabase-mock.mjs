@@ -901,6 +901,10 @@ export async function installSupabaseMock(page, opts = {}) {
             if (!reply) return deny();
             if (rowIn.external_id != null || rowIn.seg === 'comments' || rowIn.last_in_at != null) return refuse(403, '42501', 'a member opens a plain conversation: no channel thread, no comment');
             if (rowIn.seg === 'team' && !isAdmin(u)) return refuse(403, '42501', 'new row violates row-level security policy for table "cs_conversations"'); // 0215
+            { // 0215 cs_conv_channel_ok: a WhatsApp number takes the threads of its own kind only
+              const chId = rowIn.channel || (rowIn.seg === 'vendors' ? 'wa2' : 'wa1'); const waId = /^wa[1-9][0-9]?$/.test(String(chId)); const chRow = waId ? mock.cs.channels.find((c) => c.id === chId) : null;
+              if (waId && (!chRow || (chRow.audience === 'both' ? !['customers', 'vendors'].includes(rowIn.seg) : chRow.audience !== rowIn.seg))) return refuse(403, '42501', 'new row violates row-level security policy for table "cs_conversations"');
+            }
             if (!['customers', 'vendors', 'team'].includes(rowIn.seg) || (rowIn.seg === 'vendors' ? !rowIn.vendor_id || rowIn.customer_id : rowIn.seg === 'team' ? rowIn.customer_id || rowIn.vendor_id : rowIn.vendor_id || rowIn.member_id)) return refuse(400, '23514', 'cs_conversations_party');
             const rec = { id: uid(), seg: rowIn.seg, platform: rowIn.platform || 'whatsapp', channel: rowIn.channel || 'wa1', customer_id: rowIn.customer_id ?? null, vendor_id: rowIn.vendor_id ?? null, member_id: rowIn.member_id ?? null, handle: rowIn.handle ?? null, external_id: null, status: rowIn.status || 'جديدة', assignee: rowIn.assignee ?? null, outcome: rowIn.outcome ?? null, tags: rowIn.tags ?? [], last_in_at: null, last_out_at: null, waiting_since: null, unread: 0, snoozed_until: rowIn.snoozed_until ?? null, closed_at: null, closed_by: null, created_by: u.id, created_at: now, updated_at: null };
             rows.push(rec); mock.csWrites.push({ table: t, op: 'insert', ...rowIn }); return returning([rec]);

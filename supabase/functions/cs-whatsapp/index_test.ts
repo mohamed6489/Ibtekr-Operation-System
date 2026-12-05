@@ -516,4 +516,11 @@ Deno.test('0215: a team number on Meta — a member writes by the phone on his p
   const sent = await call({ ...s.deps, fetch: g.fetch }, { action: 'send', message_id: '00000000-0000-4000-8000-0000000005a1' }, 'jwt-admin');
   assertEquals([sent.res.status, sent.body.external_id, g.calls[0].body.to], [200, 'wamid.OUT5', '201099990005']);
   assertEquals((await call(s.deps, { action: 'media_url', message_id: '00000000-0000-4000-8000-0000000005a1' }, 'jwt-reply')).res.status, 404);
+  // the security review: a customers' thread on the team's number (the RLS of 0215 never lets one be opened — here a thread left behind
+  // by a kind change) is never written from it: 409 wrong_number, the row failed, nothing to Meta
+  const { data: cv } = await s.db.from('cs_conversations').insert({ seg: 'customers', platform: 'whatsapp', channel: 'wa5', status: 'مستنية العميل', external_id: '201099990007' }).select('id').single();
+  await s.db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000005a2', conversation_id: cv.id, kind: 'out', text: 'عرض', author: U.reply, delivery: 'queued', meta: {} });
+  const wrong = await call({ ...s.deps, fetch: g.fetch }, { action: 'send', message_id: '00000000-0000-4000-8000-0000000005a2' }, 'jwt-reply');
+  assertEquals([wrong.res.status, wrong.body.error, g.calls.length], [409, 'wrong_number', 1]);
+  assertEquals([s.db.row('cs_messages', '00000000-0000-4000-8000-0000000005a2').delivery, s.db.row('cs_messages', '00000000-0000-4000-8000-0000000005a2').meta.error], ['failed', 'wrong_number']);
 });

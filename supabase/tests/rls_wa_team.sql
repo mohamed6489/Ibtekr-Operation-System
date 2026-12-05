@@ -2,6 +2,7 @@
 --   * a number's kind customers · vendors · team, and a conversation's seg «team» — its party a member (or the number), never a customer
 --     or a maker; a member on no other side;
 --   * the team's conversations and their messages are the admin's only (a member with cs.view F reads none, opens none);
+--   * a thread opened by hand sits on a number of its own kind only (cs_conv_channel_ok);
 --   * cs_wa_number_add / cs_wa_number_set take «team»: the default name «واتساب N · الفريق», the old conversations move with the kind (the
 --     member by the number, else the number's own thread; a hand-made one with no match kept) and back (the customer by the number).
 -- Depends on 0001 … 0215. One transaction, rolled back; NOTICE 'rls_wa_team: ok' only if every case passed. Live-safe: made-up members,
@@ -19,6 +20,8 @@ insert into public.profiles (id, name, email, phone, role_id, status) values
   ('00000000-0000-4000-8000-000000215a03', 'عضو بالرقم', 'wat-mem.dev@ibtekr.local', '01099215003', 'ops', 'active');
 insert into public.cs_customers (id, phone, name, created_from) values
   ('00000000-0000-4000-8000-000000215c01', '01099215009', 'عميل الفريق', 'manual');
+insert into public.vendors (id, woo_vendor_id, name, status, raw) values
+  ('00000000-0000-4000-8000-000000215b01', 9921501, 'مبتكر الفريق تجربة', 'active', '{}');
 
 do $$
 begin
@@ -61,6 +64,24 @@ begin
     raise exception 'case a member opens no team thread failed';
   exception when insufficient_privilege then null;
   end;
+  -- a thread by hand sits on a number of its own kind only (the security review): never a customers' thread on the team's number,
+  -- nor on the makers' number, nor a makers' thread on the customers' one; a customers' thread on a customers' number as before
+  begin
+    insert into public.cs_conversations (seg, platform, channel, customer_id, status) values ('customers', 'whatsapp', 'wa97', '00000000-0000-4000-8000-000000215c01', 'جديدة');
+    raise exception 'case a customers thread on the team''s number refused failed';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.cs_conversations (seg, platform, channel, customer_id, status) values ('customers', 'whatsapp', 'wa2', '00000000-0000-4000-8000-000000215c01', 'جديدة');
+    raise exception 'case a customers thread on the makers'' number refused failed';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.cs_conversations (seg, platform, channel, vendor_id, status) values ('vendors', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000215b01', 'جديدة');
+    raise exception 'case a makers thread on the customers'' number refused failed';
+  exception when insufficient_privilege then null;
+  end;
+  insert into public.cs_conversations (seg, platform, channel, customer_id, status) values ('customers', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000215c01', 'جديدة');
   update public.cs_conversations set status = 'اتحلت' where id = '00000000-0000-4000-8000-000000215d01';
   if found then raise exception 'case a member changes no team thread failed'; end if;
   begin perform public.cs_wa_number_add('team', null); raise exception 'case a member adds no number failed';
@@ -77,6 +98,11 @@ begin
   if (select count(*) from public.cs_conversations where seg = 'team' and channel = 'wa97') <> 2 then raise exception 'case the admin reads the team''s threads failed'; end if;
   if not exists (select 1 from public.cs_messages where conversation_id = '00000000-0000-4000-8000-000000215d01') then raise exception 'case the admin reads a team message failed'; end if;
   insert into public.cs_conversations (seg, platform, channel, member_id, status) values ('team', 'whatsapp', 'wa97', '00000000-0000-4000-8000-000000215a02', 'جديدة');
+  begin -- the admin too: the team's number takes the team's threads only
+    insert into public.cs_conversations (seg, platform, channel, customer_id, status) values ('customers', 'whatsapp', 'wa97', '00000000-0000-4000-8000-000000215c01', 'جديدة');
+    raise exception 'case the admin opens no customers thread on the team''s number failed';
+  exception when insufficient_privilege then null;
+  end;
   -- add: the team's default name and cap
   id1 := public.cs_wa_number_add('team', null);
   if (select name from public.cs_channels where id = id1) <> public.cs_wa_default_name(id1, 'team') or public.cs_wa_default_name(id1, 'team') not like '% · الفريق'

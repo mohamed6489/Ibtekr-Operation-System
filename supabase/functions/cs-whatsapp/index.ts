@@ -605,6 +605,12 @@ async function send(deps: Deps, who: Who, args: Json) {
   if (!isObj(v) || !canSee(who, v)) return json(404, { error: 'not_found' });
   const ch = await chanOf(deps, v.channel); // any WhatsApp number on Meta (0214), the customers' or the makers'
   if (!ch || ch.kind !== 'meta') return json(400, { error: 'bad_request', field: 'channel' });
+  // a thread goes out from a number of its own kind only (0215 — the security review): the team's number to the team's threads, the
+  // makers' to the makers', the customers' to the customers' — a thread left on a number whose kind changed stays unsent
+  if (audienceOf(ch) !== (v.seg === 'team' || v.seg === 'vendors' ? v.seg : 'customers')) {
+    await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), error: 'wrong_number' } }).eq('id', m.id);
+    return json(409, { error: 'wrong_number', delivery: 'failed' });
+  }
   let phone = v.external_id ? String(v.external_id) : null;
   if (!phone && v.customer_id) { const { data: cu } = await deps.db.from('cs_customers').select('phone').eq('id', v.customer_id).maybeSingle(); phone = isObj(cu) && cu.phone ? String(cu.phone) : null; }
   if (!phone && v.vendor_id) { const { data: vd } = await deps.db.from('vendors').select('phone').eq('id', v.vendor_id).maybeSingle(); phone = isObj(vd) && vd.phone ? normPhone(vd.phone) : null; }

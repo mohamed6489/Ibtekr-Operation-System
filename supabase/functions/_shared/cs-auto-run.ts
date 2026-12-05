@@ -146,6 +146,13 @@ async function customersByPhone(deps: Deps, phones: string[]): Promise<Map<strin
   return out;
 }
 const custCtx = (c: Json | null) => (c ? { blocked: !!c.blocked_at, merged: !!c.merged_into, autoConsent: c.auto_consent !== false, consent: c.consent !== false } : { blocked: false, merged: false, autoConsent: true, consent: true });
+// the customer the auto-reply does not write to: blocked, merged into another, «الرسايل التلقائية» off (decide in cs-auto.js)
+const optedOut = (c: { blocked: boolean; merged: boolean; autoConsent: boolean }) => c.blocked || c.merged || !c.autoConsent;
+// the same «no» on every road to the order's customer (0217): his e-mail asks it too — a phone we keep no customer for has said nothing
+export async function customerOptedOut(deps: Deps, order: Json): Promise<boolean> {
+  const phone = digits(order?.customer_phone); if (!phone) return false;
+  return optedOut(custCtx((await customersByPhone(deps, [phone])).get(phone) ?? null));
+}
 // the team alert's own maker on WhatsApp (0213 — notify; 0214 — any makers' number): on his conversation of a makers' number
 // (vendorTarget — made by his phone when he has none; a closed one opens again: the bridge's outbox skips «اتحلت»), an automatic row:
 // on a QR number left queued for the bridge (one at a time, «typing…» first — like before); on a number on Meta sent now by that number's
@@ -222,7 +229,7 @@ export async function customerSend(deps: Deps, links: Links, order: Json, text: 
   const home = numberFor([...links.nums.values()], 'customers'); if (!home || links.nums.get(home)?.status !== 'connected') return { status: 'not_linked', channel: null };
   const phone = digits(order?.customer_phone) || null; if (!phone) return { status: 'no_contact', channel: null };
   const customer = (await customersByPhone(deps, [phone])).get(phone) ?? null; if (!customer) return { status: 'no_contact', channel: null };
-  const c = custCtx(customer); if (c.blocked || c.merged || !c.autoConsent) return { status: 'opted_out', channel: null };
+  if (optedOut(custCtx(customer))) return { status: 'opted_out', channel: null };
   const found = await customerWaTarget(deps, links.nums, customer, phone, false); const ch = found ? found.channel : home;
   if (room && !room(ch)) return { status: 'capped', channel: ch }; // the number's daily cap: nothing made, the rest waits for another tick
   const t = found ?? await customerWaTarget(deps, links.nums, customer, phone, true); if (!t) return { status: 'no_contact', channel: null };

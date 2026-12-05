@@ -29,7 +29,7 @@ import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules, subsQuiet, subKey } from './rules.ts';
 import { MAKER_CHANNELS, quietNow } from '../_shared/notif-engine.js';
 import { cairoClock, settingsOf as autoSettingsOf } from '../_shared/cs-auto.js'; // the WhatsApp numbers' daily caps
-import { type Links, type Nums, autoSentToday, customerSend, linksOf, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
+import { type Links, type Nums, autoSentToday, customerOptedOut, customerSend, linksOf, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's; 0217: the order's customer's
 import { audienceOf, waRows } from '../_shared/wa-numbers.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders count in no assistant's rule
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
@@ -176,7 +176,8 @@ async function waUsedToday(deps: Deps, nowMs: number, channel: string, auto: Rec
 // number's daily cap waits for tomorrow (`capped`) → counts only. Each channel read apart, so a capped WhatsApp never holds an e-mail back.
 // WhatsApp goes out on the maker's number (0214 — makerSend): queued for the bridge on a QR number, sent now on a number on Meta. The
 // order's customer's (0217 — customerSend) on a customers' number — the customer the auto-reply does not write to = opted_out; his e-mail
-// only when the order was made from an account on the site (accountMail) — the order's own address, read at the send, kept nowhere
+// only when the order was made from an account on the site (accountMail) — the order's own address, read at the send, kept nowhere — and
+// never to the customer who said «no» (customerOptedOut — opted_out on the e-mail too)
 export const OUTSIDE_STALE_H = 72; const OUTSIDE_TICK = 60;
 // the customer's e-mail (0217 decision 3): WooCommerce's customer_id > 0 (the order made from an account) → the order's billing address
 export const accountMail = (o: Json) => {
@@ -236,7 +237,9 @@ async function sendOutside(deps: Deps, ctx: Ctx, open: Outside): Promise<Json> {
     else if (cu(x)) {
       const o = O.get(String(x.order_id));
       if (!o || o.deleted_at) res = 'no_contact';
-      else if (x.ch === 'email') { const to = accountMail(o); res = to ? await sendEmail(deps, env, to, String(x.title || ''), String(x.body), signature) : 'no_contact'; }
+      else if (x.ch === 'email') { // his account's address — and the auto-reply's «no» holds here too (customerOptedOut, like customerSend)
+        const to = accountMail(o); res = !to ? 'no_contact' : await customerOptedOut(deps, o) ? 'opted_out' : await sendEmail(deps, env, to, String(x.title || ''), String(x.body), signature);
+      }
       else {
         links ??= await linksOf(deps, nums ?? await numbersOf(deps));
         const r = await customerSend(deps, links, o, String(x.body), String(x.rule_id), template, 'ar', roomNow).catch(() => ({ status: 'failed', channel: null }));

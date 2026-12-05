@@ -64,6 +64,13 @@ test('his message: his first name, his order, the state, his order\'s products a
   assert.deepEqual(C.customerText(RULE, null), { title: '', body: '' });
   // < > never pass
   assert.doesNotMatch(C.customerText(RULE, ent('x', 3, { state: '<b>x</b>', group: { g: 'customer', id: '3', name: '<i>منى' } })).body, /[<>]/);
+  // his name is a name only (the security review — the name is typed at checkout and the message leaves from our own number to that
+  // phone): a link, a number, a word with dots / colons / slashes is none and its line goes; any script's letters, with marks, ' and - stay
+  const named = (name) => C.customerText(RULE, ent('x', 5, { group: { g: 'customer', id: '5', name } })).body.split('\n')[0];
+  for (const bad of ['http://evil.test/pay منى', 'evil.test', 'wa.me/201000000000', '01012345678', 'منى:', 'م٣نى', 'x'.repeat(41), '', null])
+    assert.equal(named(bad), 'أوردرك رقم 5 بقى «قيد الشحن»', String(bad));
+  for (const [name, first] of [['مُنى أحمد', 'مُنى'], ['Mona Ahmed', 'Mona'], ["O'Neil", "O'Neil"], ['Abdel-Rahman Ali', 'Abdel-Rahman'], ['  هدى  ', 'هدى']])
+    assert.equal(named(name), 'أهلًا ' + first, name);
   // the form's sample and the foreign check
   assert.match(C.customerSample(RULE, 'قيد الشحن'), /^أهلًا منى\n/);
   assert.equal(C.customerForeign('أهلًا {العميل} · {الحالة}'), null);

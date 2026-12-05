@@ -1321,6 +1321,12 @@ Deno.test('0217 «العملاء»: closed doors — no customers\' number linke
   assertEquals(a.mails.map((m: any) => [m.body.to[0], m.body.subject]), [['mona@x.test', 'تحديث على أوردرك رقم 2401']]);
   assertEquals(a.db.rows('notif_ext_out').map((x: any) => [x.ch, x.result]).sort(), [['email', 'sent'], ['whatsapp', 'queued']]);
   assertFalse(/mona@/.test(JSON.stringify(a.db.rows('notif_ext_out'))), 'the address read at the send, kept nowhere');
+  // his «no» holds on the e-mail too (the security review — the same gate on every road to him): an account's order, no mail
+  for (const x of [{ auto_consent: false }, { blocked_at: '2026-11-01T00:00:00Z' }, { merged_into: '00000000-0000-4000-8000-0000000000c2' }]) {
+    const no = cuSetup({ channels: ['email'] }, (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; seed.orders[seed.orders.length - 1].raw = { customer_id: 77, billing: { email: 'mona@x.test' } }; Object.assign(seed.cs_customers[0], x); });
+    const nr = await cron(no.deps);
+    assertEquals([no.mails.length, no.db.rows('notif_ext_out')[0].result, nr.body.notif.outside.opted_out], [0, 'opted_out', 1], JSON.stringify(x));
+  }
   const off = cuSetup({ channels: ['email'] }, (seed) => { seed.orders[seed.orders.length - 1].raw = { customer_id: 77, billing: { email: 'mona@x.test' } }; });
   await cron(off.deps); assertEquals([off.mails.length, off.db.rows('notif_ext_out').length], [0, 0], 'the e-mail switch off: nothing');
 });

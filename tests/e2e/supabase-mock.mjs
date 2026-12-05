@@ -1048,8 +1048,8 @@ export async function installSupabaseMock(page, opts = {}) {
         return json(200, cu.id);
       }
       // cs_conv_open_number (0218 — «رسالة جديدة» to any WhatsApp number): cs.reply = F on a number linked by QR (the team's — the
-      // admin's); the number's thread (channel × the number), else whose number it is on that side — the maker / the customer (a new
-      // «عميل واتساب» when nobody's) / the member — a hand-opened thread of his takes the number; mock.csWrites keeps each
+      // admin's); the number's thread (channel × the number), else whose number it is on that side — the maker / the customer / the
+      // member (nobody's: the number's own thread) — a hand-opened thread of his takes the number; mock.csWrites keeps each
       if (method === 'POST' && path === '/rest/v1/rpc/cs_conv_open_number') {
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
         if (!(isAdmin(u) || hasPerm(u, 'cs.reply') === 'F')) return refuse(403, '42501', 'forbidden');
@@ -1071,11 +1071,7 @@ export async function installSupabaseMock(page, opts = {}) {
         if (chRow.audience === 'vendors') { const v = mock.vendors.find((x) => normPhone(x.phone) === ph || (x.alt_phone && normPhone(x.alt_phone) === ph)); vendorId = v ? v.id : null; }
         else if (chRow.audience === 'team') { const m = mock.profiles.find((x) => x.phone && normPhone(x.phone) === ph); memberId = m ? m.id : null; }
         else {
-          const cu = mock.cs.customers.find((x) => x.phone === ph);
-          if (cu) customerId = cu.merged_into || cu.id;
-          else { csSeq += 1; customerId = 'cc000000-0000-4000-8000-' + String(csSeq).padStart(12, '0');
-            mock.cs.customers.push({ id: customerId, phone: ph, name: 'عميل واتساب', city: null, address: null, province: null, ig: null, address2: null, mood: null, tags: [], consent: true, auto_consent: true, source: 'واتساب', created_from: 'channel', blocked_at: null, blocked_by: null, merged_into: null, created_by: u.id, created_at: nowS, updated_at: null });
-            mock.cs.contacts.push({ id: mock.cs.contacts.length + 1, customer_id: customerId, platform: 'whatsapp', external_id: ph, handle: null, created_at: nowS }); }
+          const cu = mock.cs.customers.find((x) => x.phone === ph); customerId = cu ? cu.merged_into || cu.id : null; // nobody's: the number's own thread — no customer is made
         }
         const mine = L.filter((x) => x.channel === chRow.id && x.seg === chRow.audience && !x.external_id && ((vendorId && x.vendor_id === vendorId) || (memberId && x.member_id === memberId) || (customerId && x.customer_id === customerId)) && (chRow.audience === 'team' || view === 'F' || x.assignee === u.id)).sort((a, z) => (a.created_at < z.created_at ? 1 : -1))[0];
         if (mine) { mine.external_id = ph; if (mine.status === 'اتحلت') { mine.status = 'مستنية العميل'; mine.closed_at = null; mine.closed_by = null; } mine.updated_at = nowS; mock.csWrites.push({ table: 'cs_conversations', op: 'open_number', id: mine.id, channel: chRow.id, external_id: ph, took: true }); return json(200, mine.id); }

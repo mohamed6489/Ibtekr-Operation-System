@@ -412,8 +412,8 @@
   const setUnread = (convId, n) => patchConv(convId, { unread: Math.max(0, num(n)) }, null);
   // «رسالة جديدة» to any WhatsApp number (0218 — Safwat 5 Dec «ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي»;
   // docs/superpowers/plans/2026-12-05-wa-any-number.md): the thread of a phone the member types, on a number linked by QR — the
-  // server finds whose number it is (the maker / the customer / the member, else the number's own thread) and gives the thread the
-  // person's own reply lands in. Nothing is sent here.
+  // server finds whose number it is (the maker / the customer / the member, else the number's own thread — no customer is made
+  // here) and gives the thread the person's own reply lands in. Nothing is sent here.
   const typedPhone = (v) => { const d = String(v == null ? '' : v).replace(/[٠-٩]/g, (ch) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch))).replace(/[۰-۹]/g, (ch) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(ch))); const CS = window.IbtekrCS; return CS && CS.normPhone ? CS.normPhone(d) : d.replace(/\D/g, ''); };
   const phoneOk = (v) => /^(01[0125]\d{8}|[1-9]\d{7,14})$/.test(typedPhone(v));
   const OPEN_NUMBER_WHY = { 'invalid: phone': 'اكتب الرقم صح — موبايل مصري 01xxxxxxxxx أو رقم دولي بكود البلد', 'invalid: channel': 'الإرسال لرقم جديد من الأرقام المربوطة بالـ QR بس', 'invalid: assigned': 'الرقم ده له محادثة مع عضو تاني في الفريق', 'invalid: limit': 'وصلت لحد 50 رقم جديد في اليوم — ده لحماية الرقم من الحظر. كمّل بكرة' };
@@ -428,7 +428,6 @@
       const { data: id, error } = await cl.rpc('cs_conv_open_number', { p_channel: channelId, p_phone: typedPhone(phone) });
       if (error) { const why = OPEN_NUMBER_WHY[String(error.message || '').trim()]; return why ? { ok: false, reason: 'invalid', message: why } : fail(error); }
       const v = id ? await refreshConv(String(id)) : null; if (!v) return { ok: false, reason: 'forbidden' };
-      if (v.seg === 'customers' && v.who && !customer(v.who)) { try { await reloadCustomers(); } catch (e) { /* the thread is open; its customer shows with the next load */ } }
       log('cs.open', v.seg + ' · ' + v.platform + ' · number', 'cs_conversation', v.id); emit({ conv: v.id });
       return { ok: true, conv: conv(v.id) || v };
     } catch (e) { return { ok: false, reason: 'network' }; }

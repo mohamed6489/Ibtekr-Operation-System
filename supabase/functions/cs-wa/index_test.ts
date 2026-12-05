@@ -329,3 +329,16 @@ Deno.test('5 Dec: a thread a member opened by hand takes the person\'s first mes
   await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0OWN2', text: 'وكمان' });
   assertEquals(db.rows('cs_conversations').length, 2);
 });
+
+// 0218 («رسالة جديدة» to any number): a customers' thread a member opened by a number that was nobody's has no customer — the
+// person's first reply makes him (as any first message does) and the same thread takes him
+Deno.test('0218: a customers\' thread opened by its number takes its customer with the person\'s first reply — no second thread', async () => {
+  const T = '00000000-0000-4000-8000-0000000000c1';
+  const { db, deps } = setup({ cs_conversations: [{ id: T, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: null, vendor_id: null, external_id: '01012345678', status: 'مستنية العميل', created_by: ADMIN, created_at: NOW }] });
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: JID, id: '3EB0NUM1', name: 'منى', text: 'أهلًا' })).body.kind, 'in');
+  assertEquals(db.rows('cs_conversations').length, 1, 'no new thread');
+  const cu = db.rows('cs_customers').find((c: any) => c.phone === '01012345678');
+  assert(cu, 'the person\'s first message makes the customer');
+  const t = db.row('cs_conversations', T);
+  assertEquals([t.customer_id, t.status], [cu.id, 'مستنية ردنا']);
+});

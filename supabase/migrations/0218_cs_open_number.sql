@@ -4,12 +4,15 @@
 -- * cs_conv_open_number(channel, phone): a member with cs.reply = F opens the thread of a phone he types on a QR number — the same
 --   thread the person's own message would open (cs-wa: channel × the number), so his reply lands in it. The number's side decides
 --   whose thread it is: the makers' number → the maker by the number, else the number's own thread (0214); a customers' number → the
---   customer by the number, else a new «عميل واتساب» (as a first message from him makes); the team's number → the admin's only, the
---   member by his profile's phone, else the number's own thread (0215).
+--   customer by the number, else the number's own thread — no customer is made here (adding a customer is cs.manage's; the person's
+--   first reply makes him, as any first message does, and cs-wa gives the thread its customer); the team's number → the admin's
+--   only, the member by his profile's phone, else the number's own thread (0215).
 -- * A thread the member opened by hand for that maker / customer / member takes the number instead of a second thread; a resolved
 --   thread opens again.
 -- * Never on a number linked to Meta (a free text to a new number needs an approved template there), and at most 50 new numbers a
---   member a day — WhatsApp closes a number that writes to many people who never wrote to it.
+--   member a day — WhatsApp closes a number that writes to many people who never wrote to it. The count and the write are one
+--   member's at a time (an advisory lock), so two calls in the same moment never pass the cap together. A thread opened by hand
+--   for a registered maker / customer / member taking his number is not a new number (writing to him has no cap as it is).
 -- Nothing is sent here: the member's message is a queued row the bridge takes, as any reply.
 -- Re-runnable.
 
@@ -45,6 +48,7 @@ begin
     return conv.id;
   end if;
 
+  perform pg_advisory_xact_lock(hashtextextended('cs_conv_open_number:' || me::text, 0));
   if (select count(*) from public.cs_conversations c
        where c.created_by = me and c.external_id is not null and c.created_at > now() - interval '24 hours') >= 50 then
     raise exception 'invalid: limit' using errcode = '22023';
@@ -60,17 +64,7 @@ begin
      where m.phone is not null and public.norm_phone(m.phone) = p
      order by (m.status = 'active') desc, m.created_at limit 1;
   else
-    select coalesce(c.merged_into, c.id) into v_customer from public.cs_customers c where c.phone = p;
-    if v_customer is null then
-      begin
-        insert into public.cs_customers (phone, name, created_from, source, created_by, created_at)
-        values (p, 'عميل واتساب', 'channel', 'واتساب', me, now()) returning id into v_customer;
-      exception when unique_violation then
-        select coalesce(c.merged_into, c.id) into v_customer from public.cs_customers c where c.phone = p;
-      end;
-      insert into public.cs_contacts (customer_id, platform, external_id, created_at)
-      values (v_customer, 'whatsapp', p, now()) on conflict (platform, external_id) do nothing;
-    end if;
+    select coalesce(c.merged_into, c.id) into v_customer from public.cs_customers c where c.phone = p; -- nobody's: the number's own thread
   end if;
 
   -- a thread opened by hand for the same person on this number takes the number (never a second thread beside it)

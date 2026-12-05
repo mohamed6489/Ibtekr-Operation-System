@@ -146,6 +146,13 @@ async function customersByPhone(deps: Deps, phones: string[]): Promise<Map<strin
   return out;
 }
 const custCtx = (c: Json | null) => (c ? { blocked: !!c.blocked_at, merged: !!c.merged_into, autoConsent: c.auto_consent !== false, consent: c.consent !== false } : { blocked: false, merged: false, autoConsent: true, consent: true });
+// the customer the auto-reply does not write to: blocked, merged into another, «الرسايل التلقائية» off (decide in cs-auto.js)
+const optedOut = (c: { blocked: boolean; merged: boolean; autoConsent: boolean }) => c.blocked || c.merged || !c.autoConsent;
+// the same «no» on every road to the order's customer (0217): his e-mail asks it too — a phone we keep no customer for has said nothing
+export async function customerOptedOut(deps: Deps, order: Json): Promise<boolean> {
+  const phone = digits(order?.customer_phone); if (!phone) return false;
+  return optedOut(custCtx((await customersByPhone(deps, [phone])).get(phone) ?? null));
+}
 // the team alert's own maker on WhatsApp (0213 — notify; 0214 — any makers' number): on his conversation of a makers' number
 // (vendorTarget — made by his phone when he has none; a closed one opens again: the bridge's outbox skips «اتحلت»), an automatic row:
 // on a QR number left queued for the bridge (one at a time, «typing…» first — like before); on a number on Meta sent now by that number's
@@ -208,6 +215,64 @@ export async function teamSend(deps: Deps, links: Links, member: Json, text: str
     if (e instanceof GraphError) return await fail(e.code);
     throw e;
   }
+}
+// «العملاء» in the alerts (0217 — Safwat 3 Dec «تتبعت للعميل مباشرة»; docs/superpowers/plans/2026-12-05-customer-alerts.md decisions 3–4):
+// the order's own customer on WhatsApp, from a customers' number only («من اي رقم متضاف في السيستم تحت "رقم العملاء"») — his thread on a
+// linked customers' number (the latest — conversationFor), else the customers' number's (numberFor: WhatsApp 1 when linked, else the first
+// linked) thread with his phone, else a new one; none of the customers' numbers linked → not_linked, nothing made (never a makers' or a
+// team's number, never Messenger / Instagram). The customer the auto-reply does not write to (blocked, merged, «الرسايل التلقائية» off —
+// decide in cs-auto.js) → opted_out, nothing made. On QR left queued for the bridge (paced, one at a time); on Meta free text inside the
+// 24-hour window after his last message, else the system's alert template (`template`, the message its one variable — Meta charges it).
+// `order` is the server's own row (customer_phone — the full one, read here only). → { status: queued | sent | failed | no_contact |
+// not_linked | opted_out | capped, channel }
+export async function customerSend(deps: Deps, links: Links, order: Json, text: string, ruleId: string, template: string, lang = 'ar', room: ((channel: string) => boolean) | null = null): Promise<{ status: string; channel: string | null }> {
+  const home = numberFor([...links.nums.values()], 'customers'); if (!home || links.nums.get(home)?.status !== 'connected') return { status: 'not_linked', channel: null };
+  const phone = digits(order?.customer_phone) || null; if (!phone) return { status: 'no_contact', channel: null };
+  const customer = (await customersByPhone(deps, [phone])).get(phone) ?? null; if (!customer) return { status: 'no_contact', channel: null };
+  if (optedOut(custCtx(customer))) return { status: 'opted_out', channel: null };
+  const found = await customerWaTarget(deps, links.nums, customer, phone, false); const ch = found ? found.channel : home;
+  if (room && !room(ch)) return { status: 'capped', channel: ch }; // the number's daily cap: nothing made, the rest waits for another tick
+  const t = found ?? await customerWaTarget(deps, links.nums, customer, phone, true); if (!t) return { status: 'no_contact', channel: null };
+  await deps.db.from('cs_conversations').update({ status: 'مستنية العميل' }).eq('id', t.convId).eq('status', 'اتحلت');
+  const bridge = onBridge(links.nums, t.channel);
+  const mode = bridge || windowOpen(t.lastInAt, Date.parse(deps.now())) ? 'text' : 'template';
+  const meta: Json = { auto: true, customer: true, notif: ruleId, mode, ...(mode === 'template' ? { tpl: template } : {}) };
+  const { data: m, error } = await deps.db.from('cs_messages').insert({ conversation_id: t.convId, kind: 'auto', text, author: null, delivery: 'queued', meta, created_at: deps.now() }).select('id').single();
+  if (error || !isObj(m)) return { status: 'failed', channel: t.channel };
+  if (bridge) return { status: 'queued', channel: t.channel };
+  const fail = async (code: string) => { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...meta, error: code } }).eq('id', m.id); return { status: code === 'not_linked' ? 'not_linked' : code === 'no_phone' ? 'no_contact' : 'failed', channel: t.channel }; };
+  const link = links.wa[t.channel]; if (!link) return await fail('not_linked');
+  const waId = t.phone ? waIdOfPhone(t.phone) : null; if (!waId) return await fail('no_phone');
+  try {
+    const body = mode === 'template' ? templateBody(waId, template, lang, [text]) : textBody(waId, text);
+    const externalId = sentIdOf(await graphPost(deps, waPath.send(link.phone_id), link.token, body));
+    const { error: e2 } = await deps.db.from('cs_messages').update({ delivery: 'sent', external_id: externalId }).eq('id', m.id);
+    if (e2 && e2.code !== '23505') throw new Error('cs_messages: ' + e2.code);
+    await deps.db.from('cs_conversations').update({ last_out_at: deps.now(), updated_at: deps.now() }).eq('id', t.convId);
+    return { status: 'sent', channel: t.channel };
+  } catch (e) {
+    if (e instanceof GraphError) return await fail(e.code);
+    throw e;
+  }
+}
+// a customer's WhatsApp thread on a customers' number (0217): his on a linked one (the latest — conversationFor), else the customers'
+// number's thread with his phone (one with no customer yet takes him — the phone is his: cs_customers.phone is unique), else a new one
+async function customerWaTarget(deps: Deps, nums: Nums, customer: Json, phone: string, make: boolean): Promise<Target | null> {
+  const rowsOf = [...nums.values()]; const cid = String(customer.id);
+  const mine = rows(await deps.db.from('cs_conversations').select('id, channel, external_id, last_in_at, updated_at').eq('customer_id', cid).eq('seg', 'customers').limit(40));
+  const c = conversationFor(mine, rowsOf, 'customers');
+  if (isObj(c)) return { channel: String(c.channel), convId: String(c.id), externalId: c.external_id ? String(c.external_id) : phone, phone, customerId: cid, lastInAt: c.last_in_at ?? null };
+  const home = numberFor(rowsOf, 'customers'); if (!home) return null;
+  const { data: byNumber } = await deps.db.from('cs_conversations').select('id, customer_id, last_in_at').eq('channel', home).eq('external_id', phone).maybeSingle();
+  if (isObj(byNumber)) {
+    if (!byNumber.customer_id && make) await deps.db.from('cs_conversations').update({ customer_id: cid }).eq('id', byNumber.id);
+    return { channel: home, convId: String(byNumber.id), externalId: phone, phone, customerId: cid, lastInAt: byNumber.last_in_at ?? null };
+  }
+  if (!make) return null;
+  const { data: made, error } = await deps.db.from('cs_conversations').insert({ seg: 'customers', platform: 'whatsapp', channel: home, customer_id: cid, external_id: phone, status: 'مستنية العميل', created_by: null, created_at: deps.now(), updated_at: deps.now() }).select('id').single();
+  if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, last_in_at').eq('channel', home).eq('external_id', phone).maybeSingle(); if (isObj(again)) return { channel: home, convId: String(again.id), externalId: phone, phone, customerId: cid, lastInAt: again.last_in_at ?? null }; }
+  if (error || !isObj(made)) throw new Error('cs_conversations: ' + (error?.code ?? 'insert'));
+  return { channel: home, convId: String(made.id), externalId: phone, phone, customerId: cid, lastInAt: null };
 }
 // a member's thread on a team's number: his on a linked one (the latest — conversationFor), else the team's number's thread with his
 // phone (one with no member yet takes him), else a new one when he has a phone

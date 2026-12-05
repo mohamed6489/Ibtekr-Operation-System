@@ -25,7 +25,7 @@ export const VIDEO_PROVIDERS = Object.freeze({
   // old campaign's settings provider picks among these image-to-video endpoint ids (MiniMax H3 first — Safwat's default); a campaign's
   // own tool picks among all of IBVideoTools' higgsfield models
   higgsfield: { name: 'Higgsfield (API)', env: 'HIGGSFIELD_API_KEY', secret: 'higgsfield', models: ['minimax/h3/image-to-video', 'bytedance/seedance-2.5/image-to-video', 'kling-video/v3.0/pro/image-to-video', 'kling-video/v3.0/std/image-to-video'] },
-  veo: { name: 'Google Veo (بمفتاح Gemini)', env: 'GEMINI_API_KEY', secret: 'gemini', models: ['veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview'] },
+  veo: { name: 'Google Veo (بمفتاح Gemini)', env: 'GEMINI_API_KEY', secret: 'gemini', models: ['veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview', 'veo-3.1-lite-generate-preview'] },
 });
 export const TEXT_TOOLS = Object.freeze(['products', 'marketing', 'buyer']);
 export const IMAGE_TOOLS = Object.freeze(['studio', 'campaign', 'tool']);
@@ -38,7 +38,8 @@ export const TEXT_PRICES = Object.freeze({ 'gpt-5.2': [1.25, 10, 0.125], 'gpt-5.
 // a direct image (USD each, by provider and model — conservative)
 export const IMAGE_USD = Object.freeze({ 'gpt-image-2': 0.17, 'gemini-3-pro-image': 0.13, 'gemini-2.5-flash-image': 0.04 });
 export const VOICE_USD_PER_1K = 0.3; // ElevenLabs ≈ $0.30 per 1,000 characters on the creator tiers
-export const VEO_USD_PER_SECOND = Object.freeze({ 'veo-3.1-generate-preview': 0.4, 'veo-3.1-fast-generate-preview': 0.15 });
+// a second at 720p (video tools decision 39 — the secondary sources found by search, Oct 2026: Google's own page could not be read from here)
+export const VEO_USD_PER_SECOND = Object.freeze({ 'veo-3.1-generate-preview': 0.4, 'veo-3.1-fast-generate-preview': 0.1, 'veo-3.1-lite-generate-preview': 0.05 });
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v) => (typeof v === 'string' ? v.trim() : '');

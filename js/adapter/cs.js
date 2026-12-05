@@ -667,17 +667,16 @@
   }
   const toMetaChannel = (r) => { const ch = data.channels[r.id]; if (!ch) return; ch.status = r.status || ch.status; ch.number = r.number || ''; ch.since = r.since || null; ch.last = r.last_message_at ? 'آخر رسالة: ' + timeLabel(ms(r.last_message_at)) : ch.status === 'connected' ? '' : 'مش مربوط'; };
   // ---------- WhatsApp by QR + the campaigns' sending (6.3 / 6.4, decisions 21–24) ----------
-  // the bridge's numbers: WhatsApp 1 / 2 (the orders' number wa3 is gone — 0215, Safwat 5 Dec «شيل رقم الاوردرات»)
-  const QR_CHANNELS = ['wa1', 'wa2'];
+  // the bridge's numbers: any WhatsApp number whose kind is «qr» (0216 — Safwat 5 Dec «Meta أو QR — يسأل وقت الربط»); the orders' wa3 is gone
   // the admin: the bridge's state per channel (+ the QR while it waits to be scanned) through cs-wa
   async function waStatus() {
     const r = await invoke({ action: 'wa_status' }, 'cs-wa'); if (!r.ok) return r;
     const b = r.body; const states = {};
-    (Array.isArray(b.states) ? b.states : []).forEach((x) => { if (x && QR_CHANNELS.includes(x.channel)) states[x.channel] = { status: String(x.status || 'offline'), qr: typeof x.qr_svg === 'string' && /^<svg[\s>]/.test(x.qr_svg) ? x.qr_svg : null, phone: x.phone || null, updatedAt: x.updated_at || null }; });
+    (Array.isArray(b.states) ? b.states : []).forEach((x) => { if (x && isWaId(x.channel)) states[x.channel] = { status: String(x.status || 'offline'), qr: typeof x.qr_svg === 'string' && /^<svg[\s>]/.test(x.qr_svg) ? x.qr_svg : null, phone: x.phone || null, updatedAt: x.updated_at || null }; });
     return { ok: true, live: { wa: !!(b.live && b.live.wa), campaigns: !!(b.live && b.live.campaigns) }, states };
   }
   async function waLogout(channel) {
-    if (!QR_CHANNELS.includes(channel)) return { ok: false, reason: 'invalid' };
+    if (!isWaId(channel)) return { ok: false, reason: 'invalid' };
     const r = await invoke({ action: 'wa_logout', channel }, 'cs-wa'); if (!r.ok) return r;
     log('cs.wa.logout', channel, 'cs_channel', channel); return { ok: true };
   }
@@ -846,7 +845,7 @@
   // changed (the old conversations move with the kind — moved / kept back); an extra number never linked and with no conversation
   // removed. The kinds since 0215: the customers' · the makers' · the team's
   const AUDS = ['customers', 'vendors', 'team']; const AUD_MSG = 'اختار العملاء أو المبتكرين أو الفريق';
-  const NUM_ERR = { 'invalid: audience': 'audience', 'invalid: name': 'name', 'invalid: fixed': 'channel', 'invalid: linked': 'linked', 'invalid: channel': 'channel', 'invalid: too many': 'full' }; // the SQL's words (0214 / 0215)
+  const NUM_ERR = { 'invalid: audience': 'audience', 'invalid: name': 'name', 'invalid: fixed': 'channel', 'invalid: linked': 'linked', 'invalid: channel': 'channel', 'invalid: too many': 'full', 'invalid: kind': 'kind' }; // the SQL's words (0214 / 0215 / 0216)
   const numFail = (error) => { const m = String((error && error.message) || ''); const k = Object.keys(NUM_ERR).find((x) => m.includes(x));
     const field = k ? NUM_ERR[k] : null; const code = error && error.code;
     return { ok: false, reason: code === '42501' ? 'forbidden' : code === '23503' ? 'has_conversations' : field ? 'invalid' : 'network', field,
@@ -867,6 +866,15 @@
     try { const { data: out, error } = await cl.rpc('cs_wa_number_set', { p_channel: channel, p_audience: audience, p_name: nm || null }); if (error) return numFail(error);
       await reloadChannels(); if (out && Number(out.moved) > 0) await load(); // the conversations that moved show on their new side
       return { ok: true, moved: Number(out && out.moved) || 0, kept: Number(out && out.kept) || 0, matched: Number(out && out.matched) || 0 }; }
+    catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  // 0216 — «ربط» asks Meta or QR: a number that is not linked turns to the QR bridge (or back to Meta) before it is linked; one linked
+  // (on Meta, or by QR even while offline) never turns — «الغي الربط» first
+  async function waNumberKind(channel, kind) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
+    if (!isWaId(channel)) return { ok: false, reason: 'invalid', field: 'channel' };
+    if (kind !== 'meta' && kind !== 'qr') return { ok: false, reason: 'invalid', field: 'kind' };
+    try { const { error } = await cl.rpc('cs_wa_number_kind', { p_channel: channel, p_kind: kind }); if (error) return numFail(error); await reloadChannels(); return { ok: true, kind }; }
     catch (e) { return { ok: false, reason: 'network' }; }
   }
   async function waNumberRemove(channel) {
@@ -1178,6 +1186,6 @@
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,
-    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, waNumberAdd, waNumberSet, waNumberRemove, isWaId, memberName, CAMPAIGN_CHANNELS, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
+    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, waNumberAdd, waNumberSet, waNumberKind, waNumberRemove, isWaId, memberName, CAMPAIGN_CHANNELS, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
     toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, legacyFilters, provinceName, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
 })();

@@ -5,7 +5,7 @@
 // old ones by the rule's «تفاصيل الظهور». The bell draws the sections from notif_sections. The channels: a rule that names e-mail /
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
-import { catalogue as CAT, hidePlan, makerPlan, nowOf, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import { catalogue as CAT, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import { bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
@@ -30,7 +30,9 @@ export type Ent = { id: string; name?: string; ref?: string; state?: string; lin
   nums?: string[]; sm?: string };
 // an order's alert (customer service — Safwat 25 Nov): its status, its delay, its sub-orders and the makers behind the delay
 export type MakerRow = { n: string; p: number; s: string; d: string };
-export type OrderFacts = { status: string; dl: string; subs: number; late: string[]; risk: string[]; mk: MakerRow[] };
+// x = the system's variables of the order (2026-12-05-alert-vars.md — notif-engine orderExtras): the total, the payment's kind, the
+// governorate's name … never a phone or an address
+export type OrderFacts = { status: string; dl: string; subs: number; late: string[]; risk: string[]; mk: MakerRow[]; x?: Record<string, string> };
 type Ctx = { now: string; nowMs: number; cairo: { day: string; time: string } };
 
 const rows = (r: { data?: unknown }) => (Array.isArray(r?.data) ? r.data as Json[] : []);
@@ -72,14 +74,18 @@ const about = (w: World, id: unknown): string[] => { const m = w.members.find((x
 
 // ---------------------------------------------------------------- the orders and their lines (the delay — the settings' rules)
 
-type OrdersRead = { O: Json[]; lines: Json[]; V: Map<string, Json>; orderState: Map<string, string>; lineState: Map<string, string>; subNo: Map<string, string> };
+type OrdersRead = { O: Json[]; lines: Json[]; V: Map<string, Json>; orderState: Map<string, string>; lineState: Map<string, string>; subNo: Map<string, string>; states: Map<string, string> };
 async function ordersRead(db: Db, w: World, ctx: Ctx): Promise<OrdersRead> {
   const today = ctx.cairo.day; const DR = delayRules((w.settings.makers ?? {}).delay);
-  const [o, v] = await Promise.all([
-    db.from('orders').select('id, number, customer_name, status, status_custom, woo_status, confirm, confirm_at, placed_at, updated_at, bosta_tracking, bosta_cod_error').in('status', OPEN_ORDER).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(LIMIT),
+  // the total, the deposit, the payment, the source and the governorate: the alert's system variables (2026-12-05-alert-vars.md);
+  // the governorates' names (woo_states) — a code's name, never the address
+  const [o, v, gs] = await Promise.all([
+    db.from('orders').select('id, number, customer_name, status, status_custom, woo_status, confirm, confirm_at, placed_at, updated_at, bosta_tracking, bosta_cod_error, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform').in('status', OPEN_ORDER).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(LIMIT),
     db.from('vendors').select('id, name, lead_days, status').limit(LIMIT),
+    db.from('woo_states').select('code, name').limit(500),
   ]);
   const O = rows(o); const V = new Map(rows(v).map((x) => [String(x.id), x]));
+  const states = new Map(rows(gs).map((x) => [String(x.code), String(x.name ?? '')]));
   const lines: Json[] = [];
   for (let i = 0; i < O.length; i += 300) lines.push(...rows(await db.from('order_items').select('id, order_id, sub_order_id, vendor_id, product_id, name, qty, status, expected_at, pulled').in('order_id', O.slice(i, i + 300).map((x) => x.id)).eq('removed', false).limit(10_000)));
   // the sub-orders' own status on the site — a line whose sub-order the site closed (shipped, completed …) is never late (lineIsOpen)
@@ -99,7 +105,7 @@ async function ordersRead(db: Db, w: World, ctx: Ctx): Promise<OrdersRead> {
     orderState.set(String(ord.id), orderDelayOf({ status: ord.status, elapsed: orderElapsed(ov, today, DR), maxLead }, DR) || 'ok');
     for (const it of open) lineState.set(String(it.id), lineDelayOf(lineElapsed({ notifiedAt: it.expected_at, ...ov }, today, DR), leadOf(it), true, DR, ord.status) || 'ok');
   }
-  return { O, lines, V, orderState, lineState, subNo };
+  return { O, lines, V, orderState, lineState, subNo, states };
 }
 // a maker's line's number: its sub-order's on the site, else its order's (an order of one maker has no sub-order)
 const lineNo = (r: OrdersRead, it: Json): string => {
@@ -127,7 +133,8 @@ function custOf(r: OrdersRead, o: Json): { group: Group; o: OrderFacts } {
   const names = (st: string) => [...new Set(mine.filter((it) => r.lineState.get(String(it.id)) === st).map((it) => String(it.vendor_id)))].map((v) => String(r.V.get(v)?.name ?? 'مبتكر')).slice(0, 5);
   const late = names('late');
   return { group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() || 'عميل' },
-    o: { status: String(o.status_custom || o.status || ''), dl: r.orderState.get(String(o.id)) || 'ok', subs: new Set(mine.map((it) => String(it.vendor_id))).size, late, risk: names('risk').filter((n) => !late.includes(n)), mk: makerRows(r, mine) } };
+    o: { status: String(o.status_custom || o.status || ''), dl: r.orderState.get(String(o.id)) || 'ok', subs: new Set(mine.map((it) => String(it.vendor_id))).size, late, risk: names('risk').filter((n) => !late.includes(n)), mk: makerRows(r, mine),
+      x: orderExtras(o, r.lines.filter((it) => String(it.order_id) === String(o.id)), r.states) } };
 }
 // a row per maker in the order (Safwat 25 Nov — «كل فيندور قداموا عدد القطع و حالة التسليم»): his pieces, the status most of his
 // pieces are in, and the worst delay of his lines — the late first, then about to be, then by name

@@ -1,19 +1,21 @@
 // cs-wa (phase 6.3 + 6.4, decisions 21–24): the door of the wa-bridge service (WhatsApp 1 / 2 by QR) and of the campaigns' sending.
+// Each number's kind is its own row's (0215 — the customers', the makers' or the team's — docs/superpowers/plans/2026-12-05-wa-three-kinds.md).
 //
 // * The bridge (X-Bridge-Secret = WA_BRIDGE_SECRET, constant time; it never holds a service key):
 //     state           its state per channel (qr + the QR as SVG / connecting / connected / logged_out / offline) → cs_wa_state +
 //                     cs_channels; the answer carries the admin's command (logout) once; down_since = when a linked number left
 //                     «connected» (the bell's faults — decision 5 of 2026-11-30-wa-orders.md)
-//     inbound         a message from a customer (wa1 / wa3 — the orders' number) or a maker (wa2), or an echo of one sent from the
-//                     phone → the customer (by the
-//                     normalised phone; a new one «channel» when missing) or the maker (by phone; unknown = ignored) + the conversation
-//                     (one per channel and phone) + the message (dedupe on WhatsApp's id); «إيقاف» on wa1 = the customer opts out
+//     inbound         a message on a customers' number, a makers' or a team's (by the number's kind), or an echo of one sent from the
+//                     phone → the customer (by the normalised phone; a new one «channel» when missing), the maker (by phone, else the
+//                     number's own thread) or the member (by phone, else the number's own thread) + the conversation (one per channel
+//                     and phone) + the message (dedupe on WhatsApp's id); «إيقاف» on a customers' number = the customer opts out
 //     receipt         delivered / read on our messages and campaign sends
-//     outbox          the queued outgoing messages of the channel (claimed two minutes, so a restart never sends one twice); on the
-//                     orders' number one automatic message a call and none older than 12 hours (2026-11-30-wa-orders.md decision 3)
+//     outbox          the queued outgoing messages of the channel (claimed two minutes, so a restart never sends one twice); on a paced
+//                     number one automatic message a call and none older than 12 hours (2026-11-30-wa-orders.md decision 3)
 //     sent            the outcome of one (sent + WhatsApp's id, or failed + a code)
 //     campaign_next   the next campaign message of the channel when the pacing allows (the day's cap in Cairo, the pause); a due
-//                     «مجدولة» becomes «شغالة», an emptied one «خلصت»; nothing while settings «cs».live.campaigns is off
+//                     «مجدولة» becomes «شغالة», an emptied one «خلصت»; nothing while settings «cs».live.campaigns is off, nor on a
+//                     number that is not the customers' (0215)
 //     campaign_result the outcome of one send → the recipient, the campaign's stats; failures over STOP_RATE pause it
 // * The admin (member JWT): wa_status (the states + the QR) and wa_logout { channel }.
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
@@ -80,6 +82,13 @@ async function vendorByPhone(deps: Deps, phone: string): Promise<string | null> 
   const v = (Array.isArray(data) ? data : []).find((r: Json) => normPhone(r.phone) === phone || (r.alt_phone && normPhone(r.alt_phone) === phone));
   return v ? String(v.id) : null;
 }
+// a team's number (0215): the member by the phone on his profile — an active one first
+async function memberByPhone(deps: Deps, phone: string): Promise<string | null> {
+  const { data } = await deps.db.from('profiles').select('id, phone, status');
+  const L = (Array.isArray(data) ? data : []).filter((r: Json) => r.phone && normPhone(r.phone) === phone);
+  const m = L.find((r: Json) => r.status === 'active') ?? L[0];
+  return m ? String(m.id) : null;
+}
 async function conversation(deps: Deps, row: Json): Promise<{ id: string; status: string; fresh: boolean }> {
   const { data: found } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle();
   if (isObj(found)) return { id: String(found.id), status: String(found.status), fresh: false };
@@ -94,21 +103,26 @@ async function onCloud(deps: Deps, channel: string): Promise<boolean> {
   const { data } = await deps.db.from('cs_channels').select('kind').eq('id', channel).maybeSingle();
   return isObj(data) && data.kind === 'meta';
 }
-// the role of a number's conversations (0214): its own audience in cs_channels (the admin changes it — the old ones move with it),
+// the kind of a number's conversations (0214 / 0215): its own audience in cs_channels (the admin changes it — the old ones move with it),
 // the bridge's default when the row says nothing
-async function audienceOf(deps: Deps, channel: string): Promise<'customers' | 'vendors'> {
+async function audienceOf(deps: Deps, channel: string): Promise<'customers' | 'vendors' | 'team'> {
   const { data } = await deps.db.from('cs_channels').select('audience').eq('id', channel).maybeSingle();
   const a = isObj(data) ? data.audience : null;
-  return a === 'vendors' || a === 'customers' ? a : SEG_OF[channel as keyof typeof SEG_OF] === 'vendors' ? 'vendors' : 'customers';
+  return a === 'vendors' || a === 'customers' || a === 'team' ? a : SEG_OF[channel as keyof typeof SEG_OF] === 'vendors' ? 'vendors' : 'customers';
 }
 async function onInbound(deps: Deps, b: Json) {
   const ev = parseInbound(b); if (!ev) return json(400, { error: 'bad_request' });
   if (await onCloud(deps, ev.channel)) return json(200, { result: 'ignored', reason: 'cloud_channel' });
   const at = ev.at != null ? iso(ev.at) : deps.now();
   let conv: { id: string; status: string; fresh: boolean }; let customerId: string | null = null;
-  if (ev.channel === 'wa3' || (await audienceOf(deps, ev.channel)) === 'customers') { // a customers' number by QR, wa3 the orders' number
+  const aud = await audienceOf(deps, ev.channel);
+  if (aud === 'customers') { // a customers' number by QR
     customerId = await customerByPhone(deps, ev.phone, ev.fromMe ? null : ev.name);
     conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ev.phone, handle: null });
+  } else if (aud === 'team') { // a team's number (0215): the member by the number, else the number's own thread — the admin's to read
+    const memberId = await memberByPhone(deps, ev.phone);
+    conv = await conversation(deps, { seg: 'team', platform: 'whatsapp', channel: ev.channel, member_id: memberId, external_id: ev.phone, handle: memberId || ev.fromMe ? null : ev.name });
+    if (memberId) await deps.db.from('cs_conversations').update({ member_id: memberId }).eq('id', conv.id).is('member_id', null); // registered since: the thread takes its member
   } else { // the makers' number: the maker by the number, else the number's own thread (0214 — Safwat «تظهر برقمه»)
     const vendorId = await vendorByPhone(deps, ev.phone);
     conv = await conversation(deps, { seg: 'vendors', platform: 'whatsapp', channel: ev.channel, vendor_id: vendorId, external_id: ev.phone, handle: vendorId || ev.fromMe ? null : ev.name });
@@ -153,13 +167,17 @@ async function onReceipt(deps: Deps, b: Json) {
 async function phoneOfConv(deps: Deps, c: Json): Promise<string | null> {
   if (c.external_id && /^\d{6,15}$/.test(String(c.external_id))) return String(c.external_id);
   if (c.seg === 'vendors' && c.vendor_id) { const { data } = await deps.db.from('vendors').select('phone').eq('id', c.vendor_id).maybeSingle(); return isObj(data) && data.phone ? normPhone(data.phone) || null : null; }
+  if (c.seg === 'team' && c.member_id) { const { data } = await deps.db.from('profiles').select('phone').eq('id', c.member_id).maybeSingle(); return isObj(data) && data.phone ? normPhone(data.phone) || null : null; }
   if (c.customer_id) { const { data } = await deps.db.from('cs_customers').select('phone').eq('id', c.customer_id).maybeSingle(); return isObj(data) && data.phone ? String(data.phone) : null; }
   return null;
 }
 async function onOutbox(deps: Deps, b: Json) {
   if (!CHANNELS.includes(b.channel)) return json(400, { error: 'bad_request' });
   if (await onCloud(deps, b.channel)) return json(200, { result: 'ok', items: [] });
-  const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, external_id').eq('channel', b.channel).neq('status', 'اتحلت');
+  // a number writes to the threads of its own kind only (0215 — the security review): a thread left on a number whose kind changed
+  // stays unsent
+  const aud = await audienceOf(deps, b.channel);
+  const { data: convs } = await deps.db.from('cs_conversations').select('id, seg, customer_id, vendor_id, member_id, external_id').eq('channel', b.channel).eq('seg', aud).neq('status', 'اتحلت');
   const byId = new Map((Array.isArray(convs) ? convs : []).map((c: Json) => [String(c.id), c]));
   if (!byId.size) return json(200, { result: 'ok', items: [] });
   const { data: rows } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at, claimed_at').in('kind', ['out', 'auto']).eq('delivery', 'queued').in('conversation_id', [...byId.keys()]).order('created_at').limit(20);
@@ -189,6 +207,7 @@ async function onSent(deps: Deps, b: Json) {
 async function onCampaignNext(deps: Deps, b: Json) {
   if (!CHANNELS.includes(b.channel)) return json(400, { error: 'bad_request' });
   if (!(await live(deps)).campaigns) return json(200, { result: 'ok', items: [], reason: 'not_live' });
+  if ((await audienceOf(deps, b.channel)) !== 'customers') return json(200, { result: 'ok', items: [], reason: 'audience' }); // 0215: a campaign goes on a customers' number only
   const now = deps.now(); const nowMs = ms(now)!;
   await deps.db.from('cs_campaigns').update({ status: 'شغالة' }).eq('channel', b.channel).eq('status', 'مجدولة').lte('scheduled_at', now);
   const { data: running } = await deps.db.from('cs_campaigns').select('id, body, discount_code, cap_per_day, min_delay_s').eq('channel', b.channel).eq('status', 'شغالة').order('scheduled_at');

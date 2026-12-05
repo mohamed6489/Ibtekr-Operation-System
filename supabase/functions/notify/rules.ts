@@ -193,7 +193,8 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const late = [...r.orderState.values()].filter((x) => x === 'late').length; const unconf = r.O.filter((o) => o.confirm === 'غير مؤكد').length;
       const lateLines = [...r.lineState.values()].filter((x) => x === 'late').length;
       const tk = rows(await db.from('tickets').select('id, assignee_role, status').in('status', ['open', 'in_progress', 'waiting']).limit(LIMIT));
-      const conv = rows(await db.from('cs_conversations').select('id').eq('status', 'مستنية ردنا').limit(LIMIT)).length;
+      // the team's threads (0215) are the admin's only — never the customer service's «waiting for our reply»
+      const conv = rows(await db.from('cs_conversations').select('id').eq('status', 'مستنية ردنا').neq('seg', 'team').limit(LIMIT)).length;
       return [{ id: 'daily:' + today, name: 'ملخص اليوم', ref: today, line: '', entity: 'dashboard', per: { orders: r.O.length, late, unconf, lateLines, tk, conv } }];
     }
     // ---- the operations' custody («أوبريشن»)

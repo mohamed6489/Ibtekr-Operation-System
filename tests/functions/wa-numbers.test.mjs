@@ -1,22 +1,23 @@
-// WhatsApp numbers on Meta, any count, each for the customers or the makers (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-wa-numbers.md):
-// the pure rules every sender shares — the channel shape, each number's Vault secret, the default name, the next id, the number the system
-// writes from (decision 6), the 24-hour window and each number's daily cap (decision 7).
+// WhatsApp numbers, any count, each for the customers, the makers or the team (Safwat 3 Dec — docs/superpowers/plans/2026-12-03-wa-numbers.md;
+// the team's 5 Dec — 2026-12-05-wa-three-kinds.md): the pure rules every sender shares — the channel shape, each number's Vault secret, the
+// default name, the next id, the number the system writes from (decision 6), the 24-hour window and each number's daily cap (decision 7).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  WA_RE, isWa, ORDERS, QR_OK, secretName, numberOf, defaultName, nextId, waRows, isMetaWa, isQrWa, audienceOf, numberFor, conversationFor, WINDOW_MS, windowOpen, capOf,
+  WA_RE, isWa, ORDERS, QR_OK, AUDIENCES, AUD_WORD, secretName, numberOf, defaultName, nextId, waRows, isMetaWa, isQrWa, audienceOf, numberFor, conversationFor, WINDOW_MS, windowOpen, capOf,
 } from '../../supabase/functions/_shared/wa-numbers.js';
 import { channelLabel } from '../../supabase/functions/_shared/cs-auto.js';
 
 const SQL = readFileSync(new URL('../../supabase/migrations/0214_wa_numbers.sql', import.meta.url), 'utf8');
+const SQL15 = readFileSync(new URL('../../supabase/migrations/0215_wa_team.sql', import.meta.url), 'utf8');
 
 test('the channel shape: wa1 … wa99 (the migration\'s checks say the same)', () => {
   for (const ok of ['wa1', 'wa2', 'wa3', 'wa4', 'wa10', 'wa99']) assert.ok(isWa(ok), ok);
   for (const no of ['wa0', 'wa100', 'wa01', 'whatsapp', 'messenger', '', null, 4]) assert.equal(isWa(no), false, String(no));
   assert.equal(WA_RE.source, '^wa[1-9][0-9]?$');
   assert.ok(SQL.includes("'^wa[1-9][0-9]?$'"), 'the SQL checks use the same shape');
-  assert.equal(ORDERS, 'wa3'); assert.deepEqual(QR_OK, ['wa1', 'wa2', 'wa3']);
+  assert.equal(ORDERS, 'wa3'); assert.deepEqual(QR_OK, ['wa1', 'wa2'], 'the orders\' number is off the bridge (0215)');
   assert.equal(numberOf('wa12'), 12); assert.ok(Number.isNaN(numberOf('x')));
 });
 
@@ -30,11 +31,14 @@ test('each Meta number its own Vault secret: WhatsApp 1 keeps «meta_wa», anoth
   assert.equal(sqlRe.test('meta_wa_wa1'), false, 'WhatsApp 1 is «meta_wa» only');
 });
 
-test('the default name and the next id follow the SQL (cs_wa_default_name / cs_wa_number_add)', () => {
+test('the default name and the next id follow the SQL (cs_wa_default_name / cs_wa_number_add) — the three kinds (0215)', () => {
   assert.equal(defaultName('wa4', 'customers'), 'واتساب 4 · العملاء');
   assert.equal(defaultName('wa5', 'vendors'), 'واتساب 5 · المبتكرين');
-  assert.ok(SQL.includes("'واتساب ' || substr(p_id, 3) || ' · '"), 'the SQL builds the same words');
-  assert.ok(SQL.includes("'المبتكرين'") && SQL.includes("'العملاء'"));
+  assert.equal(defaultName('wa6', 'team'), 'واتساب 6 · الفريق');
+  assert.deepEqual(AUDIENCES, ['customers', 'vendors', 'team']);
+  assert.ok(SQL15.includes("'واتساب ' || substr(p_id, 3) || ' · '"), 'the SQL builds the same words');
+  for (const k of AUDIENCES) assert.ok(SQL15.includes("'" + AUD_WORD[k] + "'"), k);
+  assert.ok(SQL15.includes("p_audience not in ('customers', 'vendors', 'team')"), 'the SQL takes the same three kinds');
   assert.equal(nextId(['wa1', 'wa2', 'wa3']), 'wa4');
   assert.equal(nextId(['wa1', 'wa2', 'wa3', 'wa7', 'messenger']), 'wa8');
   assert.equal(nextId([]), 'wa4', 'from wa4 always');
@@ -46,34 +50,39 @@ test('the WhatsApp rows in their number\'s order; Meta / QR; the role (Messenger
   assert.deepEqual(waRows(rows).map((r) => r.id), ['wa1', 'wa2', 'wa10']);
   assert.equal(isMetaWa(rows[1]), true); assert.equal(isMetaWa(rows[0]), false, 'Messenger is not a WhatsApp number');
   assert.equal(isQrWa(rows[2]), true); assert.equal(isQrWa(rows[1]), false);
-  assert.equal(audienceOf({ audience: 'vendors' }), 'vendors'); assert.equal(audienceOf({}), 'customers'); assert.equal(audienceOf(null), 'customers');
+  assert.equal(audienceOf({ audience: 'vendors' }), 'vendors'); assert.equal(audienceOf({ audience: 'team' }), 'team'); assert.equal(audienceOf({}), 'customers'); assert.equal(audienceOf(null), 'customers');
   assert.equal(channelLabel('wa1'), 'واتساب 1'); assert.equal(channelLabel('wa3'), 'واتساب الأوردرات'); assert.equal(channelLabel('wa12'), 'واتساب 12');
 });
 
-test('decision 6 — the number the system writes from: the role\'s home number (wa1 / wa2) when linked, else the first linked of the role, else the home one; never the orders\' number', () => {
+test('decision 6 — the number the system writes from: the kind\'s home number (wa1 / wa2) when linked, else the first linked of the kind, else the home one; the team\'s has no home (0215)', () => {
   const R = (id, audience, status = 'disconnected', kind = 'meta') => ({ id, audience, status, kind });
   assert.equal(numberFor([R('wa1', 'customers', 'connected'), R('wa4', 'customers', 'connected')], 'customers'), 'wa1');
   assert.equal(numberFor([R('wa1', 'customers'), R('wa4', 'customers', 'connected')], 'customers'), 'wa4', 'WhatsApp 1 off → the linked one');
   assert.equal(numberFor([R('wa1', 'customers'), R('wa4', 'customers')], 'customers'), 'wa1', 'none linked → the home number (a row waits there)');
-  assert.equal(numberFor([R('wa3', 'customers', 'connected', 'qr')], 'customers'), null, 'the orders\' number is never the system\'s');
+  assert.equal(numberFor([R('wa3', 'customers', 'connected', 'qr')], 'customers'), 'wa3', 'a wa3 left with its threads is a plain customers\' number (0215)');
+  assert.equal(numberFor([R('wa1', 'customers', 'connected'), R('wa6', 'team'), R('wa7', 'team', 'connected')], 'team'), 'wa7', 'the team: its first linked number');
+  assert.equal(numberFor([R('wa6', 'team'), R('wa7', 'team')], 'team'), 'wa6', 'none linked: its first number (a row waits there)');
+  assert.equal(numberFor([R('wa1', 'customers', 'connected'), R('wa2', 'vendors', 'connected')], 'team'), null, 'no team\'s number: none — never a customers\' or a makers\' one');
+  assert.equal(numberFor([R('wa1', 'customers', 'connected'), R('wa6', 'team', 'connected')], 'customers'), 'wa1', 'a team\'s number is never the customers\'');
   assert.equal(numberFor([R('wa1', 'vendors', 'connected'), R('wa2', 'customers', 'connected')], 'vendors'), 'wa1', 'by the number\'s own role (the admin changed it)');
   assert.equal(numberFor([R('wa2', 'vendors', 'connected', 'qr'), R('wa5', 'vendors', 'connected')], 'vendors'), 'wa2');
   assert.equal(numberFor([], 'vendors'), null);
 });
 
 test('decision 6 — a person\'s conversation: on a linked number of the role (the latest); none there while the role has a linked number → a new one there; nothing linked → his latest', () => {
-  const rows = [{ id: 'wa1', audience: 'customers', status: 'disconnected' }, { id: 'wa4', audience: 'customers', status: 'connected' }, { id: 'wa2', audience: 'vendors', status: 'connected' }, { id: 'wa3', audience: 'customers', status: 'connected' }];
+  const rows = [{ id: 'wa1', audience: 'customers', status: 'disconnected' }, { id: 'wa4', audience: 'customers', status: 'connected' }, { id: 'wa2', audience: 'vendors', status: 'connected' }, { id: 'wa6', audience: 'team', status: 'connected' }];
   const c = (id, channel, at) => ({ id, channel, updated_at: at });
   assert.equal(conversationFor([c('a', 'wa1', '2026-12-02'), c('b', 'wa4', '2026-12-01')], rows, 'customers').id, 'b', 'the linked number first, even older');
   assert.equal(conversationFor([c('a', 'wa1', '2026-12-02')], rows, 'customers'), null, 'his only one is on a number that is off while wa4 is on → a new one on wa4');
-  assert.equal(conversationFor([c('a', 'wa3', '2026-12-02'), c('m', 'messenger', '2026-12-03')], rows, 'customers'), null, 'the orders\' number and the page are not the role\'s numbers');
+  assert.equal(conversationFor([c('a', 'wa6', '2026-12-02'), c('m', 'messenger', '2026-12-03')], rows, 'customers'), null, 'a team\'s number and the page are not the customers\' numbers');
+  assert.equal(conversationFor([c('t', 'wa6', '2026-12-02'), c('x', 'wa4', '2026-12-03')], rows, 'team').id, 't', 'a member\'s thread on the team\'s number only');
   assert.equal(conversationFor([c('v', 'wa2', '2026-12-02'), c('w', 'wa4', '2026-12-03')], rows, 'vendors').id, 'v', 'a makers\' conversation on the makers\' number only');
   const off = rows.map((r) => ({ ...r, status: 'disconnected' }));
   assert.equal(conversationFor([c('a', 'wa1', '2026-12-01'), c('b', 'wa4', '2026-12-02')], off, 'customers').id, 'b', 'nothing linked: his latest (it waits there, like before)');
   assert.equal(conversationFor([], rows, 'customers'), null);
 });
 
-test('decision 7 — the 24-hour window and each number\'s daily cap (the auto-reply settings for wa1 … wa3, the row\'s own after)', () => {
+test('decision 7 — the 24-hour window and each number\'s daily cap (the auto-reply settings for wa1 / wa2, the row\'s own after)', () => {
   const now = Date.parse('2026-12-03T12:00:00Z');
   assert.equal(windowOpen('2026-12-03T00:00:01Z', now), true);
   assert.equal(windowOpen(new Date(now - WINDOW_MS).toISOString(), now), false);

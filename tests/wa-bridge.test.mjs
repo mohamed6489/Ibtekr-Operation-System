@@ -45,10 +45,11 @@ test('the campaign loop pause follows cs-wa (bounded)', () => {
   assert.equal(nextCampaignDelay({ items: [] }), 15000);
 });
 
-// 2026-11-30-wa-orders.md decisions 1 and 3: the orders' number (wa3) alone on a server, no campaigns on it; an automatic message
-// «types» 2–4 s and the next waits 20–45 s
+// the channels a bridge runs (the orders' number wa3 is gone — 0215: an old WA_CHANNELS that names it runs the rest); an automatic
+// message «types» 2–4 s and the next waits 20–45 s
 test('the channels a bridge runs, and the pacing of the automatic messages', () => {
-  assert.deepEqual(channelsOf('wa3'), ['wa3']); assert.deepEqual(channelsOf(undefined), ['wa1', 'wa2']); assert.deepEqual(channelsOf(' wa3 , wa9,wa3'), ['wa3']);
+  assert.deepEqual(channelsOf('wa2'), ['wa2']); assert.deepEqual(channelsOf(undefined), ['wa1', 'wa2']); assert.deepEqual(channelsOf(' wa2 , wa9,wa3,wa2'), ['wa2']);
+  assert.deepEqual(channelsOf('wa3'), [], 'the orders\' number is gone');
   assert.deepEqual(CAMPAIGN_CHANNELS, ['wa1', 'wa2']);
   assert.equal(typingMs(0), 2000); assert.equal(typingMs(1), 4000); assert.equal(typingMs(9), 4000); assert.equal(typingMs(-1), 2000);
   assert.equal(autoGapMs(0), 20000); assert.equal(autoGapMs(1), 45000); assert.equal(autoGapMs(0.5), 32500);

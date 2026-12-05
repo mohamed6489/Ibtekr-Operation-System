@@ -7,9 +7,9 @@
 //     error, the team's requests / overtime / meetings, the stock (a consolidation / a photo lot / a return waiting), the waybills
 //     needed / late / the daily summary, the company papers ending) → _shared/notify.js plan() with the settings row «notif», the
 //     roles, the active members and alert_state → `alerts` rows (one per source × entity × role or member, in the bell at once),
-//     alert_state upserts, the external sends (e-mail by Resend with the Vault key app_resend, WhatsApp by the linked WhatsApp 1
-//     number — Vault meta_wa of cs-whatsapp — with the approved template named in the settings) and the digests. Each external
-//     send is a line in alert_state.channel_log (channel, target label, status, code) — never a text, a number or an address.
+//     alert_state upserts, the external sends (e-mail by Resend with the Vault key app_resend, WhatsApp from a team's number — 0215:
+//     queued for the bridge on QR, on Meta free text in the 24-hour window else the approved template named in the settings) and the
+//     digests. Each external send is counted — never a text, a number or an address.
 //   POST { action } with a member's Authorization: Bearer <jwt>:
 //     status  (the admin) → the last tick (sync_state «notify»), the channels' readiness (Resend key / WhatsApp link / template).
 //     tick    (the admin, by hand) → the same as the cron; { dry: true } → the plan without any write or send (a preview).
@@ -25,14 +25,12 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import Anthropic from 'npm:@anthropic-ai/sdk@1.3.0';
 import { vaultEnv } from '../_shared/secrets.js';
 import { emailHtml, waText } from '../_shared/notify.js';
-import { WA_GRAPH } from '../_shared/cs-whatsapp.js';
-import { graphErrorCode } from '../_shared/cs-channel.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
 import { runRules, subsQuiet, subKey } from './rules.ts';
 import { MAKER_CHANNELS, quietNow } from '../_shared/notif-engine.js';
 import { cairoClock, settingsOf as autoSettingsOf } from '../_shared/cs-auto.js'; // the WhatsApp numbers' daily caps
-import { type Links, type Nums, autoSentToday, linksOf, makerNumbers, makerSend, numberCapOf, numbersOf } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta
-import { ORDERS as ORDERS_NUMBER, audienceOf, waRows } from '../_shared/wa-numbers.js';
+import { type Links, type Nums, autoSentToday, linksOf, makerNumbers, makerSend, numberCapOf, numbersOf, teamSend } from '../_shared/cs-auto-run.ts'; // 0214: the maker's number, QR or Meta; 0215: the team's
+import { audienceOf, waRows } from '../_shared/wa-numbers.js';
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders count in no assistant's rule
 import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
@@ -85,11 +83,6 @@ async function context(deps: Deps): Promise<Ctx> {
 
 // the admin's switches (settings «notif».channels — the settings › التنبيهات switches): e-mail on, WhatsApp off until its API is on
 export const gatesOf = (notif: Json) => { const c = isObj(notif?.channels) ? notif.channels : {}; return { email: c.email === true, whatsapp: c.whatsapp === true }; };
-type Wa = { token: string; phone_id: string };
-async function waLink(deps: Deps): Promise<Wa | null> {
-  try { const { data, error } = await deps.db.rpc('cs_secret_get', { p_name: 'meta_wa' }); if (error || typeof data !== 'string' || !data) return null; const j = JSON.parse(data); return isObj(j) && typeof j.token === 'string' && typeof j.phone_id === 'string' ? { token: j.token, phone_id: j.phone_id } : null; } catch { return null; }
-}
-const waId = (phone: string) => { const d = String(phone).replace(/\D/g, ''); return /^01\d{9}$/.test(d) ? '2' + d : /^20\d{10}$/.test(d) ? d : /^\d{10,15}$/.test(d) ? d : null; };
 async function sendEmail(deps: Deps, env: Record<string, string | undefined>, to: string, title: string, body: string, signature: string): Promise<string> {
   const key = (env.RESEND_API_KEY ?? '').trim(); if (!key) return 'not_linked';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return 'no_contact';
@@ -98,31 +91,45 @@ async function sendEmail(deps: Deps, env: Record<string, string | undefined>, to
     return res.ok ? 'sent' : 'failed';
   } catch { return 'failed'; }
 }
-async function sendWa(deps: Deps, link: Wa | null, template: string, phone: string, text: string): Promise<string> {
-  if (!link) return 'not_linked'; const to = waId(phone); if (!to) return 'no_contact';
-  const body = { messaging_product: 'whatsapp', to, type: 'template', template: { name: template, language: { code: 'ar' }, components: [{ type: 'body', parameters: [{ type: 'text', text }] }] } };
-  try {
-    const res = await (deps.fetch ?? fetch)(WA_GRAPH + '/' + link.phone_id + '/messages', { method: 'POST', headers: { authorization: 'Bearer ' + link.token, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(15_000), redirect: 'manual' });
-    if (res.ok) return 'sent'; let j: unknown = null; try { j = await res.json(); } catch { j = null; } void graphErrorCode(j); return 'failed';
-  } catch { return 'failed'; }
-}
 // the approved Meta template the system's alerts go out with outside the 24-hour window (settings «notif».whatsappTemplate) — its one variable the message
 const waTemplateOf = (notif: Json) => (typeof notif?.whatsappTemplate === 'string' && /^[a-z0-9_]{1,120}$/.test(notif.whatsappTemplate) ? notif.whatsappTemplate : 'ibtekr_alert');
-// each message to its member's address (the profile's e-mail / phone), five at a time → the counts only
+// the team's alerts on its numbers today (0215): the automatic rows marked «team» since Cairo's midnight, by the number they went on
+async function teamUsedToday(deps: Deps, nowMs: number): Promise<Map<string, number>> {
+  const c = cairoClock(nowMs); const [y, m, d] = c.day.split('-').map(Number); const start = new Date(Date.UTC(y, m - 1, d) - c.offset).toISOString();
+  const mine = rows(await deps.db.from('cs_messages').select('conversation_id, meta').eq('kind', 'auto').gte('created_at', start).limit(5000)).filter((x) => isObj(x.meta) && x.meta.team === true);
+  const out = new Map<string, number>(); if (!mine.length) return out;
+  const ids = [...new Set(mine.map((x) => String(x.conversation_id)))]; const chOf = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 300) for (const v of rows(await deps.db.from('cs_conversations').select('id, channel').in('id', ids.slice(i, i + 300)))) chOf.set(String(v.id), String(v.channel));
+  for (const x of mine) { const ch = chOf.get(String(x.conversation_id)); if (ch) out.set(ch, (out.get(ch) ?? 0) + 1); }
+  return out;
+}
+// each message to its member's address (the profile's e-mail; WhatsApp from a team's number — 0215, teamSend: never a customers' or a
+// makers' number, none of the team linked = not_linked), five at a time → the counts only; a team's number over its daily cap
+// (numberCapOf — its own cap_per_day; WhatsApp 1 / 2 the auto-reply settings') leaves the rest unsent this tick (`capped`)
 async function sendOut(deps: Deps, ctx: Ctx, out: Json[]): Promise<Json> {
-  const counts: Json = { email: 0, whatsapp: 0, failed: 0, no_contact: 0, not_linked: 0 };
+  const counts: Json = { email: 0, whatsapp: 0, queued: 0, failed: 0, no_contact: 0, not_linked: 0, capped: 0 };
   const env = out.some((x) => x.ch === 'email') ? await vaultEnv(deps.db, deps.env) : deps.env;
-  const link = out.some((x) => x.ch === 'whatsapp') ? await waLink(deps) : null;
   const template = waTemplateOf(ctx.notif);
   const signature = isObj(ctx.notif.quiet) && typeof ctx.notif.quiet.signature === 'string' && ctx.notif.quiet.signature.trim() ? ctx.notif.quiet.signature : ''; // empty → emailHtml's own line
   const people = new Map(ctx.members.map((m) => [String(m.id), m]));
-  for (let i = 0; i < out.length; i += 5) {
-    const done = await Promise.all(out.slice(i, i + 5).map((x) => {
-      const m = people.get(String(x.member)); if (!m) return Promise.resolve('no_contact');
-      return x.ch === 'email' ? sendEmail(deps, env, String(m.email ?? ''), String(x.title), String(x.body ?? ''), signature)
-        : sendWa(deps, link, template, String(m.phone ?? ''), waText(String(x.title), String(x.body ?? '')));
-    }));
-    done.forEach((st, k) => { const ch = out[i + k].ch; if (st === 'sent') counts[ch]++; else counts[st] = (counts[st] ?? 0) + 1; });
+  let links: Links | null = null; let room: ((ch: string) => boolean) | null = null; const used = new Map<string, number>();
+  if (out.some((x) => x.ch === 'whatsapp')) {
+    const nums = await numbersOf(deps); links = await linksOf(deps, nums);
+    const settings = autoSettingsOf(isObj(ctx.settings.cs) ? ctx.settings.cs.auto : null);
+    const auto = await autoSentToday(deps, ctx.nowMs); const team = await teamUsedToday(deps, ctx.nowMs);
+    room = (ch: string) => { if (!used.has(ch)) used.set(ch, (team.get(ch) ?? 0) + (auto[ch] ?? 0)); return (used.get(ch) ?? 0) < numberCapOf(settings, nums, ch); };
+  }
+  // WhatsApp one at a time (the daily cap counts each), e-mail five at a time
+  const mails = out.filter((x) => x.ch === 'email'); const was = out.filter((x) => x.ch === 'whatsapp');
+  for (let i = 0; i < mails.length; i += 5) {
+    const done = await Promise.all(mails.slice(i, i + 5).map((x) => { const m = people.get(String(x.member)); return m ? sendEmail(deps, env, String(m.email ?? ''), String(x.title), String(x.body ?? ''), signature) : Promise.resolve('no_contact'); }));
+    done.forEach((st) => { if (st === 'sent') counts.email++; else counts[st] = (counts[st] ?? 0) + 1; });
+  }
+  for (const x of was) {
+    const m = people.get(String(x.member)); if (!m || !links) { counts.no_contact++; continue; }
+    const r = await teamSend(deps, links, m, waText(String(x.title), String(x.body ?? '')), String(x.rule), template, 'ar', room).catch(() => ({ status: 'failed', channel: null }));
+    if ((r.status === 'sent' || r.status === 'queued') && r.channel) used.set(r.channel, (used.get(r.channel) ?? 0) + 1);
+    if (r.status === 'sent' || r.status === 'queued') { counts.whatsapp++; if (r.status === 'queued') counts.queued++; } else counts[r.status] = (counts[r.status] ?? 0) + 1;
   }
   return counts;
 }
@@ -136,7 +143,7 @@ async function sendOut(deps: Deps, ctx: Ctx, out: Json[]): Promise<Json> {
 // (an old event never floods him later).
 async function outsideChannels(deps: Deps, gates: { email: boolean; whatsapp: boolean }): Promise<string[]> {
   const out: string[] = []; if (gates.email) out.push('email');
-  if (waRows(rows(await deps.db.from('cs_channels').select('id, audience, status'))).some((r) => r.id !== ORDERS_NUMBER && audienceOf(r) === 'vendors' && r.status === 'connected')) out.push('whatsapp');
+  if (waRows(rows(await deps.db.from('cs_channels').select('id, audience, status'))).some((r) => audienceOf(r) === 'vendors' && r.status === 'connected')) out.push('whatsapp');
   return out;
 }
 // the messages the rules planned this tick: kept first (notif_ext_out — the engine's memory and the quiet hours' wait), sent after

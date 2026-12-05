@@ -24,7 +24,10 @@
 // statuses only — never a message's text, a note or a phone. can(): { view, reply, manage, phone, orders, admin }.
 (function () {
   'use strict';
-  const CONV_COLS = 'id, seg, platform, channel, customer_id, vendor_id, handle, external_id, status, assignee, outcome, tags, last_in_at, last_out_at, waiting_since, unread, snoozed_until, closed_at, closed_by, created_by, created_at, updated_at';
+  const CONV_COLS_0 = 'id, seg, platform, channel, customer_id, vendor_id, handle, external_id, status, assignee, outcome, tags, last_in_at, last_out_at, waiting_since, unread, snoozed_until, closed_at, closed_by, created_by, created_at, updated_at';
+  // 0215 (Safwat 5 Dec — the team's numbers): a team's thread names its member (member_id); before the migration the column is not
+  // there — the reads fall back to the columns above (memberCols)
+  const CONV_COLS = CONV_COLS_0 + ', member_id';
   const MSG_COLS = 'id, conversation_id, kind, text, author, delivery, meta, created_at';
   const SEG_COLS = 'id, name, min_total, min_orders, moods, last_kind, last_from, last_to, ranges, include_unrated, add_ids, remove_ids, created_by, created_at, updated_at';
   // 0195 (Safwat 1 Dec [#5]): a segment's conditions = the customers' shared filters (cs_segments.filters); before the migration the
@@ -58,9 +61,17 @@
   const can = () => ({ view: perm('cs.view'), reply: perm('cs.reply') === 'F', manage: perm('cs.manage') === 'F', phone: perm('sensitive.customer_phone') === 'F', orders: perm('orders.view') !== 'N', admin: !!(me() && me().role_id === 'admin') });
   const reasonOf = (err) => { const code = String((err && err.code) || ''); return code === '42501' ? 'forbidden' : code === 'P0002' ? 'notfound' : /^2[23]/.test(code) ? 'invalid' : 'network'; };
   const fail = (err) => ({ ok: false, reason: reasonOf(err) });
+  // 0215: the threads are read with member_id until the server says the column is missing (the migration not applied yet) — then
+  // with the columns before it, for the rest of the session
+  let noMember = false;
+  const convCols = () => (noMember ? CONV_COLS_0 : CONV_COLS);
+  const memberMissing = (e) => !!e && (e.code === '42703' || e.code === 'PGRST204') && /member_id/.test(String(e.message || '') + ' ' + String(e.details || ''));
+  // run(cols) → { data, error }, once more with the old columns when member_id is missing (Postgres refuses the whole statement, so
+  // nothing was written by the first try)
+  async function withCols(run) { const r = await run(convCols()); if (r && r.error && !noMember && memberMissing(r.error)) { noMember = true; return run(convCols()); } return r; }
 
   let st = 'idle'; let gen = 0; let channel = null; let live = null; let timer = null; let poll = null;
-  const DEFAULT_AUTO = { live: false, hours: { from: 9, to: 22 }, delayMin: 20, delayMax: 60, daily: { wa1: 250, wa2: 150, wa3: 100 }, afterHoursText: 'شكرًا لرسالتك 🙏 مواعيد الرد من 9 ص لـ 10 م — هنرد عليك أول ما نفتح.', cart: { afterMin: 60 } };
+  const DEFAULT_AUTO = { live: false, hours: { from: 9, to: 22 }, delayMin: 20, delayMax: 60, daily: { wa1: 250, wa2: 150 }, afterHoursText: 'شكرًا لرسالتك 🙏 مواعيد الرد من 9 ص لـ 10 م — هنرد عليك أول ما نفتح.', cart: { afterMin: 60 } };
   const data = { customers: [], convs: [], segments: [], campaigns: [], channels: {}, settings: Object.assign({}, DEFAULT_SETTINGS), templates: [], quick: [], rules: [], auto: Object.assign({}, DEFAULT_AUTO) };
   let rawCs = {}; // the settings row «cs» as read — the two forms that write it keep each other's keys
   const emit = (detail) => quiet(() => document.dispatchEvent(new CustomEvent('ib:cs', { detail: detail || {} })));
@@ -68,6 +79,7 @@
   // ---------- names ----------
   const members = () => (window.IBDirectory && window.IBDirectory.members ? window.IBDirectory.members() : []) || [];
   const nameOf = (uid) => { if (!uid) return ''; const m = members().find((x) => x.uid === uid); return m ? m.name : '—'; };
+  const memberName = (uid) => { const m = uid ? members().find((x) => x.uid === uid) : null; return m ? m.name : ''; }; // 0215: a team's thread by its member
   const vendorName = (id) => { const V = window.IBVendors; const v = V && V.store && V.store.get ? quiet(() => V.store.get(id)) : null; return v ? v.name : ''; };
   // the agents of the inbox: the active members of the customer-service roles; online = the member has the system open now (phase 12 T5:
   // IBPresence, the Realtime presence channel) — before the channel is live, or without a socket, every active member counts
@@ -162,7 +174,7 @@
     const N = now == null ? Date.now() : now; const ws = ms(r.waiting_since); const postId = postIdOf(r);
     const ct = r.seg === 'comments' ? commentTimes(msgs && msgs.length ? msgs : shown || [], r.status, N, ws) : null;
     const last = (ct && ct.last) || ms(r.updated_at) || ms(r.created_at);
-    return { id: r.id, seg: r.seg, platform: r.platform, channel: r.channel, who: r.seg === 'vendors' ? r.vendor_id : r.customer_id, handle: r.handle || null, externalId: r.external_id || null, postId, post: postId ? posts.get(postId) || null : null,
+    return { id: r.id, seg: r.seg, platform: r.platform, channel: r.channel, who: r.seg === 'vendors' ? r.vendor_id : r.seg === 'team' ? null : r.customer_id, member: r.seg === 'team' ? r.member_id || null : null, handle: r.handle || null, externalId: r.external_id || null, postId, post: postId ? posts.get(postId) || null : null,
       status: r.status, assigneeUid: r.assignee || null, assignee: r.assignee ? nameOf(r.assignee) : UNASSIGNED, outcome: r.outcome || null, tags: Array.isArray(r.tags) ? r.tags.slice() : [],
       lastIn: ms(r.last_in_at), lastOut: ms(r.last_out_at), waiting: ct ? ct.waiting : ws == null || r.status === 'اتحلت' ? 0 : Math.max(0, Math.floor((N - ws) / 60000)), unread: num(r.unread),
       snoozedUntil: r.snoozed_until || null, closedAt: r.closed_at || null, closedBy: r.closed_by || null, createdAt: r.created_at || '', updatedAt: r.updated_at || r.created_at || '',
@@ -227,6 +239,11 @@
     }
     return rows;
   }
+  // the threads of the last DAYS_BACK days and every open one (member_id when the server has it — 0215)
+  async function convsRead(cl, sinceIso, g) {
+    const read = () => pages(() => cl.from('cs_conversations').select(convCols()).or('status.neq.اتحلت,updated_at.gte.' + sinceIso).order('updated_at', { ascending: false }), g);
+    try { return await read(); } catch (e) { if (!noMember && memberMissing(e)) { noMember = true; return read(); } throw e; }
+  }
   // the customers' two lists (cs_customers_list / cs_customers_more) a page at a time: the API stops a function's answer at 1000
   // rows (Safwat 2 Dec — 1716 customers: the ones past the first 1000, the newest WhatsApp ones among them, showed as «عميل»)
   async function rpcPages(cl, fn) {
@@ -256,7 +273,7 @@
     customers.forEach((cu) => { cu.notes = []; cu.ratings = []; cu.channels = []; });
     (notes || []).forEach((r) => { const cu = byId.get(r.customer_id); if (cu) cu.notes.push(toNote(r)); });
     (ratings || []).forEach((r) => { const cu = byId.get(r.customer_id); if (cu) cu.ratings.push(toRating(r)); });
-    (convs || []).forEach((v) => { if (v.seg === 'vendors' || !v.who) return; const cu = byId.get(v.who); if (cu && !cu.channels.includes(v.platform)) cu.channels.push(v.platform); });
+    (convs || []).forEach((v) => { if (v.seg === 'vendors' || v.seg === 'team' || !v.who) return; const cu = byId.get(v.who); if (cu && !cu.channels.includes(v.platform)) cu.channels.push(v.platform); });
     customers.forEach((cu) => { cu.notes.sort((a, b) => (a.at < b.at ? 1 : -1)); cu.ratings.sort((a, b) => (a.at < b.at ? 1 : -1)); });
   }
   async function load() {
@@ -268,7 +285,7 @@
       const sinceIso = new Date(Date.now() - DAYS_BACK * 864e5).toISOString();
       const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows, stateRows] = await Promise.all([
         rpcPages(cl, 'cs_customers_list'),
-        pages(() => cl.from('cs_conversations').select(CONV_COLS).or('status.neq.اتحلت,updated_at.gte.' + sinceIso).order('updated_at', { ascending: false }), g),
+        convsRead(cl, sinceIso, g),
         readSegments(cl),
         cl.from('cs_campaigns').select(CAMP_COLS).order('created_at', { ascending: false }),
         cl.from('cs_channels').select(CHAN_COLS),
@@ -318,7 +335,7 @@
 
   // ---------- conversations ----------
   async function refreshConv(id) {
-    const cl = c(); const { data: rows, error } = await cl.from('cs_conversations').select(CONV_COLS).eq('id', id);
+    const cl = c(); const { data: rows, error } = await withCols((cols) => cl.from('cs_conversations').select(cols).eq('id', id));
     if (error || !rows || !rows.length) return null;
     const { data: msgs } = await cl.from('cs_messages').select(MSG_COLS).eq('conversation_id', id).order('created_at');
     const pid = postIdOf(rows[0]); if (pid && !posts.has(pid)) await fetchPosts([pid], gen);
@@ -375,7 +392,7 @@
   async function patchConv(convId, patch, action, detail) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
     try {
-      const { data: rows, error } = await cl.from('cs_conversations').update(patch).eq('id', convId).select(CONV_COLS);
+      const { data: rows, error } = await withCols((cols) => cl.from('cs_conversations').update(patch).eq('id', convId).select(cols));
       if (error) return fail(error);
       if (!rows || !rows.length) return { ok: false, reason: 'forbidden' };
       const old = conv(convId); const v = toConv(rows[0], [], Date.now(), old ? old.msgs : null); v.msgs = old ? old.msgs : []; // the loaded messages stay
@@ -396,21 +413,24 @@
     const r = await patchConv(convId, { status: 'اتحلت', outcome: o }, 'cs.close', v.seg + ' · ' + o);
     if (!r.ok) return r;
     const extra = { mood: null, rating: null };
-    if (v.seg !== 'vendors' && v.who) {
+    if ((v.seg === 'customers' || v.seg === 'comments') && v.who) {
       if (mood && MOODS.includes(mood)) { const m = await setMood(v.who, mood); if (m.ok) extra.mood = mood; }
       if (rating && rating.sat && rating.manners) { const t = await rateCustomer(v.who, convId, rating); if (t.ok) extra.rating = t.rating; }
     }
     const ev = await event(convId, 'المحادثة اتنهت بواسطة ' + nameOf(myUid()) + ' — النتيجة: «' + o + '»' + (extra.mood ? ' · تقييم العميل: ' + moodLabel(extra.mood) : '') + (extra.rating ? ' · تقييم الفريق: رضا ' + extra.rating.sat + ' · أخلاق ' + extra.rating.manners : '') + (text ? ' · ' + String(text).trim() : ''));
     return { ok: true, conv: conv(convId), mood: extra.mood, rating: extra.rating, event: ev.ok };
   }
-  // a conversation opened by hand (no channel thread yet): seg customers (customerId) or vendors (vendorId)
-  async function open({ seg, platform, channel: ch, customerId, vendorId, handle, assignee }) {
+  // a conversation opened by hand (no channel thread yet): seg customers (customerId), vendors (vendorId) or — the admin's, on a team's
+  // number (0215) — team (memberId)
+  async function open({ seg, platform, channel: ch, customerId, vendorId, memberId, handle, assignee }) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' };
-    if (!['customers', 'vendors'].includes(seg)) return { ok: false, reason: 'invalid', field: 'seg' };
+    if (!['customers', 'vendors', 'team'].includes(seg)) return { ok: false, reason: 'invalid', field: 'seg' };
+    if (seg === 'team' && !can().admin) return { ok: false, reason: 'forbidden' };
+    if (seg === 'team' && (!ch || !memberId)) return { ok: false, reason: 'invalid', field: ch ? 'member' : 'channel' };
     const row = { seg, platform: platform || 'whatsapp', channel: ch || (seg === 'vendors' ? 'wa2' : 'wa1'), customer_id: seg === 'customers' ? customerId || null : null, vendor_id: seg === 'vendors' ? vendorId || null : null,
-      handle: handle || null, status: 'مستنية العميل', assignee: assignee === undefined ? myUid() : assignee || null };
+      ...(seg === 'team' ? { member_id: memberId } : {}), handle: handle || null, status: 'مستنية العميل', assignee: assignee === undefined ? myUid() : assignee || null };
     try {
-      const { data: rows, error } = await cl.from('cs_conversations').insert(row).select(CONV_COLS);
+      const { data: rows, error } = await withCols((cols) => cl.from('cs_conversations').insert(row).select(cols));
       if (error) return fail(error);
       const v = toConv((rows || [])[0] || {}, [], Date.now()); data.convs.unshift(v);
       if (v.who && v.seg === 'customers') { const cu = customer(v.who); if (cu) { cu.conversations += 1; if (!cu.channels.includes(v.platform)) cu.channels.push(v.platform); } }
@@ -625,7 +645,7 @@
         const s = error && error.context && error.context.status;
         let b = null; try { b = error && error.context && typeof error.context.json === 'function' ? await error.context.json() : null; } catch (e) { b = null; }
         const code = b && typeof b.error === 'string' ? b.error : '';
-        const reason = code === 'not_linked' || code === 'not_configured' ? code : code === 'not_queued' || code === 'no_comment' || code === 'no_thread' ? 'not_queued' : /^graph_/.test(code) ? 'refused'
+        const reason = code === 'not_linked' || code === 'not_configured' || code === 'wrong_number' ? code : code === 'not_queued' || code === 'no_comment' || code === 'no_thread' ? 'not_queued' : /^graph_/.test(code) ? 'refused'
           : s === 401 || s === 403 ? 'forbidden' : s === 400 ? 'invalid' : s === 404 ? 'notfound' : 'network';
         return { ok: false, reason, code: code || null, field: b && b.field ? String(b.field) : null, delivery: b && b.delivery ? String(b.delivery) : null };
       }
@@ -633,6 +653,7 @@
     } catch (e) { return { ok: false, reason: 'network' }; }
   }
   const refusalText = (r) => (r.reason === 'not_linked' ? 'القناة مش مربوطة بالسيستم — الأدمن بيربطها من تاب «القنوات».' : r.reason === 'not_configured' ? 'تطبيق Meta لسه مش متظبط على السيرفر (الأسرار ناقصة).'
+    : r.reason === 'wrong_number' ? 'الرقم ده بقى لنوع تاني (عملاء / مبتكرين / فريق) — المحادثة دي مابتتبعتش منه.'
     : r.reason === 'refused' ? 'الرسالة اتحفظت بس Meta رفضتها (' + (r.code || 'graph') + ') — غالبًا عدّى 24 ساعة من آخر رسالة للعميل.' : r.reason === 'forbidden' ? 'مش مسموح — الصلاحية دي مش عندك' : 'حصلت مشكلة في الاتصال — جرّب تاني');
   // the queued row → the server sends it (a DM / a public reply on a comment / a private reply) and the local row follows its delivery
   async function deliverMeta(m, action) {
@@ -646,8 +667,8 @@
   }
   const toMetaChannel = (r) => { const ch = data.channels[r.id]; if (!ch) return; ch.status = r.status || ch.status; ch.number = r.number || ''; ch.since = r.since || null; ch.last = r.last_message_at ? 'آخر رسالة: ' + timeLabel(ms(r.last_message_at)) : ch.status === 'connected' ? '' : 'مش مربوط'; };
   // ---------- WhatsApp by QR + the campaigns' sending (6.3 / 6.4, decisions 21–24) ----------
-  // the bridge's numbers: WhatsApp 1 / 2 and the orders' number (wa3 — docs/superpowers/plans/2026-11-30-wa-orders.md)
-  const QR_CHANNELS = ['wa1', 'wa2', 'wa3'];
+  // the bridge's numbers: WhatsApp 1 / 2 (the orders' number wa3 is gone — 0215, Safwat 5 Dec «شيل رقم الاوردرات»)
+  const QR_CHANNELS = ['wa1', 'wa2'];
   // the admin: the bridge's state per channel (+ the QR while it waits to be scanned) through cs-wa
   async function waStatus() {
     const r = await invoke({ action: 'wa_status' }, 'cs-wa'); if (!r.ok) return r;
@@ -802,7 +823,7 @@
   // WhatsApp 1 on the Cloud API: its state (+ the configuration, the number on the Business app and the history's progress for the admin)
   const toHistory = (x) => (x && typeof x === 'object' ? { requestedAt: x.requested_at || null, progress: Number.isFinite(Number(x.progress)) ? Number(x.progress) : null, phase: Number.isFinite(Number(x.phase)) ? Number(x.phase) : null, done: x.done === true, error: typeof x.error === 'string' ? x.error : null } : null);
   const toNumber = (n) => { const m = n.meta_number && typeof n.meta_number === 'object' ? n.meta_number : null;
-    return { id: String(n.id), name: String(n.name || n.id), aud: n.audience === 'vendors' ? 'vendors' : 'customers', kind: n.kind || 'none', status: n.status || 'disconnected', number: n.number || '', linked: n.linked === true,
+    return { id: String(n.id), name: String(n.name || n.id), aud: n.audience === 'vendors' || n.audience === 'team' ? n.audience : 'customers', kind: n.kind || 'none', status: n.status || 'disconnected', number: n.number || '', linked: n.linked === true,
       meta: m ? { display: m.display || null, name: m.name || null, bizApp: m.biz_app === true ? true : m.biz_app === false ? false : null } : null, error: n.number_error || null, history: toHistory(n.history), contacts: toHistory(n.contacts) }; };
   async function waCloudStatus() {
     const r = await invoke({ action: 'status' }, WA_FN); if (!r.ok) return r;
@@ -821,17 +842,19 @@
     const r = await invoke({ action: 'sync', type, channel: ch }, WA_FN); if (!r.ok) return r;
     log('cs.channel.sync', type, 'cs_channel', ch); return { ok: true };
   }
-  // 0214 — the admin's numbers (cs_wa_number_add / _set / _remove): a number on Meta added with its role and name; its role and name
-  // changed (the old conversations move with the role — moved / kept back); an extra number never linked and with no conversation removed
-  const NUM_ERR = { 'invalid: audience': 'audience', 'invalid: name': 'name', 'invalid: orders': 'audience', 'invalid: fixed': 'channel', 'invalid: linked': 'linked', 'invalid: channel': 'channel', 'invalid: too many': 'full' }; // the SQL's words (0214)
+  // 0214 — the admin's numbers (cs_wa_number_add / _set / _remove): a number on Meta added with its kind and name; its kind and name
+  // changed (the old conversations move with the kind — moved / kept back); an extra number never linked and with no conversation
+  // removed. The kinds since 0215: the customers' · the makers' · the team's
+  const AUDS = ['customers', 'vendors', 'team']; const AUD_MSG = 'اختار العملاء أو المبتكرين أو الفريق';
+  const NUM_ERR = { 'invalid: audience': 'audience', 'invalid: name': 'name', 'invalid: fixed': 'channel', 'invalid: linked': 'linked', 'invalid: channel': 'channel', 'invalid: too many': 'full' }; // the SQL's words (0214 / 0215)
   const numFail = (error) => { const m = String((error && error.message) || ''); const k = Object.keys(NUM_ERR).find((x) => m.includes(x));
     const field = k ? NUM_ERR[k] : null; const code = error && error.code;
     return { ok: false, reason: code === '42501' ? 'forbidden' : code === '23503' ? 'has_conversations' : field ? 'invalid' : 'network', field,
-      message: code === '42501' ? 'الأدمن بس' : code === '23503' ? 'الرقم ده عليه محادثات — مايتمسحش (غيّر دوره أو سيبه)' : field === 'linked' ? 'الرقم مربوط — الغي ربطه الأول' : field === 'audience' ? (m.includes('orders') ? 'رقم الأوردرات للعملاء دايمًا' : 'اختار العملاء أو المبتكرين') : field === 'name' ? 'الاسم من 2 لـ 60 حرف من غير < >' : field === 'full' ? 'وصلت لآخر رقم (99)' : field === 'channel' ? 'الرقم ده مايتعدّلش من هنا' : 'حصلت مشكلة — جرّب تاني' }; };
+      message: code === '42501' ? 'الأدمن بس' : code === '23503' ? 'الرقم ده عليه محادثات — مايتمسحش (غيّر دوره أو سيبه)' : field === 'linked' ? 'الرقم مربوط — الغي ربطه الأول' : field === 'audience' ? AUD_MSG : field === 'name' ? 'الاسم من 2 لـ 60 حرف من غير < >' : field === 'full' ? 'وصلت لآخر رقم (99)' : field === 'channel' ? 'الرقم ده مايتعدّلش من هنا' : 'حصلت مشكلة — جرّب تاني' }; };
   async function reloadChannels() { const cl = c(); if (!cl) return; try { const { data: rowsC } = await cl.from('cs_channels').select(CHAN_COLS); const now = Date.now(); const next = {}; (rowsC || []).forEach((r) => { next[r.id] = toChannel(r, now); }); Object.keys(data.channels).forEach((k) => delete data.channels[k]); Object.assign(data.channels, next); emit({ channels: true }); } catch (e) { /* the cards keep their last state */ } }
   async function waNumberAdd({ audience, name } = {}) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
-    if (audience !== 'customers' && audience !== 'vendors') return { ok: false, reason: 'invalid', field: 'audience', message: 'اختار العملاء أو المبتكرين' };
+    if (!AUDS.includes(audience)) return { ok: false, reason: 'invalid', field: 'audience', message: AUD_MSG };
     const nm = String(name || '').trim(); if (nm && (nm.length < 2 || nm.length > 60 || /[<>]/.test(nm))) return { ok: false, reason: 'invalid', field: 'name', message: 'الاسم من 2 لـ 60 حرف من غير < >' };
     try { const { data: id, error } = await cl.rpc('cs_wa_number_add', { p_audience: audience, p_name: nm || null }); if (error) return numFail(error); await reloadChannels(); return { ok: true, id: String(id) }; }
     catch (e) { return { ok: false, reason: 'network' }; }
@@ -839,7 +862,7 @@
   async function waNumberSet(channel, { audience, name } = {}) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network' }; if (!can().admin) return { ok: false, reason: 'forbidden' };
     if (!isWaId(channel)) return { ok: false, reason: 'invalid', field: 'channel' };
-    if (audience !== 'customers' && audience !== 'vendors') return { ok: false, reason: 'invalid', field: 'audience', message: 'اختار العملاء أو المبتكرين' };
+    if (!AUDS.includes(audience)) return { ok: false, reason: 'invalid', field: 'audience', message: AUD_MSG };
     const nm = String(name || '').trim(); if (nm && (nm.length < 2 || nm.length > 60 || /[<>]/.test(nm))) return { ok: false, reason: 'invalid', field: 'name', message: 'الاسم من 2 لـ 60 حرف من غير < >' };
     try { const { data: out, error } = await cl.rpc('cs_wa_number_set', { p_channel: channel, p_audience: audience, p_name: nm || null }); if (error) return numFail(error);
       await reloadChannels(); if (out && Number(out.moved) > 0) await load(); // the conversations that moved show on their new side
@@ -1023,7 +1046,7 @@
     const x = j && typeof j === 'object' ? j : {}; const n = (v, def, lo, hi) => (Number.isFinite(Number(v)) && Number(v) >= lo && Number(v) <= hi ? Math.round(Number(v)) : def);
     const h = x.hours && typeof x.hours === 'object' ? x.hours : {}; const d = x.daily && typeof x.daily === 'object' ? x.daily : {}; const cart = x.cart && typeof x.cart === 'object' ? x.cart : {};
     const delayMin = n(x.delayMin, 20, 20, 600);
-    return { live: x.live === true, hours: { from: n(h.from, 9, 0, 23), to: n(h.to, 22, 0, 24) }, delayMin, delayMax: Math.max(delayMin, n(x.delayMax, 60, 20, 3600)), daily: { wa1: n(d.wa1, 250, 1, 100000), wa2: n(d.wa2, 150, 1, 100000), wa3: n(d.wa3, 100, 1, 100000) },
+    return { live: x.live === true, hours: { from: n(h.from, 9, 0, 23), to: n(h.to, 22, 0, 24) }, delayMin, delayMax: Math.max(delayMin, n(x.delayMax, 60, 20, 3600)), daily: { wa1: n(d.wa1, 250, 1, 100000), wa2: n(d.wa2, 150, 1, 100000) },
       afterHoursText: typeof x.afterHoursText === 'string' && x.afterHoursText.trim() ? x.afterHoursText.trim().slice(0, 1024) : DEFAULT_AUTO.afterHoursText, cart: { afterMin: n(cart.afterMin, 60, 5, 10080) } };
   }
   async function saveTemplate(t) {
@@ -1155,6 +1178,6 @@
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,
     toTemplate, toQuick, toRule, toAuto, tplColumns, ruleColumns, validateTemplate, validateQuick, validateRule, ruleLogic, EVENTS, ACTIONS, EVENT_LABEL, ACTION_LABEL, DELAYS, DEFAULT_AUTO,
-    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, waNumberAdd, waNumberSet, waNumberRemove, isWaId, CAMPAIGN_CHANNELS, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
+    channelStatus, connectStart, connectCallback, connectPick, disconnect, waCloudStatus, waSync, waNumberAdd, waNumberSet, waNumberRemove, isWaId, memberName, CAMPAIGN_CHANNELS, commentPrivate, commentHide, commentsDelete, metaChannel, metaConnected, waStatus, waLogout, scheduleCampaign,
     toCustomer, toConv, toMessage, toSegment, toCampaign, toChannel, toSettings, segColumns, campColumns, legacyFilters, provinceName, STATUSES, MOODS, UNASSIGNED, DEFAULT_SETTINGS };
 })();

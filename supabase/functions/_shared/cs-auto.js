@@ -13,12 +13,12 @@ export const WINDOW_MS = DAY; // Meta's customer-service window: free text withi
 
 // ---------------------------------------------------------------- the settings (settings «cs».auto over the defaults — decision 6)
 export const AFTER_HOURS_TEXT = 'شكرًا لرسالتك 🙏 مواعيد الرد من 9 ص لـ 10 م — هنرد عليك أول ما نفتح.';
-export const DEFAULTS = Object.freeze({ live: false, hours: { from: 9, to: 22 }, delayMin: 20, delayMax: 60, daily: { wa1: 250, wa2: 150, wa3: 100 }, afterHoursText: AFTER_HOURS_TEXT, cart: { afterMin: 60 }, waLang: 'ar' });
+export const DEFAULTS = Object.freeze({ live: false, hours: { from: 9, to: 22 }, delayMin: 20, delayMax: 60, daily: { wa1: 250, wa2: 150 }, afterHoursText: AFTER_HOURS_TEXT, cart: { afterMin: 60 }, waLang: 'ar' });
 export function settingsOf(raw) {
   const x = isObj(raw) ? raw : {}; const h = isObj(x.hours) ? x.hours : {}; const d = isObj(x.daily) ? x.daily : {}; const c = isObj(x.cart) ? x.cart : {};
   const from = num(h.from, 9, 0, 23); let to = num(h.to, 22, 0, 24); if (to === from) to = from + 24 > 24 ? 24 : 24;
   const delayMin = num(x.delayMin, 20, 20, 600); const delayMax = Math.max(delayMin, num(x.delayMax, 60, 20, 3600));
-  return { live: x.live === true, hours: { from, to }, delayMin, delayMax, daily: { wa1: num(d.wa1, 250, 1, 100000), wa2: num(d.wa2, 150, 1, 100000), wa3: num(d.wa3, 100, 1, 100000) },
+  return { live: x.live === true, hours: { from, to }, delayMin, delayMax, daily: { wa1: num(d.wa1, 250, 1, 100000), wa2: num(d.wa2, 150, 1, 100000) }, // the orders' number's cap is gone with it (0215)
     afterHoursText: typeof x.afterHoursText === 'string' && x.afterHoursText.trim() ? x.afterHoursText.trim().slice(0, 1024) : AFTER_HOURS_TEXT,
     cart: { afterMin: num(c.afterMin, 60, 5, 10080) }, waLang: typeof x.waLang === 'string' && /^[a-z]{2}(_[A-Z]{2})?$/.test(x.waLang) ? x.waLang : 'ar' };
 }
@@ -124,8 +124,9 @@ export const transferEvents = (ws, sinceIso) => (Array.isArray(ws) ? ws : []).fi
 export const CHANNEL_LABEL = { wa1: 'واتساب 1', wa2: 'واتساب 2', wa3: 'واتساب الأوردرات', messenger: 'ماسنجر', instagram: 'إنستجرام' };
 // a channel's label in a rule's conditions: the fixed ones above, a WhatsApp number added later «واتساب N» (0214)
 export const channelLabel = (ch) => CHANNEL_LABEL[ch] ?? (/^wa[1-9][0-9]?$/.test(String(ch ?? '')) ? 'واتساب ' + String(ch).slice(2) : String(ch ?? ''));
-// 2026-11-30-wa-orders.md decision 2: a template whose «القنوات» is «واتساب الأوردرات» goes out on the orders' number (wa3) — free text,
-// any time — and that number carries nothing else
+// 2026-11-30-wa-orders.md decision 2: a template whose «القنوات» is «واتساب الأوردرات» goes out on the orders' number (wa3) only — and
+// that number is gone (0215 — Safwat 5 Dec «شيل رقم الاوردرات»): such a template finds no number and sends nothing until the auto-reply
+// page gives it another channel (the auto-reply's own redesign decides)
 export const ORDERS_CHANNEL = 'wa3';
 export const channelOfTemplate = (t) => (isObj(t) && String(t.channels ?? '').trim() === CHANNEL_LABEL[ORDERS_CHANNEL] ? ORDERS_CHANNEL : null);
 /** the order's lines → «• الاسم × الكمية» a line (the first ten, then «و N منتجات تانية»); the removed ones are not in `lines` */

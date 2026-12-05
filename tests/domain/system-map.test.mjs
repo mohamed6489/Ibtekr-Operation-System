@@ -60,19 +60,19 @@ test('the trends\' free sources (0175): YouTube and SerpApi as one group — unl
   assert.equal(paused.parts[0].state, 'paused'); assert.equal(paused.parts[1].state, 'on');
 });
 
-test('0214 — the WhatsApp numbers: the makers\' number on Meta or by QR as it was linked; a part per number the admin added, by its role; each number on Meta paused by its own key', () => {
+test('0214 / 0215 — the WhatsApp numbers: the makers\' number on Meta or by QR as it was linked; a part per number the admin added, by its kind (the customers\' · the makers\' · the team\'s); the orders\' number gone; each number on Meta paused by its own key', () => {
   const base = by(M.systemsOf({ now: NOW }), 'meta');
-  assert.deepEqual(base.parts.map((p) => p.name).slice(4), ['واتساب المبتكرين', 'واتساب الأوردرات'], 'no rows: the three numbers every project has');
+  assert.deepEqual(base.parts.map((p) => p.name).slice(4), ['واتساب المبتكرين'], 'no rows: the numbers every project has — no orders\' number (0215)');
   assert.equal(base.parts[4].kind, 'جسر QR'); assert.equal(base.parts[4].state, 'idle');
   assert.deepEqual(base.pauseKeys, ['meta', 'wa1']);
   const channels = [{ id: 'wa1', status: 'connected', kind: 'meta', audience: 'customers' }, { id: 'wa2', status: 'connected', kind: 'meta', audience: 'vendors', name: 'واتساب 2 · المبتكرين' },
-    { id: 'wa3', status: 'disconnected', kind: 'qr', audience: 'customers' }, { id: 'wa10', status: 'disconnected', kind: 'meta', audience: 'vendors', name: 'واتساب المصانع' },
+    { id: 'wa5', status: 'connected', kind: 'meta', audience: 'team', name: 'واتساب الفريق' }, { id: 'wa10', status: 'disconnected', kind: 'meta', audience: 'vendors', name: 'واتساب المصانع' },
     { id: 'wa4', status: 'connected', kind: 'meta', audience: 'customers', name: 'واتساب الفرع' }, { id: 'messenger', status: 'connected' }];
   const meta = by(M.systemsOf({ now: NOW, channels, paused: { wa4: '2099-01-01T00:00:00Z' } }), 'meta');
   const parts = meta.parts.slice(4);
-  assert.deepEqual(parts.map((p) => [p.name, p.kind, p.state]), [['واتساب المبتكرين', 'Cloud API', 'on'], ['واتساب الأوردرات', 'جسر QR', 'idle'], ['واتساب الفرع', 'Cloud API', 'paused'], ['واتساب المصانع', 'Cloud API', 'unlinked']]);
-  assert.match(parts[0].role, /المبتكرين.*على Meta/); assert.match(parts[2].role, /العملاء/); assert.match(parts[3].role, /المبتكرين/);
-  assert.deepEqual(meta.pauseKeys, ['meta', 'wa1', 'wa2', 'wa4', 'wa10']);
+  assert.deepEqual(parts.map((p) => [p.name, p.kind, p.state]), [['واتساب المبتكرين', 'Cloud API', 'on'], ['واتساب الفرع', 'Cloud API', 'paused'], ['واتساب الفريق', 'Cloud API', 'on'], ['واتساب المصانع', 'Cloud API', 'unlinked']]);
+  assert.match(parts[0].role, /المبتكرين.*على Meta/); assert.match(parts[1].role, /العملاء/); assert.match(parts[2].role, /تنبيهات الفريق/); assert.match(parts[3].role, /المبتكرين/);
+  assert.deepEqual(meta.pauseKeys, ['meta', 'wa1', 'wa2', 'wa4', 'wa5', 'wa10']);
   assert.equal(meta.state, 'on', 'an added number never decides the group (the page and WhatsApp 1 do)');
   // the makers' number moved to the customers (cs_wa_number_set): its own name and job
   const moved = by(M.systemsOf({ now: NOW, channels: [{ id: 'wa2', status: 'disconnected', kind: 'qr', audience: 'customers', name: 'واتساب 2 · العملاء' }] }), 'meta');

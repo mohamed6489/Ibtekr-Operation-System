@@ -413,7 +413,8 @@ Deno.test('send with meta.media: the member\'s file in cs-media goes out as an i
 // ---------------------------------------------------------------- 0214: WhatsApp numbers on Meta, any count, each for the customers or the makers
 // (Safwat 3 Dec — «أي عدد» · «أختار وقت الربط» · «تظهر برقمه»; docs/superpowers/plans/2026-12-03-wa-numbers.md)
 const PHONE2 = '5566778800'; const PHONE4 = '5566778844'; const MAKER = '00000000-0000-4000-8000-0000000000f1';
-const MANY = [...CHANNELS, { id: 'wa3', name: 'واتساب الأوردرات', audience: 'customers', kind: 'qr' }, { id: 'wa4', name: 'واتساب 4 · العملاء', audience: 'customers', kind: 'meta' }];
+// wa3: the orders' number left with threads is a plain customers' number since 0215 (Safwat 5 Dec «شيل رقم الاوردرات»)
+const MANY = [...CHANNELS, { id: 'wa3', name: 'واتساب 3 · العملاء', audience: 'customers', kind: 'qr' }, { id: 'wa4', name: 'واتساب 4 · العملاء', audience: 'customers', kind: 'meta' }];
 const tokenRoutes = (numbers: any[], seen: any[] = []) => ({
   'GET debug_token': { body: { data: { is_valid: true, scopes: ['whatsapp_business_management', 'whatsapp_business_messaging'], granular_scopes: [{ scope: 'whatsapp_business_management', target_ids: [WABA] }] } } },
   [`GET ${WABA}/phone_numbers`]: { body: { data: numbers } },
@@ -480,9 +481,10 @@ Deno.test('0214: the makers\' number on Meta — wa2 links here (kind meta), a m
   assertEquals([off.res.status, s.db.row('cs_channels', 'wa2').kind, s.db.row('cs_channels', 'wa2').status, s.vault.meta_wa_wa2, seen.length], [200, 'qr', 'disconnected', undefined, 1]);
 });
 
-Deno.test('0214: the link\'s door — the orders\' number never, a number on the QR bridge unlinked there first, a member never; status lists every number', async () => {
+Deno.test('0214 / 0215: the link\'s door — a number on the QR bridge unlinked there first, a member never, the old orders\' number like any; status lists every number', async () => {
   const s = setup({ vault: linked(), seed: { cs_channels: MANY.map((c) => (c.id === 'wa2' ? { ...c, status: 'connected' } : c.id === 'wa1' ? { ...c, status: 'connected', meta: { waba_id: WABA, phone_id: PHONE_ID } } : c)) }, routes: { [`GET ${PHONE_ID}`]: { body: num(PHONE_ID, '+20 100 000 0001', true) } } });
-  assertEquals((await call(s.deps, { action: 'connect_start', channel: 'wa3' }, 'jwt-admin')).body, { error: 'bad_request', field: 'channel' });
+  const w3 = await call(s.deps, { action: 'connect_start', channel: 'wa3' }, 'jwt-admin');
+  assertEquals([w3.res.status, w3.body.result, w3.body.channel], [200, 'ok', 'wa3'], 'wa3 is no special number since 0215');
   assertEquals((await call(s.deps, { action: 'connect_token', channel: 'wa9', token: TOKEN }, 'jwt-admin')).body, { error: 'bad_request', field: 'channel' });
   const qr = await call(s.deps, { action: 'connect_start', channel: 'wa2' }, 'jwt-admin');
   assertEquals([qr.res.status, qr.body.error], [409, 'qr_linked']);
@@ -492,4 +494,33 @@ Deno.test('0214: the link\'s door — the orders\' number never, a number on the
   assertEquals([st.body.linked, st.body.numbers[0].meta_number.biz_app, st.body.number.display], [true, true, '+20 100 000 0001']);
   const member = await call(s.deps, { action: 'status' }, 'jwt-reply');
   assertEquals([member.body.numbers.length, member.body.numbers[0].meta_number], [4, undefined]);
+});
+
+// ---------------------------------------------------------------- 0215: the team's numbers (Safwat 5 Dec — docs/superpowers/plans/2026-12-05-wa-three-kinds.md)
+Deno.test('0215: a team number on Meta — a member writes by the phone on his profile (the team\'s thread with his id, no customer), an unknown number by its own; the thread is the admin\'s only (read, send, media)', async () => {
+  const PHONE5 = '5566778855'; const M = '00000000-0000-4000-8000-0000000000f5';
+  const s = setup({ vault: { ...linked(), meta_wa_wa5: JSON.stringify({ ...LINK, phone_id: PHONE5 }) },
+    seed: { cs_channels: [...CHANNELS.map((c) => (c.id === 'wa1' ? { ...c, status: 'connected', meta: { waba_id: WABA, phone_id: PHONE_ID } } : c)), { id: 'wa5', name: 'واتساب 5 · الفريق', audience: 'team', kind: 'meta', status: 'connected', meta: { waba_id: WABA, phone_id: PHONE5 } }],
+      profiles: [{ id: M, member_code: 'M05', name: 'عضو الفريق', email: 'm5@x.local', phone: '01099990005', role_id: 'ops', status: 'active' }] } });
+  await deliver(s.deps, waTo('messages', { contacts: [{ wa_id: '201099990005', profile: { name: 'اسم واتساب' } }], messages: [msg('201099990005', 'wamid.T1', 'تمام')] }, PHONE5));
+  await deliver(s.deps, waTo('messages', { contacts: [{ wa_id: '201099990006', profile: { name: 'حد' } }], messages: [msg('201099990006', 'wamid.T2', 'مين؟')] }, PHONE5));
+  const convs = s.db.rows('cs_conversations');
+  assertEquals(convs.map((c: any) => [c.channel, c.seg, c.member_id ?? null, c.customer_id ?? null, c.vendor_id ?? null, c.handle ?? null]),
+    [['wa5', 'team', M, null, null, null], ['wa5', 'team', null, null, null, 'حد']]);
+  assertEquals(s.db.rows('cs_customers').length, 0, 'a member never becomes a customer');
+  // a reply on the member's thread: a member with cs.view F / cs.reply F gets «not found», the admin sends it from wa5's number
+  const t = convs[0];
+  await s.db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000005a1', conversation_id: t.id, kind: 'out', text: 'تمام يا فندم', author: U.reply, delivery: 'queued', meta: {} }); // (the RLS of 0215 never lets him write it — here only to try the door)
+  const g = fakeGraph({ [`POST ${PHONE5}/messages`]: (c: any) => ({ body: { messages: [{ id: 'wamid.OUT5' }] }, seen: c }) });
+  assertEquals((await call({ ...s.deps, fetch: g.fetch }, { action: 'send', message_id: '00000000-0000-4000-8000-0000000005a1' }, 'jwt-reply')).res.status, 404, 'a member never reaches a team thread');
+  const sent = await call({ ...s.deps, fetch: g.fetch }, { action: 'send', message_id: '00000000-0000-4000-8000-0000000005a1' }, 'jwt-admin');
+  assertEquals([sent.res.status, sent.body.external_id, g.calls[0].body.to], [200, 'wamid.OUT5', '201099990005']);
+  assertEquals((await call(s.deps, { action: 'media_url', message_id: '00000000-0000-4000-8000-0000000005a1' }, 'jwt-reply')).res.status, 404);
+  // the security review: a customers' thread on the team's number (the RLS of 0215 never lets one be opened — here a thread left behind
+  // by a kind change) is never written from it: 409 wrong_number, the row failed, nothing to Meta
+  const { data: cv } = await s.db.from('cs_conversations').insert({ seg: 'customers', platform: 'whatsapp', channel: 'wa5', status: 'مستنية العميل', external_id: '201099990007' }).select('id').single();
+  await s.db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000005a2', conversation_id: cv.id, kind: 'out', text: 'عرض', author: U.reply, delivery: 'queued', meta: {} });
+  const wrong = await call({ ...s.deps, fetch: g.fetch }, { action: 'send', message_id: '00000000-0000-4000-8000-0000000005a2' }, 'jwt-reply');
+  assertEquals([wrong.res.status, wrong.body.error, g.calls.length], [409, 'wrong_number', 1]);
+  assertEquals([s.db.row('cs_messages', '00000000-0000-4000-8000-0000000005a2').delivery, s.db.row('cs_messages', '00000000-0000-4000-8000-0000000005a2').meta.error], ['failed', 'wrong_number']);
 });

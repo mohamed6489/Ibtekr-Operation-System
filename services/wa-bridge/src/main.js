@@ -22,7 +22,7 @@ import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
-import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs } from './logic.js';
+import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid } from './logic.js';
 
 // Baileys 6 is CommonJS: its names sit on the namespace or on its default export, depending on the loader
 const lib = B.useMultiFileAuthState ? B : B.default;
@@ -47,6 +47,8 @@ function startChannel(channel) {
   const st = { sock: null, open: false, stopped: false, fails: 0, last: null };
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
   const queue = inOrder();
+  const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
+  let hidden = 0;
   const say = (status, extra = {}) => { st.last = { status, extra }; return queue(() => report(channel, status, extra)); };
 
   async function connect() {
@@ -80,10 +82,13 @@ function startChannel(channel) {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       if (type !== 'notify' && type !== 'append') return;
       for (const wm of messages) {
-        const body = inboundOf(channel, wm); if (!body || !body.id) continue;
+        const body = inboundOf(channel, wm, lids);
+        if (!body && wm && wm.key && /@lid$/.test(String(wm.key.remoteJid || '')) && wm.message) { hidden += 1; log.info({ channel, hidden }, 'a chat by a hidden id with no phone known: skipped'); } // a count only — nothing of the message
+        if (!body || !body.id) continue;
         try { await call('inbound', body); } catch (e) { log.warn({ channel, status: e.status }, 'inbound not taken'); }
       }
     });
+    sock.ev.on('chats.phoneNumberShare', (x) => { if (x) learnLid(lids, x.lid, x.jid); });
     sock.ev.on('messages.update', async (updates) => {
       const by = { delivered: [], read: [] };
       for (const x of updates) { const r = x.update && x.update.status != null ? receiptOf(x.update.status) : null; if (r && x.key && x.key.fromMe && x.key.id) by[r].push(x.key.id); }

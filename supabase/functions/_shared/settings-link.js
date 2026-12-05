@@ -133,7 +133,15 @@ export function probesOf(name, link, ctx) {
     }
     case 'anthropic': return [{ id: 'models', method: 'GET', url: 'https://api.anthropic.com/v1/models?limit=1', headers: { 'x-api-key': L.key, 'anthropic-version': '2023-06-01' }, ok: acct((b) => (Array.isArray(b?.data) ? b.data.length + ' موديل متاح' : 'ok')) }];
     case 'openai': return [{ id: 'models', method: 'GET', url: 'https://api.openai.com/v1/models', headers: bearer('key'), ok: acct((b) => (Array.isArray(b?.data) ? b.data.length + ' موديل متاح' : 'ok')) }];
-    case 'gemini': return [{ id: 'models', method: 'GET', url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', headers: { 'x-goog-api-key': L.key }, ok: acct((b) => (Array.isArray(b?.models) ? 'ok' : 'ok')) }];
+    // Gemini: its models list (no spend) — the key works, and the Veo models on it by name (video tools ز2 decision 47: the campaign's Veo
+    // menu is the catalog's, the test says which of them the key really has); their ids kept with the test (`models`)
+    case 'gemini': return [{ id: 'models', method: 'GET', url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000', headers: { 'x-goog-api-key': L.key },
+      ok: (status, b) => {
+        if (status < 200 || status >= 300) return null;
+        if (!Array.isArray(b?.models)) return { account: 'ok' };
+        const veo = b.models.map((m) => String(m?.name ?? '').replace(/^models\//, '')).filter((id) => /^veo-[a-z0-9.-]{1,60}$/.test(id)).slice(0, 20);
+        return { account: safeText(b.models.length + ' موديل · ' + (veo.length ? 'Veo على المفتاح: ' + veo.map(veoName).join(' · ') : 'مفيش Veo على المفتاح ده')), models: veo };
+      } }];
     case 'elevenlabs': return [{ id: 'user', method: 'GET', url: 'https://api.elevenlabs.io/v1/user/subscription', headers: { 'xi-api-key': L.key }, ok: acct((b) => [b?.tier, b?.character_limit != null ? b.character_limit + ' حرف' : ''].filter(Boolean).join(' · ')) }];
     case 'magnific_api': return [{ id: 'tasks', method: 'GET', url: 'https://api.magnific.com/v1/ai/text-to-image/seedream-v5-pro', headers: { 'x-magnific-api-key': L.key }, ok: acct(() => 'ok') }];
     case 'resend': {
@@ -161,10 +169,14 @@ export function probesOf(name, link, ctx) {
     // model is on the account and its price is there
     case 'higgsfield': return [{ id: 'estimate', method: 'POST', url: 'https://api.higgsfield.ai/estimate/bytedance/seedance-2.5/text-to-video', headers: { Authorization: 'Key ' + L.key, 'Content-Type': 'application/json' },
       body: { prompt: 'A cinematic scene at sunset', duration: 5, resolution: '720p', aspect_ratio: '16:9' },
-      ok: acct((b) => (Number.isFinite(Number(b?.usd)) ? 'Seedance 2.5 · مقطع 5 ث 720p: $' + Number(b.usd) : 'Higgsfield شغّال')) }];
+      ok: acct((b) => (Number.isFinite(Number(b?.usd)) ? 'Seedance 2.5 · مقطع 5 ث 720p: $' + Number(b.usd) : 'Higgsfield شغّال') + ' · الرصيد على console.higgsfield.ai') }]; // its API has no balance read (ز2 decision 47)
     // fal.ai: its pricing read (Platform APIs — any key, no spend) for one of the clips' models: the key works and the price is there
     case 'fal': return [{ id: 'pricing', method: 'GET', url: 'https://api.fal.ai/v1/models/pricing?endpoint_id=fal-ai/veo3.1/fast/image-to-video', headers: { Authorization: 'Key ' + L.key },
-      ok: acct((b) => { const p = Array.isArray(b?.prices) ? b.prices[0] : null; return p && typeof p.unit_price === 'number' ? 'Veo 3.1 Fast: $' + p.unit_price + ' / ' + String(p.unit ?? '') : 'fal.ai شغّال'; }) }];
+      ok: acct((b) => { const p = Array.isArray(b?.prices) ? b.prices[0] : null; return p && typeof p.unit_price === 'number' ? 'Veo 3.1 Fast: $' + p.unit_price + ' / ' + String(p.unit ?? '') : 'fal.ai شغّال'; }) },
+      // ز2 decision 47: the account's balance (Platform API, no spend) — optional: a key without the account's permission is said, the test passes
+      { id: 'billing', opt: true, fail: 'الرصيد: المفتاح مالوش صلاحية قراية الحساب', method: 'GET', url: 'https://api.fal.ai/v1/account/billing?expand=credits', headers: { Authorization: 'Key ' + L.key },
+        ok: acct((b) => { const c = b?.credits; const n = Number(c?.current_balance); if (!c || !Number.isFinite(n)) return 'الرصيد مش ظاهر في رد fal.ai';
+          const v = Math.round(n * 100) / 100; const cur = String(c.currency ?? 'USD').toUpperCase(); return 'الرصيد ' + (cur === 'USD' ? '$' + v : v + ' ' + cur.replace(/[^A-Z]/g, '').slice(0, 5)); }) }];
     // Runway: its organization read (no spend) — the key works and the credits left on the account
     case 'runway': return [{ id: 'organization', method: 'GET', url: 'https://api.dev.runwayml.com/v1/organization', headers: { ...bearer('key'), 'X-Runway-Version': '2024-11-06' },
       ok: acct((b) => (Number.isFinite(Number(b?.creditBalance)) ? 'رصيد ' + Number(b.creditBalance) + ' كريدت على Runway' : 'Runway شغّال')) }];
@@ -185,6 +197,8 @@ export function probesOf(name, link, ctx) {
 }
 export const RESEND_FROM_DEFAULT = 'alerts@ibtekr.club';
 const safeText = (v) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'ok';
+// a Veo model's id as people say it: veo-3.1-fast-generate-preview → «Veo 3.1 Fast» (ز2 decision 47)
+export const veoName = (id) => String(id).replace(/^veo-/, 'Veo ').replace(/-generate(-preview|-\d+)?$/, '').replace(/-([a-z])/g, (m, c) => ' ' + c.toUpperCase());
 
 // a probe's HTTP status → our code
 export const probeCode = (status) => (status === 401 || status === 403 ? 'unauthorized' : status === 404 ? 'not_found' : status === 429 ? 'rate' : status >= 500 ? 'provider' : status >= 400 ? 'refused' : 'ok');

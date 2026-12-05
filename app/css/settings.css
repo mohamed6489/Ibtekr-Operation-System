@@ -968,3 +968,28 @@ div.nr-tog{cursor:default}
 .nr-need-done{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:var(--color-brand-default)}
 @media (max-width:767px){.nr-need-a{width:100%}.nr-need-a>*{flex:1 1 auto}}
 @media (pointer:coarse){.nr-need-a .btn{min-height:44px}}
+
+/* «الذكاء الاصطناعي › الفيديو › الأدوات والافتراضي» (video tools decisions 45–48 — صفوت 5 ديسمبر): الافتراضي للكامبينات الجديدة
+   بنفس قوايم الكامبين (.cw-fgrid)، وكارت لكل أداة بحالة حسابها و«اختبار الربط» وآخر نتيجة، وسطر «الفيديو» في «مصادر الذكاء» */
+.vs-rows{display:flex;flex-direction:column;gap:12px;min-width:0}
+.vs-tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;min-width:0}
+.vs-tool{display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-container);box-shadow:var(--shadow-card)}
+.vs-tool-h{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.vs-tool-h b{font-size:14px}
+.vs-tool-m{color:var(--color-text-primary);line-height:1.6}
+.vs-tool-c:empty{display:none}
+.vs-tool-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.vs-tool-a:empty{display:none}
+.vs-test{margin:0;padding:6px 8px;border-radius:6px;line-height:1.7;overflow-wrap:anywhere}
+.vs-test.ok{background:var(--color-success-bg)}
+.vs-test.ok>b{color:var(--color-success-text)}
+.vs-test.bad{background:var(--color-error-bg)}
+.vs-test.bad>b{color:var(--color-error-text)}
+.vs-helpers{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--color-border-subtle)}
+.vs-help{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;line-height:1.8}
+.prov-video{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.prov-video p{margin:0;line-height:1.7}
+.prov-video .ok{color:var(--color-success-text)}
+.prov-video .bad{color:var(--color-orange-text)}
+@media (max-width:767px){.vs-tools{grid-template-columns:1fr}}
+@media (pointer:coarse){.vs-tool-a .btn,.prov-video .btn{min-height:44px}}

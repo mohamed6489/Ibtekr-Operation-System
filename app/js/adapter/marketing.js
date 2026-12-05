@@ -449,7 +449,9 @@
     const b = r.body || {}; const arr = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
     // decision 34 of the video tools plan: the platforms paused for a while and when each comes back (names and times only)
     const paused = {}; if (b.paused && typeof b.paused === 'object' && !Array.isArray(b.paused)) Object.keys(b.paused).forEach((k) => { const v = b.paused[k]; if (/^[a-z0-9_]{2,30}$/.test(k) && typeof v === 'string' && Number.isFinite(Date.parse(v))) paused[k] = v; });
-    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific', paused };
+    // ز2 (decision 46): the admin's default for new campaigns, read against the catalog again here (the page never takes it as said)
+    const V = window.IBVideoTools; const def = V && V.defaultOf ? V.defaultOf(b.def) : null;
+    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific', def, paused };
   }
   async function videoQuote(cid, piece, scenes) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };

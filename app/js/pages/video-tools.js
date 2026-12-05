@@ -38,7 +38,9 @@
      IBVideoTools.WAYS · WAY_LIST · VIDEO_WAYS · NEEDS · waysOf(toolId, modelId) · supports(toolId, modelId, way) · toolWays(toolId)
      IBVideoTools.modelsFor(toolId, way) · modelFor(toolId, way, modelId) (the model if it makes the way, else the tool's default /
                                         first that does — null = none) · wayOf(toolId, modelId, want) (want if the model makes it, else
-                                        «من صورة» when it does, else its first) · endpoint(model) */
+                                        «من صورة» when it does, else its first) · endpoint(model)
+     IBVideoTools.SIZES · defaultOf(raw)   the admin's default for new campaigns (settings «ai».video — ز2 decision 46) read against the
+                                        catalog: { way, tool, model, size, voice } or null */
 (function (root, factory) {
   const api = factory(); root.IBVideoTools = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;
@@ -349,7 +351,19 @@
   }
   /** The endpoint a model is sent to (a Higgsfield row's — one endpoint can be two rows), else its id. */
   const endpoint = (m) => (m && (m.ep || m.id)) || null;
+  // video tools ز2 (decision 46): the admin's default for new campaigns (settings «ai».video) read against the catalog — the server's
+  // video_tools / campaignTool, the settings tab and the campaign by this one rule
+  const SIZES = Object.freeze(['9:16', '1:1', '4:5', '16:9']);
+  /** { way, tool, model, size, voice } of a default as saved: a known tool, a way it makes (else «من صورة», else its first), its model for
+   *  that way (modelFor), one of the four sizes (9:16), «native» only on a model with its own sound; no known tool = null. */
+  function defaultOf(raw) {
+    const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null; if (!d || typeof d.tool !== 'string' || !tool(d.tool)) return null;
+    const ways = toolWays(d.tool); if (!ways.length) return null;
+    const way = ways.includes(d.way) ? d.way : ways.includes('image') ? 'image' : ways[0];
+    const mdl = modelFor(d.tool, way, typeof d.model === 'string' ? d.model : ''); if (!mdl) return null;
+    return { way, tool: d.tool, model: mdl, size: SIZES.includes(d.size) ? d.size : '9:16', voice: d.voice === 'native' && audio(d.tool, mdl) ? 'native' : 'eleven' };
+  }
 
   return Object.freeze({ TOOLS, HELPERS, WHAT, LINKS, KIND, WAYS, WAY_LIST, VIDEO_WAYS, NEEDS, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, quality, shape,
-    waysOf, supports, toolWays, modelsFor, modelFor, wayOf, endpoint });
+    waysOf, supports, toolWays, modelsFor, modelFor, wayOf, endpoint, SIZES, defaultOf });
 });

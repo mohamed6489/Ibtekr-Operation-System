@@ -1,0 +1,222 @@
+/* «الفيديو» في «الإعدادات › الذكاء الاصطناعي › تعليمات الذكاء الاصطناعي» — the tab's first sub-tab «الأدوات والافتراضي» (video tools ز2,
+   docs/superpowers/plans/2026-11-30-video-tools.md decisions 45–48; Safwat 5 Dec: «كل حاجة ليها مكان ف الاعدادات متحطتش حاجات و خلاص»).
+   Not a block: block 17 draws it in one line. The cards, all on real data:
+     «الافتراضي للكامبينات الجديدة»  the way → the tool (every catalog tool with its account's state; the ones that cannot make the way
+                                    locked with why) → its model, the size and the sound — saved in settings «ai».video (the admin;
+                                    IBSettings.save keeps the row's other keys); the server says it to the campaigns (ai-images video_tools
+                                    `def` — IBVideoTools.defaultOf), so a new campaign starts with it
+     «أدوات الفيديو»                 each catalog tool: its account's state, how it bills, its models by way, its month, «اختبار الربط» (a free
+                                    read — settings-admin secret_test: Gemini's Veo models, fal.ai's balance, Runway's credits, Kling's Units,
+                                    Higgsfield's estimate; the Magnific bridge's plan and credits — ai-images bridge_balance) with the last
+                                    result, «اربطها» for one not linked; then the voice-over, the music and the cut with their accounts' states
+     «سقف كريدت الفيديو الشهري»     IBVideoCaps.card (moved here from «مصادر الذكاء»)
+     IBVideoSettings.view({ redraw, links })   the cards (links() = the settings' links with their last tests — block 17's)
+     IBVideoSettings.summary()                 { def, linked } for «مصادر الذكاء»'s video line — null before the list is read
+     IBVideoSettings.load(force)               the tools list again (a minute apart, at once after «ib:settings-links»)
+   The cards save on their own (data-set-instant — the page's «تغييرات مش محفوظة» is the instructions'). */
+(function () {
+  'use strict';
+  const ST = { r: null, at: 0, busy: false, err: null, d: null, dFor: null, test: {}, testing: {}, redraw: null };
+  const V = () => window.IBVideoTools;
+  const WAY_TOP = [['image', 'من صورة + وصف'], ['text', 'من وصف بس'], ['video', 'من فيديو مرجعي']];
+  // what each tool's «اختبار الربط» reads: the settings' key test by its link's name, or the Magnific bridge's plan and credits
+  const SECRET_OF = { higgsfield: 'higgsfield', veo: 'gemini', fal: 'fal', runway: 'runway', kling: 'kling' };
+  const BRIDGE = { space: true, magnific: true };
+  const ERR = { unauthorized: 'المفتاح مرفوض', not_found: 'مش لاقي الحاجة دي على الحساب', rate: 'طلبات كتير — جرّب كمان شوية', provider: 'الخدمة مابتردّش دلوقتي',
+    refused: 'الطلب اترفض', network: 'مفيش اتصال بالخدمة', timeout: 'الخدمة اتأخرت في الرد', not_linked: 'الحساب مش مربوط', busy: 'Magnific مشغول — جرّب كمان شوية',
+    mcp_error: 'Magnific رجّع خطأ', ai_error: 'Magnific رجّع خطأ', not_configured: 'الربط مش متظبط على السيرفر', forbidden: 'للأدمن بس', untested: 'مالوش اختبار' };
+  // drawn again only while the tab (or «مصادر الذكاء»'s video line) is on the screen, and never under a box being typed in (the caps)
+  let waitT = null;
+  const redraw = () => {
+    if (waitT) { clearTimeout(waitT); waitT = null; }
+    if (typeof ST.redraw !== 'function' || !window.IBPages || window.IBPages.current !== 'settings' || !document.querySelector('[data-vs-default], [data-prov="video"]')) return;
+    const a = document.activeElement; if (a && a.closest && a.closest('#pg-settings') && /^(INPUT|TEXTAREA)$/.test(a.tagName)) { waitT = setTimeout(redraw, 400); return; }
+    ST.redraw();
+  };
+
+  async function load(force) {
+    const M = window.IBMarketing; if (!M || !M.videoTools || ST.busy) return;
+    if (!force && ST.at && Date.now() - ST.at < (ST.r ? 60000 : 30000)) return;
+    ST.busy = true;
+    let r = null; try { r = await M.videoTools(); } catch (e) { r = { ok: false, message: 'مقدرتش أقرا الأدوات المربوطة' }; }
+    ST.busy = false; ST.at = Date.now();
+    if (r && r.ok) { ST.r = r; ST.err = null; } else ST.err = (r && r.message) || 'مقدرتش أقرا الأدوات المربوطة';
+    redraw();
+  }
+  // a platform linked / unlinked / paused: read again at once while the tab or «مصادر الذكاء»'s line is on the screen, else on the next drawing
+  document.addEventListener('ib:settings-links', () => { if (document.querySelector('[data-vs-default], [data-prov="video"]')) load(true); else ST.at = 0; });
+
+  const linkState = (link) => { const r = ST.r; if (!r) return 'loading'; if ((r.linked || []).includes(link)) return 'on'; if (r.paused && r.paused[link]) return 'paused'; return 'off'; };
+  const STATE_W = { on: 'مربوط', paused: 'موقوف مؤقتًا', off: 'مش مربوط', loading: 'بنقرا الربط…' };
+  const billOf = (t) => (t.unit === 'free' ? 'من غير كريدت — بباقتك' : t.unit === 'usd' ? 'بالدولار' : t.word ? 'بوحدات ' + t.word : 'بالكريدت');
+  const fmtWhen = (iso) => { const d = new Date(iso); if (!iso || !Number.isFinite(d.getTime())) return '';
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+    const K = window.IBKit; const W = window.IbtekrCampWiz; // the day as the campaign's pause line says it (W.dayLabel — «النهارده» / «بكرة» / the date)
+    return (W && W.dayLabel ? W.dayLabel(day) : day) + ' ' + (K && K.t12 ? K.t12(hm) : hm); };
+  const usd = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return '$' + (Number.isInteger(v) ? String(v) : v.toFixed(2)); };
+  const n0 = (n) => { const K = window.IBKit; return K && K.n0 ? K.n0(n) : String(n); };
+  // why a tool cannot be the default for the way: its account (not linked / paused) or no model of it makes the way
+  function whyNot(t, way) {
+    const s = linkState(t.link);
+    if (s === 'loading') return 'بنقرا الربط…';
+    if (s === 'paused') return 'موقوف مؤقتًا' + (ST.r.paused[t.link] ? ' لحد ' + fmtWhen(ST.r.paused[t.link]) : '');
+    if (s === 'off') return 'مش مربوط — اربطه من «الإعدادات › الربط بالمنصات»';
+    if (!V().toolWays(t.id).includes(way)) return 'مابتعملش «' + V().WAYS[way] + '» لسه';
+    return null;
+  }
+  const usable = (id, way) => { const t = V().tool(id); return !!t && !whyNot(t, way); };
+  const firstFor = (way) => { const r = ST.r; return r ? (V().TOOLS.find((t) => usable(t.id, way)) || {}).id || null : null; };
+
+  // the saved default (read against the catalog), else what campaigns get today: the server's tool for a campaign with none (`legacy`)
+  const savedDef = () => { const S = window.IBSettings; const ai = (S && S.section && S.section('ai')) || {}; return V().defaultOf(ai.video); };
+  // the tool a new campaign gets today when nothing is saved: the server's (`legacy`) while it is linked, else the first linked «من صورة»
+  const nowTool = () => { const r = ST.r; if (!r) return null; return usable(r.legacy, 'image') ? r.legacy : firstFor('image'); };
+  function draft() {
+    const saved = savedDef(); const key = JSON.stringify(saved) + '|' + (ST.r ? 1 : 0);
+    if (!ST.d || ST.dFor !== key) { ST.d = saved ? Object.assign({}, saved) : V().defaultOf({ tool: nowTool() || (ST.r && ST.r.legacy) || 'magnific' }); ST.dFor = key; }
+    return ST.d;
+  }
+  // a way picked: the tool stays when it makes it (else the first linked one that does), the model = that tool's for the way
+  function setWay(way) {
+    const d = ST.d; const tool = usable(d.tool, way) ? d.tool : firstFor(way) || d.tool;
+    d.way = way; d.tool = tool; d.model = V().modelFor(tool, way, d.model) || d.model; if (!V().audio(d.tool, d.model)) d.voice = 'eleven'; redraw();
+  }
+  function setTool(tool) { const d = ST.d; d.tool = tool; d.model = V().modelFor(tool, d.way, d.model) || V().model(tool, '').id; if (!V().audio(d.tool, d.model)) d.voice = 'eleven'; redraw(); }
+  function setModel(id) { const d = ST.d; d.model = id; if (!V().audio(d.tool, d.model)) d.voice = 'eleven'; redraw(); }
+
+  function defaultCard() {
+    const U = window.IBUI, K = window.IBKit; const { h, Button } = U; const VT = V(); const S = window.IBSettings; const admin = !!(S && S.can && S.can().admin);
+    const d = draft(); const saved = savedDef();
+    const body = [];
+    if (!ST.r) body.push(h('p', { class: 't-small help', 'data-vs-def': 'loading', style: 'margin:0' }, ST.err || 'بنقرا الأدوات المربوطة…'));
+    else {
+      const top = VT.VIDEO_WAYS.includes(d.way) ? 'video' : d.way;
+      const hintOf = (ws) => { const L = VT.TOOLS.filter((t) => linkState(t.link) === 'on' && ws.some((w) => VT.toolWays(t.id).includes(w))).map((t) => t.short || t.name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعملها لسه'; };
+      const wayRow = [U.Select({ id: 'vs-way', label: 'طريقة الفيديو', value: top, search: false, options: WAY_TOP.map(([v, l]) => ({ value: v, label: l, hint: hintOf(v === 'video' ? VT.VIDEO_WAYS : [v]) })),
+        onChange: (v) => setWay(v === 'video' ? (VT.VIDEO_WAYS.includes(d.way) ? d.way : 'edit') : v) }),
+      top === 'video' ? U.Select({ id: 'vs-vway', label: 'تعمل إيه بالفيديو؟', value: d.way, search: false, options: VT.VIDEO_WAYS.map((w) => ({ value: w, label: VT.WAYS[w], hint: hintOf([w]) })), onChange: (v) => setWay(v) }) : null];
+      const ok = usable(d.tool, d.way);
+      const tools = VT.TOOLS.map((t) => { const no = whyNot(t, d.way); return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || 'مربوط · ' + billOf(t) + ' · ' + n0(VT.modelsFor(t.id, d.way).length) + ' موديل' }; })
+        .sort((a, b) => Number(a.locked) - Number(b.locked));
+      const toolRow = [U.Select({ id: 'vs-tool', label: 'الأداة', value: ok ? d.tool : '', placeholder: 'مفيش أداة مربوطة بتعمل الطريقة دي', search: false, options: tools, onChange: (v) => setTool(v) })];
+      const md = ok ? VT.model(d.tool, d.model) : null;
+      if (md) {
+        const cos = VT.companies(d.tool, d.way); const models = VT.modelsFor(d.tool, d.way);
+        if (cos.length) { const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id;
+          toolRow.push(U.Select({ id: 'vs-co', label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name })), onChange: (v) => { const nx = models.find((x) => x.co === v && x.name === md.name) || models.find((x) => x.co === v); if (nx) setModel(nx.id); } }),
+            U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, options: models.filter((x) => x.co === co).map((x) => ({ value: x.id, label: VT.label(x) })), onChange: (v) => setModel(v) }));
+        } else toolRow.push(U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, search: false, options: models.map((x) => ({ value: x.id, label: x.name })), onChange: (v) => setModel(v) }));
+      }
+      const SIZE_L = Object.fromEntries(((window.IbtekrCampWiz && window.IbtekrCampWiz.VSIZES) || []).map(([v, l]) => [v, l]));
+      const extra = [U.Select({ id: 'vs-size', label: 'المقاس', value: d.size, search: false, options: VT.SIZES.map((v) => ({ value: v, label: SIZE_L[v] || v })), onChange: (v) => { d.size = v; redraw(); } }),
+        U.Select({ id: 'vs-voice', label: 'الصوت', value: d.voice, search: false, options: (md && VT.audio(d.tool, md.id) ? [{ value: 'native', label: 'صوت الموديل نفسه' }] : []).concat([{ value: 'eleven', label: 'تعليق مصري (ElevenLabs)' }]), onChange: (v) => { d.voice = v; redraw(); } })];
+      const grid = (attrs, ...kids) => h('div', Object.assign({ class: 'cw-fgrid vs-grid' }, attrs), ...kids.filter(Boolean));
+      body.push(h('div', { class: 'vs-rows', 'data-vs-way': d.way }, grid({ 'data-vs-way-row': '' }, ...wayRow), grid({ 'data-vs-tool-row': '' }, ...toolRow), grid({ 'data-vs-extra-row': '' }, ...extra)));
+      if (md) body.push(h('p', { class: 't-small help', 'data-vs-note': md.id, style: 'margin:0' }, h('b', null, VT.label(md) + ': '), md.note + ' · على ' + (VT.tool(d.tool).short || VT.tool(d.tool).name) + '.'));
+      else body.push(U.InlineNote({ kind: 'warning', children: 'مفيش أداة مربوطة بتعمل «' + VT.WAYS[d.way] + '» — اختار طريقة تانية أو اربط أداة بتعملها من «الربط بالمنصات».' }));
+      const same = !!saved && JSON.stringify(saved) === JSON.stringify(Object.assign({}, d, { model: md ? md.id : d.model }));
+      body.push(h('p', { class: 't-small help', 'data-vs-saved': saved ? (same ? 'same' : 'changed') : 'none', style: 'margin:0' },
+        !saved ? (nowTool() ? 'لسه مااتحفظش افتراضي — الكامبين الجديدة بتبدأ دلوقتي بـ ' + VT.tool(nowTool()).name + ' «من صورة».' : 'لسه مااتحفظش افتراضي — ومفيش أداة فيديو مربوطة دلوقتي.')
+          : same ? 'ده الافتراضي المحفوظ — الكامبين الجديدة بتبدأ بيه، والعضو يغيّره في الكامبين، وكل مشهد ليه طريقته.' : 'فيه تغيير لسه مااتحفظش.'));
+    }
+    const save = async () => {
+      const md = ST.r && usable(d.tool, d.way) ? V().model(d.tool, d.model) : null; if (!md) { K.toast('اختار أداة مربوطة بتعمل الطريقة دي الأول', 'error'); return; }
+      const val = V().defaultOf({ way: d.way, tool: d.tool, model: md.id, size: d.size, voice: d.voice }); if (!val) { K.toast('الافتراضي ده مش صالح — اختار تاني', 'error'); return; }
+      const r = await S.save('ai', { video: val });
+      if (!r.ok) { K.toast(r.reason === 'stale' ? 'حد تاني غيّر الإعدادات دي من شوية — اتحدّثت قدامك، جرّب تاني' : 'ماتحفظش الافتراضي — جرّب تاني', 'error'); return; }
+      ST.d = null; K.toast('اتحفظ — الكامبين الجديدة هتبدأ بـ ' + (V().tool(val.tool).short || V().tool(val.tool).name) + ' «' + V().WAYS[val.way] + '»', 'success'); redraw();
+    };
+    const c = K.Section('الافتراضي للكامبينات الجديدة', body, admin && ST.r ? [Button({ type: 'primary', label: 'حفظ', attrs: { 'data-vs-save': '' }, onClick: save })] : null,
+      { sub: 'الطريقة الأول، وبعدها الأداة والموديل — بتتحط أول ما حد يعمل كامبين فيها فيديو، وهو يغيّرها لو عايز.', th: false, cols: false });
+    c.setAttribute('data-vs-default', ''); c.setAttribute('data-set-instant', '');
+    return c;
+  }
+
+  // a tool's «اختبار الربط»: the last result (this visit's, else the one kept with the link) said with its time
+  function lastTest(t, links) {
+    if (ST.test[t.id]) return ST.test[t.id];
+    if (BRIDGE[t.id]) return ST.test.bridge || null;
+    const L = links && links[SECRET_OF[t.id]]; return L && L.test ? L.test : null;
+  }
+  async function runTest(t) {
+    const S = window.IBSettings; const I = window.IBImages; const K = window.IBKit;
+    ST.testing[t.id] = true; redraw(); let res;
+    try {
+      if (BRIDGE[t.id]) {
+        const r = I && I.bridgeBalance ? await I.bridgeBalance() : { ok: false, reason: 'not_configured' };
+        if (r.ok) { const p = r.plan || {}; const c = r.credits || {};
+          const parts = [p.name ? 'الباقة: ' + p.name : null, p.unlimited ? 'Unlimited شغّال (الـ Space من غير كريدت)' : 'Unlimited مش شغّال', c.available != null ? 'الكريدت المتاحة ' + n0(c.available) + (c.total != null ? ' من ' + n0(c.total) : '') : null];
+          res = { ok: true, at: r.at || new Date().toISOString(), account: parts.filter(Boolean).join(' · ') }; }
+        else res = { ok: false, at: new Date().toISOString(), error: r.reason || 'mcp_error' };
+        ST.test.bridge = res;
+      } else {
+        const r = await S.testSecret(SECRET_OF[t.id]);
+        res = r.ok && r.test ? r.test : { ok: false, at: new Date().toISOString(), error: r.reason === 'missing' || r.status === 404 ? 'not_linked' : r.reason || 'network' };
+      }
+    } catch (e) { res = { ok: false, at: new Date().toISOString(), error: 'network' }; }
+    ST.test[t.id] = res; ST.testing[t.id] = false;
+    // the key tests log themselves on the server (settings-admin secret_test); the bridge's balance read is said here, by its result only
+    if (BRIDGE[t.id] && K && K.logEvent) K.logEvent('settings.integration.test', 'magnific · ' + (res.ok ? 'ok' : res.error || 'failed'));
+    redraw();
+  }
+  function testLine(t, links) {
+    const { h } = window.IBUI; const x = lastTest(t, links); if (!x) return null;
+    const when = fmtWhen(x.at);
+    // Veo: the server's line names the Veo models on the key; here, against the catalog — which of the system's the key lacks (the test
+    // keeps their ids)
+    const veo = t.id === 'veo' && x.ok && Array.isArray(x.models) ? (() => { const have = new Set(x.models); const M = V().tool('veo').models;
+      const on = M.filter((m) => have.has(m.id)); const off = M.filter((m) => !have.has(m.id)).map((m) => m.name);
+      return h('span', { class: 'vs-veo', 'data-vs-veo': on.length + '/' + M.length }, ' · ' + (!on.length ? 'ولا موديل Veo من بتوع السيستم على المفتاح ده' : off.length ? 'مش على المفتاح: ' + off.join(' · ') : 'كل موديلات Veo بتاعة السيستم على المفتاح')); })() : null;
+    return h('p', { class: 'vs-test t-small ' + (x.ok ? 'ok' : 'bad'), 'data-vs-result': t.id + ':' + (x.ok ? 'ok' : x.error || 'failed') },
+      h('b', null, x.ok ? '✓ الربط شغّال' : '✗ ' + (ERR[x.error] || 'الاختبار فشل')), x.ok && x.account ? ' — ' + x.account : '', veo, when ? h('span', { class: 'help' }, ' · ' + when) : null);
+  }
+  function monthLine(t) {
+    const r = ST.r; const c = r && r.caps ? r.caps[t.id] : null;
+    if (t.unit === 'free') return 'من غير كريدت — بيتعمل على الـ Space بباقتك';
+    if (t.id === 'higgsfield') return c ? 'الشهر ده: ' + usd(c.used) + (c.cap != null ? ' من سقف ' + usd(c.cap) : ' — من غير سقف') : 'سقف لوحده بالدولار';
+    if (t.unit === 'usd') return 'بالدولار على سقف الـ AI الشهري';
+    return c ? 'الشهر ده: ' + n0(c.used) + ' ' + (t.word || 'كريدت') + (c.cap != null ? ' من سقف ' + n0(c.cap) : ' — من غير سقف') : '';
+  }
+  function toolsCard(o) {
+    const U = window.IBUI, K = window.IBKit; const { h, Button } = U; const VT = V(); const S = window.IBSettings; const admin = !!(S && S.can && S.can().admin);
+    const links = o && typeof o.links === 'function' ? o.links() || {} : {};
+    const openLinks = () => { const sp = window.IBPages.all().settings; if (sp && sp.api && sp.api.openIntegrations) sp.api.openIntegrations('ai'); };
+    const chip = (link) => { const s = linkState(link); return h('span', { class: 'cw-lnk st-' + s, 'data-vs-state': s }, h('i', { 'aria-hidden': 'true' }), STATE_W[s] + (s === 'paused' && ST.r.paused[link] ? ' لحد ' + fmtWhen(ST.r.paused[link]) : '')); };
+    const rows = VT.TOOLS.map((t) => { const s = linkState(t.link);
+      const ways = VT.WAY_LIST.map((w) => [w, VT.modelsFor(t.id, w).length]).filter(([, n]) => n > 0).map(([w, n]) => VT.WAYS[w] + ' ' + n0(n));
+      const act = s === 'on' ? Button({ size: 'sm', label: ST.testing[t.id] ? 'بنختبر…' : 'اختبار الربط', disabled: !!ST.testing[t.id] || !admin, attrs: { 'data-vs-test': t.id }, onClick: () => runTest(t) })
+        : admin && s !== 'loading' ? Button({ size: 'sm', type: 'text', label: s === 'paused' ? 'افتح الربط' : 'اربطها', attrs: { 'data-vs-link': t.id }, onClick: openLinks }) : null;
+      return h('div', { class: 'vs-tool', 'data-vs-tool': t.id },
+        h('div', { class: 'vs-tool-h' }, h('b', null, t.name), chip(t.link)),
+        h('div', { class: 'vs-tool-m t-small' }, billOf(t) + ' · ' + (ways.join(' · ') || 'مفيش موديلات')),
+        h('div', { class: 'vs-tool-c t-small help' }, monthLine(t)),
+        h('div', { class: 'vs-tool-a' }, act),
+        s === 'on' ? testLine(t, links) : null); });
+    // the helpers whatever the tool (decision 34): the voice-over, the music and the cut — each with its account's state
+    const helpers = ['voice', 'music', 'cut'].map((what) => h('p', { class: 'vs-help t-small', 'data-vs-helper': what }, h('b', null, VT.WHAT[what] + ': '),
+      ...(VT.HELPERS[what] || []).map((x, i) => h('span', null, i ? ' · ' : '', h('bdi', null, x.name), ' ', chip(x.link)))));
+    const c = K.Section('أدوات الفيديو', [
+      ST.err && !ST.r ? U.InlineNote({ kind: 'warning', children: ST.err }) : null,
+      h('div', { class: 'vs-tools' }, rows),
+      h('div', { class: 'vs-helpers' }, helpers),
+      U.InlineNote({ children: '«اختبار الربط» قراية ببلاش بس — مفيش مقطع تجربة ولا صرف. Higgsfield مالوش نداء للرصيد في الـ API بتاعه، فرصيده على console.higgsfield.ai.' })].filter(Boolean),
+    admin ? [Button({ type: 'text', size: 'sm', label: 'الربط بالمنصات', attrs: { 'data-vs-links': '' }, onClick: openLinks })] : null,
+    { sub: 'كل أداة بحالة حسابها وموديلاتها وشهرها — والمربوطة ليها «اختبار الربط» بيقول المفتاح شغّال والرصيد.', th: false, cols: false });
+    c.setAttribute('data-vs-tools', ''); c.setAttribute('data-set-instant', '');
+    return c;
+  }
+
+  function view(o) {
+    ST.redraw = o && o.redraw; if (!V()) return [];
+    load();
+    const out = [defaultCard(), toolsCard(o)];
+    if (window.IBVideoCaps) { const cap = window.IBVideoCaps.card({ redraw: o && o.redraw }); cap.setAttribute('data-set-instant', ''); out.push(cap); }
+    return out;
+  }
+  function summary() {
+    if (!V()) return null; load(); if (!ST.r) return null;
+    return { def: ST.r.def || V().defaultOf({ tool: ST.r.legacy || 'magnific' }), linked: V().TOOLS.filter((t) => (ST.r.linked || []).includes(t.link)).map((t) => t.id) };
+  }
+  window.IBVideoSettings = { view, summary, load, WAY_TOP, SECRET_OF };
+})();

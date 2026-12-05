@@ -517,11 +517,14 @@
     sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
   });
   const CUSTOMER_MSG_MAX = 600;
+  // his first name as he typed it at checkout — a name only: letters (any script, with their marks; a ' or - inside), up to 40; a word with
+  // digits, dots, colons, slashes … (a link, a number) = none and its line goes — the message leaves from our own number to the order's phone
+  const firstName = (s) => { const w = String(s == null ? '' : s).trim().split(/\s+/)[0] || ''; return w.length <= 40 && /^[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*$/u.test(w) ? w : ''; };
   /** The customer's message about his order: { title, body } — empty when the entity is no customer's order. */
   function customerText(rule, ent) {
     const g = ent && ent.group && ent.group.g === 'customer' && ent.group.id != null ? ent.group : null; if (!g) return { title: '', body: '' };
     const x = cleanExtras(ent.x); const no = String(ent.ref == null ? '' : ent.ref).replace(/^#/, '').replace(/[^\w-]/g, '').slice(0, 30);
-    const v = { 'العميل': String(g.name || '').trim().split(/\s+/)[0].replace(/[<>]/g, '').slice(0, 40), 'رقم_الأوردر': no, 'الحالة': String(ent.state || '').replace(/[<>]/g, '').slice(0, 60) };
+    const v = { 'العميل': firstName(g.name), 'رقم_الأوردر': no, 'الحالة': String(ent.state || '').replace(/[<>]/g, '').slice(0, 60) };
     for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ']) v[k] = x[k] || '';
     const tpl = rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[rule && rule.type] || CUSTOMER_MSG.order_status);
     const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, 900);

@@ -865,6 +865,13 @@ div.nr-tog{cursor:default}
 .nr-mprev{display:flex;flex-direction:column;gap:4px}
 .nr-mprev-t{margin:0;padding:10px 12px;border-radius:8px;border:1px solid var(--color-border-subtle);background:var(--color-bg-base,#fff7ef);white-space:pre-line;font-size:13px;line-height:1.7;color:var(--color-text-primary)}
 .nr-role.nr-role-mk{background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);border:1px solid var(--color-brand-default)}
+/* «العملاء» (0217 — Safwat 3 Dec, docs/superpowers/plans/2026-12-05-customer-alerts.md): the order's own customer — his channels and who
+   gets it in place of the roles, his message alone in «رسالة العميل», the side shows it as it reaches him; on the tree a label of its own */
+.nr-cu-to{margin-top:0;padding:10px 12px;border:1px solid var(--color-border-subtle);border-top-style:solid;border-radius:8px;background:var(--color-bg-tint)}
+.nr-cu-to b{font-size:14px;color:var(--color-text-primary)}
+.nr-ctpl{display:flex;flex-direction:column;gap:8px}
+[data-nr-side-cu] .nr-mprev-t{min-height:72px}
+.nr-role.nr-role-cu{background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);border:1px solid var(--color-brand-default)}
 /* the side */
 .nr-side{display:flex;flex-direction:column;gap:12px;min-width:0;padding:4px;margin:-4px}
 .nr-side-card{display:flex;flex-direction:column;gap:10px;padding:12px 14px;background:var(--color-bg-base);border:1px solid var(--color-border-subtle);border-radius:12px;box-shadow:var(--shadow-card)}

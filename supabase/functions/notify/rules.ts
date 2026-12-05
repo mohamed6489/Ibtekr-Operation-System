@@ -5,7 +5,7 @@
 // old ones by the rule's «تفاصيل الظهور». The bell draws the sections from notif_sections. The channels: a rule that names e-mail /
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
-import { catalogue as CAT, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
+import { catalogue as CAT, customerPlan, dayExtras, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import { bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
@@ -27,7 +27,9 @@ export function trendLine(l: Json[]): string {
 export type Ent = { id: string; name?: string; ref?: string; state?: string; line?: string; entity?: string; users?: string[]; only?: boolean; perm?: [string, string]; per?: Json;
   group?: Group; n?: number; pcs?: number; st?: string; o?: OrderFacts;
   // a maker's alert (Safwat 25 Nov — the maker's card): his sub-orders' numbers to copy, and a short line of the state (an amount, a wait)
-  nums?: string[]; sm?: string };
+  nums?: string[]; sm?: string;
+  // the system's variables' values (2026-12-05-alert-vars.md) — and a customer's message's (0217)
+  x?: Record<string, string> };
 // an order's alert (customer service — Safwat 25 Nov): its status, its delay, its sub-orders and the makers behind the delay
 export type MakerRow = { n: string; p: number; s: string; d: string };
 // x = the system's variables of the order (2026-12-05-alert-vars.md — notif-engine orderExtras): the total, the payment's kind, the
@@ -288,6 +290,33 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         .map((o) => ({ id: 'odel:' + o.id, name: String(o.customer_name ?? '').trim(), ref: ref(o), state: 'اتمسح', line: 'اتمسح ' + ref(o) + (o.delete_reason ? ' — ' + String(o.delete_reason).slice(0, 80) : ''), entity: 'orders' }));
       return (await logSince(db, ['order.patch', 'order.status', 'order.confirm', 'order.edit', 'order.address'], since))
         .map((l) => ({ id: 'oedit:' + l.id, name: 'IB-' + String(l.entity_id ?? ''), ref: 'IB-' + String(l.entity_id ?? ''), state: 'تعديل', line: 'اتعدّل أوردر IB-' + String(l.entity_id ?? '') + ' بواسطة ' + nameOf(w, l.actor), entity: 'orders' }));
+    }
+    // ---- «العملاء» (0217 — Safwat 3 Dec, docs/superpowers/plans/2026-12-05-customer-alerts.md): the order's own customer — his order (or a
+    // product of it) moved into the state since the last run, read from the orders' own status log (never the activity log); still in it
+    // now, not deleted, from LIVE_FROM. An entity per order × status (a product's: per sub-order × status) — its `group` the order (g
+    // 'customer'), `x` his message's values; no phone, no address, no e-mail (read when the message goes out — index.ts)
+    case 'customers.order_status': case 'customers.sub_status': {
+      const main = ty === 'order_status';
+      const E = await eventsSince(db, [main ? 'status' : 'item_status'], since);
+      const first = new Map<string, string>(); const last = new Map<string, Json>();
+      for (const e of E) { const k = main ? String(e.order_id ?? '') : e.item_id == null ? '' : String(e.item_id); if (!k) continue; if (!first.has(k)) first.set(k, String(e.old_value ?? '')); last.set(k, e); }
+      const moved = [...last.entries()].filter(([k, e]) => String(e.new_value ?? '') === st && first.get(k) !== st).map(([k]) => Number(k)).filter((n) => Number.isFinite(n));
+      if (!moved.length) return [];
+      const lines = main ? [] : rows(await db.from('order_items').select('id, order_id, vendor_id, sub_order_id, name, qty, status').in('id', moved).eq('removed', false).limit(5000)).filter((x) => String(x.status) === st);
+      const oids = main ? moved : [...new Set(lines.map((x) => Number(x.order_id)))];
+      if (!oids.length) return [];
+      const O = new Map(rows(await db.from('orders').select('id, number, customer_name, status, status_custom, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, bosta_tracking, placed_at, confirm_at, deleted_at')
+        .in('id', oids).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(1000)).map((o) => [String(o.id), o]));
+      if (!O.size) return [];
+      const all = main ? rows(await db.from('order_items').select('id, order_id, name, qty, status').in('order_id', [...O.keys()].map(Number)).eq('removed', false).limit(5000)) : [];
+      const states = new Map(rows(await db.from('woo_states').select('code, name').limit(500)).map((x) => [String(x.code), String(x.name)]));
+      const ent = (o: Json, id: string, L: Json[]): Ent => ({ id, name: String(o.customer_name ?? '').trim(), ref: String(o.number ?? o.id), state: st, line: 'رسالة للعميل · ' + st + ' · ' + ref(o),
+        entity: 'orders/' + String(o.number ?? o.id), group: { g: 'customer', id: String(o.id), name: String(o.customer_name ?? '').trim() }, x: { ...orderExtras(o, L, states), ...dayExtras(today) } as Record<string, string> });
+      if (main) return oids.map((id) => O.get(String(id))).filter((o): o is Json => !!o && (String(o.status) === st || String(o.status_custom ?? '') === st))
+        .map((o) => ent(o, 'cus:o:' + o.id + ':' + st, all.filter((x) => String(x.order_id) === String(o.id) && String(x.status) !== 'ملغي')));
+      const by = new Map<string, Json[]>();
+      for (const x of lines) { if (!O.has(String(x.order_id))) continue; const k = String(x.order_id) + ':' + String(x.sub_order_id ?? 'v' + String(x.vendor_id ?? '')); const L = by.get(k) ?? []; L.push(x); by.set(k, L); }
+      return [...by.entries()].map(([k, L]) => ent(O.get(k.split(':')[0]) as Json, 'cus:s:' + k + ':' + st, L));
     }
     // ---- the sub-orders (a maker's lines in an order)
     case 'subs.status': {
@@ -822,10 +851,13 @@ function dailyLine(e: Ent, m: Json, w: World): string | null {
 // waited); opts.heldSince: the first tick after them sends what was written since with its own
 // opts.outside (0213 — «المبتكرين» في المستلم, Safwat 3 Dec): the channels open to the makers now (e-mail · WhatsApp — WhatsApp 2 linked);
 // the alert's own maker's messages come back as `ext` (index.ts keeps them in notif_ext_out and sends them — after the quiet hours)
-export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[] } = {}): Promise<Json> {
+// opts.customers (0217 — «العملاء»): the channels open to the customers now (e-mail · WhatsApp — a customers' number linked); the order's own
+// customer's messages come back as `ext` too (their order_id)
+export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: { email?: boolean; whatsapp?: boolean }; quiet?: boolean; heldSince?: string | null; outside?: string[]; customers?: string[] } = {}): Promise<Json> {
   ordersMemo = null;
   const COLS = 'id, section_id, name, element, type, state, sub, param, at, repeat, days, show, hours, roles, channels, template, active, last_run, updated_at';
-  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl').limit(500); // 0213: the alert's own maker
+  let rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl, customer_tpl').limit(500); // 0217: the customer's message
+  if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience, makers, maker_tpl').limit(500); // before 0217; 0213: the alert's own maker
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant, audience').limit(500); // before 0213; 0212: the recipients' level
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level, instant').limit(500); // before 0212 (everyone in the roles); 0194: «لحظي»
   if (rl.error) rl = await db.from('notif_rules').select(COLS + ', mode, conds, level').limit(500); // before 0194; 0165: the level the admin picked
@@ -867,7 +899,15 @@ export async function runRules(db: Db, ctx: Ctx, opts: { dry?: boolean; gates?: 
         const needState = rule.active !== false && kind === 'state' && (due || (rule.show === 'until_state' && its.length > 0));
         const raw = due || needState ? await entities(db, w, ctx, p, since) : null;
         const ents = raw ? raw.map((e) => (p.part ? { ...e, id: partKey(p.part, e.id) } : e)) : null;
-        if (due && ents) {
+        if (due && ents && CAT.customerRule(p)) {
+          // «العملاء» (0217): the order's own customer alone — never the bell; once per thing and channel (notif_ext_out)
+          if (ents.length) found = true;
+          if ((opts.customers ?? []).length && ents.length) {
+            const ids = ents.map((e) => e.id).slice(0, 500);
+            const sent = rows(await db.from('notif_ext_out').select('entity_id, order_id, ch').eq('rule_id', rule.id).in('entity_id', ids).limit(20_000));
+            ext.push(...customerPlan({ rule: p, ents, sent, now: ctx.now, channels: opts.customers ?? [] }));
+          }
+        } else if (due && ents) {
           if (ents.length) found = true;
           const existing = rows(await db.from('alerts').select('id, entity_id, user_id, at, hide_at').eq('rule_id', rule.id).in('entity_id', ents.map((e) => e.id).slice(0, 500)).limit(20_000));
           const plan = writePlan({ rule: p, ents, existing, members: w.members, roles: w.roles, now: ctx.now, lineFor: lineOf(p), clock: nowOf(ctx.cairo, ctx.nowMs) });

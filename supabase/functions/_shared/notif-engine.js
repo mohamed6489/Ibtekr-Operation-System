@@ -233,6 +233,24 @@ export function makerPlan({ rule, ents, sent, now, clock, channels }) {
   return out;
 }
 
+// «العملاء» (0217 — Safwat 3 Dec, docs/superpowers/plans/2026-12-05-customer-alerts.md): a rule on the element's alert types sends the order's
+// own customer (the entity's group — g 'customer', its id the order's) his own message (catalogue.customerText — his variables only) on each of
+// the rule's channels open to customers now (`channels` — WhatsApp = a customers' number linked; e-mail = its switch): once per thing and
+// channel (an event — the order × the status it moved into). Never the bell. sent: the rule's messages before [{ entity_id, order_id, ch }]
+// (notif_ext_out). → [{ rule_id, entity_id, order_id, ch, title, body, at }] — no phone, no address, no e-mail (read when it goes out)
+export function customerPlan({ rule, ents, sent, now, channels }) {
+  if (!rule || !C.customerRule(rule) || (rule.mode || 'single') === 'report') return [];
+  const chs = (channels || []).filter((ch) => MAKER_CHANNELS.includes(ch) && (rule.channels || []).includes(ch)); if (!chs.length) return [];
+  const had = new Set((sent || []).map((x) => x.entity_id + '|' + x.order_id + '|' + x.ch));
+  const out = [];
+  for (const e of ents || []) {
+    const g = e && e.group; if (!g || g.g !== 'customer' || g.id == null || !/^\d+$/.test(String(g.id))) continue;
+    const msg = C.customerText(rule, e); if (!msg.body) continue;
+    for (const ch of chs) if (!had.has(e.id + '|' + g.id + '|' + ch)) out.push({ rule_id: rule.id, entity_id: String(e.id), order_id: Number(g.id), ch, title: msg.title, body: msg.body, at: now });
+  }
+  return out;
+}
+
 // when the rule's alerts leave the bell: alerts [{ id, entity_id, user_id, at, hide_at }] still showing (hide_at null); inState =
 // the entity ids in the state now (a «state» rule — null when not read this tick: nothing hides by it); reads: alert id → read_at.
 // «حتى تغيير الوضع» on an event / a due date = «حتى التحوّل لمقروء». An inactive rule hides all its alerts now.

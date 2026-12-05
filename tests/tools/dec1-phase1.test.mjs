@@ -38,7 +38,7 @@ test('1.3: «تقييم العميل» — no string says «حالة العمي�
   const STAGE_NAME = new Set(['pages/notif-catalog.js', '_shared/notif-catalog.js', 'pages/customer-filters.js']);
   const named = all.filter(([f, s]) => /حالة العميل|عملاء متضايقين|متضايق أولاً|التقييم والحالة|العملاء الزعلانين/.test(s) && !(s === 'حالة العميل' && STAGE_NAME.has(f))).map(([f, s]) => f + ': ' + s.slice(0, 60));
   assert.deepEqual(named, []);
-  for (const f of ['app/js/pages/notif-catalog.js', 'supabase/functions/_shared/notif-catalog.js']) assert.match(read(f), /\{ id: 'stages', label: 'حالة العميل'/, f + ': the stage\'s type');
+  for (const f of ['app/js/pages/notif-catalog.js', 'supabase/functions/_shared/notif-catalog.js']) assert.match(read(f), /\{ id: 'stages', (?:report: true, )?label: 'حالة العميل'/, f + ': the stage\'s type'); // a report's data type (0217 — `report` on each)
   // the saved values: only where the value itself is meant (the lists of values, the default shown names, the words people say, a comparison)
   // pages/customer-filters.js (phase 4.2): the one list of the filter's values, the words people say and the default shown names
   // pages/notif-catalog.js + its server copy (2 Dec): the states of «العملاء › تقييم العميل» are the saved values, shown by their names

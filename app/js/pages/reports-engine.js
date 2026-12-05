@@ -257,8 +257,10 @@
   const autoName = (f) => { const p = arr(f.parts)[0]; if (!p || !p.element) return ''; const l = RA().partLabel(p).split(' › '); const sts = (l[2] || '').split('، ').filter(Boolean);
     // «العملاء» (his drawing, 2 Dec): the first data type picked names it («العملاء — القنوات: فيسبوك»)
     // …and a typed number names it the same way («الأوردرات الرئيسية — القيم: أكبر من 1,000 ج.م» — IBAgentReady.numType)
+    // …and «المنتجات › التفاصيل» too («المنتجات — التفاصيل: السعر من 1,000 لحد 3,000 ج.م · الألوان: بيج» — IBAgentReady.detType, Safwat 5 Dec)
     const CF = w.IBCustomerFilters; const A0 = w.IBAgentReady; const nt = A0 && A0.numType ? A0.numType(p.element, p.type) : null;
-    const said = p.element === 'customers' && CF && CF.partSpec && p.type && p.type !== 'list' ? CF.describe(CF.fromParts([CF.partSpec(p)]))[0] || '' : nt && l[2] ? l[1] + ': ' + l[2] : '';
+    const dt = !nt && A0 && A0.detType ? A0.detType(p.element, p.type) : null;
+    const said = p.element === 'customers' && CF && CF.partSpec && p.type && p.type !== 'list' ? CF.describe(CF.fromParts([CF.partSpec(p)]))[0] || '' : (nt || dt) && l[2] ? l[1] + ': ' + l[2] : '';
     const states = sts.length === 1 ? sts[0] : sts.length === 2 ? sts[0] + ' و' + sts[1] : sts.length ? sts[0] + ' و' + (sts.length - 1) + ' غيره' : '';
     const more = arr(f.parts).length - 1;
     return (l[0] + (said ? ' — ' + said : states && !(p.element === 'customers') ? ' — ' + states : '') + (more === 1 ? ' + عنصر تاني' : more > 1 ? ' + ' + more + ' عناصر' : '')).slice(0, 80); };

@@ -38,7 +38,7 @@ const COLUMNS: Record<string, string[]> = {
     // 0021 (phase 5): the mirror columns
     'lang', 'translation_ids', 'type', 'regular_price', 'sale_price', 'stock_quantity', 'stock_status', 'manage_stock', 'backorders',
     'low_stock_amount', 'total_sales', 'category_ids', 'brand_ids', 'image_count', 'weight', 'featured', 'desc_filled', 'short_desc_filled',
-    'woo_modified_at', 'trashed_at'],
+    'woo_modified_at', 'trashed_at', 'attrs'], // attrs: 0221 («التفاصيل» — the site's colours / sizes / materials / styles)
   orders: ['id', 'number', 'customer_name', 'customer_phone', 'customer_city', 'customer_address', 'payment_method',
     'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note',
     'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'raw', 'synced_at', 'created_at', 'updated_at', 'customer_state',

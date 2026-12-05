@@ -106,8 +106,11 @@
   // 0214 decision 3 («تظهر برقمه»): a number that is no maker's writing on a makers' number shows by its number (its WhatsApp name beside it)
   // 0215: a team's thread shows its member (else its number, with its WhatsApp name)
   const whoName = (c) => (c.seg === 'team' ? (c.member ? (A() && A().memberName ? A().memberName(c.member) : '') || 'عضو' : (c.handle ? c.handle + ' · ' : '') + (c.externalId || '—'))
-    : c.who ? (c.seg === 'vendors' ? (V(c.who) || { name: 'مبتكر' }).name : cuName(C(c.who))) : c.seg === 'vendors' && c.externalId ? (c.handle ? c.handle + ' · ' : '') + c.externalId : c.handle || '—');
-  const isWA = (c) => c.platform === 'whatsapp';
+    : c.who ? (c.seg === 'vendors' ? (V(c.who) || { name: 'مبتكر' }).name : cuName(C(c.who))) : c.seg === 'vendors' && c.externalId ? (c.handle ? c.handle + ' · ' : '') + c.externalId
+    : c.seg === 'customers' && isWA(c) && c.externalId ? (c.handle ? c.handle + ' · ' : '') + extShown(c.externalId) : c.handle || '—'); // 0218: a customers' WhatsApp thread by its number (no customer yet)
+  // the number of a customers' thread shows whole to sensitive.customer_phone only — its last three digits to the rest
+  function extShown(x) { const v = String(x || ''); return can().phone || !/^\d{6,}$/.test(v) ? v : '•••• ' + v.slice(-3); }
+  function isWA(c) { return c.platform === 'whatsapp'; }
   // 0214 (Safwat 3 Dec — any count of WhatsApp numbers, each for the customers or the makers; the team's since 0215 — 5 Dec): a
   // WhatsApp channel by its shape, the numbers of a kind, and the number «رسالة جديدة» / «افتح المحادثة» writes from (WhatsApp 1 / 2
   // when linked, else a linked one of the kind)

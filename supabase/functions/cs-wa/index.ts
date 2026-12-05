@@ -154,6 +154,7 @@ async function onInbound(deps: Deps, b: Json) {
   } else if (aud === 'customers') { // a customers' number by QR
     customerId = await customerByPhone(deps, ev.phone, ev.fromMe ? null : ev.name);
     conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ev.phone, handle: null });
+    await deps.db.from('cs_conversations').update({ customer_id: customerId }).eq('id', conv.id).is('customer_id', null); // a thread a member opened by the number (0218): its customer since
   } else if (aud === 'team') { // a team's number (0215): the member by the number, else the number's own thread — the admin's to read
     const memberId = await memberByPhone(deps, ev.phone);
     conv = await conversation(deps, { seg: 'team', platform: 'whatsapp', channel: ev.channel, member_id: memberId, external_id: ev.phone, handle: memberId || ev.fromMe ? null : ev.name });

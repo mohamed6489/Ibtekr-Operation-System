@@ -1,7 +1,7 @@
 -- Tests for 0218 (Safwat 5 Dec — docs/superpowers/plans/2026-12-05-wa-any-number.md): «رسالة جديدة» to any WhatsApp number.
 --   * cs_conv_open_number is cs.reply = F's, on a number linked by QR only (never a Meta number), the team's number the admin's only;
 --   * the makers' number: the maker by the number (his hand-opened thread takes the number), else the number's own thread;
---   * a customers' number: the customer by the number, else a new «عميل واتساب» with his contact row;
+--   * a customers' number: the customer by the number, else the number's own thread — no customer is made;
 --   * the same number again is the same thread (a resolved one opens again); a colleague's thread is not a «محادثاتي» member's;
 --   * a phone that is no phone is refused; at most 50 new numbers a member a day.
 -- Depends on 0001 … 0218. One transaction, rolled back; NOTICE 'rls_cs_open_number: ok' only if every case passed. Live-safe: made-up
@@ -86,10 +86,10 @@ begin
   if r.seg <> 'customers' or r.customer_id <> '00000000-0000-4000-8000-000000218c01' or r.external_id <> '01099218101' then
     raise exception 'case a customer by the number failed';
   end if;
-  -- … else a new «عميل واتساب» with his contact row
+  -- … else the number's own thread: no customer is made by a member who only replies
   a := public.cs_conv_open_number('wa88', '01099218102');
-  select customer_id into r from public.cs_conversations where id = a;
-  if r.customer_id is null then raise exception 'case a new number makes its customer failed'; end if;
+  select seg, customer_id, external_id into r from public.cs_conversations where id = a;
+  if r.seg <> 'customers' or r.customer_id is not null or r.external_id <> '01099218102' then raise exception 'case nobody''s number on a customers'' number failed'; end if;
   -- never from a Meta number, never from the team's number, never an unknown number of ours
   begin perform public.cs_conv_open_number('wa86', '01099218103'); raise exception 'case a Meta number refused failed';
   exception when invalid_parameter_value then null; end;
@@ -111,10 +111,9 @@ reset role;
 
 do $$
 begin
-  if not exists (select 1 from public.cs_customers c join public.cs_conversations v on v.customer_id = c.id
-                  where v.channel = 'wa88' and v.external_id = '01099218102' and c.phone = '01099218102' and c.name = 'عميل واتساب' and c.created_from = 'channel'
-                    and exists (select 1 from public.cs_contacts k where k.customer_id = c.id and k.platform = 'whatsapp' and k.external_id = '01099218102')) then
-    raise exception 'case the new customer and his contact failed';
+  if exists (select 1 from public.cs_customers c where c.phone = '01099218102')
+     or exists (select 1 from public.cs_contacts k where k.external_id = '01099218102') then
+    raise exception 'case no customer nor contact is made failed';
   end if;
 end $$;
 

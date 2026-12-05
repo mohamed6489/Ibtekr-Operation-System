@@ -302,6 +302,8 @@
           code: b && typeof b.error === 'string' ? b.error.slice(0, 60) : null, text: b && typeof b.text === 'string' ? b.text.slice(0, 200) : null,
           // the video tools (2026-11-30-video-tools.md): the tool that refused and its credits cap — names and numbers only
           provider: b && typeof b.provider === 'string' ? b.provider.slice(0, 20) : null, tool: b && typeof b.tool === 'string' ? b.tool.slice(0, 20) : null,
+          why: b && typeof b.why === 'string' ? b.why.slice(0, 20) : null, // phase F: Higgsfield's refusal in our own word (auth · balance · model · input · blocked · queue · upload)
+          unit: b && b.unit === 'usd' ? 'usd' : null, // phase F: a cap in dollars (Higgsfield's own)
           cap: b && Number.isFinite(Number(b.cap)) && b.cap != null ? Number(b.cap) : null, used: b && Number.isFinite(Number(b.used)) && b.used != null ? Number(b.used) : null, need: b && Number.isFinite(Number(b.need)) && b.need != null ? Number(b.need) : null };
       }
       return { ok: true, body: d };
@@ -403,15 +405,26 @@
   const VIDEO_WHY = { not_linked: 'اربط حساب Magnific الأول من «إعدادات الصور» في المنتجات', busy_piece: 'فيه مهام لسه شغالة على الفيديو ده — استنى تخلص', clips: 'ولّد كل المشاهد الأول',
     image: 'ولّد صورة المشهد الأول', scenes: 'وزّع المشاهد الأول', scene: 'المشهد ده مش موجود', piece: 'القطعة دي مش فيديو — احفظ وجرّب تاني', text: 'اكتب نص الفويس أوفر', voice: 'اختار الصوت', type: 'اختار نوع الموسيقى', path: 'الملف مش مرفوع', role: 'نوع الملف مش معروف',
     tool: 'مقاطع «Magnific (الـ Space)» بتتعمل على Magnific نفسه: «ابعت لـ Magnific» في البناء وبعدها «هات النتائج»', via: 'اختار الأداة اللي هتعمل التعليق الصوتي',
-    image_type: 'Kling بياخد صورة المشهد JPG أو PNG بس — ولّدها أو ارفعها بالشكل ده' }; // video tools phase E
+    image_type: 'Kling بياخد صورة المشهد JPG أو PNG بس — ولّدها أو ارفعها بالشكل ده', // video tools phase E
+    // phase F (Higgsfield): a scene's source video, Genjutsu's style, a model the catalog does not know, a clip that cannot be cancelled
+    source: 'الموديل ده بيشتغل على فيديو أصلي — ارفع فيديو للمشهد أو اختار مقطع اتعمل قبل كده', preset: 'اختار ستايل Genjutsu الأول من «أداة الفيديو»',
+    model: 'الموديل ده مش في قايمة Higgsfield — اختار موديل تاني', job: 'المقطع ده مش موجود', started: 'المقطع بدأ يتعمل على Higgsfield خلاص — مايتلغيش', closed: 'المقطع ده خلص أو اتلغى قبل كده' };
   // the tool a refusal names (video tools decision 6 — not linked or paused)
   const TOOL_NAME = { higgsfield: 'Higgsfield', veo: 'Google Veo (مفتاح Gemini)', elevenlabs: 'ElevenLabs', magnific: 'Magnific', fal: 'fal.ai', runway: 'Runway', kling: 'Kling' }; // + phases B · D · E
   const toolMessage = (r) => (r.provider && TOOL_NAME[r.provider] ? TOOL_NAME[r.provider] + ' مش مربوط أو موقوف دلوقتي — الأدمن يربطه أو يكمّله من «الإعدادات › الربط بالمنصات»' : null);
-  const capMessage = (r) => 'سقف كريدت ' + (TOOL_NAME[r.tool] || r.tool || 'الأداة') + ' الشهري هيتعدّى' + (r.cap != null ? ' — اتصرف ' + (r.used || 0) + ' من ' + r.cap + ' والمقطع محتاج ' + (r.need || 0) : '') + '. الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية';
+  // a cap in dollars (Higgsfield's own — phase F) says $, the others their credits
+  const capMessage = (r) => { const $ = (n) => { if (r.unit !== 'usd') return String(n || 0); const v = Math.round((Number(n) || 0) * 100) / 100; return '$' + (Number.isInteger(v) ? String(v) : v.toFixed(2)); }; // «$0.90»
+    return 'سقف ' + (r.unit === 'usd' ? '' : 'كريدت ') + (TOOL_NAME[r.tool] || r.tool || 'الأداة') + ' الشهري هيتعدّى' + (r.cap != null ? ' — اتصرف ' + $(r.used) + ' من ' + $(r.cap) + ' والمقطع محتاج ' + $(r.need) : '') + '. الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية'; };
+  // video tools phase F: Higgsfield's API says why it refused (its status, in our own word — never its text)
+  const HF_WHY = { auth: 'Higgsfield رفض المفتاح — الأدمن يراجعه في «الإعدادات › الربط بالمنصات»', balance: 'رصيد Higgsfield API خلص — اشحنه من حسابك على Higgsfield وجرّب تاني',
+    model: 'الموديل ده مش متاح على حساب Higgsfield بتاعك — اختار موديل تاني', input: 'Higgsfield رفض بيانات المقطع — غيّر صورة المشهد أو مدته أو جودته وجرّب تاني',
+    blocked: 'الموديل ده واقف مؤقتًا على Higgsfield — جرّب كمان شوية أو اختار موديل تاني', queue: 'طابور Higgsfield مليان دلوقتي — استنى شوية وجرّب تاني',
+    upload: 'صورة المشهد أو الفيديو الأصلي ماترفعوش على Higgsfield — جرّب تاني' };
   const videoMessage = (r) => (r.reason === 'ai_cap' && r.code === 'credit_cap' ? capMessage(r) : r.reason === 'ai_cap' ? 'سقف الـ AI الشهري هيتعدّى — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي»'
+    : r.provider === 'higgsfield' && r.why && HF_WHY[r.why] ? HF_WHY[r.why]
     : r.code === 'quote' ? 'Higgsfield ماردّش بسعر المقطع — جرّب تاني كمان شوية'
     : r.reason === 'not_configured' ? (toolMessage(r) || (r.code === 'not_linked' ? VIDEO_WHY.not_linked : 'الجسر لـ Magnific مش متوصّل')) : r.reason === 'conflict' ? (VIDEO_WHY[r.code] || 'الفيديو مشغول دلوقتي — جرّب كمان شوية')
-    : r.reason === 'invalid' ? (VIDEO_WHY[r.field] || MESSAGES.invalid) : r.reason === 'busy' ? 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني' : r.reason === 'forbidden' ? MESSAGES.forbidden : r.reason === 'notfound' ? MESSAGES.notfound : r.reason === 'ai_error' ? 'Magnific ماردش — جرّب تاني' : MESSAGES.network);
+    : r.reason === 'invalid' ? (VIDEO_WHY[r.field] || MESSAGES.invalid) : r.reason === 'busy' ? 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني' : r.reason === 'forbidden' ? MESSAGES.forbidden : r.reason === 'notfound' ? MESSAGES.notfound : r.reason === 'ai_error' ? (TOOL_NAME[r.provider] || 'Magnific') + ' ماردش — جرّب تاني' : MESSAGES.network);
   const toJob = (j) => (j && typeof j === 'object' ? { id: Number(j.id), kind: String(j.kind || ''), scene: j.scene == null ? null : Number(j.scene), status: String(j.status || ''), ref: j.ref || null, path: typeof j.path === 'string' ? j.path : null, bytes: j.bytes == null ? null : Number(j.bytes), error: j.error || null, data: j.data && typeof j.data === 'object' ? j.data : {}, createdAt: j.createdAt || null, doneAt: j.doneAt || null } : null);
   async function videoCall(action, cid, piece, extra, logAs) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
@@ -421,7 +434,8 @@
     if (!r.ok) { if (logAs) log('video.' + logAs, piece + ' · ' + (r.code || r.reason), cid); return Object.assign(r, { message: videoMessage(r) }); }
     const b = r.body || {};
     if (logAs) log('video.' + logAs, piece + (extra && extra.scene != null ? ' · s' + (extra.scene + 1) : '') + (b.job && b.job.kind ? ' · ' + b.job.kind : ''), cid);
-    return { ok: true, job: toJob(b.job), jobs: Array.isArray(b.jobs) ? b.jobs.map(toJob).filter(Boolean) : null, open: Number(b.open) || 0, final: toJob(b.final) };
+    return { ok: true, job: toJob(b.job), jobs: Array.isArray(b.jobs) ? b.jobs.map(toJob).filter(Boolean) : null, open: Number(b.open) || 0, final: toJob(b.final),
+      usd: b.usd == null || !Number.isFinite(Number(b.usd)) ? null : Number(b.usd), unsure: b.unsure === true }; // phase F: Higgsfield's price of the clip · its answer lost (asked again with the same key)
   }
   const videoClip = (cid, piece, scene) => videoCall('video_clip', cid, piece, scene == null ? {} : { scene: Number(scene) }, 'clip');
   const videoVoice = (cid, piece, a) => videoCall('video_voice', cid, piece, { voice: (a || {}).voice, text: clean((a || {}).text, 1500), via: (a || {}).via === 'eleven' || (a || {}).via === 'magnific' ? a.via : undefined }, 'voice');
@@ -447,6 +461,38 @@
   const videoMusic = (cid, piece, type) => videoCall('video_music', cid, piece, { type }, 'music');
   const videoAssemble = (cid, piece) => videoCall('video_assemble', cid, piece, {}, 'assemble');
   const videoPoll = (cid, piece) => videoCall('video_poll', cid, piece, {}, null);
+  // video tools phase F (Higgsfield): a clip still in Higgsfield's queue cancelled there for real; Genjutsu Restyle's styles from
+  // Higgsfield; a scene's source video (MP4 — the member's own) into the campaign's folder
+  const videoCancel = (cid, piece, job) => videoCall('video_cancel', cid, piece, { job: Number(job) }, 'cancel');
+  async function videoPresets() {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    const r = await invoke('ai-images', { action: 'video_presets' });
+    if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
+    const b = r.body || {};
+    return { ok: true, presets: (Array.isArray(b.presets) ? b.presets : []).filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string').map((x) => ({ id: x.id, name: clean(x.name, 80) })) };
+  }
+  // the campaign's own videos a scene can take as its source: the member's uploads (src-…mp4) and the clips / videos made before
+  // (vid-<piece>-<part>-…mp4) — read from the campaign's folder (marketing.view reads the bucket)
+  const VID_RE = /^(?:src-[a-z0-9]{8,24}|vid-(V[0-9]{1,2})-([a-z0-9]{1,8})-[A-Za-z0-9_-]{1,40})\.mp4$/;
+  async function campaignVideos(cid) {
+    const cl = c(); if (!cl || !cid) return { ok: false, list: [] };
+    try {
+      const { data, error } = await cl.storage.from(BUCKET).list(cid, { limit: 200, sortBy: { column: 'created_at', order: 'desc' } });
+      if (error || !Array.isArray(data)) return { ok: false, list: [] };
+      const list = data.map((o) => { const m = VID_RE.exec(String(o && o.name || '')); if (!m) return null; return { path: cid + '/' + o.name, src: !m[1], piece: m[1] || null, part: m[2] || null, at: o.created_at || null }; }).filter(Boolean);
+      return { ok: true, list };
+    } catch (e) { return { ok: false, list: [] }; }
+  }
+  const MAX_SOURCE = 50 * 1024 * 1024;
+  async function uploadSource(cid, file) {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    if (!cid) return { ok: false, reason: 'invalid', message: 'احفظ الكامبين الأول' };
+    if (!file || typeof file.size !== 'number' || file.type !== 'video/mp4') return { ok: false, reason: 'invalid', field: 'type', message: 'ارفع فيديو MP4' };
+    if (file.size > MAX_SOURCE) return { ok: false, reason: 'invalid', field: 'size', message: 'الفيديو أكبر من 50 ميجا' };
+    const r = await put(cid + '/src-' + rand() + '.mp4', file, file.name);
+    if (r.ok) log('video.source', 'upload', cid);
+    return r.ok ? r : Object.assign(r, { message: 'تعذّر رفع الفيديو — جرّب تاني' });
+  }
   // a member's own audio (voice-over or music) into the campaign's folder, then onto Magnific as a done upload job
   const AUDIO_MIME = { 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav' };
   const MAX_AUDIO = 50 * 1024 * 1024;
@@ -1704,7 +1750,7 @@
 
   window.IBMarketing = { load, ensure, clear, state: () => st, can, campaigns, posts, templates, getPost, wallet, credits, open, create, save, saveSoon, flush, forget, archive,
     upload, uploadTemplate, url, cachedUrl, blob, product, refLink, checkFile, generate, magnificStatus, magnificSend, magnificFetch, edit, write, schedule, move, caption, published, remove, pause, resume,
-    videoClip, videoVoice, videoMusic, videoAssemble, videoPoll, videoUpload, videoScenes, videoTools, videoQuote,
+    videoClip, videoVoice, videoMusic, videoAssemble, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, videoCancel, videoPresets, uploadSource, campaignVideos,
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,

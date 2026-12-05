@@ -42,7 +42,7 @@ test('secretPublic shows a secret as its tail only; probesOf names a safe read o
   assert.equal(probesOf('woo', { url: 'https://ibtekr.club', ck: 'ck_a', cs: 'cs_b', wp_user: 'u', wp_app_password: 'p' }).length, 2);
   assert.deepEqual(woo[0].ok(200, { environment: { site_url: 'https://ibtekr.club', version: '9.4' }, settings: { currency: 'EGP' } }), { account: 'https://ibtekr.club · WooCommerce 9.4 · EGP' });
   assert.equal(woo[0].ok(401, {}), null);
-  assert.equal(probesOf('higgsfield', { key: 'x' }), null); assert.equal(probesOf('mcp_x', { url: 'https://m' }), null);
+  assert.equal(probesOf('mcp_x', { url: 'https://m' }), null);
   assert.equal(probesOf('gemini', { key: 'k' })[0].headers['x-goog-api-key'], 'k');
   assert.deepEqual([401, 403, 404, 429, 500, 400, 200].map(probeCode), ['unauthorized', 'unauthorized', 'not_found', 'rate', 'provider', 'refused', 'ok']);
   assert.equal(CARDS.length, 28); // + Kling direct (video tools phase E, 1 Dec) // + Runway (phase D) // + fal.ai (phase B) // + YouTube and SerpApi (28 Nov — the trends from free sources) // + Shopify (17 Nov)
@@ -113,4 +113,17 @@ test('fal.ai\'s key (video tools phase B): any key without spaces within 20–30
   assert.equal(parseSecret('fal', { key: 'has a space in it 0123456789' }, null).field, 'key');
   assert.equal(parseSecret('fal', { key: '<script>0123456789abcdefghij' }, null).field, 'key');
   assert.equal(parseSecret('fal', { key: 'short' }, null).field, 'key');
+});
+
+// video tools phase F (Safwat 3 Dec): Higgsfield's API key — one field pasted as-is from open.higgsfield.ai (a «Key » it was pasted with is
+// dropped), its check = Higgsfield's own free estimate with «Authorization: Key <the key>» — the key never on another host
+test('phase F: Higgsfield\'s key is one field, pasted as-is, checked by a free estimate', () => {
+  assert.deepEqual(Object.keys(SECRET_FIELDS.higgsfield), ['key']);
+  const ok = parseSecret('higgsfield', { key: '  Key abcd1234:efgh5678  ' }, {}); assert.deepEqual(ok, { link: { key: 'abcd1234:efgh5678' } });
+  assert.deepEqual(parseSecret('higgsfield', { key: 'hf_live_abcdefgh123' }, { key: 'old', secret: 'gone' }), { link: { key: 'hf_live_abcdefgh123' } }, 'the old second part is dropped');
+  assert.equal(parseSecret('higgsfield', { key: 'two words' }, {}).error, 'invalid');
+  assert.equal(parseSecret('higgsfield', { key: 'short' }, {}).error, 'invalid');
+  const [pr] = probesOf('higgsfield', { key: 'abcd1234:efgh5678' });
+  assert.equal(pr.method, 'POST'); assert.equal(new URL(pr.url).host, 'api.higgsfield.ai'); assert.ok(pr.url.includes('/estimate/'));
+  assert.equal(pr.headers.Authorization, 'Key abcd1234:efgh5678');
 });

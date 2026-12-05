@@ -21,7 +21,10 @@ export const VOICE_PROVIDERS = Object.freeze({
 });
 export const VIDEO_PROVIDERS = Object.freeze({
   magnific: { name: 'Magnific (Seedance / Kling / MiniMax عبر الجسر)', env: null, secret: null },
-  higgsfield: { name: 'Higgsfield (عبر MCP)', env: null, secret: 'mcp_higgsfield', models: ['seedance_2_5', 'kling3_0', 'minimax_h3', 'marketing_studio_video'] },
+  // video tools phase F (Safwat 3 Dec — «عايز ابدل mcp ب api»): its API key (one field, pasted as-is) in place of its MCP server — an
+  // old campaign's settings provider picks among these image-to-video endpoint ids (MiniMax H3 first — Safwat's default); a campaign's
+  // own tool picks among all of IBVideoTools' higgsfield models
+  higgsfield: { name: 'Higgsfield (API)', env: 'HIGGSFIELD_API_KEY', secret: 'higgsfield', models: ['minimax/h3/image-to-video', 'bytedance/seedance-2.5/image-to-video', 'kling-video/v3.0/pro/image-to-video', 'kling-video/v3.0/std/image-to-video'] },
   veo: { name: 'Google Veo (بمفتاح Gemini)', env: 'GEMINI_API_KEY', secret: 'gemini', models: ['veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview'] },
 });
 export const TEXT_TOOLS = Object.freeze(['products', 'marketing', 'buyer']);

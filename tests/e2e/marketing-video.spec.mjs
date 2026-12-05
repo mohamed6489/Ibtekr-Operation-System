@@ -734,6 +734,7 @@ const toVideoOnly = async (page) => {
 test('video tools: every tool a card — «مربوط» · «موقوف مؤقتًا» · «مش مربوط»; one not linked says where it is linked; the helpers\' states; the Magnific bar follows the tool', async ({ page }) => {
   const later = new Date(Date.now() + 5 * 3600e3).toISOString();
   await start(page, { mktVideoTools: { linked: ['magnific', 'higgsfield'], paused: { kling: later } } });
+  mock.magnific.linked = true; // the bar's own read of the account — the same account as the tools' list
   await openMarketing(page);
   await pg(page).locator('[data-mk-start]').click();
   await toVideoOnly(page);

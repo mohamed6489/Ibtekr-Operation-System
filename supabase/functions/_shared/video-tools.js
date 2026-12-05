@@ -7,7 +7,7 @@
                                         images, decision 13), models [{ id, name, note, clip { min, max } | { fixed }, audio, rate }]
      IBVideoTools.tool(id) · model(toolId, modelId) (else the tool's first) · clipSeconds(toolId, modelId, d) · audio(toolId, modelId)
      IBVideoTools.estimate(toolId, modelId, seconds[], { audio }) → { unit, amount } (amount null = the tool quotes it itself —
-                                        Higgsfield; audio false = the clip made without its own sound, at the model's `mute` rate)
+                                        Higgsfield, in USD; audio false = the clip made without its own sound, at the model's `mute` rate)
      IBVideoTools.rateOf(toolId, modelId, audio) → the model's rate a second for that sound (null = quoted live)
      IBVideoTools.helpers(what, linked) → the linked tools that do `what` (voice · music) when the campaign's tool does not (decision 4)
      IBVideoTools.fromProvider(p) → the tool an old campaign (no tool of its own) keeps: the settings' video provider (videoPick)
@@ -21,7 +21,13 @@
    (decision 12), each price as docs.dev.runwayml.com/guides/pricing says (read 1 Dec) — providers/runway.ts sends each its body.
    Kling direct (phase E): one key, Kling's own models at their source in Units of Kling's prepaid packs on a monthly cap the same
    way (a tool's `word` = what its account calls a credit — «Unit»), each price as kling.ai/document-api/pricing/base/video says
-   (read 1 Dec) — providers/kling.ts sends each its body. */
+   (read 1 Dec) — providers/kling.ts sends each its body.
+   Higgsfield (phase F — Safwat 3 Dec: «عايز ابدل mcp ب api» · «حطلي موديلات الفيديوهات بس»): its API key in place of its MCP server —
+   every video workflow of the API by its endpoint id (docs.higgsfield.ai, read 3 Dec — HF below), the company then the model in the
+   menu, each with what it takes from the scene (`kind`) and the input the server sends (`hf` — providers/higgsfield.ts); USD from
+   the API balance on Higgsfield's own monthly cap (`cap: 'usd'` — video_usd.higgsfield, IBVideoCaps), each clip's price Higgsfield's
+   own estimate (POST /estimate — rate null here).
+     IBVideoTools.companies(toolId) · label(model) · quality(toolId, modelId, want) · shape(toolId, modelId, size, withFrame) · KIND */
 (function (root, factory) {
   const api = factory(); root.IBVideoTools = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;
@@ -35,6 +41,101 @@
     { id: 'kling-2.5', name: 'Kling 2.5', note: 'أرخص — حركة واقعية للمنتج، صامت، 5 أو 10 ث', clip: { fixed: [5, 10] }, audio: false, rate: 2 },
     { id: 'minimax-h3', name: 'MiniMax H3', note: 'مسودات سريعة بصوت، لحد 15 ث', clip: { min: 5, max: 15 }, audio: true, rate: 1 },
   ];
+  // Higgsfield's video workflows (phase F — Safwat 3 Dec: «حطلي موديلات الفيديوهات بس»): each endpoint of docs.higgsfield.ai's video
+  // models as its own page lists it (read 3 Dec — its schema and usage notes). A model's `kind` is what it needs from the scene: its
+  // frame (image — «من صورة»), its words alone (text — «من كلام»: the frame goes along when the model takes an image), or a source
+  // video (video — «من فيديو»: uploaded or a clip made before in the campaign). `hf` is the input the server sends
+  // (providers/higgsfield.ts builds the body from it alone): img = the field the frame goes in (image_url · image_urls — a list of one ·
+  // first_frame_url) and need = refused without it; vid = the source video's field (video_url · video_urls); refs = an optional field
+  // the frame goes in beside the source video; snd = the sound switch (generate_audio · sound on / off · keep = keep_original_sound);
+  // res = the qualities (720p when listed, else the only one); ar = the shapes (none = it follows the frame or the source); pmax = the
+  // prompt's length; preset = a style from Higgsfield's list (Genjutsu Restyle). A `source` clip takes its length from the source
+  // video (no duration is sent; min / max = the source's own limits).
+  const R3 = freeze(['480p', '720p', '1080p']); const R2 = freeze(['720p', '1080p']);
+  const A_SD = freeze(['16:9', '4:3', '1:1', '3:4', '9:16', '21:9']); const A_K = freeze(['16:9', '9:16', '1:1']); const A_MM = freeze(['auto', 'adaptive', '21:9', '16:9', '4:3', '1:1', '3:4', '9:16']);
+  const A_W3 = freeze(['16:9', '4:3', '1:1', '3:4', '9:16', 'adaptive']); const A5 = freeze(['16:9', '9:16', '1:1', '4:3', '3:4']); const A_PX = freeze(['16:9', '4:3', '1:1', '3:4', '9:16']);
+  const A_LTX = freeze(['16:9', '9:16']); const A_GROK = freeze(['auto', '1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3']);
+  const IMG = 'image_url'; const IMGS = 'image_urls'; const FIRST = 'first_frame_url';
+  const HF_WAY = { i2v: 'من صورة', t2v: 'من كلام', ref: 'بصور مرجعية', flf: 'أول كادر', edit: 'تعديل فيديو', extend: 'تكملة فيديو', vref: 'بفيديو مرجعي', motion: 'نقل حركة', swap: 'تبديل عنصر', restyle: 'ستايل جديد', cinema: 'مشهد سينمائي' };
+  // [endpoint id, company, name, way, clip, sound (ga = generate_audio · on = sound · keep · always = its own sound, no switch · null = silent), what it is best at, hf]
+  const HF_ROWS = [
+    ['minimax/h3/image-to-video', 'minimax', 'MiniMax H3', 'i2v', { min: 5, max: 15 }, null, 'الافتراضي — جودة 2K وحركة واضحة للمنتج من صورة المشهد، 5 لـ 15 ث، صامت', { img: IMG, need: true, res: ['2K'], pmax: 7000 }],
+    ['minimax/h3/reference-to-video', 'minimax', 'MiniMax H3', 'ref', { min: 5, max: 15 }, null, 'صورة المشهد مرجع للمنتج والموديل بيبني المشهد حواليه — 2K، 5 لـ 15 ث، صامت', { img: IMGS, need: true, res: ['2K'], ar: A_MM, pmax: 7000 }],
+    ['minimax/h3/text-to-video', 'minimax', 'MiniMax H3', 't2v', { min: 5, max: 15 }, null, 'من وصف المشهد بس — 2K، 5 لـ 15 ث، صامت', { res: ['2K'], ar: A_MM, pmax: 7000 }],
+    ['minimax/hailuo-2.3/standard/image-to-video', 'minimax', 'Hailuo 2.3', 'i2v', { fixed: [6, 10] }, null, 'حركة طبيعية بسعر قليل — 768p، 6 أو 10 ث، صامت', { img: IMG, need: true }],
+    ['minimax/hailuo-2.3/standard/text-to-video', 'minimax', 'Hailuo 2.3', 't2v', { fixed: [6, 10] }, null, 'من وصف المشهد بسعر قليل — 768p، 6 أو 10 ث، صامت', {}],
+    ['bytedance/seedance-2.5/image-to-video', 'bytedance', 'Seedance 2.5', 'i2v', { min: 4, max: 30 }, 'ga', 'الأفضل عمومًا — المنتج بيلف والريل بموسيقى ونص، 4 لـ 30 ث بصوت', { img: IMG, need: true, res: R3 }],
+    ['bytedance/seedance-2.5/reference-to-video', 'bytedance', 'Seedance 2.5', 'ref', { min: 4, max: 30 }, 'ga', 'صورة المشهد مرجع والموديل بيبني المشهد كله — 4 لـ 30 ث بصوت', { img: IMGS, need: true, res: R3, ar: A_SD }],
+    ['bytedance/seedance-2.5/text-to-video', 'bytedance', 'Seedance 2.5', 't2v', { min: 4, max: 30 }, 'ga', 'من وصف المشهد بس — 4 لـ 30 ث بصوت', { res: R3, ar: A_SD }],
+    ['bytedance/seedance-2.5/video-edit', 'bytedance', 'Seedance 2.5', 'edit', { min: 4, max: 30, source: true }, 'ga', 'بيعدّل فيديو أصلي بالكلام وصورة المشهد مرجع — المدة من الفيديو الأصلي، بصوت', { vid: 'video_url', refs: IMGS, res: R3 }],
+    ['bytedance/seedance-2.5/video-extend', 'bytedance', 'Seedance 2.5', 'extend', { min: 4, max: 30 }, 'ga', 'بيكمّل فيديو أصلي بمشهد جديد — 4 لـ 30 ث بصوت', { vid: 'video_url', res: R3 }],
+    ['bytedance/seedance-2.0/image-to-video', 'bytedance', 'Seedance 2.0', 'i2v', { min: 4, max: 15 }, 'ga', 'تفاصيل عالية لحد 4K — المنتج في بيت، 4 لـ 15 ث بصوت', { img: IMG, need: true, res: ['480p', '720p', '1080p', '4k'] }],
+    ['bytedance/seedance-2.0/reference-to-video', 'bytedance', 'Seedance 2.0', 'ref', { min: 4, max: 15 }, 'ga', 'صورة المشهد مرجع — لحد 4K، 4 لـ 15 ث بصوت', { img: IMGS, need: true, res: ['480p', '720p', '1080p', '4k'], ar: A_SD }],
+    ['bytedance/seedance-2.0/text-to-video', 'bytedance', 'Seedance 2.0', 't2v', { min: 4, max: 15 }, 'ga', 'من وصف المشهد — لحد 4K، 4 لـ 15 ث بصوت', { res: ['480p', '720p', '1080p', '4k'], ar: A_SD }],
+    ['kling-video/v3.0/pro/image-to-video', 'kling', 'Kling 3.0 Pro', 'i2v', { min: 3, max: 15 }, 'on', 'حركة سينمائية وفيزيا واقعية — المنتج في بيت أو في إيد حد، 3 لـ 15 ث بصوت', { img: IMG, need: true }],
+    ['kling-video/v3.0/pro/text-to-video', 'kling', 'Kling 3.0 Pro', 't2v', { min: 3, max: 15 }, 'on', 'من وصف المشهد بحركة سينمائية — 3 لـ 15 ث بصوت', { ar: A_K }],
+    ['kling-video/v3.0/std/image-to-video', 'kling', 'Kling 3.0', 'i2v', { min: 3, max: 15 }, 'on', 'نفس Kling 3.0 بسعر أقل — 3 لـ 15 ث بصوت', { img: IMG, need: true }],
+    ['kling-video/v3.0/std/text-to-video', 'kling', 'Kling 3.0', 't2v', { min: 3, max: 15 }, 'on', 'من وصف المشهد بسعر أقل — 3 لـ 15 ث بصوت', { ar: A_K }],
+    ['kling-video/v3.0/4k/image-to-video', 'kling', 'Kling 3.0 4K', 'i2v', { min: 3, max: 15 }, 'on', 'Kling 3.0 بجودة 4K — 3 لـ 15 ث بصوت', { img: IMG, need: true }],
+    ['kling-video/v3.0/4k/text-to-video', 'kling', 'Kling 3.0 4K', 't2v', { min: 3, max: 15 }, 'on', 'من وصف المشهد بجودة 4K — 3 لـ 15 ث بصوت', { ar: A_K }],
+    ['kling-video/v3.0-turbo/image-to-video', 'kling', 'Kling 3.0 Turbo', 'i2v', { min: 3, max: 15 }, null, 'Kling 3.0 أسرع — 720p أو 1080p، 3 لـ 15 ث، صامت', { img: IMG, need: true, res: R2 }],
+    ['kling-video/v3.0-turbo/text-to-video', 'kling', 'Kling 3.0 Turbo', 't2v', { min: 3, max: 15 }, null, 'من وصف المشهد أسرع — 3 لـ 15 ث، صامت', { res: R2, ar: A_K, pmax: 3000 }],
+    ['kling-video/v2.6/pro/image-to-video', 'kling', 'Kling 2.6 Pro', 'i2v', { fixed: [5, 10] }, 'on', 'حركة واقعية بصوت بسعر أقل — 5 أو 10 ث', { img: IMG, need: true, ar: A_K }],
+    ['kling-video/v2.6/pro/text-to-video', 'kling', 'Kling 2.6 Pro', 't2v', { fixed: [5, 10] }, 'on', 'من وصف المشهد بصوت — 5 أو 10 ث', { ar: A_K }],
+    ['kling-video/v2.5-turbo/pro/image-to-video', 'kling', 'Kling 2.5 Turbo Pro', 'i2v', { fixed: [5, 10] }, null, 'رخيص — حركة واقعية للمنتج، 5 أو 10 ث، صامت', { img: IMG, need: true }],
+    ['kling-video/v2.5-turbo/pro/text-to-video', 'kling', 'Kling 2.5 Turbo Pro', 't2v', { fixed: [5, 10] }, null, 'رخيص من وصف المشهد — 5 أو 10 ث، صامت', {}],
+    ['kling-video/v2.5-turbo/standard/image-to-video', 'kling', 'Kling 2.5 Turbo', 'i2v', { fixed: [5, 10] }, null, 'الأرخص من Kling — 5 أو 10 ث، صامت', { img: IMG, need: true }],
+    ['kling-video/o3/first-last-frame', 'kling', 'Kling O3', 'flf', { min: 3, max: 15 }, 'on', 'صورة المشهد أول كادر والموديل يكمّل الحركة — 3 لـ 15 ث بصوت', { img: FIRST, need: true, ar: A_K }],
+    ['kling-video/o3/image-reference', 'kling', 'Kling O3', 'ref', { min: 3, max: 15 }, 'on', 'من وصف المشهد وصورته مرجع لو موجودة — 3 لـ 15 ث بصوت', { img: IMGS, ar: A_K }],
+    ['kling-video/o3/video-edit', 'kling', 'Kling O3', 'edit', { min: 3, max: 15, source: true }, null, 'بيعدّل فيديو أصلي (3 لـ 15 ث) بالكلام وصورة المشهد مرجع — المدة من الفيديو', { vid: 'video_urls', refs: IMGS }],
+    ['kling-video/o3/video-reference', 'kling', 'Kling O3', 'vref', { min: 3, max: 10 }, null, 'مشهد جديد على حركة فيديو مرجعي وصورة المشهد مرجع — 3 لـ 10 ث', { vid: 'video_urls', refs: IMGS, ar: A_K }],
+    ['kling-video/omni/first-last-frame', 'kling', 'Kling Omni', 'flf', { fixed: [5, 10] }, null, 'صورة المشهد أول كادر — 5 أو 10 ث، صامت', { img: FIRST, need: true, ar: A_K }],
+    ['kling-video/omni/image-reference', 'kling', 'Kling Omni', 'ref', { min: 3, max: 10 }, null, 'من وصف المشهد وصورته مرجع لو موجودة — 3 لـ 10 ث، صامت', { img: IMGS, ar: A_K }],
+    ['kling-video/omni/video-edit', 'kling', 'Kling Omni', 'edit', { min: 3, max: 10, source: true }, null, 'بيعدّل فيديو أصلي (3 لـ 10 ث) بالكلام وصورة المشهد مرجع — المدة من الفيديو', { vid: 'video_urls', refs: IMGS }],
+    ['kling-video/omni/video-reference', 'kling', 'Kling Omni', 'vref', { min: 3, max: 10 }, null, 'مشهد جديد على حركة فيديو مرجعي — 3 لـ 10 ث', { vid: 'video_urls', refs: IMGS, ar: A_K }],
+    ['kling-video/v3/motion-control/pro', 'kling', 'Kling 3.0 Motion Control Pro', 'motion', { min: 3, max: 30, source: true }, 'keep', 'اللي في صورة المشهد بيعمل حركة الفيديو الأصلي — الطول من الفيديو (3 لـ 30 ث)', { img: IMG, need: true, vid: 'video_url' }],
+    ['kling-video/v3/motion-control/std', 'kling', 'Kling 3.0 Motion Control', 'motion', { min: 3, max: 30, source: true }, 'keep', 'نقل الحركة بسعر أقل — الطول من الفيديو (3 لـ 30 ث)', { img: IMG, need: true, vid: 'video_url' }],
+    ['kling-video/motion-control/pro', 'kling', 'Kling 2.6 Motion Control Pro', 'motion', { min: 3, max: 30, source: true }, 'keep', 'نقل الحركة بـ Kling 2.6 — الطول من الفيديو (3 لـ 30 ث)', { img: IMG, need: true, vid: 'video_url' }],
+    ['kling-video/motion-control/std', 'kling', 'Kling 2.6 Motion Control', 'motion', { min: 3, max: 30, source: true }, 'keep', 'نقل الحركة الأرخص — الطول من الفيديو (3 لـ 30 ث)', { img: IMG, need: true, vid: 'video_url' }],
+    ['alibaba/wan-3.0-prime/image-to-video', 'alibaba', 'Wan 3.0 Prime', 'i2v', { min: 2, max: 30 }, 'ga', 'جودة عالية ولحد 30 ث بصوت — ريلز أطول', { img: IMG, need: true, res: R3, ar: A_W3 }],
+    ['alibaba/wan-3.0-prime/reference-to-video', 'alibaba', 'Wan 3.0 Prime', 'ref', { min: 2, max: 30 }, 'ga', 'من وصف المشهد وصورته مرجع لو موجودة — لحد 30 ث بصوت', { img: IMGS, res: R3, ar: A_W3 }],
+    ['alibaba/wan-3.0-prime/text-to-video', 'alibaba', 'Wan 3.0 Prime', 't2v', { min: 2, max: 30 }, 'ga', 'من وصف المشهد — لحد 30 ث بصوت', { res: R3, ar: A_W3 }],
+    ['alibaba/wan-3.0/image-to-video', 'alibaba', 'Wan 3.0', 'i2v', { min: 2, max: 30 }, 'ga', 'Wan 3.0 بسعر أقل — لحد 30 ث بصوت', { img: IMG, need: true, res: R3, ar: A_W3 }],
+    ['alibaba/wan-3.0/reference-to-video', 'alibaba', 'Wan 3.0', 'ref', { min: 2, max: 30 }, 'ga', 'من وصف المشهد وصورته مرجع لو موجودة بسعر أقل — لحد 30 ث بصوت', { img: IMGS, res: R3, ar: A_W3 }],
+    ['alibaba/wan-3.0/text-to-video', 'alibaba', 'Wan 3.0', 't2v', { min: 2, max: 30 }, 'ga', 'من وصف المشهد بسعر أقل — لحد 30 ث بصوت', { res: R3, ar: A_W3 }],
+    ['wan/v2.7/image-to-video', 'alibaba', 'Wan 2.7', 'i2v', { min: 2, max: 15 }, null, 'حركة واقعية — 720p أو 1080p، 2 لـ 15 ث، صامت', { img: IMG, need: true, res: R2 }],
+    ['wan/v2.7/reference-to-video', 'alibaba', 'Wan 2.7', 'ref', { min: 2, max: 10 }, null, 'صورة المشهد مرجع — 2 لـ 10 ث، طولي أو عرضي، صامت', { img: IMGS, need: true, res: R2, ar: A_LTX }],
+    ['wan/v2.7/text-to-video', 'alibaba', 'Wan 2.7', 't2v', { min: 2, max: 15 }, null, 'من وصف المشهد — 2 لـ 15 ث، صامت', { res: R2, ar: A5 }],
+    ['wan/v2.6/image-to-video', 'alibaba', 'Wan 2.6', 'i2v', { fixed: [5, 10, 15] }, null, 'حركة واقعية — 5 أو 10 أو 15 ث، صامت', { img: IMG, need: true, res: R3 }],
+    ['wan/v2.6/reference-to-video', 'alibaba', 'Wan 2.6', 'vref', { fixed: [5, 10] }, null, 'مشهد جديد على فيديو مرجعي — 5 أو 10 ث، صامت', { vid: 'video_urls', res: R2, ar: A5 }],
+    ['wan/v2.6/text-to-video', 'alibaba', 'Wan 2.6', 't2v', { fixed: [5, 10, 15] }, null, 'من وصف المشهد — 5 أو 10 أو 15 ث، صامت', { res: R2 }],
+    ['alibaba/happy-horse/v1.1/image-to-video', 'alibaba', 'Happy Horse 1.1', 'i2v', { min: 2, max: 15 }, null, 'حركة سريعة وجودة لحد 1080p — 2 لـ 15 ث، صامت', { img: IMG, need: true, res: R2 }],
+    ['alibaba/happy-horse/v1.1/reference-to-video', 'alibaba', 'Happy Horse 1.1', 'ref', { min: 2, max: 15 }, null, 'صورة المشهد مرجع — 2 لـ 15 ث، صامت', { img: IMGS, need: true, res: R2 }],
+    ['alibaba/happy-horse/v1.1/text-to-video', 'alibaba', 'Happy Horse 1.1', 't2v', { min: 3, max: 15 }, null, 'من وصف المشهد — 3 لـ 15 ث، صامت', { res: R2, ar: A5 }],
+    ['alibaba/happy-horse/image-to-video', 'alibaba', 'Happy Horse 1.0', 'i2v', { min: 2, max: 15 }, null, 'حركة سريعة بسعر أقل — 2 لـ 15 ث، صامت', { img: IMG, need: true, res: R2 }],
+    ['alibaba/happy-horse/reference-to-video', 'alibaba', 'Happy Horse 1.0', 'ref', { min: 2, max: 15 }, null, 'صورة المشهد مرجع بسعر أقل — 2 لـ 15 ث، صامت', { img: IMGS, need: true, res: R2 }],
+    ['alibaba/happy-horse/text-to-video', 'alibaba', 'Happy Horse 1.0', 't2v', { min: 3, max: 15 }, null, 'من وصف المشهد بسعر أقل — 3 لـ 15 ث، صامت', { res: R2, ar: A5 }],
+    ['xai/grok-imagine-video/v1.5/reference-to-video', 'xai', 'Grok Imagine Video 1.5', 't2v', { min: 1, max: 15 }, 'always', 'حركة سريعة ولافتة للسوشيال — صورة المشهد أول كادر لو موجودة، 1 لـ 15 ث بصوت', { img: IMG, res: R3, ar: A_GROK }],
+    ['lightricks/ltx-2.5/image-to-video/pro', 'lightricks', 'LTX-2.5 Pro', 'i2v', { fixed: [6, 8, 10] }, 'ga', 'حركة كاميرا ناعمة — 720p أو 1080p، 6 أو 8 أو 10 ث بصوت', { img: IMG, need: true, res: R2, ar: A_LTX, pmax: 5000 }],
+    ['lightricks/ltx-2.5/text-to-video/pro', 'lightricks', 'LTX-2.5 Pro', 't2v', { fixed: [6, 8, 10] }, 'ga', 'من وصف المشهد بحركة ناعمة — 6 أو 8 أو 10 ث بصوت', { res: R2, ar: A_LTX, pmax: 5000 }],
+    ['lightricks/ltx-2.5/image-to-video/fast', 'lightricks', 'LTX-2.5 Fast', 'i2v', { fixed: [6, 8, 10] }, 'ga', 'أسرع ولحد 4K — 6 أو 8 أو 10 ث بصوت', { img: IMG, need: true, res: ['720p', '1080p', '2k', '4k'], ar: A_LTX, pmax: 5000 }],
+    ['lightricks/ltx-2.5/text-to-video/fast', 'lightricks', 'LTX-2.5 Fast', 't2v', { fixed: [6, 8, 10] }, 'ga', 'من وصف المشهد أسرع ولحد 4K — 6 أو 8 أو 10 ث بصوت', { res: ['720p', '1080p', '2k', '4k'], ar: A_LTX, pmax: 5000 }],
+    ['pixverse/v6/image-to-video', 'pixverse', 'PixVerse V6', 'i2v', { min: 1, max: 15 }, 'ga', 'حركة ومؤثرات للسوشيال — 1 لـ 15 ث بصوت', { img: IMG, need: true, res: ['360p', '540p', '720p', '1080p'], pmax: 5000 }],
+    ['pixverse/v6/text-to-video', 'pixverse', 'PixVerse V6', 't2v', { min: 1, max: 15 }, 'ga', 'من وصف المشهد للسوشيال — 1 لـ 15 ث بصوت', { res: ['360p', '540p', '720p', '1080p'], ar: A_PX, pmax: 5000 }],
+    ['higgsfield/cinema-studio/4.0', 'higgsfield', 'Cinema Studio 4', 'cinema', { min: 4, max: 30 }, 'ga', 'مخرج Higgsfield — مشهد سينمائي من وصف المشهد وصورته مرجع لو موجودة، 4 لـ 30 ث بصوت', { img: IMGS, res: ['480p', '720p'], ar: A_SD }],
+    ['higgsfield/genjutsu/motion-transfer/v1.0', 'higgsfield', 'Genjutsu', 'motion', { min: 4, max: 30, source: true }, null, 'اللي في صورة المشهد بياخد حركة الفيديو الأصلي — الطول من الفيديو (4 لـ 30 ث)', { img: IMGS, need: true, vid: 'video_url', res: R3, pmax: 10000 }],
+    ['higgsfield/genjutsu/object-swap/v1.0', 'higgsfield', 'Genjutsu', 'swap', { min: 4, max: 30, source: true }, null, 'بيبدّل عنصر في الفيديو الأصلي بالمنتج اللي في صورة المشهد — الطول من الفيديو (4 لـ 30 ث)', { img: IMGS, need: true, vid: 'video_url', res: R3, pmax: 10000 }],
+    ['higgsfield/genjutsu/restyle/v1.0', 'higgsfield', 'Genjutsu', 'restyle', { min: 4, max: 30, source: true }, null, 'بيغيّر ستايل الفيديو الأصلي (أنمي، رسم …) بنفس حركته وصوته — الطول من الفيديو (4 لـ 30 ث)', { vid: 'video_url', res: R3, preset: true, pmax: 10000 }],
+  ];
+  // the companies in the menu's order (Safwat's pick: the company, then its model)
+  const HF_CO = freeze({ minimax: 'MiniMax (H3 · Hailuo)', bytedance: 'ByteDance (Seedance)', kling: 'Kling', alibaba: 'Alibaba (Wan · Happy Horse)', xai: 'xAI (Grok)', lightricks: 'Lightricks (LTX)', pixverse: 'PixVerse', higgsfield: 'Higgsfield (Cinema Studio · Genjutsu)' });
+  const KIND = freeze({ image: 'من صورة', text: 'من كلام', video: 'من فيديو' });
+  const SND = { ga: 'generate_audio', on: 'sound', keep: 'keep' }; // the switch's field as the page names it ('always' = its own sound, no switch)
+  const HF = freeze(HF_ROWS.map(([id, co, name, way, clip, snd, note, hf]) => {
+    const kind = hf.vid ? 'video' : hf.need ? 'image' : 'text';
+    return freeze({ id, name, co, way: HF_WAY[way], kind, note, clip: freeze(clip), audio: !!snd, rate: null,
+      hf: freeze(Object.assign({ img: null, need: false, vid: null, refs: null, res: null, ar: null, pmax: 2500, preset: false }, hf, { res: hf.res ? freeze(hf.res.slice()) : null, snd: SND[snd] || null })) });
+  }));
   const TOOLS = freeze([
     freeze({ id: 'space', name: 'Magnific (الـ Space — من غير كريدت)', short: 'Magnific Space', unit: 'free', link: 'magnific', does: freeze({ clips: true, voice: false, music: false }),
       note: 'بتتولد على موقع Magnific بباقتك: «ابعت لـ Magnific» وبعدها «هات النتائج»',
@@ -42,16 +143,15 @@
     freeze({ id: 'magnific', name: 'Magnific (الـ API — بالكريدت)', short: 'Magnific API', unit: 'credits', link: 'magnific', does: freeze({ clips: true, voice: true, music: true }),
       note: 'بكريدت حساب Magnific المربوط — والتعليق الصوتي (ElevenLabs) والموسيقى كمان',
       models: freeze(MAGNIFIC.map((m) => freeze(Object.assign({}, m)))) }),
-    // Higgsfield's catalog (models_explore, read 30 Nov): the clip lengths and the native sound as Higgsfield lists them; the credits
-    // of a clip are Higgsfield's own quote (estimate_video_cost) — never a number of ours
-    freeze({ id: 'higgsfield', name: 'Higgsfield', short: 'Higgsfield', unit: 'credits', link: 'higgsfield', does: freeze({ clips: true, voice: false, music: false }),
-      note: 'بكريدت حسابك على Higgsfield — الكريدت بيتسأل من Higgsfield نفسه قبل «ولّد»',
-      models: freeze([
-        freeze({ id: 'seedance_2_5', name: 'Seedance 2.5', note: 'الأفضل عمومًا — المنتج بيلف والريل بموسيقى ونص، لحد 30 ث بصوت', clip: { min: 4, max: 30 }, audio: true, rate: null }),
-        freeze({ id: 'kling3_0', name: 'Kling 3.0', note: 'حركة سينمائية وفيزيا واقعية — المنتج في بيت، لحد 15 ث بصوت', clip: { min: 3, max: 15 }, audio: true, rate: null }),
-        freeze({ id: 'marketing_studio_video', name: 'Marketing Studio', note: 'إعلان جاهز للريلز — شخص بيتكلم عن المنتج (UGC)، 12 لـ 15 ث بصوت', clip: { min: 12, max: 15 }, audio: true, rate: null }),
-        freeze({ id: 'minimax_h3', name: 'MiniMax H3', note: 'مسودات سريعة بجودة 2K — صامت، لحد 15 ث', clip: { min: 4, max: 15 }, audio: false, rate: null }),
-      ]) }),
+    // Higgsfield with its API key (phase F): every video workflow of the API (HF below), the company then the model in the menu,
+    // MiniMax H3 «من صورة» first (Safwat's pick); USD on its own monthly cap (video_usd.higgsfield — not the AI budget), a clip's
+    // price Higgsfield's own estimate (rate null — never a number of ours). old = a campaign's model id from before: the page's
+    // Magnific ids (an old campaign whose settings provider was Higgsfield) and the MCP era's — read as these API models
+    freeze({ id: 'higgsfield', name: 'Higgsfield', short: 'Higgsfield', unit: 'usd', cap: 'usd', link: 'higgsfield', def: 'minimax/h3/image-to-video', does: freeze({ clips: true, voice: false, music: false }),
+      note: 'بمفتاح Higgsfield API — كل موديلات الفيديو بتاعته، بالدولار من رصيد الـ API على سقف Higgsfield الشهري لوحده، والسعر من Higgsfield نفسه قبل كل مقطع',
+      old: freeze({ 'seedance-2.5': 'bytedance/seedance-2.5/image-to-video', 'seedance-2.0': 'bytedance/seedance-2.5/image-to-video', 'kling-2.5': 'kling-video/v3.0/std/image-to-video', 'minimax-h3': 'minimax/h3/image-to-video',
+        seedance_2_5: 'bytedance/seedance-2.5/image-to-video', kling3_0: 'kling-video/v3.0/std/image-to-video', minimax_h3: 'minimax/h3/image-to-video', marketing_studio_video: 'bytedance/seedance-2.5/image-to-video' }),
+      models: HF }),
     // Google Veo with the Gemini key: 4, 6 or 8 seconds a clip with its own sound, USD a second on the AI budget
     freeze({ id: 'veo', name: 'Google Veo', short: 'Veo', unit: 'usd', link: 'gemini', does: freeze({ clips: true, voice: false, music: false }),
       note: 'بمفتاح Gemini — بالدولار على سقف الـ AI الشهري',
@@ -113,7 +213,10 @@
   const WHAT = freeze({ clips: 'مقاطع الفيديو', voice: 'التعليق الصوتي', music: 'الموسيقى' });
 
   const tool = (id) => TOOLS.find((t) => t.id === id) || null;
-  const model = (toolId, modelId) => { const t = tool(toolId); if (!t) return null; return t.models.find((m) => m.id === modelId) || t.models[0]; };
+  /** A model id of the tool as it stands: its own, else an old id read as its model (Higgsfield's from before phase F) — null = neither. */
+  const canon = (toolId, modelId) => { const t = tool(toolId); if (!t) return null; if (t.models.some((m) => m.id === modelId)) return modelId; const o = t.old && Object.prototype.hasOwnProperty.call(t.old, modelId) ? t.old[modelId] : null; return o && t.models.some((m) => m.id === o) ? o : null; };
+  // a model the tool does not have = its old id's model, else the tool's default (Higgsfield's MiniMax H3 — Safwat's pick), else its first
+  const model = (toolId, modelId) => { const t = tool(toolId); if (!t) return null; const c = canon(toolId, modelId); return (c && t.models.find((m) => m.id === c)) || (t.def && t.models.find((m) => m.id === t.def)) || t.models[0]; };
   const has = (toolId, modelId) => { const t = tool(toolId); return !!(t && t.models.some((m) => m.id === modelId)); };
   /** A clip's seconds the model takes, nearest to d (its fixed lengths, else within its range). */
   function clipSeconds(toolId, modelId, d) {
@@ -121,7 +224,8 @@
     if (m.clip.fixed) return m.clip.fixed.reduce((best, x) => (Math.abs(x - n) < Math.abs(best - n) ? x : best), m.clip.fixed[0]);
     return Math.max(m.clip.min, Math.min(m.clip.max, n));
   }
-  /** The clip lengths of any tool's model by its id alone (the ids do not repeat across the tools' catalogs) — null when unknown. */
+  /** The clip lengths of any tool's model by its id alone (an id on two tools — Seedance 2.0 on fal.ai and Higgsfield — has the same
+   *  lengths on both) — null when unknown. */
   function clipOf(modelId) { for (const t of TOOLS) { const m = t.models.find((x) => x.id === modelId); if (m) return m.clip; } return null; }
   const audio = (toolId, modelId) => { const m = model(toolId, modelId); return !!(m && m.audio); };
   const does = (toolId, what) => { const t = tool(toolId); return !!(t && t.does[what]); };
@@ -148,7 +252,29 @@
   /** An old campaign with no tool of its own: the settings' video provider (magnific = its API, as before). */
   const fromProvider = (p) => (p === 'higgsfield' || p === 'veo' ? p : 'magnific');
   // `word` = what the tool's account calls a credit (Kling's «Unit»), else «كريدت»
-  const unitText = (unit, amount, word) => (unit === 'free' ? 'من غير كريدت' : amount == null ? 'الكريدت من Higgsfield وقت «ولّد»' : unit === 'usd' ? '$' + amount : amount + ' ' + (word || 'كريدت'));
+  const unitText = (unit, amount, word) => (unit === 'free' ? 'من غير كريدت' : amount == null ? 'السعر من Higgsfield وقت «ولّد»' : unit === 'usd' ? '$' + amount : amount + ' ' + (word || 'كريدت'));
 
-  return Object.freeze({ TOOLS, HELPERS, WHAT, tool, model, has, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText });
+  // ---- Higgsfield's menu (phase F): the company, then its model with what it takes from the scene
+  /** The companies of a tool's models in the catalog's order: [{ id, name }] ([] = a tool with no companies — one list of models). */
+  const companies = (toolId) => { const t = tool(toolId); if (!t) return []; const out = []; t.models.forEach((m) => { if (m.co && !out.some((c) => c.id === m.co)) out.push({ id: m.co, name: HF_CO[m.co] || m.co }); }); return out; };
+  /** A model's line in the menu: its name, its workflow and, when that does not say it already, what it takes («من صورة · من كلام · من فيديو»). */
+  const label = (m) => (!m ? '' : !m.way ? m.name : m.name + ' — ' + m.way + (m.way === KIND[m.kind] ? '' : ' (' + KIND[m.kind] + ')'));
+  /** The quality a clip is made in (Safwat: 720p unless changed): the one asked when the model takes it, else 720p when it does, else
+   *  its only one — null = a model with no quality to pick (its endpoint fixes it). */
+  function quality(toolId, modelId, want) {
+    const m = model(toolId, modelId); const R = m && m.hf && m.hf.res; if (!R || !R.length) return null;
+    return R.includes(want) ? want : R.includes('720p') ? '720p' : R[0];
+  }
+  /** The shape sent for the campaign's size: with the scene's frame and «auto» / «adaptive» in its list = that word (the clip follows
+   *  the frame); else the nearest of its shapes; null = a model with no shape to pick (it follows the frame or the source). */
+  function shape(toolId, modelId, size, withFrame) {
+    const m = model(toolId, modelId); const A = m && m.hf && m.hf.ar; if (!A || !A.length) return null;
+    if (withFrame) { const free = A.find((x) => x === 'auto') || A.find((x) => x === 'adaptive'); if (free) return free; }
+    const num = (r) => { const p = String(r).split(':').map(Number); return p.length === 2 && p[0] > 0 && p[1] > 0 ? p[0] / p[1] : null; };
+    const want = num(size) || 9 / 16; let best = null; let gap = Infinity;
+    A.forEach((r) => { const v = num(r); if (v == null) return; const g = Math.abs(Math.log(v / want)); if (g < gap - 1e-9) { gap = g; best = r; } });
+    return best;
+  }
+
+  return Object.freeze({ TOOLS, HELPERS, WHAT, KIND, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, quality, shape });
 });

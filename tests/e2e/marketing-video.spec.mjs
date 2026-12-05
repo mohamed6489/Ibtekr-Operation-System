@@ -264,14 +264,14 @@ test('9.5.5 decision 63: an assembled reel with the page linked and the switch o
 });
 
 // Safwat 30 Nov — «اقدر احدد الtool اللي هستخدمها في انشاء الفيديوهات» (docs/superpowers/plans/2026-11-30-video-tools.md, phase A)
-test('video tools A: the campaign\'s tool among the linked ones, its model and sound in «البناء»; the cost before «ولّد» (Higgsfield\'s own quote — over its monthly cap = no «ولّد»); «أداة تانية» → Veo in USD; what Veo does not do asked with the linked tools that do it', async ({ page }) => {
+test('video tools A: the campaign\'s tool among the linked ones, its model and sound in «البناء»; Higgsfield\'s own price over its monthly cap in dollars (phase F) = said, nothing made; «أداة تانية» → Veo in USD with the cost before «ولّد»; what Veo does not do asked with the linked tools that do it', async ({ page }) => {
   const C = 'c0000000-0000-4000-8000-00000000000c'; const off = { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
   const state = { w: { goal: 'منتج جديد', idea: 'ريل المخدة', mediaTab: 'video', media: { video: { count: 1, size: '9:16', dur: 10, model: 'seedance-2.5', notes: '', use: [], ref: [] }, post: off, carousel: { ...off, slides: 4 } }, extra: off },
     pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'seedance-2.5', dur: 10, res: '1080p', sceneCount: 2, method: 'separate', idea: 'المخدة', caption: 'كابشن الريل', ref: [], use: [], gen: 2, approved: false, assembled: false, video: null,
       music: { src: 'library', type: 'سينمائي', file: '' }, voice: { mode: 'ai', voice: 'm-eg-1', text: 'الدفا الحقيقي من إيد مصرية', file: '' },
       scenes: [{ n: 1, d: 5, idea: 'لقطة', text: '', cam: 'ثابتة', img: C + '/gen-V1-s1-a.png', ref: [], use: [] }, { n: 2, d: 5, idea: 'القعدة', text: '', cam: 'ثابتة', img: C + '/gen-V1-s2-a.png', ref: [], use: [] }] }], sched: {}, rtab: 'video' };
   await start(page, { mktCampaigns: [{ id: C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state }], mktObjects: { [C + '/gen-V1-s1-a.png']: { type: 'image/png' }, [C + '/gen-V1-s2-a.png']: { type: 'image/png' } },
-    mktVideoTools: { linked: ['magnific', 'higgsfield', 'gemini', 'elevenlabs'], caps: { higgsfield: { cap: 100, used: 90 } } } });
+    mktVideoTools: { linked: ['magnific', 'higgsfield', 'gemini', 'elevenlabs'], caps: { higgsfield: { cap: 1, used: 0.9 } } } });
   const saved = () => mock.mkt.campaigns.find((c) => c.id === C).state; const V1 = () => saved().pieces.find((x) => x.id === 'V1');
   await openMarketing(page);
   await pg(page).locator('[data-mk-open="' + C + '"]').click();
@@ -283,28 +283,34 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   await expect(page.getByRole('option')).toHaveText(['Magnific (الـ Space — من غير كريدت)', 'Magnific (الـ API — بالكريدت)', 'Higgsfield', 'Google Veo']);
   await page.getByRole('option', { name: 'Higgsfield' }).click();
   await expect(card).toHaveAttribute('data-cw-vtool', 'higgsfield');
-  await expect(card.locator('[data-cw-vt-cap="higgsfield"]')).toContainText('اتصرف 90 من 100'); // decision 12: its month against its cap
-  await pg(page).locator('#cw-vt-model').click(); await page.getByRole('option', { name: /Kling 3\.0/ }).click();
-  await expect(card.locator('[data-cw-vt-note]')).toHaveAttribute('data-cw-vt-note', 'kling3_0');
+  await expect(card.locator('[data-cw-vt-cap="higgsfield"]')).toContainText('اتصرف $0.90 من $1'); // its own monthly cap in dollars (phase F)
+  // phase F: the campaign's Seedance 2.5 (Magnific's id) read as Higgsfield's own Seedance 2.5 «من صورة»; the company, then its models
+  // with what each takes
+  await expect(card.locator('[data-cw-vt-note]')).toHaveAttribute('data-cw-vt-note', 'bytedance/seedance-2.5/image-to-video');
+  await expect(card.locator('[data-cw-vt-kind="image"]')).toContainText('بياخد صورة كل مشهد');
+  await pg(page).locator('#cw-vt-co').click(); await page.getByRole('option', { name: 'Kling', exact: true }).click();
+  await expect(card.locator('[data-cw-vt-note]')).toHaveAttribute('data-cw-vt-note', 'kling-video/v3.0/pro/image-to-video'); // the company's first «من صورة»
   await expect(card.locator('[data-cw-vt-note]')).toContainText('حركة سينمائية'); // decision 9: what it is best at
+  await pg(page).locator('#cw-vt-model').click(); await page.getByRole('option', { name: 'Kling 3.0 — من صورة', exact: true }).click();
+  await expect(card.locator('[data-cw-vt-note]')).toHaveAttribute('data-cw-vt-note', 'kling-video/v3.0/std/image-to-video');
   await pg(page).locator('#cw-vt-voice').click(); await page.getByRole('option', { name: 'صوت الموديل نفسه' }).click(); // decision 8
-  await expect.poll(() => { const m = saved().w.media.video; return [m.tool, m.model, m.voice, V1().model, V1().method]; }).toEqual(['higgsfield', 'kling3_0', 'native', 'kling3_0', 'separate']);
+  await expect.poll(() => { const m = saved().w.media.video; return [m.tool, m.model, m.voice, V1().model, V1().method]; }).toEqual(['higgsfield', 'kling-video/v3.0/std/image-to-video', 'native', 'kling-video/v3.0/std/image-to-video', 'separate']);
   // the review: the model's own sound = no voice-over row
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
   await expect(pg(page).locator('[data-cw-voice-native]')).toBeVisible();
   await expect(pg(page).locator('[data-cw-voice-gen="V1"]')).toHaveCount(0);
-  // the cost before «ولّد» (decision 5): Higgsfield's own quote, 2 clips × 9 — over its monthly cap (90 + 18 > 100), so no «ولّد»
+  // Higgsfield's own price with no question (phase F — «السعر بس من غير سؤال»): 2 clips × $0.25 over its monthly cap ($0.90 + $0.50 > $1)
+  // = said with the month, nothing made
   await pg(page).locator('[data-cw-clips="V1"]').click();
-  const quote = page.locator('[data-cw-vt-quote]');
-  await expect(quote).toHaveAttribute('data-cw-vt-quote', 'higgsfield');
-  await expect(quote.locator('[data-cw-vt-cost]')).toHaveAttribute('data-cw-vt-cost', '18');
-  await expect(page.locator('[data-cw-vt-go]')).toBeDisabled();
-  await expect(page.locator('.modal[role=dialog]', { hasText: 'قبل التوليد' })).toContainText('هيعدّي سقف Higgsfield الشهري');
-  // «أداة تانية» (decision 10): Veo — 5 s scenes are Veo's 4 s clips, $0.40 a second
+  await expect(page.locator('[data-cw-vt-fail="credit_cap"]')).toContainText('اتصرف $0.90 من $1 والمقاطع محتاجة ≈ $0.50');
+  await expect(page.locator('[data-cw-vt-quote]')).toHaveCount(0); // no cost popup for Higgsfield
+  expect(mock.mkt.calls.filter((c) => c.action === 'video_clip')).toEqual([]);
+  // «أداة تانية» (decision 10): Veo — 5 s scenes are Veo's 4 s clips, $0.40 a second, its cost before «ولّد»
   await page.locator('[data-cw-vt-other]').click();
   await page.locator('#cw-vtp-tool').click(); await page.getByRole('option', { name: 'Google Veo' }).click();
   await page.locator('[data-cw-vtp-go]').click();
+  const quote = page.locator('[data-cw-vt-quote]');
   await expect(quote).toHaveAttribute('data-cw-vt-quote', 'veo');
   await expect(quote.locator('[data-cw-vt-cost]')).toHaveAttribute('data-cw-vt-cost', '3.2');
   expect(mock.mkt.calls.filter((c) => c.action === 'video_clip')).toEqual([]); // nothing made before «ولّد»
@@ -327,6 +333,94 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   await expect(page.locator('[data-cw-vt-help="music"] [data-cw-vt-via]')).toHaveCount(1);
   await page.locator('[data-cw-vt-help="music"] [data-cw-vt-via="magnific"]').click();
   await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'music').length).toBe(1);
+});
+
+// video tools phase F (Safwat 3 Dec — Higgsfield from its MCP to its API key): an old campaign's MCP-era model id read as its API model;
+// its own price said with the start (no question — «السعر بس من غير سؤال») on its own monthly cap in dollars; the clips waiting in
+// Higgsfield's queue with «إلغاء» that reaches Higgsfield (its dollars back on the cap); one that started already says so
+const hfState = (C, model) => { const off = { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
+  return { w: { goal: 'منتج جديد', idea: 'ريل المخدة', mediaTab: 'video', media: { video: { count: 1, size: '9:16', dur: 10, model, notes: '', use: [], ref: [], tool: 'higgsfield' }, post: off, carousel: { ...off, slides: 4 } }, extra: off },
+    pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model, dur: 10, res: '1080p', sceneCount: 2, method: 'separate', idea: 'المخدة', caption: 'كابشن الريل', ref: [], use: [], gen: 2, approved: false, assembled: false, video: null,
+      music: { src: 'none', type: 'سينمائي', file: '' }, voice: { mode: 'none', voice: 'm-eg-1', text: '', file: '' },
+      scenes: [{ n: 1, d: 5, idea: 'لقطة', text: '', cam: 'ثابتة', img: C + '/gen-V1-s1-a.png', ref: [], use: [] }, { n: 2, d: 5, idea: 'القعدة', text: '', cam: 'ثابتة', img: C + '/gen-V1-s2-a.png', ref: [], use: [] }] }], sched: {}, rtab: 'video' }; };
+const hfObjects = (C) => ({ [C + '/gen-V1-s1-a.png']: { type: 'image/png' }, [C + '/gen-V1-s2-a.png']: { type: 'image/png' } });
+test('video tools F: Higgsfield by its API — an MCP-era model id read as its API model, its price said with the start on its own cap in dollars, «إلغاء» in its queue reaching Higgsfield (the dollars back), one that started said', async ({ page }) => {
+  const C = 'c0000000-0000-4000-8000-00000000001f';
+  await start(page, { mktCampaigns: [{ id: C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state: hfState(C, 'kling3_0') }], mktObjects: hfObjects(C),
+    mktVideoTools: { linked: ['magnific', 'higgsfield'], caps: { higgsfield: { cap: 5, used: 1 } } }, mktVideoDelay: 99 });
+  const saved = () => mock.mkt.campaigns.find((c) => c.id === C).state; const V1 = () => saved().pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  const card = pg(page).locator('[data-cw-vtool]');
+  await expect(card).toHaveAttribute('data-cw-vtool', 'higgsfield');
+  await expect(card.locator('[data-cw-vt-note]')).toHaveAttribute('data-cw-vt-note', 'kling-video/v3.0/std/image-to-video'); // the MCP era's «kling3_0»
+  await expect(card.locator('[data-cw-vt-cap="higgsfield"]')).toContainText('اتصرف $1 من $5');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  await pg(page).locator('[data-cw-clips="V1"]').click();
+  await expect(toast(page)).toContainText('المشاهد بتتعمل بـ Higgsfield — ≈ $0.50 من رصيده');
+  await expect(page.locator('[data-cw-vt-quote]')).toHaveCount(0); // its price said, no question
+  const clips = () => mock.mkt.videoJobs.filter((j) => j.kind === 'clip');
+  await expect.poll(() => clips().map((j) => [j.scene, j.data.provider, j.data.model, j.data.usd])).toEqual([[0, 'higgsfield', 'kling-video/v3.0/std/image-to-video', 0.25], [1, 'higgsfield', 'kling-video/v3.0/std/image-to-video', 0.25]]);
+  await expect.poll(() => V1().model).toBe('kling-video/v3.0/std/image-to-video'); // the campaign keeps the API's id
+  expect(mock.mkt.vcaps.higgsfield.used).toBe(1.5); // $0.50 on its own cap
+  // the queue: «في طابور Higgsfield» and «إلغاء» — reaching Higgsfield, its dollars back
+  await expect(pg(page).locator('[data-cw-jobs]')).toContainText('في طابور Higgsfield');
+  const [a, b] = clips();
+  await pg(page).locator('[data-cw-vcancel="' + a.id + '"]').click();
+  await expect(toast(page)).toContainText('اتلغى على Higgsfield — من غير صرف');
+  expect([a.status, a.error]).toEqual(['failed', 'canceled']);
+  expect(mock.mkt.vcaps.higgsfield.used).toBe(1.25);
+  await expect(pg(page).locator('[data-cw-vcancel="' + a.id + '"]')).toHaveCount(0);
+  // one that started on Higgsfield already cannot be cancelled — said, it stays
+  mock.mkt.hfStarted = true;
+  await pg(page).locator('[data-cw-vcancel="' + b.id + '"]').click();
+  await expect(toast(page)).toContainText('بدأ يتعمل على Higgsfield خلاص');
+  expect(b.status).toBe('running');
+  await expect(pg(page).locator('[data-cw-vcancel="' + b.id + '"]')).toHaveCount(0);
+});
+// phase F: a model «من فيديو» takes each scene's source video — refused before it is there; an MP4 from the device (up to 50 MB) or a
+// video the campaign has already; Genjutsu's styles read from Higgsfield, the campaign keeps the style's id
+test('video tools F: a model «من فيديو» — each scene\'s source video before «ولّد» (an MP4 uploaded, or one of the campaign\'s); Genjutsu\'s styles from Higgsfield', async ({ page }) => {
+  const C = 'c0000000-0000-4000-8000-00000000002f';
+  await start(page, { mktCampaigns: [{ id: C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state: hfState(C, 'kling-video/o3/video-edit') }], mktObjects: hfObjects(C),
+    mktVideoTools: { linked: ['magnific', 'higgsfield'] }, mktVideoDelay: 99 });
+  const saved = () => mock.mkt.campaigns.find((c) => c.id === C).state; const V1 = () => saved().pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  const card = pg(page).locator('[data-cw-vtool]');
+  await expect(card.locator('[data-cw-vt-note]')).toHaveAttribute('data-cw-vt-note', 'kling-video/o3/video-edit');
+  await expect(card.locator('[data-cw-vt-kind="video"]')).toContainText('بيشتغل على فيديو أصلي');
+  await expect(pg(page).locator('[data-cw-src="V1-0:none"]')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-src="V1-1:none"]')).toBeVisible();
+  // «ولّد» before the sources = said, nothing asked of the server
+  await pg(page).locator('.cp-next').click();
+  await pg(page).locator('[data-cw-clips="V1"]').click();
+  await expect(toast(page)).toContainText('بيشتغل على فيديو أصلي');
+  expect(mock.mkt.calls.filter((c) => c.action === 'video_clip' || c.action === 'video_quote')).toEqual([]);
+  // back: an MP4 from the device for scene 1, then the same video for scene 2 from the campaign's own
+  await pg(page).locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
+  await pg(page).locator('#cw-src-V1-0').setInputFiles({ name: 'original.mp4', mimeType: 'video/mp4', buffer: Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 2, 0]) });
+  await expect(toast(page)).toContainText('اترفع الفيديو الأصلي للمشهد 1');
+  await expect(pg(page).locator('[data-cw-src="V1-0:set"]')).toBeVisible();
+  const up = [...mock.mkt.objects.keys()].find((k) => new RegExp('^' + C + '/src-[a-z0-9]+\\.mp4$').test(k));
+  expect(up).toBeTruthy();
+  await pg(page).locator('#cw-srcpick-V1-1').click(); await page.getByRole('option', { name: /فيديو مرفوع/ }).click();
+  await expect.poll(() => V1().scenes.map((x) => x.src && x.src.path)).toEqual([up, up]);
+  // now «ولّد»: the price said, the clips made
+  await pg(page).locator('.cp-next').click();
+  await pg(page).locator('[data-cw-clips="V1"]').click();
+  await expect(toast(page)).toContainText('المشاهد بتتعمل بـ Higgsfield');
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').map((j) => [j.scene, j.data.model])).toEqual([[0, 'kling-video/o3/video-edit'], [1, 'kling-video/o3/video-edit']]);
+  // Genjutsu: its styles read from Higgsfield, the campaign keeps the style's id
+  await pg(page).locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
+  await pg(page).locator('#cw-vt-co').click(); await page.getByRole('option', { name: 'Higgsfield (Cinema Studio · Genjutsu)' }).click();
+  await pg(page).locator('#cw-vt-model').click(); await page.getByRole('option', { name: 'Genjutsu — ستايل جديد (من فيديو)' }).click();
+  await expect(card.locator('[data-cw-vt-note]')).toHaveAttribute('data-cw-vt-note', 'higgsfield/genjutsu/restyle/v1.0');
+  await pg(page).locator('#cw-vt-preset').click(); await page.getByRole('option', { name: 'Anime' }).click();
+  await expect.poll(() => saved().w.media.video.preset).toBe('0a1b2c3d-1111-4222-8333-444455556666');
 });
 
 // video tools phase B (2026-11-30-video-tools.md — Safwat 30 Nov: «fal.ai الأول»): fal.ai with its key from «الربط بالمنصات» — its
@@ -489,7 +583,7 @@ test('video tools E: a scene frame uploaded as WebP — Kling takes JPEG / PNG o
 });
 
 // video tools decision 12 (Safwat 30 Nov — «سقف كريدت شهري»): a monthly credits cap for each video tool billed in credits, in the settings
-test('video tools decision 12: «سقف كريدت الفيديو الشهري» in «مصادر الذكاء» — Higgsfield, Magnific\'s API, Runway (phase D) and Kling in Units (phase E), empty = no cap, a bad figure refused; saved in settings «ai».video_credits with the row\'s other keys kept', async ({ page }) => {
+test('video tools decision 12: «سقف كريدت الفيديو الشهري» in «مصادر الذكاء» — Magnific\'s API, Runway (phase D) and Kling in Units (phase E), Higgsfield in dollars of its own (phase F), empty = no cap, a bad figure refused; saved in settings «ai».video_credits / video_usd with the row\'s other keys kept', async ({ page }) => {
   await start(page);
   await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
   await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click();
@@ -497,25 +591,29 @@ test('video tools decision 12: «سقف كريدت الفيديو الشهري»
   await page.evaluate(() => { location.hash = 'settings-ai'; });
   const card = page.locator('[data-vcap]');
   await expect(card).toBeVisible();
-  await expect(card.locator('#vcap-higgsfield')).toHaveValue('');
-  await card.locator('#vcap-higgsfield').fill('abc');
+  await expect(card.locator('#vcap-higgsfield')).toHaveCount(0); // Higgsfield in credits no more (phase F)
+  await expect(card.locator('#vcap-usd-higgsfield')).toHaveValue('');
+  await card.locator('#vcap-magnific').fill('abc');
+  await card.locator('#vcap-usd-higgsfield').fill('12.345'); // three decimals
   await card.locator('[data-vcap-save]').click();
   await expect(card).toContainText('اكتب رقم صحيح');
+  await expect(card).toContainText('اكتب مبلغ بالدولار');
   const ai = () => (mock.settings.find((x) => x.section === 'ai') || {}).data || {};
-  const before = Object.keys(ai()).filter((k) => k !== 'video_credits');
-  await card.locator('#vcap-higgsfield').fill('٥٠٠'); // Arabic digits are read
+  const before = Object.keys(ai()).filter((k) => k !== 'video_credits' && k !== 'video_usd');
+  await card.locator('#vcap-usd-higgsfield').fill('$٥٠٫٥'); // Arabic digits and decimal sign are read, «$» dropped
   await card.locator('#vcap-magnific').fill('2,000');
   await card.locator('#vcap-runway').fill('3000');
   await expect(card).toContainText('سقف Kling (Unit في الشهر)'); // its account's own word
   await card.locator('#vcap-kling').fill('80');
   await card.locator('[data-vcap-save]').click();
   await expect(toast(page)).toContainText('اتحفظ سقف كريدت الفيديو');
-  expect(ai().video_credits).toEqual({ higgsfield: 500, magnific: 2000, runway: 3000, kling: 80 });
-  expect(Object.keys(ai()).filter((k) => k !== 'video_credits')).toEqual(before);
+  expect([ai().video_credits, ai().video_usd]).toEqual([{ magnific: 2000, runway: 3000, kling: 80 }, { higgsfield: 50.5 }]);
+  expect(Object.keys(ai()).filter((k) => k !== 'video_credits' && k !== 'video_usd')).toEqual(before);
   // empty again = no cap
   await page.locator('[data-vcap] #vcap-magnific').fill('');
+  await page.locator('[data-vcap] #vcap-usd-higgsfield').fill('');
   await page.locator('[data-vcap] [data-vcap-save]').click();
-  await expect.poll(() => ai().video_credits).toEqual({ higgsfield: 500, runway: 3000, kling: 80 });
+  await expect.poll(() => [ai().video_credits, ai().video_usd]).toEqual([{ runway: 3000, kling: 80 }, {}]);
 });
 
 // CI 1 Dec (PR #93, one run of two): the video tools list answers whenever the server does, and its redraw came at once — between a

@@ -22,7 +22,7 @@
 ## المراحل
 - **أ — الاختيار** (من غير مواقع جديدة): القايمة على الأدوات المربوطة دلوقتي (Magnific الـ Space · Higgsfield MCP · Google Veo)، الموديل، الصوت، التكلفة والموافقة، وسؤال الناقص والفشل. السيرفر (`ai-images` `video_*`) بياخد الأداة والموديل من الكامبين بدل `videoPick` الافتراضي، ويرفض أداة مش مربوطة / موقوفة.
 - **ب — fal.ai:** كارت في «الربط بالمنصات» (مفتاح في Vault) + طبقة `providers/fal.ts` (queue: submit → status → result) + موديلاتها في `VIDEO_PROVIDERS` بأسعارها.
-- ~~**ج — Sora 2** (مفتاح OpenAI الموجود)~~ (اتشالت — السطر اللي تحت) · **د — Runway** · **هـ — Kling مباشر.**
+- ~~**ج — Sora 2** (مفتاح OpenAI الموجود)~~ (اتشالت — السطر اللي تحت) · **د — Runway** · **هـ — Kling مباشر** · **و — Higgsfield بمفتاح الـ API بدل الـ MCP** (صفوت 3 ديسمبر — تحت).
 - **ج اتشالت من الخطة (صفوت 1 ديسمبر — «نشيلها من الخطة»):** OpenAI قفلت Videos API وموديلات Sora 2 يوم 24 سبتمبر 2026 من غير بديل (صفحة الـ deprecations على developers.openai.com — اتقرت 1 ديسمبر)، فمفيش حاجة تتبني عليها؛ والموديلات القوية (Veo · Kling · Seedance) موجودة خلاص في fal.ai وRunway وKling المباشر.
 
 ## المرحلة أ — التنفيذ
@@ -57,3 +57,41 @@
 23. **الربط** (الكتلة 17 بالقرار ده): كارت «Kling (فيديو)» في «الربط بالمنصات › الذكاء الاصطناعي» — المفتاح في Vault `app_kling` → `KLING_API_KEY` (`0190`)، والاختبار قراية باقات الحساب (`GET /account/costs` — ببلاش، بيقول الـ Units الفاضلة في الباقات الشغّالة)، والبوب أب بيقول المفتاح منين (`kling.ai/dev/api-key`) ومن غير IP allowlist (عناوين سيرفر Supabase بتتغيّر)، و«إيقاف مؤقت» / «فصل» بمفتاح `kling`؛ وسطره في `CARD_DESC` / `CONN_OF` / `FIELDS_OF` / `KEY_HOWTO` / `PAUSE_KEY`، وفي `PLATFORMS` (الشات) و`systemsOf` («الفيديو والصوت»)، وسقفه في «سقف كريدت الفيديو الشهري» بالـ Units. **ومعاها:** رسالة «الأداة مش مربوطة» وسقف الكريدت في الكامبين بقوا يسمّوا fal.ai وRunway وKling صح (`TOOL_NAME` في `IBMarketing` — كانت بتقول «الجسر لـ Magnific» لـ fal.ai وRunway).
 - **الاختبارات:** `tests/domain/video-tools.test.mjs` (الموديلات بأسعارها والتقريب وكلمة «Unit»)، `tests/functions/settings-link.test.mjs`، Deno `ai-images` (الـ body لكل موديل والأكواد والـ hosts والحجز والـ WebP والـ poll)، `supabase/tests/rls_kling_key.sql`، و`tests/e2e/marketing-video.spec.mjs` («video tools E» والسقف بالـ Units) و`tests/e2e/settings.spec.mjs` (الكارت).
 - **التجربة الحقيقية** محتاجة مفتاح Kling من صفوت (`kling.ai/dev/api-key`) وباقة Units (`kling.ai/dev/pricing`) — النشر `tools/deploy.md` §2.7.168. **أول مقطع حقيقي يتأكد منه:** host الفيديو في `outputs[].url` (الوثايق بتقول «hotlink protection» من غير ما تسمّي الـ host — لو طلع برّه `*.klingai.com` التحميل بيفشل وبيتقال).
+
+## المرحلة و — Higgsfield بمفتاح الـ API بدل الـ MCP (صفوت 3 ديسمبر)
+الطلب: «عايز ابدل mcp ب api» وبرومبت تطبيق Higgsfield API و«حطلي موديلات الفيديوهات بس»، والإجابات على 12 سؤال بالاختيارات (3 ديسمبر). اتقرا من Higgsfield نفسه (3 ديسمبر، `docs.higgsfield.ai`): الطلب `POST https://api.higgsfield.ai/<endpoint>` بـ `Authorization: Key <المفتاح>` و`Idempotency-Key` → `request_id`؛ `GET /requests/{id}/status` (queued · in_progress · completed · failed · nsfw · canceled)؛ `POST /requests/{id}/cancel` (202 اتلغى · 400 بدأ · 404)؛ `POST /estimate/<endpoint>` ببلاش (`{ usd }`)؛ `POST /files/generate-upload-url` وبعده PUT بالبايتات بهيدرات الرفع بس من غير المفتاح؛ والفاشل وnsfw والملغي مابيتحسبوش. الموديلات الـ 67 والـ schema بتاع كل واحد في `docs/superpowers/reference/higgsfield-video-models.json` (الاختبار بيقارن الكتالوج بيه).
+24. **المفتاح:** خانة واحدة «مفتاح الـ API» في كارت Higgsfield، بيتلزق زي ما هو من open.higgsfield.ai (لو قبله «Key » بيتشال — `drop` في `_shared/settings-link.js`). بيتحفظ في Vault `app_higgsfield` → `HIGGSFIELD_API_KEY` (المسار موجود من `0175` — مفيش migration)، والكارت بيعرض آخر 4 حروف بس، والاختبار `/estimate` لمقطع Seedance 2.5 خمس ثواني 720p ببلاش. زرار الكارت «اربط مفتاح الـ API» (`CONNECT_OF` / `LABEL_OF` في الكتلة 17 — بالقرار ده). الـ MCP بتاع Higgsfield مابقاش بيتنادى للفيديو.
+25. **الكتالوج:** كل workflows الفيديو في الـ API — 67 موديل في 22 عيلة، من غير موديلات الصور — في `HF_ROWS` بتاع `IBVideoTools` (`app/js/pages/video-tools.js` = `_shared/video-tools.js` بالحرف):
+    - **28 «من صورة»:** بياخدوا كادر المشهد.
+    - **25 «من كلام»:** وبيبعتوا صورة المشهد كمان لو الموديل بياخدها.
+    - **14 «من فيديو»:** محتاجين فيديو أصلي لكل مشهد.
+
+    لكل موديل `kind` و`co` (الشركة) و`way` و`hf` (خاناته: الصورة · الفيديو · المرجعيات · الجودات · النسب · طول البرومبت · الصوت · الستايل). القايمة «الشركة وبعدين الموديل»، وكل موديل جنبه «من صورة / من كلام / من فيديو» (`companies` / `label`). الافتراضي **MiniMax H3 «من صورة»**. أي id قديم (Magnific أو أيام الـ MCP) بيتقري كموديل الـ API بتاعه بنفس القاعدة في الصفحة والسيرفر (`old` / `canon`)، والكامبين بتكتب الـ id الجديد مع أول توليد.
+26. **الجودة والنسبة:** الجودة 720p افتراضي لو الموديل بيديها، وإلا جودته الوحيدة، والعضو بيغيّرها من «الجودة» في الكارت (`quality`). النسبة «auto» لو المقطع ماشي ورا الكادر، وإلا الأقرب لمقاس الكامبين (`shape`).
+27. **الفيديو الأصلي** للموديلات «من فيديو»:
+    - تحت كل مشهد في «البناء»: «ارفع فيديو (MP4 لحد 50 ميجا)» (بيتحفظ `<الكامبين>/src-….mp4`)، أو «أو فيديو من الكامبين» (المرفوع والمقاطع اللي اتعملت قبل كده — `campaignVideos`).
+    - «ولّد» من غير فيديو لكل مشهد = مفيش نداء.
+    - الكادر والفيديو بيترفعوا على Higgsfield من السيرفر: `generate-upload-url` ثم PUT من غير المفتاح، والـ `public_url` بيتاخد بعد ما الـ PUT ينجح بس، ولينك الرفع عمره ما يتسجل.
+    - **Genjutsu Restyle** بستايل من قايمة Higgsfield نفسها (`video_presets`)، والكامبين بتحفظ الـ id بس (`w.media.video.preset`).
+28. **السعر والسقف:**
+    - سعر كل مقطع من `/estimate` بتاع Higgsfield نفسه.
+    - «ولّد المقاطع» بيقول السعر مع البداية من غير بوب أب سؤال («السعر بس من غير سؤال»).
+    - الصرف على **سقف شهري لـ Higgsfield لوحده بالدولار** (`settings.ai.video_usd.higgsfield` — كارت «سقف كريدت الفيديو الشهري»، `IBVideoCaps.USD_TOOLS`). بيتحجز بالسنت: `ai_video_credits_start` بـ `credits` = السنتات و`cost_usd = 0`، فسقف الـ AI والمساعدين مابيتأثروش.
+    - لما السقف يخلص الفيديوهات بس بتقف (402 `credit_cap` بـ `unit: 'usd'`).
+29. **من غير مرتين:**
+    - صف المهمة بيتكتب الأول بمفتاح `Idempotency-Key` والـ body (`hf_idem` / `hf_body` — للسيرفر بس، و`jobView` بيشيلهم).
+    - الطلب اللي رده ضاع (timeout · شبكة · 5xx) بيفضل «بيتبعت»، و`video_poll` بيبعته تاني **بنفس المفتاح والـ body** لحد 24 ساعة، وHiggsfield بيرجّع نفس الطلب. عمره ما بيبعت POST جديد.
+    - الرفض الأكيد = المهمة فشلت والسنتات رجعت.
+30. **المتابعة:** بالـ poll لما حد يفتح الكامبين (مفيش webhooks)، و«في طابور Higgsfield» بتظهر على المقطع.
+    - **«إلغاء» حقيقي:** `video_cancel` → `POST /requests/{id}/cancel`.
+    - الملغي والفاشل وnsfw بيرجّعوا السنتات على السقف (`hfRefund`).
+    - المقطع اللي بدأ = «بدأ يتعمل على Higgsfield خلاص — مايتلغيش» (409 `started`).
+31. **الأخطاء بكلامنا** (`HF_WHY` / `HF_SHORT`): المفتاح (401) · الرصيد (403) · الموديل (404) · البيانات (400 / 422) · واقف مؤقتًا (423) · الطابور (429) · Higgsfield مشغول (5xx) · الرفع. نص Higgsfield عمره ما يتسجل ولا يتعرض.
+- **الاختبارات:**
+  - `tests/domain/video-tools.test.mjs`: الـ 67 قصاد ملف الوثايق، الجودة والنسبة، و`canon`.
+  - `tests/domain/video-caps.test.mjs` و`tests/functions/settings-link.test.mjs`.
+  - Deno `ai-images`: المدخلات، الرفع، السعر، الحجز بالسنت، الإرسال تاني بنفس المفتاح، الإلغاء، والـ poll. وDeno `settings-admin`.
+  - `tests/e2e/marketing-video.spec.mjs`: «video tools A» و«video tools F» ×2. و`tests/e2e/settings.spec.mjs`: «video tools F».
+- **التجربة الحقيقية** محتاجة مفتاح Higgsfield API من صفوت (open.higgsfield.ai › API Keys) ورصيد API بالدولار — النشر `tools/deploy.md` §2.7.200. **مااتجرّبش على مفتاح حقيقي** (المفتاح ماتحطش في الجلسة). أول مقطع حقيقي يتأكد فيه من حاجتين:
+  - **host الفيديو بعد ما يخلص:** الكود بيقبل `higgsfield.ai` والـ CDN بتاعها و`*.cloudfront.net`. لو طلع host تاني المقطع بيفشل `host:<الاسم>` من غير صرف تاني، والاسم يتضاف في سر `VIDEO_HOSTS`.
+  - **شكل المفتاح:** `id:secret` ولا مفتاح واحد — الخانة بتقبل الاتنين.

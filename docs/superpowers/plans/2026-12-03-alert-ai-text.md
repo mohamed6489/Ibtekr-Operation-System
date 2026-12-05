@@ -33,4 +33,4 @@
 
 ## النشر
 
-`tools/deploy.md` §2.7.200 — `ai-content` بس (الصفحة مع `main`).
+`tools/deploy.md` §2.7.201 — `ai-content` بس (الصفحة مع `main`).

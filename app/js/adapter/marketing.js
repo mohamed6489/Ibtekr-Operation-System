@@ -458,7 +458,11 @@
     const r = await invoke('ai-images', Object.assign({ action: 'video_quote', campaign_id: cid, piece }, Array.isArray(scenes) ? { scenes: scenes.map(Number) } : {}));
     if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
     const b = r.body || {}; const n = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x));
-    return { ok: true, tool: String(b.tool || ''), model: String(b.model || ''), unit: String(b.unit || ''), amount: n(b.amount), seconds: Array.isArray(b.seconds) ? b.seconds.map(Number) : [], cap: n(b.cap), used: n(b.used) };
+    // phase ز: a part a tool (each scene on its own way, tool and model) — the page shows every part's cost before «ولّد»
+    const part = (x) => ({ tool: String(x.tool || ''), model: String(x.model || ''), models: Array.isArray(x.models) ? x.models.map(String) : [String(x.model || '')], unit: String(x.unit || ''), amount: n(x.amount),
+      seconds: Array.isArray(x.seconds) ? x.seconds.map(Number) : [], scenes: Array.isArray(x.scenes) ? x.scenes.map(Number) : null, cap: n(x.cap), used: n(x.used) });
+    const parts = Array.isArray(b.parts) ? b.parts.filter((x) => x && typeof x === 'object').map(part) : [];
+    return { ok: true, tool: String(b.tool || ''), model: String(b.model || ''), unit: String(b.unit || ''), amount: n(b.amount), seconds: Array.isArray(b.seconds) ? b.seconds.map(Number) : [], cap: n(b.cap), used: n(b.used), parts: parts.length ? parts : null };
   }
   const videoMusic = (cid, piece, type) => videoCall('video_music', cid, piece, { type }, 'music');
   const videoAssemble = (cid, piece) => videoCall('video_assemble', cid, piece, {}, 'assemble');

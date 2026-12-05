@@ -123,18 +123,6 @@
 /* decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات … مربوط او مش مربوط»): every video tool a card — its name, how it bills and its
    models, its account's state as a chip (green «مربوط» · orange «موقوف مؤقتًا» · grey «مش مربوط»); the picked one framed in green with
    a check; one not linked dashed and quieter, still pressable (it says where it is linked) */
-.cw-tools { display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;min-width:0 }
-.cw-tool { display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;text-align:start;cursor:pointer }
-.cw-tool:hover { border-color:var(--color-brand-default);background:var(--color-bg-hover) }
-.cw-tool:focus-visible { outline:2px solid var(--color-brand-default);outline-offset:2px }
-.cw-tool.on { border:2px solid var(--color-brand-default);padding:9px 11px;background:var(--color-brand-subtle-bg) }
-.cw-tool.st-off,.cw-tool.st-paused { border-style:dashed;background:transparent }
-.cw-tool.st-off .cw-tool-h b,.cw-tool.st-off .cw-tool-s { color:var(--color-text-secondary) }
-.cw-tool.st-loading { cursor:progress }
-.cw-tool-h { display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0 }
-.cw-tool-h b { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:22px }
-.cw-tool-h .ic { flex:none;color:var(--color-brand-default) }
-.cw-tool-s { font-size:12px;line-height:18px;color:var(--color-text-secondary) }
 .cw-lnk { display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:999px;font-size:12px;line-height:20px;font-weight:600;white-space:nowrap;background:var(--color-bg-container);color:var(--color-text-secondary) }
 .cw-lnk>i { flex:none;width:7px;height:7px;border-radius:50%;background:currentColor }
 .cw-lnk.st-on { background:var(--color-success-bg);color:var(--color-success-text) }
@@ -925,3 +913,18 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 @container aihost (max-width:379px) {
   :is(#pg-marketing,#pg-ai,.ai-host).ai-host .mk-welcome .mk-agent-chips { grid-template-columns:minmax(0,1fr) }
 }
+
+/* video tools phase ز (Safwat 5 Dec — the way first, then the tool, then its model; each scene its own): «طريقة المشهد» under the scene's
+   head — one press opens the three menus for this scene; a scene of its own carries «للمشهد ده» */
+:is(#pg-marketing,#pg-ai) .cw-sway { display:flex;align-items:center;gap:8px;width:100%;min-width:0;margin:2px 0 0;padding:6px 10px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;font-size:13px;line-height:20px;text-align:start;cursor:pointer }
+:is(#pg-marketing,#pg-ai) .cw-sway:hover { border-color:var(--color-brand-default);background:var(--color-bg-hover) }
+:is(#pg-marketing,#pg-ai) .cw-sway:focus-visible { outline:2px solid var(--color-brand-default);outline-offset:2px }
+:is(#pg-marketing,#pg-ai) .cw-sway.own { border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg) }
+:is(#pg-marketing,#pg-ai) .cw-sway > .ic { flex:none;color:var(--color-brand-default) }
+:is(#pg-marketing,#pg-ai) .cw-sway-t { flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+:is(#pg-marketing,#pg-ai) .cw-sway small,:is(#pg-marketing,#pg-ai) .cw-sway .tag { flex:none }
+:is(#pg-marketing,#pg-ai) .cw-sway:disabled { cursor:default;opacity:.7 }
+/* the cost before «ولّد» with a part a tool */
+.cw-vt-part + .cw-vt-part { margin-top:10px;padding-top:10px;border-top:1px solid var(--color-border-subtle) }
+/* the way a row, then the tool and its model a row (decision 37) */
+.cw-vt-rows { display:flex;flex-direction:column;gap:12px;min-width:0 }

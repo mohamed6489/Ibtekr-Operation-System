@@ -76,6 +76,21 @@ function withRules(rules: any[], more: (s: any) => void = () => {}, rpc?: Record
   return setup({ seed, rpc });
 }
 
+// the system's variables (Safwat 3 Dec — «يقترحه وأوافق», docs/superpowers/plans/2026-12-05-alert-vars.md): an order rule's template naming
+// them → the values in the body and only those in alerts.meta.x (the total, the payment's word, the governorate's name, the day) — never a phone
+Deno.test('rules: an order rule whose template names system variables writes their values in the body and meta.x (only the named ones, no phone, no address)', async () => {
+  const s = withRules([rule('r-vars', { name: 'مستني التأكيد', element: 'orders', type: 'confirm', state: 'غير مؤكد', roles: ['admin'],
+    template: '{العميل} · {إجمالي_الأوردر}\nالدفع: {طريقة_الدفع} · {المحافظة} · {التاريخ}' })], (seed) => {
+    Object.assign(seed.orders[1], { total: 1250, deposit: 200, payment_method: 'cod', customer_state: 'EG-01', attr_type: 'utm', utm_source: 'ig', customer_phone: '01055555555', customer_address: 'شارع 9' });
+    seed.woo_states = [{ code: 'EG-01', name: 'القاهرة' }];
+  });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const a = s.db.rows('alerts').find((x: any) => x.rule_id === 'r-vars');
+  assertEquals(a.body, 'هدى · 1,250 ج.م\nالدفع: نقدًا عند الاستلام · القاهرة · 08/11/2026');
+  assertEquals(a.meta.x, { 'إجمالي_الأوردر': '1,250 ج.م', 'طريقة_الدفع': 'نقدًا عند الاستلام', 'المحافظة': 'القاهرة', 'التاريخ': '08/11/2026' }, 'only the named ones (no source, no deposit)');
+  assertFalse(/0105555|شارع/.test(JSON.stringify(a)), 'no phone, no address');
+});
+
 Deno.test('rules: a «state» rule (an unconfirmed order) → a row per member of its roles who sees orders, under its sub-section; renewed by its repeat; hidden once the order leaves the state', async () => {
   const s = withRules([rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', template: '{الرقم} لسه ما اتأكدش — {التفاصيل}' })]);
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
@@ -1094,7 +1109,7 @@ Deno.test('0213 «المبتكرين»: the alert\'s own maker gets his message 
   assertFalse(/منى|هدى|0109/.test(JSON.stringify(out) + msg[0].text), 'no customer, no phone');
   assertEquals([s.graph.length, s.mails.length], [0, 0], 'WhatsApp 2 is the bridge\'s — no Meta call, no e-mail');
   assertEquals(r.body.notif.planned, 1);
-  assertEquals(r.body.notif.outside, { queued: 1, sent: 0, failed: 0, no_contact: 0, not_linked: 0, off: 0, stale: 0, capped: 0 });
+  assertEquals(r.body.notif.outside, { queued: 1, sent: 0, failed: 0, no_contact: 0, not_linked: 0, off: 0, stale: 0, capped: 0, opted_out: 0 });
   // the same day: the rule ran already — nothing again
   await cron({ ...s.deps, now: () => '2026-11-08T09:00:00.000Z' });
   assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [1, 1]);
@@ -1208,7 +1223,7 @@ Deno.test('0214: the makers\' number on Meta — the alert\'s message goes out a
   const msg = s.db.rows('cs_messages');
   assertEquals(msg.map((m: any) => [m.kind, m.delivery, m.external_id, m.meta.mode, m.meta.tpl, m.meta.notif]), [['auto', 'sent', 'wamid.1', 'template', 'ibtekr_alert', 'r-mk']]);
   assertEquals(s.db.rows('notif_ext_out').map((x: any) => [x.result, x.channel]), [['sent', 'wa2']]);
-  assertEquals(r.body.notif.outside, { queued: 0, sent: 1, failed: 0, no_contact: 0, not_linked: 0, off: 0, stale: 0, capped: 0 });
+  assertEquals(r.body.notif.outside, { queued: 0, sent: 1, failed: 0, no_contact: 0, not_linked: 0, off: 0, stale: 0, capped: 0, opted_out: 0 });
   // he answered an hour ago on another makers' number on Meta (wa4): the next message goes out there, as text, by wa4's own link
   const C4 = '00000000-0000-4000-8000-0000000000c4';
   const t = metaSetup([{ id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'qr', status: 'connected' }, { id: 'wa4', name: 'واتساب 4 · المبتكرين', audience: 'vendors', kind: 'meta', status: 'connected', cap_per_day: 150 }], (seed) => {
@@ -1235,6 +1250,115 @@ Deno.test('0214: a makers\' number on Meta without its link (paused or unlinked)
   const cr = await cron(c.deps);
   assertEquals([c.graph.length, cr.body.notif.outside.capped], [0, 1]);
   assertEquals(c.db.rows('notif_ext_out').map((x: any) => [x.result, x.sent_at]), [['sent', '2026-11-08T06:00:00.000Z'], ['queued', '2026-11-08T06:00:00.000Z'], [null, null]], 'kept for tomorrow');
+});
+
+// ---------------------------------------------------------------- «العملاء» (0217 — Safwat 3 Dec, docs/superpowers/plans/2026-12-05-customer-alerts.md)
+// «المستخدم يقدر يحدد تنبيهات تتبعت للعميل مباشرة … على حسب القنوات الارسال اللي المستخدم مختارها و معلومات العميل متاح لو عامل حساب تجيلو علي الايميل»
+const WA1Q = { id: 'wa1', name: 'واتساب 1 — العملاء', audience: 'customers', kind: 'qr', status: 'connected' };
+const CUS = '00000000-0000-4000-8000-0000000000c1';
+const cuRule = (x: any = {}) => rule('r-cu', { name: 'أوردرك اتشحن', element: 'customers', type: 'order_status', state: 'قيد الشحن', roles: [], channels: ['whatsapp'], instant: true, last_run: '2026-11-08T07:45:00.000Z', ...x });
+const cuSeed = (seed: any) => {
+  seed.settings[0].data.channels = { email: false, whatsapp: false }; // the team's WhatsApp switch is not the customer's
+  seed.cs_channels = [{ ...WA1Q }];
+  seed.orders.push({ id: 2401, number: '2401', customer_name: 'منى أحمد', customer_phone: '01055555555', customer_address: 'شارع 9', status: 'قيد الشحن', confirm: 'مؤكد بعربون', total: 1250, deposit: 200, payment_method: 'cod',
+    bosta_tracking: '7845120369', placed_at: '2026-11-07T09:00:00Z', raw: { customer_id: 0, billing: { email: 'mona@x.test' } } });
+  seed.order_items.push({ id: 3401, order_id: 2401, sub_order_id: 501, vendor_id: seed.vendors[0].id, name: 'سلة راتان', qty: 2, status: 'جاهز للشحن من المبتكر للعميل', pulled: false, removed: false });
+  seed.order_events = [{ id: 21, at: '2026-11-08T07:50:00Z', order_id: 2401, item_id: null, actor: ADMIN, source: 'user', kind: 'status', old_value: 'جاري التنفيذ', new_value: 'قيد الشحن' },
+    { id: 22, at: '2026-11-08T07:51:00Z', order_id: 2401, item_id: 3401, actor: ADMIN, source: 'user', kind: 'item_status', old_value: 'قيد التنفيذ', new_value: 'جاهز للشحن من المبتكر للعميل' }];
+  seed.cs_customers = [{ id: CUS, phone: '01055555555', name: 'منى أحمد', consent: true, auto_consent: true, blocked_at: null, merged_into: null }];
+  seed.cs_conversations = []; seed.cs_messages = [];
+};
+const cuSetup = (x: any = {}, more: (seed: any) => void = () => {}, rpc?: Record<string, (a: any) => unknown>) => withRules([cuRule(x)], (seed) => { cuSeed(seed); more(seed); }, rpc);
+
+Deno.test('0217 «العملاء»: the order\'s own customer gets his message on a customers\' number — queued on his conversation for the bridge (made by his phone); never the bell; the team\'s WhatsApp switch is not his; once per order and state', async () => {
+  const s = cuSetup();
+  const d = await call(s.deps, { action: 'tick', dry: true }); assertEquals(d.body.ext, 1, 'the dry tick counts his message');
+  assertEquals(s.db.rows('notif_ext_out').length, 0, 'a dry tick writes nothing');
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cu').length, 0, 'no bell');
+  const out = s.db.rows('notif_ext_out');
+  assertEquals(out.map((x: any) => [x.rule_id, x.entity_id, x.order_id, x.vendor_id ?? null, x.ch, x.result, x.channel]), [['r-cu', 'cus:o:2401:قيد الشحن', 2401, null, 'whatsapp', 'queued', 'wa1']]);
+  assertFalse(/0105|mona@|شارع/.test(JSON.stringify(out)), 'no phone, no e-mail, no address in the outbox');
+  const conv = s.db.rows('cs_conversations');
+  assertEquals(conv.map((c: any) => [c.channel, c.seg, c.platform, c.customer_id, c.external_id, c.status]), [['wa1', 'customers', 'whatsapp', CUS, '01055555555', 'مستنية العميل']]);
+  const msg = s.db.rows('cs_messages');
+  assertEquals(msg.map((m: any) => [m.conversation_id, m.kind, m.delivery, m.author, m.meta.notif, m.meta.customer]), [[conv[0].id, 'auto', 'queued', null, 'r-cu', true]]);
+  assertEquals(msg[0].text, 'أهلًا منى\nأوردرك رقم 2401 بقى «قيد الشحن»\nرقم التتبع: 7845120369');
+  assertEquals([s.graph.length, s.mails.length], [0, 0], 'a QR number is the bridge\'s — no Meta call, no e-mail');
+  assertEquals(r.body.notif.outside.queued, 1);
+  // the same move read again (the rule's last run put back): never twice
+  await s.db.from('notif_rules').update({ last_run: '2026-11-08T07:45:00.000Z' }).eq('id', 'r-cu');
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [1, 1]);
+});
+
+Deno.test('0217 «العملاء»: closed doors — no customers\' number linked plans nothing; the auto-reply\'s «no» is his (opted_out); a guest order has no e-mail, an account\'s gets the order\'s own address', async () => {
+  for (const [label, more] of [
+    ['the customers\' number not linked', (seed: any) => { seed.cs_channels[0].status = 'disconnected'; }],
+    ['no customers\' number (a makers\' one only)', (seed: any) => { seed.cs_channels = [{ ...WA2 }]; }],
+    ['a deleted order', (seed: any) => { seed.orders[seed.orders.length - 1].deleted_at = '2026-11-08T07:55:00Z'; }],
+    ['an order out of the state again', (seed: any) => { seed.orders[seed.orders.length - 1].status = 'مكتمل'; }],
+  ] as [string, (seed: any) => void][]) {
+    const s = cuSetup({}, more);
+    const r = await cron(s.deps); assertEquals(r.res.status, 200, label);
+    assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [0, 0], label);
+  }
+  // the auto-reply's own «no» (auto_consent off), blocked, merged: opted_out — nothing written to him
+  for (const x of [{ auto_consent: false }, { blocked_at: '2026-11-01T00:00:00Z' }, { merged_into: '00000000-0000-4000-8000-0000000000c2' }]) {
+    const s = cuSetup({}, (seed) => { Object.assign(seed.cs_customers[0], x); });
+    const r = await cron(s.deps);
+    assertEquals([s.db.rows('notif_ext_out')[0].result, s.db.rows('cs_messages').length, s.db.rows('cs_conversations').length, r.body.notif.outside.opted_out], ['opted_out', 0, 0, 1], JSON.stringify(x));
+  }
+  // not a customer of ours (no row for the phone): no contact
+  const n = cuSetup({}, (seed) => { seed.cs_customers = []; });
+  await cron(n.deps); assertEquals(n.db.rows('notif_ext_out')[0].result, 'no_contact');
+  // e-mail: a guest order (customer_id 0) has none; an order from an account → the order's own address, his message; the switch off = nothing
+  const g = cuSetup({ channels: ['email'] }, (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; });
+  const gr = await cron(g.deps);
+  assertEquals([g.mails.length, g.db.rows('notif_ext_out')[0].result, gr.body.notif.outside.no_contact], [0, 'no_contact', 1]);
+  const a = cuSetup({ channels: ['email', 'whatsapp'] }, (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; seed.orders[seed.orders.length - 1].raw = { customer_id: 77, billing: { email: 'mona@x.test' } }; });
+  await cron(a.deps);
+  assertEquals(a.mails.map((m: any) => [m.body.to[0], m.body.subject]), [['mona@x.test', 'تحديث على أوردرك رقم 2401']]);
+  assertEquals(a.db.rows('notif_ext_out').map((x: any) => [x.ch, x.result]).sort(), [['email', 'sent'], ['whatsapp', 'queued']]);
+  assertFalse(/mona@/.test(JSON.stringify(a.db.rows('notif_ext_out'))), 'the address read at the send, kept nowhere');
+  // his «no» holds on the e-mail too (the security review — the same gate on every road to him): an account's order, no mail
+  for (const x of [{ auto_consent: false }, { blocked_at: '2026-11-01T00:00:00Z' }, { merged_into: '00000000-0000-4000-8000-0000000000c2' }]) {
+    const no = cuSetup({ channels: ['email'] }, (seed) => { seed.settings[0].data.channels = { email: true, whatsapp: false }; seed.orders[seed.orders.length - 1].raw = { customer_id: 77, billing: { email: 'mona@x.test' } }; Object.assign(seed.cs_customers[0], x); });
+    const nr = await cron(no.deps);
+    assertEquals([no.mails.length, no.db.rows('notif_ext_out')[0].result, nr.body.notif.outside.opted_out], [0, 'opted_out', 1], JSON.stringify(x));
+  }
+  const off = cuSetup({ channels: ['email'] }, (seed) => { seed.orders[seed.orders.length - 1].raw = { customer_id: 77, billing: { email: 'mona@x.test' } }; });
+  await cron(off.deps); assertEquals([off.mails.length, off.db.rows('notif_ext_out').length], [0, 0], 'the e-mail switch off: nothing');
+});
+
+Deno.test('0217 «العملاء»: a sub-order\'s products moved into the state — one message for the sub-order with its products; a move undone in the window says nothing', async () => {
+  const s = cuSetup({ name: 'منتجك جاهز', type: 'sub_status', state: 'جاهز للشحن من المبتكر للعميل' });
+  await cron(s.deps);
+  const out = s.db.rows('notif_ext_out');
+  assertEquals(out.map((x: any) => [x.entity_id, x.order_id, x.result]), [['cus:s:2401:501:جاهز للشحن من المبتكر للعميل', 2401, 'queued']]);
+  assertEquals(s.db.rows('cs_messages')[0].text, 'أهلًا منى\nتحديث على أوردرك رقم 2401: سلة راتان × 2 — «جاهز للشحن من المبتكر للعميل»');
+  const u = cuSetup({ name: 'منتجك جاهز', type: 'sub_status', state: 'جاهز للشحن من المبتكر للعميل' }, (seed) => {
+    seed.order_events.push({ id: 23, at: '2026-11-08T07:52:00Z', order_id: 2401, item_id: 3401, actor: ADMIN, source: 'user', kind: 'item_status', old_value: 'جاهز للشحن من المبتكر للعميل', new_value: 'قيد التنفيذ' });
+    seed.order_items[seed.order_items.length - 1].status = 'قيد التنفيذ';
+  });
+  await cron(u.deps); assertEquals(u.db.rows('notif_ext_out').length, 0);
+});
+
+Deno.test('0217 «العملاء»: a customers\' number on Meta sends at once by its own link (the template outside the 24 hours); the number\'s daily cap holds the rest for tomorrow', async () => {
+  const s = cuSetup({}, (seed) => { seed.cs_channels = [{ ...WA1Q, kind: 'meta' }]; });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(s.graph.map((g: any) => [g.url, g.headers.authorization, g.body.to, g.body.type, g.body.template?.name]), [['https://graph.facebook.com/v25.0/555/messages', 'Bearer wa-token-1', '201055555555', 'template', 'ibtekr_alert']]);
+  assertEquals(s.db.rows('notif_ext_out').map((x: any) => [x.result, x.channel]), [['sent', 'wa1']]);
+  assertEquals(s.db.rows('cs_messages').map((m: any) => [m.delivery, m.external_id, m.meta.mode, m.meta.tpl]), [['sent', 'wamid.1', 'template', 'ibtekr_alert']]);
+  // the number's cap (1 today) already spent: the message waits, nothing made on his side
+  const c = cuSetup({}, (seed) => {
+    seed.settings.push({ section: 'cs', data: { auto: { daily: { wa1: 1 } } } });
+    seed.notif_ext_out = [{ id: 1, rule_id: 'r-cu', entity_id: 'old', order_id: 1001, ch: 'whatsapp', title: '', body: 'قبل كده', at: '2026-11-08T06:00:00.000Z', sent_at: '2026-11-08T06:00:00.000Z', result: 'queued', channel: 'wa1' }];
+  });
+  const cr = await cron(c.deps);
+  assertEquals(cr.body.notif.outside.capped, 1);
+  assertEquals(c.db.rows('notif_ext_out').map((x: any) => [x.entity_id, x.result, x.sent_at]), [['old', 'queued', '2026-11-08T06:00:00.000Z'], ['cus:o:2401:قيد الشحن', null, null]], 'kept for tomorrow');
+  assertEquals([c.db.rows('cs_messages').length, c.db.rows('cs_conversations').length], [0, 0]);
 });
 
 // ---------------------------------------------------------------- the saved reports sent at their time (0195 — Safwat 1 Dec, dec1-requests 4.1)

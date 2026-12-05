@@ -241,21 +241,27 @@
   }
 
   // Safwat 3 Dec («حطلي امكانية كتابة نص التنبيه بالذكاء الاصطناعي» — docs/superpowers/plans/2026-12-03-alert-ai-text.md): an alert's text —
-  // the team's card or the maker's own message (0213) — written by the AI from the rule (its name, element › type › state, its other parts)
+  // the team's card, the maker's own message (0213) or the customer's own message (0217 — a rule of «العملاء») — written by the AI from the
+  // rule (its name, element › type › state, its other parts)
   // and the box's draft; ai-content «alert» takes the variables from the catalogue and returns { text } for the box. Nothing is saved here:
   // the admin reviews it and presses «حفظ». The admin only (the form is the admin's); the draft and the answer never go to a log.
   async function alertText(req) {
     if (!isAdmin()) return { ok: false, reason: 'forbidden' };
     const q = req || {}; const r0 = q.rule && typeof q.rule === 'object' ? q.rule : {};
     const part = (x) => ({ element: String((x && x.element) || '').slice(0, 24), type: String((x && x.type) || '').slice(0, 24), state: String((x && x.state) || '').slice(0, 60) });
-    const target = q.target === 'maker' ? 'maker' : 'team';
+    const target = q.target === 'maker' || q.target === 'customer' ? q.target : 'team';
     const body = { action: 'alert', target, draft: String(q.draft || '').replace(/[<>]/g, '').slice(0, 600),
       rule: Object.assign({ name: String(r0.name || '').replace(/[<>]/g, '').slice(0, 80), mode: r0.mode === 'report' ? 'report' : 'single', conds: (Array.isArray(r0.conds) ? r0.conds : []).slice(0, 6).map(part) }, part(r0)) };
     const notes = cleanNotes(q.notes); if (notes) body.notes = notes; // the member's instructions (IBAIAsk) — never logged
     const r = await invoke(body); if (!r.ok) return r;
     const text = typeof r.body.text === 'string' ? r.body.text.replace(/[<>]/g, '').trim() : '';
+    // what the admin is asked (2026-12-05-alert-vars.md): a system variable to add ({ key, known: true, mean, inText }), data no variable
+    // holds ({ key, known: false, why }) — names and short lines only
+    const line = (v, n) => String(v == null ? '' : v).replace(/[<>{}]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const needs = (Array.isArray(r.body.needs) ? r.body.needs : []).filter((x) => x && typeof x.key === 'string' && line(x.key, 30)).slice(0, 8)
+      .map((x) => (x.known === true ? { key: line(x.key, 30), known: true, mean: line(x.mean, 120), inText: x.inText === true } : { key: line(x.key, 30), known: false, why: line(x.why, 140) }));
     log('assistant.alert', target, 'notif_rules', null);
-    return text ? Object.assign(answer(r.body), { text }) : { ok: false, reason: 'empty' };
+    return text ? Object.assign(answer(r.body), { text, needs }) : { ok: false, reason: 'empty' };
   }
 
   window.IBAI = { extract, can, write, studio, shotPrompts, assistant, history, photoOf, settings, saveSettings, monthSpend, spendBreakdown, estCost, alertText, MODELS, EFFORTS, EST_COST };

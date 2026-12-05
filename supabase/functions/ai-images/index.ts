@@ -1325,9 +1325,12 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
       let video: Json | null = null;
       const vp = t.kind === 'فيديو' && typeof w.slide === 'number' ? (Array.isArray(camp.state?.pieces) ? camp.state.pieces : []).find((x: Json) => isObj(x) && x.id === w.piece) : null;
       const vw = isObj(camp.state.w) ? camp.state.w : {}; const vmedia: Json = isObj(vw.media) && isObj(vw.media.video) ? vw.media.video : {};
-      const spaceClips = typeof vmedia.tool !== 'string' || vmedia.tool === 'space'; // video tools decision 13: another tool makes the clips itself
+      // video tools decision 13: another tool makes the clips itself — a scene of its own (phase ز) on the Space has its own model
+      const own: Json | null = isObj(vp) && Array.isArray(vp.scenes) && isObj(vp.scenes[w.slide as number]) && isObj(vp.scenes[w.slide as number].pick) ? vp.scenes[w.slide as number].pick : null;
+      const ownTool = own && typeof own.tool === 'string' && VT.tool(own.tool) ? own.tool as string : null;
+      const spaceClips = ownTool ? ownTool === 'space' : typeof vmedia.tool !== 'string' || vmedia.tool === 'space';
       if (spaceClips && isObj(vp) && Array.isArray(vp.scenes) && isObj(vp.scenes[w.slide as number])) {
-        const vm: Json = videoModelOf(typeof vp.model === 'string' ? vp.model : '') ?? {};
+        const vm: Json = videoModelOf(ownTool && typeof own!.model === 'string' ? own!.model : typeof vp.model === 'string' ? vp.model : '') ?? {};
         const a: Json | null = clipArgs({ model: vm.id, size: vp.size, res: vp.res, piece: vp, w: vw, notes: vmedia.notes, scene: vp.scenes[w.slide as number], imageRef: null, folder: null });
         if (a && a.slug) video = { slug: a.slug, prompt: a.prompt, aspect: a.aspectRatio, duration: a.duration, resolution: a.resolution, sound: a.withSoundEffects === true, noMusic: a.noMusic === true };
       }
@@ -1561,6 +1564,30 @@ function campaignTool(cfg: ImgCfg, w: Json, p: Json): VPick {
   if (!own && tool === 'veo' && VT.has('veo', String(vd.model))) return { tool, model: String(vd.model), own: false };
   return { tool, model: VT.model(tool, '').id, own: !!own };
 }
+// phase ز (Safwat 5 Dec — the way first, then the tool, then its model; each scene its own: decisions 37 and 38): a scene's way, tool and
+// model — its own pick (s.pick = { way, tool, model }, the member's for this scene) when the tool and the model are the catalog's and
+// the model makes the way, else the campaign's (its tool and model, and its way — an old campaign's = «من صورة» when its model makes
+// it: its clips were all from the scene's frame)
+type SPick = VPick & { way: string; scene: boolean };
+function scenePick(cfg: ImgCfg, w: Json, p: Json, k: number): SPick {
+  const base = campaignTool(cfg, w, p);
+  const media: Json = isObj(w.media) && isObj(w.media.video) ? w.media.video : {};
+  const sc: Json = Array.isArray(p.scenes) && isObj(p.scenes[k]) ? p.scenes[k] : {};
+  const sp: Json = isObj(sc.pick) ? sc.pick : {};
+  if (typeof sp.tool === 'string' && VT.tool(sp.tool) && typeof sp.way === 'string') {
+    const model: string | null = VT.canon(sp.tool, String(sp.model ?? ''));
+    if (model && VT.supports(sp.tool, model, sp.way)) return { tool: sp.tool, model, own: true, way: sp.way, scene: true };
+  }
+  return { ...base, way: VT.wayOf(base.tool, base.model, typeof media.way === 'string' ? media.way : ''), scene: false };
+}
+// Magnific's one call with every scene (its multi-shot — the piece's «طريقة التوليد»): only when every scene is made by the account's
+// credits from its frame with the piece's model (a scene of its own on another tool or way = each scene alone)
+function chainedOk(cfg: ImgCfg, w: Json, p: Json): boolean {
+  const m: Json = videoModelOf(typeof p.model === 'string' ? p.model : '') ?? {};
+  const scenes: Json[] = Array.isArray(p.scenes) ? p.scenes : [];
+  return p.method === 'chained' && m.multishot === true && scenes.length > 0
+    && scenes.every((_: Json, i: number) => { const s = scenePick(cfg, w, p, i); return s.tool === 'magnific' && s.way === 'image' && s.model === m.id; });
+}
 // a credits tool's monthly cap (settings «ai» video_credits.<tool>, decision 12) — null = none
 const creditCap = (cfg: ImgCfg, tool: string): number | null => { const c = isObj(cfg.ai) && isObj(cfg.ai.video_credits) ? cfg.ai.video_credits[tool] : null; return Number.isInteger(c) && c >= 0 ? c : null; };
 async function startRunCredits(deps: Deps, row: Json, tool: string, cap: number | null, credits: number) {
@@ -1592,8 +1619,10 @@ async function signedOf(deps: Deps, path: string): Promise<string | null> {
 // a scene's request to Higgsfield from the campaign and the catalog (IBVideoTools — `hf`): the scene's frame and its source video by
 // Higgsfield's own upload ('upload' — for a clip) or our signed links ('sign' — for a price, nothing uploaded); the sound, the quality
 // (720p unless the campaign picked another), the shape (the campaign's size) and a style as the campaign has them. → { body, audio } |
-// { error } — a frame, a source video or a style the model needs and the scene / campaign has not got (nothing sent, nothing uploaded)
-async function hfPrepare(deps: Deps, cid: string, p: Json, w: Json, k: number, m: Json, mode: 'upload' | 'sign'): Promise<{ body: Json; audio: boolean } | { error: Response }> {
+// { error } — a frame, a source video or a style the model needs and the scene / campaign has not got (nothing sent, nothing uploaded).
+// The scene's way (phase ز): «من وصف بس» never sends its frame (a model whose frame is optional makes it from the words alone); the
+// other ways send it where the model takes one — its start, or a reference beside the source video
+async function hfPrepare(deps: Deps, cid: string, p: Json, w: Json, k: number, m: Json, mode: 'upload' | 'sign', way = 'image'): Promise<{ body: Json; audio: boolean } | { error: Response }> {
   const media: Json = isObj(w.media) && isObj(w.media.video) ? w.media.video : {};
   const scenes: Json[] = Array.isArray(p.scenes) ? p.scenes.filter(isObj) : []; const sc = scenes[k];
   if (!sc) return { error: json(400, { error: 'bad_request', field: 'scene' }) };
@@ -1603,7 +1632,7 @@ async function hfPrepare(deps: Deps, cid: string, p: Json, w: Json, k: number, m
   if (S.vid && !src) return { error: json(400, { error: 'bad_request', field: 'source' }) };
   const preset = typeof media.preset === 'string' ? media.preset : null;
   if (S.preset && !preset) return { error: json(400, { error: 'bad_request', field: 'preset' }) };
-  const wantImg = !!img && !!(S.img || S.refs); let image: string | null = null; let video: string | null = null;
+  const wantImg = way !== 'text' && !!img && !!(S.img || S.refs); let image: string | null = null; let video: string | null = null;
   if (mode === 'sign') {
     image = wantImg ? await signedOf(deps, img as string) : null; video = src ? await signedOf(deps, src) : null;
   } else {
@@ -1636,22 +1665,31 @@ const hfQuiet = (d: Json) => { const o = { ...d }; delete o.hf_body; delete o.hf
 
 async function videoClip(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'clip', args); if ('error' in got) return got.error;
-  const { req, p, w } = got; const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
-  const scenes: Json[] = Array.isArray(p.scenes) ? p.scenes.filter(isObj) : []; if (!scenes.length) return json(400, { error: 'bad_request', field: 'scenes' });
-  const model: Json = videoModelOf(typeof p.model === 'string' ? p.model : '') ?? {}; const chained = p.method === 'chained' && model.multishot === true;
+  const { req, p, w } = got; const bridge = deps.bridge;
+  const scenes: Json[] = Array.isArray(p.scenes) ? p.scenes : []; if (!scenes.length || !scenes.every(isObj)) return json(400, { error: 'bad_request', field: 'scenes' });
+  const model: Json = videoModelOf(typeof p.model === 'string' ? p.model : '') ?? {};
+  const cfg = await settingsOf(deps); const chained = chainedOk(cfg, w, p);
   if (!chained && (req.scene == null || !scenes[req.scene])) return json(400, { error: 'bad_request', field: 'scene' });
   const jobs = await videoJobs(deps, req.campaignId, req.piece); if (openJobs(jobs).length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: openJobs(jobs).length });
   const media = isObj(w.media) && isObj(w.media.video) ? w.media.video : {};
-  const frame = chained ? scenes[0] : scenes[req.scene]; const img = typeof frame.img === 'string' ? frame.img : null;
-  if (!img) return json(400, { error: 'bad_request', field: 'image' });
-  const cfg = await settingsOf(deps); const pick = campaignTool(cfg, w, p);
+  // phase ز (decisions 37, 38 and 42): the scene's own way, tool and model — what the way takes from the scene is there before anything
+  // is asked: its frame for «من صورة» and «حركته على صورة المنتج», its video for the three «من فيديو مرجعي»; «من وصف بس» sends no frame
+  const pick = scenePick(cfg, w, p, chained ? 0 : req.scene); const way = pick.way; const need = VT.NEEDS[way] ?? VT.NEEDS.image;
+  if (!VT.supports(pick.tool, pick.model, way)) return json(400, { error: 'bad_request', field: 'way', way });
+  const frame = chained ? scenes[0] : scenes[req.scene];
+  const img = way !== 'text' && typeof frame.img === 'string' ? frame.img : null;
+  if (need.img && !img) return json(400, { error: 'bad_request', field: 'image' });
+  if (need.src && !(isObj(frame.src) && hfSourceOk(req.campaignId, frame.src.path))) return json(400, { error: 'bad_request', field: 'source' });
   if (pick.tool === 'space') return json(400, { error: 'bad_request', field: 'tool', tool: 'space' }); // the Space's clips are made on Magnific itself
   if (pick.tool === 'veo') { // phase 11 (decision 15): Google Veo with the Gemini key — a scene at a time (no multi-shot), the operation kept on the job and finished by video_poll
     if (!deps.veo || !deps.env.GEMINI_API_KEY?.trim()) return json(503, { error: 'not_configured', configured: false, provider: 'veo' });
     if (chained) return json(400, { error: 'bad_request', field: 'method' });
     const sc = scenes[req.scene]; const seconds = veoSeconds(VT.clipSeconds('veo', pick.model, Number(sc.d) || 5));
     const usd = Math.round(((VEO_USD_PER_SECOND as Record<string, number>)[pick.model] ?? 0.4) * seconds * 1e6) / 1e6;
-    const key = campaignPathOk(req.campaignId, img) ? await download(deps.db, MKT_BUCKET, img) : null;
+    // from the scene's frame («من صورة») or its words alone («من وصف بس» — no image sent, decision 39)
+    if (img && !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' });
+    const key = img ? await download(deps.db, MKT_BUCKET, img) : null;
+    if (img && !key) return json(400, { error: 'bad_request', field: 'image' });
     const prompt = line([sc.idea, sc.cam ? 'camera: ' + sc.cam : '', sc.text ? 'on-screen text: ' + sc.text : '', media.notes].filter(Boolean).join('. '), 1500);
     return await videoRun(deps, who, videoLabel(p, 'المشهد ' + (req.scene + 1)), async () => {
       const op = await deps.veo!.start({ model: pick.model, prompt, image: key ? { bytes: key.bytes, mime: key.mime } : null, aspect: String(p.size ?? '9:16'), seconds });
@@ -1663,7 +1701,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
   if (pick.tool === 'fal') { // video tools phase B: fal.ai with its key — a scene at a time (no multi-shot), the key frame by a signed link (fal fetches it when the request runs), the request's URLs kept on the job and finished by video_poll
     if (!deps.fal || !deps.env.FAL_KEY?.trim()) return json(503, { error: 'not_configured', configured: false, provider: 'fal' });
     if (chained) return json(400, { error: 'bad_request', field: 'method' });
-    if (!campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' });
+    if (!img || !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' }); // from the scene's frame only
     const sc = scenes[req.scene]; const seconds = VT.clipSeconds('fal', pick.model, Number(sc.d) || 5);
     // the model's own sound only when the campaign wants it (video tools decision 8) — silent clips cost less on fal
     const audio = media.voice === 'native' && VT.audio('fal', pick.model);
@@ -1684,7 +1722,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
   if (pick.tool === 'runway') { // video tools phase D: Runway with its key — a scene at a time (no multi-shot), the key frame by a signed link, the task id kept on the job and finished by video_poll; its credits reserved on Runway's monthly cap (decision 12)
     if (!deps.runway || !deps.env.RUNWAYML_API_SECRET?.trim()) return json(503, { error: 'not_configured', configured: false, provider: 'runway' });
     if (chained) return json(400, { error: 'bad_request', field: 'method' });
-    if (!campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' });
+    if (!img || !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' }); // from the scene's frame only
     const sc = scenes[req.scene]; const seconds = VT.clipSeconds('runway', pick.model, Number(sc.d) || 5);
     const audio = media.voice === 'native' && VT.audio('runway', pick.model); // the model's own sound only when the campaign wants it
     const credits = Number(VT.estimate('runway', pick.model, [seconds], { audio }).amount) || 0;
@@ -1704,7 +1742,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
   if (pick.tool === 'kling') { // video tools phase E: Kling direct with its key — a scene at a time, the key frame by a signed link (JPEG / PNG — Kling takes no WebP), the task id kept on the job and finished by video_poll; its Units reserved on Kling's monthly cap (decision 12)
     if (!deps.kling || !deps.env.KLING_API_KEY?.trim()) return json(503, { error: 'not_configured', configured: false, provider: 'kling' });
     if (chained) return json(400, { error: 'bad_request', field: 'method' });
-    if (!campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' });
+    if (!img || !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' }); // from the scene's frame only
     if (!/\.(png|jpe?g)$/i.test(img)) return json(400, { error: 'bad_request', field: 'image_type' }); // an uploaded WebP frame: Kling takes JPEG / PNG only
     const sc = scenes[req.scene]; const seconds = VT.clipSeconds('kling', pick.model, Number(sc.d) || 5);
     const audio = media.voice === 'native' && VT.audio('kling', pick.model); // the model's own sound only when the campaign wants it
@@ -1727,11 +1765,11 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (chained) return json(400, { error: 'bad_request', field: 'method' });
     const m = VT.model('higgsfield', pick.model);
     let prep: { body: Json; audio: boolean } | { error: Response };
-    try { prep = await hfPrepare(deps, req.campaignId, p, w, req.scene, m, 'upload'); } catch (e) { return hfQuoteFail(e); }
+    try { prep = await hfPrepare(deps, req.campaignId, p, w, req.scene, m, 'upload', way); } catch (e) { return hfQuoteFail(e); }
     if ('error' in prep) return prep.error;
     const body = prep.body; const audio = prep.audio;
     // Higgsfield's own price of this very request (its estimate — no spend), then its cents reserved on Higgsfield's monthly cap
-    let usd: number; try { usd = await deps.higgsfield!.estimate(m.id, body); } catch (e) { return hfQuoteFail(e); }
+    let usd: number; try { usd = await deps.higgsfield!.estimate(VT.endpoint(m), body); } catch (e) { return hfQuoteFail(e); }
     const cents = Math.max(1, Math.ceil(usd * 100 - 1e-9));
     return await videoRun(deps, who, videoLabel(p, 'المشهد ' + (req.scene + 1)), async (run) => {
       // the key made before the request and kept with it on the job (Idempotent requests): a lost answer is asked again with it
@@ -1739,7 +1777,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
       const job = await newJob(deps, who, req, { kind: 'clip', scene: req.scene, creation_ref: null, data: { model: m.id, provider: 'higgsfield', hf_state: 'sending', hf_idem: idem, hf_body: body, run, usd, duration: body.duration ?? null, quality: body.resolution ?? null, audio } });
       if (!job) throw new Error('db mkt_video_jobs');
       try {
-        const id = await deps.higgsfield!.submit(m.id, body, idem);
+        const id = await deps.higgsfield!.submit(VT.endpoint(m), body, idem);
         const data = { ...hfQuiet(job.data), hf_request: id, hf_state: 'queued' };
         await deps.db.from('mkt_video_jobs').update({ data, updated_at: deps.now() }).eq('id', job.id);
         return { job: jobView({ ...job, data }), usd };
@@ -1750,19 +1788,22 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
       }
     }, 0, null, { tool: 'higgsfield', credits: cents, cap: usdCapCents(cfg, 'higgsfield'), cents: true });
   }
-  // Magnific's API through the bridge: its credits estimated (the catalog's rate a second, ×1.4 for one multi-shot call — the page's
-  // METHOD_RATE) and reserved on its cap (decision 12)
-  const est = VT.estimate('magnific', model.id ?? pick.model, chained ? scenes.map((x) => Number(x.d) || 0) : [Number(scenes[req.scene].d) || 0]);
+  // Magnific's account credits through the bridge (its MCP — never its API key): its credits estimated (the catalog's rate a second, ×1.4
+  // for one multi-shot call — the page's METHOD_RATE) and reserved on its cap (decision 12) — the piece's model, or the scene's own
+  if (!bridge) return json(503, { error: 'not_configured', configured: false });
+  if (!img) return json(400, { error: 'bad_request', field: 'image' });
+  const mm: Json = chained ? model : (videoModelOf(pick.model) ?? model);
+  const est = VT.estimate('magnific', mm.id ?? pick.model, chained ? scenes.map((x) => Number(x.d) || 0) : [Number(scenes[req.scene].d) || 0]);
   const mgCredits = Math.round((Number(est.amount) || 0) * (chained ? 1.4 : 1));
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
   return await videoRun(deps, who, videoLabel(p, chained ? 'المشاهد' : 'المشهد ' + (req.scene + 1)), async () => {
     const ref = await keyframeRef(deps, token, req.campaignId, img, 'scene-' + (chained ? 1 : req.scene + 1) + '.' + img.split('.').pop());
     if (!ref) throw new BridgeError('mcp_error', null, 'key frame upload');
-    const common = { model: model.id, size: p.size, res: p.res, piece: p, w, notes: media.notes, imageRef: ref, folder: projectRef(deps.env) };
+    const common = { model: mm.id, size: p.size, res: p.res, piece: p, w, notes: media.notes, imageRef: ref, folder: projectRef(deps.env) };
     const a: Json | null = chained ? chainedArgs({ ...common, scenes }) : clipArgs({ ...common, scene: scenes[req.scene] });
     if (!a) throw new BridgeError('mcp_error', null, 'no shots');
     const id = firstId((await bridge.callTool(token, 'video_generate', a)) as Json, 'video_generate');
-    const job = await newJob(deps, who, req, { kind: 'clip', scene: chained ? null : req.scene, creation_ref: ref === id ? null : id, data: { model: model.id, duration: a.duration, ratio: a.aspectRatio, resolution: a.resolution, method: chained ? 'chained' : 'separate', frame: ref } });
+    const job = await newJob(deps, who, req, { kind: 'clip', scene: chained ? null : req.scene, creation_ref: ref === id ? null : id, data: { model: mm.id, duration: a.duration, ratio: a.aspectRatio, resolution: a.resolution, method: chained ? 'chained' : 'separate', frame: ref } });
     if (!job) throw new Error('db mkt_video_jobs');
     return { job: jobView(job) };
   }, 0, null, { tool: 'magnific', credits: mgCredits, cap: creditCap(cfg, 'magnific') });
@@ -1785,43 +1826,75 @@ async function videoTools(deps: Deps, who: Who) {
   for (const t of ['magnific', 'runway', 'kling']) { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: t }); caps[t] = { cap: creditCap(cfg, t), used: Number(data) || 0 }; }
   // phase F: Higgsfield's month against its own cap, in dollars (its runs hold cents)
   { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield'); caps.higgsfield = { cap: cap == null ? null : cap / 100, used: (Number(data) || 0) / 100, unit: 'usd' }; }
-  return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: VT.fromProvider(videoPick(cfg.ai).provider) });
+  return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: VT.fromProvider(videoPick(cfg.ai).provider), paused: await pausedLinks(deps) });
 }
-// the cost of a piece's clips before «ولّد» (decision 5): the campaign's tool and model, the seconds each clip will take — Higgsfield's
-// own price in USD (its estimate, one ask a length — phase F), Magnific's estimate, Veo's / fal.ai's USD; a credits tool says its
-// month against its cap
+// decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات … مربوط او مش مربوط»): the video platforms the admin paused for a while, each with
+// the moment it comes back (settings «integrations».paused — names and times only); a paused one is not linked meanwhile (app_secret_env)
+const PAUSABLE = ['magnific', 'higgsfield', 'gemini', 'fal', 'runway', 'kling', 'elevenlabs'];
+async function pausedLinks(deps: Deps): Promise<Json> {
+  try {
+    const { data } = await deps.db.from('settings').select('data').eq('section', 'integrations').maybeSingle();
+    const s: Json = isObj(data) && isObj(data.data) ? data.data : {}; const p: Json = isObj(s.paused) ? s.paused : {}; const off: Json = isObj(s.off) ? s.off : {};
+    const out: Json = {};
+    for (const k of PAUSABLE) {
+      const v = p[k]; if (off[k] === true || typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(v)) continue;
+      const t = Date.parse(v); if (Number.isFinite(t) && t > Date.now()) out[k] = new Date(t).toISOString();
+    }
+    return out;
+  } catch { return {}; }
+}
+// the cost of a piece's clips before «ولّد» (decision 5): each scene on its own tool and model (phase ز — decision 38), the seconds each
+// clip will take — Higgsfield's own price in USD (its estimate, one ask a request's shape — phase F), Magnific's estimate, Veo's / fal.ai's
+// USD; a part a tool (`parts` — its unit, amount, seconds, scenes and, for a capped tool, its month against its cap). The first part's
+// fields stay at the top (a page from before phase ز reads them — one tool for the whole piece)
 async function videoQuote(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'quote', args); if ('error' in got) return got.error;
-  const { req, p, w } = got; const cfg = await settingsOf(deps); const pick = campaignTool(cfg, w, p);
-  const scenes: Json[] = Array.isArray(p.scenes) ? p.scenes.filter(isObj) : []; if (!scenes.length) return json(400, { error: 'bad_request', field: 'scenes' });
+  const { req, p, w } = got; const cfg = await settingsOf(deps);
+  const scenes: Json[] = Array.isArray(p.scenes) ? p.scenes : []; if (!scenes.length || !scenes.every(isObj)) return json(400, { error: 'bad_request', field: 'scenes' });
   const idx: number[] = (req.scenes ?? scenes.map((_: Json, k: number) => k)).filter((k: number) => k < scenes.length);
-  const secs: number[] = idx.map((k) => VT.clipSeconds(pick.tool, pick.model, Number(scenes[k].d) || 5));
-  const tool = VT.tool(pick.tool); let amount: number | null = null;
-  if (pick.tool === 'higgsfield') {
-    if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
-    // each scene's own request priced by Higgsfield (its estimate — no spend, nothing uploaded: our signed links for its frame and
-    // source); the same request is asked once (the price is the model's, the seconds', the quality's and the sound's — not the words'
-    // nor the frame's). A scene not ready yet (no frame / source / style the model needs) = the price is said at «ولّد» (amount null)
-    const m = VT.model('higgsfield', pick.model); const per = new Map<string, number>(); let total = 0; let all = true;
-    try {
-      for (const k of idx) {
-        const prep = await hfPrepare(deps, req.campaignId, p, w, k, m, 'sign');
-        if ('error' in prep) { all = false; continue; }
-        const key = JSON.stringify(Object.entries(prep.body).filter(([f]) => !['prompt', 'image_url', 'image_urls', 'first_frame_url'].includes(f)).sort());
-        if (!per.has(key)) per.set(key, await deps.higgsfield!.estimate(m.id, prep.body));
-        total += per.get(key) as number;
-      }
-    } catch (e) { return hfQuoteFail(e); }
-    amount = all && idx.length ? Math.round(total * 100) / 100 : null;
-  } else {
-    const chained = pick.tool === 'magnific' && p.method === 'chained' && (videoModelOf(pick.model) as Json)?.multishot === true;
-    // fal.ai prices a silent clip lower: the model's own sound only when the campaign wants it (decision 8)
-    const audio = isObj(w.media) && isObj(w.media.video) && w.media.video.voice === 'native' && VT.audio(pick.tool, pick.model);
-    const e = VT.estimate(pick.tool, pick.model, secs, { audio }); amount = e.amount == null ? null : pick.tool === 'magnific' && chained ? Math.round(e.amount * 1.4) : e.amount;
+  const chained = chainedOk(cfg, w, p);
+  const audioOf = (tool: string, model: string) => isObj(w.media) && isObj(w.media.video) && w.media.video.voice === 'native' && VT.audio(tool, model);
+  // the scenes by tool, in the order they come
+  const groups = new Map<string, { k: number; pick: SPick; secs: number }[]>();
+  for (const k of idx) {
+    const pick = scenePick(cfg, w, p, k);
+    const g = groups.get(pick.tool) ?? []; g.push({ k, pick, secs: VT.clipSeconds(pick.tool, pick.model, Number(scenes[k].d) || 5) }); groups.set(pick.tool, g);
   }
-  const out: Json = { result: 'ok', tool: pick.tool, model: pick.model, unit: tool.unit, amount, seconds: secs };
-  if (tool.unit === 'credits') { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: pick.tool }); out.cap = creditCap(cfg, pick.tool); out.used = Number(data) || 0; }
-  if (pick.tool === 'higgsfield') { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield'); out.cap = cap == null ? null : cap / 100; out.used = (Number(data) || 0) / 100; }
+  const parts: Json[] = [];
+  for (const [toolId, list] of groups) {
+    const tool = VT.tool(toolId); let amount: number | null = null;
+    if (toolId === 'higgsfield') {
+      if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+      // each scene's own request priced by Higgsfield (its estimate — no spend, nothing uploaded: our signed links for its frame and
+      // source); the same request is asked once (the price is the model's, the seconds', the quality's and the sound's — not the words'
+      // nor the frame's). A scene not ready yet (no frame / source / style the model needs) = the price is said at «ولّد» (amount null)
+      const per = new Map<string, number>(); let total = 0; let all = true;
+      try {
+        for (const x of list) {
+          const m = VT.model('higgsfield', x.pick.model);
+          const prep = await hfPrepare(deps, req.campaignId, p, w, x.k, m, 'sign', x.pick.way);
+          if ('error' in prep) { all = false; continue; }
+          const key = VT.endpoint(m) + ' ' + JSON.stringify(Object.entries(prep.body).filter(([f]) => !['prompt', 'image_url', 'image_urls', 'first_frame_url', 'video_url', 'video_urls'].includes(f)).sort());
+          if (!per.has(key)) per.set(key, await deps.higgsfield!.estimate(VT.endpoint(m), prep.body));
+          total += per.get(key) as number;
+        }
+      } catch (e) { return hfQuoteFail(e); }
+      amount = all && list.length ? Math.round(total * 100) / 100 : null;
+    } else {
+      // a scene at a time on its own model; fal.ai prices a silent clip lower: the model's own sound only when the campaign wants it (decision 8)
+      let sum = 0; let known = true;
+      for (const x of list) { const e = VT.estimate(toolId, x.pick.model, [x.secs], { audio: audioOf(toolId, x.pick.model) }); if (e.amount == null) known = false; else sum += e.amount; }
+      amount = !known ? null : tool.unit === 'usd' ? Math.round(sum * 100) / 100 : Math.round(toolId === 'magnific' && chained ? sum * 1.4 : sum);
+    }
+    const part: Json = { tool: toolId, model: list[0].pick.model, models: [...new Set(list.map((x) => x.pick.model))], unit: tool.unit, amount, seconds: list.map((x) => x.secs), scenes: list.map((x) => x.k) };
+    if (tool.unit === 'credits') { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: toolId }); part.cap = creditCap(cfg, toolId); part.used = Number(data) || 0; }
+    if (toolId === 'higgsfield') { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield'); part.cap = cap == null ? null : cap / 100; part.used = (Number(data) || 0) / 100; }
+    parts.push(part);
+  }
+  if (!parts.length) return json(400, { error: 'bad_request', field: 'scenes' });
+  const first = parts[0];
+  const out: Json = { result: 'ok', tool: first.tool, model: first.model, unit: first.unit, amount: first.amount, seconds: first.seconds, parts };
+  if ('cap' in first) { out.cap = first.cap; out.used = first.used; }
   return json(200, out);
 }
 async function videoVoice(deps: Deps, who: Who, args: Json) {

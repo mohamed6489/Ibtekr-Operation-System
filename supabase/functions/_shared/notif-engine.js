@@ -78,9 +78,11 @@ export function writePlan({ rule, ents, existing, members, roles, now, lineFor, 
       if (prev) retire.push(...prev.filter((a) => !a.hide_at).map((a) => a.id));
       const line = typeof lineFor === 'function' ? lineFor(e, m) : e.line;
       if (line === null) continue; // nothing for this member (a daily summary with nothing he can see)
-      const msg = C.render(rule, { ...e, line });
+      // the system's variables (2026-12-05-alert-vars.md): the day's, and an order's when the entity is one (custOf — e.o.x)
+      const x = Object.assign(dayExtras(clock && clock.day ? clock.day : dayOf(now)), e.o && e.o.x && typeof e.o.x === 'object' ? e.o.x : null, e.x && typeof e.x === 'object' ? e.x : null);
+      const msg = C.render(rule, { ...e, line, x });
       inserts.push({ at: now, kind: 'rule:' + rule.element + '.' + rule.type, title: msg.title, body: msg.body || null, user_id: m.id,
-        entity: e.entity || null, entity_id: e.id, rule_id: rule.id, section_id: rule.section_id, hide_at: hide, meta: metaOf(rule, e) });
+        entity: e.entity || null, entity_id: e.id, rule_id: rule.id, section_id: rule.section_id, hide_at: hide, meta: metaOf(rule, { ...e, x }) });
     }
   }
   return { inserts, retire };
@@ -112,6 +114,61 @@ export function reportPlan({ rule, parts, members, roles, now, lists }) {
 export const partKey = (part, id) => (part ? 'x' + part + '|' + id : String(id));
 export const partOfKey = (id) => { const m = /^x(\d)\|/.exec(String(id)); return m ? Number(m[1]) : 0; };
 
+// ---------------------------------------------------------------- the system's variables (Safwat 3 Dec — 2026-12-05-alert-vars.md)
+// the catalogue's EXTRA_VARS the engine fills: the day's for every alert, an order's for an order's alert (custOf). Never a phone, an
+// address or a payment's details — the governorate by its name, the payment by its kind's word
+const CAIRO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' });
+const dmy = (day) => (/^\d{4}-\d{2}-\d{2}$/.test(String(day || '')) ? String(day).slice(8, 10) + '/' + String(day).slice(5, 7) + '/' + String(day).slice(0, 4) : '');
+const dayOf = (ts) => { const t = Date.parse(String(ts || '')); return Number.isFinite(t) ? CAIRO_DAY.format(new Date(t)) : ''; };
+/** «1,250 ج.م» — a sum in pounds (its piasters when it has them). */
+export const money = (n) => { const v = Number(n); if (!Number.isFinite(v)) return '';
+  const s = Number.isInteger(v) ? String(v) : v.toFixed(2); const [a, b] = s.split('.'); return a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b ? '.' + b : '') + ' ج.م'; };
+// the payment method's kind = order_pay_kind (0199), the source's = order_source_kind (0199) — their words are the customers' element's own
+export const payKind = (m) => { const x = String(m || '').toLowerCase().trim(); if (!x) return null; if (x === 'cod') return 'cod'; if (x.includes('souhoola')) return 'souhoola';
+  if (x.includes('installment')) return 'installments'; if (x.includes('-uig-') || x.includes('wallet')) return 'wallet'; if (x.startsWith('paymob') || x.includes('card') || x.includes('migs')) return 'card'; return 'other'; };
+export function sourceKind(type, source, platform) {
+  const s = String(source || '').replace(/\+/g, ' ').toLowerCase(); const t = String(type || '').toLowerCase(); const pf = String(platform || '').toLowerCase();
+  if (t === 'organic') return 'organic'; if (s.includes('tiktok') || pf === 'tiktok') return 'tiktok'; if (s.includes('snap')) return 'snapchat';
+  if (['x', 'twitter', 't.co', 'x.com'].includes(s) || s.includes('twitter')) return 'x'; if (s.includes('whatsapp') || s.startsWith('wa.me')) return 'whatsapp';
+  if ((s === 'ig' || s.includes('instagram')) && !s.includes('facebook')) return 'instagram';
+  if (s.includes('facebook') || /^(fb|meta)([^a-z]|$)/.test(s) || pf === 'meta') return 'facebook'; if (s.includes('google') || pf === 'google') return 'google'; return 'site';
+}
+const wordOf = (type, id) => { const t = C.typeOf('customers', type); const s = t && id ? t.states.find((x) => x.id === id) : null; return s ? s.label : ''; };
+/** The day's variables: { التاريخ } — the alert's day (Cairo, DD/MM/YYYY). */
+export const dayExtras = (day) => { const d = dmy(day); return d ? { 'التاريخ': d } : {}; };
+/**
+ * An order's variables. o = its row (total · deposit · payment_method · payment_title · placed_at · confirm_at · bosta_tracking ·
+ * attr_type · utm_source · ad_platform · customer_state), lines = its live lines ({ name, qty }), states = the governorates' names by code.
+ */
+// a run of digits like a phone never passes («ومفيش تليفون» — Latin or Arabic-Indic digits, spaces or dashes between): a product's name
+// or a gateway's title on the site («فودافون كاش 010…»); a size like «40×180» stays
+const noPhone = (s) => String(s).replace(/\+?[\d\u0660-\u0669\u06F0-\u06F9][\d\u0660-\u0669\u06F0-\u06F9\s-]{7,}[\d\u0660-\u0669\u06F0-\u06F9]/g, '');
+export function orderExtras(o, lines, states) {
+  if (!o || typeof o !== 'object') return {};
+  const x = {}; const put = (k, v) => { const s = String(v == null ? '' : v).trim(); if (s) x[k] = s; };
+  const total = Number(o.total); const dep = Number(o.deposit);
+  if (Number.isFinite(total) && total > 0) { put('إجمالي_الأوردر', money(total)); put('المتبقي', money(Math.max(0, total - (Number.isFinite(dep) && dep > 0 ? dep : 0)))); }
+  if (Number.isFinite(dep) && dep > 0) put('العربون', money(dep));
+  const pk = payKind(o.payment_method);
+  put('طريقة_الدفع', pk && pk !== 'other' ? wordOf('pay', pk) : noPhone(String(o.payment_title || '').replace(/[<>]/g, '')).replace(/\s+/g, ' ').trim().slice(0, 40));
+  put('تاريخ_الأوردر', dmy(dayOf(o.placed_at))); put('تاريخ_التأكيد', dmy(dayOf(o.confirm_at)));
+  const L = (Array.isArray(lines) ? lines : []).filter((it) => it && it.name);
+  const qtyOf = (it) => (Number(it.qty) > 0 ? Math.round(Number(it.qty)) : 1);
+  if (L.length) {
+    put('عدد_القطع', C.pcsWord(L.reduce((s, it) => s + qtyOf(it), 0)));
+    // a product's name as the site has it — without a phone (`noPhone`)
+    const names = L.slice(0, 6).map((it) => {
+      const n = noPhone(String(it.name).replace(/[<>]/g, '')).replace(/\s+/g, ' ').trim().slice(0, 40);
+      return n ? n + (qtyOf(it) > 1 ? ' × ' + qtyOf(it) : '') : '';
+    }).filter(Boolean);
+    put('المنتجات', (names.join('، ') + (L.length > 6 ? ' و' + (L.length - 6) + ' تانيين' : '')).slice(0, 160));
+  }
+  put('رقم_التتبع', String(o.bosta_tracking || '').replace(/[^\w-]/g, '').slice(0, 30));
+  put('مصدر_الأوردر', wordOf('chans', sourceKind(o.attr_type, o.utm_source, o.ad_platform)));
+  const st = String(o.customer_state || '').trim(); if (st && states && typeof states.get === 'function') put('المحافظة', states.get(st) || '');
+  return x;
+}
+
 // the bell's redesign (Safwat 24 Nov — docs/superpowers/plans/2026-11-24-bell-redesign.md decisions 1–3): what the bell needs to draw
 // and group an alert — its level, who it is about (`group`: { g: vendor | member | agent | customer, id, name }) and the counts the
 // entity carries (orders `n`, pieces `pcs`, the delay `st`). Names and numbers only — never a phone or a message's text.
@@ -141,6 +198,10 @@ export function metaOf(rule, e) {
     // a row per maker in the order (Safwat 25 Nov): his name, pieces, his products' status and delay — names and counts only
     const mk = C.makersOf ? C.makersOf(o.mk) : []; if (mk.length) m.mk = mk;
   }
+  // the system's variables the rule's template names (2026-12-05-alert-vars.md) — only those, so an alert carries no more than its card
+  // draws; the bell reads them back (catalogue.alertVars). Never a phone: none of them is one, and each is the catalogue's cleanExtras
+  const used = C.tplExtras ? C.tplExtras(C.templateOf(rule)) : [];
+  if (used.length && e && e.x) { const xs = C.cleanExtras(e.x); const keep = {}; for (const k of used) if (xs[k]) keep[k] = xs[k]; if (Object.keys(keep).length) m.x = keep; }
   return m;
 }
 
@@ -168,6 +229,24 @@ export function makerPlan({ rule, ents, sent, now, clock, channels }) {
       if (prev && inst && !C.gapPassed(rule, prev, tick)) continue;
       out.push({ rule_id: rule.id, entity_id: String(e.id), vendor_id: String(g.id), ch, title: msg.title, body: msg.body, at: now });
     }
+  }
+  return out;
+}
+
+// «العملاء» (0217 — Safwat 3 Dec, docs/superpowers/plans/2026-12-05-customer-alerts.md): a rule on the element's alert types sends the order's
+// own customer (the entity's group — g 'customer', its id the order's) his own message (catalogue.customerText — his variables only) on each of
+// the rule's channels open to customers now (`channels` — WhatsApp = a customers' number linked; e-mail = its switch): once per thing and
+// channel (an event — the order × the status it moved into). Never the bell. sent: the rule's messages before [{ entity_id, order_id, ch }]
+// (notif_ext_out). → [{ rule_id, entity_id, order_id, ch, title, body, at }] — no phone, no address, no e-mail (read when it goes out)
+export function customerPlan({ rule, ents, sent, now, channels }) {
+  if (!rule || !C.customerRule(rule) || (rule.mode || 'single') === 'report') return [];
+  const chs = (channels || []).filter((ch) => MAKER_CHANNELS.includes(ch) && (rule.channels || []).includes(ch)); if (!chs.length) return [];
+  const had = new Set((sent || []).map((x) => x.entity_id + '|' + x.order_id + '|' + x.ch));
+  const out = [];
+  for (const e of ents || []) {
+    const g = e && e.group; if (!g || g.g !== 'customer' || g.id == null || !/^\d+$/.test(String(g.id))) continue;
+    const msg = C.customerText(rule, e); if (!msg.body) continue;
+    for (const ch of chs) if (!had.has(e.id + '|' + g.id + '|' + ch)) out.push({ rule_id: rule.id, entity_id: String(e.id), order_id: Number(g.id), ch, title: msg.title, body: msg.body, at: now });
   }
   return out;
 }

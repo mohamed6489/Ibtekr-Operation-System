@@ -385,11 +385,16 @@ async function kbRewrite(deps: Deps, uid: string, args: Json) {
 }
 
 // ---------------------------------------------------------------- «اكتب بالذكاء الاصطناعي» for an alert's text (Safwat 3 Dec — «حطلي امكانية
-// كتابة نص التنبيه بالذكاء الاصطناعي»; the admin only — the default of authorize): the team's card or the maker's own message (0213) in the
-// rule's own variables; the answer fills the form's box, nothing is saved here. ai_runs assistant / template, label «alert · <target>»;
+// كتابة نص التنبيه بالذكاء الاصطناعي»; the admin only — the default of authorize): the team's card, the maker's own message (0213) or the
+// customer's own message (0217 — a rule of «العملاء») in the rule's own variables; the answer fills the form's box, nothing is saved here.
+// ai_runs assistant / template, label «alert · <target>»;
 // the draft and the answer never go to a log.
 async function alertWrite(deps: Deps, uid: string, args: Json) {
-  const parsed = parseAlertWrite(args);
+  // the system's variables the admin added (settings «notif_vars» — 2026-12-05-alert-vars.md): read here, never taken from the page;
+  // none read = none added (the model may still propose them — the page asks the admin)
+  const { data: nv } = await deps.db.from('settings').select('data').eq('section', 'notif_vars').maybeSingle();
+  const on = isObj(nv) && isObj(nv.data) && Array.isArray(nv.data.vars) ? nv.data.vars : [];
+  const parsed = parseAlertWrite(args, on);
   if ('error' in parsed) return json(400, parsed);
   const cfg = await configOf(deps, 'assistant', 'alert');
   return await runAi(deps, { created_by: uid, action: 'assistant', source: 'template', label: 'alert · ' + parsed.req.target }, cfg,

@@ -1152,3 +1152,37 @@ Deno.test('alert (an alert\'s text with the AI): the admin only; the light model
   assert(asked[1].system[0].text.includes('maker himself') && !asked[1].messages[0].content[0].text.includes('{التليفون}'));
   assertEquals(db.rows('ai_runs').at(-1).label, 'alert · maker');
 });
+
+// «العملاء» (0217 — Safwat 3 Dec, docs/superpowers/plans/2026-12-05-customer-alerts.md): «رسالة العميل» with the AI — a rule of «العملاء» only,
+// his own variables only (never a phone, an address or a maker), nothing proposed to the system
+Deno.test('alert: the customer\'s own message — a rule of «العملاء» only, his variables only; a phone or a maker in the answer goes; nothing asked of the admin', async () => {
+  const CU = { name: 'أوردرك اتشحن', element: 'customers', type: 'order_status', state: 'قيد الشحن' };
+  const { deps, db, asked } = setup({ replies: [msg({ text: 'أهلًا {العميل} · {التليفون}\nأوردرك {رقم_الأوردر} بقى «{الحالة}» · {المبتكر}', propose: [{ name: 'العنوان', why: 'x' }] }, { model: 'claude-haiku-5-5' })] });
+  assertEquals((await call(deps, { action: 'alert', target: 'customer', rule: { name: 'x', element: 'orders', type: 'delay', state: 'late' } }, 'jwt-admin')).body, { error: 'bad_request', field: 'target' }, 'the customer\'s message for a rule of «العملاء» only');
+  assertEquals((await call(deps, { action: 'alert', rule: CU }, 'jwt-admin')).body, { error: 'bad_request', field: 'target' }, 'a rule of «العملاء» has no team card');
+  assertEquals((await call(deps, { action: 'alert', target: 'customer', rule: CU }, 'jwt-edit')).res.status, 401, 'the admin only');
+  assertEquals(asked.length, 0);
+  const r = await call(deps, { action: 'alert', target: 'customer', rule: CU }, 'jwt-admin');
+  assertEquals(r.res.status, 200);
+  assertEquals([r.body.text, r.body.needs], ['أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»', []]);
+  assert(asked[0].system[0].text.includes('customer himself') && !asked[0].messages[0].content[0].text.includes('{التليفون}') && !asked[0].messages[0].content[0].text.includes('<more_variables>'));
+  assertEquals(asked[0].output_config.format.schema.required, ['text']);
+  assertEquals(db.rows('ai_runs').at(-1).label, 'alert · customer');
+});
+
+// the system's variables (Safwat 3 Dec — «يقترحه وأوافق», docs/superpowers/plans/2026-12-05-alert-vars.md): the added ones read from the
+// settings row «notif_vars» here — never from the page; the others that fit go as «more»; the answer keeps a «more» one and asks for it,
+// and names data no variable holds in `needs` — never in the text
+Deno.test('alert: the variables the admin added come from settings «notif_vars» (not the page); a not-added one used or proposed is asked; data with no variable is asked, never written', async () => {
+  const ORDER = { name: 'أوردر مستني التأكيد', element: 'orders', type: 'confirm', state: 'غير مؤكد' };
+  const reply = { text: '{العميل} · {إجمالي_الأوردر}\nالدفع: {طريقة_الدفع} · {كود_الخصم}', propose: [{ name: 'كود الخصم', why: 'الكود اللي العميل دخله' }] };
+  const { deps, asked } = setup({ seed: { settings: [{ section: 'notif_vars', data: { vars: ['إجمالي_الأوردر', 'سر'] } }] }, replies: [msg(reply, { model: 'claude-haiku-5-5' })] });
+  const r = await call(deps, { action: 'alert', rule: ORDER, vars: ['طريقة_الدفع'], more: [] }, 'jwt-admin');
+  assertEquals(r.res.status, 200);
+  assertEquals(r.body.text, '{العميل} · {إجمالي_الأوردر}\nالدفع: {طريقة_الدفع}', 'a not-added system variable stays, data with no variable never');
+  assertEquals(r.body.needs, [{ key: 'طريقة_الدفع', known: true, mean: 'طريقة الدفع (نقدًا عند الاستلام، فيزا …)', inText: true }, { key: 'كود_الخصم', known: false, why: 'الكود اللي العميل دخله' }]);
+  const user = asked[0].messages[0].content[0].text; const vars = user.split('<variables>')[1].split('</variables>')[0]; const more = user.split('<more_variables>')[1].split('</more_variables>')[0];
+  assert(vars.includes('{إجمالي_الأوردر}') && !vars.includes('{طريقة_الدفع}') && !vars.includes('{سر}'), 'the added one from the settings — the page\'s «vars» ignored, a stranger never');
+  assert(more.includes('{طريقة_الدفع}') && !more.includes('{إجمالي_الأوردر}'));
+  assertEquals(asked[0].output_config.format.schema.required, ['text', 'propose']);
+});

@@ -9,7 +9,7 @@ type Json = Record<string, any>;
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const TIMEOUT_MS = 60_000;
 const MAX_BYTES = 120 * 1024 * 1024;
-export const VEO_MODELS = ['veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview'];
+export const VEO_MODELS = ['veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview', 'veo-3.1-lite-generate-preview']; // + Lite (video tools decision 39)
 const OP_NAME = /^models\/[A-Za-z0-9._-]+\/operations\/[A-Za-z0-9._-]+$/;
 
 // Veo takes 4, 6 or 8 seconds and 16:9 / 9:16: the nearest to the scene

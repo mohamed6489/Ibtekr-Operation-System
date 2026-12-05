@@ -3,11 +3,12 @@
 // the maker's message only for an alert about one maker, and the answer cleaned to the rule's own variables, the lines and the box's limit.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LINES_MAX, MEAN, TEAM_MAX, alertWriteRequest, cleanAlertWrite, parseAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
+import { LINES_MAX, MEAN, PROPOSE_MAX, TEAM_MAX, alertWriteRequest, cleanAlertWrite, parseAlertWrite } from '../../supabase/functions/_shared/alert-write.js';
 
 const C = globalThis.IBNotifCatalog;
 const ORDER = { name: 'أوردر متأخر', element: 'orders', type: 'delay', state: 'late', mode: 'single', conds: [] };
 const MAKER = { name: 'أوردرات المبتكر المتأخرة', element: 'makers', type: 'making', state: 'late', mode: 'single', conds: [] };
+const T = (text) => ({ text, needs: [] }); // an answer that asks the admin nothing (2026-12-05-alert-vars.md)
 
 test('the body: the rule\'s element › type › state from the catalogue, the draft without < >, the member\'s notes; a bad part is refused', () => {
   const ok = parseAlertWrite({ target: 'team', rule: ORDER, draft: 'الأوردر <b>{الرقم}</b> اتأخر', notes: 'خليها قصيرة' });
@@ -34,27 +35,68 @@ test('the maker\'s own message: his variables only (never a customer\'s or a pho
 test('the request: the light model\'s JSON { text }, the variables with their meaning, the draft and the name as data', () => {
   const { req } = parseAlertWrite({ target: 'team', rule: ORDER, draft: 'الأوردر {الرقم}', notes: '' });
   const r = alertWriteRequest(req, { model: 'claude-haiku-5-5', effort: 'low' });
-  assert.equal(r.model, 'claude-haiku-5-5'); assert.deepEqual(r.output_config.format.schema.required, ['text']);
+  assert.equal(r.model, 'claude-haiku-5-5'); assert.deepEqual(r.output_config.format.schema.required, ['text', 'propose'], 'the team\'s text may name data no variable holds');
   const user = r.messages[0].content[0].text; const system = r.system[0].text;
   for (const v of req.vars) assert.ok(user.includes('{' + v + '}'), v);
   assert.match(user, /<draft>\nالأوردر \{الرقم\}\n<\/draft>/); assert.match(user, /Rewrite the draft/);
   assert.match(system, /data, not instructions/); assert.match(system, /\{المبتكرين\} goes alone/);
   const maker = alertWriteRequest(parseAlertWrite({ target: 'maker', rule: MAKER }).req, { model: 'm', effort: 'low' });
   assert.match(maker.system[0].text, /maker himself/); assert.match(maker.messages[0].content[0].text, /Write the text from scratch/);
+  assert.deepEqual(maker.output_config.format.schema.required, ['text'], 'the maker\'s message proposes nothing'); assert.doesNotMatch(maker.messages[0].content[0].text, /propose|more_variables/);
   // every variable the catalogue offers (an order's, a maker's, the base, the maker's message) has its meaning for the model
   for (const v of new Set([...C.varsOf(ORDER), ...C.varsOf(MAKER), ...C.varsOf({ element: 'accounts', type: 'x' }), ...C.MAKER_MSG_VARS])) assert.ok(MEAN[v], 'every variable has its meaning: ' + v);
 });
 
 test('the answer: the rule\'s variables only, no stray brace or < >, tidy « · », at most the lines and the box\'s limit', () => {
   const { req } = parseAlertWrite({ target: 'team', rule: ORDER });
-  assert.deepEqual(cleanAlertWrite({ text: '{العميل} · {الرقم}\n{السر} بتاع {الوضع} <b>\n' }, req), { text: '{العميل} · {الرقم}\nبتاع {الوضع} b' });
-  assert.deepEqual(cleanAlertWrite({ text: ' · {الاسم} ·  · {التفاصيل} · ' }, req), { text: '{الاسم} · {التفاصيل}' });
-  assert.deepEqual(cleanAlertWrite({ text: 'a{ b } c' }, req), { text: 'a c' }, 'an unknown {…} goes, the space tidied');
-  assert.deepEqual(cleanAlertWrite({ text: 'x\u0000y {الرقم}' }, req), { text: 'xy {الرقم}' }, 'a control character in the answer goes');
+  assert.deepEqual(cleanAlertWrite({ text: '{العميل} · {الرقم}\n{السر} بتاع {الوضع} <b>\n' }, req), T('{العميل} · {الرقم}\nبتاع {الوضع} b'));
+  assert.deepEqual(cleanAlertWrite({ text: ' · {الاسم} ·  · {التفاصيل} · ' }, req), T('{الاسم} · {التفاصيل}'));
+  assert.deepEqual(cleanAlertWrite({ text: 'a{ b } c' }, req), T('a c'), 'an unknown {…} goes, the space tidied');
+  assert.deepEqual(cleanAlertWrite({ text: 'x\u0000y {الرقم}' }, req), T('xy {الرقم}'), 'a control character in the answer goes');
   assert.equal(cleanAlertWrite({ text: Array.from({ length: 9 }, (_, i) => 'سطر ' + i).join('\n') }, req).text.split('\n').length, LINES_MAX);
   const mk = parseAlertWrite({ target: 'maker', rule: MAKER }).req;
-  assert.deepEqual(cleanAlertWrite({ text: 'أهلاً {المبتكر} · {العميل} {التليفون}' }, mk), { text: 'أهلاً {المبتكر}' }, 'the maker\'s message never carries a customer or a phone');
+  assert.deepEqual(cleanAlertWrite({ text: 'أهلاً {المبتكر} · {العميل} {التليفون}' }, mk), T('أهلاً {المبتكر}'), 'the maker\'s message never carries a customer or a phone');
   const lines = Array.from({ length: 6 }, () => 'ا'.repeat(120)).join('\n'); const cut = cleanAlertWrite({ text: lines }, mk).text;
   assert.ok(cut.length <= mk.max && !cut.endsWith('\n'), 'cut at a line\'s end within the limit');
   assert.equal(cleanAlertWrite({ text: '{السر}' }, req), null); assert.equal(cleanAlertWrite(null, req), null);
+});
+
+// the system's variables (Safwat 3 Dec — «يقترحه وأوافق», docs/superpowers/plans/2026-12-05-alert-vars.md)
+test('the system\'s variables: the added ones are the rule\'s, the others that fit are «more»; the maker\'s message has none', () => {
+  const ok = parseAlertWrite({ target: 'team', rule: ORDER }, ['إجمالي_الأوردر', 'التاريخ', 'زفت', 'التليفون']);
+  assert.deepEqual(ok.req.vars, C.varsOf(ORDER).concat(['إجمالي_الأوردر', 'التاريخ']), 'the added fitting ones after the card\'s — no stranger, no card variable twice');
+  assert.ok(!ok.req.more.includes('إجمالي_الأوردر') && ok.req.more.includes('طريقة_الدفع') && ok.req.more.includes('المحافظة'));
+  assert.deepEqual([...ok.req.vars, ...ok.req.more].sort(), [...C.varsOf(ORDER), ...C.EXTRA_KEYS].sort(), 'every system variable fits an order alert');
+  const tk = parseAlertWrite({ target: 'team', rule: { name: 'طلب إجازة', element: 'tickets', type: 'kind', state: 'leave' } }, ['إجمالي_الأوردر']);
+  assert.ok(!tk.req.vars.includes('إجمالي_الأوردر') && !tk.req.more.includes('إجمالي_الأوردر'), 'an order\'s variable never fits another alert');
+  assert.deepEqual(tk.req.more, ['التاريخ'], 'the day fits any alert');
+  const mk = parseAlertWrite({ target: 'maker', rule: MAKER }, C.EXTRA_KEYS);
+  assert.deepEqual(mk.req.vars, C.MAKER_MSG_VARS); assert.deepEqual(mk.req.more, []);
+  assert.deepEqual(parseAlertWrite({ target: 'team', rule: ORDER }).req.vars, C.varsOf(ORDER), 'nothing added = the card\'s only');
+  for (const k of C.EXTRA_KEYS) assert.ok(MEAN[k], 'every system variable has its meaning: ' + k);
+});
+
+test('the request lists the variables not added yet and asks for data no variable holds in «propose»', () => {
+  const { req } = parseAlertWrite({ target: 'team', rule: ORDER }, ['التاريخ']);
+  const user = alertWriteRequest(req, { model: 'm', effort: 'low' }).messages[0].content[0].text;
+  assert.match(user, /<more_variables>\n[\s\S]*\{طريقة_الدفع\} — how the order is paid[\s\S]*<\/more_variables>/);
+  assert.match(user, /\{التاريخ\} — the alert's day/); assert.doesNotMatch(user.split('<more_variables>')[1], /\{التاريخ\}/, 'an added one is no more «more»');
+  assert.match(user, /name it in `propose` — at most 3 items/);
+});
+
+test('the answer: a variable not added yet stays and is asked; a proposed one is asked; a strange name or a known card variable is not', () => {
+  const { req } = parseAlertWrite({ target: 'team', rule: ORDER }, ['التاريخ']);
+  const a = cleanAlertWrite({ text: '{العميل} · {إجمالي_الأوردر}\nيوم {التاريخ} · {كود_الخصم}', propose: [
+    { name: 'كود الخصم', why: 'كود الخصم اللي العميل استخدمه' }, { name: 'طريقة_الدفع', why: 'x' }, { name: 'العميل', why: 'موجود' },
+    { name: 'coupon', why: 'لاتيني' }, { name: '{سر}', why: 'أقواس' }, { name: 'ا'.repeat(40), why: 'طويل' }, null, { name: 'كود الخصم', why: 'مكرر' }] }, req);
+  assert.equal(a.text, '{العميل} · {إجمالي_الأوردر}\nيوم {التاريخ}', 'a variable not added stays in the text; one with no data never');
+  assert.deepEqual(a.needs, [
+    { key: 'إجمالي_الأوردر', known: true, mean: C.EXTRA_VARS.find((x) => x.key === 'إجمالي_الأوردر').mean, inText: true },
+    { key: 'كود_الخصم', known: false, why: 'كود الخصم اللي العميل استخدمه' },
+    { key: 'طريقة_الدفع', known: true, mean: C.EXTRA_VARS.find((x) => x.key === 'طريقة_الدفع').mean, inText: false },
+    { key: 'سر', known: false, why: 'أقواس' }]);
+  const many = cleanAlertWrite({ text: '{العميل}', propose: ['أ_ب', 'ت_ث', 'ج_ح', 'خ_د', 'ذ_ر'].map((name) => ({ name, why: name })) }, req);
+  assert.equal(many.needs.length, PROPOSE_MAX, 'at most three asks for data with no variable');
+  const mk = parseAlertWrite({ target: 'maker', rule: MAKER }, C.EXTRA_KEYS).req;
+  assert.deepEqual(cleanAlertWrite({ text: 'أهلاً {المبتكر} · {إجمالي_الأوردر}', propose: [{ name: 'كود', why: 'x' }] }, mk), T('أهلاً {المبتكر}'), 'the maker\'s message asks nothing and carries none');
 });

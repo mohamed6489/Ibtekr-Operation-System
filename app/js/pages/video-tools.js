@@ -10,6 +10,7 @@
                                         Higgsfield, in USD; audio false = the clip made without its own sound, at the model's `mute` rate)
      IBVideoTools.rateOf(toolId, modelId, audio) → the model's rate a second for that sound (null = quoted live)
      IBVideoTools.helpers(what, linked) → the linked tools that do `what` (voice · music) when the campaign's tool does not (decision 4)
+     IBVideoTools.LINKS                 the settings card each account (a tool's or a helper's link) is linked from (decision 34)
      IBVideoTools.fromProvider(p) → the tool an old campaign (no tool of its own) keeps: the settings' video provider (videoPick)
    A model's note says what it is best at (decision 9 — no kind is preferred); its rate is per second (decision 7): credits on the
    tool's account (Magnific's estimate — the real spend is the account's), USD on the AI budget (Veo, fal.ai), or null = quoted live;
@@ -27,19 +28,38 @@
    menu, each with what it takes from the scene (`kind`) and the input the server sends (`hf` — providers/higgsfield.ts); USD from
    the API balance on Higgsfield's own monthly cap (`cap: 'usd'` — video_usd.higgsfield, IBVideoCaps), each clip's price Higgsfield's
    own estimate (POST /estimate — rate null here).
-     IBVideoTools.companies(toolId) · label(model) · quality(toolId, modelId, want) · shape(toolId, modelId, size, withFrame) · KIND */
+     IBVideoTools.companies(toolId, way) · label(model) · quality(toolId, modelId, want) · shape(toolId, modelId, size, withFrame) · KIND
+   The ways (phase ز — Safwat 5 Dec: «لو الموديل بيقبل صورة و برومت اعملي فلو ليه لو تيكست بس اعملي فلو ليه لو فيديو مرجعي اعملي فلو
+   ليه»): every model says the ways it makes a scene (`ways` — WAYS: image = the scene's frame and its words · text = its words alone ·
+   edit = a video changed itself · motion = a video's motion onto the scene's frame · ref = a new clip after a reference video — the
+   last three «من فيديو مرجعي», decision 42); the campaign picks the way first, then the tool, then its model (decision 37), each scene
+   its own (decision 38). NEEDS = what a way takes from the scene (its frame · a video); a Higgsfield row's `ep` = the endpoint it is
+   sent to (a reference-to-video endpoint is two rows: its images, and its video `#video`).
+     IBVideoTools.WAYS · WAY_LIST · VIDEO_WAYS · NEEDS · waysOf(toolId, modelId) · supports(toolId, modelId, way) · toolWays(toolId)
+     IBVideoTools.modelsFor(toolId, way) · modelFor(toolId, way, modelId) (the model if it makes the way, else the tool's default /
+                                        first that does — null = none) · wayOf(toolId, modelId, want) (want if the model makes it, else
+                                        «من صورة» when it does, else its first) · endpoint(model) */
 (function (root, factory) {
   const api = factory(); root.IBVideoTools = api;
   if (typeof module === 'object' && module && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const freeze = (o) => Object.freeze(o);
-  // Magnific's models (its catalog, read 7 Nov — _shared/mkt-video.js VIDEO_MODELS): the same four on the Space and on the API
+  // phase ز (decisions 37 and 42): the ways a scene is made, in the menu's order — «من فيديو مرجعي» is the last three
+  const WAYS = freeze({ image: 'من صورة + وصف', text: 'من وصف بس', edit: 'يعدّل الفيديو نفسه', motion: 'حركته على صورة المنتج', ref: 'مرجع لمقطع جديد' });
+  const WAY_LIST = freeze(['image', 'text', 'edit', 'motion', 'ref']);
+  const VIDEO_WAYS = freeze(['edit', 'motion', 'ref']);
+  // what a way takes from the scene beside its words: its frame (img), a video (src) — needed, or not sent at all (text)
+  const NEEDS = freeze({ image: freeze({ img: true, src: false }), text: freeze({ img: false, src: false }), edit: freeze({ img: false, src: true }),
+    motion: freeze({ img: true, src: true }), ref: freeze({ img: false, src: true }) });
+  const IMAGE_ONLY = freeze(['image']); const IMAGE_TEXT = freeze(['image', 'text']);
+  // Magnific's models (its catalog, read 7 Nov — _shared/mkt-video.js VIDEO_MODELS): the same four on the Space and on the account's
+  // credits, from the scene's frame (its other ways — phase ز4)
   const MAGNIFIC = [
-    { id: 'seedance-2.5', name: 'Seedance 2.5', note: 'الأفضل عمومًا — المنتج بيلف والريل بموسيقى ونص، لحد 30 ث بصوت', clip: { min: 4, max: 30 }, audio: true, rate: 5 },
-    { id: 'seedance-2.0', name: 'Seedance 2.0', note: 'جودة 4K — المنتج في بيت بتفاصيل عالية، لحد 15 ث بصوت', clip: { min: 4, max: 15 }, audio: true, rate: 6 },
-    { id: 'kling-2.5', name: 'Kling 2.5', note: 'أرخص — حركة واقعية للمنتج، صامت، 5 أو 10 ث', clip: { fixed: [5, 10] }, audio: false, rate: 2 },
-    { id: 'minimax-h3', name: 'MiniMax H3', note: 'مسودات سريعة بصوت، لحد 15 ث', clip: { min: 5, max: 15 }, audio: true, rate: 1 },
+    { id: 'seedance-2.5', name: 'Seedance 2.5', note: 'الأفضل عمومًا — المنتج بيلف والريل بموسيقى ونص، لحد 30 ث بصوت', clip: { min: 4, max: 30 }, audio: true, rate: 5, ways: IMAGE_ONLY },
+    { id: 'seedance-2.0', name: 'Seedance 2.0', note: 'جودة 4K — المنتج في بيت بتفاصيل عالية، لحد 15 ث بصوت', clip: { min: 4, max: 15 }, audio: true, rate: 6, ways: IMAGE_ONLY },
+    { id: 'kling-2.5', name: 'Kling 2.5', note: 'أرخص — حركة واقعية للمنتج، صامت، 5 أو 10 ث', clip: { fixed: [5, 10] }, audio: false, rate: 2, ways: IMAGE_ONLY },
+    { id: 'minimax-h3', name: 'MiniMax H3', note: 'مسودات سريعة بصوت، لحد 15 ث', clip: { min: 5, max: 15 }, audio: true, rate: 1, ways: IMAGE_ONLY },
   ];
   // Higgsfield's video workflows (phase F — Safwat 3 Dec: «حطلي موديلات الفيديوهات بس»): each endpoint of docs.higgsfield.ai's video
   // models as its own page lists it (read 3 Dec — its schema and usage notes). A model's `kind` is what it needs from the scene: its
@@ -125,23 +145,38 @@
     ['higgsfield/cinema-studio/4.0', 'higgsfield', 'Cinema Studio 4', 'cinema', { min: 4, max: 30 }, 'ga', 'مخرج Higgsfield — مشهد سينمائي من وصف المشهد وصورته مرجع لو موجودة، 4 لـ 30 ث بصوت', { img: IMGS, res: ['480p', '720p'], ar: A_SD }],
     ['higgsfield/genjutsu/motion-transfer/v1.0', 'higgsfield', 'Genjutsu', 'motion', { min: 4, max: 30, source: true }, null, 'اللي في صورة المشهد بياخد حركة الفيديو الأصلي — الطول من الفيديو (4 لـ 30 ث)', { img: IMGS, need: true, vid: 'video_url', res: R3, pmax: 10000 }],
     ['higgsfield/genjutsu/object-swap/v1.0', 'higgsfield', 'Genjutsu', 'swap', { min: 4, max: 30, source: true }, null, 'بيبدّل عنصر في الفيديو الأصلي بالمنتج اللي في صورة المشهد — الطول من الفيديو (4 لـ 30 ث)', { img: IMGS, need: true, vid: 'video_url', res: R3, pmax: 10000 }],
+    // phase ز (decision 42 — «مرجع لمقطع جديد»): the reference-to-video endpoints that take a video too (their page's video_urls), as
+    // their own rows — the same endpoint (`ep`), the video the reference and the scene's frame beside it when it has one
+    ['bytedance/seedance-2.5/reference-to-video#video', 'bytedance', 'Seedance 2.5', 'vref', { min: 4, max: 30 }, 'ga', 'مقطع جديد واخد الكاميرا والإحساس من فيديو مرجعي، وصورة المشهد مرجع لو موجودة — 4 لـ 30 ث بصوت', { vid: 'video_urls', refs: IMGS, res: R3, ar: A_SD }],
+    ['bytedance/seedance-2.0/reference-to-video#video', 'bytedance', 'Seedance 2.0', 'vref', { min: 4, max: 15 }, 'ga', 'مقطع جديد على فيديو مرجعي لحد 4K، وصورة المشهد مرجع لو موجودة — 4 لـ 15 ث بصوت', { vid: 'video_urls', refs: IMGS, res: ['480p', '720p', '1080p', '4k'], ar: A_SD }],
+    ['minimax/h3/reference-to-video#video', 'minimax', 'MiniMax H3', 'vref', { min: 5, max: 15 }, null, 'مقطع جديد 2K على فيديو مرجعي، وصورة المشهد مرجع لو موجودة — 5 لـ 15 ث، صامت', { vid: 'video_urls', refs: IMGS, res: ['2K'], ar: A_MM, pmax: 7000 }],
+    ['alibaba/wan-3.0-prime/reference-to-video#video', 'alibaba', 'Wan 3.0 Prime', 'vref', { min: 2, max: 30 }, 'ga', 'مقطع جديد على فيديو مرجعي بجودة عالية — لحد 30 ث بصوت', { vid: 'video_urls', refs: IMGS, res: R3, ar: A_W3 }],
+    ['alibaba/wan-3.0/reference-to-video#video', 'alibaba', 'Wan 3.0', 'vref', { min: 2, max: 30 }, 'ga', 'مقطع جديد على فيديو مرجعي بسعر أقل — لحد 30 ث بصوت', { vid: 'video_urls', refs: IMGS, res: R3, ar: A_W3 }],
+    ['wan/v2.7/reference-to-video#video', 'alibaba', 'Wan 2.7', 'vref', { min: 2, max: 10 }, null, 'مقطع جديد على فيديو مرجعي — 2 لـ 10 ث، طولي أو عرضي، صامت', { vid: 'video_urls', refs: IMGS, res: R2, ar: A_LTX }],
     ['higgsfield/genjutsu/restyle/v1.0', 'higgsfield', 'Genjutsu', 'restyle', { min: 4, max: 30, source: true }, null, 'بيغيّر ستايل الفيديو الأصلي (أنمي، رسم …) بنفس حركته وصوته — الطول من الفيديو (4 لـ 30 ث)', { vid: 'video_url', res: R3, preset: true, pmax: 10000 }],
   ];
   // the companies in the menu's order (Safwat's pick: the company, then its model)
   const HF_CO = freeze({ minimax: 'MiniMax (H3 · Hailuo)', bytedance: 'ByteDance (Seedance)', kling: 'Kling', alibaba: 'Alibaba (Wan · Happy Horse)', xai: 'xAI (Grok)', lightricks: 'Lightricks (LTX)', pixverse: 'PixVerse', higgsfield: 'Higgsfield (Cinema Studio · Genjutsu)' });
   const KIND = freeze({ image: 'من صورة', text: 'من كلام', video: 'من فيديو' });
   const SND = { ga: 'generate_audio', on: 'sound', keep: 'keep' }; // the switch's field as the page names it ('always' = its own sound, no switch)
+  // phase ز: a workflow's ways — a source video's is its kind (an edit, an extension, a swap and a restyle change the video itself);
+  // with no video: its frame needed = «من صورة», no frame field = «من وصف بس», an optional frame = both (a text-to-video one words first)
+  const HF_VWAY = { edit: 'edit', extend: 'edit', swap: 'edit', restyle: 'edit', motion: 'motion', vref: 'ref' };
   const HF = freeze(HF_ROWS.map(([id, co, name, way, clip, snd, note, hf]) => {
     const kind = hf.vid ? 'video' : hf.need ? 'image' : 'text';
-    return freeze({ id, name, co, way: HF_WAY[way], kind, note, clip: freeze(clip), audio: !!snd, rate: null,
+    const ways = hf.vid ? [HF_VWAY[way]] : !hf.img ? ['text'] : hf.need ? ['image'] : way === 't2v' ? ['text', 'image'] : ['image', 'text'];
+    return freeze({ id, ep: id.split('#')[0], name, co, way: HF_WAY[way], kind, ways: freeze(ways), note, clip: freeze(clip), audio: !!snd, rate: null,
       hf: freeze(Object.assign({ img: null, need: false, vid: null, refs: null, res: null, ar: null, pmax: 2500, preset: false }, hf, { res: hf.res ? freeze(hf.res.slice()) : null, snd: SND[snd] || null })) });
   }));
   const TOOLS = freeze([
+    // decision 43 (Safwat 5 Dec — the Space's video on Magnific's site «ببلاش (Relax)»): the Space free; from the system (the bridge's
+    // MCP) every clip is the account's credits whatever its plan — Relax is Magnific's site only — so that one is named for its credits
+    // (it was «الـ API», though it never was Magnific's API key)
     freeze({ id: 'space', name: 'Magnific (الـ Space — من غير كريدت)', short: 'Magnific Space', unit: 'free', link: 'magnific', does: freeze({ clips: true, voice: false, music: false }),
-      note: 'بتتولد على موقع Magnific بباقتك: «ابعت لـ Magnific» وبعدها «هات النتائج»',
+      note: 'بتتولد على موقع Magnific ببلاش (Relax في باقتك): «ابعت لـ Magnific» وبعدها «تشغيل» في الـ Space و«هات النتائج»',
       models: freeze(MAGNIFIC.map((m) => freeze(Object.assign({}, m, { rate: 0 })))) }),
-    freeze({ id: 'magnific', name: 'Magnific (الـ API — بالكريدت)', short: 'Magnific API', unit: 'credits', link: 'magnific', does: freeze({ clips: true, voice: true, music: true }),
-      note: 'بكريدت حساب Magnific المربوط — والتعليق الصوتي (ElevenLabs) والموسيقى كمان',
+    freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', short: 'Magnific بالكريدت', unit: 'credits', link: 'magnific', does: freeze({ clips: true, voice: true, music: true }),
+      note: 'بكريدت حساب Magnific المربوط (من السيستم مفيش Relax — الـ Relax على موقع Magnific بس) — والتعليق الصوتي (ElevenLabs) والموسيقى كمان',
       models: freeze(MAGNIFIC.map((m) => freeze(Object.assign({}, m)))) }),
     // Higgsfield with its API key (phase F): every video workflow of the API (HF below), the company then the model in the menu,
     // MiniMax H3 «من صورة» first (Safwat's pick); USD on its own monthly cap (video_usd.higgsfield — not the AI budget), a clip's
@@ -152,12 +187,16 @@
       old: freeze({ 'seedance-2.5': 'bytedance/seedance-2.5/image-to-video', 'seedance-2.0': 'bytedance/seedance-2.5/image-to-video', 'kling-2.5': 'kling-video/v3.0/std/image-to-video', 'minimax-h3': 'minimax/h3/image-to-video',
         seedance_2_5: 'bytedance/seedance-2.5/image-to-video', kling3_0: 'kling-video/v3.0/std/image-to-video', minimax_h3: 'minimax/h3/image-to-video', marketing_studio_video: 'bytedance/seedance-2.5/image-to-video' }),
       models: HF }),
-    // Google Veo with the Gemini key: 4, 6 or 8 seconds a clip with its own sound, USD a second on the AI budget
+    // Google Veo with the Gemini key (decision 39 — Safwat 5 Dec: «مفتاح Gemini الرسمي»): 4, 6 or 8 seconds a clip at 720p with its own
+    // sound, from the scene's frame or its words alone, USD a second on the AI budget — the rates as the secondary sources found by search
+    // say them (Oct 2026; Google's own page could not be read from here): Standard $0.40, Fast $0.10, Lite $0.05 at 720p. No free tier
+    // on the API (the free credits are Google Flow's site only)
     freeze({ id: 'veo', name: 'Google Veo', short: 'Veo', unit: 'usd', link: 'gemini', does: freeze({ clips: true, voice: false, music: false }),
-      note: 'بمفتاح Gemini — بالدولار على سقف الـ AI الشهري',
+      note: 'بمفتاح Gemini — بالدولار على سقف الـ AI الشهري (الـ API مالوش مجاني)',
       models: freeze([
-        freeze({ id: 'veo-3.1-generate-preview', name: 'Veo 3.1', note: 'شخص بيتكلم بصوت طبيعي ومشاهد واقعية — 4 أو 6 أو 8 ث بصوت', clip: { fixed: [4, 6, 8] }, audio: true, rate: 0.4 }),
-        freeze({ id: 'veo-3.1-fast-generate-preview', name: 'Veo 3.1 Fast', note: 'نفس Veo أرخص وأسرع — 4 أو 6 أو 8 ث بصوت', clip: { fixed: [4, 6, 8] }, audio: true, rate: 0.15 }),
+        freeze({ id: 'veo-3.1-generate-preview', name: 'Veo 3.1', note: 'شخص بيتكلم بصوت طبيعي ومشاهد واقعية — 4 أو 6 أو 8 ث بصوت، 720p', clip: { fixed: [4, 6, 8] }, audio: true, rate: 0.4, ways: IMAGE_TEXT }),
+        freeze({ id: 'veo-3.1-fast-generate-preview', name: 'Veo 3.1 Fast', note: 'نفس Veo أرخص وأسرع — 4 أو 6 أو 8 ث بصوت، 720p', clip: { fixed: [4, 6, 8] }, audio: true, rate: 0.1, ways: IMAGE_TEXT }),
+        freeze({ id: 'veo-3.1-lite-generate-preview', name: 'Veo 3.1 Lite', note: 'أرخص Veo — مسودات وأفكار سريعة، 4 أو 6 أو 8 ث بصوت، 720p', clip: { fixed: [4, 6, 8] }, audio: true, rate: 0.05, ways: IMAGE_TEXT }),
       ]) }),
     // fal.ai with its key (phase B): many makers' models on one key, USD a second on the AI budget at 720p — each price as its page on
     // fal.ai says it (read 1 Dec): with its sound (rate) and silent (mute); Grok Imagine always has its sound, Kling 2.5 Turbo none
@@ -205,12 +244,18 @@
       ]) }),
   ]);
   // what the campaign's tool may not do, and who does it (decision 4): the voice-over on ElevenLabs (its own key) or through Magnific
-  // (its API account — ElevenLabs inside), the music on Magnific's API (Lyria)
+  // (the linked account's credits — ElevenLabs inside), the music on the account's credits (Lyria); the cut and the mixes cost no credits
   const HELPERS = freeze({
-    voice: freeze([freeze({ id: 'eleven', name: 'ElevenLabs (بمفتاحه)', unit: 'usd', link: 'elevenlabs' }), freeze({ id: 'magnific', name: 'Magnific (الـ API)', unit: 'credits', link: 'magnific' })]),
-    music: freeze([freeze({ id: 'magnific', name: 'Magnific (الـ API)', unit: 'credits', link: 'magnific' })]),
+    voice: freeze([freeze({ id: 'eleven', name: 'ElevenLabs (بمفتاحه)', unit: 'usd', link: 'elevenlabs' }), freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
+    music: freeze([freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
+    // decision 34: the cut and the mixes (the clips together, the voice and the music over them) — on Magnific's account, whatever the tool
+    cut: freeze([freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
   });
-  const WHAT = freeze({ clips: 'مقاطع الفيديو', voice: 'التعليق الصوتي', music: 'الموسيقى' });
+  const WHAT = freeze({ clips: 'مقاطع الفيديو', voice: 'التعليق الصوتي', music: 'الموسيقى', cut: 'تجميع المشاهد' });
+  // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط»): the card of «الإعدادات › الربط
+  // بالمنصات» each account (a tool's or a helper's link) is linked from — a test holds them to _shared/settings-link.js CARDS, and a new
+  // tool's account must have its card here
+  const LINKS = freeze({ magnific: 'Magnific', higgsfield: 'Higgsfield', gemini: 'Gemini (Google)', fal: 'fal.ai (فيديو)', runway: 'Runway (فيديو)', kling: 'Kling (فيديو)', elevenlabs: 'ElevenLabs' });
 
   const tool = (id) => TOOLS.find((t) => t.id === id) || null;
   /** A model id of the tool as it stands: its own, else an old id read as its model (Higgsfield's from before phase F) — null = neither. */
@@ -255,8 +300,9 @@
   const unitText = (unit, amount, word) => (unit === 'free' ? 'من غير كريدت' : amount == null ? 'السعر من Higgsfield وقت «ولّد»' : unit === 'usd' ? '$' + amount : amount + ' ' + (word || 'كريدت'));
 
   // ---- Higgsfield's menu (phase F): the company, then its model with what it takes from the scene
-  /** The companies of a tool's models in the catalog's order: [{ id, name }] ([] = a tool with no companies — one list of models). */
-  const companies = (toolId) => { const t = tool(toolId); if (!t) return []; const out = []; t.models.forEach((m) => { if (m.co && !out.some((c) => c.id === m.co)) out.push({ id: m.co, name: HF_CO[m.co] || m.co }); }); return out; };
+  /** The companies of a tool's models in the catalog's order: [{ id, name }] ([] = a tool with no companies — one list of models);
+   *  with a way, the companies that have a model making it (phase ز). */
+  const companies = (toolId, way) => { const t = tool(toolId); if (!t) return []; const out = []; t.models.forEach((m) => { if (m.co && (!way || waysOf(toolId, m.id).includes(way)) && !out.some((c) => c.id === m.co)) out.push({ id: m.co, name: HF_CO[m.co] || m.co }); }); return out; };
   /** A model's line in the menu: its name, its workflow and, when that does not say it already, what it takes («من صورة · من كلام · من فيديو»). */
   const label = (m) => (!m ? '' : !m.way ? m.name : m.name + ' — ' + m.way + (m.way === KIND[m.kind] ? '' : ' (' + KIND[m.kind] + ')'));
   /** The quality a clip is made in (Safwat: 720p unless changed): the one asked when the model takes it, else 720p when it does, else
@@ -276,5 +322,34 @@
     return best;
   }
 
-  return Object.freeze({ TOOLS, HELPERS, WHAT, KIND, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, quality, shape });
+  // ---- the ways (phase ز — decisions 37, 38 and 42)
+  /** The ways a model makes a scene (a model with none written takes the scene's frame — fal.ai, Runway and Kling's image-to-video). */
+  function waysOf(toolId, modelId) { const t = tool(toolId); const m = t && t.models.find((x) => x.id === modelId); return m ? m.ways || IMAGE_ONLY : []; }
+  const supports = (toolId, modelId, way) => waysOf(toolId, modelId).includes(way);
+  /** Every way some model of the tool makes, in WAY_LIST's order. */
+  const toolWays = (toolId) => { const t = tool(toolId); if (!t) return []; return WAY_LIST.filter((w) => t.models.some((m) => (m.ways || IMAGE_ONLY).includes(w))); };
+  /** The tool's models that make the way, in the catalog's order. */
+  const modelsFor = (toolId, way) => { const t = tool(toolId); return t ? t.models.filter((m) => (m.ways || IMAGE_ONLY).includes(way)) : []; };
+  /** A model of the tool for the way: the one asked (or its old id's) when it makes it, else the same model's workflow that does
+   *  (Seedance 2.5 from a frame → Seedance 2.5 from words), else its company's first that does, else the tool's default when it does,
+   *  else the first that does — null = the tool makes no scene that way. */
+  function modelFor(toolId, way, modelId) {
+    const t = tool(toolId); if (!t) return null; const c = canon(toolId, modelId);
+    const ok = (id) => !!id && supports(toolId, id, way);
+    if (ok(c)) return c;
+    const cur = c ? t.models.find((m) => m.id === c) : null; const list = modelsFor(toolId, way);
+    const same = cur && (list.find((m) => m.name === cur.name) || (cur.co && list.find((m) => m.co === cur.co)));
+    if (same) return same.id; if (ok(t.def)) return t.def; return list[0] ? list[0].id : null;
+  }
+  /** The way a scene is made with this model: the one wanted when the model makes it, else «من صورة» when it does (an old campaign —
+   *  its clips were all from the scene's frame), else the model's first. */
+  function wayOf(toolId, modelId, want) {
+    const W = waysOf(toolId, canon(toolId, modelId) || ''); if (!W.length) return 'image';
+    return W.includes(want) ? want : W.includes('image') ? 'image' : W[0];
+  }
+  /** The endpoint a model is sent to (a Higgsfield row's — one endpoint can be two rows), else its id. */
+  const endpoint = (m) => (m && (m.ep || m.id)) || null;
+
+  return Object.freeze({ TOOLS, HELPERS, WHAT, LINKS, KIND, WAYS, WAY_LIST, VIDEO_WAYS, NEEDS, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, quality, shape,
+    waysOf, supports, toolWays, modelsFor, modelFor, wayOf, endpoint });
 });

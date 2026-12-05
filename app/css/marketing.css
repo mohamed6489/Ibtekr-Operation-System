@@ -93,7 +93,70 @@
 .cw-row { display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end }
 .cw-row>* { flex:1 1 160px;min-width:0 }
 .cw-row>.counter { flex:0 0 auto;min-width:150px }
-.cw-media { display:flex;flex-direction:column;gap:16px;padding-top:16px }
+/* Safwat 5 Dec («ال ui مش مظبوط هنا حسنه بشكل احترافي ومنظم» — decision 33 of docs/superpowers/plans/2026-11-30-video-tools.md): a media
+   type's settings in step 1 — four groups (العدد والمقاس · أداة التوليد / موديل الصور · الملفات والمراجع · التعليمات), each a head (an icon on
+   a beige disc, the title, a line under it) over a grid of equal boxes; the count a field like the selects (its + box − joined, at their
+   height); what the model is good at a beige line of its own under its row. Its own class: «.cw-media» is the build step's image column. */
+.cw-mset { display:flex;flex-direction:column;padding-top:8px;min-width:0 }
+.cw-grp { display:flex;flex-direction:column;gap:12px;padding:16px 0;border-top:1px solid var(--color-border-subtle);min-width:0 }
+.cw-grp:first-child { border-top:0 }
+.cw-grp:last-child { padding-bottom:0 }
+.cw-grp-h { display:flex;align-items:flex-start;gap:10px }
+.cw-grp-ic { flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--color-brand-subtle-bg);color:var(--color-brand-default) }
+.cw-grp-tt { display:flex;flex-direction:column;min-width:0 }
+.cw-grp-t { margin:0;font-size:15px;line-height:24px;font-weight:700;color:var(--color-text-primary) }
+.cw-grp-s { margin:0;font-size:12px;line-height:18px;color:var(--color-text-secondary) }
+.cw-fgrid { display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 16px;align-items:start;min-width:0 }
+.cw-fgrid>* { min-width:0 }
+.cw-fgrid .select .val { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.cw-fgrid .counter { padding:0;border:0;border-radius:0;gap:4px;background:none }
+.cw-fgrid .counter>.t-label { margin:0;font-size:14px;line-height:24px;font-weight:500 }
+.cw-fgrid .cnt-ctl { height:36px;gap:0;border:1px solid var(--color-border-default);border-radius:var(--radius-sm);background:var(--color-bg-base);overflow:hidden }
+.cw-fgrid .cnt-ctl .btn { flex:none;height:100%;min-width:40px;border:0;border-radius:0 }
+.cw-fgrid .cnt-ctl input.cnt-in:not([type=checkbox]):not([type=radio]) { flex:1 1 auto;width:auto;min-width:0;height:100%;border:0;border-inline:1px solid var(--color-border-subtle);border-radius:0;background:transparent }
+.cw-fgrid .cnt-ctl input.cnt-in:focus { outline-offset:-2px }
+.cw-notes { display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:var(--radius-md);background:var(--color-bg-container);min-width:0 }
+.cw-nrow { display:flex;align-items:flex-start;gap:8px;margin:0;font-size:12px;line-height:20px;color:var(--color-text-secondary);min-width:0 }
+.cw-nrow>.ic { flex:none;margin-top:2px;color:var(--color-brand-default) }
+.cw-nrow b { color:var(--color-text-primary);font-weight:600 }
+.cw-note-at { white-space:nowrap }
+/* decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات … مربوط او مش مربوط»): every video tool a card — its name, how it bills and its
+   models, its account's state as a chip (green «مربوط» · orange «موقوف مؤقتًا» · grey «مش مربوط»); the picked one framed in green with
+   a check; one not linked dashed and quieter, still pressable (it says where it is linked) */
+.cw-tools { display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;min-width:0 }
+.cw-tool { display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-base);color:var(--color-text-primary);font:inherit;text-align:start;cursor:pointer }
+.cw-tool:hover { border-color:var(--color-brand-default);background:var(--color-bg-hover) }
+.cw-tool:focus-visible { outline:2px solid var(--color-brand-default);outline-offset:2px }
+.cw-tool.on { border:2px solid var(--color-brand-default);padding:9px 11px;background:var(--color-brand-subtle-bg) }
+.cw-tool.st-off,.cw-tool.st-paused { border-style:dashed;background:transparent }
+.cw-tool.st-off .cw-tool-h b,.cw-tool.st-off .cw-tool-s { color:var(--color-text-secondary) }
+.cw-tool.st-loading { cursor:progress }
+.cw-tool-h { display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0 }
+.cw-tool-h b { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:22px }
+.cw-tool-h .ic { flex:none;color:var(--color-brand-default) }
+.cw-tool-s { font-size:12px;line-height:18px;color:var(--color-text-secondary) }
+.cw-lnk { display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:999px;font-size:12px;line-height:20px;font-weight:600;white-space:nowrap;background:var(--color-bg-container);color:var(--color-text-secondary) }
+.cw-lnk>i { flex:none;width:7px;height:7px;border-radius:50%;background:currentColor }
+.cw-lnk.st-on { background:var(--color-success-bg);color:var(--color-success-text) }
+.cw-lnk.st-paused { background:var(--color-orange-bg);color:var(--color-orange-text) }
+.cw-lnk[role=button] { cursor:pointer;text-decoration:underline;text-underline-offset:2px }
+.cw-lnk[role=button]:focus-visible { outline:2px solid var(--color-brand-default);outline-offset:1px }
+.cw-hlp { white-space:nowrap }
+.cw-notes-t { margin:0 0 2px;font-size:12px;line-height:20px;font-weight:700;color:var(--color-text-primary) }
+.cw-nrow>span { min-width:0 }
+/* decision 35: the build step's Magnific bar — its head with the account's state at the end, the three steps numbered in a row (one
+   under the other on a phone) */
+.cw-box { gap:12px }
+.cw-box-h { display:flex;align-items:flex-start;justify-content:space-between;gap:12px }
+.cw-box .cw-grp-ic { background:var(--color-bg-base) }
+.cw-steps3 { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none }
+.cw-s3 { display:flex;align-items:flex-start;gap:8px;min-width:0;padding:8px 10px;border-radius:var(--radius-md);background:var(--color-bg-base) }
+.cw-s3-n { flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--color-brand-default);color:var(--color-bg-base);font-size:12px;font-weight:700 }
+.cw-s3 b { display:block;font-size:13px;line-height:20px }
+.cw-s3 small { display:block;font-size:12px;line-height:18px;color:var(--color-text-secondary) }
+/* the build step's video tool card (a beige .fl-mg box): its head's disc and its lines' box on the page's lighter cream */
+.cw-vt { gap:12px }
+.cw-vt .cw-grp-ic,.cw-vt .cw-notes { background:var(--color-bg-base) }
 .cw-hr { border:0;border-top:1px solid var(--color-border-subtle);margin:0 }
 .cw-files { display:flex;flex-direction:column;gap:8px;min-width:0 }
 .cw-add { display:flex;align-items:center;gap:8px;flex-wrap:wrap }
@@ -568,7 +631,7 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 @media (max-width:767px) { .cw-up>label.btn { min-height:44px } .cw-mg .acts-inline .btn,.cw-mg .acts-inline a.btn { min-height:44px } }
 /* the owner 16 Nov: «توليد» / «ارفع صورة» under the image box, and the box in the chosen size's own ratio (inline aspect-ratio) */
 @media (min-width:1024px) { .cw-grid { grid-template-columns:240px minmax(0,1fr) } }
-.cw-media { display:flex;flex-direction:column;gap:8px;min-width:0 }
+.cw-media { display:flex;flex-direction:column;gap:8px;min-width:0;padding-top:16px }
 .cw-media-acts { display:flex;flex-direction:column;gap:6px }
 .cw-media-acts > .btn, .cw-media-acts > * { width:100%;justify-content:center }
 @media (max-width:720px) { .cw-grid { grid-template-columns:1fr } .cw-media { max-width:320px;margin-inline:auto;width:100% } }
@@ -809,9 +872,7 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 :is(#pg-marketing,#pg-ai,.ai-host) .mk-users-note { margin:6px 6px 0 }
 :is(#pg-marketing,#pg-ai,.ai-host) .mk-wait p { color:var(--color-text-primary) }
 /* the campaign's video tool (docs/superpowers/plans/2026-11-30-video-tools.md, phase A): the card in «البناء» (the Magnific bar's .fl-mg look),
-   the tool · model · sound row, and the «أعمله بـ …؟» choices as option cards (a name and its cost under it) */
-.cw-vt .cw-vt-row { align-items:flex-start }
-.cw-vt .cw-vt-row>.field { flex:1 1 200px;min-width:0 }
+   the tool · model · sound grid (decision 33: .cw-fgrid), and the «أعمله بـ …؟» choices as option cards (a name and its cost under it) */
 .cw-vt-pick { display:flex;flex-direction:column;gap:12px }
 .cw-vt-opts { display:flex;flex-direction:column;gap:8px }
 .cw-vt-opt { display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:12px 14px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container);color:var(--color-text-primary);font:inherit;text-align:start;cursor:pointer }

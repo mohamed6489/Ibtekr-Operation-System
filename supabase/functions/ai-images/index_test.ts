@@ -4,6 +4,8 @@
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { FRAME_NOTE } from '../_shared/magnific-bridge.js';
 import { handler } from './index.ts';
+// video tools phase ح: Magnific's 5 Dec list as a module (tests/fixtures — no file permission: deno:test grants none)
+import MG_TOON from '../../../tests/fixtures/magnific-video-models.mjs';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 import { ProviderError, aspectOf, magnific, shape } from './providers/magnific.ts';
 import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.ts';
@@ -965,6 +967,8 @@ function videoBridge(state: { done?: Set<string>; failed?: Set<string> } = {}) {
     creations_finalize_upload: () => ({ identifier: 'upl-' + (++n) }),
     video_concatenate: () => ({ identifier: 'cut-' + (++n) }),
     video_audio_mix: () => ({ identifier: 'mix-' + (++n) }),
+    // phase ح (decision 57): Magnific's own price — its list credits and what the account pays (400 a second here, apart on purpose)
+    simulate_cost: (a) => ({ credits: a.arguments.duration * 440, isUnlimited: false, certainty: 'exact', payment: { coverage: 'partial', userPayableCredits: a.arguments.duration * 400, certainty: 'exact' } }),
     creations_wait: (a) => ({ creations: a.identifiers.map((id: string) => ({ identifier: id, status: done.has(id) ? 'completed' : failed.has(id) ? 'failed' : 'in_progress', url: done.has(id) ? 'https://pikaso.cdnpk.net/v/' + id + (id.startsWith('vo') || id.startsWith('mu') ? '.mp3' : '.mp4') : null })) }),
   };
   const bridge = fakeBridge(tools); return { bridge, done, failed, tools };
@@ -980,16 +984,23 @@ Deno.test('campaign / campaign_edit on a video piece with no scene: refused 400 
   assertEquals([asked.length, db.rows('ai_runs').length], [0, 0]);
 });
 
-Deno.test('video_clip (marketing.create, the bridge linked): the scene\'s key frame uploaded by a signed link, video_generate with the model\'s slug / ratio / seconds / ambient audio, a running job — its credits estimated and kept on Magnific\'s own cap (video tools decision 12); chained = one multi-shot call; the limits', async () => {
+Deno.test('video_clip (marketing.create, the bridge linked): the scene\'s key frame uploaded by a signed link, video_generate with the model\'s slug / ratio / seconds / ambient audio at 720p, a running job — its credits Magnific\'s own price (simulate_cost on the same arguments before anything goes up, phase ح decision 57) kept on Magnific\'s own cap (video tools decision 12); chained = one multi-shot call; the limits; no price = no clip', async () => {
   const F = videoBridge(); const { deps, db, storage } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: structuredClone(VID_SEED), storage: { ...VID_FILES } });
   assertEquals((await call(deps, { action: 'video_clip', campaign_id: CMP, piece: 'V1', scene: 0 }, 'jwt-add')).res.status, 401);
   const r = await vcall(deps, 'video_clip', { scene: 1 });
   assertEquals([r.res.status, r.body.result, r.body.job.kind, r.body.job.scene, r.body.job.status, r.body.job.ref], [200, 'ok', 'clip', 1, 'running', 'clip-1']);
   const up = F.bridge.calls.find((c: any) => c.name === 'creations_upload_image'); assert(up.args.url.startsWith('https://signed.test/marketing/' + CMP + '/gen-V1-s2-a.png'));
   const g = F.bridge.calls.find((c: any) => c.name === 'video_generate').args;
-  assertEquals([g.slug, g.duration, g.aspectRatio, g.resolution, g.withSoundEffects, g.noMusic, g.keyframes.start.url, g.folderReference], ['bytedance-seedance-pro-2.5', 5, '9:16', '1080p', true, true, 'up-scene2png', PROJECT]);
+  assertEquals([g.slug, g.duration, g.aspectRatio, g.resolution, g.withSoundEffects, g.noMusic, g.keyframes.start.url, g.folderReference], ['bytedance-seedance-pro-2.5', 5, '9:16', '720p', true, true, 'up-scene2png', PROJECT]);
   assert(g.prompt.includes('«القعدة»') && g.prompt.includes('«نور عصاري»') && g.prompt.includes('static camera'));
-  const run = db.rows('ai_runs').at(-1); assertEquals([run.action, run.source, run.label, run.status, Number(run.credits), run.tool], ['image', 'video', 'فيديو 1 · المشهد 2', 'ok', 25, 'magnific'], '5 s × Seedance 2.5\'s 5 credits a second');
+  // the price asked first, on the same arguments with the files as placeholders (simulate_cost reads their shape, never charges)
+  const names = F.bridge.calls.map((c: any) => c.name).filter((x: string) => x !== 'video_models_list');
+  assertEquals(names.slice(0, 3), ['simulate_cost', 'creations_upload_image', 'video_generate'], 'priced before anything goes up');
+  const sim = F.bridge.calls.find((c: any) => c.name === 'simulate_cost').args;
+  assertEquals([sim.tool, sim.arguments.slug, sim.arguments.duration, sim.arguments.resolution, sim.arguments.aspectRatio], ['video_generate', 'bytedance-seedance-pro-2.5', 5, '720p', '9:16']);
+  assertEquals(sim.arguments.keyframes.start.url, 'ibtekrQuoteStart');
+  const run = db.rows('ai_runs').at(-1); assertEquals([run.action, run.source, run.label, run.status, Number(run.credits), run.tool], ['image', 'video', 'فيديو 1 · المشهد 2', 'ok', 2000, 'magnific'], 'what Magnific says the account pays (5 s × 400) — not its list number, not a rate of ours');
+  assertEquals(db.rows('mkt_video_jobs')[0].data.credits, 2000);
   assertEquals(db.rows('mkt_video_jobs')[0].data.frame, 'up-scene2png');
   assertEquals((await vcall(deps, 'video_clip', { scene: 5 })).body.field, 'scene');
   assertEquals((await vcall(deps, 'video_clip', { scene: 0, piece: 'P1' })).body.field, 'piece');
@@ -1000,7 +1011,13 @@ Deno.test('video_clip (marketing.create, the bridge linked): the scene\'s key fr
   assertEquals([c.res.status, c.body.job.scene, c.body.job.data.method], [200, null, 'chained']);
   const g2 = F2.bridge.calls.find((x: any) => x.name === 'video_generate').args;
   assertEquals([g2.multi_prompt.length, g2.duration, g2.references[0].url, g2.prompt], [2, 10, 'up-scene1png', undefined]);
-  assertEquals(Number(d2.db.rows('ai_runs').at(-1).credits), 70, 'one multi-shot call: 10 s × 5 × 1.4');
+  assertEquals(Number(d2.db.rows('ai_runs').at(-1).credits), 4000, 'one multi-shot call priced whole by Magnific: 10 s × 400');
+  assertEquals(F2.bridge.calls.filter((x: any) => x.name === 'simulate_cost').map((x: any) => x.args.arguments.duration), [10]);
+  // Magnific not answering the price = no clip: nothing goes up, no job, no run (never a number of ours)
+  const F4 = videoBridge(); delete F4.tools.simulate_cost; const d4 = setup({ vault: { ...LINKED }, bridge: F4.bridge, seed: structuredClone(VID_SEED), storage: { ...VID_FILES } });
+  assertEquals((await vcall(d4.deps, 'video_clip', { scene: 0 })).res.status, 502);
+  assertEquals(F4.bridge.calls.filter((x: any) => ['creations_upload_image', 'video_generate'].includes(x.name)).length, 0);
+  assertEquals([d4.db.rows('mkt_video_jobs').length, d4.db.rows('ai_runs').length], [0, 0]);
   // no bridge linked → 503; a scene without an image → 400 image
   const none = setup({ vault: {}, bridge: videoBridge().bridge, seed: structuredClone(VID_SEED), storage: { ...VID_FILES } });
   assertEquals((await vcall(none.deps, 'video_clip', { scene: 0 })).res.status, 503);
@@ -1087,20 +1104,39 @@ Deno.test('Higgsfield (providers/higgsfield.ts — phase F): each workflow its o
   assertEquals(higgsfieldInput(hm(SD), { ...r, quality: '8k' })!.resolution, '720p', 'a quality the model has not = 720p');
   assertEquals(higgsfieldInput(hm('kling-video/v3.0/pro/image-to-video'), { ...r, audio: true }), { prompt: 'لقطة', image_url: img, duration: 5, sound: 'on' }, 'one shot — multi_shots left off, no quality to pick');
   assertEquals(higgsfieldInput(hm('minimax/h3/image-to-video'), { ...r, seconds: 3, audio: true }), { prompt: 'لقطة', image_url: img, duration: 5, resolution: '2K' }, 'silent — no switch, its only quality');
-  assertEquals(higgsfieldInput(hm('minimax/h3/reference-to-video'), { ...r, shape: 'auto' }), { prompt: 'لقطة', image_urls: [img], duration: 5, resolution: '2K', aspect_ratio: 'auto' });
+  // phase ح (decision 55): each workflow by the scene's way — «صور + برومت» = the reference images (one at least, up to its page's limit)
+  // and never its start frame; «صورة بداية + صورة نهاية» = the end frame by the model's own field; «برومت بس» = neither
+  const refs = Array.from({ length: 12 }, (_, i) => 'https://cdn.higgsfield.ai/up/ref' + i + '.png'); const end = 'https://cdn.higgsfield.ai/up/end.png';
+  assertEquals(higgsfieldInput(hm('minimax/h3/reference-to-video'), { ...r, way: 'refimg', refs: refs.slice(0, 2), shape: 'auto' }), { prompt: 'لقطة', image_urls: refs.slice(0, 2), duration: 5, resolution: '2K', aspect_ratio: 'auto' }, 'the references go, the frame does not');
+  assertEquals(higgsfieldInput(hm('minimax/h3/reference-to-video'), { ...r, way: 'refimg', refs: [...refs, 'http://x/y.png'] })!.image_urls, refs.slice(0, 9), 'https only, up to its page\'s nine');
+  assertEquals([higgsfieldInput(hm('minimax/h3/reference-to-video'), { ...r, way: 'refimg', refs: [] }), higgsfieldInput(hm('minimax/h3/reference-to-video'), r)], [null, null], 'no reference = nothing; it takes no start frame');
+  assertEquals(higgsfieldInput(hm(SD), { ...r, way: 'firstlast', end }), { prompt: 'لقطة', image_url: img, end_image_url: end, duration: 5, resolution: '720p', generate_audio: false });
+  assertEquals(higgsfieldInput(hm('kling-video/v3.0/pro/image-to-video'), { ...r, way: 'firstlast', end })!.last_image_url, end, 'Kling 3.0\'s own field');
+  assertEquals(higgsfieldInput(hm('kling-video/o3/first-last-frame'), { ...r, way: 'firstlast', end, shape: '9:16' }), { prompt: 'لقطة', first_frame_url: img, last_frame_url: end, duration: 5, aspect_ratio: '9:16', sound: 'off' });
+  assertEquals([higgsfieldInput(hm(SD), { ...r, way: 'firstlast' }), higgsfieldInput(hm(SD), { ...r, way: 'firstlast', end: 'http://x/e.png' }), higgsfieldInput(hm(SD), { ...r, way: 'firstlast', image: null, end }),
+    higgsfieldInput(hm('bytedance/seedance-2.5/text-to-video'), { ...r, way: 'firstlast', end })], [null, null, null, null], 'both frames by a field of the model, or nothing');
+  assertEquals(higgsfieldInput(hm(SD), { ...r, end })!.end_image_url, undefined, '«صورة بداية بس»: the end frame never goes');
   assertEquals(higgsfieldInput(hm('minimax/hailuo-2.3/standard/image-to-video'), { ...r, seconds: 8 }), { prompt: 'لقطة', image_url: img, duration: 6 }, 'its fixed lengths');
-  assertEquals(higgsfieldInput(hm('kling-video/o3/first-last-frame'), { ...r, shape: '9:16' }), { prompt: 'لقطة', first_frame_url: img, duration: 5, aspect_ratio: '9:16', sound: 'off' });
-  assertEquals(higgsfieldInput(hm('bytedance/seedance-2.5/text-to-video'), { ...r, shape: '9:16' }), { prompt: 'لقطة', duration: 5, resolution: '720p', aspect_ratio: '9:16', generate_audio: false }, 'from words: the frame does not go');
-  assertEquals(higgsfieldInput(hm('xai/grok-imagine-video/v1.5/reference-to-video'), { ...r, image: null, shape: '9:16' }), { prompt: 'لقطة', duration: 5, resolution: '720p', aspect_ratio: '9:16' }, 'its frame optional, its sound its own');
-  assertEquals(higgsfieldInput(hm('kling-video/v3/motion-control/pro'), { ...r, video: vid, audio: true }), { prompt: 'لقطة', image_url: img, video_url: vid, keep_original_sound: 'yes' }, 'the length from the source video');
-  assertEquals(higgsfieldInput(hm('bytedance/seedance-2.5/video-edit'), { ...r, video: vid }), { prompt: 'لقطة', video_url: vid, image_urls: [img], resolution: '720p', generate_audio: false }, 'the frame a reference beside the source');
-  assertEquals(higgsfieldInput(hm('kling-video/o3/video-edit'), { ...r, video: vid }), { prompt: 'لقطة', video_urls: [vid], image_urls: [img] });
+  assertEquals(higgsfieldInput(hm('kling-video/o3/first-last-frame'), { ...r, shape: '9:16' }), { prompt: 'لقطة', first_frame_url: img, duration: 5, aspect_ratio: '9:16', sound: 'off' }, 'its start frame alone');
+  assertEquals(higgsfieldInput(hm('bytedance/seedance-2.5/text-to-video'), { ...r, way: 'text', shape: '9:16' }), { prompt: 'لقطة', duration: 5, resolution: '720p', aspect_ratio: '9:16', generate_audio: false }, 'from words: the frame does not go');
+  const GROK = 'xai/grok-imagine-video/v1.5/reference-to-video';
+  assertEquals(higgsfieldInput(hm(GROK), { ...r, way: 'text', shape: '9:16' }), { prompt: 'لقطة', duration: 5, resolution: '720p', aspect_ratio: '9:16' }, 'from words — its sound its own');
+  assertEquals(higgsfieldInput(hm(GROK), { ...r, way: 'refimg', refs })!.image_urls, refs.slice(0, 7), 'its seven references');
+  assertEquals(higgsfieldInput(hm(GROK), r)!.image_url, img, 'its start frame for «صورة بداية بس»');
+  assertEquals(higgsfieldInput(hm('kling-video/v3/motion-control/pro'), { ...r, way: 'motion', video: vid, audio: true }), { prompt: 'لقطة', image_url: img, video_url: vid, keep_original_sound: 'yes' }, 'the length from the source video');
+  assertEquals(higgsfieldInput(hm('bytedance/seedance-2.5/video-edit'), { ...r, way: 'edit', video: vid, refs: [img] }), { prompt: 'لقطة', video_url: vid, image_urls: [img], resolution: '720p', generate_audio: false }, 'the references beside the source');
+  assertEquals(higgsfieldInput(hm('bytedance/seedance-2.5/video-edit'), { ...r, way: 'edit', video: vid }), { prompt: 'لقطة', video_url: vid, resolution: '720p', generate_audio: false }, 'its references optional');
+  assertEquals(higgsfieldInput(hm('kling-video/o3/video-edit'), { ...r, way: 'edit', video: vid, refs: [img] }), { prompt: 'لقطة', video_urls: [vid], image_urls: [img] });
+  assertEquals(higgsfieldInput(hm('bytedance/seedance-2.5/reference-to-video#video'), { ...r, way: 'ref', video: vid, refs: refs.slice(0, 2), shape: '9:16' }),
+    { prompt: 'لقطة', video_urls: [vid], image_urls: refs.slice(0, 2), duration: 5, resolution: '720p', aspect_ratio: '9:16', generate_audio: false }, '«مرجع لمقطع جديد»: the video a reference, a clip of its own length');
   const P = 'c2143317-f28d-4c3c-a0b8-39bd547e08a7';
-  assertEquals(higgsfieldInput(hm('higgsfield/genjutsu/restyle/v1.0'), { ...r, video: vid, preset: P }), { prompt: 'لقطة', video_url: vid, resolution: '720p', preset_id: P });
+  assertEquals(higgsfieldInput(hm('higgsfield/genjutsu/restyle/v1.0'), { ...r, way: 'edit', video: vid, preset: P }), { prompt: 'لقطة', video_url: vid, resolution: '720p', preset_id: P });
   assertEquals(higgsfieldInput(hm('minimax/h3/image-to-video'), { ...r, prompt: '  ' })!.prompt, 'cinematic product video, gentle natural motion', 'a prompt is never empty');
   // what the model needs and has not got = nothing sent
-  assertEquals([higgsfieldInput(null, r), higgsfieldInput(hm(SD), { ...r, image: 'http://x/y.png' }), higgsfieldInput(hm('kling-video/v3/motion-control/pro'), r),
-    higgsfieldInput(hm('higgsfield/genjutsu/restyle/v1.0'), { ...r, video: vid }), higgsfieldInput(hm('higgsfield/genjutsu/restyle/v1.0'), { ...r, video: vid, preset: 'cel-shaded' })], [null, null, null, null, null]);
+  assertEquals([higgsfieldInput(null, r), higgsfieldInput(hm(SD), { ...r, image: 'http://x/y.png' }), higgsfieldInput(hm('kling-video/v3/motion-control/pro'), { ...r, way: 'motion' }),
+    higgsfieldInput(hm('higgsfield/genjutsu/restyle/v1.0'), { ...r, way: 'edit', video: vid }), higgsfieldInput(hm('higgsfield/genjutsu/restyle/v1.0'), { ...r, way: 'edit', video: vid, preset: 'cel-shaded' }),
+    higgsfieldInput(hm('bytedance/seedance-2.5/video-edit'), { ...r, way: 'edit' }), higgsfieldInput(hm('bytedance/seedance-2.5/text-to-video'), r), higgsfieldInput(hm(SD), { ...r, way: 'refimg', refs })],
+    [null, null, null, null, null, null, null, null], 'a way the model cannot make = nothing either');
   assertEquals([!!higgsfieldMediaUrl('https://cdn.higgsfield.ai/v/1.mp4'), !!higgsfieldMediaUrl('https://d8j0ntlcm91z4.cloudfront.net/u/v.mp4'), higgsfieldMediaUrl('https://evil.example/v.mp4'),
     !!higgsfieldMediaUrl('https://media.example.net/v.mp4', ['media.example.net']), higgsfieldMediaUrl('http://cdn.higgsfield.ai/v.mp4'), higgsfieldMediaUrl('https://u:p@cdn.higgsfield.ai/v.mp4'), higgsfieldMediaUrl('https://cdn.higgsfield.ai:8443/v.mp4')], [true, true, null, true, null, null, null]);
   assertEquals(videoHosts({ VIDEO_HOSTS: ' Media.Example.net, bad host,x.y ' }), ['media.example.net', 'x.y']);
@@ -1327,10 +1363,10 @@ Deno.test('video tools (phase A): video_tools lists the linked accounts, their t
     return { ...x, F, mcp, veo, usd };
   };
   // the linked accounts and their tools, the credits caps with this month's spend; only who makes campaigns
-  const A = mount(seedWith(null, null, { magnific: 30, higgsfield: 100 }));
+  const A = mount(seedWith(null, null, { magnific: 3000, higgsfield: 100 }));
   const t = await vcall(A.deps, 'video_tools');
   assertEquals([t.res.status, t.body.linked, t.body.tools, t.body.legacy], [200, ['magnific', 'higgsfield', 'gemini'], ['space', 'magnific', 'higgsfield', 'veo'], 'magnific'], JSON.stringify(t.body));
-  assertEquals(t.body.caps, { magnific: { cap: 30, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }); // + Runway's (phase D) and Kling's (phase E) — no cap set; Higgsfield's own in dollars since phase F (a credits cap set before is not read)
+  assertEquals(t.body.caps, { magnific: { cap: 3000, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }); // + Runway's (phase D) and Kling's (phase E) — no cap set; Higgsfield's own in dollars since phase F (a credits cap set before is not read)
   assertEquals((await call(A.deps, { action: 'video_tools' }, 'jwt-add')).res.status, 401);
   const P = mount(seedWith(null, null), { hf: false });
   assertEquals((await vcall(P.deps, 'video_tools')).body.linked, ['magnific', 'gemini'], 'a paused Higgsfield is not offered');
@@ -1340,14 +1376,17 @@ Deno.test('video tools (phase A): video_tools lists the linked accounts, their t
   const later = new Date(Date.now() + 3600_000).toISOString(); const gone = new Date(Date.now() - 60_000).toISOString();
   const PS: any = seedWith(null, null); PS.settings = [...(PS.settings || []), { section: 'integrations', data: { paused: { higgsfield: later, kling: gone, fal: later, woo: later }, off: { fal: true } } }];
   assertEquals((await vcall(mount(PS, { hf: false }).deps, 'video_tools')).body.paused, { higgsfield: later });
-  // the Magnific API: the estimate before «ولّد» (5 s × 5 credits a scene), over its cap of 30 = 402 and nothing called
+  // the Magnific API: its own price before «ولّد» (phase ح decision 57 — simulate_cost a scene, a read; the fake's 400 payable a second),
+  // over its cap of 3,000 = 402 and nothing called
   const q = await vcall(A.deps, 'video_quote');
-  assertEquals([q.res.status, q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds, q.body.cap, q.body.used], [200, 'magnific', 'seedance-2.5', 'credits', 50, [5, 5], 30, 0]);
-  assertEquals((await vcall(A.deps, 'video_quote', { scenes: [1] })).body.amount, 25);
+  assertEquals([q.res.status, q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds, q.body.cap, q.body.used], [200, 'magnific', 'bytedance-seedance-pro-2.5', 'credits', 4000, [5, 5], 3000, 0], JSON.stringify(q.body));
+  assertEquals(A.F.bridge.calls.filter((c: any) => c.name === 'simulate_cost').length, 2, 'a price a scene');
+  assertEquals(A.F.bridge.calls.filter((c: any) => ['creations_upload_image', 'video_generate'].includes(c.name)).length, 0, 'a price uploads and makes nothing');
+  assertEquals((await vcall(A.deps, 'video_quote', { scenes: [1] })).body.amount, 2000);
   assertEquals((await vcall(A.deps, 'video_quote', { scenes: [9] })).body.field, 'scenes');
-  assertEquals((await vcall(A.deps, 'video_clip', { scene: 0 })).res.status, 200, '25 credits within the cap of 30');
+  assertEquals((await vcall(A.deps, 'video_clip', { scene: 0 })).res.status, 200, '2,000 credits within the cap of 3,000');
   const over = await vcall(A.deps, 'video_clip', { scene: 1 });
-  assertEquals([over.res.status, over.body], [402, { error: 'credit_cap', tool: 'magnific', cap: 30, used: 25, need: 25 }]);
+  assertEquals([over.res.status, over.body], [402, { error: 'credit_cap', tool: 'magnific', cap: 3000, used: 2000, need: 2000 }]);
   assertEquals(A.F.bridge.calls.filter((c: any) => c.name === 'video_generate').length, 1, 'the second clip never asked Magnific');
   assertEquals(A.db.rows('mkt_video_jobs').length, 1);
   // the campaign's own tool and model over the settings (Veo here): its seconds (4) and its USD on the AI budget
@@ -1563,7 +1602,7 @@ Deno.test('bridge_campaign (comments decision 52): marketing.create and a linked
   const b = setup({ seed: { ...seed, mkt_campaigns: [{ id: CMP, name: 'ك', state: st, archived_at: null }] }, storage: { ...MKT_FILES, [`marketing/${CMP}/gone-1.png`]: PNG }, vault: { ...LINKED }, bridge: F2.bridge });
   const r3 = await call(b.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
   assertEquals([r3.body.result, r3.body.targets, r3.body.uploaded], ['ok', 1, 1]);
-  assertEquals(F2.bridge.calls.filter((c: any) => c.op === 'tool').map((c: any) => c.name).slice(0, 3), ['creations_upload_image', 'creations_request_upload', 'creations_finalize_upload']);
+  assertEquals(F2.bridge.calls.filter((c: any) => c.op === 'tool' && c.name !== 'video_models_list').map((c: any) => c.name).slice(0, 3), ['creations_upload_image', 'creations_request_upload', 'creations_finalize_upload'], 'the live models list (phase ح) aside');
   assertEquals([ups2[0].fileName, F2.created.find((n) => n.nodeType === 'image-generator')!.data.aspectRatio], ['campaign-ref-1.png', '9:16']);
   // a campaign with no image to make
   const none = setup({ seed: { ...seed, mkt_campaigns: [{ id: CMP, name: 'فاضية', state: { w: {}, pieces: [{ id: 'V2', kind: 'فيديو', n: 1 }] }, archived_at: null }] }, vault: { ...LINKED }, bridge: flowBridge().bridge });
@@ -2052,4 +2091,106 @@ Deno.test('ز2: the default for new campaigns in video_tools and campaignTool; b
   const N = setup({ bridge: videoBridge().bridge, seed: seedDef(undefined) });
   const nb = await call(N.deps, { action: 'bridge_balance' }, 'jwt-admin');
   assertEquals([nb.res.status, nb.body.error], [503, 'not_linked']);
+});
+
+// ---- video tools phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decisions 53–58 — Safwat 5 Dec: «صور + برومت · برومت فقط ·
+// صور بداية + صورة نهاية · فيديو مرجعي · صورة بداية فقط — كلهم + برومت» · «متحدثين باستمرار بكل الادوات»)
+Deno.test('phase ح — Magnific\'s live models (decision 56): video_models_list through the bridge (its text or its structured answer), normalized and kept a day in sync_state; the Magnific tools on it (video_tools hands it to the page, a live model priced by its own slug); the admin\'s «fresh» reads again; a failed read waits an hour; a member who cannot make campaigns never triggers it', async () => {
+  const { parseToon } = await import('../_shared/mcp-text.js');
+  const seed: any = structuredClone(VID_SEED); seed.mkt_campaigns[0].state.pieces[0].model = 'wan-3-0';
+  const F = videoBridge(); let answer: () => unknown = () => ({ content: [{ type: 'text', text: MG_TOON }] });
+  F.tools.video_models_list = () => answer();
+  const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES } });
+  const reads = () => F.bridge.calls.filter((c: any) => c.name === 'video_models_list').length;
+  const kept = () => x.db.rows('sync_state').find((r: any) => r.key === 'magnific_video_models')?.value;
+  const at = (iso: string) => { (x.deps as any).now = () => iso; };
+  try {
+    assertEquals([(await call(x.deps, { action: 'video_tools' }, 'jwt-add')).res.status, reads()], [401, 0], 'no read for a member who cannot make campaigns');
+    const t = await vcall(x.deps, 'video_tools');
+    assertEquals([t.res.status, reads(), t.body.live.magnific.at, t.body.live.magnific.models.length, t.body.live.magnific.models[0].id], [200, 1, NOW, 42, 'bytedance-seedance-pro-2.5']);
+    assertEquals([kept().at, kept().models.length, kept().tried], [NOW, 42, undefined]);
+    // a model of the live list: its own slug priced by Magnific; the day's next requests read the kept list
+    const q = await vcall(x.deps, 'video_quote');
+    assertEquals([q.res.status, q.body.model, F.bridge.calls.filter((c: any) => c.name === 'simulate_cost').at(-1).args.arguments.slug, reads()], [200, 'wan-3-0', 'wan-3-0', 1], JSON.stringify(q.body));
+    await vcall(x.deps, 'video_tools'); assertEquals(reads(), 1);
+    // the admin's «fresh» (the video tab's «حدّث القايمة») reads now — a member's does not
+    await vcall(x.deps, 'video_tools', { fresh: true }); assertEquals(reads(), 1);
+    await call(x.deps, { action: 'video_tools', fresh: true }, 'jwt-admin'); assertEquals(reads(), 2);
+    // a day later: read again, from its structured answer this time
+    answer = () => ({ structuredContent: parseToon(MG_TOON) });
+    at('2026-10-26T13:00:00.000Z'); await vcall(x.deps, 'video_tools');
+    assertEquals([reads(), kept().at, kept().models.length], [3, '2026-10-26T13:00:00.000Z', 42]);
+    // a failed read: the kept list stays in use, the try marked — no read again for an hour, then one
+    answer = () => { throw new BridgeError('mcp_error', null, 'down'); };
+    at('2026-10-27T14:00:00.000Z'); const f = await vcall(x.deps, 'video_tools');
+    assertEquals([reads(), f.body.live.magnific.models.length, f.body.live.magnific.at, kept().tried], [4, 42, '2026-10-26T13:00:00.000Z', '2026-10-27T14:00:00.000Z']);
+    at('2026-10-27T14:30:00.000Z'); await vcall(x.deps, 'video_quote'); assertEquals(reads(), 4, 'within the hour: none');
+    // an answer with nothing usable = the same as a failure
+    answer = () => ({ content: [{ type: 'text', text: 'models[0]:' }] });
+    at('2026-10-27T15:01:00.000Z'); await vcall(x.deps, 'video_tools'); assertEquals([reads(), kept().models.length, kept().tried], [5, 42, '2026-10-27T15:01:00.000Z']);
+    // no list ever read + the bridge not linked = the catalog's own four, nothing asked
+    const n = setup({ vault: {}, bridge: videoBridge().bridge, seed: structuredClone(VID_SEED), storage: { ...VID_FILES } });
+    const nt = await vcall(n.deps, 'video_tools'); assertEquals([nt.body.live, HV.tool('magnific').models.length], [null, 4]);
+  } finally { HV.setLive('magnific', null); }
+});
+
+Deno.test('phase ح — a Magnific clip by the scene\'s way (decisions 54 and 57): «صور + برومت» its reference images up as creations (a file by a signed link, a product by its site link) on references and no keyframe; «برومت بس» nothing up; «صورة بداية + صورة نهاية» both frames (Kling 2.5 at 1080p — its end frame is refused at 720p); a scene missing what its way needs refused before any price', async () => {
+  const seed: any = structuredClone(VID_SEED); const p = seed.mkt_campaigns[0].state.pieces[0]; const sc = p.scenes;
+  sc[0].pick = { tool: 'magnific', way: 'refimg', model: 'bytedance-seedance-pro-2.5' }; sc[0].refs = [{ t: 'file', path: CMP + '/gen-V1-s2-a.png' }, { t: 'product', id: 4001 }];
+  sc[1].pick = { tool: 'magnific', way: 'firstlast', model: 'kling-25' }; sc[1].end = CMP + '/end-V1-s2-a.png';
+  sc.push({ n: 3, d: 5, idea: 'الكلام بس', cam: 'ثابتة', pick: { tool: 'magnific', way: 'text', model: 'bytedance-seedance-pro-2.5' } });
+  sc.push({ n: 4, d: 5, idea: 'من غير نهاية', cam: 'ثابتة', img: CMP + '/gen-V1-s1-a.png', pick: { tool: 'magnific', way: 'firstlast', model: 'kling-25' } });
+  const F = videoBridge(); const { deps } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES, ['marketing/' + CMP + '/end-V1-s2-a.png']: PNG } });
+  const gen = () => F.bridge.calls.filter((c: any) => c.name === 'video_generate').at(-1).args;
+  const ups = () => F.bridge.calls.filter((c: any) => c.name === 'creations_upload_image').map((c: any) => c.args.url);
+  // «صور + برومت»
+  const r = await vcall(deps, 'video_clip', { scene: 0 });
+  assertEquals([r.res.status, r.body.job.data.way, gen().keyframes, gen().references.map((x: any) => x.type)], [200, 'refimg', undefined, ['image', 'product']], JSON.stringify(r.body));
+  assert(ups()[0].startsWith('https://signed.test/marketing/' + CMP + '/gen-V1-s2-a.png')); assertEquals(ups()[1], 'https://woo.test/wp-content/uploads/c.jpg');
+  // «صورة بداية + صورة نهاية» on Kling 2.5
+  const f = await vcall(deps, 'video_clip', { scene: 1 });
+  assertEquals([f.res.status, gen().slug, gen().resolution, Object.keys(gen().keyframes)], [200, 'kling-25', '1080p', ['start', 'end']]);
+  assert(ups().some((u: string) => u.startsWith('https://signed.test/marketing/' + CMP + '/end-V1-s2-a.png')), 'the end frame up by its signed link');
+  // «برومت بس»: nothing up
+  const before = ups().length; const t = await vcall(deps, 'video_clip', { scene: 2 });
+  assertEquals([t.res.status, ups().length, gen().keyframes, gen().references], [200, before, undefined, undefined]);
+  // a scene of «صورة بداية + صورة نهاية» with no end frame: refused before any price
+  const prices = F.bridge.calls.filter((c: any) => c.name === 'simulate_cost').length;
+  assertEquals((await vcall(deps, 'video_clip', { scene: 3 })).body, { error: 'bad_request', field: 'end' });
+  assertEquals((await vcall(deps, 'video_quote', { scenes: [3] })).body.amount, null, 'its price said at «ولّد»');
+  assertEquals(F.bridge.calls.filter((c: any) => c.name === 'simulate_cost').length, prices);
+});
+
+Deno.test('phase ح — a Higgsfield clip by the scene\'s way (decision 55): «صورة بداية + صورة نهاية» both frames up to Higgsfield on the model\'s own fields; «صور + برومت» the reference images (a file, a product photo) up and on image_urls, never the start frame; a missing end frame refused before any price', async () => {
+  const seed: any = structuredClone(VID_SEED); const sc = seed.mkt_campaigns[0].state.pieces[0].scenes;
+  sc[0].pick = { tool: 'higgsfield', way: 'firstlast', model: 'bytedance/seedance-2.5/image-to-video' }; sc[0].end = CMP + '/end-V1-s1-a.png';
+  sc[1].pick = { tool: 'higgsfield', way: 'refimg', model: 'minimax/h3/reference-to-video' }; sc[1].refs = [{ t: 'file', path: CMP + '/gen-V1-s1-a.png' }, { t: 'product', id: 4001 }];
+  sc.push({ n: 3, d: 5, idea: 'من غير نهاية', img: CMP + '/gen-V1-s1-a.png', pick: { tool: 'higgsfield', way: 'firstlast', model: 'minimax/h3/image-to-video' } });
+  const { deps } = setup({ vault: { ...LINKED }, bridge: videoBridge().bridge, seed, storage: { ...VID_FILES, ['marketing/' + CMP + '/end-V1-s1-a.png']: PNG }, env: { HIGGSFIELD_API_KEY: 'key-id-0123456789:secret-0123456789abcdef' } });
+  const hf: any[] = [];
+  (deps as any).higgsfield = { estimate: async (model: string, input: any) => { hf.push({ name: 'estimate', model, input }); return 0.3; },
+    submit: async (model: string, input: any) => { hf.push({ name: 'submit', model, input }); return 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158f' + hf.filter((c) => c.name === 'submit').length; },
+    status: async () => ({ done: false, queued: true }), download: async () => ({ bytes: new Uint8Array(1), mime: 'video/mp4' }),
+    upload: async (bytes: Uint8Array) => { hf.push({ name: 'upload', size: bytes.length }); return 'https://d8j0ntlcm91z4.cloudfront.net/u/f-' + hf.length + '.png'; }, cancel: async () => 'canceled', presets: async () => [] };
+  const sub = () => hf.filter((c) => c.name === 'submit').at(-1);
+  const a = await vcall(deps, 'video_clip', { scene: 0 });
+  assertEquals([a.res.status, sub().model, Object.keys(sub().input).filter((k) => k.endsWith('_url')).sort()], [200, 'bytedance/seedance-2.5/image-to-video', ['end_image_url', 'image_url']], JSON.stringify(a.body));
+  assert(sub().input.image_url !== sub().input.end_image_url && /cloudfront/.test(sub().input.end_image_url), 'both frames up to Higgsfield');
+  const b = await vcall(deps, 'video_clip', { scene: 1 });
+  assertEquals([b.res.status, sub().model, sub().input.image_urls.length, sub().input.image_url], [200, 'minimax/h3/reference-to-video', 2, undefined]);
+  const n = hf.length;
+  assertEquals((await vcall(deps, 'video_clip', { scene: 2 })).body, { error: 'bad_request', field: 'end' });
+  assertEquals(hf.length, n, 'nothing asked of Higgsfield');
+});
+
+Deno.test('phase ح — a scene\'s end frame (decision 54): the campaign image action with end on a video scene — its start frame the first reference, the closing-frame prompt, its own end- file (the start frame kept); a scene with no start frame, a piece that is no video = refused before anything is asked', async () => {
+  const seed: any = structuredClone(VID_SEED); seed.mkt_campaigns[0].state.pieces[0].scenes.push({ n: 3, d: 5, idea: 'من غير صورة' });
+  const { deps, asked, storage } = setup({ seed, storage: { ...VID_FILES }, replies: [{ images: [img()], credits: 60 }] });
+  const r = await vcall(deps, 'campaign', { slide: 1, end: true });
+  assertEquals([r.res.status, r.body.result], [200, 'ok'], JSON.stringify(r.body));
+  assert(r.body.path.startsWith(CMP + '/end-V1-s2-') && storage['marketing/' + r.body.path] && storage['marketing/' + CMP + '/gen-V1-s2-a.png'], r.body.path);
+  assertEquals(asked[0].refs[0], ['image/png', PNG.length], 'the start frame leads the references');
+  assert(asked[0].prompt.includes('The closing frame (last frame) of scene 2'));
+  assertEquals([(await vcall(deps, 'campaign', { slide: 2, end: true })).body.field, (await vcall(deps, 'campaign', { piece: 'P1', slide: 0, end: true })).body.field, (await vcall(deps, 'campaign', { piece: 'P1', end: true })).body.field], ['image', 'piece', 'end']);
+  assertEquals(asked.length, 1);
 });

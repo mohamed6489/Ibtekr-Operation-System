@@ -191,3 +191,26 @@ test('the campaign flow\'s video generator: «من غير موسيقى» only wh
   const sd = vgOf({ slug: 'bytedance-seedance-pro-2.5', prompt: 'pan', aspect: '9:16', duration: 5, resolution: '1080p', sound: true, noMusic: true });
   assert.deepEqual([sd.data.withSoundEffects, sd.data.noMusic], [true, true]);
 });
+
+// Video tools phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decision 58): a video scene on the Space by its way
+test('phase ح — campaignFlowNodes by the scene\'s way: «صورة بداية بس» the frame on first-frame; «صورة بداية + صورة نهاية» and the end frame (a creation) on last-frame; «صور + برومت» its reference images on the video\'s references and no frame generator; «برومت بس» the video generator alone; the record knows which lists to read', async () => {
+  const { campaignFlowNodes } = await import('../../supabase/functions/_shared/magnific-bridge.js');
+  const V = (way, extra = {}) => ({ slug: 'bytedance-seedance-pro-2.5', prompt: 'slow push in', aspect: '9:16', duration: 5, resolution: '720p', sound: true, noMusic: true, way, ...extra });
+  const T = (key, video, refs = ['UPa']) => ({ key, name: 'مشهد ' + key, prompt: 'A FRAME', aspect: '9:16', refs, video });
+  const f = campaignFlowNodes({ title: 't', targets: [T('V1:0', V('image')), T('V1:1', V('firstlast', { end: 'UPend' })), T('V1:2', V('refimg', { refs: ['UPr1', 'UPr2', 'bad id!'] })), T('V1:3', V('text'))] });
+  const byRef = Object.fromEntries(f.nodes.map((n) => [n.ref, n]));
+  const into = (to) => f.connections.filter((c) => c.to === to).map((c) => c.from + '→' + c.toPort);
+  // «صورة بداية بس»: the frame's references → its generator → the video's first frame
+  assert.deepEqual(into('v0'), ['g0→first-frame']); assert.deepEqual(into('g0'), ['r0_0→reference']);
+  // «صورة بداية + صورة نهاية»: the generated start frame and the end frame's creation
+  assert.deepEqual(into('v1').sort(), ['g1→first-frame', 've1→last-frame']); assert.equal(byRef.ve1.data.creationIdentifier, 'UPend');
+  // «صور + برومت»: no frame generator, the reference images (valid ids) on the video's references
+  assert.deepEqual([byRef.g2, byRef.r2_0], [undefined, undefined]); assert.deepEqual(into('v2'), ['vr2_0→references', 'vr2_1→references']);
+  // «برومت بس»: the video generator alone, nothing into it
+  assert.deepEqual([byRef.g3, into('v3')], [undefined, []]);
+  assert.deepEqual(f.gens, [{ key: 'V1:0', gen: 'g0', out: 'o0', vgen: 'v0', vout: 'vo0' }, { key: 'V1:1', gen: 'g1', out: 'o1', vgen: 'v1', vout: 'vo1' }, { key: 'V1:2', vgen: 'v2', vout: 'vo2' }, { key: 'V1:3', vgen: 'v3', vout: 'vo3' }]);
+  for (const k of [0, 1, 2, 3]) assert.deepEqual([byRef['v' + k].data.model, byRef['v' + k].data.withSoundEffects, byRef['v' + k].data.noMusic], ['bytedance-seedance-pro-2.5', true, true]);
+  // «صورة بداية + صورة نهاية» with no end frame: the start frame alone (nothing on last-frame)
+  const g = campaignFlowNodes({ title: 't', targets: [T('V1:0', V('firstlast'))] });
+  assert.deepEqual(g.connections.filter((c) => c.to === 'v0').map((c) => c.toPort), ['first-frame']);
+});

@@ -512,6 +512,23 @@ test('phase ز: a video scene is ready by its way — its frame («من صورة
   assert.equal(W.sceneWay(piece('image', []), { pick: { way: 'nope' } }), 'image', 'an unknown way = the piece\'s');
 });
 
+// video tools phase ح (decision 54 — Safwat 5 Dec: «صور + برومت · برومت فقط · صور بداية + صورة نهاية · فيديو مرجعي · صورة بداية فقط»)
+test('phase ح: «صورة بداية + صورة نهاية» needs both frames; «صور + برومت» a reference image — the scene\'s own, else the piece\'s files, else the campaign video\'s (their count from the page), else its frame', () => {
+  const piece = (way, scenes, use = []) => ({ kind: 'فيديو', model: 'seedance-2.5', way, dur: 10, use, scenes });
+  assert.equal(W.built(piece('firstlast', [{ img: 'a.png' }])), false, 'its end frame missing');
+  assert.equal(W.built(piece('firstlast', [{ img: 'a.png', end: 'b.png' }])), true);
+  assert.equal(W.built(piece('firstlast', [{ end: 'b.png' }])), false, 'its start frame missing');
+  assert.equal(W.built(piece('refimg', [{ idea: 'x' }])), false, 'no reference anywhere');
+  assert.equal(W.built(piece('refimg', [{ refs: [{ t: 'file', path: 'c/up.png' }] }])), true, 'its own');
+  assert.equal(W.built(piece('refimg', [{ refs: [{ t: 'tpl', tpl: 't1' }] }])), false, 'a template is no reference');
+  assert.equal(W.built(piece('refimg', [{}], [{ t: 'product', id: 4001 }])), true, 'the piece\'s files');
+  assert.equal(W.built(piece('refimg', [{}]), { refs: 2 }), true, 'the campaign video\'s');
+  assert.equal(W.built(piece('refimg', [{ img: 'a.png' }])), true, 'else its frame');
+  assert.deepEqual([W.sceneRefCount(piece('refimg', []), { refs: [{ t: 'file', path: 'a' }, { t: 'product', id: 1 }] }), W.sceneRefCount(piece('refimg', [], [{ t: 'file', path: 'a' }]), {}, { refs: 5 }), W.sceneRefCount(piece('refimg', []), {}, { refs: 3 })], [2, 1, 3]);
+  // the page's needs match the catalog's ways (a way here is a way there)
+  assert.deepEqual(Object.keys(W.SCENE_NEEDS).sort(), ['edit', 'firstlast', 'image', 'motion', 'ref', 'refimg', 'text']);
+});
+
 test('phase ز: a scene of its own keeps its model\'s seconds — one scene\'s seconds and «مدة المشهد الواحد» for all', () => {
   const p = { kind: 'فيديو', model: 'seedance-2.5', way: 'image', dur: 10, sceneCount: 2, scenes: [{ n: 1, d: 5 }, { n: 2, d: 5, pick: { way: 'image', tool: 'magnific', model: 'kling-2.5' } }] };
   assert.equal(W.setSceneD(p, 1, 7), ''); assert.equal(p.scenes[1].d, 5, 'Kling 2.5 takes 5 or 10 — 7 is 5');

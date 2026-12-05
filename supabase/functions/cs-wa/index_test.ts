@@ -286,3 +286,46 @@ Deno.test('0216: any number by QR — «channels» lists the numbers whose kind 
   }
   assertEquals(db.row('cs_wa_state', 'wa9', 'channel'), null);
 });
+
+Deno.test('5 Dec «يستقبل جميع الرسائل من جميع البشر»: a hidden WhatsApp id is its own thread by the person\'s name — no customer, maker or member guessed; the reply goes back to the id', async () => {
+  const { db, deps } = setup();
+  const LID = '99887766554433@lid';
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: LID, id: '3EB0HID1', name: 'عميل جديد', text: 'السعر كام؟' })).body.kind, 'in');
+  const t = db.rows('cs_conversations')[0];
+  assertEquals([t.seg, t.channel, t.external_id, t.handle, t.vendor_id ?? null, t.customer_id ?? null, t.status], ['vendors', 'wa2', 'lid:99887766554433', 'عميل جديد', null, null, 'جديدة']);
+  assertEquals([db.rows('cs_customers').length, db.rows('cs_conversations').length], [0, 1]);
+  // the same person again (another device of his): the same thread, waiting for us
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '99887766554433:3@lid', id: '3EB0HID2', name: 'عميل جديد', text: 'موجود؟' })).body.kind, 'in');
+  assertEquals([db.rows('cs_conversations').length, db.row('cs_conversations', t.id).status], [1, 'مستنية ردنا']);
+  // our reply from the inbox goes to the hidden id itself
+  await db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000000a7', conversation_id: t.id, kind: 'out', text: 'أهلا بيك', author: ADMIN, delivery: 'queued', external_id: null, claimed_at: null, meta: {}, created_at: NOW });
+  const box = await bridge(deps, { action: 'outbox', channel: 'wa2' });
+  assertEquals(box.body.items.map((x: any) => [x.jid, x.text]), [['99887766554433@lid', 'أهلا بيك']]);
+  // what our own phone wrote there first (no name yet), then his answer names the thread
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '5550001112223@lid', id: '3EB0HID3', fromMe: true, text: 'مساء الخير' })).body.kind, 'echo');
+  const o = db.rows('cs_conversations').find((c: any) => c.external_id === 'lid:5550001112223');
+  assertEquals(o.handle ?? null, null);
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '5550001112223@lid', id: '3EB0HID4', name: 'ورشة النور', text: 'مساء النور' });
+  assertEquals(db.row('cs_conversations', o.id).handle, 'ورشة النور');
+  // on a customers' number: the id's own thread too — no customer is made from an id
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa1', jid: LID, id: '3EB0HID5', name: 'زبون', text: 'x' })).body.kind, 'in');
+  const c1 = db.rows('cs_conversations').find((c: any) => c.channel === 'wa1');
+  assertEquals([c1.seg, c1.external_id, c1.customer_id ?? null, c1.handle, db.rows('cs_customers').length], ['customers', 'lid:99887766554433', null, 'زبون', 0]);
+  // nothing that is not a person's id
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '1203630@g.us', id: '3EB0HID6', text: 'x' })).res.status, 400);
+});
+
+Deno.test('5 Dec: a thread a member opened by hand takes the person\'s first message — the maker\'s reply does not land in a second thread', async () => {
+  const V = '00000000-0000-4000-8000-0000000000e1';
+  const { db, deps } = setup({ vendors: [{ id: V, name: 'مبتكر', phone: '01012345678', alt_phone: null, aliases: [], status: 'active' }],
+    cs_conversations: [{ id: '00000000-0000-4000-8000-0000000000b1', seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: V, external_id: null, status: 'مستنية العميل', created_by: ADMIN, created_at: NOW },
+      { id: '00000000-0000-4000-8000-0000000000b2', seg: 'vendors', platform: 'whatsapp', channel: 'wa1', vendor_id: V, external_id: null, status: 'جديدة', created_by: ADMIN, created_at: NOW }] });
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0OWN1', name: 'مبتكر', text: 'تمام' })).body.kind, 'in');
+  assertEquals(db.rows('cs_conversations').length, 2, 'no new thread');
+  const t = db.row('cs_conversations', '00000000-0000-4000-8000-0000000000b1');
+  assertEquals([t.external_id, t.status], ['01012345678', 'مستنية ردنا']);
+  assertEquals(db.row('cs_conversations', '00000000-0000-4000-8000-0000000000b2').external_id, null, 'another number\'s thread is not touched');
+  assertEquals(db.rows('cs_messages').find((m: any) => m.external_id === '3EB0OWN1').conversation_id, t.id);
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0OWN2', text: 'وكمان' });
+  assertEquals(db.rows('cs_conversations').length, 2);
+});

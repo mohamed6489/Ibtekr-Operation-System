@@ -46,6 +46,8 @@ export function learnLid(lids, lid, pn) {
 }
 /** the hidden id of a message's chat when it has one (so the caller can ask WhatsApp's own map for its phone), else null */
 export const hiddenOf = (key) => (isObj(key) ? lidOf(String(key.remoteJid ?? '')) : null);
+/** is this WhatsApp id a hidden one (a reply to its thread goes to the id itself — there is no phone to check first) */
+export const isHiddenJid = (jid) => lidOf(jid) !== null;
 /** the phone id of a message's 1:1 chat, or null (a group, a broadcast, a hidden id whose phone is not known yet). The phone beside
  *  a hidden id: Baileys 7 «remoteJidAlt» (the other side's phone, also on what our own phone wrote), Baileys 6 «senderPn» (the
  *  sender's — so never on our own message). `me` = our own number: a chat is never with ourselves by mistake */
@@ -59,9 +61,11 @@ export function peerOf(key, lids, me) {
   return (lids && lids.get(lid)) || null;
 }
 // a Baileys WAMessage → the cs-wa «inbound» body, or null (groups, broadcasts, status, protocol messages)
-export function inboundOf(channel, wm, lids, me) {
+// `hidden: true` (Safwat 5 Dec «يستقبل جميع الرسائل من جميع البشر»): a hidden id whose phone nobody knows goes as the id itself
+// («…@lid») — cs-wa keeps it as that id's own thread, by the person's WhatsApp name — instead of being skipped
+export function inboundOf(channel, wm, lids, me, { hidden = false } = {}) {
   if (!isObj(wm) || !isObj(wm.key)) return null;
-  const jid = peerOf(wm.key, lids, me);
+  const jid = peerOf(wm.key, lids, me) || (hidden ? hiddenOf(wm.key) : null);
   if (!jid) return null;
   const c = contentOf(wm.message); if (!c) return null;
   const ts = Number(typeof wm.messageTimestamp === 'object' && wm.messageTimestamp ? wm.messageTimestamp.low ?? wm.messageTimestamp : wm.messageTimestamp);

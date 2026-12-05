@@ -72,17 +72,29 @@ export function jidOfPhone(phone) {
   return intl + '@s.whatsapp.net';
 }
 
+// A chat WhatsApp gives by a hidden id only («…@lid» — the person's phone never reaches a linked device; Safwat 5 Dec «عايزه يستقبل
+// جميع الرسائل من جميع البشر»): its thread is the id's own, external_id «lid:<digits>», shown by the person's WhatsApp name; a reply
+// goes back to the same id. No phone is ever made up from it.
+export const isHiddenExt = (v) => typeof v === 'string' && /^lid:\d{5,20}$/.test(v);
+export function hiddenOfJid(jid) {
+  const m = /^(\d{5,20})(?::\d+)?@lid$/.exec(String(jid ?? ''));
+  return m ? 'lid:' + m[1] : null;
+}
+/** a thread's external id → the WhatsApp id the bridge sends to: the hidden id itself, else the phone's */
+export const jidOfExternal = (ext) => (isHiddenExt(ext) ? ext.slice(4) + '@lid' : jidOfPhone(ext));
+
 const KIND_LABEL = { image: '[صورة]', video: '[فيديو]', audio: '[رسالة صوتية]', document: '[ملف]', sticker: '[ستيكر]', location: '[موقع]', contact: '[جهة اتصال]', other: '[رسالة]' };
 // the bridge's «inbound» body → a checked event, or null
 export function parseInbound(b) {
   if (!isObj(b) || !isBridgeId(b.channel)) return null;
-  const phone = phoneOfJid(b.jid); if (!phone) return null;
+  const phone = phoneOfJid(b.jid); const hidden = phone ? null : hiddenOfJid(b.jid);
+  if (!phone && !hidden) return null;
   const id = str(b.id, 200); if (!/^[A-Za-z0-9_.:-]{4,200}$/.test(id)) return null;
   const kind = typeof b.kind === 'string' && KIND_LABEL[b.kind] ? b.kind : 'text';
   const t = cut(b.text, MAX_TEXT).replace(/\u0000/g, '').trim();
   const text = t || (kind !== 'text' ? KIND_LABEL[kind] : '') || '[رسالة]';
   const at = Number.isFinite(Number(b.at)) && Number(b.at) > 0 ? Number(b.at) : null;
-  return { channel: b.channel, jid: String(b.jid), phone, id, fromMe: b.fromMe === true, name: cut(b.name, 120).trim() || null, kind, text, at: at == null ? null : at < 1e11 ? at * 1000 : at };
+  return { channel: b.channel, jid: String(b.jid), phone, hidden, ext: phone || hidden, id, fromMe: b.fromMe === true, name: cut(b.name, 120).trim() || null, kind, text, at: at == null ? null : at < 1e11 ? at * 1000 : at };
 }
 // the bridge's «state» body → a checked state, or null; the QR is an SVG the bridge drew — kept only when it is one, no scripts
 export function parseState(b) {

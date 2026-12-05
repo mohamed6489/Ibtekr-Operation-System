@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, LID_MAX } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX } from '../services/wa-bridge/src/logic.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -150,4 +150,19 @@ test('Baileys 7: the phone beside a hidden id is remoteJidAlt — incoming and f
   assert.match(main, /lidMapping\.getPNForLID\(lid\)/, 'a hidden id with no phone beside it asks the session\'s own map');
   assert.doesNotMatch(main, /printQRInTerminal/);
   assert.match(readFileSync(new URL('../services/wa-bridge/package.json', import.meta.url), 'utf8'), /"@whiskeysockets\/baileys": "7\./);
+});
+
+// Safwat 5 Dec «عايزه يستقبل جميع الرسائل من جميع البشر» — the bridge's log said «hidden: 3»: three messages skipped
+test('a hidden id whose phone nobody knows is not skipped: it goes as the id itself, and its reply needs no phone check', () => {
+  const wm = { key: { remoteJid: '99887766554433:2@lid', id: '3EB0D1', fromMe: false }, pushName: 'عميل', messageTimestamp: 1762000000, message: { conversation: 'السعر كام؟' } };
+  assert.equal(inboundOf('wa2', wm, new Map(), '201099999999@s.whatsapp.net'), null, 'by default: only a phone');
+  assert.deepEqual(inboundOf('wa2', wm, new Map(), '201099999999@s.whatsapp.net', { hidden: true }), { action: 'inbound', channel: 'wa2', jid: '99887766554433@lid', id: '3EB0D1', fromMe: false, name: 'عميل', kind: 'text', text: 'السعر كام؟', at: 1762000000 });
+  // a phone that is known always wins over the id
+  const known = new Map([['99887766554433@lid', '201012345678@s.whatsapp.net']]);
+  assert.equal(inboundOf('wa2', wm, known, null, { hidden: true }).jid, '201012345678@s.whatsapp.net');
+  // a group is nobody either way
+  assert.equal(inboundOf('wa2', { key: { remoteJid: '1203@g.us', id: 'x1234' }, message: { conversation: 'x' } }, new Map(), null, { hidden: true }), null);
+  assert.equal(isHiddenJid('99887766554433@lid'), true); assert.equal(isHiddenJid('201012345678@s.whatsapp.net'), false); assert.equal(isHiddenJid(null), false);
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /inboundOf\(channel, wm, lids, me, \{ hidden: true \}\)/); assert.match(main, /isHiddenJid\(m\.jid\) \? \[\{ exists: true \}\]/);
 });

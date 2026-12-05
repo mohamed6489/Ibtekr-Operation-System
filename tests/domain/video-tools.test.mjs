@@ -241,3 +241,19 @@ test('Higgsfield (phase F): a campaign\'s model id from before — the page\'s M
   assert.equal(V.canon('veo', 'kling3_0'), null);
   assert.equal(V.canon('magnific', 'seedance-2.5'), 'seedance-2.5');
 });
+
+// decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط … لو ضيفت اداة جديدة … تتضاف»): every
+// account a tool or a helper needs has the name of its card in «الإعدادات › الربط بالمنصات» (the page says where it is linked) — the
+// settings' own catalog's names; a new tool's account without its card here fails
+test('LINKS: every tool\'s and helper\'s account names its card in the settings, as the settings\' catalog (CARDS) names it; the cut is Magnific\'s', async () => {
+  const { CARDS } = await import('../../supabase/functions/_shared/settings-link.js');
+  const accounts = new Set([...V.TOOLS.map((t) => t.link), ...Object.values(V.HELPERS).flat().map((x) => x.link)]);
+  assert.deepEqual([...accounts].sort(), Object.keys(V.LINKS).sort());
+  for (const [link, name] of Object.entries(V.LINKS)) {
+    const card = CARDS.find((c) => c.id === link);
+    assert.ok(card, link + ': a card in the settings');
+    assert.equal(name, card.name, link + ': the card\'s own name');
+  }
+  assert.deepEqual(J(V.HELPERS.cut.map((x) => x.link)), ['magnific']);
+  assert.equal(V.WHAT.cut, 'تجميع المشاهد');
+});

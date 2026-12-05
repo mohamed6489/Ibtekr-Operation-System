@@ -434,7 +434,8 @@ test('comment 52 — the build step: «ارفع صورة» puts a ready image on
   const slides = saved().pieces.find((p) => p.id === 'C1').slides.length; const total = 1 + 1 + slides;
   const bar = pg(page).locator('[data-cw-magnific]');
   await expect(bar).toHaveAttribute('data-cw-magnific', 'new');
-  await expect(bar.locator('[data-cw-mg-state]')).toContainText(total + ' صورة في الكامبين');
+  const imgs = total === 1 ? 'صورة واحدة' : total === 2 ? 'صورتين' : total <= 10 ? total + ' صور' : total + ' صورة'; // the count's own plural (decision 35)
+  await expect(bar.locator('[data-cw-mg-state]')).toContainText(imgs + ' في الكامبين');
   await expect(bar.locator('[data-cw-mg-fetch]')).toHaveCount(0); await expect(bar.locator('[data-cw-mg-open]')).toHaveCount(0);
   // the account is not linked: the bar says so, and a send answers in words — nothing is sent
   await expect(bar.locator('[data-cw-mg-unlinked]')).toBeVisible();
@@ -472,7 +473,7 @@ test('comment 52 — the build step: «ارفع صورة» puts a ready image on
   await expect.poll(() => saved().pieces.find((p) => p.id === 'C1').img || null).toBe(null);
   // «هات النتائج»: the newest result of each generator on its piece (the upload is replaced by the newer result), all made
   await bar.locator('[data-cw-mg-fetch]').click();
-  await expect(page.locator('.toast.show')).toContainText('اتحطت ' + total + ' صورة من Magnific');
+  await expect(page.locator('.toast.show')).toContainText('اتحطت ' + imgs + ' من Magnific');
   await expect(pg(page).locator('[data-cw-built]')).toHaveAttribute('data-cw-built', '2/2');
   const c1 = () => saved().pieces.find((p) => p.id === 'C1');
   await expect.poll(() => saved().pieces.find((p) => p.id === 'P1').img || '').toMatch(new RegExp('^' + made.id + '/gen-P1-mgmk'));

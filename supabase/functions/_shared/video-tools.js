@@ -10,6 +10,7 @@
                                         Higgsfield, in USD; audio false = the clip made without its own sound, at the model's `mute` rate)
      IBVideoTools.rateOf(toolId, modelId, audio) → the model's rate a second for that sound (null = quoted live)
      IBVideoTools.helpers(what, linked) → the linked tools that do `what` (voice · music) when the campaign's tool does not (decision 4)
+     IBVideoTools.LINKS                 the settings card each account (a tool's or a helper's link) is linked from (decision 34)
      IBVideoTools.fromProvider(p) → the tool an old campaign (no tool of its own) keeps: the settings' video provider (videoPick)
    A model's note says what it is best at (decision 9 — no kind is preferred); its rate is per second (decision 7): credits on the
    tool's account (Magnific's estimate — the real spend is the account's), USD on the AI budget (Veo, fal.ai), or null = quoted live;
@@ -209,8 +210,14 @@
   const HELPERS = freeze({
     voice: freeze([freeze({ id: 'eleven', name: 'ElevenLabs (بمفتاحه)', unit: 'usd', link: 'elevenlabs' }), freeze({ id: 'magnific', name: 'Magnific (الـ API)', unit: 'credits', link: 'magnific' })]),
     music: freeze([freeze({ id: 'magnific', name: 'Magnific (الـ API)', unit: 'credits', link: 'magnific' })]),
+    // decision 34: the cut and the mixes (the clips together, the voice and the music over them) — on Magnific's account, whatever the tool
+    cut: freeze([freeze({ id: 'magnific', name: 'Magnific (الـ API)', unit: 'credits', link: 'magnific' })]),
   });
-  const WHAT = freeze({ clips: 'مقاطع الفيديو', voice: 'التعليق الصوتي', music: 'الموسيقى' });
+  const WHAT = freeze({ clips: 'مقاطع الفيديو', voice: 'التعليق الصوتي', music: 'الموسيقى', cut: 'تجميع المشاهد' });
+  // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط»): the card of «الإعدادات › الربط
+  // بالمنصات» each account (a tool's or a helper's link) is linked from — a test holds them to _shared/settings-link.js CARDS, and a new
+  // tool's account must have its card here
+  const LINKS = freeze({ magnific: 'Magnific', higgsfield: 'Higgsfield', gemini: 'Gemini (Google)', fal: 'fal.ai (فيديو)', runway: 'Runway (فيديو)', kling: 'Kling (فيديو)', elevenlabs: 'ElevenLabs' });
 
   const tool = (id) => TOOLS.find((t) => t.id === id) || null;
   /** A model id of the tool as it stands: its own, else an old id read as its model (Higgsfield's from before phase F) — null = neither. */
@@ -276,5 +283,5 @@
     return best;
   }
 
-  return Object.freeze({ TOOLS, HELPERS, WHAT, KIND, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, quality, shape });
+  return Object.freeze({ TOOLS, HELPERS, WHAT, LINKS, KIND, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, quality, shape });
 });

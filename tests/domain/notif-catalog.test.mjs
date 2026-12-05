@@ -348,19 +348,22 @@ test('moved (1–2 Dec): the assistants\' first division, the faults, the storag
   assert.equal(C.movedRule(null), null);
 });
 
-test('a report-only entry («العملاء», «الحسابات › مبيعات») shows in the reports and is out of the alerts\' forms; ruleError refuses it', () => {
+test('a report-only entry («العملاء»\'s data types, «الحسابات › مبيعات») shows in the reports and is out of the alerts\' forms; ruleError refuses it', () => {
   const customers = C.ELEMENTS.find((e) => e.id === 'customers');
-  assert.deepEqual([customers.label, customers.perm, customers.report], ['العملاء', 'cs.view', true]);
+  // 0217 (Safwat 3 Dec): the element is an alert's too — its two alert types; its report types each `report: true`
+  assert.deepEqual([customers.label, customers.perm, customers.report], ['العملاء', 'cs.view', undefined]);
   // Safwat 2 Dec (his drawing): «كل العملاء» and the eleven data types (tests/domain/customer-filters.test.mjs compares them with the filters')
-  assert.deepEqual(customers.types.map((t) => t.id), ['list', 'chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm']);
-  assert.deepEqual([customers.types[0].label, customers.types[0].states.map((s) => s.id)], ['كل العملاء', ['all']]);
+  assert.deepEqual(C.reportTypes('customers').map((t) => t.id), ['list', 'chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm']);
+  assert.ok(C.reportTypes('customers').every((t) => t.report === true));
+  assert.deepEqual([C.reportTypes('customers')[0].label, C.reportTypes('customers')[0].states.map((s) => s.id)], ['كل العملاء', ['all']]);
   const sales = C.ELEMENTS.find((e) => e.id === 'accounts').types.find((t) => t.id === 'sales');
   assert.equal(sales.label, 'مبيعات'); assert.equal(sales.report, true);
   assert.deepEqual(sales.states.map((s) => [s.id, s.label]), [['completed', 'مكتمل'], ['refunded', 'مرتجع'], ['cancelled', 'ملغي'], ['failed', 'فشل'], ['on_hold', 'معلق'], ['in_progress', 'تحت التنفيذ'], ['placed', 'أوردرات الفترة']]);
-  assert.equal(C.reportOnly('customers'), true); assert.equal(C.reportOnly('accounts', 'sales'), true); assert.equal(C.reportOnly('accounts'), false); assert.equal(C.reportOnly('orders', 'status'), false);
-  assert.equal(C.alertElements().some((e) => e.id === 'customers'), false); assert.equal(C.alertElements().some((e) => e.id === 'accounts'), true);
+  assert.equal(C.reportOnly('customers', 'list'), true); assert.equal(C.reportOnly('customers', 'order_status'), false);
+  assert.equal(C.reportOnly('accounts', 'sales'), true); assert.equal(C.reportOnly('accounts'), false); assert.equal(C.reportOnly('orders', 'status'), false);
+  assert.equal(C.alertElements().some((e) => e.id === 'customers'), true); assert.equal(C.alertElements().some((e) => e.id === 'accounts'), true);
   assert.equal(C.alertTypes('accounts').some((t) => t.id === 'sales'), false); assert.equal(C.alertTypes('accounts').length, C.ELEMENTS.find((e) => e.id === 'accounts').types.length - 1);
-  assert.deepEqual(C.alertTypes('customers'), []);
+  assert.deepEqual(C.alertTypes('customers').map((t) => t.id), ['order_status', 'sub_status']);
   const base = { name: 'تنبيه', section: 's1', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], channels: ['bell'] };
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'customers', type: 'list', state: 'all' }))), /للتقارير بس/);
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'accounts', type: 'sales', state: 'completed' }))), /للتقارير بس/);
@@ -379,8 +382,8 @@ test('a report\'s data types: «الذكاء الاصطناعي» = معلوما
   assert.equal(C.standing({ element: 'messages', type: 'ratings', state: 'low' }), false);
   assert.equal(C.standing({ element: 'messages', type: 'customers', state: 'new', conds: [{ element: 'messages', type: 'ratings', state: 'low' }] }), false);
   assert.equal(C.standing({ element: 'messages', type: 'customers', state: 'new', conds: [] }), true);
-  // every other element's report types are its own types
-  for (const e of C.ELEMENTS.filter((x) => x.id !== 'ai')) assert.deepEqual(J(C.reportTypes(e.id).map((t) => t.id)), J(e.types.map((t) => t.id)), e.id);
+  // every other element's report types are its own types (an alert-only type — «العملاء»'s order statuses, 0217 — the alerts' only)
+  for (const e of C.ELEMENTS.filter((x) => x.id !== 'ai')) assert.deepEqual(J(C.reportTypes(e.id).map((t) => t.id)), J(e.types.filter((t) => !t.alert).map((t) => t.id)), e.id);
 });
 
 // Safwat 2 Dec (his drawing — docs/superpowers/plans/2026-12-02-maker-subs.md): «المبتكرين › الأوردرات الفرعية»; «أوردرات مؤكدة جديدة» out of «حالة التصنيع»

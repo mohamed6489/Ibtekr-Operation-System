@@ -2683,7 +2683,7 @@ export async function installSupabaseMock(page, opts = {}) {
         const fail = mock.aiFail;
         if (fail) return json(fail === 'not_configured' ? 503 : fail === 'busy' ? 429 : fail === 'ai_cap' ? 402 : 502, { error: fail });
         const a = typeof mock.aiAnswer === 'function' ? mock.aiAnswer('alert', parsed.req) : null;
-        const out = cleanAlertWrite(a && typeof a.text === 'string' ? a : { text: parsed.req.target === 'maker' ? 'أهلاً {المبتكر}\n{الوضع} · {الأوردرات_الفرعية} أوردر فرعي' : '{الاسم} · {الرقم}\n{الوضع}' }, parsed.req) || { text: '' };
+        const out = cleanAlertWrite(a && typeof a.text === 'string' ? a : { text: parsed.req.target === 'maker' ? 'أهلاً {المبتكر}\n{الوضع} · {الأوردرات_الفرعية} أوردر فرعي' : parsed.req.target === 'customer' ? 'أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»' : '{الاسم} · {الرقم}\n{الوضع}' }, parsed.req) || { text: '' };
         mock.aiRuns.push({ id: mock.aiRuns.length + 1, created_at: new Date().toISOString(), created_by: u.id, action: 'assistant', source: 'template', label: 'alert · ' + parsed.req.target, model: 'claude-haiku-5-5', status: 'ok', error: null, input_tokens: 800, output_tokens: 60, cost_usd: 0.001, output: null });
         return json(200, { result: 'ok', ...out, model: 'claude-haiku-5-5', cost_usd: 0.001, run_id: mock.aiRuns.length });
       }

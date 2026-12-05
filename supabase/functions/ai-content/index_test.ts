@@ -1153,6 +1153,23 @@ Deno.test('alert (an alert\'s text with the AI): the admin only; the light model
   assertEquals(db.rows('ai_runs').at(-1).label, 'alert · maker');
 });
 
+// «العملاء» (0217 — Safwat 3 Dec, docs/superpowers/plans/2026-12-05-customer-alerts.md): «رسالة العميل» with the AI — a rule of «العملاء» only,
+// his own variables only (never a phone, an address or a maker), nothing proposed to the system
+Deno.test('alert: the customer\'s own message — a rule of «العملاء» only, his variables only; a phone or a maker in the answer goes; nothing asked of the admin', async () => {
+  const CU = { name: 'أوردرك اتشحن', element: 'customers', type: 'order_status', state: 'قيد الشحن' };
+  const { deps, db, asked } = setup({ replies: [msg({ text: 'أهلًا {العميل} · {التليفون}\nأوردرك {رقم_الأوردر} بقى «{الحالة}» · {المبتكر}', propose: [{ name: 'العنوان', why: 'x' }] }, { model: 'claude-haiku-5-5' })] });
+  assertEquals((await call(deps, { action: 'alert', target: 'customer', rule: { name: 'x', element: 'orders', type: 'delay', state: 'late' } }, 'jwt-admin')).body, { error: 'bad_request', field: 'target' }, 'the customer\'s message for a rule of «العملاء» only');
+  assertEquals((await call(deps, { action: 'alert', rule: CU }, 'jwt-admin')).body, { error: 'bad_request', field: 'target' }, 'a rule of «العملاء» has no team card');
+  assertEquals((await call(deps, { action: 'alert', target: 'customer', rule: CU }, 'jwt-edit')).res.status, 401, 'the admin only');
+  assertEquals(asked.length, 0);
+  const r = await call(deps, { action: 'alert', target: 'customer', rule: CU }, 'jwt-admin');
+  assertEquals(r.res.status, 200);
+  assertEquals([r.body.text, r.body.needs], ['أهلًا {العميل}\nأوردرك {رقم_الأوردر} بقى «{الحالة}»', []]);
+  assert(asked[0].system[0].text.includes('customer himself') && !asked[0].messages[0].content[0].text.includes('{التليفون}') && !asked[0].messages[0].content[0].text.includes('<more_variables>'));
+  assertEquals(asked[0].output_config.format.schema.required, ['text']);
+  assertEquals(db.rows('ai_runs').at(-1).label, 'alert · customer');
+});
+
 // the system's variables (Safwat 3 Dec — «يقترحه وأوافق», docs/superpowers/plans/2026-12-05-alert-vars.md): the added ones read from the
 // settings row «notif_vars» here — never from the page; the others that fit go as «more»; the answer keeps a «more» one and asks for it,
 // and names data no variable holds in `needs` — never in the text

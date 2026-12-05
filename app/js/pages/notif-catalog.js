@@ -142,19 +142,26 @@
     // Safwat 2 Dec (his drawing of the element — docs/superpowers/plans/2026-12-02-customers-element.md): eleven data types, each its own
     // part of a report (العنصر «العملاء» › نوع البيانات › الوضع); the parts of one report narrow the same customers together. The ids and
     // the names are IBCustomerFilters.TYPES' own (a test compares them); a typed state carries what was typed («gt:1000», «before:30»)
-    { id: 'customers', label: 'العملاء', perm: 'cs.view', report: true, types: [
-      { id: 'list', label: 'كل العملاء', kind: 'state', states: [S('all', 'كل العملاء')] },
-      { id: 'chans', label: 'القنوات', kind: 'state', states: [S('x', 'إكس'), S('snapchat', 'سناب شات'), S('facebook', 'فيسبوك'), S('instagram', 'إنستجرام'), S('tiktok', 'تيك توك'), S('google', 'جوجل'), S('organic', 'أورجانيك'), S('whatsapp', 'واتساب'), S('site', 'الموقع')] },
-      { id: 'moods', label: 'تقييم العميل', dyn: 'mood', kind: 'state', states: [S('سعيد', 'جيد'), S('متوسط', 'متوسط'), S('متضايق', 'غير جيد')] },
-      { id: 'stages', label: 'حالة العميل', kind: 'state', states: [S('استفسار', 'استفسار'), S('مهتم', 'مهتم'), S('عميل', 'عميل'), S('عميل متكرر', 'عميل متكرر'), S('VIP', 'VIP')] },
-      { id: 'total', label: 'إجمالي الشراء', kind: 'state', typed: 'num', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
-      { id: 'orders', label: 'عدد الأوردرات', kind: 'state', typed: 'num', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
-      { id: 'stars', label: 'التقييم التلقائي', kind: 'state', states: [S('1-3', 'من 1 إلى 3'), S('3-4', 'من 3 إلى 4'), S('4-5', 'من 4 إلى 5')] },
-      { id: 'team', label: 'تقييم الفريق', kind: 'state', states: [S('1-3', 'من 1 إلى 3'), S('3-4', 'من 3 إلى 4'), S('4-5', 'من 4 إلى 5')] },
-      { id: 'last_order', label: 'آخر أوردر', kind: 'state', typed: 'days', states: [S('before', 'عدد الأيام قبل'), S('within', 'خلال مدة محددة')] },
-      { id: 'last_active', label: 'آخر نشاط', kind: 'state', typed: 'days', states: [S('before', 'عدد الأيام قبل'), S('within', 'خلال مدة محددة')] },
-      { id: 'pay', label: 'طريقة الدفع', kind: 'state', states: [S('cod', 'نقدًا عند الاستلام'), S('card', 'فيزا'), S('souhoola', 'سهولة (تسهيل نقدي)'), S('installments', 'تقسيط بنكي'), S('wallet', 'محفظة إلكترونية')] },
-      { id: 'confirm', label: 'حالة التأكيد', kind: 'state', states: [S('deposit', 'بعربون'), S('nodeposit', 'بدون عربون')] }] },
+    // Safwat 3 Dec (docs/superpowers/plans/2026-12-05-customer-alerts.md — «العملاء كعنصر في التنبيهات … نوع التنبيه "حالة الاوردر الرئيسي و
+    // حالة الاوردر الفرعي" … تنبيهات تتبعت للعميل مباشرة»): the order's own customer gets his message (`customer` — WhatsApp from a customers'
+    // number, e-mail when he has an account; never the bell) when his order, or a product of it, moved into the state since the last run
+    // (the orders' own status log). Alert-only (`alert`): their data is the reports' «الأوردرات الرئيسية › حالة الأوردر» and «الأوردرات
+    // الفرعية › حالة الأوردر الفرعي»; the report's «العملاء» stays the customers' own data types (IBCustomerFilters.TYPES — `report`)
+    { id: 'customers', label: 'العملاء', perm: 'cs.view', types: [
+      { id: 'order_status', label: 'حالة الأوردر الرئيسي', dyn: 'order', kind: 'event', alert: true, customer: true, states: [S('جاري التنفيذ', 'جاري التنفيذ'), S('جاهز للشحن', 'جاهز للشحن'), S('قيد الشحن', 'قيد الشحن'), S('مكتمل', 'مكتمل')] },
+      { id: 'sub_status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'event', alert: true, customer: true, states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('تم الشحن للعميل', 'تم الشحن للعميل')] },
+      { id: 'list', report: true, label: 'كل العملاء', kind: 'state', states: [S('all', 'كل العملاء')] },
+      { id: 'chans', report: true, label: 'القنوات', kind: 'state', states: [S('x', 'إكس'), S('snapchat', 'سناب شات'), S('facebook', 'فيسبوك'), S('instagram', 'إنستجرام'), S('tiktok', 'تيك توك'), S('google', 'جوجل'), S('organic', 'أورجانيك'), S('whatsapp', 'واتساب'), S('site', 'الموقع')] },
+      { id: 'moods', report: true, label: 'تقييم العميل', dyn: 'mood', kind: 'state', states: [S('سعيد', 'جيد'), S('متوسط', 'متوسط'), S('متضايق', 'غير جيد')] },
+      { id: 'stages', report: true, label: 'حالة العميل', kind: 'state', states: [S('استفسار', 'استفسار'), S('مهتم', 'مهتم'), S('عميل', 'عميل'), S('عميل متكرر', 'عميل متكرر'), S('VIP', 'VIP')] },
+      { id: 'total', report: true, label: 'إجمالي الشراء', kind: 'state', typed: 'num', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
+      { id: 'orders', report: true, label: 'عدد الأوردرات', kind: 'state', typed: 'num', states: [S('gt', 'أكبر من'), S('lt', 'أصغر من')] },
+      { id: 'stars', report: true, label: 'التقييم التلقائي', kind: 'state', states: [S('1-3', 'من 1 إلى 3'), S('3-4', 'من 3 إلى 4'), S('4-5', 'من 4 إلى 5')] },
+      { id: 'team', report: true, label: 'تقييم الفريق', kind: 'state', states: [S('1-3', 'من 1 إلى 3'), S('3-4', 'من 3 إلى 4'), S('4-5', 'من 4 إلى 5')] },
+      { id: 'last_order', report: true, label: 'آخر أوردر', kind: 'state', typed: 'days', states: [S('before', 'عدد الأيام قبل'), S('within', 'خلال مدة محددة')] },
+      { id: 'last_active', report: true, label: 'آخر نشاط', kind: 'state', typed: 'days', states: [S('before', 'عدد الأيام قبل'), S('within', 'خلال مدة محددة')] },
+      { id: 'pay', report: true, label: 'طريقة الدفع', kind: 'state', states: [S('cod', 'نقدًا عند الاستلام'), S('card', 'فيزا'), S('souhoola', 'سهولة (تسهيل نقدي)'), S('installments', 'تقسيط بنكي'), S('wallet', 'محفظة إلكترونية')] },
+      { id: 'confirm', report: true, label: 'حالة التأكيد', kind: 'state', states: [S('deposit', 'بعربون'), S('nodeposit', 'بدون عربون')] }] },
     // perm null: each assistant's alert names the members who see that assistant (ai_agents.perm) — notify/rules.ts
     { id: 'ai', label: 'الذكاء الاصطناعي', perm: null, types: [
       // his drawing's order. `agent` = the assistant the alert comes from (its mark in the bell, its chat from the alert's popup)
@@ -270,7 +277,7 @@
   const standing = (r) => !!r && !goneMoved(r) && !(Array.isArray(r.conds) ? r.conds : []).some((x) => x && goneMoved(x));
   // the data types a report is made of (Safwat 2 Dec: «شيل مساعدين الذكاء الاصطناعي من دروب داون نوع البيانات في التقارير»): not the first
   // division's types (`old` — each assistant by its name) unless a saved report is already on one (`keep`)
-  const reportTypes = (eid, keep) => { const e = el(eid); return e ? e.types.filter((t) => !t.old || t.id === keep) : []; };
+  const reportTypes = (eid, keep) => { const e = el(eid); return e ? e.types.filter((t) => !t.alert && (!t.old || t.id === keep)) : []; };
   const reportOnly = (eid, tid) => { const e = el(eid); if (!e) return false; if (e.report) return true; const t = tid == null ? null : typeOf(eid, tid); return !!(t && t.report); };
   const alertElements = () => ELEMENTS.filter((e) => !e.report);
   // `keep`: the type a saved rule is on — an `old` one is offered to that rule alone
@@ -306,10 +313,19 @@
     if (r.repeat === 'days' && r.instant === true) return '«لحظي» مالوش أيام — اختار «ميعاد ويوم محدد»';
     if (r.repeat === 'days' && !(Array.isArray(r.days) && r.days.length && r.days.every((d) => Number.isInteger(d) && d >= 1 && d <= DAY_MAX))) return 'اختار أيام الشهر (من 1 لـ ' + DAY_MAX + ')';
     if (!SHOWS.some(([k]) => k === r.show)) return 'اختار مدة الظهور'; if (!SHOW_HOURS[r.show].includes(Number(r.hours))) return 'اختار المدة';
+    // «العملاء» (0217 — Safwat 3 Dec): the order's own customer alone — no role, «فردي» with no other element, WhatsApp / e-mail, his message
+    const cr = customerRule(r);
+    if (cr) {
+      if (Array.isArray(r.roles) && r.roles.length) return 'تنبيه «العملاء» بيوصل للعميل صاحب الأوردر بس — من غير أدوار';
+      if ((r.mode || 'single') !== 'single' || (Array.isArray(r.conds) && r.conds.length)) return 'تنبيه «العملاء» عنصر واحد و«فردي» بس';
+      if (!Array.isArray(r.channels) || !r.channels.length || r.channels.some((c) => c !== 'whatsapp' && c !== 'email')) return 'العميل بيوصله على الواتساب أو الإيميل بس — اختار واحد منهم على الأقل';
+      const ct = String(r.customer_tpl == null ? '' : r.customer_tpl); if (ct.length > CUSTOMER_MSG_MAX || /[<>]/.test(ct)) return 'رسالة العميل لحد ' + CUSTOMER_MSG_MAX + ' حرف من غير < >';
+      if (customerForeign(ct)) return 'رسالة العميل بمتغيراته هو بس — {' + customerForeign(ct) + '} مش منهم';
+    }
     // «المبتكرين» (Safwat 3 Dec): the alert's own maker — for an alert about one maker in «فردي» only; the roles may then be none
     const mk = r.makers === true;
     if (mk && !makersFit(r)) return '«المبتكرين» للتنبيهات اللي عن مبتكر بس (فردي)';
-    if ((!Array.isArray(r.roles) || !r.roles.length) && !mk) return makersFit(r) ? 'اختار المستلم (دور واحد على الأقل أو المبتكرين)' : 'اختار المستلم (دور واحد على الأقل)';
+    if ((!Array.isArray(r.roles) || !r.roles.length) && !mk && !cr) return makersFit(r) ? 'اختار المستلم (دور واحد على الأقل أو المبتكرين)' : 'اختار المستلم (دور واحد على الأقل)';
     const mt = String(r.maker_tpl == null ? '' : r.maker_tpl); if (mt.length > MAKER_MSG_MAX || /[<>]/.test(mt)) return 'رسالة المبتكر لحد ' + MAKER_MSG_MAX + ' حرف من غير < >';
     if (mk && makerForeign(mt)) return 'رسالة المبتكر بمتغيرات المبتكر بس — {' + makerForeign(mt) + '} مش منهم';
     if (r.audience != null && !AUDIENCES.some(([k]) => k === r.audience)) return 'اختار المستوى (الكل · مدير · موظف)';
@@ -370,7 +386,9 @@
     { key: 'التاريخ', of: 'all', mean: 'يوم التنبيه', en: 'the alert\'s day (DD/MM/YYYY, Cairo)', sample: '05/12/2026' },
   ]);
   const EXTRA_KEYS = EXTRA_VARS.map((x) => x.key);
-  const VAR_RE = new RegExp('\\{(' + VARS.concat(MAKER_ONLY, EXTRA_KEYS).join('|') + ')\\}', 'g');
+  // the customer's own two (0217 — his order's number, and the status it moved into: the order's or a product's)
+  const CUSTOMER_ONLY = ['رقم_الأوردر', 'الحالة'];
+  const VAR_RE = new RegExp('\\{(' + VARS.concat(MAKER_ONLY, EXTRA_KEYS, CUSTOMER_ONLY).join('|') + ')\\}', 'g');
   /** An alert's system variables (meta.x — the engine writes them; an entity's x): the registry's keys only, a short line each, no < >. */
   function cleanExtras(x) {
     const out = {}; if (!x || typeof x !== 'object') return out;
@@ -489,6 +507,34 @@
   const makerSample = (rule, stateLabel) => makerText(rule, { name: 'Art Craft', state: String(stateLabel || 'الوضع'), group: { g: 'vendor', id: 'sample', name: 'Art Craft' }, n: 3, pcs: 5, nums: ['4512', '4520', '4533'] }).body;
   /** A maker's message that names a variable of someone else's ({العميل} …) — the first such name, else null. */
   const makerForeign = (tpl) => { for (const m of String(tpl == null ? '' : tpl).matchAll(/\{([^{}\n]{1,40})\}/g)) if (!MAKER_MSG_VARS.includes(m[1])) return m[1]; return null; };
+  // «العملاء» (Safwat 3 Dec — docs/superpowers/plans/2026-12-05-customer-alerts.md): a rule on the element's alert types goes to the order's
+  // own customer — his own message, his variables only: his first name, his order's number, the status it moved into, its products and money,
+  // its tracking, the day — never a phone, an address or a maker; a part whose variables all came out empty goes with its words
+  const customerRule = (r) => !!r && r.element === 'customers' && !!(typeOf(r.element, r.type) || {}).customer;
+  const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ'];
+  const CUSTOMER_MSG = Object.freeze({
+    order_status: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} بقى «{الحالة}»\nرقم التتبع: {رقم_التتبع}',
+    sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
+  });
+  const CUSTOMER_MSG_MAX = 600;
+  // his first name as he typed it at checkout — a name only: letters (any script, with their marks; a ' or - inside), up to 40; a word with
+  // digits, dots, colons, slashes … (a link, a number) = none and its line goes — the message leaves from our own number to the order's phone
+  const firstName = (s) => { const w = String(s == null ? '' : s).trim().split(/\s+/)[0] || ''; return w.length <= 40 && /^[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*$/u.test(w) ? w : ''; };
+  /** The customer's message about his order: { title, body } — empty when the entity is no customer's order. */
+  function customerText(rule, ent) {
+    const g = ent && ent.group && ent.group.g === 'customer' && ent.group.id != null ? ent.group : null; if (!g) return { title: '', body: '' };
+    const x = cleanExtras(ent.x); const no = String(ent.ref == null ? '' : ent.ref).replace(/^#/, '').replace(/[^\w-]/g, '').slice(0, 30);
+    const v = { 'العميل': firstName(g.name), 'رقم_الأوردر': no, 'الحالة': String(ent.state || '').replace(/[<>]/g, '').slice(0, 60) };
+    for (const k of ['المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ']) v[k] = x[k] || '';
+    const tpl = rule && typeof rule.customer_tpl === 'string' && rule.customer_tpl.trim() ? rule.customer_tpl : (CUSTOMER_MSG[rule && rule.type] || CUSTOMER_MSG.order_status);
+    const body = cardLines(tpl, v).map((L) => L.map((p) => p.text).join(' · ')).join('\n').replace(/[<>]/g, '').slice(0, 900);
+    return { title: ('تحديث على أوردرك' + (no ? ' رقم ' + no : '')).slice(0, 120), body };
+  }
+  /** The form's sample of the customer's message (منى, her order and its products). */
+  const customerSample = (rule, stateLabel) => customerText(rule, { ref: '183870', state: String(stateLabel || 'جاهز للشحن'), group: { g: 'customer', id: 'sample', name: 'منى أحمد' },
+    x: { 'المنتجات': 'سلة راتان × 2، فازة فخار', 'إجمالي_الأوردر': '1,250 ج.م', 'المتبقي': '1,050 ج.م', 'رقم_التتبع': '7845120369', 'التاريخ': '05/12/2026' } }).body;
+  /** A customer's message that names a variable not his ({المبتكر} …) — the first such name, else null. */
+  const customerForeign = (tpl) => { for (const m of String(tpl == null ? '' : tpl).matchAll(/\{([^{}\n]{1,40})\}/g)) if (!CUSTOMER_MSG_VARS.includes(m[1])) return m[1]; return null; };
   /** The template's lines as the card draws them: [[{ kind, text, items? }]] — the empty ones left out; a makers part has its rows. */
   function cardLines(tpl, v) {
     const out = [];
@@ -588,7 +634,7 @@
     if (level === 'normal') return kind === 'state' ? { show: 'until_state', hours: 0 } : kind === 'due' ? { show: 'fixed', hours: 24 } : { show: 'until_read', hours: 2 };
     return { show: 'until_read', hours: 2 };
   }
-  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
+  const api = { GONE, OLD_AI, gone, standing, reportTypes, VARS, BASE_VARS, MAKER_VARS, EXTRA_VARS, EXTRA_KEYS, extrasFor, cleanExtras, tplExtras, tplPending, ORDER_TPL, MAKER_TPL, NUMS_MAX, numsOf, makerVars, isMakerRule, makerOwned, makersFit, MAKER_MSG_VARS, MAKER_MSG, MAKER_MSG_MAX, makerText, makerSample, makerForeign, customerRule, CUSTOMER_MSG_VARS, CUSTOMER_MSG, CUSTOMER_MSG_MAX, customerText, customerSample, customerForeign, followOf, pcsWord, makersOf, DL_WORD, orderVars, metaFacts, cardLines, alertVars, sampleVars, isOrderRule, varsOf, templateOf, ELEMENTS, AGENTS, REQ_KINDS, KIND_STATES, reqKindOf, moved, LEVELS, LV_RANK, INFO_MAX_H, CONDS_MAX, MODES, partsOf, partLabel, levelOfAll, REPEATS, REPEAT_MIN, REPEAT_MAX, repeatMinutes, repeatLabel, TIME_HINT, WHENS, DAY_MAX, whenOf, AUDIENCES, reaches, fixedTime, isInstant, gapPassed, SHOWS, SHOW_HOURS, CHANNELS, LIVE_CHANNELS, el, typeOf, statesOf, stateOf, reportOnly, alertElements, alertTypes, ownerOf, ownerName, movedRule, ruleError, render, due, runs, kindOf, levelOf, showOf, elementOfKind };
   root.IBNotifCatalog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

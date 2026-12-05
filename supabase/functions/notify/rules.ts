@@ -352,11 +352,13 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       return hit.slice(0, 200).map((p) => ({ id: 'p:' + p.id + ':' + st, name: String(p.name ?? p.sku), ref: String(p.sku ?? ''), state: (CAT.stateOf(el, ty, st, null) || {}).label,
         line: String(p.name ?? p.sku).slice(0, 80) + ' · ' + (q(p) <= 0 ? 'نفدت' : 'باقي ' + q(p)), entity: 'products' }));
     }
-    case 'products.returns': {
-      return rows(await db.from('inv_lots').select('id, sku, name, since, status').eq('reason', 'مرتجع').eq('status', 'بانتظار الفحص').is('closed_at', null).limit(LIMIT))
-        .map((l) => ({ id: 'ret:' + l.id, name: String(l.name ?? l.sku), ref: String(l.sku ?? ''), state: 'مرتجع يحتاج فحص', line: 'مرتجع ' + String(l.name ?? l.sku).slice(0, 80) + ' مستني الفحص من ' + daysBetween(String(l.since ?? today).slice(0, 10), today) + ' يوم', entity: 'inventory' }));
-    }
     case 'products.update': {
+      // «تحديث › مرتجع يحتاج فحص» (Safwat 5 Dec — «المرتجعات» was its own type; 0218 moved the saved rule): a return in the stock waiting
+      // for its inspection — a state, the same ids as before («ret:<lot>») so a moved rule's alerts stay its own
+      if (st === 'wait') {
+        return rows(await db.from('inv_lots').select('id, sku, name, since, status').eq('reason', 'مرتجع').eq('status', 'بانتظار الفحص').is('closed_at', null).limit(LIMIT))
+          .map((l) => ({ id: 'ret:' + l.id, name: String(l.name ?? l.sku), ref: String(l.sku ?? ''), state: 'مرتجع يحتاج فحص', line: 'مرتجع ' + String(l.name ?? l.sku).slice(0, 80) + ' مستني الفحص من ' + daysBetween(String(l.since ?? today).slice(0, 10), today) + ' يوم', entity: 'inventory' }));
+      }
       const map: Record<string, string[]> = { trash: ['product.trash'], batch: ['product.create', 'product.duplicate'], draft: ['product.save', 'product.bulk'], edit: ['product.save', 'product.bulk', 'product.images.add'],
         move: ['product.bulk'], cat_add: ['product.category.create'], cat_delete: ['product.category.delete'], cat_edit: ['product.category.update', 'product.category.order'] };
       let L = await logSince(db, map[st] ?? [], since);

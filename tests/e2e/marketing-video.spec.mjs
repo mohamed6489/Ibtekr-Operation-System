@@ -715,7 +715,16 @@ test('the campaign\'s media settings: four groups, a row\'s boxes on one line at
     expect(note[0].top).toBeGreaterThan(md[0].top + md[0].h);
     await expect(set.locator('#cw-md-video').locator('xpath=ancestor::div[contains(@class,"field")][1]').locator('.help')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), w + ': no sideways scroll').toBe(true);
+    // decision 36 (Safwat 5 Dec — «ال alighment لسه مش مظبوط»): the two files rows the same «ارفع · the link · ضيف» under each other —
+    // «من قوالب التصميم» on its field's label line, not squeezing the second row's link
+    const files = await page.evaluate(() => [...document.querySelectorAll('#pg-marketing [data-cw-media="video"] .cw-add')].map((r) => {
+      const i = r.querySelector('.input').getBoundingClientRect(); const b = [...r.querySelectorAll('button')].pop().getBoundingClientRect();
+      return { il: Math.round(i.left), iw: Math.round(i.width), bl: Math.round(b.left), bw: Math.round(b.width) }; }));
+    expect(files.length).toBe(2);
+    expect(files[1], w + ': the files rows on one line under each other').toEqual(files[0]);
   }
+  await expect(set.locator('.cw-fhead [data-tpl-from="cw-ref-video"]')).toHaveText('من قوالب التصميم');
+  await expect(set.locator('.cw-add [data-tpl-from]')).toHaveCount(0);
   await expect(set.locator('[data-cw-md-note]')).toContainText('على Higgsfield');
 });
 

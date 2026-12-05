@@ -340,7 +340,8 @@
     quiet(() => credits(true));
     return { ok: true, path, credits: n, model: typeof b.model === 'string' ? b.model : a.model };
   }
-  const generate = (cid, a) => imageCall('campaign', cid, a || {});
+  // video tools phase ح (decision 54): a scene's end frame («صورة بداية + صورة نهاية») — the same image, its start frame as its reference
+  const generate = (cid, a) => imageCall('campaign', cid, a || {}, a && a.end === true ? { end: true } : null);
   // ---------- the campaign's images on Magnific (comments decision 52 — the owner 15 Nov: «عايز ابعت الصور لmagnific او ابعت الprompt
   // اللي يتعملي بيه صورة … و كمان زرار استلم بيه الصور من magnific») ----------
   // The server (ai-images bridge_campaign) builds one flow on the linked account's Space: a generator an image of the campaign with
@@ -442,16 +443,22 @@
   // the campaign's video tool (docs/superpowers/plans/2026-11-30-video-tools.md, phase A — Safwat 30 Nov): the linked accounts and the
   // tools they open (decision 6 — names only, never a key), each credits tool's month against its cap (decision 12), and the cost of a
   // piece's clips before «ولّد» (decision 5)
-  async function videoTools() {
+  // phase ح (decision 56): `fresh` (the admin's «حدّث القايمة») = Magnific's models read again now; the server's live list is set on the
+  // shared catalog (IBVideoTools.setLive — each entry checked there) before the default is read against it
+  async function videoTools(o) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
-    const r = await invoke('ai-images', { action: 'video_tools' });
+    const r = await invoke('ai-images', Object.assign({ action: 'video_tools' }, o && o.fresh === true ? { fresh: true } : {}));
     if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
     const b = r.body || {}; const arr = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : []);
     // decision 34 of the video tools plan: the platforms paused for a while and when each comes back (names and times only)
     const paused = {}; if (b.paused && typeof b.paused === 'object' && !Array.isArray(b.paused)) Object.keys(b.paused).forEach((k) => { const v = b.paused[k]; if (/^[a-z0-9_]{2,30}$/.test(k) && typeof v === 'string' && Number.isFinite(Date.parse(v))) paused[k] = v; });
+    const V = window.IBVideoTools;
+    const lm = b.live && b.live.magnific && Array.isArray(b.live.magnific.models) ? b.live.magnific : null;
+    const n = V && V.setLive ? V.setLive('magnific', lm ? lm.models : null) : 0;
+    const live = n && lm && typeof lm.at === 'string' && Number.isFinite(Date.parse(lm.at)) ? { magnific: { at: lm.at, count: n } } : null;
     // ز2 (decision 46): the admin's default for new campaigns, read against the catalog again here (the page never takes it as said)
-    const V = window.IBVideoTools; const def = V && V.defaultOf ? V.defaultOf(b.def) : null;
-    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific', def, paused };
+    const def = V && V.defaultOf ? V.defaultOf(b.def) : null;
+    return { ok: true, linked: arr(b.linked), tools: arr(b.tools), caps: b.caps && typeof b.caps === 'object' ? b.caps : {}, legacy: typeof b.legacy === 'string' ? b.legacy : 'magnific', def, paused, live };
   }
   async function videoQuote(cid, piece, scenes) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };

@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { mktToolsGo } from './mkt-mock.mjs';
+import MG_TOON from '../fixtures/magnific-video-models.mjs';
+import { parseToon } from '../../supabase/functions/_shared/mcp-text.js';
+import { normalize as mgNormalize } from '../../supabase/functions/_shared/magnific-models.js';
 
 // «الذكاء الاصطناعي › الفيديو › الأدوات والافتراضي» (video tools ز2 — docs/superpowers/plans/2026-11-30-video-tools.md decisions 45–50;
 // Safwat 5 Dec: «كل حاجة ليها مكان ف الاعدادات متحطتش حاجات و خلاص» · «يبقي شغال فعلا مش شكل وهمي»): the campaigns' default (the way,
@@ -57,13 +60,17 @@ test('ز2 decisions 45–47: the video tab — the default saved with the row ke
   await expect(tools.locator('[data-vs-tool="runway"] [data-vs-link]')).toBeVisible();
   await expect(tools.locator('[data-vs-tool="higgsfield"]')).toContainText('سقف');
   await expect(tools.locator('[data-vs-helper="voice"]')).toContainText('ElevenLabs');
-  // the default: «من وصف بس» → the tools that cannot make it locked with why, Veo picked, its model, the size and the sound
-  await pick(page, 'vs-way', 'من وصف بس');
-  const L = await options(page, 'vs-tool');
+  // the default (phase ح — Safwat's five ways): «فيديو مرجعي» → a tool that cannot make it locked with why (the Space makes no video
+  // way); then «برومت بس» → Veo picked, its model, the size and the sound
+  await pick(page, 'vs-way', 'فيديو مرجعي');
+  let L = await options(page, 'vs-tool');
   const by = (n) => L.find((x) => x.name.startsWith(n));
+  expect(by('Magnific (الـ Space').locked).toBe(true); expect(by('Magnific (الـ Space').hint).toContain('مابتعملش «يعدّل الفيديو نفسه»');
+  await pick(page, 'vs-way', 'برومت بس');
+  L = await options(page, 'vs-tool');
   expect(by('Google Veo').locked).toBe(false);
   expect(by('Runway').locked).toBe(true); expect(by('Runway').hint).toContain('مش مربوط');
-  expect(by('Magnific (الـ Space').locked).toBe(true); expect(by('Magnific (الـ Space').hint).toContain('مابتعملش «من وصف بس»');
+  expect(by('Magnific (الـ Space').locked).toBe(false); // the Space makes «برومت بس» since phase ح (Seedance 2.5 from words)
   await pick(page, 'vs-tool', 'Google Veo');
   await pick(page, 'vs-model', 'Veo 3.1 Lite');
   await pick(page, 'vs-size', '1:1');
@@ -134,4 +141,26 @@ test('ز2 decision 46: a new campaign starts with the settings\' default — onc
   await page.evaluate(() => { const v = window.IBPages.all().marketing.api.camp.w.media.video; v.way = 'image'; v.tool = 'higgsfield'; window.IBPages.render('marketing'); });
   await page.evaluate(() => window.IBPages.render('marketing'));
   expect((await video()).slice(0, 2)).toEqual(['image', 'higgsfield']);
+});
+
+// video tools phase ح (decision 56 — Safwat 5 Dec: «متحدثين باستمرار بكل الادوات»): the Magnific tools on Magnific's own list — how many
+// models and when it was read, and the admin's «حدّث القايمة» (read from Magnific now, not the day's kept list)
+test('phase ح decision 56: Magnific\'s models from its live list — the count and when, «حدّث القايمة» for the admin; before a list the four', async ({ page }) => {
+  const LIVE_MG = mgNormalize(parseToon(MG_TOON));
+  await start(page, { mktVideoTools: { linked: ['magnific', 'gemini', 'higgsfield'], live: LIVE_MG } });
+  await login(page); await openVideoTab(page);
+  const tools = page.locator('[data-vs-tools]');
+  const line = tools.locator('[data-vs-tool="magnific"] [data-vs-live]');
+  await expect(line).toHaveAttribute('data-vs-live', 'magnific:live');
+  await expect(line).toContainText('قايمة الموديلات من Magnific نفسه: 42 موديل');
+  await expect(tools.locator('[data-vs-tool="space"] [data-vs-live]')).toContainText('موديل'); // the Space on the same list (its ways)
+  await expect(tools.locator('[data-vs-tool="space"] [data-vs-fresh]')).toHaveCount(0); // one «حدّث القايمة», on the credits tool
+  expect(mock.mkt.toolsFresh || 0).toBe(0);
+  await line.locator('[data-vs-fresh]').click();
+  await expect.poll(() => mock.mkt.toolsFresh || 0).toBe(1);
+  await expect(line).toHaveAttribute('data-vs-live', 'magnific:live');
+  // no list from Magnific yet: the catalog's four, said
+  mock.mkt.videoTools.live = null; await line.locator('[data-vs-fresh]').click();
+  await expect(line).toHaveAttribute('data-vs-live', 'magnific:base');
+  await expect(line).toContainText('الأربعة الأساسية');
 });

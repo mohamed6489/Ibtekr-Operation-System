@@ -21,7 +21,8 @@ export const VIDEO_MODELS = Object.freeze([
   { id: 'kling-2.5', slug: 'kling-25', name: 'Kling 2.5', fixed: [5, 10], ratios: ['1:1', '16:9', '9:16'], res: ['1080p', '720p'], audio: false, multishot: false, promptMax: 2500 },
   { id: 'minimax-h3', slug: 'minimax-video-3_0-max', name: 'MiniMax H3 Max', min: 5, max: 15, ratios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'], res: ['768p', '480p'], audio: true, multishot: true, promptMax: 7000, soundRequired: true },
 ]);
-export const modelOf = (id) => VIDEO_MODELS.find((m) => m.id === id) || VIDEO_MODELS.find((m) => m.def);
+// a model by the page's id or by Magnific's slug (the catalog's ids from phase ح — IBVideoTools); unknown = the default
+export const modelOf = (id) => VIDEO_MODELS.find((m) => m.id === id || m.slug === id) || VIDEO_MODELS.find((m) => m.def);
 /** The page's size → the catalog's aspect ratio (4:5 is not a video ratio: 3:4 is the nearest). */
 export const ratioOf = (size, model) => { const want = size === '4:5' ? '3:4' : typeof size === 'string' ? size : '9:16'; const m = modelOf(model); return m.ratios.includes(want) ? want : '9:16'; };
 export const resolutionOf = (res, model) => { const m = modelOf(model); return typeof res === 'string' && m.res.includes(res) ? res : m.res.includes('1080p') ? '1080p' : m.res[0]; };
@@ -47,11 +48,20 @@ const CAM_EN = { 'ثابتة': 'static camera', 'زوم بطيء': 'slow push-in
 export const CAMS = Object.keys(CAM_EN);
 const GOAL_EN = { 'منتج جديد': 'launching a new product', 'مجموعة جديدة': 'launching a new collection', 'وعي بخدمة': 'raising awareness of a service', 'عرض / خصم': 'an offer or a discount' };
 const q = (v, max) => { const s = line(v, max); return s ? '«' + s + '»' : ''; };
-const BASE = 'A short social media product video for Ibtekr Club (ibtekr.club), an Egyptian online marketplace of handmade products by independent makers. Warm Egyptian home atmosphere, natural soft light, polished and realistic. The product in the reference image must stay exactly as it is (its shape, colors, material and details). No text, captions, subtitles, logos or watermarks in the frame.';
+const BASE = 'A short social media product video for Ibtekr Club (ibtekr.club), an Egyptian online marketplace of handmade products by independent makers. Warm Egyptian home atmosphere, natural soft light, polished and realistic.';
+const NO_TEXT = 'No text, captions, subtitles, logos or watermarks in the frame.';
+// phase ح (decision 53): what the clip is made from, said for the scene's way (the image reference of before = «صورة بداية بس»)
+const FROM = {
+  image: 'The product in the reference image must stay exactly as it is (its shape, colors, material and details).',
+  firstlast: 'The clip starts exactly on the first frame and ends exactly on the last frame, moving smoothly between them; the product stays exactly as it is (its shape, colors, material and details).',
+  refimg: 'The reference images show the product (and the look) to feature: keep the product exactly as it is (its shape, colors, material and details) and build the scene around it.',
+  text: 'Show the product the scene describes, realistic and detailed.',
+  ref: 'Follow the reference video\'s camera, pacing and feel in a new scene; the product in the reference images stays exactly as it is.',
+};
 /** One clip's prompt (decision 60): the scene from its idea and camera, the campaign's idea behind it; ambient sound only, no speech. */
 export function scenePrompt(scene, piece, w, ctx = {}) {
   const s = isObj(scene) ? scene : {}; const p = isObj(piece) ? piece : {}; const c = isObj(w) ? w : {};
-  const parts = [BASE,
+  const parts = [BASE, FROM[ctx.way] || FROM.image, NO_TEXT,
     GOAL_EN[c.goal] ? 'The campaign is about ' + GOAL_EN[c.goal] + '.' : '',
     q(c.idea, 400) ? 'The campaign idea (in Arabic): ' + q(c.idea, 400) + '.' : '',
     q(p.idea, 400) ? 'The video (in Arabic): ' + q(p.idea, 400) + '.' : '',
@@ -72,15 +82,60 @@ export function clipArgs({ model, size, res, scene, piece, w, notes, imageRef, f
   if (folder) out.folderReference = folder;
   return out;
 }
-/** Chained (decision 60): one Seedance call, a shot a scene (at most MAX_SHOTS — the extra scenes join the last), the first key frame a reference. */
-export function chainedArgs({ model, size, res, scenes, piece, w, notes, imageRef, folder }) {
-  const m = modelOf(model); if (!m.multishot) return null;
-  const L = fitScenes(Array.isArray(scenes) ? scenes : [], m.id).filter(isObj);
+/**
+ * Phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decisions 56–57): one scene's video_generate arguments on a catalog model
+ * (IBVideoTools — Magnific's live list, or the four before it) for the scene's way: its start frame (and its end frame) as keyframes,
+ * its reference images (each { type: image | product | character, url }) or a reference video as references — never both (Magnific:
+ * mutually exclusive); the campaign's quality when the model has it (else 720p, else its first — never «Draft», never one its end frame
+ * is refused at); the ratio nearest the campaign's size; the model's sound effects (with no music when it can). `keys` = the creation
+ * identifiers (any id for a price — simulate_cost reads the shape). null = the way needs what is not there.
+ */
+export function mgArgs({ spec, way, size, quality, scene, piece, w, notes, keys, folder }) {
+  const m = isObj(spec) ? spec : null; if (!m || typeof m.id !== 'string' || !m.id) return null;
+  const g = isObj(m.mg) ? m.mg : {}; const k = isObj(keys) ? keys : {}; const wy = typeof way === 'string' ? way : 'image';
+  const clip = isObj(m.clip) ? m.clip : { min: 4, max: 30 }; const n = Math.max(1, Math.round(Number(isObj(scene) ? scene.d : 5) || 5));
+  const d = Array.isArray(clip.fixed) && clip.fixed.length ? clip.fixed.reduce((b, x) => (Math.abs(x - n) < Math.abs(b - n) ? x : b), clip.fixed[0]) : Math.max(Number(clip.min) || 1, Math.min(Number(clip.max) || 30, n));
+  const ratios = (Array.isArray(g.ratios) ? g.ratios : []).filter((r) => r !== 'auto');
+  const want = size === '4:5' ? '3:4' : typeof size === 'string' ? size : '9:16';
+  const ratio = ratios.includes(want) ? want : ratios.includes('9:16') ? '9:16' : ratios[0] || '9:16';
+  const R = (Array.isArray(m.res) ? m.res : []).filter((x) => typeof x === 'string' && x !== 'Draft');
+  const endNot = Array.isArray(g.endNot) ? g.endNot : [];
+  let res = R.includes(quality) ? quality : R.includes('720p') ? '720p' : R[0] || null;
+  if (wy === 'firstlast' && res && endNot.includes(res)) res = R.find((x) => !endNot.includes(x)) || res;
+  const out = { slug: m.id, duration: d, aspectRatio: ratio, ...(res ? { resolution: res } : {}), prompt: line(scenePrompt(scene, piece, w, { notes, audio: m.audio === true, way: wy }), Number(g.promptMax) || 2500) };
+  const types = Array.isArray(g.refTypes) && g.refTypes.length ? g.refTypes : ['image'];
+  const typeOf = (t) => (types.includes(t) ? t : types.includes('image') ? 'image' : types[0]);
+  const refs = (Array.isArray(k.refs) ? k.refs : []).filter((r) => isObj(r) && typeof r.url === 'string' && r.url).slice(0, Math.max(0, Number(m.rmax) || 0)).map((r) => ({ type: typeOf(r.type), url: r.url }));
+  if (wy === 'image' || wy === 'firstlast') {
+    if (!k.start) return null; out.keyframes = { start: { type: 'image', url: k.start } };
+    if (wy === 'firstlast') { if (!k.end || g.end === false) return null; out.keyframes.end = { type: 'image', url: k.end }; }
+  } else if (wy === 'refimg') { if (!refs.length) return null; out.references = refs; }
+  else if (wy === 'ref') { if (!k.video || !(Number(g.vrefs) > 0)) return null; out.references = [{ type: 'video', url: k.video }, ...refs]; }
+  else if (wy !== 'text') return null;
+  if (m.audio === true || g.soundRequired === true) { out.withSoundEffects = true; if (g.noMusic === true) out.noMusic = true; }
+  if (folder) out.folderReference = folder;
+  return out;
+}
+// a catalog model (IBVideoTools — Magnific's live list or the four: phase ح) as this file's model shape (its slug is its id)
+export function specShape(spec) {
+  if (!isObj(spec) || typeof spec.id !== 'string') return null; const g = isObj(spec.mg) ? spec.mg : {}; const c = isObj(spec.clip) ? spec.clip : {};
+  return { id: spec.id, slug: spec.id, name: spec.name, ...(Array.isArray(c.fixed) ? { fixed: c.fixed } : { min: Number(c.min) || 4, max: Number(c.max) || 30 }), ratios: Array.isArray(g.ratios) && g.ratios.length ? g.ratios.filter((r) => r !== 'auto') : ['9:16'],
+    res: (Array.isArray(spec.res) ? spec.res : []).filter((x) => x !== 'Draft'), audio: spec.audio === true, multishot: g.multishot === true, promptMax: Number(g.promptMax) || 2500, noMusic: g.noMusic === true, soundRequired: g.soundRequired === true };
+}
+/** Chained (decision 60): one Seedance call, a shot a scene (at most MAX_SHOTS — the extra scenes join the last), the first key frame a
+ *  reference. A catalog model (`spec` — phase ح) or the page's id of before; `quality` the campaign's (720p unless picked). */
+/** @param {{ spec?: any, model?: any, size?: any, res?: any, quality?: any, scenes?: any, piece?: any, w?: any, notes?: any, imageRef?: any, folder?: any }} o */
+export function chainedArgs({ spec, model, size, res, quality, scenes, piece, w, notes, imageRef, folder }) {
+  const m = specShape(spec) || modelOf(model); if (!m || !m.multishot) return null;
+  const fit = (d) => { const n = Math.max(1, Math.round(Number(d) || 0)); return m.fixed ? m.fixed.reduce((b, x) => (Math.abs(x - n) < Math.abs(b - n) ? x : b), m.fixed[0]) : Math.max(m.min, Math.min(m.max, n)); };
+  const L = (Array.isArray(scenes) ? scenes : []).filter(isObj).map((s) => ({ ...s, d: fit(s.d) }));
   if (!L.length) return null;
   const shots = L.slice(0, MAX_SHOTS).map((s) => ({ ...s }));
   for (const extra of L.slice(MAX_SHOTS)) { const last = shots[shots.length - 1]; last.d += extra.d; last.idea = [last.idea, extra.idea].filter(Boolean).join(' ثم '); }
-  const total = Math.max(m.min, Math.min(m.max, shots.reduce((s, x) => s + x.d, 0)));
-  const out = { slug: m.slug, duration: total, aspectRatio: ratioOf(size, m.id), resolution: resolutionOf(res, m.id),
+  const total = m.fixed ? fit(shots.reduce((s, x) => s + x.d, 0)) : Math.max(m.min, Math.min(m.max, shots.reduce((s, x) => s + x.d, 0)));
+  const want = size === '4:5' ? '3:4' : typeof size === 'string' ? size : '9:16'; const ratio = m.ratios.includes(want) ? want : m.ratios.includes('9:16') ? '9:16' : m.ratios[0];
+  const q = typeof quality === 'string' ? quality : res; const resolution = m.res.includes(q) ? q : spec ? (m.res.includes('720p') ? '720p' : m.res[0]) : resolutionOf(res, m.id);
+  const out = { slug: m.slug, duration: total, aspectRatio: ratio, ...(resolution ? { resolution } : {}),
     multi_prompt: shots.map((s, i) => ({ index: i + 1, duration: s.d, prompt: line(scenePrompt(s, piece, w, { notes, audio: m.audio }), 2000) })) };
   if (imageRef) out.references = [{ type: 'image', url: imageRef }];
   // «من غير موسيقى» is a Seedance 2.x switch only — Magnific refuses it on MiniMax (`model_input_not_allowed`, 24 Nov); the prompt says it for the rest

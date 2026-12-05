@@ -63,7 +63,8 @@ test('the cost before «ولّد» (decision 5): Magnific credits, Veo USD, the 
   assert.deepEqual(J(V.estimate('magnific', 'seedance-2.5', [5, 5, 5])), { unit: 'credits', amount: 75 });
   assert.deepEqual(J(V.estimate('magnific', 'kling-2.5', [7])), { unit: 'credits', amount: 10 }, '7 s is a 5 s Kling clip');
   assert.deepEqual(J(V.estimate('veo', 'veo-3.1-generate-preview', [5, 7, 9])), { unit: 'usd', amount: 7.2 }, '4 + 6 + 8 s × $0.40');
-  assert.deepEqual(J(V.estimate('veo', 'veo-3.1-fast-generate-preview', [8])), { unit: 'usd', amount: 1.2 });
+  assert.deepEqual(J(V.estimate('veo', 'veo-3.1-fast-generate-preview', [8])), { unit: 'usd', amount: 0.8 }, 'Fast $0.10 a second (decision 39)');
+  assert.deepEqual(J(V.estimate('veo', 'veo-3.1-lite-generate-preview', [8])), { unit: 'usd', amount: 0.4 }, 'Lite $0.05 a second');
   assert.deepEqual(J(V.estimate('space', 'seedance-2.5', [10, 10])), { unit: 'free', amount: 0 });
   assert.deepEqual(J(V.estimate('higgsfield', 'kling-video/v3.0/pro/image-to-video', [5])), { unit: 'usd', amount: null });
   assert.deepEqual(J(V.estimate('nope', 'x', [5])), { unit: 'none', amount: null });
@@ -168,10 +169,12 @@ test('Kling\'s models: their API ids, clip lengths, sound and Units a second as 
 // video tools phase F (Safwat 3 Dec — «عايز ابدل mcp ب api» · «حطلي موديلات الفيديوهات بس»): every video workflow of Higgsfield's API as
 // its page on docs.higgsfield.ai lists it (read 3 Dec — the facts in docs/superpowers/reference/higgsfield-video-models.json)
 const HF_REF = JSON.parse(readFileSync(new URL('../../docs/superpowers/reference/higgsfield-video-models.json', import.meta.url), 'utf8')).models;
-test('Higgsfield (phase F): the 67 video workflows of the API — 28 from a frame, 25 from words, 14 from a source video — by company, MiniMax H3 «من صورة» by default', () => {
+test('Higgsfield (phase F): the 67 video workflows of the API — 28 from a frame, 25 from words, 14 from a source video, and 6 reference-to-video ones that take a video too (phase ز) — by company, MiniMax H3 «من صورة» by default', () => {
   const t = V.tool('higgsfield'); const M = t.models;
-  assert.equal(M.length, 67); assert.deepEqual(J(M.map((m) => m.id).sort()), HF_REF.map((r) => r.id).sort(), 'the docs\' video workflows, no more and no less');
-  const by = (k) => M.filter((m) => m.kind === k).length; assert.deepEqual([by('image'), by('text'), by('video')], [28, 25, 14]);
+  assert.equal(M.length, 73); assert.deepEqual(J([...new Set(M.map((m) => m.ep))].sort()), HF_REF.map((r) => r.id).sort(), 'the docs\' video workflows, no more and no less');
+  assert.equal(new Set(M.map((m) => m.id)).size, 73, 'a row id each — an endpoint taking a video too is its own row («#video»)');
+  for (const m of M) assert.equal(m.ep, m.id.split('#')[0], m.id);
+  const by = (k) => M.filter((m) => m.kind === k).length; assert.deepEqual([by('image'), by('text'), by('video')], [28, 25, 20]);
   assert.equal(t.unit, 'usd'); assert.equal(t.cap, 'usd'); assert.equal(V.model('higgsfield', 'nope').id, 'minimax/h3/image-to-video', 'the default (Safwat\'s pick)');
   assert.deepEqual(J(V.companies('higgsfield').map((c) => c.id)), ['minimax', 'bytedance', 'kling', 'alibaba', 'xai', 'lightricks', 'pixverse', 'higgsfield']);
   assert.deepEqual(J(V.companies('fal')), [], 'the other tools keep one list');
@@ -182,7 +185,7 @@ test('Higgsfield (phase F): the 67 video workflows of the API — 28 from a fram
 });
 test('Higgsfield (phase F): each model\'s input = its page\'s schema — the frame, the source video, the seconds, the qualities, the shapes, the sound switch', () => {
   for (const m of V.tool('higgsfield').models) {
-    const r = HF_REF.find((x) => x.id === m.id); const F = r.fields; const S = m.hf;
+    const r = HF_REF.find((x) => x.id === m.ep); const F = r.fields; const S = m.hf;
     // the frame's field and the source video's are fields of the page; a model that needs them = the page requires them (or says so)
     if (S.img) assert.ok(F.includes(S.img), m.id + ' ' + S.img);
     if (S.vid) assert.ok(F.includes(S.vid), m.id + ' ' + S.vid);
@@ -256,4 +259,48 @@ test('LINKS: every tool\'s and helper\'s account names its card in the settings,
   }
   assert.deepEqual(J(V.HELPERS.cut.map((x) => x.link)), ['magnific']);
   assert.equal(V.WHAT.cut, 'تجميع المشاهد');
+});
+
+// phase ز (Safwat 5 Dec — «لو الموديل بيقبل صورة و برومت اعملي فلو ليه لو تيكست بس اعملي فلو ليه لو فيديو مرجعي اعملي فلو ليه»):
+// the way first (decision 37), «من فيديو مرجعي» three ways (decision 42), Veo from a frame or words alone (decision 39)
+test('the ways (phase ز): every model\'s ways, what a way takes from the scene, the tools that make each way', () => {
+  assert.deepEqual(J(V.WAY_LIST), ['image', 'text', 'edit', 'motion', 'ref']); assert.deepEqual(J(V.VIDEO_WAYS), ['edit', 'motion', 'ref']);
+  for (const w of V.WAY_LIST) assert.ok(V.WAYS[w] && V.NEEDS[w], w);
+  assert.deepEqual(J([V.NEEDS.image, V.NEEDS.text, V.NEEDS.edit, V.NEEDS.motion, V.NEEDS.ref]), [{ img: true, src: false }, { img: false, src: false }, { img: false, src: true }, { img: true, src: true }, { img: false, src: true }]);
+  for (const t of V.TOOLS) for (const m of t.models) { const W = V.waysOf(t.id, m.id); assert.ok(W.length && W.every((w) => V.WAY_LIST.includes(w)), t.id + ' ' + m.id); }
+  assert.deepEqual(J(V.toolWays('higgsfield')), ['image', 'text', 'edit', 'motion', 'ref']);
+  assert.deepEqual(J(V.toolWays('veo')), ['image', 'text']);
+  for (const id of ['space', 'magnific', 'fal', 'runway', 'kling']) assert.deepEqual(J(V.toolWays(id)), ['image'], id + ' — from the scene\'s frame (its other ways come in later phases)');
+  // Higgsfield: a source video's kind is its way; no video = the frame needed («من صورة»), no frame field («من وصف بس»), or both
+  for (const m of V.tool('higgsfield').models) {
+    const W = V.waysOf('higgsfield', m.id);
+    if (m.hf.vid) assert.equal(W.length, 1, m.id); else if (!m.hf.img) assert.deepEqual(J(W), ['text'], m.id); else if (m.hf.need) assert.deepEqual(J(W), ['image'], m.id); else assert.ok(W.includes('image') && W.includes('text'), m.id);
+  }
+  assert.deepEqual(J(V.waysOf('higgsfield', 'bytedance/seedance-2.5/video-edit')), ['edit']);
+  assert.deepEqual(J(V.waysOf('higgsfield', 'higgsfield/genjutsu/object-swap/v1.0')), ['edit'], 'the product swapped into the video = the video itself changed');
+  assert.deepEqual(J(V.waysOf('higgsfield', 'kling-video/v3/motion-control/pro')), ['motion']);
+  assert.deepEqual(J(V.waysOf('higgsfield', 'bytedance/seedance-2.5/reference-to-video#video')), ['ref']);
+  assert.deepEqual(J(V.waysOf('higgsfield', 'bytedance/seedance-2.5/reference-to-video')), ['image'], 'the same endpoint with images = from the frame');
+  assert.deepEqual(J(V.waysOf('higgsfield', 'xai/grok-imagine-video/v1.5/reference-to-video')), ['text', 'image']);
+  assert.deepEqual([V.modelsFor('higgsfield', 'edit').length, V.modelsFor('higgsfield', 'motion').length, V.modelsFor('higgsfield', 'ref').length], [6, 5, 9]);
+  assert.deepEqual(J(V.companies('higgsfield', 'motion').map((c) => c.id)), ['kling', 'higgsfield']);
+  assert.equal(V.endpoint(V.model('higgsfield', 'minimax/h3/reference-to-video#video')), 'minimax/h3/reference-to-video');
+  assert.equal(V.endpoint(V.model('veo', 'veo-3.1-lite-generate-preview')), 'veo-3.1-lite-generate-preview');
+});
+
+test('the ways (phase ز): a model for a way — the same model\'s workflow, its company\'s, the default, the first; the way of an old campaign', () => {
+  assert.equal(V.modelFor('higgsfield', 'text', 'bytedance/seedance-2.5/image-to-video'), 'bytedance/seedance-2.5/text-to-video', 'Seedance from a frame → Seedance from words');
+  assert.equal(V.modelFor('higgsfield', 'ref', 'bytedance/seedance-2.5/image-to-video'), 'bytedance/seedance-2.5/reference-to-video#video');
+  assert.equal(V.modelFor('higgsfield', 'motion', 'kling-video/v3.0/pro/image-to-video'), 'kling-video/v3/motion-control/pro', 'Kling\'s own');
+  assert.equal(V.modelFor('higgsfield', 'image', 'minimax/h3/text-to-video'), 'minimax/h3/image-to-video');
+  assert.equal(V.modelFor('higgsfield', 'image', 'minimax-h3'), 'minimax/h3/image-to-video', 'an old id read as its API model');
+  assert.equal(V.modelFor('higgsfield', 'image', ''), 'minimax/h3/image-to-video', 'the default');
+  assert.equal(V.modelFor('veo', 'text', 'veo-3.1-lite-generate-preview'), 'veo-3.1-lite-generate-preview');
+  assert.equal(V.modelFor('fal', 'text', ''), null, 'fal.ai makes no scene from words yet'); assert.equal(V.modelFor('nope', 'image', ''), null);
+  // an old campaign (no way of its own): «من صورة» when its model makes it — its clips were all from the scene's frame
+  assert.equal(V.wayOf('higgsfield', 'xai/grok-imagine-video/v1.5/reference-to-video'), 'image');
+  assert.equal(V.wayOf('higgsfield', 'minimax/h3/text-to-video'), 'text');
+  assert.equal(V.wayOf('higgsfield', 'kling-video/v3/motion-control/pro', 'image'), 'motion');
+  assert.equal(V.wayOf('veo', 'veo-3.1-generate-preview', 'text'), 'text');
+  assert.equal(V.wayOf('magnific', 'seedance-2.5', 'text'), 'image', 'Magnific from the frame only (phase ز4 brings its others)');
 });

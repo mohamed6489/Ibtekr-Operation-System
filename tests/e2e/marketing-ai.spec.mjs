@@ -378,7 +378,8 @@ test('0084 decision 6: the designer\'s picture — its answer carries an image p
   await expect(box).toBeVisible(); await expect(P.locator('#mk-ask')).toHaveAttribute('placeholder', /للديزاينر الذكي/);
   // CI 989 (14 Nov): fill = focus, then the text in a second step — the designer's chats landing in between re-drew the box and the
   // focus came back a frame later, so the text went nowhere; a render between the focus and the typing keeps the box focused now
-  await page.evaluate(() => { document.getElementById('mk-ask').focus(); window.IBPages.render('marketing'); });
+  // (the render of the page the chat is on — «الذكاء الاصطناعي» since 0120; drawing «التسويق» left this box where it was)
+  await page.evaluate(() => { document.getElementById('mk-ask').focus(); window.IBPages.render(window.IBPages.current); });
   await page.keyboard.insertText('س');
   await expect(P.locator('#mk-ask')).toHaveValue('س');
   await P.locator('#mk-ask').fill('اعمل صورة لبوست ماكرامية');

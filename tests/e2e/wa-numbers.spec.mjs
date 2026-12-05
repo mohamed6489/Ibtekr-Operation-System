@@ -177,3 +177,50 @@ test('0216: «ربط» on any number asks Meta or QR — QR turns the number to 
   await expect(qr.locator('img.wa-qr-img')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('.toast.show')).toContainText('اتربط', { timeout: 15000 });
 });
+
+// 0218 (Safwat 5 Dec — «عايز امكانية اني ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي» · «ازاي ابعت لشخص مش مبتكر رسالة جديدة
+// من المبتكرين»; docs/superpowers/plans/2026-12-05-wa-any-number.md): «رسالة جديدة» from a number linked by QR takes any WhatsApp
+// number the member types — the number's own thread (the one the person's reply lands in), a maker's number his own thread; a Meta
+// number has no such field
+test('0218: «رسالة جديدة» from a QR number — a typed number opens its own thread and the message goes out; a maker\'s number takes his thread; never both a pick and a number', async ({ page }) => {
+  mock.cs.channels.find((c) => c.id === 'wa2').status = 'connected';
+  await signIn(page);
+  await page.evaluate(() => { location.hash = 'cs-inbox'; });
+  const P = page.locator('#pg-cs');
+  await P.getByRole('button', { name: 'رسالة جديدة' }).click();
+  let m = page.locator('.modal').last();
+  await expect(m.locator('#num')).toHaveCount(0); // WhatsApp 1 is on Meta: a new number needs a template there
+  await m.locator('#from').click(); await page.getByRole('option', { name: /واتساب 2 · المبتكرين/ }).click();
+  await expect(m.locator('#num')).toBeVisible();
+  await expect(m).toContainText('لحماية الرقم من الحظر');
+  // a number that is no phone, then a pick and a number together: refused before anything is written
+  await m.locator('#num').fill('12345'); await m.locator('#text').fill('أهلًا — ده رقم إبتكر للمبتكرين');
+  await m.getByRole('button', { name: 'إرسال' }).click();
+  await expect(m).toContainText('اكتب الرقم صح');
+  await m.locator('#num').fill('0105 555 1234');
+  await m.locator('#to').click(); await page.getByRole('option', { name: /Antikiano/ }).click();
+  await m.getByRole('button', { name: 'إرسال' }).click();
+  await expect(m).toContainText('مش الاتنين');
+  expect(mock.csWrites.filter((w) => w.op === 'open_number').length).toBe(0);
+  await m.getByRole('button', { name: 'إلغاء' }).click();
+  // the number alone: its own thread on the makers' number, and the message queued in it
+  await P.getByRole('button', { name: 'رسالة جديدة' }).click();
+  m = page.locator('.modal').last();
+  await m.locator('#from').click(); await page.getByRole('option', { name: /واتساب 2 · المبتكرين/ }).click();
+  await m.locator('#num').fill('0105 555 1234'); await m.locator('#text').fill('أهلًا — ده رقم إبتكر للمبتكرين');
+  await m.getByRole('button', { name: 'إرسال' }).click();
+  await expect.poll(() => mock.csWrites.filter((w) => w.op === 'open_number').length).toBe(1);
+  const w = mock.csWrites.find((x) => x.op === 'open_number');
+  expect(w).toMatchObject({ channel: 'wa2', external_id: '01055551234', seg: 'vendors', vendor_id: null });
+  await expect.poll(() => mock.cs.messages.filter((x) => x.conversation_id === w.id && x.kind === 'out' && x.delivery === 'queued').length).toBe(1);
+  await expect(P.locator('.cs-list .cv').filter({ hasText: '01055551234' })).toBeVisible(); // the inbox moved to «المبتكرين», on the thread
+  // a maker's own number: the thread opened by hand for him takes the number (never a second one beside it)
+  const before = mock.cs.conversations.length;
+  const r = await page.evaluate(async () => { const x = await window.IBCS.openNumber('wa2', '+20 100 000 0003'); return { ok: x.ok, seg: x.conv && x.conv.seg, who: x.conv && x.conv.who }; });
+  expect(r.ok).toBe(true); expect(r.seg).toBe('vendors'); expect(r.who).toBeTruthy();
+  expect(mock.cs.conversations.length).toBe(before);
+  expect(mock.csWrites.filter((x) => x.op === 'open_number' && x.took).length).toBe(1);
+  // the adapter refuses a Meta number and a bad phone before the server
+  const bad = await page.evaluate(async () => [await window.IBCS.openNumber('wa1', '01055551234'), await window.IBCS.openNumber('wa2', '0105')].map((x) => x.reason + ':' + (x.field || '')));
+  expect(bad).toEqual(['invalid:channel', 'invalid:phone']);
+});

@@ -224,3 +224,53 @@ test('0218: «رسالة جديدة» from a QR number — a typed number opens 
   const bad = await page.evaluate(async () => [await window.IBCS.openNumber('wa1', '01055551234'), await window.IBCS.openNumber('wa2', '0105')].map((x) => x.reason + ':' + (x.field || '')));
   expect(bad).toEqual(['invalid:channel', 'invalid:phone']);
 });
+
+// 0219 (Safwat 5 Dec — «عايز زرار لتحميل المحادثات القديمة»; docs/superpowers/plans/2026-12-05-wa-any-number.md decision 5): a number
+// linked by QR has «تحميل المحادثات القديمة» on its card — the days, the warning, then the number is unlinked and its QR scanned
+// again (the popup waits for the unlink, never closing on the old «connected»); the card says how the loading goes
+test('0219: «تحميل المحادثات القديمة» on a QR number — the days and the warning, the ask (wa_history), the QR again, then the card counts what was loaded', async ({ page }) => {
+  mock.settings.push({ section: 'cs', data: { live: { wa: true, campaigns: false } } });
+  const wa2 = mock.cs.channels.find((c) => c.id === 'wa2'); wa2.status = 'connected'; wa2.number = '01000000002';
+  let polls = 0; let asked = 0;
+  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'connected', phone: '01000000002' } }, calls: [], script: (W) => {
+    if (!W.history) return; // nothing asked yet: linked as it was
+    polls += 1; if (!asked) asked = polls;
+    const n = polls - asked; const h = W.states.wa2.history;
+    if (n === 2) W.states.wa2 = { status: 'logged_out', history: h };
+    if (n === 3) W.states.wa2 = { status: 'qr', qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h1v1H0z"/></svg>', history: h };
+    if (n >= 5) W.states.wa2 = { status: 'connected', phone: '01000000002', history: { days: 30, state: 'loading', count: 240, chats: 12 } };
+  } };
+  await signIn(page);
+  await social(page);
+  const S = page.locator('#pg-settings');
+  const card = S.locator('[data-integ="wa:wa2"]');
+  await expect(card).toContainText('متصل');
+  await expect(S.locator('[data-integ="wa"] [data-wa-history], [data-wa-history="wa1"]')).toHaveCount(0); // WhatsApp 1 is on Meta: its history is Meta's
+  await card.locator('[data-wa-history="wa2"]').click();
+  const f = page.locator('.modal').last();
+  await expect(f).toContainText('هتمسح الـ QR تاني');
+  await expect(f).toContainText('كل اللي عنده صلاحيتها');
+  await f.getByText('آخر 7 أيام', { exact: true }).click();
+  await f.getByText('آخر 30 يوم', { exact: true }).click();
+  await f.getByRole('button', { name: 'افصل وحمّل' }).click();
+  await expect.poll(() => mock.wa.history).toEqual({ channel: 'wa2', days: 30 });
+  // the popup: still «connected» from before the unlink — it waits, shows the QR, and closes on the new link only
+  const qr = page.locator('[data-wa-qr="wa2"]');
+  await expect(qr).toContainText('بنفصل الرقم');
+  await expect(qr.locator('img.wa-qr-img')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.toast.show')).toContainText('المحادثات القديمة بتتحمّل', { timeout: 15000 });
+  // the card: how the loading goes, and no second ask while it runs
+  await S.locator('button', { hasText: 'حدّث الحالة' }).first().click();
+  await expect(card).toContainText('المحادثات القديمة بتتحمّل (240 رسالة لحد دلوقتي)');
+  await expect(card.locator('[data-wa-history]')).toHaveCount(0);
+  // done: the card counts it, and the button is back
+  mock.wa.script = null; // the bridge's story is over: the states stay as set here
+  mock.wa.states.wa2.history = { days: 30, state: 'done', count: 1830, chats: 96 };
+  await S.locator('button', { hasText: 'حدّث الحالة' }).first().click();
+  await expect(card).toContainText('اتحمّل 1830 رسالة قديمة في 96 محادثة جديدة');
+  await expect(card.locator('[data-wa-history="wa2"]')).toBeVisible();
+  // a second ask while one runs is refused by the server with its words
+  mock.wa.states.wa2.history = { days: 30, state: 'loading', count: 5, chats: 1 };
+  const r = await page.evaluate(async () => { const x = await window.IBCS.waHistory('wa2', 7); return x.ok ? 'ok' : x.message; });
+  expect(r).toContain('فيه تحميل شغّال');
+});

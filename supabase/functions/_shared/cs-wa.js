@@ -96,6 +96,35 @@ export function parseInbound(b) {
   const at = Number.isFinite(Number(b.at)) && Number(b.at) > 0 ? Number(b.at) : null;
   return { channel: b.channel, jid: String(b.jid), phone, hidden, ext: phone || hidden, id, fromMe: b.fromMe === true, name: cut(b.name, 120).trim() || null, kind, text, at: at == null ? null : at < 1e11 ? at * 1000 : at };
 }
+// The old conversations of a number linked by QR (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): the admin asks for the last
+// 7 / 30 / 90 days (WhatsApp hands a newly linked device about three months), the number is unlinked and scanned again, and the
+// bridge sends what WhatsApp hands it in batches. The ask lives on the number's bridge row (cs_wa_state.history):
+//   { days, asked_at, by, state: asked → loading (linked again) → done, linked_at, at (the last batch), count, chats, done_at }
+export const HISTORY_DAYS = Object.freeze([7, 30, 90]);
+export const HISTORY_MAX = 200;                 // messages a call
+export const HISTORY_ASK_MS = 2 * 3600e3;       // an ask nobody scanned the QR for is over after two hours
+export const HISTORY_QUIET_MS = 20 * 60e3;      // linked, and nothing came for twenty minutes: over
+/** what an ask says at `nowMs`: the days still wanted (null: none) and where it stands (asked · loading · done · expired · null) */
+export function historyState(h, nowMs) {
+  if (!isObj(h) || !HISTORY_DAYS.includes(Number(h.days))) return { wanted: null, state: null };
+  const days = Number(h.days);
+  if (h.state === 'done') return { wanted: null, state: 'done' };
+  if (h.state === 'loading') {
+    const last = Date.parse(String(h.at || h.linked_at || ''));
+    return Number.isFinite(last) && nowMs - last <= HISTORY_QUIET_MS ? { wanted: days, state: 'loading' } : { wanted: null, state: 'done' };
+  }
+  const asked = Date.parse(String(h.asked_at || ''));
+  return Number.isFinite(asked) && nowMs - asked <= HISTORY_ASK_MS ? { wanted: days, state: 'asked' } : { wanted: null, state: 'expired' };
+}
+/** the bridge's «history» body → { channel, done, items } (each item checked as an inbound one, with its own time), or null */
+export function parseHistory(b) {
+  if (!isObj(b) || !isBridgeId(b.channel)) return null;
+  const raw = Array.isArray(b.items) ? b.items : null;
+  if (!raw || raw.length > HISTORY_MAX) return null;
+  const items = [];
+  for (const it of raw) { const ev = isObj(it) ? parseInbound({ ...it, channel: b.channel }) : null; if (ev && ev.at != null) items.push(ev); }
+  return { channel: b.channel, done: b.done === true, items };
+}
 // the bridge's «state» body → a checked state, or null; the QR is an SVG the bridge drew — kept only when it is one, no scripts
 export function parseState(b) {
   if (!isObj(b) || !isBridgeId(b.channel) || !STATES.includes(b.status)) return null;

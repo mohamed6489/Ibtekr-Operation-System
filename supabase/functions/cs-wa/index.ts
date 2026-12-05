@@ -11,6 +11,9 @@
 //                     phone → the customer (by the normalised phone; a new one «channel» when missing), the maker (by phone, else the
 //                     number's own thread) or the member (by phone, else the number's own thread) + the conversation (one per channel
 //                     and phone) + the message (dedupe on WhatsApp's id); «إيقاف» on a customers' number = the customer opts out
+//     history         the old conversations WhatsApp hands a newly linked device, in batches — only while the admin's ask stands
+//                     (cs_wa_state.history, the last 7 / 30 / 90 days): each chat's conversation (a new one closed, at its first
+//                     message's time) and its messages at their own time (meta.history — no unread, no waiting, nothing automatic)
 //     receipt         delivered / read on our messages and campaign sends
 //     outbox          the queued outgoing messages of the channel (claimed two minutes, so a restart never sends one twice); on a paced
 //                     number one automatic message a call and none older than 12 hours (2026-11-30-wa-orders.md decision 3)
@@ -19,10 +22,11 @@
 //                     «مجدولة» becomes «شغالة», an emptied one «خلصت»; nothing while settings «cs».live.campaigns is off, nor on a
 //                     number that is not the customers' (0215)
 //     campaign_result the outcome of one send → the recipient, the campaign's stats; failures over STOP_RATE pause it
-// * The admin (member JWT): wa_status (the states + the QR) and wa_logout { channel }.
+// * The admin (member JWT): wa_status (the states + the QR + where an ask for the old conversations stands), wa_logout { channel }
+//   and wa_history { channel, days } (the ask: the number is unlinked, and what comes after the next scan is kept).
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { CLAIM_MS, SEG_OF, campaignText, cairoDayStart, downSince, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, normPhone, outboxPlan, paceOk, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
+import { CLAIM_MS, HISTORY_DAYS, SEG_OF, campaignText, cairoDayStart, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, normPhone, outboxPlan, paceOk, parseHistory, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -30,8 +34,8 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; userDb?: (jwt: string) => Db; userId?: (jwt: string) => Promise<string | null> };
 
-const BRIDGE = ['channels', 'state', 'inbound', 'receipt', 'outbox', 'sent', 'campaign_next', 'campaign_result'];
-const ADMIN = ['wa_status', 'wa_logout'];
+const BRIDGE = ['channels', 'state', 'inbound', 'history', 'receipt', 'outbox', 'sent', 'campaign_next', 'campaign_result'];
+const ADMIN = ['wa_status', 'wa_logout', 'wa_history'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -72,12 +76,15 @@ async function onChannels(deps: Deps) {
 async function onState(deps: Deps, b: Json) {
   const s = parseState(b); if (!s) return json(400, { error: 'bad_request' });
   const num = await numberRow(deps, s.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
-  const { data: before } = await deps.db.from('cs_wa_state').select('status, command, down_since').eq('channel', s.channel).maybeSingle();
+  const { data: before } = await deps.db.from('cs_wa_state').select('status, command, down_since, history').eq('channel', s.channel).maybeSingle();
   const command = isObj(before) && before.command ? String(before.command) : null; const was0 = isObj(before) ? String(before.status) : 'offline';
   const row: Json = { status: s.status, qr_svg: s.qr_svg, command: null, updated_at: deps.now(),
     down_since: downSince({ was: was0, before: isObj(before) ? before.down_since ?? null : null, status: s.status, nowIso: deps.now() }) };
   if (s.status === 'connected' && was0 !== 'connected') row.logout_at = null; // linked again: the admin's last unlink is over
   if (s.status === 'connected') row.phone = s.phone; else if (s.status === 'logged_out') row.phone = null;
+  // the old conversations (the admin asked): linked again → they are coming; the answer says the days while the ask stands
+  let hs = historyState(isObj(before) ? before.history : null, ms(deps.now())!);
+  if (hs.state === 'asked' && s.status === 'connected' && was0 !== 'connected') { row.history = { ...before.history, state: 'loading', linked_at: deps.now(), at: deps.now() }; hs = { wanted: hs.wanted, state: 'loading' }; }
   // a number turned to QR has its row from cs_wa_number_kind (0216); one the bridge reaches first gets it here
   const { error } = isObj(before) ? await deps.db.from('cs_wa_state').update(row).eq('channel', s.channel) : await deps.db.from('cs_wa_state').insert({ channel: s.channel, ...row });
   if (error) fail('cs_wa_state', error);
@@ -88,7 +95,7 @@ async function onState(deps: Deps, b: Json) {
   if (s.status === 'connected') { patch.number = s.phone; if (was !== 'connected') patch.since = deps.now(); }
   if (s.status === 'logged_out') { patch.number = null; patch.since = null; }
   await deps.db.from('cs_channels').update(patch).eq('id', s.channel);
-  return json(200, { result: 'ok', command });
+  return json(200, { result: 'ok', command, history: hs.wanted });
 }
 
 // ---------------------------------------------------------------- inbound
@@ -114,7 +121,7 @@ async function memberByPhone(deps: Deps, phone: string): Promise<string | null> 
   const m = L.find((r: Json) => r.status === 'active') ?? L[0];
   return m ? String(m.id) : null;
 }
-async function conversation(deps: Deps, row: Json): Promise<{ id: string; status: string; fresh: boolean }> {
+async function conversation(deps: Deps, row: Json, made0?: { status: string; at: string }): Promise<{ id: string; status: string; fresh: boolean }> {
   const { data: found } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle();
   if (isObj(found)) return { id: String(found.id), status: String(found.status), fresh: false };
   // a thread a member opened by hand has no external id yet: the person's first message takes that thread, not a second one
@@ -128,10 +135,11 @@ async function conversation(deps: Deps, row: Json): Promise<{ id: string; status
       if (!e1) return { id: String(mine.id), status: String(mine.status), fresh: false };
     }
   }
-  const { data: made, error } = await deps.db.from('cs_conversations').insert({ ...row, status: 'جديدة', created_by: null, created_at: deps.now(), updated_at: deps.now() }).select('id, status').single();
+  // made0 (the old conversations): a new thread is closed, at its first message's time
+  const { data: made, error } = await deps.db.from('cs_conversations').insert({ ...row, status: made0?.status ?? 'جديدة', created_by: null, created_at: made0?.at ?? deps.now(), updated_at: made0?.at ?? deps.now() }).select('id, status').single();
   if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, status').eq('channel', row.channel).eq('external_id', row.external_id).maybeSingle(); if (isObj(again)) return { id: String(again.id), status: String(again.status), fresh: false }; }
   if (error || !isObj(made)) fail('cs_conversations', error);
-  return { id: String(made.id), status: 'جديدة', fresh: true };
+  return { id: String(made.id), status: made0?.status ?? 'جديدة', fresh: true };
 }
 // the kind of a number's conversations (0214 / 0215): its own audience in cs_channels (the admin changes it — the old ones move with it),
 // the bridge's default when the row says nothing
@@ -187,6 +195,57 @@ async function onInbound(deps: Deps, b: Json) {
     await deps.db.from('cs_campaign_recipients').update({ status: 'replied', reply: ev.text.slice(0, 500) }).eq('customer_id', customerId).in('status', ['sent', 'delivered', 'read']).gte('at', since);
   }
   return json(200, { result: 'ok', kind: 'in' });
+}
+
+// ---------------------------------------------------------------- the old conversations (history)
+
+// one batch of what WhatsApp handed the newly linked device — only while the admin's ask stands (409 otherwise: the bridge stops).
+// Per chat: its conversation as «inbound» finds it (a new one closed, at its first message's time), then the messages not kept yet
+// at their own time (meta.history: 0043's touch leaves unread / waiting alone). Nothing automatic follows: no reply, no opt-out, no
+// campaign mark. The ask's row counts what was kept.
+async function onHistory(deps: Deps, b: Json) {
+  const ev = parseHistory(b); if (!ev) return json(400, { error: 'bad_request' });
+  const num = await numberRow(deps, ev.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
+  if (num.kind !== 'qr') return json(409, { error: 'not_wanted' });
+  const { data: st } = await deps.db.from('cs_wa_state').select('history').eq('channel', ev.channel).maybeSingle();
+  const h: Json | null = isObj(st) && isObj(st.history) ? st.history : null; const nowMs = ms(deps.now())!;
+  const hs = historyState(h, nowMs);
+  if (!h || !hs.wanted) return json(409, { error: 'not_wanted' });
+  const since = (ms(h.asked_at) ?? nowMs) - hs.wanted * 864e5;
+  const aud = await audienceOf(deps, ev.channel);
+  const byChat = new Map<string, Json[]>();
+  for (const it of ev.items as Json[]) { if (it.at < since || it.at > nowMs + 864e5) continue; if (!byChat.has(it.ext)) byChat.set(it.ext, []); byChat.get(it.ext)!.push(it); }
+  let kept = 0; let chats = 0;
+  for (const [ext, list] of byChat) {
+    list.sort((x, y) => x.at - y.at);
+    const first = list[0]; const name = (list.find((x) => !x.fromMe && x.name) ?? list.find((x) => x.name) ?? {}).name ?? null;
+    const made0 = { status: 'اتحلت', at: iso(first.at) };
+    let conv: { id: string; status: string; fresh: boolean };
+    if (!first.phone) conv = await conversation(deps, { seg: aud, platform: 'whatsapp', channel: ev.channel, external_id: ext, handle: name }, made0);
+    else if (aud === 'customers') {
+      const customerId = await customerByPhone(deps, first.phone, name);
+      conv = await conversation(deps, { seg: 'customers', platform: 'whatsapp', channel: ev.channel, customer_id: customerId, external_id: ext, handle: null }, made0);
+      await deps.db.from('cs_conversations').update({ customer_id: customerId }).eq('id', conv.id).is('customer_id', null);
+    } else if (aud === 'team') {
+      const memberId = await memberByPhone(deps, first.phone);
+      conv = await conversation(deps, { seg: 'team', platform: 'whatsapp', channel: ev.channel, member_id: memberId, external_id: ext, handle: memberId ? null : name }, made0);
+    } else {
+      const vendorId = await vendorByPhone(deps, first.phone);
+      conv = await conversation(deps, { seg: 'vendors', platform: 'whatsapp', channel: ev.channel, vendor_id: vendorId, external_id: ext, handle: vendorId ? null : name }, made0);
+    }
+    if (conv.fresh) chats += 1;
+    const { data: had } = await deps.db.from('cs_messages').select('external_id').in('external_id', list.map((x) => x.id));
+    const known = new Set((Array.isArray(had) ? had : []).map((r: Json) => String(r.external_id)));
+    const rows = list.filter((x) => !known.has(x.id)).map((x) => ({ conversation_id: conv.id, kind: x.fromMe ? 'out' : 'in', text: x.text, author: null, external_id: x.id, delivery: x.fromMe ? 'sent' : null, meta: { history: true, kind: x.kind }, created_at: iso(x.at) }));
+    if (!rows.length) continue;
+    const { error } = await deps.db.from('cs_messages').insert(rows);
+    if (!error) { kept += rows.length; continue; }
+    if (error.code !== '23505') fail('cs_messages', error);
+    for (const r of rows) { const { error: e1 } = await deps.db.from('cs_messages').insert(r); if (!e1) kept += 1; else if (e1.code !== '23505') fail('cs_messages', e1); } // a message that came live in the same moment
+  }
+  const next: Json = { ...h, state: ev.done ? 'done' : 'loading', at: deps.now(), count: (Number(h.count) || 0) + kept, chats: (Number(h.chats) || 0) + chats, ...(ev.done ? { done_at: deps.now() } : {}) };
+  await deps.db.from('cs_wa_state').update({ history: next }).eq('channel', ev.channel);
+  return json(200, { result: 'ok', kept, chats });
 }
 
 // ---------------------------------------------------------------- receipts, outbox, sent
@@ -300,11 +359,27 @@ async function adminOf(req: Request, deps: Deps): Promise<string | null> {
 }
 async function onAdmin(deps: Deps, uid: string, action: string, b: Json) {
   if (action === 'wa_status') {
-    const { data } = await deps.db.from('cs_wa_state').select('channel, status, qr_svg, phone, updated_at');
-    return json(200, { result: 'ok', live: await live(deps), states: (Array.isArray(data) ? data : []).map((r: Json) => ({ channel: r.channel, status: r.status, qr_svg: r.status === 'qr' ? r.qr_svg : null, phone: r.phone, updated_at: r.updated_at })) });
+    const { data } = await deps.db.from('cs_wa_state').select('channel, status, qr_svg, phone, updated_at, history');
+    const nowMs = ms(deps.now())!;
+    // where an ask for the old conversations stands: its days, state and counts only
+    const hist = (h: unknown) => { const x = historyState(h, nowMs); return isObj(h) && x.state ? { days: Number(h.days), state: x.state, count: Number(h.count) || 0, chats: Number(h.chats) || 0 } : null; };
+    return json(200, { result: 'ok', live: await live(deps), states: (Array.isArray(data) ? data : []).map((r: Json) => ({ channel: r.channel, status: r.status, qr_svg: r.status === 'qr' ? r.qr_svg : null, phone: r.phone, updated_at: r.updated_at, history: hist(r.history) })) });
   }
   const num = await numberRow(deps, b.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
   if (num.kind !== 'qr') return json(409, { error: 'not_qr' }); // a number on Meta is unlinked there (cs-whatsapp)
+  if (action === 'wa_history') {
+    // the ask: the days, then the number is unlinked (the admin's own unlink — no fault) so the next scan brings the history
+    const days = Number(b.days); if (!HISTORY_DAYS.includes(days)) return json(400, { error: 'bad_request', field: 'days' });
+    const { data: cur } = await deps.db.from('cs_wa_state').select('status, history').eq('channel', b.channel).maybeSingle();
+    if (!isObj(cur)) return json(409, { error: 'no_bridge' }); // the bridge never reached this number
+    const st0 = historyState(cur.history, ms(deps.now())!).state;
+    if (st0 === 'asked' || st0 === 'loading') return json(409, { error: 'busy' });
+    const history = { days, asked_at: deps.now(), by: uid, state: 'asked', count: 0, chats: 0 };
+    const { error } = await deps.db.from('cs_wa_state').update({ history, command: 'logout', logout_at: deps.now(), updated_at: deps.now() }).eq('channel', b.channel);
+    if (error) fail('cs_wa_state', error);
+    try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: uid, action: 'cs.wa.history', entity: 'cs_channel', entity_id: b.channel, new_value: String(days) }); } catch { /* never blocks */ }
+    return json(200, { result: 'ok', days });
+  }
   // logout_at (0180): the outage this unlink starts is no fault — kept on the server's own row, never trusted from activity_log
   await deps.db.from('cs_wa_state').update({ command: 'logout', logout_at: deps.now(), updated_at: deps.now() }).eq('channel', b.channel);
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: uid, action: 'cs.wa.logout', entity: 'cs_channel', entity_id: b.channel, new_value: null }); } catch { /* never blocks */ }
@@ -327,6 +402,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       if (action === 'channels') return await onChannels(deps);
       if (action === 'state') return await onState(deps, b);
       if (action === 'inbound') return await onInbound(deps, b);
+      if (action === 'history') return await onHistory(deps, b);
       if (action === 'receipt') return await onReceipt(deps, b);
       if (action === 'outbox') return await onOutbox(deps, b);
       if (action === 'sent') return await onSent(deps, b);

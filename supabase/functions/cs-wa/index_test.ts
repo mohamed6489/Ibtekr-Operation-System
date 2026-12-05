@@ -342,3 +342,57 @@ Deno.test('0218: a customers\' thread opened by its number takes its customer wi
   const t = db.row('cs_conversations', T);
   assertEquals([t.customer_id, t.status], [cu.id, 'مستنية ردنا']);
 });
+
+// 0219 (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): the admin asks for a number's old conversations — the number is unlinked,
+// the answer to «state» says the days, and what the bridge sends after the next scan is kept at its own time, closed, nothing unread
+Deno.test('0219: the old conversations — the admin\'s ask unlinks the number and says the days; after the scan the batches are kept at their own time (a new thread closed, no duplicate), then «done»; never without an ask', async () => {
+  const V = '00000000-0000-4000-8000-0000000000e9'; const T = Math.floor(Date.parse(NOW) / 1000);
+  const { db, deps } = setup({ vendors: [{ id: V, name: 'مبتكر قديم', phone: '01012345678', alt_phone: null, aliases: [], status: 'active' }],
+    cs_wa_state: [{ channel: 'wa1', status: 'offline', down_since: null }, { channel: 'wa2', status: 'connected', phone: '201000000002', down_since: null }] });
+  const item = (jid: string, id: string, ago: number, text: string, fromMe = false, name: string | null = null) => ({ jid, id, fromMe, name, kind: 'text', text, at: T - ago });
+  // no ask: nothing is taken
+  assertEquals((await bridge(deps, { action: 'history', channel: 'wa2', items: [item(JID, '3EB0H000', 60, 'قديم')] })).res.status, 409);
+  // the ask is the admin's, for 7 / 30 / 90 days, on a QR number
+  assertEquals((await member(deps, { action: 'wa_history', channel: 'wa2', days: 30 }, 'jwt-member')).res.status, 401);
+  assertEquals((await member(deps, { action: 'wa_history', channel: 'wa2', days: 45 }, 'jwt-admin')).res.status, 400);
+  assertEquals((await member(deps, { action: 'wa_history', channel: 'wa2', days: 30 }, 'jwt-admin')).body, { result: 'ok', days: 30 });
+  assertEquals((await member(deps, { action: 'wa_history', channel: 'wa2', days: 7 }, 'jwt-admin')).res.status, 409, 'one ask at a time');
+  const asked = db.row('cs_wa_state', 'wa2', 'channel');
+  assertEquals([asked.command, asked.history.state, asked.history.days], ['logout', 'asked', 30]);
+  assert(asked.logout_at, 'the unlink is the admin\'s own — no fault');
+  // the heartbeat takes the logout and the days; the next link turns the ask to «loading»
+  const beat = (await bridge(deps, { action: 'state', channel: 'wa2', status: 'connected', phone: '201000000002' })).body;
+  assertEquals([beat.command, beat.history], ['logout', 30]);
+  assertEquals((await bridge(deps, { action: 'state', channel: 'wa2', status: 'logged_out' })).body.history, 30);
+  assertEquals((await bridge(deps, { action: 'state', channel: 'wa2', status: 'connected', phone: '201000000002' })).body.history, 30);
+  assertEquals(db.row('cs_wa_state', 'wa2', 'channel').history.state, 'loading');
+  // a batch: the maker's chat (by his number), a stranger's chat by its name, a hidden id's chat, one message older than the days
+  const r = (await bridge(deps, { action: 'history', channel: 'wa2', items: [
+    item(JID, '3EB0H001', 3 * 86400, 'السلام عليكم'), item(JID, '3EB0H002', 3 * 86400 - 60, 'وعليكم السلام', true),
+    item('201155555555@s.whatsapp.net', '3EB0H003', 86400, 'عندكم توصيل؟', false, 'ورشة النور'),
+    item('99887766554433@lid', '3EB0H004', 7200, 'مساء الخير', false, 'سلمى'),
+    item(JID, '3EB0H005', 40 * 86400, 'أقدم من المطلوب')] })).body;
+  assertEquals([r.kept, r.chats], [4, 3]);
+  const convs = db.rows('cs_conversations');
+  assertEquals(convs.length, 3);
+  const mk = convs.find((c: any) => c.vendor_id === V);
+  assertEquals([mk.seg, mk.external_id, mk.status, mk.created_at], ['vendors', '01012345678', 'اتحلت', new Date((T - 3 * 86400) * 1000).toISOString()]);
+  assertEquals(convs.find((c: any) => c.external_id === '01155555555').handle, 'ورشة النور');
+  assertEquals(convs.find((c: any) => c.external_id === 'lid:99887766554433').handle, 'سلمى');
+  const msgs = db.rows('cs_messages');
+  assertEquals(msgs.length, 4);
+  const mine = msgs.find((m: any) => m.external_id === '3EB0H002');
+  assertEquals([mine.kind, mine.delivery, mine.meta.history, mine.created_at], ['out', 'sent', true, new Date((T - 3 * 86400 + 60) * 1000).toISOString()]);
+  assertEquals(msgs.find((m: any) => m.external_id === '3EB0H001').kind, 'in');
+  // the same batch again: nothing twice; then the end
+  assertEquals((await bridge(deps, { action: 'history', channel: 'wa2', items: [item(JID, '3EB0H001', 3 * 86400, 'السلام عليكم')] })).body.kept, 0);
+  await bridge(deps, { action: 'history', channel: 'wa2', items: [], done: true });
+  const end = db.row('cs_wa_state', 'wa2', 'channel').history;
+  assertEquals([end.state, end.count, end.chats], ['done', 4, 3]);
+  assertEquals((await bridge(deps, { action: 'state', channel: 'wa2', status: 'connected', phone: '201000000002' })).body.history, null, 'no days once it is over');
+  assertEquals((await bridge(deps, { action: 'history', channel: 'wa2', items: [item(JID, '3EB0H009', 60, 'بعد النهاية')] })).res.status, 409);
+  // the admin reads where it stands — days, state and counts only
+  const seen = (await member(deps, { action: 'wa_status' }, 'jwt-admin')).body.states.find((x: any) => x.channel === 'wa2');
+  assertEquals(seen.history, { days: 30, state: 'done', count: 4, chats: 3 });
+  assertEquals(db.rows('activity_log').filter((x: any) => x.action === 'cs.wa.history').map((x: any) => x.new_value), ['30']);
+});

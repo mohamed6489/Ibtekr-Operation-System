@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH } from '../services/wa-bridge/src/logic.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -165,4 +165,54 @@ test('a hidden id whose phone nobody knows is not skipped: it goes as the id its
   assert.equal(isHiddenJid('99887766554433@lid'), true); assert.equal(isHiddenJid('201012345678@s.whatsapp.net'), false); assert.equal(isHiddenJid(null), false);
   const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
   assert.match(main, /inboundOf\(channel, wm, lids, me, \{ hidden: true \}\)/); assert.match(main, /isHiddenJid\(m\.jid\) \? \[\{ exists: true \}\]/);
+});
+
+// the old conversations (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): what WhatsApp hands a newly linked device → cs-wa «history»
+test('history: a chat\'s message goes at its own time by the chat\'s name; groups, protocol messages, a message with no time and one older than the days are left', () => {
+  const T = 1765000000; const lids = new Map(); const me = '201000000002:3@s.whatsapp.net';
+  const names = namesOf([{ id: '201012345678@s.whatsapp.net', name: '  ورشة النور ' }, { id: '99887766554433@lid', phoneNumber: '201155555555@s.whatsapp.net', name: 'سلمى' }, { id: '120363012345@g.us', name: 'جروب' }, { id: '201099999999@s.whatsapp.net' }, null]);
+  assert.equal(names.get('201012345678@s.whatsapp.net'), 'ورشة النور');
+  assert.equal(names.get('99887766554433@lid'), 'سلمى'); assert.equal(names.get('201155555555@s.whatsapp.net'), 'سلمى');
+  assert.equal(names.size, 3, 'a group and a nameless chat name nobody');
+  const wm = (jid, id, ts, extra = {}) => ({ key: { remoteJid: jid, id, fromMe: false, ...extra.key }, message: extra.message === undefined ? { conversation: 'نص' } : extra.message, messageTimestamp: ts });
+  assert.deepEqual(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A1', T), lids, me, { names, since: T - 86400 }),
+    { jid: '201012345678@s.whatsapp.net', id: 'A1', fromMe: false, name: 'ورشة النور', kind: 'text', text: 'نص', at: T });
+  // what our own phone wrote in that chat carries the chat's name too (the thread is the person's)
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A2', T, { key: { fromMe: true } }), lids, me, { names, since: 0 }).fromMe, true);
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A2', T, { key: { fromMe: true } }), lids, me, { names, since: 0 }).name, 'ورشة النور');
+  // a time as Baileys' Long
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A3', { low: T, high: 0 }), lids, me, { names }).at, T);
+  // left out
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A4', T - 90000), lids, me, { names, since: T - 86400 }), null, 'older than the days');
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A5', 0), lids, me, { names }), null, 'no time');
+  assert.equal(historyOf('wa2', wm('120363012345@g.us', 'A6', T), lids, me, { names }), null, 'a group');
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A7', T, { message: { protocolMessage: { type: 0 } } }), lids, me, { names }), null);
+  // a hidden id: its phone from the chat's own row when known, else skipped — or kept as the id's own thread by its name
+  assert.equal(historyOf('wa2', wm('99887766554433@lid', 'A8', T), lids, me, { names }), null);
+  const hid = historyOf('wa2', wm('99887766554433@lid', 'A8', T), lids, me, { names, hidden: true });
+  assert.deepEqual([hid.jid, hid.name], ['99887766554433@lid', 'سلمى']);
+  learnLid(lids, '99887766554433@lid', '201155555555@s.whatsapp.net');
+  assert.deepEqual([historyOf('wa2', wm('99887766554433@lid', 'A9', T), lids, me, { names }).jid, historyOf('wa2', wm('99887766554433@lid', 'A9', T), lids, me, { names }).name], ['201155555555@s.whatsapp.net', 'سلمى']);
+  assert.ok(HISTORY_BATCH > 0 && HISTORY_BATCH <= 200, 'a batch fits one call of cs-wa');
+});
+test('history: it is over when the device was linked for it and nothing came for a while — never before the scan, never mid-delivery', () => {
+  const now = 10_000_000;
+  const base = { wanted: 30, armed: true, busy: 0, linkedAt: now - 60000, lastAt: now - 200000, now };
+  assert.equal(historyDone(base), true, 'three quiet minutes after the last delivery');
+  assert.equal(historyDone({ ...base, lastAt: now - 60000 }), false, 'a delivery a minute ago');
+  assert.equal(historyDone({ ...base, busy: 1 }), false, 'a delivery in hand');
+  assert.equal(historyDone({ ...base, armed: false }), false, 'not scanned again yet');
+  assert.equal(historyDone({ ...base, wanted: null }), false, 'nothing wanted');
+  assert.equal(historyDone({ ...base, linkedAt: 0 }), false, 'not linked');
+  assert.equal(historyDone({ ...base, lastAt: 0, linkedAt: now - 300000 }), false, 'nothing came yet: ten minutes');
+  assert.equal(historyDone({ ...base, lastAt: 0, linkedAt: now - 660000 }), true, 'nothing came at all');
+});
+test('history in main.js: the days come with every «state» answer, the messages go only while wanted, and the end is said once', () => {
+  const src = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(src, /sock\.ev\.on\('messaging-history\.set'/);
+  assert.match(src, /if \(!hist\.days\) return;/, 'nothing is sent unless the admin asked');
+  assert.match(src, /call\('history', \{ channel, items: batch \}\)/);
+  assert.match(src, /call\('history', \{ channel, items: \[\], done: true \}\)/);
+  assert.match(src, /if \(e\.status === 409\) hist\.days = null/, 'the server no longer wants it: stop');
+  assert.match(src, /u\.isNewLogin && hist\.days/, 'armed by the scan, not by an old session');
 });

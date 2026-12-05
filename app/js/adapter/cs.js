@@ -698,8 +698,22 @@
   async function waStatus() {
     const r = await invoke({ action: 'wa_status' }, 'cs-wa'); if (!r.ok) return r;
     const b = r.body; const states = {};
-    (Array.isArray(b.states) ? b.states : []).forEach((x) => { if (x && isWaId(x.channel)) states[x.channel] = { status: String(x.status || 'offline'), qr: typeof x.qr_svg === 'string' && /^<svg[\s>]/.test(x.qr_svg) ? x.qr_svg : null, phone: x.phone || null, updatedAt: x.updated_at || null }; });
+    (Array.isArray(b.states) ? b.states : []).forEach((x) => { if (x && isWaId(x.channel)) states[x.channel] = { status: String(x.status || 'offline'), qr: typeof x.qr_svg === 'string' && /^<svg[\s>]/.test(x.qr_svg) ? x.qr_svg : null, phone: x.phone || null, updatedAt: x.updated_at || null, history: historyOf(x.history) }; });
     return { ok: true, live: { wa: !!(b.live && b.live.wa), campaigns: !!(b.live && b.live.campaigns) }, states };
+  }
+  // 0219 (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): the admin's ask for a QR number's old conversations — the last 7 / 30 /
+  // 90 days; the number is unlinked and scanned again, and what WhatsApp hands the device is kept (cs-wa wa_history). The state of
+  // an ask (asked · loading · done · expired) and its counts ride with waStatus
+  const HISTORY_DAYS = [7, 30, 90];
+  const historyOf = (h) => (h && typeof h === 'object' && HISTORY_DAYS.includes(Number(h.days)) && ['asked', 'loading', 'done', 'expired'].includes(h.state) ? { days: Number(h.days), state: h.state, count: num(h.count), chats: num(h.chats) } : null);
+  const HISTORY_WHY = { busy: 'فيه تحميل شغّال للرقم ده دلوقتي — استناه يخلص', no_bridge: 'خدمة واتساب لسه ماوصلتش للرقم ده — اربطه بالـ QR الأول', not_qr: 'التحميل ده للأرقام المربوطة بالـ QR بس' };
+  async function waHistory(channel, days) {
+    if (!isWaId(channel)) return { ok: false, reason: 'invalid' };
+    if (!can().admin) return { ok: false, reason: 'forbidden' };
+    if (!HISTORY_DAYS.includes(Number(days))) return { ok: false, reason: 'invalid', field: 'days' };
+    const r = await invoke({ action: 'wa_history', channel, days: Number(days) }, 'cs-wa');
+    if (!r.ok) { const why = HISTORY_WHY[r.code]; return why ? { ok: false, reason: 'invalid', message: why } : r; }
+    log('cs.wa.history', channel + ' · ' + Number(days), 'cs_channel', channel); return { ok: true, days: Number(days) };
   }
   async function waLogout(channel) {
     if (!isWaId(channel)) return { ok: false, reason: 'invalid' };
@@ -1207,7 +1221,7 @@
   const quickList = () => data.quick.map((q) => ({ key: q.key, label: q.label, text: q.text, kind: 'quick' })).concat(data.templates.filter((t) => t.key).map((t) => ({ key: t.key, label: t.name, text: t.body, kind: 'template', id: t.id })));
 
   window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, shownName, PLACEHOLDER_NAMES, conv, withDays, timeLabel, clock,
-    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, phoneOk, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
+    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
     addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge,
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,

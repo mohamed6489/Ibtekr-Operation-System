@@ -198,12 +198,15 @@
     // his WhatsApp waits on WhatsApp 2 being linked only — not the team's WhatsApp switch (that one waits on Meta's API); the tree read
     // its state (null when unread: nothing said). His e-mail on the e-mail switch, as the team's
     const wa2Off = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return !!(t && typeof t.wa2 === 'string' && t.wa2 !== 'connected'); };
+    // the team's WhatsApp goes from a team's number only (0215 — Safwat 5 Dec): none linked = nothing goes, the form says so
+    const teamOff = () => { const t = ST() && ST().notifTreeNow ? ST().notifTreeNow() : null; return !!(t && typeof t.team === 'string' && t.team !== 'connected'); };
+    const TEAM_OFF = ' (مفيش رقم واتساب للفريق مربوط)';
     const mkHow = () => { const L = ['whatsapp', 'email'].filter((k) => f.channels.includes(k)).map((k) => MK_CH[k] + (k === 'whatsapp' ? (wa2Off() ? ' — مفيش رقم واتساب للمبتكرين مربوط لسه' : '') : !gates()[k] ? ' — مقفول دلوقتي' : ''));
       return L.length ? 'المبتكر صاحب الحدث بتوصله رسالته على ' + L.join(' و') + ' — والجرس للفريق بس.' : 'اختار الواتساب أو الإيميل عشان المبتكر يوصله حاجة — الجرس للفريق بس.'; };
     // the side: the alert as the bell will show it (its name and template as they are typed), every choice in a line, and how it is sent
     const side = (st, now, when, aud) => {
       const lv = levelNow(); const lvName = c.LEVELS ? (c.LEVELS.find(([k]) => k === lv) || [, ''])[1] : '';
-      const chans = c.CHANNELS.filter(([k]) => f.channels.includes(k)).map(([k, l]) => l + (k !== 'bell' && !gates()[k] ? ' (مقفول)' : ''));
+      const chans = c.CHANNELS.filter(([k]) => f.channels.includes(k)).map(([k, l]) => l + (k !== 'bell' && !gates()[k] ? ' (مقفول)' : k === 'whatsapp' && f.roles.length && teamOff() ? TEAM_OFF : ''));
       const time = when === 'day' && !(f.days || []).length ? t12(f.at) + ' · اختار أيام الشهر' : whenText(f);
       const rows = [['what', 'بيتابع', st ? pathText(f) : ''], ['mode', 'الطريقة', (f.mode || 'single') === 'report' ? 'تقرير' : 'فردي'],
         ['level', 'الأهمية', st ? lvName + (f.level ? '' : ' (تلقائي)') : ''], ['when', 'الإرسال', time], ['show', 'الظهور', showText(f)],
@@ -284,7 +287,7 @@
             h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'القنوات'),
               h('div', { class: 'nr-checks nr-ch-grid', 'data-nr-channels': '' }, c.CHANNELS.map(([k, l]) => { const live = c.LIVE_CHANNELS.includes(k);
                 const off = k !== 'bell' && !gates()[k]; // the channel is off (settings «notif».channels): the rule keeps it, nothing is sent
-                return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول)') : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); }))),
+                return K().Checkbox({ label: l + (!live ? ' (قريبًا)' : off ? (k === 'whatsapp' ? ' (واقف لحد تشغيل الـ API)' : ' (مقفول)') : k === 'whatsapp' && f.roles.length && teamOff() ? TEAM_OFF : ''), checked: f.channels.includes(k), disabled: !live, onChange: (v) => { f.channels = v ? f.channels.concat(k) : f.channels.filter((x) => x !== k); draw(); } }); }))),
             h('div', { class: 'nr-fld' }, h('span', { class: 't-label' }, 'المستلم'),
               h('div', { class: 'nr-checks nr-role-grid', 'data-nr-roles': '' }, roleList().map((r) => K().Checkbox({ label: r.name, checked: f.roles.includes(r.id), onChange: (v) => { f.roles = v ? f.roles.concat(r.id) : f.roles.filter((x) => x !== r.id); draw(); } }))),
               h('p', { class: 't-small help', style: 'margin:0' }, 'بيوصل لأعضاء الأدوار دي اللي بيشوفوا الصفحة بتاعته بس.'),

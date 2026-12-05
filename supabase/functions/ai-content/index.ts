@@ -913,7 +913,8 @@ async function readData(member: Db, uid: string, dq: DQ, today: string): Promise
       return hrData(att ?? [], reqs ?? [], names, dq);
     }
     default: {
-      const conv = await rows(member.from('cs_conversations').select('id, status').neq('status', 'اتحلت').limit(2000));
+      // the team's threads (0215 — the admin's only) are no customer service conversations
+      const conv = await rows(member.from('cs_conversations').select('id, status').neq('status', 'اتحلت').neq('seg', 'team').limit(2000));
       const [o, t, k, e, s] = await Promise.all([orders(), tickets(), tasks(), expenses(), sales()]);
       return summaryData({ orders: o, tickets: t, tasks: k, expenses: e, sales: s, conversations: conv ? { open: conv.length } : FORBIDDEN }, dq);
     }

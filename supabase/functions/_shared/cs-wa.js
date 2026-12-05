@@ -1,5 +1,4 @@
-// WhatsApp 1 / 2 / the orders' number (wa3 — 2026-11-30-wa-orders.md) through the wa-bridge service (phase 6.4 decisions 21–22) and the
-// campaigns' sending (6.3 decision 23): the pure part
+// WhatsApp 1 / 2 through the wa-bridge service (phase 6.4 decisions 21–22) and the campaigns' sending (6.3 decision 23): the pure part
 // cs-wa uses — the phone of a WhatsApp id and back, the bridge's bodies checked, the campaign's text and pacing. No I/O; tested from
 // node (tests/functions/cs-wa.test.mjs) and used by supabase/functions/cs-wa.
 
@@ -7,18 +6,18 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 const cut = (v, n) => Array.from(String(v ?? '').replace(LONE, '')).slice(0, n).join('');
-// wa3 «واتساب الأوردرات» (docs/superpowers/plans/2026-11-30-wa-orders.md decision 1): a separate customers' number for the new orders'
-// messages — like wa1 by QR, never a campaign
-export const CHANNELS = ['wa1', 'wa2', 'wa3'];
-export const SEG_OF = Object.freeze({ wa1: 'customers', wa2: 'vendors', wa3: 'customers' });
+// the numbers the bridge may serve (the orders' number wa3 is gone — 0215, Safwat 5 Dec «شيل رقم الاوردرات»); each number's kind is its
+// own row's (cs_channels.audience — the customers', the makers' or the team's), SEG_OF the default when the row says nothing
+export const CHANNELS = ['wa1', 'wa2'];
+export const SEG_OF = Object.freeze({ wa1: 'customers', wa2: 'vendors' });
 export const STATES = ['offline', 'qr', 'connecting', 'connected', 'logged_out'];
 export const MAX_TEXT = 4000;
 export const CLAIM_MS = 2 * 60 * 1000; // an outgoing message / recipient handed to the bridge is its own for two minutes
-// decision 3: on the orders' number the bridge gets one automatic message a call (it checks the number, «types», then waits 20–45 s);
-// an automatic one left waiting longer than STALE_AUTO_MS (the bridge was down) never goes out — no «we got your order» two days late.
-// WhatsApp 2 (the makers' number) the same since the alerts send the makers their own (0213 — «المبتكرين» في المستلم, Safwat 3 Dec): a
-// team's reply never waits behind a row of automatic alerts, and an alert the bridge could not send for 12 hours stays unsent
-export const PACED = ['wa2', 'wa3'];
+// decision 3 of 2026-11-30-wa-orders.md: the bridge gets one automatic message a call (it checks the number, «types», then waits 20–45 s);
+// an automatic one left waiting longer than STALE_AUTO_MS (the bridge was down) never goes out. WhatsApp 2 since the alerts send the
+// makers their own (0213 — «المبتكرين» في المستلم, Safwat 3 Dec), and the team's alerts on it too (0215): a reply never waits behind a row
+// of automatic alerts, and an alert the bridge could not send for 12 hours stays unsent
+export const PACED = ['wa2'];
 export const STALE_AUTO_MS = 12 * 60 * 60 * 1000;
 /** the queued rows of a channel → { take: the rows to hand the bridge now, stale: the automatic rows too old to send } (rows in
  *  their queue order: { id, kind, created_at, claimed_at, meta }; a row the bridge claimed less than CLAIM_MS ago is still its own;

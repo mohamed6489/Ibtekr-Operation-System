@@ -1,17 +1,17 @@
-// wa-bridge (phase 6.4, decisions 21–22): WhatsApp 1 (customers), 2 (makers) and the orders' number (wa3 — the new orders' messages,
-// docs/superpowers/plans/2026-11-30-wa-orders.md) by QR, like WhatsApp Web, through Baileys.
+// wa-bridge (phase 6.4, decisions 21–22): WhatsApp 1 / 2 by QR, like WhatsApp Web, through Baileys — each number's kind (the customers',
+// the makers' or the team's) is its own row's on the server (0215); the orders' number (wa3) is gone.
 // It holds no database key: every read and write goes through the cs-wa Edge Function with X-Bridge-Secret.
 //
 //   env  CS_WA_URL          https://<project>.supabase.co/functions/v1/cs-wa
 //        WA_BRIDGE_SECRET   the same 32+ character secret as the Supabase secret of that name
-//        WA_CHANNELS        wa1,wa2 (default) — the orders' number alone: wa3
+//        WA_CHANNELS        wa1,wa2 (default) — the makers' number alone: wa2
 //        WA_DATA            the folder of the sessions (default /data — a Docker volume; keep it private)
 //
 // Per channel: the QR (as SVG) goes to cs-wa while waiting to be scanned; once linked, every incoming message (and every message
 // sent from the phone itself) goes to cs-wa «inbound», receipts to «receipt»; every 3 s the queued replies of the inbox («outbox»)
-// are sent and reported («sent») — an automatic one (cs-wa gives one a call on the orders' number) only to a number on WhatsApp, after
+// are sent and reported («sent») — an automatic one (cs-wa gives one a call on a paced number) only to a number on WhatsApp, after
 // 2–4 s of «typing…», then 20–45 s before the next automatic one; the campaigns are sent one at a time as cs-wa's pacing allows
-// («campaign_next» / «campaign_result»), never on the orders' number.
+// («campaign_next» / «campaign_result») on a customers' number only.
 // A «logout» command from the admin (in the answer to «state») unlinks the number. Nothing of a message is logged.
 import fs from 'node:fs/promises';
 import path from 'node:path';

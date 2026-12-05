@@ -46,7 +46,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { EXTRAS, STATE_PREFIX, WA_GRAPH, WA_GRAPH_VERSION, businessIdsOf, graphErrorCode, scopeShapeOf, idsOf, mediaBody, parseWaWebhook, phoneOfWaId, phonesOf, pickNumber, sentIdOf, syncBody, textBody, tokenValidOf, waAuthUrl, waIdOfPhone, wabaIdsOf, waPath } from '../_shared/cs-whatsapp.js';
 import { CLAIM_MS, cairoDayStart, isOptOut, normPhone } from '../_shared/cs-wa.js';
-import { ORDERS, audienceOf, isWa, secretName, waRows } from '../_shared/wa-numbers.js';
+import { audienceOf, isWa, secretName, waRows } from '../_shared/wa-numbers.js';
 import { DAY, inHours, settingsOf, templateBody } from '../_shared/cs-auto.js';
 import { DONE_STATUSES, REPLY_WINDOW_DAYS, SAMPLE_VARS, TICK_BUDGET_MS, campaignParams, campaignPreview, campaignStats, nextStatus, perTick, recipientAfter, templateOk } from '../_shared/cs-campaign.js';
 import { inboundSafe } from '../_shared/cs-auto-run.ts';
@@ -141,11 +141,11 @@ async function waChans(deps: Deps): Promise<Chan[]> {
   const { data } = await deps.db.from('cs_channels').select(CHAN_COLS);
   return waRows(Array.isArray(data) ? data : []).map(toChan);
 }
-// the number an action is for: `channel` (a WhatsApp number that may be on Meta — not the orders' QR number), wa1 when none
+// the number an action is for: `channel` (any WhatsApp number — the orders' number wa3 is gone, 0215), wa1 when none
 async function targetOf(deps: Deps, args: Json): Promise<Chan | 'bad'> {
   const id = args.channel === undefined || args.channel === null || args.channel === '' ? 'wa1' : args.channel;
   const ch = await chanOf(deps, id);
-  return !ch || ch.id === ORDERS ? 'bad' : ch;
+  return !ch ? 'bad' : ch;
 }
 
 // ---------------------------------------------------------------- auth of a member
@@ -170,7 +170,8 @@ async function csSettings(deps: Deps) {
   const d = isObj(data) && isObj(data.data) ? data.data : {}; const l = isObj(d.live) ? d.live : {};
   return { live: { wa: l.wa === true, campaigns: l.campaigns === true }, auto: settingsOf(d.auto) };
 }
-const canSee = (who: Who, conv: Json) => who.viewAll || (who.view && conv.assignee === who.uid);
+// a team's thread (0215 — the alerts a member gets on WhatsApp are kept in it): the admin's only
+const canSee = (who: Who, conv: Json) => (conv.seg === 'team' ? who.admin === true : who.viewAll || (who.view && conv.assignee === who.uid));
 async function logActivity(deps: Deps, who: Who, action: string, entityId: string, value: string | null) {
   try { await deps.db.from('activity_log').insert({ at: deps.now(), actor: who.uid, action, entity: 'cs_channel', entity_id: entityId, new_value: value }); } catch { /* never blocks */ }
 }
@@ -210,22 +211,36 @@ async function vendorByPhone(deps: Deps, phone: string): Promise<string | null> 
   const v = list.find((x: Json) => !x.archived_at) ?? list[0];
   return v ? String(v.id) : null;
 }
+// a team's number (0215): the member by the phone on his profile — an active one first; null: nobody of the team
+async function memberByPhone(deps: Deps, phone: string): Promise<string | null> {
+  const { data } = await deps.db.from('profiles').select('id, phone, status');
+  const list = (Array.isArray(data) ? data : []).filter((m: Json) => m.phone && normPhone(m.phone) === phone);
+  const m = list.find((x: Json) => x.status === 'active') ?? list[0];
+  return m ? String(m.id) : null;
+}
 // who a number's thread is with: a customers' number → the customer (made when missing); a makers' number → the maker by the number,
-// or nobody (decision 3 of 0214 — «تظهر برقمه»: the thread shows by its number, with the WhatsApp profile name when Meta gives one)
-type Party = { seg: 'customers'; customerId: string } | { seg: 'vendors'; vendorId: string | null; handle: string | null };
+// or nobody (decision 3 of 0214 — «تظهر برقمه»: the thread shows by its number, with the WhatsApp profile name when Meta gives one);
+// a team's number (0215) → the member by the number, or nobody the same way — the admin's to read
+type Party = { seg: 'customers'; customerId: string } | { seg: 'vendors'; vendorId: string | null; handle: string | null } | { seg: 'team'; memberId: string | null; handle: string | null };
 async function partyOf(deps: Deps, ch: Chan, phone: string, name: string | null): Promise<Party> {
-  if (audienceOf(ch) === 'vendors') return { seg: 'vendors', vendorId: await vendorByPhone(deps, phone), handle: name ? String(name).slice(0, 120) : null };
+  const aud = audienceOf(ch);
+  if (aud === 'vendors') return { seg: 'vendors', vendorId: await vendorByPhone(deps, phone), handle: name ? String(name).slice(0, 120) : null };
+  if (aud === 'team') return { seg: 'team', memberId: await memberByPhone(deps, phone), handle: name ? String(name).slice(0, 120) : null };
   return { seg: 'customers', customerId: await customerOf(deps, phone, name) };
 }
 async function conversationOf(deps: Deps, ch: Chan, phone: string, party: Party, init: { status: string; at?: string } = { status: 'جديدة' }): Promise<{ id: string; status: string; fresh: boolean }> {
-  const { data: found } = await deps.db.from('cs_conversations').select('id, status, vendor_id, handle').eq('channel', ch.id).eq('external_id', phone).maybeSingle();
+  const { data: found } = await deps.db.from('cs_conversations').select('id, status, vendor_id, member_id, handle').eq('channel', ch.id).eq('external_id', phone).maybeSingle();
   if (isObj(found)) {
-    // a makers' thread by its number gets its maker once one is registered with that number, and its profile name once known
+    // a makers' / team's thread by its number gets its maker / member once one is registered with that number, and its profile name once known
     if (party.seg === 'vendors' && !found.vendor_id && party.vendorId) await deps.db.from('cs_conversations').update({ vendor_id: party.vendorId }).eq('id', found.id);
     else if (party.seg === 'vendors' && !found.vendor_id && !found.handle && party.handle) await deps.db.from('cs_conversations').update({ handle: party.handle }).eq('id', found.id);
+    else if (party.seg === 'team' && !found.member_id && party.memberId) await deps.db.from('cs_conversations').update({ member_id: party.memberId }).eq('id', found.id);
+    else if (party.seg === 'team' && !found.member_id && !found.handle && party.handle) await deps.db.from('cs_conversations').update({ handle: party.handle }).eq('id', found.id);
     return { id: String(found.id), status: String(found.status), fresh: false };
   }
-  const who = party.seg === 'customers' ? { seg: 'customers', customer_id: party.customerId, handle: null } : { seg: 'vendors', vendor_id: party.vendorId, handle: party.vendorId ? null : party.handle };
+  const who = party.seg === 'customers' ? { seg: 'customers', customer_id: party.customerId, handle: null }
+    : party.seg === 'team' ? { seg: 'team', member_id: party.memberId, handle: party.memberId ? null : party.handle }
+    : { seg: 'vendors', vendor_id: party.vendorId, handle: party.vendorId ? null : party.handle };
   const row = { ...who, platform: 'whatsapp', channel: ch.id, external_id: phone, status: init.status, created_by: null, created_at: deps.now(), updated_at: init.at ?? deps.now() };
   const { data: made, error } = await deps.db.from('cs_conversations').insert(row).select('id, status').single();
   if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, status').eq('channel', ch.id).eq('external_id', phone).maybeSingle(); if (isObj(again)) return { id: String(again.id), status: String(again.status), fresh: false }; }
@@ -303,6 +318,10 @@ async function onContact(deps: Deps, ch: Chan, ev: Json, s: Summary) {
   if (!phone || !ev.name || ev.action === 'remove') { bump(s, 'ignored:contact'); return; }
   if (audienceOf(ch) === 'vendors') { // a makers' number: the phone's contact names a thread with no maker yet (never a maker)
     const { data } = await deps.db.from('cs_conversations').update({ handle: String(ev.name).slice(0, 120) }).eq('channel', ch.id).eq('external_id', phone).is('vendor_id', null).select('id');
+    bump(s, Array.isArray(data) && data.length ? 'contacts_named' : 'contacts'); return;
+  }
+  if (audienceOf(ch) === 'team') { // a team's number (0215): the contact names a thread with no member yet (never a member's profile)
+    const { data } = await deps.db.from('cs_conversations').update({ handle: String(ev.name).slice(0, 120) }).eq('channel', ch.id).eq('external_id', phone).is('member_id', null).select('id');
     bump(s, Array.isArray(data) && data.length ? 'contacts_named' : 'contacts'); return;
   }
   const { data } = await deps.db.from('cs_customers').update({ name: ev.name }).eq('phone', phone).eq('name', DEFAULT_NAME).select('id');
@@ -451,7 +470,7 @@ async function connectCallback(deps: Deps, who: Who, args: Json) {
   const row = isObj(found) && isWa(found.channel) ? { createdAt: String(found.created_at ?? ''), used: !!found.used_at, channel: String(found.channel) } : null;
   if (row && !row.used) await deps.db.from('cs_oauth_states').update({ used_at: deps.now() }).eq('state', state);
   if (!row || row.used || Date.parse(deps.now()) - Date.parse(row.createdAt) > STATE_MINUTES * 60_000) return json(400, { error: 'bad_request', field: 'state' });
-  const ch = await chanOf(deps, row.channel); if (!ch || ch.id === ORDERS) return json(400, { error: 'bad_request', field: 'state' });
+  const ch = await chanOf(deps, row.channel); if (!ch) return json(400, { error: 'bad_request', field: 'state' });
   let link: Link;
   try {
     // a code from the JavaScript SDK (FB.login) is exchanged without a redirect_uri; one from the dialog with ours
@@ -582,13 +601,14 @@ async function send(deps: Deps, who: Who, args: Json) {
   if (!isObj(m)) return json(404, { error: 'not_found' });
   if (m.kind !== 'out' || m.delivery !== 'queued') return json(409, { error: 'not_queued', delivery: m.delivery ?? null });
   if (!who.admin && m.author && m.author !== who.uid) return json(401, { error: 'unauthorized' });
-  const { data: v } = await deps.db.from('cs_conversations').select('id, channel, external_id, customer_id, vendor_id, assignee').eq('id', m.conversation_id).maybeSingle();
+  const { data: v } = await deps.db.from('cs_conversations').select('id, seg, channel, external_id, customer_id, vendor_id, member_id, assignee').eq('id', m.conversation_id).maybeSingle();
   if (!isObj(v) || !canSee(who, v)) return json(404, { error: 'not_found' });
   const ch = await chanOf(deps, v.channel); // any WhatsApp number on Meta (0214), the customers' or the makers'
   if (!ch || ch.kind !== 'meta') return json(400, { error: 'bad_request', field: 'channel' });
   let phone = v.external_id ? String(v.external_id) : null;
   if (!phone && v.customer_id) { const { data: cu } = await deps.db.from('cs_customers').select('phone').eq('id', v.customer_id).maybeSingle(); phone = isObj(cu) && cu.phone ? String(cu.phone) : null; }
   if (!phone && v.vendor_id) { const { data: vd } = await deps.db.from('vendors').select('phone').eq('id', v.vendor_id).maybeSingle(); phone = isObj(vd) && vd.phone ? normPhone(vd.phone) : null; }
+  if (!phone && v.member_id) { const { data: pm } = await deps.db.from('profiles').select('phone').eq('id', v.member_id).maybeSingle(); phone = isObj(pm) && pm.phone ? normPhone(pm.phone) : null; }
   const waId = phone ? waIdOfPhone(phone) : null;
   if (!waId) return json(409, { error: 'no_phone' });
   const link = await linkOf(deps, ch.id); if (!link) return json(503, { error: 'not_linked' });
@@ -648,7 +668,7 @@ async function mediaUrl(deps: Deps, who: Who, args: Json) {
   if (!id) return json(400, { error: 'bad_request', field: 'message_id' });
   const { data: m } = await deps.db.from('cs_messages').select('id, conversation_id, kind, author, meta').eq('id', id).maybeSingle();
   if (!isObj(m)) return json(404, { error: 'not_found' });
-  const { data: v } = await deps.db.from('cs_conversations').select('id, channel, assignee').eq('id', m.conversation_id).maybeSingle();
+  const { data: v } = await deps.db.from('cs_conversations').select('id, seg, channel, assignee').eq('id', m.conversation_id).maybeSingle();
   if (!isObj(v) || !canSee(who, v)) return json(404, { error: 'not_found' });
   const meta = isObj(m.meta) ? m.meta : {};
   const sign = async (path: string) => { const { data: sg } = await deps.db.storage.from(MEDIA_BUCKET).createSignedUrl(path, MEDIA_SIGN_SECONDS); return sg?.signedUrl ? json(200, { result: 'ok', url: sg.signedUrl, type: meta.mime ?? null }) : json(409, { error: 'no_media' }); };

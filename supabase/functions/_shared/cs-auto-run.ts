@@ -6,7 +6,7 @@
 //   our tables → the pure engine (_shared/cs-auto.js) decides → a cs_messages row of kind `auto` (queued → sent / failed, the
 //   template name in meta.tpl) sent on the conversation's channel: a WhatsApp number on Meta's Cloud API — WhatsApp 1, and since
 //   0214 any number linked there, each by its own link (free text inside the 24-hour window, the approved Meta template outside
-//   it) —, Messenger / Instagram inside the window, a number on the QR bridge (WhatsApp 2 and the orders' number wa3 — a template on
+//   it) —, Messenger / Instagram inside the window, a number on the QR bridge (WhatsApp 2; the orders' number wa3 is gone — 0215 — a template on
 //   «واتساب الأوردرات», 2026-11-30-wa-orders.md) left queued for the bridge, which sends them as free text any time; who gets what
 //   from which number: a customer on his conversation of a customers' number (else the customers' number — wa1 when linked), a
 //   maker on his of a makers' number (else the makers' number — wa2 when linked: _shared/wa-numbers.js numberFor / conversationFor);
@@ -18,7 +18,7 @@ import { sentIdOf, textBody, waIdOfPhone, waPath, graphErrorCode } from './cs-wh
 import { graphPath, sendBody } from './cs-channel.js';
 import { delayRules, leadBy } from './delay.js';
 import { LIVE_FROM, isLegacy } from './legacy.js'; // phase 9: no automatic message for an imported old order
-import { ORDERS, audienceOf, capOf as numberCap, conversationFor, isWa, numberFor, secretName, waRows, windowOpen } from './wa-numbers.js';
+import { audienceOf, capOf as numberCap, conversationFor, isWa, numberFor, secretName, waRows, windowOpen } from './wa-numbers.js';
 
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: any; now: () => string; fetch?: typeof fetch; rand?: () => number; sleep?: (ms: number) => Promise<void> };
@@ -35,9 +35,9 @@ const LIMIT = 2000;
 export const MAX_SENDS_PER_TICK = 8; // the random 20–60 s gaps must fit the function's run
 const GRAPH_MS = 15_000;
 export const AUTO_ACTOR = { name: 'الرد الآلي', role: 'النظام' };
-const PAGES = ['messenger', 'instagram']; // the page's DMs; the WhatsApp numbers by their own role (the orders' number wa3 never: only its own templates go there)
-// a number on the QR bridge: the row stays queued, the bridge sends it and paces itself (wa2 / wa3 when the number's row says nothing)
-const onBridge = (nums: Nums, channel: unknown) => { const n = nums.get(String(channel)); return n ? n.kind === 'qr' : channel === 'wa2' || channel === ORDERS; };
+const PAGES = ['messenger', 'instagram']; // the page's DMs; the WhatsApp numbers by their own kind (the team's never — 0215)
+// a number on the QR bridge: the row stays queued, the bridge sends it and paces itself (wa2 when the number's row says nothing)
+const onBridge = (nums: Nums, channel: unknown) => { const n = nums.get(String(channel)); return n ? n.kind === 'qr' : channel === 'wa2'; };
 const kindOf = (nums: Nums, channel: unknown) => (nums.get(String(channel))?.kind as string | undefined);
 const audOf = (nums: Nums, channel: unknown) => (isWa(channel) ? audienceOf(nums.get(String(channel)) ?? { audience: channel === 'wa2' ? 'vendors' : 'customers' }) : 'customers');
 export const quiet = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
@@ -79,8 +79,8 @@ export async function orderLeads(deps: Deps, ids: string[], DR: ReturnType<typeo
 async function secretJson(deps: Deps, name: string): Promise<Json | null> {
   try { const { data, error } = await deps.db.rpc('cs_secret_get', { p_name: name }); if (error || typeof data !== 'string' || !data) return null; const j = JSON.parse(data); return isObj(j) ? j : null; } catch { return null; }
 }
-// the three numbers every project has (0034 / 0180) as they were before 0214, for a row that is not there
-const BASE_NUMBERS: Record<string, Json> = { wa1: { id: 'wa1', audience: 'customers', kind: 'meta' }, wa2: { id: 'wa2', audience: 'vendors', kind: 'qr' }, wa3: { id: 'wa3', audience: 'customers', kind: 'qr' } };
+// the two numbers every project has (0034) as they were before 0214, for a row that is not there (the orders' number wa3 is gone — 0215)
+const BASE_NUMBERS: Record<string, Json> = { wa1: { id: 'wa1', audience: 'customers', kind: 'meta' }, wa2: { id: 'wa2', audience: 'vendors', kind: 'qr' } };
 export async function numbersOf(deps: Deps): Promise<Nums> {
   const out: Nums = new Map(); for (const r of waRows(rows(await deps.db.from('cs_channels').select('id, audience, kind, status, cap_per_day')))) out.set(String(r.id), r);
   for (const [id, r] of Object.entries(BASE_NUMBERS)) if (!out.has(id)) out.set(id, r);
@@ -175,6 +175,60 @@ export async function makerSend(deps: Deps, links: Links, vendor: Json, text: st
     throw e;
   }
 }
+// the team's alerts on WhatsApp (0215 — Safwat 5 Dec «تنبيهات + محادثات»; docs/superpowers/plans/2026-12-05-wa-three-kinds.md decision 3): a
+// member's message goes out on a team's number — his thread on a linked team's number (the latest), else the team's number (numberFor:
+// its first linked one); no team's number linked → not_linked, nothing made (never a customers' or a makers' number). On QR left queued for the bridge
+// (paced, one at a time); on Meta free text inside the 24-hour window after his last message, else the system's alert template
+// (`template`, the message its one variable — Meta charges it). The row is the member's thread's — the admin's to read (0215).
+// → { status: queued | sent | failed | no_contact | not_linked, channel }
+export async function teamSend(deps: Deps, links: Links, member: Json, text: string, ruleId: string, template: string, lang = 'ar', room: ((channel: string) => boolean) | null = null): Promise<{ status: string; channel: string | null }> {
+  // none of the team's numbers linked (or none at all) → nothing is made: no thread, no row (0215 decision 3 — «مابيتبعتش»)
+  const home = numberFor([...links.nums.values()], 'team'); if (!home || links.nums.get(home)?.status !== 'connected') return { status: 'not_linked', channel: null };
+  const found = await memberTarget(deps, links.nums, member, false); const ch = found ? found.channel : home;
+  if (room && !room(ch)) return { status: 'capped', channel: ch }; // the number's daily cap: nothing made, the rest waits for another tick
+  const t = await memberTarget(deps, links.nums, member, true); if (!t) return { status: 'no_contact', channel: null };
+  await deps.db.from('cs_conversations').update({ status: 'مستنية العميل' }).eq('id', t.convId).eq('status', 'اتحلت');
+  const bridge = onBridge(links.nums, t.channel);
+  const mode = bridge || windowOpen(t.lastInAt, Date.parse(deps.now())) ? 'text' : 'template';
+  const meta: Json = { auto: true, team: true, notif: ruleId, mode, ...(mode === 'template' ? { tpl: template } : {}) };
+  const { data: m, error } = await deps.db.from('cs_messages').insert({ conversation_id: t.convId, kind: 'auto', text, author: null, delivery: 'queued', meta, created_at: deps.now() }).select('id').single();
+  if (error || !isObj(m)) return { status: 'failed', channel: t.channel };
+  if (bridge) return { status: 'queued', channel: t.channel };
+  const fail = async (code: string) => { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { ...meta, error: code } }).eq('id', m.id); return { status: code === 'not_linked' ? 'not_linked' : code === 'no_phone' ? 'no_contact' : 'failed', channel: t.channel }; };
+  const link = links.wa[t.channel]; if (!link) return await fail('not_linked');
+  const waId = t.phone ? waIdOfPhone(t.phone) : null; if (!waId) return await fail('no_phone');
+  try {
+    const body = mode === 'template' ? templateBody(waId, template, lang, [text]) : textBody(waId, text);
+    const externalId = sentIdOf(await graphPost(deps, waPath.send(link.phone_id), link.token, body));
+    const { error: e2 } = await deps.db.from('cs_messages').update({ delivery: 'sent', external_id: externalId }).eq('id', m.id);
+    if (e2 && e2.code !== '23505') throw new Error('cs_messages: ' + e2.code);
+    await deps.db.from('cs_conversations').update({ last_out_at: deps.now(), updated_at: deps.now() }).eq('id', t.convId);
+    return { status: 'sent', channel: t.channel };
+  } catch (e) {
+    if (e instanceof GraphError) return await fail(e.code);
+    throw e;
+  }
+}
+// a member's thread on a team's number: his on a linked one (the latest — conversationFor), else the team's number's thread with his
+// phone (one with no member yet takes him), else a new one when he has a phone
+async function memberTarget(deps: Deps, nums: Nums, member: Json, make: boolean): Promise<Target | null> {
+  const rowsOf = [...nums.values()]; const phone = member.phone ? digits(member.phone) : null;
+  const mine = rows(await deps.db.from('cs_conversations').select('id, channel, external_id, last_in_at, updated_at').eq('member_id', member.id).eq('seg', 'team').limit(40));
+  const c = conversationFor(mine, rowsOf, 'team');
+  if (isObj(c)) return { channel: String(c.channel), convId: String(c.id), externalId: c.external_id ? String(c.external_id) : phone, phone, customerId: null, lastInAt: c.last_in_at ?? null };
+  const home = numberFor(rowsOf, 'team');
+  if (!home || !phone) return null;
+  const { data: byNumber } = await deps.db.from('cs_conversations').select('id, member_id, last_in_at').eq('channel', home).eq('external_id', phone).maybeSingle();
+  if (isObj(byNumber) && (!byNumber.member_id || String(byNumber.member_id) === String(member.id))) {
+    if (!byNumber.member_id && make) await deps.db.from('cs_conversations').update({ member_id: member.id }).eq('id', byNumber.id);
+    return { channel: home, convId: String(byNumber.id), externalId: phone, phone, customerId: null, lastInAt: byNumber.last_in_at ?? null };
+  }
+  if (!make || isObj(byNumber)) return null; // the number's thread is another member's: never his alerts there
+  const { data: made, error } = await deps.db.from('cs_conversations').insert({ seg: 'team', platform: 'whatsapp', channel: home, member_id: member.id, external_id: phone, status: 'مستنية العميل', created_by: null, created_at: deps.now(), updated_at: deps.now() }).select('id').single();
+  if (error?.code === '23505') { const { data: again } = await deps.db.from('cs_conversations').select('id, last_in_at').eq('channel', home).eq('external_id', phone).maybeSingle(); if (isObj(again)) return { channel: home, convId: String(again.id), externalId: phone, phone, customerId: null, lastInAt: again.last_in_at ?? null }; }
+  if (error || !isObj(made)) throw new Error('cs_conversations: ' + (error?.code ?? 'insert'));
+  return { channel: home, convId: String(made.id), externalId: phone, phone, customerId: null, lastInAt: null };
+}
 // the number a maker's message would go out on now (no conversation made): his conversation of a makers' number, else the makers' number
 export async function makerNumbers(deps: Deps, nums: Nums, vendorIds: string[]): Promise<Map<string, string | null>> {
   const rowsOf = [...nums.values()]; const home = numberFor(rowsOf, 'vendors'); const out = new Map<string, string | null>();
@@ -225,9 +279,11 @@ async function vendorTarget(deps: Deps, nums: Nums, vendor: Json, make: boolean)
   if (error || !isObj(made)) throw new Error('cs_conversations: ' + (error?.code ?? 'insert'));
   return { channel: home, convId: String(made.id), externalId: phone, phone, customerId: null, lastInAt: null };
 }
-// the customer's conversation on one channel (the orders' number — decision 2 of 2026-11-30-wa-orders.md): his, else the number's, else
-// a new one when the customer has a phone
-async function channelTarget(deps: Deps, channel: string, customer: Json | null, phone: string | null, make: boolean): Promise<Target | null> {
+// the customer's conversation on one channel (a template's own number — decision 2 of 2026-11-30-wa-orders.md): his, else the number's,
+// else a new one when the customer has a phone. A channel that is no number of ours (the orders' number, gone — 0215) finds nothing and
+// makes nothing: its template sends nothing
+async function channelTarget(deps: Deps, nums: Nums, channel: string, customer: Json | null, phone: string | null, make: boolean): Promise<Target | null> {
+  if (!nums.has(channel)) return null;
   const cid = customer ? String(customer.id) : null; const p = phone ?? (customer?.phone ? String(customer.phone) : null);
   const pick = (c: Json): Target => ({ channel, convId: String(c.id), externalId: c.external_id ? String(c.external_id) : p, phone: p ?? (c.external_id ? String(c.external_id) : null), customerId: cid, lastInAt: c.last_in_at ?? null });
   if (cid) { const { data } = await deps.db.from('cs_conversations').select('id, external_id, last_in_at').eq('channel', channel).eq('customer_id', cid).limit(1); if (Array.isArray(data) && isObj(data[0])) return pick(data[0]); }
@@ -266,11 +322,11 @@ async function runRow(deps: Deps, r: Json): Promise<boolean> {
 }
 async function sentToday(deps: Deps, nowMs: number): Promise<Record<string, number>> {
   const c = cairoClock(nowMs); const [y, m, d] = c.day.split('-').map(Number); const start = new Date(Date.UTC(y, m - 1, d) - c.offset).toISOString();
-  const out: Record<string, number> = { wa1: 0, wa2: 0, wa3: 0, messenger: 0, instagram: 0 };
+  const out: Record<string, number> = { wa1: 0, wa2: 0, messenger: 0, instagram: 0 };
   for (const r of rows(await deps.db.from('cs_auto_runs').select('code').eq('result', 'sent').gte('at', start).limit(5000))) { const ch = String(r.code ?? '').split(':')[0]; if (ch in out || isWa(ch)) out[ch] = (out[ch] ?? 0) + 1; }
   return out;
 }
-// a WhatsApp number's daily cap: the auto-reply settings' for wa1 / wa2 / wa3, a number added later its own row's (0214)
+// a WhatsApp number's daily cap: the auto-reply settings' for wa1 / wa2, a number added later its own row's (0214)
 const capOf = (settings: Settings, nums: Nums, channel: string) => (isWa(channel) ? numberCap(settings.daily, nums.get(channel) ?? channel) : 100_000);
 
 // ---------------------------------------------------------------- the tick
@@ -352,7 +408,7 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Ti
     const customer = evPhone ? customers.get(evPhone) ?? null : null;
     const template = rule.template_id ? templates.get(String(rule.template_id)) ?? null : null;
     const want = ev.type === 'sub' || ev.type === 'transfer' ? null : channelOfTemplate(template); // the orders' number: its own templates
-    const target = ev.type === 'sub' || ev.type === 'transfer' ? (vendor ? await vendorTarget(deps, nums, vendor, false) : null) : want ? await channelTarget(deps, want, customer, evPhone, false) : await customerTarget(deps, nums, customer, evPhone, false);
+    const target = ev.type === 'sub' || ev.type === 'transfer' ? (vendor ? await vendorTarget(deps, nums, vendor, false) : null) : want ? await channelTarget(deps, nums, want, customer, evPhone, false) : await customerTarget(deps, nums, customer, evPhone, false);
     const condCtx: Json = { 'القناة': target ? channelLabel(target.channel) : want ? channelLabel(want) : 'واتساب 1', 'الدفع': o ? payLabel(o) : '', 'الحالة': ev.to ?? '', 'الإجمالي': o ? Number(o.total) || 0 : g ? Number(g.total) || 0 : 0,
       'عمر_الأوردر': ev.age ?? 0, 'المبتكر': vendor?.name ?? '', consents: customer ? [...(customer.auto_consent !== false ? ['auto'] : []), ...(customer.consent !== false ? ['marketing'] : [])] : ['auto', 'marketing'], has: o && openTickets.has(String(o.id)) ? ['طلب مفتوح', 'تذكرة مفتوحة'] : [] /* «طلب مفتوح» (comments decision 13); a rule saved with «تذكرة مفتوحة» still matches */ };
     if (!ruleFires(rule, ev, condCtx)) continue;
@@ -383,7 +439,7 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Ti
       ruleRuns[rule.id] = (ruleRuns[rule.id] || 0) + 1; continue;
     }
     // a send (now or held): the conversation is made when the customer / maker has a number and none exists yet
-    const t = target ?? (ev.type === 'sub' || ev.type === 'transfer' ? (vendor ? await vendorTarget(deps, nums, vendor, true) : null) : want ? await channelTarget(deps, want, customer, evPhone, true) : await customerTarget(deps, nums, customer, evPhone, true));
+    const t = target ?? (ev.type === 'sub' || ev.type === 'transfer' ? (vendor ? await vendorTarget(deps, nums, vendor, true) : null) : want ? await channelTarget(deps, nums, want, customer, evPhone, true) : await customerTarget(deps, nums, customer, evPhone, true));
     if (!t) { await runRow(deps, { ...base, result: 'skipped', code: 'no_channel' }); n.skipped++; continue; }
     const plan = { text: d.text as string, mode: d.mode as string, params: (d as any).params ?? [], template, ruleId: String(rule.id), dueAt: d.result === 'held' ? d.dueAt : null };
     const r = await sendAuto(deps, links, t, plan, settings);
@@ -458,7 +514,7 @@ export async function onInbound(deps: Deps, ev: Inbound): Promise<{ sent: number
   const out = { sent: 0, skipped: 0 };
   const nums = await numbersOf(deps);
   // the page's DMs and a customers' WhatsApp number (not the orders' number, not a makers' one — 0214: by the number's own role)
-  if (isWa(ev.channel) ? ev.channel === ORDERS || audOf(nums, ev.channel) !== 'customers' : !PAGES.includes(ev.channel)) return out;
+  if (isWa(ev.channel) ? audOf(nums, ev.channel) !== 'customers' : !PAGES.includes(ev.channel)) return out;
   const { settings } = await autoSettings(deps); if (!settings.live) return out;
   const now = deps.now(); const nowMs = Date.parse(now); const outside = !inHours(settings, nowMs);
   const rules = rows(await deps.db.from('cs_auto_rules').select('*').eq('enabled', true).in('event', ['first', 'afterhours']).limit(100))

@@ -10,10 +10,10 @@ const NIGHT = Date.parse('2026-11-08T21:30:00Z'); // 23:30 Cairo
 const LIVE = settingsOf({ live: true });
 
 test('settingsOf: the defaults, the admin row over them, bad numbers ignored', () => {
-  assert.deepEqual(settingsOf(null), { ...DEFAULTS, hours: { from: 9, to: 22 }, daily: { wa1: 250, wa2: 150, wa3: 100 }, cart: { afterMin: 60 } });
+  assert.deepEqual(settingsOf(null), { ...DEFAULTS, hours: { from: 9, to: 22 }, daily: { wa1: 250, wa2: 150 }, cart: { afterMin: 60 } });
   const s = settingsOf({ live: true, hours: { from: 10, to: 23 }, delayMin: 5, delayMax: 30, daily: { wa1: 300, wa2: 'x' }, afterHoursText: ' نرد بكرة ', cart: { afterMin: 120 }, waLang: 'ar_EG' });
   assert.equal(s.live, true); assert.deepEqual(s.hours, { from: 10, to: 23 }); assert.equal(s.delayMin, 20, 'under 20 s is refused (block 19 validateDelay)'); assert.equal(s.delayMax, 30);
-  assert.deepEqual(s.daily, { wa1: 300, wa2: 150, wa3: 100 }); assert.equal(s.afterHoursText, 'نرد بكرة'); assert.equal(s.cart.afterMin, 120); assert.equal(s.waLang, 'ar_EG');
+  assert.deepEqual(s.daily, { wa1: 300, wa2: 150 }); assert.equal(s.afterHoursText, 'نرد بكرة'); assert.equal(s.cart.afterMin, 120); assert.equal(s.waLang, 'ar_EG');
   assert.equal(settingsOf({ live: 'yes' }).live, false, 'live is a real boolean only');
 });
 
@@ -195,9 +195,10 @@ test('shipDateOf: the making days counted from the notify date, else the confirm
   assert.equal(shipDateOf({}), '');
 });
 
-// 2026-11-30-wa-orders.md decisions 1–2 (Safwat: «عايزها من غير قالب ميتا»): the orders' number (wa3, the QR bridge) sends free text any
-// time — no 24-hour window, no Meta template — and only the templates whose «القنوات» is «واتساب الأوردرات» go out on it
-test('the orders\' number: its templates only, free text any time, the daily cap of its own', () => {
+// 2026-11-30-wa-orders.md decisions 1–2: a template whose «القنوات» is «واتساب الأوردرات» names the orders' number (wa3) only — and that
+// number is gone (0215 — Safwat 5 Dec «شيل رقم الاوردرات»): the runner finds no number for it (channelTarget) and sends nothing; the
+// rule's own logic (below) is the auto-reply's, untouched until its redesign
+test('the orders\' number\'s templates: they name wa3 only (gone since 0215 — nothing sends), its cap gone with it', () => {
   const tpl = { id: 't3', name: 'رسالة الأوردر الجديد', lib: 'customers', active: true, channels: 'واتساب الأوردرات', body: 'أهلاً {اسم_العميل} — أوردرك {رقم_الأوردر}\n{المنتجات}', wa_template: null, wa_vars: [] };
   assert.equal(channelOfTemplate(tpl), 'wa3'); assert.equal(channelOfTemplate({ channels: 'كل القنوات' }), null); assert.equal(channelOfTemplate(null), null);
   assert.equal(sendMode({ channel: 'wa3', lastInAt: null, template: tpl, nowMs: NOW }), 'text', 'no window on the QR number');
@@ -211,7 +212,7 @@ test('the orders\' number: its templates only, free text any time, the daily cap
   assert.deepEqual(decide({ rule, template: { ...tpl, channels: 'كل القنوات' }, ev, ctx: ctx('wa3'), settings: LIVE, nowMs: NOW }), { result: 'skipped', code: 'channel' }, 'the orders\' number carries its own templates only');
   assert.equal(decide({ rule, template: tpl, ev, ctx: { ...ctx('wa3'), sentToday: 100 }, settings: LIVE, nowMs: NOW }).code, 'cap');
   assert.deepEqual(decide({ rule, template: tpl, ev, ctx: ctx('wa3'), settings: settingsOf({}), nowMs: NOW }), { result: 'skipped', code: 'off' }, 'the main switch still rules');
-  assert.equal(settingsOf({ daily: { wa3: 40 } }).daily.wa3, 40); assert.equal(settingsOf({ daily: { wa3: 0 } }).daily.wa3, 100, 'a bad cap falls back to 100');
+  assert.equal(settingsOf({ daily: { wa3: 40 } }).daily.wa3, undefined, 'the orders\' number\'s cap is gone with it (0215)');
 });
 
 test('{المنتجات}: a line a product with its quantity (ten, then the rest counted); one line inside a Meta template', () => {

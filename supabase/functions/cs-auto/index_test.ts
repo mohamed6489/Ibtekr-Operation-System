@@ -186,7 +186,7 @@ Deno.test('0214: the customer\'s conversation on a customers\' number on Meta (w
   assertEquals([body.events, body.sent], [1, 1], JSON.stringify(body));
   assertEquals([graph[0].url, graph[0].headers.authorization, graph[0].body.type], ['https://graph.facebook.com/v25.0/444/messages', 'Bearer wa-token-4', 'text']);
   assertEquals(db.rows('cs_auto_runs').map((r: any) => [r.entity, r.result, r.code]), [['order:177702', 'sent', 'wa4:text']]);
-  // wa4's cap is 1 (its own row — the settings' daily are wa1 / wa2 / wa3's): the next message there waits for tomorrow
+  // wa4's cap is 1 (its own row — the settings' daily are wa1 / wa2's): the next message there waits for tomorrow
   const capped = SEED(); capped.cs_channels = chans; capped.cs_conversations[0].channel = 'wa4'; capped.cs_auto_rules[0].conds = [];
   capped.cs_auto_runs = [{ rule_id: RULE, entity: 'order:1', result: 'sent', code: 'wa4:text', at: '2026-11-08T06:00:00.000Z' }];
   const c = setup({ seed: capped, links: LINK4 }); const cb = (await cron(c.deps)).body;
@@ -227,25 +227,21 @@ Deno.test('phase 9 (the old orders\' import): an order placed before LIVE_FROM, 
   assertEquals(graph.length, 0); assertEquals(db.rows('cs_auto_runs').length, 0); assertEquals(db.rows('cs_messages').length, 0);
 });
 
-// docs/superpowers/plans/2026-11-30-wa-orders.md decision 2 (Safwat: «عايزها من غير قالب ميتا»): a template on «واتساب الأوردرات» goes out
-// on the orders' number (wa3) — the customer's conversation there made, free text with {المنتجات}, queued for the bridge (no Graph call)
-Deno.test('the orders\' number: the new order\'s message on wa3 as free text with its products, queued for the bridge — no Meta call, no window; once', async () => {
+// 0215 (Safwat 5 Dec «شيل رقم الاوردرات» — docs/superpowers/plans/2026-12-05-wa-three-kinds.md decision 2): the orders' number (wa3) is
+// gone, the auto-reply itself untouched (Safwat reviews it): a template still on «واتساب الأوردرات» finds no number — skipped, nothing made
+Deno.test('0215: the orders\' number is gone — a template on «واتساب الأوردرات» finds no number: skipped (no_channel), no conversation, nothing queued, no Meta call', async () => {
   const T3 = '00000000-0000-4000-8000-0000000000e3'; const R3 = '00000000-0000-4000-8000-0000000000f3';
-  const seed = SEED({ lastIn: null }); // the customer never wrote: wa1 would need a Meta template
+  const seed = SEED({ lastIn: null });
   seed.cs_auto_rules[0].enabled = false;
   seed.cs_templates.push({ id: T3, lib: 'customers', name: 'رسالة الأوردر الجديد', body: 'أهلاً {اسم_العميل} — أوردرك {رقم_الأوردر}\n{المنتجات}\nالإجمالي: {الإجمالي}', channels: 'واتساب الأوردرات', wa_template: null, wa_vars: [], active: true });
   seed.cs_auto_rules.push({ id: R3, name: 'رسالة الأوردر الجديد', event: 'status', event_to: 'جاري التنفيذ', conds: [], action: 'send', template_id: T3, delay_min: 0, once: true, ticket_if_silent: false, enabled: true, runs: 0 });
-  seed.order_items = [{ id: 901, order_id: 177702, name: 'فازة سيراميك', qty: 2, removed: false }, { id: 902, order_id: 177702, name: 'طقم أطباق', qty: 1, removed: false }, { id: 903, order_id: 177702, name: 'اتشال', qty: 1, removed: true }];
+  seed.order_items = [{ id: 901, order_id: 177702, name: 'فازة سيراميك', qty: 2, removed: false }];
   const { db, deps, graph } = setup({ seed });
   const { res, body } = await cron(deps);
   assertEquals(res.status, 200, JSON.stringify(body));
-  assertEquals([body.events, body.sent, body.skipped], [1, 1, 0], JSON.stringify(body));
-  assertEquals(graph.length, 0, 'the bridge sends it, not the Cloud API');
-  const conv = db.rows('cs_conversations').find((c: any) => c.channel === 'wa3');
-  assertEquals([conv.seg, conv.platform, conv.customer_id, conv.external_id, conv.status], ['customers', 'whatsapp', CUST, '01012345678', 'مستنية العميل']);
-  const M = db.rows('cs_messages'); assertEquals(M.length, 1);
-  assertEquals([M[0].conversation_id, M[0].kind, M[0].delivery, M[0].meta.mode, M[0].meta.tpl], [conv.id, 'auto', 'queued', 'text', 'رسالة الأوردر الجديد']);
-  assertEquals(M[0].text, 'أهلاً نهى — أوردرك 177702\n• فازة سيراميك × 2\n• طقم أطباق\nالإجمالي: 1,050 ج.م');
-  assertEquals(db.rows('cs_auto_runs').map((r: any) => [r.rule_id, r.entity, r.result, r.code]), [[R3, 'order:177702', 'sent', 'wa3:text']]);
-  const again = await cron(deps); assertEquals([again.body.events, again.body.sent], [0, 0], 'once');
+  assertEquals([body.events, body.sent, body.skipped], [1, 0, 1], JSON.stringify(body));
+  assertEquals(graph.length, 0);
+  assertEquals(db.rows('cs_conversations').filter((c: any) => c.channel === 'wa3').length, 0, 'no thread on a number that is gone');
+  assertEquals(db.rows('cs_messages').length, 0);
+  assertEquals(db.rows('cs_auto_runs').map((r: any) => [r.rule_id, r.entity, r.result, r.code]), [[R3, 'order:177702', 'skipped', 'no_channel']]);
 });

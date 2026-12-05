@@ -825,10 +825,12 @@
       // a rule on a type taken out of the system (IBNotifCatalog.GONE — «تقييم العملاء», Safwat 2 Dec) is no rule: not listed (0198 deletes it)
       const stands = (r) => !NC || !NC.standing || NC.standing(r);
       const S = sc.data || []; const Rr = (rl2.data || []).filter(stands).map((r) => mv(Object.assign({ mode: 'single', conds: [] }, r, { conds: Array.isArray(r.conds) ? r.conds : [], instant: r.instant === true, audience: ['manager', 'employee'].includes(r.audience) ? r.audience : 'all', makers: r.makers === true, maker_tpl: typeof r.maker_tpl === 'string' ? r.maker_tpl : '' })));
-      const mk = !w2 || w2.error || !Array.isArray(w2.data) ? null : w2.data.filter((x) => /^wa[1-9][0-9]?$/.test(String(x.id)) && x.id !== 'wa3' && (x.audience === 'vendors' || (x.id === 'wa2' && !x.audience)));
-      const wa2 = !mk || !mk.length ? (mk ? 'disconnected' : null) : mk.some((x) => x.status === 'connected') ? 'connected' : String(mk[0].status || ''); // null = not read (no cs.view)
+      const waOfKind = (aud) => (!w2 || w2.error || !Array.isArray(w2.data) ? null : w2.data.filter((x) => /^wa[1-9][0-9]?$/.test(String(x.id)) && (x.audience === aud || (aud === 'vendors' && x.id === 'wa2' && !x.audience))));
+      const kindState = (L) => (!L || !L.length ? (L ? 'disconnected' : null) : L.some((x) => x.status === 'connected') ? 'connected' : String(L[0].status || '')); // null = not read (no cs.view)
+      const wa2 = kindState(waOfKind('vendors')); // the makers' numbers (0214)
+      const team = kindState(waOfKind('team')); // the team's numbers (0215 — the team's WhatsApp alerts go from one of them only)
       ntree = { mains: S.filter((x) => !x.parent_id).map((m) => ({ id: m.id, name: m.name, icon: m.icon || null,
-        subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })), wa2 };
+        subs: S.filter((x) => x.parent_id === m.id).map((x) => ({ id: x.id, name: x.name, rules: Rr.filter((r) => r.section_id === x.id) })) })), wa2, team };
       return ntree;
     } catch (e) { ntree = null; return null; }
   }

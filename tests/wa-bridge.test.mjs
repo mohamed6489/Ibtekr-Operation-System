@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, CAMPAIGN_CHANNELS, typingMs, autoGapMs } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, MAX_NUMBERS, typingMs, autoGapMs } from '../services/wa-bridge/src/logic.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -45,12 +45,17 @@ test('the campaign loop pause follows cs-wa (bounded)', () => {
   assert.equal(nextCampaignDelay({ items: [] }), 15000);
 });
 
-// the channels a bridge runs (the orders' number wa3 is gone — 0215: an old WA_CHANNELS that names it runs the rest); an automatic
-// message «types» 2–4 s and the next waits 20–45 s
-test('the channels a bridge runs, and the pacing of the automatic messages', () => {
-  assert.deepEqual(channelsOf('wa2'), ['wa2']); assert.deepEqual(channelsOf(undefined), ['wa1', 'wa2']); assert.deepEqual(channelsOf(' wa2 , wa9,wa3,wa2'), ['wa2']);
-  assert.deepEqual(channelsOf('wa3'), [], 'the orders\' number is gone');
-  assert.deepEqual(CAMPAIGN_CHANNELS, ['wa1', 'wa2']);
+// the numbers a bridge runs (0216): the server's list (every number whose kind is «qr»), asked every minute — a number joins, a number
+// leaves; WA_CHANNELS only with a cs-wa older than 0216. An automatic message «types» 2–4 s and the next waits 20–45 s
+test('the numbers a bridge runs (the server\'s list), and the pacing of the automatic messages', () => {
+  assert.deepEqual(numbersOf({ result: 'ok', channels: ['wa2', 'wa4', 'wa12', 'wa4', 'messenger', 'wa100', 7] }), ['wa2', 'wa4', 'wa12']);
+  assert.deepEqual(numbersOf({ result: 'ok', channels: [] }), [], 'no QR number: nothing runs');
+  assert.equal(numbersOf({ error: 'unknown_action' }), null); assert.equal(numbersOf(null), null);
+  assert.equal(numbersOf({ channels: Array.from({ length: 40 }, (_, i) => 'wa' + (i + 1)) }).length, MAX_NUMBERS);
+  assert.deepEqual(plan(['wa2', 'wa4'], ['wa2', 'wa5']), { start: ['wa5'], stop: ['wa4'] });
+  assert.deepEqual(plan([], ['wa2']), { start: ['wa2'], stop: [] }); assert.deepEqual(plan(['wa2'], []), { start: [], stop: ['wa2'] });
+  // the fallback for an older cs-wa: WA_CHANNELS by the numbers' shape
+  assert.deepEqual(channelsOf('wa2'), ['wa2']); assert.deepEqual(channelsOf(undefined), ['wa1', 'wa2']); assert.deepEqual(channelsOf(' wa2 , wa9,wa2, sms'), ['wa2', 'wa9']);
   assert.equal(typingMs(0), 2000); assert.equal(typingMs(1), 4000); assert.equal(typingMs(9), 4000); assert.equal(typingMs(-1), 2000);
   assert.equal(autoGapMs(0), 20000); assert.equal(autoGapMs(1), 45000); assert.equal(autoGapMs(0.5), 32500);
   for (let i = 0; i < 50; i++) { const g = autoGapMs(); assert.ok(g >= 20000 && g <= 45000); }

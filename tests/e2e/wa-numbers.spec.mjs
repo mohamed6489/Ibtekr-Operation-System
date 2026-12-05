@@ -54,6 +54,8 @@ test('0214: a card per number after WhatsApp 1 — «+ رقم واتساب» add
   // «ربط» → wa-connect.html?ch=wa4 → the token links it (the number on another of ours would be refused)
   await fbStub(page);
   await c4.locator('[data-wa-link="wa4"]').click();
+  // 0216: any number asks Meta or QR first — Meta (the default of a number on Meta) goes to wa-connect.html
+  await page.locator('.modal').last().getByRole('button', { name: 'كمّل' }).click();
   await expect(page).toHaveURL(/wa-connect\.html\?ch=wa4$/);
   await expect(page.locator('#wc-title')).toHaveText('ربط واتساب 4');
   await page.locator('#wc-manual > summary').click();
@@ -140,4 +142,38 @@ test('0214: «خدمة العملاء» — a customers\' number added on Meta s
   await expect(sh).toContainText('واتساب الفرع');
   await expect(sh).toContainText('واتساب العملاء — رقم تاني');
   await expect(sh).toContainText('واتساب المبتكرين');
+});
+
+test('0216: «ربط» on any number asks Meta or QR — QR turns the number to the bridge (cs_wa_number_kind) and shows its QR; linked, the card says so', async ({ page }) => {
+  mock.settings.push({ section: 'cs', data: { live: { wa: true, campaigns: false } } }); // «ربط واتساب بالـ QR» on
+  let polls = 0;
+  await signIn(page);
+  await social(page);
+  const S = page.locator('#pg-settings');
+  // a new number (on Meta, not linked): its card says «ربط» asks
+  await S.locator('[data-wa-add]').click();
+  const add = page.locator('.modal').last();
+  await expect(add).toContainText('واختار: على Meta (رسمي');
+  await add.getByText('الفريق', { exact: true }).click();
+  await add.getByRole('button', { name: 'إضافة الرقم' }).click();
+  await page.locator('.modal').last().getByRole('button', { name: 'إلغاء' }).click();
+  const c4 = S.locator('[data-integ="wa:wa4"]');
+  await expect(c4).toContainText('واتساب 4 · الفريق');
+  await expect(c4).toContainText('دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR');
+  // «ربط» → «بالـ QR»: the number turns to the bridge first, then its QR shows (the bridge brings it in a minute)
+  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' } }, calls: [], script: (W) => {
+    polls += 1;
+    if (polls === 2 && W.states.wa4) W.states.wa4 = { status: 'qr', qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h1v1H0z"/></svg>' };
+    if (polls >= 4 && W.states.wa4) { W.states.wa4 = { status: 'connected', phone: '01000000004' }; const r = mock.cs.channels.find((c) => c.id === 'wa4'); r.status = 'connected'; r.number = '01000000004'; }
+  } };
+  await c4.locator('[data-wa-link="wa4"]').click();
+  const f = page.locator('.modal').last();
+  await expect(f).toContainText('هتربطه إزاي؟');
+  await f.getByText('بالـ QR', { exact: true }).click();
+  await f.getByRole('button', { name: 'كمّل' }).click();
+  await expect.poll(() => mock.csWrites.filter((w) => w.op === 'number_kind').map((w) => [w.id, w.kind])).toEqual([['wa4', 'qr']]);
+  expect(mock.cs.channels.find((c) => c.id === 'wa4').kind).toBe('qr');
+  const qr = page.locator('[data-wa-qr="wa4"]');
+  await expect(qr.locator('img.wa-qr-img')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('.toast.show')).toContainText('اتربط', { timeout: 15000 });
 });

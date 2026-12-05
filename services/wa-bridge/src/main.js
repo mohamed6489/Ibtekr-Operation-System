@@ -1,24 +1,26 @@
-// wa-bridge (phase 6.4, decisions 21–22): WhatsApp 1 / 2 by QR, like WhatsApp Web, through Baileys — each number's kind (the customers',
-// the makers' or the team's) is its own row's on the server (0215); the orders' number (wa3) is gone.
+// wa-bridge (phase 6.4, decisions 21–22): the WhatsApp numbers by QR, like WhatsApp Web, through Baileys — any number whose kind is
+// «qr» on the server (0216 — Safwat 5 Dec «Meta أو QR — يسأل وقت الربط»: the list is asked every minute, a number joins or leaves),
+// each number's kind of conversations (the customers', the makers' or the team's) its own row's (0215); the orders' number is gone.
 // It holds no database key: every read and write goes through the cs-wa Edge Function with X-Bridge-Secret.
 //
 //   env  CS_WA_URL          https://<project>.supabase.co/functions/v1/cs-wa
 //        WA_BRIDGE_SECRET   the same 32+ character secret as the Supabase secret of that name
-//        WA_CHANNELS        wa1,wa2 (default) — the makers' number alone: wa2
+//        WA_CHANNELS        only for a cs-wa older than 0216 (no «channels»): wa1,wa2 (default) — the makers' number alone: wa2
 //        WA_DATA            the folder of the sessions (default /data — a Docker volume; keep it private)
 //
-// Per channel: the QR (as SVG) goes to cs-wa while waiting to be scanned; once linked, every incoming message (and every message
+// Per number: the QR (as SVG) goes to cs-wa while waiting to be scanned; once linked, every incoming message (and every message
 // sent from the phone itself) goes to cs-wa «inbound», receipts to «receipt»; every 3 s the queued replies of the inbox («outbox»)
 // are sent and reported («sent») — an automatic one (cs-wa gives one a call on a paced number) only to a number on WhatsApp, after
 // 2–4 s of «typing…», then 20–45 s before the next automatic one; the campaigns are sent one at a time as cs-wa's pacing allows
-// («campaign_next» / «campaign_result») on a customers' number only.
-// A «logout» command from the admin (in the answer to «state») unlinks the number. Nothing of a message is logged.
+// («campaign_next» / «campaign_result» — cs-wa answers them on a customers' number only).
+// A «logout» command from the admin (in the answer to «state») unlinks the number. A number that leaves the list (turned to Meta or
+// removed — the server never lets a linked one go) ends its session and its folder goes. Nothing of a message is logged.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
-import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, CAMPAIGN_CHANNELS, typingMs, autoGapMs } from './logic.js';
+import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, typingMs, autoGapMs } from './logic.js';
 
 // Baileys 6 is CommonJS: its names sit on the namespace or on its default export, depending on the loader
 const lib = B.useMultiFileAuthState ? B : B.default;
@@ -28,7 +30,7 @@ const log = pino({ level: process.env.LOG_LEVEL || 'info' });
 const quiet = pino({ level: 'silent' }); // Baileys' own logger: its debug lines carry message contents
 const call = api({ url: process.env.CS_WA_URL, secret: process.env.WA_BRIDGE_SECRET });
 const DATA = process.env.WA_DATA || '/data';
-const CHANNELS = channelsOf(process.env.WA_CHANNELS);
+const FALLBACK = channelsOf(process.env.WA_CHANNELS); // a cs-wa older than 0216 has no «channels»
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function report(channel, status, extra = {}) {
@@ -43,6 +45,7 @@ function startChannel(channel) {
   const st = { sock: null, open: false, stopped: false, fails: 0 };
 
   async function connect() {
+    if (st.stopped) return;
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
     const { state, saveCreds } = await useMultiFileAuthState(dir);
     const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
@@ -50,6 +53,7 @@ function startChannel(channel) {
     st.sock = sock;
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', async (u) => {
+      if (st.stopped) return; // ended by the list: no report, no reconnect
       if (u.qr) { const svg = await QRCode.toString(u.qr, { type: 'svg', margin: 1 }); await report(channel, 'qr', { qr_svg: svg }); }
       if (u.connection === 'connecting') await report(channel, 'connecting');
       if (u.connection === 'open') {
@@ -84,9 +88,9 @@ function startChannel(channel) {
 
   // the inbox's queued replies, every 3 seconds while linked
   async function outboxLoop() {
-    for (;;) {
+    while (!st.stopped) {
       await sleep(3000);
-      if (!st.open || !st.sock) continue;
+      if (st.stopped || !st.open || !st.sock) continue;
       try {
         const { items = [] } = await call('outbox', { channel });
         for (const m of items) {
@@ -104,9 +108,9 @@ function startChannel(channel) {
   }
   // the campaigns, one message at a time, as fast as cs-wa's pacing allows (the day's cap, the pause, the live switch)
   async function campaignLoop() {
-    for (;;) {
+    while (!st.stopped) {
       let wait = 15000;
-      if (st.open && st.sock) {
+      if (!st.stopped && st.open && st.sock) {
         try {
           const answer = await call('campaign_next', { channel });
           for (const it of answer.items || []) {
@@ -123,20 +127,45 @@ function startChannel(channel) {
   }
   // a heartbeat: the state every minute (and the admin's logout, if one waits)
   async function heartbeat() {
-    for (;;) {
+    while (!st.stopped) {
       await sleep(60000);
-      if (!st.sock) continue;
+      if (st.stopped || !st.sock) continue;
       const cmd = await report(channel, st.open ? 'connected' : 'offline', st.open ? { phone: phoneOfUser(st.sock.user && st.sock.user.id) } : {});
       if (cmd === 'logout' && st.open) await st.sock.logout().catch(() => {});
     }
   }
 
   connect().catch((e) => log.error({ channel, err: e.message }, 'start failed'));
-  outboxLoop(); if (CAMPAIGN_CHANNELS.includes(channel)) campaignLoop(); heartbeat();
+  outboxLoop(); campaignLoop(); heartbeat();
   return st;
 }
+// a number that left the list (turned to Meta, or removed — never one linked by QR: the server refuses that, 0216): its session ends,
+// logged out if it is open, and its folder goes, so an id taken again starts from a fresh QR
+async function endChannel(channel, st) {
+  st.stopped = true;
+  try { if (st.sock) { if (st.open) await st.sock.logout().catch(() => {}); st.sock.end(undefined); } } catch { /* closed already */ }
+  await fs.rm(path.join(DATA, channel), { recursive: true, force: true }).catch(() => {});
+  log.info({ channel }, 'session ended');
+}
 
-log.info({ channels: CHANNELS }, 'wa-bridge starting');
-const running = CHANNELS.map(startChannel);
-const stop = async () => { running.forEach((s) => { s.stopped = true; }); for (const ch of CHANNELS) await report(ch, 'offline'); process.exit(0); };
+// every minute: the server's list of QR numbers → start the new ones, end the ones that left; an answer that did not come keeps what runs
+const running = new Map();
+async function syncNumbers() {
+  let wanted = null;
+  try { wanted = numbersOf(await call('channels')); }
+  catch (e) {
+    if (e.status === 400 && !running.size) wanted = FALLBACK; // cs-wa older than 0216
+    else log.warn({ status: e.status }, 'numbers not read');
+  }
+  if (!wanted) return;
+  const p = plan([...running.keys()], wanted);
+  for (const ch of p.start) running.set(ch, startChannel(ch));
+  for (const ch of p.stop) { const st = running.get(ch); running.delete(ch); await endChannel(ch, st); }
+  if (p.start.length || p.stop.length) log.info({ channels: [...running.keys()] }, 'numbers');
+}
+
+log.info('wa-bridge starting');
+syncNumbers();
+const syncer = setInterval(() => { syncNumbers().catch((e) => log.warn({ err: e.message }, 'numbers')); }, 60000);
+const stop = async () => { clearInterval(syncer); for (const [ch, st] of running) { st.stopped = true; await report(ch, 'offline'); } process.exit(0); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);

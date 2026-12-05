@@ -25,7 +25,9 @@ async function openMarketing(page, email = ADMIN) {
   await page.fill('#lg-id', email); await page.fill('#lg-pw', DEV_PW);
   await page.getByRole('button', { name: 'دخول', exact: true }).click();
   await expect(page.locator('#root')).toBeVisible();
-  await page.locator('.sidebar .nav-item[data-page="marketing"]').click();
+  // a phone has no side menu (its bottom bar): the page by its link there
+  if ((page.viewportSize() || { width: 1280 }).width < 768) await page.evaluate(() => { location.hash = 'marketing'; });
+  else await page.locator('.sidebar .nav-item[data-page="marketing"]').click();
   await expect(page.locator('#pg-marketing')).toBeVisible();
   await page.locator('#pg-marketing').getByRole('tab', { name: /إنشاء/ }).click();
 }
@@ -936,13 +938,19 @@ test('video tools (phase ز): «طريقة المشهد» — a scene of its own
 // بداية + صورة نهاية · فيديو مرجعي · صورة بداية فقط — كلهم + برومت» · «متحدثين باستمرار بكل الادوات»): the five ways in his order;
 // Magnific's models from its live list; «صورة بداية + صورة نهاية» a scene's two frames (the end made from the start); «صور + برومت» the
 // scene's reference images; Magnific's own price before «ولّد»
-test('video tools (phase ح): the five ways in Safwat\'s order; Magnific\'s live models; a scene\'s end frame made from its start frame; a scene\'s reference images; Magnific\'s own price before «ولّد»', async ({ page }) => {
-  const C = 'c0000000-0000-4000-8000-0000000000a3'; const off = { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
+// phase ح: a reel of two scenes on «صورة بداية + صورة نهاية» (Magnific's credits, the live list), at the build step
+const H1C = 'c0000000-0000-4000-8000-0000000000a3';
+function h1Campaign() {
+  const off = { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
   const state = { w: { goal: 'منتج جديد', idea: 'ريل المخدة', mediaTab: 'video', media: { video: { count: 1, size: '9:16', dur: 10, model: 'bytedance-seedance-pro-2.5', notes: '', use: [], ref: [], tool: 'magnific', way: 'firstlast' }, post: off, carousel: { ...off, slides: 4 } }, extra: off },
     pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'bytedance-seedance-pro-2.5', way: 'firstlast', dur: 10, res: '1080p', sceneCount: 2, method: 'separate', idea: 'المخدة', caption: 'كابشن الريل', ref: [], use: [], gen: 0, approved: false, assembled: false, video: null,
       music: { src: 'none', type: 'سينمائي', file: '' }, voice: { mode: 'none', voice: 'm-eg-1', text: '', file: '' },
       scenes: [{ n: 1, d: 5, idea: 'مخدة على كنبة في الشمس', text: '', cam: 'ثابتة', img: null, ref: [], use: [] }, { n: 2, d: 5, idea: 'قعدة دافية بالليل', text: '', cam: 'ثابتة', img: null, ref: [], use: [] }] }], sched: {}, rtab: 'video' };
-  await start(page, { mktCampaigns: [{ id: C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state }], mktVideoTools: { linked: ['magnific', 'higgsfield'], live: LIVE_MG } });
+  return { mktCampaigns: [{ id: H1C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state }], mktVideoTools: { linked: ['magnific', 'higgsfield'], live: LIVE_MG } };
+}
+test('video tools (phase ح): the five ways in Safwat\'s order; Magnific\'s live models; a scene\'s end frame made from its start frame; a scene\'s reference images; Magnific\'s own price before «ولّد»', async ({ page }) => {
+  const C = H1C;
+  await start(page, h1Campaign());
   const saved = () => mock.mkt.campaigns.find((c) => c.id === C).state; const V1 = () => saved().pieces.find((x) => x.id === 'V1');
   await openMarketing(page);
   await pg(page).locator('[data-mk-open="' + C + '"]').click();
@@ -995,4 +1003,18 @@ test('video tools (phase ح): the five ways in Safwat\'s order; Magnific\'s live
   await expect(modal(page, 'قبل التوليد')).toContainText('الرقم من Magnific نفسه');
   await page.locator('[data-cw-vt-go]').click();
   await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').map((j) => [j.scene, j.data.way])).toEqual([[0, 'firstlast'], [1, 'refimg']]);
+});
+
+// phase ح on a phone (mobile.css §48): a scene's start and end frames side by side — the start first (on the right), not two tall frames
+// stacked; their buttons each a touch target
+test('video tools (phase ح): on a phone a scene\'s start and end frames side by side, the start first', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page, h1Campaign());
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  const frames = pg(page).locator('[data-cw-frames="V1-0"] .cw-pv');
+  await expect(frames).toHaveCount(2);
+  await frames.first().scrollIntoViewIfNeeded();
+  await expect.poll(async () => { const [a, b] = [await frames.nth(0).boundingBox(), await frames.nth(1).boundingBox()]; return !!(a && b) && Math.abs(a.y - b.y) < 2 && a.x > b.x && a.width < 200; }).toBe(true);
+  for (const b of await pg(page).locator('[data-cw-scene="V1-0"] .btn').all()) { const r = await b.boundingBox(); if (r) expect(r.height, await b.innerText()).toBeGreaterThanOrEqual(36); }
 });

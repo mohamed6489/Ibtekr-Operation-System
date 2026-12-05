@@ -110,18 +110,19 @@
     // ---- Meta and WhatsApp (the CS page's own channels)
     const ch = (id) => (Array.isArray(raw.channels) ? raw.channels : []).find((c) => c && c.id === id) || null;
     const chState = (id, pk) => { const c = ch(id); if (pausedTill(raw.paused, pk, now)) return 'paused'; if (!c) return 'unlinked'; return c.status === 'connected' ? 'on' : c.status === 'error' ? 'err' : 'unlinked'; };
-    const waRole = (c, id) => (c && (c.audience === 'vendors' || c.audience === 'customers') ? c.audience : id === 'wa2' ? 'vendors' : 'customers');
+    const waRole = (c, id) => (c && (c.audience === 'vendors' || c.audience === 'customers' || c.audience === 'team') ? c.audience : id === 'wa2' ? 'vendors' : 'customers');
     const waVia = (c) => (c && c.kind === 'meta' ? 'Cloud API' : 'جسر QR');
-    const waJob = (c, id) => (waRole(c, id) === 'vendors' ? 'رسايل المبتكرين وتنبيهاتهم' + (c && c.kind === 'meta' ? ' — على Meta' : '') : 'واتساب العملاء — رقم تاني');
+    // the number's kind (0215 — Safwat 5 Dec: the customers' · the makers' · the team's)
+    const waJob = (c, id) => (waRole(c, id) === 'vendors' ? 'رسايل المبتكرين وتنبيهاتهم' + (c && c.kind === 'meta' ? ' — على Meta' : '') : waRole(c, id) === 'team' ? 'تنبيهات الفريق ومحادثات الأعضاء' : 'واتساب العملاء — رقم تاني');
     const optional = (id) => { const st = chState(id, id); return st === 'unlinked' ? 'idle' : st; }; // a number every project has, linked only when used
-    const extraWa = (Array.isArray(raw.channels) ? raw.channels : []).filter((c) => c && /^wa(?:[4-9]|[1-9][0-9])$/.test(String(c.id))).sort((a, b) => Number(String(a.id).slice(2)) - Number(String(b.id).slice(2)));
+    // every number after WhatsApp 1 / 2 (wa3 too, when it stayed with its threads as a plain customers' number — 0215)
+    const extraWa = (Array.isArray(raw.channels) ? raw.channels : []).filter((c) => c && /^wa(?:[3-9]|[1-9][0-9])$/.test(String(c.id))).sort((a, b) => Number(String(a.id).slice(2)) - Number(String(b.id).slice(2)));
     const metaParts = [P('Messenger', 'Graph API', 'رسايل الصفحة والتعليقات', 'الاتجاهين', { state: chState('messenger', 'meta') }), P('Instagram', 'Graph API', 'الرسايل والتعليقات', 'الاتجاهين', { state: chState('instagram', 'meta') }),
       P('النشر', 'Graph API', 'البوستات والريلز وأرقامها', 'الاتجاهين', { state: chState('messenger', 'meta') }), P('WhatsApp Cloud API', 'API', 'واتساب العملاء — نفس الرقم على الموبايل', 'الاتجاهين', { state: chState('wa1', 'wa1') }),
       // 0214 (2026-12-03-wa-numbers.md): the makers' number on Meta or by QR as it was linked, its role from its row (the admin may move it to
       // the customers); and a part per number the admin added (wa4 …) by its role — every state from cs_channels like the rest
       P(waRole(ch('wa2'), 'wa2') === 'vendors' ? 'واتساب المبتكرين' : ch('wa2').name || 'واتساب 2', waVia(ch('wa2')), waJob(ch('wa2'), 'wa2'), 'الاتجاهين', { state: optional('wa2') }),
-      // 2026-11-30-wa-orders.md decision 7: the orders' number on the same bridge (Google Cloud) — a new order's message, no Meta template
-      P('واتساب الأوردرات', 'جسر QR', 'رسالة لكل أوردر جديد — رقم منفصل', 'الاتجاهين', { state: chState('wa3', 'wa3') === 'unlinked' ? 'idle' : chState('wa3', 'wa3') }),
+      // the orders' number (wa3) is gone (0215 — Safwat 5 Dec «شيل رقم الاوردرات»)
       ...extraWa.map((c) => P(c.name || 'واتساب ' + String(c.id).slice(2), waVia(c), waJob(c, c.id), 'الاتجاهين', { state: chState(c.id, c.id) }))];
     const waMetaKeys = [ch('wa2'), ...extraWa].filter((c) => c && c.kind === 'meta').map((c) => c.id); // each number on Meta paused by its own key
     sys.push({ id: 'meta', glyph: 'meta', name: 'ميتا وواتساب', now: 'الصفحة وواتساب 1', job: 'الرسايل والتعليقات والنشر وواتساب العملاء', imp: 3, state: groupState(metaParts.slice(0, 4), null), pauseKeys: ['meta', 'wa1', ...waMetaKeys], link: 'social',

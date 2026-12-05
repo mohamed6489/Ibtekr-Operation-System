@@ -3,9 +3,9 @@
 --   * a makers' conversation with no maker only as a number's thread (external_id), never with a customer;
 --   * cs_secret_name_ok / cs_secret_get: meta_wa_<channel>, a paused number reads as none, an unknown name is refused;
 --   * cs_wa_number_add / _set / _remove — the admin's only: the next id, the role's default name, the old conversations moving with the
---     role (the maker / customer by the number, a new customer when none, a hand-made one kept), the orders' number fixed, a linked or
---     used number never removed; each write in activity_log.
--- Depends on 0001 … 0214. One transaction, rolled back; NOTICE 'rls_wa_numbers: ok' only if every case passed. Live-safe: made-up
+--     role (the maker / customer by the number, a new customer when none, a hand-made one kept), the orders' number gone (0215), a
+--     linked or used number never removed; each write in activity_log.
+-- Depends on 0001 … 0215. One transaction, rolled back; NOTICE 'rls_wa_numbers: ok' only if every case passed. Live-safe: made-up
 -- members, makers, customers, conversations and numbers.
 
 begin;
@@ -128,11 +128,11 @@ begin
   select customer_id into c from public.cs_conversations where id = '00000000-0000-4000-8000-000000214d01';
   if c is null or c = '00000000-0000-4000-8000-000000214c01' then raise exception 'case a new customer for the number failed'; end if;
   if (select seg from public.cs_conversations where id = '00000000-0000-4000-8000-000000214d01') <> 'customers' or (select vendor_id from public.cs_conversations where id = '00000000-0000-4000-8000-000000214d01') is not null then raise exception 'case the move back failed'; end if;
-  -- the admin's own name stays with a role change; the orders' number is the customers' always
+  -- the admin's own name stays with a role change; the orders' number is gone (0215 — Safwat 5 Dec «شيل رقم الاوردرات»)
   perform public.cs_wa_number_set(id2, 'customers', null);
   if (select name from public.cs_channels where id = id2) <> 'رقم الشحن' then raise exception 'case a name of his own stays failed'; end if;
-  begin perform public.cs_wa_number_set('wa3', 'vendors', null); raise exception 'case the orders number stays the customers'' failed';
-  exception when invalid_parameter_value then null; end;
+  begin perform public.cs_wa_number_set('wa3', 'vendors', null); raise exception 'case the orders number is gone failed';
+  exception when no_data_found then null; end;
   begin perform public.cs_wa_number_set('messenger', 'vendors', null); raise exception 'case a non-WhatsApp channel refused failed';
   exception when no_data_found then null; end;
   -- remove: the fixed ones, a used one, a linked one never; a fresh one goes

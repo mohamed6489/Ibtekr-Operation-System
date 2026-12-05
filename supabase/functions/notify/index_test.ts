@@ -476,8 +476,42 @@ Deno.test('outbound (Safwat 24 Nov): a rule naming e-mail sends each member one 
   assert(/IB-1002/.test(s.mails[0].body.subject), s.mails[0].body.subject);
   assertEquals(s.graph.length, 0, 'WhatsApp waits for its switch');
   const st = s.db.row('sync_state', 'notify', 'key').value;
-  assertEquals(st.notif.sent, { email: 2, whatsapp: 0, failed: 0, no_contact: 0, not_linked: 0 });
+  assertEquals(st.notif.sent, { email: 2, whatsapp: 0, queued: 0, failed: 0, no_contact: 0, not_linked: 0, capped: 0 });
   assertFalse(JSON.stringify(st).includes('@x.test'), 'no address stored');
+});
+
+// 0215 (Safwat 5 Dec «تنبيهات + محادثات» — docs/superpowers/plans/2026-12-05-wa-three-kinds.md decision 3): the team's alerts on WhatsApp go
+// from a team's number only — never the customers' WhatsApp 1 nor the makers'
+Deno.test('0215: the team\'s WhatsApp alerts — no team number → not_linked (WhatsApp 1 never used); a team\'s number on Meta → the member\'s own thread on it, the template outside the window; its daily cap holds the rest', async () => {
+  const R = [rule('r-unconf', { name: 'أوردر غير مؤكد', element: 'orders', type: 'confirm', state: 'غير مؤكد', channels: ['bell', 'whatsapp'] })];
+  const none = withRules(R, (seed) => { seed.settings[0].data.channels = { email: false, whatsapp: true }; });
+  await cron(none.deps);
+  assertEquals(none.graph.length, 0, 'no team number: nothing on WhatsApp 1');
+  const st0 = none.db.row('sync_state', 'notify', 'key').value.notif.sent;
+  assertEquals([st0.whatsapp, st0.not_linked], [0, 2]);
+  assertEquals(none.db.rows('cs_conversations').length, 0);
+  // a team's number added but not linked: the same — nothing made on it
+  const off = withRules(R, (seed) => { seed.settings[0].data.channels = { email: false, whatsapp: true }; seed.cs_channels = [{ id: 'wa5', name: 'واتساب 5 · الفريق', audience: 'team', kind: 'meta', status: 'disconnected' }]; });
+  await cron(off.deps);
+  assertEquals([off.graph.length, off.db.rows('cs_conversations').length, off.db.rows('cs_messages').length, off.db.row('sync_state', 'notify', 'key').value.notif.sent.not_linked], [0, 0, 0, 2]);
+  // a team's number on Meta, linked: each member's alert on his own team thread (made), the approved template (he never wrote)
+  const link5 = { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa_wa5' ? JSON.stringify({ token: 'wa-token-5', waba_id: '1', phone_id: '5550005' }) : p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null) };
+  const team = (cap: number) => withRules(R, (seed) => {
+    seed.settings[0].data.channels = { email: false, whatsapp: true };
+    seed.cs_channels = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'meta', status: 'connected' }, { id: 'wa5', name: 'واتساب 5 · الفريق', audience: 'team', kind: 'meta', status: 'connected', cap_per_day: cap }];
+  }, link5);
+  const s = team(250);
+  await cron(s.deps);
+  assertEquals(s.graph.map((g: any) => [g.url, g.body.type, g.body.template?.name]).sort(), [['https://graph.facebook.com/v25.0/5550005/messages', 'template', 'ibtekr_alert'], ['https://graph.facebook.com/v25.0/5550005/messages', 'template', 'ibtekr_alert']]);
+  assertEquals(s.db.rows('cs_conversations').map((c: any) => [c.channel, c.seg, c.member_id, c.customer_id ?? null]).sort(), [['wa5', 'team', ADMIN, null], ['wa5', 'team', CS, null]].sort());
+  const M = s.db.rows('cs_messages'); assertEquals(M.map((m: any) => [m.kind, m.meta.team, m.meta.notif, m.meta.mode, m.meta.tpl]), [['auto', true, 'r-unconf', 'template', 'ibtekr_alert'], ['auto', true, 'r-unconf', 'template', 'ibtekr_alert']]);
+  assertEquals(M[0].delivery, 'sent'); // (the fake Graph answers one id for every send, so the second row keeps «queued» on the unique id)
+  assertEquals(s.db.row('sync_state', 'notify', 'key').value.notif.sent.whatsapp, 2);
+  // the number's cap of 1 a day: the first goes, the second waits (capped) — nothing made for it
+  const c = team(1);
+  await cron(c.deps);
+  const sc = c.db.row('sync_state', 'notify', 'key').value.notif.sent;
+  assertEquals([sc.whatsapp, sc.capped, c.graph.length, c.db.rows('cs_conversations').length], [1, 1, 1, 1]);
 });
 
 // the bell's redesign (Safwat 24 Nov — docs/superpowers/plans/2026-11-24-bell-redesign.md): the new alerts and what the bell draws by —
@@ -813,32 +847,32 @@ Deno.test('faults: Bosta\'s own — the key rejected, an edit refused and one it
   assertEquals(told().length, 3, 'the same day\'s rejection is one alert');
 });
 
-// docs/superpowers/plans/2026-11-30-wa-orders.md decision 5: a QR number (the orders' number on the bridge) down 10 minutes — unlinked, banned
+// docs/superpowers/plans/2026-11-30-wa-orders.md decision 5: a QR number on the bridge (WhatsApp 2 — the orders' number wa3 is gone, 0215) down 10 minutes — unlinked, banned
 // or its phone — or a bridge silent 10 minutes (its server stopped) is a fault once an outage; the admin's own «فصل الرقم» is none
 Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, once an outage; the admin\'s unlink and a short drop are none', async () => {
   const now = Date.parse(NOW); const ago = (m: number) => new Date(now - m * 60000).toISOString();
-  const chans = [{ id: 'wa1', name: 'واتساب 1', kind: 'meta' }, { id: 'wa2', name: 'واتساب 2', kind: 'qr' }, { id: 'wa3', name: 'واتساب الأوردرات', kind: 'qr' }];
-  const down = waFaults([{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(20) }], chans, now);
-  assertEquals(down.map((e) => e.id), ['fault:wa:wa3:' + ago(20).slice(0, 16)]);
-  assert(/«واتساب الأوردرات» فاصل من 20 دقيقة — افتح واتساب على الموبايل/.test(String(down[0].line)), down[0].line); assertEquals(down[0].entity, 'cs-channels');
-  assert(/امسح الـ QR تاني/.test(String(waFaults([{ channel: 'wa3', status: 'qr', updated_at: ago(1), down_since: ago(30) }], chans, now)[0].line)), 'unlinked: scan again');
-  assertEquals(waFaults([{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(4) }], chans, now), [], 'a short drop (Baileys reconnects)');
-  assertEquals(waFaults([{ channel: 'wa3', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(31) }], chans, now), [], 'the admin unlinked it (cs-wa\'s own mark)');
-  assertEquals(waFaults([{ channel: 'wa3', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(300) }], chans, now).length, 1, 'an old unlink hides no later outage');
+  const chans = [{ id: 'wa1', name: 'واتساب 1', kind: 'meta' }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', kind: 'qr' }];
+  const down = waFaults([{ channel: 'wa2', status: 'offline', updated_at: ago(1), down_since: ago(20) }], chans, now);
+  assertEquals(down.map((e) => e.id), ['fault:wa:wa2:' + ago(20).slice(0, 16)]);
+  assert(/«واتساب 2 · المبتكرين» فاصل من 20 دقيقة — افتح واتساب على الموبايل/.test(String(down[0].line)), down[0].line); assertEquals(down[0].entity, 'cs-channels');
+  assert(/امسح الـ QR تاني/.test(String(waFaults([{ channel: 'wa2', status: 'qr', updated_at: ago(1), down_since: ago(30) }], chans, now)[0].line)), 'unlinked: scan again');
+  assertEquals(waFaults([{ channel: 'wa2', status: 'offline', updated_at: ago(1), down_since: ago(4) }], chans, now), [], 'a short drop (Baileys reconnects)');
+  assertEquals(waFaults([{ channel: 'wa2', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(31) }], chans, now), [], 'the admin unlinked it (cs-wa\'s own mark)');
+  assertEquals(waFaults([{ channel: 'wa2', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(300) }], chans, now).length, 1, 'an old unlink hides no later outage');
   const silent = waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(15), down_since: null }], chans, now);
   assertEquals(silent.map((e) => e.id), ['fault:wa:wa2:silent:' + ago(15).slice(0, 16)]); assert(/السيرفر/.test(String(silent[0].line)));
   assertEquals(waFaults([{ channel: 'wa1', status: 'offline', updated_at: ago(60), down_since: ago(60) }], chans, now), [], 'WhatsApp 1 on Meta is not the bridge\'s');
-  assertEquals(waFaults([{ channel: 'wa3', status: 'connected', updated_at: ago(2), down_since: null }], chans, now), [], 'linked and talking');
+  assertEquals(waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(2), down_since: null }], chans, now), [], 'linked and talking');
   // through the engine: the faults rule tells it once
   const LAST = '2026-11-08T07:45:00.000Z';
   const s = withRules([rule('r-fault', { name: 'وجود عطل', element: 'faults', type: 'fault', state: 'found', at: '00:00', show: 'fixed', hours: 72, roles: ['admin'], last_run: LAST })], (seed) => {
-    seed.cs_channels = chans; seed.cs_wa_state = [{ channel: 'wa3', status: 'offline', updated_at: ago(1), down_since: ago(20) }, { channel: 'wa2', status: 'offline', updated_at: ago(500), down_since: null }];
+    seed.cs_channels = chans; seed.cs_wa_state = [{ channel: 'wa2', status: 'offline', updated_at: ago(1), down_since: ago(20) }, { channel: 'wa1', status: 'offline', updated_at: ago(500), down_since: ago(500) }];
     // the security review (30 Nov): a member can write an activity row; a forged «cs.wa.logout» never hides the fault
-    seed.activity_log = [{ id: 91, at: ago(21), actor: OPS, action: 'cs.wa.logout', entity: 'cs_channel', entity_id: 'wa3', new_value: null }];
+    seed.activity_log = [{ id: 91, at: ago(21), actor: OPS, action: 'cs.wa.logout', entity: 'cs_channel', entity_id: 'wa2', new_value: null }];
   }, { dev_cron_health: () => ({ jobs: [], http: { failed: 0 } }) });
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
   const F = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault').map((a: any) => a.entity_id);
-  assertEquals(F, ['fault:wa:wa3:' + ago(20).slice(0, 16)]);
+  assertEquals(F, ['fault:wa:wa2:' + ago(20).slice(0, 16)]);
   await cron({ ...s.deps, now: () => new Date(now + 15 * 60000).toISOString() });
   assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-fault').length, 1, 'the same outage is told once');
 });

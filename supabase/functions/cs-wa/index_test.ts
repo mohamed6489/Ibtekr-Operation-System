@@ -8,9 +8,9 @@ import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
 const SECRET = 'b'.repeat(40);
 const ADMIN = '00000000-0000-4000-8000-0000000000d1';
-const CHANNELS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected' }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'qr', status: 'disconnected' },
-  { id: 'wa3', name: 'واتساب الأوردرات', audience: 'customers', kind: 'qr', status: 'disconnected' }];
-const STATE = [{ channel: 'wa1', status: 'offline' }, { channel: 'wa2', status: 'offline' }, { channel: 'wa3', status: 'offline', down_since: null }];
+// the bridge's numbers since 0215: WhatsApp 1 and 2 (the orders' number wa3 is gone — Safwat 5 Dec «شيل رقم الاوردرات»)
+const CHANNELS = [{ id: 'wa1', name: 'واتساب 1 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected' }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', audience: 'vendors', kind: 'qr', status: 'disconnected' }];
+const STATE = [{ channel: 'wa1', status: 'offline', down_since: null }, { channel: 'wa2', status: 'offline', down_since: null }];
 function setup(seed: Record<string, any[]> = {}, liveCampaigns = true) {
   const db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: liveCampaigns } } }], ...seed });
   const userDb = (jwt: string) => fakeDb({}, { rpc: { is_admin: () => jwt === 'jwt-admin' } });
@@ -162,55 +162,78 @@ Deno.test('decision 26: wa1 on the Cloud API (kind meta) — the bridge neither 
   assertEquals([st.body.command, db.row('cs_channels', 'wa1').status, db.row('cs_channels', 'wa1').number], ['logout', 'connected', '+20 100 000 0001']);
 });
 
-// docs/superpowers/plans/2026-11-30-wa-orders.md decisions 1, 3 and 5: the orders' number (wa3) — a customers' number on the bridge
-Deno.test('the orders\' number (wa3): a customer\'s reply makes the customer + the conversation on wa3; the outbox gives one automatic message a call and drops one older than 12 hours', async () => {
-  const C = '00000000-0000-4000-8000-0000000000c3'; const K = '00000000-0000-4000-8000-0000000000a3';
+// docs/superpowers/plans/2026-11-30-wa-orders.md decisions 3 and 5 on the makers' number (paced since 0213): one automatic message a
+// call, none older than 12 hours
+Deno.test('a paced number (wa2): the outbox gives one automatic message a call and drops one older than 12 hours; a reply waits for none', async () => {
+  const V = '00000000-0000-4000-8000-0000000000e1'; const K = '00000000-0000-4000-8000-0000000000a3';
   const ago = (h: number) => new Date(Date.parse(NOW) - h * 3600000).toISOString();
-  const msg = (n: number, kind: string, at: string) => ({ id: '00000000-0000-4000-8000-0000000000b' + n, conversation_id: K, kind, text: 'رسالة ' + n, author: null, delivery: 'queued', external_id: null, meta: kind === 'auto' ? { auto: true, rule_id: 'r1' } : {}, created_at: at });
+  const msg = (n: number, kind: string, at: string) => ({ id: '00000000-0000-4000-8000-0000000000b' + n, conversation_id: K, kind, text: 'رسالة ' + n, author: null, delivery: 'queued', external_id: null, meta: kind === 'auto' ? { auto: true, notif: 'r1' } : {}, created_at: at });
   const { db, deps } = setup({
-    cs_customers: [{ id: C, phone: '01012345678', name: 'نهى', created_from: 'orders' }],
-    cs_conversations: [{ id: K, seg: 'customers', platform: 'whatsapp', channel: 'wa3', customer_id: C, external_id: '01012345678', status: 'مستنية العميل' }],
+    vendors: [{ id: V, name: 'مبتكر', phone: '01012345678', alt_phone: null, aliases: [], status: 'active' }],
+    cs_conversations: [{ id: K, seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: V, external_id: '01012345678', status: 'مستنية العميل' }],
     cs_messages: [msg(1, 'auto', ago(13)), msg(2, 'auto', ago(1)), msg(3, 'out', ago(0.5)), msg(4, 'auto', ago(0.2))],
   });
-  const a = await bridge(deps, { action: 'outbox', channel: 'wa3' });
+  const a = await bridge(deps, { action: 'outbox', channel: 'wa2' });
   assertEquals(a.body.items, [{ id: '00000000-0000-4000-8000-0000000000b2', jid: JID, text: 'رسالة 2', auto: true }, { id: '00000000-0000-4000-8000-0000000000b3', jid: JID, text: 'رسالة 3' }]);
   const old = db.rows('cs_messages').find((m: any) => m.id.endsWith('b1'));
   assertEquals([old.delivery, old.meta.error, old.meta.auto], ['failed', 'stale', true], 'never sent, still marked automatic');
-  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa3' })).body.items.map((x: any) => x.text), ['رسالة 4'], 'the next automatic one on the next call');
-  // a reply from the customer on the orders' number
-  const r = await bridge(deps, { action: 'inbound', channel: 'wa3', jid: JID, id: '3EB0DDD1', name: 'نهى', text: 'تمام شكرًا' });
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa2' })).body.items.map((x: any) => x.text), ['رسالة 4'], 'the next automatic one on the next call');
+});
+
+// 0215 (Safwat 5 Dec — docs/superpowers/plans/2026-12-05-wa-three-kinds.md): the team's numbers; on the bridge when WhatsApp 1 or 2 is the team's
+Deno.test('0215: a team number by QR — a member writes by the phone on his profile (the team\'s thread with his id), an unknown phone the number\'s own thread; his queued alert goes to his phone; no campaign on it', async () => {
+  const M = '00000000-0000-4000-8000-0000000000f7';
+  const { db, deps } = setup({ cs_channels: [CHANNELS[0], { ...CHANNELS[1], audience: 'team', name: 'واتساب 2 · الفريق' }],
+    profiles: [{ id: M, member_code: 'M07', name: 'عضو', email: 'm7@x.local', phone: '01012345678', role_id: 'ops', status: 'active' }],
+    cs_campaigns: [{ id: 'c0000000-0000-4000-8000-000000000215', name: 'k', channel: 'wa2', body: 'x', status: 'شغالة', scheduled_at: '2026-10-25T10:00:00.000Z' }] });
+  const r = await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0TTT1', name: 'عضو', text: 'تمام وصلني' });
   assertEquals(r.body, { result: 'ok', kind: 'in' });
-  const conv = db.rows('cs_conversations').find((x: any) => x.id === K);
-  assertEquals([conv.channel, conv.status], ['wa3', 'مستنية ردنا']);
-  const fresh = await bridge(deps, { action: 'inbound', channel: 'wa3', jid: '201099999999@s.whatsapp.net', id: '3EB0DDD2', name: 'سارة', text: 'مين معايا؟' });
-  assertEquals(fresh.body.kind, 'in');
-  const made = db.rows('cs_conversations').find((x: any) => x.external_id === '01099999999');
-  assertEquals([made.seg, made.channel], ['customers', 'wa3']);
-  assert(db.rows('cs_customers').some((x: any) => x.phone === '01099999999' && x.created_from === 'channel'), 'a new customer by phone');
-  assertEquals((await bridge(deps, { action: 'campaign_next', channel: 'wa3' })).body.items, [], 'no campaign on the orders\' number');
+  const t = db.rows('cs_conversations').find((c: any) => c.channel === 'wa2' && c.external_id === '01012345678');
+  assertEquals([t.seg, t.member_id, t.customer_id, t.vendor_id], ['team', M, null, null]);
+  assertEquals(db.rows('cs_customers').length, 0, 'a member never becomes a customer');
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '201099999999@s.whatsapp.net', id: '3EB0TTT2', name: 'حد', text: 'مين معايا؟' });
+  const u = db.rows('cs_conversations').find((c: any) => c.external_id === '01099999999');
+  assertEquals([u.seg, u.member_id, u.handle], ['team', null, 'حد'], 'unknown: the number\'s own thread');
+  // registered since: his thread takes him with his next message
+  await db.from('profiles').insert({ id: '00000000-0000-4000-8000-0000000000f8', member_code: 'M08', name: 'جديد', email: 'm8@x.local', phone: '01099999999', role_id: 'ops', status: 'active' });
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '201099999999@s.whatsapp.net', id: '3EB0TTT3', text: 'أنا اتسجلت' });
+  assertEquals(db.rows('cs_conversations').find((c: any) => c.external_id === '01099999999').member_id, '00000000-0000-4000-8000-0000000000f8');
+  // an alert queued on his thread (notify's teamSend) goes to his phone — one automatic one a call on the paced number
+  await db.from('cs_messages').insert({ id: '00000000-0000-4000-8000-0000000000b9', conversation_id: t.id, kind: 'auto', text: 'طلب سلفة مستني قرارك', author: null, delivery: 'queued', meta: { auto: true, team: true }, created_at: NOW });
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa2' })).body.items, [{ id: '00000000-0000-4000-8000-0000000000b9', jid: JID, text: 'طلب سلفة مستني قرارك', auto: true }]);
+  assertEquals((await bridge(deps, { action: 'campaign_next', channel: 'wa2' })).body, { result: 'ok', items: [], reason: 'audience' }, 'campaigns on a customers\' number only');
+});
+
+Deno.test('0215: the orders\' number is gone — the bridge\'s wa3 is refused (state, inbound, outbox, receipt)', async () => {
+  const { db, deps } = setup();
+  assertEquals((await bridge(deps, { action: 'state', channel: 'wa3', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' })).res.status, 400);
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa3', jid: JID, id: '3EB0OOO1', text: 'أهلا' })).res.status, 400);
+  assertEquals((await bridge(deps, { action: 'outbox', channel: 'wa3' })).res.status, 400);
+  assertEquals((await bridge(deps, { action: 'receipt', channel: 'wa3', ids: ['3EB0OOO1'], status: 'read' })).res.status, 400);
+  assertEquals([db.rows('cs_conversations').length, db.rows('cs_messages').length], [0, 0]);
 });
 
 Deno.test('down_since: a linked number that drops keeps the start of the outage; back = cleared; a never-linked one has none', async () => {
   const { db, deps } = setup();
-  await bridge(deps, { action: 'state', channel: 'wa3', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' });
-  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, null, 'never linked');
-  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' });
-  assertEquals([db.row('cs_channels', 'wa3').status, db.row('cs_channels', 'wa3').number], ['connected', '01000000003']);
-  await bridge(deps, { action: 'state', channel: 'wa3', status: 'offline' });
-  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, NOW);
-  await bridge(deps, { action: 'state', channel: 'wa3', status: 'offline' });
-  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, NOW, 'kept while down');
-  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' });
-  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, null, 'back');
-  assertEquals((await member(deps, { action: 'wa_logout', channel: 'wa3' }, 'jwt-admin')).res.status, 200, 'the admin can unlink it');
-  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').logout_at, NOW, 'the server marks the admin\'s unlink (no fault for it)');
-  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' }); // the heartbeat that takes the command
-  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').logout_at, NOW, 'still the same link: kept');
-  await bridge(deps, { action: 'state', channel: 'wa3', status: 'logged_out' });
-  assertEquals(db.row('cs_wa_state', 'wa3', 'channel').down_since, NOW);
-  await bridge(deps, { action: 'state', channel: 'wa3', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' });
-  await bridge(deps, { action: 'state', channel: 'wa3', status: 'connected', phone: '201000000003' });
-  assertEquals([db.row('cs_wa_state', 'wa3', 'channel').logout_at, db.row('cs_wa_state', 'wa3', 'channel').down_since], [null, null], 'linked again: both cleared');
+  await bridge(deps, { action: 'state', channel: 'wa2', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' });
+  assertEquals(db.row('cs_wa_state', 'wa2', 'channel').down_since, null, 'never linked');
+  await bridge(deps, { action: 'state', channel: 'wa2', status: 'connected', phone: '201000000002' });
+  assertEquals([db.row('cs_channels', 'wa2').status, db.row('cs_channels', 'wa2').number], ['connected', '01000000002']);
+  await bridge(deps, { action: 'state', channel: 'wa2', status: 'offline' });
+  assertEquals(db.row('cs_wa_state', 'wa2', 'channel').down_since, NOW);
+  await bridge(deps, { action: 'state', channel: 'wa2', status: 'offline' });
+  assertEquals(db.row('cs_wa_state', 'wa2', 'channel').down_since, NOW, 'kept while down');
+  await bridge(deps, { action: 'state', channel: 'wa2', status: 'connected', phone: '201000000002' });
+  assertEquals(db.row('cs_wa_state', 'wa2', 'channel').down_since, null, 'back');
+  assertEquals((await member(deps, { action: 'wa_logout', channel: 'wa2' }, 'jwt-admin')).res.status, 200, 'the admin can unlink it');
+  assertEquals(db.row('cs_wa_state', 'wa2', 'channel').logout_at, NOW, 'the server marks the admin\'s unlink (no fault for it)');
+  await bridge(deps, { action: 'state', channel: 'wa2', status: 'connected', phone: '201000000002' }); // the heartbeat that takes the command
+  assertEquals(db.row('cs_wa_state', 'wa2', 'channel').logout_at, NOW, 'still the same link: kept');
+  await bridge(deps, { action: 'state', channel: 'wa2', status: 'logged_out' });
+  assertEquals(db.row('cs_wa_state', 'wa2', 'channel').down_since, NOW);
+  await bridge(deps, { action: 'state', channel: 'wa2', status: 'qr', qr_svg: '<svg viewBox="0 0 4 4"></svg>' });
+  await bridge(deps, { action: 'state', channel: 'wa2', status: 'connected', phone: '201000000002' });
+  assertEquals([db.row('cs_wa_state', 'wa2', 'channel').logout_at, db.row('cs_wa_state', 'wa2', 'channel').down_since], [null, null], 'linked again: both cleared');
 });
 
 Deno.test('0214: a number\'s role is its own — wa2 turned the customers\' makes customers; wa1 turned the makers\' keeps a maker\'s thread', async () => {

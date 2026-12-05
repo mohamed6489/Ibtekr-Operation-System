@@ -203,7 +203,7 @@ test('campaigns: the wizard saves a draft, then a scheduled campaign with a segm
 test('channels (all disconnected; WhatsApp waits for the last stage; the admin sees the Meta setup rows), performance from the loaded conversations, reports tab, the bell group «رسايل»', async ({ page }) => {
   await signIn(page, ADMIN, '#cs-channels');
   const P = pg(page);
-  await expect(P.locator('[data-channel]')).toHaveCount(6); // + «واتساب الأوردرات» (0180)
+  await expect(P.locator('[data-channel]')).toHaveCount(5); // the orders' number (0180) is gone — 0215
   await expect(P.locator('[data-channel="wa1"]')).toContainText('غير متصلة');
   await expect(P.locator('[data-chan-connect="wa2"]')).toContainText('soon'); // decision 24: WhatsApp 2 (QR) hidden until the owner opens it
   await expect(P.locator('[data-chan-settings="wa1"]')).toHaveText('الربط من الإعدادات'); // decision 26: WhatsApp 1 links through Meta — from the settings (batch 2 decision 12)
@@ -686,31 +686,21 @@ test('decision 64: the mood picker is a tag + chevron with no grey box, the chan
   expect(c.slice(0, 2)).toEqual([32, 32]); expect(c[2]).not.toBe('rgb(239, 239, 239)'); // not the browser's grey
 });
 
-// docs/superpowers/plans/2026-11-30-wa-orders.md decisions 2 and 4: the orders' number links now (no «soon»), its QR from the bridge; a template
-// can go out on it with {المنتجات}; it is never a campaign's channel
-test('the orders\' number: «واتساب الأوردرات» links by QR right away, its templates on «واتساب الأوردرات» with {المنتجات}, never a campaign channel', async ({ page }) => {
-  let polls = 0;
-  mock.wa = { states: { wa1: { status: 'offline' }, wa2: { status: 'offline' }, wa3: { status: 'qr', qr_svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M0 0h1v1H0z"/></svg>' } }, calls: [], script: (W) => { polls += 1; if (polls >= 3) W.states.wa3 = { status: 'connected', phone: '01055556666' }; } };
+// 0215 (Safwat 5 Dec «شيل رقم الاوردرات» — docs/superpowers/plans/2026-12-05-wa-three-kinds.md): the orders' number is gone — no card in
+// «القنوات», no campaign channel; the auto-reply is untouched (Safwat reviews it): its template channel «واتساب الأوردرات» stays as it is
+test('0215: no orders\' number — no «واتساب الأوردرات» card, never a campaign channel; the auto-reply\'s template form as it was', async ({ page }) => {
   await signIn(page, ADMIN, '#cs-channels');
   const P = pg(page);
-  const card = P.locator('[data-channel="wa3"]');
-  await expect(card).toContainText('واتساب الأوردرات'); await expect(card).toContainText('رسالة لكل أوردر جديد');
-  await expect(P.locator('[data-chan-connect="wa2"][data-soon]')).toBeDisabled(); // WhatsApp 2 keeps its switch
-  await expect(P.locator('[data-chan-connect="wa3"][data-soon]')).toHaveCount(0);
-  await P.locator('[data-chan-connect="wa3"]').click();
-  await expect(page.locator('.modal [data-wa-qr="wa3"] img.wa-qr-img')).toBeVisible();
-  await expect(page.locator('.modal')).toHaveCount(0, { timeout: 15000 }); // linked → the window closes by itself
-  // a template on the orders' number with the products
+  await expect(P.locator('[data-channel="wa1"]')).toBeVisible();
+  await expect(P.locator('[data-channel="wa3"]')).toHaveCount(0);
+  await expect(P).not.toContainText('واتساب الأوردرات');
+  // the auto-reply's template form keeps its channels (untouched)
   await page.evaluate(() => { location.hash = '#autoreply-templates'; });
   await page.getByRole('button', { name: 'قالب جديد' }).click();
   const m = page.locator('.modal').last();
   await m.locator('#tp-body').fill('أهلاً ');
   await m.getByRole('button', { name: '{المنتجات}' }).click();
   await expect(m.locator('#tp-body')).toHaveValue('أهلاً {المنتجات}');
-  await expect(m.locator('.tp-prev')).toContainText('ترابيزة خشب × 2');
-  await m.locator('#channels').click();
-  await page.getByRole('option', { name: 'واتساب الأوردرات' }).click();
-  await expect(m).toContainText('بيتبعت من رقم الأوردرات (QR) نص عادي في أي وقت');
   await m.getByRole('button', { name: 'إلغاء' }).click();
   // never a campaign's channel
   await page.evaluate(() => { location.hash = '#cs-campaigns'; });
@@ -720,5 +710,47 @@ test('the orders\' number: «واتساب الأوردرات» links by QR right
   await P.locator('[data-wz-next]').click();
   await expect(P.locator('.chan-opt').first()).toBeVisible();
   await expect(P.locator('.chan-opt', { hasText: 'واتساب الأوردرات' })).toHaveCount(0);
+  await expect(P.locator('.chan-opt', { hasText: 'المبتكرين' })).toHaveCount(0); // a customers' number only
   expect(await page.evaluate(() => window.IBPages.all().cs.api.state.wiz.chans)).not.toContain('wa3');
+});
+
+// 0215 (Safwat 5 Dec «تنبيهات + محادثات»): a team's number — its threads in «الفريق» for the admin only (the member by his profile's
+// phone, the team panel); the admin opens one with a member from «رسالة جديدة»; a member with cs.view never sees the tab nor the threads
+test('0215: the team\'s numbers — «الفريق» in the inbox for the admin (the member\'s name, the team panel, a thread opened by hand); none for a member', async ({ page }) => {
+  const SARA = '00000000-0000-4000-8000-000000000002';
+  mock.cs.channels.push({ id: 'wa5', name: 'واتساب 5 · الفريق', audience: 'team', kind: 'meta', status: 'connected', number: '+20 100 000 0005', cap_per_day: 250, since: null, last_message_at: null, meta: { phone_id: '7000005' }, updated_at: null });
+  mock.cs.conversations.push({ id: 'c5000000-0000-4000-8000-000000000215', seg: 'team', platform: 'whatsapp', channel: 'wa5', customer_id: null, vendor_id: null, member_id: SARA, handle: null, external_id: '01000000002', status: 'مستنية ردنا', assignee: null, outcome: null, tags: [], last_in_at: new Date().toISOString(), last_out_at: null, waiting_since: new Date().toISOString(), unread: 1, snoozed_until: null, closed_at: null, closed_by: null, created_by: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+  mock.cs.messages.push({ id: 'c6000000-0000-4000-8000-000000000215', conversation_id: 'c5000000-0000-4000-8000-000000000215', kind: 'auto', text: 'طلب سلفة مستني قرارك', author: null, external_id: null, delivery: 'sent', meta: { auto: true, team: true }, created_at: new Date().toISOString() });
+  await signIn(page, ADMIN);
+  const P = pg(page);
+  const tab = P.locator('.seg-b', { hasText: 'الفريق' });
+  await expect(tab).toBeVisible();
+  await expect(P.locator('.cs-list .cv')).toHaveCount(2); // the customers' threads only — the team's under its own tab
+  await tab.click();
+  await expect(P.locator('.cs-list .cv')).toHaveCount(1);
+  await expect(P.locator('.cs-list .cv .nm').first()).toHaveText('سارة أحمد');
+  await expect(P.locator('[data-team-panel]')).toContainText('عضو في الفريق');
+  await expect(P.locator('.cmp-tab').first()).toHaveText('رد على العضو');
+  // the auto-reply's numbers never count the team's alerts
+  expect(await page.evaluate(() => window.IBCS.data.convs.filter((c) => c.seg === 'team').length)).toBe(1);
+  // a thread opened by hand with a member, from «رسالة جديدة» on the team's number
+  await page.evaluate(() => { window.IBPages.all().cs.api.state.seg = 'customers'; });
+  await P.getByRole('button', { name: 'رسالة جديدة' }).click();
+  const m = page.locator('.modal').last();
+  await m.locator('#from').click(); await page.getByRole('option', { name: /واتساب 5 · الفريق/ }).click();
+  await m.locator('#to').click(); await page.getByRole('option', { name: /محمد علي/ }).click();
+  await m.locator('#text').fill('تمام');
+  await m.getByRole('button', { name: 'إرسال' }).click();
+  await expect.poll(() => mock.csWrites.filter((w) => w.table === 'cs_conversations' && w.op === 'insert' && w.seg === 'team').length).toBe(1);
+  expect(mock.csWrites.find((w) => w.table === 'cs_conversations' && w.seg === 'team').member_id).toBeTruthy();
+});
+
+test('0215: a member with cs.view never sees «الفريق» nor a team\'s thread', async ({ page }) => {
+  mock.cs.channels.push({ id: 'wa5', name: 'واتساب 5 · الفريق', audience: 'team', kind: 'meta', status: 'connected', number: null, cap_per_day: 250, since: null, last_message_at: null, meta: {}, updated_at: null });
+  mock.cs.conversations.push({ id: 'c5000000-0000-4000-8000-000000000216', seg: 'team', platform: 'whatsapp', channel: 'wa5', customer_id: null, vendor_id: null, member_id: '00000000-0000-4000-8000-000000000002', handle: null, external_id: '01000000002', status: 'مستنية ردنا', assignee: null, outcome: null, tags: [], last_in_at: null, last_out_at: null, waiting_since: null, unread: 0, snoozed_until: null, closed_at: null, closed_by: null, created_by: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+  await signIn(page, OPS);
+  const P = pg(page);
+  await expect(P.locator('.seg-b').first()).toBeVisible();
+  await expect(P.locator('.seg-b', { hasText: 'الفريق' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.IBCS.data.convs.some((c) => c.seg === 'team'))).toBe(false);
 });

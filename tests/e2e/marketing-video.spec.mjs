@@ -651,3 +651,66 @@ test('video tools: the list landing while «متابعة للبناء» is press
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
   await expect.poll(() => mock.mkt.campaigns.length).toBe(1);
 });
+
+// decision 32 (Safwat 5 Dec — «حطيت المفتاح بس مش ظاهر هنا»): the list of video tools was read once a session, so a key linked while the
+// system was open never showed. It is read on the wizard's drawings at most once a minute, and at once after the settings say a link
+// changed («ib:settings-links» — the admin's «ربط» / «فصل» / «إيقاف مؤقت» in «الربط بالمنصات»); drawn again only when it changed.
+test('video tools: a key linked while the system is open shows without a reload — a minute later on the next drawing, at once after the settings say so', async ({ page }) => {
+  await start(page, { mktVideoTools: { linked: ['magnific'] } });
+  let reads = 0;
+  page.on('request', (r) => { if (/\/functions\/v1\/ai-images/.test(r.url()) && /video_tools/.test(r.postData() || '')) reads++; });
+  await page.clock.install();
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click();
+  await expect(pg(page).locator('[data-cw-vt1]')).toHaveAttribute('data-cw-vt1', 'magnific');
+  const tools = async () => { await pg(page).locator('#cw-md-tool').click(); const l = page.locator('[role=listbox]').last(); await expect(l).toBeVisible();
+    const names = await l.getByRole('option').allTextContents(); await page.keyboard.press('Escape'); await expect(l).toBeHidden(); return names.map((x) => x.trim()); };
+  const flip = async () => { await pg(page).locator('[role=tab]', { hasText: 'بوستات' }).click(); await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click(); };
+  expect(await tools()).toEqual(['Magnific (الـ Space — من غير كريدت)', 'Magnific (الـ API — بالكريدت)']);
+  expect(reads).toBe(1);
+  mock.mkt.videoTools.linked = ['magnific', 'higgsfield']; // Higgsfield linked from another tab
+  await flip(); await page.waitForTimeout(300);
+  expect(reads).toBe(1); // within the minute: no read on every drawing
+  await page.clock.fastForward('01:01'); await flip();
+  await expect.poll(tools).toContain('Higgsfield'); // the next drawing after a minute reads it — no reload
+  expect(reads).toBe(2);
+  // unlinked in the settings of this tab: the settings' event reads it at once, with nothing else drawn
+  mock.mkt.videoTools.linked = ['magnific'];
+  await page.evaluate(() => document.dispatchEvent(new Event('ib:settings-links')));
+  await expect.poll(() => reads).toBe(3);
+  await expect.poll(tools).not.toContain('Higgsfield');
+});
+
+// decision 33 (Safwat 5 Dec — «ال ui مش مظبوط هنا حسنه بشكل احترافي ومنظم»): a media type's settings in four groups, every box of a row
+// on one line at one height (the count's joined box too), what the model is good at a line of its own under its row — at 1440, 820, 390
+test('the campaign\'s media settings: four groups, a row\'s boxes on one line at one height, the model\'s words under its row — desktop, upright tablet, phone', async ({ page }) => {
+  await start(page, { mktVideoTools: { linked: ['magnific', 'higgsfield'] } });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click();
+  await expect(pg(page).locator('[data-cw-vt1]')).toBeVisible();
+  await pg(page).locator('#cw-md-tool').click(); await page.getByRole('option', { name: 'Higgsfield', exact: true }).click();
+  await expect(pg(page).locator('[data-cw-vt1]')).toHaveAttribute('data-cw-vt1', 'higgsfield');
+  const set = pg(page).locator('[data-cw-media="video"]');
+  await expect(set.locator('[data-cw-grp]')).toHaveCount(4);
+  expect(await set.locator('[data-cw-grp] .cw-grp-t').allTextContents()).toEqual(['العدد والمقاس', 'أداة التوليد', 'الملفات والمراجع', 'التعليمات']);
+  const boxes = (ids) => page.evaluate((list) => list.map((s) => { const el = document.querySelector('#pg-marketing ' + s); const r = el.getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height), x: Math.round(r.left), w: Math.round(r.width) }; }), ids);
+  const counts = ['[data-cw-counts] .cnt-ctl', '#cw-sz-video', '#cw-dur'];
+  const model = ['#cw-md-tool', '#cw-md-co', '#cw-md-video'];
+  for (const [w, cols] of [[1440, 3], [820, 3], [390, 1]]) {
+    await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150);
+    for (const row of [counts, model]) {
+      const b = await boxes(row);
+      expect(new Set(b.map((x) => x.h)).size, w + ': one height').toBe(1);
+      if (cols > 1) expect(new Set(b.map((x) => x.top)).size, w + ': one line').toBe(1);
+      else { expect(new Set(b.map((x) => x.x)).size, w + ': one column').toBe(1); expect(new Set(b.map((x) => x.w)).size).toBe(1); }
+    }
+    // the model's words under its row, not under one box
+    const note = await boxes(['[data-cw-md-note]']); const md = await boxes(['#cw-md-video']);
+    expect(note[0].top).toBeGreaterThan(md[0].top + md[0].h);
+    await expect(set.locator('#cw-md-video').locator('xpath=ancestor::div[contains(@class,"field")][1]').locator('.help')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), w + ': no sideways scroll').toBe(true);
+  }
+  await expect(set.locator('[data-cw-md-note]')).toContainText('على Higgsfield');
+});

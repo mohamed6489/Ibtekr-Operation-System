@@ -494,3 +494,26 @@ test('adsAsk (2026-12-01-rival-ads.md): «آخر إعلانات المنافسي
   assert.equal(W.adsAsk('', names), null); assert.equal(W.adsAsk('إعلانات المنافسين ' + 'x'.repeat(200), names), null);
   assert.deepEqual(plain(W.adsAsk('آخر إعلانات المنافسين')), { q: '', days: 3 }, 'no list given');
 });
+
+// video tools phase ز (Safwat 5 Dec — the way first, each scene its own: decisions 37, 38 and 42): a video piece is ready when each scene
+// has what its way takes — its frame, its video, its words — and a scene of its own keeps its model's seconds
+test('phase ز: a video scene is ready by its way — its frame («من صورة» · «حركته على صورة المنتج»), its video (the «من فيديو مرجعي» ways), its words («من وصف بس»)', () => {
+  const piece = (way, scenes) => ({ kind: 'فيديو', model: 'minimax/h3/image-to-video', way, dur: 10, scenes });
+  assert.equal(W.built(piece(undefined, [{ img: 'a.png' }, { img: null }])), false, 'an old piece: every scene its frame');
+  assert.equal(W.built(piece(undefined, [{ img: 'a.png' }, { img: 'b.png' }])), true);
+  assert.equal(W.built(piece('text', [{ idea: 'لقطة قريبة' }, { idea: '  ' }])), false, 'from words: every scene its words');
+  assert.equal(W.built(piece('text', [{ idea: 'لقطة قريبة' }, { idea: 'القعدة' }])), true, 'no frame needed');
+  assert.equal(W.built(piece('edit', [{ src: { path: 'c/src-x.mp4' } }])), true, 'the video it changes, no frame');
+  assert.equal(W.built(piece('ref', [{ img: 'a.png' }])), false, 'a reference video needed');
+  assert.equal(W.built(piece('motion', [{ src: { path: 'c/src-x.mp4' } }])), false, 'the motion goes onto a frame');
+  assert.equal(W.built(piece('motion', [{ img: 'a.png', src: { path: 'c/src-x.mp4' } }])), true);
+  // a scene of its own: its way, not the piece's
+  assert.equal(W.built(piece('image', [{ img: 'a.png' }, { idea: 'من الكلام', pick: { way: 'text', tool: 'veo', model: 'veo-3.1-lite-generate-preview' } }])), true);
+  assert.equal(W.sceneWay(piece('image', []), { pick: { way: 'nope' } }), 'image', 'an unknown way = the piece\'s');
+});
+
+test('phase ز: a scene of its own keeps its model\'s seconds — one scene\'s seconds and «مدة المشهد الواحد» for all', () => {
+  const p = { kind: 'فيديو', model: 'seedance-2.5', way: 'image', dur: 10, sceneCount: 2, scenes: [{ n: 1, d: 5 }, { n: 2, d: 5, pick: { way: 'image', tool: 'magnific', model: 'kling-2.5' } }] };
+  assert.equal(W.setSceneD(p, 1, 7), ''); assert.equal(p.scenes[1].d, 5, 'Kling 2.5 takes 5 or 10 — 7 is 5');
+  assert.equal(W.setSceneDur(p, 8), ''); assert.deepEqual([p.scenes[0].d, p.scenes[1].d, p.dur], [8, 10, 18], 'the scene of its own its nearest length, the video their sum');
+});

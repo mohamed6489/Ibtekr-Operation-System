@@ -122,6 +122,8 @@ export const transferEvents = (ws, sinceIso) => (Array.isArray(ws) ? ws : []).fi
 
 // ---------------------------------------------------------------- the rules
 export const CHANNEL_LABEL = { wa1: 'واتساب 1', wa2: 'واتساب 2', wa3: 'واتساب الأوردرات', messenger: 'ماسنجر', instagram: 'إنستجرام' };
+// a channel's label in a rule's conditions: the fixed ones above, a WhatsApp number added later «واتساب N» (0214)
+export const channelLabel = (ch) => CHANNEL_LABEL[ch] ?? (/^wa[1-9][0-9]?$/.test(String(ch ?? '')) ? 'واتساب ' + String(ch).slice(2) : String(ch ?? ''));
 // 2026-11-30-wa-orders.md decision 2: a template whose «القنوات» is «واتساب الأوردرات» goes out on the orders' number (wa3) — free text,
 // any time — and that number carries nothing else
 export const ORDERS_CHANNEL = 'wa3';
@@ -187,12 +189,15 @@ export function varsFor(ev, ctx = {}) {
 export const withOptOut = (t) => (/إيقاف/.test(t) ? t : String(t).trim() + '\n\nاكتب «إيقاف» لو مش عايز رسايل عروض.');
 
 // ---------------------------------------------------------------- how a WhatsApp / Messenger send goes out
-// wa1 (Meta Cloud API): free text inside the 24-hour window, else the approved template (owner's decision 1); Messenger /
-// Instagram: inside the window only (decision 4); wa2 / wa3 (the bridge): the bridge sends whatever is queued
-export function sendMode({ channel, lastInAt, template, nowMs }) {
-  if (channel === 'wa2' || channel === ORDERS_CHANNEL) return 'text'; // the bridge's numbers (QR): no window, no template
+// a WhatsApp number on Meta's Cloud API (wa1, and since 0214 any number linked there — the makers' wa2 too): free text inside the
+// 24-hour window, else the approved template (owner's decision 1); Messenger / Instagram: inside the window only (decision 4); a number
+// on the QR bridge (wa2 / wa3 by default — `kind` says, the row's own): the bridge sends whatever is queued
+export function sendMode({ channel, kind, lastInAt, template, nowMs }) {
+  const wa = /^wa[1-9][0-9]?$/.test(String(channel ?? ''));
+  const qr = kind ? kind === 'qr' : channel === 'wa2' || channel === ORDERS_CHANNEL;
+  if (wa && qr) return 'text'; // the bridge's numbers (QR): no window, no template
   if (windowOpen(lastInAt, nowMs)) return 'text';
-  if (channel === 'wa1' && isObj(template) && typeof template.wa_template === 'string' && template.wa_template) return 'template';
+  if (wa && isObj(template) && typeof template.wa_template === 'string' && template.wa_template) return 'template';
   return null;
 }
 // a template's variable is one line for Meta (a new line, a tab or 5+ spaces in it is refused — 132018): {المنتجات}' lines join
@@ -203,7 +208,8 @@ export const paceGap = (settings, rand = Math.random()) => Math.round((settings.
 export const dueAfter = (rule, settings, nowMs) => { const t = nowMs + Math.max(0, Number(rule.delay_min) || 0) * MIN; return inHours(settings, t) ? new Date(t).toISOString() : nextOpenAt(settings, t); };
 
 // what to do for a rule that fired on an event: the row of cs_auto_runs to write (and the text / mode when it sends)
-// ctx: { channel, lastInAt, customer: { blocked, merged, autoConsent, consent }, vars, sentToday, cap }
+// ctx: { channel, kind?, aud?, lastInAt, customer: { blocked, merged, autoConsent, consent }, vars, sentToday, cap } — kind / aud: the
+// WhatsApp number's own (0214; wa2 the makers' and on the bridge when none is given)
 export function decide({ rule, template, ev, ctx, settings, nowMs }) {
   const skip = (code) => ({ result: 'skipped', code });
   if (!settings.live) return skip('off');
@@ -215,14 +221,15 @@ export function decide({ rule, template, ev, ctx, settings, nowMs }) {
   const c = isObj(ctx.customer) ? ctx.customer : {};
   if (c.blocked) return skip('blocked');
   if (c.merged) return skip('merged');
-  if (template.lib === 'vendors' ? ctx.channel !== 'wa2' : ctx.channel === 'wa2') return skip('channel');
+  const aud = ctx.aud ?? (ctx.channel === 'wa2' ? 'vendors' : 'customers'); // a makers' number writes the makers' templates only
+  if (template.lib === 'vendors' ? aud !== 'vendors' : aud === 'vendors') return skip('channel');
   { const want = channelOfTemplate(template); if (want ? ctx.channel !== want : ctx.channel === ORDERS_CHANNEL) return skip('channel'); } // the orders' number: its templates only
   if (template.lib === 'customers' && c.autoConsent === false) return skip('consent');
   if (ev.type === 'cart' && c.consent === false) return skip('consent'); // a cart message is marketing: the marketing consent too
   if (!ctx.channel) return skip('no_channel');
   const filled = fill(template.body, ctx.vars);
   if (filled.missing.length) return skip('missing_var');
-  const mode = sendMode({ channel: ctx.channel, lastInAt: ctx.lastInAt, template, nowMs });
+  const mode = sendMode({ channel: ctx.channel, kind: ctx.kind, lastInAt: ctx.lastInAt, template, nowMs });
   if (!mode) return skip('window');
   const text = ev.type === 'cart' ? withOptOut(filled.text) : filled.text;
   const due = dueAfter(rule, settings, nowMs);

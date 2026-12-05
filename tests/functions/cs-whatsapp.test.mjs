@@ -51,29 +51,39 @@ test('the webhook: a customer\'s message with the profile name, a status of ours
   const m = parseWaWebhook(env('messages', { contacts: [{ wa_id: '201012345678', profile: { name: 'منى' } }], messages: [{ from: '201012345678', id: 'wamid.AAA', timestamp: '1762250000', type: 'text', text: { body: 'السلام عليكم' }, context: { id: 'wamid.ZZZ' } }, { from: '201012345678', id: 'wamid.R', type: 'reaction', reaction: {} }], statuses: [{ id: 'wamid.OUT', status: 'failed', timestamp: '1762250001', recipient_id: '201012345678', errors: [{ code: 131047 }] }, { id: 'wamid.OUT2', status: 'deleted' }] }));
   assert.equal(m.entries[0].id, WABA); assert.equal(m.entries[0].phoneId, PHONE);
   const [inn, react, st] = m.entries[0].events;
-  assert.deepEqual(inn, { type: 'in', waId: '201012345678', name: 'منى', id: 'wamid.AAA', at: 1762250000000, text: 'السلام عليكم', kind: 'text', replyTo: 'wamid.ZZZ', media: null });
-  assert.deepEqual(react, { type: 'other', field: 'messages_reaction' });
-  assert.deepEqual(st, { type: 'status', id: 'wamid.OUT', status: 'failed', at: 1762250001000, waId: '201012345678', error: 'wa_131047' });
+  assert.deepEqual(inn, { type: 'in', waId: '201012345678', name: 'منى', id: 'wamid.AAA', at: 1762250000000, text: 'السلام عليكم', kind: 'text', replyTo: 'wamid.ZZZ', media: null, phoneId: PHONE });
+  assert.deepEqual(react, { type: 'other', field: 'messages_reaction', phoneId: PHONE });
+  assert.deepEqual(st, { type: 'status', id: 'wamid.OUT', status: 'failed', at: 1762250001000, waId: '201012345678', error: 'wa_131047', phoneId: PHONE });
   assert.equal(m.entries[0].events.length, 3, 'an unknown status is dropped');
   const e = parseWaWebhook(env('smb_message_echoes', { message_echoes: [{ from: '201000000001', to: '201012345678', id: 'wamid.E', timestamp: '1762250100', type: 'text', text: { body: 'تمام' } }] }));
-  assert.deepEqual(e.entries[0].events[0], { type: 'echo', waId: '201012345678', id: 'wamid.E', at: 1762250100000, text: 'تمام', kind: 'text' });
+  assert.deepEqual(e.entries[0].events[0], { type: 'echo', waId: '201012345678', id: 'wamid.E', at: 1762250100000, text: 'تمام', kind: 'text', phoneId: PHONE });
 });
 
 test('the history: the progress, each past message in or out with its original time; a declined share is an error code', () => {
   const h = parseWaWebhook(env('history', { history: [{ metadata: { phase: 1, chunk_order: 2, progress: 40 }, threads: [{ id: '201012345678', messages: [{ from: '201012345678', id: 'wamid.H1', timestamp: '1750000000', type: 'text', text: { body: 'عندكم مقاس كبير؟' } }, { from: '201000000001', to: '201012345678', id: 'wamid.H2', timestamp: '1750000060', type: 'image', image: {} }] }] }] }));
   const ev = h.entries[0].events;
-  assert.deepEqual(ev[0], { type: 'history_meta', phase: 1, chunk: 2, progress: 40 });
+  assert.deepEqual(ev[0], { type: 'history_meta', phase: 1, chunk: 2, progress: 40, phoneId: PHONE });
   assert.deepEqual([ev[1].type, ev[1].out, ev[1].text, ev[1].at], ['history', false, 'عندكم مقاس كبير؟', 1750000000000]);
   assert.deepEqual([ev[2].type, ev[2].out, ev[2].text, ev[2].waId], ['history', true, '[صورة]', '201012345678']);
   const d = parseWaWebhook(env('history', { history: [{ errors: [{ code: 2593109, title: 'declined' }] }] }));
-  assert.deepEqual(d.entries[0].events[0], { type: 'history_meta', error: 'wa_2593109' });
+  assert.deepEqual(d.entries[0].events[0], { type: 'history_meta', error: 'wa_2593109', phoneId: PHONE });
 });
 
 test('the contacts sync, another field, another object', () => {
   const c = parseWaWebhook(env('smb_app_state_sync', { state_sync: [{ type: 'contact', contact: { full_name: 'أحمد علي', phone_number: '+20 101 234 5678' }, action: 'add', metadata: { timestamp: '1' } }] }));
-  assert.deepEqual(c.entries[0].events[0], { type: 'contact', waId: '201012345678', name: 'أحمد علي', action: 'add' });
-  assert.deepEqual(parseWaWebhook(env('account_update', {})).entries[0].events[0], { type: 'other', field: 'account_update' });
+  assert.deepEqual(c.entries[0].events[0], { type: 'contact', waId: '201012345678', name: 'أحمد علي', action: 'add', phoneId: PHONE });
+  assert.deepEqual(parseWaWebhook(env('account_update', {})).entries[0].events[0], { type: 'other', field: 'account_update', phoneId: PHONE });
   assert.equal(parseWaWebhook({ object: 'page', entry: [] }), null);
+});
+
+test('0214: several numbers in one WhatsApp account — each event carries its own number (the entry keeps the first)', () => {
+  const two = { object: 'whatsapp_business_account', entry: [{ id: WABA, changes: [
+    { field: 'messages', value: { metadata: { phone_number_id: '1111111' }, messages: [{ from: '201012345678', id: 'wamid.1', timestamp: '1', type: 'text', text: { body: 'رقم 1' } }] } },
+    { field: 'messages', value: { metadata: { phone_number_id: '2222222' }, messages: [{ from: '201012345679', id: 'wamid.2', timestamp: '2', type: 'text', text: { body: 'رقم 2' } }] } },
+    { field: 'messages', value: { messages: [{ from: '201012345670', id: 'wamid.3', timestamp: '3', type: 'text', text: { body: 'من غير رقم' } }] } }] }] };
+  const p = parseWaWebhook(two);
+  assert.equal(p.entries[0].phoneId, '1111111');
+  assert.deepEqual(p.entries[0].events.map((e) => [e.id, e.phoneId]), [['wamid.1', '1111111'], ['wamid.2', '2222222'], ['wamid.3', null]]);
 });
 
 test('the send body and its answer; the sync bodies', () => {

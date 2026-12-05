@@ -255,10 +255,17 @@
       for (const f of list) { const r = await MK().upload(camp.id, f); if (!r.ok) { K.toast(r.message, 'error'); continue; } arr.push({ t: 'file', name: r.name, path: r.path }); }
       persist(); R(); } });
     const off = !can().create;
-    return U.FieldShell({ id: id + '-l', label, help }, h('div', { class: 'cw-files', 'data-cw-files': id },
-      off ? null : h('div', { class: 'cw-add' }, h('label', { class: 'btn btn-default sm', for: id + '-f', tabindex: '0', role: 'button', onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); up.click(); } } }, Icon('upload', 'sm'), h('span', null, 'ارفع')), up, li, Button({ size: 'sm', label: 'ضيف', onClick: add }),
-        tplKind ? Button({ size: 'sm', type: 'text', label: 'من قوالب التصميم', attrs: { 'data-tpl-from': id }, onClick: () => pickTpl(tplKind, arr) }) : null),
+    const el = U.FieldShell({ id: id + '-l', label, help }, h('div', { class: 'cw-files', 'data-cw-files': id },
+      off ? null : h('div', { class: 'cw-add' }, h('label', { class: 'btn btn-default sm', for: id + '-f', tabindex: '0', role: 'button', onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); up.click(); } } }, Icon('upload', 'sm'), h('span', null, 'ارفع')), up, li, Button({ size: 'sm', label: 'ضيف', onClick: add })),
       arr.length ? h('div', { class: 'cw-chips' }, arr.map((f, i) => h('span', { class: 'cw-f' }, Icon(fileIcon(f), 'sm'), h('span', { class: 'cw-fn', dir: 'auto' }, f.name), off ? null : U.IconButton({ icon: 'close', label: 'شيل ' + f.name, onClick: () => { arr.splice(i, 1); persist(); R(); } })))) : null));
+    // Safwat 5 Dec («ال alighment لسه مش مظبوط»): «من قوالب التصميم» on the field's label line, not at the end of its row — every files
+    // row the same «ارفع · the link · ضيف», so the rows of a step sit on one line under each other (decision 36)
+    if (tplKind && !off) {
+      const lab = el.querySelector(':scope > label');
+      const pick = Button({ size: 'sm', type: 'text', label: 'من قوالب التصميم', attrs: { 'data-tpl-from': id }, onClick: () => pickTpl(tplKind, arr) });
+      if (lab) { lab.classList.add('flabel'); const head = h('div', { class: 'cw-fhead' }); lab.replaceWith(head); head.append(lab, pick); } else el.prepend(pick);
+    }
+    return el;
   }
   // the count: typed by hand (Arabic digits too, committed on Enter / leaving the box / the arrows) or the + and −; the number in the
   // middle of its box (the owner 12 Nov — «الأرقام في البوكس مرحلة يمين… خليها في النص وأقدر أكتب الرقم بإيدي أو أدوس على + و −»)

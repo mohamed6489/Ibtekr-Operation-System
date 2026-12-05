@@ -252,6 +252,13 @@ Deno.test('0214: a number\'s role is its own — wa2 turned the customers\' make
   assertEquals([c1.seg, c1.vendor_id], ['vendors', '00000000-0000-4000-8000-0000000000e3']);
 });
 
+Deno.test('phase B (the security review): «channels» answers 503 when its own read failed — never an empty list that would end the numbers the bridge runs', async () => {
+  const { deps } = setup();
+  deps.db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE }, { fail: (c: any) => (c.table === 'cs_channels' && c.op === 'select' ? { code: '57P01', message: 'down' } : null) });
+  const out = await bridge(deps, { action: 'channels' });
+  assertEquals([out.res.status, out.body], [503, { error: 'unavailable' }]);
+});
+
 Deno.test('0216: any number by QR — «channels» lists the numbers whose kind is «qr» (never one on Meta); a new one gets its bridge state row on its first state; its messages and queue work like WhatsApp 1 / 2', async () => {
   const { db, deps } = setup({ cs_channels: [{ ...CHANNELS[0], kind: 'meta' }, CHANNELS[1], { id: 'wa12', name: 'واتساب 12 · العملاء', audience: 'customers', kind: 'qr', status: 'disconnected' }, { id: 'wa4', name: 'واتساب 4 · الفريق', audience: 'team', kind: 'qr', status: 'disconnected' }, { id: 'wa5', name: 'واتساب 5 · العملاء', audience: 'customers', kind: 'meta', status: 'connected' }] });
   assertEquals((await bridge(deps, { action: 'channels' })).body, { result: 'ok', channels: ['wa2', 'wa4', 'wa12'] }, 'the QR numbers only, in their order');

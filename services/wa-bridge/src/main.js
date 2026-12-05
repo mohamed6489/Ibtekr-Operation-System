@@ -13,14 +13,16 @@
 // are sent and reported («sent») — an automatic one (cs-wa gives one a call on a paced number) only to a number on WhatsApp, after
 // 2–4 s of «typing…», then 20–45 s before the next automatic one; the campaigns are sent one at a time as cs-wa's pacing allows
 // («campaign_next» / «campaign_result» — cs-wa answers them on a customers' number only).
-// A «logout» command from the admin (in the answer to «state») unlinks the number. A number that leaves the list (turned to Meta or
-// removed — the server never lets a linked one go) ends its session and its folder goes. Nothing of a message is logged.
+// A «logout» command from the admin (in the answer to «state») unlinks the number — nothing else ever logs a number out. A number
+// that leaves the list (turned to Meta or removed — the server never lets a linked one go) ends its socket; its folder goes at once
+// when it was never linked, else when the next read misses it too (sweep); a list that was not read keeps all. Nothing of a
+// message is logged.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
-import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, typingMs, autoGapMs } from './logic.js';
+import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs } from './logic.js';
 
 // Baileys 6 is CommonJS: its names sit on the namespace or on its default export, depending on the loader
 const lib = B.useMultiFileAuthState ? B : B.default;
@@ -139,17 +141,25 @@ function startChannel(channel) {
   outboxLoop(); campaignLoop(); heartbeat();
   return st;
 }
-// a number that left the list (turned to Meta, or removed — never one linked by QR: the server refuses that, 0216): its session ends,
-// logged out if it is open, and its folder goes, so an id taken again starts from a fresh QR
+// a number that left the list (turned to Meta, or removed — never one linked by QR: the server refuses that, 0216): its socket ends,
+// never logged out from here (the security review of phase B: a list the server got wrong must not unlink a phone — only the admin's
+// «logout» does); whether it was ever linked decides when its folder goes (sweep), so an id taken again starts from a fresh QR
 async function endChannel(channel, st) {
   st.stopped = true;
-  try { if (st.sock) { if (st.open) await st.sock.logout().catch(() => {}); st.sock.end(undefined); } } catch { /* closed already */ }
-  await fs.rm(path.join(DATA, channel), { recursive: true, force: true }).catch(() => {});
+  try { if (st.sock) st.sock.end(undefined); } catch { /* closed already */ }
   log.info({ channel }, 'session ended');
+  return Boolean(st.open) || (await credsLinked(channel));
+}
+// a session folder whose creds carry the phone's account was linked once (Baileys writes `me` when the QR is scanned)
+async function credsLinked(channel) {
+  try { const c = JSON.parse(await fs.readFile(path.join(DATA, channel, 'creds.json'), 'utf8')); return Boolean(c && c.me && c.me.id); }
+  catch { return false; }
 }
 
-// every minute: the server's list of QR numbers → start the new ones, end the ones that left; an answer that did not come keeps what runs
+// every minute: the server's list of QR numbers → start the new ones, end the ones that left; an answer that did not come keeps what
+// runs (cs-wa answers 503 when its own read failed), and a linked number's folder goes only when two reads in a row miss it
 const running = new Map();
+let misses = new Map();
 async function syncNumbers() {
   let wanted = null;
   try { wanted = numbersOf(await call('channels')); }
@@ -160,7 +170,10 @@ async function syncNumbers() {
   if (!wanted) return;
   const p = plan([...running.keys()], wanted);
   for (const ch of p.start) running.set(ch, startChannel(ch));
-  for (const ch of p.stop) { const st = running.get(ch); running.delete(ch); await endChannel(ch, st); }
+  const ended = [];
+  for (const ch of p.stop) { const st = running.get(ch); running.delete(ch); ended.push({ channel: ch, linked: await endChannel(ch, st) }); }
+  const s = sweep(misses, wanted, ended); misses = s.misses;
+  for (const ch of s.remove) { await fs.rm(path.join(DATA, ch), { recursive: true, force: true }).catch(() => {}); log.info({ channel: ch }, 'session folder removed'); }
   if (p.start.length || p.stop.length) log.info({ channels: [...running.keys()] }, 'numbers');
 }
 

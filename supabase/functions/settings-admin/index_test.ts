@@ -3,7 +3,7 @@
 // only in the answer and the field names only in the log; the site's keys tested first and saved only with confirm; a test and an
 // unlink; a member suspended through the RPC and banned. The fake database of ../_test/fakes.ts plays Vault with an rpc map; a
 // fake fetch answers the probes; no network.
-import { assert, assertEquals } from 'jsr:@std/assert@1';
+import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { handler } from './index.ts';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
 
@@ -80,8 +80,8 @@ Deno.test('a probe that fails keeps the key and says why; a platform without a p
   assertEquals(r2.body, { error: 'missing', field: 'key' }, 'emptying the key empties a required field'); assertEquals(JSON.parse(vault.resend).from, 'alerts@ibtekr.club', 'nothing changed');
   const r3 = await call(deps, { action: 'secret_set', name: 'resend', fields: { from: 'x@ibtekr.club' } });
   assertEquals(JSON.parse(vault.resend), { key: 're_' + 'k'.repeat(20), from: 'x@ibtekr.club' }, 'the omitted key stays');
-  const h = await call(deps, { action: 'secret_set', name: 'higgsfield', fields: { key: 'hf-' + 'q'.repeat(12) } });
-  assertEquals([h.res.status, h.body.test, h.body.link.ready], [200, null, true]);
+  const h = await call(deps, { action: 'secret_set', name: 'paymob', fields: { key: 'pm-' + 'q'.repeat(20) } });
+  assertEquals([h.res.status, h.body.test, h.body.link.ready], [200, null, true], 'a platform without a probe is saved untested');
   const m = await call(deps, { action: 'secret_set', name: 'mcp_higgsfield', fields: { url: 'https://mcp.higgsfield.ai/', name: 'Higgsfield MCP' } });
   assertEquals([m.res.status, m.body.link.fields.url, m.body.link.ready], [200, 'https://mcp.higgsfield.ai', true]);
   assertEquals((await call(deps, { action: 'secret_test', name: 'gemini' })).res.status, 404);
@@ -218,4 +218,17 @@ Deno.test('map («العقل الذكي» — Safwat 24 Nov «يظهر لكل ا
   assertEquals((await call(deps, { action: 'map' }, 'jwt-member')).res.status, 403);
   assertEquals((await call(deps, { action: 'map' }, 'jwt-nobody')).res.status, 401);
   assertEquals((await call(deps, { action: 'status' }, 'jwt-member')).res.status, 401);
+});
+
+// video tools phase F (Safwat 3 Dec — «عايز ابدل mcp ب api»): Higgsfield's API key, one field pasted as-is, checked by Higgsfield's own free
+// estimate with «Authorization: Key <the key>» — the key itself never shown back (its last 4 only)
+Deno.test('Higgsfield\'s key: one field as pasted («Key » dropped), checked by a free estimate on api.higgsfield.ai', async () => {
+  const seen: Array<{ url: string; auth: string | null; body: any }> = [];
+  const { deps, vault } = setup({ routes: { 'https://api.higgsfield.ai/estimate/bytedance/seedance-2.5/text-to-video': (init: RequestInit) => { seen.push({ url: 'estimate', auth: new Headers(init.headers).get('authorization'), body: JSON.parse(String(init.body)) }); return { status: 200, body: { usd: '0.42' } }; } } });
+  const r = await call(deps, { action: 'secret_set', name: 'higgsfield', fields: { key: '  Key hf_live_0123456789:abcdef  ' } });
+  assertEquals([r.res.status, r.body.test.ok, r.body.link.ready], [200, true, true], JSON.stringify(r.body));
+  assert(String(r.body.test.account).includes('$0.42'), r.body.test.account);
+  assertEquals(JSON.parse(vault.higgsfield), { key: 'hf_live_0123456789:abcdef' });
+  assertEquals([seen[0].auth, seen[0].body.duration, seen[0].body.resolution], ['Key hf_live_0123456789:abcdef', 5, '720p']);
+  assertFalse(JSON.stringify(r.body).includes('hf_live_0123456789'), 'the key never comes back');
 });

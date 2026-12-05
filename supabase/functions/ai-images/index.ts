@@ -77,8 +77,7 @@ import { veoAspect, veoDownload, veoPoll, veoSeconds, veoStart } from './provide
 import { falDownload, falInput, falResult, falStatus, falSubmit } from './providers/fal.ts';
 import { runwayDownload, runwayInput, runwaySubmit, runwayTask } from './providers/runway.ts';
 import { klingDownload, klingInput, klingSubmit, klingTask } from './providers/kling.ts';
-import { McpError, findKey, mcpClient, type McpClient } from '../_shared/mcp-client.ts';
-import { secretOf } from '../_shared/secrets.js';
+import { higgsfieldCancel, higgsfieldDownload, higgsfieldEstimate, higgsfieldInput, higgsfieldLinked, higgsfieldPresets, higgsfieldStatus, higgsfieldSubmit, higgsfieldUpload, videoHosts } from './providers/higgsfield.ts';
 import { aiSettings } from '../_shared/ai-content.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { BridgeError, magnificMcp, randomText, type Bridge, type Tokens } from './providers/magnific-mcp.ts';
@@ -99,17 +98,20 @@ export type Deps = {
   bridge?: Bridge; // decision 11: the Magnific site's MCP (OAuth + tools) — the system's own client
   providers?: Record<string, Provider>; // phase 11: the direct image providers (openai / gemini) beside Magnific
   tts?: (req: { text: string; voiceId: string | null; model: string | null }) => Promise<{ bytes: Uint8Array; mime: string }>; // phase 11: ElevenLabs direct
-  mcp?: (url: string, token: string | null) => McpClient; // phase 11 (decision 4): a linked MCP server — Higgsfield's video tools
   resolve?: (host: string) => Promise<string[] | null>; // ref_link: the host's addresses (null = the runtime cannot resolve) — tests stub it
   veo?: { start: (req: { model: string; prompt: string; image: { bytes: Uint8Array; mime: string } | null; aspect: string; seconds: number }) => Promise<string>; poll: (op: string) => Promise<{ done: boolean; uri?: string; error?: string }>; download: (uri: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // phase 11: Veo direct
   fal?: { submit: (model: string, input: Json) => Promise<{ request: string; status: string; result: string }>; status: (url: string) => Promise<{ done: boolean; error?: string }>; result: (url: string) => Promise<{ url?: string; error?: string }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // video tools phase B: fal.ai with its key
   runway?: { submit: (body: Json) => Promise<string>; task: (id: string) => Promise<{ done: boolean; url?: string; error?: string }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // video tools phase D: Runway with its key
   kling?: { submit: (model: string, body: Json) => Promise<string>; task: (id: string) => Promise<{ done: boolean; url?: string; error?: string }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }> }; // video tools phase E: Kling direct with its key
+  // video tools phase F: Higgsfield with its API key (no MCP) — the frame and a source video through its own upload link, a queued clip cancelled for real, Genjutsu Restyle's styles
+  higgsfield?: { estimate: (model: string, input: Json) => Promise<number>; submit: (model: string, input: Json, idem: string) => Promise<string>; status: (id: string) => Promise<{ done: boolean; url?: string; error?: string; queued?: boolean }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }>;
+    upload: (bytes: Uint8Array) => Promise<string>; cancel: (id: string) => Promise<'canceled' | 'started' | 'not_found'>; presets: () => Promise<{ id: string; name: string }[]> };
 };
 
 const ACTIONS = ['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
   'video_clip', 'video_voice', 'video_music', 'video_upload', 'video_assemble', 'video_poll', // 9.5.5 (decisions 57–64)
-  'video_tools', 'video_quote']; // the campaign's video tool (2026-11-30-video-tools.md, phase A)
+  'video_tools', 'video_quote', // the campaign's video tool (2026-11-30-video-tools.md, phase A)
+  'video_cancel', 'video_presets']; // phase F: a queued Higgsfield clip cancelled for real · Genjutsu Restyle's styles
 const SHARE_SECONDS = 7 * 24 * 3600; // a shared photo's link lives a week (the bridge uploads it to the site within that)
 const MAX_WEBP_B64 = 14_000_000; // ≈ 10 MB of WebP
 const STUDIO_BUCKET = 'studio';
@@ -1463,6 +1465,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     if (action === 'video_poll') return await videoPoll(deps, who, args);
     if (action === 'video_tools') return await videoTools(deps, who);
     if (action === 'video_quote') return await videoQuote(deps, who, args);
+    if (action === 'video_cancel') return await videoCancel(deps, who, args);
+    if (action === 'video_presets') return await videoPresets(deps, who);
     if (!who.admin) return json(401, { error: 'unauthorized' });
     // the probe's outcome is kept as an ai_runs row (label 'probe', 0 credits: configured = the key is set, status = the
     // provider's HTTP status, shape = keys and types only) so the T2 diagnosis can be read from the database — never the key
@@ -1505,24 +1509,31 @@ async function newJob(deps: Deps, who: Who, req: Json, row: Json): Promise<Json 
 }
 // a run row a generation call (decision 64): the throttle applies, no credits
 // a direct provider's run (usd > 0) is reserved in USD against the content cap first (security review: no paid call outside the cap)
-// a tool that bills in credits (Higgsfield, Magnific's API — decision 12): its credits reserved on its own monthly cap (0187), the
-// run row marked with the tool either way
-type VOpts = { tool?: string; credits?: number; cap?: number | null };
-async function videoRun(deps: Deps, who: Who, label: string, work: () => Promise<Json>, usd = 0, usdCap: number | null = null, vo: VOpts = {}): Promise<Response> {
+// a tool that bills in credits (Magnific's API, Runway, Kling — decision 12): its credits reserved on its own monthly cap (0187), the
+// run row marked with the tool either way; a refusal names its tool and, when the tool says why in our own words (Higgsfield — phase F:
+// the key · the balance · the model · the input · blocked · its queue), that word — never the tool's own text
+const WHY = /^(auth|balance|model|input|blocked|queue|upload)$/;
+// vo.cents: the tool's «credits» are US cents (Higgsfield — phase F: its own monthly cap in USD) — its cap said back in dollars
+type VOpts = { tool?: string; credits?: number; cap?: number | null; cents?: boolean };
+async function videoRun(deps: Deps, who: Who, label: string, work: (run: number) => Promise<Json>, usd = 0, usdCap: number | null = null, vo: VOpts = {}): Promise<Response> {
   const row = { created_by: who.uid, action: 'image', source: 'video', label };
   const credited = typeof vo.credits === 'number' && vo.credits > 0 && !!vo.tool;
   const run = credited ? await startRunCredits(deps, row, vo.tool as string, vo.cap ?? null, vo.credits as number) : usd > 0 ? await startRunUsd(deps, row, usd, usdCap) : await startRun(deps, row, 0, null);
-  if (run.result === 'cap') return credited ? json(402, { error: 'credit_cap', tool: vo.tool, cap: vo.cap ?? null, used: 'used' in run ? run.used : null, need: vo.credits }) : json(402, { error: 'ai_cap' });
+  const $ = (n: number | null) => (n == null ? null : vo.cents ? Math.round(n) / 100 : n);
+  if (run.result === 'cap') return credited ? json(402, { error: 'credit_cap', tool: vo.tool, cap: $(vo.cap ?? null), used: 'used' in run ? $(Number(run.used) || 0) : null, need: $(vo.credits as number), ...(vo.cents ? { unit: 'usd' } : {}) }) : json(402, { error: 'ai_cap' });
   if (run.result === 'busy') return json(429, { error: 'busy' });
   if (run.result !== 'ok') return json(502, { error: 'ai_error' });
   try {
-    const out = await work();
+    const out = await work(run.id);
     await finishRun(deps, run.id, { status: 'ok', credits: credited ? vo.credits : 0, cost_usd: usd, output: out, ...(vo.tool ? { tool: vo.tool } : {}) });
     return json(200, { result: 'ok', ...out });
   } catch (e) {
     if (e instanceof BridgeError) { await finishRun(deps, run.id, { status: 'error', error: e.kind, credits: 0, cost_usd: 0 }); return bridgeFail(e); }
-    if (e instanceof McpError) { await finishRun(deps, run.id, { status: 'error', error: e.kind, credits: 0, cost_usd: 0, output: { status: e.status, detail: e.detail } }); return json(e.kind === 'not_linked' ? 503 : e.kind === 'busy' ? 429 : 502, { error: e.kind, status: e.status, detail: e.detail, provider: 'higgsfield' }); }
-    if (e instanceof ProviderError) { await finishRun(deps, run.id, { status: 'error', error: e.kind, credits: 0, cost_usd: 0, output: { status: e.status, detail: e.detail } }); return json(e.kind === 'not_configured' ? 503 : e.kind === 'busy' ? 429 : e.kind === 'refused' ? 200 : 502, e.kind === 'refused' ? { result: 'refused' } : { error: e.kind, status: e.status }); }
+    if (e instanceof ProviderError) {
+      await finishRun(deps, run.id, { status: 'error', error: e.kind, credits: 0, cost_usd: 0, output: { status: e.status, detail: e.detail } });
+      return json(e.kind === 'not_configured' ? 503 : e.kind === 'busy' ? 429 : e.kind === 'refused' ? 200 : 502, e.kind === 'refused' ? { result: 'refused' }
+        : { error: e.kind, status: e.status, ...(vo.tool ? { provider: vo.tool } : {}), ...(typeof e.detail === 'string' && WHY.test(e.detail) ? { why: e.detail } : {}) });
+    }
     await finishRun(deps, run.id, { status: 'error', error: 'failed', credits: 0, cost_usd: 0 }); throw e;
   }
 }
@@ -1545,16 +1556,13 @@ function campaignTool(cfg: ImgCfg, w: Json, p: Json): VPick {
   const own = typeof vt.tool === 'string' && VT.tool(vt.tool) ? vt.tool as string : null;
   const vd = videoPick(cfg.ai); const tool: string = own ?? VT.fromProvider(vd.provider);
   const pm = typeof p.model === 'string' ? p.model : '';
-  if (VT.has(tool, pm)) return { tool, model: pm, own: !!own };
-  if (!own && tool === 'higgsfield' && HF_MODEL[pm]) return { tool, model: HF_MODEL[pm], own: false };
+  const known: string | null = VT.canon(tool, pm); // its own id, or one from before phase F read as its API model (Higgsfield's old map)
+  if (known) return { tool, model: known, own: !!own };
   if (!own && tool === 'veo' && VT.has('veo', String(vd.model))) return { tool, model: String(vd.model), own: false };
   return { tool, model: VT.model(tool, '').id, own: !!own };
 }
 // a credits tool's monthly cap (settings «ai» video_credits.<tool>, decision 12) — null = none
 const creditCap = (cfg: ImgCfg, tool: string): number | null => { const c = isObj(cfg.ai) && isObj(cfg.ai.video_credits) ? cfg.ai.video_credits[tool] : null; return Number.isInteger(c) && c >= 0 ? c : null; };
-async function paused(deps: Deps, key: string): Promise<boolean> {
-  try { const { data, error } = await deps.db.rpc('integration_paused', { p_key: key }); return !error && data === true; } catch { return false; }
-}
 async function startRunCredits(deps: Deps, row: Json, tool: string, cap: number | null, credits: number) {
   const { data, error } = await deps.db.rpc('ai_video_credits_start', { p_row: row, p_tool: tool, p_cap: cap, p_credits: credits, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
   if (error || !isObj(data)) return { result: 'error' as const };
@@ -1562,16 +1570,69 @@ async function startRunCredits(deps: Deps, row: Json, tool: string, cap: number 
   if (data.result === 'ok' && Number.isInteger(id)) return { result: 'ok' as const, id };
   return { result: data.result === 'busy' ? 'busy' as const : data.result === 'cap' ? 'cap' as const : 'error' as const, used: Number(data.used) || 0 };
 }
-// Higgsfield's own quote of one clip (estimate_video_cost — no job, no spend): its credits rounded up, or null
-async function hfQuote(client: McpClient, params: Json): Promise<number | null> {
-  const n = Number(findKey(await client.callTool('estimate_video_cost', { params }), ['credits_exact', 'credits']));
-  return Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null;
+// video tools phase F (Safwat 3 Dec — «عايز ابدل mcp ب api» · «حطلي موديلات الفيديوهات بس»): Higgsfield with its API key — one
+// field pasted as-is from «الربط بالمنصات» (Vault app_higgsfield → HIGGSFIELD_API_KEY; a paused Higgsfield has none — app_secret_env)
+const hfOn = (deps: Deps) => !!deps.higgsfield && higgsfieldLinked(deps.env);
+// its own monthly cap in USD (Safwat: «حد لوحده لـ Higgsfield» — the settings row «ai» video_usd.higgsfield, dollars; IBVideoCaps):
+// reserved in cents on ai_video_credits_start (0187) — not on the AI budget, so a Higgsfield month never stops the assistants
+const usdCapCents = (cfg: ImgCfg, tool: string): number | null => { const c = isObj(cfg.ai) && isObj(cfg.ai.video_usd) ? Number(cfg.ai.video_usd[tool]) : NaN; return Number.isFinite(c) && c >= 0 ? Math.round(c * 100) : null; };
+const HF_SOURCE_MAX = 50 * 1024 * 1024; // a source video (the upload's own limit — the function's memory)
+const HF_RESEND_MS = 24 * 3600 * 1000; // a clip sent with no answer is asked again with its key for a day at most
+// a scene's source video: one the member uploaded (<campaign>/src-<random>.mp4) or a clip made before in the campaign (vid-…mp4)
+const hfSourceOk = (cid: string, path: unknown) => typeof path === 'string' && (new RegExp('^' + cid + '/src-[a-z0-9]{8,24}\\.mp4$').test(path) || (videoPathOk(cid, path) && /\.mp4$/i.test(path)));
+async function hfVideoBytes(deps: Deps, path: string): Promise<Uint8Array | null> {
+  const { data, error } = await deps.db.storage.from(MKT_BUCKET).download(path);
+  if (error || !data || data.size > HF_SOURCE_MAX) return null;
+  const bytes = new Uint8Array(await data.arrayBuffer()); return bytes.length && bytes.length <= HF_SOURCE_MAX ? bytes : null;
 }
-const hfRatio = (size: unknown) => String(size === '4:5' ? '9:16' : size ?? '9:16');
-async function hfLink(deps: Deps): Promise<Json | null> {
-  const link = await secretOf(deps.db, 'mcp_higgsfield') as Json | null;
-  return deps.mcp && isObj(link) && typeof link.url === 'string' && !(await paused(deps, 'higgsfield')) ? link : null;
+async function signedOf(deps: Deps, path: string): Promise<string | null> {
+  const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(path, FAL_IMAGE_SECONDS);
+  return typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
 }
+// a scene's request to Higgsfield from the campaign and the catalog (IBVideoTools — `hf`): the scene's frame and its source video by
+// Higgsfield's own upload ('upload' — for a clip) or our signed links ('sign' — for a price, nothing uploaded); the sound, the quality
+// (720p unless the campaign picked another), the shape (the campaign's size) and a style as the campaign has them. → { body, audio } |
+// { error } — a frame, a source video or a style the model needs and the scene / campaign has not got (nothing sent, nothing uploaded)
+async function hfPrepare(deps: Deps, cid: string, p: Json, w: Json, k: number, m: Json, mode: 'upload' | 'sign'): Promise<{ body: Json; audio: boolean } | { error: Response }> {
+  const media: Json = isObj(w.media) && isObj(w.media.video) ? w.media.video : {};
+  const scenes: Json[] = Array.isArray(p.scenes) ? p.scenes.filter(isObj) : []; const sc = scenes[k];
+  if (!sc) return { error: json(400, { error: 'bad_request', field: 'scene' }) };
+  const S: Json = m.hf; const img = typeof sc.img === 'string' && campaignPathOk(cid, sc.img) ? sc.img : null;
+  const src = isObj(sc.src) && hfSourceOk(cid, sc.src.path) ? String(sc.src.path) : null;
+  if (S.need && !img) return { error: json(400, { error: 'bad_request', field: 'image' }) };
+  if (S.vid && !src) return { error: json(400, { error: 'bad_request', field: 'source' }) };
+  const preset = typeof media.preset === 'string' ? media.preset : null;
+  if (S.preset && !preset) return { error: json(400, { error: 'bad_request', field: 'preset' }) };
+  const wantImg = !!img && !!(S.img || S.refs); let image: string | null = null; let video: string | null = null;
+  if (mode === 'sign') {
+    image = wantImg ? await signedOf(deps, img as string) : null; video = src ? await signedOf(deps, src) : null;
+  } else {
+    if (wantImg) { const f = await download(deps.db, MKT_BUCKET, img as string); if (!f) return { error: json(400, { error: 'bad_request', field: 'image' }) }; image = await deps.higgsfield!.upload(f.bytes); }
+    if (src) { const b = await hfVideoBytes(deps, src); if (!b) return { error: json(400, { error: 'bad_request', field: 'source' }) }; video = await deps.higgsfield!.upload(b); }
+  }
+  if ((S.need && !image) || (S.vid && !video)) return { error: json(400, { error: 'bad_request', field: S.vid && !video ? 'source' : 'image' }) };
+  const audio = media.voice === 'native' && !!m.audio; // the model's own sound only when the campaign wants it (decision 8)
+  const prompt = line([sc.idea, sc.cam ? 'camera: ' + sc.cam : '', sc.text ? 'on-screen text: ' + sc.text : '', media.notes].filter(Boolean).join('. '), 1500);
+  const body = higgsfieldInput(m, { prompt, image, video, seconds: Number(sc.d) || 5, audio,
+    quality: VT.quality('higgsfield', m.id, media.quality), shape: VT.shape('higgsfield', m.id, String(p.size ?? '9:16'), !!image), preset });
+  if (!body) return { error: json(400, { error: 'bad_request', field: 'model' }) };
+  return { body, audio };
+}
+// Higgsfield's own price refused before any spend: the key (401) = not linked, its queue or a blocked model = busy, the rest = no quote
+const hfQuoteFail = (e: unknown) => (e instanceof ProviderError && e.kind === 'not_configured' ? json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' })
+  : e instanceof ProviderError && e.kind === 'busy' ? json(429, { error: 'busy', provider: 'higgsfield', ...(typeof e.detail === 'string' && WHY.test(e.detail) ? { why: e.detail } : {}) })
+  : json(502, { error: 'quote', provider: 'higgsfield', ...(e instanceof ProviderError && typeof e.detail === 'string' && WHY.test(e.detail) ? { why: e.detail } : {}) }));
+// a submission whose answer was lost (a timeout, the network, Higgsfield's 5xx): it may have been taken — asked again only with the
+// same key and body (Idempotent requests: the first request comes back, never a second clip); its queue full (429) or a refusal = not taken
+const hfUnsure = (e: unknown) => e instanceof ProviderError && e.kind === 'busy' && (e.detail === 'timeout' || e.detail === 'network' || (typeof e.status === 'number' && e.status >= 500));
+// a clip Higgsfield never charges (failed · nsfw · canceled · not on the account): its reserved cents back on the cap
+async function hfRefund(deps: Deps, run: unknown) {
+  const id = Number(run); if (!Number.isInteger(id) || id <= 0) return;
+  const { error } = await deps.db.from('ai_runs').update({ credits: 0 }).eq('id', id).eq('tool', 'higgsfield');
+  if (error) console.error('ai_runs refund failed', error.code ?? '');
+}
+// a job's data once Higgsfield took the request: its body and key are no longer needed (the request id is the job's thread)
+const hfQuiet = (d: Json) => { const o = { ...d }; delete o.hf_body; delete o.hf_idem; return o; };
 
 async function videoClip(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'clip', args); if ('error' in got) return got.error;
@@ -1661,36 +1722,33 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
       return { job: jobView(job) };
     }, 0, null, { tool: 'kling', credits, cap: creditCap(cfg, 'kling') });
   }
-  if (pick.tool === 'higgsfield') { // phase 11 (decisions 4 / 15): Higgsfield's MCP server linked from the settings (mcp_higgsfield: url + token) — a scene at a time
-    const link = await hfLink(deps); // not linked or paused = refused (video tools decision 6)
-    if (!link) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+  if (pick.tool === 'higgsfield') { // video tools phase F: Higgsfield with its API key — a scene at a time: its frame and source video through Higgsfield's upload, its own price, the cents reserved on its own cap, the request kept on the job with its key and finished by video_poll
+    if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' }); // not linked or paused = refused (decision 6)
     if (chained) return json(400, { error: 'bad_request', field: 'method' });
-    const sc = scenes[req.scene]; const hfModel = pick.model; const seconds = VT.clipSeconds('higgsfield', hfModel, Number(sc.d) || 5);
-    const key = campaignPathOk(req.campaignId, img) ? await download(deps.db, MKT_BUCKET, img) : null;
-    const prompt = line([sc.idea, sc.cam ? 'camera: ' + sc.cam : '', sc.text ? 'on-screen text: ' + sc.text : '', media.notes].filter(Boolean).join('. '), 1500);
-    const client = deps.mcp!(link.url, typeof link.token === 'string' ? link.token : null);
-    // Higgsfield's own quote, then its credits reserved on its monthly cap before the clip (video tools decision 12)
-    let credits: number | null = null; try { credits = await hfQuote(client, { model: hfModel, duration: seconds, aspect_ratio: hfRatio(p.size) }); } catch { credits = null; }
-    if (credits == null) return json(502, { error: 'quote', provider: 'higgsfield' });
-    return await videoRun(deps, who, videoLabel(p, 'المشهد ' + (req.scene + 1)), async () => {
-      let mediaId: string | null = null;
-      if (key) {
-        const up = await client.callTool('media_upload', { file_name: 'scene-' + (req.scene + 1) + '.' + img.split('.').pop(), content_type: key.mime, type: 'image' });
-        const putUrl = findKey(up, ['upload_url', 'uploadUrl', 'presigned_url', 'url']); const id = findKey(up, ['media_id', 'mediaId', 'id']);
-        let put: URL | null = null; try { put = typeof putUrl === 'string' ? new URL(putUrl) : null; } catch { put = null; }
-        if (!put || !mcpHostOk(deps, link.url, put) || typeof id !== 'string') throw new McpError('mcp_error', null, 'media_upload');
-        const r = await (deps.fetch ?? fetch)(put.href, { method: 'PUT', headers: { 'Content-Type': key.mime }, body: key.bytes as BodyInit, redirect: 'error', signal: AbortSignal.timeout(60_000) });
-        if (!r.ok) throw new McpError('mcp_error', r.status, 'upload put');
-        await client.callTool('media_confirm', { media_id: id });
-        mediaId = id;
-      }
-      const gen = await client.callTool('generate_video', { params: { model: hfModel, prompt, aspect_ratio: hfRatio(p.size), duration: seconds, ...(mediaId ? { medias: [{ value: mediaId, role: 'image' }] } : {}) } });
-      const jobId = findKey(gen, ['job_id', 'jobId', 'id']);
-      if (typeof jobId !== 'string') throw new McpError('mcp_error', null, 'generate_video');
-      const job = await newJob(deps, who, req, { kind: 'clip', scene: req.scene, creation_ref: null, data: { model: hfModel, provider: 'higgsfield', hf_job: jobId, duration: seconds, ratio: String(p.size ?? '9:16'), credits } });
+    const m = VT.model('higgsfield', pick.model);
+    let prep: { body: Json; audio: boolean } | { error: Response };
+    try { prep = await hfPrepare(deps, req.campaignId, p, w, req.scene, m, 'upload'); } catch (e) { return hfQuoteFail(e); }
+    if ('error' in prep) return prep.error;
+    const body = prep.body; const audio = prep.audio;
+    // Higgsfield's own price of this very request (its estimate — no spend), then its cents reserved on Higgsfield's monthly cap
+    let usd: number; try { usd = await deps.higgsfield!.estimate(m.id, body); } catch (e) { return hfQuoteFail(e); }
+    const cents = Math.max(1, Math.ceil(usd * 100 - 1e-9));
+    return await videoRun(deps, who, videoLabel(p, 'المشهد ' + (req.scene + 1)), async (run) => {
+      // the key made before the request and kept with it on the job (Idempotent requests): a lost answer is asked again with it
+      const idem = crypto.randomUUID();
+      const job = await newJob(deps, who, req, { kind: 'clip', scene: req.scene, creation_ref: null, data: { model: m.id, provider: 'higgsfield', hf_state: 'sending', hf_idem: idem, hf_body: body, run, usd, duration: body.duration ?? null, quality: body.resolution ?? null, audio } });
       if (!job) throw new Error('db mkt_video_jobs');
-      return { job: jobView(job) };
-    }, 0, null, { tool: 'higgsfield', credits, cap: creditCap(cfg, 'higgsfield') });
+      try {
+        const id = await deps.higgsfield!.submit(m.id, body, idem);
+        const data = { ...hfQuiet(job.data), hf_request: id, hf_state: 'queued' };
+        await deps.db.from('mkt_video_jobs').update({ data, updated_at: deps.now() }).eq('id', job.id);
+        return { job: jobView({ ...job, data }), usd };
+      } catch (e) {
+        if (hfUnsure(e)) return { job: jobView({ ...job, data: hfQuiet(job.data) }), usd, unsure: true }; // kept open: video_poll asks again with the same key
+        await deps.db.from('mkt_video_jobs').update({ status: 'failed', error: e instanceof ProviderError ? (typeof e.detail === 'string' && WHY.test(e.detail) ? e.detail : e.kind) : 'failed', data: hfQuiet(job.data), updated_at: deps.now() }).eq('id', job.id);
+        throw e; // refused outright: never taken — the run's cents back (videoRun)
+      }
+    }, 0, null, { tool: 'higgsfield', credits: cents, cap: usdCapCents(cfg, 'higgsfield'), cents: true });
   }
   // Magnific's API through the bridge: its credits estimated (the catalog's rate a second, ×1.4 for one multi-shot call — the page's
   // METHOD_RATE) and reserved on its cap (decision 12)
@@ -1714,21 +1772,24 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
 async function videoTools(deps: Deps, who: Who) {
   if (!who.mkt) return json(401, { error: 'unauthorized' });
   const cfg = await settingsOf(deps);
-  const [tokens, hf] = await Promise.all([tokensOf(deps), hfLink(deps)]);
+  const tokens = await tokensOf(deps);
   const linked: string[] = [];
   if (tokens) linked.push('magnific');
-  if (hf) linked.push('higgsfield');
+  if (hfOn(deps)) linked.push('higgsfield'); // phase F: its API key from «الربط بالمنصات» (gone while paused — app_secret_env)
   if (deps.env.GEMINI_API_KEY?.trim()) linked.push('gemini');
   if (deps.env.FAL_KEY?.trim()) linked.push('fal'); // phase B: its key from «الربط بالمنصات» (gone while paused — app_secret_env)
   if (deps.env.RUNWAYML_API_SECRET?.trim()) linked.push('runway'); // phase D: the same
   if (deps.env.KLING_API_KEY?.trim()) linked.push('kling'); // phase E: the same
   if (deps.env.ELEVENLABS_API_KEY?.trim()) linked.push('elevenlabs');
   const caps: Json = {};
-  for (const t of ['higgsfield', 'magnific', 'runway', 'kling']) { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: t }); caps[t] = { cap: creditCap(cfg, t), used: Number(data) || 0 }; }
+  for (const t of ['magnific', 'runway', 'kling']) { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: t }); caps[t] = { cap: creditCap(cfg, t), used: Number(data) || 0 }; }
+  // phase F: Higgsfield's month against its own cap, in dollars (its runs hold cents)
+  { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield'); caps.higgsfield = { cap: cap == null ? null : cap / 100, used: (Number(data) || 0) / 100, unit: 'usd' }; }
   return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: VT.fromProvider(videoPick(cfg.ai).provider) });
 }
 // the cost of a piece's clips before «ولّد» (decision 5): the campaign's tool and model, the seconds each clip will take — Higgsfield's
-// own quote (one ask a length), Magnific's estimate, Veo's USD; a credits tool says its month against its cap
+// own price in USD (its estimate, one ask a length — phase F), Magnific's estimate, Veo's / fal.ai's USD; a credits tool says its
+// month against its cap
 async function videoQuote(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'quote', args); if ('error' in got) return got.error;
   const { req, p, w } = got; const cfg = await settingsOf(deps); const pick = campaignTool(cfg, w, p);
@@ -1737,11 +1798,21 @@ async function videoQuote(deps: Deps, who: Who, args: Json) {
   const secs: number[] = idx.map((k) => VT.clipSeconds(pick.tool, pick.model, Number(scenes[k].d) || 5));
   const tool = VT.tool(pick.tool); let amount: number | null = null;
   if (pick.tool === 'higgsfield') {
-    const link = await hfLink(deps); if (!link) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
-    const client = deps.mcp!(link.url, typeof link.token === 'string' ? link.token : null); const per = new Map<number, number | null>();
-    try { for (const s of new Set(secs)) per.set(s, await hfQuote(client, { model: pick.model, duration: s, aspect_ratio: hfRatio(p.size) })); } catch { return json(502, { error: 'quote', provider: 'higgsfield' }); }
-    if ([...per.values()].some((x) => x == null)) return json(502, { error: 'quote', provider: 'higgsfield' });
-    amount = secs.reduce((t, s) => t + (per.get(s) as number), 0);
+    if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+    // each scene's own request priced by Higgsfield (its estimate — no spend, nothing uploaded: our signed links for its frame and
+    // source); the same request is asked once (the price is the model's, the seconds', the quality's and the sound's — not the words'
+    // nor the frame's). A scene not ready yet (no frame / source / style the model needs) = the price is said at «ولّد» (amount null)
+    const m = VT.model('higgsfield', pick.model); const per = new Map<string, number>(); let total = 0; let all = true;
+    try {
+      for (const k of idx) {
+        const prep = await hfPrepare(deps, req.campaignId, p, w, k, m, 'sign');
+        if ('error' in prep) { all = false; continue; }
+        const key = JSON.stringify(Object.entries(prep.body).filter(([f]) => !['prompt', 'image_url', 'image_urls', 'first_frame_url'].includes(f)).sort());
+        if (!per.has(key)) per.set(key, await deps.higgsfield!.estimate(m.id, prep.body));
+        total += per.get(key) as number;
+      }
+    } catch (e) { return hfQuoteFail(e); }
+    amount = all && idx.length ? Math.round(total * 100) / 100 : null;
   } else {
     const chained = pick.tool === 'magnific' && p.method === 'chained' && (videoModelOf(pick.model) as Json)?.multishot === true;
     // fal.ai prices a silent clip lower: the model's own sound only when the campaign wants it (decision 8)
@@ -1750,6 +1821,7 @@ async function videoQuote(deps: Deps, who: Who, args: Json) {
   }
   const out: Json = { result: 'ok', tool: pick.tool, model: pick.model, unit: tool.unit, amount, seconds: secs };
   if (tool.unit === 'credits') { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: pick.tool }); out.cap = creditCap(cfg, pick.tool); out.used = Number(data) || 0; }
+  if (pick.tool === 'higgsfield') { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield'); out.cap = cap == null ? null : cap / 100; out.used = (Number(data) || 0) / 100; }
   return json(200, out);
 }
 async function videoVoice(deps: Deps, who: Who, args: Json) {
@@ -1821,35 +1893,41 @@ async function bridgeUploadBytes(deps: Deps, token: string, bytes: Uint8Array, m
   if (!r.ok) throw new BridgeError('mcp_error', r.status, 'upload put');
   return firstId((await bridge.callTool(token, 'creations_finalize_upload', { path: tmp, fileName, folderReference: projectRef(deps.env), visible: false })) as Json, 'finalize_upload');
 }
-// the page's video model ids → Higgsfield's MCP model ids
-const HF_MODEL: Record<string, string> = { 'seedance-2.5': 'seedance_2_5', 'seedance-2.0': 'seedance_2_5', 'kling-2.5': 'kling3_0', 'minimax-h3': 'minimax_h3' };
-// the hosts a linked MCP server's links may point at (an upload PUT, a finished clip): the server's own registrable domain (its
-// sub-hosts included), the import hosts, and VIDEO_HOSTS — never any https host the answer names (security review: SSRF)
-function mcpHostOk(deps: Deps, linkUrl: string, url: URL): boolean {
-  let link: URL | null = null; try { link = new URL(linkUrl); } catch { link = null; }
-  const host = url.hostname.toLowerCase();
-  if (url.protocol !== 'https:' || url.username || url.password || !/^[a-z0-9.-]+$/.test(host)) return false;
-  const allowed = importHosts(deps.env);
-  for (const h of (deps.env.VIDEO_HOSTS ?? '').split(',')) { const x = h.trim().toLowerCase(); if (/^[a-z0-9.-]+$/.test(x)) allowed.add(x); }
-  if (allowed.has(host)) return true;
-  if (!link) return false;
-  const apex = link.hostname.toLowerCase().split('.').slice(-2).join('.');
-  return apex.includes('.') && (host === apex || host.endsWith('.' + apex));
-}
-// a finished video from a provider's https link (an allowed host, no redirects, within the size limit) → bytes
-async function fetchMedia(deps: Deps, linkUrl: string, url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
-  let u: URL | null = null; try { u = new URL(url); } catch { u = null; }
-  if (!u || !mcpHostOk(deps, linkUrl, u)) return null;
-  try {
-    const r = await (deps.fetch ?? fetch)(u.href, { redirect: 'error', signal: AbortSignal.timeout(180_000) });
-    if (!r.ok) return null;
-    const declared = Number(r.headers.get('content-length')); if (Number.isFinite(declared) && declared > MAX_VIDEO_BYTES) return null;
-    const bytes = new Uint8Array(await r.arrayBuffer()); if (!bytes.length || bytes.length > MAX_VIDEO_BYTES) return null;
-    const ct = (r.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-    return { bytes, mime: ct.startsWith('video/') ? ct : 'video/mp4' };
-  } catch { return null; }
-}
 // a direct provider's result into bucket marketing, and onto Magnific too when the account is linked (so the assembly can use it)
+// video tools phase F (the prompt of Safwat 3 Dec — «Cancel must reach the API»): a Higgsfield clip still in its queue cancelled on
+// Higgsfield itself (POST /requests/<id>/cancel — refunded there, its cents back on the cap here); one that started already cannot be
+// (409 started); a request whose answer was lost is asked again with its key first (so the one Higgsfield has is the one cancelled)
+async function videoCancel(deps: Deps, who: Who, args: Json) {
+  const got = await videoPiece(deps, who, 'cancel', args); if ('error' in got) return got.error;
+  const { req } = got;
+  const { data: j } = await deps.db.from('mkt_video_jobs').select(JOB_COLS).eq('id', req.job).eq('campaign_id', req.campaignId).eq('piece', req.piece).maybeSingle();
+  if (!isObj(j) || !isObj(j.data) || j.data.provider !== 'higgsfield') return json(404, { error: 'not_found' });
+  if (j.status !== 'queued' && j.status !== 'running') return json(409, { error: 'closed' });
+  if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+  const d: Json = j.data; let id: string | null = typeof d.hf_request === 'string' ? d.hf_request : null;
+  try {
+    if (!id) {
+      if (typeof d.hf_idem !== 'string' || !isObj(d.hf_body)) return json(409, { error: 'closed' });
+      id = await deps.higgsfield!.submit(String(d.model), d.hf_body, d.hf_idem);
+    }
+    const r = await deps.higgsfield!.cancel(id);
+    const data = { ...hfQuiet(d), hf_request: id, hf_state: r === 'started' ? 'running' : 'canceled' };
+    if (r === 'started') { await deps.db.from('mkt_video_jobs').update({ data, updated_at: deps.now() }).eq('id', j.id); return json(409, { error: 'started' }); }
+    const { data: row } = await deps.db.from('mkt_video_jobs').update({ status: 'failed', error: r === 'canceled' ? 'canceled' : 'not_found', data, updated_at: deps.now() }).eq('id', j.id).select(JOB_COLS).single();
+    await hfRefund(deps, d.run);
+    return json(200, { result: 'ok', job: jobView(isObj(row) ? row : { ...j, status: 'failed', error: 'canceled', data }) });
+  } catch (e) {
+    if (e instanceof ProviderError) return json(e.kind === 'not_configured' ? 503 : e.kind === 'busy' ? 429 : 502, { error: e.kind, provider: 'higgsfield', ...(typeof e.detail === 'string' && WHY.test(e.detail) ? { why: e.detail } : {}) });
+    throw e;
+  }
+}
+// Genjutsu Restyle's styles from Higgsfield (its own list — names and ids, no previews): the campaign picks one for its clips
+async function videoPresets(deps: Deps, who: Who) {
+  if (!who.mkt) return json(401, { error: 'unauthorized' });
+  if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+  try { return json(200, { result: 'ok', presets: await deps.higgsfield!.presets() }); }
+  catch (e) { if (e instanceof ProviderError) return json(e.kind === 'not_configured' ? 503 : e.kind === 'busy' ? 429 : 502, { error: e.kind, provider: 'higgsfield' }); throw e; }
+}
 async function keepDirectMedia(deps: Deps, campaignId: string, piece: string, part: string, media: { bytes: Uint8Array; mime: string }, ext: string): Promise<{ path: string | null; bytes: number; creation_ref: string | null }> {
   const path = videoPath(campaignId, piece, part, stamp(deps), ext);
   const { error } = await deps.db.storage.from(MKT_BUCKET).upload(path, media.bytes, { contentType: media.mime, upsert: false });
@@ -1979,28 +2057,41 @@ async function videoPoll(deps: Deps, who: Who, args: Json) {
       if (e instanceof ProviderError && e.kind !== 'busy' && e.kind !== 'not_configured') await fail(e.kind);
     }
   }
-  // the Higgsfield clips: jobs_wait (a snapshot) → a terminal job's url downloaded, kept here and put onto Magnific for the assembly
-  const hf = openJobs(jobs).filter((x) => isObj(x.data) && typeof x.data.hf_job === 'string').slice(0, 8);
-  if (hf.length && deps.mcp) {
-    const link = await secretOf(deps.db, 'mcp_higgsfield') as Json | null;
-    if (link && typeof link.url === 'string') {
-      try {
-        const client = deps.mcp(link.url, typeof link.token === 'string' ? link.token : null);
-        const out = await client.callTool('jobs_wait', { jobs: hf.map((j, i) => ({ index: i, job_id: j.data.hf_job })), timeout_seconds: 0 });
-        const items: Json[] = (Array.isArray(out) ? out : Array.isArray((out as Json)?.jobs) ? (out as Json).jobs : Array.isArray((out as Json)?.results) ? (out as Json).results : []).filter(isObj);
-        for (const j of hf) {
-          const it = items.find((x) => x.job_id === j.data.hf_job || x.jobId === j.data.hf_job || x.id === j.data.hf_job) ?? items[hf.indexOf(j)];
-          if (!it) continue;
-          const st = String(findKey(it, ['status', 'state']) ?? '').toLowerCase();
-          if (!/^(completed|succeeded|success|done|finished|failed|error|cancelled|canceled)$/.test(st)) continue;
-          const url = findKey(it, ['result_url', 'video_url', 'url', 'output_url']);
-          if (/fail|error|cancel/.test(st) || typeof url !== 'string' || !/^https:\/\//.test(url)) { await deps.db.from('mkt_video_jobs').update({ status: 'failed', error: /fail|error|cancel/.test(st) ? st : 'no video', updated_at: deps.now() }).eq('id', j.id); continue; }
-          const media = await fetchMedia(deps, link.url, url);
-          if (!media) { await deps.db.from('mkt_video_jobs').update({ status: 'failed', error: 'download', updated_at: deps.now() }).eq('id', j.id); continue; }
-          const kept = await keepDirectMedia(deps, req.campaignId, req.piece, partOf(j), media, 'mp4');
-          await deps.db.from('mkt_video_jobs').update({ status: 'done', creation_ref: kept.creation_ref, path: kept.path, bytes: kept.bytes, done_at: deps.now(), updated_at: deps.now() }).eq('id', j.id);
-        }
-      } catch (e) { if (!(e instanceof McpError)) throw e; /* the next poll asks again */ }
+  // video tools phase F: the Higgsfield clips — a request whose answer was lost asked again with its own key and body (Higgsfield
+  // gives back the first one — never a second clip; a day on it stops), then the request's status: queued / in progress kept on the job
+  // (the page's «إلغاء» while queued), a completed one's video downloaded from Higgsfield's CDN (no key), kept here and put onto
+  // Magnific for the assembly; failed · nsfw · canceled · not found by that word only — never charged, so its cents go back on the
+  // cap; a finished video on a host not allowed = «host:<name>»; a key gone for a while (paused / unlinked) leaves the job open —
+  // Higgsfield keeps the result a week
+  let hfDl = 0; let hfSent = 0; // two videos downloaded and two requests asked again a poll at most — the rest the next poll
+  for (const j of openJobs(jobs).filter((x) => isObj(x.data) && x.data.provider === 'higgsfield').slice(0, 6)) {
+    const d: Json = j.data;
+    const fail = async (error: string, refund: boolean) => {
+      await deps.db.from('mkt_video_jobs').update({ status: 'failed', error: error.slice(0, 200), data: hfQuiet(d), updated_at: deps.now() }).eq('id', j.id);
+      if (refund) await hfRefund(deps, d.run);
+    };
+    if (typeof d.hf_request !== 'string' && (typeof d.hf_idem !== 'string' || !isObj(d.hf_body))) { await fail('mcp', false); continue; } // a clip of the MCP era (before phase F): nothing left to ask
+    if (!hfOn(deps)) break;
+    try {
+      if (typeof d.hf_request !== 'string') {
+        if (Date.parse(deps.now()) - Date.parse(String(j.created_at)) > HF_RESEND_MS) { await fail('unsure', false); continue; } // it may have run: its cents stay counted
+        if (hfSent >= 2) continue; hfSent += 1;
+        const id = await deps.higgsfield!.submit(String(d.model), d.hf_body, d.hf_idem);
+        await deps.db.from('mkt_video_jobs').update({ data: { ...hfQuiet(d), hf_request: id, hf_state: 'queued' }, updated_at: deps.now() }).eq('id', j.id);
+        continue;
+      }
+      const st = await deps.higgsfield!.status(d.hf_request);
+      if (!st.done) { const now = st.queued ? 'queued' : 'running'; if (d.hf_state !== now) await deps.db.from('mkt_video_jobs').update({ data: { ...d, hf_state: now }, updated_at: deps.now() }).eq('id', j.id); continue; }
+      if (st.error || !st.url) { const e = st.error ?? 'no video'; await fail(e, /^(failed|nsfw|canceled|not_found)$/.test(e)); continue; }
+      if (hfDl >= 2) continue; hfDl += 1;
+      const media = await deps.higgsfield!.download(st.url);
+      const kept = await keepDirectMedia(deps, req.campaignId, req.piece, partOf(j), media, 'mp4');
+      await deps.db.from('mkt_video_jobs').update({ status: 'done', creation_ref: kept.creation_ref, path: kept.path, bytes: kept.bytes, data: { ...d, hf_state: 'done' }, done_at: deps.now(), updated_at: deps.now() }).eq('id', j.id);
+    } catch (e) {
+      if (!(e instanceof ProviderError) || e.kind === 'busy' || e.kind === 'not_configured') continue; // the next poll
+      // asked again and refused outright = never taken (its cents back); a finished one that could not be fetched = it ran (charged)
+      if (typeof d.hf_request !== 'string') await fail(typeof e.detail === 'string' && WHY.test(e.detail) ? e.detail : e.kind, true);
+      else await fail(e.detail === 'host' ? 'host' : e.kind, false);
     }
   }
   jobs = await videoJobs(deps, req.campaignId, req.piece);
@@ -2054,11 +2145,12 @@ async function realDeps(): Promise<Deps> {
     provider: magnific(env),
     providers: { openai: openaiImage(env), gemini: geminiImage(env) },
     tts: (r) => elevenTts(env, r),
-    mcp: (url, token) => mcpClient(url, token, globalThis.fetch),
     veo: { start: (r) => veoStart(env, r), poll: (op) => veoPoll(env, op), download: (uri) => veoDownload(env, uri) },
     fal: { submit: (m, i) => falSubmit(env, m, i), status: (u) => falStatus(env, u), result: (u) => falResult(env, u), download: (u) => falDownload(u) },
     runway: { submit: (b) => runwaySubmit(env, b), task: (id) => runwayTask(env, id), download: (u) => runwayDownload(u) },
     kling: { submit: (m, b) => klingSubmit(env, m, b), task: (id) => klingTask(env, id), download: (u) => klingDownload(u) },
+    higgsfield: { estimate: (m, i) => higgsfieldEstimate(env, m, i), submit: (m, i, k) => higgsfieldSubmit(env, m, i, k), status: (id) => higgsfieldStatus(env, id, videoHosts(env)), download: (u) => higgsfieldDownload(u, videoHosts(env)),
+      upload: (b) => higgsfieldUpload(env, b), cancel: (id) => higgsfieldCancel(env, id), presets: () => higgsfieldPresets(env) },
     bridge: magnificMcp(env),
   };
 }

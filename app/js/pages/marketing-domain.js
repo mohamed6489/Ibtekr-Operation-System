@@ -76,6 +76,13 @@
     if (m.fixed) return m.fixed.reduce((best, x) => (Math.abs(x - n) < Math.abs(best - n) ? x : best), m.fixed[0]);
     return Math.max(m.min, Math.min(m.max, n));
   }
+  // the seconds one scene can take within `cap` (the video's 30 less its other scenes) — any tool's model (video tools phase F: the
+  // build step's per-scene choice read the four Magnific models only, so a Higgsfield / Veo model with fixed lengths offered others)
+  function clipOpts(model, cap) {
+    const m = clipRange(model); const c = Math.max(0, Math.floor(Number(cap) || 0));
+    if (m.fixed) return m.fixed.filter((x) => x <= c);
+    const out = []; for (let x = m.min; x <= Math.min(m.max, c); x++) out.push(x); return out;
+  }
   // the seconds one scene of n can take: the model's, cut so that n scenes stay within the video's length ([] = n scenes do not fit)
   function sceneSeconds(model, n) {
     const m = clipRange(model); const cnt = Math.max(1, Math.round(Number(n) || 1)); const cap = Math.floor(VIDEO_MAX / cnt);
@@ -655,7 +662,7 @@
     return { q: named.slice(0, 80), days };
   }
 
-  const api = { PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
+  const api = { PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
     adLibraryUrl, competitorPage, competitorRow, draftOf, trendEmbed,
     campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
     PUBLISHABLE, PUB_KINDS, MAX_IMAGES, PL_KEY, pubText, notReady, publishable, pubImages, isVideoPath, igFit, jpegSize, isJpeg, PUB_ERRORS, pubError, seenSt, engOf, postTotals, SRC_LABEL,

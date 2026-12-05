@@ -128,9 +128,11 @@ export function mktState(opts = {}) {
     videoJobs: (opts.mktVideoJobs || []).map((x, i) => ({ id: i + 1, scene: null, creation_ref: null, status: 'queued', url: null, path: null, bytes: null, duration: null, error: null, data: {}, created_by: null, created_at: now, updated_at: now, done_at: null, polls: 0, ...x })),
     bridge: opts.mktBridge !== false, videoDelay: opts.mktVideoDelay == null ? 1 : Number(opts.mktVideoDelay), videoFail: opts.mktVideoFail || null,
     // the video tools (phase A): opts.mktVideoTools = { linked: [accounts], caps: { tool: { cap, used } }, legacy } (default: Magnific
-    // linked with the bridge, no caps), hfCredit = Higgsfield's own quote for a clip (credits); opts.mktVideoToolsHeld = the list's
+    // linked with the bridge, no caps; Higgsfield's cap in dollars — phase F), hfUsd = Higgsfield's own price for a clip (USD, its
+    // /estimate), hfPresets = Genjutsu's styles, hfStarted = its cancel answers «already started»; opts.mktVideoToolsHeld = the list's
     // answer waits until the test lets it go (mktToolsGo) — the answer landing at a moment the test chooses
-    videoTools: opts.mktVideoTools || null, hfCredit: opts.mktHfCredit == null ? 9 : Number(opts.mktHfCredit), toolsHeld: !!opts.mktVideoToolsHeld, toolsWait: [],
+    videoTools: opts.mktVideoTools || null, hfUsd: opts.mktHfUsd == null ? 0.25 : Number(opts.mktHfUsd), toolsHeld: !!opts.mktVideoToolsHeld, toolsWait: [],
+    hfPresets: opts.mktHfPresets || [{ id: '0a1b2c3d-1111-4222-8333-444455556666', name: 'Anime' }, { id: '0a1b2c3d-7777-4888-9999-aaaabbbbcccc', name: 'Claymation' }], hfStarted: !!opts.mktHfStarted,
     adsFail: null,
     // 0084: the assistants' chats and turns as the database holds them (opts.mktAgentChats / mktAgentMsgs), the settings of
     // settings.marketing.agents (opts.mktAgents), and the knobs agentFail / agentAnswer(req) / agentImgFail
@@ -184,8 +186,9 @@ export function mktRoute(c) {
   const rest = /^\/rest\/v1\/(mkt_[a-z_]+|site_checks|ai_agent_notes|ai_agent_note_reads)$/.exec(path); const rpc = /^\/rest\/v1\/rpc\/(mkt_[a-z_]+|ai_agent[a-z_]*)$/.exec(path);
   const sto = /^\/storage\/v1\/object\/(sign\/)?marketing\/(.+)$/.exec(path);
   const signMany = method === 'POST' && path === '/storage/v1/object/sign/marketing'; // createSignedUrls (ش39 — the trends' pictures)
+  const listing = method === 'POST' && path === '/storage/v1/object/list/marketing'; // a campaign folder listed (phase F — a scene's source video)
   const fn = method === 'POST' && (path === '/functions/v1/ai-images' || path === '/functions/v1/ai-content' || path === '/functions/v1/mkt-publish' || path === '/functions/v1/mkt-ads');
-  if (!(rest && COLS[rest[1]]) && !rpc && !sto && !fn && !signMany) return null;
+  if (!(rest && COLS[rest[1]]) && !rpc && !sto && !fn && !signMany && !listing) return null;
   // a signed URL opened with no key (an <img>): any token the mock signed opens the object
   if (sto && sto[1] && method === 'GET') { const obj = H.objects.get(decodeURIComponent(sto[2])); return obj ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': obj.type || 'image/png' }, body: PNG_1PX }) : json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' }); }
   if (fn && path === '/functions/v1/mkt-publish') return mktPublish(c, c.body());
@@ -197,6 +200,12 @@ export function mktRoute(c) {
   const now = new Date().toISOString(); const { day: today, hm } = cairo();
   const open = (id) => H.campaigns.find((x) => x.id === id && !x.archived_at) || null;
 
+  if (listing) { // the objects right under the prefix (a campaign's folder), newest first as the page asks
+    const b = c.body() || {}; const pre = String(b.prefix || '').replace(/\/$/, ''); if (!view || /^agents(\/|$)/.test(pre)) return json(200, []);
+    const rows = [...H.objects.entries()].filter(([k]) => k.startsWith(pre + '/') && !k.slice(pre.length + 1).includes('/'))
+      .map(([k, o], i) => ({ name: k.slice(pre.length + 1), id: 'obj-' + i, created_at: o.at || now, updated_at: o.at || now, metadata: { mimetype: o.type, size: o.size } }));
+    return json(200, rows.reverse().slice(0, Number(b.limit) || 100));
+  }
   if (signMany) {
     const b = c.body() || {}; const paths = Array.isArray(b.paths) ? b.paths : [];
     return json(200, paths.map((p) => { const ok = view && !/^agents\//.test(p) && H.objects.has(p); if (ok) H.signed += 1; return ok ? { path: p, signedURL: '/object/sign/marketing/' + p + '?token=mk-' + H.signed, error: null } : { path: p, signedURL: null, error: 'Either the object does not exist or you do not have access to it' }; }));
@@ -221,7 +230,7 @@ export function mktRoute(c) {
       if (!MIME.includes(type)) return json(415, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type ' + type + ' is not supported' });
       if (bytes.length > 15728640) return json(413, { statusCode: '413', error: 'Payload too large', message: 'The object exceeded the maximum allowed size' });
       if (H.objects.has(key)) return json(409, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
-      H.objects.set(key, { type, size: bytes.length, by: u.id }); H.writes.push({ table: 'storage:marketing', op: 'upload', path: key });
+      H.objects.set(key, { type, size: bytes.length, by: u.id, at: now }); H.writes.push({ table: 'storage:marketing', op: 'upload', path: key });
       return json(200, { Key: 'marketing/' + key, Id: 'obj-mk-' + H.objects.size });
     }
     return json(405, { statusCode: '405', error: 'method not allowed' });
@@ -1099,9 +1108,10 @@ function mktVideo(c, b, campaign) {
   const action = String(b.action).replace('video_', '');
   // the video tools (phase A) as ai-images answers them: the linked accounts and their tools, each credits tool's month on its cap
   const T = H.videoTools || {}; const linked = () => (Array.isArray(T.linked) ? T.linked : H.bridge ? ['magnific'] : []);
-  const caps = () => { H.vcaps = H.vcaps || { higgsfield: { cap: null, used: 0 }, magnific: { cap: null, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 }, ...JSON.parse(JSON.stringify(T.caps || {})) }; return H.vcaps; };
+  const caps = () => { if (!H.vcaps) { H.vcaps = { higgsfield: { cap: null, used: 0 }, magnific: { cap: null, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 }, ...JSON.parse(JSON.stringify(T.caps || {})) }; H.vcaps.higgsfield.unit = 'usd'; } return H.vcaps; }; // Higgsfield's in dollars (phase F)
   if (action === 'tools') { const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: T.legacy || 'magnific' });
     return H.toolsHeld ? new Promise((ok) => H.toolsWait.push(() => ok(ans()))) : ans(); } // held: answered by mktToolsGo
+  if (action === 'presets') return linked().includes('higgsfield') ? json(200, { result: 'ok', presets: H.hfPresets }) : json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' }); // Genjutsu's styles (phase F)
   const p = parseVideo(action, b); if ('error' in p) return json(400, p);
   const camp = campaign(p.req.campaignId); if (!camp) return json(404, { error: 'not_found' });
   const piece = (camp.state.pieces || []).find((x) => x && x.id === p.req.piece && x.kind === 'فيديو'); if (!piece) return json(400, { error: 'bad_request', field: 'piece' });
@@ -1112,22 +1122,28 @@ function mktVideo(c, b, campaign) {
   const linkOf = { magnific: 'magnific', space: 'magnific', higgsfield: 'higgsfield', veo: 'gemini', fal: 'fal', runway: 'runway', kling: 'kling' };
   const direct = tool === 'higgsfield' || tool === 'veo' || tool === 'fal' || tool === 'runway' || tool === 'kling'; // their clips need no bridge (the assembly still does)
   const audio = vm.voice === 'native' && VT.audio(tool, model); // the model's own sound — fal.ai prices a silent clip lower
+  const cents = (n) => Math.round(n * 100) / 100;
   const creditsOf = (idx) => { const secs = idx.map((k) => VT.clipSeconds(tool, model, Number((scenes0[k] || {}).d) || 5));
-    if (tool === 'higgsfield') return { secs, amount: secs.length * H.hfCredit };
+    if (tool === 'higgsfield') return { secs, amount: cents(secs.length * H.hfUsd) }; // its own /estimate in USD (phase F)
     const e = VT.estimate(tool, model, secs, { audio }); return { secs, amount: e.amount }; };
   if (action === 'quote') {
     if (!linked().includes(linkOf[tool])) return json(503, { error: 'not_configured', configured: false, provider: tool === 'veo' ? 'veo' : tool });
     if (!scenes0.length) return json(400, { error: 'bad_request', field: 'scenes' });
     const idx = (p.req.scenes || scenes0.map((_, k) => k)).filter((k) => k < scenes0.length); const q = creditsOf(idx); const t = VT.tool(tool);
-    return json(200, { result: 'ok', tool, model, unit: t.unit, amount: q.amount, seconds: q.secs, ...(t.unit === 'credits' ? { cap: caps()[tool] ? caps()[tool].cap : null, used: caps()[tool] ? caps()[tool].used : 0 } : {}) });
+    return json(200, { result: 'ok', tool, model, unit: t.unit, amount: q.amount, seconds: q.secs, ...(t.unit === 'credits' || t.cap === 'usd' ? { cap: caps()[tool] ? caps()[tool].cap : null, used: caps()[tool] ? caps()[tool].used : 0 } : {}) });
   }
   if (action === 'clip' && tool === 'space') return json(400, { error: 'bad_request', field: 'tool', tool: 'space' });
   if (action === 'clip' && direct && !linked().includes(linkOf[tool])) return json(503, { error: 'not_configured', configured: false, provider: tool });
   if (action === 'clip' && tool === 'kling' && p.req.scene != null && !/\.(png|jpe?g)$/i.test(String((scenes0[p.req.scene] || {}).img || ''))) return json(400, { error: 'bad_request', field: 'image_type' }); // Kling: JPEG / PNG frames only
-  if (action === 'clip' && (tool === 'higgsfield' || tool === 'magnific' || tool === 'runway' || tool === 'kling') && p.req.scene != null) { // a credits tool: reserved on its cap
+  // Higgsfield (phase F): a model «من فيديو» takes each scene's source video (the member's upload or a clip of the campaign)
+  if (action === 'clip' && tool === 'higgsfield' && p.req.scene != null && VT.model(tool, model).kind === 'video') {
+    const src = (scenes0[p.req.scene] || {}).src; if (!src || !H.objects.has(src.path)) return json(400, { error: 'bad_request', field: 'source' }); }
+  let usdNeed = null;
+  if (action === 'clip' && (tool === 'higgsfield' || tool === 'magnific' || tool === 'runway' || tool === 'kling') && p.req.scene != null) { // a credits tool: reserved on its cap (Higgsfield's in dollars)
     const need = creditsOf([p.req.scene]).amount || 0; const cp = caps()[tool];
-    if (cp && cp.cap != null && cp.used + need > cp.cap) return json(402, { error: 'credit_cap', tool, cap: cp.cap, used: cp.used, need });
-    if (cp) cp.used += need;
+    if (cp && cp.cap != null && cp.used + need > cp.cap + 1e-9) return json(402, { error: 'credit_cap', tool, cap: cp.cap, used: cp.used, need, ...(tool === 'higgsfield' ? { unit: 'usd' } : {}) });
+    if (cp) cp.used = tool === 'higgsfield' ? cents(cp.used + need) : cp.used + need;
+    if (tool === 'higgsfield') usdNeed = need;
   }
   if (!H.bridge && !(action === 'clip' && direct) && !(action === 'voice' && b.via === 'eleven')) return json(503, { error: 'not_linked', status: 401 });
   const jobs = () => H.videoJobs.filter((j) => j.campaign_id === camp.id && j.piece === piece.id);
@@ -1142,7 +1158,16 @@ function mktVideo(c, b, campaign) {
     if (!chained && (p.req.scene == null || !scenes[p.req.scene])) return json(400, { error: 'bad_request', field: 'scene' });
     if (open().length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: open().length });
     const frame = chained ? scenes[0] : scenes[p.req.scene]; if (!campaignPathOk(camp.id, frame.img)) return json(400, { error: 'bad_request', field: 'image' });
-    return json(200, { result: 'ok', job: view(add({ kind: 'clip', scene: chained ? null : p.req.scene, creation_ref: ref('clip'), data: { model: piece.model || 'seedance-2.5', duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : 'separate', ...(direct ? { provider: tool } : {}), ...(tool === 'fal' ? { audio, usd: creditsOf([p.req.scene]).amount } : {}), ...(tool === 'runway' || tool === 'kling' ? { audio, credits: creditsOf([p.req.scene]).amount } : {}) } })) });
+    return json(200, { result: 'ok', ...(usdNeed != null ? { usd: usdNeed } : {}), job: view(add({ kind: 'clip', scene: chained ? null : p.req.scene, creation_ref: ref('clip'), data: { model: piece.model || 'seedance-2.5', duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : 'separate', ...(direct ? { provider: tool } : {}), ...(usdNeed != null ? { hf_state: 'queued', usd: usdNeed } : {}), ...(tool === 'fal' ? { audio, usd: creditsOf([p.req.scene]).amount } : {}), ...(tool === 'runway' || tool === 'kling' ? { audio, credits: creditsOf([p.req.scene]).amount } : {}) } })) });
+  }
+  // «إلغاء» (phase F): a Higgsfield clip still in its queue cancelled on Higgsfield — its dollars back on the cap; one that started cannot be
+  if (action === 'cancel') {
+    const j = jobs().find((x) => x.id === p.req.job); if (!j || !j.data || j.data.provider !== 'higgsfield') return json(404, { error: 'not_found' });
+    if (j.status !== 'queued' && j.status !== 'running') return json(409, { error: 'closed' });
+    if (H.hfStarted) { j.data = { ...j.data, hf_state: 'running' }; return json(409, { error: 'started' }); }
+    Object.assign(j, { status: 'failed', error: 'canceled', updated_at: now, data: { ...j.data, hf_state: 'canceled' } });
+    const cp = caps().higgsfield; if (cp && j.data.usd) cp.used = Math.max(0, cents(cp.used - j.data.usd));
+    H.writes.push({ table: 'mkt_video_jobs', op: 'cancel', id: j.id }); return json(200, { result: 'ok', job: view(j) });
   }
   if (action === 'voice' || action === 'music') {
     if (open().length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: open().length });

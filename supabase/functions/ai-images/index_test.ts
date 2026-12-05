@@ -1334,6 +1334,12 @@ Deno.test('video tools (phase A): video_tools lists the linked accounts, their t
   assertEquals((await call(A.deps, { action: 'video_tools' }, 'jwt-add')).res.status, 401);
   const P = mount(seedWith(null, null), { hf: false });
   assertEquals((await vcall(P.deps, 'video_tools')).body.linked, ['magnific', 'gemini'], 'a paused Higgsfield is not offered');
+  // decision 34: the video platforms paused for a while say until when (names and times only) — an «off» one, a pause gone by and a
+  // platform that is not a video one are not; nothing paused = {}
+  assertEquals(t.body.paused, {});
+  const later = new Date(Date.now() + 3600_000).toISOString(); const gone = new Date(Date.now() - 60_000).toISOString();
+  const PS: any = seedWith(null, null); PS.settings = [...(PS.settings || []), { section: 'integrations', data: { paused: { higgsfield: later, kling: gone, fal: later, woo: later }, off: { fal: true } } }];
+  assertEquals((await vcall(mount(PS, { hf: false }).deps, 'video_tools')).body.paused, { higgsfield: later });
   // the Magnific API: the estimate before «ولّد» (5 s × 5 credits a scene), over its cap of 30 = 402 and nothing called
   const q = await vcall(A.deps, 'video_quote');
   assertEquals([q.res.status, q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds, q.body.cap, q.body.used], [200, 'magnific', 'seedance-2.5', 'credits', 50, [5, 5], 30, 0]);

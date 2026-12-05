@@ -174,6 +174,31 @@ test('video tools E: the Kling card — the key\'s console in its popup, saved t
   expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY)).toBe(false);
 });
 
+// video tools phase F (Safwat 3 Dec — Higgsfield from its MCP to its API): its card asks for the one API key copied from
+// open.higgsfield.ai, pasted as-is («اربط مفتاح الـ API») — a «Key » before it dropped — to Vault only (its tail on the card)
+test('video tools F: the Higgsfield card — «اربط مفتاح الـ API», the one key pasted as-is (a «Key » prefix dropped), saved to Vault only (the tail on the card)', async ({ page }) => {
+  await signIn(page, ADMIN);
+  await openSettings(page, 'integrations');
+  await page.getByRole('tab', { name: /الذكاء الاصطناعي/ }).click();
+  const hf = page.locator('[data-integ="higgsfield"]');
+  await expect(hf).toContainText('Higgsfield');
+  await expect(hf).toContainText('غير متصل');
+  await expect(hf.locator('[data-integ-connect]')).toHaveText('اربط مفتاح الـ API');
+  await hf.locator('[data-integ-connect]').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg).toContainText('اربط مفتاح الـ API — ');
+  await expect(dlg).toContainText('open.higgsfield.ai');
+  await expect(dlg).toContainText('مفتاح الـ API');
+  await expect(dlg.locator('#secret')).toHaveCount(0); // one field — no Key ID / Secret pair
+  const KEY = '3f2b8c1e-7a4d-4e9b-9c2f-1a2b3c4d5e6f:' + '0123456789abcdef'.repeat(2);
+  await dlg.locator('#key').fill('Key ' + KEY);
+  await dlg.getByRole('button', { name: 'حفظ واختبار' }).click();
+  await expect(hf).toContainText('متصل');
+  await expect(hf).toContainText('••••' + KEY.slice(-4));
+  expect(JSON.parse(mock.st.vault.higgsfield)).toEqual({ key: KEY });
+  expect((JSON.stringify(mock.activityRows) + JSON.stringify(mock.settings)).includes(KEY.slice(0, 20))).toBe(false);
+});
+
 test('the links: the cards from the server; OpenAI connected with a key → Vault only (the tail on the card, the key names in the log); the site\'s keys tested then saved on confirm', async ({ page }) => {
   await signIn(page, ADMIN);
   await openSettings(page, 'integrations');

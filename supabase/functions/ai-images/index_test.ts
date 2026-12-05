@@ -10,6 +10,7 @@ import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.
 import { falDownload, falInput, falMediaUrl, falResult, falStatus, falSubmit, queueUrl } from './providers/fal.ts';
 import { runwayDownload, runwayInput, runwayMediaUrl, runwaySubmit, runwayTask } from './providers/runway.ts';
 import { klingDownload, klingInput, klingMediaUrl, klingSubmit, klingTask } from './providers/kling.ts';
+import { higgsfieldCancel, higgsfieldDownload, higgsfieldEstimate, higgsfieldInput, higgsfieldLinked, higgsfieldMediaUrl, higgsfieldPresets, higgsfieldStatus, higgsfieldSubmit, higgsfieldUpload, uploadType, videoHosts } from './providers/higgsfield.ts';
 
 const KEY = 'magnific-test-key-0000';
 const U = { admin: '00000000-0000-4000-8000-0000000000b1', add: '00000000-0000-4000-8000-0000000000b2', edit: '00000000-0000-4000-8000-0000000000b3', view: '00000000-0000-4000-8000-0000000000b4', mkt: '00000000-0000-4000-8000-0000000000b5' };
@@ -1073,61 +1074,254 @@ Deno.test('providers: voice on ElevenLabs direct → MP3 kept + uploaded to Magn
   assertEquals(nk.db.rows('mkt_video_jobs').length, 0);
 });
 
-// phase 11 (decision 4): Higgsfield through its MCP server linked from the settings (Vault mcp_higgsfield: url + token) — the key frame
-// uploaded (media_upload → PUT → media_confirm), generate_video, then jobs_wait in video_poll; the finished clip kept and put onto Magnific
-Deno.test('providers: video on Higgsfield (MCP) → media_upload / PUT / media_confirm / generate_video with the mapped model, a running job with the Higgsfield job id; video_poll reads jobs_wait, downloads the finished clip and keeps it; a failed one is marked; no link → 503', async () => {
-  const F = videoBridge();
-  const seed: any = structuredClone(VID_SEED); seed.settings = [{ section: 'ai', data: { providers: { video: { default: 'higgsfield' } } } }];
-  const { deps, db, storage, fetched } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES }, photo: new Uint8Array(300).fill(2) });
-  const vaultApp: Record<string, string> = { mcp_higgsfield: JSON.stringify({ url: 'https://mcp.higgsfield.ai/mcp', token: 'hf-tok' }) };
-  (deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'app_secret_get' ? { data: vaultApp[args.p_name] ?? null, error: null } : orig(name, args)))((deps.db as any).rpc.bind(deps.db));
-  const mcpCalls: any[] = []; const states: Record<string, any> = {};
-  (deps as any).mcp = (url: string, token: string | null) => ({ listTools: async () => [], callTool: async (name: string, args: any) => { mcpCalls.push({ url, token, name, args });
-    if (name === 'estimate_video_cost') return { cost: { credits: 8.75, credits_exact: 8.75 }, quote_ref: 'quote:x' };
-    if (name === 'media_upload') return { upload_url: 'https://put.higgsfield.ai/u1', media_id: 'm-1' };
-    if (name === 'media_confirm') return { ok: true };
-    if (name === 'generate_video') return { jobs: [{ job_id: 'hfj-' + (mcpCalls.filter((c) => c.name === 'generate_video').length) }] };
-    if (name === 'jobs_wait') return { jobs: args.jobs.map((j: any) => ({ job_id: j.job_id, ...(states[j.job_id] ?? { status: 'in_progress' }) })) };
-    throw new Error('unknown ' + name); } });
-  const c = await vcall(deps, 'video_clip', { scene: 0 });
-  assertEquals([c.res.status, c.body.job.kind, c.body.job.status, c.body.job.data.provider, c.body.job.data.hf_job, c.body.job.data.model], [200, 'clip', 'running', 'higgsfield', 'hfj-1', 'seedance_2_5'], JSON.stringify(c.body));
-  assertEquals(mcpCalls.map((x) => x.name), ['estimate_video_cost', 'media_upload', 'media_confirm', 'generate_video'], 'Higgsfield\'s own quote first (video tools decision 12)');
-  assertEquals([mcpCalls[0].url, mcpCalls[0].token], ['https://mcp.higgsfield.ai/mcp', 'hf-tok']);
-  assertEquals(mcpCalls[0].args.params, { model: 'seedance_2_5', duration: 5, aspect_ratio: '9:16' });
-  assertEquals(mcpCalls[3].args.params.medias, [{ value: 'm-1', role: 'image' }]); assertEquals(mcpCalls[3].args.params.aspect_ratio, '9:16'); assertEquals(mcpCalls[3].args.params.duration, 5);
-  const hr = db.rows('ai_runs').at(-1); assertEquals([hr.tool, Number(hr.credits), hr.status], ['higgsfield', 9, 'ok'], '8.75 credits rounded up, on its cap');
-  assertEquals(fetched.filter((u) => u === 'https://put.higgsfield.ai/u1').length, 1, 'the key frame PUT');
-  assertEquals(F.bridge.calls.filter((x: any) => x.name === 'video_generate').length, 0);
-  await vcall(deps, 'video_clip', { scene: 1 });
-  let p = await vcall(deps, 'video_poll'); assertEquals(p.body.open, 2);
-  assertEquals(mcpCalls.at(-1).name, 'jobs_wait'); assertEquals(mcpCalls.at(-1).args.jobs.map((j: any) => j.job_id), ['hfj-1', 'hfj-2']);
-  states['hfj-1'] = { status: 'completed', result_url: 'https://cdn.higgsfield.ai/v/1.mp4' }; states['hfj-2'] = { status: 'completed', result_url: 'https://evil.example/v/2.mp4' }; // another host than the linked server's → not fetched
-  p = await vcall(deps, 'video_poll');
-  const J = db.rows('mkt_video_jobs').filter((j: any) => j.kind === 'clip');
-  assertEquals(J.map((j: any) => [j.scene, j.status, j.error]), [[0, 'done', null], [1, 'failed', 'download']]);
-  assertEquals(fetched.filter((u) => u.startsWith('https://evil.example/')).length, 0, 'a foreign host is never fetched');
-  assert(/\/vid-V1-s1-[0-9a-z]+\.mp4$/.test(J[0].path), J[0].path); assertEquals(storage['marketing/' + J[0].path].length, 300); assertEquals(J[0].creation_ref, 'upl-1');
-  assertEquals(p.body.open, 0);
-  delete vaultApp.mcp_higgsfield;
-  assertEquals((await vcall(deps, 'video_clip', { scene: 0 })).body, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+// ---- video tools phase F (2026-11-30-video-tools.md, phase F — Safwat 3 Dec: «عايز ابدل mcp ب api» · «حطلي موديلات الفيديوهات بس»;
+// read 3 Dec on docs.higgsfield.ai): Higgsfield by its API key — no MCP server — every video workflow of the catalog (IBVideoTools)
+const HV = (globalThis as any).IBVideoTools;
+const hm = (id: string) => HV.model('higgsfield', id);
+Deno.test('Higgsfield (providers/higgsfield.ts — phase F): each workflow its own input from the catalog (the frame by its field, a source video, the seconds, the quality, the shape, the sound switch, a style); the key pasted as-is as «Key …» to api.higgsfield.ai only; uploads through its link with no key; a real cancel; the estimate in USD rounded up; the statuses and refusals by their words only; the video from its CDN with no key', async () => {
+  const img = 'https://cdn.higgsfield.ai/up/frame.png'; const vid = 'https://cdn.higgsfield.ai/up/src.mp4';
+  const r = { prompt: 'لقطة', image: img, video: null, seconds: 5, audio: false, quality: '720p', shape: null, preset: null };
+  const SD = 'bytedance/seedance-2.5/image-to-video';
+  assertEquals(higgsfieldInput(hm(SD), { ...r, seconds: 40, audio: true }), { prompt: 'لقطة', image_url: img, duration: 30, resolution: '720p', generate_audio: true });
+  assertEquals(higgsfieldInput(hm(SD), { ...r, seconds: 2, quality: '1080p' }), { prompt: 'لقطة', image_url: img, duration: 4, resolution: '1080p', generate_audio: false });
+  assertEquals(higgsfieldInput(hm(SD), { ...r, quality: '8k' })!.resolution, '720p', 'a quality the model has not = 720p');
+  assertEquals(higgsfieldInput(hm('kling-video/v3.0/pro/image-to-video'), { ...r, audio: true }), { prompt: 'لقطة', image_url: img, duration: 5, sound: 'on' }, 'one shot — multi_shots left off, no quality to pick');
+  assertEquals(higgsfieldInput(hm('minimax/h3/image-to-video'), { ...r, seconds: 3, audio: true }), { prompt: 'لقطة', image_url: img, duration: 5, resolution: '2K' }, 'silent — no switch, its only quality');
+  assertEquals(higgsfieldInput(hm('minimax/h3/reference-to-video'), { ...r, shape: 'auto' }), { prompt: 'لقطة', image_urls: [img], duration: 5, resolution: '2K', aspect_ratio: 'auto' });
+  assertEquals(higgsfieldInput(hm('minimax/hailuo-2.3/standard/image-to-video'), { ...r, seconds: 8 }), { prompt: 'لقطة', image_url: img, duration: 6 }, 'its fixed lengths');
+  assertEquals(higgsfieldInput(hm('kling-video/o3/first-last-frame'), { ...r, shape: '9:16' }), { prompt: 'لقطة', first_frame_url: img, duration: 5, aspect_ratio: '9:16', sound: 'off' });
+  assertEquals(higgsfieldInput(hm('bytedance/seedance-2.5/text-to-video'), { ...r, shape: '9:16' }), { prompt: 'لقطة', duration: 5, resolution: '720p', aspect_ratio: '9:16', generate_audio: false }, 'from words: the frame does not go');
+  assertEquals(higgsfieldInput(hm('xai/grok-imagine-video/v1.5/reference-to-video'), { ...r, image: null, shape: '9:16' }), { prompt: 'لقطة', duration: 5, resolution: '720p', aspect_ratio: '9:16' }, 'its frame optional, its sound its own');
+  assertEquals(higgsfieldInput(hm('kling-video/v3/motion-control/pro'), { ...r, video: vid, audio: true }), { prompt: 'لقطة', image_url: img, video_url: vid, keep_original_sound: 'yes' }, 'the length from the source video');
+  assertEquals(higgsfieldInput(hm('bytedance/seedance-2.5/video-edit'), { ...r, video: vid }), { prompt: 'لقطة', video_url: vid, image_urls: [img], resolution: '720p', generate_audio: false }, 'the frame a reference beside the source');
+  assertEquals(higgsfieldInput(hm('kling-video/o3/video-edit'), { ...r, video: vid }), { prompt: 'لقطة', video_urls: [vid], image_urls: [img] });
+  const P = 'c2143317-f28d-4c3c-a0b8-39bd547e08a7';
+  assertEquals(higgsfieldInput(hm('higgsfield/genjutsu/restyle/v1.0'), { ...r, video: vid, preset: P }), { prompt: 'لقطة', video_url: vid, resolution: '720p', preset_id: P });
+  assertEquals(higgsfieldInput(hm('minimax/h3/image-to-video'), { ...r, prompt: '  ' })!.prompt, 'cinematic product video, gentle natural motion', 'a prompt is never empty');
+  // what the model needs and has not got = nothing sent
+  assertEquals([higgsfieldInput(null, r), higgsfieldInput(hm(SD), { ...r, image: 'http://x/y.png' }), higgsfieldInput(hm('kling-video/v3/motion-control/pro'), r),
+    higgsfieldInput(hm('higgsfield/genjutsu/restyle/v1.0'), { ...r, video: vid }), higgsfieldInput(hm('higgsfield/genjutsu/restyle/v1.0'), { ...r, video: vid, preset: 'cel-shaded' })], [null, null, null, null, null]);
+  assertEquals([!!higgsfieldMediaUrl('https://cdn.higgsfield.ai/v/1.mp4'), !!higgsfieldMediaUrl('https://d8j0ntlcm91z4.cloudfront.net/u/v.mp4'), higgsfieldMediaUrl('https://evil.example/v.mp4'),
+    !!higgsfieldMediaUrl('https://media.example.net/v.mp4', ['media.example.net']), higgsfieldMediaUrl('http://cdn.higgsfield.ai/v.mp4'), higgsfieldMediaUrl('https://u:p@cdn.higgsfield.ai/v.mp4'), higgsfieldMediaUrl('https://cdn.higgsfield.ai:8443/v.mp4')], [true, true, null, true, null, null, null]);
+  assertEquals(videoHosts({ VIDEO_HOSTS: ' Media.Example.net, bad host,x.y ' }), ['media.example.net', 'x.y']);
+  // the key: one field pasted as-is (open.higgsfield.ai's, or console's «id:secret»), its «Key » word dropped
+  const env = { HIGGSFIELD_API_KEY: 'hf_key_0123456789:secret_abcdef' };
+  assert(higgsfieldLinked(env)); assert(higgsfieldLinked({ HIGGSFIELD_API_KEY: '  Key hf_live_0123456789  ' }));
+  assertFalse(higgsfieldLinked({ HIGGSFIELD_API_KEY: 'short' })); assertFalse(higgsfieldLinked({ HIGGSFIELD_API_KEY: 'two words here' })); assertFalse(higgsfieldLinked({}));
+  const seen: any[] = [];
+  const fake = (answers: Record<string, () => Response>) => (async (url: string | URL, init?: RequestInit) => { const u = String(url); seen.push({ url: u, init }); const k = Object.keys(answers).find((x) => u.startsWith(x)); if (!k) throw new Error('unexpected ' + u); return answers[k](); }) as typeof fetch;
+  const ok = (b: unknown, status = 200, h: Record<string, string> = {}) => () => new Response(b instanceof Uint8Array ? b as BodyInit : b == null ? null : JSON.stringify(b), { status, headers: { 'content-type': 'application/json', ...h } });
+  const input = higgsfieldInput(hm(SD), r)!;
+  // its own price, rounded up to the cent (the estimate endpoint — no spend; a string on the page)
+  assertEquals(await higgsfieldEstimate(env, SD, input, fake({ ['https://api.higgsfield.ai/estimate/' + SD]: ok({ usd: '0.3125' }) })), 0.32);
+  const h0 = new Headers(seen[0].init.headers);
+  assertEquals([seen[0].url, seen[0].init.method, h0.get('authorization'), h0.get('content-type'), seen[0].init.redirect, JSON.parse(seen[0].init.body)], ['https://api.higgsfield.ai/estimate/' + SD, 'POST', 'Key hf_key_0123456789:secret_abcdef', 'application/json', 'error', input]);
+  seen.length = 0; await higgsfieldEstimate({ HIGGSFIELD_API_KEY: 'Key hf_live_0123456789' }, SD, input, fake({ 'https://api.higgsfield.ai/': ok({ usd: 1 }) }));
+  assertEquals(new Headers(seen[0].init.headers).get('authorization'), 'Key hf_live_0123456789', 'the scheme once');
+  let noPrice = false; try { await higgsfieldEstimate(env, SD, input, fake({ 'https://api.higgsfield.ai/': ok({ usd: 'x' }) })); } catch (e) { noPrice = e instanceof ProviderError && e.detail === 'estimate'; }
+  assert(noPrice, 'an estimate that is not a number is no price');
+  // the submission with its idempotency key → the request id
+  const ID = 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff';
+  seen.length = 0;
+  assertEquals(await higgsfieldSubmit(env, SD, input, 'idem-1', fake({ ['https://api.higgsfield.ai/' + SD]: ok({ status: 'queued', request_id: ID, status_url: 'https://api.higgsfield.ai/requests/' + ID + '/status' }) })), ID);
+  const h1 = new Headers(seen[0].init.headers);
+  assertEquals([seen[0].url, h1.get('idempotency-key'), h1.get('authorization'), JSON.parse(seen[0].init.body)], ['https://api.higgsfield.ai/' + SD, 'idem-1', 'Key hf_key_0123456789:secret_abcdef', input]);
+  let noKey = false; try { await higgsfieldSubmit({}, SD, input, 'k', fake({})); } catch (e) { noKey = e instanceof ProviderError && e.kind === 'not_configured'; }
+  assert(noKey, 'no key = not_configured, nothing sent');
+  let bad = false; try { await higgsfieldEstimate(env, '../requests/x/cancel', {}, fake({})); } catch (e) { bad = e instanceof ProviderError; }
+  assert(bad, 'a path that is not an endpoint id is never sent');
+  let noId = false; try { await higgsfieldSubmit(env, SD, input, 'k', fake({ 'https://api.higgsfield.ai/': ok({ status: 'queued', request_id: '../x' }) })); } catch (e) { noId = e instanceof ProviderError && e.detail === 'no request'; }
+  assert(noId, 'a request id that is not one is never kept');
+  // the refusals by our own word — the API's `detail` never kept; a lost answer = busy (asked again only with the same key)
+  const why = async (status: number) => { try { await higgsfieldSubmit(env, SD, input, 'k', fake({ 'https://api.higgsfield.ai/': ok({ detail: 'Account 01012345678 something' }, status) })); return null; } catch (e) { return e instanceof ProviderError ? [e.kind, e.detail] : 'other'; } };
+  assertEquals([await why(401), await why(403), await why(404), await why(422), await why(400), await why(423), await why(429), await why(503)],
+    [['not_configured', 'auth'], ['ai_error', 'balance'], ['ai_error', 'model'], ['ai_error', 'input'], ['ai_error', 'input'], ['busy', 'blocked'], ['busy', 'queue'], ['busy', null]]);
+  let lost: unknown = null; try { await higgsfieldSubmit(env, SD, input, 'k', (async () => { throw new TypeError('connection reset'); }) as typeof fetch); } catch (e) { lost = e instanceof ProviderError ? [e.kind, e.detail] : 'other'; }
+  assertEquals(lost, ['busy', 'network']);
+  // the status, by its word only — queued said apart (the page's «إلغاء»)
+  const S = 'https://api.higgsfield.ai/requests/' + ID + '/status';
+  const st = (b: unknown, status = 200) => fake({ [S]: ok(b, status) });
+  assertEquals(await higgsfieldStatus(env, ID, [], st({ status: 'queued', request_id: ID })), { done: false, queued: true });
+  assertEquals(await higgsfieldStatus(env, ID, [], st({ status: 'in_progress' })), { done: false, queued: false });
+  assertEquals(await higgsfieldStatus(env, ID, [], st({ status: 'completed', video: { url: 'https://cdn.higgsfield.ai/v/1.mp4' } })), { done: true, url: 'https://cdn.higgsfield.ai/v/1.mp4' });
+  assertEquals(await higgsfieldStatus(env, ID, [], st({ status: 'failed', error: 'Generation failed for 01012345678' })), { done: true, error: 'failed' }, 'its error text is never kept');
+  assertEquals(await higgsfieldStatus(env, ID, [], st({ status: 'nsfw' })), { done: true, error: 'nsfw' });
+  assertEquals(await higgsfieldStatus(env, ID, [], st({ status: 'canceled' })), { done: true, error: 'canceled' });
+  assertEquals(await higgsfieldStatus(env, ID, [], st({ status: 'completed', video: { url: 'https://evil.example/v.mp4?sig=x' } })), { done: true, error: 'host:evil.example' }, 'a foreign host by its name only');
+  assertEquals(await higgsfieldStatus(env, ID, ['evil.example'], st({ status: 'completed', video: { url: 'https://evil.example/v.mp4' } })), { done: true, url: 'https://evil.example/v.mp4' }, 'a host the admin added in VIDEO_HOSTS');
+  assertEquals(await higgsfieldStatus(env, ID, [], st({ status: 'completed' })), { done: true, error: 'no video' });
+  assertEquals(await higgsfieldStatus(env, ID, [], st({ detail: 'Not found' }, 404)), { done: true, error: 'not_found' });
+  let badId = false; try { await higgsfieldStatus(env, '../x', [], fake({})); } catch (e) { badId = e instanceof ProviderError; }
+  assert(badId, 'a request id that is not one is never asked');
+  // a real cancel: 202 canceled · 400 it started · 404 not on the account · 401 the key
+  const C = 'https://api.higgsfield.ai/requests/' + ID + '/cancel';
+  const cn = async (status: number) => { try { return await higgsfieldCancel(env, ID, fake({ [C]: ok(status === 202 ? null : { detail: 'x' }, status) })); } catch (e) { return e instanceof ProviderError ? e.kind : 'other'; } };
+  assertEquals([await cn(202), await cn(400), await cn(404), await cn(401)], ['canceled', 'started', 'not_found', 'not_configured']);
+  assertEquals([seen.at(-1).url, seen.at(-1).init.method], [C, 'POST']);
+  // the upload: its link asked with the key, the bytes PUT there with every header it gave and no key, its public link once the PUT went
+  // through; the type from the bytes (a QuickTime file or a type Higgsfield does not take = nothing sent)
+  assertEquals([uploadType(PNG), uploadType(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])), uploadType(new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109])), uploadType(new Uint8Array([0, 0, 0, 20, 102, 116, 121, 112, 113, 116, 32, 32])), uploadType(new Uint8Array([60, 115, 118, 103, 0, 0, 0, 0, 0, 0, 0, 0]))],
+    ['image/png', 'image/jpeg', 'video/mp4', null, null]);
+  const GEN = 'https://api.higgsfield.ai/files/generate-upload-url'; const PUT = 'https://storage.example-r2.com/up/abc?X-Amz-Signature=s';
+  const genOk = { public_url: 'https://cdn.higgsfield.ai/up/abc.png', upload_url: PUT, content_type: 'image/png', upload_headers: { 'Content-Type': 'image/png', 'x-amz-tagging': 'retention=temporary', Authorization: 'never' } };
+  seen.length = 0;
+  assertEquals(await higgsfieldUpload(env, PNG, fake({ [GEN]: ok(genOk), [PUT]: ok(null, 200) })), 'https://cdn.higgsfield.ai/up/abc.png');
+  assertEquals([seen[0].url, JSON.parse(seen[0].init.body), new Headers(seen[0].init.headers).get('authorization')], [GEN, { content_type: 'image/png' }, 'Key hf_key_0123456789:secret_abcdef']);
+  const hp = new Headers(seen[1].init.headers);
+  assertEquals([seen[1].url, seen[1].init.method, hp.get('authorization'), hp.get('x-amz-tagging'), hp.get('content-type'), seen[1].init.body instanceof Blob, (seen[1].init.body as Blob).size], [PUT, 'PUT', null, 'retention=temporary', 'image/png', true, PNG.length], 'the key never goes to the storage link');
+  const upFail = async (gen: unknown, put = 200) => { try { await higgsfieldUpload(env, PNG, fake({ [GEN]: ok(gen), [PUT]: ok(null, put) })); return 'ok'; } catch (e) { return e instanceof ProviderError ? e.detail : 'other'; } };
+  assertEquals([await upFail({ ...genOk, upload_url: 'http://plain/x' }), await upFail({ ...genOk, content_type: 'image/webp' }), await upFail(genOk, 403)], ['upload', 'upload', 'upload'], 'a link that is not https, another type, a refused PUT — no public link');
+  // the bytes go only to a public https name: an IP literal, an internal name, a port of its own, a public link the same — refused before any PUT
+  assertEquals([await upFail({ ...genOk, upload_url: 'https://169.254.169.254/latest' }), await upFail({ ...genOk, upload_url: 'https://storage.internal/x' }), await upFail({ ...genOk, upload_url: 'https://up.example.com:8443/x' }),
+    await upFail({ ...genOk, public_url: 'https://10.0.0.5/a.png' }), await upFail({ ...genOk, upload_url: 'https://localhost/x' })], ['upload', 'upload', 'upload', 'upload', 'upload']);
+  let noType = false; try { await higgsfieldUpload(env, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), fake({})); } catch (e) { noType = e instanceof ProviderError && e.detail === 'input'; }
+  assert(noType, 'a file Higgsfield does not take is never sent');
+  // Genjutsu Restyle's styles: ids and names only
+  assertEquals(await higgsfieldPresets(env, fake({ 'https://api.higgsfield.ai/models/higgsfield/genjutsu/restyle/v1.0/presets': ok({ model: 'x', items: [{ id: P, name: 'Cel-Shaded <CG> Anime', preview_url: 'https://cdn.higgsfield.ai/p.webp' }, { id: 'nope', name: 'bad' }] }) })), [{ id: P, name: 'Cel-Shaded CG Anime' }]);
+  // the video with no key, from an allowed host only
+  seen.length = 0;
+  const media = await higgsfieldDownload('https://cdn.higgsfield.ai/v/1.mp4', [], fake({ 'https://cdn.higgsfield.ai/': ok(new Uint8Array([0, 0, 0, 24, 102, 116]), 200, { 'content-type': 'video/mp4' }) }));
+  assertEquals([media.bytes.length, media.mime, new Headers(seen[0].init.headers ?? {}).get('authorization'), seen[0].init.redirect], [6, 'video/mp4', null, 'error']);
+  let foreign = false; try { await higgsfieldDownload('https://evil.example/v.mp4', [], fake({})); } catch (e) { foreign = e instanceof ProviderError && e.detail === 'host'; }
+  assert(foreign, 'a foreign host is never fetched');
+});
+
+Deno.test('Higgsfield in the campaign (video tools F): linked by its key; its own monthly cap in dollars (cents on the run, never the AI budget); the quote = Higgsfield\'s estimate a scene on our signed links; a clip = the frame through Higgsfield\'s upload, priced, reserved, the request kept with its key; a lost answer asked again with the same key by the poll; a real cancel refunds; a source video for the «من فيديو» models; the poll keeps a completed clip and refunds what Higgsfield never charges', async () => {
+  const seed = (model: string, o: { voice?: string; cap?: number; media?: any } = {}) => { const s: any = structuredClone(VID_SEED); const mv = s.mkt_campaigns[0].state.w.media.video; mv.tool = 'higgsfield'; if (o.voice) mv.voice = o.voice; Object.assign(mv, o.media ?? {}); s.mkt_campaigns[0].state.pieces[0].model = model; s.settings = [{ section: 'ai', data: o.cap == null ? {} : { video_usd: { higgsfield: o.cap } } }]; return s; };
+  type O = { key?: boolean; estimate?: (m: string, i: any) => Promise<number>; submit?: (n: number) => Promise<string>; cancel?: () => Promise<any>; files?: Record<string, Uint8Array> };
+  const mount = (sd: any, o: O = {}) => {
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES, ...(o.files ?? {}) }, env: o.key === false ? {} : { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+    const ests: any[] = []; const subs: any[] = []; const ups: any[] = []; const cancels: string[] = []; const states: Record<string, any> = {};
+    (x.deps as any).higgsfield = { estimate: async (model: string, input: any) => { ests.push({ model, input: structuredClone(input) }); return o.estimate ? o.estimate(model, input) : Math.round((input.duration ?? 5) * 0.06 * 100) / 100; },
+      submit: async (model: string, input: any, idem: string) => { subs.push({ model, input: structuredClone(input), idem }); if (o.submit) return o.submit(subs.length); return 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158f' + subs.length; },
+      status: async (id: string) => states[id] ?? { done: false, queued: true }, download: async () => ({ bytes: new Uint8Array([0, 0, 0, 24]), mime: 'video/mp4' }),
+      upload: async (b: Uint8Array) => { ups.push(b.length); return 'https://cdn.higgsfield.ai/up/' + ups.length; }, cancel: async (id: string) => { cancels.push(id); return o.cancel ? o.cancel() : 'canceled'; },
+      presets: async () => [{ id: 'c2143317-f28d-4c3c-a0b8-39bd547e08a7', name: 'Anime' }] };
+    return { ...x, F, ests, subs, ups, cancels, states };
+  };
+  // linked by its key: offered, its month against its own cap in dollars; without the key: not
+  const A = mount(seed('bytedance/seedance-2.5/image-to-video', { cap: 25 }));
+  const t = await vcall(A.deps, 'video_tools');
+  assert(t.body.linked.includes('higgsfield') && t.body.tools.includes('higgsfield'), JSON.stringify(t.body));
+  assertEquals(t.body.caps.higgsfield, { cap: 25, used: 0, unit: 'usd' });
+  assertFalse((await vcall(mount(seed('x'), { key: false }).deps, 'video_tools')).body.linked.includes('higgsfield'));
+  // the quote: Higgsfield's own price for each scene's request on our signed links (nothing uploaded) — the same request asked once
+  const q = await vcall(A.deps, 'video_quote');
+  assertEquals([q.res.status, q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds, q.body.cap, q.body.used], [200, 'higgsfield', 'bytedance/seedance-2.5/image-to-video', 'usd', 0.6, [5, 5], 25, 0], JSON.stringify(q.body));
+  assertEquals([A.ests.length, A.ups.length], [1, 0], 'one ask for the same request, nothing uploaded for a price');
+  assert(/^https:\/\//.test(A.ests[0].input.image_url) && A.ests[0].input.image_url.includes('gen-V1-s1-a.png'), 'a scene\'s frame by a signed link of ours');
+  assertEquals([A.ests[0].input.generate_audio, A.ests[0].input.resolution], [false, '720p']);
+  // a piece with no frame yet: the price is said at «ولّد»
+  const nf = seed('bytedance/seedance-2.5/image-to-video'); nf.mkt_campaigns[0].state.pieces[0].scenes.forEach((x: any) => { delete x.img; });
+  const NF = mount(nf); const nq = await vcall(NF.deps, 'video_quote');
+  assertEquals([nq.res.status, nq.body.unit, nq.body.amount, NF.ests.length], [200, 'usd', null, 0]);
+  // a clip: the frame through Higgsfield's upload, priced as sent, its cents reserved on Higgsfield's own cap (never the AI budget), the
+  // request id on the job with its key gone from what the page reads
+  const c = await vcall(A.deps, 'video_clip', { scene: 1 });
+  assertEquals([c.res.status, c.body.job.kind, c.body.job.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.hf_request, c.body.job.data.hf_state, c.body.job.data.usd, c.body.usd],
+    [200, 'clip', 'running', 'higgsfield', 'bytedance/seedance-2.5/image-to-video', 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158f1', 'queued', 0.3, 0.3], JSON.stringify(c.body));
+  assertEquals([c.body.job.data.hf_body, c.body.job.data.hf_idem, c.body.job.data.run], [undefined, undefined, undefined], 'the body, its key and the run stay with the server');
+  assertEquals([A.ups.length, A.subs[0].input.image_url], [1, 'https://cdn.higgsfield.ai/up/1'], 'the frame through Higgsfield\'s own upload');
+  assertEquals(A.subs[0].input, A.ests[1].input, 'the clip is sent as it was priced');
+  assert(A.subs[0].input.prompt.includes('القعدة') && A.subs[0].input.prompt.includes('camera:'), A.subs[0].input.prompt);
+  assert(/^[0-9a-f-]{36}$/.test(A.subs[0].idem), 'an idempotency key a clip');
+  const run = A.db.rows('ai_runs').at(-1);
+  assertEquals([run.tool, Number(run.credits), Number(run.cost_usd), run.status], ['higgsfield', 30, 0, 'ok'], 'cents on its own cap, nothing on the AI budget');
+  const job0 = A.db.rows('mkt_video_jobs')[0];
+  assertEquals([job0.data.run, job0.data.hf_body, job0.data.hf_idem], [run.id, undefined, undefined], 'taken: its body and key dropped');
+  assertEquals(A.F.bridge.calls.filter((x: any) => x.name === 'video_generate').length, 0, 'nothing asked of Magnific for the clip');
+  // over its own cap: 402 in dollars, nothing uploaded past the price, nothing sent
+  const over = mount(seed('bytedance/seedance-2.5/image-to-video', { cap: 0.2 }));
+  const o2 = await vcall(over.deps, 'video_clip', { scene: 0 });
+  assertEquals([o2.res.status, o2.body.error, o2.body.tool, o2.body.cap, o2.body.need, o2.body.unit, over.subs.length], [402, 'credit_cap', 'higgsfield', 0.2, 0.3, 'usd', 0], JSON.stringify(o2.body));
+  // the model's own sound when the campaign wants it; the quality picked; a model id of the MCP era is its API model
+  const N = mount(seed('kling-video/v3.0/std/image-to-video', { voice: 'native' }));
+  assertEquals((await vcall(N.deps, 'video_clip', { scene: 0 })).res.status, 200);
+  assertEquals([N.subs[0].model, N.subs[0].input.sound, N.subs[0].input.duration], ['kling-video/v3.0/std/image-to-video', 'on', 5]);
+  const Q = mount(seed('bytedance/seedance-2.5/image-to-video', { media: { quality: '1080p' } }));
+  await vcall(Q.deps, 'video_clip', { scene: 0 }); assertEquals(Q.subs[0].input.resolution, '1080p');
+  assertEquals((await vcall(mount(seed('kling3_0')).deps, 'video_quote')).body.model, 'kling-video/v3.0/std/image-to-video');
+  assertEquals((await vcall(mount(seed('nope')).deps, 'video_quote')).body.model, 'minimax/h3/image-to-video', 'the default');
+  // refusals: no key → 503 naming it, nothing asked; the price refused for the key → 503, for the balance → 502 «quote» with its word;
+  // the request refused outright → 502 naming the tool and its word, the job failed and the run's cents back
+  const K0 = mount(seed('bytedance/seedance-2.5/image-to-video'), { key: false });
+  assertEquals((await vcall(K0.deps, 'video_clip', { scene: 0 })).body, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+  assertEquals((await vcall(K0.deps, 'video_quote')).res.status, 503);
+  assertEquals(K0.ests.length + K0.subs.length + K0.ups.length, 0);
+  const E401 = mount(seed('bytedance/seedance-2.5/image-to-video'), { estimate: () => Promise.reject(new ProviderError('not_configured', 401, 'auth')) });
+  assertEquals((await vcall(E401.deps, 'video_clip', { scene: 0 })).body, { error: 'not_configured', configured: false, provider: 'higgsfield' });
+  assertEquals([E401.subs.length, E401.db.rows('ai_runs').length], [0, 0], 'nothing reserved before a price');
+  const B403 = mount(seed('bytedance/seedance-2.5/image-to-video'), { estimate: () => Promise.reject(new ProviderError('ai_error', 403, 'balance')) });
+  assertEquals((await vcall(B403.deps, 'video_quote')).body, { error: 'quote', provider: 'higgsfield', why: 'balance' });
+  const S403 = mount(seed('bytedance/seedance-2.5/image-to-video'), { submit: () => Promise.reject(new ProviderError('ai_error', 403, 'balance')) });
+  const b = await vcall(S403.deps, 'video_clip', { scene: 0 });
+  assertEquals([b.res.status, b.body], [502, { error: 'ai_error', status: 403, provider: 'higgsfield', why: 'balance' }]);
+  assertEquals([S403.db.rows('ai_runs').at(-1).status, Number(S403.db.rows('ai_runs').at(-1).credits), S403.db.rows('mkt_video_jobs').map((j: any) => [j.status, j.error])], ['error', 0, [['failed', 'balance']]]);
+  // a lost answer (the network): the clip kept open with its key — the poll asks again with the same key and body (never a second clip)
+  const L = mount(seed('bytedance/seedance-2.5/image-to-video'), { submit: (n) => (n === 1 ? Promise.reject(new ProviderError('busy', null, 'network')) : Promise.resolve('d7e6c0f3-6699-4f6c-bb45-2ad7fd915aaa')) });
+  const lc = await vcall(L.deps, 'video_clip', { scene: 0 });
+  assertEquals([lc.res.status, lc.body.unsure, lc.body.job.data.hf_state, lc.body.job.data.hf_request], [200, true, 'sending', undefined], JSON.stringify(lc.body));
+  assertEquals([L.db.rows('ai_runs').at(-1).status, Number(L.db.rows('ai_runs').at(-1).credits)], ['ok', 30], 'its cents stay reserved — it may have been taken');
+  await vcall(L.deps, 'video_poll');
+  assertEquals([L.subs.length, L.subs[1].idem, L.subs[1].input], [2, L.subs[0].idem, L.subs[0].input], 'the same key and body');
+  assertEquals([L.db.rows('mkt_video_jobs')[0].data.hf_request, L.db.rows('mkt_video_jobs')[0].data.hf_idem], ['d7e6c0f3-6699-4f6c-bb45-2ad7fd915aaa', undefined]);
+  // a real cancel while queued: Higgsfield cancels it, the job fails «canceled» and its cents go back; one that started cannot be
+  const X = mount(seed('bytedance/seedance-2.5/image-to-video'));
+  await vcall(X.deps, 'video_clip', { scene: 0 }); const xj = X.db.rows('mkt_video_jobs')[0];
+  const cx = await vcall(X.deps, 'video_cancel', { job: xj.id });
+  assertEquals([cx.res.status, cx.body.job.status, cx.body.job.error, X.cancels, Number(X.db.rows('ai_runs').at(-1).credits)], [200, 'failed', 'canceled', [xj.data.hf_request], 0], JSON.stringify(cx.body));
+  assertEquals((await vcall(X.deps, 'video_cancel', { job: xj.id })).res.status, 409, 'a closed clip');
+  const Y = mount(seed('bytedance/seedance-2.5/image-to-video'), { cancel: () => Promise.resolve('started') });
+  await vcall(Y.deps, 'video_clip', { scene: 0 }); const yj = Y.db.rows('mkt_video_jobs')[0];
+  const cy = await vcall(Y.deps, 'video_cancel', { job: yj.id });
+  assertEquals([cy.res.status, cy.body.error, Y.db.rows('mkt_video_jobs')[0].status, Number(Y.db.rows('ai_runs').at(-1).credits)], [409, 'started', 'running', 30]);
+  assertEquals((await vcall(Y.deps, 'video_cancel', { job: 99999 })).res.status, 404);
+  // a «من فيديو» model: each scene's source video (uploaded or a clip of the campaign) through Higgsfield's upload; none = 400 source
+  const SRC = CMP + '/src-abcdef123456.mp4'; const MP4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 1]);
+  const vs = seed('kling-video/v3/motion-control/pro');
+  const V0 = mount(vs); const v0 = await vcall(V0.deps, 'video_clip', { scene: 0 });
+  assertEquals([v0.res.status, v0.body.field, V0.ups.length], [400, 'source', 0]);
+  vs.mkt_campaigns[0].state.pieces[0].scenes[0].src = { path: SRC, name: 'رقصة' };
+  const V1 = mount(vs, { files: { ['marketing/' + SRC]: MP4 } }); const v1 = await vcall(V1.deps, 'video_clip', { scene: 0 });
+  assertEquals([v1.res.status, V1.ups, V1.subs[0].input.video_url, V1.subs[0].input.image_url, V1.subs[0].input.duration], [200, [PNG.length, MP4.length], 'https://cdn.higgsfield.ai/up/2', 'https://cdn.higgsfield.ai/up/1', undefined], JSON.stringify(v1.body));
+  vs.mkt_campaigns[0].state.pieces[0].scenes[0].src = { path: 'other-campaign/src-abcdef123456.mp4' };
+  assertEquals((await vcall(mount(vs).deps, 'video_clip', { scene: 0 })).body.field, 'source', 'a file off the campaign\'s folder is never read');
+  // Genjutsu Restyle without a style: 400 preset; its styles from Higgsfield
+  const rs = seed('higgsfield/genjutsu/restyle/v1.0'); rs.mkt_campaigns[0].state.pieces[0].scenes[0].src = { path: SRC };
+  assertEquals((await vcall(mount(rs, { files: { ['marketing/' + SRC]: MP4 } }).deps, 'video_clip', { scene: 0 })).body.field, 'preset');
+  assertEquals((await call(A.deps, { action: 'video_presets' }, 'jwt-mkt')).body.presets, [{ id: 'c2143317-f28d-4c3c-a0b8-39bd547e08a7', name: 'Anime' }]);
+  // the poll: a completed clip kept here (and onto Magnific for the cut); nsfw refunded; a foreign host failed (it ran — no refund); a
+  // queued one stays and says so; a clip of the MCP era (no request, no key) closed
+  await vcall(A.deps, 'video_clip', { scene: 0 }); await vcall(A.deps, 'video_clip', { scene: 0 }); await vcall(A.deps, 'video_clip', { scene: 1 });
+  const [j1, j2, j3] = A.db.rows('mkt_video_jobs');
+  A.states[j1.data.hf_request] = { done: true, url: 'https://cdn.higgsfield.ai/v/1.mp4' };
+  A.states[j2.data.hf_request] = { done: true, error: 'nsfw' };
+  A.states[j3.data.hf_request] = { done: true, error: 'host:media.example.net' };
+  await A.deps.db.from('mkt_video_jobs').insert({ campaign_id: CMP, piece: 'V1', kind: 'clip', scene: 0, status: 'running', created_by: A.db.rows('mkt_video_jobs')[0].created_by, created_at: NOW, updated_at: NOW, data: { provider: 'higgsfield', hf_job: 'hfj-1', model: 'seedance_2_5' } });
+  const pl = await vcall(A.deps, 'video_poll');
+  assertEquals(pl.res.status, 200, JSON.stringify(pl.body));
+  const rows = A.db.rows('mkt_video_jobs');
+  assertEquals(rows.map((j: any) => [j.status, j.error ?? null]), [['done', null], ['failed', 'nsfw'], ['failed', 'host:media.example.net'], ['running', null], ['failed', 'mcp']]);
+  assert(/\/vid-V1-s2-[0-9a-z]+\.mp4$/.test(rows[0].path), rows[0].path); assertEquals(rows[0].creation_ref, 'upl-1', 'the finished clip onto Magnific too');
+  const runOf = (j: any) => A.db.rows('ai_runs').find((x: any) => x.id === j.data.run);
+  assertEquals([Number(runOf(rows[0]).credits), Number(runOf(rows[1]).credits), Number(runOf(rows[2]).credits)], [30, 0, 30], 'nsfw is never charged — its cents back');
+  assertEquals([pl.body.open, rows[3].data.hf_state], [1, 'queued']);
 });
 
 // the campaign's video tool (docs/superpowers/plans/2026-11-30-video-tools.md, phase A — Safwat 30 Nov): the tool and model the campaign
 // chose (w.media.video.tool) over the settings' provider; the linked tools a campaign can use; the cost before «ولّد»; each credits
 // tool on its own monthly cap (decision 12); the Space makes its clips on Magnific itself
-Deno.test('video tools (phase A): video_tools lists the linked accounts, their tools and each credits cap\'s month; the campaign\'s tool and model rule; the Space refuses a clip; a paused Higgsfield is refused; video_quote = Magnific\'s estimate · Veo\'s USD · Higgsfield\'s own quote; over a tool\'s cap = 402 and nothing called', async () => {
-  const seedWith = (tool: string | null, model: string | null, credits: any = {}) => { const s: any = structuredClone(VID_SEED); if (tool) s.mkt_campaigns[0].state.w.media.video.tool = tool; if (model) s.mkt_campaigns[0].state.pieces[0].model = model; s.settings = [{ section: 'ai', data: { video_credits: credits } }]; return s; };
-  const mount = (seed: any, o: { paused?: Record<string, boolean>; hf?: boolean } = {}) => {
-    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES }, env: { GEMINI_API_KEY: 'g-x' } });
-    const app: Record<string, string> = o.hf === false ? {} : { mcp_higgsfield: JSON.stringify({ url: 'https://mcp.higgsfield.ai/mcp', token: 'hf-tok' }) };
-    (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'app_secret_get' ? { data: app[args.p_name] ?? null, error: null } : name === 'integration_paused' ? { data: (o.paused ?? {})[args.p_key] === true, error: null } : orig(name, args)))((x.deps.db as any).rpc.bind(x.deps.db));
-    const mcp: any[] = [];
-    (x.deps as any).mcp = (_url: string, _token: string | null) => ({ listTools: async () => [], callTool: async (name: string, args: any) => { mcp.push({ name, args });
-      if (name === 'estimate_video_cost') return { cost: { credits: args.params.duration * 1.75, credits_exact: args.params.duration * 1.75 }, quote_ref: 'quote:q' };
-      if (name === 'media_upload') return { upload_url: 'https://put.higgsfield.ai/u1', media_id: 'm-1' };
-      if (name === 'media_confirm') return { ok: true };
-      if (name === 'generate_video') return { jobs: [{ job_id: 'hfj-' + mcp.filter((c) => c.name === 'generate_video').length }] };
-      throw new Error('unknown ' + name); } });
+Deno.test('video tools (phase A): video_tools lists the linked accounts, their tools and each credits cap\'s month; the campaign\'s tool and model rule; the Space refuses a clip; a paused Higgsfield is refused; video_quote = Magnific\'s estimate · Veo\'s USD · Higgsfield\'s own price (its API since phase F); over a tool\'s cap = 402 and nothing called', async () => {
+  const seedWith = (tool: string | null, model: string | null, credits: any = {}, usdCaps: any = undefined) => { const s: any = structuredClone(VID_SEED); if (tool) s.mkt_campaigns[0].state.w.media.video.tool = tool; if (model) s.mkt_campaigns[0].state.pieces[0].model = model; s.settings = [{ section: 'ai', data: { video_credits: credits, ...(usdCaps ? { video_usd: usdCaps } : {}) } }]; return s; };
+  // Higgsfield linked by its API key (phase F) — a paused one has no key in the env (app_secret_env's __unset), so o.hf false is both
+  const mount = (seed: any, o: { hf?: boolean } = {}) => {
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES }, env: { GEMINI_API_KEY: 'g-x', ...(o.hf === false ? {} : { HIGGSFIELD_API_KEY: 'key-id-0123456789:secret-0123456789abcdef' }) } });
+    const mcp: any[] = []; // Higgsfield's asks (the name kept from the MCP era)
+    (x.deps as any).higgsfield = { estimate: async (model: string, input: any) => { mcp.push({ name: 'estimate', model, input }); return input.duration * 0.05; },
+      submit: async (model: string, input: any) => { mcp.push({ name: 'submit', model, input }); return 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158f' + mcp.filter((c) => c.name === 'submit').length; },
+      status: async () => ({ done: false, queued: true }), download: async () => ({ bytes: new Uint8Array(1), mime: 'video/mp4' }),
+      upload: async (bytes: Uint8Array) => { mcp.push({ name: 'upload', size: bytes.length }); return 'https://d8j0ntlcm91z4.cloudfront.net/user_x/frame-' + mcp.length + '.png'; },
+      cancel: async () => 'canceled', presets: async () => [] };
     const veo: any[] = []; (x.deps as any).veo = { start: async (r: any) => { veo.push(r); return 'models/veo/operations/op' + veo.length; }, poll: async () => ({ done: false }), download: async () => ({ bytes: new Uint8Array(1), mime: 'video/mp4' }) };
     const usd: number[] = []; (x.deps.db as any).rpc = ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); usd.push(args.p_reserve); const { data } = await x.deps.db.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })((x.deps.db as any).rpc);
     return { ...x, F, mcp, veo, usd };
@@ -1136,9 +1330,9 @@ Deno.test('video tools (phase A): video_tools lists the linked accounts, their t
   const A = mount(seedWith(null, null, { magnific: 30, higgsfield: 100 }));
   const t = await vcall(A.deps, 'video_tools');
   assertEquals([t.res.status, t.body.linked, t.body.tools, t.body.legacy], [200, ['magnific', 'higgsfield', 'gemini'], ['space', 'magnific', 'higgsfield', 'veo'], 'magnific'], JSON.stringify(t.body));
-  assertEquals(t.body.caps, { higgsfield: { cap: 100, used: 0 }, magnific: { cap: 30, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 } }); // + Runway's (phase D) and Kling's (phase E) — no cap set
+  assertEquals(t.body.caps, { magnific: { cap: 30, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }); // + Runway's (phase D) and Kling's (phase E) — no cap set; Higgsfield's own in dollars since phase F (a credits cap set before is not read)
   assertEquals((await call(A.deps, { action: 'video_tools' }, 'jwt-add')).res.status, 401);
-  const P = mount(seedWith(null, null), { paused: { higgsfield: true }, hf: true });
+  const P = mount(seedWith(null, null), { hf: false });
   assertEquals((await vcall(P.deps, 'video_tools')).body.linked, ['magnific', 'gemini'], 'a paused Higgsfield is not offered');
   // the Magnific API: the estimate before «ولّد» (5 s × 5 credits a scene), over its cap of 30 = 402 and nothing called
   const q = await vcall(A.deps, 'video_quote');
@@ -1157,15 +1351,25 @@ Deno.test('video tools (phase A): video_tools lists the linked accounts, their t
   const vc = await vcall(V.deps, 'video_clip', { scene: 0 });
   assertEquals([vc.res.status, vc.body.job.data.provider, vc.body.job.data.model, V.veo[0].model, V.veo[0].seconds], [200, 'veo', 'veo-3.1-generate-preview', 'veo-3.1-generate-preview', 4]);
   assertEquals([V.usd, V.db.rows('ai_runs').at(-1).tool], [[1.6], 'veo'], '4 s × $0.40 reserved, the run marked Veo');
-  // Higgsfield: its own quote (one ask a length), a clip within its cap, its credits kept; a paused Higgsfield refused
+  // Higgsfield (its API since phase F): its own price in USD (one ask a length), a clip priced and reserved in USD; a model id of the
+  // MCP era on its API model; a paused Higgsfield refused
   const H = mount(seedWith('higgsfield', 'kling3_0', { higgsfield: 100 }));
   const hq = await vcall(H.deps, 'video_quote');
-  assertEquals([hq.body.tool, hq.body.model, hq.body.unit, hq.body.amount, hq.body.seconds, hq.body.cap], ['higgsfield', 'kling3_0', 'credits', 18, [5, 5], 100], '8.75 rounded up to 9 a clip');
-  assertEquals(H.mcp.filter((c) => c.name === 'estimate_video_cost').length, 1, 'one ask for the one length');
+  assertEquals([hq.body.tool, hq.body.model, hq.body.unit, hq.body.amount, hq.body.seconds, hq.body.cap, hq.body.used], ['higgsfield', 'kling-video/v3.0/std/image-to-video', 'usd', 0.5, [5, 5], null, 0], JSON.stringify(hq.body));
+  assertEquals(H.mcp.filter((c) => c.name === 'estimate').length, 1, 'one ask for the one length');
   const hc = await vcall(H.deps, 'video_clip', { scene: 1 });
-  assertEquals([hc.res.status, hc.body.job.data.provider, hc.body.job.data.model, hc.body.job.data.credits], [200, 'higgsfield', 'kling3_0', 9]);
-  assertEquals(H.mcp.find((c) => c.name === 'generate_video').args.params.model, 'kling3_0');
-  const HP = mount(seedWith('higgsfield', 'kling3_0'), { paused: { higgsfield: true } });
+  assertEquals([hc.res.status, hc.body.job.data.provider, hc.body.job.data.model, hc.body.job.data.usd], [200, 'higgsfield', 'kling-video/v3.0/std/image-to-video', 0.25]);
+  assertEquals(H.mcp.find((c) => c.name === 'submit').model, 'kling-video/v3.0/std/image-to-video');
+  assertEquals([H.usd, Number(H.db.rows('ai_runs').at(-1).credits), Number(H.db.rows('ai_runs').at(-1).cost_usd)], [[], 25, 0], 'its cents on its own cap — nothing reserved on the AI budget');
+  // its own cap in dollars (video_usd — phase F): $0.40 holds one clip of $0.25, the second = 402 in dollars and never asked
+  const HC = mount(seedWith('higgsfield', 'kling3_0', {}, { higgsfield: 0.4 }));
+  const hcq = await vcall(HC.deps, 'video_quote');
+  assertEquals([hcq.body.cap, hcq.body.used], [0.4, 0]);
+  assertEquals((await vcall(HC.deps, 'video_clip', { scene: 0 })).res.status, 200);
+  const hco = await vcall(HC.deps, 'video_clip', { scene: 1 });
+  assertEquals([hco.res.status, hco.body], [402, { error: 'credit_cap', tool: 'higgsfield', cap: 0.4, used: 0.25, need: 0.25, unit: 'usd' }]);
+  assertEquals(HC.mcp.filter((c) => c.name === 'submit').length, 1, 'the second clip never sent');
+  const HP = mount(seedWith('higgsfield', 'kling3_0'), { hf: false });
   assertEquals((await vcall(HP.deps, 'video_clip', { scene: 0 })).body, { error: 'not_configured', configured: false, provider: 'higgsfield' });
   assertEquals((await vcall(HP.deps, 'video_quote')).res.status, 503);
   assertEquals(HP.mcp.length, 0, 'nothing asked of a paused Higgsfield');

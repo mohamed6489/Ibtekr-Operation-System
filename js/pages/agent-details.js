@@ -93,7 +93,9 @@
     try { if (V && V.all) { s.makers = V.all().map((v) => ({ name: v.name, label: v.label || null, labelName: v.label && V.labelName ? V.labelName(v.label) || '' : '', at: v.labelAt || '' }));
       s.labelName = (k) => (V.labelName ? V.labelName(k) || '' : ''); } } catch (e) { /* the makers are not loaded */ }
     try { const P = w.IBProducts; if (P && P.list && (!P.state || P.state() === 'ready')) s.products = P.list().map((p) => ({ name: p.nameEn || p.nameAr || p.sku || '', sku: p.sku || '', cats: Array.isArray(p.cats) ? p.cats : [],
-      stock: p.manageStock ? Number(p.stock) || 0 : null, out: p.stockStatus === 'outofstock' || (p.manageStock && (Number(p.stock) || 0) <= 0), vendorId: p.vendorId })); } catch (e) { /* the products are not loaded */ }
+      stock: p.manageStock ? Number(p.stock) || 0 : null, out: p.stockStatus === 'outofstock' || (p.manageStock && (Number(p.stock) || 0) <= 0), vendorId: p.vendorId,
+      // «التفاصيل» (Safwat 5 Dec — 0219): the price now (the sale price, a variable product's lowest), the weight and the site's attributes
+      price: p.price != null ? p.price : p.sale != null ? p.sale : p.regular != null ? p.regular : null, weight: p.weight || '', attrs: p.attrs || {} })); } catch (e) { /* the products are not loaded */ }
     const H = w.IBHR; if (H && H.data) { s.hrRequests = H.data.requests || []; s.overtime = H.data.overtime || [];
       // the team's states (Safwat 29 Nov — his drawing of «أعضاء الفريق» / «طلبات الفريق»): the attendance days, today's state per member, the
       // staff, the evaluations and the leave types — the HR page's own rows under the member's rights

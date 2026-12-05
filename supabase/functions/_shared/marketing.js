@@ -47,7 +47,10 @@ export function parseCampaign(b) {
   if (slide === undefined) return bad('slide');
   const model = modelArg(b.model); if (!model) return bad('model');
   const size = b.size == null ? null : sizeOf(b.size); if (b.size != null && !size) return bad('size');
-  return { req: { campaignId: b.campaign_id.toLowerCase(), piece: b.piece, slide, model, size } };
+  // video tools phase ح (decision 54): a scene's end frame — a scene only (slide ≥ 0; the server checks it is a video's)
+  if (b.end != null && b.end !== true && b.end !== false) return bad('end');
+  const end = b.end === true; if (end && !(Number.isInteger(slide) && slide >= 0)) return bad('end');
+  return { req: { campaignId: b.campaign_id.toLowerCase(), piece: b.piece, slide, model, size, ...(end ? { end: true } : {}) } };
 }
 /** campaign_edit: + note (≤ 500) and pins [{ x, y: 0–100 (% from the left / the top), text ≤ 200 }] ≤ 10 — a note or a pin at least. */
 export function parseCampaignEdit(b) {
@@ -116,6 +119,27 @@ export function campaignRefs(t, campaignId) {
   own.forEach((x) => files(style, x.ref, false)); files(style, t.media.ref, false);
   own.forEach((x) => tpls(x.ref)); tpls(t.media.ref);
   return { use, style };
+}
+
+/**
+ * Video tools phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decision 54): a scene's reference images in the order they
+ * count — its own («الصور المرجعية» — s.refs, the same entries as «فايلز أو لينكات»), else the video's «صور أو لينكات للاستخدام» (the
+ * piece's, then the campaign video media's), else the scene's own frame; each { path } (a file of this campaign) | { product } (a
+ * product id), `max` at most (the model's rmax; 0 = none).
+ */
+export function sceneRefs(piece, scene, media, campaignId, max) {
+  const out = []; const seen = new Set(); const n = Math.max(0, Math.min(30, Math.floor(Number(max) || 0))); if (!n) return out;
+  const add = (x) => { const k = JSON.stringify(x); if (seen.has(k) || out.length >= n) return; seen.add(k); out.push(x); };
+  const files = (arr) => (Array.isArray(arr) ? arr : []).forEach((f) => {
+    if (!isObj(f)) return;
+    if (f.t === 'file' && campaignPathOk(campaignId, f.path)) add({ path: f.path });
+    else if (f.t === 'product' && posInt(f.id)) add({ product: posInt(f.id) });
+  });
+  const sc = isObj(scene) ? scene : {};
+  files(sc.refs);
+  if (!out.length) { files(isObj(piece) ? piece.use : null); files(isObj(media) ? media.use : null); }
+  if (!out.length && campaignPathOk(campaignId, sc.img)) add({ path: sc.img });
+  return out;
 }
 
 /**
@@ -200,6 +224,7 @@ export function campaignPrompt(t, ctx = {}) {
   const n = Number.isInteger(t.slideIndex) ? t.slideIndex + 1 : null;
   const what = t.kind === 'كاروسيل'
     ? (n ? `Slide ${n} of a ${t.slides}-slide Instagram / Facebook carousel, in the same visual style as the carousel's cover` : `The cover image of a ${t.slides}-slide Instagram / Facebook carousel`)
+    : t.kind === VIDEO_KIND && ctx.end ? `The closing frame (last frame) of scene ${n} of a ${t.slides}-scene short vertical product video for Instagram reels — a realistic photographic still of where the scene's motion ends: the same product, the same place and light as its opening frame (the first reference image), moved as the scene describes`
     : t.kind === VIDEO_KIND ? `The opening frame (key frame) of scene ${n} of a ${t.slides}-scene short vertical product video for Instagram reels — a realistic photographic still, the product in the frame, room for motion`
     : t.kind === 'بوست' ? 'A social media post image (Instagram / Facebook)' : 'A social media story or website banner image';
   const q = (v, max) => { const s = imgLine(v, max); return s ? '«' + s + '»' : ''; };

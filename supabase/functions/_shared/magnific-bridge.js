@@ -224,19 +224,31 @@ export function campaignFlowNodes({ title, targets, model = FLOW_MODEL }) {
     const refs = (Array.isArray(t.refs) ? t.refs : []).filter((id) => typeof id === 'string' && REF.test(id)).slice(0, 4);
     const gen = 'g' + i; const out = 'o' + i; let prev = null; let first = null;
     const place = (ref) => { const layout = { groupId: 'panel' }; if (prev) Object.assign(layout, { relativeToNodeId: prev, direction: 'right' }); else if (above) Object.assign(layout, { relativeToNodeId: above, direction: 'below' }); if (!first) first = ref; prev = ref; return layout; };
-    refs.forEach((id, j) => { const ref = 'r' + i + '_' + j; nodes.push({ nodeType: 'creation', ref, name: name + ' — مرجع ' + (j + 1), data: { creationIdentifier: id }, layout: place(ref) }); connections.push({ from: ref, fromPort: 'output', to: gen, toPort: 'reference' }); });
-    nodes.push({ nodeType: 'image-generator', ref: gen, name, data: { prompt, mode: model, aspectRatio: /^\d{1,2}:\d{1,2}$/.test(String(t.aspect || '')) ? t.aspect : 'auto', resolution: '1k', numberOfGenerations: 1 }, layout: place(gen) });
-    nodes.push({ nodeType: 'list', ref: out, name: 'مخرجات — ' + name, data: { itemType: 'image', mode: 'accumulate' }, layout: place(out) });
-    connections.push({ from: gen, fromPort: 'output', to: out, toPort: 'images' });
     const v = isObj(t.video) ? t.video : null; const vp = v ? text(v.prompt, 30000) : ''; const slug = v ? text(v.slug, 80) : '';
-    if (v && vp && /^[a-z0-9][a-z0-9._-]{1,79}$/.test(slug)) {
+    const video = !!(v && vp && /^[a-z0-9][a-z0-9._-]{1,79}$/.test(slug));
+    // phase ح (decision 58): the scene's way on the Space — «برومت بس» and «صور + برومت» need no frame (no image generator: its words,
+    // or its reference images on the video's `references`); «صورة بداية بس» the generated frame on `first-frame`, «صورة بداية + صورة
+    // نهاية» that frame and the scene's end frame (a creation) on `last-frame` — references and frames never together (the node's rule)
+    const way = video && typeof v.way === 'string' ? v.way : 'image';
+    const noFrame = video && (way === 'text' || way === 'refimg');
+    if (!noFrame) {
+      refs.forEach((id, j) => { const ref = 'r' + i + '_' + j; nodes.push({ nodeType: 'creation', ref, name: name + ' — مرجع ' + (j + 1), data: { creationIdentifier: id }, layout: place(ref) }); connections.push({ from: ref, fromPort: 'output', to: gen, toPort: 'reference' }); });
+      nodes.push({ nodeType: 'image-generator', ref: gen, name, data: { prompt, mode: model, aspectRatio: /^\d{1,2}:\d{1,2}$/.test(String(t.aspect || '')) ? t.aspect : 'auto', resolution: '1k', numberOfGenerations: 1 }, layout: place(gen) });
+      nodes.push({ nodeType: 'list', ref: out, name: 'مخرجات — ' + name, data: { itemType: 'image', mode: 'accumulate' }, layout: place(out) });
+      connections.push({ from: gen, fromPort: 'output', to: out, toPort: 'images' });
+    }
+    if (video) {
       const vgen = 'v' + i; const vout = 'vo' + i; const dur = Math.max(1, Math.min(30, Math.round(Number(v.duration) || 5)));
+      const vrefs = way === 'refimg' ? (Array.isArray(v.refs) ? v.refs : []).filter((id) => typeof id === 'string' && REF.test(id)).slice(0, 30) : [];
+      const end = way === 'firstlast' && typeof v.end === 'string' && REF.test(v.end) ? v.end : null;
+      vrefs.forEach((id, j) => { const ref = 'vr' + i + '_' + j; nodes.push({ nodeType: 'creation', ref, name: name + ' — صورة مرجعية ' + (j + 1), data: { creationIdentifier: id }, layout: place(ref) }); connections.push({ from: ref, fromPort: 'output', to: vgen, toPort: 'references' }); });
+      if (end) { const ref = 've' + i; nodes.push({ nodeType: 'creation', ref, name: name + ' — صورة النهاية', data: { creationIdentifier: end }, layout: place(ref) }); connections.push({ from: ref, fromPort: 'output', to: vgen, toPort: 'last-frame' }); }
       nodes.push({ nodeType: 'video-generator', ref: vgen, name: name + ' — فيديو', data: { model: slug, prompt: vp, aspectRatio: /^\d{1,2}:\d{1,2}$/.test(String(v.aspect || '')) ? v.aspect : '9:16', duration: dur,
         ...(/^\d{3,4}p$|^4K$/.test(String(v.resolution || '')) ? { resolution: v.resolution } : {}), ...(v.sound === true ? { withSoundEffects: true } : {}), ...(v.sound === true && v.noMusic === true ? { noMusic: true } : {}) }, layout: place(vgen) });
-      connections.push({ from: gen, fromPort: 'output', to: vgen, toPort: 'first-frame' });
+      if (!noFrame) connections.push({ from: gen, fromPort: 'output', to: vgen, toPort: 'first-frame' });
       nodes.push({ nodeType: 'list', ref: vout, name: 'فيديو — ' + name, data: { itemType: 'video', mode: 'accumulate' }, layout: place(vout) });
       connections.push({ from: vgen, fromPort: 'output', to: vout, toPort: 'videos' });
-      gens.push({ key: String(t.key), gen, out, vgen, vout });
+      gens.push(noFrame ? { key: String(t.key), vgen, vout } : { key: String(t.key), gen, out, vgen, vout });
     } else gens.push({ key: String(t.key), gen, out });
     above = first;
   });

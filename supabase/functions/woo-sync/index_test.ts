@@ -601,7 +601,7 @@ Deno.test('all → states, then vendors, then orders, then products (one request
   assertEquals(Object.keys(body.counts), ['states', 'categories', 'vendors', 'orders', 'products']);
   assertEquals(body.counts.states, { states: 1, skipped: 0, failed: 0 });
   assertEquals(body.counts.categories, { categories: 1, skipped: 0, failed: 0, brands: 0, pages: 1, done: true }); // brands: 404 (no route) = none
-  assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 1, ar_done: true, trash: 1 });
+  assertEquals(body.counts.products, { products: 1, failed: 0, pages: 1, done: true, ar: 1, ar_done: true, trash: 1, attrs: 0 }); // attrs: 0219's backfill (none left)
   assertEquals(db.rows('woo_sync_log').map((r: any) => [r.entity, r.result]), [['states', 'ok'], ['categories', 'ok'], ['vendors', 'ok'], ['orders', 'ok'], ['products', 'ok']]);
 });
 
@@ -651,6 +651,35 @@ Deno.test('products { full: true }: every product of both languages by id, page 
   assertEquals(body.counts, { products: 2, failed: 0, lang: 'ar', done: true });
   assertEquals([db.row('sync_state', 'products_full', 'key').value.lang, db.row('sync_state', 'products_full', 'key').value.page], ['en', 1]);
   assertEquals(db.row('sync_state', 'products', 'key').value.cursor, '2026-10-01T00:00:00Z');
+});
+
+// Safwat 5 Dec (0219 — «المنتجات › التفاصيل» in the reports): the product's own attributes on the site go to the mirror (attrs — the
+// colours / sizes / materials / styles by their names, read only); the rows no pull wrote since 0219 (attrs null) are read again by their
+// ids, 300 a run, both languages; an id the site no longer returns is marked read ({}) so it is not asked again
+Deno.test('0219: products.attrs — the colours, sizes, materials and styles by slug or name; the backfill reads the unread rows by their ids (lang all, status any), a gone id marked read', async () => {
+  const attrs = [{ id: 3, name: 'Color', slug: 'pa_color', options: ['Black', 'Beige', 'Black'] }, { id: 4, name: 'Size', options: ['40×180 cm'] },
+    { id: 5, name: 'الخامة', options: ['خشب <b>زان</b>'] }, { id: 6, name: 'Product Brand', slug: 'pa_brand', options: ['Art Craft'] }, { id: 7, name: 'Style', slug: 'pa_style', options: ['Bohemian'] }];
+  const routes = { 'GET wc/v3/products': (c: any) => (c.query.include ? page([wooProduct(801, 44, { attributes: attrs }), wooProduct(802, 44, { attributes: [] })])
+    : c.query.lang || c.query.status ? page([]) : page([wooProduct(501, 44, { attributes: attrs })])) };
+  const seed = { products: [{ id: 801, name: 'Old', status: 'publish', lang: 'en' }, { id: 802, name: 'Old 2', status: 'draft', lang: 'ar' }, { id: 803, name: 'Gone', status: 'publish', lang: 'en' },
+    { id: 804, name: 'Trashed', status: 'trash', lang: 'en', trashed_at: '2026-10-01T00:00:00Z' }, { id: 805, name: 'Read', status: 'publish', lang: 'en', attrs: { colors: ['Red'] } }] };
+  const { db, woo, deps } = setup({ routes, seed });
+  const { body } = await call(deps, { action: 'products' });
+  const want = { colors: ['Black', 'Beige'], size: ['40×180 cm'], material: ['خشب bزان/b'], style: ['Bohemian'] }; // no brand, no markup, each name once
+  assertEquals(db.row('products', 501).attrs, want, 'the delta pull writes them');
+  const inc = woo.calls.find((c) => c.query.include)!;
+  assertEquals([inc.path, inc.query.include, inc.query.lang, inc.query.status], ['wc/v3/products', '801,802,803', 'all', 'any'], 'the unread rows only — not the trashed, not the read');
+  assertEquals([db.row('products', 801).attrs, db.row('products', 802).attrs, db.row('products', 803).attrs, db.row('products', 804).attrs, db.row('products', 805).attrs],
+    [want, {}, {}, null, { colors: ['Red'] }], 'read, read with none, gone = {}, the trash left, the read kept');
+  assertEquals(body.counts.products.attrs, 2);
+  // the next run asks nothing more
+  woo.calls.length = 0; await call(deps, { action: 'products' });
+  assertEquals(woo.calls.filter((c) => c.query.include).length, 0);
+  // the site not answering the read: nothing marked, the pull itself ok — the next run asks again
+  const down = { 'GET wc/v3/products': (c: any) => (c.query.include ? { status: 500, body: { code: 'x' } } : page([])) };
+  const d = setup({ routes: down, seed: { products: [{ id: 901, name: 'Unread', status: 'publish', lang: 'en' }] } });
+  const r2 = await call(d.deps, { action: 'products' });
+  assertEquals([r2.res.status, r2.body.counts.products.attrs, d.db.row('products', 901).attrs ?? null], [200, 0, null]);
 });
 
 Deno.test('product_get: the product live (allow-listed: no meta, no store address), its Arabic name / descriptions, its variations; products.view <> N; never the secret', async () => {

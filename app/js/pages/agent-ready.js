@@ -323,7 +323,8 @@
         rows: L.map((x) => [(s.vendorName && s.vendorName(x.vendorId)) || '', '#' + x.withdrawId, n0(x.amount), n0(x.cash), n0(x.consumed), fmt(x.settledOn || x.createdAt)]) }; },
     'makers.update.*': (s, st) => logRows(s, 'makers.update', st, 'تحديثات المبتكرين', true),
     'makers.label.*': makerLabels, // 0178
-    'products.returns.wait': returnsFull,
+    // «تحديث › مرتجع يحتاج فحص» (Safwat 5 Dec — «المرتجعات» was its own type; a report kept on it reads as this — IBNotifCatalog.moved)
+    'products.update.wait': returnsFull,
     'products.stock.out': (s) => prodRows(s, 'المنتجات اللي كميتها نفدت', (p) => p.out),
     'products.stock.left1': (s) => prodRows(s, 'منتجات باقي منها 1', (p) => p.stock === 1),
     'products.stock.left3': (s) => prodRows(s, 'منتجات باقي منها 3 أو أقل', (p) => p.stock != null && p.stock > 0 && p.stock <= 3),
@@ -443,7 +444,7 @@
   READERS['products.update.pulled'] = fromAlerts({ element: 'products', type: 'update', state: 'pulled' });
   // the reads a part needs beyond the pages (IBAgentDetails.gatherFor — each under the member's own rights)
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
-    'products.update': ['log'], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],
+    'products.update': ['log'], 'products.update.wait': [], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],
     'ai.info.rival_ads': ['rival'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
     'accounts.sales': ['sales'], 'customers.list': ['customers'] };
   ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].forEach((k) => { NEEDS['customers.' + k] = ['customers']; });

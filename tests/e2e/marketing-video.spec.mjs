@@ -36,17 +36,33 @@ const pg = (page) => page.locator('#pg-marketing');
 // those that cannot make the way locked with the reason (the build step's card — cw-vt, step 1 — cw-md, «أداة تانية» — cw-vtp, a scene's
 // own — cw-sp); its options by the tool's name
 const TOOL_NAME = { space: 'Magnific (الـ Space — من غير كريدت)', magnific: 'Magnific (بكريدت الحساب)', higgsfield: 'Higgsfield', veo: 'Google Veo', fal: 'fal.ai', runway: 'Runway', kling: 'Kling' };
-const toolMenu = async (page, idp) => { await page.locator('#' + idp + '-tool').click(); const menu = page.locator('.menu[role=listbox]').last(); await expect(menu).toBeVisible(); return menu; };
+// The wizard reads the tools' list as it opens and draws itself again when the list lands — a menu opened just before that goes with
+// the old page. So the dropdown is opened until its menu stays (a click only while no menu is open: a second one would close it).
+const toolMenu = async (page, idp) => {
+  const menu = page.locator('.menu[role=listbox]').last();
+  await expect(async () => {
+    if (!(await menu.isVisible())) await page.locator('#' + idp + '-tool').click({ timeout: 1000 });
+    await expect(menu).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 8000 });
+  return menu;
+};
 async function toolStates(page, idp) {
-  const menu = await toolMenu(page, idp);
-  const L = await menu.locator('[role=option]').evaluateAll((l) => l.map((x) => ({ name: ((x.querySelector('.opt-label') || x).textContent || '').trim(), locked: x.getAttribute('aria-disabled') === 'true', hint: ((x.querySelector('.opt-hint') || {}).textContent || '').trim() })));
+  let menu = null; let L = [];
+  // … and a menu that went between its opening and its reading gives no options at all: read again
+  await expect(async () => {
+    menu = await toolMenu(page, idp);
+    L = await menu.locator('[role=option]').evaluateAll((l) => l.map((x) => ({ name: ((x.querySelector('.opt-label') || x).textContent || '').trim(), locked: x.getAttribute('aria-disabled') === 'true', hint: ((x.querySelector('.opt-hint') || {}).textContent || '').trim() })));
+    expect(L.length).toBeGreaterThan(0);
+  }).toPass({ timeout: 10000 });
   await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0);
   return Object.fromEntries(Object.entries(TOOL_NAME).map(([id, n]) => [id, L.find((x) => x.name === n) || null]));
 }
 const onTools = async (page, idp) => { const S = await toolStates(page, idp); return Object.keys(TOOL_NAME).filter((id) => S[id] && !S[id].locked); };
 async function pickTool(page, idp, tool) {
-  const menu = await toolMenu(page, idp);
-  await menu.locator('[role=option]').filter({ has: page.locator('.opt-label').getByText(TOOL_NAME[tool], { exact: true }) }).click();
+  await expect(async () => {
+    const menu = await toolMenu(page, idp);
+    await menu.locator('[role=option]').filter({ has: page.locator('.opt-label').getByText(TOOL_NAME[tool], { exact: true }) }).click({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
 }
 // the way (phase ح decision 53 — Safwat's five in his order): «صور + برومت» · «برومت بس» · «صورة بداية + صورة نهاية» · «فيديو مرجعي»
 // (then what is done with the video) · «صورة بداية بس»

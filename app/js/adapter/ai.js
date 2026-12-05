@@ -241,14 +241,15 @@
   }
 
   // Safwat 3 Dec («حطلي امكانية كتابة نص التنبيه بالذكاء الاصطناعي» — docs/superpowers/plans/2026-12-03-alert-ai-text.md): an alert's text —
-  // the team's card or the maker's own message (0213) — written by the AI from the rule (its name, element › type › state, its other parts)
+  // the team's card, the maker's own message (0213) or the customer's own message (0217 — a rule of «العملاء») — written by the AI from the
+  // rule (its name, element › type › state, its other parts)
   // and the box's draft; ai-content «alert» takes the variables from the catalogue and returns { text } for the box. Nothing is saved here:
   // the admin reviews it and presses «حفظ». The admin only (the form is the admin's); the draft and the answer never go to a log.
   async function alertText(req) {
     if (!isAdmin()) return { ok: false, reason: 'forbidden' };
     const q = req || {}; const r0 = q.rule && typeof q.rule === 'object' ? q.rule : {};
     const part = (x) => ({ element: String((x && x.element) || '').slice(0, 24), type: String((x && x.type) || '').slice(0, 24), state: String((x && x.state) || '').slice(0, 60) });
-    const target = q.target === 'maker' ? 'maker' : 'team';
+    const target = q.target === 'maker' || q.target === 'customer' ? q.target : 'team';
     const body = { action: 'alert', target, draft: String(q.draft || '').replace(/[<>]/g, '').slice(0, 600),
       rule: Object.assign({ name: String(r0.name || '').replace(/[<>]/g, '').slice(0, 80), mode: r0.mode === 'report' ? 'report' : 'single', conds: (Array.isArray(r0.conds) ? r0.conds : []).slice(0, 6).map(part) }, part(r0)) };
     const notes = cleanNotes(q.notes); if (notes) body.notes = notes; // the member's instructions (IBAIAsk) — never logged

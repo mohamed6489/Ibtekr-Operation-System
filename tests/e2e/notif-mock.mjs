@@ -5,7 +5,7 @@
 export function notifState(opts) {
   if (!opts.notifTree) return null;
   const t = opts.notifTree === true ? {} : opts.notifTree;
-  return { sections: (t.sections || []).map((x) => ({ icon: null, ...x })), rules: (t.rules || []).map((x) => ({ sub: null, param: null, days: [], channels: ['bell'], template: null, active: true, sort: 0, instant: false, audience: 'all', makers: false, maker_tpl: null, ...x })), alerts: t.alerts || [], seq: 1 };
+  return { sections: (t.sections || []).map((x) => ({ icon: null, ...x })), rules: (t.rules || []).map((x) => ({ sub: null, param: null, days: [], channels: ['bell'], template: null, active: true, sort: 0, instant: false, audience: 'all', makers: false, maker_tpl: null, customer_tpl: null, ...x })), alerts: t.alerts || [], seq: 1 };
 }
 const COLS = ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at', 'rule_id', 'section_id', 'hide_at', 'meta']; // 0161 meta (the bell's redesign)
 // 0212 (Safwat 3 Dec — the recipients' level): notif_rule_reaches / IBNotifCatalog.reaches — «الكل» every member of the roles, «مدير» the
@@ -58,10 +58,13 @@ export function notifRoute(c) {
   if (name === 'notif_rule_save') {
     if (!N.sections.some((s) => s.id === p.section_id && s.parent_id)) return refuse(400, '22023', 'invalid: section');
     // 0213 («المبتكرين» في المستلم): a role at least, or the alert's own maker; his message ≤ 600 with no < > ('' = the default)
+    // 0217 («العملاء»): a rule of the element «العملاء» has no role — the order's own customer; his message ≤ 600 with no < > ('' = the default)
     const mkOn = p.makers === true || (p.makers === undefined && p.id && (N.rules.find((x) => x.id === p.id) || {}).makers === true);
-    if (!p.name || !Array.isArray(p.roles) || (!p.roles.length && !mkOn)) return refuse(400, '22023', 'invalid: rule');
+    if (!p.name || !Array.isArray(p.roles) || (!p.roles.length && !mkOn && p.element !== 'customers')) return refuse(400, '22023', 'invalid: rule');
     if (p.maker_tpl != null && (String(p.maker_tpl).length > 600 || /[<>]/.test(String(p.maker_tpl)))) return refuse(400, '22023', 'invalid: rule');
     if (p.maker_tpl === '') p.maker_tpl = null;
+    if (p.customer_tpl != null && (String(p.customer_tpl).length > 600 || /[<>]/.test(String(p.customer_tpl)))) return refuse(400, '22023', 'invalid: rule');
+    if (p.customer_tpl === '') p.customer_tpl = null;
     // 0186: the uploaded icon — a data: URI of a PNG / WebP / JPEG, 20 000 characters at most ('' = none)
     if (p.icon_img != null && p.icon_img !== '' && !(String(p.icon_img).length <= 20000 && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(String(p.icon_img)))) return refuse(400, '22023', 'invalid: rule');
     if (p.icon_img === '') p.icon_img = null;

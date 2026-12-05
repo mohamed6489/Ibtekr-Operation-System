@@ -385,8 +385,9 @@ async function kbRewrite(deps: Deps, uid: string, args: Json) {
 }
 
 // ---------------------------------------------------------------- «اكتب بالذكاء الاصطناعي» for an alert's text (Safwat 3 Dec — «حطلي امكانية
-// كتابة نص التنبيه بالذكاء الاصطناعي»; the admin only — the default of authorize): the team's card or the maker's own message (0213) in the
-// rule's own variables; the answer fills the form's box, nothing is saved here. ai_runs assistant / template, label «alert · <target>»;
+// كتابة نص التنبيه بالذكاء الاصطناعي»; the admin only — the default of authorize): the team's card, the maker's own message (0213) or the
+// customer's own message (0217 — a rule of «العملاء») in the rule's own variables; the answer fills the form's box, nothing is saved here.
+// ai_runs assistant / template, label «alert · <target>»;
 // the draft and the answer never go to a log.
 async function alertWrite(deps: Deps, uid: string, args: Json) {
   // the system's variables the admin added (settings «notif_vars» — 2026-12-05-alert-vars.md): read here, never taken from the page;

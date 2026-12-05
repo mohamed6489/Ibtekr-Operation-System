@@ -106,8 +106,8 @@ const COLUMNS: Record<string, string[]> = {
   alerts: ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at', 'source_key', 'expires_at', 'rule_id', 'section_id', 'hide_at', 'meta'], // 0056: source_key / expires_at; 0157: rule_id / section_id / hide_at; 0161: meta
   notif_sections: ['id', 'parent_id', 'name', 'icon', 'sort', 'created_at'], // 0157
   reports: ['id', 'name', 'spec', 'shape', 'scope', 'role_id', 'home', 'send', 'last_sent', 'created_by', 'created_at', 'updated_at'], // 0195 (the saved reports)
-  notif_rules: ['id', 'section_id', 'name', 'element', 'type', 'state', 'sub', 'param', 'at', 'repeat', 'days', 'show', 'hours', 'roles', 'channels', 'template', 'active', 'sort', 'last_run', 'created_by', 'created_at', 'updated_at', 'mode', 'conds', 'level', 'instant', 'audience', 'makers', 'maker_tpl'], // 0157, 0162, 0165, 0194, 0212, 0213
-  notif_ext_out: ['id', 'rule_id', 'entity_id', 'vendor_id', 'ch', 'title', 'body', 'at', 'sent_at', 'result', 'channel'], // 0213: the alert's own maker's messages (0214: the number)
+  notif_rules: ['id', 'section_id', 'name', 'element', 'type', 'state', 'sub', 'param', 'at', 'repeat', 'days', 'show', 'hours', 'roles', 'channels', 'template', 'active', 'sort', 'last_run', 'created_by', 'created_at', 'updated_at', 'mode', 'conds', 'level', 'instant', 'audience', 'makers', 'maker_tpl', 'customer_tpl'], // 0157, 0162, 0165, 0194, 0212, 0213, 0217
+  notif_ext_out: ['id', 'rule_id', 'entity_id', 'vendor_id', 'order_id', 'ch', 'title', 'body', 'at', 'sent_at', 'result', 'channel'], // 0213: the alert's own maker's messages (0214: the number; 0217: or the order's customer's)
   // 0006 + 0056 (phase 11): the read marks and the notifications engine's memory
   alert_reads: ['alert_id', 'user_id', 'read_at'],
   alert_state: ['source_key', 'entity_id', 'target', 'first_at', 'last_sent_at', 'sent_count', 'escalated_at', 'resolved_at', 'channel_log'],
@@ -197,7 +197,7 @@ const NOT_NULL: Record<string, string[]> = {
   cs_customers: ['name', 'created_from'], cs_contacts: ['customer_id', 'platform', 'external_id'], cs_conversations: ['seg', 'platform', 'channel', 'status'], cs_messages: ['conversation_id', 'kind', 'text'],
   cs_channels: ['name', 'audience', 'kind', 'status'], cs_oauth_states: ['verifier', 'channel', 'created_by'], cs_channel_events: ['object', 'status'],
   cs_templates: ['name', 'body'], cs_quick_replies: ['key', 'label', 'text'], cs_auto_rules: ['name', 'event', 'action'], cs_auto_runs: ['rule_id', 'entity', 'result'], cs_carts: ['cart_id', 'site_updated_at'], ticket_events: ['ticket_id', 'kind', 'actor_name', 'actor_role', 'text'],
-  mkt_posts: ['kind', 'name', 'platform', 'day', 'time', 'how', 'status', 'src'], mkt_suggestions: ['kind', 'campaign_id', 'title'], mkt_requests: ['kind', 'title'], mkt_video_jobs: ['campaign_id', 'piece', 'kind', 'created_by'], alerts: ['kind', 'title'], notif_ext_out: ['rule_id', 'entity_id', 'vendor_id', 'ch', 'body', 'at'], mkt_trends: ['batch', 'title', 'source', 'url', 'kind'], mkt_rival_ads: ['ad_id', 'page_name', 'url'], price_scans: ['name'], mkt_agent_chats: ['member_id', 'agent', 'title'], mkt_agent_messages: ['chat_id', 'role'],
+  mkt_posts: ['kind', 'name', 'platform', 'day', 'time', 'how', 'status', 'src'], mkt_suggestions: ['kind', 'campaign_id', 'title'], mkt_requests: ['kind', 'title'], mkt_video_jobs: ['campaign_id', 'piece', 'kind', 'created_by'], alerts: ['kind', 'title'], notif_ext_out: ['rule_id', 'entity_id', 'ch', 'body', 'at'], // 0217: vendor_id or order_id mkt_trends: ['batch', 'title', 'source', 'url', 'kind'], mkt_rival_ads: ['ad_id', 'page_name', 'url'], price_scans: ['name'], mkt_agent_chats: ['member_id', 'agent', 'title'], mkt_agent_messages: ['chat_id', 'role'],
 };
 const CHECK: Record<string, Record<string, unknown[]>> = {
   mkt_trends: { kind: ['image', 'video', 'search'] }, // 0109 + 0175 (a Google Trends search)
@@ -212,7 +212,7 @@ const CHECK: Record<string, Record<string, unknown[]>> = {
   ai_runs: { action: ['write', 'studio', 'image', 'marketing', 'assistant'], source: [null, 'data', 'image', 'product', 'studio', 'tool', 'edit', 'import', 'campaign', 'template', 'post', 'buyer', 'video', 'chat', 'filter', 'agent', 'trends', 'research'], status: ['pending', 'ok', 'refused', 'error', 'cap'] }, // image: 0025, import: 0026 (phase 5.4), buyer: 0053, video: 0054, assistant / chat / filter: 0059 (phase 12), agent: 0084
   image_imports: { source: ['magnific'], status: ['pending', 'ok', 'partial', 'error'], target: [null, 'tool', 'studio', 'batch'], batch_type: [null, 'Simple', 'Variable'] },
   image_shares: { status: ['pending', 'sent', 'error'] },
-  notif_ext_out: { ch: ['whatsapp', 'email'], result: [null, 'queued', 'sent', 'failed', 'no_contact', 'not_linked', 'off', 'stale'] }, // 0213
+  notif_ext_out: { ch: ['whatsapp', 'email'], result: [null, 'queued', 'sent', 'failed', 'no_contact', 'not_linked', 'off', 'stale', 'opted_out'] }, // 0213, 0217
   mkt_posts: { src: ['system', 'platform'], how: ['download', 'publish'], status: ['مجدول', 'اتنشر', 'فشل', 'اتحذف'], platform: ['انستجرام', 'فيسبوك', 'تيك توك'], kind: ['بوست', 'كاروسيل', 'ريل', 'ستوري'] },
 };
 // numeric checks of 0011 / 0014: rate 0–65, flat ≥ 0 (null passes)

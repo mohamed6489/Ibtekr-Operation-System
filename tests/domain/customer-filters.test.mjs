@@ -39,7 +39,8 @@ test('the eleven filters, their names and their choices are the drawing\'s own',
 });
 
 test('the catalogue\'s «العملاء» carries the same data types and states (a report\'s «نوع البيانات» › «الوضع»)', () => {
-  const el = C.el('customers');
+  // a report's data types — the element's alert types («حالة الأوردر الرئيسي» / «الفرعي», 0217) are the alerts' only
+  const el = { types: C.reportTypes('customers') };
   eq(el.types.map((t) => [t.id, t.label, t.states.map((s) => [s.id, s.label])]), F.TYPES.map((t) => [t.id, t.label, t.states]));
   eq(el.types.map((t) => t.label), ['كل العملاء', 'القنوات', 'تقييم العميل', 'حالة العميل', 'إجمالي الشراء', 'عدد الأوردرات', 'التقييم التلقائي', 'تقييم الفريق', 'آخر أوردر', 'آخر نشاط', 'طريقة الدفع', 'حالة التأكيد']);
   // «تقييم العميل» follows the names the admin gave (the settings' list), the saved values stay

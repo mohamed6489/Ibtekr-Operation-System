@@ -3188,3 +3188,23 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
      `select meta -> 'x' from alerts where meta ? 'x' order by created_at desc limit 3;` ← المتغيرات اللي في القالب بس (مفيش أرقام تليفونات).
 3. **أي متغير جديد بعد كده** (من «اطلب من المبرمج»): سطره في `EXTRA_VARS` في نسختَي الكتالوج بالحرف (الاسم · `of` · المعنى · `en` · مثال)
    وقيمته في `orderExtras` / `dayExtras` (والعمود في `ordersRead` لو جديد)، وبعدين نفس النشر — `ai-content` ثم `notify`.
+
+#### 2.7.205 «العملاء» في التنبيهات — رسالة للعميل نفسه بحالة أوردره (`0217` — صفوت 3 ديسمبر، `docs/superpowers/plans/2026-12-05-customer-alerts.md`)
+1. **طبّق `0217` الأول** (إضافة بس: `notif_rules.customer_tpl`، و`notif_ext_out.order_id` و`vendor_id` بقى اختياري — واحد منهم بس، و`opted_out`
+   في النتايج، وقيد المستلمين بيقبل عنصر «العملاء» من غير دور، و`notif_rule_save` بياخد `customer_tpl`). `notify` اللي شغّال دلوقتي شغّال عليه
+   زي ما هو (صفوف المبتكرين فيها `vendor_id`).
+2. **انشر بالترتيب:** `notify` (مصدر «العملاء» من `order_events` و`customerPlan` → `notif_ext_out` بـ `order_id` و`customerSend` على رقم عملاء
+   مربوط، والإيميل للأوردر اللي من حساب على الموقع بس) ثم `ai-content` («رسالة العميل» بالذكاء الاصطناعي — `target: 'customer'`). الصفحة
+   بتتنشر مع `main`.
+   - **`notify` الجديد بيقرا `notif_ext_out.order_id`** — مايتنشرش قبل `0217` (قبله بيقرا من غير العمود وصفوف المبتكرين بس بتطلع، ومفيش رسايل
+     للعملاء).
+   - مفيش قاعدة بتتعمل لوحدها: ولا عميل هيوصله حاجة غير لما الأدمن يعمل تنبيه على «العملاء» بنفسه ويختار قناته.
+3. **اتأكد:**
+   - `select column_name from information_schema.columns where table_name = 'notif_rules' and column_name = 'customer_tpl';` ← صف واحد.
+   - «الإعدادات › التنبيهات» › أي قسم فرعي › «+ تنبيه» › العنصر «العملاء»: النوعين «حالة الأوردر الرئيسي» / «حالة الأوردر الفرعي»، ومكان الأدوار
+     «العميل صاحب الأوردر بس»، والقنوات الواتساب (رقم العملاء) والإيميل بس، و«رسالة العميل» ومعاينتها على الجنب.
+   - بعد أول لفّة لـ `notify` على قاعدة شغّالة لما أوردر يدخل حالتها:
+     `select rule_id, entity_id, order_id, ch, result, channel from notif_ext_out where order_id is not null order by at desc limit 5;`
+     ← `queued` / `sent` على رقم عملاء (أو `opted_out` لعميل قافل «الرسايل التلقائية»، و`no_contact` لإيميل أوردر من غير حساب) — مفيش تليفون
+     ولا إيميل ولا عنوان في الصف.
+4. **`rls-live`:** `rls_alert_customers rls_alert_makers`.

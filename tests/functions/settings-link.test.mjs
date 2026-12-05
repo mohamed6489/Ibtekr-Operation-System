@@ -127,3 +127,23 @@ test('phase F: Higgsfield\'s key is one field, pasted as-is, checked by a free e
   assert.equal(pr.method, 'POST'); assert.equal(new URL(pr.url).host, 'api.higgsfield.ai'); assert.ok(pr.url.includes('/estimate/'));
   assert.equal(pr.headers.Authorization, 'Key abcd1234:efgh5678');
 });
+
+// video tools ز2 (decision 47): the free reads behind «اختبار الربط» in the settings' «الفيديو» tab
+test('ز2: Gemini\'s test names the Veo models on the key (their ids kept); fal.ai\'s balance is an optional second read; Higgsfield says where its balance is', async () => {
+  const { probesOf, veoName } = await import('../../supabase/functions/_shared/settings-link.js');
+  assert.deepEqual(['veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview', 'veo-3.1-lite-generate-preview', 'veo-3.0-generate-001'].map(veoName), ['Veo 3.1', 'Veo 3.1 Fast', 'Veo 3.1 Lite', 'Veo 3.0']);
+  const g = probesOf('gemini', { key: 'k' })[0];
+  assert.equal(g.url, 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000');
+  assert.deepEqual(g.ok(200, { models: [{ name: 'models/gemini-3-pro' }, { name: 'models/veo-3.1-lite-generate-preview' }, { name: 'models/veo-<x>' }] }),
+    { account: '3 موديل · Veo على المفتاح: Veo 3.1 Lite', models: ['veo-3.1-lite-generate-preview'] }, 'an id outside the shape is never kept');
+  assert.deepEqual(g.ok(200, { models: [{ name: 'models/gemini-3-pro' }] }), { account: '1 موديل · مفيش Veo على المفتاح ده', models: [] });
+  assert.deepEqual(g.ok(200, {}), { account: 'ok' }); assert.equal(g.ok(403, {}), null);
+  const [price, bill] = probesOf('fal', { key: 'a:b' });
+  assert.equal(price.opt, undefined); assert.equal(bill.opt, true); assert.equal(bill.fail, 'الرصيد: المفتاح مالوش صلاحية قراية الحساب');
+  assert.equal(bill.url, 'https://api.fal.ai/v1/account/billing?expand=credits'); assert.equal(bill.headers.Authorization, 'Key a:b'); assert.equal(bill.method, 'GET');
+  assert.deepEqual(bill.ok(200, { credits: { current_balance: 24.456, currency: 'USD' } }), { account: 'الرصيد $24.46' });
+  assert.deepEqual(bill.ok(200, { credits: { current_balance: 10, currency: 'eur<' } }), { account: 'الرصيد 10 EUR' });
+  assert.deepEqual(bill.ok(200, { username: 'x' }), { account: 'الرصيد مش ظاهر في رد fal.ai' });
+  assert.equal(bill.ok(401, {}), null);
+  assert.deepEqual(probesOf('higgsfield', { key: 'k' })[0].ok(200, { usd: '0.25' }), { account: 'Seedance 2.5 · مقطع 5 ث 720p: $0.25 · الرصيد على console.higgsfield.ai' });
+});

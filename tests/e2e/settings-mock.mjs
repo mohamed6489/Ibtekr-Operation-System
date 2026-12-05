@@ -5,7 +5,7 @@
 // filters the page sends (eq / like / gte / lte, offset/limit or Range pages). settingsState(opts) seeds (opts.roles → the roles copy, opts.vault,
 // opts.companyDocs, opts.sessions); settingsRoute(c) answers a request of those paths or returns null. Every RPC / function call
 // lands in st.calls, every write in st.writes.
-import { CARDS, SECRET_NAMES, fieldsOf, nameOk, parseSecret, secretPublic } from '../../supabase/functions/_shared/settings-link.js';
+import { CARDS, SECRET_NAMES, fieldsOf, nameOk, parseSecret, secretPublic, veoName } from '../../supabase/functions/_shared/settings-link.js';
 import { SOURCES } from '../../supabase/functions/_shared/notify.js';
 import { rulesStatus, runRules } from './rules-mock.mjs';
 
@@ -26,6 +26,8 @@ export function settingsState(opts = {}, roles) {
     quick: copy(opts.quickActions || []), // 0098: { id, name, link, icon, scope, role_id, owner, active, sort }
     reports: copy(opts.reports || []), // 0195: { id, name, spec, shape, scope, role_id, home, send, last_sent, created_by, created_at }
     notifyRuns: [], calls: [], writes: [], probeOk: opts.probeOk !== false, seq: 0,
+    // video tools ز2 (decision 47): the Veo models a Gemini key test finds (opts.geminiVeo — ids; [] = none on the key)
+    geminiVeo: Array.isArray(opts.geminiVeo) ? opts.geminiVeo : ['veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview', 'veo-3.1-lite-generate-preview'],
   };
 }
 
@@ -322,7 +324,10 @@ export function settingsRoute(c) {
     const meta = () => ((mock.settings.find((x) => x.section === 'integrations') || {}).data || {}).meta || {};
     const metaPut = (name, v) => { let row = mock.settings.find((x) => x.section === 'integrations'); if (!row) { row = { section: 'integrations', data: {}, updated_at: now, updated_by: u.id }; mock.settings.push(row); } row.data = { ...row.data, meta: { ...(row.data.meta || {}), [name]: v === null ? undefined : { ...(row.data.meta || {})[name], ...v } } }; if (v === null) delete row.data.meta[name]; };
     const stored = (name) => { try { return S.vault[name] ? JSON.parse(S.vault[name]) : null; } catch { return null; } };
-    const test = (name, link) => (S.probeOk ? { ok: true, account: name === 'woo' ? 'ibtekr.club · 12 طلب' : name === 'openai' ? '2 موديل متاح' : 'تمام', at: now } : { ok: false, error: 'probe_failed', at: now });
+    // the key test as settings-admin's probes say it (ز2: Gemini names its Veo models and keeps their ids — test.models; fal.ai says its balance)
+    const test = (name, link) => (!S.probeOk ? { ok: false, error: 'probe_failed', at: now }
+      : name === 'gemini' ? Object.assign({ ok: true, at: now, account: '42 موديل · ' + (S.geminiVeo.length ? 'Veo على المفتاح: ' + S.geminiVeo.map(veoName).join(' · ') : 'مفيش Veo على المفتاح ده') }, S.geminiVeo.length ? { models: S.geminiVeo.slice() } : {})
+        : { ok: true, account: name === 'woo' ? 'ibtekr.club · 12 طلب' : name === 'openai' ? '2 موديل متاح' : name === 'fal' ? 'السعر 0.1 · الرصيد $25' : 'تمام', at: now });
     if (action === 'status') { const links = {}; for (const n of [...new Set([...SECRET_NAMES, ...Object.keys(meta()).filter((x) => nameOk(x))])]) { const s = stored(n); if (!s && !meta()[n]) continue; links[n] = secretPublic(n, s, meta()[n]); } return json(200, { links, cards: CARDS, now }); }
     if (action === 'secret_set' || action === 'woo_set') {
       const name = action === 'woo_set' ? 'woo' : String(body.name || ''); if (!nameOk(name) || !fieldsOf(name)) return json(400, { error: 'unknown_secret' }); if (action === 'secret_set' && name === 'woo') return json(400, { error: 'invalid', field: 'name' });

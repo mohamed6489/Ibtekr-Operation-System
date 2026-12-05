@@ -304,3 +304,14 @@ test('the ways (phase ز): a model for a way — the same model\'s workflow, its
   assert.equal(V.wayOf('veo', 'veo-3.1-generate-preview', 'text'), 'text');
   assert.equal(V.wayOf('magnific', 'seedance-2.5', 'text'), 'image', 'Magnific from the frame only (phase ز4 brings its others)');
 });
+
+// video tools ز2 (decision 46): the admin's default for new campaigns read against the catalog — one rule for the server and the pages
+test('ز2: defaultOf reads the default for new campaigns against the catalog — a known tool, a way it makes, its model for the way, one of the four sizes, the sound only on a model with its own', () => {
+  const plain = (x) => JSON.parse(JSON.stringify(x)); // the catalog runs in its own realm
+  assert.deepEqual(plain(V.defaultOf({ way: 'text', tool: 'veo', model: 'veo-3.1-lite-generate-preview', size: '1:1', voice: 'native' })), { way: 'text', tool: 'veo', model: 'veo-3.1-lite-generate-preview', size: '1:1', voice: 'native' });
+  assert.deepEqual(plain(V.defaultOf({ way: 'text', tool: 'magnific', model: 'x', size: '3:2' })), { way: 'image', tool: 'magnific', model: 'seedance-2.5', size: '9:16', voice: 'eleven' }, 'a way the tool does not make = «من صورة»; an unknown model = its default; a size not of the four = 9:16');
+  assert.equal(V.defaultOf({ way: 'motion', tool: 'higgsfield', model: 'bytedance/seedance-2.5/image-to-video' }).model, V.modelFor('higgsfield', 'motion', 'bytedance/seedance-2.5/image-to-video'));
+  assert.equal(V.defaultOf({ tool: 'veo', model: 'veo-3.1-generate-preview', voice: 'native' }).voice, V.audio('veo', 'veo-3.1-generate-preview') ? 'native' : 'eleven');
+  for (const bad of [null, undefined, 'veo', [], {}, { tool: 'sora' }, { tool: 5 }]) assert.equal(V.defaultOf(bad), null);
+  assert.deepEqual(plain(V.SIZES), ['9:16', '1:1', '4:5', '16:9']);
+});

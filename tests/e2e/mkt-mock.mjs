@@ -1109,7 +1109,7 @@ function mktVideo(c, b, campaign) {
   // the video tools (phase A) as ai-images answers them: the linked accounts and their tools, each credits tool's month on its cap
   const T = H.videoTools || {}; const linked = () => (Array.isArray(T.linked) ? T.linked : H.bridge ? ['magnific'] : []);
   const caps = () => { if (!H.vcaps) { H.vcaps = { higgsfield: { cap: null, used: 0 }, magnific: { cap: null, used: 0 }, runway: { cap: null, used: 0 }, kling: { cap: null, used: 0 }, ...JSON.parse(JSON.stringify(T.caps || {})) }; H.vcaps.higgsfield.unit = 'usd'; } return H.vcaps; }; // Higgsfield's in dollars (phase F)
-  if (action === 'tools') { const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: T.legacy || 'magnific' });
+  if (action === 'tools') { const ans = () => json(200, { result: 'ok', linked: linked(), tools: VT.linkedTools(linked()).map((t) => t.id), caps: caps(), legacy: T.legacy || 'magnific', paused: T.paused || {} }); // decision 34: paused { link: until }
     return H.toolsHeld ? new Promise((ok) => H.toolsWait.push(() => ok(ans()))) : ans(); } // held: answered by mktToolsGo
   if (action === 'presets') return linked().includes('higgsfield') ? json(200, { result: 'ok', presets: H.hfPresets }) : json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' }); // Genjutsu's styles (phase F)
   const p = parseVideo(action, b); if ('error' in p) return json(400, p);

@@ -25,6 +25,8 @@ async function openMarketing(page, email = ADMIN) {
   await page.locator('#pg-marketing').getByRole('tab', { name: /إنشاء/ }).click();
 }
 const pg = (page) => page.locator('#pg-marketing');
+// decision 34: the tools a card row shows «مربوط» (the cards of «أداة الفيديو» in the build step — vt, step 1 — md, «أداة تانية» — vtp)
+const onTools = (page, key) => page.locator('[data-cw-tools="' + key + '"] [data-cw-tool-state="on"]').evaluateAll((l) => l.map((x) => x.dataset.cwTool));
 const modal = (page, text) => page.locator('.modal[role=dialog]', { hasText: text });
 const toast = (page) => page.locator('.toast.show');
 const made = () => mock.mkt.campaigns.at(-1);
@@ -279,9 +281,10 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   // an old campaign = the settings' provider (Magnific's API); the menu = the linked tools only (decisions 2, 6 and 14)
   const card = pg(page).locator('[data-cw-vtool]');
   await expect(card).toHaveAttribute('data-cw-vtool', 'magnific');
-  await pg(page).locator('#cw-vt-tool').click();
-  await expect(page.getByRole('option')).toHaveText(['Magnific (الـ Space — من غير كريدت)', 'Magnific (الـ API — بالكريدت)', 'Higgsfield', 'Google Veo']);
-  await page.getByRole('option', { name: 'Higgsfield' }).click();
+  // decision 34: every tool of the catalog a card with its account's state — the linked ones «مربوط», the others «مش مربوط»
+  await expect(pg(page).locator('[data-cw-tools="vt"] [data-cw-tool]')).toHaveCount(7);
+  expect(await onTools(page, 'vt')).toEqual(['space', 'magnific', 'higgsfield', 'veo']);
+  await pg(page).locator('[data-cw-tools="vt"] [data-cw-tool="higgsfield"]').click();
   await expect(card).toHaveAttribute('data-cw-vtool', 'higgsfield');
   await expect(card.locator('[data-cw-vt-cap="higgsfield"]')).toContainText('اتصرف $0.90 من $1'); // its own monthly cap in dollars (phase F)
   // phase F: the campaign's Seedance 2.5 (Magnific's id) read as Higgsfield's own Seedance 2.5 «من صورة»; the company, then its models
@@ -300,6 +303,9 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
   await expect(pg(page).locator('[data-cw-voice-native]')).toBeVisible();
   await expect(pg(page).locator('[data-cw-voice-gen="V1"]')).toHaveCount(0);
+  // decision 35: the method is Magnific's API's (one call with every scene) — Higgsfield makes each scene alone, said on its line
+  await expect(pg(page).locator('[data-cw-method="V1"]')).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-method-note]')).toHaveAttribute('data-cw-method-note', 'higgsfield');
   // Higgsfield's own price with no question (phase F — «السعر بس من غير سؤال»): 2 clips × $0.25 over its monthly cap ($0.90 + $0.50 > $1)
   // = said with the month, nothing made
   await pg(page).locator('[data-cw-clips="V1"]').click();
@@ -308,7 +314,7 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   expect(mock.mkt.calls.filter((c) => c.action === 'video_clip')).toEqual([]);
   // «أداة تانية» (decision 10): Veo — 5 s scenes are Veo's 4 s clips, $0.40 a second, its cost before «ولّد»
   await page.locator('[data-cw-vt-other]').click();
-  await page.locator('#cw-vtp-tool').click(); await page.getByRole('option', { name: 'Google Veo' }).click();
+  await page.locator('[data-cw-tools="vtp"] [data-cw-tool="veo"]').click();
   await page.locator('[data-cw-vtp-go]').click();
   const quote = page.locator('[data-cw-vt-quote]');
   await expect(quote).toHaveAttribute('data-cw-vt-quote', 'veo');
@@ -439,9 +445,8 @@ test('video tools B: fal.ai linked — its models in the menu, the price a secon
   await pg(page).locator('[data-mk-open="' + C + '"]').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
   const card = pg(page).locator('[data-cw-vtool]');
-  await pg(page).locator('#cw-vt-tool').click();
-  await expect(page.getByRole('option')).toHaveText(['Magnific (الـ Space — من غير كريدت)', 'Magnific (الـ API — بالكريدت)', 'fal.ai']); // the linked ones only
-  await page.getByRole('option', { name: 'fal.ai' }).click();
+  expect(await onTools(page, 'vt')).toEqual(['space', 'magnific', 'fal']); // the linked ones «مربوط» (decision 34)
+  await pg(page).locator('[data-cw-tools="vt"] [data-cw-tool="fal"]').click();
   await expect(card).toHaveAttribute('data-cw-vtool', 'fal');
   await pg(page).locator('#cw-vt-model').click();
   await expect(page.getByRole('option')).toHaveText(['Kling 3.0 Pro', 'Kling 3.0', 'Seedance 2.0', 'Seedance 2.0 Fast', 'Veo 3.1', 'Veo 3.1 Fast', 'Veo 3.1 Lite', 'Grok Imagine', 'Kling 2.5 Turbo Pro']);
@@ -485,9 +490,8 @@ test('video tools D: Runway linked — its models, credits a second with its sou
   await pg(page).locator('[data-mk-open="' + C + '"]').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
   const card = pg(page).locator('[data-cw-vtool]');
-  await pg(page).locator('#cw-vt-tool').click();
-  await expect(page.getByRole('option')).toHaveText(['Magnific (الـ Space — من غير كريدت)', 'Magnific (الـ API — بالكريدت)', 'Runway']);
-  await page.getByRole('option', { name: 'Runway' }).click();
+  expect(await onTools(page, 'vt')).toEqual(['space', 'magnific', 'runway']);
+  await pg(page).locator('[data-cw-tools="vt"] [data-cw-tool="runway"]').click();
   await expect(card).toHaveAttribute('data-cw-vtool', 'runway');
   await expect(card.locator('[data-cw-vt-cap="runway"]')).toContainText('اتصرف 120 من 500'); // decision 12: its month against its cap
   await pg(page).locator('#cw-vt-model').click();
@@ -532,9 +536,8 @@ test('video tools E: Kling linked — its models, Units a second with its sound 
   await pg(page).locator('[data-mk-open="' + C + '"]').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
   const card = pg(page).locator('[data-cw-vtool]');
-  await pg(page).locator('#cw-vt-tool').click();
-  await expect(page.getByRole('option')).toHaveText(['Magnific (الـ Space — من غير كريدت)', 'Magnific (الـ API — بالكريدت)', 'Kling']);
-  await page.getByRole('option', { name: 'Kling' }).click();
+  expect(await onTools(page, 'vt')).toEqual(['space', 'magnific', 'kling']);
+  await pg(page).locator('[data-cw-tools="vt"] [data-cw-tool="kling"]').click();
   await expect(card).toHaveAttribute('data-cw-vtool', 'kling');
   await expect(card.locator('[data-cw-vt-cap="kling"]')).toContainText('اتصرف 4 من 50 Unit'); // decision 12, in the account's own word
   await pg(page).locator('#cw-vt-model').click();
@@ -664,22 +667,23 @@ test('video tools: a key linked while the system is open shows without a reload 
   await pg(page).locator('[data-mk-start]').click();
   await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click();
   await expect(pg(page).locator('[data-cw-vt1]')).toHaveAttribute('data-cw-vt1', 'magnific');
-  const tools = async () => { await pg(page).locator('#cw-md-tool').click(); const l = page.locator('[role=listbox]').last(); await expect(l).toBeVisible();
-    const names = await l.getByRole('option').allTextContents(); await page.keyboard.press('Escape'); await expect(l).toBeHidden(); return names.map((x) => x.trim()); };
+  const tools = () => onTools(page, 'md'); // the cards «مربوط» (decision 34)
   const flip = async () => { await pg(page).locator('[role=tab]', { hasText: 'بوستات' }).click(); await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click(); };
-  expect(await tools()).toEqual(['Magnific (الـ Space — من غير كريدت)', 'Magnific (الـ API — بالكريدت)']);
+  expect(await tools()).toEqual(['space', 'magnific']);
+  await expect(pg(page).locator('[data-cw-tools="md"] [data-cw-tool="higgsfield"]')).toHaveAttribute('data-cw-tool-state', 'off');
   expect(reads).toBe(1);
   mock.mkt.videoTools.linked = ['magnific', 'higgsfield']; // Higgsfield linked from another tab
   await flip(); await page.waitForTimeout(300);
   expect(reads).toBe(1); // within the minute: no read on every drawing
   await page.clock.fastForward('01:01'); await flip();
-  await expect.poll(tools).toContain('Higgsfield'); // the next drawing after a minute reads it — no reload
+  await expect.poll(tools).toContain('higgsfield'); // the next drawing after a minute reads it — no reload
+  await expect(pg(page).locator('[data-cw-tools="md"] [data-cw-tool="higgsfield"] [data-cw-link-state]')).toHaveText('مربوط');
   expect(reads).toBe(2);
   // unlinked in the settings of this tab: the settings' event reads it at once, with nothing else drawn
   mock.mkt.videoTools.linked = ['magnific'];
   await page.evaluate(() => document.dispatchEvent(new Event('ib:settings-links')));
   await expect.poll(() => reads).toBe(3);
-  await expect.poll(tools).not.toContain('Higgsfield');
+  await expect.poll(tools).not.toContain('higgsfield');
 });
 
 // decision 33 (Safwat 5 Dec — «ال ui مش مظبوط هنا حسنه بشكل احترافي ومنظم»): a media type's settings in four groups, every box of a row
@@ -690,14 +694,14 @@ test('the campaign\'s media settings: four groups, a row\'s boxes on one line at
   await pg(page).locator('[data-mk-start]').click();
   await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click();
   await expect(pg(page).locator('[data-cw-vt1]')).toBeVisible();
-  await pg(page).locator('#cw-md-tool').click(); await page.getByRole('option', { name: 'Higgsfield', exact: true }).click();
+  await pg(page).locator('[data-cw-tools="md"] [data-cw-tool="higgsfield"]').click();
   await expect(pg(page).locator('[data-cw-vt1]')).toHaveAttribute('data-cw-vt1', 'higgsfield');
   const set = pg(page).locator('[data-cw-media="video"]');
   await expect(set.locator('[data-cw-grp]')).toHaveCount(4);
   expect(await set.locator('[data-cw-grp] .cw-grp-t').allTextContents()).toEqual(['العدد والمقاس', 'أداة التوليد', 'الملفات والمراجع', 'التعليمات']);
   const boxes = (ids) => page.evaluate((list) => list.map((s) => { const el = document.querySelector('#pg-marketing ' + s); const r = el.getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height), x: Math.round(r.left), w: Math.round(r.width) }; }), ids);
   const counts = ['[data-cw-counts] .cnt-ctl', '#cw-sz-video', '#cw-dur'];
-  const model = ['#cw-md-tool', '#cw-md-co', '#cw-md-video'];
+  const model = ['#cw-md-co', '#cw-md-video']; // the tool is a card row above them (decision 34)
   for (const [w, cols] of [[1440, 3], [820, 3], [390, 1]]) {
     await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(150);
     for (const row of [counts, model]) {
@@ -713,4 +717,64 @@ test('the campaign\'s media settings: four groups, a row\'s boxes on one line at
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), w + ': no sideways scroll').toBe(true);
   }
   await expect(set.locator('[data-cw-md-note]')).toContainText('على Higgsfield');
+});
+
+// decisions 34 and 35 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط و لما يتربط يبان مربوط» and
+// the build step's cards): every video tool of the catalog a card with its account's state; one not linked is not picked and says where it
+// is linked (the admin: a popup to «الربط بالمنصات»); the helpers' states under the build card; the Magnific bar says what goes to the Space
+const toVideoOnly = async (page) => {
+  await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click();
+  await pg(page).locator('#cw-n-video').fill('1'); await pg(page).locator('#cw-n-video').press('Enter');
+  await pg(page).locator('[role=tab]', { hasText: 'بوستات' }).click();
+  await pg(page).locator('#cw-n-post').fill('0'); await pg(page).locator('#cw-n-post').press('Enter');
+  await pg(page).locator('[role=tab]', { hasText: 'كاروسيل' }).click();
+  await pg(page).locator('#cw-n-carousel').fill('0'); await pg(page).locator('#cw-n-carousel').press('Enter');
+  await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click();
+};
+test('video tools: every tool a card — «مربوط» · «موقوف مؤقتًا» · «مش مربوط»; one not linked says where it is linked; the helpers\' states; the Magnific bar follows the tool', async ({ page }) => {
+  const later = new Date(Date.now() + 5 * 3600e3).toISOString();
+  await start(page, { mktVideoTools: { linked: ['magnific', 'higgsfield'], paused: { kling: later } } });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await toVideoOnly(page);
+  const cards = pg(page).locator('[data-cw-tools="md"] [data-cw-tool]');
+  await expect(cards).toHaveCount(7); // the whole catalog, in its order
+  await expect.poll(() => cards.evaluateAll((l) => l.map((x) => x.dataset.cwTool + ':' + x.dataset.cwToolState))).toEqual(['space:on', 'magnific:on', 'higgsfield:on', 'veo:off', 'fal:off', 'runway:off', 'kling:paused']);
+  await expect(pg(page).locator('[data-cw-tools="md"] [data-cw-tool="kling"] [data-cw-link-state]')).toHaveText('موقوف مؤقتًا');
+  await expect(pg(page).locator('[data-cw-tools="md"] [data-cw-tool-back="kling"]')).toContainText('بيرجع');
+  await expect(pg(page).locator('[data-cw-tools="md"] [data-cw-tool="runway"]')).toContainText('مش مربوط'); // pressable: it says where it is linked
+  // one not linked: not picked — the admin gets a popup to «الربط بالمنصات» with the card's own name
+  await pg(page).locator('[data-cw-tools="md"] [data-cw-tool="runway"]').click();
+  const pop = page.locator('[data-cw-link-off="runway"]'); await expect(pop).toBeVisible();
+  await expect(pop).toContainText('«Runway (فيديو)»');
+  await expect(pop.locator('[data-mk-link-go]')).toContainText('افتح الربط بالمنصات');
+  await pop.locator('[data-mk-link-close]').click(); await expect(pop).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-tools="md"] [data-cw-tool="runway"]')).toHaveAttribute('aria-checked', 'false');
+  await pg(page).locator('[data-cw-tools="md"] [data-cw-tool="higgsfield"]').click();
+  await expect(pg(page).locator('[data-cw-tools="md"] [data-cw-tool="higgsfield"]')).toHaveAttribute('aria-checked', 'true');
+  // the build step: the same cards, the helpers' states, the Magnific bar says the clips are Higgsfield's (the Space takes the images)
+  await pg(page).locator('#cw-idea').fill('ريل لمخدة بوهيمي');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('[data-cw-vtool="higgsfield"]')).toBeVisible();
+  expect(await onTools(page, 'vt')).toEqual(['space', 'magnific', 'higgsfield']);
+  const helpers = pg(page).locator('[data-cw-vtool] [data-cw-helpers]');
+  const states = (what) => helpers.locator('[data-cw-helper="' + what + '"] [data-cw-link-state]').evaluateAll((l) => l.map((x) => x.dataset.cwLinkState));
+  expect([await states('voice'), await states('music'), await states('cut')]).toEqual([['off', 'on'], ['on'], ['on']]); // ElevenLabs not linked · Magnific
+  await expect(helpers.locator('[data-cw-helper="voice"]')).toContainText('ElevenLabs');
+  await expect(pg(page).locator('[data-cw-mg-link]')).toHaveAttribute('data-cw-mg-link', 'on');
+  await expect(pg(page).locator('[data-cw-mg-clips="higgsfield"]')).toContainText('بتتعمل بـ Higgsfield');
+  // the Space tool: the clips go to the Space — said in its steps, no «بتتعمل بـ» line
+  await pg(page).locator('[data-cw-tools="vt"] [data-cw-tool="space"]').click();
+  await expect(pg(page).locator('[data-cw-mg-clips]')).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-magnific]')).toContainText('ومقطع بعد كل مشهد فيديو');
+});
+test('video tools: a teammate (not the admin) pressing a tool that is not linked is told the admin links it — no popup to the settings', async ({ page }) => {
+  await start(page, { mktVideoTools: { linked: ['magnific'] } });
+  await openMarketing(page, 'ops.dev@ibtekr.local');
+  await pg(page).locator('[data-mk-start]').click();
+  await pg(page).locator('[role=tab]', { hasText: 'فيديو' }).click();
+  await expect(pg(page).locator('[data-cw-tools="md"] [data-cw-tool="higgsfield"]')).toHaveAttribute('data-cw-tool-state', 'off');
+  await pg(page).locator('[data-cw-tools="md"] [data-cw-tool="higgsfield"]').click();
+  await expect(toast(page)).toContainText('الأدمن يربطه من كارت «Higgsfield»');
+  await expect(page.locator('[data-cw-link-off]')).toHaveCount(0);
 });

@@ -1785,7 +1785,22 @@ async function videoTools(deps: Deps, who: Who) {
   for (const t of ['magnific', 'runway', 'kling']) { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: t }); caps[t] = { cap: creditCap(cfg, t), used: Number(data) || 0 }; }
   // phase F: Higgsfield's month against its own cap, in dollars (its runs hold cents)
   { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield'); caps.higgsfield = { cap: cap == null ? null : cap / 100, used: (Number(data) || 0) / 100, unit: 'usd' }; }
-  return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: VT.fromProvider(videoPick(cfg.ai).provider) });
+  return json(200, { result: 'ok', linked, tools: VT.linkedTools(linked).map((t: Json) => t.id), caps, legacy: VT.fromProvider(videoPick(cfg.ai).provider), paused: await pausedLinks(deps) });
+}
+// decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات … مربوط او مش مربوط»): the video platforms the admin paused for a while, each with
+// the moment it comes back (settings «integrations».paused — names and times only); a paused one is not linked meanwhile (app_secret_env)
+const PAUSABLE = ['magnific', 'higgsfield', 'gemini', 'fal', 'runway', 'kling', 'elevenlabs'];
+async function pausedLinks(deps: Deps): Promise<Json> {
+  try {
+    const { data } = await deps.db.from('settings').select('data').eq('section', 'integrations').maybeSingle();
+    const s: Json = isObj(data) && isObj(data.data) ? data.data : {}; const p: Json = isObj(s.paused) ? s.paused : {}; const off: Json = isObj(s.off) ? s.off : {};
+    const out: Json = {};
+    for (const k of PAUSABLE) {
+      const v = p[k]; if (off[k] === true || typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(v)) continue;
+      const t = Date.parse(v); if (Number.isFinite(t) && t > Date.now()) out[k] = new Date(t).toISOString();
+    }
+    return out;
+  } catch { return {}; }
 }
 // the cost of a piece's clips before «ولّد» (decision 5): the campaign's tool and model, the seconds each clip will take — Higgsfield's
 // own price in USD (its estimate, one ask a length — phase F), Magnific's estimate, Veo's / fal.ai's USD; a credits tool says its

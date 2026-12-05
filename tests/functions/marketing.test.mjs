@@ -334,3 +334,23 @@ test('decision 52 — placeImage: an image on a post, a carousel\'s cover or sli
   assert.equal(placeImage(state, 'P1', null, ''), null); assert.equal(placeImage(null, 'P1', null, 'c/x.png'), null);
   assert.equal(JSON.stringify(state), keep);
 });
+
+// Video tools phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decision 54): a scene's end frame and its reference images
+test('a scene\'s end frame (parseCampaign end — a scene only) and its prompt; sceneRefs: the scene\'s own «الصور المرجعية», else the video\'s files (the piece\'s, then the media\'s), else its frame — files of this campaign and product ids, each once, up to the model\'s count', async () => {
+  const { sceneRefs } = await import('../../supabase/functions/_shared/marketing.js');
+  const C = 'f0000000-0000-4000-8000-0000000000aa'; const O = 'f0000000-0000-4000-8000-0000000000bb';
+  assert.deepEqual(parseCampaign({ campaign_id: C, piece: 'V1', slide: 0, end: true }).req, { campaignId: C, piece: 'V1', slide: 0, model: parseCampaign({ campaign_id: C, piece: 'V1', slide: 0 }).req.model, size: null, end: true });
+  assert.equal(parseCampaign({ campaign_id: C, piece: 'V1', slide: 0, end: false }).req.end, undefined);
+  assert.deepEqual([parseCampaign({ campaign_id: C, piece: 'P1', end: true }).field, parseCampaign({ campaign_id: C, piece: 'C1', slide: -1, end: true }).field, parseCampaign({ campaign_id: C, piece: 'V1', slide: 0, end: 'yes' }).field], ['end', 'end', 'end']);
+  const t = campaignTarget({ w: { idea: 'كولكشن الشتا', media: { video: {} } }, pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', scenes: [{ n: 1, d: 5, idea: 'لقطة قريبة', img: C + '/gen-V1-s1-a.png' }] }] }, 'V1', 0);
+  const p = campaignPrompt(t, { refs: [], useCount: 1, styleCount: 0, templates: [], end: true }); const p0 = campaignPrompt(t, { refs: [], useCount: 1, styleCount: 0, templates: [] });
+  assert.ok(p.includes('The closing frame (last frame) of scene 1') && p.includes('as its opening frame (the first reference image)') && !p0.includes('closing frame'), 'the closing frame said, its start frame the first reference');
+  // sceneRefs
+  const f = (path) => ({ t: 'file', path }); const pr = (id) => ({ t: 'product', id });
+  const piece = { use: [f(C + '/up-a.png'), pr(4001), f(O + '/up-x.png'), { t: 'tpl', tpl: 't1' }] }; const media = { use: [f(C + '/up-m.png')] };
+  assert.deepEqual(sceneRefs(piece, { refs: [f(C + '/up-s.png'), pr(4002), pr(4002)], img: C + '/gen-V1-s1-a.png' }, media, C, 9), [{ path: C + '/up-s.png' }, { product: 4002 }], 'the scene\'s own, each once');
+  assert.deepEqual(sceneRefs(piece, { img: C + '/gen-V1-s1-a.png' }, media, C, 9), [{ path: C + '/up-a.png' }, { product: 4001 }, { path: C + '/up-m.png' }], 'the video\'s — another campaign\'s file and a template left out');
+  assert.deepEqual(sceneRefs({}, { img: C + '/gen-V1-s1-a.png' }, {}, C, 9), [{ path: C + '/gen-V1-s1-a.png' }], 'else its frame');
+  assert.deepEqual(sceneRefs(piece, {}, media, C, 2).length, 2, 'the model\'s count');
+  assert.deepEqual([sceneRefs(piece, {}, media, C, 0), sceneRefs({}, { img: O + '/gen.png' }, {}, C, 4)], [[], []]);
+});

@@ -107,7 +107,7 @@
       // the product's details — for the reports only (`report: true`: the alert form never offers it). A state is a detail; in the report
       // form each takes its values under it — price / weight «من / لحد», the sizes / colours / materials / styles the site's products have
       // (none picked = all) — kept in the state ('price:1000..3000' · 'colors:Black|Beige'; IBAgentReady.detParse), the details of one
-      // part read together (AND). The site's attributes: products.attrs (0219)
+      // part read together (AND). The site's attributes: products.attrs (0221)
       { id: 'details', label: 'التفاصيل', kind: 'state', report: true, typed: 'det',
         states: [S('price', 'السعر'), S('size', 'المقاس'), S('colors', 'الألوان'), S('material', 'الخامة'), S('weight', 'الوزن'), S('style', 'الستايل')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('trash', 'حذف منتج'), S('batch', 'إضافة دفعة منتجات'), S('draft', 'تحويل لمسودة'), S('edit', 'تعديل بيانات'), S('move', 'نقل منتجات'),

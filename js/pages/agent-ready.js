@@ -70,7 +70,7 @@
   const DET_KEYS = ['price', 'size', 'colors', 'material', 'weight', 'style'];
   const DET_UNIT = { price: 'ج.م', weight: 'كجم' };
   const DET_NAME = { price: 'السعر', size: 'المقاس', colors: 'الألوان', material: 'الخامة', weight: 'الوزن', style: 'الستايل' };
-  const DET_LEN = 400; // report_spec_ok (0219): a state up to 400 characters
+  const DET_LEN = 400; // report_spec_ok (0221): a state up to 400 characters
   const detType = (element, type) => { const c = C(); const t = element && c && c.typeOf ? c.typeOf(element, type) : null; return t && t.typed === 'det' ? t : null; };
   const detVal = (v) => String(v == null ? '' : v).replace(/[<>|&\u0000-\u001f]/g, '').trim(); // a picked name inside the state
   /** 'price:1000..3000&colors:Black|Beige&size' (or a list of states) → { price: { from: 1000, to: 3000 }, colors: ['Black', 'Beige'], size: true }. */
@@ -376,7 +376,7 @@
     'products.stock.left1': (s) => prodRows(s, 'منتجات باقي منها 1', (p) => p.stock === 1),
     'products.stock.left3': (s) => prodRows(s, 'منتجات باقي منها 3 أو أقل', (p) => p.stock != null && p.stock > 0 && p.stock <= 3),
     'products.update.*': (s, st) => logRows(s, 'products.update', st, 'تحديثات المنتجات', false),
-    'products.details.*': detRows, // Safwat 5 Dec — «التفاصيل» (0219)
+    'products.details.*': detRows, // Safwat 5 Dec — «التفاصيل» (0221)
     'accounts.expenses.*': (s, st) => expRows(s, (st === 'deposit' ? 'إيداعات' : 'سحوبات') + ' المصاريف', (e) => e.direction === st && !BASE_EXP.includes(e.category)),
     'accounts.payroll.withdraw': (s) => expRows(s, 'المرتبات', (e) => e.direction === 'withdraw' && e.category === 'المرتبات'),
     'accounts.payroll.due': (s) => { const d = s.payDay || ''; const left = d ? Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(day(s.today) + 'T00:00:00Z')) / 86400000) : null;

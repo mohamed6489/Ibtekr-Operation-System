@@ -1869,7 +1869,7 @@ tr.dragging{background:var(--color-bg-tint)}
 .cf-days>.cf-two .input{flex:0 1 120px}
 .rq-cust[hidden]{display:none}
 .rq-cust-note{margin:8px 0 0}
-/* «المنتجات › التفاصيل» (Safwat 5 Dec — 0219): each detail picked its own row under the report's row — «من / لحد» or the site's values */
+/* «المنتجات › التفاصيل» (Safwat 5 Dec — 0221): each detail picked its own row under the report's row — «من / لحد» or the site's values */
 .rq-det{display:flex;flex-direction:column;gap:14px;margin-top:10px}
 .rq-det .rq-det-row{align-items:start}
 .fm-menu .fm-with-days .fm-days,.fm-menu .fm-with-days .fm-cap,.fm-menu .fm-range>.fm-help{grid-column:1/-1}

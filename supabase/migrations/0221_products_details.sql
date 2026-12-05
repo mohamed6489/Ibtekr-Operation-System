@@ -1,4 +1,4 @@
--- 0219 — «المنتجات › التفاصيل» in the reports (Safwat 5 Dec — «عايزن نضيف لعنصر المنتج في نوع البيانات "التفاصيل" و في الوضع …
+-- 0221 — «المنتجات › التفاصيل» in the reports (Safwat 5 Dec — «عايزن نضيف لعنصر المنتج في نوع البيانات "التفاصيل" و في الوضع …
 -- "السعر والمقاس والألوان والخامة والوزن والستايل" و في حالة الاختيار بيجيبلي الخامات اللي في الموقع و الالوان اللي في الموقع و المقاسات …
 -- و لو سعر يخلي المستخدم يحط حد ادني و حد اقصي و لو استيل يجبلو الاستيالت الموجودة» and «في التقرير نطبق ده بشكل منظم»;
 -- docs/superpowers/plans/2026-12-05-products-types.md phase B):
@@ -26,7 +26,7 @@ begin
     if jsonb_typeof(x) <> 'object' then return false; end if;
     if coalesce(x ->> 'element', '') !~ '^[a-z][a-z0-9_]{0,23}$' or coalesce(x ->> 'type', '') !~ '^[a-z][a-z0-9_]{0,23}$' then return false; end if;
     if jsonb_typeof(x -> 'states') <> 'array' or jsonb_array_length(x -> 'states') not between 1 and 40 then return false; end if;
-    -- 0219: up to 400 (a detail with its values — 'colors:Black|Beige'); was 80
+    -- 0221: up to 400 (a detail with its values — 'colors:Black|Beige'); was 80
     if exists (select 1 from jsonb_array_elements(x -> 'states') s where jsonb_typeof(s) <> 'string' or char_length(s #>> '{}') not between 1 and 400 or (s #>> '{}') ~ '[<>[:cntrl:]]') then return false; end if;
     if x ? 'items' then
       if jsonb_typeof(x -> 'items') <> 'array' or jsonb_array_length(x -> 'items') > 200 then return false; end if;

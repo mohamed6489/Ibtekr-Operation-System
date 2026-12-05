@@ -427,7 +427,7 @@ test('the recipients\' level: «الكل» · «مدير» (his level in his mai
 // Safwat 5 Dec («بدل … من "حالة المنتج" الي "الكمية المتوفرة" و الغي قسم "مرتجعات" و انقل وضع "مرتجع يحتاج لفحص" جوه تحديث» — 0218)
 test('«المنتجات»: «تحديث» then «الكمية المتوفرة» — «المرتجعات» is gone, a return waiting for its inspection is a state of «تحديث»', () => {
   assert.deepEqual(C.el('products').types.map((t) => [t.id, t.label]), [['details', 'التفاصيل'], ['update', 'تحديث'], ['stock', 'الكمية المتوفرة']]);
-  // «التفاصيل» (phase B — 0219) is for the reports only: the alert form never offers it, a rule on it is refused
+  // «التفاصيل» (phase B — 0221) is for the reports only: the alert form never offers it, a rule on it is refused
   assert.deepEqual(C.alertTypes('products').map((t) => t.id), ['update', 'stock']); assert.deepEqual(C.reportTypes('products').map((t) => t.id), ['details', 'update', 'stock']);
   assert.equal(C.reportOnly('products', 'details'), true); assert.deepEqual(C.statesOf('products', 'details', {}).map((x) => x.id), ['price', 'size', 'colors', 'material', 'weight', 'style']);
   assert.equal(C.typeOf('products', 'returns'), null, 'no «المرتجعات» any more');

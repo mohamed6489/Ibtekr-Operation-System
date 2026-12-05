@@ -111,7 +111,7 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   vendor_logins: ['vendor_id', 'username', 'email', 'pw_mode', 'status', 'must_change', 'invite_sent_at', 'password_set_at', 'secret_id', 'created_by', 'created_at', 'updated_at', 'fails', 'locked_until', 'own_password', 'last_login_at'], // 0065 (phase 13 T4): the portal's four columns, readable // 0012 (plan 3.1): secret_id is never granted to the client; created_by is the member's name
   products: ['id', 'sku', 'name', 'image_url', 'permalink', 'vendor_id', 'price', 'status', 'raw', 'updated_at',
     'lang', 'translation_ids', 'type', 'regular_price', 'sale_price', 'stock_quantity', 'stock_status', 'manage_stock', 'backorders', 'low_stock_amount',
-    'total_sales', 'category_ids', 'brand_ids', 'image_count', 'weight', 'featured', 'desc_filled', 'short_desc_filled', 'woo_modified_at', 'trashed_at', 'attrs'], // 0021 (phase 5); attrs: 0219 (mock.noAttrs = before it is applied)
+    'total_sales', 'category_ids', 'brand_ids', 'image_count', 'weight', 'featured', 'desc_filled', 'short_desc_filled', 'woo_modified_at', 'trashed_at', 'attrs'], // 0021 (phase 5); attrs: 0221 (mock.noAttrs = before it is applied)
   woo_brands: ['id', 'name', 'slug', 'parent_id', 'updated_at'], // 0021: the site's brands (products.view or vendors.view)
   product_commissions: ['product_id', 'rate', 'type', 'fee', 'updated_at'], // 0021 decision 12: sensitive.commission = F
   status_map: ['id', 'system_status', 'woo_status', 'direction', 'sort', 'base'], // base: 0095 (an added status «بتتحسب زي»)
@@ -252,7 +252,7 @@ function ordersSeed(opts = {}) {
       { vendor_id: VND(3), username: 'bian.eg', email: 'bian.dev@ibtekr.local', pw_mode: 'temp', status: 'invited', must_change: true, invite_sent_at: null, password_set_at: null, secret_id: null, created_by: 'صفوت كمال', created_at: T0, updated_at: T0, fails: 0, locked_until: null, own_password: false, last_login_at: null }], // bian.eg: a row whose password step was refused (no password yet)
     vault: new Map([[SECRET_ID, TEST_PW]]), // vault.secrets: id → the decrypted secret (never read by the client)
     objects: new Map([[CONTRACT_PATH, { type: 'application/pdf', bytes: CONTRACT_BYTES }]]), // the bucket vendor-contracts
-    // attrs (0219): the site's colours / sizes / materials / styles — the Arabic translation's names where it has one («التفاصيل» in the reports)
+    // attrs (0221): the site's colours / sizes / materials / styles — the Arabic translation's names where it has one («التفاصيل» in the reports)
     products: [product(9001, 'IBTA4040PAHC000013', 'Cushion', IMG.cushion, 1, 'cushion', { translation_ids: { en: 9001, ar: 9101 }, total_sales: 40, sizes: ['50×50 cm'], attrs: { colors: ['Beige'], size: ['50×50 cm'], material: ['Cotton'] } }), // sizes: the site's pa_size values (product_get → editView.sizes, decision 15)
       product(9002, 'IBTAMCTOWM200X10014', 'Macrame Curtain', IMG.curtain, 2, 'macrame-curtain', { type: 'variable', manage_stock: false, stock_quantity: null, stock_status: 'onbackorder', total_sales: 12, brand_ids: [4], category_ids: [22], attrs: { colors: ['White', 'Beige'], material: ['Cotton'], style: ['Bohemian'] } }),
       product(9003, 'IBTB0CSW6RFTM', 'Macrame Feathers', null, 2, 'macrame-feathers', { status: 'draft', stock_quantity: 0, weight: null, image_count: 0, total_sales: 0, brand_ids: [4], attrs: {} }),
@@ -1982,7 +1982,7 @@ export async function installSupabaseMock(page, opts = {}) {
           if (graded && asked.split(',').some((c) => c.trim() === '*')) return denied('permission denied for table ' + t);
           const sel = readSelect(t, asked);
           if (sel.bad) return graded && sel.bad === t + '.raw' ? denied('permission denied for table ' + t) : json(400, { code: '42703', details: null, hint: null, message: `column ${sel.bad} does not exist` });
-          if (t === 'products' && mock.noAttrs && /\battrs\b/.test(asked)) return json(400, { code: '42703', details: null, hint: null, message: 'column products.attrs does not exist' }); // before 0219 is applied
+          if (t === 'products' && mock.noAttrs && /\battrs\b/.test(asked)) return json(400, { code: '42703', details: null, hint: null, message: 'column products.attrs does not exist' }); // before 0221 is applied
           // RLS (0007, 0002 status_map, 0010 woo_states): woo_states for any signed-in member, every other table with orders.view
           // 0021: products with orders.view or products.view; woo_brands with products.view or vendors.view
           const visible = t === 'woo_states' || (t === 'products' ? hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'products.view') !== 'N'

@@ -83,6 +83,74 @@ export function parseLoose(text) {
 }
 
 /**
+ * Video tools phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decision 56): the whole TOON listing of a Magnific answer as
+ * data — what parseLoose and parseTables read separately, here nested where they stand: `key: scalar` · `key:` + a deeper block (an
+ * object) · `key[n]: a,b,c` (an inline list — quoted items are JSON strings) · `key[n]{c1,c2}:` + deeper CSV rows (a table → a list
+ * of objects) · `key[n]:` + deeper `- ` items (a list of scalars or objects — an object item's first pair on the dash line, the rest
+ * under it). A delimiter in the brackets (`[n|]`, `[n\t]`) is honoured. Never throws, never evaluates anything; a line it cannot
+ * place is skipped. (video_models_list's catalog nests tables in its models — parseTables would gather them at the top.)
+ */
+export function parseToon(text) {
+  const lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n')
+    .map((raw) => ({ ind: raw.length - raw.replace(/^ +/, '').length, t: raw.trim() })).filter((l) => l.t !== '');
+  let i = 0;
+  // a key (bare or quoted), an optional [n<delimiter>] and {columns}, then ':' and the rest of the line
+  const HEAD = /^("(?:[^"\\]|\\.)*"|[^:[{"]+?)\s*(?:\[(\d*)([|\t,]?)\])?\s*(?:\{([^}]*)\})?:(.*)$/;
+  const unq = (k) => { const s = k.trim(); if (s.startsWith('"')) { try { return JSON.parse(s); } catch { return s.slice(1, -1); } } return s; };
+  const row = (s, d) => (d && d !== ',' ? String(s).split(d).map((x) => scalar(x)) : csvRow(String(s)));
+  function block(ind) { // the value of a key with nothing after its ':' — a deeper object, or a list when the next line is an item
+    if (i >= lines.length || lines[i].ind <= ind) return {};
+    return lines[i].t.startsWith('- ') || lines[i].t === '-' ? list(ind) : object(lines[i].ind);
+  }
+  function object(ind) {
+    const out = {};
+    while (i < lines.length && lines[i].ind >= ind) {
+      const l = lines[i];
+      if (l.ind > ind) { i++; continue; } // a stray deeper line
+      if (l.t.startsWith('- ') || l.t === '-') break;
+      const m = HEAD.exec(l.t); i++;
+      if (!m) continue;
+      const key = unq(m[1]); const n = m[2]; const d = m[3] === '\t' ? '\t' : m[3] || ','; const rest = m[5].trim();
+      if (n !== undefined) {
+        if (m[4] !== undefined) out[key] = table(ind, m[4].split(d === ',' ? ',' : d).map((c) => unq(c)).filter(Boolean), d);
+        else out[key] = rest ? row(rest, d) : block(ind);
+        if (!Array.isArray(out[key])) out[key] = Object.keys(out[key]).length ? [out[key]] : [];
+      } else out[key] = rest ? scalar(rest) : block(ind);
+    }
+    return out;
+  }
+  function table(ind, cols, d) {
+    const out = [];
+    while (i < lines.length && lines[i].ind > ind) {
+      const f = row(lines[i].t, d); i++; const o = {};
+      cols.forEach((c, k) => { if (k < f.length) o[c] = f[k]; });
+      out.push(o);
+    }
+    return out;
+  }
+  function list(parentInd) {
+    const out = []; const ind = lines[i].ind;
+    while (i < lines.length && lines[i].ind > parentInd) {
+      const l = lines[i];
+      if (l.ind !== ind) { i++; continue; }
+      if (!(l.t.startsWith('- ') || l.t === '-')) break;
+      const body = l.t === '-' ? '' : l.t.slice(2).trim();
+      if (!body) { i++; out.push(block(ind)); continue; }
+      const m = HEAD.exec(body);
+      if (m && !/^\[/.test(body)) { lines[i] = { ind: ind + 2, t: body }; out.push(object(ind + 2)); continue; }
+      const inl = /^\[(\d*)([|\t,]?)\]:(.*)$/.exec(body);
+      i++; out.push(inl ? row(inl[3].trim(), inl[2] === '\t' ? '\t' : inl[2] || ',') : scalar(body));
+    }
+    return out;
+  }
+  if (!lines.length) return null;
+  if (lines[0].t.startsWith('- ')) return list(-1);
+  const root = /^\[(\d*)([|\t,]?)\](?:\{([^}]*)\})?:(.*)$/.exec(lines[0].t);
+  if (root) { i = 1; const d = root[2] || ','; return root[3] !== undefined ? table(lines[0].ind, root[3].split(d).map((c) => unq(c)), d) : root[4].trim() ? row(root[4].trim(), d) : list(lines[0].ind); }
+  return object(lines[0].ind);
+}
+
+/**
  * The tables of a Spaces answer (spaces_state / spaces_get_nodes): a header `name[count]{col1,col2,…}:` followed by indented
  * CSV rows, a quoted field being a JSON string (escapes inside) → { name: [{ col: value }] }. Unquoted `null`, numbers and
  * booleans are typed; a row with too few fields keeps what it has. Never throws.

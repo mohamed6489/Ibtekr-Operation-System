@@ -17,7 +17,8 @@
   const VSIZES = Object.freeze([['9:16', '9:16 · ريلز وستوري'], ['1:1', '1:1 · مربع'], ['4:5', '4:5 · فيد'], ['16:9', '16:9 · عرضي']]);
   const VIDEO_IMG_SIZE = Object.freeze({ '9:16': '1080x1920t', '1:1': '1080x1080', '4:5': '1080x1350', '16:9': '1600x900' });
   const videoImgSize = (ratio) => VIDEO_IMG_SIZE[ratio] || VIDEO_IMG_SIZE['9:16'];
-  const videoMethod = (model, method) => (model === 'kling-2.5' ? 'separate' : method === 'chained' ? 'chained' : 'separate');
+  // Kling 2.5 has no multi-shot (its old id and Magnific's own — phase ح); the page asks the catalog for the rest (multishotOk)
+  const videoMethod = (model, method) => (model === 'kling-2.5' || model === 'kling-25' ? 'separate' : method === 'chained' ? 'chained' : 'separate');
   // كريديت لكل ثانية فيديو (للمرحلة الجاية)
   const VIDEO_RATE = Object.freeze({ 'seedance-2.5': 5, 'seedance-2.0': 6, 'kling-2.5': 2, 'minimax-h3': 1 });
   // decision 10: «املأ بالـ AI» / «إعادة كتابة بالـ AI» are Claude calls on the monthly AI budget (USD) — no Magnific credit
@@ -160,11 +161,25 @@
   // video tools phase ز (decisions 38 and 42): a scene is ready when what its way takes is there — its frame («من صورة» · «حركته على
   // صورة المنتج»), its video (the three «من فيديو مرجعي»), its words («من وصف بس»); its own way (s.pick) else the piece's (p.way —
   // the campaign's, an old piece's «من صورة»)
-  const SCENE_NEEDS = Object.freeze({ image: { img: 1 }, text: { idea: 1 }, edit: { src: 1 }, motion: { img: 1, src: 1 }, ref: { src: 1 } });
+  // phase ح (decision 54 — Safwat 5 Dec: «صور + برومت · برومت فقط · صور بداية + صورة نهاية · فيديو مرجعي · صورة بداية فقط»): «صور +
+  // برومت» its reference images — the scene's own («الصور المرجعية»), else the piece's files, else the campaign video's (`ctx.refs` —
+  // their count, from the page), else its frame (the server's sceneRefs order); «صورة بداية + صورة نهاية» its two frames
+  const SCENE_NEEDS = Object.freeze({ refimg: { refs: 1 }, text: { idea: 1 }, firstlast: { img: 1, end: 1 }, edit: { src: 1 }, motion: { img: 1, src: 1 }, ref: { src: 1 }, image: { img: 1 } });
   const sceneWay = (p, s) => (s && s.pick && SCENE_NEEDS[s.pick.way] ? s.pick.way : SCENE_NEEDS[p.way] ? p.way : 'image');
-  function sceneReady(p, s) { const n = SCENE_NEEDS[sceneWay(p, s)]; return (!n.img || !!s.img) && (!n.src || !!(s.src && s.src.path)) && (!n.idea || !!String(s.idea || '').trim()); }
-  function built(p) {
-    if (p.kind === 'فيديو') return p.scenes.length > 0 && p.scenes.every((s) => sceneReady(p, s));
+  const refItem = (f) => !!f && (f.t === 'file' || f.t === 'product');
+  /** How many reference images a scene has to go by (its own, else the piece's, else the campaign video's count, else its frame). */
+  function sceneRefCount(p, s, ctx) {
+    const own = (Array.isArray(s && s.refs) ? s.refs : []).filter(refItem).length; if (own) return own;
+    const pc = (Array.isArray(p && p.use) ? p.use : []).filter(refItem).length; if (pc) return pc;
+    const md = Math.max(0, Number(ctx && ctx.refs) || 0); if (md) return md;
+    return s && s.img ? 1 : 0;
+  }
+  function sceneReady(p, s, ctx) {
+    const n = SCENE_NEEDS[sceneWay(p, s)];
+    return (!n.img || !!s.img) && (!n.end || !!s.end) && (!n.src || !!(s.src && s.src.path)) && (!n.idea || !!String(s.idea || '').trim()) && (!n.refs || sceneRefCount(p, s, ctx) > 0);
+  }
+  function built(p, ctx) {
+    if (p.kind === 'فيديو') return p.scenes.length > 0 && p.scenes.every((s) => sceneReady(p, s, ctx));
     if (p.kind === 'كاروسيل') return !!p.img && p.slides.every((s) => !!s.img);
     return !!p.img;
   }
@@ -672,7 +687,7 @@
     return { q: named.slice(0, 80), days };
   }
 
-  const api = { sceneWay, sceneReady, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
+  const api = { sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
     adLibraryUrl, competitorPage, competitorRow, draftOf, trendEmbed,
     campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
     PUBLISHABLE, PUB_KINDS, MAX_IMAGES, PL_KEY, pubText, notReady, publishable, pubImages, isVideoPath, igFit, jpegSize, isJpeg, PUB_ERRORS, pubError, seenSt, engOf, postTotals, SRC_LABEL,

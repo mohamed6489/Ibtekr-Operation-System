@@ -607,12 +607,13 @@ test('video tools E: a scene frame uploaded as WebP — Kling takes JPEG / PNG o
 });
 
 // video tools decision 12 (Safwat 30 Nov — «سقف كريدت شهري»): a monthly credits cap for each video tool billed in credits, in the settings
-test('video tools decision 12: «سقف كريدت الفيديو الشهري» in «مصادر الذكاء» — Magnific\'s API, Runway (phase D) and Kling in Units (phase E), Higgsfield in dollars of its own (phase F), empty = no cap, a bad figure refused; saved in settings «ai».video_credits / video_usd with the row\'s other keys kept', async ({ page }) => {
+test('video tools decision 12: «سقف كريدت الفيديو الشهري» in the video tab (decision 45 — it was in «مصادر الذكاء») — Magnific\'s API, Runway (phase D) and Kling in Units (phase E), Higgsfield in dollars of its own (phase F), empty = no cap, a bad figure refused; saved in settings «ai».video_credits / video_usd with the row\'s other keys kept', async ({ page }) => {
   await start(page);
   await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
   await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click();
   await expect(page.locator('#root')).toBeVisible();
   await page.evaluate(() => { location.hash = 'settings-ai'; });
+  await page.locator('#pg-settings').getByRole('tab', { name: 'الفيديو', exact: true }).click(); // ز2 (decision 45): the caps live with the tools
   const card = page.locator('[data-vcap]');
   await expect(card).toBeVisible();
   await expect(card.locator('#vcap-higgsfield')).toHaveCount(0); // Higgsfield in credits no more (phase F)

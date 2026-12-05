@@ -401,7 +401,7 @@ test('decisions 23–24: settings «cs».live is read (hidden by default) and ke
   const { S } = load({ admin: true }); await S.load();
   eq(plain(S.DEFAULT_SETTINGS.live), { wa: false, campaigns: false });
   assert.equal(typeof S.scheduleCampaign, 'function'); assert.equal(typeof S.waStatus, 'function'); assert.equal(typeof S.waLogout, 'function');
-  eq(await S.waLogout('wa9'), { ok: false, reason: 'invalid' });
+  eq(await S.waLogout('messenger'), { ok: false, reason: 'invalid' }); // any WhatsApp number may sit on the bridge since 0216 — cs-wa checks the row
   assert.equal((await S.scheduleCampaign('c0000000-0000-4000-8000-000000000001', [], null)).ok, false);
 });
 

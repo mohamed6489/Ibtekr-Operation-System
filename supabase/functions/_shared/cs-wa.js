@@ -1,4 +1,5 @@
-// WhatsApp 1 / 2 through the wa-bridge service (phase 6.4 decisions 21–22) and the campaigns' sending (6.3 decision 23): the pure part
+// The WhatsApp numbers by QR through the wa-bridge service (phase 6.4 decisions 21–22; any number since 0216) and the campaigns' sending
+// (6.3 decision 23): the pure part
 // cs-wa uses — the phone of a WhatsApp id and back, the bridge's bodies checked, the campaign's text and pacing. No I/O; tested from
 // node (tests/functions/cs-wa.test.mjs) and used by supabase/functions/cs-wa.
 
@@ -6,29 +7,30 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 const cut = (v, n) => Array.from(String(v ?? '').replace(LONE, '')).slice(0, n).join('');
-// the numbers the bridge may serve (the orders' number wa3 is gone — 0215, Safwat 5 Dec «شيل رقم الاوردرات»); each number's kind is its
-// own row's (cs_channels.audience — the customers', the makers' or the team's), SEG_OF the default when the row says nothing
-export const CHANNELS = ['wa1', 'wa2'];
+// the numbers the bridge may serve: any WhatsApp number whose kind is «qr» (0216 — Safwat 5 Dec «Meta أو QR — يسأل وقت الربط»; cs-wa
+// checks the row on every call and answers the list on «channels»); the shape here, wa1 … wa99 (0214). Each number's kind of
+// conversations is its own row's (cs_channels.audience — the customers', the makers' or the team's), SEG_OF the default when the row
+// says nothing. The orders' number wa3 is gone (0215)
+export const isBridgeId = (id) => typeof id === 'string' && /^wa[1-9][0-9]?$/.test(id);
 export const SEG_OF = Object.freeze({ wa1: 'customers', wa2: 'vendors' });
 export const STATES = ['offline', 'qr', 'connecting', 'connected', 'logged_out'];
 export const MAX_TEXT = 4000;
 export const CLAIM_MS = 2 * 60 * 1000; // an outgoing message / recipient handed to the bridge is its own for two minutes
 // decision 3 of 2026-11-30-wa-orders.md: the bridge gets one automatic message a call (it checks the number, «types», then waits 20–45 s);
-// an automatic one left waiting longer than STALE_AUTO_MS (the bridge was down) never goes out. WhatsApp 2 since the alerts send the
-// makers their own (0213 — «المبتكرين» في المستلم, Safwat 3 Dec), and the team's alerts on it too (0215): a reply never waits behind a row
-// of automatic alerts, and an alert the bridge could not send for 12 hours stays unsent
-export const PACED = ['wa2'];
+// an automatic one left waiting longer than STALE_AUTO_MS (the bridge was down) never goes out. Every number on the bridge since 0216
+// (any number may sit there — the makers' alerts (0213), the team's (0215), the auto-reply's): a reply never waits behind a row of
+// automatic messages, and one the bridge could not send for 12 hours stays unsent
 export const STALE_AUTO_MS = 12 * 60 * 60 * 1000;
-/** the queued rows of a channel → { take: the rows to hand the bridge now, stale: the automatic rows too old to send } (rows in
- *  their queue order: { id, kind, created_at, claimed_at, meta }; a row the bridge claimed less than CLAIM_MS ago is still its own;
- *  the age counts from meta.queued_at — when a row held for the hours or the day's cap was let go — else from created_at) */
-export function outboxPlan(rows, { channel, nowMs }) {
-  const take = []; const stale = []; let autos = 0; const paced = PACED.includes(channel);
+/** the queued rows of a number on the bridge → { take: the rows to hand the bridge now, stale: the automatic rows too old to send }
+ *  (rows in their queue order: { id, kind, created_at, claimed_at, meta }; a row the bridge claimed less than CLAIM_MS ago is still its
+ *  own; the age counts from meta.queued_at — when a row held for the hours or the day's cap was let go — else from created_at) */
+export function outboxPlan(rows, { nowMs }) {
+  const take = []; const stale = []; let autos = 0;
   for (const m of Array.isArray(rows) ? rows : []) {
     if (!isObj(m)) continue;
     const claimed = Date.parse(String(m.claimed_at ?? ''));
     if (Number.isFinite(claimed) && nowMs - claimed < CLAIM_MS) continue;
-    if (paced && m.kind === 'auto') {
+    if (m.kind === 'auto') {
       const made = Date.parse(String((isObj(m.meta) && m.meta.queued_at) || m.created_at || ''));
       if (Number.isFinite(made) && nowMs - made > STALE_AUTO_MS) { stale.push(m); continue; }
       if (autos >= 1) continue;
@@ -73,7 +75,7 @@ export function jidOfPhone(phone) {
 const KIND_LABEL = { image: '[صورة]', video: '[فيديو]', audio: '[رسالة صوتية]', document: '[ملف]', sticker: '[ستيكر]', location: '[موقع]', contact: '[جهة اتصال]', other: '[رسالة]' };
 // the bridge's «inbound» body → a checked event, or null
 export function parseInbound(b) {
-  if (!isObj(b) || !CHANNELS.includes(b.channel)) return null;
+  if (!isObj(b) || !isBridgeId(b.channel)) return null;
   const phone = phoneOfJid(b.jid); if (!phone) return null;
   const id = str(b.id, 200); if (!/^[A-Za-z0-9_.:-]{4,200}$/.test(id)) return null;
   const kind = typeof b.kind === 'string' && KIND_LABEL[b.kind] ? b.kind : 'text';
@@ -84,7 +86,7 @@ export function parseInbound(b) {
 }
 // the bridge's «state» body → a checked state, or null; the QR is an SVG the bridge drew — kept only when it is one, no scripts
 export function parseState(b) {
-  if (!isObj(b) || !CHANNELS.includes(b.channel) || !STATES.includes(b.status)) return null;
+  if (!isObj(b) || !isBridgeId(b.channel) || !STATES.includes(b.status)) return null;
   const svg = typeof b.qr_svg === 'string' && b.qr_svg.length <= 60000 && /^<svg[\s>]/.test(b.qr_svg.trim()) && !/<script|on\w+\s*=|javascript:|<foreignObject/i.test(b.qr_svg) ? b.qr_svg.trim() : null;
   const phone = b.phone ? normPhone(b.phone) : null;
   return { channel: b.channel, status: b.status, qr_svg: b.status === 'qr' ? svg : null, phone: phone && /^\d{6,15}$/.test(phone) ? phone : null };

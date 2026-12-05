@@ -232,3 +232,27 @@ Deno.test('Higgsfield\'s key: one field as pasted («Key » dropped), checked by
   assertEquals([seen[0].auth, seen[0].body.duration, seen[0].body.resolution], ['Key hf_live_0123456789:abcdef', 5, '720p']);
   assertFalse(JSON.stringify(r.body).includes('hf_live_0123456789'), 'the key never comes back');
 });
+
+// video tools ز2 (decision 47): «اختبار الربط» reads for free — Gemini's names the Veo models on the key (their ids kept with the test, so the
+// page can say them); fal.ai's balance is an optional read: a key that cannot read the account passes with the line that says so
+Deno.test('ز2: the Gemini test names the Veo models on the key and keeps their ids; fal.ai\'s balance is optional — a refused read is said and the test passes', async () => {
+  const GM = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000'; const PRICE = 'https://api.fal.ai/v1/models/pricing?endpoint_id=fal-ai/veo3.1/fast/image-to-video'; const BILL = 'https://api.fal.ai/v1/account/billing?expand=credits';
+  const one = setup({ routes: {
+    [GM]: { status: 200, body: { models: [{ name: 'models/gemini-3-pro' }, { name: 'models/veo-3.1-generate-preview' }, { name: 'models/veo-3.1-lite-generate-preview' }] } },
+    [PRICE]: { status: 200, body: { prices: [{ unit_price: 0.1, unit: 'second' }] } }, [BILL]: { status: 403, body: { detail: 'no' } } } });
+  const g = await call(one.deps, { action: 'secret_set', name: 'gemini', fields: { key: 'AIza' + 'g'.repeat(35) } });
+  assertEquals([g.res.status, g.body.test.ok, g.body.test.account, g.body.test.models], [200, true, '3 موديل · Veo على المفتاح: Veo 3.1 · Veo 3.1 Lite', ['veo-3.1-generate-preview', 'veo-3.1-lite-generate-preview']], JSON.stringify(g.body));
+  assertEquals((await call(one.deps, { action: 'status' })).body.links.gemini.test.models, ['veo-3.1-generate-preview', 'veo-3.1-lite-generate-preview'], 'kept with the link');
+  const f = await call(one.deps, { action: 'secret_set', name: 'fal', fields: { key: 'fal-id:fal-secret-0123456789' } });
+  assertEquals([f.res.status, f.body.test.ok, f.body.test.account], [200, true, 'Veo 3.1 Fast: $0.1 / second · الرصيد: المفتاح مالوش صلاحية قراية الحساب'], JSON.stringify(f.body));
+  // the account readable: its balance said; a Gemini key with no Veo says so (no ids kept)
+  const two = setup({ routes: { [GM]: { status: 200, body: { models: [{ name: 'models/gemini-3-flash' }] } }, [PRICE]: { status: 200, body: { prices: [{ unit_price: 0.1, unit: 'second' }] } }, [BILL]: { status: 200, body: { username: 'x', credits: { current_balance: 24.5, currency: 'USD' } } } } });
+  const f2 = await call(two.deps, { action: 'secret_set', name: 'fal', fields: { key: 'fal-id:fal-secret-0123456789' } });
+  assertEquals(f2.body.test.account, 'Veo 3.1 Fast: $0.1 / second · الرصيد $24.5');
+  const g2 = await call(two.deps, { action: 'secret_set', name: 'gemini', fields: { key: 'AIza' + 'h'.repeat(35) } });
+  assertEquals([g2.body.test.account, g2.body.test.models], ['1 موديل · مفيش Veo على المفتاح ده', undefined]);
+  // the price read refused = the test fails at its step (the balance never decides it)
+  const three = setup({ routes: { [PRICE]: { status: 401, body: {} }, [BILL]: { status: 200, body: { credits: { current_balance: 5 } } } } });
+  const f3 = await call(three.deps, { action: 'secret_set', name: 'fal', fields: { key: 'fal-id:fal-secret-0123456789' } });
+  assertEquals([f3.body.test.ok, f3.body.test.error, f3.body.test.step], [false, 'unauthorized', 'pricing']);
+});

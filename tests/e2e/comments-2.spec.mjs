@@ -936,6 +936,14 @@ test('comments 26, 27 and 80 — every movement log has the system\'s period fil
   await expect(page.locator('#panel .date-field:visible')).toHaveCount(1);
 });
 
+// «متابعة للبناء»: the step can be drawn again as it opens (the video tools read again) — a click that landed on the old one is clicked again
+async function toBuild(pg) {
+  await expect(async () => {
+    if (!/البناء/.test(await pg.locator('.wstepper .stp-cur').innerText())) await pg.locator('.cp-next').click();
+    await expect(pg.locator('.wstepper .stp-cur')).toContainText('البناء', { timeout: 1500 });
+  }).toPass();
+}
+
 test('comment 28 — «متابعة للبناء» writes every piece with the AI by itself (each piece once, in order, no popup); going back and forth asks nothing again; a refusal stops the run and says so, «املأ بالـ AI» stays on the piece', async ({ page }) => {
   await signIn(page); await go(page, '#marketing-create');
   const pg = page.locator('#pg-marketing');
@@ -946,8 +954,7 @@ test('comment 28 — «متابعة للبناء» writes every piece with the A
   await pg.locator('.subtab', { hasText: 'كاروسيل' }).click();
   await pg.locator('#cw-n-carousel').fill('1'); await pg.locator('#cw-n-carousel').press('Enter');
   await expect(async () => { await pg.locator('#cw-idea').fill('كولكشن الشتا'); await expect(pg.locator('#cw-idea')).toHaveValue('كولكشن الشتا', { timeout: 1000 }); }).toPass();
-  await pg.locator('.cp-next').click(); // «متابعة للبناء»
-  await expect(pg.locator('.wstepper .stp-cur')).toContainText('البناء');
+  await toBuild(pg); // «متابعة للبناء»
   await expect.poll(fills).toEqual(['P1', 'P2', 'C1']);
   await expect(pg.locator('[data-cw-autofill]')).toHaveCount(0);
   await expect(page.locator('[data-ai-go]')).toHaveCount(0); // no instructions popup on the way
@@ -958,8 +965,7 @@ test('comment 28 — «متابعة للبناء» writes every piece with the A
   await pg.locator('#b-P1-t').fill('عنواني');
   await pg.locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
   await expect(pg.locator('.wstepper .stp-cur')).toContainText('تفاصيل الكامبين');
-  await pg.locator('.cp-next').click();
-  await expect(pg.locator('.wstepper .stp-cur')).toContainText('البناء');
+  await toBuild(pg);
   await expect(pg.locator('#b-P1-t')).toHaveValue('عنواني');
   expect(fills()).toEqual(['P1', 'P2', 'C1']);
   // a new campaign while the AI refuses: the run stops at the first piece and says so; the piece keeps its button
@@ -968,11 +974,7 @@ test('comment 28 — «متابعة للبناء» writes every piece with the A
   await pg.locator('[data-mk-start]').click();
   await pg.locator('#cw-n-post').fill('2'); await pg.locator('#cw-n-post').press('Enter'); // every count starts at 0 (ش38)
   await expect(async () => { await pg.locator('#cw-idea').fill('كولكشن تاني'); await expect(pg.locator('#cw-idea')).toHaveValue('كولكشن تاني', { timeout: 1000 }); }).toPass();
-  // the step can be drawn again as it opens (the video tools read again) — a click that landed on the old one is clicked again
-  await expect(async () => {
-    if (!/البناء/.test(await pg.locator('.wstepper .stp-cur').innerText())) await pg.locator('.cp-next').click();
-    await expect(pg.locator('.wstepper .stp-cur')).toContainText('البناء', { timeout: 1500 });
-  }).toPass();
+  await toBuild(pg);
   await expect(page.locator('.busy-stack')).toContainText('المحتوى ماتكتبش');
   await expect(pg.locator('[data-cw-autofill]')).toHaveCount(0);
   await expect(pg.locator('#b-P1-t')).toHaveValue('');

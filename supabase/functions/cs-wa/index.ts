@@ -35,7 +35,7 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; userDb?: (jwt: string) => Db; userId?: (jwt: string) => Promise<string | null> };
 
-const BRIDGE = ['channels', 'state', 'inbound', 'history', 'receipt', 'outbox', 'sent', 'campaign_next', 'campaign_result'];
+const BRIDGE = ['channels', 'poke', 'state', 'inbound', 'history', 'receipt', 'outbox', 'sent', 'campaign_next', 'campaign_result'];
 const ADMIN = ['wa_status', 'wa_logout', 'wa_history'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -69,7 +69,26 @@ async function onChannels(deps: Deps) {
   // a read that failed is no list (the security review of phase B): an empty answer would end every number the bridge runs
   if (error || !Array.isArray(data)) return json(503, { error: 'unavailable' });
   const ids = data.map((r: Json) => String(r.id)).filter((id: string) => isBridgeId(id)).sort((a: string, b: string) => Number(a.slice(2)) - Number(b.slice(2)));
-  return json(200, { result: 'ok', channels: ids });
+  const line = await liveLine(deps);
+  return json(200, { result: 'ok', channels: ids, ...(line ? { live: line } : {}) });
+}
+// the instant line (0225 — Safwat 6 Dec «ما نخليه لحظي»): where the bridge listens for the database's «poke» instead of asking every
+// 3 seconds — the project's Realtime address, its public (anon) key and the secret topic of cs_wa_poke. No row yet (before 0225), or
+// an address / key this function was not given = no line, and the bridge asks every 3 s as before
+async function liveLine(deps: Deps): Promise<{ url: string; key: string; topic: string } | null> {
+  const url = String(deps.env.SUPABASE_URL ?? '').replace(/\/+$/, ''); const key = String(deps.env.SUPABASE_ANON_KEY ?? '');
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(url) || key.length < 20) return null;
+  const { data, error } = await deps.db.from('cs_wa_poke').select('topic').maybeSingle();
+  const topic = !error && isObj(data) ? String(data.topic ?? '') : '';
+  return /^wa-[0-9a-f]{64}$/.test(topic) ? { url, key, topic } : null;
+}
+// the line's test: the bridge names a nonce, the database broadcasts it on the topic, and the bridge trusts the line only while its
+// own nonce comes back — so a line that is joined but silent never slows a reply
+async function onPoke(deps: Deps, b: Json) {
+  if (typeof b.nonce !== 'string' || !/^[a-z0-9]{8,32}$/.test(b.nonce)) return json(400, { error: 'bad_request' });
+  const { error } = await deps.db.rpc('wa_poke', { p_ch: 't:' + b.nonce });
+  if (error) return json(503, { error: 'unavailable' });
+  return json(200, { result: 'ok' });
 }
 
 // ---------------------------------------------------------------- state
@@ -402,6 +421,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       if (!sameSecret(secret, (deps.env.WA_BRIDGE_SECRET ?? '').trim())) return json(401, { error: 'unauthorized' });
       if (!BRIDGE.includes(action)) return json(400, { error: 'unknown_action' });
       if (action === 'channels') return await onChannels(deps);
+      if (action === 'poke') return await onPoke(deps, b);
       if (action === 'state') return await onState(deps, b);
       if (action === 'inbound') return await onInbound(deps, b);
       if (action === 'history') return await onHistory(deps, b);

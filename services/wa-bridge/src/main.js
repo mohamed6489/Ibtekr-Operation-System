@@ -9,8 +9,9 @@
 //        WA_DATA            the folder of the sessions (default /data — a Docker volume; keep it private)
 //
 // Per number: the QR (as SVG) goes to cs-wa while waiting to be scanned; once linked, every incoming message (and every message
-// sent from the phone itself) goes to cs-wa «inbound», receipts to «receipt»; every 3 s the queued replies of the inbox («outbox»)
-// are sent and reported («sent») — an automatic one (cs-wa gives one a call on a paced number) only to a number on WhatsApp, after
+// sent from the phone itself) goes to cs-wa «inbound», receipts to «receipt»; the queued replies of the inbox («outbox») are asked
+// for the moment the database says «poke» on the instant line (live.js — 0225; once a minute besides, and every 3 s while the line
+// is not proven), sent and reported («sent») — an automatic one (cs-wa gives one a call on a paced number) only to a number on WhatsApp, after
 // 2–4 s of «typing…», then 20–45 s before the next automatic one; the campaigns are sent one at a time as cs-wa's pacing allows
 // («campaign_next» / «campaign_result» — cs-wa answers them on a customers' number only).
 // The old conversations («history»): when the admin asks for them the answer to «state» says for how many days; the number is
@@ -24,7 +25,9 @@ import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
-import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH } from './logic.js';
+import { RealtimeClient } from '@supabase/realtime-js';
+import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke } from './logic.js';
+import { liveLine } from './live.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
 const lib = B.useMultiFileAuthState ? B : B.default;
@@ -36,6 +39,9 @@ const call = api({ url: process.env.CS_WA_URL, secret: process.env.WA_BRIDGE_SEC
 const DATA = process.env.WA_DATA || '/data';
 const FALLBACK = channelsOf(process.env.WA_CHANNELS); // a cs-wa older than 0216 has no «channels»
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// the instant line: a poke for a number wakes its outbox; a change of the line's state wakes them all (they pick their pace again)
+const running = new Map();
+const line = liveLine({ Client: RealtimeClient, call, log, onPoke: (channel) => { for (const [ch, st] of running) if (!channel || ch === channel) st.wake.poke(); } });
 
 // the answer to «state»: the admin's command (logout) and the days of old conversations he asked for (null: none wanted);
 // an answer that did not come says nothing (history: undefined — what was wanted stays)
@@ -49,7 +55,7 @@ async function report(channel, status, extra = {}) {
 
 function startChannel(channel) {
   const dir = path.join(DATA, channel);
-  const st = { sock: null, open: false, stopped: false, fails: 0, last: null };
+  const st = { sock: null, open: false, stopped: false, fails: 0, last: null, wake: waker() };
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
   const queue = inOrder();
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
@@ -147,13 +153,19 @@ function startChannel(channel) {
     });
   }
 
-  // the inbox's queued replies, every 3 seconds while linked
+  // the inbox's queued replies while linked: at the database's poke on a proven line (and once a minute); every 3 s without one
   async function outboxLoop() {
+    let got = false; let asked = 0;
     while (!st.stopped) {
-      await sleep(3000);
-      if (st.stopped || !st.open || !st.sock) continue;
+      const instant = line.instant();
+      const why = await st.wake.wait(outboxWaitMs(instant, got));
+      if (st.stopped || !st.open || !st.sock) { got = false; continue; }
+      const since = Date.now() - asked; if (since < 1000) await sleep(1000 - since); // never more than one ask a second, whatever the line says
+      asked = Date.now();
       try {
         const { items = [] } = await call('outbox', { channel });
+        if (missedPoke({ why, instant, got, items })) { log.warn({ channel }, 'a reply came with no poke'); line.doubt(); }
+        got = items.length > 0;
         for (const m of items) {
           if (m.auto) { // an automatic message: a number on WhatsApp only, «typing…» first, then a pause before the next one
             const [on] = isHiddenJid(m.jid) ? [{ exists: true }] : await st.sock.onWhatsApp(m.jid).catch(() => [null]); // a hidden id wrote to us: it is on WhatsApp
@@ -164,7 +176,7 @@ function startChannel(channel) {
           catch (e) { await call('sent', { id: m.id, ok: false, error: e && e.message === 'not_on_whatsapp' ? 'not_on_whatsapp' : 'send_failed' }).catch(() => {}); }
           await sleep(m.auto ? autoGapMs() : 1500);
         }
-      } catch (e) { log.warn({ channel, status: e.status }, 'outbox'); }
+      } catch (e) { got = false; log.warn({ channel, status: e.status }, 'outbox'); }
     }
   }
   // the campaigns, one message at a time, as fast as cs-wa's pacing allows (the day's cap, the pause, the live switch)
@@ -211,7 +223,7 @@ function startChannel(channel) {
 // never logged out from here (the security review of phase B: a list the server got wrong must not unlink a phone — only the admin's
 // «logout» does); whether it was ever linked decides when its folder goes (sweep), so an id taken again starts from a fresh QR
 async function endChannel(channel, st) {
-  st.stopped = true;
+  st.stopped = true; st.wake.poke();
   try { if (st.sock) st.sock.end(undefined); } catch { /* closed already */ }
   log.info({ channel }, 'session ended');
   return Boolean(st.open) || (await credsLinked(channel));
@@ -224,11 +236,10 @@ async function credsLinked(channel) {
 
 // every minute: the server's list of QR numbers → start the new ones, end the ones that left; an answer that did not come keeps what
 // runs (cs-wa answers 503 when its own read failed), and a linked number's folder goes only when two reads in a row miss it
-const running = new Map();
 let misses = new Map();
 async function syncNumbers() {
   let wanted = null;
-  try { wanted = numbersOf(await call('channels')); }
+  try { const answer = await call('channels'); wanted = numbersOf(answer); if (wanted) line.set(liveOf(answer)); } // the line comes with the list (none: an older cs-wa)
   catch (e) {
     if (e.status === 400 && !running.size) wanted = FALLBACK; // cs-wa older than 0216
     else log.warn({ status: e.status }, 'numbers not read');
@@ -243,8 +254,10 @@ async function syncNumbers() {
   if (p.start.length || p.stop.length) log.info({ channels: [...running.keys()] }, 'numbers');
 }
 
-log.info('wa-bridge starting');
+// the version (package.json) said once at the start: `docker compose logs | grep starting` tells which build runs
+const VERSION = await fs.readFile(new URL('../package.json', import.meta.url), 'utf8').then((t) => String(JSON.parse(t).version || '')).catch(() => '');
+log.info({ version: VERSION }, 'wa-bridge starting');
 syncNumbers();
 const syncer = setInterval(() => { syncNumbers().catch((e) => log.warn({ err: e.message }, 'numbers')); }, 60000);
-const stop = async () => { clearInterval(syncer); for (const [ch, st] of running) { st.stopped = true; await report(ch, 'offline'); } process.exit(0); };
+const stop = async () => { clearInterval(syncer); line.stop(); for (const [ch, st] of running) { st.stopped = true; await report(ch, 'offline'); } process.exit(0); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);

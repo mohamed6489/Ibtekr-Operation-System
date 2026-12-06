@@ -640,12 +640,12 @@ test('video tools (phase ط1): «نوع الفيديو» — the types, the mode
   await pg(page).locator('[data-mk-open="' + C + '"]').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
   await expect(pg(page).locator('[data-cw-vtool]')).toHaveCount(0); // decision 68: no tool card in «البناء»
-  // step 1: the types — an old campaign on «صورة بداية + صورة نهاية» = «مشاهد متصلة»; «فيديو كامل» soon (phase ط2)
+  // step 1: the types — an old campaign on «صورة بداية + صورة نهاية» = «مشاهد متصلة»; the three open (phase ط2)
   await toStep1(page);
   await expect(pg(page).locator('[data-cw-vt-fields]')).toHaveAttribute('data-cw-type', 'chain');
   await pg(page).locator('#cw-md-type').click(); const tm = page.locator('.menu[role=listbox]').last(); await expect(tm).toBeVisible();
   expect((await tm.locator('[role=option] .opt-label').allTextContents()).map((x) => x.trim())).toEqual(['مشاهد متصلة', 'مشاهد منفصلة', 'فيديو كامل']);
-  await expect(tm.locator('[role=option][aria-disabled=true]')).toHaveCount(1);
+  await expect(tm.locator('[role=option][aria-disabled=true]')).toHaveCount(0); // «فيديو كامل» open from ط2 (decision 69)
   await page.keyboard.press('Escape'); await expect(tm).toHaveCount(0);
   // the models: the type's only — Magnific's live list (a model only the live list has), each one making a start + end frame
   await pg(page).locator('#cw-md-video').click(); const mm = page.locator('.menu[role=listbox]').last(); await expect(mm).toBeVisible();
@@ -720,4 +720,78 @@ test('video tools (phase ح): on a phone a scene\'s start and end frames side by
   await expect(async () => { await frames.first().scrollIntoViewIfNeeded({ timeout: 2000 }); }).toPass({ timeout: 15000 });
   await expect.poll(async () => { const [a, b] = [await frames.nth(0).boundingBox(), await frames.nth(1).boundingBox()]; return !!(a && b) && Math.abs(a.y - b.y) < 2 && a.x > b.x && a.width < 200; }).toBe(true);
   for (const b of await pg(page).locator('[data-cw-scene="V1-0"] .btn').all()) { const r = await b.boundingBox(); if (r) expect(r.height, await b.innerText()).toBeGreaterThanOrEqual(36); }
+});
+
+// phase ط2 (Safwat 6 Dec — decisions 69–72): «فيديو كامل» — the product photos and a reference video (read by AI into words), the storyboard
+// (a card a shot: its words, its camera with «اختيار تلقائي», its frame made or uploaded), its approval (asked again after any change),
+// then the review: one clip from the frames and the product photos (its price first), no cut — «خلّص الفيديو» puts the sound over it
+const H2C = 'c0000000-0000-4000-8000-0000000000a4';
+function h2Campaign() {
+  const off = { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
+  const state = { w: { goal: 'منتج جديد', idea: 'ريل الكنبة', mediaTab: 'video', media: { video: { count: 1, size: '9:16', dur: 10, model: 'bytedance-seedance-pro-2.5', notes: '', use: [], ref: [], tool: 'magnific', type: 'full', way: 'refimg' }, post: off, carousel: { ...off, slides: 4 } }, extra: off },
+    pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'bytedance-seedance-pro-2.5', way: 'refimg', dur: 10, res: '1080p', sceneCount: 3, method: 'full', idea: 'الكنبة في الصالة', caption: 'كابشن', ref: [], use: [], gen: 0, approved: false, assembled: false, video: null,
+      music: { src: 'none', type: 'سينمائي', file: '' }, voice: { mode: 'none', voice: 'm-eg-1', text: '', file: '' }, scenes: [] }], sched: {}, rtab: 'video' };
+  return { mktCampaigns: [{ id: H2C, name: 'ريل الكنبة', goal: 'منتج جديد', step: 2, state }], mktVideoTools: { linked: ['magnific', 'higgsfield'], live: LIVE_MG } };
+}
+test('phase ط2: «فيديو كامل» — the reference video read into words, the storyboard by AI, its frames, the approval asked again after a change, then one clip (scene null) and «خلّص الفيديو» with no cut', async ({ page }) => {
+  await start(page, h2Campaign());
+  const V1 = () => mock.mkt.campaigns.find((c) => c.id === H2C).state.pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H2C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  const card = pg(page).locator('[data-cw-piece="V1"]');
+  await expect(card).toHaveClass(/cw-full/);
+  await expect(card.locator('[data-cw-shot]')).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-miss="scene"]')).toContainText('«اعمل الستوري بورد» الأول');
+  // the reference video: uploaded, then read by AI into words (free) — the words editable
+  await card.locator('#cw-fsrc-V1').setInputFiles({ name: 'ref.mp4', mimeType: 'video/mp4', buffer: Buffer.from([0, 0, 0, 24, 102, 116, 121, 112]) });
+  await expect.poll(() => (V1().src || {}).path || '').toMatch(/\/src-.+\.mp4$/);
+  await card.locator('[data-cw-read="V1"]').click();
+  await expect(card.locator('#b-V1-reftx')).toHaveValue(/لقطتين/);
+  await expect.poll(() => V1().refText || '').toMatch(/لقطتين/);
+  expect(mock.mkt.reads).toBe(1);
+  // the storyboard by AI (the instructions popup first): a card a shot, no clip seconds of their own
+  await card.locator('[data-cw-plan="V1"]').click(); await page.locator('[data-ai-go]').click();
+  await expect(card.locator('[data-cw-shot]')).toHaveCount(3);
+  await expect(card.locator('.cw-sub h3')).toHaveText('الستوري بورد — 3 لقطات');
+  await expect(card.locator('[data-cw-board]')).toHaveAttribute('data-cw-board', 'V1:frames');
+  await expect(card.locator('[data-cw-board-ok="V1"]')).toBeDisabled();
+  // «زاوية الكاميرا» with «اختيار تلقائي» first
+  await card.locator('#b-V1-cam0').click(); const cm = page.locator('.menu[role=listbox]').last(); await expect(cm).toBeVisible();
+  await cm.getByRole('option', { name: 'اختيار تلقائي', exact: true }).click();
+  await expect.poll(() => V1().scenes[0].cam).toBe('تلقائي');
+  // the frames: one uploaded, the rest made together
+  await card.locator('#cw-up-V1-0').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]) });
+  await expect.poll(() => V1().scenes[0].img || '').not.toBe('');
+  await card.locator('[data-cw-scenes-all="V1"]').click();
+  await modal(page, 'ولّد صور الستوري بورد كلها').getByRole('button', { name: /ولّد/ }).click();
+  await expect.poll(() => V1().scenes.every((x) => x.img)).toBe(true);
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign').map((c) => c.slide)).toEqual([1, 2]);
+  // the approval: then a change to a shot asks for it again
+  await expect(card.locator('[data-cw-board]')).toHaveAttribute('data-cw-board', 'V1:wait');
+  await card.locator('[data-cw-board-ok="V1"]').click();
+  await expect.poll(() => (V1().board || {}).ok).toBe(true);
+  await expect(pg(page).locator('[data-cw-built]')).toHaveAttribute('data-cw-built', '1/1');
+  await card.locator('#b-V1-tx1').fill('خصم 20%');
+  await expect.poll(() => (V1().board || {}).ok).toBe(false);
+  await expect(pg(page).locator('[data-cw-miss="scene"]')).toContainText('وافق على الستوري بورد');
+  await page.keyboard.type('!'); await expect(card.locator('#b-V1-tx1')).toHaveValue('خصم 20%!'); // the box kept its focus and caret after the page was drawn again
+  await expect.poll(() => V1().scenes[1].text).toBe('خصم 20%!');
+  await card.locator('[data-cw-board-ok="V1"]').click();
+  await expect.poll(() => (V1().board || {}).ok).toBe(true);
+  // the review: one clip — its price first, then scene null; no cut: «خلّص الفيديو» = the clip is the video
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  await expect(pg(page).locator('[data-cw-method-note]')).toContainText('فيديو واحد بيتولد مرة واحدة');
+  await expect(pg(page).locator('[data-cw-clips="V1"]')).toHaveText(/توليد الفيديو/);
+  await pg(page).locator('[data-cw-clips="V1"]').click();
+  await expect(page.locator('[data-cw-vt-quote="magnific"] [data-cw-vt-cost]')).toHaveAttribute('data-cw-vt-cost', '50'); // 10 s × 5 (the mock's price)
+  await page.locator('[data-cw-vt-go]').click();
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').map((j) => [j.scene, j.data.method])).toEqual([[null, 'full']]);
+  await waitStep(page, '2');
+  await expect(pg(page).locator('[data-cw-assemble="V1"]')).toHaveText(/خلّص الفيديو/);
+  await pg(page).locator('[data-cw-assemble="V1"]').click();
+  await waitStep(page, '3');
+  expect(mock.mkt.videoJobs.filter((j) => j.kind === 'assemble')).toEqual([]); // no cut
+  await expect.poll(() => V1().video || '').not.toBe('');
 });

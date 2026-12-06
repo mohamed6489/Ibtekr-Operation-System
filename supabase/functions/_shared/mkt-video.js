@@ -57,10 +57,14 @@ const FROM = {
   refimg: 'The reference images show the product (and the look) to feature: keep the product exactly as it is (its shape, colors, material and details) and build the scene around it.',
   text: 'Show the product the scene describes, realistic and detailed.',
   ref: 'Follow the reference video\'s camera, pacing and feel in a new scene; the product in the reference images stays exactly as it is.',
+  // phase ط2 (decision 70): «فيديو كامل» — one continuous video from the storyboard's frames (first, in shot order) and the product photos
+  full: 'Make ONE continuous video that follows the storyboard below shot by shot, in order. The reference images come first as the storyboard frames (one a shot, in order), then the product photos: keep the product exactly as it is (its shape, colors, material and details) in every shot.',
 };
+const camEn = (c) => (CAM_EN[c] ? CAM_EN[c] : c === 'تلقائي' ? 'the move that shows the product best' : 'slow, smooth, steady');
 /** One clip's prompt (decision 60): the scene from its idea and camera, the campaign's idea behind it; ambient sound only, no speech. */
 export function scenePrompt(scene, piece, w, ctx = {}) {
   const s = isObj(scene) ? scene : {}; const p = isObj(piece) ? piece : {}; const c = isObj(w) ? w : {};
+  if (Array.isArray(s.board)) return boardPrompt(s, p, c, ctx);
   const parts = [BASE, FROM[ctx.way] || FROM.image, NO_TEXT,
     GOAL_EN[c.goal] ? 'The campaign is about ' + GOAL_EN[c.goal] + '.' : '',
     q(c.idea, 400) ? 'The campaign idea (in Arabic): ' + q(c.idea, 400) + '.' : '',
@@ -70,6 +74,43 @@ export function scenePrompt(scene, piece, w, ctx = {}) {
     q(ctx.notes, 300) ? 'Instructions (in Arabic): ' + q(ctx.notes, 300) + '.' : '',
     ctx.audio ? 'Audio: natural ambient sounds only, no speech, no voice-over, no music.' : ''];
   return parts.filter(Boolean).join(' ');
+}
+/** Phase ط2 (decision 70): «فيديو كامل»'s prompt — the storyboard's shots in order (each its moment and camera), the reference video read
+ *  into words (refText), the campaign and the video's ideas, the member's notes; the frames and the product photos are the references. */
+export function boardPrompt(s, p, c, ctx = {}) {
+  const shots = (Array.isArray(s.board) ? s.board : []).filter(isObj).slice(0, MAX_SCENES);
+  const lines = shots.map((x, i) => 'Shot ' + (i + 1) + ' (camera: ' + camEn(x.cam) + ')' + (q(x.idea, 240) ? ': ' + q(x.idea, 240) : '') + '.');
+  return [BASE, FROM.full, NO_TEXT,
+    GOAL_EN[c.goal] ? 'The campaign is about ' + GOAL_EN[c.goal] + '.' : '',
+    q(c.idea, 400) ? 'The campaign idea (in Arabic): ' + q(c.idea, 400) + '.' : '',
+    q(p.idea, 400) ? 'The video (in Arabic): ' + q(p.idea, 400) + '.' : '',
+    lines.length ? 'The storyboard (the ideas in Arabic): ' + lines.join(' ') : '',
+    q(s.refText, 1200) ? 'A reference video, described (in Arabic) — follow its camera, pacing and feel: ' + q(s.refText, 1200) + '.' : '',
+    q(ctx.notes, 300) ? 'Instructions (in Arabic): ' + q(ctx.notes, 300) + '.' : '',
+    ctx.audio ? 'Audio: natural ambient sounds only, no speech, no voice-over, no music.' : ''].filter(Boolean).join(' ');
+}
+/** Phase ط2 (decision 70): «فيديو كامل» as the one scene its clip is made from — the storyboard's shots (`board`), the piece's seconds, its
+ *  reference images: the shots' frames in order, then the piece's own files and products, then the campaign video's (all checked by the
+ *  caller); the reference video's words (`refText`). null when a shot has no frame. */
+export function boardScene(p, media) {
+  const shots = (isObj(p) && Array.isArray(p.scenes) ? p.scenes : []).filter(isObj).slice(0, MAX_SCENES);
+  if (!shots.length || shots.some((x) => typeof x.img !== 'string' || !x.img)) return null;
+  const item = (f) => (isObj(f) && f.t === 'file' && typeof f.path === 'string' ? { t: 'file', path: f.path } : isObj(f) && f.t === 'product' && Number.isInteger(Number(f.id)) ? { t: 'product', id: Number(f.id) } : null);
+  const use = [...(Array.isArray(p.use) ? p.use : []), ...(isObj(media) && Array.isArray(media.use) ? media.use : [])].map(item).filter(Boolean);
+  const seen = new Set(); const refs = [...shots.map((x) => ({ t: 'file', path: x.img })), ...use].filter((f) => { const k = f.path || 'p' + f.id; if (seen.has(k)) return false; seen.add(k); return true; });
+  const board = shots.map((x) => ({ idea: line(x.idea, 300), text: line(x.text, 60), cam: typeof x.cam === 'string' ? x.cam : 'تلقائي' }));
+  const idea = 'فيديو واحد متصل باللقطات دي بالترتيب (الصور المرجعية: صور الستوري بورد بالترتيب وبعدها صور المنتج): ' + board.map((x, i) => 'لقطة ' + (i + 1) + (x.cam && x.cam !== 'تلقائي' ? ' (' + x.cam + ')' : '') + ': ' + x.idea).join(' · ');
+  return { n: 1, d: Number(p.dur) || 10, idea, text: '', cam: 'تلقائي', board, refText: paras(p.refText, 1500), refs };
+}
+// phase ط2 (decision 71): what Magnific's video_analyze is asked of a reference video (a read — nothing created or charged), and its
+// answer read as words (the raw MCP result: its structured answer, else its text parts) — Egyptian Arabic, at most 1500 characters
+export const READ_QUESTION = 'اوصف الفيديو ده بالمصري عشان نعمل فيديو منتج على نفس طريقته: اللقطات بالترتيب ومدة كل واحدة تقريبًا، زاوية الكاميرا وحركتها في كل لقطة، الإيقاع والانتقالات، الإضاءة والألوان والإحساس — من غير أسامي ماركات ولا الكلام اللي مكتوب على الشاشة.';
+export function readText(result) {
+  const r = isObj(result) ? result : {}; const sc = isObj(r.structuredContent) ? r.structuredContent : null;
+  const pick = (o) => (isObj(o) ? [o.answer, o.text, o.result, o.summary].find((v) => typeof v === 'string' && v.trim()) : null);
+  const said = pick(sc) || pick(isObj(sc) && isObj(sc.data) ? sc.data : null)
+    || (Array.isArray(r.content) ? r.content : []).filter((x) => isObj(x) && x.type === 'text' && typeof x.text === 'string').map((x) => x.text).join('\n');
+  return paras(typeof said === 'string' ? said : '', 1500);
 }
 /** The video_generate arguments of one scene's clip from its key frame (an uploaded creation identifier or an asset URL). */
 export function clipArgs({ model, size, res, scene, piece, w, notes, imageRef, folder }) {
@@ -182,7 +223,7 @@ export const MIX = Object.freeze({ music: 35, voice: 100, clips: 60 });
 // (ElevenLabs) فوق مقاطع صامتة», the clips muted under the voice-over
 export function mixPlan(jobs, scenes, method, o = {}) {
   const L = (Array.isArray(jobs) ? jobs : []).filter((j) => isObj(j) && j.status === 'done' && j.creation_ref);
-  const clips = method === 'chained' ? L.filter((j) => j.kind === 'clip' && j.scene == null).slice(-1).map((j) => j.creation_ref)
+  const clips = method === 'chained' || method === 'full' ? L.filter((j) => j.kind === 'clip' && j.scene == null).slice(-1).map((j) => j.creation_ref)
     : (Array.isArray(scenes) ? scenes : []).map((_, k) => { const c = L.filter((j) => j.kind === 'clip' && j.scene === k).pop(); return c ? c.creation_ref : null; });
   if (!clips.length || clips.some((c) => !c)) return { error: 'clips' };
   const voice = o && o.native ? null : L.filter((j) => j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')).pop();
@@ -211,7 +252,7 @@ export function parseVideo(action, b) {
     if (b.scenes != null && !(Array.isArray(b.scenes) && b.scenes.length <= MAX_SCENES && b.scenes.every((k) => Number.isInteger(k) && k >= 0 && k < MAX_SCENES))) return bad('scenes');
     req.scenes = Array.isArray(b.scenes) ? [...new Set(b.scenes)] : null; }
   else if (action === 'cancel') { if (!(Number.isInteger(b.job) && b.job > 0)) return bad('job'); req.job = b.job; } // video tools phase F: a queued Higgsfield clip
-  else if (action !== 'assemble' && action !== 'poll') return bad('action');
+  else if (action !== 'assemble' && action !== 'poll' && action !== 'read') return bad('action'); // read: phase ط2 — the reference video into words
   return { req };
 }
 // a Higgsfield clip's request body and key (video tools phase F) stay with the server: the page reads the job's state, not them
@@ -237,14 +278,16 @@ Format
 /** The Claude call: the piece (idea, length, scenes count) and its campaign. ctx: { model, effort, w, piece, n, dur, voice: boolean } */
 export function scenesRequest(ctx) {
   const w = isObj(ctx.w) ? ctx.w : {}; const p = isObj(ctx.piece) ? ctx.piece : {}; const n = Math.max(1, Math.min(MAX_SCENES, Number(ctx.n) || 3)); const dur = Math.max(4, Math.min(MAX_DUR, Number(ctx.dur) || 15));
-  const rows = [['Goal', line(w.goal, 40)], ['Campaign idea', paras(w.idea, 1000)], ['Video idea', paras(p.idea, 600)], ['Length', dur + ' seconds'], ['Scenes', String(n)], ['Instructions', line(ctx.notes, 400)], ['Products', line(ctx.products, 300)]].filter(([, v]) => v);
-  const text = '<campaign_data>\n' + rows.map(([k, v]) => k + ': ' + v).join('\n') + '\n</campaign_data>\n\nWrite exactly ' + n + ' scenes for a ' + dur + '-second video' + (ctx.voice ? ', and the voice-over script.' : '; the video has no voice-over: voice is an empty string.') + ' Camera moves allowed: ' + CAMS.join(', ') + '.' + notesText(ctx.memberNotes);
+  const rows = [['Goal', line(w.goal, 40)], ['Campaign idea', paras(w.idea, 1000)], ['Video idea', paras(p.idea, 600)], ['Length', dur + ' seconds'], ['Scenes', String(n)], ['Instructions', line(ctx.notes, 400)], ['Products', line(ctx.products, 300)], ['Reference video (described)', paras(ctx.refText, 1500)]].filter(([, v]) => v);
+  // phase ط2 (decision 70): «فيديو كامل» — the shots of ONE continuous clip (its storyboard: a frame a shot, made into one video at once)
+  const what = ctx.full ? 'storyboard shots for ONE continuous ' + dur + '-second video that the video model makes in one take from the shots\' frames (each shot a moment of it, in order, flowing into the next; follow the reference video\'s camera and pacing when one is described)' : 'scenes for a ' + dur + '-second video';
+  const text = '<campaign_data>\n' + rows.map(([k, v]) => k + ': ' + v).join('\n') + '\n</campaign_data>\n\nWrite exactly ' + n + ' ' + what + (ctx.voice ? ', and the voice-over script.' : '; the video has no voice-over: voice is an empty string.') + ' Camera moves allowed: ' + CAMS.join(', ') + '.' + notesText(ctx.memberNotes);
   return { model: ctx.model, max_tokens: 4000, system: [{ type: 'text', text: SCENES_BASE, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: [{ type: 'text', text }] }], output_config: { effort: ctx.effort, format: { type: 'json_schema', schema: scenesSchema() } } };
 }
 /** The answer → { scenes: [{ n, d, idea, text, cam, voice: '' }], voice } with the durations of splitScenes fitted to the model. */
-export function cleanScenes(json, { n, dur, model }) {
+export function cleanScenes(json, { n, dur, model, full }) {
   const src = isObj(json) ? json : {}; const L = Array.isArray(src.scenes) ? src.scenes : [];
-  const base = fitScenes(splitScenes(dur, n), model);
+  const base = full ? splitScenes(dur, n) : fitScenes(splitScenes(dur, n), model); // phase ط2: a storyboard's shots are no clips of their own
   const scenes = base.map((s, i) => { const x = isObj(L[i]) ? L[i] : {}; return { ...s, idea: line(x.idea, 300), text: line(x.text, 60), cam: CAMS.includes(x.cam) ? x.cam : 'ثابتة' }; });
   return { scenes, voice: paras(src.voice, MAX_VOICE_TEXT) };
 }

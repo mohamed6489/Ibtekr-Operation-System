@@ -72,7 +72,7 @@
   const TYPES = freeze([
     freeze({ id: 'chain', label: 'مشاهد متصلة', note: 'كل مشهد بيبدأ من نهاية المشهد اللي قبله', way: 'firstlast', soon: false }),
     freeze({ id: 'apart', label: 'مشاهد منفصلة', note: 'كل مشهد من صورته بس — مالوش علاقة باللي قبله', way: 'image', soon: false }),
-    freeze({ id: 'full', label: 'فيديو كامل', note: 'من صور المنتج والأسيتس — ستوري بورد الأول وبعده الفيديو مرة واحدة', way: 'refimg', soon: true }),
+    freeze({ id: 'full', label: 'فيديو كامل', note: 'من صور المنتج والأسيتس — ستوري بورد الأول وبعده الفيديو مرة واحدة', way: 'refimg', soon: false }),
   ]);
   const typeRow = (id) => TYPES.find((t) => t.id === id) || null;
   /** The way a type is made on (an unknown type = «مشاهد منفصلة»'s). */

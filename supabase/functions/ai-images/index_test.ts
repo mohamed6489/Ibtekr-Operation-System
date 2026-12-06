@@ -2175,3 +2175,76 @@ Deno.test('phase ح — a scene\'s end frame (decision 54): the campaign image a
   assertEquals([(await vcall(deps, 'campaign', { slide: 2, end: true })).body.field, (await vcall(deps, 'campaign', { piece: 'P1', slide: 0, end: true })).body.field, (await vcall(deps, 'campaign', { piece: 'P1', end: true })).body.field], ['image', 'piece', 'end']);
   assertEquals(asked.length, 1);
 });
+
+// phase ط2 (Safwat 6 Dec — decisions 69–71): «فيديو كامل» — the approved storyboard made into one clip on a reference-images model (the
+// shots' frames first, then the product photos), its price for that one clip, the reference video read into words (a read, free)
+Deno.test('phase ط2: «فيديو كامل» — a storyboard not approved or a shot with no frame refused before anything is asked; approved = one Magnific clip (scene null) from the frames then the product photos; its price the one clip; video_read reads the reference video', async () => {
+  const SRC = CMP + '/src-abcdef123456.mp4'; const MP4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 1]);
+  const make = (o: { ok?: boolean; noImg?: boolean } = {}) => {
+    const s: any = structuredClone(VID_SEED); const st = s.mkt_campaigns[0].state; Object.assign(st.w.media.video, { tool: 'magnific', type: 'full', way: 'refimg' });
+    const p = st.pieces[0]; Object.assign(p, { method: 'full', model: 'seedance-2.5', dur: 10, refText: 'حركة بطيئة ودافية', src: { path: SRC, name: 'مرجع' }, use: [{ t: 'file', path: CMP + '/prod-a.png' }] });
+    if (o.ok !== false) p.board = { ok: true }; if (o.noImg) delete p.scenes[1].img;
+    return s;
+  };
+  const mount = (sd: any) => { const F = videoBridge(); (F.tools as any).video_analyze = () => ({ structuredContent: { answer: 'لقطتين: واحدة قريبة وواحدة من بعيد' } });
+    return { F, ...setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES, ['marketing/' + CMP + '/prod-a.png']: PNG, ['marketing/' + SRC]: MP4 } }) }; };
+  for (const [sd, field] of [[make({ ok: false }), 'board'], [make({ noImg: true }), 'image']] as const) {
+    const A = mount(sd); const n = A.F.bridge.calls.length;
+    assertEquals([(await vcall(A.deps, 'video_clip')).body.field, (await vcall(A.deps, 'video_quote')).body.field], [field, field]);
+    assertEquals(A.F.bridge.calls.slice(n).map((x: any) => x.name).filter((x: string) => x !== 'video_models_list'), [], 'nothing made or priced on Magnific');
+  }
+  const B = mount(make());
+  const q = await vcall(B.deps, 'video_quote');
+  assertEquals([q.res.status, q.body.parts.map((x: any) => [x.tool, x.scenes])], [200, [['magnific', [0]]]], JSON.stringify(q.body));
+  const c = await vcall(B.deps, 'video_clip');
+  assertEquals([c.res.status, c.body.job.scene, c.body.job.data.method], [200, null, 'full'], JSON.stringify(c.body));
+  const gen = B.F.bridge.calls.filter((x: any) => x.name === 'video_generate').at(-1).args;
+  assertEquals(gen.duration, 10, 'the piece\'s seconds');
+  assert(JSON.stringify(gen).includes('ONE continuous video') && JSON.stringify(gen).includes('حركة بطيئة ودافية'), 'the storyboard\'s prompt with the reference video\'s words');
+  const ups = B.F.bridge.calls.filter((x: any) => x.name === 'creations_upload_image').map((x: any) => String(x.args.url));
+  assert(ups[0].includes('gen-V1-s1-a.png') && ups[1].includes('gen-V1-s2-a.png') && ups[2].includes('prod-a.png'), 'the frames in order, then the product photo: ' + ups.join(' | '));
+  // the reference video read by Magnific's video_analyze (a read) after it is up to the project — the words back, never kept by the server
+  const r = await vcall(B.deps, 'video_read');
+  assertEquals([r.res.status, r.body.text], [200, 'لقطتين: واحدة قريبة وواحدة من بعيد'], JSON.stringify(r.body));
+  const an = B.F.bridge.calls.filter((x: any) => x.name === 'video_analyze').at(-1).args;
+  assert(Array.isArray(an.creationIdentifiers) && an.creationIdentifiers.length === 1 && /الكاميرا/.test(an.question));
+  // no reference video = refused before anything is asked
+  const sd = make(); delete sd.mkt_campaigns[0].state.pieces[0].src; const C2 = mount(sd); const n = C2.F.bridge.calls.length;
+  assertEquals([(await vcall(C2.deps, 'video_read')).body.field, C2.F.bridge.calls.length], ['source', n]);
+});
+
+Deno.test('phase ط2: «فيديو كامل» on Higgsfield — one reference-to-video request with the storyboard\'s frames then the product photo as image_urls (up to the model\'s count), the piece\'s seconds, scene null', async () => {
+  const seed: any = structuredClone(VID_SEED); const st = seed.mkt_campaigns[0].state; Object.assign(st.w.media.video, { tool: 'higgsfield', type: 'full', way: 'refimg' });
+  Object.assign(st.pieces[0], { method: 'full', model: 'minimax/h3/reference-to-video', dur: 10, board: { ok: true }, use: [{ t: 'file', path: CMP + '/prod-a.png' }] });
+  const { deps } = setup({ vault: { ...LINKED }, bridge: videoBridge().bridge, seed, storage: { ...VID_FILES, ['marketing/' + CMP + '/prod-a.png']: PNG }, env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  (deps.db as any).rpc = ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); const { data } = await deps.db.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })((deps.db as any).rpc);
+  const subs: any[] = []; let up = 0;
+  (deps as any).higgsfield = { estimate: async () => 0.6, submit: async (model: string, input: any) => { subs.push({ model, input: structuredClone(input) }); return 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158f1'; },
+    status: async () => ({ done: false, queued: true }), download: async () => ({ bytes: new Uint8Array(4), mime: 'video/mp4' }),
+    upload: async () => 'https://d8j0ntlcm91z4.cloudfront.net/u/' + (++up) + '.png', cancel: async () => 'canceled', presets: async () => [] };
+  const c = await vcall(deps, 'video_clip');
+  assertEquals([c.res.status, c.body.job.scene, subs.length, subs[0].model], [200, null, 1, 'minimax/h3/reference-to-video'], JSON.stringify(c.body));
+  assertEquals([subs[0].input.image_urls.length, subs[0].input.duration], [3, 10], JSON.stringify(subs[0].input));
+  assert(subs[0].input.prompt.includes('فيديو واحد متصل') && subs[0].input.prompt.includes('لقطة 2'), subs[0].input.prompt);
+});
+
+Deno.test('phase ط2 — «فيديو كامل» on the Space (decision 72): an approved storyboard = one video generator fed by the shots\' frames then the product photo (and a generator a shot, its frame made again there if wanted); not approved = the shots only', async () => {
+  const st: any = cstate52(); st.w.media = { video: { tool: 'space', type: 'full', way: 'refimg', use: [], ref: [] } };
+  st.pieces = [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', method: 'full', model: 'bytedance-seedance-pro-2.5', dur: 10, idea: 'ريل الكنبة', board: { ok: true }, use: [{ t: 'product', id: 4001 }],
+    scenes: [{ n: 1, d: 5, idea: 'من بعيد', cam: 'تلقائي', img: CMP + '/gen-V1-s1-a.png' }, { n: 2, d: 5, idea: 'قريب', cam: 'ثابتة', img: CMP + '/gen-V1-s2-a.png' }] }];
+  const go = async (state: any) => { const F = flowBridge(); const ups = campaignBridge(F);
+    const { deps } = setup({ seed: { ...MKT_SEED, mkt_campaigns: [{ id: CMP, name: 'كنبة', state, archived_at: null }] }, storage: { ...MKT_FILES, ...VID_FILES }, vault: { ...LINKED }, bridge: F.bridge });
+    return { F, ups, r: await call(deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt') }; };
+  const A = await go(st);
+  // the two shots' image generators (a frame can be made again on the Space) and the one video of the storyboard
+  assertEquals([A.r.res.status, A.r.body.targets, A.r.body.videos], [200, 3, 1], JSON.stringify(A.r.body));
+  assertEquals(A.F.created.filter((n) => n.nodeType === 'image-generator').map((n) => n.name), ['فيديو 1 · المشهد 1', 'فيديو 1 · المشهد 2']);
+  const vgs = A.F.created.filter((n) => n.nodeType === 'video-generator'); assertEquals(vgs.length, 1, 'one clip — no clip a shot');
+  assert(String(vgs[0].data.prompt).includes('ONE continuous video') && vgs[0].name.includes('كامل'), vgs[0].name);
+  const urls = A.ups.map((u: any) => String(u.url));
+  assert(urls.some((u) => u.includes('gen-V1-s1-a.png')) && urls.some((u) => u.includes('gen-V1-s2-a.png')) && urls.some((u) => u.endsWith('/c.jpg')), 'the frames and the product photo up: ' + urls.join(' | '));
+  const st2 = structuredClone(st); st2.pieces[0].board = { ok: false };
+  const B = await go(st2);
+  // not approved: the shots' frames still go (the storyboard made on the Space), its video not
+  assertEquals([B.r.res.status, B.r.body.targets, B.r.body.videos, B.F.created.filter((n) => n.nodeType === 'video-generator').length], [200, 2, 0, 0], JSON.stringify(B.r.body));
+});

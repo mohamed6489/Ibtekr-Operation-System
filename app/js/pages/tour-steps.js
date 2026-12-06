@@ -458,7 +458,9 @@
     'set.data': 'export', 'wipe.data': 'danger' };
   const isAdmin = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return !!me && me.role_id === 'admin' && me.status !== 'inactive'; };
   // who may do a tour: the settings are the admin's; the quick actions every member's (his own, his role's) — anything else, the page's own rights
-  const needOf = (id) => (SEC_OF[id] && SEC_OF[id].sec !== 'quick' ? 'admin' : '');
+  // a place in the settings (2026-12-06-teacher-everything.md decision 4) is the admin's like its tours
+  const placeAdmin = (id) => { const M = w.IBTeachMap; const e = M && M.get ? M.get(String(id).slice(6).replace(/\/all$/, '')) : null; return !!(e && e.admin); };
+  const needOf = (id) => (/^place:/.test(String(id || '')) ? (placeAdmin(id) ? 'admin' : '') : SEC_OF[id] && SEC_OF[id].sec !== 'quick' ? 'admin' : '');
   const may = (id) => needOf(id) !== 'admin' || isAdmin();
   const settingsMap = () => SETTINGS.map(([group, L]) => ({ group, sections: L.map(([id, name, tours]) => ({ id, name, tours: tours.slice() })) }));
   // the place of a settings tour: its section (and the section's tab), and the first thing the tour rings there
@@ -508,8 +510,34 @@
     const st = settingSaid(t); if (st) return st;
     const H = w.IBHowTo; const g = H && H.detect ? H.detect(text) : ''; return g && TOURS[g] ? g : 'menu';
   }
-  const titleOf = (id) => (TOURS[id] && TOURS[id].title) || (w.IBHowTo && w.IBHowTo.GUIDES && w.IBHowTo.GUIDES[id] ? w.IBHowTo.GUIDES[id].title : '');
-  const textsOf = (id) => (TOURS[id] ? TOURS[id].steps.map((s) => s.text) : []);
-  function get(id) { const T = TOURS[id]; if (!T) return null; return { id, title: titleOf(id) || 'شرح', done: T.done || '', steps: T.steps }; }
+  // «المعلم الذكي» بيعرف السيستم كله (Safwat 6 Dec — 2026-12-06-teacher-everything.md): «وريني على الشاشة» = `place:<id>` — the
+  // map's page (the side menu, «ملفي» from the account menu, the settings' tab), its tab and sub-tab, then the card(s) looked at one by
+  // one (IBTeachMap.spec). The member presses the menu and the tab himself; nothing is pressed, typed or saved for him.
+  const PROFILE = [S('افتح قايمة حسابك من فوق.', () => one('.topbar .user button'), { skip: () => page() === 'profile', prefer: 'below' }),
+    S('اختار «ملفي».', item('ملفي'), { skip: () => page() === 'profile' })];
+  const subEl = (txt) => { const L = all('main [role="tablist"], #orders [role="tablist"]'); const l = L[1]; return l ? [...l.querySelectorAll('[role="tab"]')].filter(shown).find((el) => has(el, txt)) || null : null; };
+  const SUBTAB = (label) => S('افتح «' + label + '».', () => subEl(label), { skip: () => { const t = subEl(label); return !!t && t.getAttribute('aria-selected') === 'true'; }, prefer: 'below' });
+  const PLACE_HINT = 'ده المكان — اقرا الشرح، وبعدين «التالي»';
+  function placeTour(id) {
+    const M = w.IBTeachMap; const P = M && M.spec ? M.spec(id) : null; if (!P) return null;
+    let steps = [];
+    if (P.settings) { const st = P.settings;
+      steps = st.open ? SET(st.sec, st.group, st.label) : [NAV('settings', 'الإعدادات'),
+        S('ارجع لصفحة الإعدادات.', () => one('[data-set-back]'), { skip: () => page() === 'settings' && !!one('[data-set-jump]'), prefer: 'below' }),
+        S('افتح تاب «' + st.group + '».', () => one('[data-set-jump-to="' + st.group + '"]'), { skip: () => !!one('[data-set-edit="' + st.sec + '"]'), prefer: 'below' })];
+    } else if (P.settingsTab) steps = [NAV('settings', 'الإعدادات'), S('افتح تاب «' + P.settingsTab + '».', () => one('[data-set-jump-to="' + P.settingsTab + '"]'), { prefer: 'below' })];
+    else if (P.page === 'profile') steps = PROFILE.slice();
+    else if (P.page !== 'header') steps = [NAV(P.nav, P.navLabel)];
+    if (P.tab) steps.push(TAB(P.tab));
+    if (P.sub) steps.push(SUBTAB(P.sub));
+    P.looks.forEach((L) => steps.push(LOOK(L.text, L.find, { hint: PLACE_HINT, lost: L.lost || undefined })));
+    return { title: P.title, done: P.done, steps };
+  }
+  const isPlace = (id) => /^place:/.test(String(id || ''));
+  const titleOf = (id) => { if (isPlace(id)) { const T = placeTour(id.slice(6)); return T ? T.title : ''; }
+    return (TOURS[id] && TOURS[id].title) || (w.IBHowTo && w.IBHowTo.GUIDES && w.IBHowTo.GUIDES[id] ? w.IBHowTo.GUIDES[id].title : ''); };
+  const textsOf = (id) => { if (isPlace(id)) { const T = placeTour(id.slice(6)); return T ? T.steps.map((s) => s.text) : []; } return TOURS[id] ? TOURS[id].steps.map((s) => s.text) : []; };
+  function get(id) { if (isPlace(id)) { const T = placeTour(id.slice(6)); return T ? { id, title: T.title, done: T.done || '', steps: T.steps } : null; }
+    const T = TOURS[id]; if (!T) return null; return { id, title: titleOf(id) || 'شرح', done: T.done || '', steps: T.steps }; }
   return { get, ids: () => Object.keys(TOURS), detect, titleOf, textsOf, settingsMap, needOf, may, placeOf, _norm: norm };
 });

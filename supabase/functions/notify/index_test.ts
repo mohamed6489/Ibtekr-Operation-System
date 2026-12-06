@@ -1543,7 +1543,10 @@ Deno.test('«الرد الآلي» — the approvals to their deciders, what was
       run(4, { what: 'ext', at: '2026-11-08T07:53:00Z' }), run(5, { item_id: I(1), result: 'held', code: 'hours', at: '2026-11-08T07:00:00Z' }), run(6, { conversation_id: C3, item_id: I(2), result: 'held', code: 'cap', at: '2026-11-08T07:56:00Z' }),
       run(7, { conversation_id: C3, item_id: I(3), result: 'held', code: 'hours', at: '2026-11-08T06:00:00Z' }), run(8, { conversation_id: C3, item_id: I(3), result: 'sent', at: '2026-11-08T06:30:00Z' }),
       run(9, { conversation_id: C4, aud: 'team', channel: 'wa5', result: 'failed', code: 'not_linked', at: '2026-11-08T07:58:00Z' }),
-      run(10, { conversation_id: C5, what: 'ext', at: '2026-11-08T07:54:00Z' })];
+      run(10, { conversation_id: C5, what: 'ext', at: '2026-11-08T07:54:00Z' }),
+      // the master switch off (2026-12-06-autoreply-live.md decision 15): what it would have done tells nobody
+      run(11, { conversation_id: C3, what: 'handoff', result: 'skipped', code: 'off', at: '2026-11-08T07:57:00Z' }), run(12, { conversation_id: C3, what: 'ext', result: 'skipped', code: 'off', at: '2026-11-08T07:57:30Z' }),
+      run(13, { conversation_id: C3, what: 'ask', result: 'skipped', code: 'off', meta: { code: 'later' }, at: '2026-11-08T07:57:40Z' })];
     seed.ar_items = [{ id: I(11), aud: 'customers', kind: 'reply', name: 'ترحيب', spec: { a: 1 }, active: true }, { id: I(12), aud: 'customers', kind: 'ask', name: 'حالة الأوردر', spec: {}, active: true },
       { id: I(13), aud: 'makers', kind: 'req', name: 'طلب سحب', spec: {}, active: true }, { id: I(14), aud: 'team', kind: 'reply', name: 'شكر', spec: {}, active: true }];
     seed.settings.push({ section: 'ar', data: { live: false } });

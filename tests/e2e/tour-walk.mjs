@@ -135,3 +135,26 @@ export async function setup(page, more) {
   mock.acc.acc_expenses.push({ id: 90, on_date: day, direction: 'withdraw', category: 'المصروفات', beneficiary: 'إيجار', beneficiary_other: true, amount: 900, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: day + 'T08:00:00Z', voided_at: null });
   return mock;
 }
+// phase 2b (2026-12-06-teacher-everything.md) — its walk alone: a stopped subscription and a member with a salary (MORE_2B, at the
+// sign-in), then two subscriptions' payments (Canva running, Notion stopped), a completed order of this month and one in the archive,
+// and an unread alert under the alerts' tree (seed2b)
+const ADMIN_UID = '00000000-0000-4000-8000-000000000001'; const OPS_UID = '00000000-0000-4000-8000-000000000002';
+export const MORE_2B = {
+  accSubs: [{ name_key: 'notion', name: 'Notion', status: 'paused', hold_until: null, cycle: null, deleted_at: null, price_usd: null, plan: null, kind: null, ends: null, prior_usd: null, note: null }],
+  hrMembers: [{ member_id: OPS_UID, hire_date: '2024-05-12' }], hrPay: [{ member_id: OPS_UID, salary: 12000, holdback: 1500, allowances: 500 }],
+};
+export function seed2b(mock) {
+  const subPay = (id, name, ends) => ({ id, on_date: cairoDay(-30), direction: 'withdraw', category: 'الاشتراكات', beneficiary: name, beneficiary_other: false, amount: 1200, note: null, sub_name: name, sub_is_other: false,
+    sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: 'سنوي', details: null, staff_kind: null, reason: null, account: null, created_by: ADMIN_UID, created_at: cairoDay(-30) + 'T08:00:00Z', voided_at: null });
+  mock.acc.acc_expenses.push(subPay(91, 'Canva', cairoDay(20)), subPay(92, 'Notion', cairoDay(120)));
+  // the archive tab opens on «آخر 60 يومًا», the current orders read the last 12 months
+  const order = (id, name, status, woo, placed, archived) => { const at = placed + 'T10:00:00Z';
+    return { id, number: String(id), customer_name: name, customer_phone: '0100000' + String(id).slice(-4), status, status_custom: null, woo_status: woo, customer_state: null, customer_city: null, customer_address: null,
+      payment_method: 'cod', payment_title: 'الدفع عند الاستلام', confirm: 'غير مؤكد', confirm_at: null, confirm_note: null, deposit: 0, total: 300, currency: 'EGP', note: null, customer_note: null, cancel: null, ret: null,
+      bosta_tracking: null, bosta_state: null, bosta_delivery: null, bosta_cod: null, bosta_cod_due: false, bosta_cod_error: null, bosta_district: null, address_set_at: null, raw: { id },
+      placed_at: at, woo_updated_at: at, synced_at: at, created_at: at, updated_at: at, archived_at: archived ? archived + 'T10:00:00Z' : null }; };
+  mock.orders.push(order(150003, 'أوردر مكتمل', 'مكتمل', 'completed', cairoDay(-20), null), order(150002, 'أوردر في الأرشيف', 'ملغي', 'cancelled', cairoDay(-25), cairoDay(-10)));
+  mock.alerts.push({ id: 801, at: new Date().toISOString(), kind: 'rule:orders.delay', title: 'أوردر متأخر — IB-180686', body: 'متأخر', role_id: null, user_id: ADMIN_UID,
+    entity: 'orders/180686', entity_id: 'o:180686', read_at: null, rule_id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', hide_at: null });
+  return mock;
+}

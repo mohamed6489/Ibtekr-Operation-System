@@ -19,12 +19,18 @@
   // 2026-11-30-teacher-to-the-end.md: the bulk bar's tours (several products at once); the settings' own come from the page's split
   const GROUPS = [['المنتجات', ['add.product', 'edit.product', 'delete.product']],
     ['مجموعة منتجات مرة واحدة', ['bulk.edit', 'bulk.price', 'bulk.stock', 'bulk.brand', 'bulk.maker', 'bulk.category', 'bulk.draft', 'bulk.pending', 'bulk.publish', 'bulk.delete']],
-    ['المبتكرين', ['add.maker', 'edit.maker', 'delete.maker', 'settle.maker']],
-    ['طلبات السحب', ['approve.withdraw', 'reject.withdraw']], ['الأرقام المالية', ['add.money', 'edit.money', 'delete.money']], ['الأقسام', ['add.category', 'edit.category', 'delete.category']],
-    ['الفريق', ['add.member', 'edit.member', 'delete.member']], ['الأوردرات', ['add.order', 'edit.order', 'delete.order']], ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']],
+    ['المبتكرين', ['add.maker', 'edit.maker', 'delete.maker', 'settle.maker', 'maker.label']],
+    ['طلبات السحب', ['approve.withdraw', 'reject.withdraw']], ['الأرقام المالية', ['add.money', 'edit.money', 'delete.money']],
+    // phase 2b (2026-12-06-teacher-everything.md): what came after the first tours — the subscriptions' ⋮, a member's day by day and a
+    // salary's numbers, the orders' quick filters and archive (below), the bell, a custom report
+    ['الاشتراكات', ['sub.add', 'sub.renew', 'sub.edit', 'sub.hold', 'sub.pause', 'sub.resume', 'sub.cycle', 'sub.delete']], ['الأقسام', ['add.category', 'edit.category', 'delete.category']],
+    ['الفريق', ['add.member', 'edit.member', 'delete.member']], ['الحضور والمرتبات', ['hr.log', 'hr.payedit']],
+    ['الأوردرات', ['add.order', 'edit.order', 'delete.order', 'ord.quick', 'ord.quick.edit', 'ord.archive', 'ord.unarchive']], ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']],
     ['التصميمات', ['add.design', 'edit.design', 'delete.design']], ['العملاء', ['add.customer', 'edit.customer', 'delete.customer']],
-    ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']], ['المخزن', ['add.lot', 'edit.lot', 'delete.lot']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']], ['التقارير', ['report']],
-    ['الذكاء الاصطناعي', ['add.ai']]];
+    ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']], ['المخزن', ['add.lot', 'edit.lot', 'delete.lot']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']], ['التقارير', ['report', 'report.custom']], ['الجرس', ['bell.read']],
+    ['الذكاء الاصطناعي', ['add.ai']],
+    // «الرد الآلي» — its page's own actions (2026-12-06-teacher-everything.md phase 2; its quick replies are its settings' — the settings list)
+    ['الرد الآلي', ['ar.add.reply', 'ar.add.ask', 'ar.add.req', 'ar.edit', 'ar.delete', 'ar.move', 'ar.sub', 'ar.toggle', 'ar.bulk', 'ar.try', 'ar.learn']]];
   const capMark = () => (w.IBTour && w.IBTour.capIcon ? w.IBTour.capIcon() : null);
   const may = (id) => { const S = T(); return !S || !S.may || S.may(id); };
   const placeOf = (id) => { const S = T(); return S && S.placeOf ? S.placeOf(id) : null; };

@@ -414,7 +414,7 @@ async function marketing(deps: Deps, uid: string, args: Json) {
     if (!isObj(c) || c.archived_at) return json(404, { error: 'not_found' });
     // phase ط3 (decision 74): a test campaign's writing — plain test words in the answer's own shape, no model asked, nothing spent
     const test = isObj(c.state) && c.state.test === true;
-    if (test) { try { await deps.db.from('mkt_campaigns').update({ test_used: true }).eq('id', req.campaignId).eq('test_used', false); } catch { /* before 0226 */ } }
+    if (test) { try { await deps.db.from('mkt_campaigns').update({ test_used: true }).eq('id', req.campaignId).eq('test_used', false); } catch { /* before 0227 */ } }
     if (req.task === 'scenes') { // 9.5.5 decision 59: the video piece's scenes and voice-over, the durations fitted to its model
       const st = isObj(c.state) ? c.state : {}; const p = (Array.isArray(st.pieces) ? st.pieces : []).find((x: Json) => isObj(x) && x.id === req.piece && x.kind === 'فيديو');
       if (!p) return json(400, { error: 'bad_request', field: 'piece' });

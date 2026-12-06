@@ -3049,6 +3049,18 @@ span.ntf-num{padding:0 2px 0 4px;gap:0}
 /* a long suggestion wraps inside its own pill (a phone) instead of spilling out of it */
 .tch-menu .tch-chip{height:auto;min-height:36px;max-width:100%;white-space:normal;text-align:start;line-height:1.5;padding-block:6px}
 .tch-need{border-style:dashed}
+/* 6 Dec (2026-12-06-teacher-everything.md): his answer about a page, a tab or a card — where it is, what it shows, «وريني على الشاشة» */
+.tch-path{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0 0;font-size:12px;color:var(--color-text-secondary,#5c5c5c)}
+.tch-path .sep{color:var(--color-text-gold);font-weight:700}
+.tch-txt{margin:6px 0 8px;font-size:13.5px;line-height:1.8;color:var(--color-text-primary)}
+.tch-note{margin:-2px 0 8px;color:var(--color-text-secondary,#5c5c5c)}
+.tch-sub{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding-top:8px;border-top:1px dashed #e8d5b3}
+.tch-place .tch-chip{height:auto;min-height:32px;max-width:100%;white-space:normal;text-align:start;line-height:1.5;padding-block:4px}
+.tch-map{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.tch-map-p{border:1px solid #e8d5b3;border-radius:10px;padding:6px 10px;background:var(--color-bg-container,#fff)}
+.tch-map-p>summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--color-brand-default);min-height:32px;display:flex;align-items:center}
+.tch-map-p .tch-txt{font-size:12.5px;margin:4px 0 6px}
+@media (pointer:coarse){.tch-place .tch-chip,.tch-map-p>summary{min-height:44px}}
 .tch-need-p{margin:6px 0 0;font-size:13px;line-height:1.7}
 .tch-spot{position:fixed;z-index:2147482000;pointer-events:none;border-radius:10px;outline:2.5px solid var(--color-text-gold);outline-offset:2px;box-shadow:0 0 0 6px rgba(201,162,77,.22);transition:left .15s,top .15s,width .15s,height .15s}
 .tch-spot::after{content:"";position:absolute;inset:-8px;border-radius:15px;border:2px solid var(--color-text-gold);animation:ibt-pulse 1.6s ease-out infinite}

@@ -72,14 +72,17 @@
     if (s === 'loading') return 'بنقرا الربط…';
     if (s === 'paused') return 'موقوف مؤقتًا';
     if (s === 'off') return 'مش مربوط';
-    if (!V().toolWays(t.id).includes(way)) return 'مابتعملش الطريقة دي';
+    if (!V().toolWays(t.id).includes(way)) return 'مابتعملش النوع ده';
     return null;
   }
   const usable = (id, way) => { const t = V().tool(id); return !!t && !whyNot(t, way); };
-  const firstFor = (way) => { const r = ST.r; return r ? (V().TOOLS.find((t) => usable(t.id, way)) || {}).id || null : null; };
+  // phase ط1 (decision 65): the three tools shown (Magnific بكريدت · من غير كريدت · Higgsfield), in Safwat's order
+  const shownTools = () => V().SHOWN.map((id) => V().tool(id)).filter(Boolean);
+  const firstFor = (way) => { const r = ST.r; return r ? (shownTools().find((t) => usable(t.id, way)) || {}).id || null : null; };
 
   // the saved default (read against the catalog), else what campaigns get today: the server's tool for a campaign with none (`legacy`)
-  const savedDef = () => { const S = window.IBSettings; const ai = (S && S.section && S.section('ai')) || {}; return V().defaultOf(ai.video); };
+  // a default saved on a tool no longer shown (phase ط1 — decision 65: Veo, fal.ai, Runway, Kling) = none (a new campaign does not take it)
+  const savedDef = () => { const S = window.IBSettings; const ai = (S && S.section && S.section('ai')) || {}; const d = V().defaultOf(ai.video); return d && V().shown(d.tool) ? d : null; };
   // the tool a new campaign gets today when nothing is saved: the server's (`legacy`) while it is linked, else the first linked «من صورة»
   const nowTool = () => { const r = ST.r; if (!r) return null; return usable(r.legacy, 'image') ? r.legacy : firstFor('image'); };
   function draft() {
@@ -95,21 +98,22 @@
   function setTool(tool) { const d = ST.d; d.tool = tool; d.model = V().modelFor(tool, d.way, d.model) || V().model(tool, '').id; if (!V().audio(d.tool, d.model)) d.voice = 'eleven'; redraw(); }
   function setModel(id) { const d = ST.d; d.model = id; if (!V().audio(d.tool, d.model)) d.voice = 'eleven'; redraw(); }
 
+  const typeLabel = (way) => { const T = V().TYPES.find((x) => x.id === V().typeOf({ way })); return T ? T.label : ''; };
   function defaultCard() {
     const U = window.IBUI, K = window.IBKit; const { h, Button } = U; const VT = V(); const S = window.IBSettings; const admin = !!(S && S.can && S.can().admin);
     const d = draft(); const saved = savedDef();
     const body = [];
     if (!ST.r) body.push(h('p', { class: 't-small help', 'data-vs-def': 'loading', style: 'margin:0' }, ST.err || 'بنقرا الأدوات المربوطة…'));
     else {
-      const top = VT.topOf(d.way);
-      const hintOf = (ws) => { const L = VT.TOOLS.filter((t) => linkState(t.link) === 'on' && ws.some((w) => VT.toolWays(t.id).includes(w))).map((t) => t.short || t.name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعملها لسه'; };
-      const wayRow = [U.Select({ id: 'vs-way', label: 'طريقة الفيديو', value: top, search: false, options: WAY_TOP().map((x) => ({ value: x.id, label: x.label, hint: hintOf(x.ways) })),
-        onChange: (v) => { const x = WAY_TOP().find((y) => y.id === v); if (x) setWay(x.ways.includes(d.way) ? d.way : x.ways[0]); } }),
-      top === 'video' ? U.Select({ id: 'vs-vway', label: 'تعمل إيه بالفيديو؟', value: d.way, search: false, options: VT.VIDEO_WAYS.map((w) => ({ value: w, label: VT.WAYS[w], hint: hintOf([w]) })), onChange: (v) => setWay(v) }) : null];
+      // phase ط1 (decision 64): «نوع الفيديو» — its way the catalog's (a default saved on another way reads as «مشاهد منفصلة»)
+      const type = VT.typeOf({ way: d.way }); if (VT.typeWay(type) !== d.way) d.way = VT.typeWay(type);
+      const hintOf = (t) => { if (t.soon) return 'قريبًا'; const L = shownTools().filter((x) => linkState(x.link) === 'on' && VT.toolWays(x.id).includes(t.way)).map((x) => x.short || x.name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعمله لسه'; };
+      const wayRow = [U.Select({ id: 'vs-way', label: 'نوع الفيديو', value: type, search: false, options: VT.TYPES.map((t) => ({ value: t.id, label: t.label, locked: !!t.soon, hint: hintOf(t) })),
+        onChange: (v) => { const t = VT.TYPES.find((x) => x.id === v); if (t && !t.soon) setWay(t.way); } })];
       const ok = usable(d.tool, d.way);
-      const tools = VT.TOOLS.map((t) => { const no = whyNot(t, d.way); return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || 'مربوط' }; })
+      const tools = shownTools().map((t) => { const no = whyNot(t, d.way); return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || 'مربوط' }; })
         .sort((a, b) => Number(a.locked) - Number(b.locked));
-      const toolRow = [U.Select({ id: 'vs-tool', label: 'الأداة', value: ok ? d.tool : '', placeholder: 'مفيش أداة مربوطة بتعمل الطريقة دي', search: false, options: tools, onChange: (v) => setTool(v) })];
+      const toolRow = [U.Select({ id: 'vs-tool', label: 'الأداة', value: ok ? d.tool : '', placeholder: 'مفيش أداة مربوطة بتعمل النوع ده', search: false, options: tools, onChange: (v) => setTool(v) })];
       const md = ok ? VT.model(d.tool, d.model) : null;
       if (md) {
         const cos = VT.companies(d.tool, d.way); const models = VT.modelsFor(d.tool, d.way);
@@ -124,21 +128,21 @@
       const grid = (attrs, ...kids) => h('div', Object.assign({ class: 'cw-fgrid vs-grid' }, attrs), ...kids.filter(Boolean));
       body.push(h('div', { class: 'vs-rows', 'data-vs-way': d.way }, grid({ 'data-vs-way-row': '' }, ...wayRow), grid({ 'data-vs-tool-row': '' }, ...toolRow), grid({ 'data-vs-extra-row': '' }, ...extra)));
       if (md) body.push(h('p', { class: 't-small help', 'data-vs-note': md.id, style: 'margin:0' }, h('b', null, VT.label(md) + ': '), md.note + ' · على ' + (VT.tool(d.tool).short || VT.tool(d.tool).name) + '.'));
-      else body.push(U.InlineNote({ kind: 'warning', children: 'مفيش أداة مربوطة بتعمل «' + VT.WAYS[d.way] + '» — اختار طريقة تانية أو اربط أداة بتعملها من «الربط بالمنصات».' }));
+      else body.push(U.InlineNote({ kind: 'warning', children: 'مفيش أداة مربوطة بتعمل «' + typeLabel(d.way) + '» — اختار نوع تاني أو اربط أداة بتعمله من «الربط بالمنصات».' }));
       const same = !!saved && JSON.stringify(saved) === JSON.stringify(Object.assign({}, d, { model: md ? md.id : d.model }));
       body.push(h('p', { class: 't-small help', 'data-vs-saved': saved ? (same ? 'same' : 'changed') : 'none', style: 'margin:0' },
-        !saved ? (nowTool() ? 'لسه مااتحفظش افتراضي — الكامبين الجديدة بتبدأ دلوقتي بـ ' + VT.tool(nowTool()).name + ' «' + VT.WAYS.image + '».' : 'لسه مااتحفظش افتراضي — ومفيش أداة فيديو مربوطة دلوقتي.')
-          : same ? 'ده الافتراضي المحفوظ — الكامبين الجديدة بتبدأ بيه، والعضو يغيّره في الكامبين، وكل مشهد ليه طريقته.' : 'فيه تغيير لسه مااتحفظش.'));
+        !saved ? (nowTool() ? 'لسه مااتحفظش افتراضي — الكامبين الجديدة بتبدأ دلوقتي بـ ' + VT.tool(nowTool()).name + ' «' + typeLabel('image') + '».' : 'لسه مااتحفظش افتراضي — ومفيش أداة فيديو مربوطة دلوقتي.')
+          : same ? 'ده الافتراضي المحفوظ — الكامبين الجديدة بتبدأ بيه، والعضو يغيّره في الكامبين.' : 'فيه تغيير لسه مااتحفظش.'));
     }
     const save = async () => {
-      const md = ST.r && usable(d.tool, d.way) ? V().model(d.tool, d.model) : null; if (!md) { K.toast('اختار أداة مربوطة بتعمل الطريقة دي الأول', 'error'); return; }
+      const md = ST.r && usable(d.tool, d.way) ? V().model(d.tool, d.model) : null; if (!md) { K.toast('اختار أداة مربوطة بتعمل النوع ده الأول', 'error'); return; }
       const val = V().defaultOf({ way: d.way, tool: d.tool, model: md.id, size: d.size, voice: d.voice }); if (!val) { K.toast('الافتراضي ده مش صالح — اختار تاني', 'error'); return; }
       const r = await S.save('ai', { video: val });
       if (!r.ok) { K.toast(r.reason === 'stale' ? 'حد تاني غيّر الإعدادات دي من شوية — اتحدّثت قدامك، جرّب تاني' : 'ماتحفظش الافتراضي — جرّب تاني', 'error'); return; }
-      ST.d = null; K.toast('اتحفظ — الكامبين الجديدة هتبدأ بـ ' + (V().tool(val.tool).short || V().tool(val.tool).name) + ' «' + V().WAYS[val.way] + '»', 'success'); redraw();
+      ST.d = null; K.toast('اتحفظ — الكامبين الجديدة هتبدأ بـ ' + (V().tool(val.tool).short || V().tool(val.tool).name) + ' «' + typeLabel(val.way) + '»', 'success'); redraw();
     };
     const c = K.Section('الافتراضي للكامبينات الجديدة', body, admin && ST.r ? [Button({ type: 'primary', label: 'حفظ', attrs: { 'data-vs-save': '' }, onClick: save })] : null,
-      { sub: 'الطريقة الأول، وبعدها الأداة والموديل — بتتحط أول ما حد يعمل كامبين فيها فيديو، وهو يغيّرها لو عايز.', th: false, cols: false });
+      { sub: 'نوع الفيديو الأول، وبعدها الأداة والموديل — بتتحط أول ما حد يعمل كامبين فيها فيديو، وهو يغيّرها لو عايز.', th: false, cols: false });
     c.setAttribute('data-vs-default', ''); c.setAttribute('data-set-instant', '');
     return c;
   }
@@ -193,8 +197,8 @@
     const links = o && typeof o.links === 'function' ? o.links() || {} : {};
     const openLinks = () => { const sp = window.IBPages.all().settings; if (sp && sp.api && sp.api.openIntegrations) sp.api.openIntegrations('ai'); };
     const chip = (link) => { const s = linkState(link); return h('span', { class: 'cw-lnk st-' + s, 'data-vs-state': s }, h('i', { 'aria-hidden': 'true' }), STATE_W[s] + (s === 'paused' && ST.r.paused[link] ? ' لحد ' + fmtWhen(ST.r.paused[link]) : '')); };
-    const rows = VT.TOOLS.map((t) => { const s = linkState(t.link);
-      const ways = VT.WAY_LIST.map((w) => [w, VT.modelsFor(t.id, w).length]).filter(([, n]) => n > 0).map(([w, n]) => VT.WAYS[w] + ' ' + n0(n));
+    const rows = shownTools().map((t) => { const s = linkState(t.link);
+      const ways = VT.TYPES.filter((x) => !x.soon).map((x) => [x.label, VT.modelsFor(t.id, x.way).length]).filter(([, n]) => n > 0).map(([l, n]) => l + ' ' + n0(n));
       const act = s === 'on' ? Button({ size: 'sm', label: ST.testing[t.id] ? 'بنختبر…' : 'اختبار الربط', disabled: !!ST.testing[t.id] || !admin, attrs: { 'data-vs-test': t.id }, onClick: () => runTest(t) })
         : admin && s !== 'loading' ? Button({ size: 'sm', type: 'text', label: s === 'paused' ? 'افتح الربط' : 'اربطها', attrs: { 'data-vs-link': t.id }, onClick: openLinks }) : null;
       // phase ح (decision 56): Magnific's models from Magnific itself (its list kept a day) — how many and when, and «حدّث القايمة» for the admin
@@ -230,7 +234,8 @@
   }
   function summary() {
     if (!V()) return null; load(); if (!ST.r) return null;
-    return { def: ST.r.def || V().defaultOf({ tool: ST.r.legacy || 'magnific' }), linked: V().TOOLS.filter((t) => (ST.r.linked || []).includes(t.link)).map((t) => t.id) };
+    const def = (ST.r.def && V().shown(ST.r.def.tool) ? ST.r.def : null) || V().defaultOf({ tool: V().shown(ST.r.legacy) ? ST.r.legacy : 'magnific' });
+    return { def, type: def ? typeLabel(def.way) : '', linked: shownTools().filter((t) => (ST.r.linked || []).includes(t.link)).map((t) => t.id) };
   }
   window.IBVideoSettings = { view, summary, load, WAY_TOP, SECRET_OF };
 })();

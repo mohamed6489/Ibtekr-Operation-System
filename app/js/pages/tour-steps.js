@@ -39,7 +39,7 @@
   // the side menu's page; on a phone the bottom bar, or «المزيد» first (a door: pressing it keeps the step) and then its sheet
   const navEl = (p) => one('.sidebar .nav-item[data-page="' + p + '"]') || one('.bottom-nav .bn-item[data-page="' + p + '"]') || one('.bn-sheet .bn-opt[data-page="' + p + '"]')
     || (one('.bottom-nav .bn-more .bn-item') ? { el: one('.bottom-nav .bn-more .bn-item'), via: true, label: 'المزيد' } : null);
-  const tabEl = (txt) => all('main [role="tab"], main .tab').find((el) => has(el, txt)) || null;
+  const tabEl = (txt) => all('main [role="tab"], main .tab, [data-otab]').find((el) => has(el, txt)) || null; // [data-otab]: the orders page's tabs, in its own root
   const tabOn = (txt) => { const t = tabEl(txt); return !!t && (t.getAttribute('aria-selected') === 'true' || t.getAttribute('aria-current') === 'page' || t.classList.contains('on') || t.classList.contains('active')); };
 
   // ---- the steps: S(text, find, o) — o.any = any element like it moves the tour on (another row's ⋮), o.skip, o.end, o.hint, o.prefer

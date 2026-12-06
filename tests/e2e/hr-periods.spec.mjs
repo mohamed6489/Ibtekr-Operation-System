@@ -58,7 +58,9 @@ async function period(page, field, from, to) {
 
 test('comment 75 — «سجل الحضور»: the month list is the system\'s period picker — this month by default (it still reads as a month), any period after a pick: its days only, the cards and the title on the period', async ({ page }) => {
   await openHr(page, 'hr-team');
-  await P(page).getByRole('tab', { name: 'سجل الحضور' }).click();
+  await P(page).getByRole('tab', { name: 'سجل الحضور والانصراف' }).click();
+  await P(page).locator('.hr-att tbody tr', { hasText: 'منى حسن' }).getByRole('button', { name: 'إجراءات منى حسن' }).click(); // decision 11: her day by day from ⋮
+  await page.getByRole('menuitem', { name: 'سجل العضو' }).click();
   await pick(page, 'log-m', 'العضو: منى حسن');
   const field = P(page).locator('[data-hr-att-period]');
   await expect(P(page).locator('#log-mo')).toHaveCount(0);
@@ -74,7 +76,7 @@ test('comment 75 — «سجل الحضور»: the month list is the system\'s pe
   const from = addDays(T, -9); const to = addDays(T, -3);
   await period(page, field, from, to);
   await expect(field).toHaveAttribute('data-hr-att-period', from + '|' + to);
-  const sec = P(page).locator('section.card', { hasText: 'سجل الحضور — منى حسن' });
+  const sec = P(page).locator('section.card', { hasText: 'سجل الحضور والانصراف — منى حسن' });
   await expect(sec.locator('tbody tr:not(.dt-total)')).toHaveCount(7);
   await expect(P(page).locator('.cards.five')).toContainText('ساعات الفترة');
   await expect(P(page).locator('.cards.five')).not.toContainText('ساعات الشهر');

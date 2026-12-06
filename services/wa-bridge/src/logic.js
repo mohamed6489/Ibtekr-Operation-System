@@ -60,6 +60,31 @@ export function peerOf(key, lids, me) {
   if (alt && alt !== pnOf(me)) { learnLid(lids, lid, alt); return alt; }
   return (lids && lids.get(lid)) || null;
 }
+// A picture, a voice note, a video or a file somebody sent (Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها»): what the bridge
+// downloads from WhatsApp and hands to cs-wa «media» after the message itself. Only the kinds the inbox shows, only up to MEDIA_MAX
+// (WhatsApp says the size before any download), never a view-once one (the sender meant it to be seen once, on the phone).
+export const MEDIA_MAX = 8 * 1024 * 1024;
+const MEDIA_NODES = ['imageMessage', 'audioMessage', 'videoMessage', 'documentMessage', 'stickerMessage'];
+const MEDIA_TYPES = /^(image\/(jpeg|png|webp|gif)|audio\/(ogg|mpeg|mp4|aac)|video\/mp4|application\/pdf)$/;
+const sizeOf = (v) => { const n = Number(isObj(v) ? (v.low ?? NaN) + (v.high ? v.high * 4294967296 : 0) : v); return Number.isFinite(n) && n >= 0 ? n : null; };
+/** the media of a WhatsApp message → { mime, size } (size null when WhatsApp did not say), or null: no media, a type the inbox
+ *  does not show, a view-once message, or one bigger than MEDIA_MAX */
+export function mediaOf(message) {
+  if (!isObj(message)) return null;
+  let x = message;
+  for (let i = 0; i < 4 && isObj(x); i++) { // a view-once one at any depth is left alone
+    if (x.viewOnceMessage || x.viewOnceMessageV2 || x.viewOnceMessageV2Extension) return null;
+    const inner = x.ephemeralMessage?.message || x.documentWithCaptionMessage?.message || x.editedMessage?.message;
+    if (!inner) break; x = inner;
+  }
+  const m = unwrap(message); if (!isObj(m)) return null;
+  const node = MEDIA_NODES.map((k) => m[k]).find(isObj); if (!node || node.viewOnce === true) return null;
+  const mime = String(node.mimetype ?? '').split(';')[0].trim().toLowerCase();
+  if (!MEDIA_TYPES.test(mime)) return null;
+  const size = sizeOf(node.fileLength);
+  if (size != null && size > MEDIA_MAX) return null;
+  return { mime, size };
+}
 // a Baileys WAMessage → the cs-wa «inbound» body, or null (groups, broadcasts, status, protocol messages)
 // `hidden: true` (Safwat 5 Dec «يستقبل جميع الرسائل من جميع البشر»): a hidden id whose phone nobody knows goes as the id itself
 // («…@lid») — cs-wa keeps it as that id's own thread, by the person's WhatsApp name — instead of being skipped

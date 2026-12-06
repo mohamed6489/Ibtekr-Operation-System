@@ -1,0 +1,62 @@
+// The instant line (0225 — Safwat 6 Dec «ليه بيسأل؟ ما نخليه لحظي»): one Realtime socket on which the database says «poke» the moment
+// a message is queued for a number, so the bridge asks cs-wa «outbox» then — not every 3 seconds. The line carries a number's id
+// only (never a message, a phone or a name), on a secret topic cs-wa hands over with the «channels» answer; the bridge still holds no
+// database key (the key here is the project's public one).
+// The line is trusted only while it proves itself: once joined, and every few minutes, the bridge asks cs-wa «poke» with a nonce and
+// the database broadcasts it back. No proof (not joined, a test that did not come back, a reply the line missed) = every number asks
+// every 3 s again, exactly as before the line.
+import { proof, pokeOf } from './logic.js';
+
+/**
+ * @param Client   the Realtime client's class (@supabase/realtime-js — given by main.js, so the tests need no socket)
+ * @param call     the cs-wa client (logic.js `api`)
+ * @param onPoke   (channel | null) → wake that number's outbox, or every number's (null: the line's state changed)
+ */
+export function liveLine({ Client, call, log, onPoke, now = Date.now, testEveryMs = 5 * 60000, timers = { set: setInterval, clear: clearInterval } }) {
+  let cfg = null; let client = null; let ch = null; let said = null;
+  const pr = proof();
+  const up = () => { try { return Boolean(client && ch && ch.state === 'joined' && client.isConnected()); } catch { return false; } };
+  const instant = () => up() && pr.ok(now());
+  const say = () => {
+    const on = instant(); if (on === said) return; said = on;
+    if (on) log.info('the instant line is on — the outbox is asked when the database says so'); else log.warn('the instant line is off — the outbox is asked every 3 s');
+  };
+  async function test() {
+    if (!up()) { say(); return; }
+    const nonce = pr.ask();
+    try { await call('poke', { nonce }); } catch (e) { log.warn({ status: e && e.status }, 'the line test was not sent'); }
+  }
+  function close() {
+    const old = client; client = null; ch = null; pr.drop();
+    try { if (old) old.disconnect(); } catch { /* closed already */ }
+  }
+  /** the «channels» answer's line (logic.js `liveOf`), or null: the same one is kept, another replaces it, none closes it */
+  function set(next) {
+    if (next && cfg && next.url === cfg.url && next.key === cfg.key && next.topic === cfg.topic) return;
+    if (!next && !cfg) return;
+    close(); cfg = next || null; say(); onPoke(null);
+    if (!cfg) return;
+    client = new Client(cfg.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: cfg.key } });
+    ch = client.channel(cfg.topic, { config: { broadcast: { self: false, ack: false }, private: false } });
+    const mine = ch;
+    ch.on('broadcast', { event: 'poke' }, (m) => {
+      if (mine !== ch) return;
+      const p = pokeOf(m && m.payload); if (!p) return;
+      if (p.test) { if (pr.got(p.test, now())) say(); return; }
+      onPoke(p.channel);
+    });
+    ch.subscribe((status) => {
+      if (mine !== ch) return;
+      if (status === 'SUBSCRIBED') { test(); return; }
+      pr.drop(); say(); onPoke(null); // dropped: every number goes back to asking every 3 s until the line proves itself again
+    });
+  }
+  const timer = timers.set(() => { if (cfg) { say(); test(); } }, testEveryMs);
+  if (timer && typeof timer.unref === 'function') timer.unref();
+  return {
+    set, instant, test,
+    /** a reply the line did not announce: not trusted until its next test comes back (asked now) */
+    doubt() { pr.drop(); say(); onPoke(null); test(); },
+    stop() { timers.clear(timer); close(); cfg = null; },
+  };
+}

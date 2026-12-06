@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke , mediaOf, MEDIA_MAX } from '../services/wa-bridge/src/logic.js';
 import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
@@ -349,3 +349,24 @@ test('the line: another topic replaces it (the old socket is closed and never he
   assert.ok(!/log\.(info|warn|error)\([^)]*(payload|nonce|topic|key)/.test(src), 'the line logs no topic, key or payload');
 });
 
+
+// Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها»: the bridge took a picture or a voice note as its kind only — no file
+test('the media of a message: the kinds the inbox shows, by WhatsApp\'s own type and size — never a view-once one, never one too big', () => {
+  assert.deepEqual(mediaOf({ imageMessage: { mimetype: 'image/jpeg', fileLength: 120000, caption: 'ده' } }), { mime: 'image/jpeg', size: 120000 });
+  assert.deepEqual(mediaOf({ audioMessage: { mimetype: 'audio/ogg; codecs=opus', fileLength: { low: 9000, high: 0 }, ptt: true } }), { mime: 'audio/ogg', size: 9000 }, 'a voice note; the size as a Long');
+  assert.deepEqual(mediaOf({ stickerMessage: { mimetype: 'image/webp', fileLength: '4000' } }), { mime: 'image/webp', size: 4000 });
+  assert.deepEqual(mediaOf({ ephemeralMessage: { message: { videoMessage: { mimetype: 'video/mp4', fileLength: 500000 } } } }), { mime: 'video/mp4', size: 500000 }, 'a disappearing chat');
+  assert.deepEqual(mediaOf({ documentWithCaptionMessage: { message: { documentMessage: { mimetype: 'application/pdf' } } } }), { mime: 'application/pdf', size: null }, 'no size said: the download is checked');
+  assert.equal(mediaOf({ conversation: 'نص' }), null);
+  assert.equal(mediaOf({ documentMessage: { mimetype: 'application/zip', fileLength: 100 } }), null, 'a type the inbox does not show');
+  assert.equal(mediaOf({ imageMessage: { mimetype: 'image/jpeg', fileLength: MEDIA_MAX + 1 } }), null, 'bigger than the limit: not downloaded at all');
+  assert.equal(mediaOf({ viewOnceMessageV2: { message: { imageMessage: { mimetype: 'image/jpeg', fileLength: 1000 } } } }), null, 'view once stays on the phone');
+  assert.equal(mediaOf({ ephemeralMessage: { message: { viewOnceMessage: { message: { imageMessage: { mimetype: 'image/jpeg' } } } } } }), null);
+  assert.equal(mediaOf({ audioMessage: { mimetype: 'audio/ogg', viewOnce: true } }), null);
+  assert.equal(mediaOf(null), null);
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /downloadMediaMessage\(wm, 'buffer', \{\}, \{ logger: quiet, reuploadRequest: sock\.updateMediaMessage \}\)/, 'Baileys\' own download, its debug lines silent');
+  assert.match(main, /!body\.fromMe && took && took\.kind !== 'duplicate' && mediaOf\(wm\.message\)/, 'only an incoming message the server just took');
+  assert.match(main, /callBig\('media', \{ channel, id, mime: md\.mime, data: /);
+  assert.doesNotMatch(main, /log\.(info|warn|error)\([^)]*\b(buf|data|caption|text)\b/, 'nothing of a message or a file is logged');
+});

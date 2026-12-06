@@ -3355,3 +3355,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. **اتأكد:** `select channel, wa_number is not null as stamped, count(*) from cs_conversations where channel ~ '^wa' group by 1, 2;` ← كل محادثات القناة المربوطة مختومة ومفيش `channel` فيه «:»؛ وتاب القناة في «خدمة العملاء» بيعرض محادثات الرقم المربوط بس.
 3. **بعد كده:** ربط رقم مختلف على قناة = سطر `activity_log` `cs.channel.number` بـ «cleared N». الفصل لوحده، وإعادة ربط نفس الرقم، مابيمسحوش حاجة.
 4. **مفيش رجوع للي اتمسح** — لو القاعدة اتلغت: `drop trigger cs_channels_wa_number on cs_channels;` (الختم يفضل ومالوش أثر).
+
+#### 2.7.222 الصور والفويس اللي بتيجي على واتساب (`0228` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-wa-incoming-media.md`)
+الجسر بقى بينزّل الصورة / الفويس / الفيديو / الـ PDF اللي حد بعته ويسلّمه للسيرفر، والشات بيعرضه جوه الفقاعة (والفويس بمشغّل). أي طرف قديم = زي قبل («[صورة]» من غير ملف) — الترتيب مش مهم.
+1. **طبّق `0228_cs_media_types.sql`** (bucket `cs-media` بيقبل الصوت و`video/mp4`). اتأكد: `select allowed_mime_types from storage.buckets where id = 'cs-media';` ← فيه `audio/ogg`.
+2. **`cs-wa`** (workflow «Deploy functions» بـ `function = cs-wa`): action جديد `media` بسر الجسر.
+3. **الدمج** (الواجهة — الكتلة 20 والـ adapter).
+4. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-8.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-8.tar.gz && cd wa-bridge && sudo bash setup.sh` — بيحتفظ بالـ `.env` والجلسة المربوطة (مفيش QR تاني). مفيش متغير جديد في `.env`.
+5. **اتأكد:** `cd ~/wa-bridge && sudo docker compose logs --tail 40 | grep starting` ← `"version":"1.2.0"`. ابعت صورة وفويس من موبايل تاني لرقم QR ← بيظهروا جوه المحادثة في ثواني؛ وسطر اللوج «messages so far» فيه `media` (اتحفظ) و`nomedia` (ماتحفظش). فويس على رقم Meta بيتشغّل من الفقاعة.
+6. **الرجوع:** نسخة الجسر اللي قبلها (`wa-bridge-7.tar.gz`) بنفس الأمر؛ الـ action والأنواع الزيادة مالهمش أثر من غير حد بيبعت.

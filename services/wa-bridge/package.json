@@ -1,7 +1,7 @@
 {
   "name": "ibtekr-wa-bridge",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "WhatsApp 1 / 2 by QR for the Ibtekr Operation System (phase 6.4) — talks to the cs-wa Edge Function only.",
   "type": "module",
   "main": "src/main.js",

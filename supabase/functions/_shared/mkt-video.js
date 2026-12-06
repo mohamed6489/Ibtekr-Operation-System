@@ -8,7 +8,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const PIECE = /^V[0-9]{1,2}$/;
 export const MAX_SCENES = 8;
-export const MAX_DUR = 30;
+export const MAX_DUR = 240; // phase ط1 (decision 66): 8 scenes × 30 s — the models' own limits, no cap of ours (W.VIDEO_MAX)
 export const MAX_OPEN_JOBS = 6; // open jobs a piece at most
 export const MAX_SHOTS = 6; // Seedance multi_prompt
 export const MAX_VIDEO_BYTES = 120 * 1024 * 1024; // a result stored in our bucket (bigger ones keep their Magnific link)
@@ -66,7 +66,7 @@ export function scenePrompt(scene, piece, w, ctx = {}) {
     q(c.idea, 400) ? 'The campaign idea (in Arabic): ' + q(c.idea, 400) + '.' : '',
     q(p.idea, 400) ? 'The video (in Arabic): ' + q(p.idea, 400) + '.' : '',
     q(s.idea, 300) ? 'This scene (in Arabic): ' + q(s.idea, 300) + '.' : '',
-    CAM_EN[s.cam] ? 'Camera: ' + CAM_EN[s.cam] + '.' : 'Camera: slow, smooth, steady.',
+    CAM_EN[s.cam] ? 'Camera: ' + CAM_EN[s.cam] + '.' : s.cam === 'تلقائي' ? 'Camera: the move that shows the product best in this scene.' : 'Camera: slow, smooth, steady.', // «اختيار تلقائي» (phase ط1 — decision 67)
     q(ctx.notes, 300) ? 'Instructions (in Arabic): ' + q(ctx.notes, 300) + '.' : '',
     ctx.audio ? 'Audio: natural ambient sounds only, no speech, no voice-over, no music.' : ''];
   return parts.filter(Boolean).join(' ');

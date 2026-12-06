@@ -10,7 +10,8 @@
 --     kept anywhere). It cannot be undone: the first phone linked again starts empty;
 --   * unlinking alone (the admin's «فصل», the old conversations' re-scan) deletes nothing, and the same phone linked again deletes
 --     nothing — threads go only when a different phone arrives.
--- Meta numbers the same (cs_channels.number is the linked phone there too).
+-- Meta numbers the same (cs_channels.number is the linked phone there too), and a phone is the same phone however it is written
+-- («010…» by the bridge, «+20 10…» by Meta — cs_wa_digits): a number moved from QR to Meta keeps its threads.
 -- The first version of this migration (applied on live 6 Dec for a few hours) parked the threads instead — channel
 -- '<slot>:<their number>' and a `parked` column: both are taken back here, and the parked threads go. Re-runnable.
 
@@ -70,10 +71,12 @@ revoke execute on function public.cs_wa_number_remove(text) from public, anon;
 grant execute on function public.cs_wa_number_remove(text) to authenticated, service_role;
 
 -- ---------------------------------------------------------------- the stamp
--- our number as digits (cs_channels.number is what the bridge / Meta reported)
+-- our number in ONE form whatever wrote it: the bridge reports a phone the local way («010…» — cs-wa's normPhone), Meta the
+-- international one («+20 10…»). Compared as digits alone, the same phone moved from QR to Meta would have looked like another
+-- phone and its threads would have been deleted — so both go through norm_phone (0034), the form the customers' phones are kept in
 create or replace function public.cs_wa_digits(p text) returns text
 language sql immutable set search_path = public as $$
-  select case when length(d) between 1 and 15 then d end from (select regexp_replace(coalesce(p, ''), '[^0-9]', '', 'g') as d) x
+  select case when d ~ '^[0-9]{1,15}$' then d end from (select public.norm_phone(p) as d) x
 $$;
 revoke execute on function public.cs_wa_digits(text) from public, anon;
 grant execute on function public.cs_wa_digits(text) to authenticated, service_role;
@@ -144,6 +147,9 @@ create trigger cs_channels_wa_number after update of number on public.cs_channel
 do $$
 begin
   perform set_config('cs.keep_updated_at', 'on', true);
+  -- (stamps written before the one form: the same phone, said the one way)
+  update public.cs_conversations set wa_number = public.cs_wa_digits(wa_number)
+    where wa_number is not null and wa_number is distinct from public.cs_wa_digits(wa_number);
   update public.cs_conversations v set wa_number = public.cs_wa_digits(c.number)
     from public.cs_channels c
     where c.id = v.channel and v.channel ~ '^wa[1-9][0-9]?$' and v.wa_number is null and public.cs_wa_digits(c.number) is not null;

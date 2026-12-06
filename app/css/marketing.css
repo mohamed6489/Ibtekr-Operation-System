@@ -940,3 +940,8 @@ a.mk-lib.disabled { opacity:.5;pointer-events:none }
 .cw-srefs { margin-top:8px;padding:10px 12px;border:1px dashed var(--color-border-subtle);border-radius:var(--radius-md) }
 /* phase ط1 (Safwat 6 Dec — «البار اللي فوق يبقي استيكي - الخطوات او المراحل»): the campaign's steps stay under the top bar */
 [data-wiz-col="campaign"] > .wstepper { position:sticky;top:56px;z-index:4;box-shadow:var(--shadow-card) }
+
+/* phase ط3 (decision 76): «اختبار» — the bar under the steps (the switch, or the test campaign's line) and the tag in «آخر الشغل» */
+:is(#pg-marketing,#pg-ai) .cw-testbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin: 0 0 12px; }
+:is(#pg-marketing,#pg-ai) .cw-testbar.on { border-color: var(--color-warning-default, #d9822b); background: var(--color-warning-subtle-bg, #fff6ea); }
+:is(#pg-marketing,#pg-ai) .cw-test-tag { margin-inline-start: 6px; vertical-align: middle; }

@@ -168,3 +168,40 @@ Deno.test('4a: a variable with no value never goes out — {طرق_الدفع} e
   const { graph: g, deps: d } = setup4(one, { payMethods: 'إنستاباي · فودافون كاش' }); const ok = await arInbound(d as any, { conversationId: CONV, channel: 'wa1', text: 'ادفع ازاي' });
   assertEquals(ok.result, 'sent'); assertEquals(said(g, 0), 'تقدر تدفع العربون 500 ج.م بـ: إنستاباي · فودافون كاش.');
 });
+
+// Safwat 6 Dec («عايز اشغله علي المبتكرين بس الاول يبقي من واتس المبتكرين» — decision 24): `liveFor` turns the engine on for the
+// makers only, the master switch still off
+Deno.test('liveFor makers: a maker on the makers\' QR number gets the welcome (a queued row for the bridge), and a customer\'s message stays logged-only', async () => {
+  const V = '00000000-0000-4000-8000-0000000000b1'; const MCONV = '00000000-0000-4000-8000-0000000000d7'; const MW = '00000000-0000-4000-8000-0000000000e7';
+  const graph: any[] = [];
+  const db = fakeDb({
+    settings: [{ section: 'ar', data: { ...AR(false), liveFor: ['makers'] } }, { section: 'cs', data: { auto: { daily: { wa1: 250, wa2: 150 } } } }],
+    cs_channels: [{ id: 'wa1', name: 'واتساب 1', audience: 'customers', kind: 'meta', status: 'connected' }, { id: 'wa2', name: 'واتساب المبتكرين', audience: 'vendors', kind: 'qr', status: 'connected' }],
+    vendors: [{ id: V, name: 'ورشة النول' }],
+    cs_customers: [{ id: CUST, phone: '01012345678', name: 'نهى عبد الرحمن', consent: true, auto_consent: true, created_from: 'orders' }],
+    cs_conversations: [{ id: MCONV, seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: V, external_id: '201099900011', status: 'مستنية ردنا', last_in_at: NOW },
+      { id: CONV, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: CUST, external_id: '01012345678', status: 'جديدة', last_in_at: NOW }],
+    cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f7', conversation_id: MCONV, kind: 'in', text: 'السلام عليكم', created_at: NOW }],
+    notif_ext_out: [],
+    ar_items: [
+      { id: MW, aud: 'makers', kind: 'reply', name: 'رد ترحيبي', active: true, spec: { keys: ['السلام عليكم'], keysEn: ['hello'], text: 'أهلًا {المبتكر} 👋 أقدر أساعدك في إيه؟', textEn: 'Welcome', first: true, after: { act: 'none' }, timing: { mode: 'instant' }, choices: [] } },
+      { id: W, aud: 'customers', kind: 'reply', name: 'رد ترحيبي', active: true, spec: { keys: ['صباح الخير'], keysEn: [], text: 'أهلًا يا {الاسم} 👋', textEn: 'Welcome', first: true, after: { act: 'none' }, timing: { mode: 'instant' }, choices: [] } },
+    ],
+  }, { rpc: { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null) } });
+  const fetchFn = async (url: string, init: RequestInit = {}) => { graph.push({ url, body: init.body }); return new Response('{}', { status: 404 }); };
+  const deps = { env: {}, db, now: () => NOW, fetch: fetchFn as unknown as typeof fetch };
+  const m = await arInbound(deps as any, { conversationId: MCONV, channel: 'wa2', text: 'السلام عليكم' });
+  assertEquals([m.what, m.result, m.code], ['reply', 'queued', null]);
+  const auto = db.rows('cs_messages').filter((x: any) => x.kind === 'auto');
+  assertEquals(auto.length, 1); assertEquals([auto[0].conversation_id, auto[0].delivery, auto[0].text], [MCONV, 'queued', 'أهلًا ورشة النول 👋 أقدر أساعدك في إيه؟']);
+  assertEquals(db.rows('ar_states').map((x: any) => x.conversation_id), [MCONV]);
+  // the customers: the master switch is off — logged, nothing sent, no state
+  const c = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'صباح الخير' });
+  assertEquals([c.what, c.result, c.code], ['reply', 'skipped', 'off']);
+  assertEquals(db.rows('cs_messages').filter((x: any) => x.kind === 'auto').length, 1); assertEquals(db.rows('ar_states').length, 1); assertEquals(graph.length, 0);
+  // a list that names nobody known, or is no list: off for everybody
+  for (const bad of [['vendors'], 'makers', null]) {
+    await db.from('settings').update({ data: { ...AR(false), liveFor: bad } }).eq('section', 'ar');
+    const x = await arInbound(deps as any, { conversationId: MCONV, channel: 'wa2', text: 'السلام عليكم' }); assertEquals([x.result, x.code], ['skipped', 'off']);
+  }
+});

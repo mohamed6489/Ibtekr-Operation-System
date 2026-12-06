@@ -127,7 +127,8 @@
     let id = d.id; if (id === 'here') id = T.hereId() || 'menu';
     if (id === 'menu') return { id, lead: 'دي صفحات السيستم — اختار صفحة وأنا أوريك تاباتها وكروتها، أو اسألني عن أي حاجة باسمها:' };
     const e = T.get(id); if (!e) return null;
-    return { id, lead: e.kind === 'term' ? 'معنى «' + e.name + '» في السيستم:' : (e.path.length > 1 ? 'ده في «' + e.path.slice(0, -1).join(' › ') + '»:' : 'دي صفحة «' + e.name + '»:') };
+    return { id, lead: e.kind === 'term' ? 'معنى «' + e.name + '» في السيستم:' : e.kind === 'kit' ? 'زرار «' + e.name + '» — بتلاقيه في أكتر من صفحة:'
+      : e.kind === 'button' ? 'ده زرار في «' + e.path.slice(0, -1).join(' › ') + '»:' : (e.path.length > 1 ? 'ده في «' + e.path.slice(0, -1).join(' › ') + '»:' : 'دي صفحة «' + e.name + '»:') };
   }
   const placeIds = (id) => ({ one: 'place:' + id, all: 'place:' + id + '/all' });
   function place(id, o) {
@@ -143,7 +144,9 @@
     }
     const e = T.get(id); if (!e) return null;
     const seen = pageSeen(e.page); const mayIt = !S || !S.may || S.may(placeIds(id).one);
-    const kids = e.kind === 'card' ? [] : T.entries().filter((c) => c.parent === e.id && (c.kind === 'card' || c.kind === 'tab' || c.kind === 'sub') && !c.part);
+    const leaf = e.kind === 'card' || e.kind === 'button' || e.kind === 'kit'; const flat = e.kind === 'term' || e.kind === 'kit'; // a word / a kit button: no one place to walk to
+    const kids = leaf ? [] : T.entries().filter((c) => c.parent === e.id && (c.kind === 'card' || c.kind === 'tab' || c.kind === 'sub') && !c.part);
+    const btns = leaf ? [] : T.entries().filter((c) => c.parent === e.id && c.kind === 'button'); // the tab's (or the page's own) buttons — phase 3
     // the same name elsewhere — not its own card under it nor the tab it sits in (they are «اللي فيه» / the path already)
     const others = T.named(e.name).filter((c) => c.id !== e.id && c.kind !== 'term' && c.parent !== e.id && c.id !== e.parent);
     const tours = (e.tours || []).filter((tid) => S && S.titleOf && S.titleOf(tid));
@@ -154,11 +157,12 @@
       e.path.length > 1 ? h('div', { class: 'tch-path', 'data-tch-path': '' }, e.path.slice(0, -1).map((s, i) => [i ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '›') : null, h('span', null, s)])) : null,
       h('p', { class: 'tch-txt', 'data-tch-txt': '' }, e.text),
       note ? h('p', { class: 'tch-note t-small' }, note) : null,
-      e.kind === 'term' ? null : h('div', { class: 'tch-acts' },
+      flat ? null : h('div', { class: 'tch-acts' },
         seen && mayIt ? u.Button({ size: 'sm', type: 'primary', icon: 'eye', label: 'وريني على الشاشة', attrs: { 'data-tch-show': id }, onClick: () => start(placeIds(id).one) }) : null,
         seen && mayIt && kids.filter((c) => c.kind === 'card').length > 1 && (e.kind === 'tab' || e.kind === 'sub') ? u.Button({ size: 'sm', icon: 'play', label: 'اشرحلي التاب كله', attrs: { 'data-tch-all': id }, onClick: () => start(placeIds(id).all) }) : null,
         seen && mayIt ? h('button', { type: 'button', class: 'linkish tch-link', 'data-tch-written-open': placeIds(id).one, onClick: () => written(placeIds(id).one) }, 'الخطوات مكتوبة') : null),
       kids.length && seen && mayIt ? h('div', { class: 'tch-sub' }, h('small', { class: 'help' }, e.kind === 'page' ? 'تاباتها' : 'اللي فيه'), h('div', { class: 'tch-chips' }, kids.map((c) => chip(c.name, placeIds(c.id).one, { 'data-tch-go': c.id })))) : null,
+      btns.length && seen && mayIt ? h('div', { class: 'tch-sub' }, h('small', { class: 'help' }, 'الزراير'), h('div', { class: 'tch-chips', 'data-tch-btns': '' }, btns.map((c) => chip(c.name, placeIds(c.id).one, { 'data-tch-go': c.id })))) : null,
       where.length ? h('div', { class: 'tch-sub' }, h('small', { class: 'help' }, 'بتلاقيه في'), h('div', { class: 'tch-chips' }, where.filter((c) => pageSeen(c.page)).map((c) => chip(c.path.join(' › '), placeIds(c.id).one, { 'data-tch-go': c.id })))) : null,
       tours.length ? h('div', { class: 'tch-sub' }, h('small', { class: 'help' }, 'إزاي…'), h('div', { class: 'tch-chips' }, tours.map((tid) => chip(S.titleOf(tid).replace(/^إزاي /, ''), tid, { 'data-tch-pick': tid })))) : null,
       others.length ? h('div', { class: 'tch-sub' }, h('small', { class: 'help' }, 'كمان موجود في'), h('div', { class: 'tch-chips' }, others.filter((c) => pageSeen(c.page)).map((c) => chip(c.path.slice(0, -1).join(' › ') || c.name, placeIds(c.id).one, { 'data-tch-go': c.id })))) : null);

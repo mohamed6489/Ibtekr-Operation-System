@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, outboxPlan, downSince } from '../../supabase/functions/_shared/cs-wa.js';
+import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory } from '../../supabase/functions/_shared/cs-wa.js';
 // WhatsApp by QR (phase 6.4) and the campaigns' sending (6.3): the pure part of cs-wa.
 
 test('the phone of a WhatsApp id and back (Egypt local ↔ international); groups / broadcasts are not people', () => {
@@ -91,4 +91,44 @@ test('down_since: set when a linked number leaves «connected», kept while down
   assert.equal(downSince({ was: 'offline', before: t0, status: 'qr', nowIso: t }), t0, 'the outage keeps its start');
   assert.equal(downSince({ was: 'offline', before: t0, status: 'connected', nowIso: t }), null);
   assert.equal(downSince({ was: 'offline', before: null, status: 'qr', nowIso: t }), null, 'never linked: no outage');
+});
+
+// Safwat 5 Dec «عايزه يستقبل جميع الرسائل من جميع البشر»: a chat WhatsApp gives by a hidden id only is that id's own thread
+test('a hidden WhatsApp id: its thread is «lid:<digits>», a reply goes back to the id, and no phone is made up from it', () => {
+  assert.equal(hiddenOfJid('99887766554433@lid'), 'lid:99887766554433');
+  assert.equal(hiddenOfJid('99887766554433:7@lid'), 'lid:99887766554433', 'a device suffix');
+  for (const bad of ['201012345678@s.whatsapp.net', '1203@g.us', 'abc@lid', '12@lid', '', null, undefined, '99887766554433@lid.evil']) assert.equal(hiddenOfJid(bad), null, String(bad));
+  assert.equal(isHiddenExt('lid:99887766554433'), true);
+  for (const bad of ['01012345678', 'lid:', 'lid:12ab', 'LID:99887766554433', ' lid:99887766554433', null, 5]) assert.equal(isHiddenExt(bad), false, String(bad));
+  assert.equal(jidOfExternal('lid:99887766554433'), '99887766554433@lid');
+  assert.equal(jidOfExternal('01012345678'), '201012345678@s.whatsapp.net', 'a phone as before');
+  assert.equal(jidOfExternal('lid:12'), null); assert.equal(jidOfExternal(''), null);
+  const ev = parseInbound({ channel: 'wa2', jid: '99887766554433@lid', id: '3EB0ABC124', fromMe: false, name: 'نهى', text: 'أهلا', at: 1762000000 });
+  assert.deepEqual([ev.phone, ev.hidden, ev.ext, ev.name, ev.text], [null, 'lid:99887766554433', 'lid:99887766554433', 'نهى', 'أهلا']);
+  const pn = parseInbound({ channel: 'wa2', jid: '201012345678@s.whatsapp.net', id: '3EB0ABC125', text: 'x' });
+  assert.deepEqual([pn.phone, pn.hidden, pn.ext], ['01012345678', null, '01012345678']);
+  assert.equal(parseInbound({ channel: 'wa2', jid: '1203@g.us', id: '3EB0ABC126', text: 'x' }), null, 'a group is still nobody');
+});
+
+// the old conversations of a QR number (0219 — Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»)
+test('history: an ask stands two hours until the QR is scanned, then while batches keep coming; done and expired want nothing', () => {
+  const now = Date.parse('2026-12-05T18:00:00Z'); const ago = (ms) => new Date(now - ms).toISOString();
+  assert.deepEqual(HISTORY_DAYS, [7, 30, 90]);
+  assert.deepEqual(historyState(null, now), { wanted: null, state: null });
+  assert.deepEqual(historyState({ days: 45, state: 'asked', asked_at: ago(1000) }, now), { wanted: null, state: null }, 'days nobody offers');
+  assert.deepEqual(historyState({ days: 30, state: 'asked', asked_at: ago(60000) }, now), { wanted: 30, state: 'asked' });
+  assert.deepEqual(historyState({ days: 30, state: 'asked', asked_at: ago(HISTORY_ASK_MS + 1000) }, now), { wanted: null, state: 'expired' });
+  assert.deepEqual(historyState({ days: 90, state: 'loading', asked_at: ago(3 * 3600e3), linked_at: ago(600000), at: ago(60000) }, now), { wanted: 90, state: 'loading' }, 'a long ask still loading while batches come');
+  assert.deepEqual(historyState({ days: 90, state: 'loading', asked_at: ago(3600e3), at: ago(HISTORY_QUIET_MS + 1000) }, now), { wanted: null, state: 'done' }, 'quiet for long: over');
+  assert.deepEqual(historyState({ days: 7, state: 'done', asked_at: ago(1000) }, now), { wanted: null, state: 'done' });
+});
+test('history: a batch is checked item by item as inbound ones (with a time), and capped', () => {
+  const it = (o) => ({ jid: '201012345678@s.whatsapp.net', id: '3EB0AAAA', fromMe: false, name: 'منى', kind: 'text', text: 'أهلًا', at: 1765000000, ...o });
+  const p = parseHistory({ channel: 'wa2', items: [it({}), it({ id: '3EB0BBBB', at: null }), it({ id: 'x' }), it({ id: '3EB0CCCC', jid: '120363012345@g.us' }), it({ id: '3EB0DDDD', jid: '99887766554433@lid', fromMe: true }), 'junk'] });
+  assert.equal(p.channel, 'wa2'); assert.equal(p.done, false);
+  assert.deepEqual(p.items.map((x) => [x.id, x.ext, x.fromMe, x.at]), [['3EB0AAAA', '01012345678', false, 1765000000000], ['3EB0DDDD', 'lid:99887766554433', true, 1765000000000]]);
+  assert.equal(parseHistory({ channel: 'wa2', items: [], done: true }).done, true);
+  assert.equal(parseHistory({ channel: 'messenger', items: [] }), null);
+  assert.equal(parseHistory({ channel: 'wa2' }), null);
+  assert.equal(parseHistory({ channel: 'wa2', items: Array.from({ length: HISTORY_MAX + 1 }, () => it({})) }), null, 'more than a call takes');
 });

@@ -65,7 +65,11 @@
   },
   "17-page-settings.js": {
     "prototype": "89d9c49b0d0f466a618479a6b68c237edb4e90a12b0b233e7d05f7916c8e8dde",
+<<<<<<< HEAD
     "current": "3fa1a6ea6e75d456ffc0ea9d74134c6375d90e5110c3c8395b748678d91d762f"
+=======
+    "current": "37bacee69195d4cd1403221669792588843c324668b7b84bef0be5f98bf57c3c"
+>>>>>>> origin/main
   },
   "18-page-profile.js": {
     "prototype": "218eb74e001b3e909a563499cdd2d929b1893e93d86d81f9039603b34dbdaa8a",
@@ -77,7 +81,7 @@
   },
   "20-page-cs.js": {
     "prototype": "07edfb71ffed3920bba96b1602645c9224249cc9a0ce63e07b4d4fe58295118b",
-    "current": "b7f4fd5d5377832236affc04203ab1aae7515df87dbf62550af79b2781a3c955"
+    "current": "771b6b0739e8a494590e8204e0c9c6691065c4d5111e8afe8617694227c7ca66"
   },
   "21-shell.js": {
     "prototype": "da3316ca93e76c490b7a58d4f817bdc7852887e007200bb438efa591045a05f9",

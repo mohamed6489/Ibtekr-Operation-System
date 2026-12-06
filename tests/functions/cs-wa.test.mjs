@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory } from '../../supabase/functions/_shared/cs-wa.js';
+import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia } from '../../supabase/functions/_shared/cs-wa.js';
 // WhatsApp by QR (phase 6.4) and the campaigns' sending (6.3): the pure part of cs-wa.
 
 test('the phone of a WhatsApp id and back (Egypt local ↔ international); groups / broadcasts are not people', () => {
@@ -131,4 +131,40 @@ test('history: a batch is checked item by item as inbound ones (with a time), an
   assert.equal(parseHistory({ channel: 'messenger', items: [] }), null);
   assert.equal(parseHistory({ channel: 'wa2' }), null);
   assert.equal(parseHistory({ channel: 'wa2', items: Array.from({ length: HISTORY_MAX + 1 }, () => it({})) }), null, 'more than a call takes');
+});
+
+// Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها» — the file a QR number's bridge hands over («media»)
+test('a file\'s type is what its bytes say — never the declared one alone; anything else is not kept', () => {
+  const B = (head, n = 16) => { const b = new Uint8Array(Math.max(n, head.length)); b.set(head); return b; };
+  const A = (t) => [...t].map((c) => c.charCodeAt(0));
+  assert.equal(mediaTypeOf(B([0xff, 0xd8, 0xff, 0xe0]), 'image/jpeg'), 'image/jpeg');
+  assert.equal(mediaTypeOf(B([0x89, ...A('PNG'), 0x0d, 0x0a, 0x1a, 0x0a]), ''), 'image/png');
+  assert.equal(mediaTypeOf(B(A('GIF89a')), ''), 'image/gif');
+  assert.equal(mediaTypeOf(B([...A('RIFF'), 1, 2, 3, 4, ...A('WEBP')]), 'image/webp'), 'image/webp');
+  assert.equal(mediaTypeOf(B(A('%PDF-1.7')), ''), 'application/pdf');
+  assert.equal(mediaTypeOf(B(A('OggS')), 'audio/ogg; codecs=opus'), 'audio/ogg', 'a voice note');
+  assert.equal(mediaTypeOf(B(A('ID3')), ''), 'audio/mpeg');
+  assert.equal(mediaTypeOf(B([0xff, 0xfb, 0x90, 0x00]), ''), 'audio/mpeg', 'an MP3 frame');
+  assert.equal(mediaTypeOf(B([0xff, 0xf1, 0x50, 0x80]), ''), 'audio/aac', 'ADTS');
+  assert.equal(mediaTypeOf(B([0, 0, 0, 0x18, ...A('ftypM4A ')]), 'audio/mp4'), 'audio/mp4');
+  assert.equal(mediaTypeOf(B([0, 0, 0, 0x18, ...A('ftypisom')]), 'video/mp4'), 'video/mp4');
+  assert.equal(mediaTypeOf(B([0, 0, 0, 0x18, ...A('ftypisom')]), 'image/jpeg'), 'video/mp4', 'the bytes, not the claim');
+  // a page, a script, a program: declared as a picture or not, never kept
+  assert.equal(mediaTypeOf(B(A('<!doctype html>')), 'image/jpeg'), null);
+  assert.equal(mediaTypeOf(B(A('<svg xmlns=')), 'image/png'), null);
+  assert.equal(mediaTypeOf(B([0x4d, 0x5a, 0x90]), 'audio/ogg'), null);
+  assert.equal(mediaTypeOf(B(A('PK'), 16), 'application/pdf'), null);
+  assert.equal(mediaTypeOf(new Uint8Array(4), 'image/png'), null, 'too short to say');
+  assert.equal(mediaTypeOf(null, 'image/png'), null);
+  for (const t of ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'video/mp4', 'application/pdf']) assert.match(MEDIA_EXT[t], /^[a-z0-9]{2,4}$/);
+});
+test('the bridge\'s «media» body: a WhatsApp number, the message\'s id, clean base64 within the limit', () => {
+  const data = Buffer.from(new Uint8Array(64)).toString('base64');
+  assert.deepEqual(parseMedia({ channel: 'wa2', id: '3EB0AA11', mime: 'Audio/OGG; codecs=opus', data }), { channel: 'wa2', id: '3EB0AA11', mime: 'audio/ogg', data });
+  assert.equal(parseMedia({ channel: 'messenger', id: '3EB0AA11', data }), null);
+  assert.equal(parseMedia({ channel: 'wa2', id: 'x y', data }), null);
+  assert.equal(parseMedia({ channel: 'wa2', id: '3EB0AA11', data: 'not base64 !!' + data }), null);
+  assert.equal(parseMedia({ channel: 'wa2', id: '3EB0AA11', data: '' }), null);
+  assert.equal(parseMedia({ channel: 'wa2', id: '3EB0AA11', data: 'A'.repeat(Math.ceil(MEDIA_MAX / 3) * 4 + 8) }), null, 'refused by its length, before any decoding');
+  assert.equal(parseMedia(null), null);
 });

@@ -3339,3 +3339,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **اتأكد:** `cd ~/wa-bridge && sudo docker compose logs --tail 40 | grep -E "starting|instant line"` ← `"version":"1.1.0"` وبعده «the instant line is on». رد من «خدمة العملاء» على محادثة الرقم بيوصل في ثانية أو اتنين. لو طلع «the instant line is off» وفضل كده: الجسر شغّال زي الأول (كل 3 ثواني) — ابعت السطور.
 5. **الرجوع:** نسخة الجسر اللي قبلها (`wa-bridge-6.tar.gz`) بنفس الأمر؛ التريجر مالوش أثر من غير حد سامع.
 
+#### 2.7.220 «الرد الآلي» — المحرك ب (4أ): استفسارات العملاء من بيانات السيستم (`0226` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القرارات 19–23)
+1. **`0226` الأول** (`apply_migration`): `ar_customer_orders(customer)` — أوردرات العميل نفسه برقمه، `service_role` بس. دالة بس، من غير جداول ولا
+   كتابة على أي بيانات. اتأكد: `select has_function_privilege('authenticated', 'public.ar_customer_orders(uuid)', 'execute');` ← `false`.
+2. **انشر الأربعة** (`_shared/ar-answer.js` + `_shared/ar-read.ts` جوّاهم): `cs-whatsapp` · `cs-channel` · `cs-wa` · `notify` (`no_data` في
+   تنبيهات «اتحوّلت للفريق»). من غير `0226` الأوردرات بترجع `no_data` (للفريق) والمنتجات شغّالة عادي.
+3. **ادمج** — الصفحة: خانة «طرق الدفع للعملاء» في «الإعدادات › الرد الآلي › عام» (صف «ar» `payMethods`، فاضية = الاستفسارين اللي فيهم
+   `{طرق_الدفع}` بيتحوّلوا لخدمة العملاء)، وأكواد `no_data` / `need_product` / `choose_order` في تقارير «الإجراءات الذكية».
+4. **المفتاح الرئيسي فاضل مقفول** — الاستفسار بيتقري ويتكتب في `ar_runs` (`ask` · `skipped` · `off`، والسبب في `meta.code`: من غيره = كان هيجاوب)
+   ومفيش أي إرسال. اتأكد (قراية) بعد رسالة «بكام …» على رقم عملاء: `select what, code, meta from ar_runs order by at desc limit 5;`.

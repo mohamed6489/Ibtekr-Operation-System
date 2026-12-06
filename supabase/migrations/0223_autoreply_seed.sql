@@ -3,6 +3,8 @@
 --   * ar_hidden — a system box of a tab (an audience × a kind) deleted while it was empty (the prototype's «أقسام اتمسحت»): off the page
 --     while empty, back once something lands in it; the same rule as the sub-sections (cs.manage = F, the team's the admin's)
 --   * ar_items_first_one — one «أول رسالة» reply per audience (saving one as the first takes it off the others)
+--   * ar_items_specs — a default changed in the settings: the items that followed it, their specs in one request (as the member — RLS)
+--   * the change signal (0104 — the group «autoreply») on the items, the sub-sections and the deleted boxes
 --   * the seed — tools/autoreply-proto/export.mjs writes it between the two markers below from the prototype (never by hand): the items
 --     by fixed ids, roles by their id, no demo numbers (no `channels` = every number of the item's kind), and the settings row «ar» with
 --     the master switch off. Re-runnable: what is there stays (on conflict do nothing).
@@ -41,6 +43,33 @@ revoke execute on function public.ar_items_first_one() from public, anon;
 grant execute on function public.ar_items_first_one() to authenticated, service_role;
 drop trigger if exists ar_items_first_one on public.ar_items;
 create trigger ar_items_first_one after insert or update of spec on public.ar_items for each row execute function public.ar_items_first_one();
+
+-- a default changed in the settings (the send time, the approval's roles / timeout / channels / after): the items that still stood on
+-- the old one follow it — their specs in one statement, as the member (security invoker: ar_items' RLS and its column grants decide
+-- which rows; a row he may not write is simply not changed). Up to 300 rows; → how many changed
+create or replace function public.ar_items_specs(p jsonb) returns int
+language plpgsql security invoker set search_path = public as $$
+declare n int;
+begin
+  if jsonb_typeof(p) is distinct from 'array' or jsonb_array_length(p) > 300 then raise exception 'invalid: rows' using errcode = '22023'; end if;
+  update public.ar_items i set spec = x.spec
+    from jsonb_to_recordset(p) as x(id uuid, spec jsonb)
+   where i.id = x.id and x.spec is not null and jsonb_typeof(x.spec) = 'object';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.ar_items_specs(jsonb) from public, anon;
+grant execute on function public.ar_items_specs(jsonb) to authenticated, service_role;
+
+-- the change signal (0104): another member's change of an item, a sub-section or a deleted box redraws the page — the group «autoreply»
+do $$
+declare t text;
+begin
+  foreach t in array array['ar_items', 'ar_subs', 'ar_hidden'] loop
+    execute format('drop trigger if exists %I on public.%I', t || '_live', t);
+    execute format('create trigger %I after insert or update or delete on public.%I for each statement execute function public.live_changed(%L)', t || '_live', t, 'autoreply');
+  end loop;
+end $$;
 
 -- ---- seed (tools/autoreply-proto/export.mjs — do not edit by hand) ----
 insert into public.ar_items (id, aud, kind, name, spec, active, sort) values

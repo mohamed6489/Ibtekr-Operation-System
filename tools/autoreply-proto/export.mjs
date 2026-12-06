@@ -1,6 +1,7 @@
 // The auto-reply's 197 starters and its settings, from the prototype v35 to the live system — run once (plan 2026-12-06-autoreply-live.md,
 // phase 2). Builds the prototype (build.mjs), opens it in Chromium, reads its items and settings (`exportAll`), and writes:
-//   tools/autoreply-proto/seed.json            — the rows as the system keeps them (the e2e mock and the demo read it too)
+//   tools/autoreply-proto/seed.mjs             — the rows as the system keeps them, as a module (the e2e mock and the demo copy import it —
+//                                                the demo runs the mock in a browser, so no file read)
 //   supabase/migrations/0223_autoreply_seed.sql — the seed part of the migration, between its two markers
 // Roles go by their id (the names change from the settings); the prototype's demo numbers are dropped (no `channels` = every number of
 // the item's kind); a choice that points at a reply points at the reply's new id. Usage: node tools/autoreply-proto/export.mjs
@@ -53,6 +54,9 @@ export function settingsOf(d) {
     team: { who: d.TEAM.who.map(([r, lv]) => [rid(r), lv]), agents: Object.fromEntries(d.TEAM.agents.map((a) => [aid(a.n), !!a.on])) } };
 }
 
+// the seed as a module: one row a line (tools/autoreply-proto/seed.mjs)
+export const seedModule = (seed) => '// written by tools/autoreply-proto/export.mjs from the prototype ' + seed.from + ' — do not edit by hand (0223 holds the same rows)\n'
+  + 'export default {\n  from: ' + JSON.stringify(seed.from) + ',\n  items: [\n' + seed.items.map((r) => '    ' + JSON.stringify(r) + ',').join('\n') + '\n  ],\n  settings: ' + JSON.stringify(seed.settings) + ',\n};\n';
 const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 export function sqlOf(seed) {
   const rows = seed.items.map((r) => '  (' + [q(r.id), q(r.aud), q(r.kind), q(r.name), q(JSON.stringify(r.spec)) + '::jsonb', r.active ? 'true' : 'false', r.sort].join(', ') + ')');
@@ -83,12 +87,12 @@ async function main() {
     const ids = Object.fromEntries(d.RL.map((it, i) => [it.id, uuid(i + 1)]));
     const sort = {}; const items = d.RL.map((it) => { const k = it.to + '.' + it.kind; sort[k] = (sort[k] || 0) + 1; return rowOf(it, sort[k] - 1, ids); });
     const seed = { from: 'v35', items, settings: settingsOf(d) };
-    writeFileSync(join(here, 'seed.json'), JSON.stringify(seed, null, 1) + '\n');
+    writeFileSync(join(here, 'seed.mjs'), seedModule(seed));
     const mig = join(root, 'supabase', 'migrations', '0223_autoreply_seed.sql'); const body = readFileSync(mig, 'utf8');
     const at = body.indexOf('-- ---- seed ('); const end = body.indexOf('-- ---- end of seed ----\n');
     if (at < 0 || end < 0) throw new Error('0223 has no seed markers');
     writeFileSync(mig, body.slice(0, at) + sqlOf(seed) + body.slice(end + '-- ---- end of seed ----\n'.length));
-    console.log('seed: ' + items.length + ' items → seed.json + 0223');
+    console.log('seed: ' + items.length + ' items → seed.mjs + 0223');
   } finally { await b.close(); srv.close(); rmSync(out, { recursive: true, force: true }); }
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main().catch((e) => { console.error(e); process.exit(1); });

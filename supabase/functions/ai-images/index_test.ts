@@ -1527,7 +1527,9 @@ Deno.test('ref_link (the owner 15 Nov — «السيستم مش قابل اي ل
 
 // The owner 15 Nov on the campaign: «عايز ابعت الصور لmagnific او ابعت الprompt اللي يتعملي بيه صورة … و كمان زرار استلم بيه الصور من magnific»
 const cstate52 = () => ({
-  w: { goal: 'منتج جديد', idea: 'كولكشن الشتا', media: { post: { notes: 'ألوان دافية', use: [{ t: 'file', path: CMP + '/up-logo.png' }], ref: [{ t: 'tpl', tpl: TPL }] }, carousel: { use: [{ t: 'file', path: CMP + '/up-logo.png' }], ref: [] }, video: { use: [], ref: [] } }, extra: {} },
+  // video tools decision 63: every type on the Space («Magnific (الـ Space — من غير كريدت)» — the posts' and the carousels' model, the
+  // video's tool), so all of them go
+  w: { goal: 'منتج جديد', idea: 'كولكشن الشتا', media: { post: { model: 'space', notes: 'ألوان دافية', use: [{ t: 'file', path: CMP + '/up-logo.png' }], ref: [{ t: 'tpl', tpl: TPL }] }, carousel: { model: 'space', use: [{ t: 'file', path: CMP + '/up-logo.png' }], ref: [] }, video: { tool: 'space', use: [], ref: [] } }, extra: {} },
   pieces: [{ id: 'P1', kind: 'بوست', n: 1, size: '1080x1350', idea: 'المخدة على كنبة', title: 'دفا الشتا', use: [{ t: 'product', id: 4001 }], ref: [] },
     { id: 'C1', kind: 'كاروسيل', n: 1, size: '1080x1080', idea: 'تفاصيل الشغل', slides: [{ n: 1, idea: 'الغرزة' }] },
     { id: 'V1', kind: 'فيديو', n: 1, size: '9:16', idea: 'ريل الكولكشن', scenes: [{ n: 1, d: 5, idea: 'لقطة قريبة' }] },
@@ -1598,7 +1600,7 @@ Deno.test('bridge_campaign (comments decision 52): marketing.create and a linked
   assert(r2.body.url.endsWith('focusNode=' + panels[1].nodeId));
   // a photo the project could not read by its link goes up as bytes (request_upload → PUT → finalize)
   const F2 = flowBridge(); const ups2 = campaignBridge(F2);
-  const st = cstate52(); st.pieces = [{ id: 'P1', kind: 'بوست', n: 1, size: '1080x1920', idea: 'x', use: [{ t: 'file', path: CMP + '/gone-1.png' }], ref: [] }] as any; st.w.media.post = { notes: '', use: [], ref: [] } as any;
+  const st = cstate52(); st.pieces = [{ id: 'P1', kind: 'بوست', n: 1, size: '1080x1920', idea: 'x', use: [{ t: 'file', path: CMP + '/gone-1.png' }], ref: [] }] as any; st.w.media.post = { model: 'space', notes: '', use: [], ref: [] } as any;
   const b = setup({ seed: { ...seed, mkt_campaigns: [{ id: CMP, name: 'ك', state: st, archived_at: null }] }, storage: { ...MKT_FILES, [`marketing/${CMP}/gone-1.png`]: PNG }, vault: { ...LINKED }, bridge: F2.bridge });
   const r3 = await call(b.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
   assertEquals([r3.body.result, r3.body.targets, r3.body.uploaded], ['ok', 1, 1]);
@@ -1609,15 +1611,26 @@ Deno.test('bridge_campaign (comments decision 52): marketing.create and a linked
   assertEquals([(await call(none.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt')).res.status, (await call(none.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt')).body.error], [409, 'nothing']);
   // bridge_status answers a marketing member too (linked only)
   assertEquals((await call(deps, { action: 'bridge_status' }, 'jwt-mkt')).body, { result: 'ok', linked: true, project: PROJECT });
-  // video tools decision 13 (Safwat 30 Nov): the campaign's video tool is not the Space (Veo here) — the scene's frame still goes, its
-  // clip does not (the tool makes it); the Space as the tool = the clip as before
-  for (const [tool, clips] of [['veo', 0], ['space', 1]] as const) {
+  // video tools decision 63 (Safwat 6 Dec — «هنظهره ف حالة واحدة بس لو المستخدم اختار ماكنفيج من غير كريديت»): only what is on the
+  // Space goes — the campaign's video tool not the Space (Veo) = its scenes stay out, frame and clip (they are made by «ولّد»); the Space
+  // = the scene and its clip
+  for (const [tool, targets, clips] of [['veo', 3, 0], ['space', 4, 1]] as const) {
     const st2: any = cstate52(); st2.w.media.video = { tool };
     const x = flowBridge(); campaignBridge(x);
     const v = setup({ seed: { ...seed, mkt_campaigns: [{ id: CMP, name: 'ك', state: st2, archived_at: null }] }, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: x.bridge });
     const rv = await call(v.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
-    assertEquals([rv.res.status, rv.body.targets, rv.body.videos, x.created.filter((n: any) => n.nodeType === 'video-generator').length], [200, 4, clips, clips], tool + ': ' + JSON.stringify(rv.body));
+    assertEquals([rv.res.status, rv.body.targets, rv.body.videos, x.created.filter((n: any) => n.nodeType === 'video-generator').length], [200, targets, clips, clips], tool + ': ' + JSON.stringify(rv.body));
   }
+  // a type on «ولّد» (a model of the credits) never goes: the posts on Seedream, the carousel and the video on the Space
+  const st4: any = cstate52(); st4.w.media.post.model = 'seedream-5-pro';
+  const x4 = flowBridge(); campaignBridge(x4);
+  const v4 = setup({ seed: { ...seed, mkt_campaigns: [{ id: CMP, name: 'ك', state: st4, archived_at: null }] }, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: x4.bridge });
+  const r4 = await call(v4.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
+  assertEquals([r4.res.status, r4.body.targets, r4.body.left, v4.db.rows('settings').find((x: any) => x.section === 'magnific').data.campaigns[CMP].gens.map((g: any) => g.key)], [200, 3, 0, ['C1:-1', 'C1:0', 'V1:0']]);
+  // nothing on the Space = nothing to send (409) — every type on «ولّد»
+  const st5: any = cstate52(); st5.w.media.post.model = 'seedream-5-pro'; st5.w.media.carousel.model = 'seedream-5-pro'; st5.w.media.video = { tool: 'veo' };
+  const v5 = setup({ seed: { ...seed, mkt_campaigns: [{ id: CMP, name: 'ك', state: st5, archived_at: null }] }, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: flowBridge().bridge });
+  assertEquals((await call(v5.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt')).body.error, 'nothing');
 });
 
 Deno.test('bridge_campaign_fetch (comments decision 52): the recorded flow\'s output lists → the newest new result of each generator into the campaign\'s folder, { placed } for the page; a second call finds nothing; a link off the allowed hosts is never fetched; a flow only in another Space / no flow → 409 no_flow; a piece no longer in the campaign is skipped', async () => {
@@ -1665,6 +1678,12 @@ Deno.test('bridge_campaign_fetch (comments decision 52): the recorded flow\'s ou
   assertEquals([rv.res.status, rv.body.found, rv.body.placed.length, rv.body.clips], [200, 1, 0, [{ piece: 'V1', scene: 0 }]]);
   assertEquals(v.db.rows('mkt_video_jobs').map((j: any) => [j.campaign_id, j.piece, j.kind, j.scene, j.creation_ref, j.status, j.created_by]), [[CMP, 'V1', 'clip', 0, 'CLIP2', 'running', U.mkt]]);
   assertEquals((await call(v.deps, { action: 'bridge_campaign_fetch', campaign_id: CMP }, 'jwt-mkt')).body.clips, [], 'taken once');
+  // video tools decision 63: a type moved off the Space (the posts back on «ولّد») — its Space results are not put on it
+  const F6 = flowBridge(); F6.outputs[NID(301)] = ['A1', 'A2']; F6.outputs[NID(302)] = []; F6.outputs[NID(303)] = []; F6.outputs[NID(304)] = ['S1']; F6.outputs[NID(305)] = [];
+  const st6: any = cstate52(); st6.w.media.post.model = 'seedream-5-pro';
+  const v6 = setup({ seed: { ...seed, mkt_campaigns: [{ id: CMP, name: 'ك', state: st6, archived_at: null }] }, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: F6.bridge });
+  const r6 = await call(v6.deps, { action: 'bridge_campaign_fetch', campaign_id: CMP }, 'jwt-mkt');
+  assertEquals(r6.body.placed.map((p: any) => [p.piece, p.slide]), [['V1', 0]], 'the post keeps its own image');
 });
 
 Deno.test('bridge_flow with many sized products: more than 20 nodes go up in calls of 12 and are all wired (a call takes 20 at most)', async () => {

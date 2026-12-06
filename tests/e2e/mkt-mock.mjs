@@ -8,7 +8,7 @@
 // mkt.calls, every write the client sent in mkt.writes ({ table, op, ...columns }).
 import { resolvePlan } from '../../supabase/functions/_shared/product-plan.js';
 import { filesLine } from '../../supabase/functions/_shared/agent-files.js';
-import { agentImagePath, agentTitle, campaignGenPath, campaignPathOk, campaignTarget, cleanAgent, cleanBuyer, cleanMarketing, parseAgent, stoppedIn, parseAgentImage, parseBuyer, parseCampaign, parseCampaignEdit, parseMarketing, campaignTargets, flowKey, campaignRefs, placeImage } from '../../supabase/functions/_shared/marketing.js';
+import { agentImagePath, agentTitle, campaignGenPath, campaignPathOk, campaignTarget, cleanAgent, cleanBuyer, cleanMarketing, parseAgent, stoppedIn, parseAgentImage, parseBuyer, parseCampaign, parseCampaignEdit, parseMarketing, campaignTargets, flowKey, campaignRefs, placeImage, mediaModelOf, SPACE_IMG } from '../../supabase/functions/_shared/marketing.js';
 import { BUYER_DEFAULTS, MAX_STEP, budgetPlan, rulesPatch } from '../../supabase/functions/_shared/mkt-ads.js';
 import { PLATFORMS as AD_PLATFORMS, linkAccount, linkPublic, linkReady, parseLink, platformOf } from '../../supabase/functions/_shared/mkt-ads-link.js';
 import { MAX_OPEN_JOBS, cleanScenes, jobView, mixPlan, nextMix, parseVideo, videoPath } from '../../supabase/functions/_shared/mkt-video.js';
@@ -769,7 +769,11 @@ function mktAi(c, b) {
     if (!u || !(isAdmin(u) || hasPerm(u, 'marketing.create') === 'F')) return json(401, { error: 'unauthorized' });
     const camp = typeof b.campaign_id === 'string' ? campaign(b.campaign_id) : null; if (!camp) return json(404, { error: 'not_found' });
     const M = mock.magnific || { linked: false }; H.mgFlows = H.mgFlows || {};
-    const targets = campaignTargets(camp.state);
+    // video tools decision 63: only what is on the Space — an image type whose model is the Space, a video scene whose tool is (its own
+    // pick, else the campaign's) — as the server's onSpace
+    const vtl = ((camp.state.w || {}).media || {}).video || {};
+    const keep = (t, p) => (!p ? false : p.kind === 'فيديو' ? (((p.scenes || [])[t.slide] || {}).pick || {}).tool === 'space' || (!(((p.scenes || [])[t.slide] || {}).pick) && vtl.tool === 'space') : mediaModelOf(camp.state, p.kind) === SPACE_IMG);
+    const targets = campaignTargets(camp.state, keep);
     if (b.action === 'bridge_campaign') {
       if (!targets.length) return json(409, { error: 'nothing' });
       if (!M.linked) return json(503, { error: 'not_linked', status: null, detail: null });

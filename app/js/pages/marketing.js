@@ -228,7 +228,7 @@
   // ---------- phase ط3 (Safwat 6 Dec — «اختبار»; decisions 73–77): the campaign simulated end to end, nothing spent, nothing published ----------
   // the admin's switch («الإعدادات › الربط بالمنصات › وضع الاختبار» — mkt_test_mode) shows the campaign's own switch here; a test
   // campaign says so on top and in «آخر الشغل», its costs say «اختبار», and its publish step is downloads only. Once the server made
-  // anything in it, it stays a test one (0226 — mkt_campaigns_test_keep): «إلغاء الاختبار» asks the server first
+  // anything in it, it stays a test one (0227 — mkt_campaigns_test_keep): «إلغاء الاختبار» asks the server first
   const TM = { on: null, asked: false };
   const testOn = () => { if (!TM.asked && MK() && MK().testMode) { TM.asked = true; MK().testMode().then((v) => { TM.on = v === true; if (TM.on || camp.test) R(); }); } return TM.on === true; };
   const scheduledOf = () => (camp.id && MK() && MK().posts ? MK().posts().filter((x) => x.campaignId === camp.id && x.status !== 'اتحذف').length : 0);

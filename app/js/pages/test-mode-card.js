@@ -1,7 +1,7 @@
 /* «وضع الاختبار» — the card in «الإعدادات › الربط بالمنصات › الذكاء الاصطناعي و API» (phase ط3 — Safwat 6 Dec: «الاختبار … التشغيل من
    الربط بالمنصات»; docs/superpowers/plans/2026-11-30-video-tools.md decision 73). Not a block: block 17 draws it in one line.
    The admin turns it on and off (settings row «test» { on } — IBSettings.save; the server says it to whoever makes campaigns with
-   mkt_test_mode, 0226). While it is on, a campaign has a «خليها اختبار» switch on top; a test campaign runs every step on the test tools
+   mkt_test_mode, 0227). While it is on, a campaign has a «خليها اختبار» switch on top; a test campaign runs every step on the test tools
    (the server's _shared/test-mode.js — Magnific, Higgsfield, the image makers and ElevenLabs answered in their own shapes) with nothing
    spent and nothing published. Turning it off hides the switch only — a test campaign stays a test one.
      IBTestModeCard.card(redraw)   the card (null for a member who is not the admin) */

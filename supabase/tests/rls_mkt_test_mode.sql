@@ -1,6 +1,6 @@
--- RLS / permission tests for 0226_marketing_test_mode (Safwat 6 Dec — «اختبار»: a test campaign is never scheduled or published; once
+-- RLS / permission tests for 0227_marketing_test_mode (Safwat 6 Dec — «اختبار»: a test campaign is never scheduled or published; once
 -- the server made something in it, it stays a test one; mkt_test_mode() says the admin's switch to whoever makes campaigns).
--- Depends on 0001 … 0226. One transaction rolled back; prints NOTICE 'rls_mkt_test_mode: ok' only if every case passed.
+-- Depends on 0001 … 0227. One transaction rolled back; prints NOTICE 'rls_mkt_test_mode: ok' only if every case passed.
 
 begin;
 

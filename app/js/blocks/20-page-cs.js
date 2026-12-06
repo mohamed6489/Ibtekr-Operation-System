@@ -437,6 +437,30 @@
       footer: [Button({ label: 'قفل', attrs: { 'data-pv-close': '' }, onClick: () => m.close() })], onClose: () => document.removeEventListener('keydown', key) });
     m.el.classList.add('pv-modal'); show();
   }
+  // An incoming picture / voice note / video kept on the server (Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها» — decision 3 of
+  // 2026-12-06-wa-incoming-media.md): shown in the bubble itself — the picture, the voice note and the video with the browser's own
+  // player, anything else a file chip. The node is kept per message, so the chat's redraws (every new message) put the SAME node
+  // back and a voice note goes on playing; its link is signed when the bubble comes into view, and again when it ran out.
+  const medEls = new Map(); const medUrls = new Map();
+  const inFetch = (id) => { if (!medUrls.has(id)) medUrls.set(id, A().inboundMediaUrl(id).then((r) => { if (!r.ok) medUrls.delete(id); return r.ok ? r.url : null; }, () => { medUrls.delete(id); return null; })); return medUrls.get(id); };
+  function inMediaEl(id, type, getUrl, fallback) {
+    const key = id + '|' + type; const hit = medEls.get(key); if (hit) return hit;
+    if (medEls.size > 300) medEls.clear();
+    const kind = /^image\//.test(type) ? 'image' : /^audio\//.test(type) ? 'audio' : /^video\//.test(type) ? 'video' : 'file';
+    const open = async () => { const u = await getUrl(); if (u) window.open(u, '_blank', 'noopener'); else K.toast('المرفق مش متاح دلوقتي', 'error'); };
+    const box = h('span', { class: 'bub-inm k-' + kind, 'data-media-in': id, 'data-media-kind': kind });
+    if (kind === 'file') { box.appendChild(Button({ size: 'sm', icon: 'attach', label: 'ملف', attrs: { class: 'btn sm bub-file' }, onClick: open })); medEls.set(key, box); return box; }
+    const el = kind === 'image' ? h('img', { class: 'bub-img', alt: 'صورة' }) : kind === 'audio' ? h('audio', { class: 'bub-audio', controls: '', preload: 'none' }) : h('video', { class: 'bub-video', controls: '', preload: 'metadata', playsinline: '' });
+    let asked = false; let again = 0;
+    const lost = () => { if (fallback) { medEls.delete(key); box.replaceChildren(fallback()); } };
+    const load = (play) => { asked = true; getUrl().then((u) => { if (!u) { lost(); return; } el.src = u; if (play && el.play) { try { const p = el.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* the browser wants a press */ } } }); };
+    // a link that ran out (signed for minutes): one fresh link, at most once a minute
+    el.addEventListener('error', () => { if (!asked || Date.now() - again < 60000) return; again = Date.now(); load(kind !== 'image' && !el.paused); });
+    if (kind === 'image') el.addEventListener('click', open);
+    box.appendChild(el);
+    if (typeof IntersectionObserver === 'function') { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); if (!asked) load(false); } }); io.observe(box); } else load(false);
+    medEls.set(key, box); return box;
+  }
   function Bubble(m, live) {
     if (m.t === 'day') return h('div', { class: 'day' }, h('span', null, m.text));
     if (m.t === 'event') return h('div', { class: 'evt' }, U.TimelineEvent({ text: m.text, time: m.time }));
@@ -444,14 +468,17 @@
     const body = h('div', { class: 'tx' }, m.text);
     // phase 13 T3 (decision 6): our attachment (a thumbnail / a file chip by a signed link), a customer's WhatsApp media (fetched on demand), Messenger attachments
     const openUrl = (u) => { if (u) window.open(u, '_blank', 'noopener'); else K.toast('المرفق مش متاح دلوقتي', 'error'); };
+    const fetchBtn = () => Button({ size: 'sm', icon: 'attach', label: 'تحميل المرفق', attrs: { class: 'btn sm bub-file', 'data-media-in': m.id }, onClick: async () => { const r = await A().inboundMediaUrl(m.id); if (r.ok) openUrl(r.url); else K.toast(r.reason === 'not_linked' ? 'الرقم مش مربوط — مش هنقدر نجيب المرفق' : 'مقدرناش نجيب المرفق من Meta', 'error'); } });
     const att = m.media ? (/^image\//.test(m.media.type) ? (() => { const img = h('img', { class: 'bub-img', alt: m.media.name || 'صورة', loading: 'lazy', 'data-media': m.media.path }); A().mediaUrl(m.media.path).then((u) => { if (u) img.src = u; }); img.addEventListener('click', async () => openUrl(await A().mediaUrl(m.media.path))); return img; })()
         : Button({ size: 'sm', icon: 'attach', label: m.media.name || 'ملف', attrs: { class: 'btn sm bub-file', 'data-media': m.media.path }, onClick: async () => openUrl(await A().mediaUrl(m.media.path)) }))
-      : m.mediaId ? Button({ size: 'sm', icon: 'attach', label: 'تحميل المرفق', attrs: { class: 'btn sm bub-file', 'data-media-in': m.id }, onClick: async () => { const r = await A().inboundMediaUrl(m.id); if (r.ok) openUrl(r.url); else K.toast(r.reason === 'not_linked' ? 'واتساب 1 مش مربوط — مش هنقدر نجيب المرفق' : 'مقدرناش نجيب المرفق من Meta', 'error'); } })
+      : m.inMedia ? inMediaEl(m.id, m.inMedia.type, () => A().mediaUrl(m.inMedia.path))
+      : m.mediaId && /^(image|audio)\//.test(m.mime) ? inMediaEl(m.id, m.mime, () => inFetch(m.id), fetchBtn)
+      : m.mediaId ? fetchBtn()
       : m.attachments && m.attachments.length ? (() => { const pics = m.attachments.filter(isPic); const rest = m.attachments.filter((a) => a.url && !isPic(a));
         return h('div', { class: 'bub-atts' + (pics.length ? ' has-pics' : '') }, pics.length ? h('div', { class: 'bub-pics n' + Math.min(pics.length, 3), 'data-bub-pics': String(pics.length) }, pics.map((a, i) => picThumb(pics, i))) : null,
           rest.map((a, i) => h('a', { class: 'bub-file', href: a.url, target: '_blank', rel: 'noopener' }, Icon('attach', 'sm'), (a.type === 'video' ? 'فيديو' : a.type === 'audio' ? 'صوت' : 'مرفق') + (rest.length > 1 ? ' ' + (i + 1) : '')))); })() : null;
     // the «[صورة]» the server keeps for a message of attachments only stays out when every attachment shows (decision 1)
-    const hideText = !!(m.media && /^📎/.test(m.text || '')) || (m.attachments && m.attachments.length && m.attachments.some(isPic) && m.attachments.every((a) => a.url) && /^(\s*\[[^\]\n]{1,30}\]\s*)+$/.test(m.text || ''));
+    const hideText = !!(m.media && /^📎/.test(m.text || '')) || !!((m.inMedia || (m.mediaId && /^(image|audio)\//.test(m.mime))) && /^\s*\[[^\]\n]{1,30}\]\s*$/.test(m.text || '')) || (m.attachments && m.attachments.length && m.attachments.some(isPic) && m.attachments.every((a) => a.url) && /^(\s*\[[^\]\n]{1,30}\]\s*)+$/.test(m.text || ''));
     const dl = m.delivery === 'read' ? ['✓✓ اتقرت', 'ok'] : m.delivery === 'delivered' ? ['✓✓ اتسلمت', ''] : m.delivery === 'sent' ? ['✓ اتبعتت', ''] : m.delivery === 'queued' ? (live ? null : ['في الطابور — هتتبعت لما القناة تتربط', '']) : m.delivery === 'failed' ? ['فشل الإرسال', 'err'] : null;
     return h('div', { class: 'brow ' + side }, h('div', { class: 'bub b-' + kind },
       m.t === 'note' ? h('div', { class: 'bh t-small' }, 'ملاحظة داخلية · مش بتوصل للعميل') : m.t === 'auto' ? h('div', { class: 'bh t-small' }, Icon('bot', 'sm'), 'رد آلي' + (m.tpl ? ' · قالب «' + m.tpl + '»' : '')) : null,

@@ -126,7 +126,7 @@ export function mktState(opts = {}) {
     rules: { ...BUYER_DEFAULTS, ...(opts.mktRules || {}) }, accountDaily: opts.mktAccountDaily == null ? 1000 : Number(opts.mktAccountDaily),
     // 9.5.5: the video jobs (the bridge's work, finished a poll later), the bridge linked (mktBridge false = not linked), videoDelay = polls a job takes
     videoJobs: (opts.mktVideoJobs || []).map((x, i) => ({ id: i + 1, scene: null, creation_ref: null, status: 'queued', url: null, path: null, bytes: null, duration: null, error: null, data: {}, created_by: null, created_at: now, updated_at: now, done_at: null, polls: 0, ...x })),
-    testMode: !!opts.mktTestMode, // phase ط3: the admin's «وضع الاختبار» (mkt_test_mode — 0227)
+    testMode: !!opts.mktTestMode, // phase ط3: the admin's «وضع الاختبار» (mkt_test_mode — 0229)
     bridge: opts.mktBridge !== false, videoDelay: opts.mktVideoDelay == null ? 1 : Number(opts.mktVideoDelay), videoFail: opts.mktVideoFail || null,
     // the video tools (phase A): opts.mktVideoTools = { linked: [accounts], caps: { tool: { cap, used } }, legacy } (default: Magnific
     // linked with the bridge, no caps; Higgsfield's cap in dollars — phase F), hfUsd = Higgsfield's own price for a clip (USD, its
@@ -429,7 +429,7 @@ export function mktRoute(c) {
     if (name === 'mkt_schedule') {
       if (!publish) return refuse(403, '42501', 'not allowed');
       const camp = open(b.p_campaign); if (!camp) return refuse(404, 'P0002', 'not found');
-      if ((camp.state && camp.state.test === true) || camp.test_used) return refuse(400, '22023', 'invalid: test'); // 0227
+      if ((camp.state && camp.state.test === true) || camp.test_used) return refuse(400, '22023', 'invalid: test'); // 0229
       const items = b.p_items; if (!Array.isArray(items) || !items.length || items.length > 100) return bad('items');
       const keys = []; const plan = [];
       for (const it of items) {

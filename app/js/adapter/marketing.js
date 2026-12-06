@@ -22,7 +22,7 @@
 (function () {
   'use strict';
   const CAMP_COLS = 'id, name, goal, step, scheduled_at, created_by, created_at, updated_at, archived_at, test:state->test'; // test: phase ط3's badge
-  const OPEN_COLS = CAMP_COLS + ', state, test_used'; // test_used: 0227 — the server's mark that a test campaign stays one
+  const OPEN_COLS = CAMP_COLS + ', state, test_used'; // test_used: 0229 — the server's mark that a test campaign stays one
   const POST_COLS = 'id, campaign_id, piece, kind, name, caption, caption_orig, tags, images, platform, day, time, how, status, was_live, post_url, published_at, published_by, deleted_at, created_at, updated_at, '
     + 'src, external_id, thumb, thumb_path, views, reach, likes, comments, shares, saves, eng, stats_at, error, claimed_at'; // thumb_path: 0156
   const BUSY_MS = 5 * 60 * 1000; // a row the server claimed in the last five minutes is being published (0051 mkt_busy)
@@ -536,7 +536,7 @@
   // the scenes written by Claude (decision 59) — the campaign's own AI budget, no credit
   async function videoScenes(cid, piece, voice, notes) { const r = await write(cid, { task: 'scenes', piece, voice: voice === true, notes }); return r.ok ? { ok: true, scenes: r.scenes || [], voice: r.voice || '' } : r; }
 
-  // phase ط3 (decision 73): the admin's «وضع الاختبار» switch as the server says it (mkt_test_mode — 0227; before it = off)
+  // phase ط3 (decision 73): the admin's «وضع الاختبار» switch as the server says it (mkt_test_mode — 0229; before it = off)
   let testOn = null;
   async function testMode(fresh) {
     if (testOn != null && !fresh) return testOn;

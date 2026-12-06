@@ -1629,13 +1629,13 @@ const MG_PH = { start: 'ibtekrQuoteStart', end: 'ibtekrQuoteEnd', video: 'ibtekr
 // ---- phase ط3 (Safwat 6 Dec — «اختبار»; decisions 73–74): a test campaign (its state.test = true — the page's switch, the server
 // never turns one back) runs its whole flow on test-mode.js's tools in the shapes of the real ones: Magnific's MCP and API, Higgsfield,
 // OpenAI / Gemini images, ElevenLabs, their files — nothing asked of a tool, nothing spent, no cap counted (testRun / finishRun); the
-// campaign is marked used once (mkt_campaigns.test_used — it stays a test one for good, 0227) and every answer says test: true
+// campaign is marked used once (mkt_campaigns.test_used — it stays a test one for good, 0229) and every answer says test: true
 const TEST_ACTIONS = ['campaign', 'campaign_edit', 'bridge_campaign', 'bridge_campaign_fetch', 'video_clip', 'video_voice', 'video_music', 'video_upload', 'video_assemble', 'video_poll', 'video_quote', 'video_read', 'video_cancel'];
 async function testCampaign(deps: Deps, args: Json): Promise<boolean> {
   const cid = campaignIdOf(args); if (!cid) return false;
   const { data, error } = await deps.db.from('mkt_campaigns').select('state').eq('id', cid).maybeSingle();
   if (error || !isObj(data) || !isObj(data.state) || data.state.test !== true) return false;
-  try { await deps.db.from('mkt_campaigns').update({ test_used: true }).eq('id', cid).eq('test_used', false); } catch { /* before 0227 */ }
+  try { await deps.db.from('mkt_campaigns').update({ test_used: true }).eq('id', cid).eq('test_used', false); } catch { /* before 0229 */ }
   return true;
 }
 function testDeps(deps: Deps): Deps {

@@ -1,4 +1,4 @@
--- 0227 — «اختبار»: a campaign simulated end to end with nothing spent and nothing published (Safwat 6 Dec — the plan
+-- 0229 — «اختبار»: a campaign simulated end to end with nothing spent and nothing published (Safwat 6 Dec — the plan
 -- docs/superpowers/plans/2026-11-30-video-tools.md, phase ط3, decisions 73–77).
 -- * settings «test» { on }: the admin's switch from «الإعدادات › الربط بالمنصات» (the admin writes it — the settings policies of 0002);
 --   mkt_test_mode() says it to anyone who makes campaigns (the switch at the top of the campaign shows while it is on).
@@ -43,7 +43,7 @@ begin
   if public.has_perm('marketing.publish') <> 'F' then raise exception 'not allowed' using errcode = '42501'; end if;
   select * into c from public.mkt_campaigns where id = p_campaign for update;
   if not found or c.archived_at is not null then raise exception 'not found' using errcode = 'P0002'; end if;
-  -- 0227 (phase ط3, decision 75): a test campaign never reaches the plan or the pages — nothing scheduled from it
+  -- 0229 (phase ط3, decision 75): a test campaign never reaches the plan or the pages — nothing scheduled from it
   if coalesce(c.state ->> 'test', '') = 'true' or c.test_used then raise exception 'invalid: test' using errcode = '22023'; end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 100 then
     raise exception 'invalid: items' using errcode = '22023';

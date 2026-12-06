@@ -754,3 +754,47 @@ test('0215: a member with cs.view never sees «الفريق» nor a team\'s thre
   await expect(P.locator('.seg-b', { hasText: 'الفريق' })).toHaveCount(0);
   expect(await page.evaluate(() => window.IBCS.data.convs.some((c) => c.seg === 'team'))).toBe(false);
 });
+
+// Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها» (2026-12-06-wa-incoming-media.md): an incoming file kept on the server shows
+// in the bubble itself — a picture, a voice note with its player — and a Meta number's picture is fetched as the bubble comes into view
+test('incoming media: a picture and a voice note kept on the server show in the bubble (the same player across a redraw); a Meta picture is fetched by itself', async ({ page }) => {
+  mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 100 000 0001', calls: [] };
+  Object.assign(mock.cs.channels.find((c) => c.id === 'wa1'), { kind: 'meta', status: 'connected', number: '+20 100 000 0001', since: new Date().toISOString() });
+  const conv = mock.cs.conversations.find((c) => c.channel === 'wa1'); conv.external_id = '01200007052'; conv.last_in_at = new Date().toISOString();
+  const at = (s) => new Date(Date.now() - s * 1000).toISOString();
+  const VOICE = 'c7000000-0000-4000-8000-000000000a01'; const PIC = 'c7000000-0000-4000-8000-000000000a02'; const META = 'c7000000-0000-4000-8000-000000000a03'; const FOREIGN = 'c7000000-0000-4000-8000-000000000a04';
+  mock.csMedia.set('inbound/' + VOICE + '.ogg', { type: 'audio/ogg', size: 1, by: null });
+  mock.csMedia.set('inbound/' + PIC + '.jpg', { type: 'image/jpeg', size: 1, by: null });
+  mock.cs.messages.push(
+    { id: VOICE, conversation_id: conv.id, kind: 'in', text: '[رسالة صوتية]', author: null, external_id: 'wa-v1', delivery: null, meta: { kind: 'audio', media_path: 'inbound/' + VOICE + '.ogg', mime: 'audio/ogg' }, created_at: at(40) },
+    { id: PIC, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-p1', delivery: null, meta: { kind: 'image', media_path: 'inbound/' + PIC + '.jpg', mime: 'image/jpeg' }, created_at: at(30) },
+    { id: META, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wamid.m1', delivery: null, meta: { kind: 'image', media_id: '998877665544', mime: 'image/jpeg' }, created_at: at(20) },
+    // a path that is not this message's own is no media (the server's rule, kept by the page too)
+    { id: FOREIGN, conversation_id: conv.id, kind: 'in', text: '[ملف]', author: null, external_id: 'wa-f1', delivery: null, meta: { kind: 'document', media_path: 'inbound/' + PIC + '.jpg', mime: 'image/jpeg' }, created_at: at(10) });
+  await signIn(page, ADMIN);
+  const P = pg(page);
+  await expect(P.locator('.cs-ch .who b')).toHaveText('سلوى زيتوني');
+  const voice = P.locator('[data-media-in="' + VOICE + '"] audio.bub-audio');
+  // the link is asked for when the bubble comes into view — not for every file of a long chat at once
+  await voice.scrollIntoViewIfNeeded();
+  await expect(voice).toHaveAttribute('src', /cs-media\/inbound\/c7000000-0000-4000-8000-000000000a01\.ogg/);
+  await expect(voice).toHaveAttribute('controls', '');
+  await P.locator('[data-media-in="' + PIC + '"]').scrollIntoViewIfNeeded();
+  await expect(P.locator('[data-media-in="' + PIC + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7000000-0000-4000-8000-000000000a02\.jpg/);
+  // the placeholders the server keeps as text stay out when the media shows; a message with no media of its own keeps its text
+  await expect(P.locator('.cs-msgs .tx', { hasText: '[رسالة صوتية]' })).toHaveCount(0);
+  await expect(P.locator('.cs-msgs .tx', { hasText: '[صورة]' })).toHaveCount(0);
+  await expect(P.locator('.cs-msgs .tx', { hasText: '[ملف]' })).toHaveCount(1);
+  await expect(P.locator('[data-media-in="' + FOREIGN + '"]')).toHaveCount(0);
+  // a Meta number's picture: fetched once from the channel when its bubble shows, then the server's own path
+  await P.locator('[data-media-in="' + META + '"]').scrollIntoViewIfNeeded();
+  await expect(P.locator('[data-media-in="' + META + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7000000-0000-4000-8000-000000000a03\.jpg/);
+  expect(mock.cs.messages.find((m) => m.id === META).meta.media_path).toBe('inbound/' + META + '.jpg');
+  // a redraw of the chat (a note written) puts the same player back: a voice note that plays goes on playing
+  await voice.evaluate((el) => { el.dataset.same = '1'; });
+  await P.locator('.cmp-tab.note').click();
+  await P.locator('#cs-ta').fill('ملاحظة بعد الفويس');
+  await P.locator('[data-cmp-send]').click();
+  await expect(P.locator('.cs-msgs .bub', { hasText: 'ملاحظة بعد الفويس' })).toBeVisible();
+  await expect(P.locator('[data-media-in="' + VOICE + '"] audio.bub-audio')).toHaveAttribute('data-same', '1');
+});

@@ -96,6 +96,37 @@ export function parseInbound(b) {
   const at = Number.isFinite(Number(b.at)) && Number(b.at) > 0 ? Number(b.at) : null;
   return { channel: b.channel, jid: String(b.jid), phone, hidden, ext: phone || hidden, id, fromMe: b.fromMe === true, name: cut(b.name, 120).trim() || null, kind, text, at: at == null ? null : at < 1e11 ? at * 1000 : at };
 }
+// A picture, a voice note or a file somebody sent to a QR number (Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها»): the
+// bridge downloads it from WhatsApp and hands the bytes to «media», after the message itself («inbound»). The server keeps the type
+// the BYTES say — never the declared one alone — in the private bucket cs-media, inbound/<message id>.<ext>, and nothing else of it.
+export const MEDIA_MAX = 8 * 1024 * 1024;
+export const MEDIA_EXT = Object.freeze({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'video/mp4': 'mp4', 'application/pdf': 'pdf' });
+const baseType = (v) => String(v ?? '').split(';')[0].trim().toLowerCase();
+/** the type a file's first bytes say, of the ones we keep — null for anything else. `declared` only tells an audio MP4 from a video one */
+export function mediaTypeOf(bytes, declared) {
+  const b = bytes; if (!b || typeof b.length !== 'number' || b.length < 12) return null;
+  const at = (i, t) => { for (let k = 0; k < t.length; k++) if (b[i + k] !== t.charCodeAt(k)) return false; return true; };
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && at(1, 'PNG') && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) return 'image/png';
+  if (at(0, 'GIF87a') || at(0, 'GIF89a')) return 'image/gif';
+  if (at(0, 'RIFF') && at(8, 'WEBP')) return 'image/webp';
+  if (at(0, '%PDF-')) return 'application/pdf';
+  if (at(0, 'OggS')) return 'audio/ogg';
+  if (at(4, 'ftyp')) return /^audio\//.test(baseType(declared)) ? 'audio/mp4' : 'video/mp4';
+  if (at(0, 'ID3')) return 'audio/mpeg';
+  if (b[0] === 0xff && (b[1] & 0xf6) === 0xf0) return 'audio/aac';                       // ADTS: 12 sync bits, layer 00
+  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) !== 0) return 'audio/mpeg'; // an MPEG audio frame, layer 1–3
+  return null;
+}
+/** the bridge's «media» body → { channel, id, mime (declared), data (base64) }, or null. The size is checked on the text first */
+export function parseMedia(b) {
+  if (!isObj(b) || !isBridgeId(b.channel)) return null;
+  const id = str(b.id, 200); if (!/^[A-Za-z0-9_.:-]{4,200}$/.test(id)) return null;
+  const data = typeof b.data === 'string' ? b.data : '';
+  if (data.length < 16 || data.length > Math.ceil(MEDIA_MAX / 3) * 4 + 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return null;
+  return { channel: b.channel, id, mime: baseType(b.mime).slice(0, 80), data };
+}
+
 // The old conversations of a number linked by QR (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): the admin asks for the last
 // 7 / 30 / 90 days (WhatsApp hands a newly linked device about three months), the number is unlinked and scanned again, and the
 // bridge sends what WhatsApp hands it in batches. The ask lives on the number's bridge row (cs_wa_state.history):

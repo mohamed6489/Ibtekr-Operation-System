@@ -170,11 +170,15 @@
     return { last, waiting: status !== 'اتحلت' && since != null ? Math.max(0, Math.floor((N - since) / 60000)) : 0 };
   }
   // shown: the page's messages of the thread when the row comes alone (patchConv) — its times stay its comments'
+  // a WhatsApp chat by a hidden id (cs-wa keeps it as «lid:<digits>» — the person's phone never reaches a linked device): the page
+  // shows «رقم مخفي» beside his WhatsApp name, never the id
+  const HIDDEN_LABEL = 'رقم مخفي';
+  const hiddenExt = (v) => typeof v === 'string' && /^lid:\d{5,20}$/.test(v);
   function toConv(r, msgs, now, shown) {
     const N = now == null ? Date.now() : now; const ws = ms(r.waiting_since); const postId = postIdOf(r);
     const ct = r.seg === 'comments' ? commentTimes(msgs && msgs.length ? msgs : shown || [], r.status, N, ws) : null;
     const last = (ct && ct.last) || ms(r.updated_at) || ms(r.created_at);
-    return { id: r.id, seg: r.seg, platform: r.platform, channel: r.channel, who: r.seg === 'vendors' ? r.vendor_id : r.seg === 'team' ? null : r.customer_id, member: r.seg === 'team' ? r.member_id || null : null, handle: r.handle || null, externalId: r.external_id || null, postId, post: postId ? posts.get(postId) || null : null,
+    return { id: r.id, seg: r.seg, platform: r.platform, channel: r.channel, who: r.seg === 'vendors' ? r.vendor_id : r.seg === 'team' ? null : r.customer_id, member: r.seg === 'team' ? r.member_id || null : null, handle: r.handle || null, externalId: hiddenExt(r.external_id) ? HIDDEN_LABEL : r.external_id || null, hiddenId: hiddenExt(r.external_id), postId, post: postId ? posts.get(postId) || null : null,
       status: r.status, assigneeUid: r.assignee || null, assignee: r.assignee ? nameOf(r.assignee) : UNASSIGNED, outcome: r.outcome || null, tags: Array.isArray(r.tags) ? r.tags.slice() : [],
       lastIn: ms(r.last_in_at), lastOut: ms(r.last_out_at), waiting: ct ? ct.waiting : ws == null || r.status === 'اتحلت' ? 0 : Math.max(0, Math.floor((N - ws) / 60000)), unread: num(r.unread),
       snoozedUntil: r.snoozed_until || null, closedAt: r.closed_at || null, closedBy: r.closed_by || null, createdAt: r.created_at || '', updatedAt: r.updated_at || r.created_at || '',
@@ -406,6 +410,28 @@
   const setConvTags = (convId, tags) => patchConv(convId, { tags: Array.isArray(tags) ? tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 20) : [] }, 'cs.tags', String((tags || []).length));
   const snooze = (convId, untilIso) => patchConv(convId, { status: 'مؤجلة', snoozed_until: untilIso || null }, 'cs.status', 'مؤجلة');
   const setUnread = (convId, n) => patchConv(convId, { unread: Math.max(0, num(n)) }, null);
+  // «رسالة جديدة» to any WhatsApp number (0220 — Safwat 5 Dec «ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي»;
+  // docs/superpowers/plans/2026-12-05-wa-any-number.md): the thread of a phone the member types, on a number linked by QR — the
+  // server finds whose number it is (the maker / the customer / the member, else the number's own thread — no customer is made
+  // here) and gives the thread the person's own reply lands in. Nothing is sent here.
+  const typedPhone = (v) => { const d = String(v == null ? '' : v).replace(/[٠-٩]/g, (ch) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(ch))).replace(/[۰-۹]/g, (ch) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(ch))); const CS = window.IbtekrCS; return CS && CS.normPhone ? CS.normPhone(d) : d.replace(/\D/g, ''); };
+  const phoneOk = (v) => /^(01[0125]\d{8}|[1-9]\d{7,14})$/.test(typedPhone(v));
+  const OPEN_NUMBER_WHY = { 'invalid: phone': 'اكتب الرقم صح — موبايل مصري 01xxxxxxxxx أو رقم دولي بكود البلد', 'invalid: channel': 'الإرسال لرقم جديد من الأرقام المربوطة بالـ QR بس', 'invalid: assigned': 'الرقم ده له محادثة مع عضو تاني في الفريق', 'invalid: limit': 'وصلت لحد 50 رقم جديد في اليوم — ده لحماية الرقم من الحظر. كمّل بكرة' };
+  async function openNumber(channelId, phone) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'network' };
+    if (!can().reply) return { ok: false, reason: 'forbidden' };
+    const ch = data.channels[channelId];
+    if (!ch || ch.kind !== 'qr') return { ok: false, reason: 'invalid', field: 'channel', message: OPEN_NUMBER_WHY['invalid: channel'] };
+    if (ch.aud === 'team' && !can().admin) return { ok: false, reason: 'forbidden' };
+    if (!phoneOk(phone)) return { ok: false, reason: 'invalid', field: 'phone', message: OPEN_NUMBER_WHY['invalid: phone'] };
+    try {
+      const { data: id, error } = await cl.rpc('cs_conv_open_number', { p_channel: channelId, p_phone: typedPhone(phone) });
+      if (error) { const why = OPEN_NUMBER_WHY[String(error.message || '').trim()]; return why ? { ok: false, reason: 'invalid', message: why } : fail(error); }
+      const v = id ? await refreshConv(String(id)) : null; if (!v) return { ok: false, reason: 'forbidden' };
+      log('cs.open', v.seg + ' · ' + v.platform + ' · number', 'cs_conversation', v.id); emit({ conv: v.id });
+      return { ok: true, conv: conv(v.id) || v };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
   // close with an outcome; the customer's mood and the team's rating of the customer (cs_team_ratings) ride along
   async function close(convId, { outcome, mood, rating, note: text } = {}) {
     const v = conv(convId); if (!v) return { ok: false, reason: 'notfound' };
@@ -672,8 +698,22 @@
   async function waStatus() {
     const r = await invoke({ action: 'wa_status' }, 'cs-wa'); if (!r.ok) return r;
     const b = r.body; const states = {};
-    (Array.isArray(b.states) ? b.states : []).forEach((x) => { if (x && isWaId(x.channel)) states[x.channel] = { status: String(x.status || 'offline'), qr: typeof x.qr_svg === 'string' && /^<svg[\s>]/.test(x.qr_svg) ? x.qr_svg : null, phone: x.phone || null, updatedAt: x.updated_at || null }; });
+    (Array.isArray(b.states) ? b.states : []).forEach((x) => { if (x && isWaId(x.channel)) states[x.channel] = { status: String(x.status || 'offline'), qr: typeof x.qr_svg === 'string' && /^<svg[\s>]/.test(x.qr_svg) ? x.qr_svg : null, phone: x.phone || null, updatedAt: x.updated_at || null, history: historyOf(x.history) }; });
     return { ok: true, live: { wa: !!(b.live && b.live.wa), campaigns: !!(b.live && b.live.campaigns) }, states };
+  }
+  // 0219 (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): the admin's ask for a QR number's old conversations — the last 7 / 30 /
+  // 90 days; the number is unlinked and scanned again, and what WhatsApp hands the device is kept (cs-wa wa_history). The state of
+  // an ask (asked · loading · done · expired) and its counts ride with waStatus
+  const HISTORY_DAYS = [7, 30, 90];
+  const historyOf = (h) => (h && typeof h === 'object' && HISTORY_DAYS.includes(Number(h.days)) && ['asked', 'loading', 'done', 'expired'].includes(h.state) ? { days: Number(h.days), state: h.state, count: num(h.count), chats: num(h.chats) } : null);
+  const HISTORY_WHY = { busy: 'فيه تحميل شغّال للرقم ده دلوقتي — استناه يخلص', no_bridge: 'خدمة واتساب لسه ماوصلتش للرقم ده — اربطه بالـ QR الأول', not_qr: 'التحميل ده للأرقام المربوطة بالـ QR بس' };
+  async function waHistory(channel, days) {
+    if (!isWaId(channel)) return { ok: false, reason: 'invalid' };
+    if (!can().admin) return { ok: false, reason: 'forbidden' };
+    if (!HISTORY_DAYS.includes(Number(days))) return { ok: false, reason: 'invalid', field: 'days' };
+    const r = await invoke({ action: 'wa_history', channel, days: Number(days) }, 'cs-wa');
+    if (!r.ok) { const why = HISTORY_WHY[r.code]; return why ? { ok: false, reason: 'invalid', message: why } : r; }
+    log('cs.wa.history', channel + ' · ' + Number(days), 'cs_channel', channel); return { ok: true, days: Number(days) };
   }
   async function waLogout(channel) {
     if (!isWaId(channel)) return { ok: false, reason: 'invalid' };
@@ -1181,7 +1221,7 @@
   const quickList = () => data.quick.map((q) => ({ key: q.key, label: q.label, text: q.text, kind: 'quick' })).concat(data.templates.filter((t) => t.key).map((t) => ({ key: t.key, label: t.name, text: t.body, kind: 'template', id: t.id })));
 
   window.IBCS = { load, clear, subscribe, unsubscribe, check, state: () => st, data, can, agents, customer, shownName, PLACEHOLDER_NAMES, conv, withDays, timeLabel, clock,
-    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
+    send, note, event, setStatus, assign, setConvTags, snooze, setUnread, close, open, openNumber, phoneOk, waHistory, HISTORY_DAYS, refreshConv, sendMedia, mediaUrl, inboundMediaUrl, linkContact, productSearch, createOrder, payLink,
     addCustomer, importCustomers, updateCustomer, setMood, setTags, block, addNote, setOverride, rateCustomer, merge,
     saveSegment, deleteSegment, saveCampaign, setCampaignStatus, deleteCampaign, saveSettings, campaignTest, setLive,
     saveTemplate, deleteTemplate, saveQuick, deleteQuick, saveRule, setRuleOn, deleteRule, ruleRuns, saveAutoSettings, setAutoLive, autoStatus, autoTick, quickList,

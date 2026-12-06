@@ -29,14 +29,78 @@ export function contentOf(message) {
   if (m.protocolMessage || m.reactionMessage || m.senderKeyDistributionMessage) return null; // not a message a person reads
   return { kind: 'other', text: '' };
 }
+// WhatsApp addresses many 1:1 chats by a hidden id («…@lid») instead of the phone (5 Dec — the first linked number: what the other
+// phone wrote never reached the inbox, the bridge kept phone ids only). A person's message in such a chat carries the phone beside it
+// (Baileys 7: key.remoteJidAlt); it is kept per chat, and WhatsApp's own map of hidden ids (lidMapping) is asked for the rest. No
+// phone known → skipped and counted.
+const userOf = (j, server) => { const m = new RegExp('^(\\d{5,20})(?::\\d+)?@' + server + '$').exec(typeof j === 'string' ? j : ''); return m ? m[1] + '@' + server.replace(/\\/g, '') : null; };
+const pnOf = (j) => userOf(j, 's\\.whatsapp\\.net');
+const lidOf = (j) => userOf(j, 'lid');
+export const LID_MAX = 5000;
+/** keep «this hidden id is this phone» (the oldest goes when the map is full) */
+export function learnLid(lids, lid, pn) {
+  const l = lidOf(lid); const p = pnOf(pn);
+  if (!lids || !l || !p) return false;
+  if (!lids.has(l) && lids.size >= LID_MAX) lids.delete(lids.keys().next().value);
+  lids.set(l, p); return true;
+}
+/** the hidden id of a message's chat when it has one (so the caller can ask WhatsApp's own map for its phone), else null */
+export const hiddenOf = (key) => (isObj(key) ? lidOf(String(key.remoteJid ?? '')) : null);
+/** is this WhatsApp id a hidden one (a reply to its thread goes to the id itself — there is no phone to check first) */
+export const isHiddenJid = (jid) => lidOf(jid) !== null;
+/** the phone id of a message's 1:1 chat, or null (a group, a broadcast, a hidden id whose phone is not known yet). The phone beside
+ *  a hidden id: Baileys 7 «remoteJidAlt» (the other side's phone, also on what our own phone wrote), Baileys 6 «senderPn» (the
+ *  sender's — so never on our own message). `me` = our own number: a chat is never with ourselves by mistake */
+export function peerOf(key, lids, me) {
+  if (!isObj(key)) return null;
+  const jid = String(key.remoteJid ?? '');
+  if (/@s\.whatsapp\.net$/.test(jid)) return jid;
+  const lid = lidOf(jid); if (!lid) return null;
+  const alt = pnOf(key.remoteJidAlt) || (key.fromMe !== true ? pnOf(key.senderPn) : null);
+  if (alt && alt !== pnOf(me)) { learnLid(lids, lid, alt); return alt; }
+  return (lids && lids.get(lid)) || null;
+}
 // a Baileys WAMessage → the cs-wa «inbound» body, or null (groups, broadcasts, status, protocol messages)
-export function inboundOf(channel, wm) {
+// `hidden: true` (Safwat 5 Dec «يستقبل جميع الرسائل من جميع البشر»): a hidden id whose phone nobody knows goes as the id itself
+// («…@lid») — cs-wa keeps it as that id's own thread, by the person's WhatsApp name — instead of being skipped
+export function inboundOf(channel, wm, lids, me, { hidden = false } = {}) {
   if (!isObj(wm) || !isObj(wm.key)) return null;
-  const jid = String(wm.key.remoteJid ?? '');
-  if (!/@s\.whatsapp\.net$/.test(jid)) return null;
+  const jid = peerOf(wm.key, lids, me) || (hidden ? hiddenOf(wm.key) : null);
+  if (!jid) return null;
   const c = contentOf(wm.message); if (!c) return null;
   const ts = Number(typeof wm.messageTimestamp === 'object' && wm.messageTimestamp ? wm.messageTimestamp.low ?? wm.messageTimestamp : wm.messageTimestamp);
   return { action: 'inbound', channel, jid, id: String(wm.key.id ?? ''), fromMe: wm.key.fromMe === true, name: wm.key.fromMe ? null : (wm.pushName || null), kind: c.kind, text: c.text, at: Number.isFinite(ts) && ts > 0 ? ts : null };
+}
+// The old conversations of a number (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): WhatsApp hands a newly linked device the
+// recent history once («messaging-history.set» — chats, their names, their messages). While the server wants it (the admin asked,
+// then scanned the QR again) each 1:1 message goes to cs-wa «history» in batches: the same shape as «inbound», at its own time,
+// by the chat's name; nothing older than the days asked for.
+export const HISTORY_BATCH = 100;
+/** the chats' names of one history delivery: phone id / hidden id → the name the phone shows (never a group's) */
+export function namesOf(contacts) {
+  const out = new Map();
+  for (const c of Array.isArray(contacts) ? contacts : []) {
+    if (!isObj(c)) continue;
+    const name = typeof c.name === 'string' ? c.name.trim().slice(0, 120) : '';
+    if (!name) continue;
+    for (const j of [c.id, c.lid, c.phoneNumber]) { const k = pnOf(j) || lidOf(j); if (k && !out.has(k)) out.set(k, name); }
+  }
+  return out;
+}
+/** one message of the history → an item of cs-wa «history», or null (a group, a protocol message, no time, older than `since` —
+ *  seconds). `hidden: true` keeps a hidden id whose phone nobody knows as the id's own thread, as «inbound» does */
+export function historyOf(channel, wm, lids, me, { names = null, since = 0, hidden = false } = {}) {
+  const b = inboundOf(channel, wm, lids, me, { hidden });
+  if (!b || !b.id || b.at == null || b.at < since) return null;
+  const chat = isObj(wm.key) ? lidOf(String(wm.key.remoteJid ?? '')) : null;
+  const name = names ? names.get(b.jid) || (chat ? names.get(chat) : null) || null : null;
+  return { jid: b.jid, id: b.id, fromMe: b.fromMe, name: name || b.name || null, kind: b.kind, text: b.text, at: b.at };
+}
+/** the history's end: the device was linked for this history, and nothing came for a while (3 minutes after the last delivery,
+ *  10 when none came at all) */
+export function historyDone({ wanted, armed, busy, linkedAt, lastAt, now }) {
+  if (!wanted || !armed || busy || !linkedAt) return false;
+  return lastAt ? now - lastAt > 180000 : now - linkedAt > 600000;
 }
 // Baileys' message status (2 server ack, 3 delivered, 4 read, 5 played) → ours
 export const receiptOf = (status) => (status >= 4 ? 'read' : status === 3 ? 'delivered' : null);
@@ -86,6 +150,23 @@ export function sweep(misses, wanted, ended = []) {
   }
   return { remove, misses: next };
 }
+// the state reports of one number (5 Dec — the QR kept vanishing from «ربط»: the heartbeat said «offline» every minute over a QR that
+// waited to be scanned, and a slow «connecting» could land after the QR that followed it)
+/** one call after the other, in the order asked */
+export function inOrder() {
+  let tail = Promise.resolve();
+  return (fn) => { const run = tail.then(fn); tail = run.catch(() => {}); return run; };
+}
+/** the heartbeat's report: a linked number says «connected» with its phone; one that is not linked says again what it said last
+ *  (the QR it shows, «connecting», «offline», «logged_out») — never «offline» over a QR that waits */
+export function beatOf(open, last, phone) {
+  if (open) return { status: 'connected', extra: { phone: phone ?? null } };
+  const was = last && typeof last.status === 'string' && last.status !== 'connected' ? last : null;
+  return was ? { status: was.status, extra: was.extra || {} } : { status: 'offline', extra: {} };
+}
+/** the pause before the next try: 3 s → 60 s while WhatsApp cannot be reached; a QR that came means it was reached (fails = 0 again),
+ *  so a QR nobody scanned in time is followed by a new one after 3 s, not after a minute */
+export const retryMs = (fails) => Math.min(60000, 3000 * 2 ** Math.min(5, Math.max(0, (Number(fails) || 1) - 1)));
 // decision 3 (the number's safety): an automatic message shows «typing…» 2–4 s first, then 20–45 s pass before the next automatic one
 const within = (lo, hi, rand) => Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, Number(rand) || 0)));
 export const typingMs = (rand = Math.random()) => within(2000, 4000, rand);

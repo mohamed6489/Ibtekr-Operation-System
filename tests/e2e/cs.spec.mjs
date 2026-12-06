@@ -695,7 +695,7 @@ test('0215: no orders\' number — no «واتساب الأوردرات» card, 
   await expect(P.locator('[data-channel="wa3"]')).toHaveCount(0);
   await expect(P).not.toContainText('واتساب الأوردرات');
   // the auto-reply's template form keeps its channels (untouched)
-  await page.evaluate(() => { location.hash = '#autoreply-templates'; });
+  await page.evaluate(() => { location.hash = '#settings-autoreply-templates'; }); // the templates' editor lives in «الإعدادات › الرد الآلي › القوالب» (auto-reply live phase 2)
   await page.getByRole('button', { name: 'قالب جديد' }).click();
   const m = page.locator('.modal').last();
   await m.locator('#tp-body').fill('أهلاً ');

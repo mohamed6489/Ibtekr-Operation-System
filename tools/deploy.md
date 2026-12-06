@@ -3273,3 +3273,16 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
      ← `0` · `0` · `17`.
    - `select count(*) from data_wipe_map() where tbl like 'ar\_%';` ← `4`.
 4. **`rls-live`:** `rls_autoreply_live rls_wa_orders`.
+
+#### 2.7.213 «الرد الآلي» على الحي — المرحلة 2: الصفحة الحقيقية والردود الـ 197 والإعدادات (`0223` — صفوت 6 ديسمبر، نفس الخطة القرارات 8–13)
+1. **بعد `0222` بس — طبّق `0223`**: جدول `ar_hidden` (البوكسات اللي اتمسحت فاضية)، والتريجر `ar_items_first_one` («أول رسالة» واحدة لكل
+   جمهور)، و`ar_items_specs` (اللي ماشي على الافتراضي — `security invoker`)، وإشارة التغيير `autoreply` (0104) على `ar_items` / `ar_subs` /
+   `ar_hidden`، والـ 197 رد / استفسار / طلب من البروتوتايب v35 (`tools/autoreply-proto/export.mjs` — بأرقام ثابتة، `on conflict do nothing`)
+   وصف `settings` «ar» بالمفتاح الرئيسي مقفول. **مفيش أي إرسال** — المحرك المرحلة 3، والمفتاح مقفول في الصفحة لحد المرحلة 8.
+2. **ادمج** — الصفحة الجديدة (`app/js/pages/autoreply.js` على `IBAutoReply`) بتحل محل القديمة، و«الإعدادات › التشغيل › الرد الآلي» كارت
+   بتابات (منها «الردود السريعة» و«القوالب» — محرّر قوالب خدمة العملاء نفسه). قبل `0223` الصفحة بتقول «لسه ماتجهّزش» من غير أخطاء.
+3. **اتأكد (قراية):**
+   - `select aud, count(*) from ar_items group by aud order by aud;` ← `customers 48` · `makers 28` · `team 121`.
+   - `select data->>'live' as live, data->>'from' as from_, data->>'to' as to_ from settings where section = 'ar';` ← `false` · `09:00` · `22:00`.
+   - افتح «الرد الآلي» بأدمن: التلات تابات بأعدادها والكروت، و«الإعدادات › التشغيل › الرد الآلي» بيفتح بلينكه.
+4. **`rls-live`:** `rls_autoreply_seed rls_autoreply_live`.

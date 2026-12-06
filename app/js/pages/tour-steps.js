@@ -103,6 +103,8 @@
   const MEMBERS = SET('team', 'الشركة والفريق', 'الفريق والصلاحيات').concat([TAB('الأعضاء')]);
   const PAYSET = SET('payments', 'التشغيل', 'الحسابات والدفع'); const SECSET = SET('security', 'الأمان والبيانات', 'الأمان'); const ACTSET = SET('activity', 'الأمان والبيانات', 'سجل النشاط');
   const DATASET = SET('data', 'الأمان والبيانات', 'البيانات'); const QSET = SET('quick', 'الربط والأدوات', 'الإجراءات السريعة');
+  // «الرد الآلي» (2026-12-06-autoreply-live.md phase 2): its card in «التشغيل» opens its own page of tabs, with one «حفظ» for all of them
+  const ARSET = SET('autoreply', 'التشغيل', 'الرد الآلي');
   const SET_ROW = '#pg-settings table tbody button[aria-label^="إجراءات "]';
   const DEP_MENU = '[data-dep-rule]';
   const depRow = S('اضغط «⋮» على القاعدة اللي عايز تمسحها.', () => { const b = one(DEP_MENU); const tr = b && b.closest('tr'); return tr ? tr.querySelector('button[aria-label^="إجراءات"]') : null; },
@@ -195,6 +197,8 @@
   const setSave = (text) => S(text || 'اضغط «حفظ» فوق — من غيره التغيير مش هيتحفظ.', () => one('[data-set-save]'), { skip: () => !setDirty(), wait: () => !setDirty(), waitText: 'بنحفظ…', prefer: 'below' });
   // «وقت الهدوء»'s own «حفظ»: on once something changed, and while it saves
   const quietDirty = () => { const b = one('#pg-settings [data-nq-save]'); return !!b && (!b.disabled || b.hasAttribute('data-nq-busy')); };
+  // «الرد الآلي»'s own «حفظ»: on once a tab changed something (its «تغييرات مش محفوظة» shows)
+  const arDirty = () => !!one('#pg-settings [data-ars-dirty]:not([hidden])');
 
   const TOURS = {
     // المنتجات
@@ -412,6 +416,14 @@
       CARD('حسابات الشركة', 'الحسابات اللي الفلوس بتتحرك منها — من «+ حساب».'),
       CARD('تحويل مستحقات المبتكرين', '«يُحوَّل بعد حالة» و«الحد الأدنى للتحويل» و«دورية التحويل — أيام في الشهر» وطريقة التحويل.'),
       CARD('الفاتورة وكشف الحساب', 'لغة الفاتورة واللي بيظهر في كشف الحساب — و«معاينة» بتوريك شكله.'), setSave()]) },
+    // «الرد الآلي» (2026-12-06-autoreply-live.md phase 2): the tabs of its settings page as the screen names them, and its one «حفظ»
+    'set.autoreply': { title: 'إزاي أظبط الرد الآلي (المواعيد، الأرقام، الموافقة، سلوك المحادثة)', done: 'كده شفت إعدادات الرد الآلي ✓ — و«حفظ» واحد بيحفظ التابات كلها.', steps: ARSET.concat([
+      CARD('التشغيل', 'المفتاح الرئيسي للرد الآلي — وهو مقفول مفيش أي رسالة بتتبعت لحد.'),
+      CARD('مواعيد الشغل', '«من» و«لحد» بتوقيت القاهرة، واللي بيحصل «برّه المواعيد».'),
+      TAB('الأرقام والقنوات'), CARD('الأرقام والقنوات', 'كل رقم بنوعه وربطه وحالته — و«الحد في اليوم» و«يرد آليًا» لكل واحد.'),
+      TAB('الموافقة'), CARD('الافتراضي للعملاء والمبتكرين', '«وقت الإرسال» و«الموافقة» اللي أي رد أو طلب جديد بيبدأ عليهم — «تعديل» على أي واحد.'),
+      TAB('سلوك المحادثة'), CARD('سلوك المحادثة', 'إمتى السيستم يسكت بعد رد الموظف، وكلمات «عايز أكلم حد».'),
+      S('اضغط «حفظ» — من غيره التغيير مش هيتحفظ.', inSet('[data-ars-save]'), { skip: () => !arDirty(), wait: () => !arDirty(), waitText: 'بنحفظ…', prefer: 'below' })]) },
     'set.security': { title: 'إزاي أعدّل إعدادات الأمان (التحقق بخطوتين، الجلسات، قفل الدخول)', done: 'اتحفظ ✓', steps: SECSET.concat([
       CARD('حسابي', 'كلمة السر والتحقق بخطوتين بتوعك — من «افتح ملفي».'),
       CARD('الجلسات النشطة', 'الأجهزة اللي داخلة بحسابك — و«خروج من كل الأجهزة الأخرى».'),
@@ -437,7 +449,8 @@
     ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration']],
       ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
     ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
-      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']]]],
+      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
+      ['autoreply', 'الرد الآلي', ['set.autoreply']]]],
     ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
   // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
@@ -464,6 +477,7 @@
     ['set.security', /قفل (ال)?دخول|(ال)?تحقق بخطوتين|(ال)?جلسات|انتهاء (ال)?جلسه|اعدادات (ال)?امان|سياسات (ال)?شركه/],
     ['set.payments', /حسابات (ال)?شركه|دوريه (ال)?تحويل|كشف (ال)?حساب|(ال)?فاتوره|اعدادات (ال)?(حسابات|دفع)|مستحقات (ال)?مبتكرين/],
     ['set.inventory', /(ال)?سحب (ال)?تلقائي|اعدادات (ال)?مخزن|اماكن (ال)?مخزن/],
+    ['set.autoreply', /(اعدادات|اظبط|ظبط|اشغل|شغل|اقفل|قفل|مواعيد) (ال)?رد (ال)?الي|(ال)?رد (ال)?الي (شغال|مقفول|متوقف)/],
     ['set.makers', /قواعد (ال)?تاخير|مده (ال)?تصنيع|(ال)?خصم (ال)?وهمي|اعدادات (ال)?مبتكرين/],
     ['set.brand', /(ال)?هويه (ال)?بصريه|(^|\s)(ال)?لوجو(\s|$)|الوان (ال)?(موقع|سيستم|براند)|(^|\s)(ال)?خطوط(\s|$)|favicon|شاشه (ال)?تحميل/],
     ['set.hr', /يوم (ال)?صرف|ايام (ال)?شغل|ساعات (ال)?عمل|مدير(ي)? (ال)?(دور|ادوار)|قواعد (ال)?تقييم|اعدادات (ال)?موارد/],

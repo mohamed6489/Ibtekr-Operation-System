@@ -108,3 +108,17 @@ test('4a: a follow-up choice asks about the same thing; «pick:order» keeps the
   // a message the system knows otherwise is that, not the product
   const w = A4('customers', 'عايز اكلم حد', { state: need }); assert.equal(w.what, 'handoff');
 });
+
+// ---------------------------------------------------------------- 4b (decisions 25–28): the makers' own
+test('4b: a maker\'s inquiry → `ask` (the maker\'s fallback is «متابعة المبتكرين»); «period:<key>» answers the inquiry that asked for that period', () => {
+  const B = (text, o) => run('makers', text, Object.assign({ answer: ['customers', 'makers'] }, o || {}));
+  const b = B('رصيدي كام'); assert.equal(b.what, 'ask'); assert.deepEqual(b.ask, { el: 'accounts', d: 'balance', mode: '', retry: false });
+  assert.deepEqual(b.fallback.handoff, { role: 'vendors_followup', level: 'all' });
+  const m = B('حركات حسابي'); assert.deepEqual([m.ask.el, m.ask.d], ['accounts', 'moves']);
+  const st = Object.assign({}, m.state, { choices: [{ label: 'الشهر ده', to: 'period:month' }] });
+  const p = B('1', { state: st }); assert.equal(p.what, 'ask'); assert.equal(p.item.id, m.item.id); assert.equal(p.ask.period, 'month');
+  const t = B('الشهر ده', { state: st }); assert.equal(t.ask.period, 'month', 'the choice typed by its name');
+  // a follow-up of «الأوردرات الجديدة» → the late ones
+  const n = B('عندي اوردرات جديدة؟'); const late = n.say[0].choices.find((c) => c.to === 'ask:subs:delay'); assert.ok(late);
+  const l = B('1', { state: n.state }); assert.deepEqual([l.what, l.ask.el, l.ask.d], ['ask', 'subs', 'delay']);
+});

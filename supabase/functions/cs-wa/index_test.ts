@@ -92,6 +92,12 @@ Deno.test('inbound on wa2: a maker by phone (or alt phone); an unknown number sh
   assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0BBB3', fromMe: true, text: 'تمام شكرًا' })).body.kind, 'own');
   assertEquals([db.row('cs_messages', '00000000-0000-4000-8000-0000000000f1').external_id, db.row('cs_messages', '00000000-0000-4000-8000-0000000000f1').delivery], ['3EB0BBB3', 'sent']);
   assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0BBB4', fromMe: true, text: 'من الموبايل' })).body.kind, 'echo');
+  // a kind the bridge does not know (1.2.2): «[رسالة]», with the names of its parts beside it — and nothing else of the body
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0BBB5', kind: 'other', text: '', node: 'eventMessage', extra: 'x' });
+  const odd = db.rows('cs_messages').find((m: any) => m.external_id === '3EB0BBB5');
+  assertEquals([odd.text, odd.meta], ['[رسالة]', { kind: 'other', node: 'eventMessage' }]);
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0BBB6', fromMe: true, kind: 'other', text: '', node: 'bad name!' });
+  assertEquals(db.rows('cs_messages').find((m: any) => m.external_id === '3EB0BBB6').meta, { echo: true, kind: 'other' });
 });
 
 Deno.test('outbox: the queued messages of the channel with the WhatsApp id, claimed (not handed twice in two minutes); sent / failed', async () => {

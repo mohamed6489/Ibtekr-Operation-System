@@ -94,8 +94,13 @@ export function parseInbound(b) {
   const t = cut(b.text, MAX_TEXT).replace(/\u0000/g, '').trim();
   const text = t || (kind !== 'text' ? KIND_LABEL[kind] : '') || '[رسالة]';
   const at = Number.isFinite(Number(b.at)) && Number(b.at) > 0 ? Number(b.at) : null;
-  return { channel: b.channel, jid: String(b.jid), phone, hidden, ext: phone || hidden, id, fromMe: b.fromMe === true, name: cut(b.name, 120).trim() || null, kind, text, at: at == null ? null : at < 1e11 ? at * 1000 : at };
+  // a kind the bridge does not know («other» — the inbox shows «[رسالة]»): the names of the message's parts, WhatsApp's own field
+  // names and nothing else (bridge 1.2.2), kept beside it so the shape can be told
+  const node = kind === 'other' && typeof b.node === 'string' && /^[A-Za-z0-9]{1,40}(,[A-Za-z0-9]{1,40}){0,2}$/.test(b.node) ? b.node : null;
+  return { channel: b.channel, jid: String(b.jid), phone, hidden, ext: phone || hidden, id, fromMe: b.fromMe === true, name: cut(b.name, 120).trim() || null, kind, node, text, at: at == null ? null : at < 1e11 ? at * 1000 : at };
 }
+/** what a message's row keeps of its kind: the kind, and an unknown kind's parts' names */
+export const kindMeta = (ev) => (ev.node ? { kind: ev.kind, node: ev.node } : { kind: ev.kind });
 // A picture, a voice note or a file somebody sent to a QR number (Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها»): the
 // bridge downloads it from WhatsApp and hands the bytes to «media», after the message itself («inbound»). The server keeps the type
 // the BYTES say — never the declared one alone — in the private bucket cs-media, inbound/<message id>.<ext>, and nothing else of it.

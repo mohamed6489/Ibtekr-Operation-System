@@ -346,11 +346,11 @@ test('ز2: defaultOf reads the default for new campaigns against the catalog —
 // phase ط1 (Safwat 6 Dec — decisions 64–66): the video's type instead of its way, the three tools shown, a model's durations
 test('ط1: the three types on their ways, an old campaign\'s type, the tools shown in Safwat\'s order, a model\'s durations', () => {
   const plain = (x) => JSON.parse(JSON.stringify(x));
-  assert.deepEqual(plain(V.TYPES).map((t) => [t.id, t.label, t.way, t.soon]), [['chain', 'مشاهد متصلة', 'firstlast', false], ['apart', 'مشاهد منفصلة', 'image', false], ['full', 'فيديو كامل', 'refimg', true]]);
+  assert.deepEqual(plain(V.TYPES).map((t) => [t.id, t.label, t.way, t.soon]), [['chain', 'مشاهد متصلة', 'firstlast', false], ['apart', 'مشاهد منفصلة', 'image', false], ['full', 'فيديو كامل', 'refimg', false]]);
   assert.deepEqual(['chain', 'apart', 'full', 'nope', undefined].map(V.typeWay), ['firstlast', 'image', 'refimg', 'image', 'image']);
-  // an old campaign: chained clips or a start + end frame = connected, the rest separate; «فيديو كامل» waits for ط2
+  // an old campaign: chained clips or a start + end frame = connected, the rest separate; «فيديو كامل» open from ط2 (decision 69)
   assert.deepEqual([{ method: 'chained' }, { way: 'firstlast' }, { way: 'refimg' }, { way: 'text' }, {}, null, { type: 'apart', method: 'chained' }, { type: 'chain' }, { type: 'full' }].map(V.typeOf),
-    ['chain', 'chain', 'apart', 'apart', 'apart', 'apart', 'apart', 'chain', 'apart']);
+    ['chain', 'chain', 'apart', 'apart', 'apart', 'apart', 'apart', 'chain', 'full']);
   assert.deepEqual(plain(V.SHOWN), ['magnific', 'space', 'higgsfield']);
   assert.deepEqual(['magnific', 'space', 'higgsfield', 'veo', 'fal', 'runway', 'kling'].map(V.shown), [true, true, true, false, false, false, false]);
   for (const id of V.SHOWN) for (const t of V.TYPES.filter((x) => !x.soon)) assert.ok(V.modelsFor(id, t.way).length, id + ' makes ' + t.id);

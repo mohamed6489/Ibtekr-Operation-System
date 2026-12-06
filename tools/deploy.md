@@ -3262,7 +3262,19 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
      ألوان الموقع.
 5. **`rls-live`:** `rls_products_details`.
 
-#### 2.7.212 واتساب بالـ QR — استقبال من أي حد و«رسالة جديدة» لأي رقم (`0219` و`0220` — صفوت 5 ديسمبر، `docs/superpowers/plans/2026-12-05-wa-any-number.md`)
+#### 2.7.212 «الرد الآلي» على الحي — المرحلة 1: الداتابيز (`0222` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md`)
+1. **طبّق `0222`** — مفيش دالة ولا صفحة بتقراه لسه (المرحلة 2 والمرحلة 3). بيعمل جداول `ar_subs` / `ar_items` / `ar_approvals` / `ar_learned` /
+   `ar_runs` / `ar_states` بصلاحياتها، و`ar_settings()` / `ar_approvals_list()` / `ar_learned_decide()`، وبيمسح القواعد والقوالب القديمة كلها
+   (القرار 4 — `cs-auto` اللي شغّال كل 5 دقايق بيلاقيها فاضية فمابيبعتش حاجة، وده نفس اللي كان بيحصل والمفتاح مقفول)، وبيضيف 12 رد سريع
+   للفريق (الـ 5 القديمة زي ما هي)، و`data_wipe_map()` / `data_cleanup()` من نسخة الحي (`0213`) + جداول الرد الآلي.
+2. **ادمج** (مفيش حاجة في الصفحة بتتغيّر — صفحة «الرد الآلي» القديمة بتعرض جداولها فاضية لحد المرحلة 2).
+3. **اتأكد (قراية):**
+   - `select (select count(*) from cs_auto_rules) as rules, (select count(*) from cs_templates) as templates, (select count(*) from cs_quick_replies) as quick;`
+     ← `0` · `0` · `17`.
+   - `select count(*) from data_wipe_map() where tbl like 'ar\_%';` ← `4`.
+4. **`rls-live`:** `rls_autoreply_live rls_wa_orders`.
+
+#### 2.7.213 واتساب بالـ QR — استقبال من أي حد و«رسالة جديدة» لأي رقم (`0219` و`0220` — صفوت 5 ديسمبر، `docs/superpowers/plans/2026-12-05-wa-any-number.md`)
 الرسايل اللي واتساب بيدّيها برقم مخفي (`…@lid`) بقت بتدخل في محادثة لوحدها، و«رسالة جديدة» من رقم مربوط بالـ QR بتاخد أي رقم واتساب بيتكتب.
 1. **`cs-wa`** (workflow «Deploy functions» بـ `function = cs-wa`) — اتنشر 5 ديسمبر: محادثة الرقم المخفي، والمحادثة المفتوحة باليد بتاخد أول رد، ومحادثة عملاء مفتوحة برقمها بتاخد عميلها مع أول رد.
 2. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-6.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-6.tar.gz && cd wa-bridge && sudo bash setup.sh` — بيحتفظ بالـ `.env` والجلسة المربوطة (Baileys 7.0.2).

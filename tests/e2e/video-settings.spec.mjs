@@ -59,10 +59,10 @@ test('ز2 decisions 45–47 / ط1: the video tab — the default by «نوع ا�
   await expect(tools.locator('[data-vs-tool="higgsfield"]')).toContainText('سقف');
   await expect(tools.locator('[data-vs-tool="higgsfield"]')).toContainText('مشاهد متصلة');
   await expect(tools.locator('[data-vs-helper="voice"]')).toContainText('ElevenLabs');
-  // the default (phase ط1 — decision 64): «نوع الفيديو» — the two types and «فيديو كامل» soon; the three tools in the tool menu
+  // the default (phase ط1 — decision 64): «نوع الفيديو» — the three types («فيديو كامل» open from ط2 — decision 69); the three tools in the tool menu
   const T = await options(page, 'vs-way');
-  expect(T.map((x) => [x.name, x.locked])).toEqual([['مشاهد متصلة', false], ['مشاهد منفصلة', false], ['فيديو كامل', true]]);
-  expect(T[2].hint).toBe('قريبًا');
+  expect(T.map((x) => [x.name, x.locked])).toEqual([['مشاهد متصلة', false], ['مشاهد منفصلة', false], ['فيديو كامل', false]]);
+  expect(T[2].hint).not.toBe('قريبًا');
   await pick(page, 'vs-way', 'مشاهد متصلة');
   const L = await options(page, 'vs-tool');
   expect(L.map((x) => [x.name, x.locked, x.hint])).toEqual([['Magnific (بكريدت الحساب)', false, 'مربوط'], ['Magnific (الـ Space — من غير كريدت)', false, 'مربوط'], ['Higgsfield', false, 'مربوط']]);

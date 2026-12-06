@@ -1,7 +1,7 @@
--- Tests for 0225 (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 4 — 4a): «الرد الآلي» reads a customer's own orders.
+-- Tests for 0226 (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 4 — 4a): «الرد الآلي» reads a customer's own orders.
 --   * ar_customer_orders(customer): his orders by his number — not another's, not a deleted one, none for a merged customer;
 --   * the server only: no member (authenticated) runs it.
--- Depends on 0001 … 0225. One transaction, rolled back; NOTICE 'rls_autoreply_reads: ok' only if every case passed. Live-safe: made-up orders.
+-- Depends on 0001 … 0226. One transaction, rolled back; NOTICE 'rls_autoreply_reads: ok' only if every case passed. Live-safe: made-up orders.
 
 begin;
 

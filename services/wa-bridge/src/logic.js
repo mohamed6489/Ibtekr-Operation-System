@@ -175,5 +175,56 @@ export const autoGapMs = (rand = Math.random()) => within(20000, 45000, rand);
 export const nextCampaignDelay = (answer) => {
   const w = Number(answer && answer.wait_ms);
   if (answer && Array.isArray(answer.items) && answer.items.length) return 5000;
+  if (answer && (answer.reason === 'not_live' || answer.reason === 'audience')) return 60000; // no campaign can run on this number now: once a minute is enough
   return Number.isFinite(w) && w > 0 ? Math.min(60000, Math.max(2000, w)) : 15000;
 };
+
+// ---------------------------------------------------------------- the instant line (0225 — Safwat 6 Dec «ما نخليه لحظي»)
+// The bridge asked cs-wa «outbox» every 3 s for each number. Now the database broadcasts «poke» { ch } on a Realtime topic when a
+// message is queued, and the bridge asks at once; without a proven line it asks every 3 s as before, with one once a minute.
+
+/** cs-wa's «channels» answer → where to listen ({ url, key, topic }), or null: no line (an older cs-wa, or one before 0225) */
+export function liveOf(answer) {
+  const l = answer && answer.live;
+  if (!l || typeof l !== 'object') return null;
+  const url = String(l.url || '').replace(/\/+$/, ''); const key = String(l.key || ''); const topic = String(l.topic || '');
+  if (!/^https:\/\/[a-z0-9.-]+$/i.test(url) || key.length < 20 || key.length > 4000 || !/^wa-[0-9a-f]{64}$/.test(topic)) return null;
+  return { url, key, topic };
+}
+/** a broadcast's payload → { channel } (a number has something to send) or { test } (the line's own test coming back), else null */
+export function pokeOf(payload) {
+  const ch = payload && typeof payload.ch === 'string' ? payload.ch : '';
+  if (isNumberId(ch)) return { channel: ch };
+  const t = /^t:([a-z0-9]{8,32})$/.exec(ch);
+  return t ? { test: t[1] } : null;
+}
+/** a wait that a poke ends early: wait(ms) → 'poke' | 'time'; a poke that came while nobody waited ends the next wait at once */
+export function waker() {
+  let pending = false; let release = null;
+  return {
+    poke() { if (release) { const r = release; release = null; r('poke'); } else pending = true; },
+    wait(ms) {
+      if (pending) { pending = false; return Promise.resolve('poke'); }
+      return new Promise((resolve) => {
+        const t = setTimeout(() => { if (release === done) release = null; resolve('time'); }, ms);
+        const done = (why) => { clearTimeout(t); resolve(why); };
+        release = done;
+      });
+    },
+  };
+}
+/** the line's proof: trusted only while the bridge's own test came back lately (ttlMs) — a line that is joined but silent is not */
+export function proof({ ttlMs = 11 * 60000, random = Math.random } = {}) {
+  let nonce = null; let at = 0;
+  return {
+    ask() { let n = ''; while (n.length < 16) n += Math.floor(random() * 36 ** 6).toString(36); nonce = n.slice(0, 16); return nonce; },
+    got(n, now) { if (!nonce || n !== nonce) return false; nonce = null; at = now; return true; },
+    drop() { nonce = null; at = 0; },
+    ok(now) { return at > 0 && now - at < ttlMs; },
+  };
+}
+/** how long before the next «outbox»: a minute on a proven line with nothing in hand; 3 s without one, or right after a send */
+export const outboxWaitMs = (instant, got) => (instant && !got ? 60000 : 3000);
+/** the once-a-minute ask found a member's reply that no poke announced: the line missed it — trust it no more until it proves itself */
+export const missedPoke = ({ why, instant, got, items }) => why === 'time' && instant === true && !got && Array.isArray(items) && items.some((m) => m && !m.auto);
+

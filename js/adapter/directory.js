@@ -62,6 +62,7 @@
     if (window.IBProducts) quiet(() => window.IBProducts.clear()); // phase 5: loaded by the products page, forgotten here
     if (window.IBReportDefs) quiet(() => window.IBReportDefs.clear()); // 0195: the saved reports, loaded when a page asks for them
     if (window.IBCS) quiet(() => window.IBCS.clear()); // phase 6 (unsubscribes too)
+    if (window.IBAutoReply) quiet(() => window.IBAutoReply.clear()); // the auto-reply on live (loaded by its page)
     if (window.IBInventory) quiet(() => window.IBInventory.clear()); // phase 7
     if (window.IBLost) quiet(() => window.IBLost.clear()); // the meeting 23 Nov #39
     if (window.IBTickets) quiet(() => window.IBTickets.clear()); // phase 8 (unsubscribes too)

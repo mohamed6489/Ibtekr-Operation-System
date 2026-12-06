@@ -93,7 +93,9 @@
     try { if (V && V.all) { s.makers = V.all().map((v) => ({ name: v.name, label: v.label || null, labelName: v.label && V.labelName ? V.labelName(v.label) || '' : '', at: v.labelAt || '' }));
       s.labelName = (k) => (V.labelName ? V.labelName(k) || '' : ''); } } catch (e) { /* the makers are not loaded */ }
     try { const P = w.IBProducts; if (P && P.list && (!P.state || P.state() === 'ready')) s.products = P.list().map((p) => ({ name: p.nameEn || p.nameAr || p.sku || '', sku: p.sku || '', cats: Array.isArray(p.cats) ? p.cats : [],
-      stock: p.manageStock ? Number(p.stock) || 0 : null, out: p.stockStatus === 'outofstock' || (p.manageStock && (Number(p.stock) || 0) <= 0), vendorId: p.vendorId })); } catch (e) { /* the products are not loaded */ }
+      stock: p.manageStock ? Number(p.stock) || 0 : null, out: p.stockStatus === 'outofstock' || (p.manageStock && (Number(p.stock) || 0) <= 0), vendorId: p.vendorId,
+      // «التفاصيل» (Safwat 5 Dec — 0221): the price now (the sale price, a variable product's lowest), the weight and the site's attributes
+      price: p.price != null ? p.price : p.sale != null ? p.sale : p.regular != null ? p.regular : null, weight: p.weight || '', attrs: p.attrs || {} })); } catch (e) { /* the products are not loaded */ }
     const H = w.IBHR; if (H && H.data) { s.hrRequests = H.data.requests || []; s.overtime = H.data.overtime || [];
       // the team's states (Safwat 29 Nov — his drawing of «أعضاء الفريق» / «طلبات الفريق»): the attendance days, today's state per member, the
       // staff, the evaluations and the leave types — the HR page's own rows under the member's rights
@@ -184,6 +186,20 @@
   FETCH.sales = async (cl, s, range) => { const w = root || {}; const D = w.IbtekrDomain; if (!D || !D.liveSeed) return;
     let r = range && range.from && range.to ? range : null; if (!r && D.presetRange) { try { r = D.presetRange('max', s.today); } catch (e) { r = null; } } if (!r) return;
     const rows = await salesOf(w, r.from, r.to); s.salesSeed = D.liveSeed({ sales: rows }); s.salesRange = { from: r.from, to: r.to }; };
+  // «الرد الآلي» (Safwat 6 Dec — docs/superpowers/plans/2026-12-06-autoreply-alerts.md): the page's own data under the member's rights
+  // (IBAutoReply — the approvals he may see, what was learned, the engine's log of the report's period, 30 days when none — 90 at most);
+  // kept without a customer's words or a reply's text: a title, who asked, the channel, the kind and the code
+  FETCH.autoreply = async (cl, s, range) => { const w = root || {}; const A = w.IBAutoReply; if (!A || !A.load) return;
+    if (A.state && A.state() !== 'ready') { try { await A.load(); } catch (e) { /* its rows stay empty */ } }
+    const today = String(s.today || '').slice(0, 10); const to = range && range.to ? range.to : today;
+    const from = range && range.from ? range.from : new Date(Date.parse(to + 'T00:00:00Z') - 30 * 86400000).toISOString().slice(0, 10);
+    if (A.ensureRuns && /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to)) { try { await A.ensureRuns(from, to); } catch (e) { /* the window read so far */ } }
+    s.arApprovals = (A.approvals ? A.approvals() : []).map((a) => ({ title: a.title, party: a.party, aud: a.aud, status: a.status, timeout: a.timeout_at, at: a.created_at, decidedBy: a.decided_by }));
+    s.arLearned = (A.learned ? A.learned() : []).map((x) => ({ aud: x.aud, how: x.how, status: x.status, at: x.created_at }));
+    s.arRuns = (A.runs ? A.runs() : []).map((x) => ({ at: x.at, aud: x.aud, channel: x.channel, conv: x.conversation_id, item: x.item_id, what: x.what, result: x.result, code: x.code }));
+    const ch = w.IBCS && w.IBCS.data && w.IBCS.data.channels ? w.IBCS.data.channels : {};
+    s.arChannel = (id) => { const c = ch && ch[id]; return (c && c.name) || id || '—'; }; // its name — never its number
+  };
   const LINK_NAME = { woo: 'الموقع (WooCommerce)', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini', elevenlabs: 'ElevenLabs', higgsfield: 'Higgsfield', magnific_api: 'Magnific', resend: 'الإيميل (Resend)', bosta: 'بوسطة' };
   /** gather() and the server reads the report's parts need — a Promise of the sources. */
   async function gatherFor(parts, range) {

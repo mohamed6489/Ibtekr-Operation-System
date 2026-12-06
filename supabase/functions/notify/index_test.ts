@@ -1513,3 +1513,71 @@ Deno.test('0218: «تحديث › مرتجع يحتاج فحص» — the returns
     assertEquals(s.db.rows('alerts').map((a: any) => a.hide_at), ['2026-11-08T08:15:00.000Z'], type + ': hidden once inspected');
   }
 });
+
+// Safwat 6 Dec («نعمل قسم تنبيهات للرد الالي ونحط الرد الالي عنصر» — docs/superpowers/plans/2026-12-06-autoreply-alerts.md): each type its
+// table; an approval reaches only who may decide it (its roles × level, «@self» = the requester's role) and the admin; the team's own
+// things the admin only; «تحديث» from the engine's own look (the first look says nothing); never a phone or a number of ours
+Deno.test('«الرد الآلي» — the approvals to their deciders, what was learned, the sending log and the setup\'s changes; the team\'s the admin\'s only; no phone', async () => {
+  const C1 = '00000000-0000-4000-8000-00000000c001'; const C2 = '00000000-0000-4000-8000-00000000c002'; const C3 = '00000000-0000-4000-8000-00000000c003'; const C4 = '00000000-0000-4000-8000-00000000c004'; const C5 = '00000000-0000-4000-8000-00000000c005';
+  const CU1 = '00000000-0000-4000-8000-00000000cu01'.replace('cu', 'dd'); const I = (n: number) => '00000000-0000-4000-8000-0000000001' + String(n).padStart(2, '0');
+  const ST: Record<string, string[]> = { approvals: ['new', 'near', 'expired', 'unsaved', 'rejected'], learned: ['unknown', 'pending'], sending: ['failed', 'held', 'cap', 'handoff', 'ext'],
+    update: ['item_add', 'item_edit', 'item_delete', 'item_on', 'item_off', 'live_on', 'live_off'] };
+  const rules = Object.entries(ST).flatMap(([ty, L]) => L.map((st) => rule('r-' + st, { name: st, element: 'autoreply', type: ty, state: st, roles: ty === 'approvals' ? ['admin', 'cs', 'ops'] : ['admin', 'cs'],
+    instant: st !== 'pending', at: '09:00', show: 'until_read', hours: 2, last_run: st === 'pending' ? null : '2026-11-08T07:45:00.000Z' })));
+  const s = withRules(rules, (seed) => {
+    seed.roles.find((r: any) => r.id === 'ops').permissions['cs.view'] = 'F'; // the returns' approvers (ops + cs) see the customer service
+    const ap = (id: string, x: any) => ({ id, aud: 'customers', title: 'إلغاء الأوردر #1001', roles: ['cs'], level: 'all', member_id: null, customer_id: CU1, vendor_id: null, status: 'pending', timeout_at: null, decided_by: null, decided_at: null, created_at: '2026-11-08T07:00:00Z', ...x });
+    seed.ar_approvals = [ap('a1', { created_at: '2026-11-08T07:50:00Z', timeout_at: '2026-11-08T08:30:00Z' }), ap('a2', { roles: ['ops', 'cs'], title: 'استرجاع #1002', timeout_at: '2026-11-08T08:05:00Z' }),
+      ap('a3', { created_at: '2026-11-08T07:20:00Z', timeout_at: '2026-11-08T07:55:00Z' }), ap('a4', { status: 'approved', decided_by: CS, decided_at: '2026-11-08T07:00:00Z' }),
+      ap('a5', { status: 'rejected', decided_by: ADMIN, decided_at: '2026-11-08T07:50:00Z' }),
+      ap('a6', { aud: 'team', title: 'طلب إجازة', roles: ['@self'], level: 'manager', member_id: OPS, customer_id: null, created_at: '2026-11-08T07:55:00Z', timeout_at: '2026-11-08T08:40:00Z' })];
+    seed.ar_learned = [{ id: 'l1', aud: 'customers', message: 'عندكم فرع؟ 01012345678', how: 'ai', status: 'pending', created_at: '2026-11-08T07:50:00Z' },
+      { id: 'l2', aud: 'team', message: 'إزاي أعمل تقرير', how: 'mgr', status: 'pending', created_at: '2026-11-08T07:52:00Z' }];
+    seed.cs_channels = [{ id: 'wa1', name: 'واتساب 1', audience: 'customers', number: '201000000000' }, { id: 'wa5', name: 'رقم الفريق', audience: 'team', number: '201111111111' }];
+    seed.cs_customers = [{ id: CU1, name: 'منى', phone: '01012345678' }];
+    seed.cs_conversations = [{ id: C1, seg: 'customers', customer_id: CU1, assignee: null }, { id: C2, seg: 'vendors', vendor_id: VENDOR, assignee: null },
+      { id: C3, seg: 'customers', customer_id: CU1, assignee: null }, { id: C4, seg: 'team', member_id: OPS, assignee: null },
+      { id: C5, seg: 'customers', customer_id: null, handle: '01098765432', assignee: null }]; // a profile name that is a phone
+    const run = (id: number, x: any) => ({ id, at: '2026-11-08T07:50:00Z', aud: 'customers', channel: 'wa1', conversation_id: C1, item_id: null, what: 'reply', result: 'sent', code: null, meta: {}, ...x });
+    seed.ar_runs = [run(1, { result: 'failed', code: 'window' }), run(2, { at: '2026-11-08T07:55:00Z', result: 'failed', code: '131047' }), run(3, { conversation_id: C2, aud: 'makers', what: 'handoff', code: 'asked', at: '2026-11-08T07:51:00Z' }),
+      run(4, { what: 'ext', at: '2026-11-08T07:53:00Z' }), run(5, { item_id: I(1), result: 'held', code: 'hours', at: '2026-11-08T07:00:00Z' }), run(6, { conversation_id: C3, item_id: I(2), result: 'held', code: 'cap', at: '2026-11-08T07:56:00Z' }),
+      run(7, { conversation_id: C3, item_id: I(3), result: 'held', code: 'hours', at: '2026-11-08T06:00:00Z' }), run(8, { conversation_id: C3, item_id: I(3), result: 'sent', at: '2026-11-08T06:30:00Z' }),
+      run(9, { conversation_id: C4, aud: 'team', channel: 'wa5', result: 'failed', code: 'not_linked', at: '2026-11-08T07:58:00Z' }),
+      run(10, { conversation_id: C5, what: 'ext', at: '2026-11-08T07:54:00Z' })];
+    seed.ar_items = [{ id: I(11), aud: 'customers', kind: 'reply', name: 'ترحيب', spec: { a: 1 }, active: true }, { id: I(12), aud: 'customers', kind: 'ask', name: 'حالة الأوردر', spec: {}, active: true },
+      { id: I(13), aud: 'makers', kind: 'req', name: 'طلب سحب', spec: {}, active: true }, { id: I(14), aud: 'team', kind: 'reply', name: 'شكر', spec: {}, active: true }];
+    seed.settings.push({ section: 'ar', data: { live: false } });
+  });
+  await cron(s.deps);
+  const of = (st: string) => s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-' + st);
+  const to = (st: string) => of(st).map((a: any) => String(a.entity_id) + '>' + (a.user_id === ADMIN ? 'admin' : a.user_id === CS ? 'cs' : a.user_id === OPS ? 'ops' : '?')).sort();
+  assertEquals(to('new'), ['arnew:a1>admin', 'arnew:a1>cs', 'arnew:a6>admin'], 'a customer\'s request to its deciders; a team request with no manager of its role — the admin');
+  assertEquals(to('near'), ['arnear:a2>admin', 'arnear:a2>cs', 'arnear:a2>ops'], 'a return: «العمليات والشحن» and «خدمة العملاء» both decide it');
+  assertEquals(to('expired'), ['arexpired:a3>admin', 'arexpired:a3>cs']); assertEquals(to('unsaved'), ['arunsaved:a4>admin', 'arunsaved:a4>cs']); assertEquals(to('rejected'), ['arrejected:a5>admin', 'arrejected:a5>cs']);
+  assert(/منى/.test(JSON.stringify(of('new')[0])) && /خدمة العملاء/.test(String(of('new').find((a: any) => a.entity_id === 'arnew:a1').body)), 'who asked and who decides');
+  assertEquals(to('unknown'), ['arl:l1>admin', 'arl:l1>cs', 'arl:l2>admin'], 'what was learned from the team: the admin only');
+  assertEquals(to('pending'), ['arlp:cs>admin', 'arlp:cs>cs', 'arlp:team>admin']);
+  assertEquals(to('failed'), ['arfailed:2>admin', 'arfailed:2>cs', 'arfailed:9>admin'], 'one alert a conversation; the team\'s thread to the admin only');
+  assert(/2 رسايل آلية/.test(String(of('failed').find((a: any) => a.entity_id === 'arfailed:2').body)));
+  assertEquals(to('held'), ['arheld:wa1>admin', 'arheld:wa1>cs']); assert(/2 رسالة محجوزة على واتساب 1 — 1 برّه المواعيد · 1 بعد الحد اليومي/.test(String(of('held')[0].body)), String(of('held')[0].body));
+  assertEquals(to('cap'), ['arcap:wa1:2026-11-08>admin', 'arcap:wa1:2026-11-08>cs']);
+  assertEquals(to('handoff'), ['arhandoff:3>admin', 'arhandoff:3>cs']); assert(/آرت كرافت/.test(String(of('handoff')[0].body)) && /طلب يكلّم حد/.test(String(of('handoff')[0].body)));
+  assertEquals(to('ext'), ['arext:10>admin', 'arext:10>cs', 'arext:4>admin', 'arext:4>cs']);
+  assert(/المساعد الخارجي رد على عميل على واتساب 1/.test(String(of('ext').find((a: any) => a.entity_id === 'arext:10').body)), 'a phone for a name: «عميل»');
+  assertEquals(ST.update.map((st) => of(st).length), [0, 0, 0, 0, 0, 0, 0], 'the first look says nothing');
+  for (const a of s.db.rows('alerts')) assertFalse(/0101234|0109876|2010000|2011111|فرع\?/.test(JSON.stringify(a)), 'no phone, no number of ours, no customer\'s words: ' + JSON.stringify(a));
+  // the setup changes: one added (the team's), one edited, one switched off, one deleted, and the master switch on
+  await s.db.from('ar_items').insert({ id: I(15), aud: 'team', kind: 'ask', name: 'كل العملاء', spec: {}, active: true });
+  await s.db.from('ar_items').update({ spec: { a: 2 } }).eq('id', I(11));
+  await s.db.from('ar_items').update({ active: false }).eq('id', I(12));
+  s.db.drop('ar_items', I(13));
+  await s.db.from('settings').update({ data: { live: true } }).eq('section', 'ar');
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(ST.update.map((st) => to(st).length), [1, 2, 2, 0, 2, 2, 0], JSON.stringify(ST.update.map((st) => to(st))));
+  assertEquals(to('item_add'), [to('item_add')[0]]); assert(/>admin$/.test(to('item_add')[0]), 'a team reply added: the admin only');
+  assert(/استفسار «كل العملاء» للفريق اتضاف/.test(String(of('item_add')[0].body)) && /رد «ترحيب» للعملاء اتعدّل/.test(String(of('item_edit')[0].body)));
+  assert(/الرد الآلي اشتغل/.test(String(of('live_on')[0].body)));
+  // nothing of the tick before is told again
+  await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
+  assertEquals(ST.update.map((st) => to(st).length), [1, 2, 2, 0, 2, 2, 0]);
+});

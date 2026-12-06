@@ -33,7 +33,7 @@ const CASES = [
   ['hr', 'hr-payroll', 'hr-overview', '#pg-hr'], // the owner 12 Nov: «نظرة عامة» first
   ['inventory', 'inventory-moves', 'inventory-overview', '#pg-inventory'], // decision 58
   ['cs', 'cs-customers', 'cs-overview', '#pg-cs'], // decision 63
-  ['autoreply', 'autoreply-rules', 'autoreply-overview', '#pg-autoreply'], // decision 65
+  ['autoreply', 'autoreply-team', 'autoreply-customers', '#pg-autoreply'], // auto-reply live phase 2: the menu opens «العملاء»
   ['settings', 'settings-team', 'settings', '#pg-settings'],
   ['products', 'products-trash', 'products-overview', '#pg-products'], // decision 62
   ['marketing', 'marketing-calendar', 'marketing-overview', '#pg-marketing'], // the v6 prototype: «نظرة عامة» first

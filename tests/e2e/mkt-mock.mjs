@@ -426,6 +426,30 @@ export function mktRoute(c) {
       t.used += 1; return json(200, t.used);
     }
     if (name === 'mkt_test_mode') return json(200, H.testMode && view);
+    // phase ي1 (0231): the campaign's own switch — on pauses its posts in the plan; off takes the server's files of the test out of its state
+    if (name === 'mkt_campaign_test_set') {
+      if (!create) return refuse(403, '42501', 'not allowed');
+      const camp = open(b.p_campaign); if (!camp) return refuse(404, 'P0002', 'not found');
+      const st0 = camp.state && typeof camp.state === 'object' ? camp.state : {};
+      if (b.p_on === true) {
+        if (!H.testMode) return refuse(400, '22023', 'invalid: switch');
+        if (st0.test === true) return json(200, { state: st0, paused: 0 });
+        let paused = 0; H.posts.forEach((x) => { if (x.campaign_id === camp.id && (x.status === 'مجدول' || x.status === 'فشل')) { x.status = 'متوقف'; paused += 1; } });
+        camp.state = { ...st0, test: true }; camp.test_since = new Date().toISOString(); camp.updated_at = new Date().toISOString(); H.testCalls = (H.testCalls || []).concat('on');
+        return json(200, { state: camp.state, paused });
+      }
+      if (b.p_on !== false) return refuse(400, '22023', 'invalid: on');
+      let wiped = 0;
+      const re = new RegExp('^' + camp.id + '/(gen|edit|end|vid)-'); const up = new RegExp('^' + camp.id + '/vid-[A-Z][0-9]{1,2}-up');
+      const strip = (v) => (typeof v === 'string' && camp.test_used && re.test(v) && !up.test(v) ? (wiped += 1, null) : Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)])) : v);
+      let next = strip(st0);
+      if (camp.test_used) {
+        next.pieces = (next.pieces || []).map((x) => (x && typeof x === 'object' ? { ...x, approved: false, assembled: false, ...(x.board && typeof x.board === 'object' ? { board: { ...x.board, ok: false } } : {}) } : x));
+        H.videoJobs = H.videoJobs.filter((j) => j.campaign_id !== camp.id);
+      }
+      next = { ...next, test: false }; camp.state = next; camp.test_used = false; camp.updated_at = new Date().toISOString(); H.testCalls = (H.testCalls || []).concat('off');
+      return json(200, { state: next, wiped });
+    }
     if (name === 'mkt_schedule') {
       if (!publish) return refuse(403, '42501', 'not allowed');
       const camp = open(b.p_campaign); if (!camp) return refuse(404, 'P0002', 'not found');

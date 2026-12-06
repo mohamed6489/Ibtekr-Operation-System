@@ -968,8 +968,11 @@ test('comment 28 — «متابعة للبناء» writes every piece with the A
   await pg.locator('[data-mk-start]').click();
   await pg.locator('#cw-n-post').fill('2'); await pg.locator('#cw-n-post').press('Enter'); // every count starts at 0 (ش38)
   await expect(async () => { await pg.locator('#cw-idea').fill('كولكشن تاني'); await expect(pg.locator('#cw-idea')).toHaveValue('كولكشن تاني', { timeout: 1000 }); }).toPass();
-  await pg.locator('.cp-next').click();
-  await expect(pg.locator('.wstepper .stp-cur')).toContainText('البناء');
+  // the step can be drawn again as it opens (the video tools read again) — a click that landed on the old one is clicked again
+  await expect(async () => {
+    if (!/البناء/.test(await pg.locator('.wstepper .stp-cur').innerText())) await pg.locator('.cp-next').click();
+    await expect(pg.locator('.wstepper .stp-cur')).toContainText('البناء', { timeout: 1500 });
+  }).toPass();
   await expect(page.locator('.busy-stack')).toContainText('المحتوى ماتكتبش');
   await expect(pg.locator('[data-cw-autofill]')).toHaveCount(0);
   await expect(pg.locator('#b-P1-t')).toHaveValue('');

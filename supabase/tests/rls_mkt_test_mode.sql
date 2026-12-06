@@ -1,6 +1,7 @@
 -- RLS / permission tests for 0229_marketing_test_mode (Safwat 6 Dec — «اختبار»: a test campaign is never scheduled or published; once
 -- the server made something in it, it stays a test one; mkt_test_mode() says the admin's switch to whoever makes campaigns).
--- Depends on 0001 … 0229. One transaction rolled back; prints NOTICE 'rls_mkt_test_mode: ok' only if every case passed.
+-- 0230: a campaign turns test only while the switch is on and before anything of it was scheduled.
+-- Depends on 0001 … 0230. One transaction rolled back; prints NOTICE 'rls_mkt_test_mode: ok' only if every case passed.
 
 begin;
 
@@ -42,7 +43,28 @@ begin
   -- before it was used, the member can take the test off
   update public.mkt_campaigns set state = '{}'::jsonb where id = t;
   update public.mkt_campaigns set state = '{"test": true}'::jsonb where id = t;
+  -- 0230: a real campaign with a post in the plan never turns test (its posts would never publish)
+  begin update public.mkt_campaigns set state = '{"test": true}'::jsonb where id = r; raise exception 'case a scheduled campaign turned test failed';
+  exception when sqlstate '22023' then if sqlerrm <> 'invalid: test' then raise; end if; end;
 end $$;
+
+-- 0230: with the admin's switch off, no campaign turns test — new or old — and one already test stays test
+reset role;
+update public.settings set data = '{"on": false}'::jsonb where section = 'test';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000226c1","role":"authenticated"}', true);
+do $$
+declare c uuid;
+begin
+  begin insert into public.mkt_campaigns (name, state) values ('جديدة', '{"test": true}'::jsonb); raise exception 'case a new test campaign with the switch off failed';
+  exception when sqlstate '22023' then null; end;
+  insert into public.mkt_campaigns (name) values ('عادية') returning id into c;
+  begin update public.mkt_campaigns set state = '{"test": true}'::jsonb where id = c; raise exception 'case a campaign turned test with the switch off failed';
+  exception when sqlstate '22023' then null; end;
+  update public.mkt_campaigns set name = 'لسه اختبار' where id = (select cid from tm_ids where k = 't'); -- already test: edits go on
+end $$;
+reset role;
+update public.settings set data = '{"on": true}'::jsonb where section = 'test';
 
 -- the server marks it used (ai-images / ai-content)
 reset role;

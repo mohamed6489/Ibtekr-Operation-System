@@ -525,7 +525,7 @@ test('the campaign\'s media settings: four groups, a row\'s boxes on one line at
   await expect(pg(page).locator('[data-cw-vt1]')).toHaveAttribute('data-cw-vt1', 'higgsfield');
   const set = pg(page).locator('[data-cw-media="video"]');
   await expect(set.locator('[data-cw-grp]')).toHaveCount(4);
-  expect(await set.locator('[data-cw-grp] .cw-grp-t').allTextContents()).toEqual(['العدد والمقاس', 'نوع الفيديو والأداة', 'الملفات والمراجع', 'التعليمات']);
+  expect(await set.locator('[data-cw-grp] .cw-grp-t').allTextContents()).toEqual(['نوع الفيديو والأداة', 'العدد والمقاس', 'الملفات والمراجع', 'التعليمات']); // phase ي1: the type and the tool first
   const boxes = (ids) => page.evaluate((list) => list.map((s) => { const el = document.querySelector('#pg-marketing ' + s); const r = el.getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height), x: Math.round(r.left), w: Math.round(r.width) }; }), ids);
   const counts = ['[data-cw-counts] .cnt-ctl', '#cw-sz-video', '#cw-dur'];
   const model = ['#cw-md-tool', '#cw-md-co', '#cw-md-video']; // phase ز: the way a row above them, then the tool, its company and its model
@@ -541,8 +541,8 @@ test('the campaign\'s media settings: four groups, a row\'s boxes on one line at
     // menus beside it wider
     if (cols > 1) { const b = await boxes(counts); expect(b[0].w, w + ': the count narrow').toBeLessThanOrEqual(152); expect(b[1].w, w + ': the menu beside it wider').toBeGreaterThan(b[0].w * 1.5); }
     // the type's row above the tool's (decision 61: no words under the menus)
-    const md = await boxes(['#cw-md-video']); const way = await boxes(['#cw-md-type']);
-    expect(way[0].top + way[0].h).toBeLessThan(md[0].top);
+    const md = await boxes(['#cw-md-video']); const way = await boxes(['#cw-md-type']); const cnt = await boxes(['#cw-dur']);
+    expect(way[0].top + way[0].h).toBeLessThan(md[0].top); expect(md[0].top + md[0].h).toBeLessThan(cnt[0].top); // phase ي1: the tool's row above the counts'
     await expect(set.locator('#cw-md-video').locator('xpath=ancestor::div[contains(@class,"field")][1]').locator('.help')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), w + ': no sideways scroll').toBe(true);
     // decision 36 (Safwat 5 Dec — «ال alighment لسه مش مظبوط»): the two files rows the same «ارفع · the link · ضيف» under each other —
@@ -661,8 +661,8 @@ test('video tools (phase ط1): «نوع الفيديو» — the types, the mode
   expect(durs).toEqual(await page.evaluate(() => window.IBVideoTools.durations('magnific', 'bytedance-seedance-pro-2.5')));
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
-  // «عدد المشاهد N» and «زاوية الكاميرا» with «اختيار تلقائي» first
-  await expect(pg(page).locator('[data-cw-piece="V1"] .cw-sub h3')).toHaveText('عدد المشاهد 2');
+  // «المشاهد (N)» (phase ي1 — not the count control's words again) and «زاوية الكاميرا» with «اختيار تلقائي» first
+  await expect(pg(page).locator('[data-cw-piece="V1"] .cw-sub h3')).toHaveText('المشاهد (2)');
   await pg(page).locator('#b-V1-cam0').click(); const cm = page.locator('.menu[role=listbox]').last(); await expect(cm).toBeVisible();
   expect((await cm.locator('[role=option]').evaluateAll((l) => l.map((x) => ((x.querySelector('.opt-label') || x).textContent || '').trim())))[0]).toBe('اختيار تلقائي');
   await cm.getByRole('option', { name: 'اختيار تلقائي', exact: true }).click();
@@ -686,9 +686,13 @@ test('video tools (phase ط1): «نوع الفيديو» — the types, the mode
   await sc1.locator('#cw-up-V1-1-end').setInputFiles({ name: 'end.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]) });
   await expect.poll(() => V1().scenes[1].end || '').not.toBe('');
   await expect(pg(page).locator('[data-cw-built]')).toHaveAttribute('data-cw-built', '1/1');
-  // scene 2's start uploaded = scene 1's end too
-  await sc1.locator('#cw-up-V1-1').setInputFiles({ name: 'start.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1]) });
-  await expect.poll(() => [V1().scenes[1].img, V1().scenes[0].end].every((x) => x && x === V1().scenes[1].img)).toBe(true);
+  // phase ي1: scene 2's start has no button of its own — it is scene 1's end, made or uploaded there; each frame named under it
+  await expect(sc1.locator('#cw-up-V1-1, [data-cw-scene-gen="V1-1"]')).toHaveCount(0);
+  await expect(sc1.locator('[data-cw-chain-start="V1-1"]')).toContainText('بدايته هي نهاية المشهد 1');
+  await expect(sc0.locator('.cw-fr > small')).toHaveText(['البداية', 'النهاية (بداية المشهد 2)']);
+  // the two frames side by side on the desktop too, the start first (on the right)
+  const [f0, f1] = [await sc0.locator('.cw-fr').nth(0).boundingBox(), await sc0.locator('.cw-fr').nth(1).boundingBox()];
+  expect(Math.abs(f0.y - f1.y)).toBeLessThan(2); expect(f0.x).toBeGreaterThan(f1.x);
   expect(mock.mkt.calls.filter((c) => c.action === 'campaign').map((c) => [c.slide, !!c.end])).toEqual([[0, false], [0, true]]);
   // the steps bar stays under the top bar while the page scrolls (decision 68)
   await page.evaluate(() => window.scrollTo(0, 900));
@@ -799,21 +803,23 @@ test('phase ط2: «فيديو كامل» — the reference video read into words
 // phase ط3 (Safwat 6 Dec — decisions 73–77): «وضع الاختبار» — the admin's card in «الربط بالمنصات»; while on, a campaign's «خليها اختبار»;
 // a test campaign says so on top and in «آخر الشغل», its prices say «اختبار — مفيش صرف» (no wallet popup), and its publish step is
 // downloads only (the server refuses its schedule too); taken back while nothing was made in it
-test('phase ط3: «وضع الاختبار» — the card turns it on; a campaign made a test one: its bar, its badge, «اختبار» on its costs, its publish locked; taken back before anything was made', async ({ page }) => {
+test('phase ط3 / ي1: «وضع الاختبار» a switch on the campaign — on: its bar, «اختبار» on its costs, its publish locked; off at any time: what the test made taken out, a real campaign again', async ({ page }) => {
   const c = h1Campaign(); const st = c.mktCampaigns[0].state;
   Object.assign(st.w.media.video, { type: 'apart', way: 'image' }); Object.assign(st.pieces[0], { way: 'image' }); st.pieces[0].scenes.forEach((s) => { s.img = H1C + '/gen-V1-s' + s.n + '-a.png'; });
   await start(page, { ...c, mktTestMode: true });
   const V1 = () => mock.mkt.campaigns.find((x) => x.id === H1C).state;
   await openMarketing(page);
-  // the admin's card (here: on already in the mock; the card says it)
   await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  const sw = pg(page).locator('#cw-test-sw');
   await expect(pg(page).locator('[data-cw-test="off"]')).toBeVisible();
-  await pg(page).locator('[data-cw-test-on]').click();
-  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'خليها اختبار' }).click();
-  await expect(pg(page).locator('[data-cw-test="on"]')).toBeVisible();
+  await expect(sw).toHaveAttribute('role', 'switch'); await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await sw.click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'شغّل الاختبار' }).click();
+  await expect(pg(page).locator('[data-cw-test="on"]')).toBeVisible(); await expect(sw).toHaveAttribute('aria-checked', 'true');
   await expect.poll(() => V1().test).toBe(true);
-  // its costs: «اختبار» on the image buttons, no wallet popup; the video's price says nothing is spent
-  await expect(pg(page).locator('[data-cw-scenes-all="V1"]')).toHaveCount(0); // every scene has its frame
+  expect(mock.mkt.testCalls).toEqual(['on']);
+  await expect(pg(page).locator('[data-cw-cost="V1"]')).toContainText('اختبار');
+  // its costs: the video's price says nothing is spent
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
   await pg(page).locator('[data-cw-clips="V1"]').click();
@@ -827,19 +833,33 @@ test('phase ط3: «وضع الاختبار» — the card turns it on; a campaig
   // «آخر الشغل»: the badge
   await page.evaluate(() => { location.hash = 'marketing-create'; });
   await expect(pg(page).locator('[data-mk-test="' + H1C + '"]')).toBeVisible();
-  // taken back (nothing made in it yet — test_used false)
+  // the server made something in it (used): off still at any time — the files the test made taken out, the texts kept
+  const cam = mock.mkt.campaigns.find((x) => x.id === H1C); cam.test_used = true;
   await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
-  await pg(page).locator('[data-cw-test-off]').click();
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await sw.click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'اقفل الاختبار' }).click();
   await expect(pg(page).locator('[data-cw-test="off"]')).toBeVisible();
-  await expect.poll(() => V1().test === true).toBe(false);
-  // once the server marked it used, it stays a test one
-  await pg(page).locator('[data-cw-test-on]').click();
-  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'خليها اختبار' }).click();
-  await expect.poll(() => V1().test).toBe(true);
-  mock.mkt.campaigns.find((x) => x.id === H1C).test_used = true;
-  await pg(page).locator('[data-cw-test-off]').click();
-  await expect(page.locator('.toast.show')).toContainText('بتفضل اختبار');
-  await expect(pg(page).locator('[data-cw-test="on"]')).toBeVisible();
+  await expect(toast(page)).toContainText('اتشال 2 ملف');
+  await expect.poll(() => V1().test).toBe(false);
+  expect(V1().pieces[0].scenes.map((s) => s.img)).toEqual([null, null]);
+  expect(V1().pieces[0].scenes[0].idea).toBe('مخدة على كنبة في الشمس');
+  await page.evaluate(() => { location.hash = 'marketing-campaign-2'; });
+  await expect(pg(page).locator('[data-cw-cost="V1"]')).toContainText('هيصرف'); await expect(pg(page).locator('[data-cw-cost="V1"]')).not.toContainText('اختبار');
+  expect(mock.mkt.testCalls).toEqual(['on', 'off']);
+});
+
+// phase ي1 (0231): on over a campaign with posts in the plan — those posts paused (the switch says so first)
+test('phase ي1: the test turned on over posts in the plan pauses them', async ({ page }) => {
+  const c = h1Campaign();
+  await start(page, { ...c, mktTestMode: true, mktPosts: [{ campaign_id: H1C, piece: 'V1', kind: 'ريل', name: 'ريل', platform: 'فيسبوك', day: '2099-01-01', time: '19:00', status: 'مجدول', images: [] }] });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await pg(page).locator('#cw-test-sw').click();
+  await expect(page.locator('.modal[role=dialog]')).toContainText('هتتوقف');
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'شغّل الاختبار' }).click();
+  await expect(toast(page)).toContainText('اتوقف 1 بوست');
+  expect(mock.mkt.posts.find((x) => x.campaign_id === H1C).status).toBe('متوقف');
 });
 
 test('phase ط3: the admin\'s card «وضع الاختبار» in «الربط بالمنصات › الذكاء الاصطناعي و API» saves the settings row «test»', async ({ page }) => {

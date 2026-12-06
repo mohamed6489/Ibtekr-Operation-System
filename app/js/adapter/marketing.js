@@ -544,6 +544,27 @@
     try { const { data, error } = await cl.rpc('mkt_test_mode'); testOn = !error && data === true; } catch (e) { testOn = false; }
     return testOn;
   }
+  // phase ي1 (Safwat 6 Dec — «زر الاختبار … toggle … اقفل او افتح الاختبار ف اي وقت»): the campaign's own switch on the server
+  // (mkt_campaign_test_set — 0231). On pauses its posts in the plan; off takes what the server made in the test out of its state (the
+  // texts stay) and it is a real campaign again. The pending autosave first; the new state comes back and is the page's from then on.
+  async function testSet(cid, on) {
+    const cl = c(); if (!cl || !cid) return { ok: false, reason: 'network', message: MESSAGES.network };
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    const f = await flush(cid); if (f && f.ok === false && f.reason === 'stale') return f;
+    try {
+      const { data: r, error } = await cl.rpc('mkt_campaign_test_set', { p_campaign: cid, p_on: !!on });
+      if (error) {
+        const m = String(error.message || '');
+        if (/switch/.test(m)) return { ok: false, reason: 'invalid', message: 'وضع الاختبار مقفول من الإعدادات — الأدمن بيشغّله من «الربط بالمنصات»' };
+        if (/function|does not exist|schema cache/i.test(m)) return { ok: false, reason: 'invalid', message: 'المفتاح لسه مش على السيرفر — جرّب بعد شوية' };
+        return fail(error);
+      }
+      const o = await open(cid); // its new stamp and state
+      if (pend.get(cid)) { const p = pend.get(cid); if (p.timer) clearTimeout(p.timer); pend.delete(cid); }
+      log('campaign.test', on ? 'on · ' + ((r && r.paused) || 0) + ' paused' : 'off · ' + ((r && r.wiped) || 0) + ' wiped', cid);
+      return o.ok ? { ok: true, state: o.campaign.state, paused: (r && r.paused) || 0, wiped: (r && r.wiped) || 0 } : o;
+    } catch (e) { return fail(e); }
+  }
   // ---------- the schedule and the log (decisions 14–16) ----------
   // opts.keep (0122, the owner 17 Nov — «تأكيد النشر» schedules the picked pieces only): the other pieces' rows stay as they are
   async function schedule(cid, items, opts) {
@@ -1786,7 +1807,7 @@
 
   window.IBMarketing = { load, ensure, clear, state: () => st, can, campaigns, posts, templates, getPost, wallet, credits, open, create, save, saveSoon, flush, forget, archive,
     upload, uploadTemplate, url, cachedUrl, blob, product, refLink, checkFile, generate, magnificStatus, magnificSend, magnificFetch, edit, write, schedule, move, caption, published, remove, pause, resume,
-    videoClip, videoVoice, videoMusic, videoRead, videoAssemble, testMode, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, videoCancel, videoPresets, uploadSource, campaignVideos,
+    videoClip, videoVoice, videoMusic, videoRead, videoAssemble, testMode, testSet, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, videoCancel, videoPresets, uploadSource, campaignVideos,
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,

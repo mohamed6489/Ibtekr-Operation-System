@@ -5,6 +5,7 @@ import { LIVE, signIn, walk, setup } from './tour-walk.mjs';
 // every page of the side menu (and «ملفي») and every tab and sub-tab in it, as a member would; on every screen
 //   · every card's title (IBTeachMap.screen() — the kit's titles, never a popup's / a table's / an empty state's) is in the map, and
 //   · every card of the map there (without `cond`) is found on the screen (IBTeachMap.find),
+//   · and the same for the action buttons (phase 3 — IBTeachMap.screen().buttons, the kit's shared ones apart),
 // so a new card, a renamed one or a new tab turns this red until its line is in app/js/pages/teach-map-data.js. Mock only.
 test.beforeEach(() => { test.skip(LIVE, 'the mocked Supabase only'); });
 
@@ -27,7 +28,12 @@ const compare = (page, pid) => page.evaluate((pid) => {
   const here = E.filter((e) => e.kind === 'card' && e.page === pid && (owners.includes(e.parent) || (e.part && owners.includes((M.get(e.parent) || {}).parent))));
   const names = new Set(here.map((e) => k(e.on || e.name)));
   const self = new Set([pageE && pageE.name, s.tab, s.sub].filter(Boolean).map(k)); // a title repeating the tab's own name is the tab
+  // phase 3 (decision 7): the page's action buttons — the page's own (on every tab), the tab's and the sub-tab's; the kit's shared ones apart
+  const bk = M._bkey; const btns = E.filter((e) => e.kind === 'button' && e.page === pid && owners.includes(e.parent));
+  // a card the map finds by a selector (the orders page's toolbar, the AI page's head) names a control of the page — on any of its tabs
+  const bnames = new Set(btns.concat(E.filter((e) => e.kind === 'card' && e.sel && e.page === pid)).flatMap((e) => [e.on || e.name].concat(e.also || []).map(bk)));
   return { tab: s.tab, sub: s.sub,
+    unknownB: (s.buttons || []).filter((n) => !bnames.has(bk(n))), notFoundB: btns.filter((e) => !e.cond && !M.find(e.id)).map((e) => e.name),
     noTab: !!s.tab && !tabE, noSub: !!(s.sub && tabE && !tabE.anySub && !subE),
     unknown: s.cards.filter((n) => !names.has(k(n)) && !self.has(k(n))),
     notFound: here.filter((e) => !e.cond && !e.part && !M.find(e.id)).map((e) => e.name) };
@@ -65,6 +71,8 @@ async function pageReport(page, pid) {
     if (r.noSub) out.push(where + ': the sub-tab «' + r.sub + '» is not in the map');
     if (r.unknown.length) out.push(where + ': on the screen, not in the map — ' + r.unknown.map((x) => '«' + x + '»').join(' '));
     if (r.notFound.length) out.push(where + ': in the map, not on the screen — ' + r.notFound.map((x) => '«' + x + '»').join(' '));
+    if (r.unknownB.length) out.push(where + ': a button on the screen, not in the map — ' + r.unknownB.map((x) => '«' + x + '»').join(' '));
+    if (r.notFoundB.length) out.push(where + ': a button in the map, not on the screen — ' + r.notFoundB.map((x) => '«' + x + '»').join(' '));
     return r; };
   const L0 = (await lists(page))[0];
   if (!L0) { await check(pid); return out; }
@@ -108,7 +116,8 @@ test('the bar on top is in the map; «وريني على الشاشة» walks to 
   expect(bar).toEqual([]);
   const ids = await page.evaluate(() => { const M = window.IBTeachMap; const one = (name, page) => { const e = M.named(name).find((x) => !page || x.page === page); return e ? e.id : null; };
     return [one('الحساب الفعلي', 'dashboard'), one('تقارير الطلبات', 'reports'), one('التقييم الربع سنوي', 'hr'), one('التحقق بخطوتين', 'profile'), one('الجرس', 'header'),
-      one('العائد الحقيقي (MER)', 'marketing'), one('مستني موافقة', 'autoreply'), one('المخزن', 'settings')]; });
+      one('العائد الحقيقي (MER)', 'marketing'), one('مستني موافقة', 'autoreply'), one('المخزن', 'settings'),
+      one('تحويل المرتبات', 'hr'), one('مزامنة مع الموقع', 'orders')]; }); // phase 3: a page's button (the orders page's in its own root)
   expect(ids.every(Boolean), JSON.stringify(ids)).toBe(true);
   const res = {}; for (const id of ids) res[id] = await walk(page, 'place:' + id);
   res['all:' + ids[1]] = await walk(page, 'place:' + ids[1] + '/all'); // «اشرحلي التاب كله» — card by card
@@ -132,6 +141,17 @@ test('the answer in the header\'s «المدير العام» and in the teacher
   await expect(card).toContainText('كمان موجود في'); await expect(card.locator('[data-tch-go]', { hasText: 'الحسابات' }).first()).toBeVisible();
   await expect(card.locator('[data-tch-txt]')).not.toBeEmpty();
   await card.locator('[data-tch-show]').click(); // «وريني على الشاشة» — the live walk, the member presses
+  await expect(page.locator('.ibt-tip')).toBeVisible(); await page.keyboard.press('Escape');
+  // phase 3: «الزرار … بيعمل إيه» = the button's card (its place, its words); a kit button = its words and the other places of its name
+  if (!(await page.locator('.ai-panel').isVisible())) await page.locator('.ai-btn').click();
+  await page.locator('.ai-panel textarea, .ai-panel input[type=text]').first().fill('زرار تحويل المرتبات بيعمل إيه؟'); await page.keyboard.press('Enter');
+  const bcard = page.locator('.ai-panel [data-tch-place]').last(); await expect(bcard.locator('[data-tch-path]')).toContainText('المرتبات');
+  await expect(bcard.locator('[data-tch-txt]')).toContainText('مصروف «المرتبات»'); await expect(bcard.locator('[data-tch-show]')).toBeVisible();
+  await page.locator('.ai-panel textarea, .ai-panel input[type=text]').first().fill('زرار الملفات بيعمل إيه؟'); await page.keyboard.press('Enter');
+  const kcard = page.locator('.ai-panel [data-tch-place]').last(); await expect(kcard.locator('[data-tch-txt]')).toContainText('تصدير'); await expect(kcard.locator('[data-tch-show]')).toHaveCount(0);
+  if (!(await page.locator('.ai-panel').isVisible())) await page.locator('.ai-btn').click();
+  await page.locator('.ai-panel textarea, .ai-panel input[type=text]').first().fill('فين الحساب الفعلي؟'); await page.keyboard.press('Enter');
+  await page.locator('.ai-panel [data-tch-place]').last().locator('[data-tch-show]').click();
   await expect(page.locator('.ibt-tip')).toBeVisible(); await page.keyboard.press('Escape');
   // a numbers question goes on to the engine as before — no place card
   if (!(await page.locator('.ai-panel').isVisible())) await page.locator('.ai-btn').click();

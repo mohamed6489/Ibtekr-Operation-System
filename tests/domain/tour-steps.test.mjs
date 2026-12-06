@@ -86,7 +86,7 @@ test('the settings map = the settings page\'s tabs and cards in order; every sec
   const map = TS.settingsMap();
   assert.deepEqual(map.map((g) => [g.group, g.sections.map((s) => s.id)]), PAGE);
   const all = map.flatMap((g) => g.sections.flatMap((s) => s.tours));
-  assert.equal(all.length, 42); assert.equal(new Set(all).size, 42); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2) · 42: «إزاي أضيف رد سريع» (its quick replies — 2026-12-06-teacher-everything.md phase 2)
+  assert.equal(all.length, 43); assert.equal(new Set(all).size, 43); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2) · 42: «إزاي أضيف رد سريع» (its quick replies — 2026-12-06-teacher-everything.md phase 2) · 43: «إزاي أضيف رقم واتساب» (phase 2b)
   for (const g of map) for (const s of g.sections) { assert.ok(s.tours.length >= 1, s.name);
     for (const id of s.tours) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= (s.id === 'quick' ? 3 : 5), id + ' walks from the side menu');
       assert.match(TS.textsOf(id)[0], /افتح «الإعدادات» من القايمة|اضغط «إجراءات سريعة» فوق/, id); } }
@@ -147,4 +147,28 @@ test('the auto-reply\'s «إزاي…»: its own words first («طلب ذكي» 
   // its quick replies are in its settings (the admin's), the page's own actions everyone who edits it
   assert.equal(TS.needOf('ar.quick'), 'admin'); assert.equal(TS.needOf('ar.edit'), '');
   assert.deepEqual(TS.settingsMap().flatMap((g) => g.sections).find((s) => s.id === 'autoreply').tours, ['set.autoreply', 'ar.quick']);
+});
+
+// phase 2b (2026-12-06-teacher-everything.md — Safwat 6 Dec: «المعلم الذكي يتعلم كل التغييرات اللي حصلت في السيستم»): what came after the
+// first tours — a word of its own first, then the action; «اعمل تقرير مخصص» is not «اطلع تقرير», and «رقم واتساب» is not the auto-reply
+test('phase 2b\'s «إزاي…»: the quick filters, the archive, a follow-up status, the subscriptions, a member\'s day by day, a salary\'s numbers, the bell, a custom report, a WhatsApp number', () => {
+  const cases = { 'ازاي اعمل فلتر سريع': 'ord.quick', 'إزاي أعدّل الفلتر السريع': 'ord.quick.edit', 'ازاي امسح فلتر سريع': 'ord.quick.edit',
+    'ازاي انقل اوردر للارشيف': 'ord.archive', 'ازاي اطلع اوردر من الارشيف': 'ord.unarchive', 'إزاي أحط حالة متابعة على مبتكر': 'maker.label',
+    'ازاي اضيف اشتراك': 'sub.add', 'ازاي اجدد اشتراك': 'sub.renew', 'ازاي اعدل اشتراك': 'sub.edit', 'ازاي اعلق اشتراك': 'sub.hold', 'ازاي اوقف اشتراك': 'sub.pause',
+    'ازاي ارجع اشتراك متوقف': 'sub.resume', 'ازاي اعدل دورة التجديد': 'sub.cycle', 'ازاي امسح اشتراك': 'sub.delete',
+    'ازاي اشوف سجل العضو': 'hr.log', 'ازاي اشوف حضور وانصراف موظف': 'hr.log', 'ازاي اعدل ارقام المرتب': 'hr.payedit',
+    'ازاي اعلم الكل كمقروء': 'bell.read', 'ازاي اعمل تقرير مخصص': 'report.custom', 'ازاي اضيف رقم واتساب': 'add.wa',
+    // the others stay theirs
+    'إزاي أطلع تقرير': 'report', 'ازاي اخلي الواتساب يرد لوحده': 'ar.add.reply', 'ازاي اسجل حضور': 'menu', 'ازاي اضيف نوع اشتراك': 'menu', 'ازاي اشوف سجل النشاط': 'set.activity' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
+  const ids = ['ord.quick', 'ord.quick.edit', 'ord.archive', 'ord.unarchive', 'maker.label', 'sub.add', 'sub.renew', 'sub.edit', 'sub.hold', 'sub.pause', 'sub.resume', 'sub.cycle', 'sub.delete', 'hr.log', 'hr.payedit', 'bell.read', 'report.custom', 'add.wa'];
+  for (const id of ids) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= 3, id); }
+  // the page's own actions are everyone's who may do them there; the WhatsApp number is the settings' (the admin's), on its own tab
+  for (const id of ids.filter((x) => x !== 'add.wa')) assert.equal(TS.needOf(id), '', id);
+  assert.equal(TS.needOf('add.wa'), 'admin');
+  globalThis.IBDirectory = { me: () => ({ role_id: 'admin', status: 'active' }) };
+  assert.deepEqual([TS.placeOf('add.wa').sec, TS.placeOf('add.wa').sub], ['integrations', 'social']);
+  delete globalThis.IBDirectory;
+  // the archive's ticks are the orders page's own (its shadow root): a pick of them, then the bar's button and its confirm
+  const arch = TS.get('ord.archive').steps; assert.ok(arch.some((s) => s.pick && s.boxes === 'button.ocb[data-osel]')); assert.ok(arch[arch.length - 1].form);
 });

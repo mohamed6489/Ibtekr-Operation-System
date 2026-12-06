@@ -40,7 +40,7 @@ test('every settings suggestion: its steps are the screen\'s — each thing it r
   const mock = await setup(page); await signIn(page);
   const only = process.env.TOUR_IDS ? process.env.TOUR_IDS.split(',') : null;
   const ids = (await settingsIds(page)).filter((id) => !only || only.includes(id));
-  if (!only) expect(ids.length).toBe(42); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec) · 40: «إزاي أظبط الفيديو» (video tools ز2 decision 49) · 41: «إزاي أظبط الرد الآلي» (autoreply live phase 2) · 42: «إزاي أضيف رد سريع» (2026-12-06-teacher-everything.md phase 2)
+  if (!only) expect(ids.length).toBe(43); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec) · 40: «إزاي أظبط الفيديو» (video tools ز2 decision 49) · 41: «إزاي أظبط الرد الآلي» (autoreply live phase 2) · 42: «إزاي أضيف رد سريع» (2026-12-06-teacher-everything.md phase 2) · 43: «إزاي أضيف رقم واتساب» (phase 2b)
   const res = {};
   for (const id of ids) res[id] = await walk(page, id, { names: true });
   expect(Object.entries(res).filter(([, v]) => v !== 'ok'), JSON.stringify(res, null, 1)).toEqual([]);
@@ -52,7 +52,7 @@ test('every settings suggestion: it opens in the chat, and «افتح المكا
   const mock = await setup(page); await signIn(page);
   await page.evaluate(() => { location.hash = 'ai-teacher'; }); await expect(page.locator('#pg-ai #mk-ask')).toBeVisible();
   const map = await page.evaluate(() => window.IBTourSteps.settingsMap());
-  const TAB_OF = { roles: 'الأدوار والصلاحيات', members: 'الأعضاء', prov: 'مصادر الذكاء', img: 'الصور', vid: 'الفيديو', agents: 'المساعدين', export: 'تصدير', danger: 'منطقة الخطر' };
+  const TAB_OF = { roles: 'الأدوار والصلاحيات', members: 'الأعضاء', prov: 'مصادر الذكاء', img: 'الصور', vid: 'الفيديو', agents: 'المساعدين', export: 'تصدير', danger: 'منطقة الخطر', social: 'وسائل التواصل' };
   const before = writesOf(mock); const bad = [];
   for (const g of map) for (const s of g.sections) for (const id of s.tours) {
     const P = await page.evaluate((x) => { const p = window.IBTourSteps.placeOf(x); return p ? { sec: p.sec, sub: p.sub, label: p.label } : null; }, id);

@@ -41,7 +41,7 @@ test('each tour ends on a screen the member fills (no tour presses or saves for 
 // docs/superpowers/plans/2026-11-30-teacher-to-the-end.md)
 const kinds = (id) => TS.get(id).steps.map((s) => (s.form ? 'form' : s.type ? 'type' : s.pick ? 'pick' : s.look ? 'look' : s.end ? 'end' : 'press'));
 test('to the very end: a popup is walked to its button (a form step), not left at «كمّل من هنا» — only two screens with nothing to walk stay so', () => {
-  assert.deepEqual(TS.ids().filter((id) => kinds(id).includes('end')).sort(), ['edit.teammate', 'report']); // a member's ⋮ menu is his to pick from; the AI's sources are walked card by card now
+  assert.deepEqual(TS.ids().filter((id) => kinds(id).includes('end')).sort(), ['ar.learn', 'ar.try', 'edit.teammate', 'report']); // a member's ⋮ menu is his to pick from; the AI's sources are walked card by card now; the auto-reply's chat to try and what it learned (each suggestion his decision) are his to use
   for (const id of ['add.product', 'add.maker', 'add.money', 'add.member', 'delete.product', 'add.category', 'add.hr']) assert.ok(kinds(id).includes('form'), id + ' walks its popup');
   // the products: the studio to «ارفع على الموقع» (the photos, then the sheet — drafts on the site)
   const up = TS.textsOf('add.product').join(' | ');
@@ -86,7 +86,7 @@ test('the settings map = the settings page\'s tabs and cards in order; every sec
   const map = TS.settingsMap();
   assert.deepEqual(map.map((g) => [g.group, g.sections.map((s) => s.id)]), PAGE);
   const all = map.flatMap((g) => g.sections.flatMap((s) => s.tours));
-  assert.equal(all.length, 41); assert.equal(new Set(all).size, 41); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2)
+  assert.equal(all.length, 42); assert.equal(new Set(all).size, 42); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2) · 42: «إزاي أضيف رد سريع» (its quick replies — 2026-12-06-teacher-everything.md phase 2)
   for (const g of map) for (const s of g.sections) { assert.ok(s.tours.length >= 1, s.name);
     for (const id of s.tours) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= (s.id === 'quick' ? 3 : 5), id + ' walks from the side menu');
       assert.match(TS.textsOf(id)[0], /افتح «الإعدادات» من القايمة|اضغط «إجراءات سريعة» فوق/, id); } }
@@ -126,4 +126,25 @@ test('a card step is a «look»: explained by the name the screen gives it, neve
   for (const id of ['set.general', 'set.hr', 'set.brand', 'set.makers', 'set.inventory', 'set.payments', 'set.security', 'set.activity', 'set.data', 'wipe.data', 'edit.ai', 'set.video', 'set.autoreply']) {
     const looks = TS.get(id).steps.filter((s) => s.look); assert.ok(looks.length >= 2, id); for (const s of looks) assert.match(s.text, /^كارت «[^»]+»: /, id); }
   assert.match(TS.textsOf('wipe.data').join(' | '), /كارت «امسح كل حاجة»/);
+});
+
+// «الرد الآلي» — its page's own actions (2026-12-06-teacher-everything.md decision 6, phase 2)
+test('the auto-reply\'s «إزاي…»: its own words first («طلب ذكي» alone and «قسم فرعي» alone stay where they were); its tours open its page', () => {
+  const cases = { 'إزاي أضيف رد ذكي': 'ar.add.reply', 'ازاي اضيف استفسار ذكي': 'ar.add.ask', 'ازاي اضيف طلب ذكي في الرد الآلي': 'ar.add.req',
+    'ازاي اعدل رد في الرد الالي': 'ar.edit', 'إزاي أمسح رد من الرد الآلي': 'ar.delete', 'ازاي انقل رد ذكي لقسم تاني': 'ar.move',
+    'ازاي اعمل قسم فرعي في الرد الآلي': 'ar.sub', 'ازاي اشغل رد ذكي': 'ar.toggle', 'ازاي اوقف كذا رد ذكي مرة واحدة': 'ar.bulk',
+    'إزاي أجرّب المحادثة': 'ar.try', 'ازاي اراجع اللي السيستم اتعلمه': 'ar.learn', 'ازاي اضيف رد سريع': 'ar.quick',
+    'how to add an auto reply': 'ar.add.reply', 'ازاي اضيف رد تلقائي على الواتساب': 'ar.add.reply',
+    // its master switch is its settings' own; the others stay theirs
+    'ازاي اوقف الرد الالي': 'set.autoreply', 'ازاي اشغل الرد الآلي': 'set.autoreply', 'ازاي اعمل قسم فرعي': 'add.category', 'ازاي اضيف طلب ذكي': 'menu', 'ازاي اضيف منتج': 'add.product' };
+  for (const [q, id] of Object.entries(cases)) assert.equal(TS.detect(q), id, q);
+  const ar = TS.ids().filter((id) => id.startsWith('ar.'));
+  assert.equal(ar.length, 12);
+  for (const id of ar.filter((x) => x !== 'ar.quick')) assert.equal(TS.textsOf(id)[0], 'افتح «الرد الآلي» من القايمة.', id);
+  assert.match(TS.textsOf('ar.add.reply').join(' | '), /اكتب الكلمة ودوس Enter/); // a word is added with Enter
+  // the approvals' «موافقة» / «رفض» wait for the approvals' engine (autoreply-live phase 5): no tour on a button that only says so yet
+  assert.equal(ar.some((id) => /approve|reject|decide/.test(id)), false);
+  // its quick replies are in its settings (the admin's), the page's own actions everyone who edits it
+  assert.equal(TS.needOf('ar.quick'), 'admin'); assert.equal(TS.needOf('ar.edit'), '');
+  assert.deepEqual(TS.settingsMap().flatMap((g) => g.sections).find((s) => s.id === 'autoreply').tours, ['set.autoreply', 'ar.quick']);
 });

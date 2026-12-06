@@ -115,9 +115,10 @@ test('phase ي2: a piece takes its own tool («غيّر الأداة»), back to
   await expect(pg(page).locator('[data-cw-piece="P2"] [data-cw-it-pick]')).toHaveAttribute('data-cw-it-pick', /^higgsfield\|.+\|own$/);
   await expect(pg(page).locator('[data-cw-piece="P1"] [data-cw-it-pick]')).toHaveAttribute('data-cw-it-pick', /^magnific\|/);
   await expect.poll(() => piece('P2') && piece('P2').tool).toBe('higgsfield');
-  // Higgsfield says no price for images before: said so in the popup
+  // Higgsfield says no price for images before: its reserve held on its cap, said so in the popup (security review ي2)
   await pg(page).locator('[data-cw-gen="P2"]').click();
-  await expect(page.locator('.modal[role=dialog] [data-cw-it-quote="higgsfield"]')).toContainText('مش معروفة قبل التوليد');
+  await expect(page.locator('.modal[role=dialog] [data-cw-it-quote="higgsfield"] [data-cw-it-upto]')).toContainText('لحد $0.30');
+  await expect(page.locator('.modal[role=dialog] [data-cw-it-quote="higgsfield"]')).toContainText('بيتحجز $0.30 للصورة');
   await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
   // pending: the run kept on the piece, «هات الصورة» in place of «ولّد»
   await expect(toast(page)).toContainText('لسه بتتعمل على Higgsfield');

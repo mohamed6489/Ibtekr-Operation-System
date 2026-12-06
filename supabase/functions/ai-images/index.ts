@@ -1587,6 +1587,10 @@ const IT = (globalThis as any).IBImageTools;
 const IMG_LIVE_KEY = 'magnific_image_models';
 const IMG_WAIT_ROUNDS = 4; // creations_wait 20 s a round / Higgsfield polled every 5 s for 80 s — under the function's 150 s
 const HF_IMG_POLL_MS = 5000;
+// security review (ي2): Higgsfield says no price for an image before it is made (its /estimate is not documented for images) — the
+// run holds this much on its monthly cap instead of nothing, so the cap still stops the spend (the highest list price among its image
+// workflows on its pricing page is under it)
+const HF_IMG_RESERVE_USD = 0.3;
 async function magnificImageLive(deps: Deps, fresh = false): Promise<Json[]> {
   let kept: Json | null = null;
   try { const { data } = await deps.db.from('sync_state').select('value').eq('key', IMG_LIVE_KEY).maybeSingle(); kept = isObj(data) && isObj(data.value) ? data.value : null; } catch { kept = null; }
@@ -1709,9 +1713,10 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
     if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
     const body = hfImageInput(pick, 'quote', size, [], pano);
     let amount: number | null = null;
-    if (body) { try { amount = await deps.higgsfield!.estimate(pick.model, body); } catch { amount = null; } } // not documented for images: no price = said so
+    if (body) { try { amount = await deps.higgsfield!.estimate(pick.model, body); } catch { amount = null; } } // not documented for images: no price = the reserve, said so
+    const upto = amount == null;
     const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield');
-    return json(200, { result: 'ok', tool: 'higgsfield', model: pick.model, unit: 'usd', amount, cap: cap == null ? null : cap / 100, used: (Number(data) || 0) / 100 });
+    return json(200, { result: 'ok', tool: 'higgsfield', model: pick.model, unit: 'usd', amount: upto ? HF_IMG_RESERVE_USD : amount, ...(upto ? { upto: true } : {}), cap: cap == null ? null : cap / 100, used: (Number(data) || 0) / 100 });
   }
   return json(400, { error: 'bad_request', field: 'tool' });
 }
@@ -1733,7 +1738,7 @@ async function mgImageWait(deps: Deps, token: string, runId: number, id: string,
     if (!img) { await finishRun(deps, runId, { ...row, status: 'error', error: 'host', output: { provider: 'magnific' } }); return json(502, { error: 'ai_error', provider: 'magnific' }); }
     return await keepImage(deps, runId, img, path.replace(/\.(png|jpg|webp)$/, '.' + extOf(img.mime)), row);
   }
-  await deps.db.from('ai_runs').update({ output: { provider: 'magnific', ref: id, path } }).eq('id', runId);
+  await deps.db.from('ai_runs').update({ output: { provider: 'magnific', ref: id, path, ...(deps.test ? { test: true } : {}) } }).eq('id', runId);
   return json(200, { result: 'pending', run_id: runId, provider: 'magnific' });
 }
 async function hfImageWait(deps: Deps, runId: number, reqId: string, path: string, row: Json): Promise<Response> {
@@ -1744,7 +1749,7 @@ async function hfImageWait(deps: Deps, runId: number, reqId: string, path: strin
     if (st.done) { const charged = !['failed', 'nsfw', 'canceled', 'not_found'].includes(String(st.error)); await finishRun(deps, runId, { ...row, status: st.error === 'nsfw' ? 'refused' : 'error', error: String(st.error).slice(0, 40), credits: charged ? row.credits : 0, output: { provider: 'higgsfield' } }); return json(st.error === 'nsfw' ? 200 : 502, st.error === 'nsfw' ? { result: 'refused', provider: 'higgsfield' } : { error: 'ai_error', provider: 'higgsfield' }); }
     await wait(HF_IMG_POLL_MS);
   }
-  await deps.db.from('ai_runs').update({ output: { provider: 'higgsfield', ref: reqId, path } }).eq('id', runId);
+  await deps.db.from('ai_runs').update({ output: { provider: 'higgsfield', ref: reqId, path, ...(deps.test ? { test: true } : {}) } }).eq('id', runId);
   return json(200, { result: 'pending', run_id: runId, provider: 'higgsfield' });
 }
 // the image of a post / carousel made with its campaign tool (phase ي2) — called by campaign() when the piece names one
@@ -1798,7 +1803,7 @@ async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPi
       for (let i = 0; i < refs.length && urls.length < mo.refs; i++) urls.push(await deps.higgsfield!.upload(refs[i].bytes));
       const body = hfImageInput(pick, full, sz, urls, pano); if (!body) return json(400, { error: 'bad_request', field: 'refs' });
       let usd: number | null = null; try { usd = await deps.higgsfield!.estimate(pick.model, body); } catch { usd = null; }
-      const cents = usd == null ? 0 : Math.ceil(usd * 100);
+      const cents = Math.ceil((usd == null ? HF_IMG_RESERVE_USD : usd) * 100); // no price from Higgsfield = the reserve held on its cap
       const row = { model: pick.model, tool: 'higgsfield', credits: deps.test ? 0 : cents, cost_usd: 0 };
       const run = await startRunCredits(deps, { ...base, model: pick.model }, 'higgsfield', usdCapCents(cfg, 'higgsfield'), deps.test ? 0 : cents);
       if (run.result === 'cap') return json(402, { error: 'credit_cap', provider: 'higgsfield' }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
@@ -1811,7 +1816,8 @@ async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPi
   return json(400, { error: 'bad_request', field: 'tool' });
 }
 // a generation the tool had not finished within its request (pending): its run asked again — the member's own run only
-async function campaignFetch(deps: Deps, who: Who, args: Json) {
+async function campaignFetch(deps0: Deps, who: Who, args: Json) {
+  let deps = deps0;
   if (!who.mkt) return json(401, { error: 'unauthorized' });
   const id = Number(args.run_id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'run_id' });
   const { data: r } = await deps.db.from('ai_runs').select('id, created_by, status, output, credits, cost_usd, model, tool, source').eq('id', id).maybeSingle();
@@ -1824,6 +1830,9 @@ async function campaignFetch(deps: Deps, who: Who, args: Json) {
   const o: Json = r.output; const path = typeof o.path === 'string' ? o.path : null; const ref = typeof o.ref === 'string' ? o.ref : null;
   if (!path || !ref) return json(409, { error: 'closed' });
   const row = { credits: r.credits, cost_usd: r.cost_usd, model: r.model, tool: r.tool };
+  // security review (ي2): a test run is asked again on the test tools — decided by the run itself (marked when it went pending), never by
+  // a campaign id the request names
+  if (o.test === true) deps = testDeps(deps0);
   if (o.provider === 'magnific') { if (!deps.bridge) return json(503, { error: 'not_configured' }); let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); } try { return await mgImageWait(deps, token, id, ref, path, row); } catch (e) { return bridgeFail(e); } }
   if (o.provider === 'higgsfield') { if (!hfOn(deps)) return json(503, { error: 'not_configured', provider: 'higgsfield' }); try { return await hfImageWait(deps, id, ref, path, row); } catch (e) { return hfQuoteFail(e); } }
   return json(409, { error: 'closed' });
@@ -1897,7 +1906,7 @@ const MG_PH = { start: 'ibtekrQuoteStart', end: 'ibtekrQuoteEnd', video: 'ibtekr
 // never turns one back) runs its whole flow on test-mode.js's tools in the shapes of the real ones: Magnific's MCP and API, Higgsfield,
 // OpenAI / Gemini images, ElevenLabs, their files — nothing asked of a tool, nothing spent, no cap counted (testRun / finishRun); the
 // campaign is marked used once (mkt_campaigns.test_used — it stays a test one for good, 0229) and every answer says test: true
-const TEST_ACTIONS = ['campaign', 'campaign_fetch', 'image_quote', 'campaign_edit', 'bridge_campaign', 'bridge_campaign_fetch', 'video_clip', 'video_voice', 'video_music', 'video_upload', 'video_assemble', 'video_poll', 'video_quote', 'video_read', 'video_cancel'];
+const TEST_ACTIONS = ['campaign', 'image_quote', 'campaign_edit', 'bridge_campaign', 'bridge_campaign_fetch', 'video_clip', 'video_voice', 'video_music', 'video_upload', 'video_assemble', 'video_poll', 'video_quote', 'video_read', 'video_cancel'];
 async function testCampaign(deps: Deps, args: Json): Promise<boolean> {
   const cid = campaignIdOf(args); if (!cid) return false;
   const { data, error } = await deps.db.from('mkt_campaigns').select('state').eq('id', cid).maybeSingle();

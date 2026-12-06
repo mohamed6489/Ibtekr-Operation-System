@@ -376,7 +376,7 @@
     const r = await invoke('ai-images', Object.assign({ action: 'image_quote', campaign_id: cid, piece: a.piece, slide: a.slide == null ? null : Number(a.slide) }, a.pano === true ? { pano: true } : {}));
     if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
     const b = r.body || {}; const n = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x));
-    return { ok: true, tool: typeof b.tool === 'string' ? b.tool : null, model: typeof b.model === 'string' ? b.model : null, unit: typeof b.unit === 'string' ? b.unit : null, amount: n(b.amount), cap: n(b.cap), used: n(b.used), test: b.test === true };
+    return { ok: true, tool: typeof b.tool === 'string' ? b.tool : null, model: typeof b.model === 'string' ? b.model : null, unit: typeof b.unit === 'string' ? b.unit : null, amount: n(b.amount), upto: b.upto === true, cap: n(b.cap), used: n(b.used), test: b.test === true }; // upto: Higgsfield's reserve (no price before)
   }
   async function campaignFetch(runId) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };

@@ -26,7 +26,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
 import { RealtimeClient } from '@supabase/realtime-js';
-import { api, inboundOf, mediaOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke } from './logic.js';
+import { api, inboundOf, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke } from './logic.js';
 import { liveLine } from './live.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
@@ -77,7 +77,8 @@ function startChannel(channel) {
   async function sendMedia(sock, wm, id) {
     try {
       const md = mediaOf(wm.message); if (!md || typeof downloadMediaMessage !== 'function') return;
-      const buf = await downloadMediaMessage(wm, 'buffer', {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage });
+      // the message out of its wrappers: Baileys' download does not open every one of them (an animated sticker's, a newer one)
+      const buf = await downloadMediaMessage({ ...wm, message: plainOf(wm.message) }, 'buffer', {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage });
       if (!buf || !buf.length || buf.length > MEDIA_MAX) { seen.nomedia += 1; return; }
       const r = await callBig('media', { channel, id, mime: md.mime, data: Buffer.from(buf).toString('base64') });
       if (r && r.result === 'ok') seen.media += 1; else seen.nomedia += 1;

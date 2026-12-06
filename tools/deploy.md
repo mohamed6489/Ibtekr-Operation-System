@@ -3372,7 +3372,7 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 6. **الرجوع:** نسخة الجسر اللي قبلها (`wa-bridge-7.tar.gz`) بنفس الأمر؛ الـ action والأنواع الزيادة مالهمش أثر من غير حد بيبعت.
 
 #### 2.7.224 «اختبار» — الكامبين محاكاة من غير صرف ولا نشر — المرحلة ط3 (`docs/superpowers/plans/2026-11-30-video-tools.md` القرارات 73–77 — صفوت 6 ديسمبر؛ `0229`)
-1. **طبّق `0229_marketing_test_mode.sql`** (`mkt_campaigns.test_used` + `mkt_campaigns_test_keep` + `mkt_test_mode()` + `mkt_schedule` بيرفض الكامبين التجريبية) **قبل الدمج** — الصفحة بتقرا `test_used` لما الكامبين تتفتح.
+1. **طبّق `0229_marketing_test_mode.sql`** (**اتطبّق على الحي 6 ديسمبر باسمه القديم `0227_marketing_test_mode`** — الرقم اتغيّر في الريبو بس عشان جلسة الواتساب أخدت `0227` / `0228`) (`mkt_campaigns.test_used` + `mkt_campaigns_test_keep` + `mkt_test_mode()` + `mkt_schedule` بيرفض الكامبين التجريبية) **قبل الدمج** — الصفحة بتقرا `test_used` لما الكامبين تتفتح.
 2. **انشر `ai-images` و`ai-content` و`mkt-publish`** (`_shared/test-mode.js` + `_shared/test-media.js` جوّاهم).
 3. **ادمج الـ PR** (الواجهة: `marketing.js` — `testBar` / `pay` / `c5` —، `adapter/marketing.js` — `testMode` / `CAMP_COLS` —، `test-mode-card.js` والكتلة 17 سطر واحد، `marketing.css`، `marketing-domain.js` — `PUB_ERRORS.test`).
 4. **اتأكد (ببلاش — ده الهدف):** «الإعدادات › الربط بالمنصات › الذكاء الاصطناعي و API» › «وضع الاختبار» › «شغّل»؛ «كامبين جديدة» › «خليها اختبار»؛ امشي الفلو كله — الكلام بالـ AI · صور البوستات · المشاهد · «توليد المشاهد» (السعر «اختبار — مفيش صرف») · «حدّث» لحد ما المقاطع تخلص · الصوت · الموسيقى · التجميع · الفيديو النهائي (بيج 3 ث) — وبعدين `select label, credits, cost_usd, tool from ai_runs order by id desc limit 10;` ← كلها «اختبار · …» بصفر ومن غير `tool`، وخطوة النشر مقفولة.

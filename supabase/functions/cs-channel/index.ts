@@ -43,7 +43,7 @@ import {
   DEFAULT_NAME, SUBSCRIBED_FIELDS, authUrl, businessIdsOf, subscribedFieldsOf, mergePages, permissionsOf, tokenlessCount, commentThreadId, graphErrorCode, graphPath, hideBody, igProbeOf, pagesOf, parseWebhook, privateReplyBody, profileHandle, profileName, publicPages,
   sendBody, statusAfterIn, tokenScopesOf, commentsProbeOf, waProbeOf, pulledComments, PULL_WINDOW_MS, DEEP_CAPS, postsOf, postOf, attachmentBody, attachmentKind,
   nextPageUrl, moreCommentsOf, deleteTargetsOf, goneCode, COMMENT_ID_RE, igDmEvents, DM_AUTO_MS } from '../_shared/cs-channel.js';
-import { inboundSafe } from '../_shared/cs-auto-run.ts';
+import { arInboundSafe } from '../_shared/ar-run.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -234,8 +234,8 @@ async function onMessage(deps: Deps, page: Page | null, ev: Json, s: Summary) {
   if (history) { bump(s, 'history'); return; } // the conversation's status stays (a new one is «اتحلت» already)
   const next = statusAfterIn(conv.fresh ? null : conv.status);
   if (next !== conv.status) await setStatus(deps, conv.id, next);
-  // phase 6.5: the first-message / after-hours rules — decision 3: not for a pulled message older than DM_AUTO_MS
-  if (!pulled || Date.parse(deps.now()) - Number(ev.at) <= DM_AUTO_MS) await inboundSafe(deps, { conversationId: conv.id, customerId: cu.id, channel: platform, fresh: conv.fresh });
+  // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3) — decision 3 of the DMs pull: not for a pulled message older than DM_AUTO_MS
+  if (!pulled || Date.parse(deps.now()) - Number(ev.at) <= DM_AUTO_MS) await arInboundSafe(deps, { conversationId: conv.id, channel: platform, text: String(ev.text ?? '') });
   bump(s, 'messages');
 }
 async function onReceipt(deps: Deps, ev: Json, s: Summary) {

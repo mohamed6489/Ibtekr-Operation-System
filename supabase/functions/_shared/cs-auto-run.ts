@@ -393,6 +393,7 @@ async function sentToday(deps: Deps, nowMs: number): Promise<Record<string, numb
 }
 // a WhatsApp number's daily cap: the auto-reply settings' for wa1 / wa2, a number added later its own row's (0214)
 const capOf = (settings: Settings, nums: Nums, channel: string) => (isWa(channel) ? numberCap(settings.daily, nums.get(channel) ?? channel) : 100_000);
+export const autoCap = capOf; // «الرد الآلي»'s runner (ar-run.ts) on the same caps
 
 // ---------------------------------------------------------------- the tick
 export type TickResult = { result: string; at: string; since: string; live: boolean; events: number; sent: number; held: number; skipped: number; failed: number; tickets: number; assigned: number; tagged: number; due: number; silent: number; by: Record<string, number>; preview?: Json[] };

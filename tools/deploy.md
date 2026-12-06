@@ -3302,3 +3302,14 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    - `select value from sync_state where key = 'ar_snapshot';` بعد لفّة `notify` ← لقطة فيها `i` بأرقام الردود الـ 197 (أسامي وبصمات بس).
    - المحرك (المرحلة 3) لسه ماشتغلش، فـ «مستني موافقة» و«الإرسال» و«السيستم اتعلّم» فاضيين لحد ما يشتغل؛ «تحديث» بيشتغل على طول.
 5. **`rls-live`:** `rls_autoreply_alerts`.
+
+#### 2.7.215 «الرد الآلي» — المحرك أ: الفهم والردود على الرسايل الواردة (صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 3 — القرارات 14–18؛ مفيش migration)
+1. **انشر الأربعة مع بعض** (`_shared/ar-match.js` + `_shared/ar-engine.js` + `_shared/ar-run.ts` جوّاهم): `cs-whatsapp` · `cs-channel` · `cs-wa` ·
+   `notify`. الثلاثة الأولى بقت بتنادي `arInboundSafe` بعد كل رسالة واردة (بدل `inboundSafe` بتاع القواعد القديمة — جدولها فاضي من `0222`)،
+   و`notify` بيسيب صفوف `ar_runs` اللي `result = 'skipped'` في تنبيهات «الإرسال» (اتحوّلت للفريق · المساعد الخارجي).
+2. **المفتاح الرئيسي فاضل مقفول** (`settings` «ar».live = false) — يعني كل رسالة واردة بتكتب صف `ar_runs` بـ `what` اللي كان هيحصل
+   و`result = 'skipped'` و`code = 'off'` (والسبب الحقيقي في `meta.code`) — **ومفيش أي إرسال ولا `ar_states` ولا `ar_learned`** (القرار 15).
+3. **ادمج** — الصفحة (`ar-match.js` في المحاكي، وأكواد `later` / `off` / `not_member` في تقارير «الإجراءات الذكية»).
+4. **اتأكد (قراية):** بعد رسالة واردة على أي رقم: `select what, result, code, meta from ar_runs order by at desc limit 5;` ← صف لكل رسالة
+   `skipped` / `off`، و`select count(*) from cs_messages where kind = 'auto' and created_at > now() - interval '1 hour';` ← صفر.
+5. **التشغيل نفسه مش هنا** — المرحلة 8 (رقم واحد والمفتاح شغّال عليه بس)؛ قبلها التأخير 20–60 ث والحجز للحد اليومي (القرار 18).

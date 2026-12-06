@@ -23,6 +23,7 @@
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { CLAIM_MS, SEG_OF, campaignText, cairoDayStart, downSince, isBridgeId, isOptOut, jidOfPhone, normPhone, outboxPlan, paceOk, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
+import { arInboundSafe } from '../_shared/ar-run.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -160,6 +161,7 @@ async function onInbound(deps: Deps, b: Json) {
   if (error) fail('cs_messages', error);
   const next = conv.fresh ? 'جديدة' : 'مستنية ردنا';
   if (next !== conv.status) await deps.db.from('cs_conversations').update({ status: next, snoozed_until: null, updated_at: deps.now() }).eq('id', conv.id);
+  await arInboundSafe(deps, { conversationId: conv.id, channel: ev.channel, text: ev.text }); // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3)
   if (customerId) {
     // a reply to a campaign of the last three days marks its recipient; «إيقاف» stops the campaigns for this customer
     const since = iso(ms(deps.now())! - 3 * 864e5);

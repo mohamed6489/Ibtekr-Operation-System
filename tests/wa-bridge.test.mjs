@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke , mediaOf, MEDIA_MAX } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke , mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX } from '../services/wa-bridge/src/logic.js';
 import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
@@ -366,7 +366,31 @@ test('the media of a message: the kinds the inbox shows, by WhatsApp\'s own type
   assert.equal(mediaOf(null), null);
   const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
   assert.match(main, /downloadMediaMessage\(wm, 'buffer', \{\}, \{ logger: quiet, reuploadRequest: sock\.updateMediaMessage \}\)/, 'Baileys\' own download, its debug lines silent');
-  assert.match(main, /!body\.fromMe && took && took\.kind !== 'duplicate' && mediaOf\(wm\.message\)/, 'only an incoming message the server just took');
+  assert.match(main, /!sent\.fromMe && took && \(took\.kind !== 'duplicate' \|\| again > 0\) && mediaOf\(wm\.message\)/, 'only an incoming message the server just took — or one whose first answer was lost');
   assert.match(main, /callBig\('media', \{ channel, id, mime: md\.mime, data: /);
   assert.doesNotMatch(main, /log\.(info|warn|error)\([^)]*\b(buf|data|caption|text)\b/, 'nothing of a message or a file is logged');
+});
+
+// Safwat 6 Dec «جربت و مفيش رد وصل»: the server was slow for seven minutes and the bridge's one try (20 s) dropped his message
+test('a message the server did not take is tried again — a lost answer, a 5xx, a 429; a 4xx is final; the waits end', async () => {
+  const E = (status) => Object.assign(new Error('x'), status === undefined ? {} : { status });
+  assert.equal(againAfter(E()), true, 'no answer at all (a timeout, the network)'); assert.equal(againAfter(E(500)), true); assert.equal(againAfter(E(503)), true);
+  assert.equal(againAfter(E(546)), true); assert.equal(againAfter(E(429)), true); assert.equal(againAfter(E(408)), true);
+  assert.equal(againAfter(E(400)), false); assert.equal(againAfter(E(401)), false); assert.equal(againAfter(E(403)), false); assert.equal(againAfter(E(404)), false);
+  assert.deepEqual(DELIVER_WAITS, [3000, 10000, 30000, 60000, 120000, 300000]); assert.ok(LINE_MAX >= 100);
+  // slow twice, then taken: three sends, two waits, the answer of the third
+  let n = 0; const slept = []; const tries = [];
+  const out = await deliver(async () => { n += 1; if (n < 3) throw E(n === 1 ? undefined : 503); return { result: 'ok', kind: 'in' }; }, { sleep: async (ms) => { slept.push(ms); }, onRetry: (i, e) => tries.push([i, e.status ?? null]) });
+  assert.deepEqual(out, { result: 'ok', kind: 'in' }); assert.equal(n, 3); assert.deepEqual(slept, [3000, 10000]); assert.deepEqual(tries, [[1, null], [2, 503]]);
+  // the server's «no» is not asked twice
+  n = 0; await assert.rejects(deliver(async () => { n += 1; throw E(400); }, { sleep: async () => {} }), (e) => e.status === 400); assert.equal(n, 1);
+  // every try failed: one send and one more per wait, then the last error
+  n = 0; const all = []; await assert.rejects(deliver(async () => { n += 1; throw E(504); }, { sleep: async (ms) => { all.push(ms); } }), (e) => e.status === 504);
+  assert.equal(n, DELIVER_WAITS.length + 1); assert.deepEqual(all, DELIVER_WAITS);
+  // a number that was ended (unlinked, removed from the list) stops trying
+  n = 0; let alive = true; await assert.rejects(deliver(async () => { n += 1; throw E(); }, { sleep: async () => { alive = false; }, alive: () => alive })); assert.equal(n, 1);
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /inLine\(async \(\) => \{[\s\S]{0,200}deliver\(\(\) => call\('inbound', sent\), \{ alive: \(\) => !st\.stopped/, 'the incoming messages of a number go one after the other, each tried again');
+  assert.match(main, /if \(inWaiting >= LINE_MAX\) \{ seen\.refused \+= 1; continue; \}/, 'the line is bounded');
+  assert.doesNotMatch(main, /'inbound not taken[^']*'[^\n]*\b(text|jid|name|sent\.id)\b/, 'the log says a status and a try only');
 });

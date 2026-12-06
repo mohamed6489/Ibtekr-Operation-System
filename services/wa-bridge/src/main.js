@@ -26,7 +26,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
 import { RealtimeClient } from '@supabase/realtime-js';
-import { api, inboundOf, mediaOf, MEDIA_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke } from './logic.js';
+import { api, inboundOf, mediaOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke } from './logic.js';
 import { liveLine } from './live.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
@@ -60,7 +60,7 @@ function startChannel(channel) {
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
   const queue = inOrder();
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
-  const seen = { in: 0, mine: 0, hidden: 0, refused: 0, media: 0, nomedia: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
+  const seen = { in: 0, mine: 0, hidden: 0, refused: 0, again: 0, media: 0, nomedia: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
   // the old conversations: wanted (days) as the server says with each state; armed once this run linked the device for them
   const hist = { days: null, armed: false, busy: 0, linkedAt: 0, lastAt: 0, sent: 0 };
   const say = async (status, extra = {}) => {
@@ -72,6 +72,7 @@ function startChannel(channel) {
 
   // a message's picture / voice note / file: downloaded from WhatsApp (asked again once when its link ran out) and handed to cs-wa
   // «media». A failure costs the file only — the message is in the inbox already; nothing of it is logged but a count
+  const inLine = inOrder(); let inWaiting = 0; // the incoming messages of this number, one after the other (a failed one is tried again)
   let mediaLine = Promise.resolve();
   async function sendMedia(sock, wm, id) {
     try {
@@ -124,12 +125,22 @@ function startChannel(channel) {
           if (!body) { body = inboundOf(channel, wm, lids, me, { hidden: true }); if (body) seen.hidden += 1; } // no phone anywhere: the id's own thread
         }
         if (!body || !body.id) continue;
-        try {
-          const took = await call('inbound', body); if (body.fromMe) seen.mine += 1; else seen.in += 1;
-          // a picture / a voice note / a file of a message the server just took: its bytes follow, one at a time (6 Dec)
-          if (!body.fromMe && took && took.kind !== 'duplicate' && mediaOf(wm.message)) mediaLine = mediaLine.then(() => sendMedia(sock, wm, body.id));
-        }
-        catch (e) { seen.refused += 1; log.warn({ channel, status: e.status }, 'inbound not taken'); }
+        // one line per number: a message the server did not take is tried again (deliver — about nine minutes), and the ones
+        // after it wait their turn. Nothing of a message is logged — the status and the try's number only
+        if (inWaiting >= LINE_MAX) { seen.refused += 1; continue; }
+        inWaiting += 1; const sent = body;
+        inLine(async () => {
+          try {
+            let again = 0;
+            const took = await deliver(() => call('inbound', sent), { alive: () => !st.stopped, onRetry: (n, e) => { again = n; seen.again += 1; log.warn({ channel, status: e && e.status, try: n }, 'inbound not taken yet'); } });
+            if (sent.fromMe) seen.mine += 1; else seen.in += 1;
+            // a picture / a voice note / a file of a message the server just took: its bytes follow, one at a time (6 Dec). A
+            // «duplicate» after a second try is the first try's own row (its answer was lost): its file was never sent
+            if (!sent.fromMe && took && (took.kind !== 'duplicate' || again > 0) && mediaOf(wm.message)) mediaLine = mediaLine.then(() => sendMedia(sock, wm, sent.id));
+          }
+          catch (e) { seen.refused += 1; log.warn({ channel, status: e && e.status }, 'inbound not taken'); }
+          finally { inWaiting -= 1; }
+        });
       }
     });
     sock.ev.on('lid-mapping.update', (x) => { if (x) learnLid(lids, x.lid, x.pn); }); // WhatsApp's own «this hidden id is this phone»
@@ -228,7 +239,7 @@ function startChannel(channel) {
         try { await call('history', { channel, items: [], done: true }); log.info({ channel, messages: hist.sent }, 'old conversations sent'); } catch (e) { log.warn({ channel, status: e.status }, 'history end not said'); }
         hist.days = null; hist.armed = false;
       }
-      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken · files kept · files not kept)'); }
+      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken · tries again · files kept · files not kept)'); }
       if (cmd === 'logout' && st.open) await st.sock.logout().catch(() => {});
     }
   }

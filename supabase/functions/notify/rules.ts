@@ -791,7 +791,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'autoreply.sending': {
       // the engine's log (ar_runs — the contract of the plan): held = «held» with no later row for the same conversation and reply,
       // its code why (hours · cap · gap); failed = «failed» and its short code; «handoff» / «ext» = what happened in the conversation
-      const RUN_WHY: Record<string, string> = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
+      const RUN_WHY: Record<string, string> = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
       const FAIL_WHY: Record<string, string> = { window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'الحد اليومي خلص' };
       const HELD_WHY: Record<string, string> = { hours: 'برّه المواعيد', cap: 'بعد الحد اليومي', gap: 'مستنية دورها' };
       const failWhy = (c: unknown) => { const k = String(c ?? '').replace(/[^\w.:-]/g, '').slice(0, 30); return FAIL_WHY[k] ?? (k ? 'الكود ' + k : ''); };
@@ -832,7 +832,12 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         return [...per.entries()].map(([k, r]) => ({ id: 'arcap:' + k.replace('|', ':'), name: chName(r.channel), state: label, line: 'الحد اليومي لـ ' + chName(r.channel) + ' خلص — الرسايل الباقية بتتبعت بكرة',
           entity: 'settings-autoreply-channels', ...teamOnly(r.aud) } as Ent));
       }
-      const L = rows(st === 'failed' ? await base().eq('result', 'failed').limit(1000) : st === 'handoff' ? await base().eq('what', 'handoff').limit(1000) : st === 'ext' ? await base().eq('what', 'ext').limit(1000) : { data: [] });
+      // decision 15 of 2026-12-06-autoreply-live.md: a row the switch kept from happening (`skipped`) tells nobody; an inquiry / a request
+      // handed over because its answer waits for phases 4–5 (`later`) is a handoff too
+      const L = rows(st === 'failed' ? await base().eq('result', 'failed').limit(1000)
+        : st === 'handoff' ? await base().in('what', ['handoff', 'ask', 'req', 'approval']).neq('result', 'skipped').limit(1000)
+        : st === 'ext' ? await base().eq('what', 'ext').neq('result', 'skipped').limit(1000) : { data: [] })
+        .filter((r) => st !== 'handoff' || r.what === 'handoff' || r.code === 'later');
       if (!L.length) return [];
       const info = await conv(L);
       // one alert a conversation: its last run since — how many times, if more than once

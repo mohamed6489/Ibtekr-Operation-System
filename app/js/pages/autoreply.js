@@ -17,8 +17,8 @@
   const R = () => { if (P.current === 'autoreply') P.render('autoreply'); };
   const RS = () => { if (P.current === 'settings') P.render('settings'); };
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
-  const isEn = (s) => { const t = String(s || ''); return (t.match(/[a-z]/gi) || []).length > (t.match(/[؀-ۿ]/g) || []).length; };
+  // the matcher — one file with the server's engine (app/js/pages/ar-match.js = supabase/functions/_shared/ar-match.js; phase 3)
+  const AM = window.IBArMatch; const norm = AM.norm; const isEn = AM.isEn;
   const focusBack = (id, at) => { const n = document.getElementById(id); if (!n) return; n.focus({ preventScroll: true }); if (at != null) try { n.setSelectionRange(at, at); } catch (e) { /* not a text field */ } };
   const sys = (icon, text, extra) => h('div', { class: 'ar-sys' }, Icon(icon, 'sm'), h('span', null, text), extra || null);
 
@@ -2378,38 +2378,15 @@
   const note = (text, icon, acts, x) => SIM.msgs.push(Object.assign({ who: 'note', text, icon, acts }, x || {}));
   const out = (text, o) => SIM.msgs.push(Object.assign({ who: 'out', text }, o || {}));
   const log = (t) => SIM.log.push(t);
-  // v35 — «ال» never decides a match (`bareOf` on the message and the keyword), and a message nothing matched as written is read again
-  // with the general dictionary's main word for each synonym («عايز إحصائية» = «عايز تقرير»)
-  const bareOf = (t) => String(t || '').split(' ').map((w) => (/^ال[؀-ۿ]{3,}$/.test(w) ? w.slice(2) : w)).join(' ');
-  const dictOf = (t) => { let x = ' ' + String(t || '') + ' ';
-    (ST.dict || []).forEach((row) => { const main = norm(row[0]); [row[1], row[2]].forEach((v) => String(v || '').split('·').map((y) => norm(y.trim())).filter((y) => y && y !== main).forEach((y) => { x = x.split(' ' + y + ' ').join(' ' + main + ' '); })); });
-    return x.trim(); };
-  const smartMatch = (to, t) => { const m = match(to, t); if (m) return Object.assign({}, m, { via: '' });
-    const d = dictOf(t); const m2 = d !== t ? match(to, d) : null; return m2 ? Object.assign({}, m2, { via: 'بـ «الكلمات المفتاحية» العامة' }) : null; };
-  function match(to, t) {
-    let best = null; const hits = []; const tb = bareOf(t); const words = ' ' + t.replace(/[^؀-ۿa-z0-9]+/g, ' ') + ' '; const wordsB = ' ' + tb.replace(/[^؀-ۿa-z0-9]+/g, ' ') + ' ';
-    const test = (x, w, k) => (k.includes(' ') ? x.includes(k) : w.includes(' ' + k + ' ') || (k.length >= 4 && x.includes(k)));
-    for (const r of RL) {
-      if (r.to !== to || !r.on) continue;
-      for (const k of r.keys.concat(r.keysEn)) { const nk = norm(k); if (!nk) continue;
-        // v35: «ال» never decides it — «امسح الموظف» is «امسح موظف», «متأخر» is «المتأخر»
-        const hit = test(t, words, nk) || test(tb, wordsB, bareOf(nk));
-        if (hit) { const sc = (r.gen ? 3 : r.kind === 'reply' && !r.first ? 6 : r.kind === 'reply' ? 1 : 10) + nk.length + (r.after && r.after.act === 'ticket' ? 30 : 0) + (r.kind === 'req' && !r.gen ? 4 : 0); hits.push({ r, k, sc, nk, lead: r.kind === 'req' && !r.gen && nk.includes(' ') && ((t + ' ').startsWith(nk + ' ') || (tb + ' ').startsWith(bareOf(nk) + ' ')) }); if (!best || sc > best.sc) best = { r, k, sc, nk }; } }
-    }
-    // v35 — the more specific phrase wins: a key that holds the best one's whole key («عايز أطلب حاجة» over «عايز أطلب»)
-    if (best) { const sup = hits.filter((x) => x.nk.length > best.nk.length && x.nk.includes(best.nk)); if (sup.length) best = sup.reduce((a, x) => (x.sc > a.sc ? x : a)); }
-    // … and a request said first wins over the inquiry / reply about its thing («ضيف تنبيه للأوردرات المتأخرة» = إضافة تنبيه)
-    if (best && best.r.kind !== 'req') { const lead = hits.filter((x) => x.lead); if (lead.length) best = lead.reduce((a, x) => (x.sc > a.sc ? x : a)); }
-    return best;
-  }
+  // v35 — «ال» never decides a match, and a message nothing matched as written is read again with the general dictionary's main word for
+  // each synonym («عايز إحصائية» = «عايز تقرير») — the shared matcher (IBArMatch), on the page's items and its dictionary
+  const smartMatch = (to, t) => { const m = AM.smart(RL, to, t, ST.dict); return m && m.via ? Object.assign({}, m, { via: 'بـ «الكلمات المفتاحية» العامة' }) : m; };
   function simUser(text) {
     if (!SIM) return; SIM.msgs.push({ who: 'in', text }); const t = norm(text); SIM.pick = null; SIM.en = isEn(text); SIM.lastIn = t; SIM.lastRaw = text;
     if (SIM.handed) { log('المحادثة عند الفريق دلوقتي، فالسيستم ساكت فيها'); return drawSim(); }
     const mm = smartMatch(SIM.to, t);
     // v35: a handoff word inside a longer keyword the message matched is that keyword's («امسح الموظف ده» = «حذف عضو»)
-    const hand = ST.handoff.map((k) => norm(k)).filter(Boolean).find((k) => t.includes(k) || bareOf(t).includes(bareOf(k)));
-    const mk = mm ? norm(mm.k) : '';
-    if (hand && !(mk.length > hand.length && (mk.includes(hand) || bareOf(mk).includes(bareOf(hand))))) return SIM.to === 'team' && SIM.level !== 'manager' ? toMgr('طلب يكلّم حد', text) : toTeam('طلب يكلّم حد من الفريق');
+    if (AM.handoff(ST.handoff, t, mm)) return SIM.to === 'team' && SIM.level !== 'manager' ? toMgr('طلب يكلّم حد', text) : toTeam('طلب يكلّم حد من الفريق');
     if (mm && mm.via) log('قرا الرسالة تاني ' + mm.via + ' ← لقى «' + mm.k + '»');
     if (!mm) {
       // the first message with no known word: just a hello → the first-message welcome; a question → the assistant, else the handoff (below)

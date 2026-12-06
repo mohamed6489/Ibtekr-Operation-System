@@ -72,7 +72,8 @@
   // one scene. The clip a model takes is the server's rule (_shared/mkt-video.js VIDEO_MODELS — a test compares the two): Kling
   // 5 or 10 only, the others a range; a video is VIDEO_MAX seconds at most, whatever its scenes.
   const CLIP = Object.freeze({ 'seedance-2.5': { min: 4, max: 30 }, 'seedance-2.0': { min: 4, max: 15 }, 'kling-2.5': { fixed: [5, 10] }, 'minimax-h3': { min: 5, max: 15 } });
-  const VIDEO_MAX = 30;
+  // phase ط1 (Safwat 6 Dec — «من غير حد بس حسب الادوات»; decision 66): no cap of ours beyond the scenes and their models — 8 scenes × 30 s
+  const VIDEO_MAX = 240;
   // a model of another video tool (video tools, phase A — Higgsfield, Veo): its clip lengths from the shared catalog (video-tools.js)
   const clipRange = (model) => CLIP[model] || (root && root.IBVideoTools && root.IBVideoTools.clipOf(model)) || CLIP['seedance-2.5'];
   function clipSeconds(d, model) {

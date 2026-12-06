@@ -65,6 +65,25 @@
   // the first menu of every page (the campaign, a scene, the settings' default): «فيديو مرجعي» one entry with its three under it
   const WAY_TOP = freeze([['refimg'], ['text'], ['firstlast'], ['video', 'فيديو مرجعي', VIDEO_WAYS], ['image']].map(([id, label, ways]) => freeze({ id, label: label || WAYS[id], ways: freeze(ways || [id]) })));
   const topOf = (way) => (VIDEO_WAYS.includes(way) ? 'video' : way);
+  // phase ط1 (Safwat 6 Dec — «طريقة الفيديو - تبقي نوع الفيديو»; decision 64): the campaign picks a video's type, not its way — each type
+  // is made on one way of the catalog: «مشاهد متصلة» = a start and an end frame a scene, the end of a scene the start of the next
+  // (firstlast) · «مشاهد منفصلة» = each scene from its own start frame alone (image) · «فيديو كامل» = one clip from the product's images
+  // and a storyboard (refimg — phase ط2, soon till then)
+  const TYPES = freeze([
+    freeze({ id: 'chain', label: 'مشاهد متصلة', note: 'كل مشهد بيبدأ من نهاية المشهد اللي قبله', way: 'firstlast', soon: false }),
+    freeze({ id: 'apart', label: 'مشاهد منفصلة', note: 'كل مشهد من صورته بس — مالوش علاقة باللي قبله', way: 'image', soon: false }),
+    freeze({ id: 'full', label: 'فيديو كامل', note: 'من صور المنتج والأسيتس — ستوري بورد الأول وبعده الفيديو مرة واحدة', way: 'refimg', soon: true }),
+  ]);
+  const typeRow = (id) => TYPES.find((t) => t.id === id) || null;
+  /** The way a type is made on (an unknown type = «مشاهد منفصلة»'s). */
+  const typeWay = (id) => (typeRow(id) || TYPES[1]).way;
+  /** A campaign's video type: its own when it is one that works now; an old campaign by what it had — chained clips or a start and an
+   *  end frame = «مشاهد متصلة», the rest «مشاهد منفصلة» (decision 64). */
+  function typeOf(m) {
+    const x = m && typeof m === 'object' ? m : {};
+    const t = typeRow(x.type); if (t && !t.soon) return t.id;
+    return x.method === 'chained' || x.way === 'firstlast' ? 'chain' : 'apart';
+  }
   // what a way takes from the scene beside its words (decision 54): its start frame (img), its end frame (end), its reference images
   // (refs), a video (src) — needed, or not sent at all
   const N0 = { img: false, end: false, refs: false, src: false };
@@ -451,6 +470,18 @@
     return { way, tool: d.tool, model: mdl, size: SIZES.includes(d.size) ? d.size : '9:16', voice: d.voice === 'native' && audio(d.tool, mdl) ? 'native' : 'eleven' };
   }
 
+  // phase ط1 (Safwat 6 Dec — «هنشيل كله و نسيب ماكنفيج بكريديت و ماكنفيج من غير كريتيدت و هيكسفيلد»; decision 65): the tools the
+  // campaign and the settings' video tab show, in his order — the others keep their code and their cards in «الربط بالمنصات»
+  const SHOWN = freeze(['magnific', 'space', 'higgsfield']);
+  const shown = (id) => SHOWN.includes(id);
+  /** The seconds a clip of the model can be (decision 66 — «حسب الموديل»): its fixed lengths, else every second of its range. */
+  function durations(toolId, modelId) {
+    const m = model(toolId, modelId); const c = m && m.clip; if (!c) return [];
+    if (Array.isArray(c.fixed)) return c.fixed.slice().sort((a, b) => a - b);
+    const lo = Math.max(1, Math.round(Number(c.min) || 1)); const hi = Math.max(lo, Math.round(Number(c.max) || lo)); const out = [];
+    for (let d = lo; d <= hi; d++) out.push(d); return out;
+  }
+
   return Object.freeze({ TOOLS, HELPERS, WHAT, LINKS, KIND, WAYS, WAY_LIST, VIDEO_WAYS, WAY_TOP, NEEDS, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, quality, resOf, shape,
-    waysOf, supports, toolWays, modelsFor, modelFor, wayOf, endpoint, SIZES, defaultOf, topOf, needsOf, refsMax, refsMin, takesRefs, setLive, live, cleanLive });
+    waysOf, supports, toolWays, modelsFor, modelFor, wayOf, endpoint, SIZES, defaultOf, topOf, needsOf, refsMax, refsMin, takesRefs, setLive, live, cleanLive, TYPES, typeWay, typeOf, SHOWN, shown, durations });
 });

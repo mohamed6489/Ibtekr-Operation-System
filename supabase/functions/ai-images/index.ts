@@ -83,7 +83,7 @@ import { aiSettings } from '../_shared/ai-content.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { BridgeError, magnificMcp, randomText, type Bridge, type Tokens } from './providers/magnific-mcp.ts';
 import { REF, campaignFlowNodes, creationsOf, familyOf, flowNodes, importShape, lastPageOf, lineageIds, listIdsOf, matchResults, nodeChunks, nodeDataOf, nodesOf, resolveChunk, templatePrompts, uploadedId, urlsById } from '../_shared/magnific-bridge.js';
-import { DEFAULT_SIZE, agentImagePath, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
+import { DEFAULT_SIZE, agentImagePath, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
 import '../_shared/video-tools.js'; // IBVideoTools: the campaign's video tools (2026-11-30-video-tools.md) — the page runs the same file
 import { MAX_OPEN_JOBS, MAX_VIDEO_BYTES, MEDIA_EXT, chainedArgs, jobView, mgArgs, mixPlan, musicArgs, nextMix, parseVideo, queuedIds, ttsArgs, videoPath, videoPathOk, waitOf } from '../_shared/mkt-video.js';
@@ -1288,12 +1288,24 @@ const MAX_FLOW_SEEN = 600;
 const NODE_ID = /^[0-9a-f-]{36}$/i;
 const campaignIdOf = (args: Json) => (typeof args.campaign_id === 'string' && UUID_ID.test(args.campaign_id) ? args.campaign_id.toLowerCase() : null);
 
+// video tools decision 63 (Safwat 6 Dec — «هنظهره ف حالة واحدة بس لو المستخدم اختار ماكنفيج من غير كريديت» · «اختيار Space للصور
+// كمان»): what goes to the Space — an image piece whose type's model is the Space (the posts / the carousels / the extra files: the
+// campaign's media model now, not the piece's), a video scene made on the Space (its own pick, else the campaign's tool)
+function onSpace(cfg: ImgCfg, state: Json) {
+  const w: Json = isObj(state) && isObj(state.w) ? state.w : {};
+  return (t: { piece: string; slide: number | null }, p: Json | undefined) => {
+    if (!isObj(p)) return false;
+    if (p.kind === 'فيديو') return typeof t.slide === 'number' && scenePick(cfg, w, p, t.slide).tool === 'space';
+    return mediaModelOf(state, String(p.kind ?? '')) === SPACE_IMG;
+  };
+}
 async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
   if (!who.mkt) return json(401, { error: 'unauthorized' });
   const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
   const cid = campaignIdOf(args); if (!cid) return json(400, { error: 'bad_request', field: 'campaign_id' });
   const camp = await readCampaign(deps, cid); if (!camp) return json(404, { error: 'not_found' });
-  const wanted = campaignTargets(camp.state);
+  const icfg = await settingsOf(deps); const keep = onSpace(icfg, camp.state);
+  const wanted = campaignTargets(camp.state, keep);
   if (!wanted.length) return json(409, { error: 'nothing' });
   let token: string;
   try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
@@ -1304,7 +1316,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
     // a reference photo already on the project (an earlier send of this campaign) is not uploaded again
     const sent: Record<string, string> = {};
     if (isObj(past.sent)) for (const [k, v] of Object.entries(past.sent)) if (typeof v === 'string' && REF.test(v)) sent[k] = v;
-    const icfg = await settingsOf(deps); const rules = icfg.rules;
+    const rules = icfg.rules;
     const style = styleOf(rules, 'post'); // without the «never» items about text — the campaign's image carries its headline
     let uploads = 0; const missed = new Set<string>();
     const refId = async (key: string, load: () => Promise<Ref | null>): Promise<string | null> => {
@@ -1358,7 +1370,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
       // to the project like the photos above and sit on the video generator's own inputs
       if (isObj(vp) && Array.isArray(vp.scenes) && isObj(vp.scenes[w.slide as number])) {
         const k = w.slide as number; const sc: Json = vp.scenes[k]; const pick = scenePick(icfg, vw, vp, k);
-        const spaceClips = pick.scene ? pick.tool === 'space' : typeof vmedia.tool !== 'string' || vmedia.tool === 'space';
+        const spaceClips = pick.tool === 'space'; // decision 63: only a scene made on the Space is here (onSpace)
         if (spaceClips) {
           const mdl: string = pick.tool === 'space' ? pick.model : (VT.modelFor('space', pick.way, pick.model) ?? VT.model('space', pick.model).id);
           const way: string = VT.supports('space', mdl, pick.way) ? pick.way : VT.wayOf('space', mdl, pick.way);
@@ -1395,17 +1407,8 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
     const record = { space_id: spaceId, url, page_id: pageId, panel: idOf.panel, gens, sent, seen: [], made_at: deps.now(), by: who.uid };
     const latest = await magnificSettings(deps);
     await saveMagnificSettings(deps, { campaigns: { ...(isObj(latest.campaigns) ? latest.campaigns : {}), [cid]: record } });
-    return json(200, { result: 'ok', campaign_id: cid, url, space_id: spaceId, page_id: pageId, targets: gens.length, videos: gens.filter((g: Json) => g.vout).length, refs: new Set(targets.flatMap((x) => x.refs)).size, uploaded: uploads, left: Math.max(0, campaignTargetsLeft(camp.state, wanted.length)) });
+    return json(200, { result: 'ok', campaign_id: cid, url, space_id: spaceId, page_id: pageId, targets: gens.length, videos: gens.filter((g: Json) => g.vout).length, refs: new Set(targets.flatMap((x) => x.refs)).size, uploaded: uploads, left: Math.max(0, campaignTargets(camp.state, keep, true).length - wanted.length) });
   } catch (e) { return bridgeFail(e); }
-}
-// how many images of the campaign did not fit the flow (over MAX_FLOW_TARGETS) — the page says so
-function campaignTargetsLeft(state: Json, taken: number): number {
-  let n = 0;
-  for (const p of Array.isArray(state?.pieces) ? state.pieces : []) {
-    if (!isObj(p)) continue;
-    n += p.kind === 'كاروسيل' ? 1 + (Array.isArray(p.slides) ? p.slides.length : 0) : p.kind === 'فيديو' ? (Array.isArray(p.scenes) ? p.scenes.length : 0) : (p.kind === 'بوست' || p.kind === 'ملف إضافي') ? 1 : 0;
-  }
-  return n - taken;
 }
 // the flow's output lists read back: the newest result of each generator not taken before → the campaign's folder (an allowed
 // host only, no redirects, the size limit) → { placed: [{ piece, slide, path }] } for the page to put on its pieces
@@ -1419,7 +1422,8 @@ async function bridgeCampaignFetch(deps: Deps, who: Who, args: Json) {
   // the flow as the server recorded it, on the system's own Space
   const flow = rec && typeof rec.space_id === 'string' && rec.space_id === cfg.space_id && Array.isArray(rec.gens) ? rec : null;
   if (!flow) return json(409, { error: 'no_flow' });
-  const want = new Map<string, { piece: string; slide: number | null }>((campaignTargets(camp.state) as { piece: string; slide: number | null }[]).map((w) => [flowKey(w.piece, w.slide), w]));
+  // decision 63: the results land only on what is on the Space now (a type moved to «ولّد» keeps its own images)
+  const want = new Map<string, { piece: string; slide: number | null }>((campaignTargets(camp.state, onSpace(await settingsOf(deps), camp.state)) as { piece: string; slide: number | null }[]).map((w) => [flowKey(w.piece, w.slide), w]));
   // a scene's image and / or its video (phase ح — a scene with no frame on the flow has its video only)
   const gens: Json[] = flow.gens.filter((g: unknown): g is Json => isObj(g) && typeof g.key === 'string' && want.has(g.key) && ((typeof g.out === 'string' && NODE_ID.test(g.out)) || (typeof g.vout === 'string' && NODE_ID.test(g.vout))));
   const empty = { result: 'ok', campaign_id: cid, found: 0, placed: [], clips: [], failed: 0, offhost: 0 };

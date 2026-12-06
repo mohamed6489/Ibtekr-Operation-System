@@ -65,11 +65,12 @@ test('ز2 decisions 45–47: the video tab — the default saved with the row ke
   await pick(page, 'vs-way', 'فيديو مرجعي');
   let L = await options(page, 'vs-tool');
   const by = (n) => L.find((x) => x.name.startsWith(n));
-  expect(by('Magnific (الـ Space').locked).toBe(true); expect(by('Magnific (الـ Space').hint).toContain('مابتعملش «يعدّل الفيديو نفسه»');
+  expect(by('Magnific (الـ Space').locked).toBe(true); expect(by('Magnific (الـ Space').hint).toBe('مابتعملش الطريقة دي'); // decision 62: the state only
   await pick(page, 'vs-way', 'برومت بس');
   L = await options(page, 'vs-tool');
   expect(by('Google Veo').locked).toBe(false);
-  expect(by('Runway').locked).toBe(true); expect(by('Runway').hint).toContain('مش مربوط');
+  expect(by('Runway').locked).toBe(true); expect(by('Runway').hint).toBe('مش مربوط');
+  expect(by('Google Veo').hint).toBe('مربوط');
   expect(by('Magnific (الـ Space').locked).toBe(false); // the Space makes «برومت بس» since phase ح (Seedance 2.5 from words)
   await pick(page, 'vs-tool', 'Google Veo');
   await pick(page, 'vs-model', 'Veo 3.1 Lite');

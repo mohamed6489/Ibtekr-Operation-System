@@ -396,3 +396,41 @@ Deno.test('0219: the old conversations — the admin\'s ask unlinks the number a
   assertEquals(seen.history, { days: 30, state: 'done', count: 4, chats: 3 });
   assertEquals(db.rows('activity_log').filter((x: any) => x.action === 'cs.wa.history').map((x: any) => x.new_value), ['30']);
 });
+
+// ---------------------------------------------------------------- the instant line (0225 — Safwat 6 Dec «ما نخليه لحظي»)
+
+Deno.test('the instant line: «channels» hands the bridge where to listen (the address, the public key, the secret topic) — behind the secret only; no row = no line', async () => {
+  const TOPIC = 'wa-' + 'a1'.repeat(32);
+  const { deps } = setup({ cs_wa_poke: [{ id: true, topic: TOPIC }] });
+  const env = { ...deps.env, SUPABASE_URL: 'https://proj.supabase.co/', SUPABASE_ANON_KEY: 'anon-' + 'k'.repeat(40), SUPABASE_SERVICE_ROLE_KEY: 'service-' + 's'.repeat(40) };
+  const a = await bridge({ ...deps, env }, { action: 'channels' });
+  assertEquals(a.body.channels, ['wa1', 'wa2']);
+  assertEquals(a.body.live, { url: 'https://proj.supabase.co', key: 'anon-' + 'k'.repeat(40), topic: TOPIC });
+  assert(!JSON.stringify(a.body).includes(env.SUPABASE_SERVICE_ROLE_KEY), 'never the service key');
+  assertEquals((await bridge({ ...deps, env }, { action: 'channels' }, 'c'.repeat(40))).res.status, 401, 'a wrong secret learns nothing');
+  assertEquals((await member({ ...deps, env }, { action: 'channels' }, 'jwt-admin')).res.status, 400, 'the admin neither');
+  // before 0225 (no row), a topic of another shape, or a function with no address / key: the list alone — the bridge asks every 3 s
+  assertEquals('live' in (await bridge({ ...setup().deps, env }, { action: 'channels' })).body, false);
+  assertEquals('live' in (await bridge({ ...setup({ cs_wa_poke: [{ id: true, topic: 'cs-inbox' }] }).deps, env }, { action: 'channels' })).body, false);
+  assertEquals('live' in (await bridge({ ...deps, env: { ...env, SUPABASE_URL: 'http://proj.supabase.co' } }, { action: 'channels' })).body, false);
+  assertEquals('live' in (await bridge({ ...deps, env: { ...env, SUPABASE_ANON_KEY: '' } }, { action: 'channels' })).body, false);
+});
+
+Deno.test('the line\'s test: «poke» has the database broadcast the bridge\'s nonce — a clean nonce only, behind the secret; a database that fails says so', async () => {
+  const sent: any[] = [];
+  const mk = (fail = false) => {
+    const db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE }, { rpc: { wa_poke: (args: any) => { if (fail) throw Object.assign(new Error('down'), { code: 'XX000' }); sent.push(args); return null; } } });
+    return { env: { ...ENV, WA_BRIDGE_SECRET: SECRET }, db, now: () => NOW, userDb: () => fakeDb({}, { rpc: { is_admin: () => true } }), userId: async () => ADMIN };
+  };
+  const ok = await bridge(mk(), { action: 'poke', nonce: 'abcd1234efgh5678' });
+  assertEquals([ok.res.status, ok.body.result], [200, 'ok']);
+  assertEquals(sent, [{ p_ch: 't:abcd1234efgh5678' }]);
+  for (const nonce of [undefined, '', 'short', 'HAS-UPPER-12345', 'wa2', 'a'.repeat(33), 'abcd1234; drop', 7]) {
+    assertEquals((await bridge(mk(), { action: 'poke', nonce })).res.status, 400);
+  }
+  assertEquals(sent.length, 1, 'nothing else reached the database');
+  assertEquals((await bridge(mk(), { action: 'poke', nonce: 'abcd1234efgh5678' }, 'c'.repeat(40))).res.status, 401);
+  assertEquals((await member(mk(), { action: 'poke', nonce: 'abcd1234efgh5678' }, 'jwt-admin')).res.status, 400, 'a member sends no poke');
+  assertEquals((await bridge(mk(true), { action: 'poke', nonce: 'abcd1234efgh5678' })).res.status, 503, 'not said «ok» when nothing was sent');
+});
+

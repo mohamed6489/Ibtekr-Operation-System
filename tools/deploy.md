@@ -3378,3 +3378,10 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **التشغيل — بطلب صفوت بس** (مفيش مكان في الصفحة بيشغّله): `update settings set data = data || '{"liveFor":["makers"]}'::jsonb where section = 'ar';` — المفتاح الرئيسي `live` بيفضل `false`.
 4. **التحقق:** «السلام عليكم» من موبايل مبتكر لرقم المبتكرين ← صف `ar_runs` `reply` / `queued` (رقم QR) والرد الترحيبي بيوصل بعد تأخير الجسر؛ ورسالة عميل على واتساب 1 ← `skipped` / `off` زي قبل.
 5. **الرجوع:** قفل مفتاح «الرد الآلي شغّال» في «الإعدادات › الرد الآلي › عام» (بيكتب `live: false` و`liveFor: []`)، أو `update settings set data = data - 'liveFor' where section = 'ar';`.
+
+### 2.7.225 الجسر 1.2.1 — الرسالة اللي السيرفر ماخدهاش بتتجرّب تاني (صفوت 6 ديسمبر — «جربت و مفيش رد وصل»)
+الخطة `docs/superpowers/plans/2026-12-06-wa-instant.md` القرار 8. **مافيش migration ولا دالة** — الجسر بس.
+1. **الدمج** (الكود والاختبار `tests/wa-bridge.test.mjs`).
+2. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-9.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-9.tar.gz && cd wa-bridge && sudo bash setup.sh` — بيحتفظ بالـ `.env` والجلسة المربوطة.
+3. **التأكد:** `sudo docker compose logs | grep starting` ← `"version":"1.2.1"`. ولو السيرفر اتأخر: سطر «inbound not taken yet» بالمحاولة، والرسالة بتظهر في الصندوق بعدها.
+4. **الرجوع:** نسخة الجسر اللي قبلها (`wa-bridge-8.tar.gz`) بنفس الأمر.

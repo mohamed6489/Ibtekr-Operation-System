@@ -3340,8 +3340,8 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 5. **الرجوع:** نسخة الجسر اللي قبلها (`wa-bridge-6.tar.gz`) بنفس الأمر؛ التريجر مالوش أثر من غير حد سامع.
 
 #### 2.7.220 كل رقم واتساب بمحادثاته بس (`0227` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-wa-number-threads.md`)
-المحادثة بقت بتاعة الرقم اللي اتعملت عليه مش بتاعة القناة: قناة اتربطت برقم تاني = محادثات الرقم الأول بتختفي (من غير مسح) وبترجع لو رجع. **Migration بس — مفيش دالة ولا واجهة.**
-1. **طبّق `0227_wa_number_threads.sql`** (عمودين على `cs_conversations`، تريجر الختم، تريجر على `cs_channels.number`، السياسة و`cs_conv_visible`، `cs_wa_number_remove`). بيختم المحادثات الموجودة برقم قناتها الحالي ومابيركنش حاجة.
-2. **محادثات الرقم القديم الموجودة قبل الـ migration** (مرة واحدة، بعد ما صاحب المشروع يحدد أنهي): `select set_config('cs.keep_updated_at', 'on', true); update cs_conversations set parked = jsonb_build_object('status', status, 'unread', unread, 'waiting_since', waiting_since, 'at', now()), status = 'اتحلت', waiting_since = null, snoozed_until = null, unread = 0, wa_number = '0', channel = channel || ':0' where id in (…);` — في transaction واحدة.
-3. **اتأكد:** `select channel, count(*) from cs_conversations where channel ~ '^wa' group by 1;` ← المركون بيظهر `waN:<رقم>`؛ وتاب القناة في «خدمة العملاء» بيعرض محادثات الرقم المربوط بس.
-4. **الرجوع:** `update cs_conversations set channel = split_part(channel, ':', 1), status = coalesce(parked ->> 'status', status), parked = null where channel like 'wa%:%';` (لو مفيش محادثة تانية لنفس الشخص على القناة).
+المحادثة بقت بتاعة الرقم اللي اتعملت عليه مش بتاعة القناة: قناة اتربطت برقم **تاني** = محادثات الرقم الأول **بتتمسح نهائي** برسايلها (قرار صفوت «يتمسحو مش يختفو») ومابترجعش. **Migration بس — مفيش دالة ولا واجهة.**
+1. **طبّق `0227_wa_number_threads.sql`** (عمود `wa_number` على `cs_conversations`، تريجر الختم، تريجر على `cs_channels.number` ← `cs_wa_threads_follow`). بيختم المحادثات الموجودة برقم قناتها الحالي، وبيمسح أي محادثة متركنة بأول نسخة (`channel` فيه «:») ويشيل عمود `parked`. شغّال فوق أول نسخة أو من غيرها.
+2. **اتأكد:** `select channel, wa_number is not null as stamped, count(*) from cs_conversations where channel ~ '^wa' group by 1, 2;` ← كل محادثات القناة المربوطة مختومة ومفيش `channel` فيه «:»؛ وتاب القناة في «خدمة العملاء» بيعرض محادثات الرقم المربوط بس.
+3. **بعد كده:** ربط رقم مختلف على قناة = سطر `activity_log` `cs.channel.number` بـ «cleared N». الفصل لوحده، وإعادة ربط نفس الرقم، مابيمسحوش حاجة.
+4. **مفيش رجوع للي اتمسح** — لو القاعدة اتلغت: `drop trigger cs_channels_wa_number on cs_channels;` (الختم يفضل ومالوش أثر).

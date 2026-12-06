@@ -81,7 +81,8 @@
   const firstFor = (way) => { const r = ST.r; return r ? (shownTools().find((t) => usable(t.id, way)) || {}).id || null : null; };
 
   // the saved default (read against the catalog), else what campaigns get today: the server's tool for a campaign with none (`legacy`)
-  const savedDef = () => { const S = window.IBSettings; const ai = (S && S.section && S.section('ai')) || {}; return V().defaultOf(ai.video); };
+  // a default saved on a tool no longer shown (phase ط1 — decision 65: Veo, fal.ai, Runway, Kling) = none (a new campaign does not take it)
+  const savedDef = () => { const S = window.IBSettings; const ai = (S && S.section && S.section('ai')) || {}; const d = V().defaultOf(ai.video); return d && V().shown(d.tool) ? d : null; };
   // the tool a new campaign gets today when nothing is saved: the server's (`legacy`) while it is linked, else the first linked «من صورة»
   const nowTool = () => { const r = ST.r; if (!r) return null; return usable(r.legacy, 'image') ? r.legacy : firstFor('image'); };
   function draft() {
@@ -233,7 +234,7 @@
   }
   function summary() {
     if (!V()) return null; load(); if (!ST.r) return null;
-    const def = ST.r.def || V().defaultOf({ tool: ST.r.legacy || 'magnific' });
+    const def = (ST.r.def && V().shown(ST.r.def.tool) ? ST.r.def : null) || V().defaultOf({ tool: V().shown(ST.r.legacy) ? ST.r.legacy : 'magnific' });
     return { def, type: def ? typeLabel(def.way) : '', linked: shownTools().filter((t) => (ST.r.linked || []).includes(t.link)).map((t) => t.id) };
   }
   window.IBVideoSettings = { view, summary, load, WAY_TOP, SECRET_OF };

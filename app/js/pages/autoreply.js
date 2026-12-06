@@ -1192,6 +1192,8 @@
       if (t.agents && typeof t.agents === 'object') TEAM.agents.forEach((ag) => { const id = AGENT_ID[ag.n]; if (!ag.fixed && id && typeof t.agents[id] === 'boolean') ag.on = t.agents[id]; }); }
     if (x.chans && typeof x.chans === 'object') Object.entries(x.chans).forEach(([id, s]) => { if (s && typeof s === 'object') ST.chans[id] = { on: !!s.on, cap: String(Math.max(0, Number(s.cap) || 0)) }; });
     S.live = x.live === true;
+    // on for some of the three only (Safwat 6 Dec «عايز اشغله علي المبتكرين بس الاول» — the plan's decision 24): the engine's `liveFor`
+    S.liveFor = (Array.isArray(x.liveFor) ? x.liveFor : []).filter((a, i, l) => (a === 'customers' || a === 'makers' || a === 'team') && l.indexOf(a) === i);
   }
   function settingsRow() {
     return { from: ST.from, to: ST.to, outside: ST.outside, outsideText: String(ST.outsideText || '').trim(), payMethods: String(ST.payMethods || '').replace(/[<>]/g, '').trim().slice(0, 300), apprDefault: !!ST.apprDefault, timeout: Number(ST.timeout) || 15,
@@ -1278,7 +1280,7 @@
     who: [['الإدارة', 'all'], ['العمليات والشحن', 'all'], ['خدمة العملاء', 'manager'], ['متابعة المبتكرين', 'all']],
     agents: [{ n: 'المدير العام', d: 'بيفهم السؤال ويحوّله للمساعد المختص', on: true, fixed: true }, { n: 'التشغيل الذكي', d: 'الأوردرات والمبتكرين والمخزن', on: true }, { n: 'خدمة العملاء الذكية', d: 'العملاء والمحادثات', on: true }, { n: 'خدمة المبتكرين الذكية', d: 'المبتكرين وحساباتهم', on: true }, { n: 'المحاسب الذكي', d: 'المصروفات والمبيعات', on: true }, { n: 'الموارد البشرية الذكية', d: 'الحضور والطلبات والأعضاء', on: true }, { n: 'المبرمج الذكي', d: 'الأعطال والموقع والإعدادات', on: false }, { n: 'الميديا باير', d: 'الإعلانات والحملات', on: true }],
   };
-  const S = { tab: 'customers', kind: { team: 'reply', customers: 'reply', makers: 'reply' }, view: 'cards', q: '', f: { team: {}, customers: {}, makers: {} }, flash: null, live: false };
+  const S = { tab: 'customers', kind: { team: 'reply', customers: 'reply', makers: 'reply' }, view: 'cards', q: '', f: { team: {}, customers: {}, makers: {} }, flash: null, live: false, liveFor: [] };
   // the settings (Settings › التشغيل › الرد الآلي) — a draft the page's «حفظ» keeps
   const ST = { from: '09:00', to: '22:00', outside: 'note', outsideText: 'أهلًا بيك 🙏 إحنا برّه مواعيد الشغل دلوقتي، وهنرد عليك أول ما نبدأ الصبح.', payMethods: '', apprDefault: true, timeout: '15', notifyOn: 'both', gapMin: '20', gapMax: '60', silenceH: '2', maxChain: '3', handoff: ['كلم حد', 'عايز أكلم حد', 'موظف', 'حد من الفريق'], voice: true, image: true, chans: {}, dirty: false,
     // the message no keyword caught (Safwat 5 Dec): the assistant first; not understood → the handoff message and the member on his number;
@@ -1402,7 +1404,13 @@
       K.MainTabs({ items: TABS.map(([id, label]) => ({ id, label, count: counts[id] })), active: tab, label: 'أقسام الرد الآلي', onChange: (id) => { S.tab = id; try { history.replaceState(null, '', '#autoreply-' + id); } catch (e) { /* */ } R(); } }),
       h('div', { class: 'ar-body', role: 'tabpanel', 'data-ar-tab': tab }, body)];
   }
+  // the master switch off and `liveFor` naming some of the three: who it answers now, and who is still logged-only
+  const liveSome = () => !S.live && S.liveFor.length > 0;
+  const liveForText = () => S.liveFor.map((a) => TO[a]).join(' و');
+  const liveRestText = () => ['customers', 'makers', 'team'].filter((a) => !S.liveFor.includes(a)).map((a) => TO[a]).join(' و');
+  const tagged = (attr, el) => { el.setAttribute(attr, S.liveFor.join(' ')); return el; };
   function liveNote() {
+    if (liveSome()) return tagged('data-ar-live-some', U.InlineNote({ children: [h('b', null, 'الرد الآلي شغّال لـ«' + liveForText() + '» بس'), ' — تجربة: الردود بتتبعت لهم على أرقامهم، و«' + liveRestText() + '» لسه من غير أي رد.'], action: Button({ size: 'sm', type: 'text', label: 'الإعدادات', onClick: () => goSettings() }) }));
     return S.live
       ? U.InlineNote({ children: [h('b', null, 'الرد الآلي شغّال'), ' — بيرد من ' + K.t12(ST.from) + ' لـ ' + K.t12(ST.to) + '، وبرّه المواعيد بيبعت سطر «هنرد عليك الصبح».'], action: Button({ size: 'sm', type: 'text', label: 'الإعدادات', onClick: () => goSettings() }) })
       : U.InlineNote({ kind: 'warning', children: [h('b', null, 'الرد الآلي متوقف'), ' — الردود متجهزة ومتحفظة على السيستم، بس مفيش رسالة بتتبعت لحد. الإرسال بيتبني في المرحلة الجاية، والتشغيل بعد التجربة على رقم واحد.'], action: Button({ size: 'sm', label: 'الإعدادات', attrs: { 'data-ar-live-go': '' }, onClick: () => goSettings() }) });
@@ -2652,14 +2660,14 @@
     const sw = (on, label, set) => h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(!!on), 'aria-label': label, onClick: () => { set(!on); mark(); RS(); } }, h('i'));
     const card = () => h('section', { class: 'card set-card', 'data-set-card': 'autoreply' },
       h('div', { class: 'set-card-h' }, h('span', { class: 'set-ic' }, Icon('bot')), h('h3', { class: 't-h5' }, 'الرد الآلي')),
-      h('p', { class: 't-small help' }, 'المواعيد والأرقام والموافقة واللي مالوش رد والكلمات المفتاحية ورقم الفريق'), K.Tag(S.live ? 'success' : 'neutral', S.live ? 'شغّال · من ' + K.t12(ST.from) + ' لـ ' + K.t12(ST.to) : 'متوقف — مفيش إرسال'),
+      h('p', { class: 't-small help' }, 'المواعيد والأرقام والموافقة واللي مالوش رد والكلمات المفتاحية ورقم الفريق'), K.Tag(S.live ? 'success' : liveSome() ? 'gold' : 'neutral', S.live ? 'شغّال · من ' + K.t12(ST.from) + ' لـ ' + K.t12(ST.to) : liveSome() ? 'شغّال لـ«' + liveForText() + '» بس' : 'متوقف — مفيش إرسال'),
       h('span', { class: 'grow' }), Button({ iconEnd: 'chevL', label: 'تفاصيل', attrs: { 'aria-label': 'تفاصيل الرد الآلي', 'data-set-edit': 'autoreply' }, onClick: () => goSettings() }));
     // the master switch (`live` — the admin's): on only after the sending is built and tried on one number (the plan's phase 8, Safwat) —
     // till then it shows off and locked; off is always one press
     const liveSet = (v) => {
       const A = AR(); if (!A || !A.can().admin) { K.toast('الرد الآلي بيتشغّل ويتقفل من الأدمن بس', 'error'); RS(); return; }
       if (v) { K.toast('التشغيل بعد ما الإرسال يتبني ويتجرّب على رقم واحد (المرحلة 8)'); RS(); return; }
-      write(A.saveSettings({ live: false }), () => { S.live = false; K.toast('الرد الآلي اتقفل'); RS(); });
+      write(A.saveSettings({ live: false, liveFor: [] }), () => { S.live = false; S.liveFor = []; K.toast('الرد الآلي اتقفل'); RS(); });
     };
     // «حفظ»: the settings row and the items that followed a default changed on this page (the approval's timeout / channels / after)
     let savingST = false;
@@ -2693,8 +2701,8 @@
       tabs.setAttribute('data-ars-tabs', ''); tabs.querySelectorAll('[role=tab]').forEach((b, k) => b.setAttribute('data-ars-tab', ARS_TABS[k][0]));
       setTimeout(() => { const on = tabs.querySelector('[aria-selected=true]'); const bar = on && on.parentElement; if (bar && bar.scrollWidth > bar.clientWidth) on.scrollIntoView({ block: 'nearest', inline: 'center' }); });
       const SEC = {
-        general: () => [K.Section('التشغيل', [K.Switch({ id: 'ars-live', label: 'الرد الآلي شغّال', help: 'وهو مقفول مفيش أي رد بيتبعت لحد، حتى لو الرد نفسه «شغّال». بيتفتح بعد ما الإرسال يتبني ويتجرّب على رقم واحد — والقفل على طول.', checked: S.live, disabled: !S.live, onChange: liveSet }),
-            S.live ? U.InlineNote({ children: 'شغّال — الردود بتتبعت على القنوات اللي عليها «يرد آليًا» في «الأرقام والقنوات».' }) : U.InlineNote({ kind: 'warning', children: 'متوقف — مفيش رسالة آلية بتطلع لأي حد دلوقتي.' })], null, { th: false }),
+        general: () => [K.Section('التشغيل', [K.Switch({ id: 'ars-live', label: 'الرد الآلي شغّال', help: 'وهو مقفول مفيش أي رد بيتبعت لحد، حتى لو الرد نفسه «شغّال». بيتفتح بعد ما الإرسال يتبني ويتجرّب على رقم واحد — والقفل على طول.', checked: S.live || liveSome(), disabled: !(S.live || liveSome()), onChange: liveSet }),
+            liveSome() ? tagged('data-ars-live-some', U.InlineNote({ children: 'شغّال لـ«' + liveForText() + '» بس (تجربة) — الردود بتتبعت لهم على أرقامهم، و«' + liveRestText() + '» لسه من غير أي رد. اقفل المفتاح وكله يقف على طول.' })) : S.live ? U.InlineNote({ children: 'شغّال — الردود بتتبعت على القنوات اللي عليها «يرد آليًا» في «الأرقام والقنوات».' }) : U.InlineNote({ kind: 'warning', children: 'متوقف — مفيش رسالة آلية بتطلع لأي حد دلوقتي.' })], null, { th: false }),
           K.Section('مواعيد الشغل', [h('div', { class: 'nr-grid2' }, U.Select({ id: 'ars-from', label: 'من', value: ST.from, search: false, options: hours, onChange: (v) => { ST.from = v; mark(); } }), U.Select({ id: 'ars-to', label: 'لحد', value: ST.to, search: false, options: hours, onChange: (v) => { ST.to = v; mark(); } })),
             U.Select({ id: 'ars-outside', label: 'برّه المواعيد', value: ST.outside, search: false, options: [{ value: 'note', label: 'يبعت سطر «هنرد عليك الصبح» والباقي يستنى' }, { value: 'normal', label: 'يرد عادي' }, { value: 'off', label: 'مايردش خالص لحد الصبح' }], onChange: (v) => { ST.outside = v; mark(); RS(); } }),
             ST.outside === 'note' ? U.Textarea({ id: 'ars-outside-text', label: 'سطر برّه المواعيد', rows: 2, value: ST.outsideText, maxlength: 300, onInput: (v) => { ST.outsideText = v; mark(); } }) : null,

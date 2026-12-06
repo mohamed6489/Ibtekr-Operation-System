@@ -3,6 +3,7 @@
 // customers' / makers' / team's conversation → the pure engine (_shared/ar-engine.js) decides → this writes what it says.
 //   The master switch `settings` «ar».live off (the default) = the decision is only logged: one `ar_runs` row with `what` it would have done,
 //   `result = 'skipped'`, `code = 'off'` (its own reason in meta.code) — nothing sent, no state, nothing learnt (decision 15).
+//   `liveFor` (decision 24 — Safwat 6 Dec): the switch on for some of customers / makers / team only — the makers first, the rest logged-only.
 //   On: the conversation's flags in `ar_states`, «السيستم اتعلّم» in `ar_learned` (the message masked — decision 16), and each line sent
 //   on the conversation's own channel through `sendAuto` (the same road as the old rules: a Meta number by its own link, the page's DMs,
 //   a QR number left queued for the bridge). A blocked / merged customer or one who turned the automatic messages off gets nothing.
@@ -43,7 +44,9 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   if (!isObj(conv)) return { what: 'none', result: 'skipped', code: 'no_conversation' };
   const aud = AUD[String(conv.seg)]; if (!aud) return { what: 'none', result: 'skipped', code: 'seg' }; // the comments: never
   const { data: srow } = await db.from('settings').select('data').eq('section', 'ar').maybeSingle();
-  const s: Json = isObj(srow?.data) ? srow.data : {}; const live = s.live === true;
+  // the switch: on for everybody (`live`), or for some of the three only (`liveFor` — Safwat 6 Dec «عايز اشغله علي المبتكرين بس الاول»:
+  // the makers on their own numbers first; a customer's or a member's message stays logged-only till the master switch)
+  const s: Json = isObj(srow?.data) ? srow.data : {}; const live = s.live === true || (Array.isArray(s.liveFor) && s.liveFor.includes(aud));
   const items = rows(await db.from('ar_items').select('id, aud, kind, name, spec, active').eq('aud', aud).eq('active', true).limit(1000)).map(itemOf);
   const { data: strow } = await db.from('ar_states').select('flags').eq('conversation_id', conv.id).maybeSingle();
   const { data: lastOut } = await db.from('cs_messages').select('created_at').eq('conversation_id', conv.id).eq('kind', 'out').order('created_at', { ascending: false }).limit(1);

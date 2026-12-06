@@ -212,6 +212,34 @@ test('«الإعدادات › التشغيل › الرد الآلي»: «عا�
   expect(w.name).toBe('تم الشحن'); expect(w.body).toBeUndefined(); // the text is never in the write log
 });
 
+// Safwat 6 Dec («عايز اشغله علي المبتكرين بس الاول يبقي من واتس المبتكرين» — the plan's decision 24): the row «ar» with
+// liveFor = ['makers'] and the master switch off — the page says who it answers, saving the hours keeps the list, and the switch (now
+// open) turns everything off in one press
+test('liveFor makers: the page and the settings say «شغّال لـ«المبتكرين» بس», a save keeps the list, and the switch off clears it with the master', async ({ page }) => {
+  await boot(page, { autoreply: { settings: { ...AR_SEED.settings, live: false, liveFor: ['makers'] } } }); await signIn(page, ADMIN);
+  await ready(page);
+  const note = P(page).locator('[data-ar-live-some="makers"]');
+  await expect(note).toContainText('الرد الآلي شغّال لـ«المبتكرين» بس'); await expect(note).toContainText('«العملاء والفريق» لسه من غير أي رد');
+  await expect(P(page)).not.toContainText('الرد الآلي متوقف');
+  await page.evaluate(() => { location.hash = '#settings'; });
+  await page.locator('[data-set-jump-to="التشغيل"]').click();
+  const card = page.locator('[data-set-card="autoreply"]'); await expect(card).toContainText('شغّال لـ«المبتكرين» بس');
+  await card.locator('[data-set-edit="autoreply"]').click();
+  const S = page.locator('[data-set-wrap="autoreply"]');
+  await expect(S.locator('#ars-live')).toBeEnabled(); await expect(S.locator('#ars-live')).toBeChecked();
+  await expect(S.locator('[data-ars-live-some="makers"]')).toContainText('شغّال لـ«المبتكرين» بس (تجربة)');
+  // «حفظ» writes the page's own keys over the row — the list stays
+  await S.locator('button.select#ars-from').click(); await page.getByRole('option', { name: '10:00 ص' }).click();
+  await S.locator('[data-ars-save]').click(); await expect(S.locator('[data-ars-dirty]')).toBeHidden();
+  const row = () => mock.settings.find((x) => x.section === 'ar').data;
+  expect([row().from, row().live, row().liveFor]).toEqual(['10:00', false, ['makers']]);
+  // off: one press — the master and the list together; then it is locked again
+  await S.locator('#ars-live').click({ force: true });
+  await expect(S.locator('#ars-live')).toBeDisabled();
+  expect([row().live, row().liveFor]).toEqual([false, []]);
+  await expect(S.locator('[data-ars-live-some]')).toHaveCount(0);
+});
+
 test('the inbox composer: «/» lists the quick replies and the templates with a key, and fills the box; the template picker', async ({ page }) => {
   await boot(page); await signIn(page, ADMIN, '#cs-inbox');
   await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready');

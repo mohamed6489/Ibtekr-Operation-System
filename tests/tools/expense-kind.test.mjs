@@ -36,7 +36,8 @@ test('the value saved on an expense is what it was: the page\'s lists of values,
   assert.match(read('app/js/adapter/settings.js'), /STATUS_KINDS\.expense = \['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'\]/);
   assert.match(read('supabase/functions/_shared/ai-assistant.js'), /CATEGORIES = \['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'\]/);
   assert.match(read('app/js/blocks/28-app.js'), /GEN_CAT = 'المصروفات'/); assert.match(read('app/js/pages/ship-popup.js'), /category: 'المصروفات'/);
-  assert.ok(!readdirSync(new URL('supabase/migrations/', root)).some((f) => /مصاريف/.test(read('supabase/migrations/' + f))), 'no migration renames the value');
+  // (the auto-reply's starters — 0223 — say «المصاريف» in their names and texts, the word shown; what matters is the saved value)
+  assert.ok(!readdirSync(new URL('supabase/migrations/', root)).some((f) => /(update|insert\s+into)\s+public\.acc_expenses\b[^;]*مصاريف|category\s*(=|in\s*\()\s*'[^']*مصاريف/i.test(read('supabase/migrations/' + f))), 'no migration renames the value');
 });
 
 test('no string lists the four kinds with the old word, and what shows a kind goes through its name', () => {

@@ -35,7 +35,8 @@ test('1.3: «تقييم العميل» — no string says «حالة العمي�
   const all = strings();
   // Safwat 2 Dec (his drawing of the customers' element): «حالة العميل» is now the name of the customer's STAGE (استفسار … VIP) in a
   // report — that one label alone, in the catalogue's two copies and the shared filters; the mood never carries it
-  const STAGE_NAME = new Set(['pages/notif-catalog.js', '_shared/notif-catalog.js', 'pages/customer-filters.js']);
+  // (and «الرد الآلي»'s inquiries — app/js/pages/autoreply.js — name the customers' data types as the catalogue does: 2026-12-06-autoreply-live.md)
+  const STAGE_NAME = new Set(['pages/notif-catalog.js', '_shared/notif-catalog.js', 'pages/customer-filters.js', 'pages/autoreply.js']);
   const named = all.filter(([f, s]) => /حالة العميل|عملاء متضايقين|متضايق أولاً|التقييم والحالة|العملاء الزعلانين/.test(s) && !(s === 'حالة العميل' && STAGE_NAME.has(f))).map(([f, s]) => f + ': ' + s.slice(0, 60));
   assert.deepEqual(named, []);
   for (const f of ['app/js/pages/notif-catalog.js', 'supabase/functions/_shared/notif-catalog.js']) assert.match(read(f), /\{ id: 'stages', (?:report: true, )?label: 'حالة العميل'/, f + ': the stage\'s type'); // a report's data type (0217 — `report` on each)

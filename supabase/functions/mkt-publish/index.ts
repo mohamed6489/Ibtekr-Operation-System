@@ -157,6 +157,11 @@ async function publishRow(deps: Deps, page: Page | null, row: Json, extra: Json 
   const work: Json = isObj(row.work) ? { ...row.work } : {};
   const fail = async (code: string): Promise<Result> => { await setRow(deps, row.id, { status: 'فشل', error: code, work: null, claimed_at: null, updated_at: deps.now(), ...extra }); return { status: 'فشل', error: code }; };
   const save = async (patch: Json) => { Object.assign(work, patch); await setRow(deps, row.id, { work }); };
+  // phase ط3 (decision 75): a test campaign's post never goes out — however it came (a row from before the switch, a hand-sent request)
+  if (typeof row.campaign_id === 'string') {
+    const { data: c } = await deps.db.from('mkt_campaigns').select('state, test_used').eq('id', row.campaign_id).maybeSingle();
+    if (isObj(c) && ((isObj(c.state) && c.state.test === true) || c.test_used === true)) return await fail('test');
+  }
   const plan = planOf(row);
   if (plan.error) return await fail(plan.error);
   if (!page) return await fail('not_linked');

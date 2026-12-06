@@ -31,7 +31,7 @@ export const MKT_TPL = (n) => 'f1000000-0000-4000-8000-' + String(n).padStart(12
 export const mktToolsGo = (H) => { H.toolsHeld = false; H.toolsWait.splice(0).forEach((go) => go()); };
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const COLS = {
-  mkt_campaigns: ['id', 'name', 'goal', 'step', 'state', 'scheduled_at', 'created_by', 'created_at', 'updated_by', 'updated_at', 'archived_at', 'archived_by'],
+  mkt_campaigns: ['id', 'name', 'goal', 'step', 'state', 'scheduled_at', 'created_by', 'created_at', 'updated_by', 'updated_at', 'archived_at', 'archived_by', 'test_used'],
   mkt_posts: ['id', 'campaign_id', 'piece', 'kind', 'name', 'caption', 'caption_orig', 'tags', 'images', 'platform', 'day', 'time', 'how', 'status', 'was_live', 'post_url', 'published_at', 'published_by', 'deleted_at', 'deleted_by', 'created_by', 'created_at', 'updated_by', 'updated_at',
     'src', 'external_id', 'thumb', 'thumb_path', 'views', 'reach', 'likes', 'comments', 'shares', 'saves', 'eng', 'stats_at', 'error', 'attempts', 'claimed_at', 'work'],
   mkt_templates: ['id', 'name', 'kind', 'image', 'descr', 'used', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at', 'deleted_by'],
@@ -126,6 +126,7 @@ export function mktState(opts = {}) {
     rules: { ...BUYER_DEFAULTS, ...(opts.mktRules || {}) }, accountDaily: opts.mktAccountDaily == null ? 1000 : Number(opts.mktAccountDaily),
     // 9.5.5: the video jobs (the bridge's work, finished a poll later), the bridge linked (mktBridge false = not linked), videoDelay = polls a job takes
     videoJobs: (opts.mktVideoJobs || []).map((x, i) => ({ id: i + 1, scene: null, creation_ref: null, status: 'queued', url: null, path: null, bytes: null, duration: null, error: null, data: {}, created_by: null, created_at: now, updated_at: now, done_at: null, polls: 0, ...x })),
+    testMode: !!opts.mktTestMode, // phase ط3: the admin's «وضع الاختبار» (mkt_test_mode — 0226)
     bridge: opts.mktBridge !== false, videoDelay: opts.mktVideoDelay == null ? 1 : Number(opts.mktVideoDelay), videoFail: opts.mktVideoFail || null,
     // the video tools (phase A): opts.mktVideoTools = { linked: [accounts], caps: { tool: { cap, used } }, legacy } (default: Magnific
     // linked with the bridge, no caps; Higgsfield's cap in dollars — phase F), hfUsd = Higgsfield's own price for a clip (USD, its
@@ -424,9 +425,11 @@ export function mktRoute(c) {
       const t = H.templates.find((x) => x.id === b.p_id && !x.deleted_at); if (!t) return refuse(404, 'P0002', 'not found');
       t.used += 1; return json(200, t.used);
     }
+    if (name === 'mkt_test_mode') return json(200, H.testMode && view);
     if (name === 'mkt_schedule') {
       if (!publish) return refuse(403, '42501', 'not allowed');
       const camp = open(b.p_campaign); if (!camp) return refuse(404, 'P0002', 'not found');
+      if ((camp.state && camp.state.test === true) || camp.test_used) return refuse(400, '22023', 'invalid: test'); // 0226
       const items = b.p_items; if (!Array.isArray(items) || !items.length || items.length > 100) return bad('items');
       const keys = []; const plan = [];
       for (const it of items) {
@@ -510,9 +513,13 @@ export function mktRoute(c) {
     : k === 'or' && /^\(.*\)$/.test(v) ? ((alts) => (alts.every((x) => x) ? (r) => alts.some((x) => x(r)) : null))(v.slice(1, -1).split(',').map((x) => { const m = /^([a-z_]+)\.(.+)$/.exec(x); return m ? test([m[1], m[2]]) : null; })) : null);
   const fns = params.map(test); if (fns.some((x) => !x)) return refuse(400, 'PGRST100', 'mock: unsupported filter on ' + t + ': ' + params.map((p) => p.join('=')).join('&'));
   const match = (r) => fns.every((x) => x(r));
-  const sel = String(url.searchParams.get('select') || '*').split(',').map((x) => x.trim()); const miss = sel.find((x) => x !== '*' && !COLS[t].includes(x));
+  const sel = String(url.searchParams.get('select') || '*').split(',').map((x) => x.trim());
+  // a JSON key under an alias (PostgREST's «alias:column->key» — phase ط3: the campaign list's test:state->test)
+  const jp = (x) => /^([a-z_]+):([a-z_]+)->([a-z_]+)$/.exec(x);
+  const miss = sel.find((x) => x !== '*' && !COLS[t].includes(x) && !(jp(x) && COLS[t].includes(jp(x)[2])));
   if (miss) return refuse(400, '42703', 'column ' + t + '.' + miss + ' does not exist');
-  const pick = (r) => (sel.includes('*') ? { ...r } : Object.fromEntries(sel.map((x) => [x, r[x] === undefined ? null : r[x]])));
+  const cell = (r, x) => { const m = jp(x); if (m) { const o = r[m[2]]; const v = o && typeof o === 'object' ? o[m[3]] : undefined; return [m[1], v === undefined ? null : v]; } return [x, r[x] === undefined ? null : r[x]]; };
+  const pick = (r) => (sel.includes('*') ? { ...r } : Object.fromEntries(sel.map((x) => cell(r, x))));
   const answer = (list) => (single ? (list.length ? json(200, pick(list[0])) : refuse(406, 'PGRST116', 'no rows')) : json(200, list.map(pick)));
   if (t === 'mkt_trends' || t === 'mkt_competitors' || t === 'site_checks') { // 0109
     if (H.noSections) return refuse(404, 'PGRST205', "Could not find the table 'public." + t + "' in the schema cache");
@@ -1173,7 +1180,7 @@ function mktVideo(c, b, campaign) {
     const parts = groups.map((g) => { const q = creditsOf(g.idx); const t = VT.tool(g.tool);
       return { tool: g.tool, model: g.models[0], models: g.models, unit: t.unit, amount: q.amount, seconds: q.secs, scenes: g.idx, ...(t.unit === 'credits' || t.cap === 'usd' ? { cap: caps()[g.tool] ? caps()[g.tool].cap : null, used: caps()[g.tool] ? caps()[g.tool].used : 0 } : {}) }; });
     const f = parts[0];
-    return json(200, { result: 'ok', tool: f.tool, model: f.model, unit: f.unit, amount: f.amount, seconds: f.seconds, parts, ...('cap' in f ? { cap: f.cap, used: f.used } : {}) });
+    return json(200, { result: 'ok', tool: f.tool, model: f.model, unit: f.unit, amount: f.amount, seconds: f.seconds, parts, ...('cap' in f ? { cap: f.cap, used: f.used } : {}), ...(camp.state && camp.state.test === true ? { test: true } : {}) });
   }
   // what the scene's way takes is there before anything is asked (decision 42 — the server's own checks)
   if (action === 'clip' && p.req.scene != null && scenes0[p.req.scene]) {

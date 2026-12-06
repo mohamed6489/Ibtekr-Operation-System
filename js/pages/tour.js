@@ -39,6 +39,8 @@
   // the popup in front: the kit's (.scrim .modal), else the orders page's own (#cdlg, in its shadow root)
   const ordersDlg = () => { const o = document.getElementById('orders'); const d = o && o.shadowRoot ? o.shadowRoot.querySelector('#cdlg') : null; return d && visible(d) ? d : null; };
   const topModal = () => { const L = [...document.querySelectorAll('.scrim .modal')].filter(visible); return L.length ? L[L.length - 1] : ordersDlg(); };
+  // the page and the orders page's shadow root (its cards' own ticks — the archive's selection, phase 2b of 2026-12-06-teacher-everything.md)
+  const scopes = () => { const o = document.getElementById('orders'); return o && o.shadowRoot ? [document, o.shadowRoot] : [document]; };
   const anyPopup = () => !!(document.querySelector('.scrim') || ordersDlg());
   const esc = (s) => (w.CSS && w.CSS.escape ? w.CSS.escape(s) : String(s).replace(/"/g, '\\"'));
   function labelOf(c) {
@@ -111,7 +113,7 @@
   // the step's thing now: a form's field / button, a pick's first unticked row (else the first), else its find()
   function thing(s) {
     if (s.form) { const f = formAt(s); run.f = f; const el = f ? f.field || f.primary : null; return el && visible(el) ? { el, via: false, label: '' } : null; }
-    if (s.pick) { const L = [...document.querySelectorAll(s.boxes)].filter(visible); run.picked = L.filter(checked).length; const el = L.find((c) => !checked(c)) || L[0]; return el ? { el, via: false, label: '' } : null; }
+    if (s.pick) { const L = scopes().flatMap((r) => [...r.querySelectorAll(s.boxes)]).filter(visible); run.picked = L.filter(checked).length; const el = L.find((c) => !checked(c)) || L[0]; return el ? { el, via: false, label: '' } : null; }
     return resolve(s);
   }
   const skipped = (s) => { try { return !!(s.skip && s.skip()); } catch (e) { return false; } };

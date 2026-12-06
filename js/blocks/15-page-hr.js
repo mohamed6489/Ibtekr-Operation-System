@@ -120,7 +120,7 @@
     const subs = [{ id: 'team', label: 'الفريق' }, { id: 'log', label: 'سجل الحضور والانصراف' }, { id: 'cal', label: 'تقويم الفريق' }];
     const out = [K.SubTabs({ items: subs, active: st.teamSub, onChange: (id) => { st.teamSub = id; if (id === 'log') st.logMember = null; R(); }, label: 'الفريق والحضور' })];
     if (st.teamSub === 'team') out.push(teamTable(team()));
-    else if (st.teamSub === 'log') out.push(...(st.logMember && team().some((x) => x.id === st.logMember) ? attLog() : [attTable(team())])); else out.push(...teamCal());
+    else if (st.teamSub === 'log') out.push(...(st.logMember && logPeople().some((x) => x.id === st.logMember) ? attLog() : [attTable(team())])); else out.push(...teamCal());
     return out;
   }
 
@@ -255,8 +255,11 @@
     }
     return out.sort((a, b) => (a.date < b.date ? 1 : -1));
   }
+  // whose day by day «سجل العضو» opens: every member of the table (2026-12-06-teacher-everything.md phase 2b — a salary-less admin's row and
+  // a suspended member's are in the table too, and its ⋮ did nothing on them)
+  const logPeople = () => (H() && H().everyone ? H().everyone() : team());
   function attLog() {
-    const tm = team(); if (!tm.length) return [K.Empty('لسه مفيش أعضاء', '')];
+    const tm = logPeople(); if (!tm.length) return [K.Empty('لسه مفيش أعضاء', '')];
     const m = M(st.logMember && tm.some((x) => x.id === st.logMember) ? st.logMember : tm[0].id); 
     // comments 15 Nov decision 75 (the owner — «عايز ابدل الفلتر ده يبقي الفلتر الكبير بتاع التاريخ اللي في اغلب السيستم»): the month list is
     // the system's period picker (IBReportBlocks.period('hr-att') — this month until the member picks); a period that is a month

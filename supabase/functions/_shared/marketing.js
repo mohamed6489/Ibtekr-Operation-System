@@ -33,6 +33,10 @@ export const DEFAULT_SIZE = '1080x1350';
 // the image pieces of 9.5.1 (the video waits — decision 12)
 export const IMAGE_KINDS = ['بوست', 'كاروسيل', 'ملف إضافي'];
 export const VIDEO_KIND = 'فيديو'; // 9.5.5: its scenes' key frames are images of the campaign (decision 59)
+// video tools decision 63 (Safwat 6 Dec — «اختيار Space للصور كمان»): «Magnific (الـ Space — من غير كريدت)» as an image type's model
+// (the posts' / the carousels' / the extra files' media model — never a model of the credits): its pieces are made on the Space
+// (Magnific's bar) only. The page's IbtekrCampWiz.SPACE_IMG is the same word (a test compares them)
+export const SPACE_IMG = 'space';
 const GOAL_EN = { 'منتج جديد': 'launching a new product', 'مجموعة جديدة': 'launching a new collection', 'وعي بخدمة': 'raising awareness of a service', 'عرض / خصم': 'an offer or a discount' };
 const modelArg = (v) => (v == null || v === '' ? DEFAULT_MODEL : MODEL_IDS.includes(v) ? v : null);
 
@@ -146,12 +150,13 @@ export function sceneRefs(piece, scene, media, campaignId, max) {
  * Comments decision 52 (docs/superpowers/plans/2026-11-15-comments.md — the owner 15 Nov on the campaign: «عايز ابعت الصور لmagnific او
  * ابعت الprompt اللي يتعملي بيه صورة … و كمان زرار استلم بيه الصور من magnific»): the images a campaign needs, in the order the page
  * shows them — a post / an extra file is one (slide null), a carousel its cover (-1) then its slides, a video the key frame of each
- * scene it has. MAX_FLOW_TARGETS at most (one generator each on the Magnific flow).
+ * scene it has. MAX_FLOW_TARGETS at most (one generator each on the Magnific flow). Decision 63: `keep(target, piece)` takes the
+ * ones that go (the server's: the pieces on the Space), before the cap; `all` = every one of them, no cap (how many did not fit).
  */
 export const MAX_FLOW_TARGETS = 30;
 /** One image's name on the flow and in the answers: «P1», «C1:-1», «C1:0», «V1:2». */
 export const flowKey = (piece, slide) => String(piece) + (slide == null ? '' : ':' + slide);
-export function campaignTargets(state) {
+export function campaignTargets(state, keep, all) {
   const s = isObj(state) ? state : {}; const out = [];
   for (const p of Array.isArray(s.pieces) ? s.pieces : []) {
     if (!isObj(p) || typeof p.id !== 'string' || !PIECE.test(p.id)) continue;
@@ -160,7 +165,15 @@ export function campaignTargets(state) {
     else if (kind === VIDEO_KIND) (Array.isArray(p.scenes) ? p.scenes : []).slice(0, MAX_SLIDES).forEach((x, k) => { if (isObj(x)) out.push({ piece: p.id, slide: k }); });
     else if (IMAGE_KINDS.includes(kind)) out.push({ piece: p.id, slide: null });
   }
-  return out.slice(0, MAX_FLOW_TARGETS);
+  const pieces = Array.isArray(s.pieces) ? s.pieces : [];
+  const L = typeof keep === 'function' ? out.filter((t) => keep(t, pieces.find((x) => isObj(x) && x.id === t.piece))) : out;
+  return all ? L : L.slice(0, MAX_FLOW_TARGETS);
+}
+/** Decision 63: the media model an image piece's type has now (a post / a carousel / an extra file) — null for another kind. */
+export function mediaModelOf(state, kind) {
+  const w = isObj(state) && isObj(state.w) ? state.w : {}; const m = isObj(w.media) ? w.media : {};
+  const x = kind === 'بوست' ? m.post : kind === 'كاروسيل' ? m.carousel : kind === 'ملف إضافي' ? w.extra : null;
+  return isObj(x) && typeof x.model === 'string' ? x.model : null;
 }
 /**
  * An image put on its place in a campaign's state, as the page's own setImg does (a post / an extra file, a carousel's cover -1 or

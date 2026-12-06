@@ -27,6 +27,9 @@
   const METHOD_RATE = Object.freeze({ separate: 1, chained: 1.4 });
   const MAX = Object.freeze({ count: 10, slides: 10, scenes: 8 });
   const DEFAULT_MODEL = 'seedream-5-pro';
+  // video tools decision 63 (Safwat 6 Dec — «اختيار Space للصور كمان»): «Magnific (الـ Space — من غير كريدت)» as an image type's model —
+  // its pieces are made on the Space, free (= _shared/marketing.js SPACE_IMG; a test compares them)
+  const SPACE_IMG = 'space';
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
   const files = () => ({ use: [], ref: [] });
@@ -43,7 +46,7 @@
       extra: Object.assign({ count: 0, model: DEFAULT_MODEL, notes: '' }, files()),
     };
   }
-  const imgRate = (models, id) => ((models || []).find((m) => m.id === id) || (models || [])[0] || { credits: 2 }).credits;
+  const imgRate = (models, id) => (id === SPACE_IMG ? 0 : ((models || []).find((m) => m.id === id) || (models || [])[0] || { credits: 2 }).credits);
   const videoRate = (id) => VIDEO_RATE[id] || 5;
 
   function blank(kind) { return { idea: '', caption: '', title: '', sub: '', badge: '', ref: [], use: [], img: null, gen: 0, approved: false, kind }; }
@@ -687,7 +690,7 @@
     return { q: named.slice(0, 80), days };
   }
 
-  const api = { sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
+  const api = { SPACE_IMG, sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
     adLibraryUrl, competitorPage, competitorRow, draftOf, trendEmbed,
     campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
     PUBLISHABLE, PUB_KINDS, MAX_IMAGES, PL_KEY, pubText, notReady, publishable, pubImages, isVideoPath, igFit, jpegSize, isJpeg, PUB_ERRORS, pubError, seenSt, engOf, postTotals, SRC_LABEL,

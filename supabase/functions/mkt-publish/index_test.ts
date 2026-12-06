@@ -679,3 +679,16 @@ Deno.test('the day\'s cap of SerpApi searches is claimed, not read and written b
   const o = await call(old.deps, { action: 'price_scan', ids: [501] }, 'jwt-ops');
   assertEquals([o.res.status, o.body, old.graph.calls.filter((c) => c.path === '/search.json').length], [503, { error: 'not_ready' }, 0]);
 });
+
+// phase ط3 (decision 75): a test campaign's post never goes out — «فشل» test, nothing asked of Meta (a row from before the switch, a hand-sent request)
+Deno.test('publish_now / due: a post of a test campaign (state.test or test_used) fails «test» with nothing sent to Meta; a real campaign\'s goes', async () => {
+  const routes = { 'POST 111/photos': { body: { post_id: '111_9100' } }, 'GET 111_9100': { body: { permalink_url: 'https://www.facebook.com/111/posts/9100' } } };
+  for (const camp of [{ id: CID, state: { test: true }, test_used: false }, { id: CID, state: {}, test_used: true }]) {
+    const { deps, db, asked } = setup({ posts: [post()], routes, tables: { mkt_campaigns: [camp] } }) as any;
+    const r = await call(deps, { action: 'publish_now', id: 5001 });
+    assertEquals([db.row('mkt_posts', 5001).status, db.row('mkt_posts', 5001).error], ['فشل', 'test'], JSON.stringify(r.body));
+    if (Array.isArray(asked)) assertEquals(asked.filter((x: any) => /photos/.test(String(x.path ?? x.url ?? ''))).length, 0);
+  }
+  const ok = setup({ posts: [post()], routes, tables: { mkt_campaigns: [{ id: CID, state: {}, test_used: false }] } });
+  assertEquals((await call(ok.deps, { action: 'publish_now', id: 5001 })).body.status, 'اتنشر');
+});

@@ -88,6 +88,8 @@ import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUr
 import '../_shared/video-tools.js'; // IBVideoTools: the campaign's video tools (2026-11-30-video-tools.md) — the page runs the same file
 import { MAX_OPEN_JOBS, MAX_VIDEO_BYTES, MEDIA_EXT, READ_QUESTION, boardScene, chainedArgs, readText, jobView, mgArgs, mixPlan, musicArgs, nextMix, parseVideo, queuedIds, ttsArgs, videoPath, videoPathOk, waitOf } from '../_shared/mkt-video.js';
 import { parseToon } from '../_shared/mcp-text.js';
+import { testBridge, testFetch, testHiggsfield, testProvider, testTts } from '../_shared/test-mode.js';
+import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaign's tools
 import { normalize as mgNormalize } from '../_shared/magnific-models.js';
 
 // deno-lint-ignore no-explicit-any
@@ -109,6 +111,7 @@ export type Deps = {
   // video tools phase F: Higgsfield with its API key (no MCP) — the frame and a source video through its own upload link, a queued clip cancelled for real, Genjutsu Restyle's styles
   higgsfield?: { estimate: (model: string, input: Json) => Promise<number>; submit: (model: string, input: Json, idem: string) => Promise<string>; status: (id: string) => Promise<{ done: boolean; url?: string; error?: string; queued?: boolean }>; download: (url: string) => Promise<{ bytes: Uint8Array; mime: string }>;
     upload: (bytes: Uint8Array) => Promise<string>; cancel: (id: string) => Promise<'canceled' | 'started' | 'not_found'>; presets: () => Promise<{ id: string; name: string }[]> };
+  test?: boolean; // phase ط3: a test campaign's request — its tools are test-mode.js's, nothing is spent or counted on a cap
 };
 
 const ACTIONS = ['generate', 'edit', 'create', 'probe', 'webp', 'import', 'share', 'bridge_status', 'bridge_balance', 'bridge_link', 'bridge_callback', 'bridge_unlink', 'bridge_upload', 'bridge_fetch', 'bridge_prompts_sync', 'bridge_flow', 'bridge_campaign', 'bridge_campaign_fetch', 'campaign', 'campaign_edit', 'agent_image', 'ref_link', 'trend_thumbs',
@@ -161,6 +164,7 @@ async function settingsOf(deps: Deps): Promise<ImgCfg> {
 }
 // a direct provider's run (USD on the content cap, 0025's ai_run_start): the same locked reservation as ai-content
 async function startRunUsd(deps: Deps, row: Json, usd: number, cap: number | null) {
+  if (deps.test) return await testRun(deps, row);
   const { data, error } = await deps.db.rpc('ai_run_start', { p_row: row, p_cap: cap, p_reserve: usd, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
   if (error || !isObj(data)) return { result: 'error' as const };
   const id = Number(data.id);
@@ -171,7 +175,17 @@ async function startRunUsd(deps: Deps, row: Json, usd: number, cap: number | nul
 const styleOf = (rules: Json | null, section: string, shot: number | null = null) => { const t = imageStyle(rules, section, shot, { words: section === 'post' }); return t ? ' ' + t : ''; };
 // the reservation (0025 ai_image_run_start): the throttle, the credit cap and the pending row in one locked step — the cap is never
 // checked here and reserved there, so two parallel calls cannot both pass it
+// phase ط3 (decision 74): a test campaign's run — its row kept (the label says «اختبار»), no throttle, no cap, nothing reserved
+// — the member's throttle kept (ai_run_start with nothing reserved and no cap), so a test campaign is no way around it
+async function testRun(deps: Deps, row: Json) {
+  const { data, error } = await deps.db.rpc('ai_run_start', { p_row: { ...row, label: line('اختبار · ' + String(row.label ?? ''), 200) }, p_cap: null, p_reserve: 0, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
+  if (error || !isObj(data)) return { result: 'error' as const };
+  const id = Number(data.id);
+  if (data.result === 'ok' && Number.isInteger(id)) return { result: 'ok' as const, id };
+  return { result: data.result === 'busy' ? 'busy' as const : 'error' as const };
+}
 async function startRun(deps: Deps, row: Json, credits: number, capCredits: number | null) {
+  if (deps.test) return await testRun(deps, row);
   const { data, error } = await deps.db.rpc('ai_image_run_start', { p_row: row, p_cap_credits: capCredits, p_credits: credits, p_cost: usdOf(credits), p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
   if (error || !isObj(data)) return { result: 'error' as const };
   const id = Number(data.id);
@@ -179,6 +193,7 @@ async function startRun(deps: Deps, row: Json, credits: number, capCredits: numb
   return { result: data.result === 'busy' ? 'busy' as const : data.result === 'cap' ? 'cap' as const : 'error' as const };
 }
 async function finishRun(deps: Deps, id: number, row: Json) {
+  if (deps.test) { row = { ...row, credits: 0, cost_usd: 0 }; delete row.tool; } // a test run counts on no cap (ai_video_credits_used reads the tool)
   const { error } = await deps.db.from('ai_runs').update(row).eq('id', id);
   if (error) console.error('ai_runs update failed', error.code ?? '');
 }
@@ -196,8 +211,8 @@ async function runImages(deps: Deps, base: Json, model: string, count: number, w
   const prov = direct ? deps.providers?.[pick.provider] : deps.provider;
   if (direct) model = pick.model;
   const style = styleOf(cfg.rules, section, shot);
-  const planned = direct ? 0 : creditsFor(model, count);
-  const usd = direct ? Math.round(((IMAGE_USD as Record<string, number>)[model] ?? 0.2) * Math.max(1, count) * 1e6) / 1e6 : 0;
+  const planned = direct || deps.test ? 0 : creditsFor(model, count);
+  const usd = direct && !deps.test ? Math.round(((IMAGE_USD as Record<string, number>)[model] ?? 0.2) * Math.max(1, count) * 1e6) / 1e6 : 0;
   // the planned credits (or USD) are held on the pending row (the cap counts them while the call runs)
   const run = direct ? await startRunUsd(deps, { ...base, model }, usd, cfg.usdCap) : await startRun(deps, { ...base, model }, planned, cfg.monthlyCredits);
   if (run.result === 'cap') return json(402, { error: 'ai_cap' });
@@ -929,6 +944,7 @@ const tokensOf = async (deps: Deps): Promise<Tokens | null> => {
 // the access token of the linked account, refreshed first when it ends within a minute (the refreshed set replaces the secret)
 async function accessToken(deps: Deps): Promise<string> {
   const bridge = deps.bridge; if (!bridge) throw new BridgeError('mcp_error', null, 'no bridge');
+  if (deps.test) return 'test'; // phase ط3: the test bridge needs no account
   const tokens = await tokensOf(deps);
   if (!tokens) throw new BridgeError('not_linked');
   if (Date.parse(tokens.expires_at) - Date.parse(deps.now()) > 60_000) return tokens.access_token;
@@ -1321,6 +1337,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
   { const st: Json = isObj(camp.state) ? camp.state : {}; const w0: Json = isObj(st.w) ? st.w : {}; (Array.isArray(st.pieces) ? st.pieces : []).forEach((x: Json) => { if (isObj(x) && x.kind === 'فيديو') chainFill(w0, x); }); }
   const wanted = spaceWanted(icfg, camp.state);
   if (!wanted.length) return json(409, { error: 'nothing' });
+  if (deps.test) return await testSpaceSend(deps, who, cid, wanted); // phase ط3: nothing goes to Magnific
   let token: string;
   try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
   try {
@@ -1442,6 +1459,48 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
 }
 // the flow's output lists read back: the newest result of each generator not taken before → the campaign's folder (an allowed
 // host only, no redirects, the size limit) → { placed: [{ piece, slide, path }] } for the page to put on its pieces
+// phase ط3 (decision 74): a test campaign's Space — «ابعت لـ Magnific» records what would go (no Space, no flow, nothing uploaded),
+// «هات النتائج» places a test image on each image of it and queues a test clip for each video it made there (the piece's poll finishes
+// it like a real one) — once
+async function testSpaceSend(deps: Deps, who: Who, cid: string, wanted: { piece: string; slide: number | null; full?: boolean }[]) {
+  const cur = await magnificSettings(deps);
+  await saveMagnificSettings(deps, { campaigns: { ...(isObj(cur.campaigns) ? cur.campaigns : {}), [cid]: { test: true, wanted, at: deps.now(), by: who.uid } } });
+  const videos = wanted.filter((w) => w.full).length;
+  return json(200, { result: 'ok', campaign_id: cid, url: null, space_id: null, page_id: null, targets: wanted.length, videos, refs: 0, uploaded: 0, left: 0 });
+}
+const testDims = (size: unknown): { w: number; h: number } => {
+  const m = String(size ?? '').match(/^(\d{1,4})\s*[x:×]\s*(\d{1,4})$/); const a = m ? Number(m[1]) : 4; const b = m ? Number(m[2]) : 5;
+  return { w: 540, h: Math.max(160, Math.min(1080, Math.round((540 * b) / Math.max(1, a)))) };
+};
+const testRef = () => 'clip-test' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+async function testSpaceFetch(deps: Deps, who: Who, cid: string, camp: Json, rec: Json | null) {
+  if (!rec || rec.test !== true || !Array.isArray(rec.wanted)) return json(409, { error: 'no_flow' });
+  const empty = { result: 'ok', campaign_id: cid, found: 0, placed: [], clips: [], failed: 0, offhost: 0 };
+  if (rec.done === true) return json(200, empty);
+  const icfg = await settingsOf(deps); const w: Json = isObj(camp.state) && isObj(camp.state.w) ? camp.state.w : {};
+  const pieces: Json[] = isObj(camp.state) && Array.isArray(camp.state.pieces) ? camp.state.pieces : [];
+  const placed: { piece: string; slide: number | null; path: string }[] = []; const clips: { piece: string; scene: number | null }[] = [];
+  const st = stamp(deps);
+  for (const x of rec.wanted as Json[]) {
+    if (!isObj(x) || typeof x.piece !== 'string') continue; const p = pieces.find((y) => isObj(y) && y.id === x.piece); if (!p) continue;
+    const slide = typeof x.slide === 'number' ? x.slide : null;
+    if (x.full === true) { const j = await newJob(deps, who, { campaignId: cid, piece: x.piece }, { kind: 'clip', scene: null, creation_ref: testRef(), data: { source: 'flow', method: 'full', test: true } }); if (j) clips.push({ piece: x.piece, scene: null }); continue; }
+    const d = testDims(p.size); const path = campaignGenPath(cid, x.piece, slide, 'mg' + st, 'png', false);
+    const up = campaignPathOk(cid, path) ? await upload(deps.db, MKT_BUCKET, path, { bytes: await testPng(d.w, d.h), mime: 'image/png' }) : null;
+    if (up) placed.push({ piece: x.piece, slide, path });
+    if (p.kind === 'فيديو' && slide != null && campaignTool(icfg, w, p).tool === 'space') { // the scene's clip made on the Space too
+      const j = await newJob(deps, who, { campaignId: cid, piece: x.piece }, { kind: 'clip', scene: slide, creation_ref: testRef(), data: { source: 'flow', method: 'separate', test: true } });
+      if (j) clips.push({ piece: x.piece, scene: slide });
+    }
+  }
+  if (placed.length) {
+    const fresh = await readCampaign(deps, cid);
+    if (fresh) { let state: Json = fresh.state; for (const x of placed) state = placeImage(state, x.piece, x.slide, x.path) ?? state; await deps.db.from('mkt_campaigns').update({ state }).eq('id', cid); }
+  }
+  const cur = await magnificSettings(deps);
+  await saveMagnificSettings(deps, { campaigns: { ...(isObj(cur.campaigns) ? cur.campaigns : {}), [cid]: { ...rec, done: true } } });
+  return json(200, { result: 'ok', campaign_id: cid, found: placed.length + clips.length, placed, clips, failed: 0, offhost: 0 });
+}
 async function bridgeCampaignFetch(deps: Deps, who: Who, args: Json) {
   if (!who.mkt) return json(401, { error: 'unauthorized' });
   const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
@@ -1449,6 +1508,7 @@ async function bridgeCampaignFetch(deps: Deps, who: Who, args: Json) {
   const camp = await readCampaign(deps, cid); if (!camp) return json(404, { error: 'not_found' });
   const cfg = await magnificSettings(deps);
   const rec: Json | null = isObj(cfg.campaigns) && isObj(cfg.campaigns[cid]) ? cfg.campaigns[cid] : null;
+  if (deps.test) return await testSpaceFetch(deps, who, cid, camp, rec); // phase ط3: the test results, nothing read from Magnific
   // the flow as the server recorded it, on the system's own Space
   const flow = rec && typeof rec.space_id === 'string' && rec.space_id === cfg.space_id && Array.isArray(rec.gens) ? rec : null;
   if (!flow) return json(409, { error: 'no_flow' });
@@ -1566,6 +1626,29 @@ async function mgPrice(deps: Deps, token: string, a: Json): Promise<number> {
 }
 // the placeholders a price is asked with (simulate_cost reads the arguments' shape, not the files)
 const MG_PH = { start: 'ibtekrQuoteStart', end: 'ibtekrQuoteEnd', video: 'ibtekrQuoteVideo' };
+// ---- phase ط3 (Safwat 6 Dec — «اختبار»; decisions 73–74): a test campaign (its state.test = true — the page's switch, the server
+// never turns one back) runs its whole flow on test-mode.js's tools in the shapes of the real ones: Magnific's MCP and API, Higgsfield,
+// OpenAI / Gemini images, ElevenLabs, their files — nothing asked of a tool, nothing spent, no cap counted (testRun / finishRun); the
+// campaign is marked used once (mkt_campaigns.test_used — it stays a test one for good, 0227) and every answer says test: true
+const TEST_ACTIONS = ['campaign', 'campaign_edit', 'bridge_campaign', 'bridge_campaign_fetch', 'video_clip', 'video_voice', 'video_music', 'video_upload', 'video_assemble', 'video_poll', 'video_quote', 'video_read', 'video_cancel'];
+async function testCampaign(deps: Deps, args: Json): Promise<boolean> {
+  const cid = campaignIdOf(args); if (!cid) return false;
+  const { data, error } = await deps.db.from('mkt_campaigns').select('state').eq('id', cid).maybeSingle();
+  if (error || !isObj(data) || !isObj(data.state) || data.state.test !== true) return false;
+  try { await deps.db.from('mkt_campaigns').update({ test_used: true }).eq('id', cid).eq('test_used', false); } catch { /* before 0227 */ }
+  return true;
+}
+function testDeps(deps: Deps): Deps {
+  const prov = testProvider() as unknown as Provider;
+  // the keys a tool checks for are there (a test one never reaches a tool); the Higgsfield key keeps its shape
+  const env = { ...deps.env, MAGNIFIC_API_KEY: 'test', OPENAI_API_KEY: 'test', GEMINI_API_KEY: 'test', ELEVENLABS_API_KEY: 'test', HIGGSFIELD_API_KEY: 'test_key_0123456789' };
+  return { ...deps, env, test: true, provider: prov, providers: { openai: prov, gemini: prov }, bridge: testBridge(deps.bridge ?? null) as unknown as Bridge,
+    higgsfield: testHiggsfield() as unknown as Deps['higgsfield'], tts: testTts(), fetch: testFetch(deps.fetch ?? fetch) as typeof fetch, veo: undefined, fal: undefined, runway: undefined, kling: undefined };
+}
+async function withTest(res: Response): Promise<Response> {
+  let body: unknown; try { body = await res.clone().json(); } catch { return res; }
+  return isObj(body) ? json(res.status, { ...body, test: true }) : res;
+}
 export async function handler(req: Request, deps: Deps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' });
@@ -1579,6 +1662,16 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   try {
     // phase ح (decision 56): the Magnific tools' models are its live list — set before any action that reads the catalog
     if (LIVE_ACTIONS.includes(action) && who.mkt) await liveCatalog(deps, action === 'video_tools' && args.fresh === true && who.admin);
+    // phase ط3 (decisions 73–74): a test campaign's actions run on test-mode.js's tools — the same flow, nothing asked of a tool or spent
+    if (TEST_ACTIONS.includes(action) && who.mkt && await testCampaign(deps, args)) return withTest(await route(testDeps(deps), who, action, args));
+    return await route(deps, who, action, args);
+  } catch (e) {
+    console.error('ai-images failed', e instanceof Error ? e.name : typeof e);
+    return json(500, { error: 'failed' });
+  }
+}
+async function route(deps: Deps, who: Who, action: string, args: Json): Promise<Response> {
+  try {
     if (action === 'generate') return await generate(deps, who, args);
     if (action === 'edit') return await edit(deps, who, args);
     if (action === 'create') return await create(deps, who, args);
@@ -1800,6 +1893,7 @@ async function mgScene(deps: Deps, cid: string, p: Json, w: Json, k: number, pic
 // a credits tool's monthly cap (settings «ai» video_credits.<tool>, decision 12) — null = none
 const creditCap = (cfg: ImgCfg, tool: string): number | null => { const c = isObj(cfg.ai) && isObj(cfg.ai.video_credits) ? cfg.ai.video_credits[tool] : null; return Number.isInteger(c) && c >= 0 ? c : null; };
 async function startRunCredits(deps: Deps, row: Json, tool: string, cap: number | null, credits: number) {
+  if (deps.test) return await testRun(deps, row);
   const { data, error } = await deps.db.rpc('ai_video_credits_start', { p_row: row, p_tool: tool, p_cap: cap, p_credits: credits, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
   if (error || !isObj(data)) return { result: 'error' as const };
   const id = Number(data.id);

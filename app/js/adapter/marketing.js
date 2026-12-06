@@ -21,8 +21,8 @@
 // items to publish, made in the browser before «تأكيد النشر».
 (function () {
   'use strict';
-  const CAMP_COLS = 'id, name, goal, step, scheduled_at, created_by, created_at, updated_at, archived_at';
-  const OPEN_COLS = CAMP_COLS + ', state';
+  const CAMP_COLS = 'id, name, goal, step, scheduled_at, created_by, created_at, updated_at, archived_at, test:state->test'; // test: phase ط3's badge
+  const OPEN_COLS = CAMP_COLS + ', state, test_used'; // test_used: 0227 — the server's mark that a test campaign stays one
   const POST_COLS = 'id, campaign_id, piece, kind, name, caption, caption_orig, tags, images, platform, day, time, how, status, was_live, post_url, published_at, published_by, deleted_at, created_at, updated_at, '
     + 'src, external_id, thumb, thumb_path, views, reach, likes, comments, shares, saves, eng, stats_at, error, claimed_at'; // thumb_path: 0156
   const BUSY_MS = 5 * 60 * 1000; // a row the server claimed in the last five minutes is being published (0051 mkt_busy)
@@ -40,7 +40,7 @@
   const reasonOf = (err) => { const code = String((err && err.code) || ''); return code === '42501' ? 'forbidden' : code === 'P0002' || code === 'PGRST116' ? 'notfound' : /^2[23]/.test(code) ? 'invalid' : 'network'; };
   const fieldOf = (err) => { const m = /invalid: (\w+)/.exec(String((err && err.message) || '')); return m ? m[1] : null; };
   const MESSAGES = { stale: 'حد تاني عدّل الكامبين دي من شوية — تعديلاتك من ساعتها مااتحفظتش لسه', forbidden: 'مفيش صلاحية للإجراء ده', notfound: 'مش موجود أو اتحذف', network: 'تعذّر الاتصال — جرّب تاني', invalid: 'البيانات مش مظبوطة — راجعها' };
-  const FIELD_MESSAGES = { day: 'اليوم ده فات أو بعيد أوي — اختار من النهارده لحد سنة', time: 'الساعة دي فاتت — اختار ساعة جاية', same: 'ده نفس الميعاد الحالي',
+  const FIELD_MESSAGES = { test: 'الكامبين دي «اختبار» — مفيش نشر ولا جدولة منها (التحميل شغّال)', day: 'اليوم ده فات أو بعيد أوي — اختار من النهارده لحد سنة', time: 'الساعة دي فاتت — اختار ساعة جاية', same: 'ده نفس الميعاد الحالي',
     status: 'الإجراء ده مش متاح للبوست في حالته دي', caption: 'الكابشن أطول من 2200 حرف', url: 'اللينك لازم يبدأ بـ https://', images: 'الصور لازم تكون من الكامبين دي',
     platform: 'المنصة مش معروفة', items: 'مفيش قطع تتجدول، أو فيه قطعة مكررة على نفس المنصة', piece: 'في قطعة من غير رقم', kind: 'نوع قطعة مش معروف', tags: 'التاجات أطول من 300 حرف' };
   const fail = (err) => { const reason = reasonOf(err); const field = reason === 'invalid' ? fieldOf(err) : null; return { ok: false, reason, field, message: (field && FIELD_MESSAGES[field]) || MESSAGES[reason] }; };
@@ -52,7 +52,7 @@
 
   // ---------- the shapes ----------
   const toCampaign = (r) => ({ id: r.id, name: r.name, goal: r.goal || null, step: Number(r.step) || 1, scheduledAt: r.scheduled_at || null, createdBy: r.created_by || null,
-    createdAt: r.created_at, updatedAt: r.updated_at, archivedAt: r.archived_at || null });
+    createdAt: r.created_at, updatedAt: r.updated_at, archivedAt: r.archived_at || null, test: r.test === true, testUsed: r.test_used === true });
   const num = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   const toPost = (r, names) => ({ id: Number(r.id), campaignId: r.campaign_id || null, piece: r.piece || null, name: r.name, kind: r.kind, pl: r.platform, day: r.day, time: r.time, how: r.how,
     src: r.src === 'platform' ? 'platform' : 'system', camp: (r.campaign_id && names.get(r.campaign_id)) || '—', status: r.status, caption: r.caption || '', capOrig: r.caption_orig || '', tags: r.tags || '',
@@ -473,7 +473,7 @@
     const part = (x) => ({ tool: String(x.tool || ''), model: String(x.model || ''), models: Array.isArray(x.models) ? x.models.map(String) : [String(x.model || '')], unit: String(x.unit || ''), amount: n(x.amount),
       seconds: Array.isArray(x.seconds) ? x.seconds.map(Number) : [], scenes: Array.isArray(x.scenes) ? x.scenes.map(Number) : null, cap: n(x.cap), used: n(x.used) });
     const parts = Array.isArray(b.parts) ? b.parts.filter((x) => x && typeof x === 'object').map(part) : [];
-    return { ok: true, tool: String(b.tool || ''), model: String(b.model || ''), unit: String(b.unit || ''), amount: n(b.amount), seconds: Array.isArray(b.seconds) ? b.seconds.map(Number) : [], cap: n(b.cap), used: n(b.used), parts: parts.length ? parts : null };
+    return { ok: true, tool: String(b.tool || ''), model: String(b.model || ''), unit: String(b.unit || ''), amount: n(b.amount), seconds: Array.isArray(b.seconds) ? b.seconds.map(Number) : [], cap: n(b.cap), used: n(b.used), parts: parts.length ? parts : null, test: b.test === true }; // test: phase ط3 — nothing spent
   }
   const videoMusic = (cid, piece, type) => videoCall('video_music', cid, piece, { type }, 'music');
   // phase ط2 (decision 71): a «فيديو كامل»'s reference video read by AI into words (free — Magnific's video_analyze); the words never logged
@@ -536,6 +536,14 @@
   // the scenes written by Claude (decision 59) — the campaign's own AI budget, no credit
   async function videoScenes(cid, piece, voice, notes) { const r = await write(cid, { task: 'scenes', piece, voice: voice === true, notes }); return r.ok ? { ok: true, scenes: r.scenes || [], voice: r.voice || '' } : r; }
 
+  // phase ط3 (decision 73): the admin's «وضع الاختبار» switch as the server says it (mkt_test_mode — 0227; before it = off)
+  let testOn = null;
+  async function testMode(fresh) {
+    if (testOn != null && !fresh) return testOn;
+    const cl = c(); if (!cl) return false;
+    try { const { data, error } = await cl.rpc('mkt_test_mode'); testOn = !error && data === true; } catch (e) { testOn = false; }
+    return testOn;
+  }
   // ---------- the schedule and the log (decisions 14–16) ----------
   // opts.keep (0122, the owner 17 Nov — «تأكيد النشر» schedules the picked pieces only): the other pieces' rows stay as they are
   async function schedule(cid, items, opts) {
@@ -1778,7 +1786,7 @@
 
   window.IBMarketing = { load, ensure, clear, state: () => st, can, campaigns, posts, templates, getPost, wallet, credits, open, create, save, saveSoon, flush, forget, archive,
     upload, uploadTemplate, url, cachedUrl, blob, product, refLink, checkFile, generate, magnificStatus, magnificSend, magnificFetch, edit, write, schedule, move, caption, published, remove, pause, resume,
-    videoClip, videoVoice, videoMusic, videoRead, videoAssemble, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, videoCancel, videoPresets, uploadSource, campaignVideos,
+    videoClip, videoVoice, videoMusic, videoRead, videoAssemble, testMode, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, videoCancel, videoPresets, uploadSource, campaignVideos,
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,

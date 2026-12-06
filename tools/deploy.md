@@ -3370,3 +3370,11 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-8.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-8.tar.gz && cd wa-bridge && sudo bash setup.sh` — بيحتفظ بالـ `.env` والجلسة المربوطة (مفيش QR تاني). مفيش متغير جديد في `.env`.
 5. **اتأكد:** `cd ~/wa-bridge && sudo docker compose logs --tail 40 | grep starting` ← `"version":"1.2.0"`. ابعت صورة وفويس من موبايل تاني لرقم QR ← بيظهروا جوه المحادثة في ثواني؛ وسطر اللوج «messages so far» فيه `media` (اتحفظ) و`nomedia` (ماتحفظش). فويس على رقم Meta بيتشغّل من الفقاعة.
 6. **الرجوع:** نسخة الجسر اللي قبلها (`wa-bridge-7.tar.gz`) بنفس الأمر؛ الـ action والأنواع الزيادة مالهمش أثر من غير حد بيبعت.
+
+#### 2.7.224 «الرد الآلي» شغّال للمبتكرين بس الأول (`liveFor` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 24؛ مفيش migration)
+
+1. **الدوال:** `cs-wa` و`cs-whatsapp` و`cs-channel` («Deploy functions» — المحرك `_shared/ar-run.ts` جوه التلاتة). من غير المفتاح `liveFor` في صف «ar» مفيش أي فرق عن اللي قبله.
+2. **الدمج** (الصفحة: «الرد الآلي شغّال لـ«المبتكرين» بس»، ومفتاح «الرد الآلي شغّال» مفتوح للقفل).
+3. **التشغيل — بطلب صفوت بس** (مفيش مكان في الصفحة بيشغّله): `update settings set data = data || '{"liveFor":["makers"]}'::jsonb where section = 'ar';` — المفتاح الرئيسي `live` بيفضل `false`.
+4. **التحقق:** «السلام عليكم» من موبايل مبتكر لرقم المبتكرين ← صف `ar_runs` `reply` / `queued` (رقم QR) والرد الترحيبي بيوصل بعد تأخير الجسر؛ ورسالة عميل على واتساب 1 ← `skipped` / `off` زي قبل.
+5. **الرجوع:** قفل مفتاح «الرد الآلي شغّال» في «الإعدادات › الرد الآلي › عام» (بيكتب `live: false` و`liveFor: []`)، أو `update settings set data = data - 'liveFor' where section = 'ar';`.

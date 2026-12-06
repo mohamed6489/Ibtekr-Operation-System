@@ -138,7 +138,8 @@
     const e = T.get(id); if (!e) return null;
     const seen = pageSeen(e.page); const mayIt = !S || !S.may || S.may(placeIds(id).one);
     const kids = e.kind === 'card' ? [] : T.entries().filter((c) => c.parent === e.id && (c.kind === 'card' || c.kind === 'tab' || c.kind === 'sub') && !c.part);
-    const others = T.named(e.name).filter((c) => c.id !== e.id && c.kind !== 'term');
+    // the same name elsewhere — not its own card under it nor the tab it sits in (they are «اللي فيه» / the path already)
+    const others = T.named(e.name).filter((c) => c.id !== e.id && c.kind !== 'term' && c.parent !== e.id && c.id !== e.parent);
     const tours = (e.tours || []).filter((tid) => S && S.titleOf && S.titleOf(tid));
     const where = (e.where || []).map((wid) => T.get(wid)).filter(Boolean);
     const note = !seen ? 'الصفحة دي مش ظاهرة عندك — محتاج صلاحيتها من الأدمن.' : !mayIt ? 'ده من الإعدادات — والإعدادات بيعدّلها الأدمن بس.' : e.cond ? 'ملحوظة: ' + T.condWord(e.cond) + '.' : '';

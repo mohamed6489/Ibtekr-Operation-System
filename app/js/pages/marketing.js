@@ -585,8 +585,12 @@
           aiField(U.Textarea({ id: 'cw-notes-' + t, label: 'تعليمات إضافية', rows: 2, value: m.notes, placeholder: 'مثلًا: ألوان دافية، من غير ناس، الكلام قليل', onInput: (v) => { m.notes = v; persist(); } }), 'notes', { campaignId: null })))]);
     // the owner 13 Nov (decision 10 of docs/superpowers/plans/2026-11-13-owner-ui-batch.md): no «ملفات إضافية» on a new campaign (an old one's
     // extra files stay as they were)
-    const est = W.estimate(c, IMGM()); const w = wallet();
-    const sum = U.InlineNote({ kind: w.balance != null && est > w.balance ? 'warning' : 'info', children: h('span', { 'data-cw-est': String(est) }, (camp.test ? 'اختبار — مفيش صرف (الأرقام شكل الحساب بس): ' : '') + 'التكلفة المتوقعة لصور الكامبين كلها تقريبًا ' + K.n0(est) + ' كريديت' + vEstText(c) + ' · ' + (w.balance != null ? 'رصيدك ' + K.n0(w.balance) + ' كريديت' : 'اتصرف الشهر ده ' + K.n0(w.used) + ' كريديت') + '. التكلفة الفعلية بتظهر قبل كل توليد، والكتابة بالـ AI مابتصرفش كريدت.') });
+    // phase ي2: the posts and carousels on a tool of IBImageTools leave the old wallet's estimate — each tool's price is said before «ولّد»
+    const onTool = (k) => !!(ITL() && c.media[k] && ITL().tool(c.media[k].tool));
+    const est = W.estimate(Object.assign({}, c, { media: Object.assign({}, c.media, onTool('post') ? { post: Object.assign({}, c.media.post, { count: 0 }) } : {}, onTool('carousel') ? { carousel: Object.assign({}, c.media.carousel, { count: 0 }) } : {}) }), IMGM()); const w = wallet();
+    const itN = (onTool('post') ? Number(c.media.post.count) || 0 : 0) + (onTool('carousel') ? (Number(c.media.carousel.count) || 0) * (1 + (Number(c.media.carousel.slides) || 0)) : 0);
+    const itTxt = itN ? K.n0(itN) + ' صورة على ' + [...new Set(['post', 'carousel'].filter(onTool).map((k) => ITL().tool(c.media[k].tool).short))].join(' و') + ' — السعر من الأداة نفسها قبل كل «ولّد»' : '';
+    const sum = U.InlineNote({ kind: w.balance != null && est > w.balance ? 'warning' : 'info', children: h('span', { 'data-cw-est': String(est), 'data-cw-est-tools': itN ? String(itN) : null }, (camp.test ? 'اختبار — مفيش صرف (الأرقام شكل الحساب بس): ' : '') + (est || !itN ? 'التكلفة المتوقعة لصور Magnific API تقريبًا ' + K.n0(est) + ' كريديت · ' + (w.balance != null ? 'رصيدك ' + K.n0(w.balance) + ' كريديت' : 'اتصرف الشهر ده ' + K.n0(w.used) + ' كريديت') + (itN ? ' · ' : '') : '') + itTxt + vEstText(c) + '. الكتابة بالـ AI مابتصرفش كريدت.') });
     return [goal, idea, media, err.media ? U.InlineNote({ kind: 'error', children: err.media }) : null, sum,
       Foot(1, 4, cback, 'متابعة للبناء', async () => { camp.tried1 = true; if (Object.keys(W.validateDetails(c)).length) { R(); K.toast('كمّل البيانات الناقصة', 'error'); return; }
         camp.pieces = W.buildPieces(c, camp.pieces); if (!(await ensureCampaign())) return; go('marketing-campaign-2'); autoFill(); }, !can().create)];

@@ -455,9 +455,9 @@
     K.confirm({ title: what, okLabel: 'ولّد' + (total != null ? '‏ · ' + amt(total) : ''),
       body: h('div', { class: 'cw-cost', 'data-cw-it-quote': q.tool, 'data-cw-cost': total == null ? '' : String(total) }, vtRow('الأداة', t.name), vtRow('الموديل', md ? md.name : q.model || ''),
         vtRow('الصور', K.n0(n) + (pano ? ' (بانوراما واحدة بتتقسم)' : '')),
-        vtRow('التكلفة (من ' + t.short + ')', total == null ? 'مش معروفة قبل التوليد' : (n > 1 ? amt(q.amount) + ' × ' + n + ' = ' : '') + amt(total)),
+        vtRow(q.upto ? 'التكلفة (بيتحجز)' : 'التكلفة (من ' + t.short + ')', total == null ? 'مش معروفة قبل التوليد' : (q.upto ? 'لحد ' : '') + (n > 1 ? amt(q.amount) + ' × ' + n + ' = ' : '') + amt(total), q.upto ? { 'data-cw-it-upto': '' } : null),
         q.cap != null ? vtRow('سقف الشهر', 'اتصرف ' + amt(q.used || 0) + ' من ' + amt(q.cap)) : null,
-        h('p', { class: 't-small help', style: 'margin:8px 0 0' }, q.tool === 'magnific' ? 'من كريدت حساب Magnific المربوط (مش من رصيد صور الـ API).' : q.tool === 'higgsfield' ? (q.amount == null ? 'Higgsfield مابيقولش سعر الصور قبلها — بتتحسب على سقفه بعد ما تتعمل.' : 'من رصيد Higgsfield على سقفه الشهري.') : 'بالدولار على سقف الـ AI الشهري.')),
+        h('p', { class: 't-small help', style: 'margin:8px 0 0' }, q.tool === 'magnific' ? 'من كريدت حساب Magnific المربوط (مش من رصيد صور الـ API).' : q.tool === 'higgsfield' ? (q.upto ? 'Higgsfield مابيقولش سعر الصور قبلها — بيتحجز ' + amt(q.amount) + ' للصورة على سقفه الشهري.' : 'من رصيد Higgsfield على سقفه الشهري.') : 'بالدولار على سقف الـ AI الشهري.')),
       onOk: () => { run(); } });
   }
   const icostBtn = (label, p, slide, n, run, attrs, disabled, pano) => Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: label + (camp.test ? '‏ · اختبار' : ''), attrs, disabled: !!disabled || !can().create, onClick: () => ipay(p, slide, label, n, run, pano) });

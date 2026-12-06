@@ -4,7 +4,7 @@
 --     team's by the admin only; cs.manage = N reads, never writes; the audience and the kind never change;
 --   * ar_approvals / ar_states: no member reads them; ar_approvals_list by the alerts' rule (the roles × the level), the admin every one;
 --   * ar_learned: the team's for the admin only; ar_learned_decide by the same rule, a pending one only;
---   * ar_runs: the team's for the admin only; ar_settings(): '{}' for a reader of the page, null with cs.view = N;
+--   * ar_runs: the team's for the admin only; ar_settings(): an object for a reader of the page ('{}' till 0223 seeds it), null with cs.view = N;
 --   * data_wipe_map holds the four data tables in «cs»; data_cleanup knows their periods.
 -- Depends on 0001 … 0222. One transaction, rolled back; NOTICE 'rls_autoreply_live: ok' only if every case passed. Live-safe: made-up
 -- members, approvals, suggestions and log rows.
@@ -117,7 +117,8 @@ begin
   exception when invalid_parameter_value then null; end;
   -- the log: the team's is the admin's
   if (select count(*) from public.ar_runs) <> 1 then raise exception 'case the team''s runs are the admin''s failed'; end if;
-  if public.ar_settings() is distinct from '{}'::jsonb then raise exception 'case ar_settings for a reader of the page failed'; end if;
+  -- ('{}' before 0223's settings row, the row after it — an object either way)
+  if jsonb_typeof(public.ar_settings()) is distinct from 'object' then raise exception 'case ar_settings for a reader of the page failed'; end if;
 end $$;
 
 -- ---- العمليات (cs.manage = N): reads, never writes; his role's approvals

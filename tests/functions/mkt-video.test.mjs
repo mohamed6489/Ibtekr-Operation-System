@@ -18,7 +18,7 @@ test('the models: the catalog slugs; the ratio and resolution each takes (4:5 �
 test('splitScenes: whole seconds summing to the length, the first scenes take the rest, the old texts kept; fitScenes per model', () => {
   const s = splitScenes(15, 4, [{ idea: 'قديم', cam: 'ماكرو' }]);
   assert.deepEqual(s.map((x) => x.d), [4, 4, 4, 3]); assert.equal(s[0].idea, 'قديم'); assert.equal(s[0].cam, 'ماكرو'); assert.equal(s[3].text, '');
-  assert.equal(splitScenes(50, 20).length, 8); assert.equal(splitScenes(50, 20).reduce((a, x) => a + x.d, 0), 30);
+  assert.equal(splitScenes(50, 20).length, 8); assert.equal(splitScenes(50, 20).reduce((a, x) => a + x.d, 0), 50); assert.equal(splitScenes(300, 8).reduce((a, x) => a + x.d, 0), 240); // phase ط1: 8 × 30 s at most
   assert.deepEqual(fitScenes(splitScenes(15, 3), 'kling-2.5').map((x) => x.d), [5, 5, 5]);
   assert.deepEqual(fitScenes(splitScenes(10, 4), 'seedance-2.5').map((x) => x.d), [4, 4, 4, 4]); // 3 and 2 → the model's minimum 4
 });

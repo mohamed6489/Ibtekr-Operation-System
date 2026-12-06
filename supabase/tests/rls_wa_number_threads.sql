@@ -3,7 +3,8 @@
 -- the slot, and another phone on the slot deletes the first phone's threads.
 --   * the stamp: a thread on a WhatsApp slot takes the linked phone's digits at insert, whatever the insert says; a thread of
 --     another platform takes none; one opened while no phone is linked takes the next phone that links;
---   * unlinking alone deletes nothing; the same phone linked again (written another way too) deletes nothing;
+--   * unlinking alone deletes nothing; the same phone linked again deletes nothing — written the bridge's way («010…»), Meta's
+--     («+20 10…») or with 0020: one phone, one stamp;
 --   * another phone linked on the slot: the first phone's threads and their messages are gone — the other slot's threads, the other
 --     platforms' and a thread opened while the slot was unlinked stay; one activity row says the slot and how many, nothing else;
 --   * the first phone linked again starts empty (nothing was kept), and the second phone's threads go the same way;
@@ -40,7 +41,7 @@ insert into public.cs_messages (id, conversation_id, kind, text) values
 do $$
 declare n int; r record; t0 timestamptz; w text;
 begin
-  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c01') is distinct from '201000227001' then raise exception 'case the stamp at insert failed'; end if;
+  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c01') is distinct from '01000227001' then raise exception 'case the stamp at insert failed'; end if;
   if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c03') is not null then raise exception 'case no stamp off WhatsApp failed'; end if;
   if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c04') is not null then raise exception 'case no stamp while unlinked failed'; end if;
 
@@ -48,7 +49,7 @@ begin
   select updated_at into t0 from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c04';
   update public.cs_channels set status = 'connected', number = '201000227009' where id = 'wa82';
   select channel, wa_number, updated_at into r from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c04';
-  if r.channel <> 'wa82' or r.wa_number is distinct from '201000227009' then raise exception 'case the first phone takes the waiting thread failed: % %', r.channel, r.wa_number; end if;
+  if r.channel <> 'wa82' or r.wa_number is distinct from '01000227009' then raise exception 'case the first phone takes the waiting thread failed: % %', r.channel, r.wa_number; end if;
   if r.updated_at <> t0 then raise exception 'case the stamp is not activity failed: %', r.updated_at; end if;
 
   -- ---- unlinking alone, and the same phone again (written another way): nothing goes
@@ -56,6 +57,8 @@ begin
   if (select count(*) from public.cs_conversations where channel = 'wa81') <> 2 then raise exception 'case unlinking deletes nothing failed'; end if;
   update public.cs_channels set status = 'connected', number = '201000227001' where id = 'wa81';
   update public.cs_channels set number = '+20 (100) 022-7001' where id = 'wa81';
+  update public.cs_channels set number = '01000227001' where id = 'wa81'; -- the bridge's way of the same phone (QR after Meta)
+  update public.cs_channels set number = '00201000227001' where id = 'wa81';
   if (select count(*) from public.cs_conversations where channel = 'wa81') <> 2 then raise exception 'case the same phone again failed'; end if;
   if (select count(*) from public.activity_log where action = 'cs.channel.number' and entity_id = 'wa81') <> 0 then raise exception 'case nothing logged when nothing goes failed'; end if;
 
@@ -69,7 +72,7 @@ begin
   select count(*) into n from public.cs_conversations where id in ('00000000-0000-4000-8000-000000227c01', '00000000-0000-4000-8000-000000227c02');
   if n <> 0 then raise exception 'case the first phone''s threads go failed: %', n; end if;
   if (select count(*) from public.cs_messages where id in ('00000000-0000-4000-8000-000000227e01', '00000000-0000-4000-8000-000000227e02')) <> 0 then raise exception 'case their messages go failed'; end if;
-  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c07') is distinct from '201000227002' then raise exception 'case the thread opened while unlinked stays failed'; end if;
+  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c07') is distinct from '01000227002' then raise exception 'case the thread opened while unlinked stays failed'; end if;
   if (select count(*) from public.cs_conversations where channel = 'wa81') <> 1 then raise exception 'case the slot holds the new phone''s only failed'; end if;
   -- the other slot, the other platforms: untouched
   if (select count(*) from public.cs_conversations where id in ('00000000-0000-4000-8000-000000227c03', '00000000-0000-4000-8000-000000227c04')) <> 2 then raise exception 'case the other threads stay failed'; end if;
@@ -81,7 +84,7 @@ begin
   -- the same person writes to the new phone: a new thread, the new phone's
   insert into public.cs_conversations (id, seg, platform, channel, external_id, status) values
     ('00000000-0000-4000-8000-000000227c05', 'vendors', 'whatsapp', 'wa81', '201099227001', 'جديدة');
-  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c05') is distinct from '201000227002' then raise exception 'case the new phone stamps its thread failed'; end if;
+  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c05') is distinct from '01000227002' then raise exception 'case the new phone stamps its thread failed'; end if;
 
   -- ---- the first phone again: it starts empty, and the second phone's threads go the same way
   update public.cs_channels set number = '201000227001' where id = 'wa81';
@@ -122,8 +125,8 @@ end $$;
 reset role;
 do $$
 begin
-  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c06') is distinct from '201000227001' then raise exception 'case a member''s thread takes the linked phone failed'; end if;
-  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c08') is distinct from '201000227001' then raise exception 'case the number stayed failed'; end if;
+  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c06') is distinct from '01000227001' then raise exception 'case a member''s thread takes the linked phone failed'; end if;
+  if (select wa_number from public.cs_conversations where id = '00000000-0000-4000-8000-000000227c08') is distinct from '01000227001' then raise exception 'case the number stayed failed'; end if;
 end $$;
 
 do $$ begin raise notice 'rls_wa_number_threads: ok'; end $$;

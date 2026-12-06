@@ -483,6 +483,55 @@
   for (const k of ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'])
     READERS['customers.' + k + '.*'] = (s, st) => customersFull(Object.assign({}, s, { custFilters: { [k]: [st] } }));
   READERS['accounts.sales.*'] = salesRows;
+  // «الرد الآلي» (Safwat 6 Dec — docs/superpowers/plans/2026-12-06-autoreply-alerts.md): the auto-reply page's own rows (IBAgentDetails FETCH
+  // «autoreply», under the member's rights) — the request's title and who asked, the channel's name, how a message was handled and the
+  // engine's code; never a customer's words or a reply's text. «تحديث» = the alerts the member got (no page holds the changes)
+  const AR_TO = { customers: 'العملاء', makers: 'المبتكرين', team: 'الفريق' };
+  const AR_STATUS = { pending: 'مستني موافقة', approved: 'اتوافق عليه', rejected: 'اترفض', expired: 'المهلة خلصت', done: 'اتنفّذ', cancelled: 'اتلغى' };
+  const AR_HOW = { ai: 'المساعد فهمها ورد', menu: 'اتبعتله القايمة', human: 'اتحوّلت للفريق', mgr: 'اتبعتت لمدير دوره', ext: 'المساعد الخارجي رد' };
+  const AR_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم',
+    window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'بعد الحد اليومي', hours: 'برّه المواعيد', gap: 'مستنية دورها' };
+  const arWhy = (c) => AR_WHY[c] || (c ? 'الكود ' + String(c).replace(/[^\w.:-]/g, '').slice(0, 30) : '—');
+  // who asked, by name — never digits that may be a phone (a WhatsApp / Messenger profile name can be one)
+  const AR_WHO = { customers: 'عميل', makers: 'مبتكر', team: 'عضو' };
+  const arWho = (a) => { const t = String(a.party || '').replace(/[<>]/g, '').trim().slice(0, 60); return !t || /\d[\d\s()+-]{5,}\d/.test(t) ? AR_WHO[a.aud] || '—' : t; };
+  const AR_NEAR_MS = 10 * 60000; const tms = (x) => Date.parse(String(x || ''));
+  // a moment's day and time in Cairo (the approvals and the engine's log are moments, not days)
+  const cairoOf = (v) => { const t = Date.parse(String(v || '')); if (!Number.isFinite(t)) return null;
+    try { const d = new Date(t); const hm = d.toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).split(':').map(Number);
+      return { day: d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), min: hm[0] * 60 + hm[1] }; } catch (e) { return null; } };
+  const arDay = (v) => { const c = cairoOf(v); return c ? c.day : day(v); };
+  const arAt = (v) => { const c = cairoOf(v); return c ? fmt(c.day) + ' ' + t12(c.min) : '—'; };
+  function arApprovals(s, test, title) {
+    const now = Number(s.nowMs) || Date.now(); const L = sortDay(arr(s.arApprovals).filter((a) => test(a, now)), (a) => a.at);
+    return { title, headers: ['الطلب', 'من', 'لـ', 'الحالة', 'المهلة', 'اتطلب', 'القرار من'], dates: L.map((a) => arDay(a.at)),
+      rows: L.map((a) => [String(a.title || '').slice(0, 80), arWho(a), AR_TO[a.aud] || '—', AR_STATUS[a.status] || a.status || '', a.timeout ? arAt(a.timeout) : '—', arAt(a.at),
+        a.decidedBy ? (s.actorName && s.actorName(a.decidedBy)) || '—' : '—']) };
+  }
+  // the engine's log of the report's period (read again when the period changes — `ranged`)
+  function arRunRows(s, test, title, why) {
+    const L = sortDay(arr(s.arRuns).filter(test), (r) => r.at); const ch = (id) => (s.arChannel ? s.arChannel(id) : id || '—');
+    return { title, headers: ['الوقت', 'القناة', 'لـ'].concat(why ? ['السبب'] : []), dates: L.map((r) => arDay(r.at)), ranged: true,
+      rows: L.map((r) => [arAt(r.at), ch(r.channel), AR_TO[r.aud] || '—'].concat(why ? [arWhy(r.code)] : [])) };
+  }
+  // a held message is still held while no later row of the log is for the same conversation and reply (the plan's contract)
+  const arHeld = (s) => { const L = arr(s.arRuns); const key = (r) => String(r.conv || '') + '|' + String(r.item || ''); const after = new Map();
+    for (const r of L) if (r.result !== 'held') { const k = key(r); if (String(r.at) > (after.get(k) || '')) after.set(k, String(r.at)); }
+    return arRunRows(s, (r) => r.result === 'held' && !((after.get(key(r)) || '') > String(r.at)), 'رسايل محجوزة لسه مااتبعتتش', true); };
+  READERS['autoreply.approvals.new'] = (s) => arApprovals(s, (a) => a.status === 'pending', 'طلبات مستنية موافقة');
+  READERS['autoreply.approvals.near'] = (s) => arApprovals(s, (a, now) => a.status === 'pending' && tms(a.timeout) >= now && tms(a.timeout) - now <= AR_NEAR_MS, 'طلبات مهلتها قرّبت تخلص (10 دقايق أو أقل)');
+  READERS['autoreply.approvals.expired'] = (s) => arApprovals(s, (a, now) => a.status === 'expired' || (a.status === 'pending' && tms(a.timeout) < now), 'طلبات مهلتها خلصت ومحدش وافق');
+  READERS['autoreply.approvals.unsaved'] = (s) => arApprovals(s, (a) => a.status === 'approved', 'طلبات اتوافق عليها ولسه محدش داس «حفظ»');
+  READERS['autoreply.approvals.rejected'] = (s) => arApprovals(s, (a) => a.status === 'rejected', 'طلبات اترفضت');
+  READERS['autoreply.learned.unknown'] = (s) => { const L = sortDay(arr(s.arLearned), (x) => x.at);
+    return { title: 'رسايل مالهاش كلمة مفتاحية (مستنية قرارك في «السيستم اتعلّم»)', headers: ['من', 'اتعمل فيها إيه', 'الوقت'], dates: L.map((x) => arDay(x.at)), rows: L.map((x) => [AR_TO[x.aud] || '—', AR_HOW[x.how] || '—', arAt(x.at)]) }; };
+  READERS['autoreply.learned.pending'] = (s) => { const n = { customers: 0, makers: 0, team: 0 }; for (const x of arr(s.arLearned)) if (n[x.aud] != null && x.status === 'pending') n[x.aud]++;
+    return { title: 'اقتراحات «السيستم اتعلّم» المستنية قرارك', headers: ['لـ', 'العدد'], sum: [1], rows: Object.keys(n).map((k) => [AR_TO[k], n[k]]) }; };
+  READERS['autoreply.sending.failed'] = (s) => arRunRows(s, (r) => r.result === 'failed', 'رسايل آلية فشلت', true);
+  READERS['autoreply.sending.held'] = arHeld;
+  READERS['autoreply.sending.cap'] = (s) => arRunRows(s, (r) => r.result === 'held' && r.code === 'cap', 'الحد اليومي خلص على رقم', false);
+  READERS['autoreply.sending.handoff'] = (s) => arRunRows(s, (r) => r.what === 'handoff', 'محادثات اتحوّلت لعضو من الفريق', true);
+  READERS['autoreply.sending.ext'] = (s) => arRunRows(s, (r) => r.what === 'ext', 'ردود المساعد الخارجي', false);
   for (const k of Object.keys(NOTE_OF)) READERS[k] = READERS[k] || ((s) => noteRows(s, NOTE_OF[k][0], NOTE_OF[k][1], 'تنبيهات ' + ((s.agentName && s.agentName(NOTE_OF[k][0])) || NOTE_OF[k][0])));
   for (const st of UPDATE_ST) { const [what, op] = st.split('_'); READERS['ai.update.' + st] = (s) => noteRows(s, 'manager', new RegExp('^upd:' + what + ':' + op + ':'), UPDATE_WORD[what] + ' — ' + UPDATE_WORD[op]); }
   // a state no page holds (storage, …): the alerts of it the member got (the bell's own rows — IBAlerts), the newest first
@@ -494,10 +543,10 @@
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
     'products.update': ['log'], 'products.update.wait': [], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],
     'ai.info.rival_ads': ['rival'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
-    'accounts.sales': ['sales'], 'customers.list': ['customers'] };
+    'accounts.sales': ['sales'], 'customers.list': ['customers'], 'autoreply.approvals': ['autoreply'], 'autoreply.learned': ['autoreply'], 'autoreply.sending': ['autoreply'] };
   ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].forEach((k) => { NEEDS['customers.' + k] = ['customers']; });
   // a part whose rows are read for a period (the sales): the report reads them again when its period changes
-  const RANGED = ['accounts.sales'];
+  const RANGED = ['accounts.sales', 'autoreply.sending'];
   const rangedOf = (p) => !!p && RANGED.includes(p.element + '.' + p.type);
   const needsOf = (p) => (p ? NEEDS[p.element + '.' + p.type + '.' + p.state] || NEEDS[p.element + '.' + p.type] || [] : []);
   const readerOf = (p) => { if (!p) return null; const k = p.element + '.' + p.type; const c = C();

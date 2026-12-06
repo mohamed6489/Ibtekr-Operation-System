@@ -1,5 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs } from '../services/wa-bridge/src/logic.js';
+import { readFileSync } from 'node:fs';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH } from '../services/wa-bridge/src/logic.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -68,4 +69,150 @@ test('the numbers a bridge runs (the server\'s list), and the pacing of the auto
   assert.equal(typingMs(0), 2000); assert.equal(typingMs(1), 4000); assert.equal(typingMs(9), 4000); assert.equal(typingMs(-1), 2000);
   assert.equal(autoGapMs(0), 20000); assert.equal(autoGapMs(1), 45000); assert.equal(autoGapMs(0.5), 32500);
   for (let i = 0; i < 50; i++) { const g = autoGapMs(); assert.ok(g >= 20000 && g <= 45000); }
+});
+
+// 5 Dec — the QR kept vanishing from «ربط»: the heartbeat said «offline» every minute over a QR that waited to be scanned, a slow
+// «connecting» could land after the QR that followed it, and a QR nobody scanned was followed by a minute of nothing
+test('a number waiting for its scan keeps its QR: the heartbeat says again what was said last, the reports go in order', async () => {
+  const qr = { status: 'qr', extra: { qr_svg: '<svg/>' } };
+  assert.deepEqual(beatOf(false, qr, null), qr, 'the QR again — never «offline» over it');
+  assert.deepEqual(beatOf(false, { status: 'connecting', extra: {} }, null), { status: 'connecting', extra: {} });
+  assert.deepEqual(beatOf(false, { status: 'logged_out', extra: {} }, null), { status: 'logged_out', extra: {} });
+  assert.deepEqual(beatOf(false, null, null), { status: 'offline', extra: {} }, 'nothing said yet');
+  assert.deepEqual(beatOf(false, { status: 'connected', extra: { phone: '201000000001' } }, null), { status: 'offline', extra: {} }, 'a socket that is not open is never «connected»');
+  assert.deepEqual(beatOf(true, qr, '201000000001'), { status: 'connected', extra: { phone: '201000000001' } }, 'a linked number: connected, with its phone');
+  assert.deepEqual(beatOf(true, null, null), { status: 'connected', extra: { phone: null } });
+
+  // the reports of one number reach the server in the order they were made, however long each takes — and one that fails
+  // does not stop the next
+  const queue = inOrder(); const seen = [];
+  const slow = (name, ms, fail) => () => new Promise((res, rej) => setTimeout(() => { seen.push(name); fail ? rej(new Error(name)) : res(name); }, ms));
+  const a = queue(slow('connecting', 30)); const b = queue(slow('qr', 1)); const c = queue(slow('lost', 1, true)); const d = queue(slow('offline', 1));
+  assert.equal(await a, 'connecting'); assert.equal(await b, 'qr'); await assert.rejects(c, /lost/); assert.equal(await d, 'offline');
+  assert.deepEqual(seen, ['connecting', 'qr', 'lost', 'offline']);
+
+  // 3 s → 60 s while WhatsApp cannot be reached; after a QR (fails back to 0, then 1 at its end) the next one comes after 3 s
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 20].map(retryMs), [3000, 6000, 12000, 24000, 48000, 60000, 60000, 60000]);
+  assert.equal(retryMs(0), 3000); assert.equal(retryMs(undefined), 3000);
+
+  // the service itself: every report of a number goes through its queue, the heartbeat asks beatOf, a QR clears the count
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  const inChannel = main.slice(main.indexOf('function startChannel'), main.indexOf('async function endChannel'));
+  assert.equal((inChannel.match(/report\(channel/g) || []).length, 1, 'only «say» calls report inside a number');
+  assert.match(inChannel, /beatOf\(st\.open, st\.last/); assert.match(inChannel, /if \(u\.qr\) \{ st\.fails = 0;/); assert.match(inChannel, /sleep\(retryMs\(st\.fails\)\)/);
+});
+
+// 5 Dec — the first linked number: what the other phone wrote never reached the inbox. WhatsApp addresses many chats by a hidden id
+// («…@lid»); the bridge kept phone ids only and dropped the rest
+test('a chat by a hidden id finds its phone: from the message itself, then from what was learned', () => {
+  const lids = new Map();
+  const inn = { key: { remoteJid: '99887766554433@lid', senderPn: '201012345678@s.whatsapp.net', id: '3EB0B2', fromMe: false }, pushName: 'نهى', messageTimestamp: 1762000000, message: { conversation: 'أهلا' } };
+  assert.deepEqual(inboundOf('wa2', inn, lids), { action: 'inbound', channel: 'wa2', jid: '201012345678@s.whatsapp.net', id: '3EB0B2', fromMe: false, name: 'نهى', kind: 'text', text: 'أهلا', at: 1762000000 });
+  assert.equal(lids.get('99887766554433@lid'), '201012345678@s.whatsapp.net', 'learned');
+  // what our own phone writes in that chat afterwards: the phone that was learned — never our own number
+  const mine = { key: { remoteJid: '99887766554433@lid', senderPn: '201099999999@s.whatsapp.net', id: '3EB0B3', fromMe: true }, message: { conversation: 'رد' } };
+  assert.equal(inboundOf('wa2', mine, lids).jid, '201012345678@s.whatsapp.net');
+  assert.equal(inboundOf('wa2', mine, new Map()), null, 'no phone known yet: skipped, not guessed');
+  // a device suffix on either id is the same person
+  assert.equal(peerOf({ remoteJid: '99887766554433:7@lid', senderPn: '201012345678:3@s.whatsapp.net' }, new Map()), '201012345678@s.whatsapp.net');
+  assert.equal(peerOf({ remoteJid: '99887766554433:7@lid', fromMe: true }, lids), '201012345678@s.whatsapp.net');
+  // a hidden id with no phone beside it, a phone that is no phone, a group: nothing
+  assert.equal(peerOf({ remoteJid: '11223344@lid' }, lids), null);
+  assert.equal(peerOf({ remoteJid: '11223344@lid', senderPn: 'evil@g.us' }, lids), null);
+  assert.equal(peerOf({ remoteJid: '1203630@g.us' }, lids), null); assert.equal(peerOf(null, lids), null);
+  assert.equal(peerOf({ remoteJid: '201012345678@s.whatsapp.net' }, null), '201012345678@s.whatsapp.net', 'a phone id is taken as it is');
+  // WhatsApp's own «this id is this phone» notice is learned too; rubbish is not; the map never grows past its cap
+  assert.equal(learnLid(lids, '555666777@lid', '201055555555@s.whatsapp.net'), true);
+  assert.equal(peerOf({ remoteJid: '555666777@lid', fromMe: true }, lids), '201055555555@s.whatsapp.net');
+  assert.equal(learnLid(lids, 'x@lid', '201055555555@s.whatsapp.net'), false); assert.equal(learnLid(lids, '555@lid', 'nope'), false); assert.equal(learnLid(null, '55566@lid', '201055555555@s.whatsapp.net'), false);
+  const full = new Map(); for (let i = 0; i < LID_MAX + 5; i++) learnLid(full, String(1000000 + i) + '@lid', '201012345678@s.whatsapp.net');
+  assert.equal(full.size, LID_MAX); assert.equal(full.has('1000000@lid'), false, 'the oldest went');
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /inboundOf\(channel, wm, lids, me\)/); assert.match(main, /lid-mapping\.update/);
+});
+
+// Baileys 7 (5 Dec — a message from an outside number still did not arrive on Baileys 6): the other side's phone sits beside the
+// hidden id as «remoteJidAlt», on what our own phone wrote too; our own number is never taken for the chat's
+test('Baileys 7: the phone beside a hidden id is remoteJidAlt — incoming and from our own phone, never our own number', () => {
+  const me = '201099999999:4@s.whatsapp.net';
+  const lids = new Map();
+  const inn = { key: { remoteJid: '99887766554433@lid', remoteJidAlt: '201012345678@s.whatsapp.net', id: '3EB0C1', fromMe: false, addressingMode: 'lid' }, pushName: 'نهى', messageTimestamp: 1762000000, message: { conversation: 'أهلا' } };
+  assert.equal(inboundOf('wa2', inn, lids, me).jid, '201012345678@s.whatsapp.net');
+  const mine = { key: { remoteJid: '5550001112223@lid', remoteJidAlt: '201055555555@s.whatsapp.net', id: '3EB0C2', fromMe: true }, message: { conversation: 'رد من الموبايل' } };
+  assert.deepEqual([inboundOf('wa2', mine, lids, me).jid, inboundOf('wa2', mine, lids, me).fromMe], ['201055555555@s.whatsapp.net', true], 'what our own phone wrote: the other side by remoteJidAlt');
+  assert.equal(lids.get('5550001112223@lid'), '201055555555@s.whatsapp.net');
+  // our own number beside the hidden id is not the chat's phone: what was learned, else nothing
+  assert.equal(peerOf({ remoteJid: '7770001@lid', remoteJidAlt: '201099999999@s.whatsapp.net', fromMe: true }, new Map(), me), null);
+  assert.equal(peerOf({ remoteJid: '99887766554433@lid', remoteJidAlt: '201099999999@s.whatsapp.net', fromMe: true }, lids, me), '201012345678@s.whatsapp.net');
+  // the hidden id itself, for asking WhatsApp's own map: only of a hidden-id chat
+  assert.equal(hiddenOf({ remoteJid: '7770001:3@lid' }), '7770001@lid'); assert.equal(hiddenOf({ remoteJid: '201012345678@s.whatsapp.net' }), null); assert.equal(hiddenOf({ remoteJid: '1203@g.us' }), null); assert.equal(hiddenOf(null), null);
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /lidMapping\.getPNForLID\(lid\)/, 'a hidden id with no phone beside it asks the session\'s own map');
+  assert.doesNotMatch(main, /printQRInTerminal/);
+  assert.match(readFileSync(new URL('../services/wa-bridge/package.json', import.meta.url), 'utf8'), /"@whiskeysockets\/baileys": "7\./);
+});
+
+// Safwat 5 Dec «عايزه يستقبل جميع الرسائل من جميع البشر» — the bridge's log said «hidden: 3»: three messages skipped
+test('a hidden id whose phone nobody knows is not skipped: it goes as the id itself, and its reply needs no phone check', () => {
+  const wm = { key: { remoteJid: '99887766554433:2@lid', id: '3EB0D1', fromMe: false }, pushName: 'عميل', messageTimestamp: 1762000000, message: { conversation: 'السعر كام؟' } };
+  assert.equal(inboundOf('wa2', wm, new Map(), '201099999999@s.whatsapp.net'), null, 'by default: only a phone');
+  assert.deepEqual(inboundOf('wa2', wm, new Map(), '201099999999@s.whatsapp.net', { hidden: true }), { action: 'inbound', channel: 'wa2', jid: '99887766554433@lid', id: '3EB0D1', fromMe: false, name: 'عميل', kind: 'text', text: 'السعر كام؟', at: 1762000000 });
+  // a phone that is known always wins over the id
+  const known = new Map([['99887766554433@lid', '201012345678@s.whatsapp.net']]);
+  assert.equal(inboundOf('wa2', wm, known, null, { hidden: true }).jid, '201012345678@s.whatsapp.net');
+  // a group is nobody either way
+  assert.equal(inboundOf('wa2', { key: { remoteJid: '1203@g.us', id: 'x1234' }, message: { conversation: 'x' } }, new Map(), null, { hidden: true }), null);
+  assert.equal(isHiddenJid('99887766554433@lid'), true); assert.equal(isHiddenJid('201012345678@s.whatsapp.net'), false); assert.equal(isHiddenJid(null), false);
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /inboundOf\(channel, wm, lids, me, \{ hidden: true \}\)/); assert.match(main, /isHiddenJid\(m\.jid\) \? \[\{ exists: true \}\]/);
+});
+
+// the old conversations (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): what WhatsApp hands a newly linked device → cs-wa «history»
+test('history: a chat\'s message goes at its own time by the chat\'s name; groups, protocol messages, a message with no time and one older than the days are left', () => {
+  const T = 1765000000; const lids = new Map(); const me = '201000000002:3@s.whatsapp.net';
+  const names = namesOf([{ id: '201012345678@s.whatsapp.net', name: '  ورشة النور ' }, { id: '99887766554433@lid', phoneNumber: '201155555555@s.whatsapp.net', name: 'سلمى' }, { id: '120363012345@g.us', name: 'جروب' }, { id: '201099999999@s.whatsapp.net' }, null]);
+  assert.equal(names.get('201012345678@s.whatsapp.net'), 'ورشة النور');
+  assert.equal(names.get('99887766554433@lid'), 'سلمى'); assert.equal(names.get('201155555555@s.whatsapp.net'), 'سلمى');
+  assert.equal(names.size, 3, 'a group and a nameless chat name nobody');
+  const wm = (jid, id, ts, extra = {}) => ({ key: { remoteJid: jid, id, fromMe: false, ...extra.key }, message: extra.message === undefined ? { conversation: 'نص' } : extra.message, messageTimestamp: ts });
+  assert.deepEqual(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A1', T), lids, me, { names, since: T - 86400 }),
+    { jid: '201012345678@s.whatsapp.net', id: 'A1', fromMe: false, name: 'ورشة النور', kind: 'text', text: 'نص', at: T });
+  // what our own phone wrote in that chat carries the chat's name too (the thread is the person's)
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A2', T, { key: { fromMe: true } }), lids, me, { names, since: 0 }).fromMe, true);
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A2', T, { key: { fromMe: true } }), lids, me, { names, since: 0 }).name, 'ورشة النور');
+  // a time as Baileys' Long
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A3', { low: T, high: 0 }), lids, me, { names }).at, T);
+  // left out
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A4', T - 90000), lids, me, { names, since: T - 86400 }), null, 'older than the days');
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A5', 0), lids, me, { names }), null, 'no time');
+  assert.equal(historyOf('wa2', wm('120363012345@g.us', 'A6', T), lids, me, { names }), null, 'a group');
+  assert.equal(historyOf('wa2', wm('201012345678@s.whatsapp.net', 'A7', T, { message: { protocolMessage: { type: 0 } } }), lids, me, { names }), null);
+  // a hidden id: its phone from the chat's own row when known, else skipped — or kept as the id's own thread by its name
+  assert.equal(historyOf('wa2', wm('99887766554433@lid', 'A8', T), lids, me, { names }), null);
+  const hid = historyOf('wa2', wm('99887766554433@lid', 'A8', T), lids, me, { names, hidden: true });
+  assert.deepEqual([hid.jid, hid.name], ['99887766554433@lid', 'سلمى']);
+  learnLid(lids, '99887766554433@lid', '201155555555@s.whatsapp.net');
+  assert.deepEqual([historyOf('wa2', wm('99887766554433@lid', 'A9', T), lids, me, { names }).jid, historyOf('wa2', wm('99887766554433@lid', 'A9', T), lids, me, { names }).name], ['201155555555@s.whatsapp.net', 'سلمى']);
+  assert.ok(HISTORY_BATCH > 0 && HISTORY_BATCH <= 200, 'a batch fits one call of cs-wa');
+});
+test('history: it is over when the device was linked for it and nothing came for a while — never before the scan, never mid-delivery', () => {
+  const now = 10_000_000;
+  const base = { wanted: 30, armed: true, busy: 0, linkedAt: now - 60000, lastAt: now - 200000, now };
+  assert.equal(historyDone(base), true, 'three quiet minutes after the last delivery');
+  assert.equal(historyDone({ ...base, lastAt: now - 60000 }), false, 'a delivery a minute ago');
+  assert.equal(historyDone({ ...base, busy: 1 }), false, 'a delivery in hand');
+  assert.equal(historyDone({ ...base, armed: false }), false, 'not scanned again yet');
+  assert.equal(historyDone({ ...base, wanted: null }), false, 'nothing wanted');
+  assert.equal(historyDone({ ...base, linkedAt: 0 }), false, 'not linked');
+  assert.equal(historyDone({ ...base, lastAt: 0, linkedAt: now - 300000 }), false, 'nothing came yet: ten minutes');
+  assert.equal(historyDone({ ...base, lastAt: 0, linkedAt: now - 660000 }), true, 'nothing came at all');
+});
+test('history in main.js: the days come with every «state» answer, the messages go only while wanted, and the end is said once', () => {
+  const src = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(src, /sock\.ev\.on\('messaging-history\.set'/);
+  assert.match(src, /if \(!hist\.days\) return;/, 'nothing is sent unless the admin asked');
+  assert.match(src, /call\('history', \{ channel, items: batch \}\)/);
+  assert.match(src, /call\('history', \{ channel, items: \[\], done: true \}\)/);
+  assert.match(src, /if \(e\.status === 409\) hist\.days = null/, 'the server no longer wants it: stop');
+  assert.match(src, /u\.isNewLogin && hist\.days/, 'armed by the scan, not by an old session');
 });

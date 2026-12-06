@@ -2153,15 +2153,36 @@
       return { id: 'wa:' + n.id, waCh: n.id, waKind: qr ? 'qr' : 'meta', waAud: n.aud, kind: 'social', conn: qr ? 'QR' : 'Meta (رسمي)', name: n.name, short: n.name, letter: 'W',
         status: pu ? 'موقوف مؤقتًا' : on ? 'متصل' : 'غير متصل',
         desc: 'رقم ' + (WA_AUD[n.aud] || WA_AUD.customers) + ' · ' + (qr ? 'بالـ QR' : 'على Meta'),
-        last: pu ? 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط' : on ? 'متصل' + (disp ? ' · ' + disp : '')
+        last: pu ? 'موقوف لحد ' + untilLabel(pu) + ' — السيستم بيتعامل معاه كأنه مش مربوط' : on ? 'متصل' + (disp ? ' · ' + disp : '') + waHistLine(q && q.history)
+          : q && q.history && q.history.state === 'asked' ? 'مستني تمسح الـ QR تاني عشان المحادثات القديمة تتحمّل'
           : 'دوس «ربط» واختار: على Meta (رسمي) ولا بالـ QR', // 0216: any number asks at link time
+        waHist: qr && q && q.history ? q.history : null,
         dir: '', secret: null, used: true, link: null, paused: pu };
     });
   }
   const waName = (ch) => { const A = csA(); const c = A && A.data && A.data.channels ? A.data.channels[ch] : null; return c ? c.name : ch; };
   const QR_OFF = 'شغّل «ربط واتساب بالـ QR» الأول من «خدمة العملاء › القنوات › مفاتيح الإرسال»';
-  function waQr(ch) {
-    const cs = window.IBPages.all().cs; const r = cs && cs.api && cs.api.qrConnect ? cs.api.qrConnect(ch) : 'missing';
+  // 0219 (Safwat 5 Dec — «عايز زرار لتحميل المحادثات القديمة»; docs/superpowers/plans/2026-12-05-wa-any-number.md decision 5): a number
+  // linked by QR — WhatsApp hands its old chats to a newly linked device only, so the ask unlinks it and its QR is scanned again
+  const WA_HIST_DAYS = [[7, 'آخر 7 أيام'], [30, 'آخر 30 يوم'], [90, 'آخر 3 شهور (أقصى حاجة واتساب بيبعتها)']];
+  const waHistLine = (x) => (!x ? '' : x.state === 'loading' ? ' · المحادثات القديمة بتتحمّل (' + x.count + ' رسالة لحد دلوقتي)' : x.state === 'done' ? ' · اتحمّل ' + x.count + ' رسالة قديمة في ' + x.chats + ' محادثة جديدة' : '');
+  function waHistory(p) {
+    const ch = p.waCh;
+    K.form({ title: 'تحميل المحادثات القديمة — ' + p.name, values: { days: '30' },
+      note: U.InlineNote({ kind: 'warning', children: 'واتساب بيبعت المحادثات القديمة للجهاز وقت ربطه بس — فالرقم هيتفصل وهتمسح الـ QR تاني من موبايله (الرسايل اللي تيجي في الدقيقة دي بتوصل بعد الربط). المحادثات الفردية اللي على الرقم كلها هتظهر في «خدمة العملاء» لكل اللي عنده صلاحيتها — نص بس، من غير الجروبات، والصور والفويس بتظهر كعلامة.' }),
+      fields: (f, e, set) => [K.Radios({ label: 'هتحمّل قد إيه؟', name: 'wa-hist-days', value: f.days, onChange: (v) => set('days', v), options: WA_HIST_DAYS.map(([v, label]) => ({ value: String(v), label })) })],
+      submitLabel: 'افصل وحمّل',
+      submit: async (f) => {
+        const cs = window.IBPages.all().cs;
+        if (cs && cs.api && cs.api.qrLive && !cs.api.qrLive()) { K.toast(QR_OFF, 'error'); return false; }
+        const A = csA(); const r = A && A.waHistory ? await A.waHistory(ch, Number(f.days)) : { ok: false, message: 'خدمة العملاء مش جاهزة — جرّب تاني' };
+        if (!r.ok) { K.toast(r.message || (r.reason === 'forbidden' ? 'الأدمن بس يقدر يحمّل المحادثات القديمة' : 'تعذّر — جرّب تاني'), 'error'); return false; }
+        LOGV('settings.wa.history', ch + ' · ' + f.days); loadLinks(true);
+        waQr(ch, true);
+      } });
+  }
+  function waQr(ch, again) {
+    const cs = window.IBPages.all().cs; const r = cs && cs.api && cs.api.qrConnect ? cs.api.qrConnect(ch, again === true) : 'missing';
     if (r === 'off') K.toast(QR_OFF, 'error');
     else if (r !== 'ok') { K.toast('افتح «خدمة العملاء › القنوات» واربطه من هناك'); location.hash = '#cs-channels'; }
   }
@@ -2278,6 +2299,8 @@
         out.push(on ? Button({ size: 'sm', type: 'text', label: 'إلغاء الربط', attrs: { 'data-wa-unlink': p.waCh }, onClick: () => waUnlink(p) })
           : Button({ type: 'primary', size: 'sm', label: 'ربط', attrs: { 'data-wa-link': p.waCh }, onClick: () => waLink(p) }));
         out.push(Button({ size: 'sm', type: 'text', label: 'تعديل', attrs: { 'data-wa-edit': p.waCh }, onClick: () => waNumEdit(p.waCh) }));
+        // 0219: a number linked by QR — its old conversations (one ask at a time)
+        if (p.waKind === 'qr' && p.status === 'متصل' && !(p.waHist && (p.waHist.state === 'asked' || p.waHist.state === 'loading'))) out.push(Button({ size: 'sm', type: 'text', label: 'تحميل المحادثات القديمة', attrs: { 'data-wa-history': p.waCh }, onClick: () => waHistory(p) }));
         if (!on && isExtraWa(p.waCh)) out.push(Button({ size: 'sm', type: 'text', label: 'حذف الرقم', attrs: { 'data-wa-remove': p.waCh }, onClick: () => waNumRemove(p) }));
       }
       else if (p.id === 'messenger' || p.id === 'instagram' || p.id === 'wa') { // decision 12: the channels link here

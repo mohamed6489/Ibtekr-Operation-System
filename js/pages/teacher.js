@@ -24,7 +24,9 @@
     ['الفريق', ['add.member', 'edit.member', 'delete.member']], ['الأوردرات', ['add.order', 'edit.order', 'delete.order']], ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']],
     ['التصميمات', ['add.design', 'edit.design', 'delete.design']], ['العملاء', ['add.customer', 'edit.customer', 'delete.customer']],
     ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']], ['المخزن', ['add.lot', 'edit.lot', 'delete.lot']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']], ['التقارير', ['report']],
-    ['الذكاء الاصطناعي', ['add.ai']]];
+    ['الذكاء الاصطناعي', ['add.ai']],
+    // «الرد الآلي» — its page's own actions (2026-12-06-teacher-everything.md phase 2; its quick replies are its settings' — the settings list)
+    ['الرد الآلي', ['ar.add.reply', 'ar.add.ask', 'ar.add.req', 'ar.edit', 'ar.delete', 'ar.move', 'ar.sub', 'ar.toggle', 'ar.bulk', 'ar.try', 'ar.learn']]];
   const capMark = () => (w.IBTour && w.IBTour.capIcon ? w.IBTour.capIcon() : null);
   const may = (id) => { const S = T(); return !S || !S.may || S.may(id); };
   const placeOf = (id) => { const S = T(); return S && S.placeOf ? S.placeOf(id) : null; };

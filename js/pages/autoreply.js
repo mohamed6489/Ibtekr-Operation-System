@@ -1965,7 +1965,7 @@
     function kwCol(lang) {
       const en = lang === 'en'; const list = en ? f.keysEn : f.keys; const id = en ? 'ar-f-kwen' : 'ar-f-kw';
       const SG = en ? SUGG_EN : SUGG; const sg = (f.d === 'details' ? [].concat(...modesOfDet(f).slice(0, 3).map((x) => SG[x] || [])) : SG[f.d] || SG[f.el] || []).filter((k) => !list.some((x) => norm(x) === norm(k)));
-      const inp = h('input', { id, class: 'arx-tok-in', type: 'text', dir: en ? 'ltr' : null, autocomplete: 'off', 'aria-label': en ? 'كلمة بالإنجليزي' : 'كلمة بالعربي', placeholder: list.length ? (en ? 'Add a word…' : 'ضيف كلمة…') : (en ? 'Type a word, press Enter' : 'اكتب كلمة ودوس Enter'),
+      const inp = h('input', { id, class: 'arx-tok-in', type: 'text', dir: en ? 'ltr' : null, autocomplete: 'off', 'aria-label': en ? 'كلمة بالإنجليزي' : 'كلمة بالعربي', 'aria-invalid': errs.keys ? 'true' : null, 'aria-describedby': errs.keys ? 'ar-f-kw-err' : null, placeholder: list.length ? (en ? 'Add a word…' : 'ضيف كلمة…') : (en ? 'Type a word, press Enter' : 'اكتب كلمة ودوس Enter'),
         onKeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ',' || ev.key === '،') { ev.preventDefault(); addKw(lang, ev.target.value); }
           else if (ev.key === 'Backspace' && !ev.target.value && list.length) { const k = list.pop(); AI.keys.delete(norm(k)); draw(); focusBack(id); } } });
       return h('div', { class: 'arx-kw', 'data-ar-kw': lang },
@@ -2175,7 +2175,7 @@
       if (st.key === 'keys') return [stepHead('tag', 'الكلمات المفتاحية', f.kind === 'reply' && f.first ? 'ده بيشتغل لوحده مع أول رسالة — الكلمات اختيارية' : 'لما الرسالة يبقى فيها كلمة من دول — والرد بيطلع بلغة الرسالة'),
         aiBar({ 'data-ar-ai-keys': '' }, 'الذكاء الاصطناعي يكتب الكلمات اللي ' + WHO[f.to] + ' ممكن يكتبها — عربي وإنجليزي وفرانكو — ولو عايز الجواب كامل معاها', f.keys.length || f.keysEn.length ? 'زوّد بالذكاء الاصطناعي' : 'اكتبها بالذكاء الاصطناعي', aiKeys),
         grp('keys', null, null, [h('div', { class: 'arx-kws' }, kwCol('ar'), kwCol('en')), aiKeysNote(),
-          errs.keys ? h('p', { class: 'ferr t-small', role: 'alert' }, errs.keys) : null,
+          errs.keys ? h('p', { id: 'ar-f-kw-err', class: 'ferr t-small', role: 'alert' }, errs.keys) : null,
           h('p', { class: 'arx-help' }, 'بيفهم الكلمة بالهمزة ومن غيرها وبالفرانكو (bkam = بكام)، ونفس الكلمات بيفهمها «' + agentOf(f) + '» جوه السيستم كمان. الكلمات العامة لكل المساعدين في «الإعدادات › الرد الآلي › الكلمات المفتاحية».')])];
       if (st.key === 'body') return [stepHead(kn[2], st.title, f.kind === 'ask' ? 'الجواب بيتملي من بيانات السيستم — ' + SCOPE[f.to] : f.kind === 'req' ? 'أول رسالة، وبعدها خطوات الطلب نفسها بتاعة السيستم' : 'الرد اللي بيوصل، وبعده: ولا حاجة · طلب للفريق · تحويل لموظف'),
         aiBar({ 'data-ar-ai-answer': '' }, 'الذكاء الاصطناعي يكتب الجواب كامل — عربي وإنجليزي' + (f.kind !== 'req' ? ' والاختيارات تحت الرسالة' : '') + '، واللي مش في السيستم بيسيبهولك بين [ ]', f.text.trim() ? 'أعد كتابته كامل' : 'اكتبه بالذكاء الاصطناعي', () => aiAnswer('full')),

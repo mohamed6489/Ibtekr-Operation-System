@@ -3355,8 +3355,24 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **ادمج الـ PR** (واجهة: `video-tools.js` بنسختيه — «فيديو كامل» مفتوح —، `marketing.js` — `buildFull` / `refVideoRow` / `vtGenFull` / `boardStale` —، `marketing-domain.js` — `fullBoard` / `boardReady` —، `adapter/marketing.js` — `videoRead`؛ والسيرفر `_shared/mkt-video.js` — `boardScene` / `boardPrompt` / `READ_QUESTION` / `readText`).
 4. **اتأكد (ببلاش):** «كامبين جديدة › فيديو» › «نوع الفيديو» = «فيديو كامل» والموديلات اللي بتاخد صور مرجعية بس؛ «البناء»: صور المنتج، ارفع فيديو مرجعي MP4 و«اقرا الفيديو بالـ AI» (قراية ببلاش)، «اعمل الستوري بورد»، صورة لكل لقطة (توليد صورة بكريدت الصور — أو «ارفع»)، «موافقة على الستوري بورد»، وغيّر كلام لقطة ← الموافقة بترجع؛ «المراجعة»: «توليد الفيديو» بيطلّع السعر من الأداة نفسها — **اقفل البوب أب من غير «ولّد» (مفيش مقطع تجربة بفلوس من غير موافقة صفوت).**
 
-#### 2.7.222 «اختبار» — الكامبين محاكاة من غير صرف ولا نشر — المرحلة ط3 (`docs/superpowers/plans/2026-11-30-video-tools.md` القرارات 73–77 — صفوت 6 ديسمبر؛ `0227`)
-1. **طبّق `0227_marketing_test_mode.sql`** (`mkt_campaigns.test_used` + `mkt_campaigns_test_keep` + `mkt_test_mode()` + `mkt_schedule` بيرفض الكامبين التجريبية) **قبل الدمج** — الصفحة بتقرا `test_used` لما الكامبين تتفتح.
+#### 2.7.222 كل رقم واتساب بمحادثاته بس (`0227` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-wa-number-threads.md`)
+المحادثة بقت بتاعة الرقم اللي اتعملت عليه مش بتاعة القناة: قناة اتربطت برقم **تاني** = محادثات الرقم الأول **بتتمسح نهائي** برسايلها (قرار صفوت «يتمسحو مش يختفو») ومابترجعش. **Migration بس — مفيش دالة ولا واجهة.**
+1. **طبّق `0227_wa_number_threads.sql`** (عمود `wa_number` على `cs_conversations`، تريجر الختم، تريجر على `cs_channels.number` ← `cs_wa_threads_follow`). بيختم المحادثات الموجودة برقم قناتها الحالي، وبيمسح أي محادثة متركنة بأول نسخة (`channel` فيه «:») ويشيل عمود `parked`. شغّال فوق أول نسخة أو من غيرها.
+2. **اتأكد:** `select channel, wa_number is not null as stamped, count(*) from cs_conversations where channel ~ '^wa' group by 1, 2;` ← كل محادثات القناة المربوطة مختومة ومفيش `channel` فيه «:»؛ وتاب القناة في «خدمة العملاء» بيعرض محادثات الرقم المربوط بس.
+3. **بعد كده:** ربط رقم مختلف على قناة = سطر `activity_log` `cs.channel.number` بـ «cleared N». الفصل لوحده، وإعادة ربط نفس الرقم، مابيمسحوش حاجة.
+4. **مفيش رجوع للي اتمسح** — لو القاعدة اتلغت: `drop trigger cs_channels_wa_number on cs_channels;` (الختم يفضل ومالوش أثر).
+
+#### 2.7.223 الصور والفويس اللي بتيجي على واتساب (`0228` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-wa-incoming-media.md`)
+الجسر بقى بينزّل الصورة / الفويس / الفيديو / الـ PDF اللي حد بعته ويسلّمه للسيرفر، والشات بيعرضه جوه الفقاعة (والفويس بمشغّل). أي طرف قديم = زي قبل («[صورة]» من غير ملف) — الترتيب مش مهم.
+1. **طبّق `0228_cs_media_types.sql`** (bucket `cs-media` بيقبل الصوت و`video/mp4`). اتأكد: `select allowed_mime_types from storage.buckets where id = 'cs-media';` ← فيه `audio/ogg`.
+2. **`cs-wa`** (workflow «Deploy functions» بـ `function = cs-wa`): action جديد `media` بسر الجسر.
+3. **الدمج** (الواجهة — الكتلة 20 والـ adapter).
+4. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-8.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-8.tar.gz && cd wa-bridge && sudo bash setup.sh` — بيحتفظ بالـ `.env` والجلسة المربوطة (مفيش QR تاني). مفيش متغير جديد في `.env`.
+5. **اتأكد:** `cd ~/wa-bridge && sudo docker compose logs --tail 40 | grep starting` ← `"version":"1.2.0"`. ابعت صورة وفويس من موبايل تاني لرقم QR ← بيظهروا جوه المحادثة في ثواني؛ وسطر اللوج «messages so far» فيه `media` (اتحفظ) و`nomedia` (ماتحفظش). فويس على رقم Meta بيتشغّل من الفقاعة.
+6. **الرجوع:** نسخة الجسر اللي قبلها (`wa-bridge-7.tar.gz`) بنفس الأمر؛ الـ action والأنواع الزيادة مالهمش أثر من غير حد بيبعت.
+
+#### 2.7.224 «اختبار» — الكامبين محاكاة من غير صرف ولا نشر — المرحلة ط3 (`docs/superpowers/plans/2026-11-30-video-tools.md` القرارات 73–77 — صفوت 6 ديسمبر؛ `0229`)
+1. **طبّق `0229_marketing_test_mode.sql`** (`mkt_campaigns.test_used` + `mkt_campaigns_test_keep` + `mkt_test_mode()` + `mkt_schedule` بيرفض الكامبين التجريبية) **قبل الدمج** — الصفحة بتقرا `test_used` لما الكامبين تتفتح.
 2. **انشر `ai-images` و`ai-content` و`mkt-publish`** (`_shared/test-mode.js` + `_shared/test-media.js` جوّاهم).
 3. **ادمج الـ PR** (الواجهة: `marketing.js` — `testBar` / `pay` / `c5` —، `adapter/marketing.js` — `testMode` / `CAMP_COLS` —، `test-mode-card.js` والكتلة 17 سطر واحد، `marketing.css`، `marketing-domain.js` — `PUB_ERRORS.test`).
 4. **اتأكد (ببلاش — ده الهدف):** «الإعدادات › الربط بالمنصات › الذكاء الاصطناعي و API» › «وضع الاختبار» › «شغّل»؛ «كامبين جديدة» › «خليها اختبار»؛ امشي الفلو كله — الكلام بالـ AI · صور البوستات · المشاهد · «توليد المشاهد» (السعر «اختبار — مفيش صرف») · «حدّث» لحد ما المقاطع تخلص · الصوت · الموسيقى · التجميع · الفيديو النهائي (بيج 3 ث) — وبعدين `select label, credits, cost_usd, tool from ai_runs order by id desc limit 10;` ← كلها «اختبار · …» بصفر ومن غير `tool`، وخطوة النشر مقفولة.

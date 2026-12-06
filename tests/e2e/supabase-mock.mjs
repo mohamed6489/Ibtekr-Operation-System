@@ -2561,10 +2561,11 @@ export async function installSupabaseMock(page, opts = {}) {
       if (action === 'media_url') {
         if (!canView) return json(401, { error: 'unauthorized' });
         const m = mock.cs.messages.find((x) => x.id === b.message_id); if (!m) return json(404, { error: 'not_found' });
-        const meta = m.meta || {}; if (meta.media && meta.media.path) { n += 1; return json(200, { result: 'ok', url: '/object/sign/cs-media/' + meta.media.path + '?token=cm-' + n, type: meta.media.type }); }
+        const meta = m.meta || {}; if (typeof meta.media_path === 'string' && mock.csMedia.has(meta.media_path)) { n += 1; return json(200, { result: 'ok', url: SUPABASE_URL + '/storage/v1/object/sign/cs-media/' + meta.media_path + '?token=cm-' + n, type: meta.mime || null }); }
+        if (meta.media && meta.media.path) { n += 1; return json(200, { result: 'ok', url: SUPABASE_URL + '/storage/v1/object/sign/cs-media/' + meta.media.path + '?token=cm-' + n, type: meta.media.type }); }
         if (!meta.media_id) return json(409, { error: 'no_media' }); if (!W.linked) return json(503, { error: 'not_linked' });
         const key = 'inbound/' + m.id + '.jpg'; mock.csMedia.set(key, { type: 'image/jpeg', size: 1, by: null }); m.meta = { ...meta, media_path: key }; n += 1;
-        return json(200, { result: 'ok', url: '/object/sign/cs-media/' + key + '?token=cm-' + n, type: meta.mime || 'image/jpeg' });
+        return json(200, { result: 'ok', url: SUPABASE_URL + '/storage/v1/object/sign/cs-media/' + key + '?token=cm-' + n, type: meta.mime || 'image/jpeg' }); // an absolute link, as the function's own
       }
       if (action === 'send') {
         if (!canReply) return json(401, { error: 'unauthorized' });

@@ -78,26 +78,27 @@ $$;
 revoke execute on function public.cs_wa_digits(text) from public, anon;
 grant execute on function public.cs_wa_digits(text) to authenticated, service_role;
 
--- the linked phone of a slot, for the stamp (a member inserting a thread may not read the row himself)
-create or replace function public.cs_wa_slot_number(p_channel text) returns text
-language sql stable security definer set search_path = public as $$
-  select public.cs_wa_digits(c.number) from public.cs_channels c where c.id = p_channel and c.id ~ '^wa[1-9][0-9]?$'
-$$;
-revoke execute on function public.cs_wa_slot_number(text) from public, anon;
-grant execute on function public.cs_wa_slot_number(text) to authenticated, service_role;
-
 -- whoever inserts a thread on a WhatsApp slot, it is the linked phone's — never what the insert says (a member changes it after
--- neither: cs_conversations_guard's list of a member's columns)
+-- neither: cs_conversations_guard's list of a member's columns). The slot's row is read under a share lock (the security review of
+-- 0227): a thread inserted while another phone is being linked waits for that link and takes ITS number, and a link waits for the
+-- insert and then sees the thread — so no thread slips past cs_wa_threads_follow with the number that was there a moment before.
+-- A definer for the lock only (a member holds no row lock on cs_channels)
 create or replace function public.cs_conversations_wa_number() returns trigger
-language plpgsql set search_path = public as $$
+language plpgsql security definer set search_path = public as $$
+declare
+  v text;
 begin
-  new.wa_number := case when new.channel ~ '^wa[1-9][0-9]?$' then public.cs_wa_slot_number(new.channel) end;
+  if new.channel ~ '^wa[1-9][0-9]?$' then
+    select public.cs_wa_digits(c.number) into v from public.cs_channels c where c.id = new.channel for share;
+  end if;
+  new.wa_number := v;
   return new;
 end $$;
-revoke execute on function public.cs_conversations_wa_number() from public, anon;
+revoke execute on function public.cs_conversations_wa_number() from public, anon, authenticated;
 drop trigger if exists cs_conversations_wa_number on public.cs_conversations;
 create trigger cs_conversations_wa_number before insert on public.cs_conversations
   for each row execute function public.cs_conversations_wa_number();
+drop function if exists public.cs_wa_slot_number(text); -- the first version's helper
 
 -- ---------------------------------------------------------------- a phone linked on a slot
 -- its own threads stay (those opened while no phone was linked become its own); every other phone's are deleted — their messages

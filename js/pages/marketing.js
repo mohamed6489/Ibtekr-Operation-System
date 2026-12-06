@@ -352,6 +352,150 @@
     const space = sp ? [{ value: W.SPACE_IMG, label: SPACE_NAME, locked: ln === false, hint: ln === false ? 'مش مربوط' : ln ? 'مربوط' : 'بنقرا الربط…' }] : [];
     return U.Select({ id, label: 'الموديل', value: val === W.SPACE_IMG && !sp ? W.DEFAULT_MODEL : val, onChange: (v) => { set(v); persist(); R(); },
       options: space.concat(IMGM().map((x) => ({ value: x.id, label: x.name + ' · ' + K.n0(x.credits) + ' كريديت/صورة' }))) }); };
+  // ---------- phase ي2 / ي3 (Safwat 6 Dec — «نفس المنطق بتاع الفيديوهات يتطبق علي فلو توليد البوستات و توليد الكاروسيل — ك فلو و ك
+  // ادوات … و تجيب كل الموديلز المتاحة فعلاً»): a post's / carousel's type, then its tool, model and quality — the video's logic
+  // (docs/superpowers/plans/2026-12-06-campaign-media-pass.md decisions 12+). The tools are IBImageTools (one catalog with the server):
+  // Magnific on the linked account (its live list) · the Space (free) · Higgsfield · OpenAI · Gemini — each with its account's state;
+  // the price asked from the tool before «ولّد» (image_quote); a piece may take its own tool and model («غيّر للقطعة دي»).
+  const ITL = () => window.IBImageTools;
+  const ITS = { r: null, at: 0, busy: false, failAt: 0 };
+  const itOn = () => !!ITL() && !!MK() && !!MK().imageTools && can().create;
+  const IKIND = (t) => (t === 'carousel' ? 'carousel' : 'post');
+  // the new menus once the list says a tool is linked (or the type already names one); before it / with none linked: the old
+  // «موديل الصور» (Magnific API) as before ي2 — the list is asked for on every drawing of step 1 (once a minute)
+  const itUse = (m) => { if (!itOn()) return false; itLoad(); return !!ITS.r && (!!(ITS.r.linked || []).length || !!(m && m.tool)); };
+  async function itLoad(force) {
+    if (!itOn() || ITS.busy) return ITS.r;
+    if (ITS.r && !force && Date.now() - ITS.at < 60000) return ITS.r;
+    if (!force && Date.now() - ITS.failAt < 30000) return ITS.r;
+    ITS.busy = true; let changed = false;
+    try { const r = await MK().imageTools(); if (r.ok) { changed = !ITS.r || JSON.stringify(ITS.r) !== JSON.stringify(r); ITS.r = r; ITS.at = Date.now(); ITS.failAt = 0; } else ITS.failAt = Date.now(); } finally { ITS.busy = false; }
+    if (itDefault()) changed = true;
+    if (changed) vtRedraw();
+    return ITS.r;
+  }
+  document.addEventListener('ib:settings-links', () => { ITS.at = 0; ITS.failAt = 0; if (window.IBPages.current === 'marketing' && st.view === 'campaign') itLoad(); });
+  const itState = (link) => { const r = ITS.r; if (!r) return 'loading'; if ((r.linked || []).includes(link)) return 'on'; if (r.paused && r.paused[link]) return 'paused'; return 'off'; };
+  // the tool a type can use now: the linked one that makes it (Magnific first — his order)
+  const itFirst = (kind, type) => { const I = ITL(); const r = ITS.r; return r ? I.SHOWN.find((id) => (r.linked || []).includes(id) && I.modelsFor(id, type).length) || null : null; };
+  // a pick written on the media type (or a piece): the model made to fit the type, the quality the model's nearest to 2k
+  function itWrite(o, kind, tool, model, res, type) {
+    const I = ITL(); const ty = I.typeOf(kind, type || o.type); const md = tool ? I.modelFor(tool, ty, model) : null;
+    if (o.type !== undefined || type) o.type = ty;
+    o.tool = md ? tool : null; o.model = md ? md.id : o.model; o.res = md ? I.resOf(tool, md.id, res || o.res || '2k') : null;
+  }
+  // a new campaign not saved yet takes the settings' default (or the first linked tool) once — a saved one keeps its own
+  function itDefault() {
+    const I = ITL(); const r = ITS.r; if (!I || !r || camp.id || camp.idefd) return false;
+    camp.idefd = true; let did = false;
+    ['post', 'carousel'].forEach((k) => { const m = camp.w.media[k]; if (!m || m.tool) return;
+      const d = r.def && r.def[k]; const type = I.typeOf(k, d ? d.type : m.type);
+      const tool = d && (r.linked || []).includes(d.tool) ? d.tool : itFirst(k, type);
+      if (!tool) return; itWrite(m, k, tool, d && d.tool === tool ? d.model : null, d ? d.res : '2k', type); did = true; });
+    return did;
+  }
+  const itWhy = (t, kind, type) => { const s = itState(t.link); if (s === 'loading') return 'بنقرا الربط…'; if (s === 'paused') return 'موقوف مؤقتًا'; if (s === 'off') return 'مش مربوط'; if (!ITL().modelsFor(t.id, type).length) return 'مابتعملش النوع ده'; return null; };
+  // a model's price as the menu says it (decision 14 — Magnific's and Higgsfield's from the tool itself before «ولّد»)
+  const itPrice = (tool, md) => { const t = ITL().tool(tool); if (!t) return ''; if (t.unit === 'free') return 'من غير كريدت'; if (md && md.usd != null) return '$' + md.usd + '/صورة'; return 'السعر من ' + t.short + ' قبل «ولّد»'; };
+  function itSelects(idp, kind, o, set, opt) {
+    const I = ITL(); const type = I.typeOf(kind, o.type); const tool = o.tool; const md = tool ? I.modelFor(tool, type, o.model) : null;
+    const tools = I.SHOWN.map((id) => I.tool(id)).map((t) => { const no = itWhy(t, kind, type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || 'مربوط' }; });
+    tools.sort((a, b) => Number(a.locked) - Number(b.locked));
+    const L = tool ? I.modelsFor(tool, type) : [];
+    const res = md ? md.res || [] : []; const q = md ? I.resOf(tool, md.id, o.res) : null;
+    return [
+      opt && opt.type === false ? null : U.Select({ id: idp + '-type', label: kind === 'carousel' ? 'نوع الكاروسيل' : 'نوع البوست', value: type, search: false,
+        options: I.TYPES[kind].map((x) => ({ value: x.id, label: x.name, hint: ITS.r ? (I.SHOWN.filter((id) => (ITS.r.linked || []).includes(id) && I.modelsFor(id, x.id).length).map((id) => I.tool(id).short).join(' · ') || 'مفيش أداة مربوطة بتعمله') : null })),
+        onChange: (v) => set({ type: v, tool: tool && I.modelsFor(tool, v).length ? tool : itFirst(kind, v), model: o.model, res: o.res }) }),
+      U.Select({ id: idp + '-tool', label: 'أداة التوليد', value: tool || '', search: false, placeholder: ITS.r ? 'مفيش أداة مربوطة بتعمل النوع ده' : 'بنقرا الأدوات المربوطة…', options: tools,
+        onChange: (v) => { const t = I.tool(v); if (!t) return; if (itWhy(t, kind, type)) { if (itState(t.link) !== 'on') linkOff(t.name, t.link); else K.toast(t.name + ' مابتعملش «' + (I.TYPES[kind].find((x) => x.id === type) || {}).name + '» — اختار نوع تاني أو أداة تانية', 'info'); return; } set({ type, tool: v, model: null, res: o.res }); } }),
+      md ? U.Select({ id: idp + '-model', label: 'الموديل', value: md.id, options: L.map((x) => ({ value: x.id, label: x.name + (x.note ? ' — ' + x.note : ''), hint: itPrice(tool, x) })), onChange: (v) => set({ type, tool, model: v, res: o.res }) }) : null,
+      md && res.length > 1 ? U.Select({ id: idp + '-q', label: 'الجودة', value: q, search: false, options: res.map((x) => ({ value: x, label: x === '2k' ? '2k (الافتراضي)' : x })), onChange: (v) => set({ type, tool, model: md.id, res: v }) }) : null];
+  }
+  // step 1 (decisions 12–13): the media type's type → tool → model → quality; before the list arrives a line; an old campaign (no tool
+  // written — Magnific API as before ي2) says so above the menus
+  function itModel1(t, m) {
+    const kind = IKIND(t);
+    const I = ITL(); const type = I.typeOf(kind, m.type); const set = (x) => { itWrite(m, kind, x.tool, x.model, x.res, x.type); (camp.pieces || []).forEach((p) => { if (IKIND(p.kind === 'كاروسيل' ? 'carousel' : 'post') === kind && !p.tool && p.kind !== 'ملف إضافي' && p.kind !== 'فيديو') p.model = m.model; }); persist(); R(); };
+    const tp = I.TYPES[kind].find((x) => x.id === type);
+    return [h('div', { 'data-cw-it1': m.tool || 'none', 'data-cw-it-md': m.tool ? m.model : null, 'data-cw-it-type': type }, fgrid({ 'data-cw-tool-row': 'cw-it-' + t }, ...itSelects('cw-it-' + t, kind, m, set))),
+      notes(tp ? noteRow('info', { 'data-cw-it-note': type }, h('b', null, tp.name), ': ' + tp.note) : null,
+        m.tool ? null : noteRow('alert', { 'data-cw-it-none': '' }, (ITS.r.linked || []).length ? (camp.id ? 'الكامبين دي على Magnific API القديم — اختار أداة عشان تولّد بيها من هنا ورايح.' : 'مفيش أداة مربوطة بتعمل النوع ده — اختار نوع تاني أو اربط أداة.') : 'مفيش أداة صور مربوطة لسه — الأدمن يربط Magnific أو Higgsfield أو OpenAI أو Gemini من «الإعدادات › الربط بالمنصات».'))];
+  }
+  // the pick a piece is made with: its own (decision 13 — «كل قطعة تقدر تغيّر»), else its media type's; null = an old campaign's path
+  const ipick = (p) => { const I = ITL(); if (!I || p.kind === 'فيديو' || p.kind === 'ملف إضافي') return null; const m = mediaOf(p); return I.pickOf(p, m); };
+  const itype = (p) => { const I = ITL(); const m = mediaOf(p) || {}; return I ? I.typeOf(p.kind === 'كاروسيل' ? 'carousel' : 'post', m.type) : null; };
+  const itMdl = (x) => { const I = ITL(); const t = I.tool(x.tool); const md = I.model(x.tool, x.model); return (t ? t.short : x.tool) + ' · ' + (md ? md.name : x.model); };
+  // a piece's line in its head: its tool's price (fixed $ / the tool's own before «ولّد» / free)
+  const itCostLine = (p, x, n) => { const I = ITL(); const t = I.tool(x.tool); const md = I.model(x.tool, x.model); if (!t) return ''; if (t.unit === 'free') return 'من غير كريدت'; if (md && md.usd != null) return '≈ ' + usdTxt(md.usd * n) + ' (' + t.short + ')'; return 'السعر من ' + t.short + ' قبل «ولّد»'; };
+  // «غيّر للقطعة دي» (decision 13): the piece's own tool and model, or back to the media type's
+  function itPiecePop(p) {
+    const I = ITL(); const kind = p.kind === 'كاروسيل' ? 'carousel' : 'post'; const m = mediaOf(p) || {};
+    const o = { type: m.type, tool: p.tool || m.tool, model: p.tool ? p.model : m.model, res: p.res || m.res };
+    const box = h('div', { class: 'cw-fgrid', 'data-cw-it-piece': p.id });
+    const draw = () => box.replaceChildren(...itSelects('cw-itp-' + p.id, kind, o, (x) => { itWrite(o, kind, x.tool, x.model, x.res, m.type); draw(); }, { type: false }).filter(Boolean));
+    draw();
+    const md = U.Modal({ title: 'الأداة والموديل — ' + p.kind + ' ' + p.n, body: [h('p', { class: 't-small help', style: 'margin:0 0 8px' }, 'للقطعة دي بس — نوع ' + (kind === 'carousel' ? 'الكاروسيل' : 'البوست') + ' من «تفاصيل الكامبين».'), box],
+      footer: [p.tool ? Button({ type: 'text', label: 'زي باقي القطع', attrs: { 'data-cw-itp-reset': '' }, onClick: () => { delete p.tool; delete p.res; p.model = m.model; persist(0); md.close(); R(); } }) : null, Button({ label: 'إلغاء', onClick: () => md.close() }),
+        Button({ type: 'primary', label: 'احفظ', attrs: { 'data-cw-itp-ok': '' }, onClick: () => { if (!o.tool) { K.toast('اختار أداة مربوطة', 'error'); return; } if (o.tool === m.tool && o.model === m.model && (o.res || null) === (m.res || null)) { delete p.tool; delete p.res; p.model = m.model; } else { p.tool = o.tool; p.model = o.model; p.res = o.res; } p.approved = false; persist(0); md.close(); R(); } })].filter(Boolean) });
+  }
+  // the cost before «ولّد» (decision 14): the tool's own price for one image, times the images; a test campaign spends nothing
+  async function ipay(p, slide, what, n, run, pano) {
+    if (camp.test) { run(); return; }
+    if (!(await ensureCampaign())) return; persist(0);
+    const x = ipick(p); if (x && x.tool === 'space') { run(); return; }
+    const q = await MK().imageQuote(camp.id, { piece: p.id, slide, pano: pano === true });
+    if (!q.ok) { K.toast(q.message, 'error'); return; }
+    if (q.test) { run(); return; }
+    const I = ITL(); const t = I.tool(q.tool) || { name: q.tool, short: q.tool }; const md = I.model(q.tool, q.model);
+    const amt = (a) => (a == null ? null : q.unit === 'usd' ? usdTxt(a) : K.n0(a) + ' كريديت');
+    const total = q.amount == null ? null : q.amount * n;
+    const over = q.cap != null && total != null && (q.used || 0) + total > q.cap;
+    if (over) { K.toast('سقف ' + t.short + ' الشهري هيتعدّى — اتصرف ' + amt(q.used) + ' من ' + amt(q.cap) + ' و«' + what + '» محتاج ' + amt(total) + '. الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي › الصور».', 'error'); return; }
+    K.confirm({ title: what, okLabel: 'ولّد' + (total != null ? '‏ · ' + amt(total) : ''),
+      body: h('div', { class: 'cw-cost', 'data-cw-it-quote': q.tool, 'data-cw-cost': total == null ? '' : String(total) }, vtRow('الأداة', t.name), vtRow('الموديل', md ? md.name : q.model || ''),
+        vtRow('الصور', K.n0(n) + (pano ? ' (بانوراما واحدة بتتقسم)' : '')),
+        vtRow('التكلفة (من ' + t.short + ')', total == null ? 'مش معروفة قبل التوليد' : (n > 1 ? amt(q.amount) + ' × ' + n + ' = ' : '') + amt(total)),
+        q.cap != null ? vtRow('سقف الشهر', 'اتصرف ' + amt(q.used || 0) + ' من ' + amt(q.cap)) : null,
+        h('p', { class: 't-small help', style: 'margin:8px 0 0' }, q.tool === 'magnific' ? 'من كريدت حساب Magnific المربوط (مش من رصيد صور الـ API).' : q.tool === 'higgsfield' ? (q.amount == null ? 'Higgsfield مابيقولش سعر الصور قبلها — بتتحسب على سقفه بعد ما تتعمل.' : 'من رصيد Higgsfield على سقفه الشهري.') : 'بالدولار على سقف الـ AI الشهري.')),
+      onOk: () => { run(); } });
+  }
+  const icostBtn = (label, p, slide, n, run, attrs, disabled, pano) => Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: label + (camp.test ? '‏ · اختبار' : ''), attrs, disabled: !!disabled || !can().create, onClick: () => ipay(p, slide, label, n, run, pano) });
+  // a generation the tool had not finished within its request (decision 15): «هات الصورة» asks it again, nothing spent twice
+  const pendKey = (slide) => (slide == null ? 'p' : slide === 'pano' ? 'pano' : String(slide));
+  function fetchBtn(p, slide) {
+    const id = p.pend && p.pend[pendKey(slide)]; if (!id) return null; const key = busyKey(p, slide) + ':f';
+    return Button({ size: 'sm', icon: 'download', label: 'هات الصورة', attrs: { 'data-cw-fetch': p.id + (slide == null ? '' : ':' + slide) }, disabled: !!camp.busy[key], onClick: async () => {
+      camp.busy[key] = true; R(); const r = await MK().campaignFetch(id); delete camp.busy[key];
+      if (r.ok) { delete p.pend[pendKey(slide)]; if (slide === 'pano') await panoSplit(p, r.path); else setImg(p, slide, r.path); persist(0); R(); K.toast('وصلت الصورة', 'success'); return; }
+      if (r.reason === 'closed') { delete p.pend[pendKey(slide)]; persist(0); }
+      K.toast(r.message, r.reason === 'pending' ? 'info' : 'error'); R(); } });
+  }
+  // phase ي3 (decision 17 — «بانوراما متقسمة»): one wide image on the carousel's cover, cut here into the cover and its slides (equal
+  // parts, left to right in the order Instagram shows them), each part kept in the campaign's folder as a made image (gen-…)
+  async function genPano(p) {
+    const key = busyKey(p, -1); if (camp.busy[key]) return false;
+    if (!(await ensureCampaign())) return false;
+    const cid = camp.id; camp.busy[key] = true; persist(0); R();
+    const r = await MK().generate(cid, { piece: p.id, slide: -1, pano: true, size: p.size });
+    if (camp.id !== cid) return false;
+    if (!r.ok) { delete camp.busy[key]; if (r.reason === 'pending') { p.pend = p.pend || {}; p.pend.pano = r.runId; persist(0); K.toast(r.message, 'info'); } else K.toast(r.message, 'error'); R(); return false; }
+    const ok = await panoSplit(p, r.path); delete camp.busy[key]; persist(0); R(); return ok;
+  }
+  async function panoSplit(p, path) {
+    const cid = camp.id; const n = 1 + (p.slides || []).length;
+    try {
+      const u = await MK().url(path, true); const blob = await (await fetch(u)).blob(); const bm = await createImageBitmap(blob);
+      const w = Math.max(1, Math.floor(bm.width / n));
+      for (let k = 0; k < n; k++) {
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = bm.height; cv.getContext('2d').drawImage(bm, k * w, 0, w, bm.height, 0, 0, w, bm.height);
+        const part = await new Promise((res) => cv.toBlob(res, 'image/png'));
+        const up = await MK().uploadMade(cid, p.id, k === 0 ? 'cv' : 's' + k, part); if (!up.ok) { K.toast(up.message, 'error'); return false; }
+        setImg(p, k === 0 ? -1 : k - 1, up.path);
+      }
+      p.pano = path; return true;
+    } catch (e) { K.toast('مقدرتش أقسم البانوراما — جرّب تاني', 'error'); return false; }
+  }
   // 9.5.5: the video models of the catalog (on the linked Magnific account — the seconds an estimate, not the image wallet)
   const vmodelSel = (id, val, set) => U.Select({ id, label: 'الموديل', value: val, onChange: (v) => { set(v); persist(); R(); },
     options: PD.VIDEO_MODELS.map((x) => ({ value: x.id, label: x.name })) }); // phase ح (decision 57): no rate of ours — Magnific prices a clip itself
@@ -432,6 +576,7 @@
       h('div', { class: 'cw-mset', 'data-cw-media': t },
         // phase ي1 (Safwat 6 Dec): the video's type, tool and model first — the seconds in the counts' row are the model's
         ...(t === 'video' ? [grp('model', 'sparkle', 'نوع الفيديو والأداة', kindWord[1], vtModel1(m)), grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts)]
+          : itUse(m) ? [grp('model', 'sparkle', t === 'carousel' ? 'نوع الكاروسيل والأداة' : 'نوع البوست والأداة', t === 'carousel' ? 'نوع الكاروسيل الأول، وبعدها الأداة والموديل والجودة — وكل كاروسيل يقدر ياخد أداة تانية في «البناء».' : 'نوع البوست الأول، وبعدها الأداة والموديل والجودة — وكل بوست يقدر ياخد أداة تانية في «البناء».', itModel1(t, m)), grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts)]
           : [grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts), grp('model', 'sparkle', 'موديل الصور', kindWord[1], [fgrid(null, modelSel('cw-md-' + t, m.model, (v) => { m.model = v; })), im ? mdNote(im.id, im.name, im.note) : null])]),
         grp('files', 'attach', 'الملفات والمراجع', 'اللي الـ AI هيستخدمه في الشغل، واللي يقلّد ستايله.',
           Files('cw-use-' + t, 'فايلز أو لينكات للاستخدام', m.use, 'صور المنتج، اللوجو، لقطات من الورشة — أو لينك منتج من الموقع'), Files('cw-ref-' + t, 'فايلز أو لينكات أمثلة للمطابقة', m.ref, 'الـ AI بيقلّد الستايل والترتيب', t === 'carousel' ? 'carousel' : 'post')),
@@ -473,10 +618,13 @@
     const key = busyKey(p, slide); if (camp.busy[key]) return false;
     if (!(await ensureCampaign())) return false;
     camp.busy[key] = true; persist(0); R();
-    const vid = p.kind === 'فيديو';
-    const r = await MK().generate(camp.id, { piece: p.id, slide, model: vid || p.model === W.SPACE_IMG ? W.DEFAULT_MODEL : p.model, size: vid ? W.videoImgSize(p.size) : p.size });
+    const vid = p.kind === 'فيديو'; const x = vid ? null : ipick(p);
+    const r = await MK().generate(camp.id, { piece: p.id, slide, model: x ? null : vid || !IMGM().some((m) => m.id === p.model) ? W.DEFAULT_MODEL : p.model, size: vid ? W.videoImgSize(p.size) : p.size });
     delete camp.busy[key];
+    // phase ي2 (decision 15): the tool had not finished — the piece keeps its run; «هات الصورة» brings it, nothing spent twice
+    if (!r.ok && r.reason === 'pending') { p.pend = p.pend || {}; p.pend[pendKey(slide)] = r.runId; persist(0); K.toast(r.message, 'info'); R(); return false; }
     if (!r.ok) { K.toast(r.message, 'error'); R(); return false; }
+    if (p.pend) delete p.pend[pendKey(slide)];
     setImg(p, slide, r.path);
     persist(0); R(); return true;
   }
@@ -540,7 +688,7 @@
   // decision 63: a piece on the Space — an image piece whose type's model is the Space now (the media model, as the server reads it —
   // ai-images onSpace), a video scene made on the Space (its own pick, else the campaign's tool); the bar's count is theirs only
   const mediaOf = (p) => { const w = camp.w || {}; const m = w.media || {}; return p.kind === 'بوست' ? m.post : p.kind === 'كاروسيل' ? m.carousel : p.kind === 'ملف إضافي' ? w.extra : null; };
-  const onSpace = (p) => { const m = p.kind === 'فيديو' ? null : mediaOf(p); return !!m && m.model === W.SPACE_IMG && imgSpaceOk(); };
+  const onSpace = (p) => { const m = p.kind === 'فيديو' ? null : mediaOf(p); if (!m) return false; const x = ipick(p); if (x) return x.tool === 'space'; return m.model === W.SPACE_IMG && imgSpaceOk(); }; // phase ي2: the Space a tool of IBImageTools
   const sceneOnSpace = (p, s) => !!VTL() && !!VTS.r && spick(p, s).tool === 'space';
   const mgCount = () => camp.pieces.reduce((n, p) => n + (p.kind === 'فيديو' ? (p.scenes || []).filter((s) => sceneOnSpace(p, s)).length : onSpace(p) ? (p.kind === 'كاروسيل' ? 1 + (p.slides || []).length : 1) : 0), 0);
   // the bar shows only when something chose the Space (Safwat 6 Dec — «هنظهره ف حالة واحدة بس لو المستخدم اختار ماكنفيج من غير كريديت»)
@@ -1130,10 +1278,34 @@
   }
   const framesTodo = (p, list) => frameJobs(p, list).map((j) => j.x);
   const sceneCostAll = (p) => W.cost('scenes-img', Object.assign({}, p, { scenes: framesTodo(p, (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount)) }), IMGM());
+  // the images a post / carousel still needs (a panorama = one image cut into its parts)
+  const imgsLeft = (p) => (p.kind === 'كاروسيل' ? (itype(p) === 'pano' ? (p.img && (p.slides || []).every((x) => x.img) ? 0 : 1) : (p.img ? 0 : 1) + (p.slides || []).filter((x) => !x.img).length) : p.img ? 0 : 1);
   function pieceHead(p) {
+    const x = ipick(p);
+    // phase ي2: a piece on a tool of IBImageTools — its tool · model (and «غيّر» for its own), its price from the tool
+    if (x) {
+      const sp = x.tool === 'space'; const left = imgsLeft(p);
+      return h('div', { class: 'cw-ph', 'data-cw-on-space': sp ? '' : null, 'data-cw-it-pick': x.tool + '|' + x.model + (p.tool ? '|own' : '') }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n),
+        h('span', { class: 'cw-meta' }, h('span', null, 'المقاس: ', szName(p.size)), h('span', null, 'الأداة: ', itMdl(x), p.tool ? h('small', { class: 'cw-own' }, ' (للقطعة دي)') : null),
+          h('span', { 'data-cw-cost': p.id }, camp.test ? 'هيصرف: اختبار — مفيش صرف' : !left ? 'مفيش صرف تاني' : 'هيصرف: ' + itCostLine(p, x, left))),
+        isBuilt(p) ? Tag('success', 'اتولد') : Tag('neutral', 'لسه'), h('span', { class: 'grow' }),
+        can().create ? Button({ type: 'text', size: 'sm', icon: 'sliders', label: 'غيّر الأداة', attrs: { 'data-cw-itp': p.id }, onClick: () => itPiecePop(p) }) : null,
+        aiBtn('املأ بالـ AI', async () => { const a = await window.IBAIAsk({ title: 'املأ القطعة بالـ AI', intro: 'الحقول الفاضية بس — اللي مكتوب يفضل.' }); if (a && await aiFill(p, a.notes)) K.toast('اتملت الحقول الفاضية — راجعها', 'success'); }, { 'data-cw-fill': p.id }));
+    }
     const sp = onSpace(p); const cost = sp ? 0 : p.kind === 'كاروسيل' ? W.cost('carousel', p, IMGM()) : p.kind === 'فيديو' ? sceneCostAll(p) : W.cost('image', p, IMGM());
     return h('div', { class: 'cw-ph', 'data-cw-on-space': sp ? '' : null }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المقاس: ', szName(p.size)), h('span', null, 'الموديل: ', p.kind === 'فيديو' ? vmdlName(p.model) : mdlName(sp ? W.SPACE_IMG : p.model)), h('span', { 'data-cw-cost': p.id }, sp ? 'هيصرف: من غير كريدت' : camp.test ? 'هيصرف: اختبار — مفيش صرف' : cost ? ['هيصرف: ', K.Num(K.n0(cost) + ' كريديت')] : 'مفيش صرف تاني')),
       isBuilt(p) ? Tag('success', 'اتولد') : Tag('neutral', 'لسه'), h('span', { class: 'grow' }), aiBtn('املأ بالـ AI', async () => { const a = await window.IBAIAsk({ title: 'املأ القطعة بالـ AI', intro: 'الحقول الفاضية بس — اللي مكتوب يفضل.' }); if (a && await aiFill(p, a.notes)) K.toast('اتملت الحقول الفاضية — راجعها', 'success'); }, { 'data-cw-fill': p.id }));
+  }
+  // phase ي3 (decisions 16–17): a carousel on a tool — «سلايدات متصلة» in order (each its previous one's reference), «منفصلة» each alone,
+  // «بانوراما» one wide image cut into the cover and its slides; a pending image brought with «هات الصورة»
+  function itCarouselActs(p, any) {
+    const ty = itype(p); const pend = p.pend || {};
+    const fetches = ['pano', -1].concat((p.slides || []).map((_, k) => k)).map((k) => (pend[pendKey(k)] ? fetchBtn(p, k) : null)).filter(Boolean);
+    const all = 1 + (p.slides || []).length;
+    const go = ty === 'pano' ? icostBtn(p.img ? 'ولّد البانوراما تاني' : 'توليد البانوراما', p, -1, 1, async () => { if (await genPano(p)) K.toast('اتولدت البانوراما واتقسمت على ' + all + ' صور', 'success'); }, { 'data-cw-gen': p.id, 'data-cw-pano': p.id }, any, true)
+      : icostBtn(p.img ? 'ولّد الكاروسيل تاني' : 'توليد الكاروسيل', p, -1, all, async () => { if (await genCarousel(p)) K.toast('اتولد الغلاف و' + p.slides.length + ' صور', 'success'); }, { 'data-cw-gen': p.id }, any);
+    const hint = ty === 'chain' ? 'سلايدات متصلة: الغلاف الأول وبعده كل صورة بتتولد من اللي قبلها — بالترتيب.' : ty === 'pano' ? 'بانوراما: صورة واحدة عريضة بتتقسم على الغلاف و' + K.n0((p.slides || []).length) + ' صور بالترتيب.' : null;
+    return h('div', { class: 'cw-it-acts' }, hint ? h('p', { class: 't-small help', 'data-cw-it-hint': ty, style: 'margin:0 0 6px' }, hint) : null, h('div', { class: 'acts-inline start' }, ...(fetches.length ? fetches : [go])));
   }
   function buildCard(p) {
     const anchor = { id: 'cw-' + p.id, 'data-cw-piece': p.id, tabindex: '-1' };
@@ -1144,11 +1316,12 @@
         h('div', { class: 'cw-grid' }, media(pv(p.img, vcls(p), 'الغلاف', camp.busy[busyKey(p, -1)]), upBtn(p, -1, 'ارفع صورة الغلاف')), h('div', { class: 'cw-fields' }, h('h3', { class: 't-h6' }, 'الغلاف'), ...fieldsFor(p, 'b-', { ideaLabel: 'فكرة الغلاف' }))),
         h('h3', { class: 't-h6 cw-sub' }, 'صور الكاروسيل (' + p.slides.length + ')'),
         h('div', { class: 'cw-slides' }, p.slides.map((s, k) => h('div', { class: 'cw-slide' }, h('div', { class: 'cw-grid' }, media(pv(s.img, vcls(p), 'صورة ' + (k + 1), camp.busy[busyKey(p, k)]), upBtn(p, k, 'ارفع صورة ' + (k + 1))), h('div', { class: 'cw-fields' }, h('b', null, 'صورة ' + (k + 1)), ...fieldsFor(p, 'b-', { k, target: s, caption: false, ideaLabel: 'فكرة الصورة' })))))),
-        onSpace(p) ? null : h('div', { class: 'acts-inline start' }, costBtn(p.img ? 'ولّد الكاروسيل تاني' : 'توليد الكاروسيل', n, async () => { if (await genCarousel(p)) K.toast('اتولد الغلاف و' + p.slides.length + ' صور', 'success'); }, { 'data-cw-gen': p.id }, null, any)));
+        onSpace(p) ? null : ipick(p) ? itCarouselActs(p, any) : h('div', { class: 'acts-inline start' }, costBtn(p.img ? 'ولّد الكاروسيل تاني' : 'توليد الكاروسيل', n, async () => { if (await genCarousel(p)) K.toast('اتولد الغلاف و' + p.slides.length + ' صور', 'success'); }, { 'data-cw-gen': p.id }, null, any)));
     }
     const n = W.cost('image', p, IMGM()); const busy = camp.busy[busyKey(p, null)];
     return h('section', Object.assign({ class: 'card cw-piece' }, anchor), pieceHead(p), h('div', { class: 'cw-grid' }, media(pv(p.img, vcls(p), null, busy),
-      onSpace(p) ? null : costBtn(p.img ? 'ولّد تاني' : 'توليد الصورة', n, async () => { if (await genImage(p, null)) K.toast('اتولدت الصورة', 'success'); }, { 'data-cw-gen': p.id }, null, busy), upBtn(p, null, p.img ? 'ارفع صورة تانية' : 'ارفع صورة')),
+      onSpace(p) ? null : ipick(p) ? (fetchBtn(p, null) || icostBtn(p.img ? 'ولّد تاني' : 'توليد الصورة', p, null, 1, async () => { if (await genImage(p, null)) K.toast('اتولدت الصورة', 'success'); }, { 'data-cw-gen': p.id }, busy))
+        : costBtn(p.img ? 'ولّد تاني' : 'توليد الصورة', n, async () => { if (await genImage(p, null)) K.toast('اتولدت الصورة', 'success'); }, { 'data-cw-gen': p.id }, null, busy), upBtn(p, null, p.img ? 'ارفع صورة تانية' : 'ارفع صورة')),
       h('div', { class: 'cw-fields' }, ...fieldsFor(p, 'b-', { caption: p.kind === 'بوست' }))));
   }
   // «صور + برومت» (and beside a video when the model takes them — phase ح decision 54): the scene's own reference images, up to its
@@ -1295,25 +1468,41 @@
   }
   // «ولّد الكل بالـ AI» (owner 2 Nov 00:25): every piece still missing — the empty texts first (no credit), then the images
   function genAllPlan(notes) {
-    const ps = camp.pieces || []; let cost = 0; const jobs = []; let texts = 0;
+    const ps = camp.pieces || []; let cost = 0; const jobs = []; let texts = 0; const tools = {}; // tools: phase ي2 — images on a tool of IBImageTools, by tool
     ps.forEach((p) => { if (isBuilt(p)) return;
       if (p.kind === 'فيديو') { const sc = (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!(p.scenes || []).length) { texts += 1; jobs.push(() => planScenes(p, notes)); } frameJobs(p, sc).forEach((j) => { cost += W.cost('scene', p, IMGM()); jobs.push(() => (j.end ? genEnd(p, j.k) : genImage(p, j.k))); }); return; }
       if (!p.idea) { texts += 1; jobs.push(() => aiFill(p, notes)); }
       if (onSpace(p)) return; // decision 63: its images come from the Space
+      const x = ipick(p);
+      if (x) { const n = imgsLeft(p); if (!n) return; const t = tools[x.tool] || (tools[x.tool] = { n: 0, usd: 0, known: true }); t.n += n; const md = ITL().model(x.tool, x.model); if (md && md.usd != null) t.usd += md.usd * n; else t.known = false;
+        if (p.kind === 'كاروسيل' && itype(p) === 'pano') jobs.push(() => genPano(p));
+        else if (p.kind === 'كاروسيل') [p.img ? null : -1].concat(p.slides.map((s2, k) => (s2.img ? null : k))).filter((k) => k != null).forEach((k) => jobs.push(() => genImage(p, k)));
+        else jobs.push(() => genImage(p, null));
+        return; }
       if (p.kind === 'كاروسيل') { const miss = [p.img ? null : -1].concat(p.slides.map((s, k) => (s.img ? null : k))).filter((x) => x != null); cost += W.imgRate(IMGM(), p.model) * miss.length; miss.forEach((k) => jobs.push(() => genImage(p, k))); }
       else { cost += W.cost('image', p, IMGM()); jobs.push(() => genImage(p, null)); } });
-    return { cost, jobs, texts };
+    return { cost, jobs, texts, tools };
   }
   function GenAll() {
     if (st.step !== 2) return null; ensurePieces(); const g = genAllPlan();
     // phase ي1: «كله اتولد» only when every piece is built (a storyboard waiting for its approval is not); one piece = its own buttons
     if (!g.jobs.length) return (camp.pieces || []).every(isBuilt) ? Button({ size: 'sm', icon: 'check', label: 'كله اتولد', disabled: true, attrs: { 'data-cw-genall': 'done' } }) : null;
     if ((camp.pieces || []).length < 2) return null;
-    return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI‏ · ' + (camp.test ? 'اختبار' : K.n0(g.cost) + ' كريديت'), disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
+    return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI' + (camp.test ? '‏ · اختبار' : Object.keys(g.tools).length ? '' : '‏ · ' + K.n0(g.cost) + ' كريديت'), disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
       onClick: async () => {
         // the owner 15 Nov: the texts the AI writes on the way (empty pieces, scenes) take the member's instructions first
         let plan = g; if (g.texts) { const a = await window.IBAIAsk({ title: 'ولّد الكل بالـ AI', intro: 'الكلام الفاضي في القطع بيتكتب الأول بالتعليمات دي، وبعدها الصور (هتأكد الكريدت).' }); if (!a) return; plan = genAllPlan(a.notes); }
-        pay('ولّد كل القطع بالـ AI', plan.cost, async () => { for (const j of plan.jobs) { if (!(await j())) return; } K.logEvent('mkt.campaign.generate_all', 'step 2 · ' + plan.cost); K.toast('اتولدت كل القطع — راجعها', 'success'); }); } });
+        const runAll = async () => { for (const j of plan.jobs) { if (!(await j())) return; } K.logEvent('mkt.campaign.generate_all', 'step 2 · ' + plan.cost); K.toast('اتولدت كل القطع — راجعها', 'success'); };
+        // phase ي2: images on the campaign's tools — what each tool makes, its known price, and that the rest is the tool's own
+        const T = Object.keys(plan.tools || {});
+        if (T.length && !camp.test) {
+          const I = ITL(); const rows = T.map((id) => { const x = plan.tools[id]; const t = I.tool(id) || { name: id }; return vtRow(t.name, K.n0(x.n) + ' صورة · ' + (t.unit === 'free' ? 'من غير كريدت' : x.known ? '≈ ' + usdTxt(x.usd) : 'السعر من ' + (t.short || id) + ' لكل صورة'), { 'data-cw-genall-tool': id }); });
+          K.confirm({ title: 'ولّد كل القطع بالـ AI', okLabel: 'ولّد الكل', body: h('div', { class: 'cw-cost', 'data-cw-genall-tools': T.join(' ') }, ...rows,
+            plan.cost ? vtRow('Magnific API (القديم)', K.n0(plan.cost) + ' كريديت') : null,
+            h('p', { class: 't-small help', style: 'margin:8px 0 0' }, 'كل أداة بتتحسب على سقفها الشهري، والسيرفر بيوقف لو السقف خلص.')), onOk: () => { runAll(); } });
+          return;
+        }
+        pay('ولّد كل القطع بالـ AI', plan.cost, runAll); } });
   }
   // the build step's line while the review is shut: a video's first scene that lacks what its way takes (phase ز — a video, its words, not only
   // a frame), and the other pieces still to generate
@@ -1368,7 +1557,7 @@
         m.close();
         pay('تعديل ' + label, n, async () => {
           const key = busyKey(p, slide); camp.busy[key] = true; R();
-          const r = await MK().edit(camp.id, { piece: p.id, slide, model: p.model === W.SPACE_IMG ? W.DEFAULT_MODEL : p.model, note: all, pins: t.pins });
+          const r = await MK().edit(camp.id, { piece: p.id, slide, model: IMGM().some((m) => m.id === p.model) ? p.model : W.DEFAULT_MODEL, note: all, pins: t.pins });
           delete camp.busy[key];
           if (!r.ok) { K.toast(r.message, 'error'); R(); return; }
           t.img = r.path; t.v = (t.v || 1) + 1; t.pins = []; t.approved = false; if (t !== p) p.approved = false;

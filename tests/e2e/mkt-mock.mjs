@@ -869,9 +869,10 @@ function mktAi(c, b) {
     H.imgQuotes.push({ piece: req.piece, slide: req.slide, pano: !!pano, tool: pk ? pk.tool : null, model: pk ? pk.model : null });
     if (!pk) return json(200, { result: 'ok', tool: null });
     const mo = IT.model(pk.tool, pk.model); const tl = IT.tool(pk.tool);
-    const amount = tl.unit === 'free' ? 0 : (IMT.usd && IMT.usd[pk.tool] != null ? IMT.usd[pk.tool] : mo.usd != null ? mo.usd : pk.tool === 'magnific' ? 40 : null);
+    const upto = pk.tool === 'higgsfield' && !(IMT.usd && IMT.usd.higgsfield != null); // no price from Higgsfield: its reserve (security review ي2)
+    const amount = tl.unit === 'free' ? 0 : (IMT.usd && IMT.usd[pk.tool] != null ? IMT.usd[pk.tool] : mo.usd != null ? mo.usd : pk.tool === 'magnific' ? 40 : upto ? 0.3 : null);
     const cap = (IMT.caps || {})[pk.tool] || {};
-    return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: tl.unit === 'credits' ? 'credits' : tl.unit === 'free' ? 'free' : 'usd', amount, cap: cap.cap == null ? null : cap.cap, used: cap.used || 0, ...(isTest ? { test: true } : {}) });
+    return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: tl.unit === 'credits' ? 'credits' : tl.unit === 'free' ? 'free' : 'usd', amount, ...(upto ? { upto: true } : {}), cap: cap.cap == null ? null : cap.cap, used: cap.used || 0, ...(isTest ? { test: true } : {}) });
   }
   if (pk && b.action === 'campaign') {
     if (pk.tool === 'space') return json(409, { error: 'space' });

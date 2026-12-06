@@ -2406,3 +2406,20 @@ Deno.test('phase ي2: a test campaign — the image on the test tools in their s
   assertEquals(A.B.bridge.calls.filter((c: any) => c.name && c.name !== 'images_models_list').length, 0, 'nothing asked of the real Magnific');
   assert(A.db.rows('ai_runs').every((x: any) => Number(x.credits) === 0 && !x.tool));
 });
+
+Deno.test('phase ي2 (security review): Higgsfield with no price holds its reserve on its cap (never 0); campaign_fetch decides test mode by the run, not by a campaign id', async () => {
+  const s = imgSeed({ tool: 'higgsfield', model: 'higgsfield-ai/soul/v2/standard', type: 'text' }, {}, [{ section: 'ai', data: { video_usd: { higgsfield: 0.2 } } }]);
+  const A = imgMount(s, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  (A.deps as any).higgsfield = { estimate: async () => { throw new Error('no estimate for images'); }, submit: async () => 'req-1', status: async () => ({ done: false }), download: async () => ({ bytes: PNG, mime: 'image/png' }), upload: async () => 'https://d8j0ntlcm91z4.cloudfront.net/x.png' };
+  const q = await icall(A.deps, 'image_quote'); assertEquals([q.body.amount, q.body.upto], [0.3, true]);
+  const r = await icall(A.deps, 'campaign'); assertEquals([r.res.status, r.body.error], [402, 'credit_cap'], 'the cap ($0.20) stops a run its reserve ($0.30) would pass');
+  // a real (not test) pending run fetched while naming a test campaign: still on the real tools
+  const running = new Set<string>(['im-1']); const s2 = imgSeed({ tool: 'magnific', model: NB, type: 'ref' }); const B = imgMount(s2, { running });
+  const p = await icall(B.deps, 'campaign'); assertEquals(p.body.result, 'pending');
+  const run = B.db.rows('ai_runs').at(-1); assertEquals(run.output.test, undefined);
+  await B.db.from('mkt_campaigns').update({ state: { ...s2.mkt_campaigns[0].state, test: true } }).eq('id', CMP);
+  running.delete('im-1');
+  const f = await call(B.deps, { action: 'campaign_fetch', run_id: run.id, campaign_id: CMP }, 'jwt-mkt');
+  assertEquals([f.body.result, f.body.test], ['ok', undefined]);
+  assert(B.B.bridge.calls.some((c: any) => c.name === 'creations_wait' && c.accessToken === 'at-1'), 'the real bridge asked');
+});

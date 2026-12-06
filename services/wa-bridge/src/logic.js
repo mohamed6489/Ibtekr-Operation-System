@@ -3,14 +3,28 @@
 // node --test runs it anywhere.
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const unwrap = (m) => { // ephemeral / view-once / edited wrappers → the inner message
+// WhatsApp's wrappers around a message (the list Baileys' own normalizeMessageContent opens, and the animated sticker's): a
+// disappearing chat, view once, a file with a caption, an edit, a picture that belongs to another message (an album's, the HD copy —
+// «associatedChildMessage»; Safwat 6 Dec: a picture reached the inbox as «[رسالة]» with no file)
+const VIEW_ONCE = ['viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension'];
+const WRAPS = ['ephemeralMessage', ...VIEW_ONCE, 'documentWithCaptionMessage', 'editedMessage', 'associatedChildMessage', 'groupStatusMessage', 'groupStatusMessageV2', 'lottieStickerMessage'];
+const innerOf = (x) => { for (const k of WRAPS) { const v = x[k]; if (isObj(v) && isObj(v.message)) return v.message; } return null; };
+const unwrap = (m) => { // the wrappers → the inner message
   let x = m;
-  for (let i = 0; i < 4 && isObj(x); i++) {
-    const inner = x.ephemeralMessage?.message || x.viewOnceMessage?.message || x.viewOnceMessageV2?.message || x.documentWithCaptionMessage?.message || x.editedMessage?.message;
-    if (!inner) break; x = inner;
-  }
+  for (let i = 0; i < 5 && isObj(x); i++) { const inner = innerOf(x); if (!inner) break; x = inner; }
   return x;
 };
+/** the message itself, out of its wrappers (what Baileys' download takes) */
+export const plainOf = (message) => unwrap(message);
+// what WhatsApp sends beside a chat's messages, that nobody reads as a message: an album's header (its pictures follow, each its
+// own message), a pin, a kept message, a poll's vote
+const SILENT = ['protocolMessage', 'reactionMessage', 'senderKeyDistributionMessage', 'albumMessage', 'pinInChatMessage', 'keepInChatMessage', 'pollUpdateMessage', 'encReactionMessage'];
+/** the names of a message's parts (WhatsApp's own field names — never a value): what the inbox keeps beside a kind it does not
+ *  know, so the shape can be told from the server */
+export function nodesOf(message) {
+  const m = unwrap(message); if (!isObj(m)) return '';
+  return Object.keys(m).filter((k) => k !== 'messageContextInfo' && /^[A-Za-z0-9]{1,40}$/.test(k) && m[k] != null).slice(0, 3).join(',');
+}
 // the text and the kind of a WhatsApp message (media keep their caption, if any)
 export function contentOf(message) {
   const m = unwrap(message);
@@ -19,6 +33,7 @@ export function contentOf(message) {
   if (isObj(m.extendedTextMessage)) return { kind: 'text', text: String(m.extendedTextMessage.text ?? '') };
   if (isObj(m.imageMessage)) return { kind: 'image', text: String(m.imageMessage.caption ?? '') };
   if (isObj(m.videoMessage)) return { kind: 'video', text: String(m.videoMessage.caption ?? '') };
+  if (isObj(m.ptvMessage)) return { kind: 'video', text: '' }; // a video note (the round one)
   if (isObj(m.audioMessage)) return { kind: 'audio', text: '' };
   if (isObj(m.documentMessage)) return { kind: 'document', text: String(m.documentMessage.caption ?? m.documentMessage.fileName ?? '') };
   if (isObj(m.stickerMessage)) return { kind: 'sticker', text: '' };
@@ -26,7 +41,7 @@ export function contentOf(message) {
   if (isObj(m.contactMessage) || isObj(m.contactsArrayMessage)) return { kind: 'contact', text: '' };
   if (isObj(m.buttonsResponseMessage)) return { kind: 'text', text: String(m.buttonsResponseMessage.selectedDisplayText ?? '') };
   if (isObj(m.listResponseMessage)) return { kind: 'text', text: String(m.listResponseMessage.title ?? '') };
-  if (m.protocolMessage || m.reactionMessage || m.senderKeyDistributionMessage) return null; // not a message a person reads
+  if (SILENT.some((k) => m[k])) return null; // not a message a person reads
   return { kind: 'other', text: '' };
 }
 // WhatsApp addresses many 1:1 chats by a hidden id («…@lid») instead of the phone (5 Dec — the first linked number: what the other
@@ -64,7 +79,7 @@ export function peerOf(key, lids, me) {
 // downloads from WhatsApp and hands to cs-wa «media» after the message itself. Only the kinds the inbox shows, only up to MEDIA_MAX
 // (WhatsApp says the size before any download), never a view-once one (the sender meant it to be seen once, on the phone).
 export const MEDIA_MAX = 8 * 1024 * 1024;
-const MEDIA_NODES = ['imageMessage', 'audioMessage', 'videoMessage', 'documentMessage', 'stickerMessage'];
+const MEDIA_NODES = ['imageMessage', 'audioMessage', 'videoMessage', 'ptvMessage', 'documentMessage', 'stickerMessage'];
 const MEDIA_TYPES = /^(image\/(jpeg|png|webp|gif)|audio\/(ogg|mpeg|mp4|aac)|video\/mp4|application\/pdf)$/;
 const sizeOf = (v) => { const n = Number(isObj(v) ? (v.low ?? NaN) + (v.high ? v.high * 4294967296 : 0) : v); return Number.isFinite(n) && n >= 0 ? n : null; };
 /** the media of a WhatsApp message → { mime, size } (size null when WhatsApp did not say), or null: no media, a type the inbox
@@ -72,10 +87,9 @@ const sizeOf = (v) => { const n = Number(isObj(v) ? (v.low ?? NaN) + (v.high ? v
 export function mediaOf(message) {
   if (!isObj(message)) return null;
   let x = message;
-  for (let i = 0; i < 4 && isObj(x); i++) { // a view-once one at any depth is left alone
-    if (x.viewOnceMessage || x.viewOnceMessageV2 || x.viewOnceMessageV2Extension) return null;
-    const inner = x.ephemeralMessage?.message || x.documentWithCaptionMessage?.message || x.editedMessage?.message;
-    if (!inner) break; x = inner;
+  for (let i = 0; i < 5 && isObj(x); i++) { // a view-once one at any depth is left alone
+    if (VIEW_ONCE.some((k) => x[k])) return null;
+    const inner = innerOf(x); if (!inner) break; x = inner;
   }
   const m = unwrap(message); if (!isObj(m)) return null;
   const node = MEDIA_NODES.map((k) => m[k]).find(isObj); if (!node || node.viewOnce === true) return null;
@@ -94,7 +108,9 @@ export function inboundOf(channel, wm, lids, me, { hidden = false } = {}) {
   if (!jid) return null;
   const c = contentOf(wm.message); if (!c) return null;
   const ts = Number(typeof wm.messageTimestamp === 'object' && wm.messageTimestamp ? wm.messageTimestamp.low ?? wm.messageTimestamp : wm.messageTimestamp);
-  return { action: 'inbound', channel, jid, id: String(wm.key.id ?? ''), fromMe: wm.key.fromMe === true, name: wm.key.fromMe ? null : (wm.pushName || null), kind: c.kind, text: c.text, at: Number.isFinite(ts) && ts > 0 ? ts : null };
+  const out = { action: 'inbound', channel, jid, id: String(wm.key.id ?? ''), fromMe: wm.key.fromMe === true, name: wm.key.fromMe ? null : (wm.pushName || null), kind: c.kind, text: c.text, at: Number.isFinite(ts) && ts > 0 ? ts : null };
+  if (c.kind === 'other') { const node = nodesOf(wm.message); if (node) out.node = node; } // a shape the bridge does not know: its parts' names go with it
+  return out;
 }
 // The old conversations of a number (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): WhatsApp hands a newly linked device the
 // recent history once («messaging-history.set» — chats, their names, their messages). While the server wants it (the admin asked,

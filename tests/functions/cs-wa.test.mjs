@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia } from '../../supabase/functions/_shared/cs-wa.js';
+import { normPhone, phoneOfJid, jidOfPhone, parseInbound, parseState, isOptOut, campaignText, cairoDayStart, paceOk, shouldStop, sameSecret, OPT_OUT, isBridgeId, SEG_OF, STALE_AUTO_MS, outboxPlan, downSince, isHiddenExt, hiddenOfJid, jidOfExternal, HISTORY_DAYS, HISTORY_MAX, HISTORY_ASK_MS, HISTORY_QUIET_MS, historyState, parseHistory , MEDIA_MAX, MEDIA_EXT, mediaTypeOf, parseMedia, kindMeta } from '../../supabase/functions/_shared/cs-wa.js';
 // WhatsApp by QR (phase 6.4) and the campaigns' sending (6.3): the pure part of cs-wa.
 
 test('the phone of a WhatsApp id and back (Egypt local ↔ international); groups / broadcasts are not people', () => {
@@ -167,4 +167,14 @@ test('the bridge\'s «media» body: a WhatsApp number, the message\'s id, clean 
   assert.equal(parseMedia({ channel: 'wa2', id: '3EB0AA11', data: '' }), null);
   assert.equal(parseMedia({ channel: 'wa2', id: '3EB0AA11', data: 'A'.repeat(Math.ceil(MEDIA_MAX / 3) * 4 + 8) }), null, 'refused by its length, before any decoding');
   assert.equal(parseMedia(null), null);
+});
+
+test('a kind the bridge does not know keeps the names of its parts — field names only, and only beside «other» (bridge 1.2.2)', () => {
+  const base = { channel: 'wa2', jid: '201012345678@s.whatsapp.net', id: '3EB0ABC777' };
+  const odd = parseInbound({ ...base, kind: 'other', text: '', node: 'eventMessage,pollCreationMessageV3' });
+  assert.equal(odd.text, '[رسالة]'); assert.equal(odd.node, 'eventMessage,pollCreationMessageV3');
+  assert.deepEqual(kindMeta(odd), { kind: 'other', node: 'eventMessage,pollCreationMessageV3' });
+  assert.deepEqual(kindMeta(parseInbound({ ...base, kind: 'other', text: '' })), { kind: 'other' }, 'an older bridge: no names');
+  assert.deepEqual(kindMeta(parseInbound({ ...base, kind: 'image', text: '', node: 'imageMessage' })), { kind: 'image' }, 'a known kind keeps no names');
+  for (const bad of ['a b', 'a,b,c,d', '<x>', 'نص', 'a'.repeat(41), '', 5, { a: 1 }, 'a,,b']) assert.equal(parseInbound({ ...base, kind: 'other', node: bad }).node, null, String(bad));
 });

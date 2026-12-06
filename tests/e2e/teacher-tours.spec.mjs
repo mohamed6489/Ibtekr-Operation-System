@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { LIVE, signIn, walk, setup } from './tour-walk.mjs';
+import { LIVE, signIn, walk, setup, MORE_2B, seed2b } from './tour-walk.mjs';
 
 // «المعلم الذكي» (docs/superpowers/plans/2026-11-28-teacher.md, and to the very end — 2026-11-30-teacher-to-the-end.md): every tour walks
 // from the dashboard to its real end on the admin's system — each step's thing is on the screen and doing it brings the next (the test
@@ -11,17 +11,19 @@ const GROUPS = [['the products, their bulk bar and the categories', /^(add|edit|
   ['the makers, their brands, their accounts and the money', /^(add|edit|delete)\.(maker|brand|money)$|^(settle\.maker|approve\.withdraw|reject\.withdraw)$/],
   ['the team, the orders and the sub-orders', /^(add|edit|delete)\.(member|order|sub)$/],
   ['the campaigns, the customers, the requests, the hub and the reports', /^(add|edit|delete)\.(design|customer|hr|lot)$|^report$/],
-  ['the settings (1 Dec phase 5: a tour for every section — set.*, the holiday, the deposit rule, the paper …)', /^(add|edit|delete)\.(integration|role|alert|list|ai|quick|teammate|holiday|leave|schedule|doc|deposit|kb)$|^(set|wipe)\./]];
+  ['the settings (1 Dec phase 5: a tour for every section — set.*, the holiday, the deposit rule, the paper … — and phase 2b\'s WhatsApp number)', /^(add|edit|delete)\.(integration|role|alert|list|ai|quick|teammate|holiday|leave|schedule|doc|deposit|kb|wa)$|^(set|wipe)\./],
+  ['«الرد الآلي» (2026-12-06-teacher-everything.md phase 2: add a reply / an inquiry / a request, edit, delete, move, a sub-section, on / off, the bulk bar, «جرّب المحادثة», what it learned, a quick reply)', /^ar\./],
+  ['what came after the first tours (phase 2b: the orders\' quick filters and archive, a follow-up status, the subscriptions, a member\'s day by day, a salary\'s numbers, the bell, a custom report)', /^(ord|sub|bell)\.|^(maker\.label|hr\.log|hr\.payedit|report\.custom)$/, true]];
 test('every tour belongs to one of the walks below', async ({ page }) => {
   await setup(page); await signIn(page);
   const ids = await page.evaluate(() => window.IBTourSteps.ids());
   expect(ids.filter((id) => !GROUPS.some(([, re]) => re.test(id)))).toEqual([]);
-  expect(ids.length).toBeGreaterThanOrEqual(89);
+  expect(ids.length).toBeGreaterThanOrEqual(119); // 101 + phase 2b's 18
 });
-for (const [name, re] of GROUPS) {
+for (const [name, re, b2] of GROUPS) {
   test('every tour reaches its real end, step by step — ' + name, async ({ page }) => {
     test.setTimeout(300000);
-    const mock = await setup(page); await signIn(page);
+    const mock = b2 ? seed2b(await setup(page, MORE_2B)) : await setup(page); await signIn(page); // phase 2b's own data (its walk alone)
     const only = process.env.TOUR_IDS ? process.env.TOUR_IDS.split(',') : null; // a debugging run: TOUR_IDS=bulk.brand,bulk.maker
     const ids = (await page.evaluate(() => window.IBTourSteps.ids())).filter((id) => re.test(id) && (!only || only.includes(id)));
     const res = {};

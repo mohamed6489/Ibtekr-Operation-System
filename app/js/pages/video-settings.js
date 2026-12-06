@@ -70,9 +70,9 @@
   function whyNot(t, way) {
     const s = linkState(t.link);
     if (s === 'loading') return 'بنقرا الربط…';
-    if (s === 'paused') return 'موقوف مؤقتًا' + (ST.r.paused[t.link] ? ' لحد ' + fmtWhen(ST.r.paused[t.link]) : '');
-    if (s === 'off') return 'مش مربوط — اربطه من «الإعدادات › الربط بالمنصات»';
-    if (!V().toolWays(t.id).includes(way)) return 'مابتعملش «' + V().WAYS[way] + '» لسه';
+    if (s === 'paused') return 'موقوف مؤقتًا';
+    if (s === 'off') return 'مش مربوط';
+    if (!V().toolWays(t.id).includes(way)) return 'مابتعملش الطريقة دي';
     return null;
   }
   const usable = (id, way) => { const t = V().tool(id); return !!t && !whyNot(t, way); };
@@ -107,7 +107,7 @@
         onChange: (v) => { const x = WAY_TOP().find((y) => y.id === v); if (x) setWay(x.ways.includes(d.way) ? d.way : x.ways[0]); } }),
       top === 'video' ? U.Select({ id: 'vs-vway', label: 'تعمل إيه بالفيديو؟', value: d.way, search: false, options: VT.VIDEO_WAYS.map((w) => ({ value: w, label: VT.WAYS[w], hint: hintOf([w]) })), onChange: (v) => setWay(v) }) : null];
       const ok = usable(d.tool, d.way);
-      const tools = VT.TOOLS.map((t) => { const no = whyNot(t, d.way); return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || 'مربوط · ' + billOf(t) + ' · ' + n0(VT.modelsFor(t.id, d.way).length) + ' موديل' }; })
+      const tools = VT.TOOLS.map((t) => { const no = whyNot(t, d.way); return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || 'مربوط' }; })
         .sort((a, b) => Number(a.locked) - Number(b.locked));
       const toolRow = [U.Select({ id: 'vs-tool', label: 'الأداة', value: ok ? d.tool : '', placeholder: 'مفيش أداة مربوطة بتعمل الطريقة دي', search: false, options: tools, onChange: (v) => setTool(v) })];
       const md = ok ? VT.model(d.tool, d.model) : null;

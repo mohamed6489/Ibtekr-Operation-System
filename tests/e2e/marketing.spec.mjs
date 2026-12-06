@@ -45,6 +45,14 @@ async function openMarketing(page, email = ADMIN, open = true) {
 }
 const modal = (page, text) => page.locator('.modal[role=dialog]', { hasText: text });
 const pg = (page) => page.locator('#pg-marketing');
+// video tools decision 63: «Magnific (الـ Space — من غير كريدت)» an option of «موديل الصور»; picked once its account's state is read
+const SPACE_OPT = 'Magnific (الـ Space — من غير كريدت)';
+async function pickModel(page, id, name) {
+  await expect.poll(() => (mock.bridgeCalls || []).some((c) => c.action === 'bridge_status')).toBe(true); await page.waitForTimeout(150);
+  await pg(page).locator('#' + id).click(); const menu = page.locator('.menu[role=listbox]').last(); await expect(menu).toBeVisible();
+  const o = menu.locator('[role=option]').filter({ has: page.locator('.opt-label').getByText(name, { exact: true }) });
+  await expect(o).not.toHaveAttribute('aria-disabled', 'true'); await o.click(); await expect(menu).toHaveCount(0);
+}
 
 test('«التسويق» is open on «نظرة عامة» (the v6 prototype), «إنشاء» second with «آخر الشغل» from the database with its status; every tab open', async ({ page }) => {
   await openMarketing(page, ADMIN, false);
@@ -419,13 +427,16 @@ test('the owner 12 Nov: «إنشاء» has the campaign card only; the campaign\
 // الprompt اللي يتعملي بيه صورة زي اللي كنت عامله في صفحة المنتجات … و كمان زرار استلم بيه الصور من magnific») and the campaign half of 49
 test('comment 52 — the build step: «ارفع صورة» puts a ready image on a piece (no credit); the Magnific bar sends every image of the campaign as a generator, links the Space, and «هات النتائج» places the newest result of each on its piece — once', async ({ page }) => {
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  mock.magnific.linked = true; // video tools decision 63: the Space is picked in «موديل الصور» with its account linked
   await openMarketing(page);
   await pg(page).locator('[data-mk-start]').click();
   await pg(page).locator('#cw-idea').fill('كولكشن الشتا — مخدات مشغولة يدويًا');
-  // 1 post and a carousel (a cover + its slides) — every count starts at 0 (ش38)
+  // 1 post and a carousel (a cover + its slides) — every count starts at 0 (ش38) — both on «Magnific (الـ Space — من غير كريدت)»
   await pg(page).locator('#cw-n-post').fill('1'); await pg(page).locator('#cw-n-post').press('Enter');
+  await pickModel(page, 'cw-md-post', SPACE_OPT);
   await pg(page).locator('.subtab', { hasText: 'كاروسيل' }).click();
   await pg(page).locator('#cw-n-carousel').fill('1'); await pg(page).locator('#cw-n-carousel').press('Enter');
+  await pickModel(page, 'cw-md-carousel', SPACE_OPT);
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
   await expect.poll(() => mock.mkt.campaigns.length).toBe(2);
@@ -437,10 +448,14 @@ test('comment 52 — the build step: «ارفع صورة» puts a ready image on
   const imgs = total === 1 ? 'صورة واحدة' : total === 2 ? 'صورتين' : total <= 10 ? total + ' صور' : total + ' صورة'; // the count's own plural (decision 35)
   await expect(bar.locator('[data-cw-mg-state]')).toContainText(imgs + ' في الكامبين');
   await expect(bar.locator('[data-cw-mg-fetch]')).toHaveCount(0); await expect(bar.locator('[data-cw-mg-open]')).toHaveCount(0);
-  // the account is not linked: the bar says so, and a send answers in words — nothing is sent
-  await expect(bar.locator('[data-cw-mg-unlinked]')).toBeVisible();
+  // the pieces on the Space have no «ولّد» (decision 63) — made there, or uploaded
+  await expect(pg(page).locator('[data-cw-gen]')).toHaveCount(0);
+  await expect(pg(page).locator('#cw-P1 [data-cw-on-space]')).toContainText('من غير كريدت');
+  // the account unlinked since: a send answers in words and the bar says so — nothing is sent
+  mock.magnific.linked = false;
   await bar.locator('[data-cw-mg-send]').click();
   await expect(page.locator('.toast.show')).toContainText('حساب Magnific مش مربوط');
+  await expect(bar.locator('[data-cw-mg-unlinked]')).toBeVisible();
   await expect(bar).toHaveAttribute('data-cw-magnific', 'new');
   // linked: every image of the campaign goes as a generator; the Space's link and «هات النتائج» show
   mock.magnific.linked = true;
@@ -491,6 +506,46 @@ test('comment 52 — the build step: «ارفع صورة» puts a ready image on
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
 });
 
+// video tools decision 63 (Safwat 6 Dec — «السيكشن بتاع ابعت لماكنفيج … هنظهره ف حالة واحدة بس لو المستخدم اختار ماكنفيج من غير كريديت»
+// · «اختيار Space للصور كمان»): «Magnific (الـ Space — من غير كريدت)» in «موديل الصور» — locked while its account is not linked; no type
+// on it = no Magnific bar and «ولّد» on every piece; the posts on it = the bar for the posts only, their «ولّد» gone, the carousel's kept
+test('decision 63 — the Space an image model: no bar until a type is on it; then the bar sends that type only, its pieces with no «ولّد»', async ({ page }) => {
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await pg(page).locator('#cw-idea').fill('كولكشن الشتا — مخدات مشغولة يدويًا');
+  await pg(page).locator('#cw-n-post').fill('1'); await pg(page).locator('#cw-n-post').press('Enter');
+  // not linked: the Space is there, locked with its state (decision 62 — the state only)
+  await expect.poll(() => (mock.bridgeCalls || []).some((c) => c.action === 'bridge_status')).toBe(true); await page.waitForTimeout(150);
+  await pg(page).locator('#cw-md-post').click(); let menu = page.locator('.menu[role=listbox]').last(); await expect(menu).toBeVisible();
+  const opt = menu.locator('[role=option]').filter({ has: page.locator('.opt-label').getByText(SPACE_OPT, { exact: true }) });
+  await expect(opt).toHaveAttribute('aria-disabled', 'true'); await expect(opt.locator('.opt-hint')).toHaveText('مش مربوط');
+  await page.keyboard.press('Escape');
+  await pg(page).locator('.subtab', { hasText: 'كاروسيل' }).click();
+  await pg(page).locator('#cw-n-carousel').fill('1'); await pg(page).locator('#cw-n-carousel').press('Enter');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await expect(pg(page).locator('[data-cw-autofill]')).toHaveCount(0);
+  // nothing on the Space: no bar, «ولّد» on both
+  await expect(pg(page).locator('[data-cw-magnific]')).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-gen]')).toHaveCount(2);
+  // linked, the posts on the Space (the carousel stays on Seedream)
+  mock.magnific.linked = true;
+  await pg(page).locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
+  await page.evaluate(() => document.dispatchEvent(new Event('ib:settings-links'))); // the account linked from the settings
+  await pg(page).locator('.subtab', { hasText: 'بوستات' }).click();
+  await pickModel(page, 'cw-md-post', SPACE_OPT);
+  await pg(page).locator('.cp-next').click();
+  const made = mock.mkt.campaigns.find((c) => c.id !== C1);
+  const bar = pg(page).locator('[data-cw-magnific]');
+  await expect(bar).toBeVisible();
+  await expect(bar.locator('[data-cw-mg-state]')).toContainText('صورة واحدة في الكامبين');
+  await expect(pg(page).locator('[data-cw-gen="P1"]')).toHaveCount(0); await expect(pg(page).locator('[data-cw-gen="C1"]')).toHaveCount(1);
+  await bar.locator('[data-cw-mg-send]').click();
+  await expect(bar).toHaveAttribute('data-cw-magnific', 'sent');
+  expect(mock.mkt.calls.filter((c) => c.action === 'bridge_campaign').pop().targets).toBe(1);
+  await expect.poll(() => mock.mkt.campaigns.find((c) => c.id === made.id).state.w.media.post.model).toBe('space');
+});
+
 // 0123 (the owner 17 Nov — «عايز اي زراير ليها علاقة ب magnific تختفي لو انا غيرت ال api بتاع magnific بحاجة تانية من الاعدادات»): the
 // campaign's image provider set to OpenAI in «الإعدادات › المزوّدين» → no Magnific bar in the build step, for the admin and for a member
 for (const who of ['admin', 'ops']) {
@@ -505,5 +560,10 @@ for (const who of ['admin', 'ops']) {
     await expect(pg(page).locator('[data-cw-autofill]')).toHaveCount(0);
     await expect(pg(page).locator('[data-cw-magnific]')).toHaveCount(0);
     expect(await page.evaluate(() => [window.IBSettings.imageProvider('campaign'), window.IBSettings.magnificOn('studio')])).toEqual(['openai', true]);
+    // decision 63: the Space is no image model here either (Magnific is not the campaign's image provider)
+    await pg(page).locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
+    await pg(page).locator('#cw-md-post').click(); await expect(page.locator('.menu[role=listbox]').last()).toBeVisible();
+    await expect(page.locator('.menu[role=listbox]').last().getByRole('option', { name: SPACE_OPT })).toHaveCount(0);
+    await page.keyboard.press('Escape');
   });
 }

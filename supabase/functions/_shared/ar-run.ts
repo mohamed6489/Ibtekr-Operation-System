@@ -1,0 +1,108 @@
+// deno-lint-ignore-file no-explicit-any
+// «الرد الآلي»'s runner (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 3 — decisions 14–18): one inbound message on a
+// customers' / makers' / team's conversation → the pure engine (_shared/ar-engine.js) decides → this writes what it says.
+//   The master switch `settings` «ar».live off (the default) = the decision is only logged: one `ar_runs` row with `what` it would have done,
+//   `result = 'skipped'`, `code = 'off'` (its own reason in meta.code) — nothing sent, no state, nothing learnt (decision 15).
+//   On: the conversation's flags in `ar_states`, «السيستم اتعلّم» in `ar_learned` (the message masked — decision 16), and each line sent
+//   on the conversation's own channel through `sendAuto` (the same road as the old rules: a Meta number by its own link, the page's DMs,
+//   a QR number left queued for the bridge). A blocked / merged customer or one who turned the automatic messages off gets nothing.
+//   Nothing here logs a message's text, a phone or a token; `ar_runs.meta` holds counts and codes only.
+// cs-whatsapp / cs-channel / cs-wa call arInboundSafe right after an `in` row (it never breaks their webhook).
+import './ar-engine.js';
+import { cairoClock } from './cs-auto.js';
+import { firstName } from './agent-actions.js';
+import { autoCap, autoSentToday, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
+import { isWa } from './wa-numbers.js';
+
+type Json = Record<string, any>;
+const E = (globalThis as any).IBArEngine;
+const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
+const rows = (r: { data?: unknown }) => (Array.isArray(r?.data) ? r.data as Json[] : []);
+const AUD: Record<string, string> = { customers: 'customers', vendors: 'makers', team: 'team' };
+const STRANGER = ['الرقم ده لفريق إبتكر بس 🙏', 'This number is for the Ibtekr team only 🙏'];
+
+export type ArInbound = { conversationId: string; channel: string; text: string };
+
+// an ar_items row as the engine reads it (the page's shape: spec spread, the row's own fields over it)
+const itemOf = (r: Json) => ({ ...(isObj(r.spec) ? r.spec : {}), id: String(r.id), to: r.aud, kind: r.kind, name: String(r.name ?? ''), on: r.active !== false });
+// the person's own names only — every other {variable} is the inquiry's, which this phase never answers (decision 17)
+function fill(tpl: string, v: Json): string {
+  return String(tpl ?? '').replace(/\{([^{}\s]{1,30})\}/g, (_m, k) => (typeof v[k] === 'string' ? v[k] : '')).replace(/[ \t]+([،,.!؟?])/g, '$1').replace(/ {2,}/g, ' ').trim();
+}
+const withChoices = (text: string, choices: Json[], en: boolean) => (choices.length ? text + '\n\n' + choices.map((c, i) => (i + 1) + ') ' + String(en && c.labelEn ? c.labelEn : c.label)).join('\n') : text);
+
+export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: string; result: string; code: string | null }> {
+  const db = deps.db; const now = deps.now(); const nowMs = Date.parse(now);
+  const { data: conv } = await db.from('cs_conversations').select('id, seg, channel, status, customer_id, vendor_id, member_id, external_id, last_in_at').eq('id', ev.conversationId).maybeSingle();
+  if (!isObj(conv)) return { what: 'none', result: 'skipped', code: 'no_conversation' };
+  const aud = AUD[String(conv.seg)]; if (!aud) return { what: 'none', result: 'skipped', code: 'seg' }; // the comments: never
+  const { data: srow } = await db.from('settings').select('data').eq('section', 'ar').maybeSingle();
+  const s: Json = isObj(srow?.data) ? srow.data : {}; const live = s.live === true;
+  const items = rows(await db.from('ar_items').select('id, aud, kind, name, spec, active').eq('aud', aud).eq('active', true).limit(1000)).map(itemOf);
+  const { data: strow } = await db.from('ar_states').select('flags').eq('conversation_id', conv.id).maybeSingle();
+  const { data: lastOut } = await db.from('cs_messages').select('created_at').eq('conversation_id', conv.id).eq('kind', 'out').order('created_at', { ascending: false }).limit(1);
+  const lastHuman = Array.isArray(lastOut) && isObj(lastOut[0]) ? Date.parse(String(lastOut[0].created_at)) || null : null;
+  const c = cairoClock(nowMs); const clock = { ms: nowMs, day: c.day, min: c.hour * 60 + c.minute };
+  // who: a member by his profile (his role and level), else a stranger on a team's number; a customer by his row (his «no» to automatic messages)
+  let member: Json | null = null; let customer: Json | null = null; let vendor: Json | null = null;
+  if (aud === 'team' && conv.member_id) member = (await db.from('profiles').select('id, name, role_id, level, manager_id, status').eq('id', conv.member_id).maybeSingle()).data ?? null;
+  if (aud === 'customers' && conv.customer_id) customer = (await db.from('cs_customers').select('id, name, auto_consent, blocked_at, merged_into').eq('id', conv.customer_id).maybeSingle()).data ?? null;
+  if (aud === 'makers' && conv.vendor_id) vendor = (await db.from('vendors').select('id, name').eq('id', conv.vendor_id).maybeSingle()).data ?? null;
+  // the flags the engine left (the switch on); none yet = a conversation that had a message before this one is not on its first
+  const before = async () => rows(await db.from('cs_messages').select('id').eq('conversation_id', conv.id).in('kind', ['in', 'out', 'auto']).limit(2)).length > 1;
+  const flags: Json = live && isObj(strow?.flags) ? strow.flags : { seen: await before() };
+  const open = conv.status !== 'اتحلت';
+  const base = { aud, channel: String(conv.channel ?? ''), conversation_id: conv.id };
+  const log = async (what: string, result: string, code: string | null, item: string | null, meta: Json = {}) => {
+    const { error } = await db.from('ar_runs').insert({ ...base, item_id: item, what, result, code, meta, at: now });
+    if (error) throw new Error('ar_runs: ' + (error.code ?? 'insert'));
+    return { what, result, code };
+  };
+
+  let d: Json;
+  if (aud === 'team' && !(isObj(member) && member.status === 'active')) {
+    // a number nobody of the team has: once, «الرقم ده لفريق إبتكر بس» — no item, no handoff, nothing learnt
+    const en = (globalThis as any).IBArMatch.isEn(ev.text);
+    d = { what: 'scope', code: 'not_member', item: null, say: flags.stranger ? [] : [{ tpl: STRANGER[en ? 1 : 0], en, choices: [] }], handoff: null, learn: null, after: null, state: { ...flags, stranger: true } };
+  } else {
+    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: ev.text, items, settings: s, state: flags, now: clock, lastHuman, open });
+  }
+  const meta: Json = { n: d.say.length, ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };
+  const itemId = d.item ? String(d.item.id) : null;
+  if (!live) return await log(d.what, 'skipped', 'off', itemId, meta);
+
+  await db.from('ar_states').upsert({ conversation_id: conv.id, item_id: itemId, flags: d.state, updated_at: now }, { onConflict: 'conversation_id' });
+  if (d.learn && d.learn.message) {
+    const { data: had } = await db.from('ar_learned').select('id').eq('aud', aud).eq('status', 'pending').eq('message', d.learn.message).limit(1);
+    if (!(Array.isArray(had) && had.length)) await db.from('ar_learned').insert({ aud, message: d.learn.message, how: d.learn.how, conversation_id: conv.id });
+  }
+  if (!d.say.length) return await log(d.what, 'skipped', d.code ?? null, itemId, meta);
+  if (isObj(customer) && (customer.blocked_at || customer.merged_into || customer.auto_consent === false)) return await log(d.what, 'skipped', 'blocked', itemId, meta);
+
+  // the daily cap of a WhatsApp number counts every automatic line it sent today — the old rules', this engine's (`meta.n` a run —
+  // autoSentToday) and the alerts' messages to makers / customers / members (notif_ext_out) — the same count notify reads
+  const nums = await numbersOf(deps); const { settings } = await autoSettings(deps);
+  if (isWa(conv.channel)) {
+    const ch = String(conv.channel); const [y, mo, dd] = c.day.split('-').map(Number); const start = new Date(Date.UTC(y, mo - 1, dd) - c.offset).toISOString(); // Cairo's midnight
+    const ext = rows(await db.from('notif_ext_out').select('channel').eq('ch', 'whatsapp').in('result', ['queued', 'sent']).gte('sent_at', start).limit(5000)).filter((r) => String(r.channel ?? 'wa2') === ch).length;
+    const used = ((await autoSentToday(deps, nowMs))[ch] ?? 0) + ext;
+    if (used + d.say.length > autoCap(settings, nums, ch)) return await log(d.what, 'skipped', 'cap', itemId, meta);
+  }
+  let mgr = ''; if (isObj(member) && member.manager_id) { const { data: m } = await db.from('profiles').select('name').eq('id', member.manager_id).maybeSingle(); mgr = isObj(m) ? firstName(m.name) || String(m.name ?? '') : ''; }
+  const vars: Json = { 'الاسم': firstName(customer?.name), 'العميل': firstName(customer?.name), 'المبتكر': String(vendor?.name ?? '').slice(0, 60), 'العضو': firstName(member?.name), 'المدير': mgr || 'مدير دورك' };
+  const links = await linksOf(deps, nums);
+  const phone = conv.external_id && /^\d{6,15}$/.test(String(conv.external_id)) ? String(conv.external_id) : null;
+  const t = { channel: String(conv.channel), convId: String(conv.id), externalId: conv.external_id ? String(conv.external_id) : null, phone, customerId: conv.customer_id ? String(conv.customer_id) : null, lastInAt: conv.last_in_at ?? now };
+  let result = 'sent'; let fail: string | null = null;
+  for (const m of d.say.slice(0, Math.max(1, Number(s.maxChain) || 3))) {
+    const text = withChoices(fill(m.tpl, vars), Array.isArray(m.choices) ? m.choices : [], !!m.en); if (!text) continue;
+    const r = await sendAuto(deps, links, t, { text, mode: 'text', params: [], template: null, ruleId: itemId ?? 'ar' }, settings);
+    if (r.status === 'failed') { result = 'failed'; fail = r.code ?? 'failed'; break; }
+    if (r.status === 'queued') result = 'queued';
+  }
+  return await log(d.what, result, fail ?? d.code ?? null, itemId, meta);
+}
+// the inbound hook never breaks a webhook: an error is a code on the console only
+export async function arInboundSafe(deps: Deps, ev: ArInbound): Promise<void> {
+  try { await arInbound(deps, ev); } catch (e) { console.error('ar inbound: ' + quiet(e)); }
+}

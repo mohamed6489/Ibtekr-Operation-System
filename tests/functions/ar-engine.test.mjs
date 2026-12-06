@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import seed from '../../tools/autoreply-proto/seed.mjs';
+
+// «الرد الآلي»'s engine (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 3 — decisions 14–17): one message in, what the system
+// does out — on the 197 starters of v35 (0223's rows) and its settings. Pure: no database, no sending.
+await import(new URL('../../supabase/functions/_shared/ar-match.js', import.meta.url).href);
+await import(new URL('../../supabase/functions/_shared/ar-engine.js', import.meta.url).href);
+const E = globalThis.IBArEngine;
+const itemOf = (row) => { const s = row.spec || {}; return Object.assign({}, s, { id: row.id, to: row.aud, kind: row.kind, name: row.name, on: row.active !== false }); };
+const ITEMS = seed.items.map(itemOf); const S = seed.settings;
+const DAY = { ms: Date.parse('2026-12-06T10:00:00Z'), day: '2026-12-06', min: 12 * 60 }; // noon in Cairo — inside 09:00–22:00
+const run = (aud, text, o) => E.decide(Object.assign({ aud, text, items: ITEMS, settings: S, now: DAY, level: 'employee', role: 'cs', open: true }, o || {}));
+
+test('a hello on the first message → the welcome reply with its choices; the conversation is seen', () => {
+  const r = run('customers', 'صباح الخير');
+  assert.equal(r.what, 'reply'); assert.equal(r.item.name, 'رد ترحيبي'); assert.equal(r.say.length, 1);
+  assert.ok(r.say[0].choices.length >= 2); assert.equal(r.state.seen, true); assert.equal(r.handoff, null);
+  // English → its English text
+  const en = run('customers', 'hello'); assert.equal(en.say[0].en, true); assert.match(en.say[0].tpl, /Welcome/);
+});
+
+test('an inquiry or a request is found and logged, then handed to the team (`later`) until phases 4 and 5', () => {
+  const a = run('customers', 'بكام الكرسي ده؟');
+  assert.equal(a.what, 'ask'); assert.equal(a.code, 'later'); assert.equal(a.item.name, 'سعر المنتج');
+  assert.deepEqual(a.handoff, { role: 'cs', level: 'all' }); assert.equal(a.state.handed, true); assert.equal(a.say[0].tpl, S.unk.text);
+  const q = run('customers', 'عايز الغي الاوردر'); assert.equal(q.what, 'req'); assert.equal(q.code, 'later');
+  // a member's goes to his role's manager, with the line that names him
+  const m = run('team', 'عايز اضيف منتج', { level: 'employee' }); assert.equal(m.what, 'req'); assert.deepEqual(m.handoff, { mgr: true }); assert.match(m.say[0].tpl, /\{المدير\}/);
+  const b = run('team', 'عايز اضيف منتج', { level: 'manager' }); assert.deepEqual(b.handoff, { role: 'admin', level: 'manager' });
+});
+
+test('nobody understood it: the general choices once, then the team — and «السيستم اتعلّم» keeps it masked', () => {
+  const one = run('customers', 'الموضوع ده غريب شوية ومش عارف اقول ايه', { state: { seen: true } });
+  assert.equal(one.what, 'menu'); assert.equal(one.code, 'not_understood'); assert.deepEqual(one.say[0].choices.map((c) => c.to), ['menu:ask', 'menu:req', 'menu:human']);
+  assert.equal(one.learn.how, 'menu'); assert.equal(one.state.menu, true);
+  const two = run('customers', 'برضه مش عارف اقول ايه خالص', { state: one.state });
+  assert.equal(two.what, 'handoff'); assert.equal(two.code, 'not_understood'); assert.equal(two.learn.how, 'human'); assert.equal(two.state.handed, true);
+  // a member: the third choice is his manager, and the second time his manager
+  const t1 = run('team', 'الحاجة دي مش واضحة خالص عندي', { state: { seen: true } }); assert.equal(t1.say[0].choices[2].to, 'menu:mgr');
+  const t2 = run('team', 'لسه مش واضحة', { state: t1.state }); assert.deepEqual(t2.handoff, { mgr: true }); assert.equal(t2.learn.how, 'mgr');
+  // the menu's choice typed back: «أكلّم حد» → the team; «أسأل» → the general inquiry, handed (`later`)
+  assert.equal(run('customers', 'أكلّم حد من الفريق', { state: one.state }).code, 'asked');
+  const ask = run('customers', 'أسأل عن حاجة', { state: one.state }); assert.equal(ask.what, 'ask'); assert.equal(ask.code, 'later');
+});
+
+test('the masked message: no digits, e-mails or links ever reach «السيستم اتعلّم»', () => {
+  assert.equal(E.mask('رقمي 01012345678 والإيميل a.b@x.com وده https://x.com/y'), 'رقمي ••• والإيميل ••• وده •••');
+  assert.equal(E.mask('اوردر ١٢٣٤'), 'اوردر •••');
+  const r = run('customers', 'كلمني على 01012345678 لو سمحت', { state: { seen: true, menu: true } }); assert.doesNotMatch(r.learn.message, /\d/);
+});
+
+test('«عايز أكلّم حد» → the team at once', () => {
+  const r = run('customers', 'عايز اكلم حد'); assert.equal(r.what, 'handoff'); assert.equal(r.code, 'asked'); assert.equal(r.learn, null);
+});
+
+test('quiet: with the team after the handoff, and for the silence after a member answers; a resolved conversation starts again', () => {
+  const handed = { seen: true, handed: true, handedAt: DAY.ms - 60000 };
+  assert.deepEqual([run('customers', 'بكام ده', { state: handed }).what, run('customers', 'بكام ده', { state: handed }).code], ['hold', 'handed']);
+  // a member answered 30 minutes ago → quiet (2 hours); 3 hours ago → the engine answers again
+  assert.equal(run('customers', 'بكام ده', { state: handed, lastHuman: DAY.ms - 30 * 60000 }).code, 'member');
+  const back = run('customers', 'بكام الكرسي ده؟', { state: Object.assign({}, handed, { handedAt: DAY.ms - 4 * 3600000 }), lastHuman: DAY.ms - 3 * 3600000 }); assert.equal(back.what, 'ask');
+  assert.equal(run('customers', 'بكام الكرسي ده؟', { state: handed, open: false }).what, 'ask');
+});
+
+test('outside the hours: the «we answer in the morning» line once a night, then quiet; «normal» answers', () => {
+  const night = { ms: DAY.ms, day: '2026-12-06', min: 23 * 60 };
+  const a = run('customers', 'صباح الخير', { now: night }); assert.equal(a.what, 'outside'); assert.equal(a.code, 'hours'); assert.equal(a.say[0].tpl, S.outsideText);
+  const b = run('customers', 'صباح الخير', { now: { ms: DAY.ms, day: '2026-12-07', min: 120 }, state: a.state }); assert.equal(b.say.length, 0); // same night, after midnight
+  assert.equal(E.nightOf(S, { day: '2026-12-07', min: 120 }), '2026-12-06');
+  assert.equal(run('customers', 'صباح الخير', { now: night, settings: Object.assign({}, S, { outside: 'off' }) }).say.length, 0);
+  assert.equal(run('customers', 'صباح الخير', { now: night, settings: Object.assign({}, S, { outside: 'normal' }) }).what, 'reply');
+  assert.equal(E.inHours({ from: '22:00', to: '06:00' }, 23 * 60), true); assert.equal(E.inHours({ from: '22:00', to: '06:00' }, 12 * 60), false);
+});
+
+test('a reply\'s choice typed back goes where the choice points; a reply that hands over hands over', () => {
+  const w = run('customers', 'صباح الخير'); const c = w.say[0].choices[0];
+  const r = run('customers', c.label, { state: w.state }); assert.equal(r.code, 'later'); assert.equal(r.what, c.to.slice(0, 3));
+  const human = ITEMS.find((x) => x.to === 'customers' && x.kind === 'reply' && x.after && x.after.act === 'human' && x.on);
+  if (human) { const h = E.decide({ aud: 'customers', text: human.keys[0], items: ITEMS, settings: S, now: DAY, open: true, state: { seen: true } });
+    assert.equal(h.after, 'human'); assert.equal(h.state.handed, true); assert.ok(h.handoff); }
+});
+
+test('a member asking for a reply of other roles: «ده مش من شغل دورك»', () => {
+  const r0 = ITEMS.find((x) => x.to === 'team' && x.kind === 'reply' && !x.gen && x.on && !x.first);
+  const items = ITEMS.map((x) => (x === r0 ? Object.assign({}, x, { forRoles: ['accounts'] }) : x));
+  const r = E.decide({ aud: 'team', text: r0.keys[0], items, settings: S, now: DAY, open: true, role: 'cs', state: { seen: true } });
+  assert.equal(r.what, 'scope'); assert.equal(r.code, 'out_of_role'); assert.match(r.say[0].tpl, /مش من شغل دورك/);
+  assert.equal(E.decide({ aud: 'team', text: r0.keys[0], items, settings: S, now: DAY, open: true, role: 'admin', state: { seen: true } }).what, 'reply');
+});

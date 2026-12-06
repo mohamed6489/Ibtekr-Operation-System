@@ -533,3 +533,17 @@ test('phase ز: a scene of its own keeps its model\'s seconds — one scene\'s s
   assert.equal(W.setSceneD(p, 1, 7), ''); assert.equal(p.scenes[1].d, 5, 'Kling 2.5 takes 5 or 10 — 7 is 5');
   assert.equal(W.setSceneDur(p, 8), ''); assert.deepEqual([p.scenes[0].d, p.scenes[1].d, p.dur], [8, 10, 18], 'the scene of its own its nearest length, the video their sum');
 });
+
+// phase ط2 (decision 69): «فيديو كامل» — a piece of the type is one clip from its storyboard: built = every shot its frame and approved
+test('ط2: a «فيديو كامل» piece — made with method full; built only with every shot\'s frame and the storyboard approved', () => {
+  const c = W.defaults(); c.media.video.count = 1; c.media.video.type = 'full';
+  const [p] = W.buildPieces(c, []).filter((x) => x.kind === 'فيديو');
+  if (!p) return; // video pieces closed (VIDEO_SOON)
+  assert.equal(p.method, 'full'); assert.equal(W.fullBoard(p), true);
+  assert.equal(W.built(p), false, 'no storyboard');
+  p.scenes = [{ n: 1, d: 5, idea: 'a', img: 'x/1.png' }, { n: 2, d: 5, idea: 'b' }];
+  assert.equal(W.boardReady(p), false); assert.equal(W.built(p), false, 'a shot without its frame');
+  p.scenes[1].img = 'x/2.png'; assert.equal(W.boardReady(p), true); assert.equal(W.built(p), false, 'not approved');
+  p.board = { ok: true }; assert.equal(W.built(p), true);
+  c.media.video.type = 'apart'; assert.equal(W.buildPieces(c, []).find((x) => x.kind === 'فيديو').method, 'separate');
+});

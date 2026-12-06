@@ -3349,14 +3349,20 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **المفتاح الرئيسي فاضل مقفول** — الاستفسار بيتقري ويتكتب في `ar_runs` (`ask` · `skipped` · `off`، والسبب في `meta.code`: من غيره = كان هيجاوب)
    ومفيش أي إرسال. اتأكد (قراية) بعد رسالة «بكام …» على رقم عملاء: `select what, code, meta from ar_runs order by at desc limit 5;`.
 
-#### 2.7.221 كل رقم واتساب بمحادثاته بس (`0227` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-wa-number-threads.md`)
+#### 2.7.221 «فيديو كامل» بالستوري بورد — الفيديو المرجعي بيتقري بالـ AI، والمقطع الواحد من صور اللقطات وصور المنتج — المرحلة ط2 (`docs/superpowers/plans/2026-11-30-video-tools.md` القرارات 69–72 — صفوت 6 ديسمبر؛ مفيش migration)
+1. **انشر `ai-images`** (workflow «Deploy functions» بـ `function = ai-images`): `fullPiece` / `boardScene` (المقطع الواحد `scene: null` من صور اللقطات وصور المنتج، والرفض من غير موافقة `board` أو صورة لقطة `image`)، `video_quote` للمقطع ده، `video_read` (الفيديو المرجعي ← `video_analyze` — قراية)، و`bridge_campaign` بالفيديو الكامل على الـ Space (`spaceWanted`).
+2. **انشر `ai-content`**: «اعمل الستوري بورد» = `scenes` بـ `full` و`refText` (لقطات فيديو واحد).
+3. **ادمج الـ PR** (واجهة: `video-tools.js` بنسختيه — «فيديو كامل» مفتوح —، `marketing.js` — `buildFull` / `refVideoRow` / `vtGenFull` / `boardStale` —، `marketing-domain.js` — `fullBoard` / `boardReady` —، `adapter/marketing.js` — `videoRead`؛ والسيرفر `_shared/mkt-video.js` — `boardScene` / `boardPrompt` / `READ_QUESTION` / `readText`).
+4. **اتأكد (ببلاش):** «كامبين جديدة › فيديو» › «نوع الفيديو» = «فيديو كامل» والموديلات اللي بتاخد صور مرجعية بس؛ «البناء»: صور المنتج، ارفع فيديو مرجعي MP4 و«اقرا الفيديو بالـ AI» (قراية ببلاش)، «اعمل الستوري بورد»، صورة لكل لقطة (توليد صورة بكريدت الصور — أو «ارفع»)، «موافقة على الستوري بورد»، وغيّر كلام لقطة ← الموافقة بترجع؛ «المراجعة»: «توليد الفيديو» بيطلّع السعر من الأداة نفسها — **اقفل البوب أب من غير «ولّد» (مفيش مقطع تجربة بفلوس من غير موافقة صفوت).**
+
+#### 2.7.222 كل رقم واتساب بمحادثاته بس (`0227` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-wa-number-threads.md`)
 المحادثة بقت بتاعة الرقم اللي اتعملت عليه مش بتاعة القناة: قناة اتربطت برقم **تاني** = محادثات الرقم الأول **بتتمسح نهائي** برسايلها (قرار صفوت «يتمسحو مش يختفو») ومابترجعش. **Migration بس — مفيش دالة ولا واجهة.**
 1. **طبّق `0227_wa_number_threads.sql`** (عمود `wa_number` على `cs_conversations`، تريجر الختم، تريجر على `cs_channels.number` ← `cs_wa_threads_follow`). بيختم المحادثات الموجودة برقم قناتها الحالي، وبيمسح أي محادثة متركنة بأول نسخة (`channel` فيه «:») ويشيل عمود `parked`. شغّال فوق أول نسخة أو من غيرها.
 2. **اتأكد:** `select channel, wa_number is not null as stamped, count(*) from cs_conversations where channel ~ '^wa' group by 1, 2;` ← كل محادثات القناة المربوطة مختومة ومفيش `channel` فيه «:»؛ وتاب القناة في «خدمة العملاء» بيعرض محادثات الرقم المربوط بس.
 3. **بعد كده:** ربط رقم مختلف على قناة = سطر `activity_log` `cs.channel.number` بـ «cleared N». الفصل لوحده، وإعادة ربط نفس الرقم، مابيمسحوش حاجة.
 4. **مفيش رجوع للي اتمسح** — لو القاعدة اتلغت: `drop trigger cs_channels_wa_number on cs_channels;` (الختم يفضل ومالوش أثر).
 
-#### 2.7.222 الصور والفويس اللي بتيجي على واتساب (`0228` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-wa-incoming-media.md`)
+#### 2.7.223 الصور والفويس اللي بتيجي على واتساب (`0228` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-wa-incoming-media.md`)
 الجسر بقى بينزّل الصورة / الفويس / الفيديو / الـ PDF اللي حد بعته ويسلّمه للسيرفر، والشات بيعرضه جوه الفقاعة (والفويس بمشغّل). أي طرف قديم = زي قبل («[صورة]» من غير ملف) — الترتيب مش مهم.
 1. **طبّق `0228_cs_media_types.sql`** (bucket `cs-media` بيقبل الصوت و`video/mp4`). اتأكد: `select allowed_mime_types from storage.buckets where id = 'cs-media';` ← فيه `audio/ogg`.
 2. **`cs-wa`** (workflow «Deploy functions» بـ `function = cs-wa`): action جديد `media` بسر الجسر.

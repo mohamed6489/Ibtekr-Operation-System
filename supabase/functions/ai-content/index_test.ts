@@ -1186,3 +1186,18 @@ Deno.test('alert: the variables the admin added come from settings «notif_vars�
   assert(more.includes('{طريقة_الدفع}') && !more.includes('{إجمالي_الأوردر}'));
   assertEquals(asked[0].output_config.format.schema.required, ['text', 'propose']);
 });
+
+// phase ط3 (decision 74): a test campaign's writing — the scenes and the texts in their shapes, no model asked, no run, test: true
+Deno.test('phase ط3: a test campaign\'s scenes, fill and rewrite answer test words; Claude never asked, no ai_runs row; the campaign marked used', async () => {
+  const seed = { mkt_campaigns: [{ id: CMP, name: 'اختبار', archived_at: null, test_used: false, state: { test: true, w: { goal: 'منتج جديد', idea: 'x', media: { video: { dur: 10 } } },
+    pieces: [{ id: 'V1', kind: 'فيديو', n: 1, idea: 'المخدة', dur: 10, model: 'kling-2.5', sceneCount: 2, scenes: [] }, { id: 'P1', kind: 'بوست', n: 1 }] } }] };
+  const { deps, asked, db } = setup({ seed, replies: [] });
+  const sc = await call(deps, { action: 'marketing', task: 'scenes', campaign_id: CMP, piece: 'V1', voice: true }, 'jwt-mkt');
+  assertEquals([sc.res.status, sc.body.test, sc.body.scenes.length], [200, true, 2], JSON.stringify(sc.body));
+  assert(sc.body.scenes.every((s: any) => /^اختبار/.test(s.idea)) && /^اختبار/.test(sc.body.voice));
+  const f = await call(deps, { action: 'marketing', task: 'fill', campaign_id: CMP, piece: 'P1' }, 'jwt-mkt');
+  assertEquals([f.res.status, f.body.test], [200, true], JSON.stringify(f.body)); assert(/اختبار/.test(JSON.stringify(f.body)));
+  const r = await call(deps, { action: 'marketing', task: 'rewrite', campaign_id: CMP, piece: 'P1', kind: 'caption', text: 'كلام' }, 'jwt-mkt');
+  assertEquals([r.res.status, r.body.test], [200, true], JSON.stringify(r.body));
+  assertEquals([asked.length, db.rows('ai_runs').length, db.rows('mkt_campaigns')[0].test_used], [0, 0, true]);
+});

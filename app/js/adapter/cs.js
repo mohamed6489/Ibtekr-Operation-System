@@ -283,32 +283,61 @@
     (convs || []).forEach((v) => { if (v.seg === 'vendors' || v.seg === 'team' || !v.who) return; const cu = byId.get(v.who); if (cu && !cu.channels.includes(v.platform)) cu.channels.push(v.platform); });
     customers.forEach((cu) => { cu.notes.sort((a, b) => (a.at < b.at ? 1 : -1)); cu.ratings.sort((a, b) => (a.at < b.at ? 1 : -1)); });
   }
-  async function load() {
+  // The light reload (6 Dec — the evening the database choked: every message and every «delivered / read» receipt made every open
+  // page read EVERY customer (two functions a page at a time), every note, rating, segment, campaign, template … and the messages
+  // of every thread of 90 days again; a few pages doing that a few times a minute were more than the small database has). A live
+  // signal is about the conversations and their messages, so `load({ light: true })` — the live line, the 10-second check — reads
+  // the conversations, the numbers, and the messages of the threads that moved only:
+  //   · the customers' side (the lists, notes, ratings, segments, campaigns, templates, replies, rules, the settings) stays as the
+  //     last full load read it, for SIDE_MS; a customer no list has yet (a new chat), or a write of this page itself (log() — its
+  //     own change must show), ends that and the next reload is a full one;
+  //   · a thread's messages are read again when the thread changed (updated_at), was active lately (a picture's bytes, a hidden
+  //     comment — changes that do not stamp the thread), or has a message of ours still waiting for its receipt; the others keep
+  //     the rows of the last read. A full load (the sign-in, every SIDE_MS at the next signal) reads everything as before.
+  const SIDE_MS = 5 * 60000; const FRESH_MS = 30 * 60000; const RECEIPT_MS = 48 * 3600e3;
+  let side = null; let kept = null; let lastLoadMs = 0;
+  const WAITING = ['queued', 'sent', 'delivered'];
+  const readAgain = (r, now) => {
+    if (!kept || kept.stamp.get(r.id) !== r.updated_at || !kept.msgs.has(r.id)) return true;
+    if (now - (Date.parse(r.updated_at || '') || 0) < FRESH_MS) return true;
+    return kept.msgs.get(r.id).some((m) => (m.kind === 'out' || m.kind === 'auto') && WAITING.includes(m.delivery) && now - (Date.parse(m.created_at || '') || 0) < RECEIPT_MS);
+  };
+  const readSide = (cl, g) => Promise.all([
+    rpcPages(cl, 'cs_customers_list'),
+    readSegments(cl),
+    cl.from('cs_campaigns').select(CAMP_COLS).order('created_at', { ascending: false }),
+    pages(() => cl.from('cs_customer_notes').select(NOTE_COLS).order('at', { ascending: false }), g),
+    pages(() => cl.from('cs_team_ratings').select(RATING_COLS).order('at', { ascending: false }), g),
+    cl.from('settings').select('data').eq('section', 'cs').maybeSingle(),
+    cl.from('cs_templates').select(TPL_COLS).order('name'), cl.from('cs_quick_replies').select(QUICK_COLS).order('key'), cl.from('cs_auto_rules').select(RULE_COLS).order('created_at'), cl.rpc('cs_auto_settings'),
+    readMore(cl), readStates(cl),
+  ]);
+  async function load(opt) {
     const cl = c(); if (!cl) return;
-    const g = ++gen;
-    if (can().view === 'N') { data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; st = 'ready'; emit(); return; }
+    const g = ++gen; const began = Date.now();
+    if (can().view === 'N') { data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; side = null; kept = null; st = 'ready'; emit(); return; }
     st = 'loading'; emit();
     try {
       const sinceIso = new Date(Date.now() - DAYS_BACK * 864e5).toISOString();
-      const [cu, convRows, segRows, campRows, chanRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows, stateRows] = await Promise.all([
-        rpcPages(cl, 'cs_customers_list'),
-        convsRead(cl, sinceIso, g),
-        readSegments(cl),
-        cl.from('cs_campaigns').select(CAMP_COLS).order('created_at', { ascending: false }),
-        cl.from('cs_channels').select(CHAN_COLS),
-        pages(() => cl.from('cs_customer_notes').select(NOTE_COLS).order('at', { ascending: false }), g),
-        pages(() => cl.from('cs_team_ratings').select(RATING_COLS).order('at', { ascending: false }), g),
-        cl.from('settings').select('data').eq('section', 'cs').maybeSingle(),
-        cl.from('cs_templates').select(TPL_COLS).order('name'), cl.from('cs_quick_replies').select(QUICK_COLS).order('key'), cl.from('cs_auto_rules').select(RULE_COLS).order('created_at'), cl.rpc('cs_auto_settings'),
-        readMore(cl), readStates(cl),
-      ]);
-      const bad = [cu, segRows, campRows, chanRows].find((r) => r.error); if (bad) throw bad.error;
+      let light = !!(opt && opt.light && side && kept && Date.now() - side.at < SIDE_MS);
+      const [convRows, chanRows, fresh] = await Promise.all([convsRead(cl, sinceIso, g), cl.from('cs_channels').select(CHAN_COLS), light ? null : readSide(cl, g)]);
       stale(g);
-      const msgRows = convRows.length ? await inChunks('cs_messages', MSG_COLS, 'conversation_id', convRows.map((r) => r.id), g, 'created_at') : [];
+      let rows = fresh;
+      if (light) { // a customer the kept list has not: a new chat — the lists are read again
+        const known = new Set(((side.rows[0] && side.rows[0].data) || []).map((r) => r.id));
+        if (convRows.some((r) => r.customer_id && !known.has(r.customer_id))) { light = false; rows = await readSide(cl, g); stale(g); } else rows = side.rows;
+      }
+      const [cu, segRows, campRows, notes, ratings, settingsRow, tplRows, quickRows, ruleRows, autoRow, moreRows, stateRows] = rows;
+      const bad = [cu, segRows, campRows, chanRows].find((r) => r.error); if (bad) throw bad.error;
+      if (!light) side = { at: Date.now(), rows };
+      const now = Date.now(); const byConv = new Map();
+      const want = light ? convRows.filter((r) => readAgain(r, now)) : convRows;
+      const msgRows = want.length ? await inChunks('cs_messages', MSG_COLS, 'conversation_id', want.map((r) => r.id), g, 'created_at') : [];
       stale(g);
       await fetchPosts(convRows.map(postIdOf), g); stale(g);
-      const now = Date.now(); const byConv = new Map();
       msgRows.forEach((m) => { if (!byConv.has(m.conversation_id)) byConv.set(m.conversation_id, []); byConv.get(m.conversation_id).push(m); });
+      if (light) { const read = new Set(want.map((r) => r.id)); convRows.forEach((r) => { if (!read.has(r.id)) byConv.set(r.id, kept.msgs.get(r.id) || []); }); }
+      kept = { stamp: new Map(convRows.map((r) => [r.id, r.updated_at])), msgs: new Map(convRows.map((r) => [r.id, byConv.get(r.id) || []])) };
       const more = moreOf(moreRows); const named = statesOf(stateRows); if (named) states = named; // unreadable: the last list stays
       const customers = (cu.data || []).filter((r) => !r.merged_into).map((r) => withMore(toCustomer(r, now), more));
       const convs = convRows.map((r) => toConv(r, byConv.get(r.id) || [], now));
@@ -324,11 +353,11 @@
       data.quick = (quickRows && !quickRows.error && quickRows.data ? quickRows.data : []).map(toQuick);
       data.rules = (ruleRows && !ruleRows.error && ruleRows.data ? ruleRows.data : []).map((r) => toRule(r, data.templates));
       data.auto = toAuto(autoRow && !autoRow.error ? autoRow.data : null);
-      st = 'ready';
-    } catch (e) { if (e && e.message === 'stale') return; st = 'error'; }
+      st = 'ready'; lastLoadMs = Date.now() - began;
+    } catch (e) { if (e && e.message === 'stale') return; st = 'error'; side = null; kept = null; }
     emit();
   }
-  function clear() { gen += 1; unsubscribe(); posts.clear(); data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; data.settings = Object.assign({}, DEFAULT_SETTINGS); data.templates = []; data.quick = []; data.rules = []; data.auto = Object.assign({}, DEFAULT_AUTO); rawCs = {}; states = new Map(); st = 'idle'; }
+  function clear() { gen += 1; side = null; kept = null; unsubscribe(); posts.clear(); data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; data.settings = Object.assign({}, DEFAULT_SETTINGS); data.templates = []; data.quick = []; data.rules = []; data.auto = Object.assign({}, DEFAULT_AUTO); rawCs = {}; states = new Map(); st = 'idle'; }
 
   // ---------- lookups ----------
   const customer = (id) => data.customers.find((x) => x.id === id) || null;
@@ -338,7 +367,8 @@
   const PLACEHOLDER_NAMES = ['عميل', 'عميل واتساب', 'عميل ماسنجر', 'عميل إنستجرام'];
   const shownName = (cu) => { if (!cu) return 'عميل'; const n = String(cu.name || '').trim(); if (n && !PLACEHOLDER_NAMES.includes(n)) return n; return cu.phone || (cu.ig ? '@' + String(cu.ig).replace(/^@/, '') : '') || n || 'عميل'; };
   const conv = (id) => data.convs.find((x) => x.id === id) || null;
-  const log = (action, detail, entity, id) => { const L = window.IBActivity; if (L && L.log) quiet(() => L.log(action, detail, { entity, entity_id: id })); };
+  // (a write of this page itself: the kept lists of the light reload end — its own change must show at the next reload)
+  const log = (action, detail, entity, id) => { side = null; const L = window.IBActivity; if (L && L.log) quiet(() => L.log(action, detail, { entity, entity_id: id })); };
 
   // ---------- conversations ----------
   async function refreshConv(id) {
@@ -989,7 +1019,7 @@
     const cl = c(); const cfg = window.IB_CONFIG || {}; if (!cl || (channel && live) || !myUid() || cfg.realtime === false) return; // IB_CONFIG.realtime === false: no socket (the mock)
     if (!channel) try {
       let ch = cl.channel('cs');
-      const onChange = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = null; load(); }, 400); };
+      const onChange = () => { onLive(); };
       ['cs_conversations', 'cs_messages'].forEach((table) => ['INSERT', 'UPDATE'].forEach((ev) => { ch = ch.on('postgres_changes', { event: ev, schema: 'public', table }, onChange); }));
       // a channel that errors or times out is dropped, so the next check (below) opens a fresh one
       channel = ch.subscribe((status) => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { const dead = channel; channel = null; if (dead) quiet(() => Promise.resolve(cl.removeChannel(dead)).catch(() => {})); } });
@@ -1005,11 +1035,24 @@
     // the safety net (3 Nov — a live Instagram message saved at 03:39 never reached the open page): every 10 s while the page is
     // shown, one tiny read of the newest conversation; newer than what is loaded → one load() (no redraw when nothing changed)
     if (!poll && typeof setInterval === 'function') poll = setInterval(() => { check(); }, POLL_MS);
+    watchShown();
   }
   const POLL_MS = 10000;
-  // one reload per burst, and at most one every 1.5 s however many pings arrive
-  let lastLive = 0;
-  function onLive() { if (timer) clearTimeout(timer); const wait = Math.max(250, lastLive + 1500 - Date.now()); timer = setTimeout(() => { timer = null; if (st === 'ready') { lastLive = Date.now(); load(); } }, wait); }
+  // one reload per burst, and at most one every 1.5 s however many pings arrive — a light one (above). A slow database is given
+  // room: the next reload waits twice what the last one took (up to 20 s). A page nobody looks at does not reload at all: the
+  // signal is remembered and one reload runs when it is shown again
+  let lastLive = 0; let missed = false; let watching = false;
+  const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  const liveGap = () => Math.min(20000, Math.max(1500, 2 * lastLoadMs));
+  function onLive() {
+    if (hidden()) { missed = true; return; }
+    if (timer) clearTimeout(timer); const wait = Math.max(250, lastLive + liveGap() - Date.now());
+    timer = setTimeout(() => { timer = null; if (hidden()) { missed = true; return; } if (st === 'ready') { lastLive = Date.now(); load({ light: true }); } }, wait);
+  }
+  function watchShown() {
+    if (watching || typeof document === 'undefined' || !document.addEventListener) return; watching = true;
+    document.addEventListener('visibilitychange', () => { if (!hidden() && missed) { missed = false; onLive(); } });
+  }
   async function check() {
     if (st !== 'ready' || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return false;
     const cl = c(); if (!cl) return false;
@@ -1019,7 +1062,7 @@
       if (error || !rows || !rows.length || !rows[0].updated_at) return false;
       const latest = Date.parse(rows[0].updated_at); const mine = data.convs.reduce((m, v) => Math.max(m, Date.parse(v.updatedAt || '') || 0), 0);
       if (!(latest > mine)) return false;
-      await load(); return true;
+      await load({ light: true }); return true;
     } catch (e) { return false; }
   }
   function unsubscribe() {

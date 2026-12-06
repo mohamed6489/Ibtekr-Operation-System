@@ -182,6 +182,27 @@ export function inOrder() {
   let tail = Promise.resolve();
   return (fn) => { const run = tail.then(fn); tail = run.catch(() => {}); return run; };
 }
+/** A message cs-wa did not take is tried again (Safwat 6 Dec «جربت و مفيش رد وصل»: the server was slow for seven minutes, the one
+ *  try ran out after 20 s and the message was dropped — it never reached the inbox). A try that got no answer (a timeout, the
+ *  network), a 5xx or a 429 waits and goes again: 3 s, 10 s, 30 s, 60 s, 120 s, 300 s — about nine minutes in all; a 4xx is the
+ *  server's «no» and is final. The server keeps a message once by its id, so a try whose answer was lost is a «duplicate» the
+ *  second time, never a second message. Throws the last error when every try failed */
+export const DELIVER_WAITS = [3000, 10000, 30000, 60000, 120000, 300000];
+export const againAfter = (e) => { const s = e && Number(e.status); return !(s >= 400 && s < 500 && s !== 408 && s !== 429); };
+export async function deliver(send, { waits = DELIVER_WAITS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), alive = () => true, onRetry = () => {} } = {}) {
+  for (let i = 0; ; i += 1) {
+    try { return await send(); }
+    catch (e) {
+      if (i >= waits.length || !againAfter(e) || !alive()) throw e;
+      onRetry(i + 1, e);
+      await sleep(waits[i]);
+      if (!alive()) throw e;
+    }
+  }
+}
+/** the messages of a number wait their turn behind one that is being tried again (their order is kept, and a slow server is not
+ *  hit by all of them at once); more than LINE_MAX waiting are not kept — the count says so in the log */
+export const LINE_MAX = 500;
 /** the heartbeat's report: a linked number says «connected» with its phone; one that is not linked says again what it said last
  *  (the QR it shows, «connecting», «offline», «logged_out») — never «offline» over a QR that waits */
 export function beatOf(open, last, phone) {

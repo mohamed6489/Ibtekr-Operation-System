@@ -419,7 +419,9 @@ async function marketing(deps: Deps, uid: string, args: Json) {
       const cfg = await configOf(deps, 'scenes');
       const base = { created_by: uid, action: 'marketing', source: 'campaign', label: line('فيديو ' + (p.n ?? '') + ' · المشاهد', 200) };
       const notes = [typeof media.notes === 'string' ? media.notes : '', templateNotes(cfg.rules, media, true)].filter(Boolean).join(' · '); // the member's words first (≤ 400), then the picked templates
-      return await runAi(deps, base, cfg, scenesRequest({ model: cfg.model, effort: cfg.effort, w, piece: p, n, dur, notes, voice: req.voice, memberNotes: req.notes }), (answer) => cleanScenes(answer, { n, dur, model }));
+      // phase ط2 (decision 70): a «فيديو كامل» piece's storyboard — the shots of one clip, the reference video's words beside
+      const full = media.type === 'full' && p.method === 'full'; const refText = full && typeof p.refText === 'string' ? p.refText : '';
+      return await runAi(deps, base, cfg, scenesRequest({ model: cfg.model, effort: cfg.effort, w, piece: p, n, dur, notes, voice: req.voice, memberNotes: req.notes, full, refText }), (answer) => cleanScenes(answer, { n, dur, model, full }));
     }
     // the writing's target ({ text: true }): a video piece with no scene is itself — its own idea and caption (the images of ai-images get null there)
     if (req.piece) { target = campaignTarget(c.state, req.piece, req.slide, { text: true }); if (!target) return json(400, { error: 'bad_request', field: 'piece' }); }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import {
   VIDEO_MODELS, modelOf, ratioOf, resolutionOf, clipSeconds, splitScenes, fitScenes, scenePrompt, clipArgs, chainedArgs, VOICES, ttsArgs, musicArgs, MUSIC_TYPES, mixPlan, nextMix,
-  videoPath, videoPathOk, parseVideo, jobView, scenesRequest, cleanScenes, MAX_SHOTS, CAMS,
+  videoPath, videoPathOk, parseVideo, jobView, scenesRequest, cleanScenes, MAX_SHOTS, CAMS, boardScene, boardPrompt, READ_QUESTION, readText,
 } from '../../supabase/functions/_shared/mkt-video.js';
 // The AI video's pure part (phase 9.5.5, decisions 57–61): the catalog models and their limits, the scenes and their fitting, the clip
 // and multi-shot prompts, the voice and music calls, the mix plan, the stored names, the requests, Claude's scenes.
@@ -152,4 +152,50 @@ test('mgArgs: a scene by its way — the start (and end) frame as keyframes, the
   // the seconds the model takes; the ratio nearest the size (4:5 → 3:4; one it has not → 9:16)
   assert.deepEqual([at(KL, 'image', { start: 's' }, { scene: { ...scene, d: 8 } }).duration, at(SD, 'image', { start: 's' }, { scene: { ...scene, d: 40 } }).duration], [10, 30]);
   assert.deepEqual([at(SD, 'text', {}, { size: '4:5' }).aspectRatio, at(KL, 'text', {}, { size: '4:5' }).aspectRatio], ['3:4', '9:16']);
+});
+
+// phase ط2 (Safwat 6 Dec — decisions 69–72): «فيديو كامل» — the storyboard as one scene, its prompt, one clip, the reference video read
+test('ط2: boardScene — the shots\' frames first in order then the product files (no repeat), the piece\'s seconds; a shot with no frame = null', () => {
+  const p = { dur: 12, refText: 'لقطة قريبة بطيئة', use: [{ t: 'file', path: C + '/p1.png' }, { t: 'product', id: 55 }, { t: 'link', url: 'https://x' }],
+    scenes: [{ img: C + '/s1.png', idea: 'الكنبة من بعيد', text: 'جديد', cam: 'زووم إن' }, { img: C + '/s2.png', idea: 'القماش قريب', cam: 'تلقائي' }] };
+  const vs = boardScene(p, { use: [{ t: 'file', path: C + '/s1.png' }, { t: 'file', path: C + '/m.png' }] });
+  assert.deepEqual(vs.refs, [{ t: 'file', path: C + '/s1.png' }, { t: 'file', path: C + '/s2.png' }, { t: 'file', path: C + '/p1.png' }, { t: 'product', id: 55 }, { t: 'file', path: C + '/m.png' }]);
+  assert.equal(vs.d, 12); assert.equal(vs.cam, 'تلقائي'); assert.equal(vs.refText, 'لقطة قريبة بطيئة');
+  assert.deepEqual(vs.board, [{ idea: 'الكنبة من بعيد', text: 'جديد', cam: 'زووم إن' }, { idea: 'القماش قريب', text: '', cam: 'تلقائي' }]);
+  assert.match(vs.idea, /لقطة 1 \(زووم إن\): الكنبة من بعيد · لقطة 2: القماش قريب/);
+  assert.equal(boardScene({ scenes: [{ img: C + '/a.png' }, { idea: 'x' }] }), null, 'a shot without its frame');
+  assert.equal(boardScene({ scenes: [] }), null); assert.equal(boardScene(null), null);
+});
+
+test('ط2: the storyboard\'s prompt — one continuous video, the shots in order with their camera (تلقائي = the best move), the reference video\'s words, no speech', () => {
+  const vs = boardScene({ dur: 10, idea: 'فيديو الكنبة', refText: 'حركة بطيئة ودافية', scenes: [{ img: C + '/a.png', idea: 'من بعيد', cam: 'تلقائي' }, { img: C + '/b.png', idea: 'قريب', cam: 'ثابتة' }] });
+  const t = scenePrompt(vs, { idea: 'فيديو الكنبة' }, { idea: 'عرض الشتا', goal: 'مبيعات' }, { audio: true });
+  assert.match(t, /ONE continuous video/); assert.match(t, /Shot 1 \(camera: the move that shows the product best\): «من بعيد»\. Shot 2 \(camera: static camera\): «قريب»\./);
+  assert.match(t, /A reference video, described \(in Arabic\).*حركة بطيئة ودافية/); assert.match(t, /no speech/); assert.match(t, /فيديو الكنبة/);
+  assert.equal(boardPrompt(vs, {}, {}, {}), boardPrompt(vs, {}, {}, {}), 'the same storyboard, the same prompt');
+  assert.doesNotMatch(boardPrompt(boardScene({ scenes: [{ img: 'x', idea: 'a' }] }), {}, {}, {}), /reference video/, 'no reference video, no line');
+});
+
+test('ط2: one clip — the mix plan takes the last whole clip (scene null) with no cut; read is a video action; the answer of video_analyze read as words', () => {
+  const jobs = [{ kind: 'clip', scene: null, status: 'done', creation_ref: 'old' }, { kind: 'clip', scene: null, status: 'done', creation_ref: 'c1' }, { kind: 'music', status: 'done', creation_ref: 'mu' }];
+  assert.deepEqual(mixPlan(jobs, [{}, {}, {}], 'full'), { clips: ['c1'], voice: null, music: 'mu', steps: ['music'] });
+  assert.deepEqual(mixPlan(jobs.slice(0, 2), [{}, {}], 'full'), { clips: ['c1'], voice: null, music: null, steps: [] }, 'the clip is the video');
+  assert.deepEqual(mixPlan([{ kind: 'clip', scene: 0, status: 'done', creation_ref: 'x' }], [{}], 'full'), { error: 'clips' }, 'a shot is no clip');
+  assert.deepEqual(parseVideo('read', { campaign_id: C, piece: 'V1' }), { req: { campaignId: C, piece: 'V1' } });
+  assert.equal(parseVideo('read', { campaign_id: 'x', piece: 'V1' }).error, 'bad_request');
+  assert.match(READ_QUESTION, /الكاميرا/);
+  assert.equal(readText({ structuredContent: { answer: '  لقطتين  ' } }), 'لقطتين');
+  assert.equal(readText({ structuredContent: { data: { summary: 'ملخص' } } }), 'ملخص');
+  assert.equal(readText({ content: [{ type: 'text', text: 'سطر 1' }, { type: 'image' }, { type: 'text', text: 'سطر 2' }] }), 'سطر 1\nسطر 2');
+  assert.equal(readText({ content: [{ type: 'text', text: 'x'.repeat(2000) }] }).length, 1500);
+  assert.equal(readText(null), '');
+});
+
+test('ط2: Claude\'s storyboard — the shots of ONE video with the reference video\'s words; its shots keep the split seconds (no clip fitting)', () => {
+  const r = scenesRequest({ model: 'm', effort: 'low', w: { idea: 'x' }, piece: { idea: 'y' }, n: 4, dur: 15, full: true, refText: 'إيقاع سريع' });
+  const t = r.messages[0].content[0].text;
+  assert.match(t, /Reference video \(described\): إيقاع سريع/); assert.match(t, /storyboard shots for ONE continuous 15-second video/);
+  assert.doesNotMatch(scenesRequest({ model: 'm', effort: 'low', w: {}, piece: {}, n: 2, dur: 10 }).messages[0].content[0].text, /storyboard|Reference video/);
+  const a = cleanScenes({ scenes: [{ idea: 'a', cam: 'ثابتة' }, { idea: 'b' }, { idea: 'c' }] }, { n: 3, dur: 10, model: 'kling-25', full: true });
+  assert.deepEqual(a.scenes.map((s) => s.d), splitScenes(10, 3).map((s) => s.d));
 });

@@ -12,16 +12,17 @@ const W = '00000000-0000-4000-8000-0000000000e1'; const ASK = '00000000-0000-400
 const NOW = '2026-12-06T10:00:00.000Z'; // noon in Cairo
 const AR = (live: boolean) => ({ live, from: '09:00', to: '22:00', outside: 'note', outsideText: 'برّه المواعيد', silenceH: 2, maxChain: 3, handoff: ['كلم حد'], dict: [],
   unk: { text: 'الفريق هيتواصل معاك', textEn: 'Our team will reach you', to: { customers: ['cs', 'all'], makers: ['vendors_followup', 'all'], team: ['admin', 'manager'] } } });
-function setup(live: boolean) {
+function setup(live: boolean, cap = 250, more: Record<string, any[]> = {}) {
   const graph: any[] = [];
   const db = fakeDb({
-    settings: [{ section: 'ar', data: AR(live) }, { section: 'cs', data: { auto: { daily: { wa1: 250, wa2: 150 } } } }],
+    settings: [{ section: 'ar', data: AR(live) }, { section: 'cs', data: { auto: { daily: { wa1: cap, wa2: 150 } } } }],
     cs_channels: [{ id: 'wa1', name: 'واتساب 1', audience: 'customers', kind: 'meta', status: 'connected' }],
     cs_customers: [{ id: CUST, phone: '01012345678', name: 'نهى عبد الرحمن', consent: true, auto_consent: true, created_from: 'orders' }],
     cs_conversations: [{ id: CONV, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: CUST, external_id: '01012345678', status: 'جديدة', last_in_at: NOW },
       { id: TCONV, seg: 'team', platform: 'whatsapp', channel: 'wa1', member_id: null, external_id: '01099999999', status: 'جديدة', last_in_at: NOW },
       { id: COMM, seg: 'comments', platform: 'facebook', channel: 'messenger', customer_id: CUST, external_id: 'p_1', status: 'جديدة', last_in_at: NOW }],
-    cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f1', conversation_id: CONV, kind: 'in', text: 'صباح الخير', created_at: NOW }],
+    cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f1', conversation_id: CONV, kind: 'in', text: 'صباح الخير', created_at: NOW }, ...(more.cs_messages ?? [])],
+    notif_ext_out: more.notif_ext_out ?? [],
     ar_items: [
       { id: W, aud: 'customers', kind: 'reply', name: 'رد ترحيبي', active: true, spec: { keys: ['صباح الخير'], keysEn: ['hello'], text: 'أهلًا يا {الاسم} 👋 تحب تسأل عن إيه؟', textEn: 'Welcome', first: true, after: { act: 'none' }, timing: { mode: 'instant' },
         choices: [{ label: 'سعر منتج', to: 'ask:products:details:price' }] } },
@@ -62,8 +63,7 @@ Deno.test('the switch on: the welcome sent on the number by its own link, the fi
 });
 
 Deno.test('nobody understood it: the choices once, then the team — learnt once, masked; a team number nobody has; the comments never', async () => {
-  const { db, deps, graph } = setup(true);
-  db.rows('cs_messages').push({ id: '00000000-0000-4000-8000-0000000000f2', conversation_id: CONV, kind: 'in', text: 'قبلها', created_at: '2026-12-06T09:00:00.000Z' });
+  const { db, deps, graph } = setup(true, 250, { cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f2', conversation_id: CONV, kind: 'in', text: 'قبلها', created_at: '2026-12-06T09:00:00.000Z' }] });
   const m = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'كلمني على 01012345678 بخصوص حاجة' }); assertEquals([m.what, m.code], ['menu', 'not_understood']);
   const l = db.rows('ar_learned'); assertEquals(l.length, 1); assert(!/\d/.test(l[0].message), l[0].message); assertEquals(l[0].how, 'menu');
   const h = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'كلمني على 01012345678 بخصوص حاجة' }); assertEquals([h.what, h.code], ['handoff', 'not_understood']);
@@ -71,4 +71,10 @@ Deno.test('nobody understood it: the choices once, then the team — learnt once
   const t1 = await arInbound(deps as any, { conversationId: TCONV, channel: 'wa1', text: 'مين معايا' }); assertEquals([t1.what, t1.code, t1.result], ['scope', 'not_member', 'sent']);
   const t2 = await arInbound(deps as any, { conversationId: TCONV, channel: 'wa1', text: 'تاني' }); assertEquals(t2.result, 'skipped');
   const n = graph.length; const cm = await arInbound(deps as any, { conversationId: COMM, channel: 'messenger', text: 'بكام' }); assertEquals(cm.code, 'seg'); assertEquals(graph.length, n);
+});
+
+Deno.test('the daily cap of a number counts every automatic line it sent today — the alerts\' messages and this engine\'s lines — not its runs', async () => {
+  const { deps, graph } = setup(true, 2, { notif_ext_out: [{ id: 1, ch: 'whatsapp', channel: 'wa1', result: 'sent', sent_at: '2026-12-06T08:00:00.000Z', title: '', at: '2026-12-06T08:00:00.000Z' }] });
+  const a = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'صباح الخير' }); assertEquals(a.result, 'sent'); // 1 + 1 = the cap
+  const b = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'كلم حد' }); assertEquals([b.result, b.code], ['skipped', 'cap']); assertEquals(graph.length, 1);
 });

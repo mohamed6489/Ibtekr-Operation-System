@@ -11,7 +11,7 @@
 import './ar-engine.js';
 import { cairoClock } from './cs-auto.js';
 import { firstName } from './agent-actions.js';
-import { autoCap, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
+import { autoCap, autoSentToday, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
 import { isWa } from './wa-numbers.js';
 
 type Json = Record<string, any>;
@@ -79,12 +79,14 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   if (!d.say.length) return await log(d.what, 'skipped', d.code ?? null, itemId, meta);
   if (isObj(customer) && (customer.blocked_at || customer.merged_into || customer.auto_consent === false)) return await log(d.what, 'skipped', 'blocked', itemId, meta);
 
-  // the daily cap of a WhatsApp number counts the engine's own sends today
+  // the daily cap of a WhatsApp number counts every automatic line it sent today — the old rules', this engine's (`meta.n` a run —
+  // autoSentToday) and the alerts' messages to makers / customers / members (notif_ext_out) — the same count notify reads
   const nums = await numbersOf(deps); const { settings } = await autoSettings(deps);
   if (isWa(conv.channel)) {
-    const [y, mo, dd] = c.day.split('-').map(Number); const start = new Date(Date.UTC(y, mo - 1, dd) - c.offset).toISOString(); // Cairo's midnight
-    const used = rows(await db.from('ar_runs').select('id').eq('channel', conv.channel).in('result', ['sent', 'queued']).gte('at', start).limit(5000)).length;
-    if (used + d.say.length > autoCap(settings, nums, String(conv.channel))) return await log(d.what, 'skipped', 'cap', itemId, meta);
+    const ch = String(conv.channel); const [y, mo, dd] = c.day.split('-').map(Number); const start = new Date(Date.UTC(y, mo - 1, dd) - c.offset).toISOString(); // Cairo's midnight
+    const ext = rows(await db.from('notif_ext_out').select('channel').eq('ch', 'whatsapp').in('result', ['queued', 'sent']).gte('sent_at', start).limit(5000)).filter((r) => String(r.channel ?? 'wa2') === ch).length;
+    const used = ((await autoSentToday(deps, nowMs))[ch] ?? 0) + ext;
+    if (used + d.say.length > autoCap(settings, nums, ch)) return await log(d.what, 'skipped', 'cap', itemId, meta);
   }
   let mgr = ''; if (isObj(member) && member.manager_id) { const { data: m } = await db.from('profiles').select('name').eq('id', member.manager_id).maybeSingle(); mgr = isObj(m) ? firstName(m.name) || String(m.name ?? '') : ''; }
   const vars: Json = { 'الاسم': firstName(customer?.name), 'العميل': firstName(customer?.name), 'المبتكر': String(vendor?.name ?? '').slice(0, 60), 'العضو': firstName(member?.name), 'المدير': mgr || 'مدير دورك' };

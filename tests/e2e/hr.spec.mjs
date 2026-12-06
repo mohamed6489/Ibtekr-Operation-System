@@ -152,6 +152,12 @@ test('the attendance log: the month day by day, a missing end fixed by hand on t
   expect(calls('hr_attendance_close').map((c) => [c.p_id, c.p_out, c.p_note])).toEqual([[open.id, '17:30', 'نسيت أسجل']]);
   expect(calls('hr_attendance_set')).toEqual([]); // the day's other sessions stay
   await expect(P(page).locator('tbody tr', { hasText: 'تصحيح' }).first()).toContainText('5:30 م');
+  // 2026-12-06-teacher-everything.md phase 2b: every row of the table opens its member's log — the admin with no salary too (it did nothing)
+  await P(page).locator('[data-hr-att-back]').click();
+  await P(page).locator('.hr-att tbody tr', { hasText: 'صفوت كمال' }).getByRole('button', { name: 'إجراءات صفوت كمال' }).click();
+  await page.getByRole('menuitem', { name: 'سجل العضو' }).click();
+  await expect(P(page).locator('[data-hr-att-back]')).toBeVisible();
+  await expect(P(page).getByRole('heading', { name: /سجل الحضور والانصراف — صفوت كمال/ })).toBeVisible();
 });
 
 test('the kit (decision 18 b): a form\'s first-field focus a tick later leaves a field already focused inside it — the text stays where it is typed', async ({ page }) => {

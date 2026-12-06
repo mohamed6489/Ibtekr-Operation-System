@@ -342,3 +342,22 @@ test('ز2: defaultOf reads the default for new campaigns against the catalog —
   for (const bad of [null, undefined, 'veo', [], {}, { tool: 'sora' }, { tool: 5 }]) assert.equal(V.defaultOf(bad), null);
   assert.deepEqual(plain(V.SIZES), ['9:16', '1:1', '4:5', '16:9']);
 });
+
+// phase ط1 (Safwat 6 Dec — decisions 64–66): the video's type instead of its way, the three tools shown, a model's durations
+test('ط1: the three types on their ways, an old campaign\'s type, the tools shown in Safwat\'s order, a model\'s durations', () => {
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  assert.deepEqual(plain(V.TYPES).map((t) => [t.id, t.label, t.way, t.soon]), [['chain', 'مشاهد متصلة', 'firstlast', false], ['apart', 'مشاهد منفصلة', 'image', false], ['full', 'فيديو كامل', 'refimg', true]]);
+  assert.deepEqual(['chain', 'apart', 'full', 'nope', undefined].map(V.typeWay), ['firstlast', 'image', 'refimg', 'image', 'image']);
+  // an old campaign: chained clips or a start + end frame = connected, the rest separate; «فيديو كامل» waits for ط2
+  assert.deepEqual([{ method: 'chained' }, { way: 'firstlast' }, { way: 'refimg' }, { way: 'text' }, {}, null, { type: 'apart', method: 'chained' }, { type: 'chain' }, { type: 'full' }].map(V.typeOf),
+    ['chain', 'chain', 'apart', 'apart', 'apart', 'apart', 'apart', 'chain', 'apart']);
+  assert.deepEqual(plain(V.SHOWN), ['magnific', 'space', 'higgsfield']);
+  assert.deepEqual(['magnific', 'space', 'higgsfield', 'veo', 'fal', 'runway', 'kling'].map(V.shown), [true, true, true, false, false, false, false]);
+  for (const id of V.SHOWN) for (const t of V.TYPES.filter((x) => !x.soon)) assert.ok(V.modelsFor(id, t.way).length, id + ' makes ' + t.id);
+  assert.deepEqual(plain(V.durations('magnific', 'kling-25')), [5, 10], 'fixed lengths');
+  assert.deepEqual(plain(V.durations('higgsfield', 'minimax/h3/image-to-video')), [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], 'every second of its range');
+  assert.deepEqual(plain(V.durations('higgsfield', 'minimax/hailuo-2.3/standard/image-to-video')), [6, 10]);
+  assert.deepEqual(plain(V.durations('nope', 'x')), []);
+  // every duration is one clipSeconds keeps as it is
+  for (const id of V.SHOWN) for (const m of V.tool(id).models) for (const d of V.durations(id, m.id)) assert.equal(V.clipSeconds(id, m.id, d), d, id + ' ' + m.id + ' ' + d);
+});

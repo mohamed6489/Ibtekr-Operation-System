@@ -6,7 +6,9 @@
      IBTeachMap.get(id)       → one entry;  IBTeachMap.named(name) → the entries with that name (the same card on several pages)
      IBTeachMap.detect(text)  → { id } of what is asked about, { id: 'here' } («الصفحة دي»), { id: 'menu' } (the system, no name) — or null
      IBTeachMap.find(id)      → the thing on the screen now (a card's head or box, a tab, the side menu's page) — or null
-     IBTeachMap.screen()      → what is on the screen now: { page, tab, sub, cards: [names] } (the completeness test, «اشرحلي الصفحة دي»)
+     IBTeachMap.screen()      → what is on the screen now: { page, tab, sub, cards: [names], buttons: [names] } (the completeness test, «اشرحلي الصفحة دي»)
+     buttons (phase 3): IBTeachData.BUTTONS — each page's action buttons by their words on the screen ('' = on every tab of the page) — and
+     IBTeachData.KIT — the kit's shared buttons and the families that repeat by the name inside them (a marker `sel` or a shape `pat`), once
      IBTeachMap.spec(id)      → how «وريني على الشاشة» walks to it (IBTourSteps builds the steps: the page, the tab, the card(s) looked at)
    Nothing here presses, types or saves anything — it reads the page. */
 (function (root, factory) {
@@ -24,6 +26,11 @@
   const shape = (s) => String(s == null ? '' : s).replace(/\s+—\s+[^—]*[\d٠-٩][^—]*$/, '').replace(/\s*\([\d٠-٩]+\)\s*$/, '').replace(MONTHS, '‹شهر›')
     .replace(/[\d٠-٩]+(?:[.,][\d٠-٩]+)*/g, '#').replace(/\s+/g, ' ').trim();
   const key = (s) => fold(shape(s));
+  // a button's name as the screen writes it (phase 3 — decision 7): its count, a lone number, a «(0)», its «+», its arrows and a «soon»
+  // tag are not part of it («+ دفعة منتجات جديدة» · «1 بيستخدمه دلوقتي» · «كل الاقتراحات (0) والقواعد» · «ربط soon»)
+  const bshape = (s) => shape(String(s == null ? '' : s).replace(/[‹›↗↙→←]/g, ' ').replace(/\s+soon\s*$/i, '')).replace(/\(\s*#\s*\)/g, ' ')
+    .replace(/(^|\s)#(?=\s|$)/g, ' ').replace(/^\s*\+\s*/, '').replace(/\s+/g, ' ').trim();
+  const bkey = (s) => fold(bshape(s));
 
   // ---------------------------------------------------------------- the map
   const D = () => w.IBTeachData || { PAGES: [], TERMS: [] };
@@ -63,7 +70,20 @@
       });
     });
     (src.TERMS || []).forEach((g) => put({ id: 'g:' + key(g.name), kind: 'term', page: '', name: g.name, text: g.text || '', also: g.also || [], tours: g.tours || [], where: g.where || [], path: ['معنى'] }));
-    built = out; built._set = !!sp; built.byId = byId; builtFrom = src;
+    // the buttons (phase 3): BUTTONS[page][where] — '' = the page's own (on every tab of it), 'tab' or 'tab › sub' = that tab's
+    const lost = []; const BT = src.BUTTONS || {};
+    Object.keys(BT).forEach((pid) => { const pe = byId['p:' + pid]; if (!pe) { lost.push(pid); return; }
+      Object.keys(BT[pid]).forEach((where) => {
+        const parts = where ? where.split(' › ') : []; const tn = parts[0] || ''; const sn = parts[1] || '';
+        const te = tn ? byId['t:' + pid + ':' + key(tn)] : pe; const owner = sn ? (te ? byId[te.id + '>' + key(sn)] : null) : te;
+        if (!owner) { lost.push(pid + ' › ' + where); return; }
+        (BT[pid][where] || []).forEach((b) => put({ id: 'b:' + pid + ':' + (tn ? key(tn) : '') + ':' + (sn ? key(sn) + ':' : '') + bkey(b.on || b.name), kind: 'button', page: pid, tab: tn, sub: sn,
+          name: b.name, on: b.on || b.name, text: b.text || '', also: b.also || [], tours: b.tours || [], cond: b.cond || '', path: pe.path.concat(tn ? [tn] : [], sn ? [sn] : [], [b.name]),
+          admin: pe.admin, parent: owner.id, sel: b.sel || '', every: !tn }));
+      }); });
+    // the kit's own buttons (and the families of buttons that repeat by the name inside them): once, wherever they are
+    (src.KIT || []).forEach((g) => put({ id: 'k:' + key(g.name), kind: 'kit', page: '', name: g.name, text: g.text || '', also: g.also || [], tours: g.tours || [], sel: g.sel || '', pat: g.pat || '', path: ['زراير السيستم'] }));
+    built = out; built._set = !!sp; built.byId = byId; built.lost = lost; builtFrom = src;
     return built;
   }
   const entries = () => build();
@@ -78,11 +98,12 @@
   const MEAN = /(^|\s)(يعني ايه|ايه معني|معني|ايه هو|ايه هي|what is|whats|what s|meaning)(\s|$)/; const WHERE = /(^|\s)(فين|where is|wheres|where s)(\s|$)/;
   const HERE = /(الصفحه|التاب|الشاشه) (دي|ده|اللي انا فيها|اللي قدامي)|(^|\s)اللي قدامي(\s|$)|this page/;
   const SYSTEM = /(^|\s)(السيستم|النظام|الصفحات|البرنامج)(\s|$)/;
+  const BTN_SAID = /(^|\s)(ال)?(زرار|زراير|زر|button|btn)(\s|$)/;
   const STOP = new Set(['ال', 'في', 'على', 'علي', 'من', 'عن', 'ده', 'دي', 'دا', 'اللي', 'و', 'يا', 'هو', 'هي', 'ايه', 'يعني', 'فين', 'بتاع', 'بتاعه', 'بتاعت', 'the', 'a', 'of', 'is', 'in']);
   const words = (s) => fold(s).split(' ').filter((x) => x && !STOP.has(x)).map((x) => (x.length > 3 && x.startsWith('ال') ? x.slice(2) : x));
   const wset = (L) => new Set(L.flatMap((x) => words(x)));
   const Q_WORDS = wset(['يعني ايه معني هو هي ده دي الحكايه فين بيعمل بتعمل بيعرض بتعرض بيوريني بتوريني فايده فايدته فايدتها لازمته لازمتها لزمته اشرح اشرحلي اشرحهولي اشرحهالي وضحلي عرفني explain what is whats s where wheres meaning']);
-  const FILL = wset(['بتاعي بتاعتي بتاعنا بالظبط كده ممكن لو سمحت عايز عاوز اعرف انا اقدر الاقي القي الاقيه الاقيها تقولي قولي لي ليا السيستم النظام الصفحه صفحه التاب تاب الكارت كارت الزرار زرار موجود موجوده مكان مكانه مكانها فيه فيها جوه بيبقي بيكون او please the page tab card button']);
+  const FILL = wset(['بتاعي بتاعتي بتاعنا بالظبط كده ممكن لو سمحت عايز عاوز اعرف انا اقدر الاقي القي الاقيه الاقيها تقولي قولي لي ليا السيستم النظام الصفحه صفحه التاب تاب الكارت كارت الزرار زرار الزراير زراير الزر زر لما بدوس عليه اضغط موجود موجوده مكان مكانه مكانها فيه فيها جوه بيبقي بيكون او please the page tab card button']);
   const ALONE = wset(['السيستم النظام الصفحات البرنامج الشاشه اللي قدامي فيها كله كلها']);
   const NOW_WORD = /^(ال)?(شغال|شغاله|نهارده|امبارح|بكره|متاخر|متاخره|مفتوح|مفتوحه|جديد|جديده|اخر|كل|عندي|عندنا)$/;
   // the old words a member may still say — the screen says the new ones (15 Nov: «طلب»; 1 Dec: «تخصيص التقارير»); read, never shown
@@ -106,6 +127,7 @@
         if (e.page && e.page === cur) score += 3;
         score += e.part ? 0 : e.kind === 'page' ? 3 : e.kind === 'tab' ? 2 : e.kind === 'term' ? (MEAN.test(t) ? 5 : WHERE.test(t) ? -1 : 0) : 1;
         if (e.mirror) score -= 2;
+        if (e.kind === 'button' || e.kind === 'kit' || (e.kind === 'card' && e.sel)) score += (BTN_SAID.test(t) ? 5 : -3) + (e.kind === 'kit' ? 1 : 0); // «فين الإعدادات» = the page; «زرار الإعدادات» = the button; the kit's own before another page's button of that name
         if (!best || score > best.score) best = { id: e.id, score, n };
       });
     });
@@ -138,9 +160,21 @@
   const tabName = (t) => ownText(t) || String(t.textContent || '').replace(/\s+/g, ' ').trim();
   const onTab = (l) => { const t = l ? [...l.querySelectorAll('[role="tab"]')].find((x) => x.getAttribute('aria-selected') === 'true') : null; return t ? shape(tabName(t)).replace(/\s*#$/, '').trim() : ''; };
   const pageNow = () => (w.IBPages && w.IBPages.current) || '';
+  // the page's action buttons (phase 3): the kit's buttons with a name (`.btn` by its words, `.icon-btn` by its aria-label) in the page's own
+  // area — never in a popup, a drawer, a menu, a table, an empty state or a tab list; the kit's shared ones (KIT: a marker or a family's
+  // shape) apart
+  const BTN = 'button.btn, button.icon-btn, a.btn';
+  const NOT_BTN = NOT_HEAD + ', [role="tablist"]';
+  const btnLabel = (el) => { const t = String(el.textContent || '').replace(/\s+/g, ' ').trim(); return el.classList.contains('icon-btn') || !t ? el.getAttribute('aria-label') || el.getAttribute('title') || t : t; };
+  const buttonsNow = () => rootsNow().flatMap((r) => [...r.querySelectorAll(BTN)]).filter((el) => vis(el) && !el.closest(NOT_BTN))
+    .map((el) => { const label = btnLabel(el); return { el, label, aria: el.getAttribute('aria-label') || '', key: bkey(label) }; }).filter((x) => x.key);
+  const kitRe = {}; const reOf = (g) => (kitRe[g.pat] = kitRe[g.pat] || new RegExp(g.pat));
+  // a family by the button's words or its aria-label («+ رد» = «رد ذكي جديد في «…»»)
+  const kitOf = (x) => (D().KIT || []).find((g) => (g.sel && x.el.matches(g.sel)) || (g.pat && (reOf(g).test(bshape(x.label)) || (x.aria && reOf(g).test(bshape(x.aria)))))) || null;
   function screen() {
     const L = tabLists(); const heads = headsNow();
-    return { page: pageNow(), tab: onTab(L[0]), sub: onTab(L[1]), cards: [...new Set(heads.map((x) => shape(x.name)))] };
+    return { page: pageNow(), tab: onTab(L[0]), sub: onTab(L[1]), cards: [...new Set(heads.map((x) => shape(x.name)))],
+      buttons: [...new Set(buttonsNow().filter((x) => !kitOf(x)).map((x) => bshape(x.label)))] };
   }
   // the thing on the screen for an entry: a card by its head (its whole box, or its head alone when taller than most of the screen),
   // a tab by its name, a page by the side menu's button; the entry's own selector when the screen names it otherwise (the orders page)
@@ -149,6 +183,10 @@
     if (e.kind === 'page') return d.querySelector('.sidebar .nav-item[data-page="' + (e.nav || e.page) + '"]') || mainEl();
     if (e.kind === 'tab' || e.kind === 'sub') { const L = tabLists(); const list = e.kind === 'tab' ? L[0] : L[1]; const k = key(e.name);
       return list ? [...list.querySelectorAll('[role="tab"]')].find((t) => key(tabName(t)).replace(/\s*#$/, '').trim() === k) || null : null; }
+    if (e.kind === 'kit') { const g = (D().KIT || []).find((x) => key(x.name) === key(e.name)); const hit = g ? buttonsNow().find((x) => kitOf(x) === g) : null;
+      if (hit) return hit.el; if (g && g.sel) for (const r of rootsNow()) { const x = [...r.querySelectorAll(g.sel)].find((el) => vis(el) && !el.closest(NOT_BTN)); if (x) return x; } return null; }
+    if (e.kind === 'button') { if (e.sel) { for (const r of rootsNow()) { const x = r.querySelector(e.sel); if (x && vis(x)) return x; } return null; }
+      const ks = [e.on || e.name].concat(e.also || []).map(bkey); const hit = buttonsNow().find((x) => ks.includes(x.key)); return hit ? hit.el : null; }
     if (e.kind !== 'card') return null;
     if (e.sel) { for (const r of (e.page === 'header' ? [d] : rootsNow())) { const x = r.querySelector(e.sel); if (x && vis(x)) return x; } return null; }
     const k = key(e.on || e.name); const hit = headsNow().find((x) => key(x.name) === k); if (!hit) return null;
@@ -161,7 +199,7 @@
     const P = get('p:' + e.page); if (!P) return null;
     const tabE = e.kind === 'tab' ? e : e.tab ? get('t:' + e.page + ':' + key(e.tab)) : null;
     // «اشرحلي التاب كله»: the cards always there (one shown only sometimes is asked about by itself — its step says why it may be missing)
-    const cards = all ? entries().filter((x) => x.kind === 'card' && !x.part && !x.cond && x.parent === e.id) : e.kind === 'card' ? [e] : [];
+    const cards = all ? entries().filter((x) => x.kind === 'card' && !x.part && !x.cond && x.parent === e.id) : e.kind === 'card' || e.kind === 'button' ? [e] : [];
     const look = (c) => ({ text: '«' + c.name + '»: ' + c.text, find: () => find(c.id), lost: c.cond ? 'مش ظاهر دلوقتي — ' + condWord(c.cond) + '.' : '' });
     return { page: e.page, nav: P.nav || e.page, navLabel: P.name, via: P.via || '', settings: e.settings ? { sec: e.settings, group: e.tab, label: e.secName || e.name, open: !!e.part } : null,
       tab: tabE && tabE.page !== 'settings' ? tabE.name : '', settingsTab: tabE && tabE.page === 'settings' ? tabE.name : '', sub: e.sub || '',
@@ -178,5 +216,5 @@
     const t = s.tab ? get('t:' + s.page + ':' + key(s.tab)) : null;
     return t ? t.id : pg.id;
   }
-  return { entries, get, named, detect, find, screen, spec, hereId, condWord, _key: key, _fold: fold, _shape: shape };
+  return { entries, get, named, detect, find, screen, spec, hereId, condWord, _key: key, _fold: fold, _shape: shape, _bkey: bkey, _bshape: bshape };
 });

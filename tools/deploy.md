@@ -3286,3 +3286,19 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    - `select data->>'live' as live, data->>'from' as from_, data->>'to' as to_ from settings where section = 'ar';` ← `false` · `09:00` · `22:00`.
    - افتح «الرد الآلي» بأدمن: التلات تابات بأعدادها والكروت، و«الإعدادات › التشغيل › الرد الآلي» بيفتح بلينكه.
 4. **`rls-live`:** `rls_autoreply_seed rls_autoreply_live`.
+
+#### 2.7.214 «الرد الآلي» عنصر في التنبيهات — قسم في الجرس بأنواعه وأوضاعه (`0224` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-alerts.md`)
+1. **انشر `notify` الأول** (الكتالوج بالعنصر `autoreply`، ومصادره في `notify/rules.ts` على `ar_approvals` / `ar_learned` / `ar_runs`، واللقطة
+   `_shared/ar-changes.js` — `sync_state` «ar_snapshot» / «ar_changes»). أول لفّة بتحفظ اللقطة من غير تنبيهات؛ قبل `0224` مفيش قاعدة
+   على العنصر فمفيش حاجة بتتكتب.
+2. **وبعدها طبّق `0224`**: القسم الرئيسي «الرد الآلي» (أيقونة `bot`) بعد «الرسائل» على طول (اللي بعده بيتأخر واحد)، وتحته «مستني موافقة» ·
+   «السيستم اتعلّم» · «الإرسال» · «تحديث»، و19 قاعدة — قاعدة لكل وضع — على الجرس بس، شغّالة، للإدارة وخدمة العملاء (و«مستني موافقة» +
+   العمليات والشحن ومتابعة المبتكرين)، «لحظي» ما عدا «اقتراحات مستنية قرارك» 10:00 ص. بيتعاد من غير تكرار.
+3. **ادمج** — الصفحة (الكتالوج ونسخة التقارير في «الإجراءات الذكية» — `IBAgentReady.READERS` و`FETCH.autoreply`).
+4. **اتأكد (قراية):**
+   - `select m.name, m.sort from notif_sections m where parent_id is null order by sort;` ← «الرد الآلي» بعد «الرسائل» على طول.
+   - `select s.name, count(*) from notif_rules r join notif_sections s on s.id = r.section_id where r.element = 'autoreply' group by s.name;` ←
+     مستني موافقة 5 · السيستم اتعلّم 2 · الإرسال 5 · تحديث 7.
+   - `select value from sync_state where key = 'ar_snapshot';` بعد لفّة `notify` ← لقطة فيها `i` بأرقام الردود الـ 197 (أسامي وبصمات بس).
+   - المحرك (المرحلة 3) لسه ماشتغلش، فـ «مستني موافقة» و«الإرسال» و«السيستم اتعلّم» فاضيين لحد ما يشتغل؛ «تحديث» بيشتغل على طول.
+5. **`rls-live`:** `rls_autoreply_alerts`.

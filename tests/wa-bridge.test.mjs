@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke , mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke , mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf } from '../services/wa-bridge/src/logic.js';
 import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
@@ -365,7 +365,7 @@ test('the media of a message: the kinds the inbox shows, by WhatsApp\'s own type
   assert.equal(mediaOf({ audioMessage: { mimetype: 'audio/ogg', viewOnce: true } }), null);
   assert.equal(mediaOf(null), null);
   const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /downloadMediaMessage\(wm, 'buffer', \{\}, \{ logger: quiet, reuploadRequest: sock\.updateMediaMessage \}\)/, 'Baileys\' own download, its debug lines silent');
+  assert.match(main, /downloadMediaMessage\(\{ \.\.\.wm, message: plainOf\(wm\.message\) \}, 'buffer', \{\}, \{ logger: quiet, reuploadRequest: sock\.updateMediaMessage \}\)/, 'Baileys\' own download, its debug lines silent');
   assert.match(main, /!sent\.fromMe && took && \(took\.kind !== 'duplicate' \|\| again > 0\) && mediaOf\(wm\.message\)/, 'only an incoming message the server just took — or one whose first answer was lost');
   assert.match(main, /callBig\('media', \{ channel, id, mime: md\.mime, data: /);
   assert.doesNotMatch(main, /log\.(info|warn|error)\([^)]*\b(buf|data|caption|text)\b/, 'nothing of a message or a file is logged');
@@ -393,4 +393,37 @@ test('a message the server did not take is tried again — a lost answer, a 5xx,
   assert.match(main, /inLine\(async \(\) => \{[\s\S]{0,200}deliver\(\(\) => call\('inbound', sent\), \{ alive: \(\) => !st\.stopped/, 'the incoming messages of a number go one after the other, each tried again');
   assert.match(main, /if \(inWaiting >= LINE_MAX\) \{ seen\.refused \+= 1; continue; \}/, 'the line is bounded');
   assert.doesNotMatch(main, /'inbound not taken[^']*'[^\n]*\b(text|jid|name|sent\.id)\b/, 'the log says a status and a try only');
+});
+
+test('a picture inside a wrapper the bridge did not open is a picture, and a shape it does not know says its parts\' names (Safwat 6 Dec — «[رسالة]» with no file)', () => {
+  const img = { imageMessage: { mimetype: 'image/jpeg', fileLength: 5000, caption: 'ده' } };
+  // the wrappers Baileys' own normalizeMessageContent opens: an album's picture / the HD copy, a view-once extension, a status
+  for (const w of ['associatedChildMessage', 'groupStatusMessage', 'groupStatusMessageV2']) {
+    assert.deepEqual(contentOf({ [w]: { message: img } }), { kind: 'image', text: 'ده' }, w);
+    assert.deepEqual(mediaOf({ [w]: { message: img } }), { mime: 'image/jpeg', size: 5000 }, w);
+    assert.deepEqual(plainOf({ [w]: { message: img } }), img, w);
+  }
+  assert.deepEqual(contentOf({ ephemeralMessage: { message: { associatedChildMessage: { message: img } } } }), { kind: 'image', text: 'ده' }, 'one inside the other');
+  assert.deepEqual(contentOf({ viewOnceMessageV2Extension: { message: { audioMessage: { mimetype: 'audio/ogg' } } } }), { kind: 'audio', text: '' });
+  assert.equal(mediaOf({ viewOnceMessageV2Extension: { message: { audioMessage: { mimetype: 'audio/ogg', fileLength: 100 } } } }), null, 'a view-once voice note stays on the phone');
+  assert.equal(mediaOf({ associatedChildMessage: { message: { viewOnceMessageV2: { message: img } } } }), null, 'view once at any depth');
+  // a video note, an animated sticker
+  assert.deepEqual(contentOf({ ptvMessage: { mimetype: 'video/mp4' } }), { kind: 'video', text: '' });
+  assert.deepEqual(mediaOf({ ptvMessage: { mimetype: 'video/mp4', fileLength: 9000 } }), { mime: 'video/mp4', size: 9000 });
+  assert.deepEqual(contentOf({ lottieStickerMessage: { message: { stickerMessage: { mimetype: 'application/was' } } } }), { kind: 'sticker', text: '' });
+  assert.equal(mediaOf({ lottieStickerMessage: { message: { stickerMessage: { mimetype: 'application/was' } } } }), null, 'not a type the inbox shows');
+  // an album's header, a pin, a poll's vote: nothing a person reads — the album's pictures follow as their own messages
+  for (const k of ['albumMessage', 'pinInChatMessage', 'keepInChatMessage', 'pollUpdateMessage', 'encReactionMessage']) assert.equal(contentOf({ [k]: { x: 1 }, messageContextInfo: {} }), null, k);
+  // a shape nobody knows: «other», with the names of its parts — WhatsApp's field names, never a value
+  const odd = { key: { remoteJid: '201012345678@s.whatsapp.net', id: '3EB0F1' }, messageTimestamp: 1762000000, message: { messageContextInfo: { a: 1 }, eventMessage: { name: 'سر' }, 'bad key!': 1, empty: null } };
+  const b = inboundOf('wa2', odd, new Map());
+  assert.equal(b.kind, 'other'); assert.equal(b.node, 'eventMessage');
+  assert.ok(!JSON.stringify(b).includes('سر'), 'no value of the message goes with the names');
+  assert.equal(nodesOf({ a1: {}, b2: {}, c3: {}, d4: {} }), 'a1,b2,c3', 'three names at most');
+  assert.equal(nodesOf({ ephemeralMessage: { message: { pollCreationMessageV3: {} } } }), 'pollCreationMessageV3', 'out of its wrappers');
+  assert.equal('node' in inboundOf('wa2', { key: odd.key, message: { conversation: 'نص' } }, new Map()), false, 'a known kind carries no names');
+  assert.equal('node' in inboundOf('wa2', { key: odd.key, message: { messageContextInfo: {} } }, new Map()), false, 'nothing to name');
+  // the download takes the message out of its wrappers
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /downloadMediaMessage\(\{ \.\.\.wm, message: plainOf\(wm\.message\) \}/);
 });

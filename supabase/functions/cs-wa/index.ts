@@ -28,7 +28,7 @@
 //   and wa_history { channel, days } (the ask: the number is unlinked, and what comes after the next scan is kept).
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { CLAIM_MS, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, cairoDayStart, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, normPhone, mediaTypeOf, outboxPlan, paceOk, parseHistory, parseInbound, parseMedia, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
+import { CLAIM_MS, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, cairoDayStart, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, kindMeta, normPhone, mediaTypeOf, outboxPlan, paceOk, parseHistory, parseInbound, parseMedia, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
 import { arInboundSafe } from '../_shared/ar-run.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -224,11 +224,11 @@ async function onInbound(deps: Deps, b: Json) {
   if (ev.fromMe) { // sent from the phone itself, or the echo of our own send: our claimed row with that text takes the id
     const { data: mine } = await deps.db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').eq('text', ev.text).is('external_id', null).not('claimed_at', 'is', null).limit(1);
     if (Array.isArray(mine) && isObj(mine[0])) { await deps.db.from('cs_messages').update({ external_id: ev.id, delivery: 'sent' }).eq('id', mine[0].id); return json(200, { result: 'ok', kind: 'own' }); }
-    const { error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'out', text: ev.text, author: null, external_id: ev.id, delivery: 'sent', meta: { echo: true, kind: ev.kind }, created_at: at });
+    const { error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'out', text: ev.text, author: null, external_id: ev.id, delivery: 'sent', meta: { echo: true, ...kindMeta(ev) }, created_at: at });
     if (error && error.code !== '23505') fail('cs_messages', error);
     return json(200, { result: 'ok', kind: 'echo' });
   }
-  const { error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.id, delivery: null, meta: { kind: ev.kind }, created_at: at });
+  const { error } = await deps.db.from('cs_messages').insert({ conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.id, delivery: null, meta: kindMeta(ev), created_at: at });
   if (error?.code === '23505') return json(200, { result: 'ok', kind: 'duplicate' });
   if (error) fail('cs_messages', error);
   const next = conv.fresh ? 'جديدة' : 'مستنية ردنا';

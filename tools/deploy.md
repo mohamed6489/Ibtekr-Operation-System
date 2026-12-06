@@ -3376,6 +3376,7 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. **انشر `ai-images` و`ai-content` و`mkt-publish`** (`_shared/test-mode.js` + `_shared/test-media.js` جوّاهم).
 3. **ادمج الـ PR** (الواجهة: `marketing.js` — `testBar` / `pay` / `c5` —، `adapter/marketing.js` — `testMode` / `CAMP_COLS` —، `test-mode-card.js` والكتلة 17 سطر واحد، `marketing.css`، `marketing-domain.js` — `PUB_ERRORS.test`).
 4. **اتأكد (ببلاش — ده الهدف):** «الإعدادات › الربط بالمنصات › الذكاء الاصطناعي و API» › «وضع الاختبار» › «شغّل»؛ «كامبين جديدة» › «خليها اختبار»؛ امشي الفلو كله — الكلام بالـ AI · صور البوستات · المشاهد · «توليد المشاهد» (السعر «اختبار — مفيش صرف») · «حدّث» لحد ما المقاطع تخلص · الصوت · الموسيقى · التجميع · الفيديو النهائي (بيج 3 ث) — وبعدين `select label, credits, cost_usd, tool from ai_runs order by id desc limit 10;` ← كلها «اختبار · …» بصفر ومن غير `tool`، وخطوة النشر مقفولة.
+5. **`0230_marketing_test_start.sql`** (المراجعة الأمنية — القرار 78): تريجر `mkt_campaigns_test_start` — الكامبين بتبقى «اختبار» بس والمفتاح شغّال وقبل ما يتجدول منها حاجة. طبّقه بـ `apply_migration`؛ مفيش دالة ولا واجهة اتغيّرت. اتأكد: `select count(*) from pg_trigger where tgname = 'mkt_campaigns_test_start';` ← `1`.
 
 
 #### 2.7.225 «الرد الآلي» شغّال للمبتكرين بس الأول (`liveFor` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 24؛ مفيش migration)
@@ -3400,7 +3401,14 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **التأكد:** في لوج الـ API نداءات `rpc/cs_customers_list` بتنزل من ~100 في ربع الساعة وقت الزحمة لنداءات قليلة (تحميل كامل كل 5 دقايق للصفحة بالكتير).
 4. **الرجوع:** revert للـ commit — التحديث بيرجع كامل مع كل إشارة.
 
-#### 2.7.228 «الرد الآلي» — المحرك ب (4ب): استفسارات المبتكرين من بياناتهم هم (صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القرارات 25–28؛ مفيش migration)
+#### 2.7.228 الجسر 1.2.2 — الصورة اللي كانت بتوصل «[رسالة]» من غير ملف (صفوت 6 ديسمبر — «لو حد بعتلي صورة مبتظهرش»)
+الخطة `docs/superpowers/plans/2026-12-06-wa-incoming-media.md` القرار 7. **مافيش migration** — `cs-wa` والجسر (الترتيب مش مهم: الجسر الجديد مع `cs-wa` القديم بيتجاهل `node`، والعكس زي قبل).
+1. **الدمج**، ثم «Deploy functions» لـ **`cs-wa`**.
+2. **الجسر على السيرفر** (مرة — فيه كمان 1.2.1 بتاعة §2.7.226، فمش محتاج `wa-bridge-9`): ارفع `wa-bridge-10.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-10.tar.gz && cd wa-bridge && sudo bash setup.sh` — بيحتفظ بالـ `.env` والجلسة المربوطة.
+3. **التأكد:** `sudo docker compose logs | grep starting` ← `"version":"1.2.2"`. ورسالة لسه بتظهر «[رسالة]»: `select meta->>'node' from cs_messages where meta->>'kind' = 'other' order by created_at desc limit 5` بيقول شكلها.
+4. **الرجوع:** `wa-bridge-9.tar.gz` (أو `-8`) بنفس الأمر.
+
+#### 2.7.229 «الرد الآلي» — المحرك ب (4ب): استفسارات المبتكرين من بياناتهم هم (صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القرارات 25–28؛ مفيش migration)
 1. **انشر التلاتة** (`_shared/ar-answer.js` + `_shared/ar-read.ts` + `_shared/ar-engine.js` + `_shared/ar-run.ts` جوّاهم): `cs-wa` · `cs-whatsapp` · `cs-channel`
    (أي رقم مبتكرين — QR أو Meta)، و`notify` (كلمات `choose_period` / `nothing` بس). القرايات كلها بالـ `service_role` على المبتكر بتاع
    المحادثة (`cs_conversations.vendor_id`) — مفيش RPC جديد.

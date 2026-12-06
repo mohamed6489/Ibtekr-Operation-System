@@ -52,7 +52,10 @@
   const rowOf = (el) => (el.closest ? el.closest('tr, .row, [role="row"], li') : null) || el;
   const rowMenu = (text, pick) => S(text || 'اضغط «⋮» على الصف اللي عايزه.', () => { const L = all(ROW); return (pick && L.find((b) => pick(rowOf(b), b))) || L[0] || null; }, { any: ROW, hint: 'أي صف — اللي عليه العلامة أو غيره' });
   const myName = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return me && me.name ? String(me.name) : ''; };
-  const notMe = (row, b) => { const n = myName(); return !n || !((b.getAttribute('aria-label') || '') + ' ' + (row.textContent || '')).includes(n); }; // a member's own row has no «حذف»
+  // a member's own row has no «حذف» — known by the row's own name (its ⋮'s label, else its member cell), not the whole row: «المدير
+  // المباشر» in «الفريق» names me on the rows of the members I manage (Safwat 6 Dec)
+  const notMe = (row, b) => { const n = myName(); if (!n) return true; const lab = (b.getAttribute('aria-label') || '').replace(/^إجراءات\s*/, '').trim();
+    return !(lab || ((row.querySelector ? row.querySelector('.mlink') : null) || row).textContent || '').includes(n); };
   const pendingReq = (row) => /طلب جديد/.test(row.textContent || ''); // a maker whose withdrawal request waits
   const MAKER = 'main table tbody tr .vendor-cell, main .kv-list .list-card .vendor-cell'; // the table — on a phone its cards
   const makerRow = S('اضغط على اسم المبتكر اللي عايزه.', () => one(MAKER), { any: MAKER + ', main .kv-list .list-card', skip: () => !!drawer(), hint: 'أي مبتكر في الجدول' }); // his file open = done

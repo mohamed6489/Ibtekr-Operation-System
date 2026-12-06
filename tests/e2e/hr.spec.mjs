@@ -63,13 +63,22 @@ test('«الموارد البشرية» is open: the team from the server (the t
   await expect(table.locator('tbody tr', { hasText: 'مشاهد تجريبي' })).toContainText('موقوف');
   const offToday = dow(T) === 5 || dow(T) === 6; const after17 = cairoMin() > 17 * 60; // no day of hers today: absent once her shift is over
   await expect(table.locator('tbody tr', { hasText: 'منى حسن' })).toContainText(offToday ? 'راحة أسبوعية' : after17 ? 'غائب' : 'انصراف ناقص أمس');
-  await expect(table.locator('tbody tr', { hasText: 'هدى سمير' })).toContainText('10:00 ص – 6:00 م');
   // the owner 12 Nov (every table): the picture at the right with the name next to it, aligned to the start; a long name cut with «…»
   await expect(table.locator('thead th.c-person')).toHaveCount(1);
   expect(await table.locator('tbody tr td:has(> .mlink)').first().evaluate((td) => getComputedStyle(td).textAlign)).toBe('start');
   const cut = await table.locator('tbody tr .mlink b').first().evaluate((b) => { b.textContent = 'عبد القادر علي عبد القادر محمد الشرقاوي الكبير المصري'; return [getComputedStyle(b).textOverflow, b.scrollWidth > b.clientWidth]; });
   expect(cut).toEqual(['ellipsis', true]);
   await expect(table.locator('tbody tr .mlink b').nth(1)).toHaveAttribute('title', /\S/);
+  // Safwat 6 Dec (2026-11-12-hr-rebuild.md decision 11): «الفريق» = the members' data; the day's attendance moved to «سجل الحضور والانصراف»
+  // — the same table shape with the team's names
+  for (const x of ['الدور', 'المدير المباشر', 'تاريخ التعيين', 'رصيد الإجازات', 'الحالة اليوم']) await expect(table.locator('thead')).toContainText(x);
+  for (const x of ['الدوام', 'حضور', 'انصراف', 'ساعات اليوم', 'ساعات الشهر', 'أوفر تايم']) await expect(table.locator('thead')).not.toContainText(x);
+  await P(page).getByRole('tab', { name: 'سجل الحضور والانصراف' }).click();
+  const att = P(page).locator('.hr-table.hr-att');
+  await expect(att.locator('tbody tr')).toHaveCount(6);
+  for (const x of ['الدوام', 'حضور', 'انصراف', 'ساعات اليوم', 'ساعات الشهر', 'أوفر تايم', 'الحالة اليوم']) await expect(att.locator('thead')).toContainText(x);
+  await expect(att.locator('tbody tr', { hasText: 'هدى سمير' })).toContainText('10:00 ص – 6:00 م');
+  await expect(att.locator('tbody tr', { hasText: 'منى حسن' })).toContainText(offToday ? 'راحة أسبوعية' : after17 ? 'غائب' : 'انصراف ناقص أمس');
   await expect(P(page).locator('[role=tab]', { hasText: 'الطلبات' })).toHaveCount(0); // the rebuild: the requests live in «طلبات الفريق»
   // the owner 12 Nov: the day's cards moved to «نظرة عامة» (the team tab keeps its table)
   await expect(P(page).locator('[data-hr-today]')).toHaveCount(0);
@@ -119,7 +128,12 @@ test('the owner 12 Nov — ops (hr.view P) has no «سجل الحركات» tab 
 
 test('the attendance log: the month day by day, a missing end fixed by hand on that session (hr_attendance_close — decision 24) and the day closed', async ({ page }) => {
   await openHr(page);
-  await P(page).getByRole('tab', { name: 'سجل الحضور' }).click();
+  await P(page).getByRole('tab', { name: 'سجل الحضور والانصراف' }).click();
+  // decision 11: the members' table first; ⋮ «سجل العضو» opens her day by day, «كل الأعضاء» goes back
+  await P(page).locator('.hr-att tbody tr', { hasText: 'منى حسن' }).getByRole('button', { name: 'إجراءات منى حسن' }).click();
+  await page.getByRole('menuitem', { name: 'سجل العضو' }).click();
+  await expect(P(page).locator('[data-hr-att-back]')).toBeVisible();
+  await expect(P(page).locator('.hr-att')).toHaveCount(0);
   await pick(page, P(page), 'log-m', 'العضو: منى حسن');
   if (W1.slice(0, 7) !== T.slice(0, 7)) { // comments decision 75: the month list is the system's period picker — last month by its own dates
     await P(page).locator('[data-hr-att-period] .date-field').click();
@@ -380,7 +394,7 @@ test('ops (hr.view P, no team of her own, no salaries): herself only, no «ال�
 test('every tab and sub-tab draws without a page error (the calendar, the payroll, the evaluations, the staff reports, the log)', async ({ page }) => {
   await openHr(page);
   const tab = (name) => page.getByRole('tab', { name });
-  for (const sub of ['سجل الحضور', 'تقويم الفريق', 'الفريق']) { await P(page).getByRole('tab', { name: sub, exact: true }).click(); await expect(P(page).locator('.panel')).toBeVisible(); }
+  for (const sub of ['سجل الحضور والانصراف', 'تقويم الفريق', 'الفريق']) { await P(page).getByRole('tab', { name: sub, exact: true }).click(); await expect(P(page).locator('.panel')).toBeVisible(); }
   await expect(P(page)).toContainText('هدى سمير');
   await P(page).getByRole('tab', { name: 'تقويم الفريق' }).click();
   await P(page).getByRole('button', { name: 'التالي ›' }).click(); await P(page).getByRole('button', { name: 'النهارده' }).click();

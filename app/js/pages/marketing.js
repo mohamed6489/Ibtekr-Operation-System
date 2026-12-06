@@ -418,7 +418,7 @@
     // the owner 13 Nov (decision 10 of docs/superpowers/plans/2026-11-13-owner-ui-batch.md): no «ملفات إضافية» on a new campaign (an old one's
     // extra files stay as they were)
     const est = W.estimate(c, IMGM()); const w = wallet();
-    const sum = U.InlineNote({ kind: w.balance != null && est > w.balance ? 'warning' : 'info', children: h('span', { 'data-cw-est': String(est) }, 'التكلفة المتوقعة لصور الكامبين كلها تقريبًا ' + K.n0(est) + ' كريديت' + vEstText(c) + ' · ' + (w.balance != null ? 'رصيدك ' + K.n0(w.balance) + ' كريديت' : 'اتصرف الشهر ده ' + K.n0(w.used) + ' كريديت') + '. التكلفة الفعلية بتظهر قبل كل توليد، والكتابة بالـ AI مابتصرفش كريدت.') });
+    const sum = U.InlineNote({ kind: w.balance != null && est > w.balance ? 'warning' : 'info', children: h('span', { 'data-cw-est': String(est) }, (camp.test ? 'اختبار — مفيش صرف (الأرقام شكل الحساب بس): ' : '') + 'التكلفة المتوقعة لصور الكامبين كلها تقريبًا ' + K.n0(est) + ' كريديت' + vEstText(c) + ' · ' + (w.balance != null ? 'رصيدك ' + K.n0(w.balance) + ' كريديت' : 'اتصرف الشهر ده ' + K.n0(w.used) + ' كريديت') + '. التكلفة الفعلية بتظهر قبل كل توليد، والكتابة بالـ AI مابتصرفش كريدت.') });
     return [goal, idea, media, err.media ? U.InlineNote({ kind: 'error', children: err.media }) : null, sum,
       Foot(1, 4, cback, 'متابعة للبناء', async () => { camp.tried1 = true; if (Object.keys(W.validateDetails(c)).length) { R(); K.toast('كمّل البيانات الناقصة', 'error'); return; }
         camp.pieces = W.buildPieces(c, camp.pieces); if (!(await ensureCampaign())) return; go('marketing-campaign-2'); autoFill(); }, !can().create)];
@@ -1281,7 +1281,7 @@
   function GenAll() {
     if (st.step !== 2) return null; ensurePieces(); const g = genAllPlan();
     if (!g.jobs.length) return Button({ size: 'sm', icon: 'check', label: 'كله اتولد', disabled: true, attrs: { 'data-cw-genall': 'done' } });
-    return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI‏ · ' + K.n0(g.cost) + ' كريديت', disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
+    return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI‏ · ' + (camp.test ? 'اختبار' : K.n0(g.cost) + ' كريديت'), disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
       onClick: async () => {
         // the owner 15 Nov: the texts the AI writes on the way (empty pieces, scenes) take the member's instructions first
         let plan = g; if (g.texts) { const a = await window.IBAIAsk({ title: 'ولّد الكل بالـ AI', intro: 'الكلام الفاضي في القطع بيتكتب الأول بالتعليمات دي، وبعدها الصور (هتأكد الكريدت).' }); if (!a) return; plan = genAllPlan(a.notes); }

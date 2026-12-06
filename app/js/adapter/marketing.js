@@ -405,7 +405,9 @@
   // ---------- the video (9.5.5, decisions 57–64): the bridge's jobs through ai-images; the page polls while a piece has open jobs ----------
   const VIDEO_WHY = { not_linked: 'اربط حساب Magnific الأول من «إعدادات الصور» في المنتجات', busy_piece: 'فيه مهام لسه شغالة على الفيديو ده — استنى تخلص', clips: 'ولّد كل المشاهد الأول',
     image: 'ولّد صورة المشهد الأول', scenes: 'وزّع المشاهد الأول', scene: 'المشهد ده مش موجود', piece: 'القطعة دي مش فيديو — احفظ وجرّب تاني', text: 'اكتب نص الفويس أوفر', voice: 'اختار الصوت', type: 'اختار نوع الموسيقى', path: 'الملف مش مرفوع', role: 'نوع الملف مش معروف',
-    tool: 'مقاطع «Magnific (الـ Space)» بتتعمل على Magnific نفسه: «ابعت لـ Magnific» في البناء وبعدها «هات النتائج»', via: 'اختار الأداة اللي هتعمل التعليق الصوتي',
+    tool: 'مقاطع «Magnific (الـ Space)» بتتعمل على Magnific نفسه: «ابعت لـ Magnific» في البناء وبعدها «هات النتائج»',
+    board: 'وافق على الستوري بورد في «البناء» الأول', source: 'ارفع الفيديو المرجعي الأول (MP4)', // phase ط2 — «فيديو كامل»
+    via: 'اختار الأداة اللي هتعمل التعليق الصوتي',
     image_type: 'Kling بياخد صورة المشهد JPG أو PNG بس — ولّدها أو ارفعها بالشكل ده', // video tools phase E
     // phase F (Higgsfield): a scene's source video, Genjutsu's style, a model the catalog does not know, a clip that cannot be cancelled
     source: 'الموديل ده بيشتغل على فيديو أصلي — ارفع فيديو للمشهد أو اختار مقطع اتعمل قبل كده', preset: 'اختار ستايل Genjutsu الأول من «أداة الفيديو»',
@@ -474,6 +476,17 @@
     return { ok: true, tool: String(b.tool || ''), model: String(b.model || ''), unit: String(b.unit || ''), amount: n(b.amount), seconds: Array.isArray(b.seconds) ? b.seconds.map(Number) : [], cap: n(b.cap), used: n(b.used), parts: parts.length ? parts : null };
   }
   const videoMusic = (cid, piece, type) => videoCall('video_music', cid, piece, { type }, 'music');
+  // phase ط2 (decision 71): a «فيديو كامل»'s reference video read by AI into words (free — Magnific's video_analyze); the words never logged
+  async function videoRead(cid, piece) {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    if (!cid) return { ok: false, reason: 'invalid', message: 'احفظ الكامبين الأول' };
+    await flush(cid);
+    const r = await invoke('ai-images', { action: 'video_read', campaign_id: cid, piece });
+    log('video.read', piece + (r.ok ? '' : ' · ' + (r.code || r.reason)), cid);
+    if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
+    const t = String((r.body || {}).text || '').trim().slice(0, 1500);
+    return t ? { ok: true, text: t } : { ok: false, reason: 'ai_error', message: 'Magnific ماردّش بقراية الفيديو — جرّب تاني' };
+  }
   const videoAssemble = (cid, piece) => videoCall('video_assemble', cid, piece, {}, 'assemble');
   const videoPoll = (cid, piece) => videoCall('video_poll', cid, piece, {}, null);
   // video tools phase F (Higgsfield): a clip still in Higgsfield's queue cancelled there for real; Genjutsu Restyle's styles from
@@ -1765,7 +1778,7 @@
 
   window.IBMarketing = { load, ensure, clear, state: () => st, can, campaigns, posts, templates, getPost, wallet, credits, open, create, save, saveSoon, flush, forget, archive,
     upload, uploadTemplate, url, cachedUrl, blob, product, refLink, checkFile, generate, magnificStatus, magnificSend, magnificFetch, edit, write, schedule, move, caption, published, remove, pause, resume,
-    videoClip, videoVoice, videoMusic, videoAssemble, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, videoCancel, videoPresets, uploadSource, campaignVideos,
+    videoClip, videoVoice, videoMusic, videoRead, videoAssemble, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, videoCancel, videoPresets, uploadSource, campaignVideos,
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,

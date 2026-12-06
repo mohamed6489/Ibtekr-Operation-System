@@ -56,7 +56,7 @@
     const out = []; const m = c.media;
     const keep = (id, mk) => out.push(old[id] && old[id].kind === mk().kind ? old[id] : Object.assign(mk(), { id }));
     const vids = VIDEO_SOON ? 0 : m.video.count;
-    for (let i = 1; i <= vids; i++) keep('V' + i, () => Object.assign(blank('فيديو'), { n: i, size: m.video.size, model: m.video.model, way: m.video.way || 'image', dur: m.video.dur, res: '1080p', sceneCount: 3, scenes: [], method: 'separate', music: { src: 'library', type: 'دافية هادية', file: '' }, voice: { mode: 'ai', voice: 'm-eg-1', text: '', file: '' }, clips: 0, assembled: false, video: null }));
+    for (let i = 1; i <= vids; i++) keep('V' + i, () => Object.assign(blank('فيديو'), { n: i, size: m.video.size, model: m.video.model, way: m.video.way || 'image', dur: m.video.dur, res: '1080p', sceneCount: 3, scenes: [], method: m.video.type === 'full' ? 'full' : 'separate', music: { src: 'library', type: 'دافية هادية', file: '' }, voice: { mode: 'ai', voice: 'm-eg-1', text: '', file: '' }, clips: 0, assembled: false, video: null }));
     for (let i = 1; i <= m.post.count; i++) keep('P' + i, () => Object.assign(blank('بوست'), { n: i, size: m.post.size, model: m.post.model }));
     for (let i = 1; i <= m.carousel.count; i++) keep('C' + i, () => Object.assign(blank('كاروسيل'), { n: i, size: m.carousel.size, model: m.carousel.model, slides: Array.from({ length: m.carousel.slides }, (_, k) => Object.assign(blank('شريحة'), { n: k + 1 })) }));
     for (let i = 1; i <= c.extra.count; i++) keep('X' + i, () => Object.assign(blank('ملف إضافي'), { n: i, size: '1080x1080', model: c.extra.model }));
@@ -182,7 +182,11 @@
     const n = SCENE_NEEDS[sceneWay(p, s)];
     return (!n.img || !!s.img) && (!n.end || !!s.end) && (!n.src || !!(s.src && s.src.path)) && (!n.idea || !!String(s.idea || '').trim()) && (!n.refs || sceneRefCount(p, s, ctx) > 0);
   }
+  // phase ط2 (decision 69 — «فيديو كامل»): the scenes are the storyboard's shots — each its frame, and the storyboard approved
+  const fullBoard = (p) => p.method === 'full';
+  const boardReady = (p) => p.scenes.length > 0 && p.scenes.every((s) => !!s.img);
   function built(p, ctx) {
+    if (p.kind === 'فيديو' && fullBoard(p)) return boardReady(p) && !!(p.board && p.board.ok);
     if (p.kind === 'فيديو') return p.scenes.length > 0 && p.scenes.every((s) => sceneReady(p, s, ctx));
     if (p.kind === 'كاروسيل') return !!p.img && p.slides.every((s) => !!s.img);
     return !!p.img;
@@ -691,7 +695,7 @@
     return { q: named.slice(0, 80), days };
   }
 
-  const api = { SPACE_IMG, sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
+  const api = { SPACE_IMG, fullBoard, boardReady, sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
     adLibraryUrl, competitorPage, competitorRow, draftOf, trendEmbed,
     campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
     PUBLISHABLE, PUB_KINDS, MAX_IMAGES, PL_KEY, pubText, notReady, publishable, pubImages, isVideoPath, igFit, jpegSize, isJpeg, PUB_ERRORS, pubError, seenSt, engOf, postTotals, SRC_LABEL,

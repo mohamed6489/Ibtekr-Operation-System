@@ -11,7 +11,7 @@ import { filesLine } from '../../supabase/functions/_shared/agent-files.js';
 import { agentImagePath, agentTitle, campaignGenPath, campaignPathOk, campaignTarget, cleanAgent, cleanBuyer, cleanMarketing, parseAgent, stoppedIn, parseAgentImage, parseBuyer, parseCampaign, parseCampaignEdit, parseMarketing, campaignTargets, flowKey, campaignRefs, placeImage, mediaModelOf, SPACE_IMG } from '../../supabase/functions/_shared/marketing.js';
 import { BUYER_DEFAULTS, MAX_STEP, budgetPlan, rulesPatch } from '../../supabase/functions/_shared/mkt-ads.js';
 import { PLATFORMS as AD_PLATFORMS, linkAccount, linkPublic, linkReady, parseLink, platformOf } from '../../supabase/functions/_shared/mkt-ads-link.js';
-import { MAX_OPEN_JOBS, cleanScenes, jobView, mixPlan, nextMix, parseVideo, videoPath } from '../../supabase/functions/_shared/mkt-video.js';
+import { MAX_OPEN_JOBS, boardScene, cleanScenes, jobView, mixPlan, nextMix, parseVideo, videoPath } from '../../supabase/functions/_shared/mkt-video.js';
 import { creditsFor } from '../../supabase/functions/_shared/ai-images.js';
 import '../../supabase/functions/_shared/video-tools.js'; // the campaign's video tools (2026-11-30-video-tools.md, phase A) — sets globalThis.IBVideoTools
 const VT = globalThis.IBVideoTools;
@@ -744,7 +744,7 @@ function mktAi(c, b) {
       if (H.aiFail) return failWith(H.aiFail);
       const n = Number.isInteger(vp.sceneCount) ? vp.sceneCount : 3;
       const raw = H.scenesAnswer ? H.scenesAnswer(vp) : { scenes: Array.from({ length: n }, (_, i) => ({ idea: ['لقطة قريبة على نقشة المنتج', 'إيد الصانعة وهي بتشتغل', 'القعدة كاملة بنور العصاري', 'تفاصيل الخامة', 'اللوجو على خلفية كريم'][i % 5], text: ['دفا الشتا', 'مشغولة يدويًا', '', 'Art craft', 'ibtekr.club'][i % 5], cam: ['زوم بطيء', 'ثابتة', 'تحريك يمين', 'ماكرو', 'ثابتة'][i % 5] })), voice: p.req.voice ? 'الدفا الحقيقي من إيد صانعة مصرية — اطلب قطعتك من إبتكر.' : '' };
-      H.seq += 1; return json(200, { result: 'ok', ...cleanScenes(raw, { n, dur: Number(vp.dur) || 15, model: vp.model }), model: 'claude-opus-5-5', cost_usd: 0.004, run_id: H.seq });
+      H.seq += 1; return json(200, { result: 'ok', ...cleanScenes(raw, { n, dur: Number(vp.dur) || 15, model: vp.model, full: vp.method === 'full' }), model: 'claude-opus-5-5', cost_usd: 0.004, run_id: H.seq });
     }
     let target = null;
     if (p.req.campaignId) {
@@ -1130,7 +1130,20 @@ function mktVideo(c, b, campaign) {
   const vm = (camp.state.w && camp.state.w.media && camp.state.w.media.video) || {};
   const tool0 = VT.tool(vm.tool) ? vm.tool : def ? def.tool : (T.legacy || 'magnific');
   const model0 = VT.canon(tool0, piece.model) || (!VT.tool(vm.tool) && def ? (VT.toolWays(tool0).includes('image') ? VT.modelFor(tool0, 'image', def.model) || def.model : def.model) : VT.model(tool0, '').id); // campaignTool: the default's model
-  const scenes0 = Array.isArray(piece.scenes) ? piece.scenes : [];
+  let scenes0 = Array.isArray(piece.scenes) ? piece.scenes : [];
+  // phase ط2 (decisions 69–71, the server's fullPiece / videoRead): «فيديو كامل» — the approved storyboard as one scene (its frames then the
+  // product photos the references), its clip scene null; the reference video read into words (H.readText, a read — free)
+  const full = VT.typeOf(vm) === 'full';
+  if (action === 'read') {
+    if (!(piece.src && H.objects.has(piece.src.path))) return json(400, { error: 'bad_request', field: 'source' });
+    if (!H.bridge) return json(503, { error: 'not_linked', status: 401 });
+    H.reads = (H.reads || 0) + 1; return json(200, { result: 'ok', text: H.readText || 'لقطتين: واحدة قريبة على القماش وواحدة من بعيد للقعدة، حركة بطيئة ونور دافي' });
+  }
+  if (full && (action === 'quote' || action === 'clip')) {
+    if (!(piece.board && piece.board.ok === true)) return json(400, { error: 'bad_request', field: 'board' });
+    const vs = boardScene(piece, vm); if (!vs) return json(400, { error: 'bad_request', field: 'image' });
+    scenes0 = [vs]; if (action === 'clip') p.req.scene = 0; else p.req.scenes = [0];
+  }
   // phase ز (decisions 37 and 38): a scene's own way, tool and model when they stand, else the campaign's — the server's scenePick
   const pickOf = (k) => { const sp = (scenes0[k] || {}).pick; if (sp && VT.tool(sp.tool)) { const mid = VT.canon(sp.tool, String(sp.model || '')); if (mid && VT.supports(sp.tool, mid, sp.way)) return { tool: sp.tool, model: mid, way: sp.way }; }
     return { tool: tool0, model: model0, way: VT.wayOf(tool0, model0, vm.way || '') }; };
@@ -1184,14 +1197,14 @@ function mktVideo(c, b, campaign) {
   const add = (row) => { const j = { id: H.videoJobs.reduce((m, x) => Math.max(m, x.id), 0) + 1, campaign_id: camp.id, piece: piece.id, scene: null, creation_ref: null, status: 'running', url: null, path: null, bytes: null, duration: null, error: null, data: {}, created_by: u.id, created_at: now, updated_at: now, done_at: null, polls: 0, ...row }; H.videoJobs.push(j); H.writes.push({ table: 'mkt_video_jobs', op: 'insert', id: j.id, kind: j.kind, scene: j.scene }); return j; };
   const ref = (k) => k + '-' + (++H.seq);
   const view = (j) => jobView(j);
-  const scenes = Array.isArray(piece.scenes) ? piece.scenes : [];
+  const scenes = full && action === 'clip' ? scenes0 : Array.isArray(piece.scenes) ? piece.scenes : [];
   if (action === 'clip') {
     const mgm = VT.model('magnific', piece.model); const chained = piece.method === 'chained' && !!(mgm && mgm.mg && mgm.mg.multishot) && scenes.every((_, i) => { const x = pickOf(i); return x.tool === 'magnific' && x.way === 'image' && x.model === mgm.id; });
     if (!scenes.length) return json(400, { error: 'bad_request', field: 'scenes' });
     if (!chained && (p.req.scene == null || !scenes[p.req.scene])) return json(400, { error: 'bad_request', field: 'scene' });
     if (open().length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: open().length });
     const frame = chained ? scenes[0] : scenes[p.req.scene]; if (chained && !campaignPathOk(camp.id, frame.img)) return json(400, { error: 'bad_request', field: 'image' });
-    return json(200, { result: 'ok', ...(usdNeed != null ? { usd: usdNeed } : {}), job: view(add({ kind: 'clip', scene: chained ? null : p.req.scene, creation_ref: ref('clip'), data: { model: chained ? piece.model || 'seedance-2.5' : model, way: pk.way, duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : 'separate', ...(direct ? { provider: tool } : {}), ...(usdNeed != null ? { hf_state: 'queued', usd: usdNeed } : {}), ...(tool === 'fal' ? { audio, usd: creditsOf([p.req.scene]).amount } : {}), ...(tool === 'runway' || tool === 'kling' ? { audio, credits: creditsOf([p.req.scene]).amount } : {}) } })) });
+    return json(200, { result: 'ok', ...(usdNeed != null ? { usd: usdNeed } : {}), job: view(add({ kind: 'clip', scene: chained || full ? null : p.req.scene, creation_ref: ref('clip'), data: { model: chained ? piece.model || 'seedance-2.5' : model, way: pk.way, duration: chained ? scenes.reduce((a, s) => a + (s.d || 0), 0) : frame.d, method: chained ? 'chained' : full ? 'full' : 'separate', ...(direct ? { provider: tool } : {}), ...(usdNeed != null ? { hf_state: 'queued', usd: usdNeed } : {}), ...(tool === 'fal' ? { audio, usd: creditsOf([p.req.scene]).amount } : {}), ...(tool === 'runway' || tool === 'kling' ? { audio, credits: creditsOf([p.req.scene]).amount } : {}) } })) });
   }
   // «إلغاء» (phase F): a Higgsfield clip still in its queue cancelled on Higgsfield — its dollars back on the cap; one that started cannot be
   if (action === 'cancel') {

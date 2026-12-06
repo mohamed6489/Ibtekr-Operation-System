@@ -1426,6 +1426,10 @@
     // here = the live tutorial on the screen (IBTour) — the panel steps aside for it — and his card in the chat; one he doesn't know = the list
     const tt = window.IBTourSteps && window.IBTour && window.IBTeacher ? window.IBTourSteps.detect(t) : '';
     if (tt) { const TC = window.IBTeacher; ai.msgs.push({ role: 'ai', text: tt === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار وأنا أوريهالك على الشاشة خطوة بخطوة:' : TC.lead ? TC.lead(tt) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: tt }); sys(); aiDraw(); if (tt !== 'menu') aiTour(tt); return; } // 1 Dec phase 5: lead() — «محتاج الأدمن» for a settings tour that is not the member's
+    // 6 Dec (2026-12-06-teacher-everything.md decision 3): «يعني إيه / فين / بيعمل إيه / اشرحلي» about a page, a tab or a card = the
+    // teacher's answer from the system's map (IBTeacher.place) — where it is, what it shows, «وريني على الشاشة» (a live tour, aiTour)
+    const pa = window.IBTeacher && window.IBTeacher.ask ? window.IBTeacher.ask(t) : null;
+    if (pa) { ai.msgs.push({ role: 'ai', text: pa.lead, place: pa.id }); sys(); aiDraw(); return; }
     const ht = window.IBHowTo ? window.IBHowTo.detect(t) : '';
     if (ht) { ai.msgs.push({ role: 'ai', text: ht === 'menu' ? 'أشرحلك أنهي حاجة؟ اختار من دول وأوريك الخطوات بصور من السيستم:' : window.IBHowTo.GUIDES[ht].title + ' — خطوة خطوة بصور من السيستم:', howto: ht }); sys(); aiDraw(); return; }
     // ask-popups decision 1 (2026-11-28-ask-popups.md — Safwat 28 Nov): a report asked = «املا التفاصيل من اللينك ده» and its popup (IBReportAsk),
@@ -1488,6 +1492,7 @@
       if (m.tour && window.IBTeacher) { const TC = window.IBTeacher; // decision 2: his card (start it again, the written steps) or the list to pick from
         kids.push(m.tour === 'menu' ? TC.menu((id) => { ai.msgs.push({ role: 'user', text: window.IBTourSteps.titleOf(id) }); ai.msgs.push({ role: 'ai', sys: true, text: TC.lead ? TC.lead(id) : 'هشرحهالك على الشاشة نفسها — اتبع العلامة الدهبي:', tour: id }); aiDraw(); aiTour(id); })
           : TC.card(m.tour, { start: (id) => aiTour(id), open: (id) => { if (aiPanel && !aiPanel.hidden && window.matchMedia('(max-width: 767px)').matches) aiToggle(false); TC.openPlace(id); } })); } // phase 5: «افتح المكان في الإعدادات» (a phone's full-page panel steps aside)
+      if (m.place && window.IBTeacher && window.IBTeacher.place) kids.push(window.IBTeacher.place(m.place, { start: (id) => aiTour(id) })); // 6 Dec: the teacher's answer about a place
       if (m.howto && window.IBHowTo) { const HT = window.IBHowTo;
         kids.push(m.howto === 'menu' ? HT.menu((gid) => { ai.msgs.push({ role: 'user', text: HT.GUIDES[gid].title }); ai.msgs.push({ role: 'ai', sys: true, text: HT.GUIDES[gid].title + ' — خطوة خطوة بصور من السيستم:', howto: gid }); aiDraw(); }) : HT.card(m.howto)); }
       if ((m.repAsk || m.rep) && window.IBReportAsk) { const RA = window.IBReportAsk;

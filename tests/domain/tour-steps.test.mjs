@@ -86,7 +86,7 @@ test('the settings map = the settings page\'s tabs and cards in order; every sec
   const map = TS.settingsMap();
   assert.deepEqual(map.map((g) => [g.group, g.sections.map((s) => s.id)]), PAGE);
   const all = map.flatMap((g) => g.sections.flatMap((s) => s.tours));
-  assert.equal(all.length, 43); assert.equal(new Set(all).size, 43); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2) · 42: «إزاي أضيف رد سريع» (its quick replies — 2026-12-06-teacher-everything.md phase 2) · 43: «إزاي أضيف رقم واتساب» (phase 2b)
+  assert.equal(all.length, 44); assert.equal(new Set(all).size, 44); // 44: «إزاي أظبط أدوات صور الكامبين» (phase ي2) · 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec — «واجهة التنبيهات») · 40: «إزاي أظبط الفيديو» (video tools ز2) · 41: «إزاي أظبط الرد الآلي» (2026-12-06-autoreply-live.md phase 2) · 42: «إزاي أضيف رد سريع» (its quick replies — 2026-12-06-teacher-everything.md phase 2) · 43: «إزاي أضيف رقم واتساب» (phase 2b)
   for (const g of map) for (const s of g.sections) { assert.ok(s.tours.length >= 1, s.name);
     for (const id of s.tours) { assert.ok(TS.ids().includes(id), id); assert.ok(TS.titleOf(id).startsWith('إزاي'), id); assert.ok(TS.textsOf(id).length >= (s.id === 'quick' ? 3 : 5), id + ' walks from the side menu');
       assert.match(TS.textsOf(id)[0], /افتح «الإعدادات» من القايمة|اضغط «إجراءات سريعة» فوق/, id); } }

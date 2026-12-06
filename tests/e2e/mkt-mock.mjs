@@ -13,6 +13,7 @@ import { BUYER_DEFAULTS, MAX_STEP, budgetPlan, rulesPatch } from '../../supabase
 import { PLATFORMS as AD_PLATFORMS, linkAccount, linkPublic, linkReady, parseLink, platformOf } from '../../supabase/functions/_shared/mkt-ads-link.js';
 import { MAX_OPEN_JOBS, boardScene, cleanScenes, jobView, mixPlan, nextMix, parseVideo, videoPath } from '../../supabase/functions/_shared/mkt-video.js';
 import { creditsFor } from '../../supabase/functions/_shared/ai-images.js';
+import '../../supabase/functions/_shared/image-tools.js'; // the campaign's image tools (phase ي2) — sets globalThis.IBImageTools
 import '../../supabase/functions/_shared/video-tools.js'; // the campaign's video tools (2026-11-30-video-tools.md, phase A) — sets globalThis.IBVideoTools
 const VT = globalThis.IBVideoTools;
 import { refName, refUrl } from '../../supabase/functions/_shared/ref-link.js';
@@ -132,6 +133,9 @@ export function mktState(opts = {}) {
     // linked with the bridge, no caps; Higgsfield's cap in dollars — phase F), hfUsd = Higgsfield's own price for a clip (USD, its
     // /estimate), hfPresets = Genjutsu's styles, hfStarted = its cancel answers «already started»; opts.mktVideoToolsHeld = the list's
     // answer waits until the test lets it go (mktToolsGo) — the answer landing at a moment the test chooses
+    // phase ي2: opts.mktImageTools = { linked: [tools], def: { post, carousel }, caps, paused, usd: { tool: price } } (default: none linked —
+    // the old «موديل الصور»), imgPending = the next image of a tool answers pending (its run asked again by campaign_fetch)
+    imageTools: opts.mktImageTools || null, imgPending: !!opts.mktImgPending, imgRuns: {}, imgQuotes: [],
     videoTools: opts.mktVideoTools || null, hfUsd: opts.mktHfUsd == null ? 0.25 : Number(opts.mktHfUsd), toolsHeld: !!opts.mktVideoToolsHeld, toolsWait: [],
     hfPresets: opts.mktHfPresets || [{ id: '0a1b2c3d-1111-4222-8333-444455556666', name: 'Anime' }, { id: '0a1b2c3d-7777-4888-9999-aaaabbbbcccc', name: 'Claymation' }], hfStarted: !!opts.mktHfStarted,
     adsFail: null,
@@ -194,7 +198,7 @@ export function mktRoute(c) {
   if (sto && sto[1] && method === 'GET') { const obj = H.objects.get(decodeURIComponent(sto[2])); return obj ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': obj.type || 'image/png' }, body: PNG_1PX }) : json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' }); }
   if (fn && path === '/functions/v1/mkt-publish') return mktPublish(c, c.body());
   if (fn && path === '/functions/v1/mkt-ads') return mktAds(c, c.body());
-  if (fn) { const b = c.body(); if (path === '/functions/v1/ai-images' ? !(['campaign', 'campaign_edit', 'agent_image', 'ref_link', 'bridge_campaign', 'bridge_campaign_fetch', 'trend_thumbs'].includes(b.action) || /^video_/.test(String(b.action))) : !['marketing', 'buyer', 'agent', 'trends', 'kb', 'competitor_brief'].includes(b.action)) return null; return mktAi(c, b); }
+  if (fn) { const b = c.body(); if (path === '/functions/v1/ai-images' ? !(['campaign', 'campaign_edit', 'agent_image', 'ref_link', 'bridge_campaign', 'bridge_campaign_fetch', 'trend_thumbs', 'image_tools', 'image_quote', 'campaign_fetch'].includes(b.action) || /^video_/.test(String(b.action))) : !['marketing', 'buyer', 'agent', 'trends', 'kb', 'competitor_brief'].includes(b.action)) return null; return mktAi(c, b); }
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
   if (!u) return sto ? json(401, { statusCode: '401', error: 'Unauthorized', message: 'invalid JWT' }) : refuse(401, '42501', 'permission denied');
   const view = hasPerm(u, 'marketing.view') !== 'N'; const create = hasPerm(u, 'marketing.create') === 'F'; const publish = hasPerm(u, 'marketing.publish') === 'F';
@@ -844,9 +848,40 @@ function mktAi(c, b) {
     H.calls[H.calls.length - 1].url = url.href;
     return json(200, { result: 'ok', path, name: refName(url) });
   }
-  const parsed = b.action === 'campaign' ? parseCampaign(b) : parseCampaignEdit(b); if ('error' in parsed) return json(400, parsed);
+  // phase ي2 / ي3 as ai-images answers them: the linked image tools, a piece's price on its tool, a pending image asked again
+  const IT = globalThis.IBImageTools; const IMT = H.imageTools || {};
+  if (b.action === 'image_tools') return json(200, { result: 'ok', linked: IMT.linked || [], def: IMT.def || { post: null, carousel: null }, caps: IMT.caps || { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }, paused: IMT.paused || {}, live: null });
+  if (b.action === 'campaign_fetch') {
+    const run = H.imgRuns[Number(b.run_id)]; if (!run || run.by !== u.id) return json(404, { error: 'not_found' });
+    if (run.done) return json(409, { error: 'closed', status: 'ok' });
+    if (H.imgPending) return json(200, { result: 'pending', run_id: Number(b.run_id), provider: run.tool });
+    run.done = true; H.objects.set(run.path, { type: 'image/png', size: 68, by: u.id });
+    return json(200, { result: 'ok', bucket: 'marketing', path: run.path, paths: [run.path], credits: 0, run_id: Number(b.run_id) });
+  }
+  const parsed = b.action === 'campaign' || b.action === 'image_quote' ? parseCampaign(b) : parseCampaignEdit(b); if ('error' in parsed) return json(400, parsed);
   const req = parsed.req; const camp = campaign(req.campaignId); if (!camp) return json(404, { error: 'not_found' });
   const t = campaignTarget(camp.state, req.piece, req.slide); if (!t) return json(400, { error: 'bad_request', field: 'piece' });
+  const md = t.kind === 'كاروسيل' ? camp.state.w.media.carousel : t.kind === 'بوست' ? camp.state.w.media.post : null;
+  const pk = md && t.kind !== 'فيديو' ? IT.pickOf(t.piece, md) : null;
+  const isTest = camp.state.test === true;
+  const pano = pk && b.pano === true && t.kind === 'كاروسيل' && req.slide === -1 && IT.typeOf('carousel', md.type) === 'pano' ? 1 + (t.piece.slides || []).length : null;
+  if (b.action === 'image_quote') {
+    H.imgQuotes.push({ piece: req.piece, slide: req.slide, pano: !!pano, tool: pk ? pk.tool : null, model: pk ? pk.model : null });
+    if (!pk) return json(200, { result: 'ok', tool: null });
+    const mo = IT.model(pk.tool, pk.model); const tl = IT.tool(pk.tool);
+    const amount = tl.unit === 'free' ? 0 : (IMT.usd && IMT.usd[pk.tool] != null ? IMT.usd[pk.tool] : mo.usd != null ? mo.usd : pk.tool === 'magnific' ? 40 : null);
+    const cap = (IMT.caps || {})[pk.tool] || {};
+    return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: tl.unit === 'credits' ? 'credits' : tl.unit === 'free' ? 'free' : 'usd', amount, cap: cap.cap == null ? null : cap.cap, used: cap.used || 0, ...(isTest ? { test: true } : {}) });
+  }
+  if (pk && b.action === 'campaign') {
+    if (pk.tool === 'space') return json(409, { error: 'space' });
+    if (!(IMT.linked || []).includes(pk.tool)) return json(503, { error: 'not_configured', configured: false, provider: pk.tool });
+    H.calls[H.calls.length - 1].tool = pk.tool; H.calls[H.calls.length - 1].pickModel = pk.model; H.calls[H.calls.length - 1].pano = pano; H.calls[H.calls.length - 1].type = md.type || null;
+    H.seq += 1; const path = pano ? campaignGenPath(camp.id, req.piece, null, 'panomk' + H.seq, 'png', false) : campaignGenPath(camp.id, req.piece, req.slide, 'mk' + H.seq, 'png', false);
+    if (H.imgPending && (pk.tool === 'magnific' || pk.tool === 'higgsfield')) { H.imgRuns[H.seq] = { by: u.id, tool: pk.tool, path }; return json(200, { result: 'pending', run_id: H.seq, provider: pk.tool, ...(isTest ? { test: true } : {}) }); }
+    H.objects.set(path, { type: 'image/png', size: 68, by: u.id });
+    return json(200, { result: 'ok', bucket: 'marketing', path, paths: [path], credits: 0, run_id: H.seq, ...(isTest ? { test: true } : {}) });
+  }
   const edit = b.action === 'campaign_edit';
   if (edit && !campaignPathOk(camp.id, t.target.img)) return json(400, { error: 'bad_request', field: 'image' });
   if (req.end && t.kind !== 'فيديو') return json(400, { error: 'bad_request', field: 'end' });

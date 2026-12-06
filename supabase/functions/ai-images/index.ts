@@ -176,10 +176,13 @@ const styleOf = (rules: Json | null, section: string, shot: number | null = null
 // the reservation (0025 ai_image_run_start): the throttle, the credit cap and the pending row in one locked step — the cap is never
 // checked here and reserved there, so two parallel calls cannot both pass it
 // phase ط3 (decision 74): a test campaign's run — its row kept (the label says «اختبار»), no throttle, no cap, nothing reserved
+// — the member's throttle kept (ai_run_start with nothing reserved and no cap), so a test campaign is no way around it
 async function testRun(deps: Deps, row: Json) {
-  const { data, error } = await deps.db.from('ai_runs').insert({ ...row, label: line('اختبار · ' + String(row.label ?? ''), 200), status: 'pending', credits: 0, cost_usd: 0 }).select('id').single();
-  const id = Number(isObj(data) ? data.id : NaN);
-  return !error && Number.isInteger(id) ? { result: 'ok' as const, id } : { result: 'error' as const };
+  const { data, error } = await deps.db.rpc('ai_run_start', { p_row: { ...row, label: line('اختبار · ' + String(row.label ?? ''), 200) }, p_cap: null, p_reserve: 0, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
+  if (error || !isObj(data)) return { result: 'error' as const };
+  const id = Number(data.id);
+  if (data.result === 'ok' && Number.isInteger(id)) return { result: 'ok' as const, id };
+  return { result: data.result === 'busy' ? 'busy' as const : 'error' as const };
 }
 async function startRun(deps: Deps, row: Json, credits: number, capCredits: number | null) {
   if (deps.test) return await testRun(deps, row);
@@ -1660,7 +1663,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     // phase ح (decision 56): the Magnific tools' models are its live list — set before any action that reads the catalog
     if (LIVE_ACTIONS.includes(action) && who.mkt) await liveCatalog(deps, action === 'video_tools' && args.fresh === true && who.admin);
     // phase ط3 (decisions 73–74): a test campaign's actions run on test-mode.js's tools — the same flow, nothing asked of a tool or spent
-    if (TEST_ACTIONS.includes(action) && await testCampaign(deps, args)) return withTest(await route(testDeps(deps), who, action, args));
+    if (TEST_ACTIONS.includes(action) && who.mkt && await testCampaign(deps, args)) return withTest(await route(testDeps(deps), who, action, args));
     return await route(deps, who, action, args);
   } catch (e) {
     console.error('ai-images failed', e instanceof Error ? e.name : typeof e);

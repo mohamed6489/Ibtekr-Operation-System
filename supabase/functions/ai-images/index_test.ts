@@ -2252,10 +2252,13 @@ Deno.test('phase ط2 — «فيديو كامل» on the Space (decision 72): an 
 // phase ط3 (Safwat 6 Dec — decisions 73–74): a test campaign (state.test = true) runs the whole flow on the test tools — the image, the
 // price, the clip, the poll to its file, the cut and the final — in the real tools' shapes; nothing asked of the real bridge (its live
 // list read aside), no credit and no cap counted, every answer says test: true
+// phase ط3: the test runs go through ai_run_start (the throttle kept, nothing reserved) — the fake answers it with a pending row
+const runStart = (deps: any) => { (deps.db as any).rpc = ((orig) => async (name: string, args: any) => { if (name !== 'ai_run_start') return orig(name, args); const { data } = await deps.db.from('ai_runs').insert({ created_at: NOW, ...args.p_row, status: 'pending', credits: 0, cost_usd: args.p_reserve }).select('id').single(); return { data: { result: 'ok', id: data.id }, error: null }; })((deps.db as any).rpc); return deps; };
 Deno.test('phase ط3: a test campaign — image, price, clip, poll, assembly on the test tools; no real tool asked, no credit, test: true', async () => {
   const seed: any = structuredClone(VID_SEED); seed.mkt_campaigns[0].test_used = false; const st = seed.mkt_campaigns[0].state; st.test = true; Object.assign(st.w.media.video, { tool: 'magnific', type: 'apart', way: 'image' });
   st.pieces[0].music = { src: 'none' }; st.pieces[0].voice = { mode: 'none' };
   const F = videoBridge(); const { deps, db, storage } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES }, replies: [] });
+  runStart(deps);
   const real = () => F.bridge.calls.filter((c: any) => c.name && c.name !== 'video_models_list').map((c: any) => c.name);
   const img = await vcall(deps, 'campaign', { slide: 0 });
   assertEquals([img.res.status, img.body.test, img.body.credits], [200, true, 0], JSON.stringify(img.body));
@@ -2284,6 +2287,7 @@ Deno.test('phase ط3: a test campaign on Higgsfield, its reference video read, a
   const seed: any = structuredClone(VID_SEED); seed.mkt_campaigns[0].test_used = false; const st = seed.mkt_campaigns[0].state; st.test = true;
   Object.assign(st.w.media.video, { tool: 'higgsfield', type: 'apart', way: 'image' }); Object.assign(st.pieces[0], { model: 'minimax/h3/image-to-video', src: { path: SRC, name: 'مرجع' } });
   const F = videoBridge(); const { deps, storage } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES, ['marketing/' + SRC]: MP4 } }); // no Higgsfield key at all
+  runStart(deps);
   const q = await vcall(deps, 'video_quote'); assertEquals([q.res.status, q.body.test, q.body.parts[0].tool], [200, true, 'higgsfield'], JSON.stringify(q.body));
   const c = await vcall(deps, 'video_clip', { scene: 0 }); assertEquals([c.res.status, c.body.job.data.provider], [200, 'higgsfield'], JSON.stringify(c.body));
   const p = await vcall(deps, 'video_poll'); const j = p.body.jobs.find((x: any) => x.kind === 'clip');
@@ -2291,6 +2295,7 @@ Deno.test('phase ط3: a test campaign on Higgsfield, its reference video read, a
   const r = await vcall(deps, 'video_read'); assertEquals([r.res.status, r.body.test], [200, true]); assert(/^اختبار/.test(r.body.text));
   // the Space: the scenes recorded, then a test image on each and a test clip of each — once
   st.w.media.video.tool = 'space'; const S = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES } });
+  runStart(S.deps);
   const sent = await call(S.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
   assertEquals([sent.res.status, sent.body.test, sent.body.targets, sent.body.url], [200, true, 2, null], JSON.stringify(sent.body));
   const got = await call(S.deps, { action: 'bridge_campaign_fetch', campaign_id: CMP }, 'jwt-mkt');

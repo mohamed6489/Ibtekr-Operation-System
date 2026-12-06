@@ -128,7 +128,7 @@
       h('div', { class: 'conn-row', 'data-mk-conn': '' }, W.PLATFORMS.map((n) => h('div', { class: 'conn', 'data-conn-pl': n }, h('b', null, n), PL_TAG(n, cn)))),
       cn ? h('div', { class: 'mk-auto', 'data-mk-auto': cn.autopublish ? 'on' : 'off' }, Tag(cn.autopublish ? 'success' : 'neutral', cn.autopublish ? 'النشر التلقائي شغّال' : 'النشر التلقائي متوقف'),
         h('span', { class: 't-small help' }, cn.autopublish ? 'البوستات اللي عليها «انشر» بتتنشر لوحدها في ميعادها' : 'وهو متوقف مفيش بوست بيتنشر من السيستم — داونلود بس'),
-        isAdmin() ? Button({ size: 'sm', type: cn.autopublish ? 'default' : 'primary', label: cn.autopublish ? 'وقّف النشر التلقائي' : 'شغّل النشر التلقائي', attrs: { 'data-mk-auto-toggle': '' }, onClick: () => toggleAuto(!cn.autopublish) }) : null) : null,
+        isAdmin() ? Button({ size: 'sm', type: st.view === 'campaign' ? 'text' : cn.autopublish ? 'default' : 'primary', label: cn.autopublish ? 'وقّف النشر التلقائي' : 'شغّل النشر التلقائي', attrs: { 'data-mk-auto-toggle': '' }, onClick: () => toggleAuto(!cn.autopublish) }) : null) : null,
       needs ? U.InlineNote({ kind: 'warning', children: 'الربط محتاج صلاحية النشر والأرقام — الأدمن يربط نفس الصفحة تاني مرة واحدة ويوافق على الصلاحيات الجديدة (الرسايل في خدمة العملاء مابتقفش).',
         action: isAdmin() ? Button({ type: 'text', size: 'sm', label: 'اربط تاني', attrs: { 'data-mk-relink': '' }, onClick: relink }) : null }) : null], acts);
   }
@@ -231,24 +231,47 @@
   // anything in it, it stays a test one (0229 — mkt_campaigns_test_keep): «إلغاء الاختبار» asks the server first
   const TM = { on: null, asked: false };
   const testOn = () => { if (!TM.asked && MK() && MK().testMode) { TM.asked = true; MK().testMode().then((v) => { TM.on = v === true; if (TM.on || camp.test) R(); }); } return TM.on === true; };
-  const scheduledOf = () => (camp.id && MK() && MK().posts ? MK().posts().filter((x) => x.campaignId === camp.id && x.status !== 'اتحذف').length : 0);
-  function testStart() {
-    if (scheduledOf()) { K.toast('الكامبين دي فيها بوستات اتجدولت — الاختبار لكامبين لسه ماتجدولش منها حاجة', 'error'); return; }
-    K.confirm({ title: 'تخلّي الكامبين دي «اختبار»؟', okLabel: 'خليها اختبار',
-      text: 'كل حاجة هتتعمل محاكاة بنفس الخطوات والأدوات: الكلام والصور والمقاطع والصوت والتجميع — من غير ما أي أداة تتسأل ومن غير صرف. النشر والجدولة مقفولين فيها (التحميل شغّال). وأول ما يتعمل فيها حاجة بتفضل اختبار على طول.',
-      onOk: async () => { camp.test = true; if (await ensureCampaign()) persist(0); K.toast('الكامبين بقت «اختبار» — مفيش صرف ولا نشر', 'success'); R(); } });
+  // phase ي1 (Safwat 6 Dec — «زر الاختبار … toggle … اقفل او افتح الاختبار ف اي وقت»; his answers: off = what the test made is taken
+  // out and made again for real, the texts stay; on over posts in the plan = those posts paused): a switch on the server
+  // (mkt_campaign_test_set — 0231). A campaign not saved yet turns test on the page and is saved with it (the 0230 trigger checks it).
+  const scheduledOf = () => (camp.id && MK() && MK().posts ? MK().posts().filter((x) => x.campaignId === camp.id && (x.status === 'مجدول' || x.status === 'فشل')).length : 0);
+  function testTake(state) {
+    const s = state || {};
+    Object.assign(camp, { w: Object.assign(W.defaults(), s.w || {}), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || camp.rtab, mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true });
+    camp.vjobs = {};
   }
-  async function testStop() {
-    if (camp.id) { const r = await MK().open(camp.id); if (r.ok && r.campaign && r.campaign.testUsed) { K.toast('اتعمل في الكامبين دي حاجة وهي اختبار — بتفضل اختبار على طول (ابدأ كامبين جديدة للحقيقي)', 'error'); return; } }
-    camp.test = false; persist(0); K.toast('الكامبين رجعت عادية', 'success'); R();
+  async function testFlip(on) {
+    if (TM.busy) return;
+    if (!camp.id) { if (on) { camp.test = true; if (await ensureCampaign()) persist(0); K.toast('الكامبين بقت «اختبار» — مفيش صرف ولا نشر', 'success'); } else { camp.test = false; } R(); return; }
+    TM.busy = true; R();
+    const r = await MK().testSet(camp.id, on); TM.busy = false;
+    if (!r.ok) { K.toast(r.message, 'error'); R(); return; }
+    testTake(r.state);
+    K.toast(on ? 'الكامبين بقت «اختبار» — مفيش صرف ولا نشر' + (r.paused ? ' · اتوقف ' + K.n0(r.paused) + ' بوست من الخطة' : '')
+      : 'الاختبار اتقفل — الكامبين حقيقية' + (r.wiped ? ' · اتشال ' + K.n0(r.wiped) + ' ملف من الاختبار، ولّدهم تاني' : ''), 'success');
+    R();
+  }
+  function testAsk(on) {
+    if (on) {
+      const n = scheduledOf();
+      K.confirm({ title: 'تشغّل الاختبار على الكامبين دي؟', okLabel: 'شغّل الاختبار',
+        text: 'كل حاجة هتتعمل محاكاة بنفس الخطوات والأدوات — من غير ما أي أداة تتسأل ومن غير صرف. النشر والجدولة مقفولين وهو شغّال (التحميل شغّال).' + (n ? ' البوستات المتجدولة منها (' + K.n0(n) + ') هتتوقف، وتكمّل نشرها بإيدك بعد ما تقفل الاختبار.' : ''),
+        onOk: () => testFlip(true) });
+      return;
+    }
+    K.confirm({ title: 'تقفل الاختبار؟', okLabel: 'اقفل الاختبار', okType: 'danger',
+      text: 'الصور والمقاطع اللي اتعملت وهي اختبار هتتشال من الكامبين (الكلام بيفضل)، وبعدها تولّدها حقيقي بالصرف العادي. الملفات اللي انت رفعتها بتفضل.',
+      onOk: () => testFlip(false) });
   }
   function testBar() {
     const on = testOn();
-    if (camp.test) return h('div', { class: 'cw-testbar card on', 'data-cw-test': 'on' }, Tag('orange', 'اختبار'), h('span', { class: 't-small' }, 'كل حاجة هنا محاكاة — مفيش صرف ولا أي أداة بتتسأل، والنشر مقفول (التحميل شغّال).'), h('span', { class: 'grow' }),
-      can().create ? Button({ size: 'sm', type: 'text', label: 'إلغاء الاختبار', attrs: { 'data-cw-test-off': '' }, onClick: testStop }) : null);
-    if (!on) return null;
-    return h('div', { class: 'cw-testbar card', 'data-cw-test': 'off' }, h('span', { class: 't-small' }, 'وضع الاختبار شغّال — تقدر تجرّب الفلو كله على الكامبين دي من غير صرف ولا نشر.'), h('span', { class: 'grow' }),
-      Button({ size: 'sm', icon: 'play', label: 'خليها اختبار', disabled: !can().create, attrs: { 'data-cw-test-on': '' }, onClick: testStart }));
+    if (!on && !camp.test) return null;
+    const sw = h('button', { type: 'button', role: 'switch', id: 'cw-test-sw', class: 'sw', 'aria-checked': String(!!camp.test), 'aria-label': 'وضع الاختبار للكامبين دي', disabled: !can().create || TM.busy || (!camp.test && !on) ? true : null,
+      'data-cw-test-sw': camp.test ? 'on' : 'off', onClick: () => testAsk(!camp.test) }, h('i'));
+    return h('div', { class: 'cw-testbar card' + (camp.test ? ' on' : ''), 'data-cw-test': camp.test ? 'on' : 'off' },
+      camp.test ? Tag('orange', 'اختبار') : null,
+      h('label', { for: 'cw-test-sw', class: 't-small' }, camp.test ? 'الكامبين دي اختبار — كل حاجة محاكاة: مفيش صرف ولا أي أداة بتتسأل، والنشر مقفول (التحميل شغّال).' : 'وضع الاختبار — شغّله تجرّب الفلو كله على الكامبين دي من غير صرف ولا نشر.'),
+      h('span', { class: 'grow' }), TM.busy ? h('span', { class: 't-small help' }, 'ثواني…') : null, sw);
   }
 
   // ---------- the wizard's frame (v5) ----------
@@ -404,12 +427,12 @@
       t === 'video' ? durField(m, vm) : null);
     const tabItems = W.MEDIA.map(([id, l]) => ({ id, label: id === 'video' && W.VIDEO_SOON ? [l, ' ', soonTag()] : l, count: id === 'video' && W.VIDEO_SOON ? null : Mx[id].count }));
     const im = t === 'video' ? null : IMGM().find((x) => x.id === m.model);
-    const kindWord = { video: ['كام فيديو، مقاسه، ومدة المشهد (حسب الموديل).', 'نوع الفيديو الأول، وبعدها الأداة والموديل — للفيديو كله.'], post: ['كام بوست، ومقاسه.', 'الموديل اللي هيولّد صور البوستات.'], carousel: ['كام كاروسيل، مقاسه، وكام صورة في كل واحد.', 'الموديل اللي هيولّد صور الكاروسيل.'] }[t] || ['', ''];
+    const kindWord = { video: ['كام فيديو، مقاسه، ومدة المشهد الافتراضية (من مدد الموديل) — وكل مشهد مدته بتتغيّر في «البناء».', 'نوع الفيديو الأول، وبعدها الأداة والموديل والجودة والصوت — للفيديو كله.'], post: ['كام بوست، ومقاسه.', 'الموديل اللي هيولّد صور البوستات.'], carousel: ['كام كاروسيل، مقاسه، وكام صورة في كل واحد.', 'الموديل اللي هيولّد صور الكاروسيل.'] }[t] || ['', ''];
     const media = Card('الميديا', 'اختار نوع الميديا وظبط كل نوع لوحده.', [K.SubTabs({ label: 'نوع الميديا', active: t, onChange: (id) => { if (id === 'video' && W.VIDEO_SOON) { K.toast('الفيديو بالـ AI قريبًا — بعد المرحلة دي'); return; } c.mediaTab = id; persist(); R(); }, items: tabItems }),
       h('div', { class: 'cw-mset', 'data-cw-media': t },
-        grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts),
-        grp('model', 'sparkle', t === 'video' ? 'نوع الفيديو والأداة' : 'موديل الصور', kindWord[1],
-          t === 'video' ? vtModel1(m) : [fgrid(null, modelSel('cw-md-' + t, m.model, (v) => { m.model = v; })), im ? mdNote(im.id, im.name, im.note) : null]),
+        // phase ي1 (Safwat 6 Dec): the video's type, tool and model first — the seconds in the counts' row are the model's
+        ...(t === 'video' ? [grp('model', 'sparkle', 'نوع الفيديو والأداة', kindWord[1], vtModel1(m)), grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts)]
+          : [grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts), grp('model', 'sparkle', 'موديل الصور', kindWord[1], [fgrid(null, modelSel('cw-md-' + t, m.model, (v) => { m.model = v; })), im ? mdNote(im.id, im.name, im.note) : null])]),
         grp('files', 'attach', 'الملفات والمراجع', 'اللي الـ AI هيستخدمه في الشغل، واللي يقلّد ستايله.',
           Files('cw-use-' + t, 'فايلز أو لينكات للاستخدام', m.use, 'صور المنتج، اللوجو، لقطات من الورشة — أو لينك منتج من الموقع'), Files('cw-ref-' + t, 'فايلز أو لينكات أمثلة للمطابقة', m.ref, 'الـ AI بيقلّد الستايل والترتيب', t === 'carousel' ? 'carousel' : 'post')),
         grp('notes', 'edit', 'التعليمات', 'قالب جاهز من الإعدادات، وتحته اللي عايزه زيادة.',
@@ -431,7 +454,7 @@
     // phase ط2 (decision 69): «فيديو كامل» is one clip — «مدة الفيديو» of the model's seconds
     const full = vtype() === 'full';
     const cur = full ? Number(m.dur) || 15 : Number(m.sceneDur) || Math.round((Number(m.dur) || 15) / 3); const v = L.reduce((b, x) => (Math.abs(x - cur) < Math.abs(b - cur) ? x : b), L[0]);
-    return U.Select({ id: 'cw-dur', label: full ? 'مدة الفيديو' : 'مدة المشهد', value: String(v), search: false, onChange: (x) => { if (full) m.dur = Number(x); else { m.sceneDur = Number(x); m.dur = m.sceneDur * 3; } persist(); R(); }, options: L.map((d) => ({ value: String(d), label: d + ' ثانية' })) });
+    return U.Select({ id: 'cw-dur', label: full ? 'مدة الفيديو' : 'مدة المشهد الافتراضية', value: String(v), search: false, onChange: (x) => { if (full) m.dur = Number(x); else { m.sceneDur = Number(x); m.dur = m.sceneDur * 3; } persist(); R(); }, options: L.map((d) => ({ value: String(d), label: d + ' ثانية' })) });
   }
   function ensurePieces() { if (!camp.pieces.length) camp.pieces = W.buildPieces(camp.w, []); }
 
@@ -572,7 +595,7 @@
     const url = mg && typeof mg.url === 'string' && /^https:\/\//.test(mg.url) ? mg.url : null;
     const on = mgLinkedNow(); const state = on === true ? 'on' : on === false ? 'off' : 'loading';
     const clips = (camp.pieces || []).some(videoOnSpace);
-    const step = (k, title, sub) => h('li', { class: 'cw-s3' }, h('span', { class: 'cw-s3-n', 'aria-hidden': 'true' }, K.n0(k)), h('div', null, h('b', null, title), h('small', null, sub)));
+    const step = (k, title, sub) => h('li', { class: 'cw-hs' }, h('span', { class: 'cw-hs-n', 'aria-hidden': 'true' }, K.n0(k)), h('div', null, h('b', null, title), h('small', null, sub)));
     return h('div', { class: 'fl-mg cw-mg cw-box', 'data-cw-magnific': mg ? 'sent' : 'new' },
       h('div', { class: 'cw-box-h' }, grpHead('sparkle', 'Magnific — التوليد على الـ Space', 'على موقع Magnific بباقتك، من غير كريدت الـ API — مفيش حاجة بتشتغل لوحدها.'),
         h('span', { class: 'cw-lnk st-' + state, 'data-cw-link-state': state, 'data-cw-mg-link': state }, h('i', { 'aria-hidden': 'true' }), STATE_W[state])),
@@ -1109,7 +1132,7 @@
   const sceneCostAll = (p) => W.cost('scenes-img', Object.assign({}, p, { scenes: framesTodo(p, (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount)) }), IMGM());
   function pieceHead(p) {
     const sp = onSpace(p); const cost = sp ? 0 : p.kind === 'كاروسيل' ? W.cost('carousel', p, IMGM()) : p.kind === 'فيديو' ? sceneCostAll(p) : W.cost('image', p, IMGM());
-    return h('div', { class: 'cw-ph', 'data-cw-on-space': sp ? '' : null }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المقاس: ', szName(p.size)), h('span', null, 'الموديل: ', p.kind === 'فيديو' ? vmdlName(p.model) : mdlName(sp ? W.SPACE_IMG : p.model)), h('span', null, 'هيصرف: ', sp ? 'من غير كريدت' : K.Num(K.n0(cost) + ' كريديت'))),
+    return h('div', { class: 'cw-ph', 'data-cw-on-space': sp ? '' : null }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المقاس: ', szName(p.size)), h('span', null, 'الموديل: ', p.kind === 'فيديو' ? vmdlName(p.model) : mdlName(sp ? W.SPACE_IMG : p.model)), h('span', { 'data-cw-cost': p.id }, sp ? 'هيصرف: من غير كريدت' : camp.test ? 'هيصرف: اختبار — مفيش صرف' : cost ? ['هيصرف: ', K.Num(K.n0(cost) + ' كريديت')] : 'مفيش صرف تاني')),
       isBuilt(p) ? Tag('success', 'اتولد') : Tag('neutral', 'لسه'), h('span', { class: 'grow' }), aiBtn('املأ بالـ AI', async () => { const a = await window.IBAIAsk({ title: 'املأ القطعة بالـ AI', intro: 'الحقول الفاضية بس — اللي مكتوب يفضل.' }); if (a && await aiFill(p, a.notes)) K.toast('اتملت الحقول الفاضية — راجعها', 'success'); }, { 'data-cw-fill': p.id }));
   }
   function buildCard(p) {
@@ -1158,7 +1181,9 @@
     // «مشاهد متصلة» (decision 64): a scene after the first starts from the one before's end — its start frame is that image
     const chain = vtype() === 'chain'; const linked = (k) => chain && k > 0;
     const startBusy = (k) => (linked(k) ? lastAt(k - 1) : camp.busy[busyKey(p, k)]);
-    const frames = (s, k, x) => (x.way === 'firstlast' ? h('div', { class: 'cw-frames', 'data-cw-frames': p.id + '-' + k }, pv(s.img, vcls(p), linked(k) ? 'صورة البداية = نهاية المشهد ' + k : 'صورة البداية', startBusy(k)), pv(s.end, vcls(p), linked(k + 1) && sc[k + 1] ? 'صورة النهاية = بداية المشهد ' + (k + 2) : 'صورة النهاية', lastAt(k)))
+    // phase ي1: each frame named under it (the start first), whether or not it has its image yet
+    const fr = (box, name) => h('div', { class: 'cw-fr' }, box, h('small', null, name));
+    const frames = (s, k, x) => (x.way === 'firstlast' ? h('div', { class: 'cw-frames', 'data-cw-frames': p.id + '-' + k }, fr(pv(s.img, vcls(p), linked(k) ? 'صورة البداية = نهاية المشهد ' + k : 'صورة البداية', startBusy(k)), linked(k) ? 'البداية (من المشهد ' + k + ')' : 'البداية'), fr(pv(s.end, vcls(p), linked(k + 1) && sc[k + 1] ? 'صورة النهاية = بداية المشهد ' + (k + 2) : 'صورة النهاية', lastAt(k)), linked(k + 1) && sc[k + 1] ? 'النهاية (بداية المشهد ' + (k + 2) + ')' : 'النهاية'))
       : pv(x.way === 'text' ? null : s.img, vcls(p), frameOf(x) || 'المشهد ' + (k + 1), camp.busy[busyKey(p, k)]));
     const fl = (x) => x.way === 'firstlast';
     const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, frames(s, k, x), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
@@ -1167,7 +1192,8 @@
         U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); } })),
       nd.src ? srcRow(p, s, k) : null,
       refsBox(p, s, k, x),
-      x.way === 'text' ? null : linked(k) ? h('div', { class: 'acts-inline start', 'data-cw-chain-start': p.id + '-' + k }, costBtn(s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية', W.cost('scene', p, IMGM()), async () => { if (await genEnd(p, k - 1)) K.toast('اتولدت صورة بداية المشهد ' + (k + 1) + ' (= نهاية المشهد ' + k + ')', 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, null, startBusy(k)), upBtn(p, k, 'ارفع صورة البداية'))
+      // phase ي1 (Safwat 6 Dec): a linked scene's start is the scene before's end — said here, made or uploaded there (no button of its own)
+      x.way === 'text' ? null : linked(k) ? h('div', { class: 'cw-chained', 'data-cw-chain-start': p.id + '-' + k }, Icon('link', 'sm'), h('span', null, 'بدايته هي نهاية المشهد ' + k + ' — بتتولّد أو تترفع من هناك'))
         : h('div', { class: 'acts-inline start' }, costBtn(fl(x) ? (s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية') : s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة ' + (fl(x) ? 'بداية ' : '') + 'المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]), upBtn(p, k, fl(x) ? 'ارفع صورة البداية' : 'ارفع صورة المشهد')),
       fl(x) ? h('div', { class: 'acts-inline start', 'data-cw-end-acts': p.id + '-' + k }, costBtn(s.end ? 'ولّد صورة النهاية تاني' : 'توليد صورة النهاية', W.cost('scene', p, IMGM()), async () => { if (await genEnd(p, k)) K.toast('اتولدت صورة نهاية المشهد ' + (k + 1), 'success'); }, { 'data-cw-end-gen': p.id + '-' + k }, null, lastAt(k)), upBtn(p, k, 'ارفع صورة النهاية', true)) : null))); };
     const todo = framesTodo(p, sc); const allN = sc.length ? W.cost('scenes-img', Object.assign({}, p, { scenes: todo }), IMGM()) : 0; // the frames the scenes' ways need (phase ز — the end frames too: phase ح)
@@ -1179,7 +1205,7 @@
           h('div', { class: 'cw-total', 'data-cw-total': p.id }, h('span', { class: 't-label' }, 'مدة الفيديو'), h('b', null, K.n0(total) + ' ث'),
             pending ? h('small', { 'data-cw-replan': '' }, 'العدد اتغيّر — «وزّع المشاهد تاني»') : sc.length && !sc.every((x) => Number(x.d) === Number(sc[0].d)) ? h('small', null, 'المشاهد مددها مختلفة') : null)),
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'وزّع المشاهد تاني' : 'توليد المشاهد', async () => { const a = await window.IBAIAsk({ title: sc.length ? 'وزّع المشاهد تاني بالـ AI' : 'توليد المشاهد بالـ AI', intro: 'فكرة كل مشهد والكلام اللي على الشاشة وحركة الكاميرا' + (p.voice && p.voice.mode === 'ai' ? ' ونص الفويس.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتقسم الفيديو ' + K.n0(p.scenes.length) + ' مشاهد — ولّد صورة كل مشهد', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'عدد المشاهد ' + K.n0(sc.length)), h('span', { class: 'grow' }), allN ? costBtn('ولّد صور كل المشاهد', allN, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), allN ? costBtn('ولّد صور كل المشاهد', allN, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
   }
   // ===== phase ط2 — «فيديو كامل» (Safwat 6 Dec — «فيديو كامل "من غير ما ارفع مشاهد" … يديني الاول ستوري بورد شيت»; decisions 69–72) =====
   // the storyboard = the piece's scenes (a shot each: its moment, its camera, the words on the screen, its frame); approved = p.board.ok
@@ -1280,7 +1306,9 @@
   }
   function GenAll() {
     if (st.step !== 2) return null; ensurePieces(); const g = genAllPlan();
-    if (!g.jobs.length) return Button({ size: 'sm', icon: 'check', label: 'كله اتولد', disabled: true, attrs: { 'data-cw-genall': 'done' } });
+    // phase ي1: «كله اتولد» only when every piece is built (a storyboard waiting for its approval is not); one piece = its own buttons
+    if (!g.jobs.length) return (camp.pieces || []).every(isBuilt) ? Button({ size: 'sm', icon: 'check', label: 'كله اتولد', disabled: true, attrs: { 'data-cw-genall': 'done' } }) : null;
+    if ((camp.pieces || []).length < 2) return null;
     return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI‏ · ' + (camp.test ? 'اختبار' : K.n0(g.cost) + ' كريديت'), disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
       onClick: async () => {
         // the owner 15 Nov: the texts the AI writes on the way (empty pieces, scenes) take the member's instructions first
@@ -1410,18 +1438,16 @@
     // phase ط2: a «فيديو كامل» = one clip of p.dur — its shots on the timeline the same width, no seconds of their own
     const full = p.method === 'full'; const sc = p.scenes || []; const total = full ? Number(p.dur) || 10 : sc.reduce((x, s) => x + (s.d || 0), 0) || p.dur; const ready = clipsReady(p); const mu = p.music; const v = p.voice;
     const dirty = () => { p.assembled = false; p.video = null; p.approved = false; persist(0); };
-    const col = (s, k) => { const ta = h('textarea', { class: 'input cw-tl-tx', id: 'tl-' + p.id + '-' + k, rows: 2, maxlength: 60, placeholder: 'النص اللي يظهر على المشهد', 'aria-label': 'النص على الشاشة — المشهد ' + (k + 1) }, s.text || ''); ta.addEventListener('input', () => { s.text = ta.value; persist(); const o = ta.closest('.cw-tl-s').querySelector('.cw-tl-cap'); if (o) o.textContent = ta.value; });
-      const done = clipDone(p, k);
+    // phase ي1 (Safwat 6 Dec): the words on the screen are written in «البناء» — here they are shown, not a second box to edit
+    const col = (s, k) => { const done = clipDone(p, k);
       return h('div', { class: 'cw-tl-s', 'data-cw-tl': k, role: 'listitem', style: 'flex:' + (full ? 1 : s.d || 1) + ' 1 0' },
         h('div', { class: 'cw-tl-th' }, s.img ? Img(s.img, 'fill') : null, h('span', { class: 'cw-tl-n' }, String(k + 1)), full ? null : h('span', { class: 'cw-dur' }, K.n0(s.d) + ' ث'), h('span', { class: 'cw-tl-cap' }, s.text || ''),
           h('span', { class: 'cw-play' + (done ? ' on' : ''), 'aria-label': done ? 'المشهد ' + (k + 1) + ' اتولد' : 'المشهد ' + (k + 1) + ' لسه', title: done ? 'اتولد' : 'لسه ما اتولدش', 'data-cw-clip': p.id + '-' + k + ':' + (done ? 'done' : 'none') }, Icon(done ? 'check' : 'play'))),
-        h('div', { class: 'cw-tl-txw' }, ta), h('div', { class: 'cw-tl-f' }, h('b', null, (full ? 'اللقطة ' : 'المشهد ') + (k + 1)), h('span', { class: 'grow' }))); };
+        h('div', { class: 'cw-tl-f' }, h('b', null, (full ? 'اللقطة ' : 'المشهد ') + (k + 1)), h('span', { class: 'grow' }))); }; // the words show on the frame itself (.cw-tl-cap)
     const tStep = total > 20 ? 5 : total > 10 ? 3 : 1; const ticks = []; for (let x = 0; x < total; x += tStep) ticks.push(x); if (ticks.length > 1 && total - ticks[ticks.length - 1] < tStep / 2) ticks.pop(); ticks.push(total);
     const timeline = h('div', { class: 'cw-tl2', role: 'group', 'aria-label': 'تايملاين الفيديو ' + p.n },
       h('div', { class: 'cw-ruler', 'aria-hidden': 'true' }, ticks.map((x) => h('span', { style: 'inset-inline-start:' + (x / total * 100) + '%' }, K.n0(x) + 'ث'))),
-      h('div', { class: 'cw-track', role: 'list', 'aria-label': 'مشاهد الفيديو ' + p.n }, sc.map(col)),
-      h('div', { class: 'cw-atrack mu' + (mu.src === 'none' ? ' off' : '') }, Icon('music', 'sm'), h('span', null, mu.src === 'none' ? 'من غير موسيقى' : mu.src === 'upload' ? (mu.file || 'ارفع التراك') : 'موسيقى ' + (mu.type || ''))),
-      h('div', { class: 'cw-atrack vo' + (v.mode === 'none' ? ' off' : '') }, Icon('mic', 'sm'), h('span', null, v.mode === 'none' ? 'من غير فويس أوفر' : v.mode === 'upload' ? (v.file || 'ارفع الصوت') : 'فويس أوفر بالـ AI')));
+      h('div', { class: 'cw-track', role: 'list', 'aria-label': 'مشاهد الفيديو ' + p.n }, sc.map(col)));
     const audioInput = (role) => { const inp = h('input', { type: 'file', class: 'sr-file', id: 'cw-au-' + role + '-' + p.id, accept: 'audio/mpeg,audio/mp4,audio/x-m4a,audio/wav', onChange: async () => { const f = inp.files[0]; inp.value = ''; if (!f) return; await vrun(p, () => MK().videoUpload(camp.id, p.id, f, role), 'اترفع الملف'); if (role === 'voice') v.file = f.name; else mu.file = f.name; persist(0); R(); } });
       return h('div', { class: 'cw-add' }, h('label', { class: 'btn btn-default sm', for: inp.id, tabindex: '0', role: 'button' }, Icon('upload', 'sm'), ' ارفع ملف (MP3 / M4A / WAV)'), inp); };
     const last = (kind) => (J ? J.jobs.filter((j) => j.kind === kind || (j.kind === 'upload' && j.data && j.data.role === kind)).pop() : null);
@@ -1451,20 +1477,24 @@
     // phase ط1 (decision 64): no «طريقة التوليد» — each scene its own clip by the video's type, then the cut
     const vt = VTL() && VTS.r ? vtool() : null; const vtName = vt ? VTL().tool(vt).short || VTL().tool(vt).name : '';
     const cutOff = !!VTS.r && linkState('magnific') !== 'on';
+    const again = () => K.confirm({ title: full ? 'تولّد الفيديو تاني؟' : 'تولّد المقاطع تاني؟', okLabel: 'ولّد تاني', okType: 'danger',
+      text: 'الفيديو الحالي هيتشال وهتتولّد ' + (full ? 'نسخة تانية' : 'المقاطع من الأول') + ' — وده بيصرف تاني (السعر بيظهر قبل «ولّد»).',
+      onOk: () => { p.assembled = false; p.video = null; p.approved = false; camp.vjobs[p.id] = null; persist(0); genClips(); } });
+    const genBar = h('div', { class: 'cw-gen top' }, h('div', { class: 'cw-prog', role: 'progressbar', 'aria-label': 'تقدّم الفيديو ' + p.n, 'aria-valuemin': '0', 'aria-valuemax': '3', 'aria-valuenow': String(step - 1) }, h('i', { style: 'width:' + Math.round((step - 1) / 2 * 100) + '%' })), h('span', { class: 't-small help', 'data-cw-vstep': String(step) }, busy ? 'شغّال على ' + busyWhere(J) + '… (' + K.n0(J.open) + ')' : step === 2 && cutOff ? 'المقاطع جاهزة — التجميع على Magnific، ومش مربوط' : (full ? ['الفيديو لسه ما اتولدش' + (boardOk(p) ? '' : ' — وافق على الستوري بورد في «البناء» الأول'), 'الفيديو اتولد — «خلّص الفيديو» يحط الموسيقى والصوت', 'الفيديو جاهز — شوفه ووافق عليه'] : ['مقاطع الفيديو لسه ما اتولدتش', 'المقاطع جاهزة — جمّعها', 'الفيديو جاهز — شوفه ووافق عليه'])[step - 1]),
+        busy ? Button({ size: 'sm', label: 'حدّث', attrs: { 'data-cw-vpoll': p.id }, onClick: () => vpoll(p, true) })
+          : step === 1 ? Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: full ? 'توليد الفيديو' : 'ولّد مقاطع الفيديو', disabled: !can().create || !isBuilt(p), attrs: { 'data-cw-clips': p.id }, onClick: genClips })
+          : step === 2 ? (cutOff ? stateChip('magnific', { role: 'button', tabindex: '0', 'data-cw-assemble-off': p.id, onClick: () => linkOff('Magnific', 'magnific'), onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); linkOff('Magnific', 'magnific'); } } })
+            : Button({ type: 'primary', size: 'sm', label: full ? 'خلّص الفيديو' : 'تجميع المشاهد', disabled: !can().create, attrs: { 'data-cw-assemble': p.id }, onClick: () => vrun(p, () => MK().videoAssemble(camp.id, p.id), full ? 'الفيديو بيخلص بالموسيقى والصوت' : 'بيتجمّع بالموسيقى والصوت على Magnific') }))
+          : p.approved ? Button({ size: 'sm', label: 'رجّع للتعديل', onClick: () => { p.approved = false; persist(0); R(); } }) : Button({ type: 'primary', size: 'sm', icon: 'check', label: 'موافقة', attrs: { 'data-cw-ok': 'فيديو ' + p.n }, onClick: () => { p.approved = true; persist(0); R(); } }),
+        step === 3 && !busy ? Button({ size: 'sm', type: 'text', label: full ? 'ولّد الفيديو تاني' : 'ولّد المقاطع تاني', attrs: { 'data-cw-clips-again': p.id, class: 'btn btn-text sm cw-again' }, onClick: again }) : null,
+        final && final.bytes == null ? h('small', { class: 'help' }, 'الفيديو كبير — موجود على Magnific بس') : null);
     return h('section', { class: 'card cw-piece cw-rev cw-vid' + (p.approved ? ' ok' : ''), 'data-cw-rev': p.id },
       h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'الفيديو رقم ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المدة: ', K.Num(K.n0(p.dur) + ' ث')), h('span', null, 'المقاس: ', p.size), h('span', null, 'الموديل: ', vmdlName(p.model)), h('span', null, 'التكلفة: ', K.Num(vClipsCost(p)))),
         p.approved ? Tag('success', 'اتوافق') : p.video ? Tag('orange', 'مستني موافقتك') : null, Button({ type: 'brand', size: 'sm', icon: 'play', label: full ? 'شاهد الفيديو' : 'شاهد الفيديو المجمّع', disabled: !p.video, attrs: { 'data-cw-watch': p.id, title: p.video ? '' : full ? 'ولّد الفيديو الأول' : 'جمّع المشاهد الأول' }, onClick: () => videoPlayer(p) }), h('span', { class: 'grow' }),
       ),
       h('p', { class: 't-small help', style: 'margin:0', 'data-cw-method-note': vt || '' }, full ? 'فيديو واحد بيتولد مرة واحدة' + (vtName ? ' بـ ' + vtName : '') + ' من صور الستوري بورد المتوافق عليه وصور المنتج — من غير تجميع (الموسيقى والصوت فوقه على Magnific لو عايز).'
         : 'كل مشهد بيتولد لوحده' + (vtype() === 'chain' ? ' من بدايته لنهايته (اللي هي بداية اللي بعده)' : ' من صورته') + (vtName ? ' بـ ' + vtName : '') + '، وبعدين بيتجمعوا على Magnific.'),
-      timeline, av, jobsList, J && J.error ? U.InlineNote({ kind: 'warning', children: J.error }) : null,
-      h('div', { class: 'cw-gen' }, h('div', { class: 'cw-prog', role: 'progressbar', 'aria-label': 'تقدّم الفيديو ' + p.n, 'aria-valuemin': '0', 'aria-valuemax': '3', 'aria-valuenow': String(step - 1) }, h('i', { style: 'width:' + Math.round((step - 1) / 2 * 100) + '%' })), h('span', { class: 't-small help', 'data-cw-vstep': String(step) }, busy ? 'شغّال على ' + busyWhere(J) + '… (' + K.n0(J.open) + ')' : step === 2 && cutOff ? 'المشاهد جاهزة — التجميع على Magnific، ومش مربوط' : (full ? ['الفيديو لسه ما اتولدش' + (boardOk(p) ? '' : ' — وافق على الستوري بورد في «البناء» الأول'), 'الفيديو اتولد — «خلّص الفيديو» يحط الموسيقى والصوت', 'الفيديو جاهز'] : ['المشاهد لسه ما اتولدتش فيديو', 'المشاهد جاهزة — جمّعها', 'الفيديو جاهز'])[step - 1]),
-        busy ? Button({ size: 'sm', label: 'حدّث', attrs: { 'data-cw-vpoll': p.id }, onClick: () => vpoll(p, true) })
-          : step === 1 ? Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: full ? 'توليد الفيديو' : 'توليد المشاهد', disabled: !can().create || !isBuilt(p), attrs: { 'data-cw-clips': p.id }, onClick: genClips })
-          : step === 2 ? (cutOff ? stateChip('magnific', { role: 'button', tabindex: '0', 'data-cw-assemble-off': p.id, onClick: () => linkOff('Magnific', 'magnific'), onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); linkOff('Magnific', 'magnific'); } } })
-            : Button({ type: 'primary', size: 'sm', label: full ? 'خلّص الفيديو' : 'تجميع المشاهد', disabled: !can().create, attrs: { 'data-cw-assemble': p.id }, onClick: () => vrun(p, () => MK().videoAssemble(camp.id, p.id), full ? 'الفيديو بيخلص بالموسيقى والصوت' : 'بيتجمّع بالموسيقى والصوت على Magnific') }))
-          : h('div', { class: 'acts-inline' }, p.approved ? Button({ size: 'sm', label: 'رجّع للتعديل', onClick: () => { p.approved = false; persist(0); R(); } }) : Button({ type: 'primary', size: 'sm', icon: 'check', label: 'موافقة', attrs: { 'data-cw-ok': 'فيديو ' + p.n }, onClick: () => { p.approved = true; persist(0); R(); } }),
-            Button({ size: 'sm', label: full ? 'ولّد الفيديو تاني' : 'ولّد المشاهد تاني', attrs: { 'data-cw-clips-again': p.id }, onClick: () => { p.assembled = false; p.video = null; p.approved = false; camp.vjobs[p.id] = null; persist(0); genClips(); } }), final && final.bytes == null ? h('small', { class: 'help' }, 'الفيديو كبير — موجود على Magnific بس') : null)));
+      genBar, timeline, av, jobsList, J && J.error ? U.InlineNote({ kind: 'warning', children: J.error }) : null);
   }
   function w3() {
     ensurePieces(); const ps = camp.pieces;
@@ -1473,9 +1503,12 @@
     if (!tabs.some(([id]) => id === camp.rtab)) camp.rtab = tabs.length ? tabs[0][0] : 'post';
     const pr = W.progress(ps, W.approved); const ready = ps.filter((p) => W.approvable(p) && !W.approved(p)).length;
     const list = G[camp.rtab] || [];
+    // phase ي1: «وافق على كل الجاهز» on the posts' and carousels' tabs (a video is approved after it is watched, on its own card); one
+    // kind of piece = no tabs
+    const okAll = camp.rtab !== 'video' && ps.some((p) => p.kind !== 'فيديو');
     return [h('div', { class: 'cw-bar card' }, h('span', { 'data-cw-approved': pr.done + '/' + pr.total }, 'اتوافق على ', K.Num(pr.done + ' من ' + pr.total)), h('span', { class: 'grow' }),
-      Button({ type: 'primary', size: 'sm', icon: 'check', label: 'وافق على كل الجاهز' + (ready ? ' (' + ready + ')' : ''), disabled: !ready, attrs: { 'data-cw-okall': '' }, onClick: () => { const n = W.approveAll(ps); persist(0); K.logEvent('mkt.campaign.approve_all', String(n)); K.toast('اتوافق على ' + n + ' قطع', 'success'); R(); } })),
-      K.SubTabs({ label: 'المراجعة', active: camp.rtab, onChange: (id) => { camp.rtab = id; persist(); R(); }, items: tabs.map(([id, l]) => ({ id, label: l, count: G[id].filter(W.approved).length + '/' + G[id].length })) }),
+      okAll ? Button({ type: 'primary', size: 'sm', icon: 'check', label: 'وافق على كل الجاهز' + (ready ? ' (' + ready + ')' : ''), disabled: !ready, attrs: { 'data-cw-okall': '' }, onClick: () => { const n = W.approveAll(ps); persist(0); K.logEvent('mkt.campaign.approve_all', String(n)); K.toast('اتوافق على ' + n + ' قطع', 'success'); R(); } }) : null),
+      tabs.length > 1 ? K.SubTabs({ label: 'المراجعة', active: camp.rtab, onChange: (id) => { camp.rtab = id; persist(); R(); }, items: tabs.map(([id, l]) => ({ id, label: l, count: G[id].filter(W.approved).length + '/' + G[id].length })) }) : null,
       ...list.map((p) => (p.kind === 'كاروسيل' ? reviewCarousel(p) : p.kind === 'فيديو' ? reviewVideo(p) : reviewPost(p))),
       pr.done < pr.total ? U.InlineNote({ children: 'لازم توافق على كل القطع عشان تكمّل للنشر' + (G.video.some((p) => !p.video) ? ' — الفيديو بيتوافق عليه بعد تجميع المشاهد.' : '.') }) : null,
       Foot(3, 4, cback, 'متابعة للنشر', () => go('marketing-campaign-4'), !W.canReviewNext(ps))];
@@ -1581,7 +1614,7 @@
     return [conn5, bar,
       h('section', { class: 'card sec cw-pub' }, h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, 'تفاصيل نشر الكامبين'), h('div', { class: 't-small sub' }, camp.pieces.length + ' عمل فني · حدد اللي عايز تجدوله واختار التاريخ والوقت والمنصات')), h('div', { class: 'acts' })),
         h('div', { class: 'sec-b' }, U.Table({ cls: 'dt', headers: [cbx('حدد الكل', !!all, (v) => { camp.pieces.forEach((p) => (v ? sel.add(p.id) : sel.delete(p.id))); R(); }), 'العمل الفني', 'الحالة', 'التاريخ', 'الوقت', 'المنصات', ''], rows }))),
-      U.InlineNote({ children: 'حدد البوستات و«تأكيد النشر» بيجدول المحدد بس — اللي مش محدد بيفضل زي ما هو. فيسبوك وانستجرام بيتنشروا لوحدهم في ميعادهم لو الربط شغّال (الصور بتتجهز JPEG مع التأكيد)، والباقي بيتنزل كفولدر وتنشره بإيدك. «وقف نشر» بيسيب البوست في الخطة «متوقف» لحد «كمّل النشر».' }),
+      U.InlineNote({ children: 'حدد البوستات و«تأكيد النشر» بيجدول المحدد بس — اللي مش محدد بيفضل زي ما هو. فيسبوك وانستجرام بيتنشروا لوحدهم في ميعادهم لو الربط شغّال' + (camp.pieces.some((p) => p.kind !== 'فيديو') ? ' (الصور بتتجهز JPEG مع التأكيد)' : '') + '، والباقي بيتنزل كفولدر وتنشره بإيدك. «وقف نشر» بيسيب البوست في الخطة «متوقف» لحد «كمّل النشر».' }),
       TST ? U.InlineNote({ kind: 'warning', children: h('span', { 'data-cw-pub-test': '' }, 'الكامبين دي «اختبار» — النشر والجدولة مقفولين فيها عشان الصور والمقاطع محاكاة. «نزّل الكل كفولدر» و«تحميل المحدد» شغّالين.') })
         : P ? null : U.InlineNote({ kind: 'warning', children: 'تأكيد النشر محتاج صلاحية «التسويق — النشر».' }),
       Foot(4, 4, cback, sp.length ? 'تأكيد النشر (' + sp.length + ')' : 'تأكيد النشر', confirm, !P || !sp.length)];

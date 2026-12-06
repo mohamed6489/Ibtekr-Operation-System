@@ -3407,3 +3407,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. **الجسر على السيرفر** (مرة — فيه كمان 1.2.1 بتاعة §2.7.226، فمش محتاج `wa-bridge-9`): ارفع `wa-bridge-10.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-10.tar.gz && cd wa-bridge && sudo bash setup.sh` — بيحتفظ بالـ `.env` والجلسة المربوطة.
 3. **التأكد:** `sudo docker compose logs | grep starting` ← `"version":"1.2.2"`. ورسالة لسه بتظهر «[رسالة]»: `select meta->>'node' from cs_messages where meta->>'kind' = 'other' order by created_at desc limit 5` بيقول شكلها.
 4. **الرجوع:** `wa-bridge-9.tar.gz` (أو `-8`) بنفس الأمر.
+
+#### 2.7.229 الكامبين — تنضيف فلو الفيديو ومفتاح الاختبار على الكامبين — المرحلة ي1 (`0231` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 1–11)
+
+1. **الـ migration:** `0231_marketing_test_toggle.sql` (عمودين للسيرفر `test_since` / `test_wiped`، الدالة `mkt_campaign_test_set`، والتريجر `mkt_posts_test_files`؛ التريجرين القديمين بيتعادوا بنفس قواعدهم). قبل الدمج أو بعده على طول — من غيرها المفتاح بيقول «المفتاح لسه مش على السيرفر».
+2. **الدمج:** الواجهة بس (مفيش Edge Function اتغيّرت).
+3. **التحقق:** على الحي `select proname from pg_proc where proname = 'mkt_campaign_test_set'` ورفض بوست بملف من `test_wiped` بيتجرّب في `rls_mkt_test_mode.sql` المحلي.

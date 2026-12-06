@@ -63,6 +63,53 @@
     const said = [p.gt != null ? 'أكبر من ' + nf(p.gt) + u : '', p.lt != null ? 'أصغر من ' + nf(p.lt) + u : ''].filter(Boolean);
     if (said.length) return said.join(' و'); const op = NUM_OPS.find((x) => x[0] === s.split(':')[0]); return op ? op[1] : s;
   }
+  // ---- «المنتجات › التفاصيل» (Safwat 5 Dec — «في التقرير نطبق ده بشكل منظم»; 2026-12-05-products-types.md phase B): a detail with its
+  // values. The catalogue's type says `typed: 'det'`; a kept state is the detail alone ('price' — every product, its column shown) or with
+  // what was picked under it ('price:1000..3000' — from / to, either may be left out, both bounds count; 'colors:Black|Beige' — any of
+  // them). The details of one part are read together as one state joined by '&' (detJoin): a product shows when it passes all of them
+  const DET_KEYS = ['price', 'size', 'colors', 'material', 'weight', 'style'];
+  const DET_UNIT = { price: 'ج.م', weight: 'كجم' };
+  const DET_NAME = { price: 'السعر', size: 'المقاس', colors: 'الألوان', material: 'الخامة', weight: 'الوزن', style: 'الستايل' };
+  const DET_LEN = 400; // report_spec_ok (0221): a state up to 400 characters
+  const detType = (element, type) => { const c = C(); const t = element && c && c.typeOf ? c.typeOf(element, type) : null; return t && t.typed === 'det' ? t : null; };
+  const detVal = (v) => String(v == null ? '' : v).replace(/[<>|&\u0000-\u001f]/g, '').trim(); // a picked name inside the state
+  /** 'price:1000..3000&colors:Black|Beige&size' (or a list of states) → { price: { from: 1000, to: 3000 }, colors: ['Black', 'Beige'], size: true }. */
+  function detParse(state) {
+    const out = {};
+    [].concat(state == null ? [] : state).forEach((s0) => String(s0).split('&').forEach((x) => {
+      const i = x.indexOf(':'); const k = (i < 0 ? x : x.slice(0, i)).trim(); if (!DET_KEYS.includes(k)) return; const v = i < 0 ? '' : x.slice(i + 1);
+      if (DET_UNIT[k]) { const [a, b] = v.split('..'); const f0 = numClean(a); const t0 = numClean(b); const from = f0 ? Number(f0) : null; const to = t0 ? Number(t0) : null;
+        out[k] = from == null && to == null ? true : { from, to }; return; }
+      const L = [...new Set(v.split('|').map(detVal).filter(Boolean))]; out[k] = L.length ? L : true;
+    }));
+    return out;
+  }
+  /** One detail as it is kept: 'price' · 'price:1000..' · 'colors:Black|Beige'. */
+  const detState = (k, v) => (v === true || v == null ? k : DET_UNIT[k] ? k + ':' + (v.from == null ? '' : v.from) + '..' + (v.to == null ? '' : v.to) : k + ':' + arr(v).join('|'));
+  /** The states of one part as they are read: one state for all its details (DET_KEYS' order). */
+  const detJoin = (states) => { const p = detParse(arr(states)); return DET_KEYS.filter((k) => p[k]).map((k) => detState(k, p[k])).join('&'); };
+  /** «السعر من 1,000 لحد 3,000 ج.م · الألوان: Black، Beige · المقاس». */
+  function detText(state) {
+    const p = detParse(state); const nf = (n) => { try { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); } catch (e) { return String(n); } };
+    return DET_KEYS.filter((k) => p[k]).map((k) => { const v = p[k]; if (v === true) return DET_NAME[k];
+      if (DET_UNIT[k]) return DET_NAME[k] + [v.from != null ? ' من ' + nf(v.from) : '', v.to != null ? ' لحد ' + nf(v.to) : ''].join('') + ' ' + DET_UNIT[k];
+      return DET_NAME[k] + ': ' + v.join('، '); }).join(' · ');
+  }
+  const DET_HEAD = { price: 'السعر', size: 'المقاس', colors: 'الألوان', material: 'الخامة', weight: 'الوزن (كجم)', style: 'الستايل' };
+  const weightOf = (v) => { const d = numClean(String(v == null ? '' : v).replace(/[^\d.,٠-٩۰-۹٫]/g, '')); return d ? Number(d) : null; };
+  const priceOf = (x) => (x && x.price != null && Number.isFinite(Number(x.price)) ? Number(x.price) : null);
+  /** The products by their details: the ones that pass every detail's values, a column for each detail picked. */
+  function detRows(s, st) {
+    const p = detParse(st); const keys = DET_KEYS.filter((k) => p[k]); if (!keys.length) return null; const lc = (v) => String(v).trim().toLowerCase();
+    const numOf = (x, k) => (k === 'price' ? priceOf(x) : weightOf(x.weight));
+    const ok = (x) => keys.every((k) => { const want = p[k]; if (want === true) return true;
+      if (DET_UNIT[k]) { const n = numOf(x, k); return n != null && (want.from == null || n >= want.from) && (want.to == null || n <= want.to); }
+      const have = arr(x.attrs && x.attrs[k]).map(lc); return want.some((w0) => have.includes(lc(w0))); });
+    const cell = (x, k) => { if (DET_UNIT[k]) { const n = numOf(x, k); return n == null ? '—' : n; } return arr(x.attrs && x.attrs[k]).join('، ') || '—'; };
+    const L = arr(s.products).filter(ok);
+    return { title: 'تفاصيل المنتجات — ' + detText(st), headers: ['المنتج', 'SKU', 'القسم'].concat(keys.map((k) => DET_HEAD[k]), ['المبتكر']),
+      rows: L.map((x) => [x.name || '', x.sku || '', arr(x.cats).join('، ')].concat(keys.map((k) => cell(x, k)), [(s.vendorName && x.vendorId != null && s.vendorName(x.vendorId)) || '—'])) };
+  }
   function ordersFull(s, L, title) {
     const list = L.slice().sort((a, b) => (Number(b.ageDays) || 0) - (Number(a.ageDays) || 0));
     return { title, headers: ORDER_FULL, sum: [12, 13], dates: list.map((o) => day(infoOf(s, o.id).date)),
@@ -329,6 +376,7 @@
     'products.stock.left1': (s) => prodRows(s, 'منتجات باقي منها 1', (p) => p.stock === 1),
     'products.stock.left3': (s) => prodRows(s, 'منتجات باقي منها 3 أو أقل', (p) => p.stock != null && p.stock > 0 && p.stock <= 3),
     'products.update.*': (s, st) => logRows(s, 'products.update', st, 'تحديثات المنتجات', false),
+    'products.details.*': detRows, // Safwat 5 Dec — «التفاصيل» (0221)
     'accounts.expenses.*': (s, st) => expRows(s, (st === 'deposit' ? 'إيداعات' : 'سحوبات') + ' المصاريف', (e) => e.direction === st && !BASE_EXP.includes(e.category)),
     'accounts.payroll.withdraw': (s) => expRows(s, 'المرتبات', (e) => e.direction === 'withdraw' && e.category === 'المرتبات'),
     'accounts.payroll.due': (s) => { const d = s.payDay || ''; const left = d ? Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(day(s.today) + 'T00:00:00Z')) / 86400000) : null;
@@ -435,6 +483,55 @@
   for (const k of ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'])
     READERS['customers.' + k + '.*'] = (s, st) => customersFull(Object.assign({}, s, { custFilters: { [k]: [st] } }));
   READERS['accounts.sales.*'] = salesRows;
+  // «الرد الآلي» (Safwat 6 Dec — docs/superpowers/plans/2026-12-06-autoreply-alerts.md): the auto-reply page's own rows (IBAgentDetails FETCH
+  // «autoreply», under the member's rights) — the request's title and who asked, the channel's name, how a message was handled and the
+  // engine's code; never a customer's words or a reply's text. «تحديث» = the alerts the member got (no page holds the changes)
+  const AR_TO = { customers: 'العملاء', makers: 'المبتكرين', team: 'الفريق' };
+  const AR_STATUS = { pending: 'مستني موافقة', approved: 'اتوافق عليه', rejected: 'اترفض', expired: 'المهلة خلصت', done: 'اتنفّذ', cancelled: 'اتلغى' };
+  const AR_HOW = { ai: 'المساعد فهمها ورد', menu: 'اتبعتله القايمة', human: 'اتحوّلت للفريق', mgr: 'اتبعتت لمدير دوره', ext: 'المساعد الخارجي رد' };
+  const AR_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم',
+    window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'بعد الحد اليومي', hours: 'برّه المواعيد', gap: 'مستنية دورها' };
+  const arWhy = (c) => AR_WHY[c] || (c ? 'الكود ' + String(c).replace(/[^\w.:-]/g, '').slice(0, 30) : '—');
+  // who asked, by name — never digits that may be a phone (a WhatsApp / Messenger profile name can be one)
+  const AR_WHO = { customers: 'عميل', makers: 'مبتكر', team: 'عضو' };
+  const arWho = (a) => { const t = String(a.party || '').replace(/[<>]/g, '').trim().slice(0, 60); return !t || /\d[\d\s()+-]{5,}\d/.test(t) ? AR_WHO[a.aud] || '—' : t; };
+  const AR_NEAR_MS = 10 * 60000; const tms = (x) => Date.parse(String(x || ''));
+  // a moment's day and time in Cairo (the approvals and the engine's log are moments, not days)
+  const cairoOf = (v) => { const t = Date.parse(String(v || '')); if (!Number.isFinite(t)) return null;
+    try { const d = new Date(t); const hm = d.toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).split(':').map(Number);
+      return { day: d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), min: hm[0] * 60 + hm[1] }; } catch (e) { return null; } };
+  const arDay = (v) => { const c = cairoOf(v); return c ? c.day : day(v); };
+  const arAt = (v) => { const c = cairoOf(v); return c ? fmt(c.day) + ' ' + t12(c.min) : '—'; };
+  function arApprovals(s, test, title) {
+    const now = Number(s.nowMs) || Date.now(); const L = sortDay(arr(s.arApprovals).filter((a) => test(a, now)), (a) => a.at);
+    return { title, headers: ['الطلب', 'من', 'لـ', 'الحالة', 'المهلة', 'اتطلب', 'القرار من'], dates: L.map((a) => arDay(a.at)),
+      rows: L.map((a) => [String(a.title || '').slice(0, 80), arWho(a), AR_TO[a.aud] || '—', AR_STATUS[a.status] || a.status || '', a.timeout ? arAt(a.timeout) : '—', arAt(a.at),
+        a.decidedBy ? (s.actorName && s.actorName(a.decidedBy)) || '—' : '—']) };
+  }
+  // the engine's log of the report's period (read again when the period changes — `ranged`)
+  function arRunRows(s, test, title, why) {
+    const L = sortDay(arr(s.arRuns).filter(test), (r) => r.at); const ch = (id) => (s.arChannel ? s.arChannel(id) : id || '—');
+    return { title, headers: ['الوقت', 'القناة', 'لـ'].concat(why ? ['السبب'] : []), dates: L.map((r) => arDay(r.at)), ranged: true,
+      rows: L.map((r) => [arAt(r.at), ch(r.channel), AR_TO[r.aud] || '—'].concat(why ? [arWhy(r.code)] : [])) };
+  }
+  // a held message is still held while no later row of the log is for the same conversation and reply (the plan's contract)
+  const arHeld = (s) => { const L = arr(s.arRuns); const key = (r) => String(r.conv || '') + '|' + String(r.item || ''); const after = new Map();
+    for (const r of L) if (r.result !== 'held') { const k = key(r); if (String(r.at) > (after.get(k) || '')) after.set(k, String(r.at)); }
+    return arRunRows(s, (r) => r.result === 'held' && !((after.get(key(r)) || '') > String(r.at)), 'رسايل محجوزة لسه مااتبعتتش', true); };
+  READERS['autoreply.approvals.new'] = (s) => arApprovals(s, (a) => a.status === 'pending', 'طلبات مستنية موافقة');
+  READERS['autoreply.approvals.near'] = (s) => arApprovals(s, (a, now) => a.status === 'pending' && tms(a.timeout) >= now && tms(a.timeout) - now <= AR_NEAR_MS, 'طلبات مهلتها قرّبت تخلص (10 دقايق أو أقل)');
+  READERS['autoreply.approvals.expired'] = (s) => arApprovals(s, (a, now) => a.status === 'expired' || (a.status === 'pending' && tms(a.timeout) < now), 'طلبات مهلتها خلصت ومحدش وافق');
+  READERS['autoreply.approvals.unsaved'] = (s) => arApprovals(s, (a) => a.status === 'approved', 'طلبات اتوافق عليها ولسه محدش داس «حفظ»');
+  READERS['autoreply.approvals.rejected'] = (s) => arApprovals(s, (a) => a.status === 'rejected', 'طلبات اترفضت');
+  READERS['autoreply.learned.unknown'] = (s) => { const L = sortDay(arr(s.arLearned), (x) => x.at);
+    return { title: 'رسايل مالهاش كلمة مفتاحية (مستنية قرارك في «السيستم اتعلّم»)', headers: ['من', 'اتعمل فيها إيه', 'الوقت'], dates: L.map((x) => arDay(x.at)), rows: L.map((x) => [AR_TO[x.aud] || '—', AR_HOW[x.how] || '—', arAt(x.at)]) }; };
+  READERS['autoreply.learned.pending'] = (s) => { const n = { customers: 0, makers: 0, team: 0 }; for (const x of arr(s.arLearned)) if (n[x.aud] != null && x.status === 'pending') n[x.aud]++;
+    return { title: 'اقتراحات «السيستم اتعلّم» المستنية قرارك', headers: ['لـ', 'العدد'], sum: [1], rows: Object.keys(n).map((k) => [AR_TO[k], n[k]]) }; };
+  READERS['autoreply.sending.failed'] = (s) => arRunRows(s, (r) => r.result === 'failed', 'رسايل آلية فشلت', true);
+  READERS['autoreply.sending.held'] = arHeld;
+  READERS['autoreply.sending.cap'] = (s) => arRunRows(s, (r) => r.result === 'held' && r.code === 'cap', 'الحد اليومي خلص على رقم', false);
+  READERS['autoreply.sending.handoff'] = (s) => arRunRows(s, (r) => r.what === 'handoff', 'محادثات اتحوّلت لعضو من الفريق', true);
+  READERS['autoreply.sending.ext'] = (s) => arRunRows(s, (r) => r.what === 'ext', 'ردود المساعد الخارجي', false);
   for (const k of Object.keys(NOTE_OF)) READERS[k] = READERS[k] || ((s) => noteRows(s, NOTE_OF[k][0], NOTE_OF[k][1], 'تنبيهات ' + ((s.agentName && s.agentName(NOTE_OF[k][0])) || NOTE_OF[k][0])));
   for (const st of UPDATE_ST) { const [what, op] = st.split('_'); READERS['ai.update.' + st] = (s) => noteRows(s, 'manager', new RegExp('^upd:' + what + ':' + op + ':'), UPDATE_WORD[what] + ' — ' + UPDATE_WORD[op]); }
   // a state no page holds (storage, …): the alerts of it the member got (the bell's own rows — IBAlerts), the newest first
@@ -446,10 +543,10 @@
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
     'products.update': ['log'], 'products.update.wait': [], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],
     'ai.info.rival_ads': ['rival'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
-    'accounts.sales': ['sales'], 'customers.list': ['customers'] };
+    'accounts.sales': ['sales'], 'customers.list': ['customers'], 'autoreply.approvals': ['autoreply'], 'autoreply.learned': ['autoreply'], 'autoreply.sending': ['autoreply'] };
   ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].forEach((k) => { NEEDS['customers.' + k] = ['customers']; });
   // a part whose rows are read for a period (the sales): the report reads them again when its period changes
-  const RANGED = ['accounts.sales'];
+  const RANGED = ['accounts.sales', 'autoreply.sending'];
   const rangedOf = (p) => !!p && RANGED.includes(p.element + '.' + p.type);
   const needsOf = (p) => (p ? NEEDS[p.element + '.' + p.type + '.' + p.state] || NEEDS[p.element + '.' + p.type] || [] : []);
   const readerOf = (p) => { if (!p) return null; const k = p.element + '.' + p.type; const c = C();
@@ -472,7 +569,7 @@
     const e = c.el(p.element); const t = c.typeOf(p.element, p.type); const s = c.stateOf(p.element, p.type, p.state, L || lists());
     // a customers' typed state says what was typed with it («أكبر من 1,000 ج.م»)
     const F = w.IBCustomerFilters; const nt = numType(p.element, p.type); // …and a typed number of another element too («أكبر من 2,000 ج.م»)
-    const typed = p.element === 'customers' && F && F.stateLabel ? F.stateLabel(p.type, p.state) : nt ? numText(p.state, nt.unit) : '';
+    const typed = p.element === 'customers' && F && F.stateLabel ? F.stateLabel(p.type, p.state) : nt ? numText(p.state, nt.unit) : detType(p.element, p.type) ? detText(p.state) : '';
     return [(e && e.label) || p.element, (t && t.label) || p.type, typed || (s && s.label) || p.state].join(' › ');
   }
   function requestPre(item, L) {
@@ -481,5 +578,6 @@
   }
 
   const LOG_ACTS = [...new Set(Object.values(LOG_ACTIONS).flatMap((m) => Object.values(m).flat()))];
-  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, rangedOf, LOG_ACTS, NUM_OPS, numType, numClean, numPair, numJoin, numText, _test: { READERS } });
+  return Object.freeze({ reportable, rowsOfPart, partLabel, requestPre, needsOf, rangedOf, LOG_ACTS, NUM_OPS, numType, numClean, numPair, numJoin, numText,
+    DET_KEYS, DET_UNIT, DET_NAME, DET_LEN, detType, detVal, detParse, detState, detJoin, detText, _test: { READERS } });
 });

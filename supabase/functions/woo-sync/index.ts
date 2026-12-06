@@ -327,7 +327,33 @@ async function pullProducts(run: Run) {
   const en: Json = await cursorPull(run, 'products', 'wc/v3/products', PRODUCT_QUERY, write);
   const ar: Json = await cursorPull(run, 'products_ar', 'wc/v3/products', { ...PRODUCT_QUERY, lang: 'ar' }, write);
   const trash: Json = await cursorPull(run, 'products_trash', 'wc/v3/products', { ...PRODUCT_QUERY, status: 'trash', lang: 'all' }, write);
-  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0) };
+  const attrs = await attrsBackfill(run);
+  return { ...en, ar: ar.products ?? 0, ar_done: ar.done, trash: trash.products ?? 0, attrs, failed: (en.failed ?? 0) + (ar.failed ?? 0) + (trash.failed ?? 0) };
+}
+
+// «التفاصيل» of the products (0221 — Safwat 5 Dec): the mirror rows no pull wrote since 0221 (attrs null) read again by their ids,
+// ATTRS_BACKFILL a run (both languages, any status but the trash — GET only), so the colours / sizes / materials / styles come in by
+// themselves over the next runs; an id the site no longer returns is marked read ({}) so it is not asked again. Before 0221 (no column)
+// it asks nothing; the site not answering stops it there (nothing marked, the pull not failed — the next run asks again). → how many
+// rows it read.
+const ATTRS_BACKFILL = 300;
+async function attrsBackfill(run: Run): Promise<number> {
+  const { data, error } = await run.db.from('products').select('id').is('attrs', null).is('trashed_at', null).order('id', { ascending: true }).limit(ATTRS_BACKFILL);
+  if (error || !Array.isArray(data) || !data.length) return 0;
+  const ctx = await run.ctx(); let n = 0;
+  for (let i = 0; i < data.length; i += 100) {
+    const ids = data.slice(i, i + 100).map((r: Json) => wooId(r.id)).filter((x: number | null): x is number => x !== null);
+    if (!ids.length) continue;
+    let r: Json;
+    try { r = await ctx.woo.get('wc/v3/products', { include: ids.join(','), per_page: 100, status: 'any', lang: 'all' }); } catch (e) { if (e instanceof WooError) return n; throw e; }
+    if (!Array.isArray(r.data)) return n;
+    const page: Json[] = r.data.filter(isObj);
+    if (page.length) n += (await writeProducts(ctx, page)).written.length;
+    const got = new Set(page.map((p) => wooId(p.id)));
+    const gone = ids.filter((id) => !got.has(id));
+    if (gone.length) await run.db.from('products').update({ attrs: {} }).in('id', gone).is('attrs', null);
+  }
+  return n;
 }
 
 // A full products pull (decision 4: the products the cursor missed): every product of both languages by id, from the page

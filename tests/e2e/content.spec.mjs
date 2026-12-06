@@ -137,7 +137,8 @@ test('decision 8 — «إعدادات الـ AI» (the admin): the month\'s spen
   await page.fill('#ai-cap', '20');
   await page.locator('[data-ai-save]').click();
   await expect(page.locator('.toast.show')).toContainText('اتحفظت إعدادات الـ AI');
-  expect(mock.settings).toEqual([expect.objectContaining({ section: 'ai', data: { model: 'claude-sonnet-5-5', effort: 'low', monthly_limit_usd: 20 } })]);
+  // the auto-reply's row «ar» is there from 0223 (seeded like the live database) — the AI settings are the only other one
+  expect(mock.settings.filter((x) => x.section !== 'ar')).toEqual([expect.objectContaining({ section: 'ai', data: { model: 'claude-sonnet-5-5', effort: 'low', monthly_limit_usd: 20 } })]);
   // the next call runs on the row (the mock reads it like the server)
   await page.fill('#c-n', 'Desk Lamp'); await pickBrand(page, 'Antikiano');
   await page.locator('[data-cwrite]').click(); await page.locator('[data-ai-go]').click();
@@ -161,7 +162,7 @@ test('decision 8 — «إعدادات الـ AI» (the admin): the month\'s spen
   await page.fill('#ai-cap', '-3');
   await page.locator('[data-ai-save]').click();
   await expect(page.locator('.toast.show')).toContainText('السقف لازم يكون رقم أكبر من صفر');
-  expect(mock.settings[0].data.monthly_limit_usd).toBe(0.5);
+  expect(mock.settings.find((x) => x.section === 'ai').data.monthly_limit_usd).toBe(0.5);
 });
 
 test('decision 8 — ops (not the admin): no «إعدادات الـ AI» button, and saving the settings is refused by the adapter and the policies', async ({ page }) => {
@@ -174,7 +175,7 @@ test('decision 8 — ops (not the admin): no «إعدادات الـ AI» button
   // straight at the table (what the adapter refuses): the 0002 policy answers 42501
   const raw = await page.evaluate(async () => { const { error } = await window.IBSupabase.client.from('settings').upsert({ section: 'ai', data: { model: 'claude-sonnet-5-5' } }, { onConflict: 'section' }); return error ? error.code : null; });
   expect(raw).toBe('42501');
-  expect(mock.settings).toEqual([]);
+  expect(mock.settings.filter((x) => x.section !== 'ar')).toEqual([]); // only 0223's seeded row «ar»
 });
 
 test('permissions: accounts (no products.add / edit) — the card needs a permission, the tool refuses, no AI button on the edit page', async ({ page }) => {

@@ -52,7 +52,10 @@
   const rowOf = (el) => (el.closest ? el.closest('tr, .row, [role="row"], li') : null) || el;
   const rowMenu = (text, pick) => S(text || 'اضغط «⋮» على الصف اللي عايزه.', () => { const L = all(ROW); return (pick && L.find((b) => pick(rowOf(b), b))) || L[0] || null; }, { any: ROW, hint: 'أي صف — اللي عليه العلامة أو غيره' });
   const myName = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return me && me.name ? String(me.name) : ''; };
-  const notMe = (row, b) => { const n = myName(); return !n || !((b.getAttribute('aria-label') || '') + ' ' + (row.textContent || '')).includes(n); }; // a member's own row has no «حذف»
+  // a member's own row has no «حذف» — known by the row's own name (its ⋮'s label, else its member cell), not the whole row: «المدير
+  // المباشر» in «الفريق» names me on the rows of the members I manage (Safwat 6 Dec)
+  const notMe = (row, b) => { const n = myName(); if (!n) return true; const lab = (b.getAttribute('aria-label') || '').replace(/^إجراءات\s*/, '').trim();
+    return !(lab || ((row.querySelector ? row.querySelector('.mlink') : null) || row).textContent || '').includes(n); };
   const pendingReq = (row) => /طلب جديد/.test(row.textContent || ''); // a maker whose withdrawal request waits
   const MAKER = 'main table tbody tr .vendor-cell, main .kv-list .list-card .vendor-cell'; // the table — on a phone its cards
   const makerRow = S('اضغط على اسم المبتكر اللي عايزه.', () => one(MAKER), { any: MAKER + ', main .kv-list .list-card', skip: () => !!drawer(), hint: 'أي مبتكر في الجدول' }); // his file open = done
@@ -100,6 +103,8 @@
   const MEMBERS = SET('team', 'الشركة والفريق', 'الفريق والصلاحيات').concat([TAB('الأعضاء')]);
   const PAYSET = SET('payments', 'التشغيل', 'الحسابات والدفع'); const SECSET = SET('security', 'الأمان والبيانات', 'الأمان'); const ACTSET = SET('activity', 'الأمان والبيانات', 'سجل النشاط');
   const DATASET = SET('data', 'الأمان والبيانات', 'البيانات'); const QSET = SET('quick', 'الربط والأدوات', 'الإجراءات السريعة');
+  // «الرد الآلي» (2026-12-06-autoreply-live.md phase 2): its card in «التشغيل» opens its own page of tabs, with one «حفظ» for all of them
+  const ARSET = SET('autoreply', 'التشغيل', 'الرد الآلي');
   const SET_ROW = '#pg-settings table tbody button[aria-label^="إجراءات "]';
   const DEP_MENU = '[data-dep-rule]';
   const depRow = S('اضغط «⋮» على القاعدة اللي عايز تمسحها.', () => { const b = one(DEP_MENU); const tr = b && b.closest('tr'); return tr ? tr.querySelector('button[aria-label^="إجراءات"]') : null; },
@@ -123,6 +128,32 @@
   const inSet = (sel, txt) => () => one('#pg-settings ' + sel, txt);
   // a table's own search: its box once «بحث» opened the row under the card's head — the button is a door to it
   const searchIn = (card) => () => { const i = one(card + ' [data-tq-row] input'); if (i) return i; const b = one(card + ' [data-tq-btn]'); return b ? { el: b, via: true, label: 'بحث' } : null; };
+  // «الرد الآلي» — the page's own actions (2026-12-06-teacher-everything.md decision 6, phase 2): the member picks the tab (العملاء ·
+  // المبتكرين · الفريق) and the kind himself; then a box's «+», a card's switch or ⋮, «+ قسم فرعي», the bulk bar, «جرّب المحادثة», what
+  // the system learned. Editing is «إدارة خدمة العملاء»'s (the team's replies the admin's) — the page shows no «+» / switch / ⋮ to anyone
+  // else. The approvals' «موافقة» / «رفض» come with the approvals' engine (autoreply-live phase 5): until then the buttons only say so.
+  const AR_TOS = '#tab-team, #tab-customers, #tab-makers';
+  const arAt = () => { const p = page() === 'autoreply' ? one('[data-ar-tab]') : null; return p ? p.getAttribute('data-ar-tab') : ''; };
+  const AR_NO = 'مش ظاهر قدامي — التعديل في «الرد الآلي» محتاج صلاحية «إدارة خدمة العملاء»، وردود «الفريق» بيعدّلها الأدمن بس.';
+  const AR_OPEN = [NAV('autoreply', 'الرد الآلي'),
+    S('اختار مين بيكلّمنا: تاب «العملاء» أو «المبتكرين» أو «الفريق».', () => one('#tab-customers') || one(AR_TOS),
+      { any: AR_TOS, skip: () => ['team', 'customers', 'makers'].includes(arAt()), prefer: 'below', hint: 'أي تاب من التلاتة' })];
+  const arKindTab = (label) => one('[data-ar-kinds] [role="tab"]', label);
+  const AR_KIND = (label) => S('افتح «' + label + '».', () => arKindTab(label), { skip: () => { const t = arKindTab(label); return !!t && t.getAttribute('aria-selected') === 'true'; }, prefer: 'below' });
+  const AR_ANY_KIND = LOOK('اختار النوع اللي فيه: «ردود ذكية» · «استفسارات ذكية» · «طلبات ذكية» — وبعدين «التالي».', () => one('[data-ar-kinds] > [role="tablist"]'), { hint: 'غيّر النوع لو محتاج' });
+  // a card's ⋮ (the cards; «شكل المحادثة» names it by the card) — o.pick: not the tab's basic «عام» (it has no «انقل» / «حذف»)
+  const AR_MENU = '[data-ar-rule] button[aria-label="إجراءات"], .ar-tree button[aria-label^="إجراءات «"]';
+  const arMenu = (text, o) => S(text, () => { const L = all(AR_MENU); return ((o && o.pick) ? L.find(o.pick) : null) || L[0] || null; }, { any: AR_MENU, hint: (o && o.hint) || 'أي كارت', lost: AR_NO });
+  const notGen = (b) => !b.closest('[data-ar-el="*"]');
+  const AR_SWITCH = '[data-ar-rule] button[role="switch"]';
+  const AR_BOX = '[data-ar-rule] button.cb';
+  // its form's fields: a words box («الكلمات المفتاحية» — a word is added with Enter) asks only while it holds no word yet
+  const AR_FIELDS = 'input:not(.arx-tok-in):not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=search]), '
+    + '.arx-tok:not(:has(.arx-chip)) > .arx-tok-in, textarea, select, button.select, label.upload';
+  const arAdd = (kind, label, step3) => ({ title: 'إزاي أضيف ' + kind + ' في الرد الآلي', done: 'كده خلصت ✓ — اتحفظ، وبيشتغل أول ما الرد الآلي يتشغّل من «الإعدادات › الرد الآلي».',
+    steps: AR_OPEN.concat([AR_KIND(label),
+      S('اضغط «+» على القسم اللي عايز تحطه فيه — كل قسم بعنصره (الأوردرات · المنتجات · …).', () => one('[data-ar-add-in]'), { any: '[data-ar-add-in], [data-ar-more] .chip', hint: 'أي قسم', lost: AR_NO }),
+      FORM('املاه خطوة خطوة — «لمين وعن إيه» · «الكلمات المفتاحية» (اكتب الكلمة ودوس Enter) · «' + step3 + '» · «الإرسال والموافقة» · «القنوات» — و«التالي» بين الخطوات، وفي الآخر «حفظ».', { fields: AR_FIELDS })]) });
   const SEARCH = (card, text) => TYPE(text, searchIn(card), { hint: 'اكتب وبعدين دوس Enter — أو «التالي» لو اللي عايزه قدامك' });
   // «ابحث عن المنتج بالـ SKU» · «اختر المبتكر» (Safwat 29 Nov) and the same before every row the member picks
   const PROD = '#pg-products .pr-rec';
@@ -192,6 +223,8 @@
   const setSave = (text) => S(text || 'اضغط «حفظ» فوق — من غيره التغيير مش هيتحفظ.', () => one('[data-set-save]'), { skip: () => !setDirty(), wait: () => !setDirty(), waitText: 'بنحفظ…', prefer: 'below' });
   // «وقت الهدوء»'s own «حفظ»: on once something changed, and while it saves
   const quietDirty = () => { const b = one('#pg-settings [data-nq-save]'); return !!b && (!b.disabled || b.hasAttribute('data-nq-busy')); };
+  // «الرد الآلي»'s own «حفظ»: on once a tab changed something (its «تغييرات مش محفوظة» shows)
+  const arDirty = () => !!one('#pg-settings [data-ars-dirty]:not([hidden])');
 
   const TOURS = {
     // المنتجات
@@ -409,6 +442,14 @@
       CARD('حسابات الشركة', 'الحسابات اللي الفلوس بتتحرك منها — من «+ حساب».'),
       CARD('تحويل مستحقات المبتكرين', '«يُحوَّل بعد حالة» و«الحد الأدنى للتحويل» و«دورية التحويل — أيام في الشهر» وطريقة التحويل.'),
       CARD('الفاتورة وكشف الحساب', 'لغة الفاتورة واللي بيظهر في كشف الحساب — و«معاينة» بتوريك شكله.'), setSave()]) },
+    // «الرد الآلي» (2026-12-06-autoreply-live.md phase 2): the tabs of its settings page as the screen names them, and its one «حفظ»
+    'set.autoreply': { title: 'إزاي أظبط الرد الآلي (المواعيد، الأرقام، الموافقة، سلوك المحادثة)', done: 'كده شفت إعدادات الرد الآلي ✓ — و«حفظ» واحد بيحفظ التابات كلها.', steps: ARSET.concat([
+      CARD('التشغيل', 'المفتاح الرئيسي للرد الآلي — وهو مقفول مفيش أي رسالة بتتبعت لحد.'),
+      CARD('مواعيد الشغل', '«من» و«لحد» بتوقيت القاهرة، واللي بيحصل «برّه المواعيد».'),
+      TAB('الأرقام والقنوات'), CARD('الأرقام والقنوات', 'كل رقم بنوعه وربطه وحالته — و«الحد في اليوم» و«يرد آليًا» لكل واحد.'),
+      TAB('الموافقة'), CARD('الافتراضي للعملاء والمبتكرين', '«وقت الإرسال» و«الموافقة» اللي أي رد أو طلب جديد بيبدأ عليهم — «تعديل» على أي واحد.'),
+      TAB('سلوك المحادثة'), CARD('سلوك المحادثة', 'إمتى السيستم يسكت بعد رد الموظف، وكلمات «عايز أكلم حد».'),
+      S('اضغط «حفظ» — من غيره التغيير مش هيتحفظ.', inSet('[data-ars-save]'), { skip: () => !arDirty(), wait: () => !arDirty(), waitText: 'بنحفظ…', prefer: 'below' })]) },
     'set.security': { title: 'إزاي أعدّل إعدادات الأمان (التحقق بخطوتين، الجلسات، قفل الدخول)', done: 'اتحفظ ✓', steps: SECSET.concat([
       CARD('حسابي', 'كلمة السر والتحقق بخطوتين بتوعك — من «افتح ملفي».'),
       CARD('الجلسات النشطة', 'الأجهزة اللي داخلة بحسابك — و«خروج من كل الأجهزة الأخرى».'),
@@ -423,6 +464,35 @@
     'wipe.data': { title: 'إزاي أمسح بيانات السيستم (منطقة الخطر)', done: 'كده عرفت مكانها ✓ — المسح نفسه قرارك إنت.', steps: DATASET.concat([TAB('منطقة الخطر'),
       CARD('امسح كل حاجة', 'بيمسح بيانات السيستم كلها ومابترجعش: بتكتب الجملة وبعدها «احذف» — وخد نسخة الأول من «صدّر البيانات قبل الحذف».', { hint: 'أنا مش هضغط حاجة — والقرار قرارك' }),
       CARD('أو امسح أقسام بعينها', 'علّم الأقسام اللي عايز تمسحها واضغط «راجع اللي هيتمسح».', { hint: 'أنا مش هضغط حاجة — والقرار قرارك' })]) },
+    // «الرد الآلي» — the page's own actions (see AR_OPEN)
+    'ar.add.reply': arAdd('رد ذكي', 'ردود ذكية', 'الرد'),
+    'ar.add.ask': arAdd('استفسار ذكي', 'استفسارات ذكية', 'الجواب'),
+    'ar.add.req': arAdd('طلب ذكي', 'طلبات ذكية', 'الطلب'),
+    'ar.edit': { title: 'إزاي أعدّل رد في الرد الآلي', done: 'كده خلصت ✓ — التعديل اتحفظ.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      arMenu('اضغط «⋮» على الكارت اللي عايز تعدّله.'), S('اختار «تعديل».', item('تعديل')),
+      FORM('عدّل اللي محتاجه — الخطوات فوق بتنقلك بين «لمين وعن إيه» و«الكلمات المفتاحية» والرد والإرسال والقنوات — واضغط «حفظ التعديلات».', { only: 'button' })]) },
+    'ar.delete': { title: 'إزاي أمسح رد من الرد الآلي', done: 'كده خلصت ✓ — اتمسح.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      arMenu('اضغط «⋮» على الكارت اللي عايز تمسحه — مش الأساسي «عام» (ده ثابت في كل تاب).', { pick: notGen, hint: 'أي كارت غير «عام» الأساسي' }),
+      S('اختار «حذف».', item('حذف'), { lost: 'الكارت ده مايتمسحش — اختار كارت تاني.' }), FORM('أكّد «احذف» — وأي اختيار في رد تاني بيودّي للرد ده هيحوّل لموظف.')]) },
+    'ar.move': { title: 'إزاي أنقل رد لقسم تاني في الرد الآلي', done: 'كده خلصت ✓ — اتنقل.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      arMenu('اضغط «⋮» على الكارت اللي عايز تنقله.', { pick: notGen, hint: 'أي كارت غير «عام» الأساسي' }),
+      S('اختار «انقل لقسم تاني».', item('انقل لقسم تاني'), { lost: 'الكارت ده مكانه ثابت — اختار كارت تاني.' }),
+      FORM('اختار القسم الفرعي (أو «قسم فرعي جديد» من تحت) واضغط «انقل» — الرد بيفضل بعنصره ومتغيراته، القسم للتنظيم بس.')]) },
+    'ar.sub': { title: 'إزاي أعمل قسم فرعي في الرد الآلي', done: 'كده خلصت ✓ — القسم اتضاف تحت «عام»، و«+» اللي فيه بيضيف جواه.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      S('اضغط «+ قسم فرعي» جنب أنواع الردود.', () => one('[data-ar-sub-add]'), { lost: AR_NO }), FORM('اكتب اسم القسم واضغط «ضيف القسم».')]) },
+    'ar.toggle': { title: 'إزاي أشغّل أو أوقف رد في الرد الآلي', done: 'كده خلصت ✓ — «متوقف» مابيتبعتش لحد لحد ما تشغّله تاني.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      S('دوس على المفتاح جنب اسم الكارت — «شغّال» بيتبعت، و«متوقف» لأ.', () => one(AR_SWITCH), { any: AR_SWITCH, hint: 'أي كارت', lost: AR_NO })]) },
+    'ar.bulk': { title: 'إزاي أشغّل أو أوقف أو أنقل كذا رد مرة واحدة', done: 'كده خلصت ✓', steps: AR_OPEN.concat([AR_ANY_KIND,
+      PICK('علّم الكروت اللي عايزها من المربع اللي جنب اسم كل كارت — أو «تحديد الكل» فوق.', AR_BOX, { ready: () => !!one('[data-bulk^="ar-"]') }),
+      S('اختار من الشريط اللي ظهر: «شغّل» · «وقّف» · «انقل لقسم» · «حذف».', () => one('[data-bulk^="ar-"] [data-bulk-act]'), { any: '[data-bulk^="ar-"] [data-bulk-act]', hint: 'اللي انت عايزه' })]) },
+    'ar.try': { title: 'إزاي أجرّب الرد الآلي (جرّب المحادثة)', done: 'كده عرفت ✓ — التجربة مابتبعتش رسالة لحد.', steps: AR_OPEN.concat([
+      S('اضغط «جرّب المحادثة».', () => one('[data-ar-sim]')),
+      FILL('اكتب رسالة كأنك عميل أو مبتكر أو عضو وشوف الرد زي ما هيوصله — تجربة بس، مفيش رسالة بتتبعت لحد.', () => top(), { hint: 'جرّب كلمة من الكلمات المفتاحية' })]) },
+    'ar.learn': { title: 'إزاي أراجع اللي السيستم اتعلّمه في الرد الآلي', done: 'كده عرفت ✓ — اللي بتضيفه بيبقى رد زي أي رد.', steps: AR_OPEN.concat([
+      S('اضغط «راجع اللي اتعلّمه» في الشريط اللي فوق.', () => one('.ar-notes button'), { lost: 'مفيش حاجة اتعلّمها السيستم في التاب ده دلوقتي — جرّب تاب تاني، أو استنى رسايل مالهاش كلمة مفتاحية.' }),
+      FILL('في كل اقتراح: «ضيف» بيضيفه، «عدّل» تغيّره قبل ما يتضاف، و«شيل» مايتقترحش تاني.', () => drawer(), { hint: 'القرار قرارك — أنا مش هضغط حاجة' })]) },
+    'ar.quick': { title: 'إزاي أضيف رد سريع (اللي بيطلع بـ «/» في خانة الرد)', done: 'اتضاف ✓ — اكتب «/» في خانة الرد في «خدمة العملاء» وهتلاقيه.', steps: ARSET.concat([TAB('الردود السريعة'),
+      S('اضغط «+ رد سريع».', inSet('button', 'رد سريع')), FORM('اكتب «اسم الرد» و«الاختصار» (بيبدأ بـ «/») و«النص» — واضغط «ضيف».')]) },
     'report': { title: 'إزاي أطلع تقرير', steps: [NAV('reports', 'التقارير'), S('اختار التاب اللي عايزه (الأوردرات · المبتكرين · الحسابات …).', () => one('main [role="tablist"]')),
       S('اختار الفترة من فوق — هذا الشهر · الشهر اللي فات · فترة من الكاليندر.', () => one('main [data-rp-btn], main .rp-btn, main [aria-haspopup="dialog"]'), { lost: 'زرار الفترة فوق التقرير — لو مش ظاهر استنى التقرير يحمّل.' }),
       FILL('اختار الفترة واضغط «تطبيق» — والجداول فيها «بحث» و«فلتر» و«مشاركة / تحميل».', () => top() || one('main'), { hint: 'وتقدر تقول للمساعد «تقرير …» ويجهزهولك' })] } };
@@ -434,15 +504,18 @@
     ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration']],
       ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
     ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
-      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']]]],
+      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
+      ['autoreply', 'الرد الآلي', ['set.autoreply', 'ar.quick']]]],
     ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
   // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
   const SUB_OF = { 'add.role': 'roles', 'edit.role': 'roles', 'delete.role': 'roles', 'edit.teammate': 'members', 'edit.ai': 'prov', 'set.video': 'vid', 'set.aiRules': 'img', 'set.agent': 'agents', 'add.kb': 'agents', 'delete.ai': 'agents',
-    'set.data': 'export', 'wipe.data': 'danger' };
+    'set.data': 'export', 'wipe.data': 'danger', 'ar.quick': 'quick' };
   const isAdmin = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return !!me && me.role_id === 'admin' && me.status !== 'inactive'; };
   // who may do a tour: the settings are the admin's; the quick actions every member's (his own, his role's) — anything else, the page's own rights
-  const needOf = (id) => (SEC_OF[id] && SEC_OF[id].sec !== 'quick' ? 'admin' : '');
+  // a place in the settings (2026-12-06-teacher-everything.md decision 4) is the admin's like its tours
+  const placeAdmin = (id) => { const M = w.IBTeachMap; const e = M && M.get ? M.get(String(id).slice(6).replace(/\/all$/, '')) : null; return !!(e && e.admin); };
+  const needOf = (id) => (/^place:/.test(String(id || '')) ? (placeAdmin(id) ? 'admin' : '') : SEC_OF[id] && SEC_OF[id].sec !== 'quick' ? 'admin' : '');
   const may = (id) => needOf(id) !== 'admin' || isAdmin();
   const settingsMap = () => SETTINGS.map(([group, L]) => ({ group, sections: L.map(([id, name, tours]) => ({ id, name, tours: tours.slice() })) }));
   // the place of a settings tour: its section (and the section's tab), and the first thing the tour rings there
@@ -461,6 +534,7 @@
     ['set.security', /قفل (ال)?دخول|(ال)?تحقق بخطوتين|(ال)?جلسات|انتهاء (ال)?جلسه|اعدادات (ال)?امان|سياسات (ال)?شركه/],
     ['set.payments', /حسابات (ال)?شركه|دوريه (ال)?تحويل|كشف (ال)?حساب|(ال)?فاتوره|اعدادات (ال)?(حسابات|دفع)|مستحقات (ال)?مبتكرين/],
     ['set.inventory', /(ال)?سحب (ال)?تلقائي|اعدادات (ال)?مخزن|اماكن (ال)?مخزن/],
+    ['set.autoreply', /(اعدادات|اظبط|ظبط|اشغل|شغل|تشغيل|اقفل|قفل|اوقف|وقف|ايقاف|مواعيد) (ال)?رد (ال)?الي|(ال)?رد (ال)?الي (شغال|مقفول|متوقف)/],
     ['set.makers', /قواعد (ال)?تاخير|مده (ال)?تصنيع|(ال)?خصم (ال)?وهمي|اعدادات (ال)?مبتكرين/],
     ['set.brand', /(ال)?هويه (ال)?بصريه|(^|\s)(ال)?لوجو(\s|$)|الوان (ال)?(موقع|سيستم|براند)|(^|\s)(ال)?خطوط(\s|$)|favicon|شاشه (ال)?تحميل/],
     ['set.hr', /يوم (ال)?صرف|ايام (ال)?شغل|ساعات (ال)?عمل|مدير(ي)? (ال)?(دور|ادوار)|قواعد (ال)?تقييم|اعدادات (ال)?موارد/],
@@ -484,15 +558,61 @@
   const EXTRA = [['approve.withdraw', /(وافق|اوافق|موافق|approve).*(طلب )?(ال)?سحب|(طلب )?(ال)?سحب.*(وافق|اوافق|موافق)/], ['reject.withdraw', /(ارفض|رفض|reject).*(طلب )?(ال)?سحب|(طلب )?(ال)?سحب.*(ارفض|رفض)/],
     ['report', /(اطلع|اعمل|اشوف|اجيب|اطبع)? ?تقرير|report/]];
   const HOW = /(^|\s)(ازاي|إزاي|ازي|ازاى|how)(\s|$)/;
+  // «الرد الآلي»'s words (phase 2 — after the settings' own: «اشغل / اوقف الرد الآلي» is its master switch): a word of the auto-reply
+  // itself first — «رد ذكي» · «استفسار ذكي» · «الرد الآلي» · «واتساب» (a «طلب ذكي» alone is the assistants' «إضافة طلب ذكي», and «قسم
+  // فرعي» alone the products' category) — then the action
+  const AR_CTX = /(ال)?رد (ال)?الي|ردود (ذكيه|اليه|الي)|رد ذكي|رد تلقائي|ردود تلقائيه|استفسار(ات)? ذكي|واتساب|auto ?repl/;
+  const AR_ON = /(اشغل|شغل|تشغيل|اوقف|وقف|ايقاف|فعل|افعل|turn on|turn off|enable|disable)/;
+  function arSaid(t) {
+    if (/رد(ود)? سريع|quick repl/.test(t)) return 'ar.quick';
+    if (/(جرب|اجرب|تجربه) (ال)?محادثه/.test(t)) return 'ar.try';
+    if (/(ال)?سيستم (ات)?علم|اتعلمه|اللي اتعلمه/.test(t)) return 'ar.learn';
+    if (!AR_CTX.test(t)) return '';
+    if (/قسم فرعي|اقسام فرعيه/.test(t)) return 'ar.sub';
+    if (/(انقل|نقل|احرك|حرك|move)/.test(t)) return 'ar.move';
+    if (AR_ON.test(t)) return /(كذا|اكتر من|مجموعه|جماعي|كل (ال)?(ردود|استفسارات|طلبات))/.test(t) ? 'ar.bulk' : 'ar.toggle';
+    if (DEL_WORD.test(t) || /delete|remove/.test(t)) return 'ar.delete';
+    if (/(اعدل|عدل|تعديل|اغير|غير|edit|change)/.test(t)) return 'ar.edit';
+    if (/استفسار/.test(t)) return 'ar.add.ask';
+    if (/طلب/.test(t)) return 'ar.add.req';
+    return 'ar.add.reply';
+  }
   function detect(text) {
     const t = norm(text); if (!t || !HOW.test(' ' + t + ' ')) return '';
     if (GROUP.test(t) && /منتج|product/.test(t)) { const b = BULKS.find(([, re]) => re.test(t)); if (b) return b[0]; }
     const x = EXTRA.find(([, re]) => re.test(t)); if (x) return x[0];
     const st = settingSaid(t); if (st) return st;
+    const ar = arSaid(t); if (ar) return ar;
     const H = w.IBHowTo; const g = H && H.detect ? H.detect(text) : ''; return g && TOURS[g] ? g : 'menu';
   }
-  const titleOf = (id) => (TOURS[id] && TOURS[id].title) || (w.IBHowTo && w.IBHowTo.GUIDES && w.IBHowTo.GUIDES[id] ? w.IBHowTo.GUIDES[id].title : '');
-  const textsOf = (id) => (TOURS[id] ? TOURS[id].steps.map((s) => s.text) : []);
-  function get(id) { const T = TOURS[id]; if (!T) return null; return { id, title: titleOf(id) || 'شرح', done: T.done || '', steps: T.steps }; }
+  // «المعلم الذكي» بيعرف السيستم كله (Safwat 6 Dec — 2026-12-06-teacher-everything.md): «وريني على الشاشة» = `place:<id>` — the
+  // map's page (the side menu, «ملفي» from the account menu, the settings' tab), its tab and sub-tab, then the card(s) looked at one by
+  // one (IBTeachMap.spec). The member presses the menu and the tab himself; nothing is pressed, typed or saved for him.
+  const PROFILE = [S('افتح قايمة حسابك من فوق.', () => one('.topbar .user button'), { skip: () => page() === 'profile', prefer: 'below' }),
+    S('اختار «ملفي».', item('ملفي'), { skip: () => page() === 'profile' })];
+  const subEl = (txt) => { const L = all('main [role="tablist"], #orders [role="tablist"]'); const l = L[1]; return l ? [...l.querySelectorAll('[role="tab"]')].filter(shown).find((el) => has(el, txt)) || null : null; };
+  const SUBTAB = (label) => S('افتح «' + label + '».', () => subEl(label), { skip: () => { const t = subEl(label); return !!t && t.getAttribute('aria-selected') === 'true'; }, prefer: 'below' });
+  const PLACE_HINT = 'ده المكان — اقرا الشرح، وبعدين «التالي»';
+  function placeTour(id) {
+    const M = w.IBTeachMap; const P = M && M.spec ? M.spec(id) : null; if (!P) return null;
+    let steps = [];
+    if (P.settings) { const st = P.settings;
+      steps = st.open ? SET(st.sec, st.group, st.label) : [NAV('settings', 'الإعدادات'),
+        S('ارجع لصفحة الإعدادات.', () => one('[data-set-back]'), { skip: () => page() === 'settings' && !!one('[data-set-jump]'), prefer: 'below' }),
+        S('افتح تاب «' + st.group + '».', () => one('[data-set-jump-to="' + st.group + '"]'), { skip: () => !!one('[data-set-edit="' + st.sec + '"]'), prefer: 'below' })];
+    } else if (P.settingsTab) steps = [NAV('settings', 'الإعدادات'), S('افتح تاب «' + P.settingsTab + '».', () => one('[data-set-jump-to="' + P.settingsTab + '"]'), { prefer: 'below' })];
+    else if (P.page === 'profile') steps = PROFILE.slice();
+    else if (P.page !== 'header') steps = [NAV(P.nav, P.navLabel)];
+    if (P.tab) steps.push(TAB(P.tab));
+    if (P.sub) steps.push(SUBTAB(P.sub));
+    P.looks.forEach((L) => steps.push(LOOK(L.text, L.find, { hint: PLACE_HINT, lost: L.lost || undefined })));
+    return { title: P.title, done: P.done, steps };
+  }
+  const isPlace = (id) => /^place:/.test(String(id || ''));
+  const titleOf = (id) => { if (isPlace(id)) { const T = placeTour(id.slice(6)); return T ? T.title : ''; }
+    return (TOURS[id] && TOURS[id].title) || (w.IBHowTo && w.IBHowTo.GUIDES && w.IBHowTo.GUIDES[id] ? w.IBHowTo.GUIDES[id].title : ''); };
+  const textsOf = (id) => { if (isPlace(id)) { const T = placeTour(id.slice(6)); return T ? T.steps.map((s) => s.text) : []; } return TOURS[id] ? TOURS[id].steps.map((s) => s.text) : []; };
+  function get(id) { if (isPlace(id)) { const T = placeTour(id.slice(6)); return T ? { id, title: T.title, done: T.done || '', steps: T.steps } : null; }
+    const T = TOURS[id]; if (!T) return null; return { id, title: titleOf(id) || 'شرح', done: T.done || '', steps: T.steps }; }
   return { get, ids: () => Object.keys(TOURS), detect, titleOf, textsOf, settingsMap, needOf, may, placeOf, _norm: norm };
 });

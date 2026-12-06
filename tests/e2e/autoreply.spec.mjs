@@ -1,66 +1,223 @@
 import { test, expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+import { AR_SEED } from './ar-mock.mjs';
 
-// The auto-reply page (phase 6.5, block 20 «autoreply» from the v6 prototype on IBCS / 0058): the templates library with the seeded
-// template, a new quick reply, the rules tab with its switch, the sending settings and the admin's master switch (off by default),
-// a rule saved as a draft; and the composer's «/» suggestions + the template picker in the inbox. Mock only.
+// «الرد الآلي» on live (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 2 — 0222 / 0223): the prototype v35's page on the real
+// tables through IBAutoReply. The three audiences with the 197 starters of 0223, an edit with the stamp the screen read («حد تاني
+// غيّره»), a new reply through the wizard, the switch and the delete, the sub-sections, a member without cs.manage, «مستني موافقة» and
+// the KPIs from what the server reads, the settings card and its page (the row «ar», the master switch locked), the quick replies and the
+// templates (خدمة العملاء's) in their tabs, the composer's «/», and a project before 0222. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local'; const OPS = 'ops.dev@ibtekr.local';
 let mock = null; let pageErrors = [];
-test.beforeEach(async ({ page }) => {
-  test.skip(LIVE, 'asserts on the mocked Supabase');
+async function boot(page, opts = {}) {
   pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
-  mock = await installSupabaseMock(page);
-});
-test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
+  mock = await installSupabaseMock(page, opts);
+}
+test.beforeEach(async () => { test.skip(LIVE, 'asserts on the mocked Supabase'); });
+test.afterEach(() => { if (LIVE || !mock) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); mock = null; });
 async function signIn(page, id, hash = '#autoreply') {
   await page.goto('/');
   await expect(page.locator('#login')).toBeVisible();
   await page.fill('#lg-id', id); await page.fill('#lg-pw', DEV_PW);
   await page.getByRole('button', { name: 'دخول', exact: true }).click();
   await expect(page.locator('#root')).toBeVisible();
-  await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready');
   await page.evaluate((h) => { location.hash = h; }, hash);
 }
 const P = (page) => page.locator('#pg-autoreply');
+const ready = (page) => page.waitForFunction(() => window.IBAutoReply && window.IBAutoReply.state() === 'ready' && document.querySelector('#pg-autoreply .ar-body'));
+const seedOf = (aud) => AR_SEED.items.filter((r) => r.aud === aud);
+const firstReply = (aud) => seedOf(aud).find((r) => r.kind === 'reply');
 
-test('the page is in the menu; templates: the seeded template card, a new template saved through the adapter', async ({ page }) => {
-  await signIn(page, ADMIN, '#autoreply-templates'); // decision 65: #autoreply opens «نظرة عامة»
+test('the menu opens it on «العملاء»: the three audiences with 0223\'s starters, the master switch off; every starter keyword routes to its own item, no stray or unfilled variable', async ({ page }) => {
+  await boot(page); await signIn(page, ADMIN);
   await expect(page.locator('nav.sidebar .nav-item[data-page="autoreply"]')).toHaveText(/الرد الآلي/);
-  await expect(P(page)).toBeVisible();
-  await expect(P(page).locator('[data-ar-lib] [data-lib="customers"] .cnt')).toHaveText('1');
-  const card = P(page).locator('.tcard[data-tpl]'); await expect(card).toHaveCount(1);
-  await expect(card).toContainText('تأكيد الأوردر'); await expect(card).toContainText('/تأكيد'); await expect(card).toContainText('قالب Meta');
-  await expect(card).toContainText('تلقائي: يتبعت لما الأوردر يبقى «جاري التنفيذ»');
-  await page.getByRole('button', { name: 'قالب جديد' }).click();
-  const m = page.locator('.modal');
-  await m.locator('#name').fill('تم الشحن');
-  await m.locator('#tp-body').fill('أوردرك {رقم_الأوردر} اتشحن 🚚 تابعه: {رابط_التتبع}');
-  await expect(m.locator('.tp-prev .tx')).toContainText('178611 اتشحن');
-  await m.getByRole('button', { name: 'حفظ القالب' }).click();
-  await expect(m).toHaveCount(0);
-  await expect(P(page).locator('.tcard[data-tpl]')).toHaveCount(2);
-  const w = mock.csWrites.find((x) => x.table === 'cs_templates' && x.op === 'insert');
-  expect(w.name).toBe('تم الشحن'); expect(w.trig_kind).toBe('manual'); expect(w.quick_key).toBe(null); expect(w.body).toBeUndefined(); // the text is never in the write log
+  await ready(page);
+  await expect(page).toHaveURL(/#autoreply$/);
+  const tabs = P(page).getByRole('tablist', { name: 'أقسام الرد الآلي' }).getByRole('tab');
+  await expect(tabs).toHaveText([
+    new RegExp('الفريق\\s*' + seedOf('team').length), new RegExp('العملاء\\s*' + seedOf('customers').length), new RegExp('المبتكرين\\s*' + seedOf('makers').length), /مستني موافقة\s*0/, /التقارير/]);
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(P(page)).toContainText('الرد الآلي متوقف'); // the master switch off (0223's row «ar»)
+  await expect(P(page).locator('[data-ar-rule="' + firstReply('customers').id + '"]')).toContainText(firstReply('customers').name);
+  // the prototype's own checks (tools/autoreply-proto/ver-v35.cjs) on the live rows: the matcher, the variables, the modes
+  const out = await page.evaluate(() => {
+    const A = window.IBPages.all().autoreply.api; const R = A.rules(); const stray = []; const unfilled = []; const route = [];
+    const keyOf = (r) => r.kind + ':' + r.el + ':' + r.d;
+    for (const r of R) {
+      for (const t of [r.text, r.textEn]) { const s = A.strayVar(r, t); if (s) stray.push(r.name + ' {' + s + '}'); }
+      const left = (A.fill(r.text, A.sampleVars(r.to, r)).match(/\{[^{}]+\}/g) || []); if (left.length) unfilled.push(r.name + ' ' + left.join(' '));
+      for (const k of r.on ? r.keys.concat(r.keysEn) : []) { const m = A.match(r.to, k); // an item that is off answers nothing (0223 keeps the prototype's «متوقف» ones) if (!m) { route.push(r.name + ' «' + k + '» → (nothing)'); continue; }
+        const hit = R.find((x) => x.id === m.id); if (hit.id !== r.id && keyOf(hit) !== keyOf(r)) route.push(r.name + ' «' + k + '» → «' + hit.name + '»'); }
+    }
+    return { n: R.length, stray, unfilled, route };
+  });
+  expect(out).toEqual({ n: AR_SEED.items.length, stray: [], unfilled: [], route: [] });
+  // the team's tab by its own hash
+  await page.evaluate(() => { location.hash = '#autoreply-team'; });
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await expect(P(page).locator('[data-ar-rule="' + firstReply('team').id + '"]')).toBeVisible();
 });
 
-test('quick replies: the seeded one, a new one; the inbox composer lists them on «/» and fills the box; the template picker', async ({ page }) => {
-  await signIn(page, ADMIN, '#autoreply-quick');
-  await expect(P(page).locator('[data-quick]')).toHaveText('/شحن');
-  await page.getByRole('button', { name: 'رد سريع جديد' }).click();
-  const m = page.locator('.modal');
-  await m.locator('#key').fill('شكر'); await m.locator('#label').fill('شكر بعد الاستلام'); await m.locator('#text').fill('شكراً إنك اخترتي إبتكر ❤️');
-  await m.getByRole('button', { name: 'حفظ', exact: true }).click();
-  await expect(m.locator('.err-msg')).toContainText('الاختصار لازم يبدأ بـ /');
-  await m.locator('#key').fill('/شكر');
-  await m.getByRole('button', { name: 'حفظ', exact: true }).click();
+test('an edit goes to ar_items with the stamp the screen read; another member\'s save first → «حد تاني غيّر ده» and the row read again', async ({ page }) => {
+  await boot(page); await signIn(page, ADMIN); await ready(page);
+  const it = firstReply('customers');
+  await page.evaluate((id) => { const A = window.IBPages.all().autoreply.api; A.openForm(A.rules().find((r) => r.id === id)); }, it.id);
+  const m = page.locator('.modal.ar-form');
+  await expect(m.locator('#ar-f-name')).toHaveValue(it.name);
+  await m.locator('#ar-f-name').fill('رد ترحيبي جديد');
+  await m.locator('[data-ar-save]').click();
   await expect(m).toHaveCount(0);
-  await expect(P(page).locator('[data-quick]')).toHaveCount(2);
-  // the composer: «/ش» → the two quick replies and the template with a key starting the same
-  await page.evaluate(() => { location.hash = 'cs-inbox'; });
+  await expect(P(page).locator('[data-ar-rule="' + it.id + '"] .nr-name')).toHaveText('رد ترحيبي جديد');
+  expect(mock.ar.items.find((r) => r.id === it.id).name).toBe('رد ترحيبي جديد');
+  expect(mock.ar.writes.filter((w) => w.table === 'ar_items' && w.op === 'update')).toEqual([{ table: 'ar_items', op: 'update', id: it.id, cols: ['name', 'sub_id', 'spec', 'active', 'sort'] }]);
+  // another member saves the same item while the form is open: the write names the old stamp → nothing written, «حد تاني …»
+  await page.evaluate((id) => { const A = window.IBPages.all().autoreply.api; A.openForm(A.rules().find((r) => r.id === id)); }, it.id);
+  await m.locator('#ar-f-name').fill('اسم مني');
+  mock.ar.items.find((r) => r.id === it.id).name = 'اسم عضو تاني'; mock.ar.items.find((r) => r.id === it.id).updated_at = new Date(Date.now() + 5000).toISOString();
+  await m.locator('[data-ar-save]').click();
+  await expect(page.locator('.toast', { hasText: 'حد تاني غيّر ده من شوية' })).toBeVisible();
+  await expect(m).toBeVisible(); // the form stays — his words are still there
+  await expect(m.locator('#ar-f-name')).toHaveValue('اسم مني');
+  expect(mock.ar.items.find((r) => r.id === it.id).name).toBe('اسم عضو تاني');
+  await page.waitForFunction((id) => window.IBAutoReply.rows().find((r) => r.id === id).name === 'اسم عضو تاني', it.id); // read again
+});
+
+test('a new reply: the wizard\'s five steps → one insert; its switch and its delete go through the adapter (ids and counts in the log, never a text)', async ({ page }) => {
+  await boot(page); await signIn(page, ADMIN); await ready(page);
+  await page.evaluate(() => { window.IBPages.all().autoreply.api.openForm(null, { to: 'customers', kind: 'reply', name: 'رد تجربة', keys: ['تجربة الرد'], text: 'ده رد تجربة 👋' }); });
+  const m = page.locator('.modal.ar-form');
+  for (let i = 0; i < 4; i += 1) await m.locator('[data-ar-next]').click();
+  await m.locator('[data-ar-save]').click();
+  await expect(m).toHaveCount(0);
+  const ins = mock.ar.writes.filter((w) => w.table === 'ar_items' && w.op === 'insert'); expect(ins.length).toBe(1);
+  const id = ins[0].id; expect([ins[0].aud, ins[0].kind]).toEqual(['customers', 'reply']);
+  const row = mock.ar.items.find((r) => r.id === id);
+  expect([row.name, row.spec.keys, row.spec.text]).toEqual(['رد تجربة', ['تجربة الرد'], 'ده رد تجربة 👋']);
+  const card = P(page).locator('[data-ar-rule="' + id + '"]'); await expect(card).toBeVisible();
+  // the switch → active false on the server
+  await card.locator('#ar-on-' + id).click();
+  await expect.poll(() => mock.ar.items.find((r) => r.id === id).active).toBe(false);
+  await expect(P(page).locator('[data-ar-rule="' + id + '"]')).toHaveClass(/\boff\b/);
+  // ⋮ → «حذف» → confirm → the row goes
+  await P(page).locator('[data-ar-rule="' + id + '"]').getByRole('button', { name: 'إجراءات' }).click();
+  await page.getByRole('menuitem', { name: 'حذف' }).click();
+  await page.locator('.modal').getByRole('button', { name: 'احذف' }).click();
+  await expect(P(page).locator('[data-ar-rule="' + id + '"]')).toHaveCount(0);
+  expect(mock.ar.items.some((r) => r.id === id)).toBe(false);
+  const logged = mock.activity.filter((a) => /^cs\.ar\./.test(a.action || ''));
+  expect(logged.map((a) => a.action)).toEqual(expect.arrayContaining(['cs.ar.item.add', 'cs.ar.item.off', 'cs.ar.item.delete']));
+  for (const a of logged) expect(JSON.stringify(a)).not.toMatch(/رد تجربة|تجربة الرد/);
+});
+
+test('sub-sections: added in a main section, renamed, deleted — ar_subs; an item put in one goes back to its box when the section goes', async ({ page }) => {
+  await boot(page); await signIn(page, ADMIN); await ready(page);
+  await P(page).locator('[data-ar-sub-add="customers-reply"]').click();
+  let m = page.locator('.modal').last(); await m.locator('#name').fill('العروض'); await m.getByRole('button', { name: 'ضيف القسم' }).click();
+  await expect.poll(() => mock.ar.subs.length).toBe(1);
+  const sub = mock.ar.subs[0]; expect([sub.aud, sub.kind, sub.name]).toEqual(['customers', 'reply', 'العروض']);
+  const box = P(page).locator('[data-ar-sub="' + sub.id + '"]'); await expect(box).toBeVisible();
+  // an item moved into it (the adapter — the page's «انقل لقسم تاني» calls the same)
+  const it = firstReply('customers');
+  await page.evaluate(([id, s]) => window.IBAutoReply.moveItems([id], s), [it.id, sub.id]);
+  await expect.poll(() => mock.ar.items.find((r) => r.id === it.id).sub_id).toBe(sub.id);
+  // rename
+  await box.getByRole('button', { name: /^إجراءات القسم/ }).click(); await page.getByRole('menuitem', { name: 'تغيير الاسم' }).click();
+  m = page.locator('.modal').last(); await m.locator('#name').fill('عروض الموسم'); await m.getByRole('button', { name: 'احفظ' }).click();
+  await expect.poll(() => mock.ar.subs[0] && mock.ar.subs[0].name).toBe('عروض الموسم');
+  // delete: the section only — its item back in its box (on delete set null)
+  await P(page).locator('[data-ar-sub="' + sub.id + '"]').getByRole('button', { name: /^إجراءات القسم/ }).click(); await page.getByRole('menuitem', { name: 'حذف القسم' }).click();
+  await page.locator('.modal').last().getByRole('button', { name: 'احذف القسم' }).click();
+  await expect.poll(() => mock.ar.subs.length).toBe(0);
+  expect(mock.ar.items.find((r) => r.id === it.id).sub_id).toBe(null);
+  await expect(P(page).locator('[data-ar-sub="' + sub.id + '"]')).toHaveCount(0);
+});
+
+test('a member without cs.manage reads it and cannot write (no «+», the switch shut, «جرّبه» only in ⋮; the adapter and the server refuse too); the team\'s replies are the admin\'s', async ({ page }) => {
+  await boot(page); await signIn(page, OPS); await ready(page);
+  await expect(P(page)).toContainText('للعرض بس — التعديل محتاج صلاحية «إدارة خدمة العملاء».');
+  await expect(P(page).locator('[data-ar-sub-add]')).toHaveCount(0);
+  const it = firstReply('customers');
+  await expect(P(page).locator('#ar-on-' + it.id)).toBeDisabled(); // the switch is the editors' — the note on top says why
+  await P(page).locator('[data-ar-rule="' + it.id + '"]').getByRole('button', { name: 'إجراءات' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['جرّبه في المحادثة']); // no «تعديل» / «انقل» / «حذف»
+  await page.keyboard.press('Escape');
+  await expect(P(page).locator('[data-ar-add-in]')).toHaveCount(0); // no box «+»
+  expect(mock.ar.writes).toEqual([]);
+  // the adapter refuses before the server; the server refuses anyway (0222's RLS)
+  expect(await page.evaluate((id) => window.IBAutoReply.setActive([id], false).then((r) => r.reason), it.id)).toBe('forbidden');
+  const direct = await page.evaluate((id) => window.IBSupabase.client.from('ar_items').update({ active: false }).eq('id', id).select('id').then((r) => (r.data || []).length), it.id);
+  expect(direct).toBe(0); expect(mock.ar.items.find((r) => r.id === it.id).active).toBe(true);
+  await page.evaluate(() => { location.hash = '#autoreply-team'; });
+  await expect(P(page)).toContainText('ردود الفريق للعرض بس — بتتعدّل من الأدمن.');
+});
+
+test('«مستني موافقة» and the KPIs from the server: an approval that reaches the member, the engine\'s runs of today; the decision waits for phase 5', async ({ page }) => {
+  const now = new Date().toISOString(); const later = new Date(Date.now() + 12 * 60000).toISOString();
+  await boot(page, { autoreply: {
+    approvals: [{ id: 'a2227777-0000-4000-8000-000000000001', aud: 'customers', title: 'عايز ألغي الأوردر 181668', roles: ['cs'], level: 'manager', status: 'pending', timeout_at: later, created_at: now }],
+    runs: [{ at: now, aud: 'customers', channel: 'wa1', what: 'reply', result: 'sent' }, { at: now, aud: 'customers', channel: 'wa1', what: 'ask', result: 'queued' },
+      { at: now, aud: 'customers', channel: 'wa1', what: 'handoff', result: 'sent', code: 'asked' }, { at: now, aud: 'team', channel: 'wa4', what: 'reply', result: 'sent' }] } });
+  await signIn(page, ADMIN); await ready(page);
+  await expect(P(page).locator('.ar-kpis .kpi').first()).toContainText('4'); // reply + ask + the handoff line + the team's reply (the admin reads the team's runs)
+  await expect(P(page).locator('.ar-kpis')).toContainText('اتحوّل لعضو الفريق');
+  await P(page).getByRole('tab', { name: /مستني موافقة/ }).click();
+  await expect(page).toHaveURL(/#autoreply-approvals$/);
+  const card = P(page).locator('[data-ar-pend="a2227777-0000-4000-8000-000000000001"]');
+  await expect(card).toContainText('عايز ألغي الأوردر 181668');
+  await card.locator('[data-ar-ok]').click();
+  await expect(page.locator('.toast', { hasText: 'المرحلة 5' })).toBeVisible();
+  await expect(card).toBeVisible(); // nothing decided
+  expect(mock.ar.approvals[0].status).toBe('pending');
+});
+
+test('«الإعدادات › التشغيل › الرد الآلي»: «عام» saves the hours into the row «ar» (with its stamp), the master switch stays locked; the quick replies and the templates in their tabs', async ({ page }) => {
+  await boot(page); await signIn(page, ADMIN, '#settings');
+  await page.locator('[data-set-jump-to="التشغيل"]').click();
+  const card = page.locator('[data-set-card="autoreply"]'); await expect(card).toBeVisible();
+  await expect(card).toContainText('الرد الآلي');
+  await card.locator('[data-set-edit="autoreply"]').click();
+  await expect(page).toHaveURL(/#settings-autoreply$/);
+  const S = page.locator('[data-set-wrap="autoreply"]');
+  await expect(S.locator('#ars-live')).toBeDisabled(); // off and locked until phase 8
+  await S.locator('button.select#ars-from').click(); await page.getByRole('option', { name: '10:00 ص' }).click();
+  await expect(S.locator('[data-ars-dirty]')).toBeVisible();
+  await S.locator('[data-ars-save]').click();
+  await expect(S.locator('[data-ars-dirty]')).toBeHidden();
+  expect(mock.settings.find((x) => x.section === 'ar').data.from).toBe('10:00');
+  expect(mock.settings.find((x) => x.section === 'ar').data.live).toBe(false);
+  // the quick replies (خدمة العملاء's — IBCS): the seeded one, a new one
+  await S.locator('[data-ars-tab="quick"]').click();
+  await expect(page).toHaveURL(/#settings-autoreply-quick$/);
+  await expect(S.locator('code.ar-code')).toContainText(['/شحن']);
+  await S.getByRole('button', { name: 'رد سريع' }).click();
+  const m = page.locator('.modal').last();
+  await m.locator('#name').fill('شكر بعد الاستلام'); await m.locator('#key').fill('شكر'); await m.locator('#text').fill('شكراً إنك اخترتي إبتكر ❤️');
+  await m.getByRole('button', { name: 'ضيف', exact: true }).click();
+  await expect(m.locator('.err-msg')).toContainText('الاختصار بيبدأ بـ «/»');
+  await m.locator('#key').fill('/شكر'); await m.getByRole('button', { name: 'ضيف', exact: true }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(S.locator('code.ar-code')).toHaveCount(2);
+  expect(mock.csWrites.find((x) => x.table === 'cs_quick_replies' && x.op === 'insert').key).toBe('/شكر');
+  // the templates (cs_templates — the composer's «قالب» and the campaigns'): the seeded card, a new one through the cs page's own editor
+  await S.locator('[data-ars-tab="templates"]').click();
+  await expect(S.locator('.tcard[data-tpl]')).toHaveCount(1);
+  await S.locator('[data-ars-tpl-add]').click();
+  const t = page.locator('.modal').last();
+  await t.locator('#name').fill('تم الشحن');
+  await t.locator('#tp-body').fill('أوردرك {رقم_الأوردر} اتشحن 🚚 تابعه: {رابط_التتبع}');
+  await t.getByRole('button', { name: 'حفظ القالب' }).click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(S.locator('.tcard[data-tpl]')).toHaveCount(2);
+  const w = mock.csWrites.find((x) => x.table === 'cs_templates' && x.op === 'insert');
+  expect(w.name).toBe('تم الشحن'); expect(w.body).toBeUndefined(); // the text is never in the write log
+});
+
+test('the inbox composer: «/» lists the quick replies and the templates with a key, and fills the box; the template picker', async ({ page }) => {
+  await boot(page); await signIn(page, ADMIN, '#cs-inbox');
+  await page.waitForFunction(() => window.IBCS && window.IBCS.state() === 'ready');
   const ta = page.locator('#cs-ta'); await expect(ta).toBeVisible();
   await ta.fill('/ش');
   const slash = page.locator('#cs-slash'); await expect(slash).toBeVisible();
-  await expect(slash.locator('[data-slash]')).toHaveCount(2);
   await slash.locator('[data-slash="/شحن"]').click();
   await expect(page.locator('#cs-ta')).toHaveValue(/الشحن جوه القاهرة/);
   await expect(page.locator('#cs-slash')).toBeHidden();
@@ -70,57 +227,8 @@ test('quick replies: the seeded one, a new one; the inbox composer lists them on
   await expect(page.locator('#cs-ta')).toHaveValue(/أهلاً سلوى 👋 أوردرك 181668/);
 });
 
-test('rules: the seeded rule off, its switch turns it on through the adapter; the master switch is off and asks before turning on; a draft rule', async ({ page }) => {
-  await signIn(page, ADMIN, '#autoreply-rules');
-  await expect(P(page).locator('[data-auto-live]')).toHaveAttribute('aria-checked', 'false');
-  await expect(P(page).locator('[data-auto-live-row]')).toContainText('متوقف');
-  await expect(P(page).locator('[data-send-settings]')).toContainText('واتساب 1: 250');
-  const rule = P(page).locator('.rule[data-rule]'); await expect(rule).toHaveCount(1);
-  await expect(rule).toContainText('لما: الأوردر بقى «جاري التنفيذ» والقناة = واتساب 1 ← ابعت قالب «تأكيد الأوردر» · بعد 5 دقايق · مرة واحدة');
-  await expect(rule.locator('[data-rule-switch]')).toHaveAttribute('aria-checked', 'false');
-  await rule.locator('[data-rule-switch]').click();
-  await expect(P(page).locator('.rule[data-rule] [data-rule-switch]')).toHaveAttribute('aria-checked', 'true');
-  expect(mock.csWrites.find((x) => x.table === 'cs_auto_rules' && x.op === 'update').enabled).toBe(true);
-  // the master switch: a confirmation, then the settings row «cs».auto.live
-  await P(page).locator('[data-auto-live]').click();
-  await expect(page.locator('.modal')).toContainText('تشغيل الإرسال التلقائي؟');
-  await page.locator('.modal').getByRole('button', { name: 'أيوه، شغّل' }).click();
-  await expect(P(page).locator('[data-auto-live]')).toHaveAttribute('aria-checked', 'true');
-  const cs = await page.evaluate(() => window.IBCS.data.auto); expect(cs.live).toBe(true);
-  // a new rule saved as a draft: after-hours needs no template
-  await page.getByRole('button', { name: 'قاعدة جديدة' }).click();
-  const m = page.locator('.modal').last();
-  await m.locator('#name').fill('خارج المواعيد');
-  await m.locator('button.select#event').click(); await page.getByRole('option', { name: 'رسالة خارج مواعيد العمل' }).click();
-  await m.locator('[data-rule-draft]').click();
-  await expect(page.locator('.modal')).toHaveCount(0);
-  await expect(P(page).locator('.rule[data-rule]')).toHaveCount(2);
-  const w = mock.csWrites.find((x) => x.table === 'cs_auto_rules' && x.op === 'insert');
-  expect([w.event, w.action, w.template_id, w.enabled]).toEqual(['afterhours', 'send', null, false]);
-});
-
-test('a member without cs.manage reads the page and cannot write; the engine switch is the admin\'s', async ({ page }) => {
-  await signIn(page, OPS, '#autoreply-rules');
-  await expect(P(page).locator('.rule[data-rule]')).toHaveCount(1);
-  await expect(P(page).locator('[data-rule-switch]')).toBeDisabled();
-  await expect(P(page).locator('[data-auto-live]')).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'قاعدة جديدة' })).toHaveCount(0);
-  await expect(P(page).locator('[data-send-edit]')).toHaveCount(0);
-});
-
-// phase 13 decision 65: «نظرة عامة» first and «التقارير» last
-test('decision 65: the tabs are نظرة عامة · القوالب · الردود السريعة · قواعد الرد الآلي · التقارير; the overview and the reports from the rules, templates and automatic messages', async ({ page }) => {
-  await signIn(page, ADMIN);
-  await expect(P(page).locator('[role=tab]')).toHaveText(['نظرة عامة', 'القوالب', 'الردود السريعة', 'قواعد الرد الآلي', 'التقارير']);
-  await expect(P(page).locator('[role=tab]').first()).toHaveAttribute('aria-selected', 'true');
-  await expect(P(page).locator('.kpi[aria-label="الرد الآلي"]')).toContainText('متوقف'); // live off by default
-  // the owner 12 Nov: the same 16px between the page's parts as the rest of the system (the cards row and the three sections below)
-  expect(await P(page).locator('.ar-body').evaluate((b) => { const k = [...b.children].filter((x) => x.offsetHeight); return Math.round(k[1].getBoundingClientRect().top - k[0].getBoundingClientRect().bottom); })).toBe(16);
-  await expect(P(page).locator('.kpi[aria-label="القوالب والردود السريعة"]')).toContainText('1 قالب Meta معتمد');
-  await expect(P(page)).toContainText('أكتر القواعد تنفيذًا');
-  await expect(P(page)).toContainText('إعدادات الإرسال');
-  await P(page).locator('[role=tab]', { hasText: 'التقارير' }).click();
-  await expect(page).toHaveURL(/#autoreply-reports$/);
-  await expect(P(page).locator('.kpi[aria-label="رسايل آلية"]')).toBeVisible();
-  await expect(P(page)).toContainText('حالة الإرسال');
+test('a project before 0222: the page says it is not ready yet — no error, nothing written', async ({ page }) => {
+  await boot(page, { arMissing: true }); await signIn(page, ADMIN);
+  await expect(P(page)).toContainText('الرد الآلي لسه ماتجهّزش على السيستم');
+  expect(await page.evaluate(() => window.IBAutoReply.missing())).toBe(true);
 });

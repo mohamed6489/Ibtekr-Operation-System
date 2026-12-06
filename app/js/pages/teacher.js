@@ -15,7 +15,7 @@
   'use strict';
   const w = root;
   const U = () => w.IBUI; const T = () => w.IBTourSteps;
-  const INTRO = 'أنا المعلم الذكي — اسألني «إزاي…» في أي حاجة في السيستم (إزاي أضيف منتج · إزاي أوافق على طلب سحب · إزاي أطلع تقرير)، وأنا أشرحهالك على الشاشة نفسها: العلامة الدهبي بتوريك تدوس فين، ولما تدوس بتنقل للي بعدها. أنا مابدوسش ولا بحفظ حاجة بدالك.';
+  const INTRO = 'أنا المعلم الذكي — اسألني «إزاي…» في أي حاجة في السيستم (إزاي أضيف منتج · إزاي أوافق على طلب سحب · إزاي أطلع تقرير)، وأنا أشرحهالك على الشاشة نفسها: العلامة الدهبي بتوريك تدوس فين، ولما تدوس بتنقل للي بعدها. واسألني «يعني إيه…» أو «فين…» أو «… بيعمل إيه» عن أي صفحة أو تاب أو كارت، أو «اشرحلي الصفحة دي». أنا مابدوسش ولا بحفظ حاجة بدالك.';
   // 2026-11-30-teacher-to-the-end.md: the bulk bar's tours (several products at once); the settings' own come from the page's split
   const GROUPS = [['المنتجات', ['add.product', 'edit.product', 'delete.product']],
     ['مجموعة منتجات مرة واحدة', ['bulk.edit', 'bulk.price', 'bulk.stock', 'bulk.brand', 'bulk.maker', 'bulk.category', 'bulk.draft', 'bulk.pending', 'bulk.publish', 'bulk.delete']],
@@ -24,7 +24,9 @@
     ['الفريق', ['add.member', 'edit.member', 'delete.member']], ['الأوردرات', ['add.order', 'edit.order', 'delete.order']], ['الأوردرات الفرعية', ['add.sub', 'edit.sub', 'delete.sub']],
     ['التصميمات', ['add.design', 'edit.design', 'delete.design']], ['العملاء', ['add.customer', 'edit.customer', 'delete.customer']],
     ['طلبات الإجازة والسلفة', ['add.hr', 'edit.hr', 'delete.hr']], ['المخزن', ['add.lot', 'edit.lot', 'delete.lot']], ['البراندات', ['add.brand', 'edit.brand', 'delete.brand']], ['التقارير', ['report']],
-    ['الذكاء الاصطناعي', ['add.ai']]];
+    ['الذكاء الاصطناعي', ['add.ai']],
+    // «الرد الآلي» — its page's own actions (2026-12-06-teacher-everything.md phase 2; its quick replies are its settings' — the settings list)
+    ['الرد الآلي', ['ar.add.reply', 'ar.add.ask', 'ar.add.req', 'ar.edit', 'ar.delete', 'ar.move', 'ar.sub', 'ar.toggle', 'ar.bulk', 'ar.try', 'ar.learn']]];
   const capMark = () => (w.IBTour && w.IBTour.capIcon ? w.IBTour.capIcon() : null);
   const may = (id) => { const S = T(); return !S || !S.may || S.may(id); };
   const placeOf = (id) => { const S = T(); return S && S.placeOf ? S.placeOf(id) : null; };
@@ -109,5 +111,54 @@
     const rest = hidden ? h('p', { class: 't-small help tch-set-rest', 'data-tch-set-rest': '' }, 'باقي الإعدادات بيعدّلها الأدمن بس — لو محتاج حاجة منها كلّم الأدمن.') : null;
     return h('div', { class: 'tch-menu', 'data-tch-menu': '' }, groups, sets.length || rest ? h('div', { class: 'tch-set', 'data-tch-set': '' }, sets, rest) : null);
   }
-  w.IBTeacher = { card, menu, intro: () => INTRO, written, GROUPS, may, lead, openPlace, unmark };
+  // ---- «إيه ده / فين ده / بيعمل إيه» about any page, tab or card (Safwat 6 Dec — «اي سوال في اي حاجة ليها علاقة باي صفحة او عنصر في
+  // السيستم عنوا ليها اجابة»; 2026-12-06-teacher-everything.md): the answer from the system's map (IBTeachMap) — where it is, what it
+  // shows, «وريني على الشاشة» (a live tour to it: the page, the tab, the card — the member presses, the teacher never does), the tab
+  // walked card by card, the «إزاي…» tours about it, and the other places with the same name
+  const M = () => w.IBTeachMap;
+  // a page the member does not see in the side menu (its view right is «مش مسموح») has no «وريني»; «ملفي» and the header are everyone's
+  const pageSeen = (pg) => { if (!pg || pg === 'profile' || pg === 'header') return true; const d = w.document; return !d || !d.querySelector('.sidebar') || !!d.querySelector('.sidebar .nav-item[data-page="' + pg + '"]'); };
+  function ask(text) {
+    const T = M(); const d = T && T.detect ? T.detect(text) : null; if (!d) return null;
+    let id = d.id; if (id === 'here') id = T.hereId() || 'menu';
+    if (id === 'menu') return { id, lead: 'دي صفحات السيستم — اختار صفحة وأنا أوريك تاباتها وكروتها، أو اسألني عن أي حاجة باسمها:' };
+    const e = T.get(id); if (!e) return null;
+    return { id, lead: e.kind === 'term' ? 'معنى «' + e.name + '» في السيستم:' : (e.path.length > 1 ? 'ده في «' + e.path.slice(0, -1).join(' › ') + '»:' : 'دي صفحة «' + e.name + '»:') };
+  }
+  const placeIds = (id) => ({ one: 'place:' + id, all: 'place:' + id + '/all' });
+  function place(id, o) {
+    const u = U(); const T = M(); const S = T2(); if (!u || !T) return null; const { h } = u; const x = o || {};
+    const start = (tid) => { if (x.start) x.start(tid); else if (w.IBTour) w.IBTour.start(tid); };
+    const chip = (label, tid, attrs) => h('button', Object.assign({ type: 'button', class: 'chip tch-chip', onClick: () => start(tid) }, attrs || {}), label);
+    if (id === 'menu') { // the system: every page of the map, its tabs under it
+      const pages = T.entries().filter((e) => e.kind === 'page' && pageSeen(e.page));
+      return h('div', { class: 'tch-card tch-place', 'data-tch-place': 'menu' }, h('div', { class: 'tch-t' }, h('span', { class: 'tch-av' }, capMark()), h('b', null, 'خريطة السيستم')),
+        h('div', { class: 'tch-map' }, pages.map((p) => { const tabs = T.entries().filter((e) => e.kind === 'tab' && e.parent === p.id);
+          return h('details', { class: 'tch-map-p', 'data-tch-map': p.page }, h('summary', null, p.name), h('p', { class: 'tch-txt' }, p.text),
+            h('div', { class: 'tch-chips' }, chip('وريني الصفحة', placeIds(p.id).one, { 'data-tch-go': p.id }), tabs.map((t) => chip(t.name, placeIds(t.id).all, { 'data-tch-go': t.id })))); })));
+    }
+    const e = T.get(id); if (!e) return null;
+    const seen = pageSeen(e.page); const mayIt = !S || !S.may || S.may(placeIds(id).one);
+    const kids = e.kind === 'card' ? [] : T.entries().filter((c) => c.parent === e.id && (c.kind === 'card' || c.kind === 'tab' || c.kind === 'sub') && !c.part);
+    // the same name elsewhere — not its own card under it nor the tab it sits in (they are «اللي فيه» / the path already)
+    const others = T.named(e.name).filter((c) => c.id !== e.id && c.kind !== 'term' && c.parent !== e.id && c.id !== e.parent);
+    const tours = (e.tours || []).filter((tid) => S && S.titleOf && S.titleOf(tid));
+    const where = (e.where || []).map((wid) => T.get(wid)).filter(Boolean);
+    const note = !seen ? 'الصفحة دي مش ظاهرة عندك — محتاج صلاحيتها من الأدمن.' : !mayIt ? 'ده من الإعدادات — والإعدادات بيعدّلها الأدمن بس.' : e.cond ? 'ملحوظة: ' + T.condWord(e.cond) + '.' : '';
+    return h('div', { class: 'tch-card tch-place', 'data-tch-place': id },
+      h('div', { class: 'tch-t' }, h('span', { class: 'tch-av' }, capMark()), h('b', null, e.name)),
+      e.path.length > 1 ? h('div', { class: 'tch-path', 'data-tch-path': '' }, e.path.slice(0, -1).map((s, i) => [i ? h('span', { class: 'sep', 'aria-hidden': 'true' }, '›') : null, h('span', null, s)])) : null,
+      h('p', { class: 'tch-txt', 'data-tch-txt': '' }, e.text),
+      note ? h('p', { class: 'tch-note t-small' }, note) : null,
+      e.kind === 'term' ? null : h('div', { class: 'tch-acts' },
+        seen && mayIt ? u.Button({ size: 'sm', type: 'primary', icon: 'eye', label: 'وريني على الشاشة', attrs: { 'data-tch-show': id }, onClick: () => start(placeIds(id).one) }) : null,
+        seen && mayIt && kids.filter((c) => c.kind === 'card').length > 1 && (e.kind === 'tab' || e.kind === 'sub') ? u.Button({ size: 'sm', icon: 'play', label: 'اشرحلي التاب كله', attrs: { 'data-tch-all': id }, onClick: () => start(placeIds(id).all) }) : null,
+        seen && mayIt ? h('button', { type: 'button', class: 'linkish tch-link', 'data-tch-written-open': placeIds(id).one, onClick: () => written(placeIds(id).one) }, 'الخطوات مكتوبة') : null),
+      kids.length && seen && mayIt ? h('div', { class: 'tch-sub' }, h('small', { class: 'help' }, e.kind === 'page' ? 'تاباتها' : 'اللي فيه'), h('div', { class: 'tch-chips' }, kids.map((c) => chip(c.name, placeIds(c.id).one, { 'data-tch-go': c.id })))) : null,
+      where.length ? h('div', { class: 'tch-sub' }, h('small', { class: 'help' }, 'بتلاقيه في'), h('div', { class: 'tch-chips' }, where.filter((c) => pageSeen(c.page)).map((c) => chip(c.path.join(' › '), placeIds(c.id).one, { 'data-tch-go': c.id })))) : null,
+      tours.length ? h('div', { class: 'tch-sub' }, h('small', { class: 'help' }, 'إزاي…'), h('div', { class: 'tch-chips' }, tours.map((tid) => chip(S.titleOf(tid).replace(/^إزاي /, ''), tid, { 'data-tch-pick': tid })))) : null,
+      others.length ? h('div', { class: 'tch-sub' }, h('small', { class: 'help' }, 'كمان موجود في'), h('div', { class: 'tch-chips' }, others.filter((c) => pageSeen(c.page)).map((c) => chip(c.path.slice(0, -1).join(' › ') || c.name, placeIds(c.id).one, { 'data-tch-go': c.id })))) : null);
+  }
+  function T2() { return w.IBTourSteps; }
+  w.IBTeacher = { card, menu, intro: () => INTRO, written, GROUPS, may, lead, openPlace, unmark, ask, place };
 })(typeof window !== 'undefined' ? window : globalThis);

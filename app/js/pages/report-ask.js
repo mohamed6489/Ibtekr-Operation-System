@@ -90,15 +90,18 @@
   // a customers' state says what was typed with it («أكبر من 1,000 ج.م», «خلال آخر 30 يومًا» — IBCustomerFilters.stateLabel)
   // …and a typed number of another element («القيم» of the main orders — IBAgentReady.numText): «أكبر من 2,000 ج.م»
   const numType = (p) => { const A0 = AR(); return p && A0 && A0.numType ? A0.numType(p.element, p.type) : null; };
+  // …and «المنتجات › التفاصيل» (Safwat 5 Dec — 0221): a detail with the values picked under it («السعر من 1,000 لحد 3,000 ج.م»)
+  const detType = (p) => { const A0 = AR(); return p && A0 && A0.detType ? A0.detType(p.element, p.type) : null; };
   const stateName = (p, st) => { const CF = w.IBCustomerFilters; if (p.element === 'customers' && CF && CF.stateLabel) return CF.stateLabel(p.type, st);
-    const nt = numType(p); if (nt) return AR().numText(st, nt.unit);
+    const nt = numType(p); if (nt) return AR().numText(st, nt.unit); if (detType(p)) return AR().detText(st);
     const c = C(); const L = lists(); const x = c && c.stateOf ? c.stateOf(p.element, p.type, st, L) : null; return (x && x.label) || st; };
   const partLabel = (p) => { const c = C(); const e = c && c.el ? c.el(p.element) : null; const t = c && c.typeOf ? c.typeOf(p.element, p.type) : null;
     // the customers read as one part («كل العملاء» with the filters their parts make): «العملاء» alone when it is narrowed
     if (p.element === 'customers' && p.type === 'list') return ((e && e.label) || 'العملاء') + (p.filters && Object.keys(p.filters).length ? '' : ' › كل العملاء');
     // a typed number's part says its bounds together, with what is typed beside them in the form («أكبر من 1,000 ج.م وأصغر من 3,000 ج.م»)
     const nt = numType(p); const nj = nt ? AR().numJoin((p.vals ? numSpec(p) : p).states) : '';
-    return [(e && e.label) || p.element, (t && t.label) || p.type, nj ? AR().numText(nj, nt.unit) : arr(p.states).map((x) => stateName(p, x)).join('، ')].join(' › '); };
+    const dj = !nt && detType(p) ? AR().detJoin((p.vals ? detSpec(p) : p).states) : '';
+    return [(e && e.label) || p.element, (t && t.label) || p.type, nj ? AR().numText(nj, nt.unit) : dj ? AR().detText(dj) : arr(p.states).map((x) => stateName(p, x)).join('، ')].join(' › '); };
   function lists() { const S = w.IBSettings; try { return S && S.notifLists ? S.notifLists() : {}; } catch (e) { return {}; } }
   // the report's period (Safwat 29 Nov — «ف بوب اب تفاصيل التقرير - يضيف الفترة - اللي هو الفلتر بتاع التاريخ»; decision 5): the system's
   // own presets (block 28 PRESETS) — a preset moves with the days (a kept smart action reads «هذا الشهر» as this month), a picked range stays
@@ -130,6 +133,8 @@
     if (cust) { const fl = CF.compact(CF.fromParts(arr(spec.parts))); if (Object.keys(fl).length) cust.filters = fl; }
     // a typed number's two bounds are read as one state: «أكبر من» and «أصغر من» of one part = between them (IBAgentReady.numJoin)
     out.forEach((p) => { if (numType(p)) { const j = AR().numJoin(p.states); if (j) p.states = [j]; } });
+    // the details of one part are read together (AND): one state for all of them (IBAgentReady.detJoin)
+    out.forEach((p) => { if (detType(p)) { const j = AR().detJoin(p.states); if (j) p.states = [j]; } });
     return out;
   }
   /** Each element's rows: its states' rows together (one row once), from the sources its items keep. */
@@ -223,6 +228,58 @@
       return h('label', { class: 'field cf-num' }, h('span', { class: 'flabel' }, label), h('span', { class: 'cf-two' }, el, nt.unit ? h('span', { class: 't-small help', 'aria-hidden': 'true' }, nt.unit) : null));
     }));
   }
+  // ---- «المنتجات › التفاصيل» (Safwat 5 Dec — «لو سعر يخلي المستخدم يحط حد ادني و حد اقصي و لو استيل يجبلو الاستيالت الموجودة»): in the
+  // form its states are the details picked and what is picked under each is in `vals` — price / weight { from, to } (both bounds count),
+  // the sizes / colours / materials / styles the site's products have (IBProducts.attrValues; none = all); kept as 'price:1000..3000' /
+  // 'colors:Black|Beige' (IBAgentReady.detState)
+  const DET_ALL = { size: 'كل المقاسات', colors: 'كل الألوان', material: 'كل الخامات', style: 'كل الستايلات' };
+  function detOpen(p) {
+    const A0 = AR(); const got = A0.detParse(arr(p.states)); const states = A0.DET_KEYS.filter((k) => got[k]); const vals = {};
+    states.forEach((k) => { const v = got[k]; if (v === true) return; vals[k] = A0.DET_UNIT[k] ? { from: v.from == null ? '' : String(v.from), to: v.to == null ? '' : String(v.to) } : v.slice(); });
+    return { element: p.element, type: p.type, states, vals, items: arr(p.items).slice() };
+  }
+  function detSpec(p) {
+    const A0 = AR(); const V = p.vals || {};
+    const states = A0.DET_KEYS.filter((k) => arr(p.states).includes(k)).map((k) => {
+      if (A0.DET_UNIT[k]) { const x = V[k] || {}; const f0 = A0.numClean(x.from); const t0 = A0.numClean(x.to);
+        return A0.detState(k, f0 || t0 ? { from: f0 ? Number(f0) : null, to: t0 ? Number(t0) : null } : true); }
+      const L = [...new Set(arr(V[k]).map(A0.detVal).filter(Boolean))]; return A0.detState(k, L.length ? L : true); });
+    return { element: p.element, type: p.type, states, items: arr(p.items).slice() };
+  }
+  function detError(p) {
+    if (!detType(p)) return ''; const A0 = AR(); const V = p.vals || {};
+    for (const k of arr(p.states)) {
+      if (A0.DET_UNIT[k]) { const x = V[k] || {}; const f0 = A0.numClean(x.from); const t0 = A0.numClean(x.to);
+        if (f0 === null || t0 === null) return '«' + A0.DET_NAME[k] + '»: اكتب أرقام بس (زي 2500)';
+        if (f0 && t0 && Number(f0) > Number(t0)) return '«' + A0.DET_NAME[k] + '»: «من» لازم يكون أقل من «لحد» أو يساويه'; }
+    }
+    const sp = detSpec(p); const long = sp.states.find((x) => x.length > A0.DET_LEN);
+    return long ? '«' + A0.DET_NAME[long.split(':')[0]] + '»: اخترت قيم كتير — قلّلها' : '';
+  }
+  /** The fields under a details part: «من / لحد» for the price and the weight, the site's values for the rest. */
+  function detFields(p, idp, onInput, again) {
+    const u = U(); const k0 = K(); const A0 = AR(); if (!u || !k0 || !detType(p)) return null; const h = u.h; p.vals = p.vals || {};
+    const picked = A0.DET_KEYS.filter((k) => arr(p.states).includes(k)); if (!picked.length) return null;
+    // the site's values come with the products: still loading → the fields are drawn again once they are in (the rest of the form stays)
+    const P = w.IBProducts; if (P && P.ensure && P.state && P.state() !== 'ready') { P.ensure();
+      if (typeof again === 'function' && w.document) { const on = () => { if (P.state() !== 'ready') return; w.document.removeEventListener('ib:products', on); again(); }; w.document.addEventListener('ib:products', on); } }
+    const valuesOf = (k) => { try { return P && P.attrValues ? P.attrValues(k) : []; } catch (e) { return []; } };
+    return h('div', { class: 'rq-det', 'data-rq-det': p.element + '.' + p.type }, picked.map((k) => {
+      if (A0.DET_UNIT[k]) {
+        const x = (p.vals[k] = p.vals[k] && typeof p.vals[k] === 'object' && !Array.isArray(p.vals[k]) ? p.vals[k] : { from: '', to: '' });
+        const box = (side, word) => { const label = A0.DET_NAME[k] + ' — ' + word;
+          const el = h('input', { id: idp + '-' + k + '-' + side, class: 'input', type: 'text', inputmode: 'decimal', dir: 'ltr', autocomplete: 'off', placeholder: word === 'من' ? 'أقل قيمة' : 'أعلى قيمة', 'aria-label': label, value: x[side] == null ? '' : String(x[side]) });
+          el.addEventListener('input', () => { x[side] = el.value.trim(); if (typeof onInput === 'function') onInput(); });
+          return h('label', { class: 'field cf-num' }, h('span', { class: 'flabel' }, label), h('span', { class: 'cf-two' }, el, h('span', { class: 't-small help', 'aria-hidden': 'true' }, A0.DET_UNIT[k]))); };
+        return h('div', { class: 'rq-det-row row cols2', 'data-rq-det-k': k }, box('from', 'من'), box('to', 'لحد'));
+      }
+      const vals = valuesOf(k); p.vals[k] = arr(p.vals[k]);
+      return h('div', { class: 'rq-det-row', 'data-rq-det-k': k }, k0.MultiPick({ id: idp + '-' + k, label: A0.DET_NAME[k], field: true, search: true,
+        placeholder: DET_ALL[k] + (vals.length ? ' (' + vals.length + ')' : ''), options: vals.map((v) => [v, v]), value: p.vals[k],
+        help: vals.length ? 'من غير اختيار = كلهم — دوس عشان تختار من الموجود على الموقع' : 'لسه مفيش قيم من الموقع — التقرير هيجيب كل المنتجات بعمودها',
+        onChange: (v) => { p.vals[k] = arr(v); if (typeof onInput === 'function') onInput(); } }));
+    }));
+  }
   function formState(pre) {
     const c = C(); const A = AR(); const L = lists();
     const okEl = (e) => !!e && permOf(e.perm) !== 'N' && A && (c.reportTypes ? c.reportTypes(e.id) : e.types).some((t) => c.statesOf(e.id, t.id, L).some((s) => A.reportable(e.id, t.id, s.id)));
@@ -231,15 +288,15 @@
     // typed one with what was typed beside its states (IBCustomerFilters.partOpen)
     const CF = w.IBCustomerFilters;
     const open = (p) => (p.element === 'customers' && CF && CF.partOpen ? (!p.type ? [{ element: 'customers', type: '', states: [], items: [] }] : (p.type === 'list' ? CF.toParts(CF.fromParts([p])) : [p]).map(CF.partOpen))
-      : numType(p) ? [numOpen(p)] : [{ element: p.element, type: p.type || '', states: arr(p.states).slice(), items: arr(p.items).slice() }]);
+      : numType(p) ? [numOpen(p)] : detType(p) ? [detOpen(p)] : [{ element: p.element, type: p.type || '', states: arr(p.states).slice(), items: arr(p.items).slice() }]);
     return { parts: parts.length ? parts.flatMap(open).slice(0, 6) : [blank()],
       period: pre && pre.period && pre.period.preset !== 'max' ? Object.assign({}, pre.period) : null };
   }
   const check = (f) => { if (arr(f && f.parts).some((p) => !p.element || !p.type || !arr(p.states).length)) return 'اختار العنصر ونوع البيانات ووضع واحد على الأقل في كل صف';
-    const CF = w.IBCustomerFilters; for (const p of arr(f && f.parts)) { const e = p.element === 'customers' && CF && CF.partError ? CF.partError(p) : numError(p); if (e) return e; } return ''; };
+    const CF = w.IBCustomerFilters; for (const p of arr(f && f.parts)) { const e = p.element === 'customers' && CF && CF.partError ? CF.partError(p) : numError(p) || detError(p); if (e) return e; } return ''; };
   // a customers' part is kept as it reads: its type and its states, a typed state with what was typed («gt:1000» — IBCustomerFilters.partSpec)
   const specOf = (f) => { const CF = w.IBCustomerFilters;
-    return Object.assign({ parts: arr(f && f.parts).map((p) => (p.element === 'customers' && CF && CF.partSpec ? CF.partSpec(p) : numType(p) ? numSpec(p) : { element: p.element, type: p.type, states: arr(p.states).slice(), items: arr(p.items).slice() })) },
+    return Object.assign({ parts: arr(f && f.parts).map((p) => (p.element === 'customers' && CF && CF.partSpec ? CF.partSpec(p) : numType(p) ? numSpec(p) : detType(p) ? detSpec(p) : { element: p.element, type: p.type, states: arr(p.states).slice(), items: arr(p.items).slice() })) },
       f && f.period ? { period: Object.assign({}, f.period) } : {}); };
   function fields(f, redraw, o) {
     const u = U(); const c = C(); const A = AR(); const k = K(); const { h, Button } = u; const L = lists(); const opt = o || {}; const CF = w.IBCustomerFilters;
@@ -257,7 +314,7 @@
       // right under the row, drawn in place as the states are ticked (the pick stays open)
       const typed = h('div', { class: 'rq-cust', 'data-rq-cust': String(i) });
       // …and a typed number of another element («القيم» of the main orders): the same inputs
-      const drawTyped = () => { const x = p.element === 'customers' && CF && CF.partFields ? CF.partFields(p, drawTyped, 'rq-cf-' + i, opt.onPick) : numType(p) ? numFields(p, 'rq-nv-' + i, opt.onPick) : null; typed.replaceChildren(...(x ? [x] : [])); typed.hidden = !x; };
+      const drawTyped = () => { const x = p.element === 'customers' && CF && CF.partFields ? CF.partFields(p, drawTyped, 'rq-cf-' + i, opt.onPick) : numType(p) ? numFields(p, 'rq-nv-' + i, opt.onPick) : detType(p) ? detFields(p, 'rq-dt-' + i, opt.onPick, () => { if (typed.isConnected) drawTyped(); }) : null; typed.replaceChildren(...(x ? [x] : [])); typed.hidden = !x; };
       drawTyped();
       return h('div', { class: 'rq-part', 'data-rq-part': String(i) },
         h('div', { class: 'row cols3' },

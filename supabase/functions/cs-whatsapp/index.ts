@@ -49,7 +49,7 @@ import { CLAIM_MS, cairoDayStart, isOptOut, normPhone } from '../_shared/cs-wa.j
 import { audienceOf, isWa, secretName, waRows } from '../_shared/wa-numbers.js';
 import { DAY, inHours, settingsOf, templateBody } from '../_shared/cs-auto.js';
 import { DONE_STATUSES, REPLY_WINDOW_DAYS, SAMPLE_VARS, TICK_BUDGET_MS, campaignParams, campaignPreview, campaignStats, nextStatus, perTick, recipientAfter, templateOk } from '../_shared/cs-campaign.js';
-import { inboundSafe } from '../_shared/cs-auto-run.ts';
+import { arInboundSafe } from '../_shared/ar-run.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -270,9 +270,10 @@ async function onIn(deps: Deps, ch: Chan, ev: Json, s: Summary) {
   if (!(await put(deps, { conversation_id: conv.id, kind: 'in', text: ev.text, author: null, external_id: ev.id, delivery: null, meta: { kind: ev.kind, reply_to: ev.replyTo, at: ev.at, ...(isObj(ev.media) ? { media_id: ev.media.media_id, mime: ev.media.mime } : {}) }, created_at: iso(ev.at, deps) }))) { bump(s, 'duplicates'); return; }
   const next = conv.fresh ? 'جديدة' : 'مستنية ردنا';
   if (next !== conv.status) await setStatus(deps, conv.id, next);
-  if (party.seg !== 'customers') { bump(s, 'messages'); return; } // a makers' number: no customers' rules, no campaigns
+  // «الرد الآلي» (2026-12-06-autoreply-live.md phase 3): every number — the customers', the makers' and the team's — by its conversation
+  await arInboundSafe(deps, { conversationId: conv.id, channel: ch.id, text: String(ev.text ?? '') });
+  if (party.seg !== 'customers') { bump(s, 'messages'); return; } // a makers' / team's number: no campaigns
   const customerId = party.customerId;
-  await inboundSafe(deps, { conversationId: conv.id, customerId, channel: ch.id, fresh: conv.fresh }); // phase 6.5: the first-message / after-hours rules
   if (isOptOut(ev.text)) { // «إيقاف»: no more campaigns for this customer
     await deps.db.from('cs_customers').update({ consent: false }).eq('id', customerId);
     await deps.db.from('cs_campaign_recipients').update({ status: 'opted_out', at: deps.now() }).eq('customer_id', customerId).eq('status', 'queued');

@@ -1,6 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke } from '../services/wa-bridge/src/logic.js';
+import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
 test('a WhatsApp message → its text and kind (wrapped ones unwrapped; protocol messages dropped)', () => {
@@ -216,3 +217,135 @@ test('history in main.js: the days come with every «state» answer, the message
   assert.match(src, /if \(e\.status === 409\) hist\.days = null/, 'the server no longer wants it: stop');
   assert.match(src, /u\.isNewLogin && hist\.days/, 'armed by the scan, not by an old session');
 });
+
+// ---------------------------------------------------------------- the instant line (0225 — Safwat 6 Dec «ما نخليه لحظي»)
+
+test('the instant line: where to listen comes with the list — an https address, a key and the 64-hex secret topic, or no line', () => {
+  const topic = 'wa-' + 'a1'.repeat(32);
+  assert.deepEqual(liveOf({ channels: ['wa2'], live: { url: 'https://p.supabase.co/', key: 'k'.repeat(40), topic } }), { url: 'https://p.supabase.co', key: 'k'.repeat(40), topic });
+  assert.equal(liveOf({ channels: ['wa2'] }), null, 'an older cs-wa');
+  assert.equal(liveOf({ live: { url: 'http://p.supabase.co', key: 'k'.repeat(40), topic } }), null, 'https only');
+  assert.equal(liveOf({ live: { url: 'https://p.supabase.co/x?y', key: 'k'.repeat(40), topic } }), null, 'a host, no path');
+  assert.equal(liveOf({ live: { url: 'https://p.supabase.co', key: 'short', topic } }), null);
+  assert.equal(liveOf({ live: { url: 'https://p.supabase.co', key: 'k'.repeat(40), topic: 'cs-inbox' } }), null, 'only the secret topic');
+  assert.equal(liveOf(null), null);
+});
+
+test('a poke names a number or brings the test back — anything else is nothing', () => {
+  assert.deepEqual(pokeOf({ ch: 'wa2' }), { channel: 'wa2' });
+  assert.deepEqual(pokeOf({ ch: 't:abcd1234efgh5678', id: 'x' }), { test: 'abcd1234efgh5678' });
+  for (const bad of [null, {}, { ch: 'messenger' }, { ch: 'wa0' }, { ch: 't:short' }, { ch: 't:HAS-UPPER-123' }, { ch: 5 }, { channel: 'wa2' }]) assert.equal(pokeOf(bad), null);
+});
+
+test('the outbox waits a minute on a proven line and wakes at a poke; a poke that came while it was busy ends the next wait at once', async () => {
+  assert.equal(outboxWaitMs(true, false), 60000); assert.equal(outboxWaitMs(true, true), 3000, 'right after a send: the next one soon');
+  assert.equal(outboxWaitMs(false, false), 3000, 'no proven line = every 3 s, as before'); assert.equal(outboxWaitMs(false, true), 3000);
+  const w = waker();
+  assert.equal(await w.wait(5), 'time');
+  const p = w.wait(60000); w.poke(); assert.equal(await p, 'poke');
+  w.poke(); w.poke(); assert.equal(await w.wait(60000), 'poke', 'kept for the next wait');
+  assert.equal(await w.wait(5), 'time', 'once');
+  const q = w.wait(5); assert.equal(await q, 'time'); w.poke(); assert.equal(await w.wait(60000), 'poke', 'a wait that ran out leaves nothing behind');
+});
+
+test('the line is trusted only while its own test came back lately; a reply no poke announced takes the trust away', () => {
+  let r = 0.123456; const pr = proof({ ttlMs: 1000, random: () => (r = (r * 7.31) % 1) });
+  assert.equal(pr.ok(0), false, 'never proven');
+  const n = pr.ask(); assert.match(n, /^[a-z0-9]{16}$/);
+  assert.equal(pr.got('zzzzzzzzzzzzzzzz', 10), false, 'somebody else\'s nonce proves nothing'); assert.equal(pr.ok(10), false);
+  assert.equal(pr.got(n, 10), true); assert.equal(pr.ok(500), true);
+  assert.equal(pr.got(n, 20), false, 'a nonce counts once');
+  assert.equal(pr.ok(1011), false, 'the proof runs out');
+  pr.got(pr.ask(), 2000); assert.equal(pr.ok(2001), true); pr.drop(); assert.equal(pr.ok(2001), false);
+  const reply = [{ id: 'm1', jid: 'x', text: 'رد' }]; const auto = [{ id: 'm2', jid: 'x', text: 'تلقائي', auto: true }];
+  assert.equal(missedPoke({ why: 'time', instant: true, got: false, items: reply }), true);
+  assert.equal(missedPoke({ why: 'poke', instant: true, got: false, items: reply }), false, 'it was announced');
+  assert.equal(missedPoke({ why: 'time', instant: false, got: false, items: reply }), false, 'no line was trusted');
+  assert.equal(missedPoke({ why: 'time', instant: true, got: true, items: reply }), false, 'right after a send the bridge asks by itself');
+  assert.equal(missedPoke({ why: 'time', instant: true, got: false, items: auto }), false, 'a paced automatic one comes on a later ask');
+  assert.equal(missedPoke({ why: 'time', instant: true, got: false, items: [] }), false);
+});
+
+test('a number where no campaign can run asks once a minute, not every 15 s', () => {
+  assert.equal(nextCampaignDelay({ items: [], reason: 'audience' }), 60000);
+  assert.equal(nextCampaignDelay({ items: [], reason: 'not_live' }), 60000);
+  assert.equal(nextCampaignDelay({ items: [] }), 15000);
+});
+
+// a Realtime client that keeps what it was asked and lets the test play the server
+function fakeRealtime() {
+  const made = [];
+  class Client {
+    constructor(url, opts) { this.url = url; this.opts = opts; this.connected = true; this.closed = false; made.push(this); }
+    isConnected() { return this.connected; }
+    disconnect() { this.closed = true; this.connected = false; }
+    channel(topic, params) {
+      const ch = { topic, params, state: 'joining', handlers: [], status: null,
+        on(type, filter, cb) { this.handlers.push({ type, filter, cb }); return this; },
+        subscribe(cb) { this.status = cb; return this; } };
+      this.ch = ch; return ch;
+    }
+    join() { this.ch.state = 'joined'; this.ch.status('SUBSCRIBED'); }
+    drop() { this.ch.state = 'errored'; this.ch.status('CHANNEL_ERROR'); }
+    say(payload, event = 'poke') { for (const h of this.ch.handlers) if (h.type === 'broadcast' && h.filter.event === event) h.cb({ type: 'broadcast', event, payload }); }
+  }
+  return { Client, made };
+}
+const LINE = { url: 'https://p.supabase.co', key: 'k'.repeat(40), topic: 'wa-' + 'b2'.repeat(32) };
+function lineSetup() {
+  const rt = fakeRealtime(); const calls = []; const pokes = []; const said = []; let t = 1000; let tick = null;
+  const line = liveLine({ Client: rt.Client, call: async (a, b) => { calls.push([a, b]); return {}; }, onPoke: (c) => pokes.push(c), now: () => t,
+    log: { info: (m) => said.push('on'), warn: (m) => said.push(typeof m === 'string' ? 'off' : 'warn') }, testEveryMs: 300000,
+    timers: { set: (fn) => { tick = fn; return 1; }, clear: () => { tick = null; } } });
+  return { rt, calls, pokes, said, line, at: (v) => { t = v; }, tick: () => tick && tick() };
+}
+
+test('the line: a public channel on the secret topic with the public key; joined is not enough — it is instant only once its test came back', async () => {
+  const x = lineSetup();
+  assert.equal(x.line.instant(), false);
+  x.line.set(LINE);
+  const c = x.rt.made[0];
+  assert.equal(c.url, 'wss://p.supabase.co/realtime/v1'); assert.deepEqual(c.opts, { params: { apikey: LINE.key } });
+  assert.equal(c.ch.topic, LINE.topic); assert.equal(c.ch.params.config.private, false); assert.equal(c.ch.params.config.broadcast.self, false);
+  assert.equal(x.line.instant(), false, 'not joined');
+  c.join(); await Promise.resolve();
+  assert.equal(x.calls.length, 1); assert.equal(x.calls[0][0], 'poke'); assert.match(x.calls[0][1].nonce, /^[a-z0-9]{16}$/);
+  assert.equal(x.line.instant(), false, 'joined, not proven');
+  c.say({ ch: 't:' + 'z'.repeat(16) }); assert.equal(x.line.instant(), false, 'a stranger\'s test proves nothing');
+  c.say({ ch: 't:' + x.calls[0][1].nonce }); assert.equal(x.line.instant(), true);
+  x.line.set({ ...LINE }); assert.equal(x.rt.made.length, 1, 'the same line is kept');
+});
+
+test('the line: a poke wakes its number; junk wakes nobody; a drop, a silent line or a missed reply send every number back to 3 s', async () => {
+  const x = lineSetup(); x.line.set(LINE); const c = x.rt.made[0]; c.join(); await Promise.resolve();
+  c.say({ ch: 't:' + x.calls[0][1].nonce }); x.pokes.length = 0;
+  c.say({ ch: 'wa2' }); c.say({ ch: 'messenger' }); c.say({}); c.say({ ch: 'wa2' }, 'changed');
+  assert.deepEqual(x.pokes, ['wa2']);
+  // the proof runs out when the tests stop coming back (the server broadcasts nothing)
+  x.at(1000 + 5 * 60000); x.tick(); await Promise.resolve(); assert.equal(x.line.instant(), true, 'one test late: still inside the proof');
+  x.at(1000 + 11 * 60000 + 1); assert.equal(x.line.instant(), false, 'two tests late: asked every 3 s again');
+  c.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.line.instant(), true, 'its test came back');
+  // a reply no poke announced
+  x.pokes.length = 0; const before = x.calls.length; x.line.doubt(); await Promise.resolve();
+  assert.equal(x.line.instant(), false); assert.deepEqual(x.pokes, [null], 'every number picks its pace again'); assert.equal(x.calls.length, before + 1, 'and the line is tested now');
+  c.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.line.instant(), true);
+  // the socket drops
+  x.pokes.length = 0; c.drop(); assert.equal(x.line.instant(), false); assert.deepEqual(x.pokes, [null]);
+  c.join(); await Promise.resolve(); assert.equal(x.line.instant(), false, 'joined again: not trusted before its test');
+  c.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.line.instant(), true);
+  c.connected = false; assert.equal(x.line.instant(), false, 'a socket that is not connected is no line');
+});
+
+test('the line: another topic replaces it (the old socket is closed and never heard again); none closes it; nothing of a message is logged', async () => {
+  const x = lineSetup(); x.line.set(LINE); const old = x.rt.made[0]; old.join(); await Promise.resolve(); old.say({ ch: 't:' + x.calls[0][1].nonce });
+  x.line.set({ ...LINE, topic: 'wa-' + 'c3'.repeat(32) });
+  assert.equal(old.closed, true); assert.equal(x.rt.made.length, 2); assert.equal(x.line.instant(), false);
+  x.pokes.length = 0; old.ch.state = 'joined'; old.connected = true; old.say({ ch: 'wa2' }); old.ch.status('SUBSCRIBED');
+  assert.deepEqual(x.pokes, [], 'the old line says nothing'); 
+  x.line.set(null); assert.equal(x.rt.made[1].closed, true); assert.equal(x.line.instant(), false);
+  x.line.set(null); assert.equal(x.rt.made.length, 2);
+  x.line.stop();
+  const src = readFileSync(new URL('../services/wa-bridge/src/live.js', import.meta.url), 'utf8');
+  assert.ok(!/log\.(info|warn|error)\([^)]*(payload|nonce|topic|key)/.test(src), 'the line logs no topic, key or payload');
+});
+

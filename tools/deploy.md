@@ -3339,7 +3339,17 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **اتأكد:** `cd ~/wa-bridge && sudo docker compose logs --tail 40 | grep -E "starting|instant line"` ← `"version":"1.1.0"` وبعده «the instant line is on». رد من «خدمة العملاء» على محادثة الرقم بيوصل في ثانية أو اتنين. لو طلع «the instant line is off» وفضل كده: الجسر شغّال زي الأول (كل 3 ثواني) — ابعت السطور.
 5. **الرجوع:** نسخة الجسر اللي قبلها (`wa-bridge-6.tar.gz`) بنفس الأمر؛ التريجر مالوش أثر من غير حد سامع.
 
-#### 2.7.220 «فيديو كامل» بالستوري بورد — الفيديو المرجعي بيتقري بالـ AI، والمقطع الواحد من صور اللقطات وصور المنتج — المرحلة ط2 (`docs/superpowers/plans/2026-11-30-video-tools.md` القرارات 69–72 — صفوت 6 ديسمبر؛ مفيش migration)
+#### 2.7.220 «الرد الآلي» — المحرك ب (4أ): استفسارات العملاء من بيانات السيستم (`0226` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القرارات 19–23)
+1. **`0226` الأول** (`apply_migration`): `ar_customer_orders(customer)` — أوردرات العميل نفسه برقمه، `service_role` بس. دالة بس، من غير جداول ولا
+   كتابة على أي بيانات. اتأكد: `select has_function_privilege('authenticated', 'public.ar_customer_orders(uuid)', 'execute');` ← `false`.
+2. **انشر الأربعة** (`_shared/ar-answer.js` + `_shared/ar-read.ts` جوّاهم): `cs-whatsapp` · `cs-channel` · `cs-wa` · `notify` (`no_data` في
+   تنبيهات «اتحوّلت للفريق»). من غير `0226` الأوردرات بترجع `no_data` (للفريق) والمنتجات شغّالة عادي.
+3. **ادمج** — الصفحة: خانة «طرق الدفع للعملاء» في «الإعدادات › الرد الآلي › عام» (صف «ar» `payMethods`، فاضية = الاستفسارين اللي فيهم
+   `{طرق_الدفع}` بيتحوّلوا لخدمة العملاء)، وأكواد `no_data` / `need_product` / `choose_order` في تقارير «الإجراءات الذكية».
+4. **المفتاح الرئيسي فاضل مقفول** — الاستفسار بيتقري ويتكتب في `ar_runs` (`ask` · `skipped` · `off`، والسبب في `meta.code`: من غيره = كان هيجاوب)
+   ومفيش أي إرسال. اتأكد (قراية) بعد رسالة «بكام …» على رقم عملاء: `select what, code, meta from ar_runs order by at desc limit 5;`.
+
+#### 2.7.221 «فيديو كامل» بالستوري بورد — الفيديو المرجعي بيتقري بالـ AI، والمقطع الواحد من صور اللقطات وصور المنتج — المرحلة ط2 (`docs/superpowers/plans/2026-11-30-video-tools.md` القرارات 69–72 — صفوت 6 ديسمبر؛ مفيش migration)
 1. **انشر `ai-images`** (workflow «Deploy functions» بـ `function = ai-images`): `fullPiece` / `boardScene` (المقطع الواحد `scene: null` من صور اللقطات وصور المنتج، والرفض من غير موافقة `board` أو صورة لقطة `image`)، `video_quote` للمقطع ده، `video_read` (الفيديو المرجعي ← `video_analyze` — قراية)، و`bridge_campaign` بالفيديو الكامل على الـ Space (`spaceWanted`).
 2. **انشر `ai-content`**: «اعمل الستوري بورد» = `scenes` بـ `full` و`refText` (لقطات فيديو واحد).
 3. **ادمج الـ PR** (واجهة: `video-tools.js` بنسختيه — «فيديو كامل» مفتوح —، `marketing.js` — `buildFull` / `refVideoRow` / `vtGenFull` / `boardStale` —، `marketing-domain.js` — `fullBoard` / `boardReady` —، `adapter/marketing.js` — `videoRead`؛ والسيرفر `_shared/mkt-video.js` — `boardScene` / `boardPrompt` / `READ_QUESTION` / `readText`).

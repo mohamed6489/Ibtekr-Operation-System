@@ -128,6 +128,32 @@
   const inSet = (sel, txt) => () => one('#pg-settings ' + sel, txt);
   // a table's own search: its box once «بحث» opened the row under the card's head — the button is a door to it
   const searchIn = (card) => () => { const i = one(card + ' [data-tq-row] input'); if (i) return i; const b = one(card + ' [data-tq-btn]'); return b ? { el: b, via: true, label: 'بحث' } : null; };
+  // «الرد الآلي» — the page's own actions (2026-12-06-teacher-everything.md decision 6, phase 2): the member picks the tab (العملاء ·
+  // المبتكرين · الفريق) and the kind himself; then a box's «+», a card's switch or ⋮, «+ قسم فرعي», the bulk bar, «جرّب المحادثة», what
+  // the system learned. Editing is «إدارة خدمة العملاء»'s (the team's replies the admin's) — the page shows no «+» / switch / ⋮ to anyone
+  // else. The approvals' «موافقة» / «رفض» come with the approvals' engine (autoreply-live phase 5): until then the buttons only say so.
+  const AR_TOS = '#tab-team, #tab-customers, #tab-makers';
+  const arAt = () => { const p = page() === 'autoreply' ? one('[data-ar-tab]') : null; return p ? p.getAttribute('data-ar-tab') : ''; };
+  const AR_NO = 'مش ظاهر قدامي — التعديل في «الرد الآلي» محتاج صلاحية «إدارة خدمة العملاء»، وردود «الفريق» بيعدّلها الأدمن بس.';
+  const AR_OPEN = [NAV('autoreply', 'الرد الآلي'),
+    S('اختار مين بيكلّمنا: تاب «العملاء» أو «المبتكرين» أو «الفريق».', () => one('#tab-customers') || one(AR_TOS),
+      { any: AR_TOS, skip: () => ['team', 'customers', 'makers'].includes(arAt()), prefer: 'below', hint: 'أي تاب من التلاتة' })];
+  const arKindTab = (label) => one('[data-ar-kinds] [role="tab"]', label);
+  const AR_KIND = (label) => S('افتح «' + label + '».', () => arKindTab(label), { skip: () => { const t = arKindTab(label); return !!t && t.getAttribute('aria-selected') === 'true'; }, prefer: 'below' });
+  const AR_ANY_KIND = LOOK('اختار النوع اللي فيه: «ردود ذكية» · «استفسارات ذكية» · «طلبات ذكية» — وبعدين «التالي».', () => one('[data-ar-kinds] > [role="tablist"]'), { hint: 'غيّر النوع لو محتاج' });
+  // a card's ⋮ (the cards; «شكل المحادثة» names it by the card) — o.pick: not the tab's basic «عام» (it has no «انقل» / «حذف»)
+  const AR_MENU = '[data-ar-rule] button[aria-label="إجراءات"], .ar-tree button[aria-label^="إجراءات «"]';
+  const arMenu = (text, o) => S(text, () => { const L = all(AR_MENU); return ((o && o.pick) ? L.find(o.pick) : null) || L[0] || null; }, { any: AR_MENU, hint: (o && o.hint) || 'أي كارت', lost: AR_NO });
+  const notGen = (b) => !b.closest('[data-ar-el="*"]');
+  const AR_SWITCH = '[data-ar-rule] button[role="switch"]';
+  const AR_BOX = '[data-ar-rule] button.cb';
+  // its form's fields: a words box («الكلمات المفتاحية» — a word is added with Enter) asks only while it holds no word yet
+  const AR_FIELDS = 'input:not(.arx-tok-in):not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=search]), '
+    + '.arx-tok:not(:has(.arx-chip)) > .arx-tok-in, textarea, select, button.select, label.upload';
+  const arAdd = (kind, label, step3) => ({ title: 'إزاي أضيف ' + kind + ' في الرد الآلي', done: 'كده خلصت ✓ — اتحفظ، وبيشتغل أول ما الرد الآلي يتشغّل من «الإعدادات › الرد الآلي».',
+    steps: AR_OPEN.concat([AR_KIND(label),
+      S('اضغط «+» على القسم اللي عايز تحطه فيه — كل قسم بعنصره (الأوردرات · المنتجات · …).', () => one('[data-ar-add-in]'), { any: '[data-ar-add-in], [data-ar-more] .chip', hint: 'أي قسم', lost: AR_NO }),
+      FORM('املاه خطوة خطوة — «لمين وعن إيه» · «الكلمات المفتاحية» (اكتب الكلمة ودوس Enter) · «' + step3 + '» · «الإرسال والموافقة» · «القنوات» — و«التالي» بين الخطوات، وفي الآخر «حفظ».', { fields: AR_FIELDS })]) });
   const SEARCH = (card, text) => TYPE(text, searchIn(card), { hint: 'اكتب وبعدين دوس Enter — أو «التالي» لو اللي عايزه قدامك' });
   // «ابحث عن المنتج بالـ SKU» · «اختر المبتكر» (Safwat 29 Nov) and the same before every row the member picks
   const PROD = '#pg-products .pr-rec';
@@ -199,6 +225,29 @@
   const quietDirty = () => { const b = one('#pg-settings [data-nq-save]'); return !!b && (!b.disabled || b.hasAttribute('data-nq-busy')); };
   // «الرد الآلي»'s own «حفظ»: on once a tab changed something (its «تغييرات مش محفوظة» shows)
   const arDirty = () => !!one('#pg-settings [data-ars-dirty]:not([hidden])');
+  // a page's sub-tab (its second tab list — «الفريق والحضور › سجل الحضور والانصراف»), the map's places and the tours alike
+  const subEl = (txt) => { const L = all('main [role="tablist"], #orders [role="tablist"]'); const l = L[1]; return l ? [...l.querySelectorAll('[role="tab"]')].filter(shown).find((el) => has(el, txt)) || null : null; };
+  const SUBTAB = (label) => S('افتح «' + label + '».', () => subEl(label), { skip: () => { const t = subEl(label); return !!t && t.getAttribute('aria-selected') === 'true'; }, prefer: 'below' });
+  // ---- what came after the first tours (2026-12-06-teacher-everything.md phase 2b — Safwat 6 Dec: «المعلم الذكي يتعلم كل التغييرات اللي
+  // حصلت في السيستم»): the orders' quick filters and archive, a maker's follow-up status, the subscriptions' ⋮, a member's day by day,
+  // the salaries' «تعديل الأرقام», a WhatsApp number, the bell's «تعليم الكل كمقروء», a custom report
+  // a menu's item the member may press (a locked one — «تعديل الأرقام» on a salary sent — is not it)
+  const itemOn = (txt) => () => all(MENU).find((el) => has(el, txt) && el.getAttribute('aria-disabled') !== 'true' && !el.disabled) || null;
+  // the orders page's own popups live in its shadow root (one / all look there too): the filter (#fbpop), a quick filter's (#cdlg.qfd)
+  const fbShown = () => !!one('#fbpop') || !!one('[data-qf-dialog]');
+  const ORD_FB = S('اضغط «فلتر» فوق الأوردرات.', () => one('#fbtn'), { skip: fbShown, prefer: 'below' });
+  const ORD_CUR = S('افتح تاب «الأوردرات الحالية».', () => one('[data-otab="cur"]'), { skip: () => !!one('[data-otab="cur"][aria-selected="true"]'), prefer: 'below' });
+  const ORD_ARCH = S('افتح تاب «الأرشيف».', () => one('[data-otab="arch"]'), { skip: () => !!one('[data-otab="arch"][aria-selected="true"]'), prefer: 'below' });
+  const ORD_BOX = 'button.ocb[data-osel]'; // a card's own tick (its shadow root — IBTour's pick looks there)
+  const ARCH_OK = ['مكتمل', 'ملغي', 'استرجاع', 'فشل']; // the statuses the archive takes (the orders page's ARCH_OK)
+  // the subscriptions (الحسابات › «الاشتراكات»): a row's ⋮ — o.pick(row) first (a stopped one to bring back), else the first
+  const SUB_ROW = 'main button[data-sub-menu]';
+  const SUBS = [NAV('accounts', 'الحسابات'), TAB('الاشتراكات')];
+  const subMenu = (text, pick) => S(text || 'اضغط «⋮» على الاشتراك.', () => { const L = all(SUB_ROW); return (pick && L.find((b) => pick(rowOf(b)))) || L[0] || null; },
+    { any: SUB_ROW, hint: 'أي اشتراك', lost: 'مفيش اشتراكات هنا لسه — ضيف واحد من «+ إضافة اشتراك».' });
+  const subStopped = (row) => !!(row.querySelector && row.querySelector('[data-sub-state="paused"], [data-sub-state="hold"]'));
+  // «+ رقم واتساب»'s own popup (its «ربط دلوقتي» after it is the next thing, not this tour's)
+  const waAddBox = () => { const m = top(); return m && /إضافة رقم واتساب/.test(txtOf(m.querySelector('.modal-h h2'))) ? m : null; };
 
   const TOURS = {
     // المنتجات
@@ -438,6 +487,103 @@
     'wipe.data': { title: 'إزاي أمسح بيانات السيستم (منطقة الخطر)', done: 'كده عرفت مكانها ✓ — المسح نفسه قرارك إنت.', steps: DATASET.concat([TAB('منطقة الخطر'),
       CARD('امسح كل حاجة', 'بيمسح بيانات السيستم كلها ومابترجعش: بتكتب الجملة وبعدها «احذف» — وخد نسخة الأول من «صدّر البيانات قبل الحذف».', { hint: 'أنا مش هضغط حاجة — والقرار قرارك' }),
       CARD('أو امسح أقسام بعينها', 'علّم الأقسام اللي عايز تمسحها واضغط «راجع اللي هيتمسح».', { hint: 'أنا مش هضغط حاجة — والقرار قرارك' })]) },
+    // «الرد الآلي» — the page's own actions (see AR_OPEN)
+    'ar.add.reply': arAdd('رد ذكي', 'ردود ذكية', 'الرد'),
+    'ar.add.ask': arAdd('استفسار ذكي', 'استفسارات ذكية', 'الجواب'),
+    'ar.add.req': arAdd('طلب ذكي', 'طلبات ذكية', 'الطلب'),
+    'ar.edit': { title: 'إزاي أعدّل رد في الرد الآلي', done: 'كده خلصت ✓ — التعديل اتحفظ.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      arMenu('اضغط «⋮» على الكارت اللي عايز تعدّله.'), S('اختار «تعديل».', item('تعديل')),
+      FORM('عدّل اللي محتاجه — الخطوات فوق بتنقلك بين «لمين وعن إيه» و«الكلمات المفتاحية» والرد والإرسال والقنوات — واضغط «حفظ التعديلات».', { only: 'button' })]) },
+    'ar.delete': { title: 'إزاي أمسح رد من الرد الآلي', done: 'كده خلصت ✓ — اتمسح.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      arMenu('اضغط «⋮» على الكارت اللي عايز تمسحه — مش الأساسي «عام» (ده ثابت في كل تاب).', { pick: notGen, hint: 'أي كارت غير «عام» الأساسي' }),
+      S('اختار «حذف».', item('حذف'), { lost: 'الكارت ده مايتمسحش — اختار كارت تاني.' }), FORM('أكّد «احذف» — وأي اختيار في رد تاني بيودّي للرد ده هيحوّل لموظف.')]) },
+    'ar.move': { title: 'إزاي أنقل رد لقسم تاني في الرد الآلي', done: 'كده خلصت ✓ — اتنقل.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      arMenu('اضغط «⋮» على الكارت اللي عايز تنقله.', { pick: notGen, hint: 'أي كارت غير «عام» الأساسي' }),
+      S('اختار «انقل لقسم تاني».', item('انقل لقسم تاني'), { lost: 'الكارت ده مكانه ثابت — اختار كارت تاني.' }),
+      FORM('اختار القسم الفرعي (أو «قسم فرعي جديد» من تحت) واضغط «انقل» — الرد بيفضل بعنصره ومتغيراته، القسم للتنظيم بس.')]) },
+    'ar.sub': { title: 'إزاي أعمل قسم فرعي في الرد الآلي', done: 'كده خلصت ✓ — القسم اتضاف تحت «عام»، و«+» اللي فيه بيضيف جواه.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      S('اضغط «+ قسم فرعي» جنب أنواع الردود.', () => one('[data-ar-sub-add]'), { lost: AR_NO }), FORM('اكتب اسم القسم واضغط «ضيف القسم».')]) },
+    'ar.toggle': { title: 'إزاي أشغّل أو أوقف رد في الرد الآلي', done: 'كده خلصت ✓ — «متوقف» مابيتبعتش لحد لحد ما تشغّله تاني.', steps: AR_OPEN.concat([AR_ANY_KIND,
+      S('دوس على المفتاح جنب اسم الكارت — «شغّال» بيتبعت، و«متوقف» لأ.', () => one(AR_SWITCH), { any: AR_SWITCH, hint: 'أي كارت', lost: AR_NO })]) },
+    'ar.bulk': { title: 'إزاي أشغّل أو أوقف أو أنقل كذا رد مرة واحدة', done: 'كده خلصت ✓', steps: AR_OPEN.concat([AR_ANY_KIND,
+      PICK('علّم الكروت اللي عايزها من المربع اللي جنب اسم كل كارت — أو «تحديد الكل» فوق.', AR_BOX, { ready: () => !!one('[data-bulk^="ar-"]') }),
+      S('اختار من الشريط اللي ظهر: «شغّل» · «وقّف» · «انقل لقسم» · «حذف».', () => one('[data-bulk^="ar-"] [data-bulk-act]'), { any: '[data-bulk^="ar-"] [data-bulk-act]', hint: 'اللي انت عايزه' })]) },
+    'ar.try': { title: 'إزاي أجرّب الرد الآلي (جرّب المحادثة)', done: 'كده عرفت ✓ — التجربة مابتبعتش رسالة لحد.', steps: AR_OPEN.concat([
+      S('اضغط «جرّب المحادثة».', () => one('[data-ar-sim]')),
+      FILL('اكتب رسالة كأنك عميل أو مبتكر أو عضو وشوف الرد زي ما هيوصله — تجربة بس، مفيش رسالة بتتبعت لحد.', () => top(), { hint: 'جرّب كلمة من الكلمات المفتاحية' })]) },
+    'ar.learn': { title: 'إزاي أراجع اللي السيستم اتعلّمه في الرد الآلي', done: 'كده عرفت ✓ — اللي بتضيفه بيبقى رد زي أي رد.', steps: AR_OPEN.concat([
+      S('اضغط «راجع اللي اتعلّمه» في الشريط اللي فوق.', () => one('.ar-notes button'), { lost: 'مفيش حاجة اتعلّمها السيستم في التاب ده دلوقتي — جرّب تاب تاني، أو استنى رسايل مالهاش كلمة مفتاحية.' }),
+      FILL('في كل اقتراح: «ضيف» بيضيفه، «عدّل» تغيّره قبل ما يتضاف، و«شيل» مايتقترحش تاني.', () => drawer(), { hint: 'القرار قرارك — أنا مش هضغط حاجة' })]) },
+    'ar.quick': { title: 'إزاي أضيف رد سريع (اللي بيطلع بـ «/» في خانة الرد)', done: 'اتضاف ✓ — اكتب «/» في خانة الرد في «خدمة العملاء» وهتلاقيه.', steps: ARSET.concat([TAB('الردود السريعة'),
+      S('اضغط «+ رد سريع».', inSet('button', 'رد سريع')), FORM('اكتب «اسم الرد» و«الاختصار» (بيبدأ بـ «/») و«النص» — واضغط «ضيف».')]) },
+    // phase 2b — the orders' quick filters (2026-12-02-order-quick-filters.md) and archive (2026-11-30-orders-archive.md)
+    'ord.quick': { title: 'إزاي أعمل فلتر سريع للأوردرات', done: 'اتحفظ الفلتر السريع ✓ — شروطه في الفلتر دلوقتي: «تطبيق الفلتر» يوريك الأوردرات بيه، وبقى شيب تحت «فلاتر سريعة» (ضغطة بتطبّقه والقلم جنبه بيعدّله).', steps: [NAV('orders', 'الأوردرات'), ORD_FB,
+      S('اضغط «+ إضافة شرط».', () => one('#fbpop [data-fbadd="r"]'), { skip: () => !!one('#fbpop [data-fbf]') || !!one('[data-qf-dialog]') }),
+      LOOK('اختار الحقل (المبتكر · حالة التأكيد · التسليم · فردي / جماعي …) والشرط والقيمة — وزوّد شروط تانية لو عايز، وبعدين «التالي».', () => one('#fbpop .fr'), { skip: () => !!one('[data-qf-dialog]') }),
+      S('اضغط «+ فلتر سريع» — بيحفظ الشروط دي باسم.', () => one('#fbpop [data-qfnew]'), { skip: () => !!one('[data-qf-dialog]') }),
+      FORM('سمّيه («أوردرات فردية متأخرة» مثلًا) — والأدمن بيختار «يظهر لمين» — والشروط تحت تقدر تعدّلها، واضغط «حفظ الفلتر السريع».')] },
+    'ord.quick.edit': { title: 'إزاي أعدّل أو أمسح فلتر سريع', done: 'اتحفظ ✓ — والفلتر المشترك بيتغيّر عند كل اللي بيشوفوه.', steps: [NAV('orders', 'الأوردرات'), ORD_FB,
+      S('اضغط القلم جنب الفلتر السريع اللي عايزه تحت «فلاتر سريعة».', () => one('#fbpop [data-qfe]'), { any: '[data-qfe]', lost: 'مفيش فلتر سريع تقدر تعدّله — المشتركة بيعدّلها الأدمن، واعمل بتاعك من «+ فلتر سريع».' }),
+      FORM('غيّر الاسم أو الشروط واضغط «حفظ التعديل» — أو «حذف الفلتر» وبعدين «أيوه، احذفه».', { only: 'button' })] },
+    'ord.archive': { title: 'إزاي أنقل أوردرات للأرشيف', done: 'اتنقلوا للأرشيف ✓ — في تاب «الأرشيف» للعرض بس، ومحسوبين في التقارير والحسابات زي ما هم.', steps: [NAV('orders', 'الأوردرات'), ORD_CUR,
+      S('اضغط «مكتمل» في شريط الحالات — الأرشيف للمكتمل والملغي والاسترجاع والفشل بس.', () => one('[data-sc="مكتمل"]'),
+        { any: ARCH_OK.map((s) => '[data-sc="' + s + '"]').join(', '), skip: () => ARCH_OK.some((s) => !!one('[data-sc="' + s + '"][aria-pressed="true"]')), prefer: 'below', hint: 'أو «ملغي» · «استرجاع» · «فشل»' }),
+      PICK('علّم الأوردرات اللي عايز تنقلها من المربع اللي في أول كل كارت.', ORD_BOX, { ready: () => !!one('[data-obulk-arch]') }),
+      S('اضغط «نقل للأرشيف» في الشريط اللي ظهر.', () => one('[data-obulk-arch]'), { prefer: 'below' }),
+      FORM('أكّد «نقل للأرشيف» — الموقع مابيتغيّرش، والأوردر في الأرشيف للعرض بس لحد ما تطلّعه.', { box: () => one('[data-arch-dlg]'),
+        lost: 'لو ظهر «فيه أوردرات حالتها مش مسموح تدخل الأرشيف» — شيل الأوردرات دي من التحديد واضغط «نقل للأرشيف» تاني.' })] },
+    'ord.unarchive': { title: 'إزاي أطلّع أوردر من الأرشيف', done: 'رجعوا «الأوردرات الحالية» ✓ — وبيتعدّلوا تاني عادي.', steps: [NAV('orders', 'الأوردرات'), ORD_ARCH,
+      PICK('علّم الأوردرات اللي عايز تطلّعها من المربع اللي في أول كل كارت.', ORD_BOX, { ready: () => !!one('[data-obulk-unarch]') }),
+      S('اضغط «طلّع من الأرشيف» — بيرجعوا «الأوردرات الحالية» على طول.', () => one('[data-obulk-unarch]'), { prefer: 'below' })] },
+    // a maker's follow-up status (2026-11-29-maker-labels.md): his status button in his file, then «حالة المتابعة»
+    'maker.label': { title: 'إزاي أحط حالة متابعة على مبتكر', done: 'اتحطت ✓ — بتبان على المبتكر في السجل وفي ملفه، ومالهاش دعوة بالموقع ولا بالأوردرات.', steps: [NAV('vendors', 'المبتكرين'), TAB('سجل المبتكرين'), makerSearch, makerRow,
+      S('اضغط على حالة المبتكر جنب اسمه فوق في ملفه.', () => inDrawer('button.mstatus-btn[data-mstatus]'), { lost: 'تغيير حالة المتابعة محتاج صلاحية «تعديل المبتكرين».' }),
+      S('اختار الحالة من تحت «حالة المتابعة» — أو «إضافة حالة جديدة».', () => one('[data-mstatus-label]:not([data-mstatus-label=""])') || one('[data-mstatus-add]'), { any: '[data-mstatus-label], [data-mstatus-add]', hint: 'أي حالة' }),
+      FORM('اكتب ملحوظة للفريق لو عايز (اختياري) — واضغط زرار الحفظ.')] },
+    // the subscriptions' ⋮ (2026-12-01-accounts-sheet.md decision 7)
+    'sub.add': { title: 'إزاي أضيف اشتراك', done: 'اتسجل الاشتراك ✓ — بيظهر في «الاشتراكات» بميعاد تجديده، والتنبيه قبل ما يخلص.', steps: SUBS.concat([S('اضغط «+ إضافة اشتراك».', () => one('main [data-sub-add]'), { prefer: 'below' }),
+      FORM('املا الحساب والمبلغ والتاريخ واسم الاشتراك وتاريخ التجديد — هقولك كل خانة — واضغط «حفظ».')]) },
+    'sub.renew': { title: 'إزاي أجدّد اشتراك', done: 'اتجدد ✓ — دفعة جديدة في المصروفات بميعاد التجديد اللي بعده.', steps: SUBS.concat([subMenu(), S('اختار «جدّد».', itemOn(/^\s*جدّد\s*$/), { lost: 'الاشتراك ده متوقف أو «مدى الحياة» — مالوش «جدّد»: فعّله الأول من نفس القايمة.' }),
+      FORM('بوب أب المصروف بيفتح متملّي بالاشتراك وميعاد التجديد الجاي — راجع المبلغ والحساب واضغط «حفظ».')]) },
+    'sub.edit': { title: 'إزاي أعدّل اشتراك', done: 'اتحفظ ✓ — والسعر والباقة الجداد بيتطبّقوا من التجديد الجاي.', steps: SUBS.concat([subMenu(), S('اختار «تعديل».', itemOn(/^\s*تعديل\s*$/)),
+      FORM('عدّل الاسم أو ميعاد التجديد أو النوع أو السعر بالدولار أو الباقة أو دورة التجديد — واضغط «احفظ».', { only: 'button' })]) },
+    'sub.hold': { title: 'إزاي أعلّق اشتراك مؤقتًا', done: 'اتعلّق ✓ — مفيش تنبيه تجديد وهو معلّق، وبيرجع نشط لوحده في اليوم اللي اخترته.', steps: SUBS.concat([subMenu(), S('اختار «تعليق مؤقت».', itemOn('تعليق مؤقت'), { lost: 'الاشتراك ده مش شغّال — التعليق للاشتراك النشط بس.' }),
+      FORM('اختار المدة (شهر · شهرين · …) أو «لحد تاريخ» — واضغط «علّق».', { only: 'button' })]) },
+    'sub.pause': { title: 'إزاي أوقف اشتراك', done: 'اتوقف ✓ — مفيش تنبيه تجديد ومش محسوب في التكلفة السنوية؛ و«تراجع» في الرسالة اللي فوق لو غلطت.', steps: SUBS.concat([subMenu(),
+      S('اختار «إيقاف الاشتراك» — بيتوقف على طول، ومن نفس القايمة «تفعيل الاشتراك» بيرجّعه.', itemOn('إيقاف الاشتراك'), { hint: 'الضغطة دي بتاعتك — أنا مش هضغط حاجة بدالك', lost: 'الاشتراك ده متوقف أو معلّق بالفعل — اختار اشتراك شغّال.' })]) },
+    'sub.resume': { title: 'إزاي أرجّع اشتراك متوقف أو معلّق', done: 'رجع نشط ✓', steps: SUBS.concat([subMenu('اضغط «⋮» على الاشتراك المتوقف أو المعلّق.', subStopped),
+      S('اختار «تفعيل الاشتراك» (أو «إنهاء التعليق») — بيرجع نشط على طول.', itemOn(/تفعيل الاشتراك|إنهاء التعليق/), { hint: 'الضغطة دي بتاعتك — أنا مش هضغط حاجة بدالك', lost: 'مفيش اشتراك متوقف أو معلّق — كلهم شغّالين.' })]) },
+    'sub.cycle': { title: 'إزاي أغيّر دورة تجديد اشتراك', done: 'اتحفظت الدورة ✓ — ميعاد التجديد الجاي والتكلفة السنوية بيتحسبوا عليها.', steps: SUBS.concat([subMenu(), S('اختار «دورة التجديد».', itemOn('دورة التجديد')),
+      FORM('اختار الدورة (شهري · سنوي · …) أو «مدة مخصصة» (كل كام يوم أو أسبوع أو شهر أو سنة) أو «مدى الحياة» — واضغط «احفظ».', { only: 'button' })]) },
+    'sub.delete': { title: 'إزاي أمسح اشتراك', done: 'اتحذف ✓ — بيرجع من «المحذوفة» لو احتجته.', steps: SUBS.concat([subMenu(), S('اختار «حذف».', itemOn(/^\s*حذف\s*$/)),
+      FORM('أكّد «احذف» — وعلّم «والغي دفعاته من المصروفات كمان» لو عايز الدفعات تتلغي معاه.', { only: 'button' })]) },
+    // HR: a member's day by day (2026-11-12-hr-rebuild.md decision 11) and the salaries' «تعديل الأرقام» (2026-12-01-dec1-requests.md phase 6)
+    'hr.log': { title: 'إزاي أشوف سجل حضور عضو يوم بيوم', done: 'كده شفت سجله ✓ — «كل الأعضاء» فوق بيرجّعك للجدول.', steps: [NAV('hr', 'الموارد البشرية'), TAB('الفريق والحضور'), SUBTAB('سجل الحضور والانصراف'), memberSearch,
+      rowMenu('اضغط «⋮» على صف العضو.'), S('اختار «سجل العضو».', itemOn('سجل العضو')),
+      LOOK('ده سجله يوم بيوم: الفترة من فوق (هذا الشهر لحد ما تختار)، وكروت أيام الحضور والساعات والأوفر تايم، والجدول بكل يوم — «تفاصيل» على اليوم بتوريك جلساته.',
+        () => one('#pg-hr [data-hr-att-period]') || one('#pg-hr [data-hr-att-back]'))] },
+    'hr.payedit': { title: 'إزاي أعدّل أرقام مرتب عضو', done: 'اتعدّلت ✓ — الصافي بيتحسب من الخانات، والتعديل متسجّل بالقيمة القديمة والجديدة.', steps: [NAV('hr', 'الموارد البشرية'), TAB('المرتبات'),
+      rowMenu('اضغط «⋮» على صف العضو في جدول المرتبات.'),
+      S('اختار «تعديل الأرقام».', itemOn('تعديل الأرقام'), { lost: 'المرتب ده اتحوّل أو الكشف اتقفل — «تعديل الأرقام» مقفول عليه (والمرتبات للي ليه صلاحيتها بس).' }),
+      FORM('عدّل الرقم اللي عايزه (المرتب · البونص · الأوفر تايم · الإضافات · الخصومات · السلف) واضغط «حفظ» — ولو غيّرت المرتب أو البدلات هيسألك «للشهر ده بس» ولا «عام للموظف».',
+        { only: 'button', primary: () => inTop('[data-hr-scope="month"]') })] },
+    // the bell's «تعليم الكل كمقروء» (2026-11-24-bell-redesign.md decisions 21 and 22) — under the read list's three, for where he stands
+    'bell.read': { title: 'إزاي أعلّم التنبيهات كمقروءة', done: 'اتعلّمت كمقروءة ✓ — في القسم (أو التاب) اللي كنت واقف عليه بس.', steps: [
+      S('افتح الجرس من فوق.', () => one('.topbar .notif-btn'), { skip: () => !!one('.menu.notif'), prefer: 'below' }),
+      S('اختار القسم من الجنب والتاب اللي عايزه («الكل» = القسم كله) — وبعدين اضغط زرار العرض «الكل» اللي فوق القايمة.', () => one('.menu.notif #ntf-read'),
+        { lost: 'القسم ده مالوش «تعليم الكل كمقروء» — اختار قسم من أقسام التنبيهات اللي على الجنب.' }),
+      S('اضغط «تعليم الكل كمقروء» — بيعلّم غير المقروء في المكان اللي إنت واقف عليه بس.', () => { const b = one('#ntf-readmenu [data-read-all]'); return b && !b.disabled ? b : null; },
+        { lost: 'مفيش تنبيهات غير مقروءة هنا — كله مقروء ✓' })] },
+    // a custom report (2026-12-01-dec1-requests.md phase 4): «تخصيص التقارير» › «+ تقرير مخصص»
+    'report.custom': { title: 'إزاي أعمل تقرير مخصص', done: 'اتحفظ التقرير ✓ — بيظهر في تاب عنصره وفي الصفحة اللي عملته منها، ومن نفس البوب أب يبقى «تقرير ذكي» يتبعت في ميعاد.', steps: [NAV('reports', 'التقارير'),
+      S('اضغط «تخصيص التقارير».', () => one('main [data-pn-custom]'), { prefer: 'below', lost: 'زرار «تخصيص التقارير» فوق التقرير — لو مش ظاهر استنى الصفحة تحمّل.' }),
+      S('اضغط «+ تقرير مخصص».', () => inTop('[data-rep-new]')),
+      FORM('اختار العنصر (الأوردرات · المبتكرين · العملاء …) ونوع البيانات والوضع — الاسم بيتكتب لوحده — والشكل ومين يشوفه، واضغط «حفظ التقرير».')] },
+    // a WhatsApp number (2026-12-03-wa-numbers.md / 2026-12-05-wa-three-kinds.md) — the admin's, in «الربط بالمنصات»
+    'add.wa': { title: 'إزاي أضيف رقم واتساب', done: 'اتضاف الرقم ✓ — «ربط دلوقتي» بيفتح صفحة الربط على Meta، أو «ربط» على كارته بعدين (Meta أو QR).', steps: INTEG.concat([
+      S('افتح تاب «وسائل التواصل والرسايل».', () => one('[data-itabs] [role="tab"]', 'وسائل التواصل'), { skip: () => !!one('#pg-settings [data-wa-add]'), prefer: 'below' }),
+      S('اضغط «+ رقم واتساب».', () => one('#pg-settings [data-wa-add]'), { prefer: 'below' }),
+      FORM('اختار الرقم ده لمين (العملاء · المبتكرين · الفريق) واكتب اسمه لو عايز — واضغط «إضافة الرقم».', { box: waAddBox })]) },
     'report': { title: 'إزاي أطلع تقرير', steps: [NAV('reports', 'التقارير'), S('اختار التاب اللي عايزه (الأوردرات · المبتكرين · الحسابات …).', () => one('main [role="tablist"]')),
       S('اختار الفترة من فوق — هذا الشهر · الشهر اللي فات · فترة من الكاليندر.', () => one('main [data-rp-btn], main .rp-btn, main [aria-haspopup="dialog"]'), { lost: 'زرار الفترة فوق التقرير — لو مش ظاهر استنى التقرير يحمّل.' }),
       FILL('اختار الفترة واضغط «تطبيق» — والجداول فيها «بحث» و«فلتر» و«مشاركة / تحميل».', () => top() || one('main'), { hint: 'وتقدر تقول للمساعد «تقرير …» ويجهزهولك' })] } };
@@ -446,16 +592,16 @@
   const SETTINGS = [
     ['الشركة والفريق', [['general', 'عام', ['set.general']], ['team', 'الفريق والصلاحيات', ['add.role', 'edit.role', 'delete.role', 'edit.teammate']],
       ['hr', 'الموارد البشرية', ['set.hr', 'add.holiday', 'add.leave', 'add.schedule']], ['docs', 'الأوراق الرسمية', ['add.doc']], ['brand', 'الهوية البصرية', ['set.brand']]]],
-    ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration']],
+    ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration', 'add.wa']],
       ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
     ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
       ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
-      ['autoreply', 'الرد الآلي', ['set.autoreply']]]],
+      ['autoreply', 'الرد الآلي', ['set.autoreply', 'ar.quick']]]],
     ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
   // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
   const SUB_OF = { 'add.role': 'roles', 'edit.role': 'roles', 'delete.role': 'roles', 'edit.teammate': 'members', 'edit.ai': 'prov', 'set.video': 'vid', 'set.aiRules': 'img', 'set.agent': 'agents', 'add.kb': 'agents', 'delete.ai': 'agents',
-    'set.data': 'export', 'wipe.data': 'danger' };
+    'set.data': 'export', 'wipe.data': 'danger', 'ar.quick': 'quick', 'add.wa': 'social' };
   const isAdmin = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return !!me && me.role_id === 'admin' && me.status !== 'inactive'; };
   // who may do a tour: the settings are the admin's; the quick actions every member's (his own, his role's) — anything else, the page's own rights
   // a place in the settings (2026-12-06-teacher-everything.md decision 4) is the admin's like its tours
@@ -479,7 +625,7 @@
     ['set.security', /قفل (ال)?دخول|(ال)?تحقق بخطوتين|(ال)?جلسات|انتهاء (ال)?جلسه|اعدادات (ال)?امان|سياسات (ال)?شركه/],
     ['set.payments', /حسابات (ال)?شركه|دوريه (ال)?تحويل|كشف (ال)?حساب|(ال)?فاتوره|اعدادات (ال)?(حسابات|دفع)|مستحقات (ال)?مبتكرين/],
     ['set.inventory', /(ال)?سحب (ال)?تلقائي|اعدادات (ال)?مخزن|اماكن (ال)?مخزن/],
-    ['set.autoreply', /(اعدادات|اظبط|ظبط|اشغل|شغل|اقفل|قفل|مواعيد) (ال)?رد (ال)?الي|(ال)?رد (ال)?الي (شغال|مقفول|متوقف)/],
+    ['set.autoreply', /(اعدادات|اظبط|ظبط|اشغل|شغل|تشغيل|اقفل|قفل|اوقف|وقف|ايقاف|مواعيد) (ال)?رد (ال)?الي|(ال)?رد (ال)?الي (شغال|مقفول|متوقف)/],
     ['set.makers', /قواعد (ال)?تاخير|مده (ال)?تصنيع|(ال)?خصم (ال)?وهمي|اعدادات (ال)?مبتكرين/],
     ['set.brand', /(ال)?هويه (ال)?بصريه|(^|\s)(ال)?لوجو(\s|$)|الوان (ال)?(موقع|سيستم|براند)|(^|\s)(ال)?خطوط(\s|$)|favicon|شاشه (ال)?تحميل/],
     ['set.hr', /يوم (ال)?صرف|ايام (ال)?شغل|ساعات (ال)?عمل|مدير(ي)? (ال)?(دور|ادوار)|قواعد (ال)?تقييم|اعدادات (ال)?موارد/],
@@ -503,11 +649,58 @@
   const EXTRA = [['approve.withdraw', /(وافق|اوافق|موافق|approve).*(طلب )?(ال)?سحب|(طلب )?(ال)?سحب.*(وافق|اوافق|موافق)/], ['reject.withdraw', /(ارفض|رفض|reject).*(طلب )?(ال)?سحب|(طلب )?(ال)?سحب.*(ارفض|رفض)/],
     ['report', /(اطلع|اعمل|اشوف|اجيب|اطبع)? ?تقرير|report/]];
   const HOW = /(^|\s)(ازاي|إزاي|ازي|ازاى|how)(\s|$)/;
+  // «الرد الآلي»'s words (phase 2 — after the settings' own: «اشغل / اوقف الرد الآلي» is its master switch): a word of the auto-reply
+  // itself first — «رد ذكي» · «استفسار ذكي» · «الرد الآلي» · «واتساب» (a «طلب ذكي» alone is the assistants' «إضافة طلب ذكي», and «قسم
+  // فرعي» alone the products' category) — then the action
+  // («واتساب» with a reply word only — «رقم واتساب» is the settings' own, phase 2b)
+  const AR_CTX = /(ال)?رد (ال)?الي|ردود (ذكيه|اليه|الي)|رد ذكي|رد تلقائي|ردود تلقائيه|استفسار(ات)? ذكي|واتساب (يرد|بيرد|ترد|رد)|auto ?repl/;
+  const AR_ON = /(اشغل|شغل|تشغيل|اوقف|وقف|ايقاف|فعل|افعل|turn on|turn off|enable|disable)/;
+  function arSaid(t) {
+    if (/رد(ود)? سريع|quick repl/.test(t)) return 'ar.quick';
+    if (/(جرب|اجرب|تجربه) (ال)?محادثه/.test(t)) return 'ar.try';
+    if (/(ال)?سيستم (ات)?علم|اتعلمه|اللي اتعلمه/.test(t)) return 'ar.learn';
+    if (!AR_CTX.test(t)) return '';
+    if (/قسم فرعي|اقسام فرعيه/.test(t)) return 'ar.sub';
+    if (/(انقل|نقل|احرك|حرك|move)/.test(t)) return 'ar.move';
+    if (AR_ON.test(t)) return /(كذا|اكتر من|مجموعه|جماعي|كل (ال)?(ردود|استفسارات|طلبات))/.test(t) ? 'ar.bulk' : 'ar.toggle';
+    if (DEL_WORD.test(t) || /delete|remove/.test(t)) return 'ar.delete';
+    if (/(اعدل|عدل|تعديل|اغير|غير|edit|change)/.test(t)) return 'ar.edit';
+    if (/استفسار/.test(t)) return 'ar.add.ask';
+    if (/طلب/.test(t)) return 'ar.add.req';
+    return 'ar.add.reply';
+  }
+  // phase 2b: what came after the first tours — a word of its own first (a quick filter, the archive, a follow-up status, a subscription,
+  // a member's day by day, a salary's numbers, a WhatsApp number, «مقروء», a custom report), then the action; before the extra three
+  // («اعمل تقرير مخصص» is not «اطلع تقرير»)
+  const EDIT_W = /(اعدل|عدل|تعديل|اغير|غير|edit|change)/;
+  function newSaid(t) {
+    if (/فلتر(ه)? (ال)?سريع|فلاتر (ال)?سريعه|quick filter/.test(t)) return DEL_WORD.test(t) || EDIT_W.test(t) ? 'ord.quick.edit' : 'ord.quick';
+    if (/ارشيف|ارشف|archive/.test(t)) return /(اطلع|طلع|اخرج|خرج|ارجع|رجع|unarchive)/.test(t) ? 'ord.unarchive' : 'ord.archive';
+    if (/حال(ه|ات) (ال)?متابعه/.test(t)) return 'maker.label';
+    if (/دوره (ال)?تجديد/.test(t)) return 'sub.cycle'; // only a subscription has a renewal cycle
+    if (/اشتراك/.test(t) && !/(نوع|انواع)/.test(t)) {
+      if (/(اعلق|علق|تعليق)/.test(t) && !/(انهي|انهاء|اشيل|شيل)/.test(t)) return 'sub.hold';
+      if (/(ارجع|رجع|افعل|فعل|تفعيل|انهي|انهاء|كمل)/.test(t)) return 'sub.resume';
+      if (/(اوقف|وقف|ايقاف|الغي|الغاء)/.test(t)) return 'sub.pause';
+      if (DEL_WORD.test(t)) return 'sub.delete';
+      if (EDIT_W.test(t)) return 'sub.edit';
+      if (/(اجدد|جدد|تجديد|ادفع|دفع)/.test(t)) return 'sub.renew';
+      return 'sub.add';
+    }
+    if (/(^|\s)سجل (ال)?(عضو|موظف|حضور)|حضور (و ?(ال)?)?انصراف|ايام (ال)?حضور/.test(t)) return 'hr.log'; // («اسجل حضور» = the header's clock)
+    if (/(ارقام|رقم) (ال)?(مرتب|مرتبات)|(اعدل|عدل|تعديل|اغير|غير) (في )?(ال)?(ارقام|مرتب|بونص|خصومات|سلف)/.test(t)) return 'hr.payedit';
+    if (/(رقم|ارقام) (ال)?واتس(اب)?/.test(t)) return 'add.wa';
+    if (/مقروء|مقروءه|اقرا (كل )?(ال)?(تنبيهات|اشعارات)/.test(t)) return 'bell.read';
+    if (/تقرير (مخصص|خاص|جديد|ذكي)|تقارير مخصصه|تخصيص (ال)?تقارير|(اضيف|ضيف|اضف|احفظ) تقرير/.test(t)) return 'report.custom';
+    return '';
+  }
   function detect(text) {
     const t = norm(text); if (!t || !HOW.test(' ' + t + ' ')) return '';
     if (GROUP.test(t) && /منتج|product/.test(t)) { const b = BULKS.find(([, re]) => re.test(t)); if (b) return b[0]; }
+    const nw = newSaid(t); if (nw) return nw;
     const x = EXTRA.find(([, re]) => re.test(t)); if (x) return x[0];
     const st = settingSaid(t); if (st) return st;
+    const ar = arSaid(t); if (ar) return ar;
     const H = w.IBHowTo; const g = H && H.detect ? H.detect(text) : ''; return g && TOURS[g] ? g : 'menu';
   }
   // «المعلم الذكي» بيعرف السيستم كله (Safwat 6 Dec — 2026-12-06-teacher-everything.md): «وريني على الشاشة» = `place:<id>` — the
@@ -515,8 +708,6 @@
   // one (IBTeachMap.spec). The member presses the menu and the tab himself; nothing is pressed, typed or saved for him.
   const PROFILE = [S('افتح قايمة حسابك من فوق.', () => one('.topbar .user button'), { skip: () => page() === 'profile', prefer: 'below' }),
     S('اختار «ملفي».', item('ملفي'), { skip: () => page() === 'profile' })];
-  const subEl = (txt) => { const L = all('main [role="tablist"], #orders [role="tablist"]'); const l = L[1]; return l ? [...l.querySelectorAll('[role="tab"]')].filter(shown).find((el) => has(el, txt)) || null : null; };
-  const SUBTAB = (label) => S('افتح «' + label + '».', () => subEl(label), { skip: () => { const t = subEl(label); return !!t && t.getAttribute('aria-selected') === 'true'; }, prefer: 'below' });
   const PLACE_HINT = 'ده المكان — اقرا الشرح، وبعدين «التالي»';
   function placeTour(id) {
     const M = w.IBTeachMap; const P = M && M.spec ? M.spec(id) : null; if (!P) return null;

@@ -40,6 +40,8 @@ async function fillRinged(page) {
     : info.type === 'password' ? 'Tour-Pass-2026!' : info.type === 'url' || /لينك|رابط|url/i.test(L) ? 'https://example.test/x' : /dd\/mm|yyyy/.test(info.ph) ? day
       : /نسبة|%/.test(L) ? '20' : /أيام|يوم|المدة|مدة/.test(L) ? '7' : info.type === 'number' || /numeric|decimal/.test(info.mode) || /مبلغ|سعر|كمية|الكمية|عدد|أيام|المدة|الرصيد|رسوم/.test(L) ? '150'
         : /slug/i.test(L) ? 'tour-test' : /SKU|كود/i.test(L) ? 'TST' : /الإنجليزي|English|EN\b/i.test(L) ? 'Tour Test' : 'تجربة الشرح';
+  // a words box («اكتب كلمة ودوس Enter» — the auto-reply's keywords): the member presses Enter, as its placeholder says
+  if (/Enter/.test(info.ph)) { await el.fill(v); await el.press('Enter'); await page.waitForTimeout(200); return 'typed'; }
   await el.fill(v); await el.press('Tab'); await page.waitForTimeout(150);
   if (process.env.TOUR_DEBUG) console.log('typed', JSON.stringify(info), '→', await page.evaluate(() => { const e = window.IBTour._test.el(); return e ? (e.id || e.tagName) + '=' + (e.value || '') + ' focus=' + (document.activeElement && document.activeElement.id) : 'none'; }));
   return 'typed';
@@ -125,9 +127,34 @@ export async function setup(page, more) {
     vault: { resend: JSON.stringify({ key: 're_test_key_123456', from: 'alerts@example.test' }) },
     // phase 2: a quick action (to edit / delete) and an assistant the admin added (to archive)
     quickActions: [{ id: '9a000000-0000-4000-8000-000000000001', name: 'أوردرات مستنية تأكيد', link: '#orders', icon: 'link', scope: 'all', role_id: null, owner: null, active: true, sort: 1 }],
-    mktAiAgentsMore: [{ id: 'c_0000000001', name: 'مساعد المنتجات', icon: 'package', perm: 'products.view', sees: ['products'], role: null, builtin: false }], ...(more || {}),
+    mktAiAgentsMore: [{ id: 'c_0000000001', name: 'مساعد المنتجات', icon: 'package', perm: 'products.view', sees: ['products'], role: null, builtin: false }],
+    // «الرد الآلي» (2026-12-06-teacher-everything.md phase 2): a message the system learned from (its «راجع اللي اتعلّمه»)
+    autoreply: { learned: [{ id: 1, aud: 'customers', message: 'عندكم شحن للصعيد؟', how: 'human', reply: 'أيوه بنشحن لكل المحافظات', suggestion: { kind: 'reply', words: ['شحن للصعيد'] } }] }, ...(more || {}),
     notifTree: { sections: [{ id: 'e0000000-0000-4000-8000-000000000001', parent_id: null, name: 'الأوردرات', sort: 0 }, { id: 'e0000000-0000-4000-8000-000000000002', parent_id: 'e0000000-0000-4000-8000-000000000001', name: 'متأخرة', sort: 0 }],
       rules: [{ id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', name: 'أوردرات متأخرة', element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], mode: 'single', conds: [] }] } });
   mock.acc.acc_expenses.push({ id: 90, on_date: day, direction: 'withdraw', category: 'المصروفات', beneficiary: 'إيجار', beneficiary_other: true, amount: 900, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: day + 'T08:00:00Z', voided_at: null });
+  return mock;
+}
+// phase 2b (2026-12-06-teacher-everything.md) — its walk alone: a stopped subscription and a member with a salary (MORE_2B, at the
+// sign-in), then two subscriptions' payments (Canva running, Notion stopped), a completed order of this month and one in the archive,
+// and an unread alert under the alerts' tree (seed2b)
+const ADMIN_UID = '00000000-0000-4000-8000-000000000001'; const OPS_UID = '00000000-0000-4000-8000-000000000002';
+export const MORE_2B = {
+  accSubs: [{ name_key: 'notion', name: 'Notion', status: 'paused', hold_until: null, cycle: null, deleted_at: null, price_usd: null, plan: null, kind: null, ends: null, prior_usd: null, note: null }],
+  hrMembers: [{ member_id: OPS_UID, hire_date: '2024-05-12' }], hrPay: [{ member_id: OPS_UID, salary: 12000, holdback: 1500, allowances: 500 }],
+};
+export function seed2b(mock) {
+  const subPay = (id, name, ends) => ({ id, on_date: cairoDay(-30), direction: 'withdraw', category: 'الاشتراكات', beneficiary: name, beneficiary_other: false, amount: 1200, note: null, sub_name: name, sub_is_other: false,
+    sub_ends: ends, sub_alerts: ['month', 'week', 'day'], sub_note: 'سنوي', details: null, staff_kind: null, reason: null, account: null, created_by: ADMIN_UID, created_at: cairoDay(-30) + 'T08:00:00Z', voided_at: null });
+  mock.acc.acc_expenses.push(subPay(91, 'Canva', cairoDay(20)), subPay(92, 'Notion', cairoDay(120)));
+  // the archive tab opens on «آخر 60 يومًا», the current orders read the last 12 months
+  const order = (id, name, status, woo, placed, archived) => { const at = placed + 'T10:00:00Z';
+    return { id, number: String(id), customer_name: name, customer_phone: '0100000' + String(id).slice(-4), status, status_custom: null, woo_status: woo, customer_state: null, customer_city: null, customer_address: null,
+      payment_method: 'cod', payment_title: 'الدفع عند الاستلام', confirm: 'غير مؤكد', confirm_at: null, confirm_note: null, deposit: 0, total: 300, currency: 'EGP', note: null, customer_note: null, cancel: null, ret: null,
+      bosta_tracking: null, bosta_state: null, bosta_delivery: null, bosta_cod: null, bosta_cod_due: false, bosta_cod_error: null, bosta_district: null, address_set_at: null, raw: { id },
+      placed_at: at, woo_updated_at: at, synced_at: at, created_at: at, updated_at: at, archived_at: archived ? archived + 'T10:00:00Z' : null }; };
+  mock.orders.push(order(150003, 'أوردر مكتمل', 'مكتمل', 'completed', cairoDay(-20), null), order(150002, 'أوردر في الأرشيف', 'ملغي', 'cancelled', cairoDay(-25), cairoDay(-10)));
+  mock.alerts.push({ id: 801, at: new Date().toISOString(), kind: 'rule:orders.delay', title: 'أوردر متأخر — IB-180686', body: 'متأخر', role_id: null, user_id: ADMIN_UID,
+    entity: 'orders/180686', entity_id: 'o:180686', read_at: null, rule_id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', hide_at: null });
   return mock;
 }

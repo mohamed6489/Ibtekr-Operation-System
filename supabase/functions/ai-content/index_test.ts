@@ -628,7 +628,7 @@ Deno.test('assistant: any active member; the tool loop — get_data runs with th
 // client), refused when the model calls them for anyone else
 Deno.test('assistant ش45: ask_agent / open_campaign offered with marketing.view / marketing.create, cleaned into actions; refused for a member without', async () => {
   const replies = () => [
-    toolUse([{ id: 'tu_1', name: 'ask_agent', input: { agent: 'dev', question: 'ليه الموقع بطيء؟' } }, { id: 'tu_2', name: 'open_campaign', input: { goal: 'عرض / خصم', idea: 'خصم الشتا', post: 2, video: 1, dur: 99 } }]),
+    toolUse([{ id: 'tu_1', name: 'ask_agent', input: { agent: 'dev', question: 'ليه الموقع بطيء؟' } }, { id: 'tu_2', name: 'open_campaign', input: { goal: 'عرض / خصم', idea: 'خصم الشتا', post: 2, video: 1, dur: 999 } }]),
     msg('حوّلت سؤالك للمبرمج وفتحتلك الكامبين.', { stop_reason: 'end_turn', content: [{ type: 'text', text: 'حوّلت سؤالك للمبرمج وفتحتلك الكامبين.' }] }),
   ];
   const a = setup({ memberSeed: MEMBER_SEED, memberRpc: { has_perm: ({ key }: any) => (key === 'marketing.view' || key === 'marketing.create' ? 'F' : 'N') }, replies: replies() });
@@ -637,7 +637,7 @@ Deno.test('assistant ش45: ask_agent / open_campaign offered with marketing.view
   const names = a.asked[0].tools.map((t: any) => t.name);
   assert(names.includes('ask_agent') && names.includes('open_campaign'), names.join(','));
   assertEquals(r.body.actions, [{ name: 'ask_agent', input: { agent: 'dev', question: 'ليه الموقع بطيء؟' } },
-    { name: 'open_campaign', input: { goal: 'عرض / خصم', idea: 'خصم الشتا', post: 2, carousel: 0, video: 1, dur: 30 } }]);
+    { name: 'open_campaign', input: { goal: 'عرض / خصم', idea: 'خصم الشتا', post: 2, carousel: 0, video: 1, dur: 240 } }]);
   // view only: no open_campaign offered; called anyway → refused as a tool error, no action
   const b = setup({ memberSeed: MEMBER_SEED, memberRpc: { has_perm: ({ key }: any) => (key === 'marketing.view' ? 'P' : 'N') }, replies: replies() });
   const r2 = await call(b.deps, ASSIST('سؤال'), 'jwt-view');

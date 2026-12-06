@@ -90,7 +90,7 @@
   }
   const st = { tpl: { sub: 'customers', cat: '', q: '' }, meta: null, wa: null, panel: true, fTags: [], fState: ['open'], tab: 'inbox', seg: 'customers', plat: 'all', view: 'all-open', sort: 'oldest', q: '', fChannel: '', fAgent: '', sel: { customers: null, vendors: null, comments: null, team: null }, fPost: '', mode: 'reply', draft: '', mobileChat: false, panelSheet: null, panelSheetIn: false,
     cust: { q: '', stage: '', tag: '', rating: '', prov: '', chan: '', problems: false, moods: [], provs: [], chans: [], sort: 'recent', seg: '', mode: 'filters', sheet: null, page: 1, picked: new Set() }, segs: { open: '', picked: new Set() }, wiz: null, campaign: null, recFilter: '' };
-  const R = () => { if (window.IBPages.current === 'cs' || window.IBPages.current === 'autoreply') window.IBPages.render(window.IBPages.current); };
+  const R = () => { if (window.IBPages.current === 'cs') window.IBPages.render('cs'); };
   // Safwat 29 Nov (docs/superpowers/plans/2026-11-29-cs-panel-sheet.md): under 1280px the customer's file has no room as a third column —
   // its toggle opens it as a sheet over the chat (css/mobile.css §42), closed by default and tied to its conversation (st.panelSheet = the
   // conversation's id: another conversation, «رجوع للقائمة» or one opened from outside = closed). From 1280px it is the column it always
@@ -567,12 +567,12 @@
   // phase 6.5: the templates of the conversation's library (makers → the makers' library) into the box, the variables filled
   function pickTemplate(c, onPick) {
     const lib = c && c.seg === 'vendors' ? 'vendors' : 'customers'; const list = S.templates.filter((t) => t.lib === lib && t.active);
-    if (!list.length) { K.toast('مفيش قوالب في مكتبة ' + (lib === 'vendors' ? 'المبتكرين' : 'العملاء') + ' — ضيفها من «الرد الآلي»'); return; }
+    if (!list.length) { K.toast('مفيش قوالب في مكتبة ' + (lib === 'vendors' ? 'المبتكرين' : 'العملاء') + ' — ضيفها من «الإعدادات › الرد الآلي › القوالب»'); return; }
     const m = U.Modal({ title: 'اختار قالب', body: [h('div', { class: 'tgrid', 'data-tpl-pick': '' }, list.map((t) => TemplateCard(t, { onClick: () => { m.close(); if (onPick) onPick(t); else { st.draft = fillFor(c, t.body); R(); focusComposer(); } } })))], footer: [Button({ label: 'إلغاء', onClick: () => m.close() })] }); m.el.classList.add('wide');
   }
   function pickQuick(c) {
     const list = A().quickList ? A().quickList() : [];
-    if (!list.length) { K.toast('مفيش ردود سريعة — ضيفها من «الرد الآلي › الردود السريعة»'); return; }
+    if (!list.length) { K.toast('مفيش ردود سريعة — ضيفها من «الإعدادات › الرد الآلي › الردود السريعة»'); return; }
     const m = U.Modal({ title: 'ردود سريعة', body: [h('div', { class: 'pick-list', 'data-quick-pick': '' }, list.map((x) => h('button', { type: 'button', class: 'pick-row cs-slash-it', onClick: () => { m.close(); st.draft = fillFor(c, x.text); R(); focusComposer(); } }, h('b', null, x.key), h('span', { class: 'grow t-small' }, x.label))))], footer: [Button({ label: 'إلغاء', onClick: () => m.close() })] });
   }
   // owner 29 Nov («ارسال الرسايل من السيستم للعميل بطئ جدا و … لما ادوس enter او ارسال الرسالة اللي مكتوبة تتبعت و تتمسح من box الكتابة»
@@ -1195,7 +1195,7 @@
   const wizTemplate = (w) => (w.templateId ? S.templates.find((t) => t.id === w.templateId) || null : null);
   function pickMetaTemplate(w) {
     const list = metaTemplates();
-    if (!list.length) { K.toast('مفيش قالب Meta معتمد في مكتبة العملاء — ضيف اسم القالب في «الرد الآلي › القوالب» الأول'); return; }
+    if (!list.length) { K.toast('مفيش قالب Meta معتمد في مكتبة العملاء — ضيف اسم القالب في «الإعدادات › الرد الآلي › القوالب» الأول'); return; }
     const m = U.Modal({ title: 'اختار قالب Meta المعتمد', body: [h('div', { class: 't-small help' }, 'الحملة على واتساب 1 بتتبعت بالقالب زي ما Meta اعتمدته — المتغيرات {اسم_العميل} و{كود_الخصم} بتتملا لكل عميل.'), h('div', { class: 'tgrid', 'data-tpl-pick': '' }, list.map((t) => TemplateCard(t, { selected: t.id === w.templateId, onClick: () => { m.close(); w.templateId = t.id; w.text = t.body; delete w.errs.template; delete w.errs.text; R(); } })))], footer: [Button({ label: 'إلغاء', onClick: () => m.close() })] }); m.el.classList.add('wide');
   }
   function testSend(w) {
@@ -1504,32 +1504,31 @@
   }
   const last30 = () => { const to = today(); const d = new Date(Date.now() - 30 * 864e5); return { from: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), to }; };
 
-  // ======================= الرد الآلي (phase 6.5 — the v6 page «autoreply» on IBCS: templates · quick replies · rules) =======================
-  // phase 13 decision 65 (owner 11 Nov — «ضيف للرد الآلي نظرة عامة بأهم المعلومات وقسم تقارير في الآخر»)
-  const AR_TABS = [['overview', 'نظرة عامة'], ['templates', 'القوالب'], ['quick', 'الردود السريعة'], ['rules', 'قواعد الرد الآلي'], ['reports', 'التقارير']];
+  // ======================= قوالب الرسايل (phase 6.5 — the composer's «قالب» and the campaigns' Meta template, on IBCS) =======================
+  // the auto-reply on live (Safwat 6 Dec — docs/superpowers/plans/2026-12-06-autoreply-live.md, phase 2): the page «الرد الآلي» is its own
+  // file now (app/js/pages/autoreply.js); its old tabs here (overview · rules · reports · quick replies) are gone, and the templates' editor
+  // shows in «الإعدادات › الرد الآلي › القوالب» through api.templates (tplR = that page's redraw)
   const VARS = ['اسم_العميل', 'رقم_الأوردر', 'الإجمالي', 'المنتجات', 'رابط_التتبع', 'ميعاد_الشحن', 'اسم_المبتكر', 'رقم_الأوردر_الفرعي', 'المنتج', 'ميعاد_التسليم', 'المبلغ', 'رابط_السلة', 'لينك_الدفع', 'كود_الخصم'];
   const CATS = { customers: ['حالة الأوردر', 'متابعة', 'شكاوى', 'تسويق'], vendors: ['أوردرات فرعية', 'تأخير', 'تحويلات', 'جودة'] };
-  const STATUS_TO = ['قيد التنفيذ', 'جاهز للشحن', 'تم الشحن', 'قابل للتأخير', 'متأخر', 'مكتمل', 'ملغي'];
-  const COND_FIELDS = ['القناة', 'الدفع', 'الحالة', 'الإجمالي', 'عمر_الأوردر', 'المبتكر', 'العميل', 'الأوردر'];
-  const COND_OPS = ['=', '!=', 'أكبر من أو يساوي', 'أكبر من', 'أقل من أو يساوي', 'أقل من', 'يحتوي', 'موافق على', 'فيه', 'مفيهوش'];
   const reasonText = (r) => (r.reason === 'forbidden' ? 'مش مسموح — محتاج صلاحية إدارة خدمة العملاء' : r.reason === 'in_use' ? 'القالب مستخدم في قاعدة رد آلي — شيله منها الأول' : r.reason === 'notfound' ? 'مش موجود' : r.reason === 'invalid' ? (r.errors ? Object.values(r.errors)[0] : 'البيانات مش مظبوطة') : 'مشكلة في الاتصال — جرّب تاني');
   function TemplateCard(t, o = {}) {
     return h('button', { type: 'button', class: 'tcard card' + (o.selected ? ' sel' : ''), 'data-tpl': t.id, role: o.onClick ? 'option' : null, 'aria-selected': o.onClick ? String(!!o.selected) : null, onClick: o.onClick || (() => editTemplate(t)) },
       h('span', { class: 'r' }, h('b', null, t.name), K.Tag(t.tone, t.cat), t.waTemplate ? K.Tag('success', 'قالب Meta') : null, t.key ? h('span', { class: 't-small' }, t.key) : null), h('span', { class: 't-small body' }, t.body),
       h('span', { class: 'r t-small' }, h('span', null, Icon('zap', 'sm'), ' ', t.trigger), h('span', null, t.draft ? 'اتبعت ' + t.used + ' مرة · مسودة' : 'اتبعت ' + t.used + ' مرة')));
   }
+  let tplR = null; const TR = () => (tplR ? tplR() : R());
   function SubNav() {
     if (st.tpl.sub !== 'customers' && st.tpl.sub !== 'vendors') return null;
     const items = [['customers', 'العملاء', S.templates.filter((t) => t.lib === 'customers').length], ['vendors', 'المبتكرين', S.templates.filter((t) => t.lib === 'vendors').length]];
-    return h('div', { class: 'seg ar-lib', role: 'group', 'aria-label': 'مكتبة القوالب', 'data-ar-lib': '' }, items.map(([id, l, c]) => h('button', { type: 'button', class: 'seg-b', 'data-lib': id, 'aria-pressed': String(st.tpl.sub === id), onClick: () => { st.tpl.sub = id; st.tpl.cat = ''; R(); } }, h('span', null, 'قوالب ' + l), h('span', { class: 'cnt' }, String(c)))));
+    return h('div', { class: 'seg ar-lib', role: 'group', 'aria-label': 'مكتبة القوالب', 'data-ar-lib': '' }, items.map(([id, l, c]) => h('button', { type: 'button', class: 'seg-b', 'data-lib': id, 'aria-pressed': String(st.tpl.sub === id), onClick: () => { st.tpl.sub = id; st.tpl.cat = ''; TR(); } }, h('span', null, 'قوالب ' + l), h('span', { class: 'cnt' }, String(c)))));
   }
   function Templates() {
     const manage = can().manage;
-    if (st.tpl.sub === 'quick') return [h('div', { class: 'ar-wrap' }, h('div', { class: 'tpl-main' }, K.Section('ردود سريعة', S.quick.length ? U.Table({ headers: ['الاختصار', 'الوصف', 'النص', ''], rows: S.quick.map((x) => [h('b', { 'data-quick': x.id }, x.key), x.label, h('span', { class: 't-small wrap' }, x.text), manage ? K.RowMenu([{ label: 'تعديل', run: () => editQuick(x) }, { label: 'حذف', danger: true, run: () => K.confirm({ title: 'حذف الرد السريع؟', text: x.key + ' — ' + x.label, okType: 'danger', okLabel: 'حذف', onOk: async () => { const r = await A().deleteQuick(x.id); if (!r.ok) K.toast(reasonText(r), 'error'); else K.toast('اتحذف'); R(); } }) }]) : '']) }) : K.Empty('مفيش ردود سريعة', 'اكتب / في الشات وكمّل الكلمة — الرد بيتحط في الصندوق بالمتغيرات متملية ويتعدل قبل الإرسال.'), null, { sub: 'اكتب / في الشات وكمّل الكلمة — الرد بيتحط في الصندوق بالمتغيرات متملية ويتعدل قبل الإرسال · القوالب اللي ليها اختصار بتظهر هنا كمان' })))];
+    if (st.tpl.sub !== 'customers' && st.tpl.sub !== 'vendors') st.tpl.sub = 'customers'; // the libraries only (the quick replies: «الإعدادات › الرد الآلي › الردود السريعة»)
     const lib = st.tpl.sub; const all = S.templates.filter((t) => t.lib === lib); const cats = [...new Set(all.map((t) => t.cat))];
-    const q = h('input', { type: 'search', value: st.tpl.q, placeholder: 'ابحث في القوالب', 'aria-label': 'بحث في القوالب' }); q.addEventListener('change', () => { st.tpl.q = q.value; R(); });
+    const q = h('input', { type: 'search', value: st.tpl.q, placeholder: 'ابحث في القوالب', 'aria-label': 'بحث في القوالب' }); q.addEventListener('change', () => { st.tpl.q = q.value; TR(); });
     const shown = all.filter((t) => (!st.tpl.cat || t.cat === st.tpl.cat) && (!st.tpl.q || (t.name + t.body).includes(st.tpl.q)));
-    return [h('div', { class: 'ar-wrap' }, SubNav(), h('div', { class: 'tpl-main' }, h('div', { class: 'toolbar' }, h('label', { class: 'search search-field' }, Icon('search', 'sm'), q), U.Select({ id: 'tp-cat', options: [{ value: '', label: 'التصنيف: الكل' }].concat(cats.map((x) => ({ value: x, label: 'التصنيف: ' + x }))), value: st.tpl.cat, onChange: (v) => { st.tpl.cat = v; R(); } }), h('span', { class: 't-small grow' }, lib === 'vendors' ? 'القوالب دي بتتبعت من واتساب 2 بس · المتغيرات بين { } بتتملي تلقائي' : 'القوالب دي بتتبعت من واتساب 1 والسوشيال · برّه نافذة الـ 24 ساعة واتساب بيبعت قالب Meta المعتمد · المتغيرات بين { } بتتملي تلقائي')),
+    return [h('div', { class: 'ar-wrap' }, SubNav(), h('div', { class: 'tpl-main' }, h('div', { class: 'toolbar' }, h('label', { class: 'search search-field' }, Icon('search', 'sm'), q), U.Select({ id: 'tp-cat', options: [{ value: '', label: 'التصنيف: الكل' }].concat(cats.map((x) => ({ value: x, label: 'التصنيف: ' + x }))), value: st.tpl.cat, onChange: (v) => { st.tpl.cat = v; TR(); } }), h('span', { class: 't-small grow' }, lib === 'vendors' ? 'القوالب دي بتتبعت من واتساب 2 بس · المتغيرات بين { } بتتملي تلقائي' : 'القوالب دي بتتبعت من واتساب 1 والسوشيال · برّه نافذة الـ 24 ساعة واتساب بيبعت قالب Meta المعتمد · المتغيرات بين { } بتتملي تلقائي')),
       shown.length ? h('div', { class: 'tgrid' }, shown.map((t) => TemplateCard(t))) : K.Empty('مفيش قوالب', all.length ? 'جرّب بحث تاني أو اعمل قالب جديد.' : 'اعمل أول قالب من زرار «قالب جديد».')))];
   }
   // امتى يتبعت القالب (owner 28 Oct): نوع الإرسال + مشغّلات التصنيف (اختيار من متعدد) + التوقيت
@@ -1540,7 +1539,6 @@
     const toggle = (o, v) => { const i = on.indexOf(o); if (v && i < 0) on.push(o); if (!v && i > -1) on.splice(i, 1); set('trigOn', on.slice(), true); };
     return h('fieldset', { class: 'blk tp-trig', 'data-trig': '' }, h('legend', null, 'امتى يتبعت؟'),
       K.Radios({ label: null, value: f.trigKind, error: e.trigKind, onChange: (v) => set('trigKind', v, true), options: [
-        { value: 'auto', label: 'تلقائي', hint: 'السيستم بيبعته لوحده لما يحصل المشغّل (القاعدة بتتعمل من «قواعد الرد الآلي»)' },
         { value: 'manual', label: 'يدوي من الشات', hint: 'الموظف هو اللي يختاره' },
         { value: 'campaign', label: 'حملات بس', hint: 'بيتبعت من حملة مجدولة' }] }),
       f.trigKind === 'auto' ? h('div', { class: 'stack' },
@@ -1572,126 +1570,9 @@
       submitLabel: 'حفظ القالب', submit: async (f) => {
         const r = await A().saveTemplate(Object.assign(tplValues(f), t ? { id: t.id } : {}));
         if (!r.ok) { K.toast(reasonText(r), 'error'); return; }
-        K.toast(isNew ? 'اتحفظ القالب' : 'اتحفظ', 'success'); R(); } });
+        K.toast(isNew ? 'اتحفظ القالب' : 'اتحفظ', 'success'); TR(); } });
   }
   const tplValues = (f) => ({ lib: f.lib, name: f.name, cat: f.cat, channels: f.channels, body: f.cat === 'تسويق' ? CS.withOptOut(f.body || '') : f.body, trigKind: f.trigKind, trigOn: (f.trigOn || []).slice(), trigWhen: f.trigWhen, key: f.quick ? f.key : '', waTemplate: f.lib === 'customers' ? f.waTemplate : '', waVars: String(f.waVars || '').split(/[,،]/).map((x) => x.trim()).filter(Boolean), active: f.active !== false });
-  function editQuick(x) {
-    if (!can().manage) { K.toast('مش مسموح — محتاج صلاحية إدارة خدمة العملاء', 'error'); return; }
-    K.form({ title: x ? 'تعديل رد سريع' : 'رد سريع جديد', values: x ? { key: x.key, label: x.label, text: x.text } : { key: '/', label: '', text: '' }, fields: (f, e, set) => [K.two(K.field.text('key', 'الاختصار', f, e, set, { required: true, help: 'يبدأ بـ / ومن غير مسافات' }), K.field.text('label', 'الوصف', f, e, set, { required: true })), K.field.area('text', 'النص', f, e, set, { required: true })],
-      validate: (f) => (A().validateQuick ? A().validateQuick(f) : {}), submit: async (f) => { const r = await A().saveQuick(Object.assign({ key: f.key, label: f.label, text: f.text }, x ? { id: x.id } : {})); if (!r.ok) { K.toast(reasonText(r), 'error'); return; } K.toast('اتحفظ', 'success'); R(); } });
-  }
-  const sendRows = () => { const a = S.auto || A().DEFAULT_AUTO; const hh = (n) => (n === 0 || n === 24 ? '12 ص' : n < 12 ? n + ' ص' : n === 12 ? '12 م' : (n - 12) + ' م'); return [['مواعيد الإرسال', hh(a.hours.from) + ' – ' + hh(a.hours.to) + ' (برّه الميعاد بيتأجل)'], ['فاصل بين الرسايل', 'عشوائي ' + a.delayMin + '–' + a.delayMax + ' ثانية'], ['حد أقصى يومي', 'واتساب 1: ' + a.daily.wa1 + ' · واتساب 2: ' + a.daily.wa2], ['السلة المتروكة', 'بعد ' + a.cart.afterMin + ' دقيقة من أوردر وقف عند الدفع'], ['خارج مواعيد العمل', a.afterHoursText]]; };
-  function Automation() {
-    const manage = can().manage; const admin = can().admin; const a = S.auto || A().DEFAULT_AUTO;
-    const groupOf = (r) => r.group || ((S.templates.find((t) => t.id === r.tpl) || {}).lib === 'vendors' ? 'المبتكرين (واتساب 2)' : 'العملاء'); const groups = [...new Set(S.rules.map(groupOf))];
-    const ruleRow = (r) => h('div', { class: 'rule', 'data-rule': r.id }, h('div', { class: 'rule-info' }, h('b', { id: 'rl-l-' + r.id }, r.name), h('div', { class: 't-small help' }, r.logic)), h('span', { class: 't-small stats' }, r.stats),
-      h('button', { type: 'button', role: 'switch', id: 'rl-' + r.id, class: 'sw', 'aria-checked': String(!!r.on), 'aria-labelledby': 'rl-l-' + r.id, disabled: !manage, 'data-rule-switch': r.id, onClick: async () => { const res = await A().setRuleOn(r.id, !r.on); if (!res.ok) { K.toast(reasonText(res), 'error'); return; } K.toast(r.name + (res.rule.on ? ' اشتغلت' : ' وقفت')); R(); } }, h('i')),
-      K.RowMenu([manage ? { label: 'تعديل', run: () => editRule(r) } : null, manage ? { label: 'نسخ', run: () => editRule(Object.assign({}, r, { id: null, name: r.name + ' (نسخة)', on: false })) } : null, { label: 'سجل التنفيذ', run: () => ruleLog(r) }, manage ? { label: 'حذف', danger: true, run: () => K.confirm({ title: 'حذف القاعدة؟', text: '«' + r.name + '» هتقف فوراً وتتشال.', okType: 'danger', okLabel: 'حذف', onOk: async () => { const res = await A().deleteRule(r.id); if (!res.ok) K.toast(reasonText(res), 'error'); else K.toast('اتحذفت'); R(); } }) } : null], 'إجراءات ' + r.name));
-    const liveSw = h('button', { type: 'button', role: 'switch', class: 'sw', 'aria-checked': String(!!a.live), 'aria-labelledby': 'ar-live-l', 'data-auto-live': '', disabled: !admin, onClick: () => { if (a.live) { K.confirm({ title: 'إيقاف الإرسال التلقائي؟', text: 'كل القواعد هتتسجل «متوقف» من غير ما تبعت حاجة لحد ما تشغّله تاني.', okLabel: 'وقّف', okType: 'danger', onOk: async () => { const r = await A().setAutoLive(false); if (!r.ok) K.toast(reasonText(r), 'error'); else K.toast('الإرسال التلقائي اتوقف'); R(); } }); return; }
-      K.confirm({ title: 'تشغيل الإرسال التلقائي؟', text: 'القواعد الشغالة هتبدأ تبعت رسايل حقيقية للعملاء والمبتكرين من القنوات المربوطة في مواعيد الإرسال وبالحد اليومي. راجع القواعد الأول.', okLabel: 'أيوه، شغّل', onOk: async () => { const r = await A().setAutoLive(true); if (!r.ok) K.toast(reasonText(r), 'error'); else K.toast('الإرسال التلقائي شغّال', 'success'); R(); } }); } }, h('i'));
-    return [h('div', { class: 'ar-wrap' }, h('div', { class: 'tpl-main' },
-      K.Section('الإرسال التلقائي', h('div', { class: 'sw-row', 'data-auto-live-row': '' }, h('div', { class: 'sw-txt' }, h('b', { id: 'ar-live-l' }, a.live ? 'شغّال — القواعد الشغالة بتبعت فعلًا' : 'متوقف — القواعد بتتسجل من غير إرسال'), h('span', { class: 't-small help' }, admin ? 'المفتاح الرئيسي: من غيره مفيش أي رسالة تلقائية بتطلع (الأدمن بس).' : 'المفتاح الرئيسي بيشغّله الأدمن.')), liveSw),
-        admin ? [Button({ size: 'sm', label: 'حالة المحرك', attrs: { 'data-auto-status': '' }, onClick: async () => { const s = await A().autoStatus(); if (!s.ok) { K.toast(reasonText(s), 'error'); return; } const l = s.last || {}; K.toast((s.live ? 'شغّال' : 'متوقف') + ' · قواعد شغالة ' + (s.rules ? s.rules.enabled + '/' + s.rules.total : '—') + ' · واتساب 1 ' + (s.channels && s.channels.wa1 ? 'مربوط' : 'مش مربوط') + (l.at ? ' · آخر تشغيلة: أحداث ' + (l.events || 0) + ' · اتبعت ' + (l.sent || 0) + ' · محجوز ' + (l.held || 0) : ' · لسه ما اشتغلش')); } }), Button({ size: 'sm', label: 'تجربة من غير إرسال', attrs: { 'data-auto-dry': '' }, onClick: async () => { const s = await A().autoTick(true); if (!s.ok) { K.toast(reasonText(s), 'error'); return; } K.toast('لو اشتغل دلوقتي: أحداث ' + (s.events || 0) + ' · هيبعت ' + (s.sent || 0) + ' · هيحجز ' + (s.held || 0) + ' · هيتخطى ' + (s.skipped || 0)); } })] : []),
-      K.Section('إعدادات الإرسال الآلي', h('div', { class: 'kvg four', 'data-send-settings': '' }, sendRows().map(([k, v]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, v)))), admin ? [Button({ size: 'sm', label: 'تعديل', attrs: { 'data-send-edit': '' }, onClick: editSend })] : [], { sub: 'الحد اليومي لرقم واتساب 1 = حد Meta للمحادثات اللي الشركة بتبدأها (250 لرقم لسه ما اتحققش) — لما يوصل، الباقي بيتأجل لبكرة' }),
-      S.rules.length ? h('div', { class: 'rule-groups' }, groups.map((g) => K.Section(g, S.rules.filter((r) => groupOf(r) === g).map(ruleRow)))) : K.Empty('مفيش قواعد', 'اعمل أول قاعدة من زرار «قاعدة جديدة» — لما (الحدث) · لو (الشروط) · اعمل (الإجراء).'),
-      U.InlineNote({ children: 'توزيع المحادثات ومواعيد الرد من «خدمة العملاء › القنوات». القوالب للمبتكرين بتتبعت من واتساب 2 بس، وللعملاء من قناة المحادثة (واتساب 1 / ماسنجر / إنستجرام جوه نافذة الـ 24 ساعة، وبرّاها قالب Meta المعتمد على واتساب).' })))];
-  }
-  function editSend() {
-    const a = S.auto || A().DEFAULT_AUTO;
-    K.form({ title: 'إعدادات الإرسال الآلي', values: { from: String(a.hours.from), to: String(a.hours.to), delayMin: String(a.delayMin), delayMax: String(a.delayMax), daily1: String(a.daily.wa1), daily2: String(a.daily.wa2), cart: String(a.cart.afterMin), after: a.afterHoursText },
-      fields: (f, e, set) => [K.two(K.field.text('from', 'من الساعة (0–23)', f, e, set, { inputmode: 'numeric', required: true }), K.field.text('to', 'لحد الساعة (1–24)', f, e, set, { inputmode: 'numeric', required: true })),
-        K.two(K.field.text('delayMin', 'أقل فاصل بين الرسايل (ثانية)', f, e, set, { inputmode: 'numeric', help: 'أقل من 20 ثانية ممنوع' }), K.field.text('delayMax', 'أكبر فاصل (ثانية)', f, e, set, { inputmode: 'numeric' })),
-        K.two(K.field.text('daily1', 'حد يومي — واتساب 1', f, e, set, { inputmode: 'numeric' }), K.field.text('daily2', 'حد يومي — واتساب 2', f, e, set, { inputmode: 'numeric' })),
-        K.field.text('cart', 'السلة المتروكة بعد (دقيقة)', f, e, set, { inputmode: 'numeric', help: 'أوردر وقف عند الدفع على الموقع ومحدش كمّل بعده' }),
-        K.field.area('after', 'رد خارج مواعيد العمل', f, e, set, { required: true })],
-      validate: (f) => { const er = {}; const n = (k, lo, hi) => { const v = Number(f[k]); if (!Number.isFinite(v) || v < lo || v > hi) er[k] = 'رقم من ' + lo + ' لـ ' + hi; return v; }; const from = n('from', 0, 23); const to = n('to', 1, 24); if (!er.from && !er.to && from === to) er.to = 'لازم تختلف عن البداية'; const d = CS.validateDelay(Number(f.delayMin)); if (d) er.delayMin = d; const mx = n('delayMax', 20, 3600); if (!er.delayMax && mx < Number(f.delayMin)) er.delayMax = 'أكبر من أو يساوي الأقل'; n('daily1', 1, 100000); n('daily2', 1, 100000); n('cart', 5, 10080); if (!String(f.after || '').trim()) er.after = 'اكتب الرد'; return er; },
-      submit: async (f) => { const r = await A().saveAutoSettings({ hours: { from: Number(f.from), to: Number(f.to) }, delayMin: Number(f.delayMin), delayMax: Number(f.delayMax), daily: { wa1: Number(f.daily1), wa2: Number(f.daily2) }, cart: { afterMin: Number(f.cart) }, afterHoursText: f.after }); if (!r.ok) { K.toast(reasonText(r), 'error'); return; } K.toast('اتحفظت الإعدادات', 'success'); R(); } });
-  }
-  async function ruleLog(r) {
-    const runs = await A().ruleRuns(r.id, 30);
-    const RES = { sent: ['success', 'اتبعتت'], held: ['info', 'محجوزة'], skipped: ['neutral', 'اتخطّت'], failed: ['error', 'فشلت'], ticket: ['orange', 'طلب'], assigned: ['info', 'تعيين'], tagged: ['info', 'تاج'] };
-    const CODE = { off: 'الإرسال التلقائي متوقف', consent: 'العميل مش موافق', blocked: 'عميل محظور', merged: 'عميل مدموج', channel: 'القناة مش مناسبة للقالب', no_template: 'مفيش قالب', inactive: 'القالب مسودة', missing_var: 'متغير ناقص في البيانات', window: 'برّه نافذة الـ 24 ساعة ومفيش قالب Meta', cap: 'الحد اليومي', hours: 'مواعيد الإرسال', delay: 'التوقيت', pace: 'الدور', no_channel: 'مفيش قناة للعميل', not_linked: 'القناة مش مربوطة', no_phone: 'مفيش رقم', silent: 'مردّش في 24 ساعة', lost: 'الرسالة اتشالت' };
-    const m = U.Modal({ title: 'سجل التنفيذ — ' + r.name, body: [runs.length ? U.Table({ headers: ['الوقت', 'على', 'النتيجة', 'السبب / القناة'], rows: runs.map((x) => [whenLabel(x.at), x.entity, K.Tag(RES[x.result] ? RES[x.result][0] : 'neutral', RES[x.result] ? RES[x.result][1] : x.result), CODE[x.code] || x.code || '—']) }) : K.Empty('لسه ما اتنفذتش', 'أول تنفيذ هيظهر هنا بالوقت والنتيجة.')], footer: [Button({ label: 'إغلاق', onClick: () => m.close() })] }); m.el.classList.add('wide');
-  }
-  function editRule(r) {
-    if (!can().manage) { K.toast('مش مسموح — محتاج صلاحية إدارة خدمة العملاء', 'error'); return; }
-    const isNew = !r || !r.id; const EV = A().EVENTS.map((e) => ({ value: e, label: A().EVENT_LABEL[e] })); const ACT = A().ACTIONS.map((a) => ({ value: a, label: A().ACTION_LABEL[a] }));
-    const roles = ((window.IBDirectory && window.IBDirectory.roles && window.IBDirectory.roles()) || []).map((x) => ({ value: x.id, label: x.name }));
-    const v = r ? { name: r.name, group: r.group || '', event: r.event, to: r.to || 'قيد التنفيذ', conds: (r.conds || []).map((c) => c.slice()), action: r.action, tpl: r.tpl || '', roleId: r.roleId || '', tag: r.tag || '', delayMin: String(r.delayMin || 0), once: r.once !== false, ticket: !!r.ticket }
-      : { name: '', group: '', event: 'status', to: 'قيد التنفيذ', conds: [['القناة', '=', 'واتساب 1']], action: 'send', tpl: (S.templates.find((t) => t.lib === 'customers') || {}).id || '', roleId: '', tag: '', delayMin: '0', once: true, ticket: false };
-    const save = async (f, on) => { const res = await A().saveRule(Object.assign({ name: f.name, group: f.group, event: f.event, to: f.to, conds: f.conds, action: f.action, tpl: f.tpl, roleId: f.roleId, tag: f.tag, delayMin: Number(f.delayMin), once: f.once, ticket: f.ticket, on }, r && r.id ? { id: r.id } : {})); if (!res.ok) { K.toast(reasonText(res), 'error'); return false; } K.toast(on ? 'القاعدة اتحفظت واشتغلت' : 'اتحفظت كمسودة', 'success'); R(); return true; };
-    K.form({ title: isNew ? 'قاعدة رد آلي جديدة' : 'تعديل قاعدة — ' + r.name, wide: true, values: v, note: U.InlineNote({ children: 'بتشتغل لوحدها من غير ما حد يدوس — راجعها كويس قبل التفعيل. ومفيش رسالة بتطلع فعلًا إلا والمفتاح الرئيسي «الإرسال التلقائي» شغّال.' }),
-      fields: (f, e, set, draw) => { const tplOpts = S.templates.filter((t) => t.active).map((x) => ({ value: x.id, label: x.name + (x.lib === 'vendors' ? ' (مبتكرين)' : '') }));
-        return [K.two(K.field.text('name', 'اسم القاعدة', f, e, set, { required: true }), K.field.text('group', 'المجموعة (اختياري)', f, e, set, { placeholder: 'العملاء — حالة الأوردر' })),
-          h('fieldset', { class: 'blk' }, h('legend', null, Icon('zap', 'sm'), ' لما (الحدث)'), K.two(K.field.select('event', 'الحدث', EV, f, e, (k, x) => { if (x === 'afterhours') f.tpl = ''; set(k, x, true); }, { required: true }), f.event === 'status' ? K.field.select('to', 'إلى', STATUS_TO, f, e, set, { required: true }) : h('span')),
-            f.event === 'cart' ? U.InlineNote({ children: 'السلة المتروكة = أوردر وقف عند الدفع على الموقع (قيد الانتظار / فشل) من ' + (S.auto || A().DEFAULT_AUTO).cart.afterMin + ' دقيقة ومحدش كمّل بعده — وكمان سلة الزائر اللي كتب رقمه في الـ checkout ومكمّلش (من إضافة Cart Abandonment Recovery على الموقع لو متركّبة) — وبيحتاج موافقة التسويق من العميل.' }) : f.event === 'afterhours' ? U.InlineNote({ children: 'من غير قالب بيتبعت «رد خارج مواعيد العمل» من إعدادات الإرسال — مرة واحدة في الليلة لكل محادثة.' }) : null),
-          h('fieldset', { class: 'blk' }, h('legend', null, Icon('filter', 'sm'), ' لو (الشروط) — اختياري'), f.conds.map((c, i) => h('div', { class: 'cond', 'data-cond': i }, U.Select({ id: 'cf-' + i, options: COND_FIELDS.map((x) => ({ value: x, label: x })), value: c[0], onChange: (x) => { c[0] = x; } }), U.Select({ id: 'co-' + i, options: COND_OPS.map((x) => ({ value: x, label: x })), value: c[1], onChange: (x) => { c[1] = x; } }), U.TextInput({ id: 'cv-' + i, label: null, value: c[2], placeholder: 'القيمة', onInput: (x) => { c[2] = x; } }), IconButton({ icon: 'close', label: 'حذف الشرط', onClick: () => { f.conds.splice(i, 1); draw(); } }))), e.conds ? h('div', { class: 'err-msg', role: 'alert' }, e.conds) : null,
-            Button({ type: 'text', size: 'sm', icon: 'plus', label: 'إضافة شرط (و)', onClick: () => { f.conds.push(['القناة', '=', 'واتساب 1']); draw(); } }), h('div', { class: 't-small help' }, 'القناة: واتساب 1 / ماسنجر / إنستجرام / واتساب 2 · الدفع: كاش / أونلاين · العميل موافق على: الرد الآلي / التسويق · الأوردر فيه / مفيهوش: طلب مفتوح')),
-          h('fieldset', { class: 'blk' }, h('legend', null, Icon('send', 'sm'), ' اعمل (الإجراء)'), h('div', { class: 'row cols3' }, K.field.select('action', 'الإجراء', ACT, f, e, set, { required: true }),
-              f.action === 'send' ? K.field.select('tpl', 'القالب', (f.event === 'afterhours' ? [{ value: '', label: 'نص خارج المواعيد (من الإعدادات)' }] : []).concat(tplOpts), f, e, set, { required: f.event !== 'afterhours' }) : f.action === 'assign' ? K.field.select('roleId', 'الدور', roles, f, e, set, { required: true }) : f.action === 'tag' ? K.field.text('tag', 'التاج', f, e, set, { required: true }) : h('span'),
-              K.field.select('delayMin', 'التوقيت', A().DELAYS.map(([m, l]) => ({ value: String(m), label: l })), f, e, set, { required: true })),
-            K.Checkbox({ label: 'مرة واحدة بس لكل أوردر / محادثة', checked: f.once, onChange: (x) => set('once', x, true) }), f.action === 'send' ? K.Checkbox({ label: 'لو العميل مردّش خلال 24 ساعة افتح طلب لخدمة العملاء', checked: f.ticket, onChange: (x) => set('ticket', x, true) }) : null),
-          U.InlineNote({ children: 'ملخص: ' + A().ruleLogic({ event: f.event, to: f.to, conds: f.conds, action: f.action, roleId: f.roleId, tag: f.tag, delayMin: Number(f.delayMin), once: f.once, ticket: f.ticket }, (S.templates.find((x) => x.id === f.tpl) || {}).name || '') })]; },
-      validate: (f) => (A().validateRule ? A().validateRule({ name: f.name, event: f.event, to: f.to, action: f.action, tpl: f.tpl, roleId: f.roleId, tag: f.tag, conds: f.conds }) : {}), submitLabel: 'حفظ وتفعيل',
-      extraFooter: (f, m) => Button({ label: 'حفظ كمسودة', attrs: { 'data-rule-draft': '' }, onClick: async () => { if (!f.name) { K.toast('اكتب اسم القاعدة', 'error'); return; } if (await save(f, false)) m.close(); } }),
-      submit: (f) => save(f, true) });
-  }
-  const arTab = () => (st.tpl.sub === 'quick' ? 'quick' : st.tpl.sub === 'automation' ? 'rules' : st.tpl.sub === 'ar-overview' ? 'overview' : st.tpl.sub === 'ar-reports' ? 'reports' : 'templates');
-  const arSub = (id, cur) => (id === 'quick' ? 'quick' : id === 'rules' ? 'automation' : id === 'overview' ? 'ar-overview' : id === 'reports' ? 'ar-reports' : cur === 'vendors' ? 'vendors' : 'customers');
-  // decision 65: «نظرة عامة» — the main switch, the rules on / off and how often they ran, the templates (Meta ones) and quick replies,
-  // the automatic messages of the last 30 days, the busiest rules and templates and the sending settings
-  const autoMsgs = (rg) => { const out = []; csConvs().forEach((c) => (c.msgs || []).forEach((m) => { if (m.t === 'auto' && inRange(m.at, rg)) out.push({ m, c }); })); return out; }; // 0215: the team's alerts are no auto-reply
-  const arChan = (c) => (c.seg === 'vendors' ? 'واتساب 2 (المبتكرين)' : PL[c.platform] ? PL[c.platform][0] : c.platform || '—');
-  function ArOverview() {
-    const a = S.auto || {}; const rules = S.rules || []; const on = rules.filter((r) => r.on); const runs = rules.reduce((x, r) => x + (r.runs || 0), 0);
-    const tpls = S.templates || []; const meta = tpls.filter((t) => t.waTemplate).length; const am = autoMsgs(last30());
-    const topRules = rules.slice().sort((x, y) => (y.runs || 0) - (x.runs || 0)).slice(0, 5); const maxR = Math.max(1, ...topRules.map((r) => r.runs || 0));
-    const topT = tpls.slice().sort((x, y) => (y.used || 0) - (x.used || 0)).slice(0, 5); const maxT = Math.max(1, ...topT.map((t) => t.used || 0));
-    const hr = (x) => (x == null ? '—' : (x > 12 ? x - 12 : x || 12) + (x >= 12 ? ' م' : ' ص'));
-    return [h('div', { class: 'cards five', 'data-ar-ov': '' },
-        K.Stat('الرد الآلي', a.live ? 'شغال' : 'متوقف', '', a.live ? 'القواعد الشغالة بتبعت' : 'المفتاح الرئيسي مقفول — مفيش إرسال', a.live ? 'positive' : 'negative'),
-        K.Stat('قواعد شغالة', K.n0(on.length) + ' من ' + K.n0(rules.length), 'قاعدة', K.n0(rules.length - on.length) + ' متوقفة / مسودة', 'off'),
-        K.Stat('مرات التنفيذ', K.n0(runs), 'مرة', 'كل القواعد من أول ما اتعملت', 'off'),
-        K.Stat('رسايل آلية', K.n0(am.length), 'رسالة', 'آخر 30 يوم في المحادثات المحمّلة', 'off'),
-        K.Stat('القوالب والردود السريعة', K.n0(tpls.length) + ' · ' + K.n0((S.quick || []).length), '', K.n0(meta) + ' قالب Meta معتمد', 'off')),
-      h('div', { class: 'grid3' },
-        K.Section('أكتر القواعد تنفيذًا', topRules.length ? topRules.map((r) => U.BarRow({ tone: r.on ? 'brand' : 'neutral', label: r.name + (r.on ? '' : ' (متوقفة)'), value: K.n0(r.runs || 0) + ' مرة', pct: (r.runs || 0) / maxR })) : [h('div', { class: 't-small help' }, 'مفيش قواعد لسه')], null, { sub: 'بعدد مرات التنفيذ' }),
-        K.Section('أكتر القوالب استخدامًا', topT.length ? topT.map((t) => U.BarRow({ tone: 'brand', label: t.name, value: K.n0(t.used || 0) + ' مرة', pct: (t.used || 0) / maxT })) : [h('div', { class: 't-small help' }, 'مفيش قوالب لسه')], null, { sub: 'اتبعت كام مرة' }),
-        K.Section('إعدادات الإرسال', K.Kv([['المواعيد', hr(a.hours && a.hours.from) + ' – ' + hr(a.hours && a.hours.to) + ' (القاهرة)'], ['الفاصل بين الرسايل', (a.delayMin || 0) + '–' + (a.delayMax || 0) + ' ثانية'], ['الحد اليومي — واتساب 1', K.n0((a.daily && a.daily.wa1) || 0)], ['الحد اليومي — واتساب 2', K.n0((a.daily && a.daily.wa2) || 0)], ['السلة المتروكة بعد', K.n0((a.cart && a.cart.afterMin) || 0) + ' دقيقة']]), null, { sub: 'من تاب القواعد' })),
-      h('p', { class: 't-small src-note' }, 'المصدر: قواعد الرد الآلي وعدّاداتها على السيرفر، والقوالب، والرسايل الآلية في المحادثات المحمّلة (المفتوحة + آخر 90 يوم) — مافيش نص رسالة هنا.')];
-  }
-  // decision 65: «التقارير» — the automatic messages in the reports period: by day, by channel, by template, delivered / failed / waiting
-  function ArReports() {
-    const rr = RB() && RB().get ? RB().get() : null; const rg = rr && rr.from ? rr : last30(); const am = autoMsgs(rg);
-    const count = (key) => { const m = new Map(); am.forEach((x) => { const k = key(x); m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
-    const byDay = count((x) => x.m.at.slice(0, 10)).sort((a, b) => (a[0] < b[0] ? -1 : 1)); const maxD = Math.max(1, ...byDay.map((r) => r[1]));
-    const byCh = count((x) => arChan(x.c)); const byTpl = count((x) => x.m.tpl || 'من غير قالب');
-    const st0 = (x) => (x.m.delivery === 'failed' ? 'فشلت' : x.m.delivery === 'read' ? 'اتقرت' : x.m.delivery === 'delivered' ? 'وصلت' : x.m.delivery === 'sent' ? 'اتبعتت' : 'مستنية'); const bySt = count(st0);
-    const n = am.length; const pct = (v) => (n ? Math.round((v / n) * 100) + '%' : '0%');
-    return [h('div', { class: 'cards five', 'data-ar-rep': '' },
-        K.Stat('رسايل آلية', K.n0(n), 'رسالة', 'في الفترة', 'off'),
-        K.Stat('وصلت أو اتقرت', K.n0(am.filter((x) => x.m.delivery === 'delivered' || x.m.delivery === 'read').length), 'رسالة', pct(am.filter((x) => x.m.delivery === 'delivered' || x.m.delivery === 'read').length) + ' من الآلي', 'off'),
-        K.Stat('فشلت', K.n0(am.filter((x) => x.m.delivery === 'failed').length), 'رسالة', 'مافيش إعادة تلقائية', am.some((x) => x.m.delivery === 'failed') ? 'negative' : 'off'),
-        K.Stat('محادثات وصلها آلي', K.n0(new Set(am.map((x) => x.c.id)).size), 'محادثة', 'في الفترة', 'off'),
-        K.Stat('قوالب اتبعتت', K.n0(byTpl.filter(([k]) => k !== 'من غير قالب').length), 'قالب', 'في الفترة', 'off')),
-      K.Section('الرسايل الآلية كل يوم', byDay.length ? byDay.map(([d, v]) => U.BarRow({ tone: 'brand', label: d.slice(8) + '/' + d.slice(5, 7), value: K.n0(v), pct: v / maxD })) : [h('div', { class: 't-small help' }, 'مفيش رسايل آلية في الفترة دي')], null, { sub: (rg.from || '') + ' → ' + (rg.to || '') }),
-      h('div', { class: 'grid3' },
-        K.Section('حسب القناة', byCh.length ? U.Table({ headers: ['القناة', 'الرسايل', 'النسبة'], rows: byCh.map(([k, v]) => [k, K.Num(String(v)), pct(v)]) }) : h('div', { class: 't-small help' }, '—'), null, {}),
-        K.Section('حسب القالب', byTpl.length ? U.Table({ headers: ['القالب', 'الرسايل', 'النسبة'], rows: byTpl.map(([k, v]) => [k, K.Num(String(v)), pct(v)]) }) : h('div', { class: 't-small help' }, '—'), null, {}),
-        K.Section('حالة الإرسال', bySt.length ? U.Table({ headers: ['الحالة', 'الرسايل', 'النسبة'], rows: bySt.map(([k, v]) => [k, K.Num(String(v)), pct(v)]) }) : h('div', { class: 't-small help' }, '—'), null, {})),
-      h('p', { class: 't-small src-note' }, 'المصدر: الرسايل الآلية (`auto`) في المحادثات المحمّلة بفترة صفحة التقارير — عدد بس، مافيش نص.')];
-  }
-  function arView() {
-    if (can().view === 'N') return [K.PageHead('الرد الآلي', 'قوالب الرسايل والردود السريعة وقواعد الإرسال التلقائي'), K.Empty('مش مسموح', 'صفحة الرد الآلي محتاجة صلاحية «عرض خدمة العملاء».')];
-    const tab = arTab(); const manage = can().manage;
-    const actions = (manage ? { templates: [Button({ type: 'brand', icon: 'plus', label: 'قالب جديد', onClick: () => editTemplate() })], quick: [Button({ type: 'brand', icon: 'plus', label: 'رد سريع جديد', onClick: () => editQuick() })], rules: [Button({ type: 'brand', icon: 'plus', label: 'قاعدة جديدة', onClick: () => editRule() })] }[tab] : []) || [];
-    const body = tab === 'rules' ? Automation() : tab === 'overview' ? ArOverview() : tab === 'reports' ? ArReports() : Templates();
-    if (tab === 'reports' && RB() && RB().range) actions.unshift(RB().range());
-    return [K.PageHead('الرد الآلي', 'قوالب الرسايل والردود السريعة وقواعد الإرسال التلقائي للعملاء والمبتكرين', actions),
-      K.MainTabs({ items: AR_TABS.map(([id, label]) => ({ id, label })), active: tab, label: 'أقسام الرد الآلي', onChange: (id) => { st.tpl.sub = arSub(id, st.tpl.sub); try { history.replaceState(null, '', '#autoreply-' + id); } catch (e) { /* */ } R(); } }),
-      h('div', { class: 'cs-body ar-body ar-tab-' + tab, role: 'tabpanel' }, body)];
-  }
-  window.IBPages.register('autoreply', { title: 'الرد الآلي', hash: (hs) => { const m = /^autoreply(?:-(overview|templates|quick|rules|reports))?$/.exec(hs); if (!m) return false; st.tpl.sub = arSub(m[1] || 'overview', st.tpl.sub); return true; }, defaultHash: () => 'autoreply-' + arTab(), view: arView, api: { state: st, editTemplate, editRule, pickTemplate } });
 
   // ======================= page =======================
   // phase 13 decision 63 (owner 11 Nov — «شيل الأداء وضيف نظرة عامة في أول قسم بأعداد الرسايل وحالاتها والقنوات والترافيك بتاعها وكل المفيد»)
@@ -1754,5 +1635,5 @@
     if (notify) try { document.dispatchEvent(new CustomEvent('ib:notify')); } catch (e) { /* the bell's badge counts «رسايل» */ } }
   document.addEventListener('ib:directory', () => R());
   window.IBPages.register('cs', { title: 'خدمة العملاء', hash: (hs) => { const m = /^cs(?:-(overview|inbox|customers|segments|campaigns|channels|performance|reports))?$/.exec(hs); if (!m) return false; st.tab = !m[1] || m[1] === 'performance' ? 'overview' : m[1]; st.panelSheet = null; return true; }, defaultHash: () => 'cs-' + st.tab, view,
-    api: { notifSection, state: st, data: S, /* 0214: «ربط» بالـ QR from the settings' number cards */ qrConnect: (id, again) => { const c = S.channels[id]; if (!c) return 'missing'; if (!live().wa) return 'off'; waConnect(id, c, again === true); return 'ok'; }, /* 0216: any number by QR waits on the QR switch */ qrLive: () => live().wa === true, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
+    api: { notifSection, state: st, data: S, /* the auto-reply on live: «الإعدادات › الرد الآلي › القوالب» */ templates: (redraw) => { tplR = redraw || null; return Templates(); }, templateAdd: (redraw) => { tplR = redraw || tplR; editTemplate(); }, /* 0214: «ربط» بالـ QR from the settings' number cards */ qrConnect: (id, again) => { const c = S.channels[id]; if (!c) return 'missing'; if (!live().wa) return 'off'; waConnect(id, c, again === true); return 'ok'; }, /* 0216: any number by QR waits on the QR switch */ qrLive: () => live().wa === true, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
 })();

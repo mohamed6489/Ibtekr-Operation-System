@@ -103,6 +103,8 @@
   const MEMBERS = SET('team', 'الشركة والفريق', 'الفريق والصلاحيات').concat([TAB('الأعضاء')]);
   const PAYSET = SET('payments', 'التشغيل', 'الحسابات والدفع'); const SECSET = SET('security', 'الأمان والبيانات', 'الأمان'); const ACTSET = SET('activity', 'الأمان والبيانات', 'سجل النشاط');
   const DATASET = SET('data', 'الأمان والبيانات', 'البيانات'); const QSET = SET('quick', 'الربط والأدوات', 'الإجراءات السريعة');
+  // «الرد الآلي» (2026-12-06-autoreply-live.md phase 2): its card in «التشغيل» opens its own page of tabs, with one «حفظ» for all of them
+  const ARSET = SET('autoreply', 'التشغيل', 'الرد الآلي');
   const SET_ROW = '#pg-settings table tbody button[aria-label^="إجراءات "]';
   const DEP_MENU = '[data-dep-rule]';
   const depRow = S('اضغط «⋮» على القاعدة اللي عايز تمسحها.', () => { const b = one(DEP_MENU); const tr = b && b.closest('tr'); return tr ? tr.querySelector('button[aria-label^="إجراءات"]') : null; },
@@ -195,6 +197,8 @@
   const setSave = (text) => S(text || 'اضغط «حفظ» فوق — من غيره التغيير مش هيتحفظ.', () => one('[data-set-save]'), { skip: () => !setDirty(), wait: () => !setDirty(), waitText: 'بنحفظ…', prefer: 'below' });
   // «وقت الهدوء»'s own «حفظ»: on once something changed, and while it saves
   const quietDirty = () => { const b = one('#pg-settings [data-nq-save]'); return !!b && (!b.disabled || b.hasAttribute('data-nq-busy')); };
+  // «الرد الآلي»'s own «حفظ»: on once a tab changed something (its «تغييرات مش محفوظة» shows)
+  const arDirty = () => !!one('#pg-settings [data-ars-dirty]:not([hidden])');
 
   const TOURS = {
     // المنتجات
@@ -412,6 +416,14 @@
       CARD('حسابات الشركة', 'الحسابات اللي الفلوس بتتحرك منها — من «+ حساب».'),
       CARD('تحويل مستحقات المبتكرين', '«يُحوَّل بعد حالة» و«الحد الأدنى للتحويل» و«دورية التحويل — أيام في الشهر» وطريقة التحويل.'),
       CARD('الفاتورة وكشف الحساب', 'لغة الفاتورة واللي بيظهر في كشف الحساب — و«معاينة» بتوريك شكله.'), setSave()]) },
+    // «الرد الآلي» (2026-12-06-autoreply-live.md phase 2): the tabs of its settings page as the screen names them, and its one «حفظ»
+    'set.autoreply': { title: 'إزاي أظبط الرد الآلي (المواعيد، الأرقام، الموافقة، سلوك المحادثة)', done: 'كده شفت إعدادات الرد الآلي ✓ — و«حفظ» واحد بيحفظ التابات كلها.', steps: ARSET.concat([
+      CARD('التشغيل', 'المفتاح الرئيسي للرد الآلي — وهو مقفول مفيش أي رسالة بتتبعت لحد.'),
+      CARD('مواعيد الشغل', '«من» و«لحد» بتوقيت القاهرة، واللي بيحصل «برّه المواعيد».'),
+      TAB('الأرقام والقنوات'), CARD('الأرقام والقنوات', 'كل رقم بنوعه وربطه وحالته — و«الحد في اليوم» و«يرد آليًا» لكل واحد.'),
+      TAB('الموافقة'), CARD('الافتراضي للعملاء والمبتكرين', '«وقت الإرسال» و«الموافقة» اللي أي رد أو طلب جديد بيبدأ عليهم — «تعديل» على أي واحد.'),
+      TAB('سلوك المحادثة'), CARD('سلوك المحادثة', 'إمتى السيستم يسكت بعد رد الموظف، وكلمات «عايز أكلم حد».'),
+      S('اضغط «حفظ» — من غيره التغيير مش هيتحفظ.', inSet('[data-ars-save]'), { skip: () => !arDirty(), wait: () => !arDirty(), waitText: 'بنحفظ…', prefer: 'below' })]) },
     'set.security': { title: 'إزاي أعدّل إعدادات الأمان (التحقق بخطوتين، الجلسات، قفل الدخول)', done: 'اتحفظ ✓', steps: SECSET.concat([
       CARD('حسابي', 'كلمة السر والتحقق بخطوتين بتوعك — من «افتح ملفي».'),
       CARD('الجلسات النشطة', 'الأجهزة اللي داخلة بحسابك — و«خروج من كل الأجهزة الأخرى».'),
@@ -437,7 +449,8 @@
     ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration']],
       ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
     ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
-      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']]]],
+      ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
+      ['autoreply', 'الرد الآلي', ['set.autoreply']]]],
     ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
   // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
@@ -445,7 +458,9 @@
     'set.data': 'export', 'wipe.data': 'danger' };
   const isAdmin = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return !!me && me.role_id === 'admin' && me.status !== 'inactive'; };
   // who may do a tour: the settings are the admin's; the quick actions every member's (his own, his role's) — anything else, the page's own rights
-  const needOf = (id) => (SEC_OF[id] && SEC_OF[id].sec !== 'quick' ? 'admin' : '');
+  // a place in the settings (2026-12-06-teacher-everything.md decision 4) is the admin's like its tours
+  const placeAdmin = (id) => { const M = w.IBTeachMap; const e = M && M.get ? M.get(String(id).slice(6).replace(/\/all$/, '')) : null; return !!(e && e.admin); };
+  const needOf = (id) => (/^place:/.test(String(id || '')) ? (placeAdmin(id) ? 'admin' : '') : SEC_OF[id] && SEC_OF[id].sec !== 'quick' ? 'admin' : '');
   const may = (id) => needOf(id) !== 'admin' || isAdmin();
   const settingsMap = () => SETTINGS.map(([group, L]) => ({ group, sections: L.map(([id, name, tours]) => ({ id, name, tours: tours.slice() })) }));
   // the place of a settings tour: its section (and the section's tab), and the first thing the tour rings there
@@ -464,6 +479,7 @@
     ['set.security', /قفل (ال)?دخول|(ال)?تحقق بخطوتين|(ال)?جلسات|انتهاء (ال)?جلسه|اعدادات (ال)?امان|سياسات (ال)?شركه/],
     ['set.payments', /حسابات (ال)?شركه|دوريه (ال)?تحويل|كشف (ال)?حساب|(ال)?فاتوره|اعدادات (ال)?(حسابات|دفع)|مستحقات (ال)?مبتكرين/],
     ['set.inventory', /(ال)?سحب (ال)?تلقائي|اعدادات (ال)?مخزن|اماكن (ال)?مخزن/],
+    ['set.autoreply', /(اعدادات|اظبط|ظبط|اشغل|شغل|اقفل|قفل|مواعيد) (ال)?رد (ال)?الي|(ال)?رد (ال)?الي (شغال|مقفول|متوقف)/],
     ['set.makers', /قواعد (ال)?تاخير|مده (ال)?تصنيع|(ال)?خصم (ال)?وهمي|اعدادات (ال)?مبتكرين/],
     ['set.brand', /(ال)?هويه (ال)?بصريه|(^|\s)(ال)?لوجو(\s|$)|الوان (ال)?(موقع|سيستم|براند)|(^|\s)(ال)?خطوط(\s|$)|favicon|شاشه (ال)?تحميل/],
     ['set.hr', /يوم (ال)?صرف|ايام (ال)?شغل|ساعات (ال)?عمل|مدير(ي)? (ال)?(دور|ادوار)|قواعد (ال)?تقييم|اعدادات (ال)?موارد/],
@@ -494,8 +510,34 @@
     const st = settingSaid(t); if (st) return st;
     const H = w.IBHowTo; const g = H && H.detect ? H.detect(text) : ''; return g && TOURS[g] ? g : 'menu';
   }
-  const titleOf = (id) => (TOURS[id] && TOURS[id].title) || (w.IBHowTo && w.IBHowTo.GUIDES && w.IBHowTo.GUIDES[id] ? w.IBHowTo.GUIDES[id].title : '');
-  const textsOf = (id) => (TOURS[id] ? TOURS[id].steps.map((s) => s.text) : []);
-  function get(id) { const T = TOURS[id]; if (!T) return null; return { id, title: titleOf(id) || 'شرح', done: T.done || '', steps: T.steps }; }
+  // «المعلم الذكي» بيعرف السيستم كله (Safwat 6 Dec — 2026-12-06-teacher-everything.md): «وريني على الشاشة» = `place:<id>` — the
+  // map's page (the side menu, «ملفي» from the account menu, the settings' tab), its tab and sub-tab, then the card(s) looked at one by
+  // one (IBTeachMap.spec). The member presses the menu and the tab himself; nothing is pressed, typed or saved for him.
+  const PROFILE = [S('افتح قايمة حسابك من فوق.', () => one('.topbar .user button'), { skip: () => page() === 'profile', prefer: 'below' }),
+    S('اختار «ملفي».', item('ملفي'), { skip: () => page() === 'profile' })];
+  const subEl = (txt) => { const L = all('main [role="tablist"], #orders [role="tablist"]'); const l = L[1]; return l ? [...l.querySelectorAll('[role="tab"]')].filter(shown).find((el) => has(el, txt)) || null : null; };
+  const SUBTAB = (label) => S('افتح «' + label + '».', () => subEl(label), { skip: () => { const t = subEl(label); return !!t && t.getAttribute('aria-selected') === 'true'; }, prefer: 'below' });
+  const PLACE_HINT = 'ده المكان — اقرا الشرح، وبعدين «التالي»';
+  function placeTour(id) {
+    const M = w.IBTeachMap; const P = M && M.spec ? M.spec(id) : null; if (!P) return null;
+    let steps = [];
+    if (P.settings) { const st = P.settings;
+      steps = st.open ? SET(st.sec, st.group, st.label) : [NAV('settings', 'الإعدادات'),
+        S('ارجع لصفحة الإعدادات.', () => one('[data-set-back]'), { skip: () => page() === 'settings' && !!one('[data-set-jump]'), prefer: 'below' }),
+        S('افتح تاب «' + st.group + '».', () => one('[data-set-jump-to="' + st.group + '"]'), { skip: () => !!one('[data-set-edit="' + st.sec + '"]'), prefer: 'below' })];
+    } else if (P.settingsTab) steps = [NAV('settings', 'الإعدادات'), S('افتح تاب «' + P.settingsTab + '».', () => one('[data-set-jump-to="' + P.settingsTab + '"]'), { prefer: 'below' })];
+    else if (P.page === 'profile') steps = PROFILE.slice();
+    else if (P.page !== 'header') steps = [NAV(P.nav, P.navLabel)];
+    if (P.tab) steps.push(TAB(P.tab));
+    if (P.sub) steps.push(SUBTAB(P.sub));
+    P.looks.forEach((L) => steps.push(LOOK(L.text, L.find, { hint: PLACE_HINT, lost: L.lost || undefined })));
+    return { title: P.title, done: P.done, steps };
+  }
+  const isPlace = (id) => /^place:/.test(String(id || ''));
+  const titleOf = (id) => { if (isPlace(id)) { const T = placeTour(id.slice(6)); return T ? T.title : ''; }
+    return (TOURS[id] && TOURS[id].title) || (w.IBHowTo && w.IBHowTo.GUIDES && w.IBHowTo.GUIDES[id] ? w.IBHowTo.GUIDES[id].title : ''); };
+  const textsOf = (id) => { if (isPlace(id)) { const T = placeTour(id.slice(6)); return T ? T.steps.map((s) => s.text) : []; } return TOURS[id] ? TOURS[id].steps.map((s) => s.text) : []; };
+  function get(id) { if (isPlace(id)) { const T = placeTour(id.slice(6)); return T ? { id, title: T.title, done: T.done || '', steps: T.steps } : null; }
+    const T = TOURS[id]; if (!T) return null; return { id, title: titleOf(id) || 'شرح', done: T.done || '', steps: T.steps }; }
   return { get, ids: () => Object.keys(TOURS), detect, titleOf, textsOf, settingsMap, needOf, may, placeOf, _norm: norm };
 });

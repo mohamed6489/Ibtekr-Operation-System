@@ -16,7 +16,11 @@
      IBArEngine.inHours(settings, min) / nightOf(settings, now)
 
    Phase 3 answers the replies only: an inquiry or a request is found and logged, then handed to the team like a message nobody understood
-   (`code = 'later'`) until phases 4 and 5 (decision 17); nobody understood it → the general choices once, then the team — a member to his
+   (`code = 'later'`) until phases 4 and 5 (decision 17). Phase 4 — `input.answer` (the audiences answered, 4a customers): an inquiry is
+   `what = 'ask'` with `ask: { el, d, mode, retry }` and a `fallback` (the team — or, the product asked for once and still not found, what
+   nobody understood); the runner reads its data (_shared/ar-read.ts) and fills its text, or sends the fallback. Its follow-up choices
+   («ask:el:d:mode») answer about the same product / order (`state.ctx`), «pick:order:<id>» picks one of his open orders (decision 19), and the
+   message after «ابعتلي اسم المنتج» (`state.need = 'product'`) is that product (decision 20); nobody understood it → the general choices once, then the team — a member to his
    role's manager (decision 16). The outside brain comes after phase 4. */
 import './ar-match.js';
 
@@ -45,7 +49,8 @@ import './ar-match.js';
     const x = input || {}; const s = x.settings || {}; const aud = x.aud; const items = arr(x.items); const raw = str(x.text);
     const t = M.norm(raw); const en = M.isEn(raw); const now = x.now || { ms: 0, day: '', min: 720 };
     const boss = aud === 'team' && x.level === 'manager';
-    let st = Object.assign({ seen: false, menu: false, handed: false, handedAt: 0, choices: [], night: '' }, x.state || {});
+    const answers = arr(x.answer).includes(aud); // phase 4: this audience's inquiries are answered from the system's data (4a customers)
+    let st = Object.assign({ seen: false, menu: false, handed: false, handedAt: 0, choices: [], night: '', need: '', pending: '', ctx: {} }, x.state || {});
     if (x.open === false) st = Object.assign(st, { menu: false, handed: false, handedAt: 0, choices: [] });
     const silence = (Number(s.silenceH) || 2) * HOUR; const human = Number(x.lastHuman) || 0;
     const res = (o) => Object.assign({ what: 'hold', code: null, item: null, say: [], handoff: null, learn: null, after: null }, o, { state: Object.assign({}, st, o.state || {}) });
@@ -78,10 +83,21 @@ import './ar-match.js';
       if (to === 'human' || to === 'menu:human' || to === 'menu:mgr') return handoff('handoff', 'asked');
       if (to === 'menu:ask' || to === 'menu:req') { const g = general(to.slice(5)); return handoff(to.slice(5), 'later', g); }
       if (to.startsWith('reply:')) { const r = byId(to.slice(6)); if (r) return route(r); }
+      // one of the person's open orders (decision 19) → the inquiry that asked, about that order
+      if (to.startsWith('pick:order:')) { st.ctx = Object.assign({}, st.ctx, { order: to.slice(11) }); const r = byId(st.pending); if (r) return route(r); }
+      // an inquiry's follow-up («المقاس» after the price) → that inquiry, about the same product / order
+      if (to.startsWith('ask:') && answers) { const [, el, d, mode] = to.split(':'); const r = askOf(el, d, mode); if (r) return route(r); }
       if (/^(ask|req):/.test(to)) return handoff(to.slice(0, 3), 'later');
     }
 
     const hit = t ? M.smart(items, aud, t, s.dict) : null;
+    // the product's name / link asked for (decision 20): the next message is it — unless it says something else the system knows
+    if (st.need === 'product' && st.pending) {
+      const r = byId(st.pending); st.need = '';
+      if (r && (!hit || hit.r.id === r.id) && !(t && M.handoff(s.handoff, t, hit))) return ask(r, true);
+    }
+    st.need = '';
+
     if (t && M.handoff(s.handoff, t, hit)) return handoff('handoff', 'asked');
     if (hit) { st.seen = true; return route(hit.r); }
     // the first message with no known word and no question — just a hello → the first-message welcome
@@ -96,6 +112,7 @@ import './ar-match.js';
       if (aud === 'team' && arr(r.forRoles).length && x.role !== 'admin' && !arr(r.forRoles).includes(x.role)) {
         const sc = (s.def && s.def.scope) || {}; return res({ what: 'scope', code: 'out_of_role', item: r, say: [{ tpl: str(sc.text || 'ده مش من شغل دورك يا {العضو} 🙏'), en: false, choices: [] }], state: { seen: true, choices: [] } });
       }
+      if (r.kind === 'ask' && !r.gen && answers) return ask(r, false);
       if (r.gen || r.kind === 'ask' || r.kind === 'req') return handoff(r.kind, 'later', r);
       if (r.approval && r.approval.on) return handoff('approval', 'later', r);
       const useEn = en && !!str(r.textEn).trim(); const choices = arr(r.choices).filter((c) => c && c.label && c.to).slice(0, 10);
@@ -104,6 +121,17 @@ import './ar-match.js';
         state: { seen: true, menu: false, choices } });
       if (act === 'human') { out.handoff = target(); out.state = Object.assign(out.state, handed); }
       return out;
+    }
+    // an inquiry the system answers from its data: the runner reads it and fills the text; can't → `fallback` (the team, or — the product
+    // asked for once and still not found — what nobody understood)
+    function ask(r, retry) {
+      const useEn = en && !!str(r.textEn).trim(); const choices = arr(r.choices).filter((c) => c && c.label && c.to).slice(0, 10);
+      const fallback = retry ? unknown() : handoff('ask', 'later', r);
+      return res({ what: 'ask', item: r, ask: { el: str(r.el), d: str(r.d), mode: str(arr(r.modes)[0] || ''), retry: !!retry }, fallback,
+        say: [{ tpl: useEn ? r.textEn : r.text, en: useEn, choices }], state: { seen: true, menu: false, choices, pending: r.id, need: '' } });
+    }
+    function askOf(el, d, mode) {
+      return items.find((r) => r && r.to === aud && r.on && r.kind === 'ask' && !r.gen && r.el === el && r.d === d && (mode ? arr(r.modes).includes(mode) : !arr(r.modes).length)) || null;
     }
     // nobody understood it: the general choices once («أسأل» · «أطلب» · a person), then the team — and «السيستم اتعلّم» keeps it
     function unknown() {

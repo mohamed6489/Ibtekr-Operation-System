@@ -1,5 +1,5 @@
 // deno-lint-ignore-file no-explicit-any
-// «الرد الآلي»'s runner (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 3 — decisions 15–17, _shared/ar-run.ts): one inbound
+// «الرد الآلي»'s runner (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 3 — decisions 15–17, phase 4 — 19–23, _shared/ar-run.ts): one inbound
 // message → the engine's decision written. The switch off logs what it would have done and nothing else; on, it sends on the
 // conversation's own number, keeps the flags, and learns the message nobody understood — masked. No network.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
@@ -44,9 +44,9 @@ Deno.test('the switch off: one ar_runs row of what it would have done — skippe
   assertEquals([r.what, r.result, r.code], ['reply', 'skipped', 'off']);
   const runs = db.rows('ar_runs'); assertEquals(runs.length, 1); assertEquals(runs[0].item_id, W); assertEquals(runs[0].meta.n, 1);
   assertEquals(graph.length, 0); assertEquals(db.rows('ar_states').length, 0); assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'auto').length, 0);
-  // an inquiry: what it would have done is a handoff for later — still nothing sent
+  // an inquiry with nothing the system can read for it (phase 4): what it would have done is the team (`no_data`) — still nothing sent
   const a = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'بكام ده' }); assertEquals([a.what, a.code], ['ask', 'off']);
-  assertEquals(db.rows('ar_runs')[1].meta.code, 'later');
+  assertEquals(db.rows('ar_runs')[1].meta.code, 'no_data');
 });
 
 Deno.test('the switch on: the welcome sent on the number by its own link, the first name filled and the choices numbered; the flags kept', async () => {
@@ -77,4 +77,94 @@ Deno.test('the daily cap of a number counts every automatic line it sent today �
   const { deps, graph } = setup(true, 2, { notif_ext_out: [{ id: 1, ch: 'whatsapp', channel: 'wa1', result: 'sent', sent_at: '2026-12-06T08:00:00.000Z', title: '', at: '2026-12-06T08:00:00.000Z' }] });
   const a = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'صباح الخير' }); assertEquals(a.result, 'sent'); // 1 + 1 = the cap
   const b = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'كلم حد' }); assertEquals([b.result, b.code], ['skipped', 'cap']); assertEquals(graph.length, 1);
+});
+
+// ---------------------------------------------------------------- phase 4 (4a): the customers' inquiries from the system's data
+const PRICE = '00000000-0000-4000-8000-0000000000a1'; const SIZE = '00000000-0000-4000-8000-0000000000a2'; const STAT = '00000000-0000-4000-8000-0000000000a3';
+const PAY = '00000000-0000-4000-8000-0000000000a4';
+const P_AR = { id: 9001, sku: 'IBTANTCH010-BUR', name: 'نجفة مكرمية بشبك وشرّابات', lang: 'ar', status: 'publish', price: '17500.00', stock_status: 'instock', manage_stock: false,
+  attrs: { size: ['ارتفاع 120 × قطر 80 سم'], colors: ['ابيض', 'اخضر'] }, permalink: 'https://ibtekr.club/ar/product/%d9%86%d8%ac%d9%81%d8%a9/', translation_ids: { en: 9002 } };
+const P_EN = { id: 9002, sku: 'IBTANTCH010-BUR', name: 'Macrame chandelier with tassels', lang: 'en', status: 'publish', price: '17500.00', stock_status: 'instock', manage_stock: false,
+  attrs: { size: ['120 × 80 cm'] }, permalink: 'https://ibtekr.club/product/macrame-chandelier/', translation_ids: { ar: 9001 } };
+const ORDERS = [
+  { id: 183870, number: '183870', status: 'جاري التنفيذ', status_custom: null, confirm: 'مؤكد بعربون', confirm_at: '2026-12-02', deposit: 500, total: 4200, placed_at: '2026-12-01T10:00:00.000Z', archived: false },
+  { id: 183912, number: '183912', status: 'جاهز للشحن', status_custom: null, confirm: 'غير مؤكد', confirm_at: null, deposit: 0, total: 2600, placed_at: '2026-12-04T10:00:00.000Z', archived: false },
+];
+function setup4(orders: any[], ar: Record<string, unknown> = {}) {
+  const graph: any[] = [];
+  const db = fakeDb({
+    settings: [{ section: 'ar', data: { ...AR(true), ...ar } }, { section: 'cs', data: { auto: { daily: { wa1: 250 } } } }],
+    cs_channels: [{ id: 'wa1', name: 'واتساب 1', audience: 'customers', kind: 'meta', status: 'connected' }],
+    cs_customers: [{ id: CUST, phone: '01012345678', name: 'نهى عبد الرحمن', consent: true, auto_consent: true, created_from: 'orders' }],
+    cs_conversations: [{ id: CONV, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: CUST, external_id: '01012345678', status: 'جديدة', last_in_at: NOW }],
+    cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f1', conversation_id: CONV, kind: 'in', text: 'قبلها', created_at: '2026-12-06T09:00:00.000Z' }],
+    products: [P_AR, P_EN],
+    orders: orders.map((o) => ({ id: o.id, number: o.number, customer_name: 'x', customer_phone: '01012345678', status: o.status, confirm: o.confirm, confirm_at: o.confirm_at, deposit: o.deposit, total: o.total, placed_at: o.placed_at })),
+    order_items: [{ id: 1, order_id: 183870, name: 'كرسي هزاز خيزران', qty: 1, status: 'قيد التنفيذ', removed: false }],
+    ar_items: [
+      { id: PRICE, aud: 'customers', kind: 'ask', name: 'سعر المنتج', active: true, spec: { el: 'products', d: 'details', modes: ['price'], keys: ['بكام'], keysEn: ['price'], after: {},
+        text: 'سعر {المنتج} {السعر}.', textEn: '{المنتج} is {السعر}.', choices: [{ label: 'المقاس', to: 'ask:products:details:size' }] } },
+      { id: SIZE, aud: 'customers', kind: 'ask', name: 'مقاس المنتج', active: true, spec: { el: 'products', d: 'details', modes: ['size'], keys: ['مقاس'], keysEn: [], after: {}, text: 'مقاسات {المنتج}: {المقاسات}.' } },
+      { id: STAT, aud: 'customers', kind: 'ask', name: 'حالة الأوردر', active: true, spec: { el: 'orders', d: 'status', modes: [], keys: ['حالة الاوردر'], keysEn: [], after: {},
+        text: 'أوردرك {رقم_الأوردر} حالته «{حالة_الأوردر}»، والمنتجات: {حالة_المنتجات}.' } },
+      { id: PAY, aud: 'customers', kind: 'ask', name: 'طريقة الدفع', active: true, spec: { el: 'orders', d: 'pay', modes: [], keys: ['ادفع ازاي'], keysEn: [], after: {}, text: 'تقدر تدفع العربون {العربون} بـ: {طرق_الدفع}.' } },
+    ],
+  }, { rpc: { cs_secret_get: ({ p_name }: any) => (p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null),
+    ar_customer_orders: ({ p_customer }: any) => (p_customer === CUST ? orders : []) } });
+  const fetchFn = async (url: string, init: RequestInit = {}) => {
+    if (url.startsWith('https://graph.facebook.com/')) { graph.push({ url, body: JSON.parse(String(init.body)) }); return new Response('{"messages":[{"id":"wamid.' + graph.length + '"}]}', { status: 200, headers: { 'content-type': 'application/json' } }); }
+    return new Response('{}', { status: 404 });
+  };
+  return { db, graph, deps: { env: {}, db, now: () => NOW, fetch: fetchFn as unknown as typeof fetch } };
+}
+const said = (g: any[], i: number) => String(g[i].body.text.body);
+
+Deno.test('4a: a product\'s price by its name — the answer from the product itself; its follow-up «المقاس» is about the same product', async () => {
+  const { db, graph, deps } = setup4(ORDERS);
+  const r = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'النجفة المكرمية بكام' });
+  assertEquals([r.what, r.result, r.code], ['ask', 'sent', null]); assert(said(graph, 0).startsWith('سعر نجفة مكرمية بشبك وشرّابات 17,500 ج.م.'), said(graph, 0));
+  assertEquals(db.rows('ar_states')[0].flags.ctx.product, 9001);
+  const s = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: '1' });
+  assertEquals([s.what, s.result], ['ask', 'sent']); assertEquals(said(graph, 1), 'مقاسات نجفة مكرمية بشبك وشرّابات: ارتفاع 120 × قطر 80 سم.');
+  // English → the product's English row and its English text
+  const e = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'price of IBTANTCH010-BUR' }); assertEquals(e.result, 'sent');
+  assert(said(graph, 2).startsWith('Macrame chandelier with tassels is EGP 17,500.'), said(graph, 2));
+});
+
+Deno.test('4a: no product named → «ابعتلي اسم المنتج» once; the next message is the product, or what nobody understood', async () => {
+  const { db, graph, deps } = setup4(ORDERS);
+  const r = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'بكام لو سمحت' }); assertEquals([r.what, r.code], ['ask', 'need_product']);
+  assert(said(graph, 0).includes('ابعتلي اسم المنتج'), said(graph, 0)); assertEquals(db.rows('ar_states')[0].flags.need, 'product');
+  const p = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'نجفة مكرمية بشبك' }); assertEquals([p.what, p.result, p.code], ['ask', 'sent', null]);
+  assert(said(graph, 1).includes('17,500'), said(graph, 1));
+  const r2 = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'بكام بقى' }); assertEquals(r2.code, null, 'the product talked about');
+  const { graph: g2, deps: d2 } = setup4(ORDERS);
+  await arInbound(d2 as any, { conversationId: CONV, channel: 'wa1', text: 'بكام لو سمحت' });
+  // still not found → what nobody understood (no general inquiry here → the team, and learnt)
+  const x = await arInbound(d2 as any, { conversationId: CONV, channel: 'wa1', text: 'كرسي خشب كبير' }); assertEquals([x.what, x.code], ['handoff', 'not_understood']); assertEquals(g2.length, 2);
+});
+
+Deno.test('4a: «my order» — the number he wrote if it is his, else his one open order, else a choice between them; never another\'s', async () => {
+  const { graph, deps, db } = setup4(ORDERS);
+  const r = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'حالة الاوردر 183870' }); assertEquals([r.what, r.result], ['ask', 'sent']);
+  assertEquals(said(graph, 0), 'أوردرك #183870 حالته «جاري التنفيذ»، والمنتجات: كرسي هزاز خيزران — قيد التنفيذ.');
+  // two open orders, no number → which one; picking it answers
+  const { graph: g, deps: d, db: b } = setup4(ORDERS);
+  const c = await arInbound(d as any, { conversationId: CONV, channel: 'wa1', text: 'حالة الاوردر' }); assertEquals(c.code, 'choose_order');
+  assert(said(g, 0).includes('1) #183870') && said(g, 0).includes('2) #183912'), said(g, 0));
+  const pk = await arInbound(d as any, { conversationId: CONV, channel: 'wa1', text: '1' }); assertEquals([pk.what, pk.result], ['ask', 'sent']); assert(said(g, 1).startsWith('أوردرك #183870'), said(g, 1));
+  assertEquals(b.rows('ar_states')[0].flags.ctx.order, 183870);
+  // a number that isn't his = not written → the choice again
+  const { deps: d3 } = setup4(ORDERS); const o = await arInbound(d3 as any, { conversationId: CONV, channel: 'wa1', text: 'حالة الاوردر 555555' }); assertEquals(o.code, 'choose_order');
+  // no order at all → the team
+  const { deps: d4 } = setup4([]); const n = await arInbound(d4 as any, { conversationId: CONV, channel: 'wa1', text: 'حالة الاوردر' }); assertEquals([n.what, n.code], ['ask', 'no_data']);
+  assertEquals(db.rows('cs_messages').filter((m: any) => m.kind === 'auto').length, 1);
+});
+
+Deno.test('4a: a variable with no value never goes out — {طرق_الدفع} empty in the settings = customer service (decision 23)', async () => {
+  const one = [ORDERS[0]];
+  const { graph, deps } = setup4(one); const r = await arInbound(deps as any, { conversationId: CONV, channel: 'wa1', text: 'ادفع ازاي' });
+  assertEquals([r.what, r.code], ['ask', 'no_data']); assertEquals(said(graph, 0), 'الفريق هيتواصل معاك');
+  const { graph: g, deps: d } = setup4(one, { payMethods: 'إنستاباي · فودافون كاش' }); const ok = await arInbound(d as any, { conversationId: CONV, channel: 'wa1', text: 'ادفع ازاي' });
+  assertEquals(ok.result, 'sent'); assertEquals(said(g, 0), 'تقدر تدفع العربون 500 ج.م بـ: إنستاباي · فودافون كاش.');
 });

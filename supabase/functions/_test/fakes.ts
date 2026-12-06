@@ -296,7 +296,8 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       if (kind === 'not.null') return row[col] !== null && row[col] !== undefined;
       if (kind === 'contains') return Array.isArray(row[col]) && (value as unknown[]).every((v) => (row[col] as unknown[]).some((x) => same(x, v))); // B4: an array column holds every value
       if (kind === 'like') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 's').test(String(row[col]));
-      if (kind === 'ilike') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 'is').test(String(row[col]));
+      // «*» is PostgREST's own wildcard in a filter string (`or=(name.ilike.*x*)`), «%» supabase-js's
+      if (kind === 'ilike') return row[col] != null && new RegExp('^' + String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%|\\\*/g, '.*').replace(/_/g, '.') + '$', 'is').test(String(row[col]));
       if (kind === 'or') return (value as any[]).some((f) => matches(row, [f])); // PostgREST «or=(a.gte.x,b.eq.y)»
       throw new Error(`fakeDb: unsupported filter ${kind}`);
     });

@@ -3326,3 +3326,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **اتأكد (قراية):** بعد رسالة واردة على أي رقم: `select what, result, code, meta from ar_runs order by at desc limit 5;` ← صف لكل رسالة
    `skipped` / `off`، و`select count(*) from cs_messages where kind = 'auto' and created_at > now() - interval '1 hour';` ← صفر.
 5. **التشغيل نفسه مش هنا** — المرحلة 8 (رقم واحد والمفتاح شغّال عليه بس)؛ قبلها التأخير 20–60 ث والحجز للحد اليومي (القرار 18).
+
+#### 2.7.218 «الرد الآلي» — المحرك ب (4أ): استفسارات العملاء من بيانات السيستم (`0225` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القرارات 19–23)
+1. **`0225` الأول** (`apply_migration`): `ar_customer_orders(customer)` — أوردرات العميل نفسه برقمه، `service_role` بس. دالة بس، من غير جداول ولا
+   كتابة على أي بيانات. اتأكد: `select has_function_privilege('authenticated', 'public.ar_customer_orders(uuid)', 'execute');` ← `false`.
+2. **انشر الأربعة** (`_shared/ar-answer.js` + `_shared/ar-read.ts` جوّاهم): `cs-whatsapp` · `cs-channel` · `cs-wa` · `notify` (`no_data` في
+   تنبيهات «اتحوّلت للفريق»). من غير `0225` الأوردرات بترجع `no_data` (للفريق) والمنتجات شغّالة عادي.
+3. **ادمج** — الصفحة: خانة «طرق الدفع للعملاء» في «الإعدادات › الرد الآلي › عام» (صف «ar» `payMethods`، فاضية = الاستفسارين اللي فيهم
+   `{طرق_الدفع}` بيتحوّلوا لخدمة العملاء)، وأكواد `no_data` / `need_product` / `choose_order` في تقارير «الإجراءات الذكية».
+4. **المفتاح الرئيسي فاضل مقفول** — الاستفسار بيتقري ويتكتب في `ar_runs` (`ask` · `skipped` · `off`، والسبب في `meta.code`: من غيره = كان هيجاوب)
+   ومفيش أي إرسال. اتأكد (قراية) بعد رسالة «بكام …» على رقم عملاء: `select what, code, meta from ar_runs order by at desc limit 5;`.

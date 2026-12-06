@@ -88,3 +88,23 @@ test('a member asking for a reply of other roles: «ده مش من شغل دور
   assert.equal(r.what, 'scope'); assert.equal(r.code, 'out_of_role'); assert.match(r.say[0].tpl, /مش من شغل دورك/);
   assert.equal(E.decide({ aud: 'team', text: r0.keys[0], items, settings: S, now: DAY, open: true, role: 'admin', state: { seen: true } }).what, 'reply');
 });
+
+// ---------------------------------------------------------------- phase 4 (decisions 19–22): the inquiries the system answers itself
+const A4 = (aud, text, o) => run(aud, text, Object.assign({ answer: ['customers'] }, o || {}));
+test('4a: a customer\'s inquiry → `ask` with what to read and its fallback (the team); another audience\'s still waits (`later`)', () => {
+  const a = A4('customers', 'بكام الكرسي ده؟');
+  assert.equal(a.what, 'ask'); assert.equal(a.code, null); assert.deepEqual(a.ask, { el: 'products', d: 'details', mode: 'price', retry: false });
+  assert.equal(a.fallback.what, 'ask'); assert.equal(a.fallback.code, 'later'); assert.deepEqual(a.fallback.handoff, { role: 'cs', level: 'all' });
+  assert.equal(a.state.pending, a.item.id); assert.equal(a.state.handed, false); assert.ok(a.say[0].choices.length);
+  const m = A4('makers', 'رصيدي كام'); assert.equal(m.code, 'later', 'the makers are 4b');
+});
+test('4a: a follow-up choice asks about the same thing; «pick:order» keeps the order; the product asked for once, then what nobody understood', () => {
+  const a = A4('customers', 'بكام الكرسي ده؟');
+  const f = A4('customers', '1', { state: a.state }); assert.equal(f.what, 'ask'); assert.equal(f.ask.mode, a.say[0].choices[0].to.split(':')[3]);
+  const st = Object.assign({}, a.state, { pending: a.item.id, choices: [{ label: '#183870', to: 'pick:order:183870' }] });
+  const p = A4('customers', '1', { state: st }); assert.equal(p.what, 'ask'); assert.equal(p.state.ctx.order, '183870');
+  const need = Object.assign({}, a.state, { need: 'product', choices: [] });
+  const r = A4('customers', 'كرسي خيزران', { state: need }); assert.equal(r.what, 'ask'); assert.equal(r.ask.retry, true); assert.equal(r.fallback.what, 'menu');
+  // a message the system knows otherwise is that, not the product
+  const w = A4('customers', 'عايز اكلم حد', { state: need }); assert.equal(w.what, 'handoff');
+});

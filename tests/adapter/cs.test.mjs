@@ -320,19 +320,21 @@ test('settings: the admin upserts the row «cs»; others are forbidden; warn bel
 
 test('subscribe: one channel on cs_conversations / cs_messages (INSERT + UPDATE); a change → one load() after a moment; clear() unsubscribes; a throwing channel is ignored', async () => {
   const { S, stub } = load();
-  await S.load(); const before = stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length;
+  // a reload after a signal is a light one (6 Dec): the conversations and the numbers are read, the customers' lists are not
+  const loads = () => stub.calls.filter((c) => c.op === 'from' && c.table === 'cs_channels').length; const lists = () => stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length;
+  await S.load(); const before = loads(); const listed = lists();
   S.subscribe(); S.subscribe();
   eq(stub.calls.filter((c) => c.op === 'channel').map((c) => c.args[0]), ['cs', 'cs-inbox'], 'the postgres changes channel + the live broadcast line (0038), once each');
   eq(stub.calls.find((c) => c.op === 'channel' && c.args[0] === 'cs-inbox').args[1], { config: { private: true } }, '0039: a private channel');
   eq(stub.calls.filter((c) => c.op === 'on').map((c) => c.args[0] + ':' + (c.args[1].table || '') + ':' + c.args[1].event), ['postgres_changes:cs_conversations:INSERT', 'postgres_changes:cs_conversations:UPDATE', 'postgres_changes:cs_messages:INSERT', 'postgres_changes:cs_messages:UPDATE', 'broadcast::changed']);
   await stub.emitChange({ table: 'cs_messages', eventType: 'INSERT', new: { id: 'x' } }); await stub.emitChange({ table: 'cs_conversations', eventType: 'UPDATE', new: { id: K1 } });
   await new Promise((r) => setTimeout(r, 500));
-  assert.equal(stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length, before + 1, 'one load for the two changes');
+  assert.equal(loads(), before + 1, 'one load for the two changes');
   // the live line: a database broadcast «changed» → one load() a moment later (two quick ones → still one)
-  const mid = stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length;
+  const mid = loads();
   await stub.emitBroadcast('changed', { at: 'x' }); await stub.emitBroadcast('changed', { at: 'y' });
   await new Promise((r) => setTimeout(r, 1700));
-  assert.equal(stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length, mid + 1, 'one load for the two broadcasts');
+  assert.equal(loads(), mid + 1, 'one load for the two broadcasts'); assert.equal(lists(), listed, 'the customers\' lists were not read again');
   S.clear(); assert.equal(stub.calls.filter((c) => c.op === 'removeChannel').length, 2, 'both channels closed'); eq(S.data.customers, []); assert.equal(S.state(), 'idle');
   const t = load({ channelThrows: true }); t.S.subscribe(); assert.equal(t.stub.calls.filter((c) => c.op === 'subscribe').length, 0);
 });
@@ -388,13 +390,54 @@ test('the safety net: check() reads the newest conversation; newer than what is 
   let newest = null;
   const { S, stub } = load({ responses: { cs_conversations: (q) => (q.some((c) => c.op === 'limit') ? ok(newest ? [{ updated_at: newest }] : []) : ok(CONVS)) } });
   assert.equal(await S.check(), false, 'not loaded yet');
-  await S.load(); const before = stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length;
+  const loads = () => stub.calls.filter((c) => c.op === 'from' && c.table === 'cs_channels').length;
+  await S.load(); const before = loads(); const listed = stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length;
   const mine = Math.max(...CONVS.map((r) => Date.parse(r.updated_at || r.created_at)));
   newest = new Date(mine).toISOString();
-  assert.equal(await S.check(), false, 'the same moment: nothing new'); assert.equal(stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length, before);
+  assert.equal(await S.check(), false, 'the same moment: nothing new'); assert.equal(loads(), before);
   newest = new Date(mine + 60000).toISOString();
-  assert.equal(await S.check(), true, 'a newer conversation: one reload'); assert.equal(stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length, before + 1);
+  assert.equal(await S.check(), true, 'a newer conversation: one reload'); assert.equal(loads(), before + 1);
+  assert.equal(stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length, listed, 'a light one: the customers\' lists stay');
   newest = null; assert.equal(await S.check(), false, 'no answer: nothing');
+});
+
+// 6 Dec — the evening the database choked: every message and every receipt made every open page read everything again
+test('the light reload: a signal reads the conversations and the messages of the threads that moved only; the lists come back after a write of the page, or for a customer no list has', async () => {
+  let convs = CONVS.map((r) => ({ ...r })); let msgs = MSGS.map((m) => ({ ...m })); let newest = null; let custs = CUST;
+  const { S, stub, logs } = load({ responses: { 'rpc:cs_customers_list': () => ok(custs), cs_messages: () => ok(msgs),
+    cs_conversations: (q) => (q.some((c) => c.op === 'limit') ? ok(newest ? [{ updated_at: newest }] : []) : ok(convs)) } });
+  const lists = () => stub.calls.filter((c) => c.op === 'rpc' && c.args[0] === 'cs_customers_list').length;
+  const sides = () => ['cs_customer_notes', 'cs_team_ratings', 'cs_campaigns', 'cs_templates', 'cs_quick_replies', 'cs_auto_rules'].map((t) => stub.calls.filter((c) => c.op === 'from' && c.table === t).length);
+  const asked = () => opsOf(stub.calls, 'cs_messages').filter((c) => c.op === 'in').map((c) => c.args[1]);
+  const bump = () => { newest = new Date(Date.now() + (bump.n = (bump.n || 0) + 1) * 60000).toISOString(); };
+  await S.load(); const l0 = lists(); const s0 = sides(); eq(asked().pop(), [K1, K2], 'the first load reads every thread');
+  // a signal: K1 was active 18 minutes ago (a picture's bytes may still come) → read again; K2 (a day old, its message read) keeps its rows
+  bump(); assert.equal(await S.check(), true); eq(asked().pop(), [K1], 'the thread that is fresh only');
+  assert.equal(lists(), l0, 'no customers\' list'); eq(sides(), s0, 'no notes / ratings / campaigns / templates / replies / rules either');
+  assert.equal(S.conv(K2).msgs.length, 1, 'the kept rows of the thread nobody read again'); assert.equal(S.conv(K1).msgs.length, 3); assert.equal(S.data.customers.length, 2);
+  // the old thread changed (a new message stamps it) → it is read too
+  convs = convs.map((r) => (r.id === K2 ? { ...r, updated_at: new Date().toISOString() } : r)); msgs = [...msgs, { id: 'm5', conversation_id: K2, kind: 'in', text: 'تمام', author: null, delivery: null, meta: {}, created_at: new Date().toISOString() }];
+  bump(); await S.check(); eq(asked().pop(), [K1, K2]); assert.equal(S.conv(K2).msgs.length, 2);
+  // a message of ours still waiting for its receipt keeps its thread on the list, however old the thread's stamp
+  convs = convs.map((r) => (r.id === K2 ? { ...r, updated_at: iso(2 * 3600e3) } : r)); msgs = msgs.map((m) => (m.id === 'm4' ? { ...m, delivery: 'delivered', created_at: iso(3 * 3600e3) } : m));
+  bump(); await S.check(); eq(asked().pop(), [K1, K2], 'the stamp moved: read');
+  bump(); await S.check(); eq(asked().pop(), [K1, K2], '«delivered» two hours ago: «read» may still come');
+  msgs = msgs.map((m) => (m.id === 'm4' ? { ...m, delivery: 'read' } : m)); bump(); await S.check(); eq(asked().pop(), [K1, K2], 'the receipt itself is read by that reload');
+  // K1 leaves the fresh half hour and its automatic message gets its receipt: the stamp moved → one more read of it, then none
+  convs = convs.map((r) => (r.id === K1 ? { ...r, updated_at: iso(2 * 3600e3) } : r)); msgs = msgs.map((m) => (m.id === 'm2' ? { ...m, delivery: 'read' } : m)); bump(); await S.check();
+  const n = asked().length; bump(); await S.check(); assert.equal(asked().length, n, 'nothing fresh, nothing waiting, no stamp moved: no message is read at all'); assert.equal(S.conv(K1).msgs.length, 3); assert.equal(S.conv(K2).msgs.length, 2);
+  assert.equal(lists(), l0, 'all of them light');
+  // a write of this page itself: its own change must show — the next reload reads the lists again
+  const before = logs.length; await S.setStatus(K1, 'مؤجلة', { until: new Date(Date.now() + 3600e3).toISOString() }).catch(() => null);
+  if (logs.length === before) await S.setUnread(K1, 0);
+  assert.ok(logs.length > before, 'a logged write'); bump(); await S.check(); assert.equal(lists(), l0 + 1, 'the lists again after the page\'s own write');
+  // a customer no list has yet (a new chat): the lists are read again in that same reload
+  const C9 = 'c0000000-0000-4000-8000-000000000009'; const K9 = 'd0000000-0000-4000-8000-000000000009';
+  bump(); await S.check(); assert.equal(lists(), l0 + 1, 'light again');
+  custs = [...CUST, { ...CUST[1], id: C9, name: 'عميل واتساب', phone: '01000000009' }]; convs = [...convs, { ...CONVS[0], id: K9, customer_id: C9, updated_at: new Date().toISOString() }];
+  bump(); await S.check(); assert.equal(lists(), l0 + 2, 'a customer the kept list has not'); assert.ok(S.customer(C9), 'he is there'); assert.ok(S.conv(K9));
+  // a full load (the sign-in, a number that moved) reads everything as before
+  await S.load(); assert.equal(lists(), l0 + 3); eq(asked().pop(), [K1, K2, K9]);
 });
 
 test('decisions 23–24: settings «cs».live is read (hidden by default) and kept by the settings form; scheduleCampaign needs cs.manage and calls cs_campaign_schedule', async () => {

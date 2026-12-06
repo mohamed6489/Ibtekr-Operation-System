@@ -389,6 +389,8 @@ async function sentToday(deps: Deps, nowMs: number): Promise<Record<string, numb
   const c = cairoClock(nowMs); const [y, m, d] = c.day.split('-').map(Number); const start = new Date(Date.UTC(y, m - 1, d) - c.offset).toISOString();
   const out: Record<string, number> = { wa1: 0, wa2: 0, messenger: 0, instagram: 0 };
   for (const r of rows(await deps.db.from('cs_auto_runs').select('code').eq('result', 'sent').gte('at', start).limit(5000))) { const ch = String(r.code ?? '').split(':')[0]; if (ch in out || isWa(ch)) out[ch] = (out[ch] ?? 0) + 1; }
+  // «الرد الآلي»'s engine (ar-run.ts — 2026-12-06-autoreply-live.md phase 3): each run sent `meta.n` lines on its channel
+  for (const r of rows(await deps.db.from('ar_runs').select('channel, meta').in('result', ['sent', 'queued']).gte('at', start).limit(5000))) { const ch = String(r.channel ?? ''); if (ch in out || isWa(ch)) out[ch] = (out[ch] ?? 0) + Math.max(1, Number(r.meta?.n) || 1); }
   return out;
 }
 // a WhatsApp number's daily cap: the auto-reply settings' for wa1 / wa2, a number added later its own row's (0214)

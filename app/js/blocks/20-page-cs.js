@@ -106,8 +106,11 @@
   // 0214 decision 3 («تظهر برقمه»): a number that is no maker's writing on a makers' number shows by its number (its WhatsApp name beside it)
   // 0215: a team's thread shows its member (else its number, with its WhatsApp name)
   const whoName = (c) => (c.seg === 'team' ? (c.member ? (A() && A().memberName ? A().memberName(c.member) : '') || 'عضو' : (c.handle ? c.handle + ' · ' : '') + (c.externalId || '—'))
-    : c.who ? (c.seg === 'vendors' ? (V(c.who) || { name: 'مبتكر' }).name : cuName(C(c.who))) : c.seg === 'vendors' && c.externalId ? (c.handle ? c.handle + ' · ' : '') + c.externalId : c.handle || '—');
-  const isWA = (c) => c.platform === 'whatsapp';
+    : c.who ? (c.seg === 'vendors' ? (V(c.who) || { name: 'مبتكر' }).name : cuName(C(c.who))) : c.seg === 'vendors' && c.externalId ? (c.handle ? c.handle + ' · ' : '') + c.externalId
+    : c.seg === 'customers' && isWA(c) && c.externalId ? (c.handle ? c.handle + ' · ' : '') + extShown(c.externalId) : c.handle || '—'); // 0220: a customers' WhatsApp thread by its number (no customer yet)
+  // the number of a customers' thread shows whole to sensitive.customer_phone only — its last three digits to the rest
+  function extShown(x) { const v = String(x || ''); return can().phone || !/^\d{6,}$/.test(v) ? v : '•••• ' + v.slice(-3); }
+  function isWA(c) { return c.platform === 'whatsapp'; }
   // 0214 (Safwat 3 Dec — any count of WhatsApp numbers, each for the customers or the makers; the team's since 0215 — 5 Dec): a
   // WhatsApp channel by its shape, the numbers of a kind, and the number «رسالة جديدة» / «افتح المحادثة» writes from (WhatsApp 1 / 2
   // when linked, else a linked one of the kind)
@@ -673,16 +676,26 @@
     const isVendorChan = (id) => !!(S.channels[id] && S.channels[id].aud === 'vendors');
     const isTeamChan = (id) => !!(S.channels[id] && S.channels[id].aud === 'team');
     const team = () => ((window.IBDirectory && window.IBDirectory.members && window.IBDirectory.members()) || []).filter((m) => m.status !== 'suspended').map((m) => ({ id: m.uid, name: m.name, phone: '' }));
-    K.form({ title: 'رسالة جديدة', wide: true, values: Object.assign({ from: waHome('customers'), to: '', text: '' }, pre || {}),
+    // 0220 (Safwat 5 Dec — «ابعت لاي رقم مش شرط اللي مسجله بس زي الواتساب العادي»; docs/superpowers/plans/2026-12-05-wa-any-number.md
+    // decision 3): from a number linked by QR the member picks who from the list or types any WhatsApp number — never both
+    const byQr = (id) => isWaCh(id) && !!S.channels[id] && S.channels[id].kind === 'qr';
+    const typed = (f) => (byQr(f.from) ? String(f.num == null ? '' : f.num).trim() : '');
+    K.form({ title: 'رسالة جديدة', wide: true, values: Object.assign({ from: waHome('customers'), to: '', num: '', text: '' }, pre || {}),
       fields: (f, e, set) => { const toVendors = isVendorChan(f.from); const toTeam = isTeamChan(f.from); const list = toTeam ? team() : toVendors ? S.vendors : S.customers; const ch = S.channels[f.from];
         return [K.field.select('from', 'هتبعت من', chans.map((c) => ({ value: c.id, label: c.name + (c.status === 'connected' ? '' : ' · مش متصلة') })), f, e, (k, v) => set(k, v, true), { required: true }),
-          K.field.select('to', 'لمين', list.map((x) => ({ value: x.id, label: x.name + (x.phone ? ' · ' + x.phone : '') })), f, e, set, { required: true, placeholder: toTeam ? 'اختار العضو' : toVendors ? 'اختار المبتكر' : 'اختار العميل' }),
+          K.field.select('to', 'لمين', list.map((x) => ({ value: x.id, label: x.name + (x.phone ? ' · ' + x.phone : '') })), f, e, set, { required: !byQr(f.from), placeholder: toTeam ? 'اختار العضو' : toVendors ? 'اختار المبتكر' : 'اختار العميل' }),
+          byQr(f.from) ? K.field.text('num', 'أو اكتب رقم واتساب', f, e, set, { placeholder: '01xxxxxxxxx أو رقم دولي بكود البلد', inputmode: 'tel', dir: 'ltr', maxlength: 24, help: 'أي رقم عليه واتساب — مش لازم يكون ' + (toTeam ? 'عضو' : toVendors ? 'مبتكر' : 'عميل') + ' متسجّل.' }) : null,
           K.field.area('text', 'الرسالة', f, e, set, { required: true }),
-          ch && ch.status !== 'connected' ? U.InlineNote({ kind: 'warning', children: 'القناة دي مش متصلة — المحادثة هتتفتح والرسالة هتتحفظ كملاحظة داخلية لحد ما القناة تتربط.' }) : U.InlineNote({ kind: 'warning', children: 'لحماية الرقم: الرسالة الحرة متاحة بس لو العميل كلمنا آخر 24 ساعة.' })]; },
-      validate: (f) => K.req(f, ['to', 'text']), submitLabel: 'إرسال',
-      submit: async (f) => { const seg = isTeamChan(f.from) ? 'team' : isVendorChan(f.from) ? 'vendors' : 'customers'; const platform = String(f.from).startsWith('wa') ? 'whatsapp' : f.from;
-        let c = S.convs.find((x) => x.seg === seg && (seg === 'team' ? x.member === f.to && x.channel === f.from : x.who === f.to) && x.platform === platform && x.status !== 'اتحلت');
-        if (!c) { const r = await A().open({ seg, platform, channel: f.from, customerId: seg === 'customers' ? f.to : null, vendorId: seg === 'vendors' ? f.to : null, memberId: seg === 'team' ? f.to : null }); if (!done(r)) return; c = r.conv; }
+          ch && ch.status !== 'connected' ? U.InlineNote({ kind: 'warning', children: 'القناة دي مش متصلة — المحادثة هتتفتح والرسالة هتتحفظ كملاحظة داخلية لحد ما القناة تتربط.' })
+            : byQr(f.from) ? U.InlineNote({ kind: 'warning', children: 'لحماية الرقم من الحظر: ابعت للّي مستني رسالتك بس — واتساب بيقفل الرقم اللي بيبعت لناس كتير ماكلموهوش قبل كده.' })
+            : U.InlineNote({ kind: 'warning', children: 'لحماية الرقم: الرسالة الحرة متاحة بس لو العميل كلمنا آخر 24 ساعة.' })]; },
+      validate: (f) => { const num = typed(f); const e = K.req(f, num ? ['text'] : ['to', 'text']);
+        if (num && f.to) e.num = 'اختار من القايمة أو اكتب رقم — مش الاتنين'; else if (num && !A().phoneOk(num)) e.num = 'اكتب الرقم صح — موبايل مصري 01xxxxxxxxx أو رقم دولي بكود البلد';
+        return e; }, submitLabel: 'إرسال',
+      submit: async (f) => { const seg = isTeamChan(f.from) ? 'team' : isVendorChan(f.from) ? 'vendors' : 'customers'; const platform = String(f.from).startsWith('wa') ? 'whatsapp' : f.from; const num = typed(f);
+        let c = num ? null : S.convs.find((x) => x.seg === seg && (seg === 'team' ? x.member === f.to && x.channel === f.from : x.who === f.to) && x.platform === platform && x.status !== 'اتحلت');
+        if (num) { const r = await A().openNumber(f.from, num); if (!done(r)) return; c = r.conv; } // the number's thread — the one the person's reply lands in
+        else if (!c) { const r = await A().open({ seg, platform, channel: f.from, customerId: seg === 'customers' ? f.to : null, vendorId: seg === 'vendors' ? f.to : null, memberId: seg === 'team' ? f.to : null }); if (!done(r)) return; c = r.conv; }
         const live = S.channels[f.from] && S.channels[f.from].status === 'connected';
         const r2 = live ? await A().send(c.id, f.text) : await A().note(c.id, f.text); if (!done(r2)) return;
         st.tab = 'inbox'; st.seg = seg; st.plat = 'all'; st.view = 'all'; st.sel[seg] = c.id; st.mobileChat = true; try { history.replaceState(null, '', '#cs-inbox'); } catch (e) { /* */ }
@@ -1343,18 +1356,24 @@
 
   // ======================= channels (in the page until the settings page — connecting comes with 6.2 / 6.4) =======================
   // 6.4 (قرار 21): ربط واتساب بالـ QR — الـ QR بتولّده خدمة wa-bridge وبيوصل للأدمن بس عبر cs-wa؛ الشاشة بتسأل كل 3 ثواني لحد ما يتربط
-  function waConnect(id, c) {
+  // again (0219 — Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»; docs/superpowers/plans/2026-12-05-wa-any-number.md decision 5): the
+  // number is linked and being unlinked for its old conversations — «connected» counts only after it left (the bridge takes the
+  // unlink within a minute), and the words say what is coming
+  function waConnect(id, c, again) {
     if (!can().admin) { K.toast('الأدمن بس يقدر يربط القنوات', 'error'); return; }
-    let timer = null; let m = null; const box = h('div', { class: 'wa-qr', 'data-wa-qr': id }, h('p', { class: 't-small help' }, 'بنجيب الـ QR من خدمة واتساب…'));
+    let timer = null; let m = null; let left = !again; const box = h('div', { class: 'wa-qr', 'data-wa-qr': id }, h('p', { class: 't-small help' }, again ? 'بنفصل الرقم عشان يتربط تاني — لحد دقيقة…' : 'بنجيب الـ QR من خدمة واتساب…'));
     const stop = () => { if (timer) clearTimeout(timer); timer = null; };
     const draw = (x) => {
+      if (again && x && x.status !== 'connected') left = true;
+      if (again && x && !left) { box.replaceChildren(h('p', { class: 't-small help' }, 'بنفصل الرقم عشان يتربط تاني — لحد دقيقة…')); return; }
+      if (again && x && x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط تاني — المحادثات القديمة بتتحمّل دلوقتي وبتظهر في الرسايل', 'success'); R(); return; }
       if (!x) { box.replaceChildren(h('p', { class: 't-small help' }, 'خدمة واتساب لسه مش شغالة على السيرفر — اتأكد إن wa-bridge متشغلة (tools/deploy.md ' + '§2.7.17' + ').')); return; }
       if (x.status === 'connected') { stop(); m.close(); K.toast(c.name + ' اتربط' + (x.phone ? ' بالرقم ' + x.phone : ''), 'success'); R(); return; }
       if (x.status === 'qr' && x.qr) { box.replaceChildren(h('img', { class: 'wa-qr-img', alt: 'QR ربط ' + c.name, src: 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(x.qr))) }), h('ol', { class: 't-small help' }, h('li', null, 'افتح واتساب على الموبايل اللي عليه الرقم'), h('li', null, 'الإعدادات ← الأجهزة المرتبطة ← ربط جهاز'), h('li', null, 'امسح الـ QR ده — بيتجدد لوحده كل شوية'))); return; }
       box.replaceChildren(h('p', { class: 't-small help' }, x.status === 'connecting' ? 'بيتصل بواتساب…' : x.status === 'logged_out' ? 'الرقم اتفك — مستني QR جديد…' : 'خدمة واتساب مش متصلة دلوقتي — مستنيها تطلّع QR…'));
     };
     const poll = async () => { const r = await A().waStatus(); if (!m) return; draw(r && r.ok ? r.states[id] : null); if (timer !== false) timer = setTimeout(poll, 3000); };
-    m = U.Modal({ title: 'ربط ' + c.name, body: box, footer: [Button({ type: 'text', label: 'قفل', onClick: () => { stop(); timer = false; m.close(); } })], onClose: () => { stop(); timer = false; } });
+    m = U.Modal({ title: (again ? 'امسح الـ QR تاني — ' : 'ربط ') + c.name, body: box, footer: [Button({ type: 'text', label: 'قفل', onClick: () => { stop(); timer = false; m.close(); } })], onClose: () => { stop(); timer = false; } });
     poll();
   }
   function waDisconnect(id, c) {
@@ -1616,5 +1635,5 @@
     if (notify) try { document.dispatchEvent(new CustomEvent('ib:notify')); } catch (e) { /* the bell's badge counts «رسايل» */ } }
   document.addEventListener('ib:directory', () => R());
   window.IBPages.register('cs', { title: 'خدمة العملاء', hash: (hs) => { const m = /^cs(?:-(overview|inbox|customers|segments|campaigns|channels|performance|reports))?$/.exec(hs); if (!m) return false; st.tab = !m[1] || m[1] === 'performance' ? 'overview' : m[1]; st.panelSheet = null; return true; }, defaultHash: () => 'cs-' + st.tab, view,
-    api: { notifSection, state: st, data: S, /* the auto-reply on live: «الإعدادات › الرد الآلي › القوالب» */ templates: (redraw) => { tplR = redraw || null; return Templates(); }, templateAdd: (redraw) => { tplR = redraw || tplR; editTemplate(); }, /* 0214: «ربط» بالـ QR from the settings' number cards */ qrConnect: (id) => { const c = S.channels[id]; if (!c) return 'missing'; if (!live().wa) return 'off'; waConnect(id, c); return 'ok'; }, /* 0216: any number by QR waits on the QR switch */ qrLive: () => live().wa === true, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
+    api: { notifSection, state: st, data: S, /* the auto-reply on live: «الإعدادات › الرد الآلي › القوالب» */ templates: (redraw) => { tplR = redraw || null; return Templates(); }, templateAdd: (redraw) => { tplR = redraw || tplR; editTemplate(); }, /* 0214: «ربط» بالـ QR from the settings' number cards */ qrConnect: (id, again) => { const c = S.channels[id]; if (!c) return 'missing'; if (!live().wa) return 'off'; waConnect(id, c, again === true); return 'ok'; }, /* 0216: any number by QR waits on the QR switch */ qrLive: () => live().wa === true, addCustomer: (pre) => { if (!can().manage) return false; addCustomer(pre); return true; }, openCustomer: (id) => { const cu = C(id); if (!cu) return; st.tab = 'customers'; location.hash = 'cs-customers'; setTimeout(() => profile(cu), 120); }, peekCustomer: (id) => { const cu = C(id); if (!cu) return false; profile(cu); return true; }, /* phase 13 decision 18: the header search opens the profile over the current page */ openConversation: (id, draft) => { const c = S.convs.find((x) => x.id === id); if (!c) return false; st.tab = 'inbox'; st.seg = c.seg; st.plat = 'all'; st.view = 'all'; st.sel[c.seg] = c.id; st.mobileChat = true; st.panelSheet = null; if (typeof draft === 'string' && draft) { st.draft = draft; st.mode = 'reply'; } /* agents-brain decision 7: the assistant's ready reply in the box */ location.hash = 'cs-inbox'; R(); if (draft) setTimeout(focusComposer, 60); return true; } } });
 })();

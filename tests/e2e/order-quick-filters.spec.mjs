@@ -181,8 +181,11 @@ for (const [w, h] of [[390, 844], [820, 1180]]) {
     await pop(page).locator('[data-qf-row] .qb').first().click(); await expect(pop(page)).toHaveCount(0);
     await open(page);
     const add = pop(page).locator('[data-qfnew]'); await add.scrollIntoViewIfNeeded(); await expect(add).toBeVisible();
-    expect((await add.boundingBox()).height).toBeGreaterThanOrEqual(w < 768 ? 44 : 20);
-    for (const b of await pop(page).locator('[data-qf-row] .qc button').all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(w < 768 ? 40 : 30);
+    // a box's height is a difference of two float32 edges: a 40px button at a fractional offset reads 39.99998 (CI, 5 Dec) — the
+    // rule stays «40 or more», measured to a hundredth of a pixel
+    const tall = async (el) => Math.round((await el.boundingBox()).height * 100) / 100;
+    expect(await tall(add)).toBeGreaterThanOrEqual(w < 768 ? 44 : 20);
+    for (const b of await pop(page).locator('[data-qf-row] .qc button').all()) expect(await tall(b)).toBeGreaterThanOrEqual(w < 768 ? 40 : 30);
     await pop(page).locator('[data-qfe]').first().click();
     await expect(dlg(page)).toBeVisible();
     const box = await dlg(page).boundingBox(); expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(w + 0.5); expect(box.y + box.height).toBeLessThanOrEqual(h + 0.5);

@@ -53,8 +53,9 @@ if [ -n "$NEW_SECRET" ]; then
   echo
   echo " Copy it into Supabase > Project Settings > Edge Functions > Secrets"
   echo " as  WA_BRIDGE_SECRET  — then link each number from the system:"
-  echo " Customer service > Channels > WhatsApp 2 (makers) > Link, and"
-  echo " WhatsApp orders > Link — scan each QR from its own phone."
+  echo " Settings > Integrations > Communication > the number's card >"
+  echo " Link > By QR — scan each QR from its own phone."
+  echo " Never paste this secret (or a screenshot of it) in a chat."
   echo "=================================================================="
 fi
 echo "Done. The bridge's log:  sudo docker compose logs -f --tail 50"

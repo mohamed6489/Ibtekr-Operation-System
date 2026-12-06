@@ -1175,7 +1175,7 @@
   const defRow = () => Object.fromEntries(DEF_KEYS.map((k) => [k, defOut(k)]));
   function applySettings(x) {
     if (!x || typeof x !== 'object') return;
-    ['from', 'to', 'outside', 'outsideText', 'notifyOn'].forEach((k) => { if (typeof x[k] === 'string') ST[k] = x[k]; });
+    ['from', 'to', 'outside', 'outsideText', 'notifyOn', 'payMethods'].forEach((k) => { if (typeof x[k] === 'string') ST[k] = x[k]; });
     ['timeout', 'gapMin', 'gapMax', 'silenceH', 'maxChain'].forEach((k) => { if (x[k] != null && x[k] !== '') ST[k] = String(x[k]); });
     ['apprDefault', 'voice', 'image', 'lang'].forEach((k) => { if (typeof x[k] === 'boolean') ST[k] = x[k]; });
     if (Array.isArray(x.handoff)) ST.handoff = x.handoff.filter((w) => typeof w === 'string' && w.trim());
@@ -1194,7 +1194,7 @@
     S.live = x.live === true;
   }
   function settingsRow() {
-    return { from: ST.from, to: ST.to, outside: ST.outside, outsideText: String(ST.outsideText || '').trim(), apprDefault: !!ST.apprDefault, timeout: Number(ST.timeout) || 15,
+    return { from: ST.from, to: ST.to, outside: ST.outside, outsideText: String(ST.outsideText || '').trim(), payMethods: String(ST.payMethods || '').replace(/[<>]/g, '').trim().slice(0, 300), apprDefault: !!ST.apprDefault, timeout: Number(ST.timeout) || 15,
       notifyOn: ST.notifyOn, gapMin: Number(ST.gapMin) || 20, gapMax: Number(ST.gapMax) || 60, silenceH: Number(ST.silenceH) || 2, maxChain: Number(ST.maxChain) || 3,
       handoff: ST.handoff.slice(), voice: !!ST.voice, image: !!ST.image, lang: !!ST.lang, dict: ST.dict.map((x) => x.slice(0, 3)),
       unk: { text: String(ST.unk.text || '').trim(), textEn: String(ST.unk.textEn || '').trim(), to: Object.fromEntries(Object.entries(ST.unk.to).map(([k, v]) => [k, [rid(v[0]), v[1]]])), ext: !!ST.unk.ext, brain: ST.unk.brain, wait: Number(ST.unk.wait) || 15 },
@@ -1280,7 +1280,7 @@
   };
   const S = { tab: 'customers', kind: { team: 'reply', customers: 'reply', makers: 'reply' }, view: 'cards', q: '', f: { team: {}, customers: {}, makers: {} }, flash: null, live: false };
   // the settings (Settings › التشغيل › الرد الآلي) — a draft the page's «حفظ» keeps
-  const ST = { from: '09:00', to: '22:00', outside: 'note', outsideText: 'أهلًا بيك 🙏 إحنا برّه مواعيد الشغل دلوقتي، وهنرد عليك أول ما نبدأ الصبح.', apprDefault: true, timeout: '15', notifyOn: 'both', gapMin: '20', gapMax: '60', silenceH: '2', maxChain: '3', handoff: ['كلم حد', 'عايز أكلم حد', 'موظف', 'حد من الفريق'], voice: true, image: true, chans: {}, dirty: false,
+  const ST = { from: '09:00', to: '22:00', outside: 'note', outsideText: 'أهلًا بيك 🙏 إحنا برّه مواعيد الشغل دلوقتي، وهنرد عليك أول ما نبدأ الصبح.', payMethods: '', apprDefault: true, timeout: '15', notifyOn: 'both', gapMin: '20', gapMax: '60', silenceH: '2', maxChain: '3', handoff: ['كلم حد', 'عايز أكلم حد', 'موظف', 'حد من الفريق'], voice: true, image: true, chans: {}, dirty: false,
     // the message no keyword caught (Safwat 5 Dec): the assistant first; not understood → the handoff message and the member on his number;
     // nobody answered in the wait → the outside assistant (Claude for now)
     unk: { text: 'أهلًا بحضرتك، إحنا في خدمتك 🙏 الفريق هيتواصل مع حضرتك في أقرب وقت ممكن.', textEn: 'Welcome! We are at your service 🙏 our team will get back to you as soon as possible.',
@@ -2698,7 +2698,11 @@
           K.Section('مواعيد الشغل', [h('div', { class: 'nr-grid2' }, U.Select({ id: 'ars-from', label: 'من', value: ST.from, search: false, options: hours, onChange: (v) => { ST.from = v; mark(); } }), U.Select({ id: 'ars-to', label: 'لحد', value: ST.to, search: false, options: hours, onChange: (v) => { ST.to = v; mark(); } })),
             U.Select({ id: 'ars-outside', label: 'برّه المواعيد', value: ST.outside, search: false, options: [{ value: 'note', label: 'يبعت سطر «هنرد عليك الصبح» والباقي يستنى' }, { value: 'normal', label: 'يرد عادي' }, { value: 'off', label: 'مايردش خالص لحد الصبح' }], onChange: (v) => { ST.outside = v; mark(); RS(); } }),
             ST.outside === 'note' ? U.Textarea({ id: 'ars-outside-text', label: 'سطر برّه المواعيد', rows: 2, value: ST.outsideText, maxlength: 300, onInput: (v) => { ST.outsideText = v; mark(); } }) : null,
-            h('p', { class: 't-small help ar-p' }, 'المواعيد للعملاء والمبتكرين — رقم الفريق بيرد في أي وقت.')], null, { th: false, sub: 'بتوقيت القاهرة' })],
+            h('p', { class: 't-small help ar-p' }, 'المواعيد للعملاء والمبتكرين — رقم الفريق بيرد في أي وقت.')], null, { th: false, sub: 'بتوقيت القاهرة' }),
+          // phase 4 decision 23: {طرق_الدفع} in the customers' answers — the admin's own words; empty = those answers go to customer service
+          K.Section('ردود العملاء من السيستم', [U.Textarea({ id: 'ars-pay', label: 'طرق الدفع للعملاء', rows: 2, value: ST.payMethods, maxlength: 300,
+              placeholder: 'مثلًا: إنستاباي · فودافون كاش · الدفع عند الاستلام', onInput: (v) => { ST.payMethods = v; mark(); } }),
+            h('p', { class: 't-small help ar-p' }, 'دي اللي بتتكتب مكان {طرق_الدفع} في رد «طريقة الدفع» و«حالة تأكيد الأوردر». فاضية = الاستفسارين دول بيتحوّلوا لخدمة العملاء.')], null, { th: false })],
         channels: () => [K.Section('الأرقام والقنوات', [U.Table({ cls: 'ar-chtable', headers: ['القناة', 'النوع', 'الربط', 'الحالة', 'الحد في اليوم', 'يرد آليًا'], rows: chRows }),
             h('p', { class: 't-small help ar-p' }, 'كل رقم بيرد لنوعه بس: أرقام العملاء للعملاء، وأرقام المبتكرين للمبتكرين، ورقم الفريق للمساعدين والموافقات. ورسايل الصفحة لأي حد السيستم عارفه بحسابه المربوط، والتعليقات للعملاء بس. إضافة رقم أو ربط منصة من «الربط بالمنصات».'),
             h('p', { class: 't-small help ar-p', 'data-ar-out24-note': '' }, 'رقم على Meta: رسالة لحد ماكتبلناش في آخر 24 ساعة لازم تبقى قالب متوافق عليه من Meta، وكل رسالة منها بفلوس — والسيستم بيختار القالب لوحده، وعلامة القالب بتظهر جنب الرقم لما يبقى فيه حاجة شغّالة هتبعت عليه برّه الـ 24 ساعة. رقم بالـ QR: بيبعت عادي في أي وقت ببلاش، بحد يومي وفاصل بين الرسايل.'), platSoon()],

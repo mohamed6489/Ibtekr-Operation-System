@@ -514,7 +514,9 @@
     const got = [n ? imgsTxt(n) : '', vc ? (vc === 1 ? 'مقطع فيديو واحد' : vc === 2 ? 'مقطعين فيديو' : K.n0(vc) + (vc <= 10 ? ' مقاطع فيديو' : ' مقطع فيديو')) : ''].filter(Boolean).join(' و');
     K.toast(got ? 'اتحطت ' + got + ' من Magnific على قطعها — راجعها' + rest : r.found ? 'النتايج ما اتنزّلتش' + rest : 'مفيش نتايج جديدة على Magnific — دوس تشغيل في الـ Space الأول', got ? 'success' : r.found ? 'error' : 'info');
   }
-  // 0123 (the owner 17 Nov): the bridge's bar only while Magnific is the campaign's image provider in «الإعدادات»
+  // decision 63 (Safwat 6 Dec — «هنظهره ف حالة واحدة بس لو المستخدم اختار ماكنفيج من غير كريديت»): the bridge's bar only when something
+  // is on the Space — an image type on «Magnific (الـ Space)» (an option itself only while Magnific is the campaign's image provider —
+  // 0123) or the video tool (spaceChosen); what it sends and counts is theirs only (mgCount, the server's onSpace)
   // decision 35 (Safwat 5 Dec — the build step, «ظبط دي برضه»): the bar the look of «أداة الفيديو» — its head with the account's state
   // (the video tools' list, read again a minute later and after a link changes, else its own read), the three steps numbered, its
   // buttons, and what goes to the Space said by the campaign's video tool: the scenes' clips only for «Magnific (الـ Space)» (the

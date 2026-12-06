@@ -67,6 +67,7 @@ import { SHARE_MORE, shareKinds, MAX_TOOL_CALLS, amountsIn, reportOf, assistantM
 import { completeText } from './providers/text.ts';
 import { claudeParams, readSize, routeOf, sizeRequest, sizes, tiersOf } from '../_shared/ai-routing.js';
 import { cairoParts } from '../_shared/mkt-publish.js';
+import { testScenes, testWriting } from '../_shared/test-mode.js'; // phase ط3: a test campaign's writing
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -411,6 +412,9 @@ async function marketing(deps: Deps, uid: string, args: Json) {
   if (req.campaignId) {
     const { data: c } = await deps.db.from('mkt_campaigns').select('id, state, archived_at').eq('id', req.campaignId).maybeSingle();
     if (!isObj(c) || c.archived_at) return json(404, { error: 'not_found' });
+    // phase ط3 (decision 74): a test campaign's writing — plain test words in the answer's own shape, no model asked, nothing spent
+    const test = isObj(c.state) && c.state.test === true;
+    if (test) { try { await deps.db.from('mkt_campaigns').update({ test_used: true }).eq('id', req.campaignId).eq('test_used', false); } catch { /* before 0229 */ } }
     if (req.task === 'scenes') { // 9.5.5 decision 59: the video piece's scenes and voice-over, the durations fitted to its model
       const st = isObj(c.state) ? c.state : {}; const p = (Array.isArray(st.pieces) ? st.pieces : []).find((x: Json) => isObj(x) && x.id === req.piece && x.kind === 'فيديو');
       if (!p) return json(400, { error: 'bad_request', field: 'piece' });
@@ -421,11 +425,13 @@ async function marketing(deps: Deps, uid: string, args: Json) {
       const notes = [typeof media.notes === 'string' ? media.notes : '', templateNotes(cfg.rules, media, true)].filter(Boolean).join(' · '); // the member's words first (≤ 400), then the picked templates
       // phase ط2 (decision 70): a «فيديو كامل» piece's storyboard — the shots of one clip, the reference video's words beside
       const full = media.type === 'full' && p.method === 'full'; const refText = full && typeof p.refText === 'string' ? p.refText : '';
+      if (test) return json(200, { result: 'ok', ...cleanScenes(testScenes(n, req.voice), { n, dur, model, full }), model: 'test', cost_usd: 0, test: true });
       return await runAi(deps, base, cfg, scenesRequest({ model: cfg.model, effort: cfg.effort, w, piece: p, n, dur, notes, voice: req.voice, memberNotes: req.notes, full, refText }), (answer) => cleanScenes(answer, { n, dur, model, full }));
     }
     // the writing's target ({ text: true }): a video piece with no scene is itself — its own idea and caption (the images of ai-images get null there)
     if (req.piece) { target = campaignTarget(c.state, req.piece, req.slide, { text: true }); if (!target) return json(400, { error: 'bad_request', field: 'piece' }); }
     else target = campaignTarget({ ...(isObj(c.state) ? c.state : {}), pieces: [{ id: 'P0', kind: 'بوست', n: 0 }] }, 'P0', null);
+    if (test) return json(200, { result: 'ok', ...cleanMarketing(testWriting(req.task, req.kind, target), req, target), model: 'test', cost_usd: 0, test: true });
   }
   const cfg = await configOf(deps, 'marketing', req.task === 'rewrite' ? 'rewrite' : 'marketing');
   const base = { created_by: uid, action: 'marketing', source: req.task === 'describe' ? 'template' : req.campaignId ? 'campaign' : 'post', label: line(target && req.piece ? target.label : req.task, 200) };

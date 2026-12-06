@@ -795,3 +795,62 @@ test('phase ط2: «فيديو كامل» — the reference video read into words
   expect(mock.mkt.videoJobs.filter((j) => j.kind === 'assemble')).toEqual([]); // no cut
   await expect.poll(() => V1().video || '').not.toBe('');
 });
+
+// phase ط3 (Safwat 6 Dec — decisions 73–77): «وضع الاختبار» — the admin's card in «الربط بالمنصات»; while on, a campaign's «خليها اختبار»;
+// a test campaign says so on top and in «آخر الشغل», its prices say «اختبار — مفيش صرف» (no wallet popup), and its publish step is
+// downloads only (the server refuses its schedule too); taken back while nothing was made in it
+test('phase ط3: «وضع الاختبار» — the card turns it on; a campaign made a test one: its bar, its badge, «اختبار» on its costs, its publish locked; taken back before anything was made', async ({ page }) => {
+  const c = h1Campaign(); const st = c.mktCampaigns[0].state;
+  Object.assign(st.w.media.video, { type: 'apart', way: 'image' }); Object.assign(st.pieces[0], { way: 'image' }); st.pieces[0].scenes.forEach((s) => { s.img = H1C + '/gen-V1-s' + s.n + '-a.png'; });
+  await start(page, { ...c, mktTestMode: true });
+  const V1 = () => mock.mkt.campaigns.find((x) => x.id === H1C).state;
+  await openMarketing(page);
+  // the admin's card (here: on already in the mock; the card says it)
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-test="off"]')).toBeVisible();
+  await pg(page).locator('[data-cw-test-on]').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'خليها اختبار' }).click();
+  await expect(pg(page).locator('[data-cw-test="on"]')).toBeVisible();
+  await expect.poll(() => V1().test).toBe(true);
+  // its costs: «اختبار» on the image buttons, no wallet popup; the video's price says nothing is spent
+  await expect(pg(page).locator('[data-cw-scenes-all="V1"]')).toHaveCount(0); // every scene has its frame
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  await pg(page).locator('[data-cw-clips="V1"]').click();
+  await expect(page.locator('[data-cw-vt-test]')).toBeVisible();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'إلغاء' }).click();
+  // the publish step: downloads only, «تأكيد النشر» locked with its reason
+  await page.evaluate(() => { location.hash = 'marketing-campaign-4'; });
+  await expect(pg(page).locator('[data-cw-pub-test]')).toBeVisible();
+  await expect(pg(page).locator('.cp-next')).toBeDisabled();
+  await expect(pg(page).locator('[data-cw-zip="all"]')).toBeEnabled();
+  // «آخر الشغل»: the badge
+  await page.evaluate(() => { location.hash = 'marketing-create'; });
+  await expect(pg(page).locator('[data-mk-test="' + H1C + '"]')).toBeVisible();
+  // taken back (nothing made in it yet — test_used false)
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await pg(page).locator('[data-cw-test-off]').click();
+  await expect(pg(page).locator('[data-cw-test="off"]')).toBeVisible();
+  await expect.poll(() => V1().test === true).toBe(false);
+  // once the server marked it used, it stays a test one
+  await pg(page).locator('[data-cw-test-on]').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'خليها اختبار' }).click();
+  await expect.poll(() => V1().test).toBe(true);
+  mock.mkt.campaigns.find((x) => x.id === H1C).test_used = true;
+  await pg(page).locator('[data-cw-test-off]').click();
+  await expect(page.locator('.toast.show')).toContainText('بتفضل اختبار');
+  await expect(pg(page).locator('[data-cw-test="on"]')).toBeVisible();
+});
+
+test('phase ط3: the admin\'s card «وضع الاختبار» in «الربط بالمنصات › الذكاء الاصطناعي و API» saves the settings row «test»', async ({ page }) => {
+  await start(page, {});
+  await openMarketing(page);
+  await page.evaluate(() => { location.hash = 'settings-integrations'; });
+  await page.locator('#pg-settings [role=tab]', { hasText: 'الذكاء الاصطناعي' }).click();
+  const card = page.locator('#pg-settings [data-integ="test-mode"]');
+  await expect(card).toHaveAttribute('data-test-mode', 'off');
+  await card.locator('[data-test-mode-flip="on"]').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'شغّله' }).click();
+  await expect.poll(() => { const r = (mock.settings || []).find((x) => x.section === 'test'); return r && r.data && r.data.on; }).toBe(true);
+  await expect(page.locator('#pg-settings [data-integ="test-mode"]')).toHaveAttribute('data-test-mode', 'on');
+});

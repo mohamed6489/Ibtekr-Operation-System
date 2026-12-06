@@ -146,7 +146,7 @@
   const TABS = [['overview', 'نظرة عامة'], ['create', 'إنشاء'], ['publog', 'سجل النشر'], ['calendar', 'الخطة الإعلانية'], ['templates', 'قوالب التصميم'], ['reports', 'التقارير']]; // 0120: «مساعدين الذكاء الاصطناعي» moved to its own page «الذكاء الاصطناعي»
   const CSTEPS = ['تفاصيل الكامبين', 'البناء', 'المراجعة', 'النشر والتحميل'];
   const st = { tab: 'overview', view: 'hub', step: 1 }; // the v6 prototype (owner 11 Nov): the page opens on «نظرة عامة»
-  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false });
+  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false, test: false });
   const camp = blankCamp();
   const M = { plq: '', tplk: 'all', tplq: '', plat: 'all' }; // the tabs' filters; plat = the header's ad platform (the v6 prototype)
 
@@ -169,7 +169,7 @@
   };
 
   // ---------- the campaign row (decision 7): created on the first need, autosaved while it is edited ----------
-  const snapshot = () => Object.assign({ w: camp.w, pieces: camp.pieces, sched: camp.sched, rtab: camp.rtab }, camp.mg ? { mg: camp.mg } : {}); // mg: the Magnific flow's link, for the page (comments decision 52)
+  const snapshot = () => Object.assign({ w: camp.w, pieces: camp.pieces, sched: camp.sched, rtab: camp.rtab }, camp.mg ? { mg: camp.mg } : {}, camp.test ? { test: true } : {}); // test: phase ط3 // mg: the Magnific flow's link, for the page (comments decision 52)
   const fields = () => ({ name: W.campaignName(camp.w.idea), goal: camp.w.goal, step: st.step, state: snapshot() });
   const persist = (ms) => { if (camp.id && can().create && MK()) MK().saveSoon(camp.id, fields, ms == null ? 1200 : ms); };
   // «لسه زي ما أنا شايفه» (live-sync plan decision 6): a teammate saved this campaign after I opened it — the autosave stopped
@@ -198,7 +198,7 @@
   async function openCampaign(id) {
     const r = await MK().open(id); if (!r.ok) { K.toast(r.message, 'error'); return; }
     const s = r.campaign.state || {};
-    Object.assign(camp, blankCamp(), { id, w: Object.assign(W.defaults(), s.w || {}), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null });
+    Object.assign(camp, blankCamp(), { id, w: Object.assign(W.defaults(), s.w || {}), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true });
     go('marketing-campaign-' + Math.max(1, Math.min(4, r.campaign.step || 1)));
   }
 
@@ -208,6 +208,7 @@
     h('span', null, w.balance == null ? 'اتصرف الشهر ده: ' : 'رصيدك: '), K.Num(K.n0(w.balance == null ? w.used : w.balance) + ' كريديت')); };
   const kvc = (l, v) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, l), h('b', null, K.Num(v)));
   function pay(what, n, run) {
+    if (camp.test) { run(); return; } // phase ط3: a test campaign spends nothing — no wallet, no popup
     const w = wallet();
     if (w.balance != null && n > w.balance) { K.toast('رصيدك ' + K.n0(w.balance) + ' كريديت — مش كفاية لـ ' + what + ' (' + K.n0(n) + ' كريديت)', 'error'); return; }
     K.confirm({ title: what, okLabel: 'ولّد‏ · ' + K.n0(n) + ' كريديت',
@@ -217,11 +218,37 @@
         h('p', { class: 't-small help', style: 'margin:8px 0 0' }, 'من كريدت Magnific API — السيرفر بيوقف لو سقف الشهر خلص.')),
       onOk: () => { run(); } });
   }
-  const costBtn = (label, n, run, attrs, type, disabled) => Button({ type: type || 'primary', size: 'sm', icon: 'sparkle', label: label + '‏ · ' + K.n0(n) + ' كريديت', attrs, disabled: !!disabled || !can().create, onClick: () => pay(label, n, run) });
+  const costBtn = (label, n, run, attrs, type, disabled) => Button({ type: type || 'primary', size: 'sm', icon: 'sparkle', label: label + '‏ · ' + (camp.test ? 'اختبار' : K.n0(n) + ' كريديت'), attrs, disabled: !!disabled || !can().create, onClick: () => pay(label, n, run) });
   // the AI writing costs no credit (decision 10): a plain button, busy while it runs
   function aiBtn(label, run, attrs) {
     const b = Button({ size: 'sm', icon: 'sparkle', label, attrs, disabled: !can().create, onClick: async () => { b.disabled = true; b.classList.add('busy'); try { await run(); } finally { b.disabled = false; b.classList.remove('busy'); R(); } } });
     return b;
+  }
+
+  // ---------- phase ط3 (Safwat 6 Dec — «اختبار»; decisions 73–77): the campaign simulated end to end, nothing spent, nothing published ----------
+  // the admin's switch («الإعدادات › الربط بالمنصات › وضع الاختبار» — mkt_test_mode) shows the campaign's own switch here; a test
+  // campaign says so on top and in «آخر الشغل», its costs say «اختبار», and its publish step is downloads only. Once the server made
+  // anything in it, it stays a test one (0229 — mkt_campaigns_test_keep): «إلغاء الاختبار» asks the server first
+  const TM = { on: null, asked: false };
+  const testOn = () => { if (!TM.asked && MK() && MK().testMode) { TM.asked = true; MK().testMode().then((v) => { TM.on = v === true; if (TM.on || camp.test) R(); }); } return TM.on === true; };
+  const scheduledOf = () => (camp.id && MK() && MK().posts ? MK().posts().filter((x) => x.campaignId === camp.id && x.status !== 'اتحذف').length : 0);
+  function testStart() {
+    if (scheduledOf()) { K.toast('الكامبين دي فيها بوستات اتجدولت — الاختبار لكامبين لسه ماتجدولش منها حاجة', 'error'); return; }
+    K.confirm({ title: 'تخلّي الكامبين دي «اختبار»؟', okLabel: 'خليها اختبار',
+      text: 'كل حاجة هتتعمل محاكاة بنفس الخطوات والأدوات: الكلام والصور والمقاطع والصوت والتجميع — من غير ما أي أداة تتسأل ومن غير صرف. النشر والجدولة مقفولين فيها (التحميل شغّال). وأول ما يتعمل فيها حاجة بتفضل اختبار على طول.',
+      onOk: async () => { camp.test = true; if (await ensureCampaign()) persist(0); K.toast('الكامبين بقت «اختبار» — مفيش صرف ولا نشر', 'success'); R(); } });
+  }
+  async function testStop() {
+    if (camp.id) { const r = await MK().open(camp.id); if (r.ok && r.campaign && r.campaign.testUsed) { K.toast('اتعمل في الكامبين دي حاجة وهي اختبار — بتفضل اختبار على طول (ابدأ كامبين جديدة للحقيقي)', 'error'); return; } }
+    camp.test = false; persist(0); K.toast('الكامبين رجعت عادية', 'success'); R();
+  }
+  function testBar() {
+    const on = testOn();
+    if (camp.test) return h('div', { class: 'cw-testbar card on', 'data-cw-test': 'on' }, Tag('orange', 'اختبار'), h('span', { class: 't-small' }, 'كل حاجة هنا محاكاة — مفيش صرف ولا أي أداة بتتسأل، والنشر مقفول (التحميل شغّال).'), h('span', { class: 'grow' }),
+      can().create ? Button({ size: 'sm', type: 'text', label: 'إلغاء الاختبار', attrs: { 'data-cw-test-off': '' }, onClick: testStop }) : null);
+    if (!on) return null;
+    return h('div', { class: 'cw-testbar card', 'data-cw-test': 'off' }, h('span', { class: 't-small' }, 'وضع الاختبار شغّال — تقدر تجرّب الفلو كله على الكامبين دي من غير صرف ولا نشر.'), h('span', { class: 'grow' }),
+      Button({ size: 'sm', icon: 'play', label: 'خليها اختبار', disabled: !can().create, attrs: { 'data-cw-test-on': '' }, onClick: testStart }));
   }
 
   // ---------- the wizard's frame (v5) ----------
@@ -342,7 +369,7 @@
       h('span', { class: 't-small tc-b' }, 'من الفكرة لحد النشر: البوستات والكاروسيل، المراجعة، والمواعيد على كل منصة.'), h('span', { class: 'tc-cta' }, 'ابدأ كامبين', Icon('chevL', 'sm')));
     const posts = MK().posts(); const list = MK().campaigns();
     const rows = list.map((c) => { const [label, tone] = W.campaignStatus(c, posts);
-      return [h('span', { class: 'prod' }, h('span', null, h('b', null, c.name), h('small', null, c.goal || 'كامبين'))), K.Num(D2(String(c.updatedAt || '').slice(0, 10))), Tag(tone, label),
+      return [h('span', { class: 'prod' }, h('span', null, h('b', null, c.name, c.test ? h('span', { class: 'cw-test-tag', 'data-mk-test': c.id }, Tag('orange', 'اختبار')) : null), h('small', null, c.goal || 'كامبين'))), K.Num(D2(String(c.updatedAt || '').slice(0, 10))), Tag(tone, label),
         h('div', { class: 'acts-inline' }, C.create ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-mk-open': c.id }, onClick: () => openCampaign(c.id) }) : null,
           C.create ? K.RowMenu([{ label: 'احذف الكامبين', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف «' + c.name + '»؟', text: 'الكامبين هتختفي من «آخر الشغل». البوستات اللي اتجدولت منها بتفضل في سجل النشر.', okLabel: 'احذف', okType: 'danger', onOk: async () => { const r = await MK().archive(c.id); K.toast(r.ok ? 'اتحذفت الكامبين' : r.message, r.ok ? 'success' : 'error'); if (r.ok && camp.id === c.id) Object.assign(camp, blankCamp()); R(); } }) }]) : null)]; });
     // the owner 12 Nov: «شيل زر الفيديو خالص وسيب بس زر إنشاء كامبين جديدة» — the video is a piece inside the campaign
@@ -360,7 +387,7 @@
     const ph = K.PageHead('كامبين جديدة', null, [Wallet(), GenAll(), Button({ type: 'text', label: 'اخرج', onClick: () => go('marketing-create') }),
       Button({ label: 'احفظ كمسودة', attrs: { 'data-mk-draft': '' }, disabled: !can().create, onClick: async () => { if (!(await ensureCampaign())) return; persist(0); await MK().flush(camp.id); K.toast('اتحفظت كمسودة', 'success'); go('marketing-create'); } })]);
     // the owner 12 Nov — «شكل الـ fields واسع أوي… خليه يبقى width بتاعه موزون ومنطقي» (Meta's editor): one centered column
-    return [h('div', { class: 'wiz-col', 'data-wiz-col': 'campaign' }, ph, Stepper(CSTEPS, st.step, 'marketing-campaign-'), h('div', { class: 'cw cw-s' + st.step }, ...body))];
+    return [h('div', { class: 'wiz-col', 'data-wiz-col': 'campaign' }, ph, Stepper(CSTEPS, st.step, 'marketing-campaign-'), testBar(), h('div', { class: 'cw cw-s' + st.step }, ...body))];
   }
 
   // ===== ١. تفاصيل الكامبين =====
@@ -391,7 +418,7 @@
     // the owner 13 Nov (decision 10 of docs/superpowers/plans/2026-11-13-owner-ui-batch.md): no «ملفات إضافية» on a new campaign (an old one's
     // extra files stay as they were)
     const est = W.estimate(c, IMGM()); const w = wallet();
-    const sum = U.InlineNote({ kind: w.balance != null && est > w.balance ? 'warning' : 'info', children: h('span', { 'data-cw-est': String(est) }, 'التكلفة المتوقعة لصور الكامبين كلها تقريبًا ' + K.n0(est) + ' كريديت' + vEstText(c) + ' · ' + (w.balance != null ? 'رصيدك ' + K.n0(w.balance) + ' كريديت' : 'اتصرف الشهر ده ' + K.n0(w.used) + ' كريديت') + '. التكلفة الفعلية بتظهر قبل كل توليد، والكتابة بالـ AI مابتصرفش كريدت.') });
+    const sum = U.InlineNote({ kind: w.balance != null && est > w.balance ? 'warning' : 'info', children: h('span', { 'data-cw-est': String(est) }, (camp.test ? 'اختبار — مفيش صرف (الأرقام شكل الحساب بس): ' : '') + 'التكلفة المتوقعة لصور الكامبين كلها تقريبًا ' + K.n0(est) + ' كريديت' + vEstText(c) + ' · ' + (w.balance != null ? 'رصيدك ' + K.n0(w.balance) + ' كريديت' : 'اتصرف الشهر ده ' + K.n0(w.used) + ' كريديت') + '. التكلفة الفعلية بتظهر قبل كل توليد، والكتابة بالـ AI مابتصرفش كريدت.') });
     return [goal, idea, media, err.media ? U.InlineNote({ kind: 'error', children: err.media }) : null, sum,
       Foot(1, 4, cback, 'متابعة للبناء', async () => { camp.tried1 = true; if (Object.keys(W.validateDetails(c)).length) { R(); K.toast('كمّل البيانات الناقصة', 'error'); return; }
         camp.pieces = W.buildPieces(c, camp.pieces); if (!(await ensureCampaign())) return; go('marketing-campaign-2'); autoFill(); }, !can().create)];
@@ -948,7 +975,7 @@
         vtRow(x.tool === 'magnific' || x.tool === 'higgsfield' ? 'التكلفة (من ' + brandOf(t) + ')' : 'التكلفة التقريبية', V.unitText(x.unit, x.amount, t.word, brandOf(t)), { 'data-cw-vt-cost': x.amount == null ? '' : String(x.amount) }),
         x.cap != null ? vtRow('سقف الشهر', capText(x, t)) : null); });
     const one = parts.length === 1 ? parts[0] : null;
-    const m = U.Modal({ title: 'قبل التوليد — فيديو ' + p.n, body: [...rows,
+    const m = U.Modal({ title: 'قبل التوليد — فيديو ' + p.n, body: [...rows, q.test ? U.InlineNote({ kind: 'info', children: h('span', { 'data-cw-vt-test': '' }, 'اختبار — مفيش صرف: الأرقام دي شكل الحساب بس، والمقطع محاكاة من غير ما أي أداة تتسأل') }) : null,
       over.length ? U.InlineNote({ kind: 'error', children: 'التوليد ده هيعدّي سقف ' + over.map((x) => (V.tool(x.tool) || { short: x.tool }).short).join(' و') + ' الشهري — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية.' }) : null,
       h('p', { class: 't-small help', style: 'margin:0' }, !one ? 'كل أداة بتتحسب على حسابها وسقفها — الدولار على سقف الـ AI الشهري (وHiggsfield على سقفه لوحده)، والكريدت على حساب الأداة.' : one.tool === 'higgsfield' ? 'الرقم من Higgsfield نفسه — بالدولار من رصيد الـ API بتاعك، على سقف Higgsfield الشهري لوحده.' : one.tool === 'magnific' ? (one.amount == null ? 'Magnific بيقول السعر لما كل مشهد يبقى جاهز بطريقته — الصرف من كريدت حسابك على سقف Magnific الشهري.' : 'الرقم من Magnific نفسه (اللي هيتخصم من حسابك) — على سقف Magnific الشهري.') : one.unit === 'usd' ? 'بالدولار على سقف الـ AI الشهري — الرقم بسعر الثانية.' : one.unit === 'credits' ? 'الرقم تقدير — الصرف الفعلي على حساب ' + (V.tool(one.tool) || { short: one.tool }).short + ' نفسه.' : 'من غير كريدت.')].filter(Boolean), // the popup writes a null as the word «null»
     footer: [Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ label: 'أداة تانية', attrs: { 'data-cw-vt-other': '' }, onClick: () => { m.close(); vtPick(p); } }),
@@ -1254,7 +1281,7 @@
   function GenAll() {
     if (st.step !== 2) return null; ensurePieces(); const g = genAllPlan();
     if (!g.jobs.length) return Button({ size: 'sm', icon: 'check', label: 'كله اتولد', disabled: true, attrs: { 'data-cw-genall': 'done' } });
-    return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI‏ · ' + K.n0(g.cost) + ' كريديت', disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
+    return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI‏ · ' + (camp.test ? 'اختبار' : K.n0(g.cost) + ' كريديت'), disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
       onClick: async () => {
         // the owner 15 Nov: the texts the AI writes on the way (empty pieces, scenes) take the member's instructions first
         let plan = g; if (g.texts) { const a = await window.IBAIAsk({ title: 'ولّد الكل بالـ AI', intro: 'الكلام الفاضي في القطع بيتكتب الأول بالتعليمات دي، وبعدها الصور (هتأكد الكريدت).' }); if (!a) return; plan = genAllPlan(a.notes); }
@@ -1513,9 +1540,11 @@
           { label: 'انسخ الكابشن', icon: 'copy', run: () => { try { navigator.clipboard.writeText((p.caption || camp.w.idea) + '\n' + W.TAGS); } catch (e) { /* the clipboard is the browser's */ } K.toast('اتنسخ الكابشن'); } },
           { label: 'افتح القطعة', icon: 'edit', run: () => { camp.rtab = p.kind === 'كاروسيل' ? 'carousel' : p.kind === 'فيديو' ? 'video' : 'post'; go('marketing-campaign-3'); } }].filter(Boolean))]; });
     const conn5 = connCard(Button({ label: 'نزّل الكل كفولدر (ZIP)', icon: 'download', attrs: { 'data-cw-zip': 'all' }, onClick: () => downloadZip(camp.pieces.map(zipItem), W.campaignName(camp.w.idea)) }));
+    const TST = camp.test === true; // phase ط3 (decision 75): a test campaign is downloads only
     // «تأكيد النشر» / «جدولة المحدد»: the picked pieces only (0122 p_keep — the others' rows stay as they are)
     const confirm = async () => {
       if (camp.busy.pub) return;
+      if (TST) { K.toast('الكامبين دي «اختبار» — النشر والجدولة مقفولين فيها', 'error'); return; }
       const list = camp.pieces.filter((p) => sel.has(p.id));
       if (!list.length) { K.toast('حدد البوستات اللي عايز تجدولها الأول', 'error'); return; }
       const today = TODAY(), now = NOW();
@@ -1542,7 +1571,7 @@
         if (left) R(); else go('marketing-publog');
       } finally { camp.busy.pub = false; }
     };
-    const P = can().publish;
+    const P = can().publish && !TST;
     const bar = sp.length ? h('div', { class: 'bulk-bar', 'data-cw-bulk': String(sp.length) }, h('b', null, 'محدد ' + sp.length), h('span', { class: 'grow' }),
       P ? Button({ type: 'primary', size: 'sm', icon: 'calendar', label: 'جدولة المحدد', attrs: { 'data-cw-sched-sel': '' }, onClick: confirm }) : null,
       P && pausable(sp).length ? Button({ size: 'sm', icon: 'clock', label: 'وقف نشر المحدد', attrs: { 'data-cw-pause-sel': '' }, onClick: () => pauseMany(sp) }) : null,
@@ -1553,7 +1582,8 @@
       h('section', { class: 'card sec cw-pub' }, h('div', { class: 'sec-h' }, h('div', null, h('h2', { class: 't-h5' }, 'تفاصيل نشر الكامبين'), h('div', { class: 't-small sub' }, camp.pieces.length + ' عمل فني · حدد اللي عايز تجدوله واختار التاريخ والوقت والمنصات')), h('div', { class: 'acts' })),
         h('div', { class: 'sec-b' }, U.Table({ cls: 'dt', headers: [cbx('حدد الكل', !!all, (v) => { camp.pieces.forEach((p) => (v ? sel.add(p.id) : sel.delete(p.id))); R(); }), 'العمل الفني', 'الحالة', 'التاريخ', 'الوقت', 'المنصات', ''], rows }))),
       U.InlineNote({ children: 'حدد البوستات و«تأكيد النشر» بيجدول المحدد بس — اللي مش محدد بيفضل زي ما هو. فيسبوك وانستجرام بيتنشروا لوحدهم في ميعادهم لو الربط شغّال (الصور بتتجهز JPEG مع التأكيد)، والباقي بيتنزل كفولدر وتنشره بإيدك. «وقف نشر» بيسيب البوست في الخطة «متوقف» لحد «كمّل النشر».' }),
-      P ? null : U.InlineNote({ kind: 'warning', children: 'تأكيد النشر محتاج صلاحية «التسويق — النشر».' }),
+      TST ? U.InlineNote({ kind: 'warning', children: h('span', { 'data-cw-pub-test': '' }, 'الكامبين دي «اختبار» — النشر والجدولة مقفولين فيها عشان الصور والمقاطع محاكاة. «نزّل الكل كفولدر» و«تحميل المحدد» شغّالين.') })
+        : P ? null : U.InlineNote({ kind: 'warning', children: 'تأكيد النشر محتاج صلاحية «التسويق — النشر».' }),
       Foot(4, 4, cback, sp.length ? 'تأكيد النشر (' + sp.length + ')' : 'تأكيد النشر', confirm, !P || !sp.length)];
   }
 

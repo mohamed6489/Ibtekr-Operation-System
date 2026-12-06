@@ -92,3 +92,30 @@ test('«وريني على الشاشة»: the page from the menu (or «ملفي�
   assert.equal(TS.needOf('place:' + sec.id), 'admin');
   assert.ok(TS.get('place:' + sec.id).steps.length >= 2);
 });
+
+// phase 3 (decision 7): «الزرار ده بيعمل إيه» — every page's action buttons by their words and the kit's shared ones once
+test('the buttons: each in a real place with its words; the kit\'s shared ones by their marker or shape; «زرار …» asks the button, a bare name keeps the page', () => {
+  const E = M.entries(); const B = E.filter((e) => e.kind === 'button'); const K = E.filter((e) => e.kind === 'kit');
+  assert.ok(B.length >= 80, 'page buttons: ' + B.length); assert.ok(K.length >= 15, 'kit buttons: ' + K.length);
+  assert.deepEqual(E.lost, [], 'every BUTTONS place is a page / tab / sub-tab of the map');
+  assert.deepEqual(B.concat(K).filter((e) => !String(e.text || '').trim()).map((e) => e.id), []);
+  assert.deepEqual(K.filter((e) => !e.sel && !e.pat).map((e) => e.name), [], 'a kit button is found by its marker or its shape');
+  K.filter((e) => e.pat).forEach((e) => assert.doesNotThrow(() => new RegExp(e.pat), e.name));
+  // no page button is also a kit family (it would never be on the screen's list)
+  const fam = K.filter((e) => e.pat).map((e) => new RegExp(e.pat));
+  assert.deepEqual(B.filter((e) => fam.some((re) => re.test(M._bshape(e.on || e.name)))).map((e) => e.id), []);
+  // the names as the screen writes them
+  assert.equal(M._bshape('+ دفعة منتجات جديدة'), 'دفعة منتجات جديدة'); assert.equal(M._bshape('1 بيستخدمه دلوقتي'), 'بيستخدمه دلوقتي');
+  assert.equal(M._bshape('كل الاقتراحات (0) والقواعد'), 'كل الاقتراحات والقواعد'); assert.equal(M._bshape('ربط soon'), 'ربط'); assert.equal(M._bshape('التالي ›'), 'التالي');
+  // the question
+  const at = (q, here) => { const r = M.detect(q, here); return r && M.get(r.id); };
+  assert.equal(at('زرار جرد جديد بيعمل ايه').kind, 'button'); assert.deepEqual(at('زرار جرد جديد بيعمل ايه').path, ['المخزون', 'جرد جديد']);
+  assert.equal(at('تحويل المرتبات بيعمل إيه').path.join(' › '), 'الموارد البشرية › المرتبات › تحويل المرتبات'); // the only thing by that name
+  assert.equal(at('زرار الإعدادات بيعمل ايه', 'ai').page, 'ai'); assert.equal(at('فين الإعدادات', 'ai').kind, 'page'); // «زرار» = the button, else the page
+  assert.equal(at('زرار فلتر بيعمل ايه', 'vendors').kind, 'kit'); assert.equal(at('زرار فلتر بيعمل ايه', 'orders').page, 'orders'); // the orders page's own builder there
+  assert.equal(at('يعني ايه زرار الملفات').kind, 'kit');
+  // «وريني على الشاشة» walks to a page button like a card; a kit button has no one place
+  const one = B.find((e) => e.page === 'hr' && e.name === 'تحويل المرتبات');
+  const steps = TS.textsOf('place:' + one.id); assert.equal(steps[0], 'افتح «الموارد البشرية» من القايمة.'); assert.equal(steps[1], 'افتح تاب «المرتبات».'); assert.match(steps[2], /^«تحويل المرتبات»: /);
+  assert.equal(M.spec(K[0].id), null);
+});

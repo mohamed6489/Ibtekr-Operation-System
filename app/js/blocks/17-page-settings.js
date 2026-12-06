@@ -3068,7 +3068,7 @@
   function videoPointer(d) {
     const VS = window.IBVideoSettings; const VT = window.IBVideoTools; const sm = VS && VT ? VS.summary() : null; const [ic, what] = PROV_KIND.video;
     const t = sm && sm.def ? VT.tool(sm.def.tool) : null; const on = !!(t && sm.linked.includes(t.id));
-    const line = !sm ? 'بنقرا أدوات الفيديو…' : t ? h('span', null, h('bdi', null, t.name), ' «' + VT.WAYS[sm.def.way] + '» · ', h('bdi', null, (VT.model(t.id, sm.def.model) || { name: sm.def.model }).name), ' — ', h('b', { class: on ? 'ok' : 'bad' }, on ? 'مربوط' : 'مش مربوط')) : 'مفيش أداة';
+    const line = !sm ? 'بنقرا أدوات الفيديو…' : t ? h('span', null, h('bdi', null, t.name), ' «' + (sm.type || VT.WAYS[sm.def.way]) + '» · ', h('bdi', null, (VT.model(t.id, sm.def.model) || { name: sm.def.model }).name), ' — ', h('b', { class: on ? 'ok' : 'bad' }, on ? 'مربوط' : 'مش مربوط')) : 'مفيش أداة';
     const open = () => { st.aiTab = 'vid'; st.aiSub = st.aiSub || {}; st.aiSub.vid = 'products'; R(); window.scrollTo(0, 0); };
     return h('div', { class: 'prov-block prov-kind', 'data-prov': 'video', 'data-prov-size': 'half', 'data-prov-live': sm ? sm.linked.join(' ') : '' },
       h('div', { class: 'prov-kind-h' }, h('span', { class: 'set-ic' }, Icon(ic)), h('div', { class: 'prov-kind-t' }, h('h3', { class: 't-h6' }, d.label), h('p', { class: 't-small sub' }, what)),

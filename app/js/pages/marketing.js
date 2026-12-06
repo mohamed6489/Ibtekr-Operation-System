@@ -305,6 +305,7 @@
   // 9.5.5: the video models of the catalog (on the linked Magnific account — the seconds an estimate, not the image wallet)
   const vmodelSel = (id, val, set) => U.Select({ id, label: 'الموديل', value: val, onChange: (v) => { set(v); persist(); R(); },
     options: PD.VIDEO_MODELS.map((x) => ({ value: x.id, label: x.name })) }); // phase ح (decision 57): no rate of ours — Magnific prices a clip itself
+  const CAM_AUTO = 'تلقائي'; // phase ط1 (decision 67): the AI picks each scene's camera
   const VCAMS = ['ثابتة', 'زوم بطيء', 'تحريك يمين', 'تحريك شمال', 'ماكرو', 'من فوق', 'دوران'];
   // a model's name — any tool's, Magnific's live list too (phase ح), an old id by its catalog id
   const vmdlName = (id) => { const V = window.IBVideoTools; if (V) for (const t of V.TOOLS) { const L = V.tool(t.id).models; const c = V.canon(t.id, id); const m = L.find((x) => x.id === id) || (c && L.find((x) => x.id === c)); if (m) return m.name; } return (PD.VIDEO_MODELS.find((x) => x.id === id) || { name: id }).name; };
@@ -373,14 +374,14 @@
     const counts = fgrid({ 'data-cw-counts': t }, num('cw-n-' + t, 'العدد', m.count, W.MAX.count, (v) => { m.count = v; }),
       U.Select({ id: 'cw-sz-' + t, label: 'المقاس', value: m.size, onChange: (v) => { m.size = v; persist(); R(); }, options: t === 'video' ? W.VSIZES.map(([v, l]) => ({ value: v, label: l })) : SZ() }),
       t === 'carousel' ? num('cw-slides', 'صور في كل كاروسيل', m.slides, W.MAX.slides, (v) => { m.slides = v; }, 2) : null,
-      t === 'video' ? U.Select({ id: 'cw-dur', label: 'مدة كل فيديو', value: String(vm.durations.includes(m.dur) ? m.dur : vm.durations[0]), search: false, onChange: (v) => { m.dur = Number(v); persist(); R(); }, options: vm.durations.map((d) => ({ value: String(d), label: d + ' ثانية' })) }) : null);
+      t === 'video' ? durField(m, vm) : null);
     const tabItems = W.MEDIA.map(([id, l]) => ({ id, label: id === 'video' && W.VIDEO_SOON ? [l, ' ', soonTag()] : l, count: id === 'video' && W.VIDEO_SOON ? null : Mx[id].count }));
     const im = t === 'video' ? null : IMGM().find((x) => x.id === m.model);
-    const kindWord = { video: ['كام فيديو، مقاسه، ومدة كل واحد.', 'الطريقة الأول، وبعدها الأداة والموديل — الافتراضي لكل المشاهد، وكل مشهد تقدر تغيّره في «البناء».'], post: ['كام بوست، ومقاسه.', 'الموديل اللي هيولّد صور البوستات.'], carousel: ['كام كاروسيل، مقاسه، وكام صورة في كل واحد.', 'الموديل اللي هيولّد صور الكاروسيل.'] }[t] || ['', ''];
+    const kindWord = { video: ['كام فيديو، مقاسه، ومدة المشهد (حسب الموديل).', 'نوع الفيديو الأول، وبعدها الأداة والموديل — للفيديو كله.'], post: ['كام بوست، ومقاسه.', 'الموديل اللي هيولّد صور البوستات.'], carousel: ['كام كاروسيل، مقاسه، وكام صورة في كل واحد.', 'الموديل اللي هيولّد صور الكاروسيل.'] }[t] || ['', ''];
     const media = Card('الميديا', 'اختار نوع الميديا وظبط كل نوع لوحده.', [K.SubTabs({ label: 'نوع الميديا', active: t, onChange: (id) => { if (id === 'video' && W.VIDEO_SOON) { K.toast('الفيديو بالـ AI قريبًا — بعد المرحلة دي'); return; } c.mediaTab = id; persist(); R(); }, items: tabItems }),
       h('div', { class: 'cw-mset', 'data-cw-media': t },
         grp('counts', 'sliders', 'العدد والمقاس', kindWord[0], counts),
-        grp('model', 'sparkle', t === 'video' ? 'الطريقة والأداة' : 'موديل الصور', kindWord[1],
+        grp('model', 'sparkle', t === 'video' ? 'نوع الفيديو والأداة' : 'موديل الصور', kindWord[1],
           t === 'video' ? vtModel1(m) : [fgrid(null, modelSel('cw-md-' + t, m.model, (v) => { m.model = v; })), im ? mdNote(im.id, im.name, im.note) : null]),
         grp('files', 'attach', 'الملفات والمراجع', 'اللي الـ AI هيستخدمه في الشغل، واللي يقلّد ستايله.',
           Files('cw-use-' + t, 'فايلز أو لينكات للاستخدام', m.use, 'صور المنتج، اللوجو، لقطات من الورشة — أو لينك منتج من الموقع'), Files('cw-ref-' + t, 'فايلز أو لينكات أمثلة للمطابقة', m.ref, 'الـ AI بيقلّد الستايل والترتيب', t === 'carousel' ? 'carousel' : 'post')),
@@ -394,6 +395,14 @@
     return [goal, idea, media, err.media ? U.InlineNote({ kind: 'error', children: err.media }) : null, sum,
       Foot(1, 4, cback, 'متابعة للبناء', async () => { camp.tried1 = true; if (Object.keys(W.validateDetails(c)).length) { R(); K.toast('كمّل البيانات الناقصة', 'error'); return; }
         camp.pieces = W.buildPieces(c, camp.pieces); if (!(await ensureCampaign())) return; go('marketing-campaign-2'); autoFill(); }, !can().create)];
+  }
+  // phase ط1 (Safwat 6 Dec — «كام ثانية … حسب الموديل»; decision 66): «مدة المشهد» = the seconds the campaign's model makes, nothing else
+  // (the video = its scenes — 3 to start, «عدد المشاهد» in «البناء»); before the tools' list (or for whoever cannot make video) the old menu
+  function durField(m, vm) {
+    const V = VTL(); const tool = V && VTS.r ? vtool() : null; const md = tool ? vmd() : null; const L = md ? V.durations(tool, md.id) : [];
+    if (!L.length) return U.Select({ id: 'cw-dur', label: 'مدة كل فيديو', value: String(vm.durations.includes(m.dur) ? m.dur : vm.durations[0]), search: false, onChange: (v) => { m.dur = Number(v); persist(); R(); }, options: vm.durations.map((d) => ({ value: String(d), label: d + ' ثانية' })) });
+    const cur = Number(m.sceneDur) || Math.round((Number(m.dur) || 15) / 3); const v = L.reduce((b, x) => (Math.abs(x - cur) < Math.abs(b - cur) ? x : b), L[0]);
+    return U.Select({ id: 'cw-dur', label: 'مدة المشهد', value: String(v), search: false, onChange: (x) => { m.sceneDur = Number(x); m.dur = m.sceneDur * 3; persist(); R(); }, options: L.map((d) => ({ value: String(d), label: d + ' ثانية' })) });
   }
   function ensurePieces() { if (!camp.pieces.length) camp.pieces = W.buildPieces(camp.w, []); }
 
@@ -425,14 +434,14 @@
     const vid = p.kind === 'فيديو'; const t = slide == null || slide < 0 ? (vid ? null : p) : vid ? (p.scenes || [])[slide] : (p.slides || [])[slide];
     if (!t) return false;
     t.img = path; t.gen = (t.gen || 0) + 1; t.approved = false; t.v = t.gen > 1 ? t.gen : t.v; if (t !== p) p.approved = false;
-    if (vid) { p.assembled = false; p.video = null; }
+    if (vid) { p.assembled = false; p.video = null; chainSet(p, slide, 'img', path); }
     return true;
   }
   // phase ح (decision 54 — «صور بداية + صورة نهاية»): a video scene's end frame — made from its start frame (the server puts it first in
   // the references: the same product, place and light) into its own end- file, or uploaded; a new one makes the clips and the cut stale
   function setEnd(p, k, path) {
     const s = p.kind === 'فيديو' ? (p.scenes || [])[k] : null; if (!s) return false;
-    s.end = path; s.egen = (s.egen || 0) + 1; s.approved = false; p.approved = false; p.assembled = false; p.video = null; return true;
+    s.end = path; s.egen = (s.egen || 0) + 1; s.approved = false; p.approved = false; p.assembled = false; p.video = null; chainSet(p, k, 'end', path); return true;
   }
   async function genEnd(p, k) {
     const s = (p.scenes || [])[k]; if (!s) return false;
@@ -444,6 +453,10 @@
     delete camp.busy[key];
     if (!r.ok) { K.toast(r.message, 'error'); R(); return false; }
     setEnd(p, k, r.path); persist(0); R(); return true;
+  }
+  // every frame a video's scenes still need, in order (phase ط1 — «مشاهد متصلة»: the first start, then each end = the next start)
+  async function genFrames(p) {
+    for (;;) { const j = frameJobs(p, p.scenes || [])[0]; if (!j) return true; if (!(await (j.end ? genEnd(p, j.k) : genImage(p, j.k)))) return false; }
   }
   // comments decision 52 (the owner 15 Nov on the campaign — «عايز اضيف upload للصور عشان لو معايا صور»): a ready image of the member's as
   // the piece's own — it goes to the campaign's folder like a generated one (no credit), and the review / the publishing treat it the same
@@ -604,9 +617,9 @@
   // («الذكاء الاصطناعي › الفيديو» — the server says it as `def`, read against the catalog) as soon as the list is here, once — its size and
   // its sound only while still the factory's. A campaign already saved, or one whose member picked a tool, keeps its own.
   function vtDefault() {
-    const V = VTL(); const d = VTS.r && VTS.r.def; if (!V || !d || camp.id || camp.defd || !V.tool(d.tool)) return false;
+    const V = VTL(); const d = VTS.r && VTS.r.def; if (!V || !d || camp.id || camp.defd || !V.tool(d.tool) || !V.shown(d.tool)) return false;
     camp.defd = true; const m = vmedia(); if (m.tool) return false;
-    m.way = d.way; vtSync(d.tool, d.model);
+    m.way = d.way; m.type = V.typeOf({ way: d.way }); vtSync(d.tool, d.model);
     if (!m.size || m.size === '9:16') m.size = d.size;
     if (!m.voice) m.voice = d.voice;
     return true;
@@ -616,23 +629,26 @@
   function vtool() {
     const V = VTL(); const r = VTS.r; const m = vmedia(); if (!V) return null;
     if (!r) return m.tool && V.tool(m.tool) ? m.tool : null;
-    const way = m.way && V.WAY_LIST.includes(m.way) ? m.way : null;
-    const fits = (id) => r.tools.includes(id) && (!way || V.toolWays(id).includes(way));
+    // phase ط1 (decision 65): the three tools shown only — a campaign on another keeps its id till a shown one is written
+    const way = V.typeWay(V.typeOf(m)); const L = r.tools.filter(V.shown);
+    const fits = (id) => L.includes(id) && V.toolWays(id).includes(way);
     if (m.tool && fits(m.tool)) return m.tool;
     if (!m.tool && fits(r.legacy)) return r.legacy;
-    return r.tools.find(fits) || (m.tool && r.tools.includes(m.tool) ? m.tool : null) || r.tools[0] || null;
+    return L.find(fits) || (m.tool && L.includes(m.tool) ? m.tool : null) || L[0] || null;
   }
   // phase ز (Safwat 5 Dec — the way first, then the tool, then its model: decision 37): the campaign's way — its own, else an old
   // campaign's = «من صورة» when its model makes it (its clips were all from the scene's frame)
-  const vway = (tool) => { const V = VTL(); const m = vmedia(); if (V && m.way && V.WAY_LIST.includes(m.way)) return m.way; return V && tool ? V.wayOf(tool, m.model) : 'image'; };
+  // phase ط1 (Safwat 6 Dec — «طريقة الفيديو - تبقي نوع الفيديو»; decision 64): the way is the video type's (an old campaign: chained or
+  // a start + end frame = «مشاهد متصلة», the rest «مشاهد منفصلة» — IBVideoTools.typeOf)
+  const vtype = () => { const V = VTL(); return V ? V.typeOf(vmedia()) : 'apart'; };
+  const vway = () => { const V = VTL(); return V ? V.typeWay(vtype()) : 'image'; };
   // the campaign's model for its tool and way: its own when it makes the way, else the same model's workflow that does (IBVideoTools.modelFor)
   const vmodel = (tool) => { const V = VTL(); return V.modelFor(tool, vway(tool), vmedia().model) || V.model(tool, vmedia().model).id; };
   const vvoice = (tool, model) => (tool && VTL().audio(tool, model) && vmedia().voice === 'native' ? 'native' : 'eleven');
-  // a scene's way, tool and model (decision 38 — «لكل مشهد»): its own pick (s.pick) when its tool is known and its model makes its way,
-  // else the campaign's — the server's own rule (scenePick in ai-images)
-  function spick(p, s) {
-    const V = VTL(); const sp = s && s.pick;
-    if (V && sp && typeof sp.tool === 'string' && V.tool(sp.tool)) { const mid = V.canon(sp.tool, sp.model); if (mid && V.supports(sp.tool, mid, sp.way)) return { way: sp.way, tool: sp.tool, model: mid, own: true }; }
+  // a scene's way, tool and model: the campaign's — phase ط1 (Safwat 6 Dec — «واحد للفيديو كله»; decision 65) one tool and one model
+  // for the whole video, a scene's old own pick (s.pick of phase ز) no more read (alignWays drops it)
+  function spick(p) {
+    const V = VTL();
     const tool = V ? vtool() : null;
     return tool ? { way: vway(tool), tool, model: vmodel(tool), own: false } : { way: vmedia().way || 'image', tool: null, model: p.model, own: false };
   }
@@ -654,8 +670,8 @@
   // «ولّد» before anything is asked: a linked tool for the way, its frame, its end frame, its references, its video, its words; null = ready
   function sceneMiss(p, s, k, inBuild) {
     const V = VTL(); const x = spick(p, s); const nd = sneeds(p, s); const at = 'المشهد ' + (k + 1);
-    if (V && VTS.r && (!x.tool || !V.supports(x.tool, x.model, x.way))) return at + ': مفيش أداة مربوطة بتعمل «' + V.WAYS[x.way] + '» — غيّر «طريقة المشهد»';
-    if (nd.img && !s.img) return at + ' محتاج صورته الأول — «توليد صورة المشهد» أو «ارفع صورة المشهد»';
+    if (V && VTS.r && (!x.tool || !V.supports(x.tool, x.model, x.way))) return at + ': مفيش أداة مربوطة بتعمل «' + typeName() + '» — غيّر «نوع الفيديو» أو اربط أداة';
+    if (nd.img && !s.img) return at + (vtype() === 'chain' && k > 0 ? ' بيبدأ من نهاية المشهد ' + k + ' — ولّد أو ارفع صورة نهاية المشهد ' + k + ' (أو «ارفع صورة البداية»)' : ' محتاج صورته الأول — «توليد صورة المشهد» أو «ارفع صورة المشهد»');
     if (nd.end && !s.end) return at + ' محتاج صورة نهايته — «توليد صورة النهاية» أو «ارفع صورة النهاية»';
     if (nd.refs) { const min = Math.max(1, V && x.tool ? V.refsMin(x.tool, x.model) : 1); if (srefs(p, s).list.length < min) return at + ' محتاج ' + (min > 1 ? K.n0(min) + ' صور مرجعية' : 'صورة مرجعية واحدة') + ' على الأقل — ضيفها في «الصور المرجعية» تحت المشهد' + (inBuild ? '' : ' في «البناء»'); }
     if (nd.src && !(s.src && s.src.path)) return at + ' محتاج ' + (SRC_L[x.way] || 'فيديو') + ' — ارفعه أو اختاره تحت المشهد' + (inBuild ? '' : ' في «البناء»');
@@ -707,31 +723,30 @@
   // cannot make the way shown locked, so a tool added to IBVideoTools.TOOLS shows by itself (decision 34); the usable ones first.
   // Decision 62 (Safwat 6 Dec — «اكتب الحالة بس جمب اسم الموديل … هيكسفيلد مربوط - بس كده»): the state only beside the name —
   // «مربوط» · «موقوف مؤقتًا» · «مش مربوط» · «مابتعملش الطريقة دي»
-  const firstToolFor = (way) => { const V = VTL(); const r = VTS.r; return r ? r.tools.find((id) => V.toolWays(id).includes(way)) || null : null; };
+  const firstToolFor = (way) => { const V = VTL(); const r = VTS.r; return r ? V.SHOWN.find((id) => r.tools.includes(id) && V.toolWays(id).includes(way)) || null : null; };
   function toolWhy(t, way) {
     const V = VTL(); const s = linkState(t.link);
     if (s === 'loading') return 'بنقرا الربط…';
     if (s === 'paused') return 'موقوف مؤقتًا';
     if (s === 'off') return 'مش مربوط';
-    if (!V.toolWays(t.id).includes(way)) return 'مابتعملش الطريقة دي';
+    if (!V.toolWays(t.id).includes(way)) return 'مابتعملش النوع ده';
     return null;
   }
   function toolSelect(idp, way, cur, pick) {
     const V = VTL();
-    const opts = V.TOOLS.map((t) => { const no = toolWhy(t, way);
+    const opts = V.SHOWN.map((id) => V.tool(id)).filter(Boolean).map((t) => { const no = toolWhy(t, way);
       return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || 'مربوط' }; });
     opts.sort((a, b) => Number(a.locked) - Number(b.locked));
-    return U.Select({ id: idp + '-tool', label: 'أداة التوليد', value: cur || '', placeholder: VTS.r ? 'مفيش أداة مربوطة بتعمل الطريقة دي' : 'بنقرا الأدوات المربوطة…', search: false, options: opts, onChange: (v) => pick(v) });
+    return U.Select({ id: idp + '-tool', label: 'أداة التوليد', value: cur || '', placeholder: VTS.r ? 'مفيش أداة مربوطة بتعمل النوع ده' : 'بنقرا الأدوات المربوطة…', search: false, options: opts, onChange: (v) => pick(v) });
   }
-  // the way (decisions 37 and 42 — phase ح decision 53: the catalog's IBVideoTools.WAY_TOP, Safwat's five in his order: «صور + برومت» ·
-  // «برومت بس» · «صورة بداية + صورة نهاية» · «فيديو مرجعي» · «صورة بداية بس»), and for a video what is done with it; each option says the
-  // linked tools that make it
-  function wayFields(idp, way, set) {
-    const V = VTL(); const top = V.topOf(way);
-    const hintOf = (ws) => { const r = VTS.r; if (!r) return null; const L = V.TOOLS.filter((t) => r.tools.includes(t.id) && ws.some((w) => V.toolWays(t.id).includes(w))).map((t) => t.short || t.name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعملها لسه'; };
-    return [U.Select({ id: idp + '-way', label: 'طريقة الفيديو', value: top, search: false, options: V.WAY_TOP.map((x) => ({ value: x.id, label: x.label, hint: hintOf(x.ways) })),
-      onChange: (v) => { const x = V.WAY_TOP.find((y) => y.id === v); if (x) set(x.ways.includes(way) ? way : x.ways[0]); } }),
-    top === 'video' ? U.Select({ id: idp + '-vway', label: 'تعمل إيه بالفيديو؟', value: way, search: false, options: V.VIDEO_WAYS.map((w) => ({ value: w, label: V.WAYS[w], hint: hintOf([w]) })), onChange: (v) => set(v) }) : null];
+  // phase ط1 (Safwat 6 Dec — «نوع الفيديو»; decision 64): the video's type — «مشاهد متصلة» · «مشاهد منفصلة» · «فيديو كامل» (soon till
+  // phase ط2); each option says the linked tools that make it
+  const typeName = () => { const V = VTL(); const t = V && V.TYPES.find((x) => x.id === vtype()); return t ? t.label : ''; };
+  function typeFields(idp, type, set) {
+    const V = VTL();
+    const hintOf = (t) => { if (t.soon) return 'قريبًا'; const r = VTS.r; if (!r) return null; const L = V.SHOWN.filter((id) => r.tools.includes(id) && V.toolWays(id).includes(t.way)).map((id) => V.tool(id).short || V.tool(id).name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعمله لسه'; };
+    return [U.Select({ id: idp + '-type', label: 'نوع الفيديو', value: type, search: false, options: V.TYPES.map((t) => ({ value: t.id, label: t.label, locked: !!t.soon, hint: hintOf(t) })),
+      onChange: (v) => { const t = V.TYPES.find((x) => x.id === v); if (t && !t.soon) set(t.id); } })];
   }
   // a way picked: the tool stays when it makes it (else the first linked one that does), and the model = that tool's for the way
   function wayPick(way, tool, model) {
@@ -797,31 +812,45 @@
   // the pieces follow the campaign's tool and model — their scenes' seconds as the model takes them; a change = their cut is stale
   // the pieces follow the campaign's way too (phase ز — p.way, read by the domain's readiness); a scene of its own keeps its seconds
   function vtSync(tool, model) {
-    const V = VTL(); const m = vmedia(); m.tool = tool; m.model = model; const way = V.WAY_LIST.includes(m.way) ? m.way : V.wayOf(tool, model); m.way = way;
+    const V = VTL(); const m = vmedia(); m.tool = tool; m.model = model; m.type = V.typeOf(m); const way = V.typeWay(m.type); m.way = way;
+    if (m.sceneDur) m.sceneDur = V.clipSeconds(tool, model, m.sceneDur);
     (camp.pieces || []).filter((x) => x.kind === 'فيديو').forEach((x) => {
-      if (x.model === model && x.way === way) return; x.model = model; x.way = way;
-      // Magnific's one call with every scene only while each is the account's credits from its frame (chainedOk on the server)
-      x.method = (tool === 'space' || tool === 'magnific') && way === 'image' && multishotOk(model) && !(x.scenes || []).some((s) => s.pick) ? W.videoMethod(model, x.method) : 'separate';
-      (x.scenes || []).forEach((s) => { if (!s.pick) s.d = V.clipSeconds(tool, model, s.d); });
+      if (x.model === model && x.way === way && x.method === 'separate') return; x.model = model; x.way = way;
+      // phase ط1 (decision 64): each scene its own clip, then the cut — «مشاهد متصلة» by its frames, not Magnific's one call
+      x.method = 'separate';
+      (x.scenes || []).forEach((s) => { delete s.pick; s.d = V.clipSeconds(tool, model, s.d); });
+      if (x.sceneDur) x.sceneDur = V.clipSeconds(tool, model, x.sceneDur);
       if ((x.scenes || []).length) x.dur = x.scenes.reduce((t, s) => t + (Number(s.d) || 0), 0);
       x.assembled = false; x.video = null; x.approved = false; });
   }
   // phase ز: the way, tool and model the campaign's scenes take unless one has its own — the way first: a tool that does not make it
   // gives way to the first linked one that does, and the model to that tool's for the way (IBVideoTools.modelFor)
-  function vtSet(way, tool, model) {
-    const V = VTL(); const m = vmedia(); const pk = wayPick(way, tool, model); m.way = way;
+  function vtSet(type, tool, model) {
+    const V = VTL(); const m = vmedia(); m.type = type; const way = V.typeWay(type); const pk = wayPick(way, tool, model); m.way = way;
     if (pk.tool && pk.model) { vtSync(pk.tool, pk.model); if (!V.audio(pk.tool, pk.model)) m.voice = 'eleven'; }
     else (camp.pieces || []).forEach((x) => { if (x.kind === 'فيديو') x.way = way; });
     persist(); R();
   }
   // the build step's pieces read the campaign's way (an old campaign's = its model's «من صورة») — no clip made stale by this
-  function alignWays() { const V = VTL(); const tool = V && VTS.r ? vtool() : null; if (!tool) return; const w = vway(tool); (camp.pieces || []).forEach((x) => { if (x.kind === 'فيديو' && x.way !== w) x.way = w; }); }
+  // phase ط1: a scene's own pick of before is dropped, and «مشاهد متصلة» keeps each scene's start = the scene before's end (chainLink)
+  function alignWays() { const V = VTL(); const tool = V && VTS.r ? vtool() : null; (camp.pieces || []).forEach((x) => { if (x.kind !== 'فيديو') return; (x.scenes || []).forEach((s) => { delete s.pick; }); chainLink(x); }); if (!tool) return; const w = vway(tool); (camp.pieces || []).forEach((x) => { if (x.kind === 'فيديو' && x.way !== w) x.way = w; }); }
+  // «مشاهد متصلة» (decision 64 — «صورة النهاية = بداية اللي بعده», every image uploaded or generated): a scene's end frame is the next
+  // one's start; a frame set on one side is copied to the other (the later write wins — setImg / setEnd call chainSet)
+  function chainLink(p) {
+    if (vtype() !== 'chain') return; const sc = p.scenes || [];
+    for (let k = 1; k < sc.length; k++) { const a = sc[k - 1]; const b = sc[k]; if (a.end && !b.img) b.img = a.end; else if (b.img && !a.end) a.end = b.img; }
+  }
+  function chainSet(p, k, which, path) {
+    if (vtype() !== 'chain' || p.kind !== 'فيديو') return; const sc = p.scenes || [];
+    if (which === 'end' && sc[k + 1]) { sc[k + 1].img = path; sc[k + 1].gen = (sc[k + 1].gen || 0) + 1; }
+    if (which === 'img' && k > 0 && sc[k - 1]) { sc[k - 1].end = path; sc[k - 1].egen = (sc[k - 1].egen || 0) + 1; }
+  }
   // before a generation the campaign keeps the way, tool and model the server will use (an old campaign's first pick is written then)
   async function vtEnsure() {
     await vtLoad(); let tool = vtool(); if (!tool) { await vtLoad(true); tool = vtool(); }
     if (!tool) { K.toast('مفيش أداة فيديو مربوطة — الأدمن يربط Magnific أو Higgsfield أو Gemini (Veo) أو fal.ai أو Runway أو Kling من «الإعدادات › الربط بالمنصات»', 'error'); return null; }
     const model = vmodel(tool); const m = vmedia(); const way = vway(tool);
-    if (m.tool !== tool || m.model !== model || m.way !== way || (camp.pieces || []).some((x) => x.kind === 'فيديو' && (x.model !== model || x.way !== way))) { m.way = way; vtSync(tool, model); persist(0); }
+    if (m.tool !== tool || m.model !== model || m.way !== way || m.type !== vtype() || (camp.pieces || []).some((x) => x.kind === 'فيديو' && (x.model !== model || x.way !== way || x.method !== 'separate' || (x.scenes || []).some((s) => s.pick)))) { m.way = way; vtSync(tool, model); persist(0); }
     return tool;
   }
   // the way, tool and model in a popup (phase ز): a scene's own (decision 38), or the campaign's after a failure (decision 10) — the same
@@ -832,7 +861,7 @@
     const okNow = () => !!tool && !!model && linkState(V.tool(tool).link) === 'on' && V.supports(tool, model, way);
     const draw = () => {
       const ok = !!tool && V.toolWays(tool).includes(way); const md = ok && model ? V.model(tool, model) : null;
-      body.replaceChildren(h('div', { class: 'cw-vt-rows', 'data-cw-way': way }, fgrid({ 'data-cw-way-row': o.idp }, ...wayFields(o.idp, way, (w) => { const pk = wayPick(w, tool, model); way = w; tool = pk.tool; model = pk.model; draw(); })),
+      body.replaceChildren(h('div', { class: 'cw-vt-rows', 'data-cw-way': way },
         fgrid({ 'data-cw-tool-row': o.idp }, toolSelect(o.idp, way, ok ? tool : '', (t) => { tool = t; model = V.modelFor(t, way, model); draw(); }),
           ...(md ? modelSelects({ co: o.idp + '-co', model: o.idp + '-model' }, tool, md.id, (v) => { model = v; draw(); }, null, way) : []))),
       o.note ? h('p', { class: 't-small help', style: 'margin:0' }, o.note) : null);
@@ -843,49 +872,19 @@
       Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ type: 'primary', label: o.okLabel || 'تمام', disabled: !okNow(), attrs: { 'data-cw-pick-go': '' }, onClick: () => { if (!okNow()) return; m.close(); o.onOk({ way, tool, model }); } })].filter(Boolean) });
     m.el.classList.add('wide');
   }
-  // a scene's own way, tool and model (decision 38 — «لكل مشهد»): kept on the scene only when it differs from the campaign's; its seconds
-  // as its model takes them; Magnific's one call with every scene gives way to a scene at a time
-  function sceneChanged(p, s) {
-    const V = VTL(); const x = spick(p, s); if (x.tool) s.d = V.clipSeconds(x.tool, x.model, s.d);
-    if ((p.scenes || []).some((y) => y.pick)) p.method = 'separate';
-    if ((p.scenes || []).length) p.dur = p.scenes.reduce((t, y) => t + (Number(y.d) || 0), 0);
-    if (p.dur > W.VIDEO_MAX) K.toast('الفيديو بقى ' + K.n0(p.dur) + ' ث — أطول من ' + W.VIDEO_MAX + ' ث: قلّل مدة مشهد تاني', 'info');
-    p.assembled = false; p.video = null; p.approved = false; persist(0); R();
-  }
-  function sceneWayPopup(p, k) {
-    const s = (p.scenes || [])[k]; if (!s || !VTL()) return; vtLoad(); const cur = spick(p, s);
-    pickPopup({ idp: 'cw-sp', key: p.id + '-' + k, title: 'طريقة المشهد ' + (k + 1) + ' — فيديو ' + p.n, way: cur.way, tool: cur.tool, model: cur.model,
-      note: 'للمشهد ده بس — باقي المشاهد على طريقة الكامبين وأداتها.',
-      reset: s.pick ? () => { delete s.pick; sceneChanged(p, s); } : null,
-      onOk: (x) => { const def = spick(p, {}); if (x.way === def.way && x.tool === def.tool && x.model === def.model) delete s.pick; else s.pick = { way: x.way, tool: x.tool, model: x.model }; sceneChanged(p, s); } });
-  }
-  // the campaign's way, tool and model as the three menus (decision 37) — step 1 and the build step's card; `extra` = the fields the
-  // model adds (the quality, the sound, Genjutsu's style)
+  // the campaign's type, tool and model (phase ط1 — decision 64: «نوع الفيديو» first, then the tool, then its model) and the fields the
+  // model adds (the quality, the sound, Genjutsu's style) — step 1 only: the build step has no tool card of its own (Safwat 6 Dec —
+  // «اشيل من صفحة البناء سيكشن طريقة التوليد … لاني بكون بالفعل اختارت الاداة ف الخطوة اللي قبلها»)
   function vtFields(idp, o) {
-    const V = VTL(); const tool = vtool(); const way = vway(tool); const ok = !!tool && V.toolWays(tool).includes(way);
+    const V = VTL(); const tool = vtool(); const way = vway(tool); const type = vtype(); const ok = !!tool && V.toolWays(tool).includes(way);
     const md = ok ? V.model(tool, vmodel(tool)) : null;
-    // the way a row of its own, then the tool and its model a row («الطريقة الأول، وبعدها الأداة، وبعدها الموديل»)
-    return { tool: ok ? tool : null, way, md, grid: h('div', { class: 'cw-vt-rows', 'data-cw-vt-fields': idp, 'data-cw-way': way },
-      fgrid({ 'data-cw-way-row': idp }, ...wayFields(idp, way, (w) => vtSet(w, tool, vmedia().model))),
-      fgrid({ 'data-cw-tool-row': idp }, toolSelect(idp, way, ok ? tool : '', (t) => vtSet(way, t, vmedia().model)),
-        ...(md ? modelSelects({ co: idp + '-co', model: o.modelId }, tool, md.id, (v) => vtSet(way, tool, v), null, way) : []),
+    return { tool: ok ? tool : null, way, md, grid: h('div', { class: 'cw-vt-rows', 'data-cw-vt-fields': idp, 'data-cw-way': way, 'data-cw-type': type },
+      fgrid({ 'data-cw-way-row': idp }, ...typeFields(idp, type, (t) => vtSet(t, tool, vmedia().model))),
+      fgrid({ 'data-cw-tool-row': idp }, toolSelect(idp, way, ok ? tool : '', (t) => vtSet(type, t, vmedia().model)),
+        ...(md ? modelSelects({ co: idp + '-co', model: o.modelId }, tool, md.id, (v) => vtSet(type, tool, v), null, way) : []),
         ...(md && o.extra ? o.extra(tool, md) : []))) };
   }
-  function videoToolCard() {
-    const V = VTL(); if (!V || !can().create || !MK() || !MK().videoTools || !(camp.pieces || []).some((p) => p.kind === 'فيديو')) return null;
-    vtLoad();
-    // decision 33: the group head of step 1 on its box, the fields one grid of equal boxes; decision 61 (Safwat 6 Dec — «تفاصيل كتير
-    // ملهاش لازمة»): no lines under them (the model's words, the way's, the account's, the sound, the month's cap) and no helpers' card;
-    // phase ز: the way first, then the tool (one dropdown — every tool with its state), then its model — every scene's unless it has its own
-    const head = grpHead('play', 'طريقة الفيديو وأداته', 'الافتراضي لكل المشاهد: الطريقة الأول، وبعدها الأداة والموديل — وكل مشهد تقدر تغيّره تحت. وقبل أي مقطع بتشوف التكلفة وتدوس «ولّد».');
-    const box = (state, ...kids) => h('div', { class: 'fl-mg cw-mg cw-vt', 'data-cw-vtool': state }, head, ...kids);
-    const r = VTS.r; if (!r) return box('loading', h('p', { class: 't-small help', style: 'margin:0' }, 'بنقرا الأدوات المربوطة…'));
-    const voiceSel = (tool, md) => U.Select({ id: 'cw-vt-voice', label: 'الصوت', value: vvoice(tool, md.id), search: false, options: (md.audio ? [{ value: 'native', label: 'صوت الموديل نفسه' }] : []).concat([{ value: 'eleven', label: 'تعليق مصري (ElevenLabs)' }]), onChange: (v) => { vmedia().voice = v; persist(); R(); } });
-    const f = vtFields('cw-vt', { modelId: 'cw-vt-model', extra: (tool, md) => [qualitySelect('cw-vt-q', tool, md), voiceSel(tool, md), presetSelect(md)] });
-    if (!f.tool) return box('none', f.grid, U.InlineNote({ kind: 'warning', children: r.tools.length ? 'مفيش أداة مربوطة بتعمل «' + V.WAYS[f.way] + '» — غيّر طريقة الفيديو أو اربط أداة بتعملها من «الإعدادات › الربط بالمنصات».' : 'مفيش أداة فيديو مربوطة — الأدمن يربط واحدة من «الإعدادات › الربط بالمنصات»، وأول ما تتربط هتبان هنا «مربوط».' }));
-    // decision 61: the menus only — the model the card is on kept on it for the page's own reading (`data-cw-vt-md`), no words
-    const el = box(f.tool, f.grid); el.setAttribute('data-cw-vt-md', f.md.id); return el;
-  }
+  const voiceSel = (tool, md) => U.Select({ id: 'cw-vt-voice', label: 'الصوت', value: vvoice(tool, md.id), search: false, options: (md.audio ? [{ value: 'native', label: 'صوت الموديل نفسه' }] : []).concat([{ value: 'eleven', label: 'تعليق مصري (ElevenLabs)' }]), onChange: (v) => { vmedia().voice = v; persist(); R(); } });
   // step 1 (decisions 1 and 7 — phase ز: the way, the tool, the model): the campaign's default for its scenes; before the list arrives a
   // line, and for whoever cannot make video Magnific's catalog as before
   function vtModel1(m) {
@@ -895,9 +894,9 @@
       return [fgrid(null, vmodelSel('cw-md-video', m.model, (v) => { m.model = v; keepDur(v); }))];
     }
     if (!VTS.r) return [h('p', { class: 't-small help', 'data-cw-vt1': 'loading', style: 'margin:0' }, 'بنقرا الأدوات المربوطة…')];
-    const f = vtFields('cw-md', { modelId: 'cw-md-video' });
-    return [h('div', { 'data-cw-vt1': f.tool || 'none' }, f.grid),
-      f.tool ? null : notes(noteRow('alert', { 'data-cw-vt1-none': '' }, VTS.r.tools.length ? 'مفيش أداة مربوطة بتعمل «' + V.WAYS[f.way] + '» — اختار طريقة تانية أو اربط أداة بتعملها.' : 'مفيش أداة فيديو مربوطة لسه.'))];
+    const f = vtFields('cw-md', { modelId: 'cw-md-video', extra: (tool, md) => [qualitySelect('cw-vt-q', tool, md), voiceSel(tool, md), presetSelect(md)] });
+    return [h('div', { 'data-cw-vt1': f.tool || 'none', 'data-cw-vt-md': f.md ? f.md.id : null }, f.grid),
+      f.tool ? null : notes(noteRow('alert', { 'data-cw-vt1-none': '' }, VTS.r.tools.filter(V.shown).length ? 'مفيش أداة مربوطة بتعمل «' + typeName() + '» — اختار نوع تاني أو اربط أداة بتعمله.' : 'مفيش أداة فيديو مربوطة لسه — الأدمن يربط Magnific أو Higgsfield من «الإعدادات › الربط بالمنصات».'))];
   }
   // the estimate line of step 1: the video on its tool — Magnific's credits estimate, Veo's USD, the Space free, Higgsfield's own price
   // the review's head: a piece's clips on the campaign's tool, as the cost popup counts them (before the list arrives: Magnific's credits)
@@ -1063,7 +1062,13 @@
     p.assembled = false; p.video = null; p.approved = false; persist(0); return true;
   }
   // the frames the scenes' ways need still (phase ز) — a start frame, and an end frame for «صورة بداية + صورة نهاية» (phase ح)
-  const framesTodo = (p, list) => list.filter((x) => !x.img && sneeds(p, x).img).concat(list.filter((x) => !x.end && sneeds(p, x).end));
+  // phase ط1 (decision 64): «مشاهد متصلة» = the first scene's start, then each scene's end in order (each end is the next one's start)
+  function frameJobs(p, list) {
+    const chain = vtype() === 'chain';
+    const imgs = list.map((x, k) => ({ k, end: false, x })).filter((j) => !j.x.img && sneeds(p, j.x).img && !(chain && j.k > 0));
+    return imgs.concat(list.map((x, k) => ({ k, end: true, x })).filter((j) => !j.x.end && sneeds(p, j.x).end));
+  }
+  const framesTodo = (p, list) => frameJobs(p, list).map((j) => j.x);
   const sceneCostAll = (p) => W.cost('scenes-img', Object.assign({}, p, { scenes: framesTodo(p, (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount)) }), IMGM());
   function pieceHead(p) {
     const sp = onSpace(p); const cost = sp ? 0 : p.kind === 'كاروسيل' ? W.cost('carousel', p, IMGM()) : p.kind === 'فيديو' ? sceneCostAll(p) : W.cost('image', p, IMGM());
@@ -1104,47 +1109,46 @@
     // the video's length follows) and each scene's own seconds on its card; the seconds a model takes and the video's 30 are the
     // domain's (W.sceneSeconds / setSceneDur / setSceneD). A changed length means the assembled video no longer matches.
     const stale = (x) => { x.assembled = false; x.video = null; x.approved = false; };
-    const secs = (id, label, val, opts, set) => { const L = opts.includes(val) ? opts : opts.concat(val).sort((a, b) => a - b); const run = L.every((x, i) => i === 0 || x === L[i - 1] + 1);
-      return run ? num(id, label, val, L[L.length - 1], set, L[0]) : U.Select({ id, label, value: String(val), options: L.map((x) => ({ value: String(x), label: x + ' ث' })), onChange: (v) => { set(Number(v)); persist(); R(); } }); };
+    // phase ط1 (Safwat 6 Dec — «دروب داون بمدد الموديل بس»; decision 66): a menu of the seconds the model makes
+    const secs = (id, label, val, opts, set) => { const L = opts.length ? opts : [val]; const v = L.includes(val) ? val : L.reduce((b, x) => (Math.abs(x - val) < Math.abs(b - val) ? x : b), L[0]);
+      return U.Select({ id, label, value: String(v), search: false, options: L.map((x) => ({ value: String(x), label: x + ' ث' })), onChange: (x) => { set(Number(x)); persist(); R(); } }); };
     const total = W.videoSeconds(p); const pending = W.scenesPending(p); // before a plan for this count: what its scenes will add up to
-    const sceneOpts = (k) => { const others = sc.reduce((x, y, i) => x + (i === k ? 0 : Number(y.d) || 0), 0); return W.clipOpts(spick(p, sc[k]).model, W.VIDEO_MAX - others); }; // any tool's model (phase F) — the scene's own (phase ز)
-    // phase ز (decisions 38 and 42): each scene its way, tool and model («طريقة المشهد» — the campaign's unless it has its own), and only
-    // what its way takes: its frame («من صورة» · «حركته على صورة المنتج» — a reference for the other video ways), its video, its words
-    const V = VTL();
-    const wayBtn = (s, k, x) => h('button', { type: 'button', class: 'cw-sway' + (x.own ? ' own' : ''), 'data-cw-sway': p.id + '-' + k, 'data-way': x.way, title: 'غيّر طريقة المشهد ده وأداته وموديله', disabled: !can().create, onClick: () => sceneWayPopup(p, k) },
-      Icon('sliders', 'sm'), h('span', { class: 'cw-sway-t' }, h('b', null, 'طريقة المشهد: '), (V ? V.WAYS[x.way] : '') + (x.tool && V ? ' · ' + (V.tool(x.tool).short || V.tool(x.tool).name) + ' · ' + vmdlName(x.model) : '')),
-      x.own ? Tag('brand', 'للمشهد ده') : h('small', { class: 'help' }, '(زي الكامبين)'));
+    const V = VTL(); const vt = spick(p); const durs = () => (V && vt.tool ? V.durations(vt.tool, vt.model) : W.clipOpts(p.model, 30));
+    const sceneOpts = () => durs(); // the campaign's model — one for the whole video (phase ط1)
     const frameOf = (x) => (x.way === 'text' ? 'من وصفه بس — مش محتاج صورة' : V && V.NEEDS[x.way] && !V.NEEDS[x.way].img ? 'صورة مرجع (اختياري)' : null);
     // phase ح (decision 54): «صورة بداية + صورة نهاية» = its two frames one under the other; the other ways their one box as before
     const lastAt = (k) => camp.busy[busyKey(p, k) + ':end'];
-    const frames = (s, k, x) => (x.way === 'firstlast' ? h('div', { class: 'cw-frames', 'data-cw-frames': p.id + '-' + k }, pv(s.img, vcls(p), 'صورة البداية', camp.busy[busyKey(p, k)]), pv(s.end, vcls(p), 'صورة النهاية', lastAt(k)))
+    // «مشاهد متصلة» (decision 64): a scene after the first starts from the one before's end — its start frame is that image
+    const chain = vtype() === 'chain'; const linked = (k) => chain && k > 0;
+    const startBusy = (k) => (linked(k) ? lastAt(k - 1) : camp.busy[busyKey(p, k)]);
+    const frames = (s, k, x) => (x.way === 'firstlast' ? h('div', { class: 'cw-frames', 'data-cw-frames': p.id + '-' + k }, pv(s.img, vcls(p), linked(k) ? 'صورة البداية = نهاية المشهد ' + k : 'صورة البداية', startBusy(k)), pv(s.end, vcls(p), linked(k + 1) && sc[k + 1] ? 'صورة النهاية = بداية المشهد ' + (k + 2) : 'صورة النهاية', lastAt(k)))
       : pv(x.way === 'text' ? null : s.img, vcls(p), frameOf(x) || 'المشهد ' + (k + 1), camp.busy[busyKey(p, k)]));
     const fl = (x) => x.way === 'firstlast';
     const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, frames(s, k, x), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
-      wayBtn(s, k, x),
       txt('b-' + p.id + '-sc' + k, 'فكرة المشهد', s.idea, (v) => { const was = isBuilt(p); s.idea = v; if (isBuilt(p) !== was) queueMicrotask(redrawKeep); }, true, { piece: p.id, slide: k }),
-      K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : 'ثابتة', options: VCAMS.map((x) => ({ value: x, label: x })), onChange: (v) => { s.cam = v; persist(); } }),
+      K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((x) => ({ value: x, label: x === CAM_AUTO ? 'اختيار تلقائي' : x })), onChange: (v) => { s.cam = v; persist(); } }),
         U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); } })),
       nd.src ? srcRow(p, s, k) : null,
       refsBox(p, s, k, x),
-      x.way === 'text' ? null : h('div', { class: 'acts-inline start' }, costBtn(fl(x) ? (s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية') : s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة ' + (fl(x) ? 'بداية ' : '') + 'المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]), upBtn(p, k, fl(x) ? 'ارفع صورة البداية' : 'ارفع صورة المشهد')),
+      x.way === 'text' ? null : linked(k) ? h('div', { class: 'acts-inline start', 'data-cw-chain-start': p.id + '-' + k }, costBtn(s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية', W.cost('scene', p, IMGM()), async () => { if (await genEnd(p, k - 1)) K.toast('اتولدت صورة بداية المشهد ' + (k + 1) + ' (= نهاية المشهد ' + k + ')', 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, null, startBusy(k)), upBtn(p, k, 'ارفع صورة البداية'))
+        : h('div', { class: 'acts-inline start' }, costBtn(fl(x) ? (s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية') : s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة ' + (fl(x) ? 'بداية ' : '') + 'المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]), upBtn(p, k, fl(x) ? 'ارفع صورة البداية' : 'ارفع صورة المشهد')),
       fl(x) ? h('div', { class: 'acts-inline start', 'data-cw-end-acts': p.id + '-' + k }, costBtn(s.end ? 'ولّد صورة النهاية تاني' : 'توليد صورة النهاية', W.cost('scene', p, IMGM()), async () => { if (await genEnd(p, k)) K.toast('اتولدت صورة نهاية المشهد ' + (k + 1), 'success'); }, { 'data-cw-end-gen': p.id + '-' + k }, null, lastAt(k)), upBtn(p, k, 'ارفع صورة النهاية', true)) : null))); };
     const todo = framesTodo(p, sc); const allN = sc.length ? W.cost('scenes-img', Object.assign({}, p, { scenes: todo }), IMGM()) : 0; // the frames the scenes' ways need (phase ز — the end frames too: phase ح)
     return h('section', Object.assign({ class: 'card cw-piece cw-vid' }, anchor), pieceHead(p),
       h('div', { class: 'cw-grid' }, pv(sc[0] && sc[0].img, vcls(p), 'فيديو ' + K.n0(p.dur) + ' ث'), h('div', { class: 'cw-fields' }, txt('b-' + p.id + '-idea', 'فكرة الفيديو', p.idea, (v) => { p.idea = v; }, true, ctx), txt('b-' + p.id + '-cap', 'الكابشن المقترح', p.caption, (v) => { p.caption = v; }, true, ctx),
         Files('b-' + p.id + '-ref', 'مثال للمطابقة', p.ref, null, 'video'), Files('b-' + p.id + '-use', 'صور أو لينكات للاستخدام', p.use),
         h('div', { class: 'cw-row', 'data-cw-scene-set': p.id }, num('b-' + p.id + '-n', 'عدد المشاهد', p.sceneCount, W.MAX.scenes, (v) => { W.setSceneCount(p, v); }, 1),
-          secs('b-' + p.id + '-sd', 'مدة المشهد الواحد (ث)', W.sceneDurOf(p), W.sceneSeconds(p.model, pending || !sc.length ? p.sceneCount : sc.length), (v) => { const why = W.setSceneDur(p, v); if (why) { K.toast(why, 'error'); return; } stale(p); }),
+          secs('b-' + p.id + '-sd', 'مدة المشهد الواحد (ث)', W.sceneDurOf(p), durs(), (v) => { const why = W.setSceneDur(p, v); if (why) { K.toast(why, 'error'); return; } stale(p); }),
           h('div', { class: 'cw-total', 'data-cw-total': p.id }, h('span', { class: 't-label' }, 'مدة الفيديو'), h('b', null, K.n0(total) + ' ث'),
             pending ? h('small', { 'data-cw-replan': '' }, 'العدد اتغيّر — «وزّع المشاهد تاني»') : sc.length && !sc.every((x) => Number(x.d) === Number(sc[0].d)) ? h('small', null, 'المشاهد مددها مختلفة') : null)),
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'وزّع المشاهد تاني' : 'توليد المشاهد', async () => { const a = await window.IBAIAsk({ title: sc.length ? 'وزّع المشاهد تاني بالـ AI' : 'توليد المشاهد بالـ AI', intro: 'فكرة كل مشهد والكلام اللي على الشاشة وحركة الكاميرا' + (p.voice && p.voice.mode === 'ai' ? ' ونص الفويس.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتقسم الفيديو ' + K.n0(p.scenes.length) + ' مشاهد — ولّد صورة كل مشهد', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), allN ? costBtn('ولّد صور كل المشاهد', allN, async () => { for (let k = 0; k < sc.length; k++) { if (!sc[k].img && sneeds(p, sc[k]).img && !(await genImage(p, k))) return; } for (let k = 0; k < sc.length; k++) { if (!sc[k].end && sneeds(p, sc[k]).end && !(await genEnd(p, k))) return; } K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'عدد المشاهد ' + K.n0(sc.length)), h('span', { class: 'grow' }), allN ? costBtn('ولّد صور كل المشاهد', allN, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
   }
   // «ولّد الكل بالـ AI» (owner 2 Nov 00:25): every piece still missing — the empty texts first (no credit), then the images
   function genAllPlan(notes) {
     const ps = camp.pieces || []; let cost = 0; const jobs = []; let texts = 0;
     ps.forEach((p) => { if (isBuilt(p)) return;
-      if (p.kind === 'فيديو') { const sc = (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!(p.scenes || []).length) { texts += 1; jobs.push(() => planScenes(p, notes)); } sc.forEach((x, k) => { if (!x.img && sneeds(p, x).img) { cost += W.cost('scene', p, IMGM()); jobs.push(() => genImage(p, k)); } }); return; }
+      if (p.kind === 'فيديو') { const sc = (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!(p.scenes || []).length) { texts += 1; jobs.push(() => planScenes(p, notes)); } frameJobs(p, sc).forEach((j) => { cost += W.cost('scene', p, IMGM()); jobs.push(() => (j.end ? genEnd(p, j.k) : genImage(p, j.k))); }); return; }
       if (!p.idea) { texts += 1; jobs.push(() => aiFill(p, notes)); }
       if (onSpace(p)) return; // decision 63: its images come from the Space
       if (p.kind === 'كاروسيل') { const miss = [p.img ? null : -1].concat(p.slides.map((s, k) => (s.img ? null : k))).filter((x) => x != null); cost += W.imgRate(IMGM(), p.model) * miss.length; miss.forEach((k) => jobs.push(() => genImage(p, k))); }
@@ -1173,7 +1177,6 @@
     ensurePieces(); alignWays(); const ps = camp.pieces; const pr = W.progress(ps, isBuilt);
     const jump = h('nav', { class: 'cw-jump', 'aria-label': 'القطع' }, ps.map((p) => h('a', { href: '#cw-' + p.id, class: 'chip' + (isBuilt(p) ? ' on' : ''), onClick: (e) => { e.preventDefault(); const el = document.getElementById('cw-' + p.id); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.focus({ preventScroll: true }); } } }, isBuilt(p) ? Icon('check', 'sm') : null, p.kind + ' ' + p.n)));
     return [h('div', { class: 'cw-bar card' }, h('span', { 'data-cw-built': pr.done + '/' + pr.total }, 'اتولد ', K.Num(pr.done + ' من ' + pr.total)), h('span', { class: 'grow' }), jump),
-      videoToolCard(),
       magnificBar(),
       camp.filling ? U.InlineNote({ children: h('span', { 'data-cw-autofill': camp.filling.done + '/' + camp.filling.total }, 'بنحمّل المحتوى: الـ AI بيكتب أفكار القطع وكلامها لوحده (' + K.n0(camp.filling.done) + ' من ' + K.n0(camp.filling.total) + ') — اللي مكتوب بيفضل، وتقدر تعدّل أي خانة.') }) : null,
       ...ps.map(buildCard),
@@ -1318,18 +1321,15 @@
       canCancel(j) ? Button({ size: 'sm', label: 'إلغاء', attrs: { 'data-cw-vcancel': String(j.id) }, onClick: () => vtCancel(p, j) }) : null))) : null;
     const final = J && J.final; const step = p.video ? 3 : ready ? 2 : 1; const busy = !!(J && J.open);
     const genClips = () => vtGenClips(p); // the campaign's tool, its cost and «ولّد» first (video tools decisions 1 and 5)
-    const chainedOk = multishotOk(p.model);
-    // decision 35: the method is Magnific's API's (one call with every scene) — another tool makes each scene alone; the cut and the
-    // mixes are on Magnific's account whatever the tool (its state known = said, not a press that fails)
-    // phase ز: the method only while every scene is the account's credits from its frame (a scene of its own = each scene alone)
-    const vt = VTL() && VTS.r ? vtool() : null; const ownScenes = (p.scenes || []).some((x) => x.pick);
-    const methodOn = (!vt || vt === 'magnific') && !ownScenes && (!vt || vway(vt) === 'image'); const vtName = vt ? VTL().tool(vt).short || VTL().tool(vt).name : '';
+    // the cut and the mixes are on Magnific's account whatever the tool (decision 35 — its state known = said, not a press that fails)
+    // phase ط1 (decision 64): no «طريقة التوليد» — each scene its own clip by the video's type, then the cut
+    const vt = VTL() && VTS.r ? vtool() : null; const vtName = vt ? VTL().tool(vt).short || VTL().tool(vt).name : '';
     const cutOff = !!VTS.r && linkState('magnific') !== 'on';
     return h('section', { class: 'card cw-piece cw-rev cw-vid' + (p.approved ? ' ok' : ''), 'data-cw-rev': p.id },
-      h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'الفيديو رقم ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المدة: ', K.Num(K.n0(p.dur) + ' ث')), h('span', null, 'المقاس: ', p.size), h('span', null, 'الموديل: ', ownScenes ? 'لكل مشهد موديله' : vmdlName(p.model)), h('span', null, 'التكلفة: ', K.Num(vClipsCost(p)))),
+      h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'الفيديو رقم ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المدة: ', K.Num(K.n0(p.dur) + ' ث')), h('span', null, 'المقاس: ', p.size), h('span', null, 'الموديل: ', vmdlName(p.model)), h('span', null, 'التكلفة: ', K.Num(vClipsCost(p)))),
         p.approved ? Tag('success', 'اتوافق') : p.video ? Tag('orange', 'مستني موافقتك') : null, Button({ type: 'brand', size: 'sm', icon: 'play', label: 'شاهد الفيديو المجمّع', disabled: !p.video, attrs: { 'data-cw-watch': p.id, title: p.video ? '' : 'جمّع المشاهد الأول' }, onClick: () => videoPlayer(p) }), h('span', { class: 'grow' }),
-        !methodOn ? null : h('div', { class: 'cw-method', role: 'radiogroup', 'aria-label': 'طريقة التوليد', 'data-cw-method': p.id }, h('span', { class: 't-small help' }, 'طريقة التوليد:'), W.METHODS.map(([id, l]) => { const on = (p.method || 'separate') === id; return h('button', { type: 'button', role: 'radio', class: 'radio cw-rd', 'aria-checked': String(on), 'data-method': id, disabled: id === 'chained' && !chainedOk ? true : null, onClick: () => { if (on) return; p.method = id; dirty(); K.toast(l + ' — السعر من Magnific قبل «ولّد»'); R(); } }, h('i'), h('span', null, l)); }))),
-      h('p', { class: 't-small help', style: 'margin:0', 'data-cw-method-note': methodOn ? (p.method || 'separate') : vt }, !methodOn ? (ownScenes ? 'كل مشهد بيتولد لوحده بطريقته وأداته، وبعدين بيتجمعوا على Magnific.' : 'كل مشهد بيتولد لوحده ' + (vt && VTL() ? '(' + VTL().WAYS[vway(vt)] + ') ' : '') + 'بـ ' + vtName + '، وبعدين بيتجمعوا على Magnific.') : p.method === 'chained' ? 'نداء واحد بكل المشاهد (Seedance) — حركة متصلة من صورة أول مشهد.' : 'كل مشهد بيتولد لوحده من صورته، وبعدين بيتجمعوا.' + (chainedOk ? '' : ' Kling بيشتغل مشاهد منفصلة بس.')),
+      ),
+      h('p', { class: 't-small help', style: 'margin:0', 'data-cw-method-note': vt || '' }, 'كل مشهد بيتولد لوحده' + (vtype() === 'chain' ? ' من بدايته لنهايته (اللي هي بداية اللي بعده)' : ' من صورته') + (vtName ? ' بـ ' + vtName : '') + '، وبعدين بيتجمعوا على Magnific.'),
       timeline, av, jobsList, J && J.error ? U.InlineNote({ kind: 'warning', children: J.error }) : null,
       h('div', { class: 'cw-gen' }, h('div', { class: 'cw-prog', role: 'progressbar', 'aria-label': 'تقدّم الفيديو ' + p.n, 'aria-valuemin': '0', 'aria-valuemax': '3', 'aria-valuenow': String(step - 1) }, h('i', { style: 'width:' + Math.round((step - 1) / 2 * 100) + '%' })), h('span', { class: 't-small help', 'data-cw-vstep': String(step) }, busy ? 'شغّال على ' + busyWhere(J) + '… (' + K.n0(J.open) + ')' : step === 2 && cutOff ? 'المشاهد جاهزة — التجميع على Magnific، ومش مربوط' : ['المشاهد لسه ما اتولدتش فيديو', 'المشاهد جاهزة — جمّعها', 'الفيديو جاهز'][step - 1]),
         busy ? Button({ size: 'sm', label: 'حدّث', attrs: { 'data-cw-vpoll': p.id }, onClick: () => vpoll(p, true) })

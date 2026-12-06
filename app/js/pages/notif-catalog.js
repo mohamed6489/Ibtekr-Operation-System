@@ -101,9 +101,15 @@
       { id: 'status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'state', states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('جاهز للشحن من المبتكر للمخزن', 'جاهز للشحن من المبتكر للمخزن')] },
       { id: 'delay', label: 'حالة التأخير', kind: 'state', states: [S('late', 'متأخر', { level: 'critical' }), S('ok', 'غير متأخر', { level: 'info' }), S('risk', 'قابل للتأخير')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('new', 'أوردر فرعي جديد'), S('edit', 'تعديل أوردر فرعي'), S('delete', 'حذف أوردر فرعي')] }] },
-    // Safwat 5 Dec («المنتج يبقا ليه تلات انواع بيانات "تفصيل ، تحديث ، كمية"»): «تحديث» then «الكمية المتوفرة»; «المرتجعات» is no type any
-    // more — its one state is an update of the products (0218 moved the saved rule)
+    // Safwat 5 Dec («المنتج يبقا ليه تلات انواع بيانات "تفصيل ، تحديث ، كمية"»): «التفاصيل» · «تحديث» · «الكمية المتوفرة»; «المرتجعات» is no
+    // type any more — its one state is an update of the products (0218 moved the saved rule)
     { id: 'products', label: 'المنتجات', perm: 'products.view', types: [
+      // the product's details — for the reports only (`report: true`: the alert form never offers it). A state is a detail; in the report
+      // form each takes its values under it — price / weight «من / لحد», the sizes / colours / materials / styles the site's products have
+      // (none picked = all) — kept in the state ('price:1000..3000' · 'colors:Black|Beige'; IBAgentReady.detParse), the details of one
+      // part read together (AND). The site's attributes: products.attrs (0221)
+      { id: 'details', label: 'التفاصيل', kind: 'state', report: true, typed: 'det',
+        states: [S('price', 'السعر'), S('size', 'المقاس'), S('colors', 'الألوان'), S('material', 'الخامة'), S('weight', 'الوزن'), S('style', 'الستايل')] },
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('trash', 'حذف منتج'), S('batch', 'إضافة دفعة منتجات'), S('draft', 'تحويل لمسودة'), S('edit', 'تعديل بيانات'), S('move', 'نقل منتجات'),
         S('cat_add', 'إضافة قسم جديد'), S('cat_delete', 'حذف قسم'), S('cat_edit', 'تعديل قسم'),
         // a piece held from the warehouse for a new order (the automatic pull — woo-write autoPullNewOrders; 0210 gives it this rule)
@@ -168,6 +174,23 @@
       { id: 'last_active', report: true, label: 'آخر نشاط', kind: 'state', typed: 'days', states: [S('before', 'عدد الأيام قبل'), S('within', 'خلال مدة محددة')] },
       { id: 'pay', report: true, label: 'طريقة الدفع', kind: 'state', states: [S('cod', 'نقدًا عند الاستلام'), S('card', 'فيزا'), S('souhoola', 'سهولة (تسهيل نقدي)'), S('installments', 'تقسيط بنكي'), S('wallet', 'محفظة إلكترونية')] },
       { id: 'confirm', report: true, label: 'حالة التأكيد', kind: 'state', states: [S('deposit', 'بعربون'), S('nodeposit', 'بدون عربون')] }] },
+    // Safwat 6 Dec («نعمل قسم تنبيهات للرد الالي ونحط الرد الالي عنصر» — docs/superpowers/plans/2026-12-06-autoreply-alerts.md): each type
+    // its own table — «مستني موافقة» ar_approvals (to the request's approvers and the admin only), «السيستم اتعلّم» ar_learned, «الإرسال»
+    // ar_runs (the engine's log) — and «تحديث» the engine's own look at the replies and the master switch (_shared/ar-changes.js — never
+    // the activity log). The team's own things (its replies, threads and what was learned from it) reach the admin only. Never a
+    // customer's words, a reply's text or a phone in an alert
+    { id: 'autoreply', label: 'الرد الآلي', perm: 'cs.view', types: [
+      { id: 'approvals', label: 'مستني موافقة', states: [S('new', 'طلب جديد مستني موافقة', { kind: 'event', level: 'important' }),
+        S('near', 'المهلة قرّبت تخلص', { kind: 'state', level: 'critical', param: { key: 'min', label: 'قبلها بكام دقيقة', def: 10 } }),
+        S('expired', 'المهلة خلصت ومحدش وافق', { kind: 'event', level: 'critical' }),
+        S('unsaved', 'اتوافق عليه ولسه محدش داس «حفظ»', { kind: 'state', level: 'important', param: { key: 'min', label: 'بقاله أكتر من كام دقيقة', def: 30 } }),
+        S('rejected', 'اترفض', { kind: 'event', level: 'info' })] },
+      { id: 'learned', label: 'السيستم اتعلّم', states: [S('unknown', 'رسالة محدش فهمها', { kind: 'event', level: 'info' }), S('pending', 'اقتراحات مستنية قرارك', { kind: 'state', level: 'normal' })] },
+      { id: 'sending', label: 'الإرسال', states: [S('failed', 'رسالة فشلت', { kind: 'event', level: 'critical' }), S('held', 'رسايل محجوزة', { kind: 'state', level: 'important' }),
+        S('cap', 'الحد اليومي خلص على رقم', { kind: 'event', level: 'important' }), S('handoff', 'محادثة اتحوّلت لعضو من الفريق', { kind: 'event', level: 'important' }),
+        S('ext', 'المساعد الخارجي رد على محادثة', { kind: 'event', level: 'info' })] },
+      { id: 'update', label: 'تحديث', kind: 'event', states: [S('item_add', 'إضافة رد أو استفسار أو طلب'), S('item_edit', 'تعديل رد أو استفسار أو طلب'), S('item_delete', 'حذف رد أو استفسار أو طلب'),
+        S('item_on', 'تشغيل رد'), S('item_off', 'إيقاف رد'), S('live_on', 'تشغيل الرد الآلي', { level: 'important' }), S('live_off', 'إيقاف الرد الآلي', { level: 'important' })] }] },
     // perm null: each assistant's alert names the members who see that assistant (ai_agents.perm) — notify/rules.ts
     { id: 'ai', label: 'الذكاء الاصطناعي', perm: null, types: [
       // his drawing's order. `agent` = the assistant the alert comes from (its mark in the bell, its chat from the alert's popup)

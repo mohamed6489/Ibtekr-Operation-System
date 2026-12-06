@@ -3246,3 +3246,59 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **انشر `ai-images`** (workflow «Deploy functions» بـ `function = ai-images`): القايمة اللايف (`LIVE_ACTIONS` — بتتقري لعضو بيعمل كامبينات بس، والقراية اللي فشلت بتستنى ساعة)، و`video_quote` / `video_clip` على Magnific بـ `simulate_cost` والـ arguments بالطريقة (`mgArgs`)، و`campaign` بـ `end` (صورة نهاية المشهد — ملف `end-…`)، والـ Space بالطرق الأربعة (`campaignFlowNodes`)، وHiggsfield بالطريقة (`higgsfieldInput`). النسخة القديمة من الصفحة شغّالة معاه (الطرق القديمة `image` / `text` / التلاتة زي ما هي).
 2. **ادمج الـ PR** (واجهة: الكتالوج `video-tools.js` بنسختيه، `marketing.js` — الطرق والصورتين والمراجع والتكلفة —، `marketing-domain.js` — `SCENE_NEEDS` —، `video-settings.js` — الطرق وسطر القايمة اللايف و«حدّث القايمة» —، الـ adapter `marketing.js`، `marketing.css`). الموقع بيتنشر لوحده. **مفيش كتل اتعدّلت.**
 3. **اتأكد (ببلاش — مفيش مقطع تجربة):** «الإعدادات › الذكاء الاصطناعي › الفيديو»: كارت «Magnific (بكريدت الحساب)» بيقول «قايمة الموديلات من Magnific نفسه: N موديل · اتقرت …» (لو قال «الأربعة الأساسية» دوس «حدّث القايمة»)؛ «كامبين جديدة» فيها فيديو ← «طريقة الفيديو» بالترتيب الجديد، و«صورة بداية + صورة نهاية» بتطلّع خانة صورة النهاية تحت كل مشهد، و«صور + برومت» بتطلّع «الصور المرجعية»؛ وفي «المراجعة» «توليد المقاطع» على Magnific بيقول «التكلفة (من Magnific)» برقم Magnific — **ماتدوسش «ولّد»** لو مش عايز تصرف. ولو حاجة وقعت: رجّع `ai-images` لنسخته اللي قبلها من الـ workflow نفسه (صف `sync_state` الجديد مالوش أثر على النسخة القديمة).
+
+#### 2.7.211 «المنتجات › التفاصيل» في التقارير — خصائص المنتجات من الموقع (`0221` — صفوت 5 ديسمبر، `docs/superpowers/plans/2026-12-05-products-types.md` المرحلة ب)
+1. **طبّق `0221` قبل الدمج** (عمود `products.attrs` فاضي + حد شكله، و`report_spec_ok` بيقبل وضع لحد 400 حرف — إضافة بس، الكود القديم بيقرا
+   ويكتب زي ما هو). **لازم قبل نشر `woo-sync` و`woo-webhook`**: الاتنين بيكتبوا `attrs` مع كل منتج، ومن غير العمود كتابة المنتجات بتترفض.
+2. **ادمج** (الصفحة بتتنشر مع `main` — قبل `0221` بتقرا المنتجات من غير العمود، و«التفاصيل» من غير قيم الموقع).
+3. **انشر `woo-sync` ثم `woo-webhook`** (workflow «Deploy functions» بـ `function = woo-sync` ثم `woo-webhook`). قراية بس من الموقع — مفيش أي
+   كتابة جديدة على WooCommerce.
+4. **اتأكد (قراية):**
+   - `select count(*) filter (where attrs is null) as unread, count(*) filter (where attrs is not null) as read from products where trashed_at is null;`
+     ← `unread` بينزل 300 تقريبًا مع كل سحب (كل 15 دقيقة) لحد صفر (≈ 8,000 منتج = 7–10 ساعات).
+   - `select attrs from products where attrs <> '{}'::jsonb limit 5;` ← `colors` / `size` / `material` / `style` بأسامي الموقع (من غير البراند).
+   - `woo_sync_log` آخر `products` من غير `error` و`counts.attrs` بعدد اللي اتقرى.
+   - «التقارير» › «تخصيص التقارير» › «+ تقرير مخصص» › «المنتجات» › «التفاصيل»: الأوضاع الستة، وتحت «السعر» خانتين «من / لحد»، وتحت «الألوان»
+     ألوان الموقع.
+5. **`rls-live`:** `rls_products_details`.
+
+#### 2.7.212 «الرد الآلي» على الحي — المرحلة 1: الداتابيز (`0222` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md`)
+1. **طبّق `0222`** — مفيش دالة ولا صفحة بتقراه لسه (المرحلة 2 والمرحلة 3). بيعمل جداول `ar_subs` / `ar_items` / `ar_approvals` / `ar_learned` /
+   `ar_runs` / `ar_states` بصلاحياتها، و`ar_settings()` / `ar_approvals_list()` / `ar_learned_decide()`، وبيمسح القواعد والقوالب القديمة كلها
+   (القرار 4 — `cs-auto` اللي شغّال كل 5 دقايق بيلاقيها فاضية فمابيبعتش حاجة، وده نفس اللي كان بيحصل والمفتاح مقفول)، وبيضيف 12 رد سريع
+   للفريق (الـ 5 القديمة زي ما هي)، و`data_wipe_map()` / `data_cleanup()` من نسخة الحي (`0213`) + جداول الرد الآلي.
+2. **ادمج** (مفيش حاجة في الصفحة بتتغيّر — صفحة «الرد الآلي» القديمة بتعرض جداولها فاضية لحد المرحلة 2).
+3. **اتأكد (قراية):**
+   - `select (select count(*) from cs_auto_rules) as rules, (select count(*) from cs_templates) as templates, (select count(*) from cs_quick_replies) as quick;`
+     ← `0` · `0` · `17`.
+   - `select count(*) from data_wipe_map() where tbl like 'ar\_%';` ← `4`.
+4. **`rls-live`:** `rls_autoreply_live rls_wa_orders`.
+
+#### 2.7.213 «الرد الآلي» على الحي — المرحلة 2: الصفحة الحقيقية والردود الـ 197 والإعدادات (`0223` — صفوت 6 ديسمبر، نفس الخطة القرارات 8–13)
+1. **بعد `0222` بس — طبّق `0223`**: جدول `ar_hidden` (البوكسات اللي اتمسحت فاضية)، والتريجر `ar_items_first_one` («أول رسالة» واحدة لكل
+   جمهور)، و`ar_items_specs` (اللي ماشي على الافتراضي — `security invoker`)، وإشارة التغيير `autoreply` (0104) على `ar_items` / `ar_subs` /
+   `ar_hidden`، والـ 197 رد / استفسار / طلب من البروتوتايب v35 (`tools/autoreply-proto/export.mjs` — بأرقام ثابتة، `on conflict do nothing`)
+   وصف `settings` «ar» بالمفتاح الرئيسي مقفول. **مفيش أي إرسال** — المحرك المرحلة 3، والمفتاح مقفول في الصفحة لحد المرحلة 8.
+2. **ادمج** — الصفحة الجديدة (`app/js/pages/autoreply.js` على `IBAutoReply`) بتحل محل القديمة، و«الإعدادات › التشغيل › الرد الآلي» كارت
+   بتابات (منها «الردود السريعة» و«القوالب» — محرّر قوالب خدمة العملاء نفسه). قبل `0223` الصفحة بتقول «لسه ماتجهّزش» من غير أخطاء.
+3. **اتأكد (قراية):**
+   - `select aud, count(*) from ar_items group by aud order by aud;` ← `customers 48` · `makers 28` · `team 121`.
+   - `select data->>'live' as live, data->>'from' as from_, data->>'to' as to_ from settings where section = 'ar';` ← `false` · `09:00` · `22:00`.
+   - افتح «الرد الآلي» بأدمن: التلات تابات بأعدادها والكروت، و«الإعدادات › التشغيل › الرد الآلي» بيفتح بلينكه.
+4. **`rls-live`:** `rls_autoreply_seed rls_autoreply_live`.
+
+#### 2.7.214 «الرد الآلي» عنصر في التنبيهات — قسم في الجرس بأنواعه وأوضاعه (`0224` — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-alerts.md`)
+1. **انشر `notify` الأول** (الكتالوج بالعنصر `autoreply`، ومصادره في `notify/rules.ts` على `ar_approvals` / `ar_learned` / `ar_runs`، واللقطة
+   `_shared/ar-changes.js` — `sync_state` «ar_snapshot» / «ar_changes»). أول لفّة بتحفظ اللقطة من غير تنبيهات؛ قبل `0224` مفيش قاعدة
+   على العنصر فمفيش حاجة بتتكتب.
+2. **وبعدها طبّق `0224`**: القسم الرئيسي «الرد الآلي» (أيقونة `bot`) بعد «الرسائل» على طول (اللي بعده بيتأخر واحد)، وتحته «مستني موافقة» ·
+   «السيستم اتعلّم» · «الإرسال» · «تحديث»، و19 قاعدة — قاعدة لكل وضع — على الجرس بس، شغّالة، للإدارة وخدمة العملاء (و«مستني موافقة» +
+   العمليات والشحن ومتابعة المبتكرين)، «لحظي» ما عدا «اقتراحات مستنية قرارك» 10:00 ص. بيتعاد من غير تكرار.
+3. **ادمج** — الصفحة (الكتالوج ونسخة التقارير في «الإجراءات الذكية» — `IBAgentReady.READERS` و`FETCH.autoreply`).
+4. **اتأكد (قراية):**
+   - `select m.name, m.sort from notif_sections m where parent_id is null order by sort;` ← «الرد الآلي» بعد «الرسائل» على طول.
+   - `select s.name, count(*) from notif_rules r join notif_sections s on s.id = r.section_id where r.element = 'autoreply' group by s.name;` ←
+     مستني موافقة 5 · السيستم اتعلّم 2 · الإرسال 5 · تحديث 7.
+   - `select value from sync_state where key = 'ar_snapshot';` بعد لفّة `notify` ← لقطة فيها `i` بأرقام الردود الـ 197 (أسامي وبصمات بس).
+   - المحرك (المرحلة 3) لسه ماشتغلش، فـ «مستني موافقة» و«الإرسال» و«السيستم اتعلّم» فاضيين لحد ما يشتغل؛ «تحديث» بيشتغل على طول.
+5. **`rls-live`:** `rls_autoreply_alerts`.

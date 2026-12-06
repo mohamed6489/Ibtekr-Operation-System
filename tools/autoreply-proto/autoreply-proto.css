@@ -1,0 +1,804 @@
+/* «الرد الآلي» — بروتوتايب النسخة التانية: القطع القليلة اللي الكيت مالوش ليها كلاس، على ألوان السيستم ومقاساته (المتغيرات بس).
+   الباقي كله كلاسات السيستم نفسها: .nr-main / .nr-sub / .nr-rule (التنبيهات)، .nr-modal / .nr-sec / .nr-side (فورم التنبيه)،
+   .cs-msgs / .brow / .bub (صندوق الرسايل)، .set-card / .set-wrap (الإعدادات)، .cards / .kpi، .drawer-h / .dcard. */
+#pg-autoreply .ar-kpis{margin-bottom:4px}
+.ar-body{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ar-tools{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ar-tools>.subtabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.ar-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.ar-bar .search-field{flex:1 1 280px;min-width:0;max-width:none}
+.ar-bar .search-field input{font-size:14px}
+.ar-bar>.subtabs{flex:none}
+.ar-all{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--color-text-secondary);white-space:nowrap;flex:none}
+.ar-found{display:flex;align-items:center;gap:8px;color:var(--color-text-secondary)}
+.ar-p{margin:0}
+
+/* the replies' card: the checkbox, the main column, the switch and ⋮ — the edge says what the reply does, with its badge */
+.ar-main .nr-main-h{row-gap:10px}
+.ar-legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12px;color:var(--color-text-secondary)}
+.ar-lg{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.ar-lg i{display:inline-block;inline-size:4px;block-size:14px;border-radius:2px;background:var(--color-border-default)}
+.ar-lg.src-data i{background:var(--color-brand-default)}
+.ar-lg.src-req i{background:var(--color-warning-base)}
+.ar-lg.src-human i{background:var(--color-error-base)}
+.nr-rule.ar-rule{grid-template-columns:auto minmax(0,1fr) auto auto;align-items:start}
+.nr-rule.ar-rule.ar-cmd{grid-template-columns:minmax(0,1fr) auto auto}
+.ar-rule>.cb{margin-top:2px}
+.ar-rule>.nr-rule-side,.ar-rule>.pop-anchor{align-self:start}
+.nr-rule.ar-rule.src-data{border-inline-start-color:var(--color-brand-default)}
+.nr-rule.ar-rule.src-text{border-inline-start-color:var(--color-border-default)}
+.nr-rule.ar-rule.src-req{border-inline-start-color:var(--color-warning-base)}
+.nr-rule.ar-rule.src-human{border-inline-start-color:var(--color-error-base)}
+.nr-rule.ar-rule.flash{animation:ar-flash 2.4s ease-out 1}
+@keyframes ar-flash{0%,45%{box-shadow:0 0 0 3px var(--color-chart-2)}100%{box-shadow:var(--shadow-card)}}
+@media (prefers-reduced-motion:reduce){.nr-rule.ar-rule.flash{animation:none;box-shadow:0 0 0 3px var(--color-chart-2)}}
+.ar-sep{color:var(--color-text-secondary);font-size:12px}
+.nr-part.ar-gen{background:var(--color-brand-subtle-bg);color:var(--color-brand-default);font-weight:600}
+.ar-dcount{background:transparent}
+.ar-add.btn{background:transparent;border:1px solid var(--color-brand-default);color:var(--color-brand-default)}
+.ar-add.btn:hover{background:var(--color-bg-hover);color:var(--color-brand-default)}
+.ar-prev{display:flex;flex-direction:column;gap:8px;padding:8px 12px;border:1px dashed var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base);font-size:13px;line-height:1.75}
+.ar-prev-t{overflow-wrap:anywhere}
+.ar-var{display:inline-block;padding:0 6px;margin:0 1px;border-radius:4px;background:var(--color-brand-subtle-bg);color:var(--color-brand-default);font-size:12px;font-weight:700;line-height:20px;white-space:nowrap}
+.ar-choices{display:flex;flex-wrap:wrap;gap:6px}
+.ar-choice{display:inline-flex;align-items:center;padding:0 10px;border:1px solid var(--color-brand-default);border-radius:999px;color:var(--color-brand-default);background:var(--color-bg-base);font-size:12px;font-weight:600;line-height:22px;white-space:nowrap}
+
+/* «شكل المحادثة» and every chat preview: the inbox's bubbles in a card */
+.ar-tree{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px;align-items:start}
+.ar-col{padding:0;overflow:hidden}
+.ar-col-h{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--color-bg-tint);border-bottom:1px solid var(--color-border-subtle)}
+.cs-msgs.ar-msgs{flex:none;min-height:0;overflow:visible;padding:12px;gap:8px;background:var(--color-bg-container)}
+.ar-msgs .bub{max-width:88%}
+.ar-msgs .brow.ar-off .bub{opacity:.6}
+.ar-wa{display:flex;flex-direction:column;margin:4px -12px -4px;border-top:1px solid var(--color-border-subtle)}
+.ar-wa-b{display:flex;align-items:center;justify-content:center;gap:4px;min-height:34px;padding:4px 10px;border:0;border-bottom:1px solid var(--color-border-subtle);background:transparent;color:var(--color-brand-default);font:inherit;font-size:13px;font-weight:700;text-align:center}
+.ar-wa-b:last-child{border-bottom:0}
+button.ar-wa-b{cursor:pointer}
+button.ar-wa-b:hover:not(:disabled){background:var(--color-bg-hover)}
+button.ar-wa-b:disabled{opacity:.5;cursor:default}
+.ar-sys{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 8px;align-self:center;max-width:94%;padding:6px 12px;border:1px solid var(--color-warning-border);border-radius:999px;background:var(--color-warning-bg);color:var(--color-orange-text);font-size:12px;font-weight:600;text-align:center}
+.ar-sys.done{opacity:.7}
+.ar-sys-acts{display:inline-flex;gap:6px;flex-wrap:wrap}
+.ar-phone{border-radius:10px;border:1px solid var(--color-border-subtle)}
+
+/* «إضافة رد» — the alert form's popup; a few rows of its own */
+.ar-form .ar-opts2 .radios{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ar-kws{gap:6px}
+.ar-sugg .chip,.ar-varbar .chip,.ar-tries .chip{height:28px;padding:0 10px;font-size:12px}
+.ar-varbtn{color:var(--color-brand-default);font-weight:700}
+/* «اكتب بالذكاء الاصطناعي» inside «نص الرد» — the studio's sparkle (.fl-inwrap.is-area / .fl-rw-in); the box leaves it room at its end */
+.ar-inwrap>textarea{width:100%;padding-inline-end:38px}
+@media (pointer:coarse){.ar-inwrap>.fl-rw-in{width:36px;height:36px}.ar-inwrap>textarea{padding-inline-end:46px}}
+.ar-choices-f{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--color-border-subtle)}
+.ar-ch-h{display:flex;flex-direction:column;gap:2px}
+.ar-ch-row{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr) auto;gap:8px;align-items:end;padding:8px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-container)}
+/* every row's fields keep their names for a screen reader; on the rows after the first they are shown once, above the first row */
+.ar-ch-row.ar-ch-more .field>label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ar-ch-miss{grid-column:1/-1;display:flex;align-items:center;gap:6px;margin:0;color:var(--color-warning-text)}
+.ar-ch-row .field{max-width:none;margin:0}
+.ar-ch-row>.icon-btn{margin-bottom:4px}
+
+/* «جرّب المحادثة» */
+.ar-sim{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.ar-sim-chat{display:flex;flex-direction:column;padding:0;overflow:hidden;height:clamp(380px,calc(80vh - 190px),620px)}
+.ar-sim-h{display:flex;flex-direction:column;gap:8px;padding:10px 14px;border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-base)}
+.ar-sim-hr{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;min-width:0}
+.ar-sim-who{display:flex;flex-direction:column;line-height:1.3}
+.ar-sim-msgs.cs-msgs{flex:1 1 auto;min-height:0;height:auto;overflow-y:auto}
+.ar-sim-in{display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--color-border-subtle);background:var(--color-bg-base)}
+.ar-sim-input{flex:1;min-width:0;height:40px;padding:0 14px;border:1px solid var(--color-border-default);border-radius:999px;background:var(--color-bg-base);font:inherit;font-size:16px}
+.ar-sim-input:focus{outline:2px solid var(--color-border-focus);outline-offset:-1px}
+.ar-log{margin:0;padding-inline-start:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.6}
+.ar-sim-foot{margin-inline-end:auto;align-self:center}
+@media (min-width:1100px){.ar-sim{grid-template-columns:minmax(0,1fr) 320px}}
+
+/* «مستني موافقة» */
+.ar-pends{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:16px;align-items:start}
+.ar-pend{display:flex;flex-direction:column;padding:0;overflow:hidden;border-inline-start:4px solid var(--color-warning-base)}
+.ar-pend-h{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--color-border-subtle)}
+.ar-pend .cs-msgs.ar-msgs{border-bottom:1px solid var(--color-border-subtle)}
+.ar-pend-f{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px}
+
+/* الفريق */
+.ar-team{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.ar-team-main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ar-team-side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.ar-who{padding-block:4px}
+.ar-cmds{padding:0}
+@media (min-width:1100px){.ar-team{grid-template-columns:minmax(0,1fr) 340px}.ar-team-side{position:sticky;top:calc(var(--topbar-h,64px) + 12px)}}
+
+/* التقارير */
+.ar-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+
+/* «السيستم مافهمهاش» */
+.ar-unm-meta{display:flex;align-items:center;gap:6px;color:var(--color-text-secondary)}
+.ar-unm-acts{display:flex;flex-wrap:wrap;gap:6px}
+
+/* «الإعدادات › الرد الآلي» */
+.ar-set .set-body{display:flex;flex-direction:column;gap:16px}
+.ar-chname{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ar-cap{inline-size:96px;height:32px}
+.ar-cap input{inline-size:100%;text-align:center}
+.ar-handoff{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--color-border-subtle)}
+.ar-code{padding:1px 6px;border-radius:4px;background:var(--color-bg-tint);font-size:12px}
+
+@media (max-width:1023px){.ar-grid2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:767px){
+  .nr-rule.ar-rule{grid-template-columns:auto minmax(0,1fr) auto;padding:12px}
+  .ar-rule>.nr-rule-main{grid-column:1/-1;grid-row:2}
+  .ar-rule>.nr-rule-side{grid-row:1;grid-column:2;justify-self:start}
+  .ar-rule>.pop-anchor{position:static;grid-row:1;grid-column:3}
+  .nr-rule.ar-rule.ar-cmd{grid-template-columns:minmax(0,1fr) auto}
+  .ar-cmd>.nr-rule-main{grid-row:2;grid-column:1/-1}
+  .ar-cmd>.nr-rule-side{grid-row:1;grid-column:1}
+  .ar-cmd>.pop-anchor{grid-row:1;grid-column:2}
+  .ar-main .ar-legend{flex-basis:100%}
+  .ar-bar .search-field{flex-basis:100%;order:-1}
+  .ar-ch-row{grid-template-columns:minmax(0,1fr) auto}
+  .ar-ch-row>.field:nth-child(2),.ar-ch-row>.field:nth-child(3),.ar-ch-row>.field:nth-child(4){grid-column:1/-1}
+  .ar-ch-row>.icon-btn{grid-column:2;grid-row:1}
+  .ar-ch-row.ar-ch-more .field>label{position:static;width:auto;height:auto;overflow:visible;clip:auto}
+  .ar-form .ar-opts2 .radios{grid-template-columns:minmax(0,1fr)}
+  .ar-pend-f .btn{flex:1 1 auto}
+  .ar-sim-chat{height:clamp(380px,calc(100dvh - 340px),560px)}
+  .ar-sim-ctl{flex-wrap:nowrap}
+  .ar-sim-ctl>.subtabs{flex:0 1 auto;width:auto;min-width:0}
+  .ar-sim-in{gap:4px;padding:8px}
+}
+@media (pointer:coarse){.ar-wa-b{min-height:44px}.ar-sugg .chip,.ar-varbar .chip,.ar-tries .chip{height:36px}}
+/* v6 (Safwat 5 Dec): the team's replies like the makers' — a request the member confirms (gold edge), its steps, the settings' tabs */
+.ar-lg.src-act i{background:var(--color-action-default)}
+.nr-rule.ar-rule.src-act{border-inline-start-color:var(--color-action-default)}
+.ar-opts3 .radios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ar-notes{display:flex;flex-direction:column;gap:8px}
+.ar-steps{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px;counter-reset:ar-step}
+.ar-steps li{counter-increment:ar-step;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 10px 2px 6px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);font-size:13px;color:var(--color-text-secondary)}
+.ar-steps li::before{content:counter(ar-step);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--color-brand-default);color:var(--color-bg-base);font-size:11px;font-weight:700;flex:none}
+.ar-steps li:last-child{border-color:var(--color-action-default);color:var(--color-text-primary)}
+.ar-steps-f{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px dashed var(--color-border-default);border-radius:8px;background:var(--color-bg-base)}
+.ar-agent-help{align-self:end;margin:0 0 10px}
+.ar-set [data-ars-tabs]{margin:4px 0 12px}
+@media (max-width:767px){.ar-opts3 .radios{grid-template-columns:minmax(0,1fr)}.ar-agent-help{margin:0}}
+/* the reply in steps (Safwat 5 Dec — his drawing: five numbered circles on top, the first on the right and filled) */
+.ar-stepper{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:2px 0 14px;border-bottom:1px solid var(--color-border-subtle)}
+.ar-stepper ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:start}
+.ar-stp{position:relative;display:flex;justify-content:center;min-width:0}
+.ar-stp::before{content:'';position:absolute;top:21px;inset-inline-start:calc(-50% + 24px);inset-inline-end:calc(50% + 24px);height:2px;border-radius:2px;background:var(--color-border-subtle)}
+.ar-stp:first-child::before{display:none}
+.ar-stp.on::before,.ar-stp.done::before{background:var(--color-brand-default)}
+.ar-stp>button{appearance:none;border:0;background:none;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:44px;min-height:44px;padding:2px 4px;text-align:center;max-width:100%}
+.ar-stp>button:disabled{cursor:default}
+.ar-stp>button:focus-visible{outline:none}
+.ar-stp>button:focus-visible .ar-stp-n{outline:2px solid var(--color-border-focus);outline-offset:3px}
+.ar-stp-n{display:grid;place-items:center;inline-size:40px;block-size:40px;border-radius:50%;border:2px solid var(--color-border-subtle);background:var(--color-bg-container);color:var(--color-text-secondary);font-weight:700;font-size:15px;transition:background .15s,border-color .15s,color .15s}
+.ar-stp.on .ar-stp-n{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-bg-base)}
+.ar-stp.done .ar-stp-n{background:var(--color-bg-base);border-color:var(--color-brand-default);color:var(--color-brand-default)}
+.ar-stp.bad .ar-stp-n{border-color:var(--color-error-base);color:var(--color-error-base);background:var(--color-error-bg)}
+.ar-stp>button:not(:disabled):hover .ar-stp-n{border-color:var(--color-brand-default)}
+.ar-stp-t{font-size:13px;line-height:1.35;color:var(--color-text-secondary);overflow-wrap:anywhere}
+.ar-stp.on .ar-stp-t{color:var(--color-text-primary);font-weight:700}
+.ar-stp.bad .ar-stp-t{color:var(--color-error-text)}
+.ar-stp-now{display:none;margin:0;text-align:center;color:var(--color-text-secondary)}
+.ar-wizard .modal-f .grow{flex:1}
+@media (prefers-reduced-motion:reduce){.ar-stp-n{transition:none}}
+@media (max-width:767px){
+  .ar-stp-n{inline-size:34px;block-size:34px;font-size:14px}
+  .ar-stp::before{top:18px;inset-inline-start:calc(-50% + 21px);inset-inline-end:calc(50% + 21px)}
+  .ar-stp-t{display:none}
+  .ar-stp-now{display:block;font-weight:700;color:var(--color-text-primary)}
+  .ar-wizard .modal-f .grow{display:none}
+}
+
+/* an edited reply in tabs (Safwat 5 Dec — «لو تعديل المفروض يبقا الشكل تابس … لكن الخطوات في حالة الاضافة»): the system's tabs across the
+   form, a tab with something missing marked with a red dot */
+.ar-ftabs{grid-column:1/-1;margin:0 0 4px}
+.ar-ftabs [role=tab].bad{position:relative}
+.ar-ftabs [role=tab].bad::after{content:'';position:absolute;top:6px;inset-inline-end:2px;inline-size:8px;block-size:8px;border-radius:50%;background:var(--color-error-base)}
+
+/* v9 (Safwat 5 Dec — «ردود ذكية · استفسارات ذكية · طلبات ذكية» under الفريق · العملاء · المبتكرين, on the system's own elements;
+   keywords in Arabic and English, the reply in the message's language) */
+.ar-kinds{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;min-width:0}
+.ar-kinds>.subtabs{flex:none;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.ar-kind-note{display:inline-flex;align-items:flex-start;gap:6px;flex:1 1 280px;min-width:0;color:var(--color-text-secondary);line-height:1.6}
+.ar-kind-note>.ic{flex:none;margin-top:3px;color:var(--color-brand-default)}
+.ar-en-tag{display:inline-flex;align-items:center;padding:0 6px;border:1px solid var(--color-border-default);border-radius:4px;font-size:11px;font-weight:700;line-height:18px;color:var(--color-text-secondary);direction:ltr}
+.ar-prev-en{padding-top:6px;border-top:1px dashed var(--color-border-subtle);color:var(--color-text-secondary);text-align:left;overflow-wrap:anywhere}
+.ar-after-line{display:flex;align-items:center;gap:6px;color:var(--color-text-secondary)}
+.ar-more{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 2px 0;color:var(--color-text-secondary)}
+.ar-more .chip{height:28px;padding:0 10px;font-size:12px}
+.ar-lg.src-link i{background:var(--color-chart-4)}
+.nr-rule.ar-rule.src-link{border-inline-start-color:var(--color-chart-4)}
+.ar-pend.ar-pend-team{border-inline-start-color:var(--color-action-default)}
+/* the form */
+.ar-kw-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ar-kw-col{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-container)}
+.ar-kw-h{display:flex;align-items:center;gap:8px}
+.ar-kw-col .field{max-width:none;margin:0}
+.ar-about{display:flex;align-items:center;gap:6px}
+.ar-about>.ic{flex:none;color:var(--color-brand-default)}
+.ar-first{align-self:end;padding-bottom:8px}
+.ar-after{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--color-border-subtle)}
+.ar-form .nr-side-h .subtabs{margin-inline-start:auto;flex:none}
+.ar-form .nr-side-h .subtabs .subtab{min-height:28px;padding:0 10px;font-size:12px}
+.ar-form .nr-side-h{flex-wrap:wrap}
+/* «اللي مالوش رد» and «الكلمات المفتاحية» in the settings */
+.ar-unk-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;counter-reset:ar-unk}
+.ar-unk-steps li{counter-increment:ar-unk;position:relative;display:flex;flex-direction:column;gap:2px;padding-inline-start:38px;min-height:28px}
+.ar-unk-steps li::before{content:counter(ar-unk);position:absolute;inset-inline-start:0;top:0;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--color-brand-default);color:var(--color-bg-base);font-weight:700;font-size:13px}
+.ar-unk-to{display:flex;flex-direction:column;gap:8px}
+.ar-unk-row{display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end}
+.ar-unk-row>b{align-self:center}
+.ar-unk-row .field{max-width:none;margin:0}
+@media (max-width:767px){
+  .ar-kw-cols{grid-template-columns:minmax(0,1fr)}
+  .ar-unk-row{grid-template-columns:minmax(0,1fr)}
+  .ar-kind-note{flex-basis:100%}
+}
+
+/* v10 (Safwat 5 Dec) — «اكتب بالذكاء الاصطناعي» on top of the words and the answer */
+.ar-aibar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-tint)}
+.ar-aibar-ic{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:999px;background:var(--color-bg-container);color:var(--color-warning-base);flex:none}
+.ar-aibar-t{flex:1 1 220px;min-width:0;color:var(--color-text-secondary);line-height:1.5}
+.ar-aibar .btn{flex:none}
+.nr-role.ar-kw-ai{background:var(--color-warning-bg);color:var(--color-warning-text,#8a5a00);border:1px solid var(--color-warning-border);line-height:22px}
+.nr-role.ar-kw-ai>.ic{width:12px;height:12px;margin-inline-end:-4px;color:var(--color-warning-base)}
+.ar-ainote{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;color:var(--color-text-secondary)}
+.ar-ainote>.ic{color:var(--color-warning-base)}
+.ar-ainote>span{flex:1 1 200px;min-width:0}
+/* «القنوات»: a card per linked platform with its channels, and the platforms not linked yet greyed under them */
+.ar-chpick{display:flex;flex-direction:column;gap:12px}
+.ar-plats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.ar-plat{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px 12px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-container)}
+.ar-plat.on{border-color:var(--color-brand-default)}
+.ar-plat-h{display:flex;align-items:center;gap:8px;min-width:0}
+.ar-plat-ic{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--color-bg-base);color:var(--color-brand-default);flex:none}
+.ar-plat-ic>.ic{width:18px;height:18px}
+.ar-plat-t{display:flex;flex-direction:column;min-width:0}
+.ar-plat-t b{line-height:1.3}
+.ar-plat-chs{display:flex;flex-direction:column;gap:8px}
+.ar-plat-ch{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ar-plat-ch>.t-small{padding-inline-start:28px;line-height:1.4}
+.ar-plat-f{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--color-border-subtle);padding-top:6px}
+.ar-soon{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px dashed var(--color-border-default);border-radius:8px}
+.ar-soon-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}
+.ar-soon-g{display:flex;flex-wrap:wrap;gap:6px}
+.ar-soon-p{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid var(--color-border-subtle);border-radius:999px;background:transparent;color:var(--color-text-secondary);font:inherit;font-size:13px;cursor:pointer}
+.ar-soon-p:hover{background:var(--color-bg-hover)}
+.ar-soon-p:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}
+.ar-soon-p>.ic:last-child{width:12px;height:12px;opacity:.75}
+.ar-auds{display:inline-flex;flex-wrap:wrap;gap:4px}
+@media (pointer:coarse){.ar-soon-p{height:44px}}
+@media (max-width:767px){.ar-aibar .btn{width:100%;justify-content:center}}
+
+/* v11 (Safwat 5 Dec) — an inquiry's العنصر › نوع البيانات › الوضع in one box, like the report's popup */
+.ar-askbox{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
+.ar-askbox .row.cols3{margin:0}
+.ar-askbox .ar-p{margin:0}
+
+
+/* v15 (Safwat 5 Dec — «راجع تصميم البوب اب لإضافة رد او استفسار او طلب و اعيد تصميمهم بشكل احترافي ومنظم»): one builder for the three.
+   A fixed height (the system's 80%), the steps / tabs in one slim row, then two panes that scroll each on its own — the step on the right,
+   «شكله عند …» and «الملخص» always in view on the left. A step = its head, then groups split by a thin line (no box inside a box);
+   option cards with an icon; the message one editor with «عربي / English» on its head and «ضيف متغير» / the AI under it. */
+.modal.arx-modal{inline-size:min(1160px,calc(100vw - 32px));max-inline-size:none;block-size:80vh;block-size:80dvh}
+.arx-modal .modal-h{gap:12px}
+.arx-modal .modal-h h2{flex:none;max-inline-size:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arx-hchips{display:inline-flex;align-items:center;gap:6px;margin-inline-end:auto;min-width:0;overflow:hidden}
+.arx-hchip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);font-size:12.5px;font-weight:600;white-space:nowrap}
+.arx-hchip.k{background:transparent;border:1px solid var(--color-border-default);color:var(--color-text-primary)}
+.arx-hchip .ic{width:13px;height:13px;flex:none}
+.arx-modal .modal-b{flex:1 1 auto;padding:0;gap:0;overflow:hidden;background:var(--color-bg-base)}
+.arx{flex:1;min-height:0;display:flex;flex-direction:column}
+.arx-nav{flex:none;padding:6px 20px;border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-base)}
+.arx-nav .ar-ftabs{margin:0}
+.arx-panes{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+.arx-main{min-height:0;overflow-y:auto;scrollbar-width:thin;padding:20px 24px 32px;display:flex;flex-direction:column;gap:20px}
+.arx-side{min-height:0;overflow-y:auto;scrollbar-width:thin;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--color-bg-layout);border-inline-start:1px solid var(--color-border-subtle)}
+/* the steps: a circle and the name inline, a line between them */
+.arx-steps ol{list-style:none;margin:0;padding:0;display:flex;align-items:center}
+.arx-step{display:flex;align-items:center;min-width:0;flex:1 1 0}
+.arx-step:last-child{flex:0 1 auto}
+.arx-step:not(:last-child)::after{content:'';flex:1 1 auto;min-width:10px;height:2px;margin-inline:8px;border-radius:2px;background:var(--color-border-subtle)}
+.arx-step.done:not(:last-child)::after,.arx-step.on:not(:last-child)::after{background:linear-gradient(to left,var(--color-brand-default),var(--color-border-subtle))}
+.arx-step.done:not(:last-child)::after{background:var(--color-brand-default)}
+.arx-step>button{appearance:none;flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;border:0;background:none;font:inherit;color:var(--color-text-secondary);cursor:pointer;border-radius:8px}
+.arx-step>button:disabled{cursor:default}
+.arx-step>button:not(:disabled):hover .arx-step-n{border-color:var(--color-brand-default)}
+.arx-step>button:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}
+.arx-step-n{display:inline-grid;place-items:center;inline-size:26px;block-size:26px;border-radius:50%;border:1.5px solid var(--color-border-default);background:var(--color-bg-base);font-size:12.5px;font-weight:700;flex:none;transition:background .15s,border-color .15s,color .15s}
+.arx-step-n .ic{width:13px;height:13px}
+.arx-step-t{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arx-step.on .arx-step-n{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-bg-base)}
+.arx-step.on .arx-step-t{color:var(--color-text-primary);font-weight:700}
+.arx-step.done .arx-step-n{border-color:var(--color-brand-default);color:var(--color-brand-default)}
+.arx-step.done .arx-step-t{color:var(--color-text-primary)}
+.arx-step.bad .arx-step-n{border-color:var(--color-error-base);color:var(--color-error-base);background:var(--color-error-bg)}
+.arx-step.bad .arx-step-t{color:var(--color-error-text)}
+@media (prefers-reduced-motion:reduce){.arx-step-n{transition:none}}
+/* a step's head and its groups */
+.arx-head{display:flex;align-items:flex-start;gap:12px}
+.arx-head-ic{display:inline-grid;place-items:center;inline-size:36px;block-size:36px;border-radius:10px;background:var(--color-brand-subtle-bg,#efe3cb);color:var(--color-brand-default);flex:none}
+.arx-head-ic .ic{width:18px;height:18px}
+.arx-head-t{min-width:0}
+.arx-head h3{margin:0;font-size:17px;line-height:1.4;color:var(--color-text-primary)}
+.arx-head p{margin:2px 0 0;font-size:13px;line-height:1.6;color:var(--color-text-secondary)}
+.arx-grp{display:flex;flex-direction:column;gap:14px;min-width:0}
+.arx-grp:not(.panel)+.arx-grp:not(.panel),[data-ar-choices]>.arx-grp,.arx-grp+[data-ar-choices]>.arx-grp{padding-top:20px;border-top:1px solid var(--color-border-subtle)}
+.arx-grp.panel{padding:16px;border-radius:12px;background:var(--color-bg-container)}
+.arx-grp-h{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.arx-grp-h>b{font-size:14.5px;line-height:24px;color:var(--color-text-primary)}
+.arx-grp-note{flex:1 1 100%;font-size:12.5px;line-height:1.6;color:var(--color-text-secondary)}
+.arx-grp .field,.arx-row2 .field,.arx-row3 .field{max-width:none;margin:0}
+.arx-field{display:flex;flex-direction:column;gap:8px;min-width:0}
+.arx-label{font-size:14px;line-height:24px;font-weight:500;color:var(--color-text-primary)}
+.arx-req{color:var(--color-error-base)}
+.arx-row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}
+.arx-row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px;align-items:start}
+.arx-row2.arx-short{max-inline-size:420px}
+.arx-mid{align-self:center}
+.arx-help{margin:0;font-size:12.5px;line-height:1.6;color:var(--color-text-secondary)}
+.arx-agent{display:flex;align-items:center;gap:6px;margin:0;font-size:12.5px;line-height:1.6;color:var(--color-text-secondary)}
+.arx-agent>.ic{flex:none;color:var(--color-brand-default)}
+.arx-warn{display:flex;align-items:flex-start;gap:6px;margin:0;padding:8px 10px;border-radius:8px;background:var(--color-warning-bg);color:var(--color-warning-text,#8a5a00);font-size:12.5px;line-height:1.6}
+.arx-warn>.ic{flex:none;margin-top:3px}
+.arx-first{align-self:end;min-block-size:44px;display:flex;align-items:center}
+/* option cards */
+.arx-cards{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:10px}
+.arx-card{position:relative;display:flex;align-items:flex-start;gap:10px;min-height:64px;padding:12px;padding-inline-end:30px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base);font:inherit;color:inherit;text-align:start;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.arx-cards.plain .arx-card{min-height:52px}
+.arx-card:hover{background:var(--color-bg-hover);border-color:var(--color-border-default)}
+.arx-card:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}
+.arx-card.on{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg,#efe3cb);box-shadow:inset 0 0 0 1px var(--color-brand-default)}
+.arx-card-ic{display:inline-grid;place-items:center;inline-size:32px;block-size:32px;border-radius:8px;background:var(--color-bg-container);color:var(--color-brand-default);flex:none;transition:background .15s,color .15s}
+.arx-card-ic .ic{width:16px;height:16px}
+.arx-card.on .arx-card-ic{background:var(--color-brand-default);color:var(--color-bg-base)}
+.arx-card-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.arx-card-t b{font-size:14px;line-height:1.4}
+.arx-card-t span{font-size:12px;line-height:1.5;color:var(--color-text-secondary)}
+.arx-card-ok{position:absolute;top:10px;inset-inline-end:10px;display:none;color:var(--color-brand-default)}
+.arx-card-ok .ic{width:14px;height:14px}
+.arx-card.on .arx-card-ok{display:inline-flex}
+@media (prefers-reduced-motion:reduce){.arx-card,.arx-card-ic{transition:none}}
+/* the AI's offer on top of a step */
+.arx-ai{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 12px;border:1px solid var(--color-warning-border);border-radius:10px;background:var(--color-warning-bg)}
+.arx-ai-ic{display:inline-grid;place-items:center;inline-size:30px;block-size:30px;border-radius:50%;background:var(--color-bg-base);color:var(--color-warning-base);flex:none}
+.arx-ai-t{flex:1 1 240px;min-width:0;font-size:13px;line-height:1.6;color:var(--color-text-primary)}
+.arx-ai .btn{flex:none}
+/* the words: a box per language, the words in it and the next one typed at its end */
+.arx-kws{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.arx-kw{display:flex;flex-direction:column;gap:8px;min-width:0}
+.arx-kw-h{display:flex;align-items:center;gap:8px}
+.arx-kw-h label{font-size:14px;line-height:24px;font-weight:500}
+.arx-tok{display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:6px;min-block-size:96px;padding:8px;border:1px solid var(--color-border-default);border-radius:10px;background:var(--color-bg-base);cursor:text}
+.arx-tok:focus-within{border-color:var(--color-brand-default);box-shadow:0 0 0 3px rgba(0,86,66,.12)}
+.arx-tok.bad{border-color:var(--color-error-base)}
+.arx-chip{display:inline-flex;align-items:center;gap:4px;height:28px;padding-inline:10px 4px;border-radius:999px;background:var(--color-brand-default);color:var(--color-bg-base);font-size:13px;font-weight:600;max-inline-size:100%}
+.arx-chip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arx-chip .x{display:inline-grid;place-items:center;inline-size:22px;block-size:22px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;flex:none}
+.arx-chip .x .ic{width:12px;height:12px}
+.arx-chip .x:hover{background:rgba(255,255,255,.18)}
+.arx-chip .x:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:1px}
+.arx-chip.ai{background:var(--color-warning-bg);color:var(--color-warning-text,#8a5a00);border:1px solid var(--color-warning-border)}
+.arx-chip.ai>.ic{width:12px;height:12px;color:var(--color-warning-base)}
+.arx-chip.ai .x:hover{background:rgba(0,0,0,.06)}
+.arx-tok-in{flex:1 1 140px;min-inline-size:110px;height:30px;padding:0 4px;border:0;outline:0;background:transparent;font:inherit;font-size:14px;color:inherit}
+.arx-sugg{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:var(--color-text-secondary)}
+.arx-sugg-b{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border:1px dashed var(--color-border-default);border-radius:999px;background:transparent;font:inherit;font-size:12.5px;color:var(--color-text-primary);cursor:pointer}
+.arx-sugg-b .ic{width:12px;height:12px;color:var(--color-brand-default)}
+.arx-sugg-b:hover{background:var(--color-bg-hover);border-style:solid}
+.arx-sugg-b:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:1px}
+/* the message: one editor */
+.arx-edw{display:flex;flex-direction:column;gap:6px}
+.arx-ed{display:flex;flex-direction:column;border:1px solid var(--color-border-default);border-radius:10px;background:var(--color-bg-base)}
+.arx-ed:focus-within{border-color:var(--color-brand-default);box-shadow:0 0 0 3px rgba(0,86,66,.12)}
+.arx-ed.bad{border-color:var(--color-error-base)}
+.arx-ed-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:6px 8px 6px 12px;border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-container);border-radius:10px 10px 0 0}
+.arx-ta{display:block;inline-size:100%;min-block-size:124px;padding:12px 14px;border:0;outline:0;resize:vertical;font:inherit;font-size:14.5px;line-height:1.8;background:transparent;color:inherit}
+.arx-ed-tools{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px 6px;border-top:1px solid var(--color-border-subtle);background:var(--color-bg-container);border-radius:0 0 10px 10px}
+.arx-langs{display:inline-flex;padding:2px;border-radius:8px;background:var(--color-bg-layout);border:1px solid var(--color-border-subtle)}
+.arx-lang{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:13px;color:var(--color-text-secondary);cursor:pointer}
+.arx-lang.on{background:var(--color-bg-base);color:var(--color-text-primary);font-weight:700;box-shadow:0 1px 2px rgba(46,42,27,.14)}
+.arx-lang:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:1px}
+.arx-opt{font-size:11px;font-weight:400;color:var(--color-text-secondary)}
+.arx-varwrap{position:relative;display:inline-flex}
+.arx-tool{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--color-text-primary);font:inherit;font-size:13px;cursor:pointer}
+.arx-tool:hover,.arx-tool[aria-expanded=true]{background:var(--color-bg-hover);border-color:var(--color-border-subtle)}
+.arx-tool:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:1px}
+.arx-tool .ic{width:14px;height:14px}
+.arx-tool.ai .ic{color:var(--color-warning-base)}
+.arx-brace{font-weight:700;color:var(--color-brand-default);direction:ltr;unicode-bidi:isolate;letter-spacing:-.5px}
+.arx-count{padding-inline:6px;font-size:12px;color:var(--color-text-secondary)}
+.arx-varmenu{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:30;width:max-content;min-inline-size:290px;max-inline-size:min(340px,90vw);overflow-y:auto;padding:6px;background:var(--color-bg-elevated);border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm);box-shadow:var(--shadow-popover)}
+.arx-varlist{max-block-size:320px;overflow-y:auto;overscroll-behavior:contain}
+.arx-varg+.arx-varg{margin-top:4px;padding-top:4px;border-top:1px solid var(--color-border-subtle)}
+.arx-varg-h{display:block;padding:6px 8px 2px;font-size:11.5px;font-weight:700;color:var(--color-text-secondary)}
+.arx-var{display:flex;align-items:center;justify-content:space-between;gap:10px;inline-size:100%;min-block-size:34px;padding:4px 8px;border:0;border-radius:6px;background:transparent;font:inherit;color:inherit;text-align:start;cursor:pointer}
+.arx-var:hover,.arx-var:focus-visible{background:var(--color-bg-hover);outline:0}
+.arx-var code{font-family:inherit;font-size:13px;font-weight:600;color:var(--color-brand-default);background:var(--color-bg-tint);padding:1px 6px;border-radius:4px;white-space:nowrap}
+.arx-var-s{min-width:0;font-size:12px;color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* «طلب ذكي»: its steps as a line of numbered points */
+.arx-tl{list-style:none;margin:0;padding:14px 16px;display:flex;flex-direction:column;border-radius:12px;background:var(--color-bg-container)}
+.arx-tl li{position:relative;display:flex;align-items:flex-start;gap:10px;padding-bottom:12px;font-size:13.5px;line-height:24px}
+.arx-tl li:not(:last-child)::before{content:'';position:absolute;inset-inline-start:11px;top:26px;bottom:0;width:2px;border-radius:2px;background:var(--color-border-default)}
+.arx-tl-n{display:inline-grid;place-items:center;inline-size:24px;block-size:24px;border-radius:50%;background:var(--color-bg-base);border:1.5px solid var(--color-brand-default);color:var(--color-brand-default);font-size:12px;font-weight:700;flex:none}
+.arx-tl-n .ic{width:12px;height:12px}
+.arx-tl li.last{padding-bottom:0;font-weight:600}
+.arx-tl li.last .arx-tl-n{background:var(--color-brand-default);color:var(--color-bg-base)}
+/* the choices: a card each */
+.arx-chs{display:flex;flex-direction:column;gap:10px}
+.arx-ch{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
+.arx-ch-h{display:flex;align-items:center;gap:8px;min-width:0;margin:-4px 0}
+.arx-ch-n{display:inline-grid;place-items:center;inline-size:22px;block-size:22px;border-radius:50%;background:var(--color-brand-default);color:var(--color-bg-base);font-size:12px;font-weight:700;flex:none}
+.arx-ch-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--color-text-secondary)}
+.arx-ch-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+/* the panes' preview and summary */
+.arx-sc{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-bg-base);box-shadow:var(--shadow-card)}
+.arx-sc-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;color:var(--color-brand-default)}
+.arx-sc-h b{font-size:14px;color:var(--color-text-primary)}
+.arx-sc-h .subtabs{flex:none}
+.arx-sc-h .subtabs .subtab{min-height:28px;padding:0 10px;font-size:12px}
+.arx-sc-meta{padding:0 8px;border-radius:999px;background:var(--color-bg-container);font-size:12px;line-height:22px;color:var(--color-text-secondary)}
+.arx-sc-meta.ok{background:var(--color-success-bg);color:var(--color-success-text,#2a6b00)}
+.cs-msgs.arx-chat{min-block-size:200px;border:1px solid var(--color-border-subtle);border-radius:10px}
+.arx-chat-empty{display:flex;align-items:center;justify-content:center;gap:6px;margin:auto 0;padding:16px 8px;text-align:center;font-size:12.5px;line-height:1.6;color:var(--color-text-secondary)}
+.arx-sys-steps{align-self:center;inline-size:min(100%,260px);padding:8px 12px;border:1px dashed var(--color-border-default);border-radius:10px;background:var(--color-bg-base);font-size:12px;line-height:1.7;color:var(--color-text-secondary)}
+.arx-sys-h{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--color-text-primary)}
+.arx-sys-h .ic{width:13px;height:13px;color:var(--color-brand-default)}
+.arx-sys-steps ol{margin:4px 0 0;padding-inline-start:18px}
+/* the footer */
+.arx-foot-at{font-size:12.5px;color:var(--color-text-secondary);white-space:nowrap}
+/* the touch screens: 44px targets */
+@media (pointer:coarse){.arx-tool,.arx-lang,.arx-sugg-b{min-height:44px}.arx-chip{height:36px}.arx-chip .x{inline-size:32px;block-size:32px}.arx-var{min-block-size:44px}}
+/* narrower: the panes one under the other and the body scrolls as one; the steps' names only for the one you are on */
+@media (max-width:1023px){
+  .modal.arx-modal{block-size:auto}
+  .arx-modal .modal-b{overflow-y:auto;min-block-size:0;overscroll-behavior:contain}
+  /* one scroll: the panes take their own height (no pane shrinks under its content) */
+  .arx-panes{display:flex;flex-direction:column;flex:none;min-block-size:auto}
+  .arx-main,.arx-side{flex:none;min-block-size:auto;overflow:visible}
+  .arx-side{border-inline-start:0;border-top:1px solid var(--color-border-subtle)}
+}
+@media (max-width:899px){.arx-step:not(.on) .arx-step-t{display:none}.arx-step{flex:1 1 auto}}
+@media (max-width:767px){
+  .arx-modal .modal-h h2{max-inline-size:none;flex:1 1 auto}
+  .arx-hchips{display:none}
+  .arx-main{padding:16px}
+  .arx-nav{padding:4px 12px}
+  .arx-cards,.arx-row2,.arx-row3,.arx-kws{grid-template-columns:minmax(0,1fr)}
+  .arx-row2.arx-short{max-inline-size:none}
+  .arx-ai .btn{inline-size:100%;justify-content:center}
+  .arx-modal .modal-f{flex-wrap:wrap;height:auto;min-height:64px;padding-block:12px}
+  .arx-foot-at{display:none}
+  .arx-modal .modal-f .grow{display:none}
+}
+
+/* «ضيف متغير» on a phone: a sheet from the bottom, like the system's action menus (mobile.css §14) — the kit places it inline, hence !important */
+@media (max-width:767px){
+  .arx-varmenu.floating{position:fixed!important;inset:auto 0 0 0!important;top:auto!important;left:0!important;right:0!important;bottom:0!important;width:auto!important;min-width:0!important;min-inline-size:0;max-inline-size:none;max-height:min(78vh,78dvh)!important;overscroll-behavior:contain;z-index:60;border:0;border-radius:20px 20px 0 0;padding:6px 10px calc(12px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 32px rgba(46,42,27,.24),0 0 0 100vmax rgba(46,42,27,.38);animation:m-sheet-up .22s var(--m-ease)}
+  .arx-varmenu.floating::before{content:'';display:block;width:36px;height:4px;border-radius:2px;background:var(--color-border-default);opacity:.45;margin:4px auto 8px}
+  .arx-varmenu.floating .arx-varlist{max-block-size:none;overflow:visible}
+  .arx-varmenu.floating .arx-var{min-block-size:48px;font-size:15px}
+}
+@media (max-width:767px) and (prefers-reduced-motion:reduce){.arx-varmenu.floating{animation:none}}
+
+/* v15 (Safwat 5 Dec): the rule's policy in one line under «عن إيه» — at once, or after whose approval; the fixed «لحظي» */
+.arx-policy{display:flex;align-items:flex-start;gap:8px;margin:0;padding:8px 12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-sm);background:var(--color-bg-container);font-size:13px;line-height:1.6;color:var(--color-text-secondary)}
+.arx-policy>.ic{flex:none;margin-top:3px;color:var(--color-brand-default)}
+.arx-policy.appr{border-color:var(--color-warning-border);background:var(--color-warning-bg);color:var(--color-text-primary,#2E2A1B)}
+.arx-policy.appr>.ic{color:var(--color-warning-base)}
+.arx-row1{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+/* «السيستم اتعلّم»: the team's answer, then the suggestion */
+.ar-learn-ans{margin:8px 0 0;padding:8px 12px;border-inline-start:3px solid var(--color-border-default);background:var(--color-bg-container);border-radius:0 var(--radius-sm) var(--radius-sm) 0;font-size:13px;line-height:1.7;color:var(--color-text-secondary)}
+.ar-learn{margin-top:10px;padding:10px 12px;border:1px dashed var(--color-brand-default);border-radius:var(--radius-sm);background:var(--color-bg-elevated);display:flex;flex-direction:column;gap:6px}
+.ar-learn-h{display:flex;align-items:center;gap:8px;font-size:13px}
+.ar-learn-h>.ic{color:var(--color-text-gold)}
+.ar-learn p{margin:0;font-size:13px;line-height:1.7}
+.ar-learn-txt{padding:8px 10px;border-radius:var(--radius-sm);background:var(--color-bg-container)}
+.ar-learn-txt.gap{outline:1px solid var(--color-warning-border)}
+
+/* v17 (Safwat 5 Dec — «وقت الارسال لوحدوا و الموافقة لوحدها في نفس الصفحة» و«خلي التصميم منظم بشكل احترافي»): two panels of their
+   own, an icon on each head and «رجّع الافتراضي» at its end once changed; the agreed default marked on its card; the approval's role,
+   timeout and level open under its tick, split by a dashed line */
+.arx-grp-h.has-ic{column-gap:10px}
+.arx-grp-ic{display:inline-grid;place-items:center;inline-size:28px;block-size:28px;border-radius:8px;background:var(--color-bg-base);color:var(--color-brand-default);flex:none}
+.arx-grp-ic .ic{width:15px;height:15px}
+.arx-grp-h.has-ic .arx-grp-note{padding-inline-start:38px}
+.arx-grp-end{margin-inline-start:auto}
+.arx-grp-end .btn{white-space:nowrap}
+.arx-badge{display:inline-block;margin-inline-start:8px;padding:0 8px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-container);font-style:normal;font-size:11.5px;font-weight:600;line-height:20px;color:var(--color-text-secondary);vertical-align:1px}
+.arx-card.on .arx-badge{border-color:var(--color-brand-default);background:var(--color-bg-base);color:var(--color-brand-default)}
+.arx-check{display:flex;flex-direction:column;gap:2px}
+.arx-check>.cb{align-self:flex-start;min-block-size:36px;padding-inline:0;font-size:14px;font-weight:600;color:var(--color-text-primary)}
+.arx-check>.arx-help{padding-inline-start:26px}
+.arx-check>.arx-help[data-ar-def-appr=changed]{color:var(--color-warning-text,#8a5a00)}
+.arx-sub{display:flex;flex-direction:column;gap:14px;padding-top:16px;border-top:1px dashed var(--color-border-default)}
+.arx-sub .arx-row2{max-inline-size:560px}
+.arx-flow{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:8px;background:var(--color-bg-base);color:var(--color-text-primary)}
+.arx-flow>.ic{flex:none;margin-top:3px;color:var(--color-brand-default)}
+.arx-wait{display:flex;flex-direction:column;gap:8px}
+@media (max-width:767px){
+  .arx-grp-h.has-ic .arx-grp-note{padding-inline-start:0}
+  .arx-sub .arx-row2{max-inline-size:none}
+  .arx-check>.cb{min-block-size:44px}
+}
+
+/* v18 (Safwat 5 Dec — «كمان مفيش اختيار بعد مهلة»): «المهلة» and «بعد المهلة» side by side, what the choice does under them */
+[data-ar-after-help]{margin-top:-4px}
+
+/* v19 (Safwat 5 Dec — «خلي الموافقة اقدر اختار اكتر من دور»): the approving roles as toggle pills — one or more, all in view */
+.arx-roles{display:flex;flex-wrap:wrap;gap:8px}
+.arx-role{display:inline-flex;align-items:center;gap:8px;min-block-size:36px;padding:0 14px 0 12px;border:1px solid var(--color-border-subtle);border-radius:999px;background:var(--color-bg-base);font:inherit;font-size:14px;line-height:1.3;color:var(--color-text-primary);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.arx-role:hover{background:var(--color-bg-hover);border-color:var(--color-border-default)}
+.arx-role:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}
+.arx-role.on{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg,#efe3cb);box-shadow:inset 0 0 0 1px var(--color-brand-default);font-weight:600}
+.arx-role-ok{display:inline-grid;place-items:center;inline-size:18px;block-size:18px;border:1px solid var(--color-border-default);border-radius:5px;background:var(--color-bg-base);color:var(--color-bg-base);flex:none;transition:background .15s,border-color .15s}
+.arx-role-ok .ic{width:12px;height:12px}
+.arx-role.on .arx-role-ok{border-color:var(--color-brand-default);background:var(--color-brand-default)}
+.arx-roles.bad .arx-role{border-color:var(--color-error-border,#ff887a)}
+.ar-tels{font-weight:400;white-space:normal}
+@media (max-width:767px){.arx-role{min-block-size:44px}}
+@media (prefers-reduced-motion:reduce){.arx-role,.arx-role-ok{transition:none}}
+/* v19: on a phone a box's head keeps its name, its count and «+» on one line, and the extra line (the request type's elements, the
+   inquiry's data types) under them — the head was one line and pushed «+» past the screen's edge */
+@media (max-width:767px){
+  .ar-el>.nr-sub-h{flex-wrap:wrap;row-gap:2px}
+  .ar-el>.nr-sub-h>b{flex:none;max-inline-size:60%}
+  .ar-el>.nr-sub-h>.ar-dcount{order:9;flex-basis:100%;padding-inline-start:16px;white-space:normal}
+}
+
+/* v20 (Safwat 5 Dec): the general inquiry / request — its edge, its «أساسي» tag; a reply learnt for one role; the team's row in «اللي مالوش رد» */
+.ar-lg.src-menu i{background:var(--color-chart-3)}
+.nr-rule.ar-rule.src-menu{border-inline-start-color:var(--color-chart-3)}
+.ar-gen-tag{display:inline-flex;align-items:center;gap:4px;font-weight:400}
+.ar-gen-tag .ic{width:12px;height:12px}
+.ar-role-tag{background:var(--color-bg-container);color:var(--color-text-secondary)}
+.ar-unk-team{grid-column:2/-1;margin:0;align-self:center}
+@media (max-width:767px){.ar-unk-team{grid-column:auto}}
+
+/* v20b (Safwat 5 Dec): the approval's channels and after-timeout events — the roles' pills, an icon for each channel */
+.arx-apr-row{align-items:start}
+@media (min-width:768px){.arx-sub .arx-row2.arx-apr-row{grid-template-columns:minmax(140px,170px) minmax(0,1fr);max-inline-size:660px}}
+.arx-picks .arx-role .ic{width:16px;height:16px;flex:none;color:var(--color-text-secondary)}
+.arx-picks .arx-role.on .ic:not(.arx-role-ok .ic){color:var(--color-brand-default)}
+.arx-after-say{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:8px;background:var(--color-bg-container);color:var(--color-text-primary)}
+.arx-after-say .ic{width:16px;height:16px;flex:none;margin-block-start:2px;color:var(--color-text-secondary)}
+
+/* v22 (Safwat 5 Dec — «بشكل منظم واحترافي»): «الموافقة» — the switch row, four numbered rows (a name and its line on the right, the
+   control on the left), an even grid of roles, segmented bars for the level and the channels, option cards after the timeout, a summary */
+.arx-aon{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
+.arx-aon.on{border-color:var(--color-brand-default)}
+.arx-aon-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.arx-aon-t>b{font-size:14.5px;line-height:24px;color:var(--color-text-primary)}
+.arx-aon-t>span{font-size:12.5px;line-height:1.6;color:var(--color-text-secondary)}
+.arx-aon-t>span[data-ar-def-appr=changed]{color:var(--color-warning-text,#8a5a00)}
+.arx-arows{display:flex;flex-direction:column;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-base)}
+.arx-arow{display:grid;grid-template-columns:minmax(150px,190px) minmax(0,1fr);gap:10px 20px;padding:16px}
+.arx-arow+.arx-arow{border-top:1px solid var(--color-border-subtle)}
+.arx-arow-h{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.arx-anum{display:inline-grid;place-items:center;inline-size:24px;block-size:24px;border-radius:50%;background:var(--color-brand-default);color:var(--color-bg-base);font-size:12.5px;font-weight:700;flex:none;margin-block-start:1px}
+.arx-arow-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.arx-arow-t>b{font-size:14px;line-height:24px;color:var(--color-text-primary)}
+.arx-arow-t>span{font-size:12.5px;line-height:1.55;color:var(--color-text-secondary)}
+.arx-arow-c{display:flex;flex-direction:column;gap:10px;min-width:0}
+.arx-cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+.arx-copt,.arx-oopt{display:flex;align-items:center;gap:10px;min-block-size:40px;padding:8px 12px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-layout,#fff3e6);font:inherit;font-size:13.5px;line-height:1.35;color:var(--color-text-primary);text-align:start;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.arx-copt:hover,.arx-oopt:hover{background:var(--color-bg-hover);border-color:var(--color-border-default)}
+.arx-copt:focus-visible,.arx-oopt:focus-visible,.arx-seg-b:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}
+.arx-copt.on,.arx-oopt.on{border-color:var(--color-brand-default);background:var(--color-brand-subtle-bg,#efe3cb);box-shadow:inset 0 0 0 1px var(--color-brand-default)}
+.arx-copt-t{display:flex;flex-direction:column;min-width:0}
+.arx-copt-t small{font-size:11.5px;color:var(--color-text-secondary)}
+.arx-cbox{display:inline-grid;place-items:center;inline-size:18px;block-size:18px;border:1px solid var(--color-border-default);border-radius:5px;background:var(--color-bg-base);color:var(--color-bg-base);flex:none}
+.arx-cbox .ic{width:12px;height:12px}
+.on>.arx-cbox{border-color:var(--color-brand-default);background:var(--color-brand-default)}
+.arx-cgrid.bad .arx-copt,.arx-seg.bad .arx-seg-b{border-color:var(--color-error-border,#ff887a)}
+.arx-lv{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.arx-sublabel{font-size:13px;font-weight:600;color:var(--color-text-primary)}
+.arx-lv-hint{font-size:12.5px;color:var(--color-text-secondary)}
+.arx-seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:3px;border:1px solid var(--color-border-default);border-radius:10px;background:var(--color-bg-layout,#fff3e6)}
+.arx-seg-b{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-block-size:34px;padding:0 14px;border:1px solid transparent;border-radius:7px;background:transparent;font:inherit;font-size:13.5px;color:var(--color-text-primary);cursor:pointer;transition:background .15s,border-color .15s}
+.arx-seg-b .ic{width:15px;height:15px;color:var(--color-text-secondary)}
+.arx-seg-b:hover{background:var(--color-bg-hover)}
+.arx-seg-b.on{background:var(--color-brand-subtle-bg,#efe3cb);border-color:var(--color-brand-default);font-weight:600}
+.arx-seg-b.on>.ic{color:var(--color-brand-default)}
+.arx-seg.multi .arx-cbox{inline-size:16px;block-size:16px}
+.arx-atime{max-inline-size:220px}
+.arx-atime .field>label,.arx-atime .field>.flabel{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.arx-ogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.arx-oopt{align-items:flex-start;padding:10px 12px}
+.arx-oopt .arx-cbox{margin-block-start:2px}
+.arx-oopt-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.arx-oopt-t b{font-size:13.5px;font-weight:600}
+.arx-oopt-t small{font-size:12px;line-height:1.5;color:var(--color-text-secondary)}
+.arx-asum{display:flex;gap:10px;margin:0 16px 16px;padding:12px 14px;border-radius:10px;background:var(--color-bg-container);border:1px dashed var(--color-border-default)}
+.arx-asum-ic{display:inline-grid;place-items:center;inline-size:26px;block-size:26px;border-radius:50%;background:var(--color-bg-base);color:var(--color-brand-default);flex:none}
+.arx-asum-ic .ic{width:15px;height:15px}
+.arx-asum-t{display:flex;flex-direction:column;gap:4px;min-width:0}
+.arx-asum-t>b{font-size:13.5px;color:var(--color-text-primary)}
+.arx-asum-t>p{margin:0;font-size:12.5px;line-height:1.65;color:var(--color-text-secondary)}
+.arx-asum-t>p.arx-flow{display:block;padding:0;border-radius:0;background:none;color:var(--color-text-secondary)}
+@media (max-width:767px){
+  .arx-arow{grid-template-columns:1fr;padding:14px 12px}
+  .arx-cgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .arx-ogrid{grid-template-columns:1fr}
+  .arx-copt,.arx-oopt,.arx-seg-b{min-block-size:44px}
+  .arx-seg{display:flex}.arx-seg-b{flex:1 1 0}
+  .arx-seg.multi{display:grid;grid-template-columns:1fr}.arx-seg.multi .arx-seg-b{justify-content:flex-start}
+  .arx-atime{max-inline-size:none}
+  .arx-asum{margin:0 12px 12px}
+}
+@media (prefers-reduced-motion:reduce){.arx-copt,.arx-oopt,.arx-seg-b{transition:none}}
+
+/* v22b (Safwat 5 Dec — «خلي دول زي ما هما بس قابلين للتعديل»): a default row keeps its words; «الافتراضي» / «متعدّل» and «تعديل» on its
+   side, and the line under it (the team's timeout and what happens after it); its popup in the reply form's «الموافقة» look */
+.set-row.ars-def{align-items:flex-start;gap:16px;padding-block:14px}
+.ars-def-t{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ars-def-t>b{font-size:14px;line-height:1.6;color:var(--color-text-primary)}
+.ars-def-sub{display:flex;align-items:flex-start;gap:6px;color:var(--color-text-secondary)}
+.ars-def-sub .ic{width:14px;height:14px;flex:none;margin-block-start:3px}
+.ars-def-act{display:flex;align-items:center;gap:8px;flex:none;margin-block-start:2px}
+.arx-cbox.round{border-radius:50%}
+.ars-dmodal .modal-b{display:flex;flex-direction:column;gap:14px}
+.ars-dnote{margin:0}
+.ars-dwait{margin-block-start:10px;max-inline-size:420px}
+.ars-dlist .arx-arow{grid-template-columns:minmax(120px,170px) minmax(0,1fr)}
+.ars-dmrow{flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px 16px}
+.ars-dmrow .mp-field{flex:1 1 240px;min-width:0;margin:0}
+.ars-dlist .mp-field{max-inline-size:420px}
+@media (max-width:767px){
+  .set-row.ars-def{flex-direction:column;align-items:stretch;gap:10px}
+  .ars-def-act{justify-content:space-between}
+  .ars-dlist .arx-arow{grid-template-columns:1fr}
+  .ars-dlist .mp-field{max-inline-size:none}
+}
+
+/* v22c (Safwat 5 Dec — «محتاج شيت؟» after every member's / maker's answer): the sheet in the chat — a file card with its columns and rows */
+.ar-file{margin-block-start:8px;border:1px solid var(--color-border-subtle);border-radius:8px;background:var(--color-bg-base);overflow:hidden;min-width:0}
+.ar-file-h{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--color-border-subtle)}
+.ar-file-ic{display:inline-grid;place-items:center;inline-size:28px;block-size:28px;border-radius:6px;background:var(--color-brand-default);color:var(--color-bg-base);flex:none}
+.ar-file-ic .ic{width:15px;height:15px}
+.ar-file-n{display:flex;flex-direction:column;min-width:0}
+.ar-file-n b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ar-file-n small{font-size:11.5px;color:var(--color-text-secondary)}
+.ar-file-t{overflow-x:auto}
+.ar-file-t table{border-collapse:collapse;inline-size:100%;font-size:12px}
+.ar-file-t th,.ar-file-t td{padding:5px 8px;text-align:start;white-space:nowrap;border-bottom:1px solid var(--color-border-subtle)}
+.ar-file-t th{background:var(--color-bg-container);font-weight:600;color:var(--color-text-primary)}
+.ar-file-t tr:last-child td{border-bottom:0}
+.ar-file .ar-file-t table th,.ar-file .ar-file-t table td{height:auto;min-height:0;padding:6px 10px;line-height:1.45;vertical-align:middle}
+.ar-file .ar-file-t tbody tr{background:transparent}
+.ar-file .ar-file-t tbody tr:nth-child(even){background:var(--color-bg-layout,#fff3e6)}
+.brow .bub .ar-file{max-inline-size:520px}
+.ar-file .ar-file-t table th,.ar-file .ar-file-t table td{width:auto;min-width:0;max-width:none}
+.ar-file .ar-file-t table{min-width:0}
+/* v22e (Safwat 5 Dec — «ممكن تخلي الفيلدز قد بعض في العرض عشان تبان متناسقة و احترافية و منظمة»): in a default's popup every row's
+   choices sit in the same three even columns, and «مين يوافق» is exactly as wide as them (both edges on the same lines) */
+.ars-dlist .arx-cgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ars-dlist .mp-field{max-inline-size:none;inline-size:100%;margin:0}
+.ars-dlist .mp-field .pop-anchor,.ars-dlist .mp-field .select{inline-size:100%}
+.ars-dmrow{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;gap:10px 16px}
+.ars-dmrow>.sw{align-self:center}
+.ars-dmrow .mp-field{flex:none}
+@media (max-width:767px){.ars-dlist .arx-cgrid{grid-template-columns:1fr}}
+/* v25 (Safwat 5 Dec — «حط زرار "+ قسم فرعي" جنب العناوين الرئيسية التلاتة على الشمال»): the button closes the row of the three main
+   sections on the left; his own sub-sections are boxes like «عام» (the same look) with a ⋮ of their own */
+.ar-kinds>.ar-sub-add{flex:none;margin-inline-start:auto}
+.nr-sub.ar-el.flash{animation:ar-flash 2.4s ease-out 1}
+@media (prefers-reduced-motion:reduce){.nr-sub.ar-el.flash{animation:none;box-shadow:0 0 0 3px var(--color-chart-2)}}
+.arx-boxrow{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px 16px}
+.arx-boxrow>:first-child{flex:1 1 260px;min-width:0;max-inline-size:420px}
+@media (max-width:767px){.ar-kinds>.ar-sub-add{order:1}.ar-kinds>.ar-kind-note{order:2}}
+.arx-boxadd{display:flex;justify-content:flex-start}
+/* v25c (Safwat 5 Dec — «خلي الكروت لو علي شكل المحادثة يكون في الكارت تلات نقط»): in «شكل المحادثة» each item is a card of its own
+   inside its box — a slim head (its name, «متوقف», ⋮) over its bubbles; a line between two items */
+.ar-tree-it{border-top:1px solid var(--color-border-subtle);background:var(--color-bg-container)}
+.ar-tree-it:first-child{border-top:0}
+.ar-tree-ith{display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 8px 0 12px}
+.ar-tree-ith>b{font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ar-tree-ith>.sp{flex:1}
+.ar-tree-it>.cs-msgs.ar-msgs{padding-top:4px}
+.ar-tree-it.flash{animation:ar-flash-in 2.4s ease-out 1}
+@keyframes ar-flash-in{0%,45%{box-shadow:inset 0 0 0 3px var(--color-chart-2)}100%{box-shadow:none}}
+@media (prefers-reduced-motion:reduce){.ar-tree-it.flash{animation:none;box-shadow:inset 0 0 0 3px var(--color-chart-2)}}
+/* the form's «الملخص»: a label column wide enough for «القسم الفرعي» / «قنوات الموافقة» on one line */
+.arx-side .nr-sum-row{grid-template-columns:88px minmax(0,1fr)}
+/* v25: on a touch screen «+ قسم فرعي», «+ رد» and every ⋮ of a box or of an item in «شكل المحادثة» are 44px to the finger */
+@media (pointer:coarse){.ar-add.btn{min-height:44px}.ar-el .nr-sub-h .icon-btn,.ar-tree-ith .icon-btn{min-width:44px;min-height:44px}}
+/* v26 (Safwat 5 Dec — «خلي شكل الكارت و المعلومات منظمة بشكل احترافي بحيث المستخدم يقدر يقرا المعلومات بسهولة و يكون الكارت شكل منظم و
+   كلين»): a head (the name; under it type · place · languages; the switch and ⋮), labelled rows on one start line, four facts at the foot */
+.ar-el .nr-rules{gap:12px;padding:12px}
+.nr-rule.ar-rule.ar-card{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden}
+.ar-card-h{display:flex;align-items:flex-start;flex-wrap:wrap;gap:10px 12px;padding:14px 16px 12px}
+.ar-card-h>.cb{flex:none;margin-top:3px}
+.ar-card-t{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ar-card .nr-name{font-size:15px;line-height:22px;font-weight:700;color:var(--color-text-primary)}
+.ar-card-sub{display:flex;align-items:center;flex-wrap:wrap;gap:4px 0;font-size:12.5px;line-height:20px;color:var(--color-text-secondary)}
+.ar-card-sub>.ar-si+.ar-si::before{content:'·';margin-inline:8px;color:var(--color-border-default)}
+.ar-card-sub>:not(.ar-si){margin-inline-start:8px}
+.ar-type{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--color-text-primary)}
+.ar-type>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--color-border-default)}
+.ar-type.src-data>i{background:var(--color-brand-default)}
+.ar-type.src-req>i{background:var(--color-warning-base)}
+.ar-type.src-human>i{background:var(--color-error-base)}
+.ar-type.src-act>i{background:var(--color-action-default)}
+.ar-type.src-link>i{background:var(--color-chart-4)}
+.ar-type.src-menu>i{background:var(--color-chart-3)}
+.ar-card .nr-part{padding:0;border-radius:0;background:none;font-size:inherit;line-height:inherit;color:var(--color-text-secondary)}
+.ar-card .nr-part.ar-gen{background:none;color:var(--color-brand-default);font-weight:600}
+.ar-card-h>.nr-rule-side{flex:none;display:flex;align-items:center;min-height:28px}
+.ar-card-h>.pop-anchor{flex:none}
+.ar-card-b{display:flex;flex-direction:column;gap:10px;padding:0 16px 14px}
+.ar-row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;align-items:start}
+.ar-lbl{display:inline-flex;align-items:center;gap:6px;min-height:26px;font-size:12px;font-weight:600;color:var(--color-text-secondary)}
+.ar-lbl .ic{flex:none;width:14px;height:14px;opacity:.8}
+.ar-row-v{min-width:0}
+.ar-kws{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.ar-kw{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:6px;background:var(--color-bg-tint);font-size:12.5px;color:var(--color-text-primary);white-space:nowrap}
+.ar-kw.more,.ar-kw.en{background:none;border:1px solid var(--color-border-subtle);color:var(--color-text-secondary)}
+.ar-trig-none{display:inline-block;line-height:26px;font-size:13px;color:var(--color-text-secondary)}
+.ar-card .ar-prev{border:1px solid var(--color-border-subtle);border-radius:10px;padding:10px 14px;background:var(--color-bg-base);gap:8px}
+.ar-card .ar-prev-en{border-top-style:solid}
+.ar-card .ar-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px 18px;margin:0}
+.ar-card .ar-steps li{align-items:flex-start;min-height:26px;padding:0;border:0;border-radius:0;background:none;line-height:22px}
+.ar-card .ar-steps li::before{margin-top:1px}
+.ar-card .ar-steps li:last-child{border:0}
+.ar-card .ar-row .ar-after-line{min-height:26px;font-size:13px;line-height:22px;color:var(--color-text-primary)}
+.ar-facts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.6fr) minmax(0,1fr);margin:0;border-top:1px solid var(--color-border-subtle);background:var(--color-bg-base)}
+.ar-fact{min-width:0;padding:10px 16px;border-inline-start:1px solid var(--color-border-subtle)}
+.ar-fact:first-child{border-inline-start:0}
+.ar-fact dt{margin:0 0 2px;font-size:11.5px;line-height:18px;color:var(--color-text-secondary)}
+.ar-fact dd{margin:0;font-size:13px;line-height:20px;font-weight:600;color:var(--color-text-primary);overflow-wrap:anywhere}
+.ar-chs{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ar-chs .ic{flex:none;width:14px;height:14px;opacity:.85}
+.ar-card.off .ar-facts{opacity:.6}
+@media (max-width:767px){
+  .ar-el .nr-rules{padding:8px}
+  .ar-card-h{padding:12px}
+  .ar-card-b{padding:0 12px 12px}
+  .ar-row{grid-template-columns:minmax(0,1fr);gap:4px}
+  .ar-lbl{min-height:0}
+  .ar-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ar-fact{padding:10px 12px}
+  .ar-fact:nth-child(odd){border-inline-start:0}
+  .ar-fact:nth-child(n+3){border-top:1px solid var(--color-border-subtle)}
+}
+/* v26b: the head's line keeps one 8px rhythm whatever the direction of a pill («EN» is ltr); on the phone the switch and ⋮ stay on the
+   name's line (the switch's word is its aria-label) and the type · place line runs under all of it */
+.ar-card-sub{gap:4px 8px}
+.ar-card-sub>.ar-si+.ar-si::before{margin-inline:0 8px}
+.ar-card-sub>:not(.ar-si){margin:0}
+@media (max-width:767px){
+  .ar-card-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:4px 8px}
+  .ar-card-t{display:contents}
+  .ar-card-h>.cb{grid-row:1;grid-column:1;margin:0}
+  .ar-card-t>.nr-name{grid-row:1;grid-column:2;min-width:0}
+  .ar-card-h>.nr-rule-side{grid-row:1;grid-column:3;min-height:0}
+  .ar-card-h>.pop-anchor{grid-row:1;grid-column:4}
+  .ar-card-h .sw-txt{display:none}
+  .ar-card-sub{grid-row:2;grid-column:2/-1}
+}
+@media (max-width:767px){.ar-card-h>.nr-rule-side,.ar-card-h>.pop-anchor{align-self:center}}
+/* v27 (Safwat 5 Dec — «شيل الزراير دي و انقل جرب المحادثة جمب زرار القسم الفرعي»): the page head has no buttons; «جرّب المحادثة» and
+   «+ قسم فرعي» close the main sections' row on the left, side by side */
+.ar-kinds-acts{display:flex;align-items:center;gap:8px;flex:none;margin-inline-start:auto}
+@media (max-width:767px){.ar-kinds>.ar-kinds-acts{order:1}.ar-kinds>.ar-kind-note{order:2}}
+@media (pointer:coarse){.ar-try.btn{min-height:44px}}
+/* v29 (Safwat 5 Dec — «انقل التلات نقط جمب العنوان و تبقا اليند شمال»): «شكل المحادثة» as lanes — a box = a lane (its name and count on
+   top), an item = a card of its own: a title bar (its name, «متوقف», and ⋮ at the left end) over its bubbles */
+.ar-lane{display:flex;flex-direction:column;gap:10px;min-width:0;padding:10px;border-radius:12px;background:var(--color-bg-tint)}
+.ar-lane-h{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 6px}
+.ar-lane-h>b{font-size:14px;color:var(--color-text-primary)}
+.ar-tree-its{display:flex;flex-direction:column;gap:10px}
+.card.ar-tree-it,.card.ar-tree-it:first-child{padding:0;overflow:hidden;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-container)}
+.card.ar-tree-it>.ar-tree-ith{min-height:44px;padding-block:4px;padding-inline:14px 4px;border-bottom:1px solid var(--color-border-subtle);background:var(--color-bg-container)}
+.card.ar-tree-it>.ar-tree-ith>b{font-size:13.5px}
+.card.ar-tree-it>.cs-msgs.ar-msgs{padding:10px 12px}
+.card.ar-tree-it.off>.cs-msgs{opacity:.65}
+
+/* v31 (Safwat 5 Dec): «أقسام اتمسحت» — a chip per deleted box, its «رجّع» icon beside the name; 44px on touch (the chips of «عناصر تانية» too) */
+.ar-hid .chip{display:inline-flex;align-items:center;gap:4px}
+.ar-hid .chip .ic{flex:none}
+@media (pointer:coarse){.ar-more .chip{min-height:44px}}
+
+/* v33 (Safwat 6 Dec): «الربط» in «الأرقام والقنوات» — the kind, then what a message outside the 24 hours does, then a Meta number's template */
+.ar-link{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.ar-link .ar-out24{line-height:1.45}

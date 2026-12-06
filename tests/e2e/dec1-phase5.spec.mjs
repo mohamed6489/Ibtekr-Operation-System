@@ -40,7 +40,7 @@ test('every settings suggestion: its steps are the screen\'s — each thing it r
   const mock = await setup(page); await signIn(page);
   const only = process.env.TOUR_IDS ? process.env.TOUR_IDS.split(',') : null;
   const ids = (await settingsIds(page)).filter((id) => !only || only.includes(id));
-  if (!only) expect(ids.length).toBe(40); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec) · 40: «إزاي أظبط الفيديو» (video tools ز2 decision 49)
+  if (!only) expect(ids.length).toBe(42); // 39: «إزاي أرتّب أقسام الجرس» (Safwat 3 Dec) · 40: «إزاي أظبط الفيديو» (video tools ز2 decision 49) · 41: «إزاي أظبط الرد الآلي» (autoreply live phase 2) · 42: «إزاي أضيف رد سريع» (2026-12-06-teacher-everything.md phase 2)
   const res = {};
   for (const id of ids) res[id] = await walk(page, id, { names: true });
   expect(Object.entries(res).filter(([, v]) => v !== 'ok'), JSON.stringify(res, null, 1)).toEqual([]);
@@ -65,7 +65,8 @@ test('every settings suggestion: it opens in the chat, and «افتح المكا
     await page.evaluate((x) => window.IBTeacher.openPlace(x), id);
     try { await page.waitForFunction((x) => !!document.querySelector('[data-set-wrap="' + x.sec + '"]') && !!document.querySelector('[data-tch-spot="' + x.id + '"]'), { sec: s.id, id }, { timeout: 9000 }); }
     catch (e) { bad.push(id + ': the place did not open or nothing was marked (' + (await page.evaluate(() => location.hash)) + ')'); continue; }
-    expect(await page.evaluate(() => location.hash)).toBe('#settings-' + s.id);
+    // its section — and its own tab where the page puts the tab in the address («الرد الآلي»'s: #settings-autoreply-quick)
+    expect(await page.evaluate(() => location.hash)).toMatch(new RegExp('^#settings-' + s.id + '(-[a-z]+)?$'));
     // the mark sits on a thing of that page (the spot's box is the thing's, padded)
     // … and the member sees it: the thing is brought into the screen (the page may draw itself again under the scroll — looked at once more)
     try { await page.waitForFunction(() => { const sp = document.querySelector('[data-tch-spot]'); if (!sp) return false; const r = sp.getBoundingClientRect(); return r.width > 10 && r.bottom > 60 && r.top < window.innerHeight - 40; }, null, { timeout: 4000 }); }

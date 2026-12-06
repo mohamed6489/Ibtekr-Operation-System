@@ -1,7 +1,8 @@
 -- Tests for 0180_wa_orders («واتساب الأوردرات») as 0215 left it (Safwat 5 Dec — «شيل رقم الاوردرات»;
 -- docs/superpowers/plans/2026-12-05-wa-three-kinds.md decision 2): the orders' number (wa3) is gone — no channel row, no bridge state, no
--- daily cap in the auto-reply's defaults — while its template and rule «رسالة الأوردر الجديد» stay as the auto-reply has them (that page
--- decides: the template's «واتساب الأوردرات» has no number now, so it sends nothing). A conversation still needs a channel id of the
+-- daily cap in the auto-reply's defaults; its template and rule «رسالة الأوردر الجديد» went with the old auto-reply in 0222 (Safwat 6 Dec,
+-- docs/superpowers/plans/2026-12-06-autoreply-live.md decision 4: «امسحهم» — the new order's message is the alerts' «العملاء» since 0217).
+-- A conversation still needs a channel id of the
 -- WhatsApp shape, and no campaign goes on wa3. Runs in one transaction and rolls back; prints NOTICE 'rls_wa_orders: ok' only if every
 -- case passed. Live-safe (the template / rule's on-off is the admin's — never asserted).
 
@@ -38,15 +39,11 @@ begin
     raise exception 'case an unknown channel refused failed';
   exception when check_violation then null;
   end;
-  -- the auto-reply's template and rule stay as the auto-reply page has them (untouched by 0215)
+  -- the old auto-reply's template and rule went in 0222 (decision 4 — every old rule and template)
   select * into t from public.cs_templates where name = 'رسالة الأوردر الجديد';
-  if t.id is null or t.channels <> 'واتساب الأوردرات' or t.lib <> 'customers' or position('{المنتجات}' in t.body) = 0 then
-    raise exception 'case the order''s template stays failed';
-  end if;
+  if t.id is not null then raise exception 'case the order''s template went in 0222 failed'; end if;
   select * into r from public.cs_auto_rules where name = 'رسالة الأوردر الجديد';
-  if r.id is null or r.event <> 'status' or r.event_to <> 'جاري التنفيذ' or not r.once or r.template_id <> t.id or r.action <> 'send' then
-    raise exception 'case the order''s rule stays failed';
-  end if;
+  if r.id is not null then raise exception 'case the order''s rule went in 0222 failed'; end if;
 end $$;
 
 -- the auto-reply settings' defaults: WhatsApp 1 and 2's caps, none for the orders' number (a member with cs.view reads them)

@@ -1005,7 +1005,9 @@ test('video tools (phase ح): on a phone a scene\'s start and end frames side by
   await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
   const frames = pg(page).locator('[data-cw-frames="V1-0"] .cw-pv');
   await expect(frames).toHaveCount(2);
-  await frames.first().scrollIntoViewIfNeeded();
+  // the wizard reads its video tools as it opens and draws itself again when they come (decision 32) — the frames can be drawn anew under
+  // the scroll, so it is tried again on the frames as they are then
+  await expect(async () => { await frames.first().scrollIntoViewIfNeeded({ timeout: 2000 }); }).toPass({ timeout: 15000 });
   await expect.poll(async () => { const [a, b] = [await frames.nth(0).boundingBox(), await frames.nth(1).boundingBox()]; return !!(a && b) && Math.abs(a.y - b.y) < 2 && a.x > b.x && a.width < 200; }).toBe(true);
   for (const b of await pg(page).locator('[data-cw-scene="V1-0"] .btn').all()) { const r = await b.boundingBox(); if (r) expect(r.height, await b.innerText()).toBeGreaterThanOrEqual(36); }
 });

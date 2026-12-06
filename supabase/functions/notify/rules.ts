@@ -10,6 +10,7 @@ import { bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shi
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
 import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
+import { AR_LOG, KINDS as AR_KINDS, eventsOf as arEventsOf, lineOf as arLineOf, linkOf as arLinkOf } from '../_shared/ar-changes.js'; // «الرد الآلي › تحديث»: the engine's own look
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -44,6 +45,9 @@ const addDays = (day: string, n: number) => new Date(Date.parse(day + 'T00:00:00
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / D);
 const monthEnd = (day: string) => { const [y, m] = day.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 const money = (n: number) => Math.round(n).toLocaleString('en-US') + ' ج.م';
+const cairoDay = (iso: string) => { try { return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }); } catch { return String(iso).slice(0, 10); } };
+// a person's name for the bell (the auto-reply's alerts): never digits that may be a phone — a WhatsApp / Messenger profile name can be one
+const safeName = (v: unknown, def: string) => { const t = String(v ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60); return !t || /\d[\d\s()+-]{5,}\d/.test(t) ? def : t; };
 const LIMIT = 2000;
 const OPEN_ORDER = ['جاري التنفيذ', 'معلّق', 'جاهز للشحن', 'قيد الشحن'];
 const ITEM_DONE = ['تم الشحن للعميل', 'مرتجع للمخزن', 'مرتجع للمبتكر', 'مرتجع للمورد', 'ملغي', 'اتسلم'];
@@ -724,6 +728,131 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const last = rows(await db.from('woo_sync_log').select('result, at').eq('direction', 'in').gte('at', new Date(ctx.nowMs - 3600_000).toISOString()).order('at', { ascending: false }).limit(3));
       if (last.length === 3 && last.every((x) => String(x.result) === 'error')) out.push({ id: 'link:woo', name: 'الموقع', state: 'وقف', line: 'مزامنة الموقع فشلت 3 مرات ورا بعض في آخر ساعة', entity: 'settings-integrations' });
       return out;
+    }
+    // ---- «الرد الآلي» (Safwat 6 Dec — docs/superpowers/plans/2026-12-06-autoreply-alerts.md): each type its own table; an approval reaches
+    // the members who may decide it (its roles × level — «@self» = the requester's own role — and the admin), the team's own things the
+    // admin only; never a customer's words, a reply's text or a phone — the channel by its name, the person by his
+    case 'autoreply.approvals': {
+      const cols = 'id, aud, title, roles, level, member_id, customer_id, vendor_id, status, timeout_at, decided_by, decided_at, created_at';
+      const q = () => db.from('ar_approvals').select(cols);
+      const minutes = (P ?? (st === 'near' ? 10 : 30)) * 60_000;
+      const L = rows(st === 'new' ? await q().eq('status', 'pending').gte('created_at', since).limit(300)
+        : st === 'near' ? await q().eq('status', 'pending').gte('timeout_at', ctx.now).lte('timeout_at', new Date(ctx.nowMs + minutes).toISOString()).limit(300)
+        : st === 'expired' ? await q().in('status', ['pending', 'expired']).gte('timeout_at', since).lte('timeout_at', ctx.now).limit(300)
+        : st === 'unsaved' ? await q().eq('status', 'approved').lte('decided_at', new Date(ctx.nowMs - minutes).toISOString()).limit(300)
+        : st === 'rejected' ? await q().eq('status', 'rejected').gte('decided_at', since).limit(300) : { data: [] });
+      if (!L.length) return [];
+      const ids = (k: string) => [...new Set(L.map((a) => a[k]).filter((x) => x != null).map(String))];
+      const [cu, vn] = await Promise.all([ids('customer_id').length ? db.from('cs_customers').select('id, name').in('id', ids('customer_id')).limit(500) : { data: [] },
+        ids('vendor_id').length ? db.from('vendors').select('id, name').in('id', ids('vendor_id')).limit(500) : { data: [] }]);
+      const cuName = new Map(rows(cu).map((x) => [String(x.id), String(x.name ?? '').trim()])); const vnName = new Map(rows(vn).map((x) => [String(x.id), String(x.name ?? '').trim()]));
+      const roleName = (id: string) => { const r = w.roles.find((x) => x.id === id); return r ? String(r.name) : id; };
+      const label = (CAT.stateOf(el, ty, st, null) || {}).label;
+      return L.map((a) => {
+        const self = a.member_id ? (w.members.find((m) => String(m.id) === String(a.member_id)) ?? {}).role_id : null;
+        const roles = (Array.isArray(a.roles) ? a.roles : []).map((r: string) => (r === '@self' ? self : r)).filter(Boolean) as string[];
+        const audience = a.level === 'manager' || a.level === 'employee' ? a.level : 'all';
+        const deciders = w.members.filter((m) => String(m.id) !== String(a.member_id ?? '') && CAT.reaches({ roles, audience }, m)).map((m) => String(m.id));
+        const group: Group | undefined = a.customer_id ? { g: 'customer', id: String(a.customer_id), name: safeName(cuName.get(String(a.customer_id)), 'عميل') }
+          : a.vendor_id ? { g: 'vendor', id: String(a.vendor_id), name: safeName(vnName.get(String(a.vendor_id)), 'مبتكر') } : a.member_id ? mem(w, a.member_id) : undefined;
+        const who = group ? group.name : 'حد';
+        const title = String(a.title ?? 'طلب').replace(/[<>]/g, '').slice(0, 80);
+        const left = Math.max(0, Math.round((Date.parse(String(a.timeout_at ?? ctx.now)) - ctx.nowMs) / 60_000));
+        const by = a.decided_by ? nameOf(w, a.decided_by) : '';
+        const line = st === 'new' ? title + ' — من ' + who + '، مستني موافقة ' + (roles.map(roleName).join(' · ') || 'الإدارة') + (audience === 'manager' ? ' (المدير)' : '') + (a.timeout_at ? ' · المهلة ' + left + ' دقيقة' : '')
+          : st === 'near' ? title + ' — من ' + who + ': فاضل ' + left + ' دقيقة على المهلة ومحدش وافق'
+          : st === 'expired' ? title + ' — من ' + who + ': المهلة خلصت ومحدش وافق'
+          : st === 'unsaved' ? title + ' — من ' + who + ': اتوافق عليه' + (by ? ' (' + by + ')' : '') + ' ولسه محدش داس «حفظ»'
+          : title + ' — من ' + who + ': اترفض' + (by ? ' · ' + by : '');
+        const users = [...new Set(deciders.concat(a.decided_by && (st === 'unsaved' || st === 'rejected') ? [String(a.decided_by)] : []))];
+        return { id: 'ar' + st + ':' + a.id, name: title, state: label, line, entity: 'autoreply-approvals', users, only: true, ...(group ? { group } : {}) } as Ent;
+      });
+    }
+    case 'autoreply.learned': {
+      const WHO: Record<string, string> = { customers: 'عميل', makers: 'مبتكر', team: 'عضو في الفريق' };
+      const HOW: Record<string, string> = { ai: 'المساعد فهمها ورد', menu: 'اتبعتله القايمة', human: 'اتحوّلت للفريق', mgr: 'اتبعتت لمدير دوره', ext: 'المساعد الخارجي رد' };
+      const tab = (a: unknown) => (a === 'makers' || a === 'team' ? String(a) : 'customers');
+      const scope = (a: unknown): Partial<Ent> => (a === 'team' ? { users: [], only: true } : {}); // the team's own: the admin only
+      if (st === 'unknown') {
+        return rows(await db.from('ar_learned').select('id, aud, how, created_at').gte('created_at', since).order('created_at', { ascending: true }).limit(300))
+          .map((x) => ({ id: 'arl:' + x.id, name: 'رسالة من ' + WHO[tab(x.aud)], state: 'رسالة محدش فهمها', line: 'رسالة من ' + WHO[tab(x.aud)] + ' مالهاش كلمة مفتاحية — ' + (HOW[String(x.how)] ?? 'اتسجّلت'),
+            entity: 'autoreply-' + tab(x.aud), ...scope(x.aud) } as Ent));
+      }
+      if (st === 'pending') {
+        const n: Record<string, number> = { customers: 0, makers: 0, team: 0 };
+        for (const x of rows(await db.from('ar_learned').select('id, aud').eq('status', 'pending').limit(5000))) n[tab(x.aud)]++;
+        const out: Ent[] = []; const cs = n.customers + n.makers;
+        if (cs) out.push({ id: 'arlp:cs', name: 'السيستم اتعلّم', state: 'مستنية قرارك', line: cs + ' اقتراح مستني قرارك في «السيستم اتعلّم» — العملاء ' + n.customers + ' · المبتكرين ' + n.makers, entity: 'autoreply-' + (n.customers ? 'customers' : 'makers') });
+        if (n.team) out.push({ id: 'arlp:team', name: 'السيستم اتعلّم', state: 'مستنية قرارك', line: n.team + ' اقتراح من أسئلة الفريق مستني قرارك في «السيستم اتعلّم»', entity: 'autoreply-team', users: [], only: true });
+        return out;
+      }
+      return [];
+    }
+    case 'autoreply.sending': {
+      // the engine's log (ar_runs — the contract of the plan): held = «held» with no later row for the same conversation and reply,
+      // its code why (hours · cap · gap); failed = «failed» and its short code; «handoff» / «ext» = what happened in the conversation
+      const RUN_WHY: Record<string, string> = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
+      const FAIL_WHY: Record<string, string> = { window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'الحد اليومي خلص' };
+      const HELD_WHY: Record<string, string> = { hours: 'برّه المواعيد', cap: 'بعد الحد اليومي', gap: 'مستنية دورها' };
+      const failWhy = (c: unknown) => { const k = String(c ?? '').replace(/[^\w.:-]/g, '').slice(0, 30); return FAIL_WHY[k] ?? (k ? 'الكود ' + k : ''); };
+      const chans = new Map(rows(await db.from('cs_channels').select('id, name, audience').limit(200)).map((c) => [String(c.id), c]));
+      const chName = (id: unknown) => { const c = chans.get(String(id ?? '')); return c ? String(c.name ?? c.id) : 'الرقم'; }; // its name — never its number
+      const teamOnly = (aud: unknown): Partial<Ent> => (aud === 'team' ? { users: [], only: true } : {});
+      const conv = async (L: Json[]) => {
+        const ids = [...new Set(L.map((r) => r.conversation_id).filter((x) => x != null).map(String))]; const out = new Map<string, Json>(); if (!ids.length) return out;
+        const cs = rows(await db.from('cs_conversations').select('id, seg, handle, customer_id, vendor_id, member_id, assignee').in('id', ids).limit(500));
+        const cuIds = [...new Set(cs.map((c) => c.customer_id).filter(Boolean).map(String))]; const vnIds = [...new Set(cs.map((c) => c.vendor_id).filter(Boolean).map(String))];
+        const [cu, vn] = await Promise.all([cuIds.length ? db.from('cs_customers').select('id, name').in('id', cuIds).limit(500) : { data: [] }, vnIds.length ? db.from('vendors').select('id, name').in('id', vnIds).limit(500) : { data: [] }]);
+        const cuN = new Map(rows(cu).map((x) => [String(x.id), String(x.name ?? '').trim()])); const vnN = new Map(rows(vn).map((x) => [String(x.id), String(x.name ?? '').trim()]));
+        for (const c of cs) {
+          const group: Group = c.seg === 'team' ? (c.member_id ? mem(w, c.member_id) : { g: 'member', id: String(c.id), name: safeName(c.handle, 'عضو') })
+            : c.vendor_id ? { g: 'vendor', id: String(c.vendor_id), name: safeName(vnN.get(String(c.vendor_id)), 'مبتكر') }
+            : { g: 'customer', id: String(c.id), name: safeName((c.customer_id ? cuN.get(String(c.customer_id)) : '') || c.handle, c.seg === 'vendors' ? 'مبتكر' : 'عميل') };
+          // a conversation with an assignee reaches him and the members who see all the conversations (cs.view F) — like «الرسايل»
+          const scope: Partial<Ent> = c.seg === 'team' ? { users: [], only: true } : c.assignee ? { users: w.members.filter((m) => String(m.id) === String(c.assignee) || permOf(m, w.roles, 'cs.view') === 'F').map((m) => String(m.id)) } : { perm: ['cs.view', 'F'] };
+          out.set(String(c.id), { group, scope });
+        }
+        return out;
+      };
+      const label = (CAT.stateOf(el, ty, st, null) || {}).label;
+      const at = (r: Json) => String(r.at ?? ctx.now);
+      if (st === 'held') {
+        const day = rows(await db.from('ar_runs').select('id, at, aud, channel, conversation_id, item_id, result, code').gte('at', new Date(ctx.nowMs - D).toISOString()).order('at', { ascending: true }).limit(5000));
+        const key = (r: Json) => String(r.conversation_id ?? '') + '|' + String(r.item_id ?? '');
+        const after = new Map<string, string>(); for (const r of day) if (r.result !== 'held') { const k = key(r); if (at(r) > (after.get(k) ?? '')) after.set(k, at(r)); }
+        const per = new Map<string, { aud: string; why: Map<string, number>; n: number }>();
+        for (const r of day) { if (r.result !== 'held' || (after.get(key(r)) ?? '') > at(r)) continue; const ch = String(r.channel ?? '');
+          const g = per.get(ch) ?? { aud: String(r.aud ?? ''), why: new Map(), n: 0 }; const w0 = HELD_WHY[String(r.code ?? '')] ?? 'محجوزة'; g.why.set(w0, (g.why.get(w0) ?? 0) + 1); g.n++; per.set(ch, g); }
+        return [...per.entries()].map(([ch, g]) => ({ id: 'arheld:' + (ch || 'none'), name: chName(ch), state: label, line: g.n + ' رسالة محجوزة على ' + chName(ch) + ' — ' + [...g.why.entries()].map(([k, v]) => v + ' ' + k).join(' · '),
+          entity: 'autoreply-reports', ...teamOnly(g.aud) } as Ent));
+      }
+      const base = () => db.from('ar_runs').select('id, at, aud, channel, conversation_id, item_id, what, result, code').gte('at', since).order('at', { ascending: true });
+      if (st === 'cap') {
+        const per = new Map<string, Json>(); for (const r of rows(await base().eq('result', 'held').eq('code', 'cap').limit(1000))) { const k = String(r.channel ?? '') + '|' + cairoDay(at(r)); if (!per.has(k)) per.set(k, r); }
+        return [...per.entries()].map(([k, r]) => ({ id: 'arcap:' + k.replace('|', ':'), name: chName(r.channel), state: label, line: 'الحد اليومي لـ ' + chName(r.channel) + ' خلص — الرسايل الباقية بتتبعت بكرة',
+          entity: 'settings-autoreply-channels', ...teamOnly(r.aud) } as Ent));
+      }
+      const L = rows(st === 'failed' ? await base().eq('result', 'failed').limit(1000) : st === 'handoff' ? await base().eq('what', 'handoff').limit(1000) : st === 'ext' ? await base().eq('what', 'ext').limit(1000) : { data: [] });
+      if (!L.length) return [];
+      const info = await conv(L);
+      // one alert a conversation: its last run since — how many times, if more than once
+      const last = new Map<string, { r: Json; n: number }>(); for (const r of L) { const k = r.conversation_id != null ? 'c' + r.conversation_id : 'r' + r.id; const x = last.get(k); last.set(k, { r, n: (x ? x.n : 0) + 1 }); }
+      return [...last.values()].map(({ r, n }) => {
+        const c = r.conversation_id != null ? info.get(String(r.conversation_id)) : null; const who = c ? c.group.name : r.aud === 'makers' ? 'مبتكر' : r.aud === 'team' ? 'عضو' : 'عميل';
+        const line = st === 'failed' ? (n > 1 ? n + ' رسايل آلية' : 'رسالة آلية') + ' مااتبعتتش لـ ' + who + ' على ' + chName(r.channel) + (failWhy(r.code) ? ' — ' + failWhy(r.code) : '')
+          : st === 'handoff' ? 'محادثة ' + who + ' على ' + chName(r.channel) + ' اتحوّلت للفريق' + (RUN_WHY[String(r.code ?? '')] ? ' — ' + RUN_WHY[String(r.code)] : '')
+          : 'المساعد الخارجي رد على ' + who + ' على ' + chName(r.channel);
+        return { id: 'ar' + st + ':' + r.id, name: who, state: label, line, entity: r.conversation_id != null ? 'cs/' + r.conversation_id : 'autoreply-reports',
+          ...(c ? c.scope : teamOnly(r.aud)), ...(c ? { group: c.group } : {}) } as Ent;
+      });
+    }
+    case 'autoreply.update': {
+      // the engine's own look at the replies and the master switch (index.ts arChangeLog — sync_state «ar_changes»), since this rule's last run
+      if (!(AR_KINDS as string[]).includes(st)) return [];
+      const lg = await db.from('sync_state').select('value').eq('key', AR_LOG).maybeSingle();
+      const label = (CAT.stateOf(el, ty, st, null) || {}).label;
+      return (arEventsOf(lg?.data?.value ?? null, st, since) as Json[]).map((e) => ({ id: 'arupd:' + st + ':' + String(e.id) + ':' + String(e.at), name: String(e.name), state: label, line: String(arLineOf(e)),
+        entity: String(arLinkOf(e)), ...(e.a === 'team' ? { users: [], only: true } : {}) } as Ent));
     }
   }
   return [];

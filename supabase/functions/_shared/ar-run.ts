@@ -13,6 +13,8 @@ import { cairoClock } from './cs-auto.js';
 import { firstName } from './agent-actions.js';
 import { autoCap, autoSentToday, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
 import { isWa } from './wa-numbers.js';
+import { ASK_PRODUCT, CHOOSE_ORDER, fillAll } from './ar-answer.js';
+import { answer, type AskQuery } from './ar-read.ts';
 
 type Json = Record<string, any>;
 const E = (globalThis as any).IBArEngine;
@@ -20,12 +22,16 @@ const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && 
 const rows = (r: { data?: unknown }) => (Array.isArray(r?.data) ? r.data as Json[] : []);
 const AUD: Record<string, string> = { customers: 'customers', vendors: 'makers', team: 'team' };
 const STRANGER = ['الرقم ده لفريق إبتكر بس 🙏', 'This number is for the Ibtekr team only 🙏'];
+// phase 4 (decision 22): the audiences whose inquiries the system answers from its data — 4a the customers; the makers' and the team's next
+const ANSWERS = ['customers'];
+// the person's own names a text may hold — always filled when it goes out
+const NAME_VARS = ['الاسم', 'العميل', 'المبتكر', 'العضو', 'المدير'];
 
 export type ArInbound = { conversationId: string; channel: string; text: string };
 
 // an ar_items row as the engine reads it (the page's shape: spec spread, the row's own fields over it)
 const itemOf = (r: Json) => ({ ...(isObj(r.spec) ? r.spec : {}), id: String(r.id), to: r.aud, kind: r.kind, name: String(r.name ?? ''), on: r.active !== false });
-// the person's own names only — every other {variable} is the inquiry's, which this phase never answers (decision 17)
+// the person's names and the inquiry's data (phase 4 — `data` from _shared/ar-read.ts); a variable left without a value is never sent (checked before)
 function fill(tpl: string, v: Json): string {
   return String(tpl ?? '').replace(/\{([^{}\s]{1,30})\}/g, (_m, k) => (typeof v[k] === 'string' ? v[k] : '')).replace(/[ \t]+([،,.!؟?])/g, '$1').replace(/ {2,}/g, ' ').trim();
 }
@@ -65,7 +71,23 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const en = (globalThis as any).IBArMatch.isEn(ev.text);
     d = { what: 'scope', code: 'not_member', item: null, say: flags.stranger ? [] : [{ tpl: STRANGER[en ? 1 : 0], en, choices: [] }], handoff: null, learn: null, after: null, state: { ...flags, stranger: true } };
   } else {
-    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: ev.text, items, settings: s, state: flags, now: clock, lastHuman, open });
+    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: ev.text, items, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS });
+  }
+  // an inquiry the system answers (phase 4): its data read for this person only, else the team (`no_data`) — never a line with a hole in it
+  let data: Json = {};
+  if (d.what === 'ask' && isObj(d.ask)) {
+    const en = !!(d.say[0] && d.say[0].en); const L = en ? 1 : 0;
+    let a: any = null;
+    try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: ev.text, en, today: c.day, customerId: conv.customer_id ? String(conv.customer_id) : null, state: d.state, settings: s }); } catch (e) { console.error('ar answer: ' + quiet(e)); a = null; }
+    const back = (code: string) => ({ ...d.fallback, code: d.fallback.code === 'later' ? code : d.fallback.code }); // the product asked for once: what nobody understood
+    if (a && isObj(a.vars)) {
+      const ok = fillAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '·'])), ...a.vars }).missing.length === 0;
+      if (ok) { data = a.vars; d = { ...d, state: { ...d.state, ctx: a.ctx } }; } else d = back('no_data');
+    } else if (a && a.need === 'product') {
+      d = { ...d, code: 'need_product', say: [{ tpl: ASK_PRODUCT[L], en, choices: [] }], state: { ...d.state, need: 'product', choices: [] } };
+    } else if (a && Array.isArray(a.choose)) {
+      d = { ...d, code: 'choose_order', say: [{ tpl: CHOOSE_ORDER[L], en, choices: a.choose }], state: { ...d.state, choices: a.choose } };
+    } else d = back('no_data');
   }
   const meta: Json = { n: d.say.length, ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };
   const itemId = d.item ? String(d.item.id) : null;
@@ -89,7 +111,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     if (used + d.say.length > autoCap(settings, nums, ch)) return await log(d.what, 'skipped', 'cap', itemId, meta);
   }
   let mgr = ''; if (isObj(member) && member.manager_id) { const { data: m } = await db.from('profiles').select('name').eq('id', member.manager_id).maybeSingle(); mgr = isObj(m) ? firstName(m.name) || String(m.name ?? '') : ''; }
-  const vars: Json = { 'الاسم': firstName(customer?.name), 'العميل': firstName(customer?.name), 'المبتكر': String(vendor?.name ?? '').slice(0, 60), 'العضو': firstName(member?.name), 'المدير': mgr || 'مدير دورك' };
+  const vars: Json = { ...data, 'الاسم': firstName(customer?.name), 'العميل': firstName(customer?.name), 'المبتكر': String(vendor?.name ?? '').slice(0, 60), 'العضو': firstName(member?.name), 'المدير': mgr || 'مدير دورك' };
   const links = await linksOf(deps, nums);
   const phone = conv.external_id && /^\d{6,15}$/.test(String(conv.external_id)) ? String(conv.external_id) : null;
   const t = { channel: String(conv.channel), convId: String(conv.id), externalId: conv.external_id ? String(conv.external_id) : null, phone, customerId: conv.customer_id ? String(conv.customer_id) : null, lastInAt: conv.last_in_at ?? now };

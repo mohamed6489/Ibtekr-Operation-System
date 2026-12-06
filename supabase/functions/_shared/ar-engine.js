@@ -1,0 +1,121 @@
+/* Ibtekr — «الرد الآلي»'s engine: what the system does with one message (docs/superpowers/plans/2026-12-06-autoreply-live.md phase 3 —
+   decisions 14–17). Pure — no database, no sending: `_shared/ar-run.ts` reads the conversation, calls decide(), writes `ar_runs` /
+   `ar_states` / `ar_learned` and sends what it says (or, with the master switch off, only logs it — decision 15).
+
+     IBArEngine.decide(input) → { what, code, item, say, handoff, learn, after, state }
+       input: { aud: customers | makers | team, level: manager | employee | viewer, role, text, items, settings,
+                state (ar_states.flags), now: { ms, day: 'YYYY-MM-DD' (Cairo), min: minutes of the Cairo day }, lastHuman: ms | null, open }
+       what   — ar_runs.what: reply · ask · req · menu · handoff · outside · hold · scope · approval
+       code   — why (ar_runs.code): asked · not_understood · later · out_of_role · hours · member · handed · null
+       say    — [{ tpl, en, choices }] the messages to send, their variables ({العميل} …) filled by the runner
+       handoff — null · { mgr: true } (a member's own role manager) · { role, level } (settings.unk.to of the audience)
+       learn  — null · { how: menu | human | mgr, message } — «السيستم اتعلّم», the message masked (decision 16)
+       after  — null · 'ticket' · 'human' — what the reply asks after it (the request itself waits for phase 5)
+       state  — the conversation's new flags: { seen, menu, handed, handedAt, choices, night }
+     IBArEngine.mask(text)          → digits, e-mails and links as ••• (never a phone in «السيستم اتعلّم»)
+     IBArEngine.inHours(settings, min) / nightOf(settings, now)
+
+   Phase 3 answers the replies only: an inquiry or a request is found and logged, then handed to the team like a message nobody understood
+   (`code = 'later'`) until phases 4 and 5 (decision 17); nobody understood it → the general choices once, then the team — a member to his
+   role's manager (decision 16). The outside brain comes after phase 4. */
+(function (root) {
+  'use strict';
+  const M = root.IBArMatch;
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const str = (v) => String(v == null ? '' : v);
+  const HOUR = 3600000;
+  const minOf = (hm, def) => { const m = /^(\d{1,2}):(\d{2})$/.exec(str(hm)); return m ? Number(m[1]) * 60 + Number(m[2]) : def; };
+  // the working hours (Cairo): from ≤ now < to — a night shift (to before from) wraps midnight
+  const inHours = (s, min) => { const f = minOf(s && s.from, 540); const t = minOf(s && s.to, 1320); return f === t ? true : f < t ? min >= f && min < t : min >= f || min < t; };
+  // one «we answer in the morning» line a night: the night is named by the day it started
+  const nightOf = (s, now) => { const f = minOf(s && s.from, 540); if (now.min >= f) return now.day; const d = new Date(now.day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+  const mask = (t) => str(t).replace(/https?:\/\/\S+|www\.\S+/gi, '•••').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '•••')
+    .replace(/[0-9٠-٩][0-9٠-٩\s+()-]*[0-9٠-٩]|[0-9٠-٩]/g, '•••').replace(/(•••\s*)+/g, '••• ').trim().slice(0, 500);
+  const LABELS = {
+    ask: ['أسأل عن حاجة', 'Ask about something'], req: ['أطلب حاجة', 'Request something'],
+    human: ['أكلّم حد من الفريق', 'Talk to someone'], mgr: ['ابعت سؤالي لمديري', 'Send my question to my manager'],
+  };
+  const MENU = ['مش فاهمك أوي 🙏 تحب:', "Sorry, I didn't quite get that 🙏 would you like to:"];
+  const TO_MGR = ['مش قادر أجاوبك على ده 🙏 بعت سؤالك لمديرك «{المدير}»، وهيرد عليك هنا.', "I couldn't answer that 🙏 I sent your question to your manager {المدير}, who will reply here."];
+  const UNK = { text: 'أهلًا بحضرتك، إحنا في خدمتك 🙏 الفريق هيتواصل مع حضرتك في أقرب وقت ممكن.', textEn: 'Welcome! We are at your service 🙏 our team will get back to you as soon as possible.' };
+
+  function decide(input) {
+    const x = input || {}; const s = x.settings || {}; const aud = x.aud; const items = arr(x.items); const raw = str(x.text);
+    const t = M.norm(raw); const en = M.isEn(raw); const now = x.now || { ms: 0, day: '', min: 720 };
+    const boss = aud === 'team' && x.level === 'manager';
+    let st = Object.assign({ seen: false, menu: false, handed: false, handedAt: 0, choices: [], night: '' }, x.state || {});
+    if (x.open === false) st = Object.assign(st, { menu: false, handed: false, handedAt: 0, choices: [] });
+    const silence = (Number(s.silenceH) || 2) * HOUR; const human = Number(x.lastHuman) || 0;
+    const res = (o) => Object.assign({ what: 'hold', code: null, item: null, say: [], handoff: null, learn: null, after: null }, o, { state: Object.assign({}, st, o.state || {}) });
+    const unk = Object.assign({}, UNK, s.unk || {});
+    const unkSay = () => [{ tpl: en && unk.textEn ? unk.textEn : unk.text, en: en && !!unk.textEn, choices: [] }];
+    const target = () => (aud === 'team' && !boss ? { mgr: true } : (() => { const v = unk.to && unk.to[aud]; return Array.isArray(v) && v[0] ? { role: str(v[0]), level: str(v[1] || 'all') } : null; })());
+    const handed = { menu: false, handed: true, handedAt: now.ms, choices: [], seen: true };
+    // to the team: a member's to his role's manager (the line names him), the others with the handoff message of the audience
+    const handoff = (what, code, item, learn) => res({ what, code, item, handoff: target(), learn: learn || null, state: handed,
+      say: aud === 'team' && !boss ? [{ tpl: TO_MGR[en ? 1 : 0], en, choices: [] }] : unkSay() });
+
+    // a member of the team answered lately — the system keeps quiet in the conversation (settings «السيستم يسكت بعد رد الموظف»)
+    if (human && now.ms - human < silence) return res({ what: 'hold', code: 'member' });
+    // with the team since the handoff and nobody answered yet (or the silence after his answer isn't over)
+    if (st.handed && !(human > (Number(st.handedAt) || 0))) return res({ what: 'hold', code: 'handed' });
+    if (st.handed) st = Object.assign(st, { handed: false, handedAt: 0, menu: false });
+    if (!inHours(s, now.min) && s.outside !== 'normal') {
+      const night = nightOf(s, now); const line = str(s.outsideText).trim();
+      const once = s.outside === 'note' && line && st.night !== night;
+      return res({ what: 'outside', code: 'hours', say: once ? [{ tpl: line, en: false, choices: [] }] : [], state: { night, seen: true } });
+    }
+
+    const general = (kind) => items.find((r) => r && r.to === aud && r.on && r.gen && r.kind === kind) || null;
+    const byId = (id) => items.find((r) => r && r.id === id && r.on && r.to === aud) || null;
+    // the choices the system sent last: the person types (or taps) one of them
+    const picked = arr(st.choices).find((c) => { const l = M.norm(c && c.label); return l && (t === l || t === M.norm(c.labelEn) || (l.length >= 4 && t.includes(l))); });
+    if (picked) {
+      const to = str(picked.to); st.choices = [];
+      if (to === 'human' || to === 'menu:human' || to === 'menu:mgr') return handoff('handoff', 'asked');
+      if (to === 'menu:ask' || to === 'menu:req') { const g = general(to.slice(5)); return handoff(to.slice(5), 'later', g); }
+      if (to.startsWith('reply:')) { const r = byId(to.slice(6)); if (r) return route(r); }
+      if (/^(ask|req):/.test(to)) return handoff(to.slice(0, 3), 'later');
+    }
+
+    const hit = t ? M.smart(items, aud, t, s.dict) : null;
+    if (t && M.handoff(s.handoff, t, hit)) return handoff('handoff', 'asked');
+    if (hit) { st.seen = true; return route(hit.r); }
+    // the first message with no known word and no question — just a hello → the first-message welcome
+    if (!st.seen) {
+      st.seen = true; const fr = items.find((r) => r && r.to === aud && r.on && r.kind === 'reply' && r.first && !r.gen);
+      if (fr && t && !/[؟?]/.test(raw) && t.split(' ').filter(Boolean).length <= 3) return route(fr);
+    }
+    return unknown();
+
+    function route(r) {
+      // the team: a reply of other roles isn't his — «ده مش من شغل دورك»
+      if (aud === 'team' && arr(r.forRoles).length && x.role !== 'admin' && !arr(r.forRoles).includes(x.role)) {
+        const sc = (s.def && s.def.scope) || {}; return res({ what: 'scope', code: 'out_of_role', item: r, say: [{ tpl: str(sc.text || 'ده مش من شغل دورك يا {العضو} 🙏'), en: false, choices: [] }], state: { seen: true, choices: [] } });
+      }
+      if (r.gen || r.kind === 'ask' || r.kind === 'req') return handoff(r.kind, 'later', r);
+      if (r.approval && r.approval.on) return handoff('approval', 'later', r);
+      const useEn = en && !!str(r.textEn).trim(); const choices = arr(r.choices).filter((c) => c && c.label && c.to).slice(0, 10);
+      const act = r.after && r.after.act; const wait = r.timing && r.timing.mode === 'wait' ? Math.max(1, Number(r.timing.n) || 1) * (r.timing.unit === 'h' ? 60 : 1) : 0;
+      const out = res({ what: 'reply', item: r, say: [{ tpl: useEn ? r.textEn : r.text, en: useEn, choices, wait }], after: act === 'ticket' || act === 'human' ? act : null,
+        state: { seen: true, menu: false, choices } });
+      if (act === 'human') { out.handoff = target(); out.state = Object.assign(out.state, handed); }
+      return out;
+    }
+    // nobody understood it: the general choices once («أسأل» · «أطلب» · a person), then the team — and «السيستم اتعلّم» keeps it
+    function unknown() {
+      const message = mask(raw); const learn = (how) => (message ? { how, message } : null);
+      const ga = general('ask'); const gr = general('req');
+      if (!st.menu && (ga || gr)) {
+        const L = en ? 1 : 0; const third = aud === 'team' && !boss ? 'mgr' : 'human';
+        const choices = [ga ? 'ask' : null, gr ? 'req' : null, third].filter(Boolean).map((k) => ({ label: LABELS[k][0], labelEn: LABELS[k][1], to: 'menu:' + k }));
+        return res({ what: 'menu', code: 'not_understood', learn: learn('menu'), say: [{ tpl: MENU[L], en, choices }], state: { menu: true, seen: true, choices } });
+      }
+      return handoff('handoff', 'not_understood', null, learn(aud === 'team' && !boss ? 'mgr' : 'human'));
+    }
+  }
+
+  const api = { decide, mask, inHours, nightOf };
+  root.IBArEngine = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -18,6 +18,8 @@
    Phase 3 answers the replies only: an inquiry or a request is found and logged, then handed to the team like a message nobody understood
    (`code = 'later'`) until phases 4 and 5 (decision 17); nobody understood it → the general choices once, then the team — a member to his
    role's manager (decision 16). The outside brain comes after phase 4. */
+import './ar-match.js';
+
 (function (root) {
   'use strict';
   const M = root.IBArMatch;
@@ -68,8 +70,9 @@
 
     const general = (kind) => items.find((r) => r && r.to === aud && r.on && r.gen && r.kind === kind) || null;
     const byId = (id) => items.find((r) => r && r.id === id && r.on && r.to === aud) || null;
-    // the choices the system sent last: the person types (or taps) one of them
-    const picked = arr(st.choices).find((c) => { const l = M.norm(c && c.label); return l && (t === l || t === M.norm(c.labelEn) || (l.length >= 4 && t.includes(l))); });
+    // the choices the system sent last: the person types one of them, or its number (WhatsApp sends them as numbered lines)
+    const num = /^[0-9٠-٩]$/.test(t) ? Number(t.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))) : 0;
+    const picked = (num && arr(st.choices)[num - 1]) || arr(st.choices).find((c) => { const l = M.norm(c && c.label); return l && (t === l || t === M.norm(c.labelEn) || (l.length >= 4 && t.includes(l))); });
     if (picked) {
       const to = str(picked.to); st.choices = [];
       if (to === 'human' || to === 'menu:human' || to === 'menu:mgr') return handoff('handoff', 'asked');

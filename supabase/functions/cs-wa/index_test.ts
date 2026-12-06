@@ -434,3 +434,41 @@ Deno.test('the line\'s test: «poke» has the database broadcast the bridge\'s n
   assertEquals((await bridge(mk(true), { action: 'poke', nonce: 'abcd1234efgh5678' })).res.status, 503, 'not said «ok» when nothing was sent');
 });
 
+
+// Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها»: the bytes of a message «inbound» took, kept once in the private bucket
+Deno.test('media: a voice note / a picture of an incoming message is kept as inbound/<message id>.<ext> by what its bytes say; nothing for another number\'s message, an echo, an unknown id or a type we do not keep', async () => {
+  const { db, deps } = setup({ vendors: [{ id: 'f0000000-0000-4000-8000-000000000001', name: 'مبتكر', phone: '01012345678', alt_phone: null }] });
+  const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes, ...new Array(Math.max(0, 24 - bytes.length)).fill(0)));
+  const OGG = b64([0x4f, 0x67, 0x67, 0x53]); const JPG = b64([0xff, 0xd8, 0xff, 0xe0]); const HTML = b64([...'<!doctype html><script>'].map((c) => c.charCodeAt(0)));
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0VOICE1', kind: 'audio', text: '', at: 1762000000 });
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0PIC001', kind: 'image', text: 'شوف دي', at: 1762000050 });
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0MINE01', fromMe: true, kind: 'image', text: '', at: 1762000060 });
+  const voice = db.rows('cs_messages').find((m: any) => m.external_id === '3EB0VOICE1'); const pic = db.rows('cs_messages').find((m: any) => m.external_id === '3EB0PIC001');
+  assertEquals([voice.kind, voice.text, voice.meta.media_path ?? null], ['in', '[رسالة صوتية]', null]);
+
+  const r1 = await bridge(deps, { action: 'media', channel: 'wa2', id: '3EB0VOICE1', mime: 'audio/ogg; codecs=opus', data: OGG });
+  assertEquals([r1.res.status, r1.body], [200, { result: 'ok', type: 'audio/ogg' }]);
+  const up = db.calls.filter((c: any) => c.op === 'upload');
+  assertEquals(up.map((c: any) => [c.table, c.args.path, c.args.contentType]), [['cs-media', 'inbound/' + voice.id + '.ogg', 'audio/ogg']]);
+  assertEquals(db.row('cs_messages', voice.id).meta, { kind: 'audio', media_path: 'inbound/' + voice.id + '.ogg', mime: 'audio/ogg' });
+  // the picture: the type is the bytes' (a JPEG said to be a PNG), the caption stays the message's text
+  await bridge(deps, { action: 'media', channel: 'wa2', id: '3EB0PIC001', mime: 'image/png', data: JPG });
+  assertEquals([db.row('cs_messages', pic.id).meta.media_path, db.row('cs_messages', pic.id).meta.mime, db.row('cs_messages', pic.id).text], ['inbound/' + pic.id + '.jpg', 'image/jpeg', 'شوف دي']);
+  // once: the same file again changes nothing
+  assertEquals((await bridge(deps, { action: 'media', channel: 'wa2', id: '3EB0VOICE1', mime: 'audio/ogg', data: OGG })).body, { result: 'ok', kind: 'duplicate' });
+  assertEquals(db.calls.filter((c: any) => c.op === 'upload').length, 2);
+  // not kept: a page said to be a picture, another number's message, what our own phone sent, an id nobody took, a Meta number
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: '3EB0PAGE01', kind: 'image', text: '', at: 1762000070 });
+  assertEquals((await bridge(deps, { action: 'media', channel: 'wa2', id: '3EB0PAGE01', mime: 'image/jpeg', data: HTML })).body, { result: 'ignored', reason: 'type' });
+  assertEquals((await bridge(deps, { action: 'media', channel: 'wa1', id: '3EB0PAGE01', mime: 'image/jpeg', data: JPG })).body, { result: 'ignored', reason: 'no_message' });
+  assertEquals((await bridge(deps, { action: 'media', channel: 'wa2', id: '3EB0MINE01', mime: 'image/jpeg', data: JPG })).body, { result: 'ignored', reason: 'no_message' });
+  assertEquals((await bridge(deps, { action: 'media', channel: 'wa2', id: '3EB0NOBODY', mime: 'image/jpeg', data: JPG })).body, { result: 'ignored', reason: 'no_message' });
+  assertEquals((await bridge(deps, { action: 'media', channel: 'wa2', id: '3EB0PAGE01', mime: 'image/jpeg', data: 'x' })).res.status, 400);
+  assertEquals((await bridge(deps, { action: 'media', channel: 'wa9', id: '3EB0PAGE01', mime: 'image/jpeg', data: JPG })).res.status, 400, 'a number that is not there');
+  assertEquals(db.calls.filter((c: any) => c.op === 'upload').length, 2, 'nothing else reached the bucket');
+  assertEquals((await member(deps, { action: 'media', channel: 'wa2', id: '3EB0PAGE01', data: JPG }, 'jwt-admin')).res.status, 400, 'the bridge\'s secret only');
+  // a number on Meta is cs-whatsapp's
+  const cloud = setup({ cs_channels: CHANNELS.map((c) => (c.id === 'wa2' ? { ...c, kind: 'meta' } : c)) });
+  assertEquals((await bridge(cloud.deps, { action: 'media', channel: 'wa2', id: '3EB0PAGE01', mime: 'image/jpeg', data: JPG })).body, { result: 'ignored', reason: 'cloud_channel' });
+  assertEquals(cloud.db.calls.filter((c: any) => c.op === 'upload').length, 0);
+});

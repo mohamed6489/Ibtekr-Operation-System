@@ -146,6 +146,9 @@
     return { id: r.id, convId: r.conversation_id, t: r.kind, text: r.kind === 'event' ? moodWords(r.text) : r.text || '', time: clock(t == null ? Date.now() : t), at: r.created_at || '', author: r.kind === 'in' ? '' : nameOf(r.author), delivery: r.delivery || null, tpl: meta.tpl || null,
       // phase 13 T3: our attachment (meta.media), a customer's media on WhatsApp (meta.media_id → media_url), Messenger / Instagram attachments (meta.attachments)
       media: meta.media && typeof meta.media === 'object' && typeof meta.media.path === 'string' ? { path: meta.media.path, type: String(meta.media.type || ''), name: String(meta.media.name || ''), size: num(meta.media.size) } : null,
+      // an incoming file kept on the server (a QR number's from the bridge, a Meta number's after its first fetch): inbound/<this message>.<ext>
+      inMedia: r.kind === 'in' && typeof meta.media_path === 'string' && meta.media_path.indexOf('inbound/' + r.id + '.') === 0 && /^inbound\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/.test(meta.media_path) ? { path: meta.media_path, type: String(meta.mime || '') } : null,
+      mime: typeof meta.mime === 'string' ? meta.mime.split(';')[0].trim().toLowerCase() : '',
       mediaId: typeof meta.media_id === 'string' ? meta.media_id : null, attachments: Array.isArray(meta.attachments) ? meta.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ type: String(a.type || 'file'), url: typeof a.url === 'string' && /^https:\/\//.test(a.url) ? a.url : null })) : [] };
   }
   // decision 19: the posts of the comments conversations (cs_posts), kept across reloads; a comments conversation's external_id is
@@ -769,7 +772,8 @@
   }
   // a customer's WhatsApp media: the server fetches it from Meta once and signs it (cs-whatsapp media_url)
   async function inboundMediaUrl(messageId) {
-    const r = await invoke({ action: 'media_url', message_id: messageId }, WA_FN); if (!r.ok) return r;
+    const B = window.IBBusy; const p = invoke({ action: 'media_url', message_id: messageId }, WA_FN); // behind the chat as it draws: no «بنحمّل…»
+    const r = await (B && B.hush ? B.hush(p) : p); if (!r.ok) return r;
     return { ok: true, url: r.body.url, type: r.body.type || null };
   }
   // a channel thread without a customer (or on the wrong one) tied to an existing customer — RPC cs_link_contact (0064)

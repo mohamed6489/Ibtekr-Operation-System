@@ -11,6 +11,8 @@
 //                     phone → the customer (by the normalised phone; a new one «channel» when missing), the maker (by phone, else the
 //                     number's own thread) or the member (by phone, else the number's own thread) + the conversation (one per channel
 //                     and phone) + the message (dedupe on WhatsApp's id); «إيقاف» on a customers' number = the customer opts out
+//     media           the bytes of a picture / a voice note / a file of a message «inbound» took (6 Dec): kept once in the private
+//                     bucket cs-media (inbound/<message id>.<ext>) by the type the bytes say, and the path on the message's row
 //     history         the old conversations WhatsApp hands a newly linked device, in batches — only while the admin's ask stands
 //                     (cs_wa_state.history, the last 7 / 30 / 90 days): each chat's conversation (a new one closed, at its first
 //                     message's time) and its messages at their own time (meta.history — no unread, no waiting, nothing automatic)
@@ -26,7 +28,7 @@
 //   and wa_history { channel, days } (the ask: the number is unlinked, and what comes after the next scan is kept).
 // No message text, phone or QR is ever logged; activity_log cs.wa.* carries the channel only.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { CLAIM_MS, HISTORY_DAYS, SEG_OF, campaignText, cairoDayStart, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, normPhone, outboxPlan, paceOk, parseHistory, parseInbound, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
+import { CLAIM_MS, HISTORY_DAYS, MEDIA_EXT, MEDIA_MAX, SEG_OF, campaignText, cairoDayStart, downSince, historyState, isBridgeId, isHiddenExt, isOptOut, jidOfExternal, jidOfPhone, normPhone, mediaTypeOf, outboxPlan, paceOk, parseHistory, parseInbound, parseMedia, parseState, sameSecret, shouldStop } from '../_shared/cs-wa.js';
 import { arInboundSafe } from '../_shared/ar-run.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -35,7 +37,7 @@ type Db = any;
 type Json = Record<string, any>;
 export type Deps = { env: Record<string, string | undefined>; db: Db; now: () => string; userDb?: (jwt: string) => Db; userId?: (jwt: string) => Promise<string | null> };
 
-const BRIDGE = ['channels', 'poke', 'state', 'inbound', 'history', 'receipt', 'outbox', 'sent', 'campaign_next', 'campaign_result'];
+const BRIDGE = ['channels', 'poke', 'state', 'inbound', 'media', 'history', 'receipt', 'outbox', 'sent', 'campaign_next', 'campaign_result'];
 const ADMIN = ['wa_status', 'wa_logout', 'wa_history'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -167,6 +169,33 @@ async function audienceOf(deps: Deps, channel: string): Promise<'customers' | 'v
   const { data } = await deps.db.from('cs_channels').select('audience').eq('id', channel).maybeSingle();
   const a = isObj(data) ? data.audience : null;
   return a === 'vendors' || a === 'customers' || a === 'team' ? a : SEG_OF[channel as keyof typeof SEG_OF] === 'vendors' ? 'vendors' : 'customers';
+}
+// A picture / a voice note / a file of a message «inbound» already took (Safwat 6 Dec «الصور و ال voices مبتشتغلش لو حد بعتها»): the
+// bytes the bridge downloaded from WhatsApp, kept once in the private bucket cs-media as inbound/<message id>.<ext> — the path the
+// inbox may sign for a member who sees the thread (cs_media_visible, 0064). The type is what the bytes say; a type we do not keep, a
+// message of another number, one that is not a person's incoming message: nothing is stored. Never logged, never in a row but its path.
+const MEDIA_BUCKET = 'cs-media';
+async function onMedia(deps: Deps, b: Json) {
+  const m = parseMedia(b); if (!m) return json(400, { error: 'bad_request' });
+  const num = await numberRow(deps, m.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
+  if (num.kind === 'meta') return json(200, { result: 'ignored', reason: 'cloud_channel' });
+  const { data: row } = await deps.db.from('cs_messages').select('id, conversation_id, kind, meta').eq('external_id', m.id).maybeSingle();
+  if (!isObj(row) || row.kind !== 'in') return json(200, { result: 'ignored', reason: 'no_message' });
+  const { data: conv } = await deps.db.from('cs_conversations').select('id, channel').eq('id', row.conversation_id).maybeSingle();
+  if (!isObj(conv) || conv.channel !== m.channel) return json(200, { result: 'ignored', reason: 'no_message' });
+  const meta = isObj(row.meta) ? row.meta : {};
+  if (typeof meta.media_path === 'string' && meta.media_path) return json(200, { result: 'ok', kind: 'duplicate' });
+  let bytes: Uint8Array;
+  try { bytes = Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)); } catch { return json(400, { error: 'bad_request', field: 'data' }); }
+  if (bytes.length > MEDIA_MAX) return json(413, { error: 'too_large' });
+  const type = mediaTypeOf(bytes, m.mime);
+  if (!type) return json(200, { result: 'ignored', reason: 'type' });
+  const path = 'inbound/' + String(row.id) + '.' + MEDIA_EXT[type as keyof typeof MEDIA_EXT];
+  const up = await deps.db.storage.from(MEDIA_BUCKET).upload(path, bytes, { contentType: type, upsert: true });
+  if (up.error) return json(500, { error: 'failed' });
+  const { error } = await deps.db.from('cs_messages').update({ meta: { ...meta, media_path: path, mime: type } }).eq('id', row.id);
+  if (error) fail('cs_messages', error);
+  return json(200, { result: 'ok', type });
 }
 async function onInbound(deps: Deps, b: Json) {
   const ev = parseInbound(b); if (!ev) return json(400, { error: 'bad_request' });
@@ -424,6 +453,7 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       if (action === 'poke') return await onPoke(deps, b);
       if (action === 'state') return await onState(deps, b);
       if (action === 'inbound') return await onInbound(deps, b);
+      if (action === 'media') return await onMedia(deps, b);
       if (action === 'history') return await onHistory(deps, b);
       if (action === 'receipt') return await onReceipt(deps, b);
       if (action === 'outbox') return await onOutbox(deps, b);

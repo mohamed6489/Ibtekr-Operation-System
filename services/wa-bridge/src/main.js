@@ -26,16 +26,17 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
 import { RealtimeClient } from '@supabase/realtime-js';
-import { api, inboundOf, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke } from './logic.js';
+import { api, inboundOf, mediaOf, MEDIA_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke } from './logic.js';
 import { liveLine } from './live.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
 const lib = B.useMultiFileAuthState ? B : B.default;
 const makeWASocket = typeof lib.default === 'function' ? lib.default : lib.makeWASocket;
-const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = lib;
+const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, downloadMediaMessage } = lib;
 const log = pino({ level: process.env.LOG_LEVEL || 'info' });
 const quiet = pino({ level: 'silent' }); // Baileys' own logger: its debug lines carry message contents
 const call = api({ url: process.env.CS_WA_URL, secret: process.env.WA_BRIDGE_SECRET });
+const callBig = api({ url: process.env.CS_WA_URL, secret: process.env.WA_BRIDGE_SECRET, timeoutMs: 90000 }); // a file's bytes: a slower call
 const DATA = process.env.WA_DATA || '/data';
 const FALLBACK = channelsOf(process.env.WA_CHANNELS); // a cs-wa older than 0216 has no «channels»
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +60,7 @@ function startChannel(channel) {
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
   const queue = inOrder();
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
-  const seen = { in: 0, mine: 0, hidden: 0, refused: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
+  const seen = { in: 0, mine: 0, hidden: 0, refused: 0, media: 0, nomedia: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
   // the old conversations: wanted (days) as the server says with each state; armed once this run linked the device for them
   const hist = { days: null, armed: false, busy: 0, linkedAt: 0, lastAt: 0, sent: 0 };
   const say = async (status, extra = {}) => {
@@ -68,6 +69,19 @@ function startChannel(channel) {
     if (r.history !== undefined) { if (r.history && !hist.days) { hist.armed = false; hist.sent = 0; } hist.days = r.history; }
     return r.command;
   };
+
+  // a message's picture / voice note / file: downloaded from WhatsApp (asked again once when its link ran out) and handed to cs-wa
+  // «media». A failure costs the file only — the message is in the inbox already; nothing of it is logged but a count
+  let mediaLine = Promise.resolve();
+  async function sendMedia(sock, wm, id) {
+    try {
+      const md = mediaOf(wm.message); if (!md || typeof downloadMediaMessage !== 'function') return;
+      const buf = await downloadMediaMessage(wm, 'buffer', {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage });
+      if (!buf || !buf.length || buf.length > MEDIA_MAX) { seen.nomedia += 1; return; }
+      const r = await callBig('media', { channel, id, mime: md.mime, data: Buffer.from(buf).toString('base64') });
+      if (r && r.result === 'ok') seen.media += 1; else seen.nomedia += 1;
+    } catch (e) { seen.nomedia += 1; log.warn({ channel, status: e && e.status }, 'media not taken'); }
+  }
 
   async function connect() {
     if (st.stopped) return;
@@ -110,7 +124,11 @@ function startChannel(channel) {
           if (!body) { body = inboundOf(channel, wm, lids, me, { hidden: true }); if (body) seen.hidden += 1; } // no phone anywhere: the id's own thread
         }
         if (!body || !body.id) continue;
-        try { await call('inbound', body); if (body.fromMe) seen.mine += 1; else seen.in += 1; }
+        try {
+          const took = await call('inbound', body); if (body.fromMe) seen.mine += 1; else seen.in += 1;
+          // a picture / a voice note / a file of a message the server just took: its bytes follow, one at a time (6 Dec)
+          if (!body.fromMe && took && took.kind !== 'duplicate' && mediaOf(wm.message)) mediaLine = mediaLine.then(() => sendMedia(sock, wm, body.id));
+        }
         catch (e) { seen.refused += 1; log.warn({ channel, status: e.status }, 'inbound not taken'); }
       }
     });
@@ -210,7 +228,7 @@ function startChannel(channel) {
         try { await call('history', { channel, items: [], done: true }); log.info({ channel, messages: hist.sent }, 'old conversations sent'); } catch (e) { log.warn({ channel, status: e.status }, 'history end not said'); }
         hist.days = null; hist.armed = false;
       }
-      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken)'); }
+      const now = JSON.stringify(seen); if (now !== told) { told = now; log.info({ channel, ...seen }, 'messages so far (in · from our phone · of them under a hidden id · not taken · files kept · files not kept)'); }
       if (cmd === 'logout' && st.open) await st.sock.logout().catch(() => {});
     }
   }

@@ -72,6 +72,10 @@ test('phase ي2: step 1 for posts — type → tool (every tool with its state) 
   const groups = await pg(page).locator('[data-cw-media="post"] [data-cw-grp]').evaluateAll((l) => l.map((x) => x.getAttribute('data-cw-grp')));
   expect(groups.slice(0, 2)).toEqual(['model', 'counts']); // the type and tool first, like the video (phase ي1)
   await expect(pg(page).locator('#cw-it-post-q')).toContainText('2k');
+  // the cost line: the image on its tool out of the old wallet's estimate — its price from the tool before «ولّد»
+  await expect(pg(page).locator('[data-cw-est]')).toHaveAttribute('data-cw-est', '0');
+  await expect(pg(page).locator('[data-cw-est-tools]')).toHaveAttribute('data-cw-est-tools', '1');
+  await expect(pg(page).locator('[data-cw-est-tools]')).toContainText('1 صورة على Magnific — السعر من الأداة نفسها');
   // every tool with its state: Gemini not linked
   const tools = await options(page, 'cw-it-post-tool');
   expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['Magnific (بكريدت الحساب)', 'Magnific (الـ Space — من غير كريدت)', 'Higgsfield', 'OpenAI (GPT Image)', 'Google Gemini (Nano Banana)']));

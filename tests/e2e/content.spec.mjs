@@ -162,7 +162,7 @@ test('decision 8 — «إعدادات الـ AI» (the admin): the month\'s spen
   await page.fill('#ai-cap', '-3');
   await page.locator('[data-ai-save]').click();
   await expect(page.locator('.toast.show')).toContainText('السقف لازم يكون رقم أكبر من صفر');
-  expect(mock.settings[0].data.monthly_limit_usd).toBe(0.5);
+  expect(mock.settings.find((x) => x.section === 'ai').data.monthly_limit_usd).toBe(0.5);
 });
 
 test('decision 8 — ops (not the admin): no «إعدادات الـ AI» button, and saving the settings is refused by the adapter and the policies', async ({ page }) => {

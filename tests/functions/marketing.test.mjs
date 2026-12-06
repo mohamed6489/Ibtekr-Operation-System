@@ -354,3 +354,27 @@ test('a scene\'s end frame (parseCampaign end — a scene only) and its prompt; 
   assert.deepEqual(sceneRefs(piece, {}, media, C, 2).length, 2, 'the model\'s count');
   assert.deepEqual([sceneRefs(piece, {}, media, C, 0), sceneRefs({}, { img: O + '/gen.png' }, {}, C, 4)], [[], []]);
 });
+
+// video tools decision 63 (Safwat 6 Dec — «اختيار Space للصور كمان»): «Magnific (الـ Space — من غير كريدت)» as an image type's model —
+// what goes to the Space is what is on it: campaignTargets keeps what a rule takes (before the cap; `all` = no cap), mediaModelOf reads
+// the type's model now (the posts / the carousels / the extra files); the page's word and its credits (none)
+test('decision 63 — the Space as an image model: campaignTargets with a rule (before the cap, all), mediaModelOf, the page\'s word, no credit', async () => {
+  const { campaignTargets, mediaModelOf, SPACE_IMG, MAX_FLOW_TARGETS } = await import('../../supabase/functions/_shared/marketing.js');
+  const { loadUmd } = await import('../helpers/load-umd.mjs');
+  const st = { w: { media: { post: { model: 'space' }, carousel: { model: 'seedream-5-pro' }, video: { tool: 'space' } }, extra: { model: 'space' } },
+    pieces: [{ id: 'P1', kind: 'بوست' }, { id: 'C1', kind: 'كاروسيل', slides: [{}, {}] }, { id: 'X1', kind: 'ملف إضافي' }, { id: 'V1', kind: 'فيديو', scenes: [{}] }] };
+  assert.deepEqual([mediaModelOf(st, 'بوست'), mediaModelOf(st, 'كاروسيل'), mediaModelOf(st, 'ملف إضافي'), mediaModelOf(st, 'فيديو'), mediaModelOf(null, 'بوست')], ['space', 'seedream-5-pro', 'space', null, null]);
+  const keep = (t, p) => !!p && p.kind !== 'فيديو' && mediaModelOf(st, p.kind) === SPACE_IMG;
+  assert.deepEqual(campaignTargets(st, keep), [{ piece: 'P1', slide: null }, { piece: 'X1', slide: null }], 'the carousel on Seedream and the video stay out');
+  assert.equal(campaignTargets(st).length, 6, 'no rule = every image, as before');
+  // the cap comes after the rule; `all` = every one the rule takes
+  const many = { w: { media: { post: { model: 'space' } } }, pieces: Array.from({ length: 40 }, (_, i) => ({ id: 'P' + (i + 1), kind: 'بوست' })).concat([{ id: 'C1', kind: 'كاروسيل', slides: [] }]) };
+  const k2 = (t, p) => mediaModelOf(many, p.kind) === SPACE_IMG;
+  assert.deepEqual([campaignTargets(many, k2).length, campaignTargets(many, k2, true).length, MAX_FLOW_TARGETS], [30, 40, 30]);
+  // the page's word is the server's; the Space costs no credit in the page's estimate
+  const W = loadUmd(new URL('../../app/js/pages/marketing-domain.js', import.meta.url));
+  assert.equal(W.SPACE_IMG, SPACE_IMG);
+  assert.equal(W.imgRate([{ id: 'seedream-5-pro', credits: 75 }], 'space'), 0);
+  const c = W.defaults(); c.media.post.count = 2; c.media.post.model = 'space'; c.media.carousel.count = 1;
+  assert.equal(W.estimate(c, [{ id: 'seedream-5-pro', credits: 75 }]), (1 + c.media.carousel.slides) * 75, 'only the carousel on Seedream counts');
+});

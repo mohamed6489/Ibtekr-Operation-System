@@ -142,8 +142,15 @@ test('the «فيديو» tool: a campaign with one video; the details (9:16, See
   await expect(pg(page).locator('[data-cw-voice-up]')).toContainText('صوت المقاطع بيتشال');
   // video tools (phase A): the campaign's tool (Magnific's API here — an old campaign's settings provider) does the music — its cost
   // shown first and the member picks it (decision 5)
+  // Safwat 7 Dec: «أخرى» = his own music style — nothing asked while it is empty, then the prompt goes with the request
+  await pg(page).locator('#mu-V1').click(); await page.getByRole('option', { name: 'أخرى', exact: true }).click();
+  await pg(page).locator('[data-cw-music-gen="V1"]').click();
+  await expect(page.locator('[data-cw-vt-help="music"]')).toHaveCount(0);
+  await pg(page).locator('#mu-pr-V1').fill('بيانو هادي مع وتريات خفيفة');
+  await expect.poll(() => made().state.pieces.find((x) => x.id === 'V1').music).toMatchObject({ type: 'أخرى', prompt: 'بيانو هادي مع وتريات خفيفة' });
   await pg(page).locator('[data-cw-music-gen="V1"]').click();
   await page.locator('[data-cw-vt-help="music"] [data-cw-vt-via="magnific"]').click();
+  await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'video_music').map((c) => [c.type, c.prompt])).toEqual([['أخرى', 'بيانو هادي مع وتريات خفيفة']]);
   await expect(pg(page).locator('[data-cw-job="music:running"], [data-cw-job="music:done"]')).toHaveCount(1);
   await pg(page).locator('[data-cw-clips="V1"]').click();
   // the cost before «ولّد» (decision 5): 3 clips × 4 s × 5 credits on Magnific's account

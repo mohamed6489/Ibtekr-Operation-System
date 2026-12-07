@@ -2617,7 +2617,7 @@ async function videoMusic(deps: Deps, who: Who, args: Json) {
   const jobs = await videoJobs(deps, req.campaignId, req.piece); if (openJobs(jobs).length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: openJobs(jobs).length });
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
   return await videoRun(deps, who, videoLabel(p, 'الموسيقى'), async () => {
-    const id = firstId((await bridge.callTool(token, 'audio_music_generate', musicArgs({ type: req.type, folder: projectRef(deps.env) }))) as Json, 'audio_music_generate');
+    const id = firstId((await bridge.callTool(token, 'audio_music_generate', musicArgs({ type: req.type, prompt: req.prompt, folder: projectRef(deps.env) }))) as Json, 'audio_music_generate');
     const job = await newJob(deps, who, req, { kind: 'music', creation_ref: id, data: { type: req.type } });
     if (!job) throw new Error('db mkt_video_jobs');
     return { job: jobView(job) };

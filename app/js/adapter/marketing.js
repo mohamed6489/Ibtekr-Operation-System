@@ -527,7 +527,7 @@
     const parts = Array.isArray(b.parts) ? b.parts.filter((x) => x && typeof x === 'object').map(part) : [];
     return { ok: true, tool: String(b.tool || ''), model: String(b.model || ''), unit: String(b.unit || ''), amount: n(b.amount), seconds: Array.isArray(b.seconds) ? b.seconds.map(Number) : [], cap: n(b.cap), used: n(b.used), parts: parts.length ? parts : null, test: b.test === true }; // test: phase ط3 — nothing spent
   }
-  const videoMusic = (cid, piece, type) => videoCall('video_music', cid, piece, { type }, 'music');
+  const videoMusic = (cid, piece, type, prompt) => videoCall('video_music', cid, piece, type === 'أخرى' ? { type, prompt: String(prompt || '') } : { type }, 'music'); // «أخرى» = his own style prompt (Safwat 7 Dec)
   // phase ط2 (decision 71): a «فيديو كامل»'s reference video read by AI into words (free — Magnific's video_analyze); the words never logged
   async function videoRead(cid, piece) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };

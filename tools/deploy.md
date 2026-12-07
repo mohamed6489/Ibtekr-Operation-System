@@ -3510,7 +3510,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 مابتمسحش القوايم المحفوظة، وتحديث الإشارة / الفحص `behind(…)` (`IBBusy.hush`). النشر: الدمج بس (workflow «Deploy») + رفريش
 لكل الأعضاء — اللي صفحته مفتوحة من قبل نشر §2.7.237 لسه شايف الشات بيطلع لفوق وقت الإرسال.
 
-#### 2.7.242 التتبع — بيانات التتبع وسحب حالات بوسطة (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 1؛ `0236`)
+#### 2.7.242 «الرد الآلي» — الكروت «مش مفعّل» لنوع الرد الآلي مش مفعّل له (صفوت 7 ديسمبر — مفيش migration)
+
+`docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 38. `app/js/pages/autoreply.js` و`app/css/autoreply.css`
+و`app/js/pages/tour-steps.js` بس — عرض بس، ومفيش حاجة بتتكتب ولا دالة اتغيّرت. النشر: الدمج بس (workflow «Deploy») + رفريش.
+اتأكد: «الرد الآلي» › «العملاء» والرد الآلي شغّال للمبتكرين بس = كل كارت مفتاحه مقفول «مش مفعّل»، وتاب «المبتكرين» مفاتيحه شغّالة.
+
+#### 2.7.243 التتبع — بيانات التتبع وسحب حالات بوسطة (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 1؛ `0236`)
 1. **طبّق `0236_order_tracking.sql`** — جدولين (`order_tracking` / `order_tracking_events`)، تريجر بيفتح صف لكل رقم تتبع بوسطة، صفوف الأوردرات المفتوحة اللي عليها رقم دلوقتي (مرة واحدة)، `bosta_stage_of`، التوكن (`bosta_hook_token` / `bosta_hook_matches` — `service_role` بس)، الـ cron `woo-sync-bosta-track` (الدقيقة 7 و37، بس وفيه صف مفتوح)، و`data_wipe_map`. اتأكد:
    `select stage, count(*) from public.order_tracking group by 1;` (≈ 34 صف مفتوح يوم 7 ديسمبر) و`select jobname from cron.job where jobname = 'woo-sync-bosta-track';`.
 2. **انشر `woo-sync`** (`bosta_probe` · `bosta_track` · `webhookUrl` في `bosta_send` / البيك أب) **و`bosta-hook`** (جديدة — `verify_jwt = false` في `config.toml`).
@@ -3518,7 +3524,7 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **اتأكد من السحب:** بعد الـ cron الجاي `select action, result, detail from public.woo_sync_log where action = 'bosta_track' order by at desc limit 3;` — `read` قد الصفوف المفتوحة، و`unknown` = كلمات بوسطة اللي لسه مالهاش مرحلة (تتضاف لـ `STAGE_OF` و`bosta_stage_of` مع بعض).
 5. **الرجوع:** revert وانشر `woo-sync` — `0236` يفضل (جداول بتتملا بس، ومفيش حاجة بتقراها لحد التاسك 3)؛ لوقف السحب: `select cron.unschedule('woo-sync-bosta-track');`.
 
-#### 2.7.243 شركات الشحن في «الربط بالمنصات» + «مراحل الشحن» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 2؛ `0237`)
+#### 2.7.244 شركات الشحن في «الربط بالمنصات» + «مراحل الشحن» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 2؛ `0237`)
 1. **طبّق `0237_shipping_companies.sql` بعد `0236`** — جدول `shipping_companies` (بوسطة مزروعة `api` / `builtin`)، الـ FK من `order_tracking.company`، والـ RPCs التلاتة للأدمن، وإشارة «settings». اتأكد: `select id, kind, builtin, account from public.shipping_companies;` (صف بوسطة) و`select conname from pg_constraint where conname = 'order_tracking_company_fkey';`.
 2. **الدمج** (الصفحة بتتنشر مع `main`) — مفيش Edge Function اتغيّرت.
 3. **جرّب على الحي:** «الإعدادات › الربط بالمنصات › شركات الشحن» — كارت بوسطة («حذف» مقفول)، «+ شركة شحن» ثم «تعديل» ثم «حذف» لشركة تجربة؛ و«القوائم والحالات › الأوردرات › مراحل الشحن» بالـ 11 مرحلة. ثم rls-live `supabase/tests/rls_shipping_companies.sql`.

@@ -83,7 +83,8 @@ test('an edit goes to ar_items with the stamp the screen read; another member\'s
 });
 
 test('a new reply: the wizard\'s five steps → one insert; its switch and its delete go through the adapter (ids and counts in the log, never a text)', async ({ page }) => {
-  await boot(page); await signIn(page, ADMIN); await ready(page);
+  // (the switch answers only where the auto-reply is enabled for the tab's people — decision 38)
+  await boot(page, { autoreply: { settings: { ...AR_SEED.settings, liveFor: ['customers'] } } }); await signIn(page, ADMIN); await ready(page);
   await page.evaluate(() => { window.IBPages.all().autoreply.api.openForm(null, { to: 'customers', kind: 'reply', name: 'رد تجربة', keys: ['تجربة الرد'], text: 'ده رد تجربة 👋' }); });
   const m = page.locator('.modal.ar-form');
   for (let i = 0; i < 4; i += 1) await m.locator('[data-ar-next]').click();
@@ -210,6 +211,34 @@ test('«الإعدادات › التشغيل › الرد الآلي»: «عا�
   await expect(S.locator('.tcard[data-tpl]')).toHaveCount(2);
   const w = mock.csWrites.find((x) => x.table === 'cs_templates' && x.op === 'insert');
   expect(w.name).toBe('تم الشحن'); expect(w.body).toBeUndefined(); // the text is never in the write log
+});
+
+// Safwat 7 Dec («الرد الالي في جميع الردود و الاستفسارات تبقي disabled لو الرد الالي مش مفعل من الاعدادات» — the plan's decision 38):
+// a tab whose people the auto-reply isn't enabled for reads disabled card by card — the switch shut and unchecked whatever the reply's
+// saved state —, the saved state stays (the bulk bar still writes it), and the tab that is enabled keeps its switches
+test('auto-reply not enabled for a tab: every card reads «مش مفعّل» with its switch shut, the saved state stays; the enabled tab answers', async ({ page }) => {
+  await boot(page, { autoreply: { settings: { ...AR_SEED.settings, live: false, liveFor: ['makers'] } } }); await signIn(page, ADMIN); await ready(page);
+  const cards = P(page).locator('[data-ar-rule]'); const n = await cards.count(); expect(n).toBeGreaterThan(3);
+  await expect(P(page).locator('[data-ar-rule][data-ar-shut="customers"]')).toHaveCount(n); // all of them, replies and inquiries and requests
+  const it = firstReply('customers'); expect(it.active).toBe(true);
+  const sw = P(page).locator('#ar-on-' + it.id);
+  await expect(sw).toBeDisabled(); await expect(sw).toHaveAttribute('aria-checked', 'false');
+  const card = P(page).locator('[data-ar-rule="' + it.id + '"]');
+  await expect(card).toHaveClass(/\bar-shut\b/); await expect(card).toHaveClass(/\boff\b/);
+  await expect(card.locator('.nr-rule-side')).toContainText('مش مفعّل');
+  await expect(card.locator('.nr-rule-side')).toHaveAttribute('title', /الرد الآلي مش مفعّل لـ«العملاء» من «الإعدادات › الرد الآلي»/);
+  await expect(P(page).locator('.nr-main-sub').first()).toContainText('مش مفعّل من الإعدادات');
+  await expect(P(page).locator('.nr-main-sub').first()).not.toContainText('شغّال');
+  expect(mock.ar.items.find((r) => r.id === it.id).active).toBe(true); // nothing was written — the reply's own state waits for the day it is enabled
+  expect(mock.ar.writes.filter((w) => w.table === 'ar_items')).toEqual([]);
+  // the makers are enabled: their cards are live and the switch writes
+  await page.evaluate(() => { location.hash = '#autoreply-makers'; });
+  const mk = firstReply('makers'); const msw = P(page).locator('#ar-on-' + mk.id);
+  await expect(msw).toBeEnabled(); await expect(msw).toHaveAttribute('aria-checked', 'true');
+  await expect(P(page).locator('[data-ar-rule][data-ar-shut]')).toHaveCount(0);
+  await expect(P(page).locator('.nr-main-sub').first()).toContainText('شغّال');
+  await msw.click();
+  await expect.poll(() => mock.ar.items.find((r) => r.id === mk.id).active).toBe(false);
 });
 
 // Safwat 6 Dec («عايز اشغله علي المبتكرين بس الاول يبقي من واتس المبتكرين» — the plan's decision 24): the row «ar» with

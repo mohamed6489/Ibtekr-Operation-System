@@ -750,6 +750,9 @@ button.ar-wa-b:disabled{opacity:.5;cursor:default}
 .ar-chs{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px}
 .ar-chs .ic{flex:none;width:14px;height:14px;opacity:.85}
 .ar-card.off .ar-facts{opacity:.6}
+/* 7 Dec — the auto-reply isn't enabled for this tab's people from the settings: the card reads disabled whatever its own saved state */
+.ar-card.ar-shut .nr-rule-side .sw-label,.ar-card.ar-shut .nr-rule-side label{color:var(--color-text-secondary)}
+.ar-card.ar-shut .nr-rule-side{cursor:help}
 @media (max-width:767px){
   .ar-el .nr-rules{padding:8px}
   .ar-card-h{padding:12px}

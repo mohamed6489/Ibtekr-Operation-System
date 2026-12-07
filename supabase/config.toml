@@ -44,3 +44,6 @@ verify_jwt = false
 
 [functions.share-mail]
 verify_jwt = false
+
+[functions.bosta-hook]
+verify_jwt = false

@@ -343,3 +343,65 @@ export function shapeOf(v, depth = 0, key = '', parent = '') {
   if (typeof v === 'number' && MONEY.test(key)) return v;
   return typeof v;
 }
+
+// Bosta's own word → our stage (decision 6) — the same table as bosta_stage_of() in 0236 (a test compares them); a word not here → null
+// (the page shows the word itself). The stages: label · waiting · picked · transit · out · delivered · failed · returning · returned ·
+// lost · cancelled; the last four … with delivered end the shipment (STAGE_DONE).
+export const STAGE_OF = Object.freeze({
+  'created': 'label', 'pending': 'label', 'new': 'label',
+  'pickup requested': 'waiting', 'route assigned': 'waiting', 'pickup in progress': 'waiting',
+  'picked up from business': 'picked', 'picked up': 'picked',
+  'received at warehouse': 'transit', 'in transit': 'transit', 'in transit between hubs': 'transit', 'at hub': 'transit',
+  'out for delivery': 'out',
+  'delivered': 'delivered',
+  'exception': 'failed', 'delivery failed': 'failed', 'on hold': 'failed', 'rescheduled': 'failed', 'awaiting your action': 'failed',
+  'returning to business': 'returning', 'out for return': 'returning', 'return in progress': 'returning',
+  'returned to business': 'returned', 'returned': 'returned',
+  'lost': 'lost', 'damaged': 'lost',
+  'canceled': 'cancelled', 'cancelled': 'cancelled', 'terminated': 'cancelled',
+});
+export const STAGES = Object.freeze(['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled']);
+export const STAGE_DONE = Object.freeze(['delivered', 'returned', 'lost', 'cancelled']);
+export function stageOf(word) { return STAGE_OF[String(word ?? '').trim().toLowerCase()] ?? null; }
+
+// the woocommerce-data answer for many deliveries (the plugin's read): { <delivery id>: { tracking, state } }
+export function statesOf(data) {
+  const list = isObj(data) && Array.isArray(data.data) ? data.data : [];
+  const out = {};
+  for (const d of list) {
+    if (!isObj(d) || typeof d._id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(d._id)) continue;
+    const state = isObj(d.state) && typeof d.state.value === 'string' ? d.state.value.replace(/\s+/g, ' ').trim().slice(0, 60) : null;
+    out[d._id] = { tracking: d.trackingNumber == null ? null : String(d.trackingNumber).slice(0, 40), state };
+  }
+  return out;
+}
+
+// what changes on a tracking row from Bosta's word: null = nothing; else { stage, carrier_state, finished } — a finished row stays
+// finished (Bosta archiving a delivered shipment never re-opens it), and an unknown word keeps the last stage we knew.
+export function trackStep(row, word) {
+  if (!isObj(row) || typeof word !== 'string' || !word.trim()) return null;
+  const w = word.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (row.carrier_state === w) return null;
+  const known = stageOf(w);
+  if (w.toLowerCase() === 'archived') return { stage: row.stage ?? null, carrier_state: w, finished: !!row.finished_at };
+  const stage = known ?? row.stage ?? null;
+  return { stage, carrier_state: w, finished: !!row.finished_at || STAGE_DONE.includes(stage) };
+}
+
+// the URL Bosta calls for a delivery the system creates (decision 5): our function + the token (bosta_hook_token — never the secret)
+export function hookUrlOf(base, token) {
+  const b = typeof base === 'string' ? base.trim().replace(/\/+$/, '') : '';
+  return /^https:\/\//.test(b) && typeof token === 'string' && /^[0-9a-f]{64}$/.test(token) ? b + '/functions/v1/bosta-hook?t=' + token : null;
+}
+
+// Bosta's call: the delivery ids / tracking numbers it names — any of the usual keys, nothing else read
+export function hookIdsOf(body) {
+  const out = { ids: [], tracking: [] };
+  const take = (o) => {
+    if (!isObj(o)) return;
+    for (const k of ['_id', 'deliveryId', 'delivery_id', 'id']) if (typeof o[k] === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(o[k])) out.ids.push(o[k]);
+    for (const k of ['trackingNumber', 'tracking_number']) if (o[k] != null && /^[0-9A-Za-z-]{1,40}$/.test(String(o[k]))) out.tracking.push(String(o[k]));
+  };
+  take(body); if (isObj(body)) { take(body.data); take(body.delivery); }
+  return { ids: [...new Set(out.ids)].slice(0, 20), tracking: [...new Set(out.tracking)].slice(0, 20) };
+}

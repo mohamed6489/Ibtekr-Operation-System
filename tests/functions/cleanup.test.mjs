@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CLEANUP_HOURS, chunks, cleanupDue, cleanupIds, cleanupWork } from '../../supabase/functions/_shared/cleanup.js';
+import { CLEANUP_HOURS, MEDIA_EVERY_MIN, chunks, cleanupDue, cleanupIds, cleanupWork, mediaDue, mediaNames } from '../../supabase/functions/_shared/cleanup.js';
 
 const NOW = Date.parse('2026-11-18T12:00:00Z');
 const ago = (h) => new Date(NOW - h * 3600_000).toISOString();
@@ -49,3 +49,17 @@ test('0132: what goes and what never does; both functions the server\'s only; no
   const src = readFileSync(new URL('../../supabase/functions/notify/index.ts', import.meta.url), 'utf8');
   assert.match(src, /autoCleanup\(deps, ctx\)/);
 });
+
+// Safwat 7 Dec — the chats' incoming files go after 3 days (0234)
+test('the incoming files: due once an hour (or when a run left more), and only a name of an incoming file\'s own shape is removed', () => {
+  const now = Date.parse('2026-12-07T12:00:00Z'); const ago = (m) => new Date(now - m * 60000).toISOString();
+  assert.equal(MEDIA_EVERY_MIN, 60);
+  assert.equal(mediaDue(now, null), true);
+  assert.equal(mediaDue(now, { last_at: ago(59) }), false);
+  assert.equal(mediaDue(now, { last_at: ago(60) }), true);
+  assert.equal(mediaDue(now, { last_at: ago(1), more: true }), true);
+  const A = 'inbound/c7000000-0000-4000-8000-000000000a01.jpg'; const HD = 'inbound/c7000000-0000-4000-8000-000000000a01.hd.jpg';
+  assert.deepEqual(mediaNames([A, HD, A, 'inbound/../etc.jpg', 'c7000000-0000-4000-8000-000000000a09/mine.png', 'inbound/c7000000-0000-4000-8000-000000000a01', 'inbound/x.jpg', 7, null]), [A, HD]);
+  assert.deepEqual(mediaNames(null), []);
+});
+

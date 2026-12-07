@@ -36,7 +36,7 @@ import { OPEN as TEAM_OPEN, teamNotes } from '../_shared/agent-team.js';
 import { csLateNotes } from '../_shared/agent-actions.js';
 import { DEV_PREFIX, devDue, devNotes } from '../_shared/dev-check.js';
 import { OTHER_PROVIDERS, otherNews } from '../_shared/ai-routing.js';
-import { CLEANUP_LIMIT, chunks, cleanupDue, cleanupIds, cleanupWork } from '../_shared/cleanup.js';
+import { CLEANUP_LIMIT, MEDIA_LIMIT, chunks, cleanupDue, cleanupIds, cleanupWork, mediaDue, mediaNames } from '../_shared/cleanup.js';
 import { evaluate, factsOf, statusOf } from '../_shared/agent-rules.js';
 import { ORDER_CLOSED, countFacts, singleOf } from '../_shared/agent-facts.js';
 import { SNAP_KEY, diff as aiDiff, notesOf as aiNotesOf, snapshotOf as aiSnapshotOf } from '../_shared/ai-changes.js';
@@ -298,10 +298,11 @@ export async function tick(deps: Deps, opts: { dry?: boolean } = {}): Promise<Re
   const ready = await readyActionNotes(deps, ctx, ctx.nowMs); // decision 7 / T7: the assistant prepares the action (a late reply written)
   const dev = await devCheckNotes(deps, ctx).catch((e) => { console.error('notify dev check: ' + quiet(e)); return null; }); // decision 5 «طريقة أ»: the developer's daily check — a note per problem with its fix
   const clean = await autoCleanup(deps, ctx).catch((e) => { console.error('notify cleanup: ' + quiet(e)); return null; }); // the owner 18 Nov: the clean-up every 48 hours (0132)
+  const media = await mediaExpire(deps, ctx).catch((e) => { console.error('notify media expire: ' + quiet(e)); return null; }); // Safwat 7 Dec: the chats' incoming files go after 3 days (0234)
   const agentRules = await agentRuleNotes(deps, ctx).catch((e) => { console.error('notify rules: ' + quiet(e)); return null; }); // the owner 22 Nov: the assistants' own rules (0150)
   const aiChanges = await aiChangeNotes(deps, ctx).catch((e) => { console.error('notify ai changes: ' + quiet(e)); return null; }); // Safwat 1 Dec: «تحديث» through the general manager
   // the assistants' notes written this tick become the bell's rows on the next one (their rules — «ai» elements — read them since)
-  const value = { at: ctx.now, notif: rules, team, ready, ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
+  const value = { at: ctx.now, notif: rules, team, ready, ...(dev ? { dev } : {}), ...(clean ? { clean } : {}), ...(media ? { media } : {}), ...(agentRules ? { rules: agentRules } : {}), ...(aiChanges ? { ai: aiChanges } : {}), ...(members ? { members } : {}), ...(autoreply ? { autoreply } : {}), ...(smart ? { smart } : {}) };
   await deps.db.from('sync_state').upsert({ key: 'notify', value, updated_at: ctx.now }, { onConflict: 'key' });
   return json(200, { result: 'ok', ...value });
 }
@@ -564,6 +565,32 @@ async function autoCleanup(deps: Deps, ctx: Ctx): Promise<Json | null> {
   const value = { last_at: ctx.now, more: work.full, files, files_failed: failed.size, rows: isObj(counts) ? counts : {} };
   await deps.db.from('sync_state').upsert({ key: 'cleanup', value, updated_at: ctx.now }, { onConflict: 'key' });
   return value;
+}
+// Safwat 7 Dec («اخلي الصور تتمسح بعد اد ايه» → «3 ايام» — 0234): once an hour the incoming files of the chats past their days go —
+// through the Storage API (SQL may not delete an object), then cs_media_expired_done lets their messages go of them (the message
+// stays, with its text). Counts only in sync_state «cs_media_expire» — never a name. Before 0234 = nothing.
+async function mediaExpire(deps: Deps, ctx: Ctx): Promise<Json | null> {
+  const last = await deps.db.from('sync_state').select('value').eq('key', 'cs_media_expire').maybeSingle();
+  if (!mediaDue(ctx.nowMs, isObj(last?.data) ? last.data.value : null)) return null;
+  const { data, error } = await deps.db.rpc('cs_media_expired', { p_limit: MEDIA_LIMIT });
+  if (error) return null; // 0234 not applied yet
+  const names = mediaNames(data) as string[];
+  const removed: string[] = []; let failed = 0;
+  for (const part of chunks(names)) {
+    try {
+      const { error: re } = await deps.db.storage.from('cs-media').remove(part);
+      if (re) failed += part.length; else removed.push(...part);
+    } catch { failed += part.length; }
+  }
+  let cleared = 0;
+  if (removed.length) {
+    const { data: n, error: de } = await deps.db.rpc('cs_media_expired_done', { p_names: removed });
+    if (de) throw new Error('db cs_media_expired_done ' + (de.code ?? ''));
+    cleared = Number(n) || 0;
+  }
+  const value = { last_at: ctx.now, more: names.length >= MEDIA_LIMIT && failed === 0, files: removed.length, files_failed: failed, messages: cleared };
+  await deps.db.from('sync_state').upsert({ key: 'cs_media_expire', value, updated_at: ctx.now }, { onConflict: 'key' });
+  return names.length ? value : null;
 }
 // the admin's status: the last tick's counts and the rules' catalogue (the channels: the bell only for now — Safwat 24 Nov)
 async function status(deps: Deps): Promise<Response> {

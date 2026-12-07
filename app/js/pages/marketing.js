@@ -1640,12 +1640,34 @@
       h('div', { class: 'cw-grid' }, h('div', { class: 'cw-pv-w' }, pv(p.img, vcls(p), null, busy)), h('div', { class: 'cw-fields' }, p.kind === 'بوست' ? txt('r-' + p.id + '-cap', 'الكابشن', p.caption, (v) => { p.caption = v; }, true, ctx) : null,
         (p.pins || []).length ? U.InlineNote({ children: (p.pins || []).length + ' تعليق محفوظ على الصورة — «تعديل على الصورة» عشان تولّد بيهم' }) : null, okBtns(p, null, p.kind + ' ' + p.n))));
   }
+  // Safwat 7 Dec («ف حالة كاروسيل و بانوراما متقسمة … يوريني الكاروسيل فوق جمب بعضه بشكل متصل … و اقدر ادوس تعديل … بوب اب فيه كل سلايد»):
+  // a connected carousel (its slides in order from each other, or one panorama cut) shown whole on top — the cover then its slides side by
+  // side, edge to edge — and «تعديل» = a popup of every slide, each its own «تعديل» (the comments flow, editRegen)
+  const carLabel = (p, k) => (k < 0 ? 'الغلاف — كاروسيل ' + p.n : 'صورة ' + (k + 1) + ' — كاروسيل ' + p.n);
+  const carIdx = (p) => [-1].concat((p.slides || []).map((_, k) => k));
+  function carStrip(p) {
+    return h('div', { class: 'cw-car-whole', 'data-cw-whole': p.id },
+      h('div', { class: 'cw-car-strip', role: 'list', 'aria-label': 'كاروسيل ' + p.n + ' كامل' }, carIdx(p).map((k) => { const t = k < 0 ? p : p.slides[k];
+        return h('div', { class: 'cw-strip-i', role: 'listitem', 'data-cw-strip': p.id + ':' + k }, pv(t.img, vcls(p), k < 0 ? 'الغلاف' : 'صورة ' + (k + 1), camp.busy[busyKey(p, k)]), h('small', null, k < 0 ? 'الغلاف' : String(k + 1))); })),
+      h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'edit', label: 'تعديل', disabled: !can().create, attrs: { 'data-cw-edit-all': p.id }, onClick: () => carEditAll(p) })));
+  }
+  function carEditAll(p) {
+    const m = U.Modal({ title: 'تعديل كاروسيل ' + p.n, body: [], footer: [] }); m.el.classList.add('wide');
+    m.setBody(h('div', null, h('p', { class: 't-small help', style: 'margin:0 0 12px' }, 'اختار السلايد اللي عايز تعدّله — تحط تعليقات على الصورة وتولّد بالتعديل.'),
+      h('div', { class: 'cw-edit-all', role: 'list' }, carIdx(p).map((k) => { const t = k < 0 ? p : p.slides[k]; const n = (t.pins || []).length;
+        return h('div', { class: 'cw-ea-i', role: 'listitem' }, pv(t.img, vcls(p), k < 0 ? 'الغلاف' : 'صورة ' + (k + 1)),
+          h('div', { class: 'cw-ea-h' }, h('b', null, k < 0 ? 'الغلاف' : 'صورة ' + (k + 1)), t.v > 1 ? Tag('gold', 'نسخة ' + t.v) : null, n ? h('span', { class: 'cw-pinmark', title: n + ' تعليق محفوظ على الصورة' }, Icon('msg', 'sm'), K.n0(n)) : null),
+          Button({ size: 'sm', icon: 'edit', label: 'تعديل', disabled: !t.img || !can().create, attrs: { 'data-cw-ea': p.id + ':' + k }, onClick: () => { m.close(); editRegen(p, k, carLabel(p, k)); } })); }))));
+    m.setFooter(h('span', { class: 'grow' }), Button({ label: 'إغلاق', onClick: () => m.close() }));
+  }
   function reviewCarousel(p) {
     const done = W.approved(p);
-    const sub = (k) => { const t = k < 0 ? p : p.slides[k]; const label = k < 0 ? 'الغلاف — كاروسيل ' + p.n : 'صورة ' + (k + 1) + ' — كاروسيل ' + p.n;
+    const whole = !!ipick(p) && ['chain', 'pano'].includes(itype(p));
+    const sub = (k) => { const t = k < 0 ? p : p.slides[k]; const label = carLabel(p, k);
       return h('div', { class: 'cw-slide' + (t.approved ? ' ok' : ''), 'data-cw-rev': p.id + '-' + k }, h('div', { class: 'cw-grid' }, pv(t.img, vcls(p), null, camp.busy[busyKey(p, k)]), h('div', { class: 'cw-fields' }, h('b', null, k < 0 ? 'الغلاف' : 'صورة الكاروسيل رقم ' + (k + 1)), t.v > 1 ? Tag('gold', 'نسخة ' + t.v) : null, okBtns(p, k, label)))); };
     return h('section', { class: 'card cw-piece cw-rev' + (done ? ' ok' : ''), 'data-cw-rev': p.id }, h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, (p.slides.length + 1) + ' صور'), h('span', null, pickName(p))),
       done ? Tag('success', 'اتوافق على الكل') : Tag('orange', W.progress([{ approved: p.approved }].concat(p.slides), (x) => x.approved).done + ' من ' + (p.slides.length + 1))),
+      whole ? carStrip(p) : null,
       txt('r-' + p.id + '-cap', 'الكابشن', p.caption, (v) => { p.caption = v; }, true, { piece: p.id, slide: null }), sub(-1), h('div', { class: 'cw-slides' }, p.slides.map((_, k) => sub(k))));
   }
   // ----- the video in the review (9.5.5, decisions 58–61): the timeline, the tracks, the clips, the cut and the mixes, the player -----

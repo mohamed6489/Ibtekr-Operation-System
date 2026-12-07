@@ -1003,3 +1003,19 @@ body:has(.wiz-foot) .toast { bottom:124px }
 :is(#pg-marketing,#pg-ai) .cw-car-all .acts-inline { margin:0 }
 :is(#pg-marketing,#pg-ai) .cw-car-all .cw-it-acts { margin:0;padding:0 }
 :is(#pg-marketing,#pg-ai) .cw-car-all + .cw-grid { margin-top:0 }
+/* Safwat 7 Dec: a connected carousel whole on top of its review — the cover then its slides edge to edge (one picture), scrolled
+   sideways when it does not fit; «تعديل» opens every slide in a grid */
+:is(#pg-marketing,#pg-ai) .cw-car-whole { display:flex;flex-direction:column;gap:8px;margin:0 0 16px;padding:12px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container) }
+:is(#pg-marketing,#pg-ai) .cw-car-strip { display:flex;gap:0;overflow-x:auto;scroll-snap-type:x proximity;border-radius:var(--radius-md) }
+:is(#pg-marketing,#pg-ai) .cw-strip-i { flex:0 0 clamp(120px,18%,200px);display:flex;flex-direction:column;gap:4px;scroll-snap-align:start;min-width:0 }
+:is(#pg-marketing,#pg-ai) .cw-strip-i .cw-pv { border-radius:0;border-inline-width:0 }
+:is(#pg-marketing,#pg-ai) .cw-strip-i:first-child .cw-pv { border-start-start-radius:var(--radius-md);border-end-start-radius:var(--radius-md);border-inline-start-width:1px }
+:is(#pg-marketing,#pg-ai) .cw-strip-i:last-child .cw-pv { border-start-end-radius:var(--radius-md);border-end-end-radius:var(--radius-md);border-inline-end-width:1px }
+:is(#pg-marketing,#pg-ai) .cw-strip-i > small { text-align:center;color:var(--color-text-secondary);font-size:12px;line-height:16px }
+.cw-edit-all { display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:12px }
+.cw-ea-i { display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--color-border-subtle);border-radius:var(--radius-md);background:var(--color-bg-container) }
+.cw-ea-h { display:flex;align-items:center;gap:6px;flex-wrap:wrap }
+.cw-ea-i > .btn { justify-content:center }
+.cw-ea-i .cw-pv { position:relative;width:100%;aspect-ratio:4/5;border-radius:var(--radius-sm);overflow:hidden;background:var(--color-bg-layout) }
+.cw-ea-i .cw-pv img { width:100%;height:100%;object-fit:cover;display:block }
+.cw-pinmark { display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--color-brand-default);color:var(--color-text-gold, #E8D5B3);font-size:12px;line-height:18px }

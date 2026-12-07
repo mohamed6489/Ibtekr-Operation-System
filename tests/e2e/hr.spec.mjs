@@ -361,6 +361,21 @@ test('«إضافة عضو» without Resend: the temporary password shows once (n
   await expect(P(page).locator('.hr-table')).toContainText('كريم سامي');
 });
 
+// Safwat 7 Dec (docs/superpowers/plans/2026-12-07-dev-alerts.md decision 4 — the race behind this file's settings test under load): a page
+// drawn again while the member types (late data: ib:directory / ib:settings) keeps the field — its focus, its caret and what was typed
+test('a render that lands while typing keeps the field: focus, caret and the typed text (the pay day, 2 → render → 5 = 25)', async ({ page }) => {
+  await openHr(page, ADMIN, 'hr');
+  await page.evaluate(() => { location.hash = 'settings-hr'; });
+  const S = page.locator('[data-hr-settings]');
+  const day = S.locator('#hs-payday');
+  await day.fill('');
+  await day.pressSequentially('2');
+  await page.evaluate(() => document.dispatchEvent(new Event('ib:directory'))); // the settings page draws itself again
+  await page.keyboard.type('5');
+  await expect(day).toHaveValue('25');
+  expect(await page.evaluate(() => document.activeElement && document.activeElement.id)).toBe('hs-payday');
+});
+
 test('the rebuild — the HR settings live in «الإعدادات › الموارد البشرية» (#hr-settings lands there): the pay day, the bonus bar and the year\'s end saved with «حفظ»; a holiday added at once', async ({ page }) => {
   await openHr(page, ADMIN, 'hr');
   await page.evaluate(() => { location.hash = 'hr-settings'; });

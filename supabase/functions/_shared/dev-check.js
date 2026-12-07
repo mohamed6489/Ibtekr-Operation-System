@@ -29,10 +29,10 @@ const iso = (at) => { const t = ms(at); return t == null ? '' : new Date(t).toIS
 const times = (n) => (n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : n + ' مرات');
 
 /**
- * The scheduled jobs' failures split (0234 — Safwat 6 Dec): a job pg_cron could not even start («job startup timeout» — the database had no
+ * The scheduled jobs' failures split (0235 — Safwat 6 Dec): a job pg_cron could not even start («job startup timeout» — the database had no
  * room for its worker that minute, every job of the minute alike) is not that job's fault. → { jobs: [{ name, runs, failed, real, realAt,
  * realMsg }] (real = its own errors only), busy: { n, minutes, first, last } (the minutes the database was that busy, all jobs together) }.
- * Before 0234 dev_cron_health has no `startup` / `busy`: a job whose last failure says so is taken as all of them, and the minutes as the
+ * Before 0235 dev_cron_health has no `startup` / `busy`: a job whose last failure says so is taken as all of them, and the minutes as the
  * most any one job lost (each runs at most once a minute).
  */
 export function cronSplit(cron) {
@@ -173,7 +173,7 @@ export function devNotes(input) {
   // 3) the scheduled jobs (pg_cron) and the scheduler's calls to our functions (pg_net)
   if (isObj(x.cron)) {
     const { jobs, busy } = cronSplit(x.cron);
-    // the database too busy for the scheduler to start its jobs (0234): one note for all of them; a one-minute blip says nothing
+    // the database too busy for the scheduler to start its jobs (0235): one note for all of them; a one-minute blip says nothing
     if (busy.minutes >= BUSY_MIN) {
       const heavy = busy.minutes >= BUSY_CODE;
       out.push(note('problem', 'cron:busy', 'قاعدة البيانات كانت مشغولة ' + busy.minutes + ' دقيقة — المهام اللي بتشتغل لوحدها ماقدرتش تبدأ',
@@ -183,7 +183,7 @@ export function devNotes(input) {
           fix: heavy ? 'نشوف أكتر الاستعلامات اللي اشتغلت وقتها (Supabase › Reports › Database) ونخفّف اللي بيقرا كتير.' : 'مفيش حاجة تتعمل لو ماتكررتش. لو اتكررت كل يوم ابعتهالي.',
           code: heavy, where: 'Supabase › Reports › Database',
           tech: ['pg_cron «job startup timeout» · ' + busy.n + 'x in ' + busy.minutes + ' min (24h) · first ' + iso(busy.first) + ' · last ' + iso(busy.last),
-            'source: dev_cron_health().busy (0234) — every job of those minutes alike, so not the jobs\' own errors', 'next: Supabase query_logs postgres + pg_stat_statements around those times'] }, heavy ? 40 : 15));
+            'source: dev_cron_health().busy (0235) — every job of those minutes alike, so not the jobs\' own errors', 'next: Supabase query_logs postgres + pg_stat_statements around those times'] }, heavy ? 40 : 15));
     }
     for (const j of jobs) {
       if (!(j.real > 0)) continue; const name = line(j.name, 60);

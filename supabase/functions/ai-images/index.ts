@@ -627,6 +627,14 @@ async function campaignEdit(deps: Deps, who: Who, args: Json) {
   const prompt = pinsPrompt(req.note, req.pins);
   const base = { created_by: who.uid, action: 'image', source: 'campaign', label: line(t.label + ' · تعديل', 200) };
   const st = stamp(deps);
+  // Safwat 7 Dec («حل المشاكل اللي انت قولت عليها»): a piece on a campaign tool is edited with that tool — the image itself its one
+  // reference (a model of the tool that takes references), priced and capped like its «ولّد»; the Space (made there) and an old
+  // campaign keep the image API's edit as before
+  const pick = imagePickOf(t); const editPick = pick && pick.tool !== 'space' ? editPickOf(pick) : null;
+  if (editPick) {
+    const size = req.size ?? sizeOf(t.size ?? '') ?? sizeOf(DEFAULT_SIZE)!;
+    return await campaignImage(deps, who, req, t, editPick, prompt, { refs: [] }, size, (ext: string) => campaignGenPath(req.campaignId, req.piece, req.slide, st, ext, true), base, null, image);
+  }
   return await runImages(deps, base, req.model, 1,
     (prov, m) => prov.edit({ model: m, op: 'instruction', prompt, image, imageUrl: null, options: {} }),
     (img) => upload(deps.db, MKT_BUCKET, campaignGenPath(req.campaignId, req.piece, req.slide, st, extOf(img.mime), true), img), 'campaign', 'post');
@@ -1579,8 +1587,8 @@ async function bridgeCampaignFetch(deps: Deps, who: Who, args: Json) {
 // (Safwat 6 Dec — «نفس المنطق بتاع الفيديوهات يتطبق علي فلو توليد البوستات و توليد الكاروسيل — ك فلو و ك ادوات … و تجيب كل الموديلز
 // المتاحة فعلاً»; docs/superpowers/plans/2026-12-06-campaign-media-pass.md). A post / carousel piece (or its media type) names its tool
 // and model (IBImageTools.pickOf — the shared catalog): Magnific's linked account (its live images_models_list — images_generate on the
-// bridge, priced by simulate_cost, on the account's monthly cap — video_credits.magnific), the Space (made there — never «ولّد»),
-// Higgsfield's API (its image workflows by endpoint id — USD on its own cap, video_usd.higgsfield), OpenAI / Gemini directly (USD on
+// bridge, priced by simulate_cost, on its own monthly cap — image_caps.magnific), the Space (made there — never «ولّد»),
+// Higgsfield's API (its image workflows by endpoint id — USD on its own cap, image_caps.higgsfield), OpenAI / Gemini directly (USD on
 // the AI budget). An old campaign (no tool) = its settings provider as before. A generation the tool has not finished within the
 // request's time stays its run's (ai_runs pending, the tool's reference in output) and campaign_fetch takes it on.
 const IT = (globalThis as any).IBImageTools;
@@ -1591,6 +1599,18 @@ const HF_IMG_POLL_MS = 5000;
 // run holds this much on its monthly cap instead of nothing, so the cap still stops the spend (the highest list price among its image
 // workflows on its pricing page is under it)
 const HF_IMG_RESERVE_USD = 0.3;
+// the campaign images' own monthly caps (Safwat 7 Dec — «حل المشاكل اللي انت قولت عليها»: an image month never stops a video and the
+// other way round): settings «ai».image_caps { magnific: credits, higgsfield: dollars } — the runs reserved on ai_video_credits_start
+// (0187) under their own keys, so ai_video_credits_used('magnific') (the video's) never counts an image
+const IMG_CAP_KEY: Record<string, string> = { magnific: 'magnific_img', higgsfield: 'higgsfield_img' };
+const imgCapOf = (cfg: ImgCfg, tool: string): number | null => {
+  const c = isObj(cfg.ai) && isObj(cfg.ai.image_caps) ? Number(cfg.ai.image_caps[tool]) : NaN; if (!Number.isFinite(c) || c < 0) return null;
+  return tool === 'higgsfield' ? Math.round(c * 100) : Number.isInteger(c) ? c : null;
+};
+async function imgCapLine(deps: Deps, cfg: ImgCfg, tool: string): Promise<Json> {
+  const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: IMG_CAP_KEY[tool] }); const cap = imgCapOf(cfg, tool); const used = Number(data) || 0;
+  return tool === 'higgsfield' ? { cap: cap == null ? null : cap / 100, used: used / 100, unit: 'usd' } : { cap, used };
+}
 async function magnificImageLive(deps: Deps, fresh = false): Promise<Json[]> {
   let kept: Json | null = null;
   try { const { data } = await deps.db.from('sync_state').select('value').eq('key', IMG_LIVE_KEY).maybeSingle(); kept = isObj(data) && isObj(data.value) ? data.value : null; } catch { kept = null; }
@@ -1631,9 +1651,7 @@ async function imageLinked(deps: Deps): Promise<string[]> {
 async function imageTools(deps: Deps, who: Who) {
   if (!who.mkt) return json(401, { error: 'unauthorized' });
   const cfg = await settingsOf(deps); const linked = await imageLinked(deps);
-  const caps: Json = {};
-  { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'magnific' }); caps.magnific = { cap: creditCap(cfg, 'magnific'), used: Number(data) || 0 }; }
-  { const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield'); caps.higgsfield = { cap: cap == null ? null : cap / 100, used: (Number(data) || 0) / 100, unit: 'usd' }; }
+  const caps: Json = { magnific: await imgCapLine(deps, cfg, 'magnific'), higgsfield: await imgCapLine(deps, cfg, 'higgsfield') };
   return json(200, { result: 'ok', linked, def: imageDefault(cfg), caps, paused: await pausedLinks(deps), live: imgLiveModels.length ? { magnific: imgLiveModels } : null });
 }
 // a campaign image's pick and what it is made from — the piece (or the media type) names a tool of the catalog; null = an old campaign
@@ -1654,6 +1672,13 @@ function chainRef(t: Json): string | null {
 }
 const PANO_NOTE = (n: number) => ` One wide seamless panorama made to be cut into ${n} equal side-by-side slides: the scene flows across the cuts with no frame, border or gap, the key subject never on a cut line, and each part still a good picture alone.`;
 const CHAIN_NOTE = ' The first reference image is the previous slide of this carousel: keep its place, light, palette and product exactly and continue its story.';
+const EDIT_NOTE = ' The reference image is the image being edited: change only what is asked above and keep everything else of it exactly the same — the product, the words, the layout, the colors and the framing.';
+// an edit needs a model of the piece's tool that takes a reference: its own when it does, else the tool's first that does (null = none)
+function editPickOf(pick: IPick): IPick | null {
+  const own = IT.model(pick.tool, pick.model); if (own && own.refs > 0) return pick;
+  const alt = IT.modelsFor(pick.tool, 'ref')[0]; if (!alt) return null;
+  return { ...pick, model: alt.id, res: IT.resOf(pick.tool, alt.id, pick.res) };
+}
 const TEXT_NOTE = ' A designed social post: the Arabic words given above are written clearly and correctly in the image as the main element.';
 // Magnific's arguments for images_generate (the account's model, its ratio and resolution, the references as creations)
 function mgImageArgs(pick: IPick, prompt: string, size: string, refIds: string[], pano: number | null, folder: string | null): Json {
@@ -1690,33 +1715,32 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
   if (!who.mkt) return json(401, { error: 'unauthorized' });
   const parsed = parseCampaign(args); if ('error' in parsed) return json(400, parsed);
   const req = parsed.req; const got = await campaignTargetOf(deps, req); if ('error' in got) return got.error;
-  const t = got.t as Json; const pick = imagePickOf(t); const cfg = await settingsOf(deps);
+  const t = got.t as Json; const cfg = await settingsOf(deps); const edit = args.edit === true;
+  const pick0 = imagePickOf(t); const pick = pick0 && edit && pick0.tool !== 'space' ? editPickOf(pick0) : pick0; // «تعديل»: the image its one reference
   if (!pick) return json(200, { result: 'ok', tool: null });
-  const pano = args.pano === true && t.kind === 'كاروسيل' && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null;
+  const pano = !edit && args.pano === true && t.kind === 'كاروسيل' && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null;
   const size = String(t.size || DEFAULT_SIZE);
   if (pick.tool === 'space') return json(200, { result: 'ok', tool: 'space', unit: 'free', amount: 0 });
   if (pick.tool === 'openai' || pick.tool === 'gemini') return json(200, { result: 'ok', tool: pick.tool, model: pick.model, unit: 'usd', amount: IT.model(pick.tool, pick.model).usd ?? null });
   if (pick.tool === 'magnific') {
     if (!deps.bridge) return json(503, { error: 'not_configured', configured: false });
     let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
-    const inp = await campaignInputs(deps, req.campaignId, t); const n = (await imageRefFiles(deps, req.campaignId, t, inp)).length;
+    const n = edit ? 1 : (await imageRefFiles(deps, req.campaignId, t, await campaignInputs(deps, req.campaignId, t))).length;
     const a = mgImageArgs(pick, 'quote', size, Array.from({ length: n }, (_, i) => MG_PH.start + i), pano, null);
     try {
       const d = await deps.bridge.callTool(token, 'simulate_cost', { tool: 'images_generate', arguments: a }) as Json;
       const pay = isObj(d) && isObj(d.payment) ? Number(d.payment.userPayableCredits) : NaN; const c = Number.isFinite(pay) ? pay : isObj(d) ? Number(d.credits) : NaN;
       if (!Number.isFinite(c) || c < 0) return json(502, { error: 'quote', provider: 'magnific' });
-      const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'magnific' });
-      return json(200, { result: 'ok', tool: 'magnific', model: pick.model, unit: 'credits', amount: Math.ceil(c), cap: creditCap(cfg, 'magnific'), used: Number(data) || 0 });
+      return json(200, { result: 'ok', tool: 'magnific', model: pick.model, unit: 'credits', amount: Math.ceil(c), ...(await imgCapLine(deps, cfg, 'magnific')) });
     } catch (e) { return bridgeFail(e); }
   }
   if (pick.tool === 'higgsfield') {
     if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
-    const body = hfImageInput(pick, 'quote', size, [], pano);
+    const body = hfImageInput(pick, 'quote', size, edit ? ['https://d8j0ntlcm91z4.cloudfront.net/edit.png'] : [], pano); // the edit's one reference (only its count reaches the price)
     let amount: number | null = null;
     if (body) { try { amount = await deps.higgsfield!.estimate(pick.model, body); } catch { amount = null; } } // not documented for images: no price = the reserve, said so
     const upto = amount == null;
-    const { data } = await deps.db.rpc('ai_video_credits_used', { p_tool: 'higgsfield' }); const cap = usdCapCents(cfg, 'higgsfield');
-    return json(200, { result: 'ok', tool: 'higgsfield', model: pick.model, unit: 'usd', amount: upto ? HF_IMG_RESERVE_USD : amount, ...(upto ? { upto: true } : {}), cap: cap == null ? null : cap / 100, used: (Number(data) || 0) / 100 });
+    return json(200, { result: 'ok', tool: 'higgsfield', model: pick.model, unit: 'usd', amount: upto ? HF_IMG_RESERVE_USD : amount, ...(upto ? { upto: true } : {}), ...(await imgCapLine(deps, cfg, 'higgsfield')) });
   }
   return json(400, { error: 'bad_request', field: 'tool' });
 }
@@ -1724,7 +1748,7 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
 async function keepImage(deps: Deps, runId: number, img: { bytes: Uint8Array; mime: string }, path: string, row: Json) {
   const s = await upload(deps.db, MKT_BUCKET, path, img);
   if (!s) { await finishRun(deps, runId, { ...row, status: 'error', error: 'ai_error' }); return json(502, { error: 'ai_error' }); }
-  await finishRun(deps, runId, { ...row, status: 'ok', output: { paths: [s.path], bucket: s.bucket, provider: row.tool ?? null } });
+  await finishRun(deps, runId, { ...row, status: 'ok', output: { paths: [s.path], bucket: s.bucket, provider: typeof row.tool === 'string' ? row.tool.replace(/_img$/, '') : null } });
   return json(200, { result: 'ok', bucket: s.bucket, path: s.path, paths: [s.path], credits: row.credits ?? 0, cost_usd: row.cost_usd ?? 0, run_id: runId });
 }
 // Magnific: the creation awaited a few rounds; still running = pending (the run keeps its reference)
@@ -1753,18 +1777,18 @@ async function hfImageWait(deps: Deps, runId: number, reqId: string, path: strin
   return json(200, { result: 'pending', run_id: runId, provider: 'higgsfield' });
 }
 // the image of a post / carousel made with its campaign tool (phase ي2) — called by campaign() when the piece names one
-async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPick, prompt: string, inp: { refs: Ref[] }, size: { w: number; h: number }, pathOf: (ext: string) => string, base: Json, pano: number | null): Promise<Response> {
+async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPick, prompt: string, inp: { refs: Ref[] }, size: { w: number; h: number }, pathOf: (ext: string) => string, base: Json, pano: number | null, edit: Ref | null = null): Promise<Response> {
   const cfg = await settingsOf(deps); const sz = String(t.size || DEFAULT_SIZE);
-  const note = (pick.type === 'chain' && chainRef(t) ? CHAIN_NOTE : '') + (pick.type === 'text' ? TEXT_NOTE : '') + (pano ? PANO_NOTE(pano) : '');
-  const full = prompt + note + styleOf(cfg.rules, 'post');
-  const refs = await imageRefFiles(deps, req.campaignId, t, inp);
+  const note = edit ? EDIT_NOTE : (pick.type === 'chain' && chainRef(t) ? CHAIN_NOTE : '') + (pick.type === 'text' ? TEXT_NOTE : '') + (pano ? PANO_NOTE(pano) : '');
+  const full = prompt + note + (edit ? '' : styleOf(cfg.rules, 'post'));
+  const refs = edit ? [edit] : await imageRefFiles(deps, req.campaignId, t, inp);
   if (pick.tool === 'space') return json(409, { error: 'space' });
   if (pick.tool === 'openai' || pick.tool === 'gemini') {
     const mo = IT.model(pick.tool, pick.model); const prov = deps.providers?.[pick.tool];
     if (!prov || !deps.env[pick.tool === 'openai' ? 'OPENAI_API_KEY' : 'GEMINI_API_KEY']?.trim()) return json(503, { error: 'not_configured', configured: false, provider: pick.tool });
     const usd = deps.test ? 0 : Number(mo.usd ?? 0.2);
     const run = await startRunUsd(deps, { ...base, model: mo.id }, usd, cfg.usdCap);
-    if (run.result === 'cap') return json(402, { error: 'ai_cap' }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
+    if (run.result === 'cap') return json(402, { error: 'ai_cap', provider: pick.tool }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
     const w = pano ? size.w * pano : size.w;
     try {
       const out = await prov.generate({ model: mo.id, prompt: full, width: w, height: size.h, count: 1, references: refs.slice(0, mo.refs) });
@@ -1787,13 +1811,13 @@ async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPi
       const d = await deps.bridge.callTool(token, 'simulate_cost', { tool: 'images_generate', arguments: a }) as Json;
       const pay = isObj(d) && isObj(d.payment) ? Number(d.payment.userPayableCredits) : NaN; const credits = Math.ceil(Number.isFinite(pay) ? pay : isObj(d) ? Number(d.credits) : NaN);
       if (!Number.isFinite(credits) || credits < 0) return json(502, { error: 'quote', provider: 'magnific' });
-      const row = { model: pick.model, tool: 'magnific', credits: deps.test ? 0 : credits };
-      const run = await startRunCredits(deps, { ...base, model: pick.model }, 'magnific', creditCap(cfg, 'magnific'), deps.test ? 0 : credits);
+      const row = { model: pick.model, tool: IMG_CAP_KEY.magnific, credits: deps.test ? 0 : credits };
+      const run = await startRunCredits(deps, { ...base, model: pick.model }, IMG_CAP_KEY.magnific, imgCapOf(cfg, 'magnific'), deps.test ? 0 : credits);
       if (run.result === 'cap') return json(402, { error: 'credit_cap', provider: 'magnific', used: (run as Json).used ?? 0 }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
       let id: string;
       try { id = firstId((await deps.bridge.callTool(token, 'images_generate', a)) as Json, 'images_generate'); }
       catch (e) { await finishRun(deps, run.id, { status: 'error', error: e instanceof BridgeError ? e.kind : 'ai_error', credits: 0, output: { provider: 'magnific' } }); return bridgeFail(e); }
-      return await mgImageWait(deps, token, run.id, id, pathOf('png'), { credits: row.credits, model: pick.model, tool: 'magnific' });
+      return await mgImageWait(deps, token, run.id, id, pathOf('png'), row);
     } catch (e) { return bridgeFail(e); }
   }
   if (pick.tool === 'higgsfield') {
@@ -1804,13 +1828,13 @@ async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPi
       const body = hfImageInput(pick, full, sz, urls, pano); if (!body) return json(400, { error: 'bad_request', field: 'refs' });
       let usd: number | null = null; try { usd = await deps.higgsfield!.estimate(pick.model, body); } catch { usd = null; }
       const cents = Math.ceil((usd == null ? HF_IMG_RESERVE_USD : usd) * 100); // no price from Higgsfield = the reserve held on its cap
-      const row = { model: pick.model, tool: 'higgsfield', credits: deps.test ? 0 : cents, cost_usd: 0 };
-      const run = await startRunCredits(deps, { ...base, model: pick.model }, 'higgsfield', usdCapCents(cfg, 'higgsfield'), deps.test ? 0 : cents);
+      const row = { model: pick.model, tool: IMG_CAP_KEY.higgsfield, credits: deps.test ? 0 : cents, cost_usd: 0 };
+      const run = await startRunCredits(deps, { ...base, model: pick.model }, IMG_CAP_KEY.higgsfield, imgCapOf(cfg, 'higgsfield'), deps.test ? 0 : cents);
       if (run.result === 'cap') return json(402, { error: 'credit_cap', provider: 'higgsfield' }); if (run.result === 'busy') return json(429, { error: 'busy' }); if (run.result !== 'ok') return json(502, { error: 'ai_error' });
       let reqId: string;
       try { reqId = await deps.higgsfield!.submit(pick.model, body, 'img-' + run.id); }
       catch (e) { await finishRun(deps, run.id, { status: 'error', error: e instanceof ProviderError ? e.kind : 'ai_error', credits: 0, output: { provider: 'higgsfield' } }); return hfQuoteFail(e); }
-      return await hfImageWait(deps, run.id, reqId, pathOf('png'), { credits: row.credits, cost_usd: 0, model: pick.model, tool: 'higgsfield' });
+      return await hfImageWait(deps, run.id, reqId, pathOf('png'), row);
     } catch (e) { return hfQuoteFail(e); }
   }
   return json(400, { error: 'bad_request', field: 'tool' });
@@ -1822,9 +1846,9 @@ async function campaignFetch(deps0: Deps, who: Who, args: Json) {
   const id = Number(args.run_id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'run_id' });
   const { data: r } = await deps.db.from('ai_runs').select('id, created_by, status, output, credits, cost_usd, model, tool, source').eq('id', id).maybeSingle();
   // a run held on a tool's credits cap is written by ai_video_credits_start with source «video» (its cap's own — 0187), so the run is the
-  // member's and its kept path one of a campaign's made images (gen- / end-), whatever its source says
+  // member's and its kept path one of a campaign's made images (gen- / end- / edit-), whatever its source says
   const kept = isObj(r) && isObj(r.output) ? (typeof r.output.path === 'string' ? r.output.path : Array.isArray(r.output.paths) ? r.output.paths[0] : null) : null;
-  const madePath = typeof kept === 'string' && /^[0-9a-f-]{36}\/(gen|end)-[A-Za-z0-9._-]+$/.test(kept);
+  const madePath = typeof kept === 'string' && /^[0-9a-f-]{36}\/(gen|end|edit)-[A-Za-z0-9._-]+$/.test(kept);
   if (!isObj(r) || r.created_by !== who.uid || !(r.source === 'campaign' || (r.source === 'video' && madePath))) return json(404, { error: 'not_found' });
   if (r.status !== 'pending' || !isObj(r.output)) return json(409, { error: 'closed', status: r.status, path: isObj(r.output) && Array.isArray(r.output.paths) ? r.output.paths[0] : null });
   const o: Json = r.output; const path = typeof o.path === 'string' ? o.path : null; const ref = typeof o.ref === 'string' ? o.ref : null;

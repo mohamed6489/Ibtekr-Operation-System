@@ -1,4 +1,4 @@
--- 0234 — the developer's fault alerts (Safwat 6 Dec: «راجع السيستم لو فيه أي مشكلة عشان المبرمج بيبعتلي تنبيهات»): a scheduled job pg_cron
+-- 0235 — the developer's fault alerts (Safwat 6 Dec: «راجع السيستم لو فيه أي مشكلة عشان المبرمج بيبعتلي تنبيهات»): a scheduled job pg_cron
 -- could not even start («job startup timeout» — the database had no room for its worker at that minute, every job of that minute alike)
 -- is not that job's fault. dev_cron_health (0130) now says, per job, how many of its failures were that (`startup`) and when its last
 -- other failure was (`last_real_at`, its message `real_msg`), and over all the jobs the minutes the database was that busy (`busy`:

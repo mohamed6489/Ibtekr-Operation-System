@@ -763,6 +763,11 @@ test('incoming media: a picture and a voice note kept on the server show in the 
   const conv = mock.cs.conversations.find((c) => c.channel === 'wa1'); conv.external_id = '01200007052'; conv.last_in_at = new Date().toISOString();
   const at = (s) => new Date(Date.now() - s * 1000).toISOString();
   const VOICE = 'c7000000-0000-4000-8000-000000000a01'; const PIC = 'c7000000-0000-4000-8000-000000000a02'; const META = 'c7000000-0000-4000-8000-000000000a03'; const FOREIGN = 'c7000000-0000-4000-8000-000000000a04';
+  // the HD copy of a picture sits beside the first file (7 Dec): the page shows it — and only when it is this message's own
+  const HD = 'c7000000-0000-4000-8000-000000000a05'; const HDBAD = 'c7000000-0000-4000-8000-000000000a06';
+  mock.csMedia.set('inbound/' + HD + '.jpg', { type: 'image/jpeg', size: 1, by: null });
+  mock.csMedia.set('inbound/' + HD + '.hd.jpg', { type: 'image/jpeg', size: 1, by: null });
+  mock.csMedia.set('inbound/' + HDBAD + '.jpg', { type: 'image/jpeg', size: 1, by: null });
   mock.csMedia.set('inbound/' + VOICE + '.ogg', { type: 'audio/ogg', size: 1, by: null });
   mock.csMedia.set('inbound/' + PIC + '.jpg', { type: 'image/jpeg', size: 1, by: null });
   mock.cs.messages.push(
@@ -770,6 +775,8 @@ test('incoming media: a picture and a voice note kept on the server show in the 
     { id: PIC, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-p1', delivery: null, meta: { kind: 'image', media_path: 'inbound/' + PIC + '.jpg', mime: 'image/jpeg' }, created_at: at(30) },
     { id: META, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wamid.m1', delivery: null, meta: { kind: 'image', media_id: '998877665544', mime: 'image/jpeg' }, created_at: at(20) },
     // a path that is not this message's own is no media (the server's rule, kept by the page too)
+    { id: HD, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-p2', delivery: null, meta: { kind: 'image', media_path: 'inbound/' + HD + '.jpg', mime: 'image/jpeg', hd_path: 'inbound/' + HD + '.hd.jpg', hd_mime: 'image/jpeg' }, created_at: at(16) },
+    { id: HDBAD, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-p3', delivery: null, meta: { kind: 'image', media_path: 'inbound/' + HDBAD + '.jpg', mime: 'image/jpeg', hd_path: 'inbound/' + HD + '.hd.jpg', hd_mime: 'image/jpeg' }, created_at: at(14) },
     { id: FOREIGN, conversation_id: conv.id, kind: 'in', text: '[ملف]', author: null, external_id: 'wa-f1', delivery: null, meta: { kind: 'document', media_path: 'inbound/' + PIC + '.jpg', mime: 'image/jpeg' }, created_at: at(10) });
   await signIn(page, ADMIN);
   const P = pg(page);
@@ -786,6 +793,10 @@ test('incoming media: a picture and a voice note kept on the server show in the 
   await expect(P.locator('.cs-msgs .tx', { hasText: '[صورة]' })).toHaveCount(0);
   await expect(P.locator('.cs-msgs .tx', { hasText: '[ملف]' })).toHaveCount(1);
   await expect(P.locator('[data-media-in="' + FOREIGN + '"]')).toHaveCount(0);
+  await P.locator('[data-media-in="' + HD + '"]').scrollIntoViewIfNeeded();
+  await expect(P.locator('[data-media-in="' + HD + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7000000-0000-4000-8000-000000000a05\.hd\.jpg/);
+  await P.locator('[data-media-in="' + HDBAD + '"]').scrollIntoViewIfNeeded();
+  await expect(P.locator('[data-media-in="' + HDBAD + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7000000-0000-4000-8000-000000000a06\.jpg/);
   // a Meta number's picture: fetched once from the channel when its bubble shows, then the server's own path
   await P.locator('[data-media-in="' + META + '"]').scrollIntoViewIfNeeded();
   await expect(P.locator('[data-media-in="' + META + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7000000-0000-4000-8000-000000000a03\.jpg/);
@@ -798,3 +809,64 @@ test('incoming media: a picture and a voice note kept on the server show in the 
   await expect(P.locator('.cs-msgs .bub', { hasText: 'ملاحظة بعد الفويس' })).toBeVisible();
   await expect(P.locator('[data-media-in="' + VOICE + '"] audio.bub-audio')).toHaveAttribute('data-same', '1');
 });
+
+// Safwat 7 Dec — docs/superpowers/plans/2026-12-07-cs-chat-steady.md
+test('7 Dec: a live reload is one redraw and the chat keeps its place (no jump to the top and back); an incoming file shows when it is on the server — never «[صورة]» first', async ({ page }) => {
+  mock.waCloud = { configured: true, configId: true, linked: true, number: '+20 100 000 0001', calls: [] };
+  Object.assign(mock.cs.channels.find((c) => c.id === 'wa1'), { kind: 'meta', status: 'connected', number: '+20 100 000 0001', since: new Date().toISOString() });
+  const conv = mock.cs.conversations.find((c) => c.channel === 'wa1'); conv.external_id = '01200007052'; conv.last_in_at = new Date().toISOString();
+  const at = (s) => new Date(Date.now() - s * 1000).toISOString();
+  const uid = (n) => 'c7100000-0000-4000-8000-' + String(n).padStart(12, '0');
+  for (let i = 0; i < 40; i++) mock.cs.messages.push({ id: uid(i), conversation_id: conv.id, kind: 'in', text: 'رسالة قديمة رقم ' + (i + 1), author: null, external_id: 'wa-old-' + i, delivery: null, meta: { kind: 'text' }, created_at: at(4000 - i * 10) });
+  await signIn(page, ADMIN);
+  const P = pg(page);
+  await expect(P.locator('.cs-ch .who b')).toHaveText('سلوى زيتوني');
+  await expect(P.locator('.cs-msgs .tx', { hasText: 'رسالة قديمة رقم 40' })).toBeVisible();
+  const place = () => page.evaluate(() => { const l = document.querySelector('#pg-cs .cs-chat > .cs-msgs'); return { top: l.scrollTop, gap: l.scrollHeight - l.scrollTop - l.clientHeight, tall: l.scrollHeight > l.clientHeight + 200 }; });
+  await expect.poll(async () => (await place()).gap).toBeLessThan(2);
+  expect((await place()).tall).toBe(true);
+  // a light reload (what a live signal and the 10 s check run): ONE redraw, not one when it starts and one when it ends
+  const redraws = await page.evaluate(async () => { let n = 0; const on = () => { n += 1; }; document.addEventListener('ib:cs', on); await window.IBCS.load({ light: true }); document.removeEventListener('ib:cs', on); return n; });
+  expect(redraws).toBe(1);
+  // a redraw of a chat at its end: the new log is at its end in the same task — never a frame at its top
+  const atEnd = await page.evaluate(() => { const old = document.querySelector('#pg-cs .cs-chat > .cs-msgs'); document.dispatchEvent(new CustomEvent('ib:cs')); const l = document.querySelector('#pg-cs .cs-chat > .cs-msgs'); return { fresh: l !== old, gap: l.scrollHeight - l.scrollTop - l.clientHeight }; });
+  expect(atEnd.fresh).toBe(true); expect(atEnd.gap).toBeLessThan(2);
+  // read higher up: a redraw leaves the chat where it was — in the same task and after the page settled
+  const up = await page.evaluate(() => { const old = document.querySelector('#pg-cs .cs-chat > .cs-msgs'); old.scrollTop = 120; document.dispatchEvent(new CustomEvent('ib:cs')); return document.querySelector('#pg-cs .cs-chat > .cs-msgs').scrollTop; });
+  expect(up).toBe(120);
+  await page.waitForTimeout(150);
+  expect((await place()).top).toBe(120);
+  // … and the list of conversations too
+  const listKept = await page.evaluate(() => { const l = document.querySelector('#pg-cs .cs-items'); if (l.scrollHeight <= l.clientHeight + 30) return true; l.scrollTop = 30; document.dispatchEvent(new CustomEvent('ib:cs')); return document.querySelector('#pg-cs .cs-items').scrollTop === 30; });
+  expect(listKept).toBe(true);
+  // a note of ours takes the chat to its end
+  await P.locator('.cmp-tab.note').click();
+  await P.locator('#cs-ta').fill('ملاحظة تنزّل الشات لآخره');
+  await P.locator('[data-cmp-send]').click();
+  await expect(P.locator('.cs-msgs .bub', { hasText: 'ملاحظة تنزّل الشات لآخره' })).toBeVisible();
+  await expect.poll(async () => (await place()).gap).toBeLessThan(2);
+
+  // a picture of a QR number: its row lands first, its file seconds later — nothing shows until the file is there
+  const PIC = uid(901); const OLD = uid(902);
+  mock.cs.messages.push(
+    { id: PIC, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-new-pic', delivery: null, meta: { kind: 'image' }, created_at: at(3) },
+    // one whose file never came (older than the wait): its text, as before
+    { id: OLD, conversation_id: conv.id, kind: 'in', text: '[ملصق]', author: null, external_id: 'wa-old-sticker', delivery: null, meta: { kind: 'sticker' }, created_at: at(600) },
+    // a file past its 3 days (0234): the server removed it and marked the message — it reads as what happened
+    { id: uid(903), conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-gone-pic', delivery: null, meta: { kind: 'image', mime: 'image/jpeg', media_gone: true }, created_at: at(5000) });
+  const n0 = await P.locator('.cs-msgs .brow').count();
+  await page.evaluate(() => window.IBCS.load({ light: false }));
+  await expect(P.locator('.cs-msgs .tx', { hasText: '[ملصق]' })).toHaveCount(1);
+  await expect(P.locator('.cs-msgs .tx', { hasText: 'صورة — الملف اتمسح (ملفات الشات بتتحفظ 3 أيام)' })).toHaveCount(1);
+  await expect(P.locator('.cs-msgs .tx', { hasText: '[صورة]' })).toHaveCount(0);
+  await expect(P.locator('.cs-msgs .brow')).toHaveCount(n0 + 2);
+  await expect(P.locator('.cv.sel .pv, .cs-items [aria-current] .pv, .cs-items .sel .pv').first()).not.toHaveText('[صورة]');
+  // the file is on the server: the picture shows, with no text beside it
+  mock.csMedia.set('inbound/' + PIC + '.jpg', { type: 'image/jpeg', size: 1, by: null });
+  Object.assign(mock.cs.messages.find((m) => m.id === PIC), { meta: { kind: 'image', media_path: 'inbound/' + PIC + '.jpg', mime: 'image/jpeg' } });
+  await page.evaluate(() => window.IBCS.load({ light: false }));
+  await P.locator('[data-media-in="' + PIC + '"]').scrollIntoViewIfNeeded();
+  await expect(P.locator('[data-media-in="' + PIC + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7100000-0000-4000-8000-000000000901\.jpg/);
+  await expect(P.locator('.cs-msgs .tx', { hasText: '[صورة]' })).toHaveCount(0);
+});
+

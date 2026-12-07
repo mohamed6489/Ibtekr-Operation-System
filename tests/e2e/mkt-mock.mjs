@@ -866,7 +866,7 @@ function mktAi(c, b) {
   const isTest = camp.state.test === true;
   const pano = pk && b.pano === true && t.kind === 'كاروسيل' && req.slide === -1 && IT.typeOf('carousel', md.type) === 'pano' ? 1 + (t.piece.slides || []).length : null;
   if (b.action === 'image_quote') {
-    H.imgQuotes.push({ piece: req.piece, slide: req.slide, pano: !!pano, tool: pk ? pk.tool : null, model: pk ? pk.model : null });
+    H.imgQuotes.push({ piece: req.piece, slide: req.slide, pano: !!pano, tool: pk ? pk.tool : null, model: pk ? pk.model : null, edit: b.edit === true });
     if (!pk) return json(200, { result: 'ok', tool: null });
     const mo = IT.model(pk.tool, pk.model); const tl = IT.tool(pk.tool);
     const upto = pk.tool === 'higgsfield' && !(IMT.usd && IMT.usd.higgsfield != null); // no price from Higgsfield: its reserve (security review ي2)
@@ -874,11 +874,13 @@ function mktAi(c, b) {
     const cap = (IMT.caps || {})[pk.tool] || {};
     return json(200, { result: 'ok', tool: pk.tool, model: pk.model, unit: tl.unit === 'credits' ? 'credits' : tl.unit === 'free' ? 'free' : 'usd', amount, ...(upto ? { upto: true } : {}), cap: cap.cap == null ? null : cap.cap, used: cap.used || 0, ...(isTest ? { test: true } : {}) });
   }
-  if (pk && b.action === 'campaign') {
+  // Safwat 7 Dec: «تعديل» on a piece of a campaign tool = that tool (the Space and an old campaign on the image API as before)
+  if (pk && (b.action === 'campaign' || (b.action === 'campaign_edit' && pk.tool !== 'space'))) {
     if (pk.tool === 'space') return json(409, { error: 'space' });
+    const ed = b.action === 'campaign_edit'; if (ed && !campaignPathOk(camp.id, t.target.img)) return json(400, { error: 'bad_request', field: 'image' });
     if (!(IMT.linked || []).includes(pk.tool)) return json(503, { error: 'not_configured', configured: false, provider: pk.tool });
     H.calls[H.calls.length - 1].tool = pk.tool; H.calls[H.calls.length - 1].pickModel = pk.model; H.calls[H.calls.length - 1].pano = pano; H.calls[H.calls.length - 1].type = md.type || null;
-    H.seq += 1; const path = pano ? campaignGenPath(camp.id, req.piece, null, 'panomk' + H.seq, 'png', false) : campaignGenPath(camp.id, req.piece, req.slide, 'mk' + H.seq, 'png', false);
+    H.seq += 1; const path = pano && !ed ? campaignGenPath(camp.id, req.piece, null, 'panomk' + H.seq, 'png', false) : campaignGenPath(camp.id, req.piece, req.slide, 'mk' + H.seq, 'png', ed);
     if (H.imgPending && (pk.tool === 'magnific' || pk.tool === 'higgsfield')) { H.imgRuns[H.seq] = { by: u.id, tool: pk.tool, path }; return json(200, { result: 'pending', run_id: H.seq, provider: pk.tool, ...(isTest ? { test: true } : {}) }); }
     H.objects.set(path, { type: 'image/png', size: 68, by: u.id });
     return json(200, { result: 'ok', bucket: 'marketing', path, paths: [path], credits: 0, run_id: H.seq, ...(isTest ? { test: true } : {}) });

@@ -172,7 +172,7 @@ test('the other companies\' models: nothing on the first read; a text model that
 
 // Safwat 6 Dec — the developer's alerts reviewed: on 6 Dec every job failed together for two hours with «job startup timeout» (the database
 // had no room for the scheduler's workers) and the developer wrote a note for every job. That is one problem, the database's: one note
-// (0234's busy minutes); a one-minute blip says nothing; a job's own errors keep their note, counted without the startup timeouts.
+// (0235's busy minutes); a one-minute blip says nothing; a job's own errors keep their note, counted without the startup timeouts.
 test('the scheduler could not start the jobs: one «قاعدة البيانات كانت مشغولة» note, a blip says nothing, a job\'s own errors still count', () => {
   const job = (name, failed, startup, real) => ({ name, runs: 1440, failed, last_failed_at: ago(30), msg: 'job startup timeout', startup, last_real_at: real ? ago(90) : null, real_msg: real ? 'ERROR:  canceling statement due to statement timeout' : null });
   const r = run({ cron: { jobs: [job('cs-comments-pull', 57, 57), job('mkt-publish-due', 57, 57), job('cs-comments-expire', 3, 2, true)], http: { failed: 0 },
@@ -190,7 +190,7 @@ test('the scheduler could not start the jobs: one «قاعدة البيانات 
   assert.equal(short.length, 1); assert.match(short[0].body, /دي حاجة تعملها إنت/); assert.ok(BUSY_MIN < BUSY_CODE);
 });
 
-test('before 0234 (no startup / busy in the read): a job whose last failure was a startup timeout is taken as all of them', () => {
+test('before 0235 (no startup / busy in the read): a job whose last failure was a startup timeout is taken as all of them', () => {
   const s = cronSplit({ jobs: [{ name: 'a', runs: 60, failed: 4, last_failed_at: ago(5), msg: 'job startup timeout' }, { name: 'b', runs: 60, failed: 2, last_failed_at: ago(9), msg: 'ERROR: x' }] });
   assert.deepEqual(s.jobs.map((j) => [j.name, j.real]), [['a', 0], ['b', 2]]);
   assert.equal(s.busy.n, 4); assert.equal(s.busy.minutes, 4);
@@ -204,8 +204,8 @@ test('a site write that timed out on our own database names the database, not th
   assert.match(l.title, /ملف ماتحمّلش عند الفريق: «ar-match\.js»/); assert.match(l.body, /دي حاجة تعملها إنت: اعمل رفريش/);
 });
 
-test('0234: dev_cron_health says the startup timeouts apart, for the server only', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/0234_dev_cron_busy.sql', import.meta.url), 'utf8');
+test('0235: dev_cron_health says the startup timeouts apart, for the server only', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/0235_dev_cron_busy.sql', import.meta.url), 'utf8');
   assert.match(sql, /'startup', count\(\*\) filter \(where d\.status = 'failed' and d\.return_message ilike 'job startup timeout%'\)/);
   assert.match(sql, /'busy', coalesce\(v_busy/);
   assert.match(sql, /revoke execute on function public\.dev_cron_health\(int\) from public, anon, authenticated/);

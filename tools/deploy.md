@@ -3464,7 +3464,14 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    اختيارات القنوات، و«اشتروا بأكتر من 5000 الشهر ده» ← العدد والأسامي. `select code from ar_runs where aud = 'team' order by at desc limit 5;`
 5. **الرجوع:** revert للـ commit وانشر الأربعة — استفسارات العملاء بترجع لمديره، و`0233` يفضل (دالة للسيرفر).
 
-#### 2.7.235 الكامبين — سقف صور لوحده و«تعديل» بأداة القطعة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 21–24)
+#### 2.7.235 الجسر 1.2.3 — الصورة اللي كانت بتتكرر مرتين (صفوت 7 ديسمبر — «بعتها مرة واحدة»)
+الخطة `docs/superpowers/plans/2026-12-06-wa-incoming-media.md` القرار 8. **مافيش migration** — `cs-wa` والجسر والصفحة (الدمج بينشرها: `IBCS` بيعرض ملف الـ HD). **`cs-wa` الأول** (الجسر الجديد مع `cs-wa` القديم: النسخة لسه رسالة تانية زي قبل؛ `cs-wa` الجديد مع الجسر القديم: زي قبل).
+1. **الدمج**، ثم «Deploy functions» لـ **`cs-wa`**.
+2. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-11.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-11.tar.gz && cd wa-bridge && sudo bash setup.sh`.
+3. **التأكد:** `sudo docker compose logs | grep starting` ← `"version":"1.2.3"`؛ وصورة تتبعت مرة = رسالة واحدة ورد آلي واحد، وبعد ثواني ملف الـ HD جنب الأول (قراية): `select meta ? 'hd_path' from cs_messages where kind = 'in' and meta->>'kind' = 'image' order by created_at desc limit 1;` ← `true` (الملف الأول فاضل زي ما هو في `media_path`).
+4. **الرجوع:** `wa-bridge-10.tar.gz` بنفس الأمر.
+
+#### 2.7.236 الكامبين — سقف صور لوحده و«تعديل» بأداة القطعة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 21–24)
 
 1. **`ai-images` الأول** (`deploy-functions.yml` بـ `function = ai-images` من الفرع): صور Magnific / Higgsfield بتتحجز على `magnific_img` / `higgsfield_img` بسقف `image_caps`، و`campaign_edit` بأداة القطعة، و`image_quote` بياخد `edit`. قبل النشر الصفحة شغّالة (السقف الجديد فاضي = من غير سقف، والتعديل على الـ API زي الأول).
 2. **الدمج:** الواجهة (`image-settings.js` · `marketing.js` · `marketing.css` · الـ adapter).

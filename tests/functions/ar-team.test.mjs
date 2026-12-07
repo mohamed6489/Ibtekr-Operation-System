@@ -11,7 +11,7 @@ test('every 4c inquiry is a team inquiry of the seed, and asks a real page permi
   const keys = new Set(TEAM.map((r) => r.spec.el + '.' + r.spec.d));
   for (const [k, spec] of Object.entries(T.TEAM_ASKS)) {
     assert.ok(keys.has(k), k + ' is not a team inquiry');
-    assert.ok(spec.perm === null || /^(orders|products|vendors|inventory|tickets|accounts)\.view$/.test(spec.perm) || spec.perm === 'sensitive.salaries', k);
+    assert.ok(spec.perm === null || /^(orders|products|vendors|inventory|tickets|accounts|cs)\.view$/.test(spec.perm) || spec.perm === 'sensitive.salaries', k);
     if (spec.def && !spec.value && !spec.dyn) assert.ok(spec.modes.some((m) => m.k === spec.def), k + ' default');
   }
   // 4c2 (decision 33): the money by accounts.view, the payroll by sensitive.salaries = F only; the customers, the messages, the assistants
@@ -19,8 +19,11 @@ test('every 4c inquiry is a team inquiry of the seed, and asks a real page permi
   assert.equal(T.teamSpec('accounts', 'payroll').full, true);
   for (const k of ['makers.accounts', 'accounts.sales', 'accounts.expenses', 'accounts.subs', 'accounts.ads', 'accounts.makers', 'accounts.actual', 'accounts.summary', 'custody.balance'])
     assert.equal(T.TEAM_ASKS[k].perm, 'accounts.view', k);
-  for (const k of Object.keys(T.TEAM_ASKS)) assert.ok(!/^(customers|messages|ai|system)\./.test(k), k);
-  assert.equal(T.teamSpec('customers', 'all'), null);
+  // 4c2b (decisions 36–37): the twelve customers' inquiries by cs.view; the messages, the assistants and the links wait — the manager
+  for (const k of Object.keys(T.TEAM_ASKS)) assert.ok(!/^(messages|ai|system)\./.test(k), k);
+  const cust = TEAM.filter((r) => r.spec.el === 'customers').map((r) => r.spec.el + '.' + r.spec.d);
+  assert.equal(cust.length, 12);
+  for (const k of cust) { assert.equal(T.TEAM_ASKS[k].perm, 'cs.view', k); assert.equal(T.TEAM_ASKS[k].cust, true, k); }
 });
 
 test('4c2 money: the account a message names, a maker by his name, the net of moves, a maker price by the products page rule', () => {

@@ -104,6 +104,19 @@ test("Seedance's shape: no picture edit past its clip's last picture, the sound 
   }
 });
 
+test('a clip claiming pictures far longer than its sound gets no silence (at most its own pictures and 10 s) — no file makes the cut grow', () => {
+  // g with its 25 pictures 512000 units each and its picture edit 0x7fffffff: 1041 s of «pictures» over 0.96 s of sound
+  const g = F('g'); const big = g.slice(); const dv = new DataView(big.buffer);
+  const moov = kids(big, 0, big.length).find((x) => x.type === 'moov');
+  const vtrak = kids(big, moov.start + 8, moov.end).find((x) => x.type === 'trak' && str4(big, kid(big, kid(big, x, 'mdia'), 'hdlr').start + 16) === 'vide');
+  const stts = kid(big, kid(big, kid(big, kid(big, vtrak, 'mdia'), 'minf'), 'stbl'), 'stts'); dv.setUint32(stts.start + 20, 512000);
+  const elst = kid(big, kid(big, vtrak, 'edts'), 'elst'); dv.setUint32(elst.start + 16, 0x7fffffff);
+  const own = mp4Info(g).tracks.find((t) => t.handler === 'soun').samples;
+  const out = concatMp4([big, g]); const s = mp4Info(out).tracks.find((t) => t.handler === 'soun');
+  assert.ok(s.samples <= 2 * own + 3, s.samples + ' sound samples for two clips of ' + own);
+  assert.ok(out.length < 2 * g.length + 4096, 'the cut stays the size of its clips');
+});
+
 // where ffmpeg is installed (the cloud container — CI may not have it): every cut decodes with no error and no warning, at the length
 // of its clips, every picture as its clip's own, and the sound exactly as long as its edits say (no frame an edit cut played whole)
 const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0;

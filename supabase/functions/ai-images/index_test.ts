@@ -2275,17 +2275,20 @@ Deno.test('phase ط3: a test campaign — image, price, clip, poll, assembly on 
   assertEquals([img.res.status, img.body.test, img.body.credits], [200, true, 0], JSON.stringify(img.body));
   assert(storage['marketing/' + img.body.path], 'the test image kept in the campaign\'s folder');
   const q = await vcall(deps, 'video_quote');
-  assertEquals([q.res.status, q.body.test, q.body.parts[0].tool, q.body.amount], [200, true, 'magnific', 1000], JSON.stringify(q.body)); // 2 × 5 s × 100 (the test price)
+  assertEquals([q.res.status, q.body.test, q.body.parts[0].tool, q.body.amount], [200, true, 'magnific', 4000], JSON.stringify(q.body)); // Safwat 7 Dec: Magnific's real price (2 × 5 s × 400) — simulate_cost is a read
   for (const k of [0, 1]) { const c = await vcall(deps, 'video_clip', { scene: k }); assertEquals([c.res.status, c.body.test], [200, true], JSON.stringify(c.body)); }
   const p1 = await vcall(deps, 'video_poll');
   assertEquals([p1.res.status, p1.body.jobs.filter((j: any) => j.kind === 'clip' && j.status === 'done').length], [200, 2], JSON.stringify(p1.body));
   assert(p1.body.jobs.every((j: any) => !j.path || storage['marketing/' + j.path]), 'each clip\'s test file kept');
   const a = await vcall(deps, 'video_assemble'); assertEquals([a.res.status, a.body.job.kind], [200, 'assemble'], JSON.stringify(a.body));
   const p2 = await vcall(deps, 'video_poll'); assert(p2.body.final && p2.body.final.path, JSON.stringify(p2.body));
-  assertEquals(real(), [], 'nothing asked of the real Magnific');
+  assertEquals([...new Set(real())], ['simulate_cost'], 'only the price asked of the real Magnific — nothing made, nothing spent');
   const runs = db.rows('ai_runs');
   assert(runs.length > 0 && runs.every((r: any) => Number(r.credits) === 0 && Number(r.cost_usd) === 0 && !r.tool && String(r.label).startsWith('اختبار')), JSON.stringify(runs));
   assertEquals(db.rows('mkt_campaigns')[0].test_used, true, 'the campaign marked used — it stays a test one');
+  // the account not linked: the test's own price (100 a second), still nothing asked
+  const seedN: any = structuredClone(seed); seedN.mkt_campaigns[0].test_used = false; const N = videoBridge(); const SN = setup({ vault: {}, bridge: N.bridge, seed: seedN, storage: { ...VID_FILES }, replies: [] }); runStart(SN.deps);
+  const qn = await vcall(SN.deps, 'video_quote'); assertEquals([qn.res.status, qn.body.test, qn.body.amount], [200, true, 1000], JSON.stringify(qn.body));
   // the reference video read in a test campaign = the test words, nothing uploaded anywhere
   // (a campaign not marked test stays on the real tools)
   const seed2: any = structuredClone(VID_SEED); const G = videoBridge(); const S2 = setup({ vault: { ...LINKED }, bridge: G.bridge, seed: seed2, storage: { ...VID_FILES } });
@@ -2416,9 +2419,10 @@ Deno.test('phase ي3: a carousel\'s panorama — one wide image on the cover (ge
 Deno.test('phase ي2: a test campaign — the image on the test tools in their shapes, nothing real asked, no credit, test: true', async () => {
   const s = imgSeed({ tool: 'magnific', model: NB, type: 'ref' }); s.mkt_campaigns[0].test_used = false; s.mkt_campaigns[0].state.test = true;
   const A = imgMount(s);
-  const q = await icall(A.deps, 'image_quote'); assertEquals([q.res.status, q.body.test, q.body.amount], [200, true, 40], JSON.stringify(q.body));
+  // Safwat 7 Dec: the price is Magnific's own (simulate_cost — a read, never a charge), the image made by the test tools
+  const q = await icall(A.deps, 'image_quote'); assertEquals([q.res.status, q.body.test, q.body.amount], [200, true, 55], JSON.stringify(q.body));
   const r = await icall(A.deps, 'campaign'); assertEquals([r.res.status, r.body.test, r.body.credits], [200, true, 0], JSON.stringify(r.body));
-  assertEquals(A.B.bridge.calls.filter((c: any) => c.name && c.name !== 'images_models_list').length, 0, 'nothing asked of the real Magnific');
+  assertEquals([...new Set(A.B.bridge.calls.filter((c: any) => c.name && c.name !== 'images_models_list').map((c: any) => c.name))], ['simulate_cost'], 'only the price asked of the real Magnific');
   assert(A.db.rows('ai_runs').every((x: any) => Number(x.credits) === 0 && !x.tool));
 });
 

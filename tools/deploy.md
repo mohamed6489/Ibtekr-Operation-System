@@ -3453,7 +3453,18 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    `select count(*) from storage.objects where bucket_id = 'ar-sheets';` (الفولدرات الأقدم من إمبارح بتتمسح مع الشيت اللي بعدها).
 5. **الرجوع:** revert للـ commit وانشر الأربعة — استفسارات الفلوس بترجع لمديره، و`0232` يفضل (دالة للسيرفر وbucket فاضي).
 
-#### 2.7.234 الكامبين — سقف صور لوحده و«تعديل» بأداة القطعة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 21–24)
+#### 2.7.234 «الرد الآلي» — المحرك ج (4ج2ب1): العملاء للفريق (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القراران 36 و37؛ `0233`)
+1. **طبّق `0233_ar_team_customers.sql`** (بعد `0232`): `ar_member_customers(member)` (`service_role` بس — `cs_customers_list` و`cs_customers_more`
+   بصلاحيات العضو، صف لكل عميل من غير تليفون ولا إنستجرام ولا عنوان ولا مدينة ولا محافظة، والقنوات من المحادثات اللي يشوفها). اتأكد (قراية):
+   `select has_function_privilege('authenticated', 'public.ar_member_customers(uuid)', 'execute');` ← `false`.
+2. **انشر الأربعة** (`_shared/ar-customers.js` + `customer-filters.js` + `ar-team.js` + `ar-read-team.ts` جوّاهم): `cs-wa` · `cs-whatsapp` ·
+   `cs-channel` · `notify`. قبل `0233` استفسارات العملاء بتروح لمديره (`no_data`) — مفيش حاجة بتقع.
+3. **ادمج** — مفيش تغيير في الصفحة.
+4. **لو `liveFor` فيه `team`:** «كل العملاء الشهر ده» من رقم عضو بـ `cs.view` ← «عندنا N عميل — منهم M جداد (الشهر ده).»، و«عملاء القناة» ←
+   اختيارات القنوات، و«اشتروا بأكتر من 5000 الشهر ده» ← العدد والأسامي. `select code from ar_runs where aud = 'team' order by at desc limit 5;`
+5. **الرجوع:** revert للـ commit وانشر الأربعة — استفسارات العملاء بترجع لمديره، و`0233` يفضل (دالة للسيرفر).
+
+#### 2.7.235 الكامبين — سقف صور لوحده و«تعديل» بأداة القطعة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 21–24)
 
 1. **`ai-images` الأول** (`deploy-functions.yml` بـ `function = ai-images` من الفرع): صور Magnific / Higgsfield بتتحجز على `magnific_img` / `higgsfield_img` بسقف `image_caps`، و`campaign_edit` بأداة القطعة، و`image_quote` بياخد `edit`. قبل النشر الصفحة شغّالة (السقف الجديد فاضي = من غير سقف، والتعديل على الـ API زي الأول).
 2. **الدمج:** الواجهة (`image-settings.js` · `marketing.js` · `marketing.css` · الـ adapter).

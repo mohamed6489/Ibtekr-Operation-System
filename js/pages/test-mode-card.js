@@ -11,7 +11,7 @@
     const U = window.IBUI, K = window.IBKit, S = window.IBSettings; if (!U || !K || !S || !S.can || !S.can().admin) return null;
     const { h, Button } = U; const on = (S.section('test') || {}).on === true;
     const flip = (v) => K.confirm({ title: v ? 'تشغّل وضع الاختبار؟' : 'توقف وضع الاختبار؟', okLabel: v ? 'شغّله' : 'وقفه', okType: v ? 'primary' : 'danger',
-      text: v ? 'أي حد بيعمل كامبينات هيلاقي «خليها اختبار» فوق في الكامبين: الكامبين بتمشي بكل خطواتها وأدواتها الحقيقية بالشكل، والردود محاكاة من غير ما أي أداة تتسأل ومن غير صرف، والنشر مقفول فيها.'
+      text: v ? 'أي حد بيعمل كامبينات هيلاقي «خليها اختبار» فوق في الكامبين: الكامبين بتمشي بكل خطواتها وأدواتها الحقيقية بالشكل، والردود محاكاة من غير توليد حقيقي ومن غير صرف (السعر بس بيتسأل من الأداة، ببلاش)، والنشر مقفول فيها.'
         : 'مفتاح «خليها اختبار» هيختفي من الكامبينات الجديدة. الكامبينات اللي اتعملت اختبار بتفضل اختبار (من غير نشر).',
       onOk: async () => { const r = await S.save('test', { on: v }); K.toast(r && r.ok ? (v ? 'وضع الاختبار اشتغل' : 'وضع الاختبار وقف') : (r && r.message) || 'ماتحفظش — جرّب تاني', r && r.ok ? 'success' : 'error'); if (r && r.ok) { try { window.dispatchEvent(new CustomEvent('ib:test-mode', { detail: { on: v } })); } catch (e) { /* old browser */ } } if (typeof redraw === 'function') redraw(); } });
     return h('div', { class: 'card integ', 'data-integ': 'test-mode', 'data-test-mode': on ? 'on' : 'off' },

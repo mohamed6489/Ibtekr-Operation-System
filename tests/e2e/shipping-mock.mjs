@@ -5,11 +5,18 @@ const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/; const UR
 const BOSTA = { id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_url: 'https://bosta.co/tracking-shipments?shipment-number={tracking}', account: 'حساب بوسطة', active: true, builtin: true, sort: 0 };
 
 export function shippingState(opts = {}) {
-  return { rows: (opts.shippingCompanies || [BOSTA]).map((r) => ({ ...r })), inUse: new Set(opts.shippingInUse || []), seq: 0 };
+  return { rows: (opts.shippingCompanies || [BOSTA]).map((r) => ({ ...r })), inUse: new Set(opts.shippingInUse || []), seq: 0,
+    track: (opts.tracking || []).map((r) => ({ link: null, note: null, carrier_state: null, stage_at: null, started_at: null, finished_at: null, tracking: null, ...r })) }; // 0236's order_tracking (task 3)
 }
 
 export function shippingRoute(c) {
   const { method, path, u, hasPerm, isAdmin, json, mock } = c; const S = mock.ship; if (!S) return null;
+  // 0236 (task 3): order_tracking — read by whoever sees the orders (orders.view ≠ N); the server writes it
+  if (path === '/rest/v1/order_tracking') {
+    if (!u) return json(401, { code: '42501', message: 'permission denied' });
+    if (method !== 'GET') return json(403, { code: '42501', message: 'permission denied' });
+    return json(200, isAdmin(u) || hasPerm(u, 'orders.view') !== 'N' ? S.track.map((r) => ({ ...r })) : []);
+  }
   const table = path === '/rest/v1/shipping_companies';
   const rpc = /^\/rest\/v1\/rpc\/(shipping_company_save|shipping_company_delete|shipping_company_order)$/.exec(path);
   if (!table && !rpc) return null;

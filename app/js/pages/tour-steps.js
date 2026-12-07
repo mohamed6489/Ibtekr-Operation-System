@@ -145,7 +145,9 @@
   const AR_MENU = '[data-ar-rule] button[aria-label="إجراءات"], .ar-tree button[aria-label^="إجراءات «"]';
   const arMenu = (text, o) => S(text, () => { const L = all(AR_MENU); return ((o && o.pick) ? L.find(o.pick) : null) || L[0] || null; }, { any: AR_MENU, hint: (o && o.hint) || 'أي كارت', lost: AR_NO });
   const notGen = (b) => !b.closest('[data-ar-el="*"]');
-  const AR_SWITCH = '[data-ar-rule] button[role="switch"]';
+  // (7 Dec: while the auto-reply is off for a tab's audience its switches are shut — the step asks for one that answers)
+  const AR_SWITCH = '[data-ar-rule] button[role="switch"]:not([disabled])';
+  const AR_SHUT = 'مفيش مفتاح بيتحرّك قدامي — لو الرد الآلي مش مفعّل للتاب ده من «الإعدادات › الرد الآلي» المفاتيح بتبقى «مش مفعّل» لحد ما يتفعّل (والحالة المحفوظة بتتغيّر من «تحديد» ← «شغّل / وقّف»)؛ وغير كده التعديل محتاج صلاحية «إدارة خدمة العملاء»، وردود «الفريق» للأدمن بس.';
   const AR_BOX = '[data-ar-rule] button.cb';
   // its form's fields: a words box («الكلمات المفتاحية» — a word is added with Enter) asks only while it holds no word yet
   const AR_FIELDS = 'input:not(.arx-tok-in):not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]):not([type=search]), '
@@ -509,7 +511,7 @@
     'ar.sub': { title: 'إزاي أعمل قسم فرعي في الرد الآلي', done: 'كده خلصت ✓ — القسم اتضاف تحت «عام»، و«+» اللي فيه بيضيف جواه.', steps: AR_OPEN.concat([AR_ANY_KIND,
       S('اضغط «+ قسم فرعي» جنب أنواع الردود.', () => one('[data-ar-sub-add]'), { lost: AR_NO }), FORM('اكتب اسم القسم واضغط «ضيف القسم».')]) },
     'ar.toggle': { title: 'إزاي أشغّل أو أوقف رد في الرد الآلي', done: 'كده خلصت ✓ — «متوقف» مابيتبعتش لحد لحد ما تشغّله تاني.', steps: AR_OPEN.concat([AR_ANY_KIND,
-      S('دوس على المفتاح جنب اسم الكارت — «شغّال» بيتبعت، و«متوقف» لأ.', () => one(AR_SWITCH), { any: AR_SWITCH, hint: 'أي كارت', lost: AR_NO })]) },
+      S('دوس على المفتاح جنب اسم الكارت — «شغّال» بيتبعت، و«متوقف» لأ.', () => one(AR_SWITCH), { any: AR_SWITCH, hint: 'أي كارت', lost: AR_SHUT })]) },
     'ar.bulk': { title: 'إزاي أشغّل أو أوقف أو أنقل كذا رد مرة واحدة', done: 'كده خلصت ✓', steps: AR_OPEN.concat([AR_ANY_KIND,
       PICK('علّم الكروت اللي عايزها من المربع اللي جنب اسم كل كارت — أو «تحديد الكل» فوق.', AR_BOX, { ready: () => !!one('[data-bulk^="ar-"]') }),
       S('اختار من الشريط اللي ظهر: «شغّل» · «وقّف» · «انقل لقسم» · «حذف».', () => one('[data-bulk^="ar-"] [data-bulk-act]'), { any: '[data-bulk^="ar-"] [data-bulk-act]', hint: 'اللي انت عايزه' })]) },

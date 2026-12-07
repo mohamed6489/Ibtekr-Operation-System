@@ -10,8 +10,10 @@
                                     ai-images bridge_balance) with the last result, «اربطها» for one not linked
      IBImageSettings.view({ redraw, links })   the cards (links() = the settings' links with their last tests — block 17's)
      IBImageSettings.load(force)               the tools list again (a minute apart, at once after «ib:settings-links»)
-   The cards save on their own (data-set-instant). Magnific's and Higgsfield's month caps are the video's (one cap a tool — the video
-   tab's card); OpenAI and Gemini count on the AI budget. */
+     «سقف صور الكامبينات الشهري»       Magnific's credits and Higgsfield's dollars a month for the campaign images — their own (settings «ai»
+                                    image_caps; the server reserves each image on it under its own key — ai-images IMG_CAP_KEY), so an
+                                    image month never stops a video and the other way round; OpenAI and Gemini count on the AI budget
+   The cards save on their own (data-set-instant). */
 (function () {
   'use strict';
   const ST = { r: null, at: 0, busy: false, err: null, d: null, dFor: null, test: {}, testing: {}, redraw: null };
@@ -46,7 +48,7 @@
   const STATE_W = { on: 'مربوط', paused: 'موقوف مؤقتًا', off: 'مش مربوط', loading: 'بنقرا الربط…' };
   const billOf = (t) => (t.unit === 'free' ? 'من غير كريدت — بباقتك' : t.unit === 'usd' ? 'بالدولار' : 'بكريدت الحساب');
   const n0 = (n) => { const K = window.IBKit; return K && K.n0 ? K.n0(n) : String(n); };
-  const usd = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return '$' + (Number.isInteger(v) ? String(v) : v.toFixed(2)); };
+  const usd = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return '\u2066$' + (Number.isInteger(v) ? String(v) : v.toFixed(2)) + '\u2069'; }; // isolated LTR («$2.40», not «2.40$» in the Arabic line)
   const fmtWhen = (iso) => { const d = new Date(iso); if (!iso || !Number.isFinite(d.getTime())) return '';
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
     const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
@@ -127,8 +129,8 @@
   function monthLine(t) {
     const c = ST.r && ST.r.caps ? ST.r.caps[t.id] : null;
     if (t.unit === 'free') return 'من غير كريدت — بيتعمل على الـ Space بباقتك';
-    if (t.id === 'higgsfield') return (c ? 'الشهر ده: ' + usd(c.used) + (c.cap != null ? ' من سقف ' + usd(c.cap) : ' — من غير سقف') : 'سقفه بالدولار') + ' (نفس سقف الفيديو)';
-    if (t.id === 'magnific') return (c ? 'الشهر ده: ' + n0(c.used) + ' كريدت' + (c.cap != null ? ' من سقف ' + n0(c.cap) : ' — من غير سقف') : 'بكريدت الحساب') + ' (نفس سقف الفيديو)';
+    if (t.id === 'higgsfield') return (c ? 'صور الشهر ده: ' + usd(c.used) + (c.cap != null ? ' من سقف ' + usd(c.cap) : ' — من غير سقف') : 'سقفه بالدولار') + ' (سقف الصور لوحده)';
+    if (t.id === 'magnific') return (c ? 'صور الشهر ده: ' + n0(c.used) + ' كريدت' + (c.cap != null ? ' من سقف ' + n0(c.cap) : ' — من غير سقف') : 'بكريدت الحساب') + ' (سقف الصور لوحده)';
     return 'بالدولار على سقف الـ AI الشهري';
   }
   function toolsCard(o) {
@@ -154,6 +156,33 @@
     c.setAttribute('data-is-tools', ''); c.setAttribute('data-set-instant', '');
     return c;
   }
-  function view(o) { ST.redraw = o && o.redraw; if (!I()) return []; load(); return [defaultCard(), toolsCard(o)]; }
+  // the campaign images' own month caps (Safwat 7 Dec): typed values and errors kept between redraws, cleared by a save
+  const CAP = { f: null, err: {} };
+  const capsOf = () => { const S = window.IBSettings; const ai = (S && S.section && S.section('ai')) || {}; return ai && typeof ai.image_caps === 'object' && ai.image_caps ? ai.image_caps : {}; };
+  function capsCard() {
+    const U = window.IBUI, K = window.IBKit; const { h, Button } = U; const S = window.IBSettings; const VC = window.IBVideoCaps; const admin = !!(S && S.can && S.can().admin);
+    if (!CAP.f) { const c = capsOf(); const mg = Number.isInteger(c.magnific) && c.magnific >= 0 ? String(c.magnific) : ''; const hf = Number.isFinite(Number(c.higgsfield)) && c.higgsfield != null && Number(c.higgsfield) >= 0 ? String(Math.round(Number(c.higgsfield) * 100) / 100) : ''; CAP.f = { magnific: mg, higgsfield: hf }; CAP.err = {}; }
+    const f = CAP.f; const err = CAP.err;
+    const save = async () => {
+      const mg = VC.parse(f.magnific); const hf = VC.parseUsd(f.higgsfield); const val = {};
+      if (mg === false) err.magnific = 'اكتب رقم صحيح من 0 لـ 10,000,000 — أو سيبها فاضية من غير سقف'; else { delete err.magnific; if (mg != null) val.magnific = mg; }
+      if (hf === false) err.higgsfield = 'اكتب مبلغ بالدولار من 0 لـ 100,000 (لحد رقمين بعد العلامة) — أو سيبها فاضية من غير سقف'; else { delete err.higgsfield; if (hf != null) val.higgsfield = hf; }
+      if (mg === false || hf === false) { redraw(); return; }
+      const r = await S.save('ai', { image_caps: val });
+      if (!r.ok) { K.toast(r.reason === 'stale' ? 'حد تاني غيّر الإعدادات دي من شوية — اتحدّثت قدامك، جرّب تاني' : 'ماتحفظش سقف الصور — جرّب تاني', 'error'); return; }
+      CAP.f = null; CAP.err = {}; K.toast('اتحفظ سقف صور الكامبينات', 'success'); load(true);
+    };
+    const line = (id) => { const c = ST.r && ST.r.caps ? ST.r.caps[id] : null; if (!c) return null; return id === 'higgsfield' ? 'اتصرف الشهر ده ' + usd(c.used) : 'اتصرف الشهر ده ' + n0(c.used) + ' كريدت'; };
+    const c = K.Section('سقف صور الكامبينات الشهري', [
+      h('div', { class: 'cw-fgrid vs-grid' },
+        U.TextInput({ id: 'is-cap-magnific', label: 'سقف Magnific (كريدت في الشهر)', value: f.magnific, inputmode: 'numeric', dir: 'ltr', disabled: !admin, placeholder: 'من غير سقف', error: err.magnific || null, help: line('magnific'), onInput: (v) => { f.magnific = v; } }),
+        U.TextInput({ id: 'is-cap-higgsfield', label: 'سقف Higgsfield (دولار في الشهر)', value: f.higgsfield, inputmode: 'decimal', dir: 'ltr', disabled: !admin, placeholder: 'من غير سقف', error: err.higgsfield || null, help: line('higgsfield'), onInput: (v) => { f.higgsfield = v; } })),
+      U.InlineNote({ children: 'سقف لوحده لصور البوستات والكاروسيل — لما يخلص الصور بس بتقف، والفيديو له سقفه في تاب «الفيديو». صور OpenAI و Gemini على سقف الـ AI الشهري، والـ Space من غير كريدت.' })],
+    admin ? [Button({ type: 'primary', label: 'حفظ', attrs: { 'data-is-cap-save': '' }, onClick: save })] : null,
+    { sub: 'قبل «ولّد» الكامبين بتقول التكلفة واللي اتصرف، والصورة اللي هتعدّي السقف مابتتعملش — فاضي = من غير سقف.', th: false, cols: false });
+    c.setAttribute('data-is-caps', ''); c.setAttribute('data-set-instant', '');
+    return c;
+  }
+  function view(o) { ST.redraw = o && o.redraw; if (!I()) return []; load(); return [defaultCard(), toolsCard(o), capsCard()]; }
   window.IBImageSettings = { view, load, SECRET_OF };
 })();

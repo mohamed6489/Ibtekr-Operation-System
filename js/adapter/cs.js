@@ -147,7 +147,10 @@
       // phase 13 T3: our attachment (meta.media), a customer's media on WhatsApp (meta.media_id → media_url), Messenger / Instagram attachments (meta.attachments)
       media: meta.media && typeof meta.media === 'object' && typeof meta.media.path === 'string' ? { path: meta.media.path, type: String(meta.media.type || ''), name: String(meta.media.name || ''), size: num(meta.media.size) } : null,
       // an incoming file kept on the server (a QR number's from the bridge, a Meta number's after its first fetch): inbound/<this message>.<ext>
-      inMedia: r.kind === 'in' && typeof meta.media_path === 'string' && meta.media_path.indexOf('inbound/' + r.id + '.') === 0 && /^inbound\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/.test(meta.media_path) ? { path: meta.media_path, type: String(meta.mime || '') } : null,
+      // — its HD copy when WhatsApp sent one after it (inbound/<this message>.hd.<ext>, 7 Dec: the light file stays beside it)
+      inMedia: r.kind !== 'in' ? null
+        : typeof meta.hd_path === 'string' && meta.hd_path.indexOf('inbound/' + r.id + '.hd.') === 0 && /^inbound\/[0-9a-f-]{36}\.hd\.[a-z0-9]{1,5}$/.test(meta.hd_path) ? { path: meta.hd_path, type: String(meta.hd_mime || meta.mime || '') }
+        : typeof meta.media_path === 'string' && meta.media_path.indexOf('inbound/' + r.id + '.') === 0 && /^inbound\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/.test(meta.media_path) ? { path: meta.media_path, type: String(meta.mime || '') } : null,
       mime: typeof meta.mime === 'string' ? meta.mime.split(';')[0].trim().toLowerCase() : '',
       mediaId: typeof meta.media_id === 'string' ? meta.media_id : null, attachments: Array.isArray(meta.attachments) ? meta.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ type: String(a.type || 'file'), url: typeof a.url === 'string' && /^https:\/\//.test(a.url) ? a.url : null })) : [] };
   }

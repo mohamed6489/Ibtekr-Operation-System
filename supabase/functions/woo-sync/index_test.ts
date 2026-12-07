@@ -4014,3 +4014,20 @@ Deno.test('bosta_cod: a shipment Bosta finished (Delivered) is left with its mar
   assertEquals([db.row('orders', 621).bosta_cod_due, db.row('orders', 621).bosta_cod_error], [false, null]);
   assertEquals(db.row('orders', 621).bosta_cod, 1200, 'its cash on our side is left as it was');
 });
+
+Deno.test('bosta_probe (shipping plan task 1): shapes only — no name / phone / address back; the admin or the sync secret, never a member', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const one = { success: true, data: { _id: 'd1', trackingNumber: 7011, receiver: { fullName: 'سارة علي', phone: '01001234567' }, dropOffAddress: { firstLine: '12 شارع الهرم' }, state: { code: 45, value: 'Delivered' }, cod: 850, shipmentFees: 62.5 } };
+  const routes = { 'GET /api/v2/deliveries/business/d1': { status: 200, body: one }, 'GET /api/v2/deliveries/business/7011': { status: 200, body: one },
+    'POST /api/v2/deliveries/search': { status: 200, body: { data: { deliveries: [one.data] } } } };
+  const { deps } = setup({ seed: { orders: [{ id: 801, number: '801', placed_at: '2026-10-24T10:00:00Z', bosta_delivery: 'd1', bosta_tracking: '7011', bosta_state: 'Pickup requested', deleted_at: null }] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  assertEquals((await call(deps, { action: 'bosta_probe' }, { jwt: 'jwt-ops' })).res.status, 401, 'a member who is not the admin');
+  const r = await call(deps, { action: 'bosta_probe' });
+  assertEquals(r.res.status, 200);
+  const d = r.body.deliveries[0];
+  assertEquals([d.order, d.state_here, d.by_delivery.status, d.by_delivery.shape.data.state, d.by_delivery.shape.data.cod, d.by_delivery.shape.data.shipmentFees], [801, 'Pickup requested', 200, { code: 45, value: 'Delivered' }, 850, 62.5]);
+  const text = JSON.stringify(r.body);
+  for (const x of ['سارة', '01001234567', 'الهرم']) assertEquals(text.includes(x), false, x);
+  assertEquals((await call(deps, { action: 'bosta_probe' }, { jwt: 'jwt-admin' })).res.status, 200);
+});

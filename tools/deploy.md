@@ -3429,3 +3429,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    والسبب في `meta.code`). اتأكد (قراية) بعد «رصيدي كام» من رقم مبتكر: `select what, result, code, meta from ar_runs where aud = 'makers' order by at desc limit 5;`
    ← `ask` بـ `code` فاضي (اتجاوب) أو `nothing` (مفيش حاجة) أو `choose_period`، و`no_data` = اتحوّل لـ «متابعة المبتكرين».
 4. **الرجوع:** revert للـ commit وانشر التلاتة — استفسارات المبتكرين بترجع للفريق (`later`).
+
+#### 2.7.232 «الرد الآلي» — المحرك ج (4ج1): استفسارات الفريق بصلاحيات العضو (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القرارات 29–32؛ مفيش migration)
+1. **انشر التلاتة** (`_shared/ar-team.js` + `_shared/ar-read-team.ts` + `_shared/ar-read.ts` + `_shared/ar-engine.js` + `_shared/ar-run.ts` جوّاهم):
+   `cs-wa` · `cs-whatsapp` · `cs-channel`، و`notify` (كلمات `choose_mode` / `no_perm` بس). القرايات بالـ `service_role` على عضو المحادثة
+   (`cs_conversations.member_id`) والصلاحية `member_perm_raw` قبل أي قراية — مفيش RPC جديد.
+2. **ادمج** — الصفحة: كلمات الأكواد الجديدة في تقارير «الإجراءات الذكية» (`AR_WHY`).
+3. **لو `liveFor` فيه `team`** الاستفسارات بتتجاوب على طول على أرقام الفريق؛ من غيره = `ar_runs` بس (`skipped` / `off`). اتأكد (قراية) بعد
+   «حضوري الشهر ده» من رقم عضو: `select what, result, code, meta from ar_runs where aud = 'team' order by at desc limit 5;` ← `ask` بـ `code`
+   فاضي أو `nothing` أو `choose_mode` / `choose_period` أو `no_perm`، و`no_data` = اتحوّل لمديره (استفسارات 4ج2 لحد ما تتعمل).
+4. **الرجوع:** revert للـ commit وانشر التلاتة — استفسارات الفريق بترجع لمديره (`later`).

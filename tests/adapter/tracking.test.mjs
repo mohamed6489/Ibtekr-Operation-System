@@ -1,0 +1,80 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs'; import { runInNewContext } from 'node:vm';
+// tracking.js (Safwat 7 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md task 3): the «التتبع» tab's rows — open shipments and
+// the finished ones to the end of their week (decision 2), the cards a shipment counts in (decision 8), «واقفة» after 3 days in one stage.
+const src = readFileSync(new URL('../../app/js/adapter/tracking.js', import.meta.url), 'utf8');
+const block29 = readFileSync(new URL('../../app/js/blocks/29-orders-app.js', import.meta.url), 'utf8');
+const ship = readFileSync(new URL('../../app/js/adapter/shipping.js', import.meta.url), 'utf8');
+
+function load({ rows = [], week = 6, orders = {}, names = [] } = {}) {
+  const queries = []; const events = []; const ons = [];
+  const client = { from: (t) => { const q = { t, args: [] }; queries.push(q); const self = { select: (c) => { q.cols = c; return self; }, or: (x) => { q.or = x; return self; }, order: () => self, limit: () => self, in: (k, v) => { q.in = v; return self; },
+    then: (res, rej) => Promise.resolve({ data: t === 'order_tracking' ? rows : names, error: null }).then(res, rej) }; return self; } };
+  const window = { IBSupabase: { client }, IBSettings: { weekStart: () => week }, OrdersApp: { get: (id) => orders[id] || null }, IBLive: { on: (g, fn) => ons.push(g) } };
+  const document = { dispatchEvent: (e) => events.push(e.type) };
+  class CustomEvent { constructor(type) { this.type = type; } }
+  runInNewContext(src, { window, document, CustomEvent, Promise, JSON, Object, Array, String, Number, Set, Map, Date, Math, Intl });
+  return { T: window.IBTracking, queries, events, ons };
+}
+const at = (s) => Date.parse(s);
+
+test('the week starts on the settings day in Cairo (Saturday by default)', () => {
+  const { T } = load();
+  assert.equal(T.weekStartDay(at('2026-12-07T10:00:00Z'), 6), '2026-12-05'); // Monday 7 Dec → Saturday 5 Dec
+  assert.equal(T.weekStartDay(at('2026-12-05T23:30:00Z'), 6), '2026-12-05'); // 01:30 Sunday in Cairo — the week began the day before
+  assert.equal(T.weekStartDay(at('2026-12-07T10:00:00Z'), 0), '2026-12-06'); // a Sunday week
+  assert.equal(T.weekStartDay(at('2026-12-07T10:00:00Z'), 1), '2026-12-07'); // a Monday week starts today
+});
+
+test('a finished shipment stays to the end of its week, then goes (decision 2)', () => {
+  const { T } = load();
+  assert.equal(T.keep({ finished_at: null }, '2026-12-05'), true);
+  assert.equal(T.keep({ finished_at: '2026-12-05T08:00:00Z' }, '2026-12-05'), true);
+  assert.equal(T.keep({ finished_at: '2026-12-04T22:30:00Z' }, '2026-12-05'), true); // 22:30 Friday UTC = 00:30 Saturday in Cairo
+  assert.equal(T.keep({ finished_at: '2026-12-04T20:00:00Z' }, '2026-12-05'), false);
+});
+
+test('the cards a shipment counts in, «واقفة» after 3 days in one stage', () => {
+  const { T } = load(); const now = at('2026-12-07T10:00:00Z');
+  const r = (stage, stage_at = '2026-12-06T10:00:00Z') => ({ stage, stage_at });
+  assert.deepEqual([...T.cardsOf(r('label'), now)], ['all', 'waiting']);
+  assert.deepEqual([...T.cardsOf(r('transit'), now)], ['all', 'road']);
+  assert.deepEqual([...T.cardsOf(r('out'), now)], ['all', 'out']);
+  assert.deepEqual([...T.cardsOf(r('failed'), now)], ['all', 'problem']);
+  assert.deepEqual([...T.cardsOf(r('delivered', '2026-11-01T00:00:00Z'), now)], ['all', 'delivered']); // a finished one is never «واقفة»
+  assert.deepEqual([...T.cardsOf(r('returning'), now)], ['all', 'back']);
+  assert.deepEqual([...T.cardsOf(r('cancelled'), now)], ['all', 'lost']);
+  assert.deepEqual([...T.cardsOf(r('waiting', '2026-12-03T09:00:00Z'), now)], ['all', 'waiting', 'problem']); // 4 days in one stage
+  assert.deepEqual([...T.cardsOf(r('waiting', '2026-12-04T11:00:00Z'), now)], ['all', 'waiting']); // 2 days 23 h
+  assert.deepEqual([...T.cardsOf({ stage: null, stage_at: '2026-12-06T10:00:00Z' }, now)], ['all']); // a word we do not know yet
+  const n = T.counts([r('label'), r('failed'), r('waiting', '2026-12-01T00:00:00Z')], now);
+  assert.equal(n.all, 3); assert.equal(n.waiting, 2); assert.equal(n.problem, 2); assert.equal(n.road, 0);
+  assert.deepEqual([...T.CARDS.map((c) => c.id)], ['all', 'waiting', 'road', 'out', 'problem', 'delivered', 'back', 'lost']);
+});
+
+test('loads the open + this week\'s rows, names from the page or orders_v (name and status only), follows the orders signal', async () => {
+  const now = new Date(); const old = new Date(now.getTime() - 40 * 86400000).toISOString();
+  const { T, queries, events, ons } = load({ rows: [
+    { order_id: 5, company: 'bosta', tracking: '7023601', stage: 'out', stage_at: now.toISOString(), finished_at: null },
+    { order_id: 6, company: 'bosta', tracking: '7023602', stage: 'delivered', stage_at: old, finished_at: old }, // an old week: gone
+    { order_id: 7, company: 'c1', tracking: null, stage: 'waiting', stage_at: now.toISOString(), finished_at: null, link: 'javascript:alert(1)' },
+  ], orders: { 5: { name: 'منى', st: 'جاري التنفيذ' } }, names: [{ id: 7, customer_name: 'هالة', status: 'قيد الشحن' }] });
+  assert.equal(T.state(), 'idle'); await T.load();
+  assert.equal(T.state(), 'ready'); assert.deepEqual([...T.list().map((r) => r.order_id)], ['5', '7']); assert.equal(T.count(), 2);
+  const q = queries.find((x) => x.t === 'order_tracking'); assert.match(q.or, /^finished_at\.is\.null,finished_at\.gte\.\d{4}-\d{2}-\d{2}T00:00:00Z$/);
+  assert.doesNotMatch(q.cols, /phone|address/);
+  const n = queries.find((x) => x.t === 'orders_v'); assert.equal(n.cols, 'id, customer_name, status'); assert.deepEqual([...n.in], [7]); // the page holds 5
+  assert.deepEqual({ ...T.nameOf('5') }, { name: 'منى', status: 'جاري التنفيذ' }); assert.deepEqual({ ...T.nameOf('7') }, { name: 'هالة', status: 'قيد الشحن' });
+  assert.equal(T.list()[1].link, ''); // only an https link
+  assert.ok(events.includes('ib:tracking')); assert.deepEqual([...ons], ['orders']);
+});
+
+test('the orders page has the third tab, its slot and the arrows going round three', () => {
+  assert.match(block29, /data-otab="trk"[^>]*>التتبع <i data-otab-n="trk"><\/i><\/button><\/div><slot name="trk"><\/slot>/);
+  assert.match(block29, /function setTab\(v\)\{v=v==='arch'\|\|v==='trk'\?v:'cur';/);
+  assert.match(block29, /var TB=\['cur','arch','trk'\]/);
+  assert.match(block29, /function trkSync\(\)\{[^\n]*V\.mount\(host\);V\.show\(on\)/);
+  // the stages are one list: the tracking's cards read the same keys as IBShipping.STAGES
+  const stages = /const STAGES = Object\.freeze\((\[[^\]]+\])\)/.exec(ship)[1];
+  ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled'].forEach((s) => { assert.ok(stages.includes("'" + s + "'"), s); assert.ok(src.includes("'" + s + "'"), s); });
+});

@@ -143,7 +143,10 @@ test('the «فيديو» tool: a campaign with one video; the details (9:16, See
   // video tools (phase A): the campaign's tool (Magnific's API here — an old campaign's settings provider) does the music — its cost
   // shown first and the member picks it (decision 5)
   // Safwat 7 Dec: «أخرى» = his own music style — nothing asked while it is empty, then the prompt goes with the request
-  await pg(page).locator('#mu-V1').click(); await page.getByRole('option', { name: 'أخرى', exact: true }).click();
+  // the review is drawn again while the voice upload's job is polled — the pick is tried again on the menu as it is then (the CI is slower)
+  await expect(async () => { await pg(page).locator('#mu-V1').click({ timeout: 3000 }); await page.getByRole('option', { name: 'أخرى', exact: true }).click({ timeout: 3000 });
+    expect(made().state.pieces.find((x) => x.id === 'V1').music.type).toBe('أخرى'); }).toPass({ timeout: 20000 });
+  await expect(pg(page).locator('#mu-pr-V1')).toBeVisible();
   await pg(page).locator('[data-cw-music-gen="V1"]').click();
   await expect(page.locator('[data-cw-vt-help="music"]')).toHaveCount(0);
   await pg(page).locator('#mu-pr-V1').fill('بيانو هادي مع وتريات خفيفة');

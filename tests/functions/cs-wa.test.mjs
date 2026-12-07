@@ -160,7 +160,7 @@ test('a file\'s type is what its bytes say — never the declared one alone; any
 });
 test('the bridge\'s «media» body: a WhatsApp number, the message\'s id, clean base64 within the limit', () => {
   const data = Buffer.from(new Uint8Array(64)).toString('base64');
-  assert.deepEqual(parseMedia({ channel: 'wa2', id: '3EB0AA11', mime: 'Audio/OGG; codecs=opus', data }), { channel: 'wa2', id: '3EB0AA11', mime: 'audio/ogg', data });
+  assert.deepEqual(parseMedia({ channel: 'wa2', id: '3EB0AA11', mime: 'Audio/OGG; codecs=opus', data }), { channel: 'wa2', id: '3EB0AA11', mime: 'audio/ogg', data, replace: false });
   assert.equal(parseMedia({ channel: 'messenger', id: '3EB0AA11', data }), null);
   assert.equal(parseMedia({ channel: 'wa2', id: 'x y', data }), null);
   assert.equal(parseMedia({ channel: 'wa2', id: '3EB0AA11', data: 'not base64 !!' + data }), null);
@@ -177,4 +177,14 @@ test('a kind the bridge does not know keeps the names of its parts — field nam
   assert.deepEqual(kindMeta(parseInbound({ ...base, kind: 'other', text: '' })), { kind: 'other' }, 'an older bridge: no names');
   assert.deepEqual(kindMeta(parseInbound({ ...base, kind: 'image', text: '', node: 'imageMessage' })), { kind: 'image' }, 'a known kind keeps no names');
   for (const bad of ['a b', 'a,b,c,d', '<x>', 'نص', 'a'.repeat(41), '', 5, { a: 1 }, 'a,,b']) assert.equal(parseInbound({ ...base, kind: 'other', node: bad }).node, null, String(bad));
+});
+
+test('another copy of a message (the HD one — bridge 1.2.3): «of» is a clean id that is not the message itself; «replace» on a file is a true flag only', () => {
+  const base = { channel: 'wa2', jid: '201012345678@s.whatsapp.net', id: 'AC3DHDCOPY', kind: 'image', text: '' };
+  assert.equal(parseInbound({ ...base, of: 'AC0DLIGHT1' }).of, 'AC0DLIGHT1');
+  for (const bad of ['AC3DHDCOPY', 'a b', '<x>', '', 5, null, { id: 'x' }, 'abc']) assert.equal(parseInbound({ ...base, of: bad }).of, null, String(bad));
+  assert.equal(parseInbound(base).of, null);
+  const data = 'A'.repeat(32);
+  assert.equal(parseMedia({ channel: 'wa2', id: 'AC0DLIGHT1', mime: 'image/jpeg', data, replace: true }).replace, true);
+  for (const v of [undefined, 'true', 1, {}]) assert.equal(parseMedia({ channel: 'wa2', id: 'AC0DLIGHT1', mime: 'image/jpeg', data, replace: v }).replace, false);
 });

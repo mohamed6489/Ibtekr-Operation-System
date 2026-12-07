@@ -6,7 +6,7 @@
 // WhatsApp also sends its new rows to each member (outboundPlan → index.ts sendOut), while the admin's switch of the channel is on
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
 import { catalogue as CAT, customerPlan, dayExtras, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
-import { BUSY_MIN, cronSplit } from '../_shared/dev-check.js'; // 0234: the scheduler's «job startup timeout» is the database's, not the job's
+import { BUSY_MIN, cronSplit } from '../_shared/dev-check.js'; // 0235: the scheduler's «job startup timeout» is the database's, not the job's
 import { bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
@@ -902,7 +902,7 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
     out.push({ id: 'fault:bosta:' + k + ':' + dayOf(R[0]), name: 'بوسطة', state: 'وجود عطل', n: R.length, line: BOSTA_LINE[k](R.length), entity: k === 'bad_key' ? 'settings-integrations' : 'orders' }); }
   if (S.length) { const parts = [...new Set(S.map((x) => String(x.entity || x.kind || '')).filter(Boolean))].slice(0, 4);
     out.push({ id: 'fault:sync:' + S[0].id, name: 'مزامنة الموقع', state: 'وجود عطل', n: S.length, line: 'مزامنة الموقع فشلت ' + S.length + ' مرة' + (parts.length ? ' (' + parts.join('، ') + ')' : ''), entity: 'settings-integrations' }); }
-  // 0234 (Safwat 6 Dec — review of the developer's alerts): a job the scheduler could not start («job startup timeout» — the database had
+  // 0235 (Safwat 6 Dec — review of the developer's alerts): a job the scheduler could not start («job startup timeout» — the database had
   // no room that minute, every job alike) is no fault of that job: one «قاعدة البيانات مشغولة» for the hour once it held BUSY_MIN minutes
   // (a one-minute blip says nothing — the jobs run again the next minute), and a fault per job for its own errors only
   const { jobs: J, busy } = cronSplit(isObj(cron.data) ? cron.data : null);

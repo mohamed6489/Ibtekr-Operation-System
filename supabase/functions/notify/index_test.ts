@@ -387,6 +387,48 @@ Deno.test('the owner 18 Nov — the clean-up every 48 hours (0132): the files th
   assertEquals((again.body as any).clean, undefined);
 });
 
+Deno.test('Safwat 7 Dec — the chats\' incoming files go after 3 days (0234): the names through Storage, the removed ones handed back, once an hour; a name of another shape is never removed', async () => {
+  const { db, deps } = setup();
+  const A = 'inbound/c7000000-0000-4000-8000-000000000a01.jpg'; const HD = 'inbound/c7000000-0000-4000-8000-000000000a01.hd.jpg'; const B = 'inbound/c7000000-0000-4000-8000-000000000a02.ogg';
+  const calls: any[] = [];
+  (db as any).storage = { from: (bucket: string) => ({ remove: async (paths: string[]) => { calls.push([bucket, paths]); return { data: paths.map((name) => ({ name })), error: null }; } }) };
+  const done: any[] = []; let asked = 0;
+  const rpc = db.rpc.bind(db);
+  (db as any).rpc = (name: string, args: any) => {
+    if (name === 'cleanup_plan') return Promise.resolve({ data: null, error: { code: 'PGRST202' } });
+    if (name === 'cs_media_expired') { asked += 1; return Promise.resolve({ data: [A, HD, B, '00000000-0000-4000-8000-000000000001/mine.png', 'inbound/../x.jpg', A], error: null }); }
+    if (name === 'cs_media_expired_done') { done.push(args); return Promise.resolve({ data: 2, error: null }); }
+    return rpc(name, args);
+  };
+  const { body } = await cron(deps);
+  assertEquals(calls, [['cs-media', [A, HD, B]]], 'only the incoming files, each once — never a member\'s attachment');
+  assertEquals(done, [{ p_names: [A, HD, B] }]);
+  assertEquals((body as any).media, { last_at: (body as any).media.last_at, more: false, files: 3, files_failed: 0, messages: 2 });
+  assertEquals(JSON.stringify(db.row('sync_state', 'cs_media_expire', 'key').value).includes('inbound/'), false, 'counts only — never a name');
+  await cron(deps);
+  assertEquals(asked, 1, 'not again before an hour');
+});
+
+Deno.test('0234: a file Storage would not remove is not handed back (its message keeps it for the next hour); before 0234 nothing happens', async () => {
+  const { db, deps } = setup();
+  const A = 'inbound/c7000000-0000-4000-8000-000000000a01.jpg';
+  (db as any).storage = { from: () => ({ remove: async () => ({ data: null, error: { message: 'down' } }) }) };
+  const done: any[] = [];
+  const rpc = db.rpc.bind(db);
+  (db as any).rpc = (name: string, args: any) => {
+    if (name === 'cleanup_plan') return Promise.resolve({ data: null, error: { code: 'PGRST202' } });
+    if (name === 'cs_media_expired') return Promise.resolve({ data: [A], error: null });
+    if (name === 'cs_media_expired_done') { done.push(args); return Promise.resolve({ data: 0, error: null }); }
+    return rpc(name, args);
+  };
+  const { res, body } = await cron(deps);
+  assertEquals(res.status, 200); assertEquals(done, []); assertEquals((body as any).media.files_failed, 1); assertEquals((body as any).media.files, 0);
+  const c2 = setup(); const rpc2 = c2.db.rpc.bind(c2.db);
+  (c2.db as any).rpc = (name: string, args: any) => (name === 'cs_media_expired' || name === 'cleanup_plan' ? Promise.resolve({ data: null, error: { code: 'PGRST202' } }) : rpc2(name, args));
+  const r2 = await cron(c2.deps);
+  assertEquals(r2.res.status, 200); assertEquals((r2.body as any).media, undefined);
+});
+
 Deno.test('the clean-up before 0132 (no plan function) is nothing and never fails the tick', async () => {
   const { db, deps } = setup();
   const rpc = db.rpc.bind(db);
@@ -862,7 +904,7 @@ Deno.test('faults: Bosta\'s own — the key rejected, an edit refused and one it
   assertEquals(told().length, 3, 'the same day\'s rejection is one alert');
 });
 
-// Safwat 6 Dec — the developer's alerts reviewed: the scheduler that could not start its jobs («job startup timeout», 0234) is the
+// Safwat 6 Dec — the developer's alerts reviewed: the scheduler that could not start its jobs («job startup timeout», 0235) is the
 // database's, told once for the hour and only once it held BUSY_MIN minutes; a job's own error is still its own fault
 Deno.test('faults: the database too busy for the scheduler is one fault (a one-minute blip none); a job\'s own error stays its own', async () => {
   const LAST = '2026-11-08T07:45:00.000Z';

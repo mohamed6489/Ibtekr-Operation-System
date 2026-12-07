@@ -3464,11 +3464,37 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    اختيارات القنوات، و«اشتروا بأكتر من 5000 الشهر ده» ← العدد والأسامي. `select code from ar_runs where aud = 'team' order by at desc limit 5;`
 5. **الرجوع:** revert للـ commit وانشر الأربعة — استفسارات العملاء بترجع لمديره، و`0233` يفضل (دالة للسيرفر).
 
-#### 2.7.235 مراجعة تنبيهات المبرمج (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-dev-alerts.md`؛ `0234`)
-1. **طبّق `0234_dev_cron_busy.sql`** — دالة بس (`dev_cron_health` بـ `startup` / `last_real_at` / `real_msg` و`busy`)، `service_role` بس. اتأكد:
+#### 2.7.235 الجسر 1.2.3 — الصورة اللي كانت بتتكرر مرتين (صفوت 7 ديسمبر — «بعتها مرة واحدة»)
+الخطة `docs/superpowers/plans/2026-12-06-wa-incoming-media.md` القرار 8. **مافيش migration** — `cs-wa` والجسر والصفحة (الدمج بينشرها: `IBCS` بيعرض ملف الـ HD). **`cs-wa` الأول** (الجسر الجديد مع `cs-wa` القديم: النسخة لسه رسالة تانية زي قبل؛ `cs-wa` الجديد مع الجسر القديم: زي قبل).
+1. **الدمج**، ثم «Deploy functions» لـ **`cs-wa`**.
+2. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-11.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-11.tar.gz && cd wa-bridge && sudo bash setup.sh`.
+3. **التأكد:** `sudo docker compose logs | grep starting` ← `"version":"1.2.3"`؛ وصورة تتبعت مرة = رسالة واحدة ورد آلي واحد، وبعد ثواني ملف الـ HD جنب الأول (قراية): `select meta ? 'hd_path' from cs_messages where kind = 'in' and meta->>'kind' = 'image' order by created_at desc limit 1;` ← `true` (الملف الأول فاضل زي ما هو في `media_path`).
+4. **الرجوع:** `wa-bridge-10.tar.gz` بنفس الأمر.
+
+#### 2.7.236 الكامبين — سقف صور لوحده و«تعديل» بأداة القطعة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 21–24)
+
+1. **`ai-images` الأول** (`deploy-functions.yml` بـ `function = ai-images` من الفرع): صور Magnific / Higgsfield بتتحجز على `magnific_img` / `higgsfield_img` بسقف `image_caps`، و`campaign_edit` بأداة القطعة، و`image_quote` بياخد `edit`. قبل النشر الصفحة شغّالة (السقف الجديد فاضي = من غير سقف، والتعديل على الـ API زي الأول).
+2. **الدمج:** الواجهة (`image-settings.js` · `marketing.js` · `marketing.css` · الـ adapter).
+3. **التحقق من غير صرف:** كارت «سقف صور الكامبينات الشهري» بيحفظ، وكامبين على «وضع الاختبار» بتعمل «تعديل على الصورة» بأداتها (`test: true` و0 كريدت).
+
+#### 2.7.237 الشات ثابت — من غير رعشة ومن غير «[صورة]» قبل الصورة (صفوت 7 ديسمبر)
+الخطة `docs/superpowers/plans/2026-12-07-cs-chat-steady.md`. **مافيش migration ولا Edge Function** — `app/js/adapter/cs.js` والكتلة 20.
+1. **الدمج** (workflow «Deploy» بينشر `app/`)، وكل عضو فاتح صندوق الرسايل يعمل رفريش مرة.
+2. **التأكد:** رسالة تيجي والشات مفتوح = الشات مايطلعش لفوق وينزل؛ وصورة من رقم QR = تظهر الصورة على طول من غير «[صورة]» قبلها (بعد ثواني من وصولها).
+3. **الرجوع:** revert للـ commit.
+
+#### 2.7.238 ملفات الشات الواردة بتتمسح بعد 3 أيام (صفوت 7 ديسمبر — «3 ايام»، `0234`)
+الخطة `docs/superpowers/plans/2026-12-07-cs-media-expire.md`.
+1. **طبّق `0234_cs_media_expire.sql`** (دوال بس: `cs_media_keep_days` / `cs_media_expired` / `cs_media_expired_done` — الأخيرتين `service_role` بس). اتأكد (قراية): `select public.cs_media_keep_days();` ← `3`.
+2. **انشر `notify`** («Deploy functions») — قبل `0234` الخطوة ولا حاجة.
+3. **ادمج** — الصفحة: الرسالة اللي ملفها اتمسح بتتعرض «… — الملف اتمسح (ملفات الشات بتتحفظ 3 أيام)».
+4. **التأكد بعد ساعة (قراية):** `select value from sync_state where key = 'cs_media_expire';` ← `files` / `messages` أعداد، و`select count(*) from storage.objects where bucket_id = 'cs-media' and name like 'inbound/%' and created_at < now() - interval '3 days';` ← `0`.
+5. **الرجوع:** revert وانشر `notify` — المسح بيقف، واللي اتمسح مابيرجعش (الأصل على موبايل الواتساب).
+#### 2.7.239 مراجعة تنبيهات المبرمج (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-dev-alerts.md`؛ `0235`)
+1. **طبّق `0235_dev_cron_busy.sql`** — دالة بس (`dev_cron_health` بـ `startup` / `last_real_at` / `real_msg` و`busy`)، `service_role` بس. اتأكد:
    `select (public.dev_cron_health(24))->'busy';` ← `{"n": …, "minutes": …}`.
-2. **انشر `notify`** (`_shared/dev-check.js` جوّاها). قبل `0234` بيقرا آخر رسالة لكل مهمة — مفيش حاجة بتقع.
+2. **انشر `notify`** (`_shared/dev-check.js` جوّاها). قبل `0235` بيقرا آخر رسالة لكل مهمة — مفيش حاجة بتقع.
 3. **ادمج** — `crash-guard.js` و`page-scroll.js` والكتلة 14 بيتنشروا مع الصفحة.
 4. **اتأكد بكرة الصبح (فحص المبرمج 9):** «دقيقة واحدة» مالهاش تنبيه، ووقعة أطول = تنبيه واحد `dev:cron:busy`، وتنبيهات `dev:cron:<مهمة>` لغلط المهمة نفسها بس.
-5. **الرجوع:** revert وانشر `notify` — `0234` يفضل (نفس الدالة بخانات زيادة).
+5. **الرجوع:** revert وانشر `notify` — `0235` يفضل (نفس الدالة بخانات زيادة).
 

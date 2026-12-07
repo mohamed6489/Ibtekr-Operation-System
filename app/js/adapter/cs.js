@@ -141,14 +141,24 @@
   const provinceName = (p) => { const k = String(p || '').trim(); return states.get(k) || k; };
   const toNote = (r) => ({ id: r.id, customerId: r.customer_id, author: nameOf(r.author), time: timeLabel(ms(r.at)), at: r.at || '', text: r.text || '' });
   const toRating = (r) => ({ id: r.id, customerId: r.customer_id, chat: r.conversation_id || null, order: '', at: (r.at || '').slice(0, 10), by: nameOf(r.by_user), sat: num(r.sat), manners: num(r.manners), note: r.note || '' });
+  const MEDIA_DAYS = 3; // = cs_media_keep_days() (0234)
   function toMessage(r) {
     const meta = r.meta && typeof r.meta === 'object' ? r.meta : {}; const t = ms(r.created_at);
-    return { id: r.id, convId: r.conversation_id, t: r.kind, text: r.kind === 'event' ? moodWords(r.text) : r.text || '', time: clock(t == null ? Date.now() : t), at: r.created_at || '', author: r.kind === 'in' ? '' : nameOf(r.author), delivery: r.delivery || null, tpl: meta.tpl || null,
+    // an incoming file past its days (0234 — Safwat 7 Dec «3 ايام»): the server removed it and marked the message; its «[صورة]» reads
+    // as what happened, not as a file still on its way
+    const gone = r.kind === 'in' && meta.media_gone === true && typeof meta.hd_path !== 'string' ? /^\s*\[([^\]\n]{1,30})\]\s*$/.exec(r.text || '') : null;
+    return { id: r.id, convId: r.conversation_id, t: r.kind, text: r.kind === 'event' ? moodWords(r.text) : gone ? gone[1] + ' — الملف اتمسح (ملفات الشات بتتحفظ ' + MEDIA_DAYS + ' أيام)' : r.text || '', time: clock(t == null ? Date.now() : t), at: r.created_at || '', author: r.kind === 'in' ? '' : nameOf(r.author), delivery: r.delivery || null, tpl: meta.tpl || null,
       // phase 13 T3: our attachment (meta.media), a customer's media on WhatsApp (meta.media_id → media_url), Messenger / Instagram attachments (meta.attachments)
       media: meta.media && typeof meta.media === 'object' && typeof meta.media.path === 'string' ? { path: meta.media.path, type: String(meta.media.type || ''), name: String(meta.media.name || ''), size: num(meta.media.size) } : null,
       // an incoming file kept on the server (a QR number's from the bridge, a Meta number's after its first fetch): inbound/<this message>.<ext>
-      inMedia: r.kind === 'in' && typeof meta.media_path === 'string' && meta.media_path.indexOf('inbound/' + r.id + '.') === 0 && /^inbound\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/.test(meta.media_path) ? { path: meta.media_path, type: String(meta.mime || '') } : null,
+      // — its HD copy when WhatsApp sent one after it (inbound/<this message>.hd.<ext>, 7 Dec: the light file stays beside it)
+      inMedia: r.kind !== 'in' ? null
+        : typeof meta.hd_path === 'string' && meta.hd_path.indexOf('inbound/' + r.id + '.hd.') === 0 && /^inbound\/[0-9a-f-]{36}\.hd\.[a-z0-9]{1,5}$/.test(meta.hd_path) ? { path: meta.hd_path, type: String(meta.hd_mime || meta.mime || '') }
+        : typeof meta.media_path === 'string' && meta.media_path.indexOf('inbound/' + r.id + '.') === 0 && /^inbound\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/.test(meta.media_path) ? { path: meta.media_path, type: String(meta.mime || '') } : null,
       mime: typeof meta.mime === 'string' ? meta.mime.split(';')[0].trim().toLowerCase() : '',
+      // an incoming message that is a file (a QR number's: its row lands first, its file seconds later — the page holds it back
+      // until the file is there, Safwat 7 Dec); never a row of the old chats
+      fileKind: r.kind === 'in' && meta.history !== true && meta.media_gone !== true && typeof meta.media_path !== 'string' && ['image', 'audio', 'video', 'sticker', 'document'].indexOf(meta.kind) >= 0 ? meta.kind : null,
       mediaId: typeof meta.media_id === 'string' ? meta.media_id : null, attachments: Array.isArray(meta.attachments) ? meta.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ type: String(a.type || 'file'), url: typeof a.url === 'string' && /^https:\/\//.test(a.url) ? a.url : null })) : [] };
   }
   // decision 19: the posts of the comments conversations (cs_posts), kept across reloads; a comments conversation's external_id is
@@ -316,7 +326,9 @@
     const cl = c(); if (!cl) return;
     const g = ++gen; const began = Date.now();
     if (can().view === 'N') { data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; side = null; kept = null; st = 'ready'; emit(); return; }
-    st = 'loading'; emit();
+    // a light reload (a live signal, the 10 s check) says nothing when it starts: the page already shows its data, and a redraw
+    // here made every signal two redraws of the whole chat (Safwat 7 Dec — «رعشة في الشات»)
+    st = 'loading'; if (!(opt && opt.light)) emit();
     try {
       const sinceIso = new Date(Date.now() - DAYS_BACK * 864e5).toISOString();
       let light = !!(opt && opt.light && side && kept && Date.now() - side.at < SIDE_MS);

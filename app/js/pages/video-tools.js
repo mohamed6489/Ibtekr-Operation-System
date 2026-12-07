@@ -305,7 +305,7 @@
   // what the campaign's tool may not do, and who does it (decision 4): the voice-over on ElevenLabs (its own key) or through Magnific
   // (the linked account's credits — ElevenLabs inside), the music on the account's credits (Lyria); the cut and the mixes cost no credits
   const HELPERS = freeze({
-    voice: freeze([freeze({ id: 'eleven', name: 'ElevenLabs (بمفتاحه)', unit: 'usd', link: 'elevenlabs' }), freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
+    voice: freeze([freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
     music: freeze([freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
     // decision 34: the cut and the mixes (the clips together, the voice and the music over them) — on Magnific's account, whatever the tool
     cut: freeze([freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
@@ -314,7 +314,7 @@
   // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط»): the card of «الإعدادات › الربط
   // بالمنصات» each account (a tool's or a helper's link) is linked from — a test holds them to _shared/settings-link.js CARDS, and a new
   // tool's account must have its card here
-  const LINKS = freeze({ magnific: 'Magnific', higgsfield: 'Higgsfield', gemini: 'Gemini (Google)', fal: 'fal.ai (فيديو)', runway: 'Runway (فيديو)', kling: 'Kling (فيديو)', elevenlabs: 'ElevenLabs' });
+  const LINKS = freeze({ magnific: 'Magnific', higgsfield: 'Higgsfield', gemini: 'Gemini (Google)', fal: 'fal.ai (فيديو)', runway: 'Runway (فيديو)', kling: 'Kling (فيديو)' });
 
   // ---- the live lists (phase ح — decision 56): a tool with `live` takes its models from its source's list once one is set (the server
   // reads Magnific's video_models_list, the page gets it in video_tools); a list that does not hold leaves the catalog's own
@@ -397,6 +397,9 @@
   const companies = (toolId, way) => { const t = tool(toolId); if (!t) return []; const out = []; t.models.forEach((m) => { if (m.co && (!way || waysOf(toolId, m.id).includes(way)) && !out.some((c) => c.id === m.co)) out.push({ id: m.co, name: HF_CO[m.co] || m.co }); }); return out; };
   /** A model's line in the menu: its name and its workflow (the menu is a way's models — what they take is the way itself). */
   const label = (m) => (!m ? '' : !m.way ? m.name : m.name + ' — ' + m.way);
+  // a model in a dropdown — its name only (Safwat 7 Dec «شيل الكلام اللي جمب اسم الموديل ف كل الفلوهات»); the way stays only when another
+  // row of the same list has the same name (Higgsfield's image / text endpoints of one model)
+  const shortLabel = (m, list) => (!m ? '' : (list || []).some((x) => x !== m && x.name === m.name && x.co === m.co) ? label(m) : m.name);
   /** The quality a clip is made in (Safwat: 720p unless changed): the one asked when the model takes it, else 720p when it does, else
    *  its only one — null = a model with no quality to pick (its endpoint fixes it). */
   function quality(toolId, modelId, want) {
@@ -467,7 +470,7 @@
     const ways = toolWays(d.tool); if (!ways.length) return null;
     const way = ways.includes(d.way) ? d.way : ways.includes('image') ? 'image' : ways[0];
     const mdl = modelFor(d.tool, way, typeof d.model === 'string' ? d.model : ''); if (!mdl) return null;
-    return { way, tool: d.tool, model: mdl, size: SIZES.includes(d.size) ? d.size : '9:16', voice: d.voice === 'native' && audio(d.tool, mdl) ? 'native' : 'eleven' };
+    return { way, tool: d.tool, model: mdl, size: SIZES.includes(d.size) ? d.size : '9:16', voice: 'native' }; // Safwat 7 Dec: the model's own sound by default — a voice-over of one's own is uploaded in the campaign
   }
 
   // phase ط1 (Safwat 6 Dec — «هنشيل كله و نسيب ماكنفيج بكريديت و ماكنفيج من غير كريتيدت و هيكسفيلد»; decision 65): the tools the
@@ -482,6 +485,6 @@
     for (let d = lo; d <= hi; d++) out.push(d); return out;
   }
 
-  return Object.freeze({ TOOLS, HELPERS, WHAT, LINKS, KIND, WAYS, WAY_LIST, VIDEO_WAYS, WAY_TOP, NEEDS, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, quality, resOf, shape,
+  return Object.freeze({ TOOLS, HELPERS, WHAT, LINKS, KIND, WAYS, WAY_LIST, VIDEO_WAYS, WAY_TOP, NEEDS, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, shortLabel, quality, resOf, shape,
     waysOf, supports, toolWays, modelsFor, modelFor, wayOf, endpoint, SIZES, defaultOf, topOf, needsOf, refsMax, refsMin, takesRefs, setLive, live, cleanLive, TYPES, typeWay, typeOf, SHOWN, shown, durations });
 });

@@ -86,7 +86,7 @@
     ['paymob', 'site', /باي ?موب|paymob/], ['n8n', 'site', /(^|\s)n8n(\s|$)/], ['resend', 'site', /resend|ريسند|ري سيند/], ['youtube', 'site', /يوتيوب|youtube/], ['serpapi', 'site', /serp ?api|سيرب/],
     ['github', 'site', /github|جيت ?هب/], ['shopify', 'site', /شوبيفاي|shopify/],
     ['claude', 'ai', /كلود|claude|anthropic|انثروبيك/], ['openai', 'ai', /openai|اوبن ?اي ?اي|شات ?جي ?بي ?تي|chatgpt|(^|\s)gpt(\s|$)/], ['gemini', 'ai', /جيميني|جيمناي|جيمني|gemini/],
-    ['elevenlabs', 'ai', /eleven ?labs|اليفن ?لابز/], ['higgsfield', 'ai', /higgsfield|هيجز ?فيلد/], ['magnific', 'ai', /magnific|ماجنيفيك|ماجنفيك|ماجنيفك/], ['figma', 'ai', /figma|فيجما/], ['fal', 'ai', /fal ?\.? ?ai|(^|\s)fal(\s|$)|فال ?اي ?اي|فال دوت/], ['runway', 'ai', /runway|رن ?واي|رانواي/], ['kling', 'ai', /kling|كلينج|كلنج/]];
+    ['higgsfield', 'ai', /higgsfield|هيجز ?فيلد/], ['magnific', 'ai', /magnific|ماجنيفيك|ماجنفيك|ماجنيفك/], ['figma', 'ai', /figma|فيجما/], ['fal', 'ai', /fal ?\.? ?ai|(^|\s)fal(\s|$)|فال ?اي ?اي|فال دوت/], ['runway', 'ai', /runway|رن ?واي|رانواي/], ['kling', 'ai', /kling|كلينج|كلنج/]];
   const integAll = (L) => (L && L.integrations ? L.integrations() : null);
   // an action shown in a mode: «ربط» the add ones, «فصل» the delete ones, «تعديل» everything but a delete
   const modeOk = (mode, a) => (mode === 'add' ? a.mode === 'add' : mode === 'delete' ? a.mode === 'delete' : a.mode !== 'delete');
@@ -669,7 +669,7 @@
   const AI_SRC = /\s(ال)?(مصدر|مصادر)\s/; const AI_BRAIN = /(ال)?مخ (ال)?خارجي/; const AI_ACC = /صلاحي(ه|ات) (ال)?طلبات (ال)?ذكيه/; /* 0185: «صلاحية الطلبات الذكية» */ const AI_AUTO = /بتشتغل لوحد|لوحدها/;
   const AI_SECT = [['image', /\s(ل|لل|ال)?(صور|صوره|image|images)\s/], ['video', /\s(ل|لل|ال)?(فيديو|فيديوهات|video)\s/], ['voice', /\s(ل|لل|ال)?(صوت|فويس|voice)\s/], ['text', /\s(ل|لل|ال)?(نصوص|نص|كتابه|محتوي|text)\s/]];
   const AI_CO = [['claude', /كلود|claude|انثروبيك|anthropic/], ['openai', /openai|اوبن ?اي|شات ?جي ?بي ?تي|chatgpt|(^|\s)gpt/], ['gemini', /جيميني|جيمناي|جيمني|gemini/], ['magnific', /magnific|ماجنيفيك|ماجنفيك/],
-    ['elevenlabs', /eleven ?labs|اليفن ?لابز/], ['higgsfield', /higgsfield|هيجز ?فيلد/], ['veo', /(^|\s)veo(\s|$)|جوجل فيو/]];
+    ['higgsfield', /higgsfield|هيجز ?فيلد/], ['veo', /(^|\s)veo(\s|$)|جوجل فيو/]];
   const KEEP_SAID = [['24', /(^|\s)(24 ساعه|يوم واحد|يوم)(\s|$)/], ['48', /(^|\s)(48 ساعه|يومين)(\s|$)/], ['72', /(^|\s)(72 ساعه|3 ايام|تلات ايام)(\s|$)/], ['168', /اسبوع/], ['2160', /(3|تلات|تلت) شهور/], ['720', /(^|\s)شهر(\s|$)/]];
   const AI_W = /^(ل|لل|ال)?(مساعد|مساعدين|المساعد|قاعده|قواعد|سكيل|سكيلز|مزود|مزودين|مصدر|مصادر|ذكاء|الذكاء|توزيع|موديل|موديلات|اختيار|تلقائي|تلقائيا|واحد|قالب|قوالب|تعليمات|صور|فيديو|محتوي|نصوص|صوت|فويس|مخ|خارجي|تخزين|محادثات|شات|مده|بتشتغل|لوحدها|لوحده|ارشف|ارشفه|رجع|رجعه|خلي|خليه|خليها|شغل|اقفل|قفل|جديد|جديده|اسمه|اسمها|بتاع|agent|assistant|skill|skills|provider|routing)$/;
   const aiKnown = (w) => AI_W.test(w) || isVerb(w) || S_ADD.test(pad(w)) || S_EDIT.test(pad(w)) || S_DEL.test(pad(w)) || AI_CO.some(([, re]) => re.test(w)) || KEEP_SAID.some(([, re]) => re.test(w)) || /^\d+$/.test(w);

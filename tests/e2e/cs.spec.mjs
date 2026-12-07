@@ -851,12 +851,15 @@ test('7 Dec: a live reload is one redraw and the chat keeps its place (no jump t
   mock.cs.messages.push(
     { id: PIC, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-new-pic', delivery: null, meta: { kind: 'image' }, created_at: at(3) },
     // one whose file never came (older than the wait): its text, as before
-    { id: OLD, conversation_id: conv.id, kind: 'in', text: '[ملصق]', author: null, external_id: 'wa-old-sticker', delivery: null, meta: { kind: 'sticker' }, created_at: at(600) });
+    { id: OLD, conversation_id: conv.id, kind: 'in', text: '[ملصق]', author: null, external_id: 'wa-old-sticker', delivery: null, meta: { kind: 'sticker' }, created_at: at(600) },
+    // a file past its 3 days (0234): the server removed it and marked the message — it reads as what happened
+    { id: uid(903), conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-gone-pic', delivery: null, meta: { kind: 'image', mime: 'image/jpeg', media_gone: true }, created_at: at(5000) });
   const n0 = await P.locator('.cs-msgs .brow').count();
   await page.evaluate(() => window.IBCS.load({ light: false }));
   await expect(P.locator('.cs-msgs .tx', { hasText: '[ملصق]' })).toHaveCount(1);
+  await expect(P.locator('.cs-msgs .tx', { hasText: 'صورة — الملف اتمسح (ملفات الشات بتتحفظ 3 أيام)' })).toHaveCount(1);
   await expect(P.locator('.cs-msgs .tx', { hasText: '[صورة]' })).toHaveCount(0);
-  await expect(P.locator('.cs-msgs .brow')).toHaveCount(n0 + 1);
+  await expect(P.locator('.cs-msgs .brow')).toHaveCount(n0 + 2);
   await expect(P.locator('.cv.sel .pv, .cs-items [aria-current] .pv, .cs-items .sel .pv').first()).not.toHaveText('[صورة]');
   // the file is on the server: the picture shows, with no text beside it
   mock.csMedia.set('inbound/' + PIC + '.jpg', { type: 'image/jpeg', size: 1, by: null });

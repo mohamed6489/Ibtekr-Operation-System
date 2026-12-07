@@ -51,7 +51,9 @@ async function options(page, id) {
 async function pick(page, id, name) {
   await expect(async () => {
     const menu = await menuOf(page, id);
-    await menu.locator('[role=option]').filter({ has: page.locator('.opt-label').getByText(name, { exact: true }) }).click({ timeout: 1000 });
+    // an option is its name alone, or its name over its state (a tool) — Safwat 7 Dec: no hint under a type
+    const byName = menu.locator('[role=option]').filter({ has: page.locator('.opt-label').getByText(name, { exact: true }) });
+    await ((await byName.count()) ? byName : menu.getByRole('option', { name, exact: true })).click({ timeout: 1000 });
   }).toPass({ timeout: 10000 });
 }
 async function newCampaign(page, { posts = 1, carousels = 0 } = {}) {

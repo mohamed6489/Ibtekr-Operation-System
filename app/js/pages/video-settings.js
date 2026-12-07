@@ -93,10 +93,10 @@
   // a way picked: the tool stays when it makes it (else the first linked one that does), the model = that tool's for the way
   function setWay(way) {
     const d = ST.d; const tool = usable(d.tool, way) ? d.tool : firstFor(way) || d.tool;
-    d.way = way; d.tool = tool; d.model = V().modelFor(tool, way, d.model) || d.model; if (!V().audio(d.tool, d.model)) d.voice = 'eleven'; redraw();
+    d.way = way; d.tool = tool; d.model = V().modelFor(tool, way, d.model) || d.model; redraw();
   }
-  function setTool(tool) { const d = ST.d; d.tool = tool; d.model = V().modelFor(tool, d.way, d.model) || V().model(tool, '').id; if (!V().audio(d.tool, d.model)) d.voice = 'eleven'; redraw(); }
-  function setModel(id) { const d = ST.d; d.model = id; if (!V().audio(d.tool, d.model)) d.voice = 'eleven'; redraw(); }
+  function setTool(tool) { const d = ST.d; d.tool = tool; d.model = V().modelFor(tool, d.way, d.model) || V().model(tool, '').id; redraw(); }
+  function setModel(id) { const d = ST.d; d.model = id; redraw(); }
 
   const typeLabel = (way) => { const T = V().TYPES.find((x) => x.id === V().typeOf({ way })); return T ? T.label : ''; };
   function defaultCard() {
@@ -118,12 +118,11 @@
         const cos = VT.companies(d.tool, d.way); const models = VT.modelsFor(d.tool, d.way);
         if (cos.length) { const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id;
           toolRow.push(U.Select({ id: 'vs-co', label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name })), onChange: (v) => { const nx = models.find((x) => x.co === v && x.name === md.name) || models.find((x) => x.co === v); if (nx) setModel(nx.id); } }),
-            U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, options: models.filter((x) => x.co === co).map((x, _i, list) => ({ value: x.id, label: VT.shortLabel(x, list) })), onChange: (v) => setModel(v) }));
-        } else toolRow.push(U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, search: false, options: models.map((x) => ({ value: x.id, label: x.name })), onChange: (v) => setModel(v) }));
+            U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, options: models.filter((x) => x.co === co).map((x, _i, list) => ({ value: x.id, label: VT.shortLabel(x, list) + (VT.audio(d.tool, x.id) ? '' : ' (من غير صوت)') })), onChange: (v) => setModel(v) }));
+        } else toolRow.push(U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, search: false, options: models.map((x) => ({ value: x.id, label: x.name + (VT.audio(d.tool, x.id) ? '' : ' (من غير صوت)') })), onChange: (v) => setModel(v) }));
       }
       const SIZE_L = Object.fromEntries(((window.IbtekrCampWiz && window.IbtekrCampWiz.VSIZES) || []).map(([v, l]) => [v, l]));
-      const extra = [U.Select({ id: 'vs-size', label: 'المقاس', value: d.size, search: false, options: VT.SIZES.map((v) => ({ value: v, label: SIZE_L[v] || v })), onChange: (v) => { d.size = v; redraw(); } }),
-        U.Select({ id: 'vs-voice', label: 'الصوت', value: d.voice, search: false, options: (md && VT.audio(d.tool, md.id) ? [{ value: 'native', label: 'صوت الموديل نفسه' }] : []).concat([{ value: 'eleven', label: 'تعليق مصري (ElevenLabs)' }]), onChange: (v) => { d.voice = v; redraw(); } })];
+      const extra = [U.Select({ id: 'vs-size', label: 'المقاس', value: d.size, search: false, options: VT.SIZES.map((v) => ({ value: v, label: SIZE_L[v] || v })), onChange: (v) => { d.size = v; redraw(); } })];
       const grid = (attrs, ...kids) => h('div', Object.assign({ class: 'cw-fgrid vs-grid' }, attrs), ...kids.filter(Boolean));
       body.push(h('div', { class: 'vs-rows', 'data-vs-way': d.way }, grid({ 'data-vs-way-row': '' }, ...wayRow), grid({ 'data-vs-tool-row': '' }, ...toolRow), grid({ 'data-vs-extra-row': '' }, ...extra)));
       if (md) body.push(h('p', { class: 't-small help', 'data-vs-note': md.id, style: 'margin:0' }, h('b', null, VT.label(md) + ': '), md.note + ' · على ' + (VT.tool(d.tool).short || VT.tool(d.tool).name) + '.'));
@@ -210,8 +209,9 @@
         h('div', { class: 'vs-tool-c t-small help' }, monthLine(t)),
         h('div', { class: 'vs-tool-a' }, act),
         s === 'on' ? testLine(t, links) : null); });
-    // the helpers whatever the tool (decision 34): the voice-over, the music and the cut — each with its account's state
-    const helpers = ['voice', 'music', 'cut'].map((what) => h('p', { class: 'vs-help t-small', 'data-vs-helper': what }, h('b', null, VT.WHAT[what] + ': '),
+    // the helpers whatever the tool (decision 34): the music and the cut — each with its account's state (the voice-over by AI went out
+    // with ElevenLabs — Safwat 7 Dec; a voice-over is uploaded in the campaign's review)
+    const helpers = ['music', 'cut'].map((what) => h('p', { class: 'vs-help t-small', 'data-vs-helper': what }, h('b', null, VT.WHAT[what] + ': '),
       ...(VT.HELPERS[what] || []).map((x, i) => h('span', null, i ? ' · ' : '', h('bdi', null, x.name), ' ', chip(x.link)))));
     const c = K.Section('أدوات الفيديو', [
       ST.err && !ST.r ? U.InlineNote({ kind: 'warning', children: ST.err }) : null,

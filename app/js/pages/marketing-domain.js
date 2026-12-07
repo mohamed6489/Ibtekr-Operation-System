@@ -143,6 +143,23 @@
     return p;
   }
   // the scenes the server planned (even seconds), with the seconds the member set by hand kept where the count did not change
+  // Safwat 7 Dec («الافتراضي يبقي اختيار تلقائي … ولو غيرته … يعرفني اني اراجع البرومت كويس عشان ميبقاش فيه تعارض» — his pick:
+  // look for a clash and say it, no AI): the camera words a scene's description may say, by the camera they mean. camClash(text, cam) →
+  // { cam, word } of another camera the words name while `cam` is chosen (null on «تلقائي», on a matching word, or on none).
+  const CAM_WORDS = Object.freeze([
+    ['ثابتة', /كاميرا ثابت|لقطة ثابت|\bثابت[هة]?\b|static shot|locked[- ]off|still camera/i],
+    ['زوم بطيء', /زووم|زوم|zoom|push[- ]?in|dolly[- ]?in|تقريب بطيء/i],
+    ['تحريك يمين', /تحريك (?:ل|لل)?يمين|(?:تتحرك|بتتحرك|تتحرّك|بتتحرّك|تتحرك) (?:ل|لل|ناحية ال)?يمين|pan(?:ning)? right|truck right/i],
+    ['تحريك شمال', /تحريك (?:ل|لل)?(?:شمال|يسار)|(?:تتحرك|بتتحرك|تتحرّك|بتتحرّك) (?:ل|لل|ناحية ال)?(?:شمال|يسار)|pan(?:ning)? left|truck left/i],
+    ['ماكرو', /ماكرو|macro|extreme close/i],
+    ['من فوق', /من فوق|زاوية علوية|لقطة علوية|top[- ]?down|overhead|bird'?s[- ]?eye|aerial|درون/i],
+    ['دوران', /دوران|(?:بتلف|تلف|بيلف|يلف) حوالين|orbit|360/i]]);
+  function camClash(text, cam) {
+    const t = String(text || ''); if (!t || !cam || cam === 'تلقائي' || !CAM_WORDS.some(([c]) => c === cam)) return null;
+    const own = CAM_WORDS.find(([c]) => c === cam)[1];
+    for (const [c, re] of CAM_WORDS) { if (c === cam) continue; const m = t.match(re); if (m && !own.test(m[0])) return { cam: c, word: m[0].trim() }; }
+    return null;
+  }
   function keepSceneDurs(next, old) {
     const o = Array.isArray(old) ? old : []; if (o.length !== next.length) return next;
     return next.map((s, k) => (o[k] && o[k].dh ? Object.assign({}, s, { d: o[k].d, dh: true }) : s));
@@ -695,7 +712,7 @@
     return { q: named.slice(0, 80), days };
   }
 
-  const api = { SPACE_IMG, fullBoard, boardReady, sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
+  const api = { CAM_WORDS, camClash, SPACE_IMG, fullBoard, boardReady, sceneWay, sceneReady, sceneRefCount, SCENE_NEEDS, smodel, PRICE_DEMO, VIDEO_SOON, VSIZES, trendAsk, adsAsk, videoImgSize, videoMethod, estimateVideo, METHOD_RATE, GOALS, MEDIA, VIDEO_RATE, METHODS, MAX, TEXT_FILL, DEFAULT_MODEL, clamp, defaults, buildPieces, splitScenes, CLIP, VIDEO_MAX, clipSeconds, clipOpts, sceneSeconds, scenesPending, sceneDurOf, videoSeconds, setSceneDur, setSceneD, setSceneCount, keepSceneDurs, cost, spend, built, approvable, approved, approveAll, progress, canBuildNext, canReviewNext, validateDetails, estimate, imgRate, videoRate,
     adLibraryUrl, competitorPage, competitorRow, draftOf, trendEmbed,
     campaignStatus, campaignName, PLATFORMS, CONNECTED, POST_STATUSES, CAP_MAX, TAGS, TIMES, timeOpts, postKind, pieceImages, hookOf, addD, suggest, scheduleItems, isPast, canMove, canPause, canResume, pieceState, moveCheck, safeName, zipPlan,
     PUBLISHABLE, PUB_KINDS, MAX_IMAGES, PL_KEY, pubText, notReady, publishable, pubImages, isVideoPath, igFit, jpegSize, isJpeg, PUB_ERRORS, pubError, seenSt, engOf, postTotals, SRC_LABEL,

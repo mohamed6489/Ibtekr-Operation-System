@@ -58,7 +58,8 @@ test('ز2 decisions 45–47 / ط1: the video tab — the default by «نوع ا�
   await expect(state('space')).toHaveAttribute('data-vs-state', 'on');
   await expect(tools.locator('[data-vs-tool="higgsfield"]')).toContainText('سقف');
   await expect(tools.locator('[data-vs-tool="higgsfield"]')).toContainText('مشاهد متصلة');
-  await expect(tools.locator('[data-vs-helper="voice"]')).toContainText('ElevenLabs');
+  await expect(tools.locator('[data-vs-helper="voice"]')).toHaveCount(0); // Safwat 7 Dec: ElevenLabs out — no voice by AI
+  await expect(page.locator('#pg-settings')).not.toContainText('ElevenLabs');
   // the default (phase ط1 — decision 64): «نوع الفيديو» — the three types («فيديو كامل» open from ط2 — decision 69); the three tools in the tool menu
   const T = await options(page, 'vs-way');
   expect(T.map((x) => [x.name, x.locked])).toEqual([['مشاهد متصلة', false], ['مشاهد منفصلة', false], ['فيديو كامل', false]]);
@@ -72,7 +73,7 @@ test('ز2 decisions 45–47 / ط1: the video tab — the default by «نوع ا�
   await expect(page.locator('[data-set-dirty]')).toBeHidden(); // the card saves on its own — not the page's «تغييرات مش محفوظة»
   await page.locator('[data-vs-save]').click();
   await expect(page.locator('.toast.show')).toContainText('«مشاهد متصلة»');
-  await expect.poll(() => ai().video).toEqual({ way: 'firstlast', tool: 'higgsfield', model: 'minimax/h3/image-to-video', size: '1:1', voice: 'eleven' });
+  await expect.poll(() => ai().video).toEqual({ way: 'firstlast', tool: 'higgsfield', model: 'minimax/h3/image-to-video', size: '1:1', voice: 'native' }); // Safwat 7 Dec: the model's own sound
   expect([ai().model, ai().image_monthly_credits]).toEqual(['claude-sonnet-5-5', 300]); // the row's other keys kept
   await expect(page.locator('[data-vs-saved]')).toHaveAttribute('data-vs-saved', 'same');
   // the Magnific account through the bridge: its plan, Unlimited and its credits
@@ -101,7 +102,7 @@ test('ز2 decision 48: «مصادر الذكاء» — the video block says the 
   await block.locator('[data-prov-video-open]').click();
   await expect(page.locator('[data-vs-default]')).toBeVisible();
   await expect(page.locator('[data-vs-saved]')).toHaveAttribute('data-vs-saved', 'same');
-  await expect(page.locator('#vs-voice')).toContainText('صوت الموديل نفسه');
+  await expect(page.locator('#vs-voice')).toHaveCount(0); // Safwat 7 Dec: the model's own sound, no choice
   const kinds = await page.evaluate(() => { const P = window.IBPages.all().settings.api.chatProviders(); return P ? P.kinds.map((k) => k.k) : null; });
   expect(kinds).toEqual(['text', 'image', 'voice']);
 });

@@ -115,7 +115,7 @@ const COLUMNS: Record<string, string[]> = {
   // phase 12 T1 (the assistant reads with the member's client): orders_v (0033 — the columns a member reads) and hr_tasks (0048)
   orders_v: ['id', 'number', 'customer_name', 'customer_phone', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note', 'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'synced_at', 'created_at', 'updated_at', 'customer_state'],
   hr_tasks: ['id', 'member_id', 'title', 'status', 'day', 'reason', 'reviewer_id', 'until', 'review_note', 'done_at', 'created_by', 'created_at', 'updated_by', 'updated_at', 'deleted_at', 'deleted_by'],
-  tickets: ['id', 'type', 'title', 'description', 'priority', 'assignee_role', 'order_number', 'order_id', 'customer', 'cs_customer_id', 'cs_conversation_id', 'vendor_id', 'vendor', 'reason', 'follow_up', 'attachments', 'status', 'created_by', 'created_by_name', 'created_by_role', 'created_at', 'last_update', 'reopen_count', 'resolution_outcome', 'assignee_member', 'assignee_member_name'],
+  tickets: ['id', 'type', 'title', 'description', 'priority', 'assignee_role', 'order_number', 'order_id', 'customer', 'cs_customer_id', 'cs_conversation_id', 'vendor_id', 'vendor', 'reason', 'follow_up', 'attachments', 'status', 'created_by', 'created_by_name', 'created_by_role', 'created_at', 'last_update', 'reopen_count', 'resolution_outcome', 'assignee_member', 'assignee_member_name', 'members', 'resolved_at', 'closed_at'], // members: 0113
   hr_requests: ['id', 'member_id', 'type', 'from_day', 'to_day', 'at_time', 'hours', 'amount', 'months', 'note', 'doc_path', 'status', 'decided_by', 'decided_at', 'reason', 'created_by', 'created_at', 'ticket_id'], // ticket_id: 0071
   hr_overtime: ['id', 'member_id', 'day', 'start_at', 'end_at', 'minutes', 'kind', 'note', 'status', 'paid_minutes', 'decided_by', 'decided_at', 'reason', 'created_at', 'pay_month', 'ticket_id'], // ticket_id: 0069
   hr_leave_types: ['name', 'days', 'paid', 'doc', 'carry', 'approval', 'deducts', 'unpaid', 'sort', 'created_at'], // 0046
@@ -123,6 +123,9 @@ const COLUMNS: Record<string, string[]> = {
   hr_pay: ['member_id', 'salary', 'holdback', 'allowances', 'updated_by', 'updated_at'],
   hr_payroll: ['month', 'status', 'opened_at', 'reviewed_by', 'reviewed_at', 'approved_by', 'approved_at', 'paid_by', 'paid_at', 'paid_account', 'total'],
   inv_consolidations: ['id', 'order_id', 'zone', 'status', 'carrier', 'since', 'created_by', 'created_at', 'closed_at', 'closed_by'],
+  inv_consolidation_items: ['consolidation_id', 'item_id'],
+  product_lead_days: ['product_id', 'days', 'updated_at'],
+  hr_holidays: ['id', 'name', 'day', 'days', 'kind', 'status', 'created_by', 'created_at'],
   acc_subscriptions: ['name_key', 'status', 'hold_until', 'cycle', 'deleted_at', 'updated_by', 'updated_at', 'price_usd', 'plan', 'kind', 'name', 'ends', 'prior_usd', 'note'], // 0203, 0209
   acc_expenses: ['id', 'on_date', 'direction', 'category', 'beneficiary', 'beneficiary_other', 'amount', 'note', 'sub_name', 'sub_is_other', 'sub_ends', 'sub_alerts', 'sub_note', 'created_by', 'created_at', 'updated_by', 'updated_at', 'voided_by', 'voided_at', 'details', 'staff_kind', 'reason'],
   company_docs: ['id', 'name', 'type', 'doc_no', 'issued', 'expires', 'path', 'size', 'mime', 'notes', 'created_by', 'created_at', 'updated_at'],

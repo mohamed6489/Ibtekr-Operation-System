@@ -825,3 +825,11 @@
 }
 /* phase ط1 (decision 68): the campaign's steps under the 56px top bar of the tablet and the phone */
 @media (max-width:1023px){ [data-wiz-col="campaign"] > .wstepper { top:64px } }
+
+/* §50 phase ي1 (Safwat 6 Dec): the campaign's steps on a phone — every step's name under its number (not only the current one, cut);
+   a toast over the step's footer bar (itself over the bottom bar) sits above both */
+@media (max-width:767px){
+  [data-wiz-col="campaign"] > .wstepper .stp-b{flex-direction:column;gap:2px;padding:4px 2px;min-height:48px;text-align:center}
+  [data-wiz-col="campaign"] > .wstepper .stp-l{display:block;white-space:normal;overflow:visible;font-size:11px;line-height:14px;text-align:center}
+  body:has(.wiz-foot) .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+}

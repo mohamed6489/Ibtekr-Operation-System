@@ -478,3 +478,38 @@ Deno.test('media: a voice note / a picture of an incoming message is kept as inb
   assertEquals((await bridge(cloud.deps, { action: 'media', channel: 'wa2', id: '3EB0PAGE01', mime: 'image/jpeg', data: JPG })).body, { result: 'ignored', reason: 'cloud_channel' });
   assertEquals(cloud.db.calls.filter((c: any) => c.op === 'upload').length, 0);
 });
+
+Deno.test('the HD copy of a picture (7 Dec — «الصورة اتكررت مرتين»): no second message and no second answer; its file takes the first one\'s place once; a copy of nothing we have, of another thread or of another kind is its own message', async () => {
+  const V = 'f0000000-0000-4000-8000-000000000002';
+  const { db, deps } = setup({ vendors: [{ id: V, name: 'مبتكر', phone: '01012345678', alt_phone: null }] });
+  const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes, ...new Array(Math.max(0, 24 - bytes.length)).fill(0)));
+  const JPG = b64([0xff, 0xd8, 0xff, 0xe0]); const PNG = b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DLIGHT1', kind: 'image', text: '', at: 1762000000 });
+  await bridge(deps, { action: 'media', channel: 'wa2', id: 'AC0DLIGHT1', mime: 'image/jpeg', data: JPG });
+  const first = db.rows('cs_messages').find((m: any) => m.external_id === 'AC0DLIGHT1');
+  const before = db.rows('cs_messages').length;
+  // the HD copy names the first message: one message stays
+  const r = await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC3DHDCOPY', kind: 'image', text: '', at: 1762000002, of: 'AC0DLIGHT1' });
+  assertEquals(r.body, { result: 'ok', kind: 'copy', id: 'AC0DLIGHT1' });
+  assertEquals(db.rows('cs_messages').length, before);
+  // its file for the first message: taken once (another name → the light file goes), then no more
+  const m1 = await bridge(deps, { action: 'media', channel: 'wa2', id: 'AC0DLIGHT1', mime: 'image/png', data: PNG, replace: true });
+  assertEquals(m1.body, { result: 'ok', type: 'image/png' });
+  assertEquals(db.row('cs_messages', first.id).meta, { kind: 'image', media_path: 'inbound/' + first.id + '.png', mime: 'image/png', hd: true });
+  assertEquals(db.calls.filter((c: any) => c.op === 'remove' && c.table === 'cs-media').length, 1);
+  assertEquals((await bridge(deps, { action: 'media', channel: 'wa2', id: 'AC0DLIGHT1', mime: 'image/jpeg', data: JPG, replace: true })).body, { result: 'ok', kind: 'duplicate' });
+  // without «replace» a kept file stays (the same file sent twice)
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DPLAIN1', kind: 'image', text: '', at: 1762000010 });
+  await bridge(deps, { action: 'media', channel: 'wa2', id: 'AC0DPLAIN1', mime: 'image/jpeg', data: JPG });
+  assertEquals((await bridge(deps, { action: 'media', channel: 'wa2', id: 'AC0DPLAIN1', mime: 'image/jpeg', data: JPG })).body, { result: 'ok', kind: 'duplicate' });
+  // a copy of a message we do not have (an album's picture, a first one that never arrived): its own message
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DALBUM1', kind: 'image', text: '', at: 1762000020, of: 'AC0DNOBODY' })).body.kind, 'in');
+  // of another kind, or of another thread's message: its own message too
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DTEXT01', text: 'نص', at: 1762000030 });
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DAFTER1', kind: 'image', text: '', at: 1762000031, of: 'AC0DTEXT01' })).body.kind, 'in');
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: '201099999999@s.whatsapp.net', id: 'AC0DOTHER1', kind: 'image', text: '', at: 1762000040, of: 'AC0DLIGHT1' })).body.kind, 'in');
+  // what our own phone sent twice: one echo
+  await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DMINE01', fromMe: true, kind: 'image', text: '', at: 1762000050 });
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DMINE02', fromMe: true, kind: 'image', text: '', at: 1762000052, of: 'AC0DMINE01' })).body, { result: 'ok', kind: 'copy', id: 'AC0DMINE01' });
+  assertEquals((await bridge(deps, { action: 'inbound', channel: 'wa2', jid: JID, id: 'AC0DMINE03', kind: 'image', text: '', at: 1762000053, of: 'AC0DMINE01' })).body.kind, 'in', 'a person\'s message is no copy of ours');
+});

@@ -74,13 +74,13 @@ function startChannel(channel) {
   // «media». A failure costs the file only — the message is in the inbox already; nothing of it is logged but a count
   const inLine = inOrder(); let inWaiting = 0; // the incoming messages of this number, one after the other (a failed one is tried again)
   let mediaLine = Promise.resolve();
-  async function sendMedia(sock, wm, id) {
+  async function sendMedia(sock, wm, id, replace = false) {
     try {
       const md = mediaOf(wm.message); if (!md || typeof downloadMediaMessage !== 'function') return;
       // the message out of its wrappers: Baileys' download does not open every one of them (an animated sticker's, a newer one)
       const buf = await downloadMediaMessage({ ...wm, message: plainOf(wm.message) }, 'buffer', {}, { logger: quiet, reuploadRequest: sock.updateMediaMessage });
       if (!buf || !buf.length || buf.length > MEDIA_MAX) { seen.nomedia += 1; return; }
-      const r = await callBig('media', { channel, id, mime: md.mime, data: Buffer.from(buf).toString('base64') });
+      const r = await callBig('media', { channel, id, mime: md.mime, data: Buffer.from(buf).toString('base64'), ...(replace ? { replace: true } : {}) });
       if (r && r.result === 'ok') seen.media += 1; else seen.nomedia += 1;
     } catch (e) { seen.nomedia += 1; log.warn({ channel, status: e && e.status }, 'media not taken'); }
   }
@@ -137,7 +137,9 @@ function startChannel(channel) {
             if (sent.fromMe) seen.mine += 1; else seen.in += 1;
             // a picture / a voice note / a file of a message the server just took: its bytes follow, one at a time (6 Dec). A
             // «duplicate» after a second try is the first try's own row (its answer was lost): its file was never sent
-            if (!sent.fromMe && took && (took.kind !== 'duplicate' || again > 0) && mediaOf(wm.message)) mediaLine = mediaLine.then(() => sendMedia(sock, wm, sent.id));
+            // «copy» = the HD copy of a picture the server already has (7 Dec): no second message — its file takes the first one's place
+            if (took && took.kind === 'copy') { if (!sent.fromMe && typeof took.id === 'string' && mediaOf(wm.message)) mediaLine = mediaLine.then(() => sendMedia(sock, wm, took.id, true)); }
+            else if (!sent.fromMe && took && (took.kind !== 'duplicate' || again > 0) && mediaOf(wm.message)) mediaLine = mediaLine.then(() => sendMedia(sock, wm, sent.id));
           }
           catch (e) { seen.refused += 1; log.warn({ channel, status: e && e.status }, 'inbound not taken'); }
           finally { inWaiting -= 1; }

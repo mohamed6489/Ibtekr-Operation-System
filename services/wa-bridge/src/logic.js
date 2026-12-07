@@ -16,6 +16,21 @@ const unwrap = (m) => { // the wrappers → the inner message
 };
 /** the message itself, out of its wrappers (what Baileys' download takes) */
 export const plainOf = (message) => unwrap(message);
+// A second copy of a message already sent (Safwat 7 Dec «الصورة اتكررت مرتين و انا بعتها مرة واحدة»): WhatsApp sends a picture
+// light first, then its HD copy as a message of its own — wrapped in «associatedChildMessage», its messageContextInfo naming the
+// first one (messageAssociation.parentMessageKey). The id of that first message, or null: not a wrapped child, no parent named, or
+// an album's picture (its parent is the album's header, which is no message here).
+const ALBUM = [1, 'MEDIA_ALBUM'];
+export function copyOf(message) {
+  let x = message; let wrapped = false; let parent = null;
+  for (let i = 0; i < 6 && isObj(x); i++) {
+    const a = isObj(x.messageContextInfo) ? x.messageContextInfo.messageAssociation : null;
+    if (isObj(a) && isObj(a.parentMessageKey) && typeof a.parentMessageKey.id === 'string' && !ALBUM.includes(a.associationType)) parent = parent || a.parentMessageKey.id;
+    if (isObj(x.associatedChildMessage) && isObj(x.associatedChildMessage.message)) wrapped = true;
+    const inner = innerOf(x); if (!inner) break; x = inner;
+  }
+  return wrapped && parent && /^[A-Za-z0-9_.:-]{4,200}$/.test(parent) ? parent : null;
+}
 // what WhatsApp sends beside a chat's messages, that nobody reads as a message: an album's header (its pictures follow, each its
 // own message), a pin, a kept message, a poll's vote
 const SILENT = ['protocolMessage', 'reactionMessage', 'senderKeyDistributionMessage', 'albumMessage', 'pinInChatMessage', 'keepInChatMessage', 'pollUpdateMessage', 'encReactionMessage'];
@@ -110,6 +125,7 @@ export function inboundOf(channel, wm, lids, me, { hidden = false } = {}) {
   const ts = Number(typeof wm.messageTimestamp === 'object' && wm.messageTimestamp ? wm.messageTimestamp.low ?? wm.messageTimestamp : wm.messageTimestamp);
   const out = { action: 'inbound', channel, jid, id: String(wm.key.id ?? ''), fromMe: wm.key.fromMe === true, name: wm.key.fromMe ? null : (wm.pushName || null), kind: c.kind, text: c.text, at: Number.isFinite(ts) && ts > 0 ? ts : null };
   if (c.kind === 'other') { const node = nodesOf(wm.message); if (node) out.node = node; } // a shape the bridge does not know: its parts' names go with it
+  const of = copyOf(wm.message); if (of && of !== out.id) out.of = of; // another copy of a message already sent (the HD one): the server keeps one
   return out;
 }
 // The old conversations of a number (Safwat 5 Dec «عايز زرار لتحميل المحادثات القديمة»): WhatsApp hands a newly linked device the
@@ -132,7 +148,7 @@ export function namesOf(contacts) {
  *  seconds). `hidden: true` keeps a hidden id whose phone nobody knows as the id's own thread, as «inbound» does */
 export function historyOf(channel, wm, lids, me, { names = null, since = 0, hidden = false } = {}) {
   const b = inboundOf(channel, wm, lids, me, { hidden });
-  if (!b || !b.id || b.at == null || b.at < since) return null;
+  if (!b || !b.id || b.at == null || b.at < since || b.of) return null; // a second copy of a message (its HD one) adds nothing to the history
   const chat = isObj(wm.key) ? lidOf(String(wm.key.remoteJid ?? '')) : null;
   const name = names ? names.get(b.jid) || (chat ? names.get(chat) : null) || null : null;
   return { jid: b.jid, id: b.id, fromMe: b.fromMe, name: name || b.name || null, kind: b.kind, text: b.text, at: b.at };

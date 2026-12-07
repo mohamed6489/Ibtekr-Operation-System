@@ -147,7 +147,7 @@
   // look for a clash and say it, no AI): the camera words a scene's description may say, by the camera they mean. camClash(text, cam) →
   // { cam, word } of another camera the words name while `cam` is chosen (null on «تلقائي», on a matching word, or on none).
   const CAM_WORDS = Object.freeze([
-    ['ثابتة', /كاميرا ثابت|لقطة ثابت|\bثابت[هة]?\b|static shot|locked[- ]off|still camera/i],
+    ['ثابتة', /كاميرا:?\s*ثابت|لقطة ثابت|static shot|locked[- ]off|still camera/i], // «الكاميرا: ثابتة» (what camInto writes) too; «ثابت» alone is not a camera
     ['زوم بطيء', /زووم|زوم|zoom|push[- ]?in|dolly[- ]?in|تقريب بطيء/i],
     ['تحريك يمين', /تحريك (?:ل|لل)?يمين|(?:تتحرك|بتتحرك|تتحرّك|بتتحرّك|تتحرك) (?:ل|لل|ناحية ال)?يمين|pan(?:ning)? right|truck right/i],
     ['تحريك شمال', /تحريك (?:ل|لل)?(?:شمال|يسار)|(?:تتحرك|بتتحرك|تتحرّك|بتتحرّك) (?:ل|لل|ناحية ال)?(?:شمال|يسار)|pan(?:ning)? left|truck left/i],

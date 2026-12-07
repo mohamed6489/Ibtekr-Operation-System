@@ -603,7 +603,7 @@
       t === 'video' ? durField(m, vm) : null);
     const tabItems = W.MEDIA.map(([id, l]) => ({ id, label: id === 'video' && W.VIDEO_SOON ? [l, ' ', soonTag()] : l, count: id === 'video' && W.VIDEO_SOON ? null : Mx[id].count }));
     const im = t === 'video' ? null : IMGM().find((x) => x.id === m.model);
-    const kindWord = { video: ['كام فيديو، مقاسه، ومدة المشهد الافتراضية (من مدد الموديل) — وكل مشهد مدته بتتغيّر في «البناء».', 'نوع الفيديو الأول، وبعدها الأداة والموديل والجودة والصوت — للفيديو كله.'], post: ['كام بوست، ومقاسه.', 'الموديل اللي هيولّد صور البوستات.'], carousel: ['كام كاروسيل، مقاسه، وكام صورة في كل واحد.', 'الموديل اللي هيولّد صور الكاروسيل.'] }[t] || ['', ''];
+    const kindWord = { video: ['كام فيديو، مقاسه، ومدة المشهد الافتراضية (من مدد الموديل) — وكل مشهد مدته بتتغيّر في «البناء».', 'نوع الفيديو الأول، وبعدها الأداة والموديل والجودة — للفيديو كله.'], post: ['كام بوست، ومقاسه.', 'الموديل اللي هيولّد صور البوستات.'], carousel: ['كام كاروسيل، مقاسه، وكام صورة في كل واحد.', 'الموديل اللي هيولّد صور الكاروسيل.'] }[t] || ['', ''];
     const media = Card('الميديا', 'اختار نوع الميديا وظبط كل نوع لوحده.', [K.SubTabs({ label: 'نوع الميديا', active: t, onChange: (id) => { if (id === 'video' && W.VIDEO_SOON) { K.toast('الفيديو بالـ AI قريبًا — بعد المرحلة دي'); return; } c.mediaTab = id; persist(); R(); }, items: tabItems }),
       h('div', { class: 'cw-mset', 'data-cw-media': t },
         // phase ي1 (Safwat 6 Dec): the video's type, tool and model first — the seconds in the counts' row are the model's
@@ -1695,7 +1695,11 @@
       // Safwat 7 Dec (his answers): the sound is the model's own by default — no voice by AI (ElevenLabs is out of the system); a voice-over
       // of his own is uploaded here, and then the clips are made silent and muted in the mix (voice ≠ «native» — the server's rule)
       (() => { const up = vmedia().voice === 'upload'; const hasAudio = !!(vtool() && VTL() && VTL().audio(vtool(), p.model));
-        const setVoice = (x) => { if ((x === 'upload') === up) return; vmedia().voice = x; v.mode = x === 'upload' ? 'upload' : 'none'; dirty(); R(); };
+        // the sound is the campaign's (all its videos): each one assembled again; back to the model's sound after silent clips = say so
+        const setVoice = (x) => { if ((x === 'upload') === up) return; vmedia().voice = x; v.mode = x === 'upload' ? 'upload' : 'none';
+          camp.pieces.filter((q) => q.kind === 'فيديو' && q !== p).forEach((q) => { q.assembled = false; q.video = null; q.approved = false; }); dirty();
+          if (x !== 'upload' && hasAudio && J && J.jobs.some((j) => j.kind === 'clip' && j.status === 'done')) K.toast('المقاطع اللي اتعملت وانت رافع فويس من غير صوت — ولّدها تاني عشان يبقى فيها صوت الموديل', 'warning');
+          R(); };
         return h('div', { class: 'cw-av-r', 'data-cw-voice': p.id }, h('b', null, Icon('mic', 'sm'), ' الصوت ', up ? jobTag(last('voice')) : null),
           h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'الصوت' }, [['native', hasAudio ? 'صوت الموديل' : 'من غير صوت'], ['upload', 'ارفع فويس']].map(([id, l]) => chip(l, (id === 'upload') === up, () => setVoice(id), { 'data-cw-voice-pick': id }))),
           up ? [audioInput('voice'), h('p', { class: 't-small help', 'data-cw-voice-up': '', style: 'margin:0' }, (v.file ? '«' + v.file + '» — ' : '') + 'صوت المقاطع بيتشال والفويس بتاعك بس اللي بيتسمع.')]

@@ -645,7 +645,7 @@ function h1Campaign() {
     pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'bytedance-seedance-pro-2.5', way: 'firstlast', dur: 10, res: '1080p', sceneCount: 2, method: 'separate', idea: 'المخدة', caption: 'كابشن الريل', ref: [], use: [], gen: 0, approved: false, assembled: false, video: null,
       music: { src: 'none', type: 'سينمائي', file: '' }, voice: { mode: 'none', voice: 'm-eg-1', text: '', file: '' },
       scenes: [{ n: 1, d: 5, idea: 'مخدة على كنبة في الشمس', text: '', cam: 'ثابتة', img: null, ref: [], use: [] }, { n: 2, d: 5, idea: 'قعدة دافية بالليل', text: '', cam: 'ثابتة', img: null, ref: [], use: [] }] }], sched: {}, rtab: 'video' };
-  return { mktCampaigns: [{ id: H1C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state }], mktVideoTools: { linked: ['magnific', 'higgsfield'], live: LIVE_MG } };
+  return { mktCampaigns: [{ id: H1C, name: 'ريل المخدة', goal: 'منتج جديد', step: 2, state }], mktVideoTools: { linked: ['magnific', 'higgsfield'], live: LIVE_MG }, mktImageTools: { linked: ['magnific', 'higgsfield'] } };
 }
 test('video tools (phase ط1): «نوع الفيديو» — the types, the models of the type only, Magnific\'s live list; «مشاهد متصلة»: a scene\'s end = the next one\'s start; «زاوية الكاميرا» with «اختيار تلقائي»; the steps bar stays on top; Magnific\'s own price before «ولّد»', async ({ page }) => {
   const C = H1C;
@@ -689,8 +689,11 @@ test('video tools (phase ط1): «نوع الفيديو» — the types, the mode
   await expect(sc1.locator('[data-cw-chain-start="V1-1"]')).toBeVisible();
   await expect(sc1.locator('[data-cw-frames="V1-1"]')).toContainText('صورة البداية = نهاية المشهد 1');
   await expect(pg(page).locator('[data-cw-miss="scene"]')).toContainText('المشهد 1 محتاج صورته الأول');
-  await sc0.locator('[data-cw-scene-gen="V1-0"]').click(); await modal(page, 'توليد صورة البداية').getByRole('button', { name: /ولّد/ }).click();
+  await sc0.locator('[data-cw-scene-gen="V1-0"]').click();
+  await expect(modal(page, 'توليد صورة البداية').locator('[data-cw-it-quote]')).toHaveAttribute('data-cw-it-quote', 'magnific'); // Safwat 7 Dec: the frame on the video's own tool (its images), never the image API
+  await modal(page, 'توليد صورة البداية').getByRole('button', { name: /ولّد/ }).click();
   await expect.poll(() => V1().scenes[0].img || '').toContain('/gen-V1-s1-');
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign').at(-1).tool).toBe('magnific');
   await expect(pg(page).locator('[data-cw-miss="scene"]')).toContainText('المشهد 1 محتاج صورة نهايته');
   await sc0.locator('[data-cw-end-gen="V1-0"]').click(); await modal(page, 'توليد صورة النهاية').getByRole('button', { name: /ولّد/ }).click();
   await expect.poll(() => V1().scenes[0].end || '').toContain('/end-V1-s1-');
@@ -755,7 +758,7 @@ function h2Campaign() {
   const state = { w: { goal: 'منتج جديد', idea: 'ريل الكنبة', mediaTab: 'video', media: { video: { count: 1, size: '9:16', dur: 10, model: 'bytedance-seedance-pro-2.5', notes: '', use: [], ref: [], tool: 'magnific', type: 'full', way: 'refimg' }, post: off, carousel: { ...off, slides: 4 } }, extra: off },
     pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'bytedance-seedance-pro-2.5', way: 'refimg', dur: 10, res: '1080p', sceneCount: 3, method: 'full', idea: 'الكنبة في الصالة', caption: 'كابشن', ref: [], use: [], gen: 0, approved: false, assembled: false, video: null,
       music: { src: 'none', type: 'سينمائي', file: '' }, voice: { mode: 'none', voice: 'm-eg-1', text: '', file: '' }, scenes: [] }], sched: {}, rtab: 'video' };
-  return { mktCampaigns: [{ id: H2C, name: 'ريل الكنبة', goal: 'منتج جديد', step: 2, state }], mktVideoTools: { linked: ['magnific', 'higgsfield'], live: LIVE_MG } };
+  return { mktCampaigns: [{ id: H2C, name: 'ريل الكنبة', goal: 'منتج جديد', step: 2, state }], mktVideoTools: { linked: ['magnific', 'higgsfield'], live: LIVE_MG }, mktImageTools: { linked: ['magnific', 'higgsfield'] } };
 }
 test('phase ط2: «فيديو كامل» — the reference video read into words, the storyboard by AI, its frames, the approval asked again after a change, then one clip (scene null) and «خلّص الفيديو» with no cut', async ({ page }) => {
   await start(page, h2Campaign());
@@ -972,4 +975,25 @@ test('Safwat 7 Dec: a hand-picked camera against the scene\'s description is sai
   // typing a clash back says it at once
   await pg(page).locator('#b-V1-sc0').fill('المخدة والكاميرا بتلف حوالين الكنبة');
   await expect(warn).toBeVisible(); await expect(warn).toContainText('«من فوق»');
+});
+
+// Safwat 7 Dec («انا مختار هيكسفيلد ليه كاتبلي سطر ماجنفيك … ليه بتولد من ماجنفيك»): a video on Higgsfield makes its scenes' frames on
+// Higgsfield's images — the price from Higgsfield before «ولّد», no «Magnific API» line, the frame made there
+test('Safwat 7 Dec: a video on Higgsfield — its scene frames priced and made on Higgsfield\'s images, never the old Magnific API', async ({ page }) => {
+  const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'higgsfield'; vm.way = 'image'; vm.type = 'apart';
+  o.mktCampaigns[0].state.pieces[0].way = 'image'; o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
+  await start(page, o);
+  const V1 = () => mock.mkt.campaigns.find((c) => c.id === H1C).state.pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  const gen = pg(page).locator('[data-cw-scene-gen="V1-0"]'); await expect(gen).toBeVisible();
+  await expect(gen).not.toContainText('كريديت');
+  await expect(pg(page).locator('[data-cw-balance]')).toHaveCount(0); // no image-API wallet for a video on a tool
+  await expect(async () => { await gen.click({ timeout: 2000 }); await expect(page.locator('[data-cw-it-quote]')).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 15000 });
+  const m = page.locator('.modal').filter({ has: page.locator('[data-cw-it-quote]') });
+  await expect(m.locator('[data-cw-it-quote]')).toHaveAttribute('data-cw-it-quote', 'higgsfield');
+  await expect(m).not.toContainText('Magnific API');
+  await m.getByRole('button', { name: /ولّد/ }).click();
+  await expect.poll(() => V1().scenes[0].img || '').toContain('/gen-V1-s1-');
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign').at(-1).tool).toBe('higgsfield');
 });

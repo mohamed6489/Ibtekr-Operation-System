@@ -172,5 +172,16 @@
     const mid = tool(p.tool) ? p.model : md.model;
     return { tool: tid, model: (model(tid, mid) || {}).id || null, res: p.res || md.res || '2k', type: md.type || null };
   }
-  return freeze({ TYPES, TOOLS, SHOWN, typeIds, typeOf, tool, model, modelsOf, modelsFor, modelFor, toolTypes, supports, resOf, ratioOf, panoRatio, ratioNum, sizeNum, live, setLive, imageModelOf, defaultOf, pickOf, USE_AR: freeze(USE_AR) });
+  /** Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد من ماجنفيك»): a video's frames (its scenes' start / end images, its storyboard's
+   *  shots) are made with the image side of the video's own tool — Higgsfield's video = Higgsfield's images, Magnific's (on its
+   *  credits) = the linked Magnific account's — on a model that takes references (the product's photos); the campaign's post model
+   *  when it is of the same tool. Another tool (the Space, the old ones) = null: the old path, as before. */
+  const FRAME_TOOL = freeze({ higgsfield: 'higgsfield', magnific: 'magnific' });
+  function framePickOf(videoTool, media) {
+    const tid = FRAME_TOOL[videoTool]; if (!tid || !tool(tid)) return null;
+    const md = isObj(media) && media.tool === tid ? media : {};
+    const mo = modelFor(tid, 'ref', md.model); if (!mo) return null;
+    return { tool: tid, model: mo.id, res: resOf(tid, mo.id, md.res) || null, type: 'ref' };
+  }
+  return freeze({ TYPES, TOOLS, SHOWN, typeIds, typeOf, tool, model, modelsOf, modelsFor, modelFor, toolTypes, supports, resOf, ratioOf, panoRatio, ratioNum, sizeNum, live, setLive, imageModelOf, defaultOf, pickOf, framePickOf, USE_AR: freeze(USE_AR) });
 });

@@ -968,7 +968,7 @@ function videoBridge(state: { done?: Set<string>; failed?: Set<string> } = {}) {
     video_concatenate: () => ({ identifier: 'cut-' + (++n) }),
     video_audio_mix: () => ({ identifier: 'mix-' + (++n) }),
     // phase ح (decision 57): Magnific's own price — its list credits and what the account pays (400 a second here, apart on purpose)
-    simulate_cost: (a) => ({ credits: a.arguments.duration * 440, isUnlimited: false, certainty: 'exact', payment: { coverage: 'partial', userPayableCredits: a.arguments.duration * 400, certainty: 'exact' } }),
+    simulate_cost: (a) => (a.tool === 'images_generate' ? { credits: 50, payment: { userPayableCredits: 50 } } : { credits: a.arguments.duration * 440, isUnlimited: false, certainty: 'exact', payment: { coverage: 'partial', userPayableCredits: a.arguments.duration * 400, certainty: 'exact' } }), // a video's frame on Magnific's images (Safwat 7 Dec)
     creations_wait: (a) => ({ creations: a.identifiers.map((id: string) => ({ identifier: id, status: done.has(id) ? 'completed' : failed.has(id) ? 'failed' : 'in_progress', url: done.has(id) ? 'https://pikaso.cdnpk.net/v/' + id + (id.startsWith('vo') || id.startsWith('mu') ? '.mp3' : '.mp4') : null })) }),
   };
   const bridge = fakeBridge(tools); return { bridge, done, failed, tools };
@@ -2460,4 +2460,26 @@ Deno.test('Safwat 7 Dec: «تعديل» on a piece of a campaign tool = that too
   const O = setup({ seed: (() => { const x: any = structuredClone(MKT_SEED); x.mkt_campaigns[0].state.pieces[0].img = CMP + '/gen-P1-old.png'; return x; })(), storage: { ...MKT_FILES }, replies: [{ images: [img()], credits: 60 }] });
   const o = await call(O.deps, { action: 'campaign_edit', campaign_id: CMP, piece: 'P1', note: 'بيج' }, 'jwt-mkt');
   assertEquals([o.res.status, O.asked.length], [200, 1], JSON.stringify(o.body));
+});
+
+Deno.test('Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد من ماجنفيك»): a video\'s scene frame on the image side of its video tool — Higgsfield\'s video = a Higgsfield image at the video\'s ratio, Magnific\'s = the linked account\'s images; the Space = the old path', async () => {
+  const vidImg = (tool: string) => { const s: any = structuredClone(VID_SEED); Object.assign(s.mkt_campaigns[0].state.w.media, { video: { ...s.mkt_campaigns[0].state.w.media.video, tool }, post: {} }); s.settings = [{ section: 'ai', data: { image_caps: { higgsfield: 50 } } }]; return s; };
+  const H = imgMount(vidImg('higgsfield'), { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  const sent: any[] = [];
+  (H.deps as any).higgsfield = { estimate: async () => 0.04, submit: async (m: string, b: any) => { sent.push({ m, b }); return 'req-1'; }, status: async () => ({ done: true, url: 'https://d8j0ntlcm91z4.cloudfront.net/out.png' }), download: async () => ({ bytes: PNG, mime: 'image/png' }), upload: async () => 'https://d8j0ntlcm91z4.cloudfront.net/x.png' };
+  const q = await call(H.deps, { action: 'image_quote', campaign_id: CMP, piece: 'V1', slide: 0 }, 'jwt-mkt');
+  assertEquals([q.res.status, q.body.tool, q.body.unit], [200, 'higgsfield', 'usd'], JSON.stringify(q.body));
+  const r = await call(H.deps, { action: 'campaign', campaign_id: CMP, piece: 'V1', slide: 0, size: '1080x1920t' }, 'jwt-mkt');
+  assert(r.res.status === 200 && sent.length === 1, JSON.stringify(r.body));
+  assertEquals(sent[0].b.aspect_ratio, '9:16', 'the video\'s ratio');
+  assertEquals(H.asked.length, 0, 'never the old image API');
+  assertEquals(H.B.bridge.calls.filter((c: any) => c.name === 'images_generate').length, 0, 'never Magnific');
+  // Magnific's video: the frame on the linked account's images
+  const M = imgMount(vidImg('magnific'));
+  const mq = await call(M.deps, { action: 'image_quote', campaign_id: CMP, piece: 'V1', slide: 0 }, 'jwt-mkt'); assertEquals(mq.body.tool, 'magnific');
+  const mr = await call(M.deps, { action: 'campaign', campaign_id: CMP, piece: 'V1', slide: 1, size: '1080x1920t' }, 'jwt-mkt');
+  assertEquals([mr.res.status, mr.body.result], [200, 'ok'], JSON.stringify(mr.body));
+  assertEquals(M.B.bridge.calls.find((c: any) => c.name === 'images_generate').args.aspectRatio, '9:16');
+  // the Space: no image tool of its own — the old path, as before
+  assertEquals((await call(imgMount(vidImg('space')).deps, { action: 'image_quote', campaign_id: CMP, piece: 'V1', slide: 0 }, 'jwt-mkt')).body, { result: 'ok', tool: null });
 });

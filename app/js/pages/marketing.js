@@ -1398,7 +1398,7 @@
     const frames = (s, k, x) => (x.way === 'firstlast' ? h('div', { class: 'cw-frames', 'data-cw-frames': p.id + '-' + k }, fr(pv(s.img, vcls(p), linked(k) ? 'صورة البداية = نهاية المشهد ' + k : 'صورة البداية', startBusy(k)), linked(k) ? 'البداية (من المشهد ' + k + ')' : 'البداية'), fr(pv(s.end, vcls(p), linked(k + 1) && sc[k + 1] ? 'صورة النهاية = بداية المشهد ' + (k + 2) : 'صورة النهاية', lastAt(k)), linked(k + 1) && sc[k + 1] ? 'النهاية (بداية المشهد ' + (k + 2) + ')' : 'النهاية'))
       : pv(x.way === 'text' ? null : s.img, vcls(p), frameOf(x) || 'المشهد ' + (k + 1), camp.busy[busyKey(p, k)]));
     const fl = (x) => x.way === 'firstlast';
-    const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, frames(s, k, x), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
+    const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, h('div', { class: 'cw-fcol' }, frames(s, k, x), x.way === 'text' || linked(k) ? null : frameEdit(p, k)), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
       txt('b-' + p.id + '-sc' + k, 'فكرة المشهد', s.idea, (v) => { const was = isBuilt(p); s.idea = v; camRefresh(p, s, k); if (isBuilt(p) !== was) queueMicrotask(redrawKeep); }, true, { piece: p.id, slide: k }),
       K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((x) => ({ value: x, label: x === CAM_AUTO ? 'اختيار تلقائي' : x })), onChange: (v) => { s.cam = v; persist(); R(); } }),
         U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); } })),
@@ -1469,7 +1469,7 @@
     const shot = (s, k) => h('div', { class: 'cw-scene cw-shot', 'data-cw-shot': p.id + '-' + k }, h('div', { class: 'cw-grid' },
       media(pv(s.img, vcls(p), 'اللقطة ' + (k + 1), camp.busy[busyKey(p, k)]),
         costBtn(s.img ? 'ولّد تاني' : 'ولّد صورة اللقطة', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة اللقطة ' + (k + 1), 'success'); }, { 'data-cw-shot-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]),
-        upBtn(p, k, s.img ? 'ارفع صورة تانية' : 'ارفع صورة')),
+        upBtn(p, k, s.img ? 'ارفع صورة تانية' : 'ارفع صورة'), frameEdit(p, k)),
       h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'اللقطة ' + (k + 1))),
         txt('b-' + p.id + '-sc' + k, 'اللقطة بتوري إيه', s.idea, (v) => { s.idea = v; camRefresh(p, s, k); staleTyping(p); }, true, { piece: p.id, slide: k }),
         K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((c) => ({ value: c, label: c === CAM_AUTO ? 'اختيار تلقائي' : c })), onChange: (v) => { s.cam = v; boardStale(p); persist(); R(); } }),
@@ -1568,8 +1568,15 @@
 
   // ===== ٣. المراجعة =====
   // تعديل بالكومنتس (owner 1 Nov 22:19): دوس على الصورة تحط نقطة مترقمة واكتب عندها التعديل → «ولّد بالتعديل» (decision 9)
+  // Safwat 7 Dec: a video frame's «تعديل» (the comments on the image, then «ولّد بالتعديل») and the mark of its saved comments
+  const frameEdit = (p, k) => { const s = (p.scenes || [])[k]; if (!s || !s.img || !can().create) return null; const n = (s.pins || []).length;
+    return h('div', { class: 'cw-fedit' }, Button({ size: 'sm', icon: 'edit', label: 'تعديل', attrs: { 'data-cw-scene-edit': p.id + '-' + k }, onClick: () => editRegen(p, k, (p.method === 'full' ? 'اللقطة ' : 'المشهد ') + (k + 1)) }),
+      n ? h('span', { class: 'cw-pinmark', 'data-cw-pinmark': p.id + '-' + k, title: n + ' تعليق محفوظ على الصورة' }, Icon('msg', 'sm'), K.n0(n)) : null); };
   function editRegen(p, slide, label) {
-    const t = slide == null || slide < 0 ? p : p.slides[slide]; let note = '';
+    // Safwat 7 Dec («فين اوبشن زر التعديل و علامة الكومنت هنا زي الصور»): a video's scene / storyboard shot is edited the same way —
+    // its image is scenes[k].img (the server's campaignTarget reads it the same), no headline fields of its own
+    const vid = p.kind === 'فيديو';
+    const t = slide == null || slide < 0 ? p : (vid ? p.scenes : p.slides)[slide]; let note = '';
     const pins = (t.pins || []).map((x) => Object.assign({}, x)); let adding = true;
     const before = { title: t.title || '', sub: t.sub || '', badge: t.badge || '' };
     const m = U.Modal({ title: 'تعديل على الصورة — ' + label, body: [], footer: [] }); m.el.classList.add('wide');
@@ -1588,7 +1595,7 @@
       m.setBody(h('div', { class: 'cw-grid cw-edit-grid' }, h('div', { class: 'cw-pin-col' }, stage, h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'plus', type: adding ? 'brand' : 'default', label: adding ? 'بتحط تعليقات — دوس على الصورة' : 'حط تعليق على الصورة', attrs: { 'aria-pressed': String(adding), 'data-pin-mode': '' }, onClick: () => { adding = !adding; draw(); } }))),
         h('div', { class: 'cw-fields' }, h('div', { class: 't-label' }, 'التعليقات على الصورة' + (pins.length ? ' (' + pins.length + ')' : '')), list,
           U.Textarea({ id: 'cw-edit', label: 'تعديل عام (اختياري)', rows: 2, value: note, placeholder: 'مثلًا: خلي الإضاءة أدفى', onInput: (v) => { note = v; } }),
-          txt('cw-e-t', 'عنوان رئيسي', t.title, (v) => { t.title = v; }, false, ctx), txt('cw-e-s', 'عنوان فرعي', t.sub, (v) => { t.sub = v; }, false, ctx), txt('cw-e-b', 'بادج مخصص', t.badge, (v) => { t.badge = v; }, false, ctx))));
+          vid ? null : [txt('cw-e-t', 'عنوان رئيسي', t.title, (v) => { t.title = v; }, false, ctx), txt('cw-e-s', 'عنوان فرعي', t.sub, (v) => { t.sub = v; }, false, ctx), txt('cw-e-b', 'بادج مخصص', t.badge, (v) => { t.badge = v; }, false, ctx)])));
     };
     draw();
     const keep = () => { t.pins = pins.filter((x) => String(x.text || '').trim()); persist(0); };
@@ -1606,6 +1613,7 @@
           if (!r.ok && r.reason === 'pending') { p.pend = p.pend || {}; p.pend[pendKey(slide)] = r.runId; persist(0); K.toast(r.message, 'info'); R(); return; }
           if (!r.ok) { K.toast(r.message, 'error'); R(); return; }
           t.img = r.path; t.v = (t.v || 1) + 1; t.pins = []; t.approved = false; if (t !== p) p.approved = false;
+          if (vid) { boardStale(p); p.assembled = false; p.video = null; p.approved = false; } // a new frame: the storyboard asked again, the clips made from the old one again
           persist(0); K.toast('اتعملت نسخة ' + t.v + ' بالتعديل — راجعها', 'success'); R();
         };
         if (onTool) ipay(p, slide, 'تعديل ' + label, 1, go, false, true); else pay('تعديل ' + label, n, go);

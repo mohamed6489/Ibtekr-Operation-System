@@ -993,3 +993,8 @@ body:has(.wiz-foot) .toast { bottom:124px }
   :is(#pg-marketing,#pg-ai) .cw-scene .cw-frames { grid-template-columns:1fr;max-width:180px;margin-inline:auto;width:100% }
   :is(#pg-marketing,#pg-ai) .cw-sacts > .acts-inline { grid-template-columns:1fr }
 }
+/* Safwat 7 Dec: a video frame's «تعديل» under it and the mark of its saved comments (a speech bubble and their number) */
+:is(#pg-marketing,#pg-ai) .cw-fcol { display:flex;flex-direction:column;gap:8px;min-width:0 }
+:is(#pg-marketing,#pg-ai) .cw-fedit { display:flex;align-items:center;gap:6px;flex-wrap:wrap }
+:is(#pg-marketing,#pg-ai) .cw-fedit > .btn { flex:1 1 auto;justify-content:center }
+:is(#pg-marketing,#pg-ai) .cw-pinmark { display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--color-brand-default);color:var(--color-text-gold, #E8D5B3);font-size:12px;line-height:18px }

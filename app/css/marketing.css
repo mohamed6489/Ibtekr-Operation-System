@@ -998,3 +998,8 @@ body:has(.wiz-foot) .toast { bottom:124px }
 :is(#pg-marketing,#pg-ai) .cw-fedit { display:flex;align-items:center;gap:6px;flex-wrap:wrap }
 :is(#pg-marketing,#pg-ai) .cw-fedit > .btn { flex:1 1 auto;justify-content:center }
 :is(#pg-marketing,#pg-ai) .cw-pinmark { display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:var(--color-brand-default);color:var(--color-text-gold, #E8D5B3);font-size:12px;line-height:18px }
+/* Safwat 7 Dec: the whole carousel's «توليد» first, under the piece's head (its hint over it), a line under it */
+:is(#pg-marketing,#pg-ai) .cw-car-all { padding:0 0 12px;margin:0 0 16px;border-bottom:1px solid var(--color-border-subtle) }
+:is(#pg-marketing,#pg-ai) .cw-car-all .acts-inline { margin:0 }
+:is(#pg-marketing,#pg-ai) .cw-car-all .cw-it-acts { margin:0;padding:0 }
+:is(#pg-marketing,#pg-ai) .cw-car-all + .cw-grid { margin-top:0 }

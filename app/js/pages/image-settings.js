@@ -48,7 +48,7 @@
   const STATE_W = { on: 'مربوط', paused: 'موقوف مؤقتًا', off: 'مش مربوط', loading: 'بنقرا الربط…' };
   const billOf = (t) => (t.unit === 'free' ? 'من غير كريدت — بباقتك' : t.unit === 'usd' ? 'بالدولار' : 'بكريدت الحساب');
   const n0 = (n) => { const K = window.IBKit; return K && K.n0 ? K.n0(n) : String(n); };
-  const usd = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return '$' + (Number.isInteger(v) ? String(v) : v.toFixed(2)); };
+  const usd = (n) => { const v = Math.round((Number(n) || 0) * 100) / 100; return '\u2066$' + (Number.isInteger(v) ? String(v) : v.toFixed(2)) + '\u2069'; }; // isolated LTR («$2.40», not «2.40$» in the Arabic line)
   const fmtWhen = (iso) => { const d = new Date(iso); if (!iso || !Number.isFinite(d.getTime())) return '';
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
     const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
@@ -177,7 +177,7 @@
       h('div', { class: 'cw-fgrid vs-grid' },
         U.TextInput({ id: 'is-cap-magnific', label: 'سقف Magnific (كريدت في الشهر)', value: f.magnific, inputmode: 'numeric', dir: 'ltr', disabled: !admin, placeholder: 'من غير سقف', error: err.magnific || null, help: line('magnific'), onInput: (v) => { f.magnific = v; } }),
         U.TextInput({ id: 'is-cap-higgsfield', label: 'سقف Higgsfield (دولار في الشهر)', value: f.higgsfield, inputmode: 'decimal', dir: 'ltr', disabled: !admin, placeholder: 'من غير سقف', error: err.higgsfield || null, help: line('higgsfield'), onInput: (v) => { f.higgsfield = v; } })),
-      U.InlineNote({ children: 'سقف لوحده لصور البوستات والكاروسيل — لما يخلص الصور بس بتقف، والفيديو له سقفه في تاب «الفيديو». OpenAI وGemini على سقف الـ AI الشهري، والـ Space من غير كريدت.' })],
+      U.InlineNote({ children: 'سقف لوحده لصور البوستات والكاروسيل — لما يخلص الصور بس بتقف، والفيديو له سقفه في تاب «الفيديو». صور OpenAI و Gemini على سقف الـ AI الشهري، والـ Space من غير كريدت.' })],
     admin ? [Button({ type: 'primary', label: 'حفظ', attrs: { 'data-is-cap-save': '' }, onClick: save })] : null,
     { sub: 'قبل «ولّد» الكامبين بتقول التكلفة واللي اتصرف، والصورة اللي هتعدّي السقف مابتتعملش — فاضي = من غير سقف.', th: false, cols: false });
     c.setAttribute('data-is-caps', ''); c.setAttribute('data-set-instant', '');

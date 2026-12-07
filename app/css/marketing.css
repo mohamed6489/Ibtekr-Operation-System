@@ -960,3 +960,15 @@ body:has(.wiz-foot) .toast { bottom:124px }
 /* the review: the main action first, under the piece's head; a costly «again» apart from the approval */
 :is(#pg-marketing,#pg-ai) .cw-rev .cw-gen.top { border-top:0;padding-top:0;padding-bottom:12px;border-bottom:1px solid var(--color-border-subtle) }
 :is(#pg-marketing,#pg-ai) .cw-rev .cw-again { margin-inline-start:auto }
+/* Safwat 7 Dec walkthrough: the campaign image tools row — the model (an English name and its note) gets the room, the quality the least;
+   an English value cut at its end (not «…oogle») */
+@media (min-width:900px) { .cw-fgrid[data-cw-tool-row^="cw-it-"]:has(> :nth-child(4)) { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1.7fr) minmax(0,.75fr) } }
+.cw-fgrid[data-cw-tool-row^="cw-it-"] .select .val, .cw-fgrid[data-cw-it-piece] .select .val { unicode-bidi:plaintext;text-align:right }
+/* Safwat 7 Dec walkthrough: on a phone the preview is narrower than its column — the pins' stage takes the preview's own width (a pin is
+   placed in percent of the stage, so a stage wider than the image put the edit beside it) */
+@media (max-width:767px) {
+  .cw-pin-stage { max-width:240px;width:100%;margin-inline:auto }
+  .cw-pin-stage .cw-pv { max-width:none }
+  .cw-pin-stage:has(.cw-pv.story) { max-width:200px }
+  .cw-pin-stage:has(.cw-pv.wide) { max-width:none }
+}

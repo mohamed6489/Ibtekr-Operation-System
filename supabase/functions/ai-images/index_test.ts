@@ -1034,13 +1034,20 @@ Deno.test('video_voice / video_music / video_upload: the catalog voice on Eleven
   const m = await vcall(deps, 'video_music', { type: 'شرقي حديث' });
   assertEquals([m.res.status, m.body.job.kind, m.body.job.ref], [200, 'music', 'mu-2']);
   assert(F.bridge.calls.find((c: any) => c.name === 'audio_music_generate').args.prompt.includes('oud'));
+  // Safwat 7 Dec: «أخرى» = his own style prompt, wrapped as instrumental background music; empty / too short / «<>» refused before any call
+  const nMusic = () => F.bridge.calls.filter((c: any) => c.name === 'audio_music_generate').length; const before = nMusic();
+  for (const bad of [{ type: 'أخرى' }, { type: 'أخرى', prompt: 'اه' }, { type: 'أخرى', prompt: 'بيانو <b>' }, { type: 'أخرى', prompt: 'x'.repeat(301) }]) assertEquals((await vcall(deps, 'video_music', bad)).body.field, 'prompt');
+  assertEquals(nMusic(), before);
+  const own = await vcall(deps, 'video_music', { type: 'أخرى', prompt: '  بيانو هادي   مع وتريات خفيفة ' }); assertEquals([own.res.status, own.body.job.kind, own.body.job.data], [200, 'music', { type: 'أخرى' }]);
+  const op = F.bridge.calls.filter((c: any) => c.name === 'audio_music_generate').at(-1).args.prompt;
+  assert(op.includes('بيانو هادي مع وتريات خفيفة') && op.includes('instrumental, no vocals') && !op.includes('oud'));
   const u = await vcall(deps, 'video_upload', { path: CMP + '/vid-V1-up1-x.mp3', role: 'music' });
-  assertEquals([u.res.status, u.body.job.kind, u.body.job.status, u.body.job.ref, u.body.job.data.role, u.body.job.path], [200, 'upload', 'done', 'upl-3', 'music', CMP + '/vid-V1-up1-x.mp3']);
+  assertEquals([u.res.status, u.body.job.kind, u.body.job.status, u.body.job.ref, u.body.job.data.role, u.body.job.path], [200, 'upload', 'done', 'upl-4', 'music', CMP + '/vid-V1-up1-x.mp3']);
   assertEquals(fetched.at(-1), 'https://put.test/tmp/1'); assertEquals(fetchInits.at(-1).method, 'PUT'); assertEquals(fetchInits.at(-1).headers['Content-Type'], 'audio/mpeg');
   assertEquals(F.bridge.calls.find((c: any) => c.name === 'creations_finalize_upload').args.path, 'tmp/1');
   assertEquals((await vcall(deps, 'video_upload', { path: CMP + '/gen-V1-s1-a.png', role: 'music' })).body.field, 'path');
   // the cap: six open jobs a piece
-  for (let i = 0; i < 4; i++) await vcall(deps, 'video_music', { type: 'مبهجة' });
+  for (let i = 0; i < 3; i++) await vcall(deps, 'video_music', { type: 'مبهجة' });
   assertEquals(db.rows('mkt_video_jobs').filter((j: any) => j.status === 'running').length, 6);
   assertEquals((await vcall(deps, 'video_clip', { scene: 0 })).res.status, 409);
   assertEquals(db.rows('ai_runs').filter((r: any) => r.source === 'video').length, 7);
@@ -2268,17 +2275,20 @@ Deno.test('phase ط3: a test campaign — image, price, clip, poll, assembly on 
   assertEquals([img.res.status, img.body.test, img.body.credits], [200, true, 0], JSON.stringify(img.body));
   assert(storage['marketing/' + img.body.path], 'the test image kept in the campaign\'s folder');
   const q = await vcall(deps, 'video_quote');
-  assertEquals([q.res.status, q.body.test, q.body.parts[0].tool, q.body.amount], [200, true, 'magnific', 1000], JSON.stringify(q.body)); // 2 × 5 s × 100 (the test price)
+  assertEquals([q.res.status, q.body.test, q.body.parts[0].tool, q.body.amount], [200, true, 'magnific', 4000], JSON.stringify(q.body)); // Safwat 7 Dec: Magnific's real price (2 × 5 s × 400) — simulate_cost is a read
   for (const k of [0, 1]) { const c = await vcall(deps, 'video_clip', { scene: k }); assertEquals([c.res.status, c.body.test], [200, true], JSON.stringify(c.body)); }
   const p1 = await vcall(deps, 'video_poll');
   assertEquals([p1.res.status, p1.body.jobs.filter((j: any) => j.kind === 'clip' && j.status === 'done').length], [200, 2], JSON.stringify(p1.body));
   assert(p1.body.jobs.every((j: any) => !j.path || storage['marketing/' + j.path]), 'each clip\'s test file kept');
   const a = await vcall(deps, 'video_assemble'); assertEquals([a.res.status, a.body.job.kind], [200, 'assemble'], JSON.stringify(a.body));
   const p2 = await vcall(deps, 'video_poll'); assert(p2.body.final && p2.body.final.path, JSON.stringify(p2.body));
-  assertEquals(real(), [], 'nothing asked of the real Magnific');
+  assertEquals([...new Set(real())], ['simulate_cost'], 'only the price asked of the real Magnific — nothing made, nothing spent');
   const runs = db.rows('ai_runs');
   assert(runs.length > 0 && runs.every((r: any) => Number(r.credits) === 0 && Number(r.cost_usd) === 0 && !r.tool && String(r.label).startsWith('اختبار')), JSON.stringify(runs));
   assertEquals(db.rows('mkt_campaigns')[0].test_used, true, 'the campaign marked used — it stays a test one');
+  // the account not linked: the test's own price (100 a second), still nothing asked
+  const seedN: any = structuredClone(seed); seedN.mkt_campaigns[0].test_used = false; const N = videoBridge(); const SN = setup({ vault: {}, bridge: N.bridge, seed: seedN, storage: { ...VID_FILES }, replies: [] }); runStart(SN.deps);
+  const qn = await vcall(SN.deps, 'video_quote'); assertEquals([qn.res.status, qn.body.test, qn.body.amount], [200, true, 1000], JSON.stringify(qn.body));
   // the reference video read in a test campaign = the test words, nothing uploaded anywhere
   // (a campaign not marked test stays on the real tools)
   const seed2: any = structuredClone(VID_SEED); const G = videoBridge(); const S2 = setup({ vault: { ...LINKED }, bridge: G.bridge, seed: seed2, storage: { ...VID_FILES } });
@@ -2409,9 +2419,10 @@ Deno.test('phase ي3: a carousel\'s panorama — one wide image on the cover (ge
 Deno.test('phase ي2: a test campaign — the image on the test tools in their shapes, nothing real asked, no credit, test: true', async () => {
   const s = imgSeed({ tool: 'magnific', model: NB, type: 'ref' }); s.mkt_campaigns[0].test_used = false; s.mkt_campaigns[0].state.test = true;
   const A = imgMount(s);
-  const q = await icall(A.deps, 'image_quote'); assertEquals([q.res.status, q.body.test, q.body.amount], [200, true, 40], JSON.stringify(q.body));
+  // Safwat 7 Dec: the price is Magnific's own (simulate_cost — a read, never a charge), the image made by the test tools
+  const q = await icall(A.deps, 'image_quote'); assertEquals([q.res.status, q.body.test, q.body.amount], [200, true, 55], JSON.stringify(q.body));
   const r = await icall(A.deps, 'campaign'); assertEquals([r.res.status, r.body.test, r.body.credits], [200, true, 0], JSON.stringify(r.body));
-  assertEquals(A.B.bridge.calls.filter((c: any) => c.name && c.name !== 'images_models_list').length, 0, 'nothing asked of the real Magnific');
+  assertEquals([...new Set(A.B.bridge.calls.filter((c: any) => c.name && c.name !== 'images_models_list').map((c: any) => c.name))], ['simulate_cost'], 'only the price asked of the real Magnific');
   assert(A.db.rows('ai_runs').every((x: any) => Number(x.credits) === 0 && !x.tool));
 });
 

@@ -972,3 +972,8 @@ body:has(.wiz-foot) .toast { bottom:124px }
   .cw-pin-stage:has(.cw-pv.story) { max-width:200px }
   .cw-pin-stage:has(.cw-pv.wide) { max-width:none }
 }
+
+/* Safwat 7 Dec: a camera picked by hand that the scene's description contradicts — said under the field, with the AI fix */
+:is(#pg-marketing,#pg-ai) .cw-camwarn{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 12px;border-radius:var(--radius-md,8px);background:var(--color-warning-bg);border:1px solid var(--color-warning-border)}
+:is(#pg-marketing,#pg-ai) .cw-camwarn[hidden]{display:none}
+:is(#pg-marketing,#pg-ai) .cw-camwarn p{margin:0;flex:1 1 220px;display:flex;align-items:center;gap:6px;color:var(--color-text-default)}

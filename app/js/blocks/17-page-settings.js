@@ -3026,13 +3026,13 @@
   // ---------- the AI providers (decision 14): the defaults per section and per tool, from the row «ai» ----------
   const PROV = { text: { label: 'المحتوى (النصوص)', options: [['claude', 'Claude (Anthropic)'], ['openai', 'ChatGPT (OpenAI)'], ['gemini', 'Gemini (Google)']], tools: [['products', 'المنتجات والاستوديو'], ['marketing', 'التسويق'], ['buyer', 'الميديا باير']] },
     image: { label: 'الصور', options: [['magnific', 'Magnific (كريدت)'], ['openai', 'OpenAI gpt-image'], ['gemini', 'Gemini Nano Banana']], tools: [['studio', 'استوديو المنتجات'], ['campaign', 'كامبينات التسويق'], ['tool', 'أداة الصور']] },
-    voice: { label: 'الصوت', options: [['magnific', 'Magnific (ElevenLabs عبر الجسر)'], ['elevenlabs', 'ElevenLabs مباشر']], tools: [] },
+    voice: { label: 'الصوت', options: [['magnific', 'Magnific (عبر الجسر)']], tools: [] }, // Safwat 7 Dec: ElevenLabs out of the system
     video: { label: 'الفيديو', options: [['magnific', 'Magnific (Seedance / Kling عبر الجسر)'], ['higgsfield', 'Higgsfield (API)'], ['veo', 'Google Veo (بمفتاح Gemini)']], tools: [] } };
   // the owner 22 Nov (2026-11-22-model-routing.md decision 12 — «متظهرش في اختيار المزودين الشركات لو مش مربوطة … تجيب بس الشغال»): a
   // company is offered only while it is linked and working (its card «متصل» — Magnific's images by the API key, its voice and video
   // by the linked account); the one chosen now stays in its list, marked, so the control never shows another than the server uses
   const PROV_CARD = { text: { claude: 'claude', openai: 'openai', gemini: 'gemini' }, image: { magnific: 'magnific:api', openai: 'openai', gemini: 'gemini' },
-    voice: { magnific: 'magnific:bridge', elevenlabs: 'elevenlabs' }, video: { magnific: 'magnific:bridge', higgsfield: 'higgsfield', veo: 'gemini' } };
+    voice: { magnific: 'magnific:bridge' }, video: { magnific: 'magnific:bridge', higgsfield: 'higgsfield', veo: 'gemini' } };
   function provLive(k, id) {
     const [cid, part] = String((PROV_CARD[k] || {})[id] || '').split(':'); const x = C.integrations.find((y) => y.id === cid); if (!x || x.paused) return false;
     if (part === 'api') return !!(x.link && x.link.ready); if (part === 'bridge') return !!(x.bridge && x.bridge.linked);

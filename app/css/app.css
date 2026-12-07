@@ -3195,3 +3195,11 @@ select.ap-sel{min-height:32px}
 .ai-host[hidden]{display:none}
 .ai-panel:not([data-ai-tab="manager"])>:is(.ai-list,.ai-chips,.ai-form,.ai-note){display:none}
 .ai-panel.wide{max-width:calc(100vw - 16px);max-height:calc(100vh - 16px)}
+
+/* Safwat 7 Dec — a long popup title was cut at the top («تحذف «‹فكرة كامبين طويلة›»؟»): the head grows with its title, two lines at
+   most then «…», and the close button stays on the first line. Every popup of the kit (K.confirm / IBUI.Modal). */
+.modal-h{height:auto;min-height:64px;padding-block:12px;gap:12px;align-items:flex-start}
+.modal-h h2{flex:1 1 auto;min-width:0;align-self:center;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+.modal-h .modal-h-actions{flex:none}
+/* the hidden file input a label opens: pinned in the view so focusing it never scrolls anything (Safwat 7 Dec — «ارفع صورة» moved the page) */
+.sr-file{position:fixed;top:0;inset-inline-start:0;pointer-events:none;clip-path:inset(50%)}

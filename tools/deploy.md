@@ -3490,4 +3490,11 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **ادمج** — الصفحة: الرسالة اللي ملفها اتمسح بتتعرض «… — الملف اتمسح (ملفات الشات بتتحفظ 3 أيام)».
 4. **التأكد بعد ساعة (قراية):** `select value from sync_state where key = 'cs_media_expire';` ← `files` / `messages` أعداد، و`select count(*) from storage.objects where bucket_id = 'cs-media' and name like 'inbound/%' and created_at < now() - interval '3 days';` ← `0`.
 5. **الرجوع:** revert وانشر `notify` — المسح بيقف، واللي اتمسح مابيرجعش (الأصل على موبايل الواتساب).
+#### 2.7.239 مراجعة تنبيهات المبرمج (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-dev-alerts.md`؛ `0235`)
+1. **طبّق `0235_dev_cron_busy.sql`** — دالة بس (`dev_cron_health` بـ `startup` / `last_real_at` / `real_msg` و`busy`)، `service_role` بس. اتأكد:
+   `select (public.dev_cron_health(24))->'busy';` ← `{"n": …, "minutes": …}`.
+2. **انشر `notify`** (`_shared/dev-check.js` جوّاها). قبل `0235` بيقرا آخر رسالة لكل مهمة — مفيش حاجة بتقع.
+3. **ادمج** — `crash-guard.js` و`page-scroll.js` والكتلة 14 بيتنشروا مع الصفحة.
+4. **اتأكد بكرة الصبح (فحص المبرمج 9):** «دقيقة واحدة» مالهاش تنبيه، ووقعة أطول = تنبيه واحد `dev:cron:busy`، وتنبيهات `dev:cron:<مهمة>` لغلط المهمة نفسها بس.
+5. **الرجوع:** revert وانشر `notify` — `0235` يفضل (نفس الدالة بخانات زيادة).
 

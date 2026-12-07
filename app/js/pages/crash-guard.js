@@ -15,7 +15,7 @@
   const errs = []; const seen = new Set(); let misses = 0; let card = null; let blankShown = false; let logs = 0;
   const frames = (err) => (String((err && err.stack) || '').match(/\/[\w.-]+\.js:\d+:\d+/g) || []).map((s) => s.slice(1)).slice(0, 3);
   const NOISE = /ResizeObserver loop|^Script error\.?$|AbortError|The (user|operation) aborted|signal is aborted/i;
-  function note(err, msg, at) {
+  function note(err, msg, at, quiet) {
     const name = String((err && err.name) || 'Error').slice(0, 40);
     const text = String(msg != null ? msg : (err && err.message) || err || '').slice(0, 400);
     const stack = String((err && err.stack) || '');
@@ -24,7 +24,7 @@
     const sig = name + '|' + text + '|' + where; if (seen.has(sig)) return; seen.add(sig);
     const e = { name, text, where, frames: fr.length ? fr : (at ? [at] : []), page: String(location.hash || '#').slice(0, 80), at: new Date().toISOString() };
     if (errs.length < MAX) errs.push(e);
-    log(e); render(); setTimeout(check, 400);
+    if (!quiet) log(e); render(); setTimeout(check, 400);
   }
   /* The owner 22 Nov («الصفحة فضيت» from one member's machine that the tests could not repeat): the screen and the page's state at
      that moment, as numbers and our own class names only — the window, the pointer (a mouse or a finger: the phone / tablet layer of
@@ -67,8 +67,21 @@
     if (logs >= MAX || !window.IBActivity || typeof window.IBActivity.log !== 'function') return; logs += 1;
     try { window.IBActivity.log('app.crash', { kind: e ? e.name : 'blank', at: e ? e.where : '', d: shot || shape() }); } catch (x) { /* the log must never throw here */ }
   }
-  window.addEventListener('error', (ev) => { if (ev && ev.target && ev.target !== window) return; /* a missing image is no crash */
-    note(ev && ev.error, ev && ev.message, ev && ev.filename ? String(ev.filename).split('/').pop() + ':' + ev.lineno + ':' + ev.colno : ''); });
+  /* Safwat 6 Dec (the developer's alerts reviewed): three «TypeError» rows were one of our own files that did not arrive (a slow line, or
+     the minute a new version was going up) and the next file falling over it. A script of ours that fails to load is its own error —
+     «LoadError» at that file —, the card says «اعمل رفريش», and what breaks after it on that page is its echo: shown, never logged. */
+  let loadFailed = false;
+  const ownScript = (t) => !!(t && t.tagName === 'SCRIPT' && t.src && (() => { try { const u = new URL(t.src, location.href); return u.origin === location.origin && /\.js$/.test(u.pathname); } catch (x) { return false; } })());
+  window.addEventListener('error', (ev) => {
+    const t = ev && ev.target;
+    if (t && t !== window) { /* a missing image is no crash — one of our own scripts is */
+      if (!ownScript(t)) return;
+      const file = new URL(t.src, location.href).pathname.split('/').pop().slice(0, 80);
+      const echo = loadFailed; loadFailed = true;
+      note({ name: 'LoadError', message: 'ملف «' + file + '» ماتحمّلش — النت ضعيف أو السيستم بيتحدّث. اعمل رفريش.', stack: '' }, undefined, file + ':0', echo);
+      return;
+    }
+    note(ev && ev.error, ev && ev.message, ev && ev.filename ? String(ev.filename).split('/').pop() + ':' + ev.lineno + ':' + ev.colno : '', loadFailed); }, true);
   window.addEventListener('unhandledrejection', (ev) => { const r = ev && ev.reason; note(r && typeof r === 'object' ? r : null, r && typeof r === 'object' ? undefined : String(r)); });
 
   function blank() {
@@ -95,6 +108,7 @@
     card.replaceChildren();
     card.append(el('b', null, blankShown ? 'الصفحة وقفت' : 'حصل خطأ في السيستم'),
       el('p', null, blankShown ? 'حصلت مشكلة والصفحة مابقتش ظاهرة. انسخ الخطأ وابعته عشان يتصلّح، وبعدين اعمل رفريش — اللي اتحفظ قبل كده موجود.'
+        : loadFailed ? 'ملف من ملفات السيستم ماتحمّلش (النت ضعيف أو السيستم كان بيتحدّث) — اعمل رفريش وهيرجع زي ما هو.'
         : 'انسخ الخطأ ده وابعته عشان يتصلّح. ممكن تكمّل شغلك، ولو حاجة مش شغّالة اعمل رفريش.'));
     const box = el('pre', { class: 'ib-crash-err', 'data-crash-text': '', dir: 'ltr' }, errs.length ? errs.map((e) => e.name + ': ' + e.text + (e.where ? '\n  @ ' + e.where : '')).join('\n') : 'مفيش خطأ ظاهر — الصفحة فضيت.');
     const acts = el('div', { class: 'ib-crash-acts' });
@@ -106,7 +120,7 @@
       }
       copy.textContent = ok ? 'اتنسخ ✓' : 'انسخه من المربع'; if (!ok) { const r = document.createRange(); r.selectNodeContents(box); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
     });
-    const reload = el('button', { type: 'button', class: 'btn ' + (blankShown ? 'btn-primary' : 'btn-default'), 'data-crash-reload': '' }, 'اعمل رفريش');
+    const reload = el('button', { type: 'button', class: 'btn ' + (blankShown || loadFailed ? 'btn-primary' : 'btn-default'), 'data-crash-reload': '' }, 'اعمل رفريش');
     reload.addEventListener('click', () => { window.location.reload(); });
     acts.append(copy, reload);
     if (!blankShown) { const close = el('button', { type: 'button', class: 'btn btn-ghost', 'data-crash-close': '' }, 'إغلاق'); close.addEventListener('click', () => { card.remove(); card = null; errs.length = 0; }); acts.append(close); }
@@ -118,5 +132,5 @@
     if (blank()) { misses += 1; if (misses >= 2) { shot = shape(); blankShown = true; if (!errs.length) log(null); render(); } } else misses = 0;
   }
   setInterval(check, 1500);
-  window.IBCrashGuard = { check, blank, report, shape, errors: () => errs.slice() };
+  window.IBCrashGuard = { check, blank, report, shape, errors: () => errs.slice(), loadFailed: () => loadFailed };
 })();

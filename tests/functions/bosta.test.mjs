@@ -188,3 +188,44 @@ test('a finished shipment (delivered / back / lost …, any letter case) is left
   const inSql = /in \(([^)]*)\)/.exec(sql.slice(sql.indexOf('function public.bosta_state_done')))[1].match(/'([^']+)'/g).map((x) => x.slice(1, -1));
   assert.deepEqual(inSql, [...BOSTA_DONE]);
 });
+
+test('shapeOf: keys and kinds only — the state words and money numbers stay, a name / phone / address never', async () => {
+  const { shapeOf } = await import('../../supabase/functions/_shared/bosta.js');
+  const s = shapeOf({ _id: 'x1', receiver: { fullName: 'سارة', phone: '01000000000' }, dropOffAddress: { firstLine: '12 شارع' },
+    state: { code: 45, value: 'Delivered' }, cod: 850, shipmentFees: 62.5, pricing: { priceAfterVat: 71.25 }, timeline: [{ code: 10, value: 'Created', note: 'x' }, { code: 20 }] });
+  assert.equal(s.receiver.fullName, 'string'); assert.equal(s.receiver.phone, 'string'); assert.equal(s.dropOffAddress.firstLine, 'string');
+  assert.deepEqual(s.state, { code: 45, value: 'Delivered' });
+  assert.equal(s.cod, 850); assert.equal(s.shipmentFees, 62.5); assert.equal(s.pricing.priceAfterVat, 71.25);
+  assert.equal(s.timeline[1], 2); assert.equal(s.timeline[0].note, 'string');
+  assert.ok(!JSON.stringify(s).includes('01000000000') && !JSON.stringify(s).includes('سارة'));
+});
+
+test('tracking: Bosta\'s word → the stage; the SQL copy (0236 bosta_stage_of) says the same for every word', async () => {
+  const { STAGE_OF, STAGES, stageOf } = await import('../../supabase/functions/_shared/bosta.js');
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync(new URL('../../supabase/migrations/0236_order_tracking.sql', import.meta.url), 'utf8');
+  const body = sql.slice(sql.indexOf('function public.bosta_stage_of'), sql.indexOf('else null end'));
+  const pairs = [...body.matchAll(/when '([^']+)' then '([a-z]+)'/g)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(Object.fromEntries(pairs), { ...STAGE_OF });
+  for (const v of Object.values(STAGE_OF)) assert.ok(STAGES.includes(v));
+  assert.equal(stageOf(' Picked up from business '), 'picked');
+  assert.equal(stageOf('OUT FOR DELIVERY'), 'out');
+  assert.equal(stageOf('Something new'), null);
+  for (const st of STAGES) assert.ok(sql.includes(`'${st}'`), st + ' in the check');
+});
+
+test('tracking: statesOf / trackStep / hookUrlOf / hookIdsOf', async () => {
+  const { statesOf, trackStep, hookUrlOf, hookIdsOf } = await import('../../supabase/functions/_shared/bosta.js');
+  assert.deepEqual(statesOf({ data: [{ _id: 'd1', trackingNumber: 7001, state: { value: ' Delivered ' } }, { _id: 'bad id!', state: { value: 'x' } }, null] }), { d1: { tracking: '7001', state: 'Delivered' } });
+  const row = { stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null };
+  assert.equal(trackStep(row, 'Pickup requested'), null);
+  assert.deepEqual(trackStep(row, 'Delivered'), { stage: 'delivered', carrier_state: 'Delivered', finished: true });
+  assert.deepEqual(trackStep(row, 'Brand new word'), { stage: 'waiting', carrier_state: 'Brand new word', finished: false });
+  assert.deepEqual(trackStep({ stage: 'delivered', carrier_state: 'Delivered', finished_at: 'x' }, 'Archived'), { stage: 'delivered', carrier_state: 'Archived', finished: true });
+  assert.equal(trackStep(row, ''), null);
+  assert.equal(hookUrlOf('https://p.supabase.co/', 'a'.repeat(64)), 'https://p.supabase.co/functions/v1/bosta-hook?t=' + 'a'.repeat(64));
+  assert.equal(hookUrlOf('http://p', 'a'.repeat(64)), null); assert.equal(hookUrlOf('https://p', 'short'), null); assert.equal(hookUrlOf('https://p', null), null);
+  assert.deepEqual(hookIdsOf({ _id: 'd1', trackingNumber: 7001, data: { deliveryId: 'd2' } }), { ids: ['d1', 'd2'], tracking: ['7001'] });
+  assert.deepEqual(hookIdsOf({ _id: 'bad id!' }), { ids: [], tracking: [] });
+  assert.deepEqual(hookIdsOf(null), { ids: [], tracking: [] });
+});

@@ -204,7 +204,12 @@
 
   // ---------- the wallet and the cost before every generation (decision 11) ----------
   const wallet = () => (MK() && MK().wallet()) || { cap: null, used: 0, balance: null };
-  const Wallet = () => { const w = wallet(); return h('span', { class: 'cw-wallet', 'data-cw-balance': w.balance == null ? 'none' : String(w.balance), title: 'كريدت الصور للشهر ده (Magnific API)' }, Icon('sparkle', 'sm'),
+  // the old wallet (the image API's credits) only while something of the campaign still spends it — a post / carousel off the campaign
+  // tools, or a video's frames; every image on a tool = no chip (Safwat 7 Dec walkthrough: «رصيدك» said a wallet nothing used)
+  const usesWallet = () => { const m = (camp.w && camp.w.media) || {}; const cnt = (k) => Number(m[k] && m[k].count) || 0;
+    if (camp.pieces && camp.pieces.length) return camp.pieces.some((p) => p.kind === 'فيديو' || !ipick(p));
+    return cnt('video') > 0 || ['post', 'carousel'].some((k) => cnt(k) > 0 && !(ITL() && m[k] && ITL().tool(m[k].tool))); };
+  const Wallet = () => { if (!usesWallet()) return null; const w = wallet(); return h('span', { class: 'cw-wallet', 'data-cw-balance': w.balance == null ? 'none' : String(w.balance), title: 'كريدت الصور للشهر ده (Magnific API)' }, Icon('sparkle', 'sm'),
     h('span', null, w.balance == null ? 'اتصرف الشهر ده: ' : 'رصيدك: '), K.Num(K.n0(w.balance == null ? w.used : w.balance) + ' كريديت')); };
   const kvc = (l, v) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, l), h('b', null, K.Num(v)));
   function pay(what, n, run) {
@@ -423,6 +428,8 @@
         m.tool ? null : noteRow('alert', { 'data-cw-it-none': '' }, (ITS.r.linked || []).length ? (camp.id ? 'الكامبين دي على Magnific API القديم — اختار أداة عشان تولّد بيها من هنا ورايح.' : 'مفيش أداة مربوطة بتعمل النوع ده — اختار نوع تاني أو اربط أداة.') : 'مفيش أداة صور مربوطة لسه — الأدمن يربط Magnific أو Higgsfield أو OpenAI أو Gemini من «الإعدادات › الربط بالمنصات».'))];
   }
   // the pick a piece is made with: its own (decision 13 — «كل قطعة تقدر تغيّر»), else its media type's; null = an old campaign's path
+  // a piece's model said by its tool when it has one (the review's head — never an id), else the old list's name
+  const pickName = (p) => { const x = ipick(p); if (!x) return mdlName(p.model); const I = ITL(); const t = I.tool(x.tool); const m = I.model(x.tool, x.model); return (t ? t.short : x.tool) + ' · ' + (m ? m.name : x.model); };
   const ipick = (p) => { const I = ITL(); if (!I || p.kind === 'فيديو' || p.kind === 'ملف إضافي') return null; const m = mediaOf(p); return I.pickOf(p, m); };
   const itype = (p) => { const I = ITL(); const m = mediaOf(p) || {}; return I ? I.typeOf(p.kind === 'كاروسيل' ? 'carousel' : 'post', m.type) : null; };
   const itMdl = (x) => { const I = ITL(); const t = I.tool(x.tool); const md = I.model(x.tool, x.model); return (t ? t.short : x.tool) + ' · ' + (md ? md.name : x.model); };
@@ -589,7 +596,7 @@
     const onTool = (k) => !!(ITL() && c.media[k] && ITL().tool(c.media[k].tool));
     const est = W.estimate(Object.assign({}, c, { media: Object.assign({}, c.media, onTool('post') ? { post: Object.assign({}, c.media.post, { count: 0 }) } : {}, onTool('carousel') ? { carousel: Object.assign({}, c.media.carousel, { count: 0 }) } : {}) }), IMGM()); const w = wallet();
     const itN = (onTool('post') ? Number(c.media.post.count) || 0 : 0) + (onTool('carousel') ? (Number(c.media.carousel.count) || 0) * (1 + (Number(c.media.carousel.slides) || 0)) : 0);
-    const itTxt = itN ? K.n0(itN) + ' صورة على ' + [...new Set(['post', 'carousel'].filter(onTool).map((k) => ITL().tool(c.media[k].tool).short))].join(' و') + ' — السعر من الأداة نفسها قبل كل «ولّد»' : '';
+    const itTxt = itN ? (itN === 1 ? 'صورة واحدة' : itN === 2 ? 'صورتين' : K.n0(itN) + (itN <= 10 ? ' صور' : ' صورة')) + ' على ' + [...new Set(['post', 'carousel'].filter(onTool).map((k) => ITL().tool(c.media[k].tool).short))].join(' و') + ' — السعر من الأداة نفسها قبل كل «ولّد»' : '';
     const sum = U.InlineNote({ kind: w.balance != null && est > w.balance ? 'warning' : 'info', children: h('span', { 'data-cw-est': String(est), 'data-cw-est-tools': itN ? String(itN) : null }, (camp.test ? 'اختبار — مفيش صرف (الأرقام شكل الحساب بس): ' : '') + (est || !itN ? 'التكلفة المتوقعة لصور Magnific API تقريبًا ' + K.n0(est) + ' كريديت · ' + (w.balance != null ? 'رصيدك ' + K.n0(w.balance) + ' كريديت' : 'اتصرف الشهر ده ' + K.n0(w.used) + ' كريديت') + (itN ? ' · ' : '') : '') + itTxt + vEstText(c) + '. الكتابة بالـ AI مابتصرفش كريدت.') });
     return [goal, idea, media, err.media ? U.InlineNote({ kind: 'error', children: err.media }) : null, sum,
       Foot(1, 4, cback, 'متابعة للبناء', async () => { camp.tried1 = true; if (Object.keys(W.validateDetails(c)).length) { R(); K.toast('كمّل البيانات الناقصة', 'error'); return; }
@@ -1582,7 +1589,7 @@
       fetchBtn(p, slide == null ? null : slide)); }; // an edit the tool had not finished — «هات الصورة» here too
   function reviewPost(p) {
     const ctx = { piece: p.id, slide: null }; const busy = camp.busy[busyKey(p, null)];
-    return h('section', { class: 'card cw-piece cw-rev' + (p.approved ? ' ok' : ''), 'data-cw-rev': p.id }, h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, szName(p.size)), h('span', null, mdlName(p.model))), p.v > 1 ? Tag('gold', 'نسخة ' + p.v) : null),
+    return h('section', { class: 'card cw-piece cw-rev' + (p.approved ? ' ok' : ''), 'data-cw-rev': p.id }, h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, szName(p.size)), h('span', null, pickName(p))), p.v > 1 ? Tag('gold', 'نسخة ' + p.v) : null),
       h('div', { class: 'cw-grid' }, h('div', { class: 'cw-pv-w' }, pv(p.img, vcls(p), null, busy)), h('div', { class: 'cw-fields' }, p.kind === 'بوست' ? txt('r-' + p.id + '-cap', 'الكابشن', p.caption, (v) => { p.caption = v; }, true, ctx) : null,
         (p.pins || []).length ? U.InlineNote({ children: (p.pins || []).length + ' تعليق محفوظ على الصورة — «تعديل على الصورة» عشان تولّد بيهم' }) : null, okBtns(p, null, p.kind + ' ' + p.n))));
   }
@@ -1590,7 +1597,7 @@
     const done = W.approved(p);
     const sub = (k) => { const t = k < 0 ? p : p.slides[k]; const label = k < 0 ? 'الغلاف — كاروسيل ' + p.n : 'صورة ' + (k + 1) + ' — كاروسيل ' + p.n;
       return h('div', { class: 'cw-slide' + (t.approved ? ' ok' : ''), 'data-cw-rev': p.id + '-' + k }, h('div', { class: 'cw-grid' }, pv(t.img, vcls(p), null, camp.busy[busyKey(p, k)]), h('div', { class: 'cw-fields' }, h('b', null, k < 0 ? 'الغلاف' : 'صورة الكاروسيل رقم ' + (k + 1)), t.v > 1 ? Tag('gold', 'نسخة ' + t.v) : null, okBtns(p, k, label)))); };
-    return h('section', { class: 'card cw-piece cw-rev' + (done ? ' ok' : ''), 'data-cw-rev': p.id }, h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, (p.slides.length + 1) + ' صور'), h('span', null, mdlName(p.model))),
+    return h('section', { class: 'card cw-piece cw-rev' + (done ? ' ok' : ''), 'data-cw-rev': p.id }, h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, (p.slides.length + 1) + ' صور'), h('span', null, pickName(p))),
       done ? Tag('success', 'اتوافق على الكل') : Tag('orange', W.progress([{ approved: p.approved }].concat(p.slides), (x) => x.approved).done + ' من ' + (p.slides.length + 1))),
       txt('r-' + p.id + '-cap', 'الكابشن', p.caption, (v) => { p.caption = v; }, true, { piece: p.id, slide: null }), sub(-1), h('div', { class: 'cw-slides' }, p.slides.map((_, k) => sub(k))));
   }

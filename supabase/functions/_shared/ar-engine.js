@@ -51,7 +51,7 @@ import './ar-match.js';
     const t = M.norm(raw); const en = M.isEn(raw); const now = x.now || { ms: 0, day: '', min: 720 };
     const boss = aud === 'team' && x.level === 'manager';
     const answers = arr(x.answer).includes(aud); // phase 4: this audience's inquiries are answered from the system's data (4a customers · 4b makers)
-    let st = Object.assign({ seen: false, menu: false, handed: false, handedAt: 0, choices: [], night: '', need: '', pending: '', ctx: {} }, x.state || {});
+    let st = Object.assign({ seen: false, menu: false, handed: false, handedAt: 0, choices: [], night: '', need: '', pending: '', ctx: {}, sheet: null }, x.state || {});
     if (x.open === false) st = Object.assign(st, { menu: false, handed: false, handedAt: 0, choices: [] });
     const silence = (Number(s.silenceH) || 2) * HOUR; const human = Number(x.lastHuman) || 0;
     const res = (o) => Object.assign({ what: 'hold', code: null, item: null, say: [], handoff: null, learn: null, after: null }, o, { state: Object.assign({}, st, o.state || {}) });
@@ -78,7 +78,12 @@ import './ar-match.js';
     const byId = (id) => items.find((r) => r && r.id === id && r.on && r.to === aud) || null;
     // the choices the system sent last: the person types one of them, or its number (WhatsApp sends them as numbered lines)
     const num = /^[0-9٠-٩]$/.test(t) ? Number(t.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))) : 0;
-    const picked = (num && arr(st.choices)[num - 1]) || arr(st.choices).find((c) => { const l = M.norm(c && c.label); return l && (t === l || t === M.norm(c.labelEn) || (l.length >= 4 && t.includes(l))); });
+    let picked = (num && arr(st.choices)[num - 1]) || arr(st.choices).find((c) => { const l = M.norm(c && c.label); return l && (t === l || t === M.norm(c.labelEn) || (l.length >= 4 && t.includes(l))); });
+    // «محتاج المعلومات دي في شيت؟» (4c2 — decision 29): a plain yes / no typed is its answer too
+    if (!picked && st.sheet && arr(st.choices).some((c) => c && c.to === 'sheet:yes')) {
+      if (/^(اه|ايوه|ايوا|ايوة|اكيد|تمام|ماشي|ياريت|yes|yeah|yep|y|ok|sure)$/.test(t)) picked = { to: 'sheet:yes' };
+      else if (/^(لا|لأ|لاء|مش محتاج|no|nope|n)$/.test(t)) picked = { to: 'sheet:no' };
+    }
     if (picked) {
       const to = str(picked.to); st.choices = [];
       if (to === 'human' || to === 'menu:human' || to === 'menu:mgr') return handoff('handoff', 'asked');
@@ -90,6 +95,10 @@ import './ar-match.js';
       if (to.startsWith('period:') && answers) { const r = byId(st.pending); if (r) return ask(r, false, to.slice(7), str(st.pick)); }
       // the team's «{الوضع}» asked for (4c — decision 31) → the inquiry that asked, in that mode (kept while its period is asked next)
       if (to.startsWith('mode:') && answers) { const r = byId(st.pending); if (r) return ask(r, false, '', to.slice(5)); }
+      // «محتاج المعلومات دي في شيت؟» — yes: the same answer again as a sheet (its item, mode and period kept in `sheet`); no: that's it
+      if (to === 'sheet:yes' && answers && st.sheet) { const r = byId(str(st.sheet.id)); const sh = st.sheet;
+        if (r) return res({ what: 'sheet', item: r, ask: Object.assign({ el: str(r.el), d: str(r.d), mode: str(arr(r.modes)[0] || ''), retry: false }, sh.ask || {}), say: [], state: { sheet: null, choices: [], seen: true } }); }
+      if (to === 'sheet:no') return res({ what: 'hold', code: 'sheet_no', state: { sheet: null, choices: [], seen: true } });
       // an inquiry's follow-up («المقاس» after the price) → that inquiry, about the same product / order
       if (to.startsWith('ask:') && answers) { const [, el, d, mode] = to.split(':'); const r = askOf(el, d, mode); if (r) return route(r); }
       if (/^(ask|req):/.test(to)) return handoff(to.slice(0, 3), 'later');
@@ -97,7 +106,7 @@ import './ar-match.js';
 
     const hit = t ? M.smart(items, aud, t, s.dict) : null;
     // the product's name / link asked for (decision 20): the next message is it — unless it says something else the system knows
-    if (st.need === 'product' && st.pending) {
+    if ((st.need === 'product' || st.need === 'maker') && st.pending) {
       const r = byId(st.pending); st.need = '';
       if (r && (!hit || hit.r.id === r.id) && !(t && M.handoff(s.handoff, t, hit))) return ask(r, true);
     }

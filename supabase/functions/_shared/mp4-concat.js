@@ -286,8 +286,10 @@ export function concatMp4(files) {
           if (short > 0) { deltas[deltas.length - 1] += short; media += short; bounds[bounds.length - 1] += short; } // a last frame listed short (an encoder's remainder) plays whole
           const target = one.start + (ends[ci] - heard) * ts / movieTs; let stop = one.start;
           for (const x of bounds) if (x > one.start && Math.abs(x - target) < Math.abs(stop - target)) stop = x;
+          // never more silence than the clip's own pictures last, nor 10 s (a file claiming an hour of pictures = no silence at all)
+          const pics = Math.min((ends[ci] - (ci ? ends[ci - 1] : 0)) * ts / movieTs, 10 * ts);
           const k = frame && target > media ? Math.round((target - media) / dur) : 0;
-          if (k > 0 && Math.abs(media + k * dur - target) < Math.abs(stop - target)) {
+          if (k > 0 && k * dur <= pics + dur && Math.abs(media + k * dur - target) < Math.abs(stop - target)) {
             for (let j = 0; j < k; j++) { sizes.push(frame.length); deltas.push(dur); cts.push(shift); syncs.push(true); }
             chunks.push({ clip: ci, src: Number.MAX_SAFE_INTEGER, bytes: frame.length * k, samples: k, sdi: map[lastCh.sdi - 1], pre: null, fill: frame });
             media += k * dur; stop = media;

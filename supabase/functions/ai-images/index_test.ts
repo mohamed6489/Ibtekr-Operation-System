@@ -2259,7 +2259,7 @@ Deno.test('phase ط3: a test campaign — image, price, clip, poll, assembly on 
   st.pieces[0].music = { src: 'none' }; st.pieces[0].voice = { mode: 'none' };
   const F = videoBridge(); const { deps, db, storage } = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES }, replies: [] });
   runStart(deps);
-  const real = () => F.bridge.calls.filter((c: any) => c.name && c.name !== 'video_models_list').map((c: any) => c.name);
+  const real = () => F.bridge.calls.filter((c: any) => c.name && c.name !== 'video_models_list' && c.name !== 'images_models_list').map((c: any) => c.name); // the live lists read aside
   const img = await vcall(deps, 'campaign', { slide: 0 });
   assertEquals([img.res.status, img.body.test, img.body.credits], [200, true, 0], JSON.stringify(img.body));
   assert(storage['marketing/' + img.body.path], 'the test image kept in the campaign\'s folder');
@@ -2302,4 +2302,124 @@ Deno.test('phase ط3: a test campaign on Higgsfield, its reference video read, a
   assertEquals([got.res.status, got.body.placed.length, got.body.clips.length], [200, 2, 2], JSON.stringify(got.body));
   assertEquals((await call(S.deps, { action: 'bridge_campaign_fetch', campaign_id: CMP }, 'jwt-mkt')).body.found, 0, 'once');
   assertEquals(F.bridge.calls.filter((x: any) => x.name && x.name !== 'video_models_list').map((x: any) => x.name), [], 'nothing asked of the real Magnific');
+});
+
+// ---------------------------------------------------------------- phase ي2 / ي3: the campaign's image tools (posts and carousels)
+// (docs/superpowers/plans/2026-12-06-campaign-media-pass.md decisions 12+ — Safwat 6 Dec: «نفس المنطق بتاع الفيديوهات … البوستات و الكاروسيل»)
+const imgSeed = (post: any, carousel: any = {}, settings: any[] = []) => { const s: any = structuredClone(MKT_SEED); const w = s.mkt_campaigns[0].state.w; Object.assign(w.media.post, post); Object.assign(w.media.carousel, carousel); s.mkt_campaigns[0].state.pieces[1].slides = [{ n: 1, idea: 'الغرزة' }, { n: 2, idea: 'القماش' }, { n: 3, idea: 'الكنبة' }]; s.settings = settings; return s; };
+const imgBridge = (o: { running?: Set<string> } = {}) => {
+  const running = o.running ?? new Set<string>(); let n = 0;
+  const tools: Record<string, (a: any) => unknown> = {
+    creations_request_upload: () => ({ url: 'https://put.test/tmp/1', path: 'tmp/1' }),
+    creations_finalize_upload: (a) => ({ identifier: 'up-' + a.fileName.replace(/\W/g, '') }),
+    simulate_cost: (a) => ({ credits: 60, payment: { userPayableCredits: a.arguments.references ? 55 : 50 } }),
+    images_generate: () => ({ creations: [{ identifier: 'im-' + (++n) }] }),
+    images_models_list: () => ({ structuredContent: { models: [] } }),
+    creations_wait: (a) => ({ creations: a.identifiers.map((id: string) => ({ identifier: id, status: running.has(id) ? 'in_progress' : 'completed', url: running.has(id) ? null : 'https://pikaso.cdnpk.net/i/' + id + '.png' })) }),
+  };
+  return { bridge: fakeBridge(tools), running };
+};
+const imgMount = (seed: any, o: { running?: Set<string>; replies?: unknown[]; env?: Record<string, string> } = {}) => {
+  const B = imgBridge({ running: o.running }); const x = setup({ seed, storage: { ...MKT_FILES }, vault: { ...LINKED }, bridge: B.bridge, replies: o.replies ?? [], env: o.env ?? {} });
+  (x.deps as any).providers = { openai: x.deps.provider, gemini: x.deps.provider };
+  (x.deps as any).sleep = async () => {};
+  (x.deps as any).fetch = (async (url: string) => (/pikaso\.cdnpk\.net/.test(url) || /woo\.test/.test(url) || /put\.test/.test(url) ? new Response(PNG as BlobPart, { status: 200, headers: { 'content-type': 'image/png' } }) : new Response('nope', { status: 404 }))) as any;
+  runStart(x.deps);
+  return { ...x, B };
+};
+const icall = (deps: any, action: string, extra: any = {}) => call(deps, { action, campaign_id: CMP, piece: 'P1', ...extra }, 'jwt-mkt');
+const NB = 'imagen-nano-banana-2-1';
+
+Deno.test('phase ي2: image_tools — the linked image tools (names only), the admin\'s default read against the catalog, the caps; marketing.create only', async () => {
+  const A = imgMount(imgSeed({}, {}, [{ section: 'ai', data: { image_campaign: { post: { type: 'text', tool: 'openai', model: 'gpt-image-2' }, carousel: { type: 'pano', tool: 'openai' } }, video_credits: { magnific: 3000 } } }]), { env: { OPENAI_API_KEY: 'sk-x' } });
+  assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-add')).res.status, 401);
+  const t = await call(A.deps, { action: 'image_tools' }, 'jwt-mkt');
+  assertEquals([t.res.status, t.body.linked], [200, ['magnific', 'space', 'openai']]);
+  assertEquals(t.body.def, { post: { type: 'text', tool: 'openai', model: 'gpt-image-2', res: null }, carousel: null }, 'OpenAI makes no panorama — no default');
+  assertEquals(t.body.caps.magnific, { cap: 3000, used: 0 });
+  assertFalse(JSON.stringify(t.body).includes('sk-x'), 'never a key');
+});
+
+Deno.test('phase ي2: image_quote — the price from the tool before «ولّد»: Magnific\'s simulate_cost on its own arguments (the ratio of the piece, its resolution, the references), OpenAI\'s fixed $, the Space free; an old campaign = no tool', async () => {
+  const A = imgMount(imgSeed({ tool: 'magnific', model: NB, res: '2k', type: 'ref' }, { tool: 'magnific', model: NB, type: 'pano' }));
+  const q = await icall(A.deps, 'image_quote');
+  assertEquals([q.res.status, q.body.tool, q.body.model, q.body.unit, q.body.amount], [200, 'magnific', NB, 'credits', 55], JSON.stringify(q.body));
+  const sc = A.B.bridge.calls.find((c: any) => c.name === 'simulate_cost');
+  assertEquals([sc.args.tool, sc.args.arguments.mode, sc.args.arguments.aspectRatio, sc.args.arguments.resolution, sc.args.arguments.references.length], ['images_generate', NB, '4:5', '2k', 3], JSON.stringify(sc.args));
+  // a carousel's panorama: the cover and its 3 slides → the wide ratio nearest to 4 squares
+  await call(A.deps, { action: 'image_quote', campaign_id: CMP, piece: 'C1', slide: -1, pano: true }, 'jwt-mkt');
+  assertEquals(A.B.bridge.calls.filter((c: any) => c.name === 'simulate_cost').at(-1).args.arguments.aspectRatio, '4:1');
+  const O = imgMount(imgSeed({ tool: 'openai', model: 'gpt-image-2', type: 'text' }), { env: { OPENAI_API_KEY: 'sk-x' } });
+  assertEquals((await icall(O.deps, 'image_quote')).body, { result: 'ok', tool: 'openai', model: 'gpt-image-2', unit: 'usd', amount: 0.17 });
+  assertEquals((await icall(imgMount(imgSeed({ tool: 'space', model: 'space' })).deps, 'image_quote')).body, { result: 'ok', tool: 'space', unit: 'free', amount: 0 });
+  assertEquals((await icall(imgMount(imgSeed({})).deps, 'image_quote')).body, { result: 'ok', tool: null });
+});
+
+Deno.test('phase ي2: campaign on a tool — a piece\'s own tool over its media type\'s (its model one that makes the type), its $ on the AI cap, the words note of «تصميم بكلام»; the Space never by «ولّد»', async () => {
+  const s = imgSeed({ tool: 'openai', model: 'gpt-image-2', type: 'text' }); s.mkt_campaigns[0].state.pieces[0].tool = 'gemini'; s.mkt_campaigns[0].state.pieces[0].model = 'gemini-2.5-flash-image';
+  const A = imgMount(s, { env: { OPENAI_API_KEY: 'sk-x', GEMINI_API_KEY: 'g-x' }, replies: [{ images: [img()], credits: null }] });
+  const r = await icall(A.deps, 'campaign');
+  assertEquals([r.res.status, r.body.result, r.body.cost_usd], [200, 'ok', 0.13], JSON.stringify(r.body));
+  assertEquals(A.asked[0].model, 'gemini-3-pro-image', 'the piece\'s tool; Nano Banana is not good at words — its Pro for «تصميم بكلام»');
+  assert(A.asked[0].prompt.includes('written clearly and correctly in the image'), 'the words note');
+  const run = A.db.rows('ai_runs').at(-1); assertEquals([run.status, run.model, run.output.provider], ['ok', 'gemini-3-pro-image', 'gemini']);
+  assertEquals((await icall(imgMount(imgSeed({ tool: 'space', model: 'space' })).deps, 'campaign')).res.status, 409);
+});
+
+Deno.test('phase ي2 / ي3: Magnific on the account — its credits on its cap, a linked slide with the one before as its first reference; an image still running = pending, campaign_fetch brings it once (the member\'s own run)', async () => {
+  const running = new Set<string>(['im-1']);
+  const s = imgSeed({}, { tool: 'magnific', model: NB, type: 'chain' }); s.mkt_campaigns[0].state.pieces[1].img = CMP + '/gen-P1-old.png';
+  const A = imgMount(s, { running });
+  const r = await call(A.deps, { action: 'campaign', campaign_id: CMP, piece: 'C1', slide: 0 }, 'jwt-mkt');
+  assertEquals([r.res.status, r.body.result, r.body.provider], [200, 'pending', 'magnific'], JSON.stringify(r.body));
+  const gen = A.B.bridge.calls.find((c: any) => c.name === 'images_generate');
+  assertEquals(gen.args.references[0].identifier, 'up-campaignref1png', 'the cover first — the chain');
+  assertEquals(A.B.bridge.calls.filter((c: any) => c.name === 'creations_finalize_upload').length, 1, 'the cover only (the carousel has no files of its own)');
+  assert(gen.args.prompt.includes('previous slide of this carousel'), 'the chain note');
+  const run = A.db.rows('ai_runs').at(-1); assertEquals([run.status, run.tool, run.credits, run.output.ref], ['pending', 'magnific', 55, 'im-1']); // Magnific's own price with the reference
+  assertEquals((await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-admin')).res.status, 404, 'another member\'s run');
+  assertEquals((await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-mkt')).body.result, 'pending');
+  running.delete('im-1');
+  const f = await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-mkt');
+  assertEquals([f.res.status, f.body.result], [200, 'ok'], JSON.stringify(f.body));
+  assert(f.body.path.startsWith(CMP + '/gen-C1-s1-') && A.storage['marketing/' + f.body.path], f.body.path);
+  assertEquals((await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-mkt')).res.status, 409, 'closed once kept');
+});
+
+Deno.test('phase ي3: a carousel\'s panorama — one wide image on the cover (gen-…-pano…), its ratio for the cover and the slides; refused on a carousel not of that type', async () => {
+  const A = imgMount(imgSeed({}, { tool: 'magnific', model: NB, type: 'pano' }));
+  const r = await call(A.deps, { action: 'campaign', campaign_id: CMP, piece: 'C1', slide: -1, pano: true }, 'jwt-mkt');
+  assertEquals([r.res.status, r.body.result], [200, 'ok'], JSON.stringify(r.body));
+  assert(/\/gen-C1-pano/.test(r.body.path), r.body.path);
+  const gen = A.B.bridge.calls.find((c: any) => c.name === 'images_generate');
+  assertEquals(gen.args.aspectRatio, '4:1'); assert(gen.args.prompt.includes('cut into 4 equal side-by-side slides'), gen.args.prompt.slice(-300));
+  const B = imgMount(imgSeed({}, { tool: 'magnific', model: NB, type: 'apart' }));
+  await call(B.deps, { action: 'campaign', campaign_id: CMP, piece: 'C1', slide: -1, pano: true }, 'jwt-mkt');
+  const g2 = B.B.bridge.calls.find((c: any) => c.name === 'images_generate'); assertEquals(g2.args.aspectRatio, '1:1', 'not a panorama type: the cover alone');
+});
+
+Deno.test('phase ي2: a test campaign — the image on the test tools in their shapes, nothing real asked, no credit, test: true', async () => {
+  const s = imgSeed({ tool: 'magnific', model: NB, type: 'ref' }); s.mkt_campaigns[0].test_used = false; s.mkt_campaigns[0].state.test = true;
+  const A = imgMount(s);
+  const q = await icall(A.deps, 'image_quote'); assertEquals([q.res.status, q.body.test, q.body.amount], [200, true, 40], JSON.stringify(q.body));
+  const r = await icall(A.deps, 'campaign'); assertEquals([r.res.status, r.body.test, r.body.credits], [200, true, 0], JSON.stringify(r.body));
+  assertEquals(A.B.bridge.calls.filter((c: any) => c.name && c.name !== 'images_models_list').length, 0, 'nothing asked of the real Magnific');
+  assert(A.db.rows('ai_runs').every((x: any) => Number(x.credits) === 0 && !x.tool));
+});
+
+Deno.test('phase ي2 (security review): Higgsfield with no price holds its reserve on its cap (never 0); campaign_fetch decides test mode by the run, not by a campaign id', async () => {
+  const s = imgSeed({ tool: 'higgsfield', model: 'higgsfield-ai/soul/v2/standard', type: 'text' }, {}, [{ section: 'ai', data: { video_usd: { higgsfield: 0.2 } } }]);
+  const A = imgMount(s, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  (A.deps as any).higgsfield = { estimate: async () => { throw new Error('no estimate for images'); }, submit: async () => 'req-1', status: async () => ({ done: false }), download: async () => ({ bytes: PNG, mime: 'image/png' }), upload: async () => 'https://d8j0ntlcm91z4.cloudfront.net/x.png' };
+  const q = await icall(A.deps, 'image_quote'); assertEquals([q.body.amount, q.body.upto], [0.3, true]);
+  const r = await icall(A.deps, 'campaign'); assertEquals([r.res.status, r.body.error], [402, 'credit_cap'], 'the cap ($0.20) stops a run its reserve ($0.30) would pass');
+  // a real (not test) pending run fetched while naming a test campaign: still on the real tools
+  const running = new Set<string>(['im-1']); const s2 = imgSeed({ tool: 'magnific', model: NB, type: 'ref' }); const B = imgMount(s2, { running });
+  const p = await icall(B.deps, 'campaign'); assertEquals(p.body.result, 'pending');
+  const run = B.db.rows('ai_runs').at(-1); assertEquals(run.output.test, undefined);
+  await B.db.from('mkt_campaigns').update({ state: { ...s2.mkt_campaigns[0].state, test: true } }).eq('id', CMP);
+  running.delete('im-1');
+  const f = await call(B.deps, { action: 'campaign_fetch', run_id: run.id, campaign_id: CMP }, 'jwt-mkt');
+  assertEquals([f.body.result, f.body.test], ['ok', undefined]);
+  assert(B.B.bridge.calls.some((c: any) => c.name === 'creations_wait' && c.accessToken === 'at-1'), 'the real bridge asked');
 });

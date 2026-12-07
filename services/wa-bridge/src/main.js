@@ -137,7 +137,7 @@ function startChannel(channel) {
             if (sent.fromMe) seen.mine += 1; else seen.in += 1;
             // a picture / a voice note / a file of a message the server just took: its bytes follow, one at a time (6 Dec). A
             // «duplicate» after a second try is the first try's own row (its answer was lost): its file was never sent
-            // «copy» = the HD copy of a picture the server already has (7 Dec): no second message — its file takes the first one's place
+            // «copy» = the HD copy of a picture the server already has (7 Dec): no second message — its file is kept beside the first one's
             if (took && took.kind === 'copy') { if (!sent.fromMe && typeof took.id === 'string' && mediaOf(wm.message)) mediaLine = mediaLine.then(() => sendMedia(sock, wm, took.id, true)); }
             else if (!sent.fromMe && took && (took.kind !== 'duplicate' || again > 0) && mediaOf(wm.message)) mediaLine = mediaLine.then(() => sendMedia(sock, wm, sent.id));
           }

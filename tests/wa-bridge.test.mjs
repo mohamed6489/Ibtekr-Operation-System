@@ -449,7 +449,7 @@ test('the HD copy of a picture names the first message, so the server keeps one 
   assert.equal('of' in inboundOf('wa2', { key: { ...key, id: 'AC0DLIGHT1' }, messageTimestamp: 1762000000, message: hd }, new Map()), false, 'never a copy of itself');
   assert.equal(historyOf('wa2', { key, messageTimestamp: 1762000002, message: hd }, new Map(), null), null);
   assert.notEqual(historyOf('wa2', { key, messageTimestamp: 1762000002, message: img }, new Map(), null), null);
-  // the bridge: a «copy» hands its file for the first message, to take the light one's place
+  // the bridge: a «copy» hands its file for the first message, kept beside the light one
   const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
   assert.match(main, /took\.kind === 'copy'[\s\S]{0,160}sendMedia\(sock, wm, took\.id, true\)/);
   assert.match(main, /replace \? \{ replace: true \} : \{\}/);

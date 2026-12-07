@@ -1351,11 +1351,20 @@
     if (p.kind === 'فيديو') return p.method === 'full' ? buildFull(p, anchor) : buildVideo(p, anchor);
     if (p.kind === 'كاروسيل') {
       const n = W.cost('carousel', p, IMGM()); const any = Object.keys(camp.busy).some((k) => k.startsWith(p.id + ':'));
+      // Safwat 7 Dec («حط زر توليد الكاروسيل ف الاول … و ضيف زر توليد كل صورة لوحدها زي الصور و الفيديوهات»): the whole carousel's
+      // button first, under the piece's head; each image (the cover too) its own «توليد» under it — not on «بانوراما» (one wide image
+      // cut into all) nor on the Space; «سلايدات متصلة» one alone takes the one before as its reference when it is there (the server's)
+      const pano = !!ipick(p) && itype(p) === 'pano';
+      const oneGen = (k) => { if (onSpace(p) || pano) return null; const t = k < 0 ? p : p.slides[k]; const busy = camp.busy[busyKey(p, k)] || any;
+        const label = t.img ? 'ولّد تاني' : 'توليد الصورة'; const attrs = { 'data-cw-gen-one': p.id + ':' + k };
+        const run = async () => { if (await genImage(p, k)) K.toast('اتولدت ' + (k < 0 ? 'صورة الغلاف' : 'الصورة ' + (k + 1)), 'success'); };
+        return ipick(p) ? fetchBtn(p, k) || icostBtn(label, p, k, 1, run, attrs, busy) : costBtn(label, W.imgRate(IMGM(), p.model), run, attrs, null, busy); };
+      const allActs = onSpace(p) ? null : ipick(p) ? itCarouselActs(p, any) : h('div', { class: 'acts-inline start' }, costBtn(p.img ? 'ولّد الكاروسيل تاني' : 'توليد الكاروسيل', n, async () => { if (await genCarousel(p)) K.toast('اتولد الغلاف و' + p.slides.length + ' صور', 'success'); }, { 'data-cw-gen': p.id }, null, any));
       return h('section', Object.assign({ class: 'card cw-piece' }, anchor), pieceHead(p),
-        h('div', { class: 'cw-grid' }, media(pv(p.img, vcls(p), 'الغلاف', camp.busy[busyKey(p, -1)]), upBtn(p, -1, 'ارفع صورة الغلاف')), h('div', { class: 'cw-fields' }, h('h3', { class: 't-h6' }, 'الغلاف'), ...fieldsFor(p, 'b-', { ideaLabel: 'فكرة الغلاف' }))),
+        allActs ? h('div', { class: 'cw-car-all', 'data-cw-car-all': p.id }, allActs) : null,
+        h('div', { class: 'cw-grid' }, media(pv(p.img, vcls(p), 'الغلاف', camp.busy[busyKey(p, -1)]), oneGen(-1), upBtn(p, -1, 'ارفع صورة الغلاف')), h('div', { class: 'cw-fields' }, h('h3', { class: 't-h6' }, 'الغلاف'), ...fieldsFor(p, 'b-', { ideaLabel: 'فكرة الغلاف' }))),
         h('h3', { class: 't-h6 cw-sub' }, 'صور الكاروسيل (' + p.slides.length + ')'),
-        h('div', { class: 'cw-slides' }, p.slides.map((s, k) => h('div', { class: 'cw-slide' }, h('div', { class: 'cw-grid' }, media(pv(s.img, vcls(p), 'صورة ' + (k + 1), camp.busy[busyKey(p, k)]), upBtn(p, k, 'ارفع صورة ' + (k + 1))), h('div', { class: 'cw-fields' }, h('b', null, 'صورة ' + (k + 1)), ...fieldsFor(p, 'b-', { k, target: s, caption: false, ideaLabel: 'فكرة الصورة' })))))),
-        onSpace(p) ? null : ipick(p) ? itCarouselActs(p, any) : h('div', { class: 'acts-inline start' }, costBtn(p.img ? 'ولّد الكاروسيل تاني' : 'توليد الكاروسيل', n, async () => { if (await genCarousel(p)) K.toast('اتولد الغلاف و' + p.slides.length + ' صور', 'success'); }, { 'data-cw-gen': p.id }, null, any)));
+        h('div', { class: 'cw-slides' }, p.slides.map((s, k) => h('div', { class: 'cw-slide' }, h('div', { class: 'cw-grid' }, media(pv(s.img, vcls(p), 'صورة ' + (k + 1), camp.busy[busyKey(p, k)]), oneGen(k), upBtn(p, k, 'ارفع صورة ' + (k + 1))), h('div', { class: 'cw-fields' }, h('b', null, 'صورة ' + (k + 1)), ...fieldsFor(p, 'b-', { k, target: s, caption: false, ideaLabel: 'فكرة الصورة' })))))));
     }
     const n = W.cost('image', p, IMGM()); const busy = camp.busy[busyKey(p, null)];
     return h('section', Object.assign({ class: 'card cw-piece' }, anchor), pieceHead(p), h('div', { class: 'cw-grid' }, media(pv(p.img, vcls(p), null, busy),

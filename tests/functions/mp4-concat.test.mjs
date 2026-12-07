@@ -4,7 +4,9 @@ import { concatMp4, mp4Info } from '../../supabase/functions/_shared/mp4-concat.
 // Safwat 7 Dec («متسخدمش ماجنفيك»): a video of another tool than Magnific is put together on our own server — the clips remuxed one
 // after the other. The fixtures (tests/fixtures/mp4, made by ffmpeg — 64×112, 12 fps, 1 s): a · b H.264 High with B-frames + AAC,
 // moov first · c another video timescale (15360) and its moov at the end · d H.264 Baseline (another codec setup, no B-frames) ·
-// e no sound · f fragmented.
+// e no sound · f fragmented · g / h Seedance's shape (24 fps on a 12288 timescale with an edit 0.33 ms past the last picture, 32 kHz
+// AAC LC 82 ms shorter than the pictures — g mono, h stereo; ffmpeg: testsrc2 64×112 24 fps 25 frames + a 0.96 s sine, libx264 High
+// -bf 2, aac -ac 1 / 2).
 const F = (n) => new Uint8Array(readFileSync(new URL('../fixtures/mp4/' + n + '.mp4', import.meta.url)));
 
 const u32 = (b, o) => b[o] * 16777216 + ((b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]);
@@ -35,7 +37,9 @@ test('two clips of one setup: one file, moov before mdat, every sample of both i
   assert.deepEqual(io.tracks.map((t) => t.handler), ['vide', 'soun']);
   io.tracks.forEach((t, i) => {
     assert.equal(t.samples, ia.tracks[i].samples + ib.tracks[i].samples, t.handler + ' samples');
-    assert.equal(t.media, ia.tracks[i].media + ib.tracks[i].media, t.handler + ' media time');
+    // the sound's last frame is listed shorter than it plays (546 of 1024 — ffmpeg's remainder): in a cut it is as long as it plays
+    const whole = (x) => (t.handler === 'soun' ? Math.ceil(x.media / 1024) * 1024 : x.media);
+    assert.equal(t.media, whole(ia.tracks[i]) + whole(ib.tracks[i]), t.handler + ' media time');
     assert.equal(t.entries, 1, t.handler + ': the bitrate notes are not a second sample entry');
     assert.equal(t.edits, 2, t.handler + ': one edit a clip (the start delay kept)');
   });
@@ -77,17 +81,51 @@ test('a clip without sound: the cut keeps the picture only; one clip = that clip
   assert.throws(() => concatMp4([a, F('f')]), /mp4: fragmented/);
 });
 
-// where ffmpeg is installed (the cloud container — CI may not have it): every cut decodes with no error, at the length of its clips
+test("Seedance's shape: no picture edit past its clip's last picture, the sound to the pictures' end on its own frames (silent frames where short), nothing drifting", () => {
+  for (const set of [['g', 'g'], ['h', 'h', 'h'], ['g', 'g', 'g', 'g']]) {
+    const clips = set.map(F); const out = concatMp4(clips); const io = mp4Info(out); const ig = mp4Info(clips[0]);
+    const v = io.tracks.find((t) => t.handler === 'vide'); const s = io.tracks.find((t) => t.handler === 'soun');
+    assert.equal(io.movieTs, 32000, 'the movie on the sound\'s own rate');
+    // pictures: each clip's edit ends on its last picture (12800 units of 12288 after its 1024 delay), never 1042 ms rounded up
+    v.elst.forEach((e) => assert.ok(e.seg * 12288 / 32000 <= 12800, set.join('+') + ': a picture edit past its clip (' + e.seg + ')'));
+    // sound: every edit stops on a frame (its start is one), and where the sound got to stays within half a frame of the pictures
+    let pics = 0; let snd = 0;
+    v.elst.forEach((e, i) => {
+      pics += e.seg; snd += s.elst[i].seg;
+      assert.equal((s.elst[i].media + s.elst[i].seg) % 1024, 0, set.join('+') + ': sound edit ' + i + ' stops inside a frame');
+      assert.ok(Math.abs(snd - pics) <= 512, set.join('+') + ': the sound ' + (snd - pics) + ' units off the pictures after clip ' + (i + 1));
+    });
+    // the silent frames: each clip's own sound samples, then the frames it needed (2 or 3 of 32 ms for its 82 ms) — the same bytes
+    const sv = ig.tracks.find((t) => t.handler === 'soun'); const pad = s.samples - set.length * sv.samples;
+    assert.ok(pad >= 2 * set.length && pad <= 3 * set.length, set.join('+') + ': ' + pad + ' silent frames for ' + set.length + ' clips');
+    const got = samples(out, 'soun'); const own = samples(clips[0], 'soun'); const frame = got[own.length];
+    assert.ok(frame.length < 12 && got.slice(own.length, own.length + 2).every((x) => eq(x, frame)), 'one small silent frame repeated');
+    assert.equal(frame[0] >> 5, set[0] === 'h' ? 1 : 0, 'a channel pair for stereo, a single channel for mono');
+  }
+});
+
+// where ffmpeg is installed (the cloud container — CI may not have it): every cut decodes with no error and no warning, at the length
+// of its clips, every picture as its clip's own, and the sound exactly as long as its edits say (no frame an edit cut played whole)
 const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-test('ffmpeg decodes every cut with no error, its duration the sum of its clips', { skip: !ffmpeg && 'no ffmpeg here' }, () => {
+const probe = (p, what) => spawnSync('ffprobe', ['-v', 'error', ...what, '-of', 'csv=p=0', p], { encoding: 'utf8' }).stdout.trim();
+const md5s = (p) => spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', p, '-map', '0:v', '-f', 'framemd5', '-'], { encoding: 'utf8' }).stdout.split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').pop().trim());
+test('ffmpeg decodes every cut with no error or warning, its duration the sum of its clips, its pictures theirs, its sound as long as its edits', { skip: !ffmpeg && 'no ffmpeg here' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'mp4cat-'));
   try {
-    for (const set of [['a', 'b'], ['a', 'b', 'c'], ['a', 'd'], ['a', 'e'], ['d', 'a']]) {
-      const p = join(dir, set.join('') + '.mp4'); writeFileSync(p, concatMp4(set.map(F)));
-      const dec = spawnSync('ffmpeg', ['-v', 'error', '-i', p, '-f', 'null', '-'], { encoding: 'utf8' });
+    for (const n of 'abcdegh') writeFileSync(join(dir, n + '.mp4'), F(n));
+    for (const set of [['a', 'b'], ['a', 'b', 'c'], ['a', 'd'], ['a', 'e'], ['d', 'a'], ['g', 'g'], ['h', 'h', 'g'], ['g', 'g', 'g', 'g']]) {
+      const p = join(dir, 'cut-' + set.join('') + '.mp4'); const out = concatMp4(set.map(F)); writeFileSync(p, out);
+      const dec = spawnSync('ffmpeg', ['-nostdin', '-v', 'warning', '-i', p, '-f', 'null', '-'], { encoding: 'utf8' });
       assert.equal(dec.stderr.trim(), '', set.join('+') + ': ' + dec.stderr);
-      const dur = Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p], { encoding: 'utf8' }).stdout);
-      assert.ok(Math.abs(dur - set.length) < 0.05, set.join('+') + ' lasts ' + dur);
+      const dur = Number(probe(p, ['-show_entries', 'format=duration'])); const want = set.reduce((x, n) => x + Number(probe(join(dir, n + '.mp4'), ['-show_entries', 'format=duration'])), 0);
+      assert.ok(Math.abs(dur - want) < 0.05, set.join('+') + ' lasts ' + dur + ', its clips ' + want);
+      assert.deepEqual(md5s(p), set.flatMap((n) => md5s(join(dir, n + '.mp4'))), set.join('+') + ': every picture as its clip decodes it');
+      const s = mp4Info(out).tracks.find((t) => t.handler === 'soun');
+      if (s) {
+        const pcm = spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', p, '-map', '0:a', '-f', 's16le', '-ac', '1', '-'], { maxBuffer: 1 << 26 }).stdout;
+        const heard = s.elst.reduce((x, e) => x + e.seg, 0) * s.timescale / mp4Info(out).movieTs;
+        assert.ok(Math.abs(pcm.length / 2 - heard) < 2, set.join('+') + ': ' + pcm.length / 2 + ' sound samples decoded, the edits say ' + heard);
+      }
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

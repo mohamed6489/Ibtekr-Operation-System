@@ -993,3 +993,23 @@ div.nr-tog{cursor:default}
 .prov-video .bad{color:var(--color-orange-text)}
 @media (max-width:767px){.vs-tools{grid-template-columns:1fr}}
 @media (pointer:coarse){.vs-tool-a .btn,.prov-video .btn{min-height:44px}}
+
+/* «الربط بالمنصات › شركات الشحن» (الشحن، التاسك 2 — صفوت 7 ديسمبر): كارت لكل شركة باللوجو والاسم والنوع ولينك التتبع والحساب ومفتاح «شغّالة» */
+.shipco-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;min-width:0}
+.shipco{display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border:1px solid var(--color-border-subtle);border-radius:10px;background:var(--color-bg-container);box-shadow:var(--shadow-card)}
+.shipco.off{opacity:.78}
+.shipco-h{display:flex;align-items:center;gap:10px;min-width:0}
+.shipco-t{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+.shipco-t b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shipco-tags{display:flex;flex-wrap:wrap;gap:6px}
+.shipco-logo{flex:none;border-radius:8px;object-fit:cover;background:var(--color-bg-base);border:1px solid var(--color-border-subtle)}
+.shipco-mono{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;font-weight:700;font-size:18px;color:var(--color-text-on-brand);background:var(--color-brand-default)}
+.shipco-logo-row .shipco-mono{width:40px;height:40px;font-size:16px}
+.shipco-kv{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px}
+.shipco-kv dt{color:var(--color-text-secondary)}
+.shipco-kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.shipco-kv a{color:var(--color-brand-default)}
+.shipco-f{margin-top:auto;padding-top:8px;border-top:1px solid var(--color-border-subtle)}
+.shipco-logo-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+@media (max-width:767px){.shipco-grid{grid-template-columns:1fr}}
+@media (pointer:coarse){.shipco-logo-row .btn{min-height:44px}}

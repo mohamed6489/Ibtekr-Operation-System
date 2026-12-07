@@ -952,7 +952,7 @@ Deno.test('campaign_edit (decision 9): the piece\'s current image edited by the 
 });
 
 // ---------------------------------------------------------------- phase 9.5.5: the video through the bridge (decisions 57–64)
-const VID_SEED = { ...SEED, mkt_campaigns: [{ id: CMP, name: 'فيديو الشتا', archived_at: null, state: { w: { goal: 'منتج جديد', idea: 'كولكشن الشتا', media: { video: { notes: 'نور عصاري', use: [], ref: [] } } },
+const VID_SEED = { ...SEED, mkt_campaigns: [{ id: CMP, name: 'فيديو الشتا', archived_at: null, state: { w: { goal: 'منتج جديد', idea: 'كولكشن الشتا', media: { video: { notes: 'نور عصاري', use: [], ref: [], voice: 'upload' } } },
   pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'seedance-2.5', dur: 10, method: 'separate', sceneCount: 2, idea: 'المخدة في القعدة',
     scenes: [{ n: 1, d: 5, idea: 'لقطة قريبة', cam: 'زوم بطيء', img: CMP + '/gen-V1-s1-a.png' }, { n: 2, d: 5, idea: 'القعدة', cam: 'ثابتة', img: CMP + '/gen-V1-s2-a.png' }] }, { id: 'P1', kind: 'بوست', n: 1 }] } }], mkt_video_jobs: [] };
 const VID_FILES = { ['marketing/' + CMP + '/gen-V1-s1-a.png']: PNG, ['marketing/' + CMP + '/gen-V1-s2-a.png']: PNG, ['marketing/' + CMP + '/vid-V1-up1-x.mp3']: new Uint8Array([73, 68, 51, 4]) };
@@ -1815,6 +1815,10 @@ Deno.test('fal.ai in the campaign (video tools B): linked by its key and not pau
   const q = await vcall(A.deps, 'video_quote');
   assertEquals([q.body.tool, q.body.model, q.body.unit, q.body.amount, q.body.seconds], ['fal', 'fal-ai/kling-video/v3/pro/image-to-video', 'usd', 1.12, [5, 5]]);
   assertEquals((await vcall(mount(seed('fal-ai/kling-video/v3/pro/image-to-video', 'native')).deps, 'video_quote')).body.amount, 1.68);
+  // Safwat 7 Dec: the model's own sound unless a voice-over is uploaded — no choice saved and the old «eleven» are the model's sound
+  const noVoice = seed('fal-ai/kling-video/v3/pro/image-to-video'); delete noVoice.mkt_campaigns[0].state.w.media.video.voice;
+  assertEquals((await vcall(mount(noVoice).deps, 'video_quote')).body.amount, 1.68);
+  assertEquals((await vcall(mount(seed('fal-ai/kling-video/v3/pro/image-to-video', 'eleven')).deps, 'video_quote')).body.amount, 1.68);
   // a clip: the key frame by a signed link, the family's input, $0.56 reserved on the AI budget, the run marked fal.ai
   const c = await vcall(A.deps, 'video_clip', { scene: 1 });
   assertEquals([c.res.status, c.body.job.kind, c.body.job.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.audio, c.body.job.data.duration], [200, 'clip', 'running', 'fal', 'fal-ai/kling-video/v3/pro/image-to-video', false, 5], JSON.stringify(c.body));

@@ -103,7 +103,6 @@
       P('fal.ai', 'API', 'مقاطع الكامبين من موديلات كتير (Kling · Seedance · Veo · Grok)', 'الاتجاهين', { key: 'fal', state: keyState(raw, 'fal') }), // video tools phase B
       P('Runway', 'API', 'مقاطع الكامبين بموديلات Runway وغيرها بكريدته', 'الاتجاهين', { key: 'runway', state: keyState(raw, 'runway') }), // video tools phase D
       P('Kling', 'API', 'مقاطع الكامبين بموديلات Kling من مصدرها بـ Units باقاته', 'الاتجاهين', { key: 'kling', state: keyState(raw, 'kling') }), // video tools phase E
-      P('ElevenLabs', 'API', 'الفويس أوفر', 'الاتجاهين', { key: 'elevenlabs', state: keyState(raw, 'elevenlabs') }),
       P('Magnific (الجسر)', 'MCP', 'فيديو الكامبين بحسابك — Seedance / Kling', 'الاتجاهين', { state: imgParts[1].state })];
     sys.push({ id: 'video', glyph: 'video', name: 'الفيديو والصوت', now: vidParts.find((p) => p.state === 'on')?.name || 'مش مربوط', job: 'ريلز الكامبينات والفويس أوفر', imp: 1, state: groupState(vidParts, null), pauseKeys: ['higgsfield', 'fal', 'runway', 'kling', 'elevenlabs'], link: 'ai', swap: 'video',
       stops: 'فيديو وصوت الـ AI بس', parts: vidParts });

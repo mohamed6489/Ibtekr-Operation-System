@@ -305,7 +305,7 @@
   // what the campaign's tool may not do, and who does it (decision 4): the voice-over on ElevenLabs (its own key) or through Magnific
   // (the linked account's credits — ElevenLabs inside), the music on the account's credits (Lyria); the cut and the mixes cost no credits
   const HELPERS = freeze({
-    voice: freeze([freeze({ id: 'eleven', name: 'ElevenLabs (بمفتاحه)', unit: 'usd', link: 'elevenlabs' }), freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
+    voice: freeze([freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
     music: freeze([freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
     // decision 34: the cut and the mixes (the clips together, the voice and the music over them) — on Magnific's account, whatever the tool
     cut: freeze([freeze({ id: 'magnific', name: 'Magnific (بكريدت الحساب)', unit: 'credits', link: 'magnific' })]),
@@ -314,7 +314,7 @@
   // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط»): the card of «الإعدادات › الربط
   // بالمنصات» each account (a tool's or a helper's link) is linked from — a test holds them to _shared/settings-link.js CARDS, and a new
   // tool's account must have its card here
-  const LINKS = freeze({ magnific: 'Magnific', higgsfield: 'Higgsfield', gemini: 'Gemini (Google)', fal: 'fal.ai (فيديو)', runway: 'Runway (فيديو)', kling: 'Kling (فيديو)', elevenlabs: 'ElevenLabs' });
+  const LINKS = freeze({ magnific: 'Magnific', higgsfield: 'Higgsfield', gemini: 'Gemini (Google)', fal: 'fal.ai (فيديو)', runway: 'Runway (فيديو)', kling: 'Kling (فيديو)' });
 
   // ---- the live lists (phase ح — decision 56): a tool with `live` takes its models from its source's list once one is set (the server
   // reads Magnific's video_models_list, the page gets it in video_tools); a list that does not hold leaves the catalog's own
@@ -470,7 +470,7 @@
     const ways = toolWays(d.tool); if (!ways.length) return null;
     const way = ways.includes(d.way) ? d.way : ways.includes('image') ? 'image' : ways[0];
     const mdl = modelFor(d.tool, way, typeof d.model === 'string' ? d.model : ''); if (!mdl) return null;
-    return { way, tool: d.tool, model: mdl, size: SIZES.includes(d.size) ? d.size : '9:16', voice: d.voice === 'native' && audio(d.tool, mdl) ? 'native' : 'eleven' };
+    return { way, tool: d.tool, model: mdl, size: SIZES.includes(d.size) ? d.size : '9:16', voice: 'native' }; // Safwat 7 Dec: the model's own sound by default — a voice-over of one's own is uploaded in the campaign
   }
 
   // phase ط1 (Safwat 6 Dec — «هنشيل كله و نسيب ماكنفيج بكريديت و ماكنفيج من غير كريتيدت و هيكسفيلد»; decision 65): the tools the

@@ -1,0 +1,81 @@
+/* «التتبع» — the orders page's third tab (Safwat 7 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md, task 3, decisions 1, 2,
+   7, 8). Not a block: the orders page (block 29, in its shadow root) gives the tab a <slot name="trk">, and this file draws the tab in a light
+   child of the page's host — so the kit's cards, «تخصيص التقارير», the table's search / filter / columns all work here as on any page.
+     · the cards (IBTracking.CARDS): كل الشحنات · مستني المندوب · في الطريق · خرجت للتوصيل · متأخر / مشكلة · اتسلّمت الأسبوع ده ·
+       مرتجع · ضاعت / اتلغت — a click filters the table (a second click shows all again); hidden / ordered in «تخصيص التقارير»
+     · the table: the order (opens its popup) · the customer (name only) · the company (its logo) · the tracking number (its link from the
+       company's card) · the stage (its shown name from «مراحل الشحن», else the company's own word) · since when · the company's word
+     · finished shipments stay to the end of their week (IBTracking.keep), then go.
+   IBTrackView.mount(host)  makes / returns the slotted child;  IBTrackView.render()  draws it (the orders page calls it on the tab). */
+(function () {
+  'use strict';
+  const U = () => window.IBUI; const K = () => window.IBKit; const T = () => window.IBTracking; const S = () => window.IBShipping;
+  const h = (...a) => U().h(...a);
+  const KEY = 'orders:trk';
+  let el = null; let card = 'all'; let shipAsked = false;
+
+  function mount(host) {
+    if (el && el.isConnected) return el;
+    if (!host) return null;
+    el = document.createElement('div'); el.className = 'trk-root'; el.setAttribute('slot', 'trk'); el.setAttribute('dir', 'rtl'); el.setAttribute('data-trk', ''); el.hidden = true;
+    host.appendChild(el); return el;
+  }
+  const stageLabel = (r) => (r.stage ? (S() ? S().stageName(r.stage) : r.stage) : (r.carrier_state || '—'));
+  const TONE = { label: 'neutral', waiting: 'neutral', picked: 'info', transit: 'info', out: 'info', delivered: 'success', failed: 'orange', returning: 'gold', returned: 'neutral', lost: 'error', cancelled: 'neutral' };
+  const companyOf = (r) => { const c = S() ? S().get(r.company) : null; return c || { id: r.company, name: r.company === 'bosta' ? 'بوسطة' : r.company, logo: '' }; };
+  const linkOf = (r) => r.link || (S() ? S().linkOf(r.company, r.tracking) : '');
+  const openOrder = (id) => { const O = window.OrdersApp; if (O && O.details) O.details(String(id)); };
+
+  function cardEl(def, n, on) {
+    const tile = U().KpiTile({ label: def.label, value: K().n0(n), note: def.note });
+    tile.classList.add('trk-card'); if (on) tile.classList.add('on');
+    tile.setAttribute('data-trk-card', def.id); tile.setAttribute('role', 'button'); tile.setAttribute('tabindex', '0'); tile.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const pick = () => { card = card === def.id ? 'all' : def.id; render(); };
+    tile.addEventListener('click', pick);
+    tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    return tile;
+  }
+  function row(r, now) {
+    const o = T().nameOf(r.order_id); const c = companyOf(r); const link = linkOf(r); const days = T().daysIn(r, now);
+    const stuck = T().stuck(r, now);
+    return h('tr', { 'data-trk-row': r.order_id },
+      h('td', null, h('button', { type: 'button', class: 'trk-order', 'data-trk-order': r.order_id, onClick: () => openOrder(r.order_id) }, h('bdi', null, 'IB-' + r.order_id))),
+      h('td', null, o && o.name ? o.name : '—'),
+      h('td', null, h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name)),
+      h('td', null, r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
+      h('td', null, K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r))),
+      h('td', null, h('span', { class: stuck ? 'trk-stuck' : '' }, days === 0 ? 'النهارده' : days === 1 ? 'من يوم' : 'من ' + K().n0(days) + ' يوم'), stuck ? h('span', { class: 'sr-only' }, ' — واقفة') : null),
+      h('td', null, r.carrier_state ? h('bdi', null, r.carrier_state) : '—'));
+  }
+  function body() {
+    const all = T().list(); const now = Date.now(); const n = T().counts(all, now);
+    const shown = card === 'all' ? all : all.filter((r) => T().cardsOf(r, now).includes(card));
+    const cards = h('div', { class: 'cards trk-cards' }, T().CARDS.map((d) => cardEl(d, n[d.id] || 0, card === d.id && d.id !== 'all')));
+    const head = ['الأوردر', 'العميل', 'شركة الشحن', 'رقم التتبع', 'المرحلة', 'في المرحلة دي', 'كلمة الشركة'];
+    const table = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, head.map((x) => h('th', null, x)))), h('tbody', null, shown.map((r) => row(r, now))));
+    const def = T().CARDS.find((d) => d.id === card) || T().CARDS[0];
+    const empty = all.length ? 'مفيش شحنات في «' + def.label + '»' : 'مفيش شحنات للعملاء دلوقتي';
+    const sec = K().TableSection({ title: 'الشحنات', noun: ['شحنة', 'الشحنات'], count: [shown.length, all.length], when: card === 'all' ? null : def.label,
+      actions: card === 'all' ? null : [U().Button({ type: 'text', size: 'sm', label: 'كل الشحنات', attrs: { 'data-trk-all': '' }, onClick: () => { card = 'all'; render(); } })],
+      body: shown.length ? h('div', { class: 'scroll-x' }, table) : K().Empty(empty, all.length ? 'اختار كارت تاني أو «كل الشحنات».' : 'أول ما أوردر ياخد بوليصة بوسطة أو شحنة يدوية بيظهر هنا بمرحلته.') });
+    return [cards, sec];
+  }
+  function render() {
+    if (!el || el.hidden || !T()) return;
+    const st = T().state(); if (st === 'idle') { T().ensure(); }
+    if (S() && !S().ready() && !shipAsked) { shipAsked = true; S().load(); } // the companies' names, logos and links (ib:shipping redraws)
+    const head = h('div', { class: 'trk-head' }, h('p', { class: 't-small help' }, 'الشحنات للعملاء بمراحلها — من بوسطة كل 30 دقيقة (وأول ما بوسطة تبلّغ) ومن الشحن اليدوي. اللي خلصت بتفضل لحد آخر الأسبوع.'),
+      K().PanelButton ? K().PanelButton(KEY, 'الأوردرات — التتبع', () => el, render) : null);
+    const kids = st === 'ready' ? body() : st === 'error' ? [K().Empty('معرفناش نحمّل الشحنات', 'جرّب تاني بعد شوية.', U().Button({ type: 'default', label: 'إعادة المحاولة', onClick: () => { T().load(); } }))] : [K().Empty('بنحمّل الشحنات…', 'لحظة واحدة')];
+    el.replaceChildren(head, ...kids);
+    if (st === 'ready') setTimeout(() => { if (!el || el.hidden) return; quiet(() => K().sweepColumns(el)); quiet(() => K().applyPanelPrefs(KEY, el)); }, 0);
+  }
+  const quiet = (fn) => { try { return fn(); } catch (e) { return undefined; } };
+  function show(on) { if (!el) return; const was = el.hidden; el.hidden = !on; if (on && was) render(); }
+
+  document.addEventListener('ib:tracking', () => render());
+  document.addEventListener('ib:shipping', () => render());
+  document.addEventListener('ib:settings', () => render());
+
+  window.IBTrackView = { mount, render, show, card: () => card, setCard: (id) => { card = id || 'all'; render(); } };
+})();

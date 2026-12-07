@@ -3532,3 +3532,7 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 
 `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 39. `app/js/adapter/autoreply.js` بس: `load` من غير عضو داخل
 مابيقولش `ready`. النشر: الدمج بس (workflow «Deploy») + رفريش. اتأكد: افتح «الرد الآلي» واعمل رفريش وانت عليها — الكروت بترجع.
+
+#### 2.7.246 الكامبين — صور الفيديو على أداة الفيديو المختارة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 37)
+1. `ai-images` من الفرع (`deploy-functions.yml` بـ `function=ai-images`) — صورة مشهد / لقطة لفيديو على Higgsfield بتتعمل بصور Higgsfield، وعلى Magnific بحساب Magnific (مش Magnific API).
+2. الدمج (الصفحة). اتأكد من غير صرف: كامبين «خليها اختبار» بفيديو على Higgsfield → «توليد صورة المشهد» = بوب أب سعر Higgsfield من غير سطر Magnific API.

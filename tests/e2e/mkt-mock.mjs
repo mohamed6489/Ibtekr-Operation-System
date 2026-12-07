@@ -862,7 +862,8 @@ function mktAi(c, b) {
   const req = parsed.req; const camp = campaign(req.campaignId); if (!camp) return json(404, { error: 'not_found' });
   const t = campaignTarget(camp.state, req.piece, req.slide); if (!t) return json(400, { error: 'bad_request', field: 'piece' });
   const md = t.kind === 'كاروسيل' ? camp.state.w.media.carousel : t.kind === 'بوست' ? camp.state.w.media.post : null;
-  const pk = md && t.kind !== 'فيديو' ? IT.pickOf(t.piece, md) : null;
+  const vmd = camp.state.w.media.video || {}; // Safwat 7 Dec: a video's frames on the image side of its own video tool (the server's imagePickOf)
+  const pk = t.kind === 'فيديو' ? (vmd.tool ? IT.framePickOf(vmd.tool, camp.state.w.media.post) : null) : md ? IT.pickOf(t.piece, md) : null;
   const isTest = camp.state.test === true;
   const pano = pk && b.pano === true && t.kind === 'كاروسيل' && req.slide === -1 && IT.typeOf('carousel', md.type) === 'pano' ? 1 + (t.piece.slides || []).length : null;
   if (b.action === 'image_quote') {
@@ -879,8 +880,8 @@ function mktAi(c, b) {
     if (pk.tool === 'space') return json(409, { error: 'space' });
     const ed = b.action === 'campaign_edit'; if (ed && !campaignPathOk(camp.id, t.target.img)) return json(400, { error: 'bad_request', field: 'image' });
     if (!(IMT.linked || []).includes(pk.tool)) return json(503, { error: 'not_configured', configured: false, provider: pk.tool });
-    H.calls[H.calls.length - 1].tool = pk.tool; H.calls[H.calls.length - 1].pickModel = pk.model; H.calls[H.calls.length - 1].pano = pano; H.calls[H.calls.length - 1].type = md.type || null;
-    H.seq += 1; const path = pano && !ed ? campaignGenPath(camp.id, req.piece, null, 'panomk' + H.seq, 'png', false) : campaignGenPath(camp.id, req.piece, req.slide, 'mk' + H.seq, 'png', ed);
+    H.calls[H.calls.length - 1].tool = pk.tool; H.calls[H.calls.length - 1].pickModel = pk.model; H.calls[H.calls.length - 1].pano = pano; H.calls[H.calls.length - 1].type = md ? md.type || null : pk.type;
+    H.seq += 1; const gp0 = pano && !ed ? campaignGenPath(camp.id, req.piece, null, 'panomk' + H.seq, 'png', false) : campaignGenPath(camp.id, req.piece, req.slide, 'mk' + H.seq, 'png', ed); const path = req.end ? gp0.replace('/gen-', '/end-') : gp0;
     if (H.imgPending && (pk.tool === 'magnific' || pk.tool === 'higgsfield')) { H.imgRuns[H.seq] = { by: u.id, tool: pk.tool, path }; return json(200, { result: 'pending', run_id: H.seq, provider: pk.tool, ...(isTest ? { test: true } : {}) }); }
     H.objects.set(path, { type: 'image/png', size: 68, by: u.id });
     return json(200, { result: 'ok', bucket: 'marketing', path, paths: [path], credits: 0, run_id: H.seq, ...(isTest ? { test: true } : {}) });

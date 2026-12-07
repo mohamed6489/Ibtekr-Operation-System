@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 import { cairoDay } from './cairo.mjs';
+import { AR_SEED } from './ar-mock.mjs';
 
 // The teacher's tours walked as a member would (tests/e2e/teacher-tours.spec.mjs and dec1-phase5.spec.mjs): each step's thing is on the
 // screen and doing it brings the next — presses, a field the tour rings filled, rows ticked, a card looked at («التالي»). Nothing here
@@ -129,7 +130,8 @@ export async function setup(page, more) {
     quickActions: [{ id: '9a000000-0000-4000-8000-000000000001', name: 'أوردرات مستنية تأكيد', link: '#orders', icon: 'link', scope: 'all', role_id: null, owner: null, active: true, sort: 1 }],
     mktAiAgentsMore: [{ id: 'c_0000000001', name: 'مساعد المنتجات', icon: 'package', perm: 'products.view', sees: ['products'], role: null, builtin: false }],
     // «الرد الآلي» (2026-12-06-teacher-everything.md phase 2): a message the system learned from (its «راجع اللي اتعلّمه»)
-    autoreply: { learned: [{ id: 1, aud: 'customers', message: 'عندكم شحن للصعيد؟', how: 'human', reply: 'أيوه بنشحن لكل المحافظات', suggestion: { kind: 'reply', words: ['شحن للصعيد'] } }] }, ...(more || {}),
+    // (and the auto-reply enabled for the three tabs — a tab it isn't enabled for has its switches shut, and «ar.toggle» walks one)
+    autoreply: { settings: { ...AR_SEED.settings, liveFor: ['customers', 'makers', 'team'] }, learned: [{ id: 1, aud: 'customers', message: 'عندكم شحن للصعيد؟', how: 'human', reply: 'أيوه بنشحن لكل المحافظات', suggestion: { kind: 'reply', words: ['شحن للصعيد'] } }] }, ...(more || {}),
     notifTree: { sections: [{ id: 'e0000000-0000-4000-8000-000000000001', parent_id: null, name: 'الأوردرات', sort: 0 }, { id: 'e0000000-0000-4000-8000-000000000002', parent_id: 'e0000000-0000-4000-8000-000000000001', name: 'متأخرة', sort: 0 }],
       rules: [{ id: 'e0000000-0000-4000-8000-000000000101', section_id: 'e0000000-0000-4000-8000-000000000002', name: 'أوردرات متأخرة', element: 'orders', type: 'delay', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], mode: 'single', conds: [] }] } });
   mock.acc.acc_expenses.push({ id: 90, on_date: day, direction: 'withdraw', category: 'المصروفات', beneficiary: 'إيجار', beneficiary_other: true, amount: 900, note: null, sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: day + 'T08:00:00Z', voided_at: null });

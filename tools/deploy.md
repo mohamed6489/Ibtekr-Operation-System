@@ -3482,3 +3482,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **الدمج** (workflow «Deploy» بينشر `app/`)، وكل عضو فاتح صندوق الرسايل يعمل رفريش مرة.
 2. **التأكد:** رسالة تيجي والشات مفتوح = الشات مايطلعش لفوق وينزل؛ وصورة من رقم QR = تظهر الصورة على طول من غير «[صورة]» قبلها (بعد ثواني من وصولها).
 3. **الرجوع:** revert للـ commit.
+
+#### 2.7.238 ملفات الشات الواردة بتتمسح بعد 3 أيام (صفوت 7 ديسمبر — «3 ايام»، `0234`)
+الخطة `docs/superpowers/plans/2026-12-07-cs-media-expire.md`.
+1. **طبّق `0234_cs_media_expire.sql`** (دوال بس: `cs_media_keep_days` / `cs_media_expired` / `cs_media_expired_done` — الأخيرتين `service_role` بس). اتأكد (قراية): `select public.cs_media_keep_days();` ← `3`.
+2. **انشر `notify`** («Deploy functions») — قبل `0234` الخطوة ولا حاجة.
+3. **ادمج** — الصفحة: الرسالة اللي ملفها اتمسح بتتعرض «… — الملف اتمسح (ملفات الشات بتتحفظ 3 أيام)».
+4. **التأكد بعد ساعة (قراية):** `select value from sync_state where key = 'cs_media_expire';` ← `files` / `messages` أعداد، و`select count(*) from storage.objects where bucket_id = 'cs-media' and name like 'inbound/%' and created_at < now() - interval '3 days';` ← `0`.
+5. **الرجوع:** revert وانشر `notify` — المسح بيقف، واللي اتمسح مابيرجعش (الأصل على موبايل الواتساب).
+

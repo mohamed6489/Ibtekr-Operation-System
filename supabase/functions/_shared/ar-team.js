@@ -61,7 +61,27 @@ export const TEAM_ASKS = {
     m('new', 'جديدة', 'new', /جديد|new/), m('resolved', 'اتحلّت', 'resolved', /اتحل|resolved/), m('closed', 'اتقفلت', 'closed', /اتقفل|closed/), m('late', 'متأخرة', 'late', /متأخر|late/)] },
   'team.state': { perm: null },
   'mine.personal': { perm: null, def: 'unread', modes: [m('unread', 'مش مقروءة', 'unread', /مش مقروء|unread|جديد/), m('all', 'كلها', 'all', /كل|all/)] },
+  // ---- 4c2 (decision 30): the money — the accounts page's own view permission (P = without «المرتبات», as the page), the salaries'
+  // sheet by sensitive.salaries (F only), a product's maker price by sensitive.commission (F only — else only its selling price)
+  'makers.accounts': { perm: 'accounts.view', need: 'maker' },
+  'accounts.sales': { perm: 'accounts.view' },
+  'accounts.expenses': { perm: 'accounts.view' },
+  'accounts.payroll': { perm: 'sensitive.salaries', full: true },
+  'accounts.subs': { perm: 'accounts.view', def: 'due', modes: [
+    m('due', 'قرب يتجدد', 'renewing soon', /يتجدد|التجديد|تجديد|renew/), m('withdraw', 'اتدفع', 'paid', /اتدفع|دفعنا|اتحول|paid/)] },
+  'accounts.ads': { perm: 'accounts.view' },
+  'accounts.makers': { perm: 'accounts.view' },
+  'accounts.actual': { perm: 'accounts.view', modes: [
+    m('حساب البنك', 'حساب البنك', 'the bank account', /بنك|bank/), m('حساب بوسطة', 'حساب بوسطة', 'the Bosta account', /بوسط|bosta/),
+    m('حساب باي موب', 'حساب باي موب', 'the PayMob account', /باي ?موب|paymob/), m('محفظة إلكترونية', 'المحفظة الإلكترونية', 'the e-wallet', /محفظ|wallet/),
+    m('أوبريشن', 'عهدة التشغيل (أوبريشن)', 'the operations custody', /اوبريشن|عهد|operation|custody/)] },
+  'accounts.summary': { perm: 'accounts.view' },
+  'custody.balance': { perm: 'accounts.view' },
+  'products.details': { perm: 'products.view' },
 };
+// the accounts' own five (0141 — «أوبريشن» = the operations' custody, notify/rules.ts CUSTODY)
+export const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
+export const CUSTODY = 'أوبريشن';
 export const teamSpec = (el, d) => TEAM_ASKS[str(el) + '.' + str(d)] || null;
 
 const modesOf = (spec, list) => (spec && spec.dyn ? (Array.isArray(list) ? list : []) : (spec && Array.isArray(spec.modes) ? spec.modes : []));
@@ -92,6 +112,7 @@ export function modeLabel(spec, k, en, list) {
   return x ? (en ? x.en : x.ar) : '';
 }
 export const CHOOSE_MODE = ['تقصد أنهي؟', 'Which one?'];
+export const ASK_MAKER = ['ابعتلي اسم المبتكر 🙏', 'Send me the maker\'s name 🙏'];
 export const NO_PERM = ['ده مش من صلاحياتك يا {العضو} 🙏 لو محتاجه كلّم مديرك.', "That isn't within your permissions, {العضو} 🙏 ask your manager if you need it."];
 
 // Arabic counts: 1 = «… واحد», 2 = the dual, 3–10 = the plural, 11+ = the singular — the templates say the noun themselves, so a count is its number
@@ -121,6 +142,7 @@ export function orderInMode(d, k, o) {
   return false;
 }
 export { ORDER_OPEN, ORDER_DONE };
+export { M as moneyOf };
 
 /** the member's attendance in a period: days = [{ day, mins }] (his sessions summed a day), work = the work days of the range up to today
  *  (his own week days, no holiday), leave = the days of an approved leave → { الساعات, المطلوب, الغياب } */
@@ -143,4 +165,43 @@ export const TEAM_EMPTY = {
   gather: ['مفيش تجميعات مفتوحة في المخزن دلوقتي 👌', 'No open consolidations in the stock room right now 👌'],
   lost: ['مفيش قطع اتعلّمت مفقودة {الفترة} 👌', 'No pieces were marked lost {الفترة} 👌'],
   mine: ['مفيش إشعارات «{الوضع}» ليك {الفترة} 👌', 'No «{الوضع}» notifications for you {الفترة} 👌'],
+  // 4c2
+  sales: ['مفيش مبيعات اتحسبت {الفترة} 👌', 'No sales counted {الفترة} 👌'],
+  expenses: ['مفيش مصاريف اتسجلت {الفترة} 👌', 'No expenses recorded {الفترة} 👌'],
+  ads: ['مفيش صرف إعلانات {الفترة} 👌', 'No ad spend {الفترة} 👌'],
+  subs: ['مفيش اشتراكات «{الوضع}» {الفترة} 👌', 'No subscriptions «{الوضع}» {الفترة} 👌'],
+  moves: ['مفيش حركات على الحسابات {الفترة} 👌', 'No moves on the accounts {الفترة} 👌'],
+  payroll: ['لسه مفيش كشف مرتبات اتفتح 👌', 'No payroll sheet opened yet 👌'],
+  maker: ['مالقيتش مبتكر بالاسم ده 🙏 ابعتلي اسمه زي ما هو على السيستم.', "I couldn't find a maker by that name 🙏 send his name as it is on the system."],
 };
+// a maker named in a message: the longest name it says (folded letters), else null
+export function makerIn(list, text) {
+  const t = norm(text); let best = null;
+  for (const v of Array.isArray(list) ? list : []) { const n = norm(v && v.name); if (n.length >= 2 && t.includes(n) && (!best || n.length > norm(best.name).length)) best = v; }
+  return best;
+}
+/** the sum of the money of rows: deposit +, withdraw − (a move's direction) */
+export const netOf = (rows) => (Array.isArray(rows) ? rows : []).reduce((s, r) => s + (isObj(r) ? (r.direction === 'deposit' ? 1 : -1) * (Number(r.amount) || 0) : 0), 0);
+/** a Dokan withdrawal's state in the page's words (VD.WD_STATUS — 0152) */
+export const WD_STATE = { pending: ['طلب جديد', 'new'], approved: ['تم الدفع', 'paid'], paid: ['تم الدفع', 'paid'], cancelled: ['تم الرفض', 'rejected'], rejected: ['تم الرفض', 'rejected'] };
+/** the payroll sheet's state words (hr_payroll.status) */
+export const PAY_STATE = { 'مسودة': ['مسودة', 'draft'], 'مراجعة': ['في المراجعة', 'in review'], 'معتمد': ['اتعتمد', 'approved'], 'مدفوع': ['اتحوّل', 'paid'] };
+/** a product's admin commission (the products page's commissionParams, decision 12 / 0121): the product's own, else its store's — for a
+ *  category_based store the nearest category (or ancestor, in English) with a figure — → { rate, fee } or null */
+export function commissionOn(p, o) {
+  const own = isObj(o.own) ? o.own : null;
+  if (own && own.rate != null) return own.type === 'flat' ? { rate: 0, fee: Number(own.rate) || 0 } : { rate: Number(own.rate) || 0, fee: Number(own.fee) || 0 };
+  const v = isObj(o.vendorRate) ? o.vendorRate : null; if (!v) return null;
+  let rate = v.rate == null ? null : Number(v.rate); let fee = Number(v.flat) || 0;
+  if (v.commission_type === 'category_based') {
+    const cats = o.cats instanceof Map ? o.cats : new Map(); const byCat = o.catRates instanceof Map ? o.catRates : new Map();
+    const en = (id) => { const n = Number(id); if (cats.has(n)) return n; for (const c of cats.values()) if (Number(c.ar_id) === n) return Number(c.id); return null; };
+    for (const raw of Array.isArray(p.category_ids) ? p.category_ids : []) {
+      let cur = cats.get(en(raw)); const seen = new Set(); let hit = null;
+      while (cur && !seen.has(cur.id) && !hit) { seen.add(cur.id); const c = byCat.get(Number(cur.id)); if (c && c.rate != null) hit = c; cur = cur.parent_id ? cats.get(Number(cur.parent_id)) : null; }
+      if (hit) { rate = Number(hit.rate); fee = Number(hit.flat) || 0; break; }
+    }
+  }
+  return rate == null ? null : { rate, fee };
+}
+export const makerPriceOf = (sale, c) => (sale == null || !c ? null : Math.round((Number(sale) - (Number(sale) * c.rate / 100 + c.fee)) * 100) / 100);

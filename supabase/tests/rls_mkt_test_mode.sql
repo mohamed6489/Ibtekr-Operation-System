@@ -1,7 +1,9 @@
 -- RLS / permission tests for 0229_marketing_test_mode (Safwat 6 Dec — «اختبار»: a test campaign is never scheduled or published; once
 -- the server made something in it, it stays a test one; mkt_test_mode() says the admin's switch to whoever makes campaigns).
 -- 0230: a campaign turns test only while the switch is on and before anything of it was scheduled.
--- Depends on 0001 … 0230. One transaction rolled back; prints NOTICE 'rls_mkt_test_mode: ok' only if every case passed.
+-- 0231: the switch on the campaign (mkt_campaign_test_set): on pauses its posts; off takes what the server made in the test out of
+-- its state, keeps those paths from any post, and the campaign is a real one again.
+-- Depends on 0001 … 0231. One transaction rolled back; prints NOTICE 'rls_mkt_test_mode: ok' only if every case passed.
 
 begin;
 
@@ -88,6 +90,64 @@ end $$;
 -- a member who makes no campaigns never hears the switch
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000226c2","role":"authenticated"}', true);
 do $$ begin if public.mkt_test_mode() then raise exception 'case the switch to a member without marketing failed'; end if; end $$;
+
+-- 0231: the campaign's own switch
+-- the server made two files in the test (a frame and a clip) after test_since; the member uploaded one (stays)
+reset role;
+-- plain local Postgres has no storage schema: a stand-in for this transaction only (on Supabase the real one)
+do $$ begin if to_regclass('storage.objects') is null then
+  create schema if not exists storage; create table storage.objects (bucket_id text, name text, created_at timestamptz not null default now());
+end if; end $$;
+update public.mkt_campaigns set test_since = now() - interval '1 hour' where id = (select cid from tm_ids where k = 't');
+insert into storage.objects (bucket_id, name) select 'marketing', cid || '/gen-P1-111.png' from tm_ids where k = 't';
+insert into storage.objects (bucket_id, name) select 'marketing', cid || '/vid-V1-mix-222.mp4' from tm_ids where k = 't';
+insert into storage.objects (bucket_id, name) select 'marketing', cid || '/up-abc.png' from tm_ids where k = 't';
+update public.mkt_campaigns set state = jsonb_build_object('test', true, 'pieces', jsonb_build_array(
+    jsonb_build_object('id', 'P1', 'img', id || '/gen-P1-111.png', 'approved', true, 'caption', 'نص الاختبار'),
+    jsonb_build_object('id', 'V1', 'video', id || '/vid-V1-mix-222.mp4', 'assembled', true, 'approved', true, 'use', jsonb_build_array(id || '/up-abc.png'), 'board', jsonb_build_object('ok', true))))
+  where id = (select cid from tm_ids where k = 't');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000226c1","role":"authenticated"}', true);
+do $$
+declare t uuid := (select cid from tm_ids where k = 't'); r uuid := (select cid from tm_ids where k = 'r'); x jsonb; s jsonb; d text := (public.hr_today() + 2)::text;
+begin
+  -- off: the server's files out of the state, the upload and the texts stay, approvals asked again, a real campaign again
+  x := public.mkt_campaign_test_set(t, false);
+  if (x ->> 'wiped')::int <> 2 then raise exception 'case off wiped two files failed: %', x; end if;
+  select state into s from public.mkt_campaigns where id = t;
+  if s ->> 'test' <> 'false' or s #> '{pieces,0,img}' <> 'null'::jsonb or s #> '{pieces,1,video}' <> 'null'::jsonb
+     or s #>> '{pieces,1,use,0}' <> t || '/up-abc.png' or s #>> '{pieces,0,caption}' <> 'نص الاختبار'
+     or (s #>> '{pieces,0,approved}')::boolean or (s #>> '{pieces,1,assembled}')::boolean or (s #>> '{pieces,1,board,ok}')::boolean then
+    raise exception 'case off state failed: %', s;
+  end if;
+  if (select test_used from public.mkt_campaigns where id = t) then raise exception 'case off not used failed'; end if;
+  -- a wiped file never reaches a post — even written back into the plan
+  begin perform public.mkt_schedule(t, jsonb_build_array(jsonb_build_object('piece', 'P1', 'kind', 'بوست', 'name', 'x', 'images', jsonb_build_array(t || '/gen-P1-111.png'), 'platform', 'فيسبوك', 'day', d, 'time', '19:00')));
+    raise exception 'case a wiped file scheduled failed';
+  exception when sqlstate '22023' then if sqlerrm <> 'invalid: test' then raise; end if; end;
+  -- a real file of the same campaign is scheduled
+  if public.mkt_schedule(t, jsonb_build_array(jsonb_build_object('piece', 'P1', 'kind', 'بوست', 'name', 'x', 'images', jsonb_build_array(t || '/up-abc.png'), 'platform', 'فيسبوك', 'day', d, 'time', '19:00')), true) <> 1 then
+    raise exception 'case a real file after the test failed';
+  end if;
+  -- on over a campaign with a post in the plan: the post paused, the campaign a test one
+  x := public.mkt_campaign_test_set(r, true);
+  if (x ->> 'paused')::int <> 1 or (select state ->> 'test' from public.mkt_campaigns where id = r) <> 'true' then raise exception 'case on paused failed: %', x; end if;
+  if exists (select 1 from public.mkt_posts where campaign_id = r and status <> 'متوقف') then raise exception 'case on paused rows failed'; end if;
+  -- off again (nothing made): back to real; the paused post stays paused (resumed by hand)
+  x := public.mkt_campaign_test_set(r, false);
+  if (select state ->> 'test' from public.mkt_campaigns where id = r) <> 'false' then raise exception 'case off nothing made failed'; end if;
+end $$;
+-- the switch off: no campaign turns test by the function either; a member without marketing.create never calls it
+reset role;
+update public.settings set data = '{"on": false}'::jsonb where section = 'test';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000226c1","role":"authenticated"}', true);
+do $$ begin perform public.mkt_campaign_test_set((select cid from tm_ids where k = 'r'), true); raise exception 'case on with the switch off failed';
+  exception when sqlstate '22023' then if sqlerrm <> 'invalid: switch' then raise; end if; end $$;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000226c2","role":"authenticated"}', true);
+do $$ begin perform public.mkt_campaign_test_set((select cid from tm_ids where k = 'r'), false); raise exception 'case a non-maker failed';
+  exception when insufficient_privilege then null; end $$;
 
 reset role;
 do $$ begin raise notice 'rls_mkt_test_mode: ok'; end $$;

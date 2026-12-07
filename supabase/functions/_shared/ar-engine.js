@@ -16,11 +16,12 @@
      IBArEngine.inHours(settings, min) / nightOf(settings, now)
 
    Phase 3 answers the replies only: an inquiry or a request is found and logged, then handed to the team like a message nobody understood
-   (`code = 'later'`) until phases 4 and 5 (decision 17). Phase 4 — `input.answer` (the audiences answered, 4a customers): an inquiry is
+   (`code = 'later'`) until phases 4 and 5 (decision 17). Phase 4 — `input.answer` (the audiences answered, 4a customers · 4b makers · 4c team): an inquiry is
    `what = 'ask'` with `ask: { el, d, mode, retry }` and a `fallback` (the team — or, the product asked for once and still not found, what
    nobody understood); the runner reads its data (_shared/ar-read.ts) and fills its text, or sends the fallback. Its follow-up choices
    («ask:el:d:mode») answer about the same product / order (`state.ctx`), «pick:order:<id>» picks one of his open orders (decision 19), and the
-   message after «ابعتلي اسم المنتج» (`state.need = 'product'`) is that product (decision 20); nobody understood it → the general choices once, then the team — a member to his
+   message after «ابعتلي اسم المنتج» (`state.need = 'product'`) is that product (decision 20); «period:<key>» answers the inquiry that asked
+   for a period (4b — `ask.period`, decision 26); nobody understood it → the general choices once, then the team — a member to his
    role's manager (decision 16). The outside brain comes after phase 4. */
 import './ar-match.js';
 
@@ -49,7 +50,7 @@ import './ar-match.js';
     const x = input || {}; const s = x.settings || {}; const aud = x.aud; const items = arr(x.items); const raw = str(x.text);
     const t = M.norm(raw); const en = M.isEn(raw); const now = x.now || { ms: 0, day: '', min: 720 };
     const boss = aud === 'team' && x.level === 'manager';
-    const answers = arr(x.answer).includes(aud); // phase 4: this audience's inquiries are answered from the system's data (4a customers)
+    const answers = arr(x.answer).includes(aud); // phase 4: this audience's inquiries are answered from the system's data (4a customers · 4b makers)
     let st = Object.assign({ seen: false, menu: false, handed: false, handedAt: 0, choices: [], night: '', need: '', pending: '', ctx: {} }, x.state || {});
     if (x.open === false) st = Object.assign(st, { menu: false, handed: false, handedAt: 0, choices: [] });
     const silence = (Number(s.silenceH) || 2) * HOUR; const human = Number(x.lastHuman) || 0;
@@ -85,6 +86,10 @@ import './ar-match.js';
       if (to.startsWith('reply:')) { const r = byId(to.slice(6)); if (r) return route(r); }
       // one of the person's open orders (decision 19) → the inquiry that asked, about that order
       if (to.startsWith('pick:order:')) { st.ctx = Object.assign({}, st.ctx, { order: to.slice(11) }); const r = byId(st.pending); if (r) return route(r); }
+      // the period asked for (4b — decision 26: «النهارده» · «الشهر ده» · «آخر أسبوعين») → the inquiry that asked, for that period
+      if (to.startsWith('period:') && answers) { const r = byId(st.pending); if (r) return ask(r, false, to.slice(7), str(st.pick)); }
+      // the team's «{الوضع}» asked for (4c — decision 31) → the inquiry that asked, in that mode (kept while its period is asked next)
+      if (to.startsWith('mode:') && answers) { const r = byId(st.pending); if (r) return ask(r, false, '', to.slice(5)); }
       // an inquiry's follow-up («المقاس» after the price) → that inquiry, about the same product / order
       if (to.startsWith('ask:') && answers) { const [, el, d, mode] = to.split(':'); const r = askOf(el, d, mode); if (r) return route(r); }
       if (/^(ask|req):/.test(to)) return handoff(to.slice(0, 3), 'later');
@@ -124,11 +129,11 @@ import './ar-match.js';
     }
     // an inquiry the system answers from its data: the runner reads it and fills the text; can't → `fallback` (the team, or — the product
     // asked for once and still not found — what nobody understood)
-    function ask(r, retry) {
+    function ask(r, retry, period, pick) {
       const useEn = en && !!str(r.textEn).trim(); const choices = arr(r.choices).filter((c) => c && c.label && c.to).slice(0, 10);
       const fallback = retry ? unknown() : handoff('ask', 'later', r);
-      return res({ what: 'ask', item: r, ask: { el: str(r.el), d: str(r.d), mode: str(arr(r.modes)[0] || ''), retry: !!retry }, fallback,
-        say: [{ tpl: useEn ? r.textEn : r.text, en: useEn, choices }], state: { seen: true, menu: false, choices, pending: r.id, need: '' } });
+      return res({ what: 'ask', item: r, ask: Object.assign({ el: str(r.el), d: str(r.d), mode: str(arr(r.modes)[0] || ''), retry: !!retry }, period ? { period: str(period) } : {}, pick ? { pick: str(pick) } : {}), fallback,
+        say: [{ tpl: useEn ? r.textEn : r.text, en: useEn, choices }], state: { seen: true, menu: false, choices, pending: r.id, need: '', pick: str(pick || '') } });
     }
     function askOf(el, d, mode) {
       return items.find((r) => r && r.to === aud && r.on && r.kind === 'ask' && !r.gen && r.el === el && r.d === d && (mode ? arr(r.modes).includes(mode) : !arr(r.modes).length)) || null;

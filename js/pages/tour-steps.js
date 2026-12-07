@@ -381,7 +381,11 @@
       CARD('الافتراضي للكامبينات الجديدة', 'نوع الفيديو الأول (متصلة · منفصلة)، وبعدها الأداة المربوطة والموديل والمقاس والصوت — و«حفظ» بيخلّي أي كامبين جديدة تبدأ بيهم، والعضو يغيّرهم في الكامبين.'),
       CARD('أدوات الفيديو', 'كل أداة بحالة حسابها وموديلاتها وصرف الشهر — «اختبار الربط» بيقرا المفتاح والرصيد ببلاش من غير ما يعمل مقطع، و«اربطها» للي مش مربوطة.'),
       CARD('سقف كريدت الفيديو الشهري', 'أقصى كريدت في الشهر لكل أداة فيديو بالكريدت، وHiggsfield بالدولار.')]) },
-    'set.aiRules': { title: 'إزاي أعدّل تعليمات الصور والفيديو والمحتوى', done: 'كده شفت تعليمات الصور ✓ — وتاب المحتوى بنفس الطريقة، وقوالب الفيديو في تاب الفيديو جنب الأدوات والافتراضي.', steps: AISET.concat([TAB('الصور'),
+    // phase ي2 (Safwat 6 Dec — «تاب الصور … زي تاب الفيديو»): the images' campaign tools — the posts' and carousels' default and every tool
+    'set.images': { title: 'إزاي أظبط أدوات صور الكامبين — الافتراضي والأدوات واختبار الربط', done: 'كده شفت أدوات صور الكامبين ✓ — وكل كارت بيتحفظ بزراره.', steps: AISET.concat([TAB('الصور'), TAB('أدوات الكامبين'),
+      CARD('الافتراضي للكامبينات الجديدة', 'للبوستات وللكاروسيل: النوع الأول (بمراجع · تصميم بكلام — متصلة · منفصلة · بانوراما)، وبعدها الأداة المربوطة والموديل والجودة — و«حفظ» بيخلّي أي كامبين جديدة تبدأ بيهم.'),
+      CARD('أدوات الصور', 'كل أداة بحالة حسابها وموديلاتها وصرف الشهر — «اختبار الربط» بيقرا المفتاح ببلاش من غير ما يعمل صورة، و«اربطها» للي مش مربوطة.')]) },
+    'set.aiRules': { title: 'إزاي أعدّل تعليمات الصور والفيديو والمحتوى', done: 'كده شفت تعليمات الصور ✓ — وتاب المحتوى بنفس الطريقة، وقوالب الفيديو في تاب الفيديو جنب الأدوات والافتراضي.', steps: AISET.concat([TAB('الصور'), TAB('صور المنتجات'),
       CARD('قواعد اللقطات', 'قاعدة لكل لقطة من لقطات صور المنتجات.'), CARD('الستايل العام', 'المقاس والصيغة وباترن البراند والحاجات الممنوعة في الصور.'),
       LOOK('لما تخلص اضغط «احفظ التعليمات» — و«رجّع للافتراضي» بيرجّع الأصل.', inSet('button', 'احفظ التعليمات'), { prefer: 'below' })]) },
     'set.agent': { title: 'إزاي أعدّل مساعد (بياناته، صلاحيته، مخه، محادثاته)', done: 'كده شفت إعدادات المساعد كلها ✓', steps: AISET.concat([TAB('المساعدين'),
@@ -594,14 +598,14 @@
     ['الشركة والفريق', [['general', 'عام', ['set.general']], ['team', 'الفريق والصلاحيات', ['add.role', 'edit.role', 'delete.role', 'edit.teammate']],
       ['hr', 'الموارد البشرية', ['set.hr', 'add.holiday', 'add.leave', 'add.schedule']], ['docs', 'الأوراق الرسمية', ['add.doc']], ['brand', 'الهوية البصرية', ['set.brand']]]],
     ['الربط والأدوات', [['integrations', 'الربط بالمنصات', ['add.integration', 'edit.integration', 'delete.integration', 'add.wa']],
-      ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
+      ['ai', 'تعليمات الذكاء الاصطناعي', ['edit.ai', 'set.video', 'set.images', 'set.aiRules', 'set.agent', 'add.kb', 'delete.ai']], ['quick', 'الإجراءات السريعة', ['add.quick', 'edit.quick', 'delete.quick']]]],
     ['التشغيل', [['makers', 'إعدادات المبتكرين', ['set.makers', 'add.deposit', 'delete.deposit']], ['inventory', 'المخزن', ['set.inventory']],
       ['notifications', 'التنبيهات', ['add.alert', 'edit.alert', 'delete.alert', 'set.quiet', 'set.bell']], ['lists', 'القوائم والحالات', ['add.list', 'edit.list', 'delete.list']], ['payments', 'الحسابات والدفع', ['set.payments']],
       ['autoreply', 'الرد الآلي', ['set.autoreply', 'ar.quick']]]],
     ['الأمان والبيانات', [['security', 'الأمان', ['set.security']], ['activity', 'سجل النشاط', ['set.activity']], ['data', 'البيانات', ['set.data', 'wipe.data']]]]];
   const SEC_OF = {}; SETTINGS.forEach(([g, L]) => L.forEach(([sec, name, ids]) => ids.forEach((id) => { SEC_OF[id] = { sec, name, group: g }; })));
   // the section's own tab a tour works in (the page's ids: the team's, the AI's, the data's)
-  const SUB_OF = { 'add.role': 'roles', 'edit.role': 'roles', 'delete.role': 'roles', 'edit.teammate': 'members', 'edit.ai': 'prov', 'set.video': 'vid', 'set.aiRules': 'img', 'set.agent': 'agents', 'add.kb': 'agents', 'delete.ai': 'agents',
+  const SUB_OF = { 'add.role': 'roles', 'edit.role': 'roles', 'delete.role': 'roles', 'edit.teammate': 'members', 'edit.ai': 'prov', 'set.video': 'vid', 'set.images': 'img', 'set.aiRules': 'img', 'set.agent': 'agents', 'add.kb': 'agents', 'delete.ai': 'agents',
     'set.data': 'export', 'wipe.data': 'danger', 'ar.quick': 'quick', 'add.wa': 'social' };
   const isAdmin = () => { const D = w.IBDirectory; const me = D && D.me ? D.me() : null; return !!me && me.role_id === 'admin' && me.status !== 'inactive'; };
   // who may do a tour: the settings are the admin's; the quick actions every member's (his own, his role's) — anything else, the page's own rights
@@ -633,6 +637,7 @@
     ['set.general', /بدايه (ال)?اسبوع|(تنسيق|نظام) (ال)?(وقت|تاريخ)|(اسم|بيانات) (ال)?شركه|(ال)?اعدادات (ال)?عامه/], ['set.quiet', /(ساعات|وقت) (ال)?هدوء/], ['set.bell', /(ترتيب|ارتب|رتب) (ال)?(اقسام )?(ال)?(جرس|اشعارات|تنبيهات)|واجهه (ال)?(تنبيهات|اشعارات|جرس)/],
     ['edit.teammate', /(دور|مستوي|صلاحيات) (ال)?(عضو|موظف)|صلاحيات مخصصه/],
     ['add.kb', /(اضيف|ضيف|اضف|اعمل|اكتب) (قاعده|سكيل)|(قاعده|سكيل) (جديده? )?(ل|لل)(ال)?مساعد/],
+    ['set.images', /(اداه|ادوات) (ال)?صور (ال)?(كامبين|بوست|بوستات|كاروسيل)|(ال)?صور (ال)?افتراضي|افتراضي (ال)?(بوست|بوستات|كاروسيل)|(اعدادات|اظبط|ظبط) (ادوات )?(ال)?صور (ال)?كامبين/], // phase ي2
     ['set.video', /(اداه|ادوات) (ال)?(فيديو|توليد)|(ال)?فيديو (ال)?افتراضي|افتراضي (ال)?(كامبين|كامبينات|فيديو)|اختبار (ال)?ربط (ال)?(فيديو|اداه|ادوات)|سقف (ال)?(كريدت )?(ال)?فيديو|(اعدادات|اظبط|ظبط) (ال)?فيديو/], // ز2 decision 49
     ['set.aiRules', /(تعليمات|قواعد) (ال)?(صور|فيديو|محتوي)|قواعد (ال)?لقطات|اسلوب (ال)?كتابه/],
     ['set.agent', /(اعدل|عدل|تعديل|اغير|غير) (في )?(ال)?مساعد|صلاحيه (ال)?طلبات|مخ (ال)?مساعد|مده (تخزين )?(ال)?محادثات/],

@@ -4014,3 +4014,58 @@ Deno.test('bosta_cod: a shipment Bosta finished (Delivered) is left with its mar
   assertEquals([db.row('orders', 621).bosta_cod_due, db.row('orders', 621).bosta_cod_error], [false, null]);
   assertEquals(db.row('orders', 621).bosta_cod, 1200, 'its cash on our side is left as it was');
 });
+
+Deno.test('bosta_probe (shipping plan task 1): shapes only — no name / phone / address back; the admin or the sync secret, never a member', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const one = { success: true, data: { _id: 'd1', trackingNumber: 7011, receiver: { fullName: 'سارة علي', phone: '01001234567' }, dropOffAddress: { firstLine: '12 شارع الهرم' }, state: { code: 45, value: 'Delivered' }, cod: 850, shipmentFees: 62.5 } };
+  const routes = { 'GET /api/v2/deliveries/business/d1': { status: 200, body: one }, 'GET /api/v2/deliveries/business/7011': { status: 200, body: one },
+    'POST /api/v2/deliveries/search': { status: 200, body: { data: { deliveries: [one.data] } } } };
+  const { deps } = setup({ seed: { orders: [{ id: 801, number: '801', placed_at: '2026-10-24T10:00:00Z', bosta_delivery: 'd1', bosta_tracking: '7011', bosta_state: 'Pickup requested', deleted_at: null }] }, routes,
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  assertEquals((await call(deps, { action: 'bosta_probe' }, { jwt: 'jwt-ops' })).res.status, 401, 'a member who is not the admin');
+  const r = await call(deps, { action: 'bosta_probe' });
+  assertEquals(r.res.status, 200);
+  const d = r.body.deliveries[0];
+  assertEquals([d.order, d.state_here, d.by_delivery.status, d.by_delivery.shape.data.state, d.by_delivery.shape.data.cod, d.by_delivery.shape.data.shipmentFees], [801, 'Pickup requested', 200, { code: 45, value: 'Delivered' }, 850, 62.5]);
+  const text = JSON.stringify(r.body);
+  for (const x of ['سارة', '01001234567', 'الهرم']) assertEquals(text.includes(x), false, x);
+  assertEquals((await call(deps, { action: 'bosta_probe' }, { jwt: 'jwt-admin' })).res.status, 200);
+});
+
+Deno.test('bosta_track (shipping plan task 1): the open Bosta rows move on from Bosta\'s own words; finished stays finished; unknown words kept and named', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const rows = [
+    { order_id: 901, company: 'bosta', delivery_id: 'dA', tracking: '7001', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null },
+    { order_id: 902, company: 'bosta', delivery_id: 'dB', tracking: '7002', stage: 'transit', carrier_state: 'Received at warehouse', finished_at: null, checked_at: null },
+    { order_id: 903, company: 'bosta', delivery_id: 'dC', tracking: '7003', stage: 'waiting', carrier_state: 'Pickup requested', finished_at: null, checked_at: null },
+    { order_id: 904, company: 'bosta', delivery_id: null, tracking: '7004', stage: 'label', carrier_state: null, finished_at: null, checked_at: null },
+    { order_id: 905, company: 'bosta', delivery_id: 'dE', tracking: '7005', stage: 'delivered', carrier_state: 'Delivered', finished_at: '2026-10-20T10:00:00Z', checked_at: null },
+  ];
+  const answer = { data: [{ _id: 'dA', trackingNumber: 7001, state: { value: 'Out for delivery' } }, { _id: 'dB', trackingNumber: 7002, state: { value: 'Delivered' } }, { _id: 'dC', trackingNumber: 7003, state: { value: 'Something new' } }] };
+  const { db, woo, deps } = setup({ seed: { order_tracking: rows, order_tracking_events: [] }, routes: { 'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: answer } },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  assertEquals((await call(deps, { action: 'bosta_track' }, { jwt: 'jwt-ops' })).res.status, 401);
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals([r.body.result, r.body.counts.read, r.body.counts.moved, r.body.counts.finished, r.body.counts.no_delivery, r.body.unknown], ['ok', 3, 3, 1, 1, ['Something new']]);
+  const t = db.rows('order_tracking');
+  const by = (id: number) => t.find((x) => x.order_id === id);
+  assertEquals([by(901).stage, by(901).carrier_state, by(901).finished_at], ['out', 'Out for delivery', null]);
+  assertEquals([by(902).stage, typeof by(902).finished_at], ['delivered', 'string']);
+  assertEquals([by(903).stage, by(903).carrier_state], ['waiting', 'Something new'], 'an unknown word keeps the last stage');
+  assertEquals(by(905).finished_at, '2026-10-20T10:00:00Z');
+  assertEquals(db.rows('order_tracking_events').map((e) => [e.order_id, e.stage, e.source]), [[901, 'out', 'pull'], [902, 'delivered', 'pull'], [903, 'waiting', 'pull']]);
+});
+
+Deno.test('bosta_send (shipping plan task 1): a new delivery carries our hook URL with the token of 0236 — never the sync secret; none before 0236', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30); const TOKEN = 'c'.repeat(64);
+  const raw = { billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' } };
+  const seed = { orders: [{ id: 511, number: '511', status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'منى عادل', customer_state: 'EG-25', payment_method: 'cod', total: 500, deposit: 0, bosta_tracking: null, deleted_at: null, raw }],
+    order_items: [{ order_id: 511, name: 'Lamp', qty: 1, total: 500, removed: false }], woo_states: [{ code: 'EG-25', name: 'Giza' }] };
+  const routes = { 'POST /api/v2/deliveries/bulk': { status: 200, body: { data: { createdDeliveriesIds: ['d9'], failedDeliveries: [] } } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'd9', trackingNumber: 7099009, state: { value: 'Pickup requested' } }] } } };
+  const { woo, deps } = setup({ seed, routes, rpc: { bosta_hook_token: () => TOKEN, app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  await call(deps, { action: 'bosta_send', ids: [511] }, { jwt: 'jwt-ops' });
+  const sent = woo.calls.find((c) => c.path === '/api/v2/deliveries/bulk')!;
+  assertEquals(sent.body.deliveries[0].webhookUrl, ENV.SUPABASE_URL + '/functions/v1/bosta-hook?t=' + TOKEN);
+  assertEquals(JSON.stringify(sent.body).includes(SYNC_SECRET), false);
+});

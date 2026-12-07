@@ -209,7 +209,7 @@
   // the old wallet (the image API's credits) only while something of the campaign still spends it — a post / carousel off the campaign
   // tools, or a video's frames; every image on a tool = no chip (Safwat 7 Dec walkthrough: «رصيدك» said a wallet nothing used)
   const usesWallet = () => { const m = (camp.w && camp.w.media) || {}; const cnt = (k) => Number(m[k] && m[k].count) || 0;
-    if (camp.pieces && camp.pieces.length) return camp.pieces.some((p) => p.kind === 'فيديو' || !ipick(p));
+    if (camp.pieces && camp.pieces.length) return camp.pieces.some((p) => (p.kind === 'فيديو' ? !fpick(p) : !ipick(p)));
     return cnt('video') > 0 || ['post', 'carousel'].some((k) => cnt(k) > 0 && !(ITL() && m[k] && ITL().tool(m[k].tool))); };
   const Wallet = () => { if (!usesWallet()) return null; const w = wallet(); return h('span', { class: 'cw-wallet', 'data-cw-balance': w.balance == null ? 'none' : String(w.balance), title: 'كريدت الصور للشهر ده (Magnific API)' }, Icon('sparkle', 'sm'),
     h('span', null, w.balance == null ? 'اتصرف الشهر ده: ' : 'رصيدك: '), K.Num(K.n0(w.balance == null ? w.used : w.balance) + ' كريديت')); };
@@ -459,6 +459,7 @@
     const q = await MK().imageQuote(camp.id, { piece: p.id, slide, pano: pano === true, edit: edit === true });
     if (!q.ok) { K.toast(q.message, 'error'); return; }
     if (q.test) { run(); return; }
+    if (!q.tool) { if (p.kind === 'فيديو') pay(what, n * W.cost('scene', p, IMGM()), run); else run(); return; } // no tool on the server (an old campaign): its old way
     const I = ITL(); const t = I.tool(q.tool) || { name: q.tool, short: q.tool }; const md = I.model(q.tool, q.model);
     const amt = (a) => (a == null ? null : q.unit === 'usd' ? usdTxt(a) : K.n0(a) + ' كريديت');
     const total = q.amount == null ? null : q.amount * n;
@@ -472,6 +473,12 @@
         h('p', { class: 't-small help', style: 'margin:8px 0 0' }, q.tool === 'magnific' ? 'من كريدت حساب Magnific المربوط، على سقف صور الكامبينات (لوحده عن الفيديو).' : q.tool === 'higgsfield' ? (q.upto ? 'Higgsfield مابيقولش سعر الصور قبلها — بيتحجز ' + amt(q.amount) + ' للصورة على سقف صوره الشهري (الرقم الحقيقي على حساب Higgsfield نفسه).' : 'من رصيد Higgsfield على سقف صوره الشهري (لوحده عن الفيديو).') : 'بالدولار على سقف الـ AI الشهري.')),
       onOk: () => { run(); } });
   }
+  // Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد من ماجنفيك»): a video's frames on the image side of its own video tool
+  // (IBImageTools.framePickOf — the server's imagePickOf the same); the Space / an old tool = null, the old image API as before
+  const fpick = (p) => { const I = ITL(); if (!I || !I.framePickOf || p.kind !== 'فيديو') return null; const vt = vtool(); return vt && vt === vmedia().tool ? I.framePickOf(vt, ((camp.w || {}).media || {}).post) : null; }; // the campaign's own tool (the server's campaignTool own)
+  // a frame's button: on the video's tool its price asked of the tool (`imgs` images), else the old credits (W.cost per frame)
+  const fbtn = (label, p, k, imgs, run, attrs, disabled, credits) => (fpick(p) ? icostBtn(label, p, k, imgs, run, attrs, disabled)
+    : costBtn(label, credits != null ? credits : imgs * W.cost('scene', p, IMGM()), run, attrs, null, disabled));
   const icostBtn = (label, p, slide, n, run, attrs, disabled, pano) => Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: label + (camp.test ? '‏ · اختبار' : ''), attrs, disabled: !!disabled || !can().create, onClick: () => ipay(p, slide, label, n, run, pano) });
   // a generation the tool had not finished within its request (decision 15): «هات الصورة» asks it again, nothing spent twice
   const pendKey = (slide) => (slide == null ? 'p' : slide === 'pano' ? 'pano' : String(slide));
@@ -1417,8 +1424,8 @@
       // phase ي1 (Safwat 6 Dec): a linked scene's start is the scene before's end — said here, made or uploaded there (no button of its own)
       // Safwat 7 Dec («اظبط شكلها … احترافي و منظم»): the frames' buttons one block — a row a frame, the make and the upload halves
       x.way === 'text' ? null : h('div', { class: 'cw-sacts', 'data-cw-scene-acts': p.id + '-' + k }, x.way === 'text' ? null : linked(k) ? h('div', { class: 'cw-chained', 'data-cw-chain-start': p.id + '-' + k }, Icon('link', 'sm'), h('span', null, 'بدايته هي نهاية المشهد ' + k + ' — بتتولّد أو تترفع من هناك'))
-        : h('div', { class: 'acts-inline start' }, costBtn(fl(x) ? (s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية') : s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة ' + (fl(x) ? 'بداية ' : '') + 'المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]), upBtn(p, k, fl(x) ? 'ارفع صورة البداية' : 'ارفع صورة المشهد')),
-      fl(x) ? h('div', { class: 'acts-inline start', 'data-cw-end-acts': p.id + '-' + k }, costBtn(s.end ? 'ولّد صورة النهاية تاني' : 'توليد صورة النهاية', W.cost('scene', p, IMGM()), async () => { if (await genEnd(p, k)) K.toast('اتولدت صورة نهاية المشهد ' + (k + 1), 'success'); }, { 'data-cw-end-gen': p.id + '-' + k }, null, lastAt(k)), upBtn(p, k, 'ارفع صورة النهاية', true)) : null)))); };
+        : h('div', { class: 'acts-inline start' }, fbtn(fl(x) ? (s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية') : s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', p, k, 1, async () => { if (await genImage(p, k)) K.toast('اتولدت صورة ' + (fl(x) ? 'بداية ' : '') + 'المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, camp.busy[busyKey(p, k)]), upBtn(p, k, fl(x) ? 'ارفع صورة البداية' : 'ارفع صورة المشهد')),
+      fl(x) ? h('div', { class: 'acts-inline start', 'data-cw-end-acts': p.id + '-' + k }, fbtn(s.end ? 'ولّد صورة النهاية تاني' : 'توليد صورة النهاية', p, k, 1, async () => { if (await genEnd(p, k)) K.toast('اتولدت صورة نهاية المشهد ' + (k + 1), 'success'); }, { 'data-cw-end-gen': p.id + '-' + k }, lastAt(k)), upBtn(p, k, 'ارفع صورة النهاية', true)) : null)))); };
     const todo = framesTodo(p, sc); const allN = sc.length ? W.cost('scenes-img', Object.assign({}, p, { scenes: todo }), IMGM()) : 0; // the frames the scenes' ways need (phase ز — the end frames too: phase ح)
     return h('section', Object.assign({ class: 'card cw-piece cw-vid' }, anchor), pieceHead(p),
       h('div', { class: 'cw-grid' }, pv(sc[0] && sc[0].img, vcls(p), 'فيديو ' + K.n0(p.dur) + ' ث'), h('div', { class: 'cw-fields' }, txt('b-' + p.id + '-idea', 'فكرة الفيديو', p.idea, (v) => { p.idea = v; }, true, ctx), txt('b-' + p.id + '-cap', 'الكابشن المقترح', p.caption, (v) => { p.caption = v; }, true, ctx),
@@ -1428,7 +1435,7 @@
           h('div', { class: 'cw-total', 'data-cw-total': p.id }, h('span', { class: 't-label' }, 'مدة الفيديو'), h('b', null, K.n0(total) + ' ث'),
             pending ? h('small', { 'data-cw-replan': '' }, 'العدد اتغيّر — «وزّع المشاهد تاني»') : sc.length && !sc.every((x) => Number(x.d) === Number(sc[0].d)) ? h('small', null, 'المشاهد مددها مختلفة') : null)),
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'وزّع المشاهد تاني' : 'توليد المشاهد', async () => { const a = await window.IBAIAsk({ title: sc.length ? 'وزّع المشاهد تاني بالـ AI' : 'توليد المشاهد بالـ AI', intro: 'فكرة كل مشهد والكلام اللي على الشاشة وحركة الكاميرا' + (p.voice && p.voice.mode === 'ai' ? ' ونص الفويس.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتقسم الفيديو ' + K.n0(p.scenes.length) + ' مشاهد — ولّد صورة كل مشهد', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), allN ? costBtn('ولّد صور كل المشاهد', allN, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), allN ? fbtn('ولّد صور كل المشاهد', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }, false, allN) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
   }
   // ===== phase ط2 — «فيديو كامل» (Safwat 6 Dec — «فيديو كامل "من غير ما ارفع مشاهد" … يديني الاول ستوري بورد شيت»; decisions 69–72) =====
   // the storyboard = the piece's scenes (a shot each: its moment, its camera, the words on the screen, its frame); approved = p.board.ok
@@ -1477,7 +1484,7 @@
     const dur = durs.includes(Number(p.dur)) ? Number(p.dur) : durs.reduce((b, y) => (Math.abs(y - (Number(p.dur) || 10)) < Math.abs(b - (Number(p.dur) || 10)) ? y : b), durs[0] || 10);
     const shot = (s, k) => h('div', { class: 'cw-scene cw-shot', 'data-cw-shot': p.id + '-' + k }, h('div', { class: 'cw-grid' },
       media(pv(s.img, vcls(p), 'اللقطة ' + (k + 1), camp.busy[busyKey(p, k)]),
-        costBtn(s.img ? 'ولّد تاني' : 'ولّد صورة اللقطة', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة اللقطة ' + (k + 1), 'success'); }, { 'data-cw-shot-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]),
+        fbtn(s.img ? 'ولّد تاني' : 'ولّد صورة اللقطة', p, k, 1, async () => { if (await genImage(p, k)) K.toast('اتولدت صورة اللقطة ' + (k + 1), 'success'); }, { 'data-cw-shot-gen': p.id + '-' + k }, camp.busy[busyKey(p, k)]),
         upBtn(p, k, s.img ? 'ارفع صورة تانية' : 'ارفع صورة'), frameEdit(p, k)),
       h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'اللقطة ' + (k + 1))),
         txt('b-' + p.id + '-sc' + k, 'اللقطة بتوري إيه', s.idea, (v) => { s.idea = v; camRefresh(p, s, k); staleTyping(p); }, true, { piece: p.id, slide: k }),
@@ -1497,7 +1504,7 @@
           U.Select({ id: 'b-' + p.id + '-fd', label: 'مدة الفيديو', value: String(dur), search: false, options: durs.map((d) => ({ value: String(d), label: d + ' ث' })), onChange: (v) => { p.dur = Number(v); p.assembled = false; p.video = null; p.approved = false; persist(); R(); } })),
         lost ? U.InlineNote({ kind: 'warning', children: h('span', { 'data-cw-refs-lost': String(lost) }, 'الموديل بياخد ' + K.n0(rmax) + ' صورة: صور الستوري بورد الأول وبعدها صور المنتج — ' + K.n0(lost) + ' من صور المنتج مش هتتبعت') }) : null,
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'اعمل الستوري بورد تاني' : 'اعمل الستوري بورد', async () => { const a = await window.IBAIAsk({ title: 'الستوري بورد بالـ AI', intro: 'لقطات فيديو واحد متصل: كل لقطة بتوري إيه وزاوية الكاميرا والكلام على الشاشة' + (p.refText ? ' — على طريقة الفيديو المرجعي.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتعمل الستوري بورد ' + K.n0(p.scenes.length) + ' لقطات — ولّد صورة كل لقطة', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'الستوري بورد — ' + K.n0(sc.length) + ' لقطات'), h('span', { class: 'grow' }), allN ? costBtn('ولّد صور الستوري بورد كلها', allN, async () => { if (await genFrames(p)) K.toast('اتولدت صور الستوري بورد', 'success'); }, { 'data-cw-scenes-all': p.id }) : null),
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'الستوري بورد — ' + K.n0(sc.length) + ' لقطات'), h('span', { class: 'grow' }), allN ? fbtn('ولّد صور الستوري بورد كلها', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور الستوري بورد', 'success'); }, { 'data-cw-scenes-all': p.id }, false, allN) : null),
         h('div', { class: 'cw-scenes cw-board' }, sc.map(shot)), approve] : null);
   }
   // the one clip of an approved storyboard (decision 70): its cost first (the tool's own price), then «ولّد» — one call
@@ -1520,7 +1527,9 @@
   function genAllPlan(notes) {
     const ps = camp.pieces || []; let cost = 0; const jobs = []; let texts = 0; const tools = {}; // tools: phase ي2 — images on a tool of IBImageTools, by tool
     ps.forEach((p) => { if (isBuilt(p)) return;
-      if (p.kind === 'فيديو') { const sc = (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!(p.scenes || []).length) { texts += 1; jobs.push(() => planScenes(p, notes)); } frameJobs(p, sc).forEach((j) => { cost += W.cost('scene', p, IMGM()); jobs.push(() => (j.end ? genEnd(p, j.k) : genImage(p, j.k))); }); return; }
+      if (p.kind === 'فيديو') { const sc = (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!(p.scenes || []).length) { texts += 1; jobs.push(() => planScenes(p, notes)); } const fx = fpick(p); const fj = frameJobs(p, sc);
+        if (fx && fj.length) { const t = tools[fx.tool] || (tools[fx.tool] = { n: 0, usd: 0, known: true }); t.n += fj.length; const md = ITL().model(fx.tool, fx.model); if (md && md.usd != null) t.usd += md.usd * fj.length; else t.known = false; } // Safwat 7 Dec: the frames on the video's own tool
+        fj.forEach((j) => { if (!fx) cost += W.cost('scene', p, IMGM()); jobs.push(() => (j.end ? genEnd(p, j.k) : genImage(p, j.k))); }); return; }
       if (!p.idea) { texts += 1; jobs.push(() => aiFill(p, notes)); }
       if (onSpace(p)) return; // decision 63: its images come from the Space
       const x = ipick(p);
@@ -1592,7 +1601,7 @@
     const n = W.imgRate(IMGM(), p.model);
     // Safwat 7 Dec: a piece on a campaign tool is edited with that tool (its price from the tool before «ولّد»); the Space and an old
     // campaign on the image API's credits as before
-    const onTool = (() => { const x = ipick(p); return !!x && x.tool !== 'space'; })();
+    const onTool = (() => { const x = ipick(p) || fpick(p); return !!x && x.tool !== 'space'; })();
     const draw = () => {
       const stage = h('div', { class: 'cw-pin-stage' + (adding ? ' adding' : ''), 'data-pin-stage': '', role: 'application', 'aria-label': 'الصورة — دوس في أي مكان تحط تعليق' }, pv(t.img, vcls(p)),
         pins.map((x, i) => h('button', { type: 'button', class: 'cw-pin', style: 'inset-inline-start:' + (100 - x.x) + '%;top:' + x.y + '%', 'aria-label': 'تعليق ' + (i + 1) + (x.text ? ': ' + x.text : ''), 'data-pin': String(i + 1), onClick: (e) => { e.stopPropagation(); const f = document.getElementById('pin-t-' + i); if (f) f.focus(); } }, String(i + 1))));

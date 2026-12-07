@@ -465,7 +465,7 @@ async function campaign(deps: Deps, who: Who, args: Json) {
   const st = stamp(deps);
   const pathOf = (ext: string) => { const g = campaignGenPath(req.campaignId, req.piece, req.slide, st, ext, false); return req.end ? g.replace('/gen-', '/end-') : g; };
   // phase ي2 / ي3: a post / carousel piece that names its tool — made with it (and a carousel's panorama: one wide image on its cover)
-  const pick = imagePickOf(t);
+  const pick = imagePickOf(t, await settingsOf(deps));
   if (pick) {
     const pano = args.pano === true && t.kind === 'كاروسيل' && req.slide === -1 && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null; // the cover and every slide
     const pathPano = pano ? (ext: string) => campaignGenPath(req.campaignId, req.piece, null, 'pano' + st, ext, false) : pathOf;
@@ -630,9 +630,9 @@ async function campaignEdit(deps: Deps, who: Who, args: Json) {
   // Safwat 7 Dec («حل المشاكل اللي انت قولت عليها»): a piece on a campaign tool is edited with that tool — the image itself its one
   // reference (a model of the tool that takes references), priced and capped like its «ولّد»; the Space (made there) and an old
   // campaign keep the image API's edit as before
-  const pick = imagePickOf(t); const editPick = pick && pick.tool !== 'space' ? editPickOf(pick) : null;
+  const pick = imagePickOf(t, await settingsOf(deps)); const editPick = pick && pick.tool !== 'space' ? editPickOf(pick) : null;
   if (editPick) {
-    const size = req.size ?? sizeOf(t.size ?? '') ?? sizeOf(DEFAULT_SIZE)!;
+    const size = req.size ?? sizeOf(frameSizeOf(t)) ?? sizeOf(DEFAULT_SIZE)!;
     return await campaignImage(deps, who, req, t, editPick, prompt, { refs: [] }, size, (ext: string) => campaignGenPath(req.campaignId, req.piece, req.slide, st, ext, true), base, null, image);
   }
   return await runImages(deps, base, req.model, 1,
@@ -1656,8 +1656,12 @@ async function imageTools(deps: Deps, who: Who) {
 }
 // a campaign image's pick and what it is made from — the piece (or the media type) names a tool of the catalog; null = an old campaign
 type IPick = { tool: string; model: string; res: string | null; type: string };
-function imagePickOf(t: Json): IPick | null {
-  if (t.kind === 'فيديو') return null;
+// a piece's image size — a video's is its ratio, its frames are drawn at the page's W.videoImgSize
+const VIDEO_FRAME: Record<string, string> = { '9:16': '1080x1920', '1:1': '1080x1080', '4:5': '1080x1350', '16:9': '1600x900' };
+const frameSizeOf = (t: Json): string => (t.kind === 'فيديو' ? VIDEO_FRAME[String(t.size)] ?? VIDEO_FRAME['9:16'] : String(t.size || DEFAULT_SIZE));
+function imagePickOf(t: Json, cfg?: ImgCfg): IPick | null {
+  // Safwat 7 Dec: a video's frames on the image side of its own video tool (IBImageTools.framePickOf) — the Space / an old tool = null
+  if (t.kind === 'فيديو') { if (!cfg || !isObj(t.w)) return null; const vt = campaignTool(cfg, t.w, t.piece); return vt.own ? IT.framePickOf(vt.tool, isObj(t.w.media) ? t.w.media.post : null) : null; } // the campaign's own tool only (an old one keeps its path)
   const pk = IT.pickOf(t.piece, t.media); if (!pk || !pk.model) return null;
   const kind = t.kind === 'كاروسيل' ? 'carousel' : 'post';
   const type = IT.typeOf(kind, isObj(t.media) ? t.media.type : null);
@@ -1716,10 +1720,10 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
   const parsed = parseCampaign(args); if ('error' in parsed) return json(400, parsed);
   const req = parsed.req; const got = await campaignTargetOf(deps, req); if ('error' in got) return got.error;
   const t = got.t as Json; const cfg = await settingsOf(deps); const edit = args.edit === true;
-  const pick0 = imagePickOf(t); const pick = pick0 && edit && pick0.tool !== 'space' ? editPickOf(pick0) : pick0; // «تعديل»: the image its one reference
+  const pick0 = imagePickOf(t, cfg); const pick = pick0 && edit && pick0.tool !== 'space' ? editPickOf(pick0) : pick0; // «تعديل»: the image its one reference
   if (!pick) return json(200, { result: 'ok', tool: null });
   const pano = !edit && args.pano === true && t.kind === 'كاروسيل' && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null;
-  const size = String(t.size || DEFAULT_SIZE);
+  const size = frameSizeOf(t);
   if (pick.tool === 'space') return json(200, { result: 'ok', tool: 'space', unit: 'free', amount: 0 });
   if (pick.tool === 'openai' || pick.tool === 'gemini') return json(200, { result: 'ok', tool: pick.tool, model: pick.model, unit: 'usd', amount: IT.model(pick.tool, pick.model).usd ?? null });
   if (pick.tool === 'magnific') {
@@ -1778,7 +1782,7 @@ async function hfImageWait(deps: Deps, runId: number, reqId: string, path: strin
 }
 // the image of a post / carousel made with its campaign tool (phase ي2) — called by campaign() when the piece names one
 async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPick, prompt: string, inp: { refs: Ref[] }, size: { w: number; h: number }, pathOf: (ext: string) => string, base: Json, pano: number | null, edit: Ref | null = null): Promise<Response> {
-  const cfg = await settingsOf(deps); const sz = String(t.size || DEFAULT_SIZE);
+  const cfg = await settingsOf(deps); const sz = t.kind === 'فيديو' ? size.w + 'x' + size.h : String(t.size || DEFAULT_SIZE); // a video's size is its ratio — its frame's pixels here (the page's W.videoImgSize)
   const note = edit ? EDIT_NOTE : (pick.type === 'chain' && chainRef(t) ? CHAIN_NOTE : '') + (pick.type === 'text' ? TEXT_NOTE : '') + (pano ? PANO_NOTE(pano) : '');
   const full = prompt + note + (edit ? '' : styleOf(cfg.rules, 'post'));
   const refs = edit ? [edit] : await imageRefFiles(deps, req.campaignId, t, inp);

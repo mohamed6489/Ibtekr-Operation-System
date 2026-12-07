@@ -205,3 +205,98 @@ Deno.test('liveFor makers: a maker on the makers\' QR number gets the welcome (a
     const x = await arInbound(deps as any, { conversationId: MCONV, channel: 'wa2', text: 'السلام عليكم' }); assertEquals([x.result, x.code], ['skipped', 'off']);
   }
 });
+
+// ---------------------------------------------------------------- phase 4 (4b): the makers' own (decisions 25–28)
+const MV = '00000000-0000-4000-8000-0000000000b2'; const OTHER = '00000000-0000-4000-8000-0000000000b3'; const MC = '00000000-0000-4000-8000-0000000000d8';
+const MK = (id: string, name: string, el: string, d: string, keys: string[], text: string, extra: Record<string, unknown> = {}) =>
+  ({ id, aud: 'makers', kind: 'ask', name, active: true, spec: { el, d, modes: [], keys, keysEn: [], after: {}, text, choices: [], ...extra } });
+function setupMaker(more: Record<string, any[]> = {}) {
+  const db = fakeDb({
+    settings: [{ section: 'ar', data: { ...AR(false), liveFor: ['makers'] } }, { section: 'cs', data: { auto: { daily: { wa2: 150 } } } }, { section: 'payments', data: { payout: { days: [1, 16] } } }],
+    cs_channels: [{ id: 'wa2', name: 'واتساب المبتكرين', audience: 'vendors', kind: 'qr', status: 'connected' }],
+    vendors: [{ id: MV, name: 'ورشة النول', lead_days: 7 }, { id: OTHER, name: 'غيره', lead_days: 7 }],
+    cs_conversations: [{ id: MC, seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: MV, external_id: '201099900011', status: 'مستنية ردنا', last_in_at: NOW }],
+    cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f8', conversation_id: MC, kind: 'in', text: 'قبلها', created_at: '2026-12-06T09:00:00.000Z' }],
+    notif_ext_out: [],
+    orders: [
+      { id: 500, number: '183870', status: 'جاري التنفيذ', confirm: 'مؤكد بعربون', confirm_at: '2026-12-02', placed_at: '2026-12-01T10:00:00.000Z', deleted_at: null, archived_at: null },
+      { id: 501, number: '183880', status: 'جاري التنفيذ', confirm: 'مؤكد بدون عربون', confirm_at: '2026-11-10', placed_at: '2026-11-09T10:00:00.000Z', deleted_at: null, archived_at: null },
+      { id: 502, number: '183890', status: 'جاري التنفيذ', confirm: 'غير مؤكد', confirm_at: null, placed_at: '2026-12-05T10:00:00.000Z', deleted_at: null, archived_at: null },
+      { id: 503, number: '150001', status: 'جاري التنفيذ', confirm: 'مؤكد بعربون', confirm_at: '2026-07-01', placed_at: '2026-07-01T10:00:00.000Z', deleted_at: null, archived_at: null }, // legacy
+    ],
+    sub_orders: [{ id: 1, order_id: 500, vendor_id: MV, woo_order_id: 183871, woo_status: 'processing' }, { id: 2, order_id: 501, vendor_id: MV, woo_order_id: 183881, woo_status: 'processing' }],
+    order_items: [
+      { id: 10, order_id: 500, sub_order_id: 1, vendor_id: MV, product_id: null, name: 'كرسي هزاز', qty: 1, total: 3000, status: 'مؤكد', expected_at: null, removed: false },
+      { id: 11, order_id: 501, sub_order_id: 2, vendor_id: MV, product_id: null, name: 'سجادة', qty: 1, total: 900, status: 'قيد التنفيذ', expected_at: '2026-11-12', removed: false },
+      { id: 12, order_id: 502, sub_order_id: null, vendor_id: MV, product_id: null, name: 'مخدة', qty: 1, total: 200, status: '', expected_at: null, removed: false },
+      { id: 13, order_id: 503, sub_order_id: null, vendor_id: MV, product_id: null, name: 'قديم', qty: 1, total: 200, status: '', expected_at: null, removed: false },
+      { id: 14, order_id: 500, sub_order_id: null, vendor_id: OTHER, product_id: null, name: 'مش بتاعه', qty: 1, total: 100, status: '', expected_at: null, removed: false },
+    ],
+    product_lead_days: [],
+    dokan_balances: [{ vendor_id: MV, woo_vendor_id: 11, balance: 5000 }],
+    acc_vendor_moves: [{ id: 1, vendor_id: MV, direction: 'withdraw', kind: 'عربون', amount: 1000, on_date: '2026-12-03', voided_at: null, settled_by: null },
+      { id: 2, vendor_id: MV, direction: 'withdraw', kind: 'مواصلات', amount: 150, on_date: '2026-12-06', voided_at: null, settled_by: null },
+      { id: 3, vendor_id: OTHER, direction: 'withdraw', kind: 'عربون', amount: 9999, on_date: '2026-12-06', voided_at: null, settled_by: null }],
+    acc_vendor_settlements: [{ id: 1, vendor_id: MV, withdraw_id: 501, cash: 1400, carry_out: 100 }],
+    dokan_withdrawals: [{ id: 701, woo_vendor_id: 11, vendor_id: MV, amount: 2000, status: 'pending', requested_at: '2026-12-01T13:00:00' }],
+    bosta_pickups: more.bosta_pickups ?? [],
+    products: [{ id: 801, vendor_id: MV, sku: 'IBTNOL001', name: 'كرسي هزاز خيزران', lang: 'ar', status: 'publish', price: '3200.00', stock_status: 'instock', manage_stock: true, stock_quantity: 2, attrs: {}, permalink: 'https://ibtekr.club/ar/product/x/', translation_ids: {} },
+      { id: 802, vendor_id: OTHER, sku: 'IBTOTH001', name: 'نجفة نحاس', lang: 'ar', status: 'publish', price: '9000.00', stock_status: 'instock', manage_stock: false, attrs: {}, permalink: 'https://ibtekr.club/ar/product/y/', translation_ids: {} }],
+    inv_lots: [{ id: 'l1', vendor_id: MV, name: 'كرسي هزاز', status: 'مفقود', since: '2026-12-04', created_at: '2026-12-04T10:00:00Z' }],
+    tickets: [{ id: 12, vendor_id: MV, type: 'vendor', status: 'open', created_at: '2026-12-05T10:00:00Z', created_by: '00000000-0000-4000-8000-00000000aaaa' }],
+    ar_items: [
+      MK('00000000-0000-4000-8000-0000000000c1', 'الأوردرات الجديدة', 'subs', 'status', ['اوردر جديد'], 'عندك {الجديد} أوردر فرعي جديد: {أرقام_الأوردرات}.', { choices: [{ label: 'المتأخر', to: 'ask:subs:delay' }] }),
+      MK('00000000-0000-4000-8000-0000000000c2', 'الأوردرات المتأخرة', 'subs', 'delay', ['متاخر'], 'عندك {المتأخر} أوردر فرعي متأخر: {أرقام_المتأخر}.'),
+      MK('00000000-0000-4000-8000-0000000000c3', 'البيك أب الجاي', 'subs', 'shipping', ['البيك اب'], 'البيك أب الجاي {ميعاد_البيك_أب}.'),
+      MK('00000000-0000-4000-8000-0000000000c4', 'الرصيد', 'accounts', 'balance', ['رصيدي'], 'رصيدك دلوقتي {الرصيد}.'),
+      MK('00000000-0000-4000-8000-0000000000c5', 'حالة طلب السحب', 'accounts', 'withdraw', ['طلب السحب'], 'آخر طلب سحب: {مبلغ_الطلب} — {حالة_الطلب} (اتعمل يوم {تاريخ_الطلب}).'),
+      MK('00000000-0000-4000-8000-0000000000c6', 'ميعاد التحويل', 'accounts', 'transfer', ['امتي التحويل'], 'التحويل بيتم {ميعاد_التحويل} على حسابك البنكي.'),
+      MK('00000000-0000-4000-8000-0000000000c7', 'حركات حسابي', 'accounts', 'moves', ['حركات حسابي'], '{الفترة}: اتسجّل على حسابك {الحركات} — عرابين {العرابين} · مواصلات {المواصلات}.'),
+      MK('00000000-0000-4000-8000-0000000000c8', 'قطعة مفقودة', 'inventory', 'lost', ['مفقود'], 'عندك {المفقودات} اتعلّمت مفقودة ({الفترة}): {المنتجات}.'),
+      MK('00000000-0000-4000-8000-0000000000ca', 'سعر منتجي', 'products', 'details', ['منتجي بكام'], 'سعر {منتج_المبتكر} على الموقع {القيمة}.', { modes: ['price'] }),
+      MK('00000000-0000-4000-8000-0000000000cb', 'كمية منتجي', 'products', 'stock', ['منتجي متاح'], '{منتج_المبتكر} على الموقع: {القيمة}.'),
+      MK('00000000-0000-4000-8000-0000000000c9', 'حالة طلبي', 'tickets', 'status', ['حاله طلبي'], 'طلبك {رقم_الطلب} حالته «{حالة_الطلب_الفريق}».'),
+    ],
+  }, { rpc: {} });
+  const deps = { env: {}, db, now: () => NOW, fetch: (async () => new Response('{}', { status: 404 })) as unknown as typeof fetch };
+  const sent = () => db.rows('cs_messages').filter((m: any) => m.kind === 'auto').map((m: any) => String(m.text));
+  return { db, deps, sent };
+}
+const ask = (deps: any, text: string) => arInbound(deps, { conversationId: MC, channel: 'wa2', text });
+
+Deno.test('4b: his new sub-orders (confirmed, not told yet), his late ones, his net balance, his last request and the payout day — his own rows only', async () => {
+  const { deps, sent } = setupMaker();
+  assertEquals((await ask(deps, 'في اوردر جديد؟')).result, 'queued');
+  assertEquals(sent()[0], 'عندك 1 أوردر فرعي جديد: #183871.\n\n1) المتأخر', 'not the unconfirmed one, not the imported old one, not another maker\'s line');
+  await ask(deps, '1'); assertEquals(sent()[1], 'عندك 1 أوردر فرعي متأخر: #183881.', 'notified 12 Nov on 7 making days');
+  await ask(deps, 'رصيدي كام'); assertEquals(sent()[2], 'رصيدك دلوقتي 3,750 ج.م ليك.', 'Dokan 5,000 − 1,000 − 150 − the carry 100');
+  await ask(deps, 'طلب السحب وصل فين'); assertEquals(sent()[3], 'آخر طلب سحب: 2,000 ج.م — طلب جديد — مستني الموافقة (اتعمل يوم ١ ديسمبر).');
+  await ask(deps, 'امتي التحويل'); assertEquals(sent()[4], 'التحويل بيتم يوم ١٦ ديسمبر على حسابك البنكي.');
+});
+
+Deno.test('4b: a period asked when not said («النهارده · الشهر ده · آخر أسبوعين»), then answered; nothing to list = its plain line, never «0 …: .»', async () => {
+  const { db, deps, sent } = setupMaker();
+  const c = await ask(deps, 'حركات حسابي'); assertEquals(c.code, 'choose_period'); assert(sent()[0].includes('1) النهارده') && sent()[0].includes('3) آخر أسبوعين'), sent()[0]);
+  const m = await ask(deps, '2'); assertEquals([m.what, m.result], ['ask', 'queued']);
+  assertEquals(sent()[1], 'الشهر ده: اتسجّل على حسابك حركتين — عرابين 1,000 ج.م · مواصلات 150 ج.م.');
+  await ask(deps, 'المفقود النهارده'); assertEquals(sent()[2], 'مفيش قطع اتعلّمت مفقودة ليك النهارده 👌');
+  await ask(deps, 'المفقود الشهر ده'); assertEquals(sent()[3], 'عندك قطعة واحدة اتعلّمت مفقودة (الشهر ده): كرسي هزاز.');
+  const p = await ask(deps, 'البيك اب امتى'); assertEquals(p.code, 'nothing'); assertEquals(sent()[4], 'مفيش بيك أب متحدد ليك لسه — هنبلغك أول ما يتحدد.');
+  // a request the team opened about him is never his «طلبي» → the team (no_data)
+  const t = await ask(deps, 'حاله طلبي'); assertEquals(t.code, 'no_data');
+  assertEquals(db.rows('ar_runs').filter((r: any) => r.code === 'no_data').length, 1);
+});
+
+Deno.test('4b: the next pickup — today or later, not a failed one — its day and slot', async () => {
+  const { deps, sent } = setupMaker({ bosta_pickups: [{ id: 1, vendor_id: MV, scheduled_date: '2026-12-01', slot: '10:00 to 13:00', state: 'sent' },
+    { id: 2, vendor_id: MV, scheduled_date: '2026-12-08', slot: '10:00 to 13:00', state: 'failed' }, { id: 3, vendor_id: MV, scheduled_date: '2026-12-09', slot: '13:00 to 16:00', state: 'sent' }] });
+  await ask(deps, 'البيك اب'); assertEquals(sent()[0], 'البيك أب الجاي الأربعاء، ٩ ديسمبر، من 1 الضهر لـ 4 العصر.');
+});
+
+Deno.test('4b: his own published product — its price, then its stock; another maker\'s product is never his (asked for its name)', async () => {
+  const { deps, sent } = setupMaker();
+  await ask(deps, 'منتجي بكام الكرسي الهزاز'); assertEquals(sent()[0], 'سعر كرسي هزاز خيزران على الموقع 3,200 ج.م.');
+  await ask(deps, 'منتجي متاح'); assertEquals(sent()[1], 'كرسي هزاز خيزران على الموقع: متاح، وفاضل منه 2.', 'the product talked about');
+  const { deps: d2, sent: s2 } = setupMaker();
+  const o = await ask(d2, 'منتجي بكام النجفة النحاس'); assertEquals(o.code, 'need_product'); assert(s2()[0].includes('ابعتلي اسم المنتج'), s2()[0]);
+});

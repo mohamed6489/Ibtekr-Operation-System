@@ -2331,12 +2331,14 @@ const icall = (deps: any, action: string, extra: any = {}) => call(deps, { actio
 const NB = 'imagen-nano-banana-2-1';
 
 Deno.test('phase ي2: image_tools — the linked image tools (names only), the admin\'s default read against the catalog, the caps; marketing.create only', async () => {
-  const A = imgMount(imgSeed({}, {}, [{ section: 'ai', data: { image_campaign: { post: { type: 'text', tool: 'openai', model: 'gpt-image-2' }, carousel: { type: 'pano', tool: 'openai' } }, video_credits: { magnific: 3000 } } }]), { env: { OPENAI_API_KEY: 'sk-x' } });
+  const A = imgMount(imgSeed({}, {}, [{ section: 'ai', data: { image_campaign: { post: { type: 'text', tool: 'openai', model: 'gpt-image-2' }, carousel: { type: 'pano', tool: 'openai' } }, video_credits: { magnific: 3000 }, image_caps: { magnific: 500, higgsfield: 12.5 } } }]), { env: { OPENAI_API_KEY: 'sk-x' } });
+  await A.db.from('ai_runs').insert({ created_by: U.mkt, action: 'image', source: 'video', tool: 'magnific', status: 'ok', credits: 1200, cost_usd: 0, created_at: NOW });
   assertEquals((await call(A.deps, { action: 'image_tools' }, 'jwt-add')).res.status, 401);
   const t = await call(A.deps, { action: 'image_tools' }, 'jwt-mkt');
   assertEquals([t.res.status, t.body.linked], [200, ['magnific', 'space', 'openai']]);
   assertEquals(t.body.def, { post: { type: 'text', tool: 'openai', model: 'gpt-image-2', res: null }, carousel: null }, 'OpenAI makes no panorama — no default');
-  assertEquals(t.body.caps.magnific, { cap: 3000, used: 0 });
+  assertEquals(t.body.caps.magnific, { cap: 500, used: 0 }, 'the images\' own cap (image_caps) — not the video\'s 3000, and a video clip\'s 1200 credits not counted');
+  assertEquals(t.body.caps.higgsfield, { cap: 12.5, used: 0, unit: 'usd' });
   assertFalse(JSON.stringify(t.body).includes('sk-x'), 'never a key');
 });
 
@@ -2376,13 +2378,15 @@ Deno.test('phase ي2 / ي3: Magnific on the account — its credits on its cap, 
   assertEquals(gen.args.references[0].identifier, 'up-campaignref1png', 'the cover first — the chain');
   assertEquals(A.B.bridge.calls.filter((c: any) => c.name === 'creations_finalize_upload').length, 1, 'the cover only (the carousel has no files of its own)');
   assert(gen.args.prompt.includes('previous slide of this carousel'), 'the chain note');
-  const run = A.db.rows('ai_runs').at(-1); assertEquals([run.status, run.tool, run.credits, run.output.ref], ['pending', 'magnific', 55, 'im-1']); // Magnific's own price with the reference
+  const run = A.db.rows('ai_runs').at(-1); assertEquals([run.status, run.tool, run.credits, run.output.ref], ['pending', 'magnific_img', 55, 'im-1'], 'on the images\' own key (never the video\'s magnific)'); // Magnific's own price with the reference
   assertEquals((await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-admin')).res.status, 404, 'another member\'s run');
   assertEquals((await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-mkt')).body.result, 'pending');
   running.delete('im-1');
   const f = await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-mkt');
   assertEquals([f.res.status, f.body.result], [200, 'ok'], JSON.stringify(f.body));
   assert(f.body.path.startsWith(CMP + '/gen-C1-s1-') && A.storage['marketing/' + f.body.path], f.body.path);
+  const kept = A.db.rows('ai_runs').find((x: any) => x.id === run.id); assertEquals([kept.tool, kept.output.provider], ['magnific_img', 'magnific']);
+  const q2 = await call(A.deps, { action: 'image_quote', campaign_id: CMP, piece: 'C1', slide: 0 }, 'jwt-mkt'); assertEquals(q2.body.used, 55, 'this month\'s images');
   assertEquals((await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-mkt')).res.status, 409, 'closed once kept');
 });
 
@@ -2408,11 +2412,11 @@ Deno.test('phase ي2: a test campaign — the image on the test tools in their s
 });
 
 Deno.test('phase ي2 (security review): Higgsfield with no price holds its reserve on its cap (never 0); campaign_fetch decides test mode by the run, not by a campaign id', async () => {
-  const s = imgSeed({ tool: 'higgsfield', model: 'higgsfield-ai/soul/v2/standard', type: 'text' }, {}, [{ section: 'ai', data: { video_usd: { higgsfield: 0.2 } } }]);
+  const s = imgSeed({ tool: 'higgsfield', model: 'higgsfield-ai/soul/v2/standard', type: 'text' }, {}, [{ section: 'ai', data: { image_caps: { higgsfield: 0.2 }, video_usd: { higgsfield: 100 } } }]);
   const A = imgMount(s, { env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
   (A.deps as any).higgsfield = { estimate: async () => { throw new Error('no estimate for images'); }, submit: async () => 'req-1', status: async () => ({ done: false }), download: async () => ({ bytes: PNG, mime: 'image/png' }), upload: async () => 'https://d8j0ntlcm91z4.cloudfront.net/x.png' };
   const q = await icall(A.deps, 'image_quote'); assertEquals([q.body.amount, q.body.upto], [0.3, true]);
-  const r = await icall(A.deps, 'campaign'); assertEquals([r.res.status, r.body.error], [402, 'credit_cap'], 'the cap ($0.20) stops a run its reserve ($0.30) would pass');
+  const r = await icall(A.deps, 'campaign'); assertEquals([r.res.status, r.body.error, r.body.provider], [402, 'credit_cap', 'higgsfield'], 'the images\' cap ($0.20) stops a run its reserve ($0.30) would pass — the video\'s $100 is not the images\'');
   // a real (not test) pending run fetched while naming a test campaign: still on the real tools
   const running = new Set<string>(['im-1']); const s2 = imgSeed({ tool: 'magnific', model: NB, type: 'ref' }); const B = imgMount(s2, { running });
   const p = await icall(B.deps, 'campaign'); assertEquals(p.body.result, 'pending');

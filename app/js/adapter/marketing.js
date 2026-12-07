@@ -320,6 +320,9 @@
   const AI_FIELDS = { piece: 'القطعة دي مش موجودة في الكامبين — احفظ وجرّب تاني', image: 'القطعة لسه مالهاش صورة', text: 'اكتب الكلام الأول', kind: 'نوع الخانة مش معروف',
     model: 'الموديل مش متاح', size: 'المقاس مش متاح', pins: 'التعليقات كتير أو فاضية', note: 'اكتب التعديل الأول', reference: 'المرجعيات مش متاحة' };
   function aiMessage(r, kind) {
+    // the campaign images' own month caps (image_caps — Magnific credits / Higgsfield dollars): said by their tool, from the «الصور» tab
+    if (r.reason === 'ai_cap' && kind === 'image' && r.code === 'credit_cap') return 'سقف صور ' + (r.provider === 'higgsfield' ? 'Higgsfield' : 'Magnific') + ' الشهري خلص — الأدمن بيزوّده من «الإعدادات › الذكاء الاصطناعي › الصور» أو اختار أداة تانية للقطعة';
+    if (r.reason === 'ai_cap' && kind === 'image' && (r.provider === 'openai' || r.provider === 'gemini')) return 'سقف الـ AI الشهري خلص — الأدمن بيزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية للقطعة';
     if (r.reason === 'ai_cap') return kind === 'image' ? 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»' : 'سقف الـ AI الشهري للكتابة خلص — الأدمن بيزوّده من «إعدادات الـ AI»';
     if (r.reason === 'busy') return 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني';
     if (r.reason === 'not_configured') {

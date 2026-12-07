@@ -14,7 +14,8 @@ import { cairoClock } from './cs-auto.js';
 import { firstName } from './agent-actions.js';
 import { autoCap, autoSentToday, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
 import { isWa } from './wa-numbers.js';
-import { ASK_PRODUCT, CHOOSE_ORDER, fillAll } from './ar-answer.js';
+import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll } from './ar-answer.js';
+import { CHOOSE_MODE, NO_PERM } from './ar-team.js';
 import { answer, type AskQuery } from './ar-read.ts';
 
 type Json = Record<string, any>;
@@ -23,8 +24,8 @@ const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && 
 const rows = (r: { data?: unknown }) => (Array.isArray(r?.data) ? r.data as Json[] : []);
 const AUD: Record<string, string> = { customers: 'customers', vendors: 'makers', team: 'team' };
 const STRANGER = ['الرقم ده لفريق إبتكر بس 🙏', 'This number is for the Ibtekr team only 🙏'];
-// phase 4 (decision 22): the audiences whose inquiries the system answers from its data — 4a the customers; the makers' and the team's next
-const ANSWERS = ['customers'];
+// phase 4 (decision 22): the audiences whose inquiries the system answers from its data — 4a the customers · 4b the makers; the team's next
+const ANSWERS = ['customers', 'makers', 'team'];
 // the person's own names a text may hold — always filled when it goes out
 const NAME_VARS = ['الاسم', 'العميل', 'المبتكر', 'العضو', 'المدير'];
 
@@ -81,15 +82,24 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   if (d.what === 'ask' && isObj(d.ask)) {
     const en = !!(d.say[0] && d.say[0].en); const L = en ? 1 : 0;
     let a: any = null;
-    try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: ev.text, en, today: c.day, customerId: conv.customer_id ? String(conv.customer_id) : null, state: d.state, settings: s }); } catch (e) { console.error('ar answer: ' + quiet(e)); a = null; }
+    try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: ev.text, en, today: c.day, customerId: conv.customer_id ? String(conv.customer_id) : null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
+      memberId: isObj(member) ? String(member.id) : null, tpl: String(d.say[0]?.tpl ?? ''), nowIso: now, state: d.state, settings: s }); } catch (e) { console.error('ar answer: ' + quiet(e)); a = null; }
     const back = (code: string) => ({ ...d.fallback, code: d.fallback.code === 'later' ? code : d.fallback.code }); // the product asked for once: what nobody understood
     if (a && isObj(a.vars)) {
+      // nothing to list (4b — decision 25): its plain line instead of the template, the item's follow-up choices kept
+      if (Array.isArray(a.line)) d = { ...d, code: 'nothing', say: [{ ...d.say[0], tpl: String(a.line[L] ?? a.line[0]), en }] };
       const ok = fillAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '·'])), ...a.vars }).missing.length === 0;
       if (ok) { data = a.vars; d = { ...d, state: { ...d.state, ctx: a.ctx } }; } else d = back('no_data');
     } else if (a && a.need === 'product') {
       d = { ...d, code: 'need_product', say: [{ tpl: ASK_PRODUCT[L], en, choices: [] }], state: { ...d.state, need: 'product', choices: [] } };
+    } else if (a && a.deny === true) {
+      // a member's inquiry about a page he can't see (4c — decision 32): «ده مش من صلاحياتك» — nothing read
+      d = { ...d, code: 'no_perm', say: [{ tpl: NO_PERM[L], en, choices: [] }], state: { ...d.state, choices: [], pending: '' } };
     } else if (a && Array.isArray(a.choose)) {
-      d = { ...d, code: 'choose_order', say: [{ tpl: CHOOSE_ORDER[L], en, choices: a.choose }], state: { ...d.state, choices: a.choose } };
+      // which period (4b — decision 26), which «{الوضع}» (4c — decision 31), else which of his open orders (decision 19)
+      const about = a.about === 'period' ? 'period' : a.about === 'mode' ? 'mode' : 'order';
+      const line = about === 'period' ? CHOOSE_PERIOD : about === 'mode' ? CHOOSE_MODE : CHOOSE_ORDER;
+      d = { ...d, code: 'choose_' + about, say: [{ tpl: line[L], en, choices: a.choose }], state: { ...d.state, choices: a.choose, ...(a.pick ? { pick: String(a.pick) } : {}) } };
     } else d = back('no_data');
   }
   const meta: Json = { n: d.say.length, ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };

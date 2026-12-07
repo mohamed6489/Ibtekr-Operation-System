@@ -791,7 +791,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'autoreply.sending': {
       // the engine's log (ar_runs — the contract of the plan): held = «held» with no later row for the same conversation and reply,
       // its code why (hours · cap · gap); failed = «failed» and its short code; «handoff» / «ext» = what happened in the conversation
-      const RUN_WHY: Record<string, string> = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', no_data: 'السيستم مالقاش بيانات الاستفسار', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
+      const RUN_WHY: Record<string, string> = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', no_data: 'السيستم مالقاش بيانات الاستفسار', need_product: 'سأل على اسم المنتج', choose_order: 'سأل أنهي أوردر', choose_period: 'سأل أنهي فترة', choose_mode: 'سأل يقصد أنهي', no_perm: 'مش من صلاحياته', nothing: 'جاوب إن مفيش حاجة', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم' };
       const FAIL_WHY: Record<string, string> = { window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'الحد اليومي خلص' };
       const HELD_WHY: Record<string, string> = { hours: 'برّه المواعيد', cap: 'بعد الحد اليومي', gap: 'مستنية دورها' };
       const failWhy = (c: unknown) => { const k = String(c ?? '').replace(/[^\w.:-]/g, '').slice(0, 30); return FAIL_WHY[k] ?? (k ? 'الكود ' + k : ''); };

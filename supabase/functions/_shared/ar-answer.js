@@ -10,7 +10,13 @@
      ticketVars(t, en)                  → { رقم_الطلب, نوع_الطلب, حالة_الطلب } — the words the page shows
      fillAll(tpl, vars)                 → { text, missing } — a variable without a value is `missing`: the runner hands the message to the team
                                            rather than send a broken line
-   Only what the person may hear: the customer's own orders, a published product's public facts — no phone, no address, no maker. */
+   4b — the makers' own (decisions 25–28):
+     periodIn(text) / periodRange(key, today, weekStart) / PERIOD_CHOICES / CHOOSE_PERIOD — «النهارده» · «الشهر ده» · «آخر أسبوعين» …
+     makerSubsVars(rows, confirmed, en) → { fresh, late, vars: { الجديد, أرقام_الأوردرات, المتأخر, أرقام_المتأخر } }
+     pickupVars · balanceVars («الصافي») · withdrawVars · transferVars («دورية التحويل») · movesVars · lostVars · makerProductVars
+     MAKER_EMPTY — the plain line when there is nothing to list (never «عندك 0 …: .»)
+   Only what the person may hear: the customer's own orders, a published product's public facts — no phone, no address, no maker; the
+   maker's own rows — no customer, no bank account, no commission. */
 
 const str = (v) => String(v == null ? '' : v);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -27,7 +33,8 @@ const STOP = new Set(['بكام', 'بكم', 'سعر', 'السعر', 'سعره', 
   'لونه', 'الوانه', 'خامه', 'الخامه', 'خامته', 'معمول', 'وزن', 'الوزن', 'وزنه', 'ستايل', 'الستايل', 'متاح', 'متوفر', 'موجود', 'خلص', 'عايز', 'عاوز', 'عايزه', 'ممكن',
   'لو', 'سمحت', 'سمحتي', 'ده', 'دي', 'دا', 'هو', 'هي', 'ايه', 'اي', 'كام', 'في', 'من', 'على', 'علي', 'عن', 'و', 'يا', 'بتاع', 'بتاعه', 'بتاعت', 'المنتج', 'منتج',
   'القطعه', 'قطعه', 'الحاجه', 'حاجه', 'لسه', 'كده', 'كدا', 'اعرف', 'اسال', 'سؤال', 'price', 'how', 'much', 'cost', 'size', 'color', 'colors', 'colour', 'material',
-  'weight', 'style', 'available', 'stock', 'the', 'this', 'is', 'of', 'a', 'please', 'want', 'what', 'product', 'item', 'do', 'you', 'have', 'in']);
+  'weight', 'style', 'available', 'stock', 'the', 'this', 'is', 'of', 'a', 'please', 'want', 'what', 'product', 'item', 'do', 'you', 'have', 'in',
+  'منتجي', 'منتجاتي', 'بتاعي', 'كميه', 'الكميه', 'فاضل', 'المخزون', 'مخزون', 'my']);
 // a SKU: letters then a digit somewhere (IBTANTCH010-BUR) — «price» or «size» never is one
 const SKU_RE = /\b([A-Z]{2,}[A-Z0-9]*\d[A-Z0-9]*(?:-[A-Z0-9]+)*)\b/i;
 export function productQuery(text) {
@@ -116,3 +123,122 @@ export function fillAll(tpl, vars) {
 }
 export const ASK_PRODUCT = ['ابعتلي اسم المنتج أو لينكه من الموقع 🙏', "Send me the product's name or its link from the site 🙏"];
 export const CHOOSE_ORDER = ['عندك أكتر من أوردر مفتوح — تقصد أنهي؟', 'You have more than one open order — which one?'];
+
+// ---------------------------------------------------------------- 4b — the makers' own (decisions 25–28)
+// «النهارده» · «الشهر ده» · «آخر أسبوعين» — and the other words a period is said by (decision 26 = the team's decision 21)
+const PERIOD_WORDS = [
+  ['last_month', /الشهر (اللي|الي) فات|الشهر الماضي|last month/], ['two_weeks', /(اخر|آخر) (اسبوعين|أسبوعين)|last (two|2) weeks/],
+  ['yesterday', /امبارح|إمبارح|البارح|yesterday/], ['week', /(الاسبوع|الأسبوع) (ده|دا|دي)|هذا الاسبوع|this week/],
+  ['month', /(الشهر) (ده|دا)|هذا الشهر|this month/], ['today', /النهارده|انهارده|النهاردة|انهاردة|اليوم|today/],
+];
+export const PERIOD_LABEL = { today: ['النهارده', 'today'], yesterday: ['إمبارح', 'yesterday'], week: ['الأسبوع ده', 'this week'], two_weeks: ['آخر أسبوعين', 'the last two weeks'],
+  month: ['الشهر ده', 'this month'], last_month: ['الشهر اللي فات', 'last month'] };
+export const PERIOD_CHOICES = [{ label: 'النهارده', labelEn: 'Today', to: 'period:today' }, { label: 'الشهر ده', labelEn: 'This month', to: 'period:month' },
+  { label: 'آخر أسبوعين', labelEn: 'The last two weeks', to: 'period:two_weeks' }];
+export const CHOOSE_PERIOD = ['عايز تعرف عن أنهي فترة؟', 'For which period?'];
+/** the period a message names ('' = none): today · yesterday · week · two_weeks · month · last_month */
+export function periodIn(text) {
+  const t = str(text).toLowerCase().replace(/[أإآ]/g, (c) => (c === 'آ' ? 'آ' : 'ا')).replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  const u = str(text).toLowerCase();
+  for (const [k, re] of PERIOD_WORDS) if (re.test(t) || re.test(u)) return k;
+  return '';
+}
+const addDay = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+/** the period's days (Cairo, both ends in): { from, to } — week = from the week's first day (weekStart: 0 Sunday … 6 Saturday) */
+export function periodRange(key, today, weekStart = 6) {
+  const t = str(today).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return null;
+  if (key === 'today') return { from: t, to: t };
+  if (key === 'yesterday') { const y = addDay(t, -1); return { from: y, to: y }; }
+  if (key === 'week') { const dow = new Date(t + 'T12:00:00Z').getUTCDay(); return { from: addDay(t, -((dow - weekStart + 7) % 7)), to: t }; }
+  if (key === 'two_weeks') return { from: addDay(t, -13), to: t };
+  if (key === 'month') return { from: t.slice(0, 8) + '01', to: t };
+  if (key === 'last_month') { const first = t.slice(0, 8) + '01'; const end = addDay(first, -1); return { from: end.slice(0, 8) + '01', to: end }; }
+  return null;
+}
+const inRange = (day, r) => { const d = str(day).slice(0, 10); return !!r && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= r.from && d <= r.to; };
+// Arabic counts: 1 = «… واحدة», 2 = the dual, 3–10 = the plural, 11+ = the singular
+const countAr = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n <= 10 ? n + ' ' + few : n + ' ' + many);
+const countEn = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+const numsLine = (keys, en) => keys.slice(0, 10).map((k) => '#' + k).join('، ') + (keys.length > 10 ? (en ? ' and ' + (keys.length - 10) + ' more' : ' و' + (keys.length - 10) + ' تانيين') : '');
+// a line that is done with: shipped / returned / cancelled — never «new», never late
+const LINE_OVER = /^(تم الشحن|مرتجع|ملغي)/;
+/** rows: the maker's lines as _shared/portal.js makerLines() returns them (each { order, n, open, ss, exp, delivery }); confirmed: the
+ *  numbers of his orders that are confirmed. New = a confirmed, open sub-order of his he was not told about yet (no notify date —
+ *  decision 25); late = an open line «متأخر» by the delay rules. One sub-order counts once (its number, else the order's). */
+export function makerSubsVars(rows, confirmed, en) {
+  const L = (Array.isArray(rows) ? rows : []).filter((r) => isObj(r) && r.open && !LINE_OVER.test(str(r.ss)));
+  const C = confirmed instanceof Set ? confirmed : new Set(Array.isArray(confirmed) ? confirmed.map(String) : []);
+  const key = (r) => str(r.n || r.order);
+  const fresh = [...new Set(L.filter((r) => !r.exp && C.has(str(r.order))).map(key))];
+  const late = [...new Set(L.filter((r) => r.delivery === 'late').map(key))];
+  return { fresh, late, vars: { 'الجديد': String(fresh.length), 'أرقام_الأوردرات': fresh.length ? numsLine(fresh, en) : '', 'المتأخر': String(late.length), 'أرقام_المتأخر': late.length ? numsLine(late, en) : '' } };
+}
+const SLOT = { '10:00 to 13:00': ['من 10 الصبح لـ 1 الضهر', '10 AM – 1 PM'], '13:00 to 16:00': ['من 1 الضهر لـ 4 العصر', '1 PM – 4 PM'] };
+const dayName = (iso, en) => { const d = str(iso).slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Intl.DateTimeFormat(en ? 'en-GB' : 'ar-EG', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(d + 'T12:00:00Z')) : ''; };
+const dayOnly = (iso, en) => { const d = str(iso).slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Intl.DateTimeFormat(en ? 'en-GB' : 'ar-EG', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(new Date(d + 'T12:00:00Z')) : ''; };
+/** p: the maker's next bosta_pickups row (scheduled today or later, not failed) → { ميعاد_البيك_أب } */
+export function pickupVars(p, en) {
+  if (!isObj(p) || !p.scheduled_date) return {};
+  const slot = SLOT[str(p.slot)]; const day = dayName(p.scheduled_date, en);
+  return { 'ميعاد_البيك_أب': day + (slot ? (en ? ', ' : '، ') + slot[en ? 1 : 0] : '') };
+}
+/** ledger: _shared/portal.js makerLedger() — «الصافي» as the accounts page and the portal show it (decision 27) */
+export function balanceVars(ledger, en) {
+  if (!isObj(ledger) || !Number.isFinite(Number(ledger.net))) return {};
+  const n = Number(ledger.net); const M = en ? moneyEn : money;
+  const v = n > 0 ? M(n) + (en ? ' in your favour' : ' ليك') : n < 0 ? M(-n) + (en ? ' owed by you' : ' عليك') : (en ? 'zero — your account is settled' : 'صفر — حسابك متصفّي');
+  return { 'الرصيد': v };
+}
+const WD_WORD = { pending: ['طلب جديد — مستني الموافقة', 'new — waiting for approval'], approved: ['تم الدفع', 'paid'], paid: ['تم الدفع', 'paid'],
+  rejected: ['اترفض', 'rejected'], cancelled: ['اترفض', 'rejected'] };
+/** w: his latest dokan_withdrawals row → { مبلغ_الطلب, حالة_الطلب, تاريخ_الطلب, طلب_السحب } (the date as Dokan wrote it — the site's day) */
+export function withdrawVars(w, en) {
+  if (!isObj(w) || !(Number(w.amount) > 0)) return {};
+  const M = en ? moneyEn : money; const st = (WD_WORD[str(w.status)] || [])[en ? 1 : 0] || ''; const day = dayOnly(w.requested_at, en);
+  const x = { 'مبلغ_الطلب': M(w.amount), 'حالة_الطلب': st, 'تاريخ_الطلب': day };
+  if (st) x['طلب_السحب'] = M(w.amount) + ' — ' + st + (day ? ' (' + day + ')' : '');
+  return x;
+}
+/** days: «دورية التحويل» (settings payments.payout.days — the days of the month); today → { ميعاد_التحويل } the nearest one, today included (decision 28) */
+export function transferVars(days, today, en) {
+  const D = [...new Set((Array.isArray(days) ? days : []).map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 31))].sort((a, b) => a - b);
+  const t = str(today).slice(0, 10); if (!D.length || !/^\d{4}-\d{2}-\d{2}$/.test(t)) return {};
+  const [y, m, d] = t.split('-').map(Number);
+  const last = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).getUTCDate(); // mm 1-based
+  const pick = (yy, mm, from) => { const L2 = last(yy, mm); for (const x of D) { const day = Math.min(x, L2); if (day >= from) return day; } return 0; };
+  let yy = y, mm = m; let day = pick(yy, mm, d);
+  if (!day) { mm += 1; if (mm > 12) { mm = 1; yy += 1; } day = pick(yy, mm, 1); }
+  const iso = yy + '-' + String(mm).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  return { 'ميعاد_التحويل': iso === t ? (en ? 'today' : 'النهارده') : (en ? 'on ' : 'يوم ') + dayOnly(iso, en) };
+}
+/** moves: his acc_vendor_moves (not voided); r: the period → { الفترة, الحركات, العرابين, المواصلات } and n (none = the empty line) */
+export function movesVars(moves, key, r, en) {
+  const L = (Array.isArray(moves) ? moves : []).filter((m) => isObj(m) && !m.voided_at && inRange(m.on_date, r) && Number(m.amount) > 0);
+  const M = en ? moneyEn : money; const sum = (k) => L.filter((m) => m.direction === 'withdraw' && m.kind === k).reduce((s, m) => s + Number(m.amount), 0);
+  const n = L.length;
+  return { n, vars: { 'الفترة': (PERIOD_LABEL[key] || ['', ''])[en ? 1 : 0], 'الحركات': n ? (en ? countEn(n, 'entry', 'entries') : countAr(n, 'حركة واحدة', 'حركتين', 'حركات', 'حركة')) : '',
+    'العرابين': M(sum('عربون')), 'المواصلات': M(sum('مواصلات')) } };
+}
+/** lots: his inv_lots «مفقود» (day = since, else created_at); r: the period → { الفترة, المفقودات, المنتجات } and n */
+export function lostVars(lots, key, r, en) {
+  const L = (Array.isArray(lots) ? lots : []).filter((l) => isObj(l) && l.status === 'مفقود' && inRange(l.since || l.created_at, r));
+  const n = L.length;
+  return { n, vars: { 'الفترة': (PERIOD_LABEL[key] || ['', ''])[en ? 1 : 0], 'المفقودات': n ? (en ? countEn(n, 'piece', 'pieces') : countAr(n, 'قطعة واحدة', 'قطعتين', 'قطع', 'قطعة')) : '',
+    'المنتجات': L.slice(0, 6).map((l) => noPhone(l.name).slice(0, 40)).filter(Boolean).join('، ') + (n > 6 ? (en ? ' and ' + (n - 6) + ' more' : ' و' + (n - 6) + ' تانيين') : '') } };
+}
+/** the maker's product (published, his own): { منتج_المبتكر, القيمة } — the value the inquiry asks (d details + mode, or d stock) */
+export function makerProductVars(p, d, mode, en) {
+  const v = productVars(p, en); if (!v['المنتج']) return {};
+  const KEY = { price: 'السعر', size: 'المقاسات', colors: 'الألوان', material: 'الخامة', weight: 'الوزن', style: 'الستايل' };
+  const val = d === 'stock' ? v['المخزون'] : v[KEY[mode] || 'السعر'];
+  return { ...v, 'منتج_المبتكر': v['المنتج'], 'القيمة': val || '' };
+}
+// nothing to list: one plain line instead of the template (a count of 0 with an empty list would read broken) — decision 25
+export const MAKER_EMPTY = {
+  new: ['مفيش أوردرات فرعية جديدة ليك دلوقتي 👌', 'You have no new sub-orders right now 👌'],
+  late: ['مفيش أوردرات فرعية متأخرة عندك دلوقتي 👌', 'You have no late sub-orders right now 👌'],
+  pickup: ['مفيش بيك أب متحدد ليك لسه — هنبلغك أول ما يتحدد.', 'No pickup is booked for you yet — we will tell you as soon as one is.'],
+  withdraw: ['مفيش طلب سحب ليك لسه.', 'You have no withdrawal request yet.'],
+  moves: ['مفيش حركات اتسجّلت على حسابك {الفترة}.', 'No entries on your account {الفترة}.'],
+  lost: ['مفيش قطع اتعلّمت مفقودة ليك {الفترة} 👌', 'No pieces of yours were marked lost {الفترة} 👌'],
+};

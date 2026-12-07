@@ -489,7 +489,7 @@
   const AR_TO = { customers: 'العملاء', makers: 'المبتكرين', team: 'الفريق' };
   const AR_STATUS = { pending: 'مستني موافقة', approved: 'اتوافق عليه', rejected: 'اترفض', expired: 'المهلة خلصت', done: 'اتنفّذ', cancelled: 'اتلغى' };
   const AR_HOW = { ai: 'المساعد فهمها ورد', menu: 'اتبعتله القايمة', human: 'اتحوّلت للفريق', mgr: 'اتبعتت لمدير دوره', ext: 'المساعد الخارجي رد' };
-  const AR_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', no_data: 'السيستم مالقاش بيانات الاستفسار', need_product: 'سأل على اسم المنتج', choose_order: 'سأل أنهي أوردر', off: 'المفتاح الرئيسي مقفول', not_member: 'رقم مش لعضو', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم',
+  const AR_WHY = { asked: 'طلب يكلّم حد', not_understood: 'المساعد مافهمش', later: 'استفسار أو طلب لسه الرد الآلي مابيجاوبهوش', no_data: 'السيستم مالقاش بيانات الاستفسار', need_product: 'سأل على اسم المنتج', choose_order: 'سأل أنهي أوردر', choose_period: 'سأل أنهي فترة', choose_mode: 'سأل يقصد أنهي', no_perm: 'مش من صلاحياته', nothing: 'جاوب إن مفيش حاجة', off: 'المفتاح الرئيسي مقفول', not_member: 'رقم مش لعضو', complaint: 'شكوى', out_of_role: 'مش من شغل دوره', no_reply: 'محدش رد في المهلة', link: 'لينك للسيستم',
     window: 'برّه نافذة الـ 24 ساعة ومفيش قالب', not_linked: 'الرقم مش مربوط', blocked: 'قافل الرسايل التلقائية', cap: 'بعد الحد اليومي', hours: 'برّه المواعيد', gap: 'مستنية دورها' };
   const arWhy = (c) => AR_WHY[c] || (c ? 'الكود ' + String(c).replace(/[^\w.:-]/g, '').slice(0, 30) : '—');
   // who asked, by name — never digits that may be a phone (a WhatsApp / Messenger profile name can be one)

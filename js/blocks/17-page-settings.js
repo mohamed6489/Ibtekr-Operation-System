@@ -2290,10 +2290,12 @@
   function integrations() {
     if (!LINKS.at) loadLinks();
     const I = C.integrations; const con = I.filter((x) => x.status === 'متصل').length, err = I.filter((x) => String(x.status).startsWith('خطأ')).length;
-    const ITABS = [['site', 'الموقع والبيانات'], ['social', 'وسائل التواصل والرسايل'], ['ads', 'الإعلانات'], ['ai', 'الذكاء الاصطناعي و API']];
+    // shipping plan task 2 (Safwat 7 Dec «جوه الربط بالمنصات»): «شركات الشحن» is a tab here — window.IBShipCos draws it (0237)
+    const ITABS = [['site', 'الموقع والبيانات'], ['social', 'وسائل التواصل والرسايل'], ['ads', 'الإعلانات'], ['ai', 'الذكاء الاصطناعي و API'], ['ship', 'شركات الشحن']];
+    const SHIPN = () => (window.IBShipping ? window.IBShipping.list().length : 0);
     const tab = ITABS.some(([id]) => id === st.itab) ? st.itab : 'site'; const inTab = I.filter((x) => (x.kind || 'site') === tab); const tabLabel = (ITABS.find(([id]) => id === tab) || [, ''])[1];
     const SUBS = { site: 'الموقع والبيانات اللي السيستم شغال عليها — مفاتيح الموقع بتتجرب الأول وبتتحفظ بعد التأكيد.', social: 'حسابات الرسايل والتعليقات — بتتربط وتتفصل وتتوقف من هنا، وخدمة العملاء بتعرض حالتها.', ads: 'حسابات الإعلانات اللي بتغذّي «التسويق» — بتتربط من هنا، والتسويق بيعرض حالتها.', ai: 'أدوات الذكاء الاصطناعي — المفتاح بيتحفظ في الخزنة (Vault) ومابيظهرش تاني غير آخر 4 حروف.' };
-    const tabs = K.MainTabs({ items: ITABS.map(([id, label]) => ({ id, label: label + ' · ' + I.filter((x) => (x.kind || 'site') === id).length })), active: tab, onChange: (id) => { st.itab = id; R(); }, label: 'أنواع الربط' });
+    const tabs = K.MainTabs({ items: ITABS.map(([id, label]) => ({ id, label: label + ' · ' + (id === 'ship' ? SHIPN() : I.filter((x) => (x.kind || 'site') === id).length) })), active: tab, onChange: (id) => { st.itab = id; R(); }, label: 'أنواع الربط' });
     const actions = (p) => {
       const out = [];
       if (p.soon) { out.push(h('button', { type: 'button', class: 'btn btn-sm', disabled: true, 'data-integ-soon': p.id }, 'قريبًا')); return out; } // a store platform not ready yet (the owner 17 Nov)
@@ -2329,7 +2331,7 @@
     };
     return [h('div', { class: 'cards' }, K.Stat('منصات متصلة', con, 'من ' + I.length, I.filter((x) => x.status === 'متصل').map((x) => x.short || x.name).join(' · ')), K.Stat('منصات بها خطأ', err, 'من ' + (con + err) + ' متصلة', I.filter((x) => String(x.status).startsWith('خطأ')).map((x) => x.name).join('، ') || '—'), K.Stat('محرك التنبيهات', LINKS.conns && LINKS.conns.notify && !LINKS.conns.notify.down && LINKS.conns.notify.last ? 'شغّال' : '—', LINKS.conns && LINKS.conns.notify && LINKS.conns.notify.last ? 'آخر تشغيلة ' + ago(LINKS.conns.notify.last.at) : 'لسه ما اتشغّلش', '')),
       h('div', { class: 'integ-tabs', 'data-itabs': '' }, tabs),
-      K.Section(tabLabel, h('div', { class: 'integ-grid' }, tab === 'ai' && window.IBTestModeCard ? window.IBTestModeCard.card(R) : null, inTab.length ? inTab.map((p) => h('div', { class: 'card integ', 'data-integ': p.id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, p.letter), h('div', null, h('b', null, p.name), h('div', { class: 't-small help' }, p.desc)), K.Tag(tagFor(p.status), p.status)),
+      tab === 'ship' && window.IBShipCos ? window.IBShipCos.view({ redraw: R, bosta: I.find((x) => x.id === 'bosta') }) : K.Section(tabLabel, h('div', { class: 'integ-grid' }, tab === 'ai' && window.IBTestModeCard ? window.IBTestModeCard.card(R) : null, inTab.length ? inTab.map((p) => h('div', { class: 'card integ', 'data-integ': p.id }, h('div', { class: 'integ-h' }, h('span', { class: 'vlogo vlogo-md' }, p.letter), h('div', null, h('b', null, p.name), h('div', { class: 't-small help' }, p.desc)), K.Tag(tagFor(p.status), p.status)),
         p.conn ? h('div', { class: 'integ-conn' }, K.Tag('neutral', 'ربط: ' + p.conn), p.link && p.link.fields && Object.keys(p.link.fields).length ? K.Tag('neutral', Object.keys(p.link.fields).filter((k) => SECRETISH.includes(k)).map((k) => p.link.fields[k]).join(' · ')) : null) : null,
         h('div', { class: 't-small' }, p.last), h('div', { class: 'acts-inline start' }, actions(p)))) : K.Empty('مفيش منصات في التاب ده', '')),
         [Button({ type: 'text', size: 'sm', label: 'حدّث الحالة', attrs: { 'data-integ-refresh': '' }, onClick: () => loadLinks(true) }), tab === 'social' ? Button({ type: 'primary', size: 'sm', icon: 'plus', label: 'رقم واتساب', attrs: { 'data-wa-add': '' }, onClick: waNumAdd }) : null, tab === 'ai' || tab === 'site' ? Button({ type: 'primary', size: 'sm', icon: 'plus', label: tab === 'ai' ? 'ربط أداة أو سيرفر MCP' : 'ربط منصة تانية', attrs: { 'data-integ-add': tab }, onClick: () => addIntegration(tab) }) : null].filter(Boolean), { sub: SUBS[tab] })];
@@ -3242,11 +3244,12 @@
     lotReason: ['أسباب دخول المخزن', 'سبب استلام القطعة — بيحدد خطوتها الجاية'],
     retCond: ['نتيجة فحص المرتجع', 'في «فحص مرتجع» — السليم بيرجع «متاح للبيع»'],
     maker: ['حالات المبتكر', 'حالة المبتكر في السجل والملف'],
-    post: ['حالات البوست', 'حالة البوست في «سجل النشر» و«الخطة الإعلانية»'] };
+    post: ['حالات البوست', 'حالة البوست في «سجل النشر» و«الخطة الإعلانية»'],
+    ship: ['مراحل الشحن', 'مرحلة شحنة العميل في تاب «التتبع» في الأوردرات — بوسطة بتتسحب لوحدها والشركات اليدوية بإيد الفريق'] }; // shipping plan decision 6
   const DEF_SHOWN = { ticket: { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' }, ticketType: { customer: 'مشكلة عميل', vendor: 'مشكلة مبتكر', internal: 'تعليق داخلي' },
     retCond: { 'تغليف متضرر': 'التغليف متضرر', 'عيب بسيط': 'فيه عيب بسيط', 'ناقص': 'ناقص قطع / مش كامل' }, maker: { active: 'نشط', leave: 'في إجازة', inactive: 'غير نشط' },
     mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' }, // dec1-requests 1.3 [#4]: «تقييم العميل» shows جيد / متوسط / غير جيد (= IBSettings' SHOWN_DEF)
-    expense: { 'المصروفات': 'المصاريف' } }; // Safwat 2 Dec: the kind inside «المصروفات» shows as «المصاريف» (= IBSettings' SHOWN_DEF)
+    ship: { label: 'اتعملت البوليصة', waiting: 'مستني المندوب', picked: 'اتستلمت منا', transit: 'في الطريق', out: 'خرجت للتوصيل', delivered: 'اتسلّمت للعميل', failed: 'محاولة فاشلة / مؤجل', returning: 'مرتجع في الطريق', returned: 'رجعتلنا', lost: 'ضاعت / اتلفت', cancelled: 'اتلغت' }, expense: { 'المصروفات': 'المصاريف' } }; // Safwat 2 Dec — and the shipping stages (shipping plan decision 6, = IBSettings' SHOWN_DEF): the kind inside «المصروفات» shows as «المصاريف» (= IBSettings' SHOWN_DEF)
   function labelSec(kind) {
     const S0 = SETT(); const L = S0 && S0.lists ? S0.lists() : { labels: {} }; const labels = L.labels || {}; const cur = labels[kind] || {}; const admin = isAdminMe();
     const values = (S0 && S0.STATUS_KINDS && S0.STATUS_KINDS[kind]) || []; const base = (v) => (DEF_SHOWN[kind] || {})[v] || v;
@@ -3432,14 +3435,14 @@
     : id === 'priorities' ? prioritySec() : id === 'categories' ? makerCatsSec() : id === 'styles' ? stylesSec() : id === 'menu' ? menuSec() : null);
   // the lists of «القوائم والحالات» by department (settings-lists-2 decisions 1–3) — read by the lists page and by the developer's chat
   // (2026-11-29-settings-chat.md decision 8: its steps are the same groups and lists, a test compares them)
-  const LIST_TABS = [{ id: 'order', label: 'حالات الأوردر' }, { id: 'confirm', label: 'حالات التأكيد' }, { id: 'sub', label: 'حالات المنتج' }, { id: 'cancel', label: 'أسباب الإلغاء والمسح' }, { id: 'returns', label: 'أسباب المرتجع' }, { id: 'shipping', label: 'شركات الشحن' },
+  const LIST_TABS = [{ id: 'order', label: 'حالات الأوردر' }, { id: 'confirm', label: 'حالات التأكيد' }, { id: 'sub', label: 'حالات المنتج' }, { id: 'cancel', label: 'أسباب الإلغاء والمسح' }, { id: 'returns', label: 'أسباب المرتجع' }, { id: 'shipping', label: 'شركات الشحن' }, { id: 'ship', label: 'مراحل الشحن' },
       { id: 'maker', label: 'حالات المبتكر' }, { id: 'stop', label: 'أسباب إيقاف المبتكر' }, { id: 'categories', label: 'فئات المبتكرين' },
       { id: 'styles', label: 'ستايلات المنتجات' }, { id: 'materials', label: 'الخامات' },
       { id: 'lot', label: 'حالات القطعة' }, { id: 'lotReason', label: 'أسباب دخول المخزن' }, { id: 'retCond', label: 'نتيجة فحص المرتجع' }, { id: 'invRemove', label: 'أسباب «شيل من المخزن»' },
       { id: 'mood', label: 'تقييم العميل' }, { id: 'conv', label: 'حالات المحادثة' }, { id: 'csTags', label: 'تاجز العملاء' },
       { id: 'ticket', label: 'حالات الطلب' }, { id: 'ticketType', label: 'أنواع الطلب' }, { id: 'priorities', label: 'الأولويات' }, { id: 'tkCustomer', label: 'أسباب مشكلة العميل' }, { id: 'tkVendor', label: 'أسباب مشكلة المبتكر' }, { id: 'tkOutcome', label: 'نتيجة إقفال الطلب' },
       { id: 'expenses', label: 'أنواع المصروفات' }, { id: 'subKinds', label: 'أنواع الاشتراكات' }, { id: 'post', label: 'حالات البوست' }, { id: 'menu', label: 'القائمة الجانبية' }];
-  const GROUPS_L = [['orders', 'الأوردرات', 'box', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping']], ['makers', 'المبتكرين', 'users', ['maker', 'stop', 'categories']],
+  const GROUPS_L = [['orders', 'الأوردرات', 'box', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'ship']], ['makers', 'المبتكرين', 'users', ['maker', 'stop', 'categories']],
       ['products', 'المنتجات', 'package', ['styles', 'materials']], ['inventory', 'المخزن', 'tag', ['lot', 'lotReason', 'retCond', 'invRemove']],
       ['cs', 'خدمة العملاء', 'headset', ['mood', 'conv', 'csTags']], ['tickets', 'طلبات الفريق', 'ticket', ['ticket', 'ticketType', 'priorities', 'tkCustomer', 'tkVendor', 'tkOutcome']],
       ['accounts', 'الحسابات', 'wallet', ['expenses', 'subKinds']], ['marketing', 'التسويق', 'megaphone', ['post']], ['system', 'شكل السيستم', 'gear', ['menu']]];

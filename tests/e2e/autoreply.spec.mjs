@@ -213,6 +213,22 @@ test('«الإعدادات › التشغيل › الرد الآلي»: «عا�
   expect(w.name).toBe('تم الشحن'); expect(w.body).toBeUndefined(); // the text is never in the write log
 });
 
+// Safwat 7 Dec («الرد الالي مش بتحمل» — the plan's decision 39): a refresh while standing on the page draws it once before the session is
+// back; the adapter used to call itself «ready» with nothing read, and the page stayed on «بنحمّل الردود…» for good
+test('a refresh while standing on the page (and on its settings): the replies are read once the session is back', async ({ page }) => {
+  await boot(page); await signIn(page, ADMIN); await ready(page);
+  await expect(P(page).locator('[data-ar-rule]').first()).toBeVisible();
+  for (let i = 0; i < 2; i += 1) {
+    await page.reload();
+    await expect(P(page).locator('[data-ar-rule]').first()).toBeVisible();
+    await expect(P(page)).not.toContainText('بنحمّل الردود');
+  }
+  await page.evaluate(() => { location.hash = '#settings-autoreply'; });
+  await expect(page.locator('#ars-live')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#ars-live')).toBeVisible();
+});
+
 // Safwat 7 Dec («الرد الالي في جميع الردود و الاستفسارات تبقي disabled لو الرد الالي مش مفعل من الاعدادات» — the plan's decision 38):
 // a tab whose people the auto-reply isn't enabled for reads disabled card by card — the switch shut and unchecked whatever the reply's
 // saved state —, the saved state stays (the bulk bar still writes it), and the tab that is enabled keeps its switches

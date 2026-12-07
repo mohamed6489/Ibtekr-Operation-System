@@ -183,6 +183,19 @@ test('phase ي3: carousels — «سلايدات متصلة» in order with its h
   expect(c.img).toMatch(/\/gen-C1-cv-pano/); expect(c.slides.map((s) => s.img)).toEqual(c.slides.map((_, k) => expect.stringMatching(new RegExp('/gen-C1-s' + (k + 1) + '-pano'))));
   const call = mock.mkt.calls.find((x) => x.action === 'campaign' && x.piece === 'C1' && x.pano);
   expect(call).toMatchObject({ slide: -1, pano: 5, tool: 'magnific' });
+  // Safwat 7 Dec: the review shows the connected carousel whole on top (the cover then its 4 slides, edge to edge); «تعديل» = a popup of
+  // every slide, each its own «تعديل» → the comments flow on that slide
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  const whole = pg(page).locator('[data-cw-whole="C1"]'); await expect(whole.locator('[data-cw-strip]')).toHaveCount(5);
+  const [s0, s1] = [await whole.locator('[data-cw-strip="C1:-1"] .cw-pv').boundingBox(), await whole.locator('[data-cw-strip="C1:0"] .cw-pv').boundingBox()];
+  expect(Math.abs(s0.y - s1.y)).toBeLessThan(2); expect(Math.abs(s1.x + s1.width - s0.x)).toBeLessThan(2); // RTL: the cover first, the slide right after it, no gap
+  await whole.locator('[data-cw-edit-all="C1"]').click();
+  const all = page.locator('.modal[role=dialog]').last(); await expect(all.locator('[data-cw-ea]')).toHaveCount(5);
+  await all.locator('[data-cw-ea="C1:2"]').click();
+  await expect(page.locator('.modal[role=dialog]')).toHaveCount(1);
+  await expect(page.locator('.modal[role=dialog] .modal-h h2')).toContainText('صورة 3 — كاروسيل 1');
+  await expect(page.locator('.modal[role=dialog] [data-pin-stage]')).toBeVisible();
 });
 
 test('phase ي2: the settings\' default starts a new campaign; a test campaign generates with no price popup; none linked = the old «موديل الصور»', async ({ page }) => {

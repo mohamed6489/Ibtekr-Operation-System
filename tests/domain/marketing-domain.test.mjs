@@ -547,3 +547,14 @@ test('ط2: a «فيديو كامل» piece — made with method full; built only
   p.board = { ok: true }; assert.equal(W.built(p), true);
   c.media.video.type = 'apart'; assert.equal(W.buildPieces(c, []).find((x) => x.kind === 'فيديو').method, 'separate');
 });
+
+test('Safwat 7 Dec: camClash — another camera named in a scene\'s description while one is chosen; «تلقائي», a matching word or none = no clash', () => {
+  assert.deepEqual(plain(W.camClash('المنتج في مكانه والكاميرا بتعمل زوم بطيء عليه', 'من فوق')), { cam: 'زوم بطيء', word: 'زوم' });
+  assert.deepEqual(plain(W.camClash('a slow zoom in on the lamp', 'ماكرو')), { cam: 'زوم بطيء', word: 'zoom' });
+  assert.deepEqual(plain(W.camClash('الكاميرا ثابتة على الكرسي', 'دوران')), { cam: 'ثابتة', word: 'كاميرا ثابت' });
+  assert.equal(W.camClash('لقطة من فوق للمنتج', 'من فوق'), null, 'the same camera');
+  assert.equal(W.camClash('زوم', 'تلقائي'), null, 'auto: the description decides');
+  assert.equal(W.camClash('المنتج على اليمين والإضاءة دافية', 'دوران'), null, 'a side is not a camera move');
+  assert.equal(W.camClash('', 'ثابتة'), null);
+  assert.equal(W.camClash('زوم', 'كاميرا مش معروفة'), null);
+});

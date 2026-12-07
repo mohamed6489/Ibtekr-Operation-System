@@ -223,7 +223,7 @@ export const CARDS = Object.freeze([
   { id: 'claude', kind: 'ai', name: 'Claude (Anthropic)', secret: 'anthropic', used: true },
   { id: 'openai', kind: 'ai', name: 'ChatGPT (OpenAI)', secret: 'openai', used: true },
   { id: 'gemini', kind: 'ai', name: 'Gemini (Google)', secret: 'gemini', used: true },
-  { id: 'elevenlabs', kind: 'ai', name: 'ElevenLabs', secret: 'elevenlabs', used: true },
+  // Safwat 7 Dec: ElevenLabs is out of the system — no card (a key saved before stays in the vault, unused)
   { id: 'higgsfield', kind: 'ai', name: 'Higgsfield', secret: 'higgsfield', used: true },
   { id: 'resend', kind: 'site', name: 'Resend (إيميل)', secret: 'resend', used: true },
   { id: 'figma', kind: 'ai', name: 'Figma', secret: 'figma', used: false },

@@ -46,6 +46,10 @@
     if (window.ResizeObserver) new ResizeObserver(function () { gutter(); }).observe(document.body);
   }
   // a scroll does not bubble: the capture on the window hears the body's scroll and the document's alike (an inner list's too — cheap)
+  // <html> never scrolls while <body> is the scroller — but the browser still moves it to bring a focused hidden control into view
+  // (Safwat 7 Dec: «ارفع صورة» in a campaign — the label focuses its hidden file input and the whole page went up, blank below,
+  // with no way back as <html> has no scroll bar). It is put back at once.
+  document.addEventListener('scroll', function (e) { if ((e.target === document || e.target === doc) && bodyScrolls() && (doc.scrollTop || doc.scrollLeft)) { doc.scrollTop = 0; doc.scrollLeft = 0; } }, { passive: true, capture: true });
   var tick = 0; window.addEventListener('scroll', function () { if (tick) return; tick = requestAnimationFrame(function () { tick = 0; sync(); }); }, { passive: true, capture: true });
   window.addEventListener('resize', function () { gutter(); sync(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();

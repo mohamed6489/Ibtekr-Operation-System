@@ -193,13 +193,13 @@
     if (!r.ok) { K.toast(r.message, 'error'); return false; }
     camp.id = r.id; return true;
   }
-  function startCampaign() { Object.assign(camp, blankCamp()); go('marketing-campaign-1'); }
+  function startCampaign() { Object.assign(camp, blankCamp()); testAgain(); go('marketing-campaign-1'); }
   // 9.5.5 decision 62: the video tool is a campaign with one video and nothing else
   async function openCampaign(id) {
     const r = await MK().open(id); if (!r.ok) { K.toast(r.message, 'error'); return; }
     const s = r.campaign.state || {};
     Object.assign(camp, blankCamp(), { id, w: Object.assign(W.defaults(), s.w || {}), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true });
-    go('marketing-campaign-' + Math.max(1, Math.min(4, r.campaign.step || 1)));
+    testAgain(); go('marketing-campaign-' + Math.max(1, Math.min(4, r.campaign.step || 1)));
   }
 
   // ---------- the wallet and the cost before every generation (decision 11) ----------
@@ -235,7 +235,11 @@
   // campaign says so on top and in «آخر الشغل», its costs say «اختبار», and its publish step is downloads only. Once the server made
   // anything in it, it stays a test one (0229 — mkt_campaigns_test_keep): «إلغاء الاختبار» asks the server first
   const TM = { on: null, asked: false };
-  const testOn = () => { if (!TM.asked && MK() && MK().testMode) { TM.asked = true; MK().testMode().then((v) => { TM.on = v === true; if (TM.on || camp.test) R(); }); } return TM.on === true; };
+  // read again from the server each time a campaign opens (Safwat 7 Dec — the switch turned on in the settings while this page was open
+  // stayed hidden: it was asked once a session), and right away when the settings card says it changed (ib:test-mode)
+  const testOn = () => { if (!TM.asked && MK() && MK().testMode) { TM.asked = true; const was = TM.on; MK().testMode(true).then((v) => { TM.on = v === true; if (TM.on !== was) R(); }); } return TM.on === true; };
+  const testAgain = () => { TM.asked = false; };
+  window.addEventListener('ib:test-mode', () => { testAgain(); if (/^#marketing-campaign/.test(location.hash)) testOn(); });
   // phase ي1 (Safwat 6 Dec — «زر الاختبار … toggle … اقفل او افتح الاختبار ف اي وقت»; his answers: off = what the test made is taken
   // out and made again for real, the texts stay; on over posts in the plan = those posts paused): a switch on the server
   // (mkt_campaign_test_set — 0231). A campaign not saved yet turns test on the page and is saved with it (the 0230 trigger checks it).
@@ -409,7 +413,7 @@
     const res = md ? md.res || [] : []; const q = md ? I.resOf(tool, md.id, o.res) : null;
     return [
       opt && opt.type === false ? null : U.Select({ id: idp + '-type', label: kind === 'carousel' ? 'نوع الكاروسيل' : 'نوع البوست', value: type, search: false,
-        options: I.TYPES[kind].map((x) => ({ value: x.id, label: x.name, hint: ITS.r ? (I.SHOWN.filter((id) => (ITS.r.linked || []).includes(id) && I.modelsFor(id, x.id).length).map((id) => I.tool(id).short).join(' · ') || 'مفيش أداة مربوطة بتعمله') : null })),
+        options: I.TYPES[kind].map((x) => ({ value: x.id, label: x.name })),
         onChange: (v) => set({ type: v, tool: tool && I.modelsFor(tool, v).length ? tool : itFirst(kind, v), model: o.model, res: o.res }) }),
       U.Select({ id: idp + '-tool', label: 'أداة التوليد', value: tool || '', search: false, placeholder: ITS.r ? 'مفيش أداة مربوطة بتعمل النوع ده' : 'بنقرا الأدوات المربوطة…', options: tools,
         onChange: (v) => { const t = I.tool(v); if (!t) return; if (itWhy(t, kind, type)) { if (itState(t.link) !== 'on') linkOff(t.name, t.link); else K.toast(t.name + ' مابتعملش «' + (I.TYPES[kind].find((x) => x.id === type) || {}).name + '» — اختار نوع تاني أو أداة تانية', 'info'); return; } set({ type, tool: v, model: null, res: o.res }); } }),
@@ -544,7 +548,7 @@
     const rows = list.map((c) => { const [label, tone] = W.campaignStatus(c, posts);
       return [h('span', { class: 'prod' }, h('span', null, h('b', null, c.name, c.test ? h('span', { class: 'cw-test-tag', 'data-mk-test': c.id }, Tag('orange', 'اختبار')) : null), h('small', null, c.goal || 'كامبين'))), K.Num(D2(String(c.updatedAt || '').slice(0, 10))), Tag(tone, label),
         h('div', { class: 'acts-inline' }, C.create ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-mk-open': c.id }, onClick: () => openCampaign(c.id) }) : null,
-          C.create ? K.RowMenu([{ label: 'احذف الكامبين', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف «' + c.name + '»؟', text: 'الكامبين هتختفي من «آخر الشغل». البوستات اللي اتجدولت منها بتفضل في سجل النشر.', okLabel: 'احذف', okType: 'danger', onOk: async () => { const r = await MK().archive(c.id); K.toast(r.ok ? 'اتحذفت الكامبين' : r.message, r.ok ? 'success' : 'error'); if (r.ok && camp.id === c.id) Object.assign(camp, blankCamp()); R(); } }) }]) : null)]; });
+          C.create ? K.RowMenu([{ label: 'احذف الكامبين', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف الكامبين دي؟', text: '«' + (String(c.name).length > 70 ? String(c.name).slice(0, 68) + '…' : c.name) + '» هتختفي من «آخر الشغل». البوستات اللي اتجدولت منها بتفضل في سجل النشر.', okLabel: 'احذف', okType: 'danger', onOk: async () => { const r = await MK().archive(c.id); K.toast(r.ok ? 'اتحذفت الكامبين' : r.message, r.ok ? 'success' : 'error'); if (r.ok && camp.id === c.id) Object.assign(camp, blankCamp()); R(); } }) }]) : null)]; });
     // the owner 12 Nov: «شيل زر الفيديو خالص وسيب بس زر إنشاء كامبين جديدة» — the video is a piece inside the campaign
     // ش36 (the owner 17 Nov — «حول كلمة "كامبين" ل " إنشاء محتوى" و خليها بالعرض كامل نفس عرض الجدول»): the card spans the page like «آخر الشغل»
     return [h('div', { class: 'tools-grid c1' }, tool),
@@ -955,8 +959,7 @@
   const typeName = () => { const V = VTL(); const t = V && V.TYPES.find((x) => x.id === vtype()); return t ? t.label : ''; };
   function typeFields(idp, type, set) {
     const V = VTL();
-    const hintOf = (t) => { if (t.soon) return 'قريبًا'; const r = VTS.r; if (!r) return null; const L = V.SHOWN.filter((id) => r.tools.includes(id) && V.toolWays(id).includes(t.way)).map((id) => V.tool(id).short || V.tool(id).name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعمله لسه'; };
-    return [U.Select({ id: idp + '-type', label: 'نوع الفيديو', value: type, search: false, options: V.TYPES.map((t) => ({ value: t.id, label: t.label, locked: !!t.soon, hint: hintOf(t) })),
+    return [U.Select({ id: idp + '-type', label: 'نوع الفيديو', value: type, search: false, options: V.TYPES.map((t) => ({ value: t.id, label: t.label, locked: !!t.soon, hint: t.soon ? 'قريبًا' : null })),
       onChange: (v) => { const t = V.TYPES.find((x) => x.id === v); if (t && !t.soon) set(t.id); } })];
   }
   // a way picked: the tool stays when it makes it (else the first linked one that does), and the model = that tool's for the way
@@ -1371,7 +1374,7 @@
     const fl = (x) => x.way === 'firstlast';
     const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, frames(s, k, x), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
       txt('b-' + p.id + '-sc' + k, 'فكرة المشهد', s.idea, (v) => { const was = isBuilt(p); s.idea = v; if (isBuilt(p) !== was) queueMicrotask(redrawKeep); }, true, { piece: p.id, slide: k }),
-      K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((x) => ({ value: x, label: x === CAM_AUTO ? 'اختيار تلقائي' : x })), onChange: (v) => { s.cam = v; persist(); } }),
+      K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((x) => ({ value: x, label: x === CAM_AUTO ? 'اختيار تلقائي' : x })), onChange: (v) => { s.cam = v; persist(); R(); } }),
         U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); } })),
       nd.src ? srcRow(p, s, k) : null,
       refsBox(p, s, k, x),
@@ -1665,7 +1668,7 @@
       vvoice(vtool(), p.model) === 'native' ? h('div', { class: 'cw-av-r', 'data-cw-voice': p.id }, h('b', null, Icon('mic', 'sm'), ' الصوت'), h('p', { class: 't-small help', 'data-cw-voice-native': '', style: 'margin:0' }, 'من الموديل نفسه — تقدر تغيّره لتعليق مصري من «أداة الفيديو» في البناء'))
       : h('div', { class: 'cw-av-r', 'data-cw-voice': p.id }, h('b', null, Icon('mic', 'sm'), ' الفويس أوفر ', jobTag(last('voice'))), h('div', { class: 'chips', role: 'radiogroup' }, [['ai', 'اكتب وولّد بالـ AI'], ['upload', 'ارفع'], ['none', 'من غير']].map(([id, l]) => chip(l, v.mode === id, () => { v.mode = id; dirty(); R(); }))),
         v.mode === 'ai' ? [U.Textarea({ id: 'vo-' + p.id, label: 'نص الفويس أوفر', rows: 2, value: v.text, onInput: (x) => { v.text = x; persist(); } }),
-          U.Select({ id: 'vc-' + p.id, label: 'الصوت', value: v.voice || 'm-eg-1', options: [['m-eg-1', 'راجل — مصري (Bilal)'], ['m-eg-2', 'راجل — مصري (Karim)'], ['m-eg-3', 'راجل — مصري (Yusuf)'], ['f-ar-1', 'ست — عربي (Amina)'], ['f-ar-2', 'ست — عربي (Hiba)']].map(([a, b]) => ({ value: a, label: b })), onChange: (x) => { v.voice = x; persist(); } }),
+          U.Select({ id: 'vc-' + p.id, label: 'الصوت', value: v.voice || 'm-eg-1', options: [['m-eg-1', 'راجل — مصري (Bilal)'], ['m-eg-2', 'راجل — مصري (Karim)'], ['m-eg-3', 'راجل — مصري (Yusuf)'], ['f-ar-1', 'ست — عربي (Amina)'], ['f-ar-2', 'ست — عربي (Hiba)']].map(([a, b]) => ({ value: a, label: b })), onChange: (x) => { v.voice = x; persist(); R(); } }),
           h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('voice') && last('voice').status !== 'failed' ? 'ولّد الصوت تاني' : 'ولّد الصوت', disabled: !can().create, attrs: { 'data-cw-voice-gen': p.id }, onClick: () => { if (!String(v.text || '').trim()) { K.toast('اكتب نص الفويس أوفر الأول', 'error'); return; } vtHelp(p, 'voice', (via) => vrun(p, () => MK().videoVoice(camp.id, p.id, { voice: v.voice || 'm-eg-1', text: v.text, via }), via === 'eleven' ? 'الصوت بيتعمل بـ ElevenLabs' : 'الصوت بيتعمل على Magnific'), v.text); } }))]
           : v.mode === 'upload' ? audioInput('voice') : null));
     // a Higgsfield clip (phase F): its reason in our words, and «إلغاء» while it waits in Higgsfield's queue

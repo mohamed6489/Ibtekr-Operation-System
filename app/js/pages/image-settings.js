@@ -74,10 +74,9 @@
   const fix = (d) => { const md = I().modelFor(d.tool, d.type, d.model); d.model = md ? md.id : null; d.res = md ? I().resOf(d.tool, md.id, d.res || '2k') : null; };
   function kindRows(kind, d) {
     const U = window.IBUI; const { h } = U; const IT = I(); const ok = usable(d.tool, d.type);
-    const hintOf = (x) => { const L = IT.SHOWN.filter((id) => linkState(IT.tool(id).link) === 'on' && IT.modelsFor(id, x.id).length).map((id) => IT.tool(id).short); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعمله لسه'; };
     const tools = IT.SHOWN.map((id) => IT.tool(id)).map((t) => { const no = whyNot(t, d.type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || 'مربوط' }; }).sort((a, b) => Number(a.locked) - Number(b.locked));
     const md = ok ? IT.modelFor(d.tool, d.type, d.model) : null; const res = md ? md.res || [] : [];
-    const kids = [U.Select({ id: 'is-' + kind + '-type', label: kind === 'carousel' ? 'نوع الكاروسيل' : 'نوع البوست', value: d.type, search: false, options: IT.TYPES[kind].map((x) => ({ value: x.id, label: x.name, hint: ST.r ? hintOf(x) : null })),
+    const kids = [U.Select({ id: 'is-' + kind + '-type', label: kind === 'carousel' ? 'نوع الكاروسيل' : 'نوع البوست', value: d.type, search: false, options: IT.TYPES[kind].map((x) => ({ value: x.id, label: x.name })),
         onChange: (v) => { d.type = v; if (!usable(d.tool, v)) d.tool = firstFor(v) || d.tool; fix(d); redraw(); } }),
       U.Select({ id: 'is-' + kind + '-tool', label: 'الأداة', value: ok ? d.tool : '', placeholder: 'مفيش أداة مربوطة بتعمل النوع ده', search: false, options: tools, onChange: (v) => { d.tool = v; d.model = null; fix(d); redraw(); } }),
       md ? U.Select({ id: 'is-' + kind + '-model', label: 'الموديل', value: md.id, options: IT.modelsFor(d.tool, d.type).map((x) => ({ value: x.id, label: x.name })), onChange: (v) => { d.model = v; fix(d); redraw(); } }) : null,

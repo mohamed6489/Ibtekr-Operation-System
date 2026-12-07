@@ -155,6 +155,16 @@ test('phase ي3: carousels — «سلايدات متصلة» in order with its h
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
   await expect(pg(page).locator('[data-cw-it-hint="chain"]')).toContainText('كل صورة بتتولد من اللي قبلها');
+  // Safwat 7 Dec: the whole carousel's button first (over the cover), and each image its own «توليد» — one image = one call
+  const card = pg(page).locator('[data-cw-piece="C1"]');
+  await expect(card.locator('.cw-ph + [data-cw-car-all="C1"] + .cw-grid')).toHaveCount(1); // under the head, before the cover
+  await expect(card.locator('[data-cw-gen-one]')).toHaveCount(5);
+  const before = mock.mkt.calls.filter((x) => x.action === 'campaign' && x.piece === 'C1').length;
+  await card.locator('[data-cw-gen-one="C1:1"]').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect(toast(page)).toContainText('اتولدت الصورة 2');
+  expect(mock.mkt.calls.filter((x) => x.action === 'campaign' && x.piece === 'C1').slice(before).map((x) => x.slide)).toEqual([1]);
+  await expect.poll(() => (piece('C1').slides[1] || {}).img || '').toMatch(/\/gen-C1-s2-/);
   // the panorama
   await pg(page).locator('.wstepper .stp-b').first().click();
   await pg(page).locator('[role=tab]', { hasText: 'كاروسيل' }).click();
@@ -163,6 +173,7 @@ test('phase ي3: carousels — «سلايدات متصلة» in order with its h
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('[data-cw-it-hint="pano"]')).toContainText('بتتقسم على الغلاف و4 صور');
   await expect(pg(page).locator('[data-cw-pano="C1"]')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-gen-one]')).toHaveCount(0); // one wide image: no image alone
   await pg(page).locator('[data-cw-pano="C1"]').click();
   await expect(page.locator('.modal[role=dialog]')).toContainText('بانوراما واحدة بتتقسم');
   await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
@@ -170,8 +181,21 @@ test('phase ي3: carousels — «سلايدات متصلة» in order with its h
   await expect.poll(() => (piece('C1').slides || []).every((s) => /-pano/.test(s.img || '')) && /-pano/.test(piece('C1').img || '')).toBe(true); // the save lands after the toast
   const c = piece('C1');
   expect(c.img).toMatch(/\/gen-C1-cv-pano/); expect(c.slides.map((s) => s.img)).toEqual(c.slides.map((_, k) => expect.stringMatching(new RegExp('/gen-C1-s' + (k + 1) + '-pano'))));
-  const call = mock.mkt.calls.find((x) => x.action === 'campaign' && x.piece === 'C1');
+  const call = mock.mkt.calls.find((x) => x.action === 'campaign' && x.piece === 'C1' && x.pano);
   expect(call).toMatchObject({ slide: -1, pano: 5, tool: 'magnific' });
+  // Safwat 7 Dec: the review shows the connected carousel whole on top (the cover then its 4 slides, edge to edge); «تعديل» = a popup of
+  // every slide, each its own «تعديل» → the comments flow on that slide
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  const whole = pg(page).locator('[data-cw-whole="C1"]'); await expect(whole.locator('[data-cw-strip]')).toHaveCount(5);
+  const [s0, s1] = [await whole.locator('[data-cw-strip="C1:-1"] .cw-pv').boundingBox(), await whole.locator('[data-cw-strip="C1:0"] .cw-pv').boundingBox()];
+  expect(Math.abs(s0.y - s1.y)).toBeLessThan(2); expect(Math.abs(s1.x + s1.width - s0.x)).toBeLessThan(2); // RTL: the cover first, the slide right after it, no gap
+  await whole.locator('[data-cw-edit-all="C1"]').click();
+  const all = page.locator('.modal[role=dialog]').last(); await expect(all.locator('[data-cw-ea]')).toHaveCount(5);
+  await all.locator('[data-cw-ea="C1:2"]').click();
+  await expect(page.locator('.modal[role=dialog]')).toHaveCount(1);
+  await expect(page.locator('.modal[role=dialog] .modal-h h2')).toContainText('صورة 3 — كاروسيل 1');
+  await expect(page.locator('.modal[role=dialog] [data-pin-stage]')).toBeVisible();
 });
 
 test('phase ي2: the settings\' default starts a new campaign; a test campaign generates with no price popup; none linked = the old «موديل الصور»', async ({ page }) => {

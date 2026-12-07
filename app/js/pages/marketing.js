@@ -266,7 +266,7 @@
     if (on) {
       const n = scheduledOf();
       K.confirm({ title: 'تشغّل الاختبار على الكامبين دي؟', okLabel: 'شغّل الاختبار',
-        text: 'كل حاجة هتتعمل محاكاة بنفس الخطوات والأدوات — من غير ما أي أداة تتسأل ومن غير صرف. النشر والجدولة مقفولين وهو شغّال (التحميل شغّال).' + (n ? ' البوستات المتجدولة منها (' + K.n0(n) + ') هتتوقف، وتكمّل نشرها بإيدك بعد ما تقفل الاختبار.' : ''),
+        text: 'كل حاجة هتتعمل محاكاة بنفس الخطوات والأدوات — من غير توليد حقيقي ومن غير صرف (السعر بس بيتسأل من الأداة، ببلاش). النشر والجدولة مقفولين وهو شغّال (التحميل شغّال).' + (n ? ' البوستات المتجدولة منها (' + K.n0(n) + ') هتتوقف، وتكمّل نشرها بإيدك بعد ما تقفل الاختبار.' : ''),
         onOk: () => testFlip(true) });
       return;
     }
@@ -281,7 +281,7 @@
       'data-cw-test-sw': camp.test ? 'on' : 'off', onClick: () => testAsk(!camp.test) }, h('i'));
     return h('div', { class: 'cw-testbar card' + (camp.test ? ' on' : ''), 'data-cw-test': camp.test ? 'on' : 'off' },
       camp.test ? Tag('orange', 'اختبار') : null,
-      h('label', { for: 'cw-test-sw', class: 't-small' }, camp.test ? 'الكامبين دي اختبار — كل حاجة محاكاة: مفيش صرف ولا أي أداة بتتسأل، والنشر مقفول (التحميل شغّال).' : 'وضع الاختبار — شغّله تجرّب الفلو كله على الكامبين دي من غير صرف ولا نشر.'),
+      h('label', { for: 'cw-test-sw', class: 't-small' }, camp.test ? 'الكامبين دي اختبار — كل حاجة محاكاة: مفيش صرف ولا توليد حقيقي (السعر بس من الأداة نفسها)، والنشر مقفول (التحميل شغّال).' : 'وضع الاختبار — شغّله تجرّب الفلو كله على الكامبين دي من غير صرف ولا نشر.'),
       h('span', { class: 'grow' }), TM.busy ? h('span', { class: 't-small help' }, 'ثواني…') : null, sw);
   }
 
@@ -1183,7 +1183,7 @@
         vtRow(x.tool === 'magnific' || x.tool === 'higgsfield' ? 'التكلفة (من ' + brandOf(t) + ')' : 'التكلفة التقريبية', V.unitText(x.unit, x.amount, t.word, brandOf(t)), { 'data-cw-vt-cost': x.amount == null ? '' : String(x.amount) }),
         x.cap != null ? vtRow('سقف الشهر', capText(x, t)) : null); });
     const one = parts.length === 1 ? parts[0] : null;
-    const m = U.Modal({ title: 'قبل التوليد — فيديو ' + p.n, body: [...rows, q.test ? U.InlineNote({ kind: 'info', children: h('span', { 'data-cw-vt-test': '' }, 'اختبار — مفيش صرف: الأرقام دي شكل الحساب بس، والمقطع محاكاة من غير ما أي أداة تتسأل') }) : null,
+    const m = U.Modal({ title: 'قبل التوليد — فيديو ' + p.n, body: [...rows, q.test ? U.InlineNote({ kind: 'info', children: h('span', { 'data-cw-vt-test': '' }, 'اختبار — مفيش صرف: السعر ده من الأداة نفسها لو مربوطة (سؤال السعر ببلاش)، والمقطع محاكاة — مفيش توليد حقيقي') }) : null,
       over.length ? U.InlineNote({ kind: 'error', children: 'التوليد ده هيعدّي سقف ' + over.map((x) => (V.tool(x.tool) || { short: x.tool }).short).join(' و') + ' الشهري — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية.' }) : null,
       h('p', { class: 't-small help', style: 'margin:0' }, !one ? 'كل أداة بتتحسب على حسابها وسقفها — الدولار على سقف الـ AI الشهري (وHiggsfield على سقفه لوحده)، والكريدت على حساب الأداة.' : one.tool === 'higgsfield' ? 'الرقم من Higgsfield نفسه — بالدولار من رصيد الـ API بتاعك، على سقف Higgsfield الشهري لوحده.' : one.tool === 'magnific' ? (one.amount == null ? 'Magnific بيقول السعر لما كل مشهد يبقى جاهز بطريقته — الصرف من كريدت حسابك على سقف Magnific الشهري.' : 'الرقم من Magnific نفسه (اللي هيتخصم من حسابك) — على سقف Magnific الشهري.') : one.unit === 'usd' ? 'بالدولار على سقف الـ AI الشهري — الرقم بسعر الثانية.' : one.unit === 'credits' ? 'الرقم تقدير — الصرف الفعلي على حساب ' + (V.tool(one.tool) || { short: one.tool }).short + ' نفسه.' : 'من غير كريدت.')].filter(Boolean), // the popup writes a null as the word «null»
     footer: [Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ label: 'أداة تانية', attrs: { 'data-cw-vt-other': '' }, onClick: () => { m.close(); vtPick(p); } }),
@@ -1351,11 +1351,20 @@
     if (p.kind === 'فيديو') return p.method === 'full' ? buildFull(p, anchor) : buildVideo(p, anchor);
     if (p.kind === 'كاروسيل') {
       const n = W.cost('carousel', p, IMGM()); const any = Object.keys(camp.busy).some((k) => k.startsWith(p.id + ':'));
+      // Safwat 7 Dec («حط زر توليد الكاروسيل ف الاول … و ضيف زر توليد كل صورة لوحدها زي الصور و الفيديوهات»): the whole carousel's
+      // button first, under the piece's head; each image (the cover too) its own «توليد» under it — not on «بانوراما» (one wide image
+      // cut into all) nor on the Space; «سلايدات متصلة» one alone takes the one before as its reference when it is there (the server's)
+      const pano = !!ipick(p) && itype(p) === 'pano';
+      const oneGen = (k) => { if (onSpace(p) || pano) return null; const t = k < 0 ? p : p.slides[k]; const busy = camp.busy[busyKey(p, k)] || any;
+        const label = t.img ? 'ولّد تاني' : 'توليد الصورة'; const attrs = { 'data-cw-gen-one': p.id + ':' + k };
+        const run = async () => { if (await genImage(p, k)) K.toast('اتولدت ' + (k < 0 ? 'صورة الغلاف' : 'الصورة ' + (k + 1)), 'success'); };
+        return ipick(p) ? fetchBtn(p, k) || icostBtn(label, p, k, 1, run, attrs, busy) : costBtn(label, W.imgRate(IMGM(), p.model), run, attrs, null, busy); };
+      const allActs = onSpace(p) ? null : ipick(p) ? itCarouselActs(p, any) : h('div', { class: 'acts-inline start' }, costBtn(p.img ? 'ولّد الكاروسيل تاني' : 'توليد الكاروسيل', n, async () => { if (await genCarousel(p)) K.toast('اتولد الغلاف و' + p.slides.length + ' صور', 'success'); }, { 'data-cw-gen': p.id }, null, any));
       return h('section', Object.assign({ class: 'card cw-piece' }, anchor), pieceHead(p),
-        h('div', { class: 'cw-grid' }, media(pv(p.img, vcls(p), 'الغلاف', camp.busy[busyKey(p, -1)]), upBtn(p, -1, 'ارفع صورة الغلاف')), h('div', { class: 'cw-fields' }, h('h3', { class: 't-h6' }, 'الغلاف'), ...fieldsFor(p, 'b-', { ideaLabel: 'فكرة الغلاف' }))),
+        allActs ? h('div', { class: 'cw-car-all', 'data-cw-car-all': p.id }, allActs) : null,
+        h('div', { class: 'cw-grid' }, media(pv(p.img, vcls(p), 'الغلاف', camp.busy[busyKey(p, -1)]), oneGen(-1), upBtn(p, -1, 'ارفع صورة الغلاف')), h('div', { class: 'cw-fields' }, h('h3', { class: 't-h6' }, 'الغلاف'), ...fieldsFor(p, 'b-', { ideaLabel: 'فكرة الغلاف' }))),
         h('h3', { class: 't-h6 cw-sub' }, 'صور الكاروسيل (' + p.slides.length + ')'),
-        h('div', { class: 'cw-slides' }, p.slides.map((s, k) => h('div', { class: 'cw-slide' }, h('div', { class: 'cw-grid' }, media(pv(s.img, vcls(p), 'صورة ' + (k + 1), camp.busy[busyKey(p, k)]), upBtn(p, k, 'ارفع صورة ' + (k + 1))), h('div', { class: 'cw-fields' }, h('b', null, 'صورة ' + (k + 1)), ...fieldsFor(p, 'b-', { k, target: s, caption: false, ideaLabel: 'فكرة الصورة' })))))),
-        onSpace(p) ? null : ipick(p) ? itCarouselActs(p, any) : h('div', { class: 'acts-inline start' }, costBtn(p.img ? 'ولّد الكاروسيل تاني' : 'توليد الكاروسيل', n, async () => { if (await genCarousel(p)) K.toast('اتولد الغلاف و' + p.slides.length + ' صور', 'success'); }, { 'data-cw-gen': p.id }, null, any)));
+        h('div', { class: 'cw-slides' }, p.slides.map((s, k) => h('div', { class: 'cw-slide' }, h('div', { class: 'cw-grid' }, media(pv(s.img, vcls(p), 'صورة ' + (k + 1), camp.busy[busyKey(p, k)]), oneGen(k), upBtn(p, k, 'ارفع صورة ' + (k + 1))), h('div', { class: 'cw-fields' }, h('b', null, 'صورة ' + (k + 1)), ...fieldsFor(p, 'b-', { k, target: s, caption: false, ideaLabel: 'فكرة الصورة' })))))));
     }
     const n = W.cost('image', p, IMGM()); const busy = camp.busy[busyKey(p, null)];
     return h('section', Object.assign({ class: 'card cw-piece' }, anchor), pieceHead(p), h('div', { class: 'cw-grid' }, media(pv(p.img, vcls(p), null, busy),
@@ -1398,7 +1407,7 @@
     const frames = (s, k, x) => (x.way === 'firstlast' ? h('div', { class: 'cw-frames', 'data-cw-frames': p.id + '-' + k }, fr(pv(s.img, vcls(p), linked(k) ? 'صورة البداية = نهاية المشهد ' + k : 'صورة البداية', startBusy(k)), linked(k) ? 'البداية (من المشهد ' + k + ')' : 'البداية'), fr(pv(s.end, vcls(p), linked(k + 1) && sc[k + 1] ? 'صورة النهاية = بداية المشهد ' + (k + 2) : 'صورة النهاية', lastAt(k)), linked(k + 1) && sc[k + 1] ? 'النهاية (بداية المشهد ' + (k + 2) + ')' : 'النهاية'))
       : pv(x.way === 'text' ? null : s.img, vcls(p), frameOf(x) || 'المشهد ' + (k + 1), camp.busy[busyKey(p, k)]));
     const fl = (x) => x.way === 'firstlast';
-    const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, frames(s, k, x), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
+    const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, h('div', { class: 'cw-fcol' }, frames(s, k, x), x.way === 'text' || linked(k) ? null : frameEdit(p, k)), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
       txt('b-' + p.id + '-sc' + k, 'فكرة المشهد', s.idea, (v) => { const was = isBuilt(p); s.idea = v; camRefresh(p, s, k); if (isBuilt(p) !== was) queueMicrotask(redrawKeep); }, true, { piece: p.id, slide: k }),
       K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((x) => ({ value: x, label: x === CAM_AUTO ? 'اختيار تلقائي' : x })), onChange: (v) => { s.cam = v; persist(); R(); } }),
         U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); } })),
@@ -1406,9 +1415,10 @@
       nd.src ? srcRow(p, s, k) : null,
       refsBox(p, s, k, x),
       // phase ي1 (Safwat 6 Dec): a linked scene's start is the scene before's end — said here, made or uploaded there (no button of its own)
-      x.way === 'text' ? null : linked(k) ? h('div', { class: 'cw-chained', 'data-cw-chain-start': p.id + '-' + k }, Icon('link', 'sm'), h('span', null, 'بدايته هي نهاية المشهد ' + k + ' — بتتولّد أو تترفع من هناك'))
+      // Safwat 7 Dec («اظبط شكلها … احترافي و منظم»): the frames' buttons one block — a row a frame, the make and the upload halves
+      x.way === 'text' ? null : h('div', { class: 'cw-sacts', 'data-cw-scene-acts': p.id + '-' + k }, x.way === 'text' ? null : linked(k) ? h('div', { class: 'cw-chained', 'data-cw-chain-start': p.id + '-' + k }, Icon('link', 'sm'), h('span', null, 'بدايته هي نهاية المشهد ' + k + ' — بتتولّد أو تترفع من هناك'))
         : h('div', { class: 'acts-inline start' }, costBtn(fl(x) ? (s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية') : s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة ' + (fl(x) ? 'بداية ' : '') + 'المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]), upBtn(p, k, fl(x) ? 'ارفع صورة البداية' : 'ارفع صورة المشهد')),
-      fl(x) ? h('div', { class: 'acts-inline start', 'data-cw-end-acts': p.id + '-' + k }, costBtn(s.end ? 'ولّد صورة النهاية تاني' : 'توليد صورة النهاية', W.cost('scene', p, IMGM()), async () => { if (await genEnd(p, k)) K.toast('اتولدت صورة نهاية المشهد ' + (k + 1), 'success'); }, { 'data-cw-end-gen': p.id + '-' + k }, null, lastAt(k)), upBtn(p, k, 'ارفع صورة النهاية', true)) : null))); };
+      fl(x) ? h('div', { class: 'acts-inline start', 'data-cw-end-acts': p.id + '-' + k }, costBtn(s.end ? 'ولّد صورة النهاية تاني' : 'توليد صورة النهاية', W.cost('scene', p, IMGM()), async () => { if (await genEnd(p, k)) K.toast('اتولدت صورة نهاية المشهد ' + (k + 1), 'success'); }, { 'data-cw-end-gen': p.id + '-' + k }, null, lastAt(k)), upBtn(p, k, 'ارفع صورة النهاية', true)) : null)))); };
     const todo = framesTodo(p, sc); const allN = sc.length ? W.cost('scenes-img', Object.assign({}, p, { scenes: todo }), IMGM()) : 0; // the frames the scenes' ways need (phase ز — the end frames too: phase ح)
     return h('section', Object.assign({ class: 'card cw-piece cw-vid' }, anchor), pieceHead(p),
       h('div', { class: 'cw-grid' }, pv(sc[0] && sc[0].img, vcls(p), 'فيديو ' + K.n0(p.dur) + ' ث'), h('div', { class: 'cw-fields' }, txt('b-' + p.id + '-idea', 'فكرة الفيديو', p.idea, (v) => { p.idea = v; }, true, ctx), txt('b-' + p.id + '-cap', 'الكابشن المقترح', p.caption, (v) => { p.caption = v; }, true, ctx),
@@ -1468,7 +1478,7 @@
     const shot = (s, k) => h('div', { class: 'cw-scene cw-shot', 'data-cw-shot': p.id + '-' + k }, h('div', { class: 'cw-grid' },
       media(pv(s.img, vcls(p), 'اللقطة ' + (k + 1), camp.busy[busyKey(p, k)]),
         costBtn(s.img ? 'ولّد تاني' : 'ولّد صورة اللقطة', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة اللقطة ' + (k + 1), 'success'); }, { 'data-cw-shot-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]),
-        upBtn(p, k, s.img ? 'ارفع صورة تانية' : 'ارفع صورة')),
+        upBtn(p, k, s.img ? 'ارفع صورة تانية' : 'ارفع صورة'), frameEdit(p, k)),
       h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'اللقطة ' + (k + 1))),
         txt('b-' + p.id + '-sc' + k, 'اللقطة بتوري إيه', s.idea, (v) => { s.idea = v; camRefresh(p, s, k); staleTyping(p); }, true, { piece: p.id, slide: k }),
         K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((c) => ({ value: c, label: c === CAM_AUTO ? 'اختيار تلقائي' : c })), onChange: (v) => { s.cam = v; boardStale(p); persist(); R(); } }),
@@ -1567,8 +1577,15 @@
 
   // ===== ٣. المراجعة =====
   // تعديل بالكومنتس (owner 1 Nov 22:19): دوس على الصورة تحط نقطة مترقمة واكتب عندها التعديل → «ولّد بالتعديل» (decision 9)
+  // Safwat 7 Dec: a video frame's «تعديل» (the comments on the image, then «ولّد بالتعديل») and the mark of its saved comments
+  const frameEdit = (p, k) => { const s = (p.scenes || [])[k]; if (!s || !s.img || !can().create) return null; const n = (s.pins || []).length;
+    return h('div', { class: 'cw-fedit' }, Button({ size: 'sm', icon: 'edit', label: 'تعديل', attrs: { 'data-cw-scene-edit': p.id + '-' + k }, onClick: () => editRegen(p, k, (p.method === 'full' ? 'اللقطة ' : 'المشهد ') + (k + 1)) }),
+      n ? h('span', { class: 'cw-pinmark', 'data-cw-pinmark': p.id + '-' + k, title: n + ' تعليق محفوظ على الصورة' }, Icon('msg', 'sm'), K.n0(n)) : null); };
   function editRegen(p, slide, label) {
-    const t = slide == null || slide < 0 ? p : p.slides[slide]; let note = '';
+    // Safwat 7 Dec («فين اوبشن زر التعديل و علامة الكومنت هنا زي الصور»): a video's scene / storyboard shot is edited the same way —
+    // its image is scenes[k].img (the server's campaignTarget reads it the same), no headline fields of its own
+    const vid = p.kind === 'فيديو';
+    const t = slide == null || slide < 0 ? p : (vid ? p.scenes : p.slides)[slide]; let note = '';
     const pins = (t.pins || []).map((x) => Object.assign({}, x)); let adding = true;
     const before = { title: t.title || '', sub: t.sub || '', badge: t.badge || '' };
     const m = U.Modal({ title: 'تعديل على الصورة — ' + label, body: [], footer: [] }); m.el.classList.add('wide');
@@ -1587,7 +1604,7 @@
       m.setBody(h('div', { class: 'cw-grid cw-edit-grid' }, h('div', { class: 'cw-pin-col' }, stage, h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'plus', type: adding ? 'brand' : 'default', label: adding ? 'بتحط تعليقات — دوس على الصورة' : 'حط تعليق على الصورة', attrs: { 'aria-pressed': String(adding), 'data-pin-mode': '' }, onClick: () => { adding = !adding; draw(); } }))),
         h('div', { class: 'cw-fields' }, h('div', { class: 't-label' }, 'التعليقات على الصورة' + (pins.length ? ' (' + pins.length + ')' : '')), list,
           U.Textarea({ id: 'cw-edit', label: 'تعديل عام (اختياري)', rows: 2, value: note, placeholder: 'مثلًا: خلي الإضاءة أدفى', onInput: (v) => { note = v; } }),
-          txt('cw-e-t', 'عنوان رئيسي', t.title, (v) => { t.title = v; }, false, ctx), txt('cw-e-s', 'عنوان فرعي', t.sub, (v) => { t.sub = v; }, false, ctx), txt('cw-e-b', 'بادج مخصص', t.badge, (v) => { t.badge = v; }, false, ctx))));
+          vid ? null : [txt('cw-e-t', 'عنوان رئيسي', t.title, (v) => { t.title = v; }, false, ctx), txt('cw-e-s', 'عنوان فرعي', t.sub, (v) => { t.sub = v; }, false, ctx), txt('cw-e-b', 'بادج مخصص', t.badge, (v) => { t.badge = v; }, false, ctx)])));
     };
     draw();
     const keep = () => { t.pins = pins.filter((x) => String(x.text || '').trim()); persist(0); };
@@ -1605,6 +1622,7 @@
           if (!r.ok && r.reason === 'pending') { p.pend = p.pend || {}; p.pend[pendKey(slide)] = r.runId; persist(0); K.toast(r.message, 'info'); R(); return; }
           if (!r.ok) { K.toast(r.message, 'error'); R(); return; }
           t.img = r.path; t.v = (t.v || 1) + 1; t.pins = []; t.approved = false; if (t !== p) p.approved = false;
+          if (vid) { boardStale(p); p.assembled = false; p.video = null; p.approved = false; } // a new frame: the storyboard asked again, the clips made from the old one again
           persist(0); K.toast('اتعملت نسخة ' + t.v + ' بالتعديل — راجعها', 'success'); R();
         };
         if (onTool) ipay(p, slide, 'تعديل ' + label, 1, go, false, true); else pay('تعديل ' + label, n, go);
@@ -1622,12 +1640,34 @@
       h('div', { class: 'cw-grid' }, h('div', { class: 'cw-pv-w' }, pv(p.img, vcls(p), null, busy)), h('div', { class: 'cw-fields' }, p.kind === 'بوست' ? txt('r-' + p.id + '-cap', 'الكابشن', p.caption, (v) => { p.caption = v; }, true, ctx) : null,
         (p.pins || []).length ? U.InlineNote({ children: (p.pins || []).length + ' تعليق محفوظ على الصورة — «تعديل على الصورة» عشان تولّد بيهم' }) : null, okBtns(p, null, p.kind + ' ' + p.n))));
   }
+  // Safwat 7 Dec («ف حالة كاروسيل و بانوراما متقسمة … يوريني الكاروسيل فوق جمب بعضه بشكل متصل … و اقدر ادوس تعديل … بوب اب فيه كل سلايد»):
+  // a connected carousel (its slides in order from each other, or one panorama cut) shown whole on top — the cover then its slides side by
+  // side, edge to edge — and «تعديل» = a popup of every slide, each its own «تعديل» (the comments flow, editRegen)
+  const carLabel = (p, k) => (k < 0 ? 'الغلاف — كاروسيل ' + p.n : 'صورة ' + (k + 1) + ' — كاروسيل ' + p.n);
+  const carIdx = (p) => [-1].concat((p.slides || []).map((_, k) => k));
+  function carStrip(p) {
+    return h('div', { class: 'cw-car-whole', 'data-cw-whole': p.id },
+      h('div', { class: 'cw-car-strip', role: 'list', 'aria-label': 'كاروسيل ' + p.n + ' كامل' }, carIdx(p).map((k) => { const t = k < 0 ? p : p.slides[k];
+        return h('div', { class: 'cw-strip-i', role: 'listitem', 'data-cw-strip': p.id + ':' + k }, pv(t.img, vcls(p), k < 0 ? 'الغلاف' : 'صورة ' + (k + 1), camp.busy[busyKey(p, k)]), h('small', null, k < 0 ? 'الغلاف' : String(k + 1))); })),
+      h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'edit', label: 'تعديل', disabled: !can().create, attrs: { 'data-cw-edit-all': p.id }, onClick: () => carEditAll(p) })));
+  }
+  function carEditAll(p) {
+    const m = U.Modal({ title: 'تعديل كاروسيل ' + p.n, body: [], footer: [] }); m.el.classList.add('wide');
+    m.setBody(h('div', null, h('p', { class: 't-small help', style: 'margin:0 0 12px' }, 'اختار السلايد اللي عايز تعدّله — تحط تعليقات على الصورة وتولّد بالتعديل.'),
+      h('div', { class: 'cw-edit-all', role: 'list' }, carIdx(p).map((k) => { const t = k < 0 ? p : p.slides[k]; const n = (t.pins || []).length;
+        return h('div', { class: 'cw-ea-i', role: 'listitem' }, pv(t.img, vcls(p), k < 0 ? 'الغلاف' : 'صورة ' + (k + 1)),
+          h('div', { class: 'cw-ea-h' }, h('b', null, k < 0 ? 'الغلاف' : 'صورة ' + (k + 1)), t.v > 1 ? Tag('gold', 'نسخة ' + t.v) : null, n ? h('span', { class: 'cw-pinmark', title: n + ' تعليق محفوظ على الصورة' }, Icon('msg', 'sm'), K.n0(n)) : null),
+          Button({ size: 'sm', icon: 'edit', label: 'تعديل', disabled: !t.img || !can().create, attrs: { 'data-cw-ea': p.id + ':' + k }, onClick: () => { m.close(); editRegen(p, k, carLabel(p, k)); } })); }))));
+    m.setFooter(h('span', { class: 'grow' }), Button({ label: 'إغلاق', onClick: () => m.close() }));
+  }
   function reviewCarousel(p) {
     const done = W.approved(p);
-    const sub = (k) => { const t = k < 0 ? p : p.slides[k]; const label = k < 0 ? 'الغلاف — كاروسيل ' + p.n : 'صورة ' + (k + 1) + ' — كاروسيل ' + p.n;
+    const whole = !!ipick(p) && ['chain', 'pano'].includes(itype(p));
+    const sub = (k) => { const t = k < 0 ? p : p.slides[k]; const label = carLabel(p, k);
       return h('div', { class: 'cw-slide' + (t.approved ? ' ok' : ''), 'data-cw-rev': p.id + '-' + k }, h('div', { class: 'cw-grid' }, pv(t.img, vcls(p), null, camp.busy[busyKey(p, k)]), h('div', { class: 'cw-fields' }, h('b', null, k < 0 ? 'الغلاف' : 'صورة الكاروسيل رقم ' + (k + 1)), t.v > 1 ? Tag('gold', 'نسخة ' + t.v) : null, okBtns(p, k, label)))); };
     return h('section', { class: 'card cw-piece cw-rev' + (done ? ' ok' : ''), 'data-cw-rev': p.id }, h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, (p.slides.length + 1) + ' صور'), h('span', null, pickName(p))),
       done ? Tag('success', 'اتوافق على الكل') : Tag('orange', W.progress([{ approved: p.approved }].concat(p.slides), (x) => x.approved).done + ' من ' + (p.slides.length + 1))),
+      whole ? carStrip(p) : null,
       txt('r-' + p.id + '-cap', 'الكابشن', p.caption, (v) => { p.caption = v; }, true, { piece: p.id, slide: null }), sub(-1), h('div', { class: 'cw-slides' }, p.slides.map((_, k) => sub(k))));
   }
   // ----- the video in the review (9.5.5, decisions 58–61): the timeline, the tracks, the clips, the cut and the mixes, the player -----
@@ -1689,8 +1729,13 @@
     const jobTag = (j) => (j ? Tag(JOB_ST[j.status] ? JOB_ST[j.status][1] : 'neutral', JOB_ST[j.status] ? JOB_ST[j.status][0] : j.status) : null);
     const av = h('div', { class: 'cw-av' },
       h('div', { class: 'cw-av-r', 'data-cw-music': p.id }, h('b', null, Icon('music', 'sm'), ' الموسيقى ', jobTag(last('music'))), h('div', { class: 'chips', role: 'radiogroup' }, [['library', 'بالنوع (AI)'], ['upload', 'ارفع'], ['none', 'من غير']].map(([id, l]) => chip(l, mu.src === id, () => { mu.src = id; dirty(); R(); }))),
-        mu.src === 'library' ? [U.Select({ id: 'mu-' + p.id, label: 'نوع الموسيقى', value: mu.type || 'دافية هادية', options: ['دافية هادية', 'شرقي حديث', 'مبهجة', 'سينمائي'].map((x) => ({ value: x, label: x })), onChange: (x) => { mu.type = x; dirty(); R(); } }),
-          h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('music') && last('music').status !== 'failed' ? 'ولّد الموسيقى تاني' : 'ولّد الموسيقى', disabled: !can().create, attrs: { 'data-cw-music-gen': p.id }, onClick: () => vtHelp(p, 'music', () => vrun(p, () => MK().videoMusic(camp.id, p.id, mu.type || 'دافية هادية'), 'الموسيقى بتتعمل على Magnific')) }))]
+        // Safwat 7 Dec: «أخرى» = he writes the style he wants (3–300 characters) and it goes with the request as his own prompt
+        mu.src === 'library' ? (() => { const own = mu.type === 'أخرى';
+          return [U.Select({ id: 'mu-' + p.id, label: 'نوع الموسيقى', value: mu.type || 'دافية هادية', options: ['دافية هادية', 'شرقي حديث', 'مبهجة', 'سينمائي', 'أخرى'].map((x) => ({ value: x, label: x })), onChange: (x) => { mu.type = x; dirty(); R(); } }),
+            own ? U.Textarea({ id: 'mu-pr-' + p.id, label: 'اكتب ستايل الموسيقى اللي عايزه', rows: 2, value: mu.prompt || '', placeholder: 'مثلًا: بيانو هادي مع وتريات خفيفة، إحساس فخم ودافي', maxlength: 300, onInput: (x) => { mu.prompt = String(x).slice(0, 300); persist(); } }) : null,
+            h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('music') && last('music').status !== 'failed' ? 'ولّد الموسيقى تاني' : 'ولّد الموسيقى', disabled: !can().create, attrs: { 'data-cw-music-gen': p.id },
+              onClick: () => { const t = String(mu.prompt || '').trim(); if (mu.type === 'أخرى' && (t.length < 3 || /[<>]/.test(t))) { K.toast('اكتب ستايل الموسيقى الأول (3 حروف على الأقل، من غير < >)', 'warning'); return; }
+                vtHelp(p, 'music', () => vrun(p, () => MK().videoMusic(camp.id, p.id, mu.type || 'دافية هادية', t), 'الموسيقى بتتعمل على Magnific')); } }))]; })()
           : mu.src === 'upload' ? audioInput('music') : null),
       // Safwat 7 Dec (his answers): the sound is the model's own by default — no voice by AI (ElevenLabs is out of the system); a voice-over
       // of his own is uploaded here, and then the clips are made silent and muted in the mix (voice ≠ «native» — the server's rule)

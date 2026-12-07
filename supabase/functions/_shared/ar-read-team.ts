@@ -11,6 +11,7 @@ import { makerLines } from './portal.js';
 import { autoSettings, orderLeads, type Deps } from './cs-auto-run.ts';
 import { PERIOD_CHOICES, TICKET_OPEN, periodIn, periodRange } from './ar-answer.js';
 import { MONEY_KEYS, moneyAnswer } from './ar-read-money.ts';
+import { CUST_TYPES, custAnswer, custChoices, custModeIn, custModeLabel, customerOf } from './ar-customers.js';
 import { ORDER_DONE, TEAM_EMPTY, attendanceVars, inDays, modeChoices, modeLabel, numsOf, orderInMode, periodWord, sumMoney, teamModeIn, teamSpec, topNames } from './ar-team.js';
 
 type Json = Record<string, any>;
@@ -91,6 +92,34 @@ async function myTickets(deps: Deps, member: string, perm: string): Promise<{ li
 }
 const tkt = (t: Json) => 'TKT-' + String(t.id).padStart(4, '0');
 
+// ---------------------------------------------------------------- the customers (4c2b — decisions 36–37)
+// the customer-service page's own figures read as the member (0233's ar_member_customers — no phone, no address) and its own filters
+// (_shared/ar-customers.js): «{الوضع}» from his words, else the one he picked, else ask (the picked kinds) or «ابعتلي الرقم» (the typed
+// ones); the period from his words, else ask — «آخر أوردر / آخر نشاط من N يوم أو أكتر» needs none.
+async function customersAnswer(deps: Deps, q: TeamQuery, member: string, en: boolean): Promise<TeamAnswer> {
+  const d = String(q.ask.d); const kind = CUST_TYPES[d as keyof typeof CUST_TYPES]; if (!kind) return null;
+  const L = en ? 1 : 0;
+  const picked = kind === 'pick' || kind === 'num' || kind === 'days';
+  const mode = picked ? (custModeIn(d, q.text) || String(q.ask.pick ?? '') || (kind === 'days' ? 'within' : '')) : '';
+  const ctx: Json = { ...(isObj(q.state?.ctx) ? q.state.ctx : {}) };
+  const word = picked ? custModeLabel(d, mode, en) : '';
+  if (kind === 'pick' && !word) return { choose: custChoices(d), about: 'mode' };
+  if (kind === 'num' && !word) return { vars: { 'الوضع': '', 'الفترة': '' }, ctx, line: TEAM_EMPTY.custnum };
+  const ago = kind === 'days' && mode.startsWith('before:');
+  const needP = /\{الفترة\}/.test(String(q.tpl ?? '')) && !ago;
+  const pkey = periodIn(q.text) || String(q.ask.period ?? '');
+  if (needP && !pkey) return { choose: PERIOD_CHOICES, about: 'period', pick: mode };
+  const range = needP ? periodRange(pkey, q.today, weekOf(await settingsOf(deps, 'general'))) : null; if (needP && !range) return null;
+  const P = ago ? (en ? 'up to today' : 'لحد النهارده') : needP ? periodWord(pkey, en) : '';
+  const { data, error } = await deps.db.rpc('ar_member_customers', { p_member: member });
+  if (error || !Array.isArray(data)) return null; // before 0233, or a read that failed: the manager answers
+  const r = custAnswer((data as Json[]).map(customerOf), d, mode, range, q.today, en);
+  const base: Json = { 'الوضع': word, 'الفترة': P };
+  if (!r.n && kind !== 'all') return { vars: base, ctx, line: TEAM_EMPTY[kind === 'rating' ? 'custnone' : 'cust'] };
+  return { vars: { ...base, ...r.vars }, ctx, resolved: { pick: mode, period: pkey },
+    ...(q.sheet && r.rows.length > 1 ? { sheet: { title: (['العملاء', 'Customers'][L]) + (word ? ' — ' + word : ''), rows: r.rows } } : {}) };
+}
+
 // ---------------------------------------------------------------- the answers
 export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> {
   const member = q.memberId ? String(q.memberId) : ''; if (!member) return null;
@@ -101,6 +130,7 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
     const { data, error } = await db.rpc('member_perm_raw', { p_member: member, key: spec.perm });
     perm = error ? 'N' : String(data ?? 'N'); if (perm === 'N' || (spec.full && perm !== 'F')) return { deny: true };
   }
+  if (spec.cust) return await customersAnswer(deps, q, member, en);
   // «{الوضع}» (decision 31): his words, else the one he picked, else the inquiry's default, else ask
   let list: Json[] | null = null;
   if (spec.dyn) list = [{ k: 'any', ar: 'أي حالة متابعة', en: 'any follow-up label', re: /اي حاله|any/ },

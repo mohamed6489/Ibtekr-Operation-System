@@ -163,7 +163,7 @@
   const CATALOG = {
     text: { claude: { name: 'Claude', models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] }, openai: { name: 'ChatGPT', models: ['gpt-5.2', 'gpt-5.2-mini'] }, gemini: { name: 'Gemini', models: ['gemini-3-pro', 'gemini-3-flash'] } },
     image: { magnific: { name: 'Magnific', models: ['seedream-5-pro', 'seedream-5-lite', 'gemini-2-5-flash', 'gpt-image-2'] }, openai: { name: 'OpenAI', models: ['gpt-image-2'] }, gemini: { name: 'Gemini', models: ['gemini-3-pro-image', 'gemini-2.5-flash-image'] } },
-    voice: { magnific: { name: 'Magnific', models: ['bridge'] }, elevenlabs: { name: 'ElevenLabs', models: ['eleven_v3', 'eleven_multilingual_v2'] } },
+    voice: { magnific: { name: 'Magnific', models: ['bridge'] } }, // Safwat 7 Dec: ElevenLabs out of the system
     video: { magnific: { name: 'Magnific', models: ['seedance-2.5', 'seedance-2.0', 'kling-2.5', 'minimax-h3'] }, higgsfield: { name: 'Higgsfield', models: ['minimax/h3/image-to-video', 'bytedance/seedance-2.5/image-to-video', 'kling-video/v3.0/pro/image-to-video', 'kling-video/v3.0/std/image-to-video'] }, veo: { name: 'Google Veo', models: ['veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview', 'veo-3.1-lite-generate-preview'] } },
   };
   const MNAME = { 'seedream-5-pro': 'Seedream 5 Pro', 'seedream-5-lite': 'Seedream 5 Lite', 'gemini-2-5-flash': 'Gemini 2.5 Flash (Nano Banana)', 'gpt-image-2': 'GPT Image 2',

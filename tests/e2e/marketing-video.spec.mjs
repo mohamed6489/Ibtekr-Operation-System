@@ -113,7 +113,9 @@ test('the «فيديو» tool: a campaign with one video; the details (9:16, See
     await expect(box).toHaveAttribute('data-cw-ar', '9 / 16');
     await expect.poll(() => box.evaluate((el) => { const b = el.getBoundingClientRect(); return b.height ? Math.abs(b.width / b.height - 9 / 16) < 0.02 : null; })).toBe(true); // once laid out
   }
-  await expect(pg(page).locator('#b-V1-sc0')).toHaveValue('لقطة قريبة على نقشة المنتج');
+  // Safwat 7 Dec: the camera «اختيار تلقائي» and the move the AI picked written in the description
+  await expect(pg(page).locator('#b-V1-sc0')).toHaveValue('لقطة قريبة على نقشة المنتج — الكاميرا: زوم بطيء');
+  await expect(pg(page).locator('#b-V1-cam0')).toContainText('اختيار تلقائي');
   await expect(pg(page).locator('#b-V1-tx0')).toHaveValue('دفا الشتا');
   expect(piece().scenes.map((s) => s.d)).toEqual([4, 4, 4]); // Seedance: 4 s at least a clip (fitScenes)
   expect(mock.mkt.calls.some((c) => c.fn === 'ai-content' && c.task === 'scenes' && c.piece === 'V1')).toBe(true);
@@ -131,12 +133,15 @@ test('the «فيديو» tool: a campaign with one video; the details (9:16, See
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
   await expect(pg(page).locator('[data-cw-tl]')).toHaveCount(3);
   await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '1');
-  await pg(page).locator('#vo-V1').fill('الدفا الحقيقي من إيد صانعة مصرية');
-  // video tools (phase A): the campaign's tool (Magnific's API here — an old campaign's settings provider) does the voice and the
-  // music — its cost shown first and the member picks it (decision 5)
-  await pg(page).locator('[data-cw-voice-gen="V1"]').click();
-  await page.locator('[data-cw-vt-help="voice"] [data-cw-vt-via="magnific"]').click();
-  await expect(toast(page)).toContainText('الصوت بيتعمل');
+  // Safwat 7 Dec: the sound is the model's own by default; a voice-over of his own is uploaded (no voice by AI — ElevenLabs is out)
+  await expect(pg(page).locator('[data-cw-voice-pick="native"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(pg(page).locator('[data-cw-voice-gen], #vo-V1')).toHaveCount(0);
+  await pg(page).locator('[data-cw-voice-pick="upload"]').click();
+  await expect.poll(() => made().state.w.media.video.voice).toBe('upload');
+  await pg(page).locator('#cw-au-voice-V1').setInputFiles({ name: 'vo.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0]) });
+  await expect(pg(page).locator('[data-cw-voice-up]')).toContainText('صوت المقاطع بيتشال');
+  // video tools (phase A): the campaign's tool (Magnific's API here — an old campaign's settings provider) does the music — its cost
+  // shown first and the member picks it (decision 5)
   await pg(page).locator('[data-cw-music-gen="V1"]').click();
   await page.locator('[data-cw-vt-help="music"] [data-cw-vt-via="magnific"]').click();
   await expect(pg(page).locator('[data-cw-job="music:running"], [data-cw-job="music:done"]')).toHaveCount(1);
@@ -153,7 +158,7 @@ test('the «فيديو» tool: a campaign with one video; the details (9:16, See
   await expect(toast(page)).toContainText('بيتجمّع');
   await waitStep(page, '3'); // the cut, then the voice mix, then the music mix
   const kinds = mock.mkt.videoJobs.map((j) => [j.kind, j.status, j.data.role || null]);
-  expect(kinds).toEqual([['voice', 'done', null], ['music', 'done', null], ['clip', 'done', null], ['clip', 'done', null], ['clip', 'done', null], ['assemble', 'done', null], ['mix', 'done', 'voice'], ['mix', 'done', 'music']]);
+  expect(kinds).toEqual([['upload', 'done', 'voice'], ['music', 'done', null], ['clip', 'done', null], ['clip', 'done', null], ['clip', 'done', null], ['assemble', 'done', null], ['mix', 'done', 'voice'], ['mix', 'done', 'music']]);
   await expect.poll(() => piece().video || '').toMatch(new RegExp('^' + made().id + '/vid-V1-mix-'));
   expect(mock.mkt.videoJobs.every((j) => j.url == null || !JSON.stringify(mock.mkt.calls).includes(j.url))).toBe(true);
   // the player and the approval
@@ -336,16 +341,16 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   await expect(card).toHaveAttribute('data-cw-vt-md', 'bytedance/seedance-2.5/image-to-video');
   await pg(page).locator('#cw-md-co').click(); await page.getByRole('option', { name: 'Kling', exact: true }).click();
   await expect(card).toHaveAttribute('data-cw-vt-md', 'kling-video/v3.0/pro/image-to-video'); // the company's first «من صورة»
-  await pg(page).locator('#cw-md-video').click(); await page.getByRole('option', { name: 'Kling 3.0 — من صورة', exact: true }).click();
+  await pg(page).locator('#cw-md-video').click(); await page.getByRole('option', { name: 'Kling 3.0', exact: true }).click();
   await expect(card).toHaveAttribute('data-cw-vt-md', 'kling-video/v3.0/std/image-to-video');
-  await pg(page).locator('#cw-vt-voice').click(); await page.getByRole('option', { name: 'صوت الموديل نفسه' }).click(); // decision 8
-  await expect.poll(() => { const m = saved().w.media.video; return [m.tool, m.model, m.voice, m.way, V1().model, V1().method, V1().way]; }).toEqual(['higgsfield', 'kling-video/v3.0/std/image-to-video', 'native', 'image', 'kling-video/v3.0/std/image-to-video', 'separate', 'image']);
+  await expect(pg(page).locator('#cw-vt-voice')).toHaveCount(0); // Safwat 7 Dec: no sound choice here — the model's own by default
+  await expect.poll(() => { const m = saved().w.media.video; return [m.tool, m.model, m.voice, m.way, V1().model, V1().method, V1().way]; }).toEqual(['higgsfield', 'kling-video/v3.0/std/image-to-video', undefined, 'image', 'kling-video/v3.0/std/image-to-video', 'separate', 'image']);
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
-  // the review: the model's own sound = no voice-over row
+  // the review: the model's own sound, picked by default
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
-  await expect(pg(page).locator('[data-cw-voice-native]')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-voice-pick="native"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(pg(page).locator('[data-cw-voice-gen="V1"]')).toHaveCount(0);
   // phase ط1: no «طريقة التوليد» — each scene its own clip, said on its line
   await expect(pg(page).locator('[data-cw-method="V1"]')).toHaveCount(0);
@@ -644,14 +649,14 @@ test('video tools (phase ط1): «نوع الفيديو» — the types, the mode
   await toStep1(page);
   await expect(pg(page).locator('[data-cw-vt-fields]')).toHaveAttribute('data-cw-type', 'chain');
   await pg(page).locator('#cw-md-type').click(); const tm = page.locator('.menu[role=listbox]').last(); await expect(tm).toBeVisible();
-  expect((await tm.locator('[role=option] .opt-label').allTextContents()).map((x) => x.trim())).toEqual(['مشاهد متصلة', 'مشاهد منفصلة', 'فيديو كامل']);
+  expect((await tm.locator('[role=option]').evaluateAll((l) => l.map((x) => ((x.querySelector('.opt-label') || x).textContent || '').trim())))).toEqual(['مشاهد متصلة', 'مشاهد منفصلة', 'فيديو كامل']); // the name only (Safwat 7 Dec — no words under it)
   await expect(tm.locator('[role=option][aria-disabled=true]')).toHaveCount(0); // «فيديو كامل» open from ط2 (decision 69)
   await page.keyboard.press('Escape'); await expect(tm).toHaveCount(0);
   // the models: the type's only — Magnific's live list (a model only the live list has), each one making a start + end frame
   await pg(page).locator('#cw-md-video').click(); const mm = page.locator('.menu[role=listbox]').last(); await expect(mm).toBeVisible();
   const names = await mm.locator('[role=option]').evaluateAll((l) => l.map((x) => ((x.querySelector('.opt-label') || x).textContent || '').trim()));
   await page.keyboard.press('Escape'); await expect(mm).toHaveCount(0);
-  const want = await page.evaluate(() => window.IBVideoTools.modelsFor('magnific', 'firstlast').map((m) => m.name));
+  const want = await page.evaluate(() => window.IBVideoTools.modelsFor('magnific', 'firstlast').map((m) => m.name + (window.IBVideoTools.audio('magnific', m.id) ? '' : ' (من غير صوت)'))); // Safwat 7 Dec: a silent model says so
   expect(names).toEqual(want); expect(want.length).toBeGreaterThan(1);
   expect(await page.evaluate(() => window.IBVideoTools.tool('magnific').models.length)).toBeGreaterThan(want.length); // the others left out
   // «مدة المشهد» = the model's seconds
@@ -873,4 +878,66 @@ test('phase ط3: the admin\'s card «وضع الاختبار» in «الربط �
   await page.locator('.modal[role=dialog]').getByRole('button', { name: 'شغّله' }).click();
   await expect.poll(() => { const r = (mock.settings || []).find((x) => x.section === 'test'); return r && r.data && r.data.on; }).toBe(true);
   await expect(page.locator('#pg-settings [data-integ="test-mode"]')).toHaveAttribute('data-test-mode', 'on');
+});
+
+// Safwat 7 Dec: «ارفع صورة» on a big screen moved the whole page up (the label focused its hidden file input and <html> — which never
+// scrolls — scrolled to it); «زاوية الكاميرا» showed no choice taken (saved, never drawn again)
+test('Safwat 7 Dec: «ارفع صورة» leaves the page where it is; «زاوية الكاميرا» shows the choice', async ({ page }) => {
+  await page.setViewportSize({ width: 1869, height: 1037 });
+  await start(page, h2Campaign());
+  const V1 = () => mock.mkt.campaigns.find((c) => c.id === H2C).state.pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H2C + '"]').click();
+  const card = pg(page).locator('[data-cw-piece="V1"]');
+  await card.locator('[data-cw-plan="V1"]').click(); await page.locator('[data-ai-go]').click();
+  await expect(card.locator('[data-cw-shot]')).toHaveCount(3);
+  await card.locator('#b-V1-cam1').click(); await page.locator('.menu[role=listbox]').last().getByRole('option', { name: 'زوم بطيء', exact: true }).click();
+  await expect(card.locator('#b-V1-cam1')).toContainText('زوم بطيء');
+  await expect.poll(() => V1().scenes[1].cam).toBe('زوم بطيء');
+  const lab = page.locator('label[for="cw-up-V1-2"]'); await lab.scrollIntoViewIfNeeded();
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), lab.click()]);
+  expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(0);
+  await fc.setFiles({ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]) });
+  await expect.poll(() => V1().scenes[2].img || '').not.toBe('');
+  expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(0);
+  await expect(page.locator('.topbar')).toBeInViewport();
+});
+
+// Safwat 7 Dec: «وضع الاختبار» turned on in the settings while «التسويق» was open — the campaign's switch never showed (asked once a session)
+test('Safwat 7 Dec: the test switch shows on a campaign opened after the admin turned «وضع الاختبار» on', async ({ page }) => {
+  await start(page);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await expect(pg(page).locator('.wstepper')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-test]')).toHaveCount(0);
+  mock.mkt.testMode = true; // the admin's card in the settings (another tab or this one)
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('ib:test-mode', { detail: { on: true } })));
+  await expect(pg(page).locator('[data-cw-test="off"]')).toBeVisible();
+  await expect(pg(page).locator('#cw-test-sw')).toBeEnabled();
+});
+
+// Safwat 7 Dec (his pick — a clash looked for, no AI): «زاوية الكاميرا» picked by hand while the description names another = said under
+// the field, gone on «اختيار تلقائي»; «عدّل الوصف بالـ AI» rewrites the description with the camera asked for (the instructions first)
+test('Safwat 7 Dec: a hand-picked camera against the scene\'s description is said, and «عدّل الوصف بالـ AI» rewrites it', async ({ page }) => {
+  const C = 'c0000000-0000-4000-8000-00000000000b';
+  const state = { w: { goal: 'منتج جديد', idea: 'ريل', mediaTab: 'video', media: { video: { count: 1, size: '9:16', dur: 10, model: 'kling-2.5', notes: '', use: [], ref: [] }, post: { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] }, carousel: { count: 0, slides: 4, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] } }, extra: { count: 0, model: 'seedream-5-pro', notes: '', use: [], ref: [] } },
+    pieces: [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'kling-2.5', dur: 10, res: '1080p', sceneCount: 2, method: 'separate', idea: 'المخدة', caption: '', ref: [], use: [], gen: 0, approved: false, assembled: false, video: null, music: { src: 'none', type: '', file: '' }, voice: { mode: 'none', text: '', file: '' },
+      scenes: [{ n: 1, d: 5, idea: 'المخدة على الكنبة والكاميرا بتعمل زوم بطيء', text: '', cam: 'تلقائي', ref: [], use: [] }, { n: 2, d: 5, idea: 'القعدة', text: '', cam: 'تلقائي', ref: [], use: [] }] }], sched: {}, rtab: 'video' };
+  await start(page, { mktCampaigns: [{ id: C, name: 'ريل', goal: 'منتج جديد', step: 2, state }] });
+  const S0 = () => mock.mkt.campaigns.find((c) => c.id === C).state.pieces[0].scenes[0];
+  mock.mkt.aiAnswer = (req) => ({ text: 'المخدة على الكنبة ولقطة من فوق' });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C + '"]').click();
+  const warn = pg(page).locator('[data-cw-camwarn="V1-0"]');
+  await expect(warn).toBeHidden(); // «اختيار تلقائي»: the description decides
+  await pg(page).locator('#b-V1-cam0').click(); await page.locator('.menu[role=listbox]').last().getByRole('option', { name: 'من فوق', exact: true }).click();
+  await expect(warn).toBeVisible(); await expect(warn).toContainText('«زوم»'); await expect(warn).toContainText('«من فوق»');
+  await pg(page).locator('[data-cw-camfix="V1-0"]').click(); await page.locator('[data-ai-go]').click();
+  await expect.poll(() => S0().idea).toBe('المخدة على الكنبة ولقطة من فوق');
+  const call = mock.mkt.calls.filter((c) => c.task === 'rewrite').pop();
+  expect([call.kind, call.piece, call.slide]).toEqual(['idea', 'V1', 0]); expect(call.notes).toContain('«من فوق»');
+  await expect(warn).toBeHidden();
+  // typing a clash back says it at once
+  await pg(page).locator('#b-V1-sc0').fill('المخدة والكاميرا بتلف حوالين الكنبة');
+  await expect(warn).toBeVisible(); await expect(warn).toContainText('«من فوق»');
 });

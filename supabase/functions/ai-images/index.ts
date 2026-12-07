@@ -2259,7 +2259,7 @@ async function hfPrepare(deps: Deps, cid: string, p: Json, w: Json, k: number, m
     if (wantVid) { const b = await hfVideoBytes(deps, src as string); if (!b) return { error: json(400, { error: 'bad_request', field: 'source' }) }; video = await deps.higgsfield!.upload(b); }
   }
   if (need.refs && !refs.length) return { error: json(400, { error: 'bad_request', field: 'refs' }) };
-  const audio = media.voice === 'native' && !!m.audio; // the model's own sound only when the campaign wants it (decision 8)
+  const audio = media.voice !== 'upload' && !!m.audio; // the model's own sound only when the campaign wants it (decision 8)
   const prompt = line([sc.idea, camLine(sc), sc.text ? 'on-screen text: ' + sc.text : '', sc.refText ? 'reference video: ' + sc.refText : '', media.notes].filter(Boolean).join('. '), 1500); // phase ط2: the reference video's words
   const body = higgsfieldInput(m, { prompt, image, end: endUrl, refs, video, way, seconds: Number(sc.d) || 5, audio,
     quality: VT.quality('higgsfield', m.id, media.quality), shape: VT.shape('higgsfield', m.id, String(p.size ?? '9:16'), !!image), preset });
@@ -2333,7 +2333,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (!img || !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' }); // from the scene's frame only
     const sc = scenes[req.scene]; const seconds = VT.clipSeconds('fal', pick.model, Number(sc.d) || 5);
     // the model's own sound only when the campaign wants it (video tools decision 8) — silent clips cost less on fal
-    const audio = media.voice === 'native' && VT.audio('fal', pick.model);
+    const audio = media.voice !== 'upload' && VT.audio('fal', pick.model);
     const usd = Number(VT.estimate('fal', pick.model, [seconds], { audio }).amount) || 0;
     const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
     const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
@@ -2353,7 +2353,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (chained) return json(400, { error: 'bad_request', field: 'method' });
     if (!img || !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' }); // from the scene's frame only
     const sc = scenes[req.scene]; const seconds = VT.clipSeconds('runway', pick.model, Number(sc.d) || 5);
-    const audio = media.voice === 'native' && VT.audio('runway', pick.model); // the model's own sound only when the campaign wants it
+    const audio = media.voice !== 'upload' && VT.audio('runway', pick.model); // the model's own sound only when the campaign wants it
     const credits = Number(VT.estimate('runway', pick.model, [seconds], { audio }).amount) || 0;
     const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
     const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
@@ -2374,7 +2374,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (!img || !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' }); // from the scene's frame only
     if (!/\.(png|jpe?g)$/i.test(img)) return json(400, { error: 'bad_request', field: 'image_type' }); // an uploaded WebP frame: Kling takes JPEG / PNG only
     const sc = scenes[req.scene]; const seconds = VT.clipSeconds('kling', pick.model, Number(sc.d) || 5);
-    const audio = media.voice === 'native' && VT.audio('kling', pick.model); // the model's own sound only when the campaign wants it
+    const audio = media.voice !== 'upload' && VT.audio('kling', pick.model); // the model's own sound only when the campaign wants it
     const credits = Number(VT.estimate('kling', pick.model, [seconds], { audio }).amount) || 0;
     const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
     const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
@@ -2519,7 +2519,7 @@ async function videoQuote(deps: Deps, who: Who, args: Json) {
   const scenes: Json[] = Array.isArray(p.scenes) ? p.scenes : []; if (!scenes.length || !scenes.every(isObj)) return json(400, { error: 'bad_request', field: 'scenes' });
   const idx: number[] = (req.scenes ?? scenes.map((_: Json, k: number) => k)).filter((k: number) => k < scenes.length);
   const chained = chainedOk(cfg, w, p);
-  const audioOf = (tool: string, model: string) => isObj(w.media) && isObj(w.media.video) && w.media.video.voice === 'native' && VT.audio(tool, model);
+  const audioOf = (tool: string, model: string) => isObj(w.media) && isObj(w.media.video) && w.media.video.voice !== 'upload' && VT.audio(tool, model);
   // the scenes by tool, in the order they come
   const groups = new Map<string, { k: number; pick: SPick; secs: number }[]>();
   for (const k of idx) {
@@ -2702,7 +2702,7 @@ async function videoAssemble(deps: Deps, who: Who, args: Json) {
   // the campaign's sound (video tools decision 8): «صوت الموديل نفسه» (picked, on a model that has sound) = no voice-over mixed in;
   // else «تعليق مصري» = the voice-over over the clips muted
   const pick = campaignTool(await settingsOf(deps), w, p);
-  const native = isObj(w.media) && isObj(w.media.video) && w.media.video.voice === 'native' && VT.audio(pick.tool, pick.model);
+  const native = isObj(w.media) && isObj(w.media.video) && w.media.video.voice !== 'upload' && VT.audio(pick.tool, pick.model);
   const plan = mixPlan(jobs, Array.isArray(p.scenes) ? p.scenes : [], p.method, native ? { native: true } : { silent: true });
   if ('error' in plan) return json(409, { error: 'clips' });
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }

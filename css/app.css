@@ -3203,3 +3203,16 @@ select.ap-sel{min-height:32px}
 .modal-h .modal-h-actions{flex:none}
 /* the hidden file input a label opens: pinned in the view so focusing it never scrolls anything (Safwat 7 Dec — «ارفع صورة» moved the page) */
 .sr-file{position:fixed;top:0;inset-inline-start:0;pointer-events:none;clip-path:inset(50%)}
+/* «الأوردرات › التتبع» (the shipping plan, task 3 — app/js/pages/tracking.js): the order number as a link, the company's logo beside its
+   name, a card that filters the table (pressed = the brand's border), the days of a shipment standing too long in one stage */
+.trk-root{display:block;min-width:0}
+.trk-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.trk-head .help{margin:0}
+.trk-order{background:none;border:0;padding:0;min-height:32px;font:inherit;font-weight:600;color:var(--color-text-primary);text-decoration:underline;text-decoration-color:var(--color-border-default);text-underline-offset:3px;cursor:pointer}
+.trk-order:hover{color:var(--color-brand-default);text-decoration-color:currentColor}
+.trk-order:focus-visible,.trk-card:focus-visible{outline:2px solid var(--color-action-focus,var(--color-brand-default));outline-offset:2px}
+.trk-co{display:inline-flex;align-items:center;gap:6px}
+.trk-co img{width:20px;height:20px;border-radius:4px;object-fit:cover}
+.trk-card{cursor:pointer}
+.trk-card.on{box-shadow:inset 0 0 0 2px var(--color-brand-default),var(--shadow-card)}
+.trk-stuck{color:var(--color-orange-text);font-weight:600}

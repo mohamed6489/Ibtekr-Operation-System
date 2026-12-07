@@ -78,6 +78,8 @@ export const TEAM_ASKS = {
   'accounts.summary': { perm: 'accounts.view' },
   'custody.balance': { perm: 'accounts.view' },
   'products.details': { perm: 'products.view' },
+  // 4c2b — the customers (decisions 36–37): the customer-service page's own filters on ar_member_customers (0233) — _shared/ar-customers.js
+  ...Object.fromEntries(['all', 'rating', 'chans', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].map((d) => ['customers.' + d, { perm: 'cs.view', cust: true }])),
 };
 // the accounts' own five (0141 — «أوبريشن» = the operations' custody, notify/rules.ts CUSTODY)
 export const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
@@ -172,6 +174,10 @@ export const TEAM_EMPTY = {
   subs: ['مفيش اشتراكات «{الوضع}» {الفترة} 👌', 'No subscriptions «{الوضع}» {الفترة} 👌'],
   moves: ['مفيش حركات على الحسابات {الفترة} 👌', 'No moves on the accounts {الفترة} 👌'],
   payroll: ['لسه مفيش كشف مرتبات اتفتح 👌', 'No payroll sheet opened yet 👌'],
+  // 4c2b — the customers
+  cust: ['مفيش عملاء «{الوضع}» {الفترة} 👌', 'No customers «{الوضع}» {الفترة} 👌'],
+  custnone: ['مفيش عملاء ليهم نشاط {الفترة} 👌', 'No customers active {الفترة} 👌'],
+  custnum: ['ابعتلي الرقم 🙏 زي «أكبر من 5000» أو «أصغر من 3».', 'Send me the number 🙏 like «over 5000» or «under 3».'],
   maker: ['مالقيتش مبتكر بالاسم ده 🙏 ابعتلي اسمه زي ما هو على السيستم.', "I couldn't find a maker by that name 🙏 send his name as it is on the system."],
 };
 // a maker named in a message: the longest name it says (folded letters), else null

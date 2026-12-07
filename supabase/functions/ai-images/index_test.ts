@@ -1034,13 +1034,20 @@ Deno.test('video_voice / video_music / video_upload: the catalog voice on Eleven
   const m = await vcall(deps, 'video_music', { type: 'شرقي حديث' });
   assertEquals([m.res.status, m.body.job.kind, m.body.job.ref], [200, 'music', 'mu-2']);
   assert(F.bridge.calls.find((c: any) => c.name === 'audio_music_generate').args.prompt.includes('oud'));
+  // Safwat 7 Dec: «أخرى» = his own style prompt, wrapped as instrumental background music; empty / too short / «<>» refused before any call
+  const nMusic = () => F.bridge.calls.filter((c: any) => c.name === 'audio_music_generate').length; const before = nMusic();
+  for (const bad of [{ type: 'أخرى' }, { type: 'أخرى', prompt: 'اه' }, { type: 'أخرى', prompt: 'بيانو <b>' }, { type: 'أخرى', prompt: 'x'.repeat(301) }]) assertEquals((await vcall(deps, 'video_music', bad)).body.field, 'prompt');
+  assertEquals(nMusic(), before);
+  const own = await vcall(deps, 'video_music', { type: 'أخرى', prompt: '  بيانو هادي   مع وتريات خفيفة ' }); assertEquals([own.res.status, own.body.job.kind, own.body.job.data], [200, 'music', { type: 'أخرى' }]);
+  const op = F.bridge.calls.filter((c: any) => c.name === 'audio_music_generate').at(-1).args.prompt;
+  assert(op.includes('بيانو هادي مع وتريات خفيفة') && op.includes('instrumental, no vocals') && !op.includes('oud'));
   const u = await vcall(deps, 'video_upload', { path: CMP + '/vid-V1-up1-x.mp3', role: 'music' });
-  assertEquals([u.res.status, u.body.job.kind, u.body.job.status, u.body.job.ref, u.body.job.data.role, u.body.job.path], [200, 'upload', 'done', 'upl-3', 'music', CMP + '/vid-V1-up1-x.mp3']);
+  assertEquals([u.res.status, u.body.job.kind, u.body.job.status, u.body.job.ref, u.body.job.data.role, u.body.job.path], [200, 'upload', 'done', 'upl-4', 'music', CMP + '/vid-V1-up1-x.mp3']);
   assertEquals(fetched.at(-1), 'https://put.test/tmp/1'); assertEquals(fetchInits.at(-1).method, 'PUT'); assertEquals(fetchInits.at(-1).headers['Content-Type'], 'audio/mpeg');
   assertEquals(F.bridge.calls.find((c: any) => c.name === 'creations_finalize_upload').args.path, 'tmp/1');
   assertEquals((await vcall(deps, 'video_upload', { path: CMP + '/gen-V1-s1-a.png', role: 'music' })).body.field, 'path');
   // the cap: six open jobs a piece
-  for (let i = 0; i < 4; i++) await vcall(deps, 'video_music', { type: 'مبهجة' });
+  for (let i = 0; i < 3; i++) await vcall(deps, 'video_music', { type: 'مبهجة' });
   assertEquals(db.rows('mkt_video_jobs').filter((j: any) => j.status === 'running').length, 6);
   assertEquals((await vcall(deps, 'video_clip', { scene: 0 })).res.status, 409);
   assertEquals(db.rows('ai_runs').filter((r: any) => r.source === 'video').length, 7);

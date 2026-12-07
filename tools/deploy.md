@@ -3532,12 +3532,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 
 `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 39. `app/js/adapter/autoreply.js` بس: `load` من غير عضو داخل
 مابيقولش `ready`. النشر: الدمج بس (workflow «Deploy») + رفريش. اتأكد: افتح «الرد الآلي» واعمل رفريش وانت عليها — الكروت بترجع.
-#### 2.7.245 شركات الشحن في «الربط بالمنصات» + «مراحل الشحن» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 2؛ `0237`)
+#### 2.7.246 شركات الشحن في «الربط بالمنصات» + «مراحل الشحن» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 2؛ `0237`)
 1. **طبّق `0237_shipping_companies.sql` بعد `0236`** — جدول `shipping_companies` (بوسطة مزروعة `api` / `builtin`)، الـ FK من `order_tracking.company`، والـ RPCs التلاتة للأدمن، وإشارة «settings». اتأكد: `select id, kind, builtin, account from public.shipping_companies;` (صف بوسطة) و`select conname from pg_constraint where conname = 'order_tracking_company_fkey';`.
 2. **الدمج** (الصفحة بتتنشر مع `main`) — مفيش Edge Function اتغيّرت.
 3. **جرّب على الحي:** «الإعدادات › الربط بالمنصات › شركات الشحن» — كارت بوسطة («حذف» مقفول)، «+ شركة شحن» ثم «تعديل» ثم «حذف» لشركة تجربة؛ و«القوائم والحالات › الأوردرات › مراحل الشحن» بالـ 11 مرحلة. ثم rls-live `supabase/tests/rls_shipping_companies.sql`.
 4. **الرجوع:** revert الصفحة؛ `0237` يفضل (جدول بيتقري بس — بوسطة صف واحد، والـ FK على `bosta` اللي كل الصفوف عليه).
 
-#### 2.7.246 «الأوردرات › التتبع» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 3)
+#### 2.7.247 «الأوردرات › التتبع» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 3)
 1. **الدمج بس** — مفيش migration ولا Edge Function (التاب بيقرا `order_tracking` من `0236` و`shipping_companies` من `0237`).
 2. **جرّب على الحي:** الأوردرات › «التتبع» — العدد على التاب = الشحنات المفتوحة + اللي خلصت الأسبوع ده (`select count(*) from order_tracking where finished_at is null or finished_at >= <أول الأسبوع>`)، الكروت بتفلتر الجدول، رقم التتبع بيفتح بوسطة، ورقم الأوردر بيفتح بوب أبه، والرجوع لـ «الأوردرات الحالية» بيرجّع القايمة.

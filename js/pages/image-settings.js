@@ -80,7 +80,7 @@
     const kids = [U.Select({ id: 'is-' + kind + '-type', label: kind === 'carousel' ? 'نوع الكاروسيل' : 'نوع البوست', value: d.type, search: false, options: IT.TYPES[kind].map((x) => ({ value: x.id, label: x.name, hint: ST.r ? hintOf(x) : null })),
         onChange: (v) => { d.type = v; if (!usable(d.tool, v)) d.tool = firstFor(v) || d.tool; fix(d); redraw(); } }),
       U.Select({ id: 'is-' + kind + '-tool', label: 'الأداة', value: ok ? d.tool : '', placeholder: 'مفيش أداة مربوطة بتعمل النوع ده', search: false, options: tools, onChange: (v) => { d.tool = v; d.model = null; fix(d); redraw(); } }),
-      md ? U.Select({ id: 'is-' + kind + '-model', label: 'الموديل', value: md.id, options: IT.modelsFor(d.tool, d.type).map((x) => ({ value: x.id, label: x.name + (x.note ? ' — ' + x.note : '') })), onChange: (v) => { d.model = v; fix(d); redraw(); } }) : null,
+      md ? U.Select({ id: 'is-' + kind + '-model', label: 'الموديل', value: md.id, options: IT.modelsFor(d.tool, d.type).map((x) => ({ value: x.id, label: x.name })), onChange: (v) => { d.model = v; fix(d); redraw(); } }) : null,
       md && res.length > 1 ? U.Select({ id: 'is-' + kind + '-q', label: 'الجودة', value: d.res, search: false, options: res.map((x) => ({ value: x, label: x === '2k' ? '2k (الافتراضي)' : x })), onChange: (v) => { d.res = v; redraw(); } }) : null];
     return h('div', { class: 'is-kind', 'data-is-kind': kind, 'data-is-tool': ok ? d.tool : 'none' }, h('b', { class: 't-h6' }, KINDS.find((x) => x[0] === kind)[1]), h('div', { class: 'cw-fgrid vs-grid' }, ...kids.filter(Boolean)),
       md ? null : U.InlineNote({ kind: 'warning', children: 'مفيش أداة مربوطة بتعمل النوع ده — اختار نوع تاني أو اربط أداة من «الربط بالمنصات».' }));

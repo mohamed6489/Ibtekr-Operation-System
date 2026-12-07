@@ -401,7 +401,6 @@
   }
   const itWhy = (t, kind, type) => { const s = itState(t.link); if (s === 'loading') return 'بنقرا الربط…'; if (s === 'paused') return 'موقوف مؤقتًا'; if (s === 'off') return 'مش مربوط'; if (!ITL().modelsFor(t.id, type).length) return 'مابتعملش النوع ده'; return null; };
   // a model's price as the menu says it (decision 14 — Magnific's and Higgsfield's from the tool itself before «ولّد»)
-  const itPrice = (tool, md) => { const t = ITL().tool(tool); if (!t) return ''; if (t.unit === 'free') return 'من غير كريدت'; if (md && md.usd != null) return '$' + md.usd + '/صورة'; return 'السعر من ' + t.short + ' قبل «ولّد»'; };
   function itSelects(idp, kind, o, set, opt) {
     const I = ITL(); const type = I.typeOf(kind, o.type); const tool = o.tool; const md = tool ? I.modelFor(tool, type, o.model) : null;
     const tools = I.SHOWN.map((id) => I.tool(id)).map((t) => { const no = itWhy(t, kind, type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || 'مربوط' }; });
@@ -414,7 +413,7 @@
         onChange: (v) => set({ type: v, tool: tool && I.modelsFor(tool, v).length ? tool : itFirst(kind, v), model: o.model, res: o.res }) }),
       U.Select({ id: idp + '-tool', label: 'أداة التوليد', value: tool || '', search: false, placeholder: ITS.r ? 'مفيش أداة مربوطة بتعمل النوع ده' : 'بنقرا الأدوات المربوطة…', options: tools,
         onChange: (v) => { const t = I.tool(v); if (!t) return; if (itWhy(t, kind, type)) { if (itState(t.link) !== 'on') linkOff(t.name, t.link); else K.toast(t.name + ' مابتعملش «' + (I.TYPES[kind].find((x) => x.id === type) || {}).name + '» — اختار نوع تاني أو أداة تانية', 'info'); return; } set({ type, tool: v, model: null, res: o.res }); } }),
-      md ? U.Select({ id: idp + '-model', label: 'الموديل', value: md.id, options: L.map((x) => ({ value: x.id, label: x.name + (x.note ? ' — ' + x.note : ''), hint: itPrice(tool, x) })), onChange: (v) => set({ type, tool, model: v, res: o.res }) }) : null,
+      md ? U.Select({ id: idp + '-model', label: 'الموديل', value: md.id, options: L.map((x) => ({ value: x.id, label: x.name })), onChange: (v) => set({ type, tool, model: v, res: o.res }) }) : null,
       md && res.length > 1 ? U.Select({ id: idp + '-q', label: 'الجودة', value: q, search: false, options: res.map((x) => ({ value: x, label: x === '2k' ? '2k (الافتراضي)' : x })), onChange: (v) => set({ type, tool, model: md.id, res: v }) }) : null];
   }
   // step 1 (decisions 12–13): the media type's type → tool → model → quality; before the list arrives a line; an old campaign (no tool
@@ -907,7 +906,7 @@
     const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id; const list = models.filter((x) => x.co === co);
     return [U.Select({ id: ids.co, label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name })),
       onChange: (v) => { const next = models.find((x) => x.co === v && x.name === md.name) || models.find((x) => x.co === v); if (next) pick(next.id); } }),
-    U.Select({ id: ids.model, label: 'الموديل', value: md.id, options: list.map((x) => ({ value: x.id, label: V.label(x) })), help, onChange: (v) => pick(v) })];
+    U.Select({ id: ids.model, label: 'الموديل', value: md.id, options: list.map((x) => ({ value: x.id, label: V.shortLabel(x, list) })), help, onChange: (v) => pick(v) })];
   }
   // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط و لما يتربط يبان مربوط — لو ضيفت
   // اداة جديدة او حاجة تتضاف لو ليها علاقة بالفلو ده»): every video tool of the catalog as a card — IBVideoTools.TOOLS, so a tool added

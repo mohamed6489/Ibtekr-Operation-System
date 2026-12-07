@@ -427,10 +427,12 @@ test('the light reload: a signal reads the conversations and the messages of the
   convs = convs.map((r) => (r.id === K1 ? { ...r, updated_at: iso(2 * 3600e3) } : r)); msgs = msgs.map((m) => (m.id === 'm2' ? { ...m, delivery: 'read' } : m)); bump(); await S.check();
   const n = asked().length; bump(); await S.check(); assert.equal(asked().length, n, 'nothing fresh, nothing waiting, no stamp moved: no message is read at all'); assert.equal(S.conv(K1).msgs.length, 3); assert.equal(S.conv(K2).msgs.length, 2);
   assert.equal(lists(), l0, 'all of them light');
-  // a write of this page itself: its own change must show — the next reload reads the lists again
-  const before = logs.length; await S.setStatus(K1, 'مؤجلة', { until: new Date(Date.now() + 3600e3).toISOString() }).catch(() => null);
-  if (logs.length === before) await S.setUnread(K1, 0);
-  assert.ok(logs.length > before, 'a logged write'); bump(); await S.check(); assert.equal(lists(), l0 + 1, 'the lists again after the page\'s own write');
+  // a write on a thread only (7 Dec: a reply, a note, its status) keeps the lists — every reload reads the threads anyway
+  const before = logs.length; await S.setStatus(K1, 'مستنية العميل'); await S.note(K1, 'ملاحظة');
+  assert.ok(logs.length > before, 'logged writes'); bump(); await S.check(); assert.equal(lists(), l0, 'a thread\'s write: still light'); eq(sides(), s0);
+  // any other write of this page: its own change must show — the next reload reads the lists again
+  const b2 = logs.length; await S.addNote(S.data.customers[0].id, 'تحب الهدايا');
+  assert.ok(logs.length > b2, 'a logged write beside the threads'); bump(); await S.check(); assert.equal(lists(), l0 + 1, 'the lists again after the page\'s own write');
   // a customer no list has yet (a new chat): the lists are read again in that same reload
   const C9 = 'c0000000-0000-4000-8000-000000000009'; const K9 = 'd0000000-0000-4000-8000-000000000009';
   bump(); await S.check(); assert.equal(lists(), l0 + 1, 'light again');
@@ -438,6 +440,16 @@ test('the light reload: a signal reads the conversations and the messages of the
   bump(); await S.check(); assert.equal(lists(), l0 + 2, 'a customer the kept list has not'); assert.ok(S.customer(C9), 'he is there'); assert.ok(S.conv(K9));
   // a full load (the sign-in, a number that moved) reads everything as before
   await S.load(); assert.equal(lists(), l0 + 3); eq(asked().pop(), [K1, K2, K9]);
+});
+
+// 7 Dec (decision 5 of 2026-12-07-cs-chat-steady.md): the reload that follows a signal is behind the member's back — no «ثواني…» pill
+test('a background reload is hushed: check() hands its reload to IBBusy.hush; the member\'s own load() does not', async () => {
+  let newest = null; const hushed = [];
+  const { S } = load({ win: { IBBusy: { hush: (p) => { hushed.push(p); return p; } } },
+    responses: { cs_conversations: (q) => (q.some((c) => c.op === 'limit') ? ok(newest ? [{ updated_at: newest }] : []) : ok(CONVS)) } });
+  await S.load(); assert.equal(hushed.length, 0, 'the first load is the member\'s own');
+  newest = new Date(Date.now() + 60000).toISOString();
+  assert.equal(await S.check(), true); assert.equal(hushed.length, 1, 'the reload of the 10 s check'); assert.equal(typeof hushed[0].then, 'function');
 });
 
 test('decisions 23–24: settings «cs».live is read (hidden by default) and kept by the settings form; scheduleCampaign needs cs.manage and calls cs_campaign_schedule', async () => {

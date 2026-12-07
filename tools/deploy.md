@@ -3491,3 +3491,8 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **التأكد بعد ساعة (قراية):** `select value from sync_state where key = 'cs_media_expire';` ← `files` / `messages` أعداد، و`select count(*) from storage.objects where bucket_id = 'cs-media' and name like 'inbound/%' and created_at < now() - interval '3 days';` ← `0`.
 5. **الرجوع:** revert وانشر `notify` — المسح بيقف، واللي اتمسح مابيرجعش (الأصل على موبايل الواتساب).
 
+#### 2.7.239 الرد مابيقراش كل العملاء تاني + تحديث الخلفية من غير «ثواني…» (صفوت 7 ديسمبر — مفيش migration)
+
+`docs/superpowers/plans/2026-12-07-cs-chat-steady.md` القرار 5. `app/js/adapter/cs.js` بس: كتابة المحادثة (`THREAD_WRITES`)
+مابتمسحش القوايم المحفوظة، وتحديث الإشارة / الفحص `behind(…)` (`IBBusy.hush`). النشر: الدمج بس (workflow «Deploy») + رفريش
+لكل الأعضاء — اللي صفحته مفتوحة من قبل نشر §2.7.237 لسه شايف الشات بيطلع لفوق وقت الإرسال.

@@ -3523,3 +3523,7 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **شغّل الفحص مرة** (أشكال بس): `select net.http_post(url := 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/woo-sync', headers := jsonb_build_object('Content-Type', 'application/json', 'X-Sync-Secret', (select decrypted_secret from vault.decrypted_secrets where name = 'sync_secret')), body := '{"action":"bosta_probe"}'::jsonb, timeout_milliseconds := 60000);` واقرا الرد من `net._http_response` — أسامي خانات مصاريف بوسطة (للتاسك 5) وكلمات الحالة.
 4. **اتأكد من السحب:** بعد الـ cron الجاي `select action, result, detail from public.woo_sync_log where action = 'bosta_track' order by at desc limit 3;` — `read` قد الصفوف المفتوحة، و`unknown` = كلمات بوسطة اللي لسه مالهاش مرحلة (تتضاف لـ `STAGE_OF` و`bosta_stage_of` مع بعض).
 5. **الرجوع:** revert وانشر `woo-sync` — `0236` يفضل (جداول بتتملا بس، ومفيش حاجة بتقراها لحد التاسك 3)؛ لوقف السحب: `select cron.unschedule('woo-sync-bosta-track');`.
+
+#### 2.7.244 الكامبين — «أخرى» في نوع الموسيقى ببرومت من عندك + السعر الحقيقي في وضع الاختبار (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القراران 31 و32)
+1. `ai-images` من الفرع (`deploy-functions.yml` بـ `function=ai-images`) — `video_music` بقى بيقبل `{ type: 'أخرى', prompt }`، والكامبين التجريبية بتسأل Magnific / Higgsfield الحقيقيين عن السعر بس (ببلاش).
+2. الدمج (الصفحة). مفيش صرف في التجربة: «خليها اختبار» على الكامبين → «أخرى» + ستايل → «ولّد الموسيقى».

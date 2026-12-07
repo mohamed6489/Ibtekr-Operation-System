@@ -3439,3 +3439,16 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    «حضوري الشهر ده» من رقم عضو: `select what, result, code, meta from ar_runs where aud = 'team' order by at desc limit 5;` ← `ask` بـ `code`
    فاضي أو `nothing` أو `choose_mode` / `choose_period` أو `no_perm`، و`no_data` = اتحوّل لمديره (استفسارات 4ج2 لحد ما تتعمل).
 4. **الرجوع:** revert للـ commit وانشر التلاتة — استفسارات الفريق بترجع لمديره (`later`).
+
+#### 2.7.233 «الرد الآلي» — المحرك ج (4ج2أ): فلوس الفريق والشيت (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القرارات 29، 33–36؛ `0232`)
+1. **طبّق `0232_ar_team_money.sql`** (بعد `0231`): `ar_member_sales(member, from, to)` (`service_role` بس — `accounts_sales` بصلاحيات العضو،
+   صفوف الإجمالي بس) وbucket «ar-sheets» المقفول (xlsx، 5 ميجا، من غير سياسات للأعضاء) و`wipe_file_buckets()` بيه. اتأكد (قراية):
+   `select public.wipe_file_buckets();` ← آخرها `ar-sheets`، و`select id, public from storage.buckets where id = 'ar-sheets';` ← `false`.
+2. **انشر الأربعة** (`_shared/ar-team.js` + `ar-read-team.ts` + `ar-read-money.ts` + `ar-sheet.js` + `ar-read.ts` + `ar-engine.js` + `ar-run.ts` جوّاهم):
+   `cs-wa` · `cs-whatsapp` · `cs-channel` · `notify` (كلمات `need_maker` / `sheet_no` / `sheet_fail` بس). قبل `0232` «المبيعات» بتروح لمديره
+   (`no_data`) والشيت = «ماقدرتش أعمل الشيت» (`sheet_fail`) — مفيش حاجة بتقع.
+3. **ادمج** — الصفحة: كلمات الأكواد في `AR_WHY`.
+4. **لو `liveFor` فيه `team`:** «صرفنا كام الشهر ده» من رقم عضو بـ `accounts.view` ← الرد وتحته «محتاج المعلومات دي في شيت؟»، و«أيوه» ← لينك
+   ساعة. اتأكد (قراية): `select what, result, code from ar_runs where aud = 'team' order by at desc limit 5;` ← `sheet` / `queued`، و
+   `select count(*) from storage.objects where bucket_id = 'ar-sheets';` (الفولدرات الأقدم من إمبارح بتتمسح مع الشيت اللي بعدها).
+5. **الرجوع:** revert للـ commit وانشر الأربعة — استفسارات الفلوس بترجع لمديره، و`0232` يفضل (دالة للسيرفر وbucket فاضي).

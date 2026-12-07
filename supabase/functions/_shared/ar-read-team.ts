@@ -10,6 +10,7 @@ import { LIVE_FROM } from './legacy.js';
 import { makerLines } from './portal.js';
 import { autoSettings, orderLeads, type Deps } from './cs-auto-run.ts';
 import { PERIOD_CHOICES, TICKET_OPEN, periodIn, periodRange } from './ar-answer.js';
+import { MONEY_KEYS, moneyAnswer } from './ar-read-money.ts';
 import { ORDER_DONE, TEAM_EMPTY, attendanceVars, inDays, modeChoices, modeLabel, numsOf, orderInMode, periodWord, sumMoney, teamModeIn, teamSpec, topNames } from './ar-team.js';
 
 type Json = Record<string, any>;
@@ -30,9 +31,12 @@ async function pages(q: () => any, max = MAX): Promise<Json[]> {
 const settingsOf = async (deps: Deps, section: string): Promise<Json> => { const { data } = await deps.db.from('settings').select('data').eq('section', section).maybeSingle(); return isObj(data?.data) ? data.data : {}; };
 const weekOf = (g: Json) => ({ 'السبت': 6, 'الأحد': 0, 'الاتنين': 1, 'الإثنين': 1 } as Record<string, number>)[String(g.week ?? '').trim()] ?? 6;
 
-export type TeamQuery = { ask: { el: string; d: string; mode: string; period?: string; pick?: string }; text: string; en: boolean; today: string;
-  memberId: string | null; tpl: string; state: Json; settings: Json; nowIso: string };
-export type TeamAnswer = { vars: Json; ctx: Json; line?: string[] } | { deny: true } | { choose: Json[]; about: string; pick?: string } | null;
+export type TeamQuery = { ask: { el: string; d: string; mode: string; period?: string; pick?: string; retry?: boolean }; text: string; en: boolean; today: string;
+  memberId: string | null; tpl: string; state: Json; settings: Json; nowIso: string; sheet?: boolean;
+  // a product named in a message (ar-read's own finder — the customers' rule: SKU · link · name), for «سعر منتج»
+  findProduct?: ((text: string, en: boolean, lastId: unknown) => Promise<Json | null>) | null };
+// `resolved` = the mode and period the answer used (kept for «محتاج شيت؟»), `sheet` = its rows as a table (asked with q.sheet — decision 29)
+export type TeamAnswer = { vars: Json; ctx: Json; line?: string[]; resolved?: Json; sheet?: { title: string; rows: unknown[][] } } | { deny: true } | { need: 'product' | 'maker' } | { choose: Json[]; about: string; pick?: string } | null;
 
 // ---------------------------------------------------------------- the data
 const O_COLS = 'id, number, status, confirm, confirm_at, placed_at, total, deposit, archived_at, bosta_tracking, bosta_cod_error';
@@ -95,7 +99,7 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
   let perm = 'F';
   if (spec.perm) {
     const { data, error } = await db.rpc('member_perm_raw', { p_member: member, key: spec.perm });
-    perm = error ? 'N' : String(data ?? 'N'); if (perm === 'N') return { deny: true };
+    perm = error ? 'N' : String(data ?? 'N'); if (perm === 'N' || (spec.full && perm !== 'F')) return { deny: true };
   }
   // «{الوضع}» (decision 31): his words, else the one he picked, else the inquiry's default, else ask
   let list: Json[] | null = null;
@@ -109,13 +113,22 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
   const needP = /\{الفترة\}/.test(String(q.tpl ?? ''));
   const pkey = periodIn(q.text) || String(q.ask.period ?? '');
   if (needP && !pkey) return { choose: PERIOD_CHOICES, about: 'period', pick: mode }; // the mode kept for the next message
-  const range = needP ? periodRange(pkey, q.today, weekOf(await settingsOf(deps, 'general'))) : null; if (needP && !range) return null;
+  const weekStart = needP || key === 'accounts.subs' ? weekOf(await settingsOf(deps, 'general')) : 6;
+  const range = needP ? periodRange(pkey, q.today, weekStart) : null; if (needP && !range) return null;
   const P = needP ? periodWord(pkey, en) : '';
   const ctx: Json = { ...(isObj(q.state?.ctx) ? q.state.ctx : {}) };
   const base: Json = { 'الوضع': word, 'الفترة': P };
-  const ok = (v: Json) => ({ vars: { ...base, ...v }, ctx });
+  const resolved = { pick: mode, period: pkey };
+  // rows: the answer's own list as a table (the sheet), its head first — only when the sheet was asked for
+  const ok = (v: Json, rows?: unknown[][], title?: string) => ({ vars: { ...base, ...v }, ctx, resolved, ...(q.sheet && rows && rows.length > 1 ? { sheet: { title: title || key, rows } } : {}) });
   const empty = (k: keyof typeof TEAM_EMPTY, v: Json = {}) => ({ vars: { ...base, ...v }, ctx, line: TEAM_EMPTY[k].map((l: string) => (P ? l : l.replace(/\s*\(?\{الفترة\}\)?/g, ''))) });
   const inP = (iso: unknown) => !range || inDays(cairoDay(iso), range);
+  const H = (...cols: [string, string][]) => cols.map((c) => c[L]); // a sheet's head in his language
+  const oRows = (O: Json[]) => [H(['رقم الأوردر', 'Order'], ['الحالة', 'Status'], ['التأكيد', 'Confirmation'], ['القيمة', 'Value'], ['يوم الأوردر', 'Placed']),
+    ...O.map((o) => ['#' + String(o.number ?? ''), String(o.status ?? ''), String(o.confirm ?? ''), Number(o.total) || 0, cairoDay(o.placed_at)])];
+
+  // ---- 4c2: the money (_shared/ar-read-money.ts)
+  if (MONEY_KEYS.includes(key)) return await moneyAnswer(deps, { ...q, ask: { ...q.ask, sheet: !!q.sheet } }, { key, mode, pkey: String(pkey), range, perm, member, ok, empty: empty as any, ctx, weekStart, findProduct: q.findProduct ?? null });
 
   // ---- the orders
   if (key === 'daily.summary') {
@@ -137,7 +150,9 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
     const ids = [...late, ...risk].map((o) => String(o.id)); const vs: string[] = [];
     for (let i = 0; i < ids.length; i += 200) for (const it of rows(await db.from('order_items').select('vendor_id').in('order_id', ids.slice(i, i + 200)).eq('removed', false).limit(MAX))) if (it.vendor_id) vs.push(String(it.vendor_id));
     const names = new Map((vs.length ? rows(await db.from('vendors').select('id, name').in('id', [...new Set(vs)])) : []).map((v) => [String(v.id), String(v.name ?? '')]));
-    return ok({ 'المتأخر': String(late.length), 'القابل_للتأخير': String(risk.length), 'أكتر_مبتكر': topNames(vs.map((v) => names.get(v) ?? ''), en, 1), 'أرقام_الأوردرات': numsOf([...late, ...risk].map((o) => o.number), en) });
+    return ok({ 'المتأخر': String(late.length), 'القابل_للتأخير': String(risk.length), 'أكتر_مبتكر': topNames(vs.map((v) => names.get(v) ?? ''), en, 1), 'أرقام_الأوردرات': numsOf([...late, ...risk].map((o) => o.number), en) },
+      [H(['رقم الأوردر', 'Order'], ['التأخير', 'Delay'], ['الحالة', 'Status'], ['يوم الأوردر', 'Placed']),
+        ...[...late, ...risk].map((o) => ['#' + String(o.number ?? ''), dl.get(String(o.id)) === 'late' ? (en ? 'late' : 'متأخر') : (en ? 'at risk' : 'قابل للتأخير'), String(o.status ?? ''), cairoDay(o.placed_at)])]);
   }
   if (key === 'orders.status' || key === 'orders.confirm' || key === 'orders.value' || key === 'orders.shipping') {
     const O = (await ordersLive(deps)).filter((o) => inP(o.placed_at) && orderInMode(q.ask.d, mode, o));
@@ -146,7 +161,7 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
     if (key === 'orders.confirm') x['العربون'] = sumMoney(O, 'deposit', en);
     if (key === 'orders.value') x['متوسط_الأوردر'] = sumMoney([{ v: O.reduce((s, o) => s + (Number(o.total) || 0), 0) / n }], 'v', en);
     if (key === 'orders.shipping') x['شركة_الشحن'] = en ? 'Bosta' : 'بوسطة';
-    return ok(x);
+    return ok(x, oRows(O));
   }
   if (key === 'orders.update') {
     let nums: unknown[] = [];
@@ -168,16 +183,19 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
     let R = W.rows.filter((r) => inP(r.placed + 'T12:00:00Z'));
     const vname = (r: Json) => W.vendors.get(String(r.vendor)) ?? '';
     const subsOut = (L: Json[]) => [...new Set(L.map(subKey))];
+    const lRows = (L: Json[]) => [H(['الأوردر الفرعي', 'Sub-order'], ['المبتكر', 'Maker'], ['المنتج', 'Product'], ['حالة المنتج', 'Product status'], ['التأخير', 'Delay'], ['تاريخ التبليغ', 'Notified']),
+      ...L.map((r) => ['#' + subKey(r), vname(r), String(r.name ?? r.prod ?? ''), String(r.ss ?? ''), r.delivery === 'late' ? (en ? 'late' : 'متأخر') : r.delivery === 'risk' ? (en ? 'at risk' : 'قابل للتأخير') : '', String(r.exp ?? '').slice(0, 10)])];
     if (key === 'subs.status') {
       R = R.filter((r) => r.open && (mode === 'open' || r.ss === mode));
       const S = subsOut(R); if (!S.length) return empty('none');
       const waitN = subsOut(R.filter((r) => !r.exp));
-      return ok({ 'العدد': String(S.length), 'المبتكرين': topNames(R.map(vname), en), 'مستني_التبليغ': String(waitN.length), 'أرقام_الأوردرات_الفرعية': numsOf(waitN.length ? waitN : S, en) });
+      return ok({ 'العدد': String(S.length), 'المبتكرين': topNames(R.map(vname), en), 'مستني_التبليغ': String(waitN.length), 'أرقام_الأوردرات_الفرعية': numsOf(waitN.length ? waitN : S, en) }, lRows(R));
     }
     if (key === 'subs.delay') {
       const late = subsOut(R.filter((r) => r.open && r.delivery === 'late')); const risk = subsOut(R.filter((r) => r.open && r.delivery === 'risk' && !late.includes(subKey(r))));
       if (!late.length && !risk.length) return empty('sublate');
-      return ok({ 'المتأخر': String(late.length), 'القابل_للتأخير': String(risk.length), 'المبتكرين': topNames(R.filter((r) => r.open && (r.delivery === 'late' || r.delivery === 'risk')).map(vname), en), 'أرقام_الأوردرات_الفرعية': numsOf([...late, ...risk], en) });
+      return ok({ 'المتأخر': String(late.length), 'القابل_للتأخير': String(risk.length), 'المبتكرين': topNames(R.filter((r) => r.open && (r.delivery === 'late' || r.delivery === 'risk')).map(vname), en), 'أرقام_الأوردرات_الفرعية': numsOf([...late, ...risk], en) },
+        lRows(R.filter((r) => r.open && (r.delivery === 'late' || r.delivery === 'risk'))));
     }
     if (key === 'subs.update') {
       let L: Json[];
@@ -188,18 +206,18 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
         L = W.rows.filter((r) => hit.has(r.item));
       }
       const S = subsOut(L); if (!S.length) return empty('none');
-      return ok({ 'العدد': String(S.length), 'المبتكرين': topNames(L.map(vname), en), 'أرقام_الأوردرات_الفرعية': numsOf(S, en) });
+      return ok({ 'العدد': String(S.length), 'المبتكرين': topNames(L.map(vname), en), 'أرقام_الأوردرات_الفرعية': numsOf(S, en) }, lRows(L));
     }
     if (key === 'makers.making') {
       const L = mode === 'cancelled' ? R.filter((r) => r.ss === 'ملغي') : R.filter((r) => r.open && r.delivery === mode);
       const S = subsOut(L); if (!S.length) return empty('none');
       const pcs = L.reduce((s, r) => s + (Number(r.qty) || 1), 0);
-      return ok({ 'العدد': String(S.length), 'المبتكرين': topNames(L.map(vname), en), 'القطع': en ? pcs + (pcs === 1 ? ' piece' : ' pieces') : pcs === 1 ? 'قطعة واحدة' : pcs === 2 ? 'قطعتين' : pcs + (pcs <= 10 ? ' قطع' : ' قطعة') });
+      return ok({ 'العدد': String(S.length), 'المبتكرين': topNames(L.map(vname), en), 'القطع': en ? pcs + (pcs === 1 ? ' piece' : ' pieces') : pcs === 1 ? 'قطعة واحدة' : pcs === 2 ? 'قطعتين' : pcs + (pcs <= 10 ? ' قطع' : ' قطعة') }, lRows(L));
     }
     // makers.subs: open · confirmed and not notified yet · in progress
     const L = R.filter((r) => r.open && (mode === 'any' || (mode === 'confirmed' && !r.exp && conf.has(String(r.order))) || (mode === 'in_progress' && r.ss === 'قيد التنفيذ')));
     const S = subsOut(L); if (!S.length) return empty('none');
-    return ok({ 'العدد': String(S.length), 'المبتكرين': topNames(L.map(vname), en), 'أرقام_الأوردرات_الفرعية': numsOf(S, en) });
+    return ok({ 'العدد': String(S.length), 'المبتكرين': topNames(L.map(vname), en), 'أرقام_الأوردرات_الفرعية': numsOf(S, en) }, lRows(L));
   }
   if (key === 'makers.update') {
     const map: Record<string, string[]> = { add: ['vendor.create'], delete: ['vendor.delete', 'vendor.archive', 'vendor.remove'], edit: ['vendor.update', 'vendor.bank', 'vendor.contract', 'vendor.photo'],
@@ -212,7 +230,8 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
   if (key === 'makers.label') {
     const V = rows(await db.from('vendors').select('id, name, label').is('archived_at', null).not('label', 'is', null).limit(MAX)).filter((v) => v.label && (mode === 'any' || String(v.label) === mode));
     if (!V.length) return empty('nonow');
-    return ok({ 'العدد': String(V.length), 'المبتكرين': topNames(V.map((v) => v.name), en, 8) });
+    const lab = new Map((list ?? []).map((x) => [String(x.k), String(x.ar)]));
+    return ok({ 'العدد': String(V.length), 'المبتكرين': topNames(V.map((v) => v.name), en, 8) }, [H(['المبتكر', 'Maker'], ['حالة المتابعة', 'Follow-up label']), ...V.map((v) => [String(v.name ?? ''), lab.get(String(v.label)) ?? String(v.label ?? '')])]);
   }
 
   // ---- the products and the stock room
@@ -223,7 +242,9 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
     const out = one.filter((p) => p.stock_status === 'outofstock'); const qty = (p: Json) => Number(p.stock_quantity);
     const left1 = one.filter((p) => p.manage_stock && p.stock_status === 'instock' && qty(p) === 1); const left3 = one.filter((p) => p.manage_stock && p.stock_status === 'instock' && qty(p) >= 2 && qty(p) <= 3);
     if (!out.length && !left1.length && !left3.length) return empty('stock');
-    return ok({ 'نفد': String(out.length), 'باقي_قطعة': String(left1.length), 'قرب_يخلص': String(left3.length), 'المنتجات': topNames([...out, ...left1, ...left3].map((p) => p.name), en, 6) });
+    return ok({ 'نفد': String(out.length), 'باقي_قطعة': String(left1.length), 'قرب_يخلص': String(left3.length), 'المنتجات': topNames([...out, ...left1, ...left3].map((p) => p.name), en, 6) },
+      [H(['المنتج', 'Product'], ['الوضع', 'State'], ['الكمية', 'Quantity']), ...out.map((p) => [String(p.name ?? ''), en ? 'out of stock' : 'نفد', 0]),
+        ...left1.map((p) => [String(p.name ?? ''), en ? 'one left' : 'باقي قطعة', 1]), ...left3.map((p) => [String(p.name ?? ''), en ? 'running low' : 'قرب يخلص', Number(p.stock_quantity) || 0])]);
   }
   if (key === 'products.update') {
     const logs = (await pages(() => db.from('activity_log').select('action, entity_id, at').in('action', ['product.create', 'product.duplicate', 'product.save', 'product.bulk', 'product.images.add']).gte('at', since(range!)), 3000)).filter((l) => inP(l.at));
@@ -261,7 +282,8 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
     const T = mode === 'new' ? list.filter((t) => inP(t.created_at)) : mode === 'resolved' ? list.filter((t) => t.resolved_at && inP(t.resolved_at))
       : mode === 'closed' ? list.filter((t) => t.closed_at && inP(t.closed_at)) : list.filter((t) => TICKET_OPEN.includes(String(t.status)) && t.follow_up && String(t.follow_up) < q.today && inP(t.created_at));
     if (!T.length) return empty('none');
-    return ok({ 'العدد': String(T.length), 'أرقام_الطلبات': T.slice(0, 10).map(tkt).join(en ? ', ' : '، ') + (T.length > 10 ? (en ? ' and ' + (T.length - 10) + ' more' : ' و' + (T.length - 10) + ' تانيين') : '') });
+    return ok({ 'العدد': String(T.length), 'أرقام_الطلبات': T.slice(0, 10).map(tkt).join(en ? ', ' : '، ') + (T.length > 10 ? (en ? ' and ' + (T.length - 10) + ' more' : ' و' + (T.length - 10) + ' تانيين') : '') },
+      [H(['رقم الطلب', 'Request'], ['الحالة', 'Status'], ['الفريق', 'Team'], ['اتفتح', 'Opened']), ...T.map((t) => [tkt(t), String(t.status ?? ''), String(t.assignee_role ?? ''), cairoDay(t.created_at)])]);
   }
   if (key === 'team.state') {
     const att = rows(await db.from('hr_attendance').select('day, in_at, out_at').eq('member_id', member).gte('day', range!.from).lte('day', range!.to).limit(500));
@@ -286,7 +308,8 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
     for (let i = 0; i < aids.length; i += 200) for (const r of rows(await db.from('alert_reads').select('alert_id').eq('user_id', member).in('alert_id', aids.slice(i, i + 200)))) seen.add(String(r.alert_id));
     const A = A0.filter((a) => mode === 'all' || (!a.read_at && !seen.has(String(a.id))));
     if (!A.length) return empty('mine');
-    return ok({ 'العدد': String(A.length), 'آخر_إشعار': String(A[0].title ?? '').replace(/\+?[\d٠-٩][\d٠-٩\s-]{7,}[\d٠-٩]/g, '').slice(0, 80).trim() || (en ? 'a notification' : 'إشعار') });
+    return ok({ 'العدد': String(A.length), 'آخر_إشعار': String(A[0].title ?? '').replace(/\+?[\d٠-٩][\d٠-٩\s-]{7,}[\d٠-٩]/g, '').slice(0, 80).trim() || (en ? 'a notification' : 'إشعار') },
+      [H(['الإشعار', 'Notification'], ['إمتى', 'When']), ...A.map((a) => [String(a.title ?? '').replace(/\+?[\d٠-٩][\d٠-٩\s-]{7,}[\d٠-٩]/g, '').slice(0, 120).trim(), cairoDay(a.at)])]);
   }
   return null;
 }

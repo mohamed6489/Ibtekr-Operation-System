@@ -3452,3 +3452,10 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    ساعة. اتأكد (قراية): `select what, result, code from ar_runs where aud = 'team' order by at desc limit 5;` ← `sheet` / `queued`، و
    `select count(*) from storage.objects where bucket_id = 'ar-sheets';` (الفولدرات الأقدم من إمبارح بتتمسح مع الشيت اللي بعدها).
 5. **الرجوع:** revert للـ commit وانشر الأربعة — استفسارات الفلوس بترجع لمديره، و`0232` يفضل (دالة للسيرفر وbucket فاضي).
+
+#### 2.7.234 الجسر 1.2.3 — الصورة اللي كانت بتتكرر مرتين (صفوت 7 ديسمبر — «بعتها مرة واحدة»)
+الخطة `docs/superpowers/plans/2026-12-06-wa-incoming-media.md` القرار 8. **مافيش migration** — `cs-wa` والجسر. **`cs-wa` الأول** (الجسر الجديد مع `cs-wa` القديم: النسخة لسه رسالة تانية زي قبل؛ `cs-wa` الجديد مع الجسر القديم: زي قبل).
+1. **الدمج**، ثم «Deploy functions» لـ **`cs-wa`**.
+2. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-11.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-11.tar.gz && cd wa-bridge && sudo bash setup.sh`.
+3. **التأكد:** `sudo docker compose logs | grep starting` ← `"version":"1.2.3"`؛ وصورة تتبعت مرة = رسالة واحدة ورد آلي واحد، وملفها بعد ثواني نسخة الـ HD (`meta.hd`).
+4. **الرجوع:** `wa-bridge-10.tar.gz` بنفس الأمر.

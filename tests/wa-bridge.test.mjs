@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke , mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke , mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf } from '../services/wa-bridge/src/logic.js';
 import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
@@ -426,4 +426,31 @@ test('a picture inside a wrapper the bridge did not open is a picture, and a sha
   // the download takes the message out of its wrappers
   const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
   assert.match(main, /downloadMediaMessage\(\{ \.\.\.wm, message: plainOf\(wm\.message\) \}/);
+});
+
+test('the HD copy of a picture names the first message, so the server keeps one (Safwat 7 Dec — «الصورة اتكررت مرتين و انا بعتها مرة واحدة»)', () => {
+  const img = { imageMessage: { mimetype: 'image/jpeg', fileLength: 577000 } };
+  const parent = { remoteJid: '201012345678@s.whatsapp.net', fromMe: false, id: 'AC0DLIGHT1' };
+  const hd = { messageContextInfo: { messageAssociation: { associationType: 10, parentMessageKey: parent } }, associatedChildMessage: { message: img } };
+  assert.equal(copyOf(hd), 'AC0DLIGHT1');
+  assert.equal(copyOf({ associatedChildMessage: { message: { ...img, messageContextInfo: { messageAssociation: { associationType: 'HD_IMAGE_DUAL_UPLOAD', parentMessageKey: parent } } } } }), 'AC0DLIGHT1', 'the association inside the wrapper, its type by name');
+  assert.equal(copyOf({ ephemeralMessage: { message: hd } }), 'AC0DLIGHT1', 'in a disappearing chat');
+  // not a copy: a plain picture, a wrapped one that names nobody, an album's picture, a bad id
+  assert.equal(copyOf(img), null);
+  assert.equal(copyOf({ associatedChildMessage: { message: img } }), null);
+  assert.equal(copyOf({ ...img, messageContextInfo: { messageAssociation: { associationType: 10, parentMessageKey: parent } } }), null, 'not wrapped');
+  for (const t of [1, 'MEDIA_ALBUM']) assert.equal(copyOf({ messageContextInfo: { messageAssociation: { associationType: t, parentMessageKey: parent } }, associatedChildMessage: { message: img } }), null, 'an album');
+  assert.equal(copyOf({ messageContextInfo: { messageAssociation: { associationType: 10, parentMessageKey: { id: 'a b' } } }, associatedChildMessage: { message: img } }), null);
+  // the body says it; the first message says nothing; a copy is no part of the old conversations
+  const key = { remoteJid: '201012345678@s.whatsapp.net', id: 'AC3DHDCOPY' };
+  const b = inboundOf('wa2', { key, messageTimestamp: 1762000002, message: hd }, new Map());
+  assert.deepEqual([b.kind, b.of], ['image', 'AC0DLIGHT1']);
+  assert.equal('of' in inboundOf('wa2', { key: { ...key, id: 'AC0DLIGHT1' }, messageTimestamp: 1762000000, message: img }, new Map()), false);
+  assert.equal('of' in inboundOf('wa2', { key: { ...key, id: 'AC0DLIGHT1' }, messageTimestamp: 1762000000, message: hd }, new Map()), false, 'never a copy of itself');
+  assert.equal(historyOf('wa2', { key, messageTimestamp: 1762000002, message: hd }, new Map(), null), null);
+  assert.notEqual(historyOf('wa2', { key, messageTimestamp: 1762000002, message: img }, new Map(), null), null);
+  // the bridge: a «copy» hands its file for the first message, to take the light one's place
+  const main = readFileSync(new URL('../services/wa-bridge/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /took\.kind === 'copy'[\s\S]{0,160}sendMedia\(sock, wm, took\.id, true\)/);
+  assert.match(main, /replace \? \{ replace: true \} : \{\}/);
 });

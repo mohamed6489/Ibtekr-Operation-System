@@ -7,16 +7,41 @@ import seed from '../../tools/autoreply-proto/seed.mjs';
 // permission an inquiry needs, the «{الوضع}» a message names, and the lines out of rows. Pure — no database.
 const TEAM = seed.items.filter((r) => r.aud === 'team' && r.kind === 'ask' && !r.spec.gen);
 
-test('every 4c1 inquiry is a team inquiry of the seed, and asks a real page permission (or none: his own)', () => {
+test('every 4c inquiry is a team inquiry of the seed, and asks a real page permission (or none: his own)', () => {
   const keys = new Set(TEAM.map((r) => r.spec.el + '.' + r.spec.d));
   for (const [k, spec] of Object.entries(T.TEAM_ASKS)) {
     assert.ok(keys.has(k), k + ' is not a team inquiry');
-    assert.ok(spec.perm === null || /^(orders|products|vendors|inventory|tickets)\.view$/.test(spec.perm), k);
+    assert.ok(spec.perm === null || /^(orders|products|vendors|inventory|tickets|accounts)\.view$/.test(spec.perm) || spec.perm === 'sensitive.salaries', k);
     if (spec.def && !spec.value && !spec.dyn) assert.ok(spec.modes.some((m) => m.k === spec.def), k + ' default');
   }
-  // nothing about money but an order's value in 4c1 — accounts, custody and the customers wait for 4c2
-  for (const k of Object.keys(T.TEAM_ASKS)) assert.ok(!/^(accounts|custody|customers|messages|ai|system)\./.test(k), k);
-  assert.equal(T.teamSpec('accounts', 'sales'), null);
+  // 4c2 (decision 33): the money by accounts.view, the payroll by sensitive.salaries = F only; the customers, the messages, the assistants
+  // and the links wait for 4c2b — the manager answers them till then
+  assert.equal(T.teamSpec('accounts', 'payroll').full, true);
+  for (const k of ['makers.accounts', 'accounts.sales', 'accounts.expenses', 'accounts.subs', 'accounts.ads', 'accounts.makers', 'accounts.actual', 'accounts.summary', 'custody.balance'])
+    assert.equal(T.TEAM_ASKS[k].perm, 'accounts.view', k);
+  for (const k of Object.keys(T.TEAM_ASKS)) assert.ok(!/^(customers|messages|ai|system)\./.test(k), k);
+  assert.equal(T.teamSpec('customers', 'all'), null);
+});
+
+test('4c2 money: the account a message names, a maker by his name, the net of moves, a maker price by the products page rule', () => {
+  const acc = T.teamSpec('accounts', 'actual');
+  assert.equal(T.teamModeIn(acc, 'رصيد البنك كام'), 'حساب البنك');
+  assert.equal(T.teamModeIn(acc, 'العهدة فيها كام'), 'أوبريشن');
+  assert.equal(T.teamModeIn(acc, 'فلوسنا كام'), '', 'no account named = which one? (choices)');
+  assert.deepEqual(T.ACCOUNTS, ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن']);
+  assert.equal(T.makerIn([{ id: 1, name: 'Art' }, { id: 2, name: 'Art Craft' }], 'رصيد art craft كام').id, 2, 'the longest name said');
+  assert.equal(T.makerIn([{ id: 1, name: 'هدى' }], 'رصيد مبتكر'), null);
+  assert.equal(T.netOf([{ direction: 'deposit', amount: 500 }, { direction: 'withdraw', amount: 120 }]), 380);
+  // the product's own commission first, then the store's (a category's — the nearest with a figure, through the Arabic term's English one)
+  assert.deepEqual(T.commissionOn({}, { own: { rate: 20, fee: 5 } }), { rate: 20, fee: 5 });
+  assert.deepEqual(T.commissionOn({}, { own: { rate: 30, type: 'flat' } }), { rate: 0, fee: 30 });
+  const cats = new Map([[10, { id: 10, parent_id: null }], [11, { id: 11, parent_id: 10, ar_id: 111 }]]);
+  const vr = { rate: 25, flat: 0, commission_type: 'category_based' };
+  assert.deepEqual(T.commissionOn({ category_ids: [111] }, { vendorRate: vr, cats, catRates: new Map([[10, { rate: 15, flat: 10 }]]) }), { rate: 15, fee: 10 });
+  assert.deepEqual(T.commissionOn({ category_ids: [99] }, { vendorRate: vr, cats, catRates: new Map() }), { rate: 25, fee: 0 }, 'no category with a figure = the store default');
+  assert.equal(T.commissionOn({}, {}), null);
+  assert.equal(T.makerPriceOf(1000, { rate: 20, fee: 10 }), 790);
+  assert.equal(T.makerPriceOf(null, { rate: 20, fee: 0 }), null);
 });
 
 test('teamModeIn: the mode a message names; a value mode carries its number; nothing named = ""', () => {

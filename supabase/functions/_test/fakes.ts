@@ -26,7 +26,7 @@ const COLUMNS: Record<string, string[]> = {
   roles: ['id', 'name', 'description', 'is_system', 'permissions', 'level_perms', 'sort'],
   hr_members: ['member_id', 'shift_start', 'shift_end', 'hire_date', 'leave_days', 'contract_path', 'notes', 'updated_by', 'updated_at'],
   vendor_category_rates: ['id', 'vendor_id', 'woo_category_id', 'rate', 'flat', 'since', 'set_by', 'created_at'],
-  woo_categories: ['id', 'name', 'slug', 'parent_id', 'image_url', 'menu_order', 'updated_at'], // image_url: 0088 · menu_order: 0108
+  woo_categories: ['id', 'name', 'slug', 'parent_id', 'image_url', 'menu_order', 'updated_at', 'ar_id'], // image_url: 0088 · menu_order: 0108 · ar_id: 0121
   woo_brands: ['id', 'name', 'slug', 'parent_id', 'updated_at'], // 0021 (phase 5)
   product_commissions: ['product_id', 'rate', 'type', 'fee', 'updated_at'], // 0021 (phase 5, decision 12)
   // 0011 + 0017 (phase 3.5): the five Dokan bank columns
@@ -121,6 +121,7 @@ const COLUMNS: Record<string, string[]> = {
   hr_leave_types: ['name', 'days', 'paid', 'doc', 'carry', 'approval', 'deducts', 'unpaid', 'sort', 'created_at'], // 0046
   hr_meetings: ['id', 'member_id', 'reason', 'status', 'day', 'time_text', 'place', 'outcome', 'plan', 'goals', 'support', 'review_on', 'progress', 'notes', 'ref', 'created_by', 'created_at', 'updated_at'],
   hr_pay: ['member_id', 'salary', 'holdback', 'allowances', 'updated_by', 'updated_at'],
+  hr_payroll_lines: ['month', 'member_id', 'name', 'salary', 'holdback', 'paid'], // 0046 (4c2 reads the head count only)
   hr_payroll: ['month', 'status', 'opened_at', 'reviewed_by', 'reviewed_at', 'approved_by', 'approved_at', 'paid_by', 'paid_at', 'paid_account', 'total'],
   inv_consolidations: ['id', 'order_id', 'zone', 'status', 'carrier', 'since', 'created_by', 'created_at', 'closed_at', 'closed_by'],
   inv_consolidation_items: ['consolidation_id', 'item_id'],
@@ -422,6 +423,13 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
         if (opts.storage[`${bucket}/${path}`] && !o.upsert) { call.error = err('409', 'The resource already exists'); return { data: null, error: { statusCode: '409', message: 'The resource already exists' } }; }
         opts.storage[`${bucket}/${path}`] = body instanceof Uint8Array ? body : new Uint8Array(await (body as Blob).arrayBuffer());
         return { data: { path }, error: null };
+      },
+      // 4c2 (the sheets' day folders): list(prefix) = the names right under it — a folder for a deeper path, a file at its level
+      list: async (prefix = '', _o: Record<string, unknown> = {}) => {
+        calls.push({ op: 'list', table: bucket, args: { prefix } } as any);
+        const pre = prefix ? prefix.replace(/\/$/, '') + '/' : ''; const names = new Set<string>();
+        for (const k of Object.keys(opts.storage ?? {})) { if (!k.startsWith(bucket + '/' + pre)) continue; names.add(k.slice((bucket + '/' + pre).length).split('/')[0]); }
+        return { data: [...names].map((name) => ({ name })), error: null };
       },
       // phase 5.4 (WebP): remove(paths) drops what exists and answers the names it dropped (a missing one is no error, as in Storage)
       remove: async (paths: string[]) => {

@@ -15,7 +15,8 @@ import { firstName } from './agent-actions.js';
 import { autoCap, autoSentToday, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
 import { isWa } from './wa-numbers.js';
 import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll } from './ar-answer.js';
-import { CHOOSE_MODE, NO_PERM } from './ar-team.js';
+import { ASK_MAKER, CHOOSE_MODE, NO_PERM } from './ar-team.js';
+import { SHEET_ASK, SHEET_CHOICES, SHEET_FAIL, SHEET_SENT, varsRows, xlsxBytes } from './ar-sheet.js';
 import { answer, type AskQuery } from './ar-read.ts';
 
 type Json = Record<string, any>;
@@ -79,6 +80,18 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   }
   // an inquiry the system answers (phase 4): its data read for this person only, else the team (`no_data`) — never a line with a hole in it
   let data: Json = {};
+  let sheetFile: { title: string; rows: unknown[][] } | null = null;
+  if (d.what === 'sheet' && isObj(d.ask)) {
+    // «محتاج المعلومات دي في شيت؟» — «أيوه» (4c2 — decision 29): the same answer read again, its rows as a file
+    const en = M_EN(ev.text); let a: any = null;
+    try { a = await answer(deps, { aud, ask: d.ask as AskQuery['ask'], text: '', en, today: c.day, customerId: null, vendorId: conv.vendor_id ? String(conv.vendor_id) : null,
+      memberId: isObj(member) ? String(member.id) : null, tpl: String(d.item?.text ?? ''), nowIso: now, state: d.state, settings: s, sheet: true }); } catch (e) { console.error('ar sheet: ' + quiet(e)); a = null; }
+    const L = en ? 1 : 0;
+    if (a && isObj(a.vars)) {
+      sheetFile = { title: String(a.sheet?.title || d.item?.name || 'Sheet'), rows: Array.isArray(a.sheet?.rows) && a.sheet.rows.length > 1 ? a.sheet.rows : varsRows(a.vars, en) };
+      d = { ...d, say: [{ tpl: SHEET_SENT[L], en, choices: [] }] };
+    } else d = { ...d, code: 'sheet_fail', say: [{ tpl: SHEET_FAIL[L], en, choices: [] }] };
+  }
   if (d.what === 'ask' && isObj(d.ask)) {
     const en = !!(d.say[0] && d.say[0].en); const L = en ? 1 : 0;
     let a: any = null;
@@ -89,9 +102,22 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
       // nothing to list (4b — decision 25): its plain line instead of the template, the item's follow-up choices kept
       if (Array.isArray(a.line)) d = { ...d, code: 'nothing', say: [{ ...d.say[0], tpl: String(a.line[L] ?? a.line[0]), en }] };
       const ok = fillAll(String(d.say[0]?.tpl ?? ''), { ...Object.fromEntries(NAME_VARS.map((k) => [k, '·'])), ...a.vars }).missing.length === 0;
-      if (ok) { data = a.vars; d = { ...d, state: { ...d.state, ctx: a.ctx } }; } else d = back('no_data');
-    } else if (a && a.need === 'product') {
-      d = { ...d, code: 'need_product', say: [{ tpl: ASK_PRODUCT[L], en, choices: [] }], state: { ...d.state, need: 'product', choices: [] } };
+      if (ok) {
+        data = a.vars; d = { ...d, state: { ...d.state, ctx: a.ctx } };
+        // a member's inquiry with a sheet (4c2 — decision 29): «محتاج المعلومات دي في شيت؟» after the answer — on its own line, or with the
+        // answer's own follow-up choices when it has some (one numbered list on WhatsApp)
+        if (aud === 'team' && d.item && d.item.file === true && d.code !== 'nothing') {
+          const sheet = { id: String(d.item.id), ask: { ...(a.resolved?.pick ? { pick: String(a.resolved.pick) } : {}), ...(a.resolved?.period ? { period: String(a.resolved.period) } : {}) } };
+          const own = Array.isArray(d.say[0]?.choices) ? d.say[0].choices : [];
+          if (own.length) {
+            const yes = { label: en ? 'Send it as a sheet' : 'ابعتهالي في شيت', labelEn: 'Send it as a sheet', to: 'sheet:yes' };
+            d = { ...d, say: [{ ...d.say[0], choices: [...own, yes] }], state: { ...d.state, sheet, choices: [...own, yes] } };
+          } else d = { ...d, say: [...d.say, { tpl: SHEET_ASK[L], en, choices: SHEET_CHOICES }], state: { ...d.state, sheet, choices: SHEET_CHOICES } };
+        }
+      } else d = back('no_data');
+    } else if (a && (a.need === 'product' || a.need === 'maker')) {
+      // a product (decision 20) / a maker (4c2 — «رصيد مبتكر») not named: ask for its name once
+      d = { ...d, code: 'need_' + a.need, say: [{ tpl: (a.need === 'maker' ? ASK_MAKER : ASK_PRODUCT)[L], en, choices: [] }], state: { ...d.state, need: a.need, choices: [] } };
     } else if (a && a.deny === true) {
       // a member's inquiry about a page he can't see (4c — decision 32): «ده مش من صلاحياتك» — nothing read
       d = { ...d, code: 'no_perm', say: [{ tpl: NO_PERM[L], en, choices: [] }], state: { ...d.state, choices: [], pending: '' } };
@@ -123,8 +149,13 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const used = ((await autoSentToday(deps, nowMs))[ch] ?? 0) + ext;
     if (used + d.say.length > autoCap(settings, nums, ch)) return await log(d.what, 'skipped', 'cap', itemId, meta);
   }
+  if (sheetFile) {
+    const url = await sheetLink(deps, sheetFile, now);
+    if (url) data = { ...data, 'الملف': url };
+    else { const L = d.say[0]?.en ? 1 : 0; d = { ...d, code: 'sheet_fail', say: [{ tpl: SHEET_FAIL[L], en: !!d.say[0]?.en, choices: [] }] }; }
+  }
   let mgr = ''; if (isObj(member) && member.manager_id) { const { data: m } = await db.from('profiles').select('name').eq('id', member.manager_id).maybeSingle(); mgr = isObj(m) ? firstName(m.name) || String(m.name ?? '') : ''; }
-  const vars: Json = { ...data, 'الاسم': firstName(customer?.name), 'العميل': firstName(customer?.name), 'المبتكر': String(vendor?.name ?? '').slice(0, 60), 'العضو': firstName(member?.name), 'المدير': mgr || 'مدير دورك' };
+  const vars: Json = { ...data, 'الاسم': firstName(customer?.name), 'العميل': firstName(customer?.name), 'المبتكر': aud === 'makers' ? String(vendor?.name ?? '').slice(0, 60) : String(data['المبتكر'] ?? '').slice(0, 60), 'العضو': firstName(member?.name), 'المدير': mgr || 'مدير دورك' };
   const links = await linksOf(deps, nums);
   const phone = conv.external_id && /^\d{6,15}$/.test(String(conv.external_id)) ? String(conv.external_id) : null;
   const t = { channel: String(conv.channel), convId: String(conv.id), externalId: conv.external_id ? String(conv.external_id) : null, phone, customerId: conv.customer_id ? String(conv.customer_id) : null, lastInAt: conv.last_in_at ?? now };
@@ -136,6 +167,29 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     if (r.status === 'queued') result = 'queued';
   }
   return await log(d.what, result, fail ?? d.code ?? null, itemId, meta);
+}
+// the sheet (decision 29): the private bucket «ar-sheets» (0232) under the Cairo day, a random name, a link signed for an hour; a day's
+// folder older than yesterday is removed on the way (no file is kept longer). null = not made (the member is told to try again)
+const M_EN = (t: string) => !!(globalThis as any).IBArMatch?.isEn?.(t);
+async function sheetLink(deps: Deps, f: { title: string; rows: unknown[][] }, now: string): Promise<string | null> {
+  try {
+    const st = deps.db.storage.from('ar-sheets'); const day = cairoClock(Date.parse(now)).day;
+    const bytes = xlsxBytes(f.rows, f.title, new Date(now));
+    const path = day + '/' + crypto.randomUUID() + '.xlsx';
+    const up = await st.upload(path, bytes, { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', upsert: false });
+    if (up.error) return null;
+    const { data, error } = await st.createSignedUrl(path, 3600);
+    if (error || !data?.signedUrl) return null;
+    try { // yesterday's and older folders out
+      const old = typeof st.list === 'function' ? (await st.list('', { limit: 100 })).data ?? [] : [];
+      const y = new Date(Date.parse(day + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+      for (const dir of old.map((x: Json) => String(x.name ?? '')).filter((n: string) => /^\d{4}-\d{2}-\d{2}$/.test(n) && n < y)) {
+        const files = ((await st.list(dir, { limit: 1000 })).data ?? []).map((x: Json) => dir + '/' + String(x.name ?? '')).filter((p: string) => p.endsWith('.xlsx'));
+        if (files.length) await st.remove(files);
+      }
+    } catch (_e) { /* the next sheet tries again */ }
+    return String(data.signedUrl);
+  } catch (e) { console.error('ar sheet file: ' + quiet(e)); return null; }
 }
 // the inbound hook never breaks a webhook: an error is a code on the console only
 export async function arInboundSafe(deps: Deps, ev: ArInbound): Promise<void> {

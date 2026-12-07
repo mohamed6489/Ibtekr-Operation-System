@@ -61,7 +61,11 @@
   const okRow = (r) => r && AUDS.includes(r.aud) && KINDS.includes(r.kind) && r.spec && typeof r.spec === 'object';
   async function read(cl, q) { try { const { data, error } = await q; if (error) return { error }; return { data: data || [] }; } catch (e) { return { error: { code: 'network' } }; } }
   function load(o) {
-    const opt = o || {}; const cl = c(); if (!cl || !me()) { st = 'ready'; return Promise.resolve(); }
+    const opt = o || {}; const cl = c(); if (!cl) { st = 'ready'; return Promise.resolve(); }
+    // nobody signed in yet (a refresh while standing on the page: it is drawn once before the session is back) — nothing is asked and the
+    // state stays as it was, so the draw that follows the sign-in reads. It used to say «ready» with nothing read, and the page stayed on
+    // «بنحمّل الردود…» for good (Safwat 7 Dec — «الرد الالي مش بتحمل»)
+    if (!me()) return Promise.resolve();
     if (pending && !opt.force) return pending;
     if (!can().view) { D.rows = []; D.subs = []; D.hidden = []; D.settings = null; D.approvals = []; D.learned = []; D.runs = []; D.win = null; st = 'ready'; emit({ loaded: true }); return Promise.resolve(); }
     const g = ++gen; if (!opt.quiet || st === 'idle') st = st === 'ready' ? 'ready' : 'loading';

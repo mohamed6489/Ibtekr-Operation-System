@@ -44,6 +44,17 @@ test('desktop: <body> scrolls (the scroll bar on the left of the right-to-left p
   await expect.poll(async () => (await state(page)).y).toBe(700);
 });
 
+test('Safwat 6 Dec: a focus / scrollIntoView that moves <html> under the body scroller is handed back to <body> — the page never slides off the top (the «blank» reports)', async ({ page }) => {
+  await signIn(page, 'settings');
+  await page.evaluate(() => window.scrollTo(0, 300));
+  // something absolutely placed on <body> far down (a menu placed by page coordinates …) gives <html> room to scroll — as on Safwat's screen
+  await page.evaluate(() => { const x = document.createElement('div'); x.style.cssText = 'position:absolute;top:3000px;left:0;width:10px;height:10px'; x.id = 'far'; document.body.append(x); });
+  await page.evaluate(() => { document.documentElement.scrollTop = 600; });
+  await expect.poll(async () => { const s = await state(page); return [s.docTop, s.bodyTop]; }).toEqual([0, 900]);
+  // the app's top edge is where body's scroll says, not 600px higher
+  expect(await page.evaluate(() => Math.round(document.getElementById('root').getBoundingClientRect().top))).toBe(-900);
+});
+
 test('«اطلع لأول الصفحة»: a round button at the bottom left, shown once the page is scrolled down; a click takes the page back to its top', async ({ page }) => {
   await signIn(page, 'settings');
   const btn = page.locator('[data-to-top]');

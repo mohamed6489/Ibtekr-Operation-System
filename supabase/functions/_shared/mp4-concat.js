@@ -2,7 +2,9 @@
 // Higgsfield video was assembled on Magnific before). A remux, not an encode: every clip's samples are copied as they are into one
 // MP4 (moov first, so it plays while it downloads), each track's sample tables joined, and each clip's own edit (the encoder's
 // start delay — B-frames, AAC priming) kept as one entry of the joined track's edit list, so every clip plays exactly as it did on
-// its own. Clips of one model at one quality share their codec setup; ones that differ get a sample description each (stsc).
+// its own: its pictures never past its last one, its sound stopping with its pictures on one of its own frames (silent AAC frames
+// after it where it is shorter) — no clip's sound drifts ahead of its pictures. Clips of one model at one quality share their codec
+// setup; ones that differ get a sample description each (stsc).
 // Only the tracks every clip has (video, and sound when they all have it) are kept; anything this cannot read = an Error with a
 // short code (mp4: …), and nothing half-made comes out. Pure JS — the Edge Function (Deno) and the tests (node) use the same file.
 
@@ -174,6 +176,23 @@ function inband(ps) { // the parameter sets as NAL units with their length in fr
   return cat(parts);
 }
 
+// one silent AAC-LC frame (raw, as an MP4 holds it): a single-channel element (mono) or a channel pair (stereo) with one band on the
+// zero codebook, then END — it decodes to silence at any sample rate. A clip's sound shorter than its pictures is filled up with
+// them; any other sound (another AAC profile, another codec, an explicit rate) = null, and its clip keeps the sound it has
+const SILENT_AAC = { 1: Uint8Array.of(0x00, 0xc8, 0x00, 0x80, 0x23, 0x80), 2: Uint8Array.of(0x21, 0x00, 0x49, 0x90, 0x02, 0x19, 0x00, 0x23, 0x80) };
+function silentFrame(e) {
+  if (!e || e.length < 36 || str4(e, 4) !== 'mp4a' || u16(e, 16) !== 0) return null; // an ISO sound entry (not QuickTime v1 / v2)
+  const esds = boxes(e, 36, e.length).find((x) => x.type === 'esds'); if (!esds) return null;
+  const c = e.subarray(esds.start, esds.end); let o = 12;
+  try {
+    if (c[o] !== 3) return null; const s = varint(c, o + 1); o += 1 + s.len; const fl = c[o + 2]; o += 3; if (fl & 128) o += 2; if (fl & 64) o += 1 + c[o]; if (fl & 32) o += 2;
+    if (c[o] !== 4) return null; const d = varint(c, o + 1); o += 1 + d.len; if (c[o] !== 0x40) return null; o += 13; // MPEG-4 audio
+    if (c[o] !== 5) return null; const a = varint(c, o + 1); o += 1 + a.len; if (o + 2 > c.length) return null;
+    const aot = c[o] >> 3; const rate = ((c[o] & 7) << 1) | (c[o + 1] >> 7); const ch = (c[o + 1] >> 3) & 15;
+    return aot === 2 && rate !== 15 ? SILENT_AAC[ch] || null : null; // AAC LC, a listed rate, mono / stereo
+  } catch { return null; }
+}
+
 // ---- writing
 const cat = (parts) => { let n = 0; for (const p of parts) n += p.length; const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out; };
 function box(type, ...parts) {
@@ -207,7 +226,13 @@ export function concatMp4(files) {
   // the kinds of track every clip has once (a clip without sound = the video goes out silent)
   const kinds = HANDLERS.filter((h) => clips.every((c) => c.tracks.filter((t) => t.handler === h).length === 1));
   if (!kinds.includes('vide')) throw fail('tracks');
-  const first = clips[0]; const movieTs = first.movieTs;
+  const first = clips[0];
+  // the movie's timescale: the sound's own rate when there is sound — each clip's sound then stops exactly on one of its frames
+  // (a player built on ffmpeg, Chrome among them, plays a sound frame an edit cuts whole, so a cut frame = the next clip's sound
+  // that much later, clip after clip); with no sound, the first clip's
+  const sound = kinds.includes('soun') ? first.tracks.find((t) => t.handler === 'soun') : null;
+  const movieTs = sound && sound.timescale >= 1000 && sound.timescale <= 192000 ? sound.timescale : first.movieTs;
+  const ends = []; let heard = 0; // where each clip's pictures stop on the movie's timeline · where the sound got to so far
   const outTracks = kinds.map((h) => {
     const ref = first.tracks.find((t) => t.handler === h); const ts = ref.timescale;
     const entries = []; const keys = []; const sizes = []; const deltas = []; const cts = []; const syncs = []; const chunks = []; const edits = [];
@@ -227,23 +252,51 @@ export function concatMp4(files) {
       }
       const map = pre ? [1] : t.entries.map((e) => { const key = entryKey(e); let i = keys.indexOf(key); if (i < 0) { entries.push(e); keys.push(key); i = entries.length - 1; } return i + 1; });
       const ratio = ts / t.timescale; const shift = maxDelay - delays[ci];
-      let cumIn = 0; let prevOut = 0;
+      let cumIn = 0; let prevOut = 0; let end = 0; // end: where the clip's last picture / sound stops showing (its composition end)
+      const bounds = []; // where each of its samples ends (sound: the only places an edit may stop)
       for (let i = 0; i < t.sizes.length; i++) {
         sizes.push(t.sizes[i] + (pre && i === 0 ? pre.length : 0));
-        cumIn += t.deltas[i]; const out = Math.round(cumIn * ratio); deltas.push(out - prevOut); prevOut = out;
-        cts.push((t.cts ? Math.round(t.cts[i] * ratio) : 0) + shift);
+        cumIn += t.deltas[i]; const out = Math.round(cumIn * ratio); deltas.push(out - prevOut); prevOut = out; bounds.push(out);
+        const off = t.cts ? Math.round(t.cts[i] * ratio) : 0; cts.push(off + shift);
+        end = Math.max(end, out + off);
         syncs.push(!t.sync || t.sync.has(i + 1));
       }
-      const media = prevOut;
+      let media = prevOut;
       t.chunks.forEach((ch, k) => chunks.push({ clip: ci, src: ch.offset, bytes: ch.bytes, samples: ch.samples, sdi: map[ch.sdi - 1], pre: pre && k === 0 && ch.first === 0 ? pre : null }));
-      // the clip's own edit (its start delay / priming) as entries of the joined list — else the whole clip from its start
-      const own = t.edits && t.edits.length ? t.edits : [{ seg: 0, media: 0 }];
+      // the clip's own edit (its start delay / priming) as entries of the joined list — else the whole clip from its start; never
+      // past the clip's own last picture / sound: an edit rounded up to the movie's milliseconds (Seedance: 5042 ms on 5041.67 ms of
+      // pictures) reaches into the next clip and shows its first picture twice
+      const own = t.edits && t.edits.length ? t.edits : [{ seg: 0, media: 0 }]; const mine = [];
       for (const e of own) {
-        if (e.media < 0) { const seg = Math.round(e.seg * movieTs / c.movieTs); if (seg > 0) edits.push({ seg, media: -1 }); continue; } // an empty edit (a pause)
-        const start = Math.round(e.media * ratio);
-        const seg = e.seg > 0 ? Math.round(e.seg * movieTs / c.movieTs) : Math.round((media - start) / ts * movieTs);
-        if (seg > 0) edits.push({ seg, media: base + start + shift });
+        if (e.media < 0) { const seg = Math.round(e.seg * movieTs / c.movieTs); if (seg > 0) mine.push({ seg, media: -1 }); continue; } // an empty edit (a pause)
+        const start = Math.round(e.media * ratio); const room = Math.floor(Math.max(0, end - start) * movieTs / ts);
+        const seg = e.seg > 0 ? Math.min(room, Math.round(e.seg * movieTs / c.movieTs)) : room;
+        if (seg > 0) mine.push({ seg, start });
       }
+      if (h === 'vide') ends.push((ends.length ? ends[ends.length - 1] : 0) + mine.reduce((x, e) => x + e.seg, 0));
+      else {
+        // the sound stops where the clip's pictures stop, to the nearest of its own frames: cut where it runs longer, silent frames
+        // after it where it is shorter (Seedance: ~82 ms short a clip) — counted from where the sound got to, so the next clip's
+        // sound starts with its own pictures (at most half a frame off) and nothing drifts from clip to clip
+        const one = own.length === 1 && mine.length === 1 && mine[0].media !== -1 && !t.cts ? mine[0] : null;
+        if (one) {
+          const lastCh = t.chunks[t.chunks.length - 1]; const dur = t.deltas.length ? Math.round(t.deltas[0] * ratio) : 0;
+          const frame = lastCh && dur > 0 ? silentFrame(t.entries[lastCh.sdi - 1]) : null; // AAC LC: every frame plays `dur` long
+          const short = frame && bounds.length > 1 ? dur - (bounds[bounds.length - 1] - bounds[bounds.length - 2]) : 0;
+          if (short > 0) { deltas[deltas.length - 1] += short; media += short; bounds[bounds.length - 1] += short; } // a last frame listed short (an encoder's remainder) plays whole
+          const target = one.start + (ends[ci] - heard) * ts / movieTs; let stop = one.start;
+          for (const x of bounds) if (x > one.start && Math.abs(x - target) < Math.abs(stop - target)) stop = x;
+          const k = frame && target > media ? Math.round((target - media) / dur) : 0;
+          if (k > 0 && Math.abs(media + k * dur - target) < Math.abs(stop - target)) {
+            for (let j = 0; j < k; j++) { sizes.push(frame.length); deltas.push(dur); cts.push(shift); syncs.push(true); }
+            chunks.push({ clip: ci, src: Number.MAX_SAFE_INTEGER, bytes: frame.length * k, samples: k, sdi: map[lastCh.sdi - 1], pre: null, fill: frame });
+            media += k * dur; stop = media;
+          }
+          one.seg = Math.round((stop - one.start) * movieTs / ts); if (!one.seg) mine.pop();
+        }
+        heard += mine.reduce((x, e) => x + e.seg, 0);
+      }
+      for (const e of mine) edits.push(e.media === -1 ? e : { seg: e.seg, media: base + e.start + shift });
       base += media;
     });
     const present = edits.reduce((x, e) => x + e.seg, 0);
@@ -292,6 +345,7 @@ export function concatMp4(files) {
       return box('trak', tkhd, box('edts', elst), box('mdia', mdhd, hdlr, box('minf', ...minfKids, box('stbl', stsd, stts, ctts, stss, stsc, stsz, stco))));
     });
     const mvhd = patched(b0, first.mvhd, [16, 24], Math.max(...outTracks.map((T) => T.present)));
+    new DataView(mvhd.buffer, mvhd.byteOffset, mvhd.byteLength).setUint32(first.mvhd.hdr + (mvhd[first.mvhd.hdr] === 1 ? 20 : 12), movieTs); // its timescale
     // the next track id: past the kept tracks' ids (the last field of the mvhd)
     new DataView(mvhd.buffer, mvhd.byteOffset, mvhd.byteLength).setUint32(mvhd.length - 4, Math.max(...outTracks.map((T) => T.ref.trackId)) + 1);
     return box('moov', mvhd, ...traks);
@@ -311,7 +365,8 @@ export function concatMp4(files) {
   for (const x of order) {
     let o = dataStart + at[x.ti][x.k];
     if (x.ch.pre) { out.set(x.ch.pre, o); o += x.ch.pre.length; }
-    out.set(clips[x.ch.clip].b.subarray(x.ch.src, x.ch.src + x.ch.bytes), o);
+    if (x.ch.fill) for (let j = 0; j < x.ch.samples; j++) { out.set(x.ch.fill, o); o += x.ch.fill.length; }
+    else out.set(clips[x.ch.clip].b.subarray(x.ch.src, x.ch.src + x.ch.bytes), o);
   }
   return out;
 }
@@ -319,5 +374,5 @@ export function concatMp4(files) {
 /** What a clip holds, for a check: its tracks (handler, timescale, samples, media duration) and the movie timescale. */
 export function mp4Info(b) {
   const c = readClip(b);
-  return { movieTs: c.movieTs, tracks: c.tracks.map((t) => ({ handler: t.handler, timescale: t.timescale, samples: t.sizes.length, media: t.deltas.reduce((x, y) => x + y, 0), entries: t.entries.length, edits: t.edits ? t.edits.length : 0 })) };
+  return { movieTs: c.movieTs, tracks: c.tracks.map((t) => ({ handler: t.handler, timescale: t.timescale, samples: t.sizes.length, media: t.deltas.reduce((x, y) => x + y, 0), entries: t.entries.length, edits: t.edits ? t.edits.length : 0, elst: t.edits || [] })) };
 }

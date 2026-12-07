@@ -522,6 +522,8 @@
   STATUS_KINDS.retCond = ['سليم', 'تغليف متضرر', 'عيب بسيط', 'ناقص', 'تالف'];
   STATUS_KINDS.maker = ['active', 'leave', 'inactive'];
   STATUS_KINDS.post = ['مجدول', 'اتنشر', 'فشل', 'اتحذف', 'متوقف'];
+  // shipping plan decision 6 (Safwat 7 Dec): the 11 shipping stages (order_tracking.stage — 0236 / _shared/bosta.js STAGES), renamed only
+  STATUS_KINDS.ship = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled'];
   // Safwat 2 Dec: the expense kind «المصروفات» shows as «المصاريف» — «المصروفات» is the whole section (salaries, expenses, subscriptions, ads)
   const SHOWN_DEF = { expense: { 'المصروفات': 'المصاريف' }, priority: { urgent: 'عاجل', high: 'عالي', normal: 'عادي', low: 'منخفض' },
     ticket: { open: 'مفتوح', in_progress: 'جاري العمل', waiting: 'بانتظار الرد', resolved: 'تم الحل', closed: 'مغلق' },
@@ -530,7 +532,8 @@
     maker: { active: 'نشط', leave: 'في إجازة', inactive: 'غير نشط' },
     // Safwat 1 Dec [#4] (dec1-requests 1.3) «تقييم العميل»: the saved values stay (سعيد / متوسط / متضايق — the table's check, the segments,
     // the engine); what every page shows is جيد / متوسط / غير جيد unless the admin gave a name of his own
-    mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' } };
+    mood: { 'سعيد': 'جيد', 'متضايق': 'غير جيد' },
+    ship: { label: 'اتعملت البوليصة', waiting: 'مستني المندوب', picked: 'اتستلمت منا', transit: 'في الطريق', out: 'خرجت للتوصيل', delivered: 'اتسلّمت للعميل', failed: 'محاولة فاشلة / مؤجل', returning: 'مرتجع في الطريق', returned: 'رجعتلنا', lost: 'ضاعت / اتلفت', cancelled: 'اتلغت' } };
   const KINDS_MAX = 20; const KIND_MAX = 30;
   const kindOk = (t) => t.length >= 2 && t.length <= KIND_MAX && !/[<>]/.test(t) && !STATUS_KINDS.expense.includes(t);
   const cleanKinds = (v, strict) => {

@@ -118,13 +118,16 @@ create trigger orders_tracking_delivery after update of bosta_delivery on public
   for each row execute function public.orders_tracking_delivery();
 
 -- the open orders that have a Bosta tracking number now (decision 4): theirs, once
-insert into public.order_tracking (order_id, company, tracking, delivery_id, stage, carrier_state)
+insert into public.order_tracking (order_id, company, tracking, delivery_id, stage, carrier_state, finished_at)
 select o.id, 'bosta', left(o.bosta_tracking, 60), case when o.bosta_delivery ~ '^[A-Za-z0-9_-]{1,40}$' then o.bosta_delivery end,
-  coalesce(public.bosta_stage_of(o.bosta_state), case when o.bosta_state is null then 'label' end), left(o.bosta_state, 60)
+  s.stage, left(o.bosta_state, 60), case when public.tracking_stage_done(s.stage) then now() end
 from public.orders o
+cross join lateral (select coalesce(public.bosta_stage_of(o.bosta_state), case when o.bosta_state is null then 'label' end) as stage) s
 where o.bosta_tracking is not null and o.deleted_at is null and o.archived_at is null
   and o.status not in ('مكتمل', 'ملغي', 'استرجاع', 'فشل')
 on conflict (order_id) do nothing;
+-- a done one from the first run (it opened without finished_at): closed
+update public.order_tracking set finished_at = now() where finished_at is null and public.tracking_stage_done(stage);
 
 -- Bosta's call: the token in the URL — derived from the sync secret, one-way, so Bosta never holds the secret itself
 create or replace function public.bosta_hook_token() returns text

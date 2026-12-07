@@ -1689,8 +1689,13 @@
     const jobTag = (j) => (j ? Tag(JOB_ST[j.status] ? JOB_ST[j.status][1] : 'neutral', JOB_ST[j.status] ? JOB_ST[j.status][0] : j.status) : null);
     const av = h('div', { class: 'cw-av' },
       h('div', { class: 'cw-av-r', 'data-cw-music': p.id }, h('b', null, Icon('music', 'sm'), ' الموسيقى ', jobTag(last('music'))), h('div', { class: 'chips', role: 'radiogroup' }, [['library', 'بالنوع (AI)'], ['upload', 'ارفع'], ['none', 'من غير']].map(([id, l]) => chip(l, mu.src === id, () => { mu.src = id; dirty(); R(); }))),
-        mu.src === 'library' ? [U.Select({ id: 'mu-' + p.id, label: 'نوع الموسيقى', value: mu.type || 'دافية هادية', options: ['دافية هادية', 'شرقي حديث', 'مبهجة', 'سينمائي'].map((x) => ({ value: x, label: x })), onChange: (x) => { mu.type = x; dirty(); R(); } }),
-          h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('music') && last('music').status !== 'failed' ? 'ولّد الموسيقى تاني' : 'ولّد الموسيقى', disabled: !can().create, attrs: { 'data-cw-music-gen': p.id }, onClick: () => vtHelp(p, 'music', () => vrun(p, () => MK().videoMusic(camp.id, p.id, mu.type || 'دافية هادية'), 'الموسيقى بتتعمل على Magnific')) }))]
+        // Safwat 7 Dec: «أخرى» = he writes the style he wants (3–300 characters) and it goes with the request as his own prompt
+        mu.src === 'library' ? (() => { const own = mu.type === 'أخرى';
+          return [U.Select({ id: 'mu-' + p.id, label: 'نوع الموسيقى', value: mu.type || 'دافية هادية', options: ['دافية هادية', 'شرقي حديث', 'مبهجة', 'سينمائي', 'أخرى'].map((x) => ({ value: x, label: x })), onChange: (x) => { mu.type = x; dirty(); R(); } }),
+            own ? U.Textarea({ id: 'mu-pr-' + p.id, label: 'اكتب ستايل الموسيقى اللي عايزه', rows: 2, value: mu.prompt || '', placeholder: 'مثلًا: بيانو هادي مع وتريات خفيفة، إحساس فخم ودافي', maxlength: 300, onInput: (x) => { mu.prompt = String(x).slice(0, 300); persist(); } }) : null,
+            h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('music') && last('music').status !== 'failed' ? 'ولّد الموسيقى تاني' : 'ولّد الموسيقى', disabled: !can().create, attrs: { 'data-cw-music-gen': p.id },
+              onClick: () => { const t = String(mu.prompt || '').trim(); if (mu.type === 'أخرى' && (t.length < 3 || /[<>]/.test(t))) { K.toast('اكتب ستايل الموسيقى الأول (3 حروف على الأقل، من غير < >)', 'warning'); return; }
+                vtHelp(p, 'music', () => vrun(p, () => MK().videoMusic(camp.id, p.id, mu.type || 'دافية هادية', t), 'الموسيقى بتتعمل على Magnific')); } }))]; })()
           : mu.src === 'upload' ? audioInput('music') : null),
       // Safwat 7 Dec (his answers): the sound is the model's own by default — no voice by AI (ElevenLabs is out of the system); a voice-over
       // of his own is uploaded here, and then the clips are made silent and muted in the mix (voice ≠ «native» — the server's rule)

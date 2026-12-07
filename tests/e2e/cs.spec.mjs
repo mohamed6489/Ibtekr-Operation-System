@@ -763,6 +763,11 @@ test('incoming media: a picture and a voice note kept on the server show in the 
   const conv = mock.cs.conversations.find((c) => c.channel === 'wa1'); conv.external_id = '01200007052'; conv.last_in_at = new Date().toISOString();
   const at = (s) => new Date(Date.now() - s * 1000).toISOString();
   const VOICE = 'c7000000-0000-4000-8000-000000000a01'; const PIC = 'c7000000-0000-4000-8000-000000000a02'; const META = 'c7000000-0000-4000-8000-000000000a03'; const FOREIGN = 'c7000000-0000-4000-8000-000000000a04';
+  // the HD copy of a picture sits beside the first file (7 Dec): the page shows it — and only when it is this message's own
+  const HD = 'c7000000-0000-4000-8000-000000000a05'; const HDBAD = 'c7000000-0000-4000-8000-000000000a06';
+  mock.csMedia.set('inbound/' + HD + '.jpg', { type: 'image/jpeg', size: 1, by: null });
+  mock.csMedia.set('inbound/' + HD + '.hd.jpg', { type: 'image/jpeg', size: 1, by: null });
+  mock.csMedia.set('inbound/' + HDBAD + '.jpg', { type: 'image/jpeg', size: 1, by: null });
   mock.csMedia.set('inbound/' + VOICE + '.ogg', { type: 'audio/ogg', size: 1, by: null });
   mock.csMedia.set('inbound/' + PIC + '.jpg', { type: 'image/jpeg', size: 1, by: null });
   mock.cs.messages.push(
@@ -770,6 +775,8 @@ test('incoming media: a picture and a voice note kept on the server show in the 
     { id: PIC, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-p1', delivery: null, meta: { kind: 'image', media_path: 'inbound/' + PIC + '.jpg', mime: 'image/jpeg' }, created_at: at(30) },
     { id: META, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wamid.m1', delivery: null, meta: { kind: 'image', media_id: '998877665544', mime: 'image/jpeg' }, created_at: at(20) },
     // a path that is not this message's own is no media (the server's rule, kept by the page too)
+    { id: HD, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-p2', delivery: null, meta: { kind: 'image', media_path: 'inbound/' + HD + '.jpg', mime: 'image/jpeg', hd_path: 'inbound/' + HD + '.hd.jpg', hd_mime: 'image/jpeg' }, created_at: at(16) },
+    { id: HDBAD, conversation_id: conv.id, kind: 'in', text: '[صورة]', author: null, external_id: 'wa-p3', delivery: null, meta: { kind: 'image', media_path: 'inbound/' + HDBAD + '.jpg', mime: 'image/jpeg', hd_path: 'inbound/' + HD + '.hd.jpg', hd_mime: 'image/jpeg' }, created_at: at(14) },
     { id: FOREIGN, conversation_id: conv.id, kind: 'in', text: '[ملف]', author: null, external_id: 'wa-f1', delivery: null, meta: { kind: 'document', media_path: 'inbound/' + PIC + '.jpg', mime: 'image/jpeg' }, created_at: at(10) });
   await signIn(page, ADMIN);
   const P = pg(page);
@@ -786,6 +793,10 @@ test('incoming media: a picture and a voice note kept on the server show in the 
   await expect(P.locator('.cs-msgs .tx', { hasText: '[صورة]' })).toHaveCount(0);
   await expect(P.locator('.cs-msgs .tx', { hasText: '[ملف]' })).toHaveCount(1);
   await expect(P.locator('[data-media-in="' + FOREIGN + '"]')).toHaveCount(0);
+  await P.locator('[data-media-in="' + HD + '"]').scrollIntoViewIfNeeded();
+  await expect(P.locator('[data-media-in="' + HD + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7000000-0000-4000-8000-000000000a05\.hd\.jpg/);
+  await P.locator('[data-media-in="' + HDBAD + '"]').scrollIntoViewIfNeeded();
+  await expect(P.locator('[data-media-in="' + HDBAD + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7000000-0000-4000-8000-000000000a06\.jpg/);
   // a Meta number's picture: fetched once from the channel when its bubble shows, then the server's own path
   await P.locator('[data-media-in="' + META + '"]').scrollIntoViewIfNeeded();
   await expect(P.locator('[data-media-in="' + META + '"] img.bub-img')).toHaveAttribute('src', /inbound\/c7000000-0000-4000-8000-000000000a03\.jpg/);

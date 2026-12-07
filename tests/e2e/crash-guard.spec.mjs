@@ -100,3 +100,21 @@ test('the owner 22 Nov: an app.crash row is the developer\'s report — never in
   const row = rows.find((r) => r.action === 'app.crash');
   expect(row && row.newValue).toBe('الصفحة فضيت');
 });
+
+test('Safwat 6 Dec: one of our own files that does not load is its own error («LoadError», «اعمل رفريش» first) — what breaks after it is its echo, never logged', async ({ page }) => {
+  page.on('pageerror', () => {}); // autoreply.js falls over the missing matcher — the point of the test
+  await page.route('**/js/pages/ar-match.js', (r) => r.abort());
+  await page.goto('/');
+  const card = page.locator('[data-crash]');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('ملف من ملفات السيستم ماتحمّلش');
+  await expect(card.locator('[data-crash-text]')).toContainText('ملف «ar-match.js» ماتحمّلش');
+  await expect(card.locator('[data-crash-reload]')).toHaveClass(/btn-primary/);
+  const errs = await page.evaluate(() => window.IBCrashGuard.errors().map((e) => e.name + '@' + e.where));
+  expect(errs[0]).toBe('LoadError@ar-match.js:0');
+  expect(await page.evaluate(() => window.IBCrashGuard.loadFailed())).toBe(true);
+  // a missing image is still no crash
+  await page.evaluate(() => { const i = document.createElement('img'); i.src = '/nope-' + Date.now() + '.png'; document.body.append(i); });
+  await page.waitForTimeout(400);
+  expect((await page.evaluate(() => window.IBCrashGuard.errors().length))).toBe(errs.length);
+});

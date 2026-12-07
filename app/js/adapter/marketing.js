@@ -225,6 +225,14 @@
     const bad = checkFile(file); if (bad) return { ok: false, reason: 'invalid', field: bad, message: fileMessage(bad) };
     return put(campaignId + '/up-' + rand() + '.' + extOf(file.type), file, file.name);
   }
+  // phase ي3: a panorama's part (cut on the page from the image the tool made) kept as a made image of the piece — gen-…, so the
+  // campaign's test switch takes it out like any made one (0231)
+  async function uploadMade(campaignId, piece, part, blob) {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    if (!campaignId || !/^[PCX][0-9]{1,2}$/.test(String(piece)) || !/^(cv|s[0-9]{1,2})$/.test(String(part))) return { ok: false, reason: 'invalid', message: MESSAGES.invalid };
+    if (!blob || blob.type !== 'image/png' || blob.size > 25 * 1024 * 1024) return { ok: false, reason: 'invalid', message: 'الصورة مش متاحة' };
+    return put(campaignId + '/gen-' + piece + '-' + part + '-pano' + rand() + '.png', blob, piece + '-' + part + '.png');
+  }
   async function uploadTemplate(file) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
     const bad = checkFile(file); if (bad) return { ok: false, reason: 'invalid', field: bad, message: fileMessage(bad) };
@@ -333,6 +341,8 @@
     if (!r.ok) return Object.assign(r, { message: aiMessage(r, 'image') });
     const b = r.body || {};
     if (b.result === 'refused') return { ok: false, reason: 'refused', message: aiMessage({ reason: 'refused' }, 'image') };
+    // phase ي2: the tool had not finished within the request — its run kept on the server; «هات الصورة» asks it again (campaignFetch)
+    if (b.result === 'pending' && Number.isInteger(b.run_id)) return { ok: false, reason: 'pending', runId: b.run_id, message: 'الصورة لسه بتتعمل على ' + (b.provider === 'higgsfield' ? 'Higgsfield' : 'Magnific') + ' — دوس «هات الصورة» كمان شوية (من غير صرف تاني)' };
     const path = typeof b.path === 'string' ? b.path : null; if (!path) return { ok: false, reason: 'ai_error', message: aiMessage({ reason: 'ai_error' }, 'image') };
     const n = Number(b.credits) || 0;
     if (data.credits) data.credits.used += n;
@@ -341,7 +351,46 @@
     return { ok: true, path, credits: n, model: typeof b.model === 'string' ? b.model : a.model };
   }
   // video tools phase ح (decision 54): a scene's end frame («صورة بداية + صورة نهاية») — the same image, its start frame as its reference
-  const generate = (cid, a) => imageCall('campaign', cid, a || {}, a && a.end === true ? { end: true } : null);
+  const generate = (cid, a) => imageCall('campaign', cid, a || {}, a && a.end === true ? { end: true } : a && a.pano === true ? { pano: true } : null);
+  // ---------- the campaign's image tools (phase ي2 — Safwat 6 Dec: «نفس المنطق بتاع الفيديوهات … البوستات و الكاروسيل»): the linked
+  // tools (names only), the admin's default, each tool's month against its cap, Magnific's live list set on the shared catalog
+  // (IBImageTools.setLive — each entry checked there); a piece's price before «ولّد» (image_quote); a pending image asked again
+  async function imageTools(o) {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    const r = await invoke('ai-images', Object.assign({ action: 'image_tools' }, o && o.fresh === true ? { fresh: true } : {}));
+    if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
+    const b = r.body || {}; const arr = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string' && /^[a-z0-9_]{2,30}$/.test(v)) : []);
+    const paused = {}; if (b.paused && typeof b.paused === 'object' && !Array.isArray(b.paused)) Object.keys(b.paused).forEach((k) => { const v = b.paused[k]; if (/^[a-z0-9_]{2,30}$/.test(k) && typeof v === 'string' && Number.isFinite(Date.parse(v))) paused[k] = v; });
+    const I = window.IBImageTools;
+    const lm = b.live && Array.isArray(b.live.magnific) ? b.live.magnific : null;
+    const n = I && I.setLive && lm ? I.setLive('magnific', lm) : 0;
+    const def = I && b.def && typeof b.def === 'object' ? { post: I.defaultOf(b.def, 'post') || (b.def.post && I.tool(b.def.post.tool) ? b.def.post : null), carousel: I.defaultOf(b.def, 'carousel') || (b.def.carousel && I.tool(b.def.carousel.tool) ? b.def.carousel : null) } : { post: null, carousel: null };
+    const num = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x));
+    const caps = {}; if (b.caps && typeof b.caps === 'object') ['magnific', 'higgsfield'].forEach((k) => { const c = b.caps[k]; if (c && typeof c === 'object') caps[k] = { cap: num(c.cap), used: num(c.used) || 0, unit: c.unit === 'usd' ? 'usd' : 'credits' }; });
+    return { ok: true, linked: arr(b.linked), def, caps, paused, live: n ? { magnific: n } : null };
+  }
+  async function imageQuote(cid, a) {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    if (!cid) return { ok: false, reason: 'invalid', message: 'احفظ الكامبين الأول' };
+    await flush(cid);
+    const r = await invoke('ai-images', Object.assign({ action: 'image_quote', campaign_id: cid, piece: a.piece, slide: a.slide == null ? null : Number(a.slide) }, a.pano === true ? { pano: true } : {}));
+    if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
+    const b = r.body || {}; const n = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x));
+    return { ok: true, tool: typeof b.tool === 'string' ? b.tool : null, model: typeof b.model === 'string' ? b.model : null, unit: typeof b.unit === 'string' ? b.unit : null, amount: n(b.amount), upto: b.upto === true, cap: n(b.cap), used: n(b.used), test: b.test === true }; // upto: Higgsfield's reserve (no price before)
+  }
+  async function campaignFetch(runId) {
+    if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
+    const r = await invoke('ai-images', { action: 'campaign_fetch', run_id: Number(runId) });
+    if (!r.ok) {
+      if (r.reason === 'conflict') return { ok: false, reason: 'closed', message: 'الصورة دي خلصت أو اتقفلت — ولّدها تاني لو مش ظاهرة' };
+      return Object.assign(r, { message: aiMessage(r, 'image') });
+    }
+    const b = r.body || {};
+    if (b.result === 'pending') return { ok: false, reason: 'pending', runId: Number(runId), message: 'لسه بتتعمل — جرّب كمان شوية' };
+    if (b.result === 'refused') return { ok: false, reason: 'refused', message: aiMessage({ reason: 'refused' }, 'image') };
+    const path = typeof b.path === 'string' ? b.path : null; if (!path) return { ok: false, reason: 'ai_error', message: aiMessage({ reason: 'ai_error' }, 'image') };
+    return { ok: true, path, credits: Number(b.credits) || 0 };
+  }
   // ---------- the campaign's images on Magnific (comments decision 52 — the owner 15 Nov: «عايز ابعت الصور لmagnific او ابعت الprompt
   // اللي يتعملي بيه صورة … و كمان زرار استلم بيه الصور من magnific») ----------
   // The server (ai-images bridge_campaign) builds one flow on the linked account's Space: a generator an image of the campaign with
@@ -1807,7 +1856,7 @@
 
   window.IBMarketing = { load, ensure, clear, state: () => st, can, campaigns, posts, templates, getPost, wallet, credits, open, create, save, saveSoon, flush, forget, archive,
     upload, uploadTemplate, url, cachedUrl, blob, product, refLink, checkFile, generate, magnificStatus, magnificSend, magnificFetch, edit, write, schedule, move, caption, published, remove, pause, resume,
-    videoClip, videoVoice, videoMusic, videoRead, videoAssemble, testMode, testSet, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, videoCancel, videoPresets, uploadSource, campaignVideos,
+    videoClip, videoVoice, videoMusic, videoRead, videoAssemble, testMode, testSet, videoPoll, videoUpload, videoScenes, videoTools, videoQuote, imageTools, imageQuote, campaignFetch, uploadMade, videoCancel, videoPresets, uploadSource, campaignVideos,
     connection, connNow, setAutopublish, publishNow, deleteLive, preparePublish,
     adsStatus, adsNow, adsSync, adsData, adsLinkSet, adsLinkStart, adsLinkPick, adsUnlink, adsWhy,
     suggestions, suggNow, decide, campaignSet, adsDataNow, rules, rulesNow, rulesSet, setLive, requests, reqsNow, addRequest, REQ_KIND: KIND_OF, buyerChat,

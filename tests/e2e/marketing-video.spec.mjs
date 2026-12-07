@@ -874,3 +874,39 @@ test('phase ط3: the admin\'s card «وضع الاختبار» in «الربط �
   await expect.poll(() => { const r = (mock.settings || []).find((x) => x.section === 'test'); return r && r.data && r.data.on; }).toBe(true);
   await expect(page.locator('#pg-settings [data-integ="test-mode"]')).toHaveAttribute('data-test-mode', 'on');
 });
+
+// Safwat 7 Dec: «ارفع صورة» on a big screen moved the whole page up (the label focused its hidden file input and <html> — which never
+// scrolls — scrolled to it); «زاوية الكاميرا» showed no choice taken (saved, never drawn again)
+test('Safwat 7 Dec: «ارفع صورة» leaves the page where it is; «زاوية الكاميرا» shows the choice', async ({ page }) => {
+  await page.setViewportSize({ width: 1869, height: 1037 });
+  await start(page, h2Campaign());
+  const V1 = () => mock.mkt.campaigns.find((c) => c.id === H2C).state.pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H2C + '"]').click();
+  const card = pg(page).locator('[data-cw-piece="V1"]');
+  await card.locator('[data-cw-plan="V1"]').click(); await page.locator('[data-ai-go]').click();
+  await expect(card.locator('[data-cw-shot]')).toHaveCount(3);
+  await card.locator('#b-V1-cam1').click(); await page.locator('.menu[role=listbox]').last().getByRole('option', { name: 'زوم بطيء', exact: true }).click();
+  await expect(card.locator('#b-V1-cam1')).toContainText('زوم بطيء');
+  await expect.poll(() => V1().scenes[1].cam).toBe('زوم بطيء');
+  const lab = page.locator('label[for="cw-up-V1-2"]'); await lab.scrollIntoViewIfNeeded();
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), lab.click()]);
+  expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(0);
+  await fc.setFiles({ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]) });
+  await expect.poll(() => V1().scenes[2].img || '').not.toBe('');
+  expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(0);
+  await expect(page.locator('.topbar')).toBeInViewport();
+});
+
+// Safwat 7 Dec: «وضع الاختبار» turned on in the settings while «التسويق» was open — the campaign's switch never showed (asked once a session)
+test('Safwat 7 Dec: the test switch shows on a campaign opened after the admin turned «وضع الاختبار» on', async ({ page }) => {
+  await start(page);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await expect(pg(page).locator('.wstepper')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-test]')).toHaveCount(0);
+  mock.mkt.testMode = true; // the admin's card in the settings (another tab or this one)
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('ib:test-mode', { detail: { on: true } })));
+  await expect(pg(page).locator('[data-cw-test="off"]')).toBeVisible();
+  await expect(pg(page).locator('#cw-test-sw')).toBeEnabled();
+});

@@ -107,8 +107,7 @@
     else {
       // phase ط1 (decision 64): «نوع الفيديو» — its way the catalog's (a default saved on another way reads as «مشاهد منفصلة»)
       const type = VT.typeOf({ way: d.way }); if (VT.typeWay(type) !== d.way) d.way = VT.typeWay(type);
-      const hintOf = (t) => { if (t.soon) return 'قريبًا'; const L = shownTools().filter((x) => linkState(x.link) === 'on' && VT.toolWays(x.id).includes(t.way)).map((x) => x.short || x.name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعمله لسه'; };
-      const wayRow = [U.Select({ id: 'vs-way', label: 'نوع الفيديو', value: type, search: false, options: VT.TYPES.map((t) => ({ value: t.id, label: t.label, locked: !!t.soon, hint: hintOf(t) })),
+      const wayRow = [U.Select({ id: 'vs-way', label: 'نوع الفيديو', value: type, search: false, options: VT.TYPES.map((t) => ({ value: t.id, label: t.label, locked: !!t.soon, hint: t.soon ? 'قريبًا' : null })),
         onChange: (v) => { const t = VT.TYPES.find((x) => x.id === v); if (t && !t.soon) setWay(t.way); } })];
       const ok = usable(d.tool, d.way);
       const tools = shownTools().map((t) => { const no = whyNot(t, d.way); return { value: t.id, label: t.name, icon: 'play', locked: !!no, hint: no || 'مربوط' }; })

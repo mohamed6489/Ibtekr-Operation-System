@@ -3471,7 +3471,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **التأكد:** `sudo docker compose logs | grep starting` ← `"version":"1.2.3"`؛ وصورة تتبعت مرة = رسالة واحدة ورد آلي واحد، وبعد ثواني ملف الـ HD جنب الأول (قراية): `select meta ? 'hd_path' from cs_messages where kind = 'in' and meta->>'kind' = 'image' order by created_at desc limit 1;` ← `true` (الملف الأول فاضل زي ما هو في `media_path`).
 4. **الرجوع:** `wa-bridge-10.tar.gz` بنفس الأمر.
 
-#### 2.7.236 الشات ثابت — من غير رعشة ومن غير «[صورة]» قبل الصورة (صفوت 7 ديسمبر)
+#### 2.7.236 الكامبين — سقف صور لوحده و«تعديل» بأداة القطعة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 21–24)
+
+1. **`ai-images` الأول** (`deploy-functions.yml` بـ `function = ai-images` من الفرع): صور Magnific / Higgsfield بتتحجز على `magnific_img` / `higgsfield_img` بسقف `image_caps`، و`campaign_edit` بأداة القطعة، و`image_quote` بياخد `edit`. قبل النشر الصفحة شغّالة (السقف الجديد فاضي = من غير سقف، والتعديل على الـ API زي الأول).
+2. **الدمج:** الواجهة (`image-settings.js` · `marketing.js` · `marketing.css` · الـ adapter).
+3. **التحقق من غير صرف:** كارت «سقف صور الكامبينات الشهري» بيحفظ، وكامبين على «وضع الاختبار» بتعمل «تعديل على الصورة» بأداتها (`test: true` و0 كريدت).
+
+#### 2.7.237 الشات ثابت — من غير رعشة ومن غير «[صورة]» قبل الصورة (صفوت 7 ديسمبر)
 الخطة `docs/superpowers/plans/2026-12-07-cs-chat-steady.md`. **مافيش migration ولا Edge Function** — `app/js/adapter/cs.js` والكتلة 20.
 1. **الدمج** (workflow «Deploy» بينشر `app/`)، وكل عضو فاتح صندوق الرسايل يعمل رفريش مرة.
 2. **التأكد:** رسالة تيجي والشات مفتوح = الشات مايطلعش لفوق وينزل؛ وصورة من رقم QR = تظهر الصورة على طول من غير «[صورة]» قبلها (بعد ثواني من وصولها).

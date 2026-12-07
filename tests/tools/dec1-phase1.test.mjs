@@ -36,14 +36,16 @@ test('1.3: «تقييم العميل» — no string says «حالة العمي�
   // Safwat 2 Dec (his drawing of the customers' element): «حالة العميل» is now the name of the customer's STAGE (استفسار … VIP) in a
   // report — that one label alone, in the catalogue's two copies and the shared filters; the mood never carries it
   // (and «الرد الآلي»'s inquiries — app/js/pages/autoreply.js — name the customers' data types as the catalogue does: 2026-12-06-autoreply-live.md)
-  const STAGE_NAME = new Set(['pages/notif-catalog.js', '_shared/notif-catalog.js', 'pages/customer-filters.js', 'pages/autoreply.js']);
+  // (and the shared filters' server copy — _shared/customer-filters.js, letter for letter: «الرد الآلي»'s customers' answers, 4c2b)
+  const STAGE_NAME = new Set(['pages/notif-catalog.js', '_shared/notif-catalog.js', 'pages/customer-filters.js', '_shared/customer-filters.js', 'pages/autoreply.js']);
   const named = all.filter(([f, s]) => /حالة العميل|عملاء متضايقين|متضايق أولاً|التقييم والحالة|العملاء الزعلانين/.test(s) && !(s === 'حالة العميل' && STAGE_NAME.has(f))).map(([f, s]) => f + ': ' + s.slice(0, 60));
   assert.deepEqual(named, []);
   for (const f of ['app/js/pages/notif-catalog.js', 'supabase/functions/_shared/notif-catalog.js']) assert.match(read(f), /\{ id: 'stages', (?:report: true, )?label: 'حالة العميل'/, f + ': the stage\'s type'); // a report's data type (0217 — `report` on each)
   // the saved values: only where the value itself is meant (the lists of values, the default shown names, the words people say, a comparison)
   // pages/customer-filters.js (phase 4.2): the one list of the filter's values, the words people say and the default shown names
   // pages/notif-catalog.js + its server copy (2 Dec): the states of «العملاء › تقييم العميل» are the saved values, shown by their names
-  const VALUE_FILES = new Set(['adapter/cs.js', 'adapter/settings.js', 'blocks/17-page-settings.js', 'blocks/20-page-cs.js', 'pages/system-brain.js', 'pages/customer-filters.js', 'pages/notif-catalog.js', '_shared/notif-catalog.js']);
+  // _shared/customer-filters.js (its server copy) + _shared/ar-customers.js: the counts of «تقييم العملاء» by the saved values (4c2b)
+  const VALUE_FILES = new Set(['adapter/cs.js', 'adapter/settings.js', 'blocks/17-page-settings.js', 'blocks/20-page-cs.js', 'pages/system-brain.js', 'pages/customer-filters.js', 'pages/notif-catalog.js', '_shared/notif-catalog.js', '_shared/customer-filters.js', '_shared/ar-customers.js']);
   const raw = all.filter(([f, s]) => (s === 'سعيد' || s === 'متضايق') && !VALUE_FILES.has(f)).map(([f, s]) => f + ': ' + s);
   assert.deepEqual(raw, []);
   assert.match(read('app/js/pages/customer-filters.js'), /S\.statusLabel\('mood', v\)/, 'the shared filters show the name through the settings too');

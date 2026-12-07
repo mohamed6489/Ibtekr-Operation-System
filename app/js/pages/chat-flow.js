@@ -153,7 +153,7 @@
 
   // ---- phase 2 (2026-11-29-settings-chat.md decisions 8–10): «القوائم والحالات», «الذكاء الاصطناعي», «الإجراءات السريعة»
   // the groups and their lists = the settings page's GROUPS_L (block 17 — a test compares them): a list said → its group
-  const LIST_GROUPS = [['orders', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping']], ['makers', ['maker', 'stop', 'categories']], ['products', ['styles', 'materials']],
+  const LIST_GROUPS = [['orders', ['order', 'confirm', 'sub', 'cancel', 'returns', 'shipping', 'ship']], ['makers', ['maker', 'stop', 'categories']], ['products', ['styles', 'materials']],
     ['inventory', ['lot', 'lotReason', 'retCond', 'invRemove']], ['cs', ['mood', 'conv', 'csTags']], ['tickets', ['ticket', 'ticketType', 'priorities', 'tkCustomer', 'tkVendor', 'tkOutcome']],
     ['accounts', ['expenses', 'subKinds']], ['marketing', ['post']], ['system', ['menu']]];
   const groupOfList = (id) => (LIST_GROUPS.find(([, ls]) => ls.includes(id)) || [''])[0];

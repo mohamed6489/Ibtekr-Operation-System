@@ -3517,3 +3517,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **شغّل الفحص مرة** (أشكال بس): `select net.http_post(url := 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/woo-sync', headers := jsonb_build_object('Content-Type', 'application/json', 'X-Sync-Secret', (select decrypted_secret from vault.decrypted_secrets where name = 'sync_secret')), body := '{"action":"bosta_probe"}'::jsonb, timeout_milliseconds := 60000);` واقرا الرد من `net._http_response` — أسامي خانات مصاريف بوسطة (للتاسك 5) وكلمات الحالة.
 4. **اتأكد من السحب:** بعد الـ cron الجاي `select action, result, detail from public.woo_sync_log where action = 'bosta_track' order by at desc limit 3;` — `read` قد الصفوف المفتوحة، و`unknown` = كلمات بوسطة اللي لسه مالهاش مرحلة (تتضاف لـ `STAGE_OF` و`bosta_stage_of` مع بعض).
 5. **الرجوع:** revert وانشر `woo-sync` — `0236` يفضل (جداول بتتملا بس، ومفيش حاجة بتقراها لحد التاسك 3)؛ لوقف السحب: `select cron.unschedule('woo-sync-bosta-track');`.
+
+#### 2.7.243 شركات الشحن في «الربط بالمنصات» + «مراحل الشحن» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 2؛ `0237`)
+1. **طبّق `0237_shipping_companies.sql` بعد `0236`** — جدول `shipping_companies` (بوسطة مزروعة `api` / `builtin`)، الـ FK من `order_tracking.company`، والـ RPCs التلاتة للأدمن، وإشارة «settings». اتأكد: `select id, kind, builtin, account from public.shipping_companies;` (صف بوسطة) و`select conname from pg_constraint where conname = 'order_tracking_company_fkey';`.
+2. **الدمج** (الصفحة بتتنشر مع `main`) — مفيش Edge Function اتغيّرت.
+3. **جرّب على الحي:** «الإعدادات › الربط بالمنصات › شركات الشحن» — كارت بوسطة («حذف» مقفول)، «+ شركة شحن» ثم «تعديل» ثم «حذف» لشركة تجربة؛ و«القوائم والحالات › الأوردرات › مراحل الشحن» بالـ 11 مرحلة. ثم rls-live `supabase/tests/rls_shipping_companies.sql`.
+4. **الرجوع:** revert الصفحة؛ `0237` يفضل (جدول بيتقري بس — بوسطة صف واحد، والـ FK على `bosta` اللي كل الصفوف عليه).

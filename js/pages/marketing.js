@@ -193,13 +193,15 @@
     if (!r.ok) { K.toast(r.message, 'error'); return false; }
     camp.id = r.id; return true;
   }
-  function startCampaign() { Object.assign(camp, blankCamp()); go('marketing-campaign-1'); }
+  function startCampaign() { Object.assign(camp, blankCamp()); testAgain(); go('marketing-campaign-1'); }
   // 9.5.5 decision 62: the video tool is a campaign with one video and nothing else
   async function openCampaign(id) {
     const r = await MK().open(id); if (!r.ok) { K.toast(r.message, 'error'); return; }
     const s = r.campaign.state || {};
     Object.assign(camp, blankCamp(), { id, w: Object.assign(W.defaults(), s.w || {}), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true });
-    go('marketing-campaign-' + Math.max(1, Math.min(4, r.campaign.step || 1)));
+    // Safwat 7 Dec: a campaign of before with its own voice-over uploaded (the old «تعليق» over silent clips) keeps it — voice «upload»
+    const mv = camp.w.media && camp.w.media.video; if (mv && mv.voice !== 'native' && mv.voice !== 'upload' && camp.pieces.some((x) => x.voice && x.voice.mode === 'upload')) mv.voice = 'upload';
+    testAgain(); go('marketing-campaign-' + Math.max(1, Math.min(4, r.campaign.step || 1)));
   }
 
   // ---------- the wallet and the cost before every generation (decision 11) ----------
@@ -235,7 +237,11 @@
   // campaign says so on top and in «آخر الشغل», its costs say «اختبار», and its publish step is downloads only. Once the server made
   // anything in it, it stays a test one (0229 — mkt_campaigns_test_keep): «إلغاء الاختبار» asks the server first
   const TM = { on: null, asked: false };
-  const testOn = () => { if (!TM.asked && MK() && MK().testMode) { TM.asked = true; MK().testMode().then((v) => { TM.on = v === true; if (TM.on || camp.test) R(); }); } return TM.on === true; };
+  // read again from the server each time a campaign opens (Safwat 7 Dec — the switch turned on in the settings while this page was open
+  // stayed hidden: it was asked once a session), and right away when the settings card says it changed (ib:test-mode)
+  const testOn = () => { if (!TM.asked && MK() && MK().testMode) { TM.asked = true; const was = TM.on; MK().testMode(true).then((v) => { TM.on = v === true; if (TM.on !== was) R(); }); } return TM.on === true; };
+  const testAgain = () => { TM.asked = false; };
+  window.addEventListener('ib:test-mode', () => { testAgain(); if (/^#marketing-campaign/.test(location.hash)) testOn(); });
   // phase ي1 (Safwat 6 Dec — «زر الاختبار … toggle … اقفل او افتح الاختبار ف اي وقت»; his answers: off = what the test made is taken
   // out and made again for real, the texts stay; on over posts in the plan = those posts paused): a switch on the server
   // (mkt_campaign_test_set — 0231). A campaign not saved yet turns test on the page and is saved with it (the 0230 trigger checks it).
@@ -401,7 +407,6 @@
   }
   const itWhy = (t, kind, type) => { const s = itState(t.link); if (s === 'loading') return 'بنقرا الربط…'; if (s === 'paused') return 'موقوف مؤقتًا'; if (s === 'off') return 'مش مربوط'; if (!ITL().modelsFor(t.id, type).length) return 'مابتعملش النوع ده'; return null; };
   // a model's price as the menu says it (decision 14 — Magnific's and Higgsfield's from the tool itself before «ولّد»)
-  const itPrice = (tool, md) => { const t = ITL().tool(tool); if (!t) return ''; if (t.unit === 'free') return 'من غير كريدت'; if (md && md.usd != null) return '$' + md.usd + '/صورة'; return 'السعر من ' + t.short + ' قبل «ولّد»'; };
   function itSelects(idp, kind, o, set, opt) {
     const I = ITL(); const type = I.typeOf(kind, o.type); const tool = o.tool; const md = tool ? I.modelFor(tool, type, o.model) : null;
     const tools = I.SHOWN.map((id) => I.tool(id)).map((t) => { const no = itWhy(t, kind, type); return { value: t.id, label: t.name, icon: 'image', locked: !!no, hint: no || 'مربوط' }; });
@@ -410,11 +415,11 @@
     const res = md ? md.res || [] : []; const q = md ? I.resOf(tool, md.id, o.res) : null;
     return [
       opt && opt.type === false ? null : U.Select({ id: idp + '-type', label: kind === 'carousel' ? 'نوع الكاروسيل' : 'نوع البوست', value: type, search: false,
-        options: I.TYPES[kind].map((x) => ({ value: x.id, label: x.name, hint: ITS.r ? (I.SHOWN.filter((id) => (ITS.r.linked || []).includes(id) && I.modelsFor(id, x.id).length).map((id) => I.tool(id).short).join(' · ') || 'مفيش أداة مربوطة بتعمله') : null })),
+        options: I.TYPES[kind].map((x) => ({ value: x.id, label: x.name })),
         onChange: (v) => set({ type: v, tool: tool && I.modelsFor(tool, v).length ? tool : itFirst(kind, v), model: o.model, res: o.res }) }),
       U.Select({ id: idp + '-tool', label: 'أداة التوليد', value: tool || '', search: false, placeholder: ITS.r ? 'مفيش أداة مربوطة بتعمل النوع ده' : 'بنقرا الأدوات المربوطة…', options: tools,
         onChange: (v) => { const t = I.tool(v); if (!t) return; if (itWhy(t, kind, type)) { if (itState(t.link) !== 'on') linkOff(t.name, t.link); else K.toast(t.name + ' مابتعملش «' + (I.TYPES[kind].find((x) => x.id === type) || {}).name + '» — اختار نوع تاني أو أداة تانية', 'info'); return; } set({ type, tool: v, model: null, res: o.res }); } }),
-      md ? U.Select({ id: idp + '-model', label: 'الموديل', value: md.id, options: L.map((x) => ({ value: x.id, label: x.name + (x.note ? ' — ' + x.note : ''), hint: itPrice(tool, x) })), onChange: (v) => set({ type, tool, model: v, res: o.res }) }) : null,
+      md ? U.Select({ id: idp + '-model', label: 'الموديل', value: md.id, options: L.map((x) => ({ value: x.id, label: x.name })), onChange: (v) => set({ type, tool, model: v, res: o.res }) }) : null,
       md && res.length > 1 ? U.Select({ id: idp + '-q', label: 'الجودة', value: q, search: false, options: res.map((x) => ({ value: x, label: x === '2k' ? '2k (الافتراضي)' : x })), onChange: (v) => set({ type, tool, model: md.id, res: v }) }) : null];
   }
   // step 1 (decisions 12–13): the media type's type → tool → model → quality; before the list arrives a line; an old campaign (no tool
@@ -534,6 +539,26 @@
     return el;
   }
   const kindOf = (label) => (/فكرة/.test(label) ? 'idea' : /الكابشن/.test(label) ? 'caption' : /عنوان رئيسي/.test(label) ? 'title' : /عنوان فرعي/.test(label) ? 'sub' : /بادج/.test(label) ? 'badge' : null);
+  // Safwat 7 Dec («الافتراضي يبقي اختيار تلقائي … ولو غيرته … يعرفني اني اراجع البرومت كويس عشان ميبقاش فيه تعارض»; his pick: a
+  // clash looked for, no AI): a camera picked by hand next to a description naming another — said under the field (W.camClash), with
+  // «عدّل الوصف بالـ AI» on a scene (the rewrite of its idea, the camera asked for — the instructions popup first)
+  function camWarn(p, s, k) {
+    const c = W.camClash(s.idea, s.cam); const id = p.id + '-' + k;
+    const box = h('div', { class: 'cw-camwarn', 'data-cw-camwarn': id, hidden: !c || null });
+    if (!c) return box;
+    box.append(h('p', { class: 't-small' }, Icon('alert', 'sm'), ' الوصف فيه «' + c.word + '» — ده بيتعارض مع «' + s.cam + '». راجع الوصف أو رجّع الكاميرا «اختيار تلقائي».'),
+      can().create && p.method !== 'full' ? Button({ size: 'sm', icon: 'sparkle', label: 'عدّل الوصف بالـ AI', attrs: { 'data-cw-camfix': id }, onClick: () => camFix(p, s, k) }) : null);
+    return box;
+  }
+  const camRefresh = (p, s, k) => { const el = document.querySelector('[data-cw-camwarn="' + p.id + '-' + k + '"]'); if (el) el.replaceWith(camWarn(p, s, k)); };
+  async function camFix(p, s, k) {
+    const a = await window.IBAIAsk({ title: 'عدّل وصف المشهد ' + (k + 1), intro: 'الوصف هيتكتب تاني بحركة الكاميرا «' + s.cam + '» بس — من غير أي حركة تانية.' }); if (!a) return;
+    const cid = camp.id; const was = s.cam;
+    const r = await MK().write(cid, { task: 'rewrite', kind: 'idea', piece: p.id, slide: k, text: s.idea, notes: ('حركة الكاميرا في المشهد ده «' + was + '» بس — شيل أي حركة كاميرا تانية من الوصف. ' + (a.notes || '')).trim().slice(0, 500) });
+    if (camp.id !== cid || !camp.pieces.includes(p)) return;
+    if (!r.ok || !r.text) { K.toast(r.message || 'الـ AI ماردش — جرّب تاني', 'error'); return; }
+    s.idea = r.text; persist(0); R(); K.toast(W.camClash(s.idea, s.cam) ? 'اتعدّل الوصف — راجعه تاني' : 'اتعدّل الوصف على «' + was + '»', 'success');
+  }
   const txt = (id, label, val, set, area, ctx) => aiField(area ? U.Textarea({ id, label, rows: 2, value: val, onInput: (v) => { set(v); persist(); } }) : U.TextInput({ id, label, value: val, onInput: (v) => { set(v); persist(); } }), kindOf(label), ctx);
 
   // ---------- the hub (v5: the campaign card only — owner 1 Nov 22:54) + «آخر الشغل» (decision 18) ----------
@@ -545,7 +570,7 @@
     const rows = list.map((c) => { const [label, tone] = W.campaignStatus(c, posts);
       return [h('span', { class: 'prod' }, h('span', null, h('b', null, c.name, c.test ? h('span', { class: 'cw-test-tag', 'data-mk-test': c.id }, Tag('orange', 'اختبار')) : null), h('small', null, c.goal || 'كامبين'))), K.Num(D2(String(c.updatedAt || '').slice(0, 10))), Tag(tone, label),
         h('div', { class: 'acts-inline' }, C.create ? Button({ size: 'sm', label: 'افتح', attrs: { 'data-mk-open': c.id }, onClick: () => openCampaign(c.id) }) : null,
-          C.create ? K.RowMenu([{ label: 'احذف الكامبين', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف «' + c.name + '»؟', text: 'الكامبين هتختفي من «آخر الشغل». البوستات اللي اتجدولت منها بتفضل في سجل النشر.', okLabel: 'احذف', okType: 'danger', onOk: async () => { const r = await MK().archive(c.id); K.toast(r.ok ? 'اتحذفت الكامبين' : r.message, r.ok ? 'success' : 'error'); if (r.ok && camp.id === c.id) Object.assign(camp, blankCamp()); R(); } }) }]) : null)]; });
+          C.create ? K.RowMenu([{ label: 'احذف الكامبين', icon: 'trash', danger: true, run: () => K.confirm({ title: 'تحذف الكامبين دي؟', text: '«' + (String(c.name).length > 70 ? String(c.name).slice(0, 68) + '…' : c.name) + '» هتختفي من «آخر الشغل». البوستات اللي اتجدولت منها بتفضل في سجل النشر.', okLabel: 'احذف', okType: 'danger', onOk: async () => { const r = await MK().archive(c.id); K.toast(r.ok ? 'اتحذفت الكامبين' : r.message, r.ok ? 'success' : 'error'); if (r.ok && camp.id === c.id) Object.assign(camp, blankCamp()); R(); } }) }]) : null)]; });
     // the owner 12 Nov: «شيل زر الفيديو خالص وسيب بس زر إنشاء كامبين جديدة» — the video is a piece inside the campaign
     // ش36 (the owner 17 Nov — «حول كلمة "كامبين" ل " إنشاء محتوى" و خليها بالعرض كامل نفس عرض الجدول»): the card spans the page like «آخر الشغل»
     return [h('div', { class: 'tools-grid c1' }, tool),
@@ -855,7 +880,8 @@
   const vway = () => { const V = VTL(); return V ? V.typeWay(vtype()) : 'image'; };
   // the campaign's model for its tool and way: its own when it makes the way, else the same model's workflow that does (IBVideoTools.modelFor)
   const vmodel = (tool) => { const V = VTL(); return V.modelFor(tool, vway(tool), vmedia().model) || V.model(tool, vmedia().model).id; };
-  const vvoice = (tool, model) => (tool && VTL().audio(tool, model) && vmedia().voice === 'native' ? 'native' : 'eleven');
+  // Safwat 7 Dec: the model's own sound unless a voice-over of his own is uploaded (voice «upload») — the old «eleven» reads as the model's
+  const vvoice = (tool, model) => (tool && VTL().audio(tool, model) && vmedia().voice !== 'upload' ? 'native' : 'silent');
   // a scene's way, tool and model: the campaign's — phase ط1 (Safwat 6 Dec — «واحد للفيديو كله»; decision 65) one tool and one model
   // for the whole video, a scene's old own pick (s.pick of phase ز) no more read (alignWays drops it)
   function spick(p) {
@@ -903,11 +929,13 @@
   function modelSelects(ids, tool, value, pick, help, way) {
     const V = VTL(); const t = V.tool(tool); const md = V.model(tool, value); const cos = V.companies(tool, way);
     const models = way ? V.modelsFor(tool, way) : t.models;
-    if (!cos.length) return [U.Select({ id: ids.model, label: 'الموديل', value: md.id, search: false, options: models.map((x) => ({ value: x.id, label: x.name })), help, onChange: (v) => pick(v) })];
+    // Safwat 7 Dec: a model with no sound of its own says so next to its name («من غير صوت») — the only words left in the list
+    const mute = (x) => (V.audio(tool, x.id) ? '' : ' (من غير صوت)');
+    if (!cos.length) return [U.Select({ id: ids.model, label: 'الموديل', value: md.id, search: false, options: models.map((x) => ({ value: x.id, label: x.name + mute(x) })), help, onChange: (v) => pick(v) })];
     const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id; const list = models.filter((x) => x.co === co);
     return [U.Select({ id: ids.co, label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name })),
       onChange: (v) => { const next = models.find((x) => x.co === v && x.name === md.name) || models.find((x) => x.co === v); if (next) pick(next.id); } }),
-    U.Select({ id: ids.model, label: 'الموديل', value: md.id, options: list.map((x) => ({ value: x.id, label: V.label(x) })), help, onChange: (v) => pick(v) })];
+    U.Select({ id: ids.model, label: 'الموديل', value: md.id, options: list.map((x) => ({ value: x.id, label: V.shortLabel(x, list) + mute(x) })), help, onChange: (v) => pick(v) })];
   }
   // decision 34 (Safwat 5 Dec — «تبقي ظاهرة كل الادوات اللي ممكن اربطها و يبقي مكتوب مربوط او مش مربوط و لما يتربط يبان مربوط — لو ضيفت
   // اداة جديدة او حاجة تتضاف لو ليها علاقة بالفلو ده»): every video tool of the catalog as a card — IBVideoTools.TOOLS, so a tool added
@@ -956,8 +984,7 @@
   const typeName = () => { const V = VTL(); const t = V && V.TYPES.find((x) => x.id === vtype()); return t ? t.label : ''; };
   function typeFields(idp, type, set) {
     const V = VTL();
-    const hintOf = (t) => { if (t.soon) return 'قريبًا'; const r = VTS.r; if (!r) return null; const L = V.SHOWN.filter((id) => r.tools.includes(id) && V.toolWays(id).includes(t.way)).map((id) => V.tool(id).short || V.tool(id).name); return L.length ? 'بـ ' + L.join(' · ') : 'مفيش أداة مربوطة بتعمله لسه'; };
-    return [U.Select({ id: idp + '-type', label: 'نوع الفيديو', value: type, search: false, options: V.TYPES.map((t) => ({ value: t.id, label: t.label, locked: !!t.soon, hint: hintOf(t) })),
+    return [U.Select({ id: idp + '-type', label: 'نوع الفيديو', value: type, search: false, options: V.TYPES.map((t) => ({ value: t.id, label: t.label, locked: !!t.soon, hint: t.soon ? 'قريبًا' : null })),
       onChange: (v) => { const t = V.TYPES.find((x) => x.id === v); if (t && !t.soon) set(t.id); } })];
   }
   // a way picked: the tool stays when it makes it (else the first linked one that does), and the model = that tool's for the way
@@ -1042,7 +1069,7 @@
   // gives way to the first linked one that does, and the model to that tool's for the way (IBVideoTools.modelFor)
   function vtSet(type, tool, model) {
     const V = VTL(); const m = vmedia(); m.type = type; const way = V.typeWay(type); const pk = wayPick(way, tool, model); m.way = way;
-    if (pk.tool && pk.model) { vtSync(pk.tool, pk.model); if (!V.audio(pk.tool, pk.model)) m.voice = 'eleven'; }
+    if (pk.tool && pk.model) vtSync(pk.tool, pk.model);
     else (camp.pieces || []).forEach((x) => { if (x.kind === 'فيديو') x.way = way; });
     persist(); R();
   }
@@ -1100,7 +1127,6 @@
         ...(md ? modelSelects({ co: idp + '-co', model: o.modelId }, tool, md.id, (v) => vtSet(type, tool, v), null, way) : []),
         ...(md && o.extra ? o.extra(tool, md) : []))) };
   }
-  const voiceSel = (tool, md) => U.Select({ id: 'cw-vt-voice', label: 'الصوت', value: vvoice(tool, md.id), search: false, options: (md.audio ? [{ value: 'native', label: 'صوت الموديل نفسه' }] : []).concat([{ value: 'eleven', label: 'تعليق مصري (ElevenLabs)' }]), onChange: (v) => { vmedia().voice = v; persist(); R(); } });
   // step 1 (decisions 1 and 7 — phase ز: the way, the tool, the model): the campaign's default for its scenes; before the list arrives a
   // line, and for whoever cannot make video Magnific's catalog as before
   function vtModel1(m) {
@@ -1110,7 +1136,7 @@
       return [fgrid(null, vmodelSel('cw-md-video', m.model, (v) => { m.model = v; keepDur(v); }))];
     }
     if (!VTS.r) return [h('p', { class: 't-small help', 'data-cw-vt1': 'loading', style: 'margin:0' }, 'بنقرا الأدوات المربوطة…')];
-    const f = vtFields('cw-md', { modelId: 'cw-md-video', extra: (tool, md) => [qualitySelect('cw-vt-q', tool, md), voiceSel(tool, md), presetSelect(md)] });
+    const f = vtFields('cw-md', { modelId: 'cw-md-video', extra: (tool, md) => [qualitySelect('cw-vt-q', tool, md), presetSelect(md)] });
     return [h('div', { 'data-cw-vt1': f.tool || 'none', 'data-cw-vt-md': f.md ? f.md.id : null }, f.grid),
       f.tool ? null : notes(noteRow('alert', { 'data-cw-vt1-none': '' }, VTS.r.tools.filter(V.shown).length ? 'مفيش أداة مربوطة بتعمل «' + typeName() + '» — اختار نوع تاني أو اربط أداة بتعمله.' : 'مفيش أداة فيديو مربوطة لسه — الأدمن يربط Magnific أو Higgsfield من «الإعدادات › الربط بالمنصات».'))];
   }
@@ -1169,7 +1195,7 @@
     const tool = vtool();
     pickPopup({ idp: 'cw-vtp', key: 'vtp-' + p.id, title: 'أداة تانية — فيديو ' + p.n, way: vway(tool), tool, model: vmodel(tool), okLabel: 'كمّل',
       note: 'ده بيغيّر طريقة الكامبين وأداتها لكل المشاهد اللي مالهاش طريقة لوحدها.',
-      onOk: (x) => { vmedia().way = x.way; vtSync(x.tool, x.model); if (!V.audio(x.tool, x.model)) vmedia().voice = 'eleven'; persist(0); R(); vtGenClips(p); } });
+      onOk: (x) => { vmedia().way = x.way; vtSync(x.tool, x.model); persist(0); R(); vtGenClips(p); } });
   }
   // a failure (decision 10): said, and the member picks — never a new spend on its own
   function vtFail(p, r) {
@@ -1267,13 +1293,15 @@
       Files(id + '-ref', 'مثال للمطابقة', t.ref, null, p.kind === 'كاروسيل' ? 'carousel' : 'post'), Files(id + '-use', 'صور أو لينكات للاستخدام', t.use)];
   }
   // the video scenes by Claude (decision 59): the ideas, the on-screen text, the camera, the voice-over — the images stay where the count did not change
+  // Safwat 7 Dec: a scene's camera is «اختيار تلقائي» — the move the AI picked is written in its description (unless already there)
+  const camInto = (idea, cam) => { const t = String(idea || ''); return VCAMS.includes(cam) && !W.CAM_WORDS.some(([, re]) => re.test(t)) ? (t ? t + ' — ' : '') + 'الكاميرا: ' + cam : t; };
   async function planScenes(p, notes) {
     if (!(await ensureCampaign())) return false; persist(0);
     const r = await MK().videoScenes(camp.id, p.id, p.voice && p.voice.mode === 'ai', notes);
     if (!r.ok) { K.toast(r.message, 'error'); return false; }
     const old = p.scenes || [];
     // comments decision 65: the seconds a member set on a scene stay when the same number of scenes is planned again
-    p.scenes = W.keepSceneDurs(r.scenes.map((s, k) => Object.assign({ n: k + 1, d: s.d, idea: s.idea, text: s.text, cam: s.cam, ref: [], use: [] }, old.length === r.scenes.length && old[k] && old[k].img ? { img: old[k].img, gen: old[k].gen } : {})), old);
+    p.scenes = W.keepSceneDurs(r.scenes.map((s, k) => Object.assign({ n: k + 1, d: s.d, idea: camInto(s.idea, s.cam), text: s.text, cam: CAM_AUTO, ref: [], use: [] }, old.length === r.scenes.length && old[k] && old[k].img ? { img: old[k].img, gen: old[k].gen } : {})), old);
     if (p.method !== 'full' && p.scenes.some((x) => x.dh)) p.dur = p.scenes.reduce((x, y) => x + (Number(y.d) || 0), 0);
     boardStale(p);
     if (p.voice && !p.voice.text && r.voice) p.voice.text = r.voice;
@@ -1371,9 +1399,10 @@
       : pv(x.way === 'text' ? null : s.img, vcls(p), frameOf(x) || 'المشهد ' + (k + 1), camp.busy[busyKey(p, k)]));
     const fl = (x) => x.way === 'firstlast';
     const scene = (s, k) => { const x = spick(p, s); const nd = sneeds(p, s); return h('div', { class: 'cw-scene', 'data-cw-scene': p.id + '-' + k, 'data-cw-scene-way': x.way }, h('div', { class: 'cw-grid' }, frames(s, k, x), h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'المشهد ' + (k + 1)), secs('b-' + p.id + '-d' + k, 'مدة المشهد (ث)', W.clipSeconds(s.d, x.model), sceneOpts(k), (v) => { const why = W.setSceneD(p, k, v); if (why) { K.toast(why, 'error'); return; } stale(p); })),
-      txt('b-' + p.id + '-sc' + k, 'فكرة المشهد', s.idea, (v) => { const was = isBuilt(p); s.idea = v; if (isBuilt(p) !== was) queueMicrotask(redrawKeep); }, true, { piece: p.id, slide: k }),
-      K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((x) => ({ value: x, label: x === CAM_AUTO ? 'اختيار تلقائي' : x })), onChange: (v) => { s.cam = v; persist(); } }),
+      txt('b-' + p.id + '-sc' + k, 'فكرة المشهد', s.idea, (v) => { const was = isBuilt(p); s.idea = v; camRefresh(p, s, k); if (isBuilt(p) !== was) queueMicrotask(redrawKeep); }, true, { piece: p.id, slide: k }),
+      K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((x) => ({ value: x, label: x === CAM_AUTO ? 'اختيار تلقائي' : x })), onChange: (v) => { s.cam = v; persist(); R(); } }),
         U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); } })),
+      camWarn(p, s, k),
       nd.src ? srcRow(p, s, k) : null,
       refsBox(p, s, k, x),
       // phase ي1 (Safwat 6 Dec): a linked scene's start is the scene before's end — said here, made or uploaded there (no button of its own)
@@ -1441,9 +1470,9 @@
         costBtn(s.img ? 'ولّد تاني' : 'ولّد صورة اللقطة', W.cost('scene', p, IMGM()), async () => { if (await genImage(p, k)) K.toast('اتولدت صورة اللقطة ' + (k + 1), 'success'); }, { 'data-cw-shot-gen': p.id + '-' + k }, null, camp.busy[busyKey(p, k)]),
         upBtn(p, k, s.img ? 'ارفع صورة تانية' : 'ارفع صورة')),
       h('div', { class: 'cw-fields' }, h('div', { class: 'cw-scene-h' }, h('b', null, 'اللقطة ' + (k + 1))),
-        txt('b-' + p.id + '-sc' + k, 'اللقطة بتوري إيه', s.idea, (v) => { s.idea = v; staleTyping(p); }, true, { piece: p.id, slide: k }),
+        txt('b-' + p.id + '-sc' + k, 'اللقطة بتوري إيه', s.idea, (v) => { s.idea = v; camRefresh(p, s, k); staleTyping(p); }, true, { piece: p.id, slide: k }),
         K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((c) => ({ value: c, label: c === CAM_AUTO ? 'اختيار تلقائي' : c })), onChange: (v) => { s.cam = v; boardStale(p); persist(); R(); } }),
-          U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); staleTyping(p); } })))));
+          U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); staleTyping(p); } })), camWarn(p, s, k))));
     const missing = sc.filter((s) => !s.img).length; const allN = missing ? W.imgRate(IMGM(), W.DEFAULT_MODEL) * missing : 0;
     const approve = sc.length ? h('div', { class: 'cw-board-ok card', 'data-cw-board': p.id + ':' + (boardOk(p) ? 'ok' : missing ? 'frames' : 'wait') },
       boardOk(p) ? [Tag('success', 'الستوري بورد متوافق عليه'), h('span', { class: 't-small help' }, ' — «المراجعة» فيها «توليد الفيديو» من الصور دي وصور المنتج'), h('span', { class: 'grow' }), Button({ size: 'sm', label: 'رجّع للتعديل', attrs: { 'data-cw-board-edit': p.id }, onClick: () => { boardStale(p); persist(0); R(); } })]
@@ -1663,12 +1692,14 @@
         mu.src === 'library' ? [U.Select({ id: 'mu-' + p.id, label: 'نوع الموسيقى', value: mu.type || 'دافية هادية', options: ['دافية هادية', 'شرقي حديث', 'مبهجة', 'سينمائي'].map((x) => ({ value: x, label: x })), onChange: (x) => { mu.type = x; dirty(); R(); } }),
           h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('music') && last('music').status !== 'failed' ? 'ولّد الموسيقى تاني' : 'ولّد الموسيقى', disabled: !can().create, attrs: { 'data-cw-music-gen': p.id }, onClick: () => vtHelp(p, 'music', () => vrun(p, () => MK().videoMusic(camp.id, p.id, mu.type || 'دافية هادية'), 'الموسيقى بتتعمل على Magnific')) }))]
           : mu.src === 'upload' ? audioInput('music') : null),
-      vvoice(vtool(), p.model) === 'native' ? h('div', { class: 'cw-av-r', 'data-cw-voice': p.id }, h('b', null, Icon('mic', 'sm'), ' الصوت'), h('p', { class: 't-small help', 'data-cw-voice-native': '', style: 'margin:0' }, 'من الموديل نفسه — تقدر تغيّره لتعليق مصري من «أداة الفيديو» في البناء'))
-      : h('div', { class: 'cw-av-r', 'data-cw-voice': p.id }, h('b', null, Icon('mic', 'sm'), ' الفويس أوفر ', jobTag(last('voice'))), h('div', { class: 'chips', role: 'radiogroup' }, [['ai', 'اكتب وولّد بالـ AI'], ['upload', 'ارفع'], ['none', 'من غير']].map(([id, l]) => chip(l, v.mode === id, () => { v.mode = id; dirty(); R(); }))),
-        v.mode === 'ai' ? [U.Textarea({ id: 'vo-' + p.id, label: 'نص الفويس أوفر', rows: 2, value: v.text, onInput: (x) => { v.text = x; persist(); } }),
-          U.Select({ id: 'vc-' + p.id, label: 'الصوت', value: v.voice || 'm-eg-1', options: [['m-eg-1', 'راجل — مصري (Bilal)'], ['m-eg-2', 'راجل — مصري (Karim)'], ['m-eg-3', 'راجل — مصري (Yusuf)'], ['f-ar-1', 'ست — عربي (Amina)'], ['f-ar-2', 'ست — عربي (Hiba)']].map(([a, b]) => ({ value: a, label: b })), onChange: (x) => { v.voice = x; persist(); } }),
-          h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('voice') && last('voice').status !== 'failed' ? 'ولّد الصوت تاني' : 'ولّد الصوت', disabled: !can().create, attrs: { 'data-cw-voice-gen': p.id }, onClick: () => { if (!String(v.text || '').trim()) { K.toast('اكتب نص الفويس أوفر الأول', 'error'); return; } vtHelp(p, 'voice', (via) => vrun(p, () => MK().videoVoice(camp.id, p.id, { voice: v.voice || 'm-eg-1', text: v.text, via }), via === 'eleven' ? 'الصوت بيتعمل بـ ElevenLabs' : 'الصوت بيتعمل على Magnific'), v.text); } }))]
-          : v.mode === 'upload' ? audioInput('voice') : null));
+      // Safwat 7 Dec (his answers): the sound is the model's own by default — no voice by AI (ElevenLabs is out of the system); a voice-over
+      // of his own is uploaded here, and then the clips are made silent and muted in the mix (voice ≠ «native» — the server's rule)
+      (() => { const up = vmedia().voice === 'upload'; const hasAudio = !!(vtool() && VTL() && VTL().audio(vtool(), p.model));
+        const setVoice = (x) => { if ((x === 'upload') === up) return; vmedia().voice = x; v.mode = x === 'upload' ? 'upload' : 'none'; dirty(); R(); };
+        return h('div', { class: 'cw-av-r', 'data-cw-voice': p.id }, h('b', null, Icon('mic', 'sm'), ' الصوت ', up ? jobTag(last('voice')) : null),
+          h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'الصوت' }, [['native', hasAudio ? 'صوت الموديل' : 'من غير صوت'], ['upload', 'ارفع فويس']].map(([id, l]) => chip(l, (id === 'upload') === up, () => setVoice(id), { 'data-cw-voice-pick': id }))),
+          up ? [audioInput('voice'), h('p', { class: 't-small help', 'data-cw-voice-up': '', style: 'margin:0' }, (v.file ? '«' + v.file + '» — ' : '') + 'صوت المقاطع بيتشال والفويس بتاعك بس اللي بيتسمع.')]
+            : hasAudio ? null : h('p', { class: 't-small help', 'data-cw-voice-silent': '', style: 'margin:0' }, 'الموديل ده من غير صوت — الفيديو هيطلع صامت إلا لو رفعت فويس أو موسيقى.')); })());
     // a Higgsfield clip (phase F): its reason in our words, and «إلغاء» while it waits in Higgsfield's queue
     const hfJob = (j) => !!(j.data && j.data.provider === 'higgsfield');
     const jobErr = (j) => (hfJob(j) ? HF_SHORT[String(j.error).split(':')[0]] || j.error : j.error);

@@ -3439,3 +3439,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    «حضوري الشهر ده» من رقم عضو: `select what, result, code, meta from ar_runs where aud = 'team' order by at desc limit 5;` ← `ask` بـ `code`
    فاضي أو `nothing` أو `choose_mode` / `choose_period` أو `no_perm`، و`no_data` = اتحوّل لمديره (استفسارات 4ج2 لحد ما تتعمل).
 4. **الرجوع:** revert للـ commit وانشر التلاتة — استفسارات الفريق بترجع لمديره (`later`).
+
+#### 2.7.233 الكامبين — سقف صور لوحده و«تعديل» بأداة القطعة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 21–24)
+
+1. **`ai-images` الأول** (`deploy-functions.yml` بـ `function = ai-images` من الفرع): صور Magnific / Higgsfield بتتحجز على `magnific_img` / `higgsfield_img` بسقف `image_caps`، و`campaign_edit` بأداة القطعة، و`image_quote` بياخد `edit`. قبل النشر الصفحة شغّالة (السقف الجديد فاضي = من غير سقف، والتعديل على الـ API زي الأول).
+2. **الدمج:** الواجهة (`image-settings.js` · `marketing.js` · `marketing.css` · الـ adapter).
+3. **التحقق من غير صرف:** كارت «سقف صور الكامبينات الشهري» بيحفظ، وكامبين على «وضع الاختبار» بتعمل «تعديل على الصورة» بأداتها (`test: true` و0 كريدت).

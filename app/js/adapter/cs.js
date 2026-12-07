@@ -152,6 +152,9 @@
         : typeof meta.hd_path === 'string' && meta.hd_path.indexOf('inbound/' + r.id + '.hd.') === 0 && /^inbound\/[0-9a-f-]{36}\.hd\.[a-z0-9]{1,5}$/.test(meta.hd_path) ? { path: meta.hd_path, type: String(meta.hd_mime || meta.mime || '') }
         : typeof meta.media_path === 'string' && meta.media_path.indexOf('inbound/' + r.id + '.') === 0 && /^inbound\/[0-9a-f-]{36}\.[a-z0-9]{1,5}$/.test(meta.media_path) ? { path: meta.media_path, type: String(meta.mime || '') } : null,
       mime: typeof meta.mime === 'string' ? meta.mime.split(';')[0].trim().toLowerCase() : '',
+      // an incoming message that is a file (a QR number's: its row lands first, its file seconds later — the page holds it back
+      // until the file is there, Safwat 7 Dec); never a row of the old chats
+      fileKind: r.kind === 'in' && meta.history !== true && typeof meta.media_path !== 'string' && ['image', 'audio', 'video', 'sticker', 'document'].indexOf(meta.kind) >= 0 ? meta.kind : null,
       mediaId: typeof meta.media_id === 'string' ? meta.media_id : null, attachments: Array.isArray(meta.attachments) ? meta.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ type: String(a.type || 'file'), url: typeof a.url === 'string' && /^https:\/\//.test(a.url) ? a.url : null })) : [] };
   }
   // decision 19: the posts of the comments conversations (cs_posts), kept across reloads; a comments conversation's external_id is
@@ -319,7 +322,9 @@
     const cl = c(); if (!cl) return;
     const g = ++gen; const began = Date.now();
     if (can().view === 'N') { data.customers = []; data.convs = []; data.segments = []; data.campaigns = []; data.channels = {}; side = null; kept = null; st = 'ready'; emit(); return; }
-    st = 'loading'; emit();
+    // a light reload (a live signal, the 10 s check) says nothing when it starts: the page already shows its data, and a redraw
+    // here made every signal two redraws of the whole chat (Safwat 7 Dec — «رعشة في الشات»)
+    st = 'loading'; if (!(opt && opt.light)) emit();
     try {
       const sinceIso = new Date(Date.now() - DAYS_BACK * 864e5).toISOString();
       let light = !!(opt && opt.light && side && kept && Date.now() - side.at < SIDE_MS);

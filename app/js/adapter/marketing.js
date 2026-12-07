@@ -463,7 +463,9 @@
     image_type: 'Kling بياخد صورة المشهد JPG أو PNG بس — ولّدها أو ارفعها بالشكل ده', // video tools phase E
     // phase F (Higgsfield): a scene's source video, Genjutsu's style, a model the catalog does not know, a clip that cannot be cancelled
     source: 'الموديل ده بيشتغل على فيديو أصلي — ارفع فيديو للمشهد أو اختار مقطع اتعمل قبل كده', preset: 'اختار ستايل Genjutsu الأول من «أداة الفيديو»',
-    model: 'الموديل ده مش في قايمة Higgsfield — اختار موديل تاني', job: 'المقطع ده مش موجود', started: 'المقطع بدأ يتعمل على Higgsfield خلاص — مايتلغيش', closed: 'المقطع ده خلص أو اتلغى قبل كده' };
+    model: 'الموديل ده مش في قايمة الأداة — اختار موديل تاني', job: 'المقطع ده مش موجود', started: 'المقطع بدأ يتعمل على Higgsfield خلاص — مايتلغيش', closed: 'المقطع ده خلص أو اتلغى قبل كده',
+    // Safwat 7 Dec: the system's own cut (a video of another tool than Magnific — no Magnific)
+    concat: 'المقاطع ماتجمعتش على السيستم — ولّد المقاطع تاني بنفس الموديل والجودة وجرّب تاني' };
   // the tool a refusal names (video tools decision 6 — not linked or paused)
   const TOOL_NAME = { higgsfield: 'Higgsfield', veo: 'Google Veo (مفتاح Gemini)', elevenlabs: 'ElevenLabs', magnific: 'Magnific', fal: 'fal.ai', runway: 'Runway', kling: 'Kling' }; // + phases B · D · E
   const toolMessage = (r) => (r.provider && TOOL_NAME[r.provider] ? TOOL_NAME[r.provider] + ' مش مربوط أو موقوف دلوقتي — الأدمن يربطه أو يكمّله من «الإعدادات › الربط بالمنصات»' : null);
@@ -474,10 +476,13 @@
   const HF_WHY = { auth: 'Higgsfield رفض المفتاح — الأدمن يراجعه في «الإعدادات › الربط بالمنصات»', balance: 'رصيد Higgsfield API خلص — اشحنه من حسابك على Higgsfield وجرّب تاني',
     model: 'الموديل ده مش متاح على حساب Higgsfield بتاعك — اختار موديل تاني', input: 'Higgsfield رفض بيانات المقطع — غيّر صورة المشهد أو مدته أو جودته وجرّب تاني',
     blocked: 'الموديل ده واقف مؤقتًا على Higgsfield — جرّب كمان شوية أو اختار موديل تاني', queue: 'طابور Higgsfield مليان دلوقتي — استنى شوية وجرّب تاني',
-    upload: 'صورة المشهد أو الفيديو الأصلي ماترفعوش على Higgsfield — جرّب تاني' };
+    upload: 'صورة المشهد أو الفيديو الأصلي ماترفعوش على Higgsfield — جرّب تاني',
+    // Safwat 7 Dec: Higgsfield gives no price for this model before it is made (a token-metered one) — nothing is made without a price
+    price: 'Higgsfield مابيدّيش سعر للموديل ده قبل التوليد، فالسيستم مش هيولّد بيه — اختار موديل تاني' };
   const videoMessage = (r) => (r.reason === 'ai_cap' && r.code === 'credit_cap' ? capMessage(r) : r.reason === 'ai_cap' ? 'سقف الـ AI الشهري هيتعدّى — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي»'
     : r.provider === 'higgsfield' && r.why && HF_WHY[r.why] ? HF_WHY[r.why]
-    : r.code === 'quote' ? 'Higgsfield ماردّش بسعر المقطع — جرّب تاني كمان شوية'
+    : r.why === 'concat' || r.why === 'clips' ? VIDEO_WHY[r.why] // the system's own cut (Safwat 7 Dec)
+    : r.code === 'quote' ? (TOOL_NAME[r.provider] || 'الأداة') + ' ماردّش بسعر المقطع — جرّب تاني كمان شوية' // the tool's own name (a Magnific popup never says Higgsfield)
     : r.reason === 'not_configured' ? (toolMessage(r) || (r.code === 'not_linked' ? VIDEO_WHY.not_linked : 'الجسر لـ Magnific مش متوصّل')) : r.reason === 'conflict' ? (VIDEO_WHY[r.code] || 'الفيديو مشغول دلوقتي — جرّب كمان شوية')
     : r.reason === 'invalid' ? (VIDEO_WHY[r.field] || MESSAGES.invalid) : r.reason === 'busy' ? 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني' : r.reason === 'forbidden' ? MESSAGES.forbidden : r.reason === 'notfound' ? MESSAGES.notfound : r.reason === 'ai_error' ? (TOOL_NAME[r.provider] || 'Magnific') + ' ماردش — جرّب تاني' : MESSAGES.network);
   const toJob = (j) => (j && typeof j === 'object' ? { id: Number(j.id), kind: String(j.kind || ''), scene: j.scene == null ? null : Number(j.scene), status: String(j.status || ''), ref: j.ref || null, path: typeof j.path === 'string' ? j.path : null, bytes: j.bytes == null ? null : Number(j.bytes), error: j.error || null, data: j.data && typeof j.data === 'object' ? j.data : {}, createdAt: j.createdAt || null, doneAt: j.doneAt || null } : null);

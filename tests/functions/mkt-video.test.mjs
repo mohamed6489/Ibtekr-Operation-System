@@ -58,6 +58,16 @@ test('the voice and the music: the catalog ids, ElevenLabs v3 with the text as w
   assert.ok(musicArgs({ type: 'x' }).prompt.includes('acoustic')); assert.equal(MUSIC_TYPES.length, 4);
 });
 
+test('mixPlan local (Safwat 7 Dec — a video of another tool cut on our own server): the clips by their files in scene order, no Magnific creation needed; a voice-over or music still says a Magnific mix is wanted', () => {
+  const C2 = C + '/vid-V1-s';
+  const J = [{ kind: 'clip', scene: 0, status: 'done', path: C2 + '1-a.mp4', creation_ref: null }, { kind: 'clip', scene: 1, status: 'done', path: C2 + '2-b.mp4', creation_ref: null }];
+  assert.deepEqual(mixPlan(J, [{}, {}], 'separate', { native: true, local: true }), { clips: [C2 + '1-a.mp4', C2 + '2-b.mp4'], voice: null, music: null, steps: ['concat'] });
+  assert.deepEqual(mixPlan(J, [{}, {}], 'separate', { native: true }), { error: 'clips' }, 'the Magnific plan wants their creations');
+  assert.deepEqual(mixPlan([J[0], { ...J[1], path: null }], [{}, {}], 'separate', { local: true }), { error: 'clips' }, 'a clip not kept here');
+  const M = [...J, { kind: 'music', status: 'done', creation_ref: 'mu-1', path: null }];
+  assert.deepEqual(mixPlan(M, [{}, {}], 'separate', { native: true, local: true }).steps, ['concat', 'music'], 'music over it = mixed on Magnific');
+});
+
 test('mixPlan: the clips in scene order (the last done one a scene), the voice and the music when they are done; chained = the whole clip; a missing clip = error', () => {
   const J = [{ kind: 'clip', scene: 0, status: 'done', creation_ref: 'c0a' }, { kind: 'clip', scene: 0, status: 'done', creation_ref: 'c0b' }, { kind: 'clip', scene: 1, status: 'done', creation_ref: 'c1' },
     { kind: 'voice', status: 'done', creation_ref: 'v1' }, { kind: 'music', status: 'failed', creation_ref: 'm0' }, { kind: 'upload', status: 'done', creation_ref: 'u1', data: { role: 'music' } }];

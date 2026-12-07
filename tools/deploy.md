@@ -3541,3 +3541,7 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 #### 2.7.247 الكامبين — صور الفيديو على أداة الفيديو المختارة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 37)
 1. `ai-images` من الفرع (`deploy-functions.yml` بـ `function=ai-images`) — صورة مشهد / لقطة لفيديو على Higgsfield بتتعمل بصور Higgsfield، وعلى Magnific بحساب Magnific (مش Magnific API).
 2. الدمج (الصفحة). اتأكد من غير صرف: كامبين «خليها اختبار» بفيديو على Higgsfield → «توليد صورة المشهد» = بوب أب سعر Higgsfield من غير سطر Magnific API.
+#### 2.7.248 الكامبين — فيديو Higgsfield من غير Magnific (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 38)
+1. `ai-images` من الفرع (`deploy-functions.yml` بـ `function=ai-images`) — سعر Higgsfield من الشكلين، تسجيل الـ run بموديله، والتجميع على السيستم لأداة غير Magnific.
+2. الدمج (الصفحة). اتأكد من غير صرف: كامبين بفيديو على Higgsfield → «ولّد مقاطع الفيديو» يقول السعر (مش «ماردّش بسعر المقطع»)، والسطر تحت «الفيديو رقم N» يقول «وبعدين السيستم بيجمعهم في فيديو واحد».
+3. صفوف `ai_runs` اللي علقت «pending» قبل التصليح (صور Higgsfield) اتقفلت مرة واحدة بالـ SQL (654 و655 — 7 ديسمبر).

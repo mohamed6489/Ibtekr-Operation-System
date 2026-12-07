@@ -328,7 +328,11 @@
     match(hs) { for (const id of Object.keys(pages)) if (pages[id].hash(hs)) return id; return null; },
     render(id, keepScroll = true) {
       const def = pages[id]; const main = document.getElementById('pg-' + id); if (!def || !main) return;
+      // Safwat 7 Dec (docs/superpowers/plans/2026-12-07-dev-alerts.md decision 4): a render that lands while the member is typing in a field
+      // (late data — ib:settings / ib:directory) keeps that field: the new one with the same id gets the focus and the caret back
+      const ae = document.activeElement; const keep = ae && ae.id && main.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
       U.closePopover(); const sc = window.scrollY; main.replaceChildren(...def.view().filter(Boolean)); if (keepScroll) window.scrollTo(0, sc);
+      if (keep && !main.contains(document.activeElement)) { const n = main.querySelector('#' + CSS.escape(keep.id)); if (n && !n.disabled) { try { n.focus({ preventScroll: true }); if (keep.s != null && n.setSelectionRange) n.setSelectionRange(keep.s, keep.e); } catch (x) { /* a field without a caret (date / number) keeps the focus only */ } } }
       stdTables(main); // the standard table right away (no beige header for a frame); the columns sweep stays after the render
       tabsInView(main);
       setTimeout(() => sweepColumns(main), 0);

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DEV_MAX, DEV_PREFIX, SESSION_MARK, SPEED_MIN, devDue, devNotes, sessionOf } from '../../supabase/functions/_shared/dev-check.js';
+import { BUSY_CODE, BUSY_MIN, DEV_MAX, DEV_PREFIX, SESSION_MARK, SPEED_MIN, cronSplit, devDue, devNotes, sessionOf } from '../../supabase/functions/_shared/dev-check.js';
 
 const NOW = Date.parse('2026-11-18T08:00:00Z');
 const ago = (min) => new Date(NOW - min * 60_000).toISOString();
@@ -168,4 +168,46 @@ test('the other companies\' models: nothing on the first read; a text model that
   assert.deepEqual(r.keep, []);
   const failed = devNotes({ ...empty, others: { openai: { served: null, baseline: base }, gemini: { served: [], baseline: null } } });
   assert.deepEqual([failed.notes, failed.keep], [[], ['dev:model:new:openai:', 'dev:model:gone:openai:']]);
+});
+
+// Safwat 6 Dec — the developer's alerts reviewed: on 6 Dec every job failed together for two hours with «job startup timeout» (the database
+// had no room for the scheduler's workers) and the developer wrote a note for every job. That is one problem, the database's: one note
+// (0234's busy minutes); a one-minute blip says nothing; a job's own errors keep their note, counted without the startup timeouts.
+test('the scheduler could not start the jobs: one «قاعدة البيانات كانت مشغولة» note, a blip says nothing, a job\'s own errors still count', () => {
+  const job = (name, failed, startup, real) => ({ name, runs: 1440, failed, last_failed_at: ago(30), msg: 'job startup timeout', startup, last_real_at: real ? ago(90) : null, real_msg: real ? 'ERROR:  canceling statement due to statement timeout' : null });
+  const r = run({ cron: { jobs: [job('cs-comments-pull', 57, 57), job('mkt-publish-due', 57, 57), job('cs-comments-expire', 3, 2, true)], http: { failed: 0 },
+    busy: { n: 260, minutes: 100, first: ago(900), last: ago(800) } } });
+  const refs = r.notes.map((n) => n.ref);
+  assert.deepEqual(refs.sort(), [DEV_PREFIX + 'cron:busy', DEV_PREFIX + 'cron:cs-comments-expire'].sort());
+  const busy = r.notes.find((n) => n.ref === DEV_PREFIX + 'cron:busy');
+  assert.match(busy.title, /قاعدة البيانات كانت مشغولة 100 دقيقة/);
+  assert.match(busy.body, /محتاج تعديل في الكود/, '100 minutes is the code\'s to look at (>= BUSY_CODE)');
+  const own = r.notes.find((n) => n.ref === DEV_PREFIX + 'cron:cs-comments-expire');
+  assert.match(own.title, /فشلت مرة واحدة/); assert.match(own.body, /الوقت المسموح/);
+  // a blip: two minutes of it, nothing; a short outage: the note, the owner's to watch
+  assert.equal(run({ cron: { jobs: [job('notify-tick', 2, 2)], http: { failed: 0 }, busy: { n: 8, minutes: BUSY_MIN - 1, first: ago(60), last: ago(59) } } }).notes.length, 0);
+  const short = run({ cron: { jobs: [], http: { failed: 0 }, busy: { n: 12, minutes: BUSY_MIN, first: ago(60), last: ago(57) } } }).notes;
+  assert.equal(short.length, 1); assert.match(short[0].body, /دي حاجة تعملها إنت/); assert.ok(BUSY_MIN < BUSY_CODE);
+});
+
+test('before 0234 (no startup / busy in the read): a job whose last failure was a startup timeout is taken as all of them', () => {
+  const s = cronSplit({ jobs: [{ name: 'a', runs: 60, failed: 4, last_failed_at: ago(5), msg: 'job startup timeout' }, { name: 'b', runs: 60, failed: 2, last_failed_at: ago(9), msg: 'ERROR: x' }] });
+  assert.deepEqual(s.jobs.map((j) => [j.name, j.real]), [['a', 0], ['b', 2]]);
+  assert.equal(s.busy.n, 4); assert.equal(s.busy.minutes, 4);
+  assert.deepEqual(cronSplit(null), { jobs: [], busy: { n: 0, minutes: 0, first: null, last: null } });
+});
+
+test('a site write that timed out on our own database names the database, not the site; a file that did not load is the member\'s refresh', () => {
+  const r = run({ sync: [1, 2, 3].map((i) => ({ at: ago(i), kind: 'cron', direction: 'in', entity: 'vendors', action: 'sync', detail: { error: 'DbError: vendors: canceling statement due to statement timeout' } })) });
+  assert.match(r.notes[0].body, /قاعدة بيانات السيستم نفسها كانت مشغولة/); assert.doesNotMatch(r.notes[0].body, /الموقع كان واقع/);
+  const l = run({ crashes: [{ at: ago(5), actor: 'u1', new_value: { kind: 'LoadError', at: 'ar-match.js:0' } }] }).notes[0];
+  assert.match(l.title, /ملف ماتحمّلش عند الفريق: «ar-match\.js»/); assert.match(l.body, /دي حاجة تعملها إنت: اعمل رفريش/);
+});
+
+test('0234: dev_cron_health says the startup timeouts apart, for the server only', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/0234_dev_cron_busy.sql', import.meta.url), 'utf8');
+  assert.match(sql, /'startup', count\(\*\) filter \(where d\.status = 'failed' and d\.return_message ilike 'job startup timeout%'\)/);
+  assert.match(sql, /'busy', coalesce\(v_busy/);
+  assert.match(sql, /revoke execute on function public\.dev_cron_health\(int\) from public, anon, authenticated/);
+  assert.match(sql, /grant execute on function public\.dev_cron_health\(int\) to service_role/);
 });

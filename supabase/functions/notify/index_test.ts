@@ -862,6 +862,24 @@ Deno.test('faults: Bosta\'s own — the key rejected, an edit refused and one it
   assertEquals(told().length, 3, 'the same day\'s rejection is one alert');
 });
 
+// Safwat 6 Dec — the developer's alerts reviewed: the scheduler that could not start its jobs («job startup timeout», 0234) is the
+// database's, told once for the hour and only once it held BUSY_MIN minutes; a job's own error is still its own fault
+Deno.test('faults: the database too busy for the scheduler is one fault (a one-minute blip none); a job\'s own error stays its own', async () => {
+  const LAST = '2026-11-08T07:45:00.000Z';
+  const health = (minutes: number) => ({ jobs: [
+      { name: 'cs-comments-pull', runs: 60, failed: minutes, last_failed_at: '2026-11-08T07:58:00Z', msg: 'job startup timeout', startup: minutes, last_real_at: null, real_msg: null },
+      { name: 'cs-comments-expire', runs: 4, failed: 2, last_failed_at: '2026-11-08T07:58:00Z', msg: 'job startup timeout', startup: 1, last_real_at: '2026-11-08T07:50:00Z', real_msg: 'ERROR: canceling statement due to statement timeout' }],
+    http: { failed: 0 }, busy: { n: minutes * 4, minutes, first: '2026-11-08T07:40:00Z', last: '2026-11-08T07:58:00Z' } });
+  const of = async (minutes: number) => {
+    const s = withRules([], () => {}, { dev_cron_health: () => health(minutes) });
+    return (await faultsSince(s.db as any, { members: [], roles: [], settings: {} } as any, LAST, Date.parse(NOW))).filter((e) => e.id.startsWith('fault:cron:'));
+  };
+  const out = await of(19);
+  assertEquals(out.map((e) => [e.id, e.n]), [['fault:cron:busy:2026-11-08T07', 19], ['fault:cron:cs-comments-expire:2026-11-08T07:50', 1]]);
+  assert(/قاعدة البيانات كانت مشغولة 19 دقيقة/.test(String(out[0].line)), String(out[0].line));
+  assertEquals((await of(1)).map((e) => e.id), ['fault:cron:cs-comments-expire:2026-11-08T07:50'], 'a one-minute blip is no fault');
+});
+
 // docs/superpowers/plans/2026-11-30-wa-orders.md decision 5: a QR number on the bridge (WhatsApp 2 — the orders' number wa3 is gone, 0215) down 10 minutes — unlinked, banned
 // or its phone — or a bridge silent 10 minutes (its server stopped) is a fault once an outage; the admin's own «فصل الرقم» is none
 Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, once an outage; the admin\'s unlink and a short drop are none', async () => {

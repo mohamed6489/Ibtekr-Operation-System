@@ -702,9 +702,12 @@ test('video tools (phase ط1): «نوع الفيديو» — the types, the mode
   await expect(sc1.locator('#cw-up-V1-1, [data-cw-scene-gen="V1-1"]')).toHaveCount(0);
   await expect(sc1.locator('[data-cw-chain-start="V1-1"]')).toContainText('بدايته هي نهاية المشهد 1');
   await expect(sc0.locator('.cw-fr > small')).toHaveText(['البداية', 'النهاية (بداية المشهد 2)']);
-  // the two frames side by side on the desktop too, the start first (on the right)
+  // Safwat 7 Dec: the two frames one under the other (the start on top); the frames' buttons one block, make | upload the same width
   const [f0, f1] = [await sc0.locator('.cw-fr').nth(0).boundingBox(), await sc0.locator('.cw-fr').nth(1).boundingBox()];
-  expect(Math.abs(f0.y - f1.y)).toBeLessThan(2); expect(f0.x).toBeGreaterThan(f1.x);
+  expect(f1.y).toBeGreaterThan(f0.y + f0.height - 2); expect(Math.abs(f0.x - f1.x)).toBeLessThan(2);
+  const acts = sc0.locator('[data-cw-scene-acts="V1-0"] > .acts-inline').first();
+  const [g, u] = [await acts.locator('.btn').first().boundingBox(), await acts.locator('label.btn').boundingBox()];
+  expect(Math.abs(g.width - u.width)).toBeLessThan(2); expect(Math.abs(g.y - u.y)).toBeLessThan(2);
   expect(mock.mkt.calls.filter((c) => c.action === 'campaign').map((c) => [c.slide, !!c.end])).toEqual([[0, false], [0, true]]);
   // the steps bar stays under the top bar while the page scrolls (decision 68)
   await page.evaluate(() => window.scrollTo(0, 900));

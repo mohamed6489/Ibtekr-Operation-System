@@ -977,3 +977,19 @@ body:has(.wiz-foot) .toast { bottom:124px }
 :is(#pg-marketing,#pg-ai) .cw-camwarn{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 12px;border-radius:var(--radius-md,8px);background:var(--color-warning-bg);border:1px solid var(--color-warning-border)}
 :is(#pg-marketing,#pg-ai) .cw-camwarn[hidden]{display:none}
 :is(#pg-marketing,#pg-ai) .cw-camwarn p{margin:0;flex:1 1 220px;display:flex;align-items:center;gap:6px;color:var(--color-text-default)}
+/* Safwat 7 Dec («اظبط شكلها ب شكل احترافي و منظم و خلي الصور تبقي تحت بعضها»): a scene card — its frames one under the other in a
+   narrow column, the head a row with a line under it, the fields in order, and the frames' buttons one block (a row a frame, make | upload) */
+:is(#pg-marketing,#pg-ai) .cw-scene { padding:16px 20px;background:var(--color-bg-container);box-shadow:var(--shadow-card) }
+:is(#pg-marketing,#pg-ai) .cw-scene .cw-grid { grid-template-columns:120px minmax(0,1fr);gap:20px }
+:is(#pg-marketing,#pg-ai) .cw-scene .cw-frames { grid-template-columns:1fr;gap:12px }
+:is(#pg-marketing,#pg-ai) .cw-scene .cw-scene-h { padding-bottom:12px;border-bottom:1px solid var(--color-border-subtle);align-items:flex-end }
+:is(#pg-marketing,#pg-ai) .cw-scene .cw-scene-h > b { font-size:16px;line-height:24px;padding-bottom:6px }
+:is(#pg-marketing,#pg-ai) .cw-sacts { display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px dashed var(--color-border-subtle) }
+:is(#pg-marketing,#pg-ai) .cw-sacts > .acts-inline { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 }
+:is(#pg-marketing,#pg-ai) .cw-sacts > .acts-inline > .cw-up { display:flex;min-width:0;margin:0 }
+:is(#pg-marketing,#pg-ai) .cw-sacts > .acts-inline :is(.btn,label.btn) { width:100%;justify-content:center;white-space:normal;height:auto;min-height:36px;line-height:1.35;padding-block:6px;text-align:center }
+@media (max-width:767px) {
+  :is(#pg-marketing,#pg-ai) .cw-scene .cw-grid { grid-template-columns:1fr }
+  :is(#pg-marketing,#pg-ai) .cw-scene .cw-frames { grid-template-columns:1fr;max-width:180px;margin-inline:auto;width:100% }
+  :is(#pg-marketing,#pg-ai) .cw-sacts > .acts-inline { grid-template-columns:1fr }
+}

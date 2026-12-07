@@ -708,6 +708,8 @@ test('video tools (phase ط1): «نوع الفيديو» — the types, the mode
   const acts = sc0.locator('[data-cw-scene-acts="V1-0"] > .acts-inline').first();
   const [g, u] = [await acts.locator('.btn').first().boundingBox(), await acts.locator('label.btn').boundingBox()];
   expect(Math.abs(g.width - u.width)).toBeLessThan(2); expect(Math.abs(g.y - u.y)).toBeLessThan(2);
+  // a scene's «تعديل» under its frames — not on a linked scene (its start is the one before's end, edited there)
+  await expect(sc0.locator('[data-cw-scene-edit="V1-0"]')).toBeVisible(); await expect(sc1.locator('[data-cw-scene-edit]')).toHaveCount(0);
   expect(mock.mkt.calls.filter((c) => c.action === 'campaign').map((c) => [c.slide, !!c.end])).toEqual([[0, false], [0, true]]);
   // the steps bar stays under the top bar while the page scrolls (decision 68)
   await page.evaluate(() => window.scrollTo(0, 900));
@@ -727,7 +729,7 @@ test('video tools (phase ط1): «نوع الفيديو» — the types, the mode
 
 // phase ح on a phone (mobile.css §48): a scene's start and end frames side by side — the start first (on the right), not two tall frames
 // stacked; their buttons each a touch target
-test('video tools (phase ح): on a phone a scene\'s start and end frames side by side, the start first', async ({ page }) => {
+test('video tools (phase ح; Safwat 7 Dec): on a phone a scene\'s start and end frames one under the other, the start on top', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page, h1Campaign());
   await openMarketing(page);
@@ -737,7 +739,7 @@ test('video tools (phase ح): on a phone a scene\'s start and end frames side by
   // the wizard reads its video tools as it opens and draws itself again when they come (decision 32) — the frames can be drawn anew under
   // the scroll, so it is tried again on the frames as they are then
   await expect(async () => { await frames.first().scrollIntoViewIfNeeded({ timeout: 2000 }); }).toPass({ timeout: 15000 });
-  await expect.poll(async () => { const [a, b] = [await frames.nth(0).boundingBox(), await frames.nth(1).boundingBox()]; return !!(a && b) && Math.abs(a.y - b.y) < 2 && a.x > b.x && a.width < 200; }).toBe(true);
+  await expect.poll(async () => { const [a, b] = [await frames.nth(0).boundingBox(), await frames.nth(1).boundingBox()]; return !!(a && b) && b.y > a.y + a.height - 2 && Math.abs(a.x - b.x) < 2 && a.width <= 182; }).toBe(true);
   for (const b of await pg(page).locator('[data-cw-scene="V1-0"] .btn').all()) { const r = await b.boundingBox(); if (r) expect(r.height, await b.innerText()).toBeGreaterThanOrEqual(36); }
 });
 
@@ -796,6 +798,23 @@ test('phase ط2: «فيديو كامل» — the reference video read into words
   await expect(pg(page).locator('[data-cw-miss="scene"]')).toContainText('وافق على الستوري بورد');
   await page.keyboard.type('!'); await expect(card.locator('#b-V1-tx1')).toHaveValue('خصم 20%!'); // the box kept its focus and caret after the page was drawn again
   await expect.poll(() => V1().scenes[1].text).toBe('خصم 20%!');
+  await card.locator('[data-cw-board-ok="V1"]').click();
+  await expect.poll(() => (V1().board || {}).ok).toBe(true);
+  // Safwat 7 Dec («فين اوبشن زر التعديل و علامة الكومنت هنا زي الصور»): a shot's «تعديل» — comments on its image, saved (the mark with
+  // their number under it), then «ولّد بالتعديل» = an edit of that shot; the storyboard asked for again
+  await card.locator('[data-cw-scene-edit="V1-0"]').click();
+  const ed = modal(page, 'تعديل على الصورة — اللقطة 1'); await expect(ed.locator('#cw-e-t')).toHaveCount(0);
+  await ed.locator('[data-pin-stage]').click({ position: { x: 30, y: 40 } }); await ed.locator('#pin-t-0').fill('خلي الإضاءة أدفى');
+  await ed.getByRole('button', { name: 'احفظ بس' }).click();
+  await expect(card.locator('[data-cw-pinmark="V1-0"]')).toContainText('1');
+  await expect.poll(() => (V1().scenes[0].pins || []).length).toBe(1);
+  const img0 = V1().scenes[0].img;
+  await card.locator('[data-cw-scene-edit="V1-0"]').click(); await modal(page, 'تعديل على الصورة — اللقطة 1').locator('[data-cw-regen]').click();
+  await modal(page, 'تعديل اللقطة 1').getByRole('button', { name: /ولّد/ }).click(); // its price first (75 credits — the image API)
+  await expect.poll(() => mock.mkt.calls.filter((c) => c.action === 'campaign_edit').map((c) => [c.piece, c.slide, c.pins])).toEqual([['V1', 0, 1]]);
+  await expect.poll(() => V1().scenes[0].img).not.toBe(img0);
+  await expect.poll(() => [(V1().board || {}).ok, (V1().scenes[0].pins || []).length]).toEqual([false, 0]);
+  await expect(card.locator('[data-cw-pinmark="V1-0"]')).toHaveCount(0);
   await card.locator('[data-cw-board-ok="V1"]').click();
   await expect.poll(() => (V1().board || {}).ok).toBe(true);
   // the review: one clip — its price first, then scene null; no cut: «خلّص الفيديو» = the clip is the video

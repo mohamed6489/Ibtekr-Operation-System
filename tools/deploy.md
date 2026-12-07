@@ -3414,7 +3414,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. **الدمج:** الواجهة بس (مفيش Edge Function اتغيّرت).
 3. **التحقق:** على الحي `select proname from pg_proc where proname = 'mkt_campaign_test_set'` ورفض بوست بملف من `test_wiped` بيتجرّب في `rls_mkt_test_mode.sql` المحلي.
 
-#### 2.7.230 «الرد الآلي» — المحرك ب (4ب): استفسارات المبتكرين من بياناتهم هم (صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القرارات 25–28؛ مفيش migration)
+#### 2.7.230 الكامبين — أدوات الصور للبوستات والكاروسيل وأنواعهم — المرحلتين ي2 وي3 (مفيش migration — صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 12–20)
+
+1. **`ai-images` الأول** (`deploy-functions.yml` بـ `function = ai-images` من الفرع): الأكشنز الجديدة `image_tools` · `image_quote` · `campaign_fetch`، و`campaign` بياخد أداة القطعة لو مكتوبة (من غيرها زي الأول — Magnific API بسقف الصور)، و`pano` للبانوراما. من غير النشر الصفحة بتقع على «موديل الصور» القديم لوحدها (`image_tools` بيرجّع خطأ = القوايم القديمة).
+2. **الدمج:** الواجهة (`image-tools.js` · `image-settings.js` · `marketing.js` · الـ adapter · الكتلة 17).
+3. **التحقق من غير صرف:** «الإعدادات › الذكاء الاصطناعي › الصور › أدوات الكامبين» — الأدوات بحالتها و«اختبار الربط» (قراية ببلاش)، وكامبين جديدة على «وضع الاختبار» بتولّد بالأدوات الوهمية (`test: true` و0 كريدت). **مفيش توليد حقيقي من غير صفوت.**
+
+#### 2.7.231 «الرد الآلي» — المحرك ب (4ب): استفسارات المبتكرين من بياناتهم هم (صفوت 6 ديسمبر، `docs/superpowers/plans/2026-12-06-autoreply-live.md` المرحلة 4 — القرارات 25–28؛ مفيش migration)
 1. **انشر التلاتة** (`_shared/ar-answer.js` + `_shared/ar-read.ts` + `_shared/ar-engine.js` + `_shared/ar-run.ts` جوّاهم): `cs-wa` · `cs-whatsapp` · `cs-channel`
    (أي رقم مبتكرين — QR أو Meta)، و`notify` (كلمات `choose_period` / `nothing` بس). القرايات كلها بالـ `service_role` على المبتكر بتاع
    المحادثة (`cs_conversations.vendor_id`) — مفيش RPC جديد.

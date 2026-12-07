@@ -14,7 +14,7 @@ export const isTestUrl = (u) => typeof u === 'string' && (u.startsWith(TEST_PREF
 const rid = (kind) => kind + '-test' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** A test creation's link: an audio creation (vo- / mu-) an MP3, an image upload a PNG, the rest an MP4. */
-export const testUrl = (id) => TEST_PREFIX + id + (/^(vo|mu)-/.test(id) ? '.mp3' : /^up-/.test(id) ? '.png' : '.mp4');
+export const testUrl = (id) => TEST_PREFIX + id + (/^(vo|mu)-/.test(id) ? '.mp3' : /^(up|im)-/.test(id) ? '.png' : '.mp4'); // im-: a campaign image (phase ي2)
 // what «اقرا الفيديو بالـ AI» answers in a test campaign (video_analyze)
 export const TEST_READ = 'اختبار: لقطتين — واحدة قريبة على المنتج بحركة بطيئة، وواحدة من بعيد للقعدة كلها؛ نور دافي وإيقاع هادي.';
 
@@ -32,7 +32,7 @@ export function testFetch(real) {
 }
 
 // the tools a generation queues a creation for (video_generate, the audio, the cut and the mixes) — the kind its id starts with
-const QUEUES = { video_generate: 'clip', audio_tts: 'vo', audio_music_generate: 'mu', video_concatenate: 'cut', video_audio_mix: 'mix' };
+const QUEUES = { video_generate: 'clip', audio_tts: 'vo', audio_music_generate: 'mu', video_concatenate: 'cut', video_audio_mix: 'mix', images_generate: 'im' };
 /**
  * Magnific's MCP for a test campaign: the same answers' shapes (an upload's identifier, a queued creation, a price from simulate_cost —
  * 100 credits a second —, creations_wait completed with a test link, video_analyze's answer). The OAuth and the reads that spend nothing
@@ -47,6 +47,7 @@ export function testBridge(real) {
     if (name === 'creations_request_upload') return { url: TEST_PUT + rid('u'), path: 'tmp/' + rid('u') };
     if (name === 'creations_finalize_upload') return { creations: [{ identifier: rid('up') }] };
     if (QUEUES[name]) return { creations: [{ identifier: rid(QUEUES[name]) }] };
+    if (name === 'simulate_cost' && a.tool === 'images_generate') return { credits: 40, isUnlimited: false, certainty: 'exact', payment: { coverage: 'partial', userPayableCredits: 40, certainty: 'exact' } }; // phase ي2: an image
     if (name === 'simulate_cost') { const d = Number(isObj(a.arguments) ? a.arguments.duration : 0) || 5; return { credits: d * 100, isUnlimited: false, certainty: 'exact', payment: { coverage: 'partial', userPayableCredits: d * 100, certainty: 'exact' } }; }
     if (name === 'creations_wait') { const ids = Array.isArray(a.identifiers) ? a.identifiers : []; return { creations: ids.map((id) => ({ identifier: id, status: 'completed', url: testUrl(String(id)) })) }; }
     if (name === 'creations_get') {
@@ -54,7 +55,7 @@ export function testBridge(real) {
       const id = String(a.creationIdentifier || a.identifier || ''); return { identifier: id, url: testUrl(id) };
     }
     if (name === 'video_analyze') return opts && opts.raw ? { structuredContent: { answer: TEST_READ } } : TEST_READ;
-    if ((name === 'video_models_list' || name === 'account_balance') && real) return real.callTool(token, name, args, opts);
+    if ((name === 'video_models_list' || name === 'images_models_list' || name === 'account_balance') && real) return real.callTool(token, name, args, opts);
     throw new Error('test mode: ' + name);
   };
   return { ...(real || {}), callTool, test: true, calls };
@@ -62,11 +63,12 @@ export function testBridge(real) {
 
 /** Higgsfield's API for a test campaign: its price (6 cents a second), a request id, done at once with a test link, its file. */
 export function testHiggsfield() {
+  const images = new Set(); // phase ي2: the requests of image workflows (no duration) finish with an image
   return {
-    estimate: async (_model, input) => Math.round((Number(isObj(input) ? input.duration : 0) || 5) * 6) / 100,
-    submit: async () => crypto.randomUUID(),
-    status: async () => ({ done: true, url: TEST_HF + 'clip-' + crypto.randomUUID() + '.mp4' }),
-    download: async () => ({ bytes: testMp4(), mime: 'video/mp4' }),
+    estimate: async (_model, input) => (isObj(input) && input.duration == null ? 0.05 : Math.round((Number(isObj(input) ? input.duration : 0) || 5) * 6) / 100),
+    submit: async (_model, input) => { const id = crypto.randomUUID(); if (isObj(input) && input.duration == null) images.add(id); return id; },
+    status: async (id) => ({ done: true, url: TEST_HF + (images.has(id) ? 'img-' + crypto.randomUUID() + '.png' : 'clip-' + crypto.randomUUID() + '.mp4') }),
+    download: async (url) => (/\.png$/.test(String(url)) ? { bytes: await testPng(540, 675), mime: 'image/png' } : { bytes: testMp4(), mime: 'video/mp4' }),
     upload: async () => TEST_HF + 'up/' + crypto.randomUUID() + '.png',
     cancel: async () => 'canceled',
     presets: async () => [],

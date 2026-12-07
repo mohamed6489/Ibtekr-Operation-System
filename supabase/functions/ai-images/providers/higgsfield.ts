@@ -145,7 +145,8 @@ export async function higgsfieldStatus(env: Record<string, string | undefined>, 
   const j = await parse(res);
   const st = String(j.status ?? '');
   if (st === 'completed') {
-    const v = j.video && typeof j.video === 'object' ? j.video.url : null;
+    // phase ي2: an image request finishes with images[].url (Ads Studio's items carry an index too) — a video's with video.url
+    const v = j.video && typeof j.video === 'object' ? j.video.url : Array.isArray(j.images) && j.images[0] && typeof j.images[0] === 'object' ? j.images[0].url : null;
     const u = higgsfieldMediaUrl(v, extra);
     if (u) return { done: true, url: u };
     let host = ''; try { host = new URL(String(v)).hostname.toLowerCase().replace(/[^a-z0-9.-]/g, '').slice(0, 120); } catch { host = ''; }
@@ -174,7 +175,9 @@ export async function higgsfieldDownload(url: string, extra: string[] = [], fetc
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (!bytes.length || bytes.length > MAX_BYTES) throw new ProviderError('ai_error', null, 'size');
   const ct = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-  return { bytes, mime: ct.startsWith('video/') ? ct : 'video/mp4' };
+  // phase ي2: an image keeps its own type (known from its bytes — PNG · JPEG · WebP), a video its own or MP4
+  const it = uploadType(bytes);
+  return { bytes, mime: it && it.startsWith('image/') ? it : ct.startsWith('video/') ? ct : 'video/mp4' };
 }
 
 // ---- uploads (File uploads, read 3 Dec): the types Higgsfield takes, known from the file's first bytes (never its name)

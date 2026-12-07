@@ -555,6 +555,8 @@ test('Safwat 7 Dec: camClash — another camera named in a scene\'s description 
   assert.equal(W.camClash('لقطة من فوق للمنتج', 'من فوق'), null, 'the same camera');
   assert.equal(W.camClash('زوم', 'تلقائي'), null, 'auto: the description decides');
   assert.equal(W.camClash('المنتج على اليمين والإضاءة دافية', 'دوران'), null, 'a side is not a camera move');
+  assert.deepEqual(plain(W.camClash('المخدة على الكنبة — الكاميرا: ثابتة', 'دوران')), { cam: 'ثابتة', word: 'كاميرا: ثابت' }, 'what camInto writes is read back');
+  assert.equal(W.camClash('سعر ثابت وخامة ثابتة', 'دوران'), null, '«ثابت» alone is not a camera');
   assert.equal(W.camClash('', 'ثابتة'), null);
   assert.equal(W.camClash('زوم', 'كاميرا مش معروفة'), null);
 });

@@ -3524,12 +3524,20 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **اتأكد من السحب:** بعد الـ cron الجاي `select action, result, detail from public.woo_sync_log where action = 'bosta_track' order by at desc limit 3;` — `read` قد الصفوف المفتوحة، و`unknown` = كلمات بوسطة اللي لسه مالهاش مرحلة (تتضاف لـ `STAGE_OF` و`bosta_stage_of` مع بعض).
 5. **الرجوع:** revert وانشر `woo-sync` — `0236` يفضل (جداول بتتملا بس، ومفيش حاجة بتقراها لحد التاسك 3)؛ لوقف السحب: `select cron.unschedule('woo-sync-bosta-track');`.
 
-#### 2.7.244 شركات الشحن في «الربط بالمنصات» + «مراحل الشحن» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 2؛ `0237`)
+#### 2.7.244 الكامبين — «أخرى» في نوع الموسيقى ببرومت من عندك + السعر الحقيقي في وضع الاختبار (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القراران 31 و32)
+1. `ai-images` من الفرع (`deploy-functions.yml` بـ `function=ai-images`) — `video_music` بقى بيقبل `{ type: 'أخرى', prompt }`، والكامبين التجريبية بتسأل Magnific / Higgsfield الحقيقيين عن السعر بس (ببلاش).
+2. الدمج (الصفحة). مفيش صرف في التجربة: «خليها اختبار» على الكامبين → «أخرى» + ستايل → «ولّد الموسيقى».
+
+#### 2.7.245 «الرد الآلي» — رفريش على الصفحة مابيسيبهاش على «بنحمّل الردود…» (صفوت 7 ديسمبر — مفيش migration)
+
+`docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 39. `app/js/adapter/autoreply.js` بس: `load` من غير عضو داخل
+مابيقولش `ready`. النشر: الدمج بس (workflow «Deploy») + رفريش. اتأكد: افتح «الرد الآلي» واعمل رفريش وانت عليها — الكروت بترجع.
+#### 2.7.245 شركات الشحن في «الربط بالمنصات» + «مراحل الشحن» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 2؛ `0237`)
 1. **طبّق `0237_shipping_companies.sql` بعد `0236`** — جدول `shipping_companies` (بوسطة مزروعة `api` / `builtin`)، الـ FK من `order_tracking.company`، والـ RPCs التلاتة للأدمن، وإشارة «settings». اتأكد: `select id, kind, builtin, account from public.shipping_companies;` (صف بوسطة) و`select conname from pg_constraint where conname = 'order_tracking_company_fkey';`.
 2. **الدمج** (الصفحة بتتنشر مع `main`) — مفيش Edge Function اتغيّرت.
 3. **جرّب على الحي:** «الإعدادات › الربط بالمنصات › شركات الشحن» — كارت بوسطة («حذف» مقفول)، «+ شركة شحن» ثم «تعديل» ثم «حذف» لشركة تجربة؛ و«القوائم والحالات › الأوردرات › مراحل الشحن» بالـ 11 مرحلة. ثم rls-live `supabase/tests/rls_shipping_companies.sql`.
 4. **الرجوع:** revert الصفحة؛ `0237` يفضل (جدول بيتقري بس — بوسطة صف واحد، والـ FK على `bosta` اللي كل الصفوف عليه).
 
-#### 2.7.245 «الأوردرات › التتبع» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 3)
+#### 2.7.246 «الأوردرات › التتبع» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 3)
 1. **الدمج بس** — مفيش migration ولا Edge Function (التاب بيقرا `order_tracking` من `0236` و`shipping_companies` من `0237`).
 2. **جرّب على الحي:** الأوردرات › «التتبع» — العدد على التاب = الشحنات المفتوحة + اللي خلصت الأسبوع ده (`select count(*) from order_tracking where finished_at is null or finished_at >= <أول الأسبوع>`)، الكروت بتفلتر الجدول، رقم التتبع بيفتح بوسطة، ورقم الأوردر بيفتح بوب أبه، والرجوع لـ «الأوردرات الحالية» بيرجّع القايمة.

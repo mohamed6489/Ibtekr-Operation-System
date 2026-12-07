@@ -1942,8 +1942,8 @@ function testDeps(deps: Deps): Deps {
   const prov = testProvider() as unknown as Provider;
   // the keys a tool checks for are there (a test one never reaches a tool); the Higgsfield key keeps its shape
   const env = { ...deps.env, MAGNIFIC_API_KEY: 'test', OPENAI_API_KEY: 'test', GEMINI_API_KEY: 'test', ELEVENLABS_API_KEY: 'test', HIGGSFIELD_API_KEY: 'test_key_0123456789' };
-  return { ...deps, env, test: true, provider: prov, providers: { openai: prov, gemini: prov }, bridge: testBridge(deps.bridge ?? null) as unknown as Bridge,
-    higgsfield: testHiggsfield() as unknown as Deps['higgsfield'], tts: testTts(), fetch: testFetch(deps.fetch ?? fetch) as typeof fetch, veo: undefined, fal: undefined, runway: undefined, kling: undefined };
+  return { ...deps, env, test: true, provider: prov, providers: { openai: prov, gemini: prov }, bridge: testBridge(deps.bridge ?? null, deps.bridge ? () => accessToken(deps) : null) as unknown as Bridge,
+    higgsfield: testHiggsfield(deps.env.HIGGSFIELD_API_KEY ? deps.higgsfield ?? null : null) as unknown as Deps['higgsfield'], tts: testTts(), fetch: testFetch(deps.fetch ?? fetch) as typeof fetch, veo: undefined, fal: undefined, runway: undefined, kling: undefined };
 }
 async function withTest(res: Response): Promise<Response> {
   let body: unknown; try { body = await res.clone().json(); } catch { return res; }
@@ -2617,7 +2617,7 @@ async function videoMusic(deps: Deps, who: Who, args: Json) {
   const jobs = await videoJobs(deps, req.campaignId, req.piece); if (openJobs(jobs).length >= MAX_OPEN_JOBS) return json(409, { error: 'busy_piece', open: openJobs(jobs).length });
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
   return await videoRun(deps, who, videoLabel(p, 'الموسيقى'), async () => {
-    const id = firstId((await bridge.callTool(token, 'audio_music_generate', musicArgs({ type: req.type, folder: projectRef(deps.env) }))) as Json, 'audio_music_generate');
+    const id = firstId((await bridge.callTool(token, 'audio_music_generate', musicArgs({ type: req.type, prompt: req.prompt, folder: projectRef(deps.env) }))) as Json, 'audio_music_generate');
     const job = await newJob(deps, who, req, { kind: 'music', creation_ref: id, data: { type: req.type } });
     if (!job) throw new Error('db mkt_video_jobs');
     return { job: jobView(job) };

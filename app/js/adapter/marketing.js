@@ -320,6 +320,9 @@
   const AI_FIELDS = { piece: 'القطعة دي مش موجودة في الكامبين — احفظ وجرّب تاني', image: 'القطعة لسه مالهاش صورة', text: 'اكتب الكلام الأول', kind: 'نوع الخانة مش معروف',
     model: 'الموديل مش متاح', size: 'المقاس مش متاح', pins: 'التعليقات كتير أو فاضية', note: 'اكتب التعديل الأول', reference: 'المرجعيات مش متاحة' };
   function aiMessage(r, kind) {
+    // the campaign images' own month caps (image_caps — Magnific credits / Higgsfield dollars): said by their tool, from the «الصور» tab
+    if (r.reason === 'ai_cap' && kind === 'image' && r.code === 'credit_cap') return 'سقف صور ' + (r.provider === 'higgsfield' ? 'Higgsfield' : 'Magnific') + ' الشهري خلص — الأدمن بيزوّده من «الإعدادات › الذكاء الاصطناعي › الصور» أو اختار أداة تانية للقطعة';
+    if (r.reason === 'ai_cap' && kind === 'image' && (r.provider === 'openai' || r.provider === 'gemini')) return 'سقف الـ AI الشهري خلص — الأدمن بيزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية للقطعة';
     if (r.reason === 'ai_cap') return kind === 'image' ? 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»' : 'سقف الـ AI الشهري للكتابة خلص — الأدمن بيزوّده من «إعدادات الـ AI»';
     if (r.reason === 'busy') return 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني';
     if (r.reason === 'not_configured') {
@@ -373,7 +376,7 @@
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
     if (!cid) return { ok: false, reason: 'invalid', message: 'احفظ الكامبين الأول' };
     await flush(cid);
-    const r = await invoke('ai-images', Object.assign({ action: 'image_quote', campaign_id: cid, piece: a.piece, slide: a.slide == null ? null : Number(a.slide) }, a.pano === true ? { pano: true } : {}));
+    const r = await invoke('ai-images', Object.assign({ action: 'image_quote', campaign_id: cid, piece: a.piece, slide: a.slide == null ? null : Number(a.slide) }, a.pano === true ? { pano: true } : {}, a.edit === true ? { edit: true } : {}));
     if (!r.ok) return Object.assign(r, { message: videoMessage(r) });
     const b = r.body || {}; const n = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Number(x));
     return { ok: true, tool: typeof b.tool === 'string' ? b.tool : null, model: typeof b.model === 'string' ? b.model : null, unit: typeof b.unit === 'string' ? b.unit : null, amount: n(b.amount), upto: b.upto === true, cap: n(b.cap), used: n(b.used), test: b.test === true }; // upto: Higgsfield's reserve (no price before)

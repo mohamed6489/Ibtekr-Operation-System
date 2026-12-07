@@ -75,7 +75,7 @@ test('phase ي2: step 1 for posts — type → tool (every tool with its state) 
   // the cost line: the image on its tool out of the old wallet's estimate — its price from the tool before «ولّد»
   await expect(pg(page).locator('[data-cw-est]')).toHaveAttribute('data-cw-est', '0');
   await expect(pg(page).locator('[data-cw-est-tools]')).toHaveAttribute('data-cw-est-tools', '1');
-  await expect(pg(page).locator('[data-cw-est-tools]')).toContainText('1 صورة على Magnific — السعر من الأداة نفسها');
+  await expect(pg(page).locator('[data-cw-est-tools]')).toContainText('صورة واحدة على Magnific — السعر من الأداة نفسها');
   // every tool with its state: Gemini not linked
   const tools = await options(page, 'cw-it-post-tool');
   expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['Magnific (بكريدت الحساب)', 'Magnific (الـ Space — من غير كريدت)', 'Higgsfield', 'OpenAI (GPT Image)', 'Google Gemini (Nano Banana)']));
@@ -213,7 +213,7 @@ test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصط�
   expect(await tools.locator('[data-is-tool]').evaluateAll((l) => l.map((x) => x.getAttribute('data-is-tool')))).toEqual(['magnific', 'space', 'higgsfield', 'openai', 'gemini']);
   await expect(tools.locator('[data-is-tool="gemini"] [data-is-state]')).toHaveAttribute('data-is-state', 'off');
   await expect(tools.locator('[data-is-tool="openai"] [data-is-state]')).toHaveAttribute('data-is-state', 'on');
-  await expect(tools.locator('[data-is-tool="magnific"]')).toContainText('نفس سقف الفيديو');
+  await expect(tools.locator('[data-is-tool="magnific"]')).toContainText('سقف الصور لوحده');
   await expect(page.locator('[data-is-saved]')).toHaveAttribute('data-is-saved', 'none');
   await pick(page, 'is-post-type', 'تصميم بكلام');
   await pick(page, 'is-post-tool', 'OpenAI (GPT Image)');
@@ -226,7 +226,42 @@ test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصط�
   expect(ai().image_campaign.carousel).toMatchObject({ type: 'pano', tool: 'magnific' });
   expect(ai().model).toBe('claude-sonnet-5-5'); // the row's other keys kept
   await expect(page.locator('[data-is-saved]')).toHaveAttribute('data-is-saved', 'same');
+  // the campaign images' own month caps (Safwat 7 Dec): Magnific credits and Higgsfield dollars, apart from the video's; a bad value refused
+  const caps = page.locator('[data-is-caps]'); await expect(caps).toBeVisible();
+  await page.fill('#is-cap-magnific', 'كتير'); await caps.locator('[data-is-cap-save]').click();
+  await expect(caps).toContainText('اكتب رقم صحيح');
+  await page.fill('#is-cap-magnific', '١٥٠٠'); await page.fill('#is-cap-higgsfield', '12.5'); await caps.locator('[data-is-cap-save]').click();
+  await expect(toast(page)).toContainText('اتحفظ سقف صور الكامبينات');
+  await expect.poll(() => ai().image_caps).toEqual({ magnific: 1500, higgsfield: 12.5 });
+  expect(ai().image_campaign.post.tool).toBe('openai'); expect(ai().video_credits).toBeUndefined(); // the video's caps untouched
   // the products' rules are the next sub-tab
   await pgS.getByRole('tab', { name: 'صور المنتجات' }).click();
   await expect(pgS).toContainText('قواعد اللقطات');
+});
+
+test('Safwat 7 Dec: «تعديل على الصورة» on a piece of a campaign tool = that tool — its price from the tool (edit: true) before «ولّد بالتعديل», the edit-… image back on its piece', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  await openMarketing(page);
+  await newCampaign(page);
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'magnific');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await pg(page).locator('[data-cw-gen="P1"]').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect.poll(() => piece('P1').img || '').toMatch(/\/gen-P1-/);
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  await pg(page).locator('[data-cw-edit="بوست 1"]').click();
+  const dlg = page.locator('.modal[role=dialog]').last();
+  await expect(dlg.locator('[data-cw-regen]')).toHaveText(/^ولّد بالتعديل$/); // no API credits on a tool's piece
+  await dlg.locator('[data-pin-stage]').click({ position: { x: 40, y: 40 } });
+  await dlg.locator('#pin-t-0').fill('خلي المخدة لونها بيج');
+  await dlg.locator('[data-cw-regen]').click();
+  const q = page.locator('.modal[role=dialog] [data-cw-it-quote="magnific"]');
+  await expect(q).toBeVisible(); await expect(q).toContainText('سقف صور الكامبينات');
+  expect(mock.mkt.imgQuotes.at(-1)).toMatchObject({ piece: 'P1', tool: 'magnific', edit: true });
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect.poll(() => piece('P1').img || '').toMatch(/\/edit-P1-/);
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign_edit').at(-1)).toMatchObject({ tool: 'magnific', piece: 'P1' });
+  await expect(toast(page)).toContainText('بالتعديل');
 });

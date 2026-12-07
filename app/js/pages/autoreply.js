@@ -1406,6 +1406,12 @@
   }
   // the master switch off and `liveFor` naming some of the three: who it answers now, and who is still logged-only
   const liveSome = () => !S.live && S.liveFor.length > 0;
+  // Safwat 7 Dec («الرد الالي في جميع الردود و الاستفسارات تبقي disabled لو الرد الالي مش مفعل من الاعدادات» — the plan's decision 38):
+  // while the auto-reply is off for an audience nothing of it is sent, so its cards read so — the switch shut, the card dimmed —
+  // whatever each one's own saved «شغّال / متوقف» (kept as it is: it is what runs the day the audience is turned on)
+  const audLive = (to) => S.live || S.liveFor.includes(to);
+  const SHUT = 'مش مفعّل';
+  const shutWhy = (to) => 'الرد الآلي مش مفعّل لـ«' + TO[to] + '» من «الإعدادات › الرد الآلي» — مفيش حاجة هنا بتتبعت. حالة كل واحد المحفوظة زي ما هي (تتغيّر من «تحديد» ← «شغّل / وقّف») وبتشتغل أول ما يتفعّل.';
   const liveForText = () => S.liveFor.map((a) => TO[a]).join(' و');
   const liveRestText = () => ['customers', 'makers', 'team'].filter((a) => !S.liveFor.includes(a)).map((a) => TO[a]).join(' و');
   const tagged = (attr, el) => { el.setAttribute(attr, S.liveFor.join(' ')); return el; };
@@ -1586,7 +1592,7 @@
     const kn = KINDS.find((x) => x[0] === kind);
     return h('div', { class: 'card nr-main open ar-main', 'data-ar-main': to + '-' + kind },
       h('div', { class: 'nr-main-h' }, h('div', { class: 'nr-tog' }, h('span', { class: 'nr-ico' }, Icon(kn[2], 'sm')),
-        h('span', { class: 'nr-main-t' }, h('b', null, kn[1] + ' — ' + TO[to]), h('span', { class: 'nr-main-sub' }, all.length + ' ' + (kind === 'reply' ? 'رد' : kind === 'ask' ? 'استفسار' : 'طلب') + ' · ' + on + ' شغّال · بيرد «' + LEAD[to] + '»'))), h('span', { class: 'sp' }), legend),
+        h('span', { class: 'nr-main-t' }, h('b', null, kn[1] + ' — ' + TO[to]), h('span', { class: 'nr-main-sub' }, all.length + ' ' + (kind === 'reply' ? 'رد' : kind === 'ask' ? 'استفسار' : 'طلب') + ' · ' + (audLive(to) ? on + ' شغّال' : SHUT + ' من الإعدادات') + ' · بيرد «' + LEAD[to] + '»'))), h('span', { class: 'sp' }), legend),
       h('div', { class: 'nr-subs' }, shown.map((g) => elBox(to, kind, g, list.filter((r) => boxOf(r) === g.id), sel)),
         kind === 'req' && plain ? reqMore(to, kind, all) : null, plain ? hidLine(to, kind) : null));
   }
@@ -1627,7 +1633,8 @@
     const after = r.kind === 'reply' && r.after.act === 'ticket' ? ['send', 'بيفتح طلب «' + r.after.tk + '» لـ «' + r.after.team + '» بلينك المحادثة']
       : r.kind === 'reply' && r.after.act === 'human' ? ['headset', 'المحادثة بتتحوّل لموظف']
       : r.kind === 'req' && r.to === 'team' && r.how !== 'steps' && !r.gen ? ['link', 'اللينك بيفتح «' + agentOf(r) + '» في السيستم وبوب أب «' + r.name + '» مفتوح'] : null;
-    return h('div', { class: 'nr-rule ar-rule ar-card src-' + sk + (r.on ? '' : ' off') + (S.flash === r.id ? ' flash' : ''), 'data-ar-rule': r.id, 'data-ar-kind': r.kind },
+    const shut = !audLive(r.to);
+    return h('div', Object.assign({ class: 'nr-rule ar-rule ar-card src-' + sk + (r.on && !shut ? '' : ' off') + (shut ? ' ar-shut' : '') + (S.flash === r.id ? ' flash' : ''), 'data-ar-rule': r.id, 'data-ar-kind': r.kind }, shut ? { 'data-ar-shut': r.to } : {}),
       h('div', { class: 'ar-card-h' },
         sel.box(r.id, r.name),
         h('div', { class: 'ar-card-t' },
@@ -1638,7 +1645,7 @@
             r.textEn ? h('span', { class: 'ar-en-tag', title: 'ليه رد بالإنجليزي' }, 'EN') : null,
             r.forRoles && r.forRoles.length ? h('span', { class: 'nr-off-tag ar-role-tag', title: 'اتعلّمه السيستم من سؤال حد في الدور ده' }, 'لدور ' + r.forRoles.join(' · ')) : null,
             r.on ? null : h('span', { class: 'nr-off-tag' }, 'متوقف'))),
-        h('div', { class: 'nr-rule-side' }, K.Switch({ id: 'ar-on-' + r.id, label: r.on ? 'شغّال' : 'متوقف', checked: r.on, disabled: !mayEdit(r.to), onChange: (v) => { if (noEdit(r.to)) { R(); return; } r.on = v; R(); write(AR().setActive([r.id], v), () => K.toast((v ? 'اتشغّل' : 'اتوقف') + ' «' + r.name + '»', 'success')); } })),
+        h('div', Object.assign({ class: 'nr-rule-side' }, shut ? { title: shutWhy(r.to) } : {}), K.Switch({ id: 'ar-on-' + r.id, label: shut ? SHUT : r.on ? 'شغّال' : 'متوقف', checked: r.on && !shut, disabled: shut || !mayEdit(r.to), onChange: (v) => { if (noEdit(r.to)) { R(); return; } r.on = v; R(); write(AR().setActive([r.id], v), () => K.toast((v ? 'اتشغّل' : 'اتوقف') + ' «' + r.name + '»', 'success')); } })),
         K.RowMenu(itemMenu(r), 'إجراءات')),
       h('div', { class: 'ar-card-b nr-rule-main' },
         row('keys', 'tag', 'لما يكتب', words),
@@ -1667,12 +1674,12 @@
       list.filter((r) => boxOf(r) === g.id).forEach((r) => {
         const x = []; const v = sampleVars(to, r); const st = stepsOf(r);
         x.push(bub('in', sampleAsk(r), r.keys.length ? 'لو كتب: ' + r.keys.slice(0, 2).join(' · ') : r.first ? 'أول رسالة' : 'داس اختيار'),
-          bub('auto', fill(r.text, v), r.on ? timingText(r.timing) + ' · ' + apprOf(r) : 'متوقف — مش بيتبعت', { head: agentOf(r) + ' · ' + r.name, choices: isGen(r) ? genPreview(r) : r.choices, off: !r.on }));
+          bub('auto', fill(r.text, v), !audLive(r.to) ? SHUT + ' من الإعدادات — مش بيتبعت' : r.on ? timingText(r.timing) + ' · ' + apprOf(r) : 'متوقف — مش بيتبعت', { head: agentOf(r) + ' · ' + r.name, choices: isGen(r) ? genPreview(r) : r.choices, off: !r.on }));
         if (st) x.push(sys('activity', 'الخطوات: ' + st.slice(0, -1).join(' ← ')), bub('auto', fill(confirmOf(r), v), 'آخر خطوة', { head: agentOf(r) + ' · الملخص', choices: [C('تأكيد', ''), C('إلغاء', '')], off: !r.on }));
         if (r.kind === 'reply' && r.after.act === 'ticket') x.push(sys('send', 'اتفتح طلب «' + r.after.tk + '» لـ «' + r.after.team + '»'));
-        if (sheetOn(r) && !isGen(r)) x.push(bub('auto', SHEET_ASK[0], 'بيسأل دايمًا', { head: agentOf(r), choices: [C(SHEET_YES[0], ''), C(SHEET_NO[0], '')], off: !r.on }), sys('sheet', 'لو «أيوه»: ' + sheetOf(r).name));
-        its.push(h('div', { class: 'card ar-tree-it' + (r.on ? '' : ' off') + (S.flash === r.id ? ' flash' : ''), 'data-ar-tree-it': r.id },
-          h('div', { class: 'ar-tree-ith' }, h('b', { title: pathOf(r) }, r.name), r.on ? null : h('span', { class: 'nr-off-tag' }, 'متوقف'), h('span', { class: 'sp' }),
+        if (sheetOn(r) && !isGen(r)) x.push(bub('auto', SHEET_ASK[0], 'بيسأل دايمًا', { head: agentOf(r), choices: [C(SHEET_YES[0], ''), C(SHEET_NO[0], '')], off: !r.on || !audLive(r.to) }), sys('sheet', 'لو «أيوه»: ' + sheetOf(r).name));
+        its.push(h('div', Object.assign({ class: 'card ar-tree-it' + (r.on && audLive(r.to) ? '' : ' off') + (S.flash === r.id ? ' flash' : ''), 'data-ar-tree-it': r.id }, audLive(r.to) ? {} : { 'data-ar-shut': r.to }),
+          h('div', { class: 'ar-tree-ith' }, h('b', { title: pathOf(r) }, r.name), r.on ? null : h('span', { class: 'nr-off-tag' }, 'متوقف'), audLive(r.to) ? null : h('span', { class: 'nr-off-tag', title: shutWhy(r.to) }, SHUT), h('span', { class: 'sp' }),
             K.RowMenu(itemMenu(r), 'إجراءات «' + r.name + '»')),
           h('div', { class: 'cs-msgs ar-msgs' }, x)));
       });

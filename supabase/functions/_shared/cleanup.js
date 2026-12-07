@@ -48,3 +48,22 @@ export function cleanupIds(rows, failed) {
     chats: rows.filter((r) => r.kind === 'chat' && ok(r)).map((r) => r.id),
   };
 }
+
+// The files that come in on the chats go after 3 days (Safwat 7 Dec — «3 ايام»; supabase/migrations/0234_cs_media_expire.sql has the
+// rule): the tick asks once an hour for the names past their days, removes them through the Storage API, and hands the removed
+// ones back so their messages let go of them. A file that would not delete is asked for again the next hour.
+export const MEDIA_EVERY_MIN = 60;
+export const MEDIA_LIMIT = 200; // files a run takes; a run that took them all goes on at the next tick
+const MEDIA_NAME = /^inbound\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.hd)?\.[a-z0-9]{1,5}$/;
+
+/** Due when it never ran, when the last run left more behind, or an hour after the last one. */
+export function mediaDue(nowMs, state) {
+  if (!state || typeof state !== 'object') return true;
+  if (state.more === true) return true;
+  const last = Date.parse(String(state.last_at || ''));
+  return !Number.isFinite(last) || nowMs - last >= MEDIA_EVERY_MIN * 60_000;
+}
+
+/** The names the server may remove: an incoming file's own shape, nothing else (never a member's attachment, never a path with «..»). */
+export const mediaNames = (list) => [...new Set((Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && MEDIA_NAME.test(x)))];
+

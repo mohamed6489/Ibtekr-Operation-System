@@ -788,7 +788,7 @@
     const run = S.imgRun;
     const aiBar = can ? h('div', { class: 'acts-inline' }, shareBar(), run ? Tag('orange', 'بيولّد… ' + run.done + ' من ' + run.total) : null,
       Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: 'ولّد كل الصور الناقصة', disabled: !!run || !missing.length, attrs: { 'data-img': 'all' }, onClick: () => genSlots(missing, 'ولّد كل الصور الناقصة') })) : null;
-    const model = can ? U.Select({ id: 'img-model', label: 'موديل الصور', options: I.MODELS.map((m) => ({ value: m.id, label: m.name + ' — ' + m.credits + ' كريدت' })), value: imgModel(), help: (I.modelOf(imgModel()) || {}).note || '', onChange: (v) => { S.state.imgModel = v; touch(); R(); } }) : null;
+    const model = can ? U.Select({ id: 'img-model', label: 'موديل الصور', options: I.MODELS.map((m) => ({ value: m.id, label: m.name })), value: imgModel(), help: (I.modelOf(imgModel()) || {}).note || '', onChange: (v) => { S.state.imgModel = v; touch(); R(); } }) : null;
     return [TotalsBar([['المنتجات', L.length], ['الصور', imgs + ' من ' + L.length * n], ['ناقصة', missing.length, missing.length ? 'orange' : null]], aiBar),
       h('div', { class: 'card img-set' }, U.Select({ id: 'img-count', label: 'عدد الصور لكل منتج', options: [4, 5, 6].map((x) => ({ value: String(x), label: x + ' صور' + (x === 4 ? ' (الأساسي)' : '') })), value: String(n), onChange: (v) => { S.state.imgCount = Number(v); touch(); R(); }, help: '4 خانات أساسية + لحد 2 إضافي' }), model,
         h('div', { class: 'chips slot-rules' }, h('span', { class: 't-small help' }, 'الخانات:'), PD.SLOTS.map((s, k) => Tag('neutral', (k + 1) + ' · ' + s + ': ' + PD.SLOT_HINT[k])))),

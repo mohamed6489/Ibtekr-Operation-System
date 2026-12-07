@@ -189,7 +189,7 @@
         h('p', { class: 't-small help', style: 'margin:0' }, 'الاستوديو ', month.studio.credits, ' · أداة الصور ', month.tool.credits, ' · التعديلات ', month.edit.credits))
       : U.InlineNote({ kind: 'warn', children: 'مقدرناش نقرا الصرف دلوقتي.' });
     const body = () => [spendBox,
-      U.Select({ id: 'img-def-model', label: 'الموديل الافتراضي', options: I.MODELS.map((x) => ({ value: x.id, label: x.name + ' — ' + x.credits + ' كريدت' })), value: f.model, help: (I.modelOf(f.model) || {}).note || '', onChange: (v) => { f.model = v; m.setBody(...body()); } }),
+      U.Select({ id: 'img-def-model', label: 'الموديل الافتراضي', options: I.MODELS.map((x) => ({ value: x.id, label: x.name })), value: f.model, help: (I.modelOf(f.model) || {}).note || '', onChange: (v) => { f.model = v; m.setBody(...body()); } }),
       U.TextInput({ id: 'img-cap', label: 'سقف الشهر بالكريدت', value: f.cap, dir: 'ltr', inputmode: 'numeric', placeholder: 'من غير سقف', help: 'لما الكريدت توصله الصور بتقف لحد أول الشهر الجاي. فاضي = من غير سقف. (1 كريدت ≈ $' + I.CREDIT_USD + ')', onInput: (v) => { f.cap = v; } }),
       U.InlineNote({ children: 'التغيير بيمشي على الصور الجاية على طول، لكل الفريق؛ موديل دفعة في الاستوديو بيتغيّر من جواها.' }),
       mgOn('tool') ? linkBox() : null, mgOn('tool') ? promptsBox() : null,
@@ -247,7 +247,7 @@
     const I = IM(); const edit = S.tab === 'edit';
     return [edit ? null : U.FieldShell({ id: 'ig-count', label: 'العدد' }, h('div', { class: 'chips' }, [1, 2, 3, 4].map((n) => chipBtn(String(n), S.count === n, () => { S.count = n; R(); }, { 'data-igcount': String(n) })))),
       h('div', { class: 'ig-row' }, edit ? null : U.Select({ id: 'ig-size', label: 'المقاس', options: I.SIZES.map((x) => ({ value: x.id, label: x.label })), value: S.size, onChange: (v) => { S.size = v; R(); } }),
-        U.Select({ id: 'ig-model', label: 'الموديل', options: I.MODELS.map((x) => ({ value: x.id, label: x.name + ' — ' + x.credits + ' كريدت' })), value: model(), help: (I.modelOf(model()) || {}).note || '', onChange: (v) => { S.model = v; R(); } })),
+        U.Select({ id: 'ig-model', label: 'الموديل', options: I.MODELS.map((x) => ({ value: x.id, label: x.name })), value: model(), help: (I.modelOf(model()) || {}).note || '', onChange: (v) => { S.model = v; R(); } })),
       !edit && S.size === 'custom' ? h('div', { class: 'ig-custom' }, U.TextInput({ id: 'ig-w', label: 'العرض (px)', value: S.width, dir: 'ltr', inputmode: 'numeric', onInput: (v) => { S.width = v; hints(); } }), U.TextInput({ id: 'ig-h', label: 'الارتفاع (px)', value: S.height, dir: 'ltr', inputmode: 'numeric', onInput: (v) => { S.height = v; hints(); } })) : null,
       h('div', { class: 'ig-cost', 'data-igcost': '' }, costText())];
   }

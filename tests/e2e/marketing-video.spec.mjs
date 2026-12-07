@@ -336,7 +336,7 @@ test('video tools A: the campaign\'s tool among the linked ones, its model and s
   await expect(card).toHaveAttribute('data-cw-vt-md', 'bytedance/seedance-2.5/image-to-video');
   await pg(page).locator('#cw-md-co').click(); await page.getByRole('option', { name: 'Kling', exact: true }).click();
   await expect(card).toHaveAttribute('data-cw-vt-md', 'kling-video/v3.0/pro/image-to-video'); // the company's first «من صورة»
-  await pg(page).locator('#cw-md-video').click(); await page.getByRole('option', { name: 'Kling 3.0 — من صورة', exact: true }).click();
+  await pg(page).locator('#cw-md-video').click(); await page.getByRole('option', { name: 'Kling 3.0', exact: true }).click();
   await expect(card).toHaveAttribute('data-cw-vt-md', 'kling-video/v3.0/std/image-to-video');
   await pg(page).locator('#cw-vt-voice').click(); await page.getByRole('option', { name: 'صوت الموديل نفسه' }).click(); // decision 8
   await expect.poll(() => { const m = saved().w.media.video; return [m.tool, m.model, m.voice, m.way, V1().model, V1().method, V1().way]; }).toEqual(['higgsfield', 'kling-video/v3.0/std/image-to-video', 'native', 'image', 'kling-video/v3.0/std/image-to-video', 'separate', 'image']);

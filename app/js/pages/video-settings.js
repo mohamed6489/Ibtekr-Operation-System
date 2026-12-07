@@ -119,7 +119,7 @@
         const cos = VT.companies(d.tool, d.way); const models = VT.modelsFor(d.tool, d.way);
         if (cos.length) { const co = cos.some((c) => c.id === md.co) ? md.co : cos[0].id;
           toolRow.push(U.Select({ id: 'vs-co', label: 'الشركة', value: co, search: false, options: cos.map((c) => ({ value: c.id, label: c.name })), onChange: (v) => { const nx = models.find((x) => x.co === v && x.name === md.name) || models.find((x) => x.co === v); if (nx) setModel(nx.id); } }),
-            U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, options: models.filter((x) => x.co === co).map((x) => ({ value: x.id, label: VT.label(x) })), onChange: (v) => setModel(v) }));
+            U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, options: models.filter((x) => x.co === co).map((x, _i, list) => ({ value: x.id, label: VT.shortLabel(x, list) })), onChange: (v) => setModel(v) }));
         } else toolRow.push(U.Select({ id: 'vs-model', label: 'الموديل', value: md.id, search: false, options: models.map((x) => ({ value: x.id, label: x.name })), onChange: (v) => setModel(v) }));
       }
       const SIZE_L = Object.fromEntries(((window.IbtekrCampWiz && window.IbtekrCampWiz.VSIZES) || []).map(([v, l]) => [v, l]));

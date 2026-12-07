@@ -505,7 +505,7 @@
   // the settings lists all editable (2026-11-14-settings-lists.md): the shown name of an expense type (the four base ones and the
   // admin's own — decision 1) and of a ticket priority (by its code — decision 3); `expenseKinds` = the types the admin added
   // (2–30 characters, no < >, not a base one, at most 20 — the server's trigger 0093 takes a new expense in them or the base ones)
-  STATUS_KINDS.expense = ['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'];
+  STATUS_KINDS.expense = ['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات', 'شحن']; // + «شحن» (the shipping plan task 4, decision 11 — 0238's acc_expense_kind_ok)
   STATUS_KINDS.priority = ['urgent', 'high', 'normal', 'low'];
   // settings-lists-2 (Safwat 28 Nov — «حالة العميل مش موجودة في القوائم و الحالات … كل حالات او قوائم السيستم يكون ليها مكان في الاعدادات»;
   // docs/superpowers/plans/2026-11-28-settings-lists-2.md decision 1): every fixed list the system works by — renamed only (the value in

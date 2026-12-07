@@ -3515,3 +3515,11 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 38. `app/js/pages/autoreply.js` و`app/css/autoreply.css`
 و`app/js/pages/tour-steps.js` بس — عرض بس، ومفيش حاجة بتتكتب ولا دالة اتغيّرت. النشر: الدمج بس (workflow «Deploy») + رفريش.
 اتأكد: «الرد الآلي» › «العملاء» والرد الآلي شغّال للمبتكرين بس = كل كارت مفتاحه مقفول «مش مفعّل»، وتاب «المبتكرين» مفاتيحه شغّالة.
+
+#### 2.7.243 التتبع — بيانات التتبع وسحب حالات بوسطة (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 1؛ `0236`)
+1. **طبّق `0236_order_tracking.sql`** — جدولين (`order_tracking` / `order_tracking_events`)، تريجر بيفتح صف لكل رقم تتبع بوسطة، صفوف الأوردرات المفتوحة اللي عليها رقم دلوقتي (مرة واحدة)، `bosta_stage_of`، التوكن (`bosta_hook_token` / `bosta_hook_matches` — `service_role` بس)، الـ cron `woo-sync-bosta-track` (الدقيقة 7 و37، بس وفيه صف مفتوح)، و`data_wipe_map`. اتأكد:
+   `select stage, count(*) from public.order_tracking group by 1;` (≈ 34 صف مفتوح يوم 7 ديسمبر) و`select jobname from cron.job where jobname = 'woo-sync-bosta-track';`.
+2. **انشر `woo-sync`** (`bosta_probe` · `bosta_track` · `webhookUrl` في `bosta_send` / البيك أب) **و`bosta-hook`** (جديدة — `verify_jwt = false` في `config.toml`).
+3. **شغّل الفحص مرة** (أشكال بس): `select net.http_post(url := 'https://fsynculhaupcktzkfkdd.supabase.co/functions/v1/woo-sync', headers := jsonb_build_object('Content-Type', 'application/json', 'X-Sync-Secret', (select decrypted_secret from vault.decrypted_secrets where name = 'sync_secret')), body := '{"action":"bosta_probe"}'::jsonb, timeout_milliseconds := 60000);` واقرا الرد من `net._http_response` — أسامي خانات مصاريف بوسطة (للتاسك 5) وكلمات الحالة.
+4. **اتأكد من السحب:** بعد الـ cron الجاي `select action, result, detail from public.woo_sync_log where action = 'bosta_track' order by at desc limit 3;` — `read` قد الصفوف المفتوحة، و`unknown` = كلمات بوسطة اللي لسه مالهاش مرحلة (تتضاف لـ `STAGE_OF` و`bosta_stage_of` مع بعض).
+5. **الرجوع:** revert وانشر `woo-sync` — `0236` يفضل (جداول بتتملا بس، ومفيش حاجة بتقراها لحد التاسك 3)؛ لوقف السحب: `select cron.unschedule('woo-sync-bosta-track');`.

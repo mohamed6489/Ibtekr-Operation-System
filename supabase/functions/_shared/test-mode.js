@@ -38,11 +38,16 @@ const QUEUES = { video_generate: 'clip', audio_tts: 'vo', audio_music_generate: 
  * 100 credits a second —, creations_wait completed with a test link, video_analyze's answer). The OAuth and the reads that spend nothing
  * (the live models list, the balance) stay the real bridge's; a tool the flow does not use answers an error (the caller's BridgeError path).
  */
-export function testBridge(real) {
+export function testBridge(real, realToken) {
   const calls = [];
   const callTool = async (token, name, args, opts) => {
     calls.push(name);
     const a = isObj(args) ? args : {};
+    // Safwat 7 Dec («عايز الكريديتس الحقيقية تبان هنا ف كل توليد»): the price is Magnific's own — simulate_cost is a read, never a
+    // charge — asked of the real account when it is linked; not linked / no answer = the test's own number below
+    if (name === 'simulate_cost' && real && typeof realToken === 'function') {
+      try { const r = await real.callTool(await realToken(), name, args, opts); calls.push('simulate_cost:real'); return r; } catch { /* the test's number */ }
+    }
     if (name === 'creations_upload_image') return { identifier: rid('up') };
     if (name === 'creations_request_upload') return { url: TEST_PUT + rid('u'), path: 'tmp/' + rid('u') };
     if (name === 'creations_finalize_upload') return { creations: [{ identifier: rid('up') }] };
@@ -62,10 +67,12 @@ export function testBridge(real) {
 }
 
 /** Higgsfield's API for a test campaign: its price (6 cents a second), a request id, done at once with a test link, its file. */
-export function testHiggsfield() {
+export function testHiggsfield(real) {
   const images = new Set(); // phase ي2: the requests of image workflows (no duration) finish with an image
   return {
-    estimate: async (_model, input) => (isObj(input) && input.duration == null ? 0.05 : Math.round((Number(isObj(input) ? input.duration : 0) || 5) * 6) / 100),
+    // Safwat 7 Dec: Higgsfield's own /estimate (a price, nothing made) when its key is linked; else the test's number
+    estimate: async (model, input) => { if (real && typeof real.estimate === 'function') { try { return await real.estimate(model, input); } catch { /* the test's number */ } }
+      return isObj(input) && input.duration == null ? 0.05 : Math.round((Number(isObj(input) ? input.duration : 0) || 5) * 6) / 100; },
     submit: async (_model, input) => { const id = crypto.randomUUID(); if (isObj(input) && input.duration == null) images.add(id); return id; },
     status: async (id) => ({ done: true, url: TEST_HF + (images.has(id) ? 'img-' + crypto.randomUUID() + '.png' : 'clip-' + crypto.randomUUID() + '.mp4') }),
     download: async (url) => (/\.png$/.test(String(url)) ? { bytes: await testPng(540, 675), mime: 'image/png' } : { bytes: testMp4(), mime: 'video/mp4' }),

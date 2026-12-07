@@ -1942,8 +1942,8 @@ function testDeps(deps: Deps): Deps {
   const prov = testProvider() as unknown as Provider;
   // the keys a tool checks for are there (a test one never reaches a tool); the Higgsfield key keeps its shape
   const env = { ...deps.env, MAGNIFIC_API_KEY: 'test', OPENAI_API_KEY: 'test', GEMINI_API_KEY: 'test', ELEVENLABS_API_KEY: 'test', HIGGSFIELD_API_KEY: 'test_key_0123456789' };
-  return { ...deps, env, test: true, provider: prov, providers: { openai: prov, gemini: prov }, bridge: testBridge(deps.bridge ?? null) as unknown as Bridge,
-    higgsfield: testHiggsfield() as unknown as Deps['higgsfield'], tts: testTts(), fetch: testFetch(deps.fetch ?? fetch) as typeof fetch, veo: undefined, fal: undefined, runway: undefined, kling: undefined };
+  return { ...deps, env, test: true, provider: prov, providers: { openai: prov, gemini: prov }, bridge: testBridge(deps.bridge ?? null, deps.bridge ? () => accessToken(deps) : null) as unknown as Bridge,
+    higgsfield: testHiggsfield(deps.env.HIGGSFIELD_API_KEY ? deps.higgsfield ?? null : null) as unknown as Deps['higgsfield'], tts: testTts(), fetch: testFetch(deps.fetch ?? fetch) as typeof fetch, veo: undefined, fal: undefined, runway: undefined, kling: undefined };
 }
 async function withTest(res: Response): Promise<Response> {
   let body: unknown; try { body = await res.clone().json(); } catch { return res; }

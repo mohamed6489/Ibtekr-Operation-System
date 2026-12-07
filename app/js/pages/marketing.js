@@ -266,7 +266,7 @@
     if (on) {
       const n = scheduledOf();
       K.confirm({ title: 'تشغّل الاختبار على الكامبين دي؟', okLabel: 'شغّل الاختبار',
-        text: 'كل حاجة هتتعمل محاكاة بنفس الخطوات والأدوات — من غير ما أي أداة تتسأل ومن غير صرف. النشر والجدولة مقفولين وهو شغّال (التحميل شغّال).' + (n ? ' البوستات المتجدولة منها (' + K.n0(n) + ') هتتوقف، وتكمّل نشرها بإيدك بعد ما تقفل الاختبار.' : ''),
+        text: 'كل حاجة هتتعمل محاكاة بنفس الخطوات والأدوات — من غير توليد حقيقي ومن غير صرف (السعر بس بيتسأل من الأداة، ببلاش). النشر والجدولة مقفولين وهو شغّال (التحميل شغّال).' + (n ? ' البوستات المتجدولة منها (' + K.n0(n) + ') هتتوقف، وتكمّل نشرها بإيدك بعد ما تقفل الاختبار.' : ''),
         onOk: () => testFlip(true) });
       return;
     }
@@ -281,7 +281,7 @@
       'data-cw-test-sw': camp.test ? 'on' : 'off', onClick: () => testAsk(!camp.test) }, h('i'));
     return h('div', { class: 'cw-testbar card' + (camp.test ? ' on' : ''), 'data-cw-test': camp.test ? 'on' : 'off' },
       camp.test ? Tag('orange', 'اختبار') : null,
-      h('label', { for: 'cw-test-sw', class: 't-small' }, camp.test ? 'الكامبين دي اختبار — كل حاجة محاكاة: مفيش صرف ولا أي أداة بتتسأل، والنشر مقفول (التحميل شغّال).' : 'وضع الاختبار — شغّله تجرّب الفلو كله على الكامبين دي من غير صرف ولا نشر.'),
+      h('label', { for: 'cw-test-sw', class: 't-small' }, camp.test ? 'الكامبين دي اختبار — كل حاجة محاكاة: مفيش صرف ولا توليد حقيقي (السعر بس من الأداة نفسها)، والنشر مقفول (التحميل شغّال).' : 'وضع الاختبار — شغّله تجرّب الفلو كله على الكامبين دي من غير صرف ولا نشر.'),
       h('span', { class: 'grow' }), TM.busy ? h('span', { class: 't-small help' }, 'ثواني…') : null, sw);
   }
 
@@ -1183,7 +1183,7 @@
         vtRow(x.tool === 'magnific' || x.tool === 'higgsfield' ? 'التكلفة (من ' + brandOf(t) + ')' : 'التكلفة التقريبية', V.unitText(x.unit, x.amount, t.word, brandOf(t)), { 'data-cw-vt-cost': x.amount == null ? '' : String(x.amount) }),
         x.cap != null ? vtRow('سقف الشهر', capText(x, t)) : null); });
     const one = parts.length === 1 ? parts[0] : null;
-    const m = U.Modal({ title: 'قبل التوليد — فيديو ' + p.n, body: [...rows, q.test ? U.InlineNote({ kind: 'info', children: h('span', { 'data-cw-vt-test': '' }, 'اختبار — مفيش صرف: الأرقام دي شكل الحساب بس، والمقطع محاكاة من غير ما أي أداة تتسأل') }) : null,
+    const m = U.Modal({ title: 'قبل التوليد — فيديو ' + p.n, body: [...rows, q.test ? U.InlineNote({ kind: 'info', children: h('span', { 'data-cw-vt-test': '' }, 'اختبار — مفيش صرف: السعر ده من الأداة نفسها لو مربوطة (سؤال السعر ببلاش)، والمقطع محاكاة — مفيش توليد حقيقي') }) : null,
       over.length ? U.InlineNote({ kind: 'error', children: 'التوليد ده هيعدّي سقف ' + over.map((x) => (V.tool(x.tool) || { short: x.tool }).short).join(' و') + ' الشهري — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية.' }) : null,
       h('p', { class: 't-small help', style: 'margin:0' }, !one ? 'كل أداة بتتحسب على حسابها وسقفها — الدولار على سقف الـ AI الشهري (وHiggsfield على سقفه لوحده)، والكريدت على حساب الأداة.' : one.tool === 'higgsfield' ? 'الرقم من Higgsfield نفسه — بالدولار من رصيد الـ API بتاعك، على سقف Higgsfield الشهري لوحده.' : one.tool === 'magnific' ? (one.amount == null ? 'Magnific بيقول السعر لما كل مشهد يبقى جاهز بطريقته — الصرف من كريدت حسابك على سقف Magnific الشهري.' : 'الرقم من Magnific نفسه (اللي هيتخصم من حسابك) — على سقف Magnific الشهري.') : one.unit === 'usd' ? 'بالدولار على سقف الـ AI الشهري — الرقم بسعر الثانية.' : one.unit === 'credits' ? 'الرقم تقدير — الصرف الفعلي على حساب ' + (V.tool(one.tool) || { short: one.tool }).short + ' نفسه.' : 'من غير كريدت.')].filter(Boolean), // the popup writes a null as the word «null»
     footer: [Button({ label: 'إلغاء', onClick: () => m.close() }), Button({ label: 'أداة تانية', attrs: { 'data-cw-vt-other': '' }, onClick: () => { m.close(); vtPick(p); } }),

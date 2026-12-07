@@ -321,3 +321,25 @@ export function pickupMadeOf(status, data) {
   const id = isObj(data) && isObj(data.message) ? data.message._id : isObj(data) && isObj(data.data) ? data.data._id : isObj(data) ? data._id : null;
   return typeof id === 'string' && id ? { id: id.slice(0, 40) } : { error: 'bad_answer' };
 }
+
+// ---- the tracking (Safwat 7 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md, task 1) ----
+
+// bosta_probe: the shape of an answer of Bosta's — the keys and their kinds, never a value, so the fields the tracking reads (the state,
+// the fees) are known from Bosta itself and not guessed. Kept as values: the state / type codes and words (Bosta's own vocabulary) and
+// the numbers under a money-sounding key (an amount is no one's data). Depth 6, the first item of a list, 60 keys an object.
+const ECHO_WORD = /^(code|value|name)$/;
+const ECHO_IN = /^(state|type|status|masterState)$/i;
+const MONEY = /(fee|fees|price|pricing|cod|amount|vat|cost|total|charge|collect)/i;
+export function shapeOf(v, depth = 0, key = '', parent = '') {
+  if (depth > 6) return '…';
+  if (Array.isArray(v)) return v.length ? [shapeOf(v[0], depth + 1, key, parent), v.length] : [];
+  if (isObj(v)) {
+    const out = {};
+    for (const k of Object.keys(v).slice(0, 60)) out[k] = shapeOf(v[k], depth + 1, k, key);
+    return out;
+  }
+  if (v === null) return null;
+  if (ECHO_IN.test(parent) && ECHO_WORD.test(key) && (typeof v === 'number' || (typeof v === 'string' && v.length <= 60))) return v;
+  if (typeof v === 'number' && MONEY.test(key)) return v;
+  return typeof v;
+}

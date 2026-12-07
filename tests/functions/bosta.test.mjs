@@ -188,3 +188,14 @@ test('a finished shipment (delivered / back / lost …, any letter case) is left
   const inSql = /in \(([^)]*)\)/.exec(sql.slice(sql.indexOf('function public.bosta_state_done')))[1].match(/'([^']+)'/g).map((x) => x.slice(1, -1));
   assert.deepEqual(inSql, [...BOSTA_DONE]);
 });
+
+test('shapeOf: keys and kinds only — the state words and money numbers stay, a name / phone / address never', async () => {
+  const { shapeOf } = await import('../../supabase/functions/_shared/bosta.js');
+  const s = shapeOf({ _id: 'x1', receiver: { fullName: 'سارة', phone: '01000000000' }, dropOffAddress: { firstLine: '12 شارع' },
+    state: { code: 45, value: 'Delivered' }, cod: 850, shipmentFees: 62.5, pricing: { priceAfterVat: 71.25 }, timeline: [{ code: 10, value: 'Created', note: 'x' }, { code: 20 }] });
+  assert.equal(s.receiver.fullName, 'string'); assert.equal(s.receiver.phone, 'string'); assert.equal(s.dropOffAddress.firstLine, 'string');
+  assert.deepEqual(s.state, { code: 45, value: 'Delivered' });
+  assert.equal(s.cod, 850); assert.equal(s.shipmentFees, 62.5); assert.equal(s.pricing.priceAfterVat, 71.25);
+  assert.equal(s.timeline[1], 2); assert.equal(s.timeline[0].note, 'string');
+  assert.ok(!JSON.stringify(s).includes('01000000000') && !JSON.stringify(s).includes('سارة'));
+});

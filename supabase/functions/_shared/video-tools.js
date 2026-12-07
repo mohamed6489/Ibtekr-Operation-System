@@ -397,6 +397,9 @@
   const companies = (toolId, way) => { const t = tool(toolId); if (!t) return []; const out = []; t.models.forEach((m) => { if (m.co && (!way || waysOf(toolId, m.id).includes(way)) && !out.some((c) => c.id === m.co)) out.push({ id: m.co, name: HF_CO[m.co] || m.co }); }); return out; };
   /** A model's line in the menu: its name and its workflow (the menu is a way's models — what they take is the way itself). */
   const label = (m) => (!m ? '' : !m.way ? m.name : m.name + ' — ' + m.way);
+  // a model in a dropdown — its name only (Safwat 7 Dec «شيل الكلام اللي جمب اسم الموديل ف كل الفلوهات»); the way stays only when another
+  // row of the same list has the same name (Higgsfield's image / text endpoints of one model)
+  const shortLabel = (m, list) => (!m ? '' : (list || []).some((x) => x !== m && x.name === m.name && x.co === m.co) ? label(m) : m.name);
   /** The quality a clip is made in (Safwat: 720p unless changed): the one asked when the model takes it, else 720p when it does, else
    *  its only one — null = a model with no quality to pick (its endpoint fixes it). */
   function quality(toolId, modelId, want) {
@@ -482,6 +485,6 @@
     for (let d = lo; d <= hi; d++) out.push(d); return out;
   }
 
-  return Object.freeze({ TOOLS, HELPERS, WHAT, LINKS, KIND, WAYS, WAY_LIST, VIDEO_WAYS, WAY_TOP, NEEDS, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, quality, resOf, shape,
+  return Object.freeze({ TOOLS, HELPERS, WHAT, LINKS, KIND, WAYS, WAY_LIST, VIDEO_WAYS, WAY_TOP, NEEDS, tool, model, has, canon, clipSeconds, clipOf, audio, does, rateOf, estimate, helpers, linkedTools, fromProvider, unitText, companies, label, shortLabel, quality, resOf, shape,
     waysOf, supports, toolWays, modelsFor, modelFor, wayOf, endpoint, SIZES, defaultOf, topOf, needsOf, refsMax, refsMin, takesRefs, setLive, live, cleanLive, TYPES, typeWay, typeOf, SHOWN, shown, durations });
 });

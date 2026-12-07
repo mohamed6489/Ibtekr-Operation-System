@@ -33,7 +33,7 @@ test('the kind shows as «المصاريف» by default — the same default in 
 
 test('the value saved on an expense is what it was: the page\'s lists of values, the server\'s and the database\'s still say «المصروفات»', () => {
   assert.match(read('app/js/blocks/02-accounts-domain.js'), /const CATEGORIES = Object\.freeze\(\['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'\]\)/);
-  assert.match(read('app/js/adapter/settings.js'), /STATUS_KINDS\.expense = \['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'\]/);
+  assert.match(read('app/js/adapter/settings.js'), /STATUS_KINDS\.expense = \['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات', 'شحن'\]/); // + «شحن» (shipping task 4 — 0238)
   assert.match(read('supabase/functions/_shared/ai-assistant.js'), /CATEGORIES = \['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'\]/);
   assert.match(read('app/js/blocks/28-app.js'), /GEN_CAT = 'المصروفات'/); assert.match(read('app/js/pages/ship-popup.js'), /category: 'المصروفات'/);
   // (the auto-reply's starters — 0223 — say «المصاريف» in their names and texts, the word shown; what matters is the saved value)

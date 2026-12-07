@@ -78,3 +78,15 @@ test('the orders page has the third tab, its slot and the arrows going round thr
   const stages = /const STAGES = Object\.freeze\((\[[^\]]+\])\)/.exec(ship)[1];
   ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled'].forEach((s) => { assert.ok(stages.includes("'" + s + "'"), s); assert.ok(src.includes("'" + s + "'"), s); });
 });
+
+test('task 4: the money form\'s rules and the writes\' own checks (0238)', async () => {
+  const { T } = load();
+  assert.deepEqual({ ...T.moneyCheck({ bearer: 'ibtekr', cost: '', collected: '650', account: 'حساب البنك' }) }, { cost: 'اكتب تكلفة الشحن' }); // ابتكر paid: a cost
+  assert.deepEqual({ ...T.moneyCheck({ bearer: 'customer', cost: '', collected: '0', account: 'حساب البنك' }) }, {}); // the customer paid: no cost needed
+  assert.deepEqual(Object.keys(T.moneyCheck({ bearer: '', cost: '5', collected: '-1', account: '' })).sort(), ['account', 'bearer', 'collected']);
+  assert.deepEqual({ ...T.moneyCheck({ bearer: 'ibtekr', cost: '٥٠', collected: '1,200', account: 'أوبريشن' }) }, {}); // Arabic digits and a comma
+  assert.deepEqual({ ...(await T.manualOpen([], 'c1', '')) }, { ok: false, reason: 'invalid', field: 'orders' });
+  assert.deepEqual({ ...(await T.manualOpen([5], 'c1', '<b>')) }, { ok: false, reason: 'invalid', field: 'note' });
+  assert.deepEqual({ ...(await T.stageSet(5, 'nope', '')) }, { ok: false, reason: 'invalid', field: 'stage' });
+  assert.equal(T.STAGE_KEYS.length, 11);
+});

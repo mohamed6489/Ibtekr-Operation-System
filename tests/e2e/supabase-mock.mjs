@@ -1251,7 +1251,7 @@ export async function installSupabaseMock(page, opts = {}) {
       }
       // 0093 (2026-11-14-settings-lists.md decision 1): an expense's type is a base one or one the admin added in the row «lists»
       function expenseKindOk(c) { const li = ((mock.settings || []).find((x) => x.section === 'lists') || {}).data || {};
-        return ['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات'].includes(c) || (Array.isArray(li.expenseKinds) && li.expenseKinds.includes(c)); }
+        return ['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات', 'شحن'].includes(c) || (Array.isArray(li.expenseKinds) && li.expenseKinds.includes(c)); }
       // 0154 (the meeting of 23 Nov #39 — «فقد»): «ديون معدومة» for accounts.view ≠ N; the decision through acc_bad_debt_add (accounts.add F),
       // once per lost lot — a deposit also writes the maker's «إيداع» (acc_vendor_moves, kind «أخرى»)
       if (method === 'GET' && path === '/rest/v1/acc_subscriptions') return json(200, hasPerm(u, 'accounts.view') === 'N' ? [] : mock.accSubs.map((x) => ({ ...x })));

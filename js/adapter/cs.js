@@ -379,8 +379,12 @@
   const PLACEHOLDER_NAMES = ['عميل', 'عميل واتساب', 'عميل ماسنجر', 'عميل إنستجرام'];
   const shownName = (cu) => { if (!cu) return 'عميل'; const n = String(cu.name || '').trim(); if (n && !PLACEHOLDER_NAMES.includes(n)) return n; return cu.phone || (cu.ig ? '@' + String(cu.ig).replace(/^@/, '') : '') || n || 'عميل'; };
   const conv = (id) => data.convs.find((x) => x.id === id) || null;
-  // (a write of this page itself: the kept lists of the light reload end — its own change must show at the next reload)
-  const log = (action, detail, entity, id) => { side = null; const L = window.IBActivity; if (L && L.log) quiet(() => L.log(action, detail, { entity, entity_id: id })); };
+  // (a write of this page itself: the kept lists of the light reload end — its own change must show at the next reload. Not for a
+  // write on a thread only — a reply, a note, its status / assignee / tags: every reload reads the conversations and their messages
+  // anyway, and dropping the lists made each reply a read of every customer and everything beside — Safwat 7 Dec, decision 5 of
+  // docs/superpowers/plans/2026-12-07-cs-chat-steady.md)
+  const THREAD_WRITES = ['cs.send', 'cs.note', 'cs.status', 'cs.assign', 'cs.tags'];
+  const log = (action, detail, entity, id) => { if (THREAD_WRITES.indexOf(action) < 0) side = null; const L = window.IBActivity; if (L && L.log) quiet(() => L.log(action, detail, { entity, entity_id: id })); };
 
   // ---------- conversations ----------
   async function refreshConv(id) {
@@ -1056,10 +1060,13 @@
   let lastLive = 0; let missed = false; let watching = false;
   const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
   const liveGap = () => Math.min(20000, Math.max(1500, 2 * lastLoadMs));
+  // a reload behind the member's back raises no «ثواني…» pill: the signal that follows his own reply made it look like his reply
+  // was still loading for as long as the reload took (Safwat 7 Dec — decision 5 of 2026-12-07-cs-chat-steady.md)
+  const behind = (p) => { const B = typeof window !== 'undefined' ? window.IBBusy : null; return B && typeof B.hush === 'function' ? B.hush(p) : p; };
   function onLive() {
     if (hidden()) { missed = true; return; }
     if (timer) clearTimeout(timer); const wait = Math.max(250, lastLive + liveGap() - Date.now());
-    timer = setTimeout(() => { timer = null; if (hidden()) { missed = true; return; } if (st === 'ready') { lastLive = Date.now(); load({ light: true }); } }, wait);
+    timer = setTimeout(() => { timer = null; if (hidden()) { missed = true; return; } if (st === 'ready') { lastLive = Date.now(); behind(load({ light: true })); } }, wait);
   }
   function watchShown() {
     if (watching || typeof document === 'undefined' || !document.addEventListener) return; watching = true;
@@ -1074,7 +1081,7 @@
       if (error || !rows || !rows.length || !rows[0].updated_at) return false;
       const latest = Date.parse(rows[0].updated_at); const mine = data.convs.reduce((m, v) => Math.max(m, Date.parse(v.updatedAt || '') || 0), 0);
       if (!(latest > mine)) return false;
-      await load({ light: true }); return true;
+      await behind(load({ light: true })); return true;
     } catch (e) { return false; }
   }
   function unsubscribe() {

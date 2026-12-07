@@ -1767,11 +1767,15 @@
       j.error ? h('small', { class: 'help' }, ' · ' + jobErr(j)) : null,
       canCancel(j) ? Button({ size: 'sm', label: 'إلغاء', attrs: { 'data-cw-vcancel': String(j.id) }, onClick: () => vtCancel(p, j) }) : null))) : null;
     const final = J && J.final; const step = p.video ? 3 : ready ? 2 : 1; const busy = !!(J && J.open);
+    // Safwat 7 Dec («متسخدمش ماجنفيك»): a video of another tool is put together on the system itself — Magnific only for its own
+    // videos, or when music or the member's voice-over is mixed over the clips (the server's rule — videoAssemble)
+    const mixOnMg = (() => { const t = vtool(); if (t === 'magnific' || t === 'space') return true;
+      return !!(J && J.jobs.some((j) => j.status === 'done' && (j.kind === 'music' || (j.kind === 'upload' && j.data && j.data.role === 'music') || (vmedia().voice === 'upload' && (j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')))))); })();
     const genClips = () => vtGenClips(p); // the campaign's tool, its cost and «ولّد» first (video tools decisions 1 and 5)
     // the cut and the mixes are on Magnific's account whatever the tool (decision 35 — its state known = said, not a press that fails)
     // phase ط1 (decision 64): no «طريقة التوليد» — each scene its own clip by the video's type, then the cut
     const vt = VTL() && VTS.r ? vtool() : null; const vtName = vt ? VTL().tool(vt).short || VTL().tool(vt).name : '';
-    const cutOff = !!VTS.r && linkState('magnific') !== 'on';
+    const cutOff = !!VTS.r && mixOnMg && linkState('magnific') !== 'on';
     const again = () => K.confirm({ title: full ? 'تولّد الفيديو تاني؟' : 'تولّد المقاطع تاني؟', okLabel: 'ولّد تاني', okType: 'danger',
       text: 'الفيديو الحالي هيتشال وهتتولّد ' + (full ? 'نسخة تانية' : 'المقاطع من الأول') + ' — وده بيصرف تاني (السعر بيظهر قبل «ولّد»).',
       onOk: () => { p.assembled = false; p.video = null; p.approved = false; camp.vjobs[p.id] = null; persist(0); genClips(); } });
@@ -1779,7 +1783,7 @@
         busy ? Button({ size: 'sm', label: 'حدّث', attrs: { 'data-cw-vpoll': p.id }, onClick: () => vpoll(p, true) })
           : step === 1 ? Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: full ? 'توليد الفيديو' : 'ولّد مقاطع الفيديو', disabled: !can().create || !isBuilt(p), attrs: { 'data-cw-clips': p.id }, onClick: genClips })
           : step === 2 ? (cutOff ? stateChip('magnific', { role: 'button', tabindex: '0', 'data-cw-assemble-off': p.id, onClick: () => linkOff('Magnific', 'magnific'), onKeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); linkOff('Magnific', 'magnific'); } } })
-            : Button({ type: 'primary', size: 'sm', label: full ? 'خلّص الفيديو' : 'تجميع المشاهد', disabled: !can().create, attrs: { 'data-cw-assemble': p.id }, onClick: () => vrun(p, () => MK().videoAssemble(camp.id, p.id), full ? 'الفيديو بيخلص بالموسيقى والصوت' : 'بيتجمّع بالموسيقى والصوت على Magnific') }))
+            : Button({ type: 'primary', size: 'sm', label: full ? 'خلّص الفيديو' : 'تجميع المشاهد', disabled: !can().create, attrs: { 'data-cw-assemble': p.id }, onClick: () => vrun(p, () => MK().videoAssemble(camp.id, p.id), !mixOnMg ? (full ? 'الفيديو جاهز — شوفه ووافق عليه' : 'المشاهد اتجمعت على السيستم في فيديو واحد') : full ? 'الفيديو بيخلص بالموسيقى والصوت' : 'بيتجمّع بالموسيقى والصوت على Magnific') }))
           : p.approved ? Button({ size: 'sm', label: 'رجّع للتعديل', onClick: () => { p.approved = false; persist(0); R(); } }) : Button({ type: 'primary', size: 'sm', icon: 'check', label: 'موافقة', attrs: { 'data-cw-ok': 'فيديو ' + p.n }, onClick: () => { p.approved = true; persist(0); R(); } }),
         step === 3 && !busy ? Button({ size: 'sm', type: 'text', label: full ? 'ولّد الفيديو تاني' : 'ولّد المقاطع تاني', attrs: { 'data-cw-clips-again': p.id, class: 'btn btn-text sm cw-again' }, onClick: again }) : null,
         final && final.bytes == null ? h('small', { class: 'help' }, 'الفيديو كبير — موجود على Magnific بس') : null);
@@ -1788,7 +1792,7 @@
         p.approved ? Tag('success', 'اتوافق') : p.video ? Tag('orange', 'مستني موافقتك') : null, Button({ type: 'brand', size: 'sm', icon: 'play', label: full ? 'شاهد الفيديو' : 'شاهد الفيديو المجمّع', disabled: !p.video, attrs: { 'data-cw-watch': p.id, title: p.video ? '' : full ? 'ولّد الفيديو الأول' : 'جمّع المشاهد الأول' }, onClick: () => videoPlayer(p) }), h('span', { class: 'grow' }),
       ),
       h('p', { class: 't-small help', style: 'margin:0', 'data-cw-method-note': vt || '' }, full ? 'فيديو واحد بيتولد مرة واحدة' + (vtName ? ' بـ ' + vtName : '') + ' من صور الستوري بورد المتوافق عليه وصور المنتج — من غير تجميع (الموسيقى والصوت فوقه على Magnific لو عايز).'
-        : 'كل مشهد بيتولد لوحده' + (vtype() === 'chain' ? ' من بدايته لنهايته (اللي هي بداية اللي بعده)' : ' من صورته') + (vtName ? ' بـ ' + vtName : '') + '، وبعدين بيتجمعوا على Magnific.'),
+        : 'كل مشهد بيتولد لوحده' + (vtype() === 'chain' ? ' من بدايته لنهايته (اللي هي بداية اللي بعده)' : ' من صورته') + (vtName ? ' بـ ' + vtName : '') + (mixOnMg ? '، وبعدين بيتجمعوا على Magnific.' : '، وبعدين السيستم بيجمعهم في فيديو واحد.')),
       genBar, timeline, av, jobsList, J && J.error ? U.InlineNote({ kind: 'warning', children: J.error }) : null);
   }
   function w3() {

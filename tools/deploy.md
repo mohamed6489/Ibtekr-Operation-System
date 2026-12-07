@@ -3510,7 +3510,13 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 مابتمسحش القوايم المحفوظة، وتحديث الإشارة / الفحص `behind(…)` (`IBBusy.hush`). النشر: الدمج بس (workflow «Deploy») + رفريش
 لكل الأعضاء — اللي صفحته مفتوحة من قبل نشر §2.7.237 لسه شايف الشات بيطلع لفوق وقت الإرسال.
 
-#### 2.7.242 التتبع — بيانات التتبع وسحب حالات بوسطة (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 1؛ `0236`)
+#### 2.7.242 «الرد الآلي» — الكروت «مش مفعّل» لنوع الرد الآلي مش مفعّل له (صفوت 7 ديسمبر — مفيش migration)
+
+`docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 38. `app/js/pages/autoreply.js` و`app/css/autoreply.css`
+و`app/js/pages/tour-steps.js` بس — عرض بس، ومفيش حاجة بتتكتب ولا دالة اتغيّرت. النشر: الدمج بس (workflow «Deploy») + رفريش.
+اتأكد: «الرد الآلي» › «العملاء» والرد الآلي شغّال للمبتكرين بس = كل كارت مفتاحه مقفول «مش مفعّل»، وتاب «المبتكرين» مفاتيحه شغّالة.
+
+#### 2.7.243 التتبع — بيانات التتبع وسحب حالات بوسطة (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 1؛ `0236`)
 1. **طبّق `0236_order_tracking.sql`** — جدولين (`order_tracking` / `order_tracking_events`)، تريجر بيفتح صف لكل رقم تتبع بوسطة، صفوف الأوردرات المفتوحة اللي عليها رقم دلوقتي (مرة واحدة)، `bosta_stage_of`، التوكن (`bosta_hook_token` / `bosta_hook_matches` — `service_role` بس)، الـ cron `woo-sync-bosta-track` (الدقيقة 7 و37، بس وفيه صف مفتوح)، و`data_wipe_map`. اتأكد:
    `select stage, count(*) from public.order_tracking group by 1;` (≈ 34 صف مفتوح يوم 7 ديسمبر) و`select jobname from cron.job where jobname = 'woo-sync-bosta-track';`.
 2. **انشر `woo-sync`** (`bosta_probe` · `bosta_track` · `webhookUrl` في `bosta_send` / البيك أب) **و`bosta-hook`** (جديدة — `verify_jwt = false` في `config.toml`).

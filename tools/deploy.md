@@ -3541,7 +3541,12 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 #### 2.7.247 الكامبين — صور الفيديو على أداة الفيديو المختارة (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 37)
 1. `ai-images` من الفرع (`deploy-functions.yml` بـ `function=ai-images`) — صورة مشهد / لقطة لفيديو على Higgsfield بتتعمل بصور Higgsfield، وعلى Magnific بحساب Magnific (مش Magnific API).
 2. الدمج (الصفحة). اتأكد من غير صرف: كامبين «خليها اختبار» بفيديو على Higgsfield → «توليد صورة المشهد» = بوب أب سعر Higgsfield من غير سطر Magnific API.
-#### 2.7.248 الكامبين — فيديو Higgsfield من غير Magnific (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 38)
+
+#### 2.7.248 «الأوردرات › التتبع» (صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 3)
+1. **الدمج بس** — مفيش migration ولا Edge Function (التاب بيقرا `order_tracking` من `0236` و`shipping_companies` من `0237`).
+2. **جرّب على الحي:** الأوردرات › «التتبع» — العدد على التاب = الشحنات المفتوحة + اللي خلصت الأسبوع ده (`select count(*) from order_tracking where finished_at is null or finished_at >= <أول الأسبوع>`)، الكروت بتفلتر الجدول، رقم التتبع بيفتح بوسطة، ورقم الأوردر بيفتح بوب أبه، والرجوع لـ «الأوردرات الحالية» بيرجّع القايمة.
+
+#### 2.7.249 الكامبين — فيديو Higgsfield من غير Magnific (مفيش migration — صفوت 7 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 38)
 1. `ai-images` من الفرع (`deploy-functions.yml` بـ `function=ai-images`) — سعر Higgsfield من الشكلين، تسجيل الـ run بموديله، والتجميع على السيستم لأداة غير Magnific.
 2. الدمج (الصفحة). اتأكد من غير صرف: كامبين بفيديو على Higgsfield → «ولّد مقاطع الفيديو» يقول السعر (مش «ماردّش بسعر المقطع»)، والسطر تحت «الفيديو رقم N» يقول «وبعدين السيستم بيجمعهم في فيديو واحد».
 3. صفوف `ai_runs` اللي علقت «pending» قبل التصليح (صور Higgsfield) اتقفلت مرة واحدة بالـ SQL (654 و655 — 7 ديسمبر).

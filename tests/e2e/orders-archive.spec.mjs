@@ -62,7 +62,7 @@ test('two tabs: «الأوردرات الحالية» without the archived order
   await expect.poll(() => page.evaluate(() => window.IBOrders.data().orders.some((o) => o.id === '150001' && o.arch))).toBe(true); // decision 6
   await expect(count(page, 'arch')).toHaveText('2');
   // the arrow keys move between the tabs (role=tablist)
-  await tab(page, 'arch').press('ArrowLeft');
+  await tab(page, 'arch').press('ArrowRight'); // RTL: right = the tab before (the shipping plan task 3 added «التتبع» after «الأرشيف»)
   await expect(tab(page, 'cur')).toHaveAttribute('aria-selected', 'true');
   await expect(cards(page)).toHaveCount(3);
 });

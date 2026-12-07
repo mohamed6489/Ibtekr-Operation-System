@@ -1,0 +1,80 @@
+import { test, expect } from '@playwright/test';
+import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+
+// the shipping plan task 3 (Safwat 7 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md decisions 1, 2, 8): «الأوردرات › التتبع» —
+// the customers' shipments by stage: the cards count them and a click filters the table, the stage shows its name from «مراحل الشحن»
+// (else the company's own word), the tracking number opens the company's link, the order number its popup, and the orders' own tabs
+// keep working. Mock only.
+const ADMIN = 'admin.dev@ibtekr.local';
+const now = () => new Date().toISOString(); const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+const TRACK = () => [
+  { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'waiting', carrier_state: 'Pickup requested', stage_at: daysAgo(5), started_at: daysAgo(5) },
+  { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'out', carrier_state: 'Out for delivery', stage_at: now(), started_at: daysAgo(2) },
+  { order_id: 180656, company: 'bosta', tracking: '70123458', stage: null, carrier_state: 'Some new word', stage_at: now(), started_at: daysAgo(1) },
+  { order_id: 150001, company: 'bosta', tracking: '70123459', stage: 'delivered', carrier_state: 'Delivered', stage_at: daysAgo(40), started_at: daysAgo(45), finished_at: daysAgo(40) }, // an old week: not here
+];
+let mock = null; let pageErrors = [];
+async function start(page, opts = {}) {
+  test.skip(LIVE, 'asserts on the mocked Supabase');
+  pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
+  mock = await installSupabaseMock(page, { tracking: TRACK(), ...opts });
+  await page.goto('/');
+  await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.locator('.sidebar .nav-item[data-page="orders"]').click();
+  await expect(page.locator('#orders [data-otab="trk"]')).toBeVisible();
+}
+test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
+const trk = (page) => page.locator('#orders [data-trk]');
+
+test('«التتبع»: the cards, the rows of this week, the stage names, the links; a card filters the table', async ({ page }) => {
+  await start(page);
+  const tab = page.locator('#orders [data-otab="trk"]');
+  await expect(tab.locator('[data-otab-n="trk"]')).toHaveText('3'); // the old week's delivered one is out
+  await expect(trk(page)).toBeHidden();
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(trk(page)).toBeVisible();
+  await expect(page.locator('#orders #list')).toBeHidden(); // the orders' own list steps aside
+  await expect(trk(page).locator('[data-trk-row]')).toHaveCount(3);
+  await expect(trk(page).locator('[data-trk-card="all"] .kpi-val')).toHaveText('3');
+  await expect(trk(page).locator('[data-trk-card="waiting"] .kpi-val')).toHaveText('1');
+  await expect(trk(page).locator('[data-trk-card="out"] .kpi-val')).toHaveText('1');
+  await expect(trk(page).locator('[data-trk-card="problem"] .kpi-val')).toHaveText('1'); // 5 days waiting for the courier
+  const row = trk(page).locator('[data-trk-row="181668"]');
+  await expect(row).toContainText('مستني المندوب'); await expect(row).toContainText('سلوى زيتوني'); await expect(row).toContainText('من 5 يوم');
+  await expect(row.locator('[data-trk-link]')).toHaveAttribute('href', 'https://bosta.co/tracking-shipments?shipment-number=70123456');
+  await expect(trk(page).locator('[data-trk-row="180656"]')).toContainText('Some new word'); // a word we do not know yet shows as it is
+  await expect(page.locator('#orders').locator('text=01200007052')).toHaveCount(0); // never a phone
+
+  await trk(page).locator('[data-trk-card="out"]').click();
+  await expect(trk(page).locator('[data-trk-row]')).toHaveCount(1);
+  await expect(trk(page).locator('[data-trk-row="180686"]')).toContainText('خرجت للتوصيل');
+  await trk(page).locator('[data-trk-all]').click();
+  await expect(trk(page).locator('[data-trk-row]')).toHaveCount(3);
+
+  // the order number opens the order's popup
+  await row.locator('[data-trk-order]').click();
+  await expect(page.locator('#orders #cscrim #cdlg').first()).toBeVisible();
+});
+
+test('the orders\' tabs keep working: back to «الأوردرات الحالية», the arrows go round the three', async ({ page }) => {
+  await start(page);
+  await page.locator('#orders [data-otab="trk"]').click();
+  await expect(trk(page)).toBeVisible();
+  await page.locator('#orders [data-otab="cur"]').click();
+  await expect(trk(page)).toBeHidden();
+  await expect(page.locator('#orders #list')).toBeVisible();
+  await page.locator('#orders [data-otab="cur"]').focus();
+  await page.keyboard.press('ArrowLeft'); await expect(page.locator('#orders [data-otab="arch"]')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft'); await expect(page.locator('#orders [data-otab="trk"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(trk(page)).toBeVisible();
+  await page.keyboard.press('ArrowLeft'); await expect(page.locator('#orders [data-otab="cur"]')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('no shipments: an empty state that says what shows here', async ({ page }) => {
+  await start(page, { tracking: [] });
+  await page.locator('#orders [data-otab="trk"]').click();
+  await expect(trk(page)).toContainText('مفيش شحنات للعملاء دلوقتي');
+});

@@ -839,12 +839,15 @@ test('7 Dec: a live reload is one redraw and the chat keeps its place (no jump t
   // … and the list of conversations too
   const listKept = await page.evaluate(() => { const l = document.querySelector('#pg-cs .cs-items'); if (l.scrollHeight <= l.clientHeight + 30) return true; l.scrollTop = 30; document.dispatchEvent(new CustomEvent('ib:cs')); return document.querySelector('#pg-cs .cs-items').scrollTop === 30; });
   expect(listKept).toBe(true);
-  // a note of ours takes the chat to its end
+  // a note of ours takes the chat to its end — and (decision 5) the reload after a write on the thread reads no customers' list again
+  const lists = []; page.on('request', (r) => { if (/\/rpc\/cs_customers_(list|more)/.test(r.url())) lists.push(r.url()); });
   await P.locator('.cmp-tab.note').click();
   await P.locator('#cs-ta').fill('ملاحظة تنزّل الشات لآخره');
   await P.locator('[data-cmp-send]').click();
   await expect(P.locator('.cs-msgs .bub', { hasText: 'ملاحظة تنزّل الشات لآخره' })).toBeVisible();
   await expect.poll(async () => (await place()).gap).toBeLessThan(2);
+  await page.evaluate(() => window.IBCS.load({ light: true }));
+  expect(lists).toEqual([]);
 
   // a picture of a QR number: its row lands first, its file seconds later — nothing shows until the file is there
   const PIC = uid(901); const OLD = uid(902);

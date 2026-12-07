@@ -13,6 +13,7 @@
 import { orderDelayOf, orderElapsed, isConfirmed } from './delay.js';
 import { LIVE_FROM } from './legacy.js';
 import { makerLedger, makerLines } from './portal.js';
+import { teamAnswer } from './ar-read-team.ts';
 import { shipDateOf } from './cs-auto.js';
 import { autoSettings, orderLeads, type Deps } from './cs-auto-run.ts';
 import { MAKER_EMPTY, PERIOD_CHOICES, TICKET_OPEN, balanceVars, lostVars, makerProductVars, makerSubsVars, movesVars, orderNumberIn, orderVars, periodIn, periodRange,
@@ -24,9 +25,9 @@ const rows = (r: { data?: unknown }) => (Array.isArray(r?.data) ? r.data as Json
 const CLOSED = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
 const P_COLS = 'id, sku, name, lang, status, trashed_at, price, stock_status, stock_quantity, manage_stock, weight, attrs, permalink, translation_ids';
 
-export type AskQuery = { aud: string; ask: { el: string; d: string; mode: string; retry?: boolean; period?: string }; text: string; en: boolean; today: string;
-  customerId: string | null; vendorId?: string | null; state: Json; settings: Json };
-export type Answer = { vars: Json; ctx: Json; line?: string[] } | { need: 'product' } | { choose: Json[]; about?: string } | null;
+export type AskQuery = { aud: string; ask: { el: string; d: string; mode: string; retry?: boolean; period?: string; pick?: string }; text: string; en: boolean; today: string;
+  customerId: string | null; vendorId?: string | null; memberId?: string | null; tpl?: string; nowIso?: string; state: Json; settings: Json };
+export type Answer = { vars: Json; ctx: Json; line?: string[] } | { need: 'product' } | { choose: Json[]; about?: string; pick?: string } | { deny: true } | null;
 
 // a name's word as an ilike pattern: the folded letters (ا / ه / ي) match their every spelling (أ إ آ · ة · ى)
 const pattern = (w: string) => '*' + w.replace(/[اهي]/g, '_') + '*';
@@ -80,7 +81,9 @@ async function orderFacts(deps: Deps, o: Json, q: AskQuery): Promise<Json> {
 /** the customers' inquiries (4a): products · orders · their lines · their requests; the makers' (4b): makerAnswer below */
 export async function answer(deps: Deps, q: AskQuery): Promise<Answer> {
   if (q.aud === 'makers') return await makerAnswer(deps, q);
-  if (q.aud !== 'customers') return null; // the team's (4c) comes next
+  if (q.aud === 'team') return await teamAnswer(deps, { ask: q.ask, text: q.text, en: q.en, today: q.today, memberId: q.memberId ?? null, tpl: String(q.tpl ?? ''),
+    state: q.state, settings: q.settings, nowIso: String(q.nowIso ?? new Date().toISOString()) }); // 4c — _shared/ar-read-team.ts
+  if (q.aud !== 'customers') return null;
   const el = q.ask.el; const ctx: Json = { ...(isObj(q.state?.ctx) ? q.state.ctx : {}) };
   if (el === 'products') {
     const p = await findProduct(deps, q.text, q.en, q.ask.retry ? null : ctx.product);

@@ -6,6 +6,8 @@
      · the table: the order (opens its popup) · the customer (name only) · the company (its logo) · the tracking number (its link from the
        company's card) · the stage (its shown name from «مراحل الشحن», else the company's own word) · since when · the company's word
      · finished shipments stay to the end of their week (IBTracking.keep), then go.
+     · task 4: a manual company's row has ⋮ «غيّر المرحلة» (orders.status = F) and, delivered, «سجّل فلوس الشحنة» (accounts.add = F —
+       IBShipManual in ship-manual.js); a Bosta row has none (its stage comes from Bosta).
    IBTrackView.mount(host)  makes / returns the slotted child;  IBTrackView.render()  draws it (the orders page calls it on the tab). */
 (function () {
   'use strict';
@@ -43,16 +45,25 @@
       h('td', null, o && o.name ? o.name : '—'),
       h('td', null, h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name)),
       h('td', null, r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
-      h('td', null, K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r))),
+      h('td', null, K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r)), r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : null),
       h('td', null, h('span', { class: stuck ? 'trk-stuck' : '' }, days === 0 ? 'النهارده' : days === 1 ? 'من يوم' : 'من ' + K().n0(days) + ' يوم'), stuck ? h('span', { class: 'sr-only' }, ' — واقفة') : null),
-      h('td', null, r.carrier_state ? h('bdi', null, r.carrier_state) : '—'));
+      h('td', null, r.carrier_state ? h('bdi', null, r.carrier_state) : '—'),
+      h('td', { class: 'act-col' }, actions(r, c)));
+  }
+  // task 4 (decisions 10, 11): a manual company's shipment — its stage by a member, its money once it is delivered (Bosta's are Bosta's)
+  function actions(r, c) {
+    const M = window.IBShipManual; if (!M || c.kind === 'api' || r.company === 'bosta') return null;
+    const items = [];
+    if (M.canShip()) items.push({ label: 'غيّر المرحلة', icon: 'edit', run: () => M.stage(r.order_id) });
+    if (r.stage === 'delivered' && !r.money && M.canMoney()) items.push({ label: 'سجّل فلوس الشحنة', icon: 'wallet', run: () => M.money(r.order_id) });
+    return items.length ? K().RowMenu(items, 'إجراءات الشحنة') : null;
   }
   function body() {
     const all = T().list(); const now = Date.now(); const n = T().counts(all, now);
     const shown = card === 'all' ? all : all.filter((r) => T().cardsOf(r, now).includes(card));
     const cards = h('div', { class: 'cards trk-cards' }, T().CARDS.map((d) => cardEl(d, n[d.id] || 0, card === d.id && d.id !== 'all')));
     const head = ['الأوردر', 'العميل', 'شركة الشحن', 'رقم التتبع', 'المرحلة', 'في المرحلة دي', 'كلمة الشركة'];
-    const table = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, head.map((x) => h('th', null, x)))), h('tbody', null, shown.map((r) => row(r, now))));
+    const table = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, head.map((x) => h('th', null, x)), h('th', { class: 'act-col', 'aria-label': 'إجراءات' }, ''))), h('tbody', null, shown.map((r) => row(r, now))));
     const def = T().CARDS.find((d) => d.id === card) || T().CARDS[0];
     const empty = all.length ? 'مفيش شحنات في «' + def.label + '»' : 'مفيش شحنات للعملاء دلوقتي';
     const sec = K().TableSection({ title: 'الشحنات', noun: ['شحنة', 'الشحنات'], count: [shown.length, all.length], when: card === 'all' ? null : def.label,

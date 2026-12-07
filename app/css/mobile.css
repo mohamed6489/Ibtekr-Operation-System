@@ -833,3 +833,7 @@
   [data-wiz-col="campaign"] > .wstepper .stp-l{display:block;white-space:normal;overflow:visible;font-size:11px;line-height:14px;text-align:center}
   body:has(.wiz-foot) .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 }
+
+/* Safwat 7 Dec review: the «اطلع لأول الصفحة» circle sat on the wizard's foot (its «متابعة …» button) — lifted above it while a foot shows */
+@media (max-width:767px){ body:has(main:not([hidden]) .wiz-foot) .to-top{bottom:calc(64px + 84px + env(safe-area-inset-bottom,0px))} }
+@media (min-width:768px) and (max-width:1023px){ body:has(main:not([hidden]) .wiz-foot) .to-top{bottom:calc(20px + 84px + env(safe-area-inset-bottom,0px))} }

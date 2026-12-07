@@ -167,7 +167,7 @@
     video: { magnific: { name: 'Magnific', models: ['seedance-2.5', 'seedance-2.0', 'kling-2.5', 'minimax-h3'] }, higgsfield: { name: 'Higgsfield', models: ['minimax/h3/image-to-video', 'bytedance/seedance-2.5/image-to-video', 'kling-video/v3.0/pro/image-to-video', 'kling-video/v3.0/std/image-to-video'] }, veo: { name: 'Google Veo', models: ['veo-3.1-generate-preview', 'veo-3.1-fast-generate-preview', 'veo-3.1-lite-generate-preview'] } },
   };
   const MNAME = { 'seedream-5-pro': 'Seedream 5 Pro', 'seedream-5-lite': 'Seedream 5 Lite', 'gemini-2-5-flash': 'Gemini 2.5 Flash (Nano Banana)', 'gpt-image-2': 'GPT Image 2',
-    'gemini-3-pro-image': 'Gemini 3 Pro Image', 'gemini-2.5-flash-image': 'Gemini 2.5 Flash Image', bridge: 'ElevenLabs', eleven_v3: 'Eleven v3', eleven_multilingual_v2: 'Eleven Multilingual v2',
+    'gemini-3-pro-image': 'Gemini 3 Pro Image', 'gemini-2.5-flash-image': 'Gemini 2.5 Flash Image', bridge: 'Magnific', eleven_v3: 'Eleven v3', eleven_multilingual_v2: 'Eleven Multilingual v2',
     'seedance-2.5': 'Seedance 2.5', 'seedance-2.0': 'Seedance 2.0', 'kling-2.5': 'Kling 2.5', 'minimax-h3': 'MiniMax H3 Max', 'bytedance/seedance-2.5/image-to-video': 'Seedance 2.5', 'kling-video/v3.0/pro/image-to-video': 'Kling 3.0 Pro',
     'kling-video/v3.0/std/image-to-video': 'Kling 3.0', 'minimax/h3/image-to-video': 'MiniMax H3', 'veo-3.1-generate-preview': 'Veo 3.1', 'veo-3.1-fast-generate-preview': 'Veo 3.1 Fast', 'veo-3.1-lite-generate-preview': 'Veo 3.1 Lite' };
   const CREDITS = { 'seedream-5-pro': 75, 'seedream-5-lite': 50, 'gemini-2-5-flash': 20, 'gpt-image-2': 60 }; // one image on Magnific

@@ -627,6 +627,14 @@ async function campaignEdit(deps: Deps, who: Who, args: Json) {
   const prompt = pinsPrompt(req.note, req.pins);
   const base = { created_by: who.uid, action: 'image', source: 'campaign', label: line(t.label + ' · تعديل', 200) };
   const st = stamp(deps);
+  // Safwat 7 Dec («حل المشاكل اللي انت قولت عليها»): a piece on a campaign tool is edited with that tool — the image itself its one
+  // reference (a model of the tool that takes references), priced and capped like its «ولّد»; the Space (made there) and an old
+  // campaign keep the image API's edit as before
+  const pick = imagePickOf(t); const editPick = pick && pick.tool !== 'space' ? editPickOf(pick) : null;
+  if (editPick) {
+    const size = req.size ?? sizeOf(t.size ?? '') ?? sizeOf(DEFAULT_SIZE)!;
+    return await campaignImage(deps, who, req, t, editPick, prompt, { refs: [] }, size, (ext: string) => campaignGenPath(req.campaignId, req.piece, req.slide, st, ext, true), base, null, image);
+  }
   return await runImages(deps, base, req.model, 1,
     (prov, m) => prov.edit({ model: m, op: 'instruction', prompt, image, imageUrl: null, options: {} }),
     (img) => upload(deps.db, MKT_BUCKET, campaignGenPath(req.campaignId, req.piece, req.slide, st, extOf(img.mime), true), img), 'campaign', 'post');
@@ -1664,6 +1672,13 @@ function chainRef(t: Json): string | null {
 }
 const PANO_NOTE = (n: number) => ` One wide seamless panorama made to be cut into ${n} equal side-by-side slides: the scene flows across the cuts with no frame, border or gap, the key subject never on a cut line, and each part still a good picture alone.`;
 const CHAIN_NOTE = ' The first reference image is the previous slide of this carousel: keep its place, light, palette and product exactly and continue its story.';
+const EDIT_NOTE = ' The reference image is the image being edited: change only what is asked above and keep everything else of it exactly the same — the product, the words, the layout, the colors and the framing.';
+// an edit needs a model of the piece's tool that takes a reference: its own when it does, else the tool's first that does (null = none)
+function editPickOf(pick: IPick): IPick | null {
+  const own = IT.model(pick.tool, pick.model); if (own && own.refs > 0) return pick;
+  const alt = IT.modelsFor(pick.tool, 'ref')[0]; if (!alt) return null;
+  return { ...pick, model: alt.id, res: IT.resOf(pick.tool, alt.id, pick.res) };
+}
 const TEXT_NOTE = ' A designed social post: the Arabic words given above are written clearly and correctly in the image as the main element.';
 // Magnific's arguments for images_generate (the account's model, its ratio and resolution, the references as creations)
 function mgImageArgs(pick: IPick, prompt: string, size: string, refIds: string[], pano: number | null, folder: string | null): Json {
@@ -1700,16 +1715,17 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
   if (!who.mkt) return json(401, { error: 'unauthorized' });
   const parsed = parseCampaign(args); if ('error' in parsed) return json(400, parsed);
   const req = parsed.req; const got = await campaignTargetOf(deps, req); if ('error' in got) return got.error;
-  const t = got.t as Json; const pick = imagePickOf(t); const cfg = await settingsOf(deps);
+  const t = got.t as Json; const cfg = await settingsOf(deps); const edit = args.edit === true;
+  const pick0 = imagePickOf(t); const pick = pick0 && edit && pick0.tool !== 'space' ? editPickOf(pick0) : pick0; // «تعديل»: the image its one reference
   if (!pick) return json(200, { result: 'ok', tool: null });
-  const pano = args.pano === true && t.kind === 'كاروسيل' && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null;
+  const pano = !edit && args.pano === true && t.kind === 'كاروسيل' && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null;
   const size = String(t.size || DEFAULT_SIZE);
   if (pick.tool === 'space') return json(200, { result: 'ok', tool: 'space', unit: 'free', amount: 0 });
   if (pick.tool === 'openai' || pick.tool === 'gemini') return json(200, { result: 'ok', tool: pick.tool, model: pick.model, unit: 'usd', amount: IT.model(pick.tool, pick.model).usd ?? null });
   if (pick.tool === 'magnific') {
     if (!deps.bridge) return json(503, { error: 'not_configured', configured: false });
     let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
-    const inp = await campaignInputs(deps, req.campaignId, t); const n = (await imageRefFiles(deps, req.campaignId, t, inp)).length;
+    const n = edit ? 1 : (await imageRefFiles(deps, req.campaignId, t, await campaignInputs(deps, req.campaignId, t))).length;
     const a = mgImageArgs(pick, 'quote', size, Array.from({ length: n }, (_, i) => MG_PH.start + i), pano, null);
     try {
       const d = await deps.bridge.callTool(token, 'simulate_cost', { tool: 'images_generate', arguments: a }) as Json;
@@ -1720,7 +1736,7 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
   }
   if (pick.tool === 'higgsfield') {
     if (!hfOn(deps)) return json(503, { error: 'not_configured', configured: false, provider: 'higgsfield' });
-    const body = hfImageInput(pick, 'quote', size, [], pano);
+    const body = hfImageInput(pick, 'quote', size, edit ? ['https://d8j0ntlcm91z4.cloudfront.net/edit.png'] : [], pano); // the edit's one reference (only its count reaches the price)
     let amount: number | null = null;
     if (body) { try { amount = await deps.higgsfield!.estimate(pick.model, body); } catch { amount = null; } } // not documented for images: no price = the reserve, said so
     const upto = amount == null;
@@ -1761,11 +1777,11 @@ async function hfImageWait(deps: Deps, runId: number, reqId: string, path: strin
   return json(200, { result: 'pending', run_id: runId, provider: 'higgsfield' });
 }
 // the image of a post / carousel made with its campaign tool (phase ي2) — called by campaign() when the piece names one
-async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPick, prompt: string, inp: { refs: Ref[] }, size: { w: number; h: number }, pathOf: (ext: string) => string, base: Json, pano: number | null): Promise<Response> {
+async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPick, prompt: string, inp: { refs: Ref[] }, size: { w: number; h: number }, pathOf: (ext: string) => string, base: Json, pano: number | null, edit: Ref | null = null): Promise<Response> {
   const cfg = await settingsOf(deps); const sz = String(t.size || DEFAULT_SIZE);
-  const note = (pick.type === 'chain' && chainRef(t) ? CHAIN_NOTE : '') + (pick.type === 'text' ? TEXT_NOTE : '') + (pano ? PANO_NOTE(pano) : '');
-  const full = prompt + note + styleOf(cfg.rules, 'post');
-  const refs = await imageRefFiles(deps, req.campaignId, t, inp);
+  const note = edit ? EDIT_NOTE : (pick.type === 'chain' && chainRef(t) ? CHAIN_NOTE : '') + (pick.type === 'text' ? TEXT_NOTE : '') + (pano ? PANO_NOTE(pano) : '');
+  const full = prompt + note + (edit ? '' : styleOf(cfg.rules, 'post'));
+  const refs = edit ? [edit] : await imageRefFiles(deps, req.campaignId, t, inp);
   if (pick.tool === 'space') return json(409, { error: 'space' });
   if (pick.tool === 'openai' || pick.tool === 'gemini') {
     const mo = IT.model(pick.tool, pick.model); const prov = deps.providers?.[pick.tool];
@@ -1830,9 +1846,9 @@ async function campaignFetch(deps0: Deps, who: Who, args: Json) {
   const id = Number(args.run_id); if (!Number.isInteger(id) || id <= 0) return json(400, { error: 'bad_request', field: 'run_id' });
   const { data: r } = await deps.db.from('ai_runs').select('id, created_by, status, output, credits, cost_usd, model, tool, source').eq('id', id).maybeSingle();
   // a run held on a tool's credits cap is written by ai_video_credits_start with source «video» (its cap's own — 0187), so the run is the
-  // member's and its kept path one of a campaign's made images (gen- / end-), whatever its source says
+  // member's and its kept path one of a campaign's made images (gen- / end- / edit-), whatever its source says
   const kept = isObj(r) && isObj(r.output) ? (typeof r.output.path === 'string' ? r.output.path : Array.isArray(r.output.paths) ? r.output.paths[0] : null) : null;
-  const madePath = typeof kept === 'string' && /^[0-9a-f-]{36}\/(gen|end)-[A-Za-z0-9._-]+$/.test(kept);
+  const madePath = typeof kept === 'string' && /^[0-9a-f-]{36}\/(gen|end|edit)-[A-Za-z0-9._-]+$/.test(kept);
   if (!isObj(r) || r.created_by !== who.uid || !(r.source === 'campaign' || (r.source === 'video' && madePath))) return json(404, { error: 'not_found' });
   if (r.status !== 'pending' || !isObj(r.output)) return json(409, { error: 'closed', status: r.status, path: isObj(r.output) && Array.isArray(r.output.paths) ? r.output.paths[0] : null });
   const o: Json = r.output; const path = typeof o.path === 'string' ? o.path : null; const ref = typeof o.ref === 'string' ? o.ref : null;

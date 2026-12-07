@@ -2427,3 +2427,22 @@ Deno.test('phase ي2 (security review): Higgsfield with no price holds its reser
   assertEquals([f.body.result, f.body.test], ['ok', undefined]);
   assert(B.B.bridge.calls.some((c: any) => c.name === 'creations_wait' && c.accessToken === 'at-1'), 'the real bridge asked');
 });
+
+Deno.test('Safwat 7 Dec: «تعديل» on a piece of a campaign tool = that tool — the image its one reference, the edit note, a refs model of the tool, priced with edit: true, on the images\' own cap; the Space and an old campaign on the image API', async () => {
+  const s = imgSeed({ tool: 'magnific', model: NB, type: 'ref' }); s.mkt_campaigns[0].state.pieces[0].img = CMP + '/gen-P1-old.png';
+  const A = imgMount(s);
+  const q = await icall(A.deps, 'image_quote', { edit: true });
+  assertEquals([q.res.status, q.body.tool, q.body.amount], [200, 'magnific', 55], JSON.stringify(q.body));
+  assertEquals(A.B.bridge.calls.filter((c: any) => c.name === 'simulate_cost').at(-1).args.arguments.references.length, 1, 'the image being edited — its one reference');
+  const r = await icall(A.deps, 'campaign_edit', { note: 'خلي المخدة بيج', pins: [{ x: 40, y: 40, text: 'الزرار هنا' }] });
+  assertEquals([r.res.status, r.body.result], [200, 'ok'], JSON.stringify(r.body));
+  assert(/\/edit-P1-/.test(r.body.path), r.body.path);
+  const gen = A.B.bridge.calls.find((c: any) => c.name === 'images_generate');
+  assertEquals(gen.args.references.length, 1); assert(gen.args.prompt.includes('the image being edited'), 'the edit note');
+  assertFalse(A.asked.length > 0, 'the image API never asked');
+  const run = A.db.rows('ai_runs').at(-1); assertEquals([run.tool, run.label], ['magnific_img', 'بوست 1 · تعديل']);
+  // an old campaign (no tool): the image API's edit as before
+  const O = setup({ seed: (() => { const x: any = structuredClone(MKT_SEED); x.mkt_campaigns[0].state.pieces[0].img = CMP + '/gen-P1-old.png'; return x; })(), storage: { ...MKT_FILES }, replies: [{ images: [img()], credits: 60 }] });
+  const o = await call(O.deps, { action: 'campaign_edit', campaign_id: CMP, piece: 'P1', note: 'بيج' }, 'jwt-mkt');
+  assertEquals([o.res.status, O.asked.length], [200, 1], JSON.stringify(o.body));
+});

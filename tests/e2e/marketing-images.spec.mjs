@@ -238,3 +238,30 @@ test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصط�
   await pgS.getByRole('tab', { name: 'صور المنتجات' }).click();
   await expect(pgS).toContainText('قواعد اللقطات');
 });
+
+test('Safwat 7 Dec: «تعديل على الصورة» on a piece of a campaign tool = that tool — its price from the tool (edit: true) before «ولّد بالتعديل», the edit-… image back on its piece', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  await openMarketing(page);
+  await newCampaign(page);
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'magnific');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await pg(page).locator('[data-cw-gen="P1"]').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect.poll(() => piece('P1').img || '').toMatch(/\/gen-P1-/);
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  await pg(page).locator('[data-cw-edit="بوست 1"]').click();
+  const dlg = page.locator('.modal[role=dialog]').last();
+  await expect(dlg.locator('[data-cw-regen]')).toHaveText(/^ولّد بالتعديل$/); // no API credits on a tool's piece
+  await dlg.locator('[data-pin-stage]').click({ position: { x: 40, y: 40 } });
+  await dlg.locator('#pin-t-0').fill('خلي المخدة لونها بيج');
+  await dlg.locator('[data-cw-regen]').click();
+  const q = page.locator('.modal[role=dialog] [data-cw-it-quote="magnific"]');
+  await expect(q).toBeVisible(); await expect(q).toContainText('سقف صور الكامبينات');
+  expect(mock.mkt.imgQuotes.at(-1)).toMatchObject({ piece: 'P1', tool: 'magnific', edit: true });
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect.poll(() => piece('P1').img || '').toMatch(/\/edit-P1-/);
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign_edit').at(-1)).toMatchObject({ tool: 'magnific', piece: 'P1' });
+  await expect(toast(page)).toContainText('بالتعديل');
+});

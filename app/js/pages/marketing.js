@@ -440,11 +440,11 @@
         Button({ type: 'primary', label: 'احفظ', attrs: { 'data-cw-itp-ok': '' }, onClick: () => { if (!o.tool) { K.toast('اختار أداة مربوطة', 'error'); return; } if (o.tool === m.tool && o.model === m.model && (o.res || null) === (m.res || null)) { delete p.tool; delete p.res; p.model = m.model; } else { p.tool = o.tool; p.model = o.model; p.res = o.res; } p.approved = false; persist(0); md.close(); R(); } })].filter(Boolean) });
   }
   // the cost before «ولّد» (decision 14): the tool's own price for one image, times the images; a test campaign spends nothing
-  async function ipay(p, slide, what, n, run, pano) {
+  async function ipay(p, slide, what, n, run, pano, edit) {
     if (camp.test) { run(); return; }
     if (!(await ensureCampaign())) return; persist(0);
     const x = ipick(p); if (x && x.tool === 'space') { run(); return; }
-    const q = await MK().imageQuote(camp.id, { piece: p.id, slide, pano: pano === true });
+    const q = await MK().imageQuote(camp.id, { piece: p.id, slide, pano: pano === true, edit: edit === true });
     if (!q.ok) { K.toast(q.message, 'error'); return; }
     if (q.test) { run(); return; }
     const I = ITL(); const t = I.tool(q.tool) || { name: q.tool, short: q.tool }; const md = I.model(q.tool, q.model);
@@ -1537,6 +1537,9 @@
     const before = { title: t.title || '', sub: t.sub || '', badge: t.badge || '' };
     const m = U.Modal({ title: 'تعديل على الصورة — ' + label, body: [], footer: [] }); m.el.classList.add('wide');
     const n = W.imgRate(IMGM(), p.model);
+    // Safwat 7 Dec: a piece on a campaign tool is edited with that tool (its price from the tool before «ولّد»); the Space and an old
+    // campaign on the image API's credits as before
+    const onTool = (() => { const x = ipick(p); return !!x && x.tool !== 'space'; })();
     const draw = () => {
       const stage = h('div', { class: 'cw-pin-stage' + (adding ? ' adding' : ''), 'data-pin-stage': '', role: 'application', 'aria-label': 'الصورة — دوس في أي مكان تحط تعليق' }, pv(t.img, vcls(p)),
         pins.map((x, i) => h('button', { type: 'button', class: 'cw-pin', style: 'inset-inline-start:' + (100 - x.x) + '%;top:' + x.y + '%', 'aria-label': 'تعليق ' + (i + 1) + (x.text ? ': ' + x.text : ''), 'data-pin': String(i + 1), onClick: (e) => { e.stopPropagation(); const f = document.getElementById('pin-t-' + i); if (f) f.focus(); } }, String(i + 1))));
@@ -1555,25 +1558,28 @@
     // a changed headline / subheadline / badge goes into the instruction (the text is in the image)
     const textNote = () => [['العنوان الرئيسي', 'title'], ['العنوان الفرعي', 'sub'], ['البادج', 'badge']].filter(([, k]) => (t[k] || '') !== before[k]).map(([l, k]) => (t[k] ? l + ' بقى «' + t[k] + '»' : 'شيل ' + l)).join('، ');
     m.setFooter(Button({ label: 'إلغاء', onClick: () => m.close() }), h('span', { class: 'grow' }), Button({ label: 'احفظ بس', onClick: () => { keep(); m.close(); R(); } }),
-      Button({ type: 'primary', icon: 'sparkle', label: 'ولّد بالتعديل‏ · ' + K.n0(n) + ' كريديت', attrs: { 'data-cw-regen': '' }, disabled: !can().create, onClick: () => {
+      Button({ type: 'primary', icon: 'sparkle', label: 'ولّد بالتعديل' + (camp.test ? '‏ · اختبار' : onTool ? '' : '‏ · ' + K.n0(n) + ' كريديت'), attrs: { 'data-cw-regen': '' }, disabled: !can().create, onClick: () => {
         keep(); const extra = textNote(); const all = [note.trim(), extra].filter(Boolean).join(' — ');
         if (!all && !t.pins.length) { K.toast('حط تعليق على الصورة أو اكتب التعديل الأول', 'error'); return; }
         m.close();
-        pay('تعديل ' + label, n, async () => {
+        const go = async () => {
           const key = busyKey(p, slide); camp.busy[key] = true; R();
           const r = await MK().edit(camp.id, { piece: p.id, slide, model: IMGM().some((m) => m.id === p.model) ? p.model : W.DEFAULT_MODEL, note: all, pins: t.pins });
           delete camp.busy[key];
+          if (!r.ok && r.reason === 'pending') { p.pend = p.pend || {}; p.pend[pendKey(slide)] = r.runId; persist(0); K.toast(r.message, 'info'); R(); return; }
           if (!r.ok) { K.toast(r.message, 'error'); R(); return; }
           t.img = r.path; t.v = (t.v || 1) + 1; t.pins = []; t.approved = false; if (t !== p) p.approved = false;
           persist(0); K.toast('اتعملت نسخة ' + t.v + ' بالتعديل — راجعها', 'success'); R();
-        });
+        };
+        if (onTool) ipay(p, slide, 'تعديل ' + label, 1, go, false, true); else pay('تعديل ' + label, n, go);
       } }));
   }
   const okBtns = (p, slide, label) => { const t = slide == null || slide < 0 ? p : p.slides[slide]; const ok = !!t.approved;
     return h('div', { class: 'acts-inline start' }, ok ? Tag('success', 'اتوافق') : null,
       ok ? Button({ size: 'sm', label: 'رجّع للتعديل', onClick: () => { t.approved = false; if (t !== p) p.approved = false; persist(0); R(); } })
         : Button({ type: 'primary', size: 'sm', icon: 'check', label: 'موافقة', disabled: !t.img, attrs: { 'data-cw-ok': label }, onClick: () => { t.approved = true; persist(0); R(); } }),
-      Button({ size: 'sm', icon: 'edit', label: 'تعديل على الصورة', disabled: !t.img || !can().create, attrs: { 'data-cw-edit': label }, onClick: () => editRegen(p, slide, label) })); };
+      Button({ size: 'sm', icon: 'edit', label: 'تعديل على الصورة', disabled: !t.img || !can().create, attrs: { 'data-cw-edit': label }, onClick: () => editRegen(p, slide, label) }),
+      fetchBtn(p, slide == null ? null : slide)); }; // an edit the tool had not finished — «هات الصورة» here too
   function reviewPost(p) {
     const ctx = { piece: p.id, slide: null }; const busy = camp.busy[busyKey(p, null)];
     return h('section', { class: 'card cw-piece cw-rev' + (p.approved ? ' ok' : ''), 'data-cw-rev': p.id }, h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, p.kind + ' ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, szName(p.size)), h('span', null, mdlName(p.model))), p.v > 1 ? Tag('gold', 'نسخة ' + p.v) : null),

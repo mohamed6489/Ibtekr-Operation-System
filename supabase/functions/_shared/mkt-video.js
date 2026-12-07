@@ -203,14 +203,20 @@ export function ttsArgs({ text, voice, folder }) {
   return out;
 }
 export const MUSIC_TYPES = Object.freeze(['دافية هادية', 'شرقي حديث', 'مبهجة', 'سينمائي']);
+// Safwat 7 Dec: «أخرى» = the member writes the style himself (a prompt, 3–300 characters, no «<>») — wrapped as background music
+export const MUSIC_OTHER = 'أخرى';
+export const MUSIC_PROMPT_MAX = 300;
+export const musicPrompt = (v) => { if (typeof v !== 'string') return null; const t = v.replace(/\s+/g, ' ').trim(); return t.length >= 3 && t.length <= MUSIC_PROMPT_MAX && !/[<>]/.test(t) ? t : null; };
 const MUSIC_EN = { 'دافية هادية': 'warm, calm acoustic background music, soft guitar and light percussion, cozy home feeling, slow tempo, instrumental, no vocals',
   'شرقي حديث': 'modern Arabic oriental background music, oud and soft electronic beat, tasteful and contemporary, medium tempo, instrumental, no vocals',
   'مبهجة': 'cheerful upbeat background music, bright and playful, hand claps and light synth, medium-fast tempo, instrumental, no vocals',
   'سينمائي': 'cinematic emotional background music, strings and piano, building slowly, elegant, instrumental, no vocals' };
 /** audio_music_generate arguments (Lyria 3, 30 s): the type's prompt, for a short product video. */
-export function musicArgs({ type, folder }) {
+export function musicArgs({ type, prompt, folder }) {
+  const own = type === MUSIC_OTHER ? musicPrompt(prompt) : null;
   const t = MUSIC_TYPES.includes(type) ? type : MUSIC_TYPES[0];
-  const out = { prompt: MUSIC_EN[t] + ', for a 15–30 second social media product video, loopable', model: 'google-lyria-3' };
+  const style = own ? 'background music in this style: ' + own + ' — instrumental, no vocals' : MUSIC_EN[t];
+  const out = { prompt: style + ', for a 15–30 second social media product video, loopable', model: 'google-lyria-3' };
   if (folder) out.folderReference = folder;
   return out;
 }
@@ -237,7 +243,7 @@ export const videoPath = (campaignId, piece, part, stamp, ext) => `${campaignId}
 export const videoPathOk = (campaignId, path) => typeof path === 'string' && new RegExp('^' + campaignId + '/vid-V[0-9]{1,2}-[a-z0-9]{1,8}-[A-Za-z0-9_-]{1,40}\\.(mp4|mp3|m4a|wav)$', 'i').test(path);
 export const MEDIA_EXT = { 'video/mp4': 'mp4', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav' };
 
-/** The video actions' bodies → { req } | { error, field }. action: clip { scene } | voice { voice, text } | music { type } | assemble | poll | upload { path, role } | cancel { job }. */
+/** The video actions' bodies → { req } | { error, field }. action: clip { scene } | voice { voice, text } | music { type, prompt? } | assemble | poll | upload { path, role } | cancel { job }. */
 export function parseVideo(action, b) {
   if (!isObj(b)) return bad('body');
   const campaignId = typeof b.campaign_id === 'string' && UUID.test(b.campaign_id) ? b.campaign_id.toLowerCase() : null; if (!campaignId) return bad('campaign_id');
@@ -246,7 +252,8 @@ export function parseVideo(action, b) {
   if (action === 'clip') { const s = b.scene; if (s != null && !(Number.isInteger(s) && s >= 0 && s < MAX_SCENES)) return bad('scene'); req.scene = s == null ? null : s; }
   else if (action === 'voice') { if (!VOICES.some((v) => v.id === b.voice)) return bad('voice'); req.voice = b.voice; req.text = paras(b.text, MAX_VOICE_TEXT); if (!req.text) return bad('text');
     if (b.via != null && b.via !== 'eleven' && b.via !== 'magnific') return bad('via'); req.via = b.via ?? null; } // the tool the member picked for it (video tools decision 4)
-  else if (action === 'music') { if (!MUSIC_TYPES.includes(b.type)) return bad('type'); req.type = b.type; }
+  else if (action === 'music') { if (b.type === MUSIC_OTHER) { const t = musicPrompt(b.prompt); if (!t) return bad('prompt'); req.type = MUSIC_OTHER; req.prompt = t; }
+    else { if (!MUSIC_TYPES.includes(b.type)) return bad('type'); req.type = b.type; } }
   else if (action === 'upload') { if (!videoPathOk(campaignId, b.path)) return bad('path'); if (!['voice', 'music'].includes(b.role)) return bad('role'); req.path = b.path; req.role = b.role; }
   else if (action === 'quote') { // the cost of the clips before «ولّد» (video tools decision 5): the scenes asked, else all of them
     if (b.scenes != null && !(Array.isArray(b.scenes) && b.scenes.length <= MAX_SCENES && b.scenes.every((k) => Number.isInteger(k) && k >= 0 && k < MAX_SCENES))) return bad('scenes');

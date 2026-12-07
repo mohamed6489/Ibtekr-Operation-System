@@ -3470,3 +3470,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-11.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-11.tar.gz && cd wa-bridge && sudo bash setup.sh`.
 3. **التأكد:** `sudo docker compose logs | grep starting` ← `"version":"1.2.3"`؛ وصورة تتبعت مرة = رسالة واحدة ورد آلي واحد، وبعد ثواني ملف الـ HD جنب الأول (قراية): `select meta ? 'hd_path' from cs_messages where kind = 'in' and meta->>'kind' = 'image' order by created_at desc limit 1;` ← `true` (الملف الأول فاضل زي ما هو في `media_path`).
 4. **الرجوع:** `wa-bridge-10.tar.gz` بنفس الأمر.
+
+#### 2.7.236 الشات ثابت — من غير رعشة ومن غير «[صورة]» قبل الصورة (صفوت 7 ديسمبر)
+الخطة `docs/superpowers/plans/2026-12-07-cs-chat-steady.md`. **مافيش migration ولا Edge Function** — `app/js/adapter/cs.js` والكتلة 20.
+1. **الدمج** (workflow «Deploy» بينشر `app/`)، وكل عضو فاتح صندوق الرسايل يعمل رفريش مرة.
+2. **التأكد:** رسالة تيجي والشات مفتوح = الشات مايطلعش لفوق وينزل؛ وصورة من رقم QR = تظهر الصورة على طول من غير «[صورة]» قبلها (بعد ثواني من وصولها).
+3. **الرجوع:** revert للـ commit.

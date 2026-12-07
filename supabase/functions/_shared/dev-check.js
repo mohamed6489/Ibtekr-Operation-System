@@ -16,6 +16,9 @@ export const DEV_MAX = 15; // notes in one run (the worst first)
 export const SPEED_MIN = 50; // the lowest mobile PageSpeed score that is not a problem
 export const SYNC_IN_MIN = 3; // failures of one sync part from the site before it is a problem (one failed write by the team is one)
 export const HTTP_MIN = 5; // the scheduler's failed calls to our functions before it is a problem
+export const BUSY_MIN = 3; // minutes the scheduler could not start its jobs («job startup timeout») before it is a problem — one minute is a blip
+export const BUSY_CODE = 15; // … and from these many it is the code's to look at (what reads the database that hard)
+const STARTUP = /^job startup timeout/i;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const line = (v, n) => String(v ?? '').replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -24,6 +27,28 @@ const ms = (v) => { const t = Date.parse(String(v || '')); return Number.isFinit
 const ago = (at, now) => { const t = ms(at); return t == null ? '' : 'من ' + waitLabel((now - t) / 60000); };
 const iso = (at) => { const t = ms(at); return t == null ? '' : new Date(t).toISOString().slice(0, 16) + 'Z'; };
 const times = (n) => (n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : n + ' مرات');
+
+/**
+ * The scheduled jobs' failures split (0235 — Safwat 6 Dec): a job pg_cron could not even start («job startup timeout» — the database had no
+ * room for its worker that minute, every job of the minute alike) is not that job's fault. → { jobs: [{ name, runs, failed, real, realAt,
+ * realMsg }] (real = its own errors only), busy: { n, minutes, first, last } (the minutes the database was that busy, all jobs together) }.
+ * Before 0235 dev_cron_health has no `startup` / `busy`: a job whose last failure says so is taken as all of them, and the minutes as the
+ * most any one job lost (each runs at most once a minute).
+ */
+export function cronSplit(cron) {
+  const c = isObj(cron) ? cron : {}; const jobs = []; let n = 0; let most = 0; let first = null; let last = null;
+  for (const j of Array.isArray(c.jobs) ? c.jobs : []) {
+    if (!isObj(j)) continue; const failed = Number(j.failed) || 0; const known = j.startup != null;
+    const startup = Math.min(failed, known ? Number(j.startup) || 0 : (STARTUP.test(String(j.msg || '')) ? failed : 0));
+    const real = failed - startup; n += startup; most = Math.max(most, startup);
+    if (startup && !known && j.last_failed_at) { if (!first || String(j.last_failed_at) < first) first = String(j.last_failed_at); if (!last || String(j.last_failed_at) > last) last = String(j.last_failed_at); }
+    jobs.push({ name: j.name, runs: Number(j.runs) || 0, failed, real,
+      realAt: known ? (j.last_real_at || null) : (real ? j.last_failed_at || null : null), realMsg: known ? (j.real_msg || '') : (real ? j.msg || '' : '') });
+  }
+  const b = isObj(c.busy) ? c.busy : null;
+  const busy = b ? { n: Number(b.n) || 0, minutes: Number(b.minutes) || 0, first: b.first || null, last: b.last || null } : { n, minutes: most, first, last };
+  return { jobs, busy };
+}
 
 /** Is the check due now? From DEV_HOUR Cairo, once a day (`last` = the day of the last run). */
 export function devDue(cairo, last) {
@@ -53,6 +78,7 @@ const CRASH = {
   ReferenceError: ['الكود بينادي حاجة مش موجودة (اسم غلط أو ملف ماتحمّلش).', 'نصلّح الاسم أو ترتيب تحميل الملفات.'],
   SyntaxError: ['ملف اتنشر فيه غلط في الكتابة أو داتا مش مفهومة.', 'نصلّح الملف وننشره تاني.'],
   RangeError: ['رقم أو تاريخ برّه الحدود اللي الكود مستنيها.', 'نحط حد للقيمة دي في الكود.'],
+  LoadError: ['ملف من ملفات السيستم ماوصلش للمتصفح (النت كان ضعيف، أو وقت ما نسخة جديدة كانت بتتنشر) — مش غلط في الكود.', 'الكارت بيقول للعضو «اعمل رفريش» وبيرجع زي ما هو. لو اتكرر لنفس الملف كتير ابعتهولي.'],
   blank: ['الصفحة فضيت — حاجة وقّفت الرسم قبل ما يخلص.', 'نشوف سجل الأخطاء ساعتها والصفحة اللي كان فيها.'],
 };
 const crashOf = (kind) => CRASH[kind] || ['خطأ في الكود وهو شغّال على الشاشة.', 'نشوف السطر ده ونصلّحه.'];
@@ -61,6 +87,7 @@ const crashOf = (kind) => CRASH[kind] || ['خطأ في الكود وهو شغّ�
 function syncCause(text) {
   const t = String(text || '');
   if (/\b(401|403)\b|unauthor|forbidden|invalid_username|consumer/i.test(t)) return { cause: 'مفاتيح الموقع (WooCommerce) اتغيّرت أو اتلغت، أو الصلاحية بتاعتها اتقللت.', fix: 'اعمل مفاتيح جديدة من ووكومرس وحطها في الإعدادات › الربط بالمنصات › WooCommerce.', code: false, where: 'الإعدادات › الربط بالمنصات' };
+  if (/DbError|statement timeout|canceling statement/i.test(t)) return { cause: 'قاعدة بيانات السيستم نفسها كانت مشغولة وقتها فالكتابة اتقطعت — مش الموقع.', fix: 'المزامنة بتعيد لوحدها في التشغيلة الجاية. لو اتكررت نشوف إيه اللي بيتقل على قاعدة البيانات.', code: true };
   if (/\b(5\d\d)\b|timeout|timed out|network|ECONN|fetch failed|gateway/i.test(t)) return { cause: 'الموقع كان واقع أو بطيء جدًا وقت المحاولة (مشكلة في الاستضافة غالبًا).', fix: 'المزامنة بتعيد لوحدها في التشغيلة الجاية. لو فضلت تتكرر بص على الاستضافة (Hostinger) — الضغط على السيرفر أو إضافة بتقيّل الموقع.', code: false, where: 'لوحة الاستضافة' };
   if (/\b(400|404|409|422)\b|invalid|rest_/i.test(t)) return { cause: 'الموقع رفض البيانات اللي اتبعتت — شكلها مش زي ما هو مستنيه.', fix: 'نشوف الحقل اللي اترفض ونظبط الكود اللي بيبعته.', code: true };
   return { cause: 'خطأ من السيستم نفسه وهو بيكلّم الموقع.', fix: 'نقرا نص الخطأ ونصلّح مكانه.', code: true };
@@ -109,9 +136,9 @@ export function devNotes(input) {
     for (const e of g.values()) {
       const [cause, fix] = crashOf(e.kind); const file = e.where ? e.where.split(':')[0] : '';
       out.push(note('problem', 'crash:' + key(e.kind + '@' + e.where),
-        (e.kind === 'blank' ? 'صفحة فضيت على الشاشة' : 'خطأ على الشاشة' + (file ? ' في «' + file + '»' : '')) + ' — ' + times(e.n),
-        { what: (e.kind === 'blank' ? 'الشاشة فضيت' : 'طلع خطأ ' + e.kind) + ' لـ ' + (e.people.size || 1) + ' من الفريق، ' + times(e.n) + ' في آخر 24 ساعة.',
-          when: ago(e.first, now) + ' — آخر مرة ' + ago(e.last, now), cause, fix, code: true,
+        (e.kind === 'blank' ? 'صفحة فضيت على الشاشة' : e.kind === 'LoadError' ? 'ملف ماتحمّلش عند الفريق' + (file ? ': «' + file + '»' : '') : 'خطأ على الشاشة' + (file ? ' في «' + file + '»' : '')) + ' — ' + times(e.n),
+        { what: (e.kind === 'blank' ? 'الشاشة فضيت' : e.kind === 'LoadError' ? 'ملف من السيستم ماتحمّلش' : 'طلع خطأ ' + e.kind) + ' لـ ' + (e.people.size || 1) + ' من الفريق، ' + times(e.n) + ' في آخر 24 ساعة.',
+          when: ago(e.first, now) + ' — آخر مرة ' + ago(e.last, now), cause, fix, code: e.kind !== 'LoadError', where: 'اعمل رفريش',
           tech: ['app.crash · ' + e.kind + (e.where ? ' at ' + e.where : ' (blank page)') + ' · ' + e.n + 'x · ' + (e.people.size || 1) + ' member(s)',
             'first ' + iso(e.first) + ' · last ' + iso(e.last), 'source: activity_log action=app.crash (new_value.kind / new_value.at)'] }, 10 + e.n));
     }
@@ -145,12 +172,27 @@ export function devNotes(input) {
   } else keep.push(DEV_PREFIX + 'sync:');
   // 3) the scheduled jobs (pg_cron) and the scheduler's calls to our functions (pg_net)
   if (isObj(x.cron)) {
-    for (const j of Array.isArray(x.cron.jobs) ? x.cron.jobs : []) {
-      if (!isObj(j) || !(Number(j.failed) > 0)) continue; const name = line(j.name, 60);
-      out.push(note('problem', 'cron:' + key(name), 'مهمة «' + name + '» اللي بتشتغل لوحدها فشلت ' + times(Number(j.failed)),
-        { what: 'المهمة المجدولة «' + name + '» فشلت ' + times(Number(j.failed)) + ' من ' + Number(j.runs || 0) + ' تشغيلة في آخر 24 ساعة' + (j.msg ? ' — «' + line(j.msg, 100) + '»' : '') + '.',
-          when: j.last_failed_at ? 'آخر مرة ' + ago(j.last_failed_at, now) : '', cause: 'المهمة نفسها بترجع خطأ — غالبًا دالة اتغيّرت أو سر ناقص.', fix: 'نشوف رسالة الخطأ ونصلّح الدالة أو المهمة.', code: true,
-          tech: ['pg_cron job ' + name + ' · failed ' + Number(j.failed) + '/' + Number(j.runs || 0) + ' in 24h · last failed ' + iso(j.last_failed_at), j.msg ? 'return_message: ' + line(j.msg, 160) : '', 'source: dev_cron_health() (cron.job_run_details)'].filter(Boolean) }, 40 + Number(j.failed)));
+    const { jobs, busy } = cronSplit(x.cron);
+    // the database too busy for the scheduler to start its jobs (0235): one note for all of them; a one-minute blip says nothing
+    if (busy.minutes >= BUSY_MIN) {
+      const heavy = busy.minutes >= BUSY_CODE;
+      out.push(note('problem', 'cron:busy', 'قاعدة البيانات كانت مشغولة ' + busy.minutes + ' دقيقة — المهام اللي بتشتغل لوحدها ماقدرتش تبدأ',
+        { what: 'المهام المجدولة ماقدرتش تبدأ ' + times(busy.n) + ' في ' + busy.minutes + ' دقيقة في آخر 24 ساعة — قاعدة البيانات ماكانش فيها مكان تشغّلها (كل المهام في نفس الدقايق). بعدها رجعت تشتغل لوحدها.',
+          when: busy.first ? ago(busy.first, now) + (busy.last ? ' — لحد ' + ago(busy.last, now) : '') : '',
+          cause: heavy ? 'ضغط كبير على قاعدة البيانات وقتها — حاجة في السيستم بتقرا كتير في نفس اللحظة (صفحة مفتوحة عند كذا حد بتعيد التحميل مع كل إشارة، أو مهمة تقيلة).' : 'ضغط قصير على قاعدة البيانات أو صيانة من Supabase.',
+          fix: heavy ? 'نشوف أكتر الاستعلامات اللي اشتغلت وقتها (Supabase › Reports › Database) ونخفّف اللي بيقرا كتير.' : 'مفيش حاجة تتعمل لو ماتكررتش. لو اتكررت كل يوم ابعتهالي.',
+          code: heavy, where: 'Supabase › Reports › Database',
+          tech: ['pg_cron «job startup timeout» · ' + busy.n + 'x in ' + busy.minutes + ' min (24h) · first ' + iso(busy.first) + ' · last ' + iso(busy.last),
+            'source: dev_cron_health().busy (0235) — every job of those minutes alike, so not the jobs\' own errors', 'next: Supabase query_logs postgres + pg_stat_statements around those times'] }, heavy ? 40 : 15));
+    }
+    for (const j of jobs) {
+      if (!(j.real > 0)) continue; const name = line(j.name, 60);
+      out.push(note('problem', 'cron:' + key(name), 'مهمة «' + name + '» اللي بتشتغل لوحدها فشلت ' + times(j.real),
+        { what: 'المهمة المجدولة «' + name + '» فشلت ' + times(j.real) + ' من ' + j.runs + ' تشغيلة في آخر 24 ساعة' + (j.realMsg ? ' — «' + line(j.realMsg, 100) + '»' : '') + '.',
+          when: j.realAt ? 'آخر مرة ' + ago(j.realAt, now) : '',
+          cause: /statement timeout|canceling statement/i.test(String(j.realMsg)) ? 'المهمة طوّلت أكتر من الوقت المسموح على قاعدة البيانات (ضغط وقتها أو استعلام تقيل).' : 'المهمة نفسها بترجع خطأ — غالبًا دالة اتغيّرت أو سر ناقص.',
+          fix: 'نشوف رسالة الخطأ ونصلّح الدالة أو المهمة.', code: true,
+          tech: ['pg_cron job ' + name + ' · failed ' + j.real + '/' + j.runs + ' in 24h (own errors; ' + (j.failed - j.real) + ' startup timeouts left out) · last ' + iso(j.realAt), j.realMsg ? 'return_message: ' + line(j.realMsg, 160) : '', 'source: dev_cron_health() (cron.job_run_details)'].filter(Boolean) }, 40 + j.real));
     }
     const http = isObj(x.cron.http) ? x.cron.http : {}; const n = Number(http.failed) || 0;
     if (n >= HTTP_MIN) {

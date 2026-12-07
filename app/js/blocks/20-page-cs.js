@@ -90,7 +90,30 @@
   }
   const st = { tpl: { sub: 'customers', cat: '', q: '' }, meta: null, wa: null, panel: true, fTags: [], fState: ['open'], tab: 'inbox', seg: 'customers', plat: 'all', view: 'all-open', sort: 'oldest', q: '', fChannel: '', fAgent: '', sel: { customers: null, vendors: null, comments: null, team: null }, fPost: '', mode: 'reply', draft: '', mobileChat: false, panelSheet: null, panelSheetIn: false,
     cust: { q: '', stage: '', tag: '', rating: '', prov: '', chan: '', problems: false, moods: [], provs: [], chans: [], sort: 'recent', seg: '', mode: 'filters', sheet: null, page: 1, picked: new Set() }, segs: { open: '', picked: new Set() }, wiz: null, campaign: null, recFilter: '' };
-  const R = () => { if (window.IBPages.current === 'cs') window.IBPages.render('cs'); };
+  // Safwat 7 Dec («في bug تهنيج زي رعشة في الشات» — docs/superpowers/plans/2026-12-07-cs-chat-steady.md): every redraw builds the chat
+  // again, and it used to start at its top and jump to its end a moment later — on every live signal. The place of the chat, of the
+  // list and of the customer's file is taken before the redraw and put back in the same task: a chat at its end stays at its end, one
+  // read higher up stays where it was (a message of ours takes it to its end), and a conversation just opened starts at its end
+  let logKeep = null;
+  const csBox = (sel) => { const m = document.getElementById('pg-cs'); return m ? m.querySelector(sel) : null; };
+  const logPlace = (log, k) => { const stay = k && k.id === log.dataset.conv && !k.end && k.mine === log.dataset.mine; log.scrollTop = stay ? k.top : log.scrollHeight; };
+  const R = () => {
+    if (window.IBPages.current !== 'cs') return;
+    const old = csBox('.cs-chat > .cs-msgs'); const list = csBox('.cs-items'); const file = csBox('.cs-panel');
+    const keep = old ? { id: old.dataset.conv, mine: old.dataset.mine, top: old.scrollTop, end: old.scrollHeight - old.scrollTop - old.clientHeight < 80 } : null;
+    const at = { list: list ? list.scrollTop : 0, file: file ? file.scrollTop : 0, conv: old ? old.dataset.conv : null };
+    logKeep = keep; try { window.IBPages.render('cs'); } finally { logKeep = null; }
+    const log = csBox('.cs-chat > .cs-msgs'); if (log) logPlace(log, keep);
+    const list2 = csBox('.cs-items'); if (list2 && at.list) list2.scrollTop = at.list;
+    const file2 = csBox('.cs-panel'); if (file2 && at.file && log && at.conv === log.dataset.conv) file2.scrollTop = at.file;
+  };
+  // Safwat 7 Dec («مش عايز اللي بين قوسين ده يظهر خالص … يحمل في ال backend و بعدين يظهر في الشات اول ما يحمل»): an incoming picture /
+  // voice note / video / sticker / file of a QR number lands as a row first («[صورة]») and its file seconds later. Until the file
+  // is on the server the message stays out of the chat and of the list's preview; one whose file never comes (view once, too big,
+  // a download that failed) shows as its text after two minutes
+  const FILE_WAIT_MS = 120000; let fileWaitT = null;
+  const fileLeft = (m, now) => { if (!m || m.t !== 'in' || !m.fileKind || m.inMedia || m.mediaId || (m.attachments && m.attachments.length)) return 0; const t = Date.parse(m.at || ''); const age = now - t; return Number.isFinite(t) && age < FILE_WAIT_MS && age > -FILE_WAIT_MS ? FILE_WAIT_MS - age : 0; };
+  const shownMsgs = (msgs) => { const now = Date.now(); return msgs.filter((m) => !fileLeft(m, now)); };
   // Safwat 29 Nov (docs/superpowers/plans/2026-11-29-cs-panel-sheet.md): under 1280px the customer's file has no room as a third column —
   // its toggle opens it as a sheet over the chat (css/mobile.css §42), closed by default and tied to its conversation (st.panelSheet = the
   // conversation's id: another conversation, «رجوع للقائمة» or one opened from outside = closed). From 1280px it is the column it always
@@ -142,7 +165,6 @@
   function Stars(n, label) { return h('span', { class: 'stars', role: 'img', 'aria-label': label || ('التقييم ' + n + ' من 5') }, [1, 2, 3, 4, 5].map((i) => h('i', { class: i <= n ? 'on' : '' }, Icon('star', 'sm')))); }
   function PlatIcon(p, cls) { return h('span', { class: 'plat plat-' + p + (cls ? ' ' + cls : ''), title: PL[p] ? PL[p][0] : p }, Icon(PL[p] ? PL[p][1] : 'msg', 'sm')); }
   const tagTone = (t) => (t === 'أوردر متأخر' || t.startsWith('رفض') ? 'orange' : t === 'VIP' ? 'success' : t === 'عميل متكرر' ? 'gold' : 'brand');
-  const msgsOf = (c) => (A() ? A().withDays(c.msgs) : c.msgs);
 
   // ======================= inbox =======================
   // قنوات كل عضو بتتحدد من الإعدادات (المرحلة 10) — لحد ساعتها كل عضو عنده cs.view بيشوف كل القنوات
@@ -186,7 +208,7 @@
   }
   function ConvItem(c, bulk) {
     const sel = c.id === st.sel[st.seg]; const lvl = CS.slaLevel(c.status, c.waiting);
-    const last = [...c.msgs].reverse().find((m) => m.t !== 'event' && m.t !== 'day');
+    const last = shownMsgs(c.msgs).reverse().find((m) => m.t !== 'event' && m.t !== 'day');
     const preview = last ? last.text : '';
     const noSt = c.seg === 'comments'; // decision 3 (Safwat — «شيل ال dropdown بتاع الحالة خالص من التعليقات»): a comment shows its thread's own state
     const stTag = noSt ? '' : statusOf(c);
@@ -457,6 +479,8 @@
     // a link that ran out (signed for minutes): one fresh link, at most once a minute
     el.addEventListener('error', () => { if (!asked || Date.now() - again < 60000) return; again = Date.now(); load(kind !== 'image' && !el.paused); });
     if (kind === 'image') el.addEventListener('click', open);
+    // a picture / a video that takes its size under a chat read to its end keeps the end in sight (as picThumb does)
+    if (kind !== 'audio') el.addEventListener(kind === 'image' ? 'load' : 'loadedmetadata', () => { const log = box.closest('.cs-msgs'); if (log && log.scrollHeight - log.scrollTop - log.clientHeight < box.offsetHeight + 120) log.scrollTop = log.scrollHeight; });
     box.appendChild(el);
     if (typeof IntersectionObserver === 'function') { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); if (!asked) load(false); } }); io.observe(box); } else load(false);
     medEls.set(key, box); return box;
@@ -526,8 +550,13 @@
     const vLate = c.seg === 'vendors' && who && who.late ? who.subs.filter((s) => s[2] === 'Late').map((s) => s[0]).join('، ') : '';
     const bar = vLate ? h('div', { class: 'cs-bar err', role: 'status' }, Icon('alert', 'sm'), 'أوردر فرعي متأخر: ' + vLate)
       : lvl !== 'none' ? h('div', { class: 'cs-bar ' + (lvl === 'late' ? 'err' : 'warn'), role: 'status' }, Icon('clock', 'sm'), 'مستنية ردنا من ' + c.waiting + ' دقيقة — الهدف أول رد خلال ' + CS.SLA.late + ' دقيقة') : null;
-    const log = h('div', { class: 'cs-msgs', role: 'log', 'aria-live': 'polite', 'aria-label': 'المحادثة', tabindex: '0' }, msgsOf(c).map((m) => Bubble(m, connected(c))));
-    setTimeout(() => { log.scrollTop = log.scrollHeight; });
+    const shown = shownMsgs(c.msgs); const mine = [...shown].reverse().find((m) => m.t === 'out' || m.t === 'note');
+    const log = h('div', { class: 'cs-msgs', role: 'log', 'aria-live': 'polite', 'aria-label': 'المحادثة', tabindex: '0', 'data-conv': c.id, 'data-mine': mine ? String(mine.id) : '' }, (A() ? A().withDays(shown) : shown).map((m) => Bubble(m, connected(c))));
+    const keep = logKeep; setTimeout(() => { if (log.isConnected) logPlace(log, keep); });
+    // a file still on its way: one redraw when its wait is over (its text shows then), unless a signal redraws first
+    if (fileWaitT) { clearTimeout(fileWaitT); fileWaitT = null; }
+    const left = c.msgs.map((m) => fileLeft(m, Date.now())).filter(Boolean);
+    if (left.length) fileWaitT = setTimeout(() => { fileWaitT = null; liveRedraw(false); }, Math.min(...left) + 300);
     return h('section', { class: 'cs-chat', 'aria-label': 'المحادثة مع ' + whoName(c) }, h('div', { class: 'back-m' }, Button({ type: 'text', size: 'sm', icon: 'chevR', label: 'رجوع للقائمة', onClick: () => { st.mobileChat = false; st.panelSheet = null; R(); } })), head, PostCard(c), bar, log, Composer(c));
   }
   // تقرير حجم شغل الموظف قبل التحويل (owner 1 Nov)

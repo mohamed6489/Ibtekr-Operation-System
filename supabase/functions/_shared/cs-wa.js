@@ -98,7 +98,8 @@ export function parseInbound(b) {
   // names and nothing else (bridge 1.2.2), kept beside it so the shape can be told
   const node = kind === 'other' && typeof b.node === 'string' && /^[A-Za-z0-9]{1,40}(,[A-Za-z0-9]{1,40}){0,2}$/.test(b.node) ? b.node : null;
   // another copy of a message already sent (WhatsApp sends a picture light, then its HD copy as its own message — bridge 1.2.3):
-  // the id of the first one. The server keeps one message; the copy's file takes the first one's place
+  // the id of the first one. The server keeps one message (same thread, direction, kind and caption, within two minutes) and the
+  // copy's file is kept beside the first one — which is never overwritten or removed
   const of = typeof b.of === 'string' && /^[A-Za-z0-9_.:-]{4,200}$/.test(b.of) && b.of !== id ? b.of : null;
   return { channel: b.channel, jid: String(b.jid), phone, hidden, ext: phone || hidden, id, fromMe: b.fromMe === true, name: cut(b.name, 120).trim() || null, kind, node, of, text, at: at == null ? null : at < 1e11 ? at * 1000 : at };
 }

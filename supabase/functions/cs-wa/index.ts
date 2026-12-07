@@ -175,6 +175,7 @@ async function audienceOf(deps: Deps, channel: string): Promise<'customers' | 'v
 // inbox may sign for a member who sees the thread (cs_media_visible, 0064). The type is what the bytes say; a type we do not keep, a
 // message of another number, one that is not a person's incoming message: nothing is stored. Never logged, never in a row but its path.
 const MEDIA_BUCKET = 'cs-media';
+const COPY_MS = 120000; const COPY_SKEW_MS = 5000; // the HD copy follows its picture within seconds
 async function onMedia(deps: Deps, b: Json) {
   const m = parseMedia(b); if (!m) return json(400, { error: 'bad_request' });
   const num = await numberRow(deps, m.channel); if (!num) return json(400, { error: 'bad_request', field: 'channel' });
@@ -184,20 +185,22 @@ async function onMedia(deps: Deps, b: Json) {
   const { data: conv } = await deps.db.from('cs_conversations').select('id, channel').eq('id', row.conversation_id).maybeSingle();
   if (!isObj(conv) || conv.channel !== m.channel) return json(200, { result: 'ignored', reason: 'no_message' });
   const meta = isObj(row.meta) ? row.meta : {};
-  // kept once — but the HD copy of a picture («replace», bridge 1.2.3) takes the light one's place, once
+  // kept once. The HD copy of a picture («replace», bridge 1.2.3) is kept BESIDE the light file — inbound/<message id>.hd.<ext>,
+  // meta.hd_path — once; the first file is never overwritten or removed (what the sender first sent stays on record)
   const had = typeof meta.media_path === 'string' && meta.media_path ? meta.media_path : null;
-  if (had && !(m.replace && meta.hd !== true)) return json(200, { result: 'ok', kind: 'duplicate' });
+  const beside = m.replace && !!had;
+  if (had && (!beside || (typeof meta.hd_path === 'string' && meta.hd_path))) return json(200, { result: 'ok', kind: 'duplicate' });
   let bytes: Uint8Array;
   try { bytes = Uint8Array.from(atob(m.data), (c) => c.charCodeAt(0)); } catch { return json(400, { error: 'bad_request', field: 'data' }); }
   if (bytes.length > MEDIA_MAX) return json(413, { error: 'too_large' });
   const type = mediaTypeOf(bytes, m.mime);
   if (!type) return json(200, { result: 'ignored', reason: 'type' });
-  const path = 'inbound/' + String(row.id) + '.' + MEDIA_EXT[type as keyof typeof MEDIA_EXT];
+  if (beside && type.split('/')[0] !== String(meta.mime ?? '').split('/')[0]) return json(200, { result: 'ignored', reason: 'type' }); // a picture's copy is a picture
+  const path = 'inbound/' + String(row.id) + (beside ? '.hd.' : '.') + MEDIA_EXT[type as keyof typeof MEDIA_EXT];
   const up = await deps.db.storage.from(MEDIA_BUCKET).upload(path, bytes, { contentType: type, upsert: true });
   if (up.error) return json(500, { error: 'failed' });
-  const { error } = await deps.db.from('cs_messages').update({ meta: { ...meta, media_path: path, mime: type, ...(m.replace ? { hd: true } : {}) } }).eq('id', row.id);
+  const { error } = await deps.db.from('cs_messages').update({ meta: beside ? { ...meta, hd_path: path, hd_mime: type } : { ...meta, media_path: path, mime: type } }).eq('id', row.id);
   if (error) fail('cs_messages', error);
-  if (had && had !== path) await deps.db.storage.from(MEDIA_BUCKET).remove([had]); // the light copy under another name
   return json(200, { result: 'ok', type });
 }
 async function onInbound(deps: Deps, b: Json) {
@@ -226,10 +229,14 @@ async function onInbound(deps: Deps, b: Json) {
   }
   // Another copy of a message this thread already has (Safwat 7 Dec «الصورة اتكررت مرتين و انا بعتها مرة واحدة» — WhatsApp sends
   // a picture light, then its HD copy as a message of its own): no second message, no second answer of the auto-reply. The bridge
-  // then hands the copy's file for the first message («media» with replace). Only the same thread, direction and kind count
+  // then hands the copy's file to sit beside the first one («media» with replace). «of» is what the sender's phone says, so it
+  // counts only as WhatsApp itself does it: the same thread, direction and kind, the same caption, within COPY_MS of the first —
+  // anything else is its own message, and nothing of the first is ever removed
   if (ev.of && (ev.kind === 'image' || ev.kind === 'video')) {
-    const { data: first } = await deps.db.from('cs_messages').select('id, conversation_id, kind, meta').eq('external_id', ev.of).maybeSingle();
-    if (isObj(first) && first.conversation_id === conv.id && first.kind === (ev.fromMe ? 'out' : 'in') && isObj(first.meta) && first.meta.kind === ev.kind) return json(200, { result: 'ok', kind: 'copy', id: ev.of });
+    const { data: first } = await deps.db.from('cs_messages').select('id, conversation_id, kind, text, meta, created_at').eq('external_id', ev.of).maybeSingle();
+    const gap = isObj(first) ? Date.parse(at) - Date.parse(String(first.created_at ?? '')) : NaN;
+    if (isObj(first) && first.conversation_id === conv.id && first.kind === (ev.fromMe ? 'out' : 'in') && isObj(first.meta) && first.meta.kind === ev.kind
+      && first.text === ev.text && gap >= -COPY_SKEW_MS && gap <= COPY_MS) return json(200, { result: 'ok', kind: 'copy', id: ev.of });
   }
   if (ev.fromMe) { // sent from the phone itself, or the echo of our own send: our claimed row with that text takes the id
     const { data: mine } = await deps.db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').eq('text', ev.text).is('external_id', null).not('claimed_at', 'is', null).limit(1);

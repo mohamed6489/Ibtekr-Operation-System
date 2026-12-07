@@ -99,6 +99,7 @@ test('ش42: «تعليمات الذكاء الاصطناعي» in tabs — the p
   await expect(st.locator('[data-prov="text"]')).toBeVisible();
   await expect(st).not.toContainText('قواعد اللقطات');
   await st.getByRole('tab', { name: 'الصور', exact: true }).click();
+  await st.getByRole('tab', { name: 'صور المنتجات' }).click(); // phase ي2: «أدوات الكامبين» opens first
   await expect(st).toContainText('قواعد اللقطات');
   await expect(st.locator('[data-prov]')).toHaveCount(0);
   await st.getByRole('tab', { name: 'المساعدين' }).click();

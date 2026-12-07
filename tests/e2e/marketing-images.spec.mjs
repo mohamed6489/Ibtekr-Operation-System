@@ -1,0 +1,232 @@
+import { test, expect } from '@playwright/test';
+import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
+
+// phase ي2 / ي3 (Safwat 6 Dec — «نفس المنطق بتاع الفيديوهات يتطبق علي فلو توليد البوستات و توليد الكاروسيل»;
+// docs/superpowers/plans/2026-12-06-campaign-media-pass.md decisions 12+): a post's / carousel's type → tool → model → quality in
+// «تفاصيل الكامبين», a piece's own tool, the price from the tool before «ولّد», an image the tool had not finished (pending → «هات
+// الصورة»), «سلايدات متصلة» and «بانوراما متقسمة»; a test campaign spends nothing; none linked = the old «موديل الصور». Mock only.
+const ADMIN = 'admin.dev@ibtekr.local';
+let mock = null; let pageErrors = [];
+async function start(page, extra = {}) {
+  test.skip(LIVE, 'asserts on the mocked Supabase (its seed and the calls it recorded)');
+  pageErrors = []; page.on('pageerror', (e) => pageErrors.push(e.message));
+  mock = await installSupabaseMock(page, { mktCampaigns: [], mktTemplates: [], ...extra });
+}
+test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
+async function openMarketing(page) {
+  await page.goto('/');
+  await expect(page.locator('#login')).toBeVisible();
+  await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW);
+  await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  if ((page.viewportSize() || { width: 1280 }).width < 768) await page.evaluate(() => { location.hash = 'marketing'; });
+  else await page.locator('.sidebar .nav-item[data-page="marketing"]').click();
+  await expect(page.locator('#pg-marketing')).toBeVisible();
+  await page.locator('#pg-marketing').getByRole('tab', { name: /إنشاء/ }).click();
+}
+const pg = (page) => page.locator('#pg-marketing');
+const toast = (page) => page.locator('.toast.show');
+const made = () => mock.mkt.campaigns.at(-1);
+const piece = (id) => (made().state.pieces || []).find((p) => p.id === id);
+const LINKED = { linked: ['magnific', 'space', 'higgsfield', 'openai'] };
+// a dropdown's options (the menu opened until it stays — the wizard draws itself again when the tools' list lands)
+async function menuOf(page, id) {
+  const menu = page.locator('.menu[role=listbox]').last();
+  await expect(async () => {
+    if (!(await menu.isVisible())) await page.locator('#' + id).click({ timeout: 1000 });
+    await expect(menu).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 8000 });
+  return menu;
+}
+async function options(page, id) {
+  let L = [];
+  await expect(async () => {
+    const menu = await menuOf(page, id);
+    L = await menu.locator('[role=option]').evaluateAll((l) => l.map((x) => ({ name: ((x.querySelector('.opt-label') || x).textContent || '').trim(), locked: x.getAttribute('aria-disabled') === 'true', hint: ((x.querySelector('.opt-hint') || {}).textContent || '').trim() })));
+    expect(L.length).toBeGreaterThan(0);
+  }).toPass({ timeout: 10000 });
+  await page.keyboard.press('Escape');
+  return L;
+}
+async function pick(page, id, name) {
+  await expect(async () => {
+    const menu = await menuOf(page, id);
+    await menu.locator('[role=option]').filter({ has: page.locator('.opt-label').getByText(name, { exact: true }) }).click({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+}
+async function newCampaign(page, { posts = 1, carousels = 0 } = {}) {
+  await pg(page).locator('[data-mk-start]').click();
+  await pg(page).locator('#cw-n-post').fill(String(posts)); await pg(page).locator('#cw-n-post').press('Enter');
+  if (carousels) { await pg(page).locator('[role=tab]', { hasText: 'كاروسيل' }).click(); await pg(page).locator('#cw-n-carousel').fill(String(carousels)); await pg(page).locator('#cw-n-carousel').press('Enter'); await pg(page).locator('[role=tab]', { hasText: 'بوستات' }).click(); }
+  await pg(page).locator('#cw-idea').fill('بوست لمخدة بوهيمي');
+}
+
+test('phase ي2: step 1 for posts — type → tool (every tool with its state) → model → quality 2k; the build: its tool on the head, the price from the tool before «ولّد», the image on its piece', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  await openMarketing(page);
+  await newCampaign(page);
+  // the new menus once the list says tools are linked — the type first, the first linked tool (Magnific) by default
+  await expect(pg(page).locator('[data-cw-grp="model"]')).toContainText('نوع البوست والأداة');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'magnific');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'ref');
+  const groups = await pg(page).locator('[data-cw-media="post"] [data-cw-grp]').evaluateAll((l) => l.map((x) => x.getAttribute('data-cw-grp')));
+  expect(groups.slice(0, 2)).toEqual(['model', 'counts']); // the type and tool first, like the video (phase ي1)
+  await expect(pg(page).locator('#cw-it-post-q')).toContainText('2k');
+  // the cost line: the image on its tool out of the old wallet's estimate — its price from the tool before «ولّد»
+  await expect(pg(page).locator('[data-cw-est]')).toHaveAttribute('data-cw-est', '0');
+  await expect(pg(page).locator('[data-cw-est-tools]')).toHaveAttribute('data-cw-est-tools', '1');
+  await expect(pg(page).locator('[data-cw-est-tools]')).toContainText('1 صورة على Magnific — السعر من الأداة نفسها');
+  // every tool with its state: Gemini not linked
+  const tools = await options(page, 'cw-it-post-tool');
+  expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['Magnific (بكريدت الحساب)', 'Magnific (الـ Space — من غير كريدت)', 'Higgsfield', 'OpenAI (GPT Image)', 'Google Gemini (Nano Banana)']));
+  expect(tools.find((t) => t.name === 'Google Gemini (Nano Banana)')).toMatchObject({ locked: true, hint: 'مش مربوط' });
+  expect(tools.find((t) => t.name === 'OpenAI (GPT Image)')).toMatchObject({ locked: false, hint: 'مربوط' });
+  // «تصميم بكلام»: the models good at words only
+  await pick(page, 'cw-it-post-type', 'تصميم بكلام');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'text');
+  await expect(pg(page).locator('[data-cw-it-note="text"]')).toBeVisible();
+  // OpenAI: its one model, no quality menu (none of its own)
+  await pick(page, 'cw-it-post-tool', 'OpenAI (GPT Image)');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'openai');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-md', 'gpt-image-2');
+  await expect(pg(page).locator('#cw-it-post-q')).toHaveCount(0);
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await expect.poll(() => made() && made().state.w.media.post).toMatchObject({ tool: 'openai', model: 'gpt-image-2', type: 'text' });
+  await expect(pg(page).locator('[data-cw-it-pick]')).toHaveAttribute('data-cw-it-pick', 'openai|gpt-image-2');
+  await expect(pg(page).locator('[data-cw-cost="P1"]')).toContainText('$0.17 (OpenAI)');
+  // «ولّد»: the price from the tool first, then the image
+  await pg(page).locator('[data-cw-gen="P1"]').click();
+  const q = page.locator('.modal[role=dialog] [data-cw-it-quote="openai"]');
+  await expect(q).toBeVisible(); await expect(q).toContainText('GPT Image 2'); await expect(q).toContainText('$0.17');
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect.poll(() => piece('P1').img || '').toMatch(/\/gen-P1-/);
+  const call = mock.mkt.calls.find((c) => c.action === 'campaign' && c.piece === 'P1');
+  expect(call).toMatchObject({ tool: 'openai', pickModel: 'gpt-image-2', model: null, type: 'text' }); // the old model never sent on a tool's piece
+  expect(mock.mkt.imgQuotes).toEqual([expect.objectContaining({ piece: 'P1', tool: 'openai' })]);
+});
+
+test('phase ي2: a piece takes its own tool («غيّر الأداة»), back to the others with «زي باقي القطع»; an image the tool had not finished comes with «هات الصورة» — nothing spent twice', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED, mktImgPending: true });
+  await openMarketing(page);
+  await newCampaign(page, { posts: 2 });
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'magnific');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await pg(page).locator('[data-cw-itp="P2"]').click();
+  await pick(page, 'cw-itp-P2-tool', 'Higgsfield');
+  await page.locator('[data-cw-itp-ok]').click();
+  await expect(pg(page).locator('[data-cw-piece="P2"] [data-cw-it-pick]')).toHaveAttribute('data-cw-it-pick', /^higgsfield\|.+\|own$/);
+  await expect(pg(page).locator('[data-cw-piece="P1"] [data-cw-it-pick]')).toHaveAttribute('data-cw-it-pick', /^magnific\|/);
+  await expect.poll(() => piece('P2') && piece('P2').tool).toBe('higgsfield');
+  // Higgsfield says no price for images before: its reserve held on its cap, said so in the popup (security review ي2)
+  await pg(page).locator('[data-cw-gen="P2"]').click();
+  await expect(page.locator('.modal[role=dialog] [data-cw-it-quote="higgsfield"] [data-cw-it-upto]')).toContainText('لحد $0.30');
+  await expect(page.locator('.modal[role=dialog] [data-cw-it-quote="higgsfield"]')).toContainText('بيتحجز $0.30 للصورة');
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  // pending: the run kept on the piece, «هات الصورة» in place of «ولّد»
+  await expect(toast(page)).toContainText('لسه بتتعمل على Higgsfield');
+  await expect(pg(page).locator('[data-cw-fetch="P2"]')).toBeVisible();
+  await expect.poll(() => piece('P2').pend && piece('P2').pend.p).toBeTruthy();
+  await pg(page).locator('[data-cw-fetch="P2"]').click();
+  await expect(toast(page)).toContainText('لسه بتتعمل');
+  mock.mkt.imgPending = false;
+  await pg(page).locator('[data-cw-fetch="P2"]').click();
+  await expect.poll(() => piece('P2').img || '').toMatch(/\/gen-P2-/);
+  await expect(pg(page).locator('[data-cw-fetch="P2"]')).toHaveCount(0);
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign' && c.piece === 'P2')).toHaveLength(1); // one generation, fetched twice
+  // back to the others
+  await pg(page).locator('[data-cw-itp="P2"]').click();
+  await page.locator('[data-cw-itp-reset]').click();
+  await expect(pg(page).locator('[data-cw-piece="P2"] [data-cw-it-pick]')).toHaveAttribute('data-cw-it-pick', /^magnific\|[^|]+$/);
+});
+
+test('phase ي3: carousels — «سلايدات متصلة» in order with its hint; «بانوراما متقسمة» one wide image cut into the cover and its slides (gen-… parts)', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  await openMarketing(page);
+  await newCampaign(page, { posts: 0, carousels: 1 });
+  await pg(page).locator('[role=tab]', { hasText: 'كاروسيل' }).click();
+  await expect(pg(page).locator('[data-cw-grp="model"]')).toContainText('نوع الكاروسيل والأداة');
+  const types = await options(page, 'cw-it-carousel-type');
+  expect(types.map((t) => t.name)).toEqual(['سلايدات متصلة', 'سلايدات منفصلة', 'بانوراما متقسمة']);
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'chain');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await expect(pg(page).locator('[data-cw-it-hint="chain"]')).toContainText('كل صورة بتتولد من اللي قبلها');
+  // the panorama
+  await pg(page).locator('.wstepper .stp-b').first().click();
+  await pg(page).locator('[role=tab]', { hasText: 'كاروسيل' }).click();
+  await pick(page, 'cw-it-carousel-type', 'بانوراما متقسمة');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'pano');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('[data-cw-it-hint="pano"]')).toContainText('بتتقسم على الغلاف و4 صور');
+  await expect(pg(page).locator('[data-cw-pano="C1"]')).toBeVisible();
+  await pg(page).locator('[data-cw-pano="C1"]').click();
+  await expect(page.locator('.modal[role=dialog]')).toContainText('بانوراما واحدة بتتقسم');
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect(toast(page)).toContainText('اتقسمت على 5 صور');
+  await expect.poll(() => (piece('C1').slides || []).every((s) => /-pano/.test(s.img || '')) && /-pano/.test(piece('C1').img || '')).toBe(true); // the save lands after the toast
+  const c = piece('C1');
+  expect(c.img).toMatch(/\/gen-C1-cv-pano/); expect(c.slides.map((s) => s.img)).toEqual(c.slides.map((_, k) => expect.stringMatching(new RegExp('/gen-C1-s' + (k + 1) + '-pano'))));
+  const call = mock.mkt.calls.find((x) => x.action === 'campaign' && x.piece === 'C1');
+  expect(call).toMatchObject({ slide: -1, pano: 5, tool: 'magnific' });
+});
+
+test('phase ي2: the settings\' default starts a new campaign; a test campaign generates with no price popup; none linked = the old «موديل الصور»', async ({ page }) => {
+  await start(page, { mktImageTools: { linked: ['openai', 'magnific'], def: { post: { type: 'text', tool: 'openai', model: 'gpt-image-2', res: '2k' }, carousel: null } }, mktTestMode: true });
+  await openMarketing(page);
+  await newCampaign(page);
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'openai');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'text');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await pg(page).locator('#cw-test-sw').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'شغّل الاختبار' }).click();
+  await expect(pg(page).locator('[data-cw-test="on"]')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-cost="P1"]')).toContainText('اختبار');
+  await pg(page).locator('[data-cw-gen="P1"]').click();
+  await expect.poll(() => piece('P1').img || '').toMatch(/\/gen-P1-/);
+  expect(mock.mkt.imgQuotes).toEqual([]);
+});
+
+test('phase ي2: no image tool linked — step 1 keeps the old «موديل الصور»', async ({ page }) => {
+  await start(page);
+  await openMarketing(page);
+  await newCampaign(page);
+  await expect(pg(page).locator('#cw-md-post')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveCount(0);
+});
+
+test('phase ي2 (decision 18): «الإعدادات › الذكاء الاصطناعي › الصور › أدوات الكامبين» — the posts\' and carousels\' default saved with the row kept, every tool with its state; «صور المنتجات» beside it', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  mock.settings.push({ section: 'ai', data: { model: 'claude-sonnet-5-5', image_monthly_credits: 300 } });
+  await page.goto('/'); await expect(page.locator('#login')).toBeVisible();
+  await page.fill('#lg-id', ADMIN); await page.fill('#lg-pw', DEV_PW); await page.getByRole('button', { name: 'دخول', exact: true }).click();
+  await expect(page.locator('#root')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'settings-ai'; });
+  const pgS = page.locator('#pg-settings');
+  await pgS.getByRole('tab', { name: 'الصور', exact: true }).click();
+  await expect(page.locator('[data-is-default]')).toBeVisible();
+  await expect(pgS.getByRole('tab', { name: 'أدوات الكامبين' })).toHaveAttribute('aria-selected', 'true');
+  await expect(pgS.getByRole('button', { name: 'احفظ التعليمات' })).toHaveCount(0);
+  const tools = page.locator('[data-is-tools]');
+  expect(await tools.locator('[data-is-tool]').evaluateAll((l) => l.map((x) => x.getAttribute('data-is-tool')))).toEqual(['magnific', 'space', 'higgsfield', 'openai', 'gemini']);
+  await expect(tools.locator('[data-is-tool="gemini"] [data-is-state]')).toHaveAttribute('data-is-state', 'off');
+  await expect(tools.locator('[data-is-tool="openai"] [data-is-state]')).toHaveAttribute('data-is-state', 'on');
+  await expect(tools.locator('[data-is-tool="magnific"]')).toContainText('نفس سقف الفيديو');
+  await expect(page.locator('[data-is-saved]')).toHaveAttribute('data-is-saved', 'none');
+  await pick(page, 'is-post-type', 'تصميم بكلام');
+  await pick(page, 'is-post-tool', 'OpenAI (GPT Image)');
+  await pick(page, 'is-carousel-type', 'بانوراما متقسمة');
+  await expect(page.locator('[data-is-kind="carousel"]')).toHaveAttribute('data-is-tool', 'magnific');
+  await page.locator('[data-is-save]').click();
+  await expect(toast(page)).toContainText('اتحفظ');
+  const ai = () => (mock.settings.find((x) => x.section === 'ai') || {}).data || {};
+  await expect.poll(() => ai().image_campaign && ai().image_campaign.post).toEqual({ type: 'text', tool: 'openai', model: 'gpt-image-2', res: null });
+  expect(ai().image_campaign.carousel).toMatchObject({ type: 'pano', tool: 'magnific' });
+  expect(ai().model).toBe('claude-sonnet-5-5'); // the row's other keys kept
+  await expect(page.locator('[data-is-saved]')).toHaveAttribute('data-is-saved', 'same');
+  // the products' rules are the next sub-tab
+  await pgS.getByRole('tab', { name: 'صور المنتجات' }).click();
+  await expect(pgS).toContainText('قواعد اللقطات');
+});

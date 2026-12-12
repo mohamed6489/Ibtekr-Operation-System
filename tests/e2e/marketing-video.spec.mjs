@@ -1167,3 +1167,64 @@ test('Safwat 12 Dec: «ولّد المقاطع تاني» on a test campaign say
   await expect(pg(page).locator('[data-cw-jobs]')).toHaveAttribute('data-cw-jobs', '2'); // a clip per scene, the newest
   await expect(pg(page).locator('[data-cw-job="clip:done"]')).toHaveCount(2);
 });
+
+// Safwat 12 Dec (the type × tool test on the live site — the plan's decision 50): a video on the Space has its frames made on the Space
+// with it — no «ولّد» on its scenes (it had made them on the image API's credits, then the Space made them again), the build says so, and
+// «ابعت لـ Magnific» says the images and the clips apart; a send takes what is missing — a scene with its frame and no clip goes for its
+// clip alone, its frame kept; «فيديو كامل» after its approval sends its clip alone (the storyboard's frames stay the ones reviewed)
+function spaceCampaign(type) {
+  const o = h1Campaign(); const st = o.mktCampaigns[0].state; const vm = st.w.media.video;
+  Object.assign(vm, { tool: 'space', type, way: type === 'full' ? 'refimg' : type === 'chain' ? 'firstlast' : 'image' });
+  Object.assign(st.pieces[0], { way: vm.way, method: type === 'full' ? 'full' : 'separate' });
+  return o;
+}
+test('Safwat 12 Dec: a Space video — no «ولّد» on its frames, the build says the Space makes them; the send says images and clips apart; a frame kept for a clip sent again', async ({ page }) => {
+  await start(page, spaceCampaign('chain')); mock.magnific.linked = true;
+  const V1 = () => mock.mkt.campaigns.find((c) => c.id === H1C).state.pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-frames-space="V1"]')).toContainText('بتتعمل على الـ Space');
+  await expect(pg(page).locator('[data-cw-scene-gen]')).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-scenes-all]')).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-genall]')).toHaveCount(0); // nothing of «ولّد الكل» is left: the frames are the Space's
+  await expect(pg(page).locator('[data-cw-miss="scene"]')).toContainText('صورته بتيجي من الـ Space');
+  const bar = pg(page).locator('[data-cw-magnific]');
+  await expect(bar.locator('[data-cw-mg-state]')).toContainText('صورتين في الكامبين');
+  await bar.locator('[data-cw-mg-send]').click();
+  await expect(toast(page)).toContainText('اتبعت صورتين ومقطعين فيديو لـ Magnific');
+  const sent = () => mock.mkt.calls.filter((c) => c.action === 'bridge_campaign').at(-1);
+  expect([sent().images, sent().videos, sent().wanted.map((w) => [w.slide, !!w.kept])]).toEqual([2, 2, [[0, false], [1, false]]]);
+  await bar.locator('[data-cw-mg-fetch]').click();
+  await expect.poll(() => (V1().scenes || []).map((s) => !!s.img)).toEqual([true, true]);
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').length).toBe(2);
+  const frames = V1().scenes.map((s) => s.img);
+  // scene 2's clip failed on the Space: the send takes it alone, with its frame — no new image over it
+  mock.mkt.videoJobs.find((j) => j.kind === 'clip' && j.scene === 1).status = 'failed';
+  await bar.locator('[data-cw-mg-send]').click();
+  await expect(toast(page)).toContainText('اتبعت مقطع فيديو لـ Magnific');
+  expect([sent().images, sent().videos, sent().wanted.map((w) => [w.slide, !!w.kept])]).toEqual([0, 1, [[1, true]]]);
+  await bar.locator('[data-cw-mg-fetch]').click();
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').length).toBe(3);
+  expect(V1().scenes.map((s) => s.img)).toEqual(frames);
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign').length).toBe(0); // the image API never asked
+});
+
+test('Safwat 12 Dec: «فيديو كامل» on the Space — after the storyboard\'s approval «ابعت تاني» sends its clip alone; the frames reviewed stay', async ({ page }) => {
+  const o = spaceCampaign('full'); const F = (n) => H1C + '/' + n; const st = o.mktCampaigns[0].state; const p = st.pieces[0];
+  p.scenes.forEach((s, k) => { s.img = F('gen-V1-s' + (k + 1) + '-a.png'); }); p.board = { ok: true };
+  o.mktObjects = Object.fromEntries(p.scenes.map((s) => ['marketing/' + s.img, { type: 'image/png' }]));
+  await start(page, o); mock.magnific.linked = true;
+  const V1 = () => mock.mkt.campaigns.find((c) => c.id === H1C).state.pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-frames-space="V1"]')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-scene-gen]')).toHaveCount(0);
+  const bar = pg(page).locator('[data-cw-magnific]');
+  await bar.locator('[data-cw-mg-send]').click();
+  await expect(toast(page)).toContainText('اتبعت مقطع فيديو لـ Magnific');
+  const sent = mock.mkt.calls.filter((c) => c.action === 'bridge_campaign').at(-1);
+  expect([sent.images, sent.videos, sent.wanted.map((w) => [w.slide, !!w.full])]).toEqual([0, 1, [[null, true]]]);
+  await bar.locator('[data-cw-mg-fetch]').click();
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip' && j.scene == null).length).toBe(1);
+  expect(V1().scenes.map((s) => s.img)).toEqual([F('gen-V1-s1-a.png'), F('gen-V1-s2-a.png')]);
+});

@@ -2250,17 +2250,24 @@ Deno.test('phase ط2 — «فيديو كامل» on the Space (decision 72): an 
     const { deps } = setup({ seed: { ...MKT_SEED, mkt_campaigns: [{ id: CMP, name: 'كنبة', state, archived_at: null }] }, storage: { ...MKT_FILES, ...VID_FILES }, vault: { ...LINKED }, bridge: F.bridge });
     return { F, ups, r: await call(deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt') }; };
   const A = await go(st);
-  // the two shots' image generators (a frame can be made again on the Space) and the one video of the storyboard
-  assertEquals([A.r.res.status, A.r.body.targets, A.r.body.videos], [200, 3, 1], JSON.stringify(A.r.body));
-  assertEquals(A.F.created.filter((n) => n.nodeType === 'image-generator').map((n) => n.name), ['فيديو 1 · المشهد 1', 'فيديو 1 · المشهد 2']);
+  // Safwat 12 Dec (the type × tool test): the shots have their frames — the send after the approval takes the storyboard's clip alone
+  // (the frames the member reviewed stay: they go up as its references, no image generator brings new ones over them)
+  assertEquals([A.r.res.status, A.r.body.targets, A.r.body.images, A.r.body.videos], [200, 1, 0, 1], JSON.stringify(A.r.body));
+  assertEquals(A.F.created.filter((n) => n.nodeType === 'image-generator').length, 0);
   const vgs = A.F.created.filter((n) => n.nodeType === 'video-generator'); assertEquals(vgs.length, 1, 'one clip — no clip a shot');
   assert(String(vgs[0].data.prompt).includes('ONE continuous video') && vgs[0].name.includes('كامل'), vgs[0].name);
   const urls = A.ups.map((u: any) => String(u.url));
   assert(urls.some((u) => u.includes('gen-V1-s1-a.png')) && urls.some((u) => u.includes('gen-V1-s2-a.png')) && urls.some((u) => u.endsWith('/c.jpg')), 'the frames and the product photo up: ' + urls.join(' | '));
   const st2 = structuredClone(st); st2.pieces[0].board = { ok: false };
   const B = await go(st2);
-  // not approved: the shots' frames still go (the storyboard made on the Space), its video not
+  // not approved: the shots' frames still go (the storyboard made on the Space — every one has its frame: a new round), its video not
   assertEquals([B.r.res.status, B.r.body.targets, B.r.body.videos, B.F.created.filter((n) => n.nodeType === 'video-generator').length], [200, 2, 0, 0], JSON.stringify(B.r.body));
+  // the clip on its way already and every frame there: nothing missing = everything again — the shots' generators and the clip
+  const F3 = flowBridge(); campaignBridge(F3);
+  const C = setup({ seed: { ...MKT_SEED, mkt_campaigns: [{ id: CMP, name: 'كنبة', state: st, archived_at: null }], mkt_video_jobs: [{ id: 1, campaign_id: CMP, piece: 'V1', kind: 'clip', scene: null, status: 'running', data: { source: 'flow' } }] }, storage: { ...MKT_FILES, ...VID_FILES }, vault: { ...LINKED }, bridge: F3.bridge });
+  const rc = await call(C.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
+  assertEquals([rc.res.status, rc.body.targets, rc.body.images, rc.body.videos], [200, 3, 2, 1], JSON.stringify(rc.body));
+  assertEquals(F3.created.filter((n) => n.nodeType === 'image-generator').map((n) => n.name), ['فيديو 1 · المشهد 1', 'فيديو 1 · المشهد 2']);
 });
 
 // phase ط3 (Safwat 6 Dec — decisions 73–74): a test campaign (state.test = true) runs the whole flow on the test tools — the image, the
@@ -2313,10 +2320,12 @@ Deno.test('phase ط3: a test campaign on Higgsfield, its reference video read, a
   // the Space: the scenes recorded, then a test image on each and a test clip of each — once
   st.w.media.video.tool = 'space'; const S = setup({ vault: { ...LINKED }, bridge: F.bridge, seed, storage: { ...VID_FILES } });
   runStart(S.deps);
+  // (Safwat 12 Dec — the type × tool test: the scenes have their frames and no clip, so each goes for its clip with that frame — no
+  // image back over it)
   const sent = await call(S.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
-  assertEquals([sent.res.status, sent.body.test, sent.body.targets, sent.body.url], [200, true, 2, null], JSON.stringify(sent.body));
+  assertEquals([sent.res.status, sent.body.test, sent.body.targets, sent.body.images, sent.body.videos, sent.body.url], [200, true, 2, 0, 2, null], JSON.stringify(sent.body));
   const got = await call(S.deps, { action: 'bridge_campaign_fetch', campaign_id: CMP }, 'jwt-mkt');
-  assertEquals([got.res.status, got.body.placed.length, got.body.clips.length], [200, 2, 2], JSON.stringify(got.body));
+  assertEquals([got.res.status, got.body.placed.length, got.body.clips.length], [200, 0, 2], JSON.stringify(got.body));
   assertEquals((await call(S.deps, { action: 'bridge_campaign_fetch', campaign_id: CMP }, 'jwt-mkt')).body.found, 0, 'once');
   assertEquals(F.bridge.calls.filter((x: any) => x.name && x.name !== 'video_models_list').map((x: any) => x.name), [], 'nothing asked of the real Magnific');
 });
@@ -2522,6 +2531,78 @@ Deno.test('Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد 
   assertEquals(M.B.bridge.calls.find((c: any) => c.name === 'images_generate').args.aspectRatio, '9:16');
   // the Space: no image tool of its own — the old path, as before
   assertEquals((await call(imgMount(vidImg('space')).deps, { action: 'image_quote', campaign_id: CMP, piece: 'V1', slide: 0 }, 'jwt-mkt')).body, { result: 'ok', tool: null });
+});
+
+// Safwat 12 Dec (the type × tool test on the live site — the plan's decision 50): a video on the Space has its frames made there with
+// it — the image API refuses them (409 space: «ولّد» had made them on its credits, then the Space made them again); a send takes what is
+// still missing — a scene with its frame and no clip goes with that frame (a creation on the clip's first frame, no image back over it) —,
+// everything again when nothing is; «مشاهد متصلة» end on the next scene's start made in the same flow
+Deno.test('Safwat 12 Dec — a Space video: its frames refused on the image API; a send takes what is missing (a kept frame is the clip\'s start); linked scenes chained in the flow', async () => {
+  const vidSpace = (type: string) => { const s: any = structuredClone(VID_SEED); Object.assign(s.mkt_campaigns[0].state.w.media.video, { tool: 'space', type }); s.mkt_campaigns[0].state.w.media.post = {}; return s; };
+  // 1) a scene's frame and its end frame: 409 space — the image API never asked, nothing reserved
+  const A = imgMount(vidSpace('chain'));
+  for (const extra of [{}, { end: true }]) {
+    const r = await call(A.deps, { action: 'campaign', campaign_id: CMP, piece: 'V1', slide: 0, size: '1080x1920t', ...extra }, 'jwt-mkt');
+    assertEquals([r.res.status, r.body.error], [409, 'space'], JSON.stringify(r.body));
+  }
+  assertEquals([A.asked.length, A.db.rows('ai_runs').length], [0, 0], 'nothing asked, nothing reserved');
+  // 2) a test campaign (what goes is recorded): both scenes have their frames and no clip → each goes for its clip alone, its frame
+  // kept (no image back over it); the clips on their way and every frame there = nothing missing = a new round, frames and clips
+  const s2 = vidSpace('apart'); s2.mkt_campaigns[0].state.test = true;
+  const S = setup({ seed: s2, storage: { ...VID_FILES }, vault: { ...LINKED }, bridge: videoBridge().bridge }); runStart(S.deps);
+  const rec = () => S.db.rows('settings').find((x: any) => x.section === 'magnific').data.campaigns[CMP];
+  const a1 = await call(S.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
+  assertEquals([a1.res.status, a1.body.targets, a1.body.images, a1.body.videos], [200, 2, 0, 2], JSON.stringify(a1.body));
+  assertEquals(rec().wanted.map((w: any) => [w.slide, w.keep === true]), [[0, true], [1, true]]);
+  const f1 = await call(S.deps, { action: 'bridge_campaign_fetch', campaign_id: CMP }, 'jwt-mkt');
+  assertEquals([f1.body.placed.length, f1.body.clips.length], [0, 2], 'the frames kept, a clip each: ' + JSON.stringify(f1.body));
+  const a2 = await call(S.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
+  assertEquals([a2.body.targets, a2.body.images, a2.body.videos], [2, 2, 2], 'a new round: ' + JSON.stringify(a2.body));
+  assertEquals(rec().wanted.map((w: any) => w.keep === true), [false, false]);
+  // 3) a post on the Space with no image beside a video whose clips are there: the post alone; then the post made and one clip failed:
+  // that scene alone, for its clip with its frame
+  const s3 = vidSpace('apart'); s3.mkt_campaigns[0].state.test = true; s3.mkt_campaigns[0].state.w.media.post = { model: 'space' }; s3.mkt_campaigns[0].state.pieces[1].idea = 'المخدة على الكنبة';
+  s3.mkt_video_jobs = [{ id: 1, campaign_id: CMP, piece: 'V1', kind: 'clip', scene: 0, status: 'done' }, { id: 2, campaign_id: CMP, piece: 'V1', kind: 'clip', scene: 1, status: 'done' }];
+  const T = setup({ seed: s3, storage: { ...VID_FILES }, vault: { ...LINKED }, bridge: videoBridge().bridge }); runStart(T.deps);
+  const b1 = await call(T.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
+  assertEquals([b1.body.targets, b1.body.images, b1.body.videos], [1, 1, 0], JSON.stringify(b1.body));
+  const s4 = structuredClone(s3); s4.mkt_video_jobs[1].status = 'failed'; s4.mkt_campaigns[0].state.pieces[1].img = CMP + '/gen-V1-s1-a.png';
+  const T4 = setup({ seed: s4, storage: { ...VID_FILES }, vault: { ...LINKED }, bridge: videoBridge().bridge }); runStart(T4.deps);
+  const b2 = await call(T4.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt');
+  assertEquals([b2.body.targets, b2.body.images, b2.body.videos], [1, 0, 1], JSON.stringify(b2.body));
+  // 4) the real flow, «مشاهد متصلة» with no frame yet: a generator a scene, and each clip ends on the next scene's generator (the last on
+  // its start alone); a scene with its frame and no clip: that frame up to the project as the clip's start — no generator for it
+  const lst: any = cstate52(); lst.w.media = { video: { tool: 'space', type: 'chain', use: [], ref: [] } };
+  lst.pieces = [{ id: 'V1', kind: 'فيديو', n: 1, size: '9:16', model: 'bytedance-seedance-pro-2.5', dur: 15, idea: 'ريل الكنبة', scenes: [{ n: 1, d: 5, idea: 'من بعيد' }, { n: 2, d: 5, idea: 'قريب' }, { n: 3, d: 5, idea: 'التفصيلة' }] }];
+  const flowOf = async (state: any, jobs: any[] = []) => { const F = flowBridge(); const ups = campaignBridge(F);
+    const L = setup({ seed: { ...MKT_SEED, mkt_campaigns: [{ id: CMP, name: 'متصلة', state, archived_at: null }], mkt_video_jobs: jobs }, storage: { ...MKT_FILES, ...VID_FILES }, vault: { ...LINKED }, bridge: F.bridge });
+    return { F, ups, L, r: await call(L.deps, { action: 'bridge_campaign', campaign_id: CMP }, 'jwt-mkt') }; };
+  const C = await flowOf(lst);
+  assertEquals([C.r.res.status, C.r.body.targets, C.r.body.images, C.r.body.videos], [200, 3, 3, 3], JSON.stringify(C.r.body));
+  const igs = C.F.created.filter((n) => n.nodeType === 'image-generator'); const vgs = C.F.created.filter((n) => n.nodeType === 'video-generator');
+  const ends = (F: any, from: any[]) => F.connections.filter((c: any) => c.targetPort === 'last-frame').map((c: any) => [from.findIndex((g: any) => g.nodeId === c.sourceElementId), vgs2(F).findIndex((v: any) => v.nodeId === c.targetElementId)]);
+  const vgs2 = (F: any) => F.created.filter((n: any) => n.nodeType === 'video-generator');
+  assertEquals([igs.length, vgs.length], [3, 3]);
+  assertEquals(ends(C.F, igs), [[1, 0], [2, 1]], 'scene 1 ends on scene 2\'s start, scene 2 on scene 3\'s, the last on its start alone');
+  // scene 1 made with its clip there, scenes 2 and 3 with their frames and no clip: 2 and 3 go with their frames kept, 2 ends on 3's frame
+  const kst = structuredClone(lst); kst.pieces[0].scenes.forEach((x: any, k: number) => { x.img = CMP + '/gen-V1-s' + Math.min(k + 1, 2) + '-a.png'; });
+  const K2 = await flowOf(kst, [{ id: 1, campaign_id: CMP, piece: 'V1', kind: 'clip', scene: 0, status: 'done' }]);
+  assertEquals([K2.r.body.targets, K2.r.body.images, K2.r.body.videos], [2, 0, 2], JSON.stringify(K2.r.body));
+  assertEquals(K2.F.created.filter((n) => n.nodeType === 'image-generator').length, 0, 'no new image over the frames');
+  const kept = K2.F.created.filter((n) => n.nodeType === 'creation' && String(n.name).endsWith('— الصورة'));
+  assertEquals(kept.length, 2);
+  assertEquals(K2.F.connections.filter((c: any) => c.targetPort === 'first-frame').map((c: any) => kept.findIndex((n: any) => n.nodeId === c.sourceElementId)), [0, 1], 'each clip starts on its own frame');
+  assertEquals(ends(K2.F, kept), [[1, 0]], 'scene 2 ends on scene 3\'s frame');
+  const krec = K2.L.db.rows('settings').find((x: any) => x.section === 'magnific').data.campaigns[CMP];
+  assertEquals(krec.gens.map((g: any) => [g.key, typeof g.out, typeof g.vout]), [['V1:1', 'undefined', 'string'], ['V1:2', 'undefined', 'string']], 'nothing to fetch but the clips');
+  // scene 2's clip alone again (1 and 3 have theirs), no end frame on file: it ends on scene 3's own frame (the same picture by the rule)
+  const k3 = structuredClone(lst); k3.pieces[0].scenes.forEach((x: any, k: number) => { x.img = CMP + '/gen-V1-s' + (k === 2 ? 2 : 1) + '-a.png'; });
+  const K3 = await flowOf(k3, [{ id: 1, campaign_id: CMP, piece: 'V1', kind: 'clip', scene: 0, status: 'done' }, { id: 2, campaign_id: CMP, piece: 'V1', kind: 'clip', scene: 2, status: 'done' }]);
+  assertEquals([K3.r.body.targets, K3.r.body.images, K3.r.body.videos], [1, 0, 1], JSON.stringify(K3.r.body));
+  const cr = (F: any, ref: string) => F.created.find((n: any) => n.nodeType === 'creation' && n.data.creationIdentifier === ref);
+  const endOf = K3.F.connections.find((c: any) => c.targetPort === 'last-frame');
+  assertEquals([cr(K3.F, 'CR1').name.endsWith('— الصورة'), endOf && endOf.sourceElementId === cr(K3.F, 'CR2').nodeId], [true, true], 'its frame on first-frame, scene 3\'s frame on last-frame');
+  assert(K3.ups.map((u: any) => String(u.url)).some((u: string) => u.includes('gen-V1-s2-a.png')), 'scene 3\'s frame went up');
 });
 
 // Safwat 7 Dec («عايز اكلم الفلو من غير مشاكل» · «متسخدمش ماجنفيك»): Higgsfield's /estimate answered with its published rates for

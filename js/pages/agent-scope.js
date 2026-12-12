@@ -28,6 +28,7 @@
     maker: ['makers', 'stock'], brand: ['makers', 'stock'],
     order: ['stock', 'cs'], 'add.order': ['cs', 'stock'], // a new order is made from the customer's chat
     sub: ['stock', 'makers'],
+    shipment: ['stock', 'cs'], // a shipment to the customer (2026-12-07-shipping-tracking.md, task 8): the ops assistant's, then customer service
     customer: ['cs'],
     money: ['accountant'], 'money.makerMove': ['accountant', 'makers'],
     member: ['hr'],

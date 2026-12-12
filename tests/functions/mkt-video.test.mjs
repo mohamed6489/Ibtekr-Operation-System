@@ -1,7 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import {
   VIDEO_MODELS, modelOf, ratioOf, resolutionOf, clipSeconds, splitScenes, fitScenes, scenePrompt, toolPrompt, musicStyle, clipArgs, chainedArgs, VOICES, ttsArgs, musicArgs, MUSIC_TYPES, mixPlan, nextMix,
-  videoPath, videoPathOk, parseVideo, jobView, scenesRequest, cleanScenes, MAX_SHOTS, CAMS, boardScene, boardPrompt, READ_QUESTION, readText,
+  videoPath, videoPathOk, parseVideo, jobView, scenesRequest, cleanScenes, MAX_SHOTS, CAMS, boardScene, boardPrompt, READ_QUESTION, readText, currentFinal,
 } from '../../supabase/functions/_shared/mkt-video.js';
 // The AI video's pure part (phase 9.5.5, decisions 57–61): the catalog models and their limits, the scenes and their fitting, the clip
 // and multi-shot prompts, the voice and music calls, the mix plan, the stored names, the requests, Claude's scenes.
@@ -242,4 +242,30 @@ test('toolPrompt / musicStyle: no on-screen words, the brand and the product rul
   assert.equal(musicStyle({ src: 'library', type: 'أخرى', prompt: 'بيانو هادي' }), 'background music in this style: بيانو هادي, instrumental');
   assert.equal(musicStyle({ src: 'upload', type: 'شرقي حديث' }), null); assert.equal(musicStyle({ src: 'none' }), null); assert.equal(musicStyle(null), null);
   assert.equal(musicStyle({ src: 'library', type: 'مش موجود' }), musicStyle({ src: 'library', type: MUSIC_TYPES[0] }));
+});
+
+// Safwat 12 Dec: a piece switched to «فيديو كامل» showed the old cut as ready (the poll's final = the last final whatever it was made
+// from), so «خلّص الفيديو» never came back — the finished video only while its clips, voice-over and music are the piece's now
+test('currentFinal: the last final only while its clips, voice-over and music are the ones the piece would be put together from', () => {
+  const sc = [{ d: 5 }, { d: 5 }]; const P = (n) => 'c/vid-V1-' + n + '.mp4';
+  const clip = (id, scene, path, ref) => ({ id, kind: 'clip', scene, status: 'done', path, creation_ref: ref ?? null, data: {} });
+  const cut = { id: 3, kind: 'assemble', status: 'done', path: P('cut'), data: { plan: { clips: [P('s1'), P('s2')], voice: null, music: null, steps: ['concat'] }, final: true, local: true } };
+  const jobs = [clip(1, 0, P('s1')), clip(2, 1, P('s2')), cut];
+  assert.equal(currentFinal(jobs, sc, 'separate', { native: true }), cut, 'the cut of its clips');
+  assert.equal(currentFinal(jobs, sc, 'full', { native: true }), null, 'switched to «فيديو كامل» with no clip of it yet');
+  const all = clip(4, null, P('all'));
+  assert.equal(currentFinal([...jobs, all], sc, 'full', { native: true }), null, 'the one-take clip made: the old cut is not its video');
+  const one = { id: 5, kind: 'assemble', status: 'done', path: P('all'), data: { plan: { clips: [P('all')], voice: null, music: null, steps: [] }, final: true, local: true } };
+  assert.equal(currentFinal([...jobs, all, one], sc, 'full', { native: true }), one);
+  assert.equal(currentFinal([...jobs, clip(6, 0, P('s1b'))], sc, 'separate', { native: true }), null, 'a scene made again');
+  // a final mixed on Magnific (creation refs) — a music made after it = not current; a voice-over on the model's own sound is not mixed
+  const mix = { id: 7, kind: 'mix', status: 'done', path: P('mix'), creation_ref: 'M', data: { plan: { clips: ['A', 'B'], voice: null, music: 'MU1', steps: ['concat', 'music'] }, final: true } };
+  const base = [clip(1, 0, P('s1'), 'A'), clip(2, 1, P('s2'), 'B'), { id: 3, kind: 'music', status: 'done', creation_ref: 'MU1', data: {} }, mix];
+  assert.equal(currentFinal(base, sc, 'separate', { native: true }), mix);
+  assert.equal(currentFinal([...base, { id: 8, kind: 'music', status: 'done', creation_ref: 'MU2', data: {} }], sc, 'separate', { native: true }), null);
+  assert.equal(currentFinal([...base, { id: 9, kind: 'voice', status: 'done', creation_ref: 'VO', data: {} }], sc, 'separate', { native: true }), mix, 'the model\'s own sound: no voice-over in the plan');
+  assert.equal(currentFinal([...base, { id: 9, kind: 'voice', status: 'done', creation_ref: 'VO', data: {} }], sc, 'separate', { silent: true }), null, 'an uploaded voice-over made after it');
+  const old = { id: 10, kind: 'mix', status: 'done', path: P('old'), data: { final: true } };
+  assert.equal(currentFinal([clip(1, 0, P('s1')), old], sc, 'separate'), old, 'an older final with no plan stays as it was');
+  assert.equal(currentFinal([], sc, 'full'), null); assert.equal(currentFinal(null, sc, 'full'), null);
 });

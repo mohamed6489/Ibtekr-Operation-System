@@ -2546,6 +2546,12 @@ Deno.test('Safwat 7 Dec: a Higgsfield video put together on our own server — t
   assertEquals([asm.body.job.bytes, kept.length], [want.length, want.length]); assert(kept.every((v: number, i: number) => v === want[i]), 'the cut kept as made');
   assertEquals(tools(M), [], 'no Magnific call from the clip to the final video');
   const pl = await vcall(M.deps, 'video_poll'); assertEquals(pl.body.final.path, asm.body.job.path);
+  // Safwat 12 Dec: the piece switched to «فيديو كامل» — the cut of the scenes is not its video (the poll had it shown as ready and
+  // «خلّص الفيديو» never came back); switched back = the cut again
+  const st0: any = structuredClone(M.db.rows('mkt_campaigns')[0].state);
+  const withMethod = (method: string) => M.db.from('mkt_campaigns').update({ state: { ...st0, pieces: st0.pieces.map((x: any, i: number) => (i ? x : { ...x, method })) } }).eq('id', CMP);
+  await withMethod('full'); assertEquals((await vcall(M.deps, 'video_poll')).body.final, null);
+  await withMethod('separate'); assertEquals((await vcall(M.deps, 'video_poll')).body.final.path, asm.body.job.path);
   // music over it: mixed on Magnific — the clips go up there then (kept on their jobs), the cut and the mix there as before
   const MU = mk([A_MP4, B_MP4]); await clips(MU);
   await MU.deps.db.from('mkt_video_jobs').insert({ campaign_id: CMP, piece: 'V1', kind: 'music', status: 'done', creation_ref: 'mu-9', created_by: MU.db.rows('mkt_video_jobs')[0].created_by, created_at: NOW, updated_at: NOW, data: {} });

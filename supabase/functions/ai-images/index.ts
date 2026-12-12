@@ -87,7 +87,7 @@ import { DEFAULT_SIZE, agentImagePath, aspectOf, campaignGenPath, campaignPathOk
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
 import '../_shared/video-tools.js';
 import '../_shared/image-tools.js'; // IBImageTools: the campaign's image tools (phase ي2 — 2026-12-06-campaign-media-pass.md) — the page runs the same file // IBVideoTools: the campaign's video tools (2026-11-30-video-tools.md) — the page runs the same file
-import { MAX_OPEN_JOBS, MAX_VIDEO_BYTES, MEDIA_EXT, READ_QUESTION, boardScene, chainedArgs, readText, jobView, mgArgs, mixPlan, musicArgs, musicStyle, nextMix, parseVideo, queuedIds, toolPrompt, ttsArgs, videoPath, videoPathOk, waitOf } from '../_shared/mkt-video.js';
+import { MAX_OPEN_JOBS, MAX_VIDEO_BYTES, MEDIA_EXT, READ_QUESTION, boardScene, chainedArgs, currentFinal, readText, jobView, mgArgs, mixPlan, musicArgs, musicStyle, nextMix, parseVideo, queuedIds, toolPrompt, ttsArgs, videoPath, videoPathOk, waitOf } from '../_shared/mkt-video.js';
 import { parseToon } from '../_shared/mcp-text.js';
 import { testBridge, testFetch, testHiggsfield, testProvider, testTts } from '../_shared/test-mode.js';
 import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaign's tools
@@ -2710,16 +2710,19 @@ async function keepDirectMedia(deps: Deps, campaignId: string, piece: string, pa
   return { path: error ? null : path, bytes: media.bytes.length, creation_ref: creation };
 }
 // the cut (several clips) then the mixes one after the other, each started when the one before is done (video_poll)
+// the campaign's sound (video tools decision 8): «صوت الموديل نفسه» (picked, on a model that has sound) = no voice-over mixed in;
+// else «تعليق مصري» = the voice-over over the clips muted — the assembly's and the poll's (its finished video: currentFinal) the same
+async function pieceSound(deps: Deps, w: Json, p: Json) {
+  const pick = campaignTool(await settingsOf(deps), w, p);
+  const native = isObj(w.media) && isObj(w.media.video) && w.media.video.voice !== 'upload' && VT.audio(pick.tool, pick.model);
+  return { pick, sound: native ? { native: true } : { silent: true } };
+}
 async function videoAssemble(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'assemble', args); if ('error' in got) return got.error;
   const { req, p, w } = got;
   let jobs = await videoJobs(deps, req.campaignId, req.piece);
   if (openJobs(jobs).length) return json(409, { error: 'busy_piece', open: openJobs(jobs).length });
-  // the campaign's sound (video tools decision 8): «صوت الموديل نفسه» (picked, on a model that has sound) = no voice-over mixed in;
-  // else «تعليق مصري» = the voice-over over the clips muted
-  const pick = campaignTool(await settingsOf(deps), w, p);
-  const native = isObj(w.media) && isObj(w.media.video) && w.media.video.voice !== 'upload' && VT.audio(pick.tool, pick.model);
-  const scenes = Array.isArray(p.scenes) ? p.scenes : []; const sound = native ? { native: true } : { silent: true };
+  const { pick, sound } = await pieceSound(deps, w, p); const scenes = Array.isArray(p.scenes) ? p.scenes : [];
   // Safwat 7 Dec («متسخدمش ماجنفيك»): a video made on another tool than Magnific is put together on our own server — its clips one
   // after the other with their own sound (concatMp4, a remux) — and Magnific only when a voice-over or music is mixed over them
   const onMagnific = pick.tool === 'magnific' || pick.tool === 'space';
@@ -2941,7 +2944,10 @@ async function videoPoll(deps: Deps, who: Who, args: Json) {
     }
     jobs = await videoJobs(deps, req.campaignId, req.piece);
   }
-  const final = jobs.filter((j) => j.status === 'done' && (j.kind === 'mix' || j.kind === 'assemble') && isObj(j.data) && j.data.final === true).pop() ?? null;
+  // Safwat 12 Dec: the finished video only while it is still the piece's (its clips, voice-over and music) — a piece switched to «فيديو
+  // كامل», made again or with a new music had the old one shown as ready, and «خلّص الفيديو» never came back
+  const { p, w } = got; const { sound } = await pieceSound(deps, w, p);
+  const final = currentFinal(jobs, Array.isArray(p.scenes) ? p.scenes : [], p.method, sound);
   return json(200, { result: 'ok', jobs: jobs.map(jobView), open: openJobs(jobs).length, final: final ? jobView(final) : null });
 }
 

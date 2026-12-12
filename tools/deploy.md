@@ -3564,8 +3564,8 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. اتأكد من غير صرف: «ولّد مقاطع الفيديو» على Higgsfield بيقول السعر زي الأول (البرومبت مابيغيّرش السعر).
 4. **الرجوع:** revert الفرع وانشر `ai-images` من `main`.
 
-#### 2.7.252 الكامبين — الشعار في كلام اللقطة والانتقال جوه «فيديو كامل» (مفيش migration — صفوت 12 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرار 40)
-1. انشر `ai-images` (برومبت المقطع — `toolPrompt`) و`ai-content` (كاتب الستوري بورد — `SCENES_BASE`) من الفرع: `gh api -X POST repos/mohamed6489/Ibtekr-Operation-System/actions/workflows/deploy-functions.yml/dispatches -f ref=<الفرع> -f 'inputs[function]=ai-images'` وبعده نفس السطر بـ `ai-content`.
+#### 2.7.252 الكامبين — الشعار في كلام اللقطة والانتقال جوه «فيديو كامل» والفيديو الجاهز بيتبع القطعة (مفيش migration — صفوت 12 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القراران 40 و41)
+1. انشر `ai-images` (برومبت المقطع — `toolPrompt`، والفيديو الجاهز في `video_poll` — `currentFinal`) و`ai-content` (كاتب الستوري بورد — `SCENES_BASE`) من الفرع: `gh api -X POST repos/mohamed6489/Ibtekr-Operation-System/actions/workflows/deploy-functions.yml/dispatches -f ref=<الفرع> -f 'inputs[function]=ai-images'` وبعده نفس السطر بـ `ai-content`.
 2. الدمج (مفيش تغيير في الواجهة).
 3. اتأكد من غير صرف: `video_quote` لقطعة «فيديو كامل» على Higgsfield بيرجع السعر (Higgsfield `/estimate` ببلاش).
 4. الرجوع: نشر الدالتين من الكوميت اللي قبله.

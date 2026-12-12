@@ -286,6 +286,22 @@ export function mixPlan(jobs, scenes, method, o = {}) {
   return { clips, voice: voice ? voice.creation_ref : null, music: music ? music.creation_ref : null, steps, ...(o && o.silent && voice ? { silent: true } : {}) };
 }
 
+/**
+ * The piece's finished video — the last done final job, but only while it is still the piece's (Safwat 12 Dec: a piece switched to
+ * «فيديو كامل», its clips made again or a new music / voice-over showed the old video as ready, and «خلّص الفيديو» never came back):
+ * the clips, voice-over and music it was made from = the ones the piece would be put together from now (mixPlan with the same sound
+ * options `o` as the assembly, local when the final was cut on our server). A final with no plan of its own (older) stays as it was.
+ */
+export function currentFinal(jobs, scenes, method, o = {}) {
+  const L = (Array.isArray(jobs) ? jobs : []).filter(isObj);
+  const fin = L.filter((j) => j.status === 'done' && (j.kind === 'mix' || j.kind === 'assemble') && isObj(j.data) && j.data.final === true).pop() ?? null;
+  if (!fin || !isObj(fin.data.plan) || !Array.isArray(fin.data.plan.clips)) return fin;
+  const was = fin.data.plan; const now = mixPlan(L, scenes, method, { ...(isObj(o) ? o : {}), local: fin.data.local === true });
+  if ('error' in now) return null;
+  const same = (a, b) => (a ?? null) === (b ?? null);
+  return was.clips.length === now.clips.length && was.clips.every((c, i) => c === now.clips[i]) && same(was.voice, now.voice) && same(was.music, now.music) ? fin : null;
+}
+
 /** Where a stored result goes in bucket marketing: <campaign>/vid-<piece>-<part>-<stamp>.<ext> — part s<n> | all | vo | mu | cut | mix | up<n>. */
 export const videoPath = (campaignId, piece, part, stamp, ext) => `${campaignId}/vid-${piece}-${part}-${stamp}.${ext}`;
 export const videoPathOk = (campaignId, path) => typeof path === 'string' && new RegExp('^' + campaignId + '/vid-V[0-9]{1,2}-[a-z0-9]{1,8}-[A-Za-z0-9_-]{1,40}\\.(mp4|mp3|m4a|wav)$', 'i').test(path);

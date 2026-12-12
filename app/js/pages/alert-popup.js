@@ -264,6 +264,8 @@
     };
 
     // ---- the first view: the alert itself and what it is about
+    // Bosta's Wednesday transfer alert (task 6 — notify's entity «bosta-cashout/<the Wednesday>»)
+    const cashOf = (x) => { const mm = /^bosta-cashout\/(\d{4}-\d{2}-\d{2})$/.exec(String((x && x.entity) || '')); return mm ? mm[1] : null; };
     const mainView = () => {
       const body = []; const acts = [];
       const card = x.card && window.IBNtfCard ? window.IBNtfCard.el(Object.assign({}, x.card, { onNum: (id) => push('order', orderView(id)) })) : null;
@@ -297,6 +299,23 @@
         if (x.lateShare) acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة مع المبتكر', disabled: !rows.length, attrs: { 'data-ap-act': 'share' }, onClick: () => x.lateShare(a.vendorLate, a.kind || 'all') }));
         if (a.vendorId && x.openVendor) acts.push(U().Button({ label: 'افتح ملف المبتكر', attrs: { 'data-ap-act': 'maker' }, onClick: () => push('page', () => [back(), h('div', { class: 'ap-go' }, h('b', null, 'ملف ' + a.vendorLate), h('span', null, 'ملف المبتكر بيتفتح فوق الصفحة اللي إنت فيها.'),
           h('div', null, U().Button({ type: 'primary', label: 'افتح الملف', attrs: { 'data-ap-goto': '' }, onClick: () => { m.close(); x.openVendor(a.vendorId); } }))), null]) }));
+      } else if (cashOf(a)) { // the shipping plan task 6 (decision 13): Bosta's Wednesday transfer — the week's numbers, «حولت» / «لسه»
+        const wk = cashOf(a); const T = window.IBTracking; const M = window.IBShipManual;
+        const box = h('div', { class: 'ap-cash', 'data-ap-cash': wk }, h('p', { class: 'ap-note' }, 'بنحسب الأسبوع…'));
+        body.push(sec('تحويل بوسطة', box));
+        const can = !!(M && M.canMoney && M.canMoney());
+        const go = U().Button({ type: 'primary', icon: 'wallet', label: 'حولت', disabled: true, attrs: { 'data-ap-act': 'cashout' } });
+        const fmt = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م';
+        if (T && T.cashoutInfo) T.cashoutInfo(wk).then((info) => {
+          if (!info || !info.ok) { box.replaceChildren(h('p', { class: 'ap-note' }, 'ماقدرتش أحسب الأسبوع — جرّب تاني.')); return; }
+          const done = info.recorded;
+          box.replaceChildren(h('div', { class: 'ap-money' }, ...[['الشحنات', 'من ' + fmtDay(info.from) + ' لحد ' + fmtDay(info.to)], ['عددها', String(info.shipments || 0)], ['صافيها في «حساب بوسطة»', fmt(info.amount)]]
+              .concat(done ? [['اتسجّل', fmt(done.amount) + ' على «' + done.account + '»']] : []).map(([k, v]) => h('div', { class: 'ap-m' }, h('span', null, k), h('b', null, v)))),
+            done ? h('p', { class: 'ap-note', 'data-ap-cash-done': '' }, 'التحويل اتسجّل — مفيش تذكير تاني للأسبوع ده.') : !can ? h('p', { class: 'ap-note' }, 'تسجيل التحويل محتاج صلاحية «إضافة» في الحسابات.') : null);
+          if (!done && can) { go.disabled = false; go.onclick = () => M.cashout(wk, info, () => { m.close(); }); }
+        });
+        acts.push(go);
+        acts.push(U().Button({ label: 'لسه', attrs: { 'data-ap-act': 'later' }, onClick: () => m.close() }));
       } else if (a.meta && a.meta.smart) { // a saved report sent at its time (Safwat 1 Dec — dec1-requests 4.1): the same report, on the period it was sent for
         const mt = a.meta; const range = mt.from && mt.to ? { from: mt.from, to: mt.to } : null; const RP = window.IBReports;
         body.push(sec('التقرير', h('p', { class: 'ap-note', 'data-ap-smart': String(mt.smart) }, range ? 'عن الفترة ' + fmtDay(mt.from) + ' – ' + fmtDay(mt.to) + ' — بيتحسب من بيانات السيستم دلوقتي بصلاحياتك.' : 'عن كل الفترات — بيتحسب من بيانات السيستم دلوقتي بصلاحياتك.')));

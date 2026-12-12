@@ -114,5 +114,35 @@
     });
   }
 
-  window.IBShipManual = { open, stage, money, canShip, canMoney, WHY };
+  // task 6 (decision 13 — 0240): «حولت» — Bosta's Wednesday transfer from «حساب بوسطة»: the amount (the week's net by default, editable) and
+  // the account («حساب البنك» by default — Safwat 12 Dec); once a week. `done` runs after it is recorded.
+  const fmtMoney = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  function cashout(week, info, done) {
+    if (!canMoney()) { toast('تسجيل التحويل محتاج صلاحية «إضافة» في الحسابات', 'error'); return; }
+    if (info && info.recorded) { toast('تحويل الأسبوع ده اتسجّل قبل كده'); return; }
+    const accts = T().CASH_ACCOUNTS;
+    K().form({ title: 'بوسطة حولت — شحنات ' + ((info && info.from) || '') + ' لحد ' + ((info && info.to) || ''),
+      values: { amount: String((info && info.amount > 0 && info.amount) || ''), account: accts[0] },
+      note: U().InlineNote({ children: 'المحسوب من السيستم ' + fmtMoney(info && info.amount) + ' ج.م (' + ((info && info.shipments) || 0) + ' شحنة) — اكتب اللي بوسطة حولته فعلًا. بيتسجّل تحويل من «حساب بوسطة» للحساب اللي هتختاره.' }),
+      fields: (f, e, set) => [
+        K().field.text('amount', 'المبلغ اللي اتحوّل (ج.م)', f, e, set, { required: true, inputmode: 'decimal', attrs: { 'data-bc-amount': '' } }),
+        K().field.select('account', 'اتحوّل على', accts, f, e, set, { required: true }),
+      ],
+      validate: (f) => T().cashoutCheck(f),
+      submitLabel: 'حولت', cancelLabel: 'لسه',
+      submit: (f, m) => {
+        if (m._busy) return false; m._busy = true;
+        const b = K().busy ? K().busy('بنسجّل التحويل…') : null;
+        T().cashoutSet(week, f).then((res) => {
+          m._busy = false;
+          if (!res.ok) { const msg = res.reason === 'recorded' ? 'تحويل الأسبوع ده اتسجّل قبل كده' : res.reason === 'invalid' && res.field === 'amount' ? 'المبلغ مش صحيح' : failMsg(res); if (b) b.fail(msg); else toast(msg, 'error'); return; }
+          if (b) b.done('اتسجّل تحويل بوسطة'); else toast('اتسجّل تحويل بوسطة', 'success');
+          m.close(); if (window.IBAccounts && window.IBAccounts.load) { try { window.IBAccounts.load({ quiet: true }); } catch (e) { /* the live signal reads it */ } }
+          if (typeof done === 'function') done(res);
+        });
+        return false;
+      } });
+  }
+
+  window.IBShipManual = { open, stage, money, cashout, canShip, canMoney, WHY };
 })();

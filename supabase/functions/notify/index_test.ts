@@ -1644,3 +1644,27 @@ Deno.test('«الرد الآلي» — the approvals to their deciders, what was
   await cron({ ...s.deps, now: () => '2026-11-08T08:30:00.000Z' });
   assertEquals(ST.update.map((st) => to(st).length), [1, 2, 2, 0, 2, 2, 0]);
 });
+
+Deno.test('rules: Bosta\'s Wednesday transfer (shipping plan task 6) — 10 AM Wednesday then 6 PM each day, once per reminder; nothing once recorded or with no money', async () => {
+  let recorded: unknown = null; let shipments = 3; const asked: string[] = [];
+  const s = withRules([rule('r-cash', { name: 'بوسطة حولت', element: 'accounts', type: 'bosta', state: 'cashout', instant: true, at: '10:00', show: 'until_read', hours: 6, roles: ['admin', 'accounts'] })],
+    () => {}, { bosta_cashout_info: ({ p_week }: any) => { asked.push(p_week); return { week: p_week, from: '2026-12-09', to: '2026-12-15', amount: 4250.5, shipments, recorded }; } });
+  // Wednesday 16 Dec 2026, 09:00 Cairo — before the first reminder: nothing
+  await cron({ ...s.deps, now: () => '2026-12-16T07:00:00.000Z' }); assertEquals(s.db.rows('alerts').length, 0);
+  // 10:15 Cairo — the first reminder, to the admin
+  await cron({ ...s.deps, now: () => '2026-12-16T08:15:00.000Z' });
+  let A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cash');
+  assertEquals(A.map((a: any) => [a.entity_id, a.entity]), [['bcash:2026-12-16:2026-12-16:am', 'bosta-cashout/2026-12-16']]);
+  assert(String(A[0].body).includes('4,251 ج.م') && String(A[0].body).includes('2026-12-09'), 'the amount and the days in the alert');
+  await cron({ ...s.deps, now: () => '2026-12-16T08:30:00.000Z' }); assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cash').length, 1, 'once a reminder');
+  // 6 PM — «لسه»: a new reminder
+  await cron({ ...s.deps, now: () => '2026-12-16T16:15:00.000Z' });
+  A = s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cash'); assertEquals(A.map((a: any) => a.entity_id).sort(), ['bcash:2026-12-16:2026-12-16:am', 'bcash:2026-12-16:2026-12-16:pm']);
+  // recorded → nothing the next day
+  recorded = { amount: 4250.5, account: 'حساب البنك' };
+  await cron({ ...s.deps, now: () => '2026-12-17T16:15:00.000Z' }); assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cash').length, 2);
+  // a week with no Bosta money: nothing
+  recorded = null; shipments = 0;
+  await cron({ ...s.deps, now: () => '2026-12-23T08:15:00.000Z' }); assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cash').length, 2);
+  assert(asked.every((w) => w === '2026-12-16' || w === '2026-12-23'));
+});

@@ -129,6 +129,9 @@
       { id: 'real', label: 'الحساب الفعلي', kind: 'event', states: [S('deposit', 'إيداع'), S('withdraw', 'سحب'), S('negative', 'حساب بالسالب', { kind: 'state', level: 'critical' })] },
       // the meeting's text: «الحركة المالية ملخص الاجراءات» — the day's deposits and withdrawals in one line
       { id: 'summary', label: 'الحركة المالية', kind: 'due', states: [S('day', 'ملخص اليوم', { level: 'info', timed: true })] },
+      // the shipping plan task 6 (Safwat 7 / 12 Dec, decision 13 — 0240): Bosta's Wednesday transfer — the net of the shipments delivered
+      // Wednesday–Tuesday before it; 10 AM on the Wednesday and 6 PM every day until «حولت» is recorded (each a new entity, an event)
+      { id: 'bosta', label: 'تحويل بوسطة', kind: 'event', states: [S('cashout', 'بوسطة حولت', { level: 'important' })] },
       // Safwat 1 Dec [#3] (2026-12-01-dec1-requests.md 4.3): «مبيعات» — a report's data type only (`report: true` — never an alert): the
       // sales of the period by the order's status, counted by the accounts page's own function (accounts_sales, 0193)
       { id: 'sales', label: 'مبيعات', kind: 'state', report: true, states: [S('completed', 'مكتمل'), S('refunded', 'مرتجع'), S('cancelled', 'ملغي'), S('failed', 'فشل'),

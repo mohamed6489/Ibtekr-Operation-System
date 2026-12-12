@@ -68,3 +68,25 @@ test('«شحن مع…» from the selection: the open and the done ones are name
   expect(mock.ship.calls.find((c) => c.fn === 'tracking_manual_open').args.p_orders.sort()).toEqual([180686, 181668]);
   await expect(page.locator('#orders [data-otab-n="trk"]')).toHaveText('2');
 });
+
+// task 6 (decision 13 — 0240): Bosta's Wednesday transfer alert — the week's numbers, «حولت» (amount + account, «حساب البنك» by default) once
+test('Bosta\'s Wednesday transfer alert: the week\'s net, «حولت» records the transfer once; «لسه» closes', async ({ page }) => {
+  await start(page, { bostaWeek: { from: '2026-12-09', to: '2026-12-15', amount: 4250.5, shipments: 3 } });
+  const alert = { id: 'a-cash', title: 'بوسطة حولت — 2026-12-16', body: 'بوسطة حولت 4,251 ج.م', entity: 'bosta-cashout/2026-12-16', at: now() };
+  await page.evaluate((a) => window.IBAlertPopup.open(a, {}), alert);
+  const pop = page.locator('[data-alert-popup="a-cash"]');
+  await expect(pop.locator('[data-ap-cash="2026-12-16"]')).toContainText('4,250.5 ج.م');
+  await expect(pop.locator('[data-ap-cash="2026-12-16"]')).toContainText('3');
+  await pop.locator('[data-ap-act="later"]').click(); await expect(pop).toBeHidden();
+  await page.evaluate((a) => window.IBAlertPopup.open(a, {}), alert);
+  await page.locator('[data-alert-popup="a-cash"] [data-ap-act="cashout"]:not([disabled])').click();
+  const form = dlg(page); await expect(form).toContainText('بوسطة حولت — شحنات 2026-12-09 لحد 2026-12-15');
+  await expect(form.locator('#amount')).toHaveValue('4250.5');
+  await form.locator('#amount').fill('4200');
+  await form.getByRole('button', { name: 'حولت', exact: true }).click();
+  await expect.poll(() => mock.ship.cash.length).toBe(1);
+  expect(mock.ship.cash[0]).toMatchObject({ week: '2026-12-16', amount: 4200, account: 'حساب البنك' });
+  await page.evaluate((a) => window.IBAlertPopup.open(a, {}), alert);
+  await expect(page.locator('[data-alert-popup="a-cash"] [data-ap-cash-done]')).toBeVisible();
+  await expect(page.locator('[data-alert-popup="a-cash"] [data-ap-act="cashout"]')).toBeDisabled();
+});

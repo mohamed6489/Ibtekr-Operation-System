@@ -71,7 +71,7 @@ function startChannel(channel) {
   const dir = path.join(DATA, channel);
   const st = { sock: null, open: false, stopped: false, fails: 0, last: null, wake: waker(), campWake: waker(), beatWake: waker() };
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
-  const queue = inOrder();
+  const queue = inOrder(); st.queue = queue;
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
   const seen = { in: 0, mine: 0, hidden: 0, refused: 0, again: 0, media: 0, nomedia: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
   // the old conversations: wanted (days) as the server says with each state; armed once this run linked the device for them
@@ -310,5 +310,11 @@ let stopping = false;
     await numbersWake.wait(numbersWaitMs(line.instant()));
   }
 })();
-const stop = async () => { stopping = true; numbersWake.poke(); line.stop(); for (const [ch, st] of running) { st.stopped = true; await report(ch, 'offline'); } process.exit(0); };
+// «offline» goes through each number's own report queue (a «connected» still waiting there never lands after it), all together and
+// for 10 s at most — a cs-wa that does not answer does not hold the exit
+const stop = async () => {
+  stopping = true; numbersWake.poke(); line.stop();
+  const said = [...running].map(([ch, st]) => { st.stopped = true; return (st.queue || ((fn) => fn()))(() => report(ch, 'offline')); });
+  await Promise.race([Promise.allSettled(said), sleep(10000)]); process.exit(0);
+};
 process.on('SIGTERM', stop); process.on('SIGINT', stop);

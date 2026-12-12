@@ -87,7 +87,7 @@ import { DEFAULT_SIZE, agentImagePath, aspectOf, campaignGenPath, campaignPathOk
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
 import '../_shared/video-tools.js';
 import '../_shared/image-tools.js'; // IBImageTools: the campaign's image tools (phase ي2 — 2026-12-06-campaign-media-pass.md) — the page runs the same file // IBVideoTools: the campaign's video tools (2026-11-30-video-tools.md) — the page runs the same file
-import { MAX_OPEN_JOBS, MAX_VIDEO_BYTES, MEDIA_EXT, READ_QUESTION, boardScene, chainedArgs, readText, jobView, mgArgs, mixPlan, musicArgs, nextMix, parseVideo, queuedIds, ttsArgs, videoPath, videoPathOk, waitOf } from '../_shared/mkt-video.js';
+import { MAX_OPEN_JOBS, MAX_VIDEO_BYTES, MEDIA_EXT, READ_QUESTION, boardScene, chainedArgs, readText, jobView, mgArgs, mixPlan, musicArgs, musicStyle, nextMix, parseVideo, queuedIds, toolPrompt, ttsArgs, videoPath, videoPathOk, waitOf } from '../_shared/mkt-video.js';
 import { parseToon } from '../_shared/mcp-text.js';
 import { testBridge, testFetch, testHiggsfield, testProvider, testTts } from '../_shared/test-mode.js';
 import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaign's tools
@@ -2150,8 +2150,12 @@ function fullPiece(w: Json, p: Json): { p: Json } | { error: Response } | null {
   const vs = boardScene(p, media); if (!vs) return { error: json(400, { error: 'bad_request', field: 'image' }) };
   return { p: { ...p, method: 'full', scenes: [vs] } };
 }
-// a scene's camera for its clip's prompt (decision 67): «اختيار تلقائي» (or none) = the model picks the move that shows the product best
-const camLine = (sc: Json) => (typeof sc.cam === 'string' && sc.cam && sc.cam !== 'تلقائي' ? 'camera: ' + sc.cam : 'camera: the move that shows the product best in this scene');
+// Safwat 12 Dec («الفيديو مش جاهز للنشر خالص»): a clip's words on a tool other than Magnific — Magnific's own (toolPrompt: the brand,
+// the way's rule, no words on the screen, the camera, the notes), never the scene's on-screen words for the model to write (it wrote
+// the Arabic wrong); the piece's music the model's own on a one-take video (its only sound there — no mix: musicStyle)
+const oneTake = (p: Json) => p.method === 'full' || (Array.isArray(p.scenes) && p.scenes.length === 1);
+const clipWords = (sc: Json, p: Json, w: Json, media: Json, way: string, audio: boolean, max: number) =>
+  toolPrompt(sc, p, w, { way, audio, notes: media.notes, music: audio && oneTake(p) ? musicStyle(p.music) : null }, max);
 // Magnific's one call with every scene (its multi-shot — the piece's «طريقة التوليد»): only when every scene is made by the account's
 // credits from its frame with the piece's model (a scene of its own on another tool or way = each scene alone)
 function chainedOk(cfg: ImgCfg, w: Json, p: Json): boolean {
@@ -2269,7 +2273,7 @@ async function hfPrepare(deps: Deps, cid: string, p: Json, w: Json, k: number, m
   }
   if (need.refs && !refs.length) return { error: json(400, { error: 'bad_request', field: 'refs' }) };
   const audio = media.voice !== 'upload' && !!m.audio; // the model's own sound only when the campaign wants it (decision 8)
-  const prompt = line([sc.idea, camLine(sc), sc.text ? 'on-screen text: ' + sc.text : '', sc.refText ? 'reference video: ' + sc.refText : '', media.notes].filter(Boolean).join('. '), 1500); // phase ط2: the reference video's words
+  const prompt = clipWords(sc, p, w, media, way, audio, 2500); // the model's own limit (higgsfieldInput — pmax)
   const body = higgsfieldInput(m, { prompt, image, end: endUrl, refs, video, way, seconds: Number(sc.d) || 5, audio,
     quality: VT.quality('higgsfield', m.id, media.quality), shape: VT.shape('higgsfield', m.id, String(p.size ?? '9:16'), !!image), preset });
   if (!body) return { error: json(400, { error: 'bad_request', field: need.img && !image ? 'image' : need.src && !video ? 'source' : 'model' }) };
@@ -2328,7 +2332,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     if (img && !campaignPathOk(req.campaignId, img)) return json(400, { error: 'bad_request', field: 'image' });
     const key = img ? await download(deps.db, MKT_BUCKET, img) : null;
     if (img && !key) return json(400, { error: 'bad_request', field: 'image' });
-    const prompt = line([sc.idea, camLine(sc), sc.text ? 'on-screen text: ' + sc.text : '', media.notes].filter(Boolean).join('. '), 1500);
+    const prompt = clipWords(sc, p, w, media, img ? 'image' : 'text', media.voice !== 'upload', 1500);
     return await videoRun(deps, who, videoLabel(p, full ? 'الفيديو كامل' : 'المشهد ' + (req.scene + 1)), async () => {
       const op = await deps.veo!.start({ model: pick.model, prompt, image: key ? { bytes: key.bytes, mime: key.mime } : null, aspect: String(p.size ?? '9:16'), seconds });
       const job = await newJob(deps, who, req, { kind: 'clip', scene: req.scene, creation_ref: null, data: { model: pick.model, provider: 'veo', veo_op: op, duration: seconds, ratio: veoAspect(String(p.size ?? '9:16')) } });
@@ -2347,7 +2351,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
     const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
     if (!image) return json(400, { error: 'bad_request', field: 'image' });
-    const prompt = line([sc.idea, camLine(sc), sc.text ? 'on-screen text: ' + sc.text : '', media.notes].filter(Boolean).join('. '), 1500);
+    const prompt = clipWords(sc, p, w, media, 'image', audio, 1500);
     const input = falInput(pick.model, { prompt, image, seconds, audio });
     if (!input) return json(400, { error: 'bad_request', field: 'model' });
     return await videoRun(deps, who, videoLabel(p, full ? 'الفيديو كامل' : 'المشهد ' + (req.scene + 1)), async () => {
@@ -2367,7 +2371,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
     const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
     if (!image) return json(400, { error: 'bad_request', field: 'image' });
-    const prompt = line([sc.idea, camLine(sc), sc.text ? 'on-screen text: ' + sc.text : '', media.notes].filter(Boolean).join('. '), 1500);
+    const prompt = clipWords(sc, p, w, media, 'image', audio, 1000); // Runway's promptText: 1000 characters
     const body = runwayInput(pick.model, { prompt, image, seconds, audio, size: String(p.size ?? '9:16') });
     if (!body) return json(400, { error: 'bad_request', field: 'model' });
     return await videoRun(deps, who, videoLabel(p, full ? 'الفيديو كامل' : 'المشهد ' + (req.scene + 1)), async () => {
@@ -2388,7 +2392,7 @@ async function videoClip(deps: Deps, who: Who, args: Json) {
     const { data: sg } = await deps.db.storage.from(MKT_BUCKET).createSignedUrl(img, FAL_IMAGE_SECONDS);
     const image = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
     if (!image) return json(400, { error: 'bad_request', field: 'image' });
-    const prompt = line([sc.idea, camLine(sc), sc.text ? 'on-screen text: ' + sc.text : '', media.notes].filter(Boolean).join('. '), 1500);
+    const prompt = clipWords(sc, p, w, media, 'image', audio, 2500); // Kling's prompt: 2500 characters
     const body = klingInput(pick.model, { prompt, image, seconds, audio });
     if (!body) return json(400, { error: 'bad_request', field: 'model' });
     return await videoRun(deps, who, videoLabel(p, full ? 'الفيديو كامل' : 'المشهد ' + (req.scene + 1)), async () => {

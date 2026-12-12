@@ -1736,13 +1736,18 @@
       return h('div', { class: 'cw-add' }, h('label', { class: 'btn btn-default sm', for: inp.id, tabindex: '0', role: 'button' }, Icon('upload', 'sm'), ' ارفع ملف (MP3 / M4A / WAV)'), inp); };
     const last = (kind) => (J ? J.jobs.filter((j) => j.kind === kind || (j.kind === 'upload' && j.data && j.data.role === kind)).pop() : null);
     const jobTag = (j) => (j ? Tag(JOB_ST[j.status] ? JOB_ST[j.status][1] : 'neutral', JOB_ST[j.status] ? JOB_ST[j.status][0] : j.status) : null);
+    // Safwat 12 Dec («المزيكا مش ماشية»): a one-take video on a tool other than Magnific — the music of its type is the model's own, made
+    // with the video (the server's toolPrompt / musicStyle: one track from the first frame to the last); Magnific's «ولّد الموسيقى» is not
+    // offered there (it would mix on Magnific). Several clips, an uploaded voice-over or a silent model = the music mixed as before
+    const tNow = vtool(); const modelMusic = !!tNow && tNow !== 'magnific' && tNow !== 'space' && (full || sc.length === 1) && vmedia().voice !== 'upload' && !!(VTL() && VTL().audio(tNow, p.model));
     const av = h('div', { class: 'cw-av' },
       h('div', { class: 'cw-av-r', 'data-cw-music': p.id }, h('b', null, Icon('music', 'sm'), ' الموسيقى ', jobTag(last('music'))), h('div', { class: 'chips', role: 'radiogroup' }, [['library', 'بالنوع (AI)'], ['upload', 'ارفع'], ['none', 'من غير']].map(([id, l]) => chip(l, mu.src === id, () => { mu.src = id; dirty(); R(); }))),
         // Safwat 7 Dec: «أخرى» = he writes the style he wants (3–300 characters) and it goes with the request as his own prompt
         mu.src === 'library' ? (() => { const own = mu.type === 'أخرى';
           return [U.Select({ id: 'mu-' + p.id, label: 'نوع الموسيقى', value: mu.type || 'دافية هادية', options: ['دافية هادية', 'شرقي حديث', 'مبهجة', 'سينمائي', 'أخرى'].map((x) => ({ value: x, label: x })), onChange: (x) => { mu.type = x; dirty(); R(); } }),
             own ? U.Textarea({ id: 'mu-pr-' + p.id, label: 'اكتب ستايل الموسيقى اللي عايزه', rows: 2, value: mu.prompt || '', placeholder: 'مثلًا: بيانو هادي مع وتريات خفيفة، إحساس فخم ودافي', maxlength: 300, onInput: (x) => { mu.prompt = String(x).slice(0, 300); persist(); } }) : null,
-            h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('music') && last('music').status !== 'failed' ? 'ولّد الموسيقى تاني' : 'ولّد الموسيقى', disabled: !can().create, attrs: { 'data-cw-music-gen': p.id },
+            modelMusic ? h('p', { class: 't-small help', 'data-cw-music-model': p.id, style: 'margin:0' }, 'الموسيقى بيعملها الموديل جوه الفيديو نفسه وهو بيتولد — مقطوعة واحدة من أول الفيديو لآخره. غيّرت النوع؟ ولّد الفيديو تاني.')
+            : h('div', { class: 'acts-inline start' }, Button({ size: 'sm', icon: 'sparkle', label: last('music') && last('music').status !== 'failed' ? 'ولّد الموسيقى تاني' : 'ولّد الموسيقى', disabled: !can().create, attrs: { 'data-cw-music-gen': p.id },
               onClick: () => { const t = String(mu.prompt || '').trim(); if (mu.type === 'أخرى' && (t.length < 3 || /[<>]/.test(t))) { K.toast('اكتب ستايل الموسيقى الأول (3 حروف على الأقل، من غير < >)', 'warning'); return; }
                 vtHelp(p, 'music', () => vrun(p, () => MK().videoMusic(camp.id, p.id, mu.type || 'دافية هادية', t), 'الموسيقى بتتعمل على Magnific')); } }))]; })()
           : mu.src === 'upload' ? audioInput('music') : null),
@@ -1791,7 +1796,7 @@
       h('div', { class: 'cw-ph' }, h('b', { class: 't-h5' }, 'الفيديو رقم ' + p.n), h('span', { class: 'cw-meta' }, h('span', null, 'المدة: ', K.Num(K.n0(p.dur) + ' ث')), h('span', null, 'المقاس: ', p.size), h('span', null, 'الموديل: ', vmdlName(p.model)), h('span', null, 'التكلفة: ', K.Num(vClipsCost(p)))),
         p.approved ? Tag('success', 'اتوافق') : p.video ? Tag('orange', 'مستني موافقتك') : null, Button({ type: 'brand', size: 'sm', icon: 'play', label: full ? 'شاهد الفيديو' : 'شاهد الفيديو المجمّع', disabled: !p.video, attrs: { 'data-cw-watch': p.id, title: p.video ? '' : full ? 'ولّد الفيديو الأول' : 'جمّع المشاهد الأول' }, onClick: () => videoPlayer(p) }), h('span', { class: 'grow' }),
       ),
-      h('p', { class: 't-small help', style: 'margin:0', 'data-cw-method-note': vt || '' }, full ? 'فيديو واحد بيتولد مرة واحدة' + (vtName ? ' بـ ' + vtName : '') + ' من صور الستوري بورد المتوافق عليه وصور المنتج — من غير تجميع (الموسيقى والصوت فوقه على Magnific لو عايز).'
+      h('p', { class: 't-small help', style: 'margin:0', 'data-cw-method-note': vt || '' }, full ? 'فيديو واحد بيتولد مرة واحدة' + (vtName ? ' بـ ' + vtName : '') + ' من صور الستوري بورد المتوافق عليه وصور المنتج — من غير تجميع' + (modelMusic ? '، والموسيقى بيعملها الموديل جواه.' : ' (الموسيقى والصوت فوقه على Magnific لو عايز).')
         : 'كل مشهد بيتولد لوحده' + (vtype() === 'chain' ? ' من بدايته لنهايته (اللي هي بداية اللي بعده)' : ' من صورته') + (vtName ? ' بـ ' + vtName : '') + (mixOnMg ? '، وبعدين بيتجمعوا على Magnific.' : '، وبعدين السيستم بيجمعهم في فيديو واحد.')),
       genBar, timeline, av, jobsList, J && J.error ? U.InlineNote({ kind: 'warning', children: J.error }) : null);
   }

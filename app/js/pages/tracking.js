@@ -60,6 +60,7 @@
   function actions(r, c) {
     const M = window.IBShipManual; const link = linkOf(r);
     const items = [{ label: 'افتح الأوردر', icon: 'eye', run: () => openOrder(r.order_id) }];
+    items.push({ label: 'سجل الشحنة', icon: 'clock', run: () => history(r.order_id) });
     if (r.tracking) items.push({ label: 'انسخ رقم التتبع', icon: 'copy', run: () => copy(r.tracking) });
     if (link) items.push({ label: 'افتح التتبع عند ' + c.name, icon: 'external', run: () => { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click(); } });
     if (M && c.kind !== 'api' && r.company !== 'bosta') {
@@ -74,6 +75,51 @@
     if (r.stage !== 'delivered' || r.money || c.kind === 'api' || r.company === 'bosta' || !M) return null;
     return M.canMoney() ? h('button', { type: 'button', class: 'tg tg-gold trk-due', 'data-trk-due': r.order_id, onClick: () => M.money(r.order_id) }, 'فلوسها لسه — سجّلها')
       : h('span', { class: 'tg tg-gold trk-due', 'data-trk-due': r.order_id }, 'فلوسها لسه');
+  }
+  // decision 20: «سجل الشحنة» — the shipment's stages one under another, the newest on top: the stage (its shown name, else the company's
+  // word), the company's word under it, the day and time (Cairo), where it came from (بوسطة · عضو by name · اتفتحت الشحنة), and how long
+  // it stayed there. Opened from ⋮ here and from the order's popup (IBTrackView.history).
+  const cairoAt = (iso) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return '—';
+    return quiet(() => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', hour12: true }).format(d)) || d.toISOString().slice(0, 16).replace('T', ' '); };
+  const DAY = 86400000;
+  const stayed = (ms) => { const d = Math.floor(ms / DAY); if (d >= 1) return d === 1 ? 'يوم' : d === 2 ? 'يومين' : d <= 10 ? d + ' أيام' : d + ' يوم';
+    const hrs = Math.floor(ms / 3600000); if (hrs >= 1) return hrs === 1 ? 'ساعة' : hrs === 2 ? 'ساعتين' : hrs <= 10 ? hrs + ' ساعات' : hrs + ' ساعة'; return 'أقل من ساعة'; };
+  function whoOf(step) {
+    if (step.source !== 'member') return T().SOURCES[step.source] || '';
+    const m = step.by ? quiet(() => (window.IBKit.store.members || []).find((x) => x.uid === step.by)) : null;
+    return m && m.name ? m.name : T().SOURCES.member;
+  }
+  function historyBody(r, res) {
+    const c = companyOf(r); const now = Date.now();
+    const head = h('div', { class: 'trk-hist-head' }, h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name),
+      r.tracking ? h('bdi', { class: 't-small' }, r.tracking) : null, stageTag(r));
+    if (!res.ok) return [head, K().Empty('معرفناش نجيب سجل الشحنة', 'جرّب تاني بعد شوية.')];
+    const list = res.steps.length ? res.steps : [{ stage: r.stage, word: r.carrier_state, source: 'open', by: null, at: r.stage_at || r.started_at }];
+    const items = list.map((s, i) => {
+      const next = list[i + 1]; const end = next ? Date.parse(next.at) : now; const last = i === list.length - 1;
+      const label = s.stage ? (S() ? S().stageName(s.stage) : s.stage) : (s.word || '—');
+      return h('li', { class: 'trk-hist-step' + (last ? ' now' : ''), 'data-trk-step': s.stage || 'word' },
+        h('span', { class: 'trk-hist-dot tone-' + (s.stage ? (TONE[s.stage] || 'neutral') : 'orange'), 'aria-hidden': 'true' }),
+        h('div', { class: 'trk-hist-main' },
+          h('div', { class: 'trk-hist-top' }, h('b', null, label), last ? h('span', { class: 'tg tg-gold', 'data-trk-now': '' }, 'دلوقتي') : null),
+          s.stage && s.word ? h('bdi', { class: 't-small trk-hist-word' }, s.word) : null,
+          h('div', { class: 't-small trk-hist-meta' }, h('span', null, cairoAt(s.at)), h('span', { 'data-trk-who': '' }, whoOf(s)),
+            h('span', null, (last ? 'بقالها ' : 'فضلت ') + stayed(Math.max(0, end - Date.parse(s.at)))))));
+    }).reverse();
+    return [head, h('ol', { class: 'trk-hist', 'data-trk-hist': r.order_id }, items),
+      h('p', { class: 't-small help' }, r.company === 'bosta' ? 'بوسطة بتحدّث المرحلة كل 30 دقيقة وأول ما تبلّغ.' : 'المرحلة بتتغيّر من ⋮ «غيّر المرحلة».')];
+  }
+  // opts.back (from the order's popup, which closes first — its layer sits above the kit's): «رجوع للأوردر» opens it again
+  async function history(orderId, opts = {}) {
+    const r = T() && T().of(orderId); if (!r) { quiet(() => K().toast('الأوردر ده مالوش شحنة في التتبع')); return null; }
+    let m = null;
+    const foot = [opts.back ? U().Button({ type: 'default', label: 'رجوع للأوردر', attrs: { 'data-trk-back': '' }, onClick: () => { m.close(); openOrder(r.order_id); } }) : null,
+      U().Button({ type: 'text', label: 'إغلاق', onClick: () => m.close() })].filter(Boolean);
+    m = U().Modal({ title: 'سجل الشحنة — IB-' + r.order_id, body: [K().Empty('بنحمّل سجل الشحنة…', 'لحظة واحدة')], footer: foot });
+    m.el.classList.add('trk-hist-modal'); m.el.setAttribute('data-trk-hist-modal', r.order_id);
+    const res = await T().history(r.order_id);
+    if (m.el.isConnected) m.setBody(...historyBody(r, res));
+    return m;
   }
   function copy(text) {
     const done = () => quiet(() => K().toast('اتنسخ رقم التتبع'));
@@ -111,5 +157,5 @@
   document.addEventListener('ib:shipping', () => render());
   document.addEventListener('ib:settings', () => render());
 
-  window.IBTrackView = { mount, render, show, card: () => card, setCard: (id) => { card = id || 'all'; render(); } };
+  window.IBTrackView = { mount, render, show, history, card: () => card, setCard: (id) => { card = id || 'all'; render(); } };
 })();

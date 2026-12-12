@@ -110,3 +110,22 @@ test('decision 18: «في المرحلة دي» in Egyptian', () => {
   const { T } = load();
   assert.deepEqual([0, 1, 2, 3, 10, 11, 25].map(T.sinceText), ['النهارده', 'من يوم', 'من يومين', 'من 3 أيام', 'من 10 أيام', 'من 11 يوم', 'من 25 يوم']);
 });
+
+// decision 20: «سجل الشحنة» — the current shipment's steps, oldest first; the same stage and word twice is one step; an older
+// shipment's events (before started_at) are not this one's; an unknown source reads as the pull
+test('steps: this shipment only, oldest first, repeats folded', () => {
+  const { T } = load();
+  const ev = [
+    { stage: 'waiting', carrier_state: 'Pickup requested', source: 'pull', at: '2026-12-10T10:00:00Z' },
+    { stage: 'label', carrier_state: 'Created', source: 'open', at: '2026-12-09T10:00:00Z' },
+    { stage: 'waiting', carrier_state: 'Pickup requested', source: 'hook', at: '2026-12-11T10:00:00Z' },
+    { stage: 'cancelled', carrier_state: 'Canceled', source: 'pull', at: '2026-11-01T10:00:00Z' },
+    { stage: 'picked', carrier_state: null, source: 'weird', by_member: 'u1', at: '2026-12-12T10:00:00Z' },
+  ];
+  const s = T.steps(ev, '2026-12-09T10:00:00.400Z');
+  assert.deepEqual([...s.map((x) => x.stage)], ['label', 'waiting', 'picked']);
+  assert.equal(s[1].source, 'pull'); assert.equal(s[2].source, 'pull'); assert.equal(s[2].word, '');
+  assert.deepEqual([...T.steps(ev, null).map((x) => x.stage)], ['cancelled', 'label', 'waiting', 'picked']);
+  assert.equal(T.SOURCES.member, 'عضو من الفريق');
+});
+

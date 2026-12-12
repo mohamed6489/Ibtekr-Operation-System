@@ -3229,3 +3229,18 @@ select.ap-sel{min-height:32px}
 .trk-due{margin-inline-start:6px;border:1px solid currentColor;cursor:pointer;font:inherit;font-size:12px}
 button.trk-due:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px}
 @media (max-width:1023px){.trk-mstage{display:inline-flex;margin-inline-start:10px;vertical-align:middle}.trk-root td.trk-stage-cell:not(:has(.trk-money,.trk-due)){display:none}.trk-root tr.trk-problem>td:first-child{box-shadow:none}.trk-root tr.trk-problem{outline:2px solid var(--color-orange-border,#e3a34a);outline-offset:-2px}}
+/* decision 20 (Safwat 12 Dec): «سجل الشحنة» — the shipment's stages, the newest on top */
+.trk-hist-modal{max-width:560px}
+.trk-hist-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.trk-hist{list-style:none;margin:0;padding:0;position:relative}
+.trk-hist-step{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr);gap:12px;padding:0 0 16px}
+.trk-hist-step:not(:last-child)::before{content:"";position:absolute;inset-inline-start:9px;top:18px;bottom:0;width:2px;background:var(--color-border-subtle,#f0e5cf)}
+.trk-hist-dot{width:12px;height:12px;margin:5px 4px 0;border-radius:50%;background:var(--color-border-default);box-shadow:0 0 0 3px var(--color-bg-base,#fff7ef)}
+.trk-hist-dot.tone-success{background:var(--color-success-base,#39ac00)}.trk-hist-dot.tone-info{background:var(--color-brand-default)}
+.trk-hist-dot.tone-orange{background:var(--color-orange-base,#e07b00)}.trk-hist-dot.tone-gold{background:var(--color-action-default)}.trk-hist-dot.tone-error{background:var(--color-error-base,#da0001)}
+.trk-hist-step.now .trk-hist-dot{width:16px;height:16px;margin:3px 2px 0}
+.trk-hist-main{min-width:0}
+.trk-hist-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.trk-hist-word{display:block;text-align:right;color:var(--color-text-secondary);margin-top:2px}
+.trk-hist-meta{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--color-text-secondary);margin-top:4px}
+.trk-hist-meta>span+span::before{content:"·";margin-inline-end:12px;color:var(--color-border-default)}

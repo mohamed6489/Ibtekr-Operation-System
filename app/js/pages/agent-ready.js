@@ -392,6 +392,8 @@
     'accounts.real.negative': (s) => { const L = [...balances(s).entries()].filter(([, b]) => b < 0);
       return { title: 'حسابات رصيدها بالسالب', headers: ['الحساب', 'الرصيد'], sum: [1], rows: L.map(([a, b]) => [a, n0(b)]) }; },
     'accounts.real.*': (s, st) => accMoves(s, (st === 'deposit' ? 'إيداعات' : 'سحوبات') + ' الحساب الفعلي', (m) => m.direction === st),
+    // the shipping plan task 6: Bosta's Wednesday transfers — «حساب بوسطة»'s transfers out (0240 writes them; a correction by hand too)
+    'accounts.bosta.cashout': (s) => accMoves(s, 'تحويلات بوسطة', (m) => m.account === 'حساب بوسطة' && m.direction === 'withdraw'),
     'accounts.summary.day': (s) => { const per = new Map(); for (const m of arr(s.accountMoves)) { const d = day(m.date); const x = per.get(d) || [0, 0, 0]; x[m.direction === 'deposit' ? 0 : 1] += Number(m.amount) || 0; x[2]++; per.set(d, x); }
       const L = [...per.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
       return { title: 'الحركة المالية — يوم بيوم', headers: ['اليوم', 'إيداعات', 'سحوبات', 'عدد الحركات'], sum: [1, 2], dates: L.map(([d]) => d), rows: L.map(([d, x]) => [fmt(d), n0(x[0]), n0(x[1]), x[2]]) }; },

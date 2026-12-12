@@ -7,7 +7,8 @@ const BOSTA = { id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_
 export function shippingState(opts = {}) {
   return { rows: (opts.shippingCompanies || [BOSTA]).map((r) => ({ ...r })), inUse: new Set(opts.shippingInUse || []), seq: 0,
     track: (opts.tracking || []).map((r) => ({ link: null, note: null, carrier_state: null, stage_at: null, started_at: null, finished_at: null, tracking: null, ...r })), // 0236's order_tracking (task 3)
-    money: [], calls: [], collect: opts.trackCollect || {}, done: new Set(opts.trackDone || []) }; // 0238 (task 4): the money rows, the RPC calls, an order's collection, the done orders
+    money: [], calls: [], collect: opts.trackCollect || {}, done: new Set(opts.trackDone || []),
+    cashWeek: opts.bostaWeek || null, cash: [] }; // 0240 (task 6): the week's numbers and the recorded transfers // 0238 (task 4): the money rows, the RPC calls, an order's collection, the done orders
 }
 
 export function shippingRoute(c) {
@@ -64,6 +65,24 @@ export function shippingRoute(c) {
     const m = { order_id: Number(b.p_order), started_at: r.started_at, cost: Number(b.p_cost), bearer: b.p_bearer, account: b.p_account, collected: Number(b.p_collected) };
     S.money.push(m);
     return json(200, { id: S.money.length, move: m.collected > 0 ? 9000 + S.money.length : null, expense: m.bearer === 'ibtekr' ? 8000 + S.money.length : null });
+  }
+  // 0240 (task 6): Bosta's Wednesday transfer — the week's numbers (accounts.view) and «حولت» once (accounts.add = F)
+  const cash = /^\/rest\/v1\/rpc\/(bosta_cashout_info|bosta_cashout_set)$/.exec(path);
+  if (cash) {
+    const no = (status, code, message) => json(status, { code, details: null, hint: null, message });
+    if (!u) return no(401, '42501', 'permission denied');
+    const b = c.body() || {}; S.calls.push({ fn: cash[1], args: b });
+    const wk = S.cashWeek || {}; const rec = S.cash.find((x) => x.week === b.p_week);
+    if (cash[1] === 'bosta_cashout_info') {
+      if (!(isAdmin(u) || hasPerm(u, 'accounts.view') !== 'N')) return no(403, '42501', 'not allowed');
+      return json(200, { week: b.p_week, from: wk.from, to: wk.to, amount: wk.amount || 0, shipments: wk.shipments || 0, recorded: rec ? { amount: rec.amount, account: rec.account, at: rec.at } : null });
+    }
+    if (!(isAdmin(u) || hasPerm(u, 'accounts.add') === 'F')) return no(403, '42501', 'not allowed');
+    if (rec) return no(409, '23505', 'invalid: recorded');
+    if (!(Number(b.p_amount) > 0)) return no(400, '22023', 'invalid: amount');
+    if (!['حساب البنك', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'].includes(b.p_account)) return no(400, '22023', 'invalid: account');
+    S.cash.push({ week: b.p_week, amount: Number(b.p_amount), account: b.p_account, at: new Date().toISOString() });
+    return json(200, { week: b.p_week, move: 7000 + S.cash.length });
   }
   const table = path === '/rest/v1/shipping_companies';
   const rpc = /^\/rest\/v1\/rpc\/(shipping_company_save|shipping_company_delete|shipping_company_order)$/.exec(path);

@@ -1027,3 +1027,32 @@ test('Safwat 7 Dec («متسخدمش ماجنفيك»): a Higgsfield video\'s re
   const n2 = pg(page).locator('[data-cw-method-note]').first(); await expect(n2).toBeVisible();
   await expect(n2).toContainText('السيستم بيجمعهم في فيديو واحد'); await expect(n2).not.toContainText('Magnific');
 });
+
+test('Safwat 12 Dec («المزيكا مش ماشية»): a one-take Higgsfield video — its music is the model\'s own (no «ولّد الموسيقى» on Magnific); several Higgsfield clips and a Magnific video keep it', async ({ page }) => {
+  const o = h2Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'higgsfield'; vm.model = 'bytedance/seedance-2.5/reference-to-video';
+  const p0 = o.mktCampaigns[0].state.pieces[0]; p0.model = 'bytedance/seedance-2.5/reference-to-video'; p0.music = { src: 'library', type: 'شرقي حديث', file: '' };
+  o.mktCampaigns[0].state.w.media.video.voice = 'native';
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H2C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const mu = pg(page).locator('[data-cw-music="V1"]'); await expect(mu).toBeVisible();
+  await expect(mu.locator('[data-cw-music-model="V1"]')).toContainText('بيعملها الموديل جوه الفيديو نفسه');
+  await expect(mu.locator('[data-cw-music-gen]')).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-method-note]').first()).toContainText('والموسيقى بيعملها الموديل جواه');
+  await expect(pg(page).locator('[data-cw-method-note]').first()).not.toContainText('Magnific');
+});
+
+test('Safwat 12 Dec: the music of several Higgsfield clips (and of a Magnific video) is still made and mixed as before — «ولّد الموسيقى» there', async ({ page }) => {
+  const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'higgsfield'; vm.way = 'image'; vm.type = 'apart';
+  const p0 = o.mktCampaigns[0].state.pieces[0]; p0.way = 'image'; p0.music = { src: 'library', type: 'شرقي حديث', file: '' };
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const mu = pg(page).locator('[data-cw-music="V1"]'); await expect(mu).toBeVisible();
+  await expect(mu.locator('[data-cw-music-gen="V1"]')).toBeVisible();
+  await expect(mu.locator('[data-cw-music-model]')).toHaveCount(0);
+});

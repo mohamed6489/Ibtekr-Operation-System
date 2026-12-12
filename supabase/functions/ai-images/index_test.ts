@@ -1079,7 +1079,7 @@ Deno.test('providers: voice on ElevenLabs direct → MP3 kept + uploaded to Magn
   // a Veo clip: the scene's key frame, the aspect of the piece, the seconds nearest Veo's; a running job with the operation
   const c = await vcall(deps, 'video_clip', { scene: 1 });
   assertEquals([c.res.status, c.body.job.kind, c.body.job.status, c.body.job.ref, c.body.job.data.provider, c.body.job.data.duration], [200, 'clip', 'running', null, 'veo', 4], JSON.stringify(c.body));
-  assertEquals([veo[0].model, veo[0].image, veo[0].aspect, veo[0].seconds], ['veo-3.1-fast-generate-preview', PNG.length, '9:16', 4]); assert(veo[0].prompt.includes('القعدة') && veo[0].prompt.includes('camera: ثابتة'));
+  assertEquals([veo[0].model, veo[0].image, veo[0].aspect, veo[0].seconds], ['veo-3.1-fast-generate-preview', PNG.length, '9:16', 4]); assert(veo[0].prompt.includes('القعدة') && veo[0].prompt.includes('Camera: static camera.') && !/on-screen/i.test(veo[0].prompt));
   assertEquals(F.bridge.calls.filter((c: any) => c.name === 'video_generate').length, 0);
   assertEquals((await vcall(deps, 'video_clip', { scene: 0, piece: 'V1' })).res.status, 200);
   let p = await vcall(deps, 'video_poll');
@@ -1266,7 +1266,7 @@ Deno.test('Higgsfield in the campaign (video tools F): linked by its key; its ow
   assertEquals([c.body.job.data.hf_body, c.body.job.data.hf_idem, c.body.job.data.run], [undefined, undefined, undefined], 'the body, its key and the run stay with the server');
   assertEquals([A.ups.length, A.subs[0].input.image_url], [1, 'https://cdn.higgsfield.ai/up/1'], 'the frame through Higgsfield\'s own upload');
   assertEquals(A.subs[0].input, A.ests[1].input, 'the clip is sent as it was priced');
-  assert(A.subs[0].input.prompt.includes('القعدة') && A.subs[0].input.prompt.includes('camera:'), A.subs[0].input.prompt);
+  assert(A.subs[0].input.prompt.includes('القعدة') && A.subs[0].input.prompt.includes('Camera:') && A.subs[0].input.prompt.includes('No text, captions'), A.subs[0].input.prompt);
   assert(/^[0-9a-f-]{36}$/.test(A.subs[0].idem), 'an idempotency key a clip');
   const run = A.db.rows('ai_runs').at(-1);
   assertEquals([run.tool, Number(run.credits), Number(run.cost_usd), run.status], ['higgsfield', 30, 0, 'ok'], 'cents on its own cap, nothing on the AI budget');
@@ -1832,7 +1832,7 @@ Deno.test('fal.ai in the campaign (video tools B): linked by its key and not pau
   assertEquals([c.res.status, c.body.job.kind, c.body.job.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.audio, c.body.job.data.duration], [200, 'clip', 'running', 'fal', 'fal-ai/kling-video/v3/pro/image-to-video', false, 5], JSON.stringify(c.body));
   assertEquals([A.subs[0].model, A.subs[0].input.duration, A.subs[0].input.generate_audio], ['fal-ai/kling-video/v3/pro/image-to-video', '5', false]);
   assert(/^https:\/\//.test(A.subs[0].input.start_image_url) && A.subs[0].input.start_image_url.includes('gen-V1-s2-a.png'), 'the scene\'s own key frame, by a signed link');
-  assert(A.subs[0].input.prompt.includes('القعدة') && A.subs[0].input.prompt.includes('camera:'), A.subs[0].input.prompt);
+  assert(A.subs[0].input.prompt.includes('القعدة') && A.subs[0].input.prompt.includes('Camera:') && A.subs[0].input.prompt.includes('No text, captions'), A.subs[0].input.prompt);
   assertEquals([A.usd, A.db.rows('ai_runs').at(-1).tool], [[0.56], 'fal']);
   assertEquals(A.F.bridge.calls.filter((x: any) => x.name === 'video_generate').length, 0, 'nothing asked of Magnific for the clip');
   // a key frame outside the campaign's folder refused (nothing sent); a paused or keyless fal.ai refuses
@@ -1916,7 +1916,7 @@ Deno.test('Runway in the campaign (video tools D): linked by its key; its credit
   const c = await vcall(A.deps, 'video_clip', { scene: 0 });
   assertEquals([c.res.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.credits, c.body.job.data.ratio], [200, 'runway', 'kling3.0_standard', 45, '720:1280'], JSON.stringify(c.body));
   assertEquals([A.subs[0].model, A.subs[0].duration, A.subs[0].audio], ['kling3.0_standard', 5, false]);
-  assert(A.subs[0].promptImage.includes('gen-V1-s1-a.png') && A.subs[0].promptText.includes('camera:'));
+  assert(A.subs[0].promptImage.includes('gen-V1-s1-a.png') && A.subs[0].promptText.includes('Camera:') && A.subs[0].promptText.length <= 1000);
   assertEquals(A.db.rows('ai_runs').at(-1).tool, 'runway');
   await vcall(A.deps, 'video_clip', { scene: 1 }); // 90 of 100
   const over = mount(seed('kling3.0_standard', { runway: 100 })); (over.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'ai_video_credits_used' ? { data: 90, error: null } : name === 'ai_video_credits_start' ? { data: { result: 'cap', used: 90 }, error: null } : orig(name, args)))((over.deps.db as any).rpc.bind(over.deps.db));
@@ -2003,7 +2003,7 @@ Deno.test('Kling in the campaign (video tools E): linked by its key; its Units m
   const c = await vcall(A.deps, 'video_clip', { scene: 0 });
   assertEquals([c.res.status, c.body.job.data.provider, c.body.job.data.model, c.body.job.data.credits, c.body.job.data.resolution, c.body.job.data.duration], [200, 'kling', 'kling-2.6', 2, '720p', 5], JSON.stringify(c.body));
   assertEquals([A.subs[0].model, A.subs[0].body.settings.audio], ['kling-2.6', 'off']);
-  assert(A.subs[0].body.contents[1].url.includes('gen-V1-s1-a.png') && A.subs[0].body.contents[0].text.includes('camera:'));
+  assert(A.subs[0].body.contents[1].url.includes('gen-V1-s1-a.png') && A.subs[0].body.contents[0].text.includes('Camera:'));
   assertEquals(A.db.rows('ai_runs').at(-1).tool, 'kling');
   await vcall(A.deps, 'video_clip', { scene: 1 });
   const over = mount(seed('kling-2.6', { kling: 3 })); (over.deps.db as any).rpc = ((orig) => async (name: string, args: any) => (name === 'ai_video_credits_used' ? { data: 2, error: null } : name === 'ai_video_credits_start' ? { data: { result: 'cap', used: 2 }, error: null } : orig(name, args)))((over.deps.db as any).rpc.bind(over.deps.db));
@@ -2052,14 +2052,16 @@ Deno.test('phase ط1: one tool and one model for the whole video — a scene\'s 
   assertEquals(q.body.parts.map((x: any) => [x.tool, x.scenes, x.models]), [['higgsfield', [0, 1], ['minimax/h3/image-to-video']]], JSON.stringify(q.body));
   const c0 = await vcall(A.deps, 'video_clip', { scene: 0 });
   assertEquals([c0.res.status, A.veo.length, A.subs[0].model, A.subs[0].input.image_url], [200, 0, 'minimax/h3/image-to-video', 'https://cdn.higgsfield.ai/up/1'], JSON.stringify(c0.body));
-  assert(A.subs[0].input.prompt.includes('camera: زوم بطيء'), 'the member\'s camera');
+  assert(A.subs[0].input.prompt.includes('Camera: slow push-in.'), 'the member\'s camera, in English');
+  // Safwat 12 Dec: Magnific's words on the other tools — no words on the screen for the model to write, the product kept as it is
+  assert(!/on-screen text/i.test(A.subs[0].input.prompt) && A.subs[0].input.prompt.includes('No text, captions, subtitles') && A.subs[0].input.prompt.includes('must stay exactly as it is'), A.subs[0].input.prompt);
   // «مشاهد متصلة»: the second scene has no start of its own — the first one's end is its start (and «تلقائي» for its camera)
   const sd = make([]); const mv = sd.mkt_campaigns[0].state.w.media.video; mv.type = 'chain'; mv.way = 'firstlast';
   const pc = sd.mkt_campaigns[0].state.pieces[0]; const END1 = CMP + '/end-V1-s1-a.png'; pc.scenes[0].end = END1; delete pc.scenes[1].img; pc.scenes[1].end = CMP + '/end-V1-s2-a.png'; pc.scenes[1].cam = 'تلقائي';
   const C2 = mount(sd, { ['marketing/' + END1]: PNG, ['marketing/' + CMP + '/end-V1-s2-a.png']: PNG });
   const k1 = await vcall(C2.deps, 'video_clip', { scene: 1 });
   assertEquals([k1.res.status, C2.subs[0].model, typeof C2.subs[0].input.image_url, typeof C2.subs[0].input.end_image_url], [200, 'minimax/h3/image-to-video', 'string', 'string'], JSON.stringify(k1.body));
-  assert(C2.subs[0].input.prompt.includes('camera: the move that shows the product best'), '«تلقائي» = the model picks');
+  assert(C2.subs[0].input.prompt.includes('Camera: the move that shows the product best.'), '«تلقائي» = the model picks');
 });
 
 // ز2 (decisions 46 and 47): the admin's default for new campaigns — video_tools says it (`def`, read against the catalog, and its tool as
@@ -2237,7 +2239,7 @@ Deno.test('phase ط2: «فيديو كامل» on Higgsfield — one reference-to
   const c = await vcall(deps, 'video_clip');
   assertEquals([c.res.status, c.body.job.scene, subs.length, subs[0].model], [200, null, 1, 'minimax/h3/reference-to-video'], JSON.stringify(c.body));
   assertEquals([subs[0].input.image_urls.length, subs[0].input.duration], [3, 10], JSON.stringify(subs[0].input));
-  assert(subs[0].input.prompt.includes('فيديو واحد متصل') && subs[0].input.prompt.includes('لقطة 2'), subs[0].input.prompt);
+  assert(subs[0].input.prompt.includes('Make ONE continuous video') && subs[0].input.prompt.includes('Shot 2 (camera: static camera)'), subs[0].input.prompt);
 });
 
 Deno.test('phase ط2 — «فيديو كامل» on the Space (decision 72): an approved storyboard = one video generator fed by the shots\' frames then the product photo (and a generator a shot, its frame made again there if wanted); not approved = the shots only', async () => {

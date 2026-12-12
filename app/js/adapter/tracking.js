@@ -142,6 +142,22 @@
     if (r.ok) { load(); return Object.assign({ ok: true }, r.data || {}); }
     return r;
   }
+  // task 6 (decision 13 — 0240): Bosta's Wednesday transfer — the week's numbers and «حولت» (one transfer from «حساب بوسطة», once a week)
+  const CASH_ACCOUNTS = ['حساب البنك', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
+  const weekOk = (w) => /^\d{4}-\d{2}-\d{2}$/.test(String(w || '')) && new Date(String(w) + 'T00:00:00Z').getUTCDay() === 3;
+  async function cashoutInfo(week) { if (!weekOk(week)) return { ok: false, reason: 'invalid', field: 'week' }; const r = await call('bosta_cashout_info', { p_week: String(week) }); return r.ok ? Object.assign({ ok: true }, r.data || {}) : r; }
+  function cashoutCheck(f) {
+    const e = {}; const a = num(f.amount);
+    if (!(a > 0 && a <= 1000000000)) e.amount = 'اكتب المبلغ اللي بوسطة حولته';
+    if (!CASH_ACCOUNTS.includes(f.account)) e.account = 'اختار الحساب';
+    return e;
+  }
+  async function cashoutSet(week, f) {
+    if (!weekOk(week)) return { ok: false, reason: 'invalid', field: 'week' };
+    const e = cashoutCheck(f); if (Object.keys(e).length) return { ok: false, reason: 'invalid', field: Object.keys(e)[0] };
+    const r = await call('bosta_cashout_set', { p_week: String(week), p_amount: num(f.amount), p_account: f.account });
+    return r.ok ? Object.assign({ ok: true }, r.data || {}) : r;
+  }
   const STAGE_KEYS = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled'];
 
   quiet(() => { if (window.IBLive && window.IBLive.on) window.IBLive.on('orders', () => (st === 'ready' ? load() : null)); });
@@ -149,5 +165,6 @@
   quiet(() => document.addEventListener('ib:orders', () => { const O = window.IBOrders; if (O && O.state && O.state() === 'idle' && st !== 'idle') { rows = []; names.clear(); st = 'idle'; loading = null; emit(); } }));
 
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, state: () => st, nameOf, weekStart, count: () => rows.length,
-    cardsOf, counts, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX };
+    cardsOf, counts, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
+    cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS };
 })();

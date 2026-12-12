@@ -8,6 +8,7 @@
 import { catalogue as CAT, customerPlan, dayExtras, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import { BUSY_MIN, cronSplit } from '../_shared/dev-check.js'; // 0235: the scheduler's «job startup timeout» is the database's, not the job's
 import { bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
+import { slotOf } from '../_shared/bosta-cashout.js'; // the shipping plan task 6: Bosta's Wednesday transfer reminders
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
 import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
@@ -425,6 +426,16 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       }
       return rows(await db.from('acc_account_moves').select('id, account, direction, amount, created_at').eq('direction', st).is('voided_at', null).gte('created_at', since).limit(300))
         .map((x) => ({ id: 'amove:' + x.id, name: String(x.account), state: st === 'deposit' ? 'إيداع' : 'سحب', line: String(x.account) + ' · ' + (st === 'deposit' ? 'إيداع ' : 'سحب ') + money(Number(x.amount)), entity: 'accounts' }));
+    }
+    // the shipping plan task 6 (decision 13 — 0240): Bosta's Wednesday transfer, 10 AM Wednesday then 6 PM every day until «حولت» —
+    // each reminder its own entity (an event, written once); nothing when the week had no Bosta money or the transfer is recorded
+    case 'accounts.bosta': {
+      const at = slotOf(today, ctx.cairo.time); if (!at) return [];
+      const { data: info, error } = await db.rpc('bosta_cashout_info', { p_week: at.week });
+      if (error || !info || info.recorded || !(Number(info.shipments) > 0)) return [];
+      return [{ id: 'bcash:' + at.week + ':' + at.slot, name: 'بوسطة', ref: at.week, state: 'بوسطة حولت',
+        line: 'بوسطة حولت ' + money(Number(info.amount)) + ' — شحنات ' + String(info.from) + ' لحد ' + String(info.to) + ' (' + Number(info.shipments) + ' شحنة)',
+        entity: 'bosta-cashout/' + at.week }];
     }
     case 'accounts.summary': {
       const [ex, am] = await Promise.all([

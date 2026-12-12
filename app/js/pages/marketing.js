@@ -767,7 +767,7 @@
     camp.mgLinked = true; camp.mg = { url: r.url, n: r.images != null ? r.images : r.targets, at: new Date().toISOString() }; persist(0);
     R();
     // Safwat 12 Dec (the flows' test): a test campaign sends nothing to Magnific (the server's testSpaceSend) — said so, no «افتح الـ Space»
-    if (r.test || camp.test) { K.toast('اختبار — مفيش حاجة اتبعتت لـ Magnific: ' + sentTxt(r) + ' اتسجلوا، و«هات النتائج من Magnific» بيجيب نتايج محاكاة', 'success'); return; }
+    if (r.test || camp.test) { K.toast('اختبار — مفيش حاجة اتبعتت لـ Magnific (اتسجّل ' + sentTxt(r) + ')، و«هات النتائج من Magnific» بيجيب نتايج محاكاة', 'success'); return; }
     K.toast('اتبعت ' + sentTxt(r) + ' لـ Magnific' + (r.refs ? ' بـ ' + imgsTxt(r.refs).replace(/^صورة واحدة$/, 'صورة') + ' مرجعية' : '') + (r.left ? ' — ' + imgsTxt(r.left) + ' زيادة ما دخلتش الفلو' : '') + ' في فلو جديد — افتح الـ Space ودوس تشغيل، وبعدها «هات النتائج من Magnific»', 'success');
   }
   async function mgFetch() {
@@ -1613,7 +1613,7 @@
       camp.filling ? U.InlineNote({ children: h('span', { 'data-cw-autofill': camp.filling.done + '/' + camp.filling.total }, 'بنحمّل المحتوى: الـ AI بيكتب أفكار القطع وكلامها لوحده (' + K.n0(camp.filling.done) + ' من ' + K.n0(camp.filling.total) + ') — اللي مكتوب بيفضل، وتقدر تعدّل أي خانة.') }) : null,
       ...ps.map(buildCard),
       pr.done < pr.total ? U.InlineNote({ children: buildMiss(ps) }) : null,
-      Foot(2, 4, cback, 'متابعة للمراجعة', () => { camp.rtab = ps.some((p) => p.kind === 'بوست' || p.kind === 'ملف إضافي') ? 'post' : ps.some((p) => p.kind === 'كاروسيل') ? 'carousel' : 'video'; go('marketing-campaign-3'); }, !W.canBuildNext(ps))];
+      Foot(2, 4, cback, 'متابعة للمراجعة', () => { camp.rtab = ps.some((p) => p.kind === 'بوست' || p.kind === 'ملف إضافي') ? 'post' : ps.some((p) => p.kind === 'كاروسيل') ? 'carousel' : 'video'; go('marketing-campaign-3'); }, !W.canBuildNext(ps, isBuilt))];
   }
 
   // ===== ٣. المراجعة =====

@@ -1197,6 +1197,10 @@ test('Safwat 12 Dec: a Space video — no «ولّد» on its frames, the build 
   await bar.locator('[data-cw-mg-fetch]').click();
   await expect.poll(() => (V1().scenes || []).map((s) => !!s.img)).toEqual([true, true]);
   await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').length).toBe(2);
+  // made: «متابعة للمراجعة» on — the last linked scene asks no end frame on the Space (it stayed off on the live site, 12 Dec)
+  await expect(pg(page).locator('[data-cw-built]')).toHaveAttribute('data-cw-built', '1/1');
+  await expect(pg(page).locator('.cp-next')).toBeEnabled();
+  expect(V1().scenes[1].end || null).toBe(null);
   const frames = V1().scenes.map((s) => s.img);
   // scene 2's clip failed on the Space: the send takes it alone, with its frame — no new image over it
   mock.mkt.videoJobs.find((j) => j.kind === 'clip' && j.scene === 1).status = 'failed';
@@ -1225,6 +1229,7 @@ test('Safwat 12 Dec: «فيديو كامل» on the Space — after the storyboa
   const sent = mock.mkt.calls.filter((c) => c.action === 'bridge_campaign').at(-1);
   expect([sent.images, sent.videos, sent.wanted.map((w) => [w.slide, !!w.full])]).toEqual([0, 1, [[null, true]]]);
   await bar.locator('[data-cw-mg-fetch]').click();
+  await expect(toast(page)).toContainText('اتحطت مقطع فيديو واحد من Magnific'); // the clip with no scene was dropped by the adapter: «النتايج ما اتنزّلتش»
   await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip' && j.scene == null).length).toBe(1);
   expect(V1().scenes.map((s) => s.img)).toEqual([F('gen-V1-s1-a.png'), F('gen-V1-s2-a.png')]);
 });

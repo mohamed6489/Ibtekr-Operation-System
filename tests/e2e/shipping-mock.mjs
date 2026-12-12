@@ -6,7 +6,8 @@ const BOSTA = { id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_
 
 export function shippingState(opts = {}) {
   return { rows: (opts.shippingCompanies || [BOSTA]).map((r) => ({ ...r })), inUse: new Set(opts.shippingInUse || []), seq: 0,
-    track: (opts.tracking || []).map((r) => ({ link: null, note: null, carrier_state: null, stage_at: null, started_at: null, finished_at: null, tracking: null, ...r })) }; // 0236's order_tracking (task 3)
+    track: (opts.tracking || []).map((r) => ({ link: null, note: null, carrier_state: null, stage_at: null, started_at: null, finished_at: null, tracking: null, ...r })), // 0236's order_tracking (task 3)
+    money: [], calls: [], collect: opts.trackCollect || {}, done: new Set(opts.trackDone || []) }; // 0238 (task 4): the money rows, the RPC calls, an order's collection, the done orders
 }
 
 export function shippingRoute(c) {
@@ -16,6 +17,53 @@ export function shippingRoute(c) {
     if (!u) return json(401, { code: '42501', message: 'permission denied' });
     if (method !== 'GET') return json(403, { code: '42501', message: 'permission denied' });
     return json(200, isAdmin(u) || hasPerm(u, 'orders.view') !== 'N' ? S.track.map((r) => ({ ...r })) : []);
+  }
+  // 0238 (task 4): the manual shipment — «شحن مع…», its stage, its money (the same rules as the migration)
+  if (path === '/rest/v1/order_tracking_money') {
+    if (!u) return json(401, { code: '42501', message: 'permission denied' });
+    return json(200, isAdmin(u) || hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'accounts.view') !== 'N' ? S.money.map((m) => ({ order_id: m.order_id, started_at: m.started_at })) : []);
+  }
+  const trk = /^\/rest\/v1\/rpc\/(tracking_manual_open|tracking_stage_set|tracking_money_info|tracking_money_set)$/.exec(path);
+  if (trk) {
+    const no = (status, code, message) => json(status, { code, details: null, hint: null, message });
+    if (!u) return no(401, '42501', 'permission denied');
+    const b = c.body() || {}; S.calls.push({ fn: trk[1], args: b });
+    const F = (k) => isAdmin(u) || hasPerm(u, k) === 'F';
+    const STAGES = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled'];
+    const DONE = ['delivered', 'returned', 'lost', 'cancelled'];
+    if (trk[1] === 'tracking_manual_open') {
+      if (!F('orders.status')) return no(403, '42501', 'not allowed');
+      const co = S.rows.find((r) => r.id === b.p_company); if (!co || co.kind !== 'manual' || !co.active) return no(400, '22023', 'invalid: company');
+      const opened = []; const skipped = [];
+      [...new Set((b.p_orders || []).map(Number))].forEach((id) => {
+        if (S.done.has(id)) { skipped.push({ id, why: 'status' }); return; }
+        const r = S.track.find((x) => Number(x.order_id) === id);
+        if (r && !r.finished_at) { skipped.push({ id, why: 'open' }); return; }
+        const at = new Date().toISOString(); const row = { order_id: id, company: co.id, tracking: null, link: null, stage: 'waiting', carrier_state: null, stage_at: at, note: b.p_note || null, started_at: at, finished_at: null };
+        if (r) Object.assign(r, row); else S.track.push(row);
+        opened.push(id);
+      });
+      return json(200, { opened, skipped });
+    }
+    if (trk[1] === 'tracking_stage_set') {
+      if (!F('orders.status')) return no(403, '42501', 'not allowed');
+      if (!STAGES.includes(b.p_stage)) return no(400, '22023', 'invalid: stage');
+      const r = S.track.find((x) => Number(x.order_id) === Number(b.p_order)); if (!r) return no(404, 'P0002', 'not found');
+      const co = S.rows.find((x) => x.id === r.company); if (!co || co.kind !== 'manual') return no(400, '22023', 'invalid: carrier');
+      const done = DONE.includes(b.p_stage); r.stage = b.p_stage; r.stage_at = new Date().toISOString(); r.finished_at = done ? r.finished_at || r.stage_at : null;
+      return json(200, { stage: b.p_stage, done, money: b.p_stage === 'delivered' && !S.money.some((m) => m.order_id === Number(b.p_order) && m.started_at === r.started_at) });
+    }
+    if (!F('accounts.add')) return no(403, '42501', 'not allowed');
+    const r = S.track.find((x) => Number(x.order_id) === Number(b.p_order)); if (!r) return no(404, 'P0002', 'not found');
+    const co = S.rows.find((x) => x.id === r.company) || {}; const rec = S.money.find((m) => m.order_id === Number(b.p_order) && m.started_at === r.started_at);
+    if (trk[1] === 'tracking_money_info') return json(200, { order: Number(b.p_order), company: co.id, company_name: co.name, manual: co.kind === 'manual', stage: r.stage, account: co.account, collected: S.collect[b.p_order] || 0, recorded: !!rec, done: null });
+    if (co.kind !== 'manual') return no(400, '22023', 'invalid: carrier');
+    if (r.stage !== 'delivered') return no(400, '22023', 'invalid: stage');
+    if (rec) return no(409, '23505', 'invalid: recorded');
+    if (b.p_bearer === 'ibtekr' && !(Number(b.p_cost) > 0)) return no(400, '22023', 'invalid: cost');
+    const m = { order_id: Number(b.p_order), started_at: r.started_at, cost: Number(b.p_cost), bearer: b.p_bearer, account: b.p_account, collected: Number(b.p_collected) };
+    S.money.push(m);
+    return json(200, { id: S.money.length, move: m.collected > 0 ? 9000 + S.money.length : null, expense: m.bearer === 'ibtekr' ? 8000 + S.money.length : null });
   }
   const table = path === '/rest/v1/shipping_companies';
   const rpc = /^\/rest\/v1\/rpc\/(shipping_company_save|shipping_company_delete|shipping_company_order)$/.exec(path);

@@ -154,8 +154,8 @@ Deno.test('campaigns: a number with nothing running or scheduled is «idle» (02
   // a read that failed is no «idle» (the review): the bridge would sleep 15 minutes on a number whose campaign is running
   const failing = setup();
   failing.deps.db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: true } } }], cs_campaigns: [{ id: 'c0000000-0000-4000-8000-00000000000b', name: 'z', channel: 'wa1', body: 'z', status: 'شغالة', scheduled_at: '2026-10-20T10:00:00.000Z', cap_per_day: 10, min_delay_s: 20 }] }, { fail: (c: any) => (c.table === 'cs_campaigns' && c.op === 'select' ? { code: '57P01', message: 'down' } : null) });
-  const out = await bridge(failing.deps, { action: 'campaign_next', channel: 'wa1' }).catch((e) => ({ res: { status: 500 }, body: { error: String(e) } }));
-  assert(out.res.status >= 500 && out.body.reason !== 'idle', JSON.stringify(out.body));
+  const out = await bridge(failing.deps, { action: 'campaign_next', channel: 'wa1' });
+  assertEquals([out.res.status >= 500, out.body.reason], [true, undefined], JSON.stringify(out.body));
 });
 
 Deno.test('campaigns: the day\'s cap holds the rest for tomorrow; failures over 2% after 20 sends pause the campaign', async () => {

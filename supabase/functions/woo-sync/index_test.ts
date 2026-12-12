@@ -4056,6 +4056,32 @@ Deno.test('bosta_track (shipping plan task 1): the open Bosta rows move on from 
   assertEquals(db.rows('order_tracking_events').map((e) => [e.order_id, e.stage, e.source]), [[901, 'out', 'pull'], [902, 'delivered', 'pull'], [903, 'waiting', 'pull']]);
 });
 
+Deno.test('bosta_track (shipping plan task 5): a delivered shipment\'s net from Bosta\'s own cod and shipmentFees; Bosta silent = waits; a refused key stops', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const recorded: any[] = [];
+  const routes = {
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [] } },
+    'GET /api/v2/deliveries/business/dM1': { status: 200, body: { success: true, data: { cod: 1550, shipmentFees: 122.5, state: { value: 'Delivered', code: 45 }, receiver: { phone: '01000000000' } } } },
+    'GET /api/v2/deliveries/business/dM2': { status: 200, body: { success: true, data: { cod: 0, state: { value: 'Delivered' } } } },
+    'GET /api/v2/deliveries/business/dM3': { status: 200, body: { success: true, data: { cod: 300, shipmentFees: 90, state: { value: 'Returned to business' } } } },
+  };
+  const { deps } = setup({ seed: { order_tracking: [], order_tracking_events: [] }, routes,
+    rpc: {
+      app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null),
+      tracking_bosta_due: () => [{ order_id: 951, delivery_id: 'dM1' }, { order_id: 952, delivery_id: 'dM2' }, { order_id: 953, delivery_id: 'dM3' }, { order_id: 954, delivery_id: 'bad id!' }],
+      tracking_bosta_money: (a: any) => { recorded.push(a); return { recorded: 1, move: 5, net: a.p_cod - a.p_fees }; },
+    } });
+  const r = await call(deps, { action: 'bosta_track' });
+  assertEquals(r.body.money.result, 'ok');
+  assertEquals(r.body.money.counts, { due: 3, recorded: 1, waiting: 2, skipped: 0 }, 'no fees or not delivered on Bosta = waits; a bad id is never asked');
+  assertEquals(recorded, [{ p_order: 951, p_cod: 1550, p_fees: 122.5 }]);
+  assertEquals(JSON.stringify(r.body).includes('0100'), false, 'nothing about the customer comes back');
+  // a refused key: the money run stops
+  const r2 = await call(setup({ seed: { order_tracking: [], order_tracking_events: [] }, routes: { ...routes, 'GET /api/v2/deliveries/business/dM1': { status: 401, body: {} } },
+    rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null), tracking_bosta_due: () => [{ order_id: 951, delivery_id: 'dM1' }], tracking_bosta_money: () => { throw new Error('never'); } } }).deps, { action: 'bosta_track' });
+  assertEquals([r2.body.money.result, r2.body.money.reason], ['error', 'bad_key']);
+});
+
 Deno.test('bosta_send (shipping plan task 1): a new delivery carries our hook URL with the token of 0236 — never the sync secret; none before 0236', async () => {
   const KEY = 'bk_' + 'x'.repeat(30); const TOKEN = 'c'.repeat(64);
   const raw = { billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' } };

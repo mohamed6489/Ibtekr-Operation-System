@@ -3564,7 +3564,14 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. اتأكد من غير صرف: «ولّد مقاطع الفيديو» على Higgsfield بيقول السعر زي الأول (البرومبت مابيغيّرش السعر).
 4. **الرجوع:** revert الفرع وانشر `ai-images` من `main`.
 
-#### 2.7.252 الكامبين — الشعار في كلام اللقطة والانتقال جوه «فيديو كامل» والفيديو الجاهز بيتبع القطعة والمقطع الكبير في التجميع (مفيش migration — صفوت 12 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 40–42)
+#### 2.7.252 «حساب بوسطة» — صافي كل شحنة اتسلّمت (صفوت 7 و12 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 5؛ `0239`)
+1. **`0239` الأول** (دوال للسيرفر بس + الـ cron). اتأكد: `select public.tracking_bosta_money_from()` = `2026-12-12 00:00 القاهرة`، و`select count(*) from public.tracking_bosta_due(50)`.
+2. **انشر `woo-sync`** ثم الدمج.
+3. **اختبار الحي:** rls-live `rls_bosta_money` (أوردرات وهمية في transaction بترجع).
+4. **جرّب على الحي:** بعد أول سحب (الدقيقة 7 أو 37) — `woo_sync_log` آخر `bosta_track` فيه `money` بالأعداد، و`order_tracking_money` بـ `company = 'bosta'` لشحنة اتسلّمت النهارده وحركتها في «حساب بوسطة» بالصافي.
+5. **الرجوع:** revert `woo-sync` (السحب بيرجع من غير فلوس)؛ الحركات اللي اتسجّلت بتتلغي من «الحسابات» لو لازم.
+
+#### 2.7.253 الكامبين — الشعار في كلام اللقطة والانتقال جوه «فيديو كامل» والفيديو الجاهز بيتبع القطعة والمقطع الكبير في التجميع (مفيش migration — صفوت 12 ديسمبر، `docs/superpowers/plans/2026-12-06-campaign-media-pass.md` القرارات 40–42)
 1. انشر `ai-images` (برومبت المقطع — `toolPrompt`، والفيديو الجاهز في `video_poll` — `currentFinal`، وقراية المقاطع بحد الفيديو — `downloadVideo`) و`ai-content` (كاتب الستوري بورد — `SCENES_BASE`) من الفرع: `gh api -X POST repos/mohamed6489/Ibtekr-Operation-System/actions/workflows/deploy-functions.yml/dispatches -f ref=<الفرع> -f 'inputs[function]=ai-images'` وبعده نفس السطر بـ `ai-content`.
 2. الدمج (مفيش تغيير في الواجهة).
 3. اتأكد من غير صرف: `video_quote` لقطعة «فيديو كامل» على Higgsfield بيرجع السعر (Higgsfield `/estimate` ببلاش).

@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke , mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf } from '../services/wa-bridge/src/logic.js';
+import { contentOf, inboundOf, receiptOf, phoneOfUser, api, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, MAX_NUMBERS, typingMs, autoGapMs, inOrder, beatOf, retryMs, peerOf, learnLid, hiddenOf, isHiddenJid, LID_MAX, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, pokeOf, waker, proof, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs, IDLE_MS, mediaOf, MEDIA_MAX, deliver, againAfter, DELIVER_WAITS, LINE_MAX, plainOf, nodesOf, copyOf } from '../services/wa-bridge/src/logic.js';
 import { liveLine } from '../services/wa-bridge/src/live.js';
 // The wa-bridge service's pure part (phase 6.4): Baileys messages → cs-wa bodies, receipts, the API client, the campaign pacing.
 
@@ -234,11 +234,14 @@ test('the instant line: where to listen comes with the list — an https address
 test('a poke names a number or brings the test back — anything else is nothing', () => {
   assert.deepEqual(pokeOf({ ch: 'wa2' }), { channel: 'wa2' });
   assert.deepEqual(pokeOf({ ch: 't:abcd1234efgh5678', id: 'x' }), { test: 'abcd1234efgh5678' });
-  for (const bad of [null, {}, { ch: 'messenger' }, { ch: 'wa0' }, { ch: 't:short' }, { ch: 't:HAS-UPPER-123' }, { ch: 5 }, { channel: 'wa2' }]) assert.equal(pokeOf(bad), null);
+  for (const bad of [null, {}, { ch: 'messenger' }, { ch: 'wa0' }, { ch: 't:short' }, { ch: 't:HAS-UPPER-123' }, { ch: 5 }, { channel: 'wa2' }, { ch: 'c:wa0' }, { ch: 'x:wa2' }, { ch: 's:' }, { ch: 's' }]) assert.equal(pokeOf(bad), null);
+  // 0242: a campaign, the admin's ask and the numbers' list
+  assert.deepEqual(pokeOf({ ch: 'c:wa2' }), { campaign: 'wa2' }); assert.deepEqual(pokeOf({ ch: 'c' }), { campaign: null });
+  assert.deepEqual(pokeOf({ ch: 's:wa12' }), { state: 'wa12' }); assert.deepEqual(pokeOf({ ch: 'n' }), { numbers: true });
 });
 
-test('the outbox waits a minute on a proven line and wakes at a poke; a poke that came while it was busy ends the next wait at once', async () => {
-  assert.equal(outboxWaitMs(true, false), 60000); assert.equal(outboxWaitMs(true, true), 3000, 'right after a send: the next one soon');
+test('the outbox waits 15 minutes on a proven line and wakes at a poke; a poke that came while it was busy ends the next wait at once', async () => {
+  assert.equal(outboxWaitMs(true, false), 15 * 60000, '0242: a proven line is asked every 15 minutes by itself'); assert.equal(outboxWaitMs(true, true), 3000, 'right after a send: the next one soon');
   assert.equal(outboxWaitMs(false, false), 3000, 'no proven line = every 3 s, as before'); assert.equal(outboxWaitMs(false, true), 3000);
   const w = waker();
   assert.equal(await w.wait(5), 'time');
@@ -257,6 +260,10 @@ test('the line is trusted only while its own test came back lately; a reply no p
   assert.equal(pr.got(n, 20), false, 'a nonce counts once');
   assert.equal(pr.ok(1011), false, 'the proof runs out');
   pr.got(pr.ask(), 2000); assert.equal(pr.ok(2001), true); pr.drop(); assert.equal(pr.ok(2001), false);
+  // a test that does not come back in lateMs: the line went silent — not trusted any more, even inside the ttl
+  const lp = proof({ ttlMs: 11 * 60000, lateMs: 60000 }); lp.got(lp.ask(0), 10); assert.equal(lp.ok(100), true);
+  lp.ask(300000); assert.equal(lp.ok(330000), true, 'a test on its way'); assert.equal(lp.ok(360000), false, 'no answer in a minute');
+  lp.ask(400000); assert.equal(lp.ok(361000), false, 'a second test keeps the first one\'s time');
   const reply = [{ id: 'm1', jid: 'x', text: 'رد' }]; const auto = [{ id: 'm2', jid: 'x', text: 'تلقائي', auto: true }];
   assert.equal(missedPoke({ why: 'time', instant: true, got: false, items: reply }), true);
   assert.equal(missedPoke({ why: 'poke', instant: true, got: false, items: reply }), false, 'it was announced');
@@ -269,6 +276,11 @@ test('the line is trusted only while its own test came back lately; a reply no p
 test('a number where no campaign can run asks once a minute, not every 15 s', () => {
   assert.equal(nextCampaignDelay({ items: [], reason: 'audience' }), 60000);
   assert.equal(nextCampaignDelay({ items: [], reason: 'not_live' }), 60000);
+  assert.equal(nextCampaignDelay({ items: [], reason: 'idle' }), 60000, 'no proven line: once a minute');
+  for (const reason of ['idle', 'not_live', 'audience']) assert.equal(nextCampaignDelay({ items: [], reason }, true), IDLE_MS, '0242: a proven line waits for the poke');
+  assert.equal(nextCampaignDelay({ items: [], wait_ms: 12000 }, true), 12000, 'a running campaign keeps its pace');
+  assert.equal(beatWaitMs(true), 5 * 60000); assert.equal(beatWaitMs(false), 60000);
+  assert.equal(numbersWaitMs(true), 15 * 60000); assert.equal(numbersWaitMs(false), 60000);
   assert.equal(nextCampaignDelay({ items: [] }), 15000);
 });
 
@@ -293,11 +305,11 @@ function fakeRealtime() {
 }
 const LINE = { url: 'https://p.supabase.co', key: 'k'.repeat(40), topic: 'wa-' + 'b2'.repeat(32) };
 function lineSetup() {
-  const rt = fakeRealtime(); const calls = []; const pokes = []; const said = []; let t = 1000; let tick = null;
-  const line = liveLine({ Client: rt.Client, call: async (a, b) => { calls.push([a, b]); return {}; }, onPoke: (c) => pokes.push(c), now: () => t,
+  const rt = fakeRealtime(); const calls = []; const pokes = []; const signals = []; const said = []; let t = 1000; let tick = null;
+  const line = liveLine({ Client: rt.Client, call: async (a, b) => { calls.push([a, b]); return {}; }, onPoke: (c) => pokes.push(c), onSignal: (p) => signals.push(p), now: () => t,
     log: { info: (m) => said.push('on'), warn: (m) => said.push(typeof m === 'string' ? 'off' : 'warn') }, testEveryMs: 300000,
     timers: { set: (fn) => { tick = fn; return 1; }, clear: () => { tick = null; } } });
-  return { rt, calls, pokes, said, line, at: (v) => { t = v; }, tick: () => tick && tick() };
+  return { rt, calls, pokes, signals, said, line, at: (v) => { t = v; }, tick: () => tick && tick() };
 }
 
 test('the line: a public channel on the secret topic with the public key; joined is not enough — it is instant only once its test came back', async () => {
@@ -321,10 +333,18 @@ test('the line: a poke wakes its number; junk wakes nobody; a drop, a silent lin
   c.say({ ch: 't:' + x.calls[0][1].nonce }); x.pokes.length = 0;
   c.say({ ch: 'wa2' }); c.say({ ch: 'messenger' }); c.say({}); c.say({ ch: 'wa2' }, 'changed');
   assert.deepEqual(x.pokes, ['wa2']);
+  c.say({ ch: 'c:wa2' }); c.say({ ch: 's:wa3' }); c.say({ ch: 'n' }); c.say({ ch: 'c' });
+  assert.deepEqual(x.signals, [{ campaign: 'wa2' }, { state: 'wa3' }, { numbers: true }, { campaign: null }], '0242: the other pokes go to their loops');
+  assert.deepEqual(x.pokes, ['wa2'], 'and wake no outbox');
   // the proof runs out when the tests stop coming back (the server broadcasts nothing)
   x.at(1000 + 5 * 60000); x.tick(); await Promise.resolve(); assert.equal(x.line.instant(), true, 'one test late: still inside the proof');
   x.at(1000 + 11 * 60000 + 1); assert.equal(x.line.instant(), false, 'two tests late: asked every 3 s again');
   c.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.line.instant(), true, 'its test came back');
+  // a silent line (0242 — the loops now sleep 15 minutes): a test that did not come back in a minute turns it off and wakes every loop
+  x.pokes.length = 0; x.at(1000 + 20 * 60000); x.tick(); await Promise.resolve(); assert.equal(x.line.instant(), true, 'the test is on its way');
+  x.at(1000 + 21 * 60000 + 1); assert.equal(x.line.instant(), false, 'no answer in a minute');
+  x.tick(); await Promise.resolve(); assert.deepEqual(x.pokes, [null], 'every loop wakes and picks its pace again');
+  c.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.line.instant(), true, 'proven again');
   // a reply no poke announced
   x.pokes.length = 0; const before = x.calls.length; x.line.doubt(); await Promise.resolve();
   assert.equal(x.line.instant(), false); assert.deepEqual(x.pokes, [null], 'every number picks its pace again'); assert.equal(x.calls.length, before + 1, 'and the line is tested now');

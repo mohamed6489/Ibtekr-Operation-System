@@ -434,8 +434,9 @@
     // a path of this campaign's own folder only, on a piece named like one
     const placed = (Array.isArray(b.placed) ? b.placed : []).filter((x) => x && typeof x.piece === 'string' && /^[A-Z][0-9]{1,2}$/.test(x.piece) && typeof x.path === 'string' && x.path.indexOf(cid + '/') === 0 && (x.slide == null || Number.isInteger(x.slide)))
       .map((x) => ({ piece: x.piece, slide: x.slide == null ? null : x.slide, path: x.path }));
-    // a scene's clip that came out: a clip job of the piece (its poll downloads it)
-    const clips = (Array.isArray(b.clips) ? b.clips : []).filter((x) => x && typeof x.piece === 'string' && /^[A-Z][0-9]{1,2}$/.test(x.piece) && Number.isInteger(x.scene)).map((x) => ({ piece: x.piece, scene: x.scene }));
+    // a scene's clip that came out: a clip job of the piece (its poll downloads it); a «فيديو كامل»'s one clip has no scene (null) — it
+    // was dropped here, so the page said «النتايج ما اتنزّلتش» and polled nothing (Safwat 12 Dec, the Space test on the live site)
+    const clips = (Array.isArray(b.clips) ? b.clips : []).filter((x) => x && typeof x.piece === 'string' && /^[A-Z][0-9]{1,2}$/.test(x.piece) && (x.scene == null || Number.isInteger(x.scene))).map((x) => ({ piece: x.piece, scene: x.scene == null ? null : x.scene }));
     log('magnific.fetch', placed.length + ' images · ' + clips.length + ' clips', cid);
     return { ok: true, placed, clips, found: n(b.found), failed: n(b.failed), offhost: n(b.offhost) };
   }

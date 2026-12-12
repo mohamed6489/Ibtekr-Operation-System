@@ -50,6 +50,18 @@
     if (s === 'failed' || stuck(r, now)) out.push('problem');
     return out;
   }
+  // decision 18: the table's own order — what needs a hand first: a failed attempt or a shipment standing too long, then an unknown word
+  // from the company, then with the courier today, waiting for the courier, on the road, coming back; the finished ones last. Inside a
+  // rank, the longest at its stage first. (The kit's «ترتيب» still sorts by any column.)
+  function rank(r, now) {
+    const s = r.stage;
+    if (s === 'failed' || stuck(r, now)) return 0;
+    if (!s) return 1;
+    return { out: 2, label: 3, waiting: 3, picked: 4, transit: 4, returning: 5, delivered: 6, returned: 7, lost: 8, cancelled: 8 }[s] ?? 5;
+  }
+  const sorted = (list, now) => list.slice().sort((a, b) => (rank(a, now) - rank(b, now)) || (daysIn(b, now) - daysIn(a, now)) || (Number(b.order_id) - Number(a.order_id)));
+  // «في المرحلة دي» in Egyptian: النهارده · من يوم · من يومين · من 3 أيام … من 10 أيام · من 11 يوم
+  const sinceText = (d) => (d <= 0 ? 'النهارده' : d === 1 ? 'من يوم' : d === 2 ? 'من يومين' : d <= 10 ? 'من ' + d + ' أيام' : 'من ' + d + ' يوم');
   function counts(list, now) { const n = {}; CARDS.forEach((k) => { n[k.id] = 0; }); list.forEach((r) => cardsOf(r, now).forEach((k) => { n[k] += 1; })); return n; }
 
   // ---------- the rows ----------
@@ -167,6 +179,6 @@
   // the order's own shipment (the orders page's card shows it — its company and stage), or null
   const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => rows.length,
-    cardsOf, counts, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
+    cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS };
 })();

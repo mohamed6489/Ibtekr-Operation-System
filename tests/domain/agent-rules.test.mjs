@@ -8,7 +8,10 @@ const AGENTS = ['manager', 'stock', 'cs', 'makers', 'accountant', 'hr', 'buyer',
 
 test('every built-in assistant ships rules on its own metrics, each a whole limit and both languages', () => {
   for (const id of AGENTS) { const r = shippedRules(id); assert.ok(r.length >= 2, id + ' ships at least two rules');
-    for (const x of r) { assert.equal(METRICS[x.metric].agent, id); assert.equal(x.on, true); assert.deepEqual(cleanRule(x, metricsFor({ id })), x); } }
+    for (const x of r) { assert.equal(METRICS[x.metric].agent, id); assert.equal(x.on, !METRICS[x.metric].off); assert.deepEqual(cleanRule(x, metricsFor({ id })), x); }
+    assert.ok(r.filter((x) => x.on).length >= 2, id + ' ships at least two rules on'); }
+  // task 8: of the shipments only the stuck one ships on — the others are numbers to ask about until the admin turns their rule on
+  assert.deepEqual(shippedRules('stock').filter((x) => /^ship_/.test(x.metric)).map((x) => [x.metric, x.on]), [['ship_open', false], ['ship_waiting', false], ['ship_out', false], ['ship_stuck', true]]);
   for (const [k, m] of Object.entries(METRICS)) { assert.ok(m.ar && m.en && m.doAr && m.doEn, k + ' is named in both languages'); assert.ok(!/[؀-ۿ]/.test(m.en + m.doEn), k + ' — no Arabic in the English'); }
 });
 
@@ -61,7 +64,8 @@ function install() {
 test('the numbers are counted from the rows: open, live and of today only', () => {
   const f = ruleFacts(install(), at);
   assert.deepEqual(f, { orders_unconfirmed: 1, orders_late: 1, orders_risk: 1, makers_late: 1, makers_no_bank: 1, returns_waiting: 1, tickets_urgent: 1, tickets_overdue: 1, design_requests: 1,
-    cs_waiting: 1, cs_waiting_minutes: 90, withdraw_pending: 1, sub_days_left: 20, hr_requests_pending: 0, overtime_pending: 1, ads_suggestions: 1, ads_spend_week: 400, posts_failed: 1, site_speed: 41, site_updates: 4 });
+    cs_waiting: 1, cs_waiting_minutes: 90, withdraw_pending: 1, sub_days_left: 20, hr_requests_pending: 0, overtime_pending: 1, ads_suggestions: 1, ads_spend_week: 400, posts_failed: 1, site_speed: 41, site_updates: 4,
+    ship_open: 0, ship_waiting: 0, ship_out: 0, ship_stuck: 0 });
   assert.deepEqual(Object.keys(f).sort(), Object.keys(METRICS).sort()); // every metric is counted
 });
 

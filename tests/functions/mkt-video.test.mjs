@@ -1,6 +1,6 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import {
-  VIDEO_MODELS, modelOf, ratioOf, resolutionOf, clipSeconds, splitScenes, fitScenes, scenePrompt, clipArgs, chainedArgs, VOICES, ttsArgs, musicArgs, MUSIC_TYPES, mixPlan, nextMix,
+  VIDEO_MODELS, modelOf, ratioOf, resolutionOf, clipSeconds, splitScenes, fitScenes, scenePrompt, toolPrompt, musicStyle, clipArgs, chainedArgs, VOICES, ttsArgs, musicArgs, MUSIC_TYPES, mixPlan, nextMix,
   videoPath, videoPathOk, parseVideo, jobView, scenesRequest, cleanScenes, MAX_SHOTS, CAMS, boardScene, boardPrompt, READ_QUESTION, readText,
 } from '../../supabase/functions/_shared/mkt-video.js';
 // The AI video's pure part (phase 9.5.5, decisions 57–61): the catalog models and their limits, the scenes and their fitting, the clip
@@ -208,4 +208,32 @@ test('ط2: Claude\'s storyboard — the shots of ONE video with the reference vi
   assert.doesNotMatch(scenesRequest({ model: 'm', effort: 'low', w: {}, piece: {}, n: 2, dur: 10 }).messages[0].content[0].text, /storyboard|Reference video/);
   const a = cleanScenes({ scenes: [{ idea: 'a', cam: 'ثابتة' }, { idea: 'b' }, { idea: 'c' }] }, { n: 3, dur: 10, model: 'kling-25', full: true });
   assert.deepEqual(a.scenes.map((s) => s.d), splitScenes(10, 3).map((s) => s.d));
+});
+
+// Safwat 12 Dec («الفيديو مش جاهز للنشر خالص»): a clip's words on a tool other than Magnific — Magnific's own, never the scene's
+// on-screen words for the model to write (it wrote «كل قطعة اليد صانحها»), the piece's music the model's own on a one-take video, the
+// scene's sounds steady to the last frame otherwise, and the most needed parts kept when a tool's limit is short
+test('toolPrompt / musicStyle: no on-screen words, the brand and the product rule, the music on one take, the scene\'s sounds otherwise, the limit drops the campaign first', () => {
+  const w = { goal: 'منتج جديد', idea: 'حملة الشغل اليدوي ' + 'تفاصيل '.repeat(40) };
+  const p = { idea: 'ريل في ورشة', music: { src: 'library', type: 'شرقي حديث' } };
+  const sc = { idea: 'لقطة قريبة لإيدين الصانع', text: 'كل قطعة بإيد صانعها', cam: 'ماكرو' };
+  const one = toolPrompt(sc, p, w, { way: 'image', audio: true, music: musicStyle(p.music), notes: 'نور الصبح' }, 2500);
+  assert.ok(!one.includes('كل قطعة بإيد صانعها') && !/on-screen/i.test(one), 'the on-screen words are never sent');
+  assert.match(one, /No text, captions, subtitles, logos or watermarks in the frame\. Never write any Arabic or English words on the screen\./);
+  assert.match(one, /must stay exactly as it is/); assert.match(one, /Camera: macro close-up detail\./); assert.match(one, /«نور الصبح»/);
+  assert.match(one, /Audio: modern Arabic oriental background music.* one continuous track from the first frame to the last \(no fade in, no fade out\)/);
+  assert.match(one, /The campaign idea \(in Arabic\)/);
+  const amb = toolPrompt(sc, p, w, { way: 'image', audio: true }, 2500);
+  assert.match(amb, /Audio: the natural sounds of the scene only, steady from the first frame to the last \(no fade in, no fade out\); no music/);
+  assert.ok(!toolPrompt(sc, p, w, { way: 'image', audio: false }, 2500).includes('Audio:'), 'a silent clip says nothing of sound');
+  const short = toolPrompt(sc, p, w, { way: 'image', audio: true, music: musicStyle(p.music) }, 1000);
+  assert.ok(short.length <= 1000 && short.includes('«لقطة قريبة لإيدين الصانع»') && short.includes('Audio:') && !short.includes('The campaign idea'), short);
+  // «فيديو كامل»: the storyboard's shots in order on the full rule, the reference video's words kept
+  const vs = { board: [{ idea: 'الإيدين بتنقش', cam: 'ماكرو' }, { idea: 'الرحل في الصالة', cam: 'زوم بطيء' }], refText: 'لقطات هادية' };
+  const full = toolPrompt(vs, p, w, { way: 'refimg', audio: true, music: musicStyle(p.music) }, 2500);
+  assert.match(full, /Make ONE continuous video .* Shot 1 \(camera: macro close-up detail\): «الإيدين بتنقش»\. Shot 2 \(camera: slow push-in\): «الرحل في الصالة»\./);
+  assert.match(full, /A reference video, described/);
+  assert.equal(musicStyle({ src: 'library', type: 'أخرى', prompt: 'بيانو هادي' }), 'background music in this style: بيانو هادي, instrumental');
+  assert.equal(musicStyle({ src: 'upload', type: 'شرقي حديث' }), null); assert.equal(musicStyle({ src: 'none' }), null); assert.equal(musicStyle(null), null);
+  assert.equal(musicStyle({ src: 'library', type: 'مش موجود' }), musicStyle({ src: 'library', type: MUSIC_TYPES[0] }));
 });

@@ -1729,6 +1729,12 @@
   const jobAt = (j) => { const pv = j && j.data && j.data.provider; if (!pv) return 'Magnific'; const t = VTL() && VTL().tool(pv); return t ? t.short || t.name : pv === 'elevenlabs' ? 'ElevenLabs' : pv; };
   const busyWhere = (J) => { const names = [...new Set((J.jobs || []).filter((j) => j.status === 'running' || j.status === 'queued').map(jobAt))]; return names.length ? names.join(' و') : 'Magnific'; };
   const JOB_ST = { queued: ['في الطابور', 'neutral'], running: ['بيتعمل…', 'orange'], done: ['خلص', 'success'], failed: ['فشل', 'error'] };
+  // Safwat 12 Dec (the flows' test, live): «ولّد الفيديو تاني» left the last round's chips — «التجميع خلص» next to «دوس «خلّص الفيديو»».
+  // The list says the piece's jobs now: the newest of each part (a scene's clip, the music, the voice, a file by its role), and no
+  // assembly or mix older than the newest clip (it was made of clips that are gone). The server keeps every job — this is the list only
+  const jobKey = (j) => j.kind + ':' + (j.scene == null ? '' : j.scene) + ':' + ((j.data && j.data.role) || '');
+  const jobsNow = (jobs) => { const last = new Map(); jobs.forEach((j, i) => last.set(jobKey(j), i)); const clipAt = jobs.reduce((m, j, i) => (j.kind === 'clip' ? i : m), -1);
+    return jobs.filter((j, i) => last.get(jobKey(j)) === i && !((j.kind === 'assemble' || j.kind === 'mix') && i < clipAt)); };
   async function vrun(p, fn, okMsg, onFail) { if (!(await ensureCampaign())) return; const r = await fn(); if (!r.ok) { if (onFail) onFail(r); else K.toast(r.message, 'error'); return; } if (okMsg) K.toast(okMsg, 'success'); p.assembled = false; p.video = null; p.approved = false; persist(0); await vpoll(p, true); }
   // the player: «الفيديو» of a «فيديو كامل» (one clip — nothing put together), «الفيديو المجمّع» of scenes cut together
   function videoPlayer(p) {
@@ -1786,7 +1792,8 @@
     const hfJob = (j) => !!(j.data && j.data.provider === 'higgsfield');
     const jobErr = (j) => (hfJob(j) ? HF_SHORT[String(j.error).split(':')[0]] || j.error : j.error);
     const canCancel = (j) => hfJob(j) && (j.status === 'running' || j.status === 'queued') && (j.data.hf_state === 'queued' || j.data.hf_state === 'sending') && can().create;
-    const jobsList = J && J.jobs.length ? h('div', { class: 'cw-jobs t-small', 'data-cw-jobs': String(J.jobs.length) }, J.jobs.slice(-8).map((j) => h('span', { class: 'cw-job', 'data-cw-job': j.kind + ':' + j.status }, (JOB_L[j.kind] || j.kind) + (j.scene != null ? ' ' + (j.scene + 1) : ''), ' ', jobTag(j),
+    const nowJobs = J ? jobsNow(J.jobs) : [];
+    const jobsList = nowJobs.length ? h('div', { class: 'cw-jobs t-small', 'data-cw-jobs': String(nowJobs.length) }, nowJobs.slice(-8).map((j) => h('span', { class: 'cw-job', 'data-cw-job': j.kind + ':' + j.status }, (JOB_L[j.kind] || j.kind) + (j.scene != null ? ' ' + (j.scene + 1) : ''), ' ', jobTag(j),
       hfJob(j) && j.data.hf_state === 'queued' && j.status === 'running' ? h('small', { class: 'help' }, ' · في طابور Higgsfield') : null,
       j.error ? h('small', { class: 'help' }, ' · ' + jobErr(j)) : null,
       canCancel(j) ? Button({ size: 'sm', label: 'إلغاء', attrs: { 'data-cw-vcancel': String(j.id) }, onClick: () => vtCancel(p, j) }) : null))) : null;
@@ -1809,7 +1816,8 @@
     const vt = VTL() && VTS.r ? vtool() : null; const vtName = vt ? VTL().tool(vt).short || VTL().tool(vt).name : '';
     const cutOff = !!VTS.r && mixOnMg && linkState('magnific') !== 'on';
     const again = () => K.confirm({ title: full ? 'تولّد الفيديو تاني؟' : 'تولّد المقاطع تاني؟', okLabel: 'ولّد تاني', okType: 'danger',
-      text: 'الفيديو الحالي هيتشال وهتتولّد ' + (full ? 'نسخة تانية' : 'المقاطع من الأول') + ' — وده بيصرف تاني (السعر بيظهر قبل «ولّد»).',
+      // Safwat 12 Dec (the flows' test, live): a test campaign spends nothing — its confirm does not say it does (decision 46)
+      text: 'الفيديو الحالي هيتشال وهتتولّد ' + (full ? 'نسخة تانية' : 'المقاطع من الأول') + (camp.test ? ' — اختبار: مفيش صرف.' : ' — وده بيصرف تاني (السعر بيظهر قبل «ولّد»).'),
       onOk: () => { p.assembled = false; p.video = null; p.approved = false; camp.vjobs[p.id] = null; persist(0); genClips(); } });
     const genBar = h('div', { class: 'cw-gen top' }, h('div', { class: 'cw-prog', role: 'progressbar', 'aria-label': 'تقدّم الفيديو ' + p.n, 'aria-valuemin': '0', 'aria-valuemax': '3', 'aria-valuenow': String(step - 1) }, h('i', { style: 'width:' + Math.round((step - 1) / 2 * 100) + '%' })), h('span', { class: 't-small help', 'data-cw-vstep': String(step) }, busy ? 'شغّال على ' + busyWhere(J) + '… (' + K.n0(J.open) + ')' : step === 2 && cutOff ? 'المقاطع جاهزة — التجميع على Magnific، ومش مربوط' : (full ? ['الفيديو لسه ما اتولدش' + (boardOk(p) ? '' : ' — وافق على الستوري بورد في «البناء» الأول'), 'الفيديو اتولد — دوس «خلّص الفيديو»' + (mixWords ? ' يحطه' + mixWords : ''), 'الفيديو جاهز — شوفه ووافق عليه'] : ['مقاطع الفيديو لسه ما اتولدتش', 'المقاطع جاهزة — جمّعها', 'الفيديو جاهز — شوفه ووافق عليه'])[step - 1]),
         busy ? Button({ size: 'sm', label: 'حدّث', attrs: { 'data-cw-vpoll': p.id }, onClick: () => vpoll(p, true) })

@@ -302,6 +302,7 @@ test('Safwat 12 Dec: «سلايدات منفصلة» — no order hint; «تول
   await pg(page).locator('[role=tab]', { hasText: 'كاروسيل' }).click();
   await pick(page, 'cw-it-carousel-type', 'سلايدات منفصلة');
   await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'apart');
+  await expect(pg(page).locator('.page-head h1')).toHaveText('كامبين جديدة'); // a new one, saved as it is made, keeps the word
   await pg(page).locator('.cp-next').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
   const card = pg(page).locator('[data-cw-piece="C1"]');
@@ -340,6 +341,7 @@ test('Safwat 12 Dec: a campaign opened on «المراجعة» names its model f
   await openMarketing(page);
   await pg(page).locator('[data-mk-open="' + C9 + '"]').click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  await expect(pg(page).locator('.page-head h1')).toHaveText('بوست المخدة'); // its own name on top, not «كامبين جديدة» (the live run)
   const head = pg(page).locator('[data-cw-rev="P1"] .cw-meta');
   await expect(head).toContainText('Google Nano Banana 9'); // the tools' list read on this step too (it was read on step 1 only)
   await expect(head).not.toContainText('Nano Banana 2.1');

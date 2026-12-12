@@ -146,7 +146,7 @@
   const TABS = [['overview', 'نظرة عامة'], ['create', 'إنشاء'], ['publog', 'سجل النشر'], ['calendar', 'الخطة الإعلانية'], ['templates', 'قوالب التصميم'], ['reports', 'التقارير']]; // 0120: «مساعدين الذكاء الاصطناعي» moved to its own page «الذكاء الاصطناعي»
   const CSTEPS = ['تفاصيل الكامبين', 'البناء', 'المراجعة', 'النشر والتحميل'];
   const st = { tab: 'overview', view: 'hub', step: 1 }; // the v6 prototype (owner 11 Nov): the page opens on «نظرة عامة»
-  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false, test: false });
+  const blankCamp = () => ({ id: null, w: W.defaults(), pieces: [], sched: {}, rtab: 'post', tried1: false, pubSel: new Set(), busy: {}, vjobs: {}, vurl: {}, vmine: {}, mg: null, mgBusy: null, mgLinked: null, mgAsked: false, defd: false, test: false, opened: false });
   const camp = blankCamp();
   const M = { plq: '', tplk: 'all', tplq: '', plat: 'all' }; // the tabs' filters; plat = the header's ad platform (the v6 prototype)
 
@@ -198,7 +198,7 @@
   async function openCampaign(id) {
     const r = await MK().open(id); if (!r.ok) { K.toast(r.message, 'error'); return; }
     const s = r.campaign.state || {};
-    Object.assign(camp, blankCamp(), { id, w: Object.assign(W.defaults(), s.w || {}), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true });
+    Object.assign(camp, blankCamp(), { id, w: Object.assign(W.defaults(), s.w || {}), pieces: Array.isArray(s.pieces) ? s.pieces : [], sched: s.sched || {}, rtab: s.rtab || 'post', mg: s.mg && typeof s.mg === 'object' ? s.mg : null, test: s.test === true, opened: true });
     // Safwat 7 Dec: a campaign of before with its own voice-over uploaded (the old «تعليق» over silent clips) keeps it — voice «upload»
     const mv = camp.w.media && camp.w.media.video; if (mv && mv.voice !== 'native' && mv.voice !== 'upload' && camp.pieces.some((x) => x.voice && x.voice.mode === 'upload')) mv.voice = 'upload';
     testAgain(); go('marketing-campaign-' + Math.max(1, Math.min(4, r.campaign.step || 1)));
@@ -593,7 +593,10 @@
     vtLoad(); // the campaign's video tools, read as the wizard opens (video tools phase A) and again a minute later (decision 32)
     vtDefault(); // a new campaign takes the settings' default when the list is already here (decision 46)
     const body = ({ 1: w1, 2: w2, 3: w3, 4: c5 })[st.step]();
-    const ph = K.PageHead('كامبين جديدة', null, [Wallet(), GenAll(), Button({ type: 'text', label: 'اخرج', onClick: () => go('marketing-create') }),
+    // Safwat 12 Dec (the flows' test on the live site): a campaign opened from «آخر الشغل» has its own name on top — «كامبين جديدة» was
+    // said over every campaign, old ones too
+    const name = W.campaignName(camp.w.idea); const title = camp.opened ? (name.length > 60 ? name.slice(0, 60).replace(/\s+\S*$/, '') + '…' : name) : 'كامبين جديدة';
+    const ph = K.PageHead(title, null, [Wallet(), GenAll(), Button({ type: 'text', label: 'اخرج', onClick: () => go('marketing-create') }),
       Button({ label: 'احفظ كمسودة', attrs: { 'data-mk-draft': '' }, disabled: !can().create, onClick: async () => { if (!(await ensureCampaign())) return; persist(0); await MK().flush(camp.id); K.toast('اتحفظت كمسودة', 'success'); go('marketing-create'); } })]);
     // the owner 12 Nov — «شكل الـ fields واسع أوي… خليه يبقى width بتاعه موزون ومنطقي» (Meta's editor): one centered column
     return [h('div', { class: 'wiz-col', 'data-wiz-col': 'campaign' }, ph, Stepper(CSTEPS, st.step, 'marketing-campaign-'), testBar(), h('div', { class: 'cw cw-s' + st.step }, ...body))];

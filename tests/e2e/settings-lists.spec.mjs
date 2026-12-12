@@ -48,9 +48,9 @@ test('decision 1: a base expense type takes a shown name; an added type is used 
   await go(page, 'settings-lists');
   const body = page.locator('#pg-settings');
   await body.getByRole('tab', { name: 'أنواع المصروفات' }).click();
-  await expect(body.locator('[data-expense-kind]')).toHaveText(['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات']);
+  await expect(body.locator('[data-expense-kind]')).toHaveText(['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات', 'شحن']); // + «شحن» (shipping task 4 — 0238)
   // Safwat 2 Dec: the kind «المصروفات» shows as «المصاريف» by default («المصروفات» is the whole section) — nothing saved for it
-  await expect(body.locator('[data-expense-label]')).toHaveText(['المرتبات', 'المصاريف', 'الاشتراكات', 'الإعلانات']);
+  await expect(body.locator('[data-expense-label]')).toHaveText(['المرتبات', 'المصاريف', 'الاشتراكات', 'الإعلانات', 'شحن']);
   // a base one: ⋮ «تغيير الاسم» only (no «حذف»)
   await body.locator('tr').filter({ has: page.locator('[data-expense-kind="الإعلانات"]') }).locator('button[aria-haspopup=menu]').click();
   await expect(page.getByRole('menuitem', { name: 'حذف' })).toHaveCount(0);
@@ -67,15 +67,15 @@ test('decision 1: a base expense type takes a shown name; an added type is used 
   await modal(page).locator('input').first().fill('إيجار');
   await modal(page).getByRole('button', { name: 'إضافة', exact: true }).click();
   await expect.poll(() => lists().expenseKinds).toEqual(['إيجار']);
-  await expect(body.locator('[data-expense-kind]')).toHaveText(['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات', 'إيجار']);
+  await expect(body.locator('[data-expense-kind]')).toHaveText(['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات', 'شحن', 'إيجار']);
   expect(lists().labels).toEqual({ expense: { 'الإعلانات': 'إعلانات ممولة' } }); // the names stay
   // the accounts page: the popup offers the shown names and the added type; an expense of it is written
   await openExpenses(page);
   const offered = await addExpense(page, 'إيجار');
-  expect(offered).toEqual(['المرتبات', 'المصاريف', 'الاشتراكات', 'إعلانات ممولة', 'إيجار']);
+  expect(offered).toEqual(['المرتبات', 'المصاريف', 'الاشتراكات', 'إعلانات ممولة', 'شحن', 'إيجار']);
   await expect.poll(() => (mock.accWrites || []).filter((w) => w.table === 'acc_expenses').map((w) => w.category)).toEqual(['إيجار']);
   const details = page.locator('#main .table-card', { hasText: 'تفاصيل المصروفات' });
-  await expect(details.locator('tbody tr')).toHaveCount(5);
+  await expect(details.locator('tbody tr')).toHaveCount(6); // the five base kinds (+ «شحن») + «إيجار»
   await expect(details.locator('tbody')).toContainText('إيجار');
   await expect(details.locator('tbody')).toContainText('إعلانات ممولة');
   // removed: the expense keeps its type and its amount in the totals, the add popup doesn't offer it any more
@@ -88,7 +88,7 @@ test('decision 1: a base expense type takes a shown name; an added type is used 
   await expect(details.locator('tbody')).toContainText('إيجار');
   await expect(details.locator('tfoot, tbody').last()).toContainText('700');
   const after = await addExpense(page, null);
-  expect(after).toEqual(['المرتبات', 'المصاريف', 'الاشتراكات', 'إعلانات ممولة']);
+  expect(after).toEqual(['المرتبات', 'المصاريف', 'الاشتراكات', 'إعلانات ممولة', 'شحن']);
   // the server (the mock's copy of 0093's guard) refuses a type nobody added
   const refused = await page.evaluate(async () => { const r = await window.IBAccounts.add('expenses', { amount: 10, date: '2026-11-01', direction: 'withdraw', category: 'نوع مش موجود', beneficiaryName: 'x', beneficiaryIsOther: true, details: 'x' }); return r && r.ok; }).catch(() => false);
   expect(refused).toBeFalsy();

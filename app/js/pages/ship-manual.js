@@ -1,0 +1,118 @@
+/* «شحن مع…» and its stages and money (Safwat 7 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md, task 4, decisions 10, 11).
+   Not a block. Three popups on the kit's form (K.form):
+     · open(ids)    «شحن مع…» — a company of «شركات الشحن» that is by hand and on + an optional note → the orders enter «التتبع» at
+                    «مستني المندوب» (IBTracking.manualOpen — 0238 tracking_manual_open); the ones left out are named with their reason.
+                    From an order's ⋮ and the orders' selection bar (block 29), for orders.status = F.
+     · stage(id)    the stage of a manual shipment, from the «التتبع» tab (IBTracking.stageSet); «اتسلّمت للعميل» opens the money next for
+                    whoever has accounts.add = F (decision 11), else says who records it.
+     · money(id)    the delivered shipment's money: the cost · who paid it (ابتكر / العميل) · the account (the company's by default) · the
+                    collection (the order's cash on delivery — editable). ابتكر = a deposit + an expense «شحن» on the account; العميل = the
+                    deposit only (IBTracking.moneySet — 0238 tracking_money_set, once a shipment). */
+(function () {
+  'use strict';
+  const K = () => window.IBKit; const U = () => window.IBUI; const T = () => window.IBTracking; const S = () => window.IBShipping;
+  const perm = (k) => { const D = window.IBDirectory; return D && D.perm ? D.perm(k) : 'N'; };
+  const canShip = () => perm('orders.status') === 'F';
+  const canMoney = () => perm('accounts.add') === 'F';
+  const toast = (m, t) => { if (K() && K().toast) K().toast(m, t); };
+  const WHY = { missing: 'مش موجود', status: 'مكتمل أو ملغي أو مرتجع', archived: 'في الأرشيف', open: 'عليه شحنة لسه مفتوحة' };
+  const FAIL = { forbidden: 'مش مسموح لك', archived: 'الأوردر في الأرشيف — للعرض بس', missing: 'الشحنة مش موجودة', recorded: 'فلوس الشحنة دي اتسجّلت قبل كده',
+    not_ready: 'الخاصية دي لسه بتتجهز على السيرفر', network: 'النت فاصل — جرّب تاني', offline: 'مش متصل', error: 'حصل خطأ — جرّب تاني' };
+  const FIELD = { company: 'اختار شركة شغّالة بالإيد', note: 'الملاحظة 300 حرف بالكتير من غير < >', orders: 'اختار من 1 لـ 200 أوردر', stage: 'المرحلة مش صحيحة',
+    carrier: 'مرحلة بوسطة بتيجي من بوسطة', bearer: 'مين اتحمّل الشحن؟', cost: 'تكلفة الشحن مش صحيحة', collected: 'المبلغ المحصّل مش صحيح', account: 'الحساب مش صحيح', recorded: 'اتسجّلت قبل كده' };
+  const failMsg = (r) => (r.reason === 'invalid' ? FIELD[r.field] || 'البيانات ناقصة' : FAIL[r.reason] || FAIL.error);
+  const manualCos = () => (S() ? S().list().filter((c) => c.kind === 'manual' && c.active) : []);
+  const ensureShip = () => (S() && !S().ready() ? S().load() : Promise.resolve());
+  const stageName = (k) => (S() && S().stageName ? S().stageName(k) : k);
+
+  function open(ids) {
+    const list = [...new Set((ids || []).map(String).filter(Boolean))];
+    if (!list.length) { toast('اختار أوردر الأول'); return; }
+    if (!canShip()) { toast('تغيير الشحن محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return; }
+    ensureShip().then(() => {
+      const cos = manualCos();
+      if (!cos.length) { toast('مفيش شركة شحن يدوي شغّالة — ضيف «أوبر» أو «مندوب ابتكر» من «الإعدادات › الربط بالمنصات › شركات الشحن»', 'error'); return; }
+      K().form({ title: list.length > 1 ? 'شحن ' + list.length + ' أوردر مع…' : 'شحن IB-' + list[0] + ' مع…',
+        values: { company: cos.length === 1 ? cos[0].id : '', note: '' },
+        note: U().InlineNote({ children: 'الأوردر بيدخل تاب «التتبع» على «' + stageName('waiting') + '»، والمرحلة بتتغيّر من هناك. الموقع وحالة الأوردر مابيتغيّروش.' }),
+        fields: (f, e, set) => [
+          K().field.select('company', 'شركة الشحن', cos.map((c) => ({ value: c.id, label: c.name })), f, e, set, { required: true, placeholder: 'اختار الشركة', attrs: { 'data-sm-company': '' } }),
+          K().field.text('note', 'ملاحظة (اختياري)', f, e, set, { help: 'اسم المندوب أو أي حاجة — 300 حرف بالكتير' }),
+        ],
+        validate: (f) => { const e = {}; if (!f.company) e.company = 'اختار الشركة'; if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
+        submitLabel: 'ابدأ الشحن', cancelLabel: 'إلغاء',
+        submit: (f, m) => {
+          if (m._busy) return false; m._busy = true;
+          const b = K().busy ? K().busy('بنفتح الشحنة…') : null;
+          T().manualOpen(list, f.company, f.note).then((r) => {
+            m._busy = false;
+            if (!r.ok) { if (b) b.fail(failMsg(r)); else toast(failMsg(r), 'error'); return; }
+            const n = r.opened.length; const sk = r.skipped || [];
+            const msg = (n ? 'اتفتحت ' + n + ' شحنة' : 'مفيش شحنة اتفتحت') + (sk.length ? ' — ماتفتحش: ' + sk.map((x) => 'IB-' + x.id + ' (' + (WHY[x.why] || x.why) + ')').join('، ') : '');
+            if (b) { if (n) b.done(msg); else b.fail(msg); } else toast(msg, n ? 'success' : 'error');
+            if (n) m.close();
+          });
+          return false;
+        } });
+    });
+  }
+
+  function stage(orderId) {
+    const r = T() && T().list().find((x) => x.order_id === String(orderId));
+    if (!r) { toast(FAIL.missing, 'error'); return; }
+    if (!canShip()) { toast('تغيير المرحلة محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return; }
+    K().form({ title: 'مرحلة شحنة IB-' + orderId,
+      values: { stage: r.stage || 'waiting', note: '' },
+      fields: (f, e, set) => [
+        K().field.select('stage', 'المرحلة', T().STAGE_KEYS.map((k) => ({ value: k, label: stageName(k) })), f, e, set, { required: true, attrs: { 'data-sm-stage': '' } }),
+        K().field.text('note', 'ملاحظة (اختياري)', f, e, set, {}),
+        f.stage === 'delivered' ? U().h('p', { class: 't-small help', style: 'margin:0' }, canMoney() ? 'بعد الحفظ هتسجّل فلوس الشحنة (التكلفة والتحصيل).' : 'فلوس الشحنة بيسجّلها حد من الحسابات من تاب «التتبع».') : null,
+      ],
+      validate: (f) => { const e = {}; if (!T().STAGE_KEYS.includes(f.stage)) e.stage = FIELD.stage; if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
+      submitLabel: 'حفظ', cancelLabel: 'إلغاء',
+      submit: (f, m) => {
+        if (m._busy) return false; m._busy = true;
+        T().stageSet(orderId, f.stage, f.note).then((res) => {
+          m._busy = false;
+          if (!res.ok) { toast(failMsg(res), 'error'); return; }
+          m.close(); toast(res.same ? 'المرحلة زي ما هي' : 'اتغيّرت المرحلة لـ «' + stageName(f.stage) + '»', 'success');
+          if (res.money && canMoney()) setTimeout(() => money(orderId), 0);
+        });
+        return false;
+      } });
+  }
+
+  function money(orderId) {
+    if (!canMoney()) { toast('تسجيل الفلوس محتاج صلاحية «إضافة» في الحسابات', 'error'); return; }
+    T().moneyInfo(orderId).then((info) => {
+      if (!info.ok) { toast(failMsg(info), 'error'); return; }
+      if (info.recorded) { toast(FAIL.recorded); return; }
+      const accts = S() ? S().ACCOUNTS : ['حساب البنك'];
+      const shipL = (window.IBSettings && window.IBSettings.statusLabel ? window.IBSettings.statusLabel('expense', 'شحن') : '') || 'شحن';
+      K().form({ title: 'فلوس شحنة IB-' + orderId + (info.company_name ? ' — ' + info.company_name : ''), wide: true,
+        values: { cost: '', bearer: 'ibtekr', account: info.account || accts[0], collected: String(info.collected || 0) },
+        note: U().InlineNote({ children: 'التحصيل بيتسجّل إيداع في الحساب، ولو ابتكر اتحمّلت الشحن بيتسجّل مصروف «' + shipL + '» بالتكلفة من نفس الحساب.' }),
+        fields: (f, e, set) => [
+          K().Radios({ label: 'مين اتحمّل الشحن؟', required: true, name: 'sm-bearer', options: [{ value: 'ibtekr', label: 'ابتكر' }, { value: 'customer', label: 'العميل' }], value: f.bearer, error: e.bearer, onChange: (v) => set('bearer', v, true) }),
+          K().field.text('cost', 'تكلفة الشحن (ج.م)', f, e, set, { required: f.bearer === 'ibtekr', inputmode: 'decimal', help: f.bearer === 'customer' ? 'للتسجيل بس — مفيش مصروف' : null, attrs: { 'data-sm-cost': '' } }),
+          K().field.text('collected', 'المبلغ اللي اتحصّل (ج.م)', f, e, set, { required: true, inputmode: 'decimal', help: 'الدفع عند الاستلام = الإجمالي ناقص العربون؛ 0 لو الأوردر مدفوع', attrs: { 'data-sm-collected': '' } }),
+          K().field.select('account', 'الحساب', accts, f, e, set, { required: true }),
+        ],
+        validate: (f) => T().moneyCheck(f),
+        submitLabel: 'سجّل الفلوس', cancelLabel: 'بعدين',
+        submit: (f, m) => {
+          if (m._busy) return false; m._busy = true;
+          const b = K().busy ? K().busy('بنسجّل الفلوس…') : null;
+          T().moneySet(orderId, f).then((res) => {
+            m._busy = false;
+            if (!res.ok) { if (b) b.fail(failMsg(res)); else toast(failMsg(res), 'error'); return; }
+            if (b) b.done('اتسجّلت فلوس الشحنة'); else toast('اتسجّلت فلوس الشحنة', 'success');
+            m.close(); if (window.IBAccounts && window.IBAccounts.load) { try { window.IBAccounts.load({ quiet: true }); } catch (e) { /* the live signal reads it */ } }
+          });
+          return false;
+        } });
+    });
+  }
+
+  window.IBShipManual = { open, stage, money, canShip, canMoney, WHY };
+})();

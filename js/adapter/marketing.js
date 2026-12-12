@@ -326,6 +326,8 @@
     if (r.reason === 'ai_cap') return kind === 'image' ? 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»' : 'سقف الـ AI الشهري للكتابة خلص — الأدمن بيزوّده من «إعدادات الـ AI»';
     if (r.reason === 'busy') return 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني';
     if (r.code === 'model_gone') return MODEL_GONE(r.tool);
+    // Safwat 12 Dec (the type × tool test): a video on the Space has its frames made there with it — never on the image API's credits
+    if (r.code === 'space') return 'القطعة دي على الـ Space — صورها بتتعمل هناك: «ابعت لـ Magnific» وبعدها «هات النتائج»';
     if (r.reason === 'not_configured') {
       if (kind === 'image') { const w = window.IBImages && window.IBImages.why ? quiet(() => window.IBImages.why(r)) : ''; return w || 'الـ AI للصور لسه مش متوصّل'; }
       return 'الـ AI للكتابة لسه مش متوصّل — السر ANTHROPIC_API_KEY مش موجود في أسرار السيرفر';
@@ -419,7 +421,8 @@
     if (!r.ok) return Object.assign(r, { message: mgMessage(r) });
     const b = r.body || {}; const n = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : 0);
     log('magnific.send', n(b.targets) + ' images · ' + n(b.uploaded) + ' photos', cid);
-    return { ok: true, url: httpsOf(b.url), targets: n(b.targets), videos: n(b.videos), refs: n(b.refs), uploaded: n(b.uploaded), left: n(b.left), test: b.test === true }; // a test campaign: nothing went to Magnific
+    // images: the generators that make a picture (a full video's clip is a target too, not an image — Safwat 12 Dec)
+    return { ok: true, url: httpsOf(b.url), targets: n(b.targets), images: b.images == null ? null : n(b.images), videos: n(b.videos), refs: n(b.refs), uploaded: n(b.uploaded), left: n(b.left), test: b.test === true }; // a test campaign: nothing went to Magnific
   }
   async function magnificFetch(cid) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };

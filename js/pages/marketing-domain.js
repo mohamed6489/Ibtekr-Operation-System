@@ -195,9 +195,11 @@
     const md = Math.max(0, Number(ctx && ctx.refs) || 0); if (md) return md;
     return s && s.img ? 1 : 0;
   }
+  // ctx.space (Safwat 12 Dec, the type × tool test): a video on the Space — a linked scene's end is the next scene's start made in the
+  // same flow, and the last scene goes from its start alone, so no end frame is asked of it
   function sceneReady(p, s, ctx) {
     const n = SCENE_NEEDS[sceneWay(p, s)];
-    return (!n.img || !!s.img) && (!n.end || !!s.end) && (!n.src || !!(s.src && s.src.path)) && (!n.idea || !!String(s.idea || '').trim()) && (!n.refs || sceneRefCount(p, s, ctx) > 0);
+    return (!n.img || !!s.img) && (!n.end || !!s.end || !!(ctx && ctx.space)) && (!n.src || !!(s.src && s.src.path)) && (!n.idea || !!String(s.idea || '').trim()) && (!n.refs || sceneRefCount(p, s, ctx) > 0);
   }
   // phase ط2 (decision 69 — «فيديو كامل»): the scenes are the storyboard's shots — each its frame, and the storyboard approved
   const fullBoard = (p) => p.method === 'full';

@@ -895,10 +895,12 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
   const sinceMs = Date.parse(since); const hourMs = 3600000;
   const cronDue = !Number.isFinite(sinceMs) || Math.floor(sinceMs / hourMs) !== Math.floor(nowMs / hourMs);
   const cronSince = Number.isFinite(sinceMs) ? new Date(Math.floor(sinceMs / hourMs) * hourMs).toISOString() : since;
+  // runs that were missed (the database busy, 9–10 Dec): the window reaches back to the last run's hour, up to a day
+  const cronHours = Number.isFinite(sinceMs) ? Math.min(24, Math.max(1, Math.ceil((nowMs - Math.floor(sinceMs / hourMs) * hourMs) / hourMs))) : 1;
   const [crash, sync, cron, sent, ai] = await Promise.all([
     db.from('activity_log').select('id, actor').eq('action', 'app.crash').gte('at', since).limit(500),
     db.from('woo_sync_log').select('id, at, kind, entity, action, detail').eq('result', 'error').gte('at', since).order('at', { ascending: true }).limit(500),
-    cronDue ? db.rpc('dev_cron_health', { p_hours: 1 }) : Promise.resolve({ data: null, error: null }),
+    cronDue ? db.rpc('dev_cron_health', { p_hours: cronHours }) : Promise.resolve({ data: null, error: null }),
     db.from('cs_messages').select('id').eq('delivery', 'failed').gte('created_at', since).limit(500),
     db.from('ai_runs').select('id').eq('status', 'error').gte('created_at', since).limit(500),
   ]);

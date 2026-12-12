@@ -925,10 +925,15 @@ Deno.test('faults: the database too busy for the scheduler is one fault (a one-m
   const s = withRules([], () => {}, { dev_cron_health: () => { asked += 1; return health(19); } });
   const mid = await faultsSince(s.db as any, { members: [], roles: [], settings: {} } as any, '2026-11-08T08:00:00.000Z', Date.parse('2026-11-08T08:15:00.000Z'));
   assertEquals([asked, mid.filter((e) => e.id.startsWith('fault:cron:')).length], [0, 0]);
+  // runs that were missed (the database busy): the window reaches back to the last run's hour — 07:45 → 10:05 asks 4 hours (07:00–)
+  let hours = 0;
+  const g = withRules([], () => {}, { dev_cron_health: (a: any) => { hours = a.p_hours; return health(0); } });
+  await faultsSince(g.db as any, { members: [], roles: [], settings: {} } as any, LAST, Date.parse('2026-11-08T10:05:00.000Z'));
+  assertEquals(hours, 4);
 });
 
 // docs/superpowers/plans/2026-11-30-wa-orders.md decision 5: a QR number on the bridge (WhatsApp 2 — the orders' number wa3 is gone, 0215) down 10 minutes — unlinked, banned
-// or its phone — or a bridge silent 10 minutes (its server stopped) is a fault once an outage; the admin's own «فصل الرقم» is none
+// or its phone — or a bridge silent 16 minutes (its server stopped — WA_SILENT_MS, a beat every 5 minutes since 0242) is a fault once an outage; the admin's own «فصل الرقم» is none
 Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, once an outage; the admin\'s unlink and a short drop are none', async () => {
   const now = Date.parse(NOW); const ago = (m: number) => new Date(now - m * 60000).toISOString();
   const chans = [{ id: 'wa1', name: 'واتساب 1', kind: 'meta' }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', kind: 'qr' }];

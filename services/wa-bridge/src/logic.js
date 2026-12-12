@@ -304,13 +304,14 @@ export function waker() {
   };
 }
 /** the line's proof: trusted only while the bridge's own test came back lately (ttlMs) — a line that is joined but silent is not */
-export function proof({ ttlMs = 11 * 60000, random = Math.random } = {}) {
-  let nonce = null; let at = 0;
+export function proof({ ttlMs = 11 * 60000, lateMs = 60000, random = Math.random } = {}) {
+  let nonce = null; let at = 0; let askedAt = 0;
   return {
-    ask() { let n = ''; while (n.length < 16) n += Math.floor(random() * 36 ** 6).toString(36); nonce = n.slice(0, 16); return nonce; },
+    ask(now = Date.now()) { let n = ''; while (n.length < 16) n += Math.floor(random() * 36 ** 6).toString(36); if (!nonce) askedAt = now; nonce = n.slice(0, 16); return nonce; },
     got(n, now) { if (!nonce || n !== nonce) return false; nonce = null; at = now; return true; },
     drop() { nonce = null; at = 0; },
-    ok(now) { return at > 0 && now - at < ttlMs; },
+    // a test that has not come back in lateMs: the line went silent — not trusted (the loops on 15 minutes are woken, live.js)
+    ok(now) { return at > 0 && now - at < ttlMs && !(nonce && now - askedAt >= lateMs); },
   };
 }
 /** how long before the next «outbox»: 15 minutes on a proven line with nothing in hand (the line is tested every 5 — a dead one sends

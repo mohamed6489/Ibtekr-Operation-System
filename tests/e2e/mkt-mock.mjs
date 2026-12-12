@@ -809,8 +809,12 @@ function mktAi(c, b) {
     const vtl = ((camp.state.w || {}).media || {}).video || {};
     const keep = (t, p) => (!p ? false : p.kind === 'فيديو' ? (((p.scenes || [])[t.slide] || {}).pick || {}).tool === 'space' || (!(((p.scenes || [])[t.slide] || {}).pick) && vtl.tool === 'space') : mediaModelOf(camp.state, p.kind) === SPACE_IMG);
     const targets = campaignTargets(camp.state, keep);
+    const test = camp.state.test === true; // phase ط3 — the server's testSpaceSend / testSpaceFetch: nothing goes to Magnific, its results simulated
     if (b.action === 'bridge_campaign') {
       if (!targets.length) return json(409, { error: 'nothing' });
+      if (test) { const past = H.mgFlows[camp.id] || { sent: [] }; H.mgFlows[camp.id] = { keys: targets.map((w) => flowKey(w.piece, w.slide)), seen: [], sent: past.sent, n: (past.n || 0) + 1, test: true };
+        H.calls[H.calls.length - 1].targets = targets.length; H.calls[H.calls.length - 1].test = true;
+        return json(200, { result: 'ok', campaign_id: camp.id, url: null, space_id: null, page_id: null, targets: targets.length, videos: 0, refs: 0, uploaded: 0, left: 0, test: true }); }
       if (!M.linked) return json(503, { error: 'not_linked', status: null, detail: null });
       if (H.mgFail) { const f = H.mgFail; H.mgFail = null; return json(f === 'busy' ? 429 : 502, { error: f }); }
       if (!M.space) M.space = { id: 'a3000000-0000-4000-8000-000000000001', url: 'https://www.magnific.com/app/spaces/a3000000-0000-4000-8000-000000000001', name: 'استوديو ابتكر' };
@@ -825,7 +829,7 @@ function mktAi(c, b) {
       return json(200, { result: 'ok', campaign_id: camp.id, url: M.space.url + '?focusNode=panel-' + camp.id.slice(0, 8) + '-' + H.mgFlows[camp.id].n, space_id: M.space.id, page_id: 'page-mkt', targets: targets.length, videos, refs: refs.size, uploaded: fresh.length, left: 0 });
     }
     const flow = H.mgFlows[camp.id]; if (!flow) return json(409, { error: 'no_flow' });
-    if (!M.linked) return json(503, { error: 'not_linked', status: null, detail: null });
+    if (!M.linked && !flow.test) return json(503, { error: 'not_linked', status: null, detail: null });
     if (H.mgFail) { const f = H.mgFail; H.mgFail = null; return json(f === 'busy' ? 429 : 502, { error: f }); }
     const outs = (H.mgResults && H.mgResults[camp.id]) || Object.fromEntries(flow.keys.map((k) => [k, ['MG' + flow.n + '-' + k]]));
     const placed = []; let found = 0;
@@ -850,7 +854,7 @@ function mktAi(c, b) {
   }
   // phase ي2 / ي3 as ai-images answers them: the linked image tools, a piece's price on its tool, a pending image asked again
   const IT = globalThis.IBImageTools; const IMT = H.imageTools || {};
-  if (b.action === 'image_tools') return json(200, { result: 'ok', linked: IMT.linked || [], def: IMT.def || { post: null, carousel: null }, caps: IMT.caps || { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }, paused: IMT.paused || {}, live: null });
+  if (b.action === 'image_tools') return json(200, { result: 'ok', linked: IMT.linked || [], def: IMT.def || { post: null, carousel: null }, caps: IMT.caps || { magnific: { cap: null, used: 0 }, higgsfield: { cap: null, used: 0, unit: 'usd' } }, paused: IMT.paused || {}, live: IMT.live || null }); // opts.mktImageTools.live = { magnific: [models] } (Safwat 12 Dec)
   if (b.action === 'campaign_fetch') {
     const run = H.imgRuns[Number(b.run_id)]; if (!run || run.by !== u.id) return json(404, { error: 'not_found' });
     if (run.done) return json(409, { error: 'closed', status: 'ok' });
@@ -865,6 +869,9 @@ function mktAi(c, b) {
   const vmd = camp.state.w.media.video || {}; // Safwat 7 Dec: a video's frames on the image side of its own video tool (the server's imagePickOf)
   const pk = t.kind === 'فيديو' ? (vmd.tool ? IT.framePickOf(vmd.tool, camp.state.w.media.post) : null) : md ? IT.pickOf(t.piece, md) : null;
   const isTest = camp.state.test === true;
+  // the server's pickGone (Safwat 12 Dec): a post / carousel model its tool's list does not hold = 409 model_gone, never another model
+  if (t.kind !== 'فيديو' && md) { const p0 = t.piece || {}; const tid = IT.tool(p0.tool) ? p0.tool : IT.tool(md.tool) ? md.tool : null; const mid = IT.tool(p0.tool) ? p0.model : md.model;
+    if (tid && typeof mid === 'string' && mid && !IT.modelsOf(tid).some((x) => x.id === mid) && !((IMT.live || {})[tid] || []).some((x) => x && x.id === mid)) return json(409, { error: 'model_gone', tool: tid }); }
   const pano = pk && b.pano === true && t.kind === 'كاروسيل' && req.slide === -1 && IT.typeOf('carousel', md.type) === 'pano' ? 1 + (t.piece.slides || []).length : null;
   if (b.action === 'image_quote') {
     H.imgQuotes.push({ piece: req.piece, slide: req.slide, pano: !!pano, tool: pk ? pk.tool : null, model: pk ? pk.model : null, edit: b.edit === true });
@@ -1255,7 +1262,7 @@ function mktVideo(c, b, campaign) {
   if (action === 'clip' && tool === 'kling' && p.req.scene != null && !/\.(png|jpe?g)$/i.test(String((scenes0[p.req.scene] || {}).img || ''))) return json(400, { error: 'bad_request', field: 'image_type' }); // Kling: JPEG / PNG frames only
   // Higgsfield (phase F): a model «من فيديو» takes each scene's source video (the member's upload or a clip of the campaign) — checked above by its way (phase ز)
   let usdNeed = null;
-  if (action === 'clip' && (tool === 'higgsfield' || tool === 'magnific' || tool === 'runway' || tool === 'kling') && p.req.scene != null) { // a credits tool: reserved on its cap (Higgsfield's in dollars)
+  if (action === 'clip' && !(camp.state && camp.state.test === true) && (tool === 'higgsfield' || tool === 'magnific' || tool === 'runway' || tool === 'kling') && p.req.scene != null) { // a credits tool: reserved on its cap (Higgsfield's in dollars) — a test campaign's on none (the server's testRun)
     const need = creditsOf([p.req.scene]).amount || 0; const cp = caps()[tool];
     if (cp && cp.cap != null && cp.used + need > cp.cap + 1e-9) return json(402, { error: 'credit_cap', tool, cap: cp.cap, used: cp.used, need, ...(tool === 'higgsfield' ? { unit: 'usd' } : {}) });
     if (cp) cp.used = tool === 'higgsfield' ? cents(cp.used + need) : cp.used + need;

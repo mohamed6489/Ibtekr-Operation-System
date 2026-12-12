@@ -43,7 +43,7 @@ test('«التتبع»: the cards, the rows of this week, the stage names, the l
   await expect(trk(page).locator('[data-trk-card="out"] .kpi-val')).toHaveText('1');
   await expect(trk(page).locator('[data-trk-card="problem"] .kpi-val')).toHaveText('1'); // 5 days waiting for the courier
   const row = trk(page).locator('[data-trk-row="181668"]');
-  await expect(row).toContainText('مستني المندوب'); await expect(row).toContainText('سلوى زيتوني'); await expect(row).toContainText('من 5 يوم');
+  await expect(row).toContainText('مستني المندوب'); await expect(row).toContainText('سلوى زيتوني'); await expect(row).toContainText('من 5 أيام');
   await expect(row.locator('[data-trk-link]')).toHaveAttribute('href', 'https://bosta.co/tracking-shipments?shipment-number=70123456');
   await expect(trk(page).locator('[data-trk-row="180656"]')).toContainText('Some new word'); // a word we do not know yet shows as it is
   await expect(page.locator('#orders').locator('text=01200007052')).toHaveCount(0); // never a phone
@@ -129,4 +129,25 @@ test('an order with no shipment: no pill, no row in its popup', async ({ page })
   await expect(dlg).toBeVisible();
   await expect(dlg.locator('[data-dship]')).toHaveCount(0);
   await expect(dlg.locator('[data-dship-row]')).toHaveCount(0);
+});
+
+test('decision 18: what needs a hand first, «واقفة» in words, ⋮ on every row; a phone card says the stage on its head', async ({ page }) => {
+  await start(page);
+  await page.locator('#orders [data-otab="trk"]').click();
+  const ids = await trk(page).locator('[data-trk-row]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-trk-row')));
+  expect(ids[0]).toBe('181668'); // five days waiting for the courier — standing
+  await expect(trk(page).locator('[data-trk-row="181668"]')).toHaveClass(/trk-problem/);
+  await expect(trk(page).locator('[data-trk-row="181668"] [data-trk-stuck]')).toHaveText('واقفة');
+  await expect(trk(page).locator('[data-trk-row="181668"] td[data-l="في المرحلة دي"]')).toContainText('من 5 أيام');
+  await trk(page).locator('[data-trk-row="181668"] .act-col button').click();
+  for (const name of ['افتح الأوردر', 'انسخ رقم التتبع']) await expect(page.getByRole('menuitem', { name })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /^افتح التتبع عند/ })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'افتح الأوردر' }).click();
+  await expect(page.locator('#orders #cdlg').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const row = trk(page).locator('[data-trk-row="181668"]');
+  await expect(row.locator('.trk-mstage')).toBeVisible();
+  await expect(row.locator('.trk-mstage')).toContainText('مستني المندوب');
+  await expect(row.locator('td.trk-stage-cell')).toBeHidden(); // said once on a phone
 });

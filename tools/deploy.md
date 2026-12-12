@@ -3570,3 +3570,10 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **اختبار الحي:** rls-live `rls_bosta_money` (أوردرات وهمية في transaction بترجع).
 4. **جرّب على الحي:** بعد أول سحب (الدقيقة 7 أو 37) — `woo_sync_log` آخر `bosta_track` فيه `money` بالأعداد، و`order_tracking_money` بـ `company = 'bosta'` لشحنة اتسلّمت النهارده وحركتها في «حساب بوسطة» بالصافي.
 5. **الرجوع:** revert `woo-sync` (السحب بيرجع من غير فلوس)؛ الحركات اللي اتسجّلت بتتلغي من «الحسابات» لو لازم.
+
+#### 2.7.253 تنبيه تحويل بوسطة يوم الأربع (صفوت 7 و12 ديسمبر، `docs/superpowers/plans/2026-12-07-shipping-tracking.md` التاسك 6؛ `0240`)
+1. **`0240` الأول.** اتأكد: `select public.bosta_cashout_week(current_date)` = آخر أربع، و`select count(*) from public.notif_rules where element = 'accounts' and type = 'bosta'` = 1، و`select count(*) from public.data_wipe_map() where tbl = 'bosta_cashouts'` = 1.
+2. **انشر `notify`** ثم الدمج (الصفحة — بوب أب التنبيه).
+3. **اختبار الحي:** rls-live `rls_bosta_cashout` (أسبوع قديم وأوردرات وهمية في transaction بترجع).
+4. **جرّب على الحي:** يوم الأربع بعد 10 الصبح (أول أسبوع 16 ديسمبر) — تنبيه «بوسطة حولت» في «الحسابات › تحويل بوسطة» للحسابات والأدمن لو فيه شحنات اتسلّمت؛ «حولت» بيسجّل التحويل في «الحسابات» ومفيش تذكير تاني للأسبوع.
+5. **الرجوع:** revert `notify` (مفيش تنبيه)؛ الجدول والدوال يفضلوا.

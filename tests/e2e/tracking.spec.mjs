@@ -151,3 +151,50 @@ test('decision 18: what needs a hand first, «واقفة» in words, ⋮ on ever
   await expect(row.locator('.trk-mstage')).toContainText('مستني المندوب');
   await expect(row.locator('td.trk-stage-cell')).toBeHidden(); // said once on a phone
 });
+
+// decision 20 (Safwat 12 Dec — «كمل في فلو الشحن»): «سجل الشحنة» — the shipment's stages, the newest on top, each with its day and
+// time, where it came from and how long it stayed; from ⋮ in the tab and from the order's popup («رجوع للأوردر» opens it again).
+test('decision 20: «سجل الشحنة» from ⋮ and from the order popup — the stages newest on top, the same word twice is one step', async ({ page }) => {
+  await start(page, { trackEvents: [
+    { order_id: 181668, stage: 'cancelled', carrier_state: 'Canceled', source: 'pull', at: daysAgo(30) }, // an older shipment of the order: not this one's
+    { order_id: 181668, stage: 'label', carrier_state: 'Created', source: 'open', at: daysAgo(5) },
+    { order_id: 181668, stage: 'waiting', carrier_state: 'Pickup requested', source: 'hook', at: daysAgo(4) },
+    { order_id: 181668, stage: 'waiting', carrier_state: 'Pickup requested', source: 'pull', at: daysAgo(3) }, // the same again: no new step
+    { order_id: 150001, stage: 'delivered', carrier_state: 'Delivered', source: 'pull', at: daysAgo(40) }, // another order: not here
+  ] });
+  await page.locator('#orders [data-otab="trk"]').click();
+  await trk(page).locator('[data-trk-row="181668"] .act-col button').click();
+  await page.getByRole('menuitem', { name: 'سجل الشحنة' }).click();
+  const m = page.locator('[data-trk-hist-modal="181668"]');
+  await expect(m).toBeVisible();
+  const steps = m.locator('[data-trk-step]');
+  await expect(steps).toHaveCount(2);
+  await expect(steps.nth(0)).toContainText('مستني المندوب'); await expect(steps.nth(0)).toContainText('دلوقتي');
+  await expect(steps.nth(0)).toContainText('Pickup requested'); await expect(steps.nth(0)).toContainText('بوسطة بلّغت');
+  await expect(steps.nth(0)).toContainText('بقالها 4 أيام');
+  await expect(steps.nth(1)).toContainText('اتعملت البوليصة'); await expect(steps.nth(1)).toContainText('اتفتحت الشحنة'); await expect(steps.nth(1)).toContainText('فضلت يوم');
+  await expect(m.locator('[data-trk-back]')).toHaveCount(0); // from the tab: no way back to an order
+  await m.getByRole('button', { name: 'إغلاق' }).last().click();
+  await expect(m).toBeHidden();
+
+  // from the order's popup: it closes (its layer is above the kit's), the history opens, «رجوع للأوردر» opens the order again
+  await page.evaluate(() => window.OrdersApp.details('181668'));
+  const dlg = page.locator('#orders #cdlg.ddlg');
+  await expect(dlg.locator('[data-dship-row]')).toContainText('من 5 أيام');
+  await dlg.locator('[data-dhist]').click();
+  await expect(dlg).toBeHidden();
+  await expect(m).toBeVisible(); await expect(m.locator('[data-trk-step]')).toHaveCount(2);
+  await expect(m.locator('text=01200007052')).toHaveCount(0); // never a phone in the history
+  await m.locator('[data-trk-back]').click();
+  await expect(m).toBeHidden();
+  await expect(page.locator('#orders #cdlg.ddlg')).toBeVisible();
+});
+
+test('decision 20: a shipment with no history yet shows its stage now as one step', async ({ page }) => {
+  await start(page);
+  await page.locator('#orders [data-otab="trk"]').click();
+  await page.evaluate(() => window.IBTrackView.history('180686'));
+  const m = page.locator('[data-trk-hist-modal="180686"]');
+  await expect(m.locator('[data-trk-step]')).toHaveCount(1);
+  await expect(m.locator('[data-trk-step]')).toContainText('خرجت للتوصيل');
+});

@@ -34,7 +34,7 @@
   'use strict';
   const PAGE = 1000, CAP = 5000, IDS = 200, SKUS = 100; // PostgREST max_rows; ids / skus per in.(…) keep the URL short
   const COLS = {
-    order: 'id, customer_name, customer_phone, customer_state, customer_city, customer_address, payment_method, payment_title, status, woo_status, confirm, confirm_at, deposit, total, note, customer_note, placed_at, cancel, ret, bosta_tracking, bosta_state, bosta_delivery, bosta_cod, bosta_cod_error, bosta_district, archived_at',
+    order: 'id, customer_name, customer_phone, customer_state, customer_city, customer_address, payment_method, payment_title, status, woo_status, confirm, confirm_at, deposit, total, note, customer_note, placed_at, cancel, ret, bosta_tracking, bosta_state, bosta_delivery, bosta_cod, bosta_cod_error, bosta_district, archived_at, came_back',
     item: 'id, order_id, sub_order_id, product_id, sku, name, qty, total, vendor_id, status, expected_at, comment, ready_at, waybill, pulled, ret, store, removed, commission_rate, commission_fee',
     sub: 'id, order_id, vendor_id, woo_order_id, woo_status',
   };
@@ -118,7 +118,7 @@
     return (rows || []).map((r) => {
       const id = String(r.id); const date = localDate(r.placed_at); const state = text(r.customer_state); const stateName = (state && text(sn.get(state))) || state;
       return { id, name: r.customer_name || '', phone: r.customer_phone || '', pay: r.payment_title || r.payment_method || '', payMethod: r.payment_method || '', date, st: r.status, cf: r.confirm, dep: Number(r.deposit) || 0, tot: Number(r.total) || 0,
-        age: days(date, T), note: r.note || '', cnote: r.customer_note || '', cdate: r.confirm_at || '', confAt: r.confirm_at || '', state, stateName, city: r.customer_city || '', addr: r.customer_address || '', trk: r.bosta_tracking || '', trkState: r.bosta_state || '', bdl: r.bosta_delivery || '', bcod: r.bosta_cod == null ? null : Number(r.bosta_cod), bcodErr: r.bosta_cod_error || '', area: r.bosta_district || '', cancel: r.cancel || null, ret: r.ret || null, arch: !!r.archived_at, // 0182: in the orders archive (read-only until taken out)
+        age: days(date, T), note: r.note || '', cnote: r.customer_note || '', cdate: r.confirm_at || '', confAt: r.confirm_at || '', state, stateName, city: r.customer_city || '', addr: r.customer_address || '', trk: r.bosta_tracking || '', trkState: r.bosta_state || '', bdl: r.bosta_delivery || '', bcod: r.bosta_cod == null ? null : Number(r.bosta_cod), bcodErr: r.bosta_cod_error || '', area: r.bosta_district || '', cancel: r.cancel || null, ret: r.ret || null, arch: !!r.archived_at, back: !!r.came_back, // 0244: a «ملغي» order whose Bosta shipment came back counts as «مرتجع» (isBack); 0182: in the orders archive (read-only until taken out)
         ...(cu.get(id) ? { stc: cu.get(id) } : {}), // 0095: an added status «بتتحسب زي» its base (st stays the base)
         subs: grouped((lines.get(id) || []).map((it) => withLead(sub(it, r, subById, vname, lk, origin), it, vlead, pl))) };
     });
@@ -888,7 +888,11 @@
   }
   const imageOf = (sku) => (sku && images[sku]) || '';
   function clear() { gen += 1; unsubscribe(); cancelNotify(); thumbCache.clear(); orders = null; archOn = false; archCount = null; archSt = 'idle'; archBusy = null; custom = new Map(); customOk = false; seenO.clear(); seenI.clear(); vendorRows = []; leads = new Map(); leadAsked.clear(); images = {}; links = {}; zones = null; states = new Map(); statuses = []; names = []; asked.clear(); busy.clear(); setState('idle'); }
-  window.IBOrders = { load, data, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder),
+  // 0244 (Safwat 12 Dec — docs/superpowers/plans/2026-12-12-returns-split.md): an order cancelled after its Bosta shipment went out and
+  // came back is a return. The status stays «ملغي» (here and on the site); the numbers ask isBack / kindOf.
+  const isBack = (o) => !!(o && o.back && (o.st === 'ملغي' || o.status === 'ملغي'));
+  function backIds() { const out = new Set(); for (const o of ((data() || {}).orders || [])) if (isBack(o)) out.add(String(o.id)); return out; }
+  window.IBOrders = { load, data, isBack, backIds, state: () => st, today, addShipment: guarded(addShipment, byOrder), setOrderStatus: guarded(setOrderStatus, byOrder), setConfirm: guarded(setConfirm, byOrder), patchOrder: guarded(patchOrder, byOrder),
     deleteOrder: guarded(deleteOrder, byOrder), deleteSub: guarded(deleteSub, byOrder), deleteLine: guarded(deleteLine, byOrder), sendBosta: guarded(sendBosta, byList), bostaAwb, bostaCod: guarded(bostaCod, byList), bostaLocations,
     bostaPickup: guarded(bostaPickup, (inp) => byList(pickupIds(inp))), bostaPickups, bostaZones, setAddress: guarded(setAddress, byOrder), setLineQty: guarded(setLineQty, byOrder), addLine: guarded(addLine, byOrder), makerProducts, siteStatuses,
     setSubSiteStatus: guarded(setSubSiteStatus, byOrder), setItemStatus: guarded(setItemStatus, byItem), setWaybill: guarded(setWaybill, byItem), setPulled: guarded(setPulled, byItem), syncNow, registerWebhooks, subscribe, unsubscribe, clear, toScreen, refetch,

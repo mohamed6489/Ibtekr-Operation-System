@@ -134,7 +134,7 @@ test('a saved report put on a page as a number or a chart is a short report: in 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await open(page, 'reports', { reports: REPS }); const z = zone(page); await expect(z).toHaveAttribute('data-sr-zone', 'reports:orders');
   await expect(item(page, 'rep:' + RID(902))).toBeVisible();
-  await expect.poll(() => shown(page)).toEqual(['إجمالي الأوردرات', 'مكتملة', 'متوسط قيمة الأوردر', 'أوردرات تحتاج تدخّل', 'أوردرات ملغية*', 'rep:' + RID(901), 'rep:' + RID(902)]);
+  await expect.poll(() => shown(page)).toEqual(['إجمالي الأوردرات', 'مكتملة', 'متوسط قيمة الأوردر', 'أوردرات تحتاج تدخّل', 'أوردرات ملغية*', 'أوردرات مرتجعة', 'rep:' + RID(901), 'rep:' + RID(902)]);
   await expect(z.locator('[data-sr-grid] > .chart-card')).toHaveCount(1); await expect(z.locator('[data-sr-grid] > .chart-card')).toContainText('الأوردرات حسب الحالة');
   const num = await box(item(page, 'أوردرات ملغية')); const ch = await box(item(page, 'rep:' + RID(902))); expect(ch.w).toBe(num.w); expect(ch.y).toBe(num.y); // one cell like the cards
   // the page's own charts and the saved table are not in the zone

@@ -243,7 +243,7 @@
   const SALES_ORDER_GROUPS = ['placed', 'completed', 'refunded', 'cancelled', 'failed', 'on_hold', 'in_progress'];
   const ordersKey = (from, to, group) => from + '|' + to + '|' + (SALES_ORDER_GROUPS.includes(group) ? group : 'placed');
   const toSalesOrder = (r) => ({ id: String(r.id), number: String(r.number || r.id), placed: r.placed || '', changed: r.changed || '', src: r.src || '', customer: r.customer || '', makers: Array.isArray(r.makers) ? r.makers.filter(Boolean).map(String) : [],
-    status: r.status || '', custom: r.custom || '', deleted: !!r.deleted, payment: r.payment || '', total: num(r.total), shipping: num(r.shipping), discount: num(r.discount), coupons: Array.isArray(r.coupons) ? r.coupons.filter(Boolean).map(String) : [],
+    status: r.status || '', custom: r.custom || '', back: !!r.back, deleted: !!r.deleted, payment: r.payment || '', total: num(r.total), shipping: num(r.shipping), discount: num(r.discount), coupons: Array.isArray(r.coupons) ? r.coupons.filter(Boolean).map(String) : [],
     sales: num(r.sales), share: num(r.share), makersShare: num(r.makers_share) });
   const readSalesOrders = (cl, key) => { const [from, to, group] = key.split('|'); return Promise.resolve(cl.rpc('accounts_sales_orders', { p_from: from, p_to: to, p_group: group })); };
   function salesOrders(from, to, group) {

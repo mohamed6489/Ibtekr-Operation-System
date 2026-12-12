@@ -146,7 +146,8 @@
     if (v && v.ratesVisible && (v.rateHistory || []).length) { const r = Number(rateAt(v, date)) || 0; return { share: r2(tot * (1 - r / 100)), noRate: false }; }
     return { share: r2(tot), noRate: true };
   }
-  const kindOf = (status) => (DONE.includes(status) ? 'c' : CUT.includes(status) ? 'x' : BACK.includes(status) ? 'r' : FAIL.includes(status) ? 'f' : 'p');
+  // 0244: a cancelled order whose Bosta shipment came back is a return («مرتجع»), not a cancellation
+  const kindOf = (status, back) => (DONE.includes(status) ? 'c' : CUT.includes(status) ? (back ? 'r' : 'x') : BACK.includes(status) ? 'r' : FAIL.includes(status) ? 'f' : 'p');
 
   // phase 3.3: an https:// URL (the site's logo / banner / links), else null — the screen makes a link or an image from these only
   const httpsOrNull = (v) => { const s = text(v); if (!/^https:\/\//i.test(s)) return null; try { return new URL(s).protocol === 'https:' ? s : null; } catch (e) { return null; } };
@@ -1039,12 +1040,12 @@
         let sales = 0, share = 0; for (const s of lines) { const x = lineShare(s, v, o.date); sales += Number(s.tot) || 0; share += x.share; if (x.noRate) noRate += 1; }
         // the meeting of 23 Nov [#24]: «مستحقاته» from the maker's join date — his store's day on Dokan (vendors.joined_at), else his
         // first order (= all of them): a completed order dated before he joined is not his due
-        const k = kindOf(r.status); const day = o && o.date ? String(o.date).slice(0, 10) : '';
+        const back = !!(o && o.back && CUT.includes(r.status)); const k = kindOf(r.status, back); const day = o && o.date ? String(o.date).slice(0, 10) : '';
         if (!(k === 'c' && v.joinedSite && day && day < v.joinedSite)) { by[k].n += 1; by[k].sales += sales; by[k].earned += share; }
         // phase 13 decision 52: a maker's order is as late as his own lines (the sub-order rule: notify date + making days), not the order
         const ld = new Map((r.lines || []).map((x) => [Number(x.n), x.delivery])); const dl = lines.map((s) => ld.get(Number(s.n))).filter(Boolean);
         const delivery = dl.length ? (dl.includes('late') ? 'late' : dl.includes('risk') ? 'risk' : 'ok') : r.delivery;
-        mine.push(Object.assign({}, r, { sales: r2(sales), share: r2(share), delivery, day })); // day: the order's date (the makers overview's period)
+        mine.push(Object.assign({}, r, { sales: r2(sales), share: r2(share), delivery, day }, back ? { status: 'مرتجع' } : {})); // 0244: shown and counted as «مرتجع» // day: the order's date (the makers overview's period)
       }
       const open = mine.filter((r) => kindOf(r.status) === 'p');
       const earned = r2(by.c.earned);

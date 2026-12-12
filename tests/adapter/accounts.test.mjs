@@ -108,7 +108,7 @@ test('salesOrders: accounts_sales_orders once per range and group (placed by def
   await A.load(); events.length = 0;
   assert.equal(A.salesOrders('2026-10-01', '2026-10-31', 'completed'), null); assert.equal(A.salesOrders('2026-10-01', '2026-10-31', 'completed'), null); // loading, one request
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(plain(A.salesOrders('2026-10-01', '2026-10-31', 'completed')), [{ id: '177701', number: '177701', placed: '2026-10-05', changed: '2026-10-20', src: 'site_completed', customer: 'منى', makers: ['Art Craft'], status: 'مكتمل', custom: '', deleted: false,
+  assert.deepEqual(plain(A.salesOrders('2026-10-01', '2026-10-31', 'completed')), [{ id: '177701', number: '177701', placed: '2026-10-05', changed: '2026-10-20', src: 'site_completed', customer: 'منى', makers: ['Art Craft'], status: 'مكتمل', custom: '', back: false, deleted: false,
     payment: 'الدفع عند الاستلام', total: 1050, shipping: 50, discount: 20, coupons: ['WELCOME'], sales: 1000, share: 260, makersShare: 740 }]); // no phone kept
   assert.deepEqual(events, ['ib:accounts'], 'the page hears when the list lands');
   A.salesOrders('2026-10-01', '2026-10-31'); A.salesOrders('2026-10-01', '2026-10-31', 'nope'); await new Promise((r) => setTimeout(r, 0)); // no group / an unknown one = «placed», once

@@ -47,3 +47,15 @@ test('every metric the server counts is known here (a list or a page) — a new 
   assert.deepEqual(missing, []);
   for (const k of Object.keys(D._test.READ)) assert.ok(METRICS[k], k + ' is a metric of agent-rules.js');
 });
+
+test('shipments (task 8): the «التتبع» tab\'s open rows by the same rules — waiting, out, stuck — the longest in its stage first, no phone', () => {
+  const s = { ships: [{ order: 101, customer: 'هدى', company: 'بوسطة', stage: 'waiting', stageName: 'مستني المندوب', days: 1, done: false, stuck: false, tracking: 'T1' },
+    { order: 102, customer: 'منى', company: 'مندوب خاص', stage: 'transit', stageName: 'في الطريق', days: 5, done: false, stuck: true, tracking: '' },
+    { order: 103, customer: 'ليلى', company: 'بوسطة', stage: 'out', stageName: 'خرجت للتوصيل', days: 0, done: false, stuck: false, tracking: 'T3' },
+    { order: 104, customer: 'سارة', company: 'بوسطة', stage: 'delivered', stageName: 'اتسلّمت', days: 2, done: true, stuck: false, tracking: 'T4' }] };
+  assert.deepEqual(ids(D.rowsOf('ship_open', s)), ['IB-102', 'IB-101', 'IB-103'], 'the delivered one ended');
+  assert.deepEqual(ids(D.rowsOf('ship_waiting', s)), ['IB-101']); assert.deepEqual(ids(D.rowsOf('ship_out', s)), ['IB-103']);
+  assert.deepEqual(D.rowsOf('ship_stuck', s).rows, [['IB-102', 'منى', 'مندوب خاص', 'في الطريق', 5, '—']]);
+  assert.deepEqual(D.rowsOf('ship_open', s).headers, ['رقم الأوردر', 'العميل', 'شركة الشحن', 'المرحلة', 'في المرحلة (يوم)', 'رقم التتبع']);
+  assert.deepEqual(D.go('ship_stuck'), { hash: 'orders', label: 'الأوردرات' }); assert.deepEqual(D.rowsOf('ship_open', {}).rows, []);
+});

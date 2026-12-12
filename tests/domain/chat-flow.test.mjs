@@ -602,3 +602,19 @@ test('priceScan: a read flow — one step (the products, capped, a list sheet on
   for (const t of ['أسعار المنافسين', 'جوجل لينس', 'سعّرلي المنتجات دي']) assert.equal(d(t), null, t);
   assert.equal(d('عدّل سعر المنتج Cushion').id, 'productEdit');
 });
+
+test('a shipment\'s stage (task 8): said with or without the order, the manual shipments to pick, the new stage, the «التتبع» tab\'s popup filled', () => {
+  assert.deepEqual(d('غير مرحلة شحنة الأوردر IB-184265'), { id: 'shipStage', pre: { order: '184265' } });
+  assert.deepEqual(d('عدل مرحلة الشحنة'), { id: 'shipStage', pre: {} });
+  assert.deepEqual(d('عدل الاوردر 1234'), { id: 'order', pre: { order: '1234' } }, 'an order with no shipment word stays the order\'s');
+  assert.equal(d('كام شحنة واقفة؟'), null, 'a number asked is a read, not a flow');
+  const L = { ships: () => [{ order: '501', stage: 'waiting', customer: 'هدى', stageName: 'مستني المندوب' }], shipStageName: (k) => ({ out: 'خرجت للتوصيل', delivered: 'اتسلّمت' }[k] || k) };
+  const s = F.create('shipStage', {}); assert.equal(F.current(s).key, 'order');
+  assert.deepEqual(F.FLOWS.shipStage.steps[0].options({}, L), [['501', 'IB-501', 'هدى · مستني المندوب']]);
+  assert.equal(F.FLOWS.shipStage.steps[0].options({}, { ships: () => null }), null, 'still loading');
+  assert.equal(F.answer(s, 'order', '501'), ''); assert.equal(F.current(s).key, 'stage');
+  const st = F.FLOWS.shipStage.steps[1].options(s.values, L); assert.ok(!st.some((x) => x[0] === 'waiting'), 'its stage now is not offered'); assert.ok(st.some((x) => x[0] === 'out' && x[1] === 'خرجت للتوصيل'));
+  assert.equal(F.answer(s, 'stage', 'delivered'), ''); assert.equal(F.current(s).key, 'note'); F.skip(s, 'note');
+  assert.deepEqual(F.openSpec(s), { shipStage: { order: '501', stage: 'delivered', note: '' } });
+  assert.deepEqual(F.SHIP_STAGES.length, 11);
+});

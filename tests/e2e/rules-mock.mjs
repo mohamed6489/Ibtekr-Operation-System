@@ -25,6 +25,7 @@ export function ruleFacts(mock, at = new Date()) {
     withdrawals: acc && acc.dokan_withdrawals ? acc.dokan_withdrawals : null, subs: acc && acc.acc_expenses ? acc.acc_expenses : [],
     hrRequests: hr && hr.requests ? hr.requests : null, overtime: hr && hr.overtime ? hr.overtime : null,
     suggestions: H.suggestions || [], adStats: H.adStats || [], posts: H.posts || [], checks: H.siteChecks || [],
+    ships: mock.ship && Array.isArray(mock.ship.track) ? mock.ship.track.filter((r) => !r.finished_at) : [], // task 8: order_tracking (0236)
   }, cairoDayOf(at), at.getTime());
 }
 

@@ -1,6 +1,6 @@
 /* «شحن مع…» and its stages and money (Safwat 7 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md, task 4, decisions 10, 11).
    Not a block. Three popups on the kit's form (K.form):
-     · open(ids)    «شحن مع…» — a company of «شركات الشحن» that is by hand and on + an optional note → the orders enter «التتبع» at
+     · open(ids)    «شحن مع…» — (no ids: the «التتبع» tab's button, the order numbers typed in the popup — decision 19) a company of «شركات الشحن» that is by hand and on + an optional note → the orders enter «التتبع» at
                     «مستني المندوب» (IBTracking.manualOpen — 0238 tracking_manual_open); the ones left out are named with their reason.
                     From an order's ⋮ and the orders' selection bar (block 29), for orders.status = F.
      · stage(id)    the stage of a manual shipment, from the «التتبع» tab (IBTracking.stageSet); «اتسلّمت للعميل» opens the money next for
@@ -25,26 +25,29 @@
   const ensureShip = () => (S() && !S().ready() ? S().load() : Promise.resolve());
   const stageName = (k) => (S() && S().stageName ? S().stageName(k) : k);
 
+  // decision 19: the order numbers typed (from the «التتبع» tab) — any separator, «IB-» or not; 1–200 numbers
+  const parseIds = (t) => [...new Set((String(t || '').match(/\d{3,9}/g) || []))];
   function open(ids) {
     const list = [...new Set((ids || []).map(String).filter(Boolean))];
-    if (!list.length) { toast('اختار أوردر الأول'); return; }
+    const ask = !list.length; // the tab's «شحن مع…»: the numbers in the popup
     if (!canShip()) { toast('تغيير الشحن محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return; }
     ensureShip().then(() => {
       const cos = manualCos();
       if (!cos.length) { toast('مفيش شركة شحن يدوي شغّالة — ضيف «أوبر» أو «مندوب ابتكر» من «الإعدادات › الربط بالمنصات › شركات الشحن»', 'error'); return; }
-      K().form({ title: list.length > 1 ? 'شحن ' + list.length + ' أوردر مع…' : 'شحن IB-' + list[0] + ' مع…',
-        values: { company: cos.length === 1 ? cos[0].id : '', note: '' },
+      K().form({ title: ask ? 'شحن مع…' : list.length > 1 ? 'شحن ' + list.length + ' أوردر مع…' : 'شحن IB-' + list[0] + ' مع…',
+        values: { orders: '', company: cos.length === 1 ? cos[0].id : '', note: '' },
         note: U().InlineNote({ children: 'الأوردر بيدخل تاب «التتبع» على «' + stageName('waiting') + '»، والمرحلة بتتغيّر من هناك. الموقع وحالة الأوردر مابيتغيّروش.' }),
         fields: (f, e, set) => [
+          ask ? K().field.text('orders', 'أرقام الأوردرات', f, e, set, { required: true, placeholder: 'مثلًا 181668، 180686', help: 'اكتب الأرقام بمسافة أو فاصلة بينهم', attrs: { 'data-sm-orders': '', inputmode: 'numeric' } }) : null,
           K().field.select('company', 'شركة الشحن', cos.map((c) => ({ value: c.id, label: c.name })), f, e, set, { required: true, placeholder: 'اختار الشركة', attrs: { 'data-sm-company': '' } }),
           K().field.text('note', 'ملاحظة (اختياري)', f, e, set, { help: 'اسم المندوب أو أي حاجة — 300 حرف بالكتير' }),
         ],
-        validate: (f) => { const e = {}; if (!f.company) e.company = 'اختار الشركة'; if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
+        validate: (f) => { const e = {}; if (ask) { const n = parseIds(f.orders).length; if (!n) e.orders = 'اكتب رقم أوردر واحد على الأقل'; else if (n > 200) e.orders = FIELD.orders; } if (!f.company) e.company = 'اختار الشركة'; if (f.note && (f.note.length > 300 || /[<>]/.test(f.note))) e.note = FIELD.note; return e; },
         submitLabel: 'ابدأ الشحن', cancelLabel: 'إلغاء',
         submit: (f, m) => {
           if (m._busy) return false; m._busy = true;
           const b = K().busy ? K().busy('بنفتح الشحنة…') : null;
-          T().manualOpen(list, f.company, f.note).then((r) => {
+          T().manualOpen(ask ? parseIds(f.orders) : list, f.company, f.note).then((r) => {
             m._busy = false;
             if (!r.ok) { if (b) b.fail(failMsg(r)); else toast(failMsg(r), 'error'); return; }
             const n = r.opened.length; const sk = r.skipped || [];
@@ -62,7 +65,10 @@
     const r = T() && T().list().find((x) => x.order_id === String(orderId)); const p = pre && typeof pre === 'object' ? pre : {};
     if (!r) { toast(FAIL.missing, 'error'); return; }
     if (!canShip()) { toast('تغيير المرحلة محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return; }
+    const now = Date.now(); const since = T().sinceText ? T().sinceText(T().daysIn(r, now)) : '';
+    const co = S() && S().get ? S().get(r.company) : null;
     K().form({ title: 'مرحلة شحنة IB-' + orderId,
+      note: U().InlineNote({ children: 'دلوقتي: «' + (r.stage ? stageName(r.stage) : (r.carrier_state || '—')) + '»' + (since ? ' — ' + since : '') + (co && co.name ? ' · ' + co.name : '') + (r.note ? ' · ' + r.note : '') }),
       values: { stage: T().STAGE_KEYS.includes(p.stage) ? p.stage : r.stage || 'waiting', note: typeof p.note === 'string' ? p.note.slice(0, 300) : '' },
       fields: (f, e, set) => [
         K().field.select('stage', 'المرحلة', T().STAGE_KEYS.map((k) => ({ value: k, label: stageName(k) })), f, e, set, { required: true, attrs: { 'data-sm-stage': '' } }),
@@ -145,5 +151,5 @@
       } });
   }
 
-  window.IBShipManual = { open, stage, money, cashout, canShip, canMoney, WHY };
+  window.IBShipManual = { open, stage, money, cashout, canShip, canMoney, WHY, parseIds };
 })();

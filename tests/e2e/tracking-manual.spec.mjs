@@ -72,6 +72,29 @@ test('«شحن مع…» from the selection: the open and the done ones are name
   await expect(page.locator('#orders [data-otab-n="trk"]')).toHaveText('2');
 });
 
+// decision 19 (Safwat 12 Dec): «شحن مع…» from the «التتبع» tab itself — the order numbers typed; a delivered manual shipment with no money
+// says «فلوسها لسه» and opens the money popup; the stage popup says where the shipment is now
+test('decision 19: «شحن مع…» in the tab with typed numbers; «فلوسها لسه» opens the money; the stage popup says the stage now', async ({ page }) => {
+  await start(page, { tracking: [{ order_id: 180656, company: 'cuber', tracking: null, stage: 'delivered', carrier_state: null, stage_at: now(), started_at: now(), finished_at: now(), note: 'مع أحمد' }] });
+  await page.locator('#orders [data-otab="trk"]').click();
+  await trk(page).locator('[data-trk-ship]').click();
+  await expect(dlg(page)).toContainText('شحن مع…');
+  await dlg(page).getByRole('button', { name: 'ابدأ الشحن' }).click();
+  await expect(dlg(page).locator('#orders')).toHaveAttribute('aria-invalid', 'true'); // no number yet
+  await dlg(page).locator('#orders').fill('IB-181668، 180686 181668');
+  await dlg(page).getByRole('button', { name: 'ابدأ الشحن' }).click();
+  await expect.poll(() => (mock.ship.calls.find((c) => c.fn === 'tracking_manual_open') || {}).args).toMatchObject({ p_orders: [181668, 180686], p_company: 'cuber' });
+  // the delivered manual shipment with no money recorded
+  const row = trk(page).locator('[data-trk-row="180656"]');
+  await expect(row.locator('[data-trk-note]')).toHaveText('مع أحمد');
+  await row.locator('[data-trk-due]').click();
+  await expect(dlg(page)).toContainText('فلوس شحنة IB-180656');
+  await dlg(page).getByRole('button', { name: 'بعدين' }).click();
+  await row.locator('.act-col button').click();
+  await page.getByRole('menuitem', { name: 'غيّر المرحلة' }).click();
+  await expect(dlg(page)).toContainText('دلوقتي: «اتسلّمت للعميل» — النهارده · أوبر · مع أحمد');
+});
+
 // task 6 (decision 13 — 0240): Bosta's Wednesday transfer alert — the week's numbers, «حولت» (amount + account, «حساب البنك» by default) once
 test('Bosta\'s Wednesday transfer alert: the week\'s net, «حولت» records the transfer once; «لسه» closes', async ({ page }) => {
   await start(page, { bostaWeek: { from: '2026-12-09', to: '2026-12-15', amount: 4250.5, shipments: 3 } });

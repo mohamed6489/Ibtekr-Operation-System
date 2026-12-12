@@ -757,3 +757,36 @@ test('specialties — a pick from «إجراءات ذكية» goes the same way:
   const kept = mock.prefs.find((r) => r.key === 'ai.smart'); expect(Object.keys((kept && kept.data.accountant) || {})).toContain('rq:add.money.expense');
   expect(Object.keys((kept && kept.data.designer) || {})).not.toContain('rq:add.money.expense');
 });
+
+// the shipping plan task 8 (Safwat 7 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md decision 15): «التشغيل الذكي» answers the
+// shipments from the system (the stuck one with its rows behind «افتح التفاصيل»), and a manual shipment's stage is the chat's steps then the
+// «التتبع» tab's own popup filled — its «حفظ» is the member's; a Bosta shipment is not offered (Bosta moves its own)
+test('task 8 — «التشغيل الذكي»: the shipments by number and their rows; «غيّر مرحلة الشحنة» = the steps then the tab\'s popup filled, saved by the member', async ({ page }) => {
+  const ago = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  mock.ship.rows.push({ id: 'cuber', name: 'أوبر', kind: 'manual', logo: null, track_url: null, account: 'محفظة إلكترونية', active: true, builtin: false, sort: 1 });
+  mock.ship.track.push({ order_id: 181668, company: 'cuber', tracking: null, link: null, note: null, carrier_state: null, stage: 'transit', stage_at: ago(5), started_at: ago(6), finished_at: null },
+    { order_id: 180686, company: 'bosta', tracking: '70123457', link: null, note: null, carrier_state: 'Out for delivery', stage: 'out', stage_at: ago(0), started_at: ago(1), finished_at: null });
+  await openAi(page, 'التشغيل الذكي');
+  await send(page, 'فيه شحنات واقفة؟');
+  await expect(lastAns(page)).toContainText('شحنات واقفة أو فيها مشكلة: 1'); expect(asks().length).toBe(0);
+  await pg(page).locator('[data-mk-dets]').last().locator('[data-mk-det="ship_stuck"]').click();
+  const pop = page.locator('.modal[data-ag-det="ship_stuck"]'); await expect(pop).toBeVisible();
+  await expect(pop.locator('[data-ag-det-tbl] tbody tr')).toHaveCount(1); await expect(pop.locator('[data-ag-det-tbl] tbody tr')).toContainText('IB-181668');
+  await expect(pop.locator('[data-ag-det-tbl] tbody tr')).toContainText('أوبر');
+  await page.keyboard.press('Escape'); await expect(pop).toHaveCount(0);
+
+  await send(page, 'غير مرحلة الشحنة');
+  const card = pg(page).locator('[data-cf="shipStage"]'); await expect(card).toBeVisible(); expect(asks().length).toBe(0);
+  await card.locator('#cf-pick').click();
+  await expect(page.getByRole('option', { name: /IB-180686/ })).toHaveCount(0); // Bosta's shipment: Bosta moves its stage
+  await page.getByRole('option', { name: /IB-181668/ }).click();
+  await expect(card).toContainText('المرحلة الجديدة؟'); await expect(card.locator('[data-cf-opt="transit"]')).toHaveCount(0); // its stage now
+  await card.locator('[data-cf-opt="out"]').click();
+  await expect(card).toContainText('ملاحظة على المرحلة؟'); await card.locator('[data-cf-skip="note"]').click();
+  await card.locator('[data-cf-open="shipStage"]').click();
+  const dlg = page.locator('.modal[role=dialog]', { hasText: 'مرحلة شحنة IB-181668' }); await expect(dlg).toBeVisible();
+  await expect(dlg.locator('#stage')).toContainText('خرجت للتوصيل'); // the stage the chat picked, filled
+  expect(mock.ship.calls.filter((c) => c.fn === 'tracking_stage_set').length).toBe(0); // nothing written from the chat
+  await dlg.getByRole('button', { name: 'حفظ' }).click(); await expect(dlg).toBeHidden();
+  expect(mock.ship.calls.find((c) => c.fn === 'tracking_stage_set').args).toMatchObject({ p_order: 181668, p_stage: 'out' });
+});

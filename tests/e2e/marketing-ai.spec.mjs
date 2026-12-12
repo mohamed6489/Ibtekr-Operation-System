@@ -590,6 +590,10 @@ test('comment 69 — before the migration the section says it waits (no button, 
 // running ads in Egypt (the page's own list by its number, else a search by the word or the name), and a search of the library
 // by any word; nothing is pulled from Meta. Added / edited / removed with marketing.create
 test('comment 70 — «إعلانات المنافسين» in the media buyer\'s tab: a competitor added (the page\'s number read from its link), its ads open in the Ad Library on that page; one without a number opens a search; the library search by a word; edit and remove', async ({ page }) => {
+  // the page's picture is served here: the test never reaches Facebook (a picture that does not load is swapped for the name's letter —
+  // the cloud sandbox's proxy refuses graph.facebook.com, 12 Dec)
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.route('https://graph.facebook.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   await start(page, { mktCompetitors: [{ name: 'Boho Corner', keyword: 'بوهو ديكور' }] });
   await openAi(page, ADMIN);
   const card = pg(page).locator('.mk-comp');
@@ -614,6 +618,9 @@ test('comment 70 — «إعلانات المنافسين» in the media buyer\'s
   await m.locator('#note').fill('مكرمية وديكور حيطان');
   await m.getByRole('button', { name: 'ضيف المنافس' }).click();
   await expect(m).toHaveCount(0);
+  // the form closes on the click and its insert goes out after it (K.form does not wait for an async submit): wait for the write
+  // (failed on CI once, 12 Dec: read before it landed)
+  await expect.poll(() => mock.mkt.writes.filter((x) => x.table === 'mkt_competitors').length).toBe(1);
   const w = mock.mkt.writes.filter((x) => x.table === 'mkt_competitors').pop();
   expect([w.op, w.name, w.page_id, w.page_url, w.keyword, w.note]).toEqual(['insert', 'Macrame House', '100064812345678', 'https://facebook.com/profile.php?id=100064812345678', null, 'مكرمية وديكور حيطان']);
   const mac = card.locator('[data-mk-comp]', { hasText: 'Macrame House' });
@@ -652,9 +659,9 @@ test('comment 70 — «إعلانات المنافسين» in the media buyer\'s
   await expect(card.locator('[data-mk-comp]')).toHaveCount(1);
   expect(mock.mkt.competitors.find((c) => c.name === 'Boho Corner').archived_at).not.toBeNull();
   // the log: the row's id only
-  const logs = mock.activityRows.filter((a) => String(a.action).startsWith('mkt.competitor.'));
-  expect(logs.map((a) => a.action)).toEqual(['mkt.competitor.add', 'mkt.competitor.edit', 'mkt.competitor.remove']);
-  expect(JSON.stringify(logs)).not.toContain('Macrame');
+  const logs = () => mock.activityRows.filter((a) => String(a.action).startsWith('mkt.competitor.'));
+  await expect.poll(() => logs().map((a) => a.action)).toEqual(['mkt.competitor.add', 'mkt.competitor.edit', 'mkt.competitor.remove']); // the log goes out after the write
+  expect(JSON.stringify(logs())).not.toContain('Macrame');
   // the designer's tab does not have the section
   await pg(page).getByRole('tab', { name: /الديزاينر/ }).click();
   await expect(pg(page).locator('.mk-comp')).toHaveCount(0);

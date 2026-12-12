@@ -387,3 +387,25 @@ test('Safwat 12 Dec: a test campaign\'s «ابعت لـ Magnific» (the Space) s
   expect(mock.mkt.calls.filter((c) => c.action === 'bridge_campaign').pop()).toMatchObject({ test: true, targets: 1 });
   await expect(bar.locator('[data-cw-mg-open]')).toHaveCount(0);
 });
+
+// Safwat 12 Dec (the flows' test on the live site): a carousel's picture made again says «نسخة 2» in «المراجعة» — it was drawn as a bar
+// across the picture's column (a tag straight in the fields' flex column stretched to its width)
+test('Safwat 12 Dec: «نسخة 2» on a carousel\'s cover and picture in «المراجعة» is a tag of its own size, not a bar across the column', async ({ page }) => {
+  const C = 'c0000000-0000-4000-8000-0000000000c1'; const img = (n) => C + '/gen-' + n + '.png';
+  const off = { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
+  const slide = (k, v) => ({ idea: 'تفصيلة ' + (k + 1), title: '', sub: '', badge: '', ref: [], use: [], img: img('C1-s' + (k + 1)), approved: false, ...(v ? { v } : {}) });
+  const state = { w: { goal: 'منتج جديد', idea: 'كاروسيل المخدة', mediaTab: 'carousel', media: { video: { ...off, size: '9:16', dur: 15, model: 'seedance-2.5' }, post: { ...off }, carousel: { ...off, count: 1, slides: 2 } }, extra: off },
+    pieces: [{ id: 'C1', kind: 'كاروسيل', n: 1, size: '1080x1350', model: 'seedream-5-pro', idea: 'المخدة', caption: 'كابشن', title: '', sub: '', badge: '', ref: [], use: [], img: img('C1'), v: 2, gen: 1, approved: false, slides: [slide(0, 2), slide(1)] }],
+    sched: {}, rtab: 'carousel' };
+  await start(page, { mktCampaigns: [{ id: C, name: 'كاروسيل المخدة', goal: 'منتج جديد', step: 3, state }], mktObjects: Object.fromEntries(['C1', 'C1-s1', 'C1-s2'].map((n) => [img(n), { type: 'image/png' }])) });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  for (const id of ['C1--1', 'C1-0']) { // the cover and the first picture, both a second take
+    const fields = pg(page).locator('[data-cw-rev="' + id + '"] .cw-fields');
+    const tag = fields.locator(':scope > .tg', { hasText: 'نسخة 2' }); await expect(tag).toBeVisible();
+    const [tw, fw] = [(await tag.boundingBox()).width, (await fields.boundingBox()).width];
+    expect(tw).toBeLessThan(fw / 3); // was the column's whole width
+  }
+  await expect(pg(page).locator('[data-cw-rev="C1-1"] .cw-fields > .tg')).toHaveCount(0); // a first take has none
+});

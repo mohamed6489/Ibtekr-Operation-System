@@ -170,7 +170,11 @@
     const p = isObj(piece) ? piece : {}; const md = isObj(media) ? media : {};
     const tid = tool(p.tool) ? p.tool : tool(md.tool) ? md.tool : null; if (!tid) return null;
     const mid = tool(p.tool) ? p.model : md.model;
-    return { tool: tid, model: (model(tid, mid) || {}).id || null, res: p.res || md.res || '2k', type: md.type || null };
+    // Safwat 12 Dec (the flows' test): the model picked stays the pick even when its tool's list does not hold it — a live list
+    // (Magnific's account) not landed yet, or a model gone from it; the list's first is never said or sent in its place (a campaign
+    // opened on «المراجعة» named and edited another model that way — the server refuses a gone one: 409 model_gone)
+    const keep = typeof mid === 'string' && mid !== '' && !modelsOf(tid).some((x) => x.id === mid);
+    return { tool: tid, model: keep ? mid : (model(tid, mid) || {}).id || null, res: p.res || md.res || '2k', type: md.type || null };
   }
   /** Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد من ماجنفيك»): a video's frames (its scenes' start / end images, its storyboard's
    *  shots) are made with the image side of the video's own tool — Higgsfield's video = Higgsfield's images, Magnific's (on its

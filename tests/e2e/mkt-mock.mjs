@@ -810,35 +810,55 @@ function mktAi(c, b) {
     const keep = (t, p) => (!p ? false : p.kind === 'فيديو' ? (((p.scenes || [])[t.slide] || {}).pick || {}).tool === 'space' || (!(((p.scenes || [])[t.slide] || {}).pick) && vtl.tool === 'space') : mediaModelOf(camp.state, p.kind) === SPACE_IMG);
     const targets = campaignTargets(camp.state, keep);
     const test = camp.state.test === true; // phase ط3 — the server's testSpaceSend / testSpaceFetch: nothing goes to Magnific, its results simulated
+    // Safwat 12 Dec (the type × tool test — the server's spaceWanted / spaceTodo): a «فيديو كامل» on the Space with its storyboard approved
+    // goes too (its one clip); a send takes what is still missing first — a scene with its frame and no clip goes with that frame (`kept`,
+    // no image back) —, everything again when nothing is; a Space scene's clip (not a «فيديو كامل»'s shots) and the full clip come back as
+    // clip jobs of the piece (the page's poll brings them down)
+    const vFull = VT.typeOf(vtl) === 'full'; const vSpace = vtl.tool === 'space'; const pieceOf = (id) => (camp.state.pieces || []).find((y) => y && y.id === id);
+    const sceneClip = (x) => { const p = pieceOf(x.piece); return !!p && p.kind === 'فيديو' && typeof x.slide === 'number' && x.slide >= 0 && vSpace && !vFull; };
+    const wantedAll = targets.concat((camp.state.pieces || []).filter((p) => p && p.kind === 'فيديو' && vSpace && vFull && p.board && p.board.ok === true && boardScene(p, vtl)).map((p) => ({ piece: p.id, slide: null, full: true })));
+    const clipsHad = new Set(H.videoJobs.filter((j) => j.campaign_id === camp.id && j.kind === 'clip' && j.status !== 'failed').map((j) => j.piece + ':' + (j.scene == null ? '' : j.scene)));
+    const todo = (() => { const miss = [];
+      for (const x of wantedAll) { const p = pieceOf(x.piece); if (!p) continue;
+        if (x.full) { if (!clipsHad.has(x.piece + ':')) miss.push(x); continue; }
+        if (p.kind === 'فيديو') { const sc = (p.scenes || [])[x.slide]; if (!sc || !sc.img) { miss.push(x); continue; } if (sceneClip(x) && !clipsHad.has(x.piece + ':' + x.slide)) miss.push({ ...x, kept: true }); continue; }
+        if (x.slide != null && x.slide >= 0) { const sl = (p.slides || [])[x.slide]; if (!sl || !sl.img) miss.push(x); continue; }
+        if (!p.img) miss.push(x); }
+      return miss.length ? miss : wantedAll; })();
+    const counts = { images: todo.filter((x) => !x.full && !x.kept).length, videos: todo.filter((x) => x.full || sceneClip(x)).length };
     if (b.action === 'bridge_campaign') {
-      if (!targets.length) return json(409, { error: 'nothing' });
-      if (test) { const past = H.mgFlows[camp.id] || { sent: [] }; H.mgFlows[camp.id] = { keys: targets.map((w) => flowKey(w.piece, w.slide)), seen: [], sent: past.sent, n: (past.n || 0) + 1, test: true };
-        H.calls[H.calls.length - 1].targets = targets.length; H.calls[H.calls.length - 1].test = true;
-        return json(200, { result: 'ok', campaign_id: camp.id, url: null, space_id: null, page_id: null, targets: targets.length, videos: 0, refs: 0, uploaded: 0, left: 0, test: true }); }
+      if (!todo.length) return json(409, { error: 'nothing' });
+      if (test) { const past = H.mgFlows[camp.id] || { sent: [] }; H.mgFlows[camp.id] = { keys: todo.map((w) => flowKey(w.piece, w.slide)), wanted: todo, seen: [], sent: past.sent, n: (past.n || 0) + 1, test: true };
+        Object.assign(H.calls[H.calls.length - 1], { targets: todo.length, test: true, ...counts, wanted: todo });
+        return json(200, { result: 'ok', campaign_id: camp.id, url: null, space_id: null, page_id: null, targets: todo.length, ...counts, refs: 0, uploaded: 0, left: 0, test: true }); }
       if (!M.linked) return json(503, { error: 'not_linked', status: null, detail: null });
       if (H.mgFail) { const f = H.mgFail; H.mgFail = null; return json(f === 'busy' ? 429 : 502, { error: f }); }
       if (!M.space) M.space = { id: 'a3000000-0000-4000-8000-000000000001', url: 'https://www.magnific.com/app/spaces/a3000000-0000-4000-8000-000000000001', name: 'استوديو ابتكر' };
       const past = H.mgFlows[camp.id] || { sent: [] }; const refs = new Set();
-      targets.forEach((w) => { const t = campaignTarget(camp.state, w.piece, w.slide); if (!t) return; const r = campaignRefs(t, camp.id); r.use.concat(r.style).forEach((x) => refs.add(JSON.stringify(x))); });
+      todo.forEach((w) => { if (w.full || w.kept) return; const t = campaignTarget(camp.state, w.piece, w.slide); if (!t) return; const r = campaignRefs(t, camp.id); r.use.concat(r.style).forEach((x) => refs.add(JSON.stringify(x))); });
       const fresh = [...refs].filter((k) => !past.sent.includes(k));
-      H.mgFlows[camp.id] = { keys: targets.map((w) => flowKey(w.piece, w.slide)), seen: [], sent: past.sent.concat(fresh), n: (past.n || 0) + 1 };
-      H.calls[H.calls.length - 1].targets = targets.length;
+      H.mgFlows[camp.id] = { keys: todo.map((w) => flowKey(w.piece, w.slide)), wanted: todo, seen: [], sent: past.sent.concat(fresh), n: (past.n || 0) + 1 };
+      Object.assign(H.calls[H.calls.length - 1], { targets: todo.length, ...counts, wanted: todo });
       // Safwat 24 Nov: a new flow each send (its own panel in the link), nothing runs from here; a video scene gets its clip after it
       H.calls[H.calls.length - 1].run = b.run;
-      const videos = targets.filter((w) => typeof w.slide === 'number' && w.slide >= 0 && ((camp.state.pieces || []).find((x) => x.id === w.piece) || {}).kind === 'فيديو').length;
-      return json(200, { result: 'ok', campaign_id: camp.id, url: M.space.url + '?focusNode=panel-' + camp.id.slice(0, 8) + '-' + H.mgFlows[camp.id].n, space_id: M.space.id, page_id: 'page-mkt', targets: targets.length, videos, refs: refs.size, uploaded: fresh.length, left: 0 });
+      return json(200, { result: 'ok', campaign_id: camp.id, url: M.space.url + '?focusNode=panel-' + camp.id.slice(0, 8) + '-' + H.mgFlows[camp.id].n, space_id: M.space.id, page_id: 'page-mkt', targets: todo.length, ...counts, refs: refs.size, uploaded: fresh.length, left: 0 });
     }
     const flow = H.mgFlows[camp.id]; if (!flow) return json(409, { error: 'no_flow' });
     if (!M.linked && !flow.test) return json(503, { error: 'not_linked', status: null, detail: null });
     if (H.mgFail) { const f = H.mgFail; H.mgFail = null; return json(f === 'busy' ? 429 : 502, { error: f }); }
     const outs = (H.mgResults && H.mgResults[camp.id]) || Object.fromEntries(flow.keys.map((k) => [k, ['MG' + flow.n + '-' + k]]));
-    const placed = []; let found = 0;
-    targets.forEach((w) => { const key = flowKey(w.piece, w.slide); if (!flow.keys.includes(key)) return;
-      const ids = (outs[key] || []).filter((id) => !flow.seen.includes(id)); if (!ids.length) return; found += 1;
+    const placed = []; const clips = []; let found = 0;
+    const addClip = (piece, scene, method) => { const at = new Date().toISOString(); H.seq += 1;
+      const j = { id: H.videoJobs.reduce((m, x) => Math.max(m, x.id), 0) + 1, campaign_id: camp.id, piece, kind: 'clip', scene, creation_ref: 'flow-' + H.seq, status: 'running', url: null, path: null, bytes: null, duration: null, error: null, data: { source: 'flow', method, ...(flow.test ? { test: true } : {}) }, created_by: u.id, created_at: at, updated_at: at, done_at: null, polls: 0 };
+      H.videoJobs.push(j); H.writes.push({ table: 'mkt_video_jobs', op: 'insert', id: j.id, kind: j.kind, scene: j.scene }); clips.push({ piece, scene }); };
+    (flow.wanted || targets.filter((w) => flow.keys.includes(flowKey(w.piece, w.slide)))).forEach((w) => { const key = flowKey(w.piece, w.slide);
+      const ids = (outs[key] || []).filter((id) => !flow.seen.includes(id)); if (!ids.length) return; found += 1; ids.forEach((id) => flow.seen.push(id));
+      if (w.full || sceneClip(w)) addClip(w.piece, w.full ? null : w.slide, w.full ? 'full' : 'separate');
+      if (w.full || w.kept) return; // a «فيديو كامل»'s clip has no image; a scene sent for its clip alone keeps its frame
       H.seq += 1; const path = campaignGenPath(camp.id, w.piece, w.slide, 'mgmk' + H.seq, 'png', false);
-      H.objects.set(path, { type: 'image/png', size: 68, by: u.id }); ids.forEach((id) => flow.seen.push(id)); placed.push({ piece: w.piece, slide: w.slide, path }); });
+      H.objects.set(path, { type: 'image/png', size: 68, by: u.id }); placed.push({ piece: w.piece, slide: w.slide, path }); });
     placed.forEach((x) => { camp.state = placeImage(camp.state, x.piece, x.slide, x.path) || camp.state; }); // the server puts them on the saved campaign too
-    return json(200, { result: 'ok', campaign_id: camp.id, found, placed, clips: [], failed: 0, offhost: 0 });
+    return json(200, { result: 'ok', campaign_id: camp.id, found, placed, clips, failed: 0, offhost: 0 });
   }
   // the owner 15 Nov: any link — the server's rules (refUrl), then H.refWeb[url] = 'image' | 'page' (its og:image) | 'none' | 'big';
   // unknown = an image; the image kept as <campaign>/ref-mkN.jpg (the bytes are the server's business, not the page's)
@@ -869,6 +889,8 @@ function mktAi(c, b) {
   const vmd = camp.state.w.media.video || {}; // Safwat 7 Dec: a video's frames on the image side of its own video tool (the server's imagePickOf)
   const pk = t.kind === 'فيديو' ? (vmd.tool ? IT.framePickOf(vmd.tool, camp.state.w.media.post) : null) : md ? IT.pickOf(t.piece, md) : null;
   const isTest = camp.state.test === true;
+  // Safwat 12 Dec (the type × tool test): a video on the Space has its frames made there with it — never on the image API (409 space)
+  if (b.action === 'campaign' && t.kind === 'فيديو' && vmd.tool === 'space') return json(409, { error: 'space' });
   // the server's pickGone (Safwat 12 Dec): a post / carousel model its tool's list does not hold = 409 model_gone, never another model
   if (t.kind !== 'فيديو' && md) { const p0 = t.piece || {}; const tid = IT.tool(p0.tool) ? p0.tool : IT.tool(md.tool) ? md.tool : null; const mid = IT.tool(p0.tool) ? p0.model : md.model;
     if (tid && typeof mid === 'string' && mid && !IT.modelsOf(tid).some((x) => x.id === mid) && !((IMT.live || {})[tid] || []).some((x) => x && x.id === mid)) return json(409, { error: 'model_gone', tool: tid }); }

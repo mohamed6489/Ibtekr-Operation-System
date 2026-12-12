@@ -462,6 +462,9 @@ async function campaign(deps: Deps, who: Who, args: Json) {
   if ('error' in parsed) return json(400, parsed);
   const req = parsed.req; const got = await campaignTargetOf(deps, req); if ('error' in got) return got.error;
   const t = got.t as Json;
+  // Safwat 12 Dec (the type × tool test): a video on the Space has its frames made on the Space with it («ابعت لـ Magnific»), never on
+  // the image API's credits — imagePickOf's null for the Space fell to runImages and its old model, then the Space made them again
+  if (t.kind === 'فيديو' && isObj(t.w) && campaignTool(await settingsOf(deps), t.w, t.piece).tool === 'space') return json(409, { error: 'space' }); // its own tool or the settings' default (spaceWanted's rule)
   const size = req.size ?? sizeOf(t.size ?? '') ?? sizeOf(DEFAULT_SIZE)!;
   const inp = await campaignInputs(deps, req.campaignId, t);
   // phase ح (decision 54): a scene's end frame — a video's scene with its start frame, which leads the references (the same product,
@@ -1365,6 +1368,32 @@ function spaceWanted(icfg: ImgCfg, state: Json, all?: boolean): { piece: string;
   }
   return out;
 }
+type SpaceTarget = { piece: string; slide: number | null; full?: boolean; keep?: boolean }; // keep: the scene's frame on file is its clip's start
+// Safwat 12 Dec (the type × tool test): a send takes what is still missing — an image place with no image, a scene with no frame or (its
+// clip made on the Space) no clip on its way, a «فيديو كامل» with no clip on its way — so the storyboard's clip, sent after its approval,
+// does not make every image again (the fetch then put new ones over what the member had reviewed). A scene with its frame and no clip
+// goes with that frame (`keep` — a creation on the clip's `first-frame`, no new image). Nothing missing = everything again, a new round as
+// before («ابعت تاني لـ Magnific»)
+async function spaceTodo(deps: Deps, cid: string, state: Json, wanted: SpaceTarget[], icfg: ImgCfg): Promise<SpaceTarget[]> {
+  if (!wanted.length) return wanted;
+  const pieces: Json[] = isObj(state) && Array.isArray(state.pieces) ? state.pieces : [];
+  const w: Json = isObj(state) && isObj(state.w) ? state.w : {}; const vmedia: Json = isObj(w.media) && isObj(w.media.video) ? w.media.video : {};
+  const { data } = await deps.db.from('mkt_video_jobs').select('piece, scene, status').eq('campaign_id', cid).eq('kind', 'clip').limit(1000);
+  const clips = new Set((Array.isArray(data) ? data : []).filter((j: Json) => isObj(j) && j.status !== 'failed').map((j: Json) => String(j.piece) + ':' + (j.scene == null ? '' : String(j.scene))));
+  const missing: SpaceTarget[] = [];
+  for (const x of wanted) {
+    const p = pieces.find((y) => isObj(y) && y.id === x.piece); if (!isObj(p)) continue;
+    if (x.full) { if (!clips.has(x.piece + ':')) missing.push(x); continue; }
+    if (p.kind === 'فيديو') {
+      const sc = Array.isArray(p.scenes) ? p.scenes[x.slide as number] : null; if (!isObj(sc) || !sc.img) { missing.push(x); continue; }
+      if (campaignTool(icfg, w, p).tool === 'space' && VT.typeOf(vmedia) !== 'full' && !clips.has(x.piece + ':' + x.slide)) missing.push({ ...x, keep: true });
+      continue;
+    }
+    if (x.slide != null && x.slide >= 0) { const s = Array.isArray(p.slides) ? p.slides[x.slide] : null; if (!isObj(s) || !s.img) missing.push(x); continue; }
+    if (!p.img) missing.push(x);
+  }
+  return missing.length ? missing : wanted;
+}
 async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
   if (!who.mkt) return json(401, { error: 'unauthorized' });
   const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
@@ -1372,7 +1401,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
   const camp = await readCampaign(deps, cid); if (!camp) return json(404, { error: 'not_found' });
   const icfg = await settingsOf(deps);
   { const st: Json = isObj(camp.state) ? camp.state : {}; const w0: Json = isObj(st.w) ? st.w : {}; (Array.isArray(st.pieces) ? st.pieces : []).forEach((x: Json) => { if (isObj(x) && x.kind === 'فيديو') chainFill(w0, x); }); }
-  const wanted = spaceWanted(icfg, camp.state);
+  const wanted = await spaceTodo(deps, cid, camp.state, spaceWanted(icfg, camp.state), icfg);
   if (!wanted.length) return json(409, { error: 'nothing' });
   if (deps.test) return await testSpaceSend(deps, who, cid, wanted); // phase ط3: nothing goes to Magnific
   let token: string;
@@ -1404,7 +1433,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
       if (!tplRows.has(id)) { const { data: tp } = await deps.db.from('mkt_templates').select('id, kind, image, descr, deleted_at').eq('id', id).maybeSingle(); tplRows.set(id, isObj(tp) && !tp.deleted_at ? tp : null); }
       return tplRows.get(id) ?? null;
     };
-    const targets: { key: string; name: string; prompt: string; aspect: string; refs: string[]; video?: Json }[] = [];
+    const targets: { key: string; name: string; prompt: string; aspect: string; refs: string[]; video?: Json; frame?: string }[] = [];
     for (const w of wanted) {
       if (w.full) { // phase ط2 (decision 72): the one clip of an approved storyboard — no image generator, its references the shots' frames and the product photos
         const vw: Json = isObj(camp.state.w) ? camp.state.w : {}; const vmedia: Json = isObj(vw.media) && isObj(vw.media.video) ? vw.media.video : {};
@@ -1446,7 +1475,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
       const aspect = typeof t.size === 'string' && /^\d{1,2}:\d{1,2}$/.test(t.size) ? t.size : aspectOf(sizeOf(t.size ?? '') ?? sizeOf(DEFAULT_SIZE));
       // a video scene: its clip after its image on the same flow, with the system's own clip settings (the piece's model, ratio, the scene's
       // seconds and its motion prompt) — Safwat 24 Nov «هات من ماجنيفيك يجيبهم سواء كانت فيديو صور او كاروسيل»
-      let video: Json | null = null;
+      let video: Json | null = null; let frame: string | null = null;
       const vp = t.kind === 'فيديو' && typeof w.slide === 'number' ? (Array.isArray(camp.state?.pieces) ? camp.state.pieces : []).find((x: Json) => isObj(x) && x.id === w.piece) : null;
       const vw = isObj(camp.state.w) ? camp.state.w : {}; const vmedia: Json = isObj(vw.media) && isObj(vw.media.video) ? vw.media.video : {};
       // video tools decision 13: another tool makes the clips itself — a scene of its own (phase ز) on the Space has its own model;
@@ -1462,15 +1491,25 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
           const a: Json | null = mgArgs({ spec, way, size: vp.size, quality: VT.quality('space', spec.id, vmedia.quality), piece: vp, w: vw, notes: vmedia.notes, scene: sc,
             keys: { start: MG_PH.start, end: MG_PH.end, video: MG_PH.video, refs: [{ type: 'image', url: MG_PH.start }] }, folder: null });
           let end: string | null = null; const vrefs: string[] = [];
-          if (way === 'firstlast' && typeof sc.end === 'string' && campaignPathOk(cid, sc.end)) end = await refId('f:' + sc.end, () => download(deps.db, MKT_BUCKET, sc.end));
+          // a scene sent for its clip alone (spaceTodo's keep): the frame the member has is the clip's start — up to the project like the
+          // photos, no image generator (the fetch has nothing to put over it)
+          if (w.keep === true && way !== 'text' && way !== 'refimg' && typeof sc.img === 'string' && campaignPathOk(cid, sc.img)) frame = await refId('f:' + sc.img, () => download(deps.db, MKT_BUCKET, sc.img));
+          // Safwat 12 Dec (the type × tool test): a linked scene ends on the next scene's start made in this same flow (its generator on
+          // this clip's `last-frame` — campaignFlowNodes) when that scene goes now; when it does not, on the end frame on file, else on that
+          // next scene's own frame (the same picture by the type's rule — a fetch made with another campaign open wrote no end); the last
+          // scene has its start alone
+          const chain = way === 'firstlast' && wanted.some((x) => x.piece === w.piece && x.slide === k + 1 && !x.full) ? flowKey(w.piece, k + 1) : null;
+          const nx: Json | null = way === 'firstlast' && !chain && isObj(vp.scenes[k + 1]) ? vp.scenes[k + 1] : null;
+          const endPath: string | null = way !== 'firstlast' || chain ? null : typeof sc.end === 'string' && campaignPathOk(cid, sc.end) ? sc.end : nx && typeof nx.img === 'string' && campaignPathOk(cid, nx.img) ? nx.img : null;
+          if (endPath) end = await refId('f:' + endPath, () => download(deps.db, MKT_BUCKET, endPath));
           if (way === 'refimg') for (const x of sceneRefs(vp, sc, vmedia, cid, VT.refsMax('space', spec.id)) as Json[]) {
             const id = x.path ? await refId('f:' + x.path, () => download(deps.db, MKT_BUCKET, x.path)) : x.product ? await refId('p:' + x.product, () => productPhoto(deps, x.product)) : null;
             if (id) vrefs.push(id);
           }
-          if (a && a.slug) video = { slug: a.slug, prompt: a.prompt, aspect: a.aspectRatio, duration: a.duration, resolution: a.resolution, sound: a.withSoundEffects === true, noMusic: a.noMusic === true, way, end, refs: vrefs };
+          if (a && a.slug) video = { slug: a.slug, prompt: a.prompt, aspect: a.aspectRatio, duration: a.duration, resolution: a.resolution, sound: a.withSoundEffects === true, noMusic: a.noMusic === true, way, end, refs: vrefs, ...(chain ? { chain } : {}) };
         }
       }
-      targets.push({ key: flowKey(w.piece, w.slide), name: String(t.label ?? ''), prompt, aspect, refs, ...(video ? { video } : {}) });
+      targets.push({ key: flowKey(w.piece, w.slide), name: String(t.label ?? ''), prompt, aspect, refs, ...(video ? { video } : {}), ...(video && frame ? { frame } : {}) });
     }
     if (!targets.length) return json(409, { error: 'nothing' });
     // the photos that went up are kept even if the flow's own calls fail below (the next send starts from them)
@@ -1491,7 +1530,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
     const record = { space_id: spaceId, url, page_id: pageId, panel: idOf.panel, gens, sent, seen: [], made_at: deps.now(), by: who.uid };
     const latest = await magnificSettings(deps);
     await saveMagnificSettings(deps, { campaigns: { ...(isObj(latest.campaigns) ? latest.campaigns : {}), [cid]: record } });
-    return json(200, { result: 'ok', campaign_id: cid, url, space_id: spaceId, page_id: pageId, targets: gens.length, videos: gens.filter((g: Json) => g.vout).length, refs: new Set(targets.flatMap((x) => x.refs)).size, uploaded: uploads, left: Math.max(0, spaceWanted(icfg, camp.state, true).length - wanted.length) });
+    return json(200, { result: 'ok', campaign_id: cid, url, space_id: spaceId, page_id: pageId, targets: gens.length, images: gens.filter((g: Json) => g.out).length, videos: gens.filter((g: Json) => g.vout).length, refs: new Set(targets.flatMap((x) => x.refs)).size, uploaded: uploads, left: Math.max(0, spaceWanted(icfg, camp.state, true).length - wanted.length) });
   } catch (e) { return bridgeFail(e); }
 }
 // the flow's output lists read back: the newest result of each generator not taken before → the campaign's folder (an allowed
@@ -1499,11 +1538,15 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
 // phase ط3 (decision 74): a test campaign's Space — «ابعت لـ Magnific» records what would go (no Space, no flow, nothing uploaded),
 // «هات النتائج» places a test image on each image of it and queues a test clip for each video it made there (the piece's poll finishes
 // it like a real one) — once
-async function testSpaceSend(deps: Deps, who: Who, cid: string, wanted: { piece: string; slide: number | null; full?: boolean }[]) {
+async function testSpaceSend(deps: Deps, who: Who, cid: string, wanted: SpaceTarget[]) {
   const cur = await magnificSettings(deps);
   await saveMagnificSettings(deps, { campaigns: { ...(isObj(cur.campaigns) ? cur.campaigns : {}), [cid]: { test: true, wanted, at: deps.now(), by: who.uid } } });
-  const videos = wanted.filter((w) => w.full).length;
-  return json(200, { result: 'ok', campaign_id: cid, url: null, space_id: null, page_id: null, targets: wanted.length, videos, refs: 0, uploaded: 0, left: 0 });
+  // the counts as the real send says them: images = the places with an image generator (not a «فيديو كامل»'s clip), videos = the clips
+  const icfg = await settingsOf(deps); const camp = await readCampaign(deps, cid); const st: Json = camp && isObj(camp.state) ? camp.state : {}; const w: Json = isObj(st.w) ? st.w : {};
+  const pieces: Json[] = Array.isArray(st.pieces) ? st.pieces : [];
+  const sceneClip = (x: { piece: string; slide: number | null }) => { const p = pieces.find((y) => isObj(y) && y.id === x.piece); return isObj(p) && p.kind === 'فيديو' && typeof x.slide === 'number' && campaignTool(icfg, w, p).tool === 'space' && VT.typeOf(isObj(w.media) && isObj(w.media.video) ? w.media.video : {}) !== 'full'; };
+  const videos = wanted.filter((x) => x.full || sceneClip(x)).length; const images = wanted.filter((x) => !x.full && !x.keep).length;
+  return json(200, { result: 'ok', campaign_id: cid, url: null, space_id: null, page_id: null, targets: wanted.length, images, videos, refs: 0, uploaded: 0, left: 0 });
 }
 const testDims = (size: unknown): { w: number; h: number } => {
   const m = String(size ?? '').match(/^(\d{1,4})\s*[x:×]\s*(\d{1,4})$/); const a = m ? Number(m[1]) : 4; const b = m ? Number(m[2]) : 5;
@@ -1523,9 +1566,11 @@ async function testSpaceFetch(deps: Deps, who: Who, cid: string, camp: Json, rec
     const slide = typeof x.slide === 'number' ? x.slide : null;
     if (x.full === true) { const j = await newJob(deps, who, { campaignId: cid, piece: x.piece }, { kind: 'clip', scene: null, creation_ref: testRef(), data: { source: 'flow', method: 'full', test: true } }); if (j) clips.push({ piece: x.piece, scene: null }); continue; }
     const d = testDims(p.size); const path = campaignGenPath(cid, x.piece, slide, 'mg' + st, 'png', false);
-    const up = campaignPathOk(cid, path) ? await upload(deps.db, MKT_BUCKET, path, { bytes: await testPng(d.w, d.h), mime: 'image/png' }) : null;
+    // a scene sent for its clip alone keeps its frame (spaceTodo's keep — no image generator on the real flow)
+    const up = x.keep !== true && campaignPathOk(cid, path) ? await upload(deps.db, MKT_BUCKET, path, { bytes: await testPng(d.w, d.h), mime: 'image/png' }) : null;
     if (up) placed.push({ piece: x.piece, slide, path });
-    if (p.kind === 'فيديو' && slide != null && campaignTool(icfg, w, p).tool === 'space') { // the scene's clip made on the Space too
+    // the scene's clip made on the Space too — a «فيديو كامل»'s shots are frames only, as in the real flow (Safwat 12 Dec, the type × tool test)
+    if (p.kind === 'فيديو' && slide != null && campaignTool(icfg, w, p).tool === 'space' && VT.typeOf(isObj(w.media) && isObj(w.media.video) ? w.media.video : {}) !== 'full') {
       const j = await newJob(deps, who, { campaignId: cid, piece: x.piece }, { kind: 'clip', scene: slide, creation_ref: testRef(), data: { source: 'flow', method: 'separate', test: true } });
       if (j) clips.push({ piece: x.piece, scene: slide });
     }

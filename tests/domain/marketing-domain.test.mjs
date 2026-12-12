@@ -517,6 +517,10 @@ test('phase ح: «صورة بداية + صورة نهاية» needs both frames;
   assert.equal(W.built(piece('firstlast', [{ img: 'a.png' }])), false, 'its end frame missing');
   assert.equal(W.built(piece('firstlast', [{ img: 'a.png', end: 'b.png' }])), true);
   assert.equal(W.built(piece('firstlast', [{ end: 'b.png' }])), false, 'its start frame missing');
+  // Safwat 12 Dec (the type × tool test): a video on the Space — its end is the next scene's start made in the same flow (the last scene
+  // goes from its start alone), so no end frame is asked of it; its start frame still is (made there, «هات النتائج»)
+  assert.equal(W.built(piece('firstlast', [{ img: 'a.png' }, { img: 'b.png' }]), { space: true }), true, 'the Space: no end frame asked');
+  assert.equal(W.built(piece('firstlast', [{ img: 'a.png' }, {}]), { space: true }), false, 'its start frame still');
   assert.equal(W.built(piece('refimg', [{ idea: 'x' }])), false, 'no reference anywhere');
   assert.equal(W.built(piece('refimg', [{ refs: [{ t: 'file', path: 'c/up.png' }] }])), true, 'its own');
   assert.equal(W.built(piece('refimg', [{ refs: [{ t: 'tpl', tpl: 't1' }] }])), false, 'a template is no reference');

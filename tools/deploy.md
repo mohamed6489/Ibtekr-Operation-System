@@ -3592,3 +3592,8 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **الجسر على السيرفر** (مرة): ارفع `wa-bridge-12.tar.gz` من SSH وشغّل `cd ~ && tar xzf wa-bridge-12.tar.gz && cd wa-bridge && sudo bash setup.sh` — بيحتفظ بالـ `.env` والجلسة. مفيش متغير جديد.
 4. **التأكد:** `sudo docker compose logs --tail 40 | grep -E "starting|instant line"` ← `"version":"1.3.0"` و«the instant line is on»؛ رد من «خدمة العملاء» بيوصل في ثانية زي الأول؛ وبعد يوم نداءات `cs-wa` (`function_edge_logs`) حوالي 600 بدل 6000.
 5. **الرجوع:** `wa-bridge-11.tar.gz` بنفس الأمر؛ التريجرات مالهاش أثر من غير حد سامع.
+
+#### 2.7.256 الداتابيز أخف — فحص المهام كل ساعة وتنضيف سجلها والـ index بتاع خصائص المنتجات (`0243` — صفوت 12 ديسمبر، بعد توقف 9–10 ديسمبر)
+1. **`0243`** (اتطبّق): `cron-log-trim` بيمسح أي تشغيلة أقدم من يومين فاشلة أو ناجحة (كانت الناجحة بس)، و`products_attrs_unread_idx` لـ `attrsBackfill`. اتأكد: `select count(*) from cron.job_run_details where coalesce(end_time, start_time) < now() - interval '2 days'` = 0 بعد الدقيقة 43.
+2. **`notify`**: «وجود عطل» بيقرا `dev_cron_health` في أول لفّة من كل ساعة بس (`faultsSince` — `cronDue` / `cronSince`).
+3. **الرجوع:** revert `notify`؛ الـ index والتنضيف مالهمش أثر على أي شاشة.

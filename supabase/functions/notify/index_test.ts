@@ -934,8 +934,9 @@ Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, 
   assertEquals(waFaults([{ channel: 'wa2', status: 'offline', updated_at: ago(1), down_since: ago(4) }], chans, now), [], 'a short drop (Baileys reconnects)');
   assertEquals(waFaults([{ channel: 'wa2', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(31) }], chans, now), [], 'the admin unlinked it (cs-wa\'s own mark)');
   assertEquals(waFaults([{ channel: 'wa2', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(300) }], chans, now).length, 1, 'an old unlink hides no later outage');
-  const silent = waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(15), down_since: null }], chans, now);
-  assertEquals(silent.map((e) => e.id), ['fault:wa:wa2:silent:' + ago(15).slice(0, 16)]); assert(/السيرفر/.test(String(silent[0].line)));
+  assertEquals(waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(12), down_since: null }], chans, now), [], 'a beat every 5 minutes (0242): 12 minutes is two beats late, not silent');
+  const silent = waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(20), down_since: null }], chans, now);
+  assertEquals(silent.map((e) => e.id), ['fault:wa:wa2:silent:' + ago(20).slice(0, 16)]); assert(/السيرفر/.test(String(silent[0].line)));
   assertEquals(waFaults([{ channel: 'wa1', status: 'offline', updated_at: ago(60), down_since: ago(60) }], chans, now), [], 'WhatsApp 1 on Meta is not the bridge\'s');
   assertEquals(waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(2), down_since: null }], chans, now), [], 'linked and talking');
   // through the engine: the faults rule tells it once

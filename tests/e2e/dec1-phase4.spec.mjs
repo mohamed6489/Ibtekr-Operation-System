@@ -61,7 +61,7 @@ test('4.6 + 4.4 — one «تخصيص التقارير» a tab: the drag list wit
   const n = await m.locator('.dc-row').count(); expect(n).toBeGreaterThanOrEqual(10);
   await expect(m.locator('.dc-row [data-grip]')).toHaveCount(n); await expect(m.locator('.dc-row [role=switch]')).toHaveCount(n);
   expect([...new Set(await m.locator('.dc-row .dc-l small').allInnerTexts())].sort()).toEqual(['جدول', 'رسم', 'رقم'].sort());
-  await expect(m.locator('[data-pn-kpis]')).toContainText('كروت الأرقام الظاهرة: 5 من 8');
+  await expect(m.locator('[data-pn-kpis]')).toContainText('كروت الأرقام الظاهرة: 6 من 8');
   await expect(m.locator('[data-rep-extras] [data-rep-new]')).toContainText('تقرير مخصص'); await expect(m.locator('[data-rep-extras] [data-rep-existing]')).toContainText('إضافة تقرير موجود');
   // «+ تقرير مخصص» — from the form: the steps of «تفاصيل التقرير», no period (the page's own filter is its period)
   await m.locator('[data-rep-new]').click();
@@ -87,7 +87,7 @@ test('4.6 + 4.4 — one «تخصيص التقارير» a tab: the drag list wit
   // the popup opens again on the page drawn again: the report is a row of the list — «رقم», its maker's «تعديل» — and counts in the eight
   const m2 = custom(page, 'تخصيص التقارير — تقارير الأوردرات'); await expect(m2).toBeVisible();
   const row = m2.locator('.dc-row[data-pn-item="rep:' + id + '"]'); await expect(row.locator('.dc-l b')).toHaveText('الأوردرات الرئيسية — معلّق'); await expect(row.locator('.dc-l small')).toHaveText('رقم');
-  await expect(row.locator('[data-rep-edit]')).toBeVisible(); await expect(m2.locator('[data-pn-kpis]')).toContainText('كروت الأرقام الظاهرة: 6 من 8');
+  await expect(row.locator('[data-rep-edit]')).toBeVisible(); await expect(m2.locator('[data-pn-kpis]')).toContainText('كروت الأرقام الظاهرة: 7 من 8');
   await m2.getByRole('button', { name: 'إلغاء' }).click();
   // in the tab: a number card beside the tab's own cards
   const card = R(page).locator('#rpanel .cards .kpi[data-rep="' + id + '"]'); await expect(card).toBeVisible();

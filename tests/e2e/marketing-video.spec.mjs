@@ -1141,3 +1141,29 @@ test('Safwat 12 Dec: music picked but not made is said before the cut — «ار
   await page.locator('.modal[role=dialog]', { hasText: 'الموسيقى لسه ما اتعملتش' }).getByRole('button', { name: 'كمّل من غير موسيقى' }).click();
   await expect.poll(assembles).toBe(1);
 });
+
+// Safwat 12 Dec (the flows' test on the live site): «ولّد المقاطع تاني» on a test campaign said «وده بيصرف تاني», and after it the jobs'
+// line kept the last round — «التجميع خلص» next to «جمّعها». The line says this round only now: the newest of each part, no cut older
+// than the newest clip (the server keeps every job)
+test('Safwat 12 Dec: «ولّد المقاطع تاني» on a test campaign says nothing is spent; after it the jobs say this round only — the old cut gone', async ({ page }) => {
+  const o = hfClipsCampaign(); o.mktCampaigns[0].state.test = true; const F = (n) => H1C + '/' + n;
+  const done = { status: 'done', campaign_id: H1C, piece: 'V1', bytes: 4096, done_at: '2026-12-12T09:00:00Z', data: { provider: 'higgsfield' } };
+  o.mktVideoJobs = [{ ...done, kind: 'clip', scene: 0, creation_ref: 'hf-clip-1', path: F('vid-V1-s1-a.mp4') }, { ...done, kind: 'clip', scene: 1, creation_ref: 'hf-clip-2', path: F('vid-V1-s2-a.mp4') },
+    { ...done, kind: 'assemble', path: F('vid-V1-cut-a.mp4'), data: { final: true, local: true, plan: { clips: [F('vid-V1-s1-a.mp4'), F('vid-V1-s2-a.mp4')], voice: null, music: null, steps: ['concat'] } } }];
+  await start(page, { ...o, mktTestMode: true });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '3'); // the cut of these clips is the video
+  await expect(pg(page).locator('[data-cw-job="assemble:done"]')).toHaveCount(1);
+  await pg(page).locator('[data-cw-clips-again="V1"]').click();
+  const ask = page.locator('.modal[role=dialog]', { hasText: 'تولّد المقاطع تاني؟' });
+  await expect(ask).toContainText('اختبار: مفيش صرف'); await expect(ask).not.toContainText('بيصرف');
+  await ask.getByRole('button', { name: 'ولّد تاني' }).click();
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').length).toBe(4);
+  await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '2'); // new clips: cut them again
+  await expect(pg(page).locator('[data-cw-job="assemble:done"]')).toHaveCount(0); // the old cut is not this round's
+  await expect(pg(page).locator('[data-cw-jobs]')).toHaveAttribute('data-cw-jobs', '2'); // a clip per scene, the newest
+  await expect(pg(page).locator('[data-cw-job="clip:done"]')).toHaveCount(2);
+});

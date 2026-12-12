@@ -229,3 +229,18 @@ test('«تخصيص التقارير» per member — one popup a tab (user_prefs
   expect((kept('tickets') || {}).hidden).not.toContain('kpi:waiting');
 });
 
+
+test('0244 (returns split): a cancelled order whose Bosta shipment came back is «مرتجع» — its own card and bar — and «أوردرات ملغية» keeps the never-shipped one only', async ({ page }) => {
+  Object.assign(mock.orders.find((o) => o.id === 181668), { status: 'ملغي', woo_status: 'cancelled', bosta_tracking: '70123456', bosta_state: 'Returned to business', came_back: true });
+  Object.assign(mock.orders.find((o) => o.id === 180656), { status: 'ملغي', woo_status: 'cancelled', came_back: false });
+  await openReports(page);
+  await expect(kpi(page, 'أوردرات مرتجعة')).toContainText('1');
+  await expect(kpi(page, 'أوردرات مرتجعة')).toContainText('اتشحنت على بوسطة ورجعت');
+  await expect(kpi(page, 'أوردرات ملغية')).toContainText('1');
+  await expect(R(page).locator('.chart-card', { hasText: 'توزيع حالات الأوردرات' })).toContainText('مرتجع');
+  // «التفاصيل» on the returns card lists the returned order only
+  await kpi(page, 'أوردرات مرتجعة').locator('.kpi-details').click();
+  const m = modal(page, 'الأوردرات المرتجعة');
+  await expect(m).toContainText('IB-181668');
+  await expect(m).not.toContainText('IB-180656');
+});

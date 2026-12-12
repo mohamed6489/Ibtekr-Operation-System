@@ -2626,7 +2626,7 @@
     const A = window.IBAccounts || null; const r = state.range; const g = SO_GROUPS.some((x) => x[0] === state.salesGroup) ? state.salesGroup : 'placed';
     const list = A && A.salesOrders ? A.salesOrders(r.from, r.to, g) : []; const failed = !!(A && A.salesOrdersFailed && A.salesOrdersFailed(r.from, r.to, g));
     const S0 = window.IBSettings; const LBS = (st) => (S0 && S0.statusLabel ? S0.statusLabel('order', st) : st);
-    const every = [...new Set((S0 && S0.statusList ? S0.statusList('order') : ['قيد الانتظار', 'معلّق', 'جاري التنفيذ', 'جاهز للشحن', 'قيد الشحن', 'مكتمل', 'ملغي', 'استرجاع', 'فشل']).map(LBS))];
+    const every = [...new Set((S0 && S0.statusList ? S0.statusList('order') : ['قيد الانتظار', 'معلّق', 'جاري التنفيذ', 'جاهز للشحن', 'قيد الشحن', 'مكتمل', 'ملغي', 'استرجاع', 'فشل']).map(LBS).concat(['مرتجع']))]; // 0244: a returned order shows «مرتجع»
     const known = new Set(((window.IBOrders && window.IBOrders.data ? window.IBOrders.data() : null) || { orders: [] }).orders.map((o) => String(o.id)));
     const tone = (st) => (st === 'مكتمل' ? 'tg-success' : ['ملغي', 'استرجاع', 'فشل'].includes(st) ? 'tg-error' : ['جاري التنفيذ', 'جاهز للشحن', 'قيد الشحن'].includes(st) ? 'tg-orange' : 'tg-neutral');
     const money0 = (n) => num(D.formatMoney(Number(n) || 0));
@@ -2637,7 +2637,7 @@
     // the discount is the cell's number (the column sums and filters as money); its coupons show beside it and are found by the search
     const discCell = (o) => (o.coupons.length ? h('span', { class: 'so-cpn', 'data-code': o.coupons.join('، '), title: 'كوبون: ' + o.coupons.join('، ') }, money0(o.discount), h('span', { hidden: '' }, ' ' + o.coupons.join(' '))) : money0(o.discount));
     const row = (o) => [idCell(o), num(D.formatDateNumeric(o.placed)), h('span', { title: SO_SRC[o.src] || null, 'data-so-src': o.src }, o.changed ? num(D.formatDateNumeric(o.changed)) : '—'), o.customer || '—', o.makers.join('، ') || '—',
-      h('span', { class: 'tg ' + tone(o.status), 'data-sales-status': o.status }, LBS(o.custom || o.status)), o.payment || '—', money0(o.total), money0(o.shipping), discCell(o), money0(o.share), money0(o.makersShare), num(pctOf(o.share, o.sales))];
+      h('span', { class: 'tg ' + tone(o.status), 'data-sales-status': o.status, 'data-sales-back': o.back ? '' : null, title: o.back ? 'اتلغى بعد ما اتشحن على بوسطة ورجع' : null }, o.back ? 'مرتجع' : LBS(o.custom || o.status)), o.payment || '—', money0(o.total), money0(o.shipping), discCell(o), money0(o.share), money0(o.makersShare), num(pctOf(o.share, o.sales))];
     const L = list || []; const sum = (k) => D.round2(L.reduce((t, o) => t + (Number(o[k]) || 0), 0)); const T = { total: sum('total'), shipping: sum('shipping'), discount: sum('discount'), share: sum('share'), makers: sum('makersShare'), sales: sum('sales') };
     const pick = h('div', { class: 'so-pick', 'data-so-pick': g }, h('span', { class: 't-small', id: 'so-pick-l' }, 'اعرض'),
       U.Select({ id: 'so-group', search: false, options: SO_GROUPS.map(([v, l]) => ({ value: v, label: v === 'placed' ? l : SO_NOW.includes(v) ? l + ' (دلوقتي)' : l })), value: g, onChange: (v) => { state.salesGroup = v; render(); } }));
@@ -3147,7 +3147,9 @@
   let focusTab = false;
   // ---------- Reports page (Figma: التقارير — Desktop 1440 / Mobile 360) ----------
   const R = window.IbtekrReports;
-  const ordersRows = () => (window.OrdersApp ? window.OrdersApp.query({}, 10000).rows : []);
+  // 0244 (Safwat 12 Dec — returns-split decision 1): a «ملغي» order whose Bosta shipment came back reads «مرتجع» in every report
+  const ordersRows = () => { const rows = window.OrdersApp ? window.OrdersApp.query({}, 10000).rows : []; const B = window.IBOrders && window.IBOrders.backIds ? window.IBOrders.backIds() : null;
+    return B && B.size ? rows.map((x) => (x.status === 'ملغي' && B.has(String(x.id)) ? Object.assign({}, x, { status: 'مرتجع' }) : x)) : rows; };
   const tone4 = ['brand', 'gold', 'goldlight', 'neutral'];
   const kpiTone = (d) => (state.rcompare ? d.tone : 'off');
   const money = (n) => D.formatMoney(n);
@@ -3234,7 +3236,13 @@
           return U.KpiTile({ label: 'مكتملة', value: money(doneV), unit: 'ج.م', compare: kpiTone(rep.deltas.completionRate), delta: rep.deltas.completionRate, note: [num(String(rep.completed)), ' أوردر مكتمل · ', num(Math.round(rep.completionRate * 100) + '%'), ' من ', num(String(n))], details: () => odet('done') }); })(),
         U.KpiTile({ label: 'متوسط قيمة الأوردر', value: money(rep.avg), unit: 'ج.م', compare: kpiTone(rep.deltas.avg), delta: rep.deltas.avg, note: 'إجمالي المبيعات ÷ عدد الأوردرات', details: () => odet('avg') }),
         U.KpiTile({ label: 'أوردرات تحتاج تدخّل', value: String(rep.needAction), unit: 'أوردر', compare: kpiTone(rep.deltas.needAction), delta: rep.deltas.needAction, note: 'غير مؤكدة أو قابلة للتأخير وما زالت مفتوحة', details: () => odet('action') }),
-        U.KpiTile({ label: 'أوردرات ملغية', value: String(cr.count), unit: 'أوردر', compare: 'off', note: [num(pctText(cr.count, n)), ' من الأوردرات · ', num(money(cr.total)), ' ج.م · ', cr.byReason[0] && cr.byReason[0].reason !== R.NO_REASON ? 'أكتر سبب: ' + cr.byReason[0].reason : 'اضغط «التفاصيل» للأسباب'], details: () => odet('cancel') })),
+        U.KpiTile({ label: 'أوردرات ملغية', value: String(cr.count), unit: 'أوردر', compare: 'off', note: [num(pctText(cr.count, n)), ' من الأوردرات · ', num(money(cr.total)), ' ج.م · ', cr.byReason[0] && cr.byReason[0].reason !== R.NO_REASON ? 'أكتر سبب: ' + cr.byReason[0].reason : 'اضغط «التفاصيل» للأسباب'], details: () => odet('cancel') }),
+        // 0244 (returns-split decision 1): the cancelled orders that went out on Bosta and came back — their own count, not «ملغية»
+        (() => { const back = rep.rows.filter((r) => r.status === 'مرتجع'); const bv = D.round2(back.reduce((t, r) => t + (Number(r.total) || 0), 0));
+          return U.KpiTile({ label: 'أوردرات مرتجعة', value: String(back.length), unit: 'أوردر', compare: 'off', note: [num(pctText(back.length, n)), ' من الأوردرات · ', num(money(bv)), ' ج.م · اتشحنت على بوسطة ورجعت'],
+            details: () => ({ title: 'الأوردرات المرتجعة — ' + back.length, sub: per + ' · اتلغت بعد ما اتشحنت على بوسطة ورجعت · اضغط على أي أوردر يفتح تفاصيله',
+              summary: [{ label: 'العدد', value: String(back.length) + ' أوردر' }, { label: 'القيمة', value: money(bv) + ' ج.م' }, { label: 'من أوردرات الفترة', value: pctText(back.length, n) }],
+              headers: oHead, rows: oRows(back), total: back.length ? ['الإجمالي', '', '', '', '', '', money(bv)] : null, onRow: oOpen(back), empty: 'مفيش أوردرات مرتجعة في الفترة دي.' }) }); })()),
       h('div', { class: 'charts' },
         U.ChartCard({ title: 'الأوردرات أسبوعيًا', subtitle: 'عدد الأوردرات · الأسبوع يبدأ السبت', footnote: 'الأحدث على اليسار · الأسبوع الأعلى بالأخضر', body: h('div', { class: 'cols', role: 'img', 'aria-label': rep.weekly.map((w) => w.label + ': ' + w.count).join('، ') },
           rep.weekly.map((w) => h('div', { class: 'col' + (w.count === maxW ? ' hi' : '') }, h('span', { class: 't-label' }, num(String(w.count))), h('i', { style: 'height:' + Math.max(6, Math.round(w.count / maxW * 140)) + 'px' }), h('span', { class: 't-small' }, num(w.label))))) }),

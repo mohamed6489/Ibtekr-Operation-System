@@ -39,6 +39,14 @@ do $$ begin
     raise exception 'case the rule failed'; end if;
 end $$;
 
+-- no token at all: refused (fail closed); the server key reads
+do $$ begin
+  begin perform public.bosta_cashout_info('2026-01-07'); raise exception 'case no token reads failed';
+  exception when insufficient_privilege then null; end;
+end $$;
+set local request.jwt.claims = '{"role":"service_role"}';
+do $$ begin if (public.bosta_cashout_info('2026-01-07')->>'shipments')::int <> 2 then raise exception 'case the server reads failed'; end if; end $$;
+
 set local role authenticated;
 -- a member with no accounts reads nothing
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000240a03","role":"authenticated"}';

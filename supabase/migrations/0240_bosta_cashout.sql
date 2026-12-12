@@ -32,8 +32,8 @@ create or replace function public.bosta_cashout_info(p_week date) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare v_from date; v_to date; v_amount numeric; v_n int; c public.bosta_cashouts%rowtype;
 begin
-  -- a member needs the accounts (the server — notify — has no member: auth.uid() is null)
-  if auth.uid() is not null and coalesce(public.has_perm('accounts.view'), 'N') = 'N' then
+  -- fail closed: the server (notify, the service_role key) or a member who sees the accounts; anything else (no token, no member) is refused
+  if coalesce(auth.role(), '') <> 'service_role' and (auth.uid() is null or coalesce(public.has_perm('accounts.view'), 'N') = 'N') then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   if p_week is null or extract(isodow from p_week) <> 3 then raise exception 'invalid: week' using errcode = '22023'; end if;

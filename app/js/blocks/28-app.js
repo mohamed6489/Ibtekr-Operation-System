@@ -477,6 +477,18 @@
     const open = store.vendorMoves.filter((m) => m.settledBy == null && !(m.type === 'مواصلات' && m.direction === 'withdraw'));
     return D.withCarry(D.deductTransport(D.deriveVendors(list.map((v) => ({ ...v })), open), by), ACC() && ACC().carryOf ? ACC().carryOf() : {}); };
   const vendorsNow = () => vendorsOf(SEED.vendors);
+  // Safwat 12 Dec (docs/superpowers/plans/2026-12-12-returns-split.md decision 7): «مصاريف مستردة» — what Ibtekr paid up front for the makers
+  // (deposit · transport · other — his open moves) and his balance does not cover yet. A number of now: in the expenses of a period that
+  // reaches today (todayNow — read when asked, not at load), and it leaves them as the maker's balance covers it
+  const todayNow = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const recNow = () => (D.recoverables ? D.recoverables(vendorsNow()) : { total: 0, rows: [] });
+  const withRec = (tot, to) => (D.withRecoverable && to >= todayNow() ? D.withRecoverable(tot, recNow().total) : tot);
+  const isRec = (c) => !!D.RECOVERABLE && c === D.RECOVERABLE;
+  const recDetails = () => { const r = recNow(); const m = (n) => num(D.formatMoney(n));
+    return { title: 'مصاريف مستردة — ' + D.formatMoney(r.total) + ' ج.م', sub: 'دلوقتي · ' + num(r.rows.length + ' مبتكر'), summary: [{ label: 'الإجمالي', value: D.formatMoney(r.total) + ' ج.م' }, { label: 'مبتكرين', value: String(r.rows.length) }],
+      headers: ['المبتكر', 'عليه (عربون · مواصلات · أخرى)', 'رصيده على Dokan', 'صافيه', 'مصاريف مستردة'], rows: r.rows.map((x) => [x.name, m(x.open), x.dokan == null ? '—' : m(x.dokan), m(x.balance), m(x.amount)]),
+      total: ['الإجمالي', m(r.rows.reduce((t, x) => t + x.open, 0)), '', '', m(r.total)], empty: 'مفيش مبتكر عليه حاجة رصيده مش مغطيها دلوقتي.',
+      source: 'اللي اتدفع للمبتكر مقدّمًا (عربون أو مواصلات أو أخرى) ورصيده مش مغطيه لسه — أول ما رصيده يغطيه بيتشال من هنا ويتخصم من حسابه' }; };
   const accountsNow = () => D.deriveAccounts(SEED.accounts, store.accountMoves);
   // Safwat 25 Nov («اي بوباب في السيستم بفتح و يقفل جوه نفس الصفحة» — agent-chat-flows decision 2): a popup of a page opened over another
   // page (the assistant's «افتح البوب أب») says how it went in a toast — that page's own note is out of sight
@@ -1826,7 +1838,7 @@
   // the accounts' numbers of a period: the sales and Ibtekr's share from accounts_sales (cached per range — loading: true until they land)
   // and the expenses by type from the ledger
   const accRepOf = (from, to) => { const A = window.IBAccounts || null; const rows = A ? A.sales(from, to) : []; const sv = rows ? D.liveSeed({ makers: [], balances: [], sales: rows }) : null;
-    const tot = D.categoryTotals(SEED.expenseSeed, store.expenses, from, to); const byCat = {}; Object.keys(tot.byCategory).forEach((c) => { byCat[c] = tot.byCategory[c].amount; });
+    const tot = withRec(D.categoryTotals(SEED.expenseSeed, store.expenses, from, to), to); const byCat = {}; Object.keys(tot.byCategory).forEach((c) => { byCat[c] = tot.byCategory[c].amount; });
     return { sv, loading: !sv, tot, rep: R.accountsReport({ expenses: byCat, sales: sv ? sv.sales : [], accounts: accountsNow().balances, inProgressShare: sv ? sv.inProgressShare : 0, deposits: SEED.vendorTotals ? SEED.vendorTotals.dep : 0 }) }; };
   const salesWait = (r) => { const A = window.IBAccounts || null; return A && A.salesFailed && A.salesFailed(r.from, r.to) ? false : null; };
   const inPer = (r) => (d) => !!d && d >= r.from && d <= r.to;
@@ -1835,7 +1847,7 @@
   const CMP = {
     // ---- the accounts page's tabs (the page's own period) ----
     'acc-overview': accLines,
-    expenses: (r) => { const t = D.categoryTotals(SEED.expenseSeed, store.expenses, r.from, r.to); return Object.keys(t.byCategory).map((c) => CL(expLabel(c), t.byCategory[c].amount, 'money', 'down')).concat([CL('إجمالي المصروفات', t.total, 'money', 'down')]); },
+    expenses: (r) => { const t = withRec(D.categoryTotals(SEED.expenseSeed, store.expenses, r.from, r.to), r.to); return Object.keys(t.byCategory).map((c) => CL(expLabel(c), t.byCategory[c].amount, 'money', 'down')).concat([CL('إجمالي المصروفات', t.total, 'money', 'down')]); },
     subscriptions: (r) => { const ok = inPer(r); const l = store.expenses.filter((e) => e.category === SUBS_CAT && e.direction !== 'deposit' && ok(e.date)); return [CL('مدفوع للاشتراكات', D.round2(l.reduce((n, e) => n + (Number(e.amount) || 0), 0)), 'money', 'down'), CL('عدد الدفعات', l.length, 'count', null, 'دفعة')]; },
     // Safwat 1 Dec [#10]: the period's groups only — «تحت التنفيذ» / «معلق» are the state now, the same in both periods; the share = the completed's
     sales: (r) => { const x = accRepOf(r.from, r.to); if (x.loading) return salesWait(r); const T = x.sv.salesTotal, I = x.sv.income, P = x.sv.placed;
@@ -2589,14 +2601,14 @@
     subsNotify();
     const seedKeys = seedKeysIn(state.range);
     const entries = store.expenses.filter((e) => inRange(e.date)).sort((a, b) => (a.date < b.date ? 1 : -1));
-    const tot = D.categoryTotals(SEED.expenseSeed, store.expenses, state.range.from, state.range.to);
+    const tot = withRec(D.categoryTotals(SEED.expenseSeed, store.expenses, state.range.from, state.range.to), state.range.to);
     const full = monthOfRange(state.range);
     const monthTxt = full ? D.monthName(full.m) + ' ' + full.y : D.rangeLabel(state.range.from, state.range.to);
-    const tones = { 'المرتبات': 'gold', 'المصروفات': 'neutral', 'الاشتراكات': 'goldlight', 'الإعلانات': 'brand' };
+    const tones = { 'المرتبات': 'gold', 'المصروفات': 'neutral', 'الاشتراكات': 'goldlight', 'الإعلانات': 'brand', [D.RECOVERABLE]: 'neutral' };
     const cells = ['M14', 'N14', 'O14', 'P14'];
-    const srcFor = (c) => (c === 'الإعلانات' && entries.some((e) => e.category === c && e.auto) ? (entries.some((e) => e.category === c && !e.auto) ? 'صرف المنصات تلقائي + تسجيل يدوي' : 'صرف المنصات تلقائي (Meta Ads)') : 'تسجيل يدوي'); // [#29]
+    const srcFor = (c) => (isRec(c) ? 'حسابات المبتكرين دلوقتي (عليه ورصيده مش مغطيه)' : c === 'الإعلانات' && entries.some((e) => e.category === c && e.auto) ? (entries.some((e) => e.category === c && !e.auto) ? 'صرف المنصات تلقائي + تسجيل يدوي' : 'صرف المنصات تلقائي (Meta Ads)') : 'تسجيل يدوي'); // [#29]
     return [
-      h('div', { class: 'cards' }, Object.keys(tot.byCategory).map((c, i) => U.CategoryCard({ tone: tones[c] || 'neutral', name: expLabel(c), value: tot.byCategory[c].amount, pct: tot.byCategory[c].share, caption: 'من الإجمالي', details: () => { const l = entries.filter((e) => e.category === c); const manual = l.reduce((x, e) => x + (e.direction === 'deposit' ? -e.amount : e.amount), 0); const sheet = Math.round((tot.byCategory[c].amount - manual) * 100) / 100;
+      h('div', { class: 'cards' }, Object.keys(tot.byCategory).map((c, i) => U.CategoryCard({ tone: tones[c] || 'neutral', name: expLabel(c), value: tot.byCategory[c].amount, pct: tot.byCategory[c].share, caption: isRec(c) ? 'دلوقتي — بتتحصّل من المبتكرين' : 'من الإجمالي', details: () => { if (isRec(c)) return recDetails(); const l = entries.filter((e) => e.category === c); const manual = l.reduce((x, e) => x + (e.direction === 'deposit' ? -e.amount : e.amount), 0); const sheet = Math.round((tot.byCategory[c].amount - manual) * 100) / 100;
         return { title: expLabel(c) + ' — ' + D.formatMoney(tot.byCategory[c].amount) + ' ج.م', sub: monthTxt + ' · ' + D.formatPct(tot.byCategory[c].share) + ' من إجمالي المصروفات', summary: [{ label: 'الإجمالي', value: D.formatMoney(tot.byCategory[c].amount) + ' ج.م' }, { label: 'من الشيت', value: D.formatMoney(seedKeys.length ? sheet : 0) + ' ج.م' }, { label: 'تسجيل يدوي', value: l.length + ' حركة' }], headers: ['التاريخ', 'البيان', 'المستفيد', 'العملية', 'المبلغ'], rows: (seedKeys.length ? [['—', 'من شيت Monthly Performance!' + cells[i], '—', 'سحب', D.formatMoney(sheet)]] : []).concat(l.map((e) => [num(D.formatDateNumeric(e.date)), 'تسجيل يدوي', e.beneficiaryName || '—', e.direction === 'deposit' ? 'إيداع' : 'سحب', D.formatMoney(e.amount)])), total: ['الإجمالي', '', '', '', D.formatMoney(tot.byCategory[c].amount)], source: srcFor(c, i) }; } }))),
       subsSection(),
       h('div', { class: 'card sum-card' }, h('div', null, h('div', { class: 'lab t-small' }, monthTxt), h('div', { class: 't-h5' }, full ? 'إجمالي مصروفات ' + D.monthName(full.m) : 'إجمالي المصروفات'),
@@ -3286,7 +3298,7 @@
   // decision 61: «نظرة عامة» — the period above (the accounts' own) in one look: the sales and Ibtekr's share from our orders, the
   // expenses by type, the net, the real accounts, the makers' balance; every tile opens its tab
   function AccountsOverview() {
-    const r = state.range; const tot = D.categoryTotals(SEED.expenseSeed, store.expenses, r.from, r.to);
+    const r = state.range; const tot = withRec(D.categoryTotals(SEED.expenseSeed, store.expenses, r.from, r.to), r.to);
     const byCat = {}; Object.keys(tot.byCategory).forEach((c) => { byCat[c] = tot.byCategory[c].amount; });
     const rep = R.accountsReport({ expenses: byCat, sales: SEED.sales || [], accounts: accountsNow().balances, inProgressShare: SEED.inProgressShare || 0, deposits: (SEED.vendorTotals && SEED.vendorTotals.dep) || 0 });
     const vs = vendorsNow(); const due = vs.reduce((a, v) => a + Math.max(0, Number(v.balance) || 0), 0);
@@ -3310,7 +3322,7 @@
     // phase 5.5 decision 4 (owner 31 Oct 16:42): the report follows the period picked above (expenses + sales + net) instead of a fixed month; (owner 1 Nov): a month-by-month summary
     const rr = state.rrange; const PER = D.formatDateNumeric(rr.from) + ' – ' + D.formatDateNumeric(rr.to); const A = AC();
     const salesFor = (from, to) => { const rows = A ? A.sales(from, to) : []; return rows ? D.liveSeed({ makers: [], balances: [], sales: rows }) : null; };
-    const repOf = (from, to) => { const tot = D.categoryTotals(SEED.expenseSeed, store.expenses, from, to); const byCat = {}; Object.keys(tot.byCategory).forEach((c) => { byCat[c] = tot.byCategory[c].amount; });
+    const repOf = (from, to) => { const tot = withRec(D.categoryTotals(SEED.expenseSeed, store.expenses, from, to), to); const byCat = {}; Object.keys(tot.byCategory).forEach((c) => { byCat[c] = tot.byCategory[c].amount; });
       const sv = salesFor(from, to); return { sv, loading: !sv, rep: R.accountsReport({ expenses: byCat, sales: sv ? sv.sales : [], accounts: accountsNow().balances, inProgressShare: sv ? sv.inProgressShare : 0, deposits: SEED.vendorTotals.dep }) }; };
     const { sv: SV, rep, loading } = repOf(rr.from, rr.to);
     // the admin's added expense types (2026-11-14-settings-lists.md decision 1) are counted with «المصروفات» in the monthly columns

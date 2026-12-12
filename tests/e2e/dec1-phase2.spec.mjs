@@ -236,3 +236,16 @@ test('2.3 on a phone (390): the choice, the cards and the table fit — nothing 
   expect(await r.locator('td').evaluateAll((l) => l.map((td) => td.getAttribute('data-l')))).toEqual(['رقم الأوردر', 'تاريخ الأوردر', 'تاريخ آخر تغيير للحالة', 'العميل', 'المبتكرين', 'الحالة', 'طريقة الدفع', 'إجمالي الأوردر (ج.م)', 'الشحن (ج.م)', 'الخصم والكوبون (ج.م)', 'حصة إبتكر (ج.م)', 'حصة المبتكرين (ج.م)', 'نسبة إبتكر %']); // each line named by its column
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test('Safwat 12 Dec: a row of «تفاصيل المبيعات حسب حالة الأوردر» opens the orders inside it; «إجمالي الفترة» opens its four groups together', async ({ page }) => {
+  await openSales(page);
+  const t = main(page).locator('[data-sales-status-table] table');
+  await expect(t.locator('tbody tr[data-sales-open]')).toHaveCount(6); await expect(t.locator('tfoot tr[data-sales-open="total"]')).toHaveCount(1);
+  await t.locator('tr[data-sales-open="refunded"]').click();
+  const m = page.locator('.modal[role=dialog]', { hasText: 'أوردرات مرتجع' });
+  await expect(m).toContainText('1 أوردر'); await expect(m.locator('tbody tr.dt-click')).toHaveCount(1); await expect(m).toContainText('700.00');
+  await m.getByRole('button', { name: 'إغلاق' }).first().click(); await expect(m).toHaveCount(0);
+  await t.locator('tr[data-sales-open="total"]').press('Enter');
+  const all = page.locator('.modal[role=dialog]', { hasText: 'أوردرات إجمالي الفترة' });
+  await expect(all).toContainText('5 أوردر'); await expect(all.locator('tbody tr.dt-click')).toHaveCount(5);
+});

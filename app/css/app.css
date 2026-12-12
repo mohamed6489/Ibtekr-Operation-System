@@ -1072,7 +1072,8 @@ b.pos{color:var(--color-success-text)}
 .cs-bar.sm{border:1px solid var(--color-warning-border);background:var(--color-warning-bg);color:var(--color-warning-base);border-radius:var(--radius-sm);font-weight:500}
 .cs-bar.big{border:1px solid var(--color-error-border);border-radius:var(--radius-md);padding:12px 16px;font-size:14px;font-weight:400}
 .cs-msgs{flex:1;overflow-y:auto;min-height:0;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--color-bg-layout)}
-.day{display:flex;justify-content:center}.day span{padding:2px 12px;border-radius:999px;border:1px solid var(--color-border-default);background:var(--color-bg-base);font-size:12px;font-weight:600;color:var(--color-text-secondary)}
+/* the chat's day separator — `.day` is the calendar's day cell too (32×32 grid): scoped and its size reset, the date on one line (Safwat 12 Dec) */
+.cs-msgs>.day{display:flex;align-items:center;justify-content:center;gap:10px;width:auto;height:auto;flex:none;border-radius:0;place-items:initial;margin:4px 0}.cs-msgs>.day::before,.cs-msgs>.day::after{content:'';flex:1;height:1px;background:var(--color-border-default);opacity:.5;max-width:140px;align-self:center;margin:0}.cs-msgs>.day span{white-space:nowrap;line-height:20px;padding:2px 12px;border-radius:999px;border:1px solid var(--color-border-default);background:var(--color-bg-base);font-size:12px;font-weight:600;color:var(--color-text-secondary)}
 .evt .tl-ev{justify-content:center;flex-wrap:wrap;text-align:center}
 .brow{display:flex}.brow.in{justify-content:flex-start}.brow.out{justify-content:flex-end}
 .bub{max-width:min(420px,85%);padding:8px 12px;border-radius:var(--radius-md);border:1px solid var(--color-border-default);background:var(--color-bg-base);display:flex;flex-direction:column;gap:4px;min-width:0}

@@ -65,6 +65,18 @@
       if (!error && Array.isArray(data)) data.forEach((o) => names.set(String(o.id), { name: String(o.customer_name || ''), status: String(o.status || '') }));
     } catch (e) { /* the number shows alone */ }
   }
+  // task 4 (decision 11): a manual shipment whose money is recorded (0238 — order_tracking_money; before it, nothing is: the read fails quietly)
+  async function readMoney(cl) {
+    const ids = rows.filter((r) => r.stage === 'delivered').map((r) => Number(r.order_id)).slice(0, 500);
+    rows.forEach((r) => { r.money = false; });
+    if (!ids.length) return;
+    try {
+      const { data, error } = await cl.from('order_tracking_money').select('order_id, started_at').in('order_id', ids);
+      if (error || !Array.isArray(data)) return;
+      const done = new Set(data.map((m) => String(m.order_id) + '|' + Date.parse(m.started_at)));
+      rows.forEach((r) => { r.money = done.has(r.order_id + '|' + Date.parse(r.started_at || '')); });
+    } catch (e) { /* no money marks */ }
+  }
   function load() {
     const cl = c(); if (!cl) { st = 'ready'; return Promise.resolve(rows); }
     if (loading) return loading;
@@ -73,7 +85,7 @@
       try {
         const from = addDays(weekStart(), -1); // a day before (Cairo is ahead of UTC); the exact day is checked here
         const { data, error } = await cl.from('order_tracking').select(COLS).or('finished_at.is.null,finished_at.gte.' + from + 'T00:00:00Z').order('stage_at', { ascending: false }).limit(2000);
-        if (error) { if (st !== 'ready') st = 'error'; } else { const ws = weekStart(); rows = (data || []).map(shape).filter((r) => keep(r, ws)); st = 'ready'; await readNames(cl); }
+        if (error) { if (st !== 'ready') st = 'error'; } else { const ws = weekStart(); rows = (data || []).map(shape).filter((r) => keep(r, ws)); st = 'ready'; await readNames(cl); await readMoney(cl); }
       } catch (e) { if (st !== 'ready') st = 'error'; }
       loading = null; emit(); return rows;
     })();
@@ -83,10 +95,59 @@
   const list = () => rows.slice();
   const nameOf = (id) => { const O = window.OrdersApp; const o = O && O.get ? quiet(() => O.get(String(id))) : null; if (o) return { name: o.name || '', status: o.stc || o.st || '' }; return names.get(String(id)) || null; };
 
+  // ---------- the writes (task 4 — 0238): «شحن مع…», the stage of a manual shipment, its money ----------
+  const reasonOf = (e) => { const code = String((e && e.code) || ''); const msg = String((e && e.message) || '');
+    if (code === '42501') return { reason: msg === 'archived' ? 'archived' : 'forbidden' };
+    if (code === '22023') return { reason: 'invalid', field: (/^invalid: (\w+)/.exec(msg) || [])[1] || '' };
+    if (code === 'P0002') return { reason: 'missing' };
+    if (code === '23505') return { reason: 'recorded' };
+    if (code === '42883' || code === 'PGRST202' || code === '42P01') return { reason: 'not_ready' };
+    return { reason: 'error' }; };
+  async function call(fn, args) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'offline' };
+    try { const { data, error } = await cl.rpc(fn, args); if (error) return Object.assign({ ok: false }, reasonOf(error)); return { ok: true, data }; } catch (e) { return { ok: false, reason: 'network' }; }
+  }
+  const NOTE_MAX = 300; const noteOk = (t) => !t || (String(t).length <= NOTE_MAX && !/[<>]/.test(String(t)));
+  async function manualOpen(ids, company, note) {
+    const list = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!list.length || list.length > 200) return { ok: false, reason: 'invalid', field: 'orders' };
+    if (!company) return { ok: false, reason: 'invalid', field: 'company' };
+    if (!noteOk(note)) return { ok: false, reason: 'invalid', field: 'note' };
+    const r = await call('tracking_manual_open', { p_orders: list, p_company: String(company), p_note: String(note || '').trim() || null });
+    if (r.ok) { load(); return { ok: true, opened: (r.data && r.data.opened) || [], skipped: (r.data && r.data.skipped) || [] }; }
+    return r;
+  }
+  async function stageSet(orderId, stage, note) {
+    if (!STAGE_KEYS.includes(stage)) return { ok: false, reason: 'invalid', field: 'stage' };
+    if (!noteOk(note)) return { ok: false, reason: 'invalid', field: 'note' };
+    const r = await call('tracking_stage_set', { p_order: Number(orderId), p_stage: stage, p_note: String(note || '').trim() || null });
+    if (r.ok) { load(); return Object.assign({ ok: true }, r.data || {}); }
+    return r;
+  }
+  async function moneyInfo(orderId) { const r = await call('tracking_money_info', { p_order: Number(orderId) }); return r.ok ? Object.assign({ ok: true }, r.data || {}) : r; }
+  const num = (v) => { const n = Number(String(v == null ? '' : v).replace(/[,٬\s]/g, '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))); return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
+  // the money form's rules (tests/adapter/tracking.test.mjs): the cost (ابتكر paid = more than 0), the collection (0 or more), the account
+  function moneyCheck(f) {
+    const e = {}; const cost = num(f.cost); const coll = num(f.collected);
+    if (!['ibtekr', 'customer'].includes(f.bearer)) e.bearer = 'مين اتحمّل الشحن؟';
+    if (f.bearer === 'ibtekr' && !(cost > 0)) e.cost = 'اكتب تكلفة الشحن';
+    else if (String(f.cost || '').trim() && !(cost >= 0 && cost <= 1000000)) e.cost = 'اكتب رقم';
+    if (!(coll >= 0 && coll <= 1000000000)) e.collected = 'اكتب المبلغ اللي اتحصّل (0 لو مفيش)';
+    if (!f.account) e.account = 'اختار الحساب';
+    return e;
+  }
+  async function moneySet(orderId, f) {
+    const e = moneyCheck(f); if (Object.keys(e).length) return { ok: false, reason: 'invalid', field: Object.keys(e)[0] };
+    const cost = num(f.cost); const r = await call('tracking_money_set', { p_order: Number(orderId), p_cost: Number.isFinite(cost) ? cost : 0, p_bearer: f.bearer, p_account: f.account, p_collected: num(f.collected) });
+    if (r.ok) { load(); return Object.assign({ ok: true }, r.data || {}); }
+    return r;
+  }
+  const STAGE_KEYS = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled'];
+
   quiet(() => { if (window.IBLive && window.IBLive.on) window.IBLive.on('orders', () => (st === 'ready' ? load() : null)); });
   // the sign-out (IBOrders back to idle): nothing kept
   quiet(() => document.addEventListener('ib:orders', () => { const O = window.IBOrders; if (O && O.state && O.state() === 'idle' && st !== 'idle') { rows = []; names.clear(); st = 'idle'; loading = null; emit(); } }));
 
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, state: () => st, nameOf, weekStart, count: () => rows.length,
-    cardsOf, counts, daysIn, stuck, keep, done, weekStartDay, cairoDay };
+    cardsOf, counts, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX };
 })();

@@ -11,7 +11,7 @@ import { filesLine } from '../../supabase/functions/_shared/agent-files.js';
 import { agentImagePath, agentTitle, campaignGenPath, campaignPathOk, campaignTarget, cleanAgent, cleanBuyer, cleanMarketing, parseAgent, stoppedIn, parseAgentImage, parseBuyer, parseCampaign, parseCampaignEdit, parseMarketing, campaignTargets, flowKey, campaignRefs, placeImage, mediaModelOf, SPACE_IMG } from '../../supabase/functions/_shared/marketing.js';
 import { BUYER_DEFAULTS, MAX_STEP, budgetPlan, rulesPatch } from '../../supabase/functions/_shared/mkt-ads.js';
 import { PLATFORMS as AD_PLATFORMS, linkAccount, linkPublic, linkReady, parseLink, platformOf } from '../../supabase/functions/_shared/mkt-ads-link.js';
-import { MAX_OPEN_JOBS, boardScene, cleanScenes, jobView, mixPlan, nextMix, parseVideo, videoPath } from '../../supabase/functions/_shared/mkt-video.js';
+import { MAX_OPEN_JOBS, boardScene, cleanScenes, currentFinal, jobView, mixPlan, nextMix, parseVideo, videoPath } from '../../supabase/functions/_shared/mkt-video.js';
 import { creditsFor } from '../../supabase/functions/_shared/ai-images.js';
 import '../../supabase/functions/_shared/image-tools.js'; // the campaign's image tools (phase ي2) — sets globalThis.IBImageTools
 import '../../supabase/functions/_shared/video-tools.js'; // the campaign's video tools (2026-11-30-video-tools.md, phase A) — sets globalThis.IBVideoTools
@@ -1318,6 +1318,6 @@ function mktVideo(c, b, campaign) {
       if (nx) add({ kind: 'mix', creation_ref: ref('mix'), data: { chain: d.chain, step: nx.step, plan: d.plan, role: nx.role, final: nx.step === d.chain.length - 1 } });
     }
   }
-  const all = jobs(); const final = all.filter((j) => j.status === 'done' && (j.kind === 'mix' || j.kind === 'assemble') && j.data && j.data.final === true).pop() || null;
+  const all = jobs(); const final = currentFinal(all, scenes, piece.method); // Safwat 12 Dec: the finished video only while it is still the piece's
   return json(200, { result: 'ok', jobs: all.map(view), open: open().length, final: final ? view(final) : null });
 }

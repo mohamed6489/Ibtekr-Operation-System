@@ -2518,6 +2518,27 @@ Deno.test('Safwat 7 Dec: Higgsfield\'s price from both of its answers (the price
   assertEquals(why, 'price');
 });
 
+Deno.test('Safwat 12 Dec: a «فيديو كامل» clip of 13 MB (over the image reader\'s 12) — «خلّص الفيديو» = the clip is the video (its file not read), the poll then has it; two clips over 12 MB each are cut by the video reader', async () => {
+  const sd: any = structuredClone(VID_SEED); const st = sd.mkt_campaigns[0].state; const mv = st.w.media.video;
+  Object.assign(mv, { tool: 'higgsfield', voice: 'native', type: 'full', way: 'refimg', model: 'bytedance/seedance-2.5/reference-to-video' });
+  Object.assign(st.pieces[0], { method: 'full', model: 'bytedance/seedance-2.5/reference-to-video', board: { ok: true }, music: { src: 'library', type: 'شرقي حديث' } });
+  const BIG = CMP + '/vid-V1-all-big.mp4'; const fat = new Uint8Array(13_000_000);
+  const x = setup({ vault: { ...LINKED }, bridge: videoBridge().bridge, seed: sd, storage: { ...VID_FILES, ['marketing/' + BIG]: fat }, env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  await x.deps.db.from('mkt_video_jobs').insert({ campaign_id: CMP, piece: 'V1', kind: 'clip', scene: null, status: 'done', path: BIG, bytes: fat.length, created_by: U.mkt, created_at: NOW, updated_at: NOW, done_at: NOW, data: { provider: 'higgsfield' } });
+  const pl0 = await vcall(x.deps, 'video_poll'); assertEquals([pl0.body.jobs.length, pl0.body.final], [1, null], 'made, not finished yet');
+  const asm = await vcall(x.deps, 'video_assemble'); assertEquals(asm.res.status, 200, JSON.stringify(asm.body));
+  assertEquals([asm.res.status, asm.body.job.kind, asm.body.job.status, asm.body.job.path, asm.body.job.bytes, asm.body.job.data.local, asm.body.job.data.chain], [200, 'assemble', 'done', BIG, 13_000_000, true, []], JSON.stringify(asm.body));
+  assertEquals((await vcall(x.deps, 'video_poll')).body.final.path, BIG);
+  // two scenes of 12.5 MB each (a valid MP4 with a free box after it): read by the video reader, cut on our server
+  const pad = (b: Uint8Array) => { const n = 12_500_000; const box = new Uint8Array(n); new DataView(box.buffer).setUint32(0, n); box.set([102, 114, 101, 101], 4); const o = new Uint8Array(b.length + n); o.set(b); o.set(box, b.length); return o; };
+  const A = pad(await Deno.readFile(new URL('../../../tests/fixtures/mp4/a.mp4', import.meta.url))); const B = pad(await Deno.readFile(new URL('../../../tests/fixtures/mp4/b.mp4', import.meta.url)));
+  const s2: any = structuredClone(VID_SEED); Object.assign(s2.mkt_campaigns[0].state.w.media.video, { tool: 'higgsfield', voice: 'native' }); s2.mkt_campaigns[0].state.pieces[0].model = 'bytedance/seedance-2.5/image-to-video';
+  const S1 = CMP + '/vid-V1-s1-big.mp4'; const S2 = CMP + '/vid-V1-s2-big.mp4';
+  const y = setup({ vault: { ...LINKED }, bridge: videoBridge().bridge, seed: s2, storage: { ...VID_FILES, ['marketing/' + S1]: A, ['marketing/' + S2]: B }, env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+  for (const [k, path, f] of [[0, S1, A], [1, S2, B]] as const) await y.deps.db.from('mkt_video_jobs').insert({ campaign_id: CMP, piece: 'V1', kind: 'clip', scene: k, status: 'done', path, bytes: f.length, created_by: U.mkt, created_at: NOW, updated_at: NOW, done_at: NOW, data: { provider: 'higgsfield' } });
+  const cut = await vcall(y.deps, 'video_assemble');
+  assertEquals([cut.res.status, cut.body.job.status, cut.body.job.data.chain, cut.body.job.bytes], [200, 'done', ['concat'], concatMp4([A, B]).length], JSON.stringify(cut.body));
+});
 Deno.test('Safwat 7 Dec: a Higgsfield video put together on our own server — the clips kept here only (no Magnific), the cut a remux of their files as the final video; music over it = the clips go up to Magnific then; a clip that is no MP4 = 502 why concat; a model Higgsfield gives no price for = 502 why price', async () => {
   const A_MP4 = await Deno.readFile(new URL('../../../tests/fixtures/mp4/a.mp4', import.meta.url));
   const B_MP4 = await Deno.readFile(new URL('../../../tests/fixtures/mp4/b.mp4', import.meta.url));
@@ -2546,12 +2567,19 @@ Deno.test('Safwat 7 Dec: a Higgsfield video put together on our own server — t
   assertEquals([asm.body.job.bytes, kept.length], [want.length, want.length]); assert(kept.every((v: number, i: number) => v === want[i]), 'the cut kept as made');
   assertEquals(tools(M), [], 'no Magnific call from the clip to the final video');
   const pl = await vcall(M.deps, 'video_poll'); assertEquals(pl.body.final.path, asm.body.job.path);
+  // Safwat 12 Dec: the piece switched to «فيديو كامل» — the cut of the scenes is not its video (the poll had it shown as ready and
+  // «خلّص الفيديو» never came back); switched back = the cut again
+  const st0: any = structuredClone(M.db.rows('mkt_campaigns')[0].state);
+  const withMethod = (method: string) => M.db.from('mkt_campaigns').update({ state: { ...st0, pieces: st0.pieces.map((x: any, i: number) => (i ? x : { ...x, method })) } }).eq('id', CMP);
+  await withMethod('full'); assertEquals((await vcall(M.deps, 'video_poll')).body.final, null);
+  await withMethod('separate'); assertEquals((await vcall(M.deps, 'video_poll')).body.final.path, asm.body.job.path);
   // music over it: mixed on Magnific — the clips go up there then (kept on their jobs), the cut and the mix there as before
   const MU = mk([A_MP4, B_MP4]); await clips(MU);
   await MU.deps.db.from('mkt_video_jobs').insert({ campaign_id: CMP, piece: 'V1', kind: 'music', status: 'done', creation_ref: 'mu-9', created_by: MU.db.rows('mkt_video_jobs')[0].created_by, created_at: NOW, updated_at: NOW, data: {} });
   const am = await vcall(MU.deps, 'video_assemble');
   assertEquals([am.res.status, am.body.job.kind, am.body.job.status], [200, 'assemble', 'running'], JSON.stringify(am.body));
   assertEquals(tools(MU).filter((t: string) => t === 'creations_request_upload').length, 2); assert(tools(MU).includes('video_concatenate'));
+  assertEquals(MU.F.bridge.calls.filter((c: any) => c.name === 'creations_request_upload').map((c: any) => c.args.mimeType), ['video/mp4', 'video/mp4'], 'a clip goes up as a video (it went as image/jpeg)');
   assert(MU.db.rows('mkt_video_jobs').filter((j: any) => j.kind === 'clip').every((j: any) => /^upl-/.test(j.creation_ref)), 'the clips kept on Magnific for the next time');
   // a clip that is no MP4: nothing half-made — 502 why concat, no final video
   const BAD = mk([new Uint8Array([0, 0, 0, 24, 1, 2])]); await clips(BAD);

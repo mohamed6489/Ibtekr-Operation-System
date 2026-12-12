@@ -87,7 +87,7 @@ import { DEFAULT_SIZE, agentImagePath, aspectOf, campaignGenPath, campaignPathOk
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
 import '../_shared/video-tools.js';
 import '../_shared/image-tools.js'; // IBImageTools: the campaign's image tools (phase ي2 — 2026-12-06-campaign-media-pass.md) — the page runs the same file // IBVideoTools: the campaign's video tools (2026-11-30-video-tools.md) — the page runs the same file
-import { MAX_OPEN_JOBS, MAX_VIDEO_BYTES, MEDIA_EXT, READ_QUESTION, boardScene, chainedArgs, readText, jobView, mgArgs, mixPlan, musicArgs, musicStyle, nextMix, parseVideo, queuedIds, toolPrompt, ttsArgs, videoPath, videoPathOk, waitOf } from '../_shared/mkt-video.js';
+import { MAX_OPEN_JOBS, MAX_VIDEO_BYTES, MEDIA_EXT, READ_QUESTION, boardScene, chainedArgs, currentFinal, readText, jobView, mgArgs, mixPlan, musicArgs, musicStyle, nextMix, parseVideo, queuedIds, toolPrompt, ttsArgs, videoPath, videoPathOk, waitOf } from '../_shared/mkt-video.js';
 import { parseToon } from '../_shared/mcp-text.js';
 import { testBridge, testFetch, testHiggsfield, testProvider, testTts } from '../_shared/test-mode.js';
 import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaign's tools
@@ -262,6 +262,16 @@ async function download(db: Db, bucket: string, path: string): Promise<Ref | nul
   const { data: sg } = await db.storage.from(bucket).createSignedUrl(path, SIGN_SECONDS);
   const url = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
   return { bytes, mime: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg', url };
+}
+// a campaign's stored video or audio file (a clip, a cut, a voice-over): up to MAX_VIDEO_BYTES, its type from its name — download() is
+// the image one (12 MB, an image type): a 10 s Higgsfield clip of 14 MB was taken as missing («ولّد كل المشاهد الأول» — Safwat 12
+// Dec), and a clip put on Magnific for a mix went up as «image/jpeg»
+async function downloadVideo(db: Db, bucket: string, path: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const { data, error } = await db.storage.from(bucket).download(path);
+  if (error || !data || (typeof data.size === 'number' && data.size > MAX_VIDEO_BYTES)) return null;
+  const bytes = new Uint8Array(await data.arrayBuffer()); if (!bytes.length || bytes.length > MAX_VIDEO_BYTES) return null;
+  const ext = path.split('.').pop()!.toLowerCase();
+  return { bytes, mime: (Object.entries(MEDIA_EXT as Record<string, string>).find(([, e]) => e === ext) ?? ['video/mp4'])[0] };
 }
 async function upload(db: Db, bucket: string, path: string, img: { bytes: Uint8Array; mime: string }) {
   const { error } = await db.storage.from(bucket).upload(path, img.bytes, { contentType: img.mime, upsert: false });
@@ -2710,31 +2720,34 @@ async function keepDirectMedia(deps: Deps, campaignId: string, piece: string, pa
   return { path: error ? null : path, bytes: media.bytes.length, creation_ref: creation };
 }
 // the cut (several clips) then the mixes one after the other, each started when the one before is done (video_poll)
+// the campaign's sound (video tools decision 8): «صوت الموديل نفسه» (picked, on a model that has sound) = no voice-over mixed in;
+// else «تعليق مصري» = the voice-over over the clips muted — the assembly's and the poll's (its finished video: currentFinal) the same
+async function pieceSound(deps: Deps, w: Json, p: Json) {
+  const pick = campaignTool(await settingsOf(deps), w, p);
+  const native = isObj(w.media) && isObj(w.media.video) && w.media.video.voice !== 'upload' && VT.audio(pick.tool, pick.model);
+  return { pick, sound: native ? { native: true } : { silent: true } };
+}
 async function videoAssemble(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'assemble', args); if ('error' in got) return got.error;
   const { req, p, w } = got;
   let jobs = await videoJobs(deps, req.campaignId, req.piece);
   if (openJobs(jobs).length) return json(409, { error: 'busy_piece', open: openJobs(jobs).length });
-  // the campaign's sound (video tools decision 8): «صوت الموديل نفسه» (picked, on a model that has sound) = no voice-over mixed in;
-  // else «تعليق مصري» = the voice-over over the clips muted
-  const pick = campaignTool(await settingsOf(deps), w, p);
-  const native = isObj(w.media) && isObj(w.media.video) && w.media.video.voice !== 'upload' && VT.audio(pick.tool, pick.model);
-  const scenes = Array.isArray(p.scenes) ? p.scenes : []; const sound = native ? { native: true } : { silent: true };
+  const { pick, sound } = await pieceSound(deps, w, p); const scenes = Array.isArray(p.scenes) ? p.scenes : [];
   // Safwat 7 Dec («متسخدمش ماجنفيك»): a video made on another tool than Magnific is put together on our own server — its clips one
   // after the other with their own sound (concatMp4, a remux) — and Magnific only when a voice-over or music is mixed over them
   const onMagnific = pick.tool === 'magnific' || pick.tool === 'space';
   if (!onMagnific) {
     const local = mixPlan(jobs, scenes, p.method, { ...sound, local: true });
     if ('error' in local) return json(409, { error: 'clips' });
-    if (!local.steps.includes('voice') && !local.steps.includes('music')) return await localCut(deps, who, req, p, local);
+    if (!local.steps.includes('voice') && !local.steps.includes('music')) return await localCut(deps, who, req, p, local, jobs);
   }
   const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
   if (!onMagnific) { // the clips go up to Magnific now (the mix is made there) — each kept on its job for the next time
     try {
       for (const j of jobs.filter((x) => x.kind === 'clip' && x.status === 'done' && !x.creation_ref && typeof x.path === 'string')) {
-        const f = await download(deps.db, MKT_BUCKET, j.path); if (!f) continue;
-        const ref = await bridgeUploadBytes(deps, token, f.bytes, f.mime || 'video/mp4', partOf(j) + '-' + req.piece + '.mp4');
+        const f = await downloadVideo(deps.db, MKT_BUCKET, j.path); if (!f) continue;
+        const ref = await bridgeUploadBytes(deps, token, f.bytes, f.mime, partOf(j) + '-' + req.piece + '.mp4');
         await deps.db.from('mkt_video_jobs').update({ creation_ref: ref, updated_at: deps.now() }).eq('id', j.id);
       }
     } catch (e) { return bridgeFail(e); }
@@ -2761,21 +2774,26 @@ async function videoAssemble(deps: Deps, who: Who, args: Json) {
   });
 }
 // the cut on our own server (Safwat 7 Dec): the clips' files from bucket marketing in scene order, one after the other (concatMp4 — a
-// remux, nothing re-encoded), the video kept as the piece's final one; one clip with nothing to mix over it = that clip is the video
-async function localCut(deps: Deps, who: Who, req: Json, p: Json, plan: Json) {
+// remux, nothing re-encoded), the video kept as the piece's final one; one clip with nothing to mix over it (a «فيديو كامل») = that
+// clip is the video — its file not even read
+async function localCut(deps: Deps, who: Who, req: Json, p: Json, plan: Json, jobs: Json[] = []) {
   return await videoRun(deps, who, videoLabel(p, 'التجميع'), async () => {
-    const files: Uint8Array[] = [];
-    for (const path of plan.clips as string[]) { const f = await download(deps.db, MKT_BUCKET, path); if (!f) throw new ProviderError('ai_error', null, 'clips'); files.push(f.bytes); }
-    let bytes: Uint8Array;
-    try { bytes = concatMp4(files); } catch { throw new ProviderError('ai_error', null, 'concat'); }
-    if (bytes.length > MAX_VIDEO_BYTES) throw new ProviderError('ai_error', null, 'concat');
-    let path: string = plan.clips[0];
-    if (files.length > 1) {
+    const clips = plan.clips as string[]; let path: string = clips[0]; let size: number | null;
+    if (clips.length === 1) {
+      const src = jobs.find((j) => j.kind === 'clip' && j.status === 'done' && j.path === path); if (!src) throw new ProviderError('ai_error', null, 'clips');
+      size = src.bytes == null ? null : Number(src.bytes);
+    } else {
+      const files: Uint8Array[] = [];
+      for (const c of clips) { const f = await downloadVideo(deps.db, MKT_BUCKET, c); if (!f) throw new ProviderError('ai_error', null, 'clips'); files.push(f.bytes); }
+      let bytes: Uint8Array;
+      try { bytes = concatMp4(files); } catch { throw new ProviderError('ai_error', null, 'concat'); }
+      if (bytes.length > MAX_VIDEO_BYTES) throw new ProviderError('ai_error', null, 'concat');
       path = videoPath(req.campaignId, req.piece, 'cut', stamp(deps), 'mp4');
       const { error } = await deps.db.storage.from(MKT_BUCKET).upload(path, bytes, { contentType: 'video/mp4', upsert: false });
       if (error) throw new Error('storage');
+      size = bytes.length;
     }
-    const job = await newJob(deps, who, req, { kind: 'assemble', status: 'done', path, bytes: bytes.length, done_at: deps.now(), data: { chain: files.length > 1 ? ['concat'] : [], step: 0, plan, final: true, local: true } });
+    const job = await newJob(deps, who, req, { kind: 'assemble', status: 'done', path, bytes: size, done_at: deps.now(), data: { chain: clips.length > 1 ? ['concat'] : [], step: 0, plan, final: true, local: true } });
     if (!job) throw new Error('db mkt_video_jobs');
     return { job: jobView(job) };
   });
@@ -2941,7 +2959,10 @@ async function videoPoll(deps: Deps, who: Who, args: Json) {
     }
     jobs = await videoJobs(deps, req.campaignId, req.piece);
   }
-  const final = jobs.filter((j) => j.status === 'done' && (j.kind === 'mix' || j.kind === 'assemble') && isObj(j.data) && j.data.final === true).pop() ?? null;
+  // Safwat 12 Dec: the finished video only while it is still the piece's (its clips, voice-over and music) — a piece switched to «فيديو
+  // كامل», made again or with a new music had the old one shown as ready, and «خلّص الفيديو» never came back
+  const { p, w } = got; const { sound } = await pieceSound(deps, w, p);
+  const final = currentFinal(jobs, Array.isArray(p.scenes) ? p.scenes : [], p.method, sound);
   return json(200, { result: 'ok', jobs: jobs.map(jobView), open: openJobs(jobs).length, final: final ? jobView(final) : null });
 }
 

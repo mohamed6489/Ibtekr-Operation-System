@@ -1056,3 +1056,39 @@ test('Safwat 12 Dec: the music of several Higgsfield clips (and of a Magnific vi
   await expect(mu.locator('[data-cw-music-gen="V1"]')).toBeVisible();
   await expect(mu.locator('[data-cw-music-model]')).toHaveCount(0);
 });
+
+// Safwat 12 Dec: a piece switched to «فيديو كامل» after its scenes were put together — the old cut is not its video: the review asks
+// for «توليد الفيديو» (the poll had shown the old cut as ready and «خلّص الفيديو» never came back); the one-take clip made, then
+// «خلّص الفيديو» = that clip is the video
+test('Safwat 12 Dec: switched to «فيديو كامل» after a cut of the scenes — the old cut never shown as its video; the one take made, «خلّص الفيديو» back', async ({ page }) => {
+  const o = h2Campaign(); const st = o.mktCampaigns[0].state; const vm = st.w.media.video; vm.tool = 'higgsfield'; vm.model = 'bytedance/seedance-2.5/reference-to-video'; vm.voice = 'native';
+  const p0 = st.pieces[0]; p0.model = 'bytedance/seedance-2.5/reference-to-video'; p0.sceneCount = 2; p0.board = { ok: true, at: '2026-12-12T08:00:00Z' };
+  const F = (n) => H2C + '/' + n; p0.scenes = [{ n: 1, d: 5, idea: 'الإيدين', text: '', cam: 'ماكرو', img: F('gen-V1-s1-a.png') }, { n: 2, d: 5, idea: 'الصالة', text: '', cam: 'زوم بطيء', img: F('gen-V1-s2-b.png') }];
+  p0.video = F('vid-V1-cut-old.mp4'); p0.assembled = true; // the cut of before, kept on the piece
+  const done = { status: 'done', campaign_id: H2C, piece: 'V1', bytes: 4096, done_at: '2026-12-07T22:00:00Z' };
+  o.mktVideoJobs = [{ ...done, kind: 'clip', scene: 0, path: F('vid-V1-s1-old.mp4'), data: { provider: 'higgsfield' } }, { ...done, kind: 'clip', scene: 1, path: F('vid-V1-s2-old.mp4'), data: { provider: 'higgsfield' } },
+    { ...done, kind: 'assemble', path: F('vid-V1-cut-old.mp4'), data: { plan: { clips: [F('vid-V1-s1-old.mp4'), F('vid-V1-s2-old.mp4')], voice: null, music: null, steps: ['concat'] }, final: true, local: true } }];
+  await start(page, o);
+  const V1 = () => mock.mkt.campaigns.find((c) => c.id === H2C).state.pieces.find((x) => x.id === 'V1');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H2C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '1');
+  await expect(pg(page).locator('[data-cw-vstep]')).toHaveText('الفيديو لسه ما اتولدش');
+  await expect(pg(page).locator('[data-cw-clips="V1"]')).toHaveText(/توليد الفيديو/);
+  await expect(pg(page).locator('[data-cw-watch="V1"]')).toBeDisabled();
+  await expect.poll(() => [V1().video, V1().assembled]).toEqual([null, false]); // the old cut taken off the piece
+  // the one take: made, then «خلّص الفيديو» (no cut — the clip is the video)
+  await pg(page).locator('[data-cw-clips="V1"]').click();
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip' && j.scene == null).length).toBe(1);
+  await waitStep(page, '2');
+  await expect(pg(page).locator('[data-cw-assemble="V1"]')).toHaveText(/خلّص الفيديو/);
+  await pg(page).locator('[data-cw-assemble="V1"]').click();
+  await waitStep(page, '3');
+  const clip = mock.mkt.videoJobs.find((j) => j.kind === 'clip' && j.scene == null);
+  await expect.poll(() => V1().video).toBe(clip.path);
+  // the player of a one take: «الفيديو», not «الفيديو المجمّع» (nothing was put together)
+  await pg(page).locator('[data-cw-watch="V1"]').click();
+  await expect(page.locator('.modal[role=dialog] .modal-title, .modal[role=dialog] h2, .modal[role=dialog] h3').first()).toHaveText('الفيديو — فيديو 1');
+});

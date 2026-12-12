@@ -15,6 +15,7 @@
   const h = (...a) => U().h(...a);
   const KEY = 'orders:trk';
   let el = null; let card = 'all'; let shipAsked = false;
+  const HEAD = ['الأوردر', 'العميل', 'شركة الشحن', 'رقم التتبع', 'المرحلة', 'في المرحلة دي', 'كلمة الشركة'];
 
   function mount(host) {
     if (el && el.isConnected) return el;
@@ -40,15 +41,16 @@
   function row(r, now) {
     const o = T().nameOf(r.order_id); const c = companyOf(r); const link = linkOf(r); const days = T().daysIn(r, now);
     const stuck = T().stuck(r, now);
+    const td = (l, ...kids) => h('td', { 'data-l': l }, ...kids); // the column's name on each cell: the table is a stack of cards under 1024px
     return h('tr', { 'data-trk-row': r.order_id },
-      h('td', null, h('button', { type: 'button', class: 'trk-order', 'data-trk-order': r.order_id, onClick: () => openOrder(r.order_id) }, h('bdi', null, 'IB-' + r.order_id))),
-      h('td', null, o && o.name ? o.name : '—'),
-      h('td', null, h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name)),
-      h('td', null, r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
-      h('td', null, K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r)), r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : null),
-      h('td', null, h('span', { class: stuck ? 'trk-stuck' : '' }, days === 0 ? 'النهارده' : days === 1 ? 'من يوم' : 'من ' + K().n0(days) + ' يوم'), stuck ? h('span', { class: 'sr-only' }, ' — واقفة') : null),
-      h('td', null, r.carrier_state ? h('bdi', null, r.carrier_state) : '—'),
-      h('td', { class: 'act-col' }, actions(r, c)));
+      td(HEAD[0], h('button', { type: 'button', class: 'trk-order', 'data-trk-order': r.order_id, onClick: () => openOrder(r.order_id) }, h('bdi', null, 'IB-' + r.order_id))),
+      td(HEAD[1], o && o.name ? o.name : '—'),
+      td(HEAD[2], h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name)),
+      td(HEAD[3], r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', class: 'trk-link', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
+      td(HEAD[4], K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r)), r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : null),
+      td(HEAD[5], h('span', { class: stuck ? 'trk-stuck' : '' }, days === 0 ? 'النهارده' : days === 1 ? 'من يوم' : 'من ' + K().n0(days) + ' يوم'), stuck ? h('span', { class: 'sr-only' }, ' — واقفة') : null),
+      td(HEAD[6], r.carrier_state ? h('bdi', null, r.carrier_state) : '—'),
+      h('td', { class: 'act-col', 'data-l': '' }, actions(r, c)));
   }
   // task 4 (decisions 10, 11): a manual company's shipment — its stage by a member, its money once it is delivered (Bosta's are Bosta's)
   function actions(r, c) {
@@ -62,8 +64,7 @@
     const all = T().list(); const now = Date.now(); const n = T().counts(all, now);
     const shown = card === 'all' ? all : all.filter((r) => T().cardsOf(r, now).includes(card));
     const cards = h('div', { class: 'cards trk-cards' }, T().CARDS.map((d) => cardEl(d, n[d.id] || 0, card === d.id && d.id !== 'all')));
-    const head = ['الأوردر', 'العميل', 'شركة الشحن', 'رقم التتبع', 'المرحلة', 'في المرحلة دي', 'كلمة الشركة'];
-    const table = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, head.map((x) => h('th', null, x)), h('th', { class: 'act-col', 'aria-label': 'إجراءات' }, ''))), h('tbody', null, shown.map((r) => row(r, now))));
+    const table = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, HEAD.map((x) => h('th', null, x)), h('th', { class: 'act-col', 'aria-label': 'إجراءات' }, ''))), h('tbody', null, shown.map((r) => row(r, now))));
     const def = T().CARDS.find((d) => d.id === card) || T().CARDS[0];
     const empty = all.length ? 'مفيش شحنات في «' + def.label + '»' : 'مفيش شحنات للعملاء دلوقتي';
     const sec = K().TableSection({ title: 'الشحنات', noun: ['شحنة', 'الشحنات'], count: [shown.length, all.length], when: card === 'all' ? null : def.label,
@@ -75,7 +76,7 @@
     if (!el || el.hidden || !T()) return;
     const st = T().state(); if (st === 'idle') { T().ensure(); }
     if (S() && !S().ready() && !shipAsked) { shipAsked = true; S().load(); } // the companies' names, logos and links (ib:shipping redraws)
-    const head = h('div', { class: 'trk-head' }, h('p', { class: 't-small help' }, 'الشحنات للعملاء بمراحلها — من بوسطة كل 30 دقيقة (وأول ما بوسطة تبلّغ) ومن الشحن اليدوي. اللي خلصت بتفضل لحد آخر الأسبوع.'),
+    const head = h('div', { class: 'toolbar trk-head' }, h('p', { class: 't-small help' }, 'الشحنات للعملاء بمراحلها — من بوسطة كل 30 دقيقة (وأول ما بوسطة تبلّغ) ومن الشحن اليدوي. اللي خلصت بتفضل لحد آخر الأسبوع.'),
       K().PanelButton ? K().PanelButton(KEY, 'الأوردرات — التتبع', () => el, render) : null);
     const kids = st === 'ready' ? body() : st === 'error' ? [K().Empty('معرفناش نحمّل الشحنات', 'جرّب تاني بعد شوية.', U().Button({ type: 'default', label: 'إعادة المحاولة', onClick: () => { T().load(); } }))] : [K().Empty('بنحمّل الشحنات…', 'لحظة واحدة')];
     el.replaceChildren(head, ...kids);

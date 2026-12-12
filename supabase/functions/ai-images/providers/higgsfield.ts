@@ -115,12 +115,37 @@ const headers = (key: string, extra: Record<string, string> = {}) => ({ Authoriz
 const ENDPOINT = /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*){1,5}$/;
 const pathOf = (model: string) => { if (!ENDPOINT.test(String(model)) || String(model).includes('..')) throw new ProviderError('ai_error', null, 'bad model'); return String(model); };
 
-/** Higgsfield's own price of one clip in USD (no spend) — rounded up to the cent. */
+/** Higgsfield's price of one request from its /estimate answer — two shapes (read 7 Dec 2026 on the live API with the system's key;
+ *  the docs show only the first): { type: 'estimate', usd: '0.650', credits, discount } = the price itself (MiniMax, Hailuo, Soul …);
+ *  { type: 'description', pricing_description } = the model's published rate a second of output video (Seedance, Kling, Wan,
+ *  PixVerse …) — «480p: $0.1177; 720p: $0.2647» by resolution, «audio off (sound=off): $0.0962; audio on (sound=on): $0.1443», or a
+ *  table «| 720p | $0.045 | $0.060 |» (sound off · on) — times the request's own seconds, at its resolution and sound. A token-metered
+ *  model (Cinema Studio, Marketing Studio images) or a rate this cannot match = null: no price, so nothing is made (never a guess). */
+export function hfPrice(j: Json | null, input: Json | null): number | null {
+  if (!j || typeof j !== 'object') return null;
+  if (j.type !== 'description' && j.usd != null) { const u = Number(j.usd); return Number.isFinite(u) && u >= 0 ? u : null; } // a string on the API («"0.094"»)
+  const t = j.type === 'description' && typeof j.pricing_description === 'string' ? j.pricing_description : '';
+  if (!t || /token/i.test(t) || !/per (video )?second|per second of output/i.test(t)) return null;
+  const secs = Number(input?.duration); if (!Number.isFinite(secs) || secs <= 0) return null;
+  const res = String(input?.resolution ?? '').toLowerCase();
+  const audio = input?.generate_audio === true || input?.sound === 'on' || input?.keep_original_sound === 'yes';
+  const pickRes = (list: RegExpMatchArray[]) => list.find((m) => m[1].toLowerCase() === res) ?? (list.length === 1 ? list[0] : null);
+  let rate: number | null = null;
+  const table = [...t.matchAll(/\|\s*([0-9]{3,4}p|[0-9]k)\s*\|\s*\$\s*([0-9]+(?:\.[0-9]+)?)\s*\|\s*\$\s*([0-9]+(?:\.[0-9]+)?)\s*\|/gi)];
+  if (table.length) { const r = pickRes(table); if (r) rate = Number(audio ? r[3] : r[2]); }
+  else {
+    const off = t.match(/audio off[^$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i); const on = t.match(/audio on[^$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i);
+    if (off && on) rate = Number(audio ? on[1] : off[1]);
+    else { const r = pickRes([...t.matchAll(/\b([0-9]{3,4}p|[0-9]k)\s*:\s*\$\s*([0-9]+(?:\.[0-9]+)?)/gi)]); if (r) rate = Number(r[2]); }
+  }
+  return rate != null && Number.isFinite(rate) && rate >= 0 ? rate * secs : null;
+}
+/** Higgsfield's own price of one clip in USD (no spend) — rounded up to the cent; no price it can give = ProviderError «price». */
 export async function higgsfieldEstimate(env: Record<string, string | undefined>, model: string, input: Json, fetchFn: typeof fetch = fetch): Promise<number> {
   const key = keyOf(env); const path = pathOf(model);
   const j = await parse(await call(API + '/estimate/' + path, { method: 'POST', headers: headers(key), body: JSON.stringify(input) }, fetchFn));
-  const usd = Number(j.usd); // a string on the page («"0.094"») — a number either way
-  if (!Number.isFinite(usd) || usd < 0) throw new ProviderError('ai_error', null, 'estimate');
+  const usd = hfPrice(j, input);
+  if (usd == null) throw new ProviderError('ai_error', null, 'price');
   return Math.ceil(usd * 100 - 1e-9) / 100;
 }
 /** Start a clip → its request id. The idempotency key (one per intended clip, kept on its job with the body) makes a resent

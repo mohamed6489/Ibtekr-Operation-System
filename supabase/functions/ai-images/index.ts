@@ -92,6 +92,7 @@ import { parseToon } from '../_shared/mcp-text.js';
 import { testBridge, testFetch, testHiggsfield, testProvider, testTts } from '../_shared/test-mode.js';
 import { testPng } from '../_shared/test-media.js'; // phase ط3: a test campaign's tools
 import { normalize as mgNormalize } from '../_shared/magnific-models.js';
+import { concatMp4 } from '../_shared/mp4-concat.js'; // Safwat 7 Dec: a non-Magnific video's clips put together here (no Magnific)
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -165,10 +166,14 @@ async function settingsOf(deps: Deps): Promise<ImgCfg> {
   const aiRow = isObj(ai) ? ai : null;
   return { ...imageSettings(aiRow, deps.env), ai: aiRow, rules: isObj(rules) ? rules : null, usdCap: aiSettings(aiRow, deps.env).cap };
 }
+// ai_runs.model is ^[a-z0-9.-]{1,60}$ (0024): a tool's model id with slashes (Higgsfield's «bytedance/seedance-2.5/…») is kept in that
+// form — the whole row was refused before (23514) and a Higgsfield image's run stayed «pending» with its reserve (Safwat 7 Dec)
+const runModel = (m: unknown): string | null => { const t = String(m ?? '').toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60); return t || null; };
+const withModel = (row: Json): Json => (row && 'model' in row ? { ...row, model: runModel(row.model) } : row);
 // a direct provider's run (USD on the content cap, 0025's ai_run_start): the same locked reservation as ai-content
 async function startRunUsd(deps: Deps, row: Json, usd: number, cap: number | null) {
   if (deps.test) return await testRun(deps, row);
-  const { data, error } = await deps.db.rpc('ai_run_start', { p_row: row, p_cap: cap, p_reserve: usd, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
+  const { data, error } = await deps.db.rpc('ai_run_start', { p_row: withModel(row), p_cap: cap, p_reserve: usd, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
   if (error || !isObj(data)) return { result: 'error' as const };
   const id = Number(data.id);
   if (data.result === 'ok' && Number.isInteger(id)) return { result: 'ok' as const, id };
@@ -181,7 +186,7 @@ const styleOf = (rules: Json | null, section: string, shot: number | null = null
 // phase ط3 (decision 74): a test campaign's run — its row kept (the label says «اختبار»), no throttle, no cap, nothing reserved
 // — the member's throttle kept (ai_run_start with nothing reserved and no cap), so a test campaign is no way around it
 async function testRun(deps: Deps, row: Json) {
-  const { data, error } = await deps.db.rpc('ai_run_start', { p_row: { ...row, label: line('اختبار · ' + String(row.label ?? ''), 200) }, p_cap: null, p_reserve: 0, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
+  const { data, error } = await deps.db.rpc('ai_run_start', { p_row: withModel({ ...row, label: line('اختبار · ' + String(row.label ?? ''), 200) }), p_cap: null, p_reserve: 0, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
   if (error || !isObj(data)) return { result: 'error' as const };
   const id = Number(data.id);
   if (data.result === 'ok' && Number.isInteger(id)) return { result: 'ok' as const, id };
@@ -189,7 +194,7 @@ async function testRun(deps: Deps, row: Json) {
 }
 async function startRun(deps: Deps, row: Json, credits: number, capCredits: number | null) {
   if (deps.test) return await testRun(deps, row);
-  const { data, error } = await deps.db.rpc('ai_image_run_start', { p_row: row, p_cap_credits: capCredits, p_credits: credits, p_cost: usdOf(credits), p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
+  const { data, error } = await deps.db.rpc('ai_image_run_start', { p_row: withModel(row), p_cap_credits: capCredits, p_credits: credits, p_cost: usdOf(credits), p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
   if (error || !isObj(data)) return { result: 'error' as const };
   const id = Number(data.id);
   if (data.result === 'ok' && Number.isInteger(id)) return { result: 'ok' as const, id };
@@ -197,7 +202,7 @@ async function startRun(deps: Deps, row: Json, credits: number, capCredits: numb
 }
 async function finishRun(deps: Deps, id: number, row: Json) {
   if (deps.test) { row = { ...row, credits: 0, cost_usd: 0 }; delete row.tool; } // a test run counts on no cap (ai_video_credits_used reads the tool)
-  const { error } = await deps.db.from('ai_runs').update(row).eq('id', id);
+  const { error } = await deps.db.from('ai_runs').update(withModel(row)).eq('id', id);
   if (error) console.error('ai_runs update failed', error.code ?? '');
 }
 
@@ -2060,7 +2065,7 @@ async function newJob(deps: Deps, who: Who, req: Json, row: Json): Promise<Json 
 // a tool that bills in credits (Magnific's API, Runway, Kling — decision 12): its credits reserved on its own monthly cap (0187), the
 // run row marked with the tool either way; a refusal names its tool and, when the tool says why in our own words (Higgsfield — phase F:
 // the key · the balance · the model · the input · blocked · its queue), that word — never the tool's own text
-const WHY = /^(auth|balance|model|input|blocked|queue|upload)$/;
+const WHY = /^(auth|balance|model|input|blocked|queue|upload|price|concat|clips)$/; // price: Higgsfield gives no price for the model · concat / clips: the system's own cut (7 Dec)
 // vo.cents: the tool's «credits» are US cents (Higgsfield — phase F: its own monthly cap in USD) — its cap said back in dollars
 type VOpts = { tool?: string; credits?: number; cap?: number | null; cents?: boolean };
 async function videoRun(deps: Deps, who: Who, label: string, work: (run: number) => Promise<Json>, usd = 0, usdCap: number | null = null, vo: VOpts = {}): Promise<Response> {
@@ -2203,7 +2208,7 @@ async function mgScene(deps: Deps, cid: string, p: Json, w: Json, k: number, pic
 const creditCap = (cfg: ImgCfg, tool: string): number | null => { const c = isObj(cfg.ai) && isObj(cfg.ai.video_credits) ? cfg.ai.video_credits[tool] : null; return Number.isInteger(c) && c >= 0 ? c : null; };
 async function startRunCredits(deps: Deps, row: Json, tool: string, cap: number | null, credits: number) {
   if (deps.test) return await testRun(deps, row);
-  const { data, error } = await deps.db.rpc('ai_video_credits_start', { p_row: row, p_tool: tool, p_cap: cap, p_credits: credits, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
+  const { data, error } = await deps.db.rpc('ai_video_credits_start', { p_row: withModel(row), p_tool: tool, p_cap: cap, p_credits: credits, p_throttle: THROTTLE, p_window_minutes: THROTTLE_MINUTES });
   if (error || !isObj(data)) return { result: 'error' as const };
   const id = Number(data.id);
   if (data.result === 'ok' && Number.isInteger(id)) return { result: 'ok' as const, id };
@@ -2690,26 +2695,49 @@ async function videoPresets(deps: Deps, who: Who) {
   try { return json(200, { result: 'ok', presets: await deps.higgsfield!.presets() }); }
   catch (e) { if (e instanceof ProviderError) return json(e.kind === 'not_configured' ? 503 : e.kind === 'busy' ? 429 : 502, { error: e.kind, provider: 'higgsfield' }); throw e; }
 }
+// Safwat 7 Dec («متسخدمش ماجنفيك»): a clip of another tool is kept here only — it goes up to Magnific later, at the assembly, and
+// only when a voice-over or music is mixed over it there (videoAssemble); its cut alone is made on our own server. A voice-over or a
+// music track (vo / mu) is only ever mixed on Magnific, so it goes up as before
 async function keepDirectMedia(deps: Deps, campaignId: string, piece: string, part: string, media: { bytes: Uint8Array; mime: string }, ext: string): Promise<{ path: string | null; bytes: number; creation_ref: string | null }> {
   const path = videoPath(campaignId, piece, part, stamp(deps), ext);
   const { error } = await deps.db.storage.from(MKT_BUCKET).upload(path, media.bytes, { contentType: media.mime, upsert: false });
   let creation: string | null = null;
-  if (deps.bridge) { try { const token = await accessToken(deps); creation = await bridgeUploadBytes(deps, token, media.bytes, media.mime, part + '-' + piece + '.' + ext); } catch { creation = null; } }
+  if (deps.bridge && (part === 'vo' || part === 'mu')) { try { const token = await accessToken(deps); creation = await bridgeUploadBytes(deps, token, media.bytes, media.mime, part + '-' + piece + '.' + ext); } catch { creation = null; } }
   return { path: error ? null : path, bytes: media.bytes.length, creation_ref: creation };
 }
 // the cut (several clips) then the mixes one after the other, each started when the one before is done (video_poll)
 async function videoAssemble(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'assemble', args); if ('error' in got) return got.error;
-  const { req, p, w } = got; const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
-  const jobs = await videoJobs(deps, req.campaignId, req.piece);
+  const { req, p, w } = got;
+  let jobs = await videoJobs(deps, req.campaignId, req.piece);
   if (openJobs(jobs).length) return json(409, { error: 'busy_piece', open: openJobs(jobs).length });
   // the campaign's sound (video tools decision 8): «صوت الموديل نفسه» (picked, on a model that has sound) = no voice-over mixed in;
   // else «تعليق مصري» = the voice-over over the clips muted
   const pick = campaignTool(await settingsOf(deps), w, p);
   const native = isObj(w.media) && isObj(w.media.video) && w.media.video.voice !== 'upload' && VT.audio(pick.tool, pick.model);
-  const plan = mixPlan(jobs, Array.isArray(p.scenes) ? p.scenes : [], p.method, native ? { native: true } : { silent: true });
-  if ('error' in plan) return json(409, { error: 'clips' });
+  const scenes = Array.isArray(p.scenes) ? p.scenes : []; const sound = native ? { native: true } : { silent: true };
+  // Safwat 7 Dec («متسخدمش ماجنفيك»): a video made on another tool than Magnific is put together on our own server — its clips one
+  // after the other with their own sound (concatMp4, a remux) — and Magnific only when a voice-over or music is mixed over them
+  const onMagnific = pick.tool === 'magnific' || pick.tool === 'space';
+  if (!onMagnific) {
+    const local = mixPlan(jobs, scenes, p.method, { ...sound, local: true });
+    if ('error' in local) return json(409, { error: 'clips' });
+    if (!local.steps.includes('voice') && !local.steps.includes('music')) return await localCut(deps, who, req, p, local);
+  }
+  const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
+  if (!onMagnific) { // the clips go up to Magnific now (the mix is made there) — each kept on its job for the next time
+    try {
+      for (const j of jobs.filter((x) => x.kind === 'clip' && x.status === 'done' && !x.creation_ref && typeof x.path === 'string')) {
+        const f = await download(deps.db, MKT_BUCKET, j.path); if (!f) continue;
+        const ref = await bridgeUploadBytes(deps, token, f.bytes, f.mime || 'video/mp4', partOf(j) + '-' + req.piece + '.mp4');
+        await deps.db.from('mkt_video_jobs').update({ creation_ref: ref, updated_at: deps.now() }).eq('id', j.id);
+      }
+    } catch (e) { return bridgeFail(e); }
+    jobs = await videoJobs(deps, req.campaignId, req.piece);
+  }
+  const plan = mixPlan(jobs, scenes, p.method, sound);
+  if ('error' in plan) return json(409, { error: 'clips' });
   return await videoRun(deps, who, videoLabel(p, 'التجميع'), async () => {
     const chain = plan.steps; const first = chain[0];
     let job: Json | null;
@@ -2724,6 +2752,26 @@ async function videoAssemble(deps: Deps, who: Who, args: Json) {
       const src = jobs.find((j) => j.creation_ref === plan.clips[0] && j.status === 'done');
       job = await newJob(deps, who, req, { kind: 'mix', creation_ref: plan.clips[0], status: 'done', path: src?.path ?? null, bytes: src?.bytes ?? null, done_at: deps.now(), data: { chain: [], step: 0, plan, final: true } });
     }
+    if (!job) throw new Error('db mkt_video_jobs');
+    return { job: jobView(job) };
+  });
+}
+// the cut on our own server (Safwat 7 Dec): the clips' files from bucket marketing in scene order, one after the other (concatMp4 — a
+// remux, nothing re-encoded), the video kept as the piece's final one; one clip with nothing to mix over it = that clip is the video
+async function localCut(deps: Deps, who: Who, req: Json, p: Json, plan: Json) {
+  return await videoRun(deps, who, videoLabel(p, 'التجميع'), async () => {
+    const files: Uint8Array[] = [];
+    for (const path of plan.clips as string[]) { const f = await download(deps.db, MKT_BUCKET, path); if (!f) throw new ProviderError('ai_error', null, 'clips'); files.push(f.bytes); }
+    let bytes: Uint8Array;
+    try { bytes = concatMp4(files); } catch { throw new ProviderError('ai_error', null, 'concat'); }
+    if (bytes.length > MAX_VIDEO_BYTES) throw new ProviderError('ai_error', null, 'concat');
+    let path: string = plan.clips[0];
+    if (files.length > 1) {
+      path = videoPath(req.campaignId, req.piece, 'cut', stamp(deps), 'mp4');
+      const { error } = await deps.db.storage.from(MKT_BUCKET).upload(path, bytes, { contentType: 'video/mp4', upsert: false });
+      if (error) throw new Error('storage');
+    }
+    const job = await newJob(deps, who, req, { kind: 'assemble', status: 'done', path, bytes: bytes.length, done_at: deps.now(), data: { chain: files.length > 1 ? ['concat'] : [], step: 0, plan, final: true, local: true } });
     if (!job) throw new Error('db mkt_video_jobs');
     return { job: jobView(job) };
   });
@@ -2746,7 +2794,7 @@ async function storeMedia(deps: Deps, url: string, path: string): Promise<{ path
 const partOf = (j: Json) => (j.kind === 'clip' ? (j.scene == null ? 'all' : 's' + (Number(j.scene) + 1)) : j.kind === 'voice' ? 'vo' : j.kind === 'music' ? 'mu' : j.kind === 'assemble' ? 'cut' : 'mix');
 async function videoPoll(deps: Deps, who: Who, args: Json) {
   const got = await videoPiece(deps, who, 'poll', args); if ('error' in got) return got.error;
-  const { req } = got; const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
+  const { req } = got; const bridge = deps.bridge; // Safwat 7 Dec: only Magnific's own jobs need it — a Higgsfield video never does
   let jobs = await videoJobs(deps, req.campaignId, req.piece);
   // phase 11: the Veo clips (no creation yet) — the operation polled, the finished video kept here and put onto Magnific for the assembly
   for (const j of openJobs(jobs).filter((x) => isObj(x.data) && typeof x.data.veo_op === 'string').slice(0, 4)) {
@@ -2859,6 +2907,7 @@ async function videoPoll(deps: Deps, who: Who, args: Json) {
   jobs = await videoJobs(deps, req.campaignId, req.piece);
   const open = openJobs(jobs).filter((j) => typeof j.creation_ref === 'string').slice(0, 8);
   if (open.length) {
+    if (!bridge) return json(503, { error: 'not_configured', configured: false });
     let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
     let states: Json[] = [];
     try { states = waitOf((await bridge.callTool(token, 'creations_wait', { identifiers: open.map((j) => j.creation_ref), timeoutSeconds: VIDEO_WAIT_SECONDS })) as Json); } catch (e) { return bridgeFail(e); }

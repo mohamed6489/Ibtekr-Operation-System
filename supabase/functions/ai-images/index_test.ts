@@ -4,6 +4,7 @@
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { FRAME_NOTE } from '../_shared/magnific-bridge.js';
 import { handler } from './index.ts';
+import { concatMp4 } from '../_shared/mp4-concat.js';
 // video tools phase ح: Magnific's 5 Dec list as a module (tests/fixtures — no file permission: deno:test grants none)
 import MG_TOON from '../../../tests/fixtures/magnific-video-models.mjs';
 import { ENV, NOW, fakeDb } from '../_test/fakes.ts';
@@ -12,7 +13,7 @@ import { BridgeError, magnificMcp, sseMessages } from './providers/magnific-mcp.
 import { falDownload, falInput, falMediaUrl, falResult, falStatus, falSubmit, queueUrl } from './providers/fal.ts';
 import { runwayDownload, runwayInput, runwayMediaUrl, runwaySubmit, runwayTask } from './providers/runway.ts';
 import { klingDownload, klingInput, klingMediaUrl, klingSubmit, klingTask } from './providers/kling.ts';
-import { higgsfieldCancel, higgsfieldDownload, higgsfieldEstimate, higgsfieldInput, higgsfieldLinked, higgsfieldMediaUrl, higgsfieldPresets, higgsfieldStatus, higgsfieldSubmit, higgsfieldUpload, uploadType, videoHosts } from './providers/higgsfield.ts';
+import { hfPrice, higgsfieldCancel, higgsfieldDownload, higgsfieldEstimate, higgsfieldInput, higgsfieldLinked, higgsfieldMediaUrl, higgsfieldPresets, higgsfieldStatus, higgsfieldSubmit, higgsfieldUpload, uploadType, videoHosts } from './providers/higgsfield.ts';
 
 const KEY = 'magnific-test-key-0000';
 const U = { admin: '00000000-0000-4000-8000-0000000000b1', add: '00000000-0000-4000-8000-0000000000b2', edit: '00000000-0000-4000-8000-0000000000b3', view: '00000000-0000-4000-8000-0000000000b4', mkt: '00000000-0000-4000-8000-0000000000b5' };
@@ -1088,7 +1089,7 @@ Deno.test('providers: voice on ElevenLabs direct → MP3 kept + uploaded to Magn
   p = await vcall(deps, 'video_poll');
   const J = db.rows('mkt_video_jobs').filter((j: any) => j.kind === 'clip');
   assertEquals(J.map((j: any) => [j.scene, j.status, j.error]), [[1, 'done', null], [0, 'failed', 'filtered']]);
-  assert(/\/vid-V1-s2-[0-9a-z]+\.mp4$/.test(J[0].path), J[0].path); assertEquals(J[0].creation_ref, 'upl-2', 'the finished clip onto Magnific too'); assertEquals(J[0].bytes, 500);
+  assert(/\/vid-V1-s2-[0-9a-z]+\.mp4$/.test(J[0].path), J[0].path); assertEquals(J[0].creation_ref, null, 'kept here only — onto Magnific only when it is mixed there (Safwat 7 Dec)'); assertEquals(J[0].bytes, 500);
   assertEquals(p.body.open, 0);
   // no keys → 503 naming the provider, no job
   const nk = setup({ vault: { ...LINKED }, bridge: videoBridge().bridge, seed: structuredClone(seed), storage: { ...VID_FILES } }); (nk.deps as any).tts = async () => { throw new Error('no'); }; (nk.deps as any).veo = (deps as any).veo; (nk.deps.db as any).rpc = usdStart(nk.deps.db);
@@ -1160,7 +1161,7 @@ Deno.test('Higgsfield (providers/higgsfield.ts — phase F): each workflow its o
   assertEquals([seen[0].url, seen[0].init.method, h0.get('authorization'), h0.get('content-type'), seen[0].init.redirect, JSON.parse(seen[0].init.body)], ['https://api.higgsfield.ai/estimate/' + SD, 'POST', 'Key hf_key_0123456789:secret_abcdef', 'application/json', 'error', input]);
   seen.length = 0; await higgsfieldEstimate({ HIGGSFIELD_API_KEY: 'Key hf_live_0123456789' }, SD, input, fake({ 'https://api.higgsfield.ai/': ok({ usd: 1 }) }));
   assertEquals(new Headers(seen[0].init.headers).get('authorization'), 'Key hf_live_0123456789', 'the scheme once');
-  let noPrice = false; try { await higgsfieldEstimate(env, SD, input, fake({ 'https://api.higgsfield.ai/': ok({ usd: 'x' }) })); } catch (e) { noPrice = e instanceof ProviderError && e.detail === 'estimate'; }
+  let noPrice = false; try { await higgsfieldEstimate(env, SD, input, fake({ 'https://api.higgsfield.ai/': ok({ usd: 'x' }) })); } catch (e) { noPrice = e instanceof ProviderError && e.detail === 'price'; }
   assert(noPrice, 'an estimate that is not a number is no price');
   // the submission with its idempotency key → the request id
   const ID = 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff';
@@ -1344,7 +1345,7 @@ Deno.test('Higgsfield in the campaign (video tools F): linked by its key; its ow
   assertEquals(pl.res.status, 200, JSON.stringify(pl.body));
   const rows = A.db.rows('mkt_video_jobs');
   assertEquals(rows.map((j: any) => [j.status, j.error ?? null]), [['done', null], ['failed', 'nsfw'], ['failed', 'host:media.example.net'], ['running', null], ['failed', 'mcp']]);
-  assert(/\/vid-V1-s2-[0-9a-z]+\.mp4$/.test(rows[0].path), rows[0].path); assertEquals(rows[0].creation_ref, 'upl-1', 'the finished clip onto Magnific too');
+  assert(/\/vid-V1-s2-[0-9a-z]+\.mp4$/.test(rows[0].path), rows[0].path); assertEquals(rows[0].creation_ref, null, 'kept here only — onto Magnific only when it is mixed there (Safwat 7 Dec)');
   const runOf = (j: any) => A.db.rows('ai_runs').find((x: any) => x.id === j.data.run);
   assertEquals([Number(runOf(rows[0]).credits), Number(runOf(rows[1]).credits), Number(runOf(rows[2]).credits)], [30, 0, 30], 'nsfw is never charged — its cents back');
   assertEquals([pl.body.open, rows[3].data.hf_state], [1, 'queued']);
@@ -2482,4 +2483,77 @@ Deno.test('Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد 
   assertEquals(M.B.bridge.calls.find((c: any) => c.name === 'images_generate').args.aspectRatio, '9:16');
   // the Space: no image tool of its own — the old path, as before
   assertEquals((await call(imgMount(vidImg('space')).deps, { action: 'image_quote', campaign_id: CMP, piece: 'V1', slide: 0 }, 'jwt-mkt')).body, { result: 'ok', tool: null });
+});
+
+// Safwat 7 Dec («عايز اكلم الفلو من غير مشاكل» · «متسخدمش ماجنفيك»): Higgsfield's /estimate answered with its published rates for
+// Seedance (a description, not a number) and the clip's price failed; and a Higgsfield video was put together on Magnific
+Deno.test('Safwat 7 Dec: Higgsfield\'s price from both of its answers (the price itself · the rates a second by resolution, sound, or a table); a token-metered model or a rate that does not match = no price (nothing made)', async () => {
+  const SD = 'Standard self-serve rates in USD per video second: 480p: $0.1177; 720p: $0.2647; 1080p: $0.6518. Total price = selected rate × output duration in seconds.';
+  const K3 = 'Standard self-serve rates in USD per second of output video at 1080p: audio off (sound=off): $0.0962; audio on (sound=on): $0.1443. Total price = selected rate × output duration in seconds.';
+  const K25 = 'Standard self-serve rates in USD per video second: 1080p: $0.0525. Total price = selected rate × output duration in seconds.';
+  const PX = 'Standard self-serve rates in USD per second of output video, before applicable customer discounts:\n\n| Resolution | Audio off | Audio on |\n| --- | --- | --- |\n| 360p | $0.025 | $0.035 |\n| 720p | $0.045 | $0.060 |\n| 1080p | $0.090 | $0.115 |\n\nAudio is selected with generate_audio.';
+  const TOK = 'Token-metered pricing. Billable video tokens = ceil(...). At 480p or 720p, each 1,000 video tokens cost $0.0214. Prices per output second in the pricing API are estimates.';
+  const d = (t: string) => ({ type: 'description', pricing_description: t });
+  const near = (x: number | null, y: number) => assert(x != null && Math.abs(x - y) < 1e-9, String(x) + ' ≠ ' + y);
+  assertEquals(hfPrice({ type: 'estimate', credits: '10.400', usd: '0.650', discount: null }, { duration: 5 }), 0.65);
+  assertEquals(hfPrice({ usd: '0.094' }, {}), 0.094, 'the shape of the docs');
+  near(hfPrice(d(SD), { duration: 5, resolution: '720p', generate_audio: true }), 0.2647 * 5);
+  near(hfPrice(d(SD), { duration: 10, resolution: '480p' }), 0.1177 * 10);
+  near(hfPrice(d(K3), { duration: 5, sound: 'on' }), 0.1443 * 5); near(hfPrice(d(K3), { duration: 5, sound: 'off' }), 0.0962 * 5);
+  near(hfPrice(d(K25), { duration: 10 }), 0.0525 * 10);
+  near(hfPrice(d(PX), { duration: 5, resolution: '720p', generate_audio: true }), 0.06 * 5); near(hfPrice(d(PX), { duration: 4, resolution: '1080p', generate_audio: false }), 0.09 * 4);
+  for (const [j, i] of [[d(TOK), { duration: 5, resolution: '720p' }], [d(SD), { resolution: '720p' }], [d(SD), { duration: 5, resolution: '4k' }], [d('a nice video'), { duration: 5 }], [{ type: 'estimate', usd: 'x' }, {}], [null, {}]] as [any, any][]) assertEquals(hfPrice(j, i), null, JSON.stringify(j));
+  // the provider: the price a second × the seconds, rounded up to the cent; no price = ProviderError «price»
+  const fetchOf = (body: unknown) => (async () => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+  const env = { HIGGSFIELD_API_KEY: 'hf_key_0123456789:secret' };
+  assertEquals(await higgsfieldEstimate(env, 'bytedance/seedance-2.5/image-to-video', { duration: 5, resolution: '720p' }, fetchOf(d(SD))), 1.33);
+  let why = ''; try { await higgsfieldEstimate(env, 'higgsfield/cinema-studio/4.0', { duration: 5, resolution: '720p' }, fetchOf(d(TOK))); } catch (e) { why = e instanceof ProviderError ? String(e.detail) : 'other'; }
+  assertEquals(why, 'price');
+});
+
+Deno.test('Safwat 7 Dec: a Higgsfield video put together on our own server — the clips kept here only (no Magnific), the cut a remux of their files as the final video; music over it = the clips go up to Magnific then; a clip that is no MP4 = 502 why concat; a model Higgsfield gives no price for = 502 why price', async () => {
+  const A_MP4 = await Deno.readFile(new URL('../../../tests/fixtures/mp4/a.mp4', import.meta.url));
+  const B_MP4 = await Deno.readFile(new URL('../../../tests/fixtures/mp4/b.mp4', import.meta.url));
+  const mk = (files: Uint8Array[], estimate: () => Promise<number> = async () => 0.5) => {
+    const sd: any = structuredClone(VID_SEED); const mv = sd.mkt_campaigns[0].state.w.media.video; mv.tool = 'higgsfield'; mv.voice = 'native'; sd.mkt_campaigns[0].state.pieces[0].model = 'bytedance/seedance-2.5/image-to-video';
+    const F = videoBridge(); const x = setup({ vault: { ...LINKED }, bridge: F.bridge, seed: sd, storage: { ...VID_FILES }, env: { HIGGSFIELD_API_KEY: 'hf_key_0123456789' } });
+    const states: Record<string, any> = {}; let n = 0; let dl = 0;
+    (x.deps as any).higgsfield = { estimate, submit: async () => 'd7e6c0f3-6699-4f6c-bb45-2ad7fd9158f' + (++n), status: async (id: string) => states[id] ?? { done: false, queued: true },
+      download: async () => ({ bytes: files[dl++ % files.length], mime: 'video/mp4' }), upload: async () => 'https://cdn.higgsfield.ai/up/1', cancel: async () => 'canceled', presets: async () => [] };
+    return { ...x, F, states };
+  };
+  const clips = async (M: any) => {
+    for (const k of [0, 1]) assertEquals((await vcall(M.deps, 'video_clip', { scene: k })).res.status, 200);
+    M.db.rows('mkt_video_jobs').forEach((j: any, i: number) => { M.states[j.data.hf_request] = { done: true, url: 'https://cdn.higgsfield.ai/v/' + i + '.mp4' }; });
+    assertEquals((await vcall(M.deps, 'video_poll')).body.open, 0);
+  };
+  // Magnific's models list (phase ح — a free read kept a day, for the tool menu) aside: nothing of the video goes near Magnific
+  const tools = (M: any) => M.F.bridge.calls.filter((c: any) => c.op === 'tool' && c.name !== 'video_models_list').map((c: any) => c.name);
+  const M = mk([A_MP4, B_MP4]); await clips(M);
+  const J = M.db.rows('mkt_video_jobs');
+  assertEquals(J.map((j: any) => [j.kind, j.status, j.creation_ref ?? null, /\/vid-V1-s[12]-[0-9a-z]+\.mp4$/.test(j.path)]), [['clip', 'done', null, true], ['clip', 'done', null, true]]);
+  const asm = await vcall(M.deps, 'video_assemble');
+  assertEquals([asm.res.status, asm.body.job.kind, asm.body.job.status, asm.body.job.data.final, asm.body.job.data.local], [200, 'assemble', 'done', true, true], JSON.stringify(asm.body));
+  assert(/\/vid-V1-cut-[0-9a-z]+\.mp4$/.test(asm.body.job.path), asm.body.job.path);
+  const want = concatMp4([A_MP4, B_MP4]); const kept = M.storage['marketing/' + asm.body.job.path];
+  assertEquals([asm.body.job.bytes, kept.length], [want.length, want.length]); assert(kept.every((v: number, i: number) => v === want[i]), 'the cut kept as made');
+  assertEquals(tools(M), [], 'no Magnific call from the clip to the final video');
+  const pl = await vcall(M.deps, 'video_poll'); assertEquals(pl.body.final.path, asm.body.job.path);
+  // music over it: mixed on Magnific — the clips go up there then (kept on their jobs), the cut and the mix there as before
+  const MU = mk([A_MP4, B_MP4]); await clips(MU);
+  await MU.deps.db.from('mkt_video_jobs').insert({ campaign_id: CMP, piece: 'V1', kind: 'music', status: 'done', creation_ref: 'mu-9', created_by: MU.db.rows('mkt_video_jobs')[0].created_by, created_at: NOW, updated_at: NOW, data: {} });
+  const am = await vcall(MU.deps, 'video_assemble');
+  assertEquals([am.res.status, am.body.job.kind, am.body.job.status], [200, 'assemble', 'running'], JSON.stringify(am.body));
+  assertEquals(tools(MU).filter((t: string) => t === 'creations_request_upload').length, 2); assert(tools(MU).includes('video_concatenate'));
+  assert(MU.db.rows('mkt_video_jobs').filter((j: any) => j.kind === 'clip').every((j: any) => /^upl-/.test(j.creation_ref)), 'the clips kept on Magnific for the next time');
+  // a clip that is no MP4: nothing half-made — 502 why concat, no final video
+  const BAD = mk([new Uint8Array([0, 0, 0, 24, 1, 2])]); await clips(BAD);
+  const ab = await vcall(BAD.deps, 'video_assemble');
+  assertEquals([ab.res.status, ab.body.why], [502, 'concat'], JSON.stringify(ab.body));
+  assertEquals((await vcall(BAD.deps, 'video_poll')).body.final, null);
+  // a model Higgsfield gives no price for: the clip refused before anything is sent (why price — the page says pick another model)
+  const NP = mk([A_MP4], async () => { throw new ProviderError('ai_error', null, 'price'); });
+  const np = await vcall(NP.deps, 'video_clip', { scene: 0 });
+  assertEquals([np.res.status, np.body.error, np.body.why], [502, 'quote', 'price'], JSON.stringify(np.body));
+  assertEquals(NP.db.rows('mkt_video_jobs').length, 0);
 });

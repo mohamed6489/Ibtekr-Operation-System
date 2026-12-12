@@ -997,3 +997,33 @@ test('Safwat 7 Dec: a video on Higgsfield — its scene frames priced and made o
   await expect.poll(() => V1().scenes[0].img || '').toContain('/gen-V1-s1-');
   expect(mock.mkt.calls.filter((c) => c.action === 'campaign').at(-1).tool).toBe('higgsfield');
 });
+
+test('Safwat 7 Dec («ميظهرش ف حاجة خاصة بهيكسفيلد»): a Magnific video says nothing of Higgsfield — its frame\'s price popup is Magnific\'s account, its review says the cut is on Magnific; a Higgsfield video\'s review says the system puts it together', async ({ page }) => {
+  const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'magnific'; vm.way = 'image'; vm.type = 'apart';
+  o.mktCampaigns[0].state.pieces[0].way = 'image'; o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  const gen = pg(page).locator('[data-cw-scene-gen="V1-0"]'); await expect(gen).toBeVisible();
+  await expect(async () => { await gen.click({ timeout: 2000 }); await expect(page.locator('[data-cw-it-quote]')).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 15000 });
+  const m = page.locator('.modal').filter({ has: page.locator('[data-cw-it-quote]') });
+  await expect(m.locator('[data-cw-it-quote]')).toHaveAttribute('data-cw-it-quote', 'magnific');
+  await expect(m).not.toContainText('Higgsfield');
+  await m.getByRole('button', { name: 'إلغاء' }).click().catch(() => {});
+  // the review: where the cut is made, said by the tool
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const note = pg(page).locator('[data-cw-method-note]').first(); await expect(note).toBeVisible();
+  await expect(note).toContainText('بيتجمعوا على Magnific'); await expect(note).not.toContainText('Higgsfield');
+});
+
+test('Safwat 7 Dec («متسخدمش ماجنفيك»): a Higgsfield video\'s review says the system puts its clips together — no Magnific in the line', async ({ page }) => {
+  const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'higgsfield'; vm.way = 'image'; vm.type = 'apart';
+  o.mktCampaigns[0].state.pieces[0].way = 'image'; o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const n2 = pg(page).locator('[data-cw-method-note]').first(); await expect(n2).toBeVisible();
+  await expect(n2).toContainText('السيستم بيجمعهم في فيديو واحد'); await expect(n2).not.toContainText('Magnific');
+});

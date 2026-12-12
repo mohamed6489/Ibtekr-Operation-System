@@ -2407,6 +2407,21 @@ Deno.test('phase ي2 / ي3: Magnific on the account — its credits on its cap, 
   assertEquals((await call(A.deps, { action: 'campaign_fetch', run_id: run.id }, 'jwt-mkt')).res.status, 409, 'closed once kept');
 });
 
+// Safwat 12 Dec (the flows' test on the live site): «سلايدات منفصلة» — each slide alone: the cover is not its first reference (the
+// server gave every slide the one before, whatever the type), no chain note, and Magnific's price counts no reference for it
+Deno.test('Safwat 12 Dec: «سلايدات منفصلة» — a slide made alone (no previous slide as its reference, no chain note), priced without it', async () => {
+  const s = imgSeed({}, { tool: 'magnific', model: NB, type: 'apart' }); s.mkt_campaigns[0].state.pieces[1].img = CMP + '/gen-P1-old.png';
+  const A = imgMount(s);
+  const q = await call(A.deps, { action: 'image_quote', campaign_id: CMP, piece: 'C1', slide: 0 }, 'jwt-mkt');
+  assertEquals([q.res.status, q.body.amount], [200, 50], 'no reference counted in the price — ' + JSON.stringify(q.body));
+  const r = await call(A.deps, { action: 'campaign', campaign_id: CMP, piece: 'C1', slide: 0 }, 'jwt-mkt');
+  assertEquals([r.res.status, r.body.result], [200, 'ok'], JSON.stringify(r.body));
+  const gen = A.B.bridge.calls.find((c: any) => c.name === 'images_generate');
+  assertFalse(!!gen.args.references, 'no previous slide sent — ' + JSON.stringify(gen.args.references));
+  assertFalse(gen.args.prompt.includes('previous slide of this carousel'), 'no chain note');
+  assertEquals(A.B.bridge.calls.filter((c: any) => c.name === 'creations_finalize_upload').length, 0, 'the cover never uploaded');
+});
+
 Deno.test('phase ي3: a carousel\'s panorama — one wide image on the cover (gen-…-pano…), its ratio for the cover and the slides; refused on a carousel not of that type', async () => {
   const A = imgMount(imgSeed({}, { tool: 'magnific', model: NB, type: 'pano' }));
   const r = await call(A.deps, { action: 'campaign', campaign_id: CMP, piece: 'C1', slide: -1, pano: true }, 'jwt-mkt');
@@ -2463,6 +2478,28 @@ Deno.test('Safwat 7 Dec: «تعديل» on a piece of a campaign tool = that too
   const O = setup({ seed: (() => { const x: any = structuredClone(MKT_SEED); x.mkt_campaigns[0].state.pieces[0].img = CMP + '/gen-P1-old.png'; return x; })(), storage: { ...MKT_FILES }, replies: [{ images: [img()], credits: 60 }] });
   const o = await call(O.deps, { action: 'campaign_edit', campaign_id: CMP, piece: 'P1', note: 'بيج' }, 'jwt-mkt');
   assertEquals([o.res.status, O.asked.length], [200, 1], JSON.stringify(o.body));
+});
+
+// Safwat 12 Dec (the flows' test on the live site — «جرّب الأنواع كلها»): a carousel cover's «تعديل» from «المراجعة» went out on the seed's
+// first model (imagen-nano-banana-2-1) while the campaign's was the account's live «Nano Banana 3» — campaign_edit read no live list.
+// The live list stays the seed's models and one more (the catalog is one module: later tests still find the seed's)
+Deno.test('Safwat 12 Dec: «تعديل» reads Magnific\'s live list too — the piece\'s own live model, never the list\'s first; a model the list does not hold = 409 model_gone, nothing priced or made', async () => {
+  const IT = (globalThis as any).IBImageTools; const seedModels = IT.TOOLS.find((t: any) => t.id === 'magnific').models;
+  const NB3 = { ...seedModels[0], id: 'imagen-nano-banana-3', name: 'Google Nano Banana 3' };
+  const live = (s: any) => { s.sync_state = [...(s.sync_state || []), { key: 'magnific_image_models', value: { at: NOW, models: [...seedModels, NB3] }, updated_at: NOW }]; s.mkt_campaigns[0].state.pieces[0].img = CMP + '/gen-P1-old.png'; return s; };
+  const A = imgMount(live(imgSeed({ tool: 'magnific', model: NB3.id, type: 'ref' })));
+  const r = await icall(A.deps, 'campaign_edit', { note: 'خلي الإضاءة أدفى' });
+  assertEquals([r.res.status, r.body.result], [200, 'ok'], JSON.stringify(r.body));
+  assertEquals(A.B.bridge.calls.find((c: any) => c.name === 'images_generate').args.mode, NB3.id, 'the piece\'s own model, not the list\'s first');
+  assertEquals(A.db.rows('ai_runs').at(-1).model, NB3.id);
+  // a model the tool's list does not hold now: said, never another model made in its place
+  const G = imgMount(live(imgSeed({ tool: 'magnific', model: 'imagen-gone-9', type: 'ref' })));
+  for (const a of ['image_quote', 'campaign', 'campaign_edit']) {
+    const x = await icall(G.deps, a, a === 'campaign_edit' ? { note: 'بيج' } : {});
+    assertEquals([x.res.status, x.body.error, x.body.tool], [409, 'model_gone', 'magnific'], a + ' ' + JSON.stringify(x.body));
+  }
+  assertEquals(G.B.bridge.calls.filter((c: any) => c.name === 'images_generate' || c.name === 'simulate_cost').length, 0, 'nothing priced or made');
+  assertFalse(G.asked.length > 0, 'the image API never asked in its place');
 });
 
 Deno.test('Safwat 7 Dec («انا مختار هيكسفيلد ليه بتولد من ماجنفيك»): a video\'s scene frame on the image side of its video tool — Higgsfield\'s video = a Higgsfield image at the video\'s ratio, Magnific\'s = the linked account\'s images; the Space = the old path', async () => {

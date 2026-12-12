@@ -291,3 +291,99 @@ test('Safwat 7 Dec: «تعديل على الصورة» on a piece of a campaign 
   expect(mock.mkt.calls.filter((c) => c.action === 'campaign_edit').at(-1)).toMatchObject({ tool: 'magnific', piece: 'P1' });
   await expect(toast(page)).toContainText('بالتعديل');
 });
+
+// Safwat 12 Dec (the flows' test on the live site — «جرّب الأنواع كلها - و اي مشكلة تظهر ف اي فلو صلحها و كمل»; plan
+// 2026-12-06-campaign-media-pass.md decisions 43+): a carousel «سلايدات منفصلة» — no order to say, «توليد الكاروسيل» priced once for
+// the cover and its slides then each made alone (no slide the reference of the next — the server's imageRefFiles), one slide alone
+test('Safwat 12 Dec: «سلايدات منفصلة» — no order hint; «توليد الكاروسيل» priced once, the cover then each slide made alone; a slide alone', async ({ page }) => {
+  await start(page, { mktImageTools: LINKED });
+  await openMarketing(page);
+  await newCampaign(page, { posts: 0, carousels: 1 });
+  await pg(page).locator('[role=tab]', { hasText: 'كاروسيل' }).click();
+  await pick(page, 'cw-it-carousel-type', 'سلايدات منفصلة');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'apart');
+  await expect(pg(page).locator('.page-head h1')).toHaveText('كامبين جديدة'); // a new one, saved as it is made, keeps the word
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  const card = pg(page).locator('[data-cw-piece="C1"]');
+  await expect(card.locator('[data-cw-it-hint]')).toHaveCount(0); // «متصلة» and «بانوراما» say an order; «منفصلة» has none
+  await expect(card.locator('[data-cw-gen-one]')).toHaveCount(5);
+  await card.locator('[data-cw-gen="C1"]').click();
+  const q = page.locator('.modal[role=dialog] [data-cw-it-quote="magnific"]'); await expect(q).toBeVisible();
+  await expect(q).toContainText('× 5'); // one price for the five images
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect(toast(page)).toContainText('اتولد الغلاف و4 صور');
+  const calls = mock.mkt.calls.filter((x) => x.action === 'campaign' && x.piece === 'C1');
+  expect(calls.map((x) => x.slide)).toEqual([-1, 0, 1, 2, 3]);
+  expect(calls.every((x) => x.type === 'apart' && x.tool === 'magnific')).toBe(true);
+  expect(mock.mkt.imgQuotes.filter((x) => x.piece === 'C1')).toHaveLength(1);
+  await expect.poll(() => /\/gen-C1-/.test(piece('C1').img || '') && (piece('C1').slides || []).every((s, k) => new RegExp('/gen-C1-s' + (k + 1) + '-').test(s.img || ''))).toBe(true);
+  // one slide alone made again: one call, that slide
+  await card.locator('[data-cw-gen-one="C1:2"]').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect(toast(page)).toContainText('اتولدت الصورة 3');
+  expect(mock.mkt.calls.filter((x) => x.action === 'campaign' && x.piece === 'C1').slice(5).map((x) => x.slide)).toEqual([2]);
+});
+
+// a saved campaign on a model of Magnific's live list (Safwat 12 Dec — the live site's «كاروسيل 1 · الغلاف · تعديل» was priced and made
+// on «Google Nano Banana 2.1», the seed's first, under a campaign on «Nano Banana 3»)
+const NB9 = { id: 'imagen-nano-banana-9', name: 'Google Nano Banana 9', note: '', refs: 12, res: ['1k', '2k', '4k'], quality: [], ratios: ['1:1', '4:5', '3:4', '9:16', '16:9'], text: true, usd: null };
+const C9 = 'c0000000-0000-4000-8000-0000000000b9';
+function nbCampaign(model, step, img) {
+  const off = { count: 0, size: '1080x1350', model: 'seedream-5-pro', notes: '', use: [], ref: [] };
+  const state = { w: { goal: 'منتج جديد', idea: 'بوست المخدة', mediaTab: 'post', media: { video: { ...off, size: '9:16', dur: 15, model: 'seedance-2.5' }, post: { count: 1, size: '1080x1350', model, tool: 'magnific', type: 'ref', res: '2k', notes: '', use: [], ref: [] }, carousel: { ...off, slides: 4 } }, extra: off },
+    pieces: [{ id: 'P1', kind: 'بوست', n: 1, size: '1080x1350', model, idea: 'المخدة', caption: 'كابشن', title: 'دفا', sub: '', badge: '', ref: [], use: [], img, gen: img ? 1 : 0, approved: false }], sched: {}, rtab: 'post' };
+  return { mktCampaigns: [{ id: C9, name: 'بوست المخدة', goal: 'منتج جديد', step, state }], ...(img ? { mktObjects: { [img]: { type: 'image/png' } } } : {}) };
+}
+
+test('Safwat 12 Dec: a campaign opened on «المراجعة» names its model from Magnific\'s live list (never the list\'s first), and «تعديل» is priced and made on it', async ({ page }) => {
+  await start(page, { mktImageTools: { ...LINKED, live: { magnific: [NB9] } }, ...nbCampaign(NB9.id, 3, C9 + '/gen-P1-a.png') });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C9 + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('المراجعة');
+  await expect(pg(page).locator('.page-head h1')).toHaveText('بوست المخدة'); // its own name on top, not «كامبين جديدة» (the live run)
+  const head = pg(page).locator('[data-cw-rev="P1"] .cw-meta');
+  await expect(head).toContainText('Google Nano Banana 9'); // the tools' list read on this step too (it was read on step 1 only)
+  await expect(head).not.toContainText('Nano Banana 2.1');
+  await pg(page).locator('[data-cw-edit="بوست 1"]').click();
+  const dlg = page.locator('.modal[role=dialog]').last();
+  await dlg.locator('[data-pin-stage]').click({ position: { x: 40, y: 40 } });
+  await dlg.locator('#pin-t-0').fill('خلي المخدة لونها بيج');
+  await dlg.locator('[data-cw-regen]').click();
+  const q = page.locator('.modal[role=dialog] [data-cw-it-quote="magnific"]');
+  await expect(q).toBeVisible(); await expect(q).toContainText('Google Nano Banana 9');
+  expect(mock.mkt.imgQuotes.at(-1)).toMatchObject({ piece: 'P1', tool: 'magnific', model: NB9.id, edit: true });
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: /^ولّد/ }).click();
+  await expect.poll(() => piece('P1').img || '').toMatch(/\/edit-P1-/);
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign_edit').at(-1)).toMatchObject({ tool: 'magnific', pickModel: NB9.id, piece: 'P1' });
+});
+
+test('Safwat 12 Dec: a model its tool no longer lists — the head says so, «ولّد» = the server\'s refusal said (pick another), nothing priced or made', async ({ page }) => {
+  await start(page, { mktImageTools: { ...LINKED, live: { magnific: [NB9] } }, ...nbCampaign('imagen-gone-9', 2, null) });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C9 + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await expect(pg(page).locator('[data-cw-piece="P1"] [data-cw-it-pick]')).toHaveAttribute('data-cw-it-pick', 'magnific|imagen-gone-9');
+  await expect(pg(page).locator('[data-cw-piece="P1"] .cw-meta')).toContainText('موديل مش متاح دلوقتي');
+  await pg(page).locator('[data-cw-gen="P1"]').click();
+  await expect(toast(page)).toContainText('الموديل اللي مختاره مش في قايمة Magnific دلوقتي');
+  await expect(page.locator('.modal[role=dialog] [data-cw-it-quote]')).toHaveCount(0);
+  expect(mock.mkt.calls.filter((c) => c.action === 'campaign')).toEqual([]);
+  // step 1: a model of the list picked = the campaign makes images again
+  await pg(page).locator('.wstepper .stp-b').first().click();
+  await pick(page, 'cw-it-post-model', 'Google Nano Banana 9');
+  await expect.poll(() => made().state.w.media.post.model).toBe(NB9.id);
+});
+
+test('Safwat 12 Dec: a test campaign\'s «ابعت لـ Magnific» (the Space) says nothing went to Magnific — no «افتح الـ Space»', async ({ page }) => {
+  const o = nbCampaign('space', 2, null); const st = o.mktCampaigns[0].state; st.w.media.post.tool = 'space'; st.pieces[0].model = 'space'; st.test = true;
+  await start(page, { mktImageTools: LINKED, mktTestMode: true, ...o });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + C9 + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  const bar = pg(page).locator('[data-cw-magnific]'); await expect(bar).toBeVisible();
+  await bar.locator('[data-cw-mg-send]').click();
+  await expect(toast(page)).toContainText('اختبار — مفيش حاجة اتبعتت لـ Magnific');
+  expect(mock.mkt.calls.filter((c) => c.action === 'bridge_campaign').pop()).toMatchObject({ test: true, targets: 1 });
+  await expect(bar.locator('[data-cw-mg-open]')).toHaveCount(0);
+});

@@ -890,10 +890,17 @@ export async function subsQuiet(db: Db, today: string): Promise<Set<string>> {
 // day), not once a run.
 export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.now()): Promise<Ent[]> {
   const out: Ent[] = []; const at = since.slice(0, 16).replace('T', ' ');
+  // the scheduled jobs once an hour, on the first run of a new hour (Safwat 12 Dec — dev_cron_health scans cron.job_run_details, ~1 s on
+  // the small instance, every 15 minutes): the last hour from its start, so a job's error in any quarter of it is told on the hour
+  const sinceMs = Date.parse(since); const hourMs = 3600000;
+  const cronDue = !Number.isFinite(sinceMs) || Math.floor(sinceMs / hourMs) !== Math.floor(nowMs / hourMs);
+  const cronSince = Number.isFinite(sinceMs) ? new Date(Math.floor(sinceMs / hourMs) * hourMs).toISOString() : since;
+  // runs that were missed (the database busy, 9–10 Dec): the window reaches back to the last run's hour, up to a day
+  const cronHours = Number.isFinite(sinceMs) ? Math.min(24, Math.max(1, Math.ceil((nowMs - Math.floor(sinceMs / hourMs) * hourMs) / hourMs))) : 1;
   const [crash, sync, cron, sent, ai] = await Promise.all([
     db.from('activity_log').select('id, actor').eq('action', 'app.crash').gte('at', since).limit(500),
     db.from('woo_sync_log').select('id, at, kind, entity, action, detail').eq('result', 'error').gte('at', since).order('at', { ascending: true }).limit(500),
-    db.rpc('dev_cron_health', { p_hours: 1 }),
+    cronDue ? db.rpc('dev_cron_health', { p_hours: cronHours }) : Promise.resolve({ data: null, error: null }),
     db.from('cs_messages').select('id').eq('delivery', 'failed').gte('created_at', since).limit(500),
     db.from('ai_runs').select('id').eq('status', 'error').gte('created_at', since).limit(500),
   ]);
@@ -917,9 +924,9 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
   // no room that minute, every job alike) is no fault of that job: one «قاعدة البيانات مشغولة» for the hour once it held BUSY_MIN minutes
   // (a one-minute blip says nothing — the jobs run again the next minute), and a fault per job for its own errors only
   const { jobs: J, busy } = cronSplit(isObj(cron.data) ? cron.data : null);
-  if (busy.minutes >= BUSY_MIN && busy.last && String(busy.last) >= since)
+  if (busy.minutes >= BUSY_MIN && busy.last && String(busy.last) >= cronSince)
     out.push({ id: 'fault:cron:busy:' + String(busy.first ?? busy.last).slice(0, 13), name: 'قاعدة البيانات', state: 'وجود عطل', n: busy.minutes, line: 'قاعدة البيانات كانت مشغولة ' + busy.minutes + ' دقيقة في آخر ساعة والمهام المجدولة ماقدرتش تبدأ — بترجع تشتغل لوحدها', entity: 'settings-activity' });
-  for (const j of J) if (j.real > 0 && j.realAt && String(j.realAt) >= since)
+  for (const j of J) if (j.real > 0 && j.realAt && String(j.realAt) >= cronSince)
     out.push({ id: 'fault:cron:' + String(j.name) + ':' + String(j.realAt).slice(0, 16), name: 'مهمة مجدولة', state: 'وجود عطل', n: j.real, line: 'المهمة المجدولة «' + String(j.name).slice(0, 40) + '» فشلت ' + j.real + ' مرة', entity: 'settings-activity' });
   const M = rows(sent);
   if (M.length) out.push({ id: 'fault:send:' + M[0].id, name: 'إرسال رسايل', state: 'وجود عطل', n: M.length, line: M.length + ' رسالة ماتبعتتش للعملاء', entity: 'cs-inbox' });
@@ -935,6 +942,8 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
 // by cs_wa_state.logout_at, which only cs-wa writes (the outage began at most WA_LOGOUT_MS after it), never by activity_log a member writes
 export const WA_DOWN_MS = 10 * 60 * 1000;
 export const WA_LOGOUT_MS = 10 * 60 * 1000;
+// the bridge says «I am alive» every 5 minutes on a proven line (0242 — every minute before): silent = more than three beats missed
+export const WA_SILENT_MS = 16 * 60 * 1000;
 export function waFaults(states: Json[], chans: Json[], nowMs: number): Ent[] {
   const out: Ent[] = []; const nameOf = (id: string) => String((chans.find((c) => String(c.id) === id) ?? {}).name || id);
   const qr = new Set(chans.filter((c) => c.kind === 'qr').map((c) => String(c.id)));
@@ -945,7 +954,7 @@ export function waFaults(states: Json[], chans: Json[], nowMs: number): Ent[] {
       const asked = Date.parse(String(s.logout_at ?? '')); if (Number.isFinite(asked) && down >= asked && down - asked <= WA_LOGOUT_MS) continue; // «فصل الرقم» from the system
       const why = s.status === 'logged_out' || s.status === 'qr' ? 'الرقم اتفك من «الأجهزة المرتبطة» — امسح الـ QR تاني من «خدمة العملاء › القنوات»' : 'افتح واتساب على الموبايل اللي عليه الرقم واتأكد إنه شغّال ومش محظور';
       out.push({ id: 'fault:wa:' + id + ':' + String(s.down_since).slice(0, 16), name: nameOf(id), state: 'وجود عطل', n: 1, line: '«' + nameOf(id) + '» فاصل من ' + Math.round((nowMs - down) / 60000) + ' دقيقة — ' + why, entity: 'cs-channels' });
-    } else if (s.status === 'connected' && Number.isFinite(seen) && nowMs - seen >= WA_DOWN_MS) {
+    } else if (s.status === 'connected' && Number.isFinite(seen) && nowMs - seen >= WA_SILENT_MS) {
       out.push({ id: 'fault:wa:' + id + ':silent:' + String(s.updated_at).slice(0, 16), name: nameOf(id), state: 'وجود عطل', n: 1, line: 'جسر واتساب مابيردّش من ' + Math.round((nowMs - seen) / 60000) + ' دقيقة — السيرفر اللي عليه «' + nameOf(id) + '» واقف؟', entity: 'cs-channels' });
     }
   }

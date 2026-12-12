@@ -18,14 +18,16 @@ export function liveLine({ Client, call, log, onPoke, onSignal = () => {}, now =
   const pr = proof();
   const up = () => { try { return Boolean(client && ch && ch.state === 'joined' && client.isConnected()); } catch { return false; } };
   const instant = () => up() && pr.ok(now());
-  const say = () => {
-    const on = instant(); if (on === said) return; said = on;
+  const say = (quiet = false) => {
+    const on = instant(); if (on === said) return; const was = said; said = on;
+    if (was === true && !on && !quiet) onPoke(null); // the line went off: every loop sleeping on 15 minutes picks its pace again now
     if (on) log.info('the instant line is on — the outbox is asked when the database says so'); else log.warn('the instant line is off — the outbox is asked every 3 s');
   };
   async function test() {
     if (!up()) { say(); return; }
-    const nonce = pr.ask();
+    const nonce = pr.ask(now());
     try { await call('poke', { nonce }); } catch (e) { log.warn({ status: e && e.status }, 'the line test was not sent'); }
+    const t = setTimeout(say, 61000); if (t && typeof t.unref === 'function') t.unref(); // no answer in a minute = off
   }
   function close() {
     const old = client; client = null; ch = null; pr.drop();
@@ -35,7 +37,7 @@ export function liveLine({ Client, call, log, onPoke, onSignal = () => {}, now =
   function set(next) {
     if (next && cfg && next.url === cfg.url && next.key === cfg.key && next.topic === cfg.topic) return;
     if (!next && !cfg) return;
-    close(); cfg = next || null; say(); onPoke(null);
+    close(); cfg = next || null; say(true); onPoke(null);
     if (!cfg) return;
     client = new Client(cfg.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: cfg.key } });
     ch = client.channel(cfg.topic, { config: { broadcast: { self: false, ack: false }, private: false } });
@@ -50,7 +52,7 @@ export function liveLine({ Client, call, log, onPoke, onSignal = () => {}, now =
     ch.subscribe((status) => {
       if (mine !== ch) return;
       if (status === 'SUBSCRIBED') { test(); return; }
-      pr.drop(); say(); onPoke(null); // dropped: every number goes back to asking every 3 s until the line proves itself again
+      pr.drop(); say(true); onPoke(null); // dropped: every number goes back to asking every 3 s until the line proves itself again
     });
   }
   const timer = timers.set(() => { if (cfg) { say(); test(); } }, testEveryMs);
@@ -58,7 +60,7 @@ export function liveLine({ Client, call, log, onPoke, onSignal = () => {}, now =
   return {
     set, instant, test,
     /** a reply the line did not announce: not trusted until its next test comes back (asked now) */
-    doubt() { pr.drop(); say(); onPoke(null); test(); },
+    doubt() { pr.drop(); say(true); onPoke(null); test(); },
     stop() { timers.clear(timer); close(); cfg = null; },
   };
 }

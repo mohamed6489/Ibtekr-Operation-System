@@ -3610,3 +3610,5 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **`0243`** (اتطبّق): `cron-log-trim` بيمسح أي تشغيلة أقدم من يومين فاشلة أو ناجحة (كانت الناجحة بس)، و`products_attrs_unread_idx` لـ `attrsBackfill`. اتأكد: `select count(*) from cron.job_run_details where coalesce(end_time, start_time) < now() - interval '2 days'` = 0 بعد الدقيقة 43.
 2. **`notify`**: «وجود عطل» بيقرا `dev_cron_health` في أول لفّة من كل ساعة بس (`faultsSince` — `cronDue` / `cronSince`).
 3. **الرجوع:** revert `notify`؛ الـ index والتنضيف مالهمش أثر على أي شاشة.
+
+**ومراجعة الـ PR (Graphify — 12 ديسمبر، الجسر 1.3.1):** (1) الخط اللي سكت: اختبار الخط اللي مارجعش في دقيقة بيقفل الخط (`proof` `lateMs`) وقفله بيصحّي كل اللوبات اللي نايمة 15 دقيقة (`say` ← `onPoke(null)`) — كان ممكن رسالة تستنى لحد 15 دقيقة؛ (2) `cs-wa` «campaign_next»: قراية الحملات اللي فشلت = خطأ (500) مش `idle`؛ (3) `notify`: فحص المهام بيرجع لساعة آخر تشغيلة مهما كانت (`p_hours` لحد 24) — لو التشغيلات فاتتها ساعات. النشر: `cs-wa` و`notify` من الفرع، والجسر `wa-bridge-13.tar.gz` بنفس الأمر (`… wa-bridge-13.tar.gz …`) و`"version":"1.3.1"`.

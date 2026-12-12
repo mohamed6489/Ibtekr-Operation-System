@@ -240,7 +240,7 @@ test('a poke names a number or brings the test back — anything else is nothing
   assert.deepEqual(pokeOf({ ch: 's:wa12' }), { state: 'wa12' }); assert.deepEqual(pokeOf({ ch: 'n' }), { numbers: true });
 });
 
-test('the outbox waits a minute on a proven line and wakes at a poke; a poke that came while it was busy ends the next wait at once', async () => {
+test('the outbox waits 15 minutes on a proven line and wakes at a poke; a poke that came while it was busy ends the next wait at once', async () => {
   assert.equal(outboxWaitMs(true, false), 15 * 60000, '0242: a proven line is asked every 15 minutes by itself'); assert.equal(outboxWaitMs(true, true), 3000, 'right after a send: the next one soon');
   assert.equal(outboxWaitMs(false, false), 3000, 'no proven line = every 3 s, as before'); assert.equal(outboxWaitMs(false, true), 3000);
   const w = waker();
@@ -260,6 +260,10 @@ test('the line is trusted only while its own test came back lately; a reply no p
   assert.equal(pr.got(n, 20), false, 'a nonce counts once');
   assert.equal(pr.ok(1011), false, 'the proof runs out');
   pr.got(pr.ask(), 2000); assert.equal(pr.ok(2001), true); pr.drop(); assert.equal(pr.ok(2001), false);
+  // a test that does not come back in lateMs: the line went silent — not trusted any more, even inside the ttl
+  const lp = proof({ ttlMs: 11 * 60000, lateMs: 60000 }); lp.got(lp.ask(0), 10); assert.equal(lp.ok(100), true);
+  lp.ask(300000); assert.equal(lp.ok(330000), true, 'a test on its way'); assert.equal(lp.ok(360000), false, 'no answer in a minute');
+  lp.ask(400000); assert.equal(lp.ok(361000), false, 'a second test keeps the first one\'s time');
   const reply = [{ id: 'm1', jid: 'x', text: 'رد' }]; const auto = [{ id: 'm2', jid: 'x', text: 'تلقائي', auto: true }];
   assert.equal(missedPoke({ why: 'time', instant: true, got: false, items: reply }), true);
   assert.equal(missedPoke({ why: 'poke', instant: true, got: false, items: reply }), false, 'it was announced');
@@ -336,6 +340,11 @@ test('the line: a poke wakes its number; junk wakes nobody; a drop, a silent lin
   x.at(1000 + 5 * 60000); x.tick(); await Promise.resolve(); assert.equal(x.line.instant(), true, 'one test late: still inside the proof');
   x.at(1000 + 11 * 60000 + 1); assert.equal(x.line.instant(), false, 'two tests late: asked every 3 s again');
   c.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.line.instant(), true, 'its test came back');
+  // a silent line (0242 — the loops now sleep 15 minutes): a test that did not come back in a minute turns it off and wakes every loop
+  x.pokes.length = 0; x.at(1000 + 20 * 60000); x.tick(); await Promise.resolve(); assert.equal(x.line.instant(), true, 'the test is on its way');
+  x.at(1000 + 21 * 60000 + 1); assert.equal(x.line.instant(), false, 'no answer in a minute');
+  x.tick(); await Promise.resolve(); assert.deepEqual(x.pokes, [null], 'every loop wakes and picks its pace again');
+  c.say({ ch: 't:' + x.calls.at(-1)[1].nonce }); assert.equal(x.line.instant(), true, 'proven again');
   // a reply no poke announced
   x.pokes.length = 0; const before = x.calls.length; x.line.doubt(); await Promise.resolve();
   assert.equal(x.line.instant(), false); assert.deepEqual(x.pokes, [null], 'every number picks its pace again'); assert.equal(x.calls.length, before + 1, 'and the line is tested now');

@@ -164,7 +164,7 @@ import { getState, logSync, setState, upsertRows } from '../_shared/db.js';
 import { readBalances as readDokanBalances } from '../_shared/dokan-balances.js';
 import { PAY_STATUSES, orderCreateInput, orderPayable, payUrl, wooOrderBody } from '../_shared/woo-order-create.js';
 import { secretOf, vaultEnv } from '../_shared/secrets.js';
-import { trackRun } from '../_shared/bosta-track.ts';
+import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
@@ -2588,8 +2588,14 @@ async function bostaTrack(run: Run, args: Json, fetchFn: typeof fetch) {
   let r: Json;
   try { r = await trackRun(run.db, (ids) => bostaCall(fetchFn, key, 'POST', BOSTA_API + '/deliveries/woocommerce-data', { deliveriesIds: ids }), { source: 'pull', now: run.now(), only }) as Json; }
   catch (e) { await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_track', result: 'error', detail: { reason: 'unreachable' } }); throw e; }
-  await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_track', result: String(r.result), detail: { ...(r.counts as Json), ...(r.reason ? { reason: r.reason } : {}), ...((r.unknown as string[]).length ? { unknown: r.unknown } : {}) } });
-  return json(200, { action: 'bosta_track', ...r });
+  // task 5 (decision 12): the delivered shipments' net in «حساب بوسطة» — Bosta's own collection and fees, one GET each (moneyRun)
+  let money: Json = { result: 'skipped' };
+  if (r.result === 'ok' && !only) {
+    try { money = await moneyRun(run.db, (id) => bostaCall(fetchFn, key, 'GET', BOSTA_API + '/deliveries/business/' + encodeURIComponent(id), undefined)) as Json; }
+    catch { money = { result: 'error' }; }
+  }
+  await logSync(run.db, { kind: 'sync', direction: 'in', entity: 'order', entity_id: null, action: 'bosta_track', result: String(r.result), detail: { ...(r.counts as Json), ...(r.reason ? { reason: r.reason } : {}), ...((r.unknown as string[]).length ? { unknown: r.unknown } : {}), money: { result: money.result, ...((money.counts as Json) ?? {}) } } });
+  return json(200, { action: 'bosta_track', ...r, money });
 }
 
 // bosta_probe { ids? } — the tracking's first step (Safwat 7 Dec, task 1 of the shipping plan): Bosta's answers for a few deliveries,

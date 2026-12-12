@@ -290,6 +290,27 @@
     for (const c of list) byCategory[c] = { amount: amounts[c], share: total === 0 ? 0 : amounts[c] / total };
     return { total, byCategory };
   }
+  // Safwat 12 Dec (docs/superpowers/plans/2026-12-12-returns-split.md decision 7): «مصاريف مستردة» — what Ibtekr paid for a maker up front
+  // (a deposit, transport, another debt — his open moves, openOf) and his balance does not cover yet: the part of his open moves his net
+  // is below zero by. It is an expense now and shrinks by itself as his balance covers it (the next settlement deducts it from him).
+  const RECOVERABLE = 'مصاريف مستردة';
+  function recoverables(vendors) {
+    const rows = [];
+    for (const v of vendors || []) {
+      const open = Math.max(0, openOf(v)); const short = Math.max(0, -round2(Number(v.balance) || 0)); const amount = round2(Math.min(open, short));
+      if (amount > 0) rows.push({ id: v.id, name: v.name, open: round2(open), balance: round2(Number(v.balance) || 0), dokan: v.dokanBalance == null ? null : round2(Number(v.dokanBalance) || 0), amount });
+    }
+    rows.sort((a, b) => b.amount - a.amount || String(a.name).localeCompare(String(b.name), 'ar'));
+    return { total: round2(rows.reduce((t, r) => t + r.amount, 0)), rows };
+  }
+  // the category totals with «مصاريف مستردة» added (its amount now) — the shares again over the new total
+  function withRecoverable(tot, amount) {
+    const a = round2(Number(amount) || 0); if (!(a > 0)) return tot;
+    const total = round2(tot.total + a); const byCategory = {};
+    for (const c of Object.keys(tot.byCategory)) byCategory[c] = { amount: tot.byCategory[c].amount, share: total === 0 ? 0 : tot.byCategory[c].amount / total };
+    byCategory[RECOVERABLE] = { amount: a, share: total === 0 ? 0 : a / total, now: true };
+    return { total, byCategory };
+  }
   function sortVendors(list, key, dir) {
     const sign = dir === 'asc' ? 1 : -1;
     return list.map((v, i) => [v, i]).sort((a, b) => sign * (a[0][key] - b[0][key]) || a[1] - b[1]).map((p) => p[0]);
@@ -524,7 +545,7 @@
     parseDate, formatDateNumeric, dateFmt, formatDateLong, rangeLabel, monthName, presetRange, monthMatrix, addDays,
     validateExpense, validateVendorMovement, validateAccountMovement, BEN_KINDS, validateMoneyAccount, overdraftOf,
     movementLog, SUB_NAMES, SUB_ALERTS, AD_PLATFORMS, REFUND_REASONS, validateExpenseCategory, subAlertDays, validateSubscription, subsDue, daysBetweenIso,
-    categoryTotals, sortVendors, applyVendorMovement, vendorSummary, applyAccountMovement, deriveAccounts, deriveVendors, potential, createEventLog,
+    categoryTotals, RECOVERABLE, recoverables, withRecoverable, sortVendors, applyVendorMovement, vendorSummary, applyAccountMovement, deriveAccounts, deriveVendors, potential, createEventLog,
   });
 });
 

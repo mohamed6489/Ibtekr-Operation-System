@@ -227,13 +227,18 @@ export const MIX = Object.freeze({ music: 35, voice: 100, clips: 60 });
  */
 // the campaign's sound (video tools decision 8): o.native — «صوت الموديل نفسه», no voice-over mixed in; o.silent — «تعليق مصري
 // (ElevenLabs) فوق مقاطع صامتة», the clips muted under the voice-over
+// o.local (Safwat 7 Dec — a video of another tool than Magnific, cut on our own server): each job by its file in bucket marketing
+// (its path) instead of its Magnific creation — a voice-over or music there still says a Magnific mix is wanted (steps)
 export function mixPlan(jobs, scenes, method, o = {}) {
-  const L = (Array.isArray(jobs) ? jobs : []).filter((j) => isObj(j) && j.status === 'done' && j.creation_ref);
-  const clips = method === 'chained' || method === 'full' ? L.filter((j) => j.kind === 'clip' && j.scene == null).slice(-1).map((j) => j.creation_ref)
-    : (Array.isArray(scenes) ? scenes : []).map((_, k) => { const c = L.filter((j) => j.kind === 'clip' && j.scene === k).pop(); return c ? c.creation_ref : null; });
+  const local = !!(o && o.local); const idOf = (j) => (local ? (typeof j.path === 'string' && j.path ? j.path : null) : j.creation_ref);
+  const L = (Array.isArray(jobs) ? jobs : []).filter((j) => isObj(j) && j.status === 'done' && idOf(j));
+  const clips = method === 'chained' || method === 'full' ? L.filter((j) => j.kind === 'clip' && j.scene == null).slice(-1).map(idOf)
+    : (Array.isArray(scenes) ? scenes : []).map((_, k) => { const c = L.filter((j) => j.kind === 'clip' && j.scene === k).pop(); return c ? idOf(c) : null; });
   if (!clips.length || clips.some((c) => !c)) return { error: 'clips' };
-  const voice = o && o.native ? null : L.filter((j) => j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')).pop();
-  const music = L.filter((j) => j.kind === 'music' || (j.kind === 'upload' && j.data && j.data.role === 'music')).pop();
+  // the voice-over and music that count: done ones (a local plan sees them whatever their file — they are mixed on Magnific)
+  const M = local ? (Array.isArray(jobs) ? jobs : []).filter((j) => isObj(j) && j.status === 'done' && (j.creation_ref || j.path)) : L;
+  const voice = o && o.native ? null : M.filter((j) => j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')).pop();
+  const music = M.filter((j) => j.kind === 'music' || (j.kind === 'upload' && j.data && j.data.role === 'music')).pop();
   const steps = []; if (clips.length > 1) steps.push('concat'); if (voice) steps.push('voice'); if (music) steps.push('music');
   return { clips, voice: voice ? voice.creation_ref : null, music: music ? music.creation_ref : null, steps, ...(o && o.silent && voice ? { silent: true } : {}) };
 }

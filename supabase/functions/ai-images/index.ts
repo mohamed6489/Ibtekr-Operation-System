@@ -263,6 +263,16 @@ async function download(db: Db, bucket: string, path: string): Promise<Ref | nul
   const url = typeof sg?.signedUrl === 'string' && /^https:\/\//.test(sg.signedUrl) ? sg.signedUrl : null;
   return { bytes, mime: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg', url };
 }
+// a campaign's stored video or audio file (a clip, a cut, a voice-over): up to MAX_VIDEO_BYTES, its type from its name — download() is
+// the image one (12 MB, an image type): a 10 s Higgsfield clip of 14 MB was taken as missing («ولّد كل المشاهد الأول» — Safwat 12
+// Dec), and a clip put on Magnific for a mix went up as «image/jpeg»
+async function downloadVideo(db: Db, bucket: string, path: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const { data, error } = await db.storage.from(bucket).download(path);
+  if (error || !data || (typeof data.size === 'number' && data.size > MAX_VIDEO_BYTES)) return null;
+  const bytes = new Uint8Array(await data.arrayBuffer()); if (!bytes.length || bytes.length > MAX_VIDEO_BYTES) return null;
+  const ext = path.split('.').pop()!.toLowerCase();
+  return { bytes, mime: (Object.entries(MEDIA_EXT as Record<string, string>).find(([, e]) => e === ext) ?? ['video/mp4'])[0] };
+}
 async function upload(db: Db, bucket: string, path: string, img: { bytes: Uint8Array; mime: string }) {
   const { error } = await db.storage.from(bucket).upload(path, img.bytes, { contentType: img.mime, upsert: false });
   return error ? null : { bucket, path };
@@ -2729,15 +2739,15 @@ async function videoAssemble(deps: Deps, who: Who, args: Json) {
   if (!onMagnific) {
     const local = mixPlan(jobs, scenes, p.method, { ...sound, local: true });
     if ('error' in local) return json(409, { error: 'clips' });
-    if (!local.steps.includes('voice') && !local.steps.includes('music')) return await localCut(deps, who, req, p, local);
+    if (!local.steps.includes('voice') && !local.steps.includes('music')) return await localCut(deps, who, req, p, local, jobs);
   }
   const bridge = deps.bridge; if (!bridge) return json(503, { error: 'not_configured', configured: false });
   let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
   if (!onMagnific) { // the clips go up to Magnific now (the mix is made there) — each kept on its job for the next time
     try {
       for (const j of jobs.filter((x) => x.kind === 'clip' && x.status === 'done' && !x.creation_ref && typeof x.path === 'string')) {
-        const f = await download(deps.db, MKT_BUCKET, j.path); if (!f) continue;
-        const ref = await bridgeUploadBytes(deps, token, f.bytes, f.mime || 'video/mp4', partOf(j) + '-' + req.piece + '.mp4');
+        const f = await downloadVideo(deps.db, MKT_BUCKET, j.path); if (!f) continue;
+        const ref = await bridgeUploadBytes(deps, token, f.bytes, f.mime, partOf(j) + '-' + req.piece + '.mp4');
         await deps.db.from('mkt_video_jobs').update({ creation_ref: ref, updated_at: deps.now() }).eq('id', j.id);
       }
     } catch (e) { return bridgeFail(e); }
@@ -2764,21 +2774,26 @@ async function videoAssemble(deps: Deps, who: Who, args: Json) {
   });
 }
 // the cut on our own server (Safwat 7 Dec): the clips' files from bucket marketing in scene order, one after the other (concatMp4 — a
-// remux, nothing re-encoded), the video kept as the piece's final one; one clip with nothing to mix over it = that clip is the video
-async function localCut(deps: Deps, who: Who, req: Json, p: Json, plan: Json) {
+// remux, nothing re-encoded), the video kept as the piece's final one; one clip with nothing to mix over it (a «فيديو كامل») = that
+// clip is the video — its file not even read
+async function localCut(deps: Deps, who: Who, req: Json, p: Json, plan: Json, jobs: Json[] = []) {
   return await videoRun(deps, who, videoLabel(p, 'التجميع'), async () => {
-    const files: Uint8Array[] = [];
-    for (const path of plan.clips as string[]) { const f = await download(deps.db, MKT_BUCKET, path); if (!f) throw new ProviderError('ai_error', null, 'clips'); files.push(f.bytes); }
-    let bytes: Uint8Array;
-    try { bytes = concatMp4(files); } catch { throw new ProviderError('ai_error', null, 'concat'); }
-    if (bytes.length > MAX_VIDEO_BYTES) throw new ProviderError('ai_error', null, 'concat');
-    let path: string = plan.clips[0];
-    if (files.length > 1) {
+    const clips = plan.clips as string[]; let path: string = clips[0]; let size: number | null;
+    if (clips.length === 1) {
+      const src = jobs.find((j) => j.kind === 'clip' && j.status === 'done' && j.path === path); if (!src) throw new ProviderError('ai_error', null, 'clips');
+      size = src.bytes == null ? null : Number(src.bytes);
+    } else {
+      const files: Uint8Array[] = [];
+      for (const c of clips) { const f = await downloadVideo(deps.db, MKT_BUCKET, c); if (!f) throw new ProviderError('ai_error', null, 'clips'); files.push(f.bytes); }
+      let bytes: Uint8Array;
+      try { bytes = concatMp4(files); } catch { throw new ProviderError('ai_error', null, 'concat'); }
+      if (bytes.length > MAX_VIDEO_BYTES) throw new ProviderError('ai_error', null, 'concat');
       path = videoPath(req.campaignId, req.piece, 'cut', stamp(deps), 'mp4');
       const { error } = await deps.db.storage.from(MKT_BUCKET).upload(path, bytes, { contentType: 'video/mp4', upsert: false });
       if (error) throw new Error('storage');
+      size = bytes.length;
     }
-    const job = await newJob(deps, who, req, { kind: 'assemble', status: 'done', path, bytes: bytes.length, done_at: deps.now(), data: { chain: files.length > 1 ? ['concat'] : [], step: 0, plan, final: true, local: true } });
+    const job = await newJob(deps, who, req, { kind: 'assemble', status: 'done', path, bytes: size, done_at: deps.now(), data: { chain: clips.length > 1 ? ['concat'] : [], step: 0, plan, final: true, local: true } });
     if (!job) throw new Error('db mkt_video_jobs');
     return { job: jobView(job) };
   });

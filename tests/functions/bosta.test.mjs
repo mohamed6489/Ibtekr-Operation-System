@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bostaKey, codOf, phoneOf, cityOf, describe, metaOf, deliveryOf, createdOf, foundOf, trackingOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_API } from '../../supabase/functions/_shared/bosta.js';
+import * as B from '../../supabase/functions/_shared/bosta.js';
 
 const NAMES = { 'EG-01': 'Cairo', 'EG-25': 'Giza', 'EG-06': 'El Kalioubia' };
 
@@ -228,4 +229,14 @@ test('tracking: statesOf / trackStep / hookUrlOf / hookIdsOf', async () => {
   assert.deepEqual(hookIdsOf({ _id: 'd1', trackingNumber: 7001, data: { deliveryId: 'd2' } }), { ids: ['d1', 'd2'], tracking: ['7001'] });
   assert.deepEqual(hookIdsOf({ _id: 'bad id!' }), { ids: [], tracking: [] });
   assert.deepEqual(hookIdsOf(null), { ids: [], tracking: [] });
+});
+
+test('moneyOf (shipping plan task 5): Bosta\'s own cod and shipmentFees of a delivered shipment — anything else waits', () => {
+  assert.deepEqual(B.moneyOf({ success: true, data: { cod: 1550, shipmentFees: 122.5, state: { value: 'Delivered' } } }), { cod: 1550, fees: 122.5 });
+  assert.deepEqual(B.moneyOf({ data: { shipmentFees: 110.824, state: { value: 'Delivered' } } }), { cod: 0, fees: 110.82 }, 'no cod = a prepaid order');
+  assert.equal(B.moneyOf({ data: { cod: 300, state: { value: 'Delivered' } } }), null, 'no fees = waits');
+  assert.equal(B.moneyOf({ data: { cod: 300, shipmentFees: 90, state: { value: 'Returned to business' } } }), null, 'a return is never counted');
+  assert.equal(B.moneyOf({ data: { cod: '300', shipmentFees: 90, state: { value: 'Delivered' } } }), null);
+  assert.equal(B.moneyOf({ data: { cod: -1, shipmentFees: 90, state: { value: 'Delivered' } } }), null);
+  assert.equal(B.moneyOf(null), null);
 });

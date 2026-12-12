@@ -88,3 +88,17 @@ test('the admin\'s default read against the catalog, and a piece\'s pick: its ow
   assert.deepEqual(J(I.pickOf({ tool: 'gemini', model: 'gemini-2.5-flash-image' }, md)), { tool: 'gemini', model: 'gemini-2.5-flash-image', res: '2k', type: 'ref' });
   assert.equal(I.pickOf({ model: 'x' }, { model: 'imagen-nano-banana-2' }), null);
 });
+
+// Safwat 12 Dec (the flows' test on the live site — «اي مشكلة تظهر ف اي فلو صلحها»): a campaign opened on «المراجعة» before Magnific's
+// live list landed named — and «تعديل» priced — the seed's first model, not the one picked. The pick is the model picked, in or out of
+// the list: before the list lands, and gone from it (the server then refuses it — 409 model_gone — never another model)
+test('a piece\'s pick keeps the model picked — before the live list lands, in it, and gone from it; never the list\'s first in its place', () => {
+  const X = load();
+  const md = (model) => ({ tool: 'magnific', model, res: '2k', type: 'ref' });
+  assert.equal(X.pickOf({}, md('imagen-nano-banana-9')).model, 'imagen-nano-banana-9'); // before the list: kept, not the seed's first
+  X.setLive('magnific', [{ slug: 'imagen-nano-banana-9', name: 'Google Nano Banana 9', tool: 'text-to-image', supportsReferences: true, referenceTypes: ['image'], aspectRatios: ['4:5'], resolutions: ['2k'] }]);
+  assert.equal(X.pickOf({}, md('imagen-nano-banana-9')).model, 'imagen-nano-banana-9'); // in the list
+  assert.equal(X.pickOf({}, md('imagen-gone-9')).model, 'imagen-gone-9'); // gone from it: still the one picked (the server refuses it)
+  assert.equal(X.pickOf({ tool: 'openai', model: 'gpt-image-0' }, md('imagen-nano-banana-9')).model, 'gpt-image-0'); // a piece's own, the same
+  assert.equal(X.pickOf({}, { tool: 'magnific', model: '', type: 'ref' }).model, 'imagen-nano-banana-9'); // none picked: the list's first
+});

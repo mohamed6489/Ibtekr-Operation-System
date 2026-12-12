@@ -480,8 +480,11 @@
   // (IBImageTools.framePickOf — the server's imagePickOf the same); the Space / an old tool = null, the old image API as before
   const fpick = (p) => { const I = ITL(); if (!I || !I.framePickOf || p.kind !== 'فيديو') return null; const vt = vtool(); return vt && vt === vmedia().tool ? I.framePickOf(vt, ((camp.w || {}).media || {}).post) : null; }; // the campaign's own tool (the server's campaignTool own)
   // a frame's button: on the video's tool its price asked of the tool (`imgs` images), else the old credits (W.cost per frame)
-  const fbtn = (label, p, k, imgs, run, attrs, disabled, credits) => (fpick(p) ? icostBtn(label, p, k, imgs, run, attrs, disabled)
+  // Safwat 12 Dec (the type × tool test): a video on the Space has its frames made on the Space with it («ابعت لـ Magnific») — no «ولّد»
+  // here: it went to the image API on its credits (the old model) and the Space made them again (the server refuses it too — 409 space)
+  const fbtn = (label, p, k, imgs, run, attrs, disabled, credits) => (videoOnSpace(p) ? null : fpick(p) ? icostBtn(label, p, k, imgs, run, attrs, disabled)
     : costBtn(label, credits != null ? credits : imgs * W.cost('scene', p, IMGM()), run, attrs, null, disabled));
+  const spaceFrames = (p) => (videoOnSpace(p) ? h('span', { class: 't-small help', 'data-cw-frames-space': p.id }, 'الصور دي بتتعمل على الـ Space مع الفيديو — «ابعت لـ Magnific» فوق، وبعدها «هات النتائج»') : null);
   const icostBtn = (label, p, slide, n, run, attrs, disabled, pano) => Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: label + (camp.test ? '‏ · اختبار' : ''), attrs, disabled: !!disabled || !can().create, onClick: () => ipay(p, slide, label, n, run, pano) });
   // a generation the tool had not finished within its request (decision 15): «هات الصورة» asks it again, nothing spent twice
   const pendKey = (slide) => (slide == null ? 'p' : slide === 'pano' ? 'pano' : String(slide));
@@ -739,7 +742,14 @@
   const mediaOf = (p) => { const w = camp.w || {}; const m = w.media || {}; return p.kind === 'بوست' ? m.post : p.kind === 'كاروسيل' ? m.carousel : p.kind === 'ملف إضافي' ? w.extra : null; };
   const onSpace = (p) => { const m = p.kind === 'فيديو' ? null : mediaOf(p); if (!m) return false; const x = ipick(p); if (x) return x.tool === 'space'; return m.model === W.SPACE_IMG && imgSpaceOk(); }; // phase ي2: the Space a tool of IBImageTools
   const sceneOnSpace = (p, s) => !!VTL() && !!VTS.r && spick(p, s).tool === 'space';
-  const mgCount = () => camp.pieces.reduce((n, p) => n + (p.kind === 'فيديو' ? (p.scenes || []).filter((s) => sceneOnSpace(p, s)).length : onSpace(p) ? (p.kind === 'كاروسيل' ? 1 + (p.slides || []).length : 1) : 0), 0);
+  // Safwat 12 Dec (the type × tool test): a send takes what is still missing (the server's spaceTodo) — the images with none yet first,
+  // every one again when each has its image (a new round); `part` = some are there and some go
+  const mgImgs = () => { const has = []; camp.pieces.forEach((p) => {
+    if (p.kind === 'فيديو') { (p.scenes || []).forEach((s) => { if (sceneOnSpace(p, s)) has.push(!!s.img); }); return; }
+    if (!onSpace(p)) return; has.push(!!p.img); if (p.kind === 'كاروسيل') (p.slides || []).forEach((s) => has.push(!!(s && s.img)));
+  }); return has; };
+  const mgTodo = () => { const has = mgImgs(); const miss = has.filter((x) => !x).length; return { n: miss || has.length, all: has.length, part: miss > 0 && miss < has.length }; };
+  const mgCount = () => mgTodo().n;
   // the bar shows only when something chose the Space (Safwat 6 Dec — «هنظهره ف حالة واحدة بس لو المستخدم اختار ماكنفيج من غير كريديت»)
   const videoOnSpace = (p) => p.kind === 'فيديو' && !!VTL() && !!VTS.r && (vtool() === 'space' || (p.scenes || []).some((s) => s.pick && s.pick.tool === 'space'));
   const spaceChosen = () => (camp.pieces || []).some((p) => (p.kind === 'فيديو' ? videoOnSpace(p) : onSpace(p)));
@@ -754,11 +764,11 @@
     if (camp.id !== cid) { if (r.ok) K.toast('اتبعتت قطع الكامبين لـ Magnific — افتحها من «آخر الشغل» عشان تجيب النتايج', 'success'); return; } // another campaign is open now: its own bar is untouched
     camp.mgBusy = null;
     if (!r.ok) { if (r.code === 'not_linked' || r.reason === 'not_configured') camp.mgLinked = false; K.toast(r.message, 'error'); R(); return; }
-    camp.mgLinked = true; camp.mg = { url: r.url, n: r.targets, at: new Date().toISOString() }; persist(0);
+    camp.mgLinked = true; camp.mg = { url: r.url, n: r.images != null ? r.images : r.targets, at: new Date().toISOString() }; persist(0);
     R();
     // Safwat 12 Dec (the flows' test): a test campaign sends nothing to Magnific (the server's testSpaceSend) — said so, no «افتح الـ Space»
-    if (r.test || camp.test) { K.toast('اختبار — مفيش حاجة اتبعتت لـ Magnific: ' + imgsTxt(r.targets) + (r.videos ? ' و' + K.n0(r.videos) + ' مشهد فيديو' : '') + ' اتسجلوا، و«هات النتائج من Magnific» بيجيب نتايج محاكاة', 'success'); return; }
-    K.toast('اتبعت ' + imgsTxt(r.targets) + ' لـ Magnific' + (r.refs ? ' بـ ' + imgsTxt(r.refs).replace(/^صورة واحدة$/, 'صورة') + ' مرجعية' : '') + (r.videos ? ' و' + K.n0(r.videos) + ' مشهد فيديو' : '') + (r.left ? ' — ' + imgsTxt(r.left) + ' زيادة ما دخلتش الفلو' : '') + ' في فلو جديد — افتح الـ Space ودوس تشغيل، وبعدها «هات النتائج من Magnific»', 'success');
+    if (r.test || camp.test) { K.toast('اختبار — مفيش حاجة اتبعتت لـ Magnific: ' + sentTxt(r) + ' اتسجلوا، و«هات النتائج من Magnific» بيجيب نتايج محاكاة', 'success'); return; }
+    K.toast('اتبعت ' + sentTxt(r) + ' لـ Magnific' + (r.refs ? ' بـ ' + imgsTxt(r.refs).replace(/^صورة واحدة$/, 'صورة') + ' مرجعية' : '') + (r.left ? ' — ' + imgsTxt(r.left) + ' زيادة ما دخلتش الفلو' : '') + ' في فلو جديد — افتح الـ Space ودوس تشغيل، وبعدها «هات النتائج من Magnific»', 'success');
   }
   async function mgFetch() {
     if (camp.mgBusy || !can().create || !camp.id) return;
@@ -786,11 +796,14 @@
   // buttons, and what goes to the Space said by the campaign's video tool: the scenes' clips only for «Magnific (الـ Space)» (the
   // server's rule — video tools decision 13); another tool makes them itself, the Space takes the scenes' images
   const imgsTxt = (n) => (n === 1 ? 'صورة واحدة' : n === 2 ? 'صورتين' : n >= 3 && n <= 10 ? K.n0(n) + ' صور' : K.n0(n) + ' صورة');
+  const clipsTxt = (n) => (n === 1 ? 'مقطع فيديو' : n === 2 ? 'مقطعين فيديو' : n >= 3 && n <= 10 ? K.n0(n) + ' مقاطع فيديو' : K.n0(n) + ' مقطع فيديو');
+  // what a send took (Safwat 12 Dec): the images and the clips apart — a «فيديو كامل»'s clip is no image, a scene's clip goes with its frame
+  const sentTxt = (r) => { const im = r.images != null ? r.images : r.targets; return [im ? imgsTxt(im) : '', r.videos ? clipsTxt(r.videos) : ''].filter(Boolean).join(' و') || imgsTxt(0); };
   // the bar's own read of the account first; before it lands, the video tools' list (the same account — read again when it changes)
   const mgLinkedNow = () => (camp.mgLinked != null ? camp.mgLinked : VTS.r ? (VTS.r.linked || []).includes('magnific') : null);
   function magnificBar() {
     if (!can().create || !MK() || !MK().magnificSend || !spaceChosen()) return null;
-    mgStatus(); const mg = camp.mg; const n = mgCount(); const busy = camp.mgBusy;
+    mgStatus(); const mg = camp.mg; const todo = mgTodo(); const n = todo.n; const busy = camp.mgBusy;
     const url = mg && typeof mg.url === 'string' && /^https:\/\//.test(mg.url) ? mg.url : null;
     const on = mgLinkedNow(); const state = on === true ? 'on' : on === false ? 'off' : 'loading';
     const clips = (camp.pieces || []).some(videoOnSpace);
@@ -804,10 +817,10 @@
         step(3, 'هات النتائج', 'بتتحط على قطعها هنا' + (clips ? ' — الصور والكاروسيل ومقاطع الفيديو' : ''))),
       state === 'off' ? U.InlineNote({ kind: 'warning', children: h('span', { 'data-cw-mg-unlinked': '' }, 'حساب Magnific مش مربوط — ' + (isAdmin() ? 'اربطه' : 'الأدمن بيربطه') + ' من «الإعدادات › الربط بالمنصات»، وأول ما يتربط هيبان هنا «مربوط».') }) : null,
       h('div', { class: 'acts-inline start' },
-        Button({ size: 'sm', icon: 'upload', label: busy === 'send' ? 'بنبعت…' : mg ? 'ابعت تاني لـ Magnific' : 'ابعت لـ Magnific', disabled: !!busy || !n, attrs: { 'data-cw-mg-send': '', title: 'كل صور الكامبين (' + imgsTxt(n) + ') ببرومبتاتها وصورها المرجعية' }, onClick: mgSend }),
+        Button({ size: 'sm', icon: 'upload', label: busy === 'send' ? 'بنبعت…' : mg ? 'ابعت تاني لـ Magnific' : 'ابعت لـ Magnific', disabled: !!busy || !n, attrs: { 'data-cw-mg-send': '', title: todo.part ? 'الناقص بس (' + imgsTxt(n) + ') — اللي ليه صورة بيفضل زي ما هو' : 'كل صور الكامبين (' + imgsTxt(n) + ') ببرومبتاتها وصورها المرجعية' }, onClick: mgSend }),
         url ? h('a', { class: 'btn btn-default sm', href: url, target: '_blank', rel: 'noopener', 'data-cw-mg-open': '' }, 'افتح الـ Space ↗') : null,
         mg ? Button({ size: 'sm', icon: 'download', label: busy === 'fetch' ? 'بنجيب…' : 'هات النتائج من Magnific', disabled: !!busy, attrs: { 'data-cw-mg-fetch': '' }, onClick: mgFetch }) : null,
-        h('span', { class: 't-small help', 'data-cw-mg-state': mg ? String(mg.n || 0) : '0' }, U.num(mg ? 'اتبعت ' + imgsTxt(mg.n || 0) + (mg.at ? ' · ' + dayLabel(String(mg.at).slice(0, 10)) : '') + ' — لو غيّرت الكلام ابعت تاني' : n ? imgsTxt(n) + ' في الكامبين' : 'مفيش صور لسه'))));
+        h('span', { class: 't-small help', 'data-cw-mg-state': mg ? String(mg.n || 0) : '0' }, U.num(mg ? 'اتبعت ' + imgsTxt(mg.n || 0) + (mg.at ? ' · ' + dayLabel(String(mg.at).slice(0, 10)) : '') + (todo.part ? ' — «ابعت تاني» بيبعت الناقص بس (' + imgsTxt(n) + ')' : ' — لو غيّرت الكلام ابعت تاني') : n ? imgsTxt(n) + ' في الكامبين' : 'مفيش صور لسه'))));
   }
   // ===== the campaign's video tool (docs/superpowers/plans/2026-11-30-video-tools.md, phase A — Safwat 30 Nov: «اقدر احدد الtool اللي
   // هستخدمها في انشاء الفيديوهات اللي هي بتبقي مربوطة مسبقا ب api او mcp») =====
@@ -918,14 +931,15 @@
     return s.img ? { from: 'frame', list: [{ t: 'file', path: s.img }] } : { from: 'none', list: [] };
   }
   // a piece built (the domain's rule) with the campaign video's own files counted as references (phase ح)
-  const isBuilt = (p) => W.built(p, { refs: (vmedia().use || []).filter(isRef).length });
+  const isBuilt = (p) => W.built(p, { refs: (vmedia().use || []).filter(isRef).length, space: videoOnSpace(p) });
   // what a scene still lacks for its way (decision 42) — said under the build step's pieces (the review stays shut till it is there) and by
   // «ولّد» before anything is asked: a linked tool for the way, its frame, its end frame, its references, its video, its words; null = ready
   function sceneMiss(p, s, k, inBuild) {
     const V = VTL(); const x = spick(p, s); const nd = sneeds(p, s); const at = 'المشهد ' + (k + 1);
     if (V && VTS.r && (!x.tool || !V.supports(x.tool, x.model, x.way))) return at + ': مفيش أداة مربوطة بتعمل «' + typeName() + '» — غيّر «نوع الفيديو» أو اربط أداة';
+    if (nd.img && !s.img && videoOnSpace(p)) return at + ': صورته بتيجي من الـ Space — «ابعت لـ Magnific» وبعدها «هات النتائج»';
     if (nd.img && !s.img) return at + (vtype() === 'chain' && k > 0 ? ' بيبدأ من نهاية المشهد ' + k + ' — ولّد أو ارفع صورة نهاية المشهد ' + k + ' (أو «ارفع صورة البداية»)' : ' محتاج صورته الأول — «توليد صورة المشهد» أو «ارفع صورة المشهد»');
-    if (nd.end && !s.end) return at + ' محتاج صورة نهايته — «توليد صورة النهاية» أو «ارفع صورة النهاية»';
+    if (nd.end && !s.end && !videoOnSpace(p)) return at + ' محتاج صورة نهايته — «توليد صورة النهاية» أو «ارفع صورة النهاية»';
     if (nd.refs) { const min = Math.max(1, V && x.tool ? V.refsMin(x.tool, x.model) : 1); if (srefs(p, s).list.length < min) return at + ' محتاج ' + (min > 1 ? K.n0(min) + ' صور مرجعية' : 'صورة مرجعية واحدة') + ' على الأقل — ضيفها في «الصور المرجعية» تحت المشهد' + (inBuild ? '' : ' في «البناء»'); }
     if (nd.src && !(s.src && s.src.path)) return at + ' محتاج ' + (SRC_L[x.way] || 'فيديو') + ' — ارفعه أو اختاره تحت المشهد' + (inBuild ? '' : ' في «البناء»');
     if (x.way === 'text' && !String(s.idea || '').trim()) return at + ' من وصفه بس — اكتب «فكرة المشهد» الأول';
@@ -1450,7 +1464,7 @@
           h('div', { class: 'cw-total', 'data-cw-total': p.id }, h('span', { class: 't-label' }, 'مدة الفيديو'), h('b', null, K.n0(total) + ' ث'),
             pending ? h('small', { 'data-cw-replan': '' }, 'العدد اتغيّر — «وزّع المشاهد تاني»') : sc.length && !sc.every((x) => Number(x.d) === Number(sc[0].d)) ? h('small', null, 'المشاهد مددها مختلفة') : null)),
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'وزّع المشاهد تاني' : 'توليد المشاهد', async () => { const a = await window.IBAIAsk({ title: sc.length ? 'وزّع المشاهد تاني بالـ AI' : 'توليد المشاهد بالـ AI', intro: 'فكرة كل مشهد والكلام اللي على الشاشة وحركة الكاميرا' + (p.voice && p.voice.mode === 'ai' ? ' ونص الفويس.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتقسم الفيديو ' + K.n0(p.scenes.length) + ' مشاهد — ولّد صورة كل مشهد', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), allN ? fbtn('ولّد صور كل المشاهد', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }, false, allN) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), spaceFrames(p), allN ? fbtn('ولّد صور كل المشاهد', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }, false, allN) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
   }
   // ===== phase ط2 — «فيديو كامل» (Safwat 6 Dec — «فيديو كامل "من غير ما ارفع مشاهد" … يديني الاول ستوري بورد شيت»; decisions 69–72) =====
   // the storyboard = the piece's scenes (a shot each: its moment, its camera, the words on the screen, its frame); approved = p.board.ok
@@ -1520,7 +1534,7 @@
           U.Select({ id: 'b-' + p.id + '-fd', label: 'مدة الفيديو', value: String(dur), search: false, options: durs.map((d) => ({ value: String(d), label: d + ' ث' })), onChange: (v) => { p.dur = Number(v); p.assembled = false; p.video = null; p.approved = false; persist(); R(); } })),
         lost ? U.InlineNote({ kind: 'warning', children: h('span', { 'data-cw-refs-lost': String(lost) }, 'الموديل بياخد ' + K.n0(rmax) + ' صورة: صور الستوري بورد الأول وبعدها صور المنتج — ' + K.n0(lost) + ' من صور المنتج مش هتتبعت') }) : null,
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'اعمل الستوري بورد تاني' : 'اعمل الستوري بورد', async () => { const a = await window.IBAIAsk({ title: 'الستوري بورد بالـ AI', intro: 'لقطات فيديو واحد متصل: كل لقطة بتوري إيه وزاوية الكاميرا والكلام على الشاشة' + (p.refText ? ' — على طريقة الفيديو المرجعي.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتعمل الستوري بورد ' + K.n0(p.scenes.length) + ' لقطات — ولّد صورة كل لقطة', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'الستوري بورد — ' + K.n0(sc.length) + ' لقطات'), h('span', { class: 'grow' }), allN ? fbtn('ولّد صور الستوري بورد كلها', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور الستوري بورد', 'success'); }, { 'data-cw-scenes-all': p.id }, false, allN) : null),
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'الستوري بورد — ' + K.n0(sc.length) + ' لقطات'), h('span', { class: 'grow' }), spaceFrames(p), allN ? fbtn('ولّد صور الستوري بورد كلها', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور الستوري بورد', 'success'); }, { 'data-cw-scenes-all': p.id }, false, allN) : null),
         h('div', { class: 'cw-scenes cw-board' }, sc.map(shot)), approve] : null);
   }
   // the one clip of an approved storyboard (decision 70): its cost first (the tool's own price), then «ولّد» — one call
@@ -1544,7 +1558,7 @@
   function genAllPlan(notes) {
     const ps = camp.pieces || []; let cost = 0; const jobs = []; let texts = 0; const tools = {}; // tools: phase ي2 — images on a tool of IBImageTools, by tool
     ps.forEach((p) => { if (isBuilt(p)) return;
-      if (p.kind === 'فيديو') { const sc = (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!(p.scenes || []).length) { texts += 1; jobs.push(() => planScenes(p, notes)); } const fx = fpick(p); const fj = frameJobs(p, sc);
+      if (p.kind === 'فيديو') { const sc = (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!(p.scenes || []).length) { texts += 1; jobs.push(() => planScenes(p, notes)); } if (videoOnSpace(p)) return; const fx = fpick(p); const fj = frameJobs(p, sc); // Safwat 12 Dec: a video on the Space — its frames from the Space
         if (fx && fj.length) { const t = tools[fx.tool] || (tools[fx.tool] = { n: 0, usd: 0, known: true }); t.n += fj.length; const md = mdOf(fx.tool, fx.model); if (md && md.usd != null) t.usd += md.usd * fj.length; else t.known = false; } // Safwat 7 Dec: the frames on the video's own tool
         fj.forEach((j) => { if (!fx) cost += W.cost('scene', p, IMGM()); jobs.push(() => (j.end ? genEnd(p, j.k) : genImage(p, j.k))); }); return; }
       if (!p.idea) { texts += 1; jobs.push(() => aiFill(p, notes)); }

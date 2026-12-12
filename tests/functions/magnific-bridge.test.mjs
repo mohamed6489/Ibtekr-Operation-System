@@ -214,3 +214,29 @@ test('phase ح — campaignFlowNodes by the scene\'s way: «صورة بداية 
   const g = campaignFlowNodes({ title: 't', targets: [T('V1:0', V('firstlast'))] });
   assert.deepEqual(g.connections.filter((c) => c.to === 'v0').map((c) => c.toPort), ['first-frame']);
 });
+
+// Safwat 12 Dec (the type × tool test on the live site): «مشاهد متصلة» on the Space — a clip ends on the next scene's start made in the
+// same flow (`video.chain` = that scene's key, wired after every generator is known; a key not in the flow = nothing), and a scene sent
+// for its clip alone has its frame on file as a creation on first-frame (`frame`) — no image generator, nothing to fetch but its clip
+test('campaignFlowNodes — linked scenes chained in the flow; a kept frame is the clip\'s start with no generator', async () => {
+  const { campaignFlowNodes } = await import('../../supabase/functions/_shared/magnific-bridge.js');
+  const V = (extra = {}) => ({ slug: 'bytedance-seedance-pro-2.5', prompt: 'slow push in', aspect: '9:16', duration: 5, resolution: '720p', way: 'firstlast', ...extra });
+  const T = (key, video, extra = {}) => ({ key, name: 'مشهد ' + key, prompt: 'A FRAME', aspect: '9:16', refs: [], video, ...extra });
+  const f = campaignFlowNodes({ title: 't', targets: [T('V1:0', V({ chain: 'V1:1' })), T('V1:1', V({ chain: 'V1:2' })), T('V1:2', V())] });
+  const last = f.connections.filter((c) => c.toPort === 'last-frame').map((c) => [c.from, c.to]);
+  assert.deepEqual(last, [['g1', 'v0'], ['g2', 'v1']], 'each clip ends on the next scene\'s generator, the last on its start alone');
+  assert.deepEqual(f.gens.map((g) => [g.key, g.out, g.vout]), [['V1:0', 'o0', 'vo0'], ['V1:1', 'o1', 'vo1'], ['V1:2', 'o2', 'vo2']]);
+  // an end frame on file wins over a chain (the next scene not in this flow) — and a chain to a key not in the flow wires nothing
+  const e = campaignFlowNodes({ title: 't', targets: [T('V1:0', V({ end: 'ENDa', chain: 'V1:1' })), T('V1:3', V({ chain: 'V1:9' }))] });
+  assert.deepEqual(e.connections.filter((c) => c.toPort === 'last-frame').map((c) => c.from), ['ve0']);
+  // a kept frame: a creation on first-frame, no generator, no output list for an image; a chain to it is its creation
+  const k = campaignFlowNodes({ title: 't', targets: [T('V1:1', V({ chain: 'V1:2' }), { frame: 'FR1' }), T('V1:2', V(), { frame: 'FR2' })] });
+  assert.deepEqual(k.nodes.filter((n) => n.nodeType === 'image-generator').length, 0);
+  assert.deepEqual(k.nodes.filter((n) => n.nodeType === 'creation').map((n) => [n.ref, n.data.creationIdentifier]), [['f0', 'FR1'], ['f1', 'FR2']]);
+  assert.deepEqual(k.connections.filter((c) => c.toPort === 'first-frame').map((c) => [c.from, c.to]), [['f0', 'v0'], ['f1', 'v1']]);
+  assert.deepEqual(k.connections.filter((c) => c.toPort === 'last-frame').map((c) => [c.from, c.to]), [['f1', 'v0']]);
+  assert.deepEqual(k.gens, [{ key: 'V1:1', vgen: 'v0', vout: 'vo0' }, { key: 'V1:2', vgen: 'v1', vout: 'vo1' }]);
+  // a frame on a target with no video, or on a way with no frame, is not taken (the image generator / the words as before)
+  const n = campaignFlowNodes({ title: 't', targets: [T('P1', undefined, { frame: 'FR1' }), T('V1:0', V({ way: 'text' }), { frame: 'FR2' })] });
+  assert.deepEqual([n.nodes.filter((x) => x.nodeType === 'creation').length, n.nodes.filter((x) => x.nodeType === 'image-generator').length], [0, 1]);
+});

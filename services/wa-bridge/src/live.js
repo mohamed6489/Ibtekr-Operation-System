@@ -14,7 +14,7 @@ import { proof, pokeOf } from './logic.js';
  * @param onSignal ({ campaign } | { state } | { numbers }) → wake that number's campaign loop / heartbeat, or the numbers' list (0242)
  */
 export function liveLine({ Client, call, log, onPoke, onSignal = () => {}, now = Date.now, testEveryMs = 5 * 60000, timers = { set: setInterval, clear: clearInterval } }) {
-  let cfg = null; let client = null; let ch = null; let said = null;
+  let cfg = null; let client = null; let ch = null; let said = null; let late = null;
   const pr = proof();
   const up = () => { try { return Boolean(client && ch && ch.state === 'joined' && client.isConnected()); } catch { return false; } };
   const instant = () => up() && pr.ok(now());
@@ -27,9 +27,10 @@ export function liveLine({ Client, call, log, onPoke, onSignal = () => {}, now =
     if (!up()) { say(); return; }
     const nonce = pr.ask(now());
     try { await call('poke', { nonce }); } catch (e) { log.warn({ status: e && e.status }, 'the line test was not sent'); }
-    const t = setTimeout(say, 61000); if (t && typeof t.unref === 'function') t.unref(); // no answer in a minute = off
+    clearTimeout(late); late = setTimeout(() => { late = null; if (cfg) say(); }, 61000); if (late && typeof late.unref === 'function') late.unref(); // no answer in a minute = off
   }
   function close() {
+    clearTimeout(late); late = null;
     const old = client; client = null; ch = null; pr.drop();
     try { if (old) old.disconnect(); } catch { /* closed already */ }
   }

@@ -106,6 +106,8 @@ test('the scenes by Claude: the request carries the campaign and the count, the 
   assert.ok(t.includes('Campaign idea: كولكشن الشتا') && t.includes('Scenes: 3') && t.includes('Write exactly 3 scenes for a 15-second video, and the voice-over script.') && t.includes('Instructions: نور دافي'));
   assert.deepEqual(r.output_config.format.schema.properties.scenes.items.properties.cam.enum, CAMS);
   assert.ok(scenesRequest({ model: 'm', effort: 'low', n: 2, dur: 10, voice: false }).messages[0].content[0].text.includes('no voice-over'));
+  // Safwat 12 Dec: the storyboard writer keeps a logo, a sign or words out of the idea (the video model drew «ibtekr.club» wrong)
+  assert.ok(scenesRequest({ model: 'm', effort: 'low', n: 2, dur: 10 }).system[0].text.includes('never a logo, a sign or written words in the picture: those go in text'));
   const c = cleanScenes({ scenes: [{ idea: 'أ', text: 'كلام طويل جدًا '.repeat(10), cam: 'زوم بطيء' }, { idea: 'ب', text: '', cam: 'x' }], voice: 'الدفا' }, { n: 3, dur: 15, model: 'kling-2.5' });
   assert.deepEqual(c.scenes.map((s) => [s.n, s.d, s.idea, s.cam]), [[1, 5, 'أ', 'زوم بطيء'], [2, 5, 'ب', 'ثابتة'], [3, 5, '', 'ثابتة']]);
   assert.ok(c.scenes[0].text.length <= 60); assert.equal(c.voice, 'الدفا');
@@ -219,7 +221,8 @@ test('toolPrompt / musicStyle: no on-screen words, the brand and the product rul
   const sc = { idea: 'لقطة قريبة لإيدين الصانع', text: 'كل قطعة بإيد صانعها', cam: 'ماكرو' };
   const one = toolPrompt(sc, p, w, { way: 'image', audio: true, music: musicStyle(p.music), notes: 'نور الصبح' }, 2500);
   assert.ok(!one.includes('كل قطعة بإيد صانعها') && !/on-screen/i.test(one), 'the on-screen words are never sent');
-  assert.match(one, /No text, captions, subtitles, logos or watermarks in the frame\. Never write any Arabic or English words on the screen\./);
+  assert.match(one, /No text, captions, subtitles, logos or watermarks in the frame\. Never write any Arabic or English words on the screen — any logo, sign or written words the ideas below mention are left out of the picture\./);
+  assert.ok(!one.includes('Join the shots'), 'one scene: no transitions to join');
   assert.match(one, /must stay exactly as it is/); assert.match(one, /Camera: macro close-up detail\./); assert.match(one, /«نور الصبح»/);
   assert.match(one, /Audio: modern Arabic oriental background music.* one continuous track from the first frame to the last \(no fade in, no fade out\)/);
   assert.match(one, /The campaign idea \(in Arabic\)/);
@@ -233,6 +236,9 @@ test('toolPrompt / musicStyle: no on-screen words, the brand and the product rul
   const full = toolPrompt(vs, p, w, { way: 'refimg', audio: true, music: musicStyle(p.music) }, 2500);
   assert.match(full, /Make ONE continuous video .* Shot 1 \(camera: macro close-up detail\): «الإيدين بتنقش»\. Shot 2 \(camera: slow push-in\): «الرحل في الصالة»\./);
   assert.match(full, /A reference video, described/);
+  // Safwat 12 Dec («الترانزيشن مش حلو»): the shots of one take joined smoothly — a storyboard of one shot has nothing to join
+  assert.match(full, /Join the shots with smooth, motivated transitions in the same take \(a camera move or a match on the product\), never a hard cut or a jump\. The storyboard/);
+  assert.ok(!toolPrompt({ board: [{ idea: 'الإيدين بتنقش', cam: 'ماكرو' }] }, p, w, { way: 'refimg', audio: true }, 2500).includes('Join the shots'));
   assert.equal(musicStyle({ src: 'library', type: 'أخرى', prompt: 'بيانو هادي' }), 'background music in this style: بيانو هادي, instrumental');
   assert.equal(musicStyle({ src: 'upload', type: 'شرقي حديث' }), null); assert.equal(musicStyle({ src: 'none' }), null); assert.equal(musicStyle(null), null);
   assert.equal(musicStyle({ src: 'library', type: 'مش موجود' }), musicStyle({ src: 'library', type: MUSIC_TYPES[0] }));

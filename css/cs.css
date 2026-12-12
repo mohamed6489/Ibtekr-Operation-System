@@ -147,7 +147,13 @@
 /* owner batch 14 Nov decision 11: the chat a lighter beige (the dark beige is for what is selected — decision 1); the outgoing bubble
    keeps the brand's beige on it; the unread count green with its number in the middle */
 .cs-msgs{background:var(--color-bg-container)}
-.cs-msgs .b-out{background:#efe2c9}
+/* Safwat 12 Dec («خلي في الشات اللي احنا بنبعته خلفيته خضرا والكلام بالبيج»): what we send (a reply, an automatic message) is green with
+   beige words — its time, its state and its links too; our notes stay yellow */
+.cs-msgs .b-out,.cs-msgs .b-auto{background:var(--color-brand-default);border-color:var(--color-brand-default);color:var(--color-text-on-brand)}
+.cs-msgs :is(.b-out,.b-auto) .meta,.cs-msgs :is(.b-out,.b-auto) .meta .ok,.cs-msgs :is(.b-out,.b-auto) .bh{color:var(--color-text-on-brand)}
+.cs-msgs :is(.b-out,.b-auto) .meta{opacity:.85}
+.cs-msgs :is(.b-out,.b-auto) .meta .err{color:#ffd2cc}
+.cs-msgs :is(.b-out,.b-auto) a{color:var(--color-text-on-brand);text-decoration:underline}
 .cs-list .cv .badge,.cs-inbox .badge{background:var(--color-brand-default);color:var(--color-text-on-brand);min-width:20px;height:20px;padding:0 6px;line-height:20px;display:inline-flex;align-items:center;justify-content:center;text-align:center;font-variant-numeric:tabular-nums}
 
 /* the owner 15 Nov (artifact comment 6 — «السايد بار بتاع العملاء محتاج يتقسم تقسيم حلو و كل سكشن يبقي في مربع و يبقي زر التعديل واضح في كل

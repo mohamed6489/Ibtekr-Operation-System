@@ -404,8 +404,8 @@ test('Safwat 12 Dec: «نسخة 2» on a carousel\'s cover and picture in «ال
   for (const id of ['C1--1', 'C1-0']) { // the cover and the first picture, both a second take
     const fields = pg(page).locator('[data-cw-rev="' + id + '"] .cw-fields');
     const tag = fields.locator(':scope > .tg', { hasText: 'نسخة 2' }); await expect(tag).toBeVisible();
-    const [tw, fw] = [(await tag.boundingBox()).width, (await fields.boundingBox()).width];
-    expect(tw).toBeLessThan(fw / 3); // was the column's whole width
+    // measured again until the page settles (it draws the step once more after it opens — a box read in between came back null, 1 in 12)
+    await expect(async () => { const [tb, fb] = [await tag.boundingBox(), await fields.boundingBox()]; expect(!!(tb && fb)).toBe(true); expect(tb.width).toBeLessThan(fb.width / 3); }).toPass({ timeout: 10000 }); // was the column's whole width
   }
   await expect(pg(page).locator('[data-cw-rev="C1-1"] .cw-fields > .tg')).toHaveCount(0); // a first take has none
 });

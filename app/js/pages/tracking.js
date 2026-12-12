@@ -50,7 +50,7 @@
       td(HEAD[2], h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name),
         r.note ? h('span', { class: 't-small trk-note', 'data-trk-note': '' }, r.note) : null),
       td(HEAD[3], r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', class: 'trk-link', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
-      h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : null),
+      h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : moneyDue(r, c)),
       td(HEAD[5], h('span', { class: stuck ? 'trk-stuck' : '' }, T().sinceText(days)), stuck ? h('span', { class: 'tg tg-orange trk-stuck-tag', 'data-trk-stuck': '' }, 'واقفة') : null),
       td(HEAD[6], r.carrier_state ? h('bdi', null, r.carrier_state) : '—'),
       h('td', { class: 'act-col', 'data-l': '' }, actions(r, c)));
@@ -67,6 +67,13 @@
       if (r.stage === 'delivered' && !r.money && M.canMoney()) items.push({ label: 'سجّل فلوس الشحنة', icon: 'wallet', run: () => M.money(r.order_id) });
     }
     return K().RowMenu(items, 'إجراءات الشحنة');
+  }
+  // decision 19: a delivered manual shipment whose money is not recorded says so — a click opens the money popup (accounts.add = F)
+  function moneyDue(r, c) {
+    const M = window.IBShipManual;
+    if (r.stage !== 'delivered' || r.money || c.kind === 'api' || r.company === 'bosta' || !M) return null;
+    return M.canMoney() ? h('button', { type: 'button', class: 'tg tg-gold trk-due', 'data-trk-due': r.order_id, onClick: () => M.money(r.order_id) }, 'فلوسها لسه — سجّلها')
+      : h('span', { class: 'tg tg-gold trk-due', 'data-trk-due': r.order_id }, 'فلوسها لسه');
   }
   function copy(text) {
     const done = () => quiet(() => K().toast('اتنسخ رقم التتبع'));
@@ -90,7 +97,9 @@
     const st = T().state(); if (st === 'idle') { T().ensure(); }
     if (S() && !S().ready() && !shipAsked) { shipAsked = true; S().load(); } // the companies' names, logos and links (ib:shipping redraws)
     const head = h('div', { class: 'toolbar trk-head' }, h('p', { class: 't-small help' }, 'الشحنات للعملاء بمراحلها — من بوسطة كل 30 دقيقة (وأول ما بوسطة تبلّغ) ومن الشحن اليدوي. اللي خلصت بتفضل لحد آخر الأسبوع.'),
-      K().PanelButton ? K().PanelButton(KEY, 'الأوردرات — التتبع', () => el, render) : null);
+      h('div', { class: 'trk-acts' },
+        window.IBShipManual && window.IBShipManual.canShip() ? U().Button({ type: 'default', size: 'sm', icon: 'truck', label: 'شحن مع…', attrs: { 'data-trk-ship': '' }, onClick: () => window.IBShipManual.open([]) }) : null,
+        K().PanelButton ? K().PanelButton(KEY, 'الأوردرات — التتبع', () => el, render) : null));
     const kids = st === 'ready' ? body() : st === 'error' ? [K().Empty('معرفناش نحمّل الشحنات', 'جرّب تاني بعد شوية.', U().Button({ type: 'default', label: 'إعادة المحاولة', onClick: () => { T().load(); } }))] : [K().Empty('بنحمّل الشحنات…', 'لحظة واحدة')];
     el.replaceChildren(head, ...kids);
     if (st === 'ready') setTimeout(() => { if (!el || el.hidden) return; quiet(() => K().sweepColumns(el)); quiet(() => K().applyPanelPrefs(KEY, el)); }, 0);

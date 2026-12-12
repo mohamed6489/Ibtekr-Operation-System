@@ -7,7 +7,7 @@
 //   assistant's chat and the member decides.
 //   Kept in the row «ai»: agents.<id>.rules — absent = the shipped ones of the assistant.
 
-const M = (agent, data, unit, op, value, kind, ar, en, doAr, doEn) => ({ agent, data, unit, op, value, kind, ar, en, doAr, doEn });
+const M = (agent, data, unit, op, value, kind, ar, en, doAr, doEn, off) => ({ agent, data, unit, op, value, kind, ar, en, doAr, doEn, ...(off ? { off: true } : {}) });
 /** What the system counts, and the rule each ships with (its limit is the admin's to change). */
 export const METRICS = {
   orders_unconfirmed: M('manager', 'orders', 'count', 'gte', 3, 'alert', 'أوردرات مفتوحة مستنية تأكيد', 'Open orders waiting for confirmation', 'راجعها مع خدمة العملاء: أوردر من غير تأكيد مالوش عدّاد تأخير.', 'Go over them with customer service: an order without a confirmation has no delay count.'),
@@ -15,6 +15,12 @@ export const METRICS = {
   tickets_overdue: M('manager', 'tickets', 'count', 'gte', 1, 'alert', 'طلبات عدّى ميعاد متابعتها', 'Requests past their follow-up date', 'افتحها وحدّد ميعاد جديد أو اقفل اللي خلص.', 'Open them and set a new date, or close what is done.'),
   orders_late: M('stock', 'orders', 'count', 'gte', 1, 'problem', 'أوردرات متأخرة', 'Late orders', 'راجع سبب التأخير وحدّث العملاء بالميعاد الجديد.', 'Find what holds them and update the customers with the new date.'),
   orders_risk: M('stock', 'orders', 'count', 'gte', 2, 'alert', 'أوردرات قابلة للتأخير', 'Orders at risk of delay', 'تابعها قبل ما مدة التصنيع تخلص.', 'Follow them up before the making time runs out.'),
+  // the shipments to the customers (Safwat 7 Dec — 2026-12-07-shipping-tracking.md, task 8, decision 15): «التشغيل الذكي» answers them
+  // from the system; the stuck one is its own alert (a rule on, the rest numbers to ask about — their rules ship off, the admin turns them on)
+  ship_open: M('stock', 'orders', 'count', 'gte', 30, 'alert', 'شحنات مفتوحة للعملاء', 'Open shipments to the customers', 'افتح تاب «التتبع» في الأوردرات وشوف كل شحنة في مرحلتها.', 'Open the tracking tab of the orders page and see each shipment at its stage.', true),
+  ship_waiting: M('stock', 'orders', 'count', 'gte', 10, 'alert', 'شحنات مستنية المندوب', 'Shipments waiting for the courier', 'كلّم شركة الشحن لو المندوب اتأخر في الاستلام.', 'Call the shipping company if the courier is late to pick up.', true),
+  ship_out: M('stock', 'orders', 'count', 'gte', 10, 'idea', 'شحنات خرجت للتوصيل', 'Shipments out for delivery', 'تابع العملاء اللي شحناتهم مع المندوب النهارده.', 'Follow the customers whose shipments are with the courier today.', true),
+  ship_stuck: M('stock', 'orders', 'count', 'gte', 1, 'problem', 'شحنات واقفة أو فيها مشكلة', 'Shipments stuck or in trouble', 'كلّم شركة الشحن والعميل: محاولة فاشلة أو أكتر من 3 أيام في نفس المرحلة.', 'Call the shipping company and the customer: a failed attempt or more than 3 days in one stage.'),
   returns_waiting: M('stock', 'inventory', 'count', 'gte', 1, 'alert', 'مرتجعات مستنية الفحص', 'Returns waiting for inspection', 'افحصها عشان ترجع متاحة للبيع.', 'Inspect them so they go back on sale.'),
   cs_waiting: M('cs', 'customers', 'count', 'gte', 3, 'alert', 'محادثات مستنية ردنا', 'Conversations waiting for our reply', 'وزّعها على المتاحين دلوقتي.', 'Hand them out to whoever is available now.'),
   cs_waiting_minutes: M('cs', 'customers', 'minutes', 'gte', 60, 'problem', 'أقدم محادثة مستنية ردنا', 'The oldest conversation waiting for our reply', 'رد عليها الأول — عدّت وقت الرد المتفق عليه.', 'Answer it first — it is past the agreed reply time.'),
@@ -33,7 +39,7 @@ export const METRICS = {
 };
 // The words a member asks about each number with (letters as the page's norm() leaves them: ا for أ / إ / آ, ه for ة, ي for ى) —
 // the assistant's own chat answers such a question from the system, with no model behind it (agent-brain.js)
-export const WORDS = {"orders_unconfirmed": ["تاكيد", "متاكد", "unconfirmed", "confirm"], "tickets_urgent": ["عاجل", "urgent"], "tickets_overdue": ["متابعه", "متابعتها", "follow"], "orders_late": ["متاخر", "تاخير", "اتاخر", "late"], "orders_risk": ["قابل للتاخير", "قابله للتاخير", "هيتاخر", "at risk"], "returns_waiting": ["مرتجع", "فحص", "return"], "cs_waiting": ["محادث", "رسايل", "رساله", "مستني رد", "مستنيه رد", "conversation", "message"], "cs_waiting_minutes": ["اقدم محادث", "اقدم رساله", "oldest"], "makers_late": ["متاخر", "تاخير", "اتاخر", "late"], "makers_no_bank": ["بنك", "bank"], "withdraw_pending": ["سحب", "withdraw"], "sub_days_left": ["اشتراك", "subscription"], "hr_requests_pending": ["اجاز", "سلف", "طلبات الموارد", "leave", "advance"], "overtime_pending": ["اضافي", "اوفر تايم", "overtime"], "ads_suggestions": ["اقتراح", "suggestion"], "ads_spend_week": ["صرف", "spend"], "design_requests": ["طلبات تصميم", "طلبات التصميم", "design request"], "posts_failed": ["فشل", "failed"], "site_speed": ["سرعه", "بطي", "speed", "slow"], "site_updates": ["تحديث", "ووردبريس", "update", "wordpress"]};
+export const WORDS = {"orders_unconfirmed": ["تاكيد", "متاكد", "unconfirmed", "confirm"], "tickets_urgent": ["عاجل", "urgent"], "tickets_overdue": ["متابعه", "متابعتها", "follow"], "orders_late": ["متاخر", "تاخير", "اتاخر", "late"], "orders_risk": ["قابل للتاخير", "قابله للتاخير", "هيتاخر", "at risk"], "returns_waiting": ["مرتجع", "فحص", "return"], "ship_open": ["شحنات", "شحنه", "الشحن", "shipment", "shipping"], "ship_waiting": ["مستني المندوب", "مستنيه المندوب", "المندوب", "استلام", "pickup", "courier"], "ship_out": ["خرجت للتوصيل", "للتوصيل", "مع المندوب", "out for delivery"], "ship_stuck": ["واقفه", "واقف", "متعطل", "محاوله فاشله", "مشكله في الشحن", "شحنات متاخر", "شحنه متاخر", "stuck"], "cs_waiting": ["محادث", "رسايل", "رساله", "مستني رد", "مستنيه رد", "conversation", "message"], "cs_waiting_minutes": ["اقدم محادث", "اقدم رساله", "oldest"], "makers_late": ["متاخر", "تاخير", "اتاخر", "late"], "makers_no_bank": ["بنك", "bank"], "withdraw_pending": ["سحب", "withdraw"], "sub_days_left": ["اشتراك", "subscription"], "hr_requests_pending": ["اجاز", "سلف", "طلبات الموارد", "leave", "advance"], "overtime_pending": ["اضافي", "اوفر تايم", "overtime"], "ads_suggestions": ["اقتراح", "suggestion"], "ads_spend_week": ["صرف", "spend"], "design_requests": ["طلبات تصميم", "طلبات التصميم", "design request"], "posts_failed": ["فشل", "failed"], "site_speed": ["سرعه", "بطي", "speed", "slow"], "site_updates": ["تحديث", "ووردبريس", "update", "wordpress"]};
 export const OPS = ['gte', 'lte']; export const KINDS = ['alert', 'problem', 'idea']; export const MAX_RULES = 12;
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -46,7 +52,7 @@ export function metricsFor(agent, o) {
   const sees = Array.isArray(agent && agent.sees) ? agent.sees : []; return all.filter((k) => sees.includes(METRICS[k].data));
 }
 /** The rules an assistant ships with: one a metric of its own, on. */
-export function shippedRules(id, o) { return Object.keys(METRICS).filter((k) => METRICS[k].agent === id && there(k, o)).map((k) => ({ id: k, metric: k, op: METRICS[k].op, value: METRICS[k].value, kind: METRICS[k].kind, on: true })); }
+export function shippedRules(id, o) { return Object.keys(METRICS).filter((k) => METRICS[k].agent === id && there(k, o)).map((k) => ({ id: k, metric: k, op: METRICS[k].op, value: METRICS[k].value, kind: METRICS[k].kind, on: !METRICS[k].off })); }
 /** One stored rule, cleaned (null = not a rule): a known metric among `allowed`, a whole limit 0–1,000,000. */
 export function cleanRule(x, allowed) {
   if (!isObj(x) || typeof x.metric !== 'string' || !METRICS[x.metric] || (allowed && !allowed.includes(x.metric))) return null;

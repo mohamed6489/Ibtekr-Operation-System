@@ -55,6 +55,15 @@
     hr_requests_pending: (s) => ({ title: 'طلبات موارد بشرية مستنية قرار', headers: ['الموظف', 'النوع', 'من', 'إلى', 'الحالة'], rows: arr(s.hrRequests).filter((r) => HR_WAITING.includes(r.status)).map((r) => [member(s, r.member), r.type || '', r.from || '', r.to || '', r.status]) }),
     overtime_pending: (s) => ({ title: 'وقت إضافي مستني موافقة', headers: ['الموظف', 'اليوم', 'المدة (دقيقة)'], rows: arr(s.overtime).filter((o) => o.status === 'مستني').map((o) => [member(s, o.member), o.date || '', n0(o.minutes)]) }),
   };
+  // the shipments to the customers (task 8): the «التتبع» tab's own rows and rules (IBTracking) — the order, its customer's name, the
+  // company, the stage by its name and the days in it; never a phone or an address
+  const SHIP_HEAD = ['رقم الأوردر', 'العميل', 'شركة الشحن', 'المرحلة', 'في المرحلة (يوم)', 'رقم التتبع'];
+  const shipOpen = (s) => arr(s.ships).filter((r) => !r.done);
+  const shipRows = (L) => L.slice().sort((a, b) => (Number(b.days) || 0) - (Number(a.days) || 0)).map((r) => ['IB-' + r.order, r.customer || '', r.company || '', r.stageName || r.stage || '', n0(r.days), r.tracking || '—']);
+  READ.ship_open = (s) => ({ title: 'شحنات مفتوحة للعملاء', headers: SHIP_HEAD, rows: shipRows(shipOpen(s)) });
+  READ.ship_waiting = (s) => ({ title: 'شحنات مستنية المندوب', headers: SHIP_HEAD, rows: shipRows(shipOpen(s).filter((r) => r.stage === 'label' || r.stage === 'waiting')) });
+  READ.ship_out = (s) => ({ title: 'شحنات خرجت للتوصيل', headers: SHIP_HEAD, rows: shipRows(shipOpen(s).filter((r) => r.stage === 'out')) });
+  READ.ship_stuck = (s) => ({ title: 'شحنات واقفة أو فيها مشكلة', headers: SHIP_HEAD, rows: shipRows(shipOpen(s).filter((r) => r.stuck)) });
   READ.cs_waiting_minutes = READ.cs_waiting;
   /** The page each metric lives on (the hash the app routes) — «افتح الصفحة» in the popup, or the answer's only link. */
   const GO = {
@@ -64,6 +73,7 @@
     makers_no_bank: ['makers', 'المبتكرين'], withdraw_pending: ['makers', 'حسابات المبتكرين'], sub_days_left: ['accounts', 'الحسابات'],
     hr_requests_pending: ['hr', 'الموارد البشرية'], overtime_pending: ['hr', 'الموارد البشرية'],
     ads_suggestions: ['marketing', 'التسويق'], ads_spend_week: ['marketing', 'التسويق'], posts_failed: ['marketing', 'التسويق'],
+    ship_open: ['orders', 'الأوردرات'], ship_waiting: ['orders', 'الأوردرات'], ship_out: ['orders', 'الأوردرات'], ship_stuck: ['orders', 'الأوردرات'],
   };
   const has = (key) => Object.prototype.hasOwnProperty.call(READ, key);
   const go = (key) => (GO[key] ? { hash: GO[key][0], label: GO[key][1] } : null);
@@ -126,8 +136,16 @@
     const NC = w.IBNotifCatalog; s.reqKind = (t) => (NC && NC.reqKindOf ? NC.reqKindOf(t.type, behind.get(t.id) || null, s.leaveTypes || [], t.title) : 'special');
     s.ticketEvents = (t) => { try { return w.IBTickets && w.IBTickets.events ? w.IBTickets.events(t.id) : []; } catch (e) { return []; } };
     s.priorityName = (k) => { const P = w.IbtekrTickets && w.IbtekrTickets.PRIORITIES; const p = P && P.find((x) => x[0] === k); return p ? p[1] : k || ''; };
+    s.ships = shipsOf(w); // task 8: the «التتبع» tab's rows (IBTracking — loaded with the tab or by open() below)
     s.customers = customersOf(w); // «العملاء» (Safwat 1 Dec — dec1-requests 4.2): what the customer-service page holds, no phone and no address
     return s;
+  }
+  // a shipment as the details read it: the tab's own rules (done / stuck / days) and names — the order's customer name only
+  function shipsOf(w) {
+    const T = w.IBTracking; if (!T || !T.list) return []; const now = Date.now(); const S = w.IBShipping;
+    return T.list().map((r) => { const o = T.nameOf ? T.nameOf(r.order_id) : null; const co = S && S.get ? S.get(r.company) : null;
+      return { order: r.order_id, customer: (o && o.name) || '', company: (co && co.name) || r.company || '', stage: r.stage, stageName: r.stage && S && S.stageName ? S.stageName(r.stage) : r.carrier_state || '',
+        days: T.daysIn ? T.daysIn(r, now) : 0, done: T.done ? T.done(r) : !!r.finished_at, stuck: r.stage === 'failed' || (T.stuck ? T.stuck(r, now) : false), tracking: r.tracking || '' }; });
   }
   // a customer as a report reads him: his name and his numbers — never the phone, the address or a note
   function customersOf(w) {
@@ -210,6 +228,11 @@
   }
   function open(key, label) {
     const w = root || {}; const U = w.IBUI; const K = w.IBKit; if (!U || !U.Modal) return false;
+    // the shipments' rows load with the «التتبع» tab: not opened yet = they load first (under the member's rights), then the popup
+    const T = w.IBTracking; const SC = w.IBShipping;
+    if (/^ship_/.test(key) && has(key) && !open.waited) { const waits = [];
+      if (T && T.ensure && T.state && T.state() !== 'ready') waits.push(T.ensure()); if (SC && SC.load && SC.ready && !SC.ready()) waits.push(SC.load()); // the companies' names
+      if (waits.length) { const again = () => { open.waited = true; try { open(key, label); } finally { open.waited = false; } }; Promise.all(waits).then(again, again); return true; } }
     const r = rowsOf(key, gather()); const g = go(key); if (!r) return false;
     const { h, Button } = U; const title = r.title || label || 'التفاصيل';
     const sub = r.rows.length ? r.rows.length + (r.rows.length === 1 ? ' صف' : ' صفوف') : '';

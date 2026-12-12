@@ -214,7 +214,9 @@
   function approved(p) { if (p.kind === 'كاروسيل') return !!p.approved && p.slides.every((s) => s.approved); return !!p.approved; }
   function approveAll(list) { let n = 0; list.forEach((p) => { if (!approvable(p) || approved(p)) return; p.approved = true; if (p.slides) p.slides.forEach((s) => { s.approved = true; }); n++; }); return n; }
   const progress = (list, fn) => ({ done: list.filter(fn).length, total: list.length });
-  const canBuildNext = (list) => list.length > 0 && list.every(built);
+  // the page's own rule when it has one (`isB` — the same that counts «اتولد N من M»: the campaign video's files as references, a video
+  // on the Space with no end frame asked); `every(built)` alone had handed built the index as its context (Safwat 12 Dec — the Space test)
+  const canBuildNext = (list, isB) => list.length > 0 && list.every((p) => (typeof isB === 'function' ? isB(p) : built(p)));
   const canReviewNext = (list) => list.length > 0 && list.every(approved);
   function validateDetails(c) {
     const e = {};

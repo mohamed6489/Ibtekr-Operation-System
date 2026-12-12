@@ -521,6 +521,13 @@ test('phase ح: «صورة بداية + صورة نهاية» needs both frames;
   // goes from its start alone), so no end frame is asked of it; its start frame still is (made there, «هات النتائج»)
   assert.equal(W.built(piece('firstlast', [{ img: 'a.png' }, { img: 'b.png' }]), { space: true }), true, 'the Space: no end frame asked');
   assert.equal(W.built(piece('firstlast', [{ img: 'a.png' }, {}]), { space: true }), false, 'its start frame still');
+  // «متابعة للمراجعة» on the page's own rule (the one that counts «اتولد N من M») — `every(built)` had given built the index as its context,
+  // so a linked video on the Space (its last scene with no end) was counted made and the button stayed off (the live Space test, 12 Dec)
+  const linked = piece('firstlast', [{ img: 'a.png', end: 'b.png' }, { img: 'b.png' }]);
+  assert.equal(W.canBuildNext([linked]), false, 'no rule given: the end frame asked');
+  assert.equal(W.canBuildNext([linked], (p) => W.built(p, { space: true })), true, 'the page\'s rule on the Space');
+  assert.equal(W.canBuildNext([piece('refimg', [{}])], (p) => W.built(p, { refs: 2 })), true, 'the campaign video\'s files as references');
+  assert.equal(W.canBuildNext([], () => true), false, 'nothing to build');
   assert.equal(W.built(piece('refimg', [{ idea: 'x' }])), false, 'no reference anywhere');
   assert.equal(W.built(piece('refimg', [{ refs: [{ t: 'file', path: 'c/up.png' }] }])), true, 'its own');
   assert.equal(W.built(piece('refimg', [{ refs: [{ t: 'tpl', tpl: 't1' }] }])), false, 'a template is no reference');

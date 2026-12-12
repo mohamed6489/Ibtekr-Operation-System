@@ -189,10 +189,10 @@ test('lists(): the public slice first, then the row, else block 12\'s defaults �
 // ---------------------------------------------------------------- 2026-11-14-settings-lists.md: every list editable
 test('settings lists editable: the admin\'s expense types (cleaned, saved, empty allowed, after the four base ones), the shown name of an expense type and of a priority (by its code, Arabic by default), and the week\'s first day from «general».week', async () => {
   const r = load(); await r.S.load();
-  eq(r.S.expenseKinds(), ['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات']);
+  eq(r.S.expenseKinds(), ['المرتبات', 'المصروفات', 'الاشتراكات', 'الإعلانات', 'شحن']); // + «شحن» (the shipping plan task 4 — 0238)
   const s1 = await r.S.saveLists({ cancel: ['سبب'], returns: ['عيب'], expenseKinds: [' إيجار  المكتب ', 'كهربا'] }); // the test window has no block 12 defaults
   assert.equal(s1.ok, true); eq(s1.lists.expenseKinds, ['إيجار المكتب', 'كهربا']);
-  eq(r.S.expenseKinds().slice(4), ['إيجار المكتب', 'كهربا']);
+  eq(r.S.expenseKinds().slice(5), ['إيجار المكتب', 'كهربا']);
   eq(r.stub.calls.filter((c) => c.op === 'upsert').at(-1).args[0].data.expenseKinds, ['إيجار المكتب', 'كهربا']);
   // a base name, a repeat, < >, one letter or more than 30 → refused whole
   for (const bad of [['المرتبات'], ['كهربا', 'كهربا'], ['<b>'], ['x'], ['ا'.repeat(31)], 'كهربا']) eq(await r.S.saveLists({ expenseKinds: bad }), { ok: false, reason: 'invalid', field: 'expenseKinds' });

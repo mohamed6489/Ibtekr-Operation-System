@@ -261,7 +261,7 @@ function bulkBar(pr){var ids=Object.keys(SEL).filter(function(k){return SEL[k]})
  el.hidden=false;el.innerHTML='<b>محدد '+ids.length+' أوردر</b><button type="button" class="btn" data-osel-page>'+(allOn?'شيل تحديد الصفحة':'حدد الصفحة كلها')+'</button><span class="grow"></span>'
   +'<label class="in dd bsel"><span>تغيير الحالة</span>'+ic('down')+'<select data-obulk-st aria-label="تغيير حالة المحدد"><option value="">تغيير الحالة…</option>'+BULK_ST.map(function(x){return'<option value="'+esc(x)+'">'+esc(LB('order',x))+'</option>'}).join('')+'</select></label>'
   +'<label class="in dd bsel"><span>حالة التأكيد</span>'+ic('down')+'<select data-obulk-cf aria-label="تغيير حالة التأكيد للمحدد"><option value="">حالة التأكيد…</option>'+CF.map(function(x){return'<option value="'+esc(x)+'">'+esc(LB('confirm',x))+'</option>'}).join('')+'</select></label>'
-  +'<button type="button" class="btn" data-obulk-bosta>ابعت لبوسطة</button>'+(window.IBBosta&&window.IBDirectory&&window.IBDirectory.perm&&window.IBDirectory.perm('orders.status')==='F'?'<button type="button" class="btn" data-obulk-awb>اطبع بوليصة بوسطة</button>':'')+(canArch()?'<button type="button" class="btn" data-obulk-arch>نقل للأرشيف</button>':'')+'<button type="button" class="btn dgr" data-obulk-del>مسح المحدد</button>'+'<button type="button" class="btn" data-obulk-copy>نسخ الأرقام</button><button type="button" class="btn" data-obulk-csv>تصدير CSV</button><button type="button" class="btn txt" data-obulk-clear>إلغاء التحديد</button>'}
+  +'<button type="button" class="btn" data-obulk-bosta>ابعت لبوسطة</button>'+(window.IBBosta&&window.IBDirectory&&window.IBDirectory.perm&&window.IBDirectory.perm('orders.status')==='F'?'<button type="button" class="btn" data-obulk-awb>اطبع بوليصة بوسطة</button>':'')+(window.IBShipManual&&window.IBShipManual.canShip()?'<button type="button" class="btn" data-obulk-ship>شحن مع…</button>':'')+(canArch()?'<button type="button" class="btn" data-obulk-arch>نقل للأرشيف</button>':'')+'<button type="button" class="btn dgr" data-obulk-del>مسح المحدد</button>'+'<button type="button" class="btn" data-obulk-copy>نسخ الأرقام</button><button type="button" class="btn" data-obulk-csv>تصدير CSV</button><button type="button" class="btn txt" data-obulk-clear>إلغاء التحديد</button>'}
 function headerM(o,l,open){
  return'<div class="oh m"><div class="tags">'+ocb(o)+sdd(OSTY,SV(o),'data-st="'+o.id+'"',140,ST)+'<div class="bdw">'+dbadge(l)+'</div><div class="grow"></div>'+moreBtn('o:'+o.id)+'</div>'
  +'<div class="trow">'+titleBlock(o)+tgBtn(o,open)+'</div>'+kpiStrip(o)+'</div>'}
@@ -471,6 +471,8 @@ function mpOpen(btn){var key=btn.dataset.more;if(MP&&MP.key===key){mpClose(1);re
   var tk=window.IbtekrApp&&window.IbtekrApp.newTicket&&window.IBTickets&&window.IBTickets.can().manage?'<button type="button" role="menuitem" data-ma="ticket">'+ic('edit')+'<span>افتح طلب</span></button>':''; // phase 8 decision 3
   // 0144 (the owner 19 Nov): «اطبع بوليصة بوسطة» for an order on Bosta; «بيك أب من المبتكر» on a product's line (its maker → the warehouse)
   var bship=!!(window.IBDirectory&&window.IBDirectory.perm&&window.IBDirectory.perm('orders.status')==='F'),bz=window.IBBosta&&bship?(oo&&oo.bdl?'<button type="button" role="menuitem" data-ma="awb">'+ic('ext')+'<span>اطبع بوليصة بوسطة</span></button>':'')+(ls&&(ls.vendorId||ls.vendor)?'<button type="button" role="menuitem" data-ma="pickup">'+ic('truck')+'<span>بيك أب من المبتكر (بوسطة)</span></button>':''):'';
+  // the shipping plan task 4 (Safwat 7 Dec, decision 10): «شحن مع…» — a manual company (Uber, our courier…) opens the order's shipment in «التتبع»
+  if(oo&&window.IBShipManual&&window.IBShipManual.canShip())bz+='<button type="button" role="menuitem" data-ma="shipwith">'+ic('truck')+'<span>شحن مع…</span></button>';
   w.innerHTML='<button type="button" role="menuitem" data-ma="edit">'+ic('edit')+'<span>تعديل</span></button>'+(stItem||'')+tk+bz+extra+del;
  R.appendChild(w);
  MP={key:key,btn:btn};popPlace(w,btn);btn.setAttribute('aria-expanded','true');w.querySelector('button').focus()}
@@ -485,6 +487,7 @@ function mpAct(a){var k=MP.key.split(':'),kind=k[0],id=k[1];mpClose(0);
  if(a==='linedel'&&kind==='s')confirmLineDelete(id);
  if(a==='sitest'&&kind==='s')siteStatusDialog(id);
  if(a==='awb'&&kind==='o'&&window.IBBosta)window.IBBosta.print({ids:[id]});
+ if(a==='shipwith'&&kind==='o'&&window.IBShipManual){window.IBShipManual.open([id]);return}
  if(a==='pickup'&&kind==='s'&&window.IBBosta){var bs=allSub(id);if(bs)window.IBBosta.pickup({vendorId:bs.vendorId||null,vendorName:bs.vendor||''});}}
 /* the owner 11 Nov (option «أ»): a Dokan sub-order's own status on the site; 14 Nov («في ال 3 نقط يبقي فيه امكانية تعديل حالة الاوردر
    الفرعي و يطلعلي بوب اب بالتعديل الحالة و يعرفني لو الاوردر الفرعي فيه اكتر من قطعة و هيتعدلوا كمان»): from ⋮ in a popup only (the
@@ -1087,6 +1090,7 @@ R.addEventListener('click',function(e){setTimeout(flush,0);
  if(t.closest('[data-obulk-clear]')){SEL={};draw(1);return}
  if(t.closest('[data-obulk-del]')){bulkDelete(Object.keys(SEL).filter(function(k){return SEL[k]}));return}
  if(t.closest('[data-obulk-bosta]')){bulkBosta(Object.keys(SEL).filter(function(k){return SEL[k]}));return}
+ if(t.closest('[data-obulk-ship]')){window.IBShipManual.open(Object.keys(SEL).filter(function(k){return SEL[k]}));return}
  if(t.closest('[data-obulk-awb]')){var aw=Object.keys(SEL).filter(function(k){return SEL[k]&&OM[k]&&OM[k].bdl});if(!aw.length){toast('المحدد لسه ماتبعتش لبوسطة');return}window.IBBosta.print({ids:aw});return}
  if(t.closest('[data-obulk-copy]')||t.closest('[data-obulk-csv]')){var ids=Object.keys(SEL).filter(function(k){return SEL[k]});var csv=t.closest('[data-obulk-csv]');
   var txt=csv?['رقم الأوردر,العميل,الموبايل,الحالة,التأكيد,الإجمالي'].concat(ids.map(function(id){var o=OM[id]||{};return[o.id,o.name,o.phone,o.st,o.cf,o.tot].map(function(x){return'"'+String(x==null?'':x).replace(/"/g,'""')+'"'}).join(',')})).join('\n'):ids.join('\n');

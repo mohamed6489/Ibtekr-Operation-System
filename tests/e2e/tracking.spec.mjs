@@ -26,7 +26,7 @@ async function start(page, opts = {}) {
   await expect(page.locator('#orders [data-otab="trk"]')).toBeVisible();
 }
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
-const trk = (page) => page.locator('#orders [data-trk]');
+const trk = (page) => page.locator('#orders .trk-root');
 
 test('«التتبع»: the cards, the rows of this week, the stage names, the links; a card filters the table', async ({ page }) => {
   await start(page);
@@ -77,4 +77,26 @@ test('no shipments: an empty state that says what shows here', async ({ page }) 
   await start(page, { tracking: [] });
   await page.locator('#orders [data-otab="trk"]').click();
   await expect(trk(page)).toContainText('مفيش شحنات للعملاء دلوقتي');
+});
+
+// the flow review (Safwat 12 Dec — «نظبط الفلو اهم حاجة و ال ui», decision 16): the order's card says its shipment the way «التتبع» does —
+// the company and the stage's shown name, Bosta or by hand — and on a tablet / phone the tab's table is cards with each column's name
+test('the order card shows its shipment from «التتبع»; the tab names every cell on a tablet', async ({ page }) => {
+  await start(page, { shippingCompanies: [{ id: 'cuber', name: 'أوبر', kind: 'manual', logo: null, track_url: null, account: 'محفظة إلكترونية', active: true, builtin: false, sort: 1 }],
+    tracking: [...TRACK().filter((r) => r.order_id !== 180656), { order_id: 180656, company: 'cuber', tracking: null, stage: 'picked', carrier_state: null, stage_at: now(), started_at: now() }] });
+  const open = async (id) => { const b = page.locator(`#orders .card[data-o="${id}"] [data-tg]`).first(); if ((await b.getAttribute('aria-label')) === 'فتح') await b.click(); };
+  await open('181668'); await open('180656');
+  const bosta = page.locator('#orders .card[data-o="181668"] .arow [data-trk]');
+  await expect(bosta).toContainText('بوسطة'); await expect(bosta).toContainText('70123456'); await expect(bosta).toContainText('مستني المندوب'); // our stage, not the plugin's word
+  const hand = page.locator('#orders .card[data-o="180656"] .arow [data-trk]');
+  await expect(hand).toContainText('أوبر'); await expect(hand).toHaveAttribute('data-trk-ship', 'picked');
+
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.locator('#orders [data-otab="trk"]').click();
+  const row = trk(page).locator('[data-trk-row="181668"]');
+  await expect(row.locator('td[data-l="العميل"]')).toContainText('سلوى زيتوني');
+  await expect(row.locator('td[data-l="المرحلة"]')).toContainText('مستني المندوب');
+  // the help line and «تخصيص التقارير» stay above the short reports
+  const above = await trk(page).evaluate((el) => { const h = el.querySelector('.trk-head'); const z = el.querySelector('[data-sr-zone]'); return !!(h && z && (h.compareDocumentPosition(z) & Node.DOCUMENT_POSITION_FOLLOWING)); });
+  expect(above).toBe(true);
 });

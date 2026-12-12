@@ -3216,3 +3216,5 @@ select.ap-sel{min-height:32px}
 .trk-card{cursor:pointer}
 .trk-card.on{box-shadow:inset 0 0 0 2px var(--color-brand-default),var(--shadow-card)}
 .trk-stuck{color:var(--color-orange-text);font-weight:600}
+.trk-link{color:var(--color-brand-default);font-weight:600;text-decoration:underline;text-decoration-color:var(--color-border-default);text-underline-offset:3px}
+.trk-link:hover{text-decoration-color:currentColor}.trk-link:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px;border-radius:2px}

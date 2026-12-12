@@ -3074,6 +3074,7 @@
     if (id === 'request') return window.IBChatFlow.REQ_TYPES.some(([t]) => reqMay(t));
     if (id === 'maker') return permOf('vendors.edit') === 'F' && !singleOn();
     if (id === 'order') return permOf('orders.status') === 'F';
+    if (id === 'shipStage') return permOf('orders.status') === 'F'; // task 8: the «التتبع» tab's own «غيّر المرحلة» rights (IBShipManual.canShip)
     if (id === 'trash') return permOf('products.trash') === 'F';
     if (id === 'makerMove') return ['add', 'approve', 'settle'].some(accMay) && !singleOn(); // a maker's account: «سحب / إيداع», the approval of his request, its closing
     if (id === 'productEdit') return permOf('products.edit') === 'F';
@@ -3150,6 +3151,13 @@
         return Q.scopesFor().map((x) => [x, Q.SCOPE_LABEL[x], HINT[x] || '']); },
       pages: () => { const NV = window.IBNav; const P = window.IBPages && window.IBPages.all ? window.IBPages.all() : {};
         return NV && NV.items ? NV.items().filter((x) => !x.hidden && !(P[x.page] && P[x.page].adminOnly && !meAdmin())).map((x) => [x.page, x.label, '']) : []; },
+      // task 8: the open shipments of a manual company (the «التتبع» tab's rows — null while they load) and a stage's name
+      ships: () => { const T = window.IBTracking; if (!T || !T.list) return []; if (T.state && T.state() !== 'ready') { if (T.ensure) T.ensure().then(() => flowSoon(), () => flowSoon()); return null; }
+        const S0 = window.IBShipping; if (S0 && S0.load && S0.ready && !S0.ready()) S0.load().then(() => flowSoon(), () => flowSoon()); // the companies' kinds and names
+        const manual = (co) => { const x = S0 && S0.get ? S0.get(co) : null; return x ? x.kind !== 'api' : co !== 'bosta'; };
+        return T.list().filter((r) => !(T.done && T.done(r)) && manual(r.company)).map((r) => { const o = T.nameOf ? T.nameOf(r.order_id) : null;
+          return { order: r.order_id, stage: r.stage, customer: (o && o.name) || '', stageName: r.stage && S0 && S0.stageName ? S0.stageName(r.stage) : '' }; }); },
+      shipStageName: (k) => { const S0 = window.IBShipping; return S0 && S0.stageName ? S0.stageName(k) : k; },
       makers: () => { const Vs = window.IBVendors; if (Vs && Vs.state && Vs.state() === 'idle') Vs.load(); return Vs && Vs.store && Vs.store.all ? Vs.store.all().map((v) => v.name).sort((x, y) => x.localeCompare(y, 'ar')) : []; },
       products: (q) => { const PR = window.IBProducts; if (!PR || !PR.list) return []; if (PR.state && PR.state() !== 'ready') { if (PR.ensure) PR.ensure(); return null; }
         const N = window.IBChatFlow.norm; const n = N(q); const sk = String(q).trim().toLowerCase(); // a record: its English name and its Arabic one (the mirror's two languages)
@@ -3249,6 +3257,11 @@
     try {
       if (spec.settings) return settingsOpen(spec.settings);
       if (spec.quick) return quickOpen(spec.quick);
+      // task 8: a shipment's stage — the «التتبع» tab's own popup, filled (its «حفظ» is the member's)
+      if (spec.shipStage) { const SM = window.IBShipManual; const T = window.IBTracking; const x = spec.shipStage;
+        if (!SM || !SM.stage || !T) return 'مش قادر أفتحه دلوقتي'; if (T.state && T.state() !== 'ready') { if (T.ensure) T.ensure(); return 'لسه بحمّل الشحنات — جرّب تاني كمان ثانية'; }
+        if (!T.list().some((r) => r.order_id === String(x.order) && !(T.done && T.done(r)))) return 'الأوردر IB-' + x.order + ' مالوش شحنة مفتوحة في «التتبع»';
+        SM.stage(x.order, { stage: x.stage, note: x.note }); return ''; }
       if (spec.form) { if (!window.IBAiAction) return 'مش قادر أفتحه دلوقتي'; window.IBAiAction('open_form', { form: spec.form, values: spec.values || {} }); return ''; }
       if (spec.draft) { if (!can().create) return 'الكامبين دي مش متاحة ليك'; draftPopup(spec.draft); return ''; }
       // the products to the trash — one or several (Safwat 3 Dec): the products page's own confirmation says how many («مسح N منتجات؟»)

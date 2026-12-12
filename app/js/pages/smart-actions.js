@@ -48,6 +48,7 @@
   // a chat flow said in words is that request («ضيف مصروف» = إضافة مصروف)
   const FLOW_ITEM = { expense: rq('add', 'money', 'expense'), makerMove: rq('add', 'money', 'makerMove'), post: rq('add', 'design'), maker: rq('add', 'maker'),
     makerEdit: rq('edit', 'maker'), productEdit: rq('edit', 'product'), trash: rq('delete', 'product'), order: rq('edit', 'order'),
+    shipStage: rq('edit', 'shipment'), // task 8 (2026-12-07-shipping-tracking.md): a shipment's stage — the ops assistant's
     // the settings (2026-11-29-settings-chat.md)
     integrationAdd: rq('add', 'integration'), integration: rq('edit', 'integration'), integrationOff: rq('delete', 'integration'),
     roleAdd: rq('add', 'role'), access: rq('edit', 'role'), roleDelete: rq('delete', 'role'), alertAdd: rq('add', 'alert'), alertEdit: rq('edit', 'alert'), alertDelete: rq('delete', 'alert'),

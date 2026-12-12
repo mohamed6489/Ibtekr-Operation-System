@@ -57,12 +57,13 @@
     });
   }
 
-  function stage(orderId) {
-    const r = T() && T().list().find((x) => x.order_id === String(orderId));
+  // pre: { stage, note } — the assistant's chat steps fill it (task 8); the member's «حفظ» writes
+  function stage(orderId, pre) {
+    const r = T() && T().list().find((x) => x.order_id === String(orderId)); const p = pre && typeof pre === 'object' ? pre : {};
     if (!r) { toast(FAIL.missing, 'error'); return; }
     if (!canShip()) { toast('تغيير المرحلة محتاج صلاحية «تغيير الحالة» في الأوردرات', 'error'); return; }
     K().form({ title: 'مرحلة شحنة IB-' + orderId,
-      values: { stage: r.stage || 'waiting', note: '' },
+      values: { stage: T().STAGE_KEYS.includes(p.stage) ? p.stage : r.stage || 'waiting', note: typeof p.note === 'string' ? p.note.slice(0, 300) : '' },
       fields: (f, e, set) => [
         K().field.select('stage', 'المرحلة', T().STAGE_KEYS.map((k) => ({ value: k, label: stageName(k) })), f, e, set, { required: true, attrs: { 'data-sm-stage': '' } }),
         K().field.text('note', 'ملاحظة (اختياري)', f, e, set, {}),

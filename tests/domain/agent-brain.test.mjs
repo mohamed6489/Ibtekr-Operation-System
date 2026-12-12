@@ -27,10 +27,14 @@ test('a question about a number of its speciality: the number, the rule that hol
   assert.equal(r.text, 'أوردرات متأخرة: 1.\nالقاعدة متحققة: أوردرات متأخرة — 1 أو أكتر.\nراجع سبب التأخير وحدّث العملاء بالميعاد الجديد.\nآخر تحديث: 2:00 م');
   assert.equal(ask('cs', 'فيه محادثات مستنية رد؟').text, 'محادثات مستنية ردنا: 1.\nآخر تحديث: 2:00 م', 'under its limit: the number alone');
   assert.equal(ask('accountant', 'في طلبات سحب؟').key, 'withdraw_pending');
+  // task 8: the shipments by their words — the stuck one over the open ones, the courier's two apart, and «متأخرة» of a shipment over an order's
+  assert.equal(ask('stock', 'كام شحنة مفتوحة؟').key, 'ship_open'); assert.equal(ask('stock', 'فيه شحنات واقفة؟').key, 'ship_stuck');
+  assert.equal(ask('stock', 'فيه شحنات متأخرة؟').key, 'ship_stuck'); assert.equal(ask('stock', 'كام شحنة مستنية المندوب؟').key, 'ship_waiting');
+  assert.equal(ask('stock', 'كام شحنة خرجت للتوصيل؟').key, 'ship_out'); assert.equal(ask('stock', 'كام أوردر متأخر؟').key, 'orders_late');
 });
 
 test('«إيه الأخبار؟»: the numbers the assistant watches; the general manager says where every assistant stands', () => {
-  const s = ask('stock', 'إيه الأخبار النهارده؟'); assert.equal(s.type, 'status'); assert.match(s.text, /^الأرقام اللي براقبها دلوقتي:\n⚠ أوردرات متأخرة: 1\n• أوردرات قابلة للتأخير: 0\n• مرتجعات مستنية الفحص: 0\nآخر تحديث: 2:00 م$/);
+  const s = ask('stock', 'إيه الأخبار النهارده؟'); assert.equal(s.type, 'status'); assert.match(s.text, /^الأرقام اللي براقبها دلوقتي:\n⚠ أوردرات متأخرة: 1\n• أوردرات قابلة للتأخير: 0\n• شحنات مفتوحة للعملاء: 0\n• شحنات مستنية المندوب: 0\n• شحنات خرجت للتوصيل: 0\n• شحنات واقفة أو فيها مشكلة: 0\n• مرتجعات مستنية الفحص: 0\nآخر تحديث: 2:00 م$/);
   const m = ask('manager', 'ملخص الوضع'); assert.equal(m.type, 'status');
   assert.ok(m.text.includes('⚠ التشغيل الذكي: أوردرات متأخرة (1)')); assert.ok(m.text.includes('• خدمة العملاء الذكية: تمام')); assert.ok(m.text.includes('⚠ المحاسب الذكي: طلبات سحب مستنية الموافقة (1)'));
 });
@@ -50,7 +54,7 @@ test('what is a model’s work or not a question is left alone: a why, writing, 
 
 test('a member is told only the numbers of the pages they read in full — seeing the assistant is not enough (0150, the security review)', () => {
   const f = agentFacts(mock, () => true, (perm) => perm === 'orders.view', at);
-  assert.deepEqual(f.agents.stock.metrics.map((m) => m.key), ['orders_late', 'orders_risk'], 'the warehouse numbers need the warehouse page');
+  assert.deepEqual(f.agents.stock.metrics.map((m) => m.key), ['orders_late', 'orders_risk', 'ship_open', 'ship_waiting', 'ship_out', 'ship_stuck'], 'the warehouse numbers need the warehouse page; the shipments are the orders page\'s');
   assert.deepEqual(f.agents.manager.metrics.map((m) => m.key), ['orders_unconfirmed'], 'the requests\' counts need the requests page in full');
   assert.deepEqual(f.agents.accountant.metrics, []); assert.ok(f.agents.stock.metrics.every((m) => !('perm' in m)), 'the permission key stays on the server');
   assert.equal(A.answer('accountant', 'كام طلب سحب مستني؟', { facts: f, norm: B.norm, thinks: B.thinks, when: '2:00 م' }), null, 'no number to answer from: the system leaves it');

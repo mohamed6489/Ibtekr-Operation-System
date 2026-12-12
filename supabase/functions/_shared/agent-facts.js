@@ -11,6 +11,9 @@ export const TICKET_OPEN = ['open', 'in_progress', 'waiting', 'reopened'];
 /** A team request for a decision that was not taken yet. */
 export const HR_WAITING = ['جديد', 'قيد المراجعة'];
 const D = 86400000;
+/** The stages a shipment ends at (_shared/bosta.js STAGE_DONE = the «التتبع» tab's DONE) and the days it may stand in one (decision 15). */
+export const SHIP_DONE = ['delivered', 'returned', 'lost', 'cancelled'];
+export const SHIP_STUCK_DAYS = 3;
 const list = (v) => (Array.isArray(v) ? v : null);
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 
@@ -23,6 +26,7 @@ const str = (v) => (v === null || v === undefined ? '' : String(v));
  *   productLead { <product id>: days }
  *   bankless number              active makers with no bank account kept (counted by the database — no account ever read here)
  *   lots     [{ reason, status, closed_at }]
+ *   ships    [{ stage, stage_at, started_at, finished_at }]   the open shipments to the customers (order_tracking — 0236)
  *   tickets  [{ status, priority, follow_up, assignee_role }]
  *   designRole string            the name of the designer assistant's team
  *   convs    [{ seg, status, waiting_since }]
@@ -55,6 +59,14 @@ export function countFacts(d, today, nowMs) {
     } else { f.orders_late = null; f.orders_risk = null; f.makers_late = null; }
   } else { f.orders_unconfirmed = null; f.orders_late = null; f.orders_risk = null; f.makers_late = null; }
   f.makers_no_bank = Number.isInteger(x.bankless) && x.bankless >= 0 ? x.bankless : null;
+  // the shipments (task 8 — the same rules as the «التتبع» tab, IBTracking: a stage that ends one = finished; stuck = a failed
+  // attempt, or more than SHIP_STUCK_DAYS whole days in one stage)
+  const ships = list(x.ships);
+  if (ships) { const open = ships.filter((r) => !r.finished_at && !SHIP_DONE.includes(str(r.stage)));
+    const days = (r) => { const t = Date.parse(r.stage_at || r.started_at || ''); return Number.isFinite(t) ? Math.max(0, Math.floor((nowMs - t) / D)) : 0; };
+    f.ship_open = open.length; f.ship_waiting = open.filter((r) => ['label', 'waiting'].includes(str(r.stage))).length; f.ship_out = open.filter((r) => str(r.stage) === 'out').length;
+    f.ship_stuck = open.filter((r) => str(r.stage) === 'failed' || days(r) > SHIP_STUCK_DAYS).length;
+  } else { f.ship_open = null; f.ship_waiting = null; f.ship_out = null; f.ship_stuck = null; }
   const lots = list(x.lots); f.returns_waiting = lots ? lots.filter((l) => !l.closed_at && l.reason === 'مرتجع' && l.status === 'بانتظار الفحص').length : null;
   const tk = list(x.tickets) ? x.tickets.filter((t) => TICKET_OPEN.includes(str(t.status))) : null;
   f.tickets_urgent = tk ? tk.filter((t) => t.priority === 'urgent').length : null;

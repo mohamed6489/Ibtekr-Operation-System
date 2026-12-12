@@ -11,8 +11,9 @@ import { proof, pokeOf } from './logic.js';
  * @param Client   the Realtime client's class (@supabase/realtime-js — given by main.js, so the tests need no socket)
  * @param call     the cs-wa client (logic.js `api`)
  * @param onPoke   (channel | null) → wake that number's outbox, or every number's (null: the line's state changed)
+ * @param onSignal ({ campaign } | { state } | { numbers }) → wake that number's campaign loop / heartbeat, or the numbers' list (0242)
  */
-export function liveLine({ Client, call, log, onPoke, now = Date.now, testEveryMs = 5 * 60000, timers = { set: setInterval, clear: clearInterval } }) {
+export function liveLine({ Client, call, log, onPoke, onSignal = () => {}, now = Date.now, testEveryMs = 5 * 60000, timers = { set: setInterval, clear: clearInterval } }) {
   let cfg = null; let client = null; let ch = null; let said = null;
   const pr = proof();
   const up = () => { try { return Boolean(client && ch && ch.state === 'joined' && client.isConnected()); } catch { return false; } };
@@ -43,7 +44,8 @@ export function liveLine({ Client, call, log, onPoke, now = Date.now, testEveryM
       if (mine !== ch) return;
       const p = pokeOf(m && m.payload); if (!p) return;
       if (p.test) { if (pr.got(p.test, now())) say(); return; }
-      onPoke(p.channel);
+      if (p.channel) { onPoke(p.channel); return; }
+      onSignal(p);
     });
     ch.subscribe((status) => {
       if (mine !== ch) return;

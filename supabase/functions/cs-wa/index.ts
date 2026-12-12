@@ -374,6 +374,11 @@ async function onCampaignNext(deps: Deps, b: Json) {
   const now = deps.now(); const nowMs = ms(now)!;
   await deps.db.from('cs_campaigns').update({ status: 'شغالة' }).eq('channel', b.channel).eq('status', 'مجدولة').lte('scheduled_at', now);
   const { data: running } = await deps.db.from('cs_campaigns').select('id, body, discount_code, cap_per_day, min_delay_s').eq('channel', b.channel).eq('status', 'شغالة').order('scheduled_at');
+  // nothing running and nothing scheduled on this number: «idle» — the bridge waits for the database's poke (0242) instead of asking again
+  if (!Array.isArray(running) || !running.length) {
+    const { data: later } = await deps.db.from('cs_campaigns').select('id').eq('channel', b.channel).eq('status', 'مجدولة').limit(1);
+    if (!Array.isArray(later) || !later.length) return json(200, { result: 'ok', items: [], reason: 'idle' });
+  }
   const dayStart = cairoDayStart(now); const stale = iso(nowMs - CLAIM_MS);
   let wait: number | null = null;
   for (const k of Array.isArray(running) ? running : []) {

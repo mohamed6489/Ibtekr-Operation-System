@@ -935,6 +935,8 @@ export async function faultsSince(db: Db, w: World, since: string, nowMs = Date.
 // by cs_wa_state.logout_at, which only cs-wa writes (the outage began at most WA_LOGOUT_MS after it), never by activity_log a member writes
 export const WA_DOWN_MS = 10 * 60 * 1000;
 export const WA_LOGOUT_MS = 10 * 60 * 1000;
+// the bridge says «I am alive» every 5 minutes on a proven line (0242 — every minute before): silent = more than three beats missed
+export const WA_SILENT_MS = 16 * 60 * 1000;
 export function waFaults(states: Json[], chans: Json[], nowMs: number): Ent[] {
   const out: Ent[] = []; const nameOf = (id: string) => String((chans.find((c) => String(c.id) === id) ?? {}).name || id);
   const qr = new Set(chans.filter((c) => c.kind === 'qr').map((c) => String(c.id)));
@@ -945,7 +947,7 @@ export function waFaults(states: Json[], chans: Json[], nowMs: number): Ent[] {
       const asked = Date.parse(String(s.logout_at ?? '')); if (Number.isFinite(asked) && down >= asked && down - asked <= WA_LOGOUT_MS) continue; // «فصل الرقم» from the system
       const why = s.status === 'logged_out' || s.status === 'qr' ? 'الرقم اتفك من «الأجهزة المرتبطة» — امسح الـ QR تاني من «خدمة العملاء › القنوات»' : 'افتح واتساب على الموبايل اللي عليه الرقم واتأكد إنه شغّال ومش محظور';
       out.push({ id: 'fault:wa:' + id + ':' + String(s.down_since).slice(0, 16), name: nameOf(id), state: 'وجود عطل', n: 1, line: '«' + nameOf(id) + '» فاصل من ' + Math.round((nowMs - down) / 60000) + ' دقيقة — ' + why, entity: 'cs-channels' });
-    } else if (s.status === 'connected' && Number.isFinite(seen) && nowMs - seen >= WA_DOWN_MS) {
+    } else if (s.status === 'connected' && Number.isFinite(seen) && nowMs - seen >= WA_SILENT_MS) {
       out.push({ id: 'fault:wa:' + id + ':silent:' + String(s.updated_at).slice(0, 16), name: nameOf(id), state: 'وجود عطل', n: 1, line: 'جسر واتساب مابيردّش من ' + Math.round((nowMs - seen) / 60000) + ' دقيقة — السيرفر اللي عليه «' + nameOf(id) + '» واقف؟', entity: 'cs-channels' });
     }
   }

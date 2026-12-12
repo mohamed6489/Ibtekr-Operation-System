@@ -2662,6 +2662,26 @@
     + ' · «تحت التنفيذ (دلوقتي)» = جاري التنفيذ + جاهز للشحن + قيد الشحن، و«معلق (دلوقتي)» = الأوردرات اللي على الحالة دي دلوقتي أيًا كان تاريخها — مش أرقام الفترة'
     + ' · «إجمالي الفترة» = مكتملة + مرتجع + ملغي + فشل · أوردر اكتمل في فترة واترجع بعدها بيتشال من مكتملة الفترة القديمة ويظهر مرتجع في فترته بس — فأرقام الفترات القديمة بتتغيّر لو حالة أوردر اتغيّرت بعدين'
     + ' · المنتج اللي اتلغى من أوردر لسه شغّال بيتحسب في «ملغي» بيوم إلغائه · حصة إبتكر = قيمة السطر × نسبة الموقع على السطر (أو نسبتنا يومها) + الرسوم · حصة المبتكرين = إجمالي المبيعات − حصة إبتكر';
+  // the orders of one row of «تفاصيل المبيعات حسب حالة الأوردر» (several groups for «إجمالي الفترة»), read once and shown in the details popup
+  function groupOrders(groups, r) {
+    const A = window.IBAccounts; const rg = state.range; if (!A || !A.salesOrders) return;
+    const S0 = window.IBSettings; const LBS = (st) => (S0 && S0.statusLabel ? S0.statusLabel('order', st) : st);
+    const m0 = (n) => D.formatMoney(Number(n) || 0); const sum = (L, k) => D.round2(L.reduce((t, o) => t + (Number(o[k]) || 0), 0));
+    const show = (L) => { L = L.slice().sort((a, b) => String(b.changed || b.placed).localeCompare(String(a.changed || a.placed)) || Number(b.id) - Number(a.id));
+      U.DetailsModal({ title: 'أوردرات ' + r.label + ' — ' + L.length + ' أوردر', sub: (r.now ? 'الوضع دلوقتي — الفترة مالهاش دعوة' : periodText()) + ' · اضغط على أي أوردر يفتح تفاصيله',
+        summary: [{ label: 'الأوردرات', value: String(L.length) }, { label: 'المبيعات', value: m0(sum(L, 'sales')) + ' ج.م' }, { label: 'حصة إبتكر', value: m0(sum(L, 'share')) + ' ج.م' }, { label: 'حصة المبتكرين', value: m0(sum(L, 'makersShare')) + ' ج.م' }],
+        headers: ['رقم الأوردر', 'تاريخ الأوردر', 'تاريخ تغيير الحالة', 'العميل', 'المبتكرين', 'الحالة', 'إجمالي الأوردر (ج.م)', 'المبيعات (ج.م)', 'حصة إبتكر (ج.م)', 'حصة المبتكرين (ج.م)'],
+        rows: L.map((o) => ['#' + o.number, D.formatDateNumeric(o.placed), o.changed ? D.formatDateNumeric(o.changed) : '—', o.customer || '—', o.makers.join('، ') || '—', o.back ? 'مرتجع' : LBS(o.custom || o.status), m0(o.total), m0(o.sales), m0(o.share), m0(o.makersShare)]),
+        total: L.length ? ['الإجمالي', '', '', '', '', '', m0(sum(L, 'total')), m0(sum(L, 'sales')), m0(sum(L, 'share')), m0(sum(L, 'makersShare'))] : null,
+        keep: true, onRow: (i) => { const o = L[i]; if (o && !o.deleted) peekOrder(o.id); },
+        empty: 'مفيش أوردرات هنا في الفترة دي.', source: 'الأوردرات (السيستم) ← نفس مجموعات «أوردرات الفترة»' }); };
+    const read = () => groups.map((g) => A.salesOrders(rg.from, rg.to, g));
+    const now = read(); if (now.every(Array.isArray)) { show([].concat(...now)); return; }
+    let left = 40; const on = () => { const x = groups.map((g) => A.salesOrders(rg.from, rg.to, g));
+      if (x.every(Array.isArray)) { document.removeEventListener('ib:accounts', on); show([].concat(...x)); return; }
+      if (groups.some((g) => A.salesOrdersFailed && A.salesOrdersFailed(rg.from, rg.to, g)) || --left <= 0) { document.removeEventListener('ib:accounts', on); if (window.IBKit && window.IBKit.toast) window.IBKit.toast('الأوردرات ماتقريتش — جرّب تاني', 'error'); } };
+    document.addEventListener('ib:accounts', on);
+  }
   function SalesView() {
     const S = SEED.sales, T = SEED.salesTotal;
     const per = (v) => D.SALES_PERIOD.reduce((a, g) => { const x = v[D.SALES_SLOT[g]] || [0, 0, 0]; return [a[0] + x[0], a[1] + x[1], a[2] + x[2]]; }, [0, 0, 0]);
@@ -2677,6 +2697,14 @@
       rows: S.map((r) => [h('span', { 'data-sales-row': r.group, 'data-ft-skip': r.now ? true : null }, r.label), num(String(r.orders)), num(D.formatMoney(r.sales)), num(D.formatMoney(r.share)), num(D.formatMoney(D.round2(r.sales - r.share)))]),
       totalRow: [T.label, num(String(T.orders)), num(D.formatMoney(T.sales)), num(D.formatMoney(T.share)), num(D.formatMoney(D.round2(T.sales - T.share)))] }) });
     statusCard.setAttribute('data-sales-status-table', '');
+    // Safwat 12 Dec (returns-split decision 5): a row opens the orders inside it — the table «أوردرات الفترة» reads the same groups
+    // (accounts_sales_orders); «إجمالي الفترة» = its four groups together. The order's number opens its popup over the list.
+    statusCard.querySelectorAll('tbody tr, tfoot tr').forEach((tr) => {
+      const sp = tr.querySelector('[data-sales-row]'); const g = sp ? sp.getAttribute('data-sales-row') : 'total'; const r = g === 'total' ? T : S.find((x) => x.group === g); if (!r) return;
+      tr.classList.add('dt-click'); tr.setAttribute('role', 'button'); tr.setAttribute('tabindex', '0'); tr.setAttribute('data-sales-open', g); tr.title = 'اضغط تشوف الأوردرات اللي جواها';
+      const go = () => groupOrders(g === 'total' ? D.SALES_PERIOD : [g], r);
+      tr.addEventListener('click', go); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
     return [liveNote(),
       h('div', { class: 'cards sales-cards' }, S.map(card), totalCard),
       // حصة المبتكرين = المبيعات − حصة إبتكر (owner 27 Oct: بدل «نسبة حصة إبتكر»)

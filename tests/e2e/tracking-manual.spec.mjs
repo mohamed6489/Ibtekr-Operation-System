@@ -37,7 +37,10 @@ test('«شحن مع…» from the order\'s ⋮ → «التتبع»; its stage; 
   await page.locator('#orders [data-otab="trk"]').click();
   const row = trk(page).locator('[data-trk-row="181668"]');
   await expect(row).toContainText('مستني المندوب'); await expect(row).toContainText('أوبر');
-  await expect(trk(page).locator('[data-trk-row="180686"] .act-col button')).toHaveCount(0); // Bosta's stage is Bosta's
+  await trk(page).locator('[data-trk-row="180686"] .act-col button').click(); // Bosta's stage is Bosta's: its ⋮ has no «غيّر المرحلة» (decision 18)
+  await expect(page.getByRole('menuitem', { name: 'افتح الأوردر' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'غيّر المرحلة' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   await row.locator('.act-col button').click();
   await page.getByRole('menuitem', { name: 'غيّر المرحلة' }).click();

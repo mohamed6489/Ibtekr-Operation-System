@@ -156,3 +156,16 @@ test('decision 6 — a member (ops) on «القنوات»: no Instagram check', 
   await expect(pg(page).locator('[data-channel="instagram"]')).toBeVisible();
   await expect(pg(page).locator('[data-ig-probe]')).toHaveCount(0);
 });
+
+test('Safwat 12 Dec — «بيانات التواصل»: the customer\'s address has a copy button like the number', async ({ page }) => {
+  mock.cs.customers.forEach((c) => { c.address = c.address || 'ش التحرير، الدقي'; });
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await signIn(page, ADMIN);
+  const P = pg(page);
+  await P.locator('.cs-list .cv').first().click();
+  const card = P.locator('.cs-panel [data-pn-card="بيانات التواصل"]');
+  const row = card.locator('.info-row', { hasText: 'العنوان' });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: 'نسخ العنوان' }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(await row.locator('.val .t-body').innerText());
+});

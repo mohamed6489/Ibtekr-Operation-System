@@ -147,6 +147,22 @@
         o.addr || o.city ? field('العنوان', [o.city, o.addr].filter(Boolean).join(' — ')) : null);
       const ord = h('div', { class: 'ap-card' }, h('h4', null, I('package'), 'الأوردر'), field('حالة الأوردر', stSel), field('التأكيد', cfSel),
         field('التاريخ', (o.date || '—') + ' · عمره ' + o.age + ' يوم'), can ? null : h('p', { class: 'ap-note', 'data-ap-arch': o.arch ? '' : null }, o.arch ? 'الأوردر ده في الأرشيف — عشان تعمل أي إجراء طلّعه من الأرشيف (من تاب «الأرشيف» في صفحة الأوردرات).' : 'التعديل محتاج صلاحية تعديل حالة الأوردرات.'));
+      // Safwat 12 Dec («احط تعليقات خدمة العملاء في البوباب بتاع تفاصيل الاوردرات من التنبيهات بحيث خدمة تقدر تضيف تعليق او تعدلو لو مكتوب»):
+      // the order's «تعليق خدمة العملاء» (orders.note — the orders page's own field) under the two cards; written by the page's own patch
+      // (OrdersApp.patch → patchOrder — orders.edit ≠ N on the server), «حفظ» shows once the text changed; an archived order is read only
+      const canNote = !o.arch && !!(window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.edit') !== 'N');
+      const noteBox = (() => {
+        const was = o.note || '';
+        const head = h('h4', null, I('note'), 'تعليق خدمة العملاء');
+        if (!canNote) return h('div', { class: 'ap-card ap-cs-note', 'data-ap-note': '' }, head, h('p', { class: 'ap-cs-txt' }, was || '—'));
+        const ta = h('textarea', { class: 'textarea ap-sc-note', id: 'ap-csn-' + o.id, rows: 2, maxlength: 2000, placeholder: 'تعليق مهم عن الأوردر', 'aria-label': 'تعليق خدمة العملاء IB-' + o.id });
+        ta.value = was;
+        const save = U().Button({ size: 'sm', type: 'primary', label: 'حفظ التعليق', disabled: true, attrs: { 'data-ap-note-save': '' } });
+        ta.addEventListener('input', () => { save.disabled = ta.value.trim() === (o.note || '').trim(); });
+        save.addEventListener('click', () => { const v = ta.value.trim(); if (O.patch && O.patch(o.id, { note: v })) { o.note = v; save.disabled = true; toast(v ? 'التعليق اتحفظ' : 'التعليق اتشال', 'success'); }
+          else toast('ماقدرناش نحفظ التعليق — الأوردر مش في صفحة الأوردرات أو في الأرشيف', 'error'); });
+        return h('div', { class: 'ap-card ap-cs-note', 'data-ap-note': '' }, h('label', { for: 'ap-csn-' + o.id }, head), ta, h('div', { class: 'ap-sc-act' }, save));
+      })();
       const line = (s) => prodLine(s, s.open && can);
       const groups = []; o.subs.forEach((s) => { const k = String(s.sid || s.vendor || ''); let g = groups.find((x) => x.k === k); if (!g) groups.push(g = { k, sid: s.sid, vendor: s.vendor, rows: [] }); g.rows.push(s); });
       const worst = (rows) => { const open = rows.filter((s) => s.open); if (!open.length) return chip('مقفول', ''); const d = open.some((s) => s.delivery === 'late') ? 'late' : open.some((s) => s.delivery === 'risk') ? 'risk' : 'ok'; return dlChip(d); };
@@ -158,6 +174,7 @@
           h('div', { class: 'ap-pills' }, chip(o.stc || o.st || '—', 'st'), chip(o.cf || '—', o.cf === 'غير مؤكد' ? 'warn' : ''), o.delivery && o.delivery !== 'ok' ? dlChip(o.delivery) : null)),
         strip,
         h('div', { class: 'ap-two' }, cust, ord),
+        noteBox,
         sec('المنتجات (' + o.subs.length + ')', lines),
         [U().Button({ label: 'كل تفاصيل الأوردر', icon: 'external', attrs: { 'data-ap-full': '' }, onClick: () => { if (O.peek) O.peek(o.id); } }),
           ordersPageBtn(o.id)]];

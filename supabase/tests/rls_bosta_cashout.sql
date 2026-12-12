@@ -7,10 +7,12 @@ begin;
 
 insert into auth.users (id, email, phone) values
   ('00000000-0000-4000-8000-000000240a01', 'cash-acc.dev@ibtekr.local', '0100240a01'),
-  ('00000000-0000-4000-8000-000000240a02', 'cash-view.dev@ibtekr.local', '0100240a02');
+  ('00000000-0000-4000-8000-000000240a02', 'cash-view.dev@ibtekr.local', '0100240a02'),
+  ('00000000-0000-4000-8000-000000240a03', 'cash-none.dev@ibtekr.local', '0100240a03');
 insert into public.profiles (id, name, email, phone, role_id, status, custom_perms) values
   ('00000000-0000-4000-8000-000000240a01', 'حسابات بوسطة', 'cash-acc.dev@ibtekr.local', '0100240a01', 'accounts', 'active', '{"accounts.view":"F","accounts.add":"F"}'),
-  ('00000000-0000-4000-8000-000000240a02', 'مشاهد حسابات', 'cash-view.dev@ibtekr.local', '0100240a02', 'viewer', 'active', '{"accounts.view":"F","accounts.add":"N"}');
+  ('00000000-0000-4000-8000-000000240a02', 'مشاهد حسابات', 'cash-view.dev@ibtekr.local', '0100240a02', 'viewer', 'active', '{"accounts.view":"F","accounts.add":"N"}'),
+  ('00000000-0000-4000-8000-000000240a03', 'من غير حسابات', 'cash-none.dev@ibtekr.local', '0100240a03', 'viewer', 'active', '{"accounts.view":"N","accounts.add":"N"}');
 insert into public.orders (id, number, customer_name, customer_phone, status, woo_status, payment_method, total, deposit, placed_at) values
   (924001, '924001', 'عميل 1', '01000240001', 'مكتمل', 'completed', 'cod', 1000, 0, now()),
   (924002, '924002', 'عميل 2', '01000240002', 'مكتمل', 'completed', 'cod', 500, 0, now()),
@@ -38,6 +40,13 @@ do $$ begin
 end $$;
 
 set local role authenticated;
+-- a member with no accounts reads nothing
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000240a03","role":"authenticated"}';
+do $$ begin
+  begin perform public.bosta_cashout_info('2026-01-07'); raise exception 'case no accounts reads failed';
+  exception when insufficient_privilege then null; end;
+  if exists (select 1 from public.bosta_cashouts) then raise exception 'case no accounts sees the table failed'; end if;
+end $$;
 -- the viewer reads the week, can't record it
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000240a02","role":"authenticated"}';
 do $$

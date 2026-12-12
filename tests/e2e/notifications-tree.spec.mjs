@@ -789,3 +789,20 @@ test('0175 — a «آخر التريندات» alert opens its batch in the popu
   await ap.locator('[data-ap-act="page"]').click();
   await expect(ap.locator('[data-ap-view="page"]')).toBeVisible(); await expect(page).toHaveURL(/#dashboard/); // the page only by its own button
 });
+
+test('Safwat 12 Dec — the order\'s «تعليق خدمة العملاء» in the alert popup: written or changed there, saved on the order (the orders page\'s own note)', async ({ page }) => {
+  mock.alerts = [{ id: 811, at: iso(2), kind: 'rule:orders.confirm', title: 'أوردر في انتظار الرد — IB-180656', body: 'في انتظار الرد', role_id: null, user_id: ADMIN_ID, entity: 'orders/180656', entity_id: 'o:180656', read_at: null, rule_id: 'r1', section_id: S1, hide_at: null, meta: { lv: 'important' } }];
+  mock.alertReads = [];
+  await signIn(page, 'dashboard');
+  await page.locator('.notif-btn').click();
+  await page.locator('.menu.notif .ntf-item', { hasText: 'IB-180656' }).click();
+  const ap = page.locator('.modal[data-alert-popup]');
+  await ap.locator('[data-ap-act="order"]').click();
+  const box = ap.locator('[data-ap-note]');
+  await expect(box).toContainText('تعليق خدمة العملاء');
+  const save = box.locator('[data-ap-note-save]'); await expect(save).toBeDisabled();
+  await box.locator('textarea').fill('العميل طلب يتصل بيه بعد الساعة 5');
+  await expect(save).toBeEnabled(); await save.click();
+  await expect.poll(() => mock.orders.find((o) => o.id === 180656).note).toBe('العميل طلب يتصل بيه بعد الساعة 5');
+  await expect(save).toBeDisabled();
+});

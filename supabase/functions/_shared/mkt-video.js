@@ -75,6 +75,44 @@ export function scenePrompt(scene, piece, w, ctx = {}) {
     ctx.audio ? 'Audio: natural ambient sounds only, no speech, no voice-over, no music.' : ''];
   return parts.filter(Boolean).join(' ');
 }
+/**
+ * Safwat 12 Dec («الفيديو مش جاهز للنشر خالص»): a clip's prompt on a tool other than Magnific (Higgsfield · Veo · fal.ai · Runway ·
+ * Kling) — the words of Magnific's (scenePrompt / boardPrompt: the brand, the way's rule, no words in the frame, the ideas, the camera,
+ * the notes) instead of the scene's idea with its on-screen words (the models wrote the Arabic wrong: «كل قطعة اليد صانحها»). The most
+ * needed parts first, so a tool's short limit (`max`) drops the campaign's idea before the scene's. The sound: the model's own is the
+ * video's there (no mix) — `music` (the piece's style in English, one take only: musicStyle) = that music from the first frame to the
+ * last, else the scene's natural sounds steady to the end (a clip's sound fading in and out left a second of silence at a cut);
+ * `audio` false = a silent clip, nothing said.
+ */
+export function toolPrompt(scene, piece, w, ctx = {}, max = 2500) {
+  const s = isObj(scene) ? scene : {}; const p = isObj(piece) ? piece : {}; const c = isObj(w) ? w : {};
+  const board = Array.isArray(s.board) ? s.board.filter(isObj).slice(0, MAX_SCENES) : null;
+  const shots = board ? board.map((x, i) => 'Shot ' + (i + 1) + ' (camera: ' + camEn(x.cam) + ')' + (q(x.idea, 240) ? ': ' + q(x.idea, 240) : '') + '.').join(' ') : '';
+  const music = typeof ctx.music === 'string' && ctx.music ? line(ctx.music, 300) : '';
+  const sound = ctx.audio === false ? ''
+    : music ? 'Audio: ' + music + ' — one continuous track from the first frame to the last (no fade in, no fade out), under soft natural sounds of the scene; no speech, no singing, no voice-over.'
+      : 'Audio: the natural sounds of the scene only, steady from the first frame to the last (no fade in, no fade out); no music, no speech, no voice-over.';
+  const parts = [ // most needed first
+    BASE, board ? FROM.full : FROM[ctx.way] || FROM.image, NO_TEXT + ' Never write any Arabic or English words on the screen.',
+    board ? (shots ? 'The storyboard (the ideas in Arabic): ' + shots : '') : q(s.idea, 300) ? 'This scene (in Arabic): ' + q(s.idea, 300) + '.' : '',
+    board ? '' : 'Camera: ' + camEn(s.cam) + '.',
+    sound,
+    q(ctx.notes, 300) ? 'Instructions (in Arabic): ' + q(ctx.notes, 300) + '.' : '',
+    board && q(s.refText, 1200) ? 'A reference video, described (in Arabic) — follow its camera, pacing and feel: ' + q(s.refText, 1200) + '.' : '',
+    q(p.idea, 400) ? 'The video (in Arabic): ' + q(p.idea, 400) + '.' : '',
+    GOAL_EN[c.goal] ? 'The campaign is about ' + GOAL_EN[c.goal] + '.' : '',
+    q(c.idea, 400) ? 'The campaign idea (in Arabic): ' + q(c.idea, 400) + '.' : ''].filter(Boolean);
+  const lim = Math.max(200, Number(max) || 2500); const out = [];
+  for (const x of parts) { if ([...out, x].join(' ').length <= lim) out.push(x); }
+  return out.join(' ');
+}
+/** The piece's music as the model's own (a one-take video on a tool other than Magnific): «بالنوع (AI)» — its type's style, «أخرى» its
+ *  own words as background music; «ارفع» / «من غير» = null (an uploaded track is mixed over the clip, none = the scene's sounds). */
+export function musicStyle(music) {
+  const m = isObj(music) ? music : {}; if (m.src !== 'library') return null;
+  if (m.type === MUSIC_OTHER) { const own = musicPrompt(m.prompt); return own ? 'background music in this style: ' + own + ', instrumental' : null; }
+  return MUSIC_EN[MUSIC_TYPES.includes(m.type) ? m.type : MUSIC_TYPES[0]];
+}
 /** Phase ط2 (decision 70): «فيديو كامل»'s prompt — the storyboard's shots in order (each its moment and camera), the reference video read
  *  into words (refText), the campaign and the video's ideas, the member's notes; the frames and the product photos are the references. */
 export function boardPrompt(s, p, c, ctx = {}) {
@@ -227,13 +265,18 @@ export const MIX = Object.freeze({ music: 35, voice: 100, clips: 60 });
  */
 // the campaign's sound (video tools decision 8): o.native — «صوت الموديل نفسه», no voice-over mixed in; o.silent — «تعليق مصري
 // (ElevenLabs) فوق مقاطع صامتة», the clips muted under the voice-over
+// o.local (Safwat 7 Dec — a video of another tool than Magnific, cut on our own server): each job by its file in bucket marketing
+// (its path) instead of its Magnific creation — a voice-over or music there still says a Magnific mix is wanted (steps)
 export function mixPlan(jobs, scenes, method, o = {}) {
-  const L = (Array.isArray(jobs) ? jobs : []).filter((j) => isObj(j) && j.status === 'done' && j.creation_ref);
-  const clips = method === 'chained' || method === 'full' ? L.filter((j) => j.kind === 'clip' && j.scene == null).slice(-1).map((j) => j.creation_ref)
-    : (Array.isArray(scenes) ? scenes : []).map((_, k) => { const c = L.filter((j) => j.kind === 'clip' && j.scene === k).pop(); return c ? c.creation_ref : null; });
+  const local = !!(o && o.local); const idOf = (j) => (local ? (typeof j.path === 'string' && j.path ? j.path : null) : j.creation_ref);
+  const L = (Array.isArray(jobs) ? jobs : []).filter((j) => isObj(j) && j.status === 'done' && idOf(j));
+  const clips = method === 'chained' || method === 'full' ? L.filter((j) => j.kind === 'clip' && j.scene == null).slice(-1).map(idOf)
+    : (Array.isArray(scenes) ? scenes : []).map((_, k) => { const c = L.filter((j) => j.kind === 'clip' && j.scene === k).pop(); return c ? idOf(c) : null; });
   if (!clips.length || clips.some((c) => !c)) return { error: 'clips' };
-  const voice = o && o.native ? null : L.filter((j) => j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')).pop();
-  const music = L.filter((j) => j.kind === 'music' || (j.kind === 'upload' && j.data && j.data.role === 'music')).pop();
+  // the voice-over and music that count: done ones (a local plan sees them whatever their file — they are mixed on Magnific)
+  const M = local ? (Array.isArray(jobs) ? jobs : []).filter((j) => isObj(j) && j.status === 'done' && (j.creation_ref || j.path)) : L;
+  const voice = o && o.native ? null : M.filter((j) => j.kind === 'voice' || (j.kind === 'upload' && j.data && j.data.role === 'voice')).pop();
+  const music = M.filter((j) => j.kind === 'music' || (j.kind === 'upload' && j.data && j.data.role === 'music')).pop();
   const steps = []; if (clips.length > 1) steps.push('concat'); if (voice) steps.push('voice'); if (music) steps.push('music');
   return { clips, voice: voice ? voice.creation_ref : null, music: music ? music.creation_ref : null, steps, ...(o && o.silent && voice ? { silent: true } : {}) };
 }

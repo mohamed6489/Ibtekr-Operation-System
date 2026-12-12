@@ -100,3 +100,33 @@ test('the order card shows its shipment from «التتبع»; the tab names eve
   const above = await trk(page).evaluate((el) => { const h = el.querySelector('.trk-head'); const z = el.querySelector('[data-sr-zone]'); return !!(h && z && (h.compareDocumentPosition(z) & Node.DOCUMENT_POSITION_FOLLOWING)); });
   expect(above).toBe(true);
 });
+
+test('the order popup says its shipment (head pill + a row) and «افتح في التتبع» opens the tab; each tab opens at its top', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => window.OrdersApp.details('181668'));
+  const dlg = page.locator('#orders #cdlg.ddlg');
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('[data-dship]')).toContainText('مستني المندوب');
+  const row = dlg.locator('[data-dship-row]');
+  await expect(row).toContainText('70123456'); await expect(row).toContainText('مستني المندوب');
+  await expect(row).toContainText('واقفة'); // five days at the same stage
+  await expect(row.locator('a[href*="70123456"]')).toHaveCount(1);
+  // a long info tab scrolled down; the sub-orders tab still opens at its top
+  await dlg.locator('#dbody').evaluate((b) => { b.scrollTop = 9999; });
+  await dlg.locator('[data-dtab="subs"]').click();
+  expect(await dlg.locator('#dbody').evaluate((b) => b.scrollTop)).toBe(0);
+  await dlg.locator('[data-dtab="info"]').click();
+  await dlg.locator('[data-dtrk]').click();
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('#orders [data-otab="trk"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(trk(page).locator('[data-trk-row="181668"]')).toBeVisible();
+});
+
+test('an order with no shipment: no pill, no row in its popup', async ({ page }) => {
+  await start(page, { tracking: TRACK().filter((r) => r.order_id !== 180656) });
+  await page.evaluate(() => window.OrdersApp.details('180656'));
+  const dlg = page.locator('#orders #cdlg.ddlg');
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('[data-dship]')).toHaveCount(0);
+  await expect(dlg.locator('[data-dship-row]')).toHaveCount(0);
+});

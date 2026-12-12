@@ -657,8 +657,8 @@ test('5.5: the moves log has its own period (wide by default) and a bulk export;
   await openAccounts(page);
   // expenses details (the owner 13 Nov — «شيل الزراير من تفاصيل المصروفات»): the four categories with their total, no «بحث» / «فلتر» / «ترتيب» / columns
   const details = main(page).locator('.table-card', { hasText: 'تفاصيل المصروفات' });
-  await expect(details.locator('tbody tr')).toHaveCount(4);
-  await expect(details.locator('table')).toContainText('إجمالي الأربع فئات');
+  await expect(details.locator('tbody tr')).toHaveCount(5); // the four base kinds + «شحن» (shipping task 4 — 0238)
+  await expect(details.locator('table')).toContainText('إجمالي الفئات'); // five kinds now (+ «شحن»)
   await expect(details.locator('[data-tq-btn], [data-fm-btn], [data-sm-btn], [data-cols], .af-row')).toHaveCount(0);
   // the moves log: the Dokan request of 25 Oct is in the wide default period; its own range field; the bulk bar exports the ticked rows
   await tab(page, 'سجل الحركات').click();

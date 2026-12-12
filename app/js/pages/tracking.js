@@ -27,6 +27,7 @@
   const TONE = { label: 'neutral', waiting: 'neutral', picked: 'info', transit: 'info', out: 'info', delivered: 'success', failed: 'orange', returning: 'gold', returned: 'neutral', lost: 'error', cancelled: 'neutral' };
   const companyOf = (r) => { const c = S() ? S().get(r.company) : null; return c || { id: r.company, name: r.company === 'bosta' ? 'بوسطة' : r.company, logo: '' }; };
   const linkOf = (r) => r.link || (S() ? S().linkOf(r.company, r.tracking) : '');
+  const stageTag = (r) => { const t = K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r)); t.classList.add('trk-tag'); return t; };
   const openOrder = (id) => { const O = window.OrdersApp; if (O && O.details) O.details(String(id)); };
 
   function cardEl(def, n, on) {
@@ -42,26 +43,38 @@
     const o = T().nameOf(r.order_id); const c = companyOf(r); const link = linkOf(r); const days = T().daysIn(r, now);
     const stuck = T().stuck(r, now);
     const td = (l, ...kids) => h('td', { 'data-l': l }, ...kids); // the column's name on each cell: the table is a stack of cards under 1024px
-    return h('tr', { 'data-trk-row': r.order_id },
-      td(HEAD[0], h('button', { type: 'button', class: 'trk-order', 'data-trk-order': r.order_id, onClick: () => openOrder(r.order_id) }, h('bdi', null, 'IB-' + r.order_id))),
+    return h('tr', { 'data-trk-row': r.order_id, class: stuck || r.stage === 'failed' ? 'trk-problem' : null },
+      td(HEAD[0], h('button', { type: 'button', class: 'trk-order', 'data-trk-order': r.order_id, onClick: () => openOrder(r.order_id) }, h('bdi', null, 'IB-' + r.order_id)),
+        h('span', { class: 'trk-mstage' }, stageTag(r))), // the card's head on a tablet / phone says the stage (its own cell hides there)
       td(HEAD[1], o && o.name ? o.name : '—'),
-      td(HEAD[2], h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name)),
+      td(HEAD[2], h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name),
+        r.note ? h('span', { class: 't-small trk-note', 'data-trk-note': '' }, r.note) : null),
       td(HEAD[3], r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', class: 'trk-link', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
-      td(HEAD[4], K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r)), r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : null),
-      td(HEAD[5], h('span', { class: stuck ? 'trk-stuck' : '' }, days === 0 ? 'النهارده' : days === 1 ? 'من يوم' : 'من ' + K().n0(days) + ' يوم'), stuck ? h('span', { class: 'sr-only' }, ' — واقفة') : null),
+      h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : null),
+      td(HEAD[5], h('span', { class: stuck ? 'trk-stuck' : '' }, T().sinceText(days)), stuck ? h('span', { class: 'tg tg-orange trk-stuck-tag', 'data-trk-stuck': '' }, 'واقفة') : null),
       td(HEAD[6], r.carrier_state ? h('bdi', null, r.carrier_state) : '—'),
       h('td', { class: 'act-col', 'data-l': '' }, actions(r, c)));
   }
   // task 4 (decisions 10, 11): a manual company's shipment — its stage by a member, its money once it is delivered (Bosta's are Bosta's)
+  // decision 18: every row has ⋮ — the order's popup, the tracking number copied, its page on the company's site
   function actions(r, c) {
-    const M = window.IBShipManual; if (!M || c.kind === 'api' || r.company === 'bosta') return null;
-    const items = [];
-    if (M.canShip()) items.push({ label: 'غيّر المرحلة', icon: 'edit', run: () => M.stage(r.order_id) });
-    if (r.stage === 'delivered' && !r.money && M.canMoney()) items.push({ label: 'سجّل فلوس الشحنة', icon: 'wallet', run: () => M.money(r.order_id) });
-    return items.length ? K().RowMenu(items, 'إجراءات الشحنة') : null;
+    const M = window.IBShipManual; const link = linkOf(r);
+    const items = [{ label: 'افتح الأوردر', icon: 'eye', run: () => openOrder(r.order_id) }];
+    if (r.tracking) items.push({ label: 'انسخ رقم التتبع', icon: 'copy', run: () => copy(r.tracking) });
+    if (link) items.push({ label: 'افتح التتبع عند ' + c.name, icon: 'external', run: () => { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click(); } });
+    if (M && c.kind !== 'api' && r.company !== 'bosta') {
+      if (M.canShip()) items.push({ label: 'غيّر المرحلة', icon: 'edit', run: () => M.stage(r.order_id) });
+      if (r.stage === 'delivered' && !r.money && M.canMoney()) items.push({ label: 'سجّل فلوس الشحنة', icon: 'wallet', run: () => M.money(r.order_id) });
+    }
+    return K().RowMenu(items, 'إجراءات الشحنة');
+  }
+  function copy(text) {
+    const done = () => quiet(() => K().toast('اتنسخ رقم التتبع'));
+    const nav = navigator.clipboard;
+    if (nav && nav.writeText) nav.writeText(String(text)).then(done, () => quiet(() => K().toast('مقدرناش ننسخ — الرقم ' + text)));
   }
   function body() {
-    const all = T().list(); const now = Date.now(); const n = T().counts(all, now);
+    const now = Date.now(); const all = T().sorted(T().list(), now); const n = T().counts(all, now);
     const shown = card === 'all' ? all : all.filter((r) => T().cardsOf(r, now).includes(card));
     const cards = h('div', { class: 'cards trk-cards' }, T().CARDS.map((d) => cardEl(d, n[d.id] || 0, card === d.id && d.id !== 'all')));
     const table = h('table', { class: 'tbl' }, h('thead', null, h('tr', null, HEAD.map((x) => h('th', null, x)), h('th', { class: 'act-col', 'aria-label': 'إجراءات' }, ''))), h('tbody', null, shown.map((r) => row(r, now))));

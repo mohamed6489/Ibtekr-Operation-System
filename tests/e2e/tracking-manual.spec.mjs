@@ -116,3 +116,21 @@ test('Bosta\'s Wednesday transfer alert: the week\'s net, «حولت» records t
   await expect(page.locator('[data-alert-popup="a-cash"] [data-ap-cash-done]')).toBeVisible();
   await expect(page.locator('[data-alert-popup="a-cash"] [data-ap-act="cashout"]')).toBeDisabled();
 });
+
+// decision 20: a member's stage change is a step in «سجل الشحنة» with the member's name
+test('decision 20: a manual stage change shows in «سجل الشحنة» by the member who made it', async ({ page }) => {
+  await start(page, { tracking: [{ order_id: 181668, company: 'cuber', tracking: null, stage: 'waiting', carrier_state: null, stage_at: now(), started_at: now() }],
+    trackEvents: [{ order_id: 181668, stage: 'waiting', source: 'open', at: now() }] });
+  await page.locator('#orders [data-otab="trk"]').click();
+  await page.evaluate(() => window.IBShipManual.stage('181668'));
+  await dlg(page).locator('#stage').click();
+  await page.locator('[role=listbox] [role=option]', { hasText: 'اتستلمت منا' }).first().click();
+  await dlg(page).getByRole('button', { name: 'حفظ' }).click();
+  await expect(trk(page).locator('[data-trk-row="181668"]')).toContainText('اتستلمت منا');
+  await page.evaluate(() => window.IBTrackView.history('181668'));
+  const m = page.locator('[data-trk-hist-modal="181668"]');
+  await expect(m.locator('[data-trk-step]')).toHaveCount(2);
+  await expect(m.locator('[data-trk-step]').first()).toContainText('اتستلمت منا');
+  await expect(m.locator('[data-trk-step]').first()).toContainText('صفوت كمال');
+});
+

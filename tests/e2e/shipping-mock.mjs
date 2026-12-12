@@ -7,6 +7,7 @@ const BOSTA = { id: 'bosta', name: 'بوسطة', kind: 'api', logo: null, track_
 export function shippingState(opts = {}) {
   return { rows: (opts.shippingCompanies || [BOSTA]).map((r) => ({ ...r })), inUse: new Set(opts.shippingInUse || []), seq: 0,
     track: (opts.tracking || []).map((r) => ({ link: null, note: null, carrier_state: null, stage_at: null, started_at: null, finished_at: null, tracking: null, ...r })), // 0236's order_tracking (task 3)
+    events: (opts.trackEvents || []).map((e) => ({ carrier_state: null, by_member: null, ...e })), // decision 20: 0236's order_tracking_events
     money: [], calls: [], collect: opts.trackCollect || {}, done: new Set(opts.trackDone || []),
     cashWeek: opts.bostaWeek || null, cash: [] }; // 0240 (task 6): the week's numbers and the recorded transfers // 0238 (task 4): the money rows, the RPC calls, an order's collection, the done orders
 }
@@ -18,6 +19,14 @@ export function shippingRoute(c) {
     if (!u) return json(401, { code: '42501', message: 'permission denied' });
     if (method !== 'GET') return json(403, { code: '42501', message: 'permission denied' });
     return json(200, isAdmin(u) || hasPerm(u, 'orders.view') !== 'N' ? S.track.map((r) => ({ ...r })) : []);
+  }
+  // decision 20: order_tracking_events — the same readers as order_tracking; ?order_id=eq.N
+  if (path === '/rest/v1/order_tracking_events') {
+    if (!u) return json(401, { code: '42501', message: 'permission denied' });
+    if (method !== 'GET') return json(403, { code: '42501', message: 'permission denied' });
+    const id = Number(String(c.url.searchParams.get('order_id') || '').replace(/^eq\./, ''));
+    const rows = isAdmin(u) || hasPerm(u, 'orders.view') !== 'N' ? S.events.filter((e) => Number(e.order_id) === id) : [];
+    return json(200, rows.slice().sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map(({ stage, carrier_state, source, by_member, at }) => ({ stage, carrier_state, source, by_member, at })));
   }
   // 0238 (task 4): the manual shipment — «شحن مع…», its stage, its money (the same rules as the migration)
   if (path === '/rest/v1/order_tracking_money') {
@@ -51,7 +60,7 @@ export function shippingRoute(c) {
       if (!STAGES.includes(b.p_stage)) return no(400, '22023', 'invalid: stage');
       const r = S.track.find((x) => Number(x.order_id) === Number(b.p_order)); if (!r) return no(404, 'P0002', 'not found');
       const co = S.rows.find((x) => x.id === r.company); if (!co || co.kind !== 'manual') return no(400, '22023', 'invalid: carrier');
-      const done = DONE.includes(b.p_stage); r.stage = b.p_stage; r.stage_at = new Date().toISOString(); r.finished_at = done ? r.finished_at || r.stage_at : null;
+      const done = DONE.includes(b.p_stage); r.stage = b.p_stage; r.stage_at = new Date().toISOString(); S.events.push({ order_id: Number(b.p_order), stage: b.p_stage, carrier_state: null, source: 'member', by_member: u.id, at: r.stage_at }); r.finished_at = done ? r.finished_at || r.stage_at : null;
       return json(200, { stage: b.p_stage, done, money: b.p_stage === 'delivered' && !S.money.some((m) => m.order_id === Number(b.p_order) && m.started_at === r.started_at) });
     }
     if (!F('accounts.add')) return no(403, '42501', 'not allowed');

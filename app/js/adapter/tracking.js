@@ -176,9 +176,33 @@
   // the sign-out (IBOrders back to idle): nothing kept
   quiet(() => document.addEventListener('ib:orders', () => { const O = window.IBOrders; if (O && O.state && O.state() === 'idle' && st !== 'idle') { rows = []; names.clear(); st = 'idle'; loading = null; emit(); } }));
 
+  // decision 20: «سجل الشحنة» — this shipment's stages (0236's order_tracking_events, orders.view ≠ N): each change with its time and
+  // where it came from (the pull · Bosta's call · a member · the opening). Only the current shipment's (from its started_at); the same
+  // stage and word twice in a row is one step. Never a phone or an address — the table has none.
+  const SOURCES = { open: 'اتفتحت الشحنة', pull: 'من بوسطة', hook: 'بوسطة بلّغت', member: 'عضو من الفريق' };
+  function steps(events, startedAt) {
+    const from = Date.parse(startedAt || ''); const out = [];
+    (events || []).slice().sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).forEach((e) => {
+      const t = Date.parse(e.at); if (!Number.isFinite(t) || (Number.isFinite(from) && t < from - 1000)) return;
+      const step = { stage: e.stage || null, word: e.carrier_state || '', source: SOURCES[e.source] ? e.source : 'pull', by: e.by_member || null, at: e.at };
+      const last = out[out.length - 1];
+      if (last && last.stage === step.stage && last.word === step.word) return;
+      out.push(step);
+    });
+    return out;
+  }
+  async function history(orderId) {
+    const cl = c(); if (!cl) return { ok: false, reason: 'offline' };
+    const r = of(orderId);
+    try {
+      const { data, error } = await cl.from('order_tracking_events').select('stage, carrier_state, source, by_member, at').eq('order_id', Number(orderId)).order('at', { ascending: true }).limit(300);
+      if (error) return Object.assign({ ok: false }, reasonOf(error));
+      return { ok: true, steps: steps(data || [], r && r.started_at) };
+    } catch (e) { return { ok: false, reason: 'network' }; }
+  }
   // the order's own shipment (the orders page's card shows it — its company and stage), or null
   const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
   window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => rows.length,
     cardsOf, counts, rank, sorted, sinceText, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
-    cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS };
+    cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS, history, steps, SOURCES };
 })();

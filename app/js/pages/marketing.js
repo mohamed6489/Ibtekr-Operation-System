@@ -1712,9 +1712,10 @@
   const busyWhere = (J) => { const names = [...new Set((J.jobs || []).filter((j) => j.status === 'running' || j.status === 'queued').map(jobAt))]; return names.length ? names.join(' و') : 'Magnific'; };
   const JOB_ST = { queued: ['في الطابور', 'neutral'], running: ['بيتعمل…', 'orange'], done: ['خلص', 'success'], failed: ['فشل', 'error'] };
   async function vrun(p, fn, okMsg, onFail) { if (!(await ensureCampaign())) return; const r = await fn(); if (!r.ok) { if (onFail) onFail(r); else K.toast(r.message, 'error'); return; } if (okMsg) K.toast(okMsg, 'success'); p.assembled = false; p.video = null; p.approved = false; persist(0); await vpoll(p, true); }
+  // the player: «الفيديو» of a «فيديو كامل» (one clip — nothing put together), «الفيديو المجمّع» of scenes cut together
   function videoPlayer(p) {
     const box = h('div', { class: 'vid-big ' + (p.size === '9:16' ? 'tall' : p.size === '16:9' ? 'wide' : 'sq'), 'data-cw-player': p.id });
-    const m = U.Modal({ title: 'الفيديو المجمّع — فيديو ' + p.n, body: [box, h('p', { class: 't-small help', style: 'margin:0' }, K.n0(p.dur) + ' ث · ' + p.size + ' · ' + vmdlName(p.model))], footer: [Button({ label: 'اقفل', onClick: () => m.close() })].concat(!p.approved ? [Button({ type: 'primary', icon: 'check', label: 'موافقة على الفيديو', attrs: { 'data-vp-ok': '' }, onClick: () => { p.approved = true; persist(0); m.close(); K.toast('اتوافق على فيديو ' + p.n, 'success'); R(); } })] : []) });
+    const m = U.Modal({ title: (p.method === 'full' ? 'الفيديو' : 'الفيديو المجمّع') + ' — فيديو ' + p.n, body: [box, h('p', { class: 't-small help', style: 'margin:0' }, K.n0(p.dur) + ' ث · ' + p.size + ' · ' + vmdlName(p.model))], footer: [Button({ label: 'اقفل', onClick: () => m.close() })].concat(!p.approved ? [Button({ type: 'primary', icon: 'check', label: 'موافقة على الفيديو', attrs: { 'data-vp-ok': '' }, onClick: () => { p.approved = true; persist(0); m.close(); K.toast('اتوافق على فيديو ' + p.n, 'success'); R(); } })] : []) });
     MK().url(p.video).then((u) => { if (u) box.replaceChildren(h('video', { src: u, controls: true, playsinline: true, style: 'width:100%;height:100%;object-fit:contain;background:#000' })); else box.replaceChildren(h('p', { class: 't-small help' }, 'تعذّر فتح الفيديو')); });
   }
   function reviewVideo(p) {

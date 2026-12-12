@@ -1088,4 +1088,7 @@ test('Safwat 12 Dec: switched to «فيديو كامل» after a cut of the scen
   await waitStep(page, '3');
   const clip = mock.mkt.videoJobs.find((j) => j.kind === 'clip' && j.scene == null);
   await expect.poll(() => V1().video).toBe(clip.path);
+  // the player of a one take: «الفيديو», not «الفيديو المجمّع» (nothing was put together)
+  await pg(page).locator('[data-cw-watch="V1"]').click();
+  await expect(page.locator('.modal[role=dialog] .modal-title, .modal[role=dialog] h2, .modal[role=dialog] h3').first()).toHaveText('الفيديو — فيديو 1');
 });

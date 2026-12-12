@@ -4,7 +4,7 @@
 // bosta-hook (Bosta's call — a nudge: the state always comes from this read, never from the call). Nothing about a customer is read or
 // written; the answer gives counts and Bosta's words only.
 // deno-lint-ignore-file no-explicit-any
-import { BOSTA_MAX, stageOf, statesOf, trackStep } from './bosta.js';
+import { BOSTA_MAX, moneyOf, stageOf, statesOf, trackStep } from './bosta.js';
 
 const known = (w: string) => stageOf(w) !== null || w.toLowerCase() === 'archived';
 type Read = (ids: string[]) => Promise<{ status: number; body: unknown }>;
@@ -57,4 +57,26 @@ export async function trackRun(db: any, read: Read, opts: { source: 'pull' | 'ho
     }
   }
   return { result: refused ? 'error' : 'ok', ...(refused ? { reason: refused === 401 || refused === 403 ? 'bad_key' : 'refused' } : {}), counts, unknown: [...unknown].slice(0, 20) };
+}
+
+// task 5 (decision 12 — Safwat 12 Dec: «إيداع بالصافي بس», «من النهارده وجاي»): the delivered Bosta shipments whose money is not
+// recorded yet (tracking_bosta_due — 0239) → one GET of each delivery (Bosta's own collection and fees, moneyOf) → its net in «حساب بوسطة»
+// (tracking_bosta_money). A shipment Bosta does not answer for waits for the next pull; a refused key stops the run. Counts only back.
+type ReadOne = (id: string) => Promise<{ status: number; body: unknown }>;
+export async function moneyRun(db: any, readOne: ReadOne, opts: { limit?: number } = {}) {
+  const counts = { due: 0, recorded: 0, waiting: 0, skipped: 0 };
+  const { data, error } = await db.rpc('tracking_bosta_due', { p_limit: opts.limit ?? 10 });
+  if (error) return { result: error.code === 'PGRST202' || error.code === '42883' ? 'not_ready' : 'error', counts };
+  const rows = ((data ?? []) as any[]).filter((r) => typeof r.delivery_id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(r.delivery_id));
+  counts.due = rows.length;
+  for (const r of rows) {
+    const x = await readOne(r.delivery_id);
+    if (x.status === 401 || x.status === 403) return { result: 'error', reason: 'bad_key', counts };
+    const m = x.status >= 200 && x.status < 300 ? moneyOf(x.body) : null;
+    if (!m) { counts.waiting++; continue; }
+    const { data: res, error: e2 } = await db.rpc('tracking_bosta_money', { p_order: r.order_id, p_cod: m.cod, p_fees: m.fees });
+    if (e2) throw new Error(`bosta money write failed (${e2.code ?? 'error'})`);
+    if (res && res.recorded) counts.recorded++; else counts.skipped++;
+  }
+  return { result: 'ok', counts };
 }

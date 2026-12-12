@@ -1,7 +1,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
 import {
   VIDEO_MODELS, modelOf, ratioOf, resolutionOf, clipSeconds, splitScenes, fitScenes, scenePrompt, toolPrompt, musicStyle, clipArgs, chainedArgs, VOICES, ttsArgs, musicArgs, MUSIC_TYPES, mixPlan, nextMix,
-  videoPath, videoPathOk, parseVideo, jobView, scenesRequest, cleanScenes, MAX_SHOTS, CAMS, boardScene, boardPrompt, READ_QUESTION, readText,
+  videoPath, videoPathOk, parseVideo, jobView, scenesRequest, cleanScenes, MAX_SHOTS, CAMS, boardScene, boardPrompt, READ_QUESTION, readText, currentFinal,
 } from '../../supabase/functions/_shared/mkt-video.js';
 // The AI video's pure part (phase 9.5.5, decisions 57–61): the catalog models and their limits, the scenes and their fitting, the clip
 // and multi-shot prompts, the voice and music calls, the mix plan, the stored names, the requests, Claude's scenes.
@@ -106,6 +106,8 @@ test('the scenes by Claude: the request carries the campaign and the count, the 
   assert.ok(t.includes('Campaign idea: كولكشن الشتا') && t.includes('Scenes: 3') && t.includes('Write exactly 3 scenes for a 15-second video, and the voice-over script.') && t.includes('Instructions: نور دافي'));
   assert.deepEqual(r.output_config.format.schema.properties.scenes.items.properties.cam.enum, CAMS);
   assert.ok(scenesRequest({ model: 'm', effort: 'low', n: 2, dur: 10, voice: false }).messages[0].content[0].text.includes('no voice-over'));
+  // Safwat 12 Dec: the storyboard writer keeps a logo, a sign or words out of the idea (the video model drew «ibtekr.club» wrong)
+  assert.ok(scenesRequest({ model: 'm', effort: 'low', n: 2, dur: 10 }).system[0].text.includes('never a logo, a sign or written words in the picture: those go in text'));
   const c = cleanScenes({ scenes: [{ idea: 'أ', text: 'كلام طويل جدًا '.repeat(10), cam: 'زوم بطيء' }, { idea: 'ب', text: '', cam: 'x' }], voice: 'الدفا' }, { n: 3, dur: 15, model: 'kling-2.5' });
   assert.deepEqual(c.scenes.map((s) => [s.n, s.d, s.idea, s.cam]), [[1, 5, 'أ', 'زوم بطيء'], [2, 5, 'ب', 'ثابتة'], [3, 5, '', 'ثابتة']]);
   assert.ok(c.scenes[0].text.length <= 60); assert.equal(c.voice, 'الدفا');
@@ -219,7 +221,8 @@ test('toolPrompt / musicStyle: no on-screen words, the brand and the product rul
   const sc = { idea: 'لقطة قريبة لإيدين الصانع', text: 'كل قطعة بإيد صانعها', cam: 'ماكرو' };
   const one = toolPrompt(sc, p, w, { way: 'image', audio: true, music: musicStyle(p.music), notes: 'نور الصبح' }, 2500);
   assert.ok(!one.includes('كل قطعة بإيد صانعها') && !/on-screen/i.test(one), 'the on-screen words are never sent');
-  assert.match(one, /No text, captions, subtitles, logos or watermarks in the frame\. Never write any Arabic or English words on the screen\./);
+  assert.match(one, /No text, captions, subtitles, logos or watermarks in the frame\. Never write any Arabic or English words on the screen — any logo, sign or written words the ideas below mention are left out of the picture\./);
+  assert.ok(!one.includes('Join the shots'), 'one scene: no transitions to join');
   assert.match(one, /must stay exactly as it is/); assert.match(one, /Camera: macro close-up detail\./); assert.match(one, /«نور الصبح»/);
   assert.match(one, /Audio: modern Arabic oriental background music.* one continuous track from the first frame to the last \(no fade in, no fade out\)/);
   assert.match(one, /The campaign idea \(in Arabic\)/);
@@ -233,7 +236,36 @@ test('toolPrompt / musicStyle: no on-screen words, the brand and the product rul
   const full = toolPrompt(vs, p, w, { way: 'refimg', audio: true, music: musicStyle(p.music) }, 2500);
   assert.match(full, /Make ONE continuous video .* Shot 1 \(camera: macro close-up detail\): «الإيدين بتنقش»\. Shot 2 \(camera: slow push-in\): «الرحل في الصالة»\./);
   assert.match(full, /A reference video, described/);
+  // Safwat 12 Dec («الترانزيشن مش حلو»): the shots of one take joined smoothly — a storyboard of one shot has nothing to join
+  assert.match(full, /Join the shots with smooth, motivated transitions in the same take \(a camera move or a match on the product\), never a hard cut or a jump\. The storyboard/);
+  assert.ok(!toolPrompt({ board: [{ idea: 'الإيدين بتنقش', cam: 'ماكرو' }] }, p, w, { way: 'refimg', audio: true }, 2500).includes('Join the shots'));
   assert.equal(musicStyle({ src: 'library', type: 'أخرى', prompt: 'بيانو هادي' }), 'background music in this style: بيانو هادي, instrumental');
   assert.equal(musicStyle({ src: 'upload', type: 'شرقي حديث' }), null); assert.equal(musicStyle({ src: 'none' }), null); assert.equal(musicStyle(null), null);
   assert.equal(musicStyle({ src: 'library', type: 'مش موجود' }), musicStyle({ src: 'library', type: MUSIC_TYPES[0] }));
+});
+
+// Safwat 12 Dec: a piece switched to «فيديو كامل» showed the old cut as ready (the poll's final = the last final whatever it was made
+// from), so «خلّص الفيديو» never came back — the finished video only while its clips, voice-over and music are the piece's now
+test('currentFinal: the last final only while its clips, voice-over and music are the ones the piece would be put together from', () => {
+  const sc = [{ d: 5 }, { d: 5 }]; const P = (n) => 'c/vid-V1-' + n + '.mp4';
+  const clip = (id, scene, path, ref) => ({ id, kind: 'clip', scene, status: 'done', path, creation_ref: ref ?? null, data: {} });
+  const cut = { id: 3, kind: 'assemble', status: 'done', path: P('cut'), data: { plan: { clips: [P('s1'), P('s2')], voice: null, music: null, steps: ['concat'] }, final: true, local: true } };
+  const jobs = [clip(1, 0, P('s1')), clip(2, 1, P('s2')), cut];
+  assert.equal(currentFinal(jobs, sc, 'separate', { native: true }), cut, 'the cut of its clips');
+  assert.equal(currentFinal(jobs, sc, 'full', { native: true }), null, 'switched to «فيديو كامل» with no clip of it yet');
+  const all = clip(4, null, P('all'));
+  assert.equal(currentFinal([...jobs, all], sc, 'full', { native: true }), null, 'the one-take clip made: the old cut is not its video');
+  const one = { id: 5, kind: 'assemble', status: 'done', path: P('all'), data: { plan: { clips: [P('all')], voice: null, music: null, steps: [] }, final: true, local: true } };
+  assert.equal(currentFinal([...jobs, all, one], sc, 'full', { native: true }), one);
+  assert.equal(currentFinal([...jobs, clip(6, 0, P('s1b'))], sc, 'separate', { native: true }), null, 'a scene made again');
+  // a final mixed on Magnific (creation refs) — a music made after it = not current; a voice-over on the model's own sound is not mixed
+  const mix = { id: 7, kind: 'mix', status: 'done', path: P('mix'), creation_ref: 'M', data: { plan: { clips: ['A', 'B'], voice: null, music: 'MU1', steps: ['concat', 'music'] }, final: true } };
+  const base = [clip(1, 0, P('s1'), 'A'), clip(2, 1, P('s2'), 'B'), { id: 3, kind: 'music', status: 'done', creation_ref: 'MU1', data: {} }, mix];
+  assert.equal(currentFinal(base, sc, 'separate', { native: true }), mix);
+  assert.equal(currentFinal([...base, { id: 8, kind: 'music', status: 'done', creation_ref: 'MU2', data: {} }], sc, 'separate', { native: true }), null);
+  assert.equal(currentFinal([...base, { id: 9, kind: 'voice', status: 'done', creation_ref: 'VO', data: {} }], sc, 'separate', { native: true }), mix, 'the model\'s own sound: no voice-over in the plan');
+  assert.equal(currentFinal([...base, { id: 9, kind: 'voice', status: 'done', creation_ref: 'VO', data: {} }], sc, 'separate', { silent: true }), null, 'an uploaded voice-over made after it');
+  const old = { id: 10, kind: 'mix', status: 'done', path: P('old'), data: { final: true } };
+  assert.equal(currentFinal([clip(1, 0, P('s1')), old], sc, 'separate'), old, 'an older final with no plan stays as it was');
+  assert.equal(currentFinal([], sc, 'full'), null); assert.equal(currentFinal(null, sc, 'full'), null);
 });

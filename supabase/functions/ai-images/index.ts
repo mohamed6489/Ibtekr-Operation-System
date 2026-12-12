@@ -480,6 +480,7 @@ async function campaign(deps: Deps, who: Who, args: Json) {
   const st = stamp(deps);
   const pathOf = (ext: string) => { const g = campaignGenPath(req.campaignId, req.piece, req.slide, st, ext, false); return req.end ? g.replace('/gen-', '/end-') : g; };
   // phase ي2 / ي3: a post / carousel piece that names its tool — made with it (and a carousel's panorama: one wide image on its cover)
+  const gone = pickGone(t); if (gone) return goneRes(gone);
   const pick = imagePickOf(t, await settingsOf(deps));
   if (pick) {
     const pano = args.pano === true && t.kind === 'كاروسيل' && req.slide === -1 && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null; // the cover and every slide
@@ -645,6 +646,7 @@ async function campaignEdit(deps: Deps, who: Who, args: Json) {
   // Safwat 7 Dec («حل المشاكل اللي انت قولت عليها»): a piece on a campaign tool is edited with that tool — the image itself its one
   // reference (a model of the tool that takes references), priced and capped like its «ولّد»; the Space (made there) and an old
   // campaign keep the image API's edit as before
+  const gone = pickGone(t); if (gone) return goneRes(gone);
   const pick = imagePickOf(t, await settingsOf(deps)); const editPick = pick && pick.tool !== 'space' ? editPickOf(pick) : null;
   if (editPick) {
     const size = req.size ?? sizeOf(frameSizeOf(t)) ?? sizeOf(DEFAULT_SIZE)!;
@@ -1674,6 +1676,17 @@ type IPick = { tool: string; model: string; res: string | null; type: string };
 // a piece's image size — a video's is its ratio, its frames are drawn at the page's W.videoImgSize
 const VIDEO_FRAME: Record<string, string> = { '9:16': '1080x1920', '1:1': '1080x1080', '4:5': '1080x1350', '16:9': '1600x900' };
 const frameSizeOf = (t: Json): string => (t.kind === 'فيديو' ? VIDEO_FRAME[String(t.size)] ?? VIDEO_FRAME['9:16'] : String(t.size || DEFAULT_SIZE));
+// Safwat 12 Dec (the flows' test on the live site): a post / carousel piece whose model the tool's list does not hold now (Magnific's live
+// list not read, a model gone) is refused — 409 model_gone — never made on another model of the tool in its place (a cover's «تعديل»
+// went out on the list's first model that way). A video's frames keep their own rule (framePickOf — a model of the tool that takes references).
+function pickGone(t: Json): string | null {
+  if (t.kind === 'فيديو') return null;
+  const p: Json = isObj(t.piece) ? t.piece : {}; const md: Json = isObj(t.media) ? t.media : {};
+  const tid = IT.tool(p.tool) ? p.tool : IT.tool(md.tool) ? md.tool : null; if (!tid) return null;
+  const mid = IT.tool(p.tool) ? p.model : md.model;
+  return typeof mid === 'string' && mid !== '' && !IT.modelsOf(tid).some((x: Json) => x.id === mid) ? tid : null;
+}
+const goneRes = (tool: string) => json(409, { error: 'model_gone', tool });
 function imagePickOf(t: Json, cfg?: ImgCfg): IPick | null {
   // Safwat 7 Dec: a video's frames on the image side of its own video tool (IBImageTools.framePickOf) — the Space / an old tool = null
   if (t.kind === 'فيديو') { if (!cfg || !isObj(t.w)) return null; const vt = campaignTool(cfg, t.w, t.piece); return vt.own ? IT.framePickOf(vt.tool, isObj(t.w.media) ? t.w.media.post : null) : null; } // the campaign's own tool only (an old one keeps its path)
@@ -1725,8 +1738,10 @@ function hfImageInput(pick: IPick, prompt: string, size: string, urls: string[],
 }
 // the reference images of a campaign image as the tool takes them: Magnific creations / Higgsfield's own links (uploaded) — the chained
 // slide's previous image first
-async function imageRefFiles(deps: Deps, cid: string, t: Json, inp: { refs: Ref[] }): Promise<Ref[]> {
-  const chain = chainRef(t); const out: Ref[] = [];
+// Safwat 12 Dec (the flows' test on the live site): the previous slide leads the references of «سلايدات متصلة» only — «منفصلة» took it
+// too (each slide looked like the one before, and Magnific's price counted one reference more), with no word of it in the prompt
+async function imageRefFiles(deps: Deps, cid: string, t: Json, inp: { refs: Ref[] }, type: string | null): Promise<Ref[]> {
+  const chain = type === 'chain' ? chainRef(t) : null; const out: Ref[] = [];
   if (chain && campaignPathOk(cid, chain)) { const f = await download(deps.db, MKT_BUCKET, chain); if (f) out.push(f); }
   return out.concat(inp.refs).slice(0, 12);
 }
@@ -1735,6 +1750,7 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
   const parsed = parseCampaign(args); if ('error' in parsed) return json(400, parsed);
   const req = parsed.req; const got = await campaignTargetOf(deps, req); if ('error' in got) return got.error;
   const t = got.t as Json; const cfg = await settingsOf(deps); const edit = args.edit === true;
+  const gone = pickGone(t); if (gone) return goneRes(gone);
   const pick0 = imagePickOf(t, cfg); const pick = pick0 && edit && pick0.tool !== 'space' ? editPickOf(pick0) : pick0; // «تعديل»: the image its one reference
   if (!pick) return json(200, { result: 'ok', tool: null });
   const pano = !edit && args.pano === true && t.kind === 'كاروسيل' && pick.type === 'pano' ? 1 + (Array.isArray(t.piece.slides) ? t.piece.slides.length : 1) : null;
@@ -1744,7 +1760,7 @@ async function imageQuote(deps: Deps, who: Who, args: Json) {
   if (pick.tool === 'magnific') {
     if (!deps.bridge) return json(503, { error: 'not_configured', configured: false });
     let token: string; try { token = await accessToken(deps); } catch (e) { return bridgeFail(e); }
-    const n = edit ? 1 : (await imageRefFiles(deps, req.campaignId, t, await campaignInputs(deps, req.campaignId, t))).length;
+    const n = edit ? 1 : (await imageRefFiles(deps, req.campaignId, t, await campaignInputs(deps, req.campaignId, t), pick.type)).length;
     const a = mgImageArgs(pick, 'quote', size, Array.from({ length: n }, (_, i) => MG_PH.start + i), pano, null);
     try {
       const d = await deps.bridge.callTool(token, 'simulate_cost', { tool: 'images_generate', arguments: a }) as Json;
@@ -1800,7 +1816,7 @@ async function campaignImage(deps: Deps, who: Who, req: Json, t: Json, pick: IPi
   const cfg = await settingsOf(deps); const sz = t.kind === 'فيديو' ? size.w + 'x' + size.h : String(t.size || DEFAULT_SIZE); // a video's size is its ratio — its frame's pixels here (the page's W.videoImgSize)
   const note = edit ? EDIT_NOTE : (pick.type === 'chain' && chainRef(t) ? CHAIN_NOTE : '') + (pick.type === 'text' ? TEXT_NOTE : '') + (pano ? PANO_NOTE(pano) : '');
   const full = prompt + note + (edit ? '' : styleOf(cfg.rules, 'post'));
-  const refs = edit ? [edit] : await imageRefFiles(deps, req.campaignId, t, inp);
+  const refs = edit ? [edit] : await imageRefFiles(deps, req.campaignId, t, inp, pick.type);
   if (pick.tool === 'space') return json(409, { error: 'space' });
   if (pick.tool === 'openai' || pick.tool === 'gemini') {
     const mo = IT.model(pick.tool, pick.model); const prov = deps.providers?.[pick.tool];
@@ -1890,7 +1906,7 @@ async function campaignFetch(deps0: Deps, who: Who, args: Json) {
 // only for the actions that read the Magnific models and a member who may use them (marketing.create); a read that failed or gave
 // nothing usable waits an hour before the next (MG_RETRY_MS — not a call a request while Magnific is down)
 const LIVE_ACTIONS = ['video_tools', 'video_quote', 'video_clip', 'bridge_campaign'];
-const IMG_LIVE_ACTIONS = ['image_tools', 'image_quote', 'campaign'];
+const IMG_LIVE_ACTIONS = ['image_tools', 'image_quote', 'campaign', 'campaign_edit']; // Safwat 12 Dec: «تعديل» on the account's live models too
 const MG_LIVE_KEY = 'magnific_video_models';
 const MG_LIVE_MS = 24 * 3600 * 1000;
 const MG_RETRY_MS = 3600 * 1000;

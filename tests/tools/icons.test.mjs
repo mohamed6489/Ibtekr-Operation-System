@@ -17,3 +17,21 @@ test('every icon the pages name exists in the kit', () => {
   assert.deepEqual(missing, []);
   assert.ok(names.has('panel') && names.has('upload'), 'the names added on 14 Nov');
 });
+
+// Safwat 12 Dec (the flows' test on the live site): names chosen in a ternary — Icon(open ? 'up' : 'down') — or passed through a page's own
+// helper — noteRow('info', …) — drew empty icons and console errors on «تفاصيل الكامبين»; the first argument is read whole now
+// (a name compared — x === 'bad' — or a call's own argument — querySelector('svg') — is not an icon)
+const firstArg = (s, i) => { let d = 0, out = ''; for (; i < s.length; i++) { const c = s[i]; if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) { if (d === 0) break; d--; } else if (c === ',' && d === 0) break; out += c; } return out; };
+test('every icon named in a ternary or through a page helper exists in the kit', () => {
+  const missing = [];
+  for (const dir of ['blocks', 'pages']) {
+    for (const f of readdirSync(new URL(dir + '/', root)).filter((x) => x.endsWith('.js'))) {
+      const t = readFileSync(new URL(dir + '/' + f, root), 'utf8');
+      const scan = (a) => { for (const q of a.matchAll(/(===?\s*|!==?\s*|\[\s*|\w\(\s*)?'([A-Za-z][A-Za-z0-9]*)'/g)) if (!q[1] && !names.has(q[2])) missing.push(q[2] + ' in ' + f + ': ' + a.trim().slice(0, 60)); };
+      for (const m of t.matchAll(/\bIcon\(/g)) scan(firstArg(t, m.index + 5));
+      for (const m of t.matchAll(/\b(?:noteRow|grpHead)\(/g)) scan(firstArg(t, m.index + m[0].length));
+      for (const m of t.matchAll(/\bicon:\s*(?=[^\s'])/g)) scan(firstArg(t, m.index + m[0].length)); // a non-literal icon: (the literal ones above)
+    }
+  }
+  assert.deepEqual(missing, []);
+});

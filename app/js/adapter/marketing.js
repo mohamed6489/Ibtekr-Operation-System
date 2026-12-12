@@ -325,6 +325,7 @@
     if (r.reason === 'ai_cap' && kind === 'image' && (r.provider === 'openai' || r.provider === 'gemini')) return 'سقف الـ AI الشهري خلص — الأدمن بيزوّده من «الإعدادات › الذكاء الاصطناعي» أو اختار أداة تانية للقطعة';
     if (r.reason === 'ai_cap') return kind === 'image' ? 'رصيد كريدت الصور للشهر ده خلص — الأدمن بيزوّد السقف من «إعدادات الصور»' : 'سقف الـ AI الشهري للكتابة خلص — الأدمن بيزوّده من «إعدادات الـ AI»';
     if (r.reason === 'busy') return 'طلبات كتير في وقت قصير — استنى دقيقة وجرّب تاني';
+    if (r.code === 'model_gone') return MODEL_GONE(r.tool);
     if (r.reason === 'not_configured') {
       if (kind === 'image') { const w = window.IBImages && window.IBImages.why ? quiet(() => window.IBImages.why(r)) : ''; return w || 'الـ AI للصور لسه مش متوصّل'; }
       return 'الـ AI للكتابة لسه مش متوصّل — السر ANTHROPIC_API_KEY مش موجود في أسرار السيرفر';
@@ -418,7 +419,7 @@
     if (!r.ok) return Object.assign(r, { message: mgMessage(r) });
     const b = r.body || {}; const n = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : 0);
     log('magnific.send', n(b.targets) + ' images · ' + n(b.uploaded) + ' photos', cid);
-    return { ok: true, url: httpsOf(b.url), targets: n(b.targets), videos: n(b.videos), refs: n(b.refs), uploaded: n(b.uploaded), left: n(b.left) };
+    return { ok: true, url: httpsOf(b.url), targets: n(b.targets), videos: n(b.videos), refs: n(b.refs), uploaded: n(b.uploaded), left: n(b.left), test: b.test === true }; // a test campaign: nothing went to Magnific
   }
   async function magnificFetch(cid) {
     if (!can().create) return { ok: false, reason: 'forbidden', message: MESSAGES.forbidden };
@@ -479,7 +480,9 @@
     upload: 'صورة المشهد أو الفيديو الأصلي ماترفعوش على Higgsfield — جرّب تاني',
     // Safwat 7 Dec: Higgsfield gives no price for this model before it is made (a token-metered one) — nothing is made without a price
     price: 'Higgsfield مابيدّيش سعر للموديل ده قبل التوليد، فالسيستم مش هيولّد بيه — اختار موديل تاني' };
-  const videoMessage = (r) => (r.reason === 'ai_cap' && r.code === 'credit_cap' ? capMessage(r) : r.reason === 'ai_cap' ? 'سقف الـ AI الشهري هيتعدّى — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي»'
+  // Safwat 12 Dec (the flows' test): the piece's model is not on the tool's list now — said, never another model made in its place (the server's pickGone)
+  const MODEL_GONE = (tool) => 'الموديل اللي مختاره مش في قايمة ' + ((tool && TOOL_NAME[tool]) || 'الأداة') + ' دلوقتي — جرّب كمان دقيقة، أو اختار موديل تاني من «تفاصيل الكامبين»';
+  const videoMessage = (r) => (r.code === 'model_gone' ? MODEL_GONE(r.tool) : r.reason === 'ai_cap' && r.code === 'credit_cap' ? capMessage(r) : r.reason === 'ai_cap' ? 'سقف الـ AI الشهري هيتعدّى — الأدمن يزوّده من «الإعدادات › الذكاء الاصطناعي»'
     : r.provider === 'higgsfield' && r.why && HF_WHY[r.why] ? HF_WHY[r.why]
     : r.why === 'concat' || r.why === 'clips' ? VIDEO_WHY[r.why] // the system's own cut (Safwat 7 Dec)
     : r.code === 'quote' ? (TOOL_NAME[r.provider] || 'الأداة') + ' ماردّش بسعر المقطع — جرّب تاني كمان شوية' // the tool's own name (a Magnific popup never says Higgsfield)

@@ -145,6 +145,19 @@ Deno.test('campaigns: nothing while not live; a due one starts, pacing by the da
   assertEquals([k.stats.sent, k.stats.failed, k.stats.opted_out, k.status], [1, 1, 1, 'خلصت']);
 });
 
+Deno.test('campaigns: a number with nothing running or scheduled is «idle» (0242 — the bridge waits for the poke); a later one is not', async () => {
+  const none = setup({ cs_campaigns: [{ id: 'c0000000-0000-4000-8000-000000000009', name: 'x', channel: 'wa1', body: 'x', status: 'خلصت', scheduled_at: '2026-10-20T10:00:00.000Z', cap_per_day: 10, min_delay_s: 20 }] });
+  assertEquals((await bridge(none.deps, { action: 'campaign_next', channel: 'wa1' })).body, { result: 'ok', items: [], reason: 'idle' });
+  const later = setup({ cs_campaigns: [{ id: 'c0000000-0000-4000-8000-00000000000a', name: 'y', channel: 'wa1', body: 'y', status: 'مجدولة', scheduled_at: '2026-10-30T10:00:00.000Z', cap_per_day: 10, min_delay_s: 20 }] });
+  const b = (await bridge(later.deps, { action: 'campaign_next', channel: 'wa1' })).body;
+  assertEquals([b.items, b.reason], [[], undefined], 'a campaign due later keeps the number asking');
+  // a read that failed is no «idle» (the review): the bridge would sleep 15 minutes on a number whose campaign is running
+  const failing = setup();
+  failing.deps.db = fakeDb({ cs_channels: CHANNELS, cs_wa_state: STATE, settings: [{ section: 'cs', data: { live: { wa: true, campaigns: true } } }], cs_campaigns: [{ id: 'c0000000-0000-4000-8000-00000000000b', name: 'z', channel: 'wa1', body: 'z', status: 'شغالة', scheduled_at: '2026-10-20T10:00:00.000Z', cap_per_day: 10, min_delay_s: 20 }] }, { fail: (c: any) => (c.table === 'cs_campaigns' && c.op === 'select' ? { code: '57P01', message: 'down' } : null) });
+  const out = await bridge(failing.deps, { action: 'campaign_next', channel: 'wa1' });
+  assertEquals([out.res.status >= 500, out.body.reason], [true, undefined], JSON.stringify(out.body));
+});
+
 Deno.test('campaigns: the day\'s cap holds the rest for tomorrow; failures over 2% after 20 sends pause the campaign', async () => {
   const K = 'c0000000-0000-4000-8000-000000000003';
   const rec = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, campaign_id: K, customer_id: null, phone: '0101111' + String(2000 + i), status: i < 19 ? 'sent' : i < 20 ? 'failed' : 'queued', at: i < 20 ? '2026-10-25T11:59:00.000Z' : null }));

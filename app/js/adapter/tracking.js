@@ -164,7 +164,9 @@
   // the sign-out (IBOrders back to idle): nothing kept
   quiet(() => document.addEventListener('ib:orders', () => { const O = window.IBOrders; if (O && O.state && O.state() === 'idle' && st !== 'idle') { rows = []; names.clear(); st = 'idle'; loading = null; emit(); } }));
 
-  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, state: () => st, nameOf, weekStart, count: () => rows.length,
+  // the order's own shipment (the orders page's card shows it — its company and stage), or null
+  const of = (orderId) => rows.find((r) => r.order_id === String(orderId)) || null;
+  window.IBTracking = { CARDS, DONE, STUCK_DAYS, load, ensure, list, of, state: () => st, nameOf, weekStart, count: () => rows.length,
     cardsOf, counts, daysIn, stuck, keep, done, weekStartDay, cairoDay, manualOpen, stageSet, moneyInfo, moneySet, moneyCheck, STAGE_KEYS, NOTE_MAX,
     cashoutInfo, cashoutSet, cashoutCheck, CASH_ACCOUNTS };
 })();

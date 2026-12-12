@@ -21,7 +21,7 @@ async function start(page, opts = {}) {
   await expect(page.locator('#orders .card[data-o="181668"]')).toBeVisible();
 }
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
-const trk = (page) => page.locator('#orders [data-trk]');
+const trk = (page) => page.locator('#orders .trk-root');
 const dlg = (page) => page.locator('.modal[role=dialog]').last();
 
 test('«شحن مع…» from the order\'s ⋮ → «التتبع»; its stage; delivered asks the money once', async ({ page }) => {

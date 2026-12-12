@@ -3218,3 +3218,11 @@ select.ap-sel{min-height:32px}
 .trk-stuck{color:var(--color-orange-text);font-weight:600}
 .trk-link{color:var(--color-brand-default);font-weight:600;text-decoration:underline;text-decoration-color:var(--color-border-default);text-underline-offset:3px}
 .trk-link:hover{text-decoration-color:currentColor}.trk-link:focus-visible{outline:2px solid var(--color-brand-default);outline-offset:2px;border-radius:2px}
+/* decision 18 (Safwat 12 Dec): the chosen card stands out, a stage word never cut, «واقفة» in words, the manual note, the stage on the card head */
+.trk-card.on{background:var(--color-brand-subtle-bg)}
+.trk-tag{white-space:normal;text-align:start;line-height:1.35;max-width:100%}
+.trk-stuck-tag{margin-inline-start:6px;vertical-align:middle}
+.trk-note{display:block;color:var(--color-text-secondary);margin-top:2px;max-width:220px;overflow-wrap:anywhere}
+.trk-root tr.trk-problem>td:first-child{box-shadow:inset -3px 0 0 var(--color-orange-base,#e07b00)}
+.trk-mstage{display:none}
+@media (max-width:1023px){.trk-mstage{display:inline-flex;margin-inline-start:10px;vertical-align:middle}.trk-root td.trk-stage-cell:not(:has(.trk-money)){display:none}.trk-root tr.trk-problem>td:first-child{box-shadow:none}.trk-root tr.trk-problem{outline:2px solid var(--color-orange-border,#e3a34a);outline-offset:-2px}}

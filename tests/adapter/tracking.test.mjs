@@ -90,3 +90,23 @@ test('task 4: the money form\'s rules and the writes\' own checks (0238)', async
   assert.deepEqual({ ...(await T.stageSet(5, 'nope', '')) }, { ok: false, reason: 'invalid', field: 'stage' });
   assert.equal(T.STAGE_KEYS.length, 11);
 });
+
+test('decision 18: what needs a hand comes first — failed or standing, then an unknown word, out, waiting, road; finished last', () => {
+  const { T } = load(); const now = at('2026-12-12T10:00:00Z'); const d = (n) => new Date(now - n * 86400000).toISOString();
+  const rows = [
+    { order_id: '1', stage: 'delivered', stage_at: d(0), finished_at: d(0) },
+    { order_id: '2', stage: 'waiting', stage_at: d(1) },
+    { order_id: '3', stage: 'out', stage_at: d(0) },
+    { order_id: '4', stage: 'failed', stage_at: d(1) },
+    { order_id: '5', stage: 'transit', stage_at: d(5) }, // standing more than 3 days
+    { order_id: '6', stage: null, stage_at: d(0) },
+    { order_id: '7', stage: 'waiting', stage_at: d(2) },
+  ];
+  assert.deepEqual(T.sorted(rows, now).map((r) => r.order_id), ['5', '4', '6', '3', '7', '2', '1']);
+  assert.equal(rows[0].order_id, '1'); // the list itself is left as it was
+});
+
+test('decision 18: «في المرحلة دي» in Egyptian', () => {
+  const { T } = load();
+  assert.deepEqual([0, 1, 2, 3, 10, 11, 25].map(T.sinceText), ['النهارده', 'من يوم', 'من يومين', 'من 3 أيام', 'من 10 أيام', 'من 11 يوم', 'من 25 يوم']);
+});

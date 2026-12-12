@@ -130,13 +130,18 @@ export function hfPrice(j: Json | null, input: Json | null): number | null {
   const res = String(input?.resolution ?? '').toLowerCase();
   const audio = input?.generate_audio === true || input?.sound === 'on' || input?.keep_original_sound === 'yes';
   const pickRes = (list: RegExpMatchArray[]) => list.find((m) => m[1].toLowerCase() === res) ?? (list.length === 1 ? list[0] : null);
+  // Safwat 12 Dec (read on the live key): Seedance 2.5's reference / edit / extend rates come in two lines — «Without video input: …» and
+  // «With video input: …» (higher) — the line of the request's own kind (a video_url / video_urls sent), never the first one found
+  const vid = !!(input?.video_url || (Array.isArray(input?.video_urls) && input.video_urls.length));
+  const rows = t.split(/\n/); const withV = rows.find((l) => /\bwith video input\b/i.test(l)); const noV = rows.find((l) => /\bwithout video input\b/i.test(l));
+  const scope = withV && noV ? (vid ? withV : noV) : t;
   let rate: number | null = null;
   const table = [...t.matchAll(/\|\s*([0-9]{3,4}p|[0-9]k)\s*\|\s*\$\s*([0-9]+(?:\.[0-9]+)?)\s*\|\s*\$\s*([0-9]+(?:\.[0-9]+)?)\s*\|/gi)];
   if (table.length) { const r = pickRes(table); if (r) rate = Number(audio ? r[3] : r[2]); }
   else {
-    const off = t.match(/audio off[^$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i); const on = t.match(/audio on[^$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i);
+    const off = scope.match(/audio off[^$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i); const on = scope.match(/audio on[^$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i);
     if (off && on) rate = Number(audio ? on[1] : off[1]);
-    else { const r = pickRes([...t.matchAll(/\b([0-9]{3,4}p|[0-9]k)\s*:\s*\$\s*([0-9]+(?:\.[0-9]+)?)/gi)]); if (r) rate = Number(r[2]); }
+    else { const r = pickRes([...scope.matchAll(/\b([0-9]{3,4}p|[0-9]k)\s*:\s*\$\s*([0-9]+(?:\.[0-9]+)?)/gi)]); if (r) rate = Number(r[2]); }
   }
   return rate != null && Number.isFinite(rate) && rate >= 0 ? rate * secs : null;
 }

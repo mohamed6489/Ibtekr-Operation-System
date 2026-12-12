@@ -2503,6 +2503,11 @@ Deno.test('Safwat 7 Dec: Higgsfield\'s price from both of its answers (the price
   near(hfPrice(d(SD), { duration: 10, resolution: '480p' }), 0.1177 * 10);
   near(hfPrice(d(K3), { duration: 5, sound: 'on' }), 0.1443 * 5); near(hfPrice(d(K3), { duration: 5, sound: 'off' }), 0.0962 * 5);
   near(hfPrice(d(K25), { duration: 10 }), 0.0525 * 10);
+  // Seedance 2.5's reference model (read 12 Dec): a rate line without a video sent and a higher one with — the request's own kind
+  const SR = 'Standard self-serve rates in USD per second of generated video.\n\n- Without video input: 480p: $0.1177; 720p: $0.2647; 1080p: $0.6518.\n- With video input: 480p: $0.1387; 720p: $0.3264; 1080p: $0.7858.\n\nTotal price = selected rate × output duration in seconds.';
+  near(hfPrice(d(SR), { duration: 10, resolution: '720p', image_urls: ['https://x/a.jpg'] }), 0.2647 * 10);
+  near(hfPrice(d(SR), { duration: 10, resolution: '1080p', video_urls: ['https://x/v.mp4'] }), 0.7858 * 10);
+  near(hfPrice(d(SR), { duration: 5, resolution: '720p', video_url: 'https://x/v.mp4' }), 0.3264 * 5);
   near(hfPrice(d(PX), { duration: 5, resolution: '720p', generate_audio: true }), 0.06 * 5); near(hfPrice(d(PX), { duration: 4, resolution: '1080p', generate_audio: false }), 0.09 * 4);
   for (const [j, i] of [[d(TOK), { duration: 5, resolution: '720p' }], [d(SD), { resolution: '720p' }], [d(SD), { duration: 5, resolution: '4k' }], [d('a nice video'), { duration: 5 }], [{ type: 'estimate', usd: 'x' }, {}], [null, {}]] as [any, any][]) assertEquals(hfPrice(j, i), null, JSON.stringify(j));
   // the provider: the price a second × the seconds, rounded up to the cent; no price = ProviderError «price»

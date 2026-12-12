@@ -328,6 +328,53 @@ test('chat-flows — «كمّل اللي كنا فيه» gives the chat box its 
   await expect(card.locator('[data-cf-in]')).toHaveValue('Cushion'); await expect(pg(page).locator('#mk-ask')).toHaveValue('إيه الأخبار؟');
 });
 
+// 1 Dec: the page drawn again while the member types in the chat's own box (a list landing, the live line, the team's presence) — the
+// box is a new element each time. It kept the focus, but its caret went to the end and a selection was dropped: a typo fixed in the
+// middle of a message was typed at its end, and a fill (select, then the text by a second message) added to the text instead of
+// replacing it. The box drawn in its place takes what the old one had — the caret, a selection, its own scroll — and the page stays
+// where it is; the focus is handed over only while it is free; and a text the redraw itself put in the box has its caret at its end
+test('the chat\'s own box keeps its caret and its selection through a redraw of the page — a letter typed mid-text lands there, text typed over a selection replaces it; the box\'s scroll and the page\'s stay, no other field loses the focus, a message put back has its caret at its end', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 }); // a short window: with the page at its top the box is under the fold
+  await openAi(page, 'التشغيل');
+  const ask = pg(page).locator('#mk-ask');
+  const sel = () => ask.evaluate((el) => [el.selectionStart, el.selectionEnd, el.selectionDirection]);
+  // the page drawn again, as when a list lands: the box in the page after it is a new element
+  const redraw = async () => { const old = await ask.elementHandle(); await page.evaluate(() => { document.dispatchEvent(new CustomEvent('ib:marketing')); }); expect(await old.evaluate((el) => el.isConnected)).toBe(false); };
+  await ask.click(); await page.keyboard.type('abcd');
+  // the caret in the middle: the next letter lands there, and the one after it right behind
+  await ask.evaluate((el) => el.setSelectionRange(2, 2)); await redraw(); await expect(ask).toBeFocused(); await page.keyboard.type('X');
+  await expect(ask).toHaveValue('abXcd'); await redraw(); await page.keyboard.type('Y'); await expect(ask).toHaveValue('abXYcd');
+  // a part of it selected, with the side the selection grows from: the same letters, and what is typed replaces them
+  await ask.evaluate((el) => el.setSelectionRange(1, 3, 'backward')); await redraw(); expect(await sel()).toEqual([1, 3, 'backward']);
+  await page.keyboard.type('-'); await expect(ask).toHaveValue('a-Ycd');
+  // what a fill does — all of it selected, then the text — with the redraw in between: typed over it, not added to it
+  await ask.selectText(); await redraw(); await page.keyboard.insertText('new'); await expect(ask).toHaveValue('new'); await expect(ask).toBeFocused();
+  await ask.selectText(); await redraw(); await page.keyboard.press('Delete'); await expect(ask).toHaveValue(''); // …and a fill('') — select, then Delete — empties it
+  // a long message, scrolled inside the box to the line being fixed: that line stays in view — the box's own scroll, with the caret
+  const long = Array.from({ length: 14 }, (_, i) => 'سطر ' + (i + 1)).join('\n'); const mid = long.indexOf('سطر 7') + 2;
+  await page.keyboard.insertText(long); await expect(ask).toHaveValue(long);
+  await ask.evaluate((el, n) => { el.setSelectionRange(n, n); el.scrollTop = 100; }, mid); await redraw();
+  await expect.poll(() => ask.evaluate((el) => [el.scrollTop, el.clientHeight, el.selectionStart, el.selectionEnd])).toEqual([100, 132, mid, mid]);
+  // the page is not moved either: scrolled back to its top (the wheel leaves the focus in the box, its end now under the fold), it stays there
+  await page.evaluate(() => window.scrollTo(0, 0)); expect(await ask.evaluate((el) => el.getBoundingClientRect().bottom - window.innerHeight)).toBeGreaterThan(40);
+  await redraw(); await expect(ask).toBeFocused(); expect(await page.evaluate(() => window.scrollY)).toBe(0); expect((await sel()).slice(0, 2)).toEqual([mid, mid]);
+  await ask.fill(''); expect(asks().length).toBe(0); // typed only: nothing sent
+  // the focus is handed over only while it is free: a field given it in the same task as the redraw (a step's box here) keeps it
+  await send(page, 'امسح منتج'); const card = pg(page).locator('[data-cf="trash"]'); await expect(card.locator('[data-cf-in]')).toBeFocused();
+  await ask.click(); await page.keyboard.type('لحظة');
+  await page.evaluate(() => { document.dispatchEvent(new CustomEvent('ib:marketing')); document.querySelector('#pg-ai [data-cf-in]').focus(); });
+  await expect(card.locator('[data-cf-in]')).toBeFocused(); await page.keyboard.type('Cushion');
+  await expect(card.locator('[data-cf-in]')).toHaveValue('Cushion'); await expect(ask).toHaveValue('لحظة');
+  // a text the redraw itself puts in the box is not the member's caret: «كمّل اللي كنا فيه» pressed with the focus still in the (emptied)
+  // box — a browser whose buttons take no focus on a click — puts the message back with the caret at its end, to type on from there
+  await send(page, 'إيه الأخبار؟'); await expect(pg(page).locator('[data-mk-switch="flow"]')).toBeVisible();
+  await ask.click(); await expect(ask).toBeFocused(); await expect(ask).toHaveValue('');
+  await page.evaluate(() => document.querySelector('#pg-ai [data-mk-sw-keep]').click());
+  const back = 'إيه الأخبار؟'; await expect(ask).toHaveValue(back); await expect(ask).toBeFocused(); expect((await sel()).slice(0, 2)).toEqual([back.length, back.length]);
+  await page.keyboard.type(' يا باشا'); await expect(ask).toHaveValue(back + ' يا باشا');
+  expect(asks().length).toBe(0); // the system's own steps and a message waiting in the box: no model asked
+});
+
 test('chat-flows phase 4 — by the member\'s rights: ops asks for an expense (no accounts.add) and is told so; a request is its steps by type', async ({ page }) => {
   mock.mkt.aiAgents.find((a) => a.id === 'stock').access = { ops: ['employee'] }; // 0185: «التشغيل الذكي» opened to ops' employees here
   await openAi(page, 'التشغيل', 'ops.dev@ibtekr.local');

@@ -3782,6 +3782,28 @@
     return G.filter((g) => g[1].length);
   }
   const agGrow = (x) => { if (!x) return; x.style.height = 'auto'; x.style.height = Math.min(x.scrollHeight, 132) + 'px'; };
+  // the chat's own box across a redraw (the chats or the turns landing, the live line, the team's presence). IBPages.render builds the
+  // view and then puts it in the page, so the box being typed in is still there, with the focus, while the one that takes its place
+  // is built: that one takes the focus right after the render, in the same task — a frame later a key typed in between went to the
+  // removed box (CI 989 on 14 Nov: the text typed while the designer's chats landed was lost). From 1 Dec it takes the caret where
+  // it was too, a selection with it: the caret always went to the end, so a typo fixed in the middle of a message was typed at its
+  // end, and a fill (select, then the text by a second message) added to the text instead of replacing it. A redraw the member did
+  // not ask for changes nothing of the box: its caret, its own scroll (a long message), the page's (the focus does not bring the
+  // box into view — the member may be reading the cards under the chat). That holds while the box still has the text that was
+  // being typed in: a text the redraw itself put there (a message back from «كمّل اللي كنا فيه» or «إيقاف», the box emptied by a
+  // send, another assistant's draft) is as before — the focus, the caret at its end. And the focus is handed over only while it is
+  // free: a field it was given to meanwhile (a step's box, a popup's) keeps it.
+  function keepAsk() {
+    const was = document.activeElement; if (!was || was.id !== 'mk-ask') return;
+    const text = was.value; const sel = [was.selectionStart, was.selectionEnd, was.selectionDirection || 'none']; const top = was.scrollTop;
+    queueMicrotask(() => {
+      const x = document.getElementById('mk-ask'); const now = document.activeElement;
+      if (!x || now === x) return; // that view was not put in the page (the box typed in is still there), or the focus is its own already
+      if (now && now !== document.body && now !== document.documentElement) return;
+      if (x.value !== text) { x.focus(); quietSel(x, x.value.length); return; }
+      x.focus({ preventScroll: true }); x.setSelectionRange(sel[0], sel[1], sel[2]); if (top) x.scrollTop = top;
+    });
+  }
   function agentChat(a) {
     agLoad(a, false);
     if (window.IBPresence && window.IBPresence.setAgent) window.IBPresence.setAgent(window.IBPages.current === 'ai' || POP.on ? a : null); // 2026-11-28-agents-queue.md (the popup's host counts — 2 Dec)
@@ -3871,10 +3893,7 @@
     const inp = h('textarea', { class: 'mk-ask-in', id: 'mk-ask', rows: '1', placeholder: a === 'buyer' ? 'اسأل الميديا باير عن أرقامك…' : 'اكتب رسالة ' + A.to + '…', 'aria-label': 'رسالة ' + A.to, maxlength: '1000',
       onInput: () => { AG.draft[a] = inp.value; agGrow(inp); }, onPaste: (e) => { const fs = e.clipboardData && e.clipboardData.files; if (fs && fs.length) { e.preventDefault(); agAddFiles(a, fs); } }, onKeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); agSend(a, inp.value); } } });
     inp.value = AG.draft[a] || '';
-    // a re-render (the chats or the turns landing) keeps what was being typed and the cursor in the box — right after the render, in
-    // the same task (IBPages.render is synchronous): a frame later a key typed in between went to the removed box (CI 989 on 14 Nov:
-    // the text typed while the designer's chats landed was lost)
-    if (document.activeElement && document.activeElement.id === 'mk-ask') queueMicrotask(() => { const x = document.getElementById('mk-ask'); if (x && document.activeElement !== x) { x.focus(); const n = x.value.length; quietSel(x, n); } });
+    keepAsk();
     const head = h('div', { class: 'mk-agent-head' }, agMark(a, 'lg'), h('div', { class: 'mk-agent-title' }, h('b', null, A.name), h('small', { class: 'help' }, AG_SUB[a] || (agReg(a) || {}).about || '')),
       h('div', { class: 'mk-agent-tools' },
         h('button', { type: 'button', class: 'btn btn-default sm mk-agent-toggle', 'data-mk-chats-toggle': AG.side ? 'on' : 'off', 'aria-expanded': AG.side ? 'true' : 'false', title: 'شاتاتك مع ' + A.name, onClick: () => { AG.side = !AG.side; R(); } }, Icon('msg', 'sm'), 'الشاتات' + (chats && chats.length ? ' (' + K.n0(chats.length) + ')' : '')),

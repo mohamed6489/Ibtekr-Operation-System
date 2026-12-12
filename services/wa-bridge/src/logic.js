@@ -249,11 +249,15 @@ export const retryMs = (fails) => Math.min(60000, 3000 * 2 ** Math.min(5, Math.m
 const within = (lo, hi, rand) => Math.round(lo + (hi - lo) * Math.min(1, Math.max(0, Number(rand) || 0)));
 export const typingMs = (rand = Math.random()) => within(2000, 4000, rand);
 export const autoGapMs = (rand = Math.random()) => within(20000, 45000, rand);
-// the next pause of the campaign loop: what cs-wa asked (wait_ms), bounded to [2 s, 60 s]; 5 s after a send or when idle
-export const nextCampaignDelay = (answer) => {
+// the next pause of the campaign loop: what cs-wa asked (wait_ms), bounded to [2 s, 60 s]; 5 s after a send or when idle. Nothing a
+// campaign can do on this number now (not live, not a customers' number, no campaign running or scheduled — `idle`, 0242): on a proven
+// line the database pokes the number when a campaign is scheduled or turns live, so a check every 15 minutes is enough; without one,
+// once a minute as before
+export const IDLE_MS = 15 * 60000;
+export const nextCampaignDelay = (answer, instant = false) => {
   const w = Number(answer && answer.wait_ms);
   if (answer && Array.isArray(answer.items) && answer.items.length) return 5000;
-  if (answer && (answer.reason === 'not_live' || answer.reason === 'audience')) return 60000; // no campaign can run on this number now: once a minute is enough
+  if (answer && (answer.reason === 'not_live' || answer.reason === 'audience' || answer.reason === 'idle')) return instant ? IDLE_MS : 60000;
   return Number.isFinite(w) && w > 0 ? Math.min(60000, Math.max(2000, w)) : 15000;
 };
 
@@ -269,12 +273,20 @@ export function liveOf(answer) {
   if (!/^https:\/\/[a-z0-9.-]+$/i.test(url) || key.length < 20 || key.length > 4000 || !/^wa-[0-9a-f]{64}$/.test(topic)) return null;
   return { url, key, topic };
 }
-/** a broadcast's payload → { channel } (a number has something to send) or { test } (the line's own test coming back), else null */
+/** a broadcast's payload → { channel } (a number has something to send), { test } (the line's own test coming back), and — from
+ *  0242 (Safwat 12 Dec: the free plan's egress) — { campaign } (a campaign of that number, or of every number: null, was scheduled or
+ *  turned live), { state } (the admin asked that number something: unlink, the old conversations) or { numbers } (a number was added,
+ *  removed or turned QR / Meta); else null */
 export function pokeOf(payload) {
   const ch = payload && typeof payload.ch === 'string' ? payload.ch : '';
   if (isNumberId(ch)) return { channel: ch };
   const t = /^t:([a-z0-9]{8,32})$/.exec(ch);
-  return t ? { test: t[1] } : null;
+  if (t) return { test: t[1] };
+  if (ch === 'n') return { numbers: true };
+  if (ch === 'c') return { campaign: null };
+  const k = /^([cs]):(.+)$/.exec(ch);
+  if (k && isNumberId(k[2])) return k[1] === 'c' ? { campaign: k[2] } : { state: k[2] };
+  return null;
 }
 /** a wait that a poke ends early: wait(ms) → 'poke' | 'time'; a poke that came while nobody waited ends the next wait at once */
 export function waker() {
@@ -292,17 +304,26 @@ export function waker() {
   };
 }
 /** the line's proof: trusted only while the bridge's own test came back lately (ttlMs) — a line that is joined but silent is not */
-export function proof({ ttlMs = 11 * 60000, random = Math.random } = {}) {
-  let nonce = null; let at = 0;
+export function proof({ ttlMs = 11 * 60000, lateMs = 60000, random = Math.random } = {}) {
+  let nonce = null; let at = 0; let askedAt = 0;
   return {
-    ask() { let n = ''; while (n.length < 16) n += Math.floor(random() * 36 ** 6).toString(36); nonce = n.slice(0, 16); return nonce; },
+    ask(now = Date.now()) { let n = ''; while (n.length < 16) n += Math.floor(random() * 36 ** 6).toString(36); if (!nonce) askedAt = now; nonce = n.slice(0, 16); return nonce; },
     got(n, now) { if (!nonce || n !== nonce) return false; nonce = null; at = now; return true; },
     drop() { nonce = null; at = 0; },
-    ok(now) { return at > 0 && now - at < ttlMs; },
+    // a test that has not come back in lateMs: the line went silent — not trusted (the loops on 15 minutes are woken, live.js)
+    ok(now) { return at > 0 && now - at < ttlMs && !(nonce && now - askedAt >= lateMs); },
   };
 }
-/** how long before the next «outbox»: a minute on a proven line with nothing in hand; 3 s without one, or right after a send */
-export const outboxWaitMs = (instant, got) => (instant && !got ? 60000 : 3000);
-/** the once-a-minute ask found a member's reply that no poke announced: the line missed it — trust it no more until it proves itself */
+/** how long before the next «outbox»: 15 minutes on a proven line with nothing in hand (the line is tested every 5 — a dead one sends
+ *  every number back to 3 s; 0242), 3 s without one, or right after a send */
+export const outboxWaitMs = (instant, got) => (instant && !got ? IDLE_MS : 3000);
+/** the heartbeat («state»): every 5 minutes on a proven line (the admin's unlink and old-conversations ask come by a poke), every
+ *  minute without one — notify's «silent bridge» fault waits 16 minutes (WA_SILENT_MS) */
+export const BEAT_MS = 5 * 60000;
+export const beatWaitMs = (instant) => (instant ? BEAT_MS : 60000);
+/** the numbers' list («channels»): every 15 minutes on a proven line (a number added, removed or turned comes by a poke), every
+ *  minute without one */
+export const numbersWaitMs = (instant) => (instant ? IDLE_MS : 60000);
+/** the periodic ask found a member's reply that no poke announced: the line missed it — trust it no more until it proves itself */
 export const missedPoke = ({ why, instant, got, items }) => why === 'time' && instant === true && !got && Array.isArray(items) && items.some((m) => m && !m.auto);
 

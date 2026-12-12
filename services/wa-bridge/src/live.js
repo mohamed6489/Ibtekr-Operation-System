@@ -11,22 +11,26 @@ import { proof, pokeOf } from './logic.js';
  * @param Client   the Realtime client's class (@supabase/realtime-js — given by main.js, so the tests need no socket)
  * @param call     the cs-wa client (logic.js `api`)
  * @param onPoke   (channel | null) → wake that number's outbox, or every number's (null: the line's state changed)
+ * @param onSignal ({ campaign } | { state } | { numbers }) → wake that number's campaign loop / heartbeat, or the numbers' list (0242)
  */
-export function liveLine({ Client, call, log, onPoke, now = Date.now, testEveryMs = 5 * 60000, timers = { set: setInterval, clear: clearInterval } }) {
-  let cfg = null; let client = null; let ch = null; let said = null;
+export function liveLine({ Client, call, log, onPoke, onSignal = () => {}, now = Date.now, testEveryMs = 5 * 60000, timers = { set: setInterval, clear: clearInterval } }) {
+  let cfg = null; let client = null; let ch = null; let said = null; let late = null;
   const pr = proof();
   const up = () => { try { return Boolean(client && ch && ch.state === 'joined' && client.isConnected()); } catch { return false; } };
   const instant = () => up() && pr.ok(now());
-  const say = () => {
-    const on = instant(); if (on === said) return; said = on;
+  const say = (quiet = false) => {
+    const on = instant(); if (on === said) return; const was = said; said = on;
+    if (was === true && !on && !quiet) onPoke(null); // the line went off: every loop sleeping on 15 minutes picks its pace again now
     if (on) log.info('the instant line is on — the outbox is asked when the database says so'); else log.warn('the instant line is off — the outbox is asked every 3 s');
   };
   async function test() {
     if (!up()) { say(); return; }
-    const nonce = pr.ask();
+    const nonce = pr.ask(now());
     try { await call('poke', { nonce }); } catch (e) { log.warn({ status: e && e.status }, 'the line test was not sent'); }
+    clearTimeout(late); late = setTimeout(() => { late = null; if (cfg) say(); }, 61000); if (late && typeof late.unref === 'function') late.unref(); // no answer in a minute = off
   }
   function close() {
+    clearTimeout(late); late = null;
     const old = client; client = null; ch = null; pr.drop();
     try { if (old) old.disconnect(); } catch { /* closed already */ }
   }
@@ -34,7 +38,7 @@ export function liveLine({ Client, call, log, onPoke, now = Date.now, testEveryM
   function set(next) {
     if (next && cfg && next.url === cfg.url && next.key === cfg.key && next.topic === cfg.topic) return;
     if (!next && !cfg) return;
-    close(); cfg = next || null; say(); onPoke(null);
+    close(); cfg = next || null; say(true); onPoke(null);
     if (!cfg) return;
     client = new Client(cfg.url.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: cfg.key } });
     ch = client.channel(cfg.topic, { config: { broadcast: { self: false, ack: false }, private: false } });
@@ -43,12 +47,13 @@ export function liveLine({ Client, call, log, onPoke, now = Date.now, testEveryM
       if (mine !== ch) return;
       const p = pokeOf(m && m.payload); if (!p) return;
       if (p.test) { if (pr.got(p.test, now())) say(); return; }
-      onPoke(p.channel);
+      if (p.channel) { onPoke(p.channel); return; }
+      onSignal(p);
     });
     ch.subscribe((status) => {
       if (mine !== ch) return;
       if (status === 'SUBSCRIBED') { test(); return; }
-      pr.drop(); say(); onPoke(null); // dropped: every number goes back to asking every 3 s until the line proves itself again
+      pr.drop(); say(true); onPoke(null); // dropped: every number goes back to asking every 3 s until the line proves itself again
     });
   }
   const timer = timers.set(() => { if (cfg) { say(); test(); } }, testEveryMs);
@@ -56,7 +61,7 @@ export function liveLine({ Client, call, log, onPoke, now = Date.now, testEveryM
   return {
     set, instant, test,
     /** a reply the line did not announce: not trusted until its next test comes back (asked now) */
-    doubt() { pr.drop(); say(); onPoke(null); test(); },
+    doubt() { pr.drop(); say(true); onPoke(null); test(); },
     stop() { timers.clear(timer); close(); cfg = null; },
   };
 }

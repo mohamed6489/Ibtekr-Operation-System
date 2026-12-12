@@ -26,7 +26,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import * as B from '@whiskeysockets/baileys';
 import { RealtimeClient } from '@supabase/realtime-js';
-import { api, inboundOf, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke } from './logic.js';
+import { api, inboundOf, mediaOf, plainOf, MEDIA_MAX, deliver, LINE_MAX, receiptOf, phoneOfUser, nextCampaignDelay, channelsOf, numbersOf, plan, sweep, typingMs, autoGapMs, inOrder, beatOf, retryMs, learnLid, hiddenOf, isHiddenJid, namesOf, historyOf, historyDone, HISTORY_BATCH, liveOf, waker, outboxWaitMs, missedPoke, beatWaitMs, numbersWaitMs } from './logic.js';
 import { liveLine } from './live.js';
 
 // Baileys 7 is an ES module (6 was CommonJS): its names sit on the namespace or on its default export, depending on the loader
@@ -41,8 +41,21 @@ const DATA = process.env.WA_DATA || '/data';
 const FALLBACK = channelsOf(process.env.WA_CHANNELS); // a cs-wa older than 0216 has no «channels»
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // the instant line: a poke for a number wakes its outbox; a change of the line's state wakes them all (they pick their pace again)
+// (0242) and a poke for a number's campaign / state, or the numbers' list, wakes that loop; a change of the line wakes them all too
 const running = new Map();
-const line = liveLine({ Client: RealtimeClient, call, log, onPoke: (channel) => { for (const [ch, st] of running) if (!channel || ch === channel) st.wake.poke(); } });
+const numbersWake = waker();
+const line = liveLine({ Client: RealtimeClient, call, log,
+  onPoke: (channel) => {
+    for (const [ch, st] of running) if (!channel || ch === channel) { st.wake.poke(); if (!channel) { st.campWake.poke(); st.beatWake.poke(); } }
+    if (!channel) numbersWake.poke();
+  },
+  onSignal: (p) => {
+    if (p.numbers) { numbersWake.poke(); return; }
+    for (const [ch, st] of running) {
+      if (p.state === ch) st.beatWake.poke();
+      if ('campaign' in p && (p.campaign === null || p.campaign === ch)) st.campWake.poke();
+    }
+  } });
 
 // the answer to «state»: the admin's command (logout) and the days of old conversations he asked for (null: none wanted);
 // an answer that did not come says nothing (history: undefined — what was wanted stays)
@@ -56,9 +69,9 @@ async function report(channel, status, extra = {}) {
 
 function startChannel(channel) {
   const dir = path.join(DATA, channel);
-  const st = { sock: null, open: false, stopped: false, fails: 0, last: null, wake: waker() };
+  const st = { sock: null, open: false, stopped: false, fails: 0, last: null, wake: waker(), campWake: waker(), beatWake: waker() };
   // this number's reports go one after the other, and the last one is kept: the heartbeat says it again (never «offline» over a QR)
-  const queue = inOrder();
+  const queue = inOrder(); st.queue = queue;
   const lids = new Map(); // hidden chat id → phone id, learned from the messages themselves (in memory: a restart learns again)
   const seen = { in: 0, mine: 0, hidden: 0, refused: 0, again: 0, media: 0, nomedia: 0 }; let told = ''; // counts only — said in the log once a minute when they moved
   // the old conversations: wanted (days) as the server says with each state; armed once this run linked the device for them
@@ -224,16 +237,17 @@ function startChannel(channel) {
             try { const r = await st.sock.sendMessage(it.jid, { text: it.text }); await call('campaign_result', { recipient_id: it.recipient_id, ok: true, wa_id: r && r.key ? r.key.id : null }); }
             catch { await call('campaign_result', { recipient_id: it.recipient_id, ok: false, error: 'send_failed' }).catch(() => {}); }
           }
-          wait = nextCampaignDelay(answer);
+          wait = nextCampaignDelay(answer, line.instant());
         } catch (e) { log.warn({ channel, status: e.status }, 'campaign'); }
       }
-      await sleep(wait);
+      await st.campWake.wait(wait);
     }
   }
-  // a heartbeat: the state every minute (and the admin's logout, if one waits) — a number that is not linked says again what it said last
+  // a heartbeat: the state every 5 minutes on a proven line, every minute without one, and at once when the admin asked something
+  // (0242 — the logout, the old conversations); a number that is not linked says again what it said last
   async function heartbeat() {
     while (!st.stopped) {
-      await sleep(60000);
+      await st.beatWake.wait(beatWaitMs(line.instant()));
       if (st.stopped || !st.sock) continue;
       const b = beatOf(st.open, st.last, st.open ? phoneOfUser(st.sock.user && st.sock.user.id) : null);
       const cmd = await say(b.status, b.extra);
@@ -255,7 +269,7 @@ function startChannel(channel) {
 // never logged out from here (the security review of phase B: a list the server got wrong must not unlink a phone — only the admin's
 // «logout» does); whether it was ever linked decides when its folder goes (sweep), so an id taken again starts from a fresh QR
 async function endChannel(channel, st) {
-  st.stopped = true; st.wake.poke();
+  st.stopped = true; st.wake.poke(); st.campWake.poke(); st.beatWake.poke();
   try { if (st.sock) st.sock.end(undefined); } catch { /* closed already */ }
   log.info({ channel }, 'session ended');
   return Boolean(st.open) || (await credsLinked(channel));
@@ -266,7 +280,7 @@ async function credsLinked(channel) {
   catch { return false; }
 }
 
-// every minute: the server's list of QR numbers → start the new ones, end the ones that left; an answer that did not come keeps what
+// the server's list of QR numbers (every minute; every 15 on a proven line, and at once when the database says a number changed — 0242) → start the new ones, end the ones that left; an answer that did not come keeps what
 // runs (cs-wa answers 503 when its own read failed), and a linked number's folder goes only when two reads in a row miss it
 let misses = new Map();
 async function syncNumbers() {
@@ -289,7 +303,18 @@ async function syncNumbers() {
 // the version (package.json) said once at the start: `docker compose logs | grep starting` tells which build runs
 const VERSION = await fs.readFile(new URL('../package.json', import.meta.url), 'utf8').then((t) => String(JSON.parse(t).version || '')).catch(() => '');
 log.info({ version: VERSION }, 'wa-bridge starting');
-syncNumbers();
-const syncer = setInterval(() => { syncNumbers().catch((e) => log.warn({ err: e.message }, 'numbers')); }, 60000);
-const stop = async () => { clearInterval(syncer); line.stop(); for (const [ch, st] of running) { st.stopped = true; await report(ch, 'offline'); } process.exit(0); };
+let stopping = false;
+(async () => {
+  while (!stopping) {
+    await syncNumbers().catch((e) => log.warn({ err: e.message }, 'numbers'));
+    await numbersWake.wait(numbersWaitMs(line.instant()));
+  }
+})();
+// «offline» goes through each number's own report queue (a «connected» still waiting there never lands after it), all together and
+// for 10 s at most — a cs-wa that does not answer does not hold the exit
+const stop = async () => {
+  stopping = true; numbersWake.poke(); line.stop();
+  const said = [...running].map(([ch, st]) => { st.stopped = true; return (st.queue || ((fn) => fn()))(() => report(ch, 'offline')); });
+  await Promise.race([Promise.allSettled(said), sleep(10000)]); process.exit(0);
+};
 process.on('SIGTERM', stop); process.on('SIGINT', stop);

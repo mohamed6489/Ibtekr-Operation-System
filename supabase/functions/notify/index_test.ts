@@ -667,7 +667,7 @@ Deno.test('faults and storage (0173): the screen\'s errors, the site\'s sync, a 
     seed.cs_messages = [{ id: 'm9', conversation_id: 'c1', delivery: 'failed', created_at: '2026-11-08T07:52:00Z', meta: {} }];
     seed.ai_runs = [{ id: 'a1', status: 'error', created_at: '2026-11-08T07:53:00Z' }, { id: 'a2', status: 'ok', created_at: '2026-11-08T07:53:00Z' }];
   }, {
-    dev_cron_health: () => ({ jobs: [{ name: 'woo-sync-orders', runs: 4, failed: 2, last_failed_at: '2026-11-08T07:58:00+00:00', msg: 'x' }, { name: 'old-job', runs: 1, failed: 1, last_failed_at: '2026-11-08T07:10:00+00:00' }], http: { failed: 0 } }),
+    dev_cron_health: () => ({ jobs: [{ name: 'woo-sync-orders', runs: 4, failed: 2, last_failed_at: '2026-11-08T07:58:00+00:00', msg: 'x' }, { name: 'old-job', runs: 1, failed: 1, last_failed_at: '2026-11-08T06:50:00+00:00' }], http: { failed: 0 } }),
     storage_usage: () => ({ db_bytes: 450 * 1048576, files_bytes: 100 * 1048576, files: 49 }),
   });
   const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
@@ -920,10 +920,20 @@ Deno.test('faults: the database too busy for the scheduler is one fault (a one-m
   assertEquals(out.map((e) => [e.id, e.n]), [['fault:cron:busy:2026-11-08T07', 19], ['fault:cron:cs-comments-expire:2026-11-08T07:50', 1]]);
   assert(/قاعدة البيانات كانت مشغولة 19 دقيقة/.test(String(out[0].line)), String(out[0].line));
   assertEquals((await of(1)).map((e) => e.id), ['fault:cron:cs-comments-expire:2026-11-08T07:50'], 'a one-minute blip is no fault');
+  // Safwat 12 Dec: the jobs are read on the first run of an hour only — a run inside the same hour does not ask
+  let asked = 0;
+  const s = withRules([], () => {}, { dev_cron_health: () => { asked += 1; return health(19); } });
+  const mid = await faultsSince(s.db as any, { members: [], roles: [], settings: {} } as any, '2026-11-08T08:00:00.000Z', Date.parse('2026-11-08T08:15:00.000Z'));
+  assertEquals([asked, mid.filter((e) => e.id.startsWith('fault:cron:')).length], [0, 0]);
+  // runs that were missed (the database busy): the window reaches back to the last run's hour — 07:45 → 10:05 asks 4 hours (07:00–)
+  let hours = 0;
+  const g = withRules([], () => {}, { dev_cron_health: (a: any) => { hours = a.p_hours; return health(0); } });
+  await faultsSince(g.db as any, { members: [], roles: [], settings: {} } as any, LAST, Date.parse('2026-11-08T10:05:00.000Z'));
+  assertEquals(hours, 4);
 });
 
 // docs/superpowers/plans/2026-11-30-wa-orders.md decision 5: a QR number on the bridge (WhatsApp 2 — the orders' number wa3 is gone, 0215) down 10 minutes — unlinked, banned
-// or its phone — or a bridge silent 10 minutes (its server stopped) is a fault once an outage; the admin's own «فصل الرقم» is none
+// or its phone — or a bridge silent 16 minutes (its server stopped — WA_SILENT_MS, a beat every 5 minutes since 0242) is a fault once an outage; the admin's own «فصل الرقم» is none
 Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, once an outage; the admin\'s unlink and a short drop are none', async () => {
   const now = Date.parse(NOW); const ago = (m: number) => new Date(now - m * 60000).toISOString();
   const chans = [{ id: 'wa1', name: 'واتساب 1', kind: 'meta' }, { id: 'wa2', name: 'واتساب 2 · المبتكرين', kind: 'qr' }];
@@ -934,8 +944,9 @@ Deno.test('faults: a QR WhatsApp number down for 10 minutes or a silent bridge, 
   assertEquals(waFaults([{ channel: 'wa2', status: 'offline', updated_at: ago(1), down_since: ago(4) }], chans, now), [], 'a short drop (Baileys reconnects)');
   assertEquals(waFaults([{ channel: 'wa2', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(31) }], chans, now), [], 'the admin unlinked it (cs-wa\'s own mark)');
   assertEquals(waFaults([{ channel: 'wa2', status: 'logged_out', updated_at: ago(1), down_since: ago(30), logout_at: ago(300) }], chans, now).length, 1, 'an old unlink hides no later outage');
-  const silent = waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(15), down_since: null }], chans, now);
-  assertEquals(silent.map((e) => e.id), ['fault:wa:wa2:silent:' + ago(15).slice(0, 16)]); assert(/السيرفر/.test(String(silent[0].line)));
+  assertEquals(waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(12), down_since: null }], chans, now), [], 'a beat every 5 minutes (0242): 12 minutes is two beats late, not silent');
+  const silent = waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(20), down_since: null }], chans, now);
+  assertEquals(silent.map((e) => e.id), ['fault:wa:wa2:silent:' + ago(20).slice(0, 16)]); assert(/السيرفر/.test(String(silent[0].line)));
   assertEquals(waFaults([{ channel: 'wa1', status: 'offline', updated_at: ago(60), down_since: ago(60) }], chans, now), [], 'WhatsApp 1 on Meta is not the bridge\'s');
   assertEquals(waFaults([{ channel: 'wa2', status: 'connected', updated_at: ago(2), down_since: null }], chans, now), [], 'linked and talking');
   // through the engine: the faults rule tells it once

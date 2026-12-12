@@ -57,7 +57,7 @@ test('decision 4 — every element of the alerts is in «تفاصيل التقر
   await expect(page.locator('[data-mp-menu="rq-st-0"] [data-mp-opt]')).toHaveText(['تسجيل الحضور', 'تسجيل الانصراف', 'إضافة عضو', 'حذف عضو', 'تعديل عضو', 'وقف عضو', 'تنشيط عضو', 'تغيير صلاحيات']);
   await page.keyboard.press('Escape');
   await pop.locator('#rq-el-0').click(); await page.getByRole('option', { name: 'الحسابات', exact: true }).click();
-  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['مصاريف', 'مرتبات', 'اشتراكات', 'إعلانات', 'حسابات المبتكرين', 'الحساب الفعلي', 'الحركة المالية', 'مبيعات']); // «مبيعات»: phase 4.3 (a report only)
+  await pop.locator('#rq-ty-0').click(); await expect(page.getByRole('option')).toHaveText(['مصاريف', 'مرتبات', 'اشتراكات', 'إعلانات', 'حسابات المبتكرين', 'الحساب الفعلي', 'الحركة المالية', 'تحويل بوسطة', 'مبيعات']); // «مبيعات»: phase 4.3 (a report only); «تحويل بوسطة»: the shipping plan task 6 (0240)
 });
 
 test('decision 4 — a state read from the server first («المنتجات › تحديث › حذف منتج» from the activity log), «بنحمّل…» meanwhile', async ({ page }) => {

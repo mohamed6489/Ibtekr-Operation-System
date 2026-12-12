@@ -997,3 +997,62 @@ test('Safwat 7 Dec: a video on Higgsfield — its scene frames priced and made o
   await expect.poll(() => V1().scenes[0].img || '').toContain('/gen-V1-s1-');
   expect(mock.mkt.calls.filter((c) => c.action === 'campaign').at(-1).tool).toBe('higgsfield');
 });
+
+test('Safwat 7 Dec («ميظهرش ف حاجة خاصة بهيكسفيلد»): a Magnific video says nothing of Higgsfield — its frame\'s price popup is Magnific\'s account, its review says the cut is on Magnific; a Higgsfield video\'s review says the system puts it together', async ({ page }) => {
+  const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'magnific'; vm.way = 'image'; vm.type = 'apart';
+  o.mktCampaigns[0].state.pieces[0].way = 'image'; o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  const gen = pg(page).locator('[data-cw-scene-gen="V1-0"]'); await expect(gen).toBeVisible();
+  await expect(async () => { await gen.click({ timeout: 2000 }); await expect(page.locator('[data-cw-it-quote]')).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 15000 });
+  const m = page.locator('.modal').filter({ has: page.locator('[data-cw-it-quote]') });
+  await expect(m.locator('[data-cw-it-quote]')).toHaveAttribute('data-cw-it-quote', 'magnific');
+  await expect(m).not.toContainText('Higgsfield');
+  await m.getByRole('button', { name: 'إلغاء' }).click().catch(() => {});
+  // the review: where the cut is made, said by the tool
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const note = pg(page).locator('[data-cw-method-note]').first(); await expect(note).toBeVisible();
+  await expect(note).toContainText('بيتجمعوا على Magnific'); await expect(note).not.toContainText('Higgsfield');
+});
+
+test('Safwat 7 Dec («متسخدمش ماجنفيك»): a Higgsfield video\'s review says the system puts its clips together — no Magnific in the line', async ({ page }) => {
+  const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'higgsfield'; vm.way = 'image'; vm.type = 'apart';
+  o.mktCampaigns[0].state.pieces[0].way = 'image'; o.mktImageTools = { linked: ['magnific', 'higgsfield'], usd: { higgsfield: 0.04 } };
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const n2 = pg(page).locator('[data-cw-method-note]').first(); await expect(n2).toBeVisible();
+  await expect(n2).toContainText('السيستم بيجمعهم في فيديو واحد'); await expect(n2).not.toContainText('Magnific');
+});
+
+test('Safwat 12 Dec («المزيكا مش ماشية»): a one-take Higgsfield video — its music is the model\'s own (no «ولّد الموسيقى» on Magnific); several Higgsfield clips and a Magnific video keep it', async ({ page }) => {
+  const o = h2Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'higgsfield'; vm.model = 'bytedance/seedance-2.5/reference-to-video';
+  const p0 = o.mktCampaigns[0].state.pieces[0]; p0.model = 'bytedance/seedance-2.5/reference-to-video'; p0.music = { src: 'library', type: 'شرقي حديث', file: '' };
+  o.mktCampaigns[0].state.w.media.video.voice = 'native';
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H2C + '"]').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const mu = pg(page).locator('[data-cw-music="V1"]'); await expect(mu).toBeVisible();
+  await expect(mu.locator('[data-cw-music-model="V1"]')).toContainText('بيعملها الموديل جوه الفيديو نفسه');
+  await expect(mu.locator('[data-cw-music-gen]')).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-method-note]').first()).toContainText('والموسيقى بيعملها الموديل جواه');
+  await expect(pg(page).locator('[data-cw-method-note]').first()).not.toContainText('Magnific');
+});
+
+test('Safwat 12 Dec: the music of several Higgsfield clips (and of a Magnific video) is still made and mixed as before — «ولّد الموسيقى» there', async ({ page }) => {
+  const o = h1Campaign(); const vm = o.mktCampaigns[0].state.w.media.video; vm.tool = 'higgsfield'; vm.way = 'image'; vm.type = 'apart';
+  const p0 = o.mktCampaigns[0].state.pieces[0]; p0.way = 'image'; p0.music = { src: 'library', type: 'شرقي حديث', file: '' };
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  const mu = pg(page).locator('[data-cw-music="V1"]'); await expect(mu).toBeVisible();
+  await expect(mu.locator('[data-cw-music-gen="V1"]')).toBeVisible();
+  await expect(mu.locator('[data-cw-music-model]')).toHaveCount(0);
+});

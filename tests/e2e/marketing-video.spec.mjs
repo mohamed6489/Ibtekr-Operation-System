@@ -1092,3 +1092,52 @@ test('Safwat 12 Dec: switched to «فيديو كامل» after a cut of the scen
   await pg(page).locator('[data-cw-watch="V1"]').click();
   await expect(page.locator('.modal[role=dialog] .modal-title, .modal[role=dialog] h2, .modal[role=dialog] h3').first()).toHaveText('الفيديو — فيديو 1');
 });
+
+// Safwat 12 Dec (the flows' test on the live site — «جرّب الأنواع كلها - و اي مشكلة تظهر ف اي فلو صلحها و كمل»; plan
+// 2026-12-06-campaign-media-pass.md decisions 43+): several Higgsfield clips with their frames made — the seed of the two tests below
+function hfClipsCampaign() {
+  const o = h1Campaign(); const st = o.mktCampaigns[0].state; const vm = st.w.media.video; vm.tool = 'higgsfield'; vm.way = 'image'; vm.type = 'apart';
+  const p0 = st.pieces[0]; p0.way = 'image'; const F = (n) => H1C + '/' + n;
+  p0.scenes[0].img = F('gen-V1-s1-a.png'); p0.scenes[1].img = F('gen-V1-s2-a.png');
+  o.mktObjects = { [F('gen-V1-s1-a.png')]: { type: 'image/png' }, [F('gen-V1-s2-a.png')]: { type: 'image/png' } };
+  return o;
+}
+
+test('Safwat 12 Dec: a test campaign\'s Higgsfield clips start says the test — its real price for knowing, nothing spent, no cap asked', async ({ page }) => {
+  const o = hfClipsCampaign(); o.mktCampaigns[0].state.test = true;
+  await start(page, { ...o, mktTestMode: true, mktVideoTools: { ...o.mktVideoTools, caps: { higgsfield: { cap: 0.1, used: 0.1, unit: 'usd' } } } });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  await expect(pg(page).locator('[data-cw-clips="V1"]')).toBeVisible();
+  await pg(page).locator('[data-cw-clips="V1"]').click();
+  // it said «≈ $0.50 من رصيده» on a test (nothing is spent there), and a full cap stopped it
+  await expect(toast(page)).toContainText('المشاهد بتتعمل بـ Higgsfield — اختبار: مفيش صرف (السعر الحقيقي ≈ $0.50)');
+  await expect(toast(page)).not.toContainText('من رصيده');
+  await expect.poll(() => mock.mkt.videoJobs.filter((j) => j.kind === 'clip').length).toBe(2);
+});
+
+test('Safwat 12 Dec: music picked but not made is said before the cut — «ارجع» makes nothing, «كمّل من غير موسيقى» cuts, its line names no music', async ({ page }) => {
+  const o = hfClipsCampaign(); o.mktCampaigns[0].state.pieces[0].music = { src: 'library', type: 'شرقي حديث', file: '' };
+  const done = { status: 'done', campaign_id: H1C, piece: 'V1', bytes: 4096, done_at: '2026-12-12T09:00:00Z', data: { provider: 'higgsfield' } };
+  o.mktVideoJobs = [{ ...done, kind: 'clip', scene: 0, creation_ref: 'hf-clip-1', path: H1C + '/vid-V1-s1-a.mp4' }, { ...done, kind: 'clip', scene: 1, creation_ref: 'hf-clip-2', path: H1C + '/vid-V1-s2-a.mp4' }];
+  await start(page, o);
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-open="' + H1C + '"]').click();
+  await expect(pg(page).locator('[data-cw-scene-gen="V1-0"]')).toBeVisible();
+  await page.evaluate(() => { location.hash = 'marketing-campaign-3'; });
+  await expect(pg(page).locator('[data-cw-vstep]')).toHaveAttribute('data-cw-vstep', '2');
+  await expect(pg(page).locator('[data-cw-vstep]')).not.toContainText('بالموسيقى'); // none made: the line names none
+  const cut = pg(page).locator('[data-cw-assemble="V1"]'); await expect(cut).toHaveText(/تجميع المشاهد/);
+  const assembles = () => mock.mkt.videoJobs.filter((j) => j.kind === 'assemble' || j.kind === 'mix').length;
+  await cut.click();
+  const ask = page.locator('.modal[role=dialog]', { hasText: 'الموسيقى لسه ما اتعملتش' });
+  await expect(ask).toBeVisible(); await expect(ask).toContainText('شرقي حديث');
+  await ask.getByRole('button', { name: 'ارجع' }).click();
+  await expect(ask).toHaveCount(0);
+  expect(assembles()).toBe(0);
+  await cut.click();
+  await page.locator('.modal[role=dialog]', { hasText: 'الموسيقى لسه ما اتعملتش' }).getByRole('button', { name: 'كمّل من غير موسيقى' }).click();
+  await expect.poll(assembles).toBe(1);
+});

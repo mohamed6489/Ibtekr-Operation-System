@@ -56,7 +56,7 @@ async function add(page, menu, dir) { await main(page).getByRole('button', { nam
 
 test('the page is open with its six tabs, no September seed: the numbers start at zero and the range is this month', async ({ page }) => {
   await openAccounts(page);
-  await expect(main(page).getByRole('tab')).toHaveText(['نظرة عامة', 'المصروفات', 'الاشتراكات', 'المبيعات', 'حسابات المبتكرين', 'الحساب الفعلي', 'سجل الحركات', 'مفقودات', 'التقارير']); // the meeting 23 Nov #39: «مفقودات» · phase 5.5: «الاشتراكات» of its own; decision 61: «نظرة عامة» / «التقارير»
+  await expect(main(page).getByRole('tab')).toHaveText(['نظرة عامة', 'المصروفات', 'الاشتراكات', 'المبيعات', 'حسابات المبتكرين', 'الحساب الفعلي', 'سجل الحركات', 'مفقودات', 'مصاريف مستردة', 'التقارير']); // the meeting 23 Nov #39: «مفقودات» · phase 5.5: «الاشتراكات» of its own; decision 61: «نظرة عامة» / «التقارير»
   await expect(main(page)).not.toContainText('سبتمبر 2026');
   await expect(main(page)).not.toContainText('Monthly Performance');
   await expect(main(page).locator('.empty')).toContainText('لسه مفيش مصروفات');
@@ -729,7 +729,7 @@ test('decision 61: the accounts tabs start with «نظرة عامة» (the perio
   await signIn(page, ADMIN);
   await page.locator('.sidebar .nav-item[data-page="accounts"]').click();
   const tabs = main(page).locator('[role=tablist]').first().locator('[role=tab]');
-  await expect(tabs).toHaveText(['نظرة عامة', 'المصروفات', 'الاشتراكات', 'المبيعات', 'حسابات المبتكرين', 'الحساب الفعلي', 'سجل الحركات', 'مفقودات', 'التقارير']);
+  await expect(tabs).toHaveText(['نظرة عامة', 'المصروفات', 'الاشتراكات', 'المبيعات', 'حسابات المبتكرين', 'الحساب الفعلي', 'سجل الحركات', 'مفقودات', 'مصاريف مستردة', 'التقارير']);
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(/#acc-overview$/);
   await expect(main(page).locator('[data-acc-ov]')).toHaveCount(6);
@@ -951,4 +951,28 @@ test('Safwat 12 Dec: «مصاريف مستردة» = a maker\'s deposit his bala
   await card.locator('.kpi-details').click();
   const pop = page.locator('.modal').last();
   await expect(pop).toContainText('Antikiano'); await expect(pop.locator('tbody tr').first()).toContainText('1,000.00'); await expect(pop.locator('tbody tr').first()).toContainText('700.00');
+});
+
+test('Safwat 13 Dec: «مصاريف مستردة» tab — each maker move with its state, the old sheet rows «مسترد» and out of the expenses (0250)', async ({ page }) => {
+  mock.acc.dokan_balances.push({ vendor_id: V2, woo_vendor_id: 44, balance: 300, earning: 300, sales: 300, orders: 1, synced_at: '2026-11-11T10:00:00Z' });
+  const d = cairo();
+  mock.acc.acc_vendor_moves.push(mvRow(91, V2, d, 'withdraw', 'عربون', 1000, { account: 'حساب البنك' }), // 300 covered, 700 not → «مخصوم مؤقتًا»
+    mvRow(92, V1, d, 'withdraw', 'مواصلات', 80, { settled_by: 5, settled_at: d + 'T10:00:00Z' })); // settled → «مسترد»
+  const exp = (id, amount, details, extra = {}) => ({ id, on_date: d, direction: 'withdraw', category: 'المصروفات', beneficiary: null, beneficiary_other: false, amount, note: 'شيت المصاريف', sub_name: null, sub_is_other: false, sub_ends: null, sub_alerts: [], sub_note: null,
+    details, created_by: null, created_at: d + 'T08:00:00Z', voided_at: null, recovered_at: null, ...extra });
+  mock.acc.acc_expenses.push(exp(301, 450, 'مواصلات بوسطة — Art Craft', { recovered_at: d + 'T12:00:00Z' }), exp(302, 120, 'ورق طباعة'));
+  await openAccounts(page);
+  await tab(page, 'المصروفات').click();
+  // the recovered sheet row left the expenses: 120 + the 700 «مصاريف مستردة» now
+  await expect(main(page).locator('.sum-card')).toContainText('820.00');
+  await tab(page, 'مصاريف مستردة').click();
+  const cards = main(page).locator('[data-rec-cards]');
+  await expect(cards).toContainText('700.00'); // مخصوم مؤقتًا دلوقتي
+  await expect(cards).toContainText('1,000.00'); // لسه على المبتكرين
+  await expect(cards).toContainText('530.00'); // اتسترد في الفترة: 80 + 450
+  await expect(main(page).locator('[data-rec-state]')).toHaveCount(3);
+  const row = (id) => main(page).locator('tr', { has: page.locator('[data-rec-row="' + id + '"]') });
+  await expect(row('m91')).toContainText('مخصوم مؤقتًا من حساب البنك'); await expect(row('m91')).toContainText('Antikiano');
+  await expect(row('m92')).toContainText('مسترد'); await expect(row('m92')).toContainText('مواصلات');
+  await expect(row('e301')).toContainText('مسترد'); await expect(row('e301')).toContainText('Art Craft'); await expect(row('e301')).toContainText('450.00');
 });

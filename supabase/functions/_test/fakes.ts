@@ -303,6 +303,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       if (kind === 'not.in') return !String(value).replace(/^\(|\)$/g, '').split(',').some((v) => same(row[col], v.trim()));
       if (kind === 'gte') return row[col] != null && String(row[col]) >= String(value); // ISO timestamps of one format
       if (kind === 'lte') return row[col] != null && String(row[col]) <= String(value);
+      if (kind === 'gt') return row[col] != null && String(row[col]) > String(value);
       if (kind === 'neq') return !same(row[col], value);
       if (kind === 'not.null') return row[col] !== null && row[col] !== undefined;
       if (kind === 'contains') return Array.isArray(row[col]) && (value as unknown[]).every((v) => (row[col] as unknown[]).some((x) => same(x, v))); // B4: an array column holds every value
@@ -384,6 +385,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: { rpc?: Record<st
       is(col: string, v: unknown) { q.filters.push(['is', col, v]); return b; },
       gte(col: string, v: unknown) { q.filters.push(['gte', col, v]); return b; },
       lte(col: string, v: unknown) { q.filters.push(['lte', col, v]); return b; },
+      gt(col: string, v: unknown) { q.filters.push(['gt', col, v]); return b; },
       neq(col: string, v: unknown) { q.filters.push(['neq', col, v]); return b; },
       ilike(col: string, v: unknown) { q.filters.push(['ilike', col, v]); return b; },
       like(col: string, v: unknown) { q.filters.push(['like', col, v]); return b; },

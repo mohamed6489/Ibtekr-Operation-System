@@ -164,7 +164,7 @@ const COLUMNS: Record<string, string[]> = {
   ticket_events: ['id', 'ticket_id', 'kind', 'at', 'actor', 'actor_name', 'actor_role', 'text', 'old_value', 'new_value', 'attachments'],
   // 0222 (the auto-reply live): its replies, the approvals, what it learned and the engine's log — the alerts' element «الرد الآلي» (2026-12-06-autoreply-alerts.md)
   ar_items: ['id', 'aud', 'kind', 'name', 'sub_id', 'spec', 'active', 'sort', 'created_by', 'created_at', 'updated_by', 'updated_at'],
-  ar_approvals: ['id', 'item_id', 'aud', 'conversation_id', 'customer_id', 'vendor_id', 'member_id', 'title', 'answers', 'roles', 'level', 'channels', 'after', 'timeout_at', 'status', 'decided_by', 'decided_at', 'note', 'ticket_id', 'created_at', 'updated_at'],
+  ar_approvals: ['id', 'item_id', 'aud', 'conversation_id', 'customer_id', 'vendor_id', 'member_id', 'title', 'answers', 'roles', 'level', 'channels', 'after', 'timeout_at', 'status', 'decided_by', 'decided_at', 'note', 'ticket_id', 'told', 'told_at', 'created_at', 'updated_at'],
   ar_learned: ['id', 'aud', 'message', 'how', 'reply', 'suggestion', 'conversation_id', 'status', 'decided_by', 'decided_at', 'created_at'],
   ar_runs: ['id', 'at', 'aud', 'channel', 'conversation_id', 'item_id', 'what', 'result', 'code', 'meta'],
   ar_states: ['conversation_id', 'item_id', 'step', 'answers', 'flags', 'updated_at'], // the engine's flags of a conversation (2026-12-06-autoreply-live.md phase 3)

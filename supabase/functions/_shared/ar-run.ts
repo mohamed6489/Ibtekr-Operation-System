@@ -12,7 +12,7 @@
 import './ar-engine.js';
 import { cairoClock } from './cs-auto.js';
 import { firstName } from './agent-actions.js';
-import { autoCap, autoSentToday, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
+import { AUTO_ACTOR, autoCap, autoSentToday, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
 import { isWa } from './wa-numbers.js';
 import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll } from './ar-answer.js';
 import { ASK_MAKER, CHOOSE_MODE, NO_PERM } from './ar-team.js';
@@ -27,6 +27,8 @@ const AUD: Record<string, string> = { customers: 'customers', vendors: 'makers',
 const STRANGER = ['الرقم ده لفريق إبتكر بس 🙏', 'This number is for the Ibtekr team only 🙏'];
 // phase 4 (decision 22): the audiences whose inquiries the system answers from its data — 4a the customers · 4b the makers; the team's next
 const ANSWERS = ['customers', 'makers', 'team'];
+// phase 5 (decision 41): the audiences whose requests the system takes — the details, «تأكيد», then the approval or the team
+const REQUESTS = ['customers', 'makers', 'team'];
 // the person's own names a text may hold — always filled when it goes out
 const NAME_VARS = ['الاسم', 'العميل', 'المبتكر', 'العضو', 'المدير'];
 
@@ -76,7 +78,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const en = (globalThis as any).IBArMatch.isEn(ev.text);
     d = { what: 'scope', code: 'not_member', item: null, say: flags.stranger ? [] : [{ tpl: STRANGER[en ? 1 : 0], en, choices: [] }], handoff: null, learn: null, after: null, state: { ...flags, stranger: true } };
   } else {
-    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: ev.text, items, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS });
+    d = E.decide({ aud, level: member?.level ?? 'employee', role: member?.role_id ?? null, text: ev.text, items, settings: s, state: flags, now: clock, lastHuman, open, answer: ANSWERS, requests: REQUESTS });
   }
   // an inquiry the system answers (phase 4): its data read for this person only, else the team (`no_data`) — never a line with a hole in it
   let data: Json = {};
@@ -139,6 +141,14 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   }
   if (!d.say.length) return await log(d.what, 'skipped', d.code ?? null, itemId, meta);
   if (isObj(customer) && (customer.blocked_at || customer.merged_into || customer.auto_consent === false)) return await log(d.what, 'skipped', 'blocked', itemId, meta);
+  // a request confirmed (phase 5 — decision 41): its approval (ar_approvals — the item's roles × level, «@self» = the member's own role)
+  // or, needing none, a request for the item's team; the line after it says which. Never a phone in it (the engine masked the details)
+  if (d.what === 'req' && isObj(d.request) && d.item) {
+    const party = { customer_id: aud === 'customers' ? conv.customer_id ?? null : null, vendor_id: aud === 'makers' ? conv.vendor_id ?? null : null, member_id: aud === 'team' ? member?.id ?? null : null };
+    const made = await takeRequest(deps, { aud, item: d.item, details: String(d.request.details ?? ''), approval: d.request.approval === true, en: !!d.say[0]?.en, conv, party, member, who: String(customer?.name ?? vendor?.name ?? member?.name ?? ''), now });
+    meta.req = made.kind;
+    if (!made.ok) { d = { ...d, code: 'req_fail', say: [{ tpl: REQ_FAIL[d.say[0]?.en ? 1 : 0], en: !!d.say[0]?.en, choices: [] }] }; }
+  }
 
   // the daily cap of a WhatsApp number counts every automatic line it sent today — the old rules', this engine's (`meta.n` a run —
   // autoSentToday) and the alerts' messages to makers / customers / members (notif_ext_out) — the same count notify reads
@@ -191,6 +201,53 @@ async function sheetLink(deps: Deps, f: { title: string; rows: unknown[][] }, no
     return String(data.signedUrl);
   } catch (e) { console.error('ar sheet file: ' + quiet(e)); return null; }
 }
+// ---------------------------------------------------------------- phase 5: a request confirmed (decision 41)
+const REQ_FAIL = ['حصلت مشكلة وأنا ببعت طلبك 🙏 الفريق هيتواصل معاك.', 'Something went wrong sending your request 🙏 the team will get back to you.'];
+const LEVELS = ['manager', 'employee', 'all'];
+const CHANNELS = ['bell', 'email', 'wa'];
+const AFTER = ['remind', 'mgr', 'admin', 'auto'];
+type ReqIn = { aud: string; item: Json; details: string; approval: boolean; en?: boolean; conv: Json; party: Json; member: Json | null; who: string; now: string };
+/** the approval row, or the team's request — { ok, kind: 'approval' | 'ticket' } */
+export async function takeRequest(deps: Deps, r: ReqIn): Promise<{ ok: boolean; kind: string }> {
+  const db = deps.db; const it = r.item; const ap: Json = isObj(it.approval) ? it.approval : {};
+  const title = String(it.name ?? 'طلب').replace(/[<>]/g, '').trim().slice(0, 120) || 'طلب';
+  if (r.approval) {
+    const self = isObj(r.member) && r.member.role_id ? String(r.member.role_id) : null;
+    const roles = [...new Set((Array.isArray(ap.roles) ? ap.roles : []).map(String).map((x: string) => (x === '@self' ? self : x)).filter(Boolean))] as string[];
+    const timeout = Math.min(1440, Math.max(1, Number(ap.timeout) || 15));
+    const row = { item_id: String(it.id), aud: r.aud, conversation_id: r.conv.id, ...r.party, title, answers: { details: r.details.slice(0, 400), ...(r.en ? { en: true } : {}) },
+      roles: roles.length ? roles : ['admin'], level: LEVELS.includes(String(ap.level)) ? String(ap.level) : 'manager',
+      channels: (Array.isArray(ap.channels) ? ap.channels : ['bell']).map(String).filter((c: string) => CHANNELS.includes(c)),
+      after: (Array.isArray(ap.after) ? ap.after : []).map(String).filter((c: string) => AFTER.includes(c)),
+      timeout_at: new Date(Date.parse(r.now) + timeout * 60000).toISOString(), status: 'pending', created_at: r.now, updated_at: r.now };
+    const { error } = await db.from('ar_approvals').insert(row);
+    if (error) { console.error('ar approval: ' + (error.code ?? 'insert')); return { ok: false, kind: 'approval' }; }
+    return { ok: true, kind: 'approval' };
+  }
+  const id = await reqTicket(deps, { aud: r.aud, team: String(it.team ?? ''), title, details: r.details, who: r.who, conv: r.conv, now: r.now });
+  return { ok: id != null, kind: 'ticket' };
+}
+/** a request for the item's team (the role's name today — ticket_label_canon's rule), internal: never an order's reason it can't know */
+export async function reqTicket(deps: Deps, t: { aud: string; team: string; title: string; details: string; who: string; conv: Json; now: string }): Promise<number | null> {
+  const db = deps.db;
+  const fallback = t.aud === 'makers' ? 'vendors_followup' : t.aud === 'team' ? 'admin' : 'cs';
+  const ids = [t.team, fallback].filter(Boolean);
+  const named = rows(await db.from('roles').select('id, name').in('id', ids));
+  const role = String((named.find((x) => x.id === t.team) ?? named.find((x) => x.id === fallback) ?? {}).name ?? 'خدمة العملاء');
+  const who = String(t.who ?? '').replace(/\+?[0-9٠-٩][0-9٠-٩\s-]{7,}[0-9٠-٩]/g, '').trim().slice(0, 60);
+  const desc = ('طلب من الواتساب' + (who ? ' — ' + who : '') + ':\n' + t.details).slice(0, 5000);
+  const row = { type: 'internal', title: ('طلب: ' + t.title).slice(0, 80), description: desc, priority: 'normal', assignee_role: role,
+    cs_customer_id: t.conv.customer_id ?? null, cs_conversation_id: t.conv.id ?? null, vendor_id: t.conv.vendor_id ?? null,
+    created_by: null, created_by_name: AUTO_ACTOR.name, created_by_role: AUTO_ACTOR.role, status: 'open', created_at: t.now, last_update: t.now };
+  const { data, error } = await db.from('tickets').insert(row).select('id').single();
+  if (error || !isObj(data)) { console.error('ar ticket: ' + (error?.code ?? 'insert')); return null; }
+  await db.from('ticket_events').insert([
+    { ticket_id: data.id, kind: 'event', actor: null, actor_name: AUTO_ACTOR.name, actor_role: AUTO_ACTOR.role, text: AUTO_ACTOR.name + ' فتح الطلب وعيّنه لدور «' + role + '»', at: t.now },
+    { ticket_id: data.id, kind: 'message', actor: null, actor_name: AUTO_ACTOR.name, actor_role: AUTO_ACTOR.role, text: desc, at: t.now },
+  ]);
+  return Number(data.id);
+}
+
 // the inbound hook never breaks a webhook: an error is a code on the console only
 export async function arInboundSafe(deps: Deps, ev: ArInbound): Promise<void> {
   try { await arInbound(deps, ev); } catch (e) { console.error('ar inbound: ' + quiet(e)); }

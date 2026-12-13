@@ -4095,3 +4095,48 @@ Deno.test('bosta_send (shipping plan task 1): a new delivery carries our hook UR
   assertEquals(sent.body.deliveries[0].webhookUrl, ENV.SUPABASE_URL + '/functions/v1/bosta-hook?t=' + TOKEN);
   assertEquals(JSON.stringify(sent.body).includes(SYNC_SECRET), false);
 });
+
+// 0246 (Safwat 13 Dec — docs/superpowers/plans/2026-12-13-maker-exec.md): the makers' execution limits — exec_tick (the cron) puts a maker's
+// published products to draft once his «قيد التنفيذ» orders or pieces reach his limit (the ids kept), near / back are events only;
+// exec_resume (a person) publishes back only what this system put to draft and is still draft
+Deno.test('exec_tick / exec_resume: off = nothing; the limit reached → his published products to draft once (kept), an event; back under → «back»; resume publishes what is still draft', async () => {
+  const exec = { on: true, orders: 8, pieces: 8, warn: 2, back: 2 };
+  let counts = [{ vendor_id: vendorId(44), orders: 8, pieces: 3 }, { vendor_id: vendorId(2376), orders: 6, pieces: 1 }];
+  const routes = { 'POST wc/v3/products/batch': (c: any) => ({ body: { update: c.body.update.map((u: any) => wooProduct(u.id, 44, { status: u.status })) } }) };
+  const seed = { settings: [{ section: 'makers', data: { exec } }], products: [
+    { id: 501, name: 'Lamp', status: 'publish', lang: 'en', vendor_id: vendorId(44) }, { id: 601, name: 'لمبة', status: 'publish', lang: 'ar', vendor_id: vendorId(44) },
+    { id: 502, name: 'Vase', status: 'draft', lang: 'en', vendor_id: vendorId(44) }] };
+  const off = setup({ seed: { ...seed, settings: [{ section: 'makers', data: { exec: { ...exec, on: false } } }] }, routes, env: PUSH_ON, rpc: { maker_exec_counts: () => counts } });
+  const o = await call(off.deps, { action: 'exec_tick' });
+  assertEquals([o.body.result, o.body.reason, off.woo.calls.length], ['skipped', 'off', 0]);
+  const { db, woo, deps } = setup({ seed, routes, env: PUSH_ON, rpc: { maker_exec_counts: () => counts } });
+  const t1 = await call(deps, { action: 'exec_tick' });
+  assertEquals(t1.body.counts, { near: 1, paused: 1, back: 0, held: 0, drafted: 2 });
+  const sent = woo.calls.filter((c) => c.path === 'wc/v3/products/batch').map((c) => c.body.update);
+  assertEquals(sent, [[{ id: 501, status: 'draft' }, { id: 601, status: 'draft' }]], 'the published ones only, each language by its own id');
+  const row = db.rows('maker_exec').find((r: any) => r.vendor_id === vendorId(44));
+  assertEquals([!!row.paused_at, row.product_ids], [true, [501, 601]]);
+  assertEquals(db.rows('maker_exec_events').map((e: any) => [e.vendor_id === vendorId(44) ? 44 : 2376, e.kind]).sort(), [[2376, 'near'], [44, 'paused']]);
+  // a second tick at the limit: nothing twice
+  const t2 = await call(deps, { action: 'exec_tick' });
+  assertEquals(t2.body.counts, { near: 0, paused: 0, back: 0, held: 0, drafted: 0 });
+  // back under by 2 → «back»
+  counts = [{ vendor_id: vendorId(44), orders: 6, pieces: 3 }];
+  const t3 = await call(deps, { action: 'exec_tick' });
+  assertEquals(t3.body.counts.back, 1);
+  // the cron never resumes; a member without the right neither
+  assertEquals((await call(deps, { action: 'exec_resume', vendor_id: vendorId(44) })).res.status, 401, 'the sync secret never resumes');
+  assertEquals((await call(deps, { action: 'exec_resume', vendor_id: vendorId(44) }, { jwt: 'jwt-pview' })).res.status, 401);
+  // somebody published 601 by hand meanwhile: only 501 goes back
+  await db.from('products').update({ status: 'publish' }).eq('id', 601);
+  const r = await call(deps, { action: 'exec_resume', vendor_id: vendorId(44) }, { jwt: 'jwt-pone' });
+  assertEquals([r.res.status, r.body.published, r.body.skipped, r.body.still], [200, 1, 1, false]);
+  assertEquals(woo.calls.filter((c) => c.path === 'wc/v3/products/batch').slice(-1)[0].body.update, [{ id: 501, status: 'publish' }]);
+  const after = db.rows('maker_exec').find((x: any) => x.vendor_id === vendorId(44));
+  assertEquals([after.paused_at, after.product_ids, after.armed, after.resumed_by], [null, [], true, 'uid-jwt-pone']);
+  assertEquals((await call(deps, { action: 'exec_resume', vendor_id: vendorId(44) }, { jwt: 'jwt-pone' })).res.status, 409, 'not paused any more');
+  // the push gate: no pause at all when the site is not written
+  const held = setup({ seed, routes, rpc: { maker_exec_counts: () => [{ vendor_id: vendorId(44), orders: 9, pieces: 0 }] } });
+  const h = await call(held.deps, { action: 'exec_tick' });
+  assertEquals([h.body.counts.held, held.woo.calls.length, (held.db.rows('maker_exec') ?? []).length], [1, 0, 0]);
+});

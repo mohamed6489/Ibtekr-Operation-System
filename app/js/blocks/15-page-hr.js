@@ -735,7 +735,7 @@
       ((K.store && K.store.members) || []).filter((m) => m && !seen.has(m.id) && (m.status || 'active') === 'active').map((m) => ({ value: m.id, label: m.name }))); };
   const formSec = (title) => h('div', { class: 'form-sec', 'data-form-sec': title }, h('b', { class: 't-label' }, title));
   function addMember(prefill) { // prefill: the values of a submit the server refused — the form comes back filled (decision 13)
-    K.form({ title: 'إضافة عضو', wide: true, values: Object.assign({ shiftStart: '09:00', holdback: String(S.hrSettings.holdbackDefault || 0), role: (roleOpts().find((r) => r[1] === 'cs') || roleOpts()[0] || [''])[0], level: 'employee', manager: '', allow: '0', leave: '21' }, prefill || {}),
+    K.form({ title: 'إضافة عضو', wide: true, values: Object.assign({ shiftStart: '09:00', holdback: String(S.hrSettings.holdbackDefault || 0), role: (roleOpts().find((r) => r[1] === 'cs') || roleOpts()[0] || [''])[0], level: 'employee', manager: '', allow: '0', leave: String(window.IBHR.annualLeave ? window.IBHR.annualLeave().employee : 20) }, prefill || {}),
       fields: (f, e, set) => { const rid = (roleOpts().find((r) => r[0] === f.role) || [])[1] || ''; const mg = managerOpts(rid);
         return [formSec('البيانات الشخصية'),
           K.two(K.field.text('name', 'الاسم بالكامل', f, e, set, { required: true }), K.field.text('phone', 'الموبايل', f, e, set, { inputmode: 'tel', placeholder: '01xxxxxxxxx' })),

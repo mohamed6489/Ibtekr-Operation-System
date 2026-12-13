@@ -424,10 +424,12 @@
   // the day (shown), the missing end, the overtime (counted, «لسه شغال؟», who confirms), the pay day and the bonus bar, the leave types and
   // the year's end (paid with December / carried), the holidays, the role managers (0092 — the departments are out). The values are IBHR's settings row «hr» — a draft here
   // (st.hr) that the page's «حفظ» sends; the lists are written at once from their popups (the admin)
-  const HR_KEYS = ['autoMissing', 'countOT', 'presence', 'presenceEvery', 'confirmBy', 'payDay', 'bonusMin', 'leaveYearEnd', 'workDays', 'workFrom', 'workTo', 'dayDivisor', 'schedules', 'evalRules'];
+  const HR_KEYS = ['autoMissing', 'countOT', 'presence', 'presenceEvery', 'confirmBy', 'payDay', 'bonusMin', 'leaveYearEnd', 'workDays', 'workFrom', 'workTo', 'dayDivisor', 'schedules', 'evalRules', 'annualLeave', 'leaveSat'];
   const hrDay = (v) => { const n = Number(String(v == null ? '' : v).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))); return Number.isInteger(n) && n >= 1 && n <= 31 ? n : null; };
   const hrSpan = (a, b) => { const HR = window.IBHR; return HR && HR.span ? HR.span(a, b) : null; };
-  const hrValid = () => !st.hr || (hrDay(st.hr.payDay) != null && hrSpan(st.hr.workFrom, st.hr.workTo) != null && Array.isArray(st.hr.workDays) && st.hr.workDays.length > 0 && !evalErr(st.hr.evalRules));
+  const leaveOk = (v) => { const n = Number(String(v == null ? '' : v).trim()); return String(v == null ? '' : v).trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 365 && Math.round(n * 2) === n * 2; };
+  const alOf = (d) => (d.annualLeave && typeof d.annualLeave === 'object' ? d.annualLeave : (d.annualLeave = window.IBHR && window.IBHR.annualLeave ? window.IBHR.annualLeave(d.annualLeave) : { employee: 20, manager: 24 }));
+  const hrValid = () => !st.hr || (leaveOk(alOf(st.hr).employee) && leaveOk(alOf(st.hr).manager) && hrDay(st.hr.payDay) != null && hrSpan(st.hr.workFrom, st.hr.workTo) != null && Array.isArray(st.hr.workDays) && st.hr.workDays.length > 0 && !evalErr(st.hr.evalRules));
   /* the meeting of 23 Nov phase 7 (0155): the evaluation's rules — the team's items, a role's own items, the point, the bands; what is wrong (one line) or null */
   const evalErr = (r) => { const ER = window.IBEvalRules; if (!ER || !r) return null; const e = ER.itemsError(r.items); if (e) return 'بنود كل الفريق: ' + e;
     for (const id of Object.keys(r.roles || {})) { const x = ER.itemsError(r.roles[id]); if (x) return 'بنود «' + ((hrRoles().find((q) => q.id === id) || {}).name || id) + '»: ' + x; }
@@ -441,12 +443,36 @@
     if (d.evalRules) patch.evalRules = { items: d.evalRules.items.map((i) => Object.assign({}, i, { name: String(i.name).trim(), weight: Number(i.weight) })), roles: Object.fromEntries(Object.entries(d.evalRules.roles || {}).map(([k, l]) => [k, l.map((i) => Object.assign({}, i, { name: String(i.name).trim(), weight: Number(i.weight) }))])),
       point: Number(d.evalRules.point), actions: d.evalRules.actions.map((a) => ({ min: Number(a.min), kinds: a.kinds.slice() })) };
     patch.dayDivisor = Number(d.dayDivisor) || 24; patch.workDays = (d.workDays || []).map(Number).sort(); patch.schedules = { role: Object.assign({}, (d.schedules || {}).role), member: Object.assign({}, (d.schedules || {}).member) };
+    // Safwat 13 Dec («رصيد الإجازات السنوي للموظفين و المديرين»): a group's number typed in its field is written on every member of that
+    // group — a save that never touched them leaves the members' own days as they are
+    const AL = HR.annualLeave ? HR.annualLeave(d.annualLeave) : { employee: 20, manager: 24 }; patch.leaveSat = !!d.leaveSat; patch.annualLeave = AL;
+    const touched = d.alTouched || {}; const spread = touched.employee || touched.manager ? { employee: touched.employee ? AL.employee : null, manager: touched.manager ? AL.manager : null } : null;
     const r = await HR.saveSettings(patch);
-    if (!d0) { if (!r.ok) fail(r, 'حفظ إعدادات الموارد البشرية'); else st.hr = null; } else if (r.ok && !(st.dirty && st.sec === 'hr')) st.hr = null;
+    if (r.ok) d.alTouched = null;
+    if (!d0) { if (!r.ok) fail(r, 'حفظ إعدادات الموارد البشرية'); else { st.hr = null; if (st.sec === 'hr') R(); } } else if (r.ok && !(st.dirty && st.sec === 'hr')) st.hr = null;
+    if (r.ok && spread && HR.leaveDaysAll) { const x = await HR.leaveDaysAll(spread);
+      if (x.ok) K.toast('رصيد الإجازات السنوي اتحدّث — ' + [spread.employee != null ? x.employees + ' موظف على ' + spread.employee + ' يوم' : '', spread.manager != null ? x.managers + ' مدير على ' + spread.manager + ' يوم' : ''].filter(Boolean).join(' · '), 'success'); else fail(x, 'رصيد الإجازات'); }
     return r;
   }
   // the HR settings as a draft: the page's st.hr, or the chat's one setting (2026-11-29-settings-chat.md decision 18)
   function hrDraftOf() { const HR = window.IBHR; const v = HR.settings(); const d = {}; HR_KEYS.forEach((k) => { d[k] = v[k]; }); d.workDays = HR.workDays(); d.evalRules = window.IBEvalRules ? evalDraft(v.evalRules) : null; d.schedules = { role: Object.assign({}, (v.schedules || {}).role), member: Object.assign({}, (v.schedules || {}).member) }; return d; }
+  // Safwat 13 Dec («هنا محتاجين نضيف رصيد الاجازات السنوي للموظفين و المديرين»): two numbers at the head of «الإجازات» — the yearly days of
+  // the employees and of the managers; «حفظ» writes a changed one on every member of its group, and a new member starts on it
+  function annualLeaveRow(d, ro) {
+    const HR = window.IBHR; const al = alOf(d); const L = (HR.everyone ? HR.everyone() : HR.team()).filter((m) => m && m.uid && m.status !== 'inactive');
+    const grp = (k) => L.filter((m) => (HR.isManager ? HR.isManager(m) : false) === (k === 'manager'));
+    const field = (k, label) => { const G = grp(k); const off = G.filter((m) => Number(m.leave) !== Number(al[k])).length;
+      return U.TextInput({ id: 'hs-annual-' + (k === 'manager' ? 'mgr' : 'emp'), label, value: String(al[k]), inputmode: 'decimal', suffix: 'يوم', disabled: ro,
+        error: leaveOk(al[k]) ? null : 'من 0 لـ 365 يوم (نص يوم مسموح)',
+        help: G.length + (k === 'manager' ? ' مدير' : ' موظف') + (off ? ' · ' + off + ' رصيدهم دلوقتي غير كده' : ''),
+        onInput: (v) => { al[k] = v; d.alTouched = Object.assign({}, d.alTouched, { [k]: true }); } }); };
+    return h('div', { class: 'hs-annual', 'data-hs-annual': '' }, h('b', null, 'رصيد الإجازات السنوي'),
+      K.two(field('employee', 'الموظفين'), field('manager', 'المديرين')),
+      // Safwat 13 Dec: a Saturday inside a leave comes off the balance or not — 0252 (hr_leave_sat) counts it the same way
+      h('div', { 'data-hs-leave-sat': '' }, K.Switch({ id: 'hs-leave-sat', label: 'السبت محسوب من الإجازة', checked: !!d.leaveSat, disabled: ro,
+        help: d.leaveSat ? 'أي سبت جوه إجازة متوافق عليها بيتخصم من الرصيد.' : 'السبت مابيتخصمش من رصيد الإجازة — إلا لو يوم شغل للموظف في «وقت عمل مخصص».', onChange: (v) => { d.leaveSat = !!v; R(); } })),
+      note('بيتطبّق على كل موظف أو مدير أول ما تضغط «حفظ» (المدير = مستوى «مدير» في دوره أو الأدمن)، والعضو الجديد بياخد رصيد مجموعته — والإجازة المتوافق عليها بتتخصم منه لوحدها.'));
+  }
   function hrSec() {
     const HR = window.IBHR; if (!HR) return [U.InlineNote({ kind: 'warning', children: 'إعدادات الموارد البشرية مش متاحة دلوقتي — جرّب تحدّث الصفحة.' })];
     if (!st.hr) st.hr = hrDraftOf();
@@ -463,7 +489,7 @@
       K.Section('المرتبات', [U.TextInput({ id: 'hs-payday', label: 'يوم الصرف', value: String(d.payDay == null ? '' : d.payDay), inputmode: 'numeric', disabled: ro, help: 'تحويل المرتب قبل اليوم ده = «تحويل مبكر» لازم له سبب (الشهر القصير = آخر يوم فيه)', onInput: (v) => { d.payDay = v; } }),
         note('البونص = الجزء المحجوز من المرتب كل شهر، بيتصرف مع آخر شهر في الربع بنسبة من تقييم كل شهر — القواعد تحت.')]),
       evalSec(d, ro),
-      K.Section('الإجازات', [types.length ? U.Table({ cls: 'mini-table', headers: ['النوع', 'الرصيد السنوي', 'بأجر', 'بتخصم من الرصيد', 'الموافقة'], rows: types.map((x) => [x.name, x.days, x.paid, x.deducts ? 'أيوه' : 'لأ', x.approval]) }) : null,
+      K.Section('الإجازات', [annualLeaveRow(d, ro), types.length ? U.Table({ cls: 'mini-table', headers: ['النوع', 'الرصيد السنوي', 'بأجر', 'بتخصم من الرصيد', 'الموافقة'], rows: types.map((x) => [x.name, x.days, x.paid, x.deducts ? 'أيوه' : 'لأ', x.approval]) }) : null,
         ro ? vrow('رصيد الإجازات الباقي آخر السنة', null, h('b', null, d.leaveYearEnd === 'carry' ? 'يترحّل للسنة الجديدة' : 'يتصرف مع مرتب ديسمبر'))
           : K.Radios({ label: 'رصيد الإجازات الباقي آخر السنة', value: d.leaveYearEnd || 'pay', onChange: (v) => { d.leaveYearEnd = v; R(); }, options: [{ value: 'pay', label: 'يتصرف مع مرتب ديسمبر — كل يوم باقي بسعر اليوم (مقترح)' }, { value: 'carry', label: 'يترحّل ويتضاف لرصيد السنة الجديدة' }] }),
         note('الإجازة لما تتوافق في «طلبات الفريق» بتتخصم من رصيد العضو لوحدها.')], ro ? null : [Button({ size: 'sm', label: '+ نوع إجازة', attrs: { 'data-hs-leave': '' }, onClick: () => hrLeaveType(done) })], { th: false }),

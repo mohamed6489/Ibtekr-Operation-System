@@ -177,3 +177,20 @@ test('the team app: the drawer\'s «بيانات الدخول» shows the portal
   await page.evaluate((h) => { location.hash = h; }, 'makers/' + V3);
   await expect(drawer.locator('[data-portal-link]')).toHaveText('http://localhost:4173/portal.html');
 });
+
+test('0245 (Safwat 12 Dec): the maker sees his line\'s special request (size · colour · price — the line\'s value) and the team\'s note with its pictures (signed links, never a path)', async ({ page }) => {
+  Object.assign(mock.orderItems.find((x) => x.id === 5002), { special: { size: '200×300', color: 'بيج', price: 2800, files: ['181668/5002/a.png'] }, special_total: 2800, note_files: ['181668/5002/b.png'] });
+  mock.orderFiles = new Map([['181668/5002/a.png', { type: 'image/png' }], ['181668/5002/b.png', { type: 'image/png' }]]);
+  await page.goto('/portal.html');
+  await portalLogin(page, 'Antikiano', TEST_PW);
+  await page.fill('#pt-p1', 'MyOwn2026'); await page.fill('#pt-p2', 'MyOwn2026'); await page.locator('[data-pt-save]').click();
+  await expect(page.locator('#portal .pt-main h1')).toHaveText('أهلاً Antikiano');
+  await page.locator('#portal [role=tab]', { hasText: 'أوردراتي' }).click();
+  const row = page.locator('#portal table tbody tr', { hasText: 'Macrame Curtain' });
+  await expect(row.locator('[data-pt-special]')).toContainText('المقاس: 200×300');
+  await expect(row.locator('[data-pt-special]')).toContainText('السعر: 2,800 ج.م');
+  await expect(row.locator('[data-pt-note]')).toContainText('تم تبليغ المورد');
+  const hrefs = await row.locator('a.pt-pic').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
+  expect(hrefs).toHaveLength(2);
+  expect(hrefs.every((u) => /^https:\/\/.+\/storage\/v1\/object\/sign\/order-files\/.+\?token=/.test(u))).toBe(true);
+});

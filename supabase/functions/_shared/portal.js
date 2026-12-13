@@ -72,7 +72,14 @@ export function makerLines({ items, orders, subs, now, leads, makerLead, rules }
     const age = ageDays(o.placed_at, now); const today = String(now ?? '').slice(0, 10);
     const lead = leadBy(it.product_id != null && leads && typeof leads.get === 'function' ? leads.get(String(it.product_id)) : null, makerLead, DR);
     const elapsed = lineElapsed({ notifiedAt: it.expected_at, confirm: o.confirm, confirmAt: o.confirm_at, placedAt: o.placed_at }, today, DR);
-    out.push({ order: String(o.number ?? o.id), n: s && s.woo_order_id != null ? String(s.woo_order_id) : null, prod: String(it.name ?? ''), qty: num(it.qty) || 1, total: round2(num(it.total)),
+    // 0245 (Safwat 12 Dec): the maker sees his line's special request (size · colour · price — the price is the line's value) and the
+    // note to him with its pictures; the pictures go out as paths here — the function signs them (index.ts) and never passes a path on
+    const sp = isObj(it.special) ? it.special : null;
+    out.push({ order: String(o.number ?? o.id), n: s && s.woo_order_id != null ? String(s.woo_order_id) : null, prod: String(it.name ?? ''), qty: num(it.qty) || 1,
+      total: round2(num(it.special_total != null ? it.special_total : it.total)),
+      special: sp ? { size: sp.size ? String(sp.size) : null, color: sp.color ? String(sp.color) : null, price: sp.price != null ? round2(num(sp.price)) : null } : null,
+      specialFiles: sp && Array.isArray(sp.files) ? sp.files.filter((f) => typeof f === 'string').slice(0, 6) : [],
+      note: it.comment ? String(it.comment).slice(0, 1000) : '', noteFiles: Array.isArray(it.note_files) ? it.note_files.filter((f) => typeof f === 'string').slice(0, 6) : [],
       ss: String(it.status ?? ''), exp: it.expected_at ? String(it.expected_at).slice(0, 10) : null, open, status: String(o.status ?? ''), delivery: lineDelayOf(elapsed, lead, open, DR, o.status), age, days: elapsed, lead, placed: String(o.placed_at ?? '').slice(0, 10) });
   }
   return out.sort((a, b) => (a.placed < b.placed ? 1 : a.placed > b.placed ? -1 : 0));

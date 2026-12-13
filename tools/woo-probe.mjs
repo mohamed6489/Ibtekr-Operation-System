@@ -447,8 +447,32 @@ export async function run({ env = process.env, fetch = globalThis.fetch, out = c
       return [{ orders: data.length, keys, words, wc_status_of_sent: statuses }];
     }],
   ];
+  // PROBE=statement (Safwat 13 Dec — «لما بغير التاريخ بتجيب ارقام غلط»: every maker showed the same «رصيد Dokan» for a past
+  // period): does Dokan's dokan/v1/vendor/reports/statement answer per vendor_id — for three stores, the row count, the
+  // type counts, the opening row's balance, the last balance and the sums for one past day and a month, next to the store's
+  // balance now (stores/{id}/stats). Numbers and key names only. GET only.
+  const DAY = String(env.PROBE_ID || '2026-10-30').match(/^\d{4}-\d{2}-\d{2}$/) ? String(env.PROBE_ID || '2026-10-30') : '2026-10-30';
+  const statementSteps = [
+    [['statement_per_vendor'], async () => {
+      const { data } = await getList('dokan/v1/stores?per_page=8&_fields=id');
+      const ids = data.map((x) => Number(x?.id)).filter((n) => n > 0).slice(0, 4);
+      const shape = (rows) => { const list = Array.isArray(rows) ? rows : []; const types = {}; let dr = 0, cr = 0;
+        for (const r of list) { const t = String(r?.trn_type ?? '?'); types[t] = (types[t] ?? 0) + 1; dr += num(r?.debit) ?? 0; cr += num(r?.credit) ?? 0; }
+        const open = list.find((r) => r?.trn_type === 'opening_balance');
+        return { rows: list.length, types, keys: keysOf(list[0]).sort(), opening: open ? num(open.balance) : null, last: list.length ? num(list[list.length - 1]?.balance) : null, debit: Math.round(dr * 100) / 100, credit: Math.round(cr * 100) / 100 }; };
+      const out = [];
+      for (const id of ids) {
+        const one = { store: id };
+        try { one.day = shape((await getList('dokan/v1/vendor/reports/statement?vendor_id=' + id + '&start_date=' + DAY + '&end_date=' + DAY)).data); } catch (e) { one.day = failOf(e); }
+        try { one.month = shape((await getList('dokan/v1/vendor/reports/statement?vendor_id=' + id + '&start_date=' + DAY.slice(0, 8) + '01&end_date=' + DAY)).data); } catch (e) { one.month = failOf(e); }
+        try { const st = (await get('dokan/v1/stores/' + id + '/stats')).data; one.balance_now = num(st?.others?.balance); } catch (e) { one.balance_now = failOf(e); }
+        out.push(one);
+      }
+      return [{ day: DAY, items: out }];
+    }],
+  ];
   const mode = String(env.PROBE ?? '').trim();
-  const chosen = mode === 'products' ? productSteps : mode === 'commission' ? commissionSteps : mode === 'earning' ? earningSteps : mode === 'studio' ? studioSteps : mode === 'studio2' ? studio2Steps : mode === 'cart' ? cartSteps : mode === 'swatch' ? swatchSteps : mode === 'bosta' ? bostaSteps : steps;
+  const chosen = mode === 'products' ? productSteps : mode === 'commission' ? commissionSteps : mode === 'earning' ? earningSteps : mode === 'studio' ? studioSteps : mode === 'studio2' ? studio2Steps : mode === 'cart' ? cartSteps : mode === 'swatch' ? swatchSteps : mode === 'bosta' ? bostaSteps : mode === 'statement' ? statementSteps : steps;
 
   const print = (section, obj) => out(section + ' ' + JSON.stringify(redact(obj)));
   let failed = false;

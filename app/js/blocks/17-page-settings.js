@@ -1056,9 +1056,27 @@
           num('subRisk', 'dl-srisk', '«قابل للتأخير» قبل نهاية مدة التصنيع بـ', range(0, 7), 'مدة التصنيع = بتاعة المنتج، وإلا بتاعة المبتكر، وإلا الافتراضية'),
           vrow('«متأخر»', 'بعد ما مدة تصنيعه تخلص ولسه ماتشحنش', K.Tag('error', 'متأخر'))], null, { th: false }))];
   }
+  // Safwat 13 Dec (0246 — docs/superpowers/plans/2026-12-13-maker-exec.md): «قواعد التنفيذ» — the switch that puts a maker's published
+  // products to draft once his «قيد التنفيذ» orders or pieces reach his limit, the default limits (each maker's own from «الاتفاق التجاري»),
+  // how far before a limit the team is told, and how far under it the team is asked to bring his products back. Saved in the row «makers»
+  // as `exec` (woo-sync exec_tick reads it — _shared/maker-exec.js execRules)
+  function execSec(m) {
+    const MX = window.IBMakerExec; const D = MX ? MX.EXEC_DEF : { on: false, orders: 8, pieces: 8, warn: 2, back: 2 };
+    const E = Object.assign({}, D, m.exec || {});
+    const set = (k, v, label) => { m.exec = Object.assign({}, E, { [k]: v }); LOGV('settings.change', 'قواعد التنفيذ · ' + label); K.toast('اتحفظ'); R(); };
+    const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+    const sel = (k, id, label, opts, unit, help) => h('div', null, U.Select({ id, label, search: false, options: opts.map((x) => ({ value: String(x), label: x + ' ' + unit })), value: String(E[k]), onChange: (v) => set(k, Number(v), label + ' = ' + v) }), help ? h('div', { class: 't-small help' }, help) : null);
+    return K.Section('قواعد التنفيذ', [
+      row('إيقاف مؤقت للمبتكر في حالة الوصول للحد الأقصى للتنفيذ', 'أول ما الأوردرات أو القطع اللي «قيد التنفيذ» عنده توصل للحد (أيهما الأول) — منتجاته المنشورة على الموقع بتتحوّل درافت بعد تنبيه، ولما شغله يقل الفريق بيقرر يرجّعها', E.on === true, (v) => { m.exec = Object.assign({}, E, { on: v }); }),
+      K.two(sel('orders', 'ex-orders', 'العدد الافتراضي للأوردرات قيد التنفيذ', range(1, 30), 'أوردر', 'لكل مبتكر من غير حد خاص — والحد الخاص من «الاتفاق التجاري» في ملفه'),
+        sel('pieces', 'ex-pieces', 'العدد الافتراضي للقطع قيد التنفيذ', range(1, 60), 'قطعة')),
+      K.two(sel('warn', 'ex-warn', 'تنبيه قبل الوصول للحد بـ', range(0, 10), 'أوردر / قطعة', '0 = من غير تنبيه قبلها'),
+        sel('back', 'ex-back', 'تنبيه الرجوع لما يبقى أقل من الحد بـ', range(1, 10), 'أوردر / قطعة', 'الأوردرات والقطع الاتنين — والتنبيه بيسأل الفريق «رجّع المنتجات» ولا «بعدين»'))],
+      null, { th: false, cls: 'exec-rules', sub: 'مين يجيله التنبيه — الأدوار أو المبتكر نفسه — من «الإعدادات › التنبيهات › متابعة المبتكرين › حدود التنفيذ».' });
+  }
   function makersV6() {
     const m = C.makers;
-    return [...delaySec(m),
+    return [...delaySec(m), execSec(m),
       K.Section('التنشيط وإيقاف التنشيط', [row('اقتراح إيقاف تلقائي عند تكرار التأخير', 'لو ≥ 3 أوردرات متأخرة خلال 30 يوم ← تنبيه «مراجعة تنشيط المبتكر»', m.autoLate, (v) => { m.autoLate = v; }), row('اقتراح إيقاف عند عدم الرد', 'لو ≥ 2 طلب «مشكلة مبتكر» بدون رد 48 ساعة', m.autoNoReply, (v) => { m.autoNoReply = v; }), row('إيقاف تلقائي عند انتهاء العقد', 'بعد 7 أيام من انتهاء العقد بدون تجديد', m.autoContract, (v) => { m.autoContract = v; }), row('إعادة التنشيط تتطلب موافقة أدمن', 'المبتكر الموقوف يرجع «نشط» بعد مراجعة السبب', m.reactivate, (v) => { m.reactivate = v; }),
         K.two(pick(m, 'openEffect', 'mk-oe', 'أثر الإيقاف على الأوردرات المفتوحة', ['تستمر حتى الإغلاق + تنبيه لخدمة العملاء', 'تتحوّل لمبتكر تاني']), pick(m, 'siteEffect', 'mk-se', 'أثر الإيقاف على الموقع', ['إخفاء منتجاته + منع أوردرات جديدة', 'منع أوردرات جديدة فقط', 'لا شيء (داخلي)'])),
         vrow('أسباب الإيقاف (قائمة)', 'تُعدَّل من «القوائم والحالات»', h('b', null, C.otherLists.stop.join(' · ')))], null, { sub: 'الإيقاف التلقائي بينزل كتنبيه «مهام» للموافقة — مفيش إيقاف بدون قرار بشري. السبب إجباري ويتسجل في ملف المبتكر' }),

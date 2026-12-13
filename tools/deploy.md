@@ -3682,3 +3682,17 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 5. **الدمج.** الصفحة بتتنشر مع `main` (الكتلة 29 اتعدّلت و`npm run lock`).
 6. **الرجوع:** الصفحة القديمة بتشتغل على `0245` عادي (أعمدة جديدة بس)، والمبيعات بترجع زي `0244` بإعادة تعريف الدالتين من هناك.
 
+
+#### 2.7.268 حدود التنفيذ لكل مبتكر (`0246` — صفوت 13 ديسمبر، `docs/superpowers/plans/2026-12-13-maker-exec.md`)
+1. **`0246` على الحي الأول.** أعمدة `vendors.exec_orders_max` / `exec_pieces_max` (الصفحة بتقراهم من `vendors` بقايمة أعمدة فلازم يبقوا موجودين قبل الدمج)، وجدولين `maker_exec` / `maker_exec_events` (السيرفر بيكتب)، و`maker_exec_counts` / `vendor_exec_limits_set`، و`settings_public` بـ `makers.exec`، و`data_wipe_map` (قسم المبتكرين)، والـ cron `woo-sync-exec` (بينادي بس لو المفتاح شغّال)، و4 قواعد على الجرس للإدارة ومتابعة المبتكرين تحت «حدود التنفيذ».
+2. **اتأكد على الحي:**
+   ```sql
+   select count(*) from notif_rules where element = 'makers' and type = 'exec'; -- 4
+   select jobname, schedule from cron.job where jobname = 'woo-sync-exec';
+   select * from maker_exec_counts(null) limit 5; -- (أدمن) أعداد «قيد التنفيذ» لكل مبتكر
+   ```
+3. **`rls-live` بـ `rls_maker_exec,rls_vendors`** (`rls_vendors` بيعد 44 عمود من `0246`).
+4. **انشر `woo-sync`** (`exec_tick` / `exec_resume`) **و`notify`** (`case 'makers.exec'` والكتالوج).
+5. **الدمج.** الصفحة بتتنشر مع `main` (الكتلتين 17 و28 اتعدّلوا و`npm run lock`).
+6. **المفتاح مقفول** — مفيش أي مسودة على الموقع لحد ما صفوت يشغّل «إيقاف مؤقت للمبتكر …» من «الإعدادات › إعدادات المبتكرين › قواعد التنفيذ»، وكمان `WOO_PUSH_ENABLED = 1`.
+7. **الرجوع:** المفتاح يتقفل (الـ cron بيبطّل ينادي)؛ ومبتكر منتجاته مقفولة = «رجّع المنتجات» من درجه أو من تنبيه «ممكن يرجع».

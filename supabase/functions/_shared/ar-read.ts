@@ -75,7 +75,16 @@ async function orderFacts(deps: Deps, o: Json, q: AskQuery): Promise<Json> {
       delay = orderDelayOf({ status: o.status, elapsed: orderElapsed({ confirm: o.confirm, confirmAt: o.confirm_at, placedAt: o.placed_at }, q.today, rules), maxLead: lead }, rules);
     }
   }
-  return orderVars({ ...o, status_label: o.status_custom || o.status }, lines, { shipIso, delay, today: q.today, payMethods: q.settings?.payMethods, en: q.en });
+  // «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): his order's own shipment — its stage, company, tracking number and link
+  // (order_tracking; the tracking link only from the company's own page — IBShipping.linkOf's rule)
+  const t = (await db.from('order_tracking').select('company, tracking, link, stage, stage_at, started_at').eq('order_id', o.id).maybeSingle()).data;
+  let ship: Json | null = null;
+  if (isObj(t)) { const co = (await db.from('shipping_companies').select('name, track_url').eq('id', String(t.company ?? '')).maybeSingle()).data;
+    const trk = String(t.tracking ?? '').trim(); const url = isObj(co) ? String(co.track_url ?? '') : '';
+    const built = url && /^https:\/\//.test(url) && /^[0-9A-Za-z_-]{1,40}$/.test(trk) ? (url.includes('{tracking}') ? url.split('{tracking}').join(encodeURIComponent(trk)) : url) : '';
+    const own = typeof t.link === 'string' && /^https:\/\/[^\s<>"']+$/.test(t.link) ? t.link : '';
+    ship = { stage: t.stage, company: isObj(co) ? co.name : '', tracking: /^[0-9A-Za-z_-]{1,40}$/.test(trk) ? trk : '', link: own || built, at: t.stage_at ?? t.started_at }; }
+  return orderVars({ ...o, status_label: o.status_custom || o.status }, lines, { shipIso, delay, today: q.today, payMethods: q.settings?.payMethods, en: q.en, ship });
 }
 
 /** the customers' inquiries (4a): products · orders · their lines · their requests; the makers' (4b): makerAnswer below */

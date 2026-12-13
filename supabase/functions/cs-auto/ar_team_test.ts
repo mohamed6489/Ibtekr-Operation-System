@@ -101,3 +101,18 @@ Deno.test('4c: the day\'s summary and the makers\' making — each line on its o
   await ask(deps, 'حالة التصنيع المتأخر الشهر ده'); assertEquals(sent()[1], '1 «متأخر» عند ورشة النول (الشهر ده) — قطعتين.', 'November\'s late line is outside the month');
   const n = await ask(deps, 'حالة التصنيع اتلغى النهارده'); assertEquals(n.code, 'nothing'); assertEquals(sent()[2], 'مفيش حاجة «اتلغى» النهارده 👌');
 });
+
+// «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): the shipments by stage — the open ones now, «stuck» = failed or > 3 days
+Deno.test('4c: «الأوردرات الرئيسية › حالة الشحن» — the stage from his words, the open shipments now, the company most of them are with', async () => {
+  const { db, deps, sent } = setup();
+  await db.from('ar_items').insert(T(9, 'حالة الشحن', 'orders', 'ship', ['الشحنات'], 'عندك {العدد} شحنة «{الوضع}» — أغلبهم مع {شركة_الشحن}: {أرقام_الأوردرات}.'));
+  await db.from('shipping_companies').insert({ id: 'bosta', name: 'بوسطة' });
+  await db.from('order_tracking').insert([
+    { order_id: 900, company: 'bosta', tracking: 'T1', stage: 'out', stage_at: '2026-12-06T07:00:00Z', started_at: '2026-12-04T10:00:00Z', finished_at: null },
+    { order_id: 901, company: 'bosta', tracking: 'T2', stage: 'transit', stage_at: '2026-12-01T07:00:00Z', started_at: '2026-11-30T10:00:00Z', finished_at: null },
+    { order_id: 904, company: 'bosta', tracking: 'T3', stage: 'out', stage_at: '2026-12-06T07:00:00Z', started_at: '2026-12-04T10:00:00Z', finished_at: null }]); // a legacy order
+  const r = await ask(deps, 'الشحنات اللي خرجت للتوصيل'); assertEquals([r.what, r.result], ['ask', 'queued']);
+  assertEquals(sent()[0], 'عندك 1 شحنة «خرجت للتوصيل» — أغلبهم مع بوسطة: #184001.');
+  const s = await ask(deps, 'الشحنات الواقفة'); assertEquals(s.result, 'queued');
+  assertEquals(sent()[1], 'عندك 1 شحنة «متأخر / مشكلة» — أغلبهم مع بوسطة: #184002.', 'in transit 5 days');
+});

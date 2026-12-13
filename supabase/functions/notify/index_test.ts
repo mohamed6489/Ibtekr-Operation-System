@@ -1703,3 +1703,26 @@ Deno.test('rules: a maker rule naming his variables fills them from his rows; th
   assertFalse('الرصيد' in ops.meta.x, 'ops has no accounts.view'); assertFalse(/2,500/.test(ops.body ?? ''), ops.body);
   assertFalse(/0109999/.test(JSON.stringify(L)), 'no phone');
 });
+
+// «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): the order's shipment in a stage — an open stage while it stands in it, a
+// stage that ends one only when it entered it since the last run, «stuck» = a failed attempt or more than 3 days in its stage; the order's
+// own card with the shipment's variables; never a phone
+Deno.test('rules: orders › حالة الشحن — open stages now, a finished stage once when entered, «stuck»; the shipment\'s variables', async () => {
+  const T = (order_id: number, stage: string, stage_at: string, finished = false) => ({ order_id, company: 'bosta', tracking: 'TR' + order_id, stage, stage_at, started_at: '2026-11-01T10:00:00Z', finished_at: finished ? stage_at : null });
+  const s = withRules([
+    rule('r-out', { name: 'خرجت للتوصيل', element: 'orders', type: 'ship', state: 'out', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'], template: 'أوردر {العميل} مع {شركة_الشحن}: {حالة_الشحن} ({أيام_في_المرحلة}) — {رقم_التتبع}' }),
+    rule('r-back', { name: 'رجعتلنا', element: 'orders', type: 'ship', state: 'returned', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'] }),
+    rule('r-stuck', { name: 'شحنة فيها مشكلة', element: 'orders', type: 'ship', state: 'stuck', at: '00:00', show: 'fixed', hours: 24, roles: ['admin'] })], (seed) => {
+    seed.shipping_companies = [{ id: 'bosta', name: 'بوسطة' }];
+    seed.orders.push({ id: 1004, number: '1004', customer_name: 'سارة', status: 'ملغي', confirm: 'مؤكد بعربون', placed_at: '2026-10-20T10:00:00Z' });
+    seed.order_tracking = [T(1001, 'out', '2026-11-06T09:00:00Z'), T(1002, 'transit', '2026-11-02T09:00:00Z'), T(1003, 'returned', '2026-11-08T07:50:00Z', true), T(1004, 'returned', '2026-11-01T09:00:00Z', true)];
+  });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const A = s.db.rows('alerts'); const of = (rid: string) => A.filter((a: any) => a.rule_id === rid).map((a: any) => a.entity_id);
+  assertEquals(of('r-out'), ['ship:1001:out:2026-11-06T09:00:00Z']);
+  assertEquals(of('r-stuck'), ['shipstuck:1002:transit:2026-11-02T09:00:00Z'], 'in transit 6 days');
+  assertEquals(of('r-back'), ['ship:1003:returned:2026-11-08T07:50:00Z'], 'entered «رجعتلنا» since the last run — 1004 a week ago: nothing');
+  const out = A.find((a: any) => a.rule_id === 'r-out');
+  assertEquals(out.meta.x['شركة_الشحن'], 'بوسطة'); assertEquals(out.meta.x['حالة_الشحن'], 'خرجت للتوصيل'); assertEquals(out.meta.x['رقم_التتبع'], 'TR1001'); assertEquals(out.meta.x['أيام_في_المرحلة'], 'يوم'); // 23 hours short of two days
+  assertEquals(JSON.stringify(A).includes('010'), false, 'no phone');
+});

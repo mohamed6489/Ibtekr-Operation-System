@@ -4,7 +4,7 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // IBKit.MultiPick (the owner, 11 Nov — B2 «الفئة الأساسية», and the filter dropdowns of B3 / B5): a multi-select with search. The field
 // form shows the picked names in the button and its error under it; the filter form shows «<label> (N)». More than six options (or
 // search: true) brings a search box (Arabic letters folded: أ / إ / آ = ا, ة = ه, ى = ي); a sub-level shows its «-» / «--» / «---»;
-// «مسح» clears, every tick calls onChange with the picks in the order picked; ArrowDown from the search goes to the first option. Mock only.
+// «مسح» clears; the picks reach onChange once the menu closes («تم», a click outside, Esc — Safwat 13 Dec: it stays open till then), in the order picked; ArrowDown from the search goes to the first option. Mock only.
 const ADMIN = 'admin.dev@ibtekr.local';
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
@@ -47,13 +47,16 @@ test('the field form: the picks in the button in the order picked, the search fo
   await menu.locator('[data-mp-opt="4"]').click();
   await menu.locator('[data-mp-q]').fill('zzz');
   await expect(menu).toContainText('مفيش نتايج');
-  expect(await page.evaluate(() => window.__mp)).toEqual([['2', '1111'], ['2', '1111', '4']]);
+  expect(await page.evaluate(() => window.__mp)).toEqual([]); // still picking: nothing told yet, the menu stays open
   await menu.locator('[data-mp-done]').click();
   await expect(menu).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__mp)).toEqual([['2', '1111', '4']]);
   await expect(page.locator('#mp-cat .val')).toHaveText('هدايا، أباجورة مكتب، Kids');
   await page.locator('#mp-cat').click();
   await page.locator('[data-mp-menu="mp-cat"] [data-mp-clear]').click();
   await expect(page.locator('#mp-cat .val')).toHaveText('اختار');
+  await page.locator('[data-mp-menu="mp-cat"] [data-mp-done]').click();
+  await expect.poll(() => page.evaluate(() => window.__mp.length)).toBe(2);
   expect(await page.evaluate(() => window.__mp.pop())).toEqual([]);
 });
 
@@ -67,9 +70,11 @@ test('the filter form: «<label> (N)» on a small button, no search for six opti
   await page.locator('[data-mp-menu="mp-f"] [data-mp-opt="a"]').click();
   await expect(page.locator('#mp-f .val')).toHaveText('البراند (2)');
   await expect(page.locator('#mp-f')).toHaveClass(/has-val/);
-  expect(await page.evaluate(() => window.__mp)).toEqual([['b', 'a']]);
+  await expect(page.locator('[data-mp-menu="mp-f"]')).toBeVisible();
+  expect(await page.evaluate(() => window.__mp)).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-mp-menu="mp-f"]')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__mp)).toEqual([['b', 'a']]);
 });
 
 test('the filter mode (onApply): the ticks wait in the menu with «اعرض N <noun>» counting them; applying sets them, closing otherwise drops them', async ({ page }) => {
@@ -167,4 +172,21 @@ test('a details table without its own filter gets «فلتر» next to the sort 
   await expect(card.locator('tbody tr:not(.af-hide)')).toHaveCount(2);
   await expect(card.locator('[data-af-chip]')).toHaveCount(1);
   await expect(card.locator('[data-fm-btn^="auto"] .val')).toHaveText('فلتر (1)'); // the button drawn again with the pick
+});
+
+test('Safwat 13 Dec: a page that redraws on every change keeps the menu open while picking — the picks land on «تم»', async ({ page }) => {
+  await page.evaluate(() => {
+    window.__mp = []; const host = document.createElement('div'); host.id = 'mp-host'; host.style.cssText = 'position:fixed;top:80px;left:40px;width:360px;z-index:50;background:#fff;padding:8px';
+    document.body.append(host); let v = [];
+    const draw = () => host.replaceChildren(window.IBKit.MultiPick({ id: 'mp-r', field: true, label: 'المنصات', options: [['fb', 'فيسبوك'], ['ig', 'إنستجرام'], ['tt', 'تيك توك']], value: v, onChange: (x) => { v = x; window.__mp.push(x); draw(); } }));
+    draw();
+  });
+  await page.locator('#mp-r').click();
+  const menu = page.locator('[data-mp-menu="mp-r"]');
+  await menu.locator('[data-mp-opt="fb"]').click(); await menu.locator('[data-mp-opt="ig"]').click();
+  await expect(menu).toBeVisible();
+  await menu.locator('[data-mp-done]').click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('#mp-r .val')).toHaveText('فيسبوك، إنستجرام');
+  expect(await page.evaluate(() => window.__mp)).toEqual([['fb', 'ig']]);
 });

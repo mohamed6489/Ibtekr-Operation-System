@@ -3025,23 +3025,24 @@
   const accCmp = (rg) => { const pm = periodMoves(rg); const sum = (k) => Object.values(pm).reduce((t, o) => t + o[k], 0); const W = accWds(rg);
     return [CL('العرابين', sum('deposits'), 'money', 'down'), CL('المواصلات', sum('transport'), 'money', 'down'), CL('ديون أخرى', sum('other'), 'money', 'down'), CL('إيداع خارجي', sum('corrections'), 'money'),
       CL('طلبات السحب', W.length, 'count'), CL('قيمة طلبات السحب', W.reduce((t, w) => t + (Number(w.amount) || 0), 0), 'money')]; };
-  // Safwat 24 Nov («لما بعدل التاريخ في حساب المبتكرين الأرقام مبتتغيرش … مربوط بدكان فيقدر يجيب كل الأرقام اللي فاتت» — picked «رصيد
-  // آخر الفترة من Dokan»): a period that ends before today shows each maker's balance at its last day — his Dokan statement for that one
-  // day (the opening balance + the day's rows — woo-sync `statement`, read-only, IBAccounts.loadLedger 4 at a time) through D.makerLedger
-  // with our moves still open then: «الصافي» = its closing, «رصيد Dokan» = Dokan's own closing. A period reaching today stays «دلوقتي».
-  // → { day, by: Map(id → { balance, dokan }), total, done, failed } or null (a current period)
+  // Safwat 13 Dec («لما بغير التاريخ بتجيب ارقام غلط» — every maker showed the same 78,744.60): Dokan's opening row is the same
+  // figure for every store, so the day's balance is read backwards from each maker's balance now — his statement from the day after
+  // to today (D.balanceAtEnd: Dokan now − what those rows moved; «الصافي» = that less his moves still open then). A period more than
+  // 400 days back (Dokan's statement limit) stays «دلوقتي» with a line (`old`); a statement cut short (too many pages) counts as failed.
   function accAtEnd(PR) {
     const A = AC(); if (!PR || PR.to >= TODAY || !A || !A.loadLedger) return null;
-    const day = PR.to; const ids = vendorsNow().map((v) => (v.id && vstore.get ? vstore.get(v.id) : null)).filter((vv) => vv && vv.wooVendorId).map((vv) => vv.id);
-    let L = A.ledgerOf(day, day); const missing = ids.filter((id) => !L || !L.by.has(id)); if (missing.length) L = A.loadLedger(day, day, missing);
+    const day = PR.to; const from = D.addDays(day, 1);
+    const ids = vendorsNow().map((v) => (v.id && vstore.get ? vstore.get(v.id) : null)).filter((vv) => vv && vv.wooVendorId).map((vv) => vv.id);
+    if (Date.parse(TODAY + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z') > 400 * 864e5) return { day, by: new Map(), total: ids.length, done: ids.length, failed: 0, old: true };
+    let L = A.ledgerOf(from, TODAY); const missing = ids.filter((id) => !L || !L.by.has(id)); if (missing.length) L = A.loadLedger(from, TODAY, missing);
     const sets = A.settlements ? A.settlements() : []; const by = new Map(); let done = 0, failed = 0;
     for (const v of vendorsNow()) {
       const st = v.id && L ? L.by.get(v.id) : null; if (!st) continue;
-      if (st.status === 'error') { failed += 1; continue; } if (st.status !== 'ok') continue; done += 1;
-      const l = D.makerLedger({ statement: { rows: st.rows }, moves: store.vendorMoves.filter((m) => m.vendor === v.name), settlements: sets.filter((x) => x.vendorId === v.id), from: day, to: day });
-      by.set(v.id, { balance: l.closing, dokan: D.round2(l.dokanOpening + l.completed.earned - l.refunds - l.requested + l.other) });
+      if (st.status === 'error' || (st.status === 'ok' && st.done === false)) { failed += 1; continue; } if (st.status !== 'ok') continue; done += 1;
+      const e = D.balanceAtEnd({ dokanNow: v.dokanBalance, rows: st.rows, moves: store.vendorMoves.filter((m) => m.vendor === v.name), settlements: sets.filter((x) => x.vendorId === v.id), day });
+      if (e) by.set(v.id, e);
     }
-    return { day, by, total: ids.length, done, failed };
+    return { day, from, by, total: ids.length, done, failed };
   }
   function VendorsView() {
     const PR = accPer(); const PM = periodMoves(PR); const AE = accAtEnd(PR);
@@ -3060,9 +3061,10 @@
         total: ['الإجمالي', sumK('dokanBalance'), sumK('deposits'), sumK('transport'), sumK('balance')], onRow: vOpenName(l), source: 'حسابات المبتكرين ← الرصيد دلوقتي' }; };
     const tA = TR.totals(transportRows(false).filter((r) => accInPer(r.date, PR))); // the period's trips (Safwat 24 Nov)
     return [liveNote(),
-      h('div', { class: 'toolbar', 'data-acc-period': '' }, DateRangeField('per:makers-acc'), h('span', { class: 't-small help' }, AE ? 'العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات في الفترة — رصيد Dokan والصافي يوم ' + num(D.formatDateNumeric(AE.day)) : 'العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات في الفترة — رصيد Dokan والصافي دلوقتي')),
+      h('div', { class: 'toolbar', 'data-acc-period': '' }, DateRangeField('per:makers-acc'), h('span', { class: 't-small help' }, AE && !AE.old ? 'العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات في الفترة — رصيد Dokan والصافي يوم ' + num(D.formatDateNumeric(AE.day)) : 'العرابين والمواصلات والديون والإيداعات وطلبات السحب والمفقودات في الفترة — رصيد Dokan والصافي دلوقتي')),
       AE && AE.done + AE.failed < AE.total ? h('div', { 'data-acc-atend': 'loading' }, U.InlineNote({ kind: 'info', children: ['بنقرا رصيد كل مبتكر يوم ', num(D.formatDateNumeric(AE.day)), ' من Dokan — ', num(String(AE.done)), ' من ', num(String(AE.total)), ' (اللي لسه ماتقراش بيبان برصيده دلوقتي)'] })) : null,
-      AE && AE.failed && AE.done + AE.failed >= AE.total ? h('div', { 'data-acc-atend': 'failed' }, U.InlineNote({ kind: 'error', children: 'Dokan مارجّعش كشف ' + AE.failed + ' مبتكر — بيبانوا برصيدهم دلوقتي.', action: Button({ type: 'text', size: 'sm', label: 'جرّب تاني', onClick: () => { const A = AC(); A.loadLedger(AE.day, AE.day, [...vendorsNow()].filter((v) => v.id && A.ledgerOf(AE.day, AE.day) && (A.ledgerOf(AE.day, AE.day).by.get(v.id) || {}).status === 'error').map((v) => v.id)); rerender(); } }) })) : null,
+      AE && AE.old ? h('div', { 'data-acc-atend': 'old' }, U.InlineNote({ kind: 'info', children: 'Dokan بيرجّع كشف آخر 400 يوم بس — الرصيد والصافي هنا دلوقتي.' })) : null,
+      AE && AE.failed && AE.done + AE.failed >= AE.total ? h('div', { 'data-acc-atend': 'failed' }, U.InlineNote({ kind: 'error', children: 'Dokan مارجّعش كشف ' + AE.failed + ' مبتكر — بيبانوا برصيدهم دلوقتي.', action: Button({ type: 'text', size: 'sm', label: 'جرّب تاني', onClick: () => { const A = AC(); A.loadLedger(AE.from, TODAY, [...vendorsNow()].filter((v) => { const L = A.ledgerOf(AE.from, TODAY); const x = v.id && L ? L.by.get(v.id) || {} : {}; return x.status === 'error' || (x.status === 'ok' && x.done === false); }).map((v) => v.id)); rerender(); } }) })) : null,
       CompareCard('per:makers-acc', accCmp),
       h('div', { class: 'cards five' },
         U.CategoryCard({ tone: 'brand', name: 'عدد المبتكرين', value: activeN, unit: 'مبتكر نشط', decimals: false, sub: list.length > activeN ? (list.length - activeN) + ' واقف ليه رصيد' : null, details: () => accVDet('all') }),

@@ -225,7 +225,12 @@
       { id: 'update', label: 'تحديث', kind: 'event', maker: false, states: [S('add', 'إضافة مبتكر'), S('delete', 'حذف مبتكر'), S('edit', 'تعديل بيانات'), S('brand', 'إضافة براند'), S('move', 'نقل منتجات'), S('status', 'حالة المبتكر')] },
       // Safwat 29 Nov (0178 — docs/superpowers/plans/2026-11-29-maker-labels.md): a follow-up label put on a maker — any, or one of the list
       { id: 'label', label: 'حالة المتابعة', dyn: 'makerLabel', kind: 'event', maker: false, any: 'أي حالة متابعة', states: [S('any', 'أي حالة متابعة'), S('late', 'عنده تأخير'), S('deposit', 'عربون'),
-        S('lost', 'منتج مفقود'), S('exchange', 'استبدال'), S('waybill', 'إصدار بوليصة'), S('new_products', 'منتجات جديدة'), S('price', 'تغيير سعر')] }] },
+        S('lost', 'منتج مفقود'), S('exchange', 'استبدال'), S('waybill', 'إصدار بوليصة'), S('new_products', 'منتجات جديدة'), S('price', 'تغيير سعر')] },
+      // Safwat 13 Dec (0246 — docs/superpowers/plans/2026-12-13-maker-exec.md): the execution limits — his «قيد التنفيذ» orders / pieces
+      // near a limit, at it (his products put to draft on the site), back under it (the team decides: «رجّع المنتجات» / «بعدين»), back on;
+      // from maker_exec_events (woo-sync exec_tick / exec_resume). «ترجّع منتجاته؟» is the team's question — never a message to the maker
+      { id: 'exec', label: 'حدود التنفيذ', kind: 'event', states: [S('near', 'قرّب من الحد الأقصى للتنفيذ', { level: 'important' }), S('paused', 'وصل للحد الأقصى — منتجاته اتقفلت', { level: 'critical' }),
+        S('back', 'نزل تحت الحد — ترجّع منتجاته؟', { level: 'important', maker: false }), S('resumed', 'منتجاته رجعت')] }] },
     // the bell's redesign decision 5: the stock's own alerts and the admin's links
     { id: 'inventory', label: 'المخزن', perm: 'inventory.view', types: [
       { id: 'consolidation', label: 'التجميع', kind: 'state', states: [S('late', 'تجميع أوردر عدّى مدته', { level: 'critical', param: { key: 'days', label: 'بعد كام يوم', def: 5 } })] },

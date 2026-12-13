@@ -695,6 +695,20 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         return { id: 'vlabel:' + l.id, name: vn, ref: vid, state: word, line: vn + ' · ' + word + ' · بواسطة ' + by, entity: 'makers', group: { g: 'vendor', id: vid, name: vn } as Group, sm: 'بواسطة ' + by } as Ent;
       });
     }
+    // 0246 (Safwat 13 Dec — docs/superpowers/plans/2026-12-13-maker-exec.md): «حدود التنفيذ» — the events woo-sync wrote since the last run
+    // (exec_tick: near / paused / back; exec_resume: resumed): his «قيد التنفيذ» orders and pieces against his limits; the maker's card,
+    // one alert an event (its id the event's). Numbers only — never a product or a customer
+    case 'makers.exec': {
+      if (!['near', 'paused', 'back', 'resumed'].includes(st)) return [];
+      const E = rows(await db.from('maker_exec_events').select('id, vendor_id, kind, orders, pieces, o_max, p_max, products, at').eq('kind', st).gte('at', since).order('at', { ascending: true }).limit(500));
+      if (!E.length) return [];
+      const vs = new Map(rows(await db.from('vendors').select('id, name').in('id', [...new Set(E.map((e) => String(e.vendor_id)))]).limit(500)).map((v) => [String(v.id), String(v.name)]));
+      const word: Record<string, string> = { near: 'قرّب من الحد الأقصى للتنفيذ', paused: 'وصل للحد الأقصى — منتجاته اتقفلت', back: 'نزل تحت الحد — ترجّع منتجاته؟', resumed: 'منتجاته رجعت' };
+      return E.map((e) => { const vid = String(e.vendor_id); const n = vs.get(vid) ?? 'مبتكر';
+        const nums = Number(e.orders) + ' / ' + (e.o_max ?? '—') + ' أوردر · ' + Number(e.pieces) + ' / ' + (e.p_max ?? '—') + ' قطعة قيد التنفيذ';
+        const tail = st === 'paused' ? ' · ' + Number(e.products) + ' منتج اتحوّل درافت' : st === 'resumed' ? ' · ' + Number(e.products) + ' منتج رجع منشور' : st === 'back' ? ' · ' + Number(e.products) + ' منتج مستني' : '';
+        return { id: 'mx:' + st + ':' + e.id, name: n, ref: vid, state: word[st], line: n + ' · ' + word[st] + ' · ' + nums + tail, entity: 'makers', group: { g: 'vendor', id: vid, name: n } as Group, sm: nums + tail } as Ent; });
+    }
     // ---- the bell's redesign decision 5 — the shipping, the stock and the links
     case 'orders.shipping': {
       const r = await orders(db, w, ctx);

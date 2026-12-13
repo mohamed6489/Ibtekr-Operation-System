@@ -282,6 +282,7 @@
 
     // ---- the first view: the alert itself and what it is about
     // Bosta's Wednesday transfer alert (task 6 — notify's entity «bosta-cashout/<the Wednesday>»)
+    const execBack = (x) => /^mx:back:\d+$/.test(String((x && x.entityId) || '')) && !!(x.meta && x.meta.g === 'vendor' && /^[0-9a-f-]{36}$/i.test(String(x.meta.gid || '')));
     const cashOf = (x) => { const mm = /^bosta-cashout\/(\d{4}-\d{2}-\d{2})$/.exec(String((x && x.entity) || '')); return mm ? mm[1] : null; };
     const mainView = () => {
       const body = []; const acts = [];
@@ -316,6 +317,15 @@
         if (x.lateShare) acts.push(U().Button({ type: 'primary', icon: 'share', label: 'مشاركة مع المبتكر', disabled: !rows.length, attrs: { 'data-ap-act': 'share' }, onClick: () => x.lateShare(a.vendorLate, a.kind || 'all') }));
         if (a.vendorId && x.openVendor) acts.push(U().Button({ label: 'افتح ملف المبتكر', attrs: { 'data-ap-act': 'maker' }, onClick: () => push('page', () => [back(), h('div', { class: 'ap-go' }, h('b', null, 'ملف ' + a.vendorLate), h('span', null, 'ملف المبتكر بيتفتح فوق الصفحة اللي إنت فيها.'),
           h('div', null, U().Button({ type: 'primary', label: 'افتح الملف', attrs: { 'data-ap-goto': '' }, onClick: () => { m.close(); x.openVendor(a.vendorId); } }))), null]) }));
+      } else if (execBack(a)) { // 0246 (Safwat 13 Dec): the maker is back under his execution limit — «رجّع المنتجات» or «بعدين» (his file keeps the button)
+        const vid = String(a.meta.gid); const MX = window.IBMakerExec; const can = !!(MX && MX.canResume && MX.canResume());
+        body.push(sec('منتجاته على الموقع', h('p', { class: 'ap-note', 'data-ap-exec': vid }, 'منتجاته المنشورة اتحوّلت درافت لما وصل للحد الأقصى للتنفيذ، ودلوقتي شغله «قيد التنفيذ» نزل. «رجّع المنتجات» بيرجّع اللي السيستم قفله بس منشور تاني على الموقع.' + (can ? '' : ' (محتاج صلاحية تعديل المبتكرين أو المنتجات)'))));
+        const go = U().Button({ type: 'primary', icon: 'undo', label: 'رجّع المنتجات', disabled: !can, attrs: { 'data-ap-act': 'exec-resume' }, onClick: async () => {
+          go.disabled = true; const r = await MX.resume(vid);
+          if (r && r.ok) { m.close(); toast(r.published ? 'رجع ' + r.published + ' منتج منشور' + (r.still ? ' — ولسه عند الحد، فمش هيتقفل تاني لحد ما شغله يقل' : '') : 'مفيش منتجات كانت مستنية', 'success'); }
+          else { go.disabled = false; toast((r && r.message) || 'ماقدرتش أرجّع المنتجات — جرّب تاني', 'error'); } } });
+        acts.push(go);
+        acts.push(U().Button({ label: 'بعدين', attrs: { 'data-ap-act': 'later' }, onClick: () => m.close() }));
       } else if (cashOf(a)) { // the shipping plan task 6 (decision 13): Bosta's Wednesday transfer — the week's numbers, «حولت» / «لسه»
         const wk = cashOf(a); const T = window.IBTracking; const M = window.IBShipManual;
         const box = h('div', { class: 'ap-cash', 'data-ap-cash': wk }, h('p', { class: 'ap-note' }, 'بنحسب الأسبوع…'));

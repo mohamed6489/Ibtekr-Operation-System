@@ -105,7 +105,7 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'updated_at', 'commission_rate', 'commission_fee', 'special', 'special_total', 'note_files'], // special…: 0245
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'updated_at'],
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at', 'legal_name', 'category', 'main_categories', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
-    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at', 'label', 'label_note', 'label_at', 'label_by'], // 0178 the follow-up label; 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
+    'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at', 'label', 'label_note', 'label_at', 'label_by', 'exec_orders_max', 'exec_pieces_max'], // 0246 the execution limits; 0178 the follow-up label; 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
   vendor_rates: ['id', 'vendor_id', 'rate', 'flat', 'since', 'set_by', 'created_at', 'commission_type'], // 0014: flat; 0016: commission_type
   vendor_category_rates: ['id', 'vendor_id', 'woo_category_id', 'rate', 'flat', 'since', 'set_by', 'created_at'], // 0014: sensitive.commission, add-only
   woo_categories: ['id', 'name', 'slug', 'parent_id', 'image_url', 'menu_order', 'ar_id', 'updated_at'], // 0014: the sync's, vendors.view; image_url 0088; menu_order 0108 (mock.noCatOrder = before it is applied); ar_id 0121
@@ -1564,6 +1564,18 @@ export async function installSupabaseMock(page, opts = {}) {
         const back = live.filter((o) => o.archived_at); back.forEach((o) => { o.archived_at = null; o.archived_by = null; });
         return json(200, { restored: back.length, blocked: [] });
       }
+      // 0246: the makers' execution limits — the counts (vendors.view), a maker's own limits (the admin or vendors.edit = F), the pause rows
+      if (method === 'POST' && path === '/rest/v1/rpc/maker_exec_counts') {
+        if (hasPerm(u, 'vendors.view') === 'N') return json(403, { code: '42501', details: null, hint: null, message: 'not allowed' });
+        return json(200, mock.makerCounts || []);
+      }
+      if (method === 'POST' && path === '/rest/v1/rpc/vendor_exec_limits_set') {
+        const b = body(); if (!(isAdmin(u) || hasPerm(u, 'vendors.edit') === 'F')) return json(403, { code: '42501', details: null, hint: null, message: 'forbidden' });
+        const ok = (x) => x == null || (Number.isInteger(x) && x >= 1 && x <= 999); if (!ok(b.p_orders)) return json(400, { code: '22023', details: null, hint: null, message: 'invalid: orders' }); if (!ok(b.p_pieces)) return json(400, { code: '22023', details: null, hint: null, message: 'invalid: pieces' });
+        const v = mock.vendors.find((x) => x.id === b.p_vendor); if (!v) return json(400, { code: 'P0002', details: null, hint: null, message: 'missing' });
+        v.exec_orders_max = b.p_orders; v.exec_pieces_max = b.p_pieces; (mock.execLimits = mock.execLimits || []).push({ vendor: b.p_vendor, orders: b.p_orders, pieces: b.p_pieces }); return json(200, null);
+      }
+      if (method === 'GET' && path === '/rest/v1/maker_exec') return json(200, hasPerm(u, 'vendors.view') === 'N' ? [] : (mock.makerExec || []));
       // 0245: «طلبات خاصة» and the note's pictures — orders.view + orders.status = F, not archived, the pictures of this line
       if (method === 'POST' && (path === '/rest/v1/rpc/order_item_special_set' || path === '/rest/v1/rpc/order_item_note_files_set')) {
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
@@ -2839,6 +2851,13 @@ export async function installSupabaseMock(page, opts = {}) {
       const mayPushVendor = () => isAdmin(u) || ((!bankAsked() || hasPerm(u, 'sensitive.vendor_bank') === 'F')
         && (storeAsked().length === 0 ? bankAsked() : (hasPerm(u, 'vendors.edit') === 'F' || (hasPerm(u, 'vendors.edit') === 'P' && storeAsked().every((f) => CONTACT_PUSH.includes(f)))))
         && (!rateAsked() || hasPerm(u, 'sensitive.commission') === 'F'));
+      // 0246: «رجّع المنتجات» — the admin, vendors.edit = F or products.edit = F; a paused maker only (409); the row clears
+      if (action === 'exec_resume') {
+        if (!u || !(isAdmin(u) || hasPerm(u, 'vendors.edit') === 'F' || hasPerm(u, 'products.edit') === 'F')) return json(401, { error: 'unauthorized' });
+        const row = (mock.makerExec || []).find((x) => x.vendor_id === b.vendor_id && x.paused_at); if (!row) return json(409, { error: 'not_paused' });
+        const n = (row.product_ids || []).length; row.paused_at = null; row.product_ids = []; row.back_at = null; (mock.execResumes = mock.execResumes || []).push(b.vendor_id);
+        return json(200, { action, result: 'ok', published: n, skipped: 0, still: false });
+      }
       // phase 13 decision 51: vendor_photo — the admin or vendors.edit F; the object in vendor-photos under the maker's folder; recorded on the
       // maker; a store + WOO_PUSH_ENABLED → site ok (the store photo), else skipped with the reason; mock.photoSiteFails → 502 saved
       if (action === 'vendor_photo') {

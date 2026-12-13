@@ -11,6 +11,7 @@ import { makerLines } from './portal.js';
 import { autoSettings, orderLeads, type Deps } from './cs-auto-run.ts';
 import { PERIOD_CHOICES, TICKET_OPEN, periodIn, periodRange } from './ar-answer.js';
 import { MONEY_KEYS, moneyAnswer } from './ar-read-money.ts';
+import { MORE_KEYS, moreAnswer } from './ar-read-more.ts';
 import { CUST_TYPES, custAnswer, custChoices, custModeIn, custModeLabel, customerOf } from './ar-customers.js';
 import { ORDER_DONE, TEAM_EMPTY, attendanceVars, inDays, modeChoices, modeLabel, numsOf, orderInMode, periodWord, sumMoney, teamModeIn, teamSpec, topNames } from './ar-team.js';
 
@@ -123,7 +124,7 @@ async function customersAnswer(deps: Deps, q: TeamQuery, member: string, en: boo
 // ---------------------------------------------------------------- the answers
 export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> {
   const member = q.memberId ? String(q.memberId) : ''; if (!member) return null;
-  const spec = teamSpec(q.ask.el, q.ask.d); if (!spec) return null; // 4c2's inquiries: the manager answers till then
+  const spec = teamSpec(q.ask.el, q.ask.d); if (!spec) return null; // an inquiry with no reader yet: the manager answers
   const db = deps.db; const en = q.en; const L = en ? 1 : 0; const key = q.ask.el + '.' + q.ask.d;
   let perm = 'F';
   if (spec.perm) {
@@ -140,12 +141,14 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
   if (hasModes && !mode) return { choose: modeChoices(spec, list), about: 'mode' };
   const word = hasModes ? modeLabel(spec, mode, en, list) : '';
   // the period (decision 21): his words, else the one he picked, else ask — only when the text says {الفترة}
-  const needP = /\{الفترة\}/.test(String(q.tpl ?? ''));
+  // a mode about «now» (4c2b2 — «في الدوام دلوقتي») needs no period: «{الفترة}» = «دلوقتي»
+  const nowMode = Array.isArray(spec.now) && spec.now.includes(mode);
+  const needP = /\{الفترة\}/.test(String(q.tpl ?? '')) && !nowMode;
   const pkey = periodIn(q.text) || String(q.ask.period ?? '');
   if (needP && !pkey) return { choose: PERIOD_CHOICES, about: 'period', pick: mode }; // the mode kept for the next message
   const weekStart = needP || key === 'accounts.subs' ? weekOf(await settingsOf(deps, 'general')) : 6;
   const range = needP ? periodRange(pkey, q.today, weekStart) : null; if (needP && !range) return null;
-  const P = needP ? periodWord(pkey, en) : '';
+  const P = needP ? periodWord(pkey, en) : nowMode ? (en ? 'Right now' : 'دلوقتي') : '';
   const ctx: Json = { ...(isObj(q.state?.ctx) ? q.state.ctx : {}) };
   const base: Json = { 'الوضع': word, 'الفترة': P };
   const resolved = { pick: mode, period: pkey };
@@ -156,6 +159,9 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
   const H = (...cols: [string, string][]) => cols.map((c) => c[L]); // a sheet's head in his language
   const oRows = (O: Json[]) => [H(['رقم الأوردر', 'Order'], ['الحالة', 'Status'], ['التأكيد', 'Confirmation'], ['القيمة', 'Value'], ['يوم الأوردر', 'Placed']),
     ...O.map((o) => ['#' + String(o.number ?? ''), String(o.status ?? ''), String(o.confirm ?? ''), Number(o.total) || 0, cairoDay(o.placed_at)])];
+
+  // ---- 4c2b2: the messages, the assistants, the links, the team's updates (_shared/ar-read-more.ts — decision 40)
+  if (MORE_KEYS.includes(key)) return await moreAnswer(deps, { key, mode, range, perm, member, en, ok, empty: empty as any, base, ctx, nowIso: q.nowIso });
 
   // ---- 4c2: the money (_shared/ar-read-money.ts)
   if (MONEY_KEYS.includes(key)) return await moneyAnswer(deps, { ...q, ask: { ...q.ask, sheet: !!q.sheet } }, { key, mode, pkey: String(pkey), range, perm, member, ok, empty: empty as any, ctx, weekStart, findProduct: q.findProduct ?? null });

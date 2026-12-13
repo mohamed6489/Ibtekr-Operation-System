@@ -37,6 +37,7 @@
   const fmt = (v) => { const d = day(v); const D = w.IbtekrDomain; return !d ? '—' : D && D.formatDateNumeric ? D.formatDateNumeric(d) : d; };
   const DELAY_NAME = { late: 'متأخر', risk: 'قابل للتأخير', ok: 'في الميعاد' };
   const infoOf = (s, id) => (s.orderOf ? s.orderOf(id) : null) || {};
+  const SHIP_FULL = ['رقم الأوردر', 'العميل', 'شركة الشحن', 'رقم التتبع', 'المرحلة', 'كلمة الشركة', 'من يوم', 'بقالها (يوم)', 'المبتكرين'];
   const ORDER_FULL = ['رقم الأوردر', 'العميل', 'المحافظة', 'الحالة', 'التأكيد', 'تاريخ الأوردر', 'تاريخ التأكيد', 'عمره (يوم)', 'المبتكرين', 'أوردرات فرعية', 'القطع', 'التأخير', 'العربون', 'الإجمالي'];
   // ---- a number typed with a state, outside the customers (Safwat 2 Dec — «القيم» of «الأوردرات الرئيسية»: «أكبر من» / «أصغر من» like the
   // customers' «إجمالي الشراء»; docs/superpowers/plans/2026-12-02-orders-value.md). The catalogue's type says `typed: 'num'`; a kept state
@@ -343,6 +344,11 @@
     'orders.update.edit': (s) => orderEdits(s, false),
     'orders.update.delete': (s) => { const L = sortDay(arr(s.deletedOrders), (o) => o.deleted_at);
       return { title: 'الأوردرات اللي اتمسحت', headers: ['رقم الأوردر', 'العميل', 'الحالة', 'اتمسح يوم', 'السبب'], dates: L.map((o) => day(o.deleted_at)), rows: L.map((o) => ['#' + o.id, o.customer_name || '', o.status || '', fmt(o.deleted_at), String(o.delete_reason || '—').slice(0, 80)]) }; },
+    // «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): the shipments in the stage (FETCH.ships — the open ones and the ones whose
+    // stage started in the period), «stuck» = open and a failed attempt or standing more than 3 days; no phone, no address
+    'orders.ship.*': (s, st) => { const L = arr(s.shipRows).filter((r) => (st === 'stuck' ? r.stuck : r.stage === st)).sort((a, b) => b.days - a.days);
+      return { title: 'الشحنات — ' + (st === 'stuck' ? 'متأخر / مشكلة' : (L[0] && L[0].stageName) || st), headers: SHIP_FULL, dates: L.map((r) => day(r.at)),
+        rows: L.map((r) => ['#' + r.order, r.customer || '—', r.company || '—', r.tracking || '—', r.stageName || '—', r.carrier || '—', fmt(r.at), n0(r.days), arr(r.makers).join('، ') || '—']) }; },
     'orders.shipping.no_bosta': (s) => ordersFull(s, arr(s.orders).filter((o) => o.status === 'جاهز للشحن' && !infoOf(s, o.id).trk), 'جاهز للشحن ومااتبعتش لبوسطة'),
     'orders.shipping.cod_error': (s) => ordersFull(s, arr(s.orders).filter((o) => !!infoOf(s, o.id).bcodErr), 'تحصيل بوسطة مااتحدثش'),
     'subs.status.*': (s, st) => linesWhere(s, (o, ln, x) => x.ss === st, 'منتجات «' + st + '» في الأوردرات الفرعية'),
@@ -545,10 +551,10 @@
   const NEEDS = { 'orders.update.edit': ['orderEvents'], 'subs.update.edit': ['orderEvents'], 'orders.update.delete': ['deletedOrders'], 'subs.update.delete': ['removedLines'],
     'products.update': ['log'], 'products.update.wait': [], 'makers.update': ['log'], 'ai.info.campaigns': ['mkt'], 'ai.update.post_publish': ['mkt'], 'ai.info.posts': ['mkt'], 'ai.info.trends': ['mkt'],
     'ai.info.rival_ads': ['rival'], 'system.links': ['links'], 'ai.info.faults': ['faults'],
-    'accounts.sales': ['sales'], 'customers.list': ['customers'], 'autoreply.approvals': ['autoreply'], 'autoreply.learned': ['autoreply'], 'autoreply.sending': ['autoreply'] };
+    'accounts.sales': ['sales'], 'orders.ship': ['ships'], 'customers.list': ['customers'], 'autoreply.approvals': ['autoreply'], 'autoreply.learned': ['autoreply'], 'autoreply.sending': ['autoreply'] };
   ['chans', 'moods', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].forEach((k) => { NEEDS['customers.' + k] = ['customers']; });
   // a part whose rows are read for a period (the sales): the report reads them again when its period changes
-  const RANGED = ['accounts.sales', 'autoreply.sending'];
+  const RANGED = ['accounts.sales', 'autoreply.sending', 'orders.ship'];
   const rangedOf = (p) => !!p && RANGED.includes(p.element + '.' + p.type);
   const needsOf = (p) => (p ? NEEDS[p.element + '.' + p.type + '.' + p.state] || NEEDS[p.element + '.' + p.type] || [] : []);
   const readerOf = (p) => { if (!p) return null; const k = p.element + '.' + p.type; const c = C();

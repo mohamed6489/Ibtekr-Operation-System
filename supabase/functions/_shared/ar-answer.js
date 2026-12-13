@@ -104,8 +104,21 @@ export function orderVars(o, lines, ctx = {}) {
   if (ctx.shipIso && (!ctx.today || str(ctx.shipIso).slice(0, 10) >= ctx.today)) put('ميعاد_الشحن', arDay(ctx.shipIso, en));
   if (ctx.delay && DL_WORD[ctx.delay] && ctx.delay !== 'late') put('التأخير', DL_WORD[ctx.delay][en ? 1 : 0]);
   put('طرق_الدفع', noPhoneless(ctx.payMethods));
+  // «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): his order's shipment — the stage in the system's words, the company,
+  // the tracking number and its link (order_tracking; nothing when the order isn't shipped yet — the team answers that)
+  const sh = isObj(ctx.ship) ? ctx.ship : null;
+  if (sh) {
+    put('حالة_الشحن', (SHIP_WORD[str(sh.stage)] || [])[en ? 1 : 0] || ''); put('شركة_الشحن', str(sh.company).slice(0, 40)); put('رقم_التتبع', str(sh.tracking));
+    put('لينك_التتبع', /^https:\/\/[^\s<>"']+$/.test(str(sh.link)) ? str(sh.link).slice(0, 300) : '');
+    const ms = Date.parse(str(sh.at)); const now = ctx.today ? Date.parse(ctx.today + 'T12:00:00Z') : Date.now();
+    if (Number.isFinite(ms)) { const d = Math.max(0, Math.floor((now - ms) / 86400000)); put('أيام_في_المرحلة', d ? (en ? d + (d === 1 ? ' day' : ' days') : d === 1 ? 'يوم' : d === 2 ? 'يومين' : d + (d <= 10 ? ' أيام' : ' يوم')) : (en ? 'today' : 'النهارده')); }
+  }
   return x;
 }
+// the shipment's stages in the customer's words (= «القوائم والحالات › مراحل الشحن» — DEF_SHOWN.ship in block 17)
+export const SHIP_WORD = { label: ['اتعملت البوليصة', 'the waybill is made'], waiting: ['مستني المندوب', 'waiting for the courier'], picked: ['اتستلمت منا', 'picked up from us'],
+  transit: ['في الطريق', 'in transit'], out: ['خرجت للتوصيل', 'out for delivery'], delivered: ['اتسلّمت', 'delivered'], failed: ['محاولة توصيل اتأجلت', 'a delivery attempt was postponed'],
+  returning: ['راجعة لينا', 'on its way back to us'], returned: ['رجعتلنا', 'back with us'], lost: ['فيها مشكلة والفريق بيتابعها', 'has a problem — our team is on it'], cancelled: ['اتلغت', 'cancelled'] };
 // the admin's own line for the customers (decision 23) — it may carry the wallet's number on purpose, so it passes as written (≤ 300)
 const noPhoneless = (s) => str(s).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 300);
 // a request's words as the page shows them (the tickets' domain — block 05: TYPES / STATUSES)

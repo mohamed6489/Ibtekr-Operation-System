@@ -119,9 +119,19 @@
         : U.InlineNote({ kind: 'success', children: 'مفيش قطع متأخرة — شغل ممتاز 👏' }),
       U.InlineNote({ children: 'أي استفسار على أوردر أو تحويل كلّم فريق متابعة المبتكرين على واتساب إبتكر.' })];
   }
+  // 0245 (Safwat 12 Dec): the line's special request (size · colour · price) and the team's note to the maker, each with its pictures
+  // (links the portal function signed for an hour — opened in a new tab)
+  const picsEl = (list, what) => (list && list.length ? h('div', { class: 'pt-pics' }, list.map((u, i) => h('a', { href: u, target: '_blank', rel: 'noopener', class: 'pt-pic', 'aria-label': what + ' ' + (i + 1) }, h('img', { src: u, alt: what + ' ' + (i + 1), loading: 'lazy' })))) : null);
+  function prodCell(s) {
+    const sp = s.special; const bits = sp ? [sp.size ? 'المقاس: ' + sp.size : '', sp.color ? 'اللون: ' + sp.color : '', sp.price != null ? 'السعر: ' + Number(sp.price).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ج.م' : ''].filter(Boolean) : [];
+    const extra = [];
+    if (sp || (s.specialPics || []).length) extra.push(h('div', { class: 'pt-special', 'data-pt-special': '' }, h('b', null, 'طلب خاص'), bits.length ? h('span', null, ' — ' + bits.join(' · ')) : null, picsEl(s.specialPics, 'صورة الطلب الخاص')));
+    if (s.note || (s.notePics || []).length) extra.push(h('div', { class: 'pt-note', 'data-pt-note': '' }, h('b', null, 'ملاحظة من الفريق'), s.note ? h('span', null, ': ' + s.note) : null, picsEl(s.notePics, 'صورة الملاحظة')));
+    return extra.length ? h('div', { class: 'pt-prod' }, h('div', null, s.prod || '—'), ...extra) : (s.prod || '—');
+  }
   function subsTable(rows) {
     if (!rows.length) return U.EmptyState('مفيش قطع هنا', 'جرّب فلتر تاني.');
-    return U.Table({ cls: 'dt pt-table', headers: ['الأوردر', 'المنتج', 'الكمية', 'حالة القطعة', 'التسليم', 'من كام يوم', 'التسليم المتوقع'], rows: rows.map((s) => [U.num('#' + s.order + (s.n ? '-' + s.n : '')), s.prod || '—', U.num(String(s.qty || 1)), s.ss || s.status, s.open ? U.DelayBadge(s.delivery) : K.Tag('neutral', s.status), U.num(String(s.age) + ' يوم'), s.exp ? dayName(s.exp) : '—']) });
+    return U.Table({ cls: 'dt pt-table', headers: ['الأوردر', 'المنتج', 'الكمية', 'حالة القطعة', 'التسليم', 'من كام يوم', 'التسليم المتوقع'], rows: rows.map((s) => [U.num('#' + s.order + (s.n ? '-' + s.n : '')), prodCell(s), U.num(String(s.qty || 1)), s.ss || s.status, s.open ? U.DelayBadge(s.delivery) : K.Tag('neutral', s.status), U.num(String(s.age) + ' يوم'), s.exp ? dayName(s.exp) : '—']) });
   }
   function ordersTab(D) {
     const F = { open: (s) => s.open, late: (s) => s.open && s.delivery !== 'ok', done: (s) => !s.open, all: () => true };

@@ -13,6 +13,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { type Deps as RunDeps, autoSettings, linksOf, quiet, tick } from '../_shared/cs-auto-run.ts';
 import { approvalsTick } from '../_shared/ar-approvals.ts';
+import { arSendDue } from '../_shared/ar-run.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -58,6 +59,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
       const r: any = await tick(deps);
       // «الرد الآلي» phase 5: the requests' approvals — the requester told, the late ones to the team (_shared/ar-approvals.ts)
       try { r.approvals = await approvalsTick(deps as any); } catch (e) { console.error('ar approvals: ' + quiet(e)); }
+      // phase 8 prep: the replies held past a number's daily cap, sent at the next opening hour (ar-run.ts arSendDue)
+      try { r.arHeld = await arSendDue(deps as any); } catch (e) { console.error('ar held: ' + quiet(e)); }
       return json(200, r);
     } catch (e) { console.error('cs-auto tick: ' + quiet(e)); return json(500, { error: 'failed' }); }
   }

@@ -224,6 +224,24 @@ test('«الإعدادات › التشغيل › الرد الآلي»: «عا�
   expect(w.name).toBe('تم الشحن'); expect(w.body).toBeUndefined(); // the text is never in the write log
 });
 
+// «قواعد المحادثة» (Safwat 13 Dec — the plan's decision 44): a row per group in «سلوك المحادثة», each group its own numbers, «حفظ» writes
+// them into the row «ar» kept to 0…50 / 0…240 (the engine reads `rules.<group>`)
+test('«قواعد المحادثة»: the three groups with 5 / 10 by default, each saved on its own into the row «ar»', async ({ page }) => {
+  await boot(page); await signIn(page, ADMIN, '#settings-autoreply');
+  const S = page.locator('[data-set-wrap="autoreply"]');
+  await S.locator('[data-ars-tab="behavior"]').click();
+  const R = S.locator('[data-ars-rules]'); await expect(R).toBeVisible();
+  await expect(R.locator('[data-ars-rule]')).toHaveCount(3);
+  await expect(R.locator('#ars-rule-customers-req')).toHaveValue('5'); await expect(R.locator('#ars-rule-team-rep')).toHaveValue('10');
+  await R.locator('#ars-rule-makers-req').fill('2'); await R.locator('#ars-rule-makers-rep').fill('0');
+  await R.locator('#ars-rule-team-req').fill('999');
+  await expect(R.locator('[data-ars-rule-sum="makers"]')).toHaveText('لحد 2 طلبات في اليوم · نفس الرد من غير فاصل');
+  await expect(S.locator('[data-ars-dirty]')).toBeVisible();
+  await S.locator('[data-ars-save]').click(); await expect(S.locator('[data-ars-dirty]')).toBeHidden();
+  const rules = mock.settings.find((x) => x.section === 'ar').data.rules;
+  expect(rules).toEqual({ customers: { req: 5, rep: 10 }, makers: { req: 2, rep: 0 }, team: { req: 50, rep: 10 } });
+});
+
 // Safwat 7 Dec («الرد الالي مش بتحمل» — the plan's decision 39): a refresh while standing on the page draws it once before the session is
 // back; the adapter used to call itself «ready» with nothing read, and the page stayed on «بنحمّل الردود…» for good
 test('a refresh while standing on the page (and on its settings): the replies are read once the session is back', async ({ page }) => {

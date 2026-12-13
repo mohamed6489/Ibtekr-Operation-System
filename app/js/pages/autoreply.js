@@ -1184,6 +1184,7 @@
       if (typeof u.text === 'string') ST.unk.text = u.text; if (typeof u.textEn === 'string') ST.unk.textEn = u.textEn;
       if (u.to && typeof u.to === 'object') ['customers', 'makers', 'team'].forEach((to) => { const v = u.to[to]; if (Array.isArray(v) && v[0]) ST.unk.to[to] = [rname(v[0]), v[1] || 'all']; });
       if (typeof u.ext === 'boolean') ST.unk.ext = u.ext; if (typeof u.brain === 'string') ST.unk.brain = u.brain; if (u.wait != null) ST.unk.wait = String(u.wait); }
+    if (x.rules && typeof x.rules === 'object') RULE_AUDS.forEach((a) => { const r = x.rules[a]; if (r && typeof r === 'object') ['req', 'rep'].forEach((k) => { if (r[k] != null && r[k] !== '') ST.rules[a][k] = String(r[k]); }); });
     if (x.def && typeof x.def === 'object') DEF_KEYS.forEach((k) => { if (x.def[k]) DEF[k] = defIn(k, x.def[k]); });
     if (Array.isArray(x.after)) AFTER_DEF = x.after.filter((k) => AFTER_EV.some((e) => e[0] === k));
     if (Array.isArray(x.apprCh)) APPR_CH_DEF = x.apprCh.filter((k) => APPR_CH.some((c) => c[0] === k));
@@ -1202,8 +1203,13 @@
       unk: { text: String(ST.unk.text || '').trim(), textEn: String(ST.unk.textEn || '').trim(), to: Object.fromEntries(Object.entries(ST.unk.to).map(([k, v]) => [k, [rid(v[0]), v[1]]])), ext: !!ST.unk.ext, brain: ST.unk.brain, wait: Number(ST.unk.wait) || 15 },
       def: defRow(), after: AFTER_DEF.slice(), apprCh: APPR_CH_DEF.slice(),
       team: { who: TEAM.who.map(([r, lv]) => [rid(r), lv]), agents: Object.fromEntries(TEAM.agents.filter((ag) => AGENT_ID[ag.n]).map((ag) => [AGENT_ID[ag.n], !!ag.on])) },
-      chans: Object.fromEntries(Object.entries(ST.chans).map(([id, s]) => [id, { on: !!s.on, cap: Math.max(0, Number(s.cap) || 0) }])) };
+      chans: Object.fromEntries(Object.entries(ST.chans).map(([id, s]) => [id, { on: !!s.on, cap: Math.max(0, Number(s.cap) || 0) }])),
+      rules: Object.fromEntries(RULE_AUDS.map((a) => [a, { req: ruleNum(ST.rules[a].req, 5, RULE_MAX.req), rep: ruleNum(ST.rules[a].rep, 10, RULE_MAX.rep) }])) };
   }
+  // «قواعد المحادثة»: the three groups, and a number kept to 0…max (empty or wrong = its default)
+  const RULE_AUDS = ['customers', 'makers', 'team'];
+  const RULE_MAX = { req: 50, rep: 240 };
+  function ruleNum(v, def, max) { if (v == null || String(v).trim() === '') return def; const n = Number(String(v).trim()); return Number.isFinite(n) && n >= 0 ? Math.min(max, Math.round(n)) : def; }
 
   // what the engine leaves for the team (ar_approvals_list · ar_learned — phases 3 and 5) in the page's shapes
   const nameOfUid = (uid) => { const D = window.IBDirectory; const m = uid && D && D.members ? (D.members() || []).find((x) => x.uid === uid) : null; return m ? m.name : ''; };
@@ -1288,6 +1294,9 @@
     unk: { text: 'أهلًا بحضرتك، إحنا في خدمتك 🙏 الفريق هيتواصل مع حضرتك في أقرب وقت ممكن.', textEn: 'Welcome! We are at your service 🙏 our team will get back to you as soon as possible.',
       to: { customers: ['خدمة العملاء', 'all'], makers: ['متابعة المبتكرين', 'all'], team: ['الإدارة', 'manager'] }, ext: true, brain: 'claude', wait: '15' },
     lang: true,
+    // «قواعد المحادثة» (Safwat 13 Dec — each group its own): requests a day from one conversation, and minutes before the same reply again
+    // (0 = no limit) — the engine reads them per message (`convRules` in _shared/ar-run.ts)
+    rules: { customers: { req: '5', rep: '10' }, makers: { req: '5', rep: '10' }, team: { req: '5', rep: '10' } },
     // the general keywords every assistant reads — in the system and on WhatsApp (#153)
     dict: [['أوردر', 'طلب · طلبية · اوردري', 'order · my order'], ['منتج', 'قطعة · حاجة', 'product · item · piece'], ['مبتكر', 'فيندور · صنايعي · المورد', 'vendor · maker · supplier'], ['الشحن', 'توصيل · مندوب · بوسطة · شحنة', 'shipping · delivery · courier'], ['مرتجع', 'ارجع · استبدال · استرجاع', 'return · refund · exchange'], ['السعر', 'بكام · تمن · كام · bkam', 'price · how much · cost'], ['تقرير', 'ريبورت · إحصائية · ملخص', 'report · summary'], ['عربون', 'مقدم · دفعة', 'deposit · down payment']] };
   CHANNELS.forEach((c) => { ST.chans[c.id] = { on: c.status === 'connected', cap: String(c.cap) }; });
@@ -2702,6 +2711,26 @@
     function settingsPage() {
       const dirty = h('span', { class: 'set-dirty t-small', 'data-ars-dirty': '', 'data-unsaved': '', hidden: !ST.dirty }, Icon('alert', 'sm'), ' تغييرات مش محفوظة');
       const save = Button({ type: 'brand', icon: 'check', label: 'حفظ', attrs: { 'data-ars-save': '' }, onClick: () => saveSettingsNow() });
+      // «قواعد المحادثة» — a row for each group: its requests a day and the gap before the same reply again
+      const convRulesSection = () => {
+        const GROUP = { customers: ['users', 'العملاء', 'أرقام خدمة العملاء وماسنجر وإنستجرام'], makers: ['package', 'المبتكرين', 'أرقام المبتكرين'], team: ['briefcase', 'الفريق', 'أرقام الفريق'] };
+        const cell = (a, k, unit, label) => h('label', { class: 'ars-rule-in' }, h('span', { class: 'sr-only' }, label + ' — ' + GROUP[a][1]),
+          h('input', { class: 'input', id: 'ars-rule-' + a + '-' + k, type: 'text', inputmode: 'numeric', dir: 'ltr', value: String(ST.rules[a][k]), 'aria-describedby': 'ars-rules-help',
+            onInput: (e) => { ST.rules[a][k] = e.target.value.replace(/[^0-9]/g, '').slice(0, 3); if (e.target.value !== ST.rules[a][k]) e.target.value = ST.rules[a][k]; const n = document.querySelector('[data-ars-rule-sum="' + a + '"]'); if (n) n.textContent = sum(a); mark(); } }),
+          h('span', { class: 'ars-rule-unit' }, unit));
+        const sum = (a) => { const r = { req: ruleNum(ST.rules[a].req, 5, RULE_MAX.req), rep: ruleNum(ST.rules[a].rep, 10, RULE_MAX.rep) };
+          return (r.req ? 'لحد ' + r.req + (r.req === 1 ? ' طلب' : r.req <= 10 ? ' طلبات' : ' طلب') + ' في اليوم' : 'طلبات من غير حد') + ' · ' + (r.rep ? 'نفس الرد مرة كل ' + r.rep + ' دقيقة' : 'نفس الرد من غير فاصل'); };
+        return K.Section('قواعد المحادثة', [
+          h('p', { class: 't-small help ar-p' }, 'قواعد لكل مجموعة لوحدها — بتمنع إن حد يفتح طلبات كتير ورا بعض أو ياخد نفس الرد مرتين في وقت قريب.'),
+          h('div', { class: 'ars-rules', role: 'table', 'aria-label': 'قواعد المحادثة', 'data-ars-rules': '' },
+            h('div', { class: 'ars-rules-head', role: 'row' }, h('span', { role: 'columnheader' }, 'المجموعة'), h('span', { role: 'columnheader' }, 'أقصى طلبات في اليوم'), h('span', { role: 'columnheader' }, 'نفس الرد تاني بعد')),
+            ...RULE_AUDS.map((a) => h('div', { class: 'ars-rules-row', role: 'row', 'data-ars-rule': a },
+              h('div', { class: 'ars-rule-who', role: 'rowheader' }, h('span', { class: 'ars-rule-ic' }, Icon(GROUP[a][0], 'sm')), h('span', null, h('b', null, GROUP[a][1]), h('span', { class: 't-small help' }, GROUP[a][2]), h('span', { class: 't-small ars-rule-sum', 'data-ars-rule-sum': a }, sum(a)))),
+              h('div', { role: 'cell', 'data-l': 'أقصى طلبات في اليوم' }, cell(a, 'req', 'طلب', 'أقصى طلبات في اليوم')),
+              h('div', { role: 'cell', 'data-l': 'نفس الرد تاني بعد' }, cell(a, 'rep', 'دقيقة', 'نفس الرد تاني بعد'))))),
+          h('p', { class: 't-small help ar-p', id: 'ars-rules-help' }, '0 = من غير حد. اللي بعد حد الطلبات بيتقال له إن الفريق هيكمّل معاه ورسالته بتفضل في صندوق الرسايل، ونفس الرد في الوقت ده مابيتبعتش تاني والمحادثة بتفضل للفريق. الطلبات لحد ' + RULE_MAX.req + ' والدقايق لحد ' + RULE_MAX.rep + '.')],
+          null, { th: false });
+      };
       const txt = (id, label, key, o = {}) => U.TextInput(Object.assign({ id, label, value: String(ST[key]), inputmode: 'numeric', dir: 'ltr', onInput: (v) => { ST[key] = v; mark(); } }, o));
       const linkCell = (c) => { const wa = /^wa/.test(c.id); const meta = wa && c.kind === 'Meta';
         const line = wa ? (meta ? 'برّه الـ 24 ساعة: بقالب وبفلوس' : 'برّه الـ 24 ساعة: ببلاش من غير قالب') : c.comments ? '' : 'جوه الـ 24 ساعة بس';
@@ -2759,6 +2788,7 @@
             h('p', { class: 't-small help ar-p' }, 'فاصل عشوائي بين كل رسالتين على نفس الرقم — زي ما الإنسان بيكتب. والحد اليومي لكل رقم في «الأرقام والقنوات».')], null, { th: false }),
           K.Section('سلوك المحادثة', [h('div', { class: 'nr-grid2' }, txt('ars-silence', 'السيستم يسكت بعد رد الموظف (ساعات)', 'silenceH'), txt('ars-chain', 'أقصى ردود آلية ورا بعض من غير ما الشخص يكتب', 'maxChain')),
             h('div', { class: 'ar-handoff' }, h('b', null, 'كلمات «عايز أكلم حد»'), h('span', { class: 't-small help' }, 'أي واحدة منهم بتبعت رسالة التحويل والمحادثة لعضو الفريق المختص على طول.'), kw, kwIn)], null, { th: false }),
+          convRulesSection(),
           K.Section('الفويس والصور', [K.Switch({ id: 'ars-voice', label: 'الفويس يتحوّل لكلام مكتوب', help: 'بالذكاء الاصطناعي، وبعدها يكمّل بنفس الكلمات والردود. لو مافهمش يمشي زي «اللي مالوش رد».', checked: ST.voice, onChange: (v) => { ST.voice = v; mark(); RS(); } }),
             K.Switch({ id: 'ars-image', label: 'الصورة تدوّر على المنتج', help: 'يلاقي المنتج من الصورة ويجاوب عنه. لو مالقاهوش يسأل عن اسمه. ومن عضو على رقم الفريق بتبدأ «إضافة منتجات».', checked: ST.image, onChange: (v) => { ST.image = v; mark(); RS(); } })], null, { th: false })],
         unknown: () => unknownSettings(),

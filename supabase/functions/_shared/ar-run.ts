@@ -142,6 +142,13 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   const meta: Json = { n: d.say.length, ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };
   const itemId = d.item ? String(d.item.id) : null;
   if (!live) return await log(d.what, 'skipped', 'off', itemId, meta);
+  // «قواعد المحادثة» (Safwat 13 Dec — the settings' «سلوك المحادثة», each group its own): the same reply to the same person not again
+  // within its gap (the conversation reads as the team's after it — nothing is lost), and at most N requests a day from one conversation
+  const rule = convRules(s, aud); const dayStart = (() => { const [y, mo, dd] = c.day.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, dd) - c.offset).toISOString(); })(); // Cairo's midnight
+  if (d.what === 'reply' && itemId && rule.rep > 0) {
+    const recent = rows(await db.from('ar_runs').select('id').eq('conversation_id', conv.id).eq('item_id', itemId).in('result', ['sent', 'queued', 'held']).gte('at', new Date(nowMs - rule.rep * 60_000).toISOString()).limit(1));
+    if (recent.length) return await log(d.what, 'skipped', 'repeat', itemId, meta);
+  }
 
   await db.from('ar_states').upsert({ conversation_id: conv.id, item_id: itemId, flags: d.state, updated_at: now }, { onConflict: 'conversation_id' });
   if (d.learn && d.learn.message) {
@@ -154,7 +161,7 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // autoSentToday) and the alerts' messages to makers / customers / members (notif_ext_out) — the same count notify reads
   const nums = await numbersOf(deps); const { settings } = await autoSettings(deps);
   if (isWa(conv.channel)) {
-    const ch = String(conv.channel); const [y, mo, dd] = c.day.split('-').map(Number); const start = new Date(Date.UTC(y, mo - 1, dd) - c.offset).toISOString(); // Cairo's midnight
+    const ch = String(conv.channel); const start = dayStart;
     const ext = rows(await db.from('notif_ext_out').select('channel').eq('ch', 'whatsapp').in('result', ['queued', 'sent']).gte('sent_at', start).limit(5000)).filter((r) => String(r.channel ?? 'wa2') === ch).length;
     const used = ((await autoSentToday(deps, nowMs))[ch] ?? 0) + ext;
     if (used + d.say.length > autoCap(settings, nums, ch)) return await log(d.what, 'skipped', 'cap', itemId, meta);
@@ -164,9 +171,13 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // or, needing none, a request for the item's team; the line after it says which. Never a phone in it (the engine masked the details)
   if (d.what === 'req' && isObj(d.request) && d.item) {
     const party = { customer_id: aud === 'customers' ? conv.customer_id ?? null : null, vendor_id: aud === 'makers' ? conv.vendor_id ?? null : null, member_id: aud === 'team' ? member?.id ?? null : null };
+    const taken = rule.req > 0 ? rows(await db.from('ar_runs').select('meta').eq('conversation_id', conv.id).eq('what', 'req').gte('at', dayStart).limit(500)).filter((r) => isObj(r.meta) && r.meta.req).length : 0;
+    if (rule.req > 0 && taken >= rule.req) { const en = !!d.say[0]?.en; d = { ...d, code: 'req_limit', say: [{ tpl: REQ_LIMIT[en ? 1 : 0], en, choices: [] }] }; meta.code = 'req_limit'; }
+    else {
     const made = await takeRequest(deps, { aud, item: d.item, details: String(d.request.details ?? ''), approval: d.request.approval === true, en: !!d.say[0]?.en, conv, party, member, who: String(customer?.name ?? vendor?.name ?? member?.name ?? ''), now });
     meta.req = made.kind;
     if (!made.ok) { d = { ...d, code: 'req_fail', say: [{ tpl: REQ_FAIL[d.say[0]?.en ? 1 : 0], en: !!d.say[0]?.en, choices: [] }] }; }
+    }
   }
 
   if (sheetFile) {
@@ -212,6 +223,16 @@ async function sheetLink(deps: Deps, f: { title: string; rows: unknown[][] }, no
   } catch (e) { console.error('ar sheet file: ' + quiet(e)); return null; }
 }
 // ---------------------------------------------------------------- phase 5: a request confirmed (decision 41)
+// «قواعد المحادثة»: past the day's requests of a conversation — the team takes it from here (the message stays in the inbox)
+const REQ_LIMIT = ['وصلتنا طلباتك النهارده 🙏 الفريق هيكمّل معاك في أي طلب جديد.', 'We have your requests for today 🙏 Our team will follow up on anything new.'];
+/** «قواعد المحادثة» of a group (settings «ar».rules.<aud>): { req: requests a day from one conversation (0 = no limit), rep: minutes
+ *  before the same reply again (0 = none) } — 5 and 10 by default, at most 50 and 240. */
+export const RULE_DEF = Object.freeze({ req: 5, rep: 10 });
+export function convRules(s: Json, aud: string): { req: number; rep: number } {
+  const r: Json = isObj(s) && isObj(s.rules) && isObj(s.rules[aud]) ? s.rules[aud] : {};
+  const num = (v: unknown, def: number, max: number) => { if (v == null || v === '') return def; const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.min(max, Math.round(n)) : def; };
+  return { req: num(r.req, RULE_DEF.req, 50), rep: num(r.rep, RULE_DEF.rep, 240) };
+}
 const REQ_FAIL = ['حصلت مشكلة وأنا ببعت طلبك 🙏 الفريق هيتواصل معاك.', 'Something went wrong sending your request 🙏 the team will get back to you.'];
 const LEVELS = ['manager', 'employee', 'all'];
 const CHANNELS = ['bell', 'email', 'wa'];

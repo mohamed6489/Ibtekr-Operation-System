@@ -3728,3 +3728,11 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 3. **اتأكد:** مفيش قاعدة على الحي قالبها بيسمّي متغير جديد لحد ما الأدمن يضيفه، فاللفّة الجاية زي ما هي:
    `select status, return_message from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'notify-tick') order by start_time desc limit 2;`
 4. **الرجوع:** revert للـ commit وانشر `notify` و`ai-content` — متغير اتضاف في قالب بيتساب فاضي (الجزء بتاعه مابيظهرش).
+
+#### 2.7.272 «الرد الآلي» — المراجعة الأمنية (المرحلة 7) (صفوت 13 ديسمبر — `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 43؛ `0249`)
+1. **طبّق `0249_ar_security.sql`** (دالتين بس). اتأكد: `select has_function_privilege('anon', 'public.ar_approvals_list(text)', 'execute');` ← `false`.
+2. **`rls-live` بـ `rls_ar_security rls_ar_approvals_decide`**.
+3. **انشر الأربعة واحدة واحدة** (`ar-run.ts` جوّاهم): `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto`. وبعدها **`notify`** (كلمة `party` في `RUN_WHY`).
+4. **ادمج** (كلمة `party` في «الإجراءات الذكية» — `AR_WHY`).
+5. **اتأكد:** `select code, count(*) from ar_runs where at > now() - interval '1 day' group by 1;` — رسالة من رقم مبتكر مشترك = `party`.
+6. **الرجوع:** revert وانشر الأربعة — `0249` يفضل (أضيق بس).

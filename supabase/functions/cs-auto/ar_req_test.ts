@@ -19,7 +19,7 @@ function setup(ar: Record<string, unknown> = AR, more: { approvals?: any[]; tick
   const db = fakeDb({
     settings: [{ section: 'ar', data: ar }, { section: 'cs', data: { auto: { daily: { wa1: 250, wa2: 150 } } } }],
     cs_channels: [{ id: 'wa2', name: 'واتساب المبتكرين', audience: 'vendors', kind: 'qr', status: 'connected' }],
-    vendors: [{ id: V, name: 'ورشة النول' }],
+    vendors: [{ id: V, name: 'ورشة النول', phone: '01099900011' }],
     roles: [{ id: 'accounts', name: 'الحسابات' }, { id: 'vendors_followup', name: 'متابعة المبتكرين' }],
     cs_conversations: [{ id: MCONV, seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: V, external_id: '201099900011', status: 'مستنية ردنا', last_in_at: NOW }],
     cs_messages: [{ id: '00000000-0000-4000-8000-0000000005f1', conversation_id: MCONV, kind: 'in', text: 'السلام عليكم', created_at: '2026-12-13T09:00:00.000Z' },
@@ -94,4 +94,13 @@ Deno.test('phase 5 tick: the auto-reply off for the audience → not told («off
   const r = await approvalsTick(s.deps as any); assertEquals(r.off, 1); assertEquals(s.said().length, 0);
   assertEquals(s.db.row('ar_approvals', 'b1').told, 'off');
   assertEquals(toldLine('rejected', 'طلب {x} <b>', '0101234567890 مش هينفع', false).includes('0101234567890'), false);
+});
+
+// phase 7 (the security review — decision 43): the daily cap before the request — a number past its cap takes no request it couldn't confirm
+Deno.test('phase 7: past the number\'s daily cap a confirmed request writes nothing (no ticket, no approval)', async () => {
+  const s = setup(); await s.say('امسح منتجي'); await s.say('الكرسي الخشب');
+  await s.db.from('settings').update({ data: { auto: { daily: { wa1: 250, wa2: 2 } } } }).eq('section', 'cs');
+  const r = await s.say('تأكيد');
+  assertEquals([r.result, r.code], ['skipped', 'cap']);
+  assertEquals(s.db.rows('tickets').length, 0); assertEquals(s.db.rows('ar_approvals').length, 0);
 });

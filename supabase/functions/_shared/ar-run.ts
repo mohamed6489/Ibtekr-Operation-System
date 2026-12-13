@@ -14,6 +14,7 @@ import { cairoClock } from './cs-auto.js';
 import { firstName } from './agent-actions.js';
 import { AUTO_ACTOR, autoCap, autoSentToday, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
 import { isWa } from './wa-numbers.js';
+import { normPhone } from './cs-wa.js';
 import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll } from './ar-answer.js';
 import { ASK_MAKER, CHOOSE_MODE, NO_PERM } from './ar-team.js';
 import { SHEET_ASK, SHEET_CHOICES, SHEET_FAIL, SHEET_SENT, varsRows, xlsxBytes } from './ar-sheet.js';
@@ -61,6 +62,14 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   if (aud === 'team' && conv.member_id) member = (await db.from('profiles').select('id, name, role_id, level, manager_id, status').eq('id', conv.member_id).maybeSingle()).data ?? null;
   if (aud === 'customers' && conv.customer_id) customer = (await db.from('cs_customers').select('id, name, auto_consent, blocked_at, merged_into').eq('id', conv.customer_id).maybeSingle()).data ?? null;
   if (aud === 'makers' && conv.vendor_id) vendor = (await db.from('vendors').select('id, name').eq('id', conv.vendor_id).maybeSingle()).data ?? null;
+  // phase 7 (the security review — decision 43): the person is the thread's number now, read again on every message — exactly one
+  // member / maker on it, and the one on the thread. A number two makers share, a phone moved to someone else since, or a customer's
+  // thread moved to another customer: nothing of anyone's own is answered (the team reads the message as any other)
+  if (!(await partyOk(deps, aud, conv))) {
+    const { error } = await db.from('ar_runs').insert({ aud, channel: String(conv.channel ?? ''), conversation_id: conv.id, item_id: null, what: 'scope', result: 'skipped', code: 'party', meta: {}, at: now });
+    if (error) throw new Error('ar_runs: ' + (error.code ?? 'insert'));
+    return { what: 'scope', result: 'skipped', code: 'party' };
+  }
   // the flags the engine left (the switch on); none yet = a conversation that had a message before this one is not on its first
   const before = async () => rows(await db.from('cs_messages').select('id').eq('conversation_id', conv.id).in('kind', ['in', 'out', 'auto']).limit(2)).length > 1;
   const flags: Json = live && isObj(strow?.flags) ? strow.flags : { seen: await before() };
@@ -141,15 +150,6 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   }
   if (!d.say.length) return await log(d.what, 'skipped', d.code ?? null, itemId, meta);
   if (isObj(customer) && (customer.blocked_at || customer.merged_into || customer.auto_consent === false)) return await log(d.what, 'skipped', 'blocked', itemId, meta);
-  // a request confirmed (phase 5 — decision 41): its approval (ar_approvals — the item's roles × level, «@self» = the member's own role)
-  // or, needing none, a request for the item's team; the line after it says which. Never a phone in it (the engine masked the details)
-  if (d.what === 'req' && isObj(d.request) && d.item) {
-    const party = { customer_id: aud === 'customers' ? conv.customer_id ?? null : null, vendor_id: aud === 'makers' ? conv.vendor_id ?? null : null, member_id: aud === 'team' ? member?.id ?? null : null };
-    const made = await takeRequest(deps, { aud, item: d.item, details: String(d.request.details ?? ''), approval: d.request.approval === true, en: !!d.say[0]?.en, conv, party, member, who: String(customer?.name ?? vendor?.name ?? member?.name ?? ''), now });
-    meta.req = made.kind;
-    if (!made.ok) { d = { ...d, code: 'req_fail', say: [{ tpl: REQ_FAIL[d.say[0]?.en ? 1 : 0], en: !!d.say[0]?.en, choices: [] }] }; }
-  }
-
   // the daily cap of a WhatsApp number counts every automatic line it sent today — the old rules', this engine's (`meta.n` a run —
   // autoSentToday) and the alerts' messages to makers / customers / members (notif_ext_out) — the same count notify reads
   const nums = await numbersOf(deps); const { settings } = await autoSettings(deps);
@@ -159,6 +159,16 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
     const used = ((await autoSentToday(deps, nowMs))[ch] ?? 0) + ext;
     if (used + d.say.length > autoCap(settings, nums, ch)) return await log(d.what, 'skipped', 'cap', itemId, meta);
   }
+  // (after the daily cap — phase 7: a number past its cap takes no request it couldn't confirm)
+  // a request confirmed (phase 5 — decision 41): its approval (ar_approvals — the item's roles × level, «@self» = the member's own role)
+  // or, needing none, a request for the item's team; the line after it says which. Never a phone in it (the engine masked the details)
+  if (d.what === 'req' && isObj(d.request) && d.item) {
+    const party = { customer_id: aud === 'customers' ? conv.customer_id ?? null : null, vendor_id: aud === 'makers' ? conv.vendor_id ?? null : null, member_id: aud === 'team' ? member?.id ?? null : null };
+    const made = await takeRequest(deps, { aud, item: d.item, details: String(d.request.details ?? ''), approval: d.request.approval === true, en: !!d.say[0]?.en, conv, party, member, who: String(customer?.name ?? vendor?.name ?? member?.name ?? ''), now });
+    meta.req = made.kind;
+    if (!made.ok) { d = { ...d, code: 'req_fail', say: [{ tpl: REQ_FAIL[d.say[0]?.en ? 1 : 0], en: !!d.say[0]?.en, choices: [] }] }; }
+  }
+
   if (sheetFile) {
     const url = await sheetLink(deps, sheetFile, now);
     if (url) data = { ...data, 'الملف': url };
@@ -251,4 +261,31 @@ export async function reqTicket(deps: Deps, t: { aud: string; team: string; titl
 // the inbound hook never breaks a webhook: an error is a code on the console only
 export async function arInboundSafe(deps: Deps, ev: ArInbound): Promise<void> {
   try { await arInbound(deps, ev); } catch (e) { console.error('ar inbound: ' + quiet(e)); }
+}
+
+/**
+ * phase 7 (decision 43): is the thread's party still its number's? A member / a maker: exactly one active profile / one maker (not
+ * archived) has the thread's number (his phone or his second phone), and it is the one on the thread. A customer on WhatsApp: the thread's
+ * customer is the number's own (or the one it merged into), or a WhatsApp contact of his has the number. Messenger / Instagram threads are
+ * their contact's (the team links them by hand). No party on the thread (a stranger) = nothing to check.
+ */
+export async function partyOk(deps: Deps, aud: string, conv: Json): Promise<boolean> {
+  const db = deps.db; const ext = String(conv.external_id ?? ''); const phone = /^\d{6,15}$/.test(ext) ? normPhone(ext) : '';
+  const same = (v: unknown) => !!v && normPhone(String(v)) === phone;
+  if (aud === 'team') {
+    if (!conv.member_id) return true; if (!phone) return false;
+    const L = rows(await db.from('profiles').select('id, phone, status').eq('status', 'active').limit(2000)).filter((r) => same(r.phone));
+    return L.length === 1 && String(L[0].id) === String(conv.member_id);
+  }
+  if (aud === 'makers') {
+    if (!conv.vendor_id) return true; if (!phone) return false;
+    const L = rows(await db.from('vendors').select('id, phone, alt_phone, archived_at').limit(5000)).filter((r) => !r.archived_at && (same(r.phone) || same(r.alt_phone)));
+    return L.length === 1 && String(L[0].id) === String(conv.vendor_id);
+  }
+  if (!conv.customer_id || !isWa(conv.channel)) return true; if (!phone) return false;
+  const cid = String(conv.customer_id);
+  const { data: own } = await db.from('cs_customers').select('id, merged_into').eq('phone', phone).maybeSingle();
+  if (isObj(own) && (String(own.id) === cid || String(own.merged_into ?? '') === cid)) return true;
+  const { data: ct } = await db.from('cs_contacts').select('id').eq('platform', 'whatsapp').eq('external_id', phone).eq('customer_id', cid).limit(1);
+  return Array.isArray(ct) && ct.length > 0;
 }

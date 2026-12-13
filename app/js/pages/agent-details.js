@@ -198,6 +198,22 @@
       s.faults = (a.error ? [] : (a.data || []).map((x) => ({ source: 'أخطاء الشاشة', what: x.new_value && x.new_value.kind ? String(x.new_value.kind).slice(0, 30) : 'خطأ', at: x.at })))
         .concat(l.error ? [] : (l.data || []).map((x) => ({ source: 'مزامنة الموقع', what: [x.kind, x.direction, x.entity, x.action].filter(Boolean).join(' · '), at: x.at }))); },
   };
+  // «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): the shipments under the member's own rights (order_tracking — orders.view),
+  // the open ones and the ones whose stage started inside the report's period (30 days when none) — the «التتبع» tab's own rules and names
+  FETCH.ships = async (cl, s, range) => { const w = root || {}; const S = w.IBShipping; const T = w.IBTracking;
+    const today = String(s.today || '').slice(0, 10) || new Date().toISOString().slice(0, 10); const to = range && range.to ? range.to : today;
+    const from = range && range.from ? range.from : new Date(Date.parse(to + 'T00:00:00Z') - 30 * 86400000).toISOString().slice(0, 10);
+    const cols = 'order_id, company, tracking, stage, carrier_state, stage_at, started_at, finished_at';
+    const [a, b] = await Promise.all([cl.from('order_tracking').select(cols).is('finished_at', null).limit(LIMIT),
+      cl.from('order_tracking').select(cols).not('finished_at', 'is', null).gte('stage_at', from + 'T00:00:00Z').lte('stage_at', to + 'T23:59:59Z').limit(LIMIT)]);
+    const seenO = new Set(); const L = (a.error ? [] : a.data || []).concat(b.error ? [] : b.data || []).filter((r) => { const k = String(r.order_id); if (seenO.has(k)) return false; seenO.add(k); return true; }); const now = Date.now(); const D = 86400000;
+    const daysIn = (r) => { const t = Date.parse(r.stage_at || r.started_at || ''); return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / D)) : 0; };
+    const stuckDays = T && T.STUCK_DAYS ? T.STUCK_DAYS : 3; const DONE = T && T.DONE ? T.DONE : ['delivered', 'returned', 'lost', 'cancelled'];
+    const O = new Map(arr(s.orders).map((o) => [String(o.id), o]));
+    s.shipRows = L.map((r) => { const o = O.get(String(r.order_id)); const nm = T && T.nameOf ? T.nameOf(r.order_id) : null; const co = S && S.get ? S.get(r.company) : null; const done = !!r.finished_at || DONE.includes(r.stage);
+      return { order: r.order_id, customer: (o && o.customer) || (nm && nm.name) || '', company: (co && co.name) || r.company || '', stage: r.stage || '', stageName: r.stage && S && S.stageName ? S.stageName(r.stage) : r.carrier_state || '',
+        carrier: r.carrier_state || '', tracking: r.tracking || '', at: r.stage_at || r.started_at || '', days: daysIn(r), done, stuck: !done && (r.stage === 'failed' || daysIn(r) > stuckDays), makers: o ? arr(o.vendors) : [] }; });
+    s.shipRange = { from, to }; };
   // Safwat 1 Dec [#2, #3] (dec1-requests 4.2 / 4.3): the customers (the customer-service adapter, loaded when it is not yet) and the sales
   // of the report's period by the accounts page's own function — `range` { from, to } is the period asked (none = every day)
   FETCH.customers = async (cl, s) => { const w = root || {}; const A = w.IBCS; if (!A) return; if (A.state && A.state() === 'idle' && A.load) { try { await A.load(); } catch (e) { /* its rows stay empty */ } } s.customers = customersOf(w); };

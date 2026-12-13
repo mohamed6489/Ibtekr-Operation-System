@@ -53,6 +53,7 @@ const COLUMNS: Record<string, string[]> = {
   woo_states: ['code', 'name', 'updated_at'],
   order_tracking: ['order_id', 'company', 'tracking', 'link', 'delivery_id', 'stage', 'carrier_state', 'stage_at', 'note', 'started_at', 'finished_at', 'checked_at', 'updated_at', 'updated_by'], // 0236
   order_tracking_events: ['id', 'order_id', 'stage', 'carrier_state', 'source', 'by_member', 'at'], // 0236
+  shipping_companies: ['id', 'name', 'kind', 'logo', 'track_url', 'account', 'active', 'builtin', 'sort'], // 0237
   bosta_pickups: ['id', 'vendor_id', 'vendor_name', 'location_id', 'location_name', 'scheduled_date', 'slot', 'receiver_name', 'note', 'parcels', 'delivery_id', 'tracking', 'pickup_id', 'state', 'error', 'created_by', 'created_at', 'deliveries'], // 0144, 0145
   // 0019 (phase 4): the read-only Dokan mirrors of the accounts page
   dokan_withdrawals: ['id', 'woo_vendor_id', 'vendor_id', 'amount', 'charge', 'receivable', 'status', 'method', 'requested_at', 'synced_at', 'internal'],

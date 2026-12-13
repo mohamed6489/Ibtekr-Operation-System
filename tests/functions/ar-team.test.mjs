@@ -9,8 +9,11 @@ const TEAM = seed.items.filter((r) => r.aud === 'team' && r.kind === 'ask' && !r
 
 test('every 4c inquiry is a team inquiry of the seed, and asks a real page permission (or none: his own)', () => {
   const keys = new Set(TEAM.map((r) => r.spec.el + '.' + r.spec.d));
+  // an inquiry that came after the seed (0223): the admin adds it from the page («+ استفسار» › العنصر › نوع البيانات) — «حالة الشحن»
+  // (Safwat 13 Dec — the shipping plan's decision 21)
+  const AFTER_SEED = ['orders.ship'];
   for (const [k, spec] of Object.entries(T.TEAM_ASKS)) {
-    assert.ok(keys.has(k), k + ' is not a team inquiry');
+    assert.ok(keys.has(k) || AFTER_SEED.includes(k), k + ' is not a team inquiry');
     assert.ok(spec.perm === null || /^(orders|products|vendors|inventory|tickets|accounts|cs|hr|settings)\.view$/.test(spec.perm) || spec.perm === 'sensitive.salaries', k);
     if (spec.def && !spec.value && !spec.dyn) assert.ok(spec.modes.some((m) => m.k === spec.def), k + ' default');
   }

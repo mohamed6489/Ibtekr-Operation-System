@@ -199,6 +199,24 @@ export async function teamAnswer(deps: Deps, q: TeamQuery): Promise<TeamAnswer> 
     if (key === 'orders.shipping') x['شركة_الشحن'] = en ? 'Bosta' : 'بوسطة';
     return ok(x, oRows(O));
   }
+  if (key === 'orders.ship') {
+    const DONE = ['delivered', 'returned', 'lost', 'cancelled']; const STUCK = 3; const now = Date.parse(q.nowIso) || Date.now();
+    const cols = 'order_id, company, tracking, stage, carrier_state, stage_at, started_at, finished_at';
+    const done = DONE.includes(mode);
+    const T = done ? rows(await db.from('order_tracking').select(cols).eq('stage', mode).gte('stage_at', since(range ?? { from: addDay(q.today, -30) })).limit(MAX)).filter((t) => inP(t.stage_at))
+      : rows(await db.from('order_tracking').select(cols).is('finished_at', null).limit(MAX));
+    const daysIn = (t: Json) => { const ms = Date.parse(String(t.stage_at ?? t.started_at ?? '')); return Number.isFinite(ms) ? Math.max(0, Math.floor((now - ms) / 86400000)) : 0; };
+    const hit = T.filter((t) => (mode === 'open' ? !DONE.includes(String(t.stage)) : mode === 'stuck' ? !DONE.includes(String(t.stage)) && (String(t.stage) === 'failed' || daysIn(t) > STUCK) : String(t.stage) === mode));
+    if (!hit.length) return empty('none');
+    const O = new Map<string, Json>(); const ids = hit.map((t) => String(t.order_id));
+    for (let i = 0; i < ids.length; i += 200) for (const o of rows(await db.from('orders').select('id, number, placed_at, deleted_at').in('id', ids.slice(i, i + 200)).gte('placed_at', LIVE_FROM).is('deleted_at', null))) O.set(String(o.id), o);
+    const L = hit.filter((t) => O.has(String(t.order_id))); if (!L.length) return empty('none');
+    const cos = new Map(rows(await db.from('shipping_companies').select('id, name').limit(200)).map((c) => [String(c.id), String(c.name ?? '')]));
+    const stageW = (k: string) => { const md = (spec.modes || []).find((x: Json) => x.k === k); return md ? String(en ? md.en : md.ar) : k; };
+    return ok({ 'العدد': String(L.length), 'أرقام_الأوردرات': numsOf(L.map((t) => (O.get(String(t.order_id)) as Json).number), en), 'شركة_الشحن': topNames(L.map((t) => cos.get(String(t.company)) || String(t.company ?? '')), en, 2) },
+      [H(['رقم الأوردر', 'Order'], ['شركة الشحن', 'Company'], ['رقم التتبع', 'Tracking'], ['المرحلة', 'Stage'], ['بقالها (يوم)', 'Days in stage']),
+        ...L.map((t) => ['#' + String((O.get(String(t.order_id)) as Json).number ?? ''), cos.get(String(t.company)) || String(t.company ?? ''), String(t.tracking ?? ''), stageW(String(t.stage ?? '')), daysIn(t)])]);
+  }
   if (key === 'orders.update') {
     let nums: unknown[] = [];
     if (mode === 'new') nums = (await ordersLive(deps)).filter((o) => inP(o.placed_at)).map((o) => o.number);

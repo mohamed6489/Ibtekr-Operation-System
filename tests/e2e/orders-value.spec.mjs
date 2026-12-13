@@ -43,7 +43,7 @@ test('«القيم» in the main orders\' data types: «أكبر من» / «أص
   await pick(page, '#rq-el-0', 'الأوردرات الرئيسية');
   // «نوع البيانات»: «القيم» with the element's other types
   await f.locator('#rq-ty-0').click();
-  await expect(page.getByRole('option')).toHaveText(['حالة التأكيد', 'حالة الأوردر', 'حالة التأخير', 'القيم', 'تحديث', 'الشحن']);
+  await expect(page.getByRole('option')).toHaveText(['حالة التأكيد', 'حالة الأوردر', 'حالة التأخير', 'القيم', 'تحديث', 'الشحن', 'حالة الشحن']);
   await page.getByRole('option', { name: 'القيم', exact: true }).click();
   // «الوضع»: the two bounds; nothing to type until one is picked
   await expect(f.locator('[data-rq-num]')).toHaveCount(0);
@@ -116,6 +116,6 @@ test('a report\'s data type only: the alert\'s form does not offer «القيم�
     const rule = { name: 'قيم', element: 'orders', type: 'value', state: 'gt', roles: [], users: [], channels: ['bell'], repeat: 'once', at: '09:00' };
     return { report: C.reportTypes('orders').map((t) => t.label), alert: C.alertTypes('orders').map((t) => t.label), refused: !!(C.ruleError && C.ruleError(rule)) }; });
   expect(r.report).toContain('القيم');
-  expect(r.alert).toEqual(['حالة التأكيد', 'حالة الأوردر', 'حالة التأخير', 'تحديث', 'الشحن']);
+  expect(r.alert).toEqual(['حالة التأكيد', 'حالة الأوردر', 'حالة التأخير', 'تحديث', 'الشحن', 'حالة الشحن']);
   expect(r.refused).toBe(true);
 });

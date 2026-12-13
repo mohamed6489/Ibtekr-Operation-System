@@ -19,7 +19,7 @@ const COLUMNS: Record<string, string[]> = {
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at',
     'legal_name', 'category', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
     'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'main_categories', 'store_error', 'store_try_at', 'archived_at', 'archived_by', 'archive_reason',
-    'label', 'label_note', 'label_at', 'label_by'], // 0178
+    'label', 'label_note', 'label_at', 'label_by', 'exec_orders_max', 'exec_pieces_max'], // 0178 · 0246
   vendor_rates: ['id', 'vendor_id', 'rate', 'flat', 'since', 'set_by', 'created_at', 'commission_type'], // 0016: commission_type
   // 0001 + 0046 (phase 10, team-admin): the team's profiles, the roles, the members' HR data
   profiles: ['id', 'member_code', 'name', 'email', 'phone', 'role_id', 'level', 'title', 'dept', 'manager_id', 'status', 'twofa', 'custom_perms', 'extra_roles', 'created_at'],
@@ -134,6 +134,9 @@ const COLUMNS: Record<string, string[]> = {
   company_docs: ['id', 'name', 'type', 'doc_no', 'issued', 'expires', 'path', 'size', 'mime', 'notes', 'created_by', 'created_at', 'updated_at'],
   // 0002: the settings rows (ai-content reads the section «ai» — phase 5.3 decision 8)
   settings: ['section', 'data', 'updated_at', 'updated_by'],
+  // 0246: the makers' execution limits
+  maker_exec: ['vendor_id', 'near_at', 'paused_at', 'product_ids', 'orders', 'pieces', 'back_at', 'armed', 'resumed_at', 'resumed_by', 'updated_at'],
+  maker_exec_events: ['id', 'vendor_id', 'kind', 'orders', 'pieces', 'o_max', 'p_max', 'products', 'by', 'at'],
   // 0044 (phase 7): the inventory hub's lots and moves (woo-sync inventory_push reads them)
   inv_lots: ['id', 'reason', 'status', 'sku', 'product_id', 'name', 'vendor_id', 'order_id', 'item_id', 'ref', 'loc', 'mode', 'cost', 'condition', 'condition_note', 'note', 'since', 'closed_at', 'created_by', 'created_at', 'updated_at'],
   inv_moves: ['id', 'lot_id', 'type', 'qty', 'label', 'reason', 'ref', 'note', 'by', 'at'],

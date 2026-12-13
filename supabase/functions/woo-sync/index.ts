@@ -167,6 +167,7 @@ import { secretOf, vaultEnv } from '../_shared/secrets.js';
 import { moneyRun, trackRun } from '../_shared/bosta-track.ts';
 import { BOSTA_API, BOSTA_MAX, bostaDone, BOSTA_V0, bostaKey, deliveryOf, createdOf, foundOf, trackingOf, updateOf, zonesOf, addressInputOf, siteAddressOf, BOSTA_EGYPT, editedOf, awbPath, awbOf, AWB_MAX, locationsOf, pickupInputOf, pickupDeliveryOf, pickupBodyOf, pickupMadeOf, orderIdsOf, shapeOf as bostaShape, hookUrlOf } from '../_shared/bosta.js';
 import { isSingle, readStore, SINGLE_OFF_ACTIONS, STORE_FREE_ACTIONS, wooActive } from '../_shared/store/index.js';
+import { draftable, execRules, execStep, limitsOf, restorable, standing } from '../_shared/maker-exec.js';
 import { ConfigError, WooError, errorText, makeScrubber, wooApi } from '../_shared/woo-api.js';
 import { AR_FIELDS, BATCH_FIELDS, EDIT_FIELDS, VARIATION_FIELDS, brandNamesOf, cleanFields, editView, imageSrcs, sharedOf, toWoo, variationView, withBrandAttr } from '../_shared/woo-products.js';
 import { STUDIO_ATTRS, VARIATION_GALLERY_KEY, buildStudio, fetchSheetCsv, matchWooBrand, siteStylesOnly, styleKey, styleTerms, wooBrandIds } from '../_shared/woo-studio.js';
@@ -186,7 +187,7 @@ export type Deps = { env: Record<string, string | undefined>; fetch: typeof fetc
 type Ctx = Awaited<ReturnType<typeof writeContext>>;
 type Run = { db: Db; env: Deps['env']; woo: () => ReturnType<typeof wooApi>; ctx: () => Promise<Ctx>; kind: 'cron' | 'manual'; now: () => string; single?: boolean };
 
-const ACTIONS = ['states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
+const ACTIONS = ['exec_tick', 'exec_resume', 'states', 'categories', 'orders', 'vendors', 'products', 'all', 'push_status', 'push_vendor', 'register_webhooks', 'probe_store', 'probe_dokan', 'accounts', 'statement', 'withdraw_approve', 'withdraw_reject', 'withdraw_create', 'withdrawals', 'style_create', 'style_update', 'order_trash', 'suborder_trash', 'line_trash', 'line_qty', 'line_add', 'suborder_status', 'order_create', 'order_pay_link',
   'vendor_photo', 'vendor_store', 'product_get', 'product_save', 'products_batch', 'products_vendor', 'products_trash', 'products_restore', 'studio_upload', 'studio_media', 'category_create', 'studio_sheet', 'product_images_add', 'inventory_push', 'product_duplicate', 'carts',
   'category_get', 'category_update', 'category_delete', 'category_order', 'thumbs', 'styles', 'wp_updates', 'site_speed', 'brand_site', 'vendor_delete', 'bosta_send', 'bosta_cod', 'bosta_awb', 'bosta_locations', 'bosta_pickup', 'bosta_zones', 'order_address', 'legacy_report', 'legacy_import', 'bosta_probe', 'bosta_track'];
 // phase 5: the product actions a person runs (never the sync secret); phase 5.2: the studio's upload, a new category, a sheet link;
@@ -221,6 +222,7 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
     if (action === 'order_create' || action === 'order_pay_link') return null; // a person makes an order from the chat (phase 13 T3)
     if (action === 'vendor_photo' || action === 'vendor_store' || action === 'brand_site' || action === 'vendor_delete') return null; // a person sets a maker's photo / makes his store / his brand on the site (phase 13 decision 51; 11 Nov; 16 Nov)
     if (PRODUCT_ACTIONS.includes(action)) return null; // a person edits products, never the cron / sync secret (phase 5)
+    if (action === 'exec_resume') return null; // a person brings a maker's products back (0246); the cron only puts them to draft (exec_tick)
     if (action === 'wp_updates') return null; // a person checks the site's updates (comments decision 71)
     if (action === 'bosta_send' || action === 'bosta_awb' || action === 'bosta_locations' || action === 'bosta_pickup' || action === 'bosta_zones' || action === 'order_address') return null; // a person sends orders to Bosta, prints, asks a pickup (the owner 19 Nov; 0144) — the cron only pushes the cash that is due (bosta_cod)
     const { data, error } = await deps.db.rpc('sync_secret_matches', { candidate: secret });
@@ -278,6 +280,8 @@ async function authorize(req: Request, deps: Deps, action: string, args: Json): 
   if (action === 'vendor_photo') return (await admin()) || (await perm('vendors.edit')) ? 'member' : null;
   if (action === 'brand_site') return (await admin()) || (await perm('vendors.edit')) ? 'member' : null; // the owner 16 Nov: the maker's brand on the site
   if (action === 'vendor_delete') return (await admin()) ? 'member' : null; // the owner 16 Nov: «حذف المبتكر» — the admin only
+  // 0246 (Safwat 13 Dec): «رجّع المنتجات» after the execution limit — the people who edit a maker (or his products)
+  if (action === 'exec_resume') return (await admin()) || (await perm('vendors.edit')) || (await perm('products.edit')) ? 'member' : null;
   // the owner, 11 Nov: a maker's store on the site — the people who add a maker (the commission and the bank follow their own rules inside)
   if (action === 'vendor_store') return (await admin()) || (await perm('vendors.edit')) ? 'member' : null;
   if (action === 'push_vendor') {
@@ -3481,6 +3485,86 @@ async function archivedOrders(db: Deps['db'], ids: number[]): Promise<number[]> 
   return found;
 }
 
+// ---------------------------------------------------------------- the makers' execution limits (0246)
+
+// Safwat 13 Dec (docs/superpowers/plans/2026-12-13-maker-exec.md): every 15 minutes while «إيقاف مؤقت للمبتكر …» is on — each maker's work
+// in hand (maker_exec_counts: his «قيد التنفيذ» products' orders and pieces) against his limits; reaching either puts his published
+// products to draft on the site (each language's row by its own id — the ones that took it are kept on maker_exec), within `warn` and
+// back under by `back` are events only (notify tells the team). WOO_PUSH_ENABLED off = no pause at all (nothing told either).
+const statusBatch = async (ctx: Ctx, ids: number[], status: 'draft' | 'publish') => {
+  const ok: Json[] = [];
+  for (let i = 0; i < ids.length; i += PRODUCT_BATCH_MAX) {
+    const part = ids.slice(i, i + PRODUCT_BATCH_MAX).map((id) => ({ id, status }));
+    try { const r = (await ctx.woo.post('wc/v3/products/batch', { update: part })).data; for (const x of (isObj(r) && Array.isArray(r.update) ? r.update : [])) if (isObj(x) && !isObj(x.error) && wooId(x.id) !== null && x.status === status) ok.push(x); }
+    catch (e) { if (!(e instanceof WooError)) throw e; }
+  }
+  if (ok.length) await writeProducts(ctx, ok);
+  return ok.map((x) => wooId(x.id) as number);
+};
+
+async function execTick(run: Run) {
+  const { data: set } = await run.db.from('settings').select('data').eq('section', 'makers').maybeSingle();
+  const rules = execRules(isObj(set) && isObj(set.data) ? set.data.exec : null);
+  if (!rules.on) return json(200, { action: 'exec_tick', result: 'skipped', reason: 'off' });
+  const { data: counted, error: cErr } = await run.db.rpc('maker_exec_counts', { p_vendor: null });
+  if (cErr) return json(503, { error: 'counts' });
+  const counts = new Map((Array.isArray(counted) ? counted : []).map((x: Json) => [String(x.vendor_id), { orders: Number(x.orders) || 0, pieces: Number(x.pieces) || 0 }]));
+  const { data: rowsRaw } = await run.db.from('maker_exec').select('vendor_id, near_at, paused_at, product_ids, back_at, armed').limit(5000);
+  const rows = new Map((Array.isArray(rowsRaw) ? rowsRaw : []).map((x: Json) => [String(x.vendor_id), x]));
+  const ids = [...new Set([...counts.keys(), ...rows.keys()])];
+  if (!ids.length) return json(200, { action: 'exec_tick', result: 'ok', counts: { makers: 0 } });
+  const { data: vs } = await run.db.from('vendors').select('id, exec_orders_max, exec_pieces_max, archived_at').in('id', ids).limit(5000);
+  const V = new Map((Array.isArray(vs) ? vs : []).map((v: Json) => [String(v.id), v]));
+  const now = run.now(); const tally = { near: 0, paused: 0, back: 0, held: 0, drafted: 0 };
+  for (const vid of ids) {
+    const v = V.get(vid); if (!v || v.archived_at) continue;
+    const lim = limitsOf(rules, v); const row = rows.get(vid) ?? null;
+    const step = execStep(rules, lim, counts.get(vid) ?? { orders: 0, pieces: 0 }, row, now);
+    if (!step.patch && !step.event) continue;
+    let products = 0; const patch: Json = { ...(step.patch ?? {}), updated_at: now };
+    if (step.pause) {
+      if (!pushEnabled(run.env)) { tally.held++; continue; } // the site is not written: no pause, nothing told
+      const { data: prods } = await run.db.from('products').select('id, status').eq('vendor_id', vid).eq('status', 'publish').limit(5000);
+      const want = draftable(Array.isArray(prods) ? prods : []);
+      const done = want.length ? await statusBatch(await run.ctx(), want, 'draft') : [];
+      patch.product_ids = done; products = done.length; tally.drafted += done.length;
+    }
+    await run.db.from('maker_exec').upsert({ vendor_id: vid, ...patch }, { onConflict: 'vendor_id' });
+    if (step.event) {
+      tally[step.event as 'near' | 'paused' | 'back']++;
+      await run.db.from('maker_exec_events').insert({ vendor_id: vid, kind: step.event, orders: step.s.orders, pieces: step.s.pieces, o_max: lim.o, p_max: lim.p,
+        products: step.event === 'paused' ? products : (Array.isArray(row?.product_ids) ? row.product_ids.length : 0), at: now });
+    }
+  }
+  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'vendors', entity_id: null, action: 'exec_tick', result: 'ok', detail: tally });
+  return json(200, { action: 'exec_tick', result: 'ok', counts: tally });
+}
+
+// «رجّع المنتجات» (a person — the back alert or the maker's file): the products this system put to draft that are still draft go back to
+// published; the row clears, and when he is still at the limit no new pause until he is under it first (armed = false)
+async function execResume(run: Run, args: Json, uid: string | null) {
+  const vid = typeof args.vendor_id === 'string' && UUID.test(args.vendor_id) ? args.vendor_id : null;
+  if (!vid) return json(400, { error: 'bad_request', field: 'vendor_id' });
+  const { data: row } = await run.db.from('maker_exec').select('vendor_id, paused_at, product_ids').eq('vendor_id', vid).maybeSingle();
+  if (!isObj(row) || !row.paused_at) return json(409, { error: 'not_paused' });
+  if (!pushEnabled(run.env)) return await pushSkip(run, 'exec_resume', null, { vendor_id: vid });
+  const kept = Array.isArray(row.product_ids) ? row.product_ids.map(Number).filter((x: number) => Number.isInteger(x) && x > 0) : [];
+  const { data: prods } = kept.length ? await run.db.from('products').select('id, status').in('id', kept).limit(5000) : { data: [] };
+  const back = restorable(kept, Array.isArray(prods) ? prods : []);
+  const done = back.length ? await statusBatch(await run.ctx(), back, 'publish') : [];
+  const { data: set } = await run.db.from('settings').select('data').eq('section', 'makers').maybeSingle();
+  const rules = execRules(isObj(set) && isObj(set.data) ? set.data.exec : null);
+  const { data: v } = await run.db.from('vendors').select('id, exec_orders_max, exec_pieces_max').eq('id', vid).maybeSingle();
+  const { data: c } = await run.db.rpc('maker_exec_counts', { p_vendor: vid });
+  const cnt = Array.isArray(c) && c[0] ? { orders: Number(c[0].orders) || 0, pieces: Number(c[0].pieces) || 0 } : { orders: 0, pieces: 0 };
+  const lim = limitsOf(rules, isObj(v) ? v : null); const s = standing(rules, lim, cnt); const now = run.now();
+  await run.db.from('maker_exec').update({ paused_at: null, product_ids: [], back_at: null, near_at: null, armed: !s.reached, resumed_at: now, resumed_by: uid, updated_at: now }).eq('vendor_id', vid);
+  await run.db.from('maker_exec_events').insert({ vendor_id: vid, kind: 'resumed', orders: s.orders, pieces: s.pieces, o_max: lim.o, p_max: lim.p, products: done.length, by: uid, at: now });
+  await logSync(run.db, { kind: 'push', direction: 'out', entity: 'vendors', entity_id: vid, action: 'exec_resume', result: done.length === back.length ? 'ok' : 'error', detail: { published: done.length, kept: kept.length, wanted: back.length } });
+  await run.db.from('activity_log').insert({ actor: uid, action: 'vendor.exec.resume', entity: 'vendor', entity_id: vid, new_value: String(done.length) });
+  return json(200, { action: 'exec_resume', result: 'ok', published: done.length, skipped: kept.length - done.length, still: s.reached });
+}
+
 // ---------------------------------------------------------------- handler
 
 export async function handler(req: Request, deps: Deps): Promise<Response> {
@@ -3520,6 +3604,8 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
     ctx: () => (ctx ??= writeContext({ db: deps.db, woo: run.woo(), kind: 'sync', now: deps.now, pushEnabled: pushEnabled(deps.env) })),
   };
   try {
+    if (action === 'exec_tick') return await execTick(run);
+    if (action === 'exec_resume') { const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''; return await execResume(run, args, deps.userId && jwt ? await deps.userId(jwt) : null); }
     if (action === 'push_status') return await pushStatus(run, args);
     if (action === 'order_trash') return await orderTrash(run, args);
     if (action === 'suborder_trash') return await suborderTrash(run, args);

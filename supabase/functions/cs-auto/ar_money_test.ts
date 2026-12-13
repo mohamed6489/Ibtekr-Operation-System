@@ -32,6 +32,7 @@ function setup(perms: Record<string, string> = {}) {
       { id: 3, on_date: '2026-12-04', direction: 'deposit', category: 'المصروفات', amount: 300, voided_at: null },
       { id: 4, on_date: '2026-11-20', direction: 'withdraw', category: 'المصروفات', amount: 999, voided_at: null }, // last month
       { id: 5, on_date: '2026-12-05', direction: 'withdraw', category: 'المصروفات', amount: 700, voided_at: '2026-12-05T12:00:00Z' }, // voided
+      { id: 8, on_date: '2026-12-05', direction: 'withdraw', category: 'المصروفات', amount: 650, voided_at: null, recovered_at: '2026-12-13T10:00:00Z' }, // 0250: «مصاريف مستردة» — no expense
       { id: 6, on_date: '2026-11-10', direction: 'withdraw', category: 'الاشتراكات', amount: 1200, sub_name: 'Canva', sub_ends: '2026-12-20', voided_at: null },
       { id: 7, on_date: '2026-06-01', direction: 'withdraw', category: 'الاشتراكات', amount: 5000, sub_name: 'Shopify', sub_ends: '2026-12-15', voided_at: null },
     ],

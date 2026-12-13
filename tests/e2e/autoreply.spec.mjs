@@ -152,10 +152,11 @@ test('a member without cs.manage reads it and cannot write (no «+», the switch
   await expect(P(page)).toContainText('ردود الفريق للعرض بس — بتتعدّل من الأدمن.');
 });
 
-test('«مستني موافقة» and the KPIs from the server: an approval that reaches the member, the engine\'s runs of today; the decision waits for phase 5', async ({ page }) => {
+test('«مستني موافقة» and the KPIs from the server: an approval that reaches the member, the engine\'s runs of today; the decision on the server (phase 5 — 0248)', async ({ page }) => {
   const now = new Date().toISOString(); const later = new Date(Date.now() + 12 * 60000).toISOString();
   await boot(page, { autoreply: {
-    approvals: [{ id: 'a2227777-0000-4000-8000-000000000001', aud: 'customers', title: 'عايز ألغي الأوردر 181668', roles: ['cs'], level: 'manager', status: 'pending', timeout_at: later, created_at: now }],
+    approvals: [{ id: 'a2227777-0000-4000-8000-000000000001', aud: 'customers', title: 'عايز ألغي الأوردر 181668', roles: ['cs'], level: 'manager', status: 'pending', timeout_at: later, created_at: now },
+      { id: 'a2227777-0000-4000-8000-000000000002', aud: 'makers', title: 'عايز امسح منتجي', roles: ['vendors_followup'], level: 'manager', status: 'pending', timeout_at: later, created_at: now }],
     runs: [{ at: now, aud: 'customers', channel: 'wa1', what: 'reply', result: 'sent' }, { at: now, aud: 'customers', channel: 'wa1', what: 'ask', result: 'queued' },
       { at: now, aud: 'customers', channel: 'wa1', what: 'handoff', result: 'sent', code: 'asked' }, { at: now, aud: 'team', channel: 'wa4', what: 'reply', result: 'sent' }] } });
   await signIn(page, ADMIN); await ready(page);
@@ -166,9 +167,19 @@ test('«مستني موافقة» and the KPIs from the server: an approval that
   const card = P(page).locator('[data-ar-pend="a2227777-0000-4000-8000-000000000001"]');
   await expect(card).toContainText('عايز ألغي الأوردر 181668');
   await card.locator('[data-ar-ok]').click();
-  await expect(page.locator('.toast', { hasText: 'المرحلة 5' })).toBeVisible();
-  await expect(card).toBeVisible(); // nothing decided
-  expect(mock.ar.approvals[0].status).toBe('pending');
+  await expect(page.locator('.toast', { hasText: 'اتوافق' })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => mock.ar.approvals[0].status).toBe('approved');
+  expect(mock.ar.approvals[0].ticket_id).toBeTruthy();
+  // «رفض» asks for an optional reason, then rejects
+  const card2 = P(page).locator('[data-ar-pend="a2227777-0000-4000-8000-000000000002"]');
+  await card2.locator('[data-ar-no]').click();
+  const dlg = page.getByRole('dialog', { name: /رفض الطلب/ }); await expect(dlg).toBeVisible();
+  await dlg.locator('textarea').fill('مش هينفع دلوقتي');
+  await dlg.getByRole('button', { name: 'رفض' }).click();
+  await expect.poll(() => mock.ar.approvals[1].status).toBe('rejected');
+  expect(mock.ar.approvals[1].note).toBe('مش هينفع دلوقتي');
+  expect(mock.ar.calls.filter((x) => x.fn === 'ar_approval_decide')).toHaveLength(2);
 });
 
 test('«الإعدادات › التشغيل › الرد الآلي»: «عام» saves the hours into the row «ar» (with its stamp), the master switch stays locked; the quick replies and the templates in their tabs', async ({ page }) => {

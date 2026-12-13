@@ -83,6 +83,7 @@ import { aiSettings } from '../_shared/ai-content.js';
 import { vaultEnv } from '../_shared/secrets.js';
 import { BridgeError, magnificMcp, randomText, type Bridge, type Tokens } from './providers/magnific-mcp.ts';
 import { REF, campaignFlowNodes, creationsOf, familyOf, flowNodes, importShape, lastPageOf, lineageIds, listIdsOf, matchResults, nodeChunks, nodeDataOf, nodesOf, resolveChunk, templatePrompts, uploadedId, urlsById } from '../_shared/magnific-bridge.js';
+import { brandLine } from '../_shared/campaign-see.js';
 import { DEFAULT_SIZE, agentImagePath, aspectOf, campaignGenPath, campaignPathOk, campaignPrompt, campaignRefs, campaignTarget, campaignTargets, flowKey, mediaModelOf, SPACE_IMG, parseAgentImage, placeImage, sceneRefs, templateNotes, parseCampaign, parseCampaignEdit, pinsPrompt } from '../_shared/marketing.js';
 import { REF_HOPS, REF_PAGE_MAX, imageKind, pageImage, privateIp, refName, refUrl, tiktokCover } from '../_shared/ref-link.js';
 import '../_shared/video-tools.js';
@@ -423,6 +424,8 @@ async function create(deps: Deps, who: Who, args: Json) {
 
 // ---------------------------------------------------------------- campaign / campaign_edit (phase 9.5.1, decisions 8–9)
 
+// Safwat 13 Dec (decision 52): Ibtekr's palette from «الهوية البصرية» (settings «brand») in every campaign image prompt
+async function brandOf(deps: Deps) { try { const { data } = await deps.db.from('settings').select('data').eq('section', 'brand').maybeSingle(); return brandLine(isObj(data) ? data.data : null); } catch { return brandLine(null); } }
 // the campaign (open, not archived) whose piece is asked — its state as the page saved it (the page flushes its edits first)
 async function readCampaign(deps: Deps, id: string) {
   const { data } = await deps.db.from('mkt_campaigns').select('id, name, state, archived_at').eq('id', id).maybeSingle();
@@ -478,7 +481,7 @@ async function campaign(deps: Deps, who: Who, args: Json) {
   }
   // owner batch 2 decision 14: the picked instruction templates' text from the admin's settings (never from the page)
   const tplNotes = templateNotes((await settingsOf(deps)).rules, t.media, t.kind === 'فيديو');
-  const prompt = campaignPrompt(t, { ...inp, tplNotes, end: !!req.end });
+  const prompt = campaignPrompt(t, { ...inp, tplNotes, end: !!req.end, brand: await brandOf(deps) });
   const base = { created_by: who.uid, action: 'image', source: 'campaign', label: t.label + (req.end ? ' · صورة النهاية' : '') };
   const st = stamp(deps);
   const pathOf = (ext: string) => { const g = campaignGenPath(req.campaignId, req.piece, req.slide, st, ext, false); return req.end ? g.replace('/gen-', '/end-') : g; };
@@ -1413,7 +1416,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
     // a reference photo already on the project (an earlier send of this campaign) is not uploaded again
     const sent: Record<string, string> = {};
     if (isObj(past.sent)) for (const [k, v] of Object.entries(past.sent)) if (typeof v === 'string' && REF.test(v)) sent[k] = v;
-    const rules = icfg.rules;
+    const rules = icfg.rules; const brand = await brandOf(deps); // decision 52
     const style = styleOf(rules, 'post'); // without the «never» items about text — the campaign's image carries its headline
     let uploads = 0; const missed = new Set<string>();
     const refId = async (key: string, load: () => Promise<Ref | null>): Promise<string | null> => {
@@ -1470,7 +1473,7 @@ async function bridgeCampaign(deps: Deps, who: Who, args: Json) {
         if (id && refs.length < MAX_REFS) { refs.push(id); styleCount += 1; }
       }
       const tplNotes = templateNotes(rules, t.media, t.kind === 'فيديو');
-      const prompt = campaignPrompt(t, { useCount, styleCount, templates, tplNotes }) + style;
+      const prompt = campaignPrompt(t, { useCount, styleCount, templates, tplNotes, brand }) + style;
       // a video piece keeps its ratio itself («9:16»); an image piece a size id
       const aspect = typeof t.size === 'string' && /^\d{1,2}:\d{1,2}$/.test(t.size) ? t.size : aspectOf(sizeOf(t.size ?? '') ?? sizeOf(DEFAULT_SIZE));
       // a video scene: its clip after its image on the same flow, with the system's own clip settings (the piece's model, ratio, the scene's

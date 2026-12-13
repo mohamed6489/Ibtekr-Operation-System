@@ -27,8 +27,8 @@ test('load: the three ledgers without the voided rows (named columns), the Dokan
   const { A, stub, events } = load();
   await A.load();
   assert.equal(A.state(), 'ready');
-  assert.deepEqual(opsOf(stub.calls, 'acc_expenses').slice(0, 2), [{ op: 'select', args: ['id, on_date, direction, category, beneficiary, beneficiary_other, amount, note, sub_name, sub_is_other, sub_ends, sub_alerts, sub_note, sub_usd, sub_plan, details, staff_kind, reason, account, created_by, created_at'] }, { op: 'is', args: ['voided_at', null] }]);
-  assert.deepEqual(plain(A.rows('expenses')), [{ id: 7, date: '2026-10-20', direction: 'withdraw', category: 'الاشتراكات', beneficiaryName: 'Canva', beneficiaryIsOther: true, amount: 450, note: '', subName: 'Canva', subIsOther: false, subEnds: '2026-11-20', subAlerts: ['week'], subNote: 'سنوي', subUsd: null, subPlan: '', details: '', staffKind: '', reason: '', account: '', platform: '', source: '', createdById: ME, createdBy: 'صفوت كمال', createdAt: '2026-10-20T08:00:00Z' }]);
+  assert.deepEqual(opsOf(stub.calls, 'acc_expenses').slice(0, 2), [{ op: 'select', args: ['id, on_date, direction, category, beneficiary, beneficiary_other, amount, note, sub_name, sub_is_other, sub_ends, sub_alerts, sub_note, sub_usd, sub_plan, details, staff_kind, reason, account, created_by, created_at, recovered_at'] }, { op: 'is', args: ['voided_at', null] }]);
+  assert.deepEqual(plain(A.rows('expenses')), [{ id: 7, date: '2026-10-20', direction: 'withdraw', category: 'الاشتراكات', beneficiaryName: 'Canva', beneficiaryIsOther: true, amount: 450, note: '', subName: 'Canva', subIsOther: false, subEnds: '2026-11-20', subAlerts: ['week'], subNote: 'سنوي', subUsd: null, subPlan: '', details: '', staffKind: '', reason: '', account: '', platform: '', source: '', createdById: ME, createdBy: 'صفوت كمال', createdAt: '2026-10-20T08:00:00Z', recoveredAt: '' }]);
   assert.deepEqual(plain(A.rows('vendorMoves'))[0], { id: 3, date: '2026-10-21', direction: 'withdraw', type: 'عربون', typeName: 'عربون', vendorId: V1, vendor: 'Art Craft', amount: 700, note: '', account: '', createdById: 'u2', createdBy: 'منى حسن', createdAt: '2026-10-21T08:00:00Z', settledBy: null, settledAt: '' });
   // 0078: the settlements (the server's) and the carry of each maker's latest one
   assert.deepEqual(opsOf(stub.calls, 'acc_vendor_settlements')[0], { op: 'select', args: ['id, withdraw_id, vendor_id, amount, moves_net, carry_in, consumed, carry_out, cash, moves, source, approved_by, settled_on, created_at'] });
@@ -38,6 +38,20 @@ test('load: the three ledgers without the voided rows (named columns), the Dokan
   assert.equal(A.balances()[0].balance, 2500.5);
   assert.deepEqual(plain(A.withdrawals()[0]), { id: 501, store: 2376, vendorId: V1, amount: 1200, charge: 0, receivable: 1200, status: 'pending', method: 'bank', internal: false, at: '2026-10-25 12:00:00', syncedAt: 'x' });
   assert.ok(events.includes('ib:accounts'));
+});
+
+test('0250: a recovered expense leaves the expenses for «مصاريف مستردة»; before the migration the read goes again without the column', async () => {
+  const REC = { ...EXP, id: 9, category: 'المصروفات', details: 'عربون — Art Craft', recovered_at: '2026-12-13T10:00:00Z' };
+  const { A } = load({ responses: { acc_expenses: ok([EXP, REC]) } });
+  await A.load();
+  assert.deepEqual(A.rows('expenses').map((e) => e.id), [7]);
+  assert.deepEqual(A.rows('recovered').map((e) => [e.id, e.recoveredAt]), [[9, '2026-12-13T10:00:00Z']]);
+  let n = 0;
+  const old = load({ responses: { acc_expenses: () => (++n === 1 ? { data: null, error: { code: '42703', message: 'column acc_expenses.recovered_at does not exist' } } : ok([EXP])) } });
+  await old.A.load();
+  assert.equal(old.A.state(), 'ready'); assert.deepEqual(old.A.rows('expenses').map((e) => e.id), [7]);
+  const sel = old.stub.calls.filter((c) => c.table === 'acc_expenses' && c.op === 'select').map((c) => c.args[0]);
+  assert.ok(sel[0].endsWith(', recovered_at') && !sel[1].includes('recovered_at'));
 });
 
 test('accounts.view = N reads nothing', async () => {

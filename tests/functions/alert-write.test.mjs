@@ -66,10 +66,11 @@ test('the system\'s variables: the added ones are the rule\'s, the others that f
   const ok = parseAlertWrite({ target: 'team', rule: ORDER }, ['إجمالي_الأوردر', 'التاريخ', 'زفت', 'التليفون']);
   assert.deepEqual(ok.req.vars, C.varsOf(ORDER).concat(['إجمالي_الأوردر', 'التاريخ']), 'the added fitting ones after the card\'s — no stranger, no card variable twice');
   assert.ok(!ok.req.more.includes('إجمالي_الأوردر') && ok.req.more.includes('طريقة_الدفع') && ok.req.more.includes('المحافظة'));
-  assert.deepEqual([...ok.req.vars, ...ok.req.more].sort(), [...C.varsOf(ORDER), ...C.EXTRA_KEYS].sort(), 'every system variable fits an order alert');
+  assert.deepEqual([...ok.req.vars, ...ok.req.more].sort(), [...C.varsOf(ORDER), ...C.extrasFor(ORDER).map((x) => x.key)].sort(), 'every order variable fits an order alert');
+  assert.ok(!ok.req.more.includes('الرصيد'), 'a maker\'s variable never fits an order alert');
   const tk = parseAlertWrite({ target: 'team', rule: { name: 'طلب إجازة', element: 'tickets', type: 'kind', state: 'leave' } }, ['إجمالي_الأوردر']);
   assert.ok(!tk.req.vars.includes('إجمالي_الأوردر') && !tk.req.more.includes('إجمالي_الأوردر'), 'an order\'s variable never fits another alert');
-  assert.deepEqual(tk.req.more, ['التاريخ'], 'the day fits any alert');
+  assert.deepEqual(tk.req.more, ['التاريخ', 'نوع_الطلب', 'حالة_الطلب', 'الفريق_المسؤول', 'عمر_الطلب'], 'the day fits any alert, a request\'s own its alerts');
   const mk = parseAlertWrite({ target: 'maker', rule: MAKER }, C.EXTRA_KEYS);
   assert.deepEqual(mk.req.vars, C.MAKER_MSG_VARS); assert.deepEqual(mk.req.more, []);
   assert.deepEqual(parseAlertWrite({ target: 'team', rule: ORDER }).req.vars, C.varsOf(ORDER), 'nothing added = the card\'s only');

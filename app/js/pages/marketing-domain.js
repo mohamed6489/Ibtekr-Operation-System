@@ -61,7 +61,25 @@
     for (let i = 1; i <= m.carousel.count; i++) keep('C' + i, () => Object.assign(blank('كاروسيل'), { n: i, size: m.carousel.size, model: m.carousel.model, slides: Array.from({ length: m.carousel.slides }, (_, k) => Object.assign(blank('شريحة'), { n: k + 1 })) }));
     for (let i = 1; i <= c.extra.count; i++) keep('X' + i, () => Object.assign(blank('ملف إضافي'), { n: i, size: '1080x1080', model: c.extra.model }));
     out.forEach((p) => { if (p.kind === 'كاروسيل') { const want = m.carousel.slides; while (p.slides.length < want) p.slides.push(Object.assign(blank('شريحة'), { n: p.slides.length + 1 })); p.slides.length = want; } });
+    out.forEach((p) => inheritFiles(p, p.kind === 'بوست' ? m.post : p.kind === 'كاروسيل' ? m.carousel : p.kind === 'فيديو' ? m.video : c.extra));
     return out;
+  }
+  // Safwat 13 Dec («الفايلات اللي تترفع في تفاصيل الكامبين تيجي اوتماتيك معايا في مرحلة البناء مش تيجي فاضية»): every piece starts
+  // with its media's «فايلز أو لينكات للاستخدام» and «أمثلة للمطابقة» from «تفاصيل الكامبين», and the member changes them in «البناء».
+  // p.inh = what was copied last (its JSON) per list: a list still the same follows the details when they change; a list the member
+  // edited stays his. A piece from before (no p.inh) keeps its own files with the media's added once — the server read both. From
+  // then on the piece's lists are its references (campaignRefs / sceneRefs skip the media's when p.inh is there).
+  const fileKey = (a) => JSON.stringify(Array.isArray(a) ? a : []);
+  const fileCopy = (a) => (Array.isArray(a) ? a : []).filter((f) => f && typeof f === 'object').map((f) => Object.assign({}, f));
+  function inheritFiles(p, src) {
+    const from = src || {}; const was = p.inh && typeof p.inh === 'object' ? p.inh : null; const inh = {};
+    ['use', 'ref'].forEach((k) => {
+      const cur = fileKey(p[k]);
+      if (was ? cur === was[k] : cur === '[]') { p[k] = fileCopy(from[k]); inh[k] = fileKey(p[k]); return; }
+      if (!was) { const seen = new Set((p[k] || []).map((f) => JSON.stringify(f))); p[k] = fileCopy(p[k]).concat(fileCopy(from[k]).filter((f) => !seen.has(JSON.stringify(f)))); }
+      inh[k] = was ? was[k] : null; // the member's own: never followed again
+    });
+    p.inh = inh; return p;
   }
   // مشاهد الفيديو: المدة بتتقسم بالتساوي (ثواني صحيحة) ومجموعها = مدة الفيديو
   function splitScenes(dur, n, prev) {

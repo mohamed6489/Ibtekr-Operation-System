@@ -103,6 +103,8 @@ export const campaignPathOk = (campaignId, path) => typeof path === 'string' && 
 /** Where a generated image goes in bucket marketing: <campaign>/gen-<piece>[-cv | -s<n>]-<stamp>.<ext> (an edit: edit-…). */
 export const campaignGenPath = (campaignId, piece, slide, stamp, ext, edit) => `${campaignId}/${edit ? 'edit' : 'gen'}-${piece}${slide == null ? '' : slide < 0 ? '-cv' : '-s' + (slide + 1)}-${stamp}.${ext}`;
 
+/** A piece that took its media's files in «البناء» (W.buildPieces → p.inh): its own lists are the whole of its references. */
+export const piecesOwn = (p) => isObj(p) && isObj(p.inh);
 /**
  * The references of a target, in the order they count (MAX_REFS at most): { use } — the photos to feature (the target's uploads and
  * site products, then its piece's and its media's), and { style } — the examples to match (the uploaded examples, then the design
@@ -119,12 +121,25 @@ export function campaignRefs(t, campaignId) {
   });
   const tpls = (arr) => (Array.isArray(arr) ? arr : []).forEach((f) => { if (isObj(f) && f.t === 'tpl' && typeof f.tpl === 'string' && UUID.test(f.tpl)) add(style, { tpl: f.tpl.toLowerCase() }); });
   const own = [t.target]; if (t.target !== t.piece) own.push(t.piece);
-  own.forEach((x) => files(use, x.use, true)); files(use, t.media.use, true);
-  own.forEach((x) => files(style, x.ref, false)); files(style, t.media.ref, false);
-  own.forEach((x) => tpls(x.ref)); tpls(t.media.ref);
+  // Safwat 13 Dec: a piece that took the details' files (p.inh — W.buildPieces) holds its own lists — what the member took out in
+  // «البناء» is out; an older piece still adds its media's
+  const media = piecesOwn(t.piece) ? {} : t.media;
+  own.forEach((x) => files(use, x.use, true)); files(use, media.use, true);
+  own.forEach((x) => files(style, x.ref, false)); files(style, media.ref, false);
+  own.forEach((x) => tpls(x.ref)); tpls(media.ref);
   return { use, style };
 }
 
+/**
+ * Safwat 13 Dec («الكلام اللي يتعمل عليه الصورة يبقا مكتوب بناء علي الامثلة المرفوعة»): what the writing reads beside the campaign's
+ * words — the piece's examples to match (uploaded files and design templates, WRITE_STYLE at most) and one photo to feature (an
+ * uploaded file; a site product goes by its name in the data, not its photo). Same lists and order as the images' (campaignRefs).
+ */
+export const WRITE_STYLE = 3;
+export function writeRefs(t, campaignId) {
+  const r = campaignRefs(t, campaignId);
+  return { style: r.style.filter((x) => x.path || x.tpl).slice(0, WRITE_STYLE), use: r.use.filter((x) => x.path).slice(0, 1) };
+}
 /**
  * Video tools phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decision 54): a scene's reference images in the order they
  * count — its own («الصور المرجعية» — s.refs, the same entries as «فايلز أو لينكات»), else the video's «صور أو لينكات للاستخدام» (the
@@ -141,7 +156,7 @@ export function sceneRefs(piece, scene, media, campaignId, max) {
   });
   const sc = isObj(scene) ? scene : {};
   files(sc.refs);
-  if (!out.length) { files(isObj(piece) ? piece.use : null); files(isObj(media) ? media.use : null); }
+  if (!out.length) { files(isObj(piece) ? piece.use : null); if (!piecesOwn(piece)) files(isObj(media) ? media.use : null); }
   if (!out.length && campaignPathOk(campaignId, sc.img)) add({ path: sc.img });
   return out;
 }
@@ -366,8 +381,16 @@ export function marketingRequest(req, ctx) {
     ask = 'Write ' + whatOf(req.kind, t) + ' — in at most ' + MKT_LIM[req.kind] + ' characters, in the field text.'
       + (req.text ? '\nThe current text (write a better, different version):\n<current_text>\n' + paras(req.text, 3000) + '\n</current_text>' : '');
   }
-  const text = (rows.some(([, v]) => v) ? dataBlock(rows) + '\n\n' : '') + ask + notesText(req.notes);
-  const content = req.image ? [{ type: 'image', source: { type: 'base64', media_type: req.image.media_type, data: req.image.data } }, { type: 'text', text }] : [{ type: 'text', text }];
+  // Safwat 13 Dec: the piece's examples (and its product photo) go with the writing — the texts follow what they show
+  const imgs = req.image ? [] : (Array.isArray(ctx.images) ? ctx.images : []).filter((x) => isObj(x) && IMAGE_TYPES.includes(x.media_type) && typeof x.data === 'string').slice(0, WRITE_STYLE + 1);
+  const nStyle = imgs.filter((x) => x.role === 'style').length; const nUse = imgs.length - nStyle;
+  const descr = (Array.isArray(ctx.tplDescr) ? ctx.tplDescr : []).map((d) => line(d, 300)).filter(Boolean).slice(0, WRITE_STYLE);
+  if (descr.length) rows.push(['Design templates to match (their descriptions)', descr.join(' | ')]);
+  if (t) { const names = new Set(); [t.target, t.piece, piecesOwn(t.piece) ? null : t.media].forEach((x) => (isObj(x) && Array.isArray(x.use) ? x.use : []).forEach((f) => { if (isObj(f) && f.t === 'product' && typeof f.name === 'string' && names.size < 6) names.add(line(f.name, 120)); })); names.delete(''); if (names.size) rows.push(['Products to feature', [...names].join(' | ')]); }
+  const seen = !imgs.length ? '' : '\nThe attached images: ' + [nStyle ? (nStyle > 1 ? 'the first ' + nStyle + ' are the campaign\'s examples' : 'the first is the campaign\'s example') + ' to match — write in their spirit: the same kind and length of headline and words on the image, the tone, the angle of the idea' : '', nUse ? (nStyle ? 'the last' : 'it') + ' is the product to feature — describe what it really shows' : ''].filter(Boolean).join('; ') + '. Never copy their words as they are, and never take a price, a brand or an offer from them unless the campaign data says so.';
+  const text = (rows.some(([, v]) => v) ? dataBlock(rows) + '\n\n' : '') + ask + seen + notesText(req.notes);
+  const content = req.image ? [{ type: 'image', source: { type: 'base64', media_type: req.image.media_type, data: req.image.data } }, { type: 'text', text }]
+    : [...imgs.map((x) => ({ type: 'image', source: { type: 'base64', media_type: x.media_type, data: x.data } })), { type: 'text', text }];
   return {
     model: ctx.model, max_tokens: MAX_TOKENS, ...FALLBACK,
     system: [{ type: 'text', text: MKT_BASE, cache_control: { type: 'ephemeral' } }],

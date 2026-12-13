@@ -58,7 +58,7 @@ import { sourcesBlock, sourcesOf } from '../_shared/agent-sources.js';
 import { OPEN as TEAM_OPEN, teamBlock, teamSummary } from '../_shared/agent-team.js';
 import { cleanKbRewrite, kbRewriteRequest, parseKbRewrite } from '../_shared/agent-kb.js';
 import { alertWriteRequest, cleanAlertWrite, parseAlertWrite } from '../_shared/alert-write.js';
-import { AGENT_HISTORY, REQ_RULE, agentHistory, agentRequest, agentTitle, buyerRequest, campaignTarget, cleanAgent, cleanBuyer, cleanMarketing, marketingRequest, parseAgent, parseBuyer, parseMarketing, STOPS_KEY, stoppedIn, templateNotes } from '../_shared/marketing.js';
+import { AGENT_HISTORY, REQ_RULE, agentHistory, agentRequest, agentTitle, buyerRequest, campaignTarget, cleanAgent, cleanBuyer, cleanMarketing, marketingRequest, parseAgent, parseBuyer, parseMarketing, STOPS_KEY, stoppedIn, templateNotes, writeRefs } from '../_shared/marketing.js';
 import { SUGGEST_DAYS, buyerRules, windowOf } from '../_shared/mkt-ads.js';
 import { cleanScenes, scenesRequest } from '../_shared/mkt-video.js';
 import { SEARCH_USD, TREND_CONTINUES, cleanTrends, parseTrends, readTrends, searchCount, searchError, searchResults, trendRowV1, trendSources, trendTags, trendsRequest, trendsText } from '../_shared/mkt-trends.js';
@@ -404,6 +404,35 @@ async function alertWrite(deps: Deps, uid: string, args: Json) {
 
 // ---------------------------------------------------------------- marketing (phase 9.5.1, decision 10)
 
+// Safwat 13 Dec: the piece's examples to match and its product photo for the writing (writeRefs) — files of bucket «marketing» only
+// (the campaign's folder, the templates'), each at most MAX_PHOTO_BYTES, its type from its first bytes. One unreadable = left out.
+const sniff = (b: Uint8Array) => (b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg'
+  : b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45 ? 'image/webp' : null);
+async function mktImage(db: Db, path: string) {
+  try {
+    const { data, error } = await db.storage.from('marketing').download(path);
+    if (error || !data) return null;
+    const bytes = new Uint8Array(await data.arrayBuffer()); const type = bytes.length > 12 ? sniff(bytes) : null;
+    if (!type || bytes.length > MAX_PHOTO_BYTES) return null;
+    return { media_type: type, data: base64(bytes) };
+  } catch { return null; }
+}
+async function campaignImages(db: Db, campaignId: string, target: Json) {
+  const r = writeRefs(target, campaignId); const images: Json[] = []; const tplDescr: string[] = [];
+  for (const x of r.style) {
+    let path: string | null = x.path ?? null;
+    if (x.tpl) {
+      const { data: tp } = await db.from('mkt_templates').select('image, descr, deleted_at').eq('id', x.tpl).maybeSingle();
+      if (!isObj(tp) || tp.deleted_at) continue;
+      if (typeof tp.descr === 'string' && tp.descr.trim()) tplDescr.push(tp.descr);
+      path = typeof tp.image === 'string' && /^templates\/[A-Za-z0-9._-]{1,120}$/.test(tp.image) ? tp.image : null;
+    }
+    const img = path ? await mktImage(db, path) : null; if (img) images.push({ ...img, role: 'style' });
+  }
+  for (const x of r.use) { const img = await mktImage(db, x.path); if (img) images.push({ ...img, role: 'use' }); }
+  return { images, tplDescr };
+}
+
 async function marketing(deps: Deps, uid: string, args: Json) {
   const parsed = parseMarketing(args);
   if ('error' in parsed) return json(400, parsed);
@@ -436,7 +465,8 @@ async function marketing(deps: Deps, uid: string, args: Json) {
   const cfg = await configOf(deps, 'marketing', req.task === 'rewrite' ? 'rewrite' : 'marketing');
   const base = { created_by: uid, action: 'marketing', source: req.task === 'describe' ? 'template' : req.campaignId ? 'campaign' : 'post', label: line(target && req.piece ? target.label : req.task, 200) };
   const tplNotes = target ? templateNotes(cfg.rules, target.media, target.kind === 'فيديو') : ''; // owner batch 2 decision 14
-  return await runAi(deps, base, cfg, marketingRequest(req, { model: cfg.model, effort: cfg.effort, target, tplNotes }), (answer) => cleanMarketing(answer, req, target));
+  const seen = target && req.piece && req.campaignId ? await campaignImages(deps.db, req.campaignId, target) : { images: [], tplDescr: [] };
+  return await runAi(deps, base, cfg, marketingRequest(req, { model: cfg.model, effort: cfg.effort, target, tplNotes, ...seen }), (answer) => cleanMarketing(answer, req, target));
 }
 
 // ---------------------------------------------------------------- the media buyer's chat (phase 9.5.4, decision 53)

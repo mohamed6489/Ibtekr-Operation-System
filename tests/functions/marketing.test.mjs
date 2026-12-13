@@ -378,3 +378,27 @@ test('decision 63 — the Space as an image model: campaignTargets with a rule (
   const c = W.defaults(); c.media.post.count = 2; c.media.post.model = 'space'; c.media.carousel.count = 1;
   assert.equal(W.estimate(c, [{ id: 'seedream-5-pro', credits: 75 }]), (1 + c.media.carousel.slides) * 75, 'only the carousel on Seedream counts');
 });
+
+test('Safwat 13 Dec: a piece with its own files (inh) leaves the media\'s out; the writing gets the examples and the product photo', async () => {
+  const { writeRefs, piecesOwn, sceneRefs } = await import('../../supabase/functions/_shared/marketing.js');
+  const s = state(); const p = s.pieces[0];
+  assert.equal(piecesOwn(p), false);
+  p.inh = { use: '[]', ref: '[]' }; p.use = []; p.ref = [];
+  assert.deepEqual(campaignRefs(campaignTarget(s, 'P1', null), C), { use: [], style: [] }); // the member took them out in «البناء»
+  p.use = [{ t: 'file', path: C + '/up-logo.png' }, { t: 'product', id: 4001, name: 'Cushion' }]; p.ref = [{ t: 'file', path: C + '/up-ex.jpg' }, { t: 'tpl', tpl: T1 }];
+  const t = campaignTarget(s, 'P1', null);
+  assert.deepEqual(writeRefs(t, C), { style: [{ path: C + '/up-ex.jpg' }, { tpl: T1 }], use: [{ path: C + '/up-logo.png' }] });
+  const req = parseMarketing({ task: 'fill', campaign_id: C, piece: 'P1' }).req;
+  const img = (role) => ({ media_type: 'image/png', data: 'A'.repeat(200), role });
+  const r = marketingRequest(req, { model: 'm', effort: 'low', target: t, images: [img('style'), img('style'), img('use')], tplDescr: ['قالب بعنوان كبير فوق'] });
+  const content = r.messages[0].content; assert.equal(content.filter((b) => b.type === 'image').length, 3); assert.equal(content.at(-1).type, 'text');
+  const text = content.at(-1).text;
+  assert.ok(text.includes("the first 2 are the campaign's examples to match")); assert.ok(text.includes('the last is the product to feature'));
+  assert.ok(text.includes('Design templates to match (their descriptions): قالب بعنوان كبير فوق')); assert.ok(text.includes('Products to feature: Cushion'));
+  assert.ok(!('role' in content[0].source)); // only the image goes to the model
+  // no images = the same request as before
+  assert.equal(marketingRequest(req, { model: 'm', effort: 'low', target: t }).messages[0].content.length, 1);
+  // a video scene: the piece's own list only when it holds its files
+  const vp = { use: [], inh: { use: '[]' } }; assert.deepEqual(sceneRefs(vp, {}, { use: [{ t: 'file', path: C + '/up-logo.png' }] }, C, 3), []);
+  assert.deepEqual(sceneRefs({ use: [] }, {}, { use: [{ t: 'file', path: C + '/up-logo.png' }] }, C, 3), [{ path: C + '/up-logo.png' }]);
+});

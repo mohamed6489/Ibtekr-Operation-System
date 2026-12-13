@@ -571,3 +571,25 @@ test('Safwat 7 Dec: camClash — another camera named in a scene\'s description 
   assert.equal(W.camClash('', 'ثابتة'), null);
   assert.equal(W.camClash('زوم', 'كاميرا مش معروفة'), null);
 });
+
+test('Safwat 13 Dec: «البناء» pieces start with the details\' files, follow them while untouched, keep the member\'s edits', () => {
+  const c = old(); c.media.post.count = 1; c.media.carousel.count = 1; c.extra.count = 1;
+  const F1 = { t: 'file', name: 'logo', path: 'cid/up-logo.png' }; const E1 = { t: 'file', name: 'مثال', path: 'cid/up-ex.jpg' };
+  c.media.post.use = [F1]; c.media.post.ref = [E1]; c.media.carousel.ref = [{ t: 'tpl', name: 'قالب: أ', tpl: 't1' }]; c.extra.use = [F1];
+  const ps = W.buildPieces(c, []);
+  const p1 = ps.find((p) => p.id === 'P1'); const c1 = ps.find((p) => p.id === 'C1'); const x1 = ps.find((p) => p.id === 'X1');
+  assert.deepEqual(plain(p1.use), [F1]); assert.deepEqual(plain(p1.ref), [E1]); assert.notEqual(p1.use, c.media.post.use); assert.notEqual(p1.use[0], F1); // copies
+  assert.deepEqual(plain(c1.ref), [{ t: 'tpl', name: 'قالب: أ', tpl: 't1' }]); assert.deepEqual(plain(c1.use), []); assert.deepEqual(plain(x1.use), [F1]);
+  assert.ok(p1.inh && typeof p1.inh.use === 'string');
+  // a file added in the details later reaches an untouched list …
+  const F2 = { t: 'product', id: 7, name: 'Cushion' }; c.media.post.use.push(F2);
+  let again = W.buildPieces(c, ps); assert.deepEqual(plain(again.find((p) => p.id === 'P1').use), [F1, F2]);
+  // … the member's own list stays his
+  const q = again.find((p) => p.id === 'P1'); q.ref.splice(0, 1); c.media.post.ref.push({ t: 'file', name: 'مثال 2', path: 'cid/up-ex2.jpg' });
+  again = W.buildPieces(c, again); assert.deepEqual(plain(again.find((p) => p.id === 'P1').ref), []);
+  c.media.post.use = [F1]; again = W.buildPieces(c, again); assert.deepEqual(plain(again.find((p) => p.id === 'P1').use), [F1]); // use still followed
+  // a piece from before (no inh): its own files + the media's, once
+  const was = { id: 'P1', kind: 'بوست', n: 1, use: [F2], ref: [] };
+  const [o] = W.buildPieces(Object.assign(old(), { media: Object.assign(old().media, { post: Object.assign(old().media.post, { count: 1, use: [F1], ref: [] }), carousel: Object.assign(old().media.carousel, { count: 0 }) }) }), [was]);
+  assert.deepEqual(plain(o.use), [F2, F1]); assert.equal(o.inh.use, null);
+});

@@ -4924,6 +4924,9 @@
       const G = VD.EDIT_GROUPS[g]; const f = { name: v.name, legalName: v.legalName || '', categories: (v.categories || []).slice(), aliases: v.aliases.join('، '), status: v.status, phone: v.phone, altPhone: v.altPhone || '', email: v.email || '', contactName: v.contactName || '', addressParts: VD.cleanAddressParts(v.addressParts), social: Object.assign({}, VD.cleanSocial(v.social)), storeUrl: v.storeUrl || '', leadDays: String(v.leadDays), depositPolicy: v.depositPolicy || '', notes: v.notes || '', rate: v.rate == null ? '' : String(v.rate), flat: v.rateFlat == null ? '' : String(v.rateFlat), since: VTODAY(),
         // plan 3.4: the commission type and the figures set by hand per category ({ id: { rate, flat } } as typed)
         ctype: v.commissionType === 'category_based' ? 'category_based' : 'fixed', cat: Object.fromEntries((v.categoryRates || []).map((c) => [c.wooCategoryId, { rate: String(c.rate), flat: c.flat == null ? '' : String(c.flat) }])) };
+      // 0246 (Safwat 13 Dec): the maker's own execution limits — empty = the default of «قواعد التنفيذ»
+      const MX = window.IBMakerExec; const mx = MX && MX.ready() ? MX.of(v.id) : null; const mxR = MX ? MX.rules() : null;
+      f.exOrders = mx && mx.own.o != null ? String(mx.own.o) : ''; f.exPieces = mx && mx.own.p != null ? String(mx.own.p) : ''; const exWas = f.exOrders + '|' + f.exPieces;
       const catOrig = JSON.parse(JSON.stringify(f.cat)); const openCats = new Set();
       let errs = {}; let m = null;
       const txt = (fid, label, key, opts = {}) => U.TextInput(Object.assign({ id: fid, label, value: f[key], error: errs[key], onInput: (x) => { f[key] = x; } }, opts));
@@ -4954,6 +4957,8 @@
           vstore.canRate() && f.ctype === 'category_based' ? catEditor() : null,
           vstore.canRate() ? U.InlineNote({ kind: 'warning', children: 'لو غيّرت العمولة: بتنطبق على الأوردرات الجديدة بس — الأوردرات القديمة بتفضل بنسبتها.' + (synced ? ' والعمولة بتتبعت للموقع مع الحفظ.' : '') }) : null,
           two(txt('g-lead', 'مدة التجهيز المتفق عليها (أيام)', 'leadDays', { required: true, inputmode: 'numeric', help: 'بتغذي قاعدة التأخير' }), txt('g-dep', 'سياسة العربون', 'depositPolicy')),
+          mx && MX.canEdit() ? two(txt('g-exo', 'الحد الأقصى للأوردرات قيد التنفيذ', 'exOrders', { inputmode: 'numeric', placeholder: String(mxR.orders), error: errs.exOrders, help: 'فاضي = الافتراضي (' + mxR.orders + ') من «إعدادات المبتكرين › قواعد التنفيذ»' }),
+            txt('g-exp', 'الحد الأقصى للقطع قيد التنفيذ', 'exPieces', { inputmode: 'numeric', placeholder: String(mxR.pieces), error: errs.exPieces, help: 'فاضي = الافتراضي (' + mxR.pieces + ')' })) : null,
           U.Textarea({ id: 'g-notes', label: 'ملاحظات الاتفاق', value: f.notes, onInput: (x) => { f.notes = x; } })] };
       const body = () => groups[g]().filter(Boolean).concat(errs._form ? U.InlineNote({ kind: 'error', children: errs._form }) : U.InlineNote({ children: 'التعديل بيتسجل في سجل النشاط باسمك.' }));
       function save() {
@@ -4980,12 +4985,31 @@
             if (cats.length) rateChanged = true;
           }
         }
+        const exChanged = g === 'terms' && mx && MX.canEdit() && (f.exOrders.trim() + '|' + f.exPieces.trim()) !== exWas;
+        if (exChanged) { const okN = (x) => { const t = String(x).trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)); return t === '' || (/^\d+$/.test(t) && Number(t) >= 1 && Number(t) <= 999); };
+          if (!okN(f.exOrders)) errs.exOrders = 'رقم من 1 لـ 999 أو فاضي'; if (!okN(f.exPieces)) errs.exPieces = 'رقم من 1 لـ 999 أو فاضي'; }
         if (Object.keys(errs).length) { errs._form = errs._cats || 'راجع الحقول المعلّمة بالأحمر'; m.setBody(...body()); const bad = m.el.querySelector('[aria-invalid=true]'); if (bad) bad.focus(); return; }
         m.close();
+        if (exChanged) MX.setLimits(id, f.exOrders, f.exPieces).then((r) => { if (!r.ok) vnotify('error', r.message || 'الحد الأقصى للتنفيذ مااتحفظش'); else draw(); });
         act(() => { vstore.update(id, VD.groupPatch(g, f), vstore.actor()); if (rateChanged) vstore.setCommission(id, { type: f.ctype, rate: Number(f.rate.trim().replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))), flat, categories: f.ctype === 'category_based' ? cats : [] }, vstore.actor()); }, 'اتحفظت ' + G.title + '.');
       }
       m = U.Modal({ title: G.title + ' — ' + v.name, body: body(), footer: [Button({ type: 'primary', label: 'حفظ', onClick: save }), Button({ label: 'إلغاء', onClick: () => m.close() })] });
       const first = m.el && m.el.querySelector('input'); if (first) first.focus();
+    }
+    // 0246 (Safwat 13 Dec): the maker's execution limits in «الاتفاق التجاري» — his limits (his own or the default), his work in hand now,
+    // and when his products are put to draft «رجّع المنتجات» (woo-sync exec_resume — the products this system put to draft only)
+    function execRows(v) {
+      const MX = window.IBMakerExec; if (!MX || !MX.ready()) return [];
+      const x = MX.of(v.id); const R0 = MX.rules();
+      const lim = num(x.o + ' أوردر · ' + x.p + ' قطعة' + (x.own.o == null && x.own.p == null ? ' (الافتراضي)' : ''));
+      const rows = [U.InfoRow({ label: 'الحد الأقصى للتنفيذ', value: h('span', { 'data-exec-limit': '' }, lim) }),
+        U.InfoRow({ label: 'قيد التنفيذ دلوقتي', value: h('span', { 'data-exec-now': '' }, num(x.orders + ' أوردر · ' + x.pieces + ' قطعة'), !R0.on ? h('span', { class: 't-small help' }, ' — الإيقاف المؤقت مقفول من الإعدادات') : null) })];
+      if (x.paused) rows.push(U.InfoRow({ label: 'منتجاته على الموقع', value: h('span', { class: 'acts-inline start', 'data-exec-paused': '' }, window.IBKit.Tag('error', 'مقفولة — وصل للحد' + (x.products ? ' (' + x.products + ' منتج)' : '')),
+        MX.canResume() ? Button({ type: 'text', size: 'sm', icon: 'undo', label: 'رجّع المنتجات', attrs: { 'data-exec-resume': '' }, onClick: async (e) => {
+          const b = e.currentTarget; b.disabled = true; const r = await MX.resume(v.id);
+          if (r.ok) vnotify('success', r.published ? 'رجع ' + r.published + ' منتج منشور' + (r.still ? ' — ولسه عند الحد، فمش هيتقفل تاني لحد ما شغله يقل' : '') : 'مفيش منتجات كانت مستنية'); else { b.disabled = false; vnotify('error', r.message); }
+          draw(); } }) : null) }));
+      return rows;
     }
     const editBtn = (v, g) => (vstore.canEdit() ? Button({ type: 'text', size: 'sm', label: 'تعديل', attrs: { 'aria-label': 'تعديل ' + VD.EDIT_GROUPS[g].title, 'data-edit': g }, onClick: () => editGroup(v, g) }) : null);
     // phase 3.5 (plan decision 6): every Dokan field; «حفظ» validates and opens a confirmation of its own — only «أيوه، غيّر الحساب
@@ -5326,7 +5350,7 @@
             // phase 3.3 (decision 6 a): the store owner's name, the address from its parts (the typed text of a maker without parts), the social links, the sync lines
             U.InfoRow({ label: 'اسم صاحب المتجر', value: v.contactName }), U.InfoRow({ label: 'العنوان (الاستلام)', value: VD.addressText(v.addressParts) || v.address }), addressExtra(v), U.InfoRow({ label: 'سوشيال', value: socialLinks(v) }), U.InfoRow({ label: 'صفحة المتجر', value: v.storeUrl, copy: true, onCopy: copy }), ...syncRows(v)),
           loginSection(),
-          section('الاتفاق التجاري', editBtn(v, 'terms'), U.InfoRow({ label: 'نسبة إبتكر', value: !canRate ? '—' : v.rate == null ? 'لسه مفيش نسبة متسجلة' : num((v.commissionType === 'category_based' ? 'حسب الفئة — الفئات اللي مالهاش رقم ' : '') + v.rate + '% (على الأوردرات الجديدة فقط)' + (v.rateFlat != null && v.rateFlat > 0 ? ' + ' + D.formatMoney(v.rateFlat) + ' ج.م رسوم ثابتة' : '')) }), U.InfoRow({ label: 'مدة التجهيز المتفق عليها', value: num(v.leadDays + ' أيام') }), U.InfoRow({ label: 'سياسة العربون', value: v.depositPolicy }), U.InfoRow({ label: 'ملاحظات الاتفاق', value: v.notes }), canRate && v.rateHistory.length > 1 ? U.InfoRow({ label: 'سجل النسبة', value: num(v.rateHistory.map((x) => x.rate + '% من ' + D.formatDateNumeric(x.since)).join(' ← ')) }) : null,
+          section('الاتفاق التجاري', editBtn(v, 'terms'), U.InfoRow({ label: 'نسبة إبتكر', value: !canRate ? '—' : v.rate == null ? 'لسه مفيش نسبة متسجلة' : num((v.commissionType === 'category_based' ? 'حسب الفئة — الفئات اللي مالهاش رقم ' : '') + v.rate + '% (على الأوردرات الجديدة فقط)' + (v.rateFlat != null && v.rateFlat > 0 ? ' + ' + D.formatMoney(v.rateFlat) + ' ج.م رسوم ثابتة' : '')) }), U.InfoRow({ label: 'مدة التجهيز المتفق عليها', value: num(v.leadDays + ' أيام') }), ...execRows(v), U.InfoRow({ label: 'سياسة العربون', value: v.depositPolicy }), U.InfoRow({ label: 'ملاحظات الاتفاق', value: v.notes }), canRate && v.rateHistory.length > 1 ? U.InfoRow({ label: 'سجل النسبة', value: num(v.rateHistory.map((x) => x.rate + '% من ' + D.formatDateNumeric(x.since)).join(' ← ')) }) : null,
             ...categoryRatesBlock(v)),
           brandsSection(v),
           section('العقد', null, U.ContractCard({ status: cstat, title: cstat === 'missing' ? 'العقد غير مرفوع' : cstat === 'expired' ? 'العقد منتهي' : cstat === 'expiring' ? 'العقد بينتهي خلال 30 يوم' : 'عقد التعاون',

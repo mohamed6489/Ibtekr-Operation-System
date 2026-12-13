@@ -3768,3 +3768,8 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. **ادمج** (الكلمات في `AR_WHY`).
 3. **اتأكد:** المفتاح الرئيسي لسه `live: false` (`select data->'live', data->'liveFor', data->'chans' from settings where section = 'ar';`)؛ وبعد أول tick لـ `cs-auto` الرد فيه `arHeld` بأصفار.
 4. **الرجوع:** revert وانشر الخمسة — الصفوف `held` / `cap` اللي اتكتبت بتفضل من غير إرسال (النسخة القديمة مابتقراهاش)، وتتعلّم بالإيد لو لزم.
+
+#### 2.7.278 «وقت عمل مخصص» بأكتر من وقت (صفوت 13 ديسمبر — `docs/superpowers/plans/2026-12-13-money-totals.md` القرار 4؛ `0251`)
+1. طبّق `0251_hr_schedule_slots.sql` (دوال بس: `hr_schedule_entry` · `hr_schedule_slots` · `hr_day_minutes_base` · `hr_day_minutes_on` لـ `service_role`، و`hr_day_minutes` بمتوسط الأسبوع، و`hr_clock_out` على وقت يوم الجلسة).
+2. ادمج — الصفحة بتتنشر مع `main`. من غير `0251` الصفحة شغّالة والسيرفر بيقرا أول وقت بس (زي قبل).
+3. `rls-live` لـ `rls_hr_schedule_slots`.

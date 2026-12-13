@@ -274,15 +274,21 @@
   // uid given = that member's days (the header clock passes the signed-in member); none = the settings' days (the team calendar)
   const isWorkDay = (d, uid) => { const x = d instanceof Date ? d : new Date(String(d).slice(0, 10) + 'T12:00:00'); const iso = x.getDay() === 0 ? 7 : x.getDay(); return (uid ? workDaysOf(uid) : workDays()).includes(iso); };
   const dayDivisor = () => { const n = Number(settings().dayDivisor); return Number.isInteger(n) && n >= 20 && n <= 31 ? n : 24; };
-  function scheduleOf(uid) {
+  // 0251 (Safwat 13 Dec): a custom time may hold several times, each on its own days (entry.slots — two or more); the day's own time
+  // is the one holding its weekday (`day` = YYYY-MM-DD, today by default), else the first — the same rule as hr_day_minutes_on
+  const slotsOf = (x) => (x && Array.isArray(x.slots) ? x.slots.filter((t) => t && span(t.from, t.to) != null && cleanDays(t.days).length).map((t) => ({ from: t.from, to: t.to, days: cleanDays(t.days) })) : []);
+  const isoOf = (day) => { const x = new Date(String(day || today()).slice(0, 10) + 'T12:00:00Z'); const g = x.getUTCDay(); return g === 0 ? 7 : g; };
+  const pickSlot = (x, kind, uid, day) => { const L = slotsOf(x); const base = { from: x.from, to: x.to, kind, days: workDaysOf(uid) };
+    if (L.length < 2) return base; const t = L.find((y) => y.days.includes(isoOf(day))); return Object.assign(base, t ? { from: t.from, to: t.to } : {}, { slots: L }); };
+  function scheduleOf(uid, day) {
     const st0 = settings(); const sc = st0.schedules && typeof st0.schedules === 'object' ? st0.schedules : {};
-    const m = uid && sc.member && sc.member[uid]; if (m && span(m.from, m.to) != null) return { from: m.from, to: m.to, kind: 'member', days: workDaysOf(uid) };
+    const m = uid && sc.member && sc.member[uid]; if (m && span(m.from, m.to) != null) return pickSlot(m, 'member', uid, day);
     const who = uid ? members().find((x) => x.uid === uid) : null; const g = who && who.roleId && sc.role && sc.role[who.roleId]; // 0092: the role (the departments are out)
-    if (g && span(g.from, g.to) != null) return { from: g.from, to: g.to, kind: 'role', days: workDaysOf(uid) };
+    if (g && span(g.from, g.to) != null) return pickSlot(g, 'role', uid, day);
     if (span(st0.workFrom, st0.workTo) != null) return { from: st0.workFrom, to: st0.workTo, kind: 'general', days: workDaysOf(uid) };
     return { from: '09:00', to: '17:00', kind: 'general', days: workDaysOf(uid) };
   }
-  const dayMinutes = (uid) => { const s0 = scheduleOf(uid === undefined ? myUid() : uid); return span(s0.from, s0.to) || 480; };
+  const dayMinutes = (uid, day) => { const s0 = scheduleOf(uid === undefined ? myUid() : uid, day); return span(s0.from, s0.to) || 480; };
 
   async function load() {
     const cl = c(); const uid = myUid(); if (!cl || !uid) return { ok: false, reason: 'network' };

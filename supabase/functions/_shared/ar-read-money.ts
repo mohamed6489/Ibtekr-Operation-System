@@ -82,7 +82,9 @@ export async function moneyAnswer(deps: Deps, q: { text: string; en: boolean; to
   }
   if (h.key === 'accounts.expenses' || h.key === 'accounts.ads') {
     // 0250: an expense that came back from a maker («مصاريف مستردة») is no expense
-    const E = (await pages(() => db.from('acc_expenses').select('category, direction, amount, on_date').is('voided_at', null).is('recovered_at', null).gte('on_date', r!.from).lte('on_date', r!.to)))
+    // (before 0250 the column is not there: the read goes on without it — never an empty «no expenses»)
+    const rec = !(await db.from('acc_expenses').select('recovered_at').limit(1)).error;
+    const E = (await pages(() => { const q = db.from('acc_expenses').select('category, direction, amount, on_date').is('voided_at', null); return (rec ? q.is('recovered_at', null) : q).gte('on_date', r!.from).lte('on_date', r!.to); }))
       .filter((e) => h.perm === 'F' || String(e.category) !== 'المرتبات'); // P = without the salaries, as the page
     // the platforms' daily spend (0153 — the accounts page shows it as «الإعلانات» by itself)
     const ads = await pages(() => db.from('mkt_ad_stats').select('platform, spend, day').eq('level', 'campaign').gte('day', r!.from).lte('day', r!.to));

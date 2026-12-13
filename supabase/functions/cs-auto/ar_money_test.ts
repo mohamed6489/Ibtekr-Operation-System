@@ -20,7 +20,7 @@ function setup(perms: Record<string, string> = {}) {
     settings: [{ section: 'ar', data: AR }, { section: 'cs', data: { auto: { daily: { wa1: 250, wa2: 150 } } } }, { section: 'general', data: { week: 'السبت' } },
       { section: 'hr', data: { payDay: 25 } }, { section: 'lists', data: {} }],
     cs_channels: [{ id: 'wa4', name: 'واتساب الفريق', audience: 'team', kind: 'qr', status: 'connected', cap_per_day: 200 }],
-    profiles: [{ id: ME, name: 'سارة علي', role_id: 'accounts', extra_roles: [], level: 'employee', manager_id: BOSS, status: 'active' },
+    profiles: [{ id: ME, name: 'سارة علي', phone: '01011112222', role_id: 'accounts', extra_roles: [], level: 'employee', manager_id: BOSS, status: 'active' },
       { id: BOSS, name: 'أحمد', role_id: 'accounts', extra_roles: [], level: 'manager', manager_id: null, status: 'active' }],
     roles: [{ id: 'accounts', name: 'الحسابات' }],
     cs_conversations: [{ id: TC, seg: 'team', platform: 'whatsapp', channel: 'wa4', member_id: ME, external_id: '201011112222', status: 'مستنية ردنا', last_in_at: NOW }],

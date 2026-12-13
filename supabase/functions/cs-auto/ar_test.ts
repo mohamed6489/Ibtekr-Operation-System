@@ -177,7 +177,7 @@ Deno.test('liveFor makers: a maker on the makers\' QR number gets the welcome (a
   const db = fakeDb({
     settings: [{ section: 'ar', data: { ...AR(false), liveFor: ['makers'] } }, { section: 'cs', data: { auto: { daily: { wa1: 250, wa2: 150 } } } }],
     cs_channels: [{ id: 'wa1', name: 'واتساب 1', audience: 'customers', kind: 'meta', status: 'connected' }, { id: 'wa2', name: 'واتساب المبتكرين', audience: 'vendors', kind: 'qr', status: 'connected' }],
-    vendors: [{ id: V, name: 'ورشة النول' }],
+    vendors: [{ id: V, name: 'ورشة النول', phone: '01099900011' }],
     cs_customers: [{ id: CUST, phone: '01012345678', name: 'نهى عبد الرحمن', consent: true, auto_consent: true, created_from: 'orders' }],
     cs_conversations: [{ id: MCONV, seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: V, external_id: '201099900011', status: 'مستنية ردنا', last_in_at: NOW },
       { id: CONV, seg: 'customers', platform: 'whatsapp', channel: 'wa1', customer_id: CUST, external_id: '01012345678', status: 'جديدة', last_in_at: NOW }],
@@ -214,7 +214,7 @@ function setupMaker(more: Record<string, any[]> = {}) {
   const db = fakeDb({
     settings: [{ section: 'ar', data: { ...AR(false), liveFor: ['makers'] } }, { section: 'cs', data: { auto: { daily: { wa2: 150 } } } }, { section: 'payments', data: { payout: { days: [1, 16] } } }],
     cs_channels: [{ id: 'wa2', name: 'واتساب المبتكرين', audience: 'vendors', kind: 'qr', status: 'connected' }],
-    vendors: [{ id: MV, name: 'ورشة النول', lead_days: 7 }, { id: OTHER, name: 'غيره', lead_days: 7 }],
+    vendors: [{ id: MV, name: 'ورشة النول', lead_days: 7, phone: '01099900011' }, { id: OTHER, name: 'غيره', lead_days: 7 }],
     cs_conversations: [{ id: MC, seg: 'vendors', platform: 'whatsapp', channel: 'wa2', vendor_id: MV, external_id: '201099900011', status: 'مستنية ردنا', last_in_at: NOW }],
     cs_messages: [{ id: '00000000-0000-4000-8000-0000000000f8', conversation_id: MC, kind: 'in', text: 'قبلها', created_at: '2026-12-06T09:00:00.000Z' }],
     notif_ext_out: [],

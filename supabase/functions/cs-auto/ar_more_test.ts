@@ -28,7 +28,7 @@ function setup(o: { perm?: Record<string, string>; agent?: boolean; convs?: any[
     settings: [{ section: 'ar', data: AR }, { section: 'cs', data: { sla_late_min: 60, auto: { daily: { wa1: 250, wa2: 150 } } } }, { section: 'general', data: { week: 'السبت' } },
       { section: 'integrations', data: { paused: { ads_tiktok: '2026-12-20T10:00:00Z', openai: '2026-12-01T10:00:00Z' } } }],
     cs_channels: [{ id: 'wa4', name: 'واتساب الفريق', audience: 'team', kind: 'qr', status: 'connected', cap_per_day: 200 }],
-    profiles: [{ id: ME, name: 'منى', role_id: 'cs', extra_roles: [], level: 'manager', manager_id: null, status: 'active' },
+    profiles: [{ id: ME, name: 'منى', phone: '01011114444', role_id: 'cs', extra_roles: [], level: 'manager', manager_id: null, status: 'active' },
       { id: HIM, name: 'كريم', role_id: 'cs', extra_roles: [], level: 'employee', manager_id: ME, status: 'active' },
       { id: OTHER, name: 'سارة', role_id: 'ops', extra_roles: [], level: 'employee', manager_id: null, status: 'active' }],
     roles: [{ id: 'cs', name: 'خدمة العملاء' }],

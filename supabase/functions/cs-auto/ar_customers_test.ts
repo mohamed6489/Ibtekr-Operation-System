@@ -26,7 +26,7 @@ function setup(perm = 'F') {
   const db = fakeDb({
     settings: [{ section: 'ar', data: AR }, { section: 'cs', data: { auto: { daily: { wa1: 250, wa2: 150 } } } }, { section: 'general', data: { week: 'السبت' } }],
     cs_channels: [{ id: 'wa4', name: 'واتساب الفريق', audience: 'team', kind: 'qr', status: 'connected', cap_per_day: 200 }],
-    profiles: [{ id: ME, name: 'منى', role_id: 'cs', extra_roles: [], level: 'employee', manager_id: null, status: 'active' }],
+    profiles: [{ id: ME, name: 'منى', phone: '01011113333', role_id: 'cs', extra_roles: [], level: 'employee', manager_id: null, status: 'active' }],
     roles: [{ id: 'cs', name: 'خدمة العملاء' }],
     cs_conversations: [{ id: TC, seg: 'team', platform: 'whatsapp', channel: 'wa4', member_id: ME, external_id: '201011113333', status: 'مستنية ردنا', last_in_at: NOW }],
     cs_messages: [], notif_ext_out: [],

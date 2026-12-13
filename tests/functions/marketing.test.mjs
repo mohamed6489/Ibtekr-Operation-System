@@ -59,7 +59,7 @@ test('campaignPrompt: the kind, the goal, the idea and the scene, the Arabic tex
   const p = campaignPrompt(campaignTarget(s, 'P1', null), { useCount: 2, styleCount: 1, templates: [{ kind: 'post', descr: 'المنتج في النص على كريمي' }] });
   for (const bit of ['A social media post image', 'launching a new product', '«كولكشن الشتا من Art craft — مخدات مشغولة يدويًا»', '«المخدة على كنبة لينن»',
     'Write this Arabic text on the image exactly as given', 'headline «دفا الشتا»', 'subheadline «مشغولة يدويًا»', 'a small badge in a corner «جديد»', '«ألوان دافية»',
-    'The first 2 reference images show the products', 'The other 1 reference image is an example', '«المنتج في النص على كريمي»']) assert.ok(p.includes(bit), bit + ' — ' + p);
+    'The first 2 reference images are items to use inside the design', 'The other 1 reference image is an example to match', 'not its content and not its colors', '«المنتج في النص على كريمي»']) assert.ok(p.includes(bit), bit + ' — ' + p);
   const cv = campaignPrompt(campaignTarget(s, 'C1', 1), {});
   assert.ok(cv.includes('Slide 2 of a 2-slide')); assert.ok(cv.includes('No text on the image.'));
   s.pieces[0].title = '<script>x</script>'; assert.ok(!campaignPrompt(campaignTarget(s, 'P1', null), {}).includes('<'));
@@ -377,4 +377,44 @@ test('decision 63 — the Space as an image model: campaignTargets with a rule (
   assert.equal(W.imgRate([{ id: 'seedream-5-pro', credits: 75 }], 'space'), 0);
   const c = W.defaults(); c.media.post.count = 2; c.media.post.model = 'space'; c.media.carousel.count = 1;
   assert.equal(W.estimate(c, [{ id: 'seedream-5-pro', credits: 75 }]), (1 + c.media.carousel.slides) * 75, 'only the carousel on Seedream counts');
+});
+
+test('Safwat 13 Dec: a piece with its own files (inh) leaves the media\'s out; the writing gets the examples and the product photo', async () => {
+  const { writeRefs, piecesOwn, sceneRefs } = await import('../../supabase/functions/_shared/marketing.js');
+  const s = state(); const p = s.pieces[0];
+  assert.equal(piecesOwn(p), false);
+  p.inh = { use: '[]', ref: '[]' }; p.use = []; p.ref = [];
+  assert.deepEqual(campaignRefs(campaignTarget(s, 'P1', null), C), { use: [], style: [] }); // the member took them out in «البناء»
+  p.use = [{ t: 'file', path: C + '/up-logo.png' }, { t: 'product', id: 4001, name: 'Cushion' }]; p.ref = [{ t: 'file', path: C + '/up-ex.jpg' }, { t: 'tpl', tpl: T1 }];
+  const t = campaignTarget(s, 'P1', null);
+  assert.deepEqual(writeRefs(t, C), { style: [{ path: C + '/up-ex.jpg' }, { tpl: T1 }], use: [{ path: C + '/up-logo.png' }, { product: 4001 }] });
+  const req = parseMarketing({ task: 'fill', campaign_id: C, piece: 'P1' }).req;
+  const img = (role) => ({ media_type: 'image/png', data: 'A'.repeat(200), role });
+  const r = marketingRequest(req, { model: 'm', effort: 'low', target: t, images: [img('use'), img('style'), img('style'), { url: 'https://site.test/p.jpg', role: 'use' }], tplDescr: ['قالب بعنوان كبير فوق'], brand: 'Ibtekr Club\'s brand: deep green #005642' });
+  const content = r.messages[0].content; assert.equal(content.filter((b) => b.type === 'image').length, 4); assert.equal(content.at(-1).type, 'text');
+  assert.deepEqual(content.slice(0, 4).map((b) => b.source.type), ['base64', 'base64', 'base64', 'url']); // the examples first, then the items to use
+  const text = content.at(-1).text;
+  assert.ok(text.includes('The first 2 images are examples to match')); assert.ok(text.includes('never their colours')); assert.ok(text.includes("The colours are always Ibtekr's palette"));
+  assert.ok(text.includes('The next 2 are items to use inside the design as they are'));
+  assert.ok(text.includes('Examples to match (design templates, described): قالب بعنوان كبير فوق')); assert.ok(text.includes('Items to use inside the design (site products): Cushion'));
+  assert.ok(text.includes("Ibtekr brand: Ibtekr Club's brand: deep green #005642"));
+  assert.ok(!('role' in content[0].source)); // only the image goes to the model
+  // no images = the same request as before
+  assert.equal(marketingRequest(req, { model: 'm', effort: 'low', target: t }).messages[0].content.length, 1);
+  // a video scene: the piece's own list only when it holds its files
+  const vp = { use: [], inh: { use: '[]' } }; assert.deepEqual(sceneRefs(vp, {}, { use: [{ t: 'file', path: C + '/up-logo.png' }] }, C, 3), []);
+  assert.deepEqual(sceneRefs({ use: [] }, {}, { use: [{ t: 'file', path: C + '/up-logo.png' }] }, C, 3), [{ path: C + '/up-logo.png' }]);
+});
+
+test('decision 52: the brand line from «الهوية البصرية» (a changed colour wins, a bad one is the default); the image prompt keeps a given logo and never the example\'s colours', async () => {
+  const { brandLine, seeParts } = await import('../../supabase/functions/_shared/campaign-see.js');
+  const d = brandLine(null); assert.ok(d.includes('deep green (the lead colour) #005642') && d.includes('warm cream #fff7ef') && d.includes('like Cairo'));
+  const b = brandLine({ colors: { '--color-brand-default': '#0A5A44', '--color-bg-base': 'red' }, fonts: { head: 'Tajawal' } });
+  assert.ok(b.includes('#0a5a44') && b.includes('warm cream #fff7ef') && b.includes('like Tajawal'));
+  assert.deepEqual(seeParts({}).blocks, []); assert.equal(seeParts({}).text, '');
+  const only = seeParts({ images: [{ media_type: 'image/png', data: 'x', role: 'use' }] }); assert.ok(only.text.includes('The first image is items to use') || only.text.includes('The first image is'));
+  const s = state(); const t = campaignTarget(s, 'P1', null);
+  const withUse = campaignPrompt(t, { useCount: 1, styleCount: 0, brand: 'Ibtekr Club\'s brand: x' });
+  assert.ok(withUse.includes('no logo other than the ones given') && withUse.includes("Ibtekr Club's brand: x") && !withUse.includes('no watermark and no logos'));
+  assert.ok(campaignPrompt(t, {}).includes('no watermark and no logos'));
 });

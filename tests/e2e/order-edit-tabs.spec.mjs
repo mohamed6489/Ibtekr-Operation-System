@@ -215,3 +215,34 @@ test('decision 7: settings › القوائم — «حالات المنتج» wi
   await expect(body.locator('[data-status="ملغي"]')).toHaveCount(1);
   await expect(body).toContainText('«ملغي» بتتحط تلقائي لما الأوردر الرئيسي يتلغي');
 });
+
+test('Safwat 13 Dec: «تاريخ التأكيد» in «تعديل الأوردر» opens the orders calendar (over the popup, saved with «حفظ التعديلات»), and the total / sub-orders boxes are in a smaller font', async ({ page }) => {
+  await openOrders(page);
+  await editOrder(page, '181668');
+  const dlg = sr(page, '#cdlg');
+  await expect(dlg).toBeVisible();
+  const field = dlg.locator('[data-f="cdate"]');
+  await field.click();
+  const pop = sr(page, '#cscrim #dpop');
+  await expect(pop).toBeVisible();
+  await expect(pop.locator('[role="dialog"]')).toHaveAttribute('aria-label', 'اختيار التاريخ');
+  await expect(pop.locator('.ft [data-dv]')).toHaveText(['مسح', 'اليوم الحالي']);
+  // Esc shuts the calendar only — the popup stays
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+  await expect(dlg).toBeVisible();
+  // the calendar icon opens it again; a day fills the field and nothing is saved yet
+  await dlg.locator('.ec-date .dpi').click();
+  await expect(pop).toBeVisible();
+  const day = cairoDay(0);
+  await pop.locator(`[data-dv="${day}"]`).first().click();
+  await expect(pop).toHaveCount(0);
+  const [y, m, d] = day.split('-');
+  await expect(field).toHaveValue(`${d}/${m}/${y}`);
+  expect(mock.patches.filter((p) => p.table === 'orders')).toEqual([]);
+  // the two read-only boxes: 12px
+  const fs = await dlg.locator('.dsum-dup .ro').first().evaluate((e) => getComputedStyle(e).fontSize);
+  expect(fs).toBe('12px');
+  await dlg.locator('[data-eok]').click();
+  await expect.poll(() => mock.patches.filter((p) => p.table === 'orders').map((p) => p.confirm_at)).toEqual([day]);
+});

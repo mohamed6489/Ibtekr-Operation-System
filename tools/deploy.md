@@ -3667,3 +3667,18 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    - الصفحة القديمة بتشتغل على `0244` عادي، لأنه بيضيف عمود بس.
    - الأرقام بترجع زي الأول بإعادة تعريف الدوال التلاتة من `0193`.
 
+#### 2.7.267 «طلبات خاصة» على المنتج وصور ملاحظة المبتكر (`0245` — صفوت 12 ديسمبر، `docs/superpowers/plans/2026-12-12-special-requests.md`)
+1. **`0245` على الحي الأول.** الصفحة الجديدة بتقرا `order_items.special` / `special_total` / `note_files`، فقبل الـ migration صفحة الأوردرات مش هتتحمّل.
+   - أعمدة جديدة على سطر الأوردر ودالتين للكتابة (`order_item_special_set` / `order_item_note_files_set`).
+   - bucket `order-files` المقفول.
+   - `accounts_sales` / `accounts_sales_orders` بيقروا `coalesce(special_total, total)`.
+2. **اتأكد على الحي:**
+   ```sql
+   select id, public, file_size_limit from storage.buckets where id = 'order-files';
+   select count(*) from order_items where special is not null; -- صفر في الأول
+   ```
+3. **`rls-live` بـ `rls_order_special`.**
+4. **انشر `portal`** (السطر بيرجّع الطلب الخاص والملاحظة وصورها بلينكات موقّعة ساعة).
+5. **الدمج.** الصفحة بتتنشر مع `main` (الكتلة 29 اتعدّلت و`npm run lock`).
+6. **الرجوع:** الصفحة القديمة بتشتغل على `0245` عادي (أعمدة جديدة بس)، والمبيعات بترجع زي `0244` بإعادة تعريف الدالتين من هناك.
+

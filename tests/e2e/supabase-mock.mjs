@@ -102,7 +102,7 @@ const COLUMNS = { // supabase/migrations/0001_identity.sql, 0002_system.sql (act
   alerts: ['id', 'at', 'kind', 'title', 'body', 'role_id', 'user_id', 'entity', 'entity_id', 'read_at'],
   alert_reads: ['alert_id', 'user_id', 'read_at'],
   orders_v: ['id', 'number', 'customer_name', 'customer_phone', 'customer_state', 'customer_city', 'customer_address', 'payment_method', 'payment_title', 'status', 'woo_status', 'confirm', 'confirm_at', 'confirm_note', 'deposit', 'total', 'currency', 'note', 'customer_note', 'placed_at', 'woo_updated_at', 'cancel', 'ret', 'synced_at', 'created_at', 'updated_at', 'bosta_tracking', 'bosta_state', 'bosta_delivery', 'bosta_cod', 'bosta_cod_error', 'bosta_district', 'archived_at', 'came_back'], // archived_at: 0182 (the orders archive); came_back: 0244 (a cancelled order that came back = a return)
-  order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'updated_at', 'commission_rate', 'commission_fee'],
+  order_items: ['id', 'order_id', 'sub_order_id', 'product_id', 'sku', 'name', 'qty', 'total', 'vendor_id', 'status', 'expected_at', 'comment', 'ready_at', 'waybill', 'pulled', 'ret', 'store', 'removed', 'updated_at', 'commission_rate', 'commission_fee', 'special', 'special_total', 'note_files'], // special…: 0245
   sub_orders: ['id', 'order_id', 'vendor_id', 'woo_order_id', 'woo_status', 'total', 'dokan_earning', 'commission', 'updated_at'],
   vendors: ['id', 'woo_vendor_id', 'site_removed_at', 'name', 'aliases', 'phone', 'email', 'status', 'commission_pct', 'raw', 'created_at', 'updated_at', 'legal_name', 'category', 'main_categories', 'alt_phone', 'address', 'instagram', 'store_url', 'lead_days', 'deposit_policy', 'notes', 'joined_at', 'contract', 'opening_balance',
     'contact_name', 'address_parts', 'social', 'logo_url', 'banner_url', 'woo_payment_methods', 'woo_snapshot', 'push_pending', 'woo_synced_at', 'photo_path', 'store_error', 'archived_at', 'label', 'label_note', 'label_at', 'label_by'], // 0178 the follow-up label; 0112 store_error / archived_at; 0075 photo_path; 0014 (phase 3.3): woo_snapshot is service_role only (a select naming it → 42501, like commission_pct)
@@ -535,6 +535,8 @@ export async function installSupabaseMock(page, opts = {}) {
     if (method === 'GET' && sgi) { const obj = mock.imgObjects.get(decodeURIComponent(sgi[1])); return obj ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': ctOf(sgi[1]) }, body: PNG_1PX }) : json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' }); }
     // phase 8: a signed URL of the bucket tickets (an attachment's thumbnail / link) — any token the mock signed opens the object
     // phase 13 T3: a signed URL of the bucket cs-media (a bubble's image / file) — any token the mock signed opens the object
+    const sgof = /^\/storage\/v1\/object\/sign\/order-files\/(.+)$/.exec(path); // 0245
+    if (method === 'GET' && sgof) { const obj = (mock.orderFiles || new Map()).get(decodeURIComponent(sgof[1])); return obj ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': obj.type || 'image/png' }, body: PNG_1PX }) : json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' }); }
     const sgm = /^\/storage\/v1\/object\/sign\/cs-media\/(.+)$/.exec(path);
     if (method === 'GET' && sgm) { const obj = mock.csMedia.get(decodeURIComponent(sgm[1])); return obj ? route.fulfill({ status: 200, headers: { ...cors, 'content-type': obj.type || 'image/png' }, body: obj.type === 'application/pdf' ? Buffer.from('%PDF-1.4\n%mock\n') : PNG_1PX }) : json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' }); }
     const sgt = /^\/storage\/v1\/object\/sign\/tickets\/(.+)$/.exec(path);
@@ -1562,6 +1564,20 @@ export async function installSupabaseMock(page, opts = {}) {
         const back = live.filter((o) => o.archived_at); back.forEach((o) => { o.archived_at = null; o.archived_by = null; });
         return json(200, { restored: back.length, blocked: [] });
       }
+      // 0245: «طلبات خاصة» and the note's pictures — orders.view + orders.status = F, not archived, the pictures of this line
+      if (method === 'POST' && (path === '/rest/v1/rpc/order_item_special_set' || path === '/rest/v1/rpc/order_item_note_files_set')) {
+        const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
+        if (hasPerm(u, 'orders.view') === 'N' || hasPerm(u, 'orders.status') !== 'F') return refuse(403, '42501', 'forbidden');
+        const it = (mock.orderItems || []).find((x) => Number(x.id) === Number(b.p_item)); if (!it) return refuse(400, 'P0002', 'missing');
+        if (archivedOrder(it.order_id)) return refuse(403, '42501', 'archived');
+        const okFile = (f) => typeof f === 'string' && f.startsWith(it.order_id + '/' + it.id + '/') && (mock.orderFiles || new Map()).has(f);
+        mock.specialCalls = mock.specialCalls || []; mock.specialCalls.push({ path, ...b });
+        if (path.endsWith('note_files_set')) { const fs = [...new Set(b.p_files || [])]; if (fs.length > 6 || !fs.every(okFile)) return refuse(400, '22023', 'invalid: files'); it.note_files = fs; return json(200, fs); }
+        const sp = b.p_special || {}; const fs = [...new Set(sp.files || [])]; if (fs.length > 6 || !fs.every(okFile)) return refuse(400, '22023', 'invalid: files');
+        const price = sp.price === '' || sp.price == null ? null : Number(sp.price); if (price != null && !(price >= 0)) return refuse(400, '22023', 'invalid: price');
+        const out = !sp.size && !sp.color && price == null && !fs.length ? null : { size: sp.size || null, color: sp.color || null, price, files: fs, at: new Date().toISOString(), by: u.id };
+        it.special = out; it.special_total = price; return json(200, out);
+      }
       if (method === 'POST' && path === '/rest/v1/rpc/order_complete') {
         if (mock.ordersDown) return json(503, { message: 'mock: orders down' });
         const b = body(); const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
@@ -2102,6 +2118,19 @@ export async function installSupabaseMock(page, opts = {}) {
     // Storage, bucket ai-images (0025, phase 5.4): private; a member with products.add or products.edit = F reads (a signed URL, a
     // download) and deletes their own folder (<uid>/…) only; members never write (the server does — the ai-images handler below)
     // Storage, bucket cs-media (0064, phase 13 T3): private; cs.reply = F uploads into their own folder; cs.view reads (a signed URL)
+    // Storage, bucket order-files (0245): orders.view + orders.status = F upload <order>/<line>/<file>; orders.view signs
+    const sof = /^\/storage\/v1\/object\/(sign\/)?order-files\/(.+)$/.exec(path);
+    if (sof && method === 'POST') {
+      const u = tokenUser(); if (!u) return json(401, { statusCode: '401', error: 'Unauthorized', message: 'invalid JWT' });
+      const key = decodeURIComponent(sof[2]); mock.orderFiles = mock.orderFiles || new Map();
+      if (sof[1]) { if (hasPerm(u, 'orders.view') === 'N' || !mock.orderFiles.has(key)) return json(400, { statusCode: '400', error: 'not_found', message: 'Object not found' }); n += 1; return json(200, { signedURL: '/object/sign/order-files/' + key + '?token=of-' + n }); }
+      if (!/^[0-9]+\/[0-9]+\/[A-Za-z0-9._-]{1,120}$/.test(key) || hasPerm(u, 'orders.view') === 'N' || hasPerm(u, 'orders.status') !== 'F') return json(403, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+      let type = hd['content-type'] || ''; let bytes = req.postDataBuffer() || Buffer.alloc(0);
+      if (/^multipart\/form-data/.test(type)) { const raw = bytes.toString('latin1'); const m = /Content-Type:\s*([^\r\n]+)\r\n\r\n/i.exec(raw); type = m ? m[1].trim() : ''; }
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(type)) return json(415, { statusCode: '415', error: 'invalid_mime_type', message: 'mime type ' + type + ' is not supported' });
+      mock.orderFiles.set(key, { type, by: u.id });
+      return json(200, { Key: 'order-files/' + key, Id: 'obj-of-' + mock.orderFiles.size });
+    }
     const stm = /^\/storage\/v1\/object\/(sign\/)?cs-media\/(.+)$/.exec(path);
     if (stm && method === 'POST') {
       const u = tokenUser(); if (!u) return json(401, { statusCode: '401', error: 'Unauthorized', message: 'invalid JWT' });

@@ -1124,7 +1124,10 @@
     const pop = U.popover(wrap, btn, (close) => {
       const draft = typeof onApply === 'function'; const cur = draft ? sel.slice() : sel; let q = ''; const items = [];
       const cnt = h('span', null); const upd = () => { cnt.textContent = count ? 'اعرض ' + count(cur.slice()) + (noun ? ' ' + noun : '') : 'تطبيق'; };
-      const tick = () => { if (draft) upd(); else { sync(); if (onChange) onChange(cur.slice()); } };
+      // Safwat 13 Dec («متقفلش لحد ما أخلص اختياراتي وأضغط تم»): the picks are told to the page once the menu closes («تم», a click
+      // outside, Esc) — the page redrawing on each tick closed the menu after the first pick
+      let dirty = false;
+      const tick = () => { if (draft) upd(); else { sync(); dirty = true; } };
       const list = h('div', { class: 'mp-list', role: 'group', 'aria-label': label });
       const mark = (b, on) => { b.setAttribute('aria-checked', String(on)); b.querySelector('.mchk').replaceChildren(...(on ? [Icon('check', 'sm')] : [])); };
       const draw = () => { const nq = foldAr(q); items.length = 0; const shown = opts.filter((o) => !nq || foldAr(o.label).includes(nq));
@@ -1141,6 +1144,7 @@
           draft ? Button({ size: 'sm', type: 'primary', label: cnt, attrs: { 'data-mp-apply': '' }, onClick: () => { sel = cur.slice(); sync(); close(); onApply(sel.slice()); } })
             : Button({ size: 'sm', type: 'primary', label: 'تم', attrs: { 'data-mp-done': '' }, onClick: () => close() })));
       if (draft) upd();
+      if (!draft) { const mo = new MutationObserver(() => { if (m.isConnected) return; mo.disconnect(); if (dirty) { dirty = false; if (onChange) onChange(cur.slice()); } }); mo.observe(document.documentElement, { childList: true, subtree: true }); }
       m.addEventListener('keydown', (e) => { const i = items.indexOf(document.activeElement); if (i < 0) return;
         if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
         if (e.key === 'ArrowUp') { e.preventDefault(); if (i === 0 && s) s.focus(); else items[(i - 1 + items.length) % items.length].focus(); } });

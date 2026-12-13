@@ -806,3 +806,32 @@ test('Safwat 12 Dec — the order\'s «تعليق خدمة العملاء» in t
   await expect.poll(() => mock.orders.find((o) => o.id === 180656).note).toBe('العميل طلب يتصل بيه بعد الساعة 5');
   await expect(save).toBeDisabled();
 });
+
+test('Safwat 13 Dec — the alert popup\'s order status has every main status; «ملغي» opens the reason popup over it and saves the order cancelled', async ({ page }) => {
+  mock.alerts = [{ id: 812, at: iso(2), kind: 'rule:orders.confirm', title: 'أوردر في انتظار الرد — IB-180656', body: 'في انتظار الرد', role_id: null, user_id: ADMIN_ID, entity: 'orders/180656', entity_id: 'o:180656', read_at: null, rule_id: 'r1', section_id: S1, hide_at: null, meta: { lv: 'important' } }];
+  mock.alertReads = [];
+  await signIn(page, 'dashboard');
+  await page.locator('.notif-btn').click();
+  await page.locator('.menu.notif .ntf-item', { hasText: 'IB-180656' }).click();
+  const ap = page.locator('.modal[data-alert-popup]');
+  await ap.locator('[data-ap-act="order"]').click();
+  const st = ap.locator('#ap-st');
+  const opts = await st.locator('option').allTextContents();
+  for (const x of ['ملغي', 'استرجاع', 'فشل']) expect(opts).toContain(x);
+  const before = await st.inputValue();
+  // «إلغاء» on the reason popup: nothing saved, the list goes back
+  await st.selectOption('ملغي');
+  const reason = page.locator('.modal', { hasText: 'إلغاء — IB-180656' });
+  await expect(reason).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(reason).toHaveCount(0);
+  await expect(st).toHaveValue(before);
+  expect(mock.orders.find((o) => o.id === 180656).status).not.toBe('ملغي');
+  // a reason: the order is cancelled
+  await st.selectOption('ملغي');
+  await expect(reason).toBeVisible();
+  await reason.locator('#reason').click();
+  await page.locator('[role=option]').first().click();
+  await reason.getByRole('button', { name: 'تأكيد' }).click();
+  await expect.poll(() => mock.orders.find((o) => o.id === 180656).status).toBe('ملغي');
+});

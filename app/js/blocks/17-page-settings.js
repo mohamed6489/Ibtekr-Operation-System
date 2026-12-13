@@ -424,10 +424,12 @@
   // the day (shown), the missing end, the overtime (counted, «لسه شغال؟», who confirms), the pay day and the bonus bar, the leave types and
   // the year's end (paid with December / carried), the holidays, the role managers (0092 — the departments are out). The values are IBHR's settings row «hr» — a draft here
   // (st.hr) that the page's «حفظ» sends; the lists are written at once from their popups (the admin)
-  const HR_KEYS = ['autoMissing', 'countOT', 'presence', 'presenceEvery', 'confirmBy', 'payDay', 'bonusMin', 'leaveYearEnd', 'workDays', 'workFrom', 'workTo', 'dayDivisor', 'schedules', 'evalRules'];
+  const HR_KEYS = ['autoMissing', 'countOT', 'presence', 'presenceEvery', 'confirmBy', 'payDay', 'bonusMin', 'leaveYearEnd', 'workDays', 'workFrom', 'workTo', 'dayDivisor', 'schedules', 'evalRules', 'annualLeave', 'leaveSat'];
   const hrDay = (v) => { const n = Number(String(v == null ? '' : v).trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))); return Number.isInteger(n) && n >= 1 && n <= 31 ? n : null; };
   const hrSpan = (a, b) => { const HR = window.IBHR; return HR && HR.span ? HR.span(a, b) : null; };
-  const hrValid = () => !st.hr || (hrDay(st.hr.payDay) != null && hrSpan(st.hr.workFrom, st.hr.workTo) != null && Array.isArray(st.hr.workDays) && st.hr.workDays.length > 0 && !evalErr(st.hr.evalRules));
+  const leaveOk = (v) => { const n = Number(String(v == null ? '' : v).trim()); return String(v == null ? '' : v).trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 365 && Math.round(n * 2) === n * 2; };
+  const alOf = (d) => (d.annualLeave && typeof d.annualLeave === 'object' ? d.annualLeave : (d.annualLeave = window.IBHR && window.IBHR.annualLeave ? window.IBHR.annualLeave(d.annualLeave) : { employee: 20, manager: 24 }));
+  const hrValid = () => !st.hr || (leaveOk(alOf(st.hr).employee) && leaveOk(alOf(st.hr).manager) && hrDay(st.hr.payDay) != null && hrSpan(st.hr.workFrom, st.hr.workTo) != null && Array.isArray(st.hr.workDays) && st.hr.workDays.length > 0 && !evalErr(st.hr.evalRules));
   /* the meeting of 23 Nov phase 7 (0155): the evaluation's rules — the team's items, a role's own items, the point, the bands; what is wrong (one line) or null */
   const evalErr = (r) => { const ER = window.IBEvalRules; if (!ER || !r) return null; const e = ER.itemsError(r.items); if (e) return 'بنود كل الفريق: ' + e;
     for (const id of Object.keys(r.roles || {})) { const x = ER.itemsError(r.roles[id]); if (x) return 'بنود «' + ((hrRoles().find((q) => q.id === id) || {}).name || id) + '»: ' + x; }
@@ -441,12 +443,36 @@
     if (d.evalRules) patch.evalRules = { items: d.evalRules.items.map((i) => Object.assign({}, i, { name: String(i.name).trim(), weight: Number(i.weight) })), roles: Object.fromEntries(Object.entries(d.evalRules.roles || {}).map(([k, l]) => [k, l.map((i) => Object.assign({}, i, { name: String(i.name).trim(), weight: Number(i.weight) }))])),
       point: Number(d.evalRules.point), actions: d.evalRules.actions.map((a) => ({ min: Number(a.min), kinds: a.kinds.slice() })) };
     patch.dayDivisor = Number(d.dayDivisor) || 24; patch.workDays = (d.workDays || []).map(Number).sort(); patch.schedules = { role: Object.assign({}, (d.schedules || {}).role), member: Object.assign({}, (d.schedules || {}).member) };
+    // Safwat 13 Dec («رصيد الإجازات السنوي للموظفين و المديرين»): a group's number typed in its field is written on every member of that
+    // group — a save that never touched them leaves the members' own days as they are
+    const AL = HR.annualLeave ? HR.annualLeave(d.annualLeave) : { employee: 20, manager: 24 }; patch.leaveSat = !!d.leaveSat; patch.annualLeave = AL;
+    const touched = d.alTouched || {}; const spread = touched.employee || touched.manager ? { employee: touched.employee ? AL.employee : null, manager: touched.manager ? AL.manager : null } : null;
     const r = await HR.saveSettings(patch);
-    if (!d0) { if (!r.ok) fail(r, 'حفظ إعدادات الموارد البشرية'); else st.hr = null; } else if (r.ok && !(st.dirty && st.sec === 'hr')) st.hr = null;
+    if (r.ok) d.alTouched = null;
+    if (!d0) { if (!r.ok) fail(r, 'حفظ إعدادات الموارد البشرية'); else { st.hr = null; if (st.sec === 'hr') R(); } } else if (r.ok && !(st.dirty && st.sec === 'hr')) st.hr = null;
+    if (r.ok && spread && HR.leaveDaysAll) { const x = await HR.leaveDaysAll(spread);
+      if (x.ok) K.toast('رصيد الإجازات السنوي اتحدّث — ' + [spread.employee != null ? x.employees + ' موظف على ' + spread.employee + ' يوم' : '', spread.manager != null ? x.managers + ' مدير على ' + spread.manager + ' يوم' : ''].filter(Boolean).join(' · '), 'success'); else fail(x, 'رصيد الإجازات'); }
     return r;
   }
   // the HR settings as a draft: the page's st.hr, or the chat's one setting (2026-11-29-settings-chat.md decision 18)
   function hrDraftOf() { const HR = window.IBHR; const v = HR.settings(); const d = {}; HR_KEYS.forEach((k) => { d[k] = v[k]; }); d.workDays = HR.workDays(); d.evalRules = window.IBEvalRules ? evalDraft(v.evalRules) : null; d.schedules = { role: Object.assign({}, (v.schedules || {}).role), member: Object.assign({}, (v.schedules || {}).member) }; return d; }
+  // Safwat 13 Dec («هنا محتاجين نضيف رصيد الاجازات السنوي للموظفين و المديرين»): two numbers at the head of «الإجازات» — the yearly days of
+  // the employees and of the managers; «حفظ» writes a changed one on every member of its group, and a new member starts on it
+  function annualLeaveRow(d, ro) {
+    const HR = window.IBHR; const al = alOf(d); const L = (HR.everyone ? HR.everyone() : HR.team()).filter((m) => m && m.uid && m.status !== 'inactive');
+    const grp = (k) => L.filter((m) => (HR.isManager ? HR.isManager(m) : false) === (k === 'manager'));
+    const field = (k, label) => { const G = grp(k); const off = G.filter((m) => Number(m.leave) !== Number(al[k])).length;
+      return U.TextInput({ id: 'hs-annual-' + (k === 'manager' ? 'mgr' : 'emp'), label, value: String(al[k]), inputmode: 'decimal', suffix: 'يوم', disabled: ro,
+        error: leaveOk(al[k]) ? null : 'من 0 لـ 365 يوم (نص يوم مسموح)',
+        help: G.length + (k === 'manager' ? ' مدير' : ' موظف') + (off ? ' · ' + off + ' رصيدهم دلوقتي غير كده' : ''),
+        onInput: (v) => { al[k] = v; d.alTouched = Object.assign({}, d.alTouched, { [k]: true }); } }); };
+    return h('div', { class: 'hs-annual', 'data-hs-annual': '' }, h('b', null, 'رصيد الإجازات السنوي'),
+      K.two(field('employee', 'الموظفين'), field('manager', 'المديرين')),
+      // Safwat 13 Dec: a Saturday inside a leave comes off the balance or not — 0252 (hr_leave_sat) counts it the same way
+      h('div', { 'data-hs-leave-sat': '' }, K.Switch({ id: 'hs-leave-sat', label: 'السبت محسوب من الإجازة', checked: !!d.leaveSat, disabled: ro,
+        help: d.leaveSat ? 'أي سبت جوه إجازة متوافق عليها بيتخصم من الرصيد.' : 'السبت مابيتخصمش من رصيد الإجازة — إلا لو يوم شغل للموظف في «وقت عمل مخصص».', onChange: (v) => { d.leaveSat = !!v; R(); } })),
+      note('بيتطبّق على كل موظف أو مدير أول ما تضغط «حفظ» (المدير = مستوى «مدير» في دوره أو الأدمن)، والعضو الجديد بياخد رصيد مجموعته — والإجازة المتوافق عليها بتتخصم منه لوحدها.'));
+  }
   function hrSec() {
     const HR = window.IBHR; if (!HR) return [U.InlineNote({ kind: 'warning', children: 'إعدادات الموارد البشرية مش متاحة دلوقتي — جرّب تحدّث الصفحة.' })];
     if (!st.hr) st.hr = hrDraftOf();
@@ -463,7 +489,7 @@
       K.Section('المرتبات', [U.TextInput({ id: 'hs-payday', label: 'يوم الصرف', value: String(d.payDay == null ? '' : d.payDay), inputmode: 'numeric', disabled: ro, help: 'تحويل المرتب قبل اليوم ده = «تحويل مبكر» لازم له سبب (الشهر القصير = آخر يوم فيه)', onInput: (v) => { d.payDay = v; } }),
         note('البونص = الجزء المحجوز من المرتب كل شهر، بيتصرف مع آخر شهر في الربع بنسبة من تقييم كل شهر — القواعد تحت.')]),
       evalSec(d, ro),
-      K.Section('الإجازات', [types.length ? U.Table({ cls: 'mini-table', headers: ['النوع', 'الرصيد السنوي', 'بأجر', 'بتخصم من الرصيد', 'الموافقة'], rows: types.map((x) => [x.name, x.days, x.paid, x.deducts ? 'أيوه' : 'لأ', x.approval]) }) : null,
+      K.Section('الإجازات', [annualLeaveRow(d, ro), types.length ? U.Table({ cls: 'mini-table', headers: ['النوع', 'الرصيد السنوي', 'بأجر', 'بتخصم من الرصيد', 'الموافقة'], rows: types.map((x) => [x.name, x.days, x.paid, x.deducts ? 'أيوه' : 'لأ', x.approval]) }) : null,
         ro ? vrow('رصيد الإجازات الباقي آخر السنة', null, h('b', null, d.leaveYearEnd === 'carry' ? 'يترحّل للسنة الجديدة' : 'يتصرف مع مرتب ديسمبر'))
           : K.Radios({ label: 'رصيد الإجازات الباقي آخر السنة', value: d.leaveYearEnd || 'pay', onChange: (v) => { d.leaveYearEnd = v; R(); }, options: [{ value: 'pay', label: 'يتصرف مع مرتب ديسمبر — كل يوم باقي بسعر اليوم (مقترح)' }, { value: 'carry', label: 'يترحّل ويتضاف لرصيد السنة الجديدة' }] }),
         note('الإجازة لما تتوافق في «طلبات الفريق» بتتخصم من رصيد العضو لوحدها.')], ro ? null : [Button({ size: 'sm', label: '+ نوع إجازة', attrs: { 'data-hs-leave': '' }, onClick: () => hrLeaveType(done) })], { th: false }),
@@ -522,8 +548,10 @@
     const people = (HR.everyone ? HR.everyone() : HR.team ? HR.team() : []).filter((m) => m && m.uid);
     const nameOf = (uid) => (people.find((m) => m.uid === uid) || {}).name || 'عضو';
     const rows = Object.keys(sc.role).map((k) => ['role', k]).concat(Object.keys(sc.member).map((k) => ['member', k]));
-    const custom = rows.length ? U.Table({ cls: 'mini-table', headers: ['لمين', 'أيام الشغل', 'من', 'لحد', 'ساعات اليوم', ''], rows: rows.map(([kind, key]) => { const x = sc[kind][key] || {};
-      return [h('span', { 'data-hs-sched': kind + ':' + key }, kind === 'role' ? 'دور ' + hrRoleName(key) : nameOf(key)), h('span', { 'data-hs-sched-days': kind + ':' + key }, daysLabel(x.days)), K.t12(x.from), K.t12(x.to), hrsLabel(hrSpan(x.from, x.to)), ro ? '' : K.RowMenu([
+    // decision 4 (13 Dec): a time per line in each cell — its days, from, to and hours side by side
+    const custom = rows.length ? U.Table({ cls: 'mini-table hs-sched-tbl', headers: ['لمين', 'أيام الشغل', 'من', 'لحد', 'ساعات اليوم', ''], rows: rows.map(([kind, key]) => { const x = sc[kind][key] || {}; const T = slotsOf(x);
+      const col = (f) => (T.length > 1 ? h('div', { class: 'hs-lines' }, T.map((t) => h('span', null, f(t)))) : f(T[0]));
+      return [h('span', { 'data-hs-sched': kind + ':' + key }, kind === 'role' ? 'دور ' + hrRoleName(key) : nameOf(key)), h('span', { 'data-hs-sched-days': kind + ':' + key }, T.length > 1 ? col((t) => daysLabel(t.days)) : daysLabel(x.days)), col((t) => K.t12(t.from)), col((t) => K.t12(t.to)), col((t) => hrsLabel(hrSpan(t.from, t.to))), ro ? '' : K.RowMenu([
         { label: 'تعديل', icon: 'sliders', run: () => hrSchedule(d, kind, key) },
         { label: 'حذف', icon: 'close', danger: true, run: () => { delete sc[kind][key]; st.dirty = true; R(); } }], 'إجراءات ' + key)]; }) })
       : K.Empty('مفيش أوقات مخصصة', 'كل الفريق على ساعات العمل الرسمية.');
@@ -537,22 +565,55 @@
       K.Section('أوقات عمل مخصصة', [custom, note('الموظف اللي له وقت مخصص بياخده، وإلا وقت دوره الأساسي، وإلا ساعات العمل الرسمية.')], ro ? null : [Button({ size: 'sm', label: '+ وقت عمل مخصص', attrs: { 'data-hs-sched-add': '' }, onClick: () => hrSchedule(d) })], { th: false })];
   }
   // `after`: the developer's chat (decision 18) saves its own draft at once — the page's = its draft until «حفظ»
+  // Safwat 13 Dec (docs/superpowers/plans/2026-12-13-money-totals.md decision 4 — «اضيف وقت و احدد ايام الاسبوع و اضيف وقت تاني و احدد فيه
+  // ايام تانيه»): a custom work time holds one time or more, each with its own days (a day in one time only). Saved as { from, to, days,
+  // slots? } — from / to = the first time and days = every time's days (0101 / 0092 read it as before), slots when there are two or more (0251).
+  const slotsOf = (x) => { const L = x && Array.isArray(x.slots) ? x.slots.filter((t) => t && hrSpan(t.from, t.to) != null) : [];
+    return L.length >= 2 ? L.map((t) => ({ from: t.from, to: t.to, days: cleanDays(t.days) })) : [{ from: (x && x.from) || '', to: (x && x.to) || '', days: cleanDays(x && x.days) }]; };
+  const slotLine = (t) => daysLabel(t.days) + ' · ' + K.t12(t.from) + ' – ' + K.t12(t.to);
+  const schedLine = (x) => slotsOf(x).map(slotLine).join(' / ');
   function hrSchedule(d, kind0, key0, after) {
     const HR = window.IBHR; const sc = d.schedules; const roles = hrRoles(); const people = (HR.everyone ? HR.everyone() : HR.team()).filter((m) => m && m.uid && m.status !== 'inactive');
     const cur = kind0 ? sc[kind0][key0] || {} : {};
-    K.form({ title: kind0 ? 'تعديل وقت العمل' : 'وقت عمل مخصص', values: { kind: kind0 || 'role', role: kind0 === 'role' ? key0 : (roles[0] || {}).id || '', member: kind0 === 'member' ? key0 : '', from: cur.from || d.workFrom || '09:00', to: cur.to || d.workTo || '17:00', days: cleanDays(cur.days) },
-      fields: (f, e, set) => [kind0 ? null : K.Radios({ label: 'لمين', value: f.kind, onChange: (v) => set('kind', v, true), options: [{ value: 'role', label: 'دور' }, { value: 'member', label: 'موظف' }] }),
-        f.kind === 'role' ? U.Select({ id: 'hs-s-role', label: 'الدور', disabled: !!kind0, options: roles.map((x) => ({ value: x.id, label: x.name })), value: f.role, onChange: (v) => set('role', v, true) })
-          : U.Select({ id: 'hs-s-member', label: 'الموظف', disabled: !!kind0, options: [{ value: '', label: '— اختار —' }].concat(people.map((m) => ({ value: m.uid, label: m.name + (m.role ? ' — ' + m.role : '') }))), value: f.member, onChange: (v) => set('member', v, true) }),
-        e.who ? h('div', { class: 'err-msg', role: 'alert' }, e.who) : null,
-        K.two(U.Select({ id: 'hs-s-from', label: 'من', options: HALF_HOURS.map((x) => ({ value: x, label: K.t12(x) })), value: f.from, onChange: (v) => set('from', v, true) }), U.Select({ id: 'hs-s-to', label: 'لحد', options: HALF_HOURS.map((x) => ({ value: x, label: K.t12(x) })), value: f.to, onChange: (v) => set('to', v, true) })),
-        h('div', { class: 't-small help', 'data-hs-s-hours': '' }, 'ساعات اليوم: ' + hrsLabel(hrSpan(f.from, f.to))), e.to ? h('div', { class: 'err-msg', role: 'alert' }, e.to) : null,
-        h('div', { class: 'field', 'data-hs-s-days': '' }, h('span', { class: 'flabel', id: 'hs-s-days-l' }, 'أيام الشغل'),
-          h('div', { class: 'chips', role: 'group', 'aria-labelledby': 'hs-s-days-l' }, WEEK.map(([n, l]) => h('button', { type: 'button', class: 'chip', role: 'checkbox', 'aria-checked': String(f.days.includes(n)), 'data-hs-s-day': String(n),
-            onClick: () => set('days', f.days.includes(n) ? f.days.filter((x) => x !== n) : f.days.concat([n]), true) }, l))),
-          h('div', { class: 'help' }, f.days.length ? 'بيشتغل: ' + daysLabel(f.days) + ' — والباقي راحة (الشغل فيه باليوم بيومين)' : 'من غير اختيار = أيام الشغل الرسمية'))].filter(Boolean),
-      validate: (f) => { const e = {}; const key = f.kind === 'role' ? f.role : f.member; if (!key) e.who = f.kind === 'role' ? 'اختار الدور' : 'اختار الموظف'; if (hrSpan(f.from, f.to) == null) e.to = 'الوقت لازم يكون من ساعة لـ 16 ساعة'; return e; },
-      submitLabel: kind0 ? 'تم' : 'إضافة', submit: (f) => { const key = f.kind === 'role' ? f.role : f.member; const days = cleanDays(f.days).sort((a, b) => a - b); sc[f.kind][key] = Object.assign({ from: f.from, to: f.to }, days.length ? { days } : {}); if (after) after(); else { st.dirty = true; R(); } } });
+    const first = slotsOf(cur).map((t) => ({ from: t.from || d.workFrom || '09:00', to: t.to || d.workTo || '17:00', days: t.days }));
+    const hoursOpt = HALF_HOURS.map((x) => ({ value: x, label: K.t12(x) }));
+    K.form({ title: kind0 ? 'تعديل وقت العمل' : 'وقت عمل مخصص', values: { kind: kind0 || 'role', role: kind0 === 'role' ? key0 : (roles[0] || {}).id || '', member: kind0 === 'member' ? key0 : '', slots: first },
+      fields: (f, e, set) => {
+        const L = f.slots; const many = L.length > 1;
+        const put = (i, k, v) => set('slots', L.map((t, n) => (n === i ? Object.assign({}, t, { [k]: v }) : t)), true);
+        const takenBy = (day, i) => L.findIndex((t, n) => n !== i && t.days.includes(day));
+        const used = new Set(); L.forEach((t) => t.days.forEach((x) => used.add(x)));
+        const weekMin = L.reduce((n, t) => n + (hrSpan(t.from, t.to) || 0) * (t.days.length || (many ? 0 : (d.workDays || []).length)), 0);
+        const slotCard = (t, i) => { const sfx = i ? '-' + i : ''; const mins = hrSpan(t.from, t.to);
+          return h('div', { class: 'hs-slot', 'data-hs-slot': String(i) },
+            h('div', { class: 'hs-slot-h' }, h('b', null, many ? 'الوقت ' + (i + 1) : 'الوقت'), h('span', { class: 'hs-slot-hrs', 'data-hs-s-hours': '' }, 'ساعات اليوم: ' + hrsLabel(mins)),
+              many ? h('button', { type: 'button', class: 'icon-btn sm hs-slot-x', 'aria-label': 'شيل الوقت ' + (i + 1), 'data-hs-slot-del': String(i), onClick: () => set('slots', L.filter((x, n) => n !== i), true) }, U.Icon('close', 'sm')) : null),
+            K.two(U.Select({ id: 'hs-s-from' + sfx, label: 'من', options: hoursOpt, value: t.from, search: false, onChange: (v) => put(i, 'from', v) }),
+              U.Select({ id: 'hs-s-to' + sfx, label: 'لحد', options: hoursOpt, value: t.to, search: false, onChange: (v) => put(i, 'to', v) })),
+            e['t' + i] ? h('div', { class: 'err-msg', role: 'alert' }, e['t' + i]) : null,
+            h('div', { class: 'field', 'data-hs-s-days': '' }, h('span', { class: 'flabel', id: 'hs-s-days-l' + sfx }, 'أيام الشغل'),
+              h('div', { class: 'chips', role: 'group', 'aria-labelledby': 'hs-s-days-l' + sfx }, WEEK.map(([n, l]) => { const by = takenBy(n, i); const on = t.days.includes(n);
+                return h('button', { type: 'button', class: 'chip' + (by >= 0 ? ' hs-taken' : ''), role: 'checkbox', 'aria-checked': String(on), 'data-hs-s-day': String(n), disabled: by >= 0,
+                  title: by >= 0 ? 'في الوقت ' + (by + 1) : null, onClick: () => put(i, 'days', on ? t.days.filter((x) => x !== n) : t.days.concat([n])) }, l); })),
+              h('div', { class: 'help' }, t.days.length ? 'بيشتغل: ' + daysLabel(t.days) + (many ? '' : ' — والباقي راحة (الشغل فيه باليوم بيومين)') : many ? 'اختار أيام الوقت ده' : 'من غير اختيار = أيام الشغل الرسمية'),
+              e['d' + i] ? h('div', { class: 'err-msg', role: 'alert' }, e['d' + i]) : null)); };
+        return [kind0 ? null : K.Radios({ label: 'لمين', value: f.kind, onChange: (v) => set('kind', v, true), options: [{ value: 'role', label: 'دور' }, { value: 'member', label: 'موظف' }] }),
+          f.kind === 'role' ? U.Select({ id: 'hs-s-role', label: 'الدور', disabled: !!kind0, options: roles.map((x) => ({ value: x.id, label: x.name })), value: f.role, onChange: (v) => set('role', v, true) })
+            : U.Select({ id: 'hs-s-member', label: 'الموظف', disabled: !!kind0, options: [{ value: '', label: '— اختار —' }].concat(people.map((m) => ({ value: m.uid, label: m.name + (m.role ? ' — ' + m.role : '') }))), value: f.member, onChange: (v) => set('member', v, true) }),
+          e.who ? h('div', { class: 'err-msg', role: 'alert' }, e.who) : null,
+          h('div', { class: 'hs-slots', 'data-hs-slots': '' }, L.map(slotCard)),
+          L.length < 7 && used.size < 7 ? h('div', { class: 'hs-slot-add' }, Button({ size: 'sm', type: 'text', icon: 'plus', label: 'إضافة وقت تاني بأيام تانية', attrs: { 'data-hs-slot-add': '' },
+            onClick: () => { const last = L[L.length - 1] || {}; set('slots', L.concat([{ from: last.to && hrSpan(last.to, '22:00') != null ? last.to : '18:00', to: '22:00', days: [] }]), true); } })) : null,
+          many ? h('div', { class: 'hs-week', 'data-hs-week': '' }, U.Icon('calendar', 'sm'), h('span', null, 'الأسبوع: ' + used.size + ' أيام شغل · ' + hrsLabel(weekMin) + (used.size < 7 ? ' · راحة: ' + WEEK.filter(([n]) => !used.has(n)).map(([, l]) => l).join('، ') : ''))) : null].filter(Boolean); },
+      validate: (f) => { const e = {}; const key = f.kind === 'role' ? f.role : f.member; if (!key) e.who = f.kind === 'role' ? 'اختار الدور' : 'اختار الموظف';
+        const many = f.slots.length > 1;
+        f.slots.forEach((t, i) => { if (hrSpan(t.from, t.to) == null) e['t' + i] = 'الوقت لازم يكون من ساعة لـ 16 ساعة'; if (many && !t.days.length) e['d' + i] = 'اختار يوم واحد على الأقل للوقت ده'; });
+        return e; },
+      submitLabel: kind0 ? 'تم' : 'إضافة', submit: (f) => { const key = f.kind === 'role' ? f.role : f.member;
+        const L = f.slots.map((t) => ({ from: t.from, to: t.to, days: cleanDays(t.days).sort((a, b) => a - b) }));
+        const all = cleanDays([].concat(...L.map((t) => t.days))).sort((a, b) => a - b);
+        sc[f.kind][key] = Object.assign({ from: L[0].from, to: L[0].to }, all.length ? { days: all } : {}, L.length > 1 ? { slots: L } : {});
+        if (after) after(); else { st.dirty = true; R(); } } });
   }
   function hrHoliday(done, pre) { // pre: what the chat was told (decision 18)
     K.form({ title: 'إضافة عطلة', values: Object.assign({ days: '1', kind: 'هجري' }, pre && pre.name ? { name: pre.name } : {}), fields: (f, e, set) => [K.field.text('name', 'اسم العطلة', f, e, set, { required: true }), K.two(K.field.date('date', 'أول يوم', f, e, set, { required: true }), K.field.select('days', 'عدد الأيام', ['1', '2', '3', '4', '5'], f, e, set)), K.field.select('kind', 'النوع', ['هجري', 'ميلادي · سنوي', 'استثنائية'], f, e, set)],
@@ -2793,8 +2854,8 @@
     if (what === 'holiday' || what === 'holidayConfirm') return hols.filter((x) => what === 'holiday' || x.status !== 'مؤكد').map((x) => [String(x.dbId), x.name, K.dlabel(x.date) + (x.status === 'مؤكد' ? '' : ' · متوقعة')]);
     if (what === 'schedule') { if (!HR) return []; const sc = hrDraftOf().schedules; const people = (HR.everyone ? HR.everyone() : HR.team()) || [];
       const nameOf = (uid) => (people.find((x) => x.uid === uid) || {}).name || 'عضو';
-      return Object.keys(sc.role).map((k) => ['role:' + k, 'دور ' + hrRoleName(k), daysLabel(sc.role[k].days) + ' · ' + K.t12(sc.role[k].from) + ' – ' + K.t12(sc.role[k].to)])
-        .concat(Object.keys(sc.member).map((k) => ['member:' + k, nameOf(k), daysLabel(sc.member[k].days) + ' · ' + K.t12(sc.member[k].from) + ' – ' + K.t12(sc.member[k].to)])); }
+      return Object.keys(sc.role).map((k) => ['role:' + k, 'دور ' + hrRoleName(k), schedLine(sc.role[k])])
+        .concat(Object.keys(sc.member).map((k) => ['member:' + k, nameOf(k), schedLine(sc.member[k])])); }
     if (what === 'deposit') return depRules(C.makers).map((r, i) => [String(i), r.name, 'فوق ' + Number(r.over).toLocaleString('en-US') + ' ج.م · ' + r.pct + '%']);
     if (what === 'doc') { if (!docsAsked) { docsAsked = true; Promise.resolve(loadDocs()).then(listsLanded, listsLanded); return null; } return C.docs.map((x) => [String(x.id), x.name, x.type + (x.expires ? ' · ' + docState(x)[1] : '')]); }
     if (what === 'unlock') { if (!st.locks) { if (!st.locksLoading) Promise.resolve(loadLocks()).then(listsLanded, listsLanded); return null; } return st.locks.map((x) => [String(x.member), x.name, '']); }

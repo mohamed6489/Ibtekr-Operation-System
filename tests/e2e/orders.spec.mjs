@@ -1584,3 +1584,36 @@ test('decisions 21–22 (+ orders-archive decision 11): «الفترة» — «�
   await O.locator('[data-otab="arch"]').click(); await expect(O.locator('#perv')).toHaveText('الفترة: آخر 60 يومًا'); await expect(O.locator('[data-afc="legacy:per"]')).toHaveCount(0);
   await O.locator('[data-otab="cur"]').click(); await expect(O.locator('#perv')).toHaveText('الفترة: كل الفترات');
 });
+
+// Safwat 13 Dec: «ضيفلي خانة بحث جوة صفحة الاوردرات … نفس الشكل اللي في الجداول … جمب زرار الفترة»
+test('the in-page search: «بحث» beside «الفترة» opens a full-width box (the tables\' shape); typing filters the page; «إغلاق» / Esc clears it; a header search opens it with its words', async ({ page }) => {
+  await openOrders(page);
+  const sr = (sel) => page.locator('#orders ' + sel);
+  const btn = sr('#qbtn');
+  await expect(btn).toHaveText('بحث');
+  expect(await page.evaluate(() => { const r = document.querySelector('#orders').shadowRoot; return r.getElementById('qbtn').nextElementSibling.id; })).toBe('perb');
+  await expect(sr('#qrow')).toBeHidden();
+  await btn.click();
+  await expect(sr('#qrow')).toBeVisible();
+  await expect(btn).toHaveAttribute('aria-expanded', 'true');
+  await expect(sr('#oq')).toBeFocused();
+  await page.keyboard.type('181668');
+  await expect(sr('#cn')).toHaveText('1');
+  await expect(cards(page)).toHaveCount(1);
+  await sr('#qclose').click();
+  await expect(sr('#qrow')).toBeHidden();
+  await expect(sr('#oq')).toHaveValue('');
+  await expect(btn).toHaveAttribute('aria-expanded', 'false');
+  await expect(cards(page)).not.toHaveCount(1);
+  // Esc closes it too
+  await btn.click(); await page.keyboard.type('181668');
+  await expect(sr('#cn')).toHaveText('1');
+  await page.keyboard.press('Escape');
+  await expect(sr('#qrow')).toBeHidden();
+  await expect(sr('#oq')).toHaveValue('');
+  // the header search opens the row with its words
+  const q = page.locator('#gq');
+  await q.fill('181668'); await q.press('Enter');
+  await expect(sr('#qrow')).toBeVisible();
+  await expect(sr('#oq')).toHaveValue('181668');
+});

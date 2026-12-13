@@ -185,7 +185,7 @@ async function me(deps: Deps, who: Who) {
 async function orders(deps: Deps, who: Who) {
   const since = new Date(Date.parse(deps.now()) - ORDERS_DAYS_MS).toISOString();
   const { data: subs } = await deps.db.from('sub_orders').select('id, order_id, vendor_id, woo_order_id, woo_status').eq('vendor_id', who.vendor);
-  const { data: items } = await deps.db.from('order_items').select('id, order_id, sub_order_id, product_id, name, qty, total, status, expected_at, removed').eq('vendor_id', who.vendor);
+  const { data: items } = await deps.db.from('order_items').select('id, order_id, sub_order_id, product_id, name, qty, total, status, expected_at, removed, comment, special, special_total, note_files').eq('vendor_id', who.vendor);
   const orderIds = [...new Set([...(Array.isArray(subs) ? subs : []), ...(Array.isArray(items) ? items : [])].map((r: Json) => r.order_id).filter((x) => x != null))];
   const ords: Json[] = [];
   for (let i = 0; i < orderIds.length; i += 100) {
@@ -199,7 +199,27 @@ async function orders(deps: Deps, who: Who) {
   const { data: me } = await deps.db.from('vendors').select('lead_days').eq('id', who.vendor).maybeSingle();
   const { data: mkRow } = await deps.db.from('settings').select('data').eq('section', 'makers').maybeSingle(); // owner batch 2 decision 17: the delay rules
   const rows = makerLines({ items: Array.isArray(items) ? items : [], orders: ords.filter((o: Json) => !o.deleted_at), subs: Array.isArray(subs) ? subs : [], now: deps.now(), leads, makerLead: me ? me.lead_days : null, rules: (mkRow as Json | null)?.data?.delay ?? null });
+  await signFiles(deps, rows);
   return json(200, { result: 'ok', rows, since: since.slice(0, 10) });
+}
+
+// 0245: the pictures of a special request and of the note — signed for an hour from the private bucket «order-files»; the maker gets
+// the links only (never a path), and a picture that does not sign is left out
+async function signFiles(deps: Deps, rows: Json[]) {
+  const paths = [...new Set(rows.flatMap((r: Json) => [...(r.specialFiles ?? []), ...(r.noteFiles ?? [])]))] as string[];
+  const urls = new Map<string, string>();
+  const st = (deps.db as Json).storage;
+  if (paths.length && st && typeof st.from === 'function') {
+    try {
+      const { data } = await st.from('order-files').createSignedUrls(paths, 3600);
+      for (const x of Array.isArray(data) ? data : []) if (x && x.path && x.signedUrl && !x.error) urls.set(String(x.path), String(x.signedUrl));
+    } catch (_e) { /* none signed — the rows go without pictures */ }
+  }
+  for (const r of rows) {
+    r.specialPics = (r.specialFiles ?? []).map((p: string) => urls.get(p)).filter(Boolean);
+    r.notePics = (r.noteFiles ?? []).map((p: string) => urls.get(p)).filter(Boolean);
+    delete r.specialFiles; delete r.noteFiles;
+  }
 }
 
 async function account(deps: Deps, who: Who) {

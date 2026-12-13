@@ -41,6 +41,13 @@
     // the HR rebuild (0083, the owner 12 Nov): the pay day (an earlier transfer asks why), the bonus bar (a month's evaluation ≥ it = its
     // held-back part whole), the annual leave left at the year's end ('pay' with December's salary · 'carry' to the next year)
     payDay: 28, bonusMin: 3, leaveYearEnd: 'pay',
+    // Safwat 13 Dec («رصيد الإجازات السنوي للموظفين و المديرين»): the yearly leave days of the employees and of the managers (level
+    // «مدير» or the admin role) — set in «الإعدادات › الموارد البشرية › الإجازات», written on every member's hr_members.leave_days
+    // (leaveDaysAll); a new member starts on his group's
+    annualLeave: { employee: 20, manager: 24 },
+    // Safwat 13 Dec («خلي المستخدم يقدر يختار السبت محسوب من الاجازة او غير محسوب»): a Saturday inside an approved leave comes off the
+    // balance (true), or only when it is his work day (false — as before); the server reads the same key (hr_leave_sat, 0252)
+    leaveSat: false,
     // the meeting of 23 Nov phase 7 (0155): the evaluation's items per role, the point and the bands — IBEvalRules reads it (null = the default)
     evalRules: null,
     // owner batch 14 Nov decision 7 (0087): the work days (isodow — 1 Monday … 7 Sunday), the official hours, the day rate's divisor and a
@@ -133,7 +140,9 @@
 
   const holidayDates = () => raw.hol.filter((x) => x.status === 'مؤكد').flatMap((x) => Array.from({ length: x.days || 1 }, (_, i) => addDays(x.day, i)));
   const offDay = (d, hol, uid) => !workDaysOf(uid).includes(isoDay(d) || 7) || hol.includes(d); // 0087: the work days (getUTCDay 0 = Sunday = isodow 7); 0101: a member's own (uid)
-  const leaveDays = (from, to, hol) => { let n = 0; for (let d = from; d <= to; d = addDays(d, 1)) if (!offDay(d, hol)) n += 1; return n; };
+  // 0252: «السبت محسوب من الإجازة» counts every Saturday too; otherwise a work day of the member (uid) only; a holiday never counts
+  const leaveDays = (from, to, hol, uid) => { const sat = !!settings().leaveSat; let n = 0;
+    for (let d = from; d <= to; d = addDays(d, 1)) { if (hol.includes(d)) continue; if ((sat && isoDay(d) === 6) || !offDay(d, hol, uid)) n += 1; } return n; };
   const leaveType = (name) => raw.lt.find((t) => t.name === name) || null;
   const isLeave = (type) => !!leaveType(type) || String(type || '').startsWith('إجازة');
 
@@ -204,7 +213,7 @@
       m.leave = r.leave_days == null ? 21 : Number(r.leave_days); m.hire = r.hire_date || m.hire || ''; m.hrNotes = notesOf.get(m.uid) || '';
       m.carry = carryOf.get(m.uid) || 0; // 0083: last year's balance left when the setting carries it («يترحّل»)
       m.used = s.requests.filter((q) => q.member === m.id && q.status === 'موافق' && (leaveType(q.type) || {}).deducts && q.from.slice(0, 4) === year)
-        .reduce((n, q) => n + leaveDays(q.from < year + '-01-01' ? year + '-01-01' : q.from, q.to > year + '-12-31' ? year + '-12-31' : q.to, hol), 0);
+        .reduce((n, q) => n + leaveDays(q.from < year + '-01-01' ? year + '-01-01' : q.from, q.to > year + '-12-31' ? year + '-12-31' : q.to, hol, m.uid), 0);
       const work = s.attendance.filter((a) => a.member === m.id && a.date.startsWith(mk) && a.in != null);
       m.monthMin = work.reduce((n, a) => n + Math.max(0, (a.out == null ? (a.date === t ? nm : a.in) : a.out) - a.in), 0);
       m.otMonth = otRows.filter((o) => o.member === m.id && o.kind === 'hours' && o.status === 'اتضاف' && o.date.startsWith(mk)).reduce((n, o) => n + o.paid, 0);
@@ -749,6 +758,25 @@
   const otPeriodAdd = (f) => table('hr_ot_periods', 'insert', { range_text: clean(f.range, 80), scope: clean(f.scope || 'كل الفريق', 80), counts: !!f.count }, null, 'hr.otPeriod', clean(f.range, 80));
   const otPeriodDelete = (dbId) => table('hr_ot_periods', 'delete', null, { id: dbId }, 'hr.otPeriod.delete', String(dbId));
   // the settings row «hr» (the admin — 0002): merged over what is there (the old departments list kept, read by nothing — 0092)
+  // Safwat 13 Dec: a member's group for the yearly leave — «مدير» (his level) or the admin role = managers, else employees
+  const dirOf = (uid) => ((window.IBDirectory && window.IBDirectory.members ? window.IBDirectory.members() : []) || []).find((x) => x && x.uid === uid) || null;
+  const isManager = (m) => { const d = (m && dirOf(m.uid)) || m || {}; return d.level === 'manager' || d.roleId === 'admin' || (m && m.roleId === 'admin'); };
+  const leaveOk = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 365 && Math.round(n * 2) === n * 2; };
+  // the yearly leave days from the settings: { employee, manager } (an older single number = both)
+  const annualLeave = (v) => { const x = v === undefined ? settings().annualLeave : v; if (typeof x === 'number' || typeof x === 'string') { const n = leaveOk(x) ? Number(x) : null; return { employee: n == null ? 20 : n, manager: n == null ? 24 : n }; }
+    const o = x && typeof x === 'object' ? x : {}; return { employee: leaveOk(o.employee) ? Number(o.employee) : 20, manager: leaveOk(o.manager) ? Number(o.manager) : 24 }; };
+  // the yearly leave days on every member of the groups given (hr_members.leave_days — the server's balance, hr_leave_left) — hr.edit F
+  async function leaveDaysAll(spec) {
+    const cl = c(); if (!cl) return no('network'); if (!can().edit) return no('forbidden');
+    const want = spec && typeof spec === 'object' ? spec : { employee: spec, manager: spec };
+    for (const k of ['employee', 'manager']) if (want[k] != null && !leaveOk(want[k])) return no('invalid', 'annualLeave');
+    const rows = []; const seen = new Set(); let emp = 0, mgr = 0;
+    everyone().forEach((m) => { if (!m || !m.uid || seen.has(m.uid)) return; seen.add(m.uid); const g = isManager(m) ? 'manager' : 'employee'; if (want[g] == null) return;
+      rows.push({ member_id: m.uid, leave_days: Number(want[g]) }); if (g === 'manager') mgr += 1; else emp += 1; });
+    if (!rows.length) return { ok: true, count: 0, employees: 0, managers: 0 };
+    const r = await write(cl.from('hr_members').upsert(rows, { onConflict: 'member_id' })); if (r.error) return fail(r.error);
+    const res = await after('hr.leave.all', rows.length + ' · ' + [want.employee, want.manager].join(' / ')); return Object.assign({ count: rows.length, employees: emp, managers: mgr }, res);
+  }
   async function saveSettings(patch) {
     const cl = c(); if (!cl) return no('network'); if (!can().admin) return no('forbidden');
     const next = Object.assign({}, raw.settings || {}); Object.keys(patch || {}).forEach((k) => { if (k in DEFAULTS || k === 'departments') next[k] = patch[k]; });
@@ -1049,7 +1077,7 @@
   }
   const logNow = () => logRows;
 
-  window.IBHR = { load, clear, subscribe, unsubscribe, check, state: () => st, data, member, team, everyone, can, decidesOt, settings, hm, span, workDays, workDaysOf, isWorkDay, dayDivisor, scheduleOf, dayMinutes, today, nowMin, addDays, quarterOf, quarterMonths, monthKey, holidayDates, leaveDays, isLeave,
+  window.IBHR = { leaveDaysAll, annualLeave, isManager, load, clear, subscribe, unsubscribe, check, state: () => st, data, member, team, everyone, can, decidesOt, settings, hm, span, workDays, workDaysOf, isWorkDay, dayDivisor, scheduleOf, dayMinutes, today, nowMin, addDays, quarterOf, quarterMonths, monthKey, holidayDates, leaveDays, isLeave,
     shiftNow, myShift, clockIn, clockOut, overtimeBegin, overtimeRequest, setAttendance, endShiftFor, fixOut, request, decide, cancel, overtimeDecide, rateMonth, saveKpis,
     payrollCalc, payrollLines, sheetLines, sheetTotals, payrollMarks, payrollEdit, PAY_FIELDS, PAY_GENERAL, isPayout, payoutMonth, slips, transfer, payMember, advanceGive, otAdjust, payDayOf, evaluate, evalTotal, evalRulesOf, evalBonus, quarterEval, monthTasks, noteAdd, notesOf, NOTE_KINDS, cairoIso, bank, bankSet, bankReveal, payrollOpen, payrollStep, payrollPay, addAdjustment, voidAdjustment, addExtra, decideExtra, meetingCreate, meetingUpdate,
     holidayAdd, holidayUpdate, holidayConfirm, holidayDelete, leaveTypeAdd, bonusRuleAdd, bonusRuleToggle, otPeriodAdd, otPeriodDelete, saveSettings, roleManagerSet, memberManagerSet, roleManager,

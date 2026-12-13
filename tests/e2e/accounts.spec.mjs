@@ -938,3 +938,17 @@ test('makers\' accounts: a past period = each maker\'s Dokan balance at its last
   await expect.poll(async () => { const t = await card.innerText(); const v = Number((/([\d,]+\.\d\d)/.exec(t) || [, '0'])[1].replace(/,/g, '')); const k = Number((/(\d+) مبتكر/.exec(t) || [, '0'])[1]); return k > 0 && v === 1250 * k; }).toBe(true);
   expect(await card.innerText()).not.toBe(now);
 });
+
+test('Safwat 12 Dec: «مصاريف مستردة» = a maker\'s deposit his balance does not cover — in the expenses now, gone once his balance covers it', async ({ page }) => {
+  mock.acc.dokan_balances.push({ vendor_id: V2, woo_vendor_id: 44, balance: 300, earning: 300, sales: 300, orders: 1, synced_at: '2026-11-11T10:00:00Z' });
+  const d = cairo();
+  mock.acc.acc_vendor_moves.push(mvRow(91, V2, d, 'withdraw', 'عربون', 1000)); // 300 covered, 700 not
+  await openAccounts(page);
+  await tab(page, 'المصروفات').click();
+  const card = main(page).locator('.cat-card', { hasText: 'مصاريف مستردة' });
+  await expect(card).toContainText('700.00');
+  await expect(main(page).locator('.sum-card')).toContainText('700.00'); // in the period's total (no other expense here)
+  await card.locator('.kpi-details').click();
+  const pop = page.locator('.modal').last();
+  await expect(pop).toContainText('Antikiano'); await expect(pop.locator('tbody tr').first()).toContainText('1,000.00'); await expect(pop.locator('tbody tr').first()).toContainText('700.00');
+});

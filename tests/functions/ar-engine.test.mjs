@@ -122,3 +122,28 @@ test('4b: a maker\'s inquiry → `ask` (the maker\'s fallback is «متابعة 
   const n = B('عندي اوردرات جديدة؟'); const late = n.say[0].choices.find((c) => c.to === 'ask:subs:delay'); assert.ok(late);
   const l = B('1', { state: n.state }); assert.deepEqual([l.what, l.ask.el, l.ask.d], ['ask', 'subs', 'delay']);
 });
+
+// phase 5 (decision 41): a request — its text asks for the details, the next message is them (a phone masked), then «تأكيد» / «إلغاء»
+// (typed or picked), then `what = 'req'` with `request` for the runner: the approval when the item asks for one, else the team
+test('phase 5: a request — the details, «تأكيد», then the approval or the team; «إلغاء» drops it; anything else drops the confirm', () => {
+  const R = ['customers', 'makers', 'team'];
+  const a = run('customers', 'عايز الغي الاوردر', { requests: R });
+  assert.equal(a.what, 'req'); assert.equal(a.code, 'asked'); assert.equal(a.item.name, 'إلغاء الأوردر'); assert.equal(a.state.req, 'details'); assert.equal(a.handoff, null);
+  const b = run('customers', 'غيرت رأيي ومش محتاجه، رقمي 01012345678', { requests: R, state: a.state });
+  assert.equal(b.code, 'confirm'); assert.equal(b.state.req, 'confirm'); assert.doesNotMatch(b.state.reqText, /01012345678/); assert.match(b.state.reqText, /غيرت رأيي/);
+  assert.match(b.say[0].tpl, /«إلغاء الأوردر»/); assert.deepEqual(b.say[0].choices.map((c) => c.to), ['req:yes', 'req:no']);
+  const c = run('customers', '1', { requests: R, state: b.state });
+  assert.equal(c.what, 'req'); assert.equal(c.code, 'approval'); assert.equal(c.request.approval, true); assert.match(c.request.details, /غيرت رأيي/);
+  assert.equal(c.state.req, ''); assert.equal(c.state.pending, ''); assert.match(c.say[0].tpl, /اتبعت/);
+  const typed = run('customers', 'تأكيد', { requests: R, state: b.state }); assert.equal(typed.code, 'approval');
+  const no = run('customers', 'الغاء', { requests: R, state: b.state }); assert.equal(no.code, 'dropped'); assert.equal(no.request, undefined);
+  // an item with no approval → the team (`ticket`)
+  const t0 = run('makers', 'عايز احذف منتجي', { requests: R, state: { seen: true } });
+  assert.equal(t0.code, 'asked'); assert.equal(t0.item.name, 'حذف منتج');
+  const t1 = run('makers', 'المنتج اللي اسمه كرسي خشب', { requests: R, state: t0.state });
+  const t2 = run('makers', 'تأكيد', { requests: R, state: t1.state }); assert.equal(t2.code, 'ticket'); assert.equal(t2.request.approval, false);
+  // without phase 5 on for the audience: the team as before (`later`)
+  assert.equal(run('customers', 'عايز الغي الاوردر').code, 'later');
+  // the handoff word while the details are asked: the team, not the details
+  assert.equal(run('customers', 'عايز اكلم حد', { requests: R, state: a.state }).what, 'handoff');
+});

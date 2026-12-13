@@ -12,6 +12,7 @@
 // Nothing here logs a token, a phone number or a message's text.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { type Deps as RunDeps, autoSettings, linksOf, quiet, tick } from '../_shared/cs-auto-run.ts';
+import { approvalsTick } from '../_shared/ar-approvals.ts';
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -53,7 +54,12 @@ export async function handler(req: Request, deps: Deps): Promise<Response> {
   const syncSecret = req.headers.get('x-sync-secret');
   if (syncSecret && !req.headers.get('authorization')) {
     if (action !== 'tick' || !(await syncAllowed(deps, syncSecret))) return json(401, { error: 'unauthorized' });
-    try { return json(200, await tick(deps)); } catch (e) { console.error('cs-auto tick: ' + quiet(e)); return json(500, { error: 'failed' }); }
+    try {
+      const r: any = await tick(deps);
+      // «الرد الآلي» phase 5: the requests' approvals — the requester told, the late ones to the team (_shared/ar-approvals.ts)
+      try { r.approvals = await approvalsTick(deps as any); } catch (e) { console.error('ar approvals: ' + quiet(e)); }
+      return json(200, r);
+    } catch (e) { console.error('cs-auto tick: ' + quiet(e)); return json(500, { error: 'failed' }); }
   }
   const who = await whoIs(req, deps); if (!who) return json(401, { error: 'unauthorized' });
   if (action !== 'tick' && action !== 'status') return json(400, { error: 'unknown_action' });

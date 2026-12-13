@@ -1768,11 +1768,24 @@
       K.TableSection({ title: 'اتقرر النهارده', noun: ['قرار', 'القرارات'], when: 'النهارده', body: U.Table({ headers: ['المحادثة', 'الرد / الطلب', 'القرار', 'مين', 'إمتى'], rows: HIST.map((x) => [x[0], x[1], K.Tag(x[2][0], x[2][1]), x[3], x[4]]) }) })];
   }
   function decide(p, how) {
-    // the decision itself is the approvals' engine (phase 5 — ar_approvals): until then nothing here changes a request
-    if (!AR() || !AR().decide) { K.toast('القرار من هنا بيشتغل مع محرك الموافقات (المرحلة 5) — الطلب لسه مستني'); return; }
-    const it = pItem(p); const team = p.ref[0] === 'team'; const req = !!it && it.kind === 'req' && !team; PEND.splice(PEND.indexOf(p), 1);
-    HIST.unshift([p.who, it ? it.name : '—', how === 'ok' ? ['success', team ? 'وافق مدير دوره — اتنفّذ' : req ? 'اتوافق — اتفتح للفريق' : 'اتوافق'] : how === 'edit' ? ['success', 'اتعدّل واتبعت'] : ['error', team ? 'اترفض — مفيش حاجة اتكتبت' : 'اترفض — اتحوّل للفريق'], 'إنت', 'دلوقتي']);
-    K.toast(how === 'no' ? (team ? 'اترفض — بلّغنا ' + p.who : 'اترفض — المحادثة اتحوّلت للفريق') : team ? 'اتنفّذ طلب ' + p.who + ' بصلاحياته' : req ? 'اتوافق — اتفتح «' + it.name + '» لـ «' + it.team + '» ووصل لـ ' + p.who + ' «تم»' : 'اتبعت الرد لـ ' + p.who, 'success'); R();
+    // phase 5 (0248): the decision on the server — the first who decides closes it for the rest; approved = a request for the item's team,
+    // and the requester is told on his own conversation by the next tick (5 minutes)
+    const A = AR(); if (!A || !A.decide) { K.toast('القرار من هنا محتاج تحديث الصفحة — اعمل رفريش', 'error'); return; }
+    const it = pItem(p); const team = p.ref[0] === 'team';
+    const go = async (ok, note) => {
+      const r = await A.decide(p.id, ok, note);
+      if (!r || !r.ok) { K.toast((r && r.message) || 'حصلت مشكلة — جرّب تاني', 'error'); hydrate(); R(); return; }
+      const i = PEND.indexOf(p); if (i >= 0) PEND.splice(i, 1);
+      HIST.unshift([p.who, it ? it.name : p.q, ok ? ['success', 'اتوافق — اتفتح للفريق'] : ['error', 'اترفض'], 'إنت', 'دلوقتي']);
+      K.toast(ok ? 'اتوافق — اتفتح طلب «' + (it ? it.name : p.q) + '» للفريق، و' + p.who + ' هيوصله إن طلبه اتوافق عليه' : 'اترفض — ' + p.who + ' هيوصله إن طلبه مااتنفّذش والمحادثة اتحوّلت للفريق', 'success'); R();
+    };
+    if (how === 'ok') return go(true, '');
+    if (how === 'no') return K.form({ title: 'رفض الطلب — ' + p.who, values: { note: '' }, submitLabel: 'رفض',
+      note: U.InlineNote({ children: team ? 'الملاحظة بتوصل للموظف على الواتساب.' : 'الملاحظة (لو كتبتها) بتوصل لصاحب الطلب على الواتساب — من غير أرقام.' }),
+      fields: (f, e, set) => [K.field.area('note', 'السبب (اختياري)', f, e, set, { rows: 3 })],
+      validate: (f) => (String(f.note || '').length > 300 ? { note: 'لحد 300 حرف' } : /[<>]/.test(String(f.note || '')) ? { note: 'من غير < >' } : {}),
+      submit: (f) => go(false, String(f.note || '').trim()) });
+    K.toast('الرد ده بيتعدّل ويتبعت من صفحة المحادثة', 'info');
   }
   function editSend(p, ans) {
     K.form({ title: 'عدّل الرد وابعته — ' + p.who, values: { text: ans }, submitLabel: 'ابعت', note: U.InlineNote({ children: 'التعديل للرسالة دي بس — الرد نفسه مابيتغيّرش.' }),

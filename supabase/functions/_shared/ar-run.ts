@@ -12,7 +12,7 @@
 import './ar-engine.js';
 import { cairoClock } from './cs-auto.js';
 import { firstName } from './agent-actions.js';
-import { AUTO_ACTOR, autoCap, autoSentToday, autoSettings, linksOf, numbersOf, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
+import { AUTO_ACTOR, autoCap, autoSentToday, autoSettings, deliver, linksOf, numbersOf, onBridge, quiet, sendAuto, type Deps } from './cs-auto-run.ts';
 import { isWa } from './wa-numbers.js';
 import { normPhone } from './cs-wa.js';
 import { ASK_PRODUCT, CHOOSE_ORDER, CHOOSE_PERIOD, fillAll } from './ar-answer.js';
@@ -142,6 +142,10 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   const meta: Json = { n: d.say.length, ...(d.code ? { code: d.code } : {}), ...(d.handoff ? { to: d.handoff.mgr ? 'mgr' : String(d.handoff.role) + ':' + String(d.handoff.level) } : {}), ...(d.after ? { after: d.after } : {}) };
   const itemId = d.item ? String(d.item.id) : null;
   if (!live) return await log(d.what, 'skipped', 'off', itemId, meta);
+  // phase 8 prep (Safwat 13 Dec — «ابدء»): each number's own «يرد آليًا» on the page (settings «ar».chans.<id>.on) — off = nothing sent on
+  // it (`chan_off`, logged like «off»); no entry = on. A team's number has no switch (its assistants and approvals)
+  const chan: Json = chanOf(s, conv.channel);
+  if (aud !== 'team' && chan.on === false) return await log(d.what, 'skipped', 'chan_off', itemId, meta);
   // «قواعد المحادثة» (Safwat 13 Dec — the settings' «سلوك المحادثة», each group its own): the same reply to the same person not again
   // within its gap (the conversation reads as the team's after it — nothing is lost), and at most N requests a day from one conversation
   const rule = convRules(s, aud); const dayStart = (() => { const [y, mo, dd] = c.day.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, dd) - c.offset).toISOString(); })(); // Cairo's midnight
@@ -160,11 +164,18 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   // the daily cap of a WhatsApp number counts every automatic line it sent today — the old rules', this engine's (`meta.n` a run —
   // autoSentToday) and the alerts' messages to makers / customers / members (notif_ext_out) — the same count notify reads
   const nums = await numbersOf(deps); const { settings } = await autoSettings(deps);
+  let hold: string | null = null;
   if (isWa(conv.channel)) {
     const ch = String(conv.channel); const start = dayStart;
     const ext = rows(await db.from('notif_ext_out').select('channel').eq('ch', 'whatsapp').in('result', ['queued', 'sent']).gte('sent_at', start).limit(5000)).filter((r) => String(r.channel ?? 'wa2') === ch).length;
     const used = ((await autoSentToday(deps, nowMs))[ch] ?? 0) + ext;
-    if (used + d.say.length > autoCap(settings, nums, ch)) return await log(d.what, 'skipped', 'cap', itemId, meta);
+    // the number's own cap on the page («الحد في اليوم» — chans.<id>.cap) over the old settings' one when it is set
+    if (used + d.say.length > (Number(chan.cap) > 0 ? Math.round(Number(chan.cap)) : autoCap(settings, nums, ch))) {
+      // phase 8 prep: a fixed reply past the cap waits for tomorrow's opening hour (`held` / `cap` — arSendDue sends it then, unless the
+      // conversation moved on); an answer from the data, a request or a sheet is never held (its data would be a day old) — skipped
+      if (d.what !== 'reply') return await log(d.what, 'skipped', 'cap', itemId, meta);
+      hold = morningAfter(s, nowMs);
+    }
   }
   // (after the daily cap — phase 7: a number past its cap takes no request it couldn't confirm)
   // a request confirmed (phase 5 — decision 41): its approval (ar_approvals — the item's roles × level, «@self» = the member's own role)
@@ -190,13 +201,24 @@ export async function arInbound(deps: Deps, ev: ArInbound): Promise<{ what: stri
   const links = await linksOf(deps, nums);
   const phone = conv.external_id && /^\d{6,15}$/.test(String(conv.external_id)) ? String(conv.external_id) : null;
   const t = { channel: String(conv.channel), convId: String(conv.id), externalId: conv.external_id ? String(conv.external_id) : null, phone, customerId: conv.customer_id ? String(conv.customer_id) : null, lastInAt: conv.last_in_at ?? now };
-  let result = 'sent'; let fail: string | null = null;
+  // phase 8 prep: a WhatsApp number on Meta waits 20–60 s before its reply («الإرسال» — gapMin / gapMax; the QR numbers' bridge paces
+  // its own) — only on the live road (arInboundSafe hands the wait, in the background); a member of the team who answered meanwhile wins
+  const wait = (deps as any).arWait as ((ms: number) => Promise<void>) | undefined;
+  if (!hold && wait && isWa(conv.channel) && !onBridge(nums, conv.channel)) {
+    await wait(gapOf(s, (deps.rand ?? Math.random)()));
+    const { data: answered } = await db.from('cs_messages').select('id').eq('conversation_id', conv.id).eq('kind', 'out').gt('created_at', now).limit(1);
+    if (Array.isArray(answered) && answered.length) return await log(d.what, 'skipped', 'answered', itemId, meta);
+  }
+  let result = 'sent'; let fail: string | null = null; const msgs: string[] = [];
   for (const m of d.say.slice(0, Math.max(1, Number(s.maxChain) || 3))) {
     const text = withChoices(fill(m.tpl, vars), Array.isArray(m.choices) ? m.choices : [], !!m.en); if (!text) continue;
-    const r = await sendAuto(deps, links, t, { text, mode: 'text', params: [], template: null, ruleId: itemId ?? 'ar' }, settings);
+    const r = await sendAuto(deps, links, t, { text, mode: 'text', params: [], template: null, ruleId: itemId ?? 'ar', dueAt: hold }, settings);
+    if (r.messageId) msgs.push(r.messageId);
+    if (hold) continue;
     if (r.status === 'failed') { result = 'failed'; fail = r.code ?? 'failed'; break; }
     if (r.status === 'queued') result = 'queued';
   }
+  if (hold) return await log(d.what, 'held', 'cap', itemId, { ...meta, due: hold, msgs });
   return await log(d.what, result, fail ?? d.code ?? null, itemId, meta);
 }
 // the sheet (decision 29): the private bucket «ar-sheets» (0232) under the Cairo day, a random name, a link signed for an hour; a day's
@@ -279,9 +301,86 @@ export async function reqTicket(deps: Deps, t: { aud: string; team: string; titl
   return Number(data.id);
 }
 
-// the inbound hook never breaks a webhook: an error is a code on the console only
+// the inbound hook never breaks a webhook: an error is a code on the console only. Phase 8 prep: the reply's wait on a Meta number (20–60 s)
+// runs after the webhook answered — EdgeRuntime.waitUntil where there is one (the tests, without it, run it in line)
 export async function arInboundSafe(deps: Deps, ev: ArInbound): Promise<void> {
-  try { await arInbound(deps, ev); } catch (e) { console.error('ar inbound: ' + quiet(e)); }
+  const run = (async () => {
+    try { await arInbound({ ...deps, arWait: deps.sleep ?? ((ms: number) => new Promise<void>((ok) => setTimeout(ok, ms))) } as Deps, ev); }
+    catch (e) { console.error('ar inbound: ' + quiet(e)); }
+  })();
+  const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (rt && typeof rt.waitUntil === 'function') rt.waitUntil(run); else await run;
+}
+
+// ---------------------------------------------------------------- phase 8 prep: the number's switch, the wait, the held reply
+/** a number's own row on the page («الأرقام والقنوات» — settings «ar».chans.<id>: { on, cap }); {} when the page never saved it */
+export const chanOf = (s: Json, channel: unknown): Json => (isObj(s) && isObj(s.chans) && isObj(s.chans[String(channel)]) ? s.chans[String(channel)] : {});
+/** the wait before a reply on a Meta number: between «الإرسال»'s gapMin and gapMax seconds (20–60 by default, 0–120 at most) */
+export function gapOf(s: Json, rand: number): number {
+  const n = (v: unknown, def: number) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? Math.min(120, x) : def; };
+  const lo = n(s?.gapMin, 20); const hi = Math.max(lo, n(s?.gapMax, 60));
+  return Math.round((lo + (hi - lo) * Math.min(1, Math.max(0, rand))) * 1000);
+}
+/** tomorrow's opening hour in Cairo (the auto-reply's «from», 09:00 by default) as an ISO moment */
+export function morningAfter(s: Json, nowMs: number): string {
+  const c = cairoClock(nowMs); const [y, m, d] = c.day.split('-').map(Number);
+  const hm = /^(\d{1,2}):(\d{2})$/.exec(String(s?.from ?? '')); const hh = hm ? Math.min(23, Number(hm[1])) : 9; const mm = hm ? Math.min(59, Number(hm[2])) : 0;
+  return new Date(Date.UTC(y, m - 1, d + 1, hh, mm) - c.offset).toISOString();
+}
+/**
+ * the held replies whose morning came (cs-auto's tick, every 5 minutes): the switch still on for the conversation's people and its number,
+ * the conversation not moved on since (any message in or out after it = dropped, `stale`), a Meta number still inside its 24 hours, and
+ * the cap not reached again (else one more day). Sent = the run is `sent` / `queued` at its sending moment (so today's cap counts it).
+ */
+export async function arSendDue(deps: Deps): Promise<{ sent: number; dropped: number; later: number }> {
+  const db = deps.db; const now = deps.now(); const nowMs = Date.parse(now); const out = { sent: 0, dropped: 0, later: 0 };
+  const held = rows(await db.from('ar_runs').select('id, aud, channel, conversation_id, meta, at').eq('result', 'held').eq('code', 'cap').order('at').limit(50))
+    .filter((r) => isObj(r.meta) && typeof r.meta.due === 'string' && Date.parse(r.meta.due) <= nowMs).slice(0, 20);
+  if (!held.length) return out;
+  const { data: srow } = await db.from('settings').select('data').eq('section', 'ar').maybeSingle(); const s: Json = isObj(srow?.data) ? srow.data : {};
+  const nums = await numbersOf(deps); const { settings } = await autoSettings(deps); const links = await linksOf(deps, nums);
+  const today = await autoSentToday(deps, nowMs);
+  for (const r of held) {
+    const ids: string[] = Array.isArray(r.meta.msgs) ? r.meta.msgs.map(String) : [];
+    const drop = async (code: string) => {
+      // never sent: the rows say why, like the old rules' held rows («فشل الإرسال» with its code) — functions never delete
+      for (const id of ids) {
+        const { data: m } = await db.from('cs_messages').select('id, meta, delivery').eq('id', id).maybeSingle();
+        if (isObj(m) && m.delivery == null) await db.from('cs_messages').update({ delivery: 'failed', meta: { ...(isObj(m.meta) ? m.meta : {}), due_at: null, error: code } }).eq('id', id);
+      }
+      await db.from('ar_runs').update({ result: 'skipped', code, meta: { ...r.meta, msgs: [] } }).eq('id', r.id); out.dropped++;
+    };
+    const live = s.live === true || (Array.isArray(s.liveFor) && s.liveFor.includes(r.aud));
+    if (!live || (r.aud !== 'team' && chanOf(s, r.channel).on === false)) { await drop('off'); continue; }
+    const { data: c } = await db.from('cs_conversations').select('id, channel, external_id, customer_id, vendor_id, member_id, last_in_at').eq('id', r.conversation_id).maybeSingle();
+    if (!isObj(c) || !ids.length) { await drop('lost'); continue; }
+    // the same gates arInbound used, read again at the sending moment: the person still the number's one (partyOk), and a customer
+    // not blocked / merged / turned the automatic messages off since
+    if (!(await partyOk(deps, String(r.aud ?? ''), c))) { await drop('party'); continue; }
+    if (r.aud === 'customers' && c.customer_id) {
+      const { data: cu } = await db.from('cs_customers').select('id, auto_consent, blocked_at, merged_into').eq('id', c.customer_id).maybeSingle();
+      if (isObj(cu) && (cu.blocked_at || cu.merged_into || cu.auto_consent === false)) { await drop('blocked'); continue; }
+    }
+    const { data: later } = await db.from('cs_messages').select('id').eq('conversation_id', c.id).in('kind', ['in', 'out']).gt('created_at', r.at).limit(1);
+    if (Array.isArray(later) && later.length) { await drop('stale'); continue; }
+    const ch = String(c.channel);
+    if (!onBridge(nums, ch) && (!c.last_in_at || nowMs - Date.parse(String(c.last_in_at)) > 24 * 3_600_000)) { await drop('window'); continue; }
+    const chan = chanOf(s, ch); const cap = Number(chan.cap) > 0 ? Math.round(Number(chan.cap)) : autoCap(settings, nums, ch);
+    if (isWa(ch) && (today[ch] ?? 0) + ids.length > cap) { await db.from('ar_runs').update({ meta: { ...r.meta, due: morningAfter(s, nowMs) } }).eq('id', r.id); out.later++; continue; }
+    const msgs = rows(await db.from('cs_messages').select('id, text, meta').in('id', ids).is('delivery', null)).sort((a, b) => ids.indexOf(String(a.id)) - ids.indexOf(String(b.id)));
+    const phone = c.external_id && /^\d{6,15}$/.test(String(c.external_id)) ? String(c.external_id) : null;
+    const t = { channel: ch, convId: String(c.id), externalId: c.external_id ? String(c.external_id) : null, phone, customerId: c.customer_id ? String(c.customer_id) : null, lastInAt: c.last_in_at ?? null };
+    let result = 'sent'; let fail: string | null = null;
+    for (const m of msgs) {
+      await db.from('cs_messages').update({ delivery: 'queued', meta: { ...(isObj(m.meta) ? m.meta : {}), due_at: null, queued_at: now } }).eq('id', m.id);
+      const sent = await deliver(deps, links, t, String(m.id), { text: String(m.text ?? ''), mode: 'text', params: [], template: null }, settings);
+      if (sent.status === 'failed') { result = 'failed'; fail = sent.code ?? 'failed'; break; }
+      if (sent.status === 'queued') result = 'queued';
+    }
+    await db.from('ar_runs').update({ result, code: fail, at: now, meta: { ...r.meta, held_at: r.at } }).eq('id', r.id);
+    if (result !== 'failed') { out.sent++; today[ch] = (today[ch] ?? 0) + msgs.length; }
+  }
+  return out;
 }
 
 /**

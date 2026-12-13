@@ -22,6 +22,11 @@ const M = (en) => (en ? (n) => 'EGP ' + Math.round(Number(n) || 0).toLocaleStrin
 const ORDER_OPEN = ['جاري التنفيذ', 'معلّق', 'جاهز للشحن', 'قيد الشحن', 'غير مؤكد', 'في انتظار الرد'];
 const ORDER_DONE = ['مكتمل', 'ملغي', 'استرجاع', 'فشل'];
 const m = (k, ar, en, re) => ({ k, ar, en, re });
+// a segment's conversations (4c2b2): new (unread or still new) · waiting for our reply · late (waiting past the SLA — not the comments)
+function CONV_MODES(late) {
+  return [m('new', 'جديدة', 'new', /جديد|مش مقروء|new|unread/), ...(late ? [m('late', 'متأخرة', 'late', /متاخر|اتاخر|late/)] : []),
+    m('waiting', 'مستنية ردنا', 'waiting for our reply', /مستني|مستنيه|رد|waiting/)];
+}
 export const TEAM_ASKS = {
   'daily.summary': { perm: 'orders.view' },
   'orders.delay': { perm: 'orders.view' },
@@ -80,6 +85,29 @@ export const TEAM_ASKS = {
   'products.details': { perm: 'products.view' },
   // 4c2b — the customers (decisions 36–37): the customer-service page's own filters on ar_member_customers (0233) — _shared/ar-customers.js
   ...Object.fromEntries(['all', 'rating', 'chans', 'stages', 'total', 'orders', 'stars', 'team', 'last_order', 'last_active', 'pay', 'confirm'].map((d) => ['customers.' + d, { perm: 'cs.view', cust: true }])),
+  // 4c2b2 (decision 40): the messages — the conversations he may see (0247's ar_member_convs: cs.view P = his own) — no name, no words
+  'messages.customers': { perm: 'cs.view', def: 'waiting', conv: 'customers', modes: CONV_MODES(true) },
+  'messages.vendors': { perm: 'cs.view', def: 'waiting', conv: 'vendors', modes: CONV_MODES(true) },
+  'messages.comments': { perm: 'cs.view', def: 'waiting', conv: 'comments', modes: CONV_MODES(false) },
+  // the assistants: their own notes in the bell — the assistant of the mode, seen by him (0247's ar_member_agent_can)
+  'ai.info': { perm: null, agents: true, modes: [
+    m('trends', 'آخر التريندات', 'the latest trends', /ترند|trend/), m('rival_ads', 'إعلانات المنافسين', "the competitors' ads", /منافس|competitor|rival/),
+    m('posts', 'أداء المنشورات', "the posts' performance", /منشور|بوست|post/), m('campaigns', 'أداء الحملات الإعلانية', "the campaigns' performance", /حمل|كامبين|campaign/),
+    m('pixel', 'حالة البيكسل', "the pixel's state", /بيكسل|pixel/), m('faults', 'أعطال النظام', "the system's faults", /عطل|اعطال|fault|error/),
+    m('wp', 'تحديثات ووردبريس', 'WordPress updates', /ووردبريس|وورد بريس|wordpress/), m('storage', 'مساحة التخزين', 'the storage space', /مساح|تخزين|storage/),
+    m('speed', 'كفاءة النظام', "the system's speed", /كفاء|سرع|speed|performance/)] },
+  'ai.update': { perm: null, agents: true, modes: [
+    m('rule', 'القواعد', 'the rules', /قاعد|قواعد|rule/), m('skill', 'السكيلز', 'the skills', /سكيل|skill/), m('agent', 'المساعدين', 'the assistants', /مساعد|agent|assistant/),
+    m('post', 'البوستات', 'the posts', /بوست|منشور|post/)] },
+  // the platforms' links (the settings' «الربط بالمنصات» — the admin's page): what stopped and what was paused
+  'system.links': { perm: 'settings.view', def: 'down', modes: [
+    m('paused', 'الموقوف مؤقتًا', 'links paused', /مؤقت|paused/), m('down', 'الربط الواقف', 'links that stopped', /واقف|وقف|stopped|down/)] },
+  // the team's own updates (HR's page — hr.view P = him and the ones he manages): the attendance and the members' changes
+  'team.update': { perm: 'hr.view', def: 'on_shift', now: ['on_shift'], modes: [
+    m('on_shift', 'في الدوام دلوقتي', 'on shift now', /في الدوام|حاضر|دلوقتي|on shift|now/), m('clock_in', 'سجّلوا حضور', 'clocked in', /سجل حضور|حضور|clock(ed)? in/),
+    m('clock_out', 'سجّلوا انصراف', 'clocked out', /انصراف|مشي|clock(ed)? out/), m('member_add', 'اتضافوا للفريق', 'added to the team', /جديد|اتضاف|added|new/),
+    m('member_delete', 'اتحذفوا من الفريق', 'removed from the team', /اتحذف|اتمسح|removed|deleted/), m('member_edit', 'اتعدّلت بياناتهم', 'edited', /اتعدل|بيانات|edited/),
+    m('member_suspend', 'اتوقفوا', 'suspended', /اتوقف|وقف|suspend/), m('member_activate', 'اتفعّلوا', 'activated', /اتفعل|تفعيل|activat/)] },
 };
 // the accounts' own five (0141 — «أوبريشن» = the operations' custody, notify/rules.ts CUSTODY)
 export const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
@@ -211,3 +239,58 @@ export function commissionOn(p, o) {
   return rate == null ? null : { rate, fee };
 }
 export const makerPriceOf = (sale, c) => (sale == null || !c ? null : Math.round((Number(sale) - (Number(sale) * c.rate / 100 + c.fee)) * 100) / 100);
+
+// ---------------------------------------------------------------- 4c2b2 (decision 40)
+/** a platform's word (a conversation's / a comment's) */
+export const PLATFORM_WORD = { whatsapp: ['واتساب', 'WhatsApp'], messenger: ['ماسنجر', 'Messenger'], facebook: ['فيسبوك', 'Facebook'], instagram: ['إنستجرام', 'Instagram'],
+  tiktok: ['تيك توك', 'TikTok'], email: ['الإيميل', 'e-mail'], site: ['الموقع', 'the site'] };
+export const platformsOf = (list, en) => [...new Set((Array.isArray(list) ? list : []).map(str).filter(Boolean))]
+  .map((p) => (PLATFORM_WORD[p] || [p, p])[en ? 1 : 0]).join(en ? ', ' : ' · ');
+/** how long ago, in words: «45 دقيقة» · «ساعتين» · «3 أيام» (never 0 — «دقيقة» at least) */
+export function agoWords(mins, en) {
+  const n = Math.max(1, Math.round(Number(mins) || 0));
+  if (n < 60) return en ? n + (n === 1 ? ' minute' : ' minutes') : n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : n + (n <= 10 ? ' دقايق' : ' دقيقة');
+  const h = Math.round(n / 60); if (h < 24) return en ? h + (h === 1 ? ' hour' : ' hours') : h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h + (h <= 10 ? ' ساعات' : ' ساعة');
+  const d = Math.round(h / 24); return en ? d + (d === 1 ? ' day' : ' days') : d === 1 ? 'يوم' : d === 2 ? 'يومين' : d + (d <= 10 ? ' أيام' : ' يوم');
+}
+/** a conversation in a mode: c = { status, unread, waiting_since } — new = unread or still «جديدة», waiting = «مستنية ردنا», late = waiting ≥ the SLA */
+export function convInMode(mode, c, nowMs, slaMin) {
+  if (!isObj(c) || str(c.status) === 'اتحلت') return false;
+  if (mode === 'new') return str(c.status) === 'جديدة' || Number(c.unread) > 0;
+  if (str(c.status) !== 'مستنية ردنا') return false;
+  if (mode === 'waiting') return true;
+  if (mode === 'late') { const t = Date.parse(str(c.waiting_since)); return Number.isFinite(t) && (Number(nowMs) - t) / 60000 >= (Number(slaMin) > 0 ? Number(slaMin) : 60); }
+  return false;
+}
+/** the assistant a mode of «معلومات» belongs to (the catalogue's `agent` — notify's case 'ai.info'); «تحديث» = the general manager */
+export const INFO_AGENT = { trends: 'designer', rival_ads: 'buyer', posts: 'buyer', campaigns: 'buyer', pixel: 'buyer', faults: 'dev', wp: 'dev', storage: 'dev', speed: 'dev' };
+export const UPDATE_AGENT = 'manager';
+/** an assistant's note under a mode (its ref — the engines' own prefixes) */
+export function noteInMode(d, mode, ref) {
+  const r = str(ref);
+  if (d === 'update') return r.startsWith('upd:' + mode + ':');
+  if (mode === 'pixel') return /^pixel:/.test(r);
+  if (mode === 'campaigns') return /^(daily|rule):/.test(r);
+  if (mode === 'wp') return /^dev:wp:/.test(r);
+  if (mode === 'speed') return /^dev:speed:/.test(r);
+  if (mode === 'faults') return /^dev:/.test(r) && !/^dev:(wp|speed):/.test(r);
+  return false;
+}
+/** the project's space against its plan (storage_usage — notify's storageFull): «قاعدة البيانات 120 ميجا من 500 (24%) · …» */
+export function storageWords(u, set, en) {
+  const lim = { db_mb: 500, files_mb: 1024, ...(isObj(set) ? set : {}) }; const out = [];
+  const mb = (b) => Number(b || 0) / 1048576;
+  const fmt = (n) => (n >= 1024 ? (n / 1024).toFixed(1) + (en ? ' GB' : ' جيجا') : Math.round(n) + (en ? ' MB' : ' ميجا'));
+  for (const [used, max, ar, eng] of [[mb(isObj(u) ? u.db_bytes : 0), Number(lim.db_mb), 'قاعدة البيانات', 'the database'], [mb(isObj(u) ? u.files_bytes : 0), Number(lim.files_mb), 'الملفات', 'the files']]) {
+    if (!(max > 0)) continue; out.push((en ? eng : ar) + ' ' + fmt(used) + (en ? ' of ' : ' من ') + fmt(max) + ' (' + Math.round((used / max) * 100) + '%)');
+  }
+  return out.join(' · ');
+}
+Object.assign(TEAM_EMPTY, {
+  convs: ['مفيش محادثات «{الوضع}» دلوقتي 👌', 'No «{الوضع}» conversations right now 👌'],
+  notes: ['مفيش حاجة «{الوضع}» عند المساعد {الفترة} 👌', 'Nothing «{الوضع}» from the assistant {الفترة} 👌'],
+  links: ['كل الربط بالمنصات شغّال دلوقتي 👌', 'Every platform link is working right now 👌'],
+  paused: ['مفيش ربط موقوف مؤقتًا دلوقتي 👌', 'No link is paused right now 👌'],
+  pausedList: ['موقوف مؤقتًا: {المنصات_الواقفة} — لحد {من_إمتى} ⏸️', 'Paused: {المنصات_الواقفة} — until {من_إمتى} ⏸️'],
+  shift: ['مفيش حد في الدوام دلوقتي 👌', 'Nobody is on shift right now 👌'],
+});

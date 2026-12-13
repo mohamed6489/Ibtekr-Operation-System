@@ -11,7 +11,7 @@ test('every 4c inquiry is a team inquiry of the seed, and asks a real page permi
   const keys = new Set(TEAM.map((r) => r.spec.el + '.' + r.spec.d));
   for (const [k, spec] of Object.entries(T.TEAM_ASKS)) {
     assert.ok(keys.has(k), k + ' is not a team inquiry');
-    assert.ok(spec.perm === null || /^(orders|products|vendors|inventory|tickets|accounts|cs)\.view$/.test(spec.perm) || spec.perm === 'sensitive.salaries', k);
+    assert.ok(spec.perm === null || /^(orders|products|vendors|inventory|tickets|accounts|cs|hr|settings)\.view$/.test(spec.perm) || spec.perm === 'sensitive.salaries', k);
     if (spec.def && !spec.value && !spec.dyn) assert.ok(spec.modes.some((m) => m.k === spec.def), k + ' default');
   }
   // 4c2 (decision 33): the money by accounts.view, the payroll by sensitive.salaries = F only; the customers, the messages, the assistants
@@ -19,11 +19,52 @@ test('every 4c inquiry is a team inquiry of the seed, and asks a real page permi
   assert.equal(T.teamSpec('accounts', 'payroll').full, true);
   for (const k of ['makers.accounts', 'accounts.sales', 'accounts.expenses', 'accounts.subs', 'accounts.ads', 'accounts.makers', 'accounts.actual', 'accounts.summary', 'custody.balance'])
     assert.equal(T.TEAM_ASKS[k].perm, 'accounts.view', k);
-  // 4c2b (decisions 36–37): the twelve customers' inquiries by cs.view; the messages, the assistants and the links wait — the manager
-  for (const k of Object.keys(T.TEAM_ASKS)) assert.ok(!/^(messages|ai|system)\./.test(k), k);
+  // 4c2b (decisions 36–37): the twelve customers' inquiries by cs.view
   const cust = TEAM.filter((r) => r.spec.el === 'customers').map((r) => r.spec.el + '.' + r.spec.d);
   assert.equal(cust.length, 12);
   for (const k of cust) { assert.equal(T.TEAM_ASKS[k].perm, 'cs.view', k); assert.equal(T.TEAM_ASKS[k].cust, true, k); }
+  // 4c2b2 (decision 40): every team inquiry of the seed has its reader now — nothing left for the manager
+  const all = TEAM.map((r) => r.spec.el + '.' + r.spec.d).filter((k) => k !== '*.*');
+  for (const k of all) assert.ok(T.TEAM_ASKS[k], k + ' has no reader');
+  for (const k of ['messages.customers', 'messages.vendors', 'messages.comments']) assert.equal(T.TEAM_ASKS[k].perm, 'cs.view', k);
+  assert.equal(T.TEAM_ASKS['system.links'].perm, 'settings.view');
+  assert.equal(T.TEAM_ASKS['team.update'].perm, 'hr.view');
+  for (const k of ['ai.info', 'ai.update']) { assert.equal(T.TEAM_ASKS[k].perm, null, k); assert.equal(T.TEAM_ASKS[k].agents, true, k); }
+});
+
+test('4c2b2: the modes a message names, the conversations of a mode, the words of a wait, the assistant of a mode', () => {
+  const S = (k) => T.TEAM_ASKS[k];
+  assert.equal(T.teamModeIn(S('messages.customers'), 'رسايل العملاء المتاخره'), 'late');
+  assert.equal(T.teamModeIn(S('messages.customers'), 'رسايل جديدة'), 'new');
+  assert.equal(T.teamModeIn(S('messages.comments'), 'كومنتات مستنية رد'), 'waiting');
+  assert.ok(!S('messages.comments').modes.some((m) => m.k === 'late'), 'the comments have no SLA');
+  assert.equal(T.teamModeIn(S('system.links'), 'منصه وقفت'), 'down');
+  assert.equal(T.teamModeIn(S('system.links'), 'ايه الموقوف مؤقتا'), 'paused'); // «موقوف» holds «وقف» — paused is asked first
+  assert.equal(T.teamModeIn(S('team.update'), 'مين حاضر'), 'on_shift');
+  assert.equal(T.teamModeIn(S('team.update'), 'مين سجل حضور'), 'clock_in');
+  assert.equal(T.teamModeIn(S('team.update'), 'كام عضو جديد'), 'member_add');
+  assert.equal(T.teamModeIn(S('ai.info'), 'اعطال النظام'), 'faults');
+  assert.equal(T.teamModeIn(S('ai.info'), 'حاله البيكسل'), 'pixel');
+  assert.equal(T.teamModeIn(S('ai.update'), 'قاعده اتضافت'), 'rule');
+  assert.deepEqual(S('team.update').now, ['on_shift']);
+  for (const m of S('ai.info').modes) assert.ok(T.INFO_AGENT[m.k], m.k + ' has no assistant');
+  const now = Date.parse('2026-12-13T12:00:00Z');
+  const c = (status, unread, ago) => ({ status, unread, waiting_since: new Date(now - ago * 60000).toISOString() });
+  assert.equal(T.convInMode('new', c('جديدة', 0, 5), now, 60), true);
+  assert.equal(T.convInMode('new', c('مستنية العميل', 2, 5), now, 60), true);
+  assert.equal(T.convInMode('waiting', c('مستنية ردنا', 0, 5), now, 60), true);
+  assert.equal(T.convInMode('late', c('مستنية ردنا', 0, 59), now, 60), false);
+  assert.equal(T.convInMode('late', c('مستنية ردنا', 0, 61), now, 60), true);
+  assert.equal(T.convInMode('waiting', c('اتحلت', 3, 5), now, 60), false);
+  assert.equal(T.agoWords(0), 'دقيقة'); assert.equal(T.agoWords(2), 'دقيقتين'); assert.equal(T.agoWords(130), 'ساعتين'); assert.equal(T.agoWords(3000), 'يومين');
+  assert.equal(T.agoWords(90, true), '2 hours');
+  assert.equal(T.noteInMode('info', 'wp', 'dev:wp:core'), true);
+  assert.equal(T.noteInMode('info', 'faults', 'dev:wp:core'), false);
+  assert.equal(T.noteInMode('info', 'faults', 'dev:cron:busy'), true);
+  assert.equal(T.noteInMode('update', 'rule', 'upd:rule:add:x'), true);
+  assert.equal(T.noteInMode('update', 'rule', 'upd:skill:add:x'), false);
+  assert.equal(T.platformsOf(['whatsapp', 'instagram', 'whatsapp']), 'واتساب · إنستجرام');
+  assert.match(T.storageWords({ db_bytes: 125829120, files_bytes: 0 }, null), /قاعدة البيانات 120 ميجا من 500 ميجا \(24%\)/);
 });
 
 test('4c2 money: the account a message names, a maker by his name, the net of moves, a maker price by the products page rule', () => {

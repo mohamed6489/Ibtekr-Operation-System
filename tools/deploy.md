@@ -3691,8 +3691,20 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    select jobname, schedule from cron.job where jobname = 'woo-sync-exec';
    select * from maker_exec_counts(null) limit 5; -- (أدمن) أعداد «قيد التنفيذ» لكل مبتكر
    ```
-3. **`rls-live` بـ `rls_maker_exec,rls_vendors`** (`rls_vendors` بيعد 44 عمود من `0246`).
+3. **`rls-live` بـ `rls_maker_exec rls_vendors`** (بمسافة — الفاصلة بتترفض) (`rls_vendors` بيعد 44 عمود من `0246`).
 4. **انشر `woo-sync`** (`exec_tick` / `exec_resume`) **و`notify`** (`case 'makers.exec'` والكتالوج).
 5. **الدمج.** الصفحة بتتنشر مع `main` (الكتلتين 17 و28 اتعدّلوا و`npm run lock`).
 6. **المفتاح مقفول** — مفيش أي مسودة على الموقع لحد ما صفوت يشغّل «إيقاف مؤقت للمبتكر …» من «الإعدادات › إعدادات المبتكرين › قواعد التنفيذ»، وكمان `WOO_PUSH_ENABLED = 1`.
 7. **الرجوع:** المفتاح يتقفل (الـ cron بيبطّل ينادي)؛ ومبتكر منتجاته مقفولة = «رجّع المنتجات» من درجه أو من تنبيه «ممكن يرجع».
+
+#### 2.7.269 «الرد الآلي» — المحرك ج (4ج2ب2): باقي استفسارات الفريق (صفوت 13 ديسمبر — «كمل الرد الآلي»، `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 40؛ `0247`)
+1. **طبّق `0247_ar_team_more.sql`**: `ar_member_convs(member, seg)` و`ar_member_agent_can(member, agent)` (`service_role` بس — المحادثات
+   المفتوحة اللي العضو يشوفها بـ `cs_conv_visible` من غير اسم ولا handle ولا كلام، و`ai_agent_can` بصلاحياته). اتأكد (قراية):
+   `select has_function_privilege('authenticated', 'public.ar_member_convs(uuid, text)', 'execute');` ← `false`.
+2. **`rls-live` بـ `rls_ar_team_more`**.
+3. **انشر التلاتة** (`ar-team.js` + `ar-read-team.ts` + `ar-read-more.ts` جوّاهم): `cs-wa` · `cs-whatsapp` · `cs-channel`. قبل `0247`
+   الاستفسارات دي بتروح لمديره (`no_data`) — مفيش حاجة بتقع.
+4. **ادمج** — مفيش تغيير في الصفحة.
+5. **لو `liveFor` فيه `team`:** «رسايل العملاء» من رقم عضو بـ `cs.view` ← «N محادثة عملاء «مستنية ردنا» على … — أقدمها من …»، و«مين حاضر» ←
+   اللي في الدوام دلوقتي، و«منصه وقفت» (للي عنده `settings.view`) ← اللي واقف. `select code from ar_runs where aud = 'team' order by at desc limit 5;`
+6. **الرجوع:** revert للـ commit وانشر التلاتة — الاستفسارات دي بترجع لمديره، و`0247` يفضل (دالتين للسيرفر).

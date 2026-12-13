@@ -56,7 +56,7 @@
   const day = (v) => (typeof v === 'string' ? v.slice(0, 10) : '');
 
   let st = 'idle';
-  const data = { expenses: [], vendorMoves: [], accountMoves: [], balances: [], withdrawals: [], lists: [], settlements: [], subs: [] };
+  const data = { expenses: [], recovered: [], vendorMoves: [], accountMoves: [], balances: [], withdrawals: [], lists: [], settlements: [], subs: [] };
   const salesCache = new Map(); // 'from|to' → rows | 'loading' | 'error'
   const ordersCache = new Map(); // 'from|to|group' → the orders of that sales group | 'loading' | 'error' (0193)
   const emit = (detail) => quiet(() => document.dispatchEvent(new CustomEvent('ib:accounts', { detail: detail || {} })));
@@ -74,7 +74,7 @@
     amount: num(r.amount), note: r.note || '', subName: r.sub_name || '', subIsOther: !!r.sub_is_other, subEnds: r.sub_ends ? day(r.sub_ends) : '', subAlerts: Array.isArray(r.sub_alerts) ? r.sub_alerts.slice() : [],
     subNote: r.sub_note || '', subUsd: r.sub_usd == null ? null : num(r.sub_usd), subPlan: r.sub_plan || '', details: r.details || '', staffKind: r.staff_kind || '', reason: r.reason || '', account: r.account || '',
     platform: r.category === ADS && r.direction !== 'deposit' ? r.beneficiary || '' : '', source: r.direction === 'deposit' ? r.beneficiary || '' : '',
-    createdById: r.created_by || null, createdBy: nameOf(r.created_by), createdAt: r.created_at || '' });
+    createdById: r.created_by || null, createdBy: nameOf(r.created_by), createdAt: r.created_at || '', recoveredAt: r.recovered_at || '' });
   const toVendorMove = (r) => ({ id: r.id, date: day(r.on_date), direction: r.direction, type: r.kind, typeName: r.kind === 'أخرى' ? (r.kind_name || '') : r.kind, vendorId: r.vendor_id, vendor: vendorName(r.vendor_id),
     amount: num(r.amount), note: r.note || '', account: r.account || '', createdById: r.created_by || null, createdBy: nameOf(r.created_by), createdAt: r.created_at || '',
     settledBy: r.settled_by == null ? null : Number(r.settled_by), settledAt: r.settled_at || '' });
@@ -127,7 +127,10 @@
     const soft = !!(opts && opts.quiet) && st === 'ready';
     if (!soft) { st = 'loading'; emit(); }
     try {
-      const reads = Object.entries(KINDS).map(([, k]) => cl.from(k.table).select(k.cols).is('voided_at', null).order('on_date', { ascending: false }).range(0, 9999));
+      const reads = Object.entries(KINDS).map(([kind, k]) => { const q = (cols) => cl.from(k.table).select(cols).is('voided_at', null).order('on_date', { ascending: false }).range(0, 9999);
+        // 0250 (Safwat 13 Dec): `recovered_at` — an expense that came back from a maker («مصاريف مستردة»); before the migration the
+        // column is unknown (42703) and the read goes again without it
+        return kind !== 'expenses' ? q(k.cols) : q(k.cols + ', recovered_at').then((r) => (r.error && (r.error.code === '42703' || /recovered_at/.test(String(r.error.message || ''))) ? q(k.cols) : r)); });
       reads.push(cl.from('dokan_balances').select('vendor_id, woo_vendor_id, balance, earning, sales, orders, synced_at'));
       // the meeting of 23 Nov [#19]: `internal` (0152) = a request the system itself made; before the migration the column is unknown (42703)
       // and the read goes again without it
@@ -144,6 +147,8 @@
       const res = await Promise.all(reads); const ads = await adRead; const subRows = await subRead;
       const bad = res.find((r) => r.error); if (bad) throw bad.error;
       Object.keys(KINDS).forEach((kind, i) => { data[kind] = (res[i].data || []).map(TO[kind]); });
+      // 0250: a recovered expense leaves the expenses (every total) and shows in «مصاريف مستردة» as «مسترد»
+      data.recovered = data.expenses.filter((e) => e.recoveredAt); data.expenses = data.expenses.filter((e) => !e.recoveredAt);
       data.expenses = data.expenses.concat(ads.map(toAdSpend).filter(Boolean));
       data.balances = (res[3].data || []).map((r) => ({ vendorId: r.vendor_id, store: r.woo_vendor_id, balance: numOrNull(r.balance), earning: numOrNull(r.earning), sales: numOrNull(r.sales), orders: r.orders, syncedAt: r.synced_at }));
       data.lists = (res[5].data || []).map((r) => ({ list: r.list, name: r.name }));

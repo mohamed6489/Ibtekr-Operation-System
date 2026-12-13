@@ -852,7 +852,9 @@ async function readData(member: Db, uid: string, dq: DQ, today: string): Promise
   const orders = async () => { const [r, dl] = await Promise.all([rows(member.from('orders_v').select(ORDER_COLS).gte('placed_at', dq.from + 'T00:00:00+02:00').order('placed_at', { ascending: false }).limit(2000)), delay()]); return r ? ordersData(r, dq, today, dl) : FORBIDDEN; };
   const tickets = async () => { const r = await rows(member.from('tickets').select('id, type, title, priority, assignee_role, status, order_number, vendor, customer, reason, follow_up, created_at, last_update').order('last_update', { ascending: false }).limit(500)); return r ? ticketsData(r, dq) : FORBIDDEN; };
   const tasks = async () => { const r = await rows(member.from('hr_tasks').select('id, member_id, title, status, day, until, deleted_at').is('deleted_at', null).limit(500)); return r ? tasksData(r, dq, uid) : FORBIDDEN; };
-  const expenses = async () => { const r = await rows(member.from('acc_expenses').select('id, on_date, direction, category, beneficiary, amount, sub_name, voided_at').is('voided_at', null).gte('on_date', dq.from).limit(2000)); return r ? expensesData(r, dq) : FORBIDDEN; };
+  // 0250: a maker's expense that came back («مصاريف مستردة») is no expense — before 0250 the read goes on without the column
+  const expQ = (rec: boolean) => { const q = member.from('acc_expenses').select('id, on_date, direction, category, beneficiary, amount, sub_name, voided_at').is('voided_at', null); return (rec ? q.is('recovered_at', null) : q).gte('on_date', dq.from).limit(2000); };
+  const expenses = async () => { let r = await rows(expQ(true)); if (!r) r = await rows(expQ(false)); return r ? expensesData(r, dq) : FORBIDDEN; };
   const sales = async () => {
     const r = await rows(member.rpc('accounts_sales', { p_from: dq.from, p_to: dq.to })); if (!r) return FORBIDDEN;
     const ids = [...new Set(r.map((x: Json) => x.vendor_id).filter(Boolean))].slice(0, 200);

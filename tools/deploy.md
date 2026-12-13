@@ -3742,3 +3742,10 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 2. **ادمج** (السيكشن في «الإعدادات › الرد الآلي › سلوك المحادثة»، وكلمتين في `AR_WHY`).
 3. **اتأكد:** من غير `rules` في صف «ar» المحرك على 5 طلبات / 10 دقايق؛ وبعد «حفظ» `select data->'rules' from settings where section = 'ar';`.
 4. **الرجوع:** revert وانشر الأربعة — المفتاح `rules` في الصف مابيأثرش على النسخة القديمة.
+
+#### 2.7.275 «مصاريف مستردة» — تاب في الحسابات والصفوف القديمة برّه المصروفات (صفوت 13 ديسمبر — `docs/superpowers/plans/2026-12-12-recoverable.md` القرار 6؛ `0250`)
+1. **طبّق `0250` الأول** (عمود `acc_expenses.recovered_at` + الحارس + علامة على صفوف الشيت القديمة: عربون 13 · مواصلات 194 = 128,457 ج.م) — قبل أي نشر، لأن `ai-content` و`cs-*` بيقروا العمود.
+2. **اتأكد:** `select count(*), sum(amount) from acc_expenses where recovered_at is not null;` = 207 · 128457؛ و`rls-live` على `rls_acc_recovered`.
+3. **انشر واحدة واحدة** (قراية المصروفات من غير المسترد): `ai-content` · ثم `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto` (`ar-read-money.ts` جوّاهم).
+4. **ادمج** (التاب `recovered` في الكتلة 28 والـ adapter بيفصل المسترد عن `data.expenses`). قبل `0250` الصفحة بتقرا من غير العمود (42703 → قراية تانية) فمفيش حاجة بتقع.
+5. **الرجوع:** `update acc_expenses set recovered_at = null where recovered_at is not null;` بيرجّع الصفوف للمصروفات زي الأول — مفيش رصيد حساب اتحرك.

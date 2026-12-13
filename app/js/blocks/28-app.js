@@ -16,10 +16,10 @@
   // the server's again (ib:accounts). A refused write puts a note on the page. «حذف» is the void of decision 2 (final on the
   // server), so its «تراجع» records the same move again.
   const log = D.createEventLog(() => new Date().toISOString());
-  const store = { seq: 0, expenses: [], vendorMoves: [], accountMoves: [] };
+  const store = { seq: 0, expenses: [], vendorMoves: [], accountMoves: [], recovered: [] };
   const ACC = () => window.IBAccounts || null;
   const WRITE_ERR = { forbidden: 'مالكش صلاحية على الحركة دي.', invalid: 'السيرفر رفض البيانات دي — راجع الحقول.', network: 'مقدرناش نحفظ دلوقتي — اتأكد من النت وجرّب تاني.' };
-  function syncStore() { const A = ACC(); if (!A) return; store.expenses = A.rows('expenses'); store.vendorMoves = A.rows('vendorMoves'); store.accountMoves = A.rows('accountMoves'); }
+  function syncStore() { const A = ACC(); if (!A) return; store.expenses = A.rows('expenses'); store.vendorMoves = A.rows('vendorMoves'); store.accountMoves = A.rows('accountMoves'); store.recovered = A.rows('recovered') || []; }
   // again (optional): what to record once more when the server says the same entry was recorded a moment ago (0105 —
   // 2026-11-15-live-sync.md decision 4): the member is asked «دي حركة تانية؟» first
   function settle(p, again) { p.then((r) => { syncStore(); if (r && !r.ok && r.reason === 'duplicate' && again) { rerender(); dupAsk(r.dup || {}, again); return; } if (r && !r.ok) setNote({ kind: 'error', text: WRITE_ERR[r.reason] || WRITE_ERR.network }); rerender(); }); }
@@ -412,7 +412,7 @@
 
   // ---------- state ----------
   // phase 13 decision 61 (owner 11 Nov — «ضيف في الحسابات قسم نظرة عامة في الأول وتقارير في آخر قسم»): acc-overview first, acc-reports last
-  const TABS = [{ id: 'acc-overview', label: 'نظرة عامة' }, { id: 'expenses', label: 'المصروفات' }, { id: 'subscriptions', label: 'الاشتراكات' }, { id: 'sales', label: 'المبيعات' }, { id: 'vendors', label: 'حسابات المبتكرين' }, { id: 'actual', label: 'الحساب الفعلي' }, { id: 'moves-log', label: 'سجل الحركات' }, { id: 'bad-debts', label: 'مفقودات' }, { id: 'acc-reports', label: 'التقارير' }];
+  const TABS = [{ id: 'acc-overview', label: 'نظرة عامة' }, { id: 'expenses', label: 'المصروفات' }, { id: 'subscriptions', label: 'الاشتراكات' }, { id: 'sales', label: 'المبيعات' }, { id: 'vendors', label: 'حسابات المبتكرين' }, { id: 'actual', label: 'الحساب الفعلي' }, { id: 'moves-log', label: 'سجل الحركات' }, { id: 'bad-debts', label: 'مفقودات' }, { id: 'recovered', label: 'مصاريف مستردة' }, { id: 'acc-reports', label: 'التقارير' }];
   const PRESETS = [['today', 'اليوم'], ['yesterday', 'أمس'], ['todayYesterday', 'اليوم وأمس'], ['last7', 'آخر 7 أيام'], ['last14', 'آخر 14 يومًا'], ['last28', 'آخر 28 يومًا'], ['last30', 'آخر 30 يومًا'], ['thisWeek', 'هذا الأسبوع'], ['lastWeek', 'الأسبوع الماضي'], ['thisMonth', 'هذا الشهر'], ['lastMonth', 'الشهر الماضي'], ['max', 'أقصى فترة'], ['custom', 'مخصص']];
   const SORTS = [
     { value: 'balance:desc', label: 'الرصيد: من الأعلى للأقل', key: 'balance', dir: 'desc' }, { value: 'balance:asc', label: 'الرصيد: من الأقل للأعلى', key: 'balance', dir: 'asc' },
@@ -430,7 +430,7 @@
   const rperm = (k) => (window.IBDirectory && window.IBDirectory.perm ? window.IBDirectory.perm(k) : 'N');
   const reportTabs = () => (rperm('reports.view') === 'N' ? [] : REPORT_TABS.filter((t) => (!t.perm || rperm(t.perm) !== 'N') && !(t.id === 'vendors' && singleOn())));
   // single-seller mode (the plan 2026-11-17-stores-single.md decision 3): no makers' accounts — in the accounts tabs and the moves log
-  const accTabs = () => TABS.filter((t) => !(t.id === 'vendors' && singleOn()));
+  const accTabs = () => TABS.filter((t) => !((t.id === 'vendors' || t.id === 'recovered') && singleOn())); // 0250: «مصاريف مستردة» is the makers' too
   const mlogTabs = () => MLOG_TABS.filter((t) => !(t.id === 'vendorMoves' && singleOn()));
   const rCanExport = () => rperm('reports.export') === 'F';
   state.rtab = reportTabOf(location.hash.slice(1)) || 'orders';
@@ -3157,6 +3157,42 @@
     ];
   }
 
+
+  // Safwat 13 Dec (docs/superpowers/plans/2026-12-12-recoverable.md decision 6 — «مصاريف مستردة»): what Ibtekr paid up front for the makers
+  // (a deposit, the transport, another debt — a «سحب» on the maker's account) and gets back from his account. Each move's state: «مسترد»
+  // (settled — an approved withdraw request deducted it), «مخصوم مؤقتًا من ‹الحساب›» (his balance does not cover it now — it is in the
+  // expenses by recNow), «هيتخصم في التسوية الجاية» (covered, not settled yet). The old sheet rows (acc_expenses.recovered_at — 0250) are
+  // «مسترد» and left the expenses. Nothing here moves an account: the account is the one the member picked when he recorded it.
+  const REC_KINDS = ['عربون', 'مواصلات', 'أخرى'];
+  function recoveredRows() {
+    const short = new Set(recNow().rows.map((r) => r.id));
+    const moves = store.vendorMoves.filter((m) => m.direction === 'withdraw' && REC_KINDS.includes(m.type)).map((m) => {
+      const state = m.settledBy != null ? 'done' : short.has(m.vendorId) ? 'temp' : 'next';
+      return { id: 'm' + m.id, date: m.date, maker: m.vendor || '—', kind: m.type === 'أخرى' ? (m.typeName || 'أخرى') : m.type, account: m.account || '', amount: m.amount, state, note: m.note || '', sheet: false };
+    });
+    const old = (store.recovered || []).map((e) => { const d = String(e.details || ''); const cut = d.indexOf(' — ');
+      return { id: 'e' + e.id, date: e.date, maker: cut > -1 ? d.slice(cut + 3) : (e.beneficiaryName || '—'), kind: d.split(' ')[0] || 'أخرى', account: e.account || '', amount: e.amount, state: 'done', note: e.note || '', sheet: true }; });
+    return moves.concat(old);
+  }
+  const REC_STATE = { done: ['مسترد', 'success'], temp: ['مخصوم مؤقتًا', 'gold'], next: ['هيتخصم في التسوية الجاية', 'neutral'] };
+  function RecoveredView() {
+    const money = (n) => num(D.formatMoney(n)); const dayOf = (x) => (x ? x.split('-').reverse().join('/') : '—');
+    const all = recoveredRows(); const rows = all.filter((r) => inRange(r.date)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const sum = (list) => D.round2(list.reduce((t, r) => t + r.amount, 0));
+    const now = recNow(); const open = all.filter((r) => r.state !== 'done');
+    const stateText = (r) => (r.state === 'temp' ? 'مخصوم مؤقتًا من ' + (r.account || 'حسابنا') : REC_STATE[r.state][0]);
+    return [
+      h('div', { class: 'cards three', 'data-rec-cards': '' },
+        U.KpiTile({ label: 'مخصوم مؤقتًا دلوقتي', value: money(now.total), unit: 'ج.م', compare: 'off', note: now.rows.length ? now.rows.length + ' مبتكر رصيده مش مغطي — في المصروفات لحد ما يغطيه' : 'كل المبتكرين رصيدهم مغطي اللي عليهم' }),
+        U.KpiTile({ label: 'لسه على المبتكرين', value: money(sum(open)), unit: 'ج.م', compare: 'off', note: 'هيتخصم من حساباتهم في التسوية الجاية' }),
+        U.KpiTile({ label: 'اتسترد في الفترة', value: money(sum(rows.filter((r) => r.state === 'done'))), unit: 'ج.م', compare: 'off', note: 'اتخصم من حسابات المبتكرين — مش في المصروفات' })),
+      TableCard({ title: 'مصاريف مستردة — ' + periodText(), th: { noun: ['حركة', 'الحركات'], when: periodText(), total: money(sum(rows)) + ' ج.م' },
+        body: !rows.length ? U.EmptyState('مفيش مصاريف مستردة في الفترة دي', 'العربون والمواصلات بيتسجلوا «سحب» على حساب المبتكر من «حسابات المبتكرين».')
+          : U.Table({ cls: 'recovered-table', headers: ['التاريخ', 'المبتكر', 'النوع', 'الحساب', 'المبلغ', 'الحالة', 'ملاحظة'],
+            rows: rows.map((r) => [h('span', { 'data-rec-row': r.id }, num(dayOf(r.date))), r.maker, r.kind, r.account || '—', money(r.amount),
+              h('span', { class: 'tg tg-' + REC_STATE[r.state][1], 'data-rec-state': r.state }, stateText(r)), r.sheet ? (r.note ? r.note : 'شيت المصاريف') : (r.note || '—')]) }) }),
+      sourceNote('المصدر: «سحب» عربون · مواصلات · أخرى على حسابات المبتكرين + صفوف العربون والمواصلات القديمة من شيت المصاريف. «مسترد» = اتخصم من حساب المبتكر ومش في المصروفات؛ «مخصوم مؤقتًا» = رصيده مش مغطيه دلوقتي، فهو في المصروفات («مصاريف مستردة») لحد ما يغطيه؛ ومفيش رصيد حساب بيتحرك من هنا.')];
+  }
   // ---------- render ----------
   // the meeting 23 Nov #39 (Safwat 24 Nov): «مفقودات» — the decisions on lost pieces in the period: «مفقود محسوب» (on the maker's account,
   // a deposit) and «مفقود غير محسوب» (kept as lost, no account moves), with the reason; its own tab, not an expense
@@ -3183,7 +3219,7 @@
               h('span', { class: 'tg tg-' + (d.kind === 'deposit' ? 'gold' : 'neutral') }, d.kindLabel), money(d.amount), d.reason === 'أخرى' ? 'أخرى: ' + d.note : d.reason + (d.note ? ' — ' + d.note : '')]; }) }) }),
       sourceNote('المصدر: قرارات «فقد» (ملف المبتكر › مفقودات). «مفقود محسوب» بيتسجل كمان «إيداع خارجي» في حساب المبتكر؛ «مفقود غير محسوب» تسجيل بس من غير ما رصيد أي حساب يتحرك.')];
   }
-  const VIEWS = { 'acc-overview': AccountsOverview, 'bad-debts': BadDebtsView, 'acc-reports': () => AccountsReportView(), expenses: ExpensesView, subscriptions: SubsView, sales: SalesView, vendors: VendorsTab, actual: ActualView, 'moves-log': MovesLogView };
+  const VIEWS = { 'acc-overview': AccountsOverview, 'bad-debts': BadDebtsView, recovered: RecoveredView, 'acc-reports': () => AccountsReportView(), expenses: ExpensesView, subscriptions: SubsView, sales: SalesView, vendors: VendorsTab, actual: ActualView, 'moves-log': MovesLogView };
   let focusTab = false;
   // ---------- Reports page (Figma: التقارير — Desktop 1440 / Mobile 360) ----------
   const R = window.IbtekrReports;

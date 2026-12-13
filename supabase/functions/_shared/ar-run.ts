@@ -352,8 +352,15 @@ export async function arSendDue(deps: Deps): Promise<{ sent: number; dropped: nu
     };
     const live = s.live === true || (Array.isArray(s.liveFor) && s.liveFor.includes(r.aud));
     if (!live || (r.aud !== 'team' && chanOf(s, r.channel).on === false)) { await drop('off'); continue; }
-    const { data: c } = await db.from('cs_conversations').select('id, channel, external_id, customer_id, last_in_at').eq('id', r.conversation_id).maybeSingle();
+    const { data: c } = await db.from('cs_conversations').select('id, channel, external_id, customer_id, vendor_id, member_id, last_in_at').eq('id', r.conversation_id).maybeSingle();
     if (!isObj(c) || !ids.length) { await drop('lost'); continue; }
+    // the same gates arInbound used, read again at the sending moment: the person still the number's one (partyOk), and a customer
+    // not blocked / merged / turned the automatic messages off since
+    if (!(await partyOk(deps, String(r.aud ?? ''), c))) { await drop('party'); continue; }
+    if (r.aud === 'customers' && c.customer_id) {
+      const { data: cu } = await db.from('cs_customers').select('id, auto_consent, blocked_at, merged_into').eq('id', c.customer_id).maybeSingle();
+      if (isObj(cu) && (cu.blocked_at || cu.merged_into || cu.auto_consent === false)) { await drop('blocked'); continue; }
+    }
     const { data: later } = await db.from('cs_messages').select('id').eq('conversation_id', c.id).in('kind', ['in', 'out']).gt('created_at', r.at).limit(1);
     if (Array.isArray(later) && later.length) { await drop('stale'); continue; }
     const ch = String(c.channel);

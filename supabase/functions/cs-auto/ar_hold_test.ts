@@ -131,3 +131,13 @@ Deno.test('a Meta number waits 20–60 s on the live road; a member who answered
   assertEquals(w2, []);
   assertEquals(q.autos().length, 1);
 });
+
+Deno.test('arSendDue: the same gates at the sending moment — the number no longer the maker\'s alone (`party`)', async () => {
+  const s = setup({ chans: { wa2: { cap: 3 } }, runs: [sentToday(3)] });
+  await s.say();
+  await s.db.from('vendors').insert({ id: '00000000-0000-4000-8000-0000000007b2', name: 'ورشة تانية', phone: '01099900011' });
+  s.setNow(NEXT);
+  assertEquals(await arSendDue(s.deps), { sent: 0, dropped: 1, later: 0 });
+  assertEquals(s.runs()[0].code, 'party');
+  assertEquals(s.autos()[0].delivery, 'failed');
+});

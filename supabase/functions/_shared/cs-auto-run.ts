@@ -26,7 +26,7 @@ type Settings = ReturnType<typeof settingsOf>;
 // the WhatsApp numbers (0214): their role, kind and state; each Meta number's link by its channel
 export type Nums = Map<string, Json>;
 export type Links = { wa: Record<string, { token: string; phone_id: string }>; page: { id: string; token: string } | null; nums: Nums };
-type Target = { channel: string; convId: string; externalId: string | null; phone: string | null; customerId: string | null; lastInAt: string | null };
+export type Target = { channel: string; convId: string; externalId: string | null; phone: string | null; customerId: string | null; lastInAt: string | null };
 type Ev = Json;
 
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -37,7 +37,7 @@ const GRAPH_MS = 15_000;
 export const AUTO_ACTOR = { name: 'الرد الآلي', role: 'النظام' };
 const PAGES = ['messenger', 'instagram']; // the page's DMs; the WhatsApp numbers by their own kind (the team's never — 0215)
 // a number on the QR bridge: the row stays queued, the bridge sends it and paces itself (wa2 when the number's row says nothing)
-const onBridge = (nums: Nums, channel: unknown) => { const n = nums.get(String(channel)); return n ? n.kind === 'qr' : channel === 'wa2'; };
+export const onBridge = (nums: Nums, channel: unknown) => { const n = nums.get(String(channel)); return n ? n.kind === 'qr' : channel === 'wa2'; };
 const kindOf = (nums: Nums, channel: unknown) => (nums.get(String(channel))?.kind as string | undefined);
 const audOf = (nums: Nums, channel: unknown) => (isWa(channel) ? audienceOf(nums.get(String(channel)) ?? { audience: channel === 'wa2' ? 'vendors' : 'customers' }) : 'customers');
 export const quiet = (e: unknown) => String((e as Error)?.message ?? 'error').replace(/[^\w: .-]/g, '').slice(0, 200);
@@ -111,7 +111,7 @@ export async function sendAuto(deps: Deps, links: Links, t: Target, plan: { text
   return await deliver(deps, links, t, id, plan, settings);
 }
 // the channel call for a queued auto row (a fresh one, or a held one whose time came)
-async function deliver(deps: Deps, links: Links, t: Target, id: string, plan: { text: string; mode: string; params: string[]; template: Json | null }, settings: Settings): Promise<Sent> {
+export async function deliver(deps: Deps, links: Links, t: Target, id: string, plan: { text: string; mode: string; params: string[]; template: Json | null }, settings: Settings): Promise<Sent> {
   const fail = async (code: string): Promise<Sent> => { await deps.db.from('cs_messages').update({ delivery: 'failed', meta: { auto: true, rule_id: (plan as any).ruleId ?? null, tpl: plan.template?.name ?? null, mode: plan.mode, error: code } }).eq('id', id); return { status: 'failed', code, messageId: id }; };
   if (onBridge(links.nums, t.channel)) return { status: 'queued', messageId: id }; // the bridge (cs-wa outbox) sends the queued rows of the QR numbers
   try {

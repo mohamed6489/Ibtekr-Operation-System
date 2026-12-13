@@ -1286,14 +1286,36 @@
   }
   async function genCarousel(p) { if (!(await genImage(p, -1))) return false; for (let k = 0; k < p.slides.length; k++) if (!(await genImage(p, k))) return false; return true; }
   // «املأ بالـ AI»: the empty fields of the piece (and its slides) from its campaign — the filled ones stay
-  async function aiFill(p, notes) {
-    if (!(await ensureCampaign())) return false; persist(0);
+  // Safwat 13 Dec (decision 52): the files a piece's texts were written on (its own «للاستخدام» / «للمطابقة», and a carousel's
+  // slides') — when they changed after the writing, «اكتب الوصف تاني على الملفات الجديدة» shows on the piece
+  const filesKey = (p) => JSON.stringify([p.use || [], p.ref || [], (p.slides || []).map((x) => [x.use || [], x.ref || []])]);
+  const TEXT_KEYS = ['idea', 'caption', 'title', 'sub', 'badge'];
+  // `fresh`: written again from nothing (the member's «اكتب الوصف تاني») — the piece's texts are emptied first, and put back when it fails
+  async function aiFill(p, notes, fresh) {
+    if (!(await ensureCampaign())) return false;
+    const was = fresh ? { own: TEXT_KEYS.map((k) => p[k]), slides: (p.slides || []).map((x) => ['idea', 'title', 'sub'].map((k) => x[k])) } : null;
+    if (fresh) { TEXT_KEYS.forEach((k) => { p[k] = ''; }); (p.slides || []).forEach((x) => { x.idea = ''; x.title = ''; x.sub = ''; }); }
+    persist(0);
     const r = await MK().write(camp.id, { task: 'fill', piece: p.id, notes });
-    if (!r.ok) { K.toast(r.message, 'error'); return false; }
+    if (!r.ok) {
+      if (was) { TEXT_KEYS.forEach((k, i) => { p[k] = was.own[i]; }); (p.slides || []).forEach((x, i) => { const o = was.slides[i] || []; ['idea', 'title', 'sub'].forEach((k, j) => { x[k] = o[j]; }); }); persist(0); }
+      K.toast(r.message, 'error'); return false;
+    }
     const f = r.fields || {};
-    ['idea', 'caption', 'title', 'sub', 'badge'].forEach((k) => { if (f[k] && !p[k]) p[k] = f[k]; });
+    TEXT_KEYS.forEach((k) => { if (f[k] && !p[k]) p[k] = f[k]; });
     if (Array.isArray(f.slides) && Array.isArray(p.slides)) p.slides.forEach((s, i) => { const x = f.slides[i] || {}; ['idea', 'title', 'sub'].forEach((k) => { if (x[k] && !s[k]) s[k] = x[k]; }); });
-    persist(0); return true;
+    p.wf = filesKey(p); persist(0); return true;
+  }
+  // the note under the piece's head: its files changed since its texts were written → write them again, asked first (Safwat: «يسأل الأول»)
+  const RW = new Set(); // the pieces being written again now
+  function filesNote(p) {
+    if (!p.wf || p.wf === filesKey(p) || !can().create) return null;
+    const vid = p.kind === 'فيديو';
+    const go = Button({ size: 'sm', icon: 'sparkle', label: 'اكتب الوصف تاني على الملفات الجديدة', attrs: { 'data-cw-rewrite-files': p.id }, disabled: !!camp.filling || RW.has(p),
+      onClick: () => K.confirm({ title: 'تكتب الوصف تاني؟', okLabel: 'اكتبه تاني',
+        text: vid ? 'فكرة الفيديو والكابشن والمشاهد هيتكتبوا من جديد على الملفات الجديدة — مكان اللي مكتوب دلوقتي.' : 'فكرة الصورة والكابشن والعناوين والبادج هيتكتبوا من جديد على الملفات الجديدة — مكان اللي مكتوب دلوقتي.',
+        onOk: async () => { RW.add(p); R(); try { let ok = await aiFill(p, '', true); if (ok && vid) ok = await planScenes(p); if (ok) K.toast('اتكتب الوصف على الملفات الجديدة — راجعه', 'success'); } finally { RW.delete(p); R(); } } }) });
+    return h('div', { class: 'cw-files-changed', 'data-cw-files-changed': p.id }, U.InlineNote({ kind: 'info', children: [h('span', null, 'الملفات اتغيّرت من ساعة ما الوصف اتكتب.'), ' ', go] }));
   }
   // comments decision 28 (the owner 15 Nov — «مجرد ما ادوس هنا عايز كل ال الكونتنت و الافكار تتكتب بال ai و مبقاش محتاج ادوس املأ بال ai»):
   // «متابعة للبناء» writes the pieces' empty texts with the AI by itself — a piece after the other, what is written stays, the
@@ -1341,7 +1363,7 @@
     if (p.method !== 'full' && p.scenes.some((x) => x.dh)) p.dur = p.scenes.reduce((x, y) => x + (Number(y.d) || 0), 0);
     boardStale(p);
     if (p.voice && !p.voice.text && r.voice) p.voice.text = r.voice;
-    p.assembled = false; p.video = null; p.approved = false; persist(0); return true;
+    p.assembled = false; p.video = null; p.approved = false; p.wf = filesKey(p); persist(0); return true;
   }
   // the frames the scenes' ways need still (phase ز) — a start frame, and an end frame for «صورة بداية + صورة نهاية» (phase ح)
   // phase ط1 (decision 64): «مشاهد متصلة» = the first scene's start, then each scene's end in order (each end is the next one's start)
@@ -1383,6 +1405,11 @@
     return h('div', { class: 'cw-it-acts' }, hint ? h('p', { class: 't-small help', 'data-cw-it-hint': ty, style: 'margin:0 0 6px' }, hint) : null, h('div', { class: 'acts-inline start' }, ...(fetches.length ? fetches : [go])));
   }
   function buildCard(p) {
+    const el = buildCardRaw(p); const note = filesNote(p);
+    if (note && el) { const head = el.querySelector(':scope > .cw-ph'); if (head) head.after(note); else el.prepend(note); }
+    return el;
+  }
+  function buildCardRaw(p) {
     const anchor = { id: 'cw-' + p.id, 'data-cw-piece': p.id, tabindex: '-1' };
     if (p.kind === 'فيديو') return p.method === 'full' ? buildFull(p, anchor) : buildVideo(p, anchor);
     if (p.kind === 'كاروسيل') {

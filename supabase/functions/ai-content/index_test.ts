@@ -387,8 +387,29 @@ Deno.test('marketing fill (Safwat 13 Dec): the piece\'s examples and its product
   assertEquals(content.map((b: any) => b.type), ['image', 'image', 'image', 'text'], 'two examples (file + template) and the product photo; the other folder and the unreadable file out');
   assertEquals(content.slice(0, 3).map((b: any) => b.source.media_type), ['image/jpeg', 'image/png', 'image/png']);
   const text = content[3].text;
-  assert(text.includes("the first 2 are the campaign's examples to match") && text.includes('the last is the product to feature'));
+  assert(text.includes('The first 2 images are examples to match') && text.includes('The next 1 is items to use inside the design'));
   assert(text.includes('عنوان كبير فوق وصورة المنتج في النص'));
+  assert(text.includes("Ibtekr brand: Ibtekr Club's brand: use only its palette — deep green (the lead colour) #005642"), 'the palette from «الهوية البصرية» (defaults: no brand row)');
+});
+
+Deno.test('marketing (Safwat 13 Dec, decision 52): a site product to use goes by its photo link and its name; the brand row\'s colour wins; the video scenes see the video\'s files too', async () => {
+  const png = new Uint8Array(40).fill(7); png[0] = 0x89; png[1] = 0x50;
+  const seed = structuredClone(MKT_SEED) as any;
+  seed.mkt_campaigns[0].state.pieces.push({ id: 'V1', kind: 'فيديو', n: 1, dur: 15, sceneCount: 3, model: 'seedance-2.5', inh: { use: '[]', ref: '[]' }, use: [{ t: 'product', id: 4001, name: 'Cushion' }], ref: [{ t: 'file', path: CMP + '/up-ex.png' }] });
+  Object.assign(seed.mkt_campaigns[0].state.pieces[0], { inh: { use: '[]', ref: '[]' }, use: [{ t: 'product', id: 4001, name: 'Cushion' }], ref: [] });
+  seed.mkt_campaigns[0].state.w.media.video = {};
+  seed.products = [{ id: 4001, sku: 'S', name: 'Cushion', lang: 'en', translation_ids: {}, image_url: 'https://site.test/wp-content/uploads/c.jpg', category_ids: [], brand_ids: [] }];
+  seed.settings = [...(seed.settings || []), { section: 'brand', data: { colors: { '--color-brand-default': '#0a5a44' } } }];
+  const { deps, asked } = setup({ seed, storage: { [`marketing/${CMP}/up-ex.png`]: png },
+    replies: [msg({ idea: 'المخدة', caption: 'كابشن', title: 'دفا', sub: '', badge: '' }), msg({ scenes: [{ idea: 'لقطة', text: '', cam: 'ثابتة' }, { idea: 'لقطة 2', text: '', cam: 'ثابتة' }, { idea: 'لقطة 3', text: '', cam: 'ثابتة' }], voice: '' })] });
+  assertEquals((await call(deps, { action: 'marketing', task: 'fill', campaign_id: CMP, piece: 'P1' }, 'jwt-mkt')).res.status, 200);
+  const c0 = asked[0].messages[0].content;
+  assertEquals(c0[0].source, { type: 'url', url: 'https://site.test/wp-content/uploads/c.jpg' });
+  assert(c0.at(-1).text.includes('Items to use inside the design (site products): Cushion') && c0.at(-1).text.includes('#0a5a44'));
+  assertEquals((await call(deps, { action: 'marketing', task: 'scenes', campaign_id: CMP, piece: 'V1' }, 'jwt-mkt')).res.status, 200);
+  const c1 = asked[1].messages[0].content;
+  assertEquals(c1.map((b: any) => b.type), ['image', 'image', 'text'], 'the example, then the product photo');
+  assert(c1[2].text.includes('The first image is examples to match') && c1[2].text.includes('Ibtekr brand:'));
 });
 
 Deno.test('marketing rewrite / describe: one field (the current text as material), a template image → text; the limits; source post / template', async () => {

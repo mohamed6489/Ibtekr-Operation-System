@@ -3720,3 +3720,11 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
    داخلي لـ «متابعة المبتكرين». `select status, told, created_at from ar_approvals order by created_at desc limit 5;` و
    `select id, title, assignee_role from tickets where created_by_name = 'الرد الآلي' order by id desc limit 5;`
 6. **الرجوع:** revert للـ commit وانشر الأربعة — الطلبات بترجع للفريق زي قبل، و`0248` يفضل (عمودين ودالة).
+
+#### 2.7.271 «الرد الآلي» — متغيرات التنبيهات لكل العناصر (المرحلة 6) (صفوت 13 ديسمبر — «كل العناصر»، `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 42؛ مفيش migration)
+1. **ادمج** — الكتالوج بنسختيه (الفورم بيعرض المتغيرات الجديدة في «+ متغير من السيستم» لكل تنبيه بيصلح لها).
+2. **انشر `notify`** (`withExtras` + `_shared/alert-extras.js` + فلتر الصلاحية في `writePlan`). وانشر **`ai-content`** كمان (`alert` بياخد
+   المتغيرات الجديدة في `more` ومعانيها `MEAN`).
+3. **اتأكد:** مفيش قاعدة على الحي قالبها بيسمّي متغير جديد لحد ما الأدمن يضيفه، فاللفّة الجاية زي ما هي:
+   `select status, return_message from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'notify-tick') order by start_time desc limit 2;`
+4. **الرجوع:** revert للـ commit وانشر `notify` و`ai-content` — متغير اتضاف في قالب بيتساب فاضي (الجزء بتاعه مابيظهرش).

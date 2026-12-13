@@ -103,13 +103,14 @@ test('after the AI wrote: «محتاج موافقتك» — a system variable to
   expect(mock.notif.rules.find((x) => x.id === 'or1').template).toBe('{العميل} · {إجمالي_الأوردر}\nالدفع: {طريقة_الدفع}');
 });
 
-test('an order\'s variable is not for another alert: not in its menu, and «حفظ» refuses it typed by hand; the day fits any alert', async ({ page }) => {
+test('an order\'s variable is not for another alert: not in its menu, and «حفظ» refuses it typed by hand; the day and the request\'s own fit a request\'s alert', async ({ page }) => {
   mock.settings.push({ section: 'notif_vars', data: { vars: ['إجمالي_الأوردر'] }, updated_at: new Date().toISOString(), updated_by: null });
   await signIn(page);
   const form = await edit(page, 'tk1');
   await expect(form.locator('[data-nr-vars] [data-nr-var="إجمالي_الأوردر"]')).toHaveCount(0);
   await form.locator('[data-nr-vars] [data-nr-var-add]').click();
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([/^\{التاريخ\} — يوم التنبيه/]);
+  // the day fits any alert, and a request's alert has its own (the auto-reply's phase 6 — every element's variables)
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([/^\{التاريخ\} — يوم التنبيه/, /^\{نوع_الطلب\}/, /^\{حالة_الطلب\}/, /^\{الفريق_المسؤول\}/, /^\{عمر_الطلب\}/]);
   await page.keyboard.press('Escape');
   await form.locator('#nr-tpl').fill('{التفاصيل} · {إجمالي_الأوردر}');
   await form.locator('[data-nr-save]').click();

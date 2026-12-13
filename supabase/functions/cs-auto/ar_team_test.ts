@@ -18,7 +18,7 @@ function setup(perms: Record<string, string> = {}) {
   const db = fakeDb({
     settings: [{ section: 'ar', data: AR }, { section: 'cs', data: { auto: { daily: { wa1: 250, wa2: 150 } } } }, { section: 'general', data: { week: 'السبت' } }],
     cs_channels: [{ id: 'wa4', name: 'واتساب الفريق', audience: 'team', kind: 'qr', status: 'connected', cap_per_day: 200 }],
-    profiles: [{ id: ME, name: 'سارة علي', role_id: 'ops', extra_roles: [], level: 'employee', manager_id: BOSS, status: 'active' },
+    profiles: [{ id: ME, name: 'سارة علي', phone: '01011112222', role_id: 'ops', extra_roles: [], level: 'employee', manager_id: BOSS, status: 'active' },
       { id: BOSS, name: 'أحمد', role_id: 'ops', extra_roles: [], level: 'manager', manager_id: null, status: 'active' },
       { id: OTHER, name: 'منى', role_id: 'cs', extra_roles: [], level: 'employee', manager_id: null, status: 'active' }],
     roles: [{ id: 'ops', name: 'العمليات والشحن' }, { id: 'cs', name: 'خدمة العملاء' }],

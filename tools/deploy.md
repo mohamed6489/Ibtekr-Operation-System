@@ -3736,3 +3736,9 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 4. **ادمج** (كلمة `party` في «الإجراءات الذكية» — `AR_WHY`).
 5. **اتأكد:** `select code, count(*) from ar_runs where at > now() - interval '1 day' group by 1;` — رسالة من رقم مبتكر مشترك = `party`.
 6. **الرجوع:** revert وانشر الأربعة — `0249` يفضل (أضيق بس).
+
+#### 2.7.273 «الرد الآلي» — «قواعد المحادثة» (صفوت 13 ديسمبر — `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 44؛ مفيش migration)
+1. **انشر الأربعة واحدة واحدة** (`ar-run.ts` جوّاهم): `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto`. وبعدها **`notify`** (`req_limit` / `repeat` في `RUN_WHY`).
+2. **ادمج** (السيكشن في «الإعدادات › الرد الآلي › سلوك المحادثة»، وكلمتين في `AR_WHY`).
+3. **اتأكد:** من غير `rules` في صف «ar» المحرك على 5 طلبات / 10 دقايق؛ وبعد «حفظ» `select data->'rules' from settings where section = 'ar';`.
+4. **الرجوع:** revert وانشر الأربعة — المفتاح `rules` في الصف مابيأثرش على النسخة القديمة.

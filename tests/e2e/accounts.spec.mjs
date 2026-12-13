@@ -456,7 +456,7 @@ test('accounts (approve P) edits its own move but only views the admin\'s', asyn
   mock.acc.acc_account_moves.push({ id: 70, account: 'حساب البنك', on_date: cairo(), direction: 'deposit', amount: 5000, note: null, created_by: '00000000-0000-4000-8000-000000000001', created_at: '2026-10-27T08:00:00Z', voided_at: null });
   await openAccounts(page, ACCOUNTS);
   await tab(page, 'الحساب الفعلي').click();
-  const row = main(page).locator('tr', { hasText: '5,000.00' }).last();
+  const row = main(page).locator('tbody tr', { hasText: '5,000.00' }).last();
   await row.getByRole('button', { name: 'إجراءات الصف' }).click();
   await expect(page.locator('[role=menu]')).toContainText('عرض');
   await expect(page.locator('[role=menu]')).not.toContainText('حذف');
@@ -978,4 +978,8 @@ test('Safwat 13 Dec: «مصاريف مستردة» tab — each maker move with 
   await expect(row('m91')).toContainText('مخصوم مؤقتًا من حساب البنك'); await expect(row('m91')).toContainText('Antikiano');
   await expect(row('m92')).toContainText('مسترد'); await expect(row('m92')).toContainText('مواصلات');
   await expect(row('e301')).toContainText('مسترد'); await expect(row('e301')).toContainText('Art Craft'); await expect(row('e301')).toContainText('450.00');
+  // Safwat 13 Dec («ضيف الإجمالي في أي جدول فيه حسابات»): a totals row, and the head line says the sum as text (it read «[object HTMLSpanElement]»)
+  const card = main(page).locator('.card', { has: page.locator('.recovered-table') });
+  await expect(card.locator('tfoot tr.total')).toContainText('الإجمالي'); await expect(card.locator('tfoot tr.total')).toContainText('1,530.00');
+  await expect(card).toContainText('1,530.00 ج.م'); await expect(card).not.toContainText('[object');
 });

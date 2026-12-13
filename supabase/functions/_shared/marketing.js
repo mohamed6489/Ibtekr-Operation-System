@@ -12,6 +12,7 @@ import { AGENT_ID } from './ai-agents.js';
 import { speedLine } from './site-speed.js';
 import { DRAFT_RULE, DRAFT_SCHEMA, campaignDraft } from './campaign-draft.js';
 import { pixelText } from './mkt-pixel.js';
+import { seeParts } from './campaign-see.js';
 import { NAME_RULE } from './names.js';
 import { fileBlocks, parseFiles } from './agent-files.js';
 import { NEED_SCHEMA, cleanNeed, needRule } from './agent-need.js';
@@ -131,14 +132,31 @@ export function campaignRefs(t, campaignId) {
 }
 
 /**
- * Safwat 13 Dec («الكلام اللي يتعمل عليه الصورة يبقا مكتوب بناء علي الامثلة المرفوعة»): what the writing reads beside the campaign's
- * words — the piece's examples to match (uploaded files and design templates, WRITE_STYLE at most) and one photo to feature (an
- * uploaded file; a site product goes by its name in the data, not its photo). Same lists and order as the images' (campaignRefs).
+ * Safwat 13 Dec («الكلام اللي يتعمل عليه الصورة يبقا مكتوب بناء علي الامثلة المرفوعة»; decisions 51–52): what the writing sees beside
+ * the campaign's words — the piece's examples to match (uploaded files and design templates, WRITE_STYLE at most) and the items to use
+ * inside the design (uploaded files and site products, WRITE_USE at most). Same lists and order as the images' (campaignRefs, its cap
+ * aside), and the site products' names (writeProducts).
  */
 export const WRITE_STYLE = 3;
+export const WRITE_USE = 3;
+const ownLists = (t) => { const L = [t.target]; if (t.target !== t.piece) L.push(t.piece); if (!piecesOwn(t.piece)) L.push(t.media); return L.filter(isObj); };
 export function writeRefs(t, campaignId) {
-  const r = campaignRefs(t, campaignId);
-  return { style: r.style.filter((x) => x.path || x.tpl).slice(0, WRITE_STYLE), use: r.use.filter((x) => x.path).slice(0, 1) };
+  const style = []; const use = []; const seen = new Set(); if (!t) return { style, use };
+  const add = (list, x, max) => { const k = JSON.stringify(x); if (seen.has(k) || list.length >= max) return; seen.add(k); list.push(x); };
+  for (const x of ownLists(t)) (Array.isArray(x.use) ? x.use : []).forEach((f) => {
+    if (!isObj(f)) return;
+    if (f.t === 'file' && campaignPathOk(campaignId, f.path)) add(use, { path: f.path }, WRITE_USE);
+    else if (f.t === 'product' && posInt(f.id)) add(use, { product: posInt(f.id) }, WRITE_USE);
+  });
+  for (const x of ownLists(t)) (Array.isArray(x.ref) ? x.ref : []).forEach((f) => { if (isObj(f) && f.t === 'file' && campaignPathOk(campaignId, f.path)) add(style, { path: f.path }, WRITE_STYLE); });
+  for (const x of ownLists(t)) (Array.isArray(x.ref) ? x.ref : []).forEach((f) => { if (isObj(f) && f.t === 'tpl' && typeof f.tpl === 'string' && UUID.test(f.tpl)) add(style, { tpl: f.tpl.toLowerCase() }, WRITE_STYLE); });
+  return { style, use };
+}
+/** The site products' names among a target's items to use (their own words — the product sent as a name too). */
+export function writeProducts(t) {
+  const out = []; if (!t) return out;
+  for (const x of ownLists(t)) (Array.isArray(x.use) ? x.use : []).forEach((f) => { const n = isObj(f) && f.t === 'product' && typeof f.name === 'string' ? line(f.name, 120) : ''; if (n && !out.includes(n) && out.length < 6) out.push(n); });
+  return out;
 }
 /**
  * Video tools phase ح (docs/superpowers/plans/2026-11-30-video-tools.md decision 54): a scene's reference images in the order they
@@ -266,10 +284,13 @@ export function campaignPrompt(t, ctx = {}) {
     t.kind === VIDEO_KIND ? 'No text on the image.' : texts.length ? 'Write this Arabic text on the image exactly as given, right-to-left, clear and legible: ' + texts.map(([k, v]) => k + ' ' + v).join('; ') + '.' : 'No text on the image.',
     q(ctx.tplNotes, 1200) ? 'The team\'s instruction templates (in Arabic): ' + q(ctx.tplNotes, 1200) + '.' : '',
     q(t.media.notes, 400) ? 'Instructions (in Arabic): ' + q(t.media.notes, 400) + '.' : '',
-    ctx.useCount ? `The first ${ctx.useCount} reference image${ctx.useCount > 1 ? 's show the products' : ' shows the product'} to feature: keep ${ctx.useCount > 1 ? 'them' : 'it'} exactly as ${ctx.useCount > 1 ? 'they are' : 'it is'} (shape, colors, material, pattern).` : '',
-    ctx.styleCount ? `The ${ctx.useCount ? 'other ' : ''}${ctx.styleCount} reference image${ctx.styleCount > 1 ? 's are examples' : ' is an example'}: match the layout and the style, not the content.` : '',
-    ...(Array.isArray(ctx.templates) ? ctx.templates : []).map((d) => (q(d && d.descr, 600) ? 'Match this design template (in Arabic): ' + q(d.descr, 600) + '.' : '')),
-    'Polished, professional and warm; no watermark and no logos.',
+    // Safwat 13 Dec (decision 52): «للاستخدام» = items that go into the design as they are (a product, the logo, any file);
+    // «للمطابقة» = a reference for the layout — never its colours: Ibtekr's palette (brandLine) and house style
+    ctx.useCount ? `The first ${ctx.useCount} reference image${ctx.useCount > 1 ? 's are items' : ' is an item'} to use inside the design (a product, the logo or another element): show ${ctx.useCount > 1 ? 'each one' : 'it'} exactly as it is (shape, colors, material, pattern, letters).` : '',
+    ctx.styleCount ? `The ${ctx.useCount ? 'other ' : ''}${ctx.styleCount} reference image${ctx.styleCount > 1 ? 's are examples' : ' is an example'} to match: follow ${ctx.styleCount > 1 ? 'their' : 'its'} layout, the place and size of the text and the kind of shot — not ${ctx.styleCount > 1 ? 'their' : 'its'} content and not ${ctx.styleCount > 1 ? 'their' : 'its'} colors.` : '',
+    ...(Array.isArray(ctx.templates) ? ctx.templates : []).map((d) => (q(d && d.descr, 600) ? 'Match this design template\'s layout (in Arabic): ' + q(d.descr, 600) + '.' : '')),
+    imgLine(ctx.brand, 600),
+    ctx.useCount ? 'Polished, professional and warm; no watermark, and no logo other than the ones given.' : 'Polished, professional and warm; no watermark and no logos.',
   ];
   return parts.filter(Boolean).join(' ');
 }
@@ -381,16 +402,13 @@ export function marketingRequest(req, ctx) {
     ask = 'Write ' + whatOf(req.kind, t) + ' — in at most ' + MKT_LIM[req.kind] + ' characters, in the field text.'
       + (req.text ? '\nThe current text (write a better, different version):\n<current_text>\n' + paras(req.text, 3000) + '\n</current_text>' : '');
   }
-  // Safwat 13 Dec: the piece's examples (and its product photo) go with the writing — the texts follow what they show
-  const imgs = req.image ? [] : (Array.isArray(ctx.images) ? ctx.images : []).filter((x) => isObj(x) && IMAGE_TYPES.includes(x.media_type) && typeof x.data === 'string').slice(0, WRITE_STYLE + 1);
-  const nStyle = imgs.filter((x) => x.role === 'style').length; const nUse = imgs.length - nStyle;
-  const descr = (Array.isArray(ctx.tplDescr) ? ctx.tplDescr : []).map((d) => line(d, 300)).filter(Boolean).slice(0, WRITE_STYLE);
-  if (descr.length) rows.push(['Design templates to match (their descriptions)', descr.join(' | ')]);
-  if (t) { const names = new Set(); [t.target, t.piece, piecesOwn(t.piece) ? null : t.media].forEach((x) => (isObj(x) && Array.isArray(x.use) ? x.use : []).forEach((f) => { if (isObj(f) && f.t === 'product' && typeof f.name === 'string' && names.size < 6) names.add(line(f.name, 120)); })); names.delete(''); if (names.size) rows.push(['Products to feature', [...names].join(' | ')]); }
-  const seen = !imgs.length ? '' : '\nThe attached images: ' + [nStyle ? (nStyle > 1 ? 'the first ' + nStyle + ' are the campaign\'s examples' : 'the first is the campaign\'s example') + ' to match — write in their spirit: the same kind and length of headline and words on the image, the tone, the angle of the idea' : '', nUse ? (nStyle ? 'the last' : 'it') + ' is the product to feature — describe what it really shows' : ''].filter(Boolean).join('; ') + '. Never copy their words as they are, and never take a price, a brand or an offer from them unless the campaign data says so.';
-  const text = (rows.some(([, v]) => v) ? dataBlock(rows) + '\n\n' : '') + ask + seen + notesText(req.notes);
+  // Safwat 13 Dec (decisions 51–52): the piece's examples to match and its items to use go with the writing, with Ibtekr's
+  // palette and house style — the texts follow the examples' layout, never their colours
+  const see = req.image ? null : seeParts({ images: ctx.images, tplDescr: ctx.tplDescr, products: t ? writeProducts(t) : [], brand: t ? ctx.brand : '', house: t ? ctx.house : '' });
+  if (see) see.rows.forEach((r) => rows.push(r));
+  const text = (rows.some(([, v]) => v) ? dataBlock(rows) + '\n\n' : '') + ask + (see ? see.text : '') + notesText(req.notes);
   const content = req.image ? [{ type: 'image', source: { type: 'base64', media_type: req.image.media_type, data: req.image.data } }, { type: 'text', text }]
-    : [...imgs.map((x) => ({ type: 'image', source: { type: 'base64', media_type: x.media_type, data: x.data } })), { type: 'text', text }];
+    : [...see.blocks, { type: 'text', text }];
   return {
     model: ctx.model, max_tokens: MAX_TOKENS, ...FALLBACK,
     system: [{ type: 'text', text: MKT_BASE, cache_control: { type: 'ephemeral' } }],

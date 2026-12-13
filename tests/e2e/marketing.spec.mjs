@@ -315,6 +315,19 @@ test('Safwat 13 Dec — the files of «تفاصيل الكامبين» come with
   expect(p1.inh && typeof p1.inh.ref).toBe('string'); // the piece holds its own lists (the server leaves the details' out)
   expect(saved().pieces.find((p) => p.id === 'P2').ref.length).toBe(1);
   expect(saved().w.media.post.ref.length).toBe(1);
+  // decision 52: the files changed after the writing → «اكتب الوصف تاني على الملفات الجديدة», asked first; «إلغاء» keeps the texts
+  await expect(pg(page).locator('[data-cw-files-changed="P1"]')).toBeVisible();
+  await expect(pg(page).locator('[data-cw-files-changed="P2"]')).toHaveCount(0);
+  await pg(page).locator('#b-P1-t').fill('عنواني');
+  const fillsP1 = () => mock.mkt.calls.filter((c) => c.fn === 'ai-content' && c.task === 'fill' && c.piece === 'P1').length; const before = fillsP1();
+  await pg(page).locator('[data-cw-rewrite-files="P1"]').click();
+  await modal(page, 'تكتب الوصف تاني؟').getByRole('button', { name: 'إلغاء' }).click();
+  await expect(pg(page).locator('#b-P1-t')).toHaveValue('عنواني'); expect(fillsP1()).toBe(before);
+  await pg(page).locator('[data-cw-rewrite-files="P1"]').click();
+  await modal(page, 'تكتب الوصف تاني؟').getByRole('button', { name: 'اكتبه تاني' }).click();
+  await expect.poll(fillsP1).toBe(before + 1);
+  await expect(pg(page).locator('#b-P1-t')).toHaveValue('دفا الشتا'); // written again, not kept
+  await expect(pg(page).locator('[data-cw-files-changed="P1"]')).toHaveCount(0);
   // back to the details and on again: P1's example stays out, P2 still has it
   await pg(page).locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
   await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('تفاصيل الكامبين');

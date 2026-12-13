@@ -320,3 +320,11 @@ test('Safwat 12 Dec: «مصاريف مستردة» = the part of a maker\'s open
   assert.ok(Math.abs(w.byCategory['المصروفات'].share - 1000 / 1850) < 1e-9);
   assert.equal(D.withRecoverable(tot, 0), tot, 'nothing to recover = the totals as they are');
 });
+
+test('Safwat 13 Dec: balanceAtEnd = Dokan now less the statement rows after the day (the opening row ignored), net less the moves open then', () => {
+  const rows = [{ type: 'opening_balance', debit: 0, credit: 0, balance: 78744.6 }, { type: 'dokan_orders', debit: 250, credit: 0 }, { type: 'dokan_withdraw', debit: 0, credit: 50 }, { type: 'dokan_refund', debit: 0, credit: 20 }];
+  const moves = [{ date: '2026-10-20', type: 'عربون', direction: 'withdraw', amount: 30 }, { date: '2026-11-02', type: 'عربون', direction: 'withdraw', amount: 99 }];
+  assert.deepEqual(D.balanceAtEnd({ dokanNow: 300, rows, moves, settlements: [], day: '2026-10-31' }), { dokan: 120, balance: 90 });
+  assert.deepEqual(D.balanceAtEnd({ dokanNow: 300, rows: [], moves: [], day: '2026-10-31' }), { dokan: 300, balance: 300 });
+  assert.equal(D.balanceAtEnd({ dokanNow: null, rows, day: '2026-10-31' }), null, 'no balance now = no answer (the row stays «دلوقتي»)');
+});

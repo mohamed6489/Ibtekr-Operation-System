@@ -917,26 +917,29 @@ test('0143: an expense names its account and makes one linked account move; a ma
   await expect(main(page).locator('tr', { hasText: 'تحويل من حساب البنك' })).toBeVisible();
 });
 
-// Safwat 24 Nov («لما بعدل التاريخ في حساب المبتكرين الأرقام مبتتغيرش» — picked «رصيد آخر الفترة من Dokan»): a period that ends before
-// today shows each maker's balance at its last day from his Dokan statement for that one day; a period reaching today stays «دلوقتي»
-test('makers\' accounts: a past period = each maker\'s Dokan balance at its last day (one day\'s statement each); this month = now', async ({ page }) => {
-  mock.statementRows = [{ date: '2026-08-31', type: 'opening_balance', title: 'Opening Balance', debit: 0, credit: 0, balance: 1000 },
-    { date: '2026-08-31 14:00:00', type: 'dokan_orders', title: 'Order', debit: 250, credit: 0, balance: 1250, ref: 9 }];
+// Safwat 24 Nov («لما بعدل التاريخ في حساب المبتكرين الأرقام مبتتغيرش» — picked «رصيد آخر الفترة من Dokan») and 13 Dec («لما بغير
+// التاريخ بتجيب ارقام غلط» — Dokan's opening row was the same for every store): a period that ends before today shows each maker's
+// balance at its last day = his balance now less what his statement from the day after to today moved; this month stays «دلوقتي»
+test('makers\' accounts: a past period = each maker\'s balance now less his statement rows after the day (never Dokan\'s opening row); this month = now', async ({ page }) => {
+  mock.acc.dokan_balances.push({ vendor_id: V2, woo_vendor_id: 44, balance: 300, earning: 300, sales: 300, orders: 1, synced_at: '2026-11-11T10:00:00Z' });
+  mock.statementRows = [{ date: '2026-09-01', type: 'opening_balance', title: 'Opening Balance', debit: 0, credit: 0, balance: 78744.6 },
+    { date: '2026-09-03 14:00:00', type: 'dokan_orders', title: 'Order', debit: 250, credit: 0, balance: 78994.6, ref: 9 },
+    { date: '2026-09-10 10:00:00', type: 'dokan_withdraw', title: 'Withdraw', debit: 0, credit: 50, balance: 78944.6 }];
   await openAccounts(page);
   await tab(page, 'حسابات المبتكرين').click();
-  const card = main(page).locator('.card', { hasText: 'رصيد المبتكرين' }).first();
   await expect(main(page).locator('[data-acc-period]')).toContainText('دلوقتي');
-  const now = await card.innerText();
   expect(mock.statements.length).toBe(0); // this month: no statement asked
   await page.evaluate(() => window.IBReportBlocks.periodSet('makers-acc', { from: '2026-08-01', to: '2026-08-31' }));
   await tab(page, 'المصروفات').click(); await tab(page, 'حسابات المبتكرين').click();
   await expect(main(page).locator('[data-acc-period]')).toContainText('يوم');
   await expect.poll(() => mock.statements.length).toBeGreaterThan(0);
-  expect(mock.statements.every((x) => x.from === '2026-08-31' && x.to === '2026-08-31')).toBe(true);
+  const to = mock.statements[0].to; expect(to >= '2026-09-01').toBe(true);
+  expect(mock.statements.every((x) => x.from === '2026-09-01' && x.to === to)).toBe(true); // from the day after to today
   await expect(main(page).locator('[data-acc-atend="loading"]')).toHaveCount(0);
-  // every maker shown has 1,250 at Aug 31 (the opening 1,000 + that day's order 250): the card = 1,250 × the makers it counts
-  await expect.poll(async () => { const t = await card.innerText(); const v = Number((/([\d,]+\.\d\d)/.exec(t) || [, '0'])[1].replace(/,/g, '')); const k = Number((/(\d+) مبتكر/.exec(t) || [, '0'])[1]); return k > 0 && v === 1250 * k; }).toBe(true);
-  expect(await card.innerText()).not.toBe(now);
+  // Antikiano had 300 now; after Aug 31 Dokan credited 250 and paid out 50 → 100 on Aug 31 — never the opening row's 78,744.60
+  const row = main(page).locator('tr', { has: page.locator('[data-vreport="Antikiano"]') });
+  await expect(row).toContainText('100.00');
+  await expect(main(page)).not.toContainText('78,744.60');
 });
 
 test('Safwat 12 Dec: «مصاريف مستردة» = a maker\'s deposit his balance does not cover — in the expenses now, gone once his balance covers it', async ({ page }) => {

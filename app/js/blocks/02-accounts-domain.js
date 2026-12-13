@@ -465,6 +465,17 @@
     const last = sets.filter((x) => day10(x.settledOn) <= t).sort((p, q) => (day10(p.settledOn) < day10(q.settledOn) ? -1 : day10(p.settledOn) > day10(q.settledOn) ? 1 : (Number(p.id) || 0) - (Number(q.id) || 0))).pop();
     return round2(o + (last ? Number(last.carryOut) || 0 : 0));
   }
+  // Safwat 13 Dec («لما بغير التاريخ بتجيب ارقام غلط» — every maker showed the same «رصيد Dokan» for a past period): Dokan's
+  // statement opening row is not the maker's own (the same figure for every store), so a past day's balance is read backwards
+  // from his balance now: Dokan on day t = Dokan now − what his statement rows after t moved it (each row debit − credit, the
+  // opening row left out); «الصافي» on day t = that less his moves still open then (openAt). → { dokan, balance } or null.
+  function balanceAtEnd({ dokanNow, rows, moves, settlements, day } = {}) {
+    const now = Number(dokanNow); if (dokanNow == null || !isFinite(now) || !day) return null;
+    let delta = 0;
+    for (const r of rows || []) { if (!r || typeof r !== 'object' || r.type === 'opening_balance') continue; const d = Number(r.debit) || 0, c = Number(r.credit) || 0; delta += d - c; }
+    const dokan = round2(now - delta);
+    return { dokan, balance: round2(dokan - openAt(moves, settlements, day)) };
+  }
   function movesIn(moves, from, to) {
     let deposits = 0, transport = 0, otherMoves = 0, corrections = 0;
     for (const m of moves || []) {
@@ -537,7 +548,7 @@
   }
 
   return Object.freeze({
-    LEDGER_STATUS, makerLedger, ledgerTotals, lifetimeLedger, openAt, settlePlan, withCarry, openOf, CORRECTION,
+    LEDGER_STATUS, makerLedger, ledgerTotals, lifetimeLedger, openAt, balanceAtEnd, settlePlan, withCarry, openOf, CORRECTION,
     deductTransport, PAYOUT_TYPE,
     SALES_GROUPS, SALES_NOW, SALES_SLOT, SALES_PERIOD, liveSeed,
     get CATEGORIES() { return cats(); }, BASE_CATEGORIES: CATEGORIES, weekStartDow, VENDOR_TYPES, ACCOUNTS, OTHER, MAX_AMOUNT,

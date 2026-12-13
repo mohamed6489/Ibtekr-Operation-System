@@ -301,3 +301,22 @@ test('0143 linked accounts: the beneficiary of an account move, the money accoun
   assert.equal(D.overdraftOf(bal, 'حساب البنك', 'deposit', 500), null);
   assert.equal(D.overdraftOf(bal, 'حساب البنك', 'withdraw', 150, { account: 'حساب البنك', direction: 'withdraw', amount: 80 }), null, 'an edit gives back its old amount first');
 });
+
+test('Safwat 12 Dec: «مصاريف مستردة» = the part of a maker\'s open moves his net is below zero by; it shrinks as his balance covers it', () => {
+  const vs = [
+    { id: 'a', name: 'A', dokanBalance: 0, deposits: 500, transport: 0, other: 0, corrections: 0, carry: 0, balance: -500 }, // nothing covers the deposit
+    { id: 'b', name: 'B', dokanBalance: 300, deposits: 500, transport: 100, other: 0, corrections: 0, carry: 0, balance: -300 }, // 300 of 600 covered
+    { id: 'c', name: 'C', dokanBalance: 1000, deposits: 500, transport: 0, other: 0, corrections: 0, carry: 0, balance: 500 }, // all covered
+    { id: 'd', name: 'D', dokanBalance: -200, deposits: 0, transport: 0, other: 0, corrections: 0, carry: 0, balance: -200 }, // Dokan's own minus, not ours
+    { id: 'e', name: 'E', dokanBalance: -100, deposits: 0, transport: 0, other: 50, corrections: 0, carry: 0, balance: -150 }, // only our 50
+  ];
+  const r = D.recoverables(vs);
+  assert.deepEqual(plain(r.rows.map((x) => [x.id, x.amount, x.open])), [['a', 500, 500], ['b', 300, 600], ['e', 50, 50]]);
+  assert.equal(r.total, 850);
+  assert.deepEqual(plain(D.recoverables([])), { total: 0, rows: [] });
+  const tot = { total: 1000, byCategory: { 'المصروفات': { amount: 1000, share: 1 } } };
+  const w = D.withRecoverable(tot, 850);
+  assert.equal(w.total, 1850); assert.equal(w.byCategory[D.RECOVERABLE].amount, 850); assert.equal(w.byCategory[D.RECOVERABLE].now, true);
+  assert.ok(Math.abs(w.byCategory['المصروفات'].share - 1000 / 1850) < 1e-9);
+  assert.equal(D.withRecoverable(tot, 0), tot, 'nothing to recover = the totals as they are');
+});

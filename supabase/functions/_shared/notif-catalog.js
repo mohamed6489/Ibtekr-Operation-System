@@ -406,8 +406,11 @@
   // the system's own variables beyond the card's (Safwat 3 Dec — «لو احتاج يضيف متغيرات جديدة يالني و يضيفها»: «يقترحه وأوافق» —
   // docs/superpowers/plans/2026-12-05-alert-vars.md): each one's data is in the system and the engine fills it (meta.x — notif-engine
   // orderExtras / dayExtras), but it shows under «نص التنبيه» only once the admin added it (settings «notif_vars» — IBSettings.notifVarsOn);
-  // the AI proposes the ones an alert needs. `of`: 'order' = an order's alert (isOrderRule), 'all' = any alert. Never a phone or an address
+  // the AI proposes the ones an alert needs. `of`: 'order' = an order's alert (isOrderRule) or a sub-order's, 'all' = any alert, a list =
+  // the elements / «element.type» it fits. Never a phone or an address
   // (the governorate by its name only), and the maker's own message has none of them (MAKER_MSG_VARS)
+  // the rules whose alerts are about one maker (the entity's group — g 'vendor'): his card's elements and his money moves
+  const VENDOR_OF = ['makers', 'subs.status', 'subs.delay', 'accounts.makers', 'inventory.lost'];
   const EXTRA_VARS = Object.freeze([
     { key: 'إجمالي_الأوردر', of: 'order', mean: 'إجمالي الأوردر بالجنيه', en: 'the order\'s total in EGP («1,250 ج.م»)', sample: '1,250 ج.م' },
     { key: 'العربون', of: 'order', mean: 'العربون اللي اتدفع (فاضي لو مفيش)', en: 'the deposit paid in EGP — empty when none', sample: '200 ج.م' },
@@ -421,6 +424,33 @@
     { key: 'مصدر_الأوردر', of: 'order', mean: 'الأوردر جه منين (فيسبوك، إنستجرام، جوجل، الموقع …)', en: 'where the order came from (Facebook, Instagram, Google, the site …) in Arabic', sample: 'فيسبوك' },
     { key: 'المحافظة', of: 'order', mean: 'محافظة العميل (اسمها بس)', en: 'the customer\'s governorate — its name only', sample: 'القاهرة' },
     { key: 'التاريخ', of: 'all', mean: 'يوم التنبيه', en: 'the alert\'s day (DD/MM/YYYY, Cairo)', sample: '05/12/2026' },
+    // every element's own (the auto-reply's phase 6 — Safwat 13 Dec «كل العناصر»: the auto-reply's variables of the same element; `of` =
+    // the rules they fit — an element, or «element.type»). `perm`: a member without it gets the alert without the value (money)
+    { key: 'الرصيد', of: VENDOR_OF, perm: ['accounts.view', 'P'], mean: 'رصيد المبتكر دلوقتي (الصافي — ليه / عليه)', en: 'the maker\'s net balance now in EGP, «ليه» (in his favour) or «عليه» (he owes)', sample: '2,450 ج.م ليه' },
+    { key: 'طلب_السحب', of: VENDOR_OF, perm: ['accounts.view', 'P'], mean: 'آخر طلب سحب للمبتكر بمبلغه وحالته', en: 'the maker\'s latest withdrawal request: its amount, its state and its day', sample: '3,000 ج.م — تم الدفع (10 ديسمبر)' },
+    { key: 'ميعاد_التحويل', of: VENDOR_OF, mean: 'أقرب يوم تحويل للمبتكرين («دورية التحويل»)', en: 'the next payout day to the makers («يوم 16 ديسمبر» / «النهارده»)', sample: 'يوم 16 ديسمبر' },
+    { key: 'ميعاد_البيك_أب', of: VENDOR_OF, mean: 'ميعاد البيك أب الجاي من المبتكر (بوسطة)', en: 'the maker\'s next Bosta pickup — its day and time window', sample: 'الأحد، 14 ديسمبر، من 10 الصبح لـ 1 الضهر' },
+    { key: 'المفقودات', of: VENDOR_OF, mean: 'عدد قطع المبتكر المفقودة', en: 'how many of the maker\'s pieces are marked lost («قطعتين»)', sample: 'قطعتين' },
+    { key: 'حالة_المتابعة', of: VENDOR_OF, mean: 'حالة المتابعة اللي على المبتكر', en: 'the follow-up label on the maker (late · deposit · lost …) — empty when none', sample: 'عربون' },
+    { key: 'قيد_التنفيذ', of: VENDOR_OF, mean: 'أوردرات وقطع المبتكر «قيد التنفيذ» دلوقتي', en: 'the maker\'s orders and pieces in progress now («3 أوردر · 5 قطع»)', sample: '3 أوردر · 5 قطع' },
+    { key: 'السعر', of: ['products.stock', 'products.update'], mean: 'سعر المنتج على الموقع', en: 'the product\'s price on the site in EGP', sample: '1,250 ج.م' },
+    { key: 'المخزون', of: ['products.stock', 'products.update'], mean: 'المنتج متاح ولا خلص (وكام قطعة فاضلة)', en: 'whether the product is available (and how many are left)', sample: 'متاح، وفاضل منه 2' },
+    { key: 'SKU', of: ['products.stock', 'products.update', 'inventory.lost'], mean: 'كود المنتج (SKU)', en: 'the product\'s SKU', sample: 'IBTARCBK0999' },
+    { key: 'مبتكر_المنتج', of: ['products.stock', 'products.update', 'inventory.lost'], mean: 'المبتكر صاحب المنتج', en: 'the maker who owns the product', sample: 'Art Craft' },
+    { key: 'نوع_الطلب', of: ['tickets'], mean: 'نوع الطلب (إجازة · سلفة · مشكلة عميل …)', en: 'the request\'s kind (leave · advance · a customer\'s problem …)', sample: 'طلب إجازة' },
+    { key: 'حالة_الطلب', of: ['tickets'], mean: 'حالة الطلب دلوقتي', en: 'the request\'s state now (open · in progress · waiting · solved · closed)', sample: 'جاري العمل' },
+    { key: 'الفريق_المسؤول', of: ['tickets'], mean: 'الفريق المسؤول عن الطلب', en: 'the team the request is assigned to', sample: 'خدمة العملاء' },
+    { key: 'عمر_الطلب', of: ['tickets'], mean: 'الطلب مفتوح من إمتى', en: 'how long ago the request was opened («من 3 أيام»)', sample: 'من 3 أيام' },
+    { key: 'الدور', of: ['team'], mean: 'دور العضو', en: 'the member\'s team (role)', sample: 'خدمة العملاء' },
+    { key: 'المدير', of: ['team'], mean: 'المدير المباشر للعضو', en: 'the member\'s direct manager', sample: 'أحمد سامي' },
+    { key: 'ساعات_النهارده', of: ['team'], mean: 'ساعات شغل العضو النهارده لحد دلوقتي', en: 'the member\'s working time today so far («6 س 30 د»)', sample: '6 س 30 د' },
+    { key: 'المبلغ', of: ['accounts', 'custody'], mean: 'مبلغ الحركة', en: 'the move\'s amount in EGP', sample: '1,500 ج.م' },
+    { key: 'الحساب', of: ['accounts.real', 'custody'], mean: 'اسم الحساب', en: 'the account\'s name', sample: 'حساب البنك' },
+    { key: 'المنصة', of: ['messages'], mean: 'المنصة اللي جت منها المحادثة', en: 'the platform of the conversation (WhatsApp · Messenger · Instagram …)', sample: 'واتساب' },
+    { key: 'مستني_من', of: ['messages'], mean: 'المحادثة مستنية ردنا من قد إيه', en: 'how long the conversation has waited for our reply («45 دقيقة»)', sample: '45 دقيقة' },
+    { key: 'أيام_التجميع', of: ['inventory.consolidation'], mean: 'التجميع في المخزن بقاله كام يوم', en: 'how many days the consolidation has been in the stock', sample: '6 أيام' },
+    { key: 'صاحب_الطلب', of: ['autoreply.approvals'], mean: 'صاحب طلب الرد الآلي (العميل · المبتكر · العضو — اسمه بس)', en: 'who sent the auto-reply request — a name only', sample: 'منى' },
+    { key: 'المهلة', of: ['autoreply.approvals'], mean: 'فاضل كام دقيقة على مهلة الموافقة', en: 'the minutes left before the approval\'s time-out («12 دقيقة»)', sample: '12 دقيقة' },
   ]);
   const EXTRA_KEYS = EXTRA_VARS.map((x) => x.key);
   // the customer's own two (0217 — his order's number, and the status it moved into: the order's or a product's)
@@ -502,7 +532,10 @@
   const BASE_VARS = ['الاسم', 'الرقم', 'الوضع', 'التفاصيل'];
   const MAKER_VARS = BASE_VARS.concat(['المبتكر', 'التليفون', 'الأوردرات_الفرعية'], MAKER_ONLY.slice(1));
   // the system's variables an alert can carry (2026-12-05-alert-vars.md): an order's for an order rule, the day's for any
-  const extrasFor = (r) => EXTRA_VARS.filter((x) => x.of === 'all' || (x.of === 'order' && isOrderRule(r)));
+  // an order's own variables fit its alerts (isOrderRule) and a sub-order's (its products, its order's money)
+  const orderFit = (r) => isOrderRule(r) || (!!r && r.element === 'subs' && ['status', 'delay'].includes(r.type));
+  const ofFits = (of, r) => of === 'all' || (of === 'order' && orderFit(r)) || (Array.isArray(of) && !!r && of.some((s) => s === r.element || s === r.element + '.' + r.type));
+  const extrasFor = (r) => EXTRA_VARS.filter((x) => ofFits(x.of, r));
   /** The variables under «نص التنبيه»: the card's own, then the system's the admin added (`on` — settings «notif_vars») that fit the rule. */
   const varsOf = (r, on) => {
     const base = isOrderRule(r) ? VARS : isMakerRule(r) ? MAKER_VARS : BASE_VARS; if (!Array.isArray(on) || !on.length) return base;

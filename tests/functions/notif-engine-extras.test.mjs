@@ -13,13 +13,20 @@ const TICKET = { element: 'tickets', type: 'kind', state: 'leave' };
 test('the registry: Arabic names, a meaning each, an order\'s or any alert\'s; never a phone or an address', () => {
   assert.equal(new Set(C.EXTRA_KEYS).size, C.EXTRA_KEYS.length, 'each name once');
   for (const x of C.EXTRA_VARS) {
-    assert.match(x.key, /^[ء-ي_]+$/, x.key); assert.ok(['order', 'all'].includes(x.of), x.key);
+    assert.match(x.key, /^([ء-ي_]+|SKU)$/, x.key);
+    // 'order' / 'all', or the elements / «element.type» it fits (phase 6 — every element's own) — each a real one of the catalogue
+    assert.ok(['order', 'all'].includes(x.of) || (Array.isArray(x.of) && x.of.length && x.of.every((s) => { const [e, t] = s.split('.'); return C.el(e) && (!t || C.typeOf(e, t)); })), x.key);
+    if (x.perm) assert.ok(Array.isArray(x.perm) && /^[a-z_]+\.[a-z_]+$/.test(x.perm[0]) && ['P', 'F'].includes(x.perm[1]), 'a permission and its level: ' + x.key);
     assert.ok(x.mean && x.en && x.sample, 'meaning, the model\'s words and a sample: ' + x.key);
     assert.ok(!C.VARS.includes(x.key) && !C.MAKER_VARS.includes(x.key) && !C.MAKER_MSG_VARS.includes(x.key), 'no card variable twice: ' + x.key);
   }
   assert.ok(!C.EXTRA_KEYS.some((k) => /تليفون|موبايل|هاتف|عنوان/.test(k)), 'no phone, no address');
-  assert.deepEqual(C.extrasFor(TICKET).map((x) => x.key), ['التاريخ'], 'another alert: the day only');
-  assert.equal(C.extrasFor(ORDER).length, C.EXTRA_VARS.length, 'an order alert: all of them');
+  assert.deepEqual(C.extrasFor(TICKET).map((x) => x.key), ['التاريخ', 'نوع_الطلب', 'حالة_الطلب', 'الفريق_المسؤول', 'عمر_الطلب'], 'a request\'s alert: the day and the request\'s own');
+  assert.deepEqual(C.extrasFor(ORDER).map((x) => x.of), C.EXTRA_VARS.filter((x) => x.of === 'order' || x.of === 'all').map((x) => x.of), 'an order alert: the order\'s and the day');
+  assert.ok(C.extrasFor({ element: 'subs', type: 'delay' }).some((x) => x.key === 'إجمالي_الأوردر') && C.extrasFor({ element: 'subs', type: 'delay' }).some((x) => x.key === 'الرصيد'), 'a sub-order: its order\'s and its maker\'s');
+  assert.ok(!C.extrasFor({ element: 'subs', type: 'update' }).some((x) => x.of === 'order'), 'a sub-order\'s log line carries no order');
+  assert.deepEqual(C.extrasFor({ element: 'ai', type: 'info' }).map((x) => x.key), ['التاريخ'], 'the assistants: the day only');
+  for (const k of ['الرصيد', 'طلب_السحب']) assert.deepEqual(C.EXTRA_VARS.find((x) => x.key === k).perm, ['accounts.view', 'P'], 'money needs the accounts: ' + k);
   assert.ok(C.MAKER_MSG_VARS.every((k) => !C.EXTRA_KEYS.includes(k)), 'the maker\'s own message has none of them');
 });
 
@@ -75,4 +82,31 @@ test('the engine writes in meta.x only what the template names; the body has the
   const plain = E.writePlan({ rule: { ...rule, template: '' }, ents: [ent], existing: [], members, roles, now: '2026-12-05T08:00:00Z' });
   assert.equal(plain.inserts[0].meta.x, undefined, 'the card\'s default template names none');
   assert.ok(!JSON.stringify(row.meta).match(/01\d{9}/), 'no phone in the meta');
+});
+
+// the auto-reply's phase 6 (Safwat 13 Dec «كل العناصر»): every element's own variables — money (the maker's balance and his withdrawal)
+// leaves the member who cannot see the accounts
+test('phase 6: a maker\'s alert carries his balance to who sees the accounts only; the rest carry his other variables', () => {
+  const roles = [{ id: 'admin', permissions: {} }, { id: 'vf', permissions: { 'vendors.view': 'F', 'accounts.view': 'N' } }, { id: 'acc', permissions: { 'vendors.view': 'F', 'accounts.view': 'P' } }];
+  const members = [{ id: 'a', role_id: 'vf', status: 'active' }, { id: 'b', role_id: 'acc', status: 'active' }];
+  const rule = { id: 'r2', section_id: 's1', name: 'متأخر', element: 'makers', type: 'making', state: 'late', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['vf', 'acc'], channels: ['bell'],
+    template: '{المبتكر} · {الرصيد} · {ميعاد_التحويل}' };
+  const ent = { id: 'mk:late:v1', name: 'Art Craft', state: 'متأخر', line: 'x', entity: 'makers', group: { g: 'vendor', id: 'v1', name: 'Art Craft' },
+    x: { 'الرصيد': '2,450 ج.م ليه', 'ميعاد_التحويل': 'يوم 16 ديسمبر' } };
+  const p = E.writePlan({ rule, ents: [ent], existing: [], members, roles, now: '2026-12-13T08:00:00Z', clock: { day: '2026-12-13', min: 600, ms: Date.parse('2026-12-13T08:00:00Z') } });
+  const of = (u) => p.inserts.find((r) => r.user_id === u);
+  assert.deepEqual(of('b').meta.x, { 'الرصيد': '2,450 ج.م ليه', 'ميعاد_التحويل': 'يوم 16 ديسمبر' });
+  assert.deepEqual(of('a').meta.x, { 'ميعاد_التحويل': 'يوم 16 ديسمبر' }, 'no accounts = no balance');
+  assert.ok(!/2,450/.test(of('a').title + ' ' + (of('a').body || '')), 'nor in the text');
+});
+
+test('phase 6: the element variables fit their rules (and the AI is told what each holds)', () => {
+  const keys = (r) => C.extrasFor(r).map((x) => x.key);
+  assert.ok(keys({ element: 'products', type: 'stock' }).includes('السعر') && keys({ element: 'inventory', type: 'lost' }).includes('مبتكر_المنتج'));
+  assert.ok(keys({ element: 'team', type: 'status' }).includes('ساعات_النهارده') && !keys({ element: 'team', type: 'status' }).includes('الرصيد'));
+  assert.ok(keys({ element: 'accounts', type: 'real' }).includes('الحساب') && !keys({ element: 'accounts', type: 'expenses' }).includes('الحساب'));
+  assert.ok(keys({ element: 'messages', type: 'customers' }).includes('مستني_من') && keys({ element: 'autoreply', type: 'approvals' }).includes('المهلة'));
+  assert.ok(!keys({ element: 'customers', type: 'order_status' }).includes('الرصيد'), 'the customer\'s own message has its own variables');
+  const s = C.sampleVars({ element: 'makers', type: 'accounts', state: 'withdraw' }, 'طلب سحب');
+  assert.equal(s['الرصيد'], '2,450 ج.م ليه', 'the form\'s preview shows a sample of each');
 });

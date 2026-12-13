@@ -12,6 +12,7 @@ import { slotOf } from '../_shared/bosta-cashout.js'; // the shipping plan task 
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
 import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
+import { conversationExtras, daysWord, makerExtras, memberExtras, minutesWord, productExtras, ticketExtras } from '../_shared/alert-extras.js'; // phase 6: every element's own variables
 import { AR_LOG, KINDS as AR_KINDS, eventsOf as arEventsOf, lineOf as arLineOf, linkOf as arLinkOf } from '../_shared/ar-changes.js'; // «الرد الآلي › تحديث»: the engine's own look
 
 // deno-lint-ignore no-explicit-any
@@ -32,7 +33,9 @@ export type Ent = { id: string; name?: string; ref?: string; state?: string; lin
   // a maker's alert (Safwat 25 Nov — the maker's card): his sub-orders' numbers to copy, and a short line of the state (an amount, a wait)
   nums?: string[]; sm?: string;
   // the system's variables' values (2026-12-05-alert-vars.md) — and a customer's message's (0217)
-  x?: Record<string, string> };
+  x?: Record<string, string>;
+  // what the element's variables are read by (phase 6 — withExtras): a request's id, a product's id or SKU; a maker / a member by `group`
+  xk?: { t?: string; p?: string; sku?: string } };
 // an order's alert (customer service — Safwat 25 Nov): its status, its delay, its sub-orders and the makers behind the delay
 export type MakerRow = { n: string; p: number; s: string; d: string };
 // x = the system's variables of the order (2026-12-05-alert-vars.md — notif-engine orderExtras): the total, the payment's kind, the
@@ -191,8 +194,86 @@ export async function reqKinds(db: Db, list: Json[]): Promise<Map<string, string
 }
 export async function entities(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Promise<Ent[]> {
   const key = [rule.element, rule.type, rule.state, rule.sub ?? '', rule.param ?? '', CAT.kindOf(rule) === 'state' ? '' : since].join('|');
-  const hit = w.cache.get(key); if (hit) return hit;
-  const p = read(db, w, ctx, rule, since); w.cache.set(key, p); return p;
+  const hit = w.cache.get(key); const p = hit ?? read(db, w, ctx, rule, since); if (!hit) w.cache.set(key, p);
+  return withExtras(db, w, ctx, rule, await p);
+}
+
+// ---------------------------------------------------------------- every element's own variables (the auto-reply's phase 6)
+// Safwat 13 Dec («كل العناصر»): an alert carries the auto-reply's variables of its element — a maker's balance, withdrawal, payout day,
+// pickup, lost pieces, label and work in progress; a product's price, stock, SKU and maker; a request's kind, state, team and age; a
+// member's role, manager and hours today. Read only when the rule's template names one of them (the alert keeps only those — metaOf),
+// on copies of the entities (the cache is shared by the rules). Money (the balance, the withdrawal) leaves a member without
+// «accounts.view» in writePlan (the catalogue's `perm`). Never a phone, an address, a bank account, a commission or a salary.
+const VENDOR_KEYS = ['الرصيد', 'طلب_السحب', 'ميعاد_التحويل', 'ميعاد_البيك_أب', 'المفقودات', 'حالة_المتابعة', 'قيد_التنفيذ'];
+const PRODUCT_KEYS = ['السعر', 'المخزون', 'SKU', 'مبتكر_المنتج'];
+const TICKET_KEYS = ['نوع_الطلب', 'حالة_الطلب', 'الفريق_المسؤول', 'عمر_الطلب'];
+const MEMBER_KEYS = ['الدور', 'المدير', 'ساعات_النهارده'];
+export async function withExtras(db: Db, w: World, ctx: Ctx, rule: Json, ents: Ent[]): Promise<Ent[]> {
+  if (!ents.length) return ents;
+  const fit = new Set((CAT.extrasFor(rule) as Json[]).map((x) => String(x.key)));
+  const want = new Set((CAT.tplExtras(CAT.templateOf(rule)) as string[]).filter((k) => fit.has(k)));
+  const any = (L: string[]) => L.some((k) => want.has(k));
+  if (!any(VENDOR_KEYS) && !any(PRODUCT_KEYS) && !any(TICKET_KEYS) && !any(MEMBER_KEYS)) return ents;
+  const add = new Map<number, Record<string, string>>();
+  const merge = (i: number, x: Json) => { const o = add.get(i) ?? {}; for (const k of Object.keys(x)) if (want.has(k) && x[k] != null) o[k] = String(x[k]); add.set(i, o); };
+  const today = ctx.cairo.day;
+  // ---- the makers (the entity's group g 'vendor')
+  const vids = [...new Set(ents.map((e) => (e.group && e.group.g === 'vendor' ? String(e.group.id) : '')).filter(Boolean))].slice(0, 300);
+  if (vids.length && any(VENDOR_KEYS)) {
+    const need = (k: string) => want.has(k);
+    const [bal, mv, set, wd, pay, pk, lost, lb, ex] = await Promise.all([
+      need('الرصيد') ? db.from('dokan_balances').select('vendor_id, balance').in('vendor_id', vids).limit(1000) : null,
+      need('الرصيد') ? db.from('acc_vendor_moves').select('vendor_id, direction, kind, amount, voided_at, settled_by').in('vendor_id', vids).is('voided_at', null).limit(20_000) : null,
+      need('الرصيد') ? db.from('acc_vendor_settlements').select('id, vendor_id, carry_out').in('vendor_id', vids).order('id', { ascending: false }).limit(2000) : null,
+      need('طلب_السحب') ? db.from('dokan_withdrawals').select('vendor_id, amount, status, requested_at').in('vendor_id', vids).order('requested_at', { ascending: false }).limit(2000) : null,
+      need('ميعاد_التحويل') ? db.from('settings').select('data').eq('section', 'payments').limit(1) : null,
+      need('ميعاد_البيك_أب') ? db.from('bosta_pickups').select('vendor_id, scheduled_date, slot, state').in('vendor_id', vids).gte('scheduled_date', today).neq('state', 'failed').order('scheduled_date', { ascending: true }).limit(1000) : null,
+      need('المفقودات') ? db.from('inv_lots').select('vendor_id').in('vendor_id', vids).eq('status', 'مفقود').limit(5000) : null,
+      need('حالة_المتابعة') ? db.from('vendors').select('id, label').in('id', vids).limit(1000) : null,
+      need('قيد_التنفيذ') ? db.rpc('maker_exec_counts', {}) : null,
+    ]);
+    const first = (L: Json[], k = 'vendor_id') => { const m = new Map<string, Json>(); for (const r of L) { const v = String(r[k]); if (!m.has(v)) m.set(v, r); } return m; };
+    const B = new Map(rows(bal ?? {}).map((r) => [String(r.vendor_id), r.balance])); const MV = rows(mv ?? {}); const S = first(rows(set ?? {})); const W = first(rows(wd ?? {})); const PK = first(rows(pk ?? {}));
+    const payRow = rows(pay ?? {})[0]; const days = isObj(payRow?.data) && isObj(payRow.data.payout) && Array.isArray(payRow.data.payout.days) ? payRow.data.payout.days : [1, 16]; // the settings page's default
+    const L = new Map<string, number>(); for (const r of rows(lost ?? {})) L.set(String(r.vendor_id), (L.get(String(r.vendor_id)) ?? 0) + 1);
+    let labels = new Map<string, string>(); const LB = rows(lb ?? {});
+    if (LB.some((v) => v.label)) labels = new Map(rows(await db.from('vendor_labels').select('id, name').limit(200)).map((x) => [String(x.id), String(x.name)]));
+    const VL = new Map(LB.map((v) => [String(v.id), v.label ? labels.get(String(v.label)) ?? '' : '']));
+    const EX = first(rows(ex ?? {}));
+    ents.forEach((e, i) => { if (!e.group || e.group.g !== 'vendor') return; const v = String(e.group.id);
+      merge(i, makerExtras({ balance: B.has(v) ? B.get(v) : null, moves: MV.filter((m) => String(m.vendor_id) === v), carry: S.get(v)?.carry_out ?? 0, withdrawal: W.get(v) ?? null,
+        payDays: need('ميعاد_التحويل') ? days : undefined, pickup: PK.get(v) ?? null, lost: L.get(v) ?? 0, label: VL.get(v) ?? '', exec: EX.get(v) ?? null }, today)); });
+  }
+  // ---- the products (by id, else by SKU)
+  if (any(PRODUCT_KEYS)) {
+    const pids = [...new Set(ents.map((e) => e.xk?.p ?? '').filter((x) => /^\d+$/.test(x)))].slice(0, 300);
+    const skus = [...new Set(ents.map((e) => e.xk?.sku ?? '').filter(Boolean))].slice(0, 300);
+    const cols = 'id, sku, name, price, stock_status, stock_quantity, manage_stock, vendor_id';
+    const P = [...(pids.length ? rows(await db.from('products').select(cols).in('id', pids.map(Number)).limit(1000)) : []), ...(skus.length ? rows(await db.from('products').select(cols).in('sku', skus).limit(1000)) : [])];
+    if (P.length) {
+      const vn = want.has('مبتكر_المنتج') ? new Map(rows(await db.from('vendors').select('id, name').in('id', [...new Set(P.map((p) => p.vendor_id).filter(Boolean).map(String))]).limit(1000)).map((v) => [String(v.id), String(v.name)])) : new Map<string, string>();
+      const byId = new Map(P.map((p) => [String(p.id), p])); const bySku = new Map(P.filter((p) => p.sku).map((p) => [String(p.sku), p]));
+      ents.forEach((e, i) => { const p = (e.xk?.p && byId.get(e.xk.p)) || (e.xk?.sku && bySku.get(e.xk.sku)); if (p) merge(i, productExtras(p, vn.get(String(p.vendor_id)) ?? '')); });
+    }
+  }
+  // ---- the team's requests
+  if (any(TICKET_KEYS)) {
+    const tids = [...new Set(ents.map((e) => e.xk?.t ?? '').filter((x) => /^\d+$/.test(x)))].slice(0, 300);
+    if (tids.length) {
+      const T = rows(await db.from('tickets').select('id, type, title, status, assignee_role, created_at').in('id', tids.map(Number)).limit(1000));
+      const kinds = want.has('نوع_الطلب') ? await reqKinds(db, T) : new Map<string, string>(); const byId = new Map(T.map((t) => [String(t.id), t]));
+      ents.forEach((e, i) => { const t = e.xk?.t ? byId.get(e.xk.t) : null; if (t) merge(i, ticketExtras(t, kinds.get(String(t.id)) ?? '', today)); });
+    }
+  }
+  // ---- the members (the entity's group g 'member')
+  const mids = [...new Set(ents.map((e) => (e.group && e.group.g === 'member' ? String(e.group.id) : '')).filter(Boolean))].slice(0, 300);
+  if (mids.length && any(MEMBER_KEYS)) {
+    const att = want.has('ساعات_النهارده') ? rows(await db.from('hr_attendance').select('member_id, in_at, out_at').eq('day', today).in('member_id', mids).limit(2000)) : [];
+    ents.forEach((e, i) => { if (!e.group || e.group.g !== 'member') return; const id = String(e.group.id); const m = w.members.find((x) => String(x.id) === id);
+      const role = m ? w.roles.find((r) => r.id === m.role_id) : null;
+      merge(i, memberExtras({ role: role ? String(role.name) : '', manager: m && m.manager_id ? nameOf(w, m.manager_id) : '', sessions: att.filter((a) => String(a.member_id) === id) }, ctx.nowMs)); });
+  }
+  return add.size ? ents.map((e, i) => (add.has(i) ? { ...e, x: { ...(e.x ?? {}), ...add.get(i) } } : e)) : ents;
 }
 let ordersMemo: { at: string; p: Promise<OrdersRead> } | null = null;
 const orders = (db: Db, w: World, ctx: Ctx) => { if (!ordersMemo || ordersMemo.at !== ctx.now) ordersMemo = { at: ctx.now, p: ordersRead(db, w, ctx) }; return ordersMemo.p; };
@@ -217,10 +298,10 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       if (st === 'low') {
         const mv = rows(await db.from('acc_account_moves').select('direction, amount').eq('account', CUSTODY).is('voided_at', null).limit(20_000));
         const bal = mv.reduce((s, m) => s + (m.direction === 'deposit' ? 1 : -1) * Number(m.amount || 0), 0);
-        return bal < (P ?? 200) ? [{ id: 'custody:low', name: 'عهدة التشغيل', state: 'قربت تخلص', line: 'الرصيد ' + money(bal) + ' — أقل من ' + money(P ?? 200), entity: 'accounts' }] : [];
+        return bal < (P ?? 200) ? [{ id: 'custody:low', name: 'عهدة التشغيل', state: 'قربت تخلص', line: 'الرصيد ' + money(bal) + ' — أقل من ' + money(P ?? 200), entity: 'accounts', x: { 'المبلغ': money(bal), 'الحساب': 'عهدة التشغيل' } }] : [];
       }
       return rows(await db.from('acc_account_moves').select('id, direction, amount, note, created_at').eq('account', CUSTODY).eq('direction', st).is('voided_at', null).gte('created_at', since).limit(200))
-        .map((m) => ({ id: 'custody:' + m.id, name: 'عهدة التشغيل', state: st === 'deposit' ? 'إيداع' : 'سحب', line: (st === 'deposit' ? 'إيداع ' : 'سحب ') + money(Number(m.amount)), entity: 'accounts' }));
+        .map((m) => ({ id: 'custody:' + m.id, name: 'عهدة التشغيل', state: st === 'deposit' ? 'إيداع' : 'سحب', line: (st === 'deposit' ? 'إيداع ' : 'سحب ') + money(Number(m.amount)), entity: 'accounts', x: { 'المبلغ': money(Number(m.amount)), 'الحساب': 'عهدة التشغيل' } }));
     }
     // ---- the team
     case 'team.status': {
@@ -328,12 +409,12 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
     case 'subs.status': {
       const r = await orders(db, w, ctx);
       return [...subsOf(r, (it) => String(it.status) === st).entries()].map(([k, g]) => ({ id: 's:' + k + ':' + st, name: g.vendor ? String(g.vendor.name) : 'مبتكر', ref: ref(g.order), state: st,
-        line: (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج · ' + st, entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines) }));
+        line: (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج · ' + st, entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), x: orderExtras(g.order, g.lines, r.states) }));
     }
     case 'subs.delay': {
       const r = await orders(db, w, ctx);
       return [...subsOf(r, (it) => r.lineState.get(String(it.id)) === st).entries()].map(([k, g]) => ({ id: 's:' + k, name: g.vendor ? String(g.vendor.name) : 'مبتكر', ref: ref(g.order), state: DELAY_WORD[st],
-        line: 'أوردر فرعي ' + DELAY_WORD[st] + ' · ' + (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج', entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), st }));
+        line: 'أوردر فرعي ' + DELAY_WORD[st] + ' · ' + (g.vendor ? String(g.vendor.name) : 'مبتكر') + ' · ' + g.lines.length + ' منتج', entity: 'orders/' + String(g.order.number ?? g.order.id), group: ven(g.vendor, k.split(':')[1]), n: 1, pcs: pcsOf(g.lines), st, x: orderExtras(g.order, g.lines, r.states) }));
     }
     case 'subs.update': {
       if (st === 'new') {
@@ -356,14 +437,14 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const q = (p: Json) => (p.stock_status === 'outofstock' && p.manage_stock !== true ? 0 : Number(p.stock_quantity ?? 0));
       const hit = ps.filter((p) => st === 'out' ? q(p) <= 0 : st === 'left1' ? q(p) === 1 : q(p) >= 2 && q(p) <= 3);
       return hit.slice(0, 200).map((p) => ({ id: 'p:' + p.id + ':' + st, name: String(p.name ?? p.sku), ref: String(p.sku ?? ''), state: (CAT.stateOf(el, ty, st, null) || {}).label,
-        line: String(p.name ?? p.sku).slice(0, 80) + ' · ' + (q(p) <= 0 ? 'نفدت' : 'باقي ' + q(p)), entity: 'products' }));
+        line: String(p.name ?? p.sku).slice(0, 80) + ' · ' + (q(p) <= 0 ? 'نفدت' : 'باقي ' + q(p)), entity: 'products', xk: { p: String(p.id) } }));
     }
     case 'products.update': {
       // «تحديث › مرتجع يحتاج فحص» (Safwat 5 Dec — «المرتجعات» was its own type; 0218 moved the saved rule): a return in the stock waiting
       // for its inspection — a state, the same ids as before («ret:<lot>») so a moved rule's alerts stay its own
       if (st === 'wait') {
         return rows(await db.from('inv_lots').select('id, sku, name, since, status').eq('reason', 'مرتجع').eq('status', 'بانتظار الفحص').is('closed_at', null).limit(LIMIT))
-          .map((l) => ({ id: 'ret:' + l.id, name: String(l.name ?? l.sku), ref: String(l.sku ?? ''), state: 'مرتجع يحتاج فحص', line: 'مرتجع ' + String(l.name ?? l.sku).slice(0, 80) + ' مستني الفحص من ' + daysBetween(String(l.since ?? today).slice(0, 10), today) + ' يوم', entity: 'inventory' }));
+          .map((l) => ({ id: 'ret:' + l.id, name: String(l.name ?? l.sku), ref: String(l.sku ?? ''), state: 'مرتجع يحتاج فحص', line: 'مرتجع ' + String(l.name ?? l.sku).slice(0, 80) + ' مستني الفحص من ' + daysBetween(String(l.since ?? today).slice(0, 10), today) + ' يوم', entity: 'inventory', xk: { sku: String(l.sku ?? '') } }));
       }
       const map: Record<string, string[]> = { trash: ['product.trash'], batch: ['product.create', 'product.duplicate'], draft: ['product.save', 'product.bulk'], edit: ['product.save', 'product.bulk', 'product.images.add'],
         move: ['product.bulk'], cat_add: ['product.category.create'], cat_delete: ['product.category.delete'], cat_edit: ['product.category.update', 'product.category.order'] };
@@ -371,7 +452,8 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       if (st === 'move') L = L.filter((l) => /\bvendor\b/.test(textOf(l.new_value)));
       if (st === 'draft') L = L.filter((l) => /\bstatus\b/.test(textOf(l.new_value)));
       const word = (CAT.stateOf(el, ty, st, null) || {}).label;
-      return L.map((l) => ({ id: 'pact:' + st + ':' + l.id, name: word, ref: String(l.entity_id ?? ''), state: word, line: word + ' — ' + textOf(l.new_value).replace(/["\\]/g, '').slice(0, 120) + ' · ' + nameOf(w, l.actor), entity: 'products' }));
+      return L.map((l) => ({ id: 'pact:' + st + ':' + l.id, name: word, ref: String(l.entity_id ?? ''), state: word, line: word + ' — ' + textOf(l.new_value).replace(/["\\]/g, '').slice(0, 120) + ' · ' + nameOf(w, l.actor), entity: 'products',
+        ...(/^\d+$/.test(String(l.entity_id ?? '')) ? { xk: { p: String(l.entity_id) } } : {}) }));
     }
     // ---- the accounts
     case 'accounts.expenses': case 'accounts.payroll': case 'accounts.subs': case 'accounts.ads': {
@@ -402,7 +484,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       let q = db.from('acc_expenses').select('id, category, direction, amount, beneficiary, sub_name, created_at').eq('direction', st).is('voided_at', null).gte('created_at', since);
       if (cat) q = q.eq('category', cat);
       return rows(await q.limit(300)).filter((x) => cat || !BASE_EXPENSES.includes(String(x.category)))
-        .map((x) => ({ ...(ty === 'payroll' ? { perm: ['sensitive.salaries', 'F'] as [string, string] } : {}), id: 'exp:' + x.id, name: String(x.category), ref: '', state: st === 'deposit' ? 'إيداع' : 'سحب', line: String(x.category) + ' · ' + (st === 'deposit' ? 'إيداع ' : 'سحب ') + money(Number(x.amount)) + (x.sub_name ? ' · ' + String(x.sub_name) : x.beneficiary ? ' · ' + String(x.beneficiary).slice(0, 40) : ''), entity: 'accounts' }));
+        .map((x) => ({ ...(ty === 'payroll' ? { perm: ['sensitive.salaries', 'F'] as [string, string] } : {}), id: 'exp:' + x.id, name: String(x.category), ref: '', state: st === 'deposit' ? 'إيداع' : 'سحب', line: String(x.category) + ' · ' + (st === 'deposit' ? 'إيداع ' : 'سحب ') + money(Number(x.amount)) + (x.sub_name ? ' · ' + String(x.sub_name) : x.beneficiary ? ' · ' + String(x.beneficiary).slice(0, 40) : ''), entity: 'accounts', x: { 'المبلغ': money(Number(x.amount)) } }));
     }
     case 'accounts.makers': {
       if (st === 'close_due') {
@@ -414,7 +496,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         .map((x) => ({ id: 'vmove:' + x.id, name: vs.get(String(x.vendor_id)) ?? 'مبتكر', state: st === 'deposit' ? 'إيداع' : 'سحب', line: (vs.get(String(x.vendor_id)) ?? 'مبتكر') + ' · ' + String(x.kind_name ?? x.kind) + ' ' + money(Number(x.amount)), entity: 'accounts-makers',
           // the amount for his own message (0213 — «المبتكرين» في المستلم): the fixed kind word (عربون · مواصلات) and the money — never the
           // team's own title of a correction
-          sm: (st === 'withdraw' && (x.kind === 'عربون' || x.kind === 'مواصلات') ? x.kind + ' ' : '') + money(Number(x.amount)),
+          sm: (st === 'withdraw' && (x.kind === 'عربون' || x.kind === 'مواصلات') ? x.kind + ' ' : '') + money(Number(x.amount)), x: { 'المبلغ': money(Number(x.amount)) },
           group: { g: 'vendor', id: String(x.vendor_id), name: vs.get(String(x.vendor_id)) ?? 'مبتكر' } as Group }));
     }
     case 'accounts.real': {
@@ -422,10 +504,10 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       if (st === 'negative') {
         const mv = rows(await db.from('acc_account_moves').select('account, direction, amount').is('voided_at', null).limit(50_000)); const bal = new Map<string, number>();
         for (const m of mv) bal.set(String(m.account), (bal.get(String(m.account)) ?? 0) + (m.direction === 'deposit' ? 1 : -1) * Number(m.amount || 0));
-        return [...bal.entries()].filter(([, b]) => b < 0).map(([a, b]) => ({ id: 'neg:' + a, name: a, state: 'بالسالب', line: 'حساب ' + a + ' رصيده ' + money(b), entity: 'accounts' }));
+        return [...bal.entries()].filter(([, b]) => b < 0).map(([a, b]) => ({ id: 'neg:' + a, name: a, state: 'بالسالب', line: 'حساب ' + a + ' رصيده ' + money(b), entity: 'accounts', x: { 'المبلغ': money(b), 'الحساب': a } }));
       }
       return rows(await db.from('acc_account_moves').select('id, account, direction, amount, created_at').eq('direction', st).is('voided_at', null).gte('created_at', since).limit(300))
-        .map((x) => ({ id: 'amove:' + x.id, name: String(x.account), state: st === 'deposit' ? 'إيداع' : 'سحب', line: String(x.account) + ' · ' + (st === 'deposit' ? 'إيداع ' : 'سحب ') + money(Number(x.amount)), entity: 'accounts' }));
+        .map((x) => ({ id: 'amove:' + x.id, name: String(x.account), state: st === 'deposit' ? 'إيداع' : 'سحب', line: String(x.account) + ' · ' + (st === 'deposit' ? 'إيداع ' : 'سحب ') + money(Number(x.amount)), entity: 'accounts', x: { 'المبلغ': money(Number(x.amount)), 'الحساب': String(x.account) } }));
     }
     // the shipping plan task 6 (decision 13 — 0240): Bosta's Wednesday transfer, 10 AM Wednesday then 6 PM every day until «حولت» —
     // each reminder its own entity (an event, written once); nothing when the week had no Bosta money or the transfer is recorded
@@ -435,7 +517,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       if (error || !info || info.recorded || !(Number(info.shipments) > 0)) return [];
       return [{ id: 'bcash:' + at.week + ':' + at.slot, name: 'بوسطة', ref: at.week, state: 'بوسطة حولت',
         line: 'بوسطة حولت ' + money(Number(info.amount)) + ' — شحنات ' + String(info.from) + ' لحد ' + String(info.to) + ' (' + Number(info.shipments) + ' شحنة)',
-        entity: 'bosta-cashout/' + at.week }];
+        entity: 'bosta-cashout/' + at.week, x: { 'المبلغ': money(Number(info.amount)) } }];
     }
     case 'accounts.summary': {
       const [ex, am] = await Promise.all([
@@ -456,13 +538,13 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         const list = rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, created_at').gte('created_at', since).limit(300));
         const k = ty === 'kind' ? await reqKinds(db, list) : null;
         return list.filter((t) => !k || k.get(String(t.id)) === st)
-          .map((t) => ({ id: 't:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: code(t.id), state: 'طلب جديد', line: 'طلب جديد لـ ' + String(t.assignee_role) + ': ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/' + code(t.id), users: users(t), only: true }));
+          .map((t) => ({ id: 't:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: code(t.id), state: 'طلب جديد', line: 'طلب جديد لـ ' + String(t.assignee_role) + ': ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/' + code(t.id), users: users(t), only: true, xk: { t: String(t.id) } }));
       }
       if (st === 'late') {
         const stale = new Date(ctx.nowMs - 48 * 3600_000).toISOString();
         return rows(await db.from('tickets').select('id, type, title, assignee_role, assignee_member, created_by, status, follow_up, last_update').in('status', ['open', 'in_progress', 'waiting']).limit(LIMIT))
           .filter((t) => (typeof t.follow_up === 'string' && t.follow_up.slice(0, 10) < today) || (t.last_update && String(t.last_update) < stale))
-          .map((t) => ({ id: 'tl:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: code(t.id), state: 'حالته ماتغيّرتش', line: 'طلب حالته ماتغيّرتش: ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/' + code(t.id), users: users(t), only: true }));
+          .map((t) => ({ id: 'tl:' + t.id, name: String(t.title ?? '').slice(0, 80), ref: code(t.id), state: 'حالته ماتغيّرتش', line: 'طلب حالته ماتغيّرتش: ' + String(t.title ?? '').slice(0, 80), entity: 'tickets/' + code(t.id), users: users(t), only: true, xk: { t: String(t.id) } }));
       }
       if (st === 'approve' || st === 'reject') { // the member it is about and his manager (a partial «tickets.view» sees no one else's)
         const ok = st === 'approve'; const word = ok ? 'اتوافق عليه' : 'اترفض';
@@ -472,7 +554,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         ]);
         const one = (x: Json, what: string, key: string): Ent => ({ id: (ok ? 'ok:' : 'no:') + key + ':' + x.id, name: nameOf(w, x.member_id), ref: x.ticket_id ? code(x.ticket_id) : undefined, state: word,
           line: nameOf(w, x.member_id) + ' — ' + what + ' ' + word + (x.decided_by ? ' · ' + nameOf(w, x.decided_by) : ''), entity: x.ticket_id ? 'tickets/' + code(x.ticket_id) : 'hr',
-          users: about(w, x.member_id), group: mem(w, x.member_id) });
+          users: about(w, x.member_id), group: mem(w, x.member_id), ...(x.ticket_id ? { xk: { t: String(x.ticket_id) } } : {}) });
         return rows(rq).map((r) => one(r, String(r.type ?? 'طلب'), 'rq')).concat(rows(ot).map((o) => one(o, o.kind === 'rest_day' ? 'شغل يوم راحة' : 'وقت إضافي', 'ot')));
       }
       const want: Record<string, (e: Json) => boolean> = { in_progress: (e) => e.new_value === 'in_progress', waiting: (e) => e.new_value === 'waiting', resolved: (e) => e.new_value === 'resolved',
@@ -483,7 +565,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const word = (CAT.stateOf(el, ty, st, null) || {}).label;
       return ev.map((e) => { const t = tk.get(String(e.ticket_id)); if (!t) return null; const c = code(t.id);
         return { id: 'te:' + e.id, name: String(t.title ?? '').slice(0, 80), ref: c, state: word, line: c + ' — ' + word + ' · ' + nameOf(w, e.actor), entity: 'tickets/' + c,
-          users: users(t).filter((u) => u !== String(e.actor)), only: true } as Ent; })
+          users: users(t).filter((u) => u !== String(e.actor)), only: true, xk: { t: String(t.id) } } as Ent; })
         .filter(Boolean) as Ent[];
     }
     // ---- the messages
@@ -497,12 +579,12 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
         const msgs = rows(await db.from('cs_messages').select('id, conversation_id, kind, created_at').eq('kind', 'in').gte('created_at', since).limit(1000)); if (!msgs.length) return [];
         const convs = rows(await db.from('cs_conversations').select('id, seg, handle, platform, assignee').in('id', [...new Set(msgs.map((m) => m.conversation_id))]).eq('seg', seg).limit(500));
         return convs.map((c) => { const mine = msgs.filter((m) => String(m.conversation_id) === String(c.id)); const last = mine[mine.length - 1];
-          return { id: 'cin:' + c.id + ':' + last.id, name: who(c), state: 'رسالة جديدة', line: who(c) + ' · ' + mine.length + ' رسالة جديدة · ' + String(c.platform), entity: 'cs/' + c.id, ...scope(c), group: { g: 'customer', id: String(c.id), name: who(c) } } as Ent; });
+          return { id: 'cin:' + c.id + ':' + last.id, name: who(c), state: 'رسالة جديدة', line: who(c) + ' · ' + mine.length + ' رسالة جديدة · ' + String(c.platform), entity: 'cs/' + c.id, ...scope(c), group: { g: 'customer', id: String(c.id), name: who(c) }, x: conversationExtras(c.platform, null) } as Ent; });
       }
       const convs = rows(await db.from('cs_conversations').select('id, seg, handle, platform, assignee, waiting_since, status').eq('seg', seg).eq('status', 'مستنية ردنا').limit(LIMIT));
       return convs.map((c) => ({ c, min: Math.max(0, Math.round((ctx.nowMs - Date.parse(String(c.waiting_since ?? ctx.now))) / 60_000)) }))
         .filter((x) => st === 'waiting' || x.min >= sla)
-        .map(({ c, min }) => ({ id: 'cw:' + c.id, name: who(c), state: st === 'waiting' ? 'مستني ردنا' : 'متأخر عن الرد', line: who(c) + ' مستني ردنا من ' + min + ' دقيقة · ' + String(c.platform), entity: 'cs/' + c.id, ...scope(c), group: { g: 'customer', id: String(c.id), name: who(c) } } as Ent));
+        .map(({ c, min }) => ({ id: 'cw:' + c.id, name: who(c), state: st === 'waiting' ? 'مستني ردنا' : 'متأخر عن الرد', line: who(c) + ' مستني ردنا من ' + min + ' دقيقة · ' + String(c.platform), entity: 'cs/' + c.id, ...scope(c), group: { g: 'customer', id: String(c.id), name: who(c) }, x: conversationExtras(c.platform, min) } as Ent));
     }
     // ---- the assistants (their notes reach the members who see that assistant — ai_agents.perm)
     // Safwat 1 Dec (his drawing — 2026-12-02-ai-alerts.md): «معلومات» = each state the alert of the assistant it belongs to (the
@@ -729,7 +811,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       if (!cons.length) return [];
       const ords = new Map(rows(await db.from('orders').select('id, number, customer_name').in('id', cons.map((c) => c.order_id)).limit(500)).map((o) => [String(o.id), o]));
       return cons.map((c) => { const o = ords.get(String(c.order_id)) as Json | undefined; const d = daysBetween(String(c.since ?? today).slice(0, 10), today);
-        return { id: 'cons:' + c.id, name: String(o?.customer_name ?? '').trim(), ref: o ? ref(o) : '', state: 'عدّى مدته', line: 'تجميع ' + (o ? ref(o) : '') + ' في المخزن بقاله ' + d + ' يوم', entity: 'inventory-consolidate' } as Ent; });
+        return { id: 'cons:' + c.id, name: String(o?.customer_name ?? '').trim(), ref: o ? ref(o) : '', state: 'عدّى مدته', line: 'تجميع ' + (o ? ref(o) : '') + ' في المخزن بقاله ' + d + ' يوم', entity: 'inventory-consolidate', x: { 'أيام_التجميع': daysWord(d) } } as Ent; });
     }
     case 'inventory.lost': {
       const vs = new Map(rows(await db.from('vendors').select('id, name').limit(LIMIT)).map((v) => [String(v.id), String(v.name)]));
@@ -738,7 +820,7 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       return rows(await db.from('inv_lots').select('id, sku, name, vendor_id, ref, created_at, updated_at').eq('status', 'مفقود').order('created_at', { ascending: false }).limit(500))
         .filter((l) => when(l) >= since).slice(0, 200)
         .map((l) => { const n = l.vendor_id ? vs.get(String(l.vendor_id)) ?? 'مبتكر' : null;
-          return { id: 'lost:' + l.id, name: String(l.name ?? l.sku), ref: String(l.sku ?? ''), state: 'مفقود', line: 'اتعلّمت مفقود: ' + String(l.name ?? l.sku).slice(0, 80) + (l.ref ? ' · ' + String(l.ref) : ''), entity: 'inventory-returns',
+          return { id: 'lost:' + l.id, name: String(l.name ?? l.sku), ref: String(l.sku ?? ''), state: 'مفقود', line: 'اتعلّمت مفقود: ' + String(l.name ?? l.sku).slice(0, 80) + (l.ref ? ' · ' + String(l.ref) : ''), entity: 'inventory-returns', xk: { sku: String(l.sku ?? '') },
             ...(n ? { group: { g: 'vendor', id: String(l.vendor_id), name: n } as Group } : {}) } as Ent; });
     }
     // a link that stopped: a channel the admin connected now in error, an ads account with an error code, or the site's sync failing
@@ -791,7 +873,10 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
           : st === 'unsaved' ? title + ' — من ' + who + ': اتوافق عليه' + (by ? ' (' + by + ')' : '') + ' ولسه محدش داس «حفظ»'
           : title + ' — من ' + who + ': اترفض' + (by ? ' · ' + by : '');
         const users = [...new Set(deciders.concat(a.decided_by && (st === 'unsaved' || st === 'rejected') ? [String(a.decided_by)] : []))];
-        return { id: 'ar' + st + ':' + a.id, name: title, state: label, line, entity: 'autoreply-approvals', users, only: true, ...(group ? { group } : {}) } as Ent;
+        // phase 6: who asked (a name only) and the minutes left while it still waits
+        const x: Record<string, string> = group ? { 'صاحب_الطلب': who } : {};
+        if ((st === 'new' || st === 'near') && a.timeout_at && a.status === 'pending') x['المهلة'] = minutesWord(left);
+        return { id: 'ar' + st + ':' + a.id, name: title, state: label, line, entity: 'autoreply-approvals', users, only: true, ...(group ? { group } : {}), x } as Ent;
       });
     }
     case 'autoreply.learned': {

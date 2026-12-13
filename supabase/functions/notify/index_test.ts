@@ -1679,3 +1679,27 @@ Deno.test('rules: Bosta\'s Wednesday transfer (shipping plan task 6) — 10 AM W
   await cron({ ...s.deps, now: () => '2026-12-23T08:15:00.000Z' }); assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cash').length, 2);
   assert(asked.every((w) => w === '2026-12-16' || w === '2026-12-23'));
 });
+
+// the auto-reply's phase 6 (Safwat 13 Dec «كل العناصر»): a maker rule's template naming his variables → read from his rows and written
+// in the body and meta.x; his balance (money) only to a member who sees the accounts
+Deno.test('rules: a maker rule naming his variables fills them from his rows; the balance only for who sees the accounts', async () => {
+  const s = withRules([rule('r-mk', { name: 'مبتكر متأخر', element: 'makers', type: 'making', state: 'late', at: '00:00', roles: ['admin', 'ops'],
+    template: '{المبتكر} · {الرصيد}\n{ميعاد_التحويل} · {حالة_المتابعة} · {المفقودات} · {قيد_التنفيذ}' })], (seed) => {
+    seed.orders.push({ id: 2201, number: '2201', customer_name: 'عميل', status: 'جاري التنفيذ', woo_status: 'processing', confirm: 'مؤكد بدون عربون', confirm_at: '2026-10-01T10:00:00Z', placed_at: '2026-10-01T09:00:00Z' });
+    seed.order_items.push({ id: 3201, order_id: 2201, sub_order_id: null, vendor_id: VENDOR, name: 'منتج', qty: 1, status: 'جاري التنفيذ', pulled: false, removed: false }); // late
+    seed.dokan_balances = [{ vendor_id: VENDOR, balance: 3000 }];
+    seed.acc_vendor_moves = [{ id: '00000000-0000-4000-8000-0000000000m1', vendor_id: VENDOR, on_date: '2026-11-01', direction: 'withdraw', kind: 'عربون', amount: 500 }];
+    seed.settings.push({ section: 'payments', data: { payout: { days: [1, 16] } } });
+    seed.vendor_labels = [{ id: 'deposit', name: 'عربون', sort: 1 }]; seed.vendors[0].label = 'deposit';
+    seed.inv_lots = [{ id: '00000000-0000-4000-8000-0000000000l1', reason: 'مرتجع', status: 'مفقود', sku: 'A1', name: 'ترابيزة', vendor_id: VENDOR }];
+  }, { maker_exec_counts: () => [{ vendor_id: VENDOR, orders: 1, pieces: 1 }] });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  const L = s.db.rows('alerts').filter((x: any) => x.rule_id === 'r-mk');
+  const admin = L.find((x: any) => x.user_id === ADMIN); const ops = L.find((x: any) => x.user_id === OPS);
+  assert(admin && ops, JSON.stringify(L.map((x: any) => x.user_id)));
+  assertEquals(admin.meta.x, { 'الرصيد': '2,500 ج.م ليه', 'ميعاد_التحويل': admin.meta.x['ميعاد_التحويل'], 'حالة_المتابعة': 'عربون', 'المفقودات': 'قطعة', 'قيد_التنفيذ': '1 أوردر · قطعة' });
+  assert(/^يوم /.test(admin.meta.x['ميعاد_التحويل']), admin.meta.x['ميعاد_التحويل']);
+  assert(admin.body.includes('2,500 ج.م ليه'), admin.body);
+  assertFalse('الرصيد' in ops.meta.x, 'ops has no accounts.view'); assertFalse(/2,500/.test(ops.body ?? ''), ops.body);
+  assertFalse(/0109999/.test(JSON.stringify(L)), 'no phone');
+});

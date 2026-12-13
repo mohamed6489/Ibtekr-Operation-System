@@ -80,6 +80,8 @@ export function writePlan({ rule, ents, existing, members, roles, now, lineFor, 
       if (line === null) continue; // nothing for this member (a daily summary with nothing he can see)
       // the system's variables (2026-12-05-alert-vars.md): the day's, and an order's when the entity is one (custOf — e.o.x)
       const x = Object.assign(dayExtras(clock && clock.day ? clock.day : dayOf(now)), e.o && e.o.x && typeof e.o.x === 'object' ? e.o.x : null, e.x && typeof e.x === 'object' ? e.x : null);
+      // a variable with its own permission (the maker's balance and withdrawal — money) leaves the member who lacks it (phase 6)
+      for (const v of C.EXTRA_VARS) if (v.perm && x[v.key] != null && RANK[permOf(m, roles, v.perm[0])] < RANK[v.perm[1] || 'P']) delete x[v.key];
       const msg = C.render(rule, { ...e, line, x });
       inserts.push({ at: now, kind: 'rule:' + rule.element + '.' + rule.type, title: msg.title, body: msg.body || null, user_id: m.id,
         entity: e.entity || null, entity_id: e.id, rule_id: rule.id, section_id: rule.section_id, hide_at: hide, meta: metaOf(rule, { ...e, x }) });

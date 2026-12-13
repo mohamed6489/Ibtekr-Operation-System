@@ -169,3 +169,14 @@ test('Safwat 12 Dec — «بيانات التواصل»: the customer\'s address
   await row.getByRole('button', { name: 'نسخ العنوان' }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(await row.locator('.val .t-body').innerText());
 });
+
+test('Safwat 12 Dec — what we send in the chat is green with beige words (its time and state too)', async ({ page }) => {
+  mock.cs.messages.push({ id: 'c0000000-0000-4000-8000-0000000000b7', conversation_id: messengerThread(), kind: 'out', text: 'تجربة اللون', author: null, external_id: 'm.out7', delivery: 'read', meta: {}, created_at: ago(1) });
+  await signIn(page, ADMIN);
+  const P = pg(page);
+  await P.locator('.cs-list .cv', { hasText: 'هدير' }).first().click();
+  const b = P.locator('.cs-msgs .bub.b-out').last();
+  await expect(b).toHaveCSS('background-color', 'rgb(0, 86, 66)');
+  await expect(b).toHaveCSS('color', 'rgb(255, 247, 239)');
+  await expect(b.locator('.meta')).toHaveCSS('color', 'rgb(255, 247, 239)');
+});

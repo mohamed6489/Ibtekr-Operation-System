@@ -3708,3 +3708,15 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 5. **لو `liveFor` فيه `team`:** «رسايل العملاء» من رقم عضو بـ `cs.view` ← «N محادثة عملاء «مستنية ردنا» على … — أقدمها من …»، و«مين حاضر» ←
    اللي في الدوام دلوقتي، و«منصه وقفت» (للي عنده `settings.view`) ← اللي واقف. `select code from ar_runs where aud = 'team' order by at desc limit 5;`
 6. **الرجوع:** revert للـ commit وانشر التلاتة — الاستفسارات دي بترجع لمديره، و`0247` يفضل (دالتين للسيرفر).
+
+#### 2.7.270 «الرد الآلي» — الطلبات والموافقة (المرحلة 5) (صفوت 13 ديسمبر — «كمل الرد الآلي»، `docs/superpowers/plans/2026-12-06-autoreply-live.md` القرار 41؛ `0248`)
+1. **طبّق `0248_ar_approvals_decide.sql`**: عمودين `told` / `told_at` على `ar_approvals` و`ar_approval_decide(id, ok, note)` (`authenticated`
+   و`service_role`). اتأكد (قراية): `select has_function_privilege('anon', 'public.ar_approval_decide(uuid, boolean, text)', 'execute');` ← `false`.
+2. **`rls-live` بـ `rls_ar_approvals_decide`**.
+3. **انشر الأربعة واحدة واحدة** (`ar-engine.js` + `ar-run.ts` + `ar-approvals.ts` جوّاهم): `cs-wa` · `cs-whatsapp` · `cs-channel` · `cs-auto`.
+   قبل `0248` الـ tick بيفشل في الجزء ده بس (try لوحده — باقي `cs-auto` شغّال) والقرار من الصفحة بيقول «اعمل رفريش».
+4. **ادمج** — الصفحة (`IBAutoReply.decide` و«رفض» بسبب).
+5. **اتأكد:** المبتكرين بس شغّالين (`liveFor = ['makers']`)، فطلب مبتكر («امسح منتجي» …) بيسأل التفاصيل ثم «تأكيد» ← صف `ar_approvals` أو طلب
+   داخلي لـ «متابعة المبتكرين». `select status, told, created_at from ar_approvals order by created_at desc limit 5;` و
+   `select id, title, assignee_role from tickets where created_by_name = 'الرد الآلي' order by id desc limit 5;`
+6. **الرجوع:** revert للـ commit وانشر الأربعة — الطلبات بترجع للفريق زي قبل، و`0248` يفضل (عمودين ودالة).

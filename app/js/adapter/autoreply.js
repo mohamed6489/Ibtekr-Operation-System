@@ -31,8 +31,10 @@
   const AUDS = ['customers', 'makers', 'team']; const KINDS = ['reply', 'ask', 'req'];
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const MESSAGES = { forbidden: 'مفيش صلاحية للإجراء ده', stale: 'حد تاني غيّر ده من شوية — اتحدّث قدامك، راجعه واحفظ تاني', notfound: 'مش موجود — يمكن اتمسح',
-    network: 'تعذّر الاتصال — جرّب تاني', invalid: 'البيانات مش مقبولة', server: 'حصلت مشكلة — جرّب تاني', missing: 'الرد الآلي لسه ماتجهّزش على السيستم', name: 'الاسم من حرف لـ 80', dup: 'فيه واحد بالاسم ده' };
-  const reasonOf = (err) => { const code = String((err && err.code) || '');
+    network: 'تعذّر الاتصال — جرّب تاني', invalid: 'البيانات مش مقبولة', server: 'حصلت مشكلة — جرّب تاني', missing: 'الرد الآلي لسه ماتجهّزش على السيستم', name: 'الاسم من حرف لـ 80', dup: 'فيه واحد بالاسم ده',
+    decided: 'الطلب ده اتقرر قبل كده — حد تاني سبقك', own: 'مينفعش توافق على طلبك إنت' };
+  const reasonOf = (err) => { const code = String((err && err.code) || ''); const msg = String((err && err.message) || '');
+    if (code === '22023' && /decided/.test(msg)) return 'decided'; if (code === '22023' && /own/.test(msg)) return 'own';
     return code === '42501' ? 'forbidden' : code === 'P0002' ? 'notfound' : code === '23505' ? 'dup' : code === '42883' || code === 'PGRST202' || code === '42P01' || code === 'PGRST205' ? 'missing' : /^2[23]/.test(code) ? 'invalid' : 'server'; };
   const no = (reason) => ({ ok: false, reason, message: MESSAGES[reason] || MESSAGES.server });
   const fail = (err) => no(reasonOf(err));
@@ -188,10 +190,21 @@
     D.learned = D.learned.filter((x) => x.id !== id); emit({ learned: id }); return { ok: true };
   }
 
+  // «مستني موافقة» (phase 5 — 0248): whoever the request reaches decides it; approved = a request for the item's team, and the requester is
+  // told on his own conversation by the next tick (cs-auto — _shared/ar-approvals.ts)
+  async function decide(id, ok, note) {
+    const cl = c(); if (!cl) return no('network');
+    const n = String(note || '').trim(); if (n.length > 300 || /[<>]/.test(n)) return no('invalid');
+    let data;
+    try { const r = await cl.rpc('ar_approval_decide', { p_id: id, p_ok: !!ok, p_note: n || null }); if (r.error) { const f = fail(r.error); if (f.reason === 'decided') load({ quiet: true, force: true }); return f; } data = r.data; } catch (e) { return no('network'); }
+    D.approvals = D.approvals.map((a) => (a.id === id ? Object.assign({}, a, { status: ok ? 'approved' : 'rejected', decided_at: new Date().toISOString(), decided_by: (window.IBDirectory && window.IBDirectory.me && window.IBDirectory.me() && (window.IBDirectory.me().uid || window.IBDirectory.me().id)) || a.decided_by, note: n || null, ticket_id: (data && data.ticket) || a.ticket_id }) : a));
+    emit({ approvals: id }); return { ok: true, ticket: (data && data.ticket) || null };
+  }
+
   // another member's change (0223 — the group «autoreply» of the change signal) reads the rows again, quietly, while the page is open
   { const L = window.IBLive; if (L && L.on) L.on('autoreply', () => (st === 'ready' ? load({ quiet: true, force: true }) : null)); }
 
   window.IBAutoReply = { load, clear, state: () => st, can, mayWrite, missing: () => D.missing, ensureRuns, runsWindow: () => D.win,
     rows: () => D.rows.slice(), subs: () => D.subs.slice(), hidden: () => D.hidden.slice(), settings: () => D.settings, approvals: () => D.approvals.slice(), learned: () => D.learned.slice(), runs: () => D.runs.slice(),
-    saveItem, saveSpecs, removeItems, setActive, moveItems, addSub, renameSub, removeSub, orderSubs, hide, unhide, saveSettings, decideLearned, MESSAGES };
+    saveItem, saveSpecs, removeItems, setActive, moveItems, addSub, renameSub, removeSub, orderSubs, hide, unhide, saveSettings, decideLearned, decide, MESSAGES };
 })();

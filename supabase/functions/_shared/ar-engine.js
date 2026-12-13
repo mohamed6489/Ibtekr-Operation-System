@@ -43,6 +43,14 @@ import './ar-match.js';
     human: ['أكلّم حد من الفريق', 'Talk to someone'], mgr: ['ابعت سؤالي لمديري', 'Send my question to my manager'],
   };
   const MENU = ['مش فاهمك أوي 🙏 تحب:', "Sorry, I didn't quite get that 🙏 would you like to:"];
+  // phase 5 (decision 41): a request — its details (the message after its text), then «تأكيد» — then the approval or the team
+  const REQ_CONFIRM = ['هبعت طلبك «{الطلب}» للفريق بالتفاصيل دي:\n«{التفاصيل}»\n\nأبعته؟', 'I\'ll send your request «{الطلب}» to the team with these details:\n«{التفاصيل}»\n\nSend it?'];
+  const REQ_CHOICES = [{ label: 'تأكيد', labelEn: 'Confirm', to: 'req:yes' }, { label: 'إلغاء', labelEn: 'Cancel', to: 'req:no' }];
+  const REQ_SENT = ['تمام 👌 طلبك «{الطلب}» اتبعت، وهنرد عليك هنا أول ما يتراجع.', 'Done 👌 your request «{الطلب}» was sent — we\'ll reply here once it\'s reviewed.'];
+  const REQ_TEAM = ['تمام 👌 طلبك «{الطلب}» اتبعت للفريق وهيتواصلوا معاك هنا.', 'Done 👌 your request «{الطلب}» went to the team — they\'ll get back to you here.'];
+  const REQ_DROP = ['تمام، لغيت الطلب 👌 لو احتجت حاجة تانية ابعتلي.', 'OK, I dropped the request 👌 message me if you need anything else.'];
+  // a request's details as they go on: no phone (a run of 8 or more digits), no braces, no markup — an order number stays
+  const details = (t) => str(t).replace(/\+?[0-9٠-٩][0-9٠-٩\s-]{7,}[0-9٠-٩]/g, '•••').replace(/[{}<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
   const TO_MGR = ['مش قادر أجاوبك على ده 🙏 بعت سؤالك لمديرك «{المدير}»، وهيرد عليك هنا.', "I couldn't answer that 🙏 I sent your question to your manager {المدير}, who will reply here."];
   const UNK = { text: 'أهلًا بحضرتك، إحنا في خدمتك 🙏 الفريق هيتواصل مع حضرتك في أقرب وقت ممكن.', textEn: 'Welcome! We are at your service 🙏 our team will get back to you as soon as possible.' };
 
@@ -51,7 +59,8 @@ import './ar-match.js';
     const t = M.norm(raw); const en = M.isEn(raw); const now = x.now || { ms: 0, day: '', min: 720 };
     const boss = aud === 'team' && x.level === 'manager';
     const answers = arr(x.answer).includes(aud); // phase 4: this audience's inquiries are answered from the system's data (4a customers · 4b makers)
-    let st = Object.assign({ seen: false, menu: false, handed: false, handedAt: 0, choices: [], night: '', need: '', pending: '', ctx: {}, sheet: null }, x.state || {});
+    const requests = arr(x.requests).includes(aud); // phase 5: this audience's requests are taken (details → «تأكيد» → the approval or the team)
+    let st = Object.assign({ seen: false, menu: false, handed: false, handedAt: 0, choices: [], night: '', need: '', pending: '', ctx: {}, sheet: null, req: '', reqText: '' }, x.state || {});
     if (x.open === false) st = Object.assign(st, { menu: false, handed: false, handedAt: 0, choices: [] });
     const silence = (Number(s.silenceH) || 2) * HOUR; const human = Number(x.lastHuman) || 0;
     const res = (o) => Object.assign({ what: 'hold', code: null, item: null, say: [], handoff: null, learn: null, after: null }, o, { state: Object.assign({}, st, o.state || {}) });
@@ -84,8 +93,20 @@ import './ar-match.js';
       if (/^(اه|ايوه|ايوا|ايوة|اكيد|تمام|ماشي|ياريت|yes|yeah|yep|y|ok|sure)$/.test(t)) picked = { to: 'sheet:yes' };
       else if (/^(لا|لأ|لاء|مش محتاج|no|nope|n)$/.test(t)) picked = { to: 'sheet:no' };
     }
+    // a request waiting for its «تأكيد» (phase 5): a plain yes / no typed is its answer too
+    if (!picked && requests && st.req === 'confirm' && st.pending) {
+      if (/^(تاكيد|اكد|اه|ايوه|ايوا|اكيد|تمام|ماشي|ابعت|ابعته|yes|yeah|ok|confirm|send)$/.test(t)) picked = { to: 'req:yes' };
+      else if (/^(الغاء|الغي|لا|لأ|لاء|مش عايز|no|cancel)$/.test(t)) picked = { to: 'req:no' };
+    }
     if (picked) {
       const to = str(picked.to); st.choices = [];
+      if ((to === 'req:yes' || to === 'req:no') && requests && st.req === 'confirm') {
+        const r = byId(st.pending); const L = en ? 1 : 0; const text = str(st.reqText);
+        if (to === 'req:no' || !r) return res({ what: 'req', code: 'dropped', item: r, say: [{ tpl: REQ_DROP[L], en, choices: [] }], state: { req: '', reqText: '', pending: '', choices: [], seen: true } });
+        const appr = !!(r.approval && r.approval.on);
+        return res({ what: 'req', code: appr ? 'approval' : 'ticket', item: r, request: { details: text, approval: appr },
+          say: [{ tpl: (appr ? REQ_SENT : REQ_TEAM)[L].replace('{الطلب}', str(r.name).replace(/[{}]/g, '')), en, choices: [] }], state: { req: '', reqText: '', pending: '', choices: [], seen: true } });
+      }
       if (to === 'human' || to === 'menu:human' || to === 'menu:mgr') return handoff('handoff', 'asked');
       if (to === 'menu:ask' || to === 'menu:req') { const g = general(to.slice(5)); return handoff(to.slice(5), 'later', g); }
       if (to.startsWith('reply:')) { const r = byId(to.slice(6)); if (r) return route(r); }
@@ -112,6 +133,13 @@ import './ar-match.js';
     }
     st.need = '';
 
+    // a request's details (phase 5): the next message is them — unless it is the handoff word or another thing the system knows
+    if (requests && st.req === 'details' && st.pending) {
+      const r = byId(st.pending); st.req = '';
+      if (r && (!hit || hit.r.id === r.id) && !(t && M.handoff(s.handoff, t, hit)) && details(raw)) return confirmReq(r, details(raw));
+    }
+    if (st.req === 'confirm') { st.req = ''; st.reqText = ''; } // anything else than its answer drops the request asked
+
     if (t && M.handoff(s.handoff, t, hit)) return handoff('handoff', 'asked');
     if (hit) { st.seen = true; return route(hit.r); }
     // the first message with no known word and no question — just a hello → the first-message welcome
@@ -127,6 +155,7 @@ import './ar-match.js';
         const sc = (s.def && s.def.scope) || {}; return res({ what: 'scope', code: 'out_of_role', item: r, say: [{ tpl: str(sc.text || 'ده مش من شغل دورك يا {العضو} 🙏'), en: false, choices: [] }], state: { seen: true, choices: [] } });
       }
       if (r.kind === 'ask' && !r.gen && answers) return ask(r, false);
+      if (r.kind === 'req' && !r.gen && requests) return askReq(r);
       if (r.gen || r.kind === 'ask' || r.kind === 'req') return handoff(r.kind, 'later', r);
       if (r.approval && r.approval.on) return handoff('approval', 'later', r);
       const useEn = en && !!str(r.textEn).trim(); const choices = arr(r.choices).filter((c) => c && c.label && c.to).slice(0, 10);
@@ -144,6 +173,16 @@ import './ar-match.js';
       return res({ what: 'ask', item: r, ask: Object.assign({ el: str(r.el), d: str(r.d), mode: str(arr(r.modes)[0] || ''), retry: !!retry }, period ? { period: str(period) } : {}, pick ? { pick: str(pick) } : {}), fallback,
         say: [{ tpl: useEn ? r.textEn : r.text, en: useEn, choices }], state: { seen: true, menu: false, choices, pending: r.id, need: '', pick: str(pick || '') } });
     }
+    // a request (phase 5): its own text asks for its details; the next message is them
+    function askReq(r) {
+      const useEn = en && !!str(r.textEn).trim();
+      return res({ what: 'req', code: 'asked', item: r, say: [{ tpl: useEn ? r.textEn : r.text, en: useEn, choices: [] }], state: { seen: true, menu: false, choices: [], pending: r.id, req: 'details', reqText: '' } });
+    }
+    function confirmReq(r, text) {
+      const L = en ? 1 : 0;
+      const tpl = REQ_CONFIRM[L].replace('{الطلب}', str(r.name).replace(/[{}]/g, '')).replace('{التفاصيل}', text);
+      return res({ what: 'req', code: 'confirm', item: r, say: [{ tpl, en, choices: REQ_CHOICES }], state: { seen: true, menu: false, choices: REQ_CHOICES, pending: r.id, req: 'confirm', reqText: text } });
+    }
     function askOf(el, d, mode) {
       return items.find((r) => r && r.to === aud && r.on && r.kind === 'ask' && !r.gen && r.el === el && r.d === d && (mode ? arr(r.modes).includes(mode) : !arr(r.modes).length)) || null;
     }
@@ -160,7 +199,7 @@ import './ar-match.js';
     }
   }
 
-  const api = { decide, mask, inHours, nightOf };
+  const api = { decide, mask, inHours, nightOf, details };
   root.IBArEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

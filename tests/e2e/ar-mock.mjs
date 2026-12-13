@@ -58,7 +58,7 @@ const reaches = (roles, level, m) => { const want = roles || []; const main = wa
 export function arRoute(c) {
   const { method, path, url, hd, u, hasPerm, isAdmin, json, mock, route } = c; const A = mock.ar;
   const tbl = /^\/rest\/v1\/(ar_items|ar_subs|ar_hidden|ar_learned|ar_runs|ar_approvals|ar_states)$/.exec(path);
-  const rpc = /^\/rest\/v1\/rpc\/(ar_settings|ar_approvals_list|ar_learned_decide|ar_items_specs)$/.exec(path);
+  const rpc = /^\/rest\/v1\/rpc\/(ar_settings|ar_approvals_list|ar_learned_decide|ar_items_specs|ar_approval_decide)$/.exec(path);
   if (!tbl && !rpc) return null;
   const refuse = (status, code, message) => json(status, { code, details: null, hint: null, message });
   if (!A) return tbl ? refuse(404, 'PGRST205', 'Could not find the table \'public.' + tbl[1] + '\' in the schema cache') : refuse(404, 'PGRST202', 'Could not find the function public.' + rpc[1] + ' in the schema cache');
@@ -87,6 +87,16 @@ export function arRoute(c) {
       if (!may(x.aud)) return refuse(403, '42501', 'forbidden');
       Object.assign(x, { status: b.p_status, decided_by: u.id, decided_at: now() }); A.writes.push({ table: 'ar_learned', op: 'decide', id: x.id, status: b.p_status });
       return json(200, null);
+    }
+    if (name === 'ar_approval_decide') { // 0248: the first who decides closes it; approved = an internal request for the item's team
+      const x = A.approvals.find((r) => r.id === b.p_id); if (!x) return refuse(404, 'P0002', 'not found');
+      if (!admin && !reaches(x.roles, x.level, u)) return refuse(403, '42501', 'forbidden');
+      if (x.member_id && x.member_id === u.id) return refuse(400, '22023', 'invalid: own');
+      if (x.status !== 'pending') return refuse(400, '22023', 'invalid: decided');
+      const n = b.p_note == null ? '' : String(b.p_note); if (n.length > 300 || /[<>]/.test(n)) return refuse(400, '22023', 'invalid: note');
+      const ticket = b.p_ok ? uid('t2480000') : null;
+      Object.assign(x, { status: b.p_ok ? 'approved' : 'rejected', decided_by: u.id, decided_at: now(), note: n || null, ticket_id: ticket });
+      A.writes.push({ table: 'ar_approvals', op: 'decide', id: x.id, status: x.status }); return json(200, { status: x.status, ticket });
     }
     if (name === 'ar_items_specs') {
       const p = b.p; if (!Array.isArray(p) || p.length > 300) return refuse(400, '22023', 'invalid: rows');

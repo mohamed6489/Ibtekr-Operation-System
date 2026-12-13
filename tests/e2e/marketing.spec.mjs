@@ -289,6 +289,40 @@ test('the owner 15 Nov — «السيستم مش قابل اي لينكات»: a
   await expect.poll(() => { const cur = mock.mkt.campaigns.find((c) => c.id === made.id); return ((cur && cur.state && cur.state.w ? cur.state.w.media.post.use : []) || []).map((f) => [f.t, f.id]); }).toEqual([['product', 9001]]);
 });
 
+test('Safwat 13 Dec — the files of «تفاصيل الكامبين» come with the pieces into «البناء» (not empty); a file taken out of a piece stays out, the details keep theirs', async ({ page }) => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await pg(page).locator('#cw-idea').fill('كولكشن الشتا — مخدات مشغولة يدويًا');
+  await pg(page).locator('#cw-n-post').fill('2'); await pg(page).locator('#cw-n-post').press('Enter');
+  await pg(page).locator('#cw-use-post-f').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: PNG });
+  await expect(pg(page).locator('[data-cw-files="cw-use-post"] .cw-f')).toHaveCount(1);
+  await pg(page).locator('#cw-ref-post-f').setInputFiles({ name: 'example.png', mimeType: 'image/png', buffer: PNG });
+  await expect(pg(page).locator('[data-cw-files="cw-ref-post"] .cw-f')).toHaveCount(1);
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('البناء');
+  for (const id of ['P1', 'P2']) {
+    await expect(pg(page).locator(`[data-cw-files="b-${id}-use"] .cw-f`)).toHaveCount(1);
+    await expect(pg(page).locator(`[data-cw-files="b-${id}-ref"] .cw-f`)).toHaveCount(1);
+  }
+  await expect(pg(page).locator('[data-cw-autofill]')).toHaveCount(0); // the texts written with the files already on the pieces
+  const made = mock.mkt.campaigns.find((c) => c.id !== C1); const saved = () => mock.mkt.campaigns.find((c) => c.id === made.id).state;
+  // the member takes the example out of P1 only
+  await pg(page).locator('[data-cw-files="b-P1-ref"] .cw-f button').click();
+  await expect(pg(page).locator('[data-cw-files="b-P1-ref"] .cw-f')).toHaveCount(0);
+  await expect.poll(() => (saved().pieces.find((p) => p.id === 'P1').ref || []).length).toBe(0);
+  const p1 = saved().pieces.find((p) => p.id === 'P1');
+  expect(p1.inh && typeof p1.inh.ref).toBe('string'); // the piece holds its own lists (the server leaves the details' out)
+  expect(saved().pieces.find((p) => p.id === 'P2').ref.length).toBe(1);
+  expect(saved().w.media.post.ref.length).toBe(1);
+  // back to the details and on again: P1's example stays out, P2 still has it
+  await pg(page).locator('.wiz-foot').getByRole('button', { name: 'رجوع' }).click();
+  await expect(pg(page).locator('.wstepper .stp-cur')).toContainText('تفاصيل الكامبين');
+  await pg(page).locator('.cp-next').click();
+  await expect(pg(page).locator('[data-cw-files="b-P1-ref"] .cw-f')).toHaveCount(0);
+  await expect(pg(page).locator('[data-cw-files="b-P2-ref"] .cw-f')).toHaveCount(1);
+});
+
 test('the log: the caption saved as it is typed, «أجّل» to a new hour, «علّمه اتنشر» with a link, «احذف» a waiting one', async ({ page }) => {
   await openMarketing(page);
   await pg(page).getByRole('tab', { name: 'سجل النشر' }).click();

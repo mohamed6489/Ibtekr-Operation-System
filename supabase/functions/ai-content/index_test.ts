@@ -370,6 +370,27 @@ Deno.test('marketing (9.5.1): marketing.create only; fill reads the piece from t
   assertEquals((await call(deps, { action: 'marketing', task: 'fill', campaign_id: CMP, piece: 'P7' }, 'jwt-mkt')).body.field, 'piece');
 });
 
+Deno.test('marketing fill (Safwat 13 Dec): the piece\'s examples and its product photo go to the model as images — this campaign\'s files only, a template\'s image and words, a bad file left out', async () => {
+  const TPL = 'f1000000-0000-4000-8000-000000000001';
+  const png = new Uint8Array(40).fill(7); png[0] = 0x89; png[1] = 0x50;
+  const jpg = new Uint8Array(40).fill(5); jpg[0] = 0xff; jpg[1] = 0xd8;
+  const seed = structuredClone(MKT_SEED) as any;
+  Object.assign(seed.mkt_campaigns[0].state.pieces[0], { inh: { use: '[]', ref: '[]' },
+    use: [{ t: 'file', path: CMP + '/up-logo.png' }],
+    ref: [{ t: 'file', path: CMP + '/up-ex.jpg' }, { t: 'file', path: 'other/x.png' }, { t: 'tpl', tpl: TPL }, { t: 'file', path: CMP + '/up-bad.png' }] });
+  seed.mkt_templates = [{ id: TPL, kind: 'بوست', image: 'templates/t1.png', descr: 'عنوان كبير فوق وصورة المنتج في النص', deleted_at: null }];
+  const { deps, asked } = setup({ seed, replies: [msg({ idea: 'المخدة جنب الشباك', caption: 'كولكشن الشتا وصل', title: 'دفا الشتا', sub: 'يدوي', badge: 'جديد' })],
+    storage: { [`marketing/${CMP}/up-logo.png`]: png, [`marketing/${CMP}/up-ex.jpg`]: jpg, ['marketing/templates/t1.png']: png, [`marketing/${CMP}/up-bad.png`]: new Uint8Array(40).fill(1) } });
+  const r = await call(deps, { action: 'marketing', task: 'fill', campaign_id: CMP, piece: 'P1' }, 'jwt-mkt');
+  assertEquals(r.res.status, 200);
+  const content = asked[0].messages[0].content;
+  assertEquals(content.map((b: any) => b.type), ['image', 'image', 'image', 'text'], 'two examples (file + template) and the product photo; the other folder and the unreadable file out');
+  assertEquals(content.slice(0, 3).map((b: any) => b.source.media_type), ['image/jpeg', 'image/png', 'image/png']);
+  const text = content[3].text;
+  assert(text.includes("the first 2 are the campaign's examples to match") && text.includes('the last is the product to feature'));
+  assert(text.includes('عنوان كبير فوق وصورة المنتج في النص'));
+});
+
 Deno.test('marketing rewrite / describe: one field (the current text as material), a template image → text; the limits; source post / template', async () => {
   const { deps, asked, db } = setup({ seed: MKT_SEED, replies: [msg({ text: 'خصم 20% على كل المخدات النهارده بس' }), msg({ text: 'المنتج في النص على خلفية كريمي' })] });
   const r = await call(deps, { action: 'marketing', task: 'rewrite', kind: 'badge', text: 'جديد' }, 'jwt-mkt');

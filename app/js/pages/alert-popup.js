@@ -132,9 +132,11 @@
       // the orders archive (0182 — decision 9): an archived order is shown, never changed, until it is taken out of the archive
       const can = !o.arch && !!(window.IBDirectory && window.IBDirectory.perm && window.IBDirectory.perm('orders.status') === 'F');
       const sel = (id2, val, list, on) => { const s = h('select', { class: 'ap-sel', id: id2, disabled: !can }, list.map((v) => h('option', { value: v, selected: v === val }, v))); s.addEventListener('change', () => on(s.value, s)); return s; };
-      const stList = (O.statuses ? O.statuses() : []).filter((s) => !['ملغي', 'استرجاع', 'فشل'].includes(s));
+      // Safwat 13 Dec: every main status here, «ملغي» · «استرجاع» · «فشل» too — the reason / rating popup opens over this one (OrdersApp.setStatus)
+      const stList = O.statuses ? O.statuses() : [];
       if (o.st && !stList.includes(o.st)) stList.unshift(o.st);
-      const stSel = sel('ap-st', o.stc || o.st, stList.includes(o.stc) ? stList : stList, (v, s) => { const r = O.aiUpdate({ id: o.id, status: v }); if (r !== true) { s.value = o.stc || o.st; } });
+      const stNow = () => { const x = O.get(o.id); return x ? x.stc || x.st : o.stc || o.st; };
+      const stSel = sel('ap-st', o.stc || o.st, stList, (v, s) => { const r = O.setStatus ? O.setStatus(o.id, v, () => { s.value = stNow(); }) : O.aiUpdate({ id: o.id, status: v }); if (r !== true) s.value = stNow(); });
       const cfSel = sel('ap-cf', o.cf, O.confirms ? O.confirms() : [o.cf], (v, s) => { const r = O.aiUpdate({ id: o.id, confirm: v }); if (r !== true) s.value = o.cf; });
       // Safwat 28 Nov («نحط صور المنتجات في تفاصيل الاوردرات و نراجع ان التصميم معمول بشكل منظم و احترافي»): the order's head with its
       // states, the money in one strip, the customer and the order side by side, and the products by sub-order — each with its picture

@@ -614,3 +614,42 @@ test('T11 — decisions 27, 28: the login lock (attempts and minutes from «ال
   await go(page, '#settings-general');
   await expect(st.locator('[data-tq-btn]')).toHaveCount(0); // the other settings tables stay plain
 });
+
+test('Safwat 13 Dec — «وقت عمل مخصص» with two times, each on its own days: a day sits in one time; saved with slots; the day picks its own time', async ({ page }) => {
+  await go(page, '#settings-hr');
+  const st = page.locator('#pg-settings');
+  await st.locator('[data-hs-sched-add]').click();
+  const f = modal(page).filter({ hasText: 'وقت عمل مخصص' });
+  await f.getByRole('radio', { name: 'موظف' }).click();
+  await f.locator('#hs-s-member').click();
+  const opt = page.getByRole('option').filter({ hasText: '—' }).nth(1); await opt.click();
+  // the first time 9–5 on Sunday, Tuesday and Thursday
+  await f.locator('#hs-s-from').click(); await page.getByRole('option', { name: '9:00 ص', exact: true }).click();
+  await f.locator('#hs-s-to').click(); await page.getByRole('option', { name: '5:00 م', exact: true }).click();
+  const s0 = f.locator('[data-hs-slot="0"]');
+  for (const d of ['7', '2', '4']) await s0.locator('[data-hs-s-day="' + d + '"]').click();
+  // a second time 6–10 on Wednesday and Friday; Sunday is taken by the first
+  await f.locator('[data-hs-slot-add]').click();
+  const s1 = f.locator('[data-hs-slot="1"]');
+  await expect(s1.locator('[data-hs-s-day="7"]')).toBeDisabled();
+  await f.getByRole('button', { name: 'إضافة', exact: true }).click(); // no day yet on the second time
+  await expect(s1).toContainText('اختار يوم واحد على الأقل للوقت ده');
+  await f.locator('#hs-s-from-1').click(); await page.getByRole('option', { name: '6:00 م', exact: true }).click();
+  await f.locator('#hs-s-to-1').click(); await page.getByRole('option', { name: '10:00 م', exact: true }).click();
+  for (const d of ['3', '5']) await s1.locator('[data-hs-s-day="' + d + '"]').click();
+  await expect(s1.locator('[data-hs-s-hours]')).toContainText('4 ساعات');
+  await expect(f.locator('[data-hs-week]')).toContainText('5 أيام شغل');
+  await f.getByRole('button', { name: 'إضافة', exact: true }).click();
+  await expect(f).toHaveCount(0);
+  const row = st.locator('tr', { has: page.locator('[data-hs-sched^="member:"]') });
+  await expect(row).toContainText('6:00 م'); await expect(row).toContainText('الأربع، الجمعة');
+  await st.locator('[data-set-save]').click();
+  await expect.poll(() => { const r = mock.settings.find((x) => x.section === 'hr'); const m = r && r.data && r.data.schedules ? Object.values(r.data.schedules.member || {}) : []; return m.map((x) => [x.from, x.to, x.days, x.slots]); })
+    .toEqual([['09:00', '17:00', [2, 3, 4, 5, 7], [{ from: '09:00', to: '17:00', days: [2, 4, 7] }, { from: '18:00', to: '22:00', days: [3, 5] }]]]);
+  const uid = Object.keys(mock.settings.find((x) => x.section === 'hr').data.schedules.member)[0];
+  // 2026-11-08 a Sunday → 9–5 (480), 2026-11-11 a Wednesday → 6–10 (240)
+  expect(await page.evaluate((u) => [window.IBHR.dayMinutes(u, '2026-11-08'), window.IBHR.dayMinutes(u, '2026-11-11'), window.IBHR.scheduleOf(u, '2026-11-11').from], uid)).toEqual([480, 240, '18:00']);
+  // edit opens both times
+  await row.getByRole('button', { name: /إجراءات/ }).click(); await page.getByRole('menuitem', { name: 'تعديل' }).click();
+  await expect(modal(page).locator('[data-hs-slot]')).toHaveCount(2);
+});

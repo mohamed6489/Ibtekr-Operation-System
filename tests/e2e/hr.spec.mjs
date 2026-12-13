@@ -527,3 +527,36 @@ test('decision 22 — «تحويل المرتب» from an assistant: the payroll
   await expect(page.locator('.modal[role=dialog]')).toHaveCount(0);
   expect(calls('hr_pay_member')).toEqual([]);
 });
+
+test('Safwat 13 Dec — «رصيد الإجازات السنوي للموظفين و المديرين» in «الإجازات»: each number written on its group with «حفظ»; a later save leaves a member\'s own days', async ({ page }) => {
+  await openHr(page, ADMIN, 'hr');
+  await page.evaluate(() => { location.hash = 'settings-hr'; });
+  const S = page.locator('[data-hr-settings]');
+  const box = S.locator('[data-hs-annual]');
+  await expect(box).toBeVisible();
+  // the two numbers sit inside the «الإجازات» card
+  await expect(S.locator(':is(section, .card):has([data-hs-annual])').last()).toContainText('+ نوع إجازة');
+  const emp = S.locator('#hs-annual-emp'); const mgr = S.locator('#hs-annual-mgr');
+  await expect(emp).toHaveValue('20'); await expect(mgr).toHaveValue('24'); // Safwat 13 Dec: the defaults
+  // «السبت محسوب من الإجازة» — off by default, saved with the page
+  const sat = S.locator('#hs-leave-sat');
+  await expect(sat).toHaveAttribute('aria-checked', 'false');
+  await sat.click(); await expect(sat).toHaveAttribute('aria-checked', 'true');
+  await emp.fill('25'); await mgr.fill('30');
+  await page.locator('[data-set-save]').first().click();
+  await expect.poll(() => JSON.stringify(((mock.settings.find((x) => x.section === 'hr') || {}).data || {}).annualLeave)).toBe(JSON.stringify({ employee: 25, manager: 30 }));
+  expect(((mock.settings.find((x) => x.section === 'hr') || {}).data || {}).leaveSat).toBe(true);
+  const BOSS = '00000000-0000-4000-8000-000000000001'; // the admin role = managers
+  const days = (id) => Number((mock.hr.members.find((x) => x.member_id === id) || {}).leave_days);
+  await expect.poll(() => days(BOSS)).toBe(30);
+  await expect.poll(() => mock.hr.members.filter((x) => x.member_id !== BOSS).every((x) => Number(x.leave_days) === 25)).toBe(true);
+  await expect(page.locator('.toast.show')).toContainText('رصيد الإجازات السنوي اتحدّث');
+  // a later save that never touches them leaves a member's own days
+  const other = mock.hr.members.find((x) => x.member_id !== BOSS); other.leave_days = 33;
+  await expect(page.locator('.save-bar')).toHaveCount(0);
+  await S.locator('#hs-payday').fill('26');
+  await page.locator('[data-set-save]').first().click();
+  await expect.poll(() => ((mock.settings.find((x) => x.section === 'hr') || {}).data || {}).payDay).toBe(26);
+  expect(other.leave_days).toBe(33);
+  await expect(S.locator('#hs-annual-mgr')).toHaveValue('30');
+});

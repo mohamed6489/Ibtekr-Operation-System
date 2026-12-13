@@ -2444,6 +2444,12 @@
     const totCell = (x) => { const t = subUsdTotal(x.name); return t.count === t.missing && !t.prior ? '—' : h('span', { title: t.count + ' دفعة هنا' + (t.prior ? ' + ' + D.formatMoney(t.prior) + ' $ اتدفعوا قبل السيستم' : '') + (t.missing ? ' — ' + t.missing + ' منهم من غير سعر بالدولار' : '') }, num(D.formatMoney(t.sum)), t.missing ? h('span', { class: 't-small help' }, ' +' + t.missing) : null); };
     const yearCell = (x) => { if (x.st.kind === 'paused') return h('span', { class: 't-small help' }, '— متوقف'); if (x.life) return h('span', { class: 't-small help' }, '— مدى الحياة'); const u = yearUsd(x);
       return u == null ? num(D.formatMoney(yearEgp(x)) + ' ج.م') : h('span', null, num(D.formatMoney(u) + ' $'), h('span', { class: 't-small help', style: 'display:block' }, num(D.formatMoney(yearEgp(x)) + ' ج.م'))); };
+    // Safwat 13 Dec («ضيف الإجمالي في أي جدول فيه حسابات»): the payments in $ and the yearly cost ($ and ج.م) of the rows shown — the
+    // stopped and lifetime ones count no yearly cost, like the tile
+    const subsTotal = (list, n) => { const row = new Array(n).fill(''); row[0] = 'الإجمالي'; const on = list.filter((x) => x.st.kind !== 'paused' && !x.life);
+      row[9] = num(D.formatMoney(D.round2(list.reduce((t, x) => t + (subUsdTotal(x.name).sum || 0), 0))));
+      row[11] = h('span', null, num(D.formatMoney(D.round2(on.reduce((t, x) => t + (yearUsd(x) || 0), 0))) + ' $'), h('span', { class: 't-small help', style: 'display:block' }, num(D.formatMoney(D.round2(on.reduce((t, x) => t + yearEgp(x), 0))) + ' ج.م')));
+      return row; };
     const flatH = ['الاشتراك', 'المستفيد', 'النوع', 'الباقة', 'السعر ($)', 'دورة التجديد', 'تاريخ التجديد', 'الحالة', 'إجمالي الدفعات ($)', 'تاريخ آخر دفعة', 'التكلفة السنوية ($)', 'التكلفة السنوية (ج.م)', 'ملاحظة'];
     const flat = (x) => { const lp = lastPay(x.name) || {}; const t = subTermsOf(x.name); const u = yearUsd(x);
       return [x.name, lp.beneficiaryName || '', t.kind, t.plan, t.usd == null ? '' : t.usd, S ? S.cycleName(subCycle(x)) : '', x.ends || '', stWord(x), subUsdTotal(x.name).sum, lp.date || '', u == null ? '' : u, x.life ? 0 : yearEgp(x), subNoteOf(x)]; };
@@ -2473,7 +2479,7 @@
         count: rows0.length + ' اشتراك' + (due.length ? ' · ' + due.length + ' محتاج تجديد' : '') + (others ? ' · ' + others : '') + ' · كل الاشتراكات، مش متأثرة بفترة الصفحة',
         action: subsFM || addBtn || goneBtn ? h('div', { class: 'row-actions' }, subsFM, subsSM, goneBtn, addBtn) : null, pre: [subsAF, LB.bar()].filter(Boolean),
         body: !rows0.length ? U.EmptyState('مفيش اشتراكات', 'اضغط «إضافة اشتراك» وسجّل أول اشتراك وميعاد تجديده.')
-          : shown.length ? U.Table({ cls: 'subs-tbl', headers, rows }) : U.EmptyState('مفيش اشتراكات بالفلتر ده', 'شيل اختيار من الفلتر أو اضغط «مسح الكل».') }),
+          : shown.length ? U.Table({ cls: 'subs-tbl', headers, rows, totalRow: subsTotal(shown, headers.length) }) : U.EmptyState('مفيش اشتراكات بالفلتر ده', 'شيل اختيار من الفلتر أو اضغط «مسح الكل».') }),
       TableCard({ title: 'دفعات الاشتراكات في الفترة', count: per + ' · ' + inPer.length + ' دفعة · ' + D.formatMoney(perSum) + ' ج.م',
         body: inPer.length ? U.Table({ cls: 'subs-pay-tbl', headers: payH, rows: payRows, totalRow: ['الإجمالي', '', '', num(D.formatMoney(perUsd)), num(D.formatMoney(perSum)), '', '', inPer.length + ' دفعة'] }) : U.EmptyState('مفيش دفعات في الفترة دي', 'غيّر الفترة من فوق.') }),
       sourceNote('المصدر: سجل الاشتراكات (المصروفات المتسجلة في السيستم) · «جدّد» بتسجّل دفعة جديدة في المصروفات وبتحدّث ميعاد التجديد · المتوقف والمعلّق مالهمش تنبيه · التنبيه بيوصل على الجرس.')].filter(Boolean);
@@ -2568,7 +2574,11 @@
     const LB = KK.Bulk({ key: 'mlog-' + kind, ids: ids0, noun: 'حركة', render, actions: [
       { id: 'xlsx', label: 'تصدير إكسل', icon: 'download', run: (ids, done) => { KK.xlsxExport('ibtekr-moves-' + kind + '-' + TODAY + '.xlsx', 'سجل الحركات', [headers].concat(pickRows(ids).map(flat))); done(); } },
       { id: 'csv', label: 'نسخ CSV', icon: 'copy', run: (ids, done) => { csvCopy(headers, pickRows(ids).map(flat), 'سجل الحركات (المحدد)'); done(); } }] });
-    const rows = rows0.map((x, i) => [LB.box(ids0[i], x.what), num(x.date ? D.formatDateNumeric(x.date) : '—'), h('span', { class: 'tg tg-' + tone(x.kind) }, x.kind), x.what, kind === 'accountMoves' ? x.what : x.who, num(D.formatMoney(x.amount)), x.by, x.source, x.ref ? h('bdi', { dir: 'ltr' }, x.ref) : '—', x.note || '—']);
+    const isIn = (x) => x.kind === 'إيداع' || x.kind === 'رصيد افتتاحي'; const isOut = (x) => x.kind === 'سحب';
+    const amtCell = (x) => (isIn(x) ? h('span', { class: 'pos' }, num('+' + D.formatMoney(x.amount))) : isOut(x) ? num('−' + D.formatMoney(x.amount))
+      : h('span', { 'data-ft-skip': '', title: 'مش حركة فلوس — برّه الإجمالي' }, num(D.formatMoney(x.amount))));
+    const netShown = D.round2(rows0.reduce((n, x) => n + (isIn(x) ? 1 : isOut(x) ? -1 : 0) * (Number(x.amount) || 0), 0));
+    const rows = rows0.map((x, i) => [LB.box(ids0[i], x.what), num(x.date ? D.formatDateNumeric(x.date) : '—'), h('span', { class: 'tg tg-' + tone(x.kind) }, x.kind), x.what, kind === 'accountMoves' ? x.what : x.who, amtCell(x), x.by, x.source, x.ref ? h('bdi', { dir: 'ltr' }, x.ref) : '—', x.note || '—']);
     const search = h('input', { type: 'search', class: 'input', placeholder: 'ابحث بالبند أو الاسم أو المرجع', 'aria-label': 'بحث في سجل الحركات', value: state.mlogQ || '', style: 'width:300px;max-width:100%' });
     search.addEventListener('input', () => { state.mlogQ = search.value; const p = search.selectionStart; render(); const n = document.querySelector('#panel input[type=search]'); if (n) { n.focus(); n.setSelectionRange(p, p); } });
     return h('div', { style: 'display:flex;flex-direction:column;gap:24px;min-width:0' },
@@ -2583,7 +2593,7 @@
         Button({ label: 'نسخ CSV', icon: 'download', attrs: { 'data-mlog-csv': '' }, onClick: () => csvCopy(headers, rows0.map(flat), 'سجل الحركات — ' + (MLOG_TABS.find((t) => t.id === kind) || {}).label) })),
       CompareCard('mlog', (rg, own) => { const x = own ? r : P; return [CL('عدد الحركات', x.count, 'count', null, 'حركة'), CL('داخل (إيداعات)', x.inTotal, 'money', 'up'), CL('خارج (سحوبات)', x.outTotal, 'money', 'down'), CL('الصافي', D.round2(x.inTotal - x.outTotal), 'money', 'up')].concat(kind === 'vendorMoves' ? [CL('طلبات سحب', x.requests, 'count', null, 'طلب')] : []); }),
       TableCard({ title: 'سجل الحركات — ' + (MLOG_TABS.find((t) => t.id === kind) || {}).label, count: '', th: { noun: ['حركة', 'الحركات'], when: D.rangeLabel(MR.from, MR.to), count: [rows0.length, r.count] }, pre: LB.bar(),
-        body: rows0.length ? tableOrList(() => U.Table({ cls: 'mlog-table', headers: [LB.head()].concat(headers), rows }), () => CardList({ headers: [''].concat(headers), titleIndex: 3, rows })) : U.EmptyState('مفيش حركات', q ? 'مفيش نتيجة للبحث ده — امسح البحث.' : 'مفيش حركات في الفترة دي — غيّر الفترة من جنب البحث.') }),
+        body: rows0.length ? tableOrList(() => U.Table({ cls: 'mlog-table', headers: [LB.head()].concat(headers), rows, totalRow: ['الصافي', '', '', '', '', num(D.formatMoney(netShown)), '', '', '', ''] }), () => CardList({ headers: [''].concat(headers), titleIndex: 3, rows })) : U.EmptyState('مفيش حركات', q ? 'مفيش نتيجة للبحث ده — امسح البحث.' : 'مفيش حركات في الفترة دي — غيّر الفترة من جنب البحث.') }),
       sourceNote('المصدر: الحركات المتسجلة في السيستم + طلبات السحب من Dokan (قراءة بس).'));
   }
   // تفاصيل المصروفات (phase 5.5 decision 4, owner 1 Nov) — the owner 13 Nov («شيل الزراير من تفاصيل المصروفات»): no buttons in its head
@@ -2617,7 +2627,8 @@
       expDetailsCard(tot, srcFor),
       TableCard({ title: 'سجل المصروفات التفصيلي', count: '', th: { noun: ['مصروف', 'المصروفات'], when: monthTxt }, body: entries.length === 0 ? U.EmptyState('لسه مفيش مصروفات مسجّلة', 'اضغط «إضافة مصروفات» وسجّل أول سحب أو إيداع، وهيظهر هنا.') :
         U.Table({ headers: ['التاريخ', 'النوع', 'اسم المستفيد', 'البيان', 'المبلغ (ج.م)', ''], rows: entries.map((e) => [num(D.formatDateNumeric(e.date)), expLabel(e.category), e.beneficiaryName || '—', expenseLine(e),
-          h('span', { class: e.direction === 'deposit' ? 'pos' : '' }, num((e.direction === 'deposit' ? '+' : '') + D.formatMoney(e.amount))), e.auto ? h('span', { class: 'tg tg-info', 'data-ad-auto': e.auto, title: 'بيتقري لوحده من صرف المنصة اليومي — مايتعدّلش من هنا' }, 'تلقائي') : RowActions('expenses', e, (r) => deleteRec('expenses', r))]) }) }),
+          h('span', { class: e.direction === 'deposit' ? 'pos' : '', title: e.direction === 'deposit' ? 'إيداع — بيقلل المصروفات' : null }, num((e.direction === 'deposit' ? '−' : '') + D.formatMoney(e.amount))), e.auto ? h('span', { class: 'tg tg-info', 'data-ad-auto': e.auto, title: 'بيتقري لوحده من صرف المنصة اليومي — مايتعدّلش من هنا' }, 'تلقائي') : RowActions('expenses', e, (r) => deleteRec('expenses', r))]),
+          totalRow: ['الإجمالي', '', '', '', num(D.formatMoney(D.round2(entries.reduce((n, e) => n + (e.direction === 'deposit' ? -1 : 1) * (Number(e.amount) || 0), 0)))), ''] }) }),
       sourceNote('المصدر: المصروفات المتسجلة في السيستم للفترة المحددة'),
     ].filter(Boolean);
   }
@@ -3154,7 +3165,8 @@
         totalRow: ['الرصيد المتوقع', num(D.formatMoney(P.total)), num('100.0%')] }) }),
       TableCard({ title: 'سجل الحساب التفصيلي', count: '', th: { noun: ['حركة', 'الحركات'], when: D.rangeLabel(state.range.from, state.range.to), total: outside ? outside + ' خارج الفترة' : '' }, body: moves.length === 0 ? U.EmptyState('لسه مفيش حركات مسجّلة', 'اضغط «إضافة مبلغ» وسجّل أول إيداع أو سحب، وهيظهر هنا.') :
         U.Table({ headers: ['التاريخ', 'نوع الحساب', 'العملية', 'المستفيد', 'المبلغ (ج.م)', ''], rows: moves.map((m) => [num(D.formatDateNumeric(m.date)), m.account, m.direction === 'deposit' ? 'إيداع' : 'سحب', benOf(m),
-          h('span', { class: m.direction === 'deposit' ? 'pos' : 'neg' }, num((m.direction === 'deposit' ? '+' : '-') + D.formatMoney(m.amount))), RowActions('accountMoves', m, (r) => deleteRec('accountMoves', r))]) }) }),
+          h('span', { class: m.direction === 'deposit' ? 'pos' : 'neg' }, num((m.direction === 'deposit' ? '+' : '-') + D.formatMoney(m.amount))), RowActions('accountMoves', m, (r) => deleteRec('accountMoves', r))]),
+          totalRow: ['الصافي', '', '', '', num(D.formatMoney(D.round2(moves.reduce((n, m) => n + (m.direction === 'deposit' ? 1 : -1) * (Number(m.amount) || 0), 0)))), ''] }) }),
       sourceNote('المصدر: حركات الحساب الفعلي المتسجلة في السيستم (الرصيد الافتتاحي صفر لحد الاستيراد) · الرصيد المتوقع = الرصيد الفعلي + حصة إبتكر من الأوردرات تحت التنفيذ + العرابين المدفوعة للمبتكرين'),
     ];
   }
@@ -3188,11 +3200,12 @@
         U.KpiTile({ label: 'مخصوم مؤقتًا دلوقتي', value: money(now.total), unit: 'ج.م', compare: 'off', note: now.rows.length ? now.rows.length + ' مبتكر رصيده مش مغطي — في المصروفات لحد ما يغطيه' : 'كل المبتكرين رصيدهم مغطي اللي عليهم' }),
         U.KpiTile({ label: 'لسه على المبتكرين', value: money(sum(open)), unit: 'ج.م', compare: 'off', note: 'هيتخصم من حساباتهم في التسوية الجاية' }),
         U.KpiTile({ label: 'اتسترد في الفترة', value: money(sum(rows.filter((r) => r.state === 'done'))), unit: 'ج.م', compare: 'off', note: 'اتخصم من حسابات المبتكرين — مش في المصروفات' })),
-      TableCard({ title: 'مصاريف مستردة — ' + periodText(), th: { noun: ['حركة', 'الحركات'], when: periodText(), total: money(sum(rows)) + ' ج.م' },
+      TableCard({ title: 'مصاريف مستردة — ' + periodText(), th: { noun: ['حركة', 'الحركات'], when: periodText(), total: D.formatMoney(sum(rows)) + ' ج.م' },
         body: !rows.length ? U.EmptyState('مفيش مصاريف مستردة في الفترة دي', 'العربون والمواصلات بيتسجلوا «سحب» على حساب المبتكر من «حسابات المبتكرين».')
           : U.Table({ cls: 'recovered-table', headers: ['التاريخ', 'المبتكر', 'النوع', 'الحساب', 'المبلغ', 'الحالة', 'ملاحظة'],
             rows: rows.map((r) => [h('span', { 'data-rec-row': r.id }, num(dayOf(r.date))), r.maker, r.kind, r.account || '—', money(r.amount),
-              h('span', { class: 'tg tg-' + REC_STATE[r.state][1], 'data-rec-state': r.state }, stateText(r)), r.sheet ? (r.note ? r.note : 'شيت المصاريف') : (r.note || '—')]) }) }),
+              h('span', { class: 'tg tg-' + REC_STATE[r.state][1], 'data-rec-state': r.state }, stateText(r)), r.sheet ? (r.note ? r.note : 'شيت المصاريف') : (r.note || '—')]),
+            totalRow: ['الإجمالي', '', '', '', money(sum(rows)), '', ''] }) }),
       sourceNote('المصدر: «سحب» عربون · مواصلات · أخرى على حسابات المبتكرين + صفوف العربون والمواصلات القديمة من شيت المصاريف. «مسترد» = اتخصم من حساب المبتكر ومش في المصروفات؛ «مخصوم مؤقتًا» = رصيده مش مغطيه دلوقتي، فهو في المصروفات («مصاريف مستردة») لحد ما يغطيه؛ ومفيش رصيد حساب بيتحرك من هنا.')];
   }
   // ---------- render ----------
@@ -3214,11 +3227,12 @@
         U.KpiTile({ label: 'إجمالي المفقودات', value: money(sum()), unit: 'ج.م', compare: 'off', note: rows.length + ' حركة في الفترة' }),
         U.KpiTile({ label: 'مفقود محسوب', value: money(sum('deposit')), unit: 'ج.م', compare: 'off', note: 'اتحوّل لحسابات المبتكرين (إيداع)' }),
         U.KpiTile({ label: 'مفقود غير محسوب', value: money(sum('writeoff')), unit: 'ج.م', compare: 'off', note: open.length ? open.length + ' قطعة مفقودة لسه من غير قرار' : 'كل القطع المفقودة ليها قرار' })),
-      TableCard({ title: 'مفقودات — ' + periodText(), th: { noun: ['حركة', 'الحركات'], when: periodText(), total: money(sum()) + ' ج.م' },
+      TableCard({ title: 'مفقودات — ' + periodText(), th: { noun: ['حركة', 'الحركات'], when: periodText(), total: D.formatMoney(sum()) + ' ج.م' },
         body: !rows.length ? U.EmptyState('مفيش مفقودات في الفترة دي', 'القرار بيتاخد من «فقد» في تاب «مفقودات» في ملف المبتكر.')
           : U.Table({ cls: 'bad-debts-table', headers: ['التاريخ', 'المبتكر', 'المنتج', 'الأوردر', 'الحالة', 'المبلغ', 'السبب'],
             rows: rows.map((d) => { const l = lotOf.get(d.lotId) || {}; return [h('span', { 'data-bad-debt': d.id }, num(dayOf(d.day))), vname(d.vendorId), l.name || '—', l.order ? 'IB-' + l.order : '—',
-              h('span', { class: 'tg tg-' + (d.kind === 'deposit' ? 'gold' : 'neutral') }, d.kindLabel), money(d.amount), d.reason === 'أخرى' ? 'أخرى: ' + d.note : d.reason + (d.note ? ' — ' + d.note : '')]; }) }) }),
+              h('span', { class: 'tg tg-' + (d.kind === 'deposit' ? 'gold' : 'neutral') }, d.kindLabel), money(d.amount), d.reason === 'أخرى' ? 'أخرى: ' + d.note : d.reason + (d.note ? ' — ' + d.note : '')]; }),
+            totalRow: ['الإجمالي', '', '', '', '', money(sum()), ''] }) }),
       sourceNote('المصدر: قرارات «فقد» (ملف المبتكر › مفقودات). «مفقود محسوب» بيتسجل كمان «إيداع خارجي» في حساب المبتكر؛ «مفقود غير محسوب» تسجيل بس من غير ما رصيد أي حساب يتحرك.')];
   }
   const VIEWS = { 'acc-overview': AccountsOverview, 'bad-debts': BadDebtsView, recovered: RecoveredView, 'acc-reports': () => AccountsReportView(), expenses: ExpensesView, subscriptions: SubsView, sales: SalesView, vendors: VendorsTab, actual: ActualView, 'moves-log': MovesLogView };
@@ -3329,7 +3343,8 @@
         U.ChartCard({ title: 'حالة التسليم', subtitle: 'الأوردرات المفتوحة · من تاريخ التأكيد: 9 / 12 يوم', footnote: 'الحالة تُحسب من تاريخ تأكيد الأوردر (غير المؤكد مالوش تأخير)، لا تُكتب يدويًا', body: ['ok', 'risk', 'late'].map((k) => h('div', { class: 'deliv-row' }, U.DelayBadge(k), h('span', { class: 't-label' }, num(rep.byDelivery[k] + ' أوردر (' + pctText(rep.byDelivery[k], n) + ')')))) })),
       TableCard({ title: 'أوردرات تحتاج تدخّل — قابلة للتأخير أو غير مؤكدة', count: '', th: { noun: ['أوردر', 'الأوردرات'] }, action: Button({ type: 'text', size: 'sm', label: 'فتح في الأوردرات', onClick: () => showOrders({ deliv: 'risk' }) }),
         body: rep.actionRows.length === 0 ? U.EmptyState('كله تمام', 'مفيش أوردرات مفتوحة قابلة للتأخير أو غير مؤكدة في الفترة دي.') : tableOrList(
-          () => U.Table({ headers, rows: rep.actionRows.map((r) => [num(r.id), r.customer, r.status, cfText(r.confirm), U.DelayBadge(r.delivery), num(String(r.ageDays)), num(money(r.total))]) }),
+          () => U.Table({ headers, rows: rep.actionRows.map((r) => [num(r.id), r.customer, r.status, cfText(r.confirm), U.DelayBadge(r.delivery), num(String(r.ageDays)), num(money(r.total))]),
+            totalRow: ['الإجمالي', '', '', '', '', '', num(money(D.round2(rep.actionRows.reduce((n, r) => n + (Number(r.total) || 0), 0))))] }),
           () => CardList({ headers, titleIndex: 1, rows: rep.actionRows.map((r) => [num(r.id), r.customer, r.status, cfText(r.confirm), U.DelayBadge(r.delivery), num(String(r.ageDays)), num(money(r.total))]) })) }),
       h('p', { class: 'source' }, 'المصدر: الأوردرات (الموقع، متزامنة مع السيستم) · الفترة تُحسب من تاريخ الأوردر بتوقيت القاهرة · كل الأرقام مشتقة ولا تُكتب يدويًا')];
   }
@@ -3352,8 +3367,10 @@
         tile('الحساب الفعلي — الآن', D.formatMoney(rep.actual), 'مجموع الحسابات', 'actual'),
         tile('مستحقات المبتكرين — الآن', D.formatMoney(Math.round(due * 100) / 100), num(vs.filter((v) => Number(v.balance) > 0).length + ' مبتكر ليه رصيد'), 'vendors')),
       h('div', { class: 'grid2' },
-        TableCard({ title: 'المصروفات حسب النوع', count: periodText(), body: U.Table({ cls: 'mini-table', headers: ['النوع', 'المبلغ', 'النسبة'], rows: rep.expenseRows.map(([k, v, p]) => [expLabel(k), num(money(v)), pct(p)]) }) }),
-        TableCard({ title: 'الحسابات الفعلية', count: 'الآن', body: rep.accountRows.length ? U.Table({ cls: 'mini-table', headers: ['الحساب', 'الرصيد', 'النسبة'], rows: rep.accountRows.map(([k, v, p]) => [k, num(money(v)), pct(p)]) }) : U.EmptyState('مفيش حسابات لسه', 'الحسابات بتتسجل من «الحساب الفعلي».') })),
+        TableCard({ title: 'المصروفات حسب النوع', count: periodText(), body: U.Table({ cls: 'mini-table', headers: ['النوع', 'المبلغ', 'النسبة'], rows: rep.expenseRows.map(([k, v, p]) => [expLabel(k), num(money(v)), pct(p)]),
+          totalRow: ['الإجمالي', num(money(D.round2(rep.expenseRows.reduce((n, r) => n + (Number(r[1]) || 0), 0)))), ''] }) }),
+        TableCard({ title: 'الحسابات الفعلية', count: 'الآن', body: rep.accountRows.length ? U.Table({ cls: 'mini-table', headers: ['الحساب', 'الرصيد', 'النسبة'], rows: rep.accountRows.map(([k, v, p]) => [k, num(money(v)), pct(p)]),
+          totalRow: ['الإجمالي', num(money(D.round2(rep.accountRows.reduce((n, r) => n + (Number(r[1]) || 0), 0)))), ''] }) : U.EmptyState('مفيش حسابات لسه', 'الحسابات بتتسجل من «الحساب الفعلي».') })),
       h('p', { class: 'source' }, 'المصدر: المبيعات وحصة إبتكر من أوردراتنا اللي اتحوّلت لمكتمل جوه الفترة (accounts_sales — بتاريخ التحويل)، المصروفات من دفتر المصروفات، الحساب الفعلي من حركاته، ومستحقات المبتكرين من أرصدة Dokan.')];
   }
   function AccountsReportView() {
@@ -4555,13 +4572,14 @@
     const late = all.map((v) => { const l = per(v).filter((o) => o.delivery === 'late' || o.delivery === 'risk'); return { v, late: l.filter((o) => o.delivery === 'late').length, risk: l.filter((o) => o.delivery === 'risk').length }; }).filter((x) => x.late + x.risk).sort((a, b) => b.late - a.late || b.risk - a.risk).slice(0, 10);
     const dues = all.map((v) => ({ v, st: stats[v.id] || {} })).filter((x) => (x.st.balance || 0) > 0).sort((a, b) => b.st.balance - a.st.balance).slice(0, 10);
     const cons = all.map((v) => ({ v, k: VD.contractStatus(v, VTODAY()) })).filter((x) => x.k === 'expiring' || x.k === 'expired').sort((a, b) => String(a.v.contract.expires).localeCompare(String(b.v.contract.expires))).slice(0, 10);
-    const card = (title, key, headers, rows, empty, noun) => h('div', { 'data-ov-table': key }, TableCard({ title, count: '', th: { noun, count: [rows.length, rows.length] },
-      body: rows.length ? U.Table({ cls: 'ov-table', headers, rows }) : U.EmptyState(empty, '') }));
+    const card = (title, key, headers, rows, empty, noun, totalRow) => h('div', { 'data-ov-table': key }, TableCard({ title, count: '', th: { noun, count: [rows.length, rows.length] },
+      body: rows.length ? U.Table({ cls: 'ov-table', headers, rows, totalRow: totalRow || null }) : U.EmptyState(empty, '') }));
+    const sumOf = (list, f) => D.round2(list.reduce((n, x) => n + (Number(f(x)) || 0), 0));
     return [h('div', { class: 'toolbar', 'data-ov-period': '' }, DateRangeField('per:makers-ov'), h('span', { class: 't-small help' }, 'الفترة على «أكتر مبتكرين مبيعات» و«المتأخرين»')),
       h('div', { class: 'ov-grid' },
-        card('أكتر مبتكرين مبيعات', 'sales', ['المبتكر', 'الأوردرات', 'المبيعات'], sales.map((x) => [nameCell(x.v), num(String(x.n)), money(x.total)]), 'مفيش مبيعات في الفترة دي', ['مبتكر', 'المبتكرين']),
+        card('أكتر مبتكرين مبيعات', 'sales', ['المبتكر', 'الأوردرات', 'المبيعات'], sales.map((x) => [nameCell(x.v), num(String(x.n)), money(x.total)]), 'مفيش مبيعات في الفترة دي', ['مبتكر', 'المبتكرين'], ['الإجمالي', num(String(sumOf(sales, (x) => x.n))), money(sumOf(sales, (x) => x.total))]),
         card('المتأخرين', 'late', ['المبتكر', 'متأخر', 'قابل للتأخير'], late.map((x) => [nameCell(x.v, () => openVendorLate(x.v.name, 'all')), num(String(x.late)), num(String(x.risk))]), 'مفيش أوردرات متأخرة في الفترة دي', ['مبتكر', 'المبتكرين']),
-        card('المستحقات', 'dues', ['المبتكر', 'مستحقاته', 'من تاريخ'], dues.map((x) => [nameCell(x.v), money(x.st.balance), x.st.since ? num(D.formatDateNumeric(x.st.since)) : '—']), 'مفيش مستحقات دلوقتي', ['مبتكر', 'المبتكرين']),
+        card('المستحقات', 'dues', ['المبتكر', 'مستحقاته', 'من تاريخ'], dues.map((x) => [nameCell(x.v), money(x.st.balance), x.st.since ? num(D.formatDateNumeric(x.st.since)) : '—']), 'مفيش مستحقات دلوقتي', ['مبتكر', 'المبتكرين'], ['الإجمالي', money(sumOf(dues, (x) => x.st.balance)), '']),
         card('العقود اللي قربت تخلص', 'contracts', ['المبتكر', 'بينتهي', 'الحالة'], cons.map((x) => [nameCell(x.v), num(D.formatDateNumeric(x.v.contract.expires)), x.k === 'expired' ? 'منتهي' : 'بينتهي خلال شهر']), 'مفيش عقود قربت تخلص — العقود بتتحسب من تاريخ انتهائها المتسجّل في ملف المبتكر', ['عقد', 'العقود']))];
   }
   // phase 13 decision 57: the makers page's tabs — «حسابات المبتكرين» with accounts.view ≠ N, «التقارير» with the reports page's own
@@ -5448,7 +5466,8 @@
             U.InfoRow({ label: 'قابلة للتأخير / متأخرة دلوقتي', value: num(String(pf.late)) }),
             U.InfoRow({ label: 'طلبات مفتوحة عليه', value: num(String(st.tickets.length)) }),
             U.InlineNote({ kind: vtone, children: pf.verdict === 'ممتاز' ? 'ملتزم بالمواعيد ومفيش تأخير ولا إلغاء ملحوظ.' : pf.verdict === 'جيد' ? 'أداء كويس — تابع الأوردرات القابلة للتأخير قبل ما تتأخر.' : pf.verdict === 'محتاج متابعة' ? 'نسبة الإلغاء أو التأخير عالية — اتواصل معاه وافتح طلب لو محتاج.' : 'هيظهر الملخص أول ما يبقى عنده أوردرات.' })),
-          section('أوردرات المبتكر', Button({ type: 'text', size: 'sm', label: 'فتح في الأوردرات', onClick: () => { vdrawer.close(); showOrders({ vendor: v.name }); } }), orders.length ? U.Table({ cls: 'mini-table', headers: ['رقم الأوردر', 'العميل', 'الحالة', 'التسليم', 'الإجمالي', 'حصته'], rows: orders.map((o) => [num(o.id), o.customer, o.status, U.DelayBadge(o.delivery), num(D.formatMoney(o.total)), num(D.formatMoney(o.share || 0))]) }) : U.EmptyState('مفيش أوردرات', 'المبتكر ده ما عندوش أوردرات في الأوردرات الحالية.')),
+          section('أوردرات المبتكر', Button({ type: 'text', size: 'sm', label: 'فتح في الأوردرات', onClick: () => { vdrawer.close(); showOrders({ vendor: v.name }); } }), orders.length ? U.Table({ cls: 'mini-table', headers: ['رقم الأوردر', 'العميل', 'الحالة', 'التسليم', 'الإجمالي', 'حصته'], rows: orders.map((o) => [num(o.id), o.customer, o.status, U.DelayBadge(o.delivery), num(D.formatMoney(o.total)), num(D.formatMoney(o.share || 0))]),
+            totalRow: ['الإجمالي', '', '', '', num(D.formatMoney(D.round2(orders.reduce((n, o) => n + (Number(o.total) || 0), 0)))), num(D.formatMoney(D.round2(orders.reduce((n, o) => n + (Number(o.share) || 0), 0))))] }) : U.EmptyState('مفيش أوردرات', 'المبتكر ده ما عندوش أوردرات في الأوردرات الحالية.')),
           section('الطلبات المفتوحة على المبتكر', Button({ type: 'text', size: 'sm', label: 'إنشاء طلب', onClick: () => { vdrawer.close(); showTickets(); openNewTicket({ type: 'vendor', vendor: v.name, vendorId: v.id }); } }), st.tickets.length ? st.tickets.map((t) => { const b = h('button', { type: 'button', class: 'opt', style: 'display:flex;justify-content:space-between;gap:8px;width:100%', onClick: () => { vdrawer.close(); showTickets(); openTicket(t.id); } }, h('span', null, num(t.id), ' — ' + t.title), h('span', { style: 'display:flex;gap:8px' }, U.TicketStatus(t.status), U.PriorityTag(t.priority))); return b; }) : h('p', { class: 't-small', style: 'margin:0;color:var(--color-text-secondary)' }, 'مفيش طلبات مفتوحة على المبتكر ده.')));
       } else {
         // decision 5: this phase's numbers — his shares of the completed orders (decision 4) over the opening balance (0 until the

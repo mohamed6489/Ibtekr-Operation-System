@@ -7,8 +7,9 @@
 // (Safwat 24 Nov: e-mail on, WhatsApp off until its API is turned on). Nothing here logs a phone, an address or a text.
 import { catalogue as CAT, customerPlan, dayExtras, hidePlan, makerPlan, nowOf, orderExtras, outboundPlan, partKey, partOfKey, permOf, reportPlan, runsNow, writePlan } from '../_shared/notif-engine.js';
 import { BUSY_MIN, cronSplit } from '../_shared/dev-check.js'; // 0235: the scheduler's «job startup timeout» is the database's, not the job's
-import { bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
+import { STAGE_DONE, bostaDone } from '../_shared/bosta.js'; // Safwat 2 Dec: a finished shipment's COD refusal is no alert
 import { slotOf } from '../_shared/bosta-cashout.js'; // the shipping plan task 6: Bosta's Wednesday transfer reminders
+import { SHIP_STUCK_DAYS } from '../_shared/agent-facts.js'; // «حالة الشحن»: the «التتبع» tab's own «stuck»
 import { LIVE_FROM } from '../_shared/legacy.js'; // phase 9: the imported old orders raise nothing
 import { KINDS as TEAM_KINDS, KIND_STATE as TEAM_STATE, KIND_WORD as TEAM_WORD, TEAM_LOG, eventsOf as teamEventsOf } from '../_shared/team-changes.js'; // «أعضاء الفريق › تحديث»: the members' own changes
 import { delayRules, isConfirmed, leadBy, lineDelayOf, lineElapsed, lineIsOpen, orderDelayOf, orderElapsed } from '../_shared/delay.js';
@@ -369,6 +370,35 @@ async function read(db: Db, w: World, ctx: Ctx, rule: Json, since: string): Prom
       const r = await orders(db, w, ctx);
       return r.O.filter((o) => (r.orderState.get(String(o.id)) || 'ok') === st)
         .map((o) => ({ id: 'o:' + o.id, name: String(o.customer_name ?? '').trim(), ref: ref(o), state: DELAY_WORD[st], line: 'أوردر ' + DELAY_WORD[st] + ' · ' + String(o.status), entity: 'orders/' + String(o.number ?? o.id), ...custOf(r, o) }));
+    }
+    // «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): the order's shipment (order_tracking — Bosta and the manual companies)
+    // in the stage: an open stage while it stands in it (an entity per order × stage × the time it entered — a new entry alerts again), a
+    // stage that ends one (delivered · returned · lost · cancelled) only when it entered it since the last run, and «stuck» = open and a
+    // failed attempt or more than SHIP_STUCK_DAYS days in its stage. The order's own card (custOf) and its variables; never a phone
+    case 'orders.ship': {
+      const done = STAGE_DONE as readonly string[]; const wanted = st === 'stuck' || !done.includes(st);
+      const T = wanted ? rows(await db.from('order_tracking').select('order_id, company, tracking, stage, carrier_state, stage_at, started_at, finished_at').is('finished_at', null).limit(LIMIT))
+        : rows(await db.from('order_tracking').select('order_id, company, tracking, stage, carrier_state, stage_at, started_at, finished_at').eq('stage', st).gte('stage_at', since).limit(LIMIT));
+      const daysIn = (t: Json) => { const ms = Date.parse(String(t.stage_at ?? t.started_at ?? '')); return Number.isFinite(ms) ? Math.max(0, Math.floor((ctx.nowMs - ms) / D)) : 0; };
+      const hit = T.filter((t) => (st === 'stuck' ? !done.includes(String(t.stage)) && (String(t.stage) === 'failed' || daysIn(t) > SHIP_STUCK_DAYS) : String(t.stage) === st));
+      if (!hit.length) return [];
+      const r = await orders(db, w, ctx); const inR = new Map(r.O.map((o) => [String(o.id), o]));
+      const miss = hit.map((t) => String(t.order_id)).filter((id) => !inR.has(id));
+      const more: Json[] = []; const moreLines: Json[] = [];
+      for (let i = 0; i < miss.length; i += 300) {
+        more.push(...rows(await db.from('orders').select('id, number, customer_name, status, status_custom, confirm, confirm_at, placed_at, updated_at, bosta_tracking, total, deposit, payment_method, payment_title, customer_state, attr_type, utm_source, ad_platform, deleted_at')
+          .in('id', miss.slice(i, i + 300)).is('deleted_at', null).gte('placed_at', LIVE_FROM)));
+      }
+      for (let i = 0; i < more.length; i += 300) moreLines.push(...rows(await db.from('order_items').select('id, order_id, sub_order_id, vendor_id, product_id, name, qty, status, expected_at, pulled').in('order_id', more.slice(i, i + 300).map((x) => x.id)).eq('removed', false).limit(5000)));
+      const all = new Map([...inR, ...more.map((o) => [String(o.id), o] as [string, Json])]); const r2: OrdersRead = { ...r, lines: r.lines.concat(moreLines) };
+      const cos = new Map(rows(await db.from('shipping_companies').select('id, name').limit(200)).map((c) => [String(c.id), String(c.name ?? '')]));
+      const word = new Map<string, string>(CAT.statesOf('orders', 'ship').map((x: Json) => [String(x.id), String(x.label)] as [string, string]));
+      return hit.filter((t) => all.has(String(t.order_id))).map((t) => { const o = all.get(String(t.order_id)) as Json; const stage = String(t.stage ?? '');
+        const co = cos.get(String(t.company)) || String(t.company ?? ''); const days = daysIn(t); const sw = word.get(stage) || String(t.carrier_state ?? stage);
+        const c = custOf(r2, o);
+        return { id: (st === 'stuck' ? 'shipstuck:' : 'ship:') + o.id + ':' + stage + ':' + String(t.stage_at ?? ''), name: String(o.customer_name ?? '').trim(), ref: ref(o), state: st === 'stuck' ? String(word.get('stuck')) : sw,
+          line: co + ' · ' + sw + (days ? ' · بقالها ' + daysWord(days) : '') + (t.tracking ? ' · ' + String(t.tracking).replace(/[^\w-]/g, '').slice(0, 30) : ''), entity: 'orders/' + String(o.number ?? o.id), group: c.group,
+          o: c.o, x: { ...(c.o.x as Record<string, string>), 'رقم_التتبع': String(t.tracking ?? '').replace(/[^\w-]/g, '').slice(0, 30), 'حالة_الشحن': sw, 'شركة_الشحن': co.slice(0, 40), 'أيام_في_المرحلة': days ? daysWord(days) : 'النهارده' } } as Ent; });
     }
     case 'orders.update': {
       if (st === 'new') return rows(await db.from('orders').select('id, number, customer_name, created_at, deleted_at').gte('created_at', since).is('deleted_at', null).gte('placed_at', LIVE_FROM).limit(300))

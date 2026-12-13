@@ -94,7 +94,15 @@
       { id: 'update', label: 'تحديث', kind: 'event', states: [S('new', 'أوردر جديد'), S('edit', 'تعديل أوردر'), S('delete', 'حذف أوردر')] },
       // the bell's redesign (Safwat 24 Nov — docs/superpowers/plans/2026-11-24-bell-redesign.md decision 5)
       { id: 'shipping', label: 'الشحن', kind: 'state', states: [S('no_bosta', 'جاهز للشحن ومااتبعتش لبوسطة', { param: { key: 'days', label: 'بعد كام يوم', def: 1 } }),
-        S('cod_error', 'تحصيل بوسطة مااتحدثش', { level: 'critical' })] }] },
+        S('cod_error', 'تحصيل بوسطة مااتحدثش', { level: 'critical' })] },
+      // «حالة الشحن» (Safwat 13 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md decision 21): the order's shipment stage
+      // (order_tracking — the «التتبع» tab's own stages, Bosta and the manual companies), and «متأخر / مشكلة» = a failed attempt or more
+      // than 3 days in one stage (IBTracking.stuck). An open stage alerts while the shipment is in it; a stage that ends one (delivered ·
+      // returned · lost · cancelled) once, when it enters it. The main orders only (the sub-orders: no — Safwat)
+      { id: 'ship', label: 'حالة الشحن', kind: 'state', states: [S('label', 'اتعملت البوليصة', { level: 'info' }), S('waiting', 'مستني المندوب'), S('picked', 'اتستلمت منا', { level: 'info' }),
+        S('transit', 'في الطريق', { level: 'info' }), S('out', 'خرجت للتوصيل'), S('delivered', 'اتسلّمت للعميل', { level: 'info' }), S('failed', 'محاولة فاشلة / مؤجل', { level: 'critical' }),
+        S('returning', 'مرتجع في الطريق', { level: 'important' }), S('returned', 'رجعتلنا', { level: 'important' }), S('lost', 'ضاعت / اتلفت', { level: 'critical' }), S('cancelled', 'اتلغت'),
+        S('stuck', 'متأخر / مشكلة', { level: 'critical' })] }] },
     // `maker` (Safwat 3 Dec — «المبتكرين» في المستلم, docs/superpowers/plans/2026-12-03-maker-recipients.md): an alert about one maker —
     // its sub-order, his money move, a piece of his lost, the element «المبتكرين» — can go to that maker himself (makerOwned)
     { id: 'subs', label: 'الأوردرات الفرعية', perm: 'orders.view', maker: true, types: [
@@ -433,6 +441,10 @@
     { key: 'المفقودات', of: VENDOR_OF, mean: 'عدد قطع المبتكر المفقودة', en: 'how many of the maker\'s pieces are marked lost («قطعتين»)', sample: 'قطعتين' },
     { key: 'حالة_المتابعة', of: VENDOR_OF, mean: 'حالة المتابعة اللي على المبتكر', en: 'the follow-up label on the maker (late · deposit · lost …) — empty when none', sample: 'عربون' },
     { key: 'قيد_التنفيذ', of: VENDOR_OF, mean: 'أوردرات وقطع المبتكر «قيد التنفيذ» دلوقتي', en: 'the maker\'s orders and pieces in progress now («3 أوردر · 5 قطع»)', sample: '3 أوردر · 5 قطع' },
+    // «حالة الشحن» (Safwat 13 Dec — the shipping plan's decision 21): the shipment's stage, its company and the days in the stage
+    { key: 'حالة_الشحن', of: ['orders.ship'], mean: 'مرحلة شحنة الأوردر (خرجت للتوصيل، رجعتلنا …)', en: 'the order\'s shipment stage in Arabic (out for delivery, back with us …)', sample: 'خرجت للتوصيل' },
+    { key: 'شركة_الشحن', of: ['orders.ship'], mean: 'شركة الشحن (بوسطة أو شركة يدوي)', en: 'the shipping company\'s name', sample: 'بوسطة' },
+    { key: 'أيام_في_المرحلة', of: ['orders.ship'], mean: 'الشحنة بقالها قد إيه في المرحلة دي', en: 'how long the shipment has stood in this stage («3 أيام» / «النهارده»)', sample: '3 أيام' },
     { key: 'السعر', of: ['products.stock', 'products.update'], mean: 'سعر المنتج على الموقع', en: 'the product\'s price on the site in EGP', sample: '1,250 ج.م' },
     { key: 'المخزون', of: ['products.stock', 'products.update'], mean: 'المنتج متاح ولا خلص (وكام قطعة فاضلة)', en: 'whether the product is available (and how many are left)', sample: 'متاح، وفاضل منه 2' },
     { key: 'SKU', of: ['products.stock', 'products.update', 'inventory.lost'], mean: 'كود المنتج (SKU)', en: 'the product\'s SKU', sample: 'IBTARCBK0999' },
@@ -526,7 +538,7 @@
       maker ? makerVars(SAMPLE_MAKER(rule.state, String(stateLabel || 'الوضع')), '01012345678') : null);
   }
   // the rules whose alerts carry an order's facts (customer service): their variables and their default card
-  const isOrderRule = (r) => !!r && r.element === 'orders' && ['confirm', 'delay', 'status'].includes(r.type);
+  const isOrderRule = (r) => !!r && r.element === 'orders' && ['confirm', 'delay', 'status', 'ship'].includes(r.type); // «ship» — «حالة الشحن» (Safwat 13 Dec)
   // every rule of the makers' element: the maker's card (Safwat 25 Nov)
   const isMakerRule = (r) => !!r && r.element === 'makers';
   const BASE_VARS = ['الاسم', 'الرقم', 'الوضع', 'التفاصيل'];

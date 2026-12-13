@@ -783,6 +783,24 @@ test('Escape on a sub-order comment drops what was typed (a redraw keeps only un
   expect(mock.patches).toEqual([]);
 });
 
+// Safwat 13 Dec («اتأكد ان كل المعلومات رايت اليند جوه خاناتها» — docs/superpowers/plans/2026-11-14-order-edit-tabs.md, its last decision):
+// every value in «تعديل الأوردر › بيانات الأوردر» starts at the right of its box, the left-to-right ones (phone, order number, dates,
+// amounts) too
+test('«تعديل الأوردر › بيانات الأوردر»: every value right-aligned in its field, the LTR ones too', async ({ page }) => {
+  await openOrders(page);
+  const dlg = page.locator('#orders #cdlg');
+  await card(page, '181668').locator('[data-more="o:181668"]').click();
+  await page.locator('#orders #mpop [data-ma="edit"]').click();
+  const info = dlg.locator('[data-epanel="info"]'); await expect(info).toBeVisible();
+  const off = await info.evaluate((p) => {
+    const bad = [];
+    p.querySelectorAll('input:not([type=checkbox]):not([type=radio]), textarea').forEach((el) => { if (getComputedStyle(el).textAlign !== 'right' && getComputedStyle(el).textAlign !== 'start') bad.push(el.dataset.f || el.id || el.tagName); else if (el.dir === 'ltr' && getComputedStyle(el).textAlign !== 'right') bad.push(el.dataset.f || el.id); });
+    p.querySelectorAll('.ro[dir=ltr]').forEach((el) => { const cs = getComputedStyle(el); if (cs.display === 'flex' ? cs.justifyContent !== 'flex-end' : cs.textAlign !== 'right') bad.push('ro:' + el.textContent.trim()); });
+    return bad;
+  });
+  expect(off).toEqual([]);
+});
+
 test('WooCommerce owns name, phone, payment, maker, quantity and total: read-only; «مسح» on the order (decision 10) but never on a sub-order', async ({ page }) => {
   await openOrders(page);
   const menu = page.locator('#orders #mpop'); const dlg = page.locator('#orders #cdlg');

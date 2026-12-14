@@ -6,6 +6,7 @@
      · the table: the order (opens its popup) · the customer (name only) · the company (its logo) · the tracking number (its link from the
        company's card) · the stage (its shown name from «مراحل الشحن», else the company's own word) · since when · the company's word
      · finished shipments stay to the end of their week (IBTracking.keep), then go.
+     · decision 24: ⋮ «حوّله لمكتمل» / «حوّله لملغي (…)» by the stage; an order in a final status leaves the tab.
      · task 4: a manual company's row has ⋮ «غيّر المرحلة» (orders.status = F) and, delivered, «سجّل فلوس الشحنة» (accounts.add = F —
        IBShipManual in ship-manual.js); a Bosta row has none (its stage comes from Bosta).
    IBTrackView.mount(host)  makes / returns the slotted child;  IBTrackView.render()  draws it (the orders page calls it on the tab). */
@@ -24,7 +25,7 @@
     host.appendChild(el); return el;
   }
   const stageLabel = (r) => (r.stage ? (S() ? S().stageName(r.stage) : r.stage) : (r.carrier_state || '—'));
-  const TONE = { label: 'neutral', waiting: 'neutral', picked: 'info', transit: 'info', out: 'info', delivered: 'success', failed: 'orange', returning: 'gold', returned: 'neutral', lost: 'error', cancelled: 'neutral' };
+  const TONE = { label: 'neutral', waiting: 'neutral', picked: 'info', transit: 'info', out: 'info', delivered: 'success', failed: 'orange', returning: 'gold', returned: 'neutral', damaged: 'error', lost: 'error', cancelled: 'neutral' };
   const companyOf = (r) => { const c = S() ? S().get(r.company) : null; return c || { id: r.company, name: r.company === 'bosta' ? 'بوسطة' : r.company, logo: '' }; };
   const linkOf = (r) => r.link || (S() ? S().linkOf(r.company, r.tracking) : '');
   const stageTag = (r) => { const t = K().Tag(r.stage ? (TONE[r.stage] || 'neutral') : 'orange', stageLabel(r)); t.classList.add('trk-tag'); return t; };
@@ -32,7 +33,7 @@
 
   function cardEl(def, n, on) {
     const tile = U().KpiTile({ label: def.label, value: K().n0(n), note: def.note });
-    tile.classList.add('trk-card'); if (on) tile.classList.add('on');
+    tile.classList.add('trk-card'); if (on) tile.classList.add('on'); if (def.off) tile.setAttribute('data-pn-off', ''); // decision 27
     tile.setAttribute('data-trk-card', def.id); tile.setAttribute('role', 'button'); tile.setAttribute('tabindex', '0'); tile.setAttribute('aria-pressed', on ? 'true' : 'false');
     const pick = () => { card = card === def.id ? 'all' : def.id; render(); };
     tile.addEventListener('click', pick);
@@ -50,7 +51,7 @@
       td(HEAD[2], h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name),
         r.note ? h('span', { class: 't-small trk-note', 'data-trk-note': '' }, r.note) : null),
       td(HEAD[3], r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', class: 'trk-link', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
-      h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : moneyDue(r, c)),
+      h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), T().waitsBack(r) ? h('span', { class: 'tg tg-neutral trk-cancelled', 'data-trk-cancelled': '' }, 'الأوردر ملغي') : null, r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : moneyDue(r, c)),
       td(HEAD[5], h('span', { class: stuck ? 'trk-stuck' : '' }, T().sinceText(days)), stuck ? h('span', { class: 'tg tg-orange trk-stuck-tag', 'data-trk-stuck': '' }, 'واقفة') : null),
       td(HEAD[6], r.carrier_state ? h('bdi', null, r.carrier_state) : '—'),
       h('td', { class: 'act-col', 'data-l': '' }, actions(r, c)));
@@ -59,7 +60,7 @@
   // decision 18: every row has ⋮ — the order's popup, the tracking number copied, its page on the company's site
   function actions(r, c) {
     const M = window.IBShipManual; const link = linkOf(r);
-    const items = [{ label: 'افتح الأوردر', icon: 'eye', run: () => openOrder(r.order_id) }];
+    const items = [{ label: 'افتح الأوردر', icon: 'eye', run: () => openOrder(r.order_id) }, statusItem(r)];
     items.push({ label: 'سجل الشحنة', icon: 'clock', run: () => history(r.order_id) });
     if (r.tracking) items.push({ label: 'انسخ رقم التتبع', icon: 'copy', run: () => copy(r.tracking) });
     if (link) items.push({ label: 'افتح التتبع عند ' + c.name, icon: 'external', run: () => { const a = document.createElement('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click(); } });
@@ -68,6 +69,44 @@
       if (r.stage === 'delivered' && !r.money && M.canMoney()) items.push({ label: 'سجّل فلوس الشحنة', icon: 'wallet', run: () => M.money(r.order_id) });
     }
     return K().RowMenu(items, 'إجراءات الشحنة');
+  }
+  // decision 24 (Safwat 14 Dec): the order's status from the row, by the shipment's stage (IBTracking.nextStatus) — the orders page's own
+  // flow (OrdersApp.setStatus: «قيّم العميل» for مكتمل, the reason for ملغي); once it is set the row leaves the tab (IBTracking.list).
+  const perm = (k) => quiet(() => window.IBDirectory.perm(k));
+  const toast = (t, kind) => quiet(() => K().toast(t, kind));
+  function statusItem(r) {
+    const n = T().nextStatus(r.stage);
+    const item = { label: n.label, icon: n.general ? 'edit' : n.to === 'مكتمل' ? 'check' : 'close' };
+    // decision 26: the order is cancelled already — the row waits for the return to arrive, then leaves
+    if (T().waitsBack(r)) return { label: 'الأوردر ملغي', icon: 'close', locked: true, hint: 'مستني المرتجع يوصل — وبعدها بيتشال من هنا' };
+    if (n.locked) return Object.assign(item, { locked: true, hint: n.hint });
+    if (perm('orders.status') !== 'F') return Object.assign(item, { locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
+    item.run = () => (n.general ? pickStatus(r.order_id) : setOrder(r.order_id, n.to));
+    return item;
+  }
+  // decision 27: a damaged shipment — any of the order's statuses (the orders page's own list, its shown names), then its own popup
+  function pickStatus(id) {
+    const O = window.OrdersApp; const o = O && O.get ? quiet(() => O.get(String(id))) : null;
+    if (!o || !O.statuses) { toast('الأوردر IB-' + id + ' مش في صفحة الأوردرات — افتحه منها', 'error'); return; }
+    const now = o.stc || o.st; const label = (v) => quiet(() => window.IBSettings.statusLabel('order', v)) || v;
+    const opts = O.statuses().filter((v) => v !== now).map((v) => ({ value: v, label: label(v) }));
+    let pick = ''; let m = null;
+    const sel = U().Select({ id: 'trk-st', label: 'الحالة الجديدة', options: opts, value: '', onChange: (v) => { pick = v; ok.disabled = !v; } });
+    const ok = U().Button({ type: 'primary', label: 'كمّل', attrs: { 'data-trk-st-ok': '' }, onClick: () => { const v = pick; m.close(); if (v) setOrder(id, v); } });
+    ok.disabled = true;
+    m = U().Modal({ title: 'حالة الأوردر IB-' + id + ' — الشحنة تالفة',
+      body: [h('p', { class: 't-small help', style: 'margin:0 0 12px' }, 'الحالة دلوقتي «' + label(now) + '». اختار الحالة حسب اللي حصل — التالف ممكن يرجع للمبتكر.'), sel],
+      footer: [U().Button({ type: 'text', label: 'إلغاء', onClick: () => m.close() }), ok] });
+    m.el.setAttribute('data-trk-status-modal', String(id));
+  }
+  function setOrder(id, to) {
+    const O = window.OrdersApp;
+    if (!O || !O.setStatus) { toast('صفحة الأوردرات لسه بتحمّل — جرّب كمان شوية', 'error'); return; }
+    const res = O.setStatus(String(id), to, (ok) => { if (ok) toast('الأوردر IB-' + id + ' بقى «' + to + '»' + (T().closed(id) ? ' — اتشال من التتبع' : '')); setTimeout(render, 0); });
+    if (res === true) return;
+    if (res === 'archived') toast('الأوردر IB-' + id + ' في الأرشيف — طلّعه الأول', 'error');
+    else if (res === 'nothing') { toast('الأوردر IB-' + id + ' حالته «' + to + '» أصلًا'); render(); }
+    else toast('الأوردر IB-' + id + ' مش في صفحة الأوردرات — افتحه منها', 'error');
   }
   // decision 19: a delivered manual shipment whose money is not recorded says so — a click opens the money popup (accounts.add = F)
   function moneyDue(r, c) {
@@ -142,7 +181,7 @@
     if (!el || el.hidden || !T()) return;
     const st = T().state(); if (st === 'idle') { T().ensure(); }
     if (S() && !S().ready() && !shipAsked) { shipAsked = true; S().load(); } // the companies' names, logos and links (ib:shipping redraws)
-    const head = h('div', { class: 'toolbar trk-head' }, h('p', { class: 't-small help' }, 'الشحنات للعملاء بمراحلها — من بوسطة كل 30 دقيقة (وأول ما بوسطة تبلّغ) ومن الشحن اليدوي. اللي خلصت بتفضل لحد آخر الأسبوع.'),
+    const head = h('div', { class: 'toolbar trk-head' }, h('p', { class: 't-small help' }, 'الشحنات للعملاء بمراحلها — من بوسطة كل 30 دقيقة (وأول ما بوسطة تبلّغ) ومن الشحن اليدوي. اللي خلصت بتفضل لحد آخر الأسبوع، والأوردر اللي بقى مكتمل أو استرجاع أو فشل بيتشال على طول، والملغي بيفضل لحد ما المرتجع يوصل.'),
       h('div', { class: 'trk-acts' },
         // «شحن مع…» was here (decision 19) — Safwat 14 Dec: off the tab; it opens from an order's ⋮ and the orders' selection bar
         K().PanelButton ? K().PanelButton(KEY, 'الأوردرات — التتبع', () => el, render) : null));
@@ -155,6 +194,7 @@
 
   document.addEventListener('ib:tracking', () => render());
   document.addEventListener('ib:shipping', () => render());
+  document.addEventListener('ib:orders', () => render()); // decision 24: an order that became final leaves the tab
   document.addEventListener('ib:settings', () => render());
 
   window.IBTrackView = { mount, render, show, history, card: () => card, setCard: (id) => { card = id || 'all'; render(); } };

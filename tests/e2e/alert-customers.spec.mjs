@@ -46,7 +46,7 @@ async function edit(page, id) {
 const box = (form, label) => form.locator('[data-nr-channels] [role=checkbox]', { hasText: label });
 const sum = (form, k) => form.locator('[data-nr-summary] [data-nr-sum="' + k + '"] dd');
 
-test('a new alert on «العملاء»: its two types, the customer in place of the roles, WhatsApp / e-mail only, his message and the side showing it; saved with no role', async ({ page }) => {
+test('a new alert on «العملاء»: its three types, the customer in place of the roles, WhatsApp / e-mail only, his message and the side showing it; saved with no role', async ({ page }) => {
   await signIn(page);
   await page.locator('[data-nr-add="' + S1 + '"]').click();
   const form = page.locator('.modal[role=dialog]', { hasText: 'إضافة تنبيه' });
@@ -55,7 +55,7 @@ test('a new alert on «العملاء»: its two types, the customer in place of
   await pick(page, form, 'nr-el', 'العملاء');
   // the element's alert types only (the reports' data types are not an alert's)
   await form.locator('#nr-type').click();
-  await expect(page.getByRole('option')).toHaveText(['حالة الأوردر الرئيسي', 'حالة الأوردر الفرعي']);
+  await expect(page.getByRole('option')).toHaveText(['أوردر جديد', 'حالة الأوردر الرئيسي', 'حالة الأوردر الفرعي']);
   await page.getByRole('option', { name: 'حالة الأوردر الفرعي', exact: true }).click();
   await pick(page, form, 'nr-state', 'جاهز للشحن من المبتكر للعميل');
   await expect(form.locator('[data-nr-cu-note]')).toContainText('رسالة للعميل صاحب الأوردر نفسه');

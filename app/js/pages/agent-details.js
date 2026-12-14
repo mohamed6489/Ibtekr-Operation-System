@@ -208,7 +208,7 @@
       cl.from('order_tracking').select(cols).not('finished_at', 'is', null).gte('stage_at', from + 'T00:00:00Z').lte('stage_at', to + 'T23:59:59Z').limit(LIMIT)]);
     const seenO = new Set(); const L = (a.error ? [] : a.data || []).concat(b.error ? [] : b.data || []).filter((r) => { const k = String(r.order_id); if (seenO.has(k)) return false; seenO.add(k); return true; }); const now = Date.now(); const D = 86400000;
     const daysIn = (r) => { const t = Date.parse(r.stage_at || r.started_at || ''); return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / D)) : 0; };
-    const stuckDays = T && T.STUCK_DAYS ? T.STUCK_DAYS : 3; const DONE = T && T.DONE ? T.DONE : ['delivered', 'returned', 'lost', 'cancelled'];
+    const stuckDays = T && T.STUCK_DAYS ? T.STUCK_DAYS : 3; const DONE = T && T.DONE ? T.DONE : ['delivered', 'returned', 'lost', 'damaged', 'cancelled'];
     const O = new Map(arr(s.orders).map((o) => [String(o.id), o]));
     s.shipRows = L.map((r) => { const o = O.get(String(r.order_id)); const nm = T && T.nameOf ? T.nameOf(r.order_id) : null; const co = S && S.get ? S.get(r.company) : null; const done = !!r.finished_at || DONE.includes(r.stage);
       return { order: r.order_id, customer: (o && o.customer) || (nm && nm.name) || '', company: (co && co.name) || r.company || '', stage: r.stage || '', stageName: r.stage && S && S.stageName ? S.stageName(r.stage) : r.carrier_state || '',

@@ -1956,6 +1956,9 @@
         // Safwat 14 Dec (docs/superpowers/plans/2026-12-14-perms-review.md decision 4; 0254): «عربون عميل» = the order's deposit and its deposit here, one write
         if (f.benKind === 'customer') fields.push(U.TextInput({ id: 'f-order', label: 'رقم الأوردر', required: true, value: f.orderNo || '', error: errs.orderNo, inputmode: 'numeric', placeholder: 'مثلًا 184273', onInput: (v) => { f.orderNo = v; } }),
           U.InlineNote({ children: 'المبلغ بيبقى عربون الأوردر ده كمان — ولو الأوردر عليه إيداع عربون قبل كده بيتعدّل هو بدل ما يتكرر.' }));
+        // Safwat 14 Dec (0255): «إعلانات» = the money goes to (or comes back from) an ad platform — the account move alone; the
+        // «الإعلانات» expense stays Meta's own numbers, so no expense is made here (it would count twice)
+        if (f.benKind === 'ads') fields.push(U.Select({ id: 'f-benname', label: 'المنصة', required: true, options: adPlatforms().map((n) => ({ value: n, label: n })), value: f.benName, error: errs.benName, placeholder: 'اختار المنصة', onChange: (v) => { f.benName = v; redraw(); } }));
         if (f.benKind === 'other') fields.push(U.TextInput({ id: 'f-benname', label: dep ? 'اسم المصدر' : 'اسم المستفيد', required: true, value: f.benName, error: errs.benName, maxlength: 80, placeholder: 'اكتب الاسم', onInput: (v) => { f.benName = v; } }));
         if (asVendorMove()) {
           fields.push(U.Select({ id: 'f-type', label: 'النوع', required: true, options: typeOpts, value: f.type, error: errs.type, onChange: (v) => { f.type = v; if (v !== 'أخرى') f.otherName = ''; redraw(); } }));

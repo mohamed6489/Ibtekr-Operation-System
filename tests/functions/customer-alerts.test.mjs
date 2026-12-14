@@ -14,7 +14,7 @@ const ent = (id, order, x = {}) => ({ id, name: 'منى أحمد', ref: String(o
 const NOW = '2026-12-05T08:00:00.000Z';
 
 test('the element «العملاء»: two alert types (main / sub order status — events, the customer\'s) beside the reports\' data types', () => {
-  assert.deepEqual(C.alertTypes('customers').map((t) => [t.id, t.kind, t.customer === true]), [['order_status', 'event', true], ['sub_status', 'event', true]]);
+  assert.deepEqual(C.alertTypes('customers').map((t) => [t.id, t.kind, t.customer === true]), [['order_new', 'event', true], ['order_status', 'event', true], ['sub_status', 'event', true]]);
   assert.ok(C.alertElements().some((e) => e.id === 'customers'));
   assert.ok(!C.reportTypes('customers').some((t) => t.alert), 'the alert types are not a report\'s data types');
   assert.equal(C.customerRule(RULE), true);

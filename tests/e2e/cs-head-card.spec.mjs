@@ -5,10 +5,11 @@ import { installSupabaseMock, LIVE, DEV_PW } from './supabase-mock.mjs';
 // dropdown (its menu was cream on cream in the green head), the rows labelled, the actions on their own line; (2) a new-messages alert in
 // the bell shows the last message, old / new customer and his short facts — read on the page from customer service's own data.
 const ADMIN = 'admin.dev@ibtekr.local'; const ADMIN_ID = '00000000-0000-4000-8000-000000000001';
-const CONV = 'd1000000-0000-4000-8000-000000000001'; const COMMENT = 'd1000000-0000-4000-8000-000000000004';
+const CONV = 'd1000000-0000-4000-8000-000000000001'; const COMMENT = 'd1000000-0000-4000-8000-000000000004'; const MAKER_CONV = 'd1000000-0000-4000-8000-000000000002';
 const M1 = '00000000-0000-4000-8000-0000000006a1'; const S1 = '00000000-0000-4000-8000-0000000006a2';
 const TREE = { sections: [{ id: M1, parent_id: null, name: 'الرسايل', sort: 0 }, { id: S1, parent_id: M1, name: 'رسايل العملاء', sort: 0 }],
-  rules: [{ id: 'rm', section_id: S1, name: 'رسايل عملاء جديدة', element: 'messages', type: 'customers', state: 'new', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin', 'cs'] }] };
+  rules: [{ id: 'rm', section_id: S1, name: 'رسايل عملاء جديدة', element: 'messages', type: 'customers', state: 'new', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin', 'cs'] },
+    { id: 'rv', section_id: S1, name: 'رسايل مبتكرين جديدة', element: 'messages', type: 'vendors', state: 'new', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'] }] };
 const iso = (min) => new Date(Date.now() - min * 60000).toISOString();
 let mock = null; let pageErrors = [];
 test.beforeEach(async ({ page }) => {
@@ -17,7 +18,8 @@ test.beforeEach(async ({ page }) => {
   mock = await installSupabaseMock(page, { notifTree: JSON.parse(JSON.stringify(TREE)) });
   mock.alerts = [
     { id: 901, at: iso(3), kind: 'rule:messages.customers', title: 'رسايل عملاء جديدة', body: 'عميل · 2 رسالة جديدة · whatsapp', role_id: null, user_id: ADMIN_ID, entity: 'cs/' + CONV, entity_id: 'cin:1', read_at: null, rule_id: 'rm', section_id: S1, hide_at: null, meta: { g: 'customer', gid: CONV, gname: 'عميل' } },
-    { id: 902, at: iso(9), kind: 'rule:messages.customers', title: 'رسايل عملاء جديدة', body: 'Noha H · 1 رسالة جديدة · facebook', role_id: null, user_id: ADMIN_ID, entity: 'cs/' + COMMENT, entity_id: 'cin:2', read_at: null, rule_id: 'rm', section_id: S1, hide_at: null, meta: { g: 'customer', gid: COMMENT, gname: 'Noha H' } }];
+    { id: 902, at: iso(9), kind: 'rule:messages.customers', title: 'رسايل عملاء جديدة', body: 'Noha H · 1 رسالة جديدة · facebook', role_id: null, user_id: ADMIN_ID, entity: 'cs/' + COMMENT, entity_id: 'cin:2', read_at: null, rule_id: 'rm', section_id: S1, hide_at: null, meta: { g: 'customer', gid: COMMENT, gname: 'Noha H' } },
+    { id: 903, at: iso(5), kind: 'rule:messages.vendors', title: 'رسايل مبتكرين جديدة', body: 'مبتكر · 1 رسالة جديدة · whatsapp', role_id: null, user_id: ADMIN_ID, entity: 'cs/' + MAKER_CONV, entity_id: 'cin:3', read_at: null, rule_id: 'rv', section_id: S1, hide_at: null, meta: { g: 'customer', gid: MAKER_CONV, gname: 'مبتكر' } }];
 });
 test.afterEach(() => { if (LIVE) return; expect(pageErrors).toEqual([]); expect(mock.unhandled).toEqual([]); });
 async function signIn(page, hash) {
@@ -75,4 +77,25 @@ test('the alert popup: the conversation as a chat — the reply box under the me
   await expect(log.locator('[data-ap-msg=out]').last()).toContainText('هنراجع مع المبتكر ونرد عليك حالًا');
   await expect(m.locator('#ap-reply')).toHaveValue('');
   await expect.poll(() => mock.csWrites.some((w) => w.table === 'cs_messages' && w.op === 'insert' && w.kind === 'out')).toBe(true);
+});
+
+// Safwat 14 Dec (decision 4): «تنبيهات رسايل … للمبتكرين يبان اسم المبتكر و حالة اوردراته و حسابه زي نبذه عنوا و الرسالة اللي باعتها»
+test('the bell: a maker\'s message shows his name, account status, his orders and his account in short — and the popup opens his late orders', async ({ page }) => {
+  await signIn(page, 'dashboard');
+  await page.waitForFunction(() => window.IBMakerMoney && window.IBVendors && window.IBVendors.statsOf);
+  await page.locator('.notif-btn').click();
+  const card = page.locator('.menu.notif [data-ntf-conv="' + MAKER_CONV + '"]'); await expect(card).toBeVisible();
+  await expect(card.locator('[data-ntf-name]')).toHaveText('Art Craft'); // his name from the makers' page, not «مبتكر»
+  await expect(card.locator('[data-ntf-kind]')).toHaveText('مبتكر');
+  await expect(card.locator('[data-ntf-mstatus]')).toHaveText('نشط');
+  await expect(card.locator('[data-ntf-maker-pic]')).toBeVisible();
+  await expect(card.locator('[data-ntf-orders]')).toContainText('الأوردرات');
+  await expect(card.locator('[data-ntf-acct]')).toContainText('الصافي');
+  await expect(card).not.toContainText(/01\d{9}/); // never a phone
+  await card.click();
+  const m = page.locator('.modal').last();
+  await expect(m.locator('[data-ap-chat-log]')).toBeVisible();
+  await expect(m.locator('[data-ap-act=maker]')).toBeVisible();
+  await m.locator('[data-ap-act=maker-late]').click();
+  await expect(m.locator('[data-ap-late], .ap-note').first()).toBeVisible();
 });

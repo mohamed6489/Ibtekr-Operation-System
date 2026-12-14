@@ -62,3 +62,21 @@ The old «رد على العميل» screen is gone. «افتح المحادثة
 The assistant's draft (a late conversation) is in the box. Nothing goes out but by «ابعت» / Enter.
 
 **Any new popup that shows a conversation uses `chatEl`.**
+
+## Decision 4 — a maker's message alert: his brief (Safwat 14 Dec)
+
+> «عايز تعمل حاجة شبه تبنيهات رسايل العملاء بس للمبتكرين يبان اسم المبتكر و حالة اوردراته و حسابه زي نبذه عنوا و الرسالة اللي باعتها» — then «ابدء» on the plan.
+
+**The bell's card** for a conversation on a makers' number (`seg = 'vendors'`) shows:
+- the maker's photo (or his first letter), his real name from the makers' page, «مبتكر», his account status and his follow-up label, the channel;
+- «الأوردرات»: open · late · about to be late · completed — `IBVendors.statsOf(id)` (the makers' page's own derivation, one maker);
+- «الحساب»: his net now and a pending withdrawal — `window.IBMakerMoney(id)` (block 28: the accounts page's own number). It is `null` for a member the accounts page is barred to, so the row is not shown;
+- his last message.
+
+A number that is not a registered maker reads «رقم مش متسجّل» with no rows.
+
+**The popup** shows the same card above the chat, plus «أوردراته المتأخرة» (the late alert's own sub-order cards — `lateSec`) and «افتح ملف المبتكر».
+
+**What is read, and from where.** Everything is read when the bell draws, from the member's own data. Nothing goes into `alerts.meta`. No phone. No migration, no server change.
+
+**Block 28** (edited by this decision): `window.IBMakerMoney`.

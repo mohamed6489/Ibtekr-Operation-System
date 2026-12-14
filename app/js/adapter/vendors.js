@@ -1027,10 +1027,13 @@
   function loadEvents(id) { revealed.delete(String(id)); return fetchEvents(id); }
 
   // ---------- stats: block 28's per-vendor numbers from the loaded orders ----------
-  function stats() {
-    const out = {}; const OA = window.OrdersApp; const rows = OA && OA.query ? OA.query({}, 10000).rows : [];
-    const d = window.IBOrders && window.IBOrders.data ? window.IBOrders.data() : null; const full = new Map(((d && d.orders) || []).map((o) => [String(o.id), o]));
-    for (const v of vendors.values()) {
+  const statsSrc = () => { const OA = window.OrdersApp; const rows = OA && OA.query ? OA.query({}, 10000).rows : [];
+    const d = window.IBOrders && window.IBOrders.data ? window.IBOrders.data() : null; return { rows, full: new Map(((d && d.orders) || []).map((o) => [String(o.id), o])) }; };
+  function stats() { const out = {}; const { rows, full } = statsSrc(); for (const v of vendors.values()) out[v.id] = statsFor(v, rows, full); return out; }
+  // Safwat 14 Dec (cs-head-card decision 4): one maker's numbers for his message alert's card — the same derivation, one maker
+  function statsOf(id) { const v = vendors.get(String(id)); if (!v) return null; const { rows, full } = statsSrc(); return statsFor(v, rows, full); }
+  function statsFor(v, rows, full) {
+    {
       const mine = []; let noRate = 0; const by = Object.fromEntries(['c', 'p', 'r', 'x', 'f'].map((k) => [k, { n: 0, sales: 0, earned: 0 }]));
       for (const r of rows) {
         // decision 4 (phase 3.2): a sub with its store's uuid belongs to whoever owned the store's brand on the order's date; a sub without
@@ -1050,12 +1053,11 @@
       const open = mine.filter((r) => kindOf(r.status) === 'p');
       const earned = r2(by.c.earned);
       const firstDay = mine.reduce((m, r) => { const o = full.get(String(r.id)); const d = o && o.date ? String(o.date).slice(0, 10) : ''; return d && (!m || d < m) ? d : m; }, '');
-      out[v.id] = { since: v.joinedSite || firstDay || null, sinceFrom: v.joinedSite ? 'site' : firstDay ? 'order' : null, orders: mine, open: open.length, late: open.filter((r) => r.delivery !== 'ok').length, lastAge: mine.length ? Math.min(...mine.map((r) => Number(r.ageDays) || 0)) : null,
+      return { since: v.joinedSite || firstDay || null, sinceFrom: v.joinedSite ? 'site' : firstDay ? 'order' : null, orders: mine, open: open.length, late: open.filter((r) => r.delivery !== 'ok').length, lateOnly: open.filter((r) => r.delivery === 'late').length, risk: open.filter((r) => r.delivery === 'risk').length, done: by.c.n, lastAge: mine.length ? Math.min(...mine.map((r) => Number(r.ageDays) || 0)) : null,
         sales: r2(by.c.sales), earned, ibtekrShare: r2(by.c.sales - by.c.earned), pending: r2(by.p.earned), pendingSales: r2(by.p.sales), noRate,
         openingBalance: v.openingBalance, balance: r2(v.openingBalance + earned), deposits: 0, transport: { total: 0, trips: 0, last: null }, tickets: window.IBTickets && window.IBTickets.forVendor ? window.IBTickets.forVendor(v.id) : [], seed: null, // phase 8: the open tickets on the maker
         byStatus: Object.fromEntries(Object.keys(by).map((k) => [k, [by[k].n, r2(by[k].sales), r2(by[k].earned)]])) };
     }
-    return out;
   }
 
   // owner, 27 Oct (plan 3.4 decision 10): «مزامنة دلوقتي» — woo-sync `vendors` at once (the function admits an admin for a pull),
@@ -1160,5 +1162,5 @@
     setPhoto, photoUrl, canPhoto, // phase 13 decision 51
     createStore, canStore, STORE_MSG, brandSite, deleteVendor,
     labels, labelName, labelsReady, canLabel, canAddLabel, canManageLabels, setLabel, addLabel, renameLabel, deleteLabel, LABEL_MSG, LABEL_NOTE_MAX: NOTE_MAX, LABEL_NAME }; // 0178 // the owner, 11 Nov: the maker's store on the site (woo-sync vendor_store)
-  window.IBVendors = { load, state: () => st, data, clear, store, loadEvents, events, loadMakersLog, makersLog: () => makersLog, setContract, contractUrl, setPhoto, photoUrl, PHOTO_BUCKET, stats, toVendor, toBrand, lineShare, rateAt, rateFor, storeOwnerAt, safeName, norm, today, MESSAGES, BUCKET, SYNC_FIELDS, toEvent, categories };
+  window.IBVendors = { load, state: () => st, data, clear, store, loadEvents, events, loadMakersLog, makersLog: () => makersLog, setContract, contractUrl, setPhoto, photoUrl, PHOTO_BUCKET, stats, statsOf, toVendor, toBrand, lineShare, rateAt, rateFor, storeOwnerAt, safeName, norm, today, MESSAGES, BUCKET, SYNC_FIELDS, toEvent, categories };
 })();

@@ -63,7 +63,36 @@
       h('div', { class: 'bs-cap t-small sub' }, tx('آخر اللي اتبعت', 'What was sent lately')), log],
       null, { sub: tx('إيه اللي المخ الخارجي يقدر يشوفه — وإيه اللي عمره ما بيطلع', 'What an outside AI can see — and what never leaves'), th: false, cols: false });
     c.setAttribute('data-brain-share', '');
-    return c;
+    const isAdmin = !!(window.IBDirectory && window.IBDirectory.me && (window.IBDirectory.me() || {}).role_id === 'admin');
+    return isAdmin && window.IBBrainWords && window.IBBrainLearn ? h('div', { class: 'bs-pair' }, c, wordsCard(redraw)) : c;
+  }
+
+  // ---- «اللي اتعلّمه المساعدين» (Safwat 15 Dec — 2026-12-15-assistants-consent-learning.md decision 5): what the members taught by
+  // picking «قصدك: …؟», what two of them read differently and what nobody picked — the admin keeps, gives a meaning or takes it off
+  const WORDS = { rows: null, loading: false };
+  const ST_NAME = { learned: tx('اتعلّمه', 'Learned'), review: tx('مستني قرارك', 'Needs your decision'), dismissed: tx('اتشال', 'Removed') };
+  function wordsCard(redraw) {
+    const BW = window.IBBrainWords; const LN = window.IBBrainLearn;
+    const again = () => { WORDS.rows = null; if (typeof redraw === 'function') redraw(); };
+    if (WORDS.rows === null && !WORDS.loading) { WORDS.loading = true; BW.list().then((r) => { WORDS.loading = false; WORDS.rows = (r || []).filter((x) => x.aud === 'assistants'); if (typeof redraw === 'function') redraw(); }); }
+    const decide = async (row, status, meaning) => { const r = await BW.decide(row.id, status, meaning); if (!r.ok) { K.toast(r.message || tx('ماقدرتش أحفظ', 'Could not save'), 'error'); return; } K.toast(status === 'learned' ? tx('اتحفظ المعنى', 'Saved') : tx('اتشال', 'Removed'), 'success'); again(); };
+    const row = (x) => {
+      const sel = h('select', { class: 'input', 'aria-label': tx('المعنى', 'Meaning'), 'data-bw-meaning': String(x.id) },
+        [h('option', { value: '' }, tx('— اختار المعنى —', '— Pick the meaning —'))].concat(LN.MEANINGS.map((m) => h('option', { value: m.text, selected: m.text === x.meaning }, m.text))));
+      const others = Array.isArray(x.others) && x.others.length ? h('small', { class: 'help' }, tx('اتختار كمان: ', 'Also picked: ') + x.others.join(' · ')) : null;
+      return h('li', { class: 'bw-row', 'data-bw-row': x.status },
+        h('div', { class: 'bw-say' }, h('b', null, h('bdi', null, '«' + x.phrase + '»')), h('span', { class: 'tg sm' + (x.status === 'review' ? ' warn' : '') }, ST_NAME[x.status] || x.status), others),
+        x.status === 'dismissed' ? null : h('div', { class: 'bw-act' }, sel,
+          U.Button({ size: 'sm', type: 'primary', label: tx('احفظ المعنى', 'Save the meaning'), attrs: { 'data-bw-save': String(x.id) }, onClick: () => { if (!sel.value) { K.toast(tx('اختار المعنى الأول', 'Pick the meaning first'), 'error'); return; } decide(x, 'learned', sel.value); } }),
+          U.Button({ size: 'sm', type: 'text', label: tx('شيله', 'Remove'), attrs: { 'data-bw-drop': String(x.id) }, onClick: () => decide(x, 'dismissed') })));
+    };
+    const rows = (WORDS.rows || []).filter((x) => x.status !== 'dismissed').sort((a, b) => (a.status === 'review' ? 0 : 1) - (b.status === 'review' ? 0 : 1));
+    const body = WORDS.rows === null ? h('p', { class: 't-small sub' }, tx('بنحمّل…', 'Loading…'))
+      : rows.length ? h('ul', { class: 'bw-list', 'data-bw-list': '' }, rows.map(row)) : h('p', { class: 't-small sub', 'data-bw-list': 'none' }, tx('لسه المساعدين ماتعلّموش كلام جديد.', 'The assistants have not learned new words yet.'));
+    const c = K.Section(tx('اللي اتعلّمه المساعدين', 'What the assistants learned'), [
+      h('p', { class: 't-small sub' }, tx('لما المساعد مايفهمش جملة بيسأل «قصدك: …؟» — اختيار العضو بيتحفظ على طول، واللي اتنين اختاروا له معنيين مختلفين أو محدش اختار له معنى بيستنى قرارك هنا. الجملة بتتحفظ من غير أرقام.', 'When an assistant does not understand a sentence it asks «Did you mean …?» — the member’s pick is kept at once; what two members read differently, or nobody picked, waits for you here. Kept without digits.')),
+      body], null, { sub: tx('الكلام الجديد ومعناه', 'New words and their meaning'), th: false, cols: false });
+    c.setAttribute('data-brain-words', ''); return c;
   }
 
   window.IBBrainShare = { KINDS, NEVER, SENSITIVE, YES, NO, clean, names, split, consentAsk, card, refresh: () => { LOG.rows = null; } };

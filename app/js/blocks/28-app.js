@@ -1480,7 +1480,25 @@
     if (FH && FH.requestRun && RQx && got.type === 'unknown' && RQx.detect(t)) { const pre = RQx.preOf(t);
       ai.msgs.push(RQx.complete(pre) ? aiRequestMsg(FH.requestRun(pre)) : { role: 'ai', text: 'املا البيانات دي من اللينك ده — اختار نوع الطلب والعنصر، وأنا أسألك الباقي خطوة خطوة.', rqAsk: pre }); sys(); aiDraw(); return; }
     if (got.type !== 'unknown') { aiExec(got); sys(); aiDraw(); return; }
+    // Safwat 15 Dec (2026-12-15-assistants-consent-learning.md decision 3): what the engine did not take, read again with what the
+    // assistants learned and the auto-reply's dictionary; still nothing = «قصدك: …؟» (the pick is learned), else the outside AI
+    const LN = window.IBBrainLearn; const BW = window.IBBrainWords;
+    if (LN && BW && !(o && o.out) && !(window.IBBrain && window.IBBrain.thinks && window.IBBrain.thinks(t))) { // a why / an opinion / writing stays the outside AI's
+      const w = BW.data(); const t2 = LN.rewrite(t, w);
+      const g2 = t2 ? (window.IBBrain ? window.IBBrain.understand(t2, aiCtx()) : C.parseCommand(t2, aiCtx())) : null;
+      if (g2 && g2.type !== 'unknown') { aiExec(g2); sys(); aiDraw(); return; }
+      const opts = LN.suggest(t, w);
+      if (opts.length) { ai.msgs.push({ role: 'ai', text: '', sys: true, ask: LN.askOf(opts), mean: { text: t } }); aiDraw(); return; }
+      BW.miss(t);
+    }
     aiConsent(t);
+  }
+  // decision 3: the member's pick on «قصدك: …؟» — the meaning is learned and asked as said; «لأ، حاجة تانية» = the outside AI
+  function aiMeanPick(m, pick) {
+    const x = m.mean; if (!x) return; m.mean = null; const LN = window.IBBrainLearn; const BW = window.IBBrainWords;
+    if (pick === LN.OTHER) { if (BW) BW.miss(x.text); ai.msgs.push({ role: 'user', text: pick }); aiConsent(x.text); aiDraw(); return; }
+    if (BW) BW.teach(x.text, pick);
+    aiRun(pick, { out: true });
   }
   const aiBrains = () => (window.IBSettings && window.IBSettings.textBrains ? window.IBSettings.textBrains('assistant') : []); // the header assistant's own companies (the server lists them)
   async function aiConsent(t) {
@@ -1544,7 +1562,7 @@
       if (m.pick) kids.push(m.pick.done ? h('p', { class: 'ai-done t-small' }, m.pick.done) : h('div', { class: 'ai-actions ai-pick', 'data-ai-pick': '' }, m.pick.options.map((x, i) => Button({ size: 'sm', label: x, attrs: { 'data-i18n-off': '' }, onClick: () => { m.pick.done = x; aiRun(m.pick.texts[i]); } }))));
       if (m.forms && m.forms.length && !m.live) kids.push(h('div', { class: 'ai-actions ai-forms' }, m.forms.map((a) => h('a', { href: '#', class: 'ai-form-link', 'data-ai-open': a.name === 'plan_categories' ? 'category_plan' : a.name === 'plan_requests' ? 'request_plan' : (a.input && a.input.form) || '',
         onClick: (e) => { e.preventDefault(); aiOpenLink(a); } }, Icon('plus', 'sm'), a.name === 'plan_categories' ? 'راجع الأقسام (' + ((a.input && a.input.items) || []).length + ') ↗' : a.name === 'plan_requests' ? 'راجع الطلبات (' + ((a.input && a.input.items) || []).length + ') ↗' : 'افتح بوب أب «' + aiFormLabel(a) + '» ↗'))));
-      if (m.ask && !m.live && window.IBChatAsk) kids.push(window.IBChatAsk.card(m.ask, { key: 'hdr:' + ai.msgs.indexOf(m), used: m !== ai.msgs.filter((x) => x.ask).slice(-1)[0], onSend: (t) => (m.consent ? aiConsentPick(m, t) : aiRun(t, m.brain ? { brain: m.brain } : null)) }));
+      if (m.ask && !m.live && window.IBChatAsk) kids.push(window.IBChatAsk.card(m.ask, { key: 'hdr:' + ai.msgs.indexOf(m), used: m !== ai.msgs.filter((x) => x.ask).slice(-1)[0], onSend: (t) => (m.consent ? aiConsentPick(m, t) : m.mean ? aiMeanPick(m, t) : aiRun(t, m.brain ? { brain: m.brain } : null)) }));
       if (m.files && m.files.length && !m.live) kids.push(h('div', { class: 'ai-actions ai-forms' }, m.files.map((a) => h('a', { href: '#', class: 'ai-form-link', 'data-ai-file': (a.input && a.input.source) || '',
         onClick: (e) => { e.preventDefault(); aiFile(a); } }, Icon('download', 'sm'), 'تنزيل «' + String((a.input && a.input.name) || 'الملف') + '»'))));
       if (m.report && m.report.length && !m.live) kids.push(h('div', { class: 'ai-actions' }, Button({ size: 'sm', icon: 'file', label: 'تفاصيل', attrs: { 'data-ai-details': '' }, onClick: () => aiReport(m) }),

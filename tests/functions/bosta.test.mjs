@@ -241,10 +241,29 @@ test('moneyOf (shipping plan task 5): Bosta\'s own cod and shipmentFees of a del
   assert.equal(B.moneyOf(null), null);
 });
 
-// shipping plan task 7 (decision 14; Safwat 14 Dec «ابنيها على businessLocationId»): the return address edit = the business location's
-// id under returnAddress — the shape Bosta reads it back with (bosta_probe, 14 Dec); anything not a location id → null
-test('the return address edit: { returnAddress: { businessLocationId } } for a Bosta location id only', () => {
-  assert.deepEqual(B.returnBodyOf('64ab12_WH-1'), { returnAddress: { businessLocationId: '64ab12_WH-1' } });
-  for (const bad of ['', 'a b', 'x'.repeat(41), '<x>', null, undefined, 12, { id: 'WH1' }]) assert.equal(B.returnBodyOf(bad), null, String(bad));
-  assert.equal(B.LOCATION_RE.test('WH1'), true);
+// the shipping plan's task 7 (decision 14): the return address on the waybill — the location's id only, read back after the edit
+test('returnBodyOf / returnOf: the edit is the location id; the delivery\'s return location and whether Bosta finished it', async () => {
+  const { returnBodyOf, returnOf } = await import('../../supabase/functions/_shared/bosta.js');
+  assert.deepEqual(returnBodyOf('WH1'), { returnAddress: { businessLocationId: 'WH1' } });
+  assert.equal(returnBodyOf('a b'), null); assert.equal(returnBodyOf(''), null); assert.equal(returnBodyOf(5), null);
+  assert.deepEqual(returnOf({ data: { state: { value: 'Pickup requested' }, returnAddress: { businessLocationId: 'L1', firstLine: 'x' } } }), { location: 'L1', done: false });
+  assert.deepEqual(returnOf({ data: { state: { value: 'Delivered' } } }), { location: null, done: true });
+  assert.equal(returnOf({}), null);
+});
+test('returnStep: same → no write; edit then read back; refused / done / gone / ignored / bad key', async () => {
+  const { returnStep } = await import('../../supabase/functions/_shared/bosta.js');
+  const run = async (before, putReply, after = before, word = 'Pickup requested') => {
+    const calls = []; let n = 0;
+    const get = async () => { n += 1; return { status: 200, body: { data: { state: { value: word }, returnAddress: { businessLocationId: n === 1 ? before : after } } } }; };
+    const put = async (d, body) => { calls.push(body); return putReply; };
+    return { r: await returnStep('d1', 'WH1', get, put), calls };
+  };
+  let x = await run('WH1'); assert.deepEqual([x.r, x.calls.length], [{ result: 'same' }, 0]);
+  x = await run('OLD', { status: 200, body: { success: true } }, 'WH1'); assert.deepEqual([x.r, x.calls], [{ result: 'changed' }, [{ returnAddress: { businessLocationId: 'WH1' } }]]);
+  x = await run('OLD', { status: 200, body: { success: true } }, 'OLD'); assert.deepEqual(x.r, { result: 'refused', why: 'ignored' });
+  x = await run('OLD', { status: 400, body: { success: false, message: 'no' } }); assert.deepEqual(x.r, { result: 'refused', why: 'refused', message: 'no' });
+  x = await run('OLD', null, 'OLD', 'Delivered'); assert.deepEqual([x.r, x.calls.length], [{ result: 'refused', why: 'done' }, 0]);
+  x = await run('OLD', { status: 401, body: {} }); assert.deepEqual(x.r, { result: 'bad_key' });
+  assert.deepEqual(await returnStep('d1', 'WH1', async () => ({ status: 404, body: {} }), async () => { throw new Error('never'); }), { result: 'refused', why: 'gone' });
+  assert.deepEqual(await returnStep('d1', 'WH1', async () => { throw new Error('net'); }, async () => ({})), { result: 'refused', why: 'unreachable' });
 });

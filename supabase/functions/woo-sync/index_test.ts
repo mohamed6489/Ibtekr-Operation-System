@@ -3825,47 +3825,81 @@ Deno.test('bosta_awb: the orders\' and the pickups\' deliveries in one mass-awb 
   assertEquals((await call(deps, { action: 'bosta_awb', ids: [702] }, { jwt: 'jwt-ops' })).body, { error: 'no_delivery', missing: [702] });
 });
 
-// the shipping plan's task 7 (decision 14): «اطبع بوليصة» asks where returns go — each delivery's return address is set to a Bosta
-// pickup location (read · edit · read back) before the print; a refusal comes back with the order numbers and no PDF
-Deno.test('bosta_awb return_to: each delivery\'s return address set to the location first (read back), the same one not written; a refusal → 409 with the orders and no PDF', async () => {
+// the shipping plan's decision 25 (14 Dec): Bosta takes a normal delivery's return address at its creation only (the update's is «For
+// Exchange orders only» — live 184271: «returnAddress can't be updated»), so «عنوان المرتجع» goes with bosta_send / bosta_pickup and
+// the print never writes
+const RET_LOCS = { data: { list: [
+  { _id: 'WH1', locationName: 'المخزن', isDefault: true, address: { city: { name: 'Giza' }, district: { _id: 'dst1' }, firstLine: 'طلعت عبد الدايم - فيصل', buildingNumber: '10' } },
+  { _id: 'ZAAN', locationName: 'Zaan', address: { city: { name: 'Cairo' }, district: { _id: 'dZ' }, firstLine: 'شارع النزهة الكبير' } },
+  { _id: 'BARE', locationName: 'من غير منطقة', address: { city: { name: 'Cairo' }, firstLine: 'شارع من غير منطقة' } }] } };
+Deno.test('bosta_send return_to: the location\'s address in the create body (the spec\'s shape), read back after; a location Bosta does not list / a half address sends nothing', async () => {
   const KEY = 'bk_' + 'x'.repeat(30);
-  const orders = [701, 702, 703, 704].map((id) => ({ id, number: String(id), status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'أ', total: 1, deposit: 0, bosta_delivery: 'd' + id, deleted_at: null, raw: {} }));
-  const ret: Record<string, string> = { d701: 'OLD', d702: 'WH1', d703: 'OLD', d704: 'OLD' };
-  const state: Record<string, string> = { d701: 'Pickup requested', d702: 'Pickup requested', d703: 'Picked up', d704: 'Delivered' };
-  const get = (c: any) => { const d = c.path.split('/').pop(); return { status: 200, body: { success: true, data: { _id: d, state: { code: 10, value: state[d] }, returnAddress: { businessLocationId: ret[d], firstLine: 'x' } } } }; };
-  const put = (c: any) => { const d = c.path.split('/').pop(); if (d === 'd703') return { status: 400, body: { success: false, message: 'Delivery can not be updated' } }; ret[d] = c.body.returnAddress.businessLocationId; return { status: 200, body: { success: true } }; };
-  const routes: any = { 'GET /api/v2/deliveries/mass-awb': { status: 200, body: { data: 'JVBERi0xLjQKJ' } },
-    'GET /api/v2/pickup-locations': { status: 200, body: { data: { list: [{ _id: 'WH1', locationName: 'المخزن', address: {} }, { _id: 'OLD', locationName: 'قديم', address: {} }] } } } };
-  for (const id of [701, 702, 703, 704]) { routes['GET /api/v2/deliveries/business/d' + id] = get; routes['PUT /api/v2/deliveries/business/d' + id] = put; }
-  const { db, woo, deps } = setup({ seed: { orders }, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) }, routes });
-  assertEquals((await call(deps, { action: 'bosta_awb', ids: [701], return_to: 'WH1' })).res.status, 401, 'never the sync secret');
-  assertEquals((await call(deps, { action: 'bosta_awb', ids: [701], return_to: 'a b' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'return_to' });
-  assertEquals((await call(deps, { action: 'bosta_awb', ids: [701], return_to: 'NOPE' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'return_to' }, 'a location Bosta does not list');
-  assertEquals(woo.calls.filter((c) => c.method === 'PUT').length, 0);
-  // all fine: 701 changed, 702 on it already (no write)
-  let r = await call(deps, { action: 'bosta_awb', ids: [701, 702], return_to: 'WH1' }, { jwt: 'jwt-ops' });
-  assertEquals(r.res.status, 200);
-  assertEquals([r.body.pdf, r.body.returned], ['JVBERi0xLjQKJ', { changed: 1, same: 1, refused: 0 }]);
-  const puts = woo.calls.filter((c) => c.method === 'PUT');
-  assertEquals(puts.map((c) => [c.path, c.body]), [['/api/v2/deliveries/business/d701', { returnAddress: { businessLocationId: 'WH1' } }]], 'the location id only, and 702 not written');
-  assertEquals(puts[0].headers.authorization, KEY);
-  // 703 refused by Bosta, 704 delivered (never written) → 409, the orders and why, no PDF
-  const before = woo.calls.length;
-  r = await call(deps, { action: 'bosta_awb', ids: [703, 704], return_to: 'WH1' }, { jwt: 'jwt-ops' });
-  assertEquals(r.res.status, 409);
-  assertEquals([r.body.error, r.body.refused], ['return_refused', [{ order: 703, why: 'refused', message: 'Delivery can not be updated' }, { order: 704, why: 'done' }]]);
-  assertEquals(woo.calls.slice(before).filter((c) => c.path === '/api/v2/deliveries/mass-awb').length, 0, 'no print until the member says «اطبع زي ما هي»');
-  assertEquals(woo.calls.slice(before).filter((c) => c.method === 'PUT').map((c) => c.path), ['/api/v2/deliveries/business/d703']);
-  // Bosta answers ok but keeps the old location → ignored (a refusal)
-  routes['PUT /api/v2/deliveries/business/d701'] = { status: 200, body: { success: true } };
-  r = await call(deps, { action: 'bosta_awb', ids: [701], return_to: 'OLD' }, { jwt: 'jwt-ops' });
-  assertEquals([r.res.status, r.body.refused], [409, [{ order: 701, why: 'ignored' }]]);
-  // «اطبع زي ما هي»: no return_to → the print as before
-  r = await call(deps, { action: 'bosta_awb', ids: [703, 704] }, { jwt: 'jwt-ops' });
-  assertEquals([r.res.status, r.body.count], [200, 2]);
-  const logs = db.rows('woo_sync_log').filter((x: any) => x.action === 'bosta_return');
-  assertEquals(logs.map((x: any) => [x.result, x.detail.changed, x.detail.refused_orders]), [['ok', 1, []], ['error', 0, [703, 704]], ['error', 0, [701]]]);
-  assertEquals(JSON.stringify(logs).includes('Delivery can not'), false, 'Bosta\'s message is never logged');
+  const raw = { billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' } };
+  const orders = [521, 522, 523].map((id) => ({ id, number: String(id), status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'منى عادل', customer_state: 'EG-25', payment_method: 'cod', total: 500, deposit: 0, bosta_tracking: null, deleted_at: null, raw }));
+  let made = 0;
+  const routes: any = { 'GET /api/v2/pickup-locations': { status: 200, body: RET_LOCS },
+    'POST /api/v2/deliveries/bulk': () => ({ status: 200, body: { data: { createdDeliveriesIds: ['d' + (++made)], failedDeliveries: [] } } }),
+    'POST /api/v2/deliveries/woocommerce-data': (c: any) => ({ status: 200, body: { data: [{ _id: c.body.deliveriesIds[0], uniqueBusinessReference: 'x', trackingNumber: 7000 + made, state: { value: 'Pickup requested' } }] } }),
+    'GET /api/v2/deliveries/business/d1': { status: 200, body: { data: { state: { value: 'Pickup requested' }, returnAddress: { firstLine: 'طلعت عبد الدايم - فيصل', district: { _id: 'dst1' } } } } },
+    'GET /api/v2/deliveries/business/d2': { status: 200, body: { data: { state: { value: 'Pickup requested' }, returnAddress: { businessLocationId: 'OTHER', firstLine: 'غيره' } } } } };
+  const { db, woo, deps } = setup({ seed: { orders, woo_states: [{ code: 'EG-25', name: 'Giza' }] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  assertEquals((await call(deps, { action: 'bosta_send', ids: [521], return_to: 'WH1' })).res.status, 401, 'never the sync secret');
+  assertEquals((await call(deps, { action: 'bosta_send', ids: [521], return_to: 'a b' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'return_to' });
+  assertEquals((await call(deps, { action: 'bosta_send', ids: [521], return_to: 'NOPE' }, { jwt: 'jwt-ops' })).body, { error: 'bad_request', field: 'return_to' }, 'a location Bosta does not list');
+  const half = await call(deps, { action: 'bosta_send', ids: [521], return_to: 'BARE' }, { jwt: 'jwt-ops' });
+  assertEquals([half.res.status, half.body], [409, { error: 'no_return_address' }], 'no area — never a half address');
+  assertEquals(woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').length, 0, 'nothing sent before the address is sure');
+  const { res, body } = await call(deps, { action: 'bosta_send', ids: [521, 522], return_to: 'WH1' }, { jwt: 'jwt-ops' });
+  assertEquals(res.status, 200);
+  assertEquals(body.counts, { sent: 2, already: 0, failed: 0, ret_set: 1, ret_ignored: 1 });
+  assertEquals(body.results.map((x: any) => [x.id, x.result, x.ret]), [[521, 'ok', 'set'], [522, 'ok', 'ignored']], 'what Bosta kept is read back, never guessed');
+  const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0]);
+  assertEquals(sent.map((d: any) => d.returnAddress), [0, 1].map(() => ({ firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' })));
+  assertEquals(sent[0].dropOffAddress.firstLine, '12 شارع الهرم الرئيسي', 'the customer\'s address untouched');
+  assertEquals(woo.calls.filter((c) => c.method === 'PUT').length, 0, 'no edit — the address goes with the creation');
+  const log = db.rows('woo_sync_log').filter((r: any) => r.action === 'bosta_send').at(-1);
+  assertEquals([log.detail.ret_set, log.detail.ret_ignored, log.detail.return_to], [1, 1, true]);
+  assertEquals(JSON.stringify(db.rows('woo_sync_log')).includes('فيصل'), false, 'no address in the log');
+  // without return_to: Bosta's default, as before — no location read
+  const reads = woo.calls.filter((c) => c.path === '/api/v2/pickup-locations').length;
+  const plain = await call(deps, { action: 'bosta_send', ids: [523] }, { jwt: 'jwt-ops' });
+  assertEquals([plain.body.counts, plain.body.results[0].ret], [{ sent: 1, already: 0, failed: 0 }, undefined]);
+  assertEquals('returnAddress' in woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').at(-1)!.body.deliveries[0], false);
+  assertEquals(woo.calls.filter((c) => c.path === '/api/v2/pickup-locations').length, reads);
+});
+
+Deno.test('bosta_pickup return_to: the orders to their customers carry the return address, the warehouse waybills never; read back', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const raw = { billing: { first_name: 'منى', last_name: 'عادل', address_1: '12 شارع الهرم الرئيسي', phone: '01001234567', state: 'EG-25' } };
+  const orders = [{ id: 731, number: '731', status: 'جاري التنفيذ', placed_at: '2026-10-24T10:00:00Z', customer_name: 'منى عادل', customer_state: 'EG-25', payment_method: 'cod', total: 1200, deposit: 200, bosta_tracking: null, bosta_delivery: null, deleted_at: null, raw }];
+  const routes = { 'GET /api/v2/pickup-locations': { status: 200, body: RET_LOCS },
+    'POST /api/v2/deliveries/bulk': { status: 200, body: { data: { createdDeliveriesIds: ['dP1'], failedDeliveries: [] } } },
+    'POST /api/v2/deliveries/woocommerce-data': { status: 200, body: { data: [{ _id: 'dP1', trackingNumber: 7055, state: { value: 'Created' } }] } },
+    'GET /api/v2/deliveries/business/dP1': { status: 200, body: { data: { state: { value: 'Created' }, returnAddress: { businessLocationId: 'WH1' } } } },
+    'POST /api/v0/pickups': { status: 200, body: { success: true, message: { _id: 'PK9' } } } };
+  const { woo, deps } = setup({ seed: { orders, woo_states: [{ code: 'EG-25', name: 'Giza' }] }, routes, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) } });
+  const input = { action: 'bosta_pickup', location: 'ZAAN', date: '2026-10-26', slot: '10:00 to 13:00', receiver: 'محمد هشام', phone: '01102189189', warehouse: [{ note: '1001', parcels: 1 }], orders: '731', return_to: 'WH1' };
+  assertEquals((await call(deps, { ...input, return_to: 'BARE' }, { jwt: 'jwt-ops' })).body, { error: 'no_return_address' });
+  assertEquals(woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').length, 0);
+  const { body } = await call(deps, input, { jwt: 'jwt-ops' });
+  assertEquals(body.result, 'ok');
+  assertEquals(body.deliveries.map((d: any) => [d.kind, d.ret ?? null]), [['warehouse', null], ['order', 'set']]);
+  const sent = woo.calls.filter((c) => c.path === '/api/v2/deliveries/bulk').map((c) => c.body.deliveries[0]);
+  assertEquals(['returnAddress' in sent[0], sent[1].returnAddress], [false, { firstLine: 'طلعت عبد الدايم - فيصل', secondLine: '', city: 'Giza', districtId: 'dst1', buildingNumber: '10' }]);
+  // warehouse rows only: return_to not needed, never checked
+  const only = await call(deps, { ...input, orders: '', return_to: 'NOPE' }, { jwt: 'jwt-ops' });
+  assertEquals(only.body.result, 'ok');
+});
+
+Deno.test('bosta_awb never writes on Bosta: a return_to is not read — the print only', async () => {
+  const KEY = 'bk_' + 'x'.repeat(30);
+  const orders = [{ id: 741, number: '741', status: 'جاري التنفيذ', placed_at: '2026-11-18T10:00:00Z', customer_name: 'أ', total: 1, deposit: 0, bosta_delivery: 'd741', deleted_at: null, raw: {} }];
+  const { db, woo, deps } = setup({ seed: { orders }, rpc: { app_secret_get: ({ p_name }: any) => (p_name === 'bosta' ? JSON.stringify({ key: KEY }) : null) },
+    routes: { 'GET /api/v2/deliveries/mass-awb': { status: 200, body: { data: 'JVBERi0xLjQKJ' } }, 'GET /api/v2/pickup-locations': { status: 200, body: RET_LOCS } } });
+  const r = await call(deps, { action: 'bosta_awb', ids: [741], return_to: 'WH1' }, { jwt: 'jwt-ops' });
+  assertEquals([r.res.status, r.body.pdf, r.body.returned], [200, 'JVBERi0xLjQKJ', undefined]);
+  assertEquals(woo.calls.map((c) => [c.method, c.path]), [['GET', '/api/v2/deliveries/mass-awb']]);
+  assertEquals(db.rows('woo_sync_log').filter((x: any) => x.action === 'bosta_return').length, 0);
 });
 
 Deno.test('bosta_pickup (0145): several warehouse waybills (cash 0, a note each) + orders straight to their customers from the maker, one courier visit; the row keeps every waybill', async () => {

@@ -98,10 +98,10 @@
       // «حالة الشحن» (Safwat 13 Dec — docs/superpowers/plans/2026-12-07-shipping-tracking.md decision 21): the order's shipment stage
       // (order_tracking — the «التتبع» tab's own stages, Bosta and the manual companies), and «متأخر / مشكلة» = a failed attempt or more
       // than 3 days in one stage (IBTracking.stuck). An open stage alerts while the shipment is in it; a stage that ends one (delivered ·
-      // returned · lost · cancelled) once, when it enters it. The main orders only (the sub-orders: no — Safwat)
+      // returned · lost · damaged — decision 27 · cancelled) once, when it enters it. The main orders only (the sub-orders: no — Safwat)
       { id: 'ship', label: 'حالة الشحن', kind: 'state', states: [S('label', 'اتعملت البوليصة', { level: 'info' }), S('waiting', 'مستني المندوب'), S('picked', 'اتستلمت منا', { level: 'info' }),
         S('transit', 'في الطريق', { level: 'info' }), S('out', 'خرجت للتوصيل'), S('delivered', 'اتسلّمت للعميل', { level: 'info' }), S('failed', 'محاولة فاشلة / مؤجل', { level: 'critical' }),
-        S('returning', 'مرتجع في الطريق', { level: 'important' }), S('returned', 'رجعتلنا', { level: 'important' }), S('lost', 'ضاعت / اتلفت', { level: 'critical' }), S('cancelled', 'اتلغت'),
+        S('returning', 'مرتجع في الطريق', { level: 'important' }), S('returned', 'رجعتلنا', { level: 'important' }), S('lost', 'ضاعت', { level: 'critical' }), S('damaged', 'تالفة', { level: 'critical' }), S('cancelled', 'اتلغت'),
         S('stuck', 'متأخر / مشكلة', { level: 'critical' })] }] },
     // `maker` (Safwat 3 Dec — «المبتكرين» في المستلم, docs/superpowers/plans/2026-12-03-maker-recipients.md): an alert about one maker —
     // its sub-order, his money move, a piece of his lost, the element «المبتكرين» — can go to that maker himself (makerOwned)
@@ -170,7 +170,10 @@
     // number, e-mail when he has an account; never the bell) when his order, or a product of it, moved into the state since the last run
     // (the orders' own status log). Alert-only (`alert`): their data is the reports' «الأوردرات الرئيسية › حالة الأوردر» and «الأوردرات
     // الفرعية › حالة الأوردر الفرعي»; the report's «العملاء» stays the customers' own data types (IBCustomerFilters.TYPES — `report`)
+    // Safwat 14 Dec («رسالة تاكيد الاوردرات … من خلال التنبيهات» · «أول ما الأوردر يوصل»): «أوردر جديد» — his message the moment his order
+    // comes in (the engine reads the orders inserted since the last run; not a status move)
     { id: 'customers', label: 'العملاء', perm: 'cs.view', types: [
+      { id: 'order_new', label: 'أوردر جديد', kind: 'event', alert: true, customer: true, states: [S('new', 'أوردر جديد')] },
       { id: 'order_status', label: 'حالة الأوردر الرئيسي', dyn: 'order', kind: 'event', alert: true, customer: true, states: [S('جاري التنفيذ', 'جاري التنفيذ'), S('جاهز للشحن', 'جاهز للشحن'), S('قيد الشحن', 'قيد الشحن'), S('مكتمل', 'مكتمل')] },
       { id: 'sub_status', label: 'حالة الأوردر الفرعي', dyn: 'sub', kind: 'event', alert: true, customer: true, states: [S('مؤكد', 'مؤكد'), S('جاهز للشحن من المبتكر للعميل', 'جاهز للشحن من المبتكر للعميل'), S('تم الشحن للعميل', 'تم الشحن للعميل')] },
       { id: 'list', report: true, label: 'كل العملاء', kind: 'state', states: [S('all', 'كل العملاء')] },
@@ -595,6 +598,7 @@
   const customerRule = (r) => !!r && r.element === 'customers' && !!(typeOf(r.element, r.type) || {}).customer;
   const CUSTOMER_MSG_VARS = ['العميل', 'رقم_الأوردر', 'الحالة', 'المنتجات', 'إجمالي_الأوردر', 'المتبقي', 'رقم_التتبع', 'التاريخ'];
   const CUSTOMER_MSG = Object.freeze({
+    order_new: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} وصلنا\n{المنتجات}\nالإجمالي: {إجمالي_الأوردر}\nهنتواصل معاك قريب نأكد الأوردر',
     order_status: 'أهلًا {العميل}\nأوردرك رقم {رقم_الأوردر} بقى «{الحالة}»\nرقم التتبع: {رقم_التتبع}',
     sub_status: 'أهلًا {العميل}\nتحديث على أوردرك رقم {رقم_الأوردر}: {المنتجات} — «{الحالة}»',
   });

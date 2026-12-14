@@ -49,7 +49,7 @@ test('the cards a shipment counts in, «واقفة» after 3 days in one stage',
   assert.deepEqual([...T.cardsOf({ stage: null, stage_at: '2026-12-06T10:00:00Z' }, now)], ['all']); // a word we do not know yet
   const n = T.counts([r('label'), r('failed'), r('waiting', '2026-12-01T00:00:00Z')], now);
   assert.equal(n.all, 3); assert.equal(n.waiting, 2); assert.equal(n.problem, 2); assert.equal(n.road, 0);
-  assert.deepEqual([...T.CARDS.map((c) => c.id)], ['all', 'waiting', 'road', 'out', 'problem', 'delivered', 'back', 'lost']);
+  assert.deepEqual([...T.CARDS.map((c) => c.id)], ['all', 'waiting', 'road', 'out', 'problem', 'delivered', 'back', 'lost', 'damaged']);
 });
 
 test('loads the open + this week\'s rows, names from the page or orders_v (name and status only), follows the orders signal', async () => {
@@ -64,7 +64,7 @@ test('loads the open + this week\'s rows, names from the page or orders_v (name 
   const q = queries.find((x) => x.t === 'order_tracking'); assert.match(q.or, /^finished_at\.is\.null,finished_at\.gte\.\d{4}-\d{2}-\d{2}T00:00:00Z$/);
   assert.doesNotMatch(q.cols, /phone|address/);
   const n = queries.find((x) => x.t === 'orders_v'); assert.equal(n.cols, 'id, customer_name, status'); assert.deepEqual([...n.in], [7]); // the page holds 5
-  assert.deepEqual({ ...T.nameOf('5') }, { name: 'منى', status: 'جاري التنفيذ' }); assert.deepEqual({ ...T.nameOf('7') }, { name: 'هالة', status: 'قيد الشحن' });
+  assert.deepEqual({ ...T.nameOf('5') }, { name: 'منى', status: 'جاري التنفيذ', base: 'جاري التنفيذ' }); assert.deepEqual({ ...T.nameOf('7') }, { name: 'هالة', status: 'قيد الشحن', base: 'قيد الشحن' });
   assert.equal(T.list()[1].link, ''); // only an https link
   assert.ok(events.includes('ib:tracking')); assert.deepEqual([...ons], ['orders']);
 });
@@ -88,7 +88,7 @@ test('task 4: the money form\'s rules and the writes\' own checks (0238)', async
   assert.deepEqual({ ...(await T.manualOpen([], 'c1', '')) }, { ok: false, reason: 'invalid', field: 'orders' });
   assert.deepEqual({ ...(await T.manualOpen([5], 'c1', '<b>')) }, { ok: false, reason: 'invalid', field: 'note' });
   assert.deepEqual({ ...(await T.stageSet(5, 'nope', '')) }, { ok: false, reason: 'invalid', field: 'stage' });
-  assert.equal(T.STAGE_KEYS.length, 11);
+  assert.equal(T.STAGE_KEYS.length, 12);
   // decision 22 (0253): «تطبيق آخر» — the typed name: 2–40 letters, no < >; with a name no company is needed
   assert.equal(T.appOk('Bolt'), true); assert.equal(T.appOk(' x '), false); assert.equal(T.appOk('a<b'), false); assert.equal(T.appOk('x'.repeat(41)), false);
   assert.deepEqual({ ...(await T.manualOpen([5], null, '', 'b')) }, { ok: false, reason: 'invalid', field: 'app' });
@@ -133,3 +133,50 @@ test('steps: this shipment only, oldest first, repeats folded', () => {
   assert.equal(T.SOURCES.member, 'عضو من الفريق');
 });
 
+
+// decision 24 (Safwat 14 Dec): the row's ⋮ status item follows the stage, and an order in a final status leaves the tab at once
+test('decision 24: ⋮ «حوّله لمكتمل» for a delivered shipment, «ملغي» for one back / lost / cancelled, locked before delivery', () => {
+  const { T } = load();
+  assert.deepEqual({ ...T.nextStatus('delivered') }, { to: 'مكتمل', label: 'حوّله لمكتمل' });
+  for (const s of ['returning', 'returned', 'lost', 'cancelled']) assert.equal(T.nextStatus(s).to, 'ملغي', s);
+  for (const s of ['label', 'waiting', 'picked', 'transit', 'out', 'failed', null]) {
+    const n = T.nextStatus(s); assert.equal(n.locked, true, String(s)); assert.equal(n.to, 'مكتمل'); assert.match(n.hint, /ماتسلّمتش/);
+  }
+});
+
+test('decision 24: a shipment whose order is مكتمل / ملغي / استرجاع / فشل (its base status) leaves the list and the count', async () => {
+  const rows = ['1', '2', '3', '4', '5', '6'].map((id) => ({ order_id: Number(id), company: 'bosta', stage: 'delivered', started_at: '2026-12-06T10:00:00Z' }));
+  const orders = { 1: { name: 'أ', st: 'مكتمل' }, 2: { name: 'ب', st: 'جاري التنفيذ' }, 3: { name: 'ج', st: 'ملغي', stc: 'ملغي من العميل' },
+    4: { name: 'د', st: 'قيد الشحن' } };
+  const { T } = load({ rows, orders, names: [{ id: 5, customer_name: 'هـ', status: 'استرجاع' }, { id: 6, customer_name: 'و', status: 'فشل' }] });
+  await T.load();
+  assert.deepEqual(T.list().map((r) => r.order_id), ['2', '4']);
+  assert.equal(T.count(), 2);
+  assert.equal(T.closed('3'), true); // a custom status counts as its base
+  assert.ok(T.of('1')); // the order's own popup still finds its shipment
+});
+
+test('decision 26: a cancelled order stays while its shipment is still open (the return on its way), then leaves; the others leave at once', async () => {
+  const rows = [
+    { order_id: 1, company: 'bosta', stage: 'returning', started_at: '2026-12-06T10:00:00Z' }, // cancelled, coming back: stays
+    { order_id: 2, company: 'bosta', stage: 'returned', started_at: '2026-12-06T10:00:00Z', finished_at: new Date().toISOString() }, // cancelled, back (this week): leaves
+    { order_id: 3, company: 'bosta', stage: 'out', started_at: '2026-12-06T10:00:00Z' }, // cancelled before delivery, not back yet: stays
+    { order_id: 4, company: 'bosta', stage: 'returning', started_at: '2026-12-06T10:00:00Z' }, // استرجاع: leaves at once
+  ];
+  const orders = { 1: { name: 'أ', st: 'ملغي' }, 2: { name: 'ب', st: 'ملغي' }, 3: { name: 'ج', st: 'ملغي' }, 4: { name: 'د', st: 'استرجاع' } };
+  const { T } = load({ rows, orders, week: 6 });
+  await T.load();
+  assert.deepEqual(T.list().map((r) => r.order_id), ['1', '3']);
+  assert.equal(T.waitsBack(T.of('1')), true);
+  assert.equal(T.waitsBack(T.of('2')), false);
+});
+
+test('decision 27: «تالفة» a stage of its own — its own card, finished like lost, and ⋮ «غيّر حالة الأوردر» (any status)', () => {
+  const { T } = load(); const now = at('2026-12-07T10:00:00Z');
+  assert.deepEqual([...T.cardsOf({ stage: 'damaged', stage_at: '2026-12-06T10:00:00Z' }, now)], ['all', 'damaged']);
+  assert.ok(T.CARDS.some((c) => c.id === 'damaged' && c.label === 'تالفة'));
+  assert.equal(T.done({ stage: 'damaged' }), true);
+  assert.ok(T.STAGE_KEYS.includes('damaged'));
+  assert.deepEqual({ ...T.nextStatus('damaged') }, { to: null, label: 'غيّر حالة الأوردر', general: true });
+  assert.equal(T.nextStatus('lost').to, 'ملغي');
+});

@@ -64,8 +64,8 @@ export function shippingRoute(c) {
     if (!u) return no(401, '42501', 'permission denied');
     const b = c.body() || {}; S.calls.push({ fn: trk[1], args: b });
     const F = (k) => isAdmin(u) || hasPerm(u, k) === 'F';
-    const STAGES = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'cancelled'];
-    const DONE = ['delivered', 'returned', 'lost', 'cancelled'];
+    const STAGES = ['label', 'waiting', 'picked', 'transit', 'out', 'delivered', 'failed', 'returning', 'returned', 'lost', 'damaged', 'cancelled'];
+    const DONE = ['delivered', 'returned', 'lost', 'damaged', 'cancelled'];
     if (trk[1] === 'tracking_manual_open') {
       if (!F('orders.status')) return no(403, '42501', 'not allowed');
       // 0253 (decision 22): «تطبيق آخر» — p_app: the manual company with that name (on) or a new manual one

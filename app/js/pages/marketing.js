@@ -1654,12 +1654,19 @@
     // phase ي1: «كله اتولد» only when every piece is built (a storyboard waiting for its approval is not); one piece = its own buttons
     if (!g.jobs.length) return (camp.pieces || []).every(isBuilt) ? Button({ size: 'sm', icon: 'check', label: 'كله اتولد', disabled: true, attrs: { 'data-cw-genall': 'done' } }) : null;
     if ((camp.pieces || []).length < 2) return null;
-    return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI' + (camp.test ? '‏ · اختبار' : Object.keys(g.tools).length ? '' : '‏ · ' + K.n0(g.cost) + ' كريديت'), disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
+    // the S2 run (Safwat 14 Dec — the type × tool test on the live site): every piece on the Space and a text still empty — «ولّد الكل»
+    // writes the texts only (the Space makes the images): it said «· 0 كريديت», its popup «هتأكد الكريدت» and a confirm of 0 credits came;
+    // the words now say what is paid — nothing for the texts, a test spends nothing, a priced image is confirmed before anything runs
+    const imgsOf = (x) => x.jobs.length - x.texts; // the images and frames beyond the texts
+    return Button({ type: 'brand', size: 'sm', icon: 'sparkle', label: 'ولّد الكل بالـ AI' + (camp.test ? '‏ · اختبار' : Object.keys(g.tools).length || !g.cost ? '' : '‏ · ' + K.n0(g.cost) + ' كريديت'), disabled: !can().create, attrs: { 'data-cw-genall': String(g.cost), title: 'ولّد كل القطع في ضغطة واحدة' },
       onClick: async () => {
         // the owner 15 Nov: the texts the AI writes on the way (empty pieces, scenes) take the member's instructions first
-        let plan = g; if (g.texts) { const a = await window.IBAIAsk({ title: 'ولّد الكل بالـ AI', intro: 'الكلام الفاضي في القطع بيتكتب الأول بالتعليمات دي، وبعدها الصور (هتأكد الكريدت).' }); if (!a) return; plan = genAllPlan(a.notes); }
+        let plan = g; if (g.texts) { const then = !imgsOf(g) ? '' : camp.test ? '، وبعدها الصور (اختبار — من غير صرف)' : '، وبعدها الصور (هتأكد التكلفة الأول)';
+          const a = await window.IBAIAsk({ title: 'ولّد الكل بالـ AI', intro: 'الكلام الفاضي في القطع بيتكتب الأول بالتعليمات دي' + then + '.' }); if (!a) return; plan = genAllPlan(a.notes); }
+        const texts = !imgsOf(plan); const space = (camp.pieces || []).some((p) => onSpace(p) || videoOnSpace(p));
         const runAll = async () => { const r = await runSeq(plan.jobs); if (!r.ok) return; K.logEvent('mkt.campaign.generate_all', 'step 2 · ' + plan.cost);
-          K.toast(r.pend ? 'اتولد الباقي — ' + (r.pend > 1 ? K.n0(r.pend) + ' صور لسه بتتعمل' : 'صورة لسه بتتعمل') + ' على الأداة: دوس «هات الصورة» عليها كمان شوية (من غير صرف تاني)' : 'اتولدت كل القطع — راجعها', r.pend ? 'info' : 'success'); };
+          K.toast(r.pend ? 'اتولد الباقي — ' + (r.pend > 1 ? K.n0(r.pend) + ' صور لسه بتتعمل' : 'صورة لسه بتتعمل') + ' على الأداة: دوس «هات الصورة» عليها كمان شوية (من غير صرف تاني)'
+            : texts ? 'اتكتب الكلام الفاضي في القطع' + (space ? ' — الصور بتيجي من الـ Space: «ابعت لـ Magnific»' : ' — راجعه') : 'اتولدت كل القطع — راجعها', r.pend ? 'info' : 'success'); };
         // phase ي2: images on the campaign's tools — what each tool makes, its known price, and that the rest is the tool's own
         const T = Object.keys(plan.tools || {});
         if (T.length && !camp.test) {
@@ -1669,6 +1676,7 @@
             h('p', { class: 't-small help', style: 'margin:8px 0 0' }, 'كل أداة بتتحسب على سقفها الشهري، والسيرفر بيوقف لو السقف خلص.')), onOk: () => { runAll(); } });
           return;
         }
+        if (!plan.cost) { runAll(); return; } // nothing priced (the texts only — the AI writing costs no credit, decision 10): no confirm of 0
         pay('ولّد كل القطع بالـ AI', plan.cost, runAll); } });
   }
   // the build step's line while the review is shut: a video's first scene that lacks what its way takes (phase ز — a video, its words, not only

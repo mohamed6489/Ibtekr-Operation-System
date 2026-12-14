@@ -74,10 +74,14 @@ test('«شحن مع…» from the selection: the open and the done ones are name
 
 // decision 19 (Safwat 12 Dec): «شحن مع…» from the «التتبع» tab itself — the order numbers typed; a delivered manual shipment with no money
 // says «فلوسها لسه» and opens the money popup; the stage popup says where the shipment is now
-test('decision 19: «شحن مع…» in the tab with typed numbers; «فلوسها لسه» opens the money; the stage popup says the stage now', async ({ page }) => {
+test('decision 19 / 23: no «شحن مع…» on the tab, the popup with typed numbers; «فلوسها لسه» opens the money; the stage popup says the stage now', async ({ page }) => {
   await start(page, { tracking: [{ order_id: 180656, company: 'cuber', tracking: null, stage: 'delivered', carrier_state: null, stage_at: now(), started_at: now(), finished_at: now(), note: 'مع أحمد' }] });
   await page.locator('#orders [data-otab="trk"]').click();
-  await trk(page).locator('[data-trk-ship]').click();
+  // decision 23 (Safwat 14 Dec): no «شحن مع…» on the tab's head any more — the popup with typed numbers still opens from code
+  await expect(trk(page).locator('.trk-head')).toBeVisible();
+  await expect(trk(page).locator('.trk-head [data-trk-ship]')).toHaveCount(0);
+  await expect(trk(page).locator('.trk-head').getByRole('button', { name: 'شحن مع…' })).toHaveCount(0);
+  await page.evaluate(() => window.IBShipManual.open([]));
   await expect(dlg(page)).toContainText('شحن مع…');
   await dlg(page).getByRole('button', { name: 'ابدأ الشحن' }).click();
   await expect(dlg(page).locator('#orders')).toHaveAttribute('aria-invalid', 'true'); // no number yet

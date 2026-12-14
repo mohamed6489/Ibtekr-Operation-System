@@ -318,8 +318,8 @@ export function devNotes(input) {
     const fix = code ? 'نشوف الخطوة دي في سكريبت النسخ ونصلّحها.'
       : at == null && !failed ? 'حط السرّين في ريبو النسخ الخاص (Settings › Secrets and variables › Actions)، وبعدها Actions › Backup › «Run workflow» — وأول نسخة هتتعمل.'
       : 'افتح آخر تشغيلة في Actions بتاعة ريبو النسخ وشوف وقفت ليه؛ لو باسورد قاعدة البيانات اتغيّر حدّث السر SUPABASE_DB_URL، وبعدها «Run workflow».';
-    const tech = ['sync_state db_backup · last good ' + (at == null ? 'never' : iso(b.at)) + (b.tag ? ' (' + line(b.tag, 40) + ')' : '') + (failed ? ' · last failure ' + iso(b.fail_at) + ' at step ' + (step || '?') : ''),
-      'script: tools/backup/backup.sh (run by the private backups repository\'s workflow) · restore: tools/backup/README.md'];
+    const tech = ['sync_state db_backup · last good ' + (at == null ? 'never' : iso(b.at)) + (b.tag ? ' (' + line(b.tag, 40) + ')' : '') + (b.script ? ' · script ' + key(b.script).slice(0, 12) : '') + (failed ? ' · last failure ' + iso(b.fail_at) + ' at step ' + (step || '?') : ''),
+      'script: tools/backup/backup.sh (the private backups repository runs its own copy — tools/backup/sync.sh) · restore: tools/backup/README.md'];
     if (at == null) {
       out.push(note('problem', 'backup:none', 'مفيش نسخة احتياطية لقاعدة البيانات',
         { what: 'السيستم ماعندوش ولا نسخة احتياطية ناجحة لبياناته — والباقة المجانية في Supabase مابتاخدش نسخ. لو بيانات اتمسحت بالغلط مفيش رجوع.',

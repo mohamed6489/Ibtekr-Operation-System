@@ -4,7 +4,7 @@
 
 ## بتشتغل إزاي
 - **فين:** ريبو خاص منفصل على GitHub (`ibtekr-backups`) — الـ workflow هناك (`.github/workflows/backup.yml`، كل يوم 02:17 بتوقيت القاهرة تقريبًا، أو «Run workflow» بالإيد)، وأسراره هناك، وكل نسخة **release** هناك. المشروع ده عام، فمفيش نسخة بتتحفظ فيه.
-- **المنطق هنا:** الـ workflow بيسحب `main` من الريبو ده ويشغّل `tools/backup/backup.sh` (والقرارات في `tools/backup/plan.mjs` — باختبارات `tests/tools/backup.test.mjs`). ملف الـ workflow نفسه مصدره هنا: `tools/backup/repo/backup.yml` (و`README.md` بتاع ريبو النسخ جنبه) — بيتنسخوا لريبو النسخ زي ما هم.
+- **المصدر هنا، والتشغيل من نسخة هناك:** السكريبت `tools/backup/backup.sh` وقراراته `tools/backup/plan.mjs` (باختبارات `tests/tools/backup.test.mjs`) وملف الـ workflow `tools/backup/repo/backup.yml` مصدرهم ريبو السيستم، و`bash tools/backup/sync.sh <مسار ريبو النسخ>` بينسخهم لريبو النسخ (ومعاهم `SOURCE.json` بيقول من أنهي commit). الـ workflow بيشغّل **نسخته هو بس** — مفيش كود من ريبو تاني (والمشروع عام) بيشتغل وهو معاه أسرار قاعدة البيانات، والـ actions متثبّتة على commit. **أي تعديل هنا = `sync.sh` وcommit في ريبو النسخ.**
 - **تمنها من الباقة:** السحب بيتحسب من «البيانات الطالعة» (Egress) — حجم اللي اتسحب في كل نسخة مكتوب في النبضة (`raw_bytes`) وعدّاد الاستهلاك بيضيفه لتقديره.
 - **الخطوات:** `supabase db dump` (الأدوار · السكيما · البيانات ومعاها `auth` و`storage`) ← `extras.sql` (اللي الـ dump بيسيبه) ← مقارنة صفوف الجداول الأساسية بالحي ← أرشيف واحد ← تشفير `gpg` (AES-256) ← فك التشفير تاني ومقارنته بالأصل ← رفع release ← مسح القديم ← نبضة في `sync_state` «db_backup».
 - **الاحتفاظ:** يومي 14 يوم · أسبوعي (الجمعة) 8 أسابيع · شهري (يوم 1) 12 شهر.
@@ -50,6 +50,5 @@ psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql --file sch
 
 ## تعديل السلوك
 - الاحتفاظ والجداول المتسابة والجداول الأساسية: `tools/backup/plan.mjs` (`KEEP` · `EXCLUDE` · `MUST`) — وأي جدول بيانات أساسي جديد يدخل `MUST`.
-- الـ workflow: عدّل `tools/backup/repo/backup.yml` هنا الأول وبعدين انسخه لريبو النسخ (`.github/workflows/backup.yml`).
+- أي تعديل (السكريبت أو الـ workflow): هنا الأول باختباره، وبعدين `bash tools/backup/sync.sh <مسار ريبو النسخ>` وcommit هناك.
 - نسخة الـ Supabase CLI مثبّتة في الـ workflow (من غير «latest» — حد GitHub بيرفضها ساعات، ونسخة أحدث ممكن تغيّر فلاجات `db dump`). صورة Postgres اللي الـ CLI بيشغّل بيها `pg_dump` لازم تبقى بنفس رقم نسخة قاعدة البيانات الأساسي أو أحدث (2.122.1 = Postgres 17) — لو قاعدة البيانات اتحدّثت لنسخة أعلى النسخة هتقف عند «سحب البيانات» وتتحدّث نسخة الـ CLI.
-- لو الريبو ده بقى خاص: سر تالت في ريبو النسخ `SYSTEM_REPO_TOKEN` (توكن يقرا الريبو ده بس) — الـ workflow بيستخدمه لوحده.

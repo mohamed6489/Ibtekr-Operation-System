@@ -74,28 +74,59 @@ test('the script never prints or passes its secrets, and stops on the first erro
   assert.ok(SCRIPT.indexOf('step="verify"') < SCRIPT.indexOf('step="upload"') && SCRIPT.indexOf('step="check"') < SCRIPT.indexOf('step="upload"'), 'checked and opened back before the upload');
 });
 
-test('the workflow the private repository runs: the secrets by name only, the CLI pinned, one run at a time', () => {
+test('the workflow the private repository runs: its own copy of the script only, pinned actions, the secrets by name, one run at a time', () => {
   const wf = readFileSync(join(ROOT, 'tools/backup/repo/backup.yml'), 'utf8');
   assert.match(wf, /^name: Backup$/m);
   assert.match(wf, /^ {4}- cron: '17 0 \* \* \*'/m, 'nightly, in Cairo\'s quiet hours');
   assert.match(wf, /^permissions:\n {2}contents: write/m); assert.ok(!/^ {2}(actions|id-token|packages|pull-requests): write/m.test(wf), 'nothing but the releases');
   assert.match(wf, /^concurrency:\n {2}group: backup\n {2}cancel-in-progress: false/m);
-  assert.match(wf, /uses: supabase\/setup-cli@v1\n {8}with:\n {10}version: \d+\.\d+\.\d+ /, 'a pinned CLI — never «latest»');
+  // no code from another repository runs with the secrets: the checkout is this repository's own, and nobody may name a ref
+  assert.ok(!/^\s+repository:/m.test(wf), 'no other repository is checked out');
+  assert.ok(!/^\s+ref:/m.test(wf) && !/inputs\.ref/.test(wf), 'no ref to choose');
+  assert.deepEqual((wf.match(/^ {6}kind:$|^ {6}[a-z_]+:$/gm) || []).map((l) => l.trim()), ['kind:'], 'the only input is the kind — a fixed list');
+  assert.match(wf, /type: choice\n {8}options: \['', daily, weekly, monthly\]/);
+  // every action at a commit, never a tag that can move
+  const uses = [...wf.matchAll(/^\s+uses: (\S+)/gm)].map((m) => m[1]);
+  assert.deepEqual(uses.map((u) => u.split('@')[0]), ['actions/checkout', 'supabase/setup-cli']);
+  for (const u of uses) assert.match(u, /@[0-9a-f]{40}$/, u + ' is pinned to a commit');
+  assert.match(wf, /persist-credentials: false/);
+  assert.match(wf, /version: \d+\.\d+\.\d+ /, 'a pinned CLI — never «latest»');
   assert.match(wf, /DATABASE_URL: \$\{\{ secrets\.SUPABASE_DB_URL \}\}/); assert.match(wf, /BACKUP_PASSPHRASE: \$\{\{ secrets\.BACKUP_PASSPHRASE \}\}/);
   assert.match(wf, /BACKUP_REPO: \$\{\{ github\.repository \}\}/); assert.match(wf, /run: bash tools\/backup\/backup\.sh/);
-  assert.match(wf, /persist-credentials: false/);
-  // a secret or an input is never written into a script — only handed over as an environment variable
+  // the secrets reach one step only, and no expression is written into a script
+  assert.equal((wf.match(/secrets\./g) || []).length, 2, 'named twice, both in the backup step');
+  assert.ok(wf.indexOf('secrets.') > wf.indexOf('- name: Backup'), 'no earlier step sees a secret');
   const scripts = []; const lines = wf.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const m = /^(\s*)run: ?(.*)$/.exec(lines[i]); if (!m) continue;
     if (m[2] !== '|') { scripts.push(m[2]); continue; }
     for (let j = i + 1; j < lines.length && (lines[j].trim() === '' || lines[j].startsWith(m[1] + '  ')); j++) scripts.push(lines[j]);
   }
-  assert.ok(scripts.length >= 4, 'the scripts were found');
-  for (const l of scripts) assert.ok(!/\$\{\{/.test(l), 'an expression inside a script: ' + l.trim());
+  assert.deepEqual(scripts, ['bash tools/backup/backup.sh']);
   // the README the private repository shows names the same two secrets
   const readme = readFileSync(join(ROOT, 'tools/backup/repo/README.md'), 'utf8');
   for (const name of ['SUPABASE_DB_URL', 'BACKUP_PASSPHRASE']) assert.ok(readme.includes('`' + name + '`'));
+});
+
+test('sync: the private repository gets byte-for-byte copies, where the workflow looks for them, and a note of their source', { skip: !['bash', 'jq', 'git', 'sha256sum'].every((b) => spawnSync('bash', ['-c', 'command -v ' + b]).status === 0) && 'needs bash, jq and git' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ib-backup-sync-'));
+  try {
+    assert.equal(spawnSync('git', ['init', '-q', dir]).status, 0);
+    const r = spawnSync('bash', [join(ROOT, 'tools/backup/sync.sh'), dir], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const same = { 'tools/backup/backup.sh': 'tools/backup/backup.sh', 'tools/backup/plan.mjs': 'tools/backup/plan.mjs', 'tools/backup/extras.sql': 'tools/backup/extras.sql',
+      'tools/backup/README.md': 'tools/backup/README.md', '.github/workflows/backup.yml': 'tools/backup/repo/backup.yml', 'README.md': 'tools/backup/repo/README.md' };
+    for (const [there, here] of Object.entries(same)) assert.deepEqual(readFileSync(join(dir, there)), readFileSync(join(ROOT, here)), there);
+    const src = JSON.parse(readFileSync(join(dir, 'tools/backup/SOURCE.json'), 'utf8'));
+    assert.match(src.commit, /^[0-9a-f]{40}$/); assert.deepEqual(Object.keys(src.files).sort(), Object.keys(same).sort());
+    for (const h of Object.values(src.files)) assert.match(h, /^[0-9a-f]{64}$/);
+    // everything the script reaches for beside itself is in the copy
+    for (const f of [...SCRIPT.matchAll(/"\$here\/([A-Za-z0-9_.-]+)"/g)].map((m) => m[1])) assert.ok(existsSync(join(dir, 'tools/backup', f)), f + ' is copied');
+    assert.equal(spawnSync('bash', ['-c', 'test -x "$1"', '_', join(dir, 'tools/backup/backup.sh')]).status, 0, 'the script stays runnable');
+    // the two guards: a folder that is not a checkout, and this repository itself
+    assert.equal(spawnSync('bash', [join(ROOT, 'tools/backup/sync.sh'), tmpdir()], { encoding: 'utf8' }).status, 2);
+    assert.equal(spawnSync('bash', [join(ROOT, 'tools/backup/sync.sh'), ROOT], { encoding: 'utf8' }).status, 2);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 // ---------- one whole run, with stand-ins on the PATH ----------
@@ -148,6 +179,7 @@ test('a run: the dump is checked, packed, encrypted, opened back, uploaded, the 
     // what the dump pulled out of the database (the usage meter counts it as egress): the three files' bytes
     const pulled = Buffer.byteLength('CREATE ROLE "x";\n') + Buffer.byteLength('CREATE TABLE IF NOT EXISTS "public"."orders" ("id" bigint);\n') + readFileSync(join(x.dir, 'data.sql')).length;
     assert.match(x.beat, new RegExp('"raw_bytes": ' + pulled + '\\b'), 'the beat says how many bytes the dump pulled');
+    assert.match(x.beat, /"script": "[0-9a-f]{12}"/, 'and which commit of the script ran');
     // the uploaded file opens with the passphrase — and only with it
     const names = spawnSync('bash', ['-c', 'mkdir -p -m 700 "$1/g"; gpg --homedir "$1/g" --batch --quiet --pinentry-mode loopback --passphrase-file <(printf %s "$2") --decrypt "$3" | tar -tzf -', '_', x.dir, PASS, x.asset], { encoding: 'utf8' });
     assert.deepEqual(names.stdout.trim().split('\n').sort(), ['MANIFEST.json', 'data.sql', 'extras.sql', 'roles.sql', 'schema.sql'], names.stderr);

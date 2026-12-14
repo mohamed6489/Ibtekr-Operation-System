@@ -366,7 +366,7 @@ test('a report-only entry («العملاء»\'s data types, «الحسابات 
   assert.equal(C.reportOnly('accounts', 'sales'), true); assert.equal(C.reportOnly('accounts'), false); assert.equal(C.reportOnly('orders', 'status'), false);
   assert.equal(C.alertElements().some((e) => e.id === 'customers'), true); assert.equal(C.alertElements().some((e) => e.id === 'accounts'), true);
   assert.equal(C.alertTypes('accounts').some((t) => t.id === 'sales'), false); assert.equal(C.alertTypes('accounts').length, C.ELEMENTS.find((e) => e.id === 'accounts').types.length - 1);
-  assert.deepEqual(C.alertTypes('customers').map((t) => t.id), ['order_status', 'sub_status']);
+  assert.deepEqual(C.alertTypes('customers').map((t) => t.id), ['order_new', 'order_status', 'sub_status']);
   const base = { name: 'تنبيه', section: 's1', at: '09:00', repeat: '24h', show: 'until_state', hours: 0, roles: ['admin'], channels: ['bell'] };
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'customers', type: 'list', state: 'all' }))), /للتقارير بس/);
   assert.match(String(C.ruleError(Object.assign({}, base, { element: 'accounts', type: 'sales', state: 'completed' }))), /للتقارير بس/);

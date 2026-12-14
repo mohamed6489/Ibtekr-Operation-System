@@ -51,7 +51,7 @@
       td(HEAD[2], h('span', { class: 'trk-co' }, c.logo ? h('img', { src: c.logo, alt: '', width: 20, height: 20 }) : null, c.name),
         r.note ? h('span', { class: 't-small trk-note', 'data-trk-note': '' }, r.note) : null),
       td(HEAD[3], r.tracking ? (link ? h('a', { href: link, target: '_blank', rel: 'noopener noreferrer', class: 'trk-link', 'data-trk-link': '' }, h('bdi', null, r.tracking)) : h('bdi', null, r.tracking)) : '—'),
-      h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : moneyDue(r, c)),
+      h('td', { 'data-l': HEAD[4], class: 'trk-stage-cell' }, stageTag(r), T().waitsBack(r) ? h('span', { class: 'tg tg-neutral trk-cancelled', 'data-trk-cancelled': '' }, 'الأوردر ملغي') : null, r.money ? h('span', { class: 't-small trk-money', 'data-trk-money': '' }, ' · فلوسها اتسجّلت') : moneyDue(r, c)),
       td(HEAD[5], h('span', { class: stuck ? 'trk-stuck' : '' }, T().sinceText(days)), stuck ? h('span', { class: 'tg tg-orange trk-stuck-tag', 'data-trk-stuck': '' }, 'واقفة') : null),
       td(HEAD[6], r.carrier_state ? h('bdi', null, r.carrier_state) : '—'),
       h('td', { class: 'act-col', 'data-l': '' }, actions(r, c)));
@@ -77,6 +77,8 @@
   function statusItem(r) {
     const n = T().nextStatus(r.stage);
     const item = { label: n.label, icon: n.to === 'مكتمل' ? 'check' : 'close' };
+    // decision 25: the order is cancelled already — the row waits for the return to arrive, then leaves
+    if (T().waitsBack(r)) return { label: 'الأوردر ملغي', icon: 'close', locked: true, hint: 'مستني المرتجع يوصل — وبعدها بيتشال من هنا' };
     if (n.locked) return Object.assign(item, { locked: true, hint: n.hint });
     if (perm('orders.status') !== 'F') return Object.assign(item, { locked: true, hint: 'محتاج صلاحية «تغيير الحالة» في الأوردرات' });
     item.run = () => setOrder(r.order_id, n.to);
@@ -164,7 +166,7 @@
     if (!el || el.hidden || !T()) return;
     const st = T().state(); if (st === 'idle') { T().ensure(); }
     if (S() && !S().ready() && !shipAsked) { shipAsked = true; S().load(); } // the companies' names, logos and links (ib:shipping redraws)
-    const head = h('div', { class: 'toolbar trk-head' }, h('p', { class: 't-small help' }, 'الشحنات للعملاء بمراحلها — من بوسطة كل 30 دقيقة (وأول ما بوسطة تبلّغ) ومن الشحن اليدوي. اللي خلصت بتفضل لحد آخر الأسبوع.'),
+    const head = h('div', { class: 'toolbar trk-head' }, h('p', { class: 't-small help' }, 'الشحنات للعملاء بمراحلها — من بوسطة كل 30 دقيقة (وأول ما بوسطة تبلّغ) ومن الشحن اليدوي. اللي خلصت بتفضل لحد آخر الأسبوع، والأوردر اللي بقى مكتمل أو استرجاع أو فشل بيتشال على طول، والملغي بيفضل لحد ما المرتجع يوصل.'),
       h('div', { class: 'trk-acts' },
         // «شحن مع…» was here (decision 19) — Safwat 14 Dec: off the tab; it opens from an order's ⋮ and the orders' selection bar
         K().PanelButton ? K().PanelButton(KEY, 'الأوردرات — التتبع', () => el, render) : null));

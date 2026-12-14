@@ -1,3 +1,4 @@
+import { cairoDay } from './cairo.mjs';
 // The e2e mock for the shipping companies (0237 — the shipping plan task 2): the table shipping_companies (read by members who see
 // orders or accounts) and the admin's RPCs shipping_company_save / _delete / _order, with the same rules as the migration.
 const ACCOUNTS = ['حساب البنك', 'حساب بوسطة', 'حساب باي موب', 'محفظة إلكترونية', 'أوبريشن'];
@@ -32,6 +33,30 @@ export function shippingRoute(c) {
   if (path === '/rest/v1/order_tracking_money') {
     if (!u) return json(401, { code: '42501', message: 'permission denied' });
     return json(200, isAdmin(u) || hasPerm(u, 'orders.view') !== 'N' || hasPerm(u, 'accounts.view') !== 'N' ? S.money.map((m) => ({ order_id: m.order_id, started_at: m.started_at })) : []);
+  }
+  // 0254 — «عربون عميل»: order_deposit_set (the order's deposit + its one live deposit in an account), the migration's rules
+  if (path === '/rest/v1/rpc/order_deposit_set') {
+    const no = (status, code, message) => json(status, { code, details: null, hint: null, message });
+    if (!u) return no(401, '42501', 'permission denied');
+    const b = c.body() || {}; (mock.depositCalls = mock.depositCalls || []).push(b);
+    const has = (k, v) => isAdmin(u) || (v ? hasPerm(u, k) === v : hasPerm(u, k) !== 'N');
+    if (!has('orders.view') || !has('orders.edit')) return no(403, '42501', 'not allowed');
+    if (b.p_account && !has('accounts.add', 'F')) return no(403, '42501', 'not allowed: accounts');
+    const o = mock.orders.find((x) => Number(x.id) === Number(b.p_order));
+    if (!o || o.deleted_at) return no(404, 'P0002', 'missing');
+    if (o.archived_at) return no(403, '42501', 'archived');
+    const a = Math.round(Number(b.p_amount) * 100) / 100;
+    if (!(a >= 0) || a > Number(o.total || 0)) return no(400, '22023', 'invalid: amount');
+    if (b.p_account && !ACCOUNTS.includes(b.p_account)) return no(400, '22023', 'invalid: account');
+    o.deposit = a;
+    const moves = mock.acc ? mock.acc.acc_account_moves : [];
+    let m = moves.find((x) => Number(x.order_id) === Number(o.id) && !x.voided_at);
+    if (a === 0) { if (m) m.voided_at = new Date().toISOString(); m = null; }
+    else if (b.p_account) {
+      if (!m) { m = { id: 9000 + moves.length, account: b.p_account, on_date: b.p_date || cairoDay(), direction: 'deposit', amount: a, note: b.p_note || null, beneficiary_kind: 'customer', beneficiary: 'IB-' + o.id + (o.customer_name ? ' — ' + o.customer_name : ''), order_id: o.id, created_at: new Date().toISOString(), voided_at: null }; moves.push(m); }
+      else Object.assign(m, { account: b.p_account, amount: a, on_date: b.p_date || m.on_date });
+    } else if (m) m.amount = a;
+    return json(200, { ok: true, deposit: a, move_id: m ? m.id : null });
   }
   const trk = /^\/rest\/v1\/rpc\/(tracking_manual_open|tracking_stage_set|tracking_money_info|tracking_money_set)$/.exec(path);
   if (trk) {

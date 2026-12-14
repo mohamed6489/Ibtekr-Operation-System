@@ -67,22 +67,23 @@ test('any action: a slow sign-in, a slow save and a slow read the member started
   await expect(page.locator('#root')).toBeVisible();
   await expect(pill(page, 'بندخّلك…')).toHaveCount(0, { timeout: 8000 });
 
-  // a save: the deposit of an order, held for a second
+  // a save: the order's CS comment, held for a second (the deposit opens its popup since 0254 — Safwat 14 Dec)
   await page.evaluate(() => { location.hash = 'orders'; });
   await expect(page.locator('#orders #list .card')).toHaveCount(3);
   await expect(page.locator('.busy-stack .busy-pill')).toHaveCount(0, { timeout: 8000 });
+  for (let i = 0; i < 3; i++) { const tg = page.locator('#orders #list .card').nth(i).locator('[data-tg]').first(); if ((await tg.getAttribute('aria-label')) === 'فتح') await tg.click(); }
   await slow(page, '**/rest/v1/orders?*', 'PATCH', 1100);
-  const dep = page.locator('#orders input[data-dep="181668"]');
-  await dep.fill('500'); await dep.press('Tab');
+  const note = page.locator('#orders textarea[data-ne="181668"]').first();
+  await note.fill('تعليق أول'); await page.locator('#orders [data-ns="181668"]').first().click();
   await expect(pill(page, 'بنحفظ…')).toBeVisible();
   await expect(pill(page, 'بنحفظ…').locator('svg.ib-worm')).toBeVisible();
-  await expect.poll(() => mock.orders.find((o) => o.id === 181668).deposit).toBe(500);
+  await expect.poll(() => mock.orders.find((o) => o.id === 181668).note).toBe('تعليق أول');
   await expect(pill(page, 'بنحفظ…')).toHaveCount(0, { timeout: 8000 });
   // a quick save (the same field, not held this time): no pill at all
   await page.unroute('**/rest/v1/orders?*');
   const shown = () => page.evaluate(() => document.querySelectorAll('.busy-stack .busy-pill').length);
-  await dep.fill('250'); await dep.press('Tab');
-  await expect.poll(() => mock.orders.find((o) => o.id === 181668).deposit).toBe(250);
+  await note.fill('تعليق تاني'); await page.locator('#orders [data-ns="181668"]').first().click();
+  await expect.poll(() => mock.orders.find((o) => o.id === 181668).note).toBe('تعليق تاني');
   await page.waitForTimeout(700); expect(await shown()).toBe(0);
 
   // a read: the products page loads its mirror when it is first opened — held, so its own «بنحمّل…» note and the pill both carry the worm

@@ -3804,14 +3804,14 @@ Esc على بوب أب مفتوح فوق درج جانبي (ملف المبتك�
 1. **ادمج ثم انشر `woo-sync`**.
 2. **اتأكد:** بعد أول سحب (أو نداء `orders` بسر المزامنة) `select count(*) from order_items where order_id = 184273` > 0، و`woo_webhook_events` 4210 / 4211 `ok`.
 
-#### 2.7.285 النسخة الاحتياطية اليومية وعدّاد الاستهلاك (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-usage-architecture.md` القرارات 1–10؛ `0254` و`0255`)
+#### 2.7.286 النسخة الاحتياطية اليومية وعدّاد الاستهلاك (صفوت 14 ديسمبر — `docs/superpowers/plans/2026-12-14-usage-architecture.md` القرارات 1–10؛ `0255` و`0256`)
 
-**`0254_media_purge_once.sql` مايتطبّقش على الحي** — اتطبّق هناك باسم «0253_media_purge_once» يوم 14 ديسمبر (قبل ما `main` ياخد الرقم) وعلامته في `sync_state` «media_purge_once»؛ الملف دلوقتي بيشتغل مرة واحدة ولو اتطبّق تاني مابيختارش حاجة.
+**`0255_media_purge_once.sql` مايتطبّقش على الحي** — اتطبّق هناك باسم «0253_media_purge_once» يوم 14 ديسمبر (قبل ما `main` ياخد الرقمين 0253 و0254) وعلامته في `sync_state` «media_purge_once»؛ الملف دلوقتي بيشتغل مرة واحدة ولو اتطبّق تاني مابيختارش حاجة.
 
 **العدّاد والتنبيه**
-1. **طبّق `0255_usage_meter.sql`** (دالة واحدة `usage_read()` لـ `service_role` بس).
+1. **طبّق `0256_usage_meter.sql`** (دالة واحدة `usage_read()` لـ `service_role` بس).
 2. **دورة الفوترة:** الحي دورته يوم 22 — `insert into settings (section, data) values ('system', '{"usage":{"cycle_day":22}}') on conflict (section) do update set data = settings.data || jsonb_build_object('usage', coalesce(settings.data -> 'usage', '{}'::jsonb) || '{"cycle_day":22}'::jsonb);`. النقل لـ Pro: `egress_gb` 250 و`logs_gb` بتاع الباقة في نفس المفتاح.
-3. **انشر `notify`** (فحص المبرمج اليومي بيقرا `usage_read()` — من غير `0255` بيسكت عن المصدرين).
+3. **انشر `notify`** (فحص المبرمج اليومي بيقرا `usage_read()` — من غير `0256` بيسكت عن المصدرين).
 4. **اتأكد:** `select public.usage_read();` (كـ `service_role`) بيرجّع `requests` بأرقام للتلات أدوار. بعد أول فحص (9 الصبح بالقاهرة) `select value from sync_state where key = 'usage_meter'` فيه `last`، وتاني يوم فيه أول `days`. تنبيه `dev:usage:budget` بيطلع لما المتوقع يعدّي 80% من أي حد، و`dev:backup:none` لحد أول نسخة.
 5. **التقدير بعد عن صفحة Supabase؟** ظبّط `req_bytes` / `log_bytes` في `settings` «system».usage (الافتراضي 2900 / 2100 بايت للطلب المعدود).
 

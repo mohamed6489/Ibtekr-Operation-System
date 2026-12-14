@@ -1,4 +1,4 @@
--- 0255 — the system counts its own requests, and knows whether its backup ran (Safwat 14 Dec — «تمام ابدأ»:
+-- 0256 — the system counts its own requests, and knows whether its backup ran (Safwat 14 Dec — «تمام ابدأ»:
 -- docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 6–10).
 --
 -- On 14 Dec the Free plan's egress stood at 4.84 / 5 GB and its log ingestion at 3.6 / 1 GB, and nothing in the system had said so.

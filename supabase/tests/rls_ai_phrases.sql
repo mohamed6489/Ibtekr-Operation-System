@@ -95,7 +95,12 @@ insert into public.cs_customers (id, name) values ('00000000-0000-4000-8000-0000
 insert into public.cs_conversations (id, seg, platform, channel, customer_id) values
   ('00000000-0000-4000-8000-000000260c01', 'customers', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000260d01'),
   ('00000000-0000-4000-8000-000000260c02', 'customers', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000260d02'),
-  ('00000000-0000-4000-8000-000000260c03', 'customers', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000260d01');
+  ('00000000-0000-4000-8000-000000260c03', 'customers', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000260d01'),
+  ('00000000-0000-4000-8000-000000260c04', 'customers', 'whatsapp', 'wa1', null),
+  ('00000000-0000-4000-8000-000000260c05', 'customers', 'whatsapp', 'wa1', null);
+insert into public.cs_customers (id, name) values ('00000000-0000-4000-8000-000000260d03', 'عميل ج');
+insert into public.cs_conversations (id, seg, platform, channel, customer_id) values
+  ('00000000-0000-4000-8000-000000260c06', 'customers', 'whatsapp', 'wa1', '00000000-0000-4000-8000-000000260d03');
 do $$
 declare v text; v_n int;
 begin
@@ -112,6 +117,12 @@ begin
   -- another reply for a learned phrase from outside: it stays learned, the other kept for the admin
   if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b02', '00000000-0000-4000-8000-000000260c02') <> 'learned' then raise exception 'case outside never downgrades failed'; end if;
   select count(*) into v_n from public.ai_phrases where phrase = 'الاوردر فين' and status = 'learned' and '00000000-0000-4000-8000-000000260b02' = any (others); if v_n <> 1 then raise exception 'case other kept failed'; end if;
+  -- a second known person picking another reply: back to review
+  if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b02', '00000000-0000-4000-8000-000000260c06') <> 'review' then raise exception 'case two outsiders failed'; end if;
+  update public.ai_phrases set status = 'learned', others = '{}', seen_by = '{}' where phrase = 'الاوردر فين';
+  -- conversations with nobody known behind them never teach: two of them stay review
+  perform public.ar_phrase_teach('customers', 'مين معايا', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c04');
+  if public.ar_phrase_teach('customers', 'مين معايا', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c05') <> 'review' then raise exception 'case strangers taught failed'; end if;
   -- not learned yet and another reply picked: review
   perform public.ar_phrase_teach('customers', 'فين حاجتي', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c01');
   if public.ar_phrase_teach('customers', 'فين حاجتي', '00000000-0000-4000-8000-000000260b02', '00000000-0000-4000-8000-000000260c02') <> 'review' then raise exception 'case customer conflict failed'; end if;

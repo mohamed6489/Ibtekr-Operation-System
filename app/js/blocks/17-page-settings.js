@@ -28,7 +28,7 @@
     general: { company: 'إبتكر كلوب', legal: 'Ibtekr Club LLC', email: 'hello@ibtekr.club', site: 'https://ibtekr.club', address: 'القاهرة، مصر', phone: '0100 000 0000', tz: '(GMT+3) القاهرة', lang: 'العربية', dateFmt: '20 أكتوبر 2026', currency: 'ج.م — الجنيه المصري', numFmt: '1,234.56', week: 'السبت', compact: true, thumbs: true, rememberFilters: true, hidePhones: true },
     // ✓ F · ▣ P (عرض بدون تعديل) · ☐ N — columns follow ROLES
     perms: [
-      ['الأوردرات', [['عرض', 'FFFFFP'], ['تعديل الحالة والتأكيد', 'FFFNFN'], ['تعديل وحذف الأوردر', 'FPNNNN'], ['تصدير', 'FFNFNN']]],
+      ['الأوردرات', [['عرض', 'FFFFFP'], ['الحالة والتأكيد وسطور المنتجات', 'FFFNFN'], ['تعليق خدمة العملاء والعنوان والعربون', 'FPNNNN'], ['تصدير', 'FFNFNN']]],
       ['المبتكرين', [['عرض', 'FFPFFP'], ['إضافة وتعديل', 'FPNNFN'], ['تنشيط / إيقاف', 'FNNNNN']]],
       ['الحسابات', [['عرض', 'FPNFNN'], ['إضافة مصروف / حركة', 'FNNFNN'], ['الموافقة على التحويلات', 'FNNPNN']]],
       ['طلبات الفريق', [['عرض', 'FFFNPP'], ['إنشاء وحل الطلبات', 'FFFNNN']]],

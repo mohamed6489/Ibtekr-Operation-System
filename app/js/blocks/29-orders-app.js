@@ -208,7 +208,7 @@ function header(o,l,open){
  +field('إجمالي القيمة','coins','<div class="vv"><b style="font-weight:600">'+fmt(o.tot)+' ج.م</b></div>',104)
  +field('حالة التأكيد','check','<label class="in dd" style="justify-content:flex-start;width:100%;padding-inline:8px;gap:8px">'+ic('down')+'<span style="flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis"'+(o.cf==='غير مؤكد'?' class="unconf"':'')+'>'+esc(LB('confirm',o.cf))+'</span><select data-cf="'+o.id+'" aria-label="حالة التأكيد">'+opts(CF,o.cf,'','confirm')+'</select></label>',148)
  +field('تاريخ التأكيد','cal',''+dfield('cd:'+o.id,cd,'تاريخ التأكيد',0,'أضف تاريخ التأكيد')+'',134)
- +field('قيمة العربون','coins','<div class="vv" style="width:100%"><label class="in" style="width:100%"><input class="t" data-dep="'+o.id+'" value="'+(o.dep?fmt(o.dep)+' ج.م':'0 ج.م')+'" aria-label="قيمة العربون"></label></div>',100)
+ +field('قيمة العربون','coins','<div class="vv" style="width:100%"><label class="in" style="width:100%"><input class="t" data-depop="'+o.id+'" readonly aria-haspopup="dialog" title="اضغط لتسجيل العربون" style="cursor:pointer" value="'+(o.dep?fmt(o.dep)+' ج.م':'0 ج.م')+'" aria-label="قيمة العربون"></label></div>',100)
  +'<div class="grow"></div>'
  +'<div class="bdw">'+dbadge(l)+'</div>'
  +sdd(OSTY,SV(o),'data-st="'+o.id+'"',140,ST)
@@ -273,7 +273,7 @@ function headerT(o,l,open){
 function lbl(icn,t){return'<div class="lb">'+ic(icn)+'<span>'+t+'</span></div>'}
 function confSec(o,m){
  var cf='<div class="fld">'+lbl('check','حالة التأكيد')+'<label class="in dd cfdd">'+ic('down')+'<span'+(o.cf==='غير مؤكد'?' class="unconf"':'')+'>'+esc(LB('confirm',o.cf))+'</span><select data-cf="'+o.id+'" aria-label="حالة التأكيد">'+opts(CF,o.cf,'','confirm')+'</select></label></div>';
- var dep='<div class="fld">'+lbl('coins','قيمة العربون (ج.م)')+'<label class="in"><input class="t" data-dep="'+o.id+'" value="'+(o.dep?fmt(o.dep)+' ج.م':'0 ج.م')+'" aria-label="قيمة العربون"></label></div>';
+ var dep='<div class="fld">'+lbl('coins','قيمة العربون (ج.م)')+'<label class="in"><input class="t" data-depop="'+o.id+'" readonly aria-haspopup="dialog" title="اضغط لتسجيل العربون" style="cursor:pointer" value="'+(o.dep?fmt(o.dep)+' ج.م':'0 ج.م')+'" aria-label="قيمة العربون"></label></div>';
  var cd='<div class="fld">'+lbl('cal','تاريخ التأكيد')+dfield('cd:'+o.id,o.cdate,'تاريخ التأكيد',0,'أضف تاريخ التأكيد')+'</div>';
  return'<div class="sec conf">'+(m?cf+'<div class="frow">'+cd+dep+'</div>':'<div class="frow">'+cf+dep+cd+'</div>')+'</div>'}
 function custSec(o,m){
@@ -896,7 +896,7 @@ function custHtml(o){return'<div class="sec"><h3>معلومات العميل</h3
   +'<div class="g2">'+ifd('طريقة الدفع',woo('<input class="sel2" data-f="pay" value="'+esc(payName(o))+'" aria-label="طريقة الدفع" disabled>'))+ifd('ملاحظة العميل من الموقع','<div class="ro wnb"><p class="wn">'+cnote(o)+'</p></div>')+'</div></div>'}
 function detHtml(o,id,withSubs){return'<div class="sec det-sec" data-det-sec><h3>تفاصيل الأوردر</h3><div class="g2">'+ifd('رقم الأوردر','<div class="ro" dir="ltr">IB-'+esc(id)+'</div>')+ifd('تاريخ الأوردر','<div class="ro">'+dt(o.date)+' · عمره '+o.age+' يوم</div>')+'</div>'
   +'<div class="g2">'+ifd('حالة الأوردر',isel('st',ST,SV(o),'حالة الأوردر'))+ifd('حالة التأكيد',isel('cf',CF,o.cf,'حالة التأكيد'))+'</div>'
-  +'<div class="g2">'+ifd('تاريخ التأكيد','<div class="in dpf ec-date"><input class="dpt" data-f="cdate" data-fi="ec:'+esc(id)+'" dir="ltr" placeholder="dd/mm/yyyy" value="'+(o.cdate?numFmt(o.cdate):'')+'" aria-label="تاريخ التأكيد" aria-haspopup="dialog" autocomplete="off" inputmode="numeric"><button type="button" class="dpi" data-dp="ec:'+esc(id)+'" aria-label="فتح التقويم" tabindex="-1">'+ic('cal')+'</button></div>')+ifd('قيمة العربون (ج.م)','<input class="sel2" data-f="dep" dir="ltr" inputmode="numeric" value="'+(o.dep||0)+'">')+'</div>'
+  +'<div class="g2">'+ifd('تاريخ التأكيد','<div class="in dpf ec-date"><input class="dpt" data-f="cdate" data-fi="ec:'+esc(id)+'" dir="ltr" placeholder="dd/mm/yyyy" value="'+(o.cdate?numFmt(o.cdate):'')+'" aria-label="تاريخ التأكيد" aria-haspopup="dialog" autocomplete="off" inputmode="numeric"><button type="button" class="dpi" data-dp="ec:'+esc(id)+'" aria-label="فتح التقويم" tabindex="-1">'+ic('cal')+'</button></div>')+ifd('قيمة العربون (ج.م)','<input class="sel2" data-f="dep" dir="ltr" readonly title="العربون بيتسجّل من خانة «قيمة العربون» في كارت الأوردر" value="'+(o.dep||0)+'">')+'</div>'
   +'<div class="g2 dsum-dup">'+ifd('إجمالي القيمة','<div class="ro">'+fmt(o.tot)+' ج.م · المتبقي بعد العربون '+fmt(Math.max(0,o.tot-o.dep))+' ج.م</div>')+ifd(LBX('subs'),'<div class="ro" data-subn>'+subTxt(o)+(withSubs?' · التفاصيل من الكارت':' · في تاب «الأوردرات الفرعية»')+'</div>')+'</div>'
   +ifd('تعليق خدمة العملاء','<textarea class="sel2" data-f="note" rows="3"'+noteRo()+'>'+esc(o.note)+'</textarea>')
   +'<div class="err" id="eerr" role="alert" hidden></div>'
@@ -1105,6 +1105,8 @@ R.addEventListener('keydown',function(e){if(!MP)return;var mi=[].slice.call(R.qu
 R.addEventListener('click',function(e){setTimeout(flush,0);
  var t=e.target;var b;
  if(b=t.closest('[data-otab]')){setTab(b.dataset.otab);return}
+ /* Safwat 14 Dec (docs/superpowers/plans/2026-12-14-perms-review.md decision 4): «قيمة العربون» opens the «عربون عميل» popup — the order's deposit and its deposit in an account (0254) */
+ if(b=t.closest('[data-depop]')){var od=OM[b.dataset.depop];if(od&&window.IBOrderDeposit)window.IBOrderDeposit.open({id:od.id,tot:od.tot,dep:od.dep},function(v){od.dep=v;draw(1)});return}
  if(t.closest('[data-oarch-retry]')){archLoad(true);return}
  if(t.closest('[data-obulk-arch]')){bulkArchive(Object.keys(SEL).filter(function(k){return SEL[k]}));return}
  if(t.closest('[data-obulk-unarch]')){bulkUnarchive(Object.keys(SEL).filter(function(k){return SEL[k]}));return}

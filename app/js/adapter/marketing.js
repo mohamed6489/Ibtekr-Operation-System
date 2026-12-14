@@ -13,8 +13,9 @@
 // pasted product link (the products mirror by permalink or SKU), and the AI through the two Edge Functions: ai-images campaign /
 // campaign_edit (credits) and ai-content marketing (the monthly AI budget). Every write returns { ok, reason, field, message } and
 // never throws; activity_log mkt.* carries ids, counts, kinds, platforms and statuses only — never an idea, a caption, a prompt,
-// a note or a template's description (decision 19). Live: the private broadcast «marketing» / «changed» → one load() a moment
-// later, plus a check every minute while the page is open.
+// a note or a template's description (decision 19). Live: the private broadcast «marketing» / «changed» → a read a moment later of
+// the table it names (0256 — the campaigns' list, the posts or the templates; the wallet at most once a minute; no name = all of
+// them, decision 60 in docs/superpowers/plans/2026-12-06-campaign-media-pass.md), plus a check every minute while the page is open.
 // 9.5.2 (decisions 29–39): the publishing through the Edge Function mkt-publish — connection() (the link's state and the switch,
 // a minute's cache), setAutopublish(on) (the admin), publishNow(id), deleteLive(id) (its activity_log rows are the server's) — and
 // preparePublish(cid, items): the JPEG copies (<campaign>/pub-….jpg, Instagram's ratio with white margins) of the images of the
@@ -71,19 +72,33 @@
   const names = () => new Map(data.campaigns.map((x) => [x.id, x.name]));
   const reshape = () => { const n = names(); data.posts = data.posts.map((p) => Object.assign(p, { camp: (p.campaignId && n.get(p.campaignId)) || '—' })); };
   async function rows(q) { const { data: d, error } = await q; if (error) throw error; return Array.isArray(d) ? d : []; }
+  // the three lists, each read on its own (decision 60): a live signal names its table and only that one is read again — before,
+  // every autosave of a campaign made every open marketing page read the posts (up to 3000 rows), the templates and the wallet too.
+  // A read lands when no newer read of its own table started after it (tgen), and never after the sign-out (gen).
+  const tgen = { c: 0, p: 0, t: 0 };
+  const READ = {
+    c: (cl) => rows(cl.from('mkt_campaigns').select(CAMP_COLS).order('updated_at', { ascending: false }).limit(LIMIT)),
+    p: (cl) => rows(cl.from('mkt_posts').select(POST_COLS).order('day', { ascending: false }).limit(POST_LIMIT)),
+    t: (cl) => rows(cl.from('mkt_templates').select(TPL_COLS).is('deleted_at', null).order('created_at', { ascending: false }).limit(LIMIT)),
+  };
+  const PUT = { // in this order: the posts take the campaigns' names as they are now
+    c: (r) => { data.campaigns = r.map(toCampaign); reshape(); },
+    p: (r) => { const n = names(); data.posts = r.map((x) => toPost(x, n)); },
+    t: (r) => { data.templates = r.map(toTemplate); },
+  };
+  async function read(cl, parts, g) {
+    const mine = parts.map((k) => { tgen[k] += 1; return tgen[k]; });
+    const got = await Promise.all(parts.map((k) => READ[k](cl)));
+    if (g !== gen) return false;
+    parts.forEach((k, i) => { if (mine[i] === tgen[k]) PUT[k](got[i]); });
+    return true;
+  }
   async function load() {
     const cl = c(); if (!cl) return { ok: false, reason: 'network', message: MESSAGES.network };
     if (!can().view) { data.campaigns = []; data.posts = []; data.templates = []; data.credits = null; st = 'ready'; emit(); return { ok: true }; }
     const g = ++gen; st = st === 'ready' ? 'ready' : 'loading';
     try {
-      const [cs, ps, ts] = await Promise.all([
-        rows(cl.from('mkt_campaigns').select(CAMP_COLS).order('updated_at', { ascending: false }).limit(LIMIT)),
-        rows(cl.from('mkt_posts').select(POST_COLS).order('day', { ascending: false }).limit(POST_LIMIT)),
-        rows(cl.from('mkt_templates').select(TPL_COLS).is('deleted_at', null).order('created_at', { ascending: false }).limit(LIMIT)),
-      ]);
-      if (g !== gen) return { ok: false, reason: 'stale' };
-      data.campaigns = cs.map(toCampaign); const n = names();
-      data.posts = ps.map((r) => toPost(r, n)); data.templates = ts.map(toTemplate);
+      if (!(await read(cl, ['c', 'p', 't'], g))) return { ok: false, reason: 'stale' };
       st = 'ready';
       if (can().create) await credits(true);
       emit(); return { ok: true };
@@ -97,11 +112,13 @@
   const getPost = (id) => data.posts.find((p) => p.id === Number(id)) || null;
 
   // ---------- the wallet (decision 11) ----------
+  let creditsAt = 0; // its last read: a live signal reads it again only after a minute (decision 60)
   async function credits(silent) {
     const cl = c(); if (!cl) return { ok: false, reason: 'network', message: MESSAGES.network };
     try {
       const { data: w, error } = await cl.rpc('mkt_credits'); if (error) return fail(error);
       data.credits = w && typeof w === 'object' ? { cap: Number.isFinite(Number(w.cap)) && w.cap != null ? Number(w.cap) : null, used: Number(w.used) || 0 } : null;
+      creditsAt = Date.now();
       if (!silent) emit(); return { ok: true };
     } catch (e) { return fail(e); }
   }
@@ -1849,7 +1866,27 @@
     }
     if (!poll && typeof setInterval === 'function') poll = setInterval(() => { check(); }, POLL_MS);
   }
-  function onLive() { if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = null; if (st === 'ready') load(); }, 1500); }
+  // a signal names its table (0256): only that one is read again, the wallet with it if its last read is a minute old; another
+  // table of the line (the trends, the competitors — read by their own tabs) only redraws, as before; a signal with no table (the
+  // server before 0256) reads them all. Signals within the moment add up to one read of each table they named.
+  const PART = { mkt_campaigns: 'c', mkt_posts: 'p', mkt_templates: 't' }; const CREDITS_MS = 60000;
+  let liveT = new Set();
+  async function reload(set) {
+    if (set.has('*')) return load();
+    const cl = c(); if (!cl || st !== 'ready' || !can().view) return { ok: false, reason: 'stale' };
+    const parts = ['c', 'p', 't'].filter((k) => set.has(k));
+    try {
+      if (parts.length && !(await read(cl, parts, gen))) return { ok: false, reason: 'stale' };
+      if (parts.length && can().create && Date.now() - creditsAt >= CREDITS_MS) await credits(true);
+      emit(); return { ok: true };
+    } catch (e) { return fail(e); }
+  }
+  function onLive(m) {
+    const p = (m && m.payload) || {}; const t = typeof p.t === 'string' ? p.t : '';
+    liveT.add(t ? PART[t] || '-' : '*');
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; const set = liveT; liveT = new Set(); return st === 'ready' ? reload(set) : null; }, 1500);
+  }
   // the safety net: a newer change than the loaded ones → one load()
   async function check() {
     if (st !== 'ready' || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return false;
@@ -1869,7 +1906,7 @@
     if (lv && c()) { try { Promise.resolve(c().removeChannel(lv)).catch(() => {}); } catch (e) { /* already closed */ } }
   }
   // the sign-out wipe
-  function clear() { gen += 1; unsubscribe(); pend.forEach((p) => { if (p.timer) clearTimeout(p.timer); }); pend.clear(); chains.clear(); seenC.clear(); staleC.clear(); urls.clear(); data.campaigns = []; data.posts = []; data.templates = []; data.credits = null; conn = null; connAt = 0; ads = null; adsAt = 0; adsCache.clear(); sugg = null; suggAt = 0; rulesCache = null; rulesAt = 0; st = 'idle'; }
+  function clear() { gen += 1; unsubscribe(); liveT = new Set(); creditsAt = 0; pend.forEach((p) => { if (p.timer) clearTimeout(p.timer); }); pend.clear(); chains.clear(); seenC.clear(); staleC.clear(); urls.clear(); data.campaigns = []; data.posts = []; data.templates = []; data.credits = null; conn = null; connAt = 0; ads = null; adsAt = 0; adsCache.clear(); sugg = null; suggAt = 0; rulesCache = null; rulesAt = 0; st = 'idle'; }
 
   window.IBMarketing = { load, ensure, clear, state: () => st, can, campaigns, posts, templates, getPost, wallet, credits, open, create, save, saveSoon, flush, forget, archive,
     upload, uploadTemplate, url, cachedUrl, blob, product, refLink, checkFile, generate, magnificStatus, magnificSend, magnificFetch, edit, write, schedule, move, caption, published, remove, pause, resume,

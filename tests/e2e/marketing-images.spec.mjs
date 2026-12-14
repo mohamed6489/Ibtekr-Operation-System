@@ -215,6 +215,36 @@ test('phase ي2: the settings\' default starts a new campaign; a test campaign g
   expect(mock.mkt.imgQuotes).toEqual([]);
 });
 
+test('decision 59: a new campaign saved before the tools list comes (the test switch) still takes the default, and saves it — no «Magnific API القديم» line', async ({ page }) => {
+  await start(page, { mktImageTools: { linked: ['openai', 'magnific'], def: { post: { type: 'text', tool: 'openai', model: 'gpt-image-2', res: '2k' }, carousel: null } }, mktTestMode: true });
+  let release; mock.mkt.imageToolsWait = new Promise((r) => { release = r; }); // a slow read: the list not here yet
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await pg(page).locator('#cw-test-sw').click();
+  await page.locator('.modal[role=dialog]').getByRole('button', { name: 'شغّل الاختبار' }).click();
+  await expect(pg(page).locator('[data-cw-test="on"]')).toBeVisible();
+  await expect.poll(() => mock.mkt.campaigns.length).toBe(1); // saved before the list came
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveCount(0);
+  release();
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'openai');
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it-type', 'text');
+  await expect(pg(page).locator('[data-cw-it-none]')).toHaveCount(0);
+  await expect.poll(() => (((made().state || {}).w || {}).media || {}).post?.tool || null).toBe('openai'); // the saved campaign has it too
+});
+
+test('decision 59: the second new campaign of a visit takes the default too — the list read a moment ago is not read again', async ({ page }) => {
+  await start(page, { mktImageTools: { linked: ['openai', 'magnific'], def: { post: { type: 'text', tool: 'openai', model: 'gpt-image-2', res: '2k' }, carousel: null } } });
+  await openMarketing(page);
+  await pg(page).locator('[data-mk-start]').click();
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'openai');
+  await pg(page).getByRole('button', { name: 'اخرج', exact: true }).click();
+  await expect(pg(page).locator('[data-mk-start]')).toBeVisible();
+  await pg(page).locator('[data-mk-start]').click();
+  await expect(pg(page).locator('[data-cw-it1]')).toHaveAttribute('data-cw-it1', 'openai');
+  await expect(pg(page).locator('[data-cw-it-none]')).toHaveCount(0);
+  expect(mock.mkt.imageToolsCalls).toBe(1);
+});
+
 test('phase ي2: no image tool linked — step 1 keeps the old «موديل الصور»', async ({ page }) => {
   await start(page);
   await openMarketing(page);

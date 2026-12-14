@@ -88,6 +88,15 @@
     const pop = U.popover(wrap, btn, (close) => U.DropdownMenu({ options: opts, value: cur, onSelect: (v) => { close(); if (v !== cur) apply(v); } }));
     btn.addEventListener('click', (e) => { e.stopPropagation(); pop.toggle(e); }); wrap.append(btn); return wrap;
   }
+  // the customer's rating in the panel's head (Safwat 14 Dec): the kit's dropdown like every other in the system; read-only as its word
+  function moodField(cu) {
+    const cur = moodOf(cu);
+    if (!can().reply) return h('span', { class: 'pn-mood-ro', 'data-mood-pick': cur }, LBC('mood', cur));
+    const el = U.Select({ id: 'pn-mood-' + cu.id, options: MOODS.map(([t]) => ({ value: t, label: LBC('mood', t) })), value: cur, search: false,
+      onChange: (v) => { if (v !== cur) A().setMood(cu.id, v).then((r) => { if (done(r, 'تقييم ' + cu.name + ' بقى «' + LBC('mood', v) + '»', '')) R(); }); } });
+    const b = el.querySelector('button.select'); if (b) { b.setAttribute('data-mood-pick', cur); b.setAttribute('aria-label', 'تقييم العميل: ' + LBC('mood', cur) + ' — تغيير'); }
+    return el;
+  }
   const st = { tpl: { sub: 'customers', cat: '', q: '' }, meta: null, wa: null, panel: true, fTags: [], fState: ['open'], tab: 'inbox', seg: 'customers', plat: 'all', view: 'all-open', sort: 'oldest', q: '', fChannel: '', fAgent: '', sel: { customers: null, vendors: null, comments: null, team: null }, fPost: '', mode: 'reply', draft: '', mobileChat: false, panelSheet: null, panelSheetIn: false,
     cust: { q: '', stage: '', tag: '', rating: '', prov: '', chan: '', problems: false, moods: [], provs: [], chans: [], sort: 'recent', seg: '', mode: 'filters', sheet: null, page: 1, picked: new Set() }, segs: { open: '', picked: new Set() }, wiz: null, campaign: null, recFilter: '' };
   // Safwat 7 Dec («في bug تهنيج زي رعشة في الشات» — docs/superpowers/plans/2026-12-07-cs-chat-steady.md): every redraw builds the chat
@@ -820,9 +829,15 @@
   function CustomerPanel(cu, c) {
     const r = ratingOf(cu); const stg = stageOf(cu);
     return h('aside', { class: 'cs-panel', 'aria-label': 'ملف العميل' },
+      // Safwat 14 Dec («الدروب داون يمشي زي بقيت السيستم و عيد تصميم المنطقة دي بشكل منظم و احترافي»): the head is a name, then three
+      // labelled rows — «تقييم العميل» as the kit's own dropdown (the tag-button's menu drew cream on cream inside the green head), the tags,
+      // the stars — and the two actions on their own line
       h('div', { class: 'pn-s pn-hero', 'data-pn-hero': '' }, h('div', { class: 'pn-who' }, U.Avatar(cuName(cu)), h('div', null, h('b', null, cuName(cu)), h('div', { class: 't-small' }, 'عميل من ' + sinceLabel(cu.since) + ' · ' + cityOf(cu)))),
-        h('div', { class: 'tags' }, moodPick(cu), cu.blocked ? K.Tag('error', 'محظور') : null, cu.tags.filter((t) => t !== stg).map((t) => K.Tag(statusTone(t) || tagTone(t), t)), can().reply ? link('+ تاج', () => addTag(cu)) : null),
-        h('div', { class: 'row-f pn-rate' }, h('span', { class: 't-small' }, 'التقييم'), r ? Stars(r.stars) : h('span', null, '—'), h('span', { class: 't-small' }, r ? r.value + (r.manual ? ' · معدّل يدوي' : ' · محسوب') : 'مفيش أوردرات'), h('span', { class: 'grow' }), can().reply ? link('تعديل', () => editRating(cu)) : null, link('الملف الكامل', () => profile(cu)))),
+        h('div', { class: 'pn-kv', 'data-pn-kv': '' },
+          h('span', { class: 'k' }, 'تقييم العميل'), h('div', { class: 'v pn-mood' }, moodField(cu)),
+          h('span', { class: 'k' }, 'التاجز'), h('div', { class: 'v tags' }, cu.blocked ? K.Tag('error', 'محظور') : null, cu.tags.filter((t) => t !== stg).map((t) => K.Tag(statusTone(t) || tagTone(t), t)), can().reply ? link('+ تاج', () => addTag(cu)) : (cu.tags.filter((t) => t !== stg).length || cu.blocked ? null : h('span', { class: 't-small' }, '—'))),
+          h('span', { class: 'k' }, 'التقييم'), h('div', { class: 'v pn-stars' }, r ? Stars(r.stars) : null, h('span', { class: 't-small' }, r ? r.value + (r.manual ? ' · معدّل يدوي' : ' · محسوب') : 'مفيش أوردرات'))),
+        h('div', { class: 'pn-acts' }, can().reply ? link('تعديل التقييم', () => editRating(cu)) : null, link('الملف الكامل', () => profile(cu)))),
       psec('msg', 'بيانات التواصل', can().manage ? link('تعديل', () => editContact(cu)) : null, [cu.phone ? U.InfoRow({ label: 'واتساب', value: cu.phone, copy: can().phone, onCopy: (v) => copy(v, 'الرقم') }) : null, cu.ig ? U.InfoRow({ label: 'إنستجرام', value: cu.ig, copy: true, onCopy: (v) => copy(v, 'الحساب') }) : null, cu.address ? U.InfoRow({ label: 'العنوان', value: cu.address, copy: true, onCopy: (v) => copy(v, 'العنوان') }) : null]),
       psec('chart', 'أرقام الشراء', null, h('div', { class: 'kvg' }, [['الأوردرات', cu.orders], ['إجمالي الشراء', K.n0(cu.total) + ' ج.م'], ['متوسط الأوردر', cu.orders ? K.n0(cu.total / cu.orders) + ' ج.م' : '—'], ['آخر أوردر', cu.lastOrderDays != null ? 'من ' + cu.lastOrderDays + ' يوم' : '—'], ['رفض استلام', cu.refused], ['مرتجع', cu.returned]].map(([k, v]) => h('div', { class: 'kvc' }, h('span', { class: 't-small' }, k), h('b', null, K.Num(String(v))))))),
       psec('package', 'الأوردرات', cu.orderList.length ? link('عرض الكل (' + cu.orders + ')', () => profile(cu, 'orders')) : null, cu.orderList.length ? cu.orderList.map(OrderRow) : h('div', { class: 't-small' }, can().orders ? 'لسه مفيش أوردرات' : 'الأوردرات محتاجة صلاحية عرضها')),

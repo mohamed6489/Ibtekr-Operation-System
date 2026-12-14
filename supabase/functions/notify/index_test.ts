@@ -39,7 +39,7 @@ function setup(opts: { seed?: any; now?: string; wa?: boolean; resend?: boolean;
     sync_secret_matches: ({ candidate }: any) => candidate === 'sync-secret-ok',
     cs_secret_get: ({ p_name }: any) => (opts.wa !== false && p_name === 'meta_wa' ? JSON.stringify({ token: 'wa-token-1', waba_id: '1', phone_id: '555' }) : null),
     app_secret_env: () => (opts.resend !== false ? { RESEND_API_KEY: RESEND, RESEND_FROM: 'alerts@ibtekr.club' } : {}),
-    // 0256: a quiet day inside the plan and last night's backup — the developer's check has nothing to say about either
+    // 0258: a quiet day inside the plan and last night's backup — the developer's check has nothing to say about either
     usage_read: () => USAGE_QUIET(opts.now ?? NOW),
     ...(opts.rpc ?? {}),
   } });
@@ -373,8 +373,8 @@ Deno.test('the developer\'s check: OpenAI\'s and Gemini\'s served models — the
 });
 
 // Safwat 14 Dec (docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 6–10): the same check reads usage_read() once —
-// the day's requests against the plan, and the backup's beat. The reading is kept for tomorrow; a database before 0256 says nothing
-Deno.test('the developer\'s check: the day\'s requests against the plan and the backup\'s beat — a note when the cycle is heading over or no backup ran, the reading kept, nothing before 0256', async () => {
+// the day's requests against the plan, and the backup's beat. The reading is kept for tomorrow; a database before 0258 says nothing
+Deno.test('the developer\'s check: the day\'s requests against the plan and the backup\'s beat — a note when the cycle is heading over or no backup ran, the reading kept, nothing before 0258', async () => {
   const mk = (usage: ((a: any) => unknown) | undefined) => {
     const seed = SEED(); (seed as any).ai_agents = [{ id: 'dev', name: 'المبرمج الذكي', role: null }];
     (seed as any).ai_agent_notes = [{ agent: 'dev', ref: 'dev:usage:budget' }, { agent: 'dev', ref: 'dev:backup:stale' }];
@@ -418,7 +418,7 @@ Deno.test('the developer\'s check: the day\'s requests against the plan and the 
   const d = mk(() => ({ ...USAGE_QUIET(NOW), requests: null }));
   await cron(d.deps);
   assertEquals([d.dev(), d.kept(), d.clears[0].p_keep], [[], undefined, ['dev:usage:budget']]);
-  // before 0256 the function is missing: both sources unread, both notes stay, nothing written
+  // before 0258 the function is missing: both sources unread, both notes stay, nothing written
   const e = mk(undefined);
   const re = await cron(e.deps);
   assertEquals([e.dev(), e.kept()], [[], undefined]); assertEquals(e.clears[0].p_keep, ['dev:usage:budget', 'dev:backup:stale']);
@@ -1419,6 +1419,23 @@ Deno.test('0217 «العملاء»: the order\'s own customer gets his message o
   await s.db.from('notif_rules').update({ last_run: '2026-11-08T07:45:00.000Z' }).eq('id', 'r-cu');
   await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
   assertEquals([s.db.rows('notif_ext_out').length, s.db.rows('cs_messages').length], [1, 1]);
+});
+
+Deno.test('Safwat 14 Dec «أوردر جديد»: the order that came in since the last run → his message on a customers\' number, once; an older order, a deleted one, a cancelled one say nothing', async () => {
+  const NEW = { name: 'أوردرك وصلنا', type: 'order_new', state: 'new' };
+  const s = cuSetup(NEW, (seed) => { seed.orders[seed.orders.length - 1].created_at = '2026-11-08T07:55:00Z'; });
+  const r = await cron(s.deps); assertEquals(r.res.status, 200, JSON.stringify(r.body));
+  assertEquals(s.db.rows('notif_ext_out').map((x: any) => [x.entity_id, x.order_id, x.result, x.channel]), [['cus:o:2401:new', 2401, 'queued', 'wa1']]);
+  assertEquals(s.db.rows('cs_messages')[0].text, 'أهلًا منى\nأوردرك رقم 2401 وصلنا\nسلة راتان × 2\nالإجمالي: 1,250 ج.م\nهنتواصل معاك قريب نأكد الأوردر');
+  assertEquals(s.db.rows('alerts').filter((a: any) => a.rule_id === 'r-cu').length, 0, 'no bell');
+  await s.db.from('notif_rules').update({ last_run: '2026-11-08T07:45:00.000Z' }).eq('id', 'r-cu');
+  await cron({ ...s.deps, now: () => '2026-11-08T08:15:00.000Z' });
+  assertEquals(s.db.rows('notif_ext_out').length, 1, 'never twice');
+  for (const [label, x] of [['came in before the last run', { created_at: '2026-11-08T07:00:00Z' }], ['deleted', { created_at: '2026-11-08T07:55:00Z', deleted_at: '2026-11-08T07:56:00Z' }],
+    ['cancelled', { created_at: '2026-11-08T07:55:00Z', status: 'ملغي' }]] as [string, any][]) {
+    const n = cuSetup(NEW, (seed) => { Object.assign(seed.orders[seed.orders.length - 1], x); });
+    await cron(n.deps); assertEquals(n.db.rows('notif_ext_out').length, 0, label);
+  }
 });
 
 Deno.test('0217 «العملاء»: closed doors — no customers\' number linked plans nothing; the auto-reply\'s «no» is his (opted_out); a guest order has no e-mail, an account\'s gets the order\'s own address', async () => {

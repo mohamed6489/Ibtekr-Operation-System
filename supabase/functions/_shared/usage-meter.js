@@ -1,5 +1,5 @@
 // The system counts its own requests (docs/superpowers/plans/2026-12-14-usage-architecture.md decisions 7–10 — Safwat 14 Dec: the Free
-// plan's egress stood at 97% and its logs at 361% before anyone was told). Once a day notify reads usage_read() (0256): how many
+// plan's egress stood at 97% and its logs at 361% before anyone was told). Once a day notify reads usage_read() (0258): how many
 // requests PostgREST has served each role since the statistics were last reset — the server's own functions (service_role) and the
 // team's pages (authenticated) — and this module turns the difference from the reading before into the day's count, the billing
 // cycle's so far and where it is heading. The very first reading is a measurement too: the counters hold the requests since the

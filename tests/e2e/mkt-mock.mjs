@@ -135,7 +135,7 @@ export function mktState(opts = {}) {
     // answer waits until the test lets it go (mktToolsGo) — the answer landing at a moment the test chooses
     // phase ي2: opts.mktImageTools = { linked: [tools], def: { post, carousel }, caps, paused, usd: { tool: price } } (default: none linked —
     // the old «موديل الصور»), imgPending = the next image of a tool answers pending (its run asked again by campaign_fetch)
-    imageTools: opts.mktImageTools || null, imgPending: !!opts.mktImgPending, imgRuns: {}, imgQuotes: [],
+    imageTools: opts.mktImageTools || null, imgPending: !!opts.mktImgPending, imgPendingWhen: null, imgRuns: {}, imgQuotes: [],
     videoTools: opts.mktVideoTools || null, hfUsd: opts.mktHfUsd == null ? 0.25 : Number(opts.mktHfUsd), toolsHeld: !!opts.mktVideoToolsHeld, toolsWait: [],
     hfPresets: opts.mktHfPresets || [{ id: '0a1b2c3d-1111-4222-8333-444455556666', name: 'Anime' }, { id: '0a1b2c3d-7777-4888-9999-aaaabbbbcccc', name: 'Claymation' }], hfStarted: !!opts.mktHfStarted,
     adsFail: null,
@@ -911,7 +911,9 @@ function mktAi(c, b) {
     if (!(IMT.linked || []).includes(pk.tool)) return json(503, { error: 'not_configured', configured: false, provider: pk.tool });
     H.calls[H.calls.length - 1].tool = pk.tool; H.calls[H.calls.length - 1].pickModel = pk.model; H.calls[H.calls.length - 1].pano = pano; H.calls[H.calls.length - 1].type = md ? md.type || null : pk.type;
     H.seq += 1; const gp0 = pano && !ed ? campaignGenPath(camp.id, req.piece, null, 'panomk' + H.seq, 'png', false) : campaignGenPath(camp.id, req.piece, req.slide, 'mk' + H.seq, 'png', ed); const path = req.end ? gp0.replace('/gen-', '/end-') : gp0;
-    if (H.imgPending && (pk.tool === 'magnific' || pk.tool === 'higgsfield')) { H.imgRuns[H.seq] = { by: u.id, tool: pk.tool, path }; return json(200, { result: 'pending', run_id: H.seq, provider: pk.tool, ...(isTest ? { test: true } : {}) }); }
+    // imgPendingWhen({ piece, slide, end }) = only that image answers pending (the R3 run, 14 Dec: one image still on its way, the others made)
+    const holdIt = H.imgPending || (typeof H.imgPendingWhen === 'function' && H.imgPendingWhen({ piece: req.piece, slide: req.slide, end: !!req.end }));
+    if (holdIt && (pk.tool === 'magnific' || pk.tool === 'higgsfield')) { H.imgRuns[H.seq] = { by: u.id, tool: pk.tool, path }; return json(200, { result: 'pending', run_id: H.seq, provider: pk.tool, ...(isTest ? { test: true } : {}) }); }
     H.objects.set(path, { type: 'image/png', size: 68, by: u.id });
     return json(200, { result: 'ok', bucket: 'marketing', path, paths: [path], credits: 0, run_id: H.seq, ...(isTest ? { test: true } : {}) });
   }

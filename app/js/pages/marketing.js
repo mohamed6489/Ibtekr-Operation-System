@@ -487,14 +487,34 @@
   const spaceFrames = (p) => (videoOnSpace(p) ? h('span', { class: 't-small help', 'data-cw-frames-space': p.id }, 'الصور دي بتتعمل على الـ Space مع الفيديو — «ابعت لـ Magnific» فوق، وبعدها «هات النتائج»') : null);
   const icostBtn = (label, p, slide, n, run, attrs, disabled, pano) => Button({ type: 'primary', size: 'sm', icon: 'sparkle', label: label + (camp.test ? '‏ · اختبار' : ''), attrs, disabled: !!disabled || !can().create, onClick: () => ipay(p, slide, label, n, run, pano) });
   // a generation the tool had not finished within its request (decision 15): «هات الصورة» asks it again, nothing spent twice
-  const pendKey = (slide) => (slide == null ? 'p' : slide === 'pano' ? 'pano' : String(slide));
-  function fetchBtn(p, slide) {
-    const id = p.pend && p.pend[pendKey(slide)]; if (!id) return null; const key = busyKey(p, slide) + ':f';
-    return Button({ size: 'sm', icon: 'download', label: 'هات الصورة', attrs: { 'data-cw-fetch': p.id + (slide == null ? '' : ':' + slide) }, disabled: !!camp.busy[key], onClick: async () => {
+  // the R3 run (Safwat 14 Dec): a video scene's frames too — its start (the scene's number) and its end («e» + the number)
+  const pendKey = (slide, end) => (end ? 'e' + slide : slide == null ? 'p' : slide === 'pano' ? 'pano' : String(slide));
+  const pendAt = (p, slide, end) => !!(p.pend && p.pend[pendKey(slide, end)]);
+  // the R3 run (Safwat 14 Dec — «ولّد الكل» made frames for 3 scenes after the count was set to 2): a count changed after the scenes were
+  // planned waits for them to be planned again — their frames are not made, and the piece is not ready (a plan with another count drops them)
+  const REPLAN = 'عدد المشاهد اتغيّر — «وزّع المشاهد تاني» الأول'; const REPLAN_SHOTS = 'عدد اللقطات اتغيّر — «اعمل الستوري بورد تاني» الأول';
+  function fetchBtn(p, slide, end) {
+    const pk = pendKey(slide, end); const id = p.pend && p.pend[pk]; if (!id) return null; const key = busyKey(p, slide) + (end ? ':end' : '') + ':f';
+    return Button({ size: 'sm', icon: 'download', label: 'هات الصورة', attrs: { 'data-cw-fetch': p.id + (slide == null ? '' : ':' + slide) + (end ? ':end' : '') }, disabled: !!camp.busy[key], onClick: async () => {
       camp.busy[key] = true; R(); const r = await MK().campaignFetch(id); delete camp.busy[key];
-      if (r.ok) { delete p.pend[pendKey(slide)]; if (slide === 'pano') await panoSplit(p, r.path); else setImg(p, slide, r.path); persist(0); R(); K.toast('وصلت الصورة', 'success'); return; }
-      if (r.reason === 'closed') { delete p.pend[pendKey(slide)]; persist(0); }
+      if (r.ok) { delete p.pend[pk]; if (end) setEnd(p, slide, r.path); else if (slide === 'pano') await panoSplit(p, r.path); else setImg(p, slide, r.path); persist(0); R(); K.toast('وصلت الصورة', 'success'); return; }
+      if (r.reason === 'closed') { delete p.pend[pk]; persist(0); }
       K.toast(r.message, r.reason === 'pending' ? 'info' : 'error'); R(); } });
+  }
+  // the R3 run (Safwat 14 Dec — a cover Higgsfield had not finished stopped the carousel's slides): an image the tool is still making is
+  // not a refusal — a run of several goes on after it (its «هات الصورة» brings it later, nothing spent twice), only a piece whose images
+  // follow each other (`linked`: «سلايدات متصلة», «مشاهد متصلة») stops its own chain there; a refusal stops the run as before
+  let pendHits = 0;
+  const seqJob = (run, p, linked) => Object.assign(run, { piece: p.id, linked: !!linked });
+  async function runSeq(jobs) {
+    let pend = 0; const cut = new Set();
+    for (const j of jobs) {
+      if (j.piece && cut.has(j.piece)) continue;
+      const was = pendHits; if (await j()) continue;
+      if (pendHits > was) { pend += 1; if (j.linked) cut.add(j.piece); continue; }
+      return { ok: false, pend };
+    }
+    return { ok: true, pend };
   }
   // phase ي3 (decision 17 — «بانوراما متقسمة»): one wide image on the carousel's cover, cut here into the cover and its slides (equal
   // parts, left to right in the order Instagram shows them), each part kept in the campaign's folder as a made image (gen-…)
@@ -504,7 +524,7 @@
     const cid = camp.id; camp.busy[key] = true; persist(0); R();
     const r = await MK().generate(cid, { piece: p.id, slide: -1, pano: true, size: p.size });
     if (camp.id !== cid) return false;
-    if (!r.ok) { delete camp.busy[key]; if (r.reason === 'pending') { p.pend = p.pend || {}; p.pend.pano = r.runId; persist(0); K.toast(r.message, 'info'); } else K.toast(r.message, 'error'); R(); return false; }
+    if (!r.ok) { delete camp.busy[key]; if (r.reason === 'pending') { p.pend = p.pend || {}; p.pend.pano = r.runId; pendHits += 1; persist(0); K.toast(r.message, 'info'); } else K.toast(r.message, 'error'); R(); return false; }
     const ok = await panoSplit(p, r.path); delete camp.busy[key]; persist(0); R(); return ok;
   }
   async function panoSplit(p, path) {
@@ -674,7 +694,7 @@
     const r = await MK().generate(camp.id, { piece: p.id, slide, model: x ? null : vid || !IMGM().some((m) => m.id === p.model) ? W.DEFAULT_MODEL : p.model, size: vid ? W.videoImgSize(p.size) : p.size });
     delete camp.busy[key];
     // phase ي2 (decision 15): the tool had not finished — the piece keeps its run; «هات الصورة» brings it, nothing spent twice
-    if (!r.ok && r.reason === 'pending') { p.pend = p.pend || {}; p.pend[pendKey(slide)] = r.runId; persist(0); K.toast(r.message, 'info'); R(); return false; }
+    if (!r.ok && r.reason === 'pending') { p.pend = p.pend || {}; p.pend[pendKey(slide)] = r.runId; pendHits += 1; persist(0); K.toast(r.message, 'info'); R(); return false; }
     if (!r.ok) { K.toast(r.message, 'error'); R(); return false; }
     if (p.pend) delete p.pend[pendKey(slide)];
     setImg(p, slide, r.path);
@@ -703,12 +723,23 @@
     camp.busy[key] = true; persist(0); R();
     const r = await MK().generate(camp.id, { piece: p.id, slide: k, end: true, model: W.DEFAULT_MODEL, size: W.videoImgSize(p.size) });
     delete camp.busy[key];
+    // the R3 run (14 Dec): an end frame the tool had not finished is kept like a start frame — «هات الصورة» brings it, never a second one
+    if (!r.ok && r.reason === 'pending') { p.pend = p.pend || {}; p.pend[pendKey(k, true)] = r.runId; pendHits += 1; persist(0); K.toast(r.message, 'info'); R(); return false; }
     if (!r.ok) { K.toast(r.message, 'error'); R(); return false; }
+    if (p.pend) delete p.pend[pendKey(k, true)];
     setEnd(p, k, r.path); persist(0); R(); return true;
   }
   // every frame a video's scenes still need, in order (phase ط1 — «مشاهد متصلة»: the first start, then each end = the next start)
+  // the R3 run (14 Dec): a frame the tool is still making is passed over (its «هات الصورة»), the others go on — «مشاهد متصلة» stops there
+  // (the next frame starts from it)
   async function genFrames(p) {
-    for (;;) { const j = frameJobs(p, p.scenes || [])[0]; if (!j) return true; if (!(await (j.end ? genEnd(p, j.k) : genImage(p, j.k)))) return false; }
+    let pend = 0;
+    for (;;) {
+      const j = frameJobs(p, p.scenes || [])[0]; if (!j) return !pend;
+      const was = pendHits; if (await (j.end ? genEnd(p, j.k) : genImage(p, j.k))) continue;
+      if (pendHits > was) { pend += 1; if (p.method !== 'full' && vtype() === 'chain') return false; continue; }
+      return false;
+    }
   }
   // comments decision 52 (the owner 15 Nov on the campaign — «عايز اضيف upload للصور عشان لو معايا صور»): a ready image of the member's as
   // the piece's own — it goes to the campaign's folder like a generated one (no credit), and the review / the publishing treat it the same
@@ -1286,7 +1317,7 @@
       h('div', { class: 'cw-vt-opts', 'data-cw-vt-help': what }, opts.map((x) => h('button', { type: 'button', class: 'cw-vt-opt', 'data-cw-vt-via': x.id, onClick: () => { m.close(); run(x.id === 'eleven' ? 'eleven' : 'magnific'); } }, h('b', null, x.name), h('small', null, costOf(x)))))],
     footer: [Button({ label: 'إلغاء', onClick: () => m.close() })] });
   }
-  async function genCarousel(p) { if (!(await genImage(p, -1))) return false; for (let k = 0; k < p.slides.length; k++) if (!(await genImage(p, k))) return false; return true; }
+  async function genCarousel(p) { const r = await runSeq([-1].concat(p.slides.map((s, k) => k)).map((k) => seqJob(() => genImage(p, k), p, itype(p) === 'chain'))); return r.ok && !r.pend; }
   // «املأ بالـ AI»: the empty fields of the piece (and its slides) from its campaign — the filled ones stay
   // Safwat 13 Dec (decision 52): the files a piece's texts were written on (its own «للاستخدام» / «للمطابقة», and a carousel's
   // slides') — when they changed after the writing, «اكتب الوصف تاني على الملفات الجديدة» shows on the piece
@@ -1362,6 +1393,7 @@
     const old = p.scenes || [];
     // comments decision 65: the seconds a member set on a scene stay when the same number of scenes is planned again
     p.scenes = W.keepSceneDurs(r.scenes.map((s, k) => Object.assign({ n: k + 1, d: s.d, idea: camInto(s.idea, s.cam), text: s.text, cam: CAM_AUTO, ref: [], use: [] }, old.length === r.scenes.length && old[k] && old[k].img ? { img: old[k].img, gen: old[k].gen } : {})), old);
+    if (old.length !== r.scenes.length && p.pend) Object.keys(p.pend).forEach((key) => { if (/^e?\d+$/.test(key)) delete p.pend[key]; }); // the R3 run (14 Dec): the old frames' runs too
     if (p.method !== 'full' && p.scenes.some((x) => x.dh)) p.dur = p.scenes.reduce((x, y) => x + (Number(y.d) || 0), 0);
     boardStale(p);
     if (p.voice && !p.voice.text && r.voice) p.voice.text = r.voice;
@@ -1369,16 +1401,19 @@
   }
   // the frames the scenes' ways need still (phase ز) — a start frame, and an end frame for «صورة بداية + صورة نهاية» (phase ح)
   // phase ط1 (decision 64): «مشاهد متصلة» = the first scene's start, then each scene's end in order (each end is the next one's start)
+  // the R3 run (14 Dec): a frame its tool is still making (p.pend — «هات الصورة») is not one to make again
   function frameJobs(p, list) {
-    if (p.method === 'full') return list.map((x, k) => ({ k, end: false, x })).filter((j) => !j.x.img); // phase ط2: a frame a shot
+    const free = (j) => !pendAt(p, j.k, j.end);
+    if (p.method === 'full') return list.map((x, k) => ({ k, end: false, x })).filter((j) => !j.x.img && free(j)); // phase ط2: a frame a shot
     const chain = vtype() === 'chain';
-    const imgs = list.map((x, k) => ({ k, end: false, x })).filter((j) => !j.x.img && sneeds(p, j.x).img && !(chain && j.k > 0));
-    return imgs.concat(list.map((x, k) => ({ k, end: true, x })).filter((j) => !j.x.end && sneeds(p, j.x).end));
+    const imgs = list.map((x, k) => ({ k, end: false, x })).filter((j) => !j.x.img && sneeds(p, j.x).img && !(chain && j.k > 0) && free(j));
+    return imgs.concat(list.map((x, k) => ({ k, end: true, x })).filter((j) => !j.x.end && sneeds(p, j.x).end && free(j)));
   }
   const framesTodo = (p, list) => frameJobs(p, list).map((j) => j.x);
   const sceneCostAll = (p) => W.cost('scenes-img', Object.assign({}, p, { scenes: framesTodo(p, (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount)) }), IMGM());
   // the images a post / carousel still needs (a panorama = one image cut into its parts)
-  const imgsLeft = (p) => (p.kind === 'كاروسيل' ? (itype(p) === 'pano' ? (p.img && (p.slides || []).every((x) => x.img) ? 0 : 1) : (p.img ? 0 : 1) + (p.slides || []).filter((x) => !x.img).length) : p.img ? 0 : 1);
+  // (the R3 run, 14 Dec: not one its tool is still making — «هات الصورة» brings it, nothing asked twice)
+  const imgsLeft = (p) => (p.kind === 'كاروسيل' ? (itype(p) === 'pano' ? (p.img && (p.slides || []).every((x) => x.img)) || pendAt(p, 'pano') ? 0 : 1 : (p.img || pendAt(p, -1) ? 0 : 1) + (p.slides || []).filter((x, k) => !x.img && !pendAt(p, k)).length) : p.img || pendAt(p, null) ? 0 : 1);
   function pieceHead(p) {
     const x = ipick(p);
     // phase ي2: a piece on a tool of IBImageTools — its tool · model (and «غيّر» for its own), its price from the tool
@@ -1464,6 +1499,7 @@
     const frameOf = (x) => (x.way === 'text' ? 'من وصفه بس — مش محتاج صورة' : V && V.NEEDS[x.way] && !V.NEEDS[x.way].img ? 'صورة مرجع (اختياري)' : null);
     // phase ح (decision 54): «صورة بداية + صورة نهاية» = its two frames one under the other; the other ways their one box as before
     const lastAt = (k) => camp.busy[busyKey(p, k) + ':end'];
+    const replan = pending; // the R3 run (14 Dec): the count changed — no frame made for the old scenes («وزّع المشاهد تاني» first)
     // «مشاهد متصلة» (decision 64): a scene after the first starts from the one before's end — its start frame is that image
     const chain = vtype() === 'chain'; const linked = (k) => chain && k > 0;
     const startBusy = (k) => (linked(k) ? lastAt(k - 1) : camp.busy[busyKey(p, k)]);
@@ -1482,8 +1518,8 @@
       // phase ي1 (Safwat 6 Dec): a linked scene's start is the scene before's end — said here, made or uploaded there (no button of its own)
       // Safwat 7 Dec («اظبط شكلها … احترافي و منظم»): the frames' buttons one block — a row a frame, the make and the upload halves
       x.way === 'text' ? null : h('div', { class: 'cw-sacts', 'data-cw-scene-acts': p.id + '-' + k }, x.way === 'text' ? null : linked(k) ? h('div', { class: 'cw-chained', 'data-cw-chain-start': p.id + '-' + k }, Icon('link', 'sm'), h('span', null, 'بدايته هي نهاية المشهد ' + k + ' — بتتولّد أو تترفع من هناك'))
-        : h('div', { class: 'acts-inline start' }, fbtn(fl(x) ? (s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية') : s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', p, k, 1, async () => { if (await genImage(p, k)) K.toast('اتولدت صورة ' + (fl(x) ? 'بداية ' : '') + 'المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k }, camp.busy[busyKey(p, k)]), upBtn(p, k, fl(x) ? 'ارفع صورة البداية' : 'ارفع صورة المشهد')),
-      fl(x) ? h('div', { class: 'acts-inline start', 'data-cw-end-acts': p.id + '-' + k }, fbtn(s.end ? 'ولّد صورة النهاية تاني' : 'توليد صورة النهاية', p, k, 1, async () => { if (await genEnd(p, k)) K.toast('اتولدت صورة نهاية المشهد ' + (k + 1), 'success'); }, { 'data-cw-end-gen': p.id + '-' + k }, lastAt(k)), upBtn(p, k, 'ارفع صورة النهاية', true)) : null)))); };
+        : h('div', { class: 'acts-inline start' }, fetchBtn(p, k) || fbtn(fl(x) ? (s.img ? 'ولّد صورة البداية تاني' : 'توليد صورة البداية') : s.img ? 'ولّد صورة المشهد تاني' : nd.img ? 'توليد صورة المشهد' : 'توليد صورة مرجع', p, k, 1, async () => { if (await genImage(p, k)) K.toast('اتولدت صورة ' + (fl(x) ? 'بداية ' : '') + 'المشهد ' + (k + 1), 'success'); }, { 'data-cw-scene-gen': p.id + '-' + k, title: replan ? REPLAN : null }, camp.busy[busyKey(p, k)] || replan), upBtn(p, k, fl(x) ? 'ارفع صورة البداية' : 'ارفع صورة المشهد')),
+      fl(x) ? h('div', { class: 'acts-inline start', 'data-cw-end-acts': p.id + '-' + k }, fetchBtn(p, k, true) || fbtn(s.end ? 'ولّد صورة النهاية تاني' : 'توليد صورة النهاية', p, k, 1, async () => { if (await genEnd(p, k)) K.toast('اتولدت صورة نهاية المشهد ' + (k + 1), 'success'); }, { 'data-cw-end-gen': p.id + '-' + k, title: replan ? REPLAN : null }, lastAt(k) || replan), upBtn(p, k, 'ارفع صورة النهاية', true)) : null)))); };
     const todo = framesTodo(p, sc); const allN = sc.length ? W.cost('scenes-img', Object.assign({}, p, { scenes: todo }), IMGM()) : 0; // the frames the scenes' ways need (phase ز — the end frames too: phase ح)
     return h('section', Object.assign({ class: 'card cw-piece cw-vid' }, anchor), pieceHead(p),
       h('div', { class: 'cw-grid' }, pv(sc[0] && sc[0].img, vcls(p), 'فيديو ' + K.n0(p.dur) + ' ث'), h('div', { class: 'cw-fields' }, txt('b-' + p.id + '-idea', 'فكرة الفيديو', p.idea, (v) => { p.idea = v; }, true, ctx), txt('b-' + p.id + '-cap', 'الكابشن المقترح', p.caption, (v) => { p.caption = v; }, true, ctx),
@@ -1493,7 +1529,7 @@
           h('div', { class: 'cw-total', 'data-cw-total': p.id }, h('span', { class: 't-label' }, 'مدة الفيديو'), h('b', null, K.n0(total) + ' ث'),
             pending ? h('small', { 'data-cw-replan': '' }, 'العدد اتغيّر — «وزّع المشاهد تاني»') : sc.length && !sc.every((x) => Number(x.d) === Number(sc[0].d)) ? h('small', null, 'المشاهد مددها مختلفة') : null)),
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'وزّع المشاهد تاني' : 'توليد المشاهد', async () => { const a = await window.IBAIAsk({ title: sc.length ? 'وزّع المشاهد تاني بالـ AI' : 'توليد المشاهد بالـ AI', intro: 'فكرة كل مشهد والكلام اللي على الشاشة وحركة الكاميرا' + (p.voice && p.voice.mode === 'ai' ? ' ونص الفويس.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتقسم الفيديو ' + K.n0(p.scenes.length) + ' مشاهد — ولّد صورة كل مشهد', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), spaceFrames(p), allN ? fbtn('ولّد صور كل المشاهد', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id }, false, allN) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'المشاهد (' + K.n0(sc.length) + ')'), h('span', { class: 'grow' }), spaceFrames(p), allN ? fbtn('ولّد صور كل المشاهد', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور المشاهد', 'success'); }, { 'data-cw-scenes-all': p.id, title: replan ? REPLAN : null }, replan, allN) : null), h('div', { class: 'cw-scenes' }, sc.map(scene))] : null);
   }
   // ===== phase ط2 — «فيديو كامل» (Safwat 6 Dec — «فيديو كامل "من غير ما ارفع مشاهد" … يديني الاول ستوري بورد شيت»; decisions 69–72) =====
   // the storyboard = the piece's scenes (a shot each: its moment, its camera, the words on the screen, its frame); approved = p.board.ok
@@ -1548,12 +1584,13 @@
         txt('b-' + p.id + '-sc' + k, 'اللقطة بتوري إيه', s.idea, (v) => { s.idea = v; camRefresh(p, s, k); staleTyping(p); }, true, { piece: p.id, slide: k }),
         K.two(U.Select({ id: 'b-' + p.id + '-cam' + k, label: 'زاوية الكاميرا', value: VCAMS.includes(s.cam) ? s.cam : CAM_AUTO, search: false, options: [CAM_AUTO].concat(VCAMS).map((c) => ({ value: c, label: c === CAM_AUTO ? 'اختيار تلقائي' : c })), onChange: (v) => { s.cam = v; boardStale(p); persist(); R(); } }),
           U.TextInput({ id: 'b-' + p.id + '-tx' + k, label: 'كلام على الشاشة', value: s.text || '', maxlength: 60, placeholder: '—', onInput: (v) => { s.text = v; persist(); staleTyping(p); } })), camWarn(p, s, k),
-        h('div', { class: 'cw-sacts', 'data-cw-shot-acts': p.id + '-' + k }, h('div', { class: 'acts-inline start' }, fbtn(s.img ? 'ولّد تاني' : 'ولّد صورة اللقطة', p, k, 1, async () => { if (await genImage(p, k)) K.toast('اتولدت صورة اللقطة ' + (k + 1), 'success'); }, { 'data-cw-shot-gen': p.id + '-' + k }, camp.busy[busyKey(p, k)]), upBtn(p, k, s.img ? 'ارفع صورة تانية' : 'ارفع صورة'))))));
+        h('div', { class: 'cw-sacts', 'data-cw-shot-acts': p.id + '-' + k }, h('div', { class: 'acts-inline start' }, fetchBtn(p, k) || fbtn(s.img ? 'ولّد تاني' : 'ولّد صورة اللقطة', p, k, 1, async () => { if (await genImage(p, k)) K.toast('اتولدت صورة اللقطة ' + (k + 1), 'success'); }, { 'data-cw-shot-gen': p.id + '-' + k, title: W.scenesPending(p) ? REPLAN_SHOTS : null }, camp.busy[busyKey(p, k)] || W.scenesPending(p)), upBtn(p, k, s.img ? 'ارفع صورة تانية' : 'ارفع صورة'))))));
     const missing = sc.filter((s) => !s.img).length; const allN = missing ? W.imgRate(IMGM(), W.DEFAULT_MODEL) * missing : 0;
-    const approve = sc.length ? h('div', { class: 'cw-board-ok card', 'data-cw-board': p.id + ':' + (boardOk(p) ? 'ok' : missing ? 'frames' : 'wait') },
+    const shotsWait = W.scenesPending(p); // the R3 run (14 Dec): the count changed — the storyboard made again before it is approved
+    const approve = sc.length ? h('div', { class: 'cw-board-ok card', 'data-cw-board': p.id + ':' + (boardOk(p) ? 'ok' : shotsWait ? 'count' : missing ? 'frames' : 'wait') },
       boardOk(p) ? [Tag('success', 'الستوري بورد متوافق عليه'), h('span', { class: 't-small help' }, ' — «المراجعة» فيها «توليد الفيديو» من الصور دي وصور المنتج'), h('span', { class: 'grow' }), Button({ size: 'sm', label: 'رجّع للتعديل', attrs: { 'data-cw-board-edit': p.id }, onClick: () => { boardStale(p); persist(0); R(); } })]
-        : [h('span', { class: 't-small' }, missing ? 'كل لقطة محتاجة صورتها قبل الموافقة (' + K.n0(missing) + ' ناقصة)' : 'راجع اللقطات وصورها — وبعدها وافق عشان الفيديو يتولد منها'), h('span', { class: 'grow' }),
-          Button({ type: 'primary', size: 'sm', icon: 'check', label: 'موافقة على الستوري بورد', disabled: !!missing || !can().create, attrs: { 'data-cw-board-ok': p.id }, onClick: () => { p.board = { ok: true, at: new Date().toISOString() }; persist(0); R(); K.toast('اتوافق على الستوري بورد — كمّل للمراجعة وولّد الفيديو', 'success'); } })]) : null;
+        : [h('span', { class: 't-small' }, shotsWait ? REPLAN_SHOTS : missing ? 'كل لقطة محتاجة صورتها قبل الموافقة (' + K.n0(missing) + ' ناقصة)' : 'راجع اللقطات وصورها — وبعدها وافق عشان الفيديو يتولد منها'), h('span', { class: 'grow' }),
+          Button({ type: 'primary', size: 'sm', icon: 'check', label: 'موافقة على الستوري بورد', disabled: !!missing || shotsWait || !can().create, attrs: { 'data-cw-board-ok': p.id }, onClick: () => { p.board = { ok: true, at: new Date().toISOString() }; persist(0); R(); K.toast('اتوافق على الستوري بورد — كمّل للمراجعة وولّد الفيديو', 'success'); } })]) : null;
     return h('section', Object.assign({ class: 'card cw-piece cw-vid cw-full' }, anchor), pieceHead(p),
       h('div', { class: 'cw-grid' }, pv(sc[0] && sc[0].img, vcls(p), 'فيديو كامل ' + K.n0(dur) + ' ث'), h('div', { class: 'cw-fields' },
         txt('b-' + p.id + '-idea', 'فكرة الفيديو', p.idea, (v) => { p.idea = v; }, true, ctx), txt('b-' + p.id + '-cap', 'الكابشن المقترح', p.caption, (v) => { p.caption = v; }, true, ctx),
@@ -1563,7 +1600,7 @@
           U.Select({ id: 'b-' + p.id + '-fd', label: 'مدة الفيديو', value: String(dur), search: false, options: durs.map((d) => ({ value: String(d), label: d + ' ث' })), onChange: (v) => { p.dur = Number(v); p.assembled = false; p.video = null; p.approved = false; persist(); R(); } })),
         lost ? U.InlineNote({ kind: 'warning', children: h('span', { 'data-cw-refs-lost': String(lost) }, 'الموديل بياخد ' + K.n0(rmax) + ' صورة: صور الستوري بورد الأول وبعدها صور المنتج — ' + K.n0(lost) + ' من صور المنتج مش هتتبعت') }) : null,
         h('div', { class: 'acts-inline start' }, aiBtn(sc.length ? 'اعمل الستوري بورد تاني' : 'اعمل الستوري بورد', async () => { const a = await window.IBAIAsk({ title: 'الستوري بورد بالـ AI', intro: 'لقطات فيديو واحد متصل: كل لقطة بتوري إيه وزاوية الكاميرا والكلام على الشاشة' + (p.refText ? ' — على طريقة الفيديو المرجعي.' : '.') }); if (a && await planScenes(p, a.notes)) K.toast('اتعمل الستوري بورد ' + K.n0(p.scenes.length) + ' لقطات — ولّد صورة كل لقطة', 'success'); }, { 'data-cw-plan': p.id })))),
-      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'الستوري بورد — ' + K.n0(sc.length) + ' لقطات'), h('span', { class: 'grow' }), spaceFrames(p), allN ? fbtn('ولّد صور الستوري بورد كلها', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور الستوري بورد', 'success'); }, { 'data-cw-scenes-all': p.id }, false, allN) : null),
+      sc.length ? [h('div', { class: 'grp-h cw-sub' }, h('h3', { class: 't-h6' }, 'الستوري بورد — ' + K.n0(sc.length) + ' لقطات'), h('span', { class: 'grow' }), spaceFrames(p), allN ? fbtn('ولّد صور الستوري بورد كلها', p, 0, frameJobs(p, sc).length, async () => { if (await genFrames(p)) K.toast('اتولدت صور الستوري بورد', 'success'); }, { 'data-cw-scenes-all': p.id, title: W.scenesPending(p) ? REPLAN_SHOTS : null }, W.scenesPending(p), allN) : null),
         h('div', { class: 'cw-scenes cw-board' }, sc.map(shot)), approve] : null);
   }
   // the one clip of an approved storyboard (decision 70): its cost first (the tool's own price), then «ولّد» — one call
@@ -1587,19 +1624,22 @@
   function genAllPlan(notes) {
     const ps = camp.pieces || []; let cost = 0; const jobs = []; let texts = 0; const tools = {}; // tools: phase ي2 — images on a tool of IBImageTools, by tool
     ps.forEach((p) => { if (isBuilt(p)) return;
-      if (p.kind === 'فيديو') { const sc = (p.scenes || []).length ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!(p.scenes || []).length) { texts += 1; jobs.push(() => planScenes(p, notes)); } if (videoOnSpace(p)) return; const fx = fpick(p); const fj = frameJobs(p, sc); // Safwat 12 Dec: a video on the Space — its frames from the Space
+      // the R3 run (Safwat 14 Dec): scenes whose count changed after they were planned («العدد اتغيّر — وزّع المشاهد تاني») are planned
+      // again first and the frames made for the new count — never for the old scenes (a plan with another count drops their frames)
+      if (p.kind === 'فيديو') { const has = (p.scenes || []).length > 0 && !W.scenesPending(p); const sc = has ? p.scenes : W.splitScenes(p.dur, p.sceneCount); if (!has) { texts += 1; jobs.push(seqJob(() => planScenes(p, notes), p)); } if (videoOnSpace(p)) return; const fx = fpick(p); const fj = frameJobs(has ? p : Object.assign({}, p, { pend: null }), sc); // Safwat 12 Dec: a video on the Space — its frames from the Space
         if (fx && fj.length) { const t = tools[fx.tool] || (tools[fx.tool] = { n: 0, usd: 0, known: true }); t.n += fj.length; const md = mdOf(fx.tool, fx.model); if (md && md.usd != null) t.usd += md.usd * fj.length; else t.known = false; } // Safwat 7 Dec: the frames on the video's own tool
-        fj.forEach((j) => { if (!fx) cost += W.cost('scene', p, IMGM()); jobs.push(() => (j.end ? genEnd(p, j.k) : genImage(p, j.k))); }); return; }
-      if (!p.idea) { texts += 1; jobs.push(() => aiFill(p, notes)); }
+        const chainV = p.method !== 'full' && vtype() === 'chain';
+        fj.forEach((j) => { if (!fx) cost += W.cost('scene', p, IMGM()); jobs.push(seqJob(() => (j.end ? genEnd(p, j.k) : genImage(p, j.k)), p, chainV)); }); return; }
+      if (!p.idea) { texts += 1; jobs.push(seqJob(() => aiFill(p, notes), p)); }
       if (onSpace(p)) return; // decision 63: its images come from the Space
       const x = ipick(p);
       if (x) { const n = imgsLeft(p); if (!n) return; const t = tools[x.tool] || (tools[x.tool] = { n: 0, usd: 0, known: true }); t.n += n; const md = mdOf(x.tool, x.model); if (md && md.usd != null) t.usd += md.usd * n; else t.known = false;
-        if (p.kind === 'كاروسيل' && itype(p) === 'pano') jobs.push(() => genPano(p));
-        else if (p.kind === 'كاروسيل') [p.img ? null : -1].concat(p.slides.map((s2, k) => (s2.img ? null : k))).filter((k) => k != null).forEach((k) => jobs.push(() => genImage(p, k)));
-        else jobs.push(() => genImage(p, null));
+        if (p.kind === 'كاروسيل' && itype(p) === 'pano') jobs.push(seqJob(() => genPano(p), p));
+        else if (p.kind === 'كاروسيل') [p.img || pendAt(p, -1) ? null : -1].concat(p.slides.map((s2, k) => (s2.img || pendAt(p, k) ? null : k))).filter((k) => k != null).forEach((k) => jobs.push(seqJob(() => genImage(p, k), p, itype(p) === 'chain')));
+        else jobs.push(seqJob(() => genImage(p, null), p));
         return; }
-      if (p.kind === 'كاروسيل') { const miss = [p.img ? null : -1].concat(p.slides.map((s, k) => (s.img ? null : k))).filter((x) => x != null); cost += W.imgRate(IMGM(), p.model) * miss.length; miss.forEach((k) => jobs.push(() => genImage(p, k))); }
-      else { cost += W.cost('image', p, IMGM()); jobs.push(() => genImage(p, null)); } });
+      if (p.kind === 'كاروسيل') { const miss = [p.img ? null : -1].concat(p.slides.map((s, k) => (s.img ? null : k))).filter((x) => x != null); cost += W.imgRate(IMGM(), p.model) * miss.length; miss.forEach((k) => jobs.push(seqJob(() => genImage(p, k), p))); }
+      else { cost += W.cost('image', p, IMGM()); jobs.push(seqJob(() => genImage(p, null), p)); } });
     return { cost, jobs, texts, tools };
   }
   function GenAll() {
@@ -1611,7 +1651,8 @@
       onClick: async () => {
         // the owner 15 Nov: the texts the AI writes on the way (empty pieces, scenes) take the member's instructions first
         let plan = g; if (g.texts) { const a = await window.IBAIAsk({ title: 'ولّد الكل بالـ AI', intro: 'الكلام الفاضي في القطع بيتكتب الأول بالتعليمات دي، وبعدها الصور (هتأكد الكريدت).' }); if (!a) return; plan = genAllPlan(a.notes); }
-        const runAll = async () => { for (const j of plan.jobs) { if (!(await j())) return; } K.logEvent('mkt.campaign.generate_all', 'step 2 · ' + plan.cost); K.toast('اتولدت كل القطع — راجعها', 'success'); };
+        const runAll = async () => { const r = await runSeq(plan.jobs); if (!r.ok) return; K.logEvent('mkt.campaign.generate_all', 'step 2 · ' + plan.cost);
+          K.toast(r.pend ? 'اتولد الباقي — ' + (r.pend > 1 ? K.n0(r.pend) + ' صور لسه بتتعمل' : 'صورة لسه بتتعمل') + ' على الأداة: دوس «هات الصورة» عليها كمان شوية (من غير صرف تاني)' : 'اتولدت كل القطع — راجعها', r.pend ? 'info' : 'success'); };
         // phase ي2: images on the campaign's tools — what each tool makes, its known price, and that the rest is the tool's own
         const T = Object.keys(plan.tools || {});
         if (T.length && !camp.test) {
@@ -1628,8 +1669,8 @@
   function buildMiss(ps) {
     let why = null;
     for (const p of ps) { if (p.kind !== 'فيديو' || isBuilt(p)) continue; const sc = p.scenes || [];
-      if (p.method === 'full') { const k = sc.findIndex((x) => !x.img); why = 'فيديو ' + p.n + ' — ' + (!sc.length ? '«اعمل الستوري بورد» الأول' : k >= 0 ? 'اللقطة ' + (k + 1) + ' محتاجة صورتها' : 'وافق على الستوري بورد'); break; }
-      why = sc.length ? sc.map((s, k) => sceneMiss(p, s, k, true)).find(Boolean) : '«توليد المشاهد» الأول'; if (why) { why = 'فيديو ' + p.n + ' — ' + why; break; } }
+      if (p.method === 'full') { const k = sc.findIndex((x) => !x.img); why = 'فيديو ' + p.n + ' — ' + (!sc.length ? '«اعمل الستوري بورد» الأول' : W.scenesPending(p) ? REPLAN_SHOTS : k >= 0 ? 'اللقطة ' + (k + 1) + ' محتاجة صورتها' : 'وافق على الستوري بورد'); break; }
+      why = !sc.length ? '«توليد المشاهد» الأول' : W.scenesPending(p) ? REPLAN : sc.map((s, k) => sceneMiss(p, s, k, true)).find(Boolean); if (why) { why = 'فيديو ' + p.n + ' — ' + why; break; } }
     const rest = ps.some((p) => p.kind !== 'فيديو' && !isBuilt(p));
     return h('span', { 'data-cw-miss': why ? 'scene' : 'pieces' }, why ? why + (rest ? '، وولّد باقي القطع' : '') + ' — عشان تكمّل للمراجعة.' : 'ولّد كل القطع عشان تكمّل للمراجعة.');
   }

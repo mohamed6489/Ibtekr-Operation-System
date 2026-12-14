@@ -425,24 +425,26 @@ test('confirmation, deposit and note are written through; a network failure puts
   await expect(page.locator('#orders input[data-fi="cd:181668"]')).not.toHaveValue('');
   // 0183 (Safwat 30 Nov): the confirmation no longer fills «تاريخ تبليغ المبتكر» (0103 stopped) — it stays empty until the maker is told
   expect(await page.evaluate(() => window.OrdersApp.get('181668').subs.map((s) => s.exp))).toEqual(['', '']);
-  const dep = page.locator('#orders input[data-dep="181668"]');
-  await dep.fill('500'); await dep.press('Tab');
-  await expect.poll(() => mock.patches.length).toBe(3);
-  expect(mock.patches[2]).toEqual({ table: 'orders', id: 181668, deposit: 500 });
-  await page.locator('#orders input[data-dep="181668"]').fill(''); await page.locator('#orders input[data-dep="181668"]').press('Tab'); // cleared → 0
-  await expect.poll(() => mock.patches.length).toBe(4);
-  expect(mock.patches[3]).toEqual({ table: 'orders', id: 181668, deposit: 0 });
+  // Safwat 14 Dec (0254): «قيمة العربون» opens the «عربون عميل» popup (no typing in the card) — order_deposit_set, not a patch
+  const dep = page.locator('#orders input[data-depop="181668"]');
+  await dep.click();
+  const dm = page.locator('.modal').filter({ hasText: 'عربون IB-181668' });
+  await dm.locator('#amount').fill('500'); await dm.getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect.poll(() => (mock.depositCalls || []).length).toBe(1);
+  expect([mock.depositCalls[0].p_order, mock.depositCalls[0].p_amount]).toEqual([181668, 500]);
+  await expect(dep).toHaveValue(/500/);
+  expect(mock.patches).toHaveLength(2);
   const note = page.locator('#orders textarea[data-ne="181668"]');
   await note.fill('اتصلوا بعد الضهر');
   await page.locator('#orders [data-ns="181668"]').click();
-  await expect.poll(() => mock.patches.length).toBe(5);
-  expect(mock.patches[4]).toEqual({ table: 'orders', id: 181668, note: 'اتصلوا بعد الضهر' });
+  await expect.poll(() => mock.patches.length).toBe(3);
+  expect(mock.patches[2]).toEqual({ table: 'orders', id: 181668, note: 'اتصلوا بعد الضهر' });
   mock.ordersDown = true;
   await page.locator('#orders textarea[data-ne="181668"]').fill('ملاحظة مش هتتحفظ');
   await page.locator('#orders [data-ns="181668"]').click();
   await expect(toast(page)).toHaveText('معرفناش نحفظ — جرّب تاني');
   await expect(page.locator('#orders textarea[data-ne="181668"]')).toHaveValue('اتصلوا بعد الضهر');
-  expect(mock.patches).toHaveLength(5);
+  expect(mock.patches).toHaveLength(3);
 });
 
 test('a sub-order comment, delivery date and waybill are written to the line', async ({ page }) => {

@@ -648,7 +648,8 @@ test('Safwat 13 Dec — «وقت عمل مخصص» with two times, each on its o
     .toEqual([['09:00', '17:00', [2, 3, 4, 5, 7], [{ from: '09:00', to: '17:00', days: [2, 4, 7] }, { from: '18:00', to: '22:00', days: [3, 5] }]]]);
   const uid = Object.keys(mock.settings.find((x) => x.section === 'hr').data.schedules.member)[0];
   // 2026-11-08 a Sunday → 9–5 (480), 2026-11-11 a Wednesday → 6–10 (240)
-  expect(await page.evaluate((u) => [window.IBHR.dayMinutes(u, '2026-11-08'), window.IBHR.dayMinutes(u, '2026-11-11'), window.IBHR.scheduleOf(u, '2026-11-11').from], uid)).toEqual([480, 240, '18:00']);
+  // the page reads the saved settings back a moment after «حفظ» — wait for them (CI 14 Dec read the old schedule once and failed)
+  await expect.poll(() => page.evaluate((u) => [window.IBHR.dayMinutes(u, '2026-11-08'), window.IBHR.dayMinutes(u, '2026-11-11'), window.IBHR.scheduleOf(u, '2026-11-11').from], uid)).toEqual([480, 240, '18:00']);
   // edit opens both times
   await row.getByRole('button', { name: /إجراءات/ }).click(); await page.getByRole('menuitem', { name: 'تعديل' }).click();
   await expect(modal(page).locator('[data-hs-slot]')).toHaveCount(2);

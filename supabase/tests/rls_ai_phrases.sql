@@ -84,6 +84,49 @@ do $$ begin
   if public.ai_phrase_teach('كلام محدش فهمه', 'افتح المخزن') <> 'dismissed' then raise exception 'case dismissed stays failed'; end if;
 end $$;
 
+-- the auto-reply (decision 5): a customer's pick waits for a second conversation (and sits in «السيستم اتعلّم» till then); a member's is
+-- learned at once; another reply picked = review; the admin's «لأ» on «السيستم اتعلّم» dismisses the phrase; service_role only
+reset role;
+insert into public.ar_items (id, aud, kind, name, spec, active) values
+  ('00000000-0000-4000-8000-000000260b01', 'customers', 'ask', 'حالة الأوردر', '{}'::jsonb, true),
+  ('00000000-0000-4000-8000-000000260b02', 'customers', 'reply', 'أوردر جديد', '{}'::jsonb, true),
+  ('00000000-0000-4000-8000-000000260b03', 'team', 'ask', 'أوردراتي', '{}'::jsonb, true);
+insert into public.cs_conversations (id, seg, platform, channel) values
+  ('00000000-0000-4000-8000-000000260c01', 'customers', 'whatsapp', 'wa1'),
+  ('00000000-0000-4000-8000-000000260c02', 'customers', 'whatsapp', 'wa1');
+do $$
+declare v text; v_n int;
+begin
+  v := public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c01');
+  if v <> 'review' then raise exception 'case customer first pick failed: %', v; end if;
+  select count(*) into v_n from public.ar_learned where aud = 'customers' and how = 'pick' and message = 'الاوردر فين' and status = 'pending'
+    and suggestion ->> 'rule' = 'حالة الأوردر'; if v_n <> 1 then raise exception 'case pick in السيستم اتعلّم failed: %', v_n; end if;
+  -- the same conversation again counts once
+  if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c01') <> 'review' then raise exception 'case same conversation counted twice'; end if;
+  if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c02') <> 'learned' then raise exception 'case second conversation failed'; end if;
+  select count(*) into v_n from public.ar_learned where message = 'الاوردر فين' and status = 'pending'; if v_n <> 0 then raise exception 'case learned closes its pending row failed: %', v_n; end if;
+  select count(*) into v_n from public.ar_learned where message = 'الاوردر فين'; if v_n <> 1 then raise exception 'case one row failed: %', v_n; end if;
+  -- another reply for the same phrase: review with the other kept
+  if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b02', '00000000-0000-4000-8000-000000260c02') <> 'review' then raise exception 'case customer conflict failed'; end if;
+  -- a member's: learned at once
+  if public.ar_phrase_teach('team', 'شغلي النهارده', '00000000-0000-4000-8000-000000260b03', null) <> 'learned' then raise exception 'case team pick failed'; end if;
+  -- a reply of another audience, or a long / personal phrase: nothing kept
+  if public.ar_phrase_teach('team', 'الاوردر فين', '00000000-0000-4000-8000-000000260b01', null) <> 'skipped' then raise exception 'case other audience failed'; end if;
+  if public.ar_phrase_teach('customers', 'كلمني على ali@x.com', '00000000-0000-4000-8000-000000260b01', null) <> 'skipped' then raise exception 'case email phrase failed'; end if;
+  if has_function_privilege('authenticated', 'public.ar_phrase_teach(text, text, uuid, uuid)', 'EXECUTE') then raise exception 'case teach is the server''s failed'; end if;
+end $$;
+select pg_temp.as_member('00000000-0000-4000-8000-000000260a01');
+do $$
+declare v_id uuid; v_n int;
+begin
+  select id into v_id from public.ar_learned where message = 'الاوردر فين' and how = 'pick' and status = 'pending';
+  if v_id is null then raise exception 'case conflict back in السيستم اتعلّم failed'; end if;
+  perform public.ar_learned_decide(v_id, 'dismissed');
+  reset role;
+  select count(*) into v_n from public.ai_phrases where aud = 'customers' and phrase = 'الاوردر فين' and status = 'dismissed'; if v_n <> 1 then raise exception 'case dismiss follows failed'; end if;
+  if public.ar_phrase_teach('customers', 'الاوردر فين', '00000000-0000-4000-8000-000000260b01', '00000000-0000-4000-8000-000000260c01') <> 'dismissed' then raise exception 'case dismissed stays (auto-reply) failed'; end if;
+end $$;
+
 reset role;
 do $$ begin
   if has_function_privilege('anon', 'public.ai_phrase_teach(text, text)', 'EXECUTE') or has_function_privilege('anon', 'public.ai_brain_words()', 'EXECUTE') then raise exception 'case anon failed'; end if;

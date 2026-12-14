@@ -52,6 +52,12 @@ import './ar-match.js';
   // a request's details as they go on: no phone (a run of 8 or more digits), no braces, no markup — an order number stays
   const details = (t) => str(t).replace(/\+?[0-9٠-٩][0-9٠-٩\s-]{7,}[0-9٠-٩]/g, '•••').replace(/[{}<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
   const TO_MGR = ['مش قادر أجاوبك على ده 🙏 بعت سؤالك لمديرك «{المدير}»، وهيرد عليك هنا.', "I couldn't answer that 🙏 I sent your question to your manager {المدير}, who will reply here."];
+  // decision 5 (Safwat 15 Dec — «طبق نفس الكلام بتاع الكلام الجديد في الرد الالي»): a message nothing matched — «قصدك: …؟» from this
+  // audience's own replies first (by the words they share), the pick is learned (ar_phrase_teach); «لأ، حاجة تانية» = the general menu
+  const MEAN = ['قصدك: 🙏', 'Did you mean: 🙏'];
+  const MEAN_NO = { label: 'لأ، حاجة تانية', labelEn: 'No, something else', to: 'mean:no' };
+  const STOP = new Set(['عايز', 'عايزه', 'عاوز', 'ممكن', 'لو', 'سمحت', 'ازاي', 'ايه', 'فين', 'امتي', 'امتى', 'انا', 'انت', 'حضرتك', 'عندي', 'عندك',
+    'بتاع', 'بتاعي', 'بتاعتي', 'اللي', 'علي', 'على', 'من', 'في', 'مع', 'هو', 'هي', 'ده', 'دي', 'كده', 'يا', 'محتاج', 'اعرف', 'عن', 'بس', 'ولا', 'او']);
   const UNK = { text: 'أهلًا بحضرتك، إحنا في خدمتك 🙏 الفريق هيتواصل مع حضرتك في أقرب وقت ممكن.', textEn: 'Welcome! We are at your service 🙏 our team will get back to you as soon as possible.' };
 
   function decide(input) {
@@ -107,6 +113,9 @@ import './ar-match.js';
         return res({ what: 'req', code: appr ? 'approval' : 'ticket', item: r, request: { details: text, approval: appr },
           say: [{ tpl: (appr ? REQ_SENT : REQ_TEAM)[L].replace('{الطلب}', str(r.name).replace(/[{}]/g, '')), en, choices: [] }], state: { req: '', reqText: '', pending: '', choices: [], seen: true } });
       }
+      if (to === 'mean:no') { const said = str(st.meanText); st.meanText = ''; return unknown(said); }
+      if (to.startsWith('mean:')) { const r = byId(to.slice(5)); const said = str(st.meanText); st.meanText = '';
+        if (r) { const out = route(r); out.learn = said ? { how: 'pick', message: said, item: r.id } : null; return out; } return unknown(said); }
       if (to === 'human' || to === 'menu:human' || to === 'menu:mgr') return handoff('handoff', 'asked');
       if (to === 'menu:ask' || to === 'menu:req') { const g = general(to.slice(5)); return handoff(to.slice(5), 'later', g); }
       if (to.startsWith('reply:')) { const r = byId(to.slice(6)); if (r) return route(r); }
@@ -125,7 +134,12 @@ import './ar-match.js';
       if (/^(ask|req):/.test(to)) return handoff(to.slice(0, 3), 'later');
     }
 
-    const hit = t ? M.smart(items, aud, t, s.dict) : null;
+    // «قصدك» is offered once: anything typed after it but its choices clears it (and the menu comes instead)
+    const meantBefore = !!st.meant; st.meant = false; st.meanText = '';
+    // a phrase the system learned from a «قصدك» pick (ai_phrases — x.learned [{ phrase, item }]): the reply it means, when nothing matched
+    const learnedHit = () => { const w = ' ' + M.norm(t.replace(/[0-9٠-٩]/g, ' ')).replace(/[^؀-ۿa-z]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+      for (const l of arr(x.learned)) { const p = M.norm(l && l.phrase); const r = p && byId(str(l.item)); if (r && w.includes(' ' + p + ' ')) return { r, k: p, sc: 0, nk: p, via: 'learned' }; } return null; };
+    const hit = t ? M.smart(items, aud, t, s.dict) || learnedHit() : null;
     // the product's name / link asked for (decision 20): the next message is it — unless it says something else the system knows
     if ((st.need === 'product' || st.need === 'maker') && st.pending) {
       const r = byId(st.pending); st.need = '';
@@ -186,9 +200,26 @@ import './ar-match.js';
     function askOf(el, d, mode) {
       return items.find((r) => r && r.to === aud && r.on && r.kind === 'ask' && !r.gen && r.el === el && r.d === d && (mode ? arr(r.modes).includes(mode) : !arr(r.modes).length)) || null;
     }
+    // this audience's replies that share a word with the message (after the dictionary): up to 3, the most shared first
+    function meaningsOf(message) {
+      const words = (t0) => M.bareOf(M.norm(M.dictOf(M.norm(t0), s.dict))).replace(/[^؀-ۿa-z]+/g, ' ').split(' ').filter((w) => w.length >= 3 && !STOP.has(w));
+      const said = Array.from(new Set(words(message))); if (!said.length || said.length > 12) return [];
+      const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a)));
+      return items.filter((r) => r && r.to === aud && r.on && !r.gen && !r.first)
+        .map((r) => { const own = words([r.name].concat(arr(r.keys)).join(' ')); return { r, sc: said.filter((w) => own.some((o) => same(w, o))).length }; })
+        .filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc || (a.r.kind === 'reply' ? 1 : 0) - (b.r.kind === 'reply' ? 1 : 0)).slice(0, 3).map((x) => x.r);
+    }
     // nobody understood it: the general choices once («أسأل» · «أطلب» · a person), then the team — and «السيستم اتعلّم» keeps it
-    function unknown() {
-      const message = mask(raw); const learn = (how) => (message ? { how, message } : null);
+    function unknown(said) {
+      const message = said != null ? str(said) : mask(raw); const learn = (how) => (message ? { how, message } : null);
+      // «قصدك: …؟» once a message (never twice in a row, never in English — the items' names are Arabic)
+      if (said == null && !st.menu && !meantBefore && !en && message) {
+        const sug = meaningsOf(message);
+        if (sug.length) {
+          const choices = sug.map((r) => ({ label: str(r.name), labelEn: str(r.name), to: 'mean:' + r.id })).concat([MEAN_NO]);
+          return res({ what: 'menu', code: 'meaning', say: [{ tpl: MEAN[0], en: false, choices }], state: { meant: true, meanText: message.replace(/•+/g, ' ').replace(/\s+/g, ' ').trim(), seen: true, choices } });
+        }
+      }
       const ga = general('ask'); const gr = general('req');
       if (!st.menu && (ga || gr)) {
         const L = en ? 1 : 0; const third = aud === 'team' && !boss ? 'mgr' : 'human';

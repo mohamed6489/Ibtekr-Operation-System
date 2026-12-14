@@ -71,7 +71,7 @@ test('Bosta is never deleted (no call); a company with shipments comes back «in
 
 test('the 12 stages = the tracking table\'s and Bosta map\'s; their shown names come from «القوائم والحالات»', async () => {
   const { S } = load({ labels: { waiting: 'مستني الكابتن' } });
-  assert.equal(S.STAGES.length, 12); // decision 26: «damaged»
+  assert.equal(S.STAGES.length, 12); // decision 27: «damaged»
   for (const k of S.STAGES) assert.ok(bosta.includes("'" + k + "'"), k);
   assert.equal(S.stageName('waiting'), 'مستني الكابتن'); assert.equal(S.stageName('transit'), 'transit'); // (no settings name → the key)
   // the settings adapter and block 17 carry the same 12 with the same default names

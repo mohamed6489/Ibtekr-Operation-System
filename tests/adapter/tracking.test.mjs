@@ -156,7 +156,7 @@ test('decision 24: a shipment whose order is مكتمل / ملغي / استرج�
   assert.ok(T.of('1')); // the order's own popup still finds its shipment
 });
 
-test('decision 25: a cancelled order stays while its shipment is still open (the return on its way), then leaves; the others leave at once', async () => {
+test('decision 26: a cancelled order stays while its shipment is still open (the return on its way), then leaves; the others leave at once', async () => {
   const rows = [
     { order_id: 1, company: 'bosta', stage: 'returning', started_at: '2026-12-06T10:00:00Z' }, // cancelled, coming back: stays
     { order_id: 2, company: 'bosta', stage: 'returned', started_at: '2026-12-06T10:00:00Z', finished_at: new Date().toISOString() }, // cancelled, back (this week): leaves
@@ -171,7 +171,7 @@ test('decision 25: a cancelled order stays while its shipment is still open (the
   assert.equal(T.waitsBack(T.of('2')), false);
 });
 
-test('decision 26: «تالفة» a stage of its own — its own card, finished like lost, and ⋮ «غيّر حالة الأوردر» (any status)', () => {
+test('decision 27: «تالفة» a stage of its own — its own card, finished like lost, and ⋮ «غيّر حالة الأوردر» (any status)', () => {
   const { T } = load(); const now = at('2026-12-07T10:00:00Z');
   assert.deepEqual([...T.cardsOf({ stage: 'damaged', stage_at: '2026-12-06T10:00:00Z' }, now)], ['all', 'damaged']);
   assert.ok(T.CARDS.some((c) => c.id === 'damaged' && c.label === 'تالفة'));

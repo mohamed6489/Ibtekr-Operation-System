@@ -202,7 +202,7 @@ test('decision 20: a shipment with no history yet shows its stage now as one ste
 // decision 24 (Safwat 14 Dec — «زرار «حوّله لمكتمل» … جوة ال 3 نقط … يتغير حسب الحالة … و يتشال لما نسجل السبب»): ⋮ on a row says the
 // order's next status by the shipment's stage — the orders page's own popups (the rating for مكتمل, the reason for ملغي) — and the
 // row leaves the tab once the order is in its final status. Before delivery the item shows locked with its reason.
-test('decision 24 / 25: ⋮ «حوّله لمكتمل» (delivered) and «حوّله لملغي (مرتجع)» by the stage; a completed order leaves, a cancelled one waits for its return; locked before delivery', async ({ page }) => {
+test('decision 24 / 26: ⋮ «حوّله لمكتمل» (delivered) and «حوّله لملغي (مرتجع)» by the stage; a completed order leaves, a cancelled one waits for its return; locked before delivery', async ({ page }) => {
   await start(page, { tracking: [
     { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'delivered', carrier_state: 'Delivered', stage_at: now(), started_at: daysAgo(2), finished_at: now() },
     { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'returning', carrier_state: 'Returning to origin', stage_at: now(), started_at: daysAgo(5) },
@@ -237,7 +237,7 @@ test('decision 24 / 25: ⋮ «حوّله لمكتمل» (delivered) and «حوّ
   await dlg.locator('#reason').click();
   await page.getByRole('option', { name: 'أوردر مكرر' }).click();
   await dlg.getByRole('button', { name: 'تأكيد' }).click();
-  // decision 25: cancelled while the return is on its way — the row stays, says so, and ⋮ waits for the return
+  // decision 26: cancelled while the return is on its way — the row stays, says so, and ⋮ waits for the return
   const back = trk(page).locator('[data-trk-row="181668"]');
   await expect(back.locator('[data-trk-cancelled]')).toHaveText('الأوردر ملغي');
   await expect(tab.locator('[data-otab-n="trk"]')).toHaveText('2');
@@ -259,9 +259,9 @@ test('decision 24: no «تغيير الحالة» in the orders — the item sho
   await expect(item).toContainText('محتاج صلاحية «تغيير الحالة» في الأوردرات');
 });
 
-// decision 26 (Safwat 14 Dec — «خلي «تالف» مش زي «ضاعت» كل حاجة لوحدها لان تالف ممكن ترجع للفيندور تاني»): «تالفة» a stage of its own,
+// decision 27 (Safwat 14 Dec — «خلي «تالف» مش زي «ضاعت» كل حاجة لوحدها لان تالف ممكن ترجع للفيندور تاني»): «تالفة» a stage of its own,
 // its own card, and ⋮ «غيّر حالة الأوردر» — any status, picked by what happened, then the orders page's own popup
-test('decision 26: «تالفة» — its own card and stage name; ⋮ «غيّر حالة الأوردر» picks any status; a final one takes the row away', async ({ page }) => {
+test('decision 27: «تالفة» — its own card and stage name; ⋮ «غيّر حالة الأوردر» picks any status; a final one takes the row away', async ({ page }) => {
   await start(page, { tracking: [
     { order_id: 180686, company: 'bosta', tracking: '70123457', stage: 'damaged', carrier_state: 'Damaged', stage_at: now(), started_at: daysAgo(3), finished_at: now() },
     { order_id: 181668, company: 'bosta', tracking: '70123456', stage: 'lost', carrier_state: 'Lost', stage_at: now(), started_at: daysAgo(5), finished_at: now() },

@@ -201,7 +201,7 @@ test('shapeOf: keys and kinds only — the state words and money numbers stay, a
   assert.ok(!JSON.stringify(s).includes('01000000000') && !JSON.stringify(s).includes('سارة'));
 });
 
-test('tracking: Bosta\'s word → the stage; the SQL copy (the newest bosta_stage_of — 0236, 0257) says the same for every word', async () => {
+test('tracking: Bosta\'s word → the stage; the SQL copy (the newest bosta_stage_of — 0236, 0259) says the same for every word', async () => {
   const { STAGE_OF, STAGES, stageOf } = await import('../../supabase/functions/_shared/bosta.js');
   const { readFileSync, readdirSync } = await import('node:fs');
   const dir = new URL('../../supabase/migrations/', import.meta.url);
